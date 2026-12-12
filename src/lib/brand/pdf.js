@@ -236,12 +236,14 @@ function footer(ctx, n, of, scale, line, status = '') {
 }
 // x0: أول بكسل بعد صندوق علامة Milestone في الترويسة (يقاس من #pdf-head .ph-mi) وهامش ثابت، فلا يُكتب الباب فوق العلامة
 export const HEAD_GAP = 10;
-function chapterHead(ctx, text, scale, x0 = PAGE.side) {
+// xr: حافة رمز القادة اليسرى (تصور مقاس التسليم 2026-12-12): الباب يُكتب بجانب الرمز يمينًا، محاذاة يمين
+function chapterHead(ctx, text, scale, x0 = PAGE.side, xr = null) {
   if (!text) return;
   ctx.save();
   ctx.fillStyle = TYPE_SCALE.footerColor;
   ctx.direction = 'rtl';
-  ctx.textAlign = 'left';
+  ctx.textAlign = xr != null ? 'right' : 'left';
+  if (xr != null) x0 = xr;
   ctx.font = `400 ${ptPx(TYPE_SCALE.footer) * scale}px ${CHROME_FONTS.ar}`;
   ctx.fillText(text.length > 60 ? `${text.slice(0, 59)}…` : text, x0 * scale, (PAGE.top / 2 + 9) * scale);
   ctx.restore();
@@ -427,6 +429,8 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
     // ترويسة الصفحات بعد الغلاف (doc.js runningHead): تُرسم مرة وتتكرر
     const headEl = doc.getElementById('pdf-head');
     const miBox = headEl?.querySelector('.ph-mi')?.getBoundingClientRect();
+    const ldBox = headEl?.querySelector('.ph-ld')?.getBoundingClientRect();
+    const headXR = ldBox && ldBox.width ? ldBox.left - headEl.getBoundingClientRect().left - HEAD_GAP : null;
     const headX = miBox && miBox.width ? Math.max(PAGE.side, miBox.right - headEl.getBoundingClientRect().left + HEAD_GAP) : PAGE.side;
     const runHead = headEl ? await toCanvas(headEl, { width: PAGE.w, height: PAGE.top, pixelRatio: scale, fontEmbedCSS, backgroundColor: '#ffffff', cacheBust: false }) : null;
     // المقاطع: صفحات متتالية حتى CHUNK_PX في كل رسم (نحو 2340 بكسل بمقياس 3)، لحد مساحة اللوحة في المتصفحات
@@ -437,6 +441,9 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
       chunks.push({ from: i, to: j, start: plan[i].start, end: plan[j].end });
       i = j + 1;
     }
+    // الغلاف الختامي (doc.js backCover): صفحته بأرضية جرافيتية تملأ الورقة، بلا ترويسة ولا تذييل ولا زخرفة
+    const backEl = root.querySelector('[data-back]');
+    const backTop = backEl ? backEl.getBoundingClientRect().top - base : Infinity;
     const theads = new Map();
     const fills = [];
     const pdf = new jsPDF({ unit: 'pt', format: [SHEET.w, SHEET.h], orientation: SHEET.w > SHEET.h ? 'landscape' : 'portrait', compress: true });
@@ -467,10 +474,11 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
         const page = doc.createElement('canvas');
         page.width = PAGE.w * scale; page.height = PAGE.h * scale;
         const ctx = page.getContext('2d');
-        ctx.fillStyle = '#ffffff';
+        const isBack = p.start >= backTop - 2;
+        ctx.fillStyle = isBack ? C.graphite : '#ffffff';
         ctx.fillRect(0, 0, page.width, page.height);
-        if (k > 0 && runHead) ctx.drawImage(runHead, 0, 0, page.width, PAGE.top * scale);
-        if (k > 0 && runHead) chapterHead(ctx, isLiveDoc(meta) ? DOC_LIVE_HEAD_AR : (chapterAt(heads, p.start, p.end) || meta.title || ''), scale, headX);
+        if (k > 0 && runHead && !isBack) ctx.drawImage(runHead, 0, 0, page.width, PAGE.top * scale);
+        if (k > 0 && runHead && !isBack) chapterHead(ctx, isLiveDoc(meta) ? DOC_LIVE_HEAD_AR : (chapterAt(heads, p.start, p.end) || meta.title || ''), scale, headX, headXR);
         let y = (k === 0 ? 0 : PAGE.top) * scale;
         const hc = p.head && theads.get(p.head.top);
         if (hc) { ctx.drawImage(hc, 0, y); y += hc.height; }
@@ -478,12 +486,12 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
         ctx.drawImage(canvas, 0, (p.start - ch.start) * scale, page.width, h, 0, y, page.width, h);
         const gap0 = pageGap(p, k, { headH: hc ? hc.height / scale : 0 });
         // شبكة أمان: لا تُرسم الزخرفة وخطها الذهبي فوق حبر، ولو انزاح المرسوم عن المقيس
-        const gap = gap0.zone && !zoneIsBlank(ctx, gap0.zone, scale) ? { ...gap0, zone: null } : gap0;
+        const gap = isBack ? { ...gap0, zone: null } : gap0.zone && !zoneIsBlank(ctx, gap0.zone, scale) ? { ...gap0, zone: null } : gap0;
         if (gap.zone) drawOrnament(ctx, gap.zone, scale);
         fills.push({ page: k + 1, gap: Number(gap.ratio.toFixed(3)), ornament: Boolean(gap.zone) });
         // الغلاف بلا رقم صفحة ولا مرجع تذييل
         // والنسخة بلا علامات (meta.chrome === false) بلا تذييل أصلًا، وترويستها غائبة لأن documentHtml لا يكتب #pdf-head
-        if (k > 0 && meta.chrome !== false) footer(ctx, k + 1, plan.length, scale, line, meta.statusLine || '');
+        if (k > 0 && meta.chrome !== false && !isBack) footer(ctx, k + 1, plan.length, scale, line, meta.statusLine || '');
         if (k > 0) pdf.addPage([SHEET.w, SHEET.h], SHEET.w > SHEET.h ? 'landscape' : 'portrait');
         // JPEG بجودة 0.8: نص حاد بمقياس 3، والملف بحجم يُرسل بالبريد
         pdf.addImage(page.toDataURL('image/jpeg', 0.8), 'JPEG', 0, 0, SHEET.w, SHEET.h, undefined, 'FAST');
