@@ -18,7 +18,7 @@ const CHECKS = [
   { key: 'do-nothing', ok: false, title: 'البدائل تشمل خيار عدم التدخل للمقارنة', detail: 'أضف بديل «عدم التدخل» أو «الوضع الحالي»، فهو خط المقارنة لكل بديل آخر.' },
 ];
 
-function server({ saveFail = false, tools = false, initiative = 'موعد أول أقرب', chapters = [{ id: 'hb-ch4', dimension: 'milestone', chapter_key: 'ch4', title: 'إعادة تعريف المعلم', done: null }] } = {}) {
+function server({ saveFail = false, tools = false, appendix = false, initiative = 'موعد أول أقرب', chapters = [{ id: 'hb-ch4', dimension: 'milestone', chapter_key: 'ch4', title: 'إعادة تعريف المعلم', done: null }] } = {}) {
   const calls = [];
   const model = (id) => {
     const s = SECTIONS.find((x) => x.id === id);
@@ -45,7 +45,7 @@ function server({ saveFail = false, tools = false, initiative = 'موعد أول
       };
       case 'models.get': return { success: true, model: model(b.id), submission: { status: 'draft', answers: {} }, initiative, imports: {}, capstone: { status: 'draft', locked: false } };
       case 'models.save': return saveFail ? { success: false, message: 'تعذر الحفظ' } : { success: true, submission: { status: 'draft', answers: b.answers } };
-      case 'handbook.toc': return { success: true, name: 'سارة الأحمد', code: 'M1I1L1', chapters, points: { total: 0, rank: { title: 'مستكشف', next: null } }, models: { total: 4, submitted: 0 } };
+      case 'handbook.toc': return { success: true, name: 'سارة الأحمد', code: 'M1I1L1', chapters, tool_pages: appendix ? [{ id: 'M-T-risks', title: 'سجل المخاطر', chapters: ['raid'] }] : [], points: { total: 0, rank: { title: 'مستكشف', next: null } }, models: { total: 4, submitted: 0 } };
       case 'handbook.chapter': return { success: true, reading: null, chapter: { id: b.id, dimension: 'milestone', title: 'إعادة تعريف المعلم', md: '## أساسيات الضبط حول المعلم\nنص.' }, quiz: [], reflection: '', done: null, watermark: 'x' };
       case 'handbook.ping': return { success: true, reading: null };
       // صفحات الأدوات (T3): الفهرس بلا متن، والأداة مرشّحة بعلامتها المائية. متن طويل فيهبط القارئ على «كيف تبنيها» لا على رأسها
@@ -165,6 +165,28 @@ test('صفحة الأداة من دليل الحقل: تهبط على بندها
   await expect(page.getByText('خطوة تجريبية')).toHaveCount(0);
   await page.locator('[data-seek="tool"]').getByRole('button', { name: /عد إلى «سجل المخاطر/ }).click();
   await expect(page.getByRole('heading', { name: 'سجل المخاطر والافتراضات والاعتماديات' })).toBeVisible();
+});
+// ملحق الأدوات في الكتاب (T4): للدفعة المفعّل لها وحدها، والأداة تُطلب من الكتاب (via: 'book')، و«عد إلى الكتاب»
+test('ملحق الأدوات في فهرس الكتاب يفتح الأداة، ولا يظهر لدفعة غير مفعّلة', async ({ page }) => {
+  const srv = server({ appendix: true });
+  await open(page, srv);
+  await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
+  await page.locator('[data-chapter-book]').getByRole('button', { name: /اقرأ في الكتاب/ }).click();
+  const appx = page.locator('[data-tools-appendix]');
+  await expect(appx).toContainText('ملحق الأدوات');
+  await appx.locator('[data-tool-page="M-T-risks"]').click();
+  await expect(page.locator('[data-tool-reader="M-T-risks"]')).toBeVisible();
+  await expect(page.locator('[data-seek="tool"]')).toContainText('ملحق الأدوات');
+  await expect.poll(() => srv.calls.some((c) => c.action === 'tools.get' && c.via === 'book')).toBe(true);
+  await page.locator('[data-seek="tool"]').getByRole('button', { name: 'عد إلى الكتاب' }).click();
+  await expect(page.locator('[data-tools-appendix]')).toBeVisible();
+});
+test('بلا تفعيل الملحق: لا قسم له في فهرس الكتاب', async ({ page }) => {
+  await open(page, server());
+  await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
+  await page.locator('[data-chapter-book]').getByRole('button', { name: /اقرأ في الكتاب/ }).click();
+  await expect(page.locator('[data-seek="found"]')).toBeVisible();
+  await expect(page.locator('[data-tools-appendix]')).toHaveCount(0);
 });
 test('والميزة مطفأة: لا زر أداة ولا طلب للفهرس', async ({ page }) => {
   const srv = server();

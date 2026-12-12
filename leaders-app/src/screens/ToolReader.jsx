@@ -22,7 +22,7 @@ export default function ToolReader({ me, target, onReturn = null, onBack = null 
 
   useEffect(() => {
     let live = true;
-    call('tools.get', { tool_id: target.tool_id, via: 'field' }).then((r) => {
+    call('tools.get', { tool_id: target.tool_id, via: target.via === 'book' ? 'book' : 'field' }).then((r) => {
       if (!live) return;
       if (!r.success) return setError(r.message || 'تعذّر فتح الأداة');
       setData({ tool: r.tool, watermark: r.watermark, ...prepareToolMd(r.tool.md) });
@@ -65,10 +65,10 @@ export default function ToolReader({ me, target, onReturn = null, onBack = null 
       <div className="book-reader" ref={wrapRef}>
         <div className="book-seek" role="status" data-seek="tool">
           <div className="grow">
-            {target.from && <small>من فصل «{target.from}» في وثيقة مبادرتك</small>}
+            {target.from ? <small>من فصل «{target.from}» في وثيقة مبادرتك</small> : target.via === 'book' && <small>ملحق الأدوات</small>}
             <b>{data ? `أداة: ${data.tool.title}` : 'صفحة الأداة'}</b>
           </div>
-          {onReturn && <button type="button" className="btn ghost sm" onClick={onReturn}>{target.from ? `عد إلى «${target.from}»` : 'عد'}</button>}
+          {onReturn && <button type="button" className="btn ghost sm" onClick={onReturn}>{target.from ? `عد إلى «${target.from}»` : target.via === 'book' ? 'عد إلى الكتاب' : 'عد'}</button>}
           {!onReturn && onBack && <button type="button" className="btn ghost sm" onClick={onBack}>عد</button>}
         </div>
         {error && <ErrorBox message={error} />}
