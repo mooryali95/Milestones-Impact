@@ -2173,7 +2173,7 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .cs-ic { color: var(--copper); flex: none; }
 .cs-tab .cs-ic { margin-top: var(--cs-1); }
 .cs-dot { position: absolute; width: 11px; height: 11px; border-radius: var(--r-round); background: var(--brand-gold-light); box-shadow: 0 0 0 2.5px var(--brand-graphite); }
-.cs-tab .cs-dot { top: 14px; inset-inline-start: 12px; }
+.cs-tab .cs-dot { top: 14px; inset-inline-start: var(--cs-3); }
 .cs-fab { display: none; }
 /* الحاسوب الضيق: محتوى الصفحة يفسح للسان فلا يغطي طرف السطر */
 @media (min-width: 760px) and (max-width: 1359px) { main.with-consult { padding-inline-end: var(--cs-gutter); } }
@@ -2234,7 +2234,7 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .cs-meta i { width: 5px; height: 5px; flex: none; border-radius: var(--r-round); background: var(--copper); }
 /* الوسم في زاوية البطاقة لا في عمود، فيتسع السطر لوصف الطريق */
 .cs-path .cs-tag { position: absolute; top: 14px; inset-inline-end: 14px; }
-.cs-pt b { padding-inline-end: 96px; }
+.cs-pt b { --cs-tagroom: 96px; padding-inline-end: var(--cs-tagroom); }
 .cs-tag { padding: 0 var(--cs-3); border-radius: var(--r-pill); background: var(--sand); color: var(--gold-text); font-size: var(--fs-sm); font-weight: 600; line-height: 1.9; white-space: nowrap; }
 .cs-tag.ok { background: rgba(var(--rgb-st-ok), .12); color: var(--ok); }
 .cs-thread { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
@@ -2244,7 +2244,7 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .cs-item:hover { background: rgba(var(--rgb-brand-graphite), .03); }
 .cs-item:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 .cs-item.fresh { background: linear-gradient(to left, color-mix(in srgb, var(--brand-sand) 70%, transparent), transparent); }
-.cs-item.fresh::before { content: ""; position: absolute; inset-inline-start: 0; top: 12px; bottom: 12px; width: 3px; background: var(--gold); }
+.cs-item.fresh::before { content: ""; position: absolute; inset-inline-start: 0; top: var(--cs-3); bottom: var(--cs-3); width: 3px; background: var(--gold); }
 .cs-av { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r-round); font-size: var(--fs-sm); font-weight: 700; background: var(--mist); color: var(--slate); }
 .cs-av.expert { background: var(--brand-graphite); color: var(--copper); }
 .cs-av.peer { background: var(--sand); color: var(--gold-text); }
@@ -2285,7 +2285,7 @@ main p.small, main p.muted { max-inline-size: 62ch; }
   /* التذييل بعد المحتوى: رابط «الخصوصية والشروط» آخر الصفحة لا تغطيه الحبة */
   main.with-consult + .foot.with-tabbar { padding-bottom: calc(var(--cs-room) + var(--cs-4)); }
   html:has(main.with-tabbar .next-bar) main.with-consult + .foot.with-tabbar { padding-bottom: calc(var(--cs-room) + var(--next-bar-h) + var(--cs-4)); }
-  html:has(main .ws-bar) main.with-consult + .foot.with-tabbar { padding-bottom: calc(var(--cs-room) + var(--ws-bar-h, 120px) + var(--cs-4)); }
+  html:has(main .ws-bar) main.with-consult + .foot.with-tabbar { --cs-ws: var(--ws-bar-h, 120px); padding-bottom: calc(var(--cs-room) + var(--cs-ws) + var(--cs-4)); }
   .gd-drawer.cs-drawer { margin: auto 0 0; width: 100vw; height: 86dvh; max-height: 86dvh; border-inline-start: 0; border-top: 1px solid rgba(var(--rgb-brand-copper), .35);
     border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: 0 -20px 50px -10px rgba(var(--rgb-brand-ink), .5); }
   .cs-head { padding: var(--cs-2) var(--cs-5) var(--cs-4); }
