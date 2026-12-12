@@ -253,13 +253,17 @@ export async function reviews(e: any, b: Body = {}) {
   if (!journeyApproved(e)) return { success: true, items: [], advisor: false };
   const ids = await myParticipantIds(e.id);
   // عضو فريق بلا مشاركين يقرّر لهم: «للاطلاع» وحده
-  if (!ids.length) return { success: true, items: [], advisor: false, ...(await toReadCount(e, [])) };
+  if (!ids.length) {
+    const [t, cu] = await Promise.all([toReadCount(e, []), coreUpdatesFor(e, [])]);
+    return { success: true, items: [], advisor: false, ...t, core_updates_counted: cu.counted, core_updates_late_counted: cu.late };
+  }
   const order = queueOrder(b?.order);
   const offset = intIn(b?.offset, 0, XP_QUEUE_MAX_OFFSET, 0);
   const limit = intIn(b?.limit, 1, XP_QUEUE_FETCH, XP_QUEUE_FETCH);
   const queueOnly = b?.part === 'queue';
   // للاطلاع وللقرار بالتوازي مع قراءات الطابور، لا بعدها (لا يرمي: تعذّره null)
   const team = queueOnly ? null : toReadCount(e, ids);
+  const coreUpd = queueOnly ? null : coreUpdatesFor(e, ids);
   const busy = () => new Fail(REVIEWS_BUSY, 503, 'busy');
   const now = Date.now();
   // معرّفات نموذج البطاقة، ووسم الاختبار لمشاركيه (isCounted، C4)، والمشرف العام، معًا
@@ -290,10 +294,29 @@ export async function reviews(e: any, b: Body = {}) {
   if (queueOnly) return { success: true, advisor: true, supervisor, part: 'queue', items: gates, capstones: docs, ...queue };
   const read = q.read.map(tag);
   const { to_read, to_decide, team_items, team_finals, team_error } = await team!;
+  const cu = await coreUpd!;
   return { success: true, advisor: true, supervisor, items: [...read, ...gates, ...q.recent], capstones: docs, to_read, to_decide, team_items, team_finals, ...(team_error ? { team_error } : {}),
-    ...queue, read_total: q.readTotal, read_shown: read.length, read_counted: q.readCounted,
+    ...queue, core_updates_counted: cu.counted, core_updates_late_counted: cu.late, read_total: q.readTotal, read_shown: read.length, read_counted: q.readCounted,
     // الأسماء القديمة لمستهلكيها (البطاقات وما للقراءة معًا)، من الأعداد نفسها
     pending_total: q.gate.total + q.readTotal, pending_shown: gates.length + read.length, pending_counted: q.gate.counted + q.readCounted };
+}
+
+// تحديثات الوثائق المعتمدة المرسلة للقرار («اقترح تحديثًا») بنطاق من يقرّرها: مشاركوه ومن يقرّر لهم في فريق (teamScope.decide)،
+// النطاق نفسه الذي يبني منه الصندوق بندها (file.ts capScope). تدخل أعداد «يومك» فلا يقول «أنجزت كل شيء» و«ينتظرني» فيه قرار.
+// بلا الاختبار (isCounted)، والمتأخر بمهلة الوثيقة نفسها (QUEUE_SLA.doc). تعذّرها صفر لا يحجب القائمة (المرحلة أ من إعادة الفتح)
+export async function coreUpdatesFor(e: any, own: string[], now = Date.now()): Promise<{ counted: number; late: number }> {
+  try {
+    const { decide } = await teamScope(e, own);
+    const scope = [...new Set([...own, ...decide])];
+    if (!scope.length) return { counted: 0, late: 0 };
+    const rows: any[] = await allFor(scope, () => db.from('capstones').select('participant_id, pending_update, participants(is_test, is_demo)').eq('status', 'approved').not('pending_update', 'is', null).order('participant_id'));
+    const sent = rows.filter((r) => r.pending_update?.sent_at && isCounted(r.participants || {}));
+    const cut = Date.parse(lateCutoff(QUEUE_SLA.doc, now));
+    return { counted: sent.length, late: sent.filter((r) => Date.parse(r.pending_update.sent_at) <= cut).length };
+  } catch (err) {
+    console.error('core updates count:', (err as Error)?.message || err);
+    return { counted: 0, late: 0 };
+  }
 }
 
 type ReviewReadsIn = { ids: string[]; mids: string[]; testIds: string[]; order: string; offset: number; limit: number; now: number; queueOnly: boolean };

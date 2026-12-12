@@ -92,3 +92,10 @@ describe('queueCutAr', () => {
     expect(src).toContain('text={RETURN_NEEDS_NOTE_AR}');
   });
 });
+
+describe('تحديث الوثيقة المعتمدة في «ينتظرني» (المرحلة أ من إعادة الفتح)', () => {
+  it('يفتح ملف المشارك حيث قراره، لا قسم «راجع» الخالي منه', () => {
+    expect(waitingAction({ type: 'capstone', key: 'core_update', participant_id: 'p1' })).toEqual({ kind: 'file', label: XP_QUEUE_AR.review });
+    expect(waitingAction({ type: 'capstone', key: 'capstone', participant_id: 'p1' }).kind).toBe('anchor');
+  });
+});
