@@ -141,3 +141,14 @@ describe('impactReport', () => {
     expect(impactReport({ counts: { participants: 1, baseline: 1, post: 0, paired: 0 }, cohort: {} }).body).toContain('لا أحد لديه القياسان بعد');
   });
 });
+
+// كل محرف في التقرير داخل نطاق خطوط المنصة المضمّنة (leaders/fonts/fonts.css)، فلا يقع حرف على خط بديل يختلف بين جهاز وآخر
+describe('تغطية الخطوط', () => {
+  const COVERED = [[0x0, 0xff], [0x100, 0x2ff], [0x600, 0x6ff], [0x1e00, 0x1eff], [0x2000, 0x206f], [0x20a0, 0x20c4], [0x2113, 0x2113], [0x2122, 0x2122], [0x2191, 0x2191], [0x2193, 0x2193], [0x2212, 0x2212], [0x2215, 0x2215], [0xfdf2, 0xfdfd], [0xfeff, 0xfeff]];
+  const outside = (html) => [...new Set([...html.replace(/data:[^"')]+/g, '').replace(/<svg[\s\S]*?<\/svg>/g, '')].filter((ch) => !COVERED.some(([a, b]) => ch.codePointAt(0) >= a && ch.codePointAt(0) <= b)))];
+  it('تقرير الجهة وتقرير الأثر بلا محرف خارج الخطوط', () => {
+    const dim = (pre, post) => ({ n: 2, pre, post, diff: post - pre, dz: 1.1, effect: 'كبير', reliable_up: 1, reliable_down: 0, level_up: 1, verdicts: { confirmed: 1 }, rater: { n: 1, pre: 2.5, post: 3.5 } });
+    const r = { counts: { paired: 2 }, cohort: { milestone: dim(45, 70) }, transfer: [], participants: [{ full_name: 'س', dimensions: [{ dimension: 'milestone', composite_pre: 45, composite_post: 70, change: 25, verdict: { key: 'confirmed' } }] }] };
+    for (const x of [impactReport(r), orgReport(d, 'admin')]) expect(outside(documentHtml(x.meta, x.body))).toEqual([]);
+  });
+});

@@ -24,6 +24,9 @@ export function reportFileName(kind, who, now = new Date()) {
 // هوية القادة لتقارير البرنامج وحدها (الجهة والأثر)؛ تقارير المصفوفة وSSPDF تبقى بهوية Milestone. الجهة إن وُجدت ترافق الشعار
 export const leadersBrand = (org) => ({ name: org?.name || null, logo: org?.logo || null, color: org?.color || null, program: 'برنامج القادة', programLogo: null });
 
+// سهم «من ← إلى» مرسوم لا محرفًا: ← (U+2190) خارج نطاق خطوط المنصة المضمّنة، فيقع على خط بديل يختلف بين جهاز وآخر
+const TO = '<svg class="to" viewBox="0 0 12 8" width="9" height="6" aria-label="إلى" role="img" style="margin:0 .35em;vertical-align:middle"><path d="M11 4H2M5 1 2 4l3 3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
 export function orgReport(d, audience = 'admin') {
   const o = d.org;
   const ps = d.participants || [];
@@ -192,7 +195,7 @@ export function impactReport(r, { org = null, audience = 'admin', names = audien
     const x = r.cohort[d];
     return [raw(`<b style="font-weight:400">${esc(DIM_EN[d])}</b><br><small>${esc(DIM_AR[d])}</small>`), x.n ?? 0, x.pre ?? '·', x.post ?? '·',
       raw(`<b>${esc(signed(x.diff))}</b>`), x.dz != null ? `${x.dz}${x.effect ? ` (${x.effect})` : ''}` : '·',
-      `${x.reliable_up ?? 0} من ${x.n ?? 0}`, x.level_up ?? 0, x.rater?.n ? `${x.rater.pre} ← ${x.rater.post}` : '·'];
+      `${x.reliable_up ?? 0} من ${x.n ?? 0}`, x.level_up ?? 0, x.rater?.n ? raw(`${esc(x.rater.pre)}${TO}${esc(x.rater.post)}`) : '·'];
   });
   const verdictLines = dims.map((d) => `${DIM_EN[d]}: ${Object.entries(VERDICT).map(([k, l]) => `${l} ${r.cohort[d].verdicts?.[k] || 0}`).join('، ')}`);
   const people = (r.participants || []).filter((p) => p.dimensions);
@@ -200,7 +203,7 @@ export function impactReport(r, { org = null, audience = 'admin', names = audien
     raw(`<b style="font-weight:400">${esc(p.full_name)}</b>${!org && p.organization ? `<br><small>${esc(p.organization)}</small>` : ''}`),
     ...dims.map((d) => {
       const x = p.dimensions.find((y) => y.dimension === d);
-      return x ? raw(`${esc(x.composite_pre ?? '·')} ← ${esc(x.composite_post ?? '·')} <small>(${esc(signed(x.change))})</small><br><small>${esc(VERDICT[x.verdict?.key] || '')}</small>`) : '·';
+      return x ? raw(`${esc(x.composite_pre ?? '·')}${TO}${esc(x.composite_post ?? '·')} <small>(${esc(signed(x.change))})</small><br><small>${esc(VERDICT[x.verdict?.key] || '')}</small>`) : '·';
     }),
   ]);
 
@@ -215,7 +218,7 @@ export function impactReport(r, { org = null, audience = 'admin', names = audien
     c.paired
       ? section('Layer 1 · Learning', 'الطبقة الأولى: تعلم مُقاس، قبل وبعد لكل إطار', table(
         [{ label: 'الإطار' }, { label: 'العدد' }, { label: 'قبل' }, { label: 'بعد' }, { label: 'الفرق' }, { label: 'حجم الأثر dz' }, { label: 'تحسن موثوق' }, { label: 'ارتقى مستوى' }, { label: 'تقدير المدير' }],
-        cohortRows), 'النسب المركبة من 100 على الجوانب المشتركة بين القياسين. التحسن الموثوق يتجاوز خطأ القياس (RCI ≥ 1.96).')
+        cohortRows), 'النسب المركبة من 100 على الجوانب المشتركة بين القياسين. التحسن الموثوق يتجاوز خطأ القياس (RCI بقيمة 1.96 فأكثر).')
       : section('Layer 1 · Learning', 'الطبقة الأولى: تعلم مُقاس، قبل وبعد لكل إطار', '<p class="muted">لا أحد لديه القياسان بعد، فتظهر المقارنة حين يُتم المشاركون القياس البعدي.</p>'),
     ...(c.paired ? [section('Verdicts', 'الحكم بالتثليث', points(verdictLines), '«تغير مؤكد» يتطلب مصدرين على الأقل أحدهما غير ذاتي: الاختبار، أو تقدير المدير، أو دليل المشروع المعتمد.')] : []),
     ...((r.transfer || []).length ? [section('Layer 2 · Behaviour', 'الطبقة الثانية: سلوك في العمل، انتقال التعلم', table(

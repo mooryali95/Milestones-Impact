@@ -82,7 +82,7 @@ export const SEAL = (label = 'MILESTONE IMPACT') => `<svg class="seal" width="12
   <circle cx="60" cy="60" r="49" fill="none" stroke="${C.gold}" stroke-width=".5" stroke-dasharray="1.5 2.5"/>
   <circle cx="60" cy="60" r="31" fill="none" stroke="${C.gold}" stroke-width=".5"/>
   <defs><path id="sealArc" d="M60 60 m-41 0 a41 41 0 1 1 82 0 a41 41 0 1 1 -82 0"/></defs>
-  <text font-family="Noto Sans, sans-serif" font-size="6.4" letter-spacing="2.2" fill="${C.gold}"><textPath href="#sealArc" startOffset="0">${esc(label)} · FROM INTENTION TO IMPACT ·</textPath></text>
+  <text font-family="'Noto Sans', 'Noto Kufi Arabic', sans-serif" font-size="6.4" letter-spacing="2.2" fill="${C.gold}"><textPath href="#sealArc" startOffset="0">${esc(label)} · FROM INTENTION TO IMPACT ·</textPath></text>
   <rect x="51" y="51" width="18" height="18" transform="rotate(45 60 60)" fill="${C.gold}"/>
 </svg>`;
 
@@ -117,7 +117,7 @@ export const SOFT_KEEP_MM = Math.round((PAGE_MM.h - PAGE_MM.top - PAGE_MM.bottom
 export const oneWord = (v) => !isRaw(v) && /^\S{1,16}$/.test(String(v ?? '').trim());
 // جدول: cols [{ label, align?, ltr?, width? }]، rows مصفوفة قيم (نص أو { html })
 export const table = (cols, rows, empty = 'لا بيانات') => `<table class="tbl"><thead><tr>${cols.map((c) => `<th${c.width ? ` style="width:${c.width}"` : ''}>${esc(c.label)}</th>`).join('')}</tr></thead>
-<tbody>${rows.length ? rows.map((r) => `<tr>${r.map((v, i) => `<td${isNumeric(v) ? ' class="num"' : oneWord(v) ? ' class="w1"' : ''}${cols[i]?.ltr ? ' dir="ltr"' : ''}${cols[i]?.align ? ` style="text-align:${cols[i].align}"` : ''}>${isRaw(v) ? v.html : num(v)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}" class="muted c">${esc(empty)}</td></tr>`}</tbody></table>`;
+<tbody>${rows.length ? rows.map((r) => `<tr>${r.map((v, i) => `<td${isNumeric(v) ? ' class="num"' : oneWord(v) || cols[i]?.nowrap ? ' class="w1"' : ''}${cols[i]?.ltr ? ' dir="ltr"' : ''}${cols[i]?.align ? ` style="text-align:${cols[i].align}"` : ''}>${isRaw(v) ? v.html : num(v)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}" class="muted c">${esc(empty)}</td></tr>`}</tbody></table>`;
 
 export const progress = (pct) => `<span class="pg"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></span><span class="pgn">${num(Math.round(pct))}%</span>`;
 // علامة HTML الخام رمز لا يُزوَّر (المرحلة 21): كائن قادم من القاعدة أو JSON يحمل html لا يمر خامًا، بل يُهرَّب نصًا
@@ -229,10 +229,10 @@ ${meta.selfFonts ? '<link rel="stylesheet" href="/fonts/fonts.css">' : `<link re
 <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@300;400;500;600&family=Noto+Sans:wght@300;400;600&display=swap" rel="stylesheet">`}
 <style>
 @page { size: ${PAGE_MM.w}mm ${PAGE_MM.h}mm; margin: ${PAGE_MM.top}mm ${PAGE_MM.side}mm ${PAGE_MM.bottom}mm;${bare ? ' }' : `
-  ${meta.brand ? `@bottom-right { content: "${cssStr(meta.footer || id)}"; font: 400 ${T.footer}pt "Noto Sans", sans-serif; letter-spacing: .08em; color: ${T.footerColor}; }` : `@bottom-right { content: "MILESTONE IMPACT  ·  DECISIONS  ·  DIRECTION  ·  IMPACT"; font: 400 ${T.footer}pt "Noto Sans", sans-serif; letter-spacing: .25em; color: ${T.footerColor}; }`}
+  ${meta.brand ? `@bottom-right { content: "${cssStr(meta.footer || id)}"; font: 400 ${T.footer}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .08em; color: ${T.footerColor}; }` : `@bottom-right { content: "MILESTONE IMPACT  ·  DECISIONS  ·  DIRECTION  ·  IMPACT"; font: 400 ${T.footer}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .25em; color: ${T.footerColor}; }`}
   ${meta.brand ? `@top-right { content: ${marginMark(LEADERS, 7.5)}; vertical-align: middle; border-bottom: 0.25pt solid rgba(217,168,90,.6); } @top-center { ${isLiveDoc(meta) ? `content: "${cssStr(DOC_LIVE_HEAD_AR)}";` : `content: "${cssStr(meta.title)}"; content: string(chapter);`} vertical-align: middle; text-align: center; font: 500 ${TS.footer}pt "Noto Kufi Arabic", sans-serif; color: rgba(11,39,47,.72); border-bottom: 0.25pt solid rgba(217,168,90,.6); } @top-left { content: ${marginMark(LOGO, 4.5)}; vertical-align: middle; border-bottom: 0.25pt solid rgba(217,168,90,.6); }` : ''}
   ${meta.statusLine ? `@bottom-center { content: "${cssStr(meta.statusLine)}"; font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; color: ${T.footerColor}; }` : ''}
-  @bottom-left { ${meta.pageAr ? `content: "صفحة " counter(page) " من " counter(pages); font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; letter-spacing: 0;` : `content: "PAGE " counter(page) " OF " counter(pages); font: 400 ${T.footer}pt "Noto Sans", sans-serif; letter-spacing: .2em;`} color: ${T.footerColor}; } }`}
+  @bottom-left { ${meta.pageAr ? `content: "صفحة " counter(page) " من " counter(pages); font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; letter-spacing: 0;` : `content: "PAGE " counter(page) " OF " counter(pages); font: 400 ${T.footer}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .2em;`} color: ${T.footerColor}; } }`}
 /* الترويسة باسم الباب الحالي (string set) */
 body { string-set: chapter "${cssStr(meta.title)}"; }
 .sec > header h2, .in-open h2 { string-set: chapter content(text); }
@@ -280,7 +280,7 @@ h3 { font-size: ${T.h3}pt; font-weight: ${T.h3Weight}; }
 .mast { position: relative; background: ${C.mist} ${LATTICE}; background-color: ${C.mist}; color: ${C.graphite}; border-bottom: 1px solid ${C.gold}; padding: 12mm 18mm 10mm; }
 .mast .top { display: flex; justify-content: space-between; align-items: flex-start; direction: ltr; }
 .mast .logo svg { height: 46px; width: auto; display: block; }
-.mast .ref { text-align: right; font: 300 ${TS.footer}pt "Noto Sans", sans-serif; letter-spacing: .3em; text-transform: uppercase; color: ${C.muted}; line-height: 2; }
+.mast .ref { text-align: right; font: 300 ${TS.footer}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .3em; text-transform: uppercase; color: ${C.muted}; line-height: 2; }
 .mast .ref b { display: block; font-weight: 400; letter-spacing: .12em; color: ${C.graphite}; }
 .mast .eyebrow { margin-top: 10mm; }
 .mast h1 { font-weight: 500; color: ${C.graphite}; font-size: ${TS.display}pt; line-height: 1.25; margin: 2mm 0 1mm; letter-spacing: 0; }
@@ -292,7 +292,7 @@ h3 { font-size: ${T.h3}pt; font-weight: ${T.h3Weight}; }
 .mast .meta b { font-weight: 400; font-size: ${TS.small}pt; color: ${C.graphite}; }
 .thesis { display: flex; align-items: center; gap: 3mm; margin: 7mm 0 0; color: ${C.goldText}; font-size: ${TS.small}pt; }
 .thesis::before, .thesis::after { content: ''; flex: 1; height: 1px; background: ${C.gold}; opacity: .45; }
-.eyebrow { display: block; font: 400 ${TS.footer}pt "Noto Sans", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: ${C.goldText}; opacity: .7; }
+.eyebrow { display: block; font: 400 ${TS.footer}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: ${C.goldText}; opacity: .7; }
 .sec { margin-top: 9mm; break-inside: auto; }
 .sec.keep { break-inside: avoid; }
 .tbl tr { break-inside: avoid; }
@@ -303,13 +303,13 @@ h3 { font-size: ${T.h3}pt; font-weight: ${T.h3Weight}; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(30mm, 1fr)); border-top: 1px solid ${C.gold}; border-bottom: 1px solid ${C.line}; }
 .kpi { padding: 4mm 4mm 4mm 0; border-inline-start: 1px solid ${C.line}; padding-inline-start: 4mm; break-inside: avoid; }
 .kpi:first-child { border-inline-start: 0; padding-inline-start: 0; }
-.kpi b { display: block; font: 400 ${TS.chapter}pt/1.1 "Noto Sans", sans-serif; color: ${C.graphite}; }
+.kpi b { display: block; font: 400 ${TS.chapter}pt/1.1 "Noto Sans", "Noto Kufi Arabic", sans-serif; color: ${C.graphite}; }
 .kpi span { display: block; font-size: ${T.label}pt; font-weight: ${T.labelWeight}; color: ${C.slate}; }
 .kpi small { color: ${C.muted}; font-size: ${TS.footer}pt; }
 .chain { display: flex; align-items: flex-start; margin: 2mm 0; break-inside: avoid; }
 .chain .node { text-align: center; width: 24mm; flex: none; display: grid; justify-items: center; gap: 1mm; }
-.chain .n { font: 400 ${TS.h3}pt/1 "Noto Sans", sans-serif; min-height: 15pt; }
-.chain .l { font-size: ${TS.caption}pt; } .chain .e { font: 400 ${TS.footer}pt "Noto Sans", sans-serif; letter-spacing: .2em; text-transform: uppercase; color: ${C.muted}; }
+.chain .n { font: 400 ${TS.h3}pt/1 "Noto Sans", "Noto Kufi Arabic", sans-serif; min-height: 15pt; }
+.chain .l { font-size: ${TS.caption}pt; } .chain .e { font: 400 ${TS.footer}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .2em; text-transform: uppercase; color: ${C.muted}; }
 .chain .node:not(.on) .n, .chain .node:not(.on) .l { color: ${C.muted}; }
 .chain .link { flex: 1; height: 1px; background: ${C.gold}; opacity: .45; margin-top: calc(15pt + 1mm + 6px); }
 .bars { display: grid; gap: 2.4mm; }
@@ -318,7 +318,7 @@ h3 { font-size: ${T.h3}pt; font-weight: ${T.h3Weight}; }
 .bar .bt { position: relative; height: 1px; background: ${C.line}; display: flex; align-items: center; }
 .bar .bt i { display: block; height: 2px; background: ${C.graphite}; }
 .bar .bt .dm { margin-inline-start: -4px; }
-.bar b { font: 400 ${TS.body}pt "Noto Sans", sans-serif; text-align: left; }
+.bar b { font: 400 ${TS.body}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; text-align: left; }
 .tbl { width: 100%; border-collapse: collapse; font-size: ${T.table}pt; }
 .tbl thead { display: table-header-group; }
 .tbl th { text-align: right; font-weight: 400; font-size: ${TS.caption}pt; color: ${C.muted}; padding: 2mm 1.5mm; border-bottom: 1px solid ${C.graphite}; white-space: nowrap; }
@@ -330,7 +330,7 @@ h3 { font-size: ${T.h3}pt; font-weight: ${T.h3Weight}; }
 .tbl td:has(.pg) { white-space: nowrap; }
 .pg { display: inline-block; width: 16mm; height: 2px; background: ${C.line}; vertical-align: middle; margin-inline-end: 2mm; }
 .pg i { display: block; height: 100%; background: ${C.gold}; }
-.pgn { font: 400 ${TS.caption}pt "Noto Sans", sans-serif; }
+.pgn { font: 400 ${TS.caption}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; }
 .callout { border-right: 0.6mm solid ${C.gold}; background: ${C.mist}; padding: 4mm 5mm; border-radius: 2px; }
 .callout b { display: block; font-weight: 400; font-size: ${TS.h3}pt; color: ${C.graphite}; margin-bottom: 1.5mm; }
 .callout p { margin: 0; font-size: ${TS.body}pt; line-height: 1.9; color: ${C.slate}; }
@@ -356,7 +356,7 @@ html.pdf .rights { margin-top: 4mm; }
 .mast .stamp { display: inline-block; border: 1px solid ${C.gold}; color: ${C.goldText}; padding: .5mm 3mm; border-radius: 2px; font-size: ${TS.small}pt; font-weight: 500; letter-spacing: 0; background: ${C.paper}; line-height: 1.6; }
 .mast > .stamp { position: absolute; top: 6mm; inset-inline-end: 18mm; }
 .mast .ctlrow { display: flex; align-items: center; justify-content: space-between; gap: 4mm; margin-top: 3mm; flex-wrap: wrap; }
-.mast .ctl { font: 400 ${TS.footer}pt "Noto Sans", sans-serif; letter-spacing: .14em; color: ${C.muted}; direction: ltr; unicode-bidi: isolate; }
+.mast .ctl { font: 400 ${TS.footer}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .14em; color: ${C.muted}; direction: ltr; unicode-bidi: isolate; }
 .mast .ctl-dt { font-size: ${TS.footer}pt; color: ${C.muted}; margin-inline-end: auto; }
 .mast .ctl-dt::before { content: '·'; margin-inline-end: 2mm; }
 .mast .vm.cover { margin-top: 4mm; border-top: 0; padding-top: 0; }
