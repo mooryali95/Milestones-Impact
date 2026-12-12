@@ -7,7 +7,7 @@ import { ORG_SHARE_CONSENT_REQUIRED } from '../../supabase/functions/leaders-api
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 
 // who: { kind, perms } لسطر ما لا يشمله الدور. scopeAll: اسم النطاق كاملًا («هيئة أ كاملة» أو «دفعاتك»)
-export default function ParticipantsDownload({ call, groups: allowed, cohorts = [], who = null, scopeAll = '', title, file = 'Participants', label = 'تنزيل البيانات', className = 'btn ghost sm', style }) {
+export default function ParticipantsDownload({ call, groups: allowed, cohorts = [], who = null, scopeAll = '', title, file = 'Participants', label = 'تنزيل البيانات', className = 'btn ghost sm', style, shown = null }) {
   const groups = PEXPORT_GROUPS.filter((g) => allowed.includes(g.key));
   const uid = useId();
   const panelId = `pdl-panel-${uid.replace(/:/g, '')}`;
@@ -21,7 +21,12 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
   const [msg, setMsg] = useState('');
   const [preview, setPreview] = useState(null);
   const toggle = (k) => setPicked(() => (picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k]));
-  const scopeBody = cohort ? { scope: 'cohort', cohort_id: cohort } : {};
+  // تصفية الشاشة (shown: { ids, total }): خيار «المعروضون على الشاشة فقط» حين تُظهر الشاشة بعض النطاق، مختار ابتداءً
+  const filtered = !!(shown && shown.ids?.length > 0 && shown.ids.length < shown.total);
+  const [onlyShown, setOnlyShown] = useState(true);
+  const useShown = filtered && onlyShown && !cohort;
+  const shownKey = useShown ? shown.ids.join(',') : '';
+  const scopeBody = { ...(cohort ? { scope: 'cohort', cohort_id: cohort } : {}), ...(useShown ? { only_ids: shown.ids } : {}) };
   // دفعة واحدة: لا قائمة اختيار، بل سطر يسمّي النطاق
   const only = cohorts.length === 1 ? cohorts[0] : null;
   const scopeName = cohort ? cohorts.find((c) => c.id === cohort)?.name || '' : only ? only.name : scopeAll;
@@ -35,7 +40,7 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
     Promise.resolve(call({ ...scopeBody, groups: picked.length ? picked : undefined, preview: true }))
       .then((r) => { if (live && r?.success && r.preview) setPreview(r); }).catch(() => {});
     return () => { live = false; };
-  }, [open, cohort, heavyKey]); // eslint-disable-line
+  }, [open, cohort, heavyKey, shownKey]); // eslint-disable-line
   const close = () => { setOpen(false); setMsg(''); };
   const run = async (e) => {
     e.preventDefault();
@@ -74,6 +79,11 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
               </select>
             </label>
           ) : scopeName ? <p className="small" data-testid="pdl-scope">النطاق: {scopeName}</p> : null}
+          {filtered && !cohort && (
+            <label className="row small pdl-opt" data-testid="pdl-shown">
+              <input type="checkbox" checked={onlyShown} onChange={() => setOnlyShown(!onlyShown)} /> <span>المعروضون على الشاشة فقط ({shown.ids.length} من {shown.total})</span>
+            </label>
+          )}
           <fieldset className="stack">
             <legend className="small">الصيغة</legend>
             <div className="row small">

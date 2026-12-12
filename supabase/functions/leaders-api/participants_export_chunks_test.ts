@@ -50,3 +50,18 @@ Deno.test('الجزء لا يُخرج من نطاق الدفعة: المعرّف
   assertEquals(r.rows.length, 1);
   assertEquals([log[0][3], log[0][4]], ['cohorts', C]);
 });
+
+Deno.test('«المعروضون على الشاشة» (only_ids) يضيّق المعاينة والتنزيل داخل الجهة ولا يوسّعه، ويُسجَّل أنه مصفّى', async () => {
+  const log: any[] = [];
+  const only = [U(1), U(2), '00000000-0000-4000-8000-999999999999', 'x; drop'];
+  const pv: any = await coordParticipantsExport(coord, { groups: ['identity', 'status'], only_ids: only, preview: true }, deps(log));
+  assertEquals([pv.count, pv.over, pv.ids], [2, false, undefined]);
+  const scored = { ...coord, permissions: { ...coord.permissions, scores: true } };
+  const r: any = await coordParticipantsExport(scored, { groups: ['identity', 'levels'], only_ids: only }, deps(log));
+  assertEquals(r.rows.length, 2);
+  assertEquals(log[0][6].filtered, true);
+  assert(r.columns.some((c: any) => (c.label || c) === 'المسار'));
+  assert(r.columns.some((c: any) => (c.label || c) === 'تاريخ التسجيل'));
+  await coordParticipantsExport(coord, { groups: ['identity'] }, deps(log));
+  assert(!('filtered' in log[1][6]));
+});

@@ -1,5 +1,5 @@
 // تنزيل مشرف الجهة (تصور صفحة مشرف الجهة، المرحلة 1، قرار المالك 2026-12-12): أعمدة المبادرة لمن يرى كل حالاتها، والنطاق
-// فوق حد الطلب الواحد على أجزاء في ملف واحد، و«تصدير Excel» المحلي باقٍ لعموديه
+// فوق حد الطلب الواحد على أجزاء في ملف واحد، وExcel كله من التنزيل الموحد بالمسار وتاريخ التسجيل وتصفية الشاشة (قرار المالك 2026-12-12)
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -62,8 +62,34 @@ describe('الشاشة', () => {
     expect(portal).toContain('groups={exportGroups}');
   });
 
-  it('«تصدير Excel» المحلي باقٍ: يحمل المسار وتاريخ التسجيل اللذين لا يحملهما التنزيل الموحد (old-exporters-parity)', () => {
+  it('Excel كله من التنزيل الموحد: لا مصدّر محلي، وتصفية الشاشة تمر إليه (shown)', () => {
     const portal = read('leaders-app/src/screens/OrgPortal.jsx');
-    expect(portal).toContain('onClick={exportXlsx}>تصدير Excel</button>');
+    expect(portal).not.toContain('exportXlsx');
+    expect(portal).toContain('shown={{ ids: rows.map((p) => p.id), total: d.participants.length }}');
+    const dl = read('leaders-app/src/ParticipantsDownload.jsx');
+    expect(dl).toContain('only_ids: shown.ids');
+    expect(dl).toContain('المعروضون على الشاشة فقط');
+  });
+});
+
+describe('عمودا المسار وتاريخ التسجيل في التنزيل الموحد', () => {
+  it('تاريخ التسجيل في الهوية، والمسار في القياس ببوابته ويُحجب كالمستوى', async () => {
+    const { exportColumns, exportRows, onlyIdsOf, PEXPORT_ONLY_MAX } = await import('../../supabase/functions/leaders-api/participants-export.js');
+    const id = exportColumns(['identity']).map((c) => c.key);
+    expect(id).toContain('joined');
+    expect(id).not.toContain('track');
+    const cols = exportColumns(['identity', 'levels'], { levelOnly: true });
+    expect(cols.find((c) => c.key === 'track')).toMatchObject({ label: 'المسار', group: 'levels' });
+    const p = { id: U(1), full_name: 'أ', created_at: '2026-11-03T10:00:00Z', org_share_consented_at: '2026-11-03' };
+    const placements = ['milestone', 'impact', 'leadership'].map((dimension) => ({ participant_id: U(1), dimension, level: 'beginner' }));
+    const keys = cols.map((c) => c.key);
+    const row = exportRows({ people: [p], placements, trackTitles: { M1I1L1: 'القائد المؤسس' } }, cols, { consent: false, groups: ['identity', 'levels'] })[0];
+    expect(row[keys.indexOf('joined')]).toBe('2026-11-03');
+    expect(row[keys.indexOf('track')]).toBe('القائد المؤسس');
+    const none = exportRows({ people: [p], placements: placements.slice(0, 2), trackTitles: { M1I1L1: 'x' } }, cols, { consent: false, groups: ['identity', 'levels'] })[0];
+    expect(none[keys.indexOf('track')]).toBeNull();
+    expect(onlyIdsOf({ only_ids: [U(1), 'x; drop', U(2)] })).toEqual(new Set([U(1), U(2)]));
+    expect(onlyIdsOf({})).toBeNull();
+    expect(onlyIdsOf({ only_ids: Array.from({ length: PEXPORT_ONLY_MAX + 9 }, (_, i) => U(i)) }).size).toBe(PEXPORT_ONLY_MAX);
   });
 });
