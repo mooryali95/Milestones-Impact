@@ -194,10 +194,11 @@ test('5: بطاقة الخبير المرشح: الاسم ثم المسمى ثم
   await open(page, { patch: { guidance: { ready: true, signals: ['quiz'] } }, replies: (b) => (b.action === 'experts.suggest' ? { success: true, requests: [], recent: [],
     roles: [{ key: 'coach', title: 'موجّه', hint: 'جلسات التوجيه' }], dimensions: { milestone: 'Milestone' }, contexts: { program: 'خلال البرنامج' },
     candidates: [{ id: 'e1', full_name: 'د. ريم الشهري', title: 'خبيرة إدارة مشاريع صحية', years: 12 }, { id: 'e2', full_name: 'م. فهد القحطاني', title: 'مستشار تحول', years: 15 }] } : undefined) });
-  // «التوجيه والإرشاد» مطوي على الهاتف كبقية الأقسام الثانوية (رحلة المشارك، البند 1): يُفتح بسطره ثم يُطلب
-  await page.locator('[data-fold="guidance"] > summary').click();
-  await page.getByRole('button', { name: 'اطلب الآن' }).first().click();
-  const card = page.locator('.cx-card').first();
+  // م2 «توحيد المداخل»: «التوجيه والإرشاد» في «رحلتي» سطر يفتح المدخل الواحد «استشارة» (ورقة سفلية على الهاتف)، وطلب الخبير فيه مفتوحًا
+  await page.locator('[data-consult-entry="journey"]').getByRole('button').click();
+  const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
+  await drawer.locator('[data-path="expert"]').click();
+  const card = drawer.locator('.cx-card').first();
   await card.scrollIntoViewIfNeeded();
   const [name, title, btn, box] = await Promise.all([rect(card.locator('b')), rect(card.locator('small').first()), rect(card.getByRole('button', { name: 'اختره' })), rect(card)]);
   expect(title.top).toBeGreaterThanOrEqual(name.bottom - 1);

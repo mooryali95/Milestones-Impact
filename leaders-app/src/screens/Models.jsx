@@ -14,6 +14,7 @@ import { drafts, useUnsavedGuard } from '../unsaved.js';
 import { createAutosave, restoreBackup } from '../autosave.js';
 import { canStart, GUIDANCE_AR, GUIDANCE_PREFS, guidanceView, guideFor, nearExample, readGuidancePref, starterFor, takeWhyOnce, untouchedStarters, writeGuidancePref } from '../guide.js';
 import AskExpert from './AskExpert.jsx';
+import { askContext, openConsult, useConsultReady } from '../consult.js';
 import { FieldAsk, GateLine } from './Assistant.jsx';
 import { fieldFilled, isEmail, latinDigits, POINTS, RANKS, viewTable } from '../../../supabase/functions/leaders-api/logic.js';
 import { columnKind, fieldKind, reasonOf, REASONS } from '../../../supabase/functions/leaders-api/doc-quality.js';
@@ -22,7 +23,7 @@ import { DIMENSIONS, levelOf } from '../labels.js';
 import { Annotated } from '../Term.jsx';
 import { DEP_AR, DEP_TYPES, depAr, formatDeps, parseDeps } from '../../../supabase/functions/leaders-api/schedule.js';
 import logoDark from '../milestone-impact.svg';
-import { CHAPTER_STATUS_AR, chapterLockedAr, DOC_TERMS_AR, doerAr, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { CHAPTER_STATUS_AR, chapterLockedAr, CONSULT_TEXT, DOC_TERMS_AR, doerAr, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { isGateModel } from '../../../supabase/functions/leaders-api/model-review.js';
 import { hintForType } from '../../../supabase/functions/leaders-api/initiative-type.js';
 import { pastDueFields } from '../../../supabase/functions/leaders-api/learning-agreement.js';
@@ -454,6 +455,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   }));
   const [attempt, setAttempt] = useState(0);
   const [asking, setAsking] = useState(false);
+  // م2: «اسأل عن هذا» يفتح المدخل الواحد «استشارة» بسياق الفصل، وبدونه يبقى «عندي سؤال هنا» مضمّنًا كما كان
+  const consultOn = useConsultReady();
   // تلميحات ما قبل التسليم: تُعرض مرة، و«سلّم على أي حال» يمضي. لا تمنع التسليم أبدًا
   const [hints, setHints] = useState(null);
   // كل رد جديد على الإنهاء يُرى: يُمرَّر إليه فوق شريط الحفظ الثابت ويأخذ التركيز فيُقرأ لقارئ الشاشة أيضًا
@@ -875,8 +878,14 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           </aside>
         )}
       </div>
-      {/* «لديّ سؤال عن هذا الفصل» في فصول الوثيقة (4د): إلى خبير يعرف الفصل، بدور يناسب نوع الحاجة */}
-      {d.capstone && !locked && (asking
+      {/* «لديّ سؤال عن هذا الفصل» في فصول الوثيقة (4د): إلى خبير يعرف الفصل، بدور يناسب نوع الحاجة. م2: إلى المدخل الواحد بسياق الفصل
+          ونوع الحاجة في طريق الخبير (NeedPicker)، وبدونه نافذة «عندي سؤال هنا» في الصفحة كما كانت */}
+      {d.capstone && !locked && consultOn && (
+        <p className="row"><button type="button" className="btn ghost sm" aria-haspopup="dialog" data-consult-entry="model"
+          onClick={() => openConsult({ context: askContext({ chapterTitle: m.title_ar, dimension: m.dimension, from: 'model' }) })}>{CONSULT_TEXT.entry.ask}</button>
+        <small className="muted">{CONSULT_TEXT.entry.ask_hint}</small></p>
+      )}
+      {d.capstone && !locked && !consultOn && (asking
         ? <AskExpert chapterTitle={m.title_ar} dimension={m.dimension} onClose={() => setAsking(false)} />
         : <p className="row"><button type="button" className="btn ghost sm" onClick={() => setAsking(true)}>لديّ سؤال عن هذا الفصل</button><small className="muted">خبير في هذا الفصل يرد عليك بعد قراءة وثيقتك.</small></p>)}
     </div>

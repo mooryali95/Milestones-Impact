@@ -193,12 +193,13 @@ test('طلب الاستشارة المنتهي بلا خبير يبقى ظاهر
     }),
     'experts.choose': () => { chosen = 'خالد المطيري'; return { success: true, status: 'offered', expert: chosen }; },
   });
-  // «التوجيه والإرشاد» في «رحلتي» مطوي افتراضيًا على الحاسب أيضًا (المرحلة 4)
-  await page.locator('[data-fold="guidance"] > summary').click();
-  const card = page.locator('section.rx', { has: page.locator('#cx-h') });
+  // م2 «توحيد المداخل»: «التوجيه والإرشاد» في «رحلتي» سطر يفتح المدخل الواحد «استشارة»، وطلب الخبير فيه مفتوحًا
+  await page.locator('[data-consult-entry="journey"]').getByRole('button').click();
+  const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
+  await drawer.locator('[data-path="expert"]').click();
+  const card = drawer.locator('section.rx', { has: page.locator('#cx-h') });
   await expect(card.locator('[data-request="unmatched"]')).toContainText('لدى فريق البرنامج');
   await expect(card.locator('[data-request="unmatched"]')).toContainText(UNMATCHED);
-  await card.getByRole('button', { name: 'اطلب الآن' }).click();
   await card.getByLabel(/ما الذي تحتاجه/).fill('مراجعة خطة المخاطر');
   await card.getByRole('button', { name: 'اختره' }).click();
   await expect(card.getByText('أرسلنا طلبك إلى خالد المطيري مع ما كتبته. يصلك بريد حين يقبله، وإن اعتذر أو لم يرد خلال يومين عرضناه على التالي الأنسب تلقائيًا.')).toBeVisible();
@@ -252,8 +253,11 @@ test('طلب التوجيه لا يُغلق بلا تأكيد', async ({ page })
   const peer = (status) => ({ success: true, supervision: 'peers_expert', supervision_ar: 'الأقران يجيبون ويؤكّد الخبير', team: 'guide', team_ar: 'فريق التوجيه',
     teams: { guide: 'فريق التوجيه' }, advisor: null, mine_open: status === 'closed' ? 0 : 1, items: [item(status)] });
   const calls = await open(page, { 'peer.list': peer('open'), 'peer.close': () => peer('closed') });
-  await page.locator('[data-fold="guidance"] > summary').click();
-  const card = page.getByRole('region', { name: 'طلبات التوجيه' });
+  // م2: أسئلة الفريق في المدخل الواحد «استشارة» («اسأل فريقك»)، والتأكيد فوق الدرج لا تحته
+  await page.locator('[data-consult-entry="journey"]').getByRole('button').click();
+  const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
+  await drawer.locator('[data-path="team"]').click();
+  const card = drawer.getByRole('region', { name: 'طلبات التوجيه' });
   const close = card.getByRole('button', { name: 'أغلق الطلب' });
   await close.click();
   const ask = page.getByRole('alertdialog');

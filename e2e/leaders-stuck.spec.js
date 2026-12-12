@@ -68,47 +68,68 @@ test('فحص لازم فاشل وفصله لم يُلمس أسبوعًا: «تح
   await expect(page.getByRole('region', { name: 'تحتاج توجيهًا؟' })).toContainText('«سجل المخاطر» متوقف منذ 20 يومًا');
 });
 
+// م2 «توحيد المداخل»: بطاقة التعثر وفحوص الوثيقة وزر الرأس تفتح المدخل الواحد «استشارة» بسياق الفصل والفحص، ونوع الحاجة في طريق الخبير
+const DRAWER = (page) => page.getByRole('dialog', { name: 'استشارة', exact: true });
+
 test('«أريد التحدث مع مختص»: نوع الحاجة يختار الدور، والوصف يحمل الفصل والفحص، ويُرسل مع السؤال', async ({ page }) => {
   const srv = server();
   await open(page, srv);
-  await page.getByRole('region', { name: 'تحتاج توجيهًا؟' }).getByRole('button', { name: 'اطلب استشارة خبير' }).click();
-  const ask = page.getByRole('region', { name: 'اسأل خبيرًا عن «الموارد والتكلفة»' });
-  await expect(ask).toBeVisible();
+  await page.getByRole('region', { name: 'تحتاج توجيهًا؟' }).getByRole('button', { name: 'استشارة', exact: true }).click();
+  const drawer = DRAWER(page);
+  await expect(drawer).toHaveAttribute('data-consult-from', 'stuck');
+  await expect(drawer.locator('.cs-chip')).toContainText('عن: الموارد والتكلفة · التكلفة مع الاحتياطي ضمن الموازنة المتاحة');
+  await drawer.locator('[data-path="expert"]').click();
+  await expect(drawer.locator('[data-consult-need]')).toBeVisible();
   await expect.poll(() => srv.calls.filter((c) => c.action === 'experts.suggest').at(-1)).toMatchObject({ role: 'specialist', dimension: 'milestone' });
-  const note = ask.getByRole('textbox');
+  const note = drawer.getByRole('textbox');
   await expect(note).toHaveValue('فصل «الموارد والتكلفة» في وثيقة مبادرتي (التكلفة مع الاحتياطي ضمن الموازنة المتاحة). سؤالي: ');
-  await ask.getByRole('radio', { name: 'علقت ولا أعرف كيف أكمل' }).click();
+  await drawer.getByRole('radio', { name: 'علقت ولا أعرف كيف أكمل' }).click();
   await expect.poll(() => srv.calls.filter((c) => c.action === 'experts.suggest').at(-1)?.role).toBe('coach');
   await note.fill(`${await note.inputValue()}هل أقلص النطاق أم أطلب موازنة أكبر؟`);
-  await ask.getByRole('button', { name: 'اختره' }).click();
+  expect(srv.calls.some((c) => c.action === 'experts.choose')).toBe(false);
+  await drawer.getByRole('button', { name: 'اختره' }).click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'experts.choose')).toMatchObject({
     role: 'coach', context: 'capstone', expert_id: 'e1', note: expect.stringContaining('هل أقلص النطاق أم أطلب موازنة أكبر؟'),
   });
 });
 
-test('«اسأل مختصًا» بجانب الفحص الفاشل يفتح السؤال عن فصله', async ({ page }) => {
+test('«استشارة» بجانب الفحص الفاشل يفتح المدخل الواحد عن فصله وفحصه', async ({ page }) => {
   await open(page, server());
   // الفحوص مطوية في ذيل «ما بقي على وثيقتك» (تقرير خبراء الوثيقة، المرحلة 2)
   const fold = page.getByTestId('doc-checks');
   if (!(await fold.evaluate((d) => d.open))) await fold.locator('summary').click();
-  await page.locator('.cp-checks').getByRole('button', { name: 'اسأل خبيرًا' }).click();
-  await expect(page.getByRole('region', { name: 'اسأل خبيرًا عن «الموارد والتكلفة»' })).toBeVisible();
-});
-
-test('«مبادرتي»: «التوجيه والإرشاد» زر في الرأس يفتح درجًا، لا لوحة مفتوحة في الصفحة، وبطاقة التعثر تفتح الدرج نفسه', async ({ page }) => {
-  await open(page, server());
-  await expect(page.locator('.page.capstone > section.gd')).toHaveCount(0);
-  const btn = page.locator('.cp-hero [data-guidance-button]');
-  await expect(btn).toBeVisible();
+  const btn = page.locator('.cp-checks').getByRole('button', { name: 'استشارة', exact: true });
   await btn.click();
-  const drawer = page.locator('dialog.gd-drawer');
-  await expect(drawer).toBeVisible();
+  const drawer = DRAWER(page);
+  await expect(drawer).toHaveAttribute('data-consult-from', 'check');
+  await expect(drawer.locator('.cs-chip')).toContainText('عن: الموارد والتكلفة · التكلفة مع الاحتياطي');
   await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden();
-  await page.getByRole('region', { name: 'تحتاج توجيهًا؟' }).getByRole('button', { name: 'اطلب استشارة خبير' }).click();
-  await expect(drawer.getByRole('region', { name: 'اسأل خبيرًا عن «الموارد والتكلفة»' })).toBeVisible();
-  await drawer.getByRole('button', { name: 'إغلاق ✕' }).click();
+  await expect(btn).toBeFocused();
+});
+
+test('«مبادرتي»: زر «استشارة» في الرأس يفتح المدخل الواحد، لا لوحة في الصفحة ولا درج ثانٍ، وبطاقة التعثر تفتحه بسياقها', async ({ page }) => {
+  await open(page, server());
+  await expect(page.locator('.page.capstone > section.gd')).toHaveCount(0);
+  await expect(page.locator('[data-guidance-button]')).toHaveCount(0);
+  const btn = page.locator('.cp-hero [data-consult-entry="capstone"]');
+  await expect(btn).toHaveText('استشارة');
+  await btn.click();
+  const drawer = DRAWER(page);
+  await expect(drawer).toBeVisible();
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await expect(drawer.locator('.cs-chip')).toContainText('عن: مبادرتي');
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await expect(btn).toBeFocused();
+  await page.getByRole('region', { name: 'تحتاج توجيهًا؟' }).getByRole('button', { name: 'استشارة', exact: true }).click();
+  await expect(drawer.locator('.cs-chip')).toContainText('عن: الموارد والتكلفة');
+  // «تغيير» يعيد إلى سياق القسم أو الرحلة كلها
+  await drawer.getByRole('button', { name: 'تغيير' }).click();
+  await expect(drawer.getByRole('group', { name: 'عن' }).getByRole('button')).toHaveText([/الموارد والتكلفة/, 'مبادرتي', 'رحلتك كلها']);
+  await drawer.getByRole('button', { name: 'إغلاق', exact: true }).click();
   await expect(drawer).toBeHidden();
   await btn.click();
-  await expect(drawer.getByRole('region', { name: 'اسأل خبيرًا عن «الموارد والتكلفة»' })).toHaveCount(0);
+  await expect(drawer.locator('.cs-chip')).toContainText('عن: مبادرتي');
+  await expect(drawer).not.toHaveAttribute('data-consult-from', /./);
 });

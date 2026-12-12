@@ -49,7 +49,8 @@ export function useAssistantAccess(me) {
 export const AssistantContext = createContext(null);
 export const useAssistant = () => useContext(AssistantContext);
 
-const NOTE = (d) => `المساعد يرشدك ولا يكتب مبادرتك عنك، ولا يصله منها إلا ما تكتبه هنا، ويُحفظ ما تكتبه ${daysObjAr(d.retention_days)} ثم يُحذف.`;
+// سطر الخصوصية للمساعد داخل المبادرة: هنا وفي طريق المساعد بالمدخل الواحد حين يُفتح من فصل فيها (ConsultLauncher.jsx)
+export const CAPSTONE_AI_NOTE = (d) => `المساعد يرشدك ولا يكتب مبادرتك عنك، ولا يصله منها إلا ما تكتبه هنا، ويُحفظ ما تكتبه ${daysObjAr(d.retention_days)} ثم يُحذف.`;
 
 // لوحة جانبية على الحاسوب وورقة سفلية على الجوال، بعنصر <dialog> الأصلي (حبس التركيز وEsc وإعادة التركيز)
 export function AssistantDrawer({ open, initialText = '', onClose }) {
@@ -70,7 +71,7 @@ export function AssistantDrawer({ open, initialText = '', onClose }) {
       {open && (
         <div className="gd-drawer-body">
           <button type="button" className="btn ghost sm gd-close" onClick={() => onClose?.()}>إغلاق ✕</button>
-          <GuideChat key={initialText} context="capstone" initialText={initialText} autoFocus note={NOTE}
+          <GuideChat key={initialText} context="capstone" initialText={initialText} autoFocus note={CAPSTONE_AI_NOTE}
             onConfirm={(q) => setConfirm({ note: `سألت المساعد الذكي: «${q}» وأريد التأكد من خبير.`, at: Date.now() })} />
           {confirm && <ChooseExpert key={confirm.at} context="capstone" title="استشارة لمبادرتك" note={confirm.note} open />}
         </div>
@@ -87,7 +88,7 @@ export function FieldAsk({ chapter, field, compact = false }) {
   if (a?.access.kind !== 'open') return null;
   return (
     <button type="button" className={`link small as-ask${compact ? ' as-ask-icon' : ''}`} aria-haspopup="dialog" aria-label={`اسأل المساعد عن حقل ${field}`}
-      title={compact ? 'اسأل المساعد' : undefined} onClick={() => a.open(fieldQuestion(chapter, field))}>{compact ? <span aria-hidden="true">؟</span> : 'اسأل المساعد'}</button>
+      title={compact ? 'اسأل المساعد' : undefined} onClick={() => a.open(fieldQuestion(chapter, field), { chapter, field })}>{compact ? <span aria-hidden="true">؟</span> : 'اسأل المساعد'}</button>
   );
 }
 

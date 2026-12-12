@@ -2162,7 +2162,7 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 /* ══ «استشارة» (ConsultLauncher.jsx، تصور 2026-12-10 م1): المدخل الواحد للعون في كل شاشة من رحلة المشارك ══
    لسان عمودي على حافة طرف السطر في الحاسوب (يسار الشاشة في RTL)، وحبة عائمة فوق شريط التنقل في الهاتف، ويفتحان
    درج .gd-drawer نفسه. المسافات رموز --cs-* معرّفة هنا مرة، والخط والزوايا والألوان والمدد من رموز الهوية وحدها */
-.cs-tab, .cs-fab, .cs-drawer, main.with-consult, main.with-consult + .foot { --cs-1: 4px; --cs-2: 8px; --cs-3: 12px; --cs-4: 16px; --cs-5: 20px; --cs-6: 24px; --cs-gutter: 56px; --cs-room: calc(140px + env(safe-area-inset-bottom)); }
+.cs-tab, .cs-fab, .cs-drawer, .cs-pointer, .cs-entry, main.with-consult, main.with-consult + .foot { --cs-1: 4px; --cs-2: 8px; --cs-3: 12px; --cs-4: 16px; --cs-5: 20px; --cs-6: 24px; --cs-gutter: 56px; --cs-room: calc(140px + env(safe-area-inset-bottom)); }
 .cs-tab {
   position: fixed; inset-inline-end: 0; top: 50%; translate: 0 -50%; z-index: 25; width: 52px;
   display: flex; flex-direction: column; align-items: center; gap: var(--cs-3); padding: var(--cs-6) 0 var(--cs-5);
@@ -2178,6 +2178,9 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .cs-tab .cs-ic { margin-top: var(--cs-1); }
 .cs-dot { position: absolute; width: 11px; height: 11px; border-radius: var(--r-round); background: var(--brand-gold-light); box-shadow: 0 0 0 2.5px var(--brand-graphite); }
 .cs-tab .cs-dot { top: 14px; inset-inline-start: var(--cs-3); }
+/* الشارة بعدد ما ينتظر (م2: عدّاد زر «مبادرتي» انتقل إلى المدخل الواحد) */
+.cs-dot.n { --cs-n: 20px; width: auto; min-width: var(--cs-n); height: var(--cs-n); padding: 0 var(--cs-1); display: grid; place-items: center; color: var(--brand-graphite); font: 700 var(--fs-sm)/1 var(--font); }
+.cs-tab .cs-dot.n { top: var(--cs-2); inset-inline-start: var(--cs-2); }
 .cs-fab { display: none; }
 /* الحاسوب الضيق: محتوى الصفحة يفسح للسان فلا يغطي طرف السطر */
 @media (min-width: 760px) and (max-width: 1359px) { main.with-consult { padding-inline-end: var(--cs-gutter); } }
@@ -2197,7 +2200,7 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .cs-x:hover { background: rgba(var(--rgb-brand-mist), .08); }
 .cs-head :focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
 .cs-title { position: relative; margin: var(--cs-1) 0 var(--cs-3); font: 700 var(--fs-h1)/1.35 "Amiri", "Noto Kufi Arabic", serif; color: var(--brand-white); }
-.cs-ctx { position: relative; display: grid; justify-items: start; gap: var(--cs-2); }
+.cs-ctx { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--cs-2); }
 .cs-chip { display: inline-flex; align-items: center; gap: var(--cs-2); max-width: 100%; padding: var(--cs-1) var(--cs-3); padding-inline-start: var(--cs-1); border-radius: var(--r-pill);
   background: rgba(var(--rgb-brand-copper), .14); border: 1px solid rgba(var(--rgb-brand-copper), .4); color: var(--brand-gold-pale); font-size: var(--fs-sm); line-height: 1.6; }
 .cs-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2262,6 +2265,12 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .cs-none { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
 .cs-fail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cs-2); padding: var(--cs-3) var(--cs-4); border: 1px solid rgba(var(--rgb-st-bad), .3); background: rgba(var(--rgb-st-bad), .05); font-size: var(--fs-sm); }
 .cs-inner { display: grid; gap: var(--cs-4); }
+.cs-need { display: grid; gap: var(--cs-2); }
+.cs-need p { margin: 0; }
+/* المداخل في الشاشات (م2): زر «استشارة» وسطر الإحالة في «رحلتي» وسطر المتابعة، بالرموز وحدها */
+.cs-pointer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cs-2); margin: 0; }
+.cs-entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--cs-3); }
+.cs-entry p { margin: 0; flex: 1 1 16em; }
 .cs-inner > .card, .cs-inner > section { box-shadow: none; border: 1px solid var(--line); margin-top: 0; }
 .cs-foot { flex: none; display: flex; align-items: center; gap: var(--cs-2); padding: var(--cs-4) var(--cs-6); border-top: 1px solid var(--line); background: var(--bg); font-size: var(--fs-sm); color: var(--muted); }
 .cs-foot svg { flex: none; color: var(--gold); }
@@ -2279,6 +2288,7 @@ main p.small, main p.muted { max-inline-size: 62ch; }
   }
   .cs-fab-label { max-width: 8em; overflow: hidden; white-space: nowrap; transition: max-width var(--dur-base) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
   .cs-fab .cs-dot { top: 2px; inset-inline-end: 4px; }
+  .cs-fab .cs-dot.n { top: calc(var(--cs-2) * -1); inset-inline-end: 0; }
   .cs-fab.is-mini { padding: 0; gap: 0; justify-content: center; }
   .cs-fab.is-mini .cs-fab-label { max-width: 0; opacity: 0; }
   html:has(main .ws-bar) .cs-fab { bottom: calc(var(--tabbar-h, 72px) + var(--ws-bar-h, 120px) + 12px); }

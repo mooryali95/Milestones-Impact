@@ -1,9 +1,9 @@
 // «استشارة» (تصور 2026-12-10، المرحلة م1): قواعد المدخل الواحد للعون. من يراه، وسياقه من الشاشة، وشارته من حالات قائمة،
-// وحالات بطاقة المساعد، وموضعه في التطبيق بلا مصدر جديد.
+// وحالات بطاقة المساعد، وموضعه في التطبيق بلا مصدر جديد. م2 «توحيد المداخل»: openConsult من كل مدخل بسياقه، ونسخة واحدة.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { aiCard, consultChoices, consultDot, consultShown, followUps, leftAr, waitingAr, whenShort } from './consult.js';
+import { aiCard, askContext, bindConsult, consultChoices, consultDot, consultReady, consultShown, entryChoice, fieldContext, followUps, leftAr, openConsult, trackingContext, waitingAr, whenShort } from './consult.js';
 import { CONSULT_TEXT, PARTICIPANT_REQUEST_STATUS } from '../../supabase/functions/leaders-api/labels.js';
 
 const read = (p) => readFileSync(join(__dirname, '../..', p), 'utf8');
@@ -129,5 +129,78 @@ describe('المصدر الواحد والشكل', () => {
     expect(block).toMatch(/\.gd-drawer\.cs-drawer \{ margin: auto 0 0;/);
     expect(block).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.cs-drawer\[open\]/);
     expect(block).not.toContain('letter-spacing');
+  });
+});
+
+describe('م2: openConsult يفتح المدخل الواحد من كل مدخل بسياقه', () => {
+  it('بلا مدخل مركّب: false، فيبقى المدخل القديم يعمل (لا يُحذف ما يعمل قبل بديله)', () => {
+    expect(consultReady()).toBe(false);
+    expect(openConsult({ context: askContext({ chapterTitle: 'س' }) })).toBe(false);
+  });
+  it('نسخة واحدة: الثانية لا تُربط، وفك الأولى يحرر الموضع', () => {
+    const got = [];
+    const a = (o) => got.push(['a', o]);
+    const offA = bindConsult(a);
+    expect(typeof offA).toBe('function');
+    expect(bindConsult(() => {})).toBeNull();
+    expect(openConsult({ context: fieldContext('هيكل تجزئة العمل', 'الهدف الأعلى'), path: 'ai' })).toBe(true);
+    expect(got[0][1]).toEqual({ path: 'ai', context: expect.objectContaining({ key: 'entry', from: 'field', label: 'هيكل تجزئة العمل · الهدف الأعلى', prefill: 'في فصل «هيكل تجزئة العمل»، حقل «الهدف الأعلى»: ', guide: 'capstone', expert: 'capstone', need: false }) });
+    // بلا سياق: سياق الشاشة الحالية، وطريق غير معروف يعود إلى البداية
+    openConsult({ path: 'x' });
+    expect(got[1][1]).toEqual({ context: null, path: 'home' });
+    offA();
+    expect(consultReady()).toBe(false);
+    const offB = bindConsult(() => {});
+    expect(typeof offB).toBe('function');
+    offB();
+  });
+  it('فصل الوثيقة (بطاقة التعثر وفحص ونموذج الفصل): نص «عندي سؤال هنا» نفسه ونوع الحاجة', () => {
+    expect(askContext({ chapterTitle: 'الموارد والتكلفة', detail: 'التكلفة ضمن الموازنة', dimension: 'milestone' })).toEqual({
+      from: 'stuck', label: 'الموارد والتكلفة · التكلفة ضمن الموازنة', prefill: 'فصل «الموارد والتكلفة» في وثيقة مبادرتي (التكلفة ضمن الموازنة). سؤالي: ',
+      guide: 'capstone', expert: 'capstone', dimension: 'milestone', need: true,
+    });
+    expect(askContext({ chapterTitle: 'سجل المخاطر', from: 'model' })).toMatchObject({ from: 'model', label: 'الفصل · سجل المخاطر', prefill: 'فصل «سجل المخاطر» في وثيقة مبادرتي. سؤالي: ' });
+  });
+  it('المتابعة: ما يحتاجه القائد أول طلبه إلى خبير أثناء التنفيذ', () => {
+    expect(trackingContext('مراجعة مؤشر الرضا')).toEqual({ from: 'tracking', label: CONSULT_TEXT.entry.support, prefill: 'مراجعة مؤشر الرضا ', guide: 'program', expert: 'tracking' });
+    expect(trackingContext('')).toMatchObject({ label: CONSULT_TEXT.entry.follow, prefill: '' });
+  });
+  it('السياق في شكل اختيارات «تغيير» نفسها، وبلا اسم لا سياق', () => {
+    expect(entryChoice(trackingContext('x'))).toEqual({ key: 'entry', from: 'tracking', label: CONSULT_TEXT.entry.support, prefill: 'x ', guide: 'program', expert: 'tracking', chapterId: null, dimension: '', need: false });
+    expect(entryChoice({ from: 'x' })).toBeNull();
+    expect(Object.keys(entryChoice(trackingContext('x')))).toEqual(expect.arrayContaining(Object.keys(consultChoices('home')[0])));
+  });
+});
+
+describe('م2: المداخل القائمة تنادي openConsult، والقديم بديل حين لا يُركَّب المدخل', () => {
+  const src = (f) => read(`leaders-app/src/screens/${f}`);
+  it('مبادرتي: زر الرأس وبطاقة التعثر والفحوص والحقل', () => {
+    const cp = src('Capstone.jsx');
+    expect(cp).toMatch(/const askAbout = \(a\) => \{ if \(!openConsult\(\{ context: askContext\(a\) \}\)\) setAsk\(a\); \}/);
+    expect(cp.match(/onClick=\{\(\) => askAbout\(/g)).toHaveLength(2);
+    expect(cp).toMatch(/open: \(text, at\) => \{ if \(!openConsult\(\{ context: fieldContext\(at\?\.chapter, at\?\.field\), path: 'ai' \}\)\) setAsst\(\{ text \}\); \}/);
+    expect(read('leaders-app/src/screens/Assistant.jsx')).toContain('a.open(fieldQuestion(chapter, field), { chapter, field })');
+  });
+  it('النماذج والمتابعة و«رحلتي»: زر يفتح المدخل، والمضمّن القديم خلف !consultOn', () => {
+    const md = src('Models.jsx');
+    expect(md).toMatch(/openConsult\(\{ context: askContext\(\{ chapterTitle: m\.title_ar, dimension: m\.dimension, from: 'model' \}\) \}\)/);
+    expect(md).toMatch(/!consultOn && \(asking[\s\S]{0,20}<AskExpert/);
+    const tr = src('Tracking.jsx');
+    expect(tr).toMatch(/openConsult\(\{ context: trackingContext\(d\.current\?\.support\) \}\)/);
+    expect(tr).toMatch(/\) : <ChooseExpert context="tracking"/);
+    const jr = src('Journey.jsx');
+    expect(jr).toMatch(/if \(!on \|\| tour\) return <Fold id="guidance"/);
+    expect(jr).toContain('tour={!!me.participant?.is_demo}');
+    expect(jr).toMatch(/\{CONSULT_TEXT\.entry\.pointer\}[\s\S]{0,160}openConsult\(\)\}>\{CONSULT_TEXT\.entry\.go\}/);
+  });
+  it('الاسم الواحد «استشارة» من labels.js، وطريق الخبير يعيد اختيار نوع الحاجة القائم', () => {
+    expect(CONSULT_TEXT.entry.button).toBe(CONSULT_TEXT.name);
+    expect(CONSULT_TEXT.entry.go.startsWith(CONSULT_TEXT.name)).toBe(true);
+    const l = src('ConsultLauncher.jsx');
+    expect(l).toContain('<NeedPicker value={need} onChange={setNeed} />');
+    expect(l).toMatch(/bindConsult\(/);
+    expect(l).toContain('if (!owner) return null;');
+    // لا إرسال تلقائي: المدخل لا ينادي نقاط الإرسال، والسياق يُملأ في النص وحده
+    expect(l).not.toMatch(/'(guide\.ask|experts\.choose|peer\.ask)'/);
   });
 });
