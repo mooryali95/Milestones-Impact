@@ -16,7 +16,8 @@ import Tracking from './Tracking.jsx';
 import Discovery from './Discovery.jsx';
 import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leaders-api/stuck.js';
 import { GuidanceButton } from './Guidance.jsx';
-import { useConsultSpot } from '../consult.js';
+import { askContext, fieldContext, openConsult, useConsultReady, useConsultSpot } from '../consult.js';
+import { CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
 import { CHANGE_REQUEST_AR, dueLineAr, SUMMARY_CHAPTER } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { AUTHENTICITY_AR, CARD_WAIT_LINE_AR, cardPasses, cardStartLineAr, cardStartTitleAr, cardWaitTitleAr, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
@@ -267,12 +268,15 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const [ask, setAsk] = useState(null);
   const [gdOpen, setGdOpen] = useState(false);
   useEffect(() => { if (ask) setGdOpen(true); }, [ask]);
+  // م2: المدخل الواحد «استشارة» مركّب، فتفتحه هذه المداخل بسياقها بدل درجيها، وبدونه يعمل درج «التوجيه والإرشاد» كما كان
+  const consultOn = useConsultReady();
+  const askAbout = (a) => { if (!openConsult({ context: askContext(a) })) setAsk(a); };
   const [dismissed, setDismissed] = useState(readDismissed);
   const [fresh, setFresh] = useState([]);
   // «اسأل المساعد» من الفصول: البوابة نفسها (guide.state)، ونص السؤال المملوء باسم الحقل وحده
   const access = useAssistantAccess(me);
   const [asst, setAsst] = useState(null);
-  const assistant = { access, open: (text) => setAsst({ text }) };
+  const assistant = { access, open: (text, at) => { if (!openConsult({ context: fieldContext(at?.chapter, at?.field), path: 'ai' })) setAsst({ text }); } };
   const load = () => call('capstone.get').then((r) => {
     setD(r);
     if (!r.success) return;
@@ -413,7 +417,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         const ch = !x.ok && editable ? d.sections.find((sec) => (CHECK_CHAPTERS[x.key] || []).includes(sec.key)) : null;
         return (
           <li key={x.key} className={x.ok ? 'ok' : 'no'}><b><Annotated text={x.title} />{x.blocking && <span className="chip bad"> إلزامي</span>}</b>{x.blocking && !x.ok && <small>لا تُقدَّم الوثيقة قبله.</small>}{checkDetailAr(x.detail) && <small>{isoLtr(checkDetailAr(x.detail))}</small>}
-            {ch && <button type="button" className="link small" onClick={() => setAsk({ chapterTitle: ch.title, detail: x.title, dimension: ch.dimension })}>اسأل خبيرًا</button>}
+            {ch && <button type="button" className="link small" onClick={() => askAbout({ chapterTitle: ch.title, detail: x.title, dimension: ch.dimension, from: 'check' })}>{consultOn ? CONSULT_TEXT.entry.button : 'اسأل خبيرًا'}</button>}
           </li>
         );
       })}
@@ -523,7 +527,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         <div className="row">
           <button type="button" className="btn gold sm" onClick={() => openSection(sig.chapter.id)}>افتح «{sig.chapter.title}»</button>
           {ex && <button type="button" className="btn ghost sm" onClick={() => openCapstoneDoc(exampleDoc(ex))}>اعرض المثال</button>}
-          <button type="button" className="btn ghost sm" onClick={() => setAsk({ chapterTitle: sig.chapter.title, detail: sig.kind === 'check' ? sig.title : null, dimension: sig.chapter.dimension })}>اطلب استشارة خبير</button>
+          <button type="button" className="btn ghost sm" onClick={() => askAbout({ chapterTitle: sig.chapter.title, detail: sig.kind === 'check' ? sig.title : null, dimension: sig.chapter.dimension })}>{consultOn ? CONSULT_TEXT.entry.button : 'اطلب استشارة خبير'}</button>
           <button type="button" className="link small" onClick={() => { const n = [...dismissed, sig.key]; setDismissed(n); saveDismissed(n); }}>ليس الآن</button>
         </div>
       </section>
@@ -593,7 +597,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           {readinessShown(c.status) && <Meter value={d.readiness} min={d.ready_min} />}
           <span className={`chip ${stage ? stage.tone : STATUS_CHIP[c.status] || ''}`} data-testid="cp-stage" data-stage={stage?.key} aria-label={`حالة الوثيقة: ${stage ? stage.label : c.status_title}`}>{stage ? stage.label : c.status_title}</span>
           {stage?.appeal_label && <span className="chip warn" data-testid="cp-appeal-chip">{stage.appeal_label}</span>}
-          {c.status !== 'approved' && <GuidanceButton className="btn ghost sm cp-guidance" badge guidance={me.guidance} context="capstone" consultTitle="استشارة لمبادرتك" open={gdOpen} onOpenChange={(o) => { setGdOpen(o); if (!o) setAsk(null); }} focus={ask} />}
+          {c.status !== 'approved' && consultOn && <button type="button" className="btn ghost sm cp-guidance" aria-haspopup="dialog" data-consult-entry="capstone" onClick={() => openConsult()}>{CONSULT_TEXT.entry.button}</button>}
+          {c.status !== 'approved' && !consultOn && <GuidanceButton className="btn ghost sm cp-guidance" badge guidance={me.guidance} context="capstone" consultTitle="استشارة لمبادرتك" open={gdOpen} onOpenChange={(o) => { setGdOpen(o); if (!o) setAsk(null); }} focus={ask} />}
           {/* تحميل ظاهر في كل الحالات بنص الحالة (capstoneStage.download)، والباقي في «المزيد» */}
           {/* منطقة إعلان واحدة لتقدم التحميل ونتيجته، بدل aria-live مكرر على كل زر */}
           <p className="sr-only" role="status" aria-live="polite" data-testid="cp-download-status">{pdfNote || (msg?.download ? msg.ok : '')}</p>

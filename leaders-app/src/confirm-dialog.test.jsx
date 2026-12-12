@@ -58,4 +58,13 @@ describe('askConfirm', () => {
     await act(async () => { no.click(); });
     await expect(p).resolves.toBe(false);
   });
+  it('فوق <dialog> مفتوح (درج «استشارة»): يُركَّب داخله فلا يقع تحت الدرج المشروط الخامل ما خارجه، ويزول بعده', async () => {
+    const d = document.createElement('dialog'); d.setAttribute('open', ''); document.body.appendChild(d);
+    const { p, dlg } = await open({ ok: 'امسح' });
+    expect(d.contains(dlg)).toBe(true);
+    await act(async () => { dlg.querySelector('.acct-sheet-cancel').click(); });
+    await expect(p).resolves.toBe(false);
+    expect(d.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(d.childElementCount).toBe(0);
+  });
 });

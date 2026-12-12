@@ -59,7 +59,7 @@ async function openChapter(page, s, width) {
   if (process.env.IA_SHOTS) await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'onLine', { get: () => true }));
   await page.goto(APP);
   if (process.env.IA_SHOTS) {
-    await page.getByRole('region', { name: 'التوجيه والإرشاد' }).first().waitFor({ timeout: 5000 }).catch(() => {});
+    await page.locator('[data-consult-entry="journey"]').first().waitFor({ timeout: 5000 }).catch(() => {});
     await page.screenshot({ path: `${process.env.IA_SHOTS}/guidance-${width}.png`, fullPage: true });
   }
   await page.getByRole('button', { name: 'مبادرتي' }).filter({ visible: true }).first().click();
@@ -71,6 +71,9 @@ async function openChapter(page, s, width) {
   await expect(page.getByRole('heading', { name: 'هيكل تجزئة العمل' }).first()).toBeVisible();
 }
 
+// م2 «توحيد المداخل»: زر الحقل يفتح المدخل الواحد «استشارة» على طريق المساعد مباشرة، بسياق الفصل والحقل، بدل درج «اسأل المساعد» المنفصل
+const DRAWER = (page) => page.getByRole('dialog', { name: 'استشارة', exact: true });
+
 for (const width of [390, 1440]) {
   test(`${width}: من الحقل بسياق اسمه، والحدود والمحادثة نفسها، ولا تُرسل المسودة`, async ({ page }) => {
     const s = server();
@@ -79,7 +82,10 @@ for (const width of [390, 1440]) {
     await expect(btn).toBeVisible();
     expect((await btn.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await btn.click();
-    const dlg = page.getByRole('dialog', { name: 'اسأل المساعد' });
+    const dlg = DRAWER(page);
+    await expect(dlg).toHaveAttribute('data-consult-from', 'field');
+    await expect(dlg.locator('.cs-chip')).toContainText('عن: هيكل تجزئة العمل · الهدف الأعلى');
+    await expect(page.locator('dialog[open]')).toHaveCount(1);
     const box = dlg.getByLabel('سؤالك');
     await expect(box).toHaveValue('في فصل «هيكل تجزئة العمل»، حقل «الهدف الأعلى»: ');
     await expect(box).toBeFocused();
@@ -108,25 +114,26 @@ test('جواب البطاقة والنموذج مطفأ: «لا، أريد تط�
   const s = server({ card: { model: false } });
   await openChapter(page, s, 1440);
   await page.getByRole('button', { name: 'اسأل المساعد عن حقل الهدف الأعلى' }).click();
-  const dlg = page.getByRole('dialog', { name: 'اسأل المساعد' });
+  const dlg = DRAWER(page);
   await dlg.getByLabel('سؤالك').pressSequentially('ما الهدف الأعلى؟');
   await dlg.getByRole('button', { name: 'اسأل', exact: true }).click();
   await expect(dlg.locator('[data-guide-source]')).toHaveText('من كتابك: باب «المعالم»، قسم «الهدف الأعلى».');
+  // في المحادثة رد سابق له زره؛ زر جواب البطاقة لا يظهر قبل «هل أجاب هذا؟»
+  const answer = dlg.getByRole('listitem').filter({ has: page.locator('[data-guide-source]') });
+  await expect(answer.getByRole('button', { name: 'لم تقنعني، أريد التأكد' })).toHaveCount(0);
   await dlg.getByRole('button', { name: 'لا، أريد تطبيقًا على حالتي' }).click();
-  await expect(dlg.getByText(/سألت المساعد الذكي: «في فصل/).or(dlg.locator('textarea').filter({ hasText: 'سألت المساعد الذكي' })).first()).toBeVisible();
+  // طريق الخبير في المدخل نفسه، والطلب مملوء بسياق الحقل والسؤال، ولا يُرسل
+  await expect(dlg.getByRole('textbox', { name: /ما الذي تحتاجه؟/ })).toHaveValue(/^في فصل «هيكل تجزئة العمل»، حقل «الهدف الأعلى»: سألت المساعد الذكي: «في فصل/);
   await expect.poll(() => s.calls.filter((c) => c.action === 'guide.ask').length).toBe(1);
   expect(s.calls.some((c) => c.action === 'guide.confirm' && c.message_id === 4)).toBe(true);
-  // في المحادثة رد سابق له زره؛ المقصود زر جواب البطاقة نفسه، وزر واحد له
-  const answer = dlg.getByRole('listitem').filter({ has: page.locator('[data-guide-source]') });
-  await expect(answer.getByRole('button', { name: 'لم تقنعني، أريد التأكد' })).toHaveCount(1);
-  await expect(answer.getByRole('button', { name: 'لم تقنعني، أريد التأكد' })).toBeVisible();
+  expect(s.calls.some((c) => c.action === 'experts.choose')).toBe(false);
 });
 
 test('جواب البطاقة والنموذج مفعّل: «لا، أريد تطبيقًا على حالتي» يذهب إلى النموذج بالسؤال نفسه', async ({ page }) => {
   const s = server({ card: { model: true } });
   await openChapter(page, s, 1440);
   await page.getByRole('button', { name: 'اسأل المساعد عن حقل الهدف الأعلى' }).click();
-  const dlg = page.getByRole('dialog', { name: 'اسأل المساعد' });
+  const dlg = DRAWER(page);
   await dlg.getByLabel('سؤالك').pressSequentially('ما الهدف الأعلى؟');
   await dlg.getByRole('button', { name: 'اسأل', exact: true }).click();
   await dlg.getByRole('button', { name: 'لا، أريد تطبيقًا على حالتي' }).click();
