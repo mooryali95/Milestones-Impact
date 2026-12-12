@@ -40,6 +40,7 @@ import { isCounted, listed } from './counting.ts';
 import { employerOf } from './countries.js';
 import { lastActivityAt } from './cohort-map.js';
 import { orgShared } from './org-share.js';
+import { isGateModel } from './model-review.js';
 
 type Body = Record<string, any>;
 const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/.test(String(v || ''));
@@ -335,7 +336,8 @@ async function participantsFresh(e: any) {
   // لما يعدّه needsFor بلا حساب الرحلة: تسليم بانتظار التقييم، وتقييم ختامي بانتظار الاعتماد أو أُعيد، وإجابة زميل
   const [people, subsW, finW, peerW, capW] = await Promise.all([
     allFor(every, () => listed(db.from('participants').select('id, full_name, is_test')).order('id'), 'id'),
-    allFor(every, () => db.from('model_submissions').select('participant_id, submitted_at').eq('status', 'submitted').order('participant_id')),
+    // مفتاح النموذج ليُعرف بند البطاقة (قرار) من بند القراءة في الصندوق (queueItemsFor card)
+    allFor(every, () => db.from('model_submissions').select('participant_id, submitted_at, learning_models(key)').eq('status', 'submitted').order('participant_id')),
     allFor(every, () => db.from('final_evaluations').select('participant_id, status, submitted_by, adjust').in('status', ['pending', 'returned']).order('participant_id')),
     allFor(every, () => db.from('peer_requests').select('participant_id, id, updated_at').eq('status', 'answered').order('participant_id')),
     // وثيقة المبادرة المسلّمة: بوابة لمن يقرّرها وحده (needsFor capstone)
@@ -387,7 +389,7 @@ async function participantsFresh(e: any) {
       // مصدر صندوق الخبير (expertQueue) لهذا المشارك: الشارة والعالق يُقرآن منه بعد جمع القائمة
       // since لكل بند (عمر الانتظار في «ينتظرني»)، وjoined_at أساس «عالق بلا تقدم» لمن لم ينجز معلمًا، وmentor يتيح «ذكّر» (xp.nudge للمرشد وحده)
       srcs.push({ id: p.id, name: p.full_name, is_test: !!p.is_test, milestones: st.milestones || [], joined_at: p.created_at || null, mentor: scope.assigned.get(p.id) === 'mentor',
-        src: { submissions: (subs.data || []).map((s: any) => ({ status: 'submitted', submitted_at: s.submitted_at })), milestones: st.milestones, final: fe.data, peerAnswers: (peer.data || []).map((x: any) => ({ status: 'pending', updated_at: x.updated_at })), capstone: capScope.has(p.id) && capWaiting.has(p.id) ? { status: 'submitted', submitted_at: capAt.get(p.id) || null } : null, viewer: e.email } });
+        src: { submissions: (subs.data || []).map((s: any) => ({ status: 'submitted', submitted_at: s.submitted_at, gate: isGateModel(s.learning_models?.key) })), milestones: st.milestones, final: fe.data, peerAnswers: (peer.data || []).map((x: any) => ({ status: 'pending', updated_at: x.updated_at })), capstone: capScope.has(p.id) && capWaiting.has(p.id) ? { status: 'submitted', submitted_at: capAt.get(p.id) || null } : null, viewer: e.email } });
       const stuck = delayOf(st.milestones || []);
       return {
         id: p.id, name: p.full_name, is_test: !!p.is_test, first: firstName(p.full_name), title: p.job_title || null, org: p.organization_name || null,

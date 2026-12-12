@@ -25,11 +25,20 @@ export function reviewTally(d, { finals = true } = {}, now = Date.now()) {
   const { groups, gates } = readingList(d.items || [], undefined, 'oldest');
   const q = decisionQueue({ gates, caps: d.capstones || [], finals: fin }, now);
   const late = q.filter((r) => r.age.late > 0);
+  const loadedRead = groups.reduce((n, g) => n + g.items.length, 0);
+  // العدّاد الصادق الواحد (المرحلة 3، البند 8): من إجماليات الخادم بلا حساب الاختبار (counted)، لا من المحمّل، فيتفق المربع ورأس
+  // القسم وسطر القطع ولو قُطعت القائمة. وبلا إجماليات (حمولة أقدم) يُعدّ المحمّل كما كان
+  const has = (k) => Number.isFinite(d[k]);
+  const finN = decisionQueue({ finals: fin }, now);
+  const decisions = has('gates_counted') && has('capstones_counted') ? d.gates_counted + d.capstones_counted + finN.length : q.length;
+  const lateN = has('gates_late_counted') && has('capstones_late_counted') ? d.gates_late_counted + d.capstones_late_counted + finN.filter((r) => r.age.late > 0).length : late.length;
+  // عمر أقدم المتأخر من المحمّل: صادق ما دام كل المتأخر محمّلًا (الترتيب الافتراضي يحمّله أولًا)، وإلا يُسكت عنه
+  const loadedLate = late.filter((r) => !r.test).length;
   return {
-    decisions: q.length,
-    late: late.length,
-    oldest: late.length ? Math.max(...late.map((r) => r.age.days || 0)) : null,
-    reading: groups.reduce((n, g) => n + g.items.length, 0),
+    decisions,
+    late: lateN,
+    oldest: late.length && loadedLate >= lateN ? Math.max(...late.map((r) => r.age.days || 0)) : null,
+    reading: has('read_counted') ? d.read_counted : loadedRead,
   };
 }
 

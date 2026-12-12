@@ -54,7 +54,7 @@ import CohortMap from './CohortMap.jsx';
 import ParticipantsDownload from '../ParticipantsDownload.jsx';
 import { cohortAr, daysObjAr, participantsAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { hasBulk, roleBadgeAr, showReviews, teamCapNote, teamCounts } from '../xp-team.js';
-import { decisionQueue, filterQueue, morePage, nextCard, QUEUE_KINDS, QUEUE_PAGE, QUEUE_SEARCH_FROM, settleItem } from '../xp-queue.js';
+import { decisionQueue, filterQueue, mergeQueueMore, morePage, nextCard, QUEUE_KINDS, QUEUE_ORDERS, QUEUE_PAGE, QUEUE_SEARCH_FROM, queueHasMore, queueNextOffset, queueTotalFor, settleDoc, settleItem, settleMany } from '../xp-queue.js';
 import { radioKeys, rovingTab } from '../radio-keys.js';
 import { initialsOf } from '../initials.js';
 import { THEME_PREFS, useThemePref } from '../xp-theme.js';
@@ -335,12 +335,33 @@ function Answers({ fields, answers }) {
   );
 }
 
+// إجابات تسليم من القائمة الخفيفة (المرحلة 3، البند 7): القائمة بلا answers ولا fields، فتُجلب عند الفتح وحده (xp.review-item)
+// وتُحفظ في ذاكرة القسم (cache) فلا يُعاد طلبها بالتنقل بين «التالي» والسابق. حمولة أقدم تحمل الإجابات فتُعرض كما هي
+function ItemAnswers({ x, fields = undefined, cache }) {
+  const inline = x.answers !== undefined;
+  const [r, setR] = useState(() => (inline ? null : cache?.current?.get(x.id) || null));
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (inline) return undefined;
+    const hit = cache?.current?.get(x.id);
+    if (hit) { setR(hit); return undefined; }
+    let on = true;
+    setR(null);
+    readWithRetry(() => xpCall('xp.review-item', { id: x.id })).then((res) => { if (res?.success) cache?.current?.set(x.id, res); if (on) setR(res); });
+    return () => { on = false; };
+  }, [x.id, n]);
+  if (inline) return <Answers fields={fields ?? x.learning_models?.fields} answers={x.answers} />;
+  if (!r) return <div aria-busy="true" data-testid="xp-item-loading"><span className="sr-only">{XP_QUEUE_AR.loading}</span><Skel h={12} /><Skel h={12} w="75%" style={{ marginTop: 6 }} /></div>;
+  if (!r.success) return <p className="small alert warn" role="alert">{r.message} <button type="button" className="link small" onClick={() => setN((k) => k + 1)}>{XP_QUEUE_AR.retry}</button></p>;
+  return <Answers fields={r.item.fields} answers={r.item.answers} />;
+}
+
 // شارة الإحالة: «وصلك: دفعته بلا محكّم»، والسبب الطويل في title (العلة 12)
 const RefBadge = ({ x }) => (x?.referred ? <span className="chip warn" title={ORPHAN_REASON[x.referred] || undefined} data-testid="xp-referred">{referredBadgeAr(x.referred)}</span> : null);
 
 // لوحة قرار البطاقة المركزة داخل الصفحة (قرار المالك: لوحة لا صفحة في المرحلة 1): نص البطاقة أولًا ثم المعيار، وزران منفصلان،
 // والتقدم «3 من 17» في الطابور. التركيز ينتقل إلى عنوانها حين تُفتح، وEscape يغلقها
-function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext }) {
+function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, cache }) {
   const head = React.useRef(null);
   useEffect(() => {
     const el = head.current;
@@ -352,12 +373,12 @@ function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext }) {
   return (
     <li className="xpp-focus" data-xp-row={r.key} aria-labelledby={`xpf-${r.id}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="xpp-focus-head">
-        <h4 id={`xpf-${r.id}`} ref={head} tabIndex={-1}><bdi>{r.name}</bdi> · {XP_QUEUE_AR.kindLong.gate}</h4>
+        <h4 id={`xpf-${r.id}`} ref={head} tabIndex={-1}><bdi>{r.name}</bdi>{r.test && <span className="chip"> {XP_QUEUE_AR.test}</span>} · {XP_QUEUE_AR.kindLong.gate}</h4>
         <span className="row small muted">{total > 1 && <span>{XP_QUEUE_AR.progress(pos, total)}</span>}<span className={`chip xpp-age ${r.age.tone}`}>{r.age.text}</span><RefBadge x={r} /></span>
       </div>
       <section className="stack" aria-label={XP_QUEUE_AR.cardText}>
         <h5>{XP_QUEUE_AR.cardText}</h5>
-        <Answers fields={x.learning_models?.fields} answers={x.answers} />
+        <ItemAnswers x={x} cache={cache} />
       </section>
       <section className="stack" aria-label={XP_QUEUE_AR.rubric}>
         <h5>{XP_QUEUE_AR.rubric}</h5>
@@ -394,33 +415,57 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   // بوابة المشرف العام (م3): «المحال إليّ» يقصر القائمتين على من وصله بالمستوى الثالث، والسبب بجانب كل منتظر
   const [onlyRef, setOnlyRef] = useState(false);
   // الطابور: البحث والشرائح والصفحة، والبطاقة المفتوحة في اللوحة المركزة، والصف المقضي لحظة «تم ✓»
-  const [qf, setQf] = useState({ q: '', kind: '', late: false });
+  const [qf, setQf] = useState({ q: '', kind: '', late: false, cohort: '' });
+  // ترتيب الطابور (المرحلة 3): الخادم يقطع صفحاته به، فتغييره يعيد الصفحة الأولى ما لم يكن الطابور محمّلًا كله
+  const [order, setOrder] = useState('late');
+  const [moreBusy, setMoreBusy] = useState(false);
+  // إجابات ما فُتح من القائمة الخفيفة (ItemAnswers)، ما دام القسم قائمًا
+  const answers = React.useRef(new Map());
+  // مزامنة اللوحة بعد قرار أُخرج محليًا تعيد رأسها وأقسامها الشقيقة، لا هذا القسم (البند 7: لا تُعاد قراءة القائمة بعد قرار)
+  const skipRev = React.useRef(false);
   const [limit, setLimit] = useState(QUEUE_PAGE);
   const [focus, setFocus] = useState(null);
   const [gone, setGone] = useState(null);
   const [groupsOpen, setGroupsOpen] = useState({});
   const [scrollTo, setScrollTo] = useState(null);
   const dirty = React.useRef(false);
-  const load = () => readWithRetry(() => xpCall('xp.reviews')).then(setD);
+  const load = () => {
+    // المزامنة بعد قرار محلي (sync) تزيد rev للأقسام الشقيقة: هذا القسم يتخطاها مرة، فلا تُعاد قراءة قائمته
+    if (skipRev.current) { skipRev.current = false; return Promise.resolve(); }
+    return readWithRetry(() => xpCall('xp.reviews', order === 'late' ? undefined : { order })).then((r) => { answers.current.clear(); setD(r); });
+  };
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
   useEffect(() => { if (!gone) return undefined; const t = setTimeout(() => setGone(null), 1600); return () => clearTimeout(t); }, [gone]);
   useEffect(() => { onTally?.(reviewTally(d, { finals: !!onFile })); }, [d]);
   const changed = () => (onChanged ? onChanged() : load());
-  // مزامنة اللوحة بعد قرارات أُخرجت محليًا: مرة واحدة حين يُغلق التدفق
-  const sync = () => { if (dirty.current) { dirty.current = false; changed(); } };
+  // مزامنة اللوحة بعد قرارات أُخرجت محليًا: مرة واحدة حين يُغلق التدفق، والقسم نفسه لا يُعاد جلبه (حاله محلية صادقة)
+  const sync = () => { if (dirty.current) { dirty.current = false; if (onChanged) { skipRev.current = true; onChanged(); } } };
+  // صفحة من طابور الخادم (part = 'queue'): بعد المحمّل لـ«اعرض المزيد»، أو أولى بترتيب جديد
+  const fetchQueue = async ({ replace = false, by = order } = {}) => {
+    setMoreBusy(true);
+    const r = await readWithRetry(() => xpCall('xp.reviews', { part: 'queue', order: by, offset: replace ? 0 : queueNextOffset(d) }));
+    setMoreBusy(false);
+    if (!r?.success) { say(r?.message || XP_QUEUE_AR.retry, true); return false; }
+    setD((cur) => mergeQueueMore(cur, r, { replace }));
+    return true;
+  };
   const ready = !!d && !canRetry(d) && showReviews(d) && d.advisor;
   const keep = (x) => !onlyRef || !!x.referred || x.status !== 'submitted';
   const items = ready ? (d.items || []).filter(keep) : [];
   const { groups, gates } = readingList(items, undefined, 'oldest');
   const caps = ready ? (d.capstones || []).filter(keep) : [];
-  const queue = decisionQueue({ gates, caps, finals: ready && onFile ? d.team_finals || [] : [] });
+  const finalsIn = ready && onFile ? d.team_finals || [] : [];
+  const queue = decisionQueue({ gates, caps, finals: finalsIn }, Date.now(), order);
   const rows = filterQueue(queue, qf);
   // «من ينتظرني» إلى الصف نفسه: يُرفع ما يخفيه (التصفية والصفحة والطيّ)، ثم يُمرَّر إليه بعد الرسم
   useEffect(() => {
     if (!reveal || !ready) return;
-    const gate = reveal.type === 'capstone' ? queue.find((r) => r.kind === 'doc' && r.pid === reveal.pid) : queue.find((r) => r.kind === 'gate' && r.pid === reveal.pid);
+    // البند بنوعه من الصندوق (المرحلة 3): card بطاقة في الطابور، وcapstone وثيقة، وmodel ما للقراءة أولًا ثم البطاقة
+    const inQueue = (kind) => queue.find((r) => r.kind === kind && r.pid === reveal.pid);
+    const reading = reveal.type === 'model' && groups.some((g) => g.id === reveal.pid);
+    const gate = reveal.type === 'capstone' ? inQueue('doc') : reading ? null : inQueue('gate');
     if (gate) {
-      setQf({ q: '', kind: '', late: false });
+      setQf({ q: '', kind: '', late: false, cohort: '' });
       const i = queue.indexOf(gate);
       setLimit((n) => Math.max(n, Math.ceil((i + 1) / QUEUE_PAGE) * QUEUE_PAGE));
       setScrollTo(`[data-xp-row="${gate.key}"]`);
@@ -479,16 +524,38 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   const refCount = new Set([...(d.items || []), ...(d.capstones || [])].filter((x) => x.referred).map((x) => x.participant_id)).size;
   // العلة 1: «حسب النموذج» يحترم «المحال إليّ» كما يحترمه «حسب المشارك»: المصدر القائمة المصفّاة نفسها
   const models = by === 'model' ? readingByModel(items) : [];
-  // العدد من الخادم الدقيق بلا حساب الاختبار (pending_counted + capstones_counted، كبندي الصندوق) لا من المعروض، فالسقف لا يُنقصه صامتًا
+  // العدّاد الصادق الواحد (المرحلة 3): من إجماليات الخادم بلا حساب الاختبار (reviewTally نفسها التي تعدّ مربعات «يومك»)، لا من المعروض
   const shownRead = groups.reduce((n, g) => n + g.items.length, 0);
-  const waiting = (d.pending_counted ?? d.pending_total ?? (shownRead + gates.length)) + (d.capstones_counted ?? d.capstones_total ?? caps.length);
-  const capShown = d.pending_shown ?? (shownRead + gates.length);
-  const capRead = readCapAr(capShown, d.pending_total, 'read');
-  const capGates = readCapAr(capShown, d.pending_total, 'gates');
-  const lateN = queue.filter((r) => r.age.late > 0).length;
+  const all = reviewTally(d, { finals: !!onFile }) || { decisions: queue.length, reading: shownRead };
+  const waiting = all.decisions + all.reading;
+  // «المحال إليّ» يقصر القائمتين على المحمّل منه، فعدّادا الطبقتين عدد ما يُعرض حينها
+  const tally = onlyRef ? { decisions: queue.length, reading: shownRead } : all;
+  // سطرا القطع: لكل قائمة سقفها وعددها الدقيق، بأصله (مع حساب الاختبار المعروض بشارته) ومعه ما لا يُعدّ منه
+  const allRead = readingList(ready ? d.items || [] : [], undefined, 'oldest').groups.reduce((n, g) => n + g.items.length, 0);
+  const capRead = readCapAr(allRead, d.read_total ?? d.pending_total, 'read', Number.isFinite(d.read_counted) ? d.read_total - d.read_counted : 0);
+  const qTotal = queueTotalFor(d, { ...qf, ref: onlyRef }, finalsIn.length);
+  const qShown = filterQueue(queue, { ...qf, q: '' }).length;
+  const qTests = Number.isFinite(d.queue_counted) && !qf.kind && !qf.late ? d.queue_total - d.queue_counted : 0;
+  const capGates = qTotal != null ? readCapAr(qShown, qTotal, 'gates', qTests) : null;
+  const serverMore = queueHasMore(d);
+  const lateN = Number.isFinite(d.gates_late) && Number.isFinite(d.capstones_late) ? d.gates_late + d.capstones_late + queue.filter((r) => r.kind === 'final' && r.age.late > 0).length : queue.filter((r) => r.age.late > 0).length;
+  const cohortName = new Map((d.cohorts || []).map((c) => [c.id, c.name]));
+  const cohorts = (d.cohorts || []).filter((c) => queue.some((r) => r.cohort === c.id));
   const kinds = QUEUE_KINDS.filter((k) => queue.some((r) => r.kind === k));
   const page = rows.slice(0, limit);
-  const more = morePage(page.length, rows.length);
+  // «اعرض 25 أخرى (بقي N)»: N من إجمالي الخادم حين يُعرف للشرائح المختارة، وإلا من المحمّل؛ وما بعد المحمّل يُطلب من الخادم
+  const more = morePage(page.length, qTotal != null && !qf.q.trim() ? Math.max(qTotal, rows.length) : rows.length);
+  const showMore = async () => {
+    if (limit + QUEUE_PAGE > rows.length && serverMore && !(await fetchQueue())) return;
+    setLimit((n) => n + QUEUE_PAGE);
+  };
+  const changeOrder = async (o) => {
+    if (o === order) return;
+    setLimit(QUEUE_PAGE); openFocus(null);
+    // الطابور محمّل كله: يُرتَّب محليًا بالمقارن نفسه، وإلا تُطلب صفحته الأولى بالترتيب الجديد
+    if (!serverMore) { setOrder(o); return; }
+    if (await fetchQueue({ replace: true, by: o })) setOrder(o);
+  };
   // «التالي» في القراءة حسب النموذج: يفتح التسليم الذي يلي المفتوح في النموذج نفسه
   const nextOf = (x) => { const m = models.find((mm) => mm.items.some((y) => y.id === x.id)); const i = m ? m.items.findIndex((y) => y.id === x.id) : -1; return m && i >= 0 ? m.items[i + 1] || null : null; };
   const resetForm = () => setF({ rating: 0, feedback: '', keep: false });
@@ -510,17 +577,23 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
     const nextGate = gate ? nextCard(rows, key) : null;
     const nextRead = !gate && by === 'model' ? nextOf(x) : null;
     if (gate) setGone({ key, name: x.participants?.full_name || '', at: page.findIndex((y) => y.key === key) });
+    answers.current.delete(x.id);
     setD((cur) => settleItem(cur, x.id, { status, rating: f.rating || null, feedback_ar: f.feedback }));
     if (gate) openFocus(nextGate);
     else openItem(nextRead);
   };
-  // H10: إجراء جماعي بلا تراجع، فيُؤكَّد بعدد ما سيُعلَّم مقروءًا. البطاقات (البوابات) خارجه
+  // H10: إجراء جماعي بلا تراجع، فيُؤكَّد بعدد ما سيُعلَّم مقروءًا. البطاقات (البوابات) خارجه.
+  // المرحلة 3، البند 6: يُرسل معرّفات المعروض وحدها، فيُعلِّم الخادم ما رآه الخبير بالعدد الذي أكّده، لا كل المسلَّم للمشارك
   const readAll = async (g) => {
     if (!(await askConfirm(readAllConfirm(g), { ok: 'علّمها مقروءة' }))) return;
+    const ids = g.items.map((x) => x.id);
     setBusy(true); say(null);
-    const r = await xpCall('xp.review-bulk', { participant_id: g.id });
+    const r = await xpCall('xp.review-bulk', { participant_id: g.id, ids });
     setBusy(false);
-    if (r.success) { say(`عُلّم ما سلّمه ${g.name} مقروءًا.`); setReadDone(g.id); setTimeout(() => { setReadDone(null); dirty.current = false; changed(); }, 1200); } else say(r.message, true);
+    if (!r.success) { say(r.message, true); return; }
+    say(XP_QUEUE_AR.readMarked(Number.isFinite(r.marked) ? r.marked : ids.length, ids.length, g.name));
+    setReadDone(g.id);
+    setTimeout(() => { setReadDone(null); for (const id of ids) answers.current.delete(id); setD((cur) => settleMany(cur, ids, { status: 'reviewed' })); dirty.current = true; sync(); }, 1200);
   };
   // تسليم للقراءة (ملاحظة لا اعتماد)، مفتوحًا تحت صفه. في «حسب النموذج» الإجابات فوق القائمة فلا تتكرر هنا
   const item = (x, inModel = false) => {
@@ -532,7 +605,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
           {open !== x.id && <button type="button" className="btn ghost sm" onClick={() => openItem(x)}>{XP_QUEUE_AR.read}</button>}</div>
         {open === x.id && (
           <div className="stack" style={{ gap: 8 }}>
-            {!inModel && <Answers fields={x.learning_models?.fields} answers={x.answers} />}
+            {!inModel && <ItemAnswers x={x} cache={answers} />}
             <RubricRadios value={f.rating} optional onChange={(n) => setF({ ...f, rating: n })} />
             <textarea className="input" rows={3} maxLength={4000} aria-label={XP_QUEUE_AR.readNotePh} placeholder={XP_QUEUE_AR.readNotePh} value={f.feedback} onChange={(e) => setF({ ...f, feedback: e.target.value })} />
             <div className="row">
@@ -559,8 +632,8 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
     return (
       <li key={r.key} className="xpp-qrow" data-xp-row={r.key}>
         <span className="sh-avatar" aria-hidden="true">{initialsOf(r.name)}</span>
-        <span className="xpp-qmain"><b className="xpp-qname"><bdi>{r.name}</bdi></b>
-          <span className="xpp-qsub">{[r.org, `${XP_QUEUE_AR.submitted} ${fmt(r.at)}`, r.revisions ? XP_QUEUE_AR.revised(r.revisions) : null].filter(Boolean).join(' · ')}</span></span>
+        <span className="xpp-qmain"><b className="xpp-qname"><bdi>{r.name}</bdi>{r.test && <span className="chip"> {XP_QUEUE_AR.test}</span>}</b>
+          <span className="xpp-qsub">{[r.org, cohorts.length > 1 ? cohortName.get(r.cohort) : null, `${XP_QUEUE_AR.submitted} ${fmt(r.at)}`, r.revisions ? XP_QUEUE_AR.revised(r.revisions) : null].filter(Boolean).join(' · ')}</span></span>
         <span className="xpp-qmeta"><span className={`chip xpp-kind k-${r.kind}`} data-kind={r.kind} title={`${XP_QUEUE_AR.kindLong[r.kind]}: ${XP_QUEUE_AR.kindHint[r.kind]}`}>{XP_QUEUE_AR.kind[r.kind]}</span><span className={`chip xpp-age ${r.age.tone}`}>{r.age.text}</span><RefBadge x={r} /></span>
         <span className="xpp-qact">
           {!capOpen && <button type="button" className="btn gold sm" data-testid={r.kind === 'doc' && onDecide ? 'xp-open-decide' : 'xp-q-review'} onClick={act}>{XP_QUEUE_AR.review}</button>}
@@ -572,7 +645,8 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
             </div></details>}
         </span>
         {capOpen && <div style={{ gridColumn: '1 / -1' }} className="stack">
-          <CapstoneReviewForm pid={r.pid} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); say(m); changed(); }} />
+          {/* القرار في الوثيقة يُخرج صفها محليًا (المرحلة 3، البند 7)، ثم تُزامَن اللوحة بلا إعادة قراءة القائمة */}
+          <CapstoneReviewForm pid={r.pid} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); say(m); setD((cur) => settleDoc(cur, r.pid)); dirty.current = true; sync(); }} />
           {/* مسيرة الوثيقة بجانب القرار (المرحلة الأولى): خط الأساس مقابل المرسلة، مطوية حتى تُطلب */}
           <DocJourney pid={r.pid} />
         </div>}
@@ -584,7 +658,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
     const ghost = gone && gone.at === i ? [<li key={`gone:${gone.key}`} className="xpp-gone" aria-hidden="true"><bdi>{gone.name}</bdi><span className="chip ok">{XP_QUEUE_AR.done}</span></li>] : [];
     if (r.key !== focus) return [...ghost, queueRow(r)];
     const nx = nextCard(rows, r.key);
-    return [...ghost, <FocusPanel key={r.key} r={r} pos={cards.indexOf(r) + 1} total={cards.length} f={f} setF={setF} busy={busy} onSend={send}
+    return [...ghost, <FocusPanel key={r.key} r={r} pos={cards.indexOf(r) + 1} total={cards.length} f={f} setF={setF} busy={busy} onSend={send} cache={answers}
       onClose={() => { openFocus(null); setScrollTo(`[data-xp-row="${r.key}"]`); }} onNext={nx ? () => openFocus(nx) : null} />];
   });
   if (gone && gone.at >= page.length && gone.at >= 0) listed.push(<li key={`gone:${gone.key}`} className="xpp-gone" aria-hidden="true"><bdi>{gone.name}</bdi><span className="chip ok">{XP_QUEUE_AR.done}</span></li>);
@@ -603,8 +677,10 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
           {/* «قرارات تنتظرك»: طابور واحد بالمتأخر أولًا، بحث وشرائح، و25 صفًّا ثم «اعرض المزيد» */}
           <div className="xpp-sub" aria-labelledby="xp-decisions">
             <div className="xpp-sub-head">
-              <h3 id="xp-decisions">{XP_QUEUE_AR.decisions} <span className={`xpp-count${queue.length ? '' : ' quiet'}`}><bdi>{queue.length}</bdi></span></h3>
+              <h3 id="xp-decisions">{XP_QUEUE_AR.decisions} <span className={`xpp-count${tally.decisions ? '' : ' quiet'}`}><bdi>{tally.decisions}</bdi></span></h3>
               {kinds.length > 1 && <SegRadio label={XP_QUEUE_AR.kinds} value={qf.kind} options={[['', XP_QUEUE_AR.all], ...kinds.map((k) => [k, XP_QUEUE_AR.kind[k]])]} onChange={(k) => { setQf({ ...qf, kind: k }); setLimit(QUEUE_PAGE); }} />}
+              {/* الدفعة (المرحلة 3): من الخادم لكل صف، والشريحة حين يجمع الطابور أكثر من دفعة */}
+              {cohorts.length > 1 && <SegRadio label={XP_QUEUE_AR.cohort} testid="xp-cohort-filter" value={qf.cohort} options={[['', XP_QUEUE_AR.all], ...cohorts.map((c) => [c.id, c.name])]} onChange={(k) => { setQf({ ...qf, cohort: k }); setLimit(QUEUE_PAGE); }} />}
             </div>
             <p className="small muted">{XP_QUEUE_AR.decisionsHint}</p>
             {team && <p className="small muted" data-testid="xp-team-read">مبادرات فريقي: بانتظار قراري <bdi>{(d.capstones_counted ?? caps.length) + team.toDecide}</bdi> · {team.line}</p>}
@@ -613,17 +689,19 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
             {queue.length >= QUEUE_SEARCH_FROM && <div className="xpp-tools">
               <input className="input" type="search" aria-label={XP_QUEUE_AR.search} placeholder={XP_QUEUE_AR.search} value={qf.q} onChange={(e) => { setQf({ ...qf, q: e.target.value }); setLimit(QUEUE_PAGE); }} />
               {lateN > 0 && <button type="button" className="xpp-toggle" aria-pressed={qf.late} onClick={() => { setQf({ ...qf, late: !qf.late }); setLimit(QUEUE_PAGE); }}>{XP_QUEUE_AR.late} · <bdi>{lateN}</bdi></button>}
+              <SegRadio label={XP_QUEUE_AR.order} testid="xp-queue-order" value={order} options={QUEUE_ORDERS.map((o) => [o, XP_QUEUE_AR.orders[o]])} onChange={changeOrder} />
             </div>}
-            {capGates && gates.length > 0 && <p className="small muted" role="note">{capGates}</p>}
+            {capGates && queue.length > 0 && <p className="small muted" role="note" data-testid="xp-queue-cap">{capGates}</p>}
+            {qf.q.trim() && serverMore && <p className="small muted" role="note">{XP_QUEUE_AR.searchLoaded(queue.length)}</p>}
             {!queue.length ? <p className="muted small">{XP_QUEUE_AR.emptyDecisions}</p>
               : !rows.length ? <p className="muted small">{XP_QUEUE_AR.noMatch}</p>
               : <ul className="xpp-q" aria-labelledby="xp-decisions" data-testid="xp-queue">{listed}</ul>}
-            {more.left > 0 && <button type="button" className="btn ghost sm xpp-more-btn" onClick={() => setLimit((n) => n + QUEUE_PAGE)}>{XP_QUEUE_AR.more(more.page, more.left)}</button>}
+            {more.left > 0 && <button type="button" className="btn ghost sm xpp-more-btn" data-testid="xp-queue-more" disabled={moreBusy} aria-busy={moreBusy || undefined} onClick={showMore}>{moreBusy ? XP_QUEUE_AR.loading : XP_QUEUE_AR.more(more.page, more.left)}</button>}
           </div>
           {/* «للقراءة»: لا تحبس أحدًا. المبدّل وسطر القطع في رأس القسم، والمجموعات مطوية إلا أطولها انتظارًا */}
           <div className="xpp-sub" aria-labelledby="xp-reading">
             <div className="xpp-sub-head">
-              <h3 id="xp-reading">{XP_QUEUE_AR.reading} <span className="xpp-count quiet"><bdi>{shownRead}</bdi></span></h3>
+              <h3 id="xp-reading">{XP_QUEUE_AR.reading} <span className="xpp-count quiet"><bdi>{tally.reading}</bdi></span></h3>
               {groups.length > 0 && <SegRadio label={XP_QUEUE_AR.byLabel} value={by} options={[['participant', XP_QUEUE_AR.byParticipant], ['model', XP_QUEUE_AR.byModel]]}
                 onChange={(k) => { setBy(k); openItem(null); replaceXpQuery({ read: k === 'model' ? 'model' : null }); }} />}
             </div>
@@ -634,7 +712,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
               ? <div key={g.id} className="row between xpp-gone" data-testid="read-done"><b><bdi>{g.name}</bdi></b><span className="chip ok">{XP_QUEUE_AR.done}</span></div>
               : <details key={g.id} className="xpp-group" data-xp-group={g.id} open={groupsOpen[g.id] ?? gi === 0} onToggle={(e) => { const o = e.currentTarget.open; setGroupsOpen((m) => (m[g.id] === o ? m : { ...m, [g.id]: o })); }}>
                 <summary><span className="sh-avatar" aria-hidden="true">{initialsOf(g.name)}</span>
-                  <span className="xpp-qmain"><b className="xpp-qname"><bdi>{g.name}</bdi>{g.test && <span className="chip"> حساب اختبار</span>}</b><span className="xpp-qsub">{[g.org, `${XP_QUEUE_AR.lastAt} ${fmt(g.last)}`].filter(Boolean).join(' · ')}</span></span>
+                  <span className="xpp-qmain"><b className="xpp-qname"><bdi>{g.name}</bdi>{g.test && <span className="chip"> {XP_QUEUE_AR.test}</span>}</b><span className="xpp-qsub">{[g.org, (d.cohorts || []).length > 1 ? cohortName.get(g.items[0]?.cohort_id) : null, `${XP_QUEUE_AR.lastAt} ${fmt(g.last)}`].filter(Boolean).join(' · ')}</span></span>
                   <span className="xpp-count quiet"><bdi>{g.items.length}</bdi></span></summary>
                 <div className="xpp-group-body">
                   <div className="xpp-group-acts"><button type="button" className="link small" disabled={busy || !!readDone} onClick={() => readAll(g)}>{XP_QUEUE_AR.readAll(g.items.length)}</button></div>
@@ -647,7 +725,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
                 <div key={m.key} className="stack xpp-model" style={{ gap: 6 }}>
                   <h4>{m.title} <span className="xpp-count quiet"><bdi>{m.items.length}</bdi></span>{at >= 0 && <small className="muted" data-testid="xp-read-progress">{XP_QUEUE_AR.progress(at + 1, m.items.length)}</small>}</h4>
                   {/* القارئ: إجابات المفتوح بأسئلة النموذج الثابتة فوق، ثم تسليمات الدفعة متتالية */}
-                  {at >= 0 && <Answers fields={m.model?.fields} answers={m.items[at].answers} />}
+                  {at >= 0 && <ItemAnswers x={m.items[at]} fields={m.model?.fields} cache={answers} />}
                   {m.items.map((x) => item(x, true))}
                 </div>
               );
