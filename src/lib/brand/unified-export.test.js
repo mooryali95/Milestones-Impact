@@ -150,6 +150,7 @@ describe('documentHtml بلا علامات (chrome:false)', () => {
       expect(h).not.toContain('counter(page)');
       expect(h).not.toContain('class="rights"');
       expect(h).not.toContain('<div class="close">');
+      expect(h).not.toContain('data-back');
       expect(h).not.toContain('class="seal"');
       expect(h).not.toContain('Milestone Impact');
       expect(h).not.toContain('MI-CP-1');
@@ -166,8 +167,11 @@ describe('documentHtml بلا علامات (chrome:false)', () => {
     const h = documentHtml(metaFor(meta, 'owner'), body, { pdf: true });
     expect(h).toContain('@bottom-right { content: "F-REF"');
     expect(h).toContain('counter(page)');
-    expect(h).toContain('class="rights"');
-    expect(h).toContain('<div class="close">');
+    // الوثيقة المؤسسية تُغلق بغلاف خلفي جرافيتي يحمل الخاتمة والحقوق المختصرة (تصور مقاس التسليم 2026-12-12)
+    expect(h).toContain('<section class="back" data-back>');
+    expect(h).toContain('<p class="bk-thesis">من النية… إلى الأثر</p>');
+    expect(h).toContain('<p class="bk-text">خاتمة</p>');
+    expect(h).toMatch(/<footer class="bk-rights">\s*<b><bdi dir="ltr">© \d{4} Milestone Impact<\/bdi> · جميع الحقوق محفوظة<\/b>/);
     expect(h).toContain('id="pdf-head"');
     expect(h).toContain('<title>رقمنة الأرشيف · Milestone Impact</title>');
     expect(documentHtml({ ...meta, chrome: true }, body)).toBe(documentHtml(meta, body));
