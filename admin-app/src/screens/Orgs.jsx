@@ -20,7 +20,7 @@ import CoordinatorPanel from './CoordinatorPanel.jsx';
 import OrgTeam from './OrgTeam.jsx';
 import OrgJourney from './OrgJourney.jsx';
 import SponsorCodes from './SponsorCodes.jsx';
-import { orgReadiness, readinessSummary, seatsUsedOf, seatsView } from '../org-hub.js';
+import { NUMBER_DEFS, orgReadiness, readinessSummary, seatsUsedOf, seatsView } from '../org-hub.js';
 import { navigate, readQuery, writeQuery } from '../route.js';
 import { MENU_TEXT, MoreMenu } from './PersonShell.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
@@ -45,7 +45,7 @@ function Seats({ org, members }) {
   return (
     <div className="la-seats">
       {org?.seats
-        ? <div className="la-row between"><span>{v.label}</span><Meter value={seatsUsedOf(org, members)} max={org.seats} unit="مقعدًا" label="المقاعد المشغولة" /></div>
+        ? <div className="la-row between" title={NUMBER_DEFS.seats}><span>{v.label}</span><Meter value={seatsUsedOf(org, members)} max={org.seats} unit="مقعدًا" label="المقاعد المشغولة" /></div>
         : <div className="la-row between"><span>{v.label}</span><b>{v.value}{v.hint ? <small> · {v.hint}</small> : null}</b></div>}
       {note && <small className="la-chip warn org-contract-note">{note}{org?.seats && seatsClosed(org.sponsor) ? ' · لا مقاعد متاحة' : ''}</small>}
     </div>
@@ -57,7 +57,7 @@ export function RegisterLine({ o }) {
   const r = registerParts(o);
   if (!r || !r.parts.length) return null;
   return (
-    <p className="la-muted small org-register-line">{r.total} مسجلًا: {r.parts.map((x, i) => (
+    <p className="la-muted small org-register-line" title={NUMBER_DEFS.registered}>{r.total} مسجلًا: {r.parts.map((x, i) => (
       <React.Fragment key={x.key}>{i ? ' · ' : ''}<a className="la-link" href={x.href}>{x.n} {x.label}</a></React.Fragment>
     ))}</p>
   );
@@ -156,7 +156,8 @@ function OrgCards({ data, canWrite, onOpen, onEdit, onAdd, reload }) {
   ], [list]);
   const shown = useMemo(() => sortRows(applyFilters(list, { fields, presets: ORG_PRESETS, text: (o) => [o.name, o.short_name, o.sector, o.contact_name, o.contact_email, ...domainsOf(o)].join(' ') }, f), ORG_SORTS, f.sort), [list, f, fields]);
   const counts = useMemo(() => presetCounts(list, ORG_PRESETS), [list]);
-  const total = list.reduce((a, o) => a + o.stats.total, 0) + (un.total || 0);
+  const inOrgs = list.reduce((a, o) => a + o.stats.total, 0);
+  const total = inOrgs + (un.total || 0);
   const seats = list.reduce((a, o) => a + (o.seats || 0), 0);
   const filled = list.reduce((a, o) => a + (o.seats ? seatsUsedOf(o, o.stats.total) : 0), 0);
 
@@ -179,8 +180,8 @@ function OrgCards({ data, canWrite, onOpen, onEdit, onAdd, reload }) {
     <>
       <div className="stats-grid">
         <div className="stat-card"><div className="stat-label">الجهات</div><div className="stat-value">{list.length}</div><div className="stat-sub">{list.filter((o) => o.status !== 'inactive').length} نشطة</div></div>
-        <div className="stat-card"><div className="stat-label">المشاركون</div><div className="stat-value">{total}</div><div className="stat-sub">من كل الجهات</div></div>
-        <div className="stat-card"><div className="stat-label">المقاعد المشغولة</div><div className="stat-value s-replied">{filled}{seats ? <small> من {seats}</small> : null}</div><div className="stat-sub">{seats ? 'في عقود الجهات' : 'لا حد مقاعد في العقود'}</div></div>
+        <div className="stat-card" title={NUMBER_DEFS.total}><div className="stat-label">المشاركون</div><div className="stat-value">{total}</div><div className="stat-sub">{inOrgs} في الجهات · {un.total || 0} بلا جهة</div></div>
+        <div className="stat-card" title={NUMBER_DEFS.seats}><div className="stat-label">المقاعد المشغولة</div><div className="stat-value s-replied">{filled}{seats ? <small> من {seats}</small> : null}</div><div className="stat-sub">{seats ? 'في عقود الجهات' : 'لا حد مقاعد في العقود'}</div></div>
       </div>
       <UnassignedTask un={un} list={list} canWrite={canWrite} onOpen={openOrg} onLinked={reload} />
       <div className="la-row between la-tracks-bar">
@@ -490,7 +491,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
         <OrgAlert o={o} s={d.sponsor?.summary} />
         <div className="la-org-hero-grid">
           <div><Seats org={{ ...o, seats_used: orgs.find((x) => x.id === o.id)?.seats_used ?? null }} members={all.length} /><div className="la-org-kpis">
-            <span><b>{fn.pending_approval}</b>مسارات بانتظار الاعتماد</span><span><b>{fn.approved}</b>اعتُمد مسارهم</span>
+            <span><b>{fn.pending_approval}</b>مسارات بانتظار الاعتماد</span><span title={NUMBER_DEFS.approved}><b>{fn.approved}</b>اعتُمد مسارهم</span>
             <span><b>{fn.completed}</b>أنهوا</span><span><b>{fn.withdrawn}</b>منسحب أو موقوف</span></div></div>
           <div><Funnel f={fn} big /></div>
         </div>

@@ -113,7 +113,7 @@ describe('نموذج الدفعة: أسماء البنود كما يقرؤها �
 
 // P3: المقاعد من العقد مصدرًا واحدًا في العرض، والسعة التشغيلية مطوية لدفعة الجهة وظاهرة لغيرها
 describe('نموذج الدفعة: مقاعد العقد والسعة التشغيلية', async () => {
-  const { capacityWarning, cohortFields, cohortToForm, contractLine, formToCohort } = await import('./methodology.js');
+  const { cohortFields, contractLine, formToCohort, orgSeatsLine } = await import('./methodology.js');
   const org = { id: 'o1', name: 'جمعية سفراء', seats: 50, seats_used: 31, contract_ends: '2027-06-30', auto_cohort: { id: 'c1', name: 'سفراء 2026', via: 'organization' } };
   const open = { id: 'o2', name: 'منظومة', seats: null, seats_used: 4, auto_cohort: { id: 'c0', name: 'الدفعة المفتوحة', via: 'default' } };
   const fields = cohortFields({ orgs: [org, open] });
@@ -139,23 +139,19 @@ describe('نموذج الدفعة: مقاعد العقد والسعة التشغ
     expect(contractLine({ ...org, status: 'active' }, today)).toBe(contractLine(org, today));
     expect(contractLine(org, today)).not.toMatch(/انتهى|لم يبدأ|غير نشطة/);
   });
-  it('عقد 50 وسعة 60 يحذّر، وبلا حد في العقد لا تحذير', () => {
-    expect(capacityWarning(org, 60)).toContain('تتجاوز مقاعد عقد الجهة (50)');
-    expect(capacityWarning(org, 40)).toBe('');
-    expect(capacityWarning(open, 600)).toBe('');
-    const cap = shown({ organization_id: 'o1', capacity_on: true }).find((f) => f.name === 'capacity');
-    expect(cap.label).toBe('سعة تشغيلية (اختياري)');
-    expect(cap.help({ organization_id: 'o1', capacity: '60' })).toContain('تتجاوز');
+  it('دفعة الجهة: المقاعد نص للقراءة يتبع مقاعد الجهة ومسجليها، ولا سعة تُرسل (قرار المالك 2026-12-12)', () => {
+    expect(orgSeatsLine(org)).toBe('تتبع مقاعد الجهة: 50 · المسجلون 31');
+    expect(orgSeatsLine(open)).toBe('تتبع مقاعد الجهة: بلا حد · المسجلون 4');
+    expect(orgSeatsLine({ ...org, seats_used: null })).toBe('تتبع مقاعد الجهة: 50');
+    const names = shown({ organization_id: 'o1' }).map((f) => f.name);
+    expect(names).toContain('capacity_org');
+    expect(names).not.toContain('capacity');
+    expect(shown({ organization_id: 'o1' }).find((f) => f.name === 'capacity_org').text({ organization_id: 'o1' })).toBe(orgSeatsLine(org));
+    expect(formToCohort({ organization_id: 'o1', capacity: 20, capacity_org: 'x' })).toEqual({ organization_id: 'o1', delivery: {} });
   });
-  it('دفعة الجهة: السعة مطوية خلف اختيار، وإلغاؤه يمحوها. دفعة الأفراد: الحقل العادي ظاهر', () => {
-    expect(shown({ organization_id: 'o1', capacity_on: false }).map((f) => f.name)).not.toContain('capacity');
-    expect(shown({ organization_id: 'o1', capacity_on: false }).map((f) => f.name)).toContain('capacity_on');
+  it('دفعة الأفراد والمفتوحة: حقل المقاعد العادي ظاهر ويُرسل', () => {
     const indiv = shown({ organization_id: '' }).filter((f) => f.name.startsWith('capacity'));
     expect(indiv.map((f) => [f.name, f.label])).toEqual([['capacity', 'المقاعد']]);
-    expect(cohortToForm({ capacity: 20 }).capacity_on).toBe(true);
-    expect(cohortToForm({ capacity: null }).capacity_on).toBe(false);
-    expect(formToCohort({ organization_id: 'o1', capacity_on: false })).toMatchObject({ capacity: null });
-    expect(formToCohort({ organization_id: 'o1', capacity_on: true, capacity: 20 })).toEqual({ organization_id: 'o1', capacity: 20, delivery: {} });
     expect(formToCohort({ organization_id: null, capacity: 20 })).toEqual({ organization_id: null, capacity: 20, delivery: {} });
   });
 });

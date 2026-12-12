@@ -22,7 +22,7 @@ import { MAIL_GUARD_ACTIONS, planCutoffFor, planGuard } from './cohort-plan.js';
 import { DIM_AR, doerAr, doerKind, isAdvisorKind, expertRoleAr, RUBRIC_SCALE } from './labels.js';
 import { bulkReadIds, chapterNoteOnly, isGateModel, readingCounts, readingList } from './model-review.js';
 import { hostOf, INVITE_CODE_RE, INVITE_CODE_RULE_AR, orgDomainIssue } from './domains.js';
-import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions, seatsUsed } from './entitlements.ts';
+import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions, seatsUsed, seatsUsedByOrg } from './entitlements.ts';
 import { checkImport, importCounts, importLimitIssue } from './import.js';
 import { adminPhoneTaken, assertPhoneFree, isPhoneConflict, lookalikeNote, nameLookalikes, phoneConflictFail, phoneOwner } from './phone-guard.ts';
 import { nameKey, phoneKey, phoneTakenAdminAr } from './phone-key.js';
@@ -141,17 +141,16 @@ const orgFilter = (q: any, org: unknown) => scopeOrg(orgVisible(q), org);   // �
 const listFilter = (q: any, org: unknown) => scopeOrg(listed(q), org);   // قائمة المشاركين
 
 export async function orgs() {
-  const [{ data: list }, { data: ps }, { data: coords }, { data: ents }] = await Promise.all([
+  const [{ data: list }, { data: ps }, { data: coords }, seatsMap] = await Promise.all([
     db.from('organizations').select('*').order('created_at'),
     // أرقام بطاقة الجهة بقاعدة الجهة نفسها (orgVisible، كصفحتها): الحساب المدموج في غيره لا يُعدّ مرتين
     all((f, t) => forStats(db.from('participants').select('id, status, organization_id, organization_name, last_login_at, created_at, merged_into')).order('id').range(f, t))
       .then((data) => ({ data: data.filter((p: any) => isOrgVisible(p)) })),
     db.from('org_coordinators').select('id, organization_id, email, status, expires_at, invited_at, last_login_at'),
-    // المقاعد المستهلكة: من له إعفاء حي من الجهة، كما يعدّها seatsUsed (entitlements.ts) وحارس المقاعد
-    db.from('entitlements').select('participant_id, organization_id').eq('source', 'sponsor').is('revoked_at', null).limit(20000),
+    // المقاعد المشغولة بالتعريف الواحد (seatsUsedByOrg = leaders.org_seats_used): أشخاص لا صفوف إعفاء، كما يعدّها الإلحاق
+    // وحارس المقاعد. تعذّرها يترك seats_used فارغًا فلا يُعرض رقم خاطئ
+    seatsUsedByOrg().catch((e) => { console.error('org seats', e); return null; }),
   ]);
-  const seated: Record<string, Set<string>> = {};
-  for (const e of ents || []) if (e.organization_id) (seated[e.organization_id] ||= new Set()).add(e.participant_id);
   const weekAgo = Date.now() - 7 * 864e5;
   const stats = (rows: any[]) => ({ ...funnel(rows), total: rows.length, active_week: rows.filter((r) => r.last_login_at && Date.parse(r.last_login_at) > weekAgo).length });
   const unassigned = (ps || []).filter((p: any) => !p.organization_id);
@@ -167,14 +166,13 @@ export async function orgs() {
   const members = (ps || []).filter((p: any) => p.organization_id);
   const approvals: Record<string, number> = {};
   for (const p of members) if (p.status === 'pending_approval') approvals[p.organization_id] = (approvals[p.organization_id] || 0) + 1;
-  const seatsMap = ents ? Object.fromEntries(Object.entries(seated).map(([k, v]) => [k, v.size])) : null;
   const sponsor = await loadSponsorRows(null, null).then((d) => breakdownsFor(list || [], members, d, seatsMap, approvals))
     .catch((e) => { console.error('org sponsor breakdown', e); return null; });
   return {
     success: true, setups_failed: active && !setups,
     orgs: (list || []).map((o: any) => ({ ...o, stats: stats((ps || []).filter((p: any) => p.organization_id === o.id)),
       access: orgAccessState(o, (coords || []).filter((c: any) => c.organization_id === o.id)),
-      seats_used: ents ? (seated[o.id]?.size || 0) : null,
+      seats_used: seatsMap ? (seatsMap[o.id] || 0) : null,
       ...(sponsor?.[o.id] ? { sponsor: sponsor[o.id].summary } : {}),
       ...(setups && o.id in setups ? { cohort_setup: setups[o.id] || { cohort: null, setup: [], setup_missing: 0 } } : {}) })),
     unassigned: { ...stats(unassigned), typed: Object.entries(typed).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([name, n]) => ({ name, n })) },

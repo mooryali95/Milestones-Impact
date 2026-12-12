@@ -425,11 +425,12 @@ export function contractLine(org, today = new Date().toISOString().slice(0, 10))
     : org.auto_cohort ? ' لا دفعة مفتوحة أو جارية للجهة الآن، فيدخل أعضاؤها الجدد الدفعة المفتوحة العامة.' : '';
   return `عقد الجهة: ${seats}${used}${ends}.${state}${auto}`;
 }
-// السعة التشغيلية تنبيهية، والعقد هو الحد الملزم: تجاوزه يُحذَّر منه ولا يُعدَّل آليًا
-export function capacityWarning(org, capacity) {
-  const n = Number(capacity);
-  if (!org || org.seats == null || capacity === '' || capacity == null || !(n > org.seats)) return '';
-  return `تنبيه: السعة ${n} تتجاوز مقاعد عقد الجهة (${org.seats}). العقد هو الحد الملزم على الجهة كلها، فلن يُعفى أكثر منه.`;
+// سعة دفعة الجهة نصًا (قرار المالك 2026-12-12): مقاعد الجهة هي السعة الوحيدة لدفعاتها كلها، والمسجلون بتعريف المقعد الواحد
+// (seats_used = leaders.org_seats_used: من يشغل مقعدًا في الجهة بإعفاء رعاية حي أو إلحاق في دفعة لها غير مغلقة)
+export function orgSeatsLine(org) {
+  if (!org) return 'تتبع مقاعد الجهة';
+  const seats = org.seats == null ? 'بلا حد' : String(org.seats);
+  return `تتبع مقاعد الجهة: ${seats}${org.seats_used == null ? '' : ` · المسجلون ${org.seats_used}`}`;
 }
 
 // أقسام محرر الدفعة (CohortEditor.jsx): الأساسيات ظاهرة، والرحلة، ثم التنفيذ والمتقدم مطويان. لكل حقل قسم واحد
@@ -468,6 +469,8 @@ export function cohortFields({ orgs = [], programs = [], versions = [], reqs = [
     { name: 'status', label: 'الحالة', type: 'select', options: status, section: 'basics' },
     // دفعة الأفراد والمفتوحة: المقاعد هي المصدر الوحيد للسعة فتبقى ظاهرة. دفعة الجهة: مقاعدها من العقد في سطر الجهة
     { name: 'capacity', label: 'المقاعد', type: 'number', show: (v) => !v.organization_id, section: 'basics' },
+    // دفعة الجهة (قرار المالك 2026-12-12): مقاعد الجهة مصدر السعة الوحيد، فالحقل نص للقراءة يُعدَّل رقمه من صفحة الجهة وحدها
+    { name: 'capacity_org', label: 'المقاعد', type: 'static', show: (v) => !!v.organization_id, text: (v) => orgSeatsLine(orgOf(v)), section: 'basics' },
     // المخفي كما حُفظ: حقل لا يُعرض ولا يُرسل (show دائمًا false)، يبقى في حال النموذج لمقارنة الإخفاء به
     // محور الدفعة (focus.js على الخادم): مفتاح واحد يوجه رحلة المشارك نحو إنهاء وثيقة المبادرة. البقية «متاح لك أيضًا» لا تُقفل،
     // والقياس القبلي والبعدي و360 تبقى إلزامية، والإلغاء يعيد الرحلة كما كانت بلا فقد
@@ -491,10 +494,6 @@ export function cohortFields({ orgs = [], programs = [], versions = [], reqs = [
     { name: 'project_mode', label: 'المشروع', type: 'select', options: PROJECT_MODE_AR, section: 'advanced' },
     { name: 'supervision', label: 'الإشراف في طلبات التوجيه', type: 'select', options: SUPERVISION_AR, section: 'advanced',
       help: 'يرفع المشارك طلب توجيه فيجيب فريقه ويؤكّد المستشار (الافتراضي)، أو يجيب المستشار وحده، أو معًا. الإسهام المؤكَّد يُحسب لصاحبه في التقييم المستمر.' },
-    // دفعة الجهة: السعة التشغيلية مطوية خلف اختيار، والحد الملزم مقاعد العقد
-    { name: 'capacity_on', label: 'حدد سعة تشغيلية لهذه الدفعة (اختياري)', type: 'check', show: (v) => !!v.organization_id, section: 'advanced' },
-    { name: 'capacity', label: 'سعة تشغيلية (اختياري)', type: 'number', show: (v) => !!v.organization_id && !!v.capacity_on, section: 'advanced',
-      help: (v) => capacityWarning(orgOf(v), v.capacity) || 'تنبيهية لتنظيم الدفعة. الحد الملزم هو مقاعد عقد الجهة.' },
     { name: 'notes_ar', label: 'ملاحظات', type: 'textarea', rows: 2, section: 'advanced' },
   ];
   const delivery = [];
@@ -584,7 +583,6 @@ export function journeyView(def = {}, hidden = [], before = []) {
 
 export function cohortToForm(c = {}) {
   const v = { ...c, program_version_id: c.program_version_id || '', organization_id: c.organization_id || '',
-    capacity_on: c.capacity != null && c.capacity !== '',
     level_mode: c.level_mode || 'mixed', content_level: c.content_level || '', project_mode: c.project_mode || 'individual', hidden_requirements: c.hidden_requirements || [], supervision: c.supervision || 'peers_expert', card_gate: CARD_GATES.includes(c.card_gate) ? c.card_gate : 'provisional',
     // المخفي كما حُفظ، للمقارنة وحدها فلا يُرسل
     hidden_before: c.hidden_requirements || [],
@@ -603,8 +601,9 @@ export function formToCohort(v) {
     const m = k.match(/^d:(.+):([a-z_]+)$/);
     if (m) { if (x != null && x !== '') (delivery[m[1]] ||= {})[m[2]] = x; } else out[k] = x;
   }
-  // إلغاء اختيار السعة التشغيلية في دفعة الجهة يمحوها، فلا تبقى قيمة مخفية تحذّر بلا سبب
-  if ('capacity_on' in out) { if (!out.capacity_on) out.capacity = null; delete out.capacity_on; }
+  // دفعة الجهة لا تُرسل سعة: مقاعد جهتها هي سعتها (قرار المالك 2026-12-12)، والحقل نص للقراءة
+  if (out.organization_id) delete out.capacity;
+  delete out.capacity_org;
   delete out.hidden_before;
   if ('focus' in out && !!out.focus === !!v.focus_before) delete out.focus;
   delete out.focus_before;

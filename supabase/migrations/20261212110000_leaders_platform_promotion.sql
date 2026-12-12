@@ -36,7 +36,18 @@
 -- 5) تحقق ذاتي يرمي (فيُرجع الترحيل كله) إن أُلحق أحد بدفعتين، أو بقي مرشح ينتقل ولم يُنقل، أو أُنشئت دفعة، أو خالف عدد المنقولين
 --    عدد صفوف platform في النسخة، أو سُحب إلحاق مكتمل.
 -- آمن لإعادة التشغيل: المُرقّى لم يعد في المنصة، والنسخة لا تكرر صفًا، وسطر overflow لا يتكرر.
+-- 6) المقعد الواحد (قرار المالك 2026-12-12): مقاعد الجهة (organizations.seats) هي مصدر السعة الوحيد لدفعات الجهة، وcohorts.capacity
+--    لا يُقرأ لدفعة لها جهة (يبقى للدفعات بلا جهة كالمنصة العامة). «من يشغل مقعدًا» تعريف واحد في org_seat_holders: مشارك مميز
+--    (لا تجريبي ولا حساب اختبار ولا مدموج في غيره) له إعفاء راعٍ حي من الجهة، أو إلحاق غير منسحب في دفعة للجهة غير مغلقة. والإعفاء
+--    بندان (assessment وprogram)، فعدد صفوفه ضعف عدد الأشخاص (104 صفوف = 52 شخصًا في سفراء)، ولهذا يُعدّ الأشخاص لا الصفوف.
+--    يُقبل في دفعة الجهة (org_seat_room) من يشغل مقعدًا سلفًا، أو حساب الاختبار، أو حين المشغول أقل من المقاعد، أو بلا حد (seats null).
+--    وتقرؤه pin_sponsor_seat وapprove_sponsor_exception (تُعاد تعريفهما هنا بتوقيعهما ونتائجهما)، والخادم (seatsUsedByOrg عبر
+--    org_seats_used_all)، فلا يختلف رقم المقاعد بين البطاقة والرأس والإلحاق والقبول.
+--    ترتيب الأقفال الموحد: صف المشارك (for no key update)، ثم صف الجهة، ثم صف الدفعة. ودوال الرعاية تقفل الجهة وحدها (for update)
+--    ثم الطلب، ولا تقفل صف المشارك (إدراج الإعفاء يأخذ key share عليه ولا يتعارض مع no key update)، فلا حلقة انتظار بينهما، وقفل الجهة
+--    يسلسل الإلحاقين المتزامنين على آخر مقعد ويسلسلهما مع قبول الرعاية. والمعالجة لمرة واحدة تقفل الجهات ثم الدفعات بترتيب المعرّف.
 
+-- restore (دالتا الرعاية): أعد تشغيل 20261115110000 ثم 20261211100000 فتعودان بعدّ الإعفاءات وحدها، ثم احذف دوال المقعد الواحد إن شئت.
 -- restore: delete from leaders.enrollments e using leaders.cohort_placements c where c.actor = 'migration:20261212110000' and c.outcome = 'moved' and e.participant_id = c.participant_id and e.cohort_id = c.cohort_id; insert into leaders.enrollments select (jsonb_populate_record(null::leaders.enrollments, b.data)).* from leaders.backup_20261212_platform_promotion b where b.kind = 'target_prior' on conflict do nothing; update leaders.enrollments e set status = b.data->>'status', updated_at = (b.data->>'updated_at')::timestamptz from leaders.backup_20261212_platform_promotion b where b.kind = 'platform' and e.id::text = b.ref and e.cohort_id = (b.data->>'cohort_id')::uuid; insert into leaders.cohort_group_members select (jsonb_populate_record(null::leaders.cohort_group_members, b.data)).* from leaders.backup_20261212_platform_promotion b where b.kind = 'group' on conflict do nothing; insert into leaders.cohort_roles select (jsonb_populate_record(null::leaders.cohort_roles, b.data)).* from leaders.backup_20261212_platform_promotion b where b.kind = 'role' on conflict do nothing; delete from leaders.cohort_placements where actor = 'migration:20261212110000'
 
 -- 1) سجل الإلحاق
@@ -51,6 +62,71 @@ alter table leaders.cohort_placements drop constraint if exists cohort_placement
 alter table leaders.cohort_placements add constraint cohort_placements_outcome_check check (outcome in ('placed', 'overflow', 'moved'));
 alter table leaders.cohort_placements drop constraint if exists cohort_placements_reason_check;
 alter table leaders.cohort_placements add constraint cohort_placements_reason_check check (reason is null or reason in ('full', 'closed', 'no_intake', 'program_differs'));
+
+-- 6) المقعد الواحد: من يشغل مقعدًا في الجهة، وعددهم، والقبول في دفعة. لا أقفال هنا: المستدعي يقفل الجهة قبل النداء
+create or replace function leaders.org_seat_holders(p_org uuid)
+returns table (participant_id uuid) language sql stable as $$
+  select x.pid from (
+    select e.participant_id as pid from leaders.entitlements e
+     where e.organization_id = p_org and e.source = 'sponsor' and e.revoked_at is null
+    union
+    select n.participant_id from leaders.enrollments n join leaders.cohorts c on c.id = n.cohort_id
+     where c.organization_id = p_org and not c.is_default and c.status <> 'closed' and n.status <> 'withdrawn'
+  ) x join leaders.participants pa on pa.id = x.pid
+  where not pa.is_demo and not pa.is_test and pa.merged_into is null
+$$;
+
+create or replace function leaders.org_seats_used(p_org uuid)
+returns integer language sql stable as $$
+  select count(*)::int from leaders.org_seat_holders(p_org)
+$$;
+
+-- لكل الجهات بقراءة واحدة (seatsUsedByOrg في entitlements.ts): الجهة بلا مشغول غائبة فتُقرأ صفرًا
+create or replace function leaders.org_seats_used_all()
+returns table (organization_id uuid, used integer) language sql stable as $$
+  select o.id, leaders.org_seats_used(o.id) from leaders.organizations o
+$$;
+
+-- هل يُقبل المشارك في مقاعد الجهة؟ من يشغل مقعدًا سلفًا وحساب الاختبار نعم، وبلا حد نعم، وإلا المشغول أقل من المقاعد
+create or replace function leaders.org_seat_room(p_org uuid, p_participant uuid)
+returns boolean language plpgsql stable as $$
+declare
+  seats integer;
+begin
+  select o.seats into seats from leaders.organizations o where o.id = p_org;
+  if seats is null then return true; end if;
+  if exists (select 1 from leaders.participants where id = p_participant and is_test) then return true; end if;
+  if exists (select 1 from leaders.org_seat_holders(p_org) h where h.participant_id = p_participant) then return true; end if;
+  return leaders.org_seats_used(p_org) < seats;
+end;
+$$;
+
+-- متسع الدفعة: دفعة لها جهة بمقاعد جهتها وحدها، ودفعة بلا جهة بسعتها (cohorts.capacity) وعدد إلحاقاتها غير المنسحبة
+create or replace function leaders.cohort_has_room(p_cohort uuid, p_participant uuid)
+returns boolean language plpgsql stable as $$
+declare
+  c record; n integer;
+begin
+  select organization_id, capacity into c from leaders.cohorts where id = p_cohort;
+  if not found then return false; end if;
+  if c.organization_id is not null then return leaders.org_seat_room(c.organization_id, p_participant); end if;
+  if c.capacity is null then return true; end if;
+  select count(*) into n from leaders.enrollments e where e.cohort_id = p_cohort and e.status <> 'withdrawn';
+  return n < c.capacity;
+end;
+$$;
+
+-- قفل الجهة ثم الدفعة (بعد صف المشارك عند المستدعي): يسلسل آخر مقعد بين إلحاقين وبين الإلحاق وقبول الرعاية
+create or replace function leaders.lock_cohort_seat(p_cohort uuid)
+returns void language plpgsql as $$
+declare
+  o uuid;
+begin
+  select organization_id into o from leaders.cohorts where id = p_cohort;
+  if o is not null then perform 1 from leaders.organizations where id = o for no key update; end if;
+  perform 1 from leaders.cohorts where id = p_cohort for no key update;
+end;
+$$;
 
 -- دفعة الجهة المستهدفة بترتيب place_participant: دفعة الرمز للجهة نفسها، ثم أحدث مفتوحة أو جارية (لا العامة ولا الاستقبال)، ثم الاستقبال.
 -- null: الجهة موقوفة أو برنامجها بلا نسخة (no_intake)
@@ -78,7 +154,7 @@ create or replace function leaders.promote_from_platform(p_participant uuid, p_s
 returns table (cohort_id uuid, outcome text) language plpgsql as $$
 #variable_conflict use_column
 declare
-  p record; cur record; w record; target uuid; n integer; why text; last record;
+  p record; cur record; w record; target uuid; why text; last record;
 begin
   if p_source not in ('link', 'code', 'platform', 'manual') then
     raise exception 'promote_from_platform: bad source %', p_source using errcode = '22023';
@@ -98,11 +174,11 @@ begin
   if target is null then
     why := 'no_intake';
   else
-    -- قفل صف الدفعة يسلسل الإلحاقات المتزامنة فيها (كما في place_participant)
-    select id, status, capacity, program_id into w from leaders.cohorts where id = target for no key update;
-    select count(*) into n from leaders.enrollments e where e.cohort_id = target and e.status <> 'withdrawn';
+    -- الجهة ثم الدفعة بعد صف المشارك: يسلسل الإلحاقات المتزامنة على مقاعد الجهة (كما في place_participant)
+    perform leaders.lock_cohort_seat(target);
+    select id, status, program_id into w from leaders.cohorts where id = target;
     if w.status = 'closed' then why := 'closed';
-    elsif w.capacity is not null and n >= w.capacity then why := 'full';
+    elsif not leaders.cohort_has_room(target, p_participant) then why := 'full';
     -- برنامج آخر وله إنجاز: قرار للإدارة لا نقل آلي (البنود لا تُحذف، لكن رحلته تتغير)
     elsif w.program_id is distinct from cur.program_id
       and (exists (select 1 from leaders.participant_requirements r where r.participant_id = p_participant)
@@ -137,7 +213,7 @@ create or replace function leaders.place_participant(p_participant uuid, p_sourc
 returns table (cohort_id uuid, outcome text) language plpgsql as $$
 #variable_conflict use_column
 declare
-  p record; w record; target uuid; got uuid; n integer; res text := 'placed'; why text;
+  p record; w record; target uuid; got uuid; res text := 'placed'; why text;
 begin
   if p_source not in ('link', 'code', 'platform', 'manual') then
     raise exception 'place_participant: bad source %', p_source using errcode = '22023';
@@ -159,10 +235,11 @@ begin
     if target is null then res := 'overflow'; why := 'no_intake'; end if;
   end if;
   if target is not null then
-    select id, status, capacity into w from leaders.cohorts where id = target for no key update;
-    select count(*) into n from leaders.enrollments e where e.cohort_id = target and e.status <> 'withdrawn';
+    -- الجهة ثم الدفعة بعد صف المشارك، والمتسع بمقاعد الجهة لدفعة الجهة (cohort_has_room)
+    perform leaders.lock_cohort_seat(target);
+    select id, status into w from leaders.cohorts where id = target;
     if w.status = 'closed' then res := 'overflow'; why := 'closed';
-    elsif w.capacity is not null and n >= w.capacity then res := 'overflow'; why := 'full'; end if;
+    elsif not leaders.cohort_has_room(target, p_participant) then res := 'overflow'; why := 'full'; end if;
   end if;
   if target is null or res = 'overflow' then
     got := leaders.ensure_platform_cohort();
@@ -180,6 +257,18 @@ begin
 end;
 $$;
 
+alter function leaders.org_seat_holders(uuid) set search_path = leaders, public;
+alter function leaders.org_seats_used(uuid) set search_path = leaders, public;
+alter function leaders.org_seats_used_all() set search_path = leaders, public;
+alter function leaders.org_seat_room(uuid, uuid) set search_path = leaders, public;
+alter function leaders.cohort_has_room(uuid, uuid) set search_path = leaders, public;
+alter function leaders.lock_cohort_seat(uuid) set search_path = leaders, public;
+revoke all on function leaders.org_seat_holders(uuid) from public, anon, authenticated;
+revoke all on function leaders.org_seats_used(uuid) from public, anon, authenticated;
+revoke all on function leaders.org_seats_used_all() from public, anon, authenticated;
+revoke all on function leaders.org_seat_room(uuid, uuid) from public, anon, authenticated;
+revoke all on function leaders.cohort_has_room(uuid, uuid) from public, anon, authenticated;
+revoke all on function leaders.lock_cohort_seat(uuid) from public, anon, authenticated;
 alter function leaders.org_target_cohort(uuid, uuid) set search_path = leaders, public;
 alter function leaders.promote_from_platform(uuid, text, uuid, text) set search_path = leaders, public;
 alter function leaders.place_participant(uuid, text, uuid, text) set search_path = leaders, public;
@@ -189,12 +278,76 @@ revoke all on function leaders.place_participant(uuid, text, uuid, text) from pu
 do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function leaders.org_seat_holders(uuid) to service_role;
+    grant execute on function leaders.org_seats_used(uuid) to service_role;
+    grant execute on function leaders.org_seats_used_all() to service_role;
+    grant execute on function leaders.org_seat_room(uuid, uuid) to service_role;
+    grant execute on function leaders.cohort_has_room(uuid, uuid) to service_role;
+    grant execute on function leaders.lock_cohort_seat(uuid) to service_role;
     grant execute on function leaders.org_target_cohort(uuid, uuid) to service_role;
     grant execute on function leaders.promote_from_platform(uuid, text, uuid, text) to service_role;
     grant execute on function leaders.place_participant(uuid, text, uuid, text) to service_role;
   end if;
 end;
 $$;
+
+-- 6) دالتا الرعاية بالمقعد الواحد: فحص «ممتلئة» بـ org_seat_room بدل عدّ الإعفاءات وحدها، والتوقيع والنتائج والأقفال كما في
+-- 20261115110000 و20261211100000 (الجهة أولًا for update، ولا قفل لصف المشارك)
+create or replace function leaders.pin_sponsor_seat(p_participant uuid, p_org uuid, p_program_value integer, p_currency text, p_note text)
+returns text language plpgsql set search_path to 'leaders' as $$
+declare
+  o record;
+begin
+  select id, seats, contract_starts, contract_ends, status into o from leaders.organizations where id = p_org for update;
+  if not found or o.status <> 'active' then return 'inactive'; end if;
+  if exists (select 1 from leaders.participants where id = p_participant and status in ('withdrawn', 'suspended')) then return 'out'; end if;
+  if exists (select 1 from leaders.entitlements where participant_id = p_participant and organization_id = p_org and source = 'sponsor' and revoked_at is null) then
+    insert into leaders.entitlements (participant_id, item, source, organization_id, granted_by, note, value_cents, currency)
+      select p_participant, i, 'sponsor', p_org, 'sponsor', p_note, case when i = 'program' then p_program_value else 0 end, p_currency
+        from unnest(array['assessment', 'program']) as i
+    on conflict do nothing;
+    return 'exists';
+  end if;
+  if o.contract_starts is not null and current_date < o.contract_starts then return 'before'; end if;
+  if o.contract_ends is not null and current_date > o.contract_ends then return 'after'; end if;
+  if not leaders.org_seat_room(p_org, p_participant) then return 'full'; end if;
+  insert into leaders.entitlements (participant_id, item, source, organization_id, granted_by, note, value_cents, currency)
+    select p_participant, i, 'sponsor', p_org, 'sponsor', p_note, case when i = 'program' then p_program_value else 0 end, p_currency
+      from unnest(array['assessment', 'program']) as i
+  on conflict do nothing;
+  return 'granted';
+end $$;
+revoke all on function leaders.pin_sponsor_seat(uuid, uuid, integer, text, text) from public, anon, authenticated;
+do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') then
+  grant execute on function leaders.pin_sponsor_seat(uuid, uuid, integer, text, text) to service_role; end if; end $$;
+
+create or replace function leaders.approve_sponsor_exception(p_request uuid, p_participant uuid, p_org uuid, p_program_value integer, p_currency text, p_note text, p_kind text, p_reason text, p_by text, p_decided_at timestamptz)
+returns text language plpgsql set search_path to 'leaders' as $$
+declare
+  o record;
+  req record;
+  has_seat boolean;
+begin
+  if p_kind is null or p_kind not in ('after', 'before', 'over_seats') then raise exception 'exception_kind: نوع الاستثناء غير معروف'; end if;
+  -- ترتيب الأقفال كما في pin_sponsor_seat: الجهة أولًا، فلا يتقاطع قبولان على جهة واحدة
+  select id, status, seats into o from leaders.organizations where id = p_org for update;
+  select id, status, participant_id into req from leaders.sponsor_requests where id = p_request for update;
+  if not found or req.status <> 'pending' or req.participant_id <> p_participant then return 'already_decided'; end if;
+  if o.id is null or o.status <> 'active' then return 'inactive'; end if;
+  if exists (select 1 from leaders.participants where id = p_participant and status in ('withdrawn', 'suspended')) then return 'out'; end if;
+  has_seat := exists (select 1 from leaders.entitlements where participant_id = p_participant and organization_id = p_org and source = 'sponsor' and revoked_at is null);
+  if not has_seat and not leaders.org_seat_room(p_org, p_participant) then return 'full'; end if;
+  update leaders.sponsor_requests set status = 'approved', organization_id = p_org, decided_by = p_by, decided_at = coalesce(p_decided_at, now())
+   where id = p_request and status = 'pending';
+  insert into leaders.entitlements (participant_id, item, source, organization_id, granted_by, note, value_cents, currency, exception_kind, exception_reason, exception_by)
+    select p_participant, i, 'sponsor', p_org, 'sponsor', p_note, case when i = 'program' then p_program_value else 0 end, p_currency, p_kind, left(p_reason, 300), p_by
+      from unnest(array['assessment', 'program']) as i
+  on conflict do nothing;
+  return case when has_seat then 'exists' else 'granted' end;
+end $$;
+revoke all on function leaders.approve_sponsor_exception(uuid, uuid, uuid, integer, text, text, text, text, text, timestamptz) from public, anon, authenticated;
+do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') then
+  grant execute on function leaders.approve_sponsor_exception(uuid, uuid, uuid, integer, text, text, text, text, text, timestamptz) to service_role; end if; end $$;
 
 -- 4) المعالجة لمرة واحدة
 -- الحسابات الخمسة التي استثناها المالك: بصمات 20261128170000 نفسها
@@ -244,10 +397,10 @@ returns table (id uuid, enrollment_id uuid, platform_id uuid, organization_id uu
      and pg_temp.sponsor_decided(pa.id, pa.organization_id) is null
 $f$;
 
--- سينتقل: دفعته الهدف قائمة غير مغلقة وفيها متسع، وبرنامجها برنامج المنصة أو لا إنجاز له
+-- سينتقل: دفعته الهدف قائمة غير مغلقة وفيها متسع (مقاعد جهتها، cohort_has_room)، وبرنامجها برنامج المنصة أو لا إنجاز له
 create or replace function pg_temp.would_move(k_id uuid, k_org uuid, k_platform uuid) returns boolean language sql stable as $f$
   select t.status <> 'closed'
-     and (t.capacity is null or (select count(*) from leaders.enrollments e where e.cohort_id = t.id and e.status <> 'withdrawn') < t.capacity)
+     and leaders.cohort_has_room(t.id, k_id)
      and (t.program_id = (select program_id from leaders.cohorts where id = k_platform)
           or not (exists (select 1 from leaders.participant_requirements r where r.participant_id = k_id)
                   or exists (select 1 from leaders.capstones x where x.participant_id = k_id)))
@@ -264,10 +417,13 @@ create table if not exists leaders.backup_20261212_platform_promotion (
 alter table leaders.backup_20261212_platform_promotion enable row level security;
 revoke all on leaders.backup_20261212_platform_promotion from anon, authenticated;
 
--- الأقفال: انتظار محدود، والدفعات الهدف كلها مقفلة أولًا بترتيب المعرّف فلا تتشابك مع ترحيل أو طلب آخر
+-- الأقفال: انتظار محدود، والجهات ثم الدفعات الهدف كلها مقفلة أولًا بترتيب المعرّف فلا تتشابك مع ترحيل أو طلب آخر
 set lock_timeout = '10s';
 do $$
 begin
+  perform 1 from leaders.organizations o
+   where o.id in (select k.organization_id from pg_temp.candidates() k)
+   order by o.id for no key update;
   perform 1 from leaders.cohorts c
    where c.id in (select leaders.org_target_cohort(k.organization_id, null) from pg_temp.candidates() k)
    order by c.id for no key update;

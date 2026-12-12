@@ -3,6 +3,9 @@
 -- كل فحص يرجع صفًا واحدًا (ok، detail) كما يقرؤه scripts/db/apply-migration.mjs --verify.
 -- المرشح هنا هو مرشح الترحيل (pg_temp.candidates) بحرفه واستثناءاته، والحكم حكم promote_from_platform، فالفحص 2 صحيح بعد تشغيل سليم.
 -- is_intake يُقرأ من to_jsonb(c) فلا يُفشل غيابُه الاستعلام.
+-- المتسع بالمقعد الواحد (قرار المالك 2026-12-12): مقاعد الجهة لا سعة الدفعة. holders هنا هو leaders.org_seat_holders بحرفه مكتوبًا
+-- بلا الدالة، فيصح الفحص قبل الترحيل وبعده: من له إعفاء راعٍ حي من الجهة أو إلحاق غير منسحب في دفعة لها غير مغلقة، بلا تجريبي
+-- ولا اختبار ولا مدموج. ويُقبل من يشغل مقعدًا سلفًا، أو حين المشغول أقل من المقاعد، أو بلا حد.
 
 -- 1) الترحيل: هل دالته وعموده موجودان (معلومة)
 select true as ok,
@@ -41,10 +44,22 @@ cand as (
   -- المرشح نفسه في الترحيل (pg_temp.candidates)
   select f.* from flagged f
    where f.enr_status in ('active', 'nominated', 'accepted') and not f.is_test and not f.named_test and not f.admin_placed and f.decided is null),
+holders as (
+  -- leaders.org_seat_holders بحرفه
+  select distinct x.org, x.pid from (
+    select e.organization_id as org, e.participant_id as pid from leaders.entitlements e
+     where e.source = 'sponsor' and e.revoked_at is null and e.organization_id is not null
+    union
+    select c.organization_id, n.participant_id from leaders.enrollments n join leaders.cohorts c on c.id = n.cohort_id
+     where c.organization_id is not null and not c.is_default and c.status <> 'closed' and n.status <> 'withdrawn'
+  ) x join leaders.participants pa on pa.id = x.pid
+  where not pa.is_demo and not pa.is_test and pa.merged_into is null),
 judged as (
   -- الدفعة الهدف كما في org_target_cohort: أحدث مفتوحة أو جارية غير الاستقبال، وإلا الاستقبال بأي حال
-  select k.id, k.full_name, t.id as target_id, t.name as target_name, t.status, t.capacity,
+  select k.id, k.full_name, t.id as target_id, t.name as target_name, t.status, o.seats,
          (select count(*) from leaders.enrollments e where e.cohort_id = t.id and e.status <> 'withdrawn') as members,
+         (select count(*) from holders h where h.org = k.organization_id) as used,
+         exists (select 1 from holders h where h.org = k.organization_id and h.pid = k.id) as holds,
          t.program_id is distinct from k.platform_program
            and (exists (select 1 from leaders.participant_requirements r where r.participant_id = k.id)
                 or exists (select 1 from leaders.capstones x where x.participant_id = k.id)) as program_differs
@@ -53,14 +68,15 @@ judged as (
            (select t2.id from leaders.cohorts t2 where t2.organization_id = k.organization_id and not t2.is_default
               and not coalesce((to_jsonb(t2)->>'is_intake')::boolean, false) and t2.status in ('open', 'running')
             order by coalesce(t2.starts_on::timestamptz, t2.created_at) desc limit 1),
-           (select t2.id from leaders.cohorts t2 where t2.organization_id = k.organization_id and coalesce((to_jsonb(t2)->>'is_intake')::boolean, false) limit 1))),
+           (select t2.id from leaders.cohorts t2 where t2.organization_id = k.organization_id and coalesce((to_jsonb(t2)->>'is_intake')::boolean, false) limit 1))
+    left join leaders.organizations o on o.id = k.organization_id),
 verdict as (
   select j.*, case when target_id is null then 'no_intake' when status = 'closed' then 'closed'
-                   when capacity is not null and members >= capacity then 'full' when program_differs then 'program_differs' end as why
+                   when seats is not null and not holds and used >= seats then 'full' when program_differs then 'program_differs' end as why
     from judged j)
 select count(*) filter (where why is null) = 0 as ok,
-       'مرشحون=' || count(*) || ' · سيُنقلون (حد أعلى قبل السعة الكلية)=' || count(*) filter (where why is null)
-       || ' · دفعتهم ممتلئة=' || count(*) filter (where why = 'full') || ' · مغلقة=' || count(*) filter (where why = 'closed')
+       'مرشحون=' || count(*) || ' · سيُنقلون=' || count(*) filter (where why is null)
+       || ' · مقاعد جهتهم ممتلئة=' || count(*) filter (where why = 'full') || ' · مغلقة=' || count(*) filter (where why = 'closed')
        || ' · برنامج مختلف=' || count(*) filter (where why = 'program_differs') || ' · بلا دفعة=' || count(*) filter (where why = 'no_intake')
        || ' · مستثنون: اختبار=' || (select count(*) from flagged where is_test or named_test)
        || ' · إلحاق مكتمل=' || (select count(*) from flagged where enr_status not in ('active', 'nominated', 'accepted'))
@@ -99,10 +115,22 @@ cand as (
   -- المرشح نفسه في الترحيل (pg_temp.candidates)
   select f.* from flagged f
    where f.enr_status in ('active', 'nominated', 'accepted') and not f.is_test and not f.named_test and not f.admin_placed and f.decided is null),
+holders as (
+  -- leaders.org_seat_holders بحرفه
+  select distinct x.org, x.pid from (
+    select e.organization_id as org, e.participant_id as pid from leaders.entitlements e
+     where e.source = 'sponsor' and e.revoked_at is null and e.organization_id is not null
+    union
+    select c.organization_id, n.participant_id from leaders.enrollments n join leaders.cohorts c on c.id = n.cohort_id
+     where c.organization_id is not null and not c.is_default and c.status <> 'closed' and n.status <> 'withdrawn'
+  ) x join leaders.participants pa on pa.id = x.pid
+  where not pa.is_demo and not pa.is_test and pa.merged_into is null),
 judged as (
   -- الدفعة الهدف كما في org_target_cohort: أحدث مفتوحة أو جارية غير الاستقبال، وإلا الاستقبال بأي حال
-  select k.id, k.full_name, t.id as target_id, t.name as target_name, t.status, t.capacity,
+  select k.id, k.full_name, t.id as target_id, t.name as target_name, t.status, o.seats,
          (select count(*) from leaders.enrollments e where e.cohort_id = t.id and e.status <> 'withdrawn') as members,
+         (select count(*) from holders h where h.org = k.organization_id) as used,
+         exists (select 1 from holders h where h.org = k.organization_id and h.pid = k.id) as holds,
          t.program_id is distinct from k.platform_program
            and (exists (select 1 from leaders.participant_requirements r where r.participant_id = k.id)
                 or exists (select 1 from leaders.capstones x where x.participant_id = k.id)) as program_differs
@@ -111,14 +139,16 @@ judged as (
            (select t2.id from leaders.cohorts t2 where t2.organization_id = k.organization_id and not t2.is_default
               and not coalesce((to_jsonb(t2)->>'is_intake')::boolean, false) and t2.status in ('open', 'running')
             order by coalesce(t2.starts_on::timestamptz, t2.created_at) desc limit 1),
-           (select t2.id from leaders.cohorts t2 where t2.organization_id = k.organization_id and coalesce((to_jsonb(t2)->>'is_intake')::boolean, false) limit 1))),
+           (select t2.id from leaders.cohorts t2 where t2.organization_id = k.organization_id and coalesce((to_jsonb(t2)->>'is_intake')::boolean, false) limit 1))
+    left join leaders.organizations o on o.id = k.organization_id),
 verdict as (
   select j.*, case when target_id is null then 'no_intake' when status = 'closed' then 'closed'
-                   when capacity is not null and members >= capacity then 'full' when program_differs then 'program_differs' end as why
+                   when seats is not null and not holds and used >= seats then 'full' when program_differs then 'program_differs' end as why
     from judged j)
 select true as ok, coalesce(string_agg(
-         coalesce(full_name, '') || ' → ' || coalesce(target_name || ' (' || members || '/' || coalesce(capacity::text, '∞') || ')', 'لا دفعة')
-         || case why when 'full' then ' · يبقى: ممتلئة' when 'closed' then ' · يبقى: مغلقة' when 'program_differs' then ' · يبقى: برنامج مختلف' when 'no_intake' then ' · يبقى' else '' end,
+         coalesce(full_name, '') || ' → ' || coalesce(target_name || ' (مسجلون ' || members || ' · مقاعد الجهة ' || used || '/' || coalesce(seats::text, '∞')
+           || case when holds then ' · يشغل مقعدًا' else '' end || ')', 'لا دفعة')
+         || case why when 'full' then ' · يبقى: مقاعد الجهة ممتلئة' when 'closed' then ' · يبقى: مغلقة' when 'program_differs' then ' · يبقى: برنامج مختلف' when 'no_intake' then ' · يبقى' else '' end,
          ' · ' order by full_name), 'لا مرشحين') as detail
   from verdict;
 

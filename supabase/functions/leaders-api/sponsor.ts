@@ -8,7 +8,7 @@ import { SITES } from '../_shared/sites.js';
 import { audit, CONFIG, db, Fail, must, mailLater, sendMail } from './core.ts';
 import { requireWrite } from './admin.ts';
 import { ownerNoticeLater } from './notify.ts';
-import { coveredElsewhere, type ExceptionKind, needsSeat, pinSponsorFor, type PinResult, seatAlerts, seatsUsed, seatsUsedByOrg, settings, tookSeat } from './entitlements.ts';
+import { coveredElsewhere, type ExceptionKind, holdsSeat, needsSeat, pinSponsorFor, type PinResult, seatAlerts, seatsUsed, seatsUsedByOrg, settings, tookSeat } from './entitlements.ts';
 import { inProgram, isEmail, normalizeEmail } from './logic.js';
 import { suggestOrgs } from './sponsor-match.js';
 import { firstName } from './hall.js';
@@ -161,11 +161,13 @@ export async function adminDecide(a: Admin, b: Body) {
     const cap = org.seats as number | null;
     if (exKind && why.length < 5) throw new Fail('اكتب سبب القبول الاستثنائي (خمسة أحرف فأكثر)', 400, 'exception_reason');
     // طلب العقد كطلب المقعد حين يُقبل: مقاعد ممتلئة يُضاف لها مقعد بسبب مكتوب، ولو خارج المدة، فلا تتجاوز الجهة مقاعدها بلا وسم ولا تدقيق
-    const seatFull = held && cap != null && (await needsSeat(p.id, org.id)) && (await seatsUsed(org.id)) >= cap;
+    // ومن يشغل مقعدًا سلفًا بالتعريف الواحد (holdsSeat، كإلحاقه في دفعة الجهة) لا يحتاج مقعدًا جديدًا
+    const newSeat = cap != null && (await needsSeat(p.id, org.id)) && !(await holdsSeat(p.id, org.id));
+    const seatFull = held && newSeat && (await seatsUsed(org.id)) >= cap;
     if (r.kind === 'seats' || seatFull) {
       if (why.length < 5) throw new Fail(r.kind === 'seats' ? 'اكتب سبب إضافة المقعد إلى العقد' : 'اكتب سبب القبول الاستثنائي (خمسة أحرف فأكثر)', 400, r.kind === 'seats' ? 'seat_reason' : 'exception_reason');
       // المقعد يُضاف حين لا يتسع العقد له وحده: لا لمن له إعفاء حي منها أو حقه حي من غيرها، ولا حين تحرر مقعد يأخذه
-      if (cap != null && (await needsSeat(p.id, org.id))) {
+      if (newSeat) {
         const used = await seatsUsed(org.id);
         if (used > cap) throw new Fail(`المقاعد المستهلكة (${used}) فوق مقاعد العقد (${cap})، فلا يكفيه مقعد واحد. عدّل مقاعد الجهة من ملفها ثم اعتمد`, 409, 'seats_over');
         if (used === cap) {
