@@ -5,6 +5,7 @@
 // كل مشارك، وتُثبَّت قيمة لاحقة إن تغيّر السعر بينهما. الآن كل مسار ربط (تسجيل برمز أو نطاق،
 // رمز يكتبه المشارك، ربط آلي بالنطاق، نقل من الإدارة، قبول طلب رعاية) يثبّت فورًا، وaccess()
 // يبقى احتياطًا لمن رُبط قبل هذا التغيير. وحدة مستقلة حتى لا تدور الاستيرادات (admin ↔ payments).
+import { missingFunction } from './rpc-missing.ts';
 import { alertOps, all, audit, CONFIG, db, Fail, must, sendMail } from './core.ts';
 import { bdi, mailButton, mailShell, mailText } from '../_shared/mail.ts';
 import { SITES } from '../_shared/sites.js';
@@ -96,17 +97,16 @@ export function countSeats(ents: { participant_id: string; organization_id: stri
 }
 // بصفحات مرتبة: القراءة الواحدة تقف عند max_rows (1000) بلا خطأ فيخرج المستهلك أقل من حقيقته
 const liveSponsor = () => db.from('entitlements').select('participant_id, organization_id').eq('source', 'sponsor').is('revoked_at', null);
-const missingFn = (e: any) => /function .* does not exist|Could not find the function|not found/i.test(String(e?.message || ''));
-// نداء دالة المقعد الواحد: غيابها (قبل الترحيل) أو تعذّرها يعيد null فيُعدّ بالقاعدة السابقة، ولا يُسقط العرض ولا القبول
+// نداء دالة المقعد الواحد: غيابها (قبل الترحيل، missingFunction) يعيد null فيُعدّ بالقاعدة السابقة؛ وأي خطأ آخر يُرمى.
+// والفارغ بلا خطأ (عميل بلا الدالة) يُعامل غيابًا، فالدالة القائمة تعيد عددًا أو صفوفًا أو منطقيًا دائمًا
 async function seatRpc(name: string, args: Record<string, unknown> = {}): Promise<any | null> {
-  try {
-    const { data, error } = await db.rpc(name, args);
-    // الدالة القائمة تعيد عددًا أو صفوفًا دائمًا، فالفارغ تعذّر لا نتيجة
-    if (!error && data != null) return { data };
-    if (!error) return null;
-    if (!missingFn(error)) console.error('seat rpc', name, error.message || error);
-  } catch (e) { console.error('seat rpc', name, (e as Error).message); }
-  return null;
+  const { data, error } = await db.rpc(name, args);
+  if (error) {
+    if (missingFunction(error)) return null;
+    console.error('seat rpc', name, error.message || error);
+    throw new Fail('تعذّر عدّ مقاعد الجهة الآن، أعد المحاولة بعد قليل', 503, 'seats_unavailable');
+  }
+  return data == null ? null : { data };
 }
 export async function seatsUsedByOrg(): Promise<Record<string, number>> {
   const r = await seatRpc('org_seats_used_all');
@@ -121,8 +121,8 @@ export async function seatsUsed(orgId: string): Promise<number> {
 }
 // هل يشغل مقعدًا في الجهة سلفًا (فلا يحتاج مقعدًا جديدًا ولو امتلأت)؟ قبل الترحيل: إعفاء حي منها
 export async function holdsSeat(participantId: string, orgId: string): Promise<boolean> {
-  const r = await seatRpc('org_seat_holders', { p_org: orgId });
-  if (r) return (r.data || []).some((x: any) => x.participant_id === participantId);
+  const r = await seatRpc('holds_seat', { p_org: orgId, p_participant: participantId });
+  if (r) return r.data === true;
   const { data: own } = await liveSponsor().eq('organization_id', orgId).eq('participant_id', participantId).limit(1);
   return !!own?.length;
 }

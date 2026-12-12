@@ -81,6 +81,12 @@ returns integer language sql stable as $$
   select count(*)::int from leaders.org_seat_holders(p_org)
 $$;
 
+-- هل يشغل هذا المشارك مقعدًا في الجهة؟ (holdsSeat في entitlements.ts، بلا جلب كل الشاغلين)
+create or replace function leaders.holds_seat(p_org uuid, p_participant uuid)
+returns boolean language sql stable as $$
+  select exists (select 1 from leaders.org_seat_holders(p_org) h where h.participant_id = p_participant)
+$$;
+
 -- لكل الجهات بقراءة واحدة (seatsUsedByOrg في entitlements.ts): الجهة بلا مشغول غائبة فتُقرأ صفرًا
 create or replace function leaders.org_seats_used_all()
 returns table (organization_id uuid, used integer) language sql stable as $$
@@ -96,7 +102,7 @@ begin
   select o.seats into seats from leaders.organizations o where o.id = p_org;
   if seats is null then return true; end if;
   if exists (select 1 from leaders.participants where id = p_participant and is_test) then return true; end if;
-  if exists (select 1 from leaders.org_seat_holders(p_org) h where h.participant_id = p_participant) then return true; end if;
+  if leaders.holds_seat(p_org, p_participant) then return true; end if;
   return leaders.org_seats_used(p_org) < seats;
 end;
 $$;
@@ -260,12 +266,14 @@ $$;
 alter function leaders.org_seat_holders(uuid) set search_path = leaders, public;
 alter function leaders.org_seats_used(uuid) set search_path = leaders, public;
 alter function leaders.org_seats_used_all() set search_path = leaders, public;
+alter function leaders.holds_seat(uuid, uuid) set search_path = leaders, public;
 alter function leaders.org_seat_room(uuid, uuid) set search_path = leaders, public;
 alter function leaders.cohort_has_room(uuid, uuid) set search_path = leaders, public;
 alter function leaders.lock_cohort_seat(uuid) set search_path = leaders, public;
 revoke all on function leaders.org_seat_holders(uuid) from public, anon, authenticated;
 revoke all on function leaders.org_seats_used(uuid) from public, anon, authenticated;
 revoke all on function leaders.org_seats_used_all() from public, anon, authenticated;
+revoke all on function leaders.holds_seat(uuid, uuid) from public, anon, authenticated;
 revoke all on function leaders.org_seat_room(uuid, uuid) from public, anon, authenticated;
 revoke all on function leaders.cohort_has_room(uuid, uuid) from public, anon, authenticated;
 revoke all on function leaders.lock_cohort_seat(uuid) from public, anon, authenticated;
@@ -281,6 +289,7 @@ begin
     grant execute on function leaders.org_seat_holders(uuid) to service_role;
     grant execute on function leaders.org_seats_used(uuid) to service_role;
     grant execute on function leaders.org_seats_used_all() to service_role;
+    grant execute on function leaders.holds_seat(uuid, uuid) to service_role;
     grant execute on function leaders.org_seat_room(uuid, uuid) to service_role;
     grant execute on function leaders.cohort_has_room(uuid, uuid) to service_role;
     grant execute on function leaders.lock_cohort_seat(uuid) to service_role;

@@ -132,7 +132,7 @@ async function claimPending(id: string, patch: Record<string, unknown>) {
 
 export async function adminDecide(a: Admin, b: Body) {
   requireWrite(a);
-  const r = must(await db.from('sponsor_requests').select('*, participants(id, full_name, email, organization_id, status)').eq('id', String(b.id || '')).maybeSingle()) as any;
+  const r = must(await db.from('sponsor_requests').select('*, participants(id, full_name, email, organization_id, status, is_test)').eq('id', String(b.id || '')).maybeSingle()) as any;
   if (!r || r.status !== 'pending') throw new Fail('لم يعد الطلب قيد المراجعة', 409);
   const now = new Date().toISOString();
   const p = r.participants;
@@ -162,7 +162,8 @@ export async function adminDecide(a: Admin, b: Body) {
     if (exKind && why.length < 5) throw new Fail('اكتب سبب القبول الاستثنائي (خمسة أحرف فأكثر)', 400, 'exception_reason');
     // طلب العقد كطلب المقعد حين يُقبل: مقاعد ممتلئة يُضاف لها مقعد بسبب مكتوب، ولو خارج المدة، فلا تتجاوز الجهة مقاعدها بلا وسم ولا تدقيق
     // ومن يشغل مقعدًا سلفًا بالتعريف الواحد (holdsSeat، كإلحاقه في دفعة الجهة) لا يحتاج مقعدًا جديدًا
-    const newSeat = cap != null && (await needsSeat(p.id, org.id)) && !(await holdsSeat(p.id, org.id));
+    // وحساب الاختبار لا يشغل مقعدًا ولا يُمنع به (org_seat_room في القاعدة)
+    const newSeat = cap != null && !p.is_test && (await needsSeat(p.id, org.id)) && !(await holdsSeat(p.id, org.id));
     const seatFull = held && newSeat && (await seatsUsed(org.id)) >= cap;
     if (r.kind === 'seats' || seatFull) {
       if (why.length < 5) throw new Fail(r.kind === 'seats' ? 'اكتب سبب إضافة المقعد إلى العقد' : 'اكتب سبب القبول الاستثنائي (خمسة أحرف فأكثر)', 400, r.kind === 'seats' ? 'seat_reason' : 'exception_reason');

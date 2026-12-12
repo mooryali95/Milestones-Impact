@@ -329,6 +329,18 @@ describe(`ترحيل ${NAME}: مقاعد الجهة مصدر السعة الوح
     expect(await n(d, `select leaders.cohort_has_room('${C_PLAT}', '${P(5)}')::text n`)).toBe('false');
     expect(await n(d, `select leaders.cohort_has_room('${C_ORG}', '${P(5)}')::text n`)).toBe('true');
   });
+  it('pin_sponsor_seat: إلحاقات دفعة الجهة وحدها تملأ المقاعد فيرد full، ومن يشغل مقعدًا بإلحاقه يُثبَّت', async () => {
+    const d = await db({ migrate: 'funcs', extra: `alter table leaders.organizations add column contract_starts date, add column contract_ends date;
+      alter table leaders.entitlements add column granted_by text, add column note text, add column value_cents int, add column currency text;
+      create unique index on leaders.entitlements (participant_id, item) where revoked_at is null;` });
+    expect((await place(d, P(1), 'code')).outcome).toBe('moved');
+    expect((await place(d, P(2), 'code')).outcome).toBe('moved');
+    expect(await n(d, `select count(*)::int n from leaders.entitlements`)).toBe(0);
+    const pin = async (pid) => (await rows(d, `select leaders.pin_sponsor_seat('${pid}', '${ORG}', 100, 'SAR', 'منظومة') as r`))[0].r;
+    expect(await pin(P(3))).toBe('full');
+    expect(await pin(P(1))).toBe('granted');
+    expect(await n(d, `select leaders.org_seats_used('${ORG}') n`)).toBe(2);
+  });
   it('آخر مقعد بين نداءين متزامنين: يأخذه واحد والآخر overflow (قفل الجهة)', async () => {
     const d = await db({ migrate: 'funcs', extra: `update leaders.organizations set seats = 1 where id = '${ORG}';` });
     const out = await Promise.all([place(d, P(1), 'code'), place(d, P(2), 'code')]);

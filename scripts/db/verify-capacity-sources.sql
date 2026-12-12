@@ -12,8 +12,8 @@ select true as ok, coalesce(string_agg(
   from leaders.organizations o join leaders.cohorts c on c.organization_id = o.id
  where c.status in ('open', 'running') and coalesce(c.is_default, false) = false;
 
--- 2) آخر تعديلات السعة والمقاعد في السجل (من عدّل ماذا ومتى)
-select true as ok, coalesce(string_agg(to_char(created_at, 'MM-DD HH24:MI') || ' ' || action || ' ' || coalesce(entity, '') || ' ' || left(coalesce(detail::text, ''), 120), ' | ' order by created_at desc), 'لا سجل') as detail
+-- 2) آخر تعديلات السعة والمقاعد في السجل (من عدّل ماذا ومتى). أعمدة audit_log: before وafter (لا عمود detail)
+select true as ok, coalesce(string_agg(to_char(created_at, 'MM-DD HH24:MI') || ' ' || action || ' ' || coalesce(entity, '') || ' ' || left(coalesce(after::text, before::text, ''), 120), ' | ' order by created_at desc), 'لا سجل') as detail
   from (select * from leaders.audit_log
          where (action ilike '%seat%' or action ilike '%capacity%' or action ilike 'cohort.%' or action ilike 'org.%')
            and created_at > now() - interval '30 days'

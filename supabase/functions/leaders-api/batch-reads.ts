@@ -12,13 +12,15 @@
 // الحدود الآمنة: ما لا يُعرف شكله (range وlimit وor والعدّ وأي دالة غير مألوفة) يمر كما هو بلا تجميع. والكتابة تمر كما هي وتُسقط
 // ما خُزّن من جدولها. وشريحة بلغت سقف الصفوف (max_rows) تُقرأ لكل مشارك وحده فلا يسقط صف بصمت.
 // النطاق بـ AsyncLocalStorage: لكل طلب نطاقه، فلا يتسرب إلى طلب متزامن في العامل نفسه.
+// النطاق للقراءة: يُلف به حساب يقرأ كثيرًا (رحلات الأعضاء). الكتابة فيه تمر وتُسقط مخزون جدولها، ونداء دالة (db.rpc) يُسقط المخزون كله
+// لأن أثره على الجداول غير معلوم. والنتيجة الخاطئة أو المرفوضة لا تُخزَّن، فتُعاد المحاولة في النداء التالي.
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 type Scope = { ids: Set<string>; list: string[]; cache: Map<string, Promise<any>> };
 const als = new AsyncLocalStorage<Scope>();
 
 export const BATCH_CHUNK = 20;
-const MAX_ROWS = 1000;
+export const MAX_ROWS = 1000;
 // ما يُجمع ويُخزَّن: المرشحات والترتيب والصف الواحد. وما سواه يمر بلا تجميع
 const SAFE = new Set(['select', 'eq', 'neq', 'in', 'is', 'not', 'gt', 'gte', 'lt', 'lte', 'like', 'ilike', 'contains', 'order', 'maybeSingle', 'single']);
 const WRITES = new Set(['insert', 'update', 'upsert', 'delete']);
@@ -53,6 +55,25 @@ export function batchedFrom(raw: (t: string) => any): (t: string) => any {
   };
 }
 
+// مخزون النطاق: النتيجة الخاطئة أو المرفوضة تُحذف من المخزون فلا يرثها نداء لاحق
+async function cached(s: Scope, key: string, make: () => Promise<any>) {
+  let pr = s.cache.get(key);
+  if (!pr) { pr = make(); s.cache.set(key, pr); }
+  try {
+    const r = await pr;
+    if (r?.error && s.cache.get(key) === pr) s.cache.delete(key);
+    return r;
+  } catch (e) {
+    if (s.cache.get(key) === pr) s.cache.delete(key);
+    throw e;
+  }
+}
+
+// نداء دالة في النطاق: يُسقط المخزون كله (أثرها على الجداول غير معلوم)
+export function batchedRpc(raw: (...a: any[]) => any): (...a: any[]) => any {
+  return (...a: any[]) => { als.getStore()?.cache.clear(); return raw(...a); };
+}
+
 async function run(s: Scope, raw: (t: string) => any, table: string, calls: Call[]) {
   const names = calls.map(([m]) => m);
   if (names.some((m) => WRITES.has(m))) {
@@ -68,19 +89,18 @@ async function run(s: Scope, raw: (t: string) => any, table: string, calls: Call
   if (!one) {
     // قراءة متطابقة: مرة واحدة في النطاق، ولكل مستدعٍ نسخته
     const key = `${table}|${JSON.stringify(calls)}`;
-    if (!s.cache.has(key)) s.cache.set(key, Promise.resolve(replay(raw, table, calls)));
-    const r = await s.cache.get(key);
+    const r = await cached(s, key, () => Promise.resolve(replay(raw, table, calls)));
     return { ...r, data: clone(r.data) };
   }
   const rest = calls.filter((c) => c !== pid[0]);
   const terminal = rest.find(([m]) => m === 'maybeSingle' || m === 'single')?.[0] || null;
   const body = rest.filter(([m]) => m !== 'maybeSingle' && m !== 'single');
   const key = `${table}|batch|${JSON.stringify(body)}`;
-  if (!s.cache.has(key)) s.cache.set(key, fetchAll(s, raw, table, body));
-  const got = await s.cache.get(key);
+  const got = await cached(s, key, () => fetchAll(s, raw, table, body));
   if (got.error) return { data: null, error: got.error, count: null, status: 400 };
   const rows = clone(got.by.get(one) || []).map((r: any) => { if (got.added) delete r.participant_id; return r; });
-  if (terminal === 'maybeSingle') return { data: rows[0] ?? null, error: null, status: 200 };
+  // كما يرد PostgREST: أكثر من صف في maybeSingle خطأ PGRST116 لا الصف الأول
+  if (terminal === 'maybeSingle') return rows.length <= 1 ? { data: rows[0] ?? null, error: null, status: 200 } : { data: null, error: { code: 'PGRST116', message: 'multiple rows returned for maybeSingle' }, status: 406 };
   if (terminal === 'single') return rows.length === 1 ? { data: rows[0], error: null, status: 200 } : { data: null, error: { code: 'PGRST116', message: 'single row expected' }, status: 406 };
   return { data: rows, error: null, count: rows.length, status: 200 };
 }
