@@ -69,6 +69,12 @@ export const AUDIT_AR = {
   'placement.approve': 'اعتُمد مستواه', 'assessment.submit': 'سلّم القياس', 'assessment.reset': 'طُلبت إعادة القياس', 'capstone.reset': 'صُفّرت مبادرته مع أرشفتها',
   'requirement.review': 'روجع متطلب في رحلته', 'requirement.file-replace': 'استبدل ملف بند في رحلته', 'upload.url': 'طلب رابط رفع ملف', 'milestone.participant': 'عُدّل معلم في رحلته', 'workshop.mark': 'سُجّل حضوره في ورشة', 'workshop.unmark': 'أُلغي حضوره في ورشة', 'workshop.checkin': 'سجّل حضوره في ورشة',
   'cohort.enroll': 'سُجّل في دفعة', 'cohort.place-failed': 'تعذّر إلحاقه بدفعة تلقائيًا', 'hall.assign': 'وُزّع على طاولة في القاعة', 'admin.file-open': 'فُتحت سيرته الذاتية', 'admin.answers-view': 'فُتحت إجابات قياسه',
+  // التحديث بعد الاعتماد («اقترح تحديثًا») والتظلم وإعادة التقديم وخط الأساس والرأي الثاني (المرحلة أ من طلبات إعادة الفتح، قرار المالك 2026-12-12)
+  'capstone.update-request': 'طلب تحديث وثيقته المعتمدة', 'capstone.update-send': 'أرسل تحديث وثيقته للقرار', 'capstone.update-accept': 'قُبل تحديث وثيقته فصدرت نسخة جديدة', 'capstone.update-keep': 'أُبقيت وثيقته المعتمدة كما هي',
+  'capstone.appeal': 'تظلّم من تقييم وثيقته', 'capstone.appeal-decide': 'فُصل في تظلّمه', 'capstone.resubmit': 'أعاد تقديم وثيقته بعد تقييمها',
+  'capstone.baseline-reset': 'أُعيد ضبط خط أساس مبادرته', 'capstone.baseline-assess': 'قُيّم خط أساس مبادرته',
+  'capstone.second-request': 'طُلب رأي ثانٍ في وثيقته', 'capstone.second-opinion': 'قُدّم رأي ثانٍ في وثيقته', 'capstone.second-decide': 'فُصل في الرأي الثاني', 'capstone.second-cancel': 'أُلغي طلب الرأي الثاني',
+  'card.approve-on-behalf': 'اعتُمدت بطاقة مبادرته نيابة عن المراجع', 'card.reassign': 'أُسندت بطاقة مبادرته إلى فريق البرنامج', 'submission.review': 'رُوجع نموذج له',
   'capstone.submit': 'سلّم وثيقة المبادرة', 'capstone.withdraw': 'سحب وثيقة المبادرة للتعديل قبل مراجعتها', 'capstone.return': 'أُعيدت وثيقة المبادرة للتعديل', 'capstone.accept': 'قُبلت وثيقة المبادرة',
   'handbook.export': 'صدّر الكتاب', 'handbook.quiz-retry': 'أعاد اختبار باب في الكتاب', 'payment.checkout': 'فتح صفحة الدفع', 'payment.paid': 'دفع', 'payment.refunded': 'استُرد دفعه', 'payment.reminder': 'ذُكِّر بالدفع', 'payment.reminder-failed': 'تعذّر تذكيره بالدفع',
   'entitlement.grant': 'مُنح حقًا', 'entitlement.revoke': 'سُحب منه حق', 'certificate.issue': 'صدرت شهادته', 'certificate.revoke': 'أُلغيت شهادته',

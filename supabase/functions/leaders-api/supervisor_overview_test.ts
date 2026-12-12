@@ -103,3 +103,19 @@ Deno.test('overviewOf: التصفية بالنوع والمحكّم، ووسم �
   assertEquals(overviewOf({ items, people, filters: { judge: 'k' } }).items.map((x: any) => x.id), ['2']);
   assertEquals(overviewOf({ items, people, filters: { kind: 'model' } }).items.map((x: any) => x.id), ['1']);
 });
+
+Deno.test('نظرة المشرف: تحديث الوثيقة المعتمدة المرسل للقرار يظهر، وما لم يُرسل بعد لا ينتظر أحدًا', async () => {
+  const w: any = world();
+  w.capstones = [
+    { participant_id: 'p1', status: 'approved', pending_update: { reason: 'سبب', at: OLD, sent_at: OLD } },
+    { participant_id: 'p2', status: 'approved', pending_update: { reason: 'سبب', at: NEW } },
+  ];
+  const f = install(w);
+  try {
+    const r: any = await overview({ id: FB, email: 'fb@example.test', status: 'active', roles: ['advisor'] });
+    const up = r.items.filter((x: any) => x.kind === 'core_update');
+    assertEquals(up.map((x: any) => x.participant_id), ['p1']);
+    assertEquals(up[0].kind_ar, 'تحديث وثيقة معتمدة');
+    assertEquals(up[0].actions, []);
+  } finally { f.restore(); }
+});
