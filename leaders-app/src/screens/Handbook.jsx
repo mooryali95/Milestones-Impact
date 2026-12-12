@@ -18,7 +18,8 @@ import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.j
 import { Models, Wins } from './Models.jsx';
 import { ChapterLab } from './Lab.jsx';
 import { GuidanceButton } from './Guidance.jsx';
-import { useConsultSpot } from '../consult.js';
+import { openConsult, useConsultReady, useConsultSpot } from '../consult.js';
+import { CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import { COVER_CSS, coverHtml, readingBlocks as parse, writeBook } from '../../../src/lib/brand/book.js';
 
 import logoDark from '../milestone-impact.svg';
@@ -631,6 +632,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const spotCh = tab === 'read' ? data?.chapter : null;
   useConsultSpot(spotCh?.title ? { view: 'handbook', kind: 'chapter', id: spotCh.id, title: spotCh.title, dimension: spotCh.dimension,
     n: (toc?.chapters || []).filter((x) => x.dimension === spotCh.dimension).findIndex((x) => x.id === spotCh.id) + 1 || undefined } : null);
+  const consultOn = useConsultReady();
 
   if (error && !toc) {
     return <div className="page narrow"><div className="alert err">{error}</div><div className="row" style={{ marginTop: 14 }}><button className="btn sm" onClick={retry}>حاول مرة أخرى</button><button className="btn ghost sm" onClick={onBack}>→ رحلتي</button></div></div>;
@@ -698,7 +700,8 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
           </div>
           <span className="spacer" />
           <button className="link small book-act" onClick={exportBook} title="نسخة PDF باسمك ورقم إصدار، حتى 3 نسخ يوميًا">⤓ نسخة PDF شخصية</button>
-          <GuidanceButton guidance={me.guidance} context="handbook" chapterId={tab === 'read' && data?.chapter?.id ? data.chapter.id : null} note={tab === 'read' && data?.chapter?.title ? `في باب «${data.chapter.title}»: ` : ''} dimension={tab === 'read' && data?.chapter?.dimension ? data.chapter.dimension : ''} />
+          {/* م2: رابط «استشارة» يفتح المدخل الواحد على الباب المفتوح (useConsultSpot أعلاه)، وبدونه درج «التوجيه والإرشاد» كما كان */}
+          {consultOn ? <button type="button" className="link small book-act" aria-haspopup="dialog" data-consult-entry="handbook" onClick={() => openConsult()}>{CONSULT_TEXT.entry.button}</button> : <GuidanceButton guidance={me.guidance} context="handbook" chapterId={tab === 'read' && data?.chapter?.id ? data.chapter.id : null} note={tab === 'read' && data?.chapter?.title ? `في باب «${data.chapter.title}»: ` : ''} dimension={tab === 'read' && data?.chapter?.dimension ? data.chapter.dimension : ''} />}
           <button className="link small book-act book-back" onClick={onBack}>→ رحلتي</button>
         </nav>
       </section>

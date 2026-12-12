@@ -50,15 +50,16 @@ function tracking(verify) {
   };
 }
 
-async function open(page, verify, saveReply) {
+async function open(page, verify, saveReply, { current = null, extra = {} } = {}) {
   const calls = [];
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b);
     const replies = {
       me, certificate: { success: true, certificate: null }, 'capstone.get': capstone,
-      'tracking.get': { success: true, tracking: tracking(verify), current: null },
+      'tracking.get': { success: true, tracking: tracking(verify), current },
       'tracking.save': saveReply,
+      ...extra,
     };
     await route.fulfill({ json: replies[b.action] ?? { success: true } });
   });
@@ -111,4 +112,27 @@ test('تحديث الشهر الجاري والمراجعة معادة من شه
   await expect(page.getByText('حُفظ تحديث هذا الشهر.')).toBeVisible();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(calls.find((c) => c.action === 'tracking.save')).toMatchObject({ checkpoint: false, narrative: 'بدأ تدريب الفرق على الخدمة' });
+});
+
+// م2 «توحيد المداخل»: طلب الخبير المضمّن في المتابعة صار سطرًا يفتح المدخل الواحد «استشارة» بما كتب القائد أنه يحتاجه
+test('«استشارة» في المتابعة تفتح المدخل الواحد بما يحتاجه القائد، وطلب الخبير أثناء التنفيذ، ولا يُرسل شيء', async ({ page }) => {
+  const SUPPORT = 'مراجعة طريقة قياس رضا المستفيد';
+  const calls = await open(page, 'expired', null, {
+    current: { support: SUPPORT },
+    extra: { 'experts.suggest': { success: true, role: 'coach', roles: [{ key: 'coach', title: 'موجّه', hint: 'جلسات' }], contexts: { tracking: 'أثناء التنفيذ' }, dimensions: {}, requests: [], recent: [], candidates: [], offer_hours: 48 } },
+  });
+  await expect(page.locator('section.rx')).toHaveCount(0);
+  const entry = page.locator('[data-consult-entry="tracking"]');
+  await expect(entry).toContainText(`ما تحتاجه في التنفيذ: ${SUPPORT}`);
+  const btn = entry.getByRole('button', { name: 'استشارة', exact: true });
+  await btn.click();
+  const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
+  await expect(drawer).toHaveAttribute('data-consult-from', 'tracking');
+  await expect(drawer.locator('.cs-chip')).toContainText('عن: ما تحتاجه في التنفيذ');
+  await drawer.locator('[data-path="expert"]').click();
+  await expect(drawer.getByRole('textbox')).toHaveValue(`${SUPPORT} `);
+  await expect(drawer.getByLabel('متى')).toHaveValue('tracking');
+  expect(calls.some((c) => ['experts.choose', 'guide.ask', 'peer.ask'].includes(c.action))).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(btn).toBeFocused();
 });
