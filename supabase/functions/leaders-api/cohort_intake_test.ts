@@ -29,8 +29,30 @@ function placeRpc(name: string, a: any, t: Record<string, Row[]>) {
   if (p.is_demo) return out(null, 'demo');
   const enr = t.enrollments ||= [];
   const had = enr.find((e) => e.participant_id === p.id && e.status !== 'withdrawn');
-  if (had) return out(had.cohort_id, 'already');
   const cohorts = t.cohorts ||= [];
+  if (had) {
+    // الترقية من المنصة العامة (20261212110000): الرمز والرابط وحدهما، لمن إلحاقه في المنصة وله جهة وليس موقوفًا ولا منسحبًا
+    const from = cohorts.find((c) => c.id === had.cohort_id);
+    if (!['code', 'link'].includes(a.p_source) || !from?.is_default || !p.organization_id || ['suspended', 'withdrawn'].includes(p.status)) return out(had.cohort_id, 'already');
+    const stamp = (c: Row) => Date.parse(c.starts_on || c.created_at || '') || 0;
+    const target = (a.p_wanted ? cohorts.find((c) => c.id === a.p_wanted && c.organization_id === p.organization_id && !c.is_default) : null)
+      || cohorts.filter((c) => c.organization_id === p.organization_id && !c.is_default && !c.is_intake && ['open', 'running'].includes(c.status)).sort((x, y) => stamp(y) - stamp(x))[0]
+      || cohorts.find((c) => c.is_intake && c.organization_id === p.organization_id);
+    const why = !target ? 'no_intake' : target.status === 'closed' ? 'closed'
+      : target.capacity != null && enr.filter((e) => e.cohort_id === target.id && e.status !== 'withdrawn').length >= target.capacity ? 'full' : null;
+    const log = t.cohort_placements ||= [];
+    if (why) {
+      const last = log.filter((r) => r.participant_id === p.id).at(-1);
+      if (!last || last.outcome !== 'overflow' || last.reason !== why || last.organization_id !== p.organization_id) {
+        log.push({ participant_id: p.id, cohort_id: had.cohort_id, organization_id: p.organization_id, source: a.p_source, outcome: 'overflow', reason: why, actor: a.p_actor, created_at: new Date().toISOString() });
+      }
+      return out(had.cohort_id, 'overflow');
+    }
+    had.status = 'withdrawn';
+    enr.push({ participant_id: p.id, cohort_id: target.id, status: 'active', created_at: new Date().toISOString() });
+    log.push({ participant_id: p.id, cohort_id: target.id, from_cohort_id: had.cohort_id, organization_id: p.organization_id, source: a.p_source, outcome: 'moved', reason: null, actor: a.p_actor, created_at: new Date().toISOString() });
+    return out(target.id, 'moved');
+  }
   const mk = (row: Row) => { const c = { id: crypto.randomUUID(), status: 'open', capacity: null, program_id: PROG, program_version_id: V2, ...row }; cohorts.push(c); return c; };
   let target = a.p_wanted ? cohorts.find((c) => c.id === a.p_wanted && c.organization_id === (p.organization_id || null) && !c.is_default) : null;
   const stamp = (c: Row) => Date.parse(c.starts_on || c.created_at || '') || 0;
@@ -114,8 +136,10 @@ Deno.test('التزامن عند السعة: عشرون إلحاقًا متزا�
     const calls = Array.from({ length: 20 }, (_, i) => U(880101 + i)).flatMap((id) => [CI.placeParticipant(id, 'code', SPRING), CI.placeParticipant(id, 'link', SPRING)]);
     const res = await Promise.all(calls);
     assertEquals(res.filter((r) => r?.outcome === 'placed').length, 5);
-    assertEquals(res.filter((r) => r?.outcome === 'overflow').length, 15);
-    assertEquals(res.filter((r) => r?.outcome === 'already').length, 20);
+    // النداء الثاني لمن بقي في المنصة محاولة ترقية تجد الدفعة ممتلئة فتبقيه (overflow)، ولمن أُلحق already
+    assertEquals(res.filter((r) => r?.outcome === 'overflow').length, 30);
+    assertEquals(res.filter((r) => r?.outcome === 'already').length, 5);
+    assertEquals(w.tables.cohort_placements.filter((x: Row) => x.outcome === 'overflow').length, 15);   // سطر السبب لا يتكرر
     assertEquals(w.tables.enrollments.filter((e: Row) => e.cohort_id === SPRING).length, 5);
     const per = new Map<string, number>();
     for (const e of w.tables.enrollments) per.set(e.participant_id, (per.get(e.participant_id) || 0) + 1);
@@ -127,17 +151,45 @@ Deno.test('التزامن عند السعة: عشرون إلحاقًا متزا�
   } finally { w.restore(); }
 });
 
-Deno.test('من له دفعة لا يُنقل آليًا برمز يكتبه لاحقًا، ويظهر في قائمة انتظار جهته', async () => {
+Deno.test('من في المنصة العامة يُنقل برمز جهته إلى دفعة الرمز (moved)، ولا يبقى في قائمة انتظارها', async () => {
   const w = world();
   try {
     await CI.placeParticipant(U(880104), 'platform');
+    const platform = w.tables.cohorts.find((x: Row) => x.is_default);
     const c: any = await SC.adminCreate(ADMIN, { org_id: ORG, cohort_id: SPRING });
     await redeem(w, 4, c.code.code);
     assertEquals(pOf(w, 4).organization_id, ORG);
-    const platform = w.tables.cohorts.find((x: Row) => x.is_default);
-    assertEquals(active(w, 4).map((e: Row) => e.cohort_id), [platform?.id]);
+    assertEquals(active(w, 4).map((e: Row) => e.cohort_id), [SPRING]);
+    const moved = w.tables.cohort_placements.find((x: Row) => x.outcome === 'moved');
+    assertEquals([moved?.source, moved?.from_cohort_id], ['code', platform?.id]);
     const r: any = await CI.adminOrgIntake({ org_id: ORG });
-    assertEquals(r.waiting.map((x: Row) => x.participant_id), [U(880104)]);
+    assertEquals(r.waiting, []);
+  } finally { w.restore(); }
+});
+
+Deno.test('دفعة الجهة ممتلئة: يبقى في المنصة العامة ويظهر في قائمة انتظارها بالسبب full', async () => {
+  const w = world();
+  try {
+    w.tables.cohorts[0].capacity = 0;
+    await CI.placeParticipant(U(880109), 'platform');
+    const platform = w.tables.cohorts.find((x: Row) => x.is_default);
+    const c: any = await SC.adminCreate(ADMIN, { org_id: ORG });
+    await redeem(w, 9, c.code.code);
+    assertEquals(active(w, 9).map((e: Row) => e.cohort_id), [platform?.id]);
+    const r: any = await CI.adminOrgIntake({ org_id: ORG });
+    assertEquals(r.waiting.map((x: Row) => [x.participant_id, x.reason]), [[U(880109), 'full']]);
+  } finally { w.restore(); }
+});
+
+Deno.test('من في دفعة جهة أخرى لا يُنقل آليًا برمز يكتبه لاحقًا، ويظهر في قائمة انتظار جهته', async () => {
+  const w = world();
+  try {
+    w.tables.enrollments.push({ participant_id: U(880110), cohort_id: OTHER, status: 'active', created_at: '2026-10-01T00:00:00Z' });
+    const c: any = await SC.adminCreate(ADMIN, { org_id: ORG, cohort_id: SPRING });
+    await redeem(w, 10, c.code.code);
+    assertEquals(active(w, 10).map((e: Row) => e.cohort_id), [OTHER]);
+    const r: any = await CI.adminOrgIntake({ org_id: ORG });
+    assertEquals(r.waiting.map((x: Row) => x.participant_id), [U(880110)]);
   } finally { w.restore(); }
 });
 

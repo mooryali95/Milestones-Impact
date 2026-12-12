@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261211100000_leaders_sponsor_exception_seat_lock
+-- as-of migration: 20261212110000_leaders_platform_promotion
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -810,7 +810,8 @@ create table if not exists leaders.cohort_placements (
   reason text,
   actor text,
   created_at timestamp with time zone default now() not null,
-  constraint cohort_placements_outcome_check CHECK ((outcome = ANY (ARRAY['placed'::text, 'overflow'::text]))),
+  from_cohort_id uuid,
+  constraint cohort_placements_outcome_check CHECK ((outcome = ANY (ARRAY['placed'::text, 'overflow'::text, 'moved'::text]))),
   constraint cohort_placements_reason_check CHECK (((reason IS NULL) OR (reason = ANY (ARRAY['full'::text, 'closed'::text, 'no_intake'::text])))),
   constraint cohort_placements_source_check CHECK ((source = ANY (ARRAY['link'::text, 'code'::text, 'platform'::text, 'manual'::text]))),
   constraint cohort_placements_pkey PRIMARY KEY (id)
@@ -3680,6 +3681,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.cohort_placements add constraint cohort_placements_from_cohort_id_fkey FOREIGN KEY (from_cohort_id) REFERENCES leaders.cohorts(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.cohort_placements add constraint cohort_placements_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES leaders.organizations(id) ON DELETE SET NULL;
 exception when duplicate_object then null; end $$;
 
@@ -6500,6 +6505,29 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION leaders.org_target_cohort(p_org uuid, p_wanted uuid DEFAULT NULL::uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO 'leaders', 'public'
+AS $function$
+declare
+  target uuid;
+begin
+  if p_org is null then return null; end if;
+  if p_wanted is not null then
+    select id into target from leaders.cohorts where id = p_wanted and organization_id = p_org and not is_default;
+  end if;
+  if target is null then
+    select id into target from leaders.cohorts
+     where organization_id = p_org and not is_default and not is_intake and status in ('open', 'running')
+     order by coalesce(starts_on::timestamptz, created_at) desc limit 1;
+  end if;
+  if target is null then target := leaders.ensure_intake_cohort(p_org); end if;
+  return target;
+end;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION leaders.participant_email_make_primary(p_participant uuid, p_email text)
  RETURNS void
  LANGUAGE plpgsql
@@ -6612,24 +6640,18 @@ begin
   if p.is_demo then return query select null::uuid, 'demo'::text; return; end if;
   select e.cohort_id into got from leaders.enrollments e where e.participant_id = p_participant and e.status <> 'withdrawn'
    order by e.created_at desc limit 1;
-  if got is not null then return query select got, 'already'::text; return; end if;
+  if got is not null then
+    if p_source in ('code', 'link') then
+      return query select * from leaders.promote_from_platform(p_participant, p_source, p_wanted, p_actor); return;
+    end if;
+    return query select got, 'already'::text; return;
+  end if;
 
-  if p_wanted is not null then
-    select id into target from leaders.cohorts where id = p_wanted and organization_id is not distinct from p.organization_id and not is_default;
-  end if;
-  -- دفعة الجهة الضمنية كما يختارها pickCohort (logic.js): أحدث دفعة مفتوحة أو جارية للجهة، لا المفتوحة العامة ولا الاستقبال.
-  -- فمن كان يمر بها بلا إلحاق يُلحق بها نفسها ولا تتغير رحلته ولا تقاريره. والاستقبال حين لا دفعة جارية للجهة وحده
-  if target is null and p.organization_id is not null then
-    select id into target from leaders.cohorts
-     where organization_id = p.organization_id and not is_default and not is_intake and status in ('open', 'running')
-     order by coalesce(starts_on::timestamptz, created_at) desc limit 1;
-  end if;
-  if target is null and p.organization_id is not null then
-    target := leaders.ensure_intake_cohort(p.organization_id);
+  if p.organization_id is not null then
+    target := leaders.org_target_cohort(p.organization_id, p_wanted);
     if target is null then res := 'overflow'; why := 'no_intake'; end if;
   end if;
   if target is not null then
-    -- قفل صف الدفعة يسلسل الإلحاقات المتزامنة فيها، فالعد بعده يرى ما التزمه من سبقه
     select id, status, capacity into w from leaders.cohorts where id = target for no key update;
     select count(*) into n from leaders.enrollments e where e.cohort_id = target and e.status <> 'withdrawn';
     if w.status = 'closed' then res := 'overflow'; why := 'closed';
@@ -6664,6 +6686,62 @@ begin
   end if;
   return new;
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.promote_from_platform(p_participant uuid, p_source text, p_wanted uuid DEFAULT NULL::uuid, p_actor text DEFAULT NULL::text)
+ RETURNS TABLE(cohort_id uuid, outcome text)
+ LANGUAGE plpgsql
+ SET search_path TO 'leaders', 'public'
+AS $function$
+#variable_conflict use_column
+declare
+  p record; cur record; w record; target uuid; n integer; why text; last record;
+begin
+  if p_source not in ('link', 'code', 'platform', 'manual') then
+    raise exception 'promote_from_platform: bad source %', p_source using errcode = '22023';
+  end if;
+  select id, organization_id, is_demo, status into p from leaders.participants where id = p_participant for no key update;
+  if not found then return query select null::uuid, 'none'::text; return; end if;
+  if p.is_demo then return query select null::uuid, 'demo'::text; return; end if;
+  select e.id, e.cohort_id, c.is_default into cur from leaders.enrollments e join leaders.cohorts c on c.id = e.cohort_id
+   where e.participant_id = p_participant and e.status <> 'withdrawn' order by e.created_at desc limit 1;
+  if not found then return query select null::uuid, 'none'::text; return; end if;
+  if not cur.is_default or p.organization_id is null or p.status in ('suspended', 'withdrawn') then
+    return query select cur.cohort_id, 'already'::text; return;
+  end if;
+
+  target := leaders.org_target_cohort(p.organization_id, p_wanted);
+  if target is null then
+    why := 'no_intake';
+  else
+    -- قفل صف الدفعة يسلسل الإلحاقات المتزامنة فيها (كما في place_participant)
+    select id, status, capacity into w from leaders.cohorts where id = target for no key update;
+    select count(*) into n from leaders.enrollments e where e.cohort_id = target and e.status <> 'withdrawn';
+    if w.status = 'closed' then why := 'closed';
+    elsif w.capacity is not null and n >= w.capacity then why := 'full'; end if;
+  end if;
+
+  if why is not null then
+    select organization_id, outcome, reason into last from leaders.cohort_placements
+     where participant_id = p_participant order by created_at desc, id desc limit 1;
+    if not found or last.outcome <> 'overflow' or last.reason is distinct from why or last.organization_id is distinct from p.organization_id then
+      insert into leaders.cohort_placements (participant_id, cohort_id, wanted_cohort_id, organization_id, source, outcome, reason, actor)
+      values (p_participant, cur.cohort_id, coalesce(target, cur.cohort_id), p.organization_id, p_source, 'overflow', why, p_actor);
+    end if;
+    return query select cur.cohort_id, 'overflow'::text; return;
+  end if;
+
+  update leaders.enrollments set status = 'withdrawn', updated_at = now() where id = cur.id;
+  insert into leaders.enrollments (participant_id, cohort_id, status)
+  values (p_participant, target, 'active')
+  on conflict on constraint enrollments_participant_id_cohort_id_key do update set status = 'active', updated_at = now();
+  delete from leaders.cohort_group_members where participant_id = p_participant and cohort_id = cur.cohort_id;
+  delete from leaders.cohort_roles where participant_id = p_participant and cohort_id = cur.cohort_id;
+  insert into leaders.cohort_placements (participant_id, cohort_id, wanted_cohort_id, organization_id, source, outcome, actor, from_cohort_id)
+  values (p_participant, target, target, p.organization_id, p_source, 'moved', p_actor, cur.cohort_id);
+  return query select target, 'moved'::text;
+end;
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION leaders.redeem_and_link_sponsor_code(p_code text, p_participant uuid, p_now timestamp with time zone DEFAULT now())
@@ -8901,6 +8979,9 @@ grant execute on function leaders.merge_summary(p_mid uuid) to service_role;
 
 revoke all on function leaders.ops_status_keep_latest() from public, anon, authenticated, service_role;
 
+revoke all on function leaders.org_target_cohort(p_org uuid, p_wanted uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.org_target_cohort(p_org uuid, p_wanted uuid) to service_role;
+
 revoke all on function leaders.participant_email_make_primary(p_participant uuid, p_email text) from public, anon, authenticated, service_role;
 grant execute on function leaders.participant_email_make_primary(p_participant uuid, p_email text) to service_role;
 
@@ -8918,6 +8999,9 @@ grant execute on function leaders.place_participant(p_participant uuid, p_source
 
 revoke all on function leaders.program_version_frozen() from public, anon, authenticated, service_role;
 grant execute on function leaders.program_version_frozen() to public, anon, authenticated, service_role;
+
+revoke all on function leaders.promote_from_platform(p_participant uuid, p_source text, p_wanted uuid, p_actor text) from public, anon, authenticated, service_role;
+grant execute on function leaders.promote_from_platform(p_participant uuid, p_source text, p_wanted uuid, p_actor text) to service_role;
 
 revoke all on function leaders.redeem_and_link_sponsor_code(p_code text, p_participant uuid, p_now timestamp with time zone) from public, anon, authenticated, service_role;
 grant execute on function leaders.redeem_and_link_sponsor_code(p_code text, p_participant uuid, p_now timestamp with time zone) to service_role;
