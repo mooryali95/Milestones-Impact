@@ -52,7 +52,9 @@ describe('documentHtml', () => {
     expect(html).not.toContain('<?xml');
     expect(html).toContain('جميع الحقوق محفوظة');
     expect(html).toContain('MI-ORG-1');
-    expect(html).toContain('size: A4');
+    // مقاس التسليم 25 × 20.05 سم أفقيًا بدل A4
+    expect(html).toContain('size: 250mm 200.5mm;');
+    expect(html).not.toContain('size: A4');
     expect(html).not.toContain('معلم الأثر');
   });
   it('رقم الوثيقة بصيغة ثابتة', () => {

@@ -45,8 +45,8 @@ body { font-weight: 400; }
 .in-sec { break-before: page; margin-top: 0 !important; }
 .in-sec > .in-keep { display: none; }
 .in-sec > .in-open { margin-top: 0; padding-top: 6mm; }
-.in-sec > .in-open .n { font-size: 36pt; }
-.in-sec > .in-open h2 { font-size: 22pt; font-weight: 700; }
+.in-sec > .in-open .n { font-size: ${TS.doorNo}pt; }
+.in-sec > .in-open h2 { font-size: ${TS.door}pt; font-weight: 700; }
 .in-open { display: grid; grid-template-columns: 20mm 1fr; align-items: end; gap: 4mm; padding-bottom: 4mm; margin: 0 0 6mm; border-top: 0.6mm solid #0B272F; padding-top: 5mm; border-bottom: 1px solid var(--acc); break-after: avoid; break-inside: avoid; }
 .in-open + * { break-before: avoid; }
 .in-open .n { font: 400 ${TS.display}pt/0.9 "Noto Sans", sans-serif; color: var(--acc); letter-spacing: -.02em; padding-inline-end: 3mm; border-inline-end: 0.4mm solid var(--acc); }
@@ -167,8 +167,12 @@ export const LEAN_STYLE = `<style>
 .in-lean-doc .in-sec { margin-top: 8mm; }
 .in-lean-doc .in-sec:first-child { margin-top: 0; }
 .in-lean-doc .in-open { margin-bottom: 4mm; padding-top: 3.5mm; padding-bottom: 3mm; }
-.in-lean-doc .in-lean { grid-template-columns: 1fr 1fr; grid-auto-flow: row; gap: 2.5mm; margin-bottom: 4mm; }
-.in-lean-doc .in-lean > div { min-height: 0; padding: 2.5mm 3mm; }
+.in-lean-doc .in-lean { grid-template-columns: repeat(3, 1fr); grid-auto-flow: row dense; gap: 3mm; margin-bottom: 4mm; align-items: stretch; }
+/* بطاقة المبادرة على الصفحة العرضية (مراجعة التصميم 2026-12-12): شبكة بثلاثة أعمدة متساوية الارتفاع، والمشكلة والهدف بعرض الصف */
+.in-lean-doc .in-lean > div { min-height: 0; padding: 3mm 3.5mm; align-self: stretch; }
+.in-lean-doc .in-lean > div.w2 { grid-column: 1 / -1; border-inline-start: 2pt solid var(--acc); background: #F7F8F6; }
+.in-lean-doc .in-lean > div:last-child:nth-child(3n+2) { grid-column: span 2; }
+.in-lean-doc .cp-f { break-inside: avoid; }
 .in-lean-doc .in-lean p { line-height: 1.6; }
 .in-lean-doc .in-lead { margin-bottom: 4mm; }
 .in-lean-doc .in-90 { margin-bottom: 4mm; }
@@ -182,8 +186,6 @@ export const LEAN_STYLE = `<style>
 .in-lean-doc .in-dec .in-grid p { line-height: 1.65; margin-top: .4mm; }
 .in-lean-doc .in-dec .in-card { padding: 2.5mm 3mm; }
 .in-lean-doc .in-dec .in-card p { line-height: 1.55; }
-/* بطاقة المبادرة (الشكل الموجز) لوحة كثيفة في صفحاتها المحسوبة (3 إلى 5): خلاياها قصيرة لا قراءة طويلة، فتبقى بالكوفي */
-.in-lean-doc :is(.cp-p, .points li, .callout p, .cp-f li, .tbl td, .in-lead, .in-card p, .in-lean p, .in-grid p) { font-family: "Noto Kufi Arabic", "Noto Sans", sans-serif; }
 /* البطاقة الموجزة بصفحاتها المحسوبة: الخيارات مربعات بلا سطر التوقيع، فلا تفيض صفحة القرار */
 .in-lean-doc .in-dec .q .in-sign { display: none; }
 .in-lean-doc .in-dec .in-grid > div { padding-top: 1.5mm; }
@@ -421,7 +423,7 @@ function institutionalBody(input, options, opt, send) {
     const ms = val(doc, 'milestone-register', 'milestones') || [];
     add('First 90 days', 'خطة أول 90 يومًا', [
       l && !l.empty ? `<div class="in-90">${l.windows.map((w) => `<div><h3>${esc(w.title)}</h3><small>${esc(w.range || 'من تاريخ البداية')}</small>${w.items.length ? `<ul>${w.items.slice(0, 5).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</div>`).join('')}</div>` : '',
-      ms.length ? `<div class="cp-f"><b>المعالم</b>${tableOf(fld(doc, 'milestone-register', 'milestones').labels || fld(doc, 'milestone-register', 'milestones').columns, ms.slice(0, 5))}</div>` : '',
+      ms.length ? `<div class="cp-f"><b>المعالم</b>${tableOf(fld(doc, 'milestone-register', 'milestones').labels || fld(doc, 'milestone-register', 'milestones').columns, ms.slice(0, 4))}</div>` : '',
       // البطاقة مختصرة: المعالم تكفي، والمخطط الزمني لمن لم يكتب معالم
       ms.length ? '' : ganttFig,
     ].join(''));
@@ -693,7 +695,7 @@ export function exportSummary(options = EXPORT_PRESETS.send, { approved = false,
   const has = [o.decision && 'صفحة القرار', o.appendix && 'ملحق ما ينقص', o.annex && 'ملحق المراجع', approved && available && o.qr && 'رمز التحقق'].filter(Boolean);
   const not = [!o.decision && 'صفحة القرار', !o.appendix && 'ملحق ما ينقص', !o.annex && 'ملحق المراجع', approved && available && !o.qr && 'رمز التحقق'].filter(Boolean);
   // يطابق ما يُطبع: الختم على الغلاف، وسطر الحالة في كل صفحة، والعلامة المائية (finalDocument)
-  const stamp = approved ? '' : o.appendix ? `وبختم «${DOC_LIVE_AR}» وعلامته في كل صفحة` : `وبختم «${DOC_SEND_STAMP_AR}» على الغلاف وفي تذييل كل صفحة، وعلامة «${DOC_SEND_WATERMARK_AR}» خفيفة`;
+  const stamp = approved ? '' : o.appendix ? `وبختم «${DOC_LIVE_AR}» في ترويسة كل صفحة` : `وبختم «${DOC_SEND_STAMP_AR}» على الغلاف وفي تذييل كل صفحة`;
   return [`الوثيقة${has.length ? ` مع ${has.join(' و')}` : ''}`, not.length ? `بلا ${not.join(' ولا ')}` : '', 'وبلا نسبة الجاهزية', qrNote, stamp].filter(Boolean).join('، ') + '.';
 }
 

@@ -1,7 +1,7 @@
 // المرحلة 22: تباين غلاف الوثيقة. يحسب التباين لكل لون نص في قواعد الغلاف على خلفيته (mist)
 // ويفشل دون 4.5:1 للنص العادي و3:1 للعناوين الكبيرة، ويمنع أي وزن دون 300 في الغلاف ورابط الخطوط
 import { describe, it, expect } from 'vitest';
-import { documentHtml, contrastRatio, C } from './doc.js';
+import { documentHtml, contrastRatio, C, mmPx, PAGE_MM } from './doc.js';
 
 const brand = { name: 'جهة تجريبية', color: '#123456', program: 'برنامج' };
 const meta = { kind: 'ORG', title: 'عنوان الوثيقة', subtitle: 'فرعي', rows: [['الحالة', 'مسودة']], brand, stamp: 'مسودة' };
@@ -71,9 +71,13 @@ describe('الغلاف الفاخر (المرحلة 25)', () => {
     expect(controlStrip(['<b>x', 'V1'])).toBe('BX · V1');
     expect(get('.mast .ctl')).toMatch(/7\.5pt/);
   });
-  it('العنوان 30pt بتباعد 1.25 مع خط ذهبي قصير، ولا 34pt', () => {
+  // مقاس التسليم الأفقي 2026-12-12: القاعدة الأساسية 30pt ثم يعلوها عنوان الغلاف 40pt ثقيلًا في الوسط، والطويل 36pt
+  it('العنوان 40pt ثقيلًا في الوسط فوق قاعدة 30pt، والطويل 36pt، مع خط ذهبي قصير، ولا 34pt', () => {
     expect(get('.mast.co h1')).toMatch(/font-size: 30pt/);
     expect(get('.mast.co h1')).toMatch(/line-height: 1\.25/);
+    expect(css(h)).toContain('.mast.co h1 { font-size: 40pt; line-height: 1.35; font-weight: 700;');
+    expect(css(h)).toContain('.mast.co h1.long { font-size: 36pt; }');
+    expect(css(h)).toMatch(/\.mast\.co \.eyebrow, \.mast\.co h1, \.mast\.co \.sub \{ text-align: center;/);
     expect(mast).toContain('class="rule"');
     expect(css(h)).not.toMatch(/34pt/);
   });
@@ -101,13 +105,17 @@ describe('الغلاف الفاخر (المرحلة 25)', () => {
     expect(coverAccent('red;x')).toBe(null);
     expect(documentHtml({ ...m25, brand: { ...m25.brand, color: '#F0F0F0' } }, '')).toContain('class="accent guard"');
   });
-  it('الشعار النصي في الإغلاق لا في الغلاف', () => {
+  // تصور مقاس التسليم 2026-12-12: الإغلاق للمؤسسية غلاف خلفي جرافيتي (section.back) يحمل الشعار النصي
+  it('الشعار النصي في الغلاف الخلفي لا في الغلاف', () => {
     expect(mast).not.toContain('من النية');
-    expect(h.match(/<div class="close">[\s\S]*?<\/div>/)[0]).toContain('من النية… إلى الأثر');
+    expect(h).not.toContain('<div class="close">');
+    expect(h.match(/<section class="back" data-back>[\s\S]*?<\/section>/)[0]).toContain('<p class="bk-thesis">من النية… إلى الأثر</p>');
   });
   it('صفحة غلاف كاملة في PDF والطباعة', () => {
     const pdf = documentHtml(m25, '', { pdf: true });
-    expect(css(pdf)).toMatch(/html\.pdf \.mast\.co \{ min-height: 1123px/);
+    // الغلاف بارتفاع ورقة التسليم كاملة (200.5 مم = 758px بدقة 96)
+    expect(css(pdf)).toContain(`html.pdf .mast.co { height: ${mmPx(PAGE_MM.h)}px; overflow: hidden; min-height: ${mmPx(PAGE_MM.h)}px;`);
+    expect(mmPx(PAGE_MM.h)).toBe(758);
     expect(css(pdf)).toMatch(/@page :first \{ margin: 0;/);
   });
 });

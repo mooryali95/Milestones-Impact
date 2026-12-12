@@ -1,4 +1,4 @@
-// المرحلة 4 من تصور فخامة ملف المبادرة: السلم الطباعي سبع درجات من TYPE_SCALE وحده، وكل حجم خط في أنماط
+// المرحلة 4 من تصور فخامة ملف المبادرة: السلم الطباعي عشر درجات (ومنها درجات الأفقي: الباب 22 ورقمه 36 والغلاف 40) من TYPE_SCALE وحده، وكل حجم خط في أنماط
 // الوثيقة (doc.js وinstitutional.js وcapstone.js) منها؛ فلا حجم يتيم ولا رقم مكتوب باليد خارج السلم
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { documentHtml, TYPE_SCALE, TYPE_STEPS } from './doc.js';
 import { STYLE, ANNEX_STYLE } from './capstone.js';
 import { IN_STYLE, LEAN_STYLE } from './institutional.js';
 
-const SCALE = [7.5, 8.5, 9, 10.5, 12, 18, 30];
+const SCALE = [7.5, 8.5, 9, 10.5, 12, 18, 22, 30, 36, 40];
 // أحجام الخط في CSS: font-size وصيغة font المختصرة (400 9pt/1.2 ...)
 const sizes = (css) => {
   const out = [];
@@ -18,9 +18,9 @@ const sizes = (css) => {
 const outside = (css) => sizes(css).filter((s) => !(s.endsWith('pt') && SCALE.includes(Number.parseFloat(s))));
 
 describe('السلم الطباعي لملف المبادرة', () => {
-  it('سبع درجات بالقيم المعتمدة، وفيه التسمية 8.5 والصغير 9', () => {
+  it('عشر درجات بالقيم المعتمدة، وفيه التسمية 8.5 والصغير 9', () => {
     expect(TYPE_STEPS).toEqual(SCALE);
-    expect(TYPE_SCALE).toMatchObject({ footer: 7.5, caption: 8.5, small: 9, body: 10.5, h3: 12, chapter: 18, display: 30 });
+    expect(TYPE_SCALE).toMatchObject({ footer: 7.5, caption: 8.5, small: 9, body: 10.5, h3: 12, chapter: 18, door: 22, display: 30, doorNo: 36, cover: 40 });
   });
   it('أنماط doc.js كلها من السلم', () => {
     const html = documentHtml({ title: 'ت', brand: { name: 'ج', color: '#0B272F' } }, '<p>x</p>');

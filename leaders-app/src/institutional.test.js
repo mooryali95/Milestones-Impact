@@ -92,7 +92,10 @@ describe('الوثيقة المؤسسية', () => {
     const html = documentHtml(r.meta, r.body);
     expect(html).toContain('class="mast co"');
     expect(html).toContain('<img data-org-logo src="data:image/svg+xml;base64,');
-    expect(html).toContain('بإعداد');
+    // تصور مقاس التسليم: شعار الجهة في .cv-org ورمز القادة في الرأس، بلا «بإعداد»
+    expect(html).toMatch(/<div class="cv-org"><[a-z]+ class="org plate/);
+    expect(html).toContain('<div class="top"><div class="ld">');
+    expect(html).not.toContain('بإعداد');
     expect(html).toContain('style="background:#1F6F5C"');
     const heads = [...r.body.matchAll(/<span class="n">(\d+)<\/span>/g)].map((m) => +m[1]);
     expect(heads.length).toBeGreaterThan(4);

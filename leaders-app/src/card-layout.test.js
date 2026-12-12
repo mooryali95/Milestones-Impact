@@ -39,9 +39,13 @@ describe('بطاقة المبادرة: تخطيط ضمن مداها', () => {
     expect(Math.min(...sizes(LEAN_STYLE))).toBeGreaterThanOrEqual(10.5);
     expect(LEAN_STYLE).not.toMatch(/\.in-lean (p|span)\s*\{[^}]*font-size/);
     expect(LEAN_STYLE).not.toMatch(/(table|td|th)[^{]*\{[^}]*font-size/);
-    expect(LEAN_STYLE).not.toMatch(/dense/);
+    // لا فئة «dense» للتكثيف؛ الكلمة الوحيدة المقبولة قيمة الشبكة الأفقية بثلاثة أعمدة (تصور مقاس التسليم)
+    expect(LEAN_STYLE).toContain('.in-lean-doc .in-lean { grid-template-columns: repeat(3, 1fr); grid-auto-flow: row dense;');
+    expect(LEAN_STYLE.replace('grid-auto-flow: row dense', '')).not.toMatch(/dense/);
     expect(LEAN_STYLE).toContain('.in-lean-doc .in-sec:first-child { margin-top: 0; }');
-    expect(LEAN_STYLE).not.toMatch(/break-(before|after|inside)/);
+    // الاستثناء الوحيد: كتلة الحقل (.cp-f، ومنها المعالم) لا تنقسم على صفحتين في المقاس الأفقي؛ ولا قاعدة كسر غيرها
+    expect(LEAN_STYLE).toContain('.in-lean-doc .cp-f { break-inside: avoid; }');
+    expect(LEAN_STYLE.replace('.in-lean-doc .cp-f { break-inside: avoid; }', '')).not.toMatch(/break-(before|after|inside)/);
     expect(LEAN_STYLE).not.toMatch(/font-weight:\s*[23]00/);
   });
 });
