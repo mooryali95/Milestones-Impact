@@ -9,6 +9,7 @@ import Ico from '../Ico.jsx';
 import FirstOpen from '../FirstOpen.jsx';
 import { guideNarrow, initiativeGuide } from '../initiative-guide.js';
 import { call } from '../api.js';
+import CardReopenRequest from './CardReopenRequest.jsx';
 import { DIMENSIONS, dimOf, DOC_RETURNED_AR, fmtPct, levelOf, PANEL_ADVISORY_AR, PANEL_PARTICIPANT_AR, PROGRESS_TERMS_AR } from '../labels.js';
 import { ModelView } from './Models.jsx';
 import ChapterNav from '../ChapterNav.jsx';
@@ -724,6 +725,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           </div>
         </div>
       )}
+      {/* طلب تعديل البطاقة المعتمدة قبل تقديم الوثيقة (طلبات إعادة الفتح، المرحلة ب) */}
+      {editable && d.card?.state === 'approved' && <CardReopenRequest />}
       {/* البطاقة معتمدة والوثيقة لم يُحفظ فيها فصل بعد (cardNextVisible): الخطوة التالية بالفصل التالي وزر «ابدأ»، وتُطوى بعد أول فصل يُحفظ */}
       {editable && nextSec && cardNextVisible(d.card, c.status, d.sections) && (
         <div className="banner gold cp-card-next" data-testid="card-next">
