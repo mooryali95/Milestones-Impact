@@ -31,6 +31,7 @@ import { CHANGE_REQUEST_AR, chapterOpen } from './capstone-change-request.js';
 import { beginnerTitle, bindAnswers, cardGate, charterBinds, CHARTER_KEY, CLOSING_AFTER, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, rubricMinLevel, trackProject } from './capstone.js';
 import { cardOnJourney, trackManifest, withBridges } from './track-manifest.js';
 import { qualityBlockers, implausibleDateFields } from './submit-quality.js';
+import { cardProblems } from './card-checks.js';
 import { trackHistory, unseenNew } from './track-history.ts';
 import { profileFor } from './profiles.ts';
 import { evidenceFor, participantItem } from './activities.ts';
@@ -42,7 +43,7 @@ import { brandOrgId } from './demo-cohort.ts';
 import { focusOf, focusStages, focusView } from './focus.js';
 import { continuousEvents as katonEvents } from './katon.ts';
 import { ORG_SHARE_CONSENT_REQUIRED } from './org-share.js';
-import { CONTACT_EMAIL, consentState, POLICY_VERSION, UNEXPECTED_ERROR } from './labels.js';
+import { CARD_CHECKS_AR, CONTACT_EMAIL, consentState, POLICY_VERSION, UNEXPECTED_ERROR } from './labels.js';
 import { GOOGLE_CLIENT_ID } from '../_shared/sites.js';
 import { verifyGoogleToken } from './google.ts';
 import { rolesOf } from './doors.ts';
@@ -1743,6 +1744,14 @@ export async function cohortStartOf(p: any): Promise<string | null> {
   } catch { return null; }
 }
 
+// بداية دفعة مشارك بمعرّفه، لمن يقرأ بطاقته من الخبراء (N8): تاريخ الأسبوع بجانب رقمه. تعذّر القراءة: null فيبقى الرقم وحده
+export async function cohortStartById(pid: string): Promise<string | null> {
+  try {
+    const p = must(await db.from('participants').select('*').eq('id', pid).maybeSingle());
+    return p ? await cohortStartOf(p) : null;
+  } catch { return null; }
+}
+
 export async function modelGet(p: any, b: Body) {
   const m = await typedModel(p, await myModel(p, b.id));
   const [{ data: sub }, binds, edit, examples] = await Promise.all([
@@ -1752,14 +1761,17 @@ export async function modelGet(p: any, b: Body) {
     m.capstone_sort != null ? examplesFor(p) : null,
   ]);
   // مرساة الأسابيع (م6.4): بداية دفعة المشارك إن كانت لها بداية وليست المفتوحة العامة، وإلا تبقى الأسابيع أرقامًا
-  const cohortStart = m.capstone_sort != null || m.key === AGREEMENT_KEY ? await cohortStartOf(p) : null;
+  const cohortStart = m.capstone_sort != null || m.key === AGREEMENT_KEY || m.key === CHARTER_KEY ? await cohortStartOf(p) : null;
   const status = edit?.status ?? null;
   // من يراجع نماذجه: مستشاره، وبلاه فريق البرنامج (model-review.js). تعذّر القراءة يبقي النص الافتراضي (المستشار)
   const reviewer = reviewerKind(await advisorOf(p).catch(() => ({ id: '?' })));
   const initiative = binds.initiative;
   // decided_by: من قرر فعلًا في المقروء أو المعاد (decidersOf)، يقرؤه المشارك بالدور وحده («فريق البرنامج» للإدارة)
   const decided = sub && ['reviewed', 'returned'].includes((sub as any).status) ? (await decidersOf(['submission.review'], [(sub as any).id]).catch(() => ({} as Record<string, string>)))[(sub as any).id] : null;
-  const submission = sub ? { ...sub, answers: bindAnswers(m.fields, sub.answers, m.key === CHARTER_KEY ? null : binds), decided_by: decided || null } : null;
+  // unchanged_since_return (N9): البطاقة المعادة لم يُحفظ فيها شيء بعد ملاحظة الخبير، فينبَّه المشارك قبل إرسالها كما هي
+  const unchanged = m.key === CHARTER_KEY && (sub as any)?.status === 'returned' && !!(sub as any).reviewed_at
+    && Date.parse((sub as any).updated_at || '') <= Date.parse((sub as any).reviewed_at) + 1000;
+  const submission = sub ? { ...sub, answers: bindAnswers(m.fields, sub.answers, m.key === CHARTER_KEY ? null : binds), decided_by: decided || null, ...(m.key === CHARTER_KEY ? { unchanged_since_return: unchanged } : {}) } : null;
   return {
     // الهدف الأكبر من البطاقة لحقل مربوط به (bind: 'objective')، يعرضه النموذج للقراءة وحدها
     objective: m.key === CHARTER_KEY ? null : binds.objective,
@@ -1836,6 +1848,12 @@ export async function modelSave(p: any, b: Body) {
   if (submit) {
     const missing = missingFields(m.fields, answers);
     if (missing.length) throw new Fail(`أكمل قبل التسليم: ${missing.join('، ')}`, 400, 'incomplete');
+    // بطاقة المبادرة (N5 إلى N7، card-checks.js): التناقض والناقص المطلوب للإرسال والاسم الطويل يمنع الإرسال للاعتماد وحده،
+    // والمسودة تُحفظ كما هي. المشكلات بمفاتيحها ليعرضها النموذج بجانب كل حقل
+    if (m.key === CHARTER_KEY) {
+      const problems = cardProblems(m.fields, answers, { cohortStart: await cohortStartOf(p) });
+      if (problems.length) throw new Fail(`${CARD_CHECKS_AR.summary}: ${problems.map((x) => x.text).join('؛ ')}`, 400, 'card_invalid', { problems });
+    }
     // بوابة الجودة (H7، submit-quality.js): ما يقوم مقام الفراغ والعبث لا يكمل حقلًا إلزاميًا
     const weak = qualityBlockers(m.fields, answers);
     if (weak.length) throw new Fail(`راجع قبل التسليم: ${weak.join('؛ ')}`, 400, 'low_quality');

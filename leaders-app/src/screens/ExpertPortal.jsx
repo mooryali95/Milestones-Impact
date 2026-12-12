@@ -328,11 +328,11 @@ function RubricRadios({ value, onChange, optional }) {
 }
 
 // إجابات التسليم بأسئلة نموذجه (H8: الجدول جدولًا بأعمدته)، وعلامة ما بقي من نص المثال
-function Answers({ fields, answers }) {
+function Answers({ fields, answers, cohortStart = null }) {
   return (
     <>
       <ResidueFlag fields={fields} answers={answers} />
-      <dl className="adv-answers">{(fields || []).map((fl) => <React.Fragment key={fl.key}><dt>{fl.label || fl.key}</dt><dd><AnswerVal field={fl} value={answers?.[fl.key]} /></dd></React.Fragment>)}</dl>
+      <dl className="adv-answers">{(fields || []).map((fl) => <React.Fragment key={fl.key}><dt>{fl.label || fl.key}</dt><dd><AnswerVal field={fl} value={answers?.[fl.key]} cohortStart={cohortStart} /></dd></React.Fragment>)}</dl>
     </>
   );
 }
@@ -356,7 +356,7 @@ function ItemAnswers({ x, fields = undefined, cache }) {
   if (!r) return <div aria-busy="true" data-testid="xp-item-loading"><span className="sr-only">{XP_QUEUE_AR.loading}</span><Skel h={12} /><Skel h={12} w="75%" style={{ marginTop: 6 }} /></div>;
   // رد بلا بند (أو مشوّه) خطأ قابل لإعادة المحاولة، لا انهيار للقسم كله
   if (!r.success || !r.item) return <p className="small alert warn" role="alert">{r.message || XP_QUEUE_AR.itemFailed} <button type="button" className="link small" onClick={() => setN((k) => k + 1)}>{XP_QUEUE_AR.retry}</button></p>;
-  return <Answers fields={r.item.fields} answers={r.item.answers} />;
+  return <Answers fields={r.item.fields} answers={r.item.answers} cohortStart={r.item.cohort_start || null} />;
 }
 
 // شارة الإحالة: «وصلك: دفعته بلا محكّم»، والسبب الطويل في title (العلة 12)

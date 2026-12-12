@@ -422,9 +422,12 @@ export async function reviewItem(e: any, b: Body) {
   const adv = await advisorOf((s as any).participants);
   if (adv?.id !== e.id) throw new Fail('هذا التسليم ليس من دفعتك', 403);
   // الحقول كما سُئل عنها المشارك (fieldsAsAsked، N3)، لا تعريف النموذج الخام
-  const { fieldsAsAsked } = await import('./participant.ts');
+  const { cohortStartById, fieldsAsAsked } = await import('./participant.ts');
   const answers = (s as any).answers || {};
-  return { success: true, item: { id: (s as any).id, answers, fields: await fieldsAsAsked((s as any).participant_id, (s as any).learning_models, answers) } };
+  // cohort_start (N8): تاريخ الأسبوع بجانب رقمه في بطاقة المبادرة وحدها
+  const card = (s as any).learning_models?.key === CHARTER_KEY;
+  return { success: true, item: { id: (s as any).id, answers, fields: await fieldsAsAsked((s as any).participant_id, (s as any).learning_models, answers),
+    ...(card ? { cohort_start: await cohortStartById((s as any).participant_id) } : {}) } };
 }
 
 async function teamOwnedIds(ids: string[]): Promise<Set<string>> {
