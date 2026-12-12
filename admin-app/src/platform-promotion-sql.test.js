@@ -1,4 +1,4 @@
-// الترقية من المنصة العامة إلى دفعة الجهة (20261212140000) على قاعدة مؤقتة حقيقية (PGlite) فوق 20261128160000:
+// الترقية من المنصة العامة إلى دفعة الجهة (20261212160000) على قاعدة مؤقتة حقيقية (PGlite) فوق 20261128160000:
 // الدالة الذرية (نقل، امتلاء، دفعة جهة أخرى، تجريبي، موقوف، تكرار، تزامن)، والمعالجة لمرة واحدة وسطر restore، وفحص المعاينة.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 const root = join(__dirname, '../..');
 const read = (n) => readFileSync(join(root, `supabase/migrations/${n}.sql`), 'utf8');
 const INTAKE = read('20261128160000_leaders_cohort_intake');
-const NAME = '20261212140000_leaders_platform_promotion';
+const NAME = '20261212160000_leaders_platform_promotion';
 const MIG = read(NAME);
 const VERIFY = readFileSync(join(root, 'scripts/db/verify-platform-promotion.sql'), 'utf8');
 const U = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -162,7 +162,7 @@ describe(`ترحيل ${NAME}: المعالجة لمرة واحدة`, { timeout: 
     expect(await active(d, P(6))).toEqual([C_ORG2]);
     expect(await active(d, P(7))).toEqual([C_ORG2]);
     expect(await n(d, 'select count(*)::int n from leaders.cohorts')).toBe(cohorts);
-    expect(await rows(d, `select distinct source, actor from leaders.cohort_placements`)).toEqual([{ source: 'manual', actor: 'migration:20261212140000' }]);
+    expect(await rows(d, `select distinct source, actor from leaders.cohort_placements`)).toEqual([{ source: 'manual', actor: 'migration:20261212160000' }]);
     expect(await n(d, `select count(*)::int n from leaders.audit_log where action = 'participant.platform_promoted'`)).toBe(3);
     expect(await n(d, `select count(*)::int n from leaders.backup_20261212_platform_promotion where kind in ('group', 'role')`)).toBe(2);
     expect(await n(d, `select count(*)::int n from leaders.schema_migrations where name = '${NAME}'`)).toBe(1);
@@ -215,7 +215,7 @@ describe('scripts/db/verify-platform-promotion.sql', { timeout: 60000 }, () => {
   it('قبل الترحيل يعد من سيُنقل، وبعده لا أحد', async () => {
     const d = await db();
     const [mig, count, preview, dbl] = await verify(d);
-    expect(mig.detail).toBe('promote_from_platform=false · from_cohort_id=false · 20261212140000=false');
+    expect(mig.detail).toBe('promote_from_platform=false · from_cohort_id=false · 20261212160000=false');
     expect(count.ok).toBe(false);
     expect(count.detail).toBe('مرشحون=4 · سيُنقلون (حد أعلى قبل السعة الكلية)=4 · دفعتهم ممتلئة=0 · مغلقة=0 · برنامج مختلف=0 · بلا دفعة=0 · مستثنون: اختبار=0 · إلحاق مكتمل=0 · وضعته الإدارة=0 · قرار رعاية=0');
     expect(preview.detail).toContain('أ → دفعة منظومة (مسجلون 0 · مقاعد الجهة 0/2)');
@@ -223,7 +223,7 @@ describe('scripts/db/verify-platform-promotion.sql', { timeout: 60000 }, () => {
     expect(dbl.ok).toBe(true);
     await d.exec(MIG);
     const [mig2, count2] = await verify(d);
-    expect(mig2.detail).toBe('promote_from_platform=true · from_cohort_id=true · 20261212140000=true');
+    expect(mig2.detail).toBe('promote_from_platform=true · from_cohort_id=true · 20261212160000=true');
     expect(count2.ok).toBe(true);
     expect(count2.detail).toContain('دفعتهم ممتلئة=1');
     expect((await verify(d))[2].detail).toContain('ج → دفعة منظومة (مسجلون 2 · مقاعد الجهة 2/2) · يبقى: مقاعد الجهة ممتلئة');

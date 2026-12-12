@@ -198,7 +198,7 @@ Deno.test('X5 الحكم نفسه برمز يكتبه: sponsorCode يرد 409 sp
   } finally { f.restore(); }
 });
 
-Deno.test('X6 من في المنصة العامة يدخل برابط الجهة: يُطلب إلحاقه بالمصدر link فتنقله place_participant إلى دفعة جهته (20261212140000)', async () => {
+Deno.test('X6 من في المنصة العامة يدخل برابط الجهة: يُطلب إلحاقه بالمصدر link فتنقله place_participant إلى دفعة جهته (20261212160000)', async () => {
   const f = install(world([person(45, { organization_id: null })]));
   f.tables.organizations[0].invite_code = 'jiha-2026';
   const calls: Row[] = [];

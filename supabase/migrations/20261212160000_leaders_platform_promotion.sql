@@ -25,7 +25,7 @@
 -- 3) place_participant: يفوّض إلى promote_from_platform حين يكون للمشارك إلحاق قائم والمصدر code أو link (الرمز والربط بالرابط)،
 --    والمصدران platform وmanual كما كانا (already).
 -- 4) معالجة لمرة واحدة: من في المنصة العامة اليوم وله جهة لها دفعة مفتوحة أو جارية (غير المنصة) يُرقّى بالدالة نفسها بالمصدر
---    manual والفاعل migration:20261212140000. من دفعته ممتلئة أو مغلقة أو برنامجها مختلف يبقى، ولا تُنشأ دفعة. يُستثنى: التجريبي،
+--    manual والفاعل migration:20261212160000. من دفعته ممتلئة أو مغلقة أو برنامجها مختلف يبقى، ولا تُنشأ دفعة. يُستثنى: التجريبي،
 --    وحساب الاختبار، والموقوف والمنسحب، والإلحاق المكتمل (completed)، والحسابات الخمسة التي سماها المالك (ببصمة الاسم كما في
 --    20261128170000)، ومن آخر إلحاق له وضعته الإدارة يدويًا (source manual بفاعل غير ترحيل)، ومن قررت الإدارة سحب رعاية جهته أو رفض
 --    طلب مقعده (sponsorDecision في entitlements.ts: cancelled | rejected). معاينة قبلها: scripts/db/verify-platform-promotion.sql
@@ -48,7 +48,7 @@
 --    يسلسل الإلحاقين المتزامنين على آخر مقعد ويسلسلهما مع قبول الرعاية. والمعالجة لمرة واحدة تقفل الجهات ثم الدفعات بترتيب المعرّف.
 
 -- restore (دالتا الرعاية): أعد تشغيل 20261115110000 ثم 20261211100000 فتعودان بعدّ الإعفاءات وحدها، ثم احذف دوال المقعد الواحد إن شئت.
--- restore: delete from leaders.enrollments e using leaders.cohort_placements c where c.actor = 'migration:20261212140000' and c.outcome = 'moved' and e.participant_id = c.participant_id and e.cohort_id = c.cohort_id; insert into leaders.enrollments select (jsonb_populate_record(null::leaders.enrollments, b.data)).* from leaders.backup_20261212_platform_promotion b where b.kind = 'target_prior' on conflict do nothing; update leaders.enrollments e set status = b.data->>'status', updated_at = (b.data->>'updated_at')::timestamptz from leaders.backup_20261212_platform_promotion b where b.kind = 'platform' and e.id::text = b.ref and e.cohort_id = (b.data->>'cohort_id')::uuid; insert into leaders.cohort_group_members select (jsonb_populate_record(null::leaders.cohort_group_members, b.data)).* from leaders.backup_20261212_platform_promotion b where b.kind = 'group' on conflict do nothing; insert into leaders.cohort_roles select (jsonb_populate_record(null::leaders.cohort_roles, b.data)).* from leaders.backup_20261212_platform_promotion b where b.kind = 'role' on conflict do nothing; delete from leaders.cohort_placements where actor = 'migration:20261212140000'
+-- restore: delete from leaders.enrollments e using leaders.cohort_placements c where c.actor = 'migration:20261212160000' and c.outcome = 'moved' and e.participant_id = c.participant_id and e.cohort_id = c.cohort_id; insert into leaders.enrollments select (jsonb_populate_record(null::leaders.enrollments, b.data)).* from leaders.backup_20261212_platform_promotion b where b.kind = 'target_prior' on conflict do nothing; update leaders.enrollments e set status = b.data->>'status', updated_at = (b.data->>'updated_at')::timestamptz from leaders.backup_20261212_platform_promotion b where b.kind = 'platform' and e.id::text = b.ref and e.cohort_id = (b.data->>'cohort_id')::uuid; insert into leaders.cohort_group_members select (jsonb_populate_record(null::leaders.cohort_group_members, b.data)).* from leaders.backup_20261212_platform_promotion b where b.kind = 'group' on conflict do nothing; insert into leaders.cohort_roles select (jsonb_populate_record(null::leaders.cohort_roles, b.data)).* from leaders.backup_20261212_platform_promotion b where b.kind = 'role' on conflict do nothing; delete from leaders.cohort_placements where actor = 'migration:20261212160000'
 
 -- 1) سجل الإلحاق
 alter table leaders.cohort_placements add column if not exists from_cohort_id uuid;
@@ -453,10 +453,10 @@ begin
     select 'role', r.id, x.cohort_id::text, to_jsonb(x) from leaders.cohort_roles x where x.participant_id = r.id and x.cohort_id = r.platform_id
     union all
     select 'target_prior', r.id, e.id::text, to_jsonb(e) from leaders.enrollments e where e.participant_id = r.id and e.cohort_id = tgt and e.status = 'withdrawn';
-    select * into res from leaders.promote_from_platform(r.id, 'manual', null, 'migration:20261212140000');
+    select * into res from leaders.promote_from_platform(r.id, 'manual', null, 'migration:20261212160000');
     if res.outcome = 'moved' then
       insert into leaders.audit_log (actor_type, actor, action, entity, entity_id, before, after)
-      values ('system', 'migration:20261212140000', 'participant.platform_promoted', 'participants', r.id::text,
+      values ('system', 'migration:20261212160000', 'participant.platform_promoted', 'participants', r.id::text,
               jsonb_build_object('cohort_id', r.platform_id), jsonb_build_object('cohort_id', res.cohort_id, 'outcome', res.outcome));
     else
       delete from leaders.backup_20261212_platform_promotion b where b.participant_id = r.id and b.backed_up_at = now();
@@ -475,7 +475,7 @@ begin
   if n > 0 then raise exception 'platform_promotion: % participant(s) still in the platform cohort with room in their org cohort', n; end if;
   select count(*) into k from leaders.cohorts c where not exists (select 1 from promotion_cohorts_before x where x.id = c.id);
   if k > 0 then raise exception 'platform_promotion: % cohort(s) created unexpectedly', k; end if;
-  select count(*) into mv from leaders.cohort_placements where actor = 'migration:20261212140000' and outcome = 'moved';
+  select count(*) into mv from leaders.cohort_placements where actor = 'migration:20261212160000' and outcome = 'moved';
   select count(*) into bk from leaders.backup_20261212_platform_promotion where kind = 'platform';
   if mv <> bk then raise exception 'platform_promotion: moved % but % platform backup row(s)', mv, bk; end if;
   select count(*) into cw from leaders.backup_20261212_platform_promotion b where b.kind = 'platform' and b.data->>'status' = 'completed';
@@ -484,4 +484,4 @@ end $$;
 drop table promotion_cohorts_before;
 reset lock_timeout;
 
-insert into leaders.schema_migrations (name) values ('20261212140000_leaders_platform_promotion') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261212160000_leaders_platform_promotion') on conflict do nothing;

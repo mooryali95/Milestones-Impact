@@ -23,7 +23,8 @@ describe('البنية المرجعية', () => {
       (select count(*) from pg_policies)::int policies,
       (select count(*) from pg_constraint where contype = 'f')::int fks`);
     expect(n.tables).toBeGreaterThan(70);
-    expect(n.policies).toBeGreaterThan(30);
+    // حد أدنى للسلامة: 30 بعد حذف سياسة الإدراج العامة في page_views (20261212150000)
+    expect(n.policies).toBeGreaterThanOrEqual(30);
     expect(n.fks).toBeGreaterThan(90);
     await db.exec(SQL);
 

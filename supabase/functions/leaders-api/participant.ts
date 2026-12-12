@@ -231,7 +231,7 @@ async function linkOrgOnLogin(p: any, code: unknown, key: string) {
     await audit('participant', p.id, 'participant.sponsor', 'organizations', r.org.id, null, { via: 'login_link' });
     // ربط يأتي به المشارك لا يتخطى قرار الإدارة (P1-06)، كالرمز والنطاق
     await pinSponsorFor(p.id, { auto: true });
-    // الإلحاق بدفعة الجهة إن لم تكن له دفعة، أو نقله إليها من المنصة العامة إن كان فيها متسع (20261212140000).
+    // الإلحاق بدفعة الجهة إن لم تكن له دفعة، أو نقله إليها من المنصة العامة إن كان فيها متسع (20261212160000).
     // من في دفعة غير المنصة لا يُنقل آليًا، ومن امتلأت دفعة جهته يبقى ويظهر في قائمة انتظارها
     await placeQuietly(p.id, 'link');
     return data;

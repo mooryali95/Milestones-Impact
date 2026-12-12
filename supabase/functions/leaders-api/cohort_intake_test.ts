@@ -31,7 +31,7 @@ function placeRpc(name: string, a: any, t: Record<string, Row[]>) {
   const had = enr.find((e) => e.participant_id === p.id && e.status !== 'withdrawn');
   const cohorts = t.cohorts ||= [];
   if (had) {
-    // الترقية من المنصة العامة (20261212140000): الرمز والرابط وحدهما، لمن إلحاقه في المنصة وله جهة وليس موقوفًا ولا منسحبًا
+    // الترقية من المنصة العامة (20261212160000): الرمز والرابط وحدهما، لمن إلحاقه في المنصة وله جهة وليس موقوفًا ولا منسحبًا
     const from = cohorts.find((c) => c.id === had.cohort_id);
     if (!['code', 'link'].includes(a.p_source) || !from?.is_default || !['active', 'nominated', 'accepted'].includes(had.status) || !p.organization_id || p.is_test || ['suspended', 'withdrawn'].includes(p.status)) return out(had.cohort_id, 'already');
     const stamp = (c: Row) => Date.parse(c.starts_on || c.created_at || '') || 0;
