@@ -140,10 +140,10 @@ describe('with_document: اعتماد البطاقة ليس شرطًا لتقد�
     expect(cardReadLineAr(W, 'المستشار')).toBe('يراجع المستشار بطاقتك وأنت تتابع بقية الفصول، وتقديم وثيقتك لا ينتظر اعتمادها.');
     expect(cardWaitLineAr(W)).toBe(`${CARD_WAIT_LINE_AR}، وتقديم وثيقتك لا ينتظر اعتمادها`);
     expect(cardWaitTitleAr(W)).toBe('بطاقة مبادرتك عند المراجعة');
-    for (const g of ['provisional', 'approval', null, undefined]) {
-      expect(cardWaitLineAr(g)).toBe(CARD_WAIT_LINE_AR);
-      expect(cardWaitTitleAr(g)).toBe('بطاقة مبادرتك بانتظار الاعتماد');
-    }
+    for (const g of ['provisional', 'approval', null, undefined]) expect(cardWaitLineAr(g)).toBe(CARD_WAIT_LINE_AR);
+    // العنوان: provisional تمضي رحلته فلا يقال «بانتظار الاعتماد»، وapproval وغياب الإعداد كما كانا
+    expect(cardWaitTitleAr('provisional')).toBe('سُلّمت بطاقتك، والمستشار يراجعها');
+    for (const g of ['approval', null, undefined]) expect(cardWaitTitleAr(g)).toBe('بطاقة مبادرتك بانتظار الاعتماد');
     const all = [cardStartTitleAr(W), cardStartLineAr(W), cardReadLineAr(W, 'المستشار'), cardWaitLineAr(W), cardWaitTitleAr(W), cardGate(null, W).reason, ...Object.values(CARD_GATE_AR)].join(' ');
     expect(all).not.toMatch(/بعد اعتمادها|قبل أن تبني|[-–—]/);
     const cap = read('leaders-app/src/screens/Capstone.jsx');

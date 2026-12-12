@@ -62,7 +62,8 @@ export function publicDoc(doc, share, { readiness = true } = {}) {
   if (!doc) return null;
   const sections = (doc.sections || []).map((s) => ({ ...s, fields: (s.fields || []).filter((f) => !/email/i.test(f.key)) }));
   // جهة ملف المشارك لا تصل القارئ: هي راعية البرنامج لا مالكة المبادرة، ومكان المبادرة في meta.host من بطاقتها
-  const meta = doc.meta ? { ...doc.meta, org: SHARE_SHOWS_ORG ? doc.meta.org ?? null : null, readiness: readiness && share?.show_readiness ? doc.meta.readiness ?? null : null } : doc.meta;
+  // وجهة عمل القائد لا تصل قارئ الرابط (قرار المالك 2026-12-12): الغلاف يعرض الجهة المستضيفة من البطاقة أو سياق التنفيذ وحدهما
+  const meta = doc.meta ? { ...doc.meta, org: SHARE_SHOWS_ORG ? doc.meta.org ?? null : null, employer: null, readiness: readiness && share?.show_readiness ? doc.meta.readiness ?? null : null } : doc.meta;
   const shown = docLevelsFor({ ...doc, meta, sections, review: null, checks: [], sponsor: null, rubric: [] }, !!share?.show_levels);
   return shown;
 }
