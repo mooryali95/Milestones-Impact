@@ -719,6 +719,7 @@ const coordinator: Record<string, (c: any, b: Body, sessionId: string, ctx: any)
   'coord.cohort-export': (c, b) => CX.coordExport(c, b),
   // تنزيل بيانات المشاركين (تصور 2026-12-01): جهته وحدها، والمجموعات والحجب بصلاحياته وموافقة المشارك، وسطر participants_export
   'coord.participants-export': (c, b) => PX.coordParticipantsExport(c, b),
+  'coord.participant': (c, b) => C.participantDetail(c, b),
   // تصور الوثائق 2026-11-29: وثيقة مشارك من جهة المنسق بأي حالة للتصدير الجماعي (نسخة الإرسال المختومة)، ومفتاح الرؤية يحجبها
   'coord.doc-export': async (c, b) => { VS.requireVisible(await VS.visibilityOfOrg(c.organization_id), 'coord_initiatives'); return X.coordDocExport(c, b); },
   'coord.capstone': async (c, b) => { VS.requireVisible(await VS.visibilityOfOrg(c.organization_id), 'coord_initiatives'); return X.orgDoc(c.organization_id, b, c.permissions, c); },

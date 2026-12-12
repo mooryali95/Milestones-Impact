@@ -414,6 +414,7 @@ function Dashboard({ me, onLogout }) {
   const [d, setD] = useState(me.preload?.dashboard ?? null);
   const [f, setF] = useState({ q: '', stage: '', track: '' });
   const [sort, setSort] = useState('name');
+  const [person, setPerson] = useState(null);
   const [msg, setMsg] = useState('');
   // رابط ذيل الملخص الأسبوعي /org?tab=messages&prefs=coord_digest يفتح التفضيلات مباشرة
   const [prefs, setPrefs] = useState(() => { try { return new URLSearchParams(location.search).get('tab') === 'messages'; } catch { return false; } });
@@ -575,7 +576,9 @@ function Dashboard({ me, onLogout }) {
             {perms.contact && <th scope="col">التواصل</th>}{perms.scores && DIMS.map(([k, en]) => <th key={k} scope="col" lang="en">{en}</th>)}</tr></thead>
           <tbody>{rows.length ? rows.map((p) => (
             <tr key={p.id}>
-              <td className="op-name"><b>{p.full_name}</b><br /><small className="muted">{p.job_title}</small></td>
+              <td className="op-name">{perms.activity
+                ? <button type="button" className="link op-person" data-testid="org-person" aria-label={`تفاصيل رحلة ${p.full_name}`} onClick={() => setPerson(p)}><b>{p.full_name}</b></button>
+                : <b>{p.full_name}</b>}<br /><small className="muted">{p.job_title}</small></td>
               {perms.scores && <td data-label="المسار">{p.track_title || <span className="muted">·</span>}{p.track && !p.approved && <small className="muted"> (مبدئي)</small>}</td>}
               <td data-label="المرحلة"><span className="chip">{stageOf(p)}</span>
                 {p.tracks?.length > 0 && <small className="muted op-lane"><br />ومسار مستمر: {p.tracks.join('، ')}</small>}</td>
@@ -587,6 +590,7 @@ function Dashboard({ me, onLogout }) {
             </tr>
           )) : <tr><td colSpan={9} className="muted" style={{ textAlign: 'center', padding: 24 }}>{kpis.total ? 'لا نتائج لهذا البحث.' : org.join_url ? 'لم ينضم أحد من جهتك بعد. شارك رابط تسجيل موظفيكم المعروض أعلى اللوحة.' : 'لم ينضم أحد من جهتك بعد. شارك رابط الدعوة الذي أرسلته لك الإدارة.'}</td></tr>}</tbody>
         </table></div>
+        {perms.activity && person && <PersonDetail key={person.id} p={person} onClose={() => setPerson(null)} />}
       </section>}
 
       <h2 id="op-ind-h" tabIndex={-1} className="op-h2">المؤشرات</h2>
@@ -606,6 +610,42 @@ function Dashboard({ me, onLogout }) {
       <ProgramTeam team={d.program_team} />
       <p className="small muted op-privacy">بيانات المشاركين سرية، ومخصصة لمتابعة برنامج جهتك فقط. للتواصل مع إدارة البرنامج: <a className="link ltr" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>
     </div>
+  );
+}
+
+// صفحة المشارك التفصيلية للمشرف (المرحلة 3 من صفحة الجهة): رحلته كما يراها هو، مراحل وبنودًا وحالاتها ومواعيدها،
+// بلا إجابات ولا ملاحظات ولا ملفات. بإذن «النشاط»، والخادم يتحقق من الإذن والجهة ويسجل كل اطلاع (coord.participant)
+const ITEM_AR = { done: 'تم', active: 'جارية', available: 'متاحة', pending: 'لم يتم', locked: 'لم تُفتح بعد' };
+const STAGE_TONE = { done: 'ok', active: 'warn' };
+export function PersonDetail({ p, onClose }) {
+  const [d, setD] = useState(null);
+  const box = useRef(null);
+  useEffect(() => { coordCall('coord.participant', { participant_id: p.id }).then(setD); }, [p.id]);
+  useEffect(() => { box.current?.scrollIntoView?.({ block: 'nearest' }); box.current?.focus?.(); }, []);
+  const x = d?.participant;
+  return (
+    <section ref={box} tabIndex={-1} className="card op-person-detail" data-testid="org-person-detail" aria-labelledby="op-person-h">
+      <div className="op-person-head">
+        <h3 id="op-person-h">رحلة {p.full_name}</h3>
+        <button type="button" className="btn ghost sm" onClick={onClose}>إغلاق</button>
+      </div>
+      {!d ? <p className="small muted" aria-live="polite">لحظة…</p>
+        : !d.success ? <div className="alert err" role="alert">{d.message || 'تعذر عرض التفاصيل'}</div>
+        : <>
+          <p className="small">الإنجاز {fmtPct(x.progress)}{x.stage ? ` · المرحلة الحالية: ${x.stage}` : ''}{x.milestones?.total ? ` · المعالم ${x.milestones.done} من ${x.milestones.total}${x.milestones.late ? ` (متأخر ${x.milestones.late})` : ''}` : ''}{x.last_login_at ? ` · آخر دخول ${new Date(x.last_login_at).toLocaleDateString('ar-SA-u-ca-gregory')}` : ''}</p>
+          <ol className="op-person-stages">{x.stages.map((s) => (
+            <li key={s.key}>
+              <details open={s.status === 'active'}>
+                <summary><b>{s.title}</b> <span className={`chip ${STAGE_TONE[s.status] || ''}`}>{ITEM_AR[s.status] || s.status || '·'}</span>{s.total ? <small className="muted"> · {s.done} من {s.total}</small> : null}{s.window?.to ? <small className="muted"> · حتى {s.window.to}</small> : null}</summary>
+                <ul className="small">{s.items.map((r, i) => (
+                  <li key={i}>{r.title}{!r.required ? <small className="muted"> (اختياري)</small> : null} — <span className={r.status === 'done' ? 'ok' : 'muted'}>{ITEM_AR[r.status] || r.status || '·'}</span>{r.completed_at ? <small className="muted"> · {String(r.completed_at).slice(0, 10)}</small> : null}</li>
+                ))}</ul>
+              </details>
+            </li>
+          ))}</ol>
+          <p className="small muted">رحلة المشارك كما يراها هو، بلا إجاباته ولا ملفاته. يُسجَّل كل اطلاع.</p>
+        </>}
+    </section>
   );
 }
 
