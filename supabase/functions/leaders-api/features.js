@@ -12,8 +12,9 @@
 // 2026-11-26): تقدير المدير قياسي بخانة واحدة والمفتاح مطفأ (manager-rating.js)، وحين يُطفأ يختفي E-360 وحده ودورة 360 كلها،
 // ويتوقف رابط مقيّم 360 مؤقتًا. ما أُرسل من تقديرات باقٍ كما هو ويدخل حساب الأثر.
 
-export const FEATURE_KEYS = ['hall', 'katon', 'f360'];
-export const FEATURE_OFF_CODE = { hall: 'hall_off', katon: 'katon_off', f360: 'f360_off' };
+// tools: صفحات الأدوات (تصور استقبال الأدوات v2، T2): مطفأ حتى تُنشر أداة بشروط النشر الثلاثة (tools.js)
+export const FEATURE_KEYS = ['hall', 'katon', 'f360', 'tools'];
+export const FEATURE_OFF_CODE = { hall: 'hall_off', katon: 'katon_off', f360: 'f360_off', tools: 'tools_off' };
 // رسالة الرفض لا تسمّي الميزة: من ليس مديرًا لا يُذكر له ما أُخفي عنه
 export const FEATURE_OFF_AR = 'هذا غير متاح الآن.';
 export const HALL_OPEN_OFF_AR = 'القاعة الحية مخفية عن المستخدمين، فلا يدخلها أحد. أظهرها من «الميزات قيد البناء» في الإعدادات العامة أولًا.';
@@ -26,6 +27,7 @@ export function featureFlags(settings) {
     hall: settings?.features?.hall === true,
     katon: settings?.features?.katon === true,
     f360: settings?.feedback360?.enabled === true,
+    tools: settings?.features?.tools === true,
   };
 }
 
@@ -36,6 +38,7 @@ const REFUSED = {
   katon: ['katon.mine'],
   // مقيّمو الأثر (pre وpost) خرجوا من المفتاح (تصور المرحلة 3، القرار 2): rater.invite وrater.revoke وxp.rater-confirm
   // تمر والمفتاح مطفأ بخانة المدير وحدها (impact.ts)، وأفعال دورة 360 هنا مرفوضة كما كانت
+  tools: ['tools.get'],
   f360: ['f360.start', 'f360.self', 'f360.nominate', 'f360.remove', 'f360.submit', 'f360.report', 'f360.plan', 'xp.f360-decide', 'xp.f360-report', 'xp.f360-release', 'admin.f360-decide', 'admin.f360-release'],
 };
 // قراءات تُجاب بحال «لا شيء» لا بخطأ: الواجهة القائمة تخفي بطاقتها بنفسها (Feedback360Entry وAdvisor360 وExpertHall)
