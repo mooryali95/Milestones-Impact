@@ -142,8 +142,8 @@ describe('المستشار الافتراضي للجهة (الخيار أ، 2026
     expect(src).toMatch(/\.is\('advisor_expert_id', null\)/);
     expect(src).not.toMatch(/'replace'/);
   });
-  it('القائمة خبراء الرحلة المعتمدون وحدهم', () => {
-    expect(advisorChoices([{ id: 'a', full_name: 'أ', status: 'active', roles: ['advisor'] }, { id: 'b', full_name: 'ب', status: 'invited', roles: ['advisor'] }, { id: 'c', full_name: 'ج', status: 'active', roles: [] }]))
+  it('القائمة خبراء الرحلة المعتمدون الذين يحملون دور «مستشار» وحدهم (canAdvise)', () => {
+    expect(advisorChoices([{ id: 'a', full_name: 'أ', status: 'active', roles: ['advisor'] }, { id: 'b', full_name: 'ب', status: 'invited', roles: ['advisor'] }, { id: 'c', full_name: 'ج', status: 'active', roles: [] }, { id: 'd', full_name: 'د', status: 'active', roles: ['coach'] }]))
       .toEqual([{ id: 'a', full_name: 'أ' }]);
   });
   it('ما يأخذه: الدفعات غير المغلقة بلا مستشار، لا المفتوحة العامة ولا المغلقة ولا التي لها مستشار', () => {

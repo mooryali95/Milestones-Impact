@@ -15,7 +15,7 @@ import { type AssignmentMail, audit, db, Fail, must, sendMail, teamAssignedMail 
 import { cohortMembers } from './programs.ts';
 import { adminSave as expertCreate } from './experts.ts';
 import { firstName } from './hall.js';
-import { assignmentScopeAr, capacityOf, effectiveAdvisorId, lastAdvisorWarning, cohortPeriodAr, coordTeamView, expertAssignments, journeyApproved, pickCohort, servedBy, tallyOnce, TEAM_MAX, TEAM_ROLES, TEAM_SCOPES, teamCoverage, teamRows } from './logic.js';
+import { assignmentScopeAr, capacityOf, effectiveAdvisorId, lastAdvisorWarning, cohortPeriodAr, coordTeamView, expertAssignments, journeyApproved, canAdvise, pickCohort, servedBy, tallyOnce, TEAM_MAX, TEAM_ROLES, TEAM_SCOPES, teamCoverage, teamRows } from './logic.js';
 import { missingColumn } from './missing-column.ts';
 import { groupCols } from './coaching-groups.ts';
 import { EXPERT_ROLE_AR, expertRoleAr as roleAr, SUPERVISOR_ALSO_JUDGE_AR } from './labels.js';
@@ -151,7 +151,7 @@ export async function orgTeam(b: Body) {
   const experts = must(await db.from('experts').select(EXPERT_COLS), msg) as any[];
   const fb = await fallbackAdvisorId().catch(() => null);
   // من يصلح مستشارًا افتراضيًا للجهة: خبراء الرحلة المعتمدون، والمشرف العام منهم (م4)، ولو لم تكن للجهة دفعة بعد (يُحفظ افتراضيًا لدفعاتها)
-  const pickable = (experts || []).filter(journeyApproved).map((e: any) => ({ id: e.id, full_name: e.full_name, roles: e.roles || [] }));
+  const pickable = (experts || []).filter(canAdvise).map((e: any) => ({ id: e.id, full_name: e.full_name, roles: e.roles || [] }));
   const dfltOf = (e: any) => (e ? { id: e.id, full_name: e.full_name, status: e.status } : null);
   const dfltId = org?.default_advisor_expert_id || null;
   if (!cohorts?.length) return { success: true, cohorts: [], default_advisor_id: dfltId, default_advisor: dfltOf(dfltId ? (experts || []).find((e: any) => e.id === dfltId) : null), experts: pickable };
@@ -360,6 +360,7 @@ export async function pickableAdvisor(id: unknown) {
   const e = must(await db.from('experts').select(EXPERT_COLS + ', email').eq('id', id).maybeSingle()) as any;
   if (!e) throw new Fail('الخبير غير موجود', 404);
   if (!journeyApproved(e)) throw new Fail(`${e.full_name} لم يُعتمد في الرحلة بعد. اعتمد ملفه من «الخبراء» أولًا`);
+  if (!canAdvise(e)) throw new Fail(`ليس في ملف ${e.full_name} دور «مستشار». أضف الدور إلى ملفه من «الخبراء» ثم اختره`);
   return e;
 }
 

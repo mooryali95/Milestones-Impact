@@ -48,7 +48,7 @@ function OrgAssign({ orgId, d, onDone }) {
         <button className="btn-sm ghost" disabled={busy || id === cur} onClick={preview}>اعرض ما سيتغير</button>
       </div>
       {/* القائمة خبراء الرحلة المعتمدون، والمشرف العام منهم (م4): تعيينه مستشارًا مسموح ويُقال بسطر إعلامي */}
-      {!(d.experts || []).length && <small className="la-err" role="status">لا خبير معتمد في خدمة الرحلة يصلح مستشارًا للجهة. اعتمد خبيرًا من «الخبراء» أولًا.</small>}
+      {!(d.experts || []).length && <small className="la-err" role="status">لا خبير معتمد في الرحلة يحمل دور «مستشار». اعتمد خبيرًا وأضف الدور إلى ملفه من «الخبراء» أولًا.</small>}
       {d.fallback?.full_name && <small className="la-muted">المشرف العام ({d.fallback.full_name}) يغطي من بلا مستشار تلقائيًا، ويصح اختياره مستشارًا افتراضيًا للجهة أيضًا.</small>}
       <small className="la-muted">{ORG_DEFAULT_ADVISOR_HELP_AR} الحالي: {d.default_advisor ? d.default_advisor.full_name : ORG_DEFAULT_ADVISOR_NONE_AR}.</small>
       {plan && (

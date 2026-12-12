@@ -148,7 +148,8 @@ export function guardGaps(files) {
       const code = body.split('\n').map((x) => x.replace(/(^|\s)\/\/.*$/, '')).join('\n');
       // موضع لكل قاعدة: دالة فيها موضعان وقاعدة واحدة تُمسك (إرجاع أحد مرشحَي cohortTeam دون الآخر)
       const sites = code.split('\n').filter((x) => SITE.test(x)).length;
-      if ((code.match(/journeyApproved|requireJourney\(/g) || []).length >= sites) return;
+      // canAdvise = journeyApproved ودور «مستشار» (logic.js)، فتمر به القاعدة نفسها
+      if ((code.match(/journeyApproved|canAdvise|requireJourney\(/g) || []).length >= sites) return;
       const why = body.match(/journey-guard:\s*(.+)/);
       if (why && why[1].trim().length >= 10) return;
       gaps.push(`${name}:${i + 1}`);

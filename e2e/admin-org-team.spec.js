@@ -252,13 +252,14 @@ test('نموذج الجهة: قائمة «المستشار الافتراضي ل
   const calls = await setup(page, {
     'admin.experts': { success: true, experts: [adv, fahd, nora] },
     'admin.programs': { success: true, programs: [], cohorts: [] },
-    'admin.save': { success: true, row: { ...org, default_advisor_expert_id: 'e3' }, default_advisor: { changed: 0, kept: 0 } },
+    'admin.save': { success: true, row: { ...org, default_advisor_expert_id: 'adv' }, default_advisor: { changed: 0, kept: 0 } },
   }, null);
   await page.getByRole('button', { name: 'تحرير', exact: true }).first().click();
   const sel = page.getByLabel('المستشار الافتراضي للجهة');
-  await expect(sel.locator('option')).toHaveText(['بلا مستشار افتراضي', adv.full_name, fahd.full_name]);
+  // من يحمل دور «مستشار» وحده (canAdvise، قرار المالك 2026-12-12): المتخصص المعتمد بلا الدور خارج القائمة
+  await expect(sel.locator('option')).toHaveText(['بلا مستشار افتراضي', adv.full_name]);
   await expect(page.getByText('تأخذه دفعات الجهة الجديدة تلقائيًا، ويُكتب على دفعاتها المفتوحة التي ليس لها مستشار. لا يُستبدل مستشار عيّنته لدفعة.')).toBeVisible();
-  await sel.selectOption('e3');
+  await sel.selectOption('adv');
   await page.getByRole('button', { name: 'حفظ التعديلات' }).click();
-  await expect.poll(() => sent(calls, 'admin.save')?.row?.default_advisor_expert_id).toBe('e3');
+  await expect.poll(() => sent(calls, 'admin.save')?.row?.default_advisor_expert_id).toBe('adv');
 });

@@ -11,7 +11,7 @@ import { approvalBlock, OVERRIDE_MIN } from './milestones.js';
 import { rubricVerdict } from './continuous.js';
 import { all, allFor, audit, db, Fail, must } from './core.ts';
 import { baselineMinutes } from './assessment-time.ts';
-import { journeyApproved, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, defaultWorkMode, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
+import { journeyApproved, canAdvise, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, defaultWorkMode, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
 import { capstoneConfig, capstoneSettingsDiff, CHARTER_KEY, programEnd, READY_MIN } from './capstone.js';
 import { capstoneSettingsFor, cohortCapstoneOverride } from './pass-settings.js';
 import { planUpgradeBlock } from './cohort-plan.js';
@@ -337,6 +337,8 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
   const advisorName = new Map((advs.data || []).map((x: any) => [x.id, x.full_name]));
   // جاهزية «المستشار الأساسي» في ملف الدفعة (cohort-hub.js): يُحتسب من يخدم في الرحلة وحده
   const advisorServing = new Set((advs.data || []).filter(journeyApproved).map((x: any) => x.id));
+  // المستشار الافتراضي للجهة يُعرض موروثًا لمن يحمل دور «مستشار» وحده (canAdvise)، كما يرثه cohortSave
+  const advisorCanAdvise = new Set((advs.data || []).filter(canAdvise).map((x: any) => x.id));
   const seated = await seatsUsedByOrg().catch(() => null);
   // اتفاق التعلم (المرحلة 3): من سلّمه ومن أكّده مديره لكل دفعة، بقاعدة الأعضاء نفسها وبلا حساب الاختبار. أعداد بلا نص،
   // وتعذّر القراءة يترك الحقلين فارغين فلا يظهر رقم خاطئ
@@ -373,7 +375,7 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
     // يدخلها أعضاؤها الجدد الآن (pickCohort). تعذّر عد المقاعد يترك seats_used فارغًا فلا يُعرض رقم خاطئ
     organizations: (orgs.data || []).map((o: any) => {
       const auto = orgCohort(cohorts.data || [], o.id);
-      const dflt = o.default_advisor_expert_id && advisorServing.has(o.default_advisor_expert_id) ? { id: o.default_advisor_expert_id, full_name: advisorName.get(o.default_advisor_expert_id) || null } : null;
+      const dflt = o.default_advisor_expert_id && advisorCanAdvise.has(o.default_advisor_expert_id) ? { id: o.default_advisor_expert_id, full_name: advisorName.get(o.default_advisor_expert_id) || null } : null;
       return { ...o, default_advisor: dflt, seats_used: seated ? seated[o.id] || 0 : null, auto_cohort: auto.cohort ? { id: auto.cohort.id, name: auto.cohort.name, via: auto.via } : null };
     }),
     // هل فريق خبراء الدفعة جاهز (الدالة منشورة والجدول مطبّق)؟ اللوحة لا تعرض حقله قبل ذلك حتى لا يُحفظ فريق يُتجاهل
@@ -785,7 +787,7 @@ export async function cohortSave(a: Admin, b: Body) {
     const id = (o as any)?.default_advisor_expert_id || null;
     if (id) {
       const { data: e } = await db.from('experts').select('id, status, roles').eq('id', id).maybeSingle();
-      if (journeyApproved(e)) { row.advisor_expert_id = id; inherited = id; }
+      if (canAdvise(e)) { row.advisor_expert_id = id; inherited = id; }
     }
   }
   // نمط الإشراف في طلبات الأقران (المرحلة 8): الأقران ويؤكّد الخبير، أو الخبير وحده، أو معًا

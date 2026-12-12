@@ -10,7 +10,7 @@ const { Fail } = await import('./core.ts');
 
 type Row = Record<string, any>;
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const ORG = U(1), C_EMPTY = U(2), C_OWN = U(3), C_CLOSED = U(4), ADV = U(10), OWN = U(11), OFF = U(12);
+const ORG = U(1), C_EMPTY = U(2), C_OWN = U(3), C_CLOSED = U(4), ADV = U(10), OWN = U(11), OFF = U(12), COACH = U(13);
 const ADMIN = { email: 'boss@example.test', role: 'admin', method: 'passkey' } as any;
 const ex = (id: string, extra: Row = {}) => ({ id, full_name: `خبير ${id.slice(-2)}`, email: `${id.slice(-2)}@example.test`, status: 'active', roles: ['advisor'], weekly_hours: 5, committees: [], ...extra });
 
@@ -22,7 +22,7 @@ function world({ cohorts = true, dflt = null as string | null } = {}) {
       { id: C_OWN, name: 'لها مستشار', status: 'running', is_default: false, organization_id: ORG, advisor_expert_id: OWN },
       { id: C_CLOSED, name: 'مغلقة', status: 'closed', is_default: false, organization_id: ORG, advisor_expert_id: null },
     ] : [],
-    experts: [ex(ADV), ex(OWN), ex(OFF, { status: 'invited' })],
+    experts: [ex(ADV), ex(OWN), ex(OFF, { status: 'invited' }), ex(COACH, { roles: ['coach'] })],
     cohort_groups: [], cohort_group_members: [], cohort_experts: [], audit_log: [], expert_requests: [], coaching_sessions: [], mail_queue: [], mail_events: [],
     app_settings: [], participants: [], enrollments: [], capstones: [],
   };
@@ -101,4 +101,12 @@ Deno.test('حفظ الجهة (admin.save) يقبل المستشار الافتر
   const n: any = await withNet(() => A.save(ADMIN, { entity: 'organizations', row: { name: 'جهة جديدة', default_advisor_expert_id: ADV } }));
   assertEquals(t.organizations.find((o) => o.id === n.row.id)?.default_advisor_expert_id, ADV);
   assertEquals(n.default_advisor.changed, 0);
+});
+
+Deno.test('خبير معتمد بلا دور «مستشار» لا يُضبط مستشارًا افتراضيًا، ولا يظهر في قائمة الاختيار', async () => {
+  const t = world();
+  await assertRejects(() => TM.orgAssign(ADMIN, { organization_id: ORG, expert_id: COACH, confirm: true }), Fail, 'دور «مستشار»');
+  assertEquals(t.organizations[0].default_advisor_expert_id, null);
+  const r: any = await withNet(() => TM.orgTeam({ organization_id: ORG }));
+  assertEquals(r.experts.some((e: any) => e.id === COACH), false);
 });
