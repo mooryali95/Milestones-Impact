@@ -1,9 +1,27 @@
 import { B, BUCKETS, ROLES, roleInfo } from "../lib/theme";
+import { useEffect, useState } from "react";
 import { Card, H, Locked, GoldBtn } from "../components/ui";
+import { supabase } from "../lib/supabaseClient";
+import { hubState } from "../lib/ecoHub";
+import { ECO_TOPIC_CTA, homeApp, topicHref, topicOf } from "../lib/ecoTopic";
 
 export const Decision = (p) => {
   const groups = { launch: [], next: [], defer: [], exclude: [], unscored: [] };
   p.ranked.forEach((r) => groups[r.bucket].push(r));
+  // «اقترحها موضوعًا لمبادرتي» (lib/ecoTopic.js): لعضو المنظومة وله توصية في «أطلق». العنوان يُجهَّز قبل الضغطة فيُفتح التبويب معها
+  const [home, setHome] = useState(null);
+  useEffect(() => {
+    let live = true;
+    hubState(supabase).then((s) => { const app = homeApp(s); if (live && app) setHome({ app, proof: s.proof || null, at: Date.now() }); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const topic = topicOf(p.ranked);
+  const suggest = () => {
+    const to = home && topicHref(home.app, topic, { proof: home.proof, at: home.at });
+    if (!to) return;
+    const tab = window.open(to, "_blank");
+    if (tab) { try { tab.opener = null; } catch { /* متصفح يمنعها */ } } else alert("اسمح بالنوافذ المنبثقة لفتح القادة");
+  };
   const rationale = (r) => {
     const tops = p.criteria.map((c, i) => ({ ar: c.ar, v: c.w * r.ev.scores[i] })).sort((a, b) => b.v - a.v).slice(0, 3).map((x) => x.ar);
     return `أقوى محركات النتيجة: ${tops.join("، ")}.`;
@@ -25,7 +43,7 @@ export const Decision = (p) => {
   return (
     <div>
       <div className="flex justify-between items-start flex-wrap gap-3 mb-2">
-        <div></div>
+        <div>{home && topic && <button type="button" onClick={suggest} data-testid="eco-topic" className="px-4 py-2 rounded-lg text-sm font-bold transition" style={{ border: `1px solid ${B.gold}`, color: B.petrol, background: "transparent" }}>{ECO_TOPIC_CTA}</button>}</div>
         <GoldBtn onClick={exportPdf}>⬇ تصدير PDF</GoldBtn>
       </div>
       <H ar="القرار والتوصيات" en="Decision & Recommendations" sub="تصنيف تلقائي وفق النتيجة المعدّلة بالثقة ودرجة المخاطر" />
