@@ -15,6 +15,8 @@ export const OVERVIEW_KINDS = {
   model: { label: 'نموذج للقراءة', sla: INBOX_KINDS.model.sla, actions: ['approve', 'return'] },
   // قبول الوثيقة بالمعيار يحتاج درجات كل بعد، فيبقى في شاشتها. الإعادة بملاحظة مباشرة
   capstone: { label: 'وثيقة المبادرة', sla: INBOX_KINDS.capstone.sla, actions: ['return'] },
+  // تحديث وثيقة معتمدة أُرسل للقرار («اقترح تحديثًا»، المرحلة أ من طلبات إعادة الفتح): القرار في شاشته بالإبقاء أو القبول
+  core_update: { label: 'تحديث وثيقة معتمدة', sla: INBOX_KINDS.capstone.sla, actions: [] },
   // عرض الاستشارة على الخبير مهلته ساعات (OFFER_HOURS)، فاليومان حد ما بعد انقضاء العروض المتتالية
   consultation: { label: 'طلب استشارة', sla: 2, actions: ['reassign'] },
   // توجيه الزملاء: الإجابة والتأكيد في قسمه، والنظرة تبيّن انتظاره

@@ -53,7 +53,7 @@ const str = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)
 async function collect(people: any[], supervisor: boolean, expertId: string | null, capOnly: Set<string> = new Set()) {
   const ids = people.map((p) => p.id);
   const sel = (t: string, c: string, st: string[]) => allFor(ids, () => db.from(t).select(c).in('status', st).order('participant_id')).catch(busy);
-  const [adv, subs, caps, cycles, peers, consults, cohorts] = await Promise.all([
+  const [adv, subs, caps, cycles, peers, consults, cohorts, updates] = await Promise.all([
     resolveAdvisors(people),
     sel('model_submissions', 'id, participant_id, submitted_at, learning_models(key, title_ar)', ['submitted']),
     sel('capstones', 'participant_id, submitted_at', ['submitted']),
@@ -61,16 +61,20 @@ async function collect(people: any[], supervisor: boolean, expertId: string | nu
     sel('peer_requests', 'id, participant_id, status, created_at, updated_at', ['open', 'answered']),
     sel('expert_requests', 'id, participant_id, role, status, expert_id, created_at', ['open', 'offered', 'unmatched']),
     db.from('cohorts').select('id, name').then((r: any) => (r.error ? busy() : r.data || [])),
+    // تحديث الوثيقة المعتمدة المرسل للقرار (pending_update.sent_at): قبل الإرسال يحرّره المشارك فلا ينتظر أحدًا.
+    // قبل ترحيل العمود يُقرأ فارغًا، فلا تسقط النظرة
+    allFor(ids, () => db.from('capstones').select('participant_id, pending_update').eq('status', 'approved').not('pending_update', 'is', null).order('participant_id')).catch(() => []),
   ]);
   const items0 = [
     ...subs.map((s: any) => ({ kind: isGateModel(s.learning_models?.key) ? 'model_gate' : 'model', id: s.id, participant_id: s.participant_id, at: s.submitted_at, sub: s.learning_models?.title_ar || '' })),
     ...caps.map((c: any) => ({ kind: 'capstone', id: c.participant_id, participant_id: c.participant_id, at: c.submitted_at })),
+    ...(updates as any[]).filter((c: any) => c.pending_update?.sent_at).map((c: any) => ({ kind: 'core_update', id: c.participant_id, participant_id: c.participant_id, at: c.pending_update.sent_at })),
     ...cycles.map((c: any) => ({ kind: 'f360', id: c.id, participant_id: c.participant_id, at: c.submitted_at })),
     ...peers.map((r: any) => ({ kind: 'guidance', id: r.id, participant_id: r.participant_id, at: r.status === 'answered' ? r.updated_at : r.created_at, sub: r.status === 'answered' ? 'إجابة تنتظر التأكيد' : 'بلا إجابة بعد' })),
     // الاستشارة شأن بين المشارك وخبيرها: الخبير العادي يرى ما عُرض عليه هو وحده
     ...consults.filter((r: any) => supervisor || r.expert_id === expertId).map((r: any) => ({ kind: 'consultation', id: r.id, participant_id: r.participant_id, at: r.created_at, sub: r.status === 'unmatched' ? 'بلا خبير مطابق' : r.status === 'offered' ? 'معروض على خبير' : 'يبحث عن خبير' })),
   ];
-  const items = capOnly.size ? items0.filter((x: any) => x.kind === 'capstone' || !capOnly.has(x.participant_id)) : items0;
+  const items = capOnly.size ? items0.filter((x: any) => x.kind === 'capstone' || x.kind === 'core_update' || !capOnly.has(x.participant_id)) : items0;
   const rows = people.map((p: any) => {
     const a: any = (adv as Map<string, any>).get(p.id);
     return { id: p.id, name: p.full_name, cohort_id: a?.cohort_id || null, org_id: p.organization_id || null, org: p.organization_name || '',
