@@ -62,14 +62,14 @@ const codeOf = async (fn: () => Promise<unknown>) => ((await assertRejects(fn, F
 const ON = [{ key: 'features', value: { hall: true, katon: true } }, { key: 'feedback360', value: { enabled: true } }];
 
 Deno.test('المفاتيح: الثلاثة مطفأة افتراضيًا، ومخزن غائب أو تالف لا يُظهر ميزة، و360 مفتاحه feedback360.enabled وحده', () => {
-  assertEquals(featureFlags(DEFAULTS), { hall: false, katon: false, f360: false });
-  assertEquals(featureFlags(resolveSettings([{ key: 'features', value: { hall: 'yes', katon: 1 } }])), { hall: false, katon: false, f360: false });
-  assertEquals(featureFlags(resolveSettings(ON)), { hall: true, katon: true, f360: true });
-  assertEquals(featureFlags(null), { hall: false, katon: false, f360: false });
+  assertEquals(featureFlags(DEFAULTS), { hall: false, katon: false, f360: false, tools: false });
+  assertEquals(featureFlags(resolveSettings([{ key: 'features', value: { hall: 'yes', katon: 1 } }])), { hall: false, katon: false, f360: false, tools: false });
+  assertEquals(featureFlags(resolveSettings(ON)), { hall: true, katon: true, f360: true, tools: false });
+  assertEquals(featureFlags(null), { hall: false, katon: false, f360: false, tools: false });
 });
 
 Deno.test('الحارس: كل فعل برمز ميزته ورسالة لا تسمّيها، وقراءات تُجاب بلا شيء، والمدير مستثنى إلا فتح القاعة', () => {
-  const off = { hall: false, katon: false, f360: false };
+  const off = { hall: false, katon: false, f360: false, tools: false };
   for (const [a, code] of [['hall.state', 'hall_off'], ['hall.join', 'hall_off'], ['xp.hall-open', 'hall_off'], ['xp.hall-close', 'hall_off'], ['katon.mine', 'katon_off'],
     ['f360.start', 'f360_off'], ['f360.submit', 'f360_off'], ['f360.report', 'f360_off'], ['xp.f360-decide', 'f360_off'], ['xp.f360-release', 'f360_off']]) {
     assertEquals([a, featureGate(a, off)?.fail?.code, featureGate(a, off)?.fail?.status, featureGate(a, off)?.fail?.message], [a, code, 404, FEATURE_OFF_AR]);
@@ -86,7 +86,7 @@ Deno.test('الحارس: كل فعل برمز ميزته ورسالة لا تس�
   assertEquals([featureGate('admin.hall-open', off)?.fail?.code, featureGate('admin.hall-open', off)?.fail?.status], ['hall_off', 409]);
   // ما لا تحكمه ميزة يمر، وكل فعل محكوم يمر حين تُظهَر ميزته
   for (const a of ['me', 'impact.mine', 'peer.ask', 'workshop.checkin', 'katon.answer']) assertEquals([a, featureGate(a, off)], [a, null]);
-  const on = { hall: true, katon: true, f360: true };
+  const on = { hall: true, katon: true, f360: true, tools: true };
   for (const a of [...Object.keys(FEATURE_ACTIONS), 'f360.mine', 'xp.f360', 'xp.hall']) assertEquals([a, featureGate(a, on)], [a, null]);
   // مفتاح ميزة لا يفتح غيرها
   assertEquals(featureGate('hall.state', { hall: false, katon: true, f360: true })?.fail?.code, 'hall_off');
@@ -106,7 +106,7 @@ Deno.test('الحارس على الخادم يقرأ المخزن: مطفأ ير
   w = install({ app_settings: structuredClone(ON) });
   try {
     for (const a of ['hall.join', 'katon.mine', 'f360.nominate', 'admin.hall-open', 'f360.mine']) assertEquals([a, await FT.gate(a)], [a, null]);
-    assertEquals(await FT.features(), { hall: true, katon: true, f360: true });
+    assertEquals(await FT.features(), { hall: true, katon: true, f360: true, tools: false });
   } finally { w.restore(); }
 });
 
@@ -439,18 +439,18 @@ Deno.test('خطأ لحظي في قراءة الإعدادات لا يطفئ مي
   const w = install({ app_settings: structuredClone(ON) });
   const ok = (db as any).from;
   try {
-    assertEquals(await FT.features(), { hall: true, katon: true, f360: true });
+    assertEquals(await FT.features(), { hall: true, katon: true, f360: true, tools: false });
     expireSettingsCache();
     (db as any).from = (t: string) => (t === 'app_settings'
       ? { select: () => Promise.resolve({ data: null, error: { code: '08006', message: 'connection reset' } }) }
       : ok(t));
-    assertEquals(await FT.features(), { hall: true, katon: true, f360: true });
+    assertEquals(await FT.features(), { hall: true, katon: true, f360: true, tools: false });
     assertEquals(await FT.gate('hall.state'), null);
     // تعود القراءة: تُقرأ القيم من جديد بعد انقضاء مهلة الإعادة
     (db as any).from = ok;
     expireSettingsCache();
     w.tables.app_settings = [];
-    assertEquals(await FT.features(), { hall: false, katon: false, f360: false });
+    assertEquals(await FT.features(), { hall: false, katon: false, f360: false, tools: false });
   } finally { w.restore(); }
   // بلا قراءة سابقة في هذه النسخة: الافتراضي (مطفأ)، فلا تُظهَر ميزة بخطأ
   const w2 = install({ app_settings: [] });

@@ -7,7 +7,7 @@ import { mailNote } from '../_shared/mail.ts';
 import { appSettings } from './settings.ts';
 import { featureFlags, featureGate, WORKSHOP_NO_HALL_NOTE } from './features.js';
 
-export type Features = { hall: boolean; katon: boolean; f360: boolean };
+export type Features = { hall: boolean; katon: boolean; f360: boolean; tools: boolean };
 
 export async function features(): Promise<Features> {
   return featureFlags(await appSettings());
