@@ -49,7 +49,7 @@ body { font-weight: 400; }
 .in-sec > .in-open h2 { font-size: ${TS.door}pt; font-weight: 700; }
 .in-open { display: grid; grid-template-columns: 20mm 1fr; align-items: end; gap: 4mm; padding-bottom: 4mm; margin: 0 0 6mm; border-top: 0.6mm solid #0B272F; padding-top: 5mm; border-bottom: 1px solid var(--acc); break-after: avoid; break-inside: avoid; }
 .in-open + * { break-before: avoid; }
-.in-open .n { font: 400 ${TS.display}pt/0.9 "Noto Sans", sans-serif; color: var(--acc); letter-spacing: -.02em; padding-inline-end: 3mm; border-inline-end: 0.4mm solid var(--acc); }
+.in-open .n { font: 400 ${TS.display}pt/0.9 "Noto Sans", "Noto Kufi Arabic", sans-serif; color: var(--acc); letter-spacing: -.02em; padding-inline-end: 3mm; border-inline-end: 0.4mm solid var(--acc); }
 .in-open .eyebrow { margin-bottom: 1mm; letter-spacing: .12em; font-size: ${TS.footer}pt; color: #5F7176; text-transform: none; opacity: .7; }
 .in-dec .in-open .eyebrow { letter-spacing: 0; font-family: "Noto Kufi Arabic", sans-serif; }
 .in-open h2 { margin: 0; font-weight: 600; font-size: ${TS.chapter}pt; line-height: 1.3; color: #0B272F; }
@@ -59,8 +59,8 @@ body { font-weight: 400; }
 .in-contents-list { list-style: none; margin: 4mm 0 0; padding: 0; }
 .in-contents-list li { display: flex; align-items: baseline; gap: 3mm; padding: 2.6mm 0; border-bottom: 1px solid #DCE2E1; font-size: ${TS.body}pt; color: #0B272F; break-inside: avoid; }
 .in-contents-list a { color: inherit; text-decoration: none; display: flex; gap: 4mm; flex: 1; }
-.in-contents-list .n { font: 400 ${TS.small}pt "Noto Sans", sans-serif; color: var(--acc-text); min-width: 8mm; }
-.in-contents-list .cp-pgno { font: 400 ${TS.small}pt "Noto Sans", sans-serif; color: #5F7176; }
+.in-contents-list .n { font: 400 ${TS.small}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; color: var(--acc-text); min-width: 8mm; }
+.in-contents-list .cp-pgno { font: 400 ${TS.small}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; color: #5F7176; }
 /* المرحلة 29: حالة العمل كل باب في صفحة؛ الميثاق انسياب متصل، وحاجز 40 مم غير مرئي قبل الفاتحة يمنع بدء باب في أسفل صفحة */
 .in-keep { display: block; height: 40mm; margin-bottom: -40mm; break-inside: avoid; visibility: hidden; }
 .in-keep.wide { height: ${SOFT_KEEP_MM}mm; margin-bottom: -${SOFT_KEEP_MM}mm; }
@@ -82,7 +82,7 @@ body { font-weight: 400; }
 .in-sec .tbl tr, .in-sec .tbl td { break-inside: avoid; }
 .in-sec .kpis { background: #F7F8F6; border-top: 0; border-bottom: 0; margin: 0 0 6mm; break-inside: avoid; }
 .in-sec .kpi { padding: 4mm 5mm 4mm 0; padding-inline-start: 5mm; }
-.in-sec .kpi b { font: 400 ${TS.chapter}pt/1.15 "Noto Sans", sans-serif; color: #0B272F; overflow-wrap: anywhere; }
+.in-sec .kpi b { font: 400 ${TS.chapter}pt/1.15 "Noto Sans", "Noto Kufi Arabic", sans-serif; color: #0B272F; overflow-wrap: anywhere; }
 .in-sec .kpi span { margin-top: 1mm; font-size: ${TS.small}pt; color: #5F7176; }
 .in-lead { font-size: ${TS.h3}pt; line-height: 1.9; color: #0B272F; font-weight: 400; margin: 0 0 6mm; padding: 1mm 0; border-inline-start: 0.6mm solid var(--acc); padding-inline-start: 6mm; break-inside: avoid; }
 .in-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm 9mm; margin: 0 0 6mm; }
@@ -94,7 +94,7 @@ body { font-weight: 400; }
 .in-card b { display: block; font-weight: 500; font-size: ${TS.body}pt; color: #0B272F; line-height: 1.5; }
 .in-card p { margin: 1.5mm 0 0; font-size: ${TS.body}pt; line-height: 1.7; color: #2C4148; }
 .in-card small { display: block; margin-top: 1.5mm; font-size: ${TS.small}pt; color: #5F7176; }
-.in-card .sc { float: left; font: 500 ${TS.small}pt "Noto Sans", sans-serif; border: 1px solid #DCE2E1; padding: 0 2mm; color: #2C4148; }
+.in-card .sc { float: left; font: 500 ${TS.small}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; border: 1px solid #DCE2E1; padding: 0 2mm; color: #2C4148; }
 .in-card .sc.hi { background: #E1BE85; border-color: #E1BE85; color: #0B272F; } .in-card .sc.md { background: #F2E6D0; border-color: #F2E6D0; }
 /* صفحة القرار: تبدأ بعد الغلاف وتملأ صفحتها وحدها */
 .in-dec { break-after: page; }
@@ -143,12 +143,12 @@ body { font-weight: 400; }
 .in-sign span { display: block; font-size: ${TS.small}pt; color: #8A6424; }
 .in-sign b { font-weight: 500; font-size: ${TS.body}pt; color: #0B272F; }
 .in-sign small { display: block; font-size: ${TS.small}pt; color: #2C4148; margin-top: 1mm; }
-.in-fp { display: flex; justify-content: space-between; gap: 6mm; margin-top: 7mm; padding-top: 3mm; border-top: 1px solid #DCE2E1; font: 400 ${TS.caption}pt "Noto Sans", sans-serif; letter-spacing: .08em; color: #5F7176; direction: ltr; }
+.in-fp { display: flex; justify-content: space-between; gap: 6mm; margin-top: 7mm; padding-top: 3mm; border-top: 1px solid #DCE2E1; font: 400 ${TS.caption}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .08em; color: #5F7176; direction: ltr; }
 .in-fp b { font-weight: 500; color: #0B272F; }
 .in-verify { display: flex; align-items: center; gap: 6mm; margin-top: 6mm; padding: 4mm 5mm; border: 0.3mm solid #DCE2E1; break-inside: avoid; }
 .in-verify .qr { width: 26mm; height: 26mm; flex: none; }
 .in-verify p { margin: 0; font-size: ${TS.body}pt; line-height: 1.7; color: #2C4148; }
-.in-verify a { color: #0B272F; font: 400 ${TS.caption}pt "Noto Sans", sans-serif; direction: ltr; unicode-bidi: isolate; word-break: break-all; }
+.in-verify a { color: #0B272F; font: 400 ${TS.caption}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; direction: ltr; unicode-bidi: isolate; word-break: break-all; }
 .in-verify .ring { width: 18mm; height: 18mm; margin-inline-start: auto; flex: none; }
 .in-contents + .in-sec { break-before: page; }
 .in-approve-h { margin: 0 0 5mm; font-size: ${TS.h3}pt; font-weight: 500; color: #0B272F; }
@@ -157,7 +157,7 @@ body { font-weight: 400; }
 .in-sign .blank ul { list-style: none; margin: 3mm 0 0; padding: 0; display: grid; gap: 5mm; }
 .in-sign .blank li { font-size: ${TS.caption}pt; color: #5F7176; padding-top: 6mm; border-bottom: 1px solid #0B272F; padding-bottom: 1mm; }
 .in-benefits { width: 100%; }
-.in-chart text { font-family: "Noto Kufi Arabic", "Noto Sans", sans-serif; }
+.in-chart text { font-family: "Noto Kufi Arabic", "Noto Sans", "Noto Kufi Arabic", sans-serif; }
 </style>`;
 
 // المرحلة 30 (إكمال): بطاقة المبادرة ضمن 3 إلى 5 صفحات (الغلاف، القرار، البطاقة وخطة 90 يومًا، الاعتماد).
@@ -317,7 +317,7 @@ export const BODY_ACCENT = C.gold;
 // صفحة القرار في الأشكال الكاملة (لا البطاقة الموجزة بصفحاتها المحسوبة): القيمة («من 9 إلى 1») أكبر من عنوانها كما في ملخصات
 // الاستشارات (المرحلة 4 من تقرير خبراء الوثيقة)، وهي رقم لا نص قراءة فتبقى كوفية
 export const DEC_VALUE_STYLE = `<style>
-.in-dec .in-card p { font-size: ${TS.h3}pt; font-weight: 500; color: #0B272F; font-family: "Noto Kufi Arabic", "Noto Sans", sans-serif; }
+.in-dec .in-card p { font-size: ${TS.h3}pt; font-weight: 500; color: #0B272F; font-family: "Noto Kufi Arabic", "Noto Sans", "Noto Kufi Arabic", sans-serif; }
 </style>`;
 export function identityOf(m) {
   const org = m.org || null;
