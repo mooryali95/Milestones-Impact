@@ -45,7 +45,7 @@ describe('صفحات الأدوات', () => {
     expect(VISIBILITY_DEFAULTS.par_tools_book).toBe(false);
   });
   it('الترحيل: إضافة فقط، وRLS بلا سياسة ولا منحة', () => {
-    const sql = readFileSync('supabase/migrations/20261212120000_leaders_tool_pages.sql', 'utf8');
+    const sql = readFileSync('supabase/migrations/20261212130000_leaders_tool_pages.sql', 'utf8');
     expect(sql).toMatch(/before update or delete on leaders\.tool_pages/);
     expect(sql).toMatch(/enable row level security/);
     expect(sql).toMatch(/revoke all on leaders\.tool_pages from anon, authenticated/);

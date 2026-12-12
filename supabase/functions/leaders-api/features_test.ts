@@ -69,7 +69,7 @@ Deno.test('المفاتيح: الثلاثة مطفأة افتراضيًا، وم
 });
 
 Deno.test('الحارس: كل فعل برمز ميزته ورسالة لا تسمّيها، وقراءات تُجاب بلا شيء، والمدير مستثنى إلا فتح القاعة', () => {
-  const off = { hall: false, katon: false, f360: false };
+  const off = { hall: false, katon: false, f360: false, tools: false };
   for (const [a, code] of [['hall.state', 'hall_off'], ['hall.join', 'hall_off'], ['xp.hall-open', 'hall_off'], ['xp.hall-close', 'hall_off'], ['katon.mine', 'katon_off'],
     ['f360.start', 'f360_off'], ['f360.submit', 'f360_off'], ['f360.report', 'f360_off'], ['xp.f360-decide', 'f360_off'], ['xp.f360-release', 'f360_off']]) {
     assertEquals([a, featureGate(a, off)?.fail?.code, featureGate(a, off)?.fail?.status, featureGate(a, off)?.fail?.message], [a, code, 404, FEATURE_OFF_AR]);
@@ -86,7 +86,7 @@ Deno.test('الحارس: كل فعل برمز ميزته ورسالة لا تس�
   assertEquals([featureGate('admin.hall-open', off)?.fail?.code, featureGate('admin.hall-open', off)?.fail?.status], ['hall_off', 409]);
   // ما لا تحكمه ميزة يمر، وكل فعل محكوم يمر حين تُظهَر ميزته
   for (const a of ['me', 'impact.mine', 'peer.ask', 'workshop.checkin', 'katon.answer']) assertEquals([a, featureGate(a, off)], [a, null]);
-  const on = { hall: true, katon: true, f360: true };
+  const on = { hall: true, katon: true, f360: true, tools: true };
   for (const a of [...Object.keys(FEATURE_ACTIONS), 'f360.mine', 'xp.f360', 'xp.hall']) assertEquals([a, featureGate(a, on)], [a, null]);
   // مفتاح ميزة لا يفتح غيرها
   assertEquals(featureGate('hall.state', { hall: false, katon: true, f360: true })?.fail?.code, 'hall_off');

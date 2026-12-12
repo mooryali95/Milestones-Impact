@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261212120000_leaders_tool_pages
+-- as-of migration: 20261212130000_leaders_tool_pages
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -9594,7 +9594,7 @@ revoke all on table leaders.sus_responses from public, anon, authenticated, serv
 grant select, insert, update, delete, truncate, references, trigger on table leaders.sus_responses to service_role;
 
 revoke all on table leaders.tool_pages from public, anon, authenticated, service_role;
-grant select, insert, update, delete, truncate, references, trigger on table leaders.tool_pages to service_role;
+grant select, insert, update, delete, references, trigger on table leaders.tool_pages to service_role;
 
 revoke all on table leaders.track_profiles from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.track_profiles to service_role;
