@@ -7,9 +7,13 @@
 //   slices.additions.models        حقول وفصول جديدة في الوثيقة (المرحلة 2)
 //   tracks.json                     أولوية المسار وملفه (قاعدة «قرب الإتقان»)
 // الناتج: supabase/migrations/20261129110000_leaders_track_cards.sql
-//   node scripts/tracks/build-cards.mjs           يكتب الترحيل
+//   node scripts/tracks/build-cards.mjs           يكتب الترحيل (يرفض إن كان مطبّقًا في scripts/db/applied-manifest.json)
 //   node scripts/tracks/build-cards.mjs --check   يفشل إن اختلف المودع عن المولَّد
+// الترحيل مطبّق على الإنتاج فهو مجمّد بايتًا ببايت: الفحص يطابق الملف ببصمته المسجلة، ويطابق المولَّد من المصدر الحالي
+// بالمجمّد بعد تطبيق قائمة التصحيحات المعلنة FROZEN_CORRECTIONS وحدها. كل تصحيح في المصدر بعد التجميد يُضاف إليها
+// ويُنقل إلى القاعدة بترحيل جديد (20261212100000 لخطأ «التتكلفة»).
 import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,6 +21,17 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const DIR = join(ROOT, 'supabase/content/tracks/v2');
 export const NAME = '20261129110000_leaders_track_cards';
 const OUT = join(ROOT, `supabase/migrations/${NAME}.sql`);
+const MANIFEST = join(ROOT, 'scripts/db/applied-manifest.json');
+export const FROZEN_CORRECTIONS = [
+  ['تتكلفته', 'تكلفته'],
+  ['تتكلفة', 'تكلفة'],
+];
+export const applyCorrections = (sql) => FROZEN_CORRECTIONS.reduce((t, [a, b]) => t.split(a).join(b), sql);
+export function frozenHash() {
+  const m = JSON.parse(readFileSync(MANIFEST, 'utf8'));
+  return (m.migrations || m)[NAME] || null;
+}
+export const frozenSql = () => readFileSync(OUT, 'utf8');
 const read = (f) => JSON.parse(readFileSync(join(DIR, f), 'utf8'));
 const S = read('slices.json');
 const { tracks } = read('tracks.json');
@@ -124,11 +139,14 @@ insert into leaders.schema_migrations (name) values ('${NAME}') on conflict do n
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const sql = build();
+  const hash = frozenHash();
   if (process.argv.includes('--check')) {
-    const cur = readFileSync(OUT, 'utf8');
-    if (cur !== sql) { console.error(`${NAME}.sql لا يطابق مصدره: node scripts/tracks/build-cards.mjs`); process.exit(1); }
-    console.log(`✓ ${NAME}.sql يطابق مصدره`);
+    const cur = frozenSql();
+    if (hash && createHash('sha256').update(cur).digest('hex') !== hash) { console.error(`${NAME}.sql مطبّق ومجمّد وتغيّر عن بصمته المسجلة`); process.exit(1); }
+    if ((hash ? applyCorrections(cur) : cur) !== sql) { console.error(`${NAME}.sql لا يطابق مصدره${hash ? ' بعد التصحيحات المعلنة' : ''}: أضف التصحيح إلى FROZEN_CORRECTIONS وانقله بترحيل جديد`); process.exit(1); }
+    console.log(`✓ ${NAME}.sql يطابق مصدره${hash ? ' (مجمّد، بعد التصحيحات المعلنة)' : ''}`);
   } else {
+    if (hash) { console.error(`${NAME} مطبّق على الإنتاج ومجمّد: لا يُعاد توليده. التغيير بترحيل جديد.`); process.exit(1); }
     writeFileSync(OUT, sql);
     console.log(`← supabase/migrations/${NAME}.sql`);
   }

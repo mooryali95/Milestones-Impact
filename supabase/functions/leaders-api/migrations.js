@@ -281,6 +281,7 @@ export const MIGRATIONS = [
   '20261210100000_leaders_sponsor_exception',
   '20261210110000_leaders_experts_clean_download',
   '20261211100000_leaders_sponsor_exception_seat_lock',
+  '20261212100000_leaders_fix_taklifa_typo',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -467,4 +468,5 @@ export const MIGRATION_GATES = {
   '20261209100100_leaders_participants_merged_into_idx': ["tolerant", "فهرس قراءة وحده على العمود الجديد، والقراءات تعمل قبله كما بعده بلا فرق إلا في الزمن"],
   '20261210100000_leaders_sponsor_exception': ["tolerant", "الشفرة لا تقرأ الأعمدة الجديدة، والقبول الاستثنائي وحده يستدعي الدالة الجديدة ويرد «طبّق ترحيل الاستثناء أولًا» إن غابت، وما سواه كما هو"],
   '20261211100000_leaders_sponsor_exception_seat_lock': ["tolerant", "الشفرة تستدعي الدالة الجديدة وحدها، وإن غابت عادت إلى المسار السابق (حجز الطلب ثم pin_sponsor_exception) كما هو"],
+  '20261212100000_leaders_fix_taklifa_typo': ["tolerant", "محتوى فقط: استبدال نصي في صفوف قائمة، والدوال تقرأ النص كما هو قبل الترحيل وبعده."],
 };
