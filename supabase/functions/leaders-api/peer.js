@@ -94,7 +94,7 @@ export function peerEvents(answers = []) {
  * المعلم المتأخر دين على المشارك لا إجراء للخبير، فلا يدخل هنا بل في مؤشر «عالق» المنفصل (delayOf في milestones.js، H2)
  * التقييم الختامي المرفوع ينتظر من يعتمده وحده: من أعدّه أو عدّله (finalEditors) أو حُجب صوته (vote_block) يرى
  * «بانتظار اعتماد…» في القسم نفسه، لا سطرًا هنا
- * @param {{ submissions?: any[], milestones?: any[], final?: any, peerAnswers?: any[], sessions?: any[], capstone?: { status?: string | null } | null, viewer?: string | null }} [src] */
+ * @param {{ submissions?: any[], milestones?: any[], final?: any, peerAnswers?: any[], sessions?: any[], capstone?: { status?: string | null } | null, cardReopen?: { created_at?: string } | null, viewer?: string | null }} [src] */
 export function needsFor(src = {}) {
   return queueItemsFor(src).map(({ type: _t, since: _s, ...x }) => x);
 }
@@ -108,12 +108,14 @@ export const QUEUE_TYPE_AR = { card: 'بطاقة المبادرة', gate: 'اع�
 
 /** بنود ما ينتظر الخبير في مشارك واحد، مطبوعة بنوعها. needsFor غلاف رقيق عليها، فالسطر والعدد من مصدر واحد
  * @param {{ submissions?: any[], milestones?: any[], final?: any, peerAnswers?: any[], sessions?: any[], capstone?: { status?: string | null } | null, viewer?: string | null }} [src] */
-export function queueItemsFor({ submissions = [], milestones = [], final = null, peerAnswers = [], sessions = [], capstone = null, viewer = null } = {}) {
+export function queueItemsFor({ submissions = [], milestones = [], final = null, peerAnswers = [], sessions = [], capstone = null, cardReopen = null, viewer = null } = {}) {
   const out = [];
   // since: أقدم ما ينتظر في البند (ساعة تسليمه أو إنجازه)، منه عمر الانتظار في لوحة الفرز «ينتظرني»؛ null إن لم يُعرف
   const add = (x, dates) => out.push({ ...x, since: oldestAt(dates) });
   // تحديث وثيقة معتمدة أُرسل للقرار («اقترح تحديثًا»): القرار بالإبقاء أو القبول في شاشة الوثيقة
   if (capstone?.status === 'approved' && capstone.pending_update?.sent_at) add({ type: 'capstone', key: 'core_update', n: 1, gate: true, text: 'تحديث وثيقة معتمدة بانتظار قرارك في ملفه' }, [capstone.pending_update.sent_at]);
+  // طلب تعديل البطاقة المعتمدة (طلبات إعادة الفتح، المرحلة ب): قرار لمن يحكم المبادرة، في ملف المشارك
+  if (cardReopen?.created_at) add({ type: 'card', key: 'card_reopen', n: 1, gate: true, text: 'طلب تعديل بطاقة معتمدة بانتظار قرارك في ملفه' }, [cardReopen.created_at]);
   if (capstone?.status === 'submitted') add({ type: 'capstone', key: 'capstone', n: 1, gate: true, text: 'وثيقة المبادرة بانتظار مراجعتك: اعتمدها بالمعيار أو أعدها بملاحظة' }, [capstone.submitted_at]);
   // البطاقة (gate من isGateModel عند القراءة، أو مفتاح نموذجها) بند قرار مستقل، وما عداها تسليمات للقراءة
   const pending = submissions.filter((s) => s.status === 'submitted');

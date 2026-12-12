@@ -202,9 +202,12 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
   // وثيقة المبادرة بوابة لمن يراجعها وحده: الإدارة ومستشاره الفعلي (R2، القسم 11). تعذّر قراءتها لا يُسقط الملف
   const reviewer = audience === 'admin' || !!opts.advisor || !!opts.capDecide;
   const capRow: any = reviewer ? await db.from('capstones').select('status, revisions, submitted_at, pending_update').eq('participant_id', base.participant.id).maybeSingle().then((r: any) => (r.error ? null : r.data), () => null) : null;
+  // طلب تعديل البطاقة المعتمدة المعلّق (المرحلة ب): لمن يقرّر المبادرة (مستشاره أو من يقرّرها بفريق الدفعة) والإدارة. قبل الترحيل لا جدول
+  const deciderView = audience === 'admin' || !!opts.advisor || !!opts.capDecide;
+  const reoRow: any = deciderView ? await db.from('card_reopen_requests').select('created_at').eq('participant_id', base.participant.id).eq('status', 'pending').maybeSingle().then((r: any) => (r.error ? null : r.data), () => null) : null;
   // «بانتظارك» إجراءات الناظر وحده (needsFor)، والتأخير مؤشر «عالق» منفصل من تعريفه الواحد (delayOf، H2)
   const finalRec = extra.final?.record ? { ...extra.final.record, vote_block: extra.final.vote_block || null } : null;
-  const needs = needsFor({ submissions: base.models || [], milestones: base.milestones || [], final: finalRec, peerAnswers: extra.peer.pending_answers, sessions: [], capstone: capRow, viewer: opts.viewer?.email || null });
+  const needs = needsFor({ submissions: base.models || [], milestones: base.milestones || [], final: finalRec, peerAnswers: extra.peer.pending_answers, sessions: [], capstone: capRow, cardReopen: reoRow, viewer: opts.viewer?.email || null });
   const common = { ...extra, needs, stuck: delayOf(base.milestones || []), cohort: cohort ? { id: cohort.id, name: cohort.name, starts_on: cohort.starts_on, ends_on: cohort.ends_on, supervision: cohort.supervision || 'peers_expert', content_release: cohort.content_release ?? null } : null };
   // ملف المشارك الكامل (تصور 2026-11-13): الملاحظات، وما لم يكن يُعرض (المبادرة و360 والحضور)، ثم ملخص الأعلام
   // والخط الزمني مشتقين مما سبق. للإدارة كاملًا، ولمستشار الدفعة بلا سجل التدقيق.
@@ -232,14 +235,14 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
   // بلا تواصل ولا نماذج ولا كتيب ولا قياس ولا جلسات ولا أقران (لا يوسَّع له غير قرار الختامي)
   // من يقرّر الوثيقة بفريق الدفعة (capDecide، decisionGate) ولا يصل الملف بغيره: يرى حالة الوثيقة المعتمدة وحدها ليقرّر تحديثها
   const capTeam = opts.capDecide && capRow?.status === 'approved' ? { status: 'approved', revisions: capRow.revisions || 0, submitted_at: capRow.submitted_at } : null;
-  if (opts.teamOnly && (decider || capTeam)) {
+  if (opts.teamOnly && (decider || capTeam || (opts.capDecide && reoRow))) {
     return {
       success: true,
       participant: { id: p.id, full_name: p.full_name, is_test: !!p.is_test, email: null, phone: null, job_title: p.job_title, organization_name: p.organization_name },
       cohort: common.cohort, final: decider ? (on('adv_final_edit') ? common.final : finalSummaryOf(common.final)) : null,
       profile: null, assessments: [], models: [], book: [], continuous: null, pass_checklist: null, observations: [], flags: [], guidance: null,
       can: { answers: false, observe: false, final_edit: !!decider && on('adv_final_edit'), hall: false },
-      final_decider: decider ? { as: decider.as, role: decider.role } : null, scope: 'team', capstone: capTeam,
+      final_decider: decider ? { as: decider.as, role: decider.role } : null, scope: 'team', capstone: capTeam, card_reopen_pending: !!(opts.capDecide && reoRow),
     };
   }
   const contact = adv ? on('adv_contact') : on('asg_contact');
@@ -256,6 +259,7 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     success: true,
     participant: { id: p.id, full_name: p.full_name, is_test: !!p.is_test, email: contact ? p.email : null, phone: contact ? p.phone : null, job_title: p.job_title, organization_name: p.organization_name, sector: p.sector, years_experience: p.years_experience, work_scope: p.work_scope || null, status: p.status, bio: p.bio || null, linkedin_url: p.linkedin_url || null },
     profile, journey: base.journey, progress: base.progress, milestones: base.milestones, milestone_summary: base.milestone_summary, group: base.group,
+    card_reopen_pending: !!reoRow,
     capstone: (adv || capTeam) && capRow ? { status: capRow.status, revisions: capRow.revisions || 0, submitted_at: capRow.submitted_at } : null,
     continuous: adv || on('asg_continuous') ? base.continuous : null,
     // «طريقك إلى الشهادة» كما يراها المشارك (pass.js passChecklist)، لمن يرى التقييم الختامي
@@ -336,7 +340,7 @@ async function participantsFresh(e: any) {
   if (!every.length && capScope.size === advIds.length) return { success: true, items: [], queue: expertQueue({ offers: await pendingOffers(e) }), total: 0, truncated: false, cohorts: await advisorCohorts(e.id), raters_pending: [] };
   // الترتيب قبل القطع (pickRoster): من ينتظره عمل أولًا ثم بالاسم، والعدد الكلي يُرجَع. «ينتظره عمل» بقراءات مجمّعة
   // لما يعدّه needsFor بلا حساب الرحلة: تسليم بانتظار التقييم، وتقييم ختامي بانتظار الاعتماد أو أُعيد، وإجابة زميل
-  const [people, subsW, finW, peerW, capW0, updW0] = await Promise.all([
+  const [people, subsW, finW, peerW, capW0, updW0, reoW] = await Promise.all([
     allFor(every, () => listed(db.from('participants').select('id, full_name, is_test')).order('id'), 'id'),
     // مفتاح النموذج ليُعرف بند البطاقة (قرار) من بند القراءة في الصندوق (queueItemsFor card)
     allFor(every, () => db.from('model_submissions').select('participant_id, submitted_at, learning_models(key)').eq('status', 'submitted').order('participant_id')),
@@ -347,20 +351,23 @@ async function participantsFresh(e: any) {
     // تحديث الوثيقة المعتمدة المرسل للقرار («اقترح تحديثًا»): بند لمن يقرّر الوثيقة بالبوابة نفسها (decisionGate)، وما لم يُرسل يحرّره المشارك.
     // كان لا يصل الخبير إلا ببريد (المرحلة أ من طلبات إعادة الفتح)
     capScope.size ? allFor([...capScope], () => db.from('capstones').select('participant_id, pending_update').eq('status', 'approved').not('pending_update', 'is', null).order('participant_id')).catch(() => [] as any[]) : Promise.resolve([] as any[]),
+    // طلب تعديل البطاقة المعتمدة المعلّق (طلبات إعادة الفتح، المرحلة ب): بند لمن يقرّر المبادرة بالبوابة نفسها. قبل الترحيل لا جدول فلا بند
+    capScope.size ? allFor([...capScope], () => db.from('card_reopen_requests').select('participant_id, created_at').eq('status', 'pending').order('participant_id')).catch(() => [] as any[]) : Promise.resolve([] as any[]),
   ]).catch(() => { throw new Fail(msg, 503, 'busy'); });
+  const reoAt = new Map<string, string>(reoW.map((x: any) => [x.participant_id, x.created_at]));
   const updAt = new Map<string, string>(updW0.filter((x: any) => x.pending_update?.sent_at).map((x: any) => [x.participant_id, x.pending_update.sent_at]));
   const capW = [...capW0, ...[...updAt.keys()].map((participant_id) => ({ participant_id, submitted_at: null }))];
   const capWaiting = new Set(capW.map((x: any) => x.participant_id));
   const capAt = new Map<string, string | null>(capW.map((x: any) => [x.participant_id, x.submitted_at || null]));
   // من يقرّر وثيقته وليس من مشاركيه (النائب المعتمد): بند الوثيقة وحده في صندوقه، بلا دخول قائمة «مشاركوك» ولا أعدادها
   const inRoster = new Set(every);
-  const capOnly = [...capWaiting].filter((pid) => !inRoster.has(pid));
+  const capOnly = [...new Set([...capWaiting, ...reoAt.keys()])].filter((pid) => !inRoster.has(pid));
   const capPeople = capOnly.length
     ? await allFor(capOnly, () => listed(db.from('participants').select('id, full_name, is_test')).order('id'), 'id').catch(() => { throw new Fail(msg, 503, 'busy'); })
     : [];
   // المرفوع ينتظر من يعتمده لا من أعدّه (finalAwaitsViewer)، كما في needsFor
   const finMine = finW.filter((x: any) => x.status === 'returned' || finalAwaitsViewer(x, e.email));
-  const pending = new Set([...subsW, ...finMine, ...peerW, ...capW].map((x: any) => x.participant_id));
+  const pending = new Set([...subsW, ...finMine, ...peerW, ...capW, ...reoW].map((x: any) => x.participant_id));
   const roster = pickRoster(people, pending);
   const ids = roster.ids;
   const order = new Map(ids.map((id, i) => [id, i]));
@@ -396,7 +403,7 @@ async function participantsFresh(e: any) {
       // مصدر صندوق الخبير (expertQueue) لهذا المشارك: الشارة والعالق يُقرآن منه بعد جمع القائمة
       // since لكل بند (عمر الانتظار في «ينتظرني»)، وjoined_at أساس «عالق بلا تقدم» لمن لم ينجز معلمًا، وmentor يتيح «ذكّر» (xp.nudge للمرشد وحده)
       srcs.push({ id: p.id, name: p.full_name, is_test: !!p.is_test, milestones: st.milestones || [], joined_at: p.created_at || null, mentor: scope.assigned.get(p.id) === 'mentor',
-        src: { submissions: (subs.data || []).map((s: any) => ({ status: 'submitted', submitted_at: s.submitted_at, gate: isGateModel(s.learning_models?.key) })), milestones: st.milestones, final: fe.data, peerAnswers: (peer.data || []).map((x: any) => ({ status: 'pending', updated_at: x.updated_at })), capstone: capScope.has(p.id) && updAt.has(p.id) ? { status: 'approved', pending_update: { sent_at: updAt.get(p.id) } } : capScope.has(p.id) && capWaiting.has(p.id) ? { status: 'submitted', submitted_at: capAt.get(p.id) || null } : null, viewer: e.email } });
+        src: { submissions: (subs.data || []).map((s: any) => ({ status: 'submitted', submitted_at: s.submitted_at, gate: isGateModel(s.learning_models?.key) })), milestones: st.milestones, final: fe.data, peerAnswers: (peer.data || []).map((x: any) => ({ status: 'pending', updated_at: x.updated_at })), capstone: capScope.has(p.id) && updAt.has(p.id) ? { status: 'approved', pending_update: { sent_at: updAt.get(p.id) } } : capScope.has(p.id) && capWaiting.has(p.id) ? { status: 'submitted', submitted_at: capAt.get(p.id) || null } : null, cardReopen: capScope.has(p.id) && reoAt.has(p.id) ? { created_at: reoAt.get(p.id) } : null, viewer: e.email } });
       const stuck = delayOf(st.milestones || []);
       return {
         id: p.id, name: p.full_name, is_test: !!p.is_test, first: firstName(p.full_name), title: p.job_title || null, org: p.organization_name || null,
@@ -412,7 +419,7 @@ async function participantsFresh(e: any) {
     }));
     items.push(...got);
   }
-  for (const p of capPeople as any[]) srcs.push({ id: p.id, name: p.full_name, is_test: !!p.is_test, milestones: [], joined_at: null, mentor: false, src: { capstone: updAt.has(p.id) ? { status: 'approved', pending_update: { sent_at: updAt.get(p.id) } } : { status: 'submitted', submitted_at: capAt.get(p.id) || null }, viewer: e.email } });
+  for (const p of capPeople as any[]) srcs.push({ id: p.id, name: p.full_name, is_test: !!p.is_test, milestones: [], joined_at: null, mentor: false, src: { capstone: updAt.has(p.id) ? { status: 'approved', pending_update: { sent_at: updAt.get(p.id) } } : capWaiting.has(p.id) ? { status: 'submitted', submitted_at: capAt.get(p.id) || null } : null, cardReopen: reoAt.has(p.id) ? { created_at: reoAt.get(p.id) } : null, viewer: e.email } });
   const queue = expertQueue({ people: srcs, offers: await pendingOffers(e), viewer: e.email });
   for (const it of items) it.needs = queue.per[it.id] || 0;
   // D19: مقيّمو مشاركي المستشار بانتظار تأكيده قبل إرسال دعواتهم

@@ -286,6 +286,7 @@ export const MIGRATIONS = [
   '20261212130000_leaders_tool_pages',
   '20261212150000_page_views_close_anon_insert',
   '20261212160000_leaders_platform_promotion',
+  '20261212170000_leaders_card_reopen_requests',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -477,4 +478,5 @@ export const MIGRATION_GATES = {
   '20261212130000_leaders_tool_pages': ["tolerant", "الفعل tools.get خلف features.tools المطفأ، وتفعيله يُرفض ما لم توجد أداة منشورة في هذا الجدول"],
   '20261212150000_page_views_close_anon_insert': ["tolerant", "الكود لا يعتمد على إدراج anon بعد أن صار analytics.js يرسل إلى الجامع وحده، والنسخ القديمة المخبأة في المتصفحات يُرفض إدراجها فتسقط صامتة"],
   '20261212160000_leaders_platform_promotion': ["tolerant", "الدوال لا تقرأ شيئًا جديدًا: placeParticipant يمرر outcome كما يرده الترحيل (moved نتيجة جديدة لا يفرّع عليها"],
+  '20261212170000_leaders_card_reopen_requests': ["tolerant", "الطلب يُقرأ ويُكتب بكتابة متسامحة (card-reopen.ts): قبل الترحيل لا طلب، والبطاقة ومراجعتها تمضيان كما كانتا"],
 };

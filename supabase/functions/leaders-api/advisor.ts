@@ -312,7 +312,11 @@ export async function coreUpdatesFor(e: any, own: string[], now = Date.now()): P
     const rows: any[] = await allFor(scope, () => db.from('capstones').select('participant_id, pending_update, participants(is_test, is_demo)').eq('status', 'approved').not('pending_update', 'is', null).order('participant_id'));
     const sent = rows.filter((r) => r.pending_update?.sent_at && isCounted(r.participants || {}));
     const cut = Date.parse(lateCutoff(QUEUE_SLA.doc, now));
-    return { counted: sent.length, late: sent.filter((r) => Date.parse(r.pending_update.sent_at) <= cut).length };
+    // وطلبات تعديل البطاقة المعتمدة المعلّقة (المرحلة ب) بالنطاق نفسه وبمهلة البطاقة: البند نفسه في «ينتظرني». قبل الترحيل لا جدول فصفر
+    const reo: any[] = await allFor(scope, () => db.from('card_reopen_requests').select('participant_id, created_at, participants(is_test, is_demo)').eq('status', 'pending').order('participant_id')).catch(() => []);
+    const reoC = reo.filter((r) => isCounted(r.participants || {}));
+    const cutGate = Date.parse(lateCutoff(QUEUE_SLA.gate as number, now));
+    return { counted: sent.length + reoC.length, late: sent.filter((r) => Date.parse(r.pending_update.sent_at) <= cut).length + reoC.filter((r) => Date.parse(r.created_at) <= cutGate).length };
   } catch (err) {
     console.error('core updates count:', (err as Error)?.message || err);
     return { counted: 0, late: 0 };
@@ -475,6 +479,20 @@ export async function capstoneCoreUpdate(e: any, b: Body, session = 'xp') {
   const g = await decisionGate(e, p, session);
   const { coreUpdateDecide } = await import('./capstone.ts');
   return await coreUpdateDecide({ email: e.email, id: e.id }, { ...b, participant_id: p.id }, g.as);
+}
+
+// طلب تعديل البطاقة المعتمدة (طلبات إعادة الفتح، المرحلة ب): العرض والقرار ببوابة القرار الواحدة (decisionGate)، كتحديث الوثيقة
+export async function cardReopenView(e: any, b: Body, session = 'xp') {
+  const p = await participantForDecision(b);
+  await decisionGate(e, p, session);
+  const { reopenForDecider } = await import('./card-reopen.ts');
+  return await reopenForDecider(p.id);
+}
+export async function cardReopen(e: any, b: Body, session = 'xp') {
+  const p = await participantForDecision(b);
+  const g = await decisionGate(e, p, session);
+  const { reopenDecide } = await import('./card-reopen.ts');
+  return await reopenDecide({ email: e.email }, { ...b, participant_id: p.id }, g.as);
 }
 
 // ════════════════════════════════════════════════════════════════

@@ -75,6 +75,11 @@ export const AUDIT_AR = {
   'capstone.baseline-reset': 'أُعيد ضبط خط أساس مبادرته', 'capstone.baseline-assess': 'قُيّم خط أساس مبادرته',
   'capstone.second-request': 'طُلب رأي ثانٍ في وثيقته', 'capstone.second-opinion': 'قُدّم رأي ثانٍ في وثيقته', 'capstone.second-decide': 'فُصل في الرأي الثاني', 'capstone.second-cancel': 'أُلغي طلب الرأي الثاني',
   'card.approve-on-behalf': 'اعتُمدت بطاقة مبادرته نيابة عن المراجع', 'card.reassign': 'أُسندت بطاقة مبادرته إلى فريق البرنامج', 'submission.review': 'رُوجع نموذج له',
+  // طلب تعديل البطاقة المعتمدة (طلبات إعادة الفتح، المرحلة ب)
+  'card.reopen-request': 'طلب تعديل بطاقة مبادرته المعتمدة',
+  'card.reopen-cancel': 'سحب طلب تعديل بطاقته',
+  'card.reopen-approve': 'فُتحت بطاقته للتعديل بطلبه',
+  'card.reopen-reject': 'أُبقيت بطاقته معتمدة بعد طلب تعديلها',
   'capstone.submit': 'سلّم وثيقة المبادرة', 'capstone.withdraw': 'سحب وثيقة المبادرة للتعديل قبل مراجعتها', 'capstone.return': 'أُعيدت وثيقة المبادرة للتعديل', 'capstone.accept': 'قُبلت وثيقة المبادرة',
   'handbook.export': 'صدّر الكتاب', 'handbook.quiz-retry': 'أعاد اختبار باب في الكتاب', 'payment.checkout': 'فتح صفحة الدفع', 'payment.paid': 'دفع', 'payment.refunded': 'استُرد دفعه', 'payment.reminder': 'ذُكِّر بالدفع', 'payment.reminder-failed': 'تعذّر تذكيره بالدفع',
   'entitlement.grant': 'مُنح حقًا', 'entitlement.revoke': 'سُحب منه حق', 'certificate.issue': 'صدرت شهادته', 'certificate.revoke': 'أُلغيت شهادته',
