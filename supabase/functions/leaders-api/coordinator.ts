@@ -12,7 +12,7 @@ import { rolesOf, wrongDoor } from './doors.ts';
 import {
   allFor, audit, CONFIG, consentNeeded, coordinatorInviteMail, orgJoinUrl, logConsent, mailTopicPolicy, orgAccessMail, coordinatorSignInMail, coordinatorWeeklyMail, db, Fail, hash, mailGuard, must, randomCode, randomToken, reserveCodeAttempt, mailLater, sendMail, sendOrDiscard,
 } from './core.ts';
-import { orgCohort, coordParticipant, coordPermissions, coordSeesAllStates, COORD_TEMPLATES, isEmail, MIN_COHORT, orgVisibility, templateOf, viewerActive, isoWeek, latinDigits, normalizeEmail, normalizePhone } from './logic.js';
+import { inProgram, orgCohort, coordParticipant, coordPermissions, coordSeesAllStates, COORD_TEMPLATES, isEmail, MIN_COHORT, orgVisibility, templateOf, viewerActive, isoWeek, latinDigits, normalizeEmail, normalizePhone } from './logic.js';
 import { contactFor, org as orgPayload, requireWrite } from './admin.ts';
 // لصفوف «المتابعة» في ملف الدفعة (rosterRows): القراءتان نفساهما اللتان في قائمة المشاركين
 import { baselineProgress, lastActiveFor } from './admin.ts';
@@ -26,7 +26,7 @@ import { orgFeedback } from './feedback360.ts';
 import { visibilityOfOrg } from './visibility.ts';
 import { features } from './features.ts';
 import { coordFeedbackShown } from './features.js';
-import { listed } from './counting.ts';
+import { listed, orgVisible } from './counting.ts';
 import { completionTimes } from './cohort-times.ts';
 import { visitFor } from './cohort-visits.ts';
 import { annotateJourney } from './cohort-changes.js';
@@ -692,7 +692,7 @@ export async function participantDetail(c: any, b: Body) {
   if (!perms.list || !perms.activity) throw new Fail('تفاصيل المشارك يتيحها فريق البرنامج عند الحاجة', 403, 'no_activity');
   const pid = String(b.participant_id || '');
   if (!PID_RE.test(pid)) throw new Fail('مشارك غير معروف', 400);
-  const { data } = await listed(db.from('participants').select('*').eq('id', pid).eq('organization_id', c.organization_id));
+  const { data } = await orgVisible(db.from('participants').select('*').eq('id', pid).eq('organization_id', c.organization_id));
   const p = (data || [])[0];
   if (!p) throw new Fail('هذا المشارك ليس من جهتك', 403);
   const j: any = await journeyFor(p, { lite: true });
@@ -710,7 +710,9 @@ export function participantJourneyView(p: any, j: any) {
   const ms = j?.milestone_summary || null;
   return {
     id: p.id, full_name: p.full_name, job_title: p.job_title || null, last_login_at: p.last_login_at || null,
-    progress: Number.isFinite(j?.progress) ? j.progress : 0, stage: stageNow(j?.journey || []).stage || null,
+    progress: Number.isFinite(j?.progress) ? j.progress : 0, status: p.status || null,
+    // من خرج من البرنامج لا مرحلة له، كصف القائمة (coordParticipant): تُعرض حالته لا «المرحلة الحالية»
+    stage: inProgram(p.status) ? stageNow(j?.journey || []).stage || null : null,
     stages, milestones: ms ? { done: ms.done ?? null, total: ms.total ?? null, late: ms.late ?? null } : null,
   };
 }

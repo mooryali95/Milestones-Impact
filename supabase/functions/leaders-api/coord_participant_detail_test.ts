@@ -15,10 +15,13 @@ Deno.test('participantDetail: بلا إذن «النشاط» أو «القائم
 });
 
 Deno.test('participantDetail: معرّف غير صالح، ومشارك من جهة أخرى، مرفوضان', async () => {
-  installFake({ participants: [{ id: OTHER, organization_id: 'x', is_demo: false, is_test: false }] });
+  installFake({ participants: [{ id: OTHER, organization_id: 'x', is_demo: false, is_test: false },
+    // حساب اختبار ومدموج من الجهة نفسها: خارج ما تراه الجهة (orgVisible)، كلوحتها وتصديرها
+    { id: PID, organization_id: ORG, is_demo: false, is_test: true, merged_into: null }] });
   const c = { organization_id: ORG, permissions: { list: true, activity: true } };
   await assertRejects(() => C.participantDetail(c, { participant_id: 'abc' }), Error, 'غير معروف');
   await assertRejects(() => C.participantDetail(c, { participant_id: OTHER }), Error, 'ليس من جهتك');
+  await assertRejects(() => C.participantDetail(c, { participant_id: PID }), Error, 'ليس من جهتك');
 });
 
 Deno.test('participantJourneyView: الحقول بقائمة صريحة، بلا إجابات ولا ملاحظات ولا ملفات، والخدمة خارجها', () => {
@@ -32,7 +35,9 @@ Deno.test('participantJourneyView: الحقول بقائمة صريحة، بلا
     ],
     milestone_summary: { done: 1, total: 4, late: 1, delay: { days: 3 } },
   };
-  const v: any = C.participantJourneyView({ id: PID, full_name: 'أ', job_title: 'مدير', last_login_at: null, email: 'a@b.c', phone: '1' }, j);
+  const v: any = C.participantJourneyView({ id: PID, full_name: 'أ', job_title: 'مدير', last_login_at: null, email: 'a@b.c', phone: '1', status: 'active' }, j);
+  // من خرج من البرنامج: لا «مرحلة حالية»، كصف القائمة
+  assertEquals((C.participantJourneyView({ id: PID, status: 'withdrawn' }, j) as any).stage, null);
   assertEquals(v.stages.map((s: any) => s.key), ['s1', 's2']);
   assertEquals(v.stages[0].window, { from: '2026-01-01', to: '2026-01-10' });
   assertEquals(v.stages[0].items[0], { title: 'الملف', status: 'done', required: true, completed_at: '2026-01-02T00:00:00Z' });
