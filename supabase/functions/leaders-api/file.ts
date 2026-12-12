@@ -19,7 +19,7 @@ import { capstoneStage } from './capstone-stage.js';
 import * as H from './hall.ts';
 import { capstoneSettingsOf, participantMilestone } from './programs.ts';
 import { finalScoreView } from './capstone-path.js';
-import { fieldsAsAsked, journeyFor, rosterPayload } from './participant.ts';
+import { cohortStartById, fieldsAsAsked, journeyFor, rosterPayload } from './participant.ts';
 import { access as payAccess, ITEMS } from './payments.ts';
 import { coordParticipant } from './logic.js';
 import { coordPermsOf, coordSees, coordTemplate, COORD_TEMPLATE_AR, supervisorSees } from './preview-roles.js';
@@ -172,7 +172,9 @@ export async function modelRead(e: any, b: Body) {
   // الحقول كما سُئل عنها المشارك (fieldsAsAsked، N3)
   const fields = await fieldsAsAsked(pid, s.learning_models, s.answers || {});
   return { success: true, submission: { id: s.id, status: s.status, status_ar: (SUBMISSION_STATUS_ADMIN as Record<string, string>)[s.status], rating: s.rating, feedback_ar: s.feedback_ar || null,
-    answers: s.answers || {}, submitted_at: s.submitted_at, reviewed_at: s.reviewed_at, title: s.learning_models?.title_ar || '', fields } };
+    answers: s.answers || {}, submitted_at: s.submitted_at, reviewed_at: s.reviewed_at, title: s.learning_models?.title_ar || '', fields,
+    // cohort_start (N8): تاريخ الأسبوع بجانب رقمه في بطاقة المبادرة وحدها
+    ...(s.learning_models?.key === 'initiative-charter' ? { cohort_start: await cohortStartById(pid) } : {}) } };
 }
 
 // يُحجب الحي (live) قبل تقديم الوثيقة إن أطفأ البرنامج show_final_before_submit، ويبقى سجل التقييم نفسه. وإلا يُعلَّم «جزئي» بما لم يُقس
