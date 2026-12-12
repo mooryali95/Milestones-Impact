@@ -209,7 +209,7 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
       return { data: 1, error: null };
     }
     // الإلحاق الذري (20261128160000) غير محاكى افتراضيًا: يُقرأ كما قبل الترحيل (لا دالة)، فلا يغيّر اختبارًا لا يعنيه
-    // دوال المقعد الواحد (20261212120000): غائبة افتراضيًا فيعود العدّ إلى الإعفاءات الحية كما قبل الترحيل
+    // دوال المقعد الواحد (20261212140000): غائبة افتراضيًا فيعود العدّ إلى الإعفاءات الحية كما قبل الترحيل
     if (['org_seats_used_all', 'org_seats_used', 'org_seat_holders', 'holds_seat'].includes(name)) return { data: null, error: { code: 'PGRST202', message: `rpc ${name} not faked` } };
     if (name === 'place_participant') return { data: null, error: { code: 'PGRST202', message: 'rpc place_participant not faked' } };
     // والنقل الذري (20261129240000) كذلك: غيابه يُقرأ كما قبل الترحيل، ومحاكاته في org_transfer_test.ts بدلالتها

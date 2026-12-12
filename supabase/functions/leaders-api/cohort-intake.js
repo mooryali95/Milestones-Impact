@@ -29,7 +29,7 @@ export function orgCurrentCohort(cohorts = [], orgId = null) {
 }
 /** سبب البقاء في المنصة العامة (cohort_placements.reason) */
 export const WAIT_REASON_AR = { full: 'دفعته ممتلئة', closed: 'دفعته مغلقة', no_intake: 'تعذّر إنشاء دفعة استقبال (الجهة موقوفة أو برنامجها بلا نسخة)',
-  // 20261212120000: دفعة الجهة على برنامج غير برنامج المنصة وله إنجاز، فلا يُنقل آليًا
+  // 20261212140000: دفعة الجهة على برنامج غير برنامج المنصة وله إنجاز، فلا يُنقل آليًا
   program_differs: 'برنامج مختلف: يحتاج قرارًا' };
 
 /** المعرّفات التي لها إلحاق قائم (غير منسحب) @param {{ participant_id: string, status?: string }[]} enrollments */

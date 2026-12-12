@@ -89,7 +89,7 @@ async function seatStopped(p: { id: string; status?: string | null }, orgId: str
 // لا تجريبي ولا اختبار ولا مدموج، له إعفاء راعٍ حي منها أو إلحاق غير منسحب في دفعة لها غير مغلقة. يعدّ به الإلحاقُ والتثبيت
 // والقبول الاستثنائي في القاعدة، والخادم هنا (seatsUsed وseatsUsedByOrg وholdsSeat)، فلا تختلف بطاقة الجهة ورأسها ولوحة منسقها.
 // الإعفاء بندان (assessment وprogram)، فعدّ صفوفه يضاعف الأشخاص: يُعدّ الأشخاص دائمًا.
-// قبل ترحيل 20261212120000 (الدالة غائبة) يعود العدّ إلى القاعدة السابقة: مشاركون مميزون بإعفاء حي (countSeats)
+// قبل ترحيل 20261212140000 (الدالة غائبة) يعود العدّ إلى القاعدة السابقة: مشاركون مميزون بإعفاء حي (countSeats)
 export function countSeats(ents: { participant_id: string; organization_id: string | null }[]) {
   const by: Record<string, Set<string>> = {};
   for (const e of ents || []) if (e.organization_id) (by[e.organization_id] ||= new Set()).add(e.participant_id);

@@ -135,7 +135,7 @@ Deno.test('seatsUsedByOrg يعد ما بعد الألف صف الأولى', asyn
   } finally { f.restore(); }
 });
 
-// دوال المقعد الواحد (20261212120000): غيابها وحده يعيد العدّ إلى الإعفاءات، وأي خطأ آخر يُرمى ولا يُبتلع (المراجعة المستقلة 2026-12-12)
+// دوال المقعد الواحد (20261212140000): غيابها وحده يعيد العدّ إلى الإعفاءات، وأي خطأ آخر يُرمى ولا يُبتلع (المراجعة المستقلة 2026-12-12)
 Deno.test('seatsUsed: غياب الدالة يعود إلى العدّ السابق، وخطؤها الحقيقي يُرمى', async () => {
   const ents = [{ participant_id: 'p1', organization_id: 'o1', source: 'sponsor', revoked_at: null, item: 'program' }];
   const route = (table: string) => (table === 'entitlements' ? { data: ents, error: null } : { data: [], error: null });
