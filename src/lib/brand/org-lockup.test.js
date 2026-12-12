@@ -1,7 +1,7 @@
 // فخامة اسم الجهة وشعارها: تصنيف الأبعاد، كشف الشعار الفاتح، العلامة المشتركة، وحواجز الفراغ
 import { describe, it, expect } from 'vitest';
 import { aspectClass, logoDims, logoClass, isLightLogo, svgIsLight, logoIsLight } from './logo.js';
-import { documentHtml } from './doc.js';
+import { documentHtml, lockup, LEADERS } from './doc.js';
 import { certificateHtml } from './certificate.js';
 import { readFileSync } from 'node:fs';
 
@@ -51,11 +51,20 @@ describe('كشف الشعار الفاتح', () => {
 const meta = (brand) => ({ kind: 'ORG', title: 'عنوان', rows: [['الحالة', 'مسودة']], brand });
 describe('العلامة المشتركة على الغلاف', () => {
   const h = documentHtml(meta({ name: 'هيئة التطوير', logo: png(400, 100) }), '<p>x</p>');
-  it('شعار الجهة أولًا ثم فاصل ذهبي ثم علامة المنصة', () => {
-    const top = h.match(/<div class="top">([\s\S]*?)<\/div><\/div>/)[1];
-    const i = [top.indexOf('class="org'), top.indexOf('class="dv"'), top.indexOf('class="by"')];
+  // تصور مقاس التسليم 2026-12-12: رأس الغلاف رمز القادة وحده، وشعار الجهة في .cv-org، وMilestone شعار خلفي خافت، بلا «بإعداد»؛
+  // وعلامة صفحة الاعتماد (lockup): القادة ثم الجهة ثم فاصل ذهبي ثم Milestone
+  it('الغلاف: رمز القادة وحده في الرأس، والجهة في .cv-org، وMilestone خلفية؛ والاعتماد: القادة ثم الجهة ثم فاصل ثم المنصة', () => {
+    const mast = h.slice(h.indexOf('<header class="mast co">'), h.indexOf('</header>'));
+    expect(mast).toContain(`<div class="top"><div class="ld">${LEADERS}</div></div>`);
+    expect(mast).toMatch(/<div class="cv-org"><[a-z]+ class="org plate w"/);
+    expect(mast).toContain(`<div class="mi-bg" aria-hidden="true">`);
+    expect(mast).not.toContain('class="dv"');
+    expect(mast).not.toContain('بإعداد');
+    const lk = lockup({ name: 'هيئة التطوير', logo: png(400, 100) });
+    const i = [lk.indexOf('class="ld"'), lk.indexOf('class="org'), lk.indexOf('class="dv"'), lk.indexOf('class="by"')];
     expect(i.every((n) => n >= 0)).toBe(true);
     expect(i).toEqual([...i].sort((a, b) => a - b));
+    expect(lk).not.toContain('بإعداد');
     expect(h).toContain('class="org plate w"');
   });
   it('مقاسات الفئات بلا حد أدنى للعرض', () => {
@@ -84,9 +93,10 @@ describe('العلامة المشتركة على الغلاف', () => {
     expect(lt).toContain('class="org plate s light"');
     expect(rule(lt, '.mast.co .org.plate.light')).toMatch(/background-color: #0B272F/i);
   });
-  it('بلا شعار: الاسم 12pt بوزن 500 داخل العلامة نفسها', () => {
+  it('بلا شعار: لا .cv-org في الغلاف، والاسم 12pt بوزن 500 داخل علامة الاعتماد نفسها', () => {
     const n = documentHtml(meta({ name: 'هيئة التطوير' }), '');
-    expect(n).toMatch(/<div class="top"><div class="org"><span class="nm">هيئة التطوير<\/span><\/div><i class="dv"><\/i><div class="by">/);
+    expect(n).not.toContain('class="cv-org"');
+    expect(lockup({ name: 'هيئة التطوير' })).toMatch(/<div class="org"><span class="nm">هيئة التطوير<\/span><\/div><i class="dv"><\/i><div class="by">/);
     expect(rule(n, '.mast.co .org .nm')).toMatch(/font-size: 12pt/);
     expect(rule(n, '.mast.co .org .nm')).toMatch(/font-weight: 500/);
   });
@@ -97,11 +107,14 @@ describe('العلامة المشتركة على الغلاف', () => {
     expect(head).toContain('class="ph-mi"');
     expect(head).toMatch(/#pdf-head \.ph-mi svg\{height:4mm/);
   });
-  it('ترويسة الصفحات: الشعار الفاتح على رقعة جرافيتية فلا يضيع على الأبيض', () => {
+  // تصور مقاس التسليم 2026-12-12: لا شعار جهة في ترويسة الصفحات المرسومة، فاتحًا كان أو داكنًا؛ رمز القادة يمينًا وMilestone يسارًا
+  it('ترويسة الصفحات: رمز القادة يمينًا وMilestone يسارًا، بلا شعار الجهة', () => {
     const p = documentHtml(meta({ name: 'ج', logo: svg('<svg viewBox="0 0 100 100"><path fill="#fff"/></svg>') }), '', { pdf: true });
-    const head = p.slice(p.indexOf('id="pdf-head"'));
-    expect(head).toContain('<span class="ph-logo light"');
-    expect(head).toMatch(/#pdf-head \.ph-logo\.light\{background:#0B272F;padding:1mm 1\.5mm/i);
+    const head = p.slice(p.indexOf('id="pdf-head"'), p.indexOf('</div><style>', p.indexOf('id="pdf-head"')));
+    expect(head).toContain(`<span class="ph-ld" style="display:flex;align-items:center">${LEADERS}</span>`);
+    expect(head.indexOf('class="ph-ld"')).toBeLessThan(head.indexOf('class="ph-mi"'));
+    expect(head).not.toMatch(/class="ph-(logo|org)/);
+    expect(head).not.toContain('<img');
   });
   it('علامة المنصة في الطرف المقابل: الهامش التلقائي فيزيائي، فاتجاهها ltr يقلب الهامش المنطقي إلى اليسار فتلتصق بالجهة', () => {
     const p = documentHtml(meta({ name: 'ج', logo: png(400, 100) }), '', { pdf: true });
@@ -133,9 +146,10 @@ describe('الشهادة', () => {
 });
 
 describe('حواجز الفراغ', () => {
-  it('عتبة قبول الكسر 0.45 وحاجز الفاتحة 40 مم، وعلامة مشتركة 12 مم في الاعتماد', () => {
+  // كل باب يبدأ صفحة جديدة، فالعتبة 0.7 تملأ الصفحة قبل قبول الكسر
+  it('عتبة قبول الكسر 0.7 وحاجز الفاتحة 40 مم، وعلامة مشتركة 12 مم في الاعتماد', () => {
     const pdf = readFileSync('src/lib/brand/pdf.js', 'utf8');
-    expect(pdf).toMatch(/room \* 0\.45/); expect(pdf).not.toMatch(/room \* 0\.3\b/);
+    expect(pdf).toMatch(/room \* 0\.7\b/); expect(pdf).not.toMatch(/room \* 0\.(3|45)\b/);
     const inst = readFileSync('src/lib/brand/institutional.js', 'utf8');
     expect(inst).toMatch(/\.in-keep \{[^}]*height: 40mm; margin-bottom: -40mm/);
     expect(inst).toMatch(/\.in-lock[^{]*\{[^}]*height: 12mm/);

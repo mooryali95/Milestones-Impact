@@ -1,17 +1,17 @@
-// حجم الوثيقة المؤسسية بشكلها: «حالة العمل» للمسار الاحترافي 18 إلى 25 صفحة، و«ميثاق المبادرة» 8 إلى 12 (document-forms.js).
-// القياس الفعلي بالمتصفح (buildPdf في src/lib/brand/pdf.js، chromium، 2026-11-25) على الأمثلة المحلولة الثلاثة:
-//   M3I3L3 وM2I3L3 (حالة العمل): 19 صفحة لكل مثال؛ M2I2L2 (الميثاق): 10؛ M1I1L1 (البطاقة): 5.
-// هنا تقدير مكافئ بلا متصفح، معايَر على ذلك القياس: صفحتا الغلاف والقرار وصفحة الاعتماد وفواصل الأبواب (نحو 4.5)،
-// ثم صفحة لكل نحو 1311 حرفًا من نص الأبواب. يحرس أن يبقى الشكلان في مداهما حين يتغير القالب أو الأمثلة.
+// حجم الوثيقة المؤسسية بشكلها بمقاس التسليم: «حالة العمل» 24 إلى 31 صفحة، و«ميثاق المبادرة» 14 إلى 19 (document-forms.js).
+// القياس الفعلي بمسار الطباعة المتجهي (مقاس التسليم 25 × 20.05 عرضيًا، chromium، 2026-12-12):
+//   M3I3L3 وM2I3L3 (حالة العمل): 26 صفحة؛ M2I2L2 (الميثاق): 16؛ M1I1L1 (البطاقة): 6.
+// هنا تقدير مكافئ بلا متصفح، معايَر على ذلك القياس: الغلافان وصفحة القرار والاعتماد وافتتاحيات الأبواب (نحو 9.2)،
+// ثم صفحة لكل نحو 1180 حرفًا من نص الأبواب. يحرس أن يبقى الشكلان في مداهما حين يتغير القالب أو الأمثلة.
 import { describe, expect, it } from 'vitest';
 import { institutionalReport } from '../../src/lib/brand/institutional.js';
 import { EXAMPLES } from '../../supabase/content/initiative-guide/v1/examples.js';
 import { trackManifest } from '../../supabase/functions/leaders-api/track-manifest.js';
 import { exampleDoc } from './guide.js';
 
-const MEASURED = { M3I3L3: 19, M2I3L3: 19, M2I2L2: 10 };
+const MEASURED = { M3I3L3: 26, M2I3L3: 26, M2I2L2: 16 };
 const textOf = (body) => body.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').length;
-const estimate = (body) => 4.5 + textOf(body) / 1311;
+const estimate = (body) => 9.2 + textOf(body) / 1180;
 const build = (track, ex) => { const d = exampleDoc(ex); d.meta.track_key = track; return institutionalReport(d); };
 
 describe('عدد صفحات الوثيقة المؤسسية بشكلها', () => {

@@ -17,6 +17,7 @@ const today = new Date();
 const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 const NAME = FULL.meta.initiative.replace(/\s+/g, '-');
 
+// مدى الصفحات بمقاس التسليم 25 × 20.05 العرضي (2026-12-12): ملف العمل الكامل نحو 44 إلى 46 صفحة في CI، والوثيقة المؤسسية حتى 31
 const pagesOf = (buf) => (buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
 
 // النسخة المؤسسية تُسمّى باسم شكلها (document-forms.js): الوثيقة بلا doc_form تأخذ الشكل الكامل «حالة العمل»
@@ -88,8 +89,8 @@ test('المشارك: «تحميل PDF» مباشرة يعطي ملف العمل
   const dl = page.waitForEvent('download', { timeout: 150000 });
   // زر لكل نسخة (قرار المالك 2026-11-25): «تحميل ملف العمل PDF» و«تحميل <اسم الشكل> PDF»، والنافذة باسم الشكل
   await page.getByRole('button', { name: 'تحميل ملف العمل PDF' }).click();
-  await check(await dl, 'participant-working', { kind: 'working', min: 12, max: 40 });
-  await check(await fromWindow(page, () => page.getByRole('button', { name: 'الوثيقة المؤسسية', exact: true }).click()), 'participant-institutional', { kind: 'institutional', min: 6, max: 30 });
+  await check(await dl, 'participant-working', { kind: 'working', min: 12, max: 56 });
+  await check(await fromWindow(page, () => page.getByRole('button', { name: 'الوثيقة المؤسسية', exact: true }).click()), 'participant-institutional', { kind: 'institutional', min: 6, max: 36 });
 });
 
 test('المشارك: الوثيقة المؤسسية محجوبة برسالة ما ينقص حين لم تكتمل، ولا نافذة ولا ملف', async ({ page }) => {
@@ -119,13 +120,13 @@ test('الخبير (مستشار الدفعة): وثيقة القارئ من م�
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), T);
   await page.goto(`${LEADERS}x`);
   await page.getByRole('region', { name: /مشاركوك/ }).getByRole('button', { name: 'افتح الملف' }).click();
-  await check(await fromWindow(page, () => page.getByRole('button', { name: 'اقرأ وثيقة المبادرة ↗' }).click()), 'expert', { kind: 'institutional', min: 6, max: 30 });
+  await check(await fromWindow(page, () => page.getByRole('button', { name: 'اقرأ وثيقة المبادرة ↗' }).click()), 'expert', { kind: 'institutional', min: 6, max: 36 });
 });
 
 test('الراعي: الوثيقة من رابط التأييد', async ({ page }) => {
   await route(page, /functions\/v1\/leaders-api/, { 'sponsor.get': { success: true, done: false, sponsor: 'م. خالد', doc: FULL } });
   await page.goto(`${LEADERS}sponsor?t=${T}`);
-  await check(await fromWindow(page, () => page.getByRole('button', { name: 'اقرأ الوثيقة كاملة' }).click()), 'sponsor', { kind: 'institutional', min: 6, max: 30 });
+  await check(await fromWindow(page, () => page.getByRole('button', { name: 'اقرأ الوثيقة كاملة' }).click()), 'sponsor', { kind: 'institutional', min: 6, max: 36 });
 });
 
 test('منسق الجهة: الوثيقة المؤسسية من محفظة المبادرات', async ({ page }) => {
@@ -140,7 +141,7 @@ test('منسق الجهة: الوثيقة المؤسسية من محفظة ال�
   });
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_coord_session', t), T);
   await page.goto(`${LEADERS}org`);
-  await check(await fromWindow(page, () => page.getByRole('button', { name: `الوثيقة: ${FULL.meta.initiative}`, exact: true }).click()), 'org', { kind: 'institutional', min: 6, max: 30 });
+  await check(await fromWindow(page, () => page.getByRole('button', { name: `الوثيقة: ${FULL.meta.initiative}`, exact: true }).click()), 'org', { kind: 'institutional', min: 6, max: 36 });
 });
 
 test('رابط المشاركة: «تحميل PDF» في الصفحة نفسها', async ({ page }) => {
@@ -148,7 +149,7 @@ test('رابط المشاركة: «تحميل PDF» في الصفحة نفسها
   await page.goto(`${LEADERS}i?t=${T}`);
   const dl = page.waitForEvent('download', { timeout: 150000 });
   await page.getByRole('button', { name: 'تحميل PDF' }).click();
-  await check(await dl, 'shared', { kind: 'institutional', min: 6, max: 30 });
+  await check(await dl, 'shared', { kind: 'institutional', min: 6, max: 36 });
 });
 
 async function admin(page, doc) {
@@ -167,8 +168,8 @@ test('الإدارة: ملف العمل الكامل والوثيقة المؤس
   await admin(page, FULL);
   // أدوات التنزيل في قائمة واحدة «تنزيل ▾» في رأس الصفحة
   await page.getByTestId('cps-download').locator('summary').click();
-  await check(await fromWindow(page, () => page.getByRole('button', { name: 'ملف العمل الكامل' }).click()), 'admin-working', { kind: 'working', min: 12, max: 40 });
-  await check(await fromWindow(page, () => page.getByRole('button', { name: 'الوثيقة المؤسسية' }).click()), 'admin-institutional', { kind: 'institutional', min: 6, max: 30 });
+  await check(await fromWindow(page, () => page.getByRole('button', { name: 'ملف العمل الكامل' }).click()), 'admin-working', { kind: 'working', min: 12, max: 56 });
+  await check(await fromWindow(page, () => page.getByRole('button', { name: 'الوثيقة المؤسسية' }).click()), 'admin-institutional', { kind: 'institutional', min: 6, max: 36 });
 });
 
 test('الإدارة: الوثيقة المؤسسية محجوبة بقائمة ما ينقص حين لم تكتمل', async ({ page }) => {

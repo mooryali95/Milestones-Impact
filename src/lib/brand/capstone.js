@@ -88,7 +88,7 @@ export const STYLE = `<style>
 .tbl th { white-space: normal; line-height: 1.5; vertical-align: bottom; }
 .tbl td { overflow-wrap: break-word; }
 /* صفحات تبدأ من أعلى الورقة: الفهرس، والميثاق، ومسوّغات المبادرة، وخطة الانطلاق، وأول الفصول، والملاحق. قاعدة واحدة تحكم الطباعة وملف PDF (pdf.js) */
-.cp-np + .sec { break-before: page; }
+.cp-np + .sec { break-before: page; margin-top: 0; }
 /* نسخة الإرسال (ضبط الفراغات 2026-11-27): الميثاق والمسوّغات وخطة الانطلاق تكمل في الصفحة نفسها إن بقي منها نحو ثلثها
    (حاجز SOFT_KEEP_MM غير مرئي يمنع بدء الباب في أسفل صفحة)، ولا تُفرض لها صفحة جديدة */
 .cp-keep { display: block; height: ${SOFT_KEEP_MM}mm; margin-bottom: -${SOFT_KEEP_MM}mm; break-inside: avoid; visibility: hidden; }
