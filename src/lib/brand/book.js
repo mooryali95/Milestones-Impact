@@ -59,8 +59,15 @@ export function parseMd(md) {
 }
 
 // للقراءة على اللوحة (Handbook.jsx): الرسم يُبسَّط إلى عنوان وبنود نصية
+// والمقارنة جدول: سطرها الأول رؤوس الأعمدة، فكل صف يُقرأ «البند: العمود: القيمة · …» ولا تضيع الرؤوس كما كانت تضيع
+const compareRows = (lines) => {
+  const [head, ...rows] = lines.map(cells);
+  if (!rows.length || !head.length) return lines.map((t) => ({ type: 'li', marker: '◆', text: t.replace(/\s*\|\s*/g, ' · ') }));
+  return rows.map((r) => ({ type: 'li', marker: '◆', text: `**${r[0]}**: ${r.slice(1).map((x, i) => (head[i] ? `${head[i]}: ${x}` : x)).join(' · ')}` }));
+};
 export const readingBlocks = (md) => parseMd(md).flatMap((b) => (b.type !== 'fig' ? [b]
-  : [...(b.title ? [{ type: 'h3', text: b.title }] : []), ...b.lines.map((t) => ({ type: 'li', marker: '◆', text: t.replace(/\s*\|\s*/g, ' · ') }))]));
+  : [...(b.title ? [{ type: 'h3', text: b.title }] : []), ...(b.kind === 'compare' ? compareRows(b.lines)
+    : b.lines.map((t) => ({ type: 'li', marker: '◆', text: t.replace(/\s*\|\s*/g, ' · ') })))]));
 
 // **غامق** إلى وزن متوسط (الهوية بلا خط عريض)، بعد الترميز
 const inline = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');

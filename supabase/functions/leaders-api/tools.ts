@@ -8,7 +8,7 @@ import { approvedLevels } from './participant.ts';
 import { visibilityOfParticipant } from './visibility.ts';
 
 type Body = Record<string, any>;
-import { latestPublished, publishedCount, TOOL_ID_RE, TOOL_VIA, toolView, TOOLS_NONE_PUBLISHED_AR, VIA_KEY } from './tools.js';
+import { latestPublished, publishedCount, TOOL_ID_RE, TOOL_VIA, toolsIndexOf, toolView, TOOLS_NONE_PUBLISHED_AR, VIA_KEY } from './tools.js';
 
 const NOT_YOURS = 'هذه الأداة غير متاحة لك الآن.';
 
@@ -25,6 +25,17 @@ export async function toolsGet(p: any, b: Body) {
   const tool = toolView(row, levels, p.work_scope || null);
   if (!tool) throw new Fail(NOT_YOURS, 404, 'not_yours');
   return { success: true, tool, watermark: `${p.full_name} · ${p.email}` };
+}
+
+// فهرس ما يراه المشارك من الأدوات، بلا متن (T3): به يظهر زر «التفصيل في الكتاب» في الحقل. العلم المطفأ يُجاب بقائمة فارغة
+// (features.js SOFT)، ومفتاح الحقل المحجوب كذلك، فلا زر يقود إلى رفض
+export async function toolsIndex(p: any) {
+  const vis = await visibilityOfParticipant(p.id).catch(() => null);
+  if (!vis || vis.par_tools_field !== true) return { success: true, tools: [] };
+  const { data, error } = await db.from('tool_pages').select('tool_id, version, meta, published').eq('published', true);
+  if (error) return { success: true, tools: [] };
+  const levels = await approvedLevels(p);
+  return { success: true, tools: toolsIndexOf(data || [], levels, p.work_scope || null) };
 }
 
 // تفعيل العلم من الإعدادات العامة: يُرفض ما دام عدد الأدوات المنشورة صفرًا (settings.ts adminSave)

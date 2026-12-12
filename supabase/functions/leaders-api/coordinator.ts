@@ -12,7 +12,7 @@ import { rolesOf, wrongDoor } from './doors.ts';
 import {
   allFor, audit, CONFIG, consentNeeded, coordinatorInviteMail, orgJoinUrl, logConsent, mailTopicPolicy, orgAccessMail, coordinatorSignInMail, coordinatorWeeklyMail, db, Fail, hash, mailGuard, must, randomCode, randomToken, reserveCodeAttempt, mailLater, sendMail, sendOrDiscard,
 } from './core.ts';
-import { orgCohort, coordParticipant, coordPermissions, coordSeesAllStates, COORD_TEMPLATES, isEmail, MIN_COHORT, orgVisibility, templateOf, viewerActive, isoWeek, latinDigits, normalizeEmail, normalizePhone } from './logic.js';
+import { inProgram, orgCohort, coordParticipant, coordPermissions, coordSeesAllStates, COORD_TEMPLATES, isEmail, MIN_COHORT, orgVisibility, templateOf, viewerActive, isoWeek, latinDigits, normalizeEmail, normalizePhone } from './logic.js';
 import { contactFor, org as orgPayload, requireWrite } from './admin.ts';
 // لصفوف «المتابعة» في ملف الدفعة (rosterRows): القراءتان نفساهما اللتان في قائمة المشاركين
 import { baselineProgress, lastActiveFor } from './admin.ts';
@@ -26,7 +26,7 @@ import { orgFeedback } from './feedback360.ts';
 import { visibilityOfOrg } from './visibility.ts';
 import { features } from './features.ts';
 import { coordFeedbackShown } from './features.js';
-import { listed } from './counting.ts';
+import { listed, orgVisible } from './counting.ts';
 import { completionTimes } from './cohort-times.ts';
 import { visitFor } from './cohort-visits.ts';
 import { annotateJourney } from './cohort-changes.js';
@@ -681,4 +681,39 @@ export async function orgImpact(_a: Admin, b: Body) {
     coordinatorOf(id),
   ]);
   return { success: true, participants: participants ?? 0, reports: reports ?? 0, coordinator: !!coord };
+}
+
+// ── صفحة المشارك التفصيلية للمشرف (المرحلة 3 من صفحة الجهة، قرار المالك 2026-12-12) ──
+// بإذني «القائمة» و«النشاط» معًا، ولمشارك معدود (listed) من جهته وحدها، ويُسجَّل كل اطلاع. الرحلة من journeyFor نفسها التي يراها
+// المشارك (participantJourneyView صرف): المراحل وحالة كل بند ومواعيده، بلا إجابات ولا ملاحظات ولا ملفات ولا درجات
+const PID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export async function participantDetail(c: any, b: Body) {
+  const perms = coordPermissions(c.permissions, c.template);
+  if (!perms.list || !perms.activity) throw new Fail('تفاصيل المشارك يتيحها فريق البرنامج عند الحاجة', 403, 'no_activity');
+  const pid = String(b.participant_id || '');
+  if (!PID_RE.test(pid)) throw new Fail('مشارك غير معروف', 400);
+  const { data } = await orgVisible(db.from('participants').select('*').eq('id', pid).eq('organization_id', c.organization_id));
+  const p = (data || [])[0];
+  if (!p) throw new Fail('هذا المشارك ليس من جهتك', 403);
+  const j: any = await journeyFor(p, { lite: true });
+  await audit('coordinator', c.email, 'coordinator.participant-view', 'participants', p.id);
+  return { success: true, participant: participantJourneyView(p, j) };
+}
+/** ما يراه المشرف من رحلة مشارك: صرف بلا قراءة، والحقول بقائمة صريحة فلا يتسرب حقل جديد من الرحلة */
+export function participantJourneyView(p: any, j: any) {
+  const stages = (j?.journey || []).filter((s: any) => s.lane !== 'service').map((s: any) => ({
+    key: s.key, title: s.title_ar || s.title || '', status: s.status || null, lane: s.lane || null,
+    done: Number(s.done) || 0, total: Number(s.total) || 0,
+    window: s.window ? { from: s.window.from ?? null, to: s.window.to ?? null } : null,
+    // optional-exempt: عرض وسم «اختياري» من حقل الرحلة المحسوب في buildJourney (itemOptional)، لا عدّ ولا نسبة
+    items: (s.items || []).map((r: any) => ({ title: r.title_ar || r.title || '', status: r.status || null, required: !!r.required, completed_at: r.completed_at || null })),
+  }));
+  const ms = j?.milestone_summary || null;
+  return {
+    id: p.id, full_name: p.full_name, job_title: p.job_title || null, last_login_at: p.last_login_at || null,
+    progress: Number.isFinite(j?.progress) ? j.progress : 0, status: p.status || null,
+    // من خرج من البرنامج لا مرحلة له، كصف القائمة (coordParticipant): تُعرض حالته لا «المرحلة الحالية»
+    stage: inProgram(p.status) ? stageNow(j?.journey || []).stage || null : null,
+    stages, milestones: ms ? { done: ms.done ?? null, total: ms.total ?? null, late: ms.late ?? null } : null,
+  };
 }

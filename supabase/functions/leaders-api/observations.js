@@ -58,6 +58,8 @@ export function flagsOf(f, now = Date.now()) {
 // تسمية أفعال سجل التدقيق كما تُقرأ في الخط الزمني. ما لا تسمية له يظهر برمزه حتى يُسمّى
 export const AUDIT_AR = {
   'mail.unsubscribe': 'أوقف فئة من بريده بنقرة',
+  // صفحة المشارك التفصيلية لمشرف الجهة (المرحلة 3 من صفحة الجهة)
+  'coordinator.participant-view': 'اطّلع مشرف جهته على رحلته',
   'participant.edit': 'عُدّلت بياناته', 'participant.status': 'تغيّرت حالته', 'participant.merge': 'دُمج معه حساب مكرر', 'participant.merge-backup': 'نسخة احتياطية قبل دمج مكرر', 'participant.merge-failed': 'تعذّر إكمال دمج مكرر', 'participant.unmerge': 'أُعيد حسابه المدموج فرُفع عنه الدمج', 'participant.not-duplicate': 'سُجّل أنه ليس مكررًا', 'participant.remind': 'ذُكِّر بإكمال التسجيل', 'participant.org': 'تغيّرت جهته',
   'participant.export': 'حمّل نسخة بياناته', 'participant.consent': 'وافق على سياسة الخصوصية', 'participant.erase-request': 'طلب حذف بياناته',
   'participant.erase-cancel': 'سحب طلب حذف بياناته', 'participant.name-confirm': 'أكّد اسمه للشهادة',
