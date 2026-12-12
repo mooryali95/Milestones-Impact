@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261212150000_page_views_close_anon_insert
+-- as-of migration: 20261212130000_leaders_tool_pages
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2756,6 +2756,22 @@ create table if not exists leaders.sus_responses (
   constraint sus_responses_role_subject_id_key UNIQUE (role, subject_id)
 );
 
+create table if not exists leaders.tool_pages (
+  tool_id text not null,
+  version integer not null,
+  meta jsonb not null,
+  body text not null,
+  checksum text not null,
+  published boolean default false not null,
+  loaded_at timestamp with time zone default now() not null,
+  constraint tool_pages_body_check CHECK (((char_length(body) >= 1) AND (char_length(body) <= 200000))),
+  constraint tool_pages_checksum_check CHECK ((checksum ~ '^[0-9a-f]{64}$'::text)),
+  constraint tool_pages_meta_check CHECK ((jsonb_typeof(meta) = 'object'::text)),
+  constraint tool_pages_tool_id_check CHECK ((tool_id ~ '^[MIL]-T-[a-z][a-z0-9-]*$'::text)),
+  constraint tool_pages_version_check CHECK ((version >= 1)),
+  constraint tool_pages_pkey PRIMARY KEY (tool_id, version)
+);
+
 create table if not exists leaders.track_profiles (
   key text not null,
   priority_dimension text not null,
@@ -5216,6 +5232,8 @@ alter table leaders.stage_requirements enable row level security;
 
 alter table leaders.sus_responses enable row level security;
 
+alter table leaders.tool_pages enable row level security;
+
 alter table leaders.track_profiles enable row level security;
 
 alter table leaders.tracks enable row level security;
@@ -6788,6 +6806,15 @@ begin
     select o.name into new.organization_name from leaders.organizations o where o.id = new.organization_id;
   end if;
   return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.tool_pages_frozen()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+begin
+  raise exception 'نسخ صفحات الأدوات لا تُعدَّل ولا تُحذف: أدرج نسخة جديدة' using errcode = '42501';
 end $function$
 ;
 
@@ -8490,6 +8517,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  create policy "anon can insert page views" on public.page_views as PERMISSIVE for INSERT to anon with check (((char_length(site) <= 40) AND (char_length(path) <= 512) AND (COALESCE(char_length(title), 0) <= 300) AND (COALESCE(char_length(referrer), 0) <= 512) AND (char_length(visit_id) <= 64)));
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   create policy planner_heartbeat_read on public.planner_heartbeat as PERMISSIVE for SELECT to anon, authenticated using (true);
 exception when duplicate_object then null; end $$;
 
@@ -8693,6 +8724,8 @@ CREATE OR REPLACE TRIGGER program_versions_frozen BEFORE UPDATE ON leaders.progr
 CREATE OR REPLACE TRIGGER questions_provenance BEFORE INSERT OR UPDATE ON leaders.questions FOR EACH ROW EXECUTE FUNCTION leaders.content_provenance();
 
 CREATE OR REPLACE TRIGGER stage_requirements_provenance BEFORE INSERT OR UPDATE ON leaders.stage_requirements FOR EACH ROW EXECUTE FUNCTION leaders.content_provenance();
+
+CREATE OR REPLACE TRIGGER tool_pages_frozen BEFORE DELETE OR UPDATE ON leaders.tool_pages FOR EACH ROW EXECUTE FUNCTION leaders.tool_pages_frozen();
 
 CREATE OR REPLACE TRIGGER track_profiles_touch BEFORE UPDATE ON leaders.track_profiles FOR EACH ROW EXECUTE FUNCTION leaders.touch_updated_at();
 
@@ -8929,6 +8962,9 @@ grant execute on function leaders.sync_org_name_to_participants() to public, ano
 
 revoke all on function leaders.sync_participant_org_name() from public, anon, authenticated, service_role;
 grant execute on function leaders.sync_participant_org_name() to public, anon, authenticated, service_role;
+
+revoke all on function leaders.tool_pages_frozen() from public, anon, authenticated, service_role;
+grant execute on function leaders.tool_pages_frozen() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.touch_updated_at() from public, anon, authenticated, service_role;
 
@@ -9557,6 +9593,9 @@ grant select, insert, update, delete, truncate, references, trigger on table lea
 revoke all on table leaders.sus_responses from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.sus_responses to service_role;
 
+revoke all on table leaders.tool_pages from public, anon, authenticated, service_role;
+grant select, insert, update, delete, references, trigger on table leaders.tool_pages to service_role;
+
 revoke all on table leaders.track_profiles from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.track_profiles to service_role;
 
@@ -9654,6 +9693,7 @@ grant select, insert, update, delete, truncate, references, trigger on table pub
 
 revoke all on table public.page_views from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table public.page_views to service_role;
+grant insert (site, path, title, referrer, visit_id, device, lang) on table public.page_views to anon;
 
 revoke all on table public.page_views_edge_budget from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table public.page_views_edge_budget to service_role;

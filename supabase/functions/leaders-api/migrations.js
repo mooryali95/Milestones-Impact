@@ -283,6 +283,7 @@ export const MIGRATIONS = [
   '20261211100000_leaders_sponsor_exception_seat_lock',
   '20261212100000_leaders_fix_taklifa_typo',
   '20261212110000_leaders_deliverables_required',
+  '20261212130000_leaders_tool_pages',
   '20261212150000_page_views_close_anon_insert',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
@@ -472,5 +473,6 @@ export const MIGRATION_GATES = {
   '20261211100000_leaders_sponsor_exception_seat_lock': ["tolerant", "الشفرة تستدعي الدالة الجديدة وحدها، وإن غابت عادت إلى المسار السابق (حجز الطلب ثم pin_sponsor_exception) كما هو"],
   '20261212100000_leaders_fix_taklifa_typo': ["tolerant", "محتوى فقط: استبدال نصي في صفوف قائمة، والدوال تقرأ النص كما هو قبل الترحيل وبعده."],
   '20261212110000_leaders_deliverables_required': ["tolerant", "محتوى نماذج فقط: تُرفع خاصية deepen_after عن حقل قائم وتُعدَّل أعمدته وتلميحه للتأسيسي، والدوال تقرأ الحقول كما هي قبله وبعده"],
+  '20261212130000_leaders_tool_pages': ["tolerant", "الفعل tools.get خلف features.tools المطفأ، وتفعيله يُرفض ما لم توجد أداة منشورة في هذا الجدول"],
   '20261212150000_page_views_close_anon_insert': ["tolerant", "الكود لا يعتمد على إدراج anon بعد أن صار analytics.js يرسل إلى الجامع وحده، والنسخ القديمة المخبأة في المتصفحات يُرفض إدراجها فتسقط صامتة"],
 };
