@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261212150000_page_views_close_anon_insert
+-- as-of migration: 20261212160000_leaders_platform_promotion
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -810,8 +810,9 @@ create table if not exists leaders.cohort_placements (
   reason text,
   actor text,
   created_at timestamp with time zone default now() not null,
-  constraint cohort_placements_outcome_check CHECK ((outcome = ANY (ARRAY['placed'::text, 'overflow'::text]))),
-  constraint cohort_placements_reason_check CHECK (((reason IS NULL) OR (reason = ANY (ARRAY['full'::text, 'closed'::text, 'no_intake'::text])))),
+  from_cohort_id uuid,
+  constraint cohort_placements_outcome_check CHECK ((outcome = ANY (ARRAY['placed'::text, 'overflow'::text, 'moved'::text]))),
+  constraint cohort_placements_reason_check CHECK (((reason IS NULL) OR (reason = ANY (ARRAY['full'::text, 'closed'::text, 'no_intake'::text, 'program_differs'::text])))),
   constraint cohort_placements_source_check CHECK ((source = ANY (ARRAY['link'::text, 'code'::text, 'platform'::text, 'manual'::text]))),
   constraint cohort_placements_pkey PRIMARY KEY (id)
 );
@@ -3696,6 +3697,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.cohort_placements add constraint cohort_placements_from_cohort_id_fkey FOREIGN KEY (from_cohort_id) REFERENCES leaders.cohorts(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.cohort_placements add constraint cohort_placements_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES leaders.organizations(id) ON DELETE SET NULL;
 exception when duplicate_object then null; end $$;
 
@@ -5587,7 +5592,6 @@ AS $function$
 declare
   o record;
   req record;
-  used int;
   has_seat boolean;
 begin
   if p_kind is null or p_kind not in ('after', 'before', 'over_seats') then raise exception 'exception_kind: نوع الاستثناء غير معروف'; end if;
@@ -5598,14 +5602,9 @@ begin
   if o.id is null or o.status <> 'active' then return 'inactive'; end if;
   if exists (select 1 from leaders.participants where id = p_participant and status in ('withdrawn', 'suspended')) then return 'out'; end if;
   has_seat := exists (select 1 from leaders.entitlements where participant_id = p_participant and organization_id = p_org and source = 'sponsor' and revoked_at is null);
-  if not has_seat and o.seats is not null then
-    select count(distinct participant_id) into used from leaders.entitlements
-     where organization_id = p_org and source = 'sponsor' and revoked_at is null;
-    if used >= o.seats then return 'full'; end if;
-  end if;
+  if not has_seat and not leaders.org_seat_room(p_org, p_participant) then return 'full'; end if;
   update leaders.sponsor_requests set status = 'approved', organization_id = p_org, decided_by = p_by, decided_at = coalesce(p_decided_at, now())
    where id = p_request and status = 'pending';
-  -- إعفاء حي نصفه يُكمَل البند الغائب كما في pin_sponsor_exception
   insert into leaders.entitlements (participant_id, item, source, organization_id, granted_by, note, value_cents, currency, exception_kind, exception_reason, exception_by)
     select p_participant, i, 'sponsor', p_org, 'sponsor', p_note, case when i = 'program' then p_program_value else 0 end, p_currency, p_kind, left(p_reason, 300), p_by
       from unnest(array['assessment', 'program']) as i
@@ -5736,6 +5735,25 @@ begin
   if (to_jsonb(new) - 'participant_id') = (to_jsonb(old) - 'participant_id') then return new; end if;
   raise exception 'certificate_decision_log: السجل يُضاف إليه ولا يُعدَّل' using errcode = '55000';
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.cohort_has_room(p_cohort uuid, p_participant uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'leaders', 'public'
+AS $function$
+declare
+  c record; n integer;
+begin
+  select organization_id, capacity into c from leaders.cohorts where id = p_cohort;
+  if not found then return false; end if;
+  if c.organization_id is not null then return leaders.org_seat_room(c.organization_id, p_participant); end if;
+  if c.capacity is null then return true; end if;
+  select count(*) into n from leaders.enrollments e where e.cohort_id = p_cohort and e.status <> 'withdrawn';
+  return n < c.capacity;
+end;
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION leaders.cohort_release_pinned()
@@ -6096,6 +6114,16 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION leaders.holds_seat(p_org uuid, p_participant uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'leaders', 'public'
+AS $function$
+  select exists (select 1 from leaders.org_seat_holders(p_org) h where h.participant_id = p_participant)
+$function$
+;
+
 CREATE OR REPLACE FUNCTION leaders.instrument_reliability(p_instrument uuid)
  RETURNS TABLE(dimension text, n integer, k integer, alpha numeric, sd numeric)
  LANGUAGE sql
@@ -6152,6 +6180,21 @@ begin
   end if;
   return new;
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.lock_cohort_seat(p_cohort uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO 'leaders', 'public'
+AS $function$
+declare
+  o uuid;
+begin
+  select organization_id into o from leaders.cohorts where id = p_cohort;
+  if o is not null then perform 1 from leaders.organizations where id = o for no key update; end if;
+  perform 1 from leaders.cohorts where id = p_cohort for no key update;
+end;
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION leaders.merge_epoch(t text)
@@ -6518,6 +6561,84 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION leaders.org_seat_holders(p_org uuid)
+ RETURNS TABLE(participant_id uuid)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'leaders', 'public'
+AS $function$
+  select x.pid from (
+    select e.participant_id as pid from leaders.entitlements e
+     where e.organization_id = p_org and e.source = 'sponsor' and e.revoked_at is null
+    union
+    select n.participant_id from leaders.enrollments n join leaders.cohorts c on c.id = n.cohort_id
+     where c.organization_id = p_org and not c.is_default and c.status <> 'closed' and n.status <> 'withdrawn'
+  ) x join leaders.participants pa on pa.id = x.pid
+  where not pa.is_demo and not pa.is_test and pa.merged_into is null
+$function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.org_seat_room(p_org uuid, p_participant uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'leaders', 'public'
+AS $function$
+declare
+  seats integer;
+begin
+  select o.seats into seats from leaders.organizations o where o.id = p_org;
+  if seats is null then return true; end if;
+  if exists (select 1 from leaders.participants where id = p_participant and is_test) then return true; end if;
+  if leaders.holds_seat(p_org, p_participant) then return true; end if;
+  return leaders.org_seats_used(p_org) < seats;
+end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.org_seats_used(p_org uuid)
+ RETURNS integer
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'leaders', 'public'
+AS $function$
+  select count(*)::int from leaders.org_seat_holders(p_org)
+$function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.org_seats_used_all()
+ RETURNS TABLE(organization_id uuid, used integer)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'leaders', 'public'
+AS $function$
+  select o.id, leaders.org_seats_used(o.id) from leaders.organizations o
+$function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.org_target_cohort(p_org uuid, p_wanted uuid DEFAULT NULL::uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO 'leaders', 'public'
+AS $function$
+declare
+  target uuid;
+begin
+  if p_org is null then return null; end if;
+  if p_wanted is not null then
+    select id into target from leaders.cohorts where id = p_wanted and organization_id = p_org and not is_default;
+  end if;
+  if target is null then
+    select id into target from leaders.cohorts
+     where organization_id = p_org and not is_default and not is_intake and status in ('open', 'running')
+     order by coalesce(starts_on::timestamptz, created_at) desc limit 1;
+  end if;
+  if target is null then target := leaders.ensure_intake_cohort(p_org); end if;
+  return target;
+end;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION leaders.participant_email_make_primary(p_participant uuid, p_email text)
  RETURNS void
  LANGUAGE plpgsql
@@ -6586,7 +6707,6 @@ CREATE OR REPLACE FUNCTION leaders.pin_sponsor_seat(p_participant uuid, p_org uu
 AS $function$
 declare
   o record;
-  used int;
 begin
   select id, seats, contract_starts, contract_ends, status into o from leaders.organizations where id = p_org for update;
   if not found or o.status <> 'active' then return 'inactive'; end if;
@@ -6600,11 +6720,7 @@ begin
   end if;
   if o.contract_starts is not null and current_date < o.contract_starts then return 'before'; end if;
   if o.contract_ends is not null and current_date > o.contract_ends then return 'after'; end if;
-  if o.seats is not null then
-    select count(distinct participant_id) into used from leaders.entitlements
-     where organization_id = p_org and source = 'sponsor' and revoked_at is null;
-    if used >= o.seats then return 'full'; end if;
-  end if;
+  if not leaders.org_seat_room(p_org, p_participant) then return 'full'; end if;
   insert into leaders.entitlements (participant_id, item, source, organization_id, granted_by, note, value_cents, currency)
     select p_participant, i, 'sponsor', p_org, 'sponsor', p_note, case when i = 'program' then p_program_value else 0 end, p_currency
       from unnest(array['assessment', 'program']) as i
@@ -6620,7 +6736,7 @@ CREATE OR REPLACE FUNCTION leaders.place_participant(p_participant uuid, p_sourc
 AS $function$
 #variable_conflict use_column
 declare
-  p record; w record; target uuid; got uuid; n integer; res text := 'placed'; why text;
+  p record; w record; target uuid; got uuid; res text := 'placed'; why text;
 begin
   if p_source not in ('link', 'code', 'platform', 'manual') then
     raise exception 'place_participant: bad source %', p_source using errcode = '22023';
@@ -6630,28 +6746,23 @@ begin
   if p.is_demo then return query select null::uuid, 'demo'::text; return; end if;
   select e.cohort_id into got from leaders.enrollments e where e.participant_id = p_participant and e.status <> 'withdrawn'
    order by e.created_at desc limit 1;
-  if got is not null then return query select got, 'already'::text; return; end if;
+  if got is not null then
+    if p_source in ('code', 'link') then
+      return query select * from leaders.promote_from_platform(p_participant, p_source, p_wanted, p_actor); return;
+    end if;
+    return query select got, 'already'::text; return;
+  end if;
 
-  if p_wanted is not null then
-    select id into target from leaders.cohorts where id = p_wanted and organization_id is not distinct from p.organization_id and not is_default;
-  end if;
-  -- دفعة الجهة الضمنية كما يختارها pickCohort (logic.js): أحدث دفعة مفتوحة أو جارية للجهة، لا المفتوحة العامة ولا الاستقبال.
-  -- فمن كان يمر بها بلا إلحاق يُلحق بها نفسها ولا تتغير رحلته ولا تقاريره. والاستقبال حين لا دفعة جارية للجهة وحده
-  if target is null and p.organization_id is not null then
-    select id into target from leaders.cohorts
-     where organization_id = p.organization_id and not is_default and not is_intake and status in ('open', 'running')
-     order by coalesce(starts_on::timestamptz, created_at) desc limit 1;
-  end if;
-  if target is null and p.organization_id is not null then
-    target := leaders.ensure_intake_cohort(p.organization_id);
+  if p.organization_id is not null then
+    target := leaders.org_target_cohort(p.organization_id, p_wanted);
     if target is null then res := 'overflow'; why := 'no_intake'; end if;
   end if;
   if target is not null then
-    -- قفل صف الدفعة يسلسل الإلحاقات المتزامنة فيها، فالعد بعده يرى ما التزمه من سبقه
-    select id, status, capacity into w from leaders.cohorts where id = target for no key update;
-    select count(*) into n from leaders.enrollments e where e.cohort_id = target and e.status <> 'withdrawn';
+    -- الجهة ثم الدفعة بعد صف المشارك، والمتسع بمقاعد الجهة لدفعة الجهة (cohort_has_room)
+    perform leaders.lock_cohort_seat(target);
+    select id, status into w from leaders.cohorts where id = target;
     if w.status = 'closed' then res := 'overflow'; why := 'closed';
-    elsif w.capacity is not null and n >= w.capacity then res := 'overflow'; why := 'full'; end if;
+    elsif not leaders.cohort_has_room(target, p_participant) then res := 'overflow'; why := 'full'; end if;
   end if;
   if target is null or res = 'overflow' then
     got := leaders.ensure_platform_cohort();
@@ -6682,6 +6793,68 @@ begin
   end if;
   return new;
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.promote_from_platform(p_participant uuid, p_source text, p_wanted uuid DEFAULT NULL::uuid, p_actor text DEFAULT NULL::text)
+ RETURNS TABLE(cohort_id uuid, outcome text)
+ LANGUAGE plpgsql
+ SET search_path TO 'leaders', 'public'
+AS $function$
+#variable_conflict use_column
+declare
+  p record; cur record; w record; target uuid; why text; last record;
+begin
+  if p_source not in ('link', 'code', 'platform', 'manual') then
+    raise exception 'promote_from_platform: bad source %', p_source using errcode = '22023';
+  end if;
+  select id, organization_id, is_demo, is_test, status into p from leaders.participants where id = p_participant for no key update;
+  if not found then return query select null::uuid, 'none'::text; return; end if;
+  if p.is_demo then return query select null::uuid, 'demo'::text; return; end if;
+  select e.id, e.cohort_id, e.status, c.is_default, c.program_id into cur from leaders.enrollments e join leaders.cohorts c on c.id = e.cohort_id
+   where e.participant_id = p_participant and e.status <> 'withdrawn' order by e.created_at desc limit 1;
+  if not found then return query select null::uuid, 'none'::text; return; end if;
+  if not cur.is_default or cur.status not in ('active', 'nominated', 'accepted') or p.organization_id is null or p.is_test
+     or p.status in ('suspended', 'withdrawn') then
+    return query select cur.cohort_id, 'already'::text; return;
+  end if;
+
+  target := leaders.org_target_cohort(p.organization_id, p_wanted);
+  if target is null then
+    why := 'no_intake';
+  else
+    -- الجهة ثم الدفعة بعد صف المشارك: يسلسل الإلحاقات المتزامنة على مقاعد الجهة (كما في place_participant)
+    perform leaders.lock_cohort_seat(target);
+    select id, status, program_id into w from leaders.cohorts where id = target;
+    if w.status = 'closed' then why := 'closed';
+    elsif not leaders.cohort_has_room(target, p_participant) then why := 'full';
+    -- برنامج آخر وله إنجاز: قرار للإدارة لا نقل آلي (البنود لا تُحذف، لكن رحلته تتغير)
+    elsif w.program_id is distinct from cur.program_id
+      and (exists (select 1 from leaders.participant_requirements r where r.participant_id = p_participant)
+           or exists (select 1 from leaders.capstones x where x.participant_id = p_participant)) then why := 'program_differs';
+    end if;
+  end if;
+
+  if why is not null then
+    select organization_id, outcome, reason into last from leaders.cohort_placements
+     where participant_id = p_participant order by created_at desc, id desc limit 1;
+    if not found or last.outcome <> 'overflow' or last.reason is distinct from why or last.organization_id is distinct from p.organization_id then
+      insert into leaders.cohort_placements (participant_id, cohort_id, wanted_cohort_id, organization_id, source, outcome, reason, actor)
+      values (p_participant, cur.cohort_id, coalesce(target, cur.cohort_id), p.organization_id, p_source, 'overflow', why, p_actor);
+    end if;
+    return query select cur.cohort_id, 'overflow'::text; return;
+  end if;
+
+  update leaders.enrollments set status = 'withdrawn', updated_at = now() where id = cur.id;
+  insert into leaders.enrollments (participant_id, cohort_id, status)
+  values (p_participant, target, cur.status)
+  on conflict on constraint enrollments_participant_id_cohort_id_key do update set status = excluded.status, updated_at = now();
+  delete from leaders.cohort_group_members where participant_id = p_participant and cohort_id = cur.cohort_id;
+  delete from leaders.cohort_roles where participant_id = p_participant and cohort_id = cur.cohort_id;
+  insert into leaders.cohort_placements (participant_id, cohort_id, wanted_cohort_id, organization_id, source, outcome, actor, from_cohort_id)
+  values (p_participant, target, target, p.organization_id, p_source, 'moved', p_actor, cur.cohort_id);
+  return query select target, 'moved'::text;
+end;
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION leaders.redeem_and_link_sponsor_code(p_code text, p_participant uuid, p_now timestamp with time zone DEFAULT now())
@@ -8829,6 +9002,9 @@ grant execute on function leaders.capstone_change_requests_guard() to public, an
 revoke all on function leaders.certificate_decision_log_append_only() from public, anon, authenticated, service_role;
 grant execute on function leaders.certificate_decision_log_append_only() to public, anon, authenticated, service_role;
 
+revoke all on function leaders.cohort_has_room(p_cohort uuid, p_participant uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.cohort_has_room(p_cohort uuid, p_participant uuid) to service_role;
+
 revoke all on function leaders.cohort_release_pinned() from public, anon, authenticated, service_role;
 
 revoke all on function leaders.cohort_version_pinned() from public, anon, authenticated, service_role;
@@ -8886,10 +9062,16 @@ grant execute on function leaders.guidance_spend_settle(p_day date, p_delta bigi
 
 revoke all on function leaders.handbook_quiz_locked() from public, anon, authenticated, service_role;
 
+revoke all on function leaders.holds_seat(p_org uuid, p_participant uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.holds_seat(p_org uuid, p_participant uuid) to service_role;
+
 revoke all on function leaders.instrument_reliability(p_instrument uuid) from public, anon, authenticated, service_role;
 grant execute on function leaders.instrument_reliability(p_instrument uuid) to service_role;
 
 revoke all on function leaders.lab_spec_locked() from public, anon, authenticated, service_role;
+
+revoke all on function leaders.lock_cohort_seat(p_cohort uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.lock_cohort_seat(p_cohort uuid) to service_role;
 
 revoke all on function leaders.merge_epoch(t text) from public, anon, authenticated, service_role;
 grant execute on function leaders.merge_epoch(t text) to service_role;
@@ -8926,6 +9108,21 @@ grant execute on function leaders.merge_summary(p_mid uuid) to service_role;
 
 revoke all on function leaders.ops_status_keep_latest() from public, anon, authenticated, service_role;
 
+revoke all on function leaders.org_seat_holders(p_org uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.org_seat_holders(p_org uuid) to service_role;
+
+revoke all on function leaders.org_seat_room(p_org uuid, p_participant uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.org_seat_room(p_org uuid, p_participant uuid) to service_role;
+
+revoke all on function leaders.org_seats_used(p_org uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.org_seats_used(p_org uuid) to service_role;
+
+revoke all on function leaders.org_seats_used_all() from public, anon, authenticated, service_role;
+grant execute on function leaders.org_seats_used_all() to service_role;
+
+revoke all on function leaders.org_target_cohort(p_org uuid, p_wanted uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.org_target_cohort(p_org uuid, p_wanted uuid) to service_role;
+
 revoke all on function leaders.participant_email_make_primary(p_participant uuid, p_email text) from public, anon, authenticated, service_role;
 grant execute on function leaders.participant_email_make_primary(p_participant uuid, p_email text) to service_role;
 
@@ -8943,6 +9140,9 @@ grant execute on function leaders.place_participant(p_participant uuid, p_source
 
 revoke all on function leaders.program_version_frozen() from public, anon, authenticated, service_role;
 grant execute on function leaders.program_version_frozen() to public, anon, authenticated, service_role;
+
+revoke all on function leaders.promote_from_platform(p_participant uuid, p_source text, p_wanted uuid, p_actor text) from public, anon, authenticated, service_role;
+grant execute on function leaders.promote_from_platform(p_participant uuid, p_source text, p_wanted uuid, p_actor text) to service_role;
 
 revoke all on function leaders.redeem_and_link_sponsor_code(p_code text, p_participant uuid, p_now timestamp with time zone) from public, anon, authenticated, service_role;
 grant execute on function leaders.redeem_and_link_sponsor_code(p_code text, p_participant uuid, p_now timestamp with time zone) to service_role;
