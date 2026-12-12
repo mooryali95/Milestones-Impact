@@ -16,7 +16,6 @@ vi.mock('./api.js', async (orig) => ({
 vi.mock('./capstone-render.js', async (orig) => ({ ...(await orig()), capstoneEmbedHtml: () => Promise.resolve({ html: '<p>x</p>' }) }));
 const { default: ExpertDecision } = await import('./screens/ExpertDecision.jsx');
 const { cardApprovedAr } = await import('../../supabase/functions/leaders-api/labels.js');
-const { dateAr } = await import('../../supabase/functions/leaders-api/capstone.js');
 
 const read = (p) => readFileSync(p, 'utf8');
 window.scrollTo = () => {};
@@ -30,7 +29,7 @@ describe('صفحة القرار: سطر اعتماد البطاقة', () => {
     await act(async () => { root.render(<ExpertDecision pid="p1" onBack={() => {}} onOpen={() => {}} />); });
     await act(async () => { await Promise.resolve(); });
     const line = host.querySelector('[data-testid=xd-card-approved]');
-    expect(line?.textContent).toBe(cardApprovedAr({ date: dateAr('2026-12-05T10:00:00Z'), role: 'الإدارة' }));
+    expect(line?.textContent).toBe(cardApprovedAr({ date: '5 ديسمبر 2026', role: 'الإدارة' }));
     expect(line.textContent).toMatch(/^بطاقة المبادرة معتمدة في .+ من الإدارة$/);
   });
 });

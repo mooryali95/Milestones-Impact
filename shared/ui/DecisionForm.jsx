@@ -123,6 +123,8 @@ export default function DecisionForm({
   const [exForced, setExForced] = useState(false);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
+  // سطر حالة أثناء الانتظار يرسله submit (progress)، كالتحقق من حفظ قرار لم يصل رده (بوابة الخبير، N1). الإدارة لا ترسله
+  const [progress, setProgress] = useState('');
   const [help, setHelp] = useState(false);
   const [cur, setCur] = useState(0);
   const [say, setSay] = useState('');
@@ -186,8 +188,8 @@ export default function DecisionForm({
     if (!(await confirm(askFor(), { ok: sendLabel, lines }))) return;
     setBusy(andNext ? 'next' : decision); setErr('');
     const body = { ...decisionBody(state), ...(decision === 'accept' && acceptBody ? acceptBody : {}) };
-    const r = await Promise.resolve().then(() => submit(body)).catch((e) => ({ success: false, message: e?.message || String(e) }));
-    setBusy('');
+    const r = await Promise.resolve().then(() => submit(body, { progress: setProgress })).catch((e) => ({ success: false, message: e?.message || String(e) }));
+    setBusy(''); setProgress('');
     // قرر غيرك للتو (409 stale): المسودة لا تُستعاد على قرار قائم، ويُعرض القرار القائم
     if (!r?.success && r?.code === 'stale') { clearDraft(); onStale?.(r.message); return; }
     if (!r?.success) {
@@ -288,6 +290,7 @@ export default function DecisionForm({
       </label>}
       {decision === 'accept' && acceptExtra}
       {decision && !check.ready && check.why && <p className={`${ui.muted} small`} id={`dz-why-${pid}`} data-testid="decision-why">{check.why}</p>}
+      {progress && busy && <p className={ui.muted} role="status" data-testid="decision-progress">{progress}</p>}
       {err && <p className={ui.err} role="alert">{err}</p>}
       <div className="dz-actions">
         {decision && <button type="button" className={ui.btn} disabled={disabled || !!busy || !check.ready} aria-describedby={!check.ready ? `dz-why-${pid}` : undefined}

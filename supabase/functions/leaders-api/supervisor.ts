@@ -129,7 +129,7 @@ export async function overviewAct(e: any, b: Body) {
     const body = { participant_id: id, decision: 'return', note };
     if (!sup) return capstoneReview(e, body);
     const { adminReview } = await import('./capstone.ts');
-    await adminReview({ email: e.email, id: e.id } as any, body, 'system', 'supervisor');
+    await adminReview({ email: e.email, id: e.id } as any, body, 'system', 'supervisor', { lean: true });
     await mark('capstones', id);
     return { success: true };
   }

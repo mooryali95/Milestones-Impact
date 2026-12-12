@@ -9,7 +9,7 @@ import * as OB from './observations.ts';
 import { RULES } from './notice-rules.js';
 import { bdi, esc, mailButton, mailShell, mailText } from '../_shared/mail.ts';
 import { SITES } from '../_shared/sites.js';
-import { answerBlock, authorNameFor, cleanPeerRequest, cleanPeerText, cleanSupervision, PEER_ANSWER_STATUS_AR, peerTeamsOn, PEER_SOURCE_AR, PEER_STATUS_AR, requestStatusFor, SUPERVISION_AR } from './peer.js';
+import { answerBlock, authorNameFor, pendingFor, peerQueueView, cleanPeerRequest, cleanPeerText, cleanSupervision, PEER_ANSWER_STATUS_AR, peerTeamsOn, PEER_SOURCE_AR, PEER_STATUS_AR, requestStatusFor, SUPERVISION_AR } from './peer.js';
 import { firstName, HALL_TEAM_AR } from './hall.js';
 import { journeyApproved } from './logic.js';
 import { cohortOf } from './programs.ts';
@@ -164,12 +164,14 @@ export async function expertList(e: any) {
   const items = (reqs || []).map((r: any) => ({
     ...requestView(r, answers.filter((a: any) => a.request_id === r.id), null, teams),
     cohort: cohorts.find((c: any) => c.id === r.cohort_id)?.name || '',
-    pending: answers.filter((a: any) => a.request_id === r.id && a.status === 'pending').length,
+    pending: pendingFor(r, answers.filter((a: any) => a.request_id === r.id)),
   }));
+  // العدّاد من القائمة المعروضة نفسها (peerQueueView، N11)
+  const view = peerQueueView(items);
   return {
     success: true, advisor: true,
     cohorts: cohorts.map((c: any) => ({ id: c.id, name: c.name, supervision: cleanSupervision(c.supervision), supervision_ar: (SUPERVISION_AR as Record<string, string>)[cleanSupervision(c.supervision)] })),
-    items, pending: items.reduce((n: number, x: any) => n + x.pending, 0),
+    items, pending: view.pending,
   };
 }
 
@@ -236,7 +238,8 @@ export async function forParticipant(participantId: string, show?: boolean) {
   const { data: given } = await db.from('peer_answers').select('id, status, created_at, confirmed_at').eq('author_id', participantId).order('created_at', { ascending: false }).limit(50);
   return {
     requests: (reqs || []).map((r: any) => requestView(r, answers.filter((a: any) => a.request_id === r.id), null, teams)),
-    pending_answers: answers.filter((a: any) => a.status === 'pending').map((a: any) => answerView(a, null)),
+    // ما ينتظر الخبير في طلبات غير مغلقة وحدها (pendingFor، N11): المغلق لا ينتظر أحدًا
+    pending_answers: (reqs || []).filter((r: any) => r.status !== 'closed').flatMap((r: any) => answers.filter((a: any) => a.request_id === r.id && a.status === 'pending')).map((a: any) => answerView(a, null)),
     given: (given || []).map((a: any) => ({ id: a.id, status: a.status, status_ar: (PEER_ANSWER_STATUS_AR as Record<string, string>)[a.status], at: a.created_at })),
   };
 }
