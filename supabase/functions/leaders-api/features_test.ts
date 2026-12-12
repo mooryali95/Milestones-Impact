@@ -62,10 +62,10 @@ const codeOf = async (fn: () => Promise<unknown>) => ((await assertRejects(fn, F
 const ON = [{ key: 'features', value: { hall: true, katon: true } }, { key: 'feedback360', value: { enabled: true } }];
 
 Deno.test('المفاتيح: الثلاثة مطفأة افتراضيًا، ومخزن غائب أو تالف لا يُظهر ميزة، و360 مفتاحه feedback360.enabled وحده', () => {
-  assertEquals(featureFlags(DEFAULTS), { hall: false, katon: false, f360: false });
-  assertEquals(featureFlags(resolveSettings([{ key: 'features', value: { hall: 'yes', katon: 1 } }])), { hall: false, katon: false, f360: false });
-  assertEquals(featureFlags(resolveSettings(ON)), { hall: true, katon: true, f360: true });
-  assertEquals(featureFlags(null), { hall: false, katon: false, f360: false });
+  assertEquals(featureFlags(DEFAULTS), { hall: false, katon: false, f360: false, tools: false });
+  assertEquals(featureFlags(resolveSettings([{ key: 'features', value: { hall: 'yes', katon: 1 } }])), { hall: false, katon: false, f360: false, tools: false });
+  assertEquals(featureFlags(resolveSettings(ON)), { hall: true, katon: true, f360: true, tools: false });
+  assertEquals(featureFlags(null), { hall: false, katon: false, f360: false, tools: false });
 });
 
 Deno.test('الحارس: كل فعل برمز ميزته ورسالة لا تسمّيها، وقراءات تُجاب بلا شيء، والمدير مستثنى إلا فتح القاعة', () => {
@@ -106,7 +106,7 @@ Deno.test('الحارس على الخادم يقرأ المخزن: مطفأ ير
   w = install({ app_settings: structuredClone(ON) });
   try {
     for (const a of ['hall.join', 'katon.mine', 'f360.nominate', 'admin.hall-open', 'f360.mine']) assertEquals([a, await FT.gate(a)], [a, null]);
-    assertEquals(await FT.features(), { hall: true, katon: true, f360: true });
+    assertEquals(await FT.features(), { hall: true, katon: true, f360: true, tools: false });
   } finally { w.restore(); }
 });
 
@@ -439,18 +439,18 @@ Deno.test('خطأ لحظي في قراءة الإعدادات لا يطفئ مي
   const w = install({ app_settings: structuredClone(ON) });
   const ok = (db as any).from;
   try {
-    assertEquals(await FT.features(), { hall: true, katon: true, f360: true });
+    assertEquals(await FT.features(), { hall: true, katon: true, f360: true, tools: false });
     expireSettingsCache();
     (db as any).from = (t: string) => (t === 'app_settings'
       ? { select: () => Promise.resolve({ data: null, error: { code: '08006', message: 'connection reset' } }) }
       : ok(t));
-    assertEquals(await FT.features(), { hall: true, katon: true, f360: true });
+    assertEquals(await FT.features(), { hall: true, katon: true, f360: true, tools: false });
     assertEquals(await FT.gate('hall.state'), null);
     // تعود القراءة: تُقرأ القيم من جديد بعد انقضاء مهلة الإعادة
     (db as any).from = ok;
     expireSettingsCache();
     w.tables.app_settings = [];
-    assertEquals(await FT.features(), { hall: false, katon: false, f360: false });
+    assertEquals(await FT.features(), { hall: false, katon: false, f360: false, tools: false });
   } finally { w.restore(); }
   // بلا قراءة سابقة في هذه النسخة: الافتراضي (مطفأ)، فلا تُظهَر ميزة بخطأ
   const w2 = install({ app_settings: [] });
