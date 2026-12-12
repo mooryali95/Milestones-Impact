@@ -624,9 +624,32 @@ export function weekAnchorAr(v, startsOn) {
 }
 // التاريخ كما يقرؤه الراعي: «1 مارس 2027» بالتقويم الميلادي وأرقام لاتينية كبقية المنصة، لا 2027-03-01 خامًا
 // يتقلب ترتيبه في السطر العربي (links-expert-7). ما لا يُفهم تاريخًا يُعرض كما كُتب
+// والطابع الزمني الكامل (2026-12-11T11:37:36.966+00:00 من أعمدة timestamptz) يُقرأ بيومه في توقيت الرياض لا خامًا
+// ولا بيومه في UTC (قرار يُتخذ 01:00 بالرياض لا يُنسب لليوم السابق). التاريخ وحده يبقى كما كان (ملاحظة الخبير N12)
+const ISO_TS = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
+const RIYADH = 'Asia/Riyadh';
+/** طابع زمني كامل صالح أو null @param {unknown} v */
+function stampOf(v) {
+  const s = String(v ?? '').trim();
+  if (!ISO_TS.test(s)) return null;
+  const t = Date.parse(s.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00'));
+  return Number.isFinite(t) ? t : null;
+}
 export function dateAr(v) {
   const ts = parseDate(v ?? '');
-  return ts == null ? String(v ?? '') : new Date(ts).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+  if (ts != null) return new Date(ts).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+  const at = stampOf(v);
+  return at == null ? String(v ?? '') : new Date(at).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { timeZone: RIYADH, day: 'numeric', month: 'long', year: 'numeric' });
+}
+// اليوم والساعة معًا لما يهم فيه الوقت («قُدّمت 11 ديسمبر 2026، 2:37 م») بتوقيت الرياض. التاريخ وحده يُقرأ بيومه
+/** @param {unknown} v */
+export function dateTimeAr(v) {
+  const at = stampOf(v);
+  if (at == null) return dateAr(v);
+  const d = new Date(at);
+  const day = d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { timeZone: RIYADH, day: 'numeric', month: 'long', year: 'numeric' });
+  const time = d.toLocaleTimeString('ar-SA-u-ca-gregory-nu-latn', { timeZone: RIYADH, hour: 'numeric', minute: '2-digit' });
+  return `${day}، ${time}`;
 }
 
 const codeOf = (v) => String(v || '').trim().replace(/\s+/g, '').toUpperCase();

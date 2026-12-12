@@ -411,13 +411,16 @@ async function cohortsOfPeople(pids: string[]): Promise<{ of: Map<string, string
 export async function reviewItem(e: any, b: Body) {
   const id = String(b?.id || '');
   if (!id) throw new Fail('حدّد التسليم');
-  const { data: s, error } = await db.from('model_submissions').select('id, participant_id, answers, learning_models(fields), participants(id, organization_id, is_demo)').eq('id', id).maybeSingle();
+  const { data: s, error } = await db.from('model_submissions').select('id, participant_id, answers, learning_models(key, dimension, fields), participants(id, organization_id, is_demo)').eq('id', id).maybeSingle();
   if (error) throw new Fail(REVIEWS_BUSY, 503, 'busy');
   if (!s) throw new Fail('التسليم غير موجود', 404);
   if ((await teamOwnedIds([(s as any).participant_id])).has((s as any).id)) throw new Fail('أُسندت مراجعة هذه البطاقة إلى الفريق', 403);
   const adv = await advisorOf((s as any).participants);
   if (adv?.id !== e.id) throw new Fail('هذا التسليم ليس من دفعتك', 403);
-  return { success: true, item: { id: (s as any).id, answers: (s as any).answers || {}, fields: (s as any).learning_models?.fields || [] } };
+  // الحقول كما سُئل عنها المشارك (fieldsAsAsked، N3)، لا تعريف النموذج الخام
+  const { fieldsAsAsked } = await import('./participant.ts');
+  const answers = (s as any).answers || {};
+  return { success: true, item: { id: (s as any).id, answers, fields: await fieldsAsAsked((s as any).participant_id, (s as any).learning_models, answers) } };
 }
 
 async function teamOwnedIds(ids: string[]): Promise<Set<string>> {
@@ -464,8 +467,9 @@ export async function capstoneReview(e: any, b: Body, session = 'xp') {
   const p = await participantForDecision(b);
   const g = await decisionGate(e, p, session);
   const { adminReview } = await import('./capstone.ts');
-  const r: any = await adminReview({ email: e.email, id: e.id } as any, { ...b, participant_id: p.id }, 'system', g.as);
-  return { success: true, status: r.capstone?.status || null, warning: r.warning || null };
+  // lean: الرد فور تمام القرار بحالته (N1)، وإعادة الإرسال نفسها «محفوظ من قبل» (already) بلا تكرار
+  const r: any = await adminReview({ email: e.email, id: e.id } as any, { ...b, participant_id: p.id }, 'system', g.as, { lean: true });
+  return { success: true, status: r.capstone?.status || null, reviewed_at: r.capstone?.reviewed_at || null, warning: r.warning || null, ...(r.already ? { already: true } : {}) };
 }
 // قرار طلب تحديث الجوهر بعد الاعتماد (المرحلة 4)، بالبوابة نفسها التي يقرر بها الوثيقة
 export async function capstoneCoreUpdate(e: any, b: Body, session = 'xp') {

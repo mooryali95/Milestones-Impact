@@ -185,7 +185,8 @@ describe('مكوّن القرار الواحد', () => {
     expect(sessionStorage.getItem(draftKey('expert', 'p1'))).toContain('أضف المالكين');
     await act(async () => { div.querySelector('[data-testid="return-next"]').dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(confirm.mock.calls[0][1].lines).toContain('ملاحظات الأبعاد: ملاحظة واحدة تصل المشارك');
-    expect(submit).toHaveBeenCalledWith({ decision: 'return', notes: { b: 'أضف المالكين' }, note: 'حسّن الخطة' });
+    // والثاني سطر الحالة أثناء الانتظار (progress، N1)
+    expect(submit).toHaveBeenCalledWith({ decision: 'return', notes: { b: 'أضف المالكين' }, note: 'حسّن الخطة' }, { progress: expect.any(Function) });
     expect(onDone.mock.calls[0][1]).toEqual({ decision: 'return', andNext: true });
     expect(sessionStorage.getItem(draftKey('expert', 'p1'))).toBeNull();
     act(() => root.unmount());
