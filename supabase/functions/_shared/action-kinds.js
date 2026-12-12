@@ -101,7 +101,7 @@ export const isReadAction = (fn, action) => (READS[fn] || []).some((s) => s.has(
 // هذه لا يعيدها العميل تلقائيًا بعد خطأ شبكة أبدًا، ويُعرض «تعذّر التأكد، تحقّق قبل الإعادة» (والدخول رسالة الشبكة، AUTH_ACTIONS)
 export const NO_REPLAY = new Set([
   'me.export', 'handbook.export', 'coord.cohort-export', 'coord.doc-export', 'coord.participants-export', 'coord.participant', 'xp.participants-export', ...LEADERS_ADMIN_LOGGED_READS,
-  'auth.start', 'auth.verify', 'auth.google', 'coord.auth-start', 'coord.auth-verify', 'passkey.auth-options', 'passkey.auth-verify',
+  'auth.start', 'auth.verify', 'auth.google', 'auth.role-handoff', 'coord.auth-start', 'coord.auth-verify', 'passkey.auth-options', 'passkey.auth-verify',
   'xp.auth-start', 'xp.auth-verify', 'xp.auth-google', 'workshop.scan', 'cert.verify', 'public.get', 'doc.verify', 'rater.submit', 'sponsor.submit', 'share.get', 'share.note',
   'outcome.submit', 'agreement.confirm', 'expert.apply', 'offer.respond', 'cron.reminders', 'cron.expert-offers',
   // أحداث الإخفاق من جهة العميل (المرحلة 4): مفتوحة، ويرسلها telemetry.js بـfetch مباشرة لا postAction، فلا إعادة ولا مفتاح
@@ -114,7 +114,7 @@ export const NO_REPLAY = new Set([
 ]);
 // أفعال الدخول: لا يُعاد طلبها تلقائيًا، لكن تعذّر الاتصال فيها يُعرض برسالة الشبكة لا «تعذّر التأكد» (لا شيء يُتحقق منه في
 // شاشة الدخول، والرمز إن أُرسل يصل البريد). leaders-api ودخول لوحة admin-api
-const AUTH_LEADERS = new Set(['auth.start', 'auth.verify', 'auth.google', 'coord.auth-start', 'coord.auth-verify', 'passkey.auth-options', 'passkey.auth-verify',
+const AUTH_LEADERS = new Set(['auth.start', 'auth.verify', 'auth.google', 'auth.role-handoff', 'coord.auth-start', 'coord.auth-verify', 'passkey.auth-options', 'passkey.auth-verify',
   'xp.auth-start', 'xp.auth-verify', 'xp.auth-google', 'demo.link-open']);
 export const isAuthAction = (fn, action) => {
   const a = String(action || '');

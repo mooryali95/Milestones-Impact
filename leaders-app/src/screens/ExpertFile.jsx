@@ -27,6 +27,7 @@ import { planBasisAr, stageLineAr } from '../../../supabase/functions/leaders-ap
 import { FINAL_APPROVAL_AR, FINAL_DECISION_AR, FINAL_STATUS_AR, finalApproveConfirm, finalWaitingAr, MILESTONE_STATUS_AR, finalFlowAr, NOTES_REQUIRED, scoreRangeError, SUPERVISION_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { RUBRIC_NA, RUBRIC_NA_AR, rubricScaleAr, rubricScoresAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { cardApprovedAr, cardStateLineAr, cohortAr, countAr, peerPendingAr, daysObjAr, lastDaysAr, timesObjAr, yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
+const FILE_MISSING_AR = 'تعذّر عرض ملف المشارك. أعد المحاولة.';
 
 const MS_CHIP = { done: 'ok', late: 'bad', due_soon: 'gold', on_time: '', unscheduled: '', not_open: '', awaiting_reviewer: 'gold' };
 const DEC_CHIP = { pass: 'ok', pass_notes: 'ok', extend: 'warn', fail: 'bad' };
@@ -426,7 +427,8 @@ export default function ExpertFile({ id, onBack, onChanged }) {
   useEffect(() => { load(); }, [load]);
   const changed = useCallback(() => { onChanged?.(); return load(); }, [load, onChanged]);
   if (!d) return <FileSkeleton />;
-  if (!d.success) return <div className="page narrow"><ErrorBox message={d.message} onRetry={load} /><button className="link small" onClick={onBack}>→ مشاركوك</button></div>;
+  // رد بلا ملف مشارك (مشوّه أو ناقص) خطأ قابل لإعادة المحاولة، لا انهيار للقسم
+  if (!d.success || !d.participant) return <div className="page narrow"><ErrorBox message={d.message || FILE_MISSING_AR} onRetry={load} /><button className="link small" onClick={onBack}>→ مشاركوك</button></div>;
   const p = d.participant, advisor = d.scope === 'advisor';
   // النائب المعتمد ببوابة الختامي وحدها: هويته العامة والتقييم الختامي، والخادم لا يرسل غيرهما
   if (d.scope === 'team') return (

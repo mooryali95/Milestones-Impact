@@ -95,15 +95,22 @@ export async function authVerify(b: Body, ctx: Ctx) {
   // البريد قد يكون تغيّر بعد إرسال الرمز: الرمز يخص المنسق الذي صدر له
   if (!usable(c) || c.id !== ch.coordinator_id) throw new Fail('لا يوجد حساب اطلاع فعّال لهذا البريد', 403, 'denied');
 
+  const token = await openCoordSession(c, ctx, b.link ? 'email_link' : 'email_code', 'coordinator.login');
+  return { success: true, token, ...(await mePayload(c)), switch_to: (await rolesOf(c.email)).filter((d) => d !== 'org'), consent_needed: await consentNeeded('coordinator', c.id) };
+}
+
+// جلسة المنسق تُفتح من هنا وحده: الدخول بالرمز أو الرابط، والتسليم من شاشة دخول المشارك (role-handoff.ts)
+export async function openCoordSession(c: any, ctx: Ctx, method: string, action: string) {
   const token = randomToken();
   must(await db.from('coordinator_sessions').insert({
-    coordinator_id: c.id, token_hash: await hash(token), method: b.link ? 'email_link' : 'email_code', ip: ctx.ip, user_agent: ctx.ua,
+    coordinator_id: c.id, token_hash: await hash(token), method, ip: ctx.ip, user_agent: ctx.ua,
     expires_at: new Date(Date.now() + CONFIG.coordinatorDays * 864e5).toISOString(),
   }));
   await db.from('org_coordinators').update({ last_login_at: new Date().toISOString(), status: 'active' }).eq('id', c.id);
-  await audit('coordinator', c.email, 'coordinator.login', 'org_coordinators', c.id);
-  return { success: true, token, ...(await mePayload(c)), switch_to: (await rolesOf(c.email)).filter((d) => d !== 'org'), consent_needed: await consentNeeded('coordinator', c.id) };
+  await audit('coordinator', c.email, action, 'org_coordinators', c.id);
+  return token;
 }
+export const coordinatorUsableByEmail = async (email: string) => { const c = await coordinatorByEmail(email); return usable(c) ? c : null; };
 
 // ── 2. الجلسة ──
 export async function fromToken(token: unknown) {

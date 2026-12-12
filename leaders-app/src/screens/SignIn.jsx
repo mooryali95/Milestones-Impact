@@ -87,7 +87,7 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
     setBusy(false);
     if (res.success && res.choose_role) {
       setEntering(null);
-      setRoles({ list: res.roles, go: () => { setRoles(null); verify(pr, { ...extra, confirm_new: true }); } });
+      setRoles({ list: res.roles, proof: { email, ...pr }, go: () => { setRoles(null); verify(pr, { ...extra, confirm_new: true }); } });
       return;
     }
     // حساب جديد أُنشئ للتو: حدث التحويل signup_done في قياس الزيارات (بلا أي هوية؛ analytics.js يتجاهله خارج المضيفات المقيسة)
@@ -117,7 +117,7 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
   };
   // رابط البريد لبريد خبير أو منسق جهة يسجّل لأول مرة: وجهة لوحته أولًا، والمشاركة باختياره (الرابط يبقى صالحًا)
   useEffect(() => {
-    if (pendingLink?.roles?.length) setRoles({ list: pendingLink.roles, go: () => { setRoles(null); verify({ link: pendingLink.link }, { confirm_new: true }); } });
+    if (pendingLink?.roles?.length) setRoles({ list: pendingLink.roles, proof: { email: pendingLink.email, link: pendingLink.link }, go: () => { setRoles(null); verify({ link: pendingLink.link }, { confirm_new: true }); } });
   }, []);
   const restart = () => { setStep('email'); setError(''); setProof(null); setCode(''); setName(''); setPhone(''); };
 
@@ -140,7 +140,7 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
     const res = await call('auth.google', { credential, ...via, ...(confirm ? { confirm_new: true, sponsor_code: sponsor.trim() || undefined } : {}) });
     if (res.success && res.confirm_new) {
       setEntering(null); setPendingGoogle({ credential, name: res.name });
-      if (res.roles?.length) setRoles({ list: res.roles, go: () => { setRoles(null); setStep('google'); } });
+      if (res.roles?.length) setRoles({ list: res.roles, proof: { credential }, go: () => { setRoles(null); setStep('google'); } });
       else setStep('google');
       return;
     }
@@ -181,7 +181,7 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
         </div>
       )}
       <div className="auth card stack">
-        {roles && <RoleChoice roles={roles.list} busy={busy} onParticipant={roles.go} />}
+        {roles && <RoleChoice roles={roles.list} proof={roles.proof} busy={busy} onParticipant={roles.go} />}
         {!roles && <>
         {org && !org.invalid && (
           <div className="org-ribbon" style={org.color ? { '--org': org.color } : undefined}>

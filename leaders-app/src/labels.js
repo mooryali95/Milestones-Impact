@@ -31,3 +31,9 @@ export const MODES = {
   self: { title: MODE_AR.self, icon: '○' },
 };
 
+
+// اختيار لوحة الخبير أو الجهة بعد إثبات البريد في شاشة المشارك (RoleChoice.jsx): التسليم المباشر وبديله
+export const ROLE_HANDOFF = {
+  opening: 'لحظة…',
+  failed: 'تعذّر فتح اللوحة مباشرة. اضغط زرها مرة أخرى لتدخل من صفحتها.',
+};
