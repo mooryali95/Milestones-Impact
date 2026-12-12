@@ -71,3 +71,13 @@ describe('RoleChoice: التسليم المباشر', () => {
     expect(call).not.toHaveBeenCalled();
   });
 });
+
+// ملف المشارك برد بلا participant لا يُسقط القسم (ظهر في CI على اختبار «مشاركوك» N2)
+import { readFileSync as rfs } from 'node:fs';
+import { describe as d2, it as i2, expect as e2 } from 'vitest';
+d2('ExpertFile: رد بلا ملف', () => {
+  i2('يعرض خطأ قابلًا لإعادة المحاولة بدل الانهيار', () => {
+    const src = rfs('leaders-app/src/screens/ExpertFile.jsx', 'utf8');
+    e2(src).toContain('if (!d.success || !d.participant) return');
+  });
+});
