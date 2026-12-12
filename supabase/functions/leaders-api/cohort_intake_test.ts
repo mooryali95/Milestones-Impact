@@ -33,7 +33,7 @@ function placeRpc(name: string, a: any, t: Record<string, Row[]>) {
   if (had) {
     // الترقية من المنصة العامة (20261212110000): الرمز والرابط وحدهما، لمن إلحاقه في المنصة وله جهة وليس موقوفًا ولا منسحبًا
     const from = cohorts.find((c) => c.id === had.cohort_id);
-    if (!['code', 'link'].includes(a.p_source) || !from?.is_default || !p.organization_id || ['suspended', 'withdrawn'].includes(p.status)) return out(had.cohort_id, 'already');
+    if (!['code', 'link'].includes(a.p_source) || !from?.is_default || !['active', 'nominated', 'accepted'].includes(had.status) || !p.organization_id || p.is_test || ['suspended', 'withdrawn'].includes(p.status)) return out(had.cohort_id, 'already');
     const stamp = (c: Row) => Date.parse(c.starts_on || c.created_at || '') || 0;
     const target = (a.p_wanted ? cohorts.find((c) => c.id === a.p_wanted && c.organization_id === p.organization_id && !c.is_default) : null)
       || cohorts.filter((c) => c.organization_id === p.organization_id && !c.is_default && !c.is_intake && ['open', 'running'].includes(c.status)).sort((x, y) => stamp(y) - stamp(x))[0]
@@ -48,8 +48,9 @@ function placeRpc(name: string, a: any, t: Record<string, Row[]>) {
       }
       return out(had.cohort_id, 'overflow');
     }
+    const was = had.status;
     had.status = 'withdrawn';
-    enr.push({ participant_id: p.id, cohort_id: target.id, status: 'active', created_at: new Date().toISOString() });
+    enr.push({ participant_id: p.id, cohort_id: target.id, status: was, created_at: new Date().toISOString() });
     log.push({ participant_id: p.id, cohort_id: target.id, from_cohort_id: had.cohort_id, organization_id: p.organization_id, source: a.p_source, outcome: 'moved', reason: null, actor: a.p_actor, created_at: new Date().toISOString() });
     return out(target.id, 'moved');
   }
@@ -178,6 +179,17 @@ Deno.test('دفعة الجهة ممتلئة: يبقى في المنصة العا
     assertEquals(active(w, 9).map((e: Row) => e.cohort_id), [platform?.id]);
     const r: any = await CI.adminOrgIntake({ org_id: ORG });
     assertEquals(r.waiting.map((x: Row) => [x.participant_id, x.reason]), [[U(880109), 'full']]);
+  } finally { w.restore(); }
+});
+
+Deno.test('قائمة الانتظار تسمي سبب program_differs: «برنامج مختلف: يحتاج قرارًا»', async () => {
+  const w = world();
+  try {
+    await CI.placeParticipant(U(880111), 'platform');
+    pOf(w, 11).organization_id = ORG;
+    w.tables.cohort_placements.push({ participant_id: U(880111), organization_id: ORG, source: 'code', outcome: 'overflow', reason: 'program_differs', created_at: new Date(Date.now() + 1000).toISOString() });
+    const r: any = await CI.adminOrgIntake({ org_id: ORG });
+    assertEquals(r.waiting.map((x: Row) => [x.reason, x.reason_ar]), [['program_differs', 'برنامج مختلف: يحتاج قرارًا']]);
   } finally { w.restore(); }
 });
 

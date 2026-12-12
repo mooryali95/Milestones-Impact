@@ -812,7 +812,7 @@ create table if not exists leaders.cohort_placements (
   created_at timestamp with time zone default now() not null,
   from_cohort_id uuid,
   constraint cohort_placements_outcome_check CHECK ((outcome = ANY (ARRAY['placed'::text, 'overflow'::text, 'moved'::text]))),
-  constraint cohort_placements_reason_check CHECK (((reason IS NULL) OR (reason = ANY (ARRAY['full'::text, 'closed'::text, 'no_intake'::text])))),
+  constraint cohort_placements_reason_check CHECK (((reason IS NULL) OR (reason = ANY (ARRAY['full'::text, 'closed'::text, 'no_intake'::text, 'program_differs'::text])))),
   constraint cohort_placements_source_check CHECK ((source = ANY (ARRAY['link'::text, 'code'::text, 'platform'::text, 'manual'::text]))),
   constraint cohort_placements_pkey PRIMARY KEY (id)
 );
@@ -6700,13 +6700,14 @@ begin
   if p_source not in ('link', 'code', 'platform', 'manual') then
     raise exception 'promote_from_platform: bad source %', p_source using errcode = '22023';
   end if;
-  select id, organization_id, is_demo, status into p from leaders.participants where id = p_participant for no key update;
+  select id, organization_id, is_demo, is_test, status into p from leaders.participants where id = p_participant for no key update;
   if not found then return query select null::uuid, 'none'::text; return; end if;
   if p.is_demo then return query select null::uuid, 'demo'::text; return; end if;
-  select e.id, e.cohort_id, c.is_default into cur from leaders.enrollments e join leaders.cohorts c on c.id = e.cohort_id
+  select e.id, e.cohort_id, e.status, c.is_default, c.program_id into cur from leaders.enrollments e join leaders.cohorts c on c.id = e.cohort_id
    where e.participant_id = p_participant and e.status <> 'withdrawn' order by e.created_at desc limit 1;
   if not found then return query select null::uuid, 'none'::text; return; end if;
-  if not cur.is_default or p.organization_id is null or p.status in ('suspended', 'withdrawn') then
+  if not cur.is_default or cur.status not in ('active', 'nominated', 'accepted') or p.organization_id is null or p.is_test
+     or p.status in ('suspended', 'withdrawn') then
     return query select cur.cohort_id, 'already'::text; return;
   end if;
 
@@ -6715,10 +6716,15 @@ begin
     why := 'no_intake';
   else
     -- قفل صف الدفعة يسلسل الإلحاقات المتزامنة فيها (كما في place_participant)
-    select id, status, capacity into w from leaders.cohorts where id = target for no key update;
+    select id, status, capacity, program_id into w from leaders.cohorts where id = target for no key update;
     select count(*) into n from leaders.enrollments e where e.cohort_id = target and e.status <> 'withdrawn';
     if w.status = 'closed' then why := 'closed';
-    elsif w.capacity is not null and n >= w.capacity then why := 'full'; end if;
+    elsif w.capacity is not null and n >= w.capacity then why := 'full';
+    -- برنامج آخر وله إنجاز: قرار للإدارة لا نقل آلي (البنود لا تُحذف، لكن رحلته تتغير)
+    elsif w.program_id is distinct from cur.program_id
+      and (exists (select 1 from leaders.participant_requirements r where r.participant_id = p_participant)
+           or exists (select 1 from leaders.capstones x where x.participant_id = p_participant)) then why := 'program_differs';
+    end if;
   end if;
 
   if why is not null then
@@ -6733,8 +6739,8 @@ begin
 
   update leaders.enrollments set status = 'withdrawn', updated_at = now() where id = cur.id;
   insert into leaders.enrollments (participant_id, cohort_id, status)
-  values (p_participant, target, 'active')
-  on conflict on constraint enrollments_participant_id_cohort_id_key do update set status = 'active', updated_at = now();
+  values (p_participant, target, cur.status)
+  on conflict on constraint enrollments_participant_id_cohort_id_key do update set status = excluded.status, updated_at = now();
   delete from leaders.cohort_group_members where participant_id = p_participant and cohort_id = cur.cohort_id;
   delete from leaders.cohort_roles where participant_id = p_participant and cohort_id = cur.cohort_id;
   insert into leaders.cohort_placements (participant_id, cohort_id, wanted_cohort_id, organization_id, source, outcome, actor, from_cohort_id)

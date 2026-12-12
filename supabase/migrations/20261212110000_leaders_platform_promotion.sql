@@ -9,11 +9,14 @@
 -- دفعة الرمز إن كانت للجهة نفسها، ثم أحدث دفعة مفتوحة أو جارية للجهة، ثم استقبالها (ensure_intake_cohort).
 -- 1) cohort_placements: نتيجة جديدة moved وعمود from_cohort_id (الدفعة التي خرج منها).
 -- 2) promote_from_platform: الترقية الذرية بأقفال place_participant نفسها (صف المشارك ثم صف الدفعة، for no key update):
---    - لا تنقل إلا من إلحاقه القائم في المنصة العامة وله جهة، وهو غير تجريبي وغير موقوف ولا منسحب. سواه: already كما كان
+--    - لا تنقل إلا من إلحاقه القائم (active | nominated | accepted، لا completed) في المنصة العامة وله جهة، وهو غير تجريبي ولا حساب
+--      اختبار (is_test) وغير موقوف ولا منسحب. سواه: already كما كان. حالة الإلحاق تنتقل كما هي إلى الإلحاق الجديد
 --      (من في دفعة جهة أخرى أو دفعة غير المنصة لا يُنقل آليًا أبدًا؛ النقل من الإدارة بـ transfer_participant).
 --    - في الدفعة متسع: يُسحب إلحاق المنصة (status = 'withdrawn'، لا يُحذف)، ويُلحق بالدفعة، وتُحذف عضويته في مجموعات المنصة العامة
 --      وأدوارها (cohort_group_members وcohort_roles بدفعة المنصة) كما يفعل transfer_participant فلا يراه خبير مجموعته القديمة،
 --      وسطر cohort_placements بالنتيجة moved والمصدر وfrom_cohort_id.
+--    - برنامج الدفعة الهدف غير برنامج المنصة وله بنود منجزة (participant_requirements) أو وثيقة (capstones): لا يُنقل آليًا، بل overflow
+--      بالسبب program_differs فيظهر في قائمة انتظار جهته «برنامج مختلف: يحتاج قرارًا» وتقرر الإدارة نقله (transfer_participant).
 --    - الدفعة ممتلئة أو مغلقة أو لا استقبال: يبقى في المنصة العامة ولا يتغير شيء، وسطر overflow بالسبب (full | closed | no_intake)
 --      لقائمة الانتظار، ولا يتكرر ما دام آخر سطر له هو نفسه (فإعادة المحاولة لا تملأ السجل).
 --    - ما لا يتغير لأنه للمشارك لا للدفعة: بنوده (participant_requirements)، وجاهزيته ووثيقته (capstones)، وقراءته
@@ -22,13 +25,19 @@
 -- 3) place_participant: يفوّض إلى promote_from_platform حين يكون للمشارك إلحاق قائم والمصدر code أو link (الرمز والربط بالرابط)،
 --    والمصدران platform وmanual كما كانا (already).
 -- 4) معالجة لمرة واحدة: من في المنصة العامة اليوم وله جهة لها دفعة مفتوحة أو جارية (غير المنصة) يُرقّى بالدالة نفسها بالمصدر
---    manual والفاعل migration:20261212110000. من دفعته ممتلئة أو مغلقة يبقى، ولا تُنشأ دفعة. يُستثنى التجريبي والموقوف والمنسحب
---    والحسابات الخمسة التي سماها المالك (ببصمة الاسم كما في 20261128170000). معاينة قبلها: scripts/db/verify-platform-promotion.sql.
---    نسخة احتياطية (backup_20261212_platform_promotion) لإلحاق المنصة وعضوية المجموعات والأدوار وأي إلحاق سابق منسحب في الدفعة الهدف.
--- 5) تحقق ذاتي يرمي (فيُرجع الترحيل كله) إن أُلحق أحد بدفعتين، أو بقي مرشح في المنصة ودفعته فيها متسع، أو أُنشئت دفعة.
+--    manual والفاعل migration:20261212110000. من دفعته ممتلئة أو مغلقة أو برنامجها مختلف يبقى، ولا تُنشأ دفعة. يُستثنى: التجريبي،
+--    وحساب الاختبار، والموقوف والمنسحب، والإلحاق المكتمل (completed)، والحسابات الخمسة التي سماها المالك (ببصمة الاسم كما في
+--    20261128170000)، ومن آخر إلحاق له وضعته الإدارة يدويًا (source manual بفاعل غير ترحيل)، ومن قررت الإدارة سحب رعاية جهته أو رفض
+--    طلب مقعده (sponsorDecision في entitlements.ts: cancelled | rejected). معاينة قبلها: scripts/db/verify-platform-promotion.sql
+--    (مرشحاته بالمرشح نفسه). الأقفال: تُقفل الدفعات الهدف كلها أولًا بترتيب المعرّف، وlock_timeout عشر ثوانٍ: إن انتهى أُرجع الترحيل
+--    كله ويُعاد تشغيله (RUNBOOK.md §2).
+--    نسخة احتياطية (backup_20261212_platform_promotion) لكل من نُقل وحده: إلحاق المنصة، وعضوية مجموعاتها وأدوارها، وأي إلحاق سابق
+--    منسحب في الدفعة الهدف. سطور audit_log (participant.platform_promoted) تبقى بعد restore شاهدًا على ما جرى.
+-- 5) تحقق ذاتي يرمي (فيُرجع الترحيل كله) إن أُلحق أحد بدفعتين، أو بقي مرشح ينتقل ولم يُنقل، أو أُنشئت دفعة، أو خالف عدد المنقولين
+--    عدد صفوف platform في النسخة، أو سُحب إلحاق مكتمل.
 -- آمن لإعادة التشغيل: المُرقّى لم يعد في المنصة، والنسخة لا تكرر صفًا، وسطر overflow لا يتكرر.
 
--- restore: delete from leaders.enrollments e using leaders.cohort_placements c where c.actor = 'migration:20261212110000' and c.outcome = 'moved' and e.participant_id = c.participant_id and e.cohort_id = c.cohort_id; insert into leaders.enrollments select (jsonb_populate_record(null::leaders.enrollments, b.data)).* from leaders.backup_20261212_platform_promotion b where b.kind = 'target_prior' on conflict do nothing; update leaders.enrollments e set status = b.data->>'status', updated_at = now() from leaders.backup_20261212_platform_promotion b where b.kind = 'platform' and e.id::text = b.ref and exists (select 1 from leaders.cohort_placements c where c.actor = 'migration:20261212110000' and c.outcome = 'moved' and c.participant_id = e.participant_id); insert into leaders.cohort_group_members select (jsonb_populate_record(null::leaders.cohort_group_members, b.data)).* from leaders.backup_20261212_platform_promotion b where b.kind = 'group' on conflict do nothing; insert into leaders.cohort_roles select (jsonb_populate_record(null::leaders.cohort_roles, b.data)).* from leaders.backup_20261212_platform_promotion b where b.kind = 'role' on conflict do nothing; delete from leaders.cohort_placements where actor = 'migration:20261212110000'
+-- restore: delete from leaders.enrollments e using leaders.cohort_placements c where c.actor = 'migration:20261212110000' and c.outcome = 'moved' and e.participant_id = c.participant_id and e.cohort_id = c.cohort_id; insert into leaders.enrollments select (jsonb_populate_record(null::leaders.enrollments, b.data)).* from leaders.backup_20261212_platform_promotion b where b.kind = 'target_prior' on conflict do nothing; update leaders.enrollments e set status = b.data->>'status', updated_at = (b.data->>'updated_at')::timestamptz from leaders.backup_20261212_platform_promotion b where b.kind = 'platform' and e.id::text = b.ref and e.cohort_id = (b.data->>'cohort_id')::uuid; insert into leaders.cohort_group_members select (jsonb_populate_record(null::leaders.cohort_group_members, b.data)).* from leaders.backup_20261212_platform_promotion b where b.kind = 'group' on conflict do nothing; insert into leaders.cohort_roles select (jsonb_populate_record(null::leaders.cohort_roles, b.data)).* from leaders.backup_20261212_platform_promotion b where b.kind = 'role' on conflict do nothing; delete from leaders.cohort_placements where actor = 'migration:20261212110000'
 
 -- 1) سجل الإلحاق
 alter table leaders.cohort_placements add column if not exists from_cohort_id uuid;
@@ -40,6 +49,8 @@ begin
 end $$;
 alter table leaders.cohort_placements drop constraint if exists cohort_placements_outcome_check;
 alter table leaders.cohort_placements add constraint cohort_placements_outcome_check check (outcome in ('placed', 'overflow', 'moved'));
+alter table leaders.cohort_placements drop constraint if exists cohort_placements_reason_check;
+alter table leaders.cohort_placements add constraint cohort_placements_reason_check check (reason is null or reason in ('full', 'closed', 'no_intake', 'program_differs'));
 
 -- دفعة الجهة المستهدفة بترتيب place_participant: دفعة الرمز للجهة نفسها، ثم أحدث مفتوحة أو جارية (لا العامة ولا الاستقبال)، ثم الاستقبال.
 -- null: الجهة موقوفة أو برنامجها بلا نسخة (no_intake)
@@ -72,13 +83,14 @@ begin
   if p_source not in ('link', 'code', 'platform', 'manual') then
     raise exception 'promote_from_platform: bad source %', p_source using errcode = '22023';
   end if;
-  select id, organization_id, is_demo, status into p from leaders.participants where id = p_participant for no key update;
+  select id, organization_id, is_demo, is_test, status into p from leaders.participants where id = p_participant for no key update;
   if not found then return query select null::uuid, 'none'::text; return; end if;
   if p.is_demo then return query select null::uuid, 'demo'::text; return; end if;
-  select e.id, e.cohort_id, c.is_default into cur from leaders.enrollments e join leaders.cohorts c on c.id = e.cohort_id
+  select e.id, e.cohort_id, e.status, c.is_default, c.program_id into cur from leaders.enrollments e join leaders.cohorts c on c.id = e.cohort_id
    where e.participant_id = p_participant and e.status <> 'withdrawn' order by e.created_at desc limit 1;
   if not found then return query select null::uuid, 'none'::text; return; end if;
-  if not cur.is_default or p.organization_id is null or p.status in ('suspended', 'withdrawn') then
+  if not cur.is_default or cur.status not in ('active', 'nominated', 'accepted') or p.organization_id is null or p.is_test
+     or p.status in ('suspended', 'withdrawn') then
     return query select cur.cohort_id, 'already'::text; return;
   end if;
 
@@ -87,10 +99,15 @@ begin
     why := 'no_intake';
   else
     -- قفل صف الدفعة يسلسل الإلحاقات المتزامنة فيها (كما في place_participant)
-    select id, status, capacity into w from leaders.cohorts where id = target for no key update;
+    select id, status, capacity, program_id into w from leaders.cohorts where id = target for no key update;
     select count(*) into n from leaders.enrollments e where e.cohort_id = target and e.status <> 'withdrawn';
     if w.status = 'closed' then why := 'closed';
-    elsif w.capacity is not null and n >= w.capacity then why := 'full'; end if;
+    elsif w.capacity is not null and n >= w.capacity then why := 'full';
+    -- برنامج آخر وله إنجاز: قرار للإدارة لا نقل آلي (البنود لا تُحذف، لكن رحلته تتغير)
+    elsif w.program_id is distinct from cur.program_id
+      and (exists (select 1 from leaders.participant_requirements r where r.participant_id = p_participant)
+           or exists (select 1 from leaders.capstones x where x.participant_id = p_participant)) then why := 'program_differs';
+    end if;
   end if;
 
   if why is not null then
@@ -105,8 +122,8 @@ begin
 
   update leaders.enrollments set status = 'withdrawn', updated_at = now() where id = cur.id;
   insert into leaders.enrollments (participant_id, cohort_id, status)
-  values (p_participant, target, 'active')
-  on conflict on constraint enrollments_participant_id_cohort_id_key do update set status = 'active', updated_at = now();
+  values (p_participant, target, cur.status)
+  on conflict on constraint enrollments_participant_id_cohort_id_key do update set status = excluded.status, updated_at = now();
   delete from leaders.cohort_group_members where participant_id = p_participant and cohort_id = cur.cohort_id;
   delete from leaders.cohort_roles where participant_id = p_participant and cohort_id = cur.cohort_id;
   insert into leaders.cohort_placements (participant_id, cohort_id, wanted_cohort_id, organization_id, source, outcome, actor, from_cohort_id)
@@ -182,20 +199,59 @@ $$;
 -- 4) المعالجة لمرة واحدة
 -- الحسابات الخمسة التي استثناها المالك: بصمات 20261128170000 نفسها
 create or replace function pg_temp.excluded_test(n text) returns boolean language sql immutable as $f$
-  select md5(regexp_replace(coalesce(n, ''), '^[\s ]+|[\s ]+$', '', 'g')) in ('fabd495fc8a7654531ea1b20e4260a4a', '95f8958a8fbcda02de1a8a5cf8f4f3a9', '34bba4869d4a4a9b23ca3d3b021ffa9b',
+  select md5(regexp_replace(coalesce(n, ''), '^[\s ]+|[\s ]+$', '', 'g')) in ('fabd495fc8a7654531ea1b20e4260a4a', '95f8958a8fbcda02de1a8a5cf8f4f3a9', '34bba4869d4a4a9b23ca3d3b021ffa9b',
                                          '406c5913519e5427b9a6717e29cf2f12', 'a3b0d8be3bc69a1c348a6f2ec974a3eb')
 $f$;
 
--- المرشحون: إلحاقه القائم في المنصة العامة، وله جهة لها دفعة مفتوحة أو جارية غير المنصة (فلا تُنشأ دفعة)، وليس مستثنى
+-- قرار الإدارة في رعاية الجهة له (sponsorDecision في entitlements.ts بحرفه): بعد آخر تثبيت رعاية من الجهة، أحدث قرار صريح يخصها
+-- (participant.org أو sponsor.approve) يبعده عنها = cancelled، أو يربطه بها فيصير هو «آخر تثبيت». ثم إعفاء منها سُحب بعده (لا بإرجاع
+-- المقعد seat-return) = cancelled، ثم طلب مقعد مرفوض بعده = rejected. وإلا null
+create or replace function pg_temp.sponsor_decided(p uuid, o uuid) returns text language plpgsql stable as $f$
+declare since timestamptz; d record;
+begin
+  select coalesce(max(created_at), '-infinity') into since from leaders.entitlements
+   where participant_id = p and organization_id = o and source = 'sponsor';
+  select action, before, after, created_at into d from leaders.audit_log
+   where entity = 'participants' and entity_id = p::text and action in ('participant.org', 'sponsor.approve') and created_at > since
+     and (after->>'org' = o::text or before->>'org' = o::text)
+   order by created_at desc limit 1;
+  if found then
+    if d.after->>'org' is distinct from o::text then return 'cancelled'; end if;
+    since := d.created_at;
+  end if;
+  if exists (select 1 from leaders.entitlements where participant_id = p and organization_id = o and source = 'sponsor'
+              and revoked_at is not null and revoked_by is distinct from 'seat-return' and revoked_at > since) then return 'cancelled'; end if;
+  if exists (select 1 from leaders.sponsor_requests where participant_id = p and organization_id = o and status = 'rejected'
+              and kind in ('seats', 'contract') and coalesce(decided_at, created_at) > since) then return 'rejected'; end if;
+  return null;
+end;
+$f$;
+
+-- المرشحون: إلحاقه القائم غير المكتمل في المنصة العامة، وله جهة لها دفعة مفتوحة أو جارية غير المنصة (فلا تُنشأ دفعة)، وليس مستثنى.
+-- المرشح نفسه في scripts/db/verify-platform-promotion.sql (الفحص 2)
 create or replace function pg_temp.candidates()
 returns table (id uuid, enrollment_id uuid, platform_id uuid, organization_id uuid) language sql stable as $f$
   select pa.id, e.id, e.cohort_id, pa.organization_id
     from leaders.participants pa
-    join leaders.enrollments e on e.participant_id = pa.id and e.status <> 'withdrawn'
+    join leaders.enrollments e on e.participant_id = pa.id and e.status in ('active', 'nominated', 'accepted')
     join leaders.cohorts c on c.id = e.cohort_id and c.is_default
-   where not pa.is_demo and pa.status not in ('suspended', 'withdrawn') and pa.organization_id is not null
+   where not pa.is_demo and not pa.is_test and pa.status not in ('suspended', 'withdrawn') and pa.organization_id is not null
      and not pg_temp.excluded_test(pa.full_name)
      and exists (select 1 from leaders.cohorts t where t.organization_id = pa.organization_id and not t.is_default and t.status in ('open', 'running'))
+     and not exists (select 1 from (select l.source, l.actor from leaders.cohort_placements l where l.participant_id = pa.id
+                                     order by l.created_at desc, l.id desc limit 1) z
+                      where z.source = 'manual' and coalesce(z.actor, '') not like 'migration:%')
+     and pg_temp.sponsor_decided(pa.id, pa.organization_id) is null
+$f$;
+
+-- سينتقل: دفعته الهدف قائمة غير مغلقة وفيها متسع، وبرنامجها برنامج المنصة أو لا إنجاز له
+create or replace function pg_temp.would_move(k_id uuid, k_org uuid, k_platform uuid) returns boolean language sql stable as $f$
+  select t.status <> 'closed'
+     and (t.capacity is null or (select count(*) from leaders.enrollments e where e.cohort_id = t.id and e.status <> 'withdrawn') < t.capacity)
+     and (t.program_id = (select program_id from leaders.cohorts where id = k_platform)
+          or not (exists (select 1 from leaders.participant_requirements r where r.participant_id = k_id)
+                  or exists (select 1 from leaders.capstones x where x.participant_id = k_id)))
+    from leaders.cohorts t where t.id = leaders.org_target_cohort(k_org, null)
 $f$;
 
 create table if not exists leaders.backup_20261212_platform_promotion (
@@ -208,36 +264,37 @@ create table if not exists leaders.backup_20261212_platform_promotion (
 alter table leaders.backup_20261212_platform_promotion enable row level security;
 revoke all on leaders.backup_20261212_platform_promotion from anon, authenticated;
 
--- النسخة: إلحاق المنصة، وعضوية مجموعاتها وأدوارها، وأي إلحاق منسحب سابق في دفعة الجهة الهدف (يُعاد تفعيله بالترقية)
-insert into leaders.backup_20261212_platform_promotion (kind, participant_id, ref, data)
-select 'platform', k.id, e.id::text, to_jsonb(e) from pg_temp.candidates() k join leaders.enrollments e on e.id = k.enrollment_id
- where not exists (select 1 from leaders.backup_20261212_platform_promotion b where b.kind = 'platform' and b.ref = e.id::text);
-insert into leaders.backup_20261212_platform_promotion (kind, participant_id, ref, data)
-select 'group', k.id, m.cohort_id::text, to_jsonb(m) from pg_temp.candidates() k
-  join leaders.cohort_group_members m on m.participant_id = k.id and m.cohort_id = k.platform_id
- where not exists (select 1 from leaders.backup_20261212_platform_promotion b where b.kind = 'group' and b.participant_id = k.id and b.ref = m.cohort_id::text);
-insert into leaders.backup_20261212_platform_promotion (kind, participant_id, ref, data)
-select 'role', k.id, r.cohort_id::text, to_jsonb(r) from pg_temp.candidates() k
-  join leaders.cohort_roles r on r.participant_id = k.id and r.cohort_id = k.platform_id
- where not exists (select 1 from leaders.backup_20261212_platform_promotion b where b.kind = 'role' and b.participant_id = k.id and b.ref = r.cohort_id::text);
-insert into leaders.backup_20261212_platform_promotion (kind, participant_id, ref, data)
-select 'target_prior', k.id, e.id::text, to_jsonb(e) from pg_temp.candidates() k
-  join leaders.enrollments e on e.participant_id = k.id and e.status = 'withdrawn'
-   and e.cohort_id = leaders.org_target_cohort(k.organization_id, null)
- where not exists (select 1 from leaders.backup_20261212_platform_promotion b where b.kind = 'target_prior' and b.ref = e.id::text);
+-- الأقفال: انتظار محدود، والدفعات الهدف كلها مقفلة أولًا بترتيب المعرّف فلا تتشابك مع ترحيل أو طلب آخر
+set lock_timeout = '10s';
+do $$
+begin
+  perform 1 from leaders.cohorts c
+   where c.id in (select leaders.org_target_cohort(k.organization_id, null) from pg_temp.candidates() k)
+   order by c.id for no key update;
+end $$;
 
--- الترقية، واحدًا واحدًا بالدالة الذرية نفسها
+-- الترقية، واحدًا واحدًا بالدالة الذرية نفسها. النسخة تُكتب قبل النداء، وتُحذف إن لم يُنقل فلا تحمل إلا المنقولين
 create temp table promotion_cohorts_before on commit drop as select id from leaders.cohorts;
 do $$
-declare r record; res record;
+declare r record; res record; tgt uuid;
 begin
-  for r in select id from pg_temp.candidates() order by id loop
+  for r in select * from pg_temp.candidates() order by id loop
+    tgt := leaders.org_target_cohort(r.organization_id, null);
+    insert into leaders.backup_20261212_platform_promotion (kind, participant_id, ref, data)
+    select 'platform', r.id, e.id::text, to_jsonb(e) from leaders.enrollments e where e.id = r.enrollment_id
+    union all
+    select 'group', r.id, m.cohort_id::text, to_jsonb(m) from leaders.cohort_group_members m where m.participant_id = r.id and m.cohort_id = r.platform_id
+    union all
+    select 'role', r.id, x.cohort_id::text, to_jsonb(x) from leaders.cohort_roles x where x.participant_id = r.id and x.cohort_id = r.platform_id
+    union all
+    select 'target_prior', r.id, e.id::text, to_jsonb(e) from leaders.enrollments e where e.participant_id = r.id and e.cohort_id = tgt and e.status = 'withdrawn';
     select * into res from leaders.promote_from_platform(r.id, 'manual', null, 'migration:20261212110000');
     if res.outcome = 'moved' then
       insert into leaders.audit_log (actor_type, actor, action, entity, entity_id, before, after)
-      values ('system', 'migration:20261212110000', 'participant.platform_promoted', 'participants', r.id::text, null,
-              jsonb_build_object('cohort_id', res.cohort_id, 'outcome', res.outcome));
+      values ('system', 'migration:20261212110000', 'participant.platform_promoted', 'participants', r.id::text,
+              jsonb_build_object('cohort_id', r.platform_id), jsonb_build_object('cohort_id', res.cohort_id, 'outcome', res.outcome));
     else
+      delete from leaders.backup_20261212_platform_promotion b where b.participant_id = r.id and b.backed_up_at = now();
       raise notice 'platform_promotion: بقي % في المنصة العامة (%)', r.id, res.outcome;
     end if;
   end loop;
@@ -245,18 +302,21 @@ end $$;
 
 -- 5) التحقق الذاتي
 do $$
-declare n int; m int; k int;
+declare n int; m int; k int; mv int; bk int; cw int;
 begin
   select count(*) into m from (select participant_id from leaders.enrollments where status <> 'withdrawn' group by 1 having count(*) > 1) x;
   if m > 0 then raise exception 'platform_promotion: % participant(s) enrolled in more than one cohort', m; end if;
-  select count(*) into n from pg_temp.candidates() k2
-    join leaders.cohorts t on t.id = leaders.org_target_cohort(k2.organization_id, null)
-   where t.status <> 'closed'
-     and (t.capacity is null or (select count(*) from leaders.enrollments e where e.cohort_id = t.id and e.status <> 'withdrawn') < t.capacity);
+  select count(*) into n from pg_temp.candidates() c2 where pg_temp.would_move(c2.id, c2.organization_id, c2.platform_id);
   if n > 0 then raise exception 'platform_promotion: % participant(s) still in the platform cohort with room in their org cohort', n; end if;
   select count(*) into k from leaders.cohorts c where not exists (select 1 from promotion_cohorts_before x where x.id = c.id);
   if k > 0 then raise exception 'platform_promotion: % cohort(s) created unexpectedly', k; end if;
+  select count(*) into mv from leaders.cohort_placements where actor = 'migration:20261212110000' and outcome = 'moved';
+  select count(*) into bk from leaders.backup_20261212_platform_promotion where kind = 'platform';
+  if mv <> bk then raise exception 'platform_promotion: moved % but % platform backup row(s)', mv, bk; end if;
+  select count(*) into cw from leaders.backup_20261212_platform_promotion b where b.kind = 'platform' and b.data->>'status' = 'completed';
+  if cw > 0 then raise exception 'platform_promotion: % completed enrollment(s) withdrawn', cw; end if;
 end $$;
 drop table promotion_cohorts_before;
+reset lock_timeout;
 
 insert into leaders.schema_migrations (name) values ('20261212110000_leaders_platform_promotion') on conflict do nothing;

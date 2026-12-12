@@ -44,7 +44,13 @@ const BEFORE = `create role anon; create role authenticated; create role service
   insert into leaders.program_versions (id, program_id, number) values ('${V1}', '${PROG}', 1);
   insert into leaders.organizations (id, name) values ('${ORG}', 'منظومة'), ('${ORG2}', 'جهة ثانية');`;
 
-const SEED = `insert into leaders.program_versions (id, program_id, number) values ('${V2}', '${PROG}', 2);
+const SEED = `create table leaders.participant_requirements (participant_id uuid not null, requirement_id uuid not null, status text, primary key (participant_id, requirement_id));
+  create table leaders.capstones (id uuid primary key default gen_random_uuid(), participant_id uuid not null);
+  create table leaders.entitlements (id uuid primary key default gen_random_uuid(), participant_id uuid not null, organization_id uuid, source text, item text,
+    revoked_at timestamptz, revoked_by text, created_at timestamptz not null default now());
+  create table leaders.sponsor_requests (id uuid primary key default gen_random_uuid(), participant_id uuid not null, organization_id uuid, status text, kind text,
+    decided_at timestamptz, created_at timestamptz not null default now());
+  insert into leaders.program_versions (id, program_id, number) values ('${V2}', '${PROG}', 2);
   insert into leaders.cohorts (id, name, organization_id, program_id, program_version_id, status, capacity, is_default, created_at) values
     ('${C_PLAT}', 'المنصة العامة', null, '${PROG}', '${V1}', 'open', null, true, '2026-09-01'),
     ('${C_ORG}', 'دفعة منظومة', '${ORG}', '${PROG}', '${V2}', 'running', 2, false, '2026-10-01'),
@@ -209,13 +215,88 @@ describe('scripts/db/verify-platform-promotion.sql', { timeout: 60000 }, () => {
     const [mig, count, preview, dbl] = await verify(d);
     expect(mig.detail).toBe('promote_from_platform=false · from_cohort_id=false · 20261212110000=false');
     expect(count.ok).toBe(false);
-    expect(count.detail).toBe('في المنصة بجهة=4 · جهتهم بلا دفعة مفتوحة أو جارية=0 · سيُنقلون (حد أعلى قبل السعة الكلية)=4 · دفعتهم ممتلئة=0');
+    expect(count.detail).toBe('مرشحون=4 · سيُنقلون (حد أعلى قبل السعة الكلية)=4 · دفعتهم ممتلئة=0 · مغلقة=0 · برنامج مختلف=0 · بلا دفعة=0 · مستثنون: اختبار=0 · إلحاق مكتمل=0 · وضعته الإدارة=0 · قرار رعاية=0');
     expect(preview.detail).toContain('أ → دفعة منظومة (0/2)');
+    expect(preview.detail).not.toContain('يبقى');
     expect(dbl.ok).toBe(true);
     await d.exec(MIG);
     const [mig2, count2] = await verify(d);
     expect(mig2.detail).toBe('promote_from_platform=true · from_cohort_id=true · 20261212110000=true');
     expect(count2.ok).toBe(true);
     expect(count2.detail).toContain('دفعتهم ممتلئة=1');
+    expect((await verify(d))[2].detail).toContain('ج → دفعة منظومة (2/2) · يبقى: ممتلئة');
+  });
+});
+
+const PROG2 = U(5), V3 = U(13), C_P2 = U(63), REQ = U(80);
+describe(`ترحيل ${NAME}: ملاحظات المراجعة`, { timeout: 60000 }, () => {
+  it('الإلحاق المكتمل لا يُنقل (already) ولا يُرشَّح، والحالة تنتقل كما هي (nominated)', async () => {
+    const d = await db({ migrate: 'funcs', extra: `update leaders.enrollments set status = 'completed' where participant_id = '${P(1)}';
+      update leaders.enrollments set status = 'nominated' where participant_id = '${P(2)}';` });
+    expect(await place(d, P(1), 'code')).toEqual({ cohort_id: C_PLAT, outcome: 'already' });
+    expect(await place(d, P(2), 'code')).toEqual({ cohort_id: C_ORG, outcome: 'moved' });
+    expect((await rows(d, `select status from leaders.enrollments where participant_id = '${P(2)}' and cohort_id = '${C_ORG}'`))[0].status).toBe('nominated');
+    const d2 = await db({ extra: `update leaders.enrollments set status = 'completed' where participant_id = '${P(1)}'` });
+    await d2.exec(MIG);
+    expect(await rows(d2, `select status from leaders.enrollments where participant_id = '${P(1)}'`)).toEqual([{ status: 'completed' }]);
+    expect((await verify(d2))[1].detail).toContain('إلحاق مكتمل=1');
+  });
+
+  it('حساب الاختبار لا يُنقل آليًا ولا بالمعالجة، وبصمة الاسم تقص المسافة غير الفاصلة كما في 20261128170000', async () => {
+    const d = await db({ migrate: 'funcs', extra: `update leaders.participants set is_test = true where id = '${P(1)}'` });
+    expect(await place(d, P(1), 'code')).toEqual({ cohort_id: C_PLAT, outcome: 'already' });
+    const d2 = await db({ extra: `update leaders.participants set is_test = true where id = '${P(1)}'` });
+    await d2.exec(MIG);
+    expect(await active(d2, P(1))).toEqual([C_PLAT]);
+    expect((await verify(d2))[1].ok).toBe(true);
+    // السطر بحرفه (\s والمسافة غير الفاصلة U+00A0)
+    const line = read('20261128170000_leaders_duplicates_and_cohort_backfill').split('\n')[31];
+    expect(line).toContain('\u00a0');
+    expect(MIG).toContain(line);
+    expect(VERIFY).toContain(line.trim().slice('select '.length, line.trim().indexOf(' in (')).replace("coalesce(n, '')", "coalesce(pa.full_name, '')"));
+    const re = line.match(/regexp_replace\(coalesce\(n, ''\), '([^']+)'/)[1];
+    expect((await rows(d2, `select regexp_replace('أحمد\u00a0 ', '${re}', '', 'g') = 'أحمد' as ok`))[0].ok).toBe(true);
+  });
+
+  it('لا تُرشِّح من وضعته الإدارة يدويًا ولا من قررت الإدارة سحب رعايته أو رفض مقعده', async () => {
+    const d = await db({ extra: `insert into leaders.cohort_placements (participant_id, cohort_id, organization_id, source, outcome, actor) values ('${P(1)}', '${C_PLAT}', '${ORG}', 'manual', 'placed', 'admin@example.sa');
+      insert into leaders.entitlements (participant_id, organization_id, source, created_at, revoked_at, revoked_by) values ('${P(2)}', '${ORG}', 'sponsor', '2026-10-01', '2026-10-05', 'admin@example.sa');
+      insert into leaders.sponsor_requests (participant_id, organization_id, status, kind, decided_at) values ('${P(3)}', '${ORG}', 'rejected', 'seats', now());` });
+    const [, before] = await verify(d);
+    expect(before.detail).toContain('مرشحون=1 ·');
+    expect(before.detail).toContain('وضعته الإدارة=1 · قرار رعاية=2');
+    await d.exec(MIG);
+    expect([await active(d, P(1)), await active(d, P(2)), await active(d, P(3)), await active(d, P(7))]).toEqual([[C_PLAT], [C_PLAT], [C_PLAT], [C_ORG2]]);
+    expect((await verify(d))[1].ok).toBe(true);
+  });
+
+  it('برنامج مختلف وله بنود: لا يُنقل، overflow program_differs، والبنود كما هي؛ وبلا إنجاز يُنقل', async () => {
+    const extra = `insert into leaders.programs (id, name) values ('${PROG2}', 'برنامج آخر');
+      insert into leaders.program_versions (id, program_id, number) values ('${V3}', '${PROG2}', 1);
+      update leaders.cohorts set program_id = '${PROG2}', program_version_id = '${V3}' where id = '${C_ORG}';
+      insert into leaders.participant_requirements (participant_id, requirement_id, status) values ('${P(1)}', '${REQ}', 'done');`;
+    const d = await db({ migrate: 'funcs', extra });
+    expect(await place(d, P(1), 'code')).toEqual({ cohort_id: C_PLAT, outcome: 'overflow' });
+    expect((await rows(d, `select reason from leaders.cohort_placements where participant_id = '${P(1)}'`))[0].reason).toBe('program_differs');
+    expect(await rows(d, `select participant_id, requirement_id, status from leaders.participant_requirements`)).toEqual([{ participant_id: P(1), requirement_id: REQ, status: 'done' }]);
+    expect(await place(d, P(2), 'code')).toEqual({ cohort_id: C_ORG, outcome: 'moved' });
+    const d2 = await db({ extra });
+    expect((await verify(d2))[2].detail).toContain('أ → دفعة منظومة (0/2) · يبقى: برنامج مختلف');
+    await d2.exec(MIG);
+    expect(await active(d2, P(1))).toEqual([C_PLAT]);
+    const [, after] = await verify(d2);
+    expect(after.ok).toBe(true);
+    expect(after.detail).toContain('مرشحون=1 ·');   // بقي وحده، ودفعته امتلأت الآن (السعة تُقدَّم على البرنامج كما في الدالة)
+  });
+
+  it('المعالجة: عدد المنقولين يساوي صفوف platform في النسخة، وسطر restore يعيد updated_at', async () => {
+    const d = await db();
+    const q = 'select id, status, updated_at from leaders.enrollments order by id';
+    const before = await rows(d, q);
+    await d.exec(MIG);
+    expect(await n(d, `select count(*)::int n from leaders.backup_20261212_platform_promotion where kind = 'platform'`)).toBe(3);
+    await d.exec(MIG.match(/^-- restore: (.*)$/m)[1]);
+    expect(await rows(d, q)).toEqual(before);
+    expect(await n(d, `select count(*)::int n from leaders.audit_log where action = 'participant.platform_promoted'`)).toBe(3);   // سجل التدقيق يبقى
   });
 });
