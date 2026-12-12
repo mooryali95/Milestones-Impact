@@ -41,6 +41,12 @@ body { font-weight: 400; }
 .in-sec:first-child { margin-top: 0; }
 .in-sec p, .in-sec li { orphans: 3; widows: 3; }
 .in-sec.np { break-before: page; }
+/* كل باب يبدأ صفحة جديدة (قرار المالك 2026-12-12)، بافتتاحية ثابتة الموضع أعلى الصفحة: رقم كبير بلون الهوية وعنوان عريض */
+.in-sec { break-before: page; margin-top: 0 !important; }
+.in-sec > .in-keep { display: none; }
+.in-sec > .in-open { margin-top: 0; padding-top: 6mm; }
+.in-sec > .in-open .n { font-size: ${TS.doorNo}pt; }
+.in-sec > .in-open h2 { font-size: ${TS.door}pt; font-weight: 700; }
 .in-open { display: grid; grid-template-columns: 20mm 1fr; align-items: end; gap: 4mm; padding-bottom: 4mm; margin: 0 0 6mm; border-top: 0.6mm solid #0B272F; padding-top: 5mm; border-bottom: 1px solid var(--acc); break-after: avoid; break-inside: avoid; }
 .in-open + * { break-before: avoid; }
 .in-open .n { font: 400 ${TS.display}pt/0.9 "Noto Sans", sans-serif; color: var(--acc); letter-spacing: -.02em; padding-inline-end: 3mm; border-inline-end: 0.4mm solid var(--acc); }
@@ -161,9 +167,12 @@ export const LEAN_STYLE = `<style>
 .in-lean-doc .in-sec { margin-top: 8mm; }
 .in-lean-doc .in-sec:first-child { margin-top: 0; }
 .in-lean-doc .in-open { margin-bottom: 4mm; padding-top: 3.5mm; padding-bottom: 3mm; }
-.in-lean-doc .in-lean { grid-template-columns: 1fr 1fr; grid-auto-flow: row; gap: 2.5mm; margin-bottom: 4mm; }
-.in-lean-doc .in-lean > div { min-height: 0; padding: 2.5mm 3mm; }
-.in-lean-doc .in-lean p { line-height: 1.6; }
+.in-lean-doc .in-lean { grid-template-columns: repeat(4, 1fr); grid-auto-flow: row dense; gap: 3mm; margin-bottom: 4mm; align-items: stretch; }
+/* بطاقة المبادرة على الصفحة العرضية (مراجعة التصميم 2026-12-12): شبكة بأربعة أعمدة متساوية الارتفاع، والمشكلة والهدف بعرض الصف */
+.in-lean-doc .in-lean > div { min-height: 0; padding: 3mm 3.5mm; align-self: stretch; }
+.in-lean-doc .in-lean > div.w2 { grid-column: span 2; border-inline-start: 2pt solid var(--acc); background: #F7F8F6; }
+.in-lean-doc .cp-f { break-inside: avoid; }
+.in-lean-doc .in-lean p { line-height: 1.5; font-size: ${TS.small}pt; }
 .in-lean-doc .in-lead { margin-bottom: 4mm; }
 .in-lean-doc .in-90 { margin-bottom: 4mm; }
 .in-lean-doc .in-dec .q { padding: 3mm 4mm; margin-bottom: 4mm; }
@@ -176,8 +185,6 @@ export const LEAN_STYLE = `<style>
 .in-lean-doc .in-dec .in-grid p { line-height: 1.65; margin-top: .4mm; }
 .in-lean-doc .in-dec .in-card { padding: 2.5mm 3mm; }
 .in-lean-doc .in-dec .in-card p { line-height: 1.55; }
-/* بطاقة المبادرة (الشكل الموجز) لوحة كثيفة في صفحاتها المحسوبة (3 إلى 5): خلاياها قصيرة لا قراءة طويلة، فتبقى بالكوفي */
-.in-lean-doc :is(.cp-p, .points li, .callout p, .cp-f li, .tbl td, .in-lead, .in-card p, .in-lean p, .in-grid p) { font-family: "Noto Kufi Arabic", "Noto Sans", sans-serif; }
 /* البطاقة الموجزة بصفحاتها المحسوبة: الخيارات مربعات بلا سطر التوقيع، فلا تفيض صفحة القرار */
 .in-lean-doc .in-dec .q .in-sign { display: none; }
 .in-lean-doc .in-dec .in-grid > div { padding-top: 1.5mm; }
@@ -290,8 +297,8 @@ export function benefitsChart(doc) {
     const wa = Math.max(2, (Math.abs(b.a) / max) * span), wz = Math.max(2, (Math.abs(b.z) / max) * span);
     const t = b.title.length > 30 ? `${b.title.slice(0, 29)}…` : b.title;
     g += `<g class="bn-row" data-row="${i}"><text class="bn-name" x="${W}" y="${y + 29}" text-anchor="end" font-size="20" fill="#0B272F">${esc(t)}</text>
-<rect class="bn-bar" x="${(right - wa).toFixed(1)}" y="${y + 6}" width="${wa.toFixed(1)}" height="18" fill="#DCE2E1"/><text class="bn-val" x="${(right - wa - 10).toFixed(1)}" y="${y + 21}" text-anchor="end" direction="ltr" unicode-bidi="isolate" font-size="16" fill="#5F7176">${esc(b.baseline)}</text>
-<rect class="bn-bar" x="${(right - wz).toFixed(1)}" y="${y + 30}" width="${wz.toFixed(1)}" height="18" fill="var(--acc)"/><text class="bn-val" x="${(right - wz - 10).toFixed(1)}" y="${y + 45}" text-anchor="end" direction="ltr" unicode-bidi="isolate" font-size="16" fill="#0B272F">${esc(b.target)}</text></g>`;
+<rect class="bn-bar" x="${(right - wa).toFixed(1)}" y="${y + 6}" width="${wa.toFixed(1)}" height="18" fill="#DCE2E1"/><text class="bn-val" x="${(right - Math.max(wa, wz) - 34).toFixed(1)}" y="${y + 21}" text-anchor="middle" direction="ltr" unicode-bidi="isolate" font-size="16" fill="#5F7176">${esc(b.baseline)}</text>
+<rect class="bn-bar" x="${(right - wz).toFixed(1)}" y="${y + 30}" width="${wz.toFixed(1)}" height="18" fill="var(--acc)"/><text class="bn-val" x="${(right - Math.max(wa, wz) - 34).toFixed(1)}" y="${y + 45}" text-anchor="middle" direction="ltr" unicode-bidi="isolate" font-size="16" fill="#0B272F">${esc(b.target)}</text></g>`;
   });
   return `<figure class="cp-fig in-chart in-benefits"><svg viewBox="0 0 ${W} ${H}" width="100%" direction="ltr" style="display:block;width:100%;height:auto;direction:ltr" role="img" aria-label="المنافع: خط الأساس مقابل المستهدف">${g}</svg>
 <div class="mi-legend"><span class="mi-lg"><i style="background:#DCE2E1"></i>${esc(DOC_TEXT.send.legendBase)}</span><span class="mi-lg"><i style="background:var(--acc)"></i>${esc(DOC_TEXT.send.legendTarget)}</span></div></figure>`;
@@ -410,12 +417,13 @@ function institutionalBody(input, options, opt, send) {
       cell('المخاطر', risksOf(doc, 3).map((x) => x.title).join('\n'), true),
       cell('الراعي ومن يشغّل بعدها', [m.sponsor, val(doc, 'initiative-charter', 'operator')].filter(Boolean).join('\n')),
     ].join('');
-    add('Initiative card', form.name, `${doc.summary ? `<p class="in-lead">${esc(doc.summary)}</p>` : ''}<div class="in-lean">${card}</div>`);
+    // الخلاصة تكرر المشكلة غالبًا؛ تُعرض حين لا مشكلة مكتوبة فقط، فتبقى البطاقة صفحة واحدة
+    add('Initiative card', form.name, `${doc.summary && !has(val(doc, 'initiative-charter', 'problem')) ? `<p class="in-lead">${esc(doc.summary)}</p>` : ''}<div class="in-lean">${card}</div>`);
     const l = launchPlan(doc);
     const ms = val(doc, 'milestone-register', 'milestones') || [];
     add('First 90 days', 'خطة أول 90 يومًا', [
       l && !l.empty ? `<div class="in-90">${l.windows.map((w) => `<div><h3>${esc(w.title)}</h3><small>${esc(w.range || 'من تاريخ البداية')}</small>${w.items.length ? `<ul>${w.items.slice(0, 5).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</div>`).join('')}</div>` : '',
-      ms.length ? `<div class="cp-f"><b>المعالم</b>${tableOf(fld(doc, 'milestone-register', 'milestones').labels || fld(doc, 'milestone-register', 'milestones').columns, ms.slice(0, 5))}</div>` : '',
+      ms.length ? `<div class="cp-f"><b>المعالم</b>${tableOf(fld(doc, 'milestone-register', 'milestones').labels || fld(doc, 'milestone-register', 'milestones').columns, ms.slice(0, 4))}</div>` : '',
       // البطاقة مختصرة: المعالم تكفي، والمخطط الزمني لمن لم يكتب معالم
       ms.length ? '' : ganttFig,
     ].join(''));
@@ -687,7 +695,7 @@ export function exportSummary(options = EXPORT_PRESETS.send, { approved = false,
   const has = [o.decision && 'صفحة القرار', o.appendix && 'ملحق ما ينقص', o.annex && 'ملحق المراجع', approved && available && o.qr && 'رمز التحقق'].filter(Boolean);
   const not = [!o.decision && 'صفحة القرار', !o.appendix && 'ملحق ما ينقص', !o.annex && 'ملحق المراجع', approved && available && !o.qr && 'رمز التحقق'].filter(Boolean);
   // يطابق ما يُطبع: الختم على الغلاف، وسطر الحالة في كل صفحة، والعلامة المائية (finalDocument)
-  const stamp = approved ? '' : o.appendix ? `وبختم «${DOC_LIVE_AR}» وعلامته في كل صفحة` : `وبختم «${DOC_SEND_STAMP_AR}» على الغلاف وفي تذييل كل صفحة، وعلامة «${DOC_SEND_WATERMARK_AR}» خفيفة`;
+  const stamp = approved ? '' : o.appendix ? `وبختم «${DOC_LIVE_AR}» في ترويسة كل صفحة` : `وبختم «${DOC_SEND_STAMP_AR}» على الغلاف وفي تذييل كل صفحة`;
   return [`الوثيقة${has.length ? ` مع ${has.join(' و')}` : ''}`, not.length ? `بلا ${not.join(' ولا ')}` : '', 'وبلا نسبة الجاهزية', qrNote, stamp].filter(Boolean).join('، ') + '.';
 }
 

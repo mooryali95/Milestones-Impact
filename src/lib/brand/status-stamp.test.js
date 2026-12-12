@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { unzipSync, strFromU8 } from 'fflate';
 import { EXPORT_PRESETS, exportSummary, finalDocument } from './institutional.js';
-import { documentHtml, SEND_WATERMARK, watermarkOf, WATERMARK } from './doc.js';
+import { documentHtml, SEND_WATERMARK, watermarkOf } from './doc.js';
 import { bookCover, manifestCsv, regularFileName, STAMP_VERSION, summaryRows, zipParts } from './cohort-export.js';
 import { DOC_SEND_STAMP_AR, DOC_SEND_WATERMARK_AR, DOC_STAMP_INK, DOC_APPROVED_AR, DOC_BOOK_MIXED_AR, docStatusLineAr } from '../../../supabase/functions/leaders-api/labels.js';
 
@@ -19,19 +19,20 @@ describe('الختم بثلاث طبقات', () => {
     expect(SEND_WATERMARK.size).toBeGreaterThanOrEqual(90);
     expect(SEND_WATERMARK.size).toBeLessThanOrEqual(110);
   });
-  it('نسخة الإرسال غير المعتمدة: ختم أعلى الغلاف، وسطر حالة في كل صفحة، وعلامة «للاطلاع» مستقلة عن الحية', () => {
+  // قرار المالك 2026-12-12: لا علامة مائية في أي وثيقة؛ الحالة في ختم الغلاف وسطر التذييل وحدهما
+  it('نسخة الإرسال غير المعتمدة: ختم أعلى الغلاف، وسطر حالة في كل صفحة، بلا علامة مائية', () => {
     const out = finalDocument(draft(), EXPORT_PRESETS.send);
     expect(out.meta.live).not.toBe(true);
     expect(out.meta.coverStamp).toBe(true);
     expect(out.meta.watermark).toBe(DOC_SEND_WATERMARK_AR);
     expect(out.meta.statusLine).toBe(docStatusLineAr('send', out.meta.id));
-    expect(watermarkOf(out.meta)).toBe(SEND_WATERMARK);
+    expect(watermarkOf(out.meta)).toBeNull();
     const h = documentHtml(out.meta, out.body, { print: true });
     expect(h).toContain(`<span class="stamp ink" role="note">${DOC_SEND_STAMP_AR}<small>`);
     expect(h).toContain(`@bottom-center { content: "${out.meta.statusLine}"`);
-    expect(h).toContain(`<div class="wm" aria-hidden="true"><span>${DOC_SEND_WATERMARK_AR}</span></div>`);
-    expect(h).toContain(`border: 0.6mm double ${DOC_STAMP_INK}`);
-    // ملف المتصفح يضيف العلامة طبقة بـ jsPDF، فلا عنصر مكرر
+    expect(h).not.toContain('<div class="wm"');
+    // الختم بحبر الهوية: حد 0.5pt وإطار داخلي 0.25pt
+    expect(h).toMatch(new RegExp(`\\.mast > \\.stamp\\.ink \\{[^}]*color: ${DOC_STAMP_INK};[^}]*border: 0\\.5pt solid rgba\\(11,39,47,\\.75\\); outline: 0\\.25pt solid`));
     expect(documentHtml(out.meta, out.body, { pdf: true })).not.toContain('<div class="wm"');
   });
   it('المعتمدة: سطر «معتمدة · رقمها» بلا علامة ولا ختم للاطلاع', () => {
@@ -41,12 +42,17 @@ describe('الختم بثلاث طبقات', () => {
     expect(watermarkOf(out.meta)).toBe(null);
     expect(documentHtml(out.meta, out.body)).not.toContain('stamp ink');
   });
-  it('الكاملة الحية تبقي علامتها وترويستها كما هي', () => {
+  it('الكاملة الحية تبقي ترويستها «مسودة للمراجعة» بلا علامة مائية', () => {
     const out = finalDocument(draft(), EXPORT_PRESETS.full);
-    expect(watermarkOf(out.meta)).toMatchObject({ text: WATERMARK.text, cover: true });
+    expect(watermarkOf(out.meta)).toBeNull();
+    const h = documentHtml(out.meta, out.body, { print: true });
+    expect(h).not.toContain('<div class="wm"');
+    expect(h).toMatch(/@top-center \{ content: "[^"]*مسودة للمراجعة/);
   });
   it('نص النافذة يطابق ما يُطبع', () => {
-    expect(exportSummary(EXPORT_PRESETS.send)).toContain(`على الغلاف وفي تذييل كل صفحة، وعلامة «${DOC_SEND_WATERMARK_AR}»`);
+    // بلا علامة مائية منذ مقاس التسليم (قرار المالك 2026-12-12): الختم على الغلاف وفي التذييل وحدهما
+    expect(exportSummary(EXPORT_PRESETS.send)).toContain('على الغلاف وفي تذييل كل صفحة');
+    expect(exportSummary(EXPORT_PRESETS.send)).not.toContain('علامة');
   });
 });
 

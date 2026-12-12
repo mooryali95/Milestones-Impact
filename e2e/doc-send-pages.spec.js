@@ -137,7 +137,8 @@ for (const [name, make] of CASES) {
         }
       }
       // الصفحة الأخيرة ليست إشعار الحقوق وحده: الخاتمة (.close) تبدأ قبل آخر حد صفحة أو في الصفحة الأخيرة نفسها
-      const closeTop = d.querySelector('.close')?.getBoundingClientRect().top - top0;
+      // الغلاف الختامي (.back) في الوثيقة ذات الجهة، والخاتمة (.close) في غيرها
+      const closeTop = d.querySelector('.close, .back')?.getBoundingClientRect().top - top0;
       const lastStart = plan.at(-1).start;
       if (!(closeTop >= lastStart - 0.5)) bad.push({ kind: 'orphan-rights', e: lastStart });
       const verify = { qr: Boolean(d.querySelector('[data-verify="qr"] svg.qr')), cover: Boolean(d.querySelector('.mast [data-verify="cover"] svg.qr')) };
@@ -158,8 +159,8 @@ for (const [name, make] of CASES) {
     expect(jpegs.length).toBe(r.pages);
     for (const [i, j] of jpegs.entries()) {
       if (!j) continue;
-      const p = await page.context().newPage({ viewport: { width: 794, height: 1123 } });
-      await p.setContent(`<body style="margin:0"><img id="i" style="width:794px;height:1123px;display:block" src="data:image/jpeg;base64,${j.toString('base64')}"></body>`);
+      const p = await page.context().newPage({ viewport: { width: 945, height: 758 } });
+      await p.setContent(`<body style="margin:0"><img id="i" style="width:945px;height:758px;display:block" src="data:image/jpeg;base64,${j.toString('base64')}"></body>`);
       await p.locator('#i').screenshot({ path: `${SHOTS}/send-${name}-p${String(i + 1).padStart(2, '0')}.png` });
       await p.close();
     }

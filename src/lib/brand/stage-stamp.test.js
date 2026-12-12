@@ -7,11 +7,12 @@ import { capstoneStage } from '../../../supabase/functions/leaders-api/capstone-
 const out = () => ({ meta: { pdfName: 'وثيقة-المبادرة-رقمنة', stamp: 'مسودة عمل', live: true, title: 'x', coverMark: '<div/>' }, body: '<p/>' });
 
 describe('stampByStage', () => {
-  it('المقدَّمة بختمها واسمها، والعلامة المائية بنص الحالة', () => {
+  // قرار المالك 2026-12-12: لا علامة مائية في أي وثيقة؛ الحالة في ختم الغلاف وحده
+  it('المقدَّمة بختمها واسمها، بلا علامة مائية', () => {
     const r = stampByStage(out(), capstoneStage({ status: 'submitted' }));
     expect(r.meta.stamp).toBe('مقدَّمة للمراجعة');
     expect(r.meta.pdfName).toBe('وثيقة-المبادرة-رقمنة-مقدمة');
-    expect(watermarkOf(r.meta).text).toBe('مقدَّمة للمراجعة');
+    expect(watermarkOf(r.meta)).toBeNull();
   });
   it('المقيَّمة والمعادة وإعادة التقديم كل بختمها', () => {
     expect(stampByStage(out(), capstoneStage({ status: 'accepted' })).meta.stamp).toBe('مقيَّمة');

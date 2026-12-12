@@ -66,12 +66,12 @@ describe('الغلاف', () => {
   });
   it('غلاف الملف يمتد إلى حافة الورقة', () => {
     const c = css(documentHtml({ title: 'ت', brand }, ''));
-    expect(c).toContain(`html.pdf .mast.co { min-height: ${mmPx(PAGE_MM.h)}px;`);
+    expect(c).toContain(`html.pdf .mast.co { height: ${mmPx(PAGE_MM.h)}px; overflow: hidden; min-height: ${mmPx(PAGE_MM.h)}px;`);
   });
   it('الملف المرسوم: لا تذييل على الغلاف، والصفحة الأولى بارتفاع الورقة', () => {
     const src = readFileSync(resolve('src/lib/brand/pdf.js'), 'utf8');
-    // والنسخة بلا علامات (chrome:false) بلا تذييل في أي صفحة
-    expect(src).toMatch(/if \(k > 0 && meta\.chrome !== false\) footer\(ctx, k \+ 1/);
+    // والنسخة بلا علامات (chrome:false) بلا تذييل في أي صفحة، ولا تذييل على الغلاف الخلفي الجرافيتي
+    expect(src).toMatch(/if \(k > 0 && meta\.chrome !== false && !isBack\) footer\(ctx, k \+ 1/);
     expect(src).toMatch(/const FIRST_H = PAGE\.h;/);
   });
 });
@@ -139,7 +139,8 @@ describe('لا صفحة شبه فارغة', () => {
     const plan = planPages({ total: 1500, cands: [{ y: 1100 }], forced: [100], pageH: 1000, firstH: 1000 });
     expect(plan[0].end).toBe(100);
   });
-  it('PAGE ثابت', () => { expect(PAGE.h).toBe(1123); });
+  // مقاس التسليم 25 × 20.05 سم أفقيًا بدقة 96
+  it('PAGE ثابت', () => { expect(PAGE.w).toBe(945); expect(PAGE.h).toBe(758); });
 });
 
 // المرحلة 6: الغلاف في البديل المصور صفحة واحدة لا تنقسم. كان أطول من 90% من الصفحة فلا يُحسب «لا ينقسم»، فانكسر عند
