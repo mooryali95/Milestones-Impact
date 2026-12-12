@@ -1,4 +1,4 @@
-// الترقية من المنصة العامة إلى دفعة الجهة (20261212110000) على قاعدة مؤقتة حقيقية (PGlite) فوق 20261128160000:
+// الترقية من المنصة العامة إلى دفعة الجهة (20261212120000) على قاعدة مؤقتة حقيقية (PGlite) فوق 20261128160000:
 // الدالة الذرية (نقل، امتلاء، دفعة جهة أخرى، تجريبي، موقوف، تكرار، تزامن)، والمعالجة لمرة واحدة وسطر restore، وفحص المعاينة.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 const root = join(__dirname, '../..');
 const read = (n) => readFileSync(join(root, `supabase/migrations/${n}.sql`), 'utf8');
 const INTAKE = read('20261128160000_leaders_cohort_intake');
-const NAME = '20261212110000_leaders_platform_promotion';
+const NAME = '20261212120000_leaders_platform_promotion';
 const MIG = read(NAME);
 const VERIFY = readFileSync(join(root, 'scripts/db/verify-platform-promotion.sql'), 'utf8');
 const U = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -26,10 +26,10 @@ const BEFORE = `create role anon; create role authenticated; create role service
     entity text not null, entity_id text, before jsonb, after jsonb, created_at timestamptz not null default now());
   create table leaders.programs (id uuid primary key, name text not null, is_default boolean not null default false, archived_at timestamptz);
   create table leaders.program_versions (id uuid primary key, program_id uuid not null, number int not null);
-  create table leaders.organizations (id uuid primary key, name text not null, status text not null default 'active');
+  create table leaders.organizations (id uuid primary key, name text not null, status text not null default 'active', seats integer);
   create table leaders.participants (id uuid primary key, full_name text, email text, phone text, organization_id uuid,
     is_demo boolean not null default false, is_test boolean not null default false, status text not null default 'registered',
-    source text, org_via text, last_login_at timestamptz, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+    source text, org_via text, merged_into uuid, last_login_at timestamptz, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
   create table leaders.cohorts (id uuid primary key default gen_random_uuid(), name text not null, track text not null default 'individual', organization_id uuid,
     program_id uuid not null, program_version_id uuid, status text not null default 'planned', capacity smallint, is_default boolean not null default false,
     starts_on date, created_at timestamptz not null default now());
@@ -51,9 +51,11 @@ const SEED = `create table leaders.participant_requirements (participant_id uuid
   create table leaders.sponsor_requests (id uuid primary key default gen_random_uuid(), participant_id uuid not null, organization_id uuid, status text, kind text,
     decided_at timestamptz, created_at timestamptz not null default now());
   insert into leaders.program_versions (id, program_id, number) values ('${V2}', '${PROG}', 2);
+  -- المقعد الواحد (قرار المالك 2026-12-12): سعة دفعة الجهة من مقاعد الجهة؛ capacity الدفعة يُترك أكبر عمدًا فلا يُقرأ
+  update leaders.organizations set seats = 2 where id = '${ORG}';
   insert into leaders.cohorts (id, name, organization_id, program_id, program_version_id, status, capacity, is_default, created_at) values
     ('${C_PLAT}', 'المنصة العامة', null, '${PROG}', '${V1}', 'open', null, true, '2026-09-01'),
-    ('${C_ORG}', 'دفعة منظومة', '${ORG}', '${PROG}', '${V2}', 'running', 2, false, '2026-10-01'),
+    ('${C_ORG}', 'دفعة منظومة', '${ORG}', '${PROG}', '${V2}', 'running', 50, false, '2026-10-01'),
     ('${C_ORG2}', 'دفعة الثانية', '${ORG2}', '${PROG}', '${V1}', 'open', null, false, '2026-10-01');
   insert into leaders.participants (id, full_name, organization_id, status) values
     ('${P(1)}', 'أ', '${ORG}', 'registered'), ('${P(2)}', 'ب', '${ORG}', 'registered'), ('${P(3)}', 'ج', '${ORG}', 'registered'),
@@ -160,7 +162,7 @@ describe(`ترحيل ${NAME}: المعالجة لمرة واحدة`, { timeout: 
     expect(await active(d, P(6))).toEqual([C_ORG2]);
     expect(await active(d, P(7))).toEqual([C_ORG2]);
     expect(await n(d, 'select count(*)::int n from leaders.cohorts')).toBe(cohorts);
-    expect(await rows(d, `select distinct source, actor from leaders.cohort_placements`)).toEqual([{ source: 'manual', actor: 'migration:20261212110000' }]);
+    expect(await rows(d, `select distinct source, actor from leaders.cohort_placements`)).toEqual([{ source: 'manual', actor: 'migration:20261212120000' }]);
     expect(await n(d, `select count(*)::int n from leaders.audit_log where action = 'participant.platform_promoted'`)).toBe(3);
     expect(await n(d, `select count(*)::int n from leaders.backup_20261212_platform_promotion where kind in ('group', 'role')`)).toBe(2);
     expect(await n(d, `select count(*)::int n from leaders.schema_migrations where name = '${NAME}'`)).toBe(1);
@@ -213,18 +215,18 @@ describe('scripts/db/verify-platform-promotion.sql', { timeout: 60000 }, () => {
   it('قبل الترحيل يعد من سيُنقل، وبعده لا أحد', async () => {
     const d = await db();
     const [mig, count, preview, dbl] = await verify(d);
-    expect(mig.detail).toBe('promote_from_platform=false · from_cohort_id=false · 20261212110000=false');
+    expect(mig.detail).toBe('promote_from_platform=false · from_cohort_id=false · 20261212120000=false');
     expect(count.ok).toBe(false);
     expect(count.detail).toBe('مرشحون=4 · سيُنقلون (حد أعلى قبل السعة الكلية)=4 · دفعتهم ممتلئة=0 · مغلقة=0 · برنامج مختلف=0 · بلا دفعة=0 · مستثنون: اختبار=0 · إلحاق مكتمل=0 · وضعته الإدارة=0 · قرار رعاية=0');
-    expect(preview.detail).toContain('أ → دفعة منظومة (0/2)');
+    expect(preview.detail).toContain('أ → دفعة منظومة (مسجلون 0 · مقاعد الجهة 0/2)');
     expect(preview.detail).not.toContain('يبقى');
     expect(dbl.ok).toBe(true);
     await d.exec(MIG);
     const [mig2, count2] = await verify(d);
-    expect(mig2.detail).toBe('promote_from_platform=true · from_cohort_id=true · 20261212110000=true');
+    expect(mig2.detail).toBe('promote_from_platform=true · from_cohort_id=true · 20261212120000=true');
     expect(count2.ok).toBe(true);
     expect(count2.detail).toContain('دفعتهم ممتلئة=1');
-    expect((await verify(d))[2].detail).toContain('ج → دفعة منظومة (2/2) · يبقى: ممتلئة');
+    expect((await verify(d))[2].detail).toContain('ج → دفعة منظومة (مسجلون 2 · مقاعد الجهة 2/2) · يبقى: مقاعد الجهة ممتلئة');
   });
 });
 
@@ -281,7 +283,7 @@ describe(`ترحيل ${NAME}: ملاحظات المراجعة`, { timeout: 60000
     expect(await rows(d, `select participant_id, requirement_id, status from leaders.participant_requirements`)).toEqual([{ participant_id: P(1), requirement_id: REQ, status: 'done' }]);
     expect(await place(d, P(2), 'code')).toEqual({ cohort_id: C_ORG, outcome: 'moved' });
     const d2 = await db({ extra });
-    expect((await verify(d2))[2].detail).toContain('أ → دفعة منظومة (0/2) · يبقى: برنامج مختلف');
+    expect((await verify(d2))[2].detail).toContain('أ → دفعة منظومة (مسجلون 0 · مقاعد الجهة 0/2) · يبقى: برنامج مختلف');
     await d2.exec(MIG);
     expect(await active(d2, P(1))).toEqual([C_PLAT]);
     const [, after] = await verify(d2);
@@ -298,5 +300,41 @@ describe(`ترحيل ${NAME}: ملاحظات المراجعة`, { timeout: 60000
     await d.exec(MIG.match(/^-- restore: (.*)$/m)[1]);
     expect(await rows(d, q)).toEqual(before);
     expect(await n(d, `select count(*)::int n from leaders.audit_log where action = 'participant.platform_promoted'`)).toBe(3);   // سجل التدقيق يبقى
+  });
+});
+
+// المقعد الواحد (قرار المالك 2026-12-12): مقاعد الجهة سعة دفعاتها كلها، وcapacity الدفعة للدفعة بلا جهة وحدها
+describe(`ترحيل ${NAME}: مقاعد الجهة مصدر السعة الوحيد`, { timeout: 60000 }, () => {
+  const C_ORG_B = U(63);
+  const second = `insert into leaders.cohorts (id, name, organization_id, program_id, program_version_id, status, capacity, created_at)
+    values ('${C_ORG_B}', 'دفعة منظومة الثانية', '${ORG}', '${PROG}', '${V2}', 'open', 1, '2026-09-15');`;
+  it('دفعتان لجهة واحدة: المقاعد تُعدّ عبرهما معًا، وcapacity الدفعة لا يُقرأ', async () => {
+    const d = await db({ migrate: 'funcs', extra: second });
+    // الثانية سعتها 1 وتبقى تقبل لأن السعة مقاعد الجهة
+    expect((await place(d, P(1), 'code', C_ORG_B)).outcome).toBe('moved');
+    expect((await place(d, P(2), 'code', C_ORG_B)).outcome).toBe('moved');
+    expect(await n(d, `select leaders.org_seats_used('${ORG}') n`)).toBe(2);
+    // الأولى (أحدث) لها متسع في capacity لكن مقاعد الجهة ممتلئة عبر الدفعتين
+    expect(await place(d, P(3), 'code')).toEqual({ cohort_id: C_PLAT, outcome: 'overflow' });
+    // من يشغل مقعدًا سلفًا (إعفاء حي) يُقبل ولو امتلأت
+    await d.exec(`insert into leaders.entitlements (participant_id, organization_id, source, item) values ('${P(3)}', '${ORG}', 'sponsor', 'assessment'), ('${P(3)}', '${ORG}', 'sponsor', 'program')`);
+    expect(await n(d, `select leaders.org_seats_used('${ORG}') n`)).toBe(3);
+    expect((await place(d, P(3), 'code')).outcome).toBe('moved');
+    expect(await n(d, `select leaders.org_seats_used('${ORG}') n`)).toBe(3);
+  });
+  it('مقاعد null: بلا حد. ودفعة بلا جهة تبقى على capacity', async () => {
+    const d = await db({ migrate: 'funcs', extra: `update leaders.organizations set seats = null where id = '${ORG}';` });
+    for (const k of [1, 2, 3]) expect((await place(d, P(k), 'code')).outcome).toBe('moved');
+    await d.exec(`update leaders.cohorts set capacity = 1 where id = '${C_PLAT}'`);
+    expect(await n(d, `select leaders.cohort_has_room('${C_PLAT}', '${P(5)}')::text n`)).toBe('false');
+    expect(await n(d, `select leaders.cohort_has_room('${C_ORG}', '${P(5)}')::text n`)).toBe('true');
+  });
+  it('آخر مقعد بين نداءين متزامنين: يأخذه واحد والآخر overflow (قفل الجهة)', async () => {
+    const d = await db({ migrate: 'funcs', extra: `update leaders.organizations set seats = 1 where id = '${ORG}';` });
+    const out = await Promise.all([place(d, P(1), 'code'), place(d, P(2), 'code')]);
+    expect(out.map((r) => r.outcome).sort()).toEqual(['moved', 'overflow']);
+    expect(await n(d, `select leaders.org_seats_used('${ORG}') n`)).toBe(1);
+    // والقفل على صف الجهة في الدالة نفسها
+    expect(MIG).toMatch(/from leaders\.organizations where id = o for no key update/);
   });
 });

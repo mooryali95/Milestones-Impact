@@ -88,7 +88,7 @@ async function seatStopped(p: { id: string; status?: string | null }, orgId: str
 // لا تجريبي ولا اختبار ولا مدموج، له إعفاء راعٍ حي منها أو إلحاق غير منسحب في دفعة لها غير مغلقة. يعدّ به الإلحاقُ والتثبيت
 // والقبول الاستثنائي في القاعدة، والخادم هنا (seatsUsed وseatsUsedByOrg وholdsSeat)، فلا تختلف بطاقة الجهة ورأسها ولوحة منسقها.
 // الإعفاء بندان (assessment وprogram)، فعدّ صفوفه يضاعف الأشخاص: يُعدّ الأشخاص دائمًا.
-// قبل ترحيل 20261212110000 (الدالة غائبة) يعود العدّ إلى القاعدة السابقة: مشاركون مميزون بإعفاء حي (countSeats)
+// قبل ترحيل 20261212120000 (الدالة غائبة) يعود العدّ إلى القاعدة السابقة: مشاركون مميزون بإعفاء حي (countSeats)
 export function countSeats(ents: { participant_id: string; organization_id: string | null }[]) {
   const by: Record<string, Set<string>> = {};
   for (const e of ents || []) if (e.organization_id) (by[e.organization_id] ||= new Set()).add(e.participant_id);
@@ -96,25 +96,33 @@ export function countSeats(ents: { participant_id: string; organization_id: stri
 }
 // بصفحات مرتبة: القراءة الواحدة تقف عند max_rows (1000) بلا خطأ فيخرج المستهلك أقل من حقيقته
 const liveSponsor = () => db.from('entitlements').select('participant_id, organization_id').eq('source', 'sponsor').is('revoked_at', null);
-const missingFn = (e: any) => !!e && (e.code === 'PGRST202' || e.code === '42883' || /function .* does not exist|Could not find the function/i.test(String(e.message || '')));
+const missingFn = (e: any) => /function .* does not exist|Could not find the function|not found/i.test(String(e?.message || ''));
+// نداء دالة المقعد الواحد: غيابها (قبل الترحيل) أو تعذّرها يعيد null فيُعدّ بالقاعدة السابقة، ولا يُسقط العرض ولا القبول
+async function seatRpc(name: string, args: Record<string, unknown> = {}): Promise<any | null> {
+  try {
+    const { data, error } = await db.rpc(name, args);
+    // الدالة القائمة تعيد عددًا أو صفوفًا دائمًا، فالفارغ تعذّر لا نتيجة
+    if (!error && data != null) return { data };
+    if (!error) return null;
+    if (!missingFn(error)) console.error('seat rpc', name, error.message || error);
+  } catch (e) { console.error('seat rpc', name, (e as Error).message); }
+  return null;
+}
 export async function seatsUsedByOrg(): Promise<Record<string, number>> {
-  const { data, error } = await db.rpc('org_seats_used_all');
-  if (!error) return Object.fromEntries((data || []).filter((r: any) => r.used > 0).map((r: any) => [r.organization_id, Number(r.used)]));
-  if (!missingFn(error)) throw error;
+  const r = await seatRpc('org_seats_used_all');
+  if (r) return Object.fromEntries((r.data || []).filter((x: any) => x.used > 0).map((x: any) => [x.organization_id, Number(x.used)]));
   return countSeats(await all((f, t) => liveSponsor().order('id').range(f, t)));
 }
 export async function seatsUsed(orgId: string): Promise<number> {
-  const { data, error } = await db.rpc('org_seats_used', { p_org: orgId });
-  if (!error) return Number(data) || 0;
-  if (!missingFn(error)) throw error;
+  const r = await seatRpc('org_seats_used', { p_org: orgId });
+  if (r) return Number(r.data) || 0;
   const ents = await all((f, t) => liveSponsor().eq('organization_id', orgId).order('id').range(f, t));
   return countSeats(ents)[orgId] || 0;
 }
 // هل يشغل مقعدًا في الجهة سلفًا (فلا يحتاج مقعدًا جديدًا ولو امتلأت)؟ قبل الترحيل: إعفاء حي منها
 export async function holdsSeat(participantId: string, orgId: string): Promise<boolean> {
-  const { data, error } = await db.rpc('org_seat_holders', { p_org: orgId });
-  if (!error) return (data || []).some((r: any) => r.participant_id === participantId);
-  if (!missingFn(error)) throw error;
+  const r = await seatRpc('org_seat_holders', { p_org: orgId });
+  if (r) return (r.data || []).some((x: any) => x.participant_id === participantId);
   const { data: own } = await liveSponsor().eq('organization_id', orgId).eq('participant_id', participantId).limit(1);
   return !!own?.length;
 }

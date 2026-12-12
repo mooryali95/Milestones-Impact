@@ -1,4 +1,4 @@
--- الترقية من المنصة العامة إلى دفعة الجهة (ترحيل 20261212110000_leaders_platform_promotion): معاينة المعالجة لمرة واحدة قبل التطبيق
+-- الترقية من المنصة العامة إلى دفعة الجهة (ترحيل 20261212120000_leaders_platform_promotion): معاينة المعالجة لمرة واحدة قبل التطبيق
 -- وفحصها بعده. قراءة فقط: لا يكتب شيئًا. يُشغَّل بسير migrate.yml في الوضع verify.
 -- كل فحص يرجع صفًا واحدًا (ok، detail) كما يقرؤه scripts/db/apply-migration.mjs --verify.
 -- المرشح هنا هو مرشح الترحيل (pg_temp.candidates) بحرفه واستثناءاته، والحكم حكم promote_from_platform، فالفحص 2 صحيح بعد تشغيل سليم.
@@ -11,7 +11,7 @@
 select true as ok,
        'promote_from_platform=' || exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'leaders' and p.proname = 'promote_from_platform')
        || ' · from_cohort_id=' || exists (select 1 from information_schema.columns where table_schema = 'leaders' and table_name = 'cohort_placements' and column_name = 'from_cohort_id')
-       || ' · 20261212110000=' || exists (select 1 from leaders.schema_migrations where name = '20261212110000_leaders_platform_promotion') as detail;
+       || ' · 20261212120000=' || exists (select 1 from leaders.schema_migrations where name = '20261212120000_leaders_platform_promotion') as detail;
 
 -- 2) العدد: المرشحون ومن سيُنقل ومن يبقى بسببه، والمستثنون بأسبابهم. ok = لا أحد سيُنقل (صحيح بعد الترحيل)
 with pool as (
@@ -75,8 +75,8 @@ verdict as (
                    when seats is not null and not holds and used >= seats then 'full' when program_differs then 'program_differs' end as why
     from judged j)
 select count(*) filter (where why is null) = 0 as ok,
-       'مرشحون=' || count(*) || ' · سيُنقلون=' || count(*) filter (where why is null)
-       || ' · مقاعد جهتهم ممتلئة=' || count(*) filter (where why = 'full') || ' · مغلقة=' || count(*) filter (where why = 'closed')
+       'مرشحون=' || count(*) || ' · سيُنقلون (حد أعلى قبل السعة الكلية)=' || count(*) filter (where why is null)
+       || ' · دفعتهم ممتلئة=' || count(*) filter (where why = 'full') || ' · مغلقة=' || count(*) filter (where why = 'closed')
        || ' · برنامج مختلف=' || count(*) filter (where why = 'program_differs') || ' · بلا دفعة=' || count(*) filter (where why = 'no_intake')
        || ' · مستثنون: اختبار=' || (select count(*) from flagged where is_test or named_test)
        || ' · إلحاق مكتمل=' || (select count(*) from flagged where enr_status not in ('active', 'nominated', 'accepted'))

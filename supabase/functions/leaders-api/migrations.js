@@ -282,7 +282,8 @@ export const MIGRATIONS = [
   '20261210110000_leaders_experts_clean_download',
   '20261211100000_leaders_sponsor_exception_seat_lock',
   '20261212100000_leaders_fix_taklifa_typo',
-  '20261212110000_leaders_platform_promotion',
+  '20261212110000_leaders_deliverables_required',
+  '20261212120000_leaders_platform_promotion',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -470,5 +471,6 @@ export const MIGRATION_GATES = {
   '20261210100000_leaders_sponsor_exception': ["tolerant", "الشفرة لا تقرأ الأعمدة الجديدة، والقبول الاستثنائي وحده يستدعي الدالة الجديدة ويرد «طبّق ترحيل الاستثناء أولًا» إن غابت، وما سواه كما هو"],
   '20261211100000_leaders_sponsor_exception_seat_lock': ["tolerant", "الشفرة تستدعي الدالة الجديدة وحدها، وإن غابت عادت إلى المسار السابق (حجز الطلب ثم pin_sponsor_exception) كما هو"],
   '20261212100000_leaders_fix_taklifa_typo': ["tolerant", "محتوى فقط: استبدال نصي في صفوف قائمة، والدوال تقرأ النص كما هو قبل الترحيل وبعده."],
-  '20261212110000_leaders_platform_promotion': ["tolerant", "الدوال لا تقرأ شيئًا جديدًا: placeParticipant يمرر outcome كما يرده الترحيل (moved نتيجة جديدة لا يفرّع عليها"],
+  '20261212110000_leaders_deliverables_required': ["tolerant", "محتوى نماذج فقط: تُرفع خاصية deepen_after عن حقل قائم وتُعدَّل أعمدته وتلميحه للتأسيسي، والدوال تقرأ الحقول كما هي قبله وبعده"],
+  '20261212120000_leaders_platform_promotion': ["tolerant", "الدوال لا تقرأ شيئًا جديدًا: placeParticipant يمرر outcome كما يرده الترحيل (moved نتيجة جديدة لا يفرّع عليها"],
 };

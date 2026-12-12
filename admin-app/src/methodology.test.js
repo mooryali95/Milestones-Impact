@@ -176,7 +176,8 @@ describe('محرر الدفعة: الأقسام والرحلة', async () => {
     // حقل واحد بالاسم في كل قسم ظاهر لحالة واحدة: المقاعد في الأساسيات للأفراد، والسعة في المتقدم للجهة
     const cap = fields.filter((f) => f.name === 'capacity');
     expect(cap.filter((f) => f.show({ organization_id: '' })).map((f) => f.section)).toEqual(['basics']);
-    expect(cap.filter((f) => f.show({ organization_id: 'o', capacity_on: true })).map((f) => f.section)).toEqual(['advanced']);
+    expect(cap.filter((f) => f.show({ organization_id: 'o' }))).toEqual([]);
+    expect(fields.find((f) => f.name === 'capacity_org').section).toBe('basics');
   });
   it('أعداد الرحلة بتمييز عربي صحيح', () => {
     expect([0, 1, 2, 5, 11].map(itemsAr)).toEqual(['لا بنود', 'بند واحد', 'بندان', '5 بنود', '11 بندًا']);
@@ -215,7 +216,8 @@ describe('محرر الدفعة: الأقسام والرحلة', async () => {
     expect(out.delivery).toEqual({ 'T-ATTEND': { verify: 'join' } });
     expect(out).not.toHaveProperty('hidden_before');
     expect(out).not.toHaveProperty('capacity_on');
-    expect(out.capacity).toBeNull();
+    // دفعة الجهة لا ترسل سعة: مقاعد الجهة سعتها
+    expect(out).not.toHaveProperty('capacity');
     expect(out).not.toHaveProperty('content_level');
   });
 });

@@ -90,7 +90,6 @@ async function journeys(batched: boolean) {
 Deno.test('رحلات ستين مشاركًا مجمّعة: النتيجة نفسها وعدد استعلامات محدود لا يكبر بعدد المشاركين', async () => {
   const plain = await journeys(false);
   const batched = await journeys(true);
-  console.log(`reads: plain=${plain.reads} batched=${batched.reads}`);
   assertEquals(batched.out, plain.out);
   assert(plain.reads > N * 10, `بلا تجميع يكبر العدد بعدد المشاركين (${plain.reads})`);
   // كل شكل قراءة مرة لكل شريحة على الأكثر: ستون مشاركًا في ثلاث شرائح
