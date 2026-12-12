@@ -13,8 +13,8 @@ import HowEvaluated from './screens/HowEvaluated.jsx';
 
 const root = join(import.meta.dirname, '..', '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
-const OFF = { hall: false, katon: false, f360: false };
-const ON = { hall: true, katon: true, f360: true };
+const OFF = { hall: false, katon: false, f360: false, tools: false };
+const ON = { hall: true, katon: true, f360: true, tools: true };
 
 describe('المفاتيح من حمولة الخادم', () => {
   it('ما غاب أو لم يكن true فمخفي', () => {

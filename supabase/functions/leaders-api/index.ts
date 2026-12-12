@@ -271,7 +271,7 @@ const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.co
   'consent.accept', 'org.share-consent', 'ratings.pending', 'experts.suggest', 'ratings.submit', 'katon.mine', 'katon.answer', 'hall.state', 'peer.list', 'peer.ask',
   'peer.answer', 'peer.close', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'demo.set-level', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name',
   'assessment.get', 'assessment.answer', 'assessment.submit', 'requirement.update', 'passkey.list', 'passkey.dismiss', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.preview',
-  'handbook.export', 'tools.get', 'models.list', 'models.get', 'models.save', 'lab.list', 'lab.start', 'lab.answer', 'lab.draft', 'lab.hint', 'lab.check', 'achievements', 'certificate',
+  'handbook.export', 'tools.get', 'tools.index', 'models.list', 'models.get', 'models.save', 'lab.list', 'lab.start', 'lab.answer', 'lab.draft', 'lab.hint', 'lab.check', 'achievements', 'certificate',
   'handbook.ping', 'video.ping', 'content.ping', 'content.open', 'workshop.checkin', 'impact.mine', 'impact.no-manager', 'rater.revoke', 'f360.mine', 'f360.self', 'f360.remove', 'f360.report',
   'f360.plan', 'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.resubmit', 'capstone.appeal', 'capstone.update-request', 'capstone.update-send', 'capstone.doc', 'capstone.options', 'capstone.journey', 'tracking.get', 'tracking.save',
   'capstone.shares', 'capstone.share-update', 'capstone.share-revoke', 'capstone.note-mark',
@@ -301,7 +301,7 @@ const GATE_PRE = new Set(['me.sponsor-code', 'pay.checkout', 'sponsor.request', 
   'handbook.preview']);
 // البرنامج نفسه: مسار معتمد وحالة داخل البرنامج. ما يكشف الدفعة (القاعة والأقران) أو يراسل خبيرًا
 const GATE_PROGRAM = new Set(['track.seen', 'guide.state', 'guide.ask', 'guide.clear', 'guide.confirm', 'experts.suggest', 'experts.choose', 'katon.mine', 'katon.answer', 'hall.state', 'hall.join', 'hall.hand', 'hall.pick',
-  'peer.list', 'peer.ask', 'peer.answer', 'peer.close', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.export', 'handbook.ping', 'tools.get',
+  'peer.list', 'peer.ask', 'peer.answer', 'peer.close', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.export', 'handbook.ping', 'tools.get', 'tools.index',
   'models.list', 'models.get', 'models.save', 'agreement.invite', 'achievements', 'content.ping', 'content.open',
   'f360.mine', 'f360.start', 'f360.self', 'f360.nominate', 'f360.remove', 'f360.submit', 'f360.report', 'f360.plan',
   'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.resubmit', 'capstone.appeal', 'capstone.update-request', 'capstone.update-send', 'capstone.doc', 'capstone.options', 'capstone.journey', 'tracking.get', 'tracking.save',
@@ -457,6 +457,7 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'handbook.export': (p, _b, _s, ctx) => P.handbookExport(p, ctx),
   // صفحات الأدوات (تصور استقبال الأدوات v2، T2): خلف features.tools ومفتاحي الرؤية
   'tools.get': (p, b) => TL.toolsGet(p, b),
+  'tools.index': (p) => TL.toolsIndex(p),
   'models.list': (p) => P.modelsList(p),
   'models.get': (p, b) => P.modelGet(p, b),
   'models.save': (p, b) => P.modelSave(p, b),
@@ -719,6 +720,7 @@ const coordinator: Record<string, (c: any, b: Body, sessionId: string, ctx: any)
   'coord.cohort-export': (c, b) => CX.coordExport(c, b),
   // تنزيل بيانات المشاركين (تصور 2026-12-01): جهته وحدها، والمجموعات والحجب بصلاحياته وموافقة المشارك، وسطر participants_export
   'coord.participants-export': (c, b) => PX.coordParticipantsExport(c, b),
+  'coord.participant': (c, b) => C.participantDetail(c, b),
   // تصور الوثائق 2026-11-29: وثيقة مشارك من جهة المنسق بأي حالة للتصدير الجماعي (نسخة الإرسال المختومة)، ومفتاح الرؤية يحجبها
   'coord.doc-export': async (c, b) => { VS.requireVisible(await VS.visibilityOfOrg(c.organization_id), 'coord_initiatives'); return X.coordDocExport(c, b); },
   'coord.capstone': async (c, b) => { VS.requireVisible(await VS.visibilityOfOrg(c.organization_id), 'coord_initiatives'); return X.orgDoc(c.organization_id, b, c.permissions, c); },
