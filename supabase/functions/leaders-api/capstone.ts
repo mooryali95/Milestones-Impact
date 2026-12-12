@@ -34,7 +34,7 @@ import { panelCurrent, participantPanelView, participantSafe, staffSafe } from '
 import { chapterTally, docCompleteness, fullyComplete } from './doc-summary.js';
 import { cohortIdentity } from './cohort-identity.js';
 import { capstoneStage, CARD_STATE_KEYS, cardStateKey, initiativeStageKey, initiativeStageLabel, INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL, stageCtxOf } from './capstone-stage.js';
-import { inReadyBand, READY_BANDS } from './capstone-views.js';
+import { cardWaitingFor, inReadyBand, READY_BANDS, SLA_PARTY, waitedDays, waitingFor, waitingSince } from './capstone-views.js';
 import { APPEAL_REASON_MIN, docScoreLineAr, holdBeforeApproval, holdReason, passFormulaOf, reviewRights } from './pass.js';
 import { employerOf } from './countries.js';
 import { docTicket, pdfTicket } from './pdf-ticket.ts';
@@ -2614,12 +2614,13 @@ export async function orgList(orgId: string, pre: Record<string, InitiativeCols>
   const ids = people.map((x) => x.id);
   if (!ids.length) return [];
   const [caps, charters, costs] = await Promise.all([
-    db.from('capstones').select('participant_id, status, score, readiness, approved_at, snapshot, doc_options').in('participant_id', ids),
-    db.from('model_submissions').select('participant_id, answers, learning_models!inner(key)').eq('learning_models.key', CHARTER_KEY).in('participant_id', ids),
+    db.from('capstones').select('participant_id, status, score, readiness, approved_at, snapshot, doc_options, submitted_at, reviewed_at, sponsor_status, sponsor_invited_at, sponsor_expires_at, updated_at').in('participant_id', ids),
+    db.from('model_submissions').select('participant_id, answers, status, submitted_at, reviewed_at, review_owner, learning_models!inner(key)').eq('learning_models.key', CHARTER_KEY).in('participant_id', ids),
     db.from('model_submissions').select('participant_id, answers, learning_models!inner(key, fields)').eq('learning_models.key', 'cost-plan').in('participant_id', ids),
   ]);
   const cap = Object.fromEntries((caps.data || []).map((c: any) => [c.participant_id, c]));
   const ch = Object.fromEntries((charters.data || []).map((c: any) => [c.participant_id, c.answers || {}]));
+  const cardRow = Object.fromEntries((charters.data || []).map((c: any) => [c.participant_id, c]));
   const co = Object.fromEntries((costs.data || []).map((c: any) => [c.participant_id, costSummary(c.learning_models, c.answers)]));
   const tr = await trackingFor(caps.data || []);
   // المرحلة من initiativeStageKey عبر initiativeStatusFor، المصدر نفسه لقائمة الإدارة وإحصاء الجهة (قرار المالك 2026-12-09):
@@ -2627,12 +2628,21 @@ export async function orgList(orgId: string, pre: Record<string, InitiativeCols>
   const need = people.filter((x) => ch[x.id]?.title).map((x) => x.id);
   const missing = pre ? need.filter((id) => !(id in pre)) : need;
   const st = { ...(pre || {}), ...(missing.length ? await initiativeStatusFor(missing, { live: false }) : {}) };
+  // عند من تقف المبادرة ومنذ متى (المرحلة 2 من صفحة الجهة، قرار المالك 2026-12-12): بالدوال نفسها التي تحسب بها قائمة الإدارة
+  // (waitingSince وwaitingFor وcardWaitingFor) ومهل البرنامج نفسها (sponsorCfgFor)، فلا يختلف الرقم بين اللوحتين. الطرف دون اسمه
+  const sla = await sponsorCfgFor((caps.data || []).filter((c: any) => need.includes(c.participant_id)), null, ['submitted', 'returned']).catch(() => new Map<string, any>());
+  const now = Date.now();
   return people.filter((x) => ch[x.id]?.title).map((x) => {
     const c = cap[x.id];
     const approved = c?.status === 'approved';
     const i = st[x.id];
     const cs = capstoneStage({ status: c?.status || 'draft' }, stageCtxOf(c));
     const key = i?.stage || initiativeStageKey(c ? c : { status: null, has_card: true });
+    const cfg = sla.get(x.id) || null;
+    const card = key === 'card' ? cardRow[x.id] || null : null;
+    const since = waitingSince(key, c || null, card);
+    const waited = waitedDays(since, now);
+    const waiting = key === 'card' ? cardWaitingFor(card, waited, cfg, now) : (SLA_PARTY as Record<string, string>)[key] ? waitingFor(key, waited, cfg) : null;
     return {
       participant_id: x.id, full_name: x.full_name, initiative: String(ch[x.id].title).trim(), objective: ch[x.id].objective || null,
       scope: x.work_scope || null, status: c?.status || 'draft', status_title: (STATUS_TITLES as Record<string, string>)[c?.status || 'draft'],
@@ -2640,6 +2650,8 @@ export async function orgList(orgId: string, pre: Record<string, InitiativeCols>
       stage: { key, label: initiativeStageLabel(key, i?.card_state ?? null), tone: cs.tone, appeal_label: cs.appeal_label },
       fully_complete: !!i?.fully_complete,
       readiness: c?.readiness ?? null, approved_at: c?.approved_at || null,
+      submitted_at: c?.submitted_at || null, updated_at: c?.updated_at || null,
+      waiting_since: since, waited_days: waited, waiting: waiting ? { party: waiting.party, days: waiting.days, limit: waiting.limit ?? null, over: !!waiting.over } : null,
       cost: approved ? (c.snapshot?.cost?.withContingency ?? co[x.id]?.withContingency ?? null) : null,
       tracking: tr[x.id] || null,
       benefits: approved ? (c.snapshot?.sections || []).find((s: any) => s.key === 'benefits-register')?.fields?.find((f: any) => f.key === 'benefits')?.value?.length ?? null : null,
