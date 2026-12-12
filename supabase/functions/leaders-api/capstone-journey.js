@@ -9,7 +9,7 @@
 // وخلاصته بعدد الأبعاد في كل اتجاه، بلا نسب (تقرير النمو، المرحلة الرابعة).
 // المستشار المسند والإدارة يرون الأرقام والوسوم ويقارنون أي نسختين.
 import { chapterDiff } from './capstone-versions.js';
-import { RUBRIC_SCALE, TERMS } from './labels.js';
+import { CARD_STATE_AR, RUBRIC_SCALE, TERMS } from './labels.js';
 import { dateAr } from './capstone.js';
 
 export const BASELINE_ORIGINS = Object.freeze(['auto', 'reset', 'rebuilt']);
@@ -145,8 +145,9 @@ export const CARD_ITEM_AR = Object.freeze({
   card_submit: 'تسليم بطاقة المبادرة',
   card_approved: 'اعتماد بطاقة المبادرة',
   card_returned: 'إعادة بطاقة المبادرة',
-  card_reassign: 'إسناد البطاقة إلى فريق البرنامج',
-  card_waiting: 'البطاقة بانتظار القرار',
+  card_reassign: 'إسناد بطاقة المبادرة إلى فريق البرنامج',
+  // بمفردات حالة البطاقة الواحدة (CARD_STATE_AR.waiting في labels.js، تصور البطاقة والوثيقة)
+  card_waiting: `بطاقة المبادرة ${CARD_STATE_AR.waiting}`,
   on_behalf: 'نيابةً عن المستشار',
 });
 export const CARD_AUDIT_ACTIONS = Object.freeze(['submission.review', 'card.approve-on-behalf', 'card.reassign']);

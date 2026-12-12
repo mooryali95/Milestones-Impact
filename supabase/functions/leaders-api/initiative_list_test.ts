@@ -217,3 +217,27 @@ Deno.test('4 «قرره»: اسم المستشار من سطر القرار، و
   assertEquals([(by.get(ret[1].participant_id) as Row).decided_by, (by.get(ret[1].participant_id) as Row).decider_name], ['admin', null]);
   assert(!JSON.stringify(r.rows).includes('boss@example.sa'));
 });
+
+Deno.test('حالة البطاقة لكل صف له بطاقة (تصور البطاقة والوثيقة، المرحلة 3): فلترها، و«بطاقة معتمدة ولم تُقدَّم الوثيقة»، وتفصيل «البطاقة» كما كان', async () => {
+  const { tables } = world(70);
+  const before: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100 });
+  // كل البطاقات معتمدة: «البطاقة» و«الفصول» في العرض الجاهز، وما قُدّم خارجه
+  for (const s of tables.model_submissions) s.status = 'reviewed';
+  const r: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100 });
+  assertEquals(r.counts.stages, before.counts.stages);
+  assertEquals(r.counts.cards.approved, r.counts.stages.card);
+  assertEquals(Object.values(r.counts.cards).reduce((a: number, x: any) => a + x, 0), r.counts.stages.card);
+  const chapters = r.rows.find((x: Row) => x.initiative_stage === 'chapters');
+  assertEquals(chapters.card_state, 'approved');
+  assertEquals(r.rows.find((x: Row) => x.initiative_stage === 'not_started').card_state, null);
+  assertEquals(r.counts.flags.card_ready, r.counts.stages.card + r.counts.stages.chapters);
+  const ready: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100, flag: 'card_ready' });
+  assertEquals(ready.total, r.counts.flags.card_ready);
+  assert(ready.rows.every((x: Row) => ['card', 'chapters'].includes(x.initiative_stage)));
+  // فلتر الحالة مع «البطاقة»: عدده تفصيلها، والتفصيل لا يتغير بالفلتر
+  const picked: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100, stage: 'card', card: 'approved' });
+  assertEquals(picked.total, r.counts.cards.approved);
+  assertEquals(picked.counts.cards, r.counts.cards);
+  const none: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100, stage: 'card', card: 'waiting' });
+  assertEquals(none.total, 0);
+});

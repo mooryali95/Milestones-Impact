@@ -126,7 +126,8 @@ export function TrackCardFacts({ card }) {
   const mins = card.support?.minutes;
   return (
     <div className="track-col track-facts" data-testid="track-card">
-      <h4>بطاقة مسارك</h4>
+      {/* «ملخص مسارك» لا «بطاقة مسارك»: «البطاقة» في رحلة المشارك لبطاقة المبادرة وحدها (تصور البطاقة والوثيقة 2026-12-12) */}
+      <h4>ملخص مسارك</h4>
       <ul className="track-journey">
         <li><b>الكتاب</b> {HB_TYPE_AR[card.handbook.type]}، يبدأ بإطار {dimOf(card.handbook.deepened).title}</li>
         <li><b>وثيقتك</b> {card.initiative.name}{a ? ` · نحو ${a} إلى ${b} صفحات` : ''}</li>

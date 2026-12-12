@@ -16,11 +16,12 @@ import Tracking from './Tracking.jsx';
 import Discovery from './Discovery.jsx';
 import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leaders-api/stuck.js';
 import { GuidanceButton } from './Guidance.jsx';
+import { useConsultSpot } from '../consult.js';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
 import { CHANGE_REQUEST_AR, dueLineAr, SUMMARY_CHAPTER } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { AUTHENTICITY_AR, CARD_WAIT_LINE_AR, cardPasses, cardStartLineAr, cardStartTitleAr, cardWaitTitleAr, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CAPSTONE_UNDER_REVIEW_AR, CAPSTONE_WITHDRAW_AR, doerAr, revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { DOC_ACTIONS_GLOSSARY_AR, DOC_TERMS_AR, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
+import { CARD_NEXT_AR, DOC_ACTIONS_GLOSSARY_AR, DOC_TERMS_AR, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
 import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { caseStatus } from '../../../supabase/functions/leaders-api/business-case.js';
 import { ANNEX_AR, annexOpenItems } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
@@ -35,7 +36,7 @@ import { bookRef, continueOf, Meaning, Spine } from './InitiativeMap.jsx';
 import SummaryChapter from './SummaryChapter.jsx';
 import { trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
 import { beforeSubmit, completenessAr, continueAr, docCompleteness, docProgress, docRoleAr, docScoreAr, DOC_READY_AR, progressAr, READINESS_NOT_QUALITY_AR, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
-import { sponsorStepOn } from '../../../supabase/functions/leaders-api/capstone-stage.js';
+import { cardNextVisible, initiativeTracks, sponsorStepOn } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { afterOf, chapterCheckGroups, chapterState, checkDetailAr, LENS, readinessQuestions, recentChanges, unitsFor, whereOf } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import SharePanel, { ShareCard, Toggle } from './Share.jsx';
 import PlanFromInitiative from './PlanFromInitiative.jsx';
@@ -279,6 +280,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   useEffect(() => { load(); call('capstone.shares').then(setShares).catch(() => {}); }, []);
   // العودة من الكتاب تفتح الفصل الذي خرج منه المشارك
   useEffect(() => { if (reopen && d?.success) { setOpen(reopen); onReopened(); } }, [reopen, d]);
+  // «استشارة» (ConsultLauncher): الفصل المفتوح سياق شريحة «عن:»، يراه المشارك في نص طلبه ويعدّله، ولا يُرسل منه شيء
+  const spotSec = open && open !== 'summary' && d?.success ? d.sections.find((x) => x.id === open) : null;
+  useConsultSpot(spotSec?.title ? { view: 'capstone', kind: 'section', id: spotSec.id, title: spotSec.title, dimension: spotSec.dimension, n: d.sections.indexOf(spotSec) + 1 } : null);
   // الملخص خارج طلب تعديل بفصول محددة (summary_outside من الخادم): يُعرض ولا يُحفظ، كالفصل خارج النطاق
   const summaryLocked = d?.summary_outside === true;
 
@@ -549,6 +553,16 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           {progress.total > 0 && <p className="cp-progress" data-testid="cp-progress"><b>{progressAr(progress)}</b><span className="bar" aria-hidden="true"><i style={{ '--p': progress.done / progress.total }} /></span></p>}
           {completeness.total > 0 && (!readinessShown(c.status) || completeness.total > progress.total) && <p className="small cp-completeness" data-testid="cp-completeness">{completenessAr(completeness)}</p>}
           {lensLine(d.sections) && <p className="small muted cp-lensline" data-lens-line>{lensLine(d.sections)}</p>}
+          {/* المساران «البطاقة ← الوثيقة» من الدالة الواحدة (initiativeTracks) التي يقرؤها شريط الإدارة أيضًا. بلا فصل بطاقة: الوثيقة وحدها، فلا سطر */}
+          {d.card && (
+            <ol className="cp-tracks" aria-label="مسارا المبادرة" data-testid="cp-tracks">
+              {initiativeTracks({ card: d.card, doc: c, stage }).map((t) => (
+                <li key={t.key} className={t.done ? 'past' : t.current ? 'now' : ''} data-track={t.key} data-state={t.state}>
+                  <b>{t.title}</b> {t.label}{t.done ? <span aria-hidden="true"> ✓</span> : null}
+                </li>
+              ))}
+            </ol>
+          )}
           <ol className="cp-flow">
             {steps.map(([k, t], i) => {
               // المرحلة مكتملة قبل الحالية، والمراجعة مكتملة في «مقيَّمة»، والكل مكتمل في المعتمدة
@@ -691,6 +705,17 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
                 : d.card.gate === 'approval' ? `افتح بطاقة المبادرة لترى ملاحظات ${doerAr(d.card.by)}، ثم عدّلها وقدّمها من جديد.`
                   : `رحلتك مستمرة. افتح بطاقة المبادرة لترى ملاحظات ${doerAr(d.card.by)}، ثم عدّلها وقدّمها من جديد${d.card.bound?.length ? `، وراجع ما يرتبط بها: ${d.card.bound.slice(0, 5).map((b) => b.title).join('، ')}` : ''}.`}</p>
           </div>
+        </div>
+      )}
+      {/* البطاقة معتمدة والوثيقة لم يُحفظ فيها فصل بعد (cardNextVisible): الخطوة التالية بالفصل التالي وزر «ابدأ»، وتُطوى بعد أول فصل يُحفظ */}
+      {editable && nextSec && cardNextVisible(d.card, c.status, d.sections) && (
+        <div className="banner gold cp-card-next" data-testid="card-next">
+          <span className="ico"><Ico name="target" /></span>
+          <div className="grow">
+            <b>{CARD_NEXT_AR.title}</b>
+            <p className="small">{CARD_NEXT_AR.line} {CARD_NEXT_AR.next}: {nextSec.title}.</p>
+          </div>
+          <button type="button" className="btn gold sm" data-testid="card-next-start" aria-label={`${CARD_NEXT_AR.start}: ${nextSec.title}`} disabled={!!busy} onClick={() => openSection(nextSec.id)}>{CARD_NEXT_AR.start}</button>
         </div>
       )}
       <div className="cp-live">

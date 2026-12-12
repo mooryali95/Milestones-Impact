@@ -12,7 +12,7 @@ import { route, SLACK_DOWN_MS, SLACK_DOWN_SUBJECT, slackStateOf } from '../_shar
 import { notifySettings } from '../_shared/notify-settings.ts';
 import { passOk, reserveAttempt, signPass } from './guards.js';
 import { POLICY_DIGEST } from './policy-digest.js';
-import { doerAr, doerKind, isAdvisorKind, MAIL_CATEGORIES, mailAudience, POLICY_MATERIAL_VERSION, STAFF_MESSAGES_TEXT } from './labels.js';
+import { CARD_MAIL_AR, doerAr, doerKind, isAdvisorKind, MAIL_CATEGORIES, mailAudience, POLICY_MATERIAL_VERSION, STAFF_MESSAGES_TEXT } from './labels.js';
 import { mailPlan, prefsUrl, unsubHeaders, unsubToken, unsubUrl, verifyUnsubToken, withPrefsFooter } from './mail-prefs.js';
 import { shouldHold } from './decision-queue.js';
 import { mailTypeOf } from './mail-catalog.js';
@@ -662,13 +662,25 @@ export function signInMail(name: string, code: string, link: string, isNew: bool
 // قرار المستشار على بند أو نموذج: أُعيد للتعديل، أو اعتُمد
 // light: نموذج يُحتسب بالتسليم («بوابتان، والباقي ملاحظات»): الإعادة طلب تعديل لا يحبس الرحلة، والقبول ملاحظة لا اعتماد. who: من راجع
 // line: سطر واحد إضافي (بطاقة المبادرة المعادة لمن انطلق بعد تسليمها: CARD_RETURNED_MAIL_AR في capstone.js)
-export function reviewMail(name: string, title: string, returned: boolean, note?: string | null, light?: { who: string }, line?: string | null, by = 'advisor') {
+export function reviewMail(name: string, title: string, returned: boolean, note?: string | null, light?: { who: string }, line?: string | null, by = 'advisor', card = false) {
   if (light) {
     return shell('journey', returned ? mailTitle`${light.who} يقترح تعديلًا على عملك` : mailTitle`ملاحظة من ${light.who} على عملك`,
       mailText(`${hello(name)} ${returned ? `قرأ ${esc(light.who)} «${bdi(title)}» ويقترح تعديله. يبقى محتسبًا في رحلتك، وفتحناه لك لتعدّله وتسلّمه من جديد.` : `قرأ ${esc(light.who)} «${bdi(title)}» وكتب لك ملاحظة.`}`)
       + (note ? mailNote(bdi(note)) : '')
       + mailButton(CONFIG.appUrl, 'افتح رحلتي'),
       returned ? `اقتراح تعديل على «${title}»` : `ملاحظة على «${title}»`);
+  }
+  // بطاقة المبادرة (card): مؤنثة، وتسميتها «بطاقة مبادرتك» لا «نموذج»، والاعتماد يقول الخطوة التالية وزره يفتح «مبادرتي»
+  // (تصور البطاقة والوثيقة، المرحلة 1). الفاعل بالدور وحده (doerAr) كما في غيرها
+  if (card) {
+    return shell('journey', returned ? CARD_MAIL_AR.returnedSubject : CARD_MAIL_AR.approvedSubject,
+      mailText(`${hello(name)} ${returned ? `راجع ${esc(doerAr(by))} «${bdi(title)}» وطلب تعديلها قبل اعتمادها.` : `راجع ${esc(doerAr(by))} «${bdi(title)}» واعتمدها، فاختيار مبادرتك معتمد.`}`)
+      + (line ? mailText(esc(line)) : '')
+      // ملاحظة الاعتماد تُكتب أيضًا: بريد الاعتماد لا يُرسل إلا لملاحظة (admin.ts: topic model-returned حين feedback)، فبلاها يصل بلا سببه
+      + (note ? mailNote(bdi(note)) : '')
+      + (returned ? '' : mailText(esc(CARD_MAIL_AR.next)))
+      + mailButton(`${CONFIG.appUrl}/?tab=capstone`, CARD_MAIL_AR.button),
+      returned ? `ملاحظة على «${title}» قبل اعتمادها` : CARD_MAIL_AR.next);
   }
   // الفاعل الفعلي بالدور وحده (doerAr): «فريق البرنامج» حين قررت الإدارة، لا «المستشار» ثابتًا
   return shell('journey', returned ? `ملاحظة من ${doerAr(by)} على عملك` : 'اعتُمد عملك',

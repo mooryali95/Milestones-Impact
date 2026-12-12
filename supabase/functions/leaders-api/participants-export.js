@@ -8,7 +8,7 @@
 //   3) الإدارة للقراءة فقط لا تصلها أعمدة التواصل أبدًا.
 // المجموعة غير المسموحة للدور لا تُبنى أعمدتها أصلًا، والمسموحة التي تُحجب لمشارك بعينه (لم يوافق على اطلاع جهته) تُكتب
 // خليتها «غير متاح» ولا يُحذف صفه. كل ذلك يُطبَّق على الخادم، والواجهة تعرض ما يرده فقط.
-import { DIMENSIONS, LEVEL_AR, PARTICIPANT_STATUS } from './labels.js';
+import { CARD_FILTER_AR, CARD_STATE_AR, DIMENSIONS, LEVEL_AR, PARTICIPANT_STATUS } from './labels.js';
 import { FINAL_DECISION_AR } from './final.js';
 import { orgShared } from './org-share.js';
 import { coordSeesAllStates, trackKey } from './logic.js';
@@ -31,7 +31,7 @@ export const PEXPORT_GROUPS = Object.freeze([
   { key: 'final', label: 'النتيجة النهائية', hint: 'الدرجة والقرار ودرجة الوثيقة' },
   { key: 'status', label: 'الحضور والحالة', hint: 'الحالة والمرحلة والإنجاز والحضور وآخر نشاط' },
   // قرار المالك 2026-12-02: المبادرة للإدارة، ولمشرف الجهة بإذن «المبادرات» الفردي (coordSeesAllStates)، ولمستشار الدفعة
-  { key: 'initiative', label: 'المبادرة', hint: 'اسم المبادرة وحالة الوثيقة وأتمّ ونسبة الإكمال', optIn: true },
+  { key: 'initiative', label: 'المبادرة', hint: 'اسم المبادرة وحالة الوثيقة وبطاقة المبادرة وأتمّ ونسبة الإكمال', optIn: true },
 ]);
 export const PEXPORT_GROUP_KEYS = PEXPORT_GROUPS.map((g) => g.key);
 export const groupLabel = (k) => PEXPORT_GROUPS.find((g) => g.key === k)?.label || k;
@@ -128,7 +128,7 @@ export function exportColumns(groups, { levelOnly = false, activity = true } = {
     if (activity) add('status', 'seen', 'آخر نشاط', 16);
   }
   // «أتمّ» المعتمدة المكتملة بكل بنودها و«نسبة الإكمال» الاكتمال لا الجاهزية (initiativeStatusFor، قرار المالك 2026-12-09)
-  if (has('initiative')) { add('initiative', 'initiative', 'اسم المبادرة', 30); add('initiative', 'doc_stage', 'حالة الوثيقة', 16); add('initiative', 'doc_done', 'أتمّ', 8); add('initiative', 'completion', 'نسبة الإكمال', 12); }
+  if (has('initiative')) { add('initiative', 'initiative', 'اسم المبادرة', 30); add('initiative', 'doc_stage', 'حالة الوثيقة', 16); add('initiative', 'card_state', CARD_FILTER_AR.column, 16); add('initiative', 'doc_done', 'أتمّ', 8); add('initiative', 'completion', 'نسبة الإكمال', 12); }
   return cols;
 }
 
@@ -160,6 +160,8 @@ export function exportRows(data, columns, policy) {
       // شروط الشهادة فيها حكم مشتق من درجة الوثيقة: ببوابة المستويات (مجموعتها في السياسة وموافقة المشارك، D18)
       pass: policy.groups && !policy.groups.includes('levels') ? null : hidden ? WITHHELD : j?.pass ?? null,
       initiative: data.initiatives?.[p.id]?.initiative ?? null, doc_stage: data.initiatives?.[p.id]?.doc_stage ?? null,
+      // حالة البطاقة لكل من له بطاقة (تصور البطاقة والوثيقة، المرحلة 3)، منفصلة عن «حالة الوثيقة»
+      card_state: CARD_STATE_AR[data.initiatives?.[p.id]?.card_state] ?? null,
       doc_done: data.initiatives?.[p.id] ? (data.initiatives[p.id].doc_done ? 'نعم' : 'لا') : null, completion: data.initiatives?.[p.id]?.completion ?? null,
       attendance: att && Number(att.total) > 0 ? `حضر ${att.count} من ${att.total}` : null, seen: day(data.active?.[p.id] ?? p.last_login_at),
     };
