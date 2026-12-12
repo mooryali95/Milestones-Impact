@@ -107,6 +107,21 @@ test.describe('الحاسوب', () => {
     await expect(tab).toHaveAttribute('aria-expanded', 'false');
   });
 
+  test('الإغلاق بزر ✕ أو بالنقر على الخلفية يعيد التركيز إلى اللسان أيضًا (لا إلى أول الصفحة)', async ({ page }) => {
+    await open(page, server());
+    const tab = page.locator('[data-consult="tab"]');
+    const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
+    await tab.click();
+    await drawer.getByRole('button', { name: 'إغلاق' }).click();
+    await expect(drawer).toBeHidden();
+    await expect(tab).toBeFocused();
+    await tab.click();
+    await expect(drawer).toBeVisible();
+    await page.mouse.click(1300, 450);
+    await expect(drawer).toBeHidden();
+    await expect(tab).toBeFocused();
+  });
+
   test('المساعد: السياق في أول السؤال يعدّله المشارك، و«تغيير» يجعله عامًا، ولا يُرسل شيء تلقائيًا', async ({ page }) => {
     const s = server();
     await open(page, s);
@@ -208,6 +223,23 @@ test.describe('الهاتف', () => {
     if (SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${SHOTS}/impl-phone-open.png` }); }
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
+  });
+
+  test('الحبة لا تغطي زر «خطوتك التالية» في «رحلتي» ولا رابط التذييل آخر الصفحة', async ({ page }) => {
+    await open(page, server());
+    await toBook(page);
+    await page.getByRole('button', { name: 'رحلتي' }).first().click();
+    const fab = page.locator('[data-consult="fab"]');
+    const next = page.getByTestId('next-bar');
+    await expect(next).toBeVisible();
+    await expect(fab).toBeVisible();
+    const hit = async (a, b) => { const r = await a.boundingBox(); const q = await b.boundingBox(); return r.x < q.x + q.width && r.x + r.width > q.x && r.y < q.y + q.height && r.y + r.height > q.y; };
+    await expect.poll(() => hit(fab, next)).toBe(false);
+    if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${SHOTS}/impl-phone-next.png` }); }
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const legal = page.locator('footer.foot a').first();
+    await expect(legal).toBeVisible();
+    await expect.poll(() => hit(fab, legal)).toBe(false);
   });
 
   test('عرض 320: لا تمرير أفقي والدرج مفتوح أو مغلق', async ({ page }) => {

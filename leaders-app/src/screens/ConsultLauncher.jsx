@@ -6,7 +6,7 @@
 // الطرق الثلاث هي المكونات القائمة نفسها: GuideChat وChooseExpert وPeerRequests، ونقاطها القائمة نفسها. لا نقطة نهاية ولا بيانات جديدة.
 // السياق من الشاشة الحالية (consult.js) يُكتب في أول نص الطلب، والمشارك يراه ويعدّله: لا يُرسل شيء إلا بإرساله هو.
 // المداخل القائمة (قسم الرحلة، زر الكتاب والمبادرة، النماذج، المتابعة) باقية كما هي في هذه المرحلة.
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { call, watchCall } from '../api.js';
 import { GuideChat, GuideDrawer } from './Guidance.jsx';
 import ChooseExpert, { replyWithin } from './ChooseExpert.jsx';
@@ -120,7 +120,8 @@ export default function ConsultLauncher({ me, view, onHandbook }) {
     setOpen(false); setChoosing(false);
     if (!seen && consultSeen.get()) setSeen(true);
     // التركيز يعود إلى المدخل الظاهر (المتصفح يعيده كذلك، وهذا يضمنه بعد إعادة الرسم)
-    requestAnimationFrame(() => { const el = [tab.current, fab.current].find((b) => b && b.offsetParent !== null); el?.focus({ preventScroll: true }); });
+    // offsetParent فارغ دائمًا للعنصر الثابت (position: fixed)، فالظاهر منهما ما له مستطيل مرسوم
+    requestAnimationFrame(() => { const el = [tab.current, fab.current].find((b) => b && b.getClientRects().length > 0); el?.focus({ preventScroll: true }); });
   };
   const go = (p) => { setPath(p); setChoosing(false); requestAnimationFrame(() => sheet.current?.querySelector('.cs-body')?.scrollTo?.({ top: 0 })); };
 
@@ -142,6 +143,8 @@ export default function ConsultLauncher({ me, view, onHandbook }) {
     if (far) close();
   };
 
+  // بادئة أسئلة الفريق ثابتة ما دام السياق واحدًا: PeerRequests يعيد نصه إلى البادئة كلما تغيّر preset، فلا يُمحى ما يكتبه المشارك بإعادة رسم
+  const teamPreset = useMemo(() => ({ text: ctx.prefill, source: 'free' }), [ctx.prefill]);
   const titleOf = { ai: T.ai.title, expert: T.expert.title, team: T.team.title, all: T.follow };
   const aiBest = card.kind === 'open';
   const paths = [
@@ -149,7 +152,7 @@ export default function ConsultLauncher({ me, view, onHandbook }) {
       key: 'ai', icon: 'ai', ...T.ai, best: aiBest, meta: card.message,
       tagOk: true, disabled: card.kind === 'line', to: card.kind === 'spent' ? 'expert' : 'ai',
     },
-    { key: 'expert', icon: 'expert', ...T.expert, best: !aiBest, meta: `يرد عادة خلال ${within}`, to: 'expert' },
+    { key: 'expert', icon: 'expert', ...T.expert, best: !aiBest, meta: `${T.expert.within} ${within}`, to: 'expert' },
     { key: 'team', icon: 'team', ...T.team, meta: waitingAr(dot.waiting), to: 'team' },
   ].filter(Boolean);
 
@@ -166,115 +169,118 @@ export default function ConsultLauncher({ me, view, onHandbook }) {
         <span className="cs-fab-label" aria-hidden="true">{T.name}</span>
       </button>
 
-      <GuideDrawer open={open} onClose={close} className="cs-drawer" aria-label={T.name} data-consult="drawer">
-        <div className="cs-panel" ref={sheet}>
-          <header className="cs-head">
-            <span className="cs-handle" aria-hidden="true" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
-            {PATTERN}
-            <div className="cs-top">
-              <span className="cs-eyebrow">{path === 'home' ? T.name : <button type="button" className="cs-back" onClick={() => go('home')}><Svg name="back" size={16} />{T.back}</button>}</span>
-              <button type="button" className="cs-x" onClick={close} aria-label={T.close}><Svg name="x" size={16} /></button>
-            </div>
-            <h2 id={hid} className="cs-title">{path === 'home' ? T.title : titleOf[path]}</h2>
-            {path !== 'all' && (
-              <div className="cs-ctx">
-                <span className="cs-chip">
-                  <span className="cs-pin" aria-hidden="true"><Svg name="pin" size={11} /></span>
-                  <span className="cs-chip-text">{T.about}: {ctx.label}</span>
-                  {choices.length > 1 && <button type="button" className="cs-change" aria-expanded={choosing} onClick={() => setChoosing((c) => !c)}>{T.change}</button>}
-                </span>
-                {choosing && (
-                  <div className="cs-choices" role="group" aria-label={T.about}>
-                    {choices.map((c) => (
-                      <button key={c.key} type="button" aria-pressed={c.key === ctx.key} onClick={() => { setPick(c.key); setChoosing(false); }}>{c.label}</button>
-                    ))}
-                  </div>
-                )}
+      {/* الدرج يُركَّب مفتوحًا وحده: لا <dialog> ثانٍ خفي بجانب درج «التوجيه والإرشاد» في الشاشات التي فيها الاثنان */}
+      {open && (
+        <GuideDrawer open onClose={close} className="cs-drawer" aria-label={T.name} data-consult="drawer">
+          <div className="cs-panel" ref={sheet}>
+            <header className="cs-head">
+              <span className="cs-handle" aria-hidden="true" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
+              {PATTERN}
+              <div className="cs-top">
+                <span className="cs-eyebrow">{path === 'home' ? T.name : <button type="button" className="cs-back" onClick={() => go('home')}><Svg name="back" size={16} />{T.back}</button>}</span>
+                <button type="button" className="cs-x" onClick={close} aria-label={T.close}><Svg name="x" size={16} /></button>
               </div>
-            )}
-          </header>
-
-          <div className="cs-body">
-            {path === 'home' && (
-              <>
-                {!seen && <p className="cs-first" data-consult-first>{T.first}</p>}
-                {!ready && (
-                  <div className="cs-start" role="status">
-                    <p><b>{GUIDANCE_TEXT.start}</b></p>
-                    {onHandbook && <button type="button" className="btn gold sm" onClick={() => { close(); onHandbook(); }}>{T.open_book}</button>}
-                  </div>
-                )}
-                <section aria-labelledby={`${hid}-p`}>
-                  <h3 id={`${hid}-p`} className="cs-sec">{T.pick}</h3>
-                  <ul className="cs-paths">
-                    {paths.map((p) => (
-                      <li key={p.key}>
-                        <button type="button" className={`cs-path${p.best ? ' best' : ''}`} data-path={p.key} aria-disabled={p.disabled || undefined}
-                          onClick={() => { if (!p.disabled) go(p.to); }}>
-                          <span className="cs-pi"><Svg name={p.icon} /></span>
-                          <span className="cs-pt">
-                            <b>{p.title}</b>
-                            <small>{p.lead}</small>
-                            {p.meta && <span className="cs-meta"><i aria-hidden="true" />{p.meta}</span>}
-                          </span>
-                          <span className={`cs-tag${p.tagOk ? ' ok' : ''}`}>{p.tag}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-                <section aria-labelledby={`${hid}-f`}>
-                  <div className="cs-sec-row">
-                    <h3 id={`${hid}-f`} className="cs-sec">{T.follow}</h3>
-                    {items.length > 0 && <button type="button" className="cs-all" onClick={() => go('all')}>{T.all}</button>}
-                  </div>
-                  {failed ? (
-                    <div className="cs-fail" role="alert">{T.failed} <button type="button" className="cs-all" onClick={() => { setFailed(false); load(); }}>{T.retry}</button></div>
-                  ) : items.length ? (
-                    <ul className="cs-thread">
-                      {items.map((it) => (
-                        <li key={it.key}>
-                          <button type="button" className={`cs-item${it.fresh ? ' fresh' : ''}`} data-follow={it.kind} onClick={() => go(it.kind === 'ai' ? 'ai' : it.kind === 'peer' ? 'team' : 'all')}>
-                            <span className={`cs-av ${it.kind}`} aria-hidden="true">{mark(it) || <Svg name="ai" size={16} />}</span>
-                            <span className="cs-it">
-                              <b>{it.title}{it.fresh ? <span className="cs-new">{T.fresh}</span> : it.status ? <span className="cs-st">{it.status}</span> : null}</b>
-                              {it.text && <span className="cs-line">{it.text}</span>}
+              <h2 id={hid} className="cs-title">{path === 'home' ? T.title : titleOf[path]}</h2>
+              {path !== 'all' && (
+                <div className="cs-ctx">
+                  <span className="cs-chip">
+                    <span className="cs-pin" aria-hidden="true"><Svg name="pin" size={11} /></span>
+                    <span className="cs-chip-text">{T.about}: {ctx.label}</span>
+                    {choices.length > 1 && <button type="button" className="cs-change" aria-expanded={choosing} onClick={() => setChoosing((c) => !c)}>{T.change}</button>}
+                  </span>
+                  {choosing && (
+                    <div className="cs-choices" role="group" aria-label={T.about}>
+                      {choices.map((c) => (
+                        <button key={c.key} type="button" aria-pressed={c.key === ctx.key} onClick={() => { setPick(c.key); setChoosing(false); }}>{c.label}</button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </header>
+  
+            <div className="cs-body">
+              {path === 'home' && (
+                <>
+                  {!seen && <p className="cs-first" data-consult-first>{T.first}</p>}
+                  {!ready && (
+                    <div className="cs-start" role="status">
+                      <p><b>{GUIDANCE_TEXT.start}</b></p>
+                      {onHandbook && <button type="button" className="btn gold sm" onClick={() => { close(); onHandbook(); }}>{T.open_book}</button>}
+                    </div>
+                  )}
+                  <section aria-labelledby={`${hid}-p`}>
+                    <h3 id={`${hid}-p`} className="cs-sec">{T.pick}</h3>
+                    <ul className="cs-paths">
+                      {paths.map((p) => (
+                        <li key={p.key}>
+                          <button type="button" className={`cs-path${p.best ? ' best' : ''}`} data-path={p.key} aria-disabled={p.disabled || undefined}
+                            onClick={() => { if (!p.disabled) go(p.to); }}>
+                            <span className="cs-pi"><Svg name={p.icon} /></span>
+                            <span className="cs-pt">
+                              <b>{p.title}</b>
+                              <small>{p.lead}</small>
+                              {p.meta && <span className="cs-meta"><i aria-hidden="true" />{p.meta}</span>}
                             </span>
-                            {it.kind !== 'expert' && <time className="cs-time">{whenShort(it.at)}</time>}
+                            <span className={`cs-tag${p.tagOk ? ' ok' : ''}`}>{p.tag}</span>
                           </button>
                         </li>
                       ))}
                     </ul>
-                  ) : experts || peers ? <p className="cs-none">{T.none}</p> : null}
-                </section>
-              </>
-            )}
-            {path === 'ai' && (
-              <div className="cs-inner">
-                <GuideChat key={ctx.key} context={ctx.guide} chapterId={ctx.chapterId} initialText={ctx.prefill} autoFocus
-                  onConfirm={(q) => { setAiNote(`${ctx.prefill}سألت المساعد الذكي: «${q}» وأريد التأكد من خبير.`); go('expert'); }} />
-              </div>
-            )}
-            {path === 'expert' && (
-              <div className="cs-inner">
-                <ChooseExpert key={`${ctx.key}${aiNote ? '-ai' : ''}`} context={ctx.expert} title={T.expert.title} note={aiNote || ctx.prefill} dimension={ctx.dimension} open />
-              </div>
-            )}
-            {path === 'team' && (
-              <div className="cs-inner">
-                <PeerRequests key={ctx.key} preset={{ text: ctx.prefill, source: 'free' }} onDone={load} />
-              </div>
-            )}
-            {path === 'all' && (
-              <div className="cs-inner">
-                <ChooseExpert context={ctx.expert} title={T.expert.title} />
-                <PeerRequests compact onDone={load} />
-              </div>
-            )}
+                  </section>
+                  <section aria-labelledby={`${hid}-f`}>
+                    <div className="cs-sec-row">
+                      <h3 id={`${hid}-f`} className="cs-sec">{T.follow}</h3>
+                      {items.length > 0 && <button type="button" className="cs-all" onClick={() => go('all')}>{T.all}</button>}
+                    </div>
+                    {failed ? (
+                      <div className="cs-fail" role="alert">{T.failed} <button type="button" className="cs-all" onClick={() => { setFailed(false); load(); }}>{T.retry}</button></div>
+                    ) : items.length ? (
+                      <ul className="cs-thread">
+                        {items.map((it) => (
+                          <li key={it.key}>
+                            <button type="button" className={`cs-item${it.fresh ? ' fresh' : ''}`} data-follow={it.kind} onClick={() => go(it.kind === 'ai' ? 'ai' : it.kind === 'peer' ? 'team' : 'all')}>
+                              <span className={`cs-av ${it.kind}`} aria-hidden="true">{mark(it) || <Svg name="ai" size={16} />}</span>
+                              <span className="cs-it">
+                                <b>{it.title}{it.fresh ? <span className="cs-new">{T.fresh}</span> : it.status ? <span className="cs-st">{it.status}</span> : null}</b>
+                                {it.text && <span className="cs-line">{it.text}</span>}
+                              </span>
+                              {it.kind !== 'expert' && <time className="cs-time">{whenShort(it.at)}</time>}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : experts || peers ? <p className="cs-none">{T.none}</p> : null}
+                  </section>
+                </>
+              )}
+              {path === 'ai' && (
+                <div className="cs-inner">
+                  <GuideChat key={ctx.key} context={ctx.guide} chapterId={ctx.chapterId} initialText={ctx.prefill} autoFocus
+                    onConfirm={(q) => { setAiNote(`${ctx.prefill}سألت المساعد الذكي: «${q}» وأريد التأكد من خبير.`); go('expert'); }} />
+                </div>
+              )}
+              {path === 'expert' && (
+                <div className="cs-inner">
+                  <ChooseExpert key={`${ctx.key}${aiNote ? '-ai' : ''}`} context={ctx.expert} title={T.expert.title} note={aiNote || ctx.prefill} dimension={ctx.dimension} open />
+                </div>
+              )}
+              {path === 'team' && (
+                <div className="cs-inner">
+                  <PeerRequests key={ctx.key} preset={teamPreset} onDone={load} />
+                </div>
+              )}
+              {path === 'all' && (
+                <div className="cs-inner">
+                  <ChooseExpert context={ctx.expert} title={T.expert.title} />
+                  <PeerRequests compact onDone={load} />
+                </div>
+              )}
+            </div>
+            <footer className="cs-foot"><Svg name="lock" size={15} />{T.privacy}</footer>
           </div>
-          <footer className="cs-foot"><Svg name="lock" size={15} />{T.privacy}</footer>
-        </div>
-      </GuideDrawer>
+        </GuideDrawer>
+      )}
     </>
   );
 }

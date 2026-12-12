@@ -167,9 +167,10 @@ export function GuidancePanel({ guidance, context = 'program', chapterId = null,
   );
 }
 
-// ما ينتظر المشارك في أسئلة الفريق: ردود على طلباته لم يحسمها، وطلبات زملائه المفتوحة له (من peer.list نفسه)
+// ما ينتظر المشارك في أسئلة الفريق: ردود على طلباته لم يحسمها، وطلبات زملائه المفتوحة له (من peer.list نفسه).
+// طلب زميل أجاب عنه المشارك أو لا يحق له الجواب عنه (can_answer: false من الخادم) لا ينتظره، فلا يُعد
 export const pendingPeers = (d) => (d?.success && Array.isArray(d.items)
-  ? d.items.filter((x) => (x.mine ? x.status === 'answered' : x.status === 'open')).length
+  ? d.items.filter((x) => (x.mine ? x.status === 'answered' : x.status === 'open' && x.can_answer !== false)).length
   : 0);
 
 // درج «التوجيه والإرشاد» بعنصر <dialog> الأصلي (حبس التركيز وEsc وإعادة التركيز من المتصفح نفسه)، وورقة سفلية تحت 600px.
