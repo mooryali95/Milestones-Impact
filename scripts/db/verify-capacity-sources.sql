@@ -15,6 +15,6 @@ select true as ok, coalesce(string_agg(
 -- 2) آخر تعديلات السعة والمقاعد في السجل (من عدّل ماذا ومتى)
 select true as ok, coalesce(string_agg(to_char(created_at, 'MM-DD HH24:MI') || ' ' || action || ' ' || coalesce(entity, '') || ' ' || left(coalesce(detail::text, ''), 120), ' | ' order by created_at desc), 'لا سجل') as detail
   from (select * from leaders.audit_log
-         where (action ilike '%seat%' or action ilike '%capacity%' or action ilike '%cohort.update%' or action ilike '%cohort.save%' or action ilike '%org.update%' or action ilike '%org.save%')
+         where (action ilike '%seat%' or action ilike '%capacity%' or action ilike 'cohort.%' or action ilike 'org.%')
            and created_at > now() - interval '30 days'
          order by created_at desc limit 15) a;
