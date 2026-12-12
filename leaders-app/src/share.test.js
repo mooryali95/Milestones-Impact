@@ -2,6 +2,7 @@
 // التصور: docs/content/2026-11-15-تصور-تصدير-المبادرة-ومشاركتها-v1.md
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { placeRow } from '../../src/lib/brand/capstone.js';
 import { cleanNote, cleanShareInput, MAX_ACTIVE_SHARES, ownerView, publicDoc, SHARE_DAYS, shareState } from '../../supabase/functions/leaders-api/share.js';
 
 const read = (p) => readFileSync(p, 'utf8');
@@ -51,6 +52,14 @@ describe('ما يصل القارئ: الخادم يحسمه', () => {
   it('المستوى والمسار بإذن صاحب الوثيقة في هذا الرابط وحده (D18)', () => {
     expect(publicDoc(doc, { show_levels: false }).meta).toMatchObject({ level: null, profile: null, track: null });
     expect(publicDoc(doc, { show_levels: true }).meta.profile).toBe('impact-advanced');
+  });
+  it('جهة عمل القائد لا تصل قارئ الرابط، والجهة المستضيفة من البطاقة تبقى (قرار المالك 2026-12-12)', () => {
+    const withPlace = { ...doc, meta: { ...doc.meta, employer: 'جمعية السعادة', host: 'بلدية المدينة' } };
+    const m = publicDoc(withPlace, { show_levels: true }).meta;
+    expect(m.employer).toBeNull();
+    expect(m.host).toBe('بلدية المدينة');
+    expect(placeRow(m)).toEqual([['الجهة المستضيفة', 'بلدية المدينة']]);
+    expect(placeRow(publicDoc({ ...doc, meta: { ...doc.meta, employer: 'جمعية السعادة' } }, {}).meta)).toEqual([]);
   });
 });
 
