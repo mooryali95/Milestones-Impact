@@ -6096,6 +6096,16 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION leaders.holds_seat(p_org uuid, p_participant uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'leaders', 'public'
+AS $function$
+  select exists (select 1 from leaders.org_seat_holders(p_org) h where h.participant_id = p_participant)
+$function$
+;
+
 CREATE OR REPLACE FUNCTION leaders.instrument_reliability(p_instrument uuid)
  RETURNS TABLE(dimension text, n integer, k integer, alpha numeric, sd numeric)
  LANGUAGE sql
@@ -6562,7 +6572,7 @@ begin
   select o.seats into seats from leaders.organizations o where o.id = p_org;
   if seats is null then return true; end if;
   if exists (select 1 from leaders.participants where id = p_participant and is_test) then return true; end if;
-  if exists (select 1 from leaders.org_seat_holders(p_org) h where h.participant_id = p_participant) then return true; end if;
+  if leaders.holds_seat(p_org, p_participant) then return true; end if;
   return leaders.org_seats_used(p_org) < seats;
 end;
 $function$
@@ -9026,6 +9036,9 @@ revoke all on function leaders.guidance_spend_settle(p_day date, p_delta bigint)
 grant execute on function leaders.guidance_spend_settle(p_day date, p_delta bigint) to service_role;
 
 revoke all on function leaders.handbook_quiz_locked() from public, anon, authenticated, service_role;
+
+revoke all on function leaders.holds_seat(p_org uuid, p_participant uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.holds_seat(p_org uuid, p_participant uuid) to service_role;
 
 revoke all on function leaders.instrument_reliability(p_instrument uuid) from public, anon, authenticated, service_role;
 grant execute on function leaders.instrument_reliability(p_instrument uuid) to service_role;

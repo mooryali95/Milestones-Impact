@@ -54,7 +54,7 @@ async function setup(page) {
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${page.viewportSize().width}.png`, fullPage: false }); };
 
 for (const width of [1440, 390]) {
-  test(`نموذج دفعة الجهة: أسماء مقروءة وسطر العقد والسعة المطوية (${width})`, async ({ page }) => {
+  test(`نموذج دفعة الجهة: أسماء مقروءة وسطر العقد والسعة من مقاعد الجهة (${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
     const calls = await setup(page);
     await page.locator('.data-table tbody tr', { hasText: 'سفراء 2026' }).getByRole('button', { name: /^إجراءات أخرى للدفعة/ }).click();
@@ -73,11 +73,11 @@ for (const width of [1440, 390]) {
     await expect(form.getByLabel('سعة تشغيلية (اختياري)')).toHaveCount(0);
     await form.getByLabel('الجهة').scrollIntoViewIfNeeded();
     await shot(page, 'cohort-form-contract');
+    // سعة دفعة الجهة نص للقراءة يتبع مقاعد الجهة (قرار المالك 2026-12-12)، بلا حقل ولا اختيار
+    await expect(form.locator('#f-capacity_org')).toContainText('تتبع مقاعد الجهة: 50 · المسجلون 31');
     await form.getByRole('button', { name: 'متقدم' }).click();
-    await form.getByLabel('حدد سعة تشغيلية لهذه الدفعة (اختياري)').check();
-    await form.getByLabel('سعة تشغيلية (اختياري)').fill('60');
-    await expect(form).toContainText('تتجاوز مقاعد عقد الجهة (50)');
-    await form.getByLabel('سعة تشغيلية (اختياري)').scrollIntoViewIfNeeded();
+    await expect(form.getByLabel('حدد سعة تشغيلية لهذه الدفعة (اختياري)')).toHaveCount(0);
+    await form.locator('#f-capacity_org').scrollIntoViewIfNeeded();
     await shot(page, 'cohort-form-capacity');
     // الإخفاء الكاسر معطل بشرحه قبل الحفظ، والاختياري يُخفى
     const attend = sw('حضور الأيام التدريبية (ثلاثة أيام) (التأسيس)');
@@ -86,8 +86,9 @@ for (const width of [1440, 390]) {
     await attend.scrollIntoViewIfNeeded();
     await shot(page, 'cohort-form-names');
     await form.getByRole('button', { name: 'حفظ', exact: true }).click();
-    await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-save')).toMatchObject({ id: 'c1', capacity: 60, hidden_requirements: [] });
+    await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-save')).toMatchObject({ id: 'c1', hidden_requirements: [] });
     expect(calls.find((c) => c.action === 'admin.cohort-save')).not.toHaveProperty('capacity_on');
+    expect(calls.find((c) => c.action === 'admin.cohort-save')).not.toHaveProperty('capacity');
   });
 
   test(`دفعة جهة على برنامج آخر: سؤال بعدد المتأثرين ثم التأكيد (${width})`, async ({ page }) => {
