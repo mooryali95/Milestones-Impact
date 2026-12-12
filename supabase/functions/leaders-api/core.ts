@@ -2,6 +2,7 @@
 // أساسيات leaders-api: الاتصال، التشفير، الردود، البريد
 // ════════════════════════════════════════════════════════════════
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
+import { batchActive, batchedFrom, batchedRpc } from './batch-reads.ts';
 import { STUCK_MAIL_SUBJECT, stuckMailText } from './onboarding.js';
 import { stageText } from './nudge.js';
 import { RETAKE_BUTTON, RETAKE_MAIL_SUBJECT, RETAKE_TITLE, retakeText } from './retake.js';
@@ -71,6 +72,23 @@ export const db = createClient(CONFIG.url, CONFIG.serviceKey, {
   db: { schema: 'leaders' },
   auth: { persistSession: false },
 });
+// القراءات المجمّعة (batch-reads.ts): في نطاق withBatchedReads يمر db.from بمنشئ يجمع قراءات الأعضاء ويشارك المتطابق منها،
+// وخارجه هو الدالة الخام نفسها. والإسناد (بدائل الاختبار) يستبدل الدالة الخام، فيبقى التجميع فوقها
+{
+  let rawFrom: (t: string) => any = db.from.bind(db);
+  Object.defineProperty(db, 'from', {
+    configurable: true,
+    get: () => (batchActive() ? batchedFrom(rawFrom) : rawFrom),
+    set: (f: (t: string) => any) => { rawFrom = f; },
+  });
+  // ونداء الدالة في النطاق يُسقط مخزونه (batchedRpc)
+  let rawRpc: (...a: any[]) => any = db.rpc.bind(db);
+  Object.defineProperty(db, 'rpc', {
+    configurable: true,
+    get: () => (batchActive() ? batchedRpc(rawRpc) : rawRpc),
+    set: (f: (...a: any[]) => any) => { rawRpc = f; },
+  });
+}
 // سلاسل سلاك اليومية تُحفظ في leaders.slack_threads بهذا العميل
 slackUse(db);
 

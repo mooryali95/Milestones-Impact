@@ -134,3 +134,19 @@ Deno.test('seatsUsedByOrg يعد ما بعد الألف صف الأولى', asyn
     assertEquals(await seatsUsed('o1'), 800);
   } finally { f.restore(); }
 });
+
+// دوال المقعد الواحد (20261212160000): غيابها وحده يعيد العدّ إلى الإعفاءات، وأي خطأ آخر يُرمى ولا يُبتلع (المراجعة المستقلة 2026-12-12)
+Deno.test('seatsUsed: غياب الدالة يعود إلى العدّ السابق، وخطؤها الحقيقي يُرمى', async () => {
+  const ents = [{ participant_id: 'p1', organization_id: 'o1', source: 'sponsor', revoked_at: null, item: 'program' }];
+  const route = (table: string) => (table === 'entitlements' ? { data: ents, error: null } : { data: [], error: null });
+  const missing = install(route, () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function leaders.org_seats_used' } }));
+  try { assertEquals(await seatsUsed('o1'), 1); } finally { missing.restore(); }
+  const live = install(route, () => ({ data: 7, error: null }));
+  try { assertEquals(await seatsUsed('o1'), 7); } finally { live.restore(); }
+  const boom = install(route, () => ({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }));
+  try {
+    let threw = false;
+    try { await seatsUsed('o1'); } catch { threw = true; }
+    assertEquals(threw, true);
+  } finally { boom.restore(); }
+});

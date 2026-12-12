@@ -231,7 +231,8 @@ async function linkOrgOnLogin(p: any, code: unknown, key: string) {
     await audit('participant', p.id, 'participant.sponsor', 'organizations', r.org.id, null, { via: 'login_link' });
     // ربط يأتي به المشارك لا يتخطى قرار الإدارة (P1-06)، كالرمز والنطاق
     await pinSponsorFor(p.id, { auto: true });
-    // الإلحاق بدفعة استقبال الجهة إن لم تكن له دفعة (من له دفعة لا يُنقل آليًا، ويظهر في قائمة انتظار جهته)
+    // الإلحاق بدفعة الجهة إن لم تكن له دفعة، أو نقله إليها من المنصة العامة إن كان فيها متسع (20261212160000).
+    // من في دفعة غير المنصة لا يُنقل آليًا، ومن امتلأت دفعة جهته يبقى ويظهر في قائمة انتظارها
     await placeQuietly(p.id, 'link');
     return data;
   } catch (e) {
@@ -260,6 +261,7 @@ export async function sponsorCode(p: any, b: Body, ctx: { ip?: string | null } =
   await audit('participant', p.id, 'participant.sponsor', 'organizations', r.org.id);
   // ربط يكتبه المشارك لا يتخطى سحب الإدارة لرعايته أو رفض طلب مقعده في الجهة (P1-06)
   await pinSponsorFor(p.id, { auto: true });
+  // من في المنصة العامة يُنقل إلى دفعة جهته (دفعة الرمز أولًا) إن كان فيها متسع، كالمسجل الجديد
   await placeQuietly(p.id, r.sponsor_code ? 'code' : 'link', (r as any).sponsor_cohort || null);
   return { success: true, ...(await mePayload(saved)) };
 }

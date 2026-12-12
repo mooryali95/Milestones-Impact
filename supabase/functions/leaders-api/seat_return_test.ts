@@ -130,6 +130,8 @@ function install(tables: Record<string, Row[]>) {
       }
       return Promise.resolve({ data: 'granted', error: null });
     }
+    // دوال المقعد الواحد (20261212160000) غائبة هنا: العدّ بالإعفاءات الحية كما قبل الترحيل
+    if (name.startsWith('org_seat')) return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'function not found' } });
     if (name !== 'pin_sponsor_seat') return Promise.resolve({ data: null, error: null });
     pins.push(a);
     const ents = tables.entitlements ||= [];
