@@ -147,7 +147,7 @@ async function world() {
     assessments: [], instruments: [], questions: [], assessment_answers: [], certificates: [], workshop_attendance: [],
     coaching_sessions: [], participant_stage_overrides: [],
     // مفاتيح الميزات مُظهَرة: هنا تُختبر بوابة البرنامج وحدها، ورفض الميزة المخفية قبلها في features_test.ts
-    app_settings: [{ key: 'features', value: { hall: true, katon: true } }, { key: 'feedback360', value: { enabled: true } }],
+    app_settings: [{ key: 'features', value: { hall: true, katon: true, tools: true } }, { key: 'feedback360', value: { enabled: true } }],
   };
   const f = install(tables);
   resetSettingsCache();
@@ -612,7 +612,7 @@ Deno.test('مفاتيح الميزات مطفأة: القاعة وكاتون و3
     assertEquals([mine.status, mine.success, mine.enabled, mine.cycles], [200, true, false, undefined]);
     assertEquals(w.tables.hall_presence.length, 0);
     const me = await w.call('approved', 'me', { with_home: true });
-    assertEquals([me.status, me.features], [200, { hall: false, katon: false, f360: false }]);
+    assertEquals([me.status, me.features], [200, { hall: false, katon: false, f360: false, tools: false }]);
     for (const a of ['impact.mine', 'peer.list', 'lab.list']) {
       const r = await w.call('approved', a);
       assertEquals([a, r.status, r.success], [a, 200, true]);
