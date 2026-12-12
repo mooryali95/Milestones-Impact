@@ -15,6 +15,7 @@ import { installArabicValidity } from '../../shared/ui/arabic-validity.js';
 import { setPdfTicketSource } from '../../src/lib/brand/pdf-source.js';
 import { pdfTicket } from './api.js';
 import { consumeEcoAsk, stashEcoAsk } from './eco-ask.js';
+import { stashEcoTopic } from './eco-topic.js';
 import { stashEcoFrom } from './eco-from.js';
 import { ecoPhase } from './eco-frame.js';
 import '../../shared/css/brand.css';
@@ -40,6 +41,8 @@ ecoPhase(document.documentElement);
 if (stashEcoAsk(window)) consumeEcoAsk();
 // إثبات هوية القادم من أداة (#eco-from=) يُمسح من العنوان هنا قبل أول رسم، ويُسأل عنه بعد الإقلاع (eco-from.js)
 stashEcoFrom(window);
+// موضوع مبادرة مقترح يحمله العضو من منصة أخرى (#eco-topic=): يُمسح من العنوان هنا ويُعرض في الميثاق (eco-topic.js)
+stashEcoTopic(window);
 captureAttribution();
 // الرصد من جهة العميل (المرحلة 4): أخطاء الصفحة وفشل القطع، وإرسال ما بقي في الطابور بعد عودة الاتصال
 installTelemetry(window);

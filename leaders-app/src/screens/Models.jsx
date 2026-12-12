@@ -30,6 +30,7 @@ import { preSubmitHints } from '../presubmit.js';
 import { finishAr } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import ChapterChecks from './ChapterChecks.jsx';
 import { errorItems, isDestructive, saveStateOf, UNDO_MS } from '../form-ux.js';
+import EcoTopic from '../EcoTopic.jsx';
 
 // «بوابتان، والباقي ملاحظات» (قرار المالك 2026-11-23): التسليم يُحتسب فورًا، والبطاقة وحدها تنتظر الاعتماد.
 // النص من مصدره (labels.js modelStatusAr) بمن يراجع: المستشار، وبلاه فريق البرنامج
@@ -750,6 +751,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
                 {err && <p id={`${fid}-e`} className="mf-err" data-testid="field-error"><span className="sr-only">خطأ: </span>أكمل هذا الحقل المطلوب.</p>}
                 {/* خطة التطوير موصولة بالقياس (المرحلة 5): أضعف جدارتين من قياسه المبدئي اقتراحًا، والنص له */}
                 {!locked && m.key === DEV_PLAN_FIELD.chapter && f.key === DEV_PLAN_FIELD.field && d.dev_hint?.line_ar && <p className="alert info small" data-testid="dev-hint">{d.dev_hint.line_ar}</p>}
+                {/* موضوع مقترح يحمله العضو من منصة أخرى (eco-topic.js): فوق عنوان الميثاق وحده، والكتابة بضغطته */}
+                {!locked && m.key === 'initiative-charter' && f.key === 'title' && <EcoTopic current={answers[f.key]} onTake={(v) => set(f.key, v)} />}
                 {!locked && <FieldGuide f={f} g={g} />}
                 {/* داخل المبادرة وحدها (AssistantContext): المساعد نفسه بسياق اسم الحقل، والمسودة لا تُرسل */}
                 {!locked && <FieldAsk chapter={m.title_ar} field={f.label} compact={gv.askIcon} />}

@@ -394,6 +394,43 @@ describe('ترحيل 20261130100000_site_analytics_edge', () => {
   });
 });
 
+describe('ترحيل 20261212150000_page_views_close_anon_insert', () => {
+  const NAME = 'supabase/migrations/20261212150000_page_views_close_anon_insert.sql';
+  it('متسامح بسببه في سطره الأول', () => {
+    expect(read(NAME).split('\n')[0]).toMatch(/^-- deploy-gate: tolerant \S/);
+  });
+  it('بعده لا يدرج anon ولا authenticated في page_views بأي عمود، والخادم يدرج ويقرأ، وإعادته آمنة', async () => {
+    const db = await fresh();
+    // شرط مسبق: قبل الترحيل كان لـ anon منحة إدراج وسياسته قائمة، فلا يمر الاختبار فارغًا
+    expect((await db.query("select has_any_column_privilege('anon', 'public.page_views', 'insert') c")).rows[0].c).toBe(true);
+    expect((await db.query("select count(*)::int n from pg_policies where tablename = 'page_views' and policyname = 'anon can insert page views'")).rows[0].n).toBe(1);
+    const SQL = read(NAME);
+    await db.exec(SQL);
+    await db.exec(SQL);
+    for (const role of ['anon', 'authenticated']) {
+      await expect(as(db, role, "insert into public.page_views (site, path, visit_id) values ('mi-home', '/', 'v1')")).rejects.toThrow(/permission denied/);
+      await expect(as(db, role, "insert into public.page_views (site, path, title, referrer, visit_id, device, lang) values ('mi-home', '/', 't', null, 'v1', 'desktop', 'ar')")).rejects.toThrow(/permission denied/);
+    }
+    const priv = (await db.query(`select
+        has_table_privilege('anon', 'public.page_views', 'insert') t_anon,
+        has_any_column_privilege('anon', 'public.page_views', 'insert') c_anon,
+        has_any_column_privilege('authenticated', 'public.page_views', 'insert') c_auth,
+        has_table_privilege('service_role', 'public.page_views', 'insert') t_srv,
+        has_table_privilege('service_role', 'public.page_views', 'select') s_srv`)).rows[0];
+    expect(priv).toEqual({ t_anon: false, c_anon: false, c_auth: false, t_srv: true, s_srv: true });
+    expect((await db.query("select count(*)::int n from pg_policies where tablename = 'page_views' and policyname = 'anon can insert page views'")).rows[0].n).toBe(0);
+    await db.exec('alter role service_role bypassrls'); // كما في Supabase: مفتاح الخادم يتجاوز RLS
+    await as(db, 'service_role', "insert into public.page_views (site, path, visit_id, source) values ('mi-home', '/', 'e1', 'edge')");
+    expect((await as(db, 'service_role', "select visit_id from public.page_views")).rows).toEqual([{ visit_id: 'e1' }]);
+    expect((await db.query("select name from leaders.schema_migrations where name = '20261212150000_page_views_close_anon_insert'")).rows).toHaveLength(1);
+  });
+  it('اللقطة المجمعة بلا سياسة الإدراج العامة ولا منحة anon على page_views', () => {
+    const base = read('supabase/schema/baseline.sql');
+    expect(base).not.toMatch(/anon can insert page views/);
+    expect(base).not.toMatch(/grant insert[^;]*on table public\.page_views to anon/);
+  });
+});
+
 describe('T-18: مفتاح الحد للشبكة', () => {
   it('IPv6 بالبادئة /64: تبديل العنوان داخلها لا يغيّر المفتاح', async () => {
     expect(netKey('2001:db8:1:2:aaaa::1')).toBe('2001:db8:1:2::/64');
