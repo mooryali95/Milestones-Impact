@@ -16,6 +16,7 @@ import Tracking from './Tracking.jsx';
 import Discovery from './Discovery.jsx';
 import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leaders-api/stuck.js';
 import { GuidanceButton } from './Guidance.jsx';
+import { useConsultSpot } from '../consult.js';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
 import { CHANGE_REQUEST_AR, dueLineAr, SUMMARY_CHAPTER } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { AUTHENTICITY_AR, CARD_WAIT_LINE_AR, cardPasses, cardStartLineAr, cardStartTitleAr, cardWaitTitleAr, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
@@ -279,6 +280,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   useEffect(() => { load(); call('capstone.shares').then(setShares).catch(() => {}); }, []);
   // العودة من الكتاب تفتح الفصل الذي خرج منه المشارك
   useEffect(() => { if (reopen && d?.success) { setOpen(reopen); onReopened(); } }, [reopen, d]);
+  // «استشارة» (ConsultLauncher): الفصل المفتوح سياق شريحة «عن:»، يراه المشارك في نص طلبه ويعدّله، ولا يُرسل منه شيء
+  const spotSec = open && open !== 'summary' && d?.success ? d.sections.find((x) => x.id === open) : null;
+  useConsultSpot(spotSec?.title ? { view: 'capstone', kind: 'section', id: spotSec.id, title: spotSec.title, dimension: spotSec.dimension, n: d.sections.indexOf(spotSec) + 1 } : null);
   // الملخص خارج طلب تعديل بفصول محددة (summary_outside من الخادم): يُعرض ولا يُحفظ، كالفصل خارج النطاق
   const summaryLocked = d?.summary_outside === true;
 
