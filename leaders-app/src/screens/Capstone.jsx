@@ -32,7 +32,7 @@ import { RubricLevels } from '../../../shared/ui/RubricLevels.jsx';
 import { exampleDoc, examplesFor } from '../guide.js';
 import { isoLtr, POPUP_BLOCKED } from '../ui.jsx';
 import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
-import { continueOf, Meaning, Spine } from './InitiativeMap.jsx';
+import { bookRef, continueOf, Meaning, Spine } from './InitiativeMap.jsx';
 import SummaryChapter from './SummaryChapter.jsx';
 import { trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
 import { beforeSubmit, completenessAr, continueAr, docCompleteness, docProgress, docRoleAr, docScoreAr, DOC_READY_AR, progressAr, READINESS_NOT_QUALITY_AR, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
@@ -64,6 +64,15 @@ export function lensLine(sections) {
   const ds = DIMENSIONS.filter((x) => by[x.key]);
   if (new Set(ds.map((x) => by[x.key])).size < 2) return null;
   return `فصول كل إطار بعمق مستواك فيه: ${ds.map((x) => `${x.short} ${levelOf(by[x.key]).title}`).join('، ')}. لذلك يأتي بعضها مجمّعًا في وحدات وبعضها فصلًا فصلًا.`;
+}
+
+// مستوى المشارك في كل إطار لإحالة الكتاب: من بيان المسار، وإلا من مستوى إطار كل فصل كما يرسله الخادم (sections[].level)
+export function bookLevels(d) {
+  const m = manifestOf(d).levels;
+  if (m) return m;
+  const by = {};
+  for (const s of d?.sections || []) if (s.level && s.dimension) by[s.dimension] = s.level;
+  return Object.keys(by).length ? by : null;
 }
 
 // بيان المسار الواحد (track-manifest.js): الكثافة لا تُحسب من المستويات هنا. بلا مسار بعد: كثافة المتوسط
@@ -295,13 +304,27 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       // الفصل الختامي المؤجل للتأسيسي: مقفل حتى آخر أسبوعين من برنامجه، أو حتى اعتماد الوثيقة بلا نهاية معروفة (closingState في capstone.js)
       deferred: d.sections.find((x) => x.id === id)?.deferred ? d.sections.find((x) => x.id === id) : null,
       // ملاحظات التحسين داخل الفصل: ما تعدّه شارته في الخط بعينه، من الفحوص المعروضة نفسها (chapter-checks.js)
-      checks: chapterCheckGroups(shownChecks, d.sections.find((x) => x.id === id), d.sections) };
+      checks: chapterCheckGroups(shownChecks, d.sections.find((x) => x.id === id), d.sections),
+      // إحالة الفصل إلى الكتاب في رأسه (المرحلة 1ب): بمستوى المشارك، أو المثال المحلول حيث لا قسم يكفي (المرحلة 1أ)
+      book: chapterBookNode(d.sections.find((x) => x.id === id)) };
   };
   const leaveOpen = () => (leaveRef.current ? leaveRef.current() : true);
   const backFromChapter = () => { setOpen(null); load(); window.scrollTo({ top: 0 }); };
   // كل مخرج من الفصل (رابط الرجوع، وخط الوثيقة) يمر بحفظه الصريح كالسابق والتالي: ينتظره ثم ينتقل ويعيد التحميل بعده،
   // وفشله يبقي الفصل مفتوحًا وخطأ الحفظ ظاهرًا، فلا يضيع ما كُتب ولا تُعرض الوثيقة بحال قديمة
   const leaveThen = async (to) => { if ((await leaveOpen()) !== false) to(); };
+  // إحالة الفصل إلى الكتاب بمستوى المشارك ونطاقه (تصور تنضيج الكتاب v3، المرحلة 1أ): حيث لا قسم في كتابه يكفي الفصل
+  // يُعرض المثال المحلول الأقرب لقطاعه، ما لم يحجبه المالك أو كثافة الصفحة (كمثال بطاقة التعثر)
+  const bookEx = d?.success && manifestOf(d).density.examples !== 'adjacent' && d.examples?.doc !== false
+    ? examplesFor(me?.participant?.sector, d.examples?.sectors ?? null, d.examples?.context ?? null)[0] || null : null;
+  // زر الإحالة في رأس الفصل، على الحاسوب والهاتف، لا في لوحة الفصول المطوية على الهاتف (تصور تنضيج الكتاب v3، المرحلة 1ب)
+  const chapterBookNode = (sec) => {
+    if (!sec || !d?.success) return null;
+    const ref = onHandbook ? bookRef(sec, bookLevels(d), d.scope || null) : null;
+    if (ref) return <button type="button" className="btn ghost sm ch-book" data-book-ref={ref.section_id} onClick={() => leaveThen(() => onHandbook(ref))}>اقرأ في الكتاب: {ref.look_for}</button>;
+    if (bookEx) return <button type="button" className="btn ghost sm ch-book" data-book-ref="example" onClick={() => openCapstoneDoc(exampleDoc(bookEx))}>أرني مثالًا محلولًا لهذا الفصل</button>;
+    return null;
+  };
   // حالة الملخص على الخط: مكتوب أو لم يبدأ، ومقفل خارج طلب التعديل
   const summaryNode = d?.success ? { state: summaryLocked ? 'locked' : d.capstone.summary ? 'done' : 'empty' } : null;
   if (open === 'summary' && d?.success) {
@@ -652,7 +675,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         : <div className="alert info cp-alert">قيّم {doerAr(c.review?.by)} وثيقتك، وأُرسل طلب التأييد إلى راعيها{c.sponsor?.name ? ` ${c.sponsor.name}` : ''}. تُعتمد حين يؤيدها.</div>)}
 
       {/* ما المبادرة؟ مفتوحة لمن لم يسمّ مبادرته بعد، ومطوية بعدها (anatomy.json). بعد التقديم تنتقل مطوية إلى المراجع أسفل الصفحة */}
-      {editable && <Meaning scope={d.scope} open={!d.initiative} onHandbook={onHandbook} />}
+      {editable && <Meaning scope={d.scope} open={!d.initiative} onHandbook={onHandbook} levels={bookLevels(d)} />}
 
       {/* اكتشاف المبادرة (4ج): قبل البطاقة وحدها، حين لا اسم للمبادرة ولم تُسلَّم البطاقة بعد. ناتجه مسودة البطاقة نفسها */}
       {(() => {
@@ -811,7 +834,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
             ))}</div>
           </details>
           {/* بعد التقديم: «ما المبادرة؟» مرجع مطوي هنا، لا بطاقة في أعلى الصفحة */}
-          {!editable && <Meaning scope={d.scope} open={false} onHandbook={onHandbook} />}
+          {!editable && <Meaning scope={d.scope} open={false} onHandbook={onHandbook} levels={bookLevels(d)} />}
         </aside>
       </div>
       <p className="row"><button className="link small" onClick={onBack}>→ رحلتي</button></p>

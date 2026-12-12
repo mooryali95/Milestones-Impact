@@ -146,8 +146,8 @@ describe('تذكرة PDF مربوطة ببصمة الوثيقة', () => {
   });
   it('capstone.doc وadmin.doc-export يربطان التذكرة ببصمة الوثيقة التي يرسلانها', () => {
     const src = read('supabase/functions/leaders-api/capstone.ts');
-    expect(src).toMatch(/pdfTicket\(p\.id, docFingerprint\(document\)\)/);
-    expect(src).toMatch(/pdfTicket\(`admin-\$\{a\.id \|\| 'owner'\}`, fp\)/);
+    expect(src).toMatch(/pdfTicket\(p\.id, docFingerprint\(document\), /);
+    expect(src).toMatch(/pdfTicket\(`admin-\$\{a\.id \|\| 'owner'\}`, fp, copy === 'clean' \|\| status === 'approved'\)/);
   });
 });
 

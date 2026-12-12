@@ -3,18 +3,19 @@
 // ════════════════════════════════════════════════════════════════
 // الوثيقة من الخادم (admin.doc-export أو coord.doc-export) ثم finalDocument وحده، والصيغة طبقة على meta لا محتوى جديد:
 //  approved: كما هي برمز التحقق. preview: ختم «للاطلاع» وعلامته في كل حالة وبلا رمز. owner: نظيفة بلا ختم ولا علامة وتذييلها
-//  «للاستخدام الداخلي». bare: المحتوى وحده بلا تذييل ولا ختم ولا علامة ولا رقم مرجعي (chrome:false في documentHtml وpdf.js). word: ملف docx من HTML الوثيقة نفسها (عناوين وفقرات وجداول وقوائم RTL) بمكتبة docx المثبتة.
+//  «نسخة عمل داخلية · رقمها». bare: المحتوى وحده بلا تذييل ولا ختم ولا علامة ولا رقم مرجعي (chrome:false في documentHtml وpdf.js). word: ملف docx من HTML الوثيقة نفسها (عناوين وفقرات وجداول وقوائم RTL) بمكتبة docx المثبتة.
 // المبادرة الواحدة ملف واحد، وما زاد ملف ZIP واحد بأسماء منتظمة وملف بيان. المنطق الصرف (الصلاحية والأسماء) في export-plan.js
-import { DOC_OWNER_FOOTER_AR, DOC_SEND_STAMP_AR, DOC_SEND_SUB_AR, DOC_SEND_WATERMARK_AR, DOC_EXPORT_STATUS_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { docStatusLineAr, DOC_SEND_STAMP_AR, DOC_SEND_SUB_AR, DOC_SEND_WATERMARK_AR, DOC_EXPORT_STATUS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { bundleFileName, downloadName, exportFileName, exportFormat, FORMAT_AR, uniqueNames } from '../../../supabase/functions/leaders-api/export-plan.js';
 import { esc } from './doc.js';
 
 /** طبقة الصيغة على meta الوثيقة النهائية. لا تمس body */
 export function metaFor(meta = {}, format = 'approved') {
   const f = exportFormat(format);
-  if (f === 'preview') return { ...meta, live: false, stamp: DOC_SEND_STAMP_AR, coverStamp: true, stampSub: DOC_SEND_SUB_AR, watermark: DOC_SEND_WATERMARK_AR, statusLine: [DOC_SEND_STAMP_AR, meta.id].filter(Boolean).join(' · ') };
-  const clean = { ...meta, live: false, stamp: null, coverStamp: false, stampSub: null, watermark: null };
-  if (f === 'owner' || f === 'word') return { ...clean, statusLine: DOC_OWNER_FOOTER_AR };
+  if (f === 'preview') return { ...meta, live: false, seal: false, stamp: DOC_SEND_STAMP_AR, coverStamp: true, stampSub: DOC_SEND_SUB_AR, watermark: DOC_SEND_WATERMARK_AR, statusLine: [DOC_SEND_STAMP_AR, meta.id].filter(Boolean).join(' · ') };
+  // النظيفة بلا ختم ذهبي، وتذييلها «نسخة عمل داخلية · رقمها» من المصدر الواحد (قرار المالك 2026-12-09 يحل محل «للاستخدام الداخلي»)
+  const clean = { ...meta, live: false, seal: false, stamp: null, coverStamp: false, stampSub: null, watermark: null };
+  if (f === 'owner' || f === 'word') return { ...clean, statusLine: docStatusLineAr('clean', meta.id) };
   // النسخة بلا علامات (طلب المالك 2026-12-09): نسخة المالك بلا سطر حالة ولا تذييل مرجعي ولا شريط ضبط ولا رمز ولا خاتمة ولا حقوق
   if (f === 'bare') return { ...clean, statusLine: null, footer: '', control: null, controlDate: null, coverMark: undefined, closing: '', confidential: '', rights: '', chrome: false };
   return meta;

@@ -94,6 +94,7 @@ function ExpertForm({ initial, isNew, canWrite, onSaved, onCancel }) {
 
         <h4>الخدمة <small className="la-muted">· الأدوار للرحلة، والعضوية للكتاب الأم. يُعتمد بأحدهما أو بهما</small></h4>
         <label className="ex-tg-line"><input type="checkbox" checked={journey} onChange={(e) => toggleJourney(e.target.checked)} /> يخدم في رحلة المشاركين <small className="la-muted">(يُرشَّح ويُكلَّف بأدواره، ويُطلب منه سطر الموافقة D18)</small></label>
+        {!isNew && <label className="ex-tg-line"><input type="checkbox" checked={v.clean_download === true} onChange={(e) => setV({ ...v, clean_download: e.target.checked })} data-testid="ex-clean-download" /> تحميل بلا وسم <small className="la-muted">(يحمّل وثائق مشاركيه دون وسم حالتها، ويُسجَّل كل تحميل)</small></label>}
         <span className="of-label">لجان الحوكمة <small className="la-muted">· من يراجع المحتوى والقياس ويعتمده. المصدر الوحيد لعضوية اللجنتين، ويقرأ أعضاؤهما الكتاب الأم</small></span>
         <Toggles value={v.committees || []} options={Object.entries(COMMITTEE_AR)} onChange={(committees) => setV({ ...v, committees })} />
 

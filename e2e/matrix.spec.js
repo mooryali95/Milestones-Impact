@@ -301,4 +301,43 @@ for (const [w, h] of [[360, 640], [390, 844], [1280, 720]]) {
     expect(r.eyebrow).toBeGreaterThanOrEqual(r.nav);
     expect(r.admin).toBeLessThanOrEqual(r.hint);
   });
+
+  // العلامة المؤيَّدة: رمز المصفوفة واسمها أولًا، وشعار المنظومة الأم رابطًا في آخر الشريط على الحاسوب وحده، بلا فيض أفقي
+  test(`شريط الهبوط عند ${w}: العلامة الفرعية أولًا وشعار المنظومة الأم في آخره`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto(BASE + '/');
+    const nav = page.locator('.lp-topnav');
+    await expect(nav.locator('.lp-topnav-brand')).toHaveText('مصفوفة التأثير');
+    await expect(nav.getByRole('link', { name: /للقادة/ })).toBeVisible();
+    await expect(nav.getByRole('link', { name: /المنظومة الأم ←/ })).toBeVisible();
+    // الشعار المخفي على الهاتف يخرج من شجرة الإتاحة، فيُطلب بصنفه وتُفحص تسميته
+    const master = nav.locator('a.topbar-mi');
+    await expect(master).toHaveCount(1);
+    await expect(master).toHaveAttribute('aria-label', 'Milestone Impact — المنظومة الأم (يفتح في تبويب جديد)');
+    await expect(master).toHaveAttribute('href', /^https:\/\//);
+    await expect(master).toHaveAttribute('target', '_blank');
+    await expect(master).toHaveAttribute('rel', 'noopener');
+    if (w >= 1024) await expect(master).toBeVisible(); else await expect(master).toBeHidden();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+  });
 }
+
+test('شريط التطبيق بعد الدخول: رمز المصفوفة واسمها يعيدان إلى المصفوفة، وشعار المنظومة الأم آخره على الحاسوب', async ({ page }) => {
+  await mockUserApi(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await register(page);
+  const nav = page.locator('nav.nav');
+  const home = nav.getByRole('button', { name: 'مصفوفة التأثير، الصفحة الرئيسية' });
+  await expect(home).toBeVisible();
+  const master = nav.getByRole('link', { name: 'Milestone Impact — المنظومة الأم (يفتح في تبويب جديد)' });
+  await expect(master).toBeVisible();
+  await expect(master).toHaveAttribute('target', '_blank');
+  // الشعار بعد «خروج» في ترتيب التركيز، والعلامة الفرعية قبل التبويبات
+  const order = await nav.locator('a, button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || e.textContent.trim()));
+  expect(order[0]).toBe('مصفوفة التأثير، الصفحة الرئيسية');
+  expect(order.slice(-2)).toEqual(['خروج', 'Milestone Impact — المنظومة الأم (يفتح في تبويب جديد)']);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(master).toBeHidden();
+  await expect(home).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

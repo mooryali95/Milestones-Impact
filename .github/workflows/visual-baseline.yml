@@ -12,6 +12,12 @@ on:
         description: 'فرع الطلب (claude/... أو غيره، لا main ولا release)'
         required: true
         type: string
+      mode:
+        description: 'changed: يعيد كتابة ما فشلت مقارنته وحده. all: يعيد كتابة الصور كلها، لتغيير مقصود دون عتبة لون البكسل (الهوية مثلًا)'
+        required: false
+        default: changed
+        type: choice
+        options: [changed, all]
 
 permissions:
   contents: write
@@ -41,7 +47,8 @@ jobs:
       - name: Refresh desktop baseline
         env:
           E2E_PREBUILT: '1'
-        run: npm run admin:baseline
+          MODE: ${{ inputs.mode }}
+        run: E2E_SERVERS=admin npx playwright test e2e/admin-desktop-visual.spec.js --update-snapshots="${MODE:-changed}"
       - name: Commit changed baseline images
         env:
           BRANCH: ${{ inputs.branch }}

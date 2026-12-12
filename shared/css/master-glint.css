@@ -1,0 +1,13 @@
+/* لمعة معيّن شعار المنظومة الأم (shared/brand/MasterLink.jsx)، مشتركة بين تطبيق القادة وتطبيق المصفوفة.
+   مركز المعيّن 152 من 3200 أفقيًا و655 من 1454 رأسيًا في الصورة. مرة عند التحميل وعند التحويم أو التركيز، بلا تكرار،
+   ولا شيء منها مع تقليل الحركة. القيم الاحتياطية للرموز هي قيم ui-tokens.css نفسها لتطبيق لا يحملها */
+.topbar-mi { position: relative; }
+@media (prefers-reduced-motion: no-preference) {
+  .topbar-mi::after {
+    content: ""; position: absolute; left: 4.76%; top: 45.05%; width: 16px; height: 16px; translate: -50% -50%; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(var(--rgb-brand-paper, 255, 253, 248), .95), rgba(var(--rgb-brand-gold, 169, 122, 46), .55) 45%, rgba(var(--rgb-brand-gold, 169, 122, 46), 0));
+    opacity: 0; scale: .3; pointer-events: none;
+  }
+  .topbar-mi.is-glint::after { animation: mi-glint 800ms var(--ease-soft, cubic-bezier(0.4, 0, 0.2, 1)) both; }
+  @keyframes mi-glint { 0% { opacity: 0; scale: .3; } 45% { opacity: .9; scale: 1; } 100% { opacity: 0; scale: .6; } }
+}

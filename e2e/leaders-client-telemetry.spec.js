@@ -5,6 +5,7 @@
 // - الخروج يمسح الملخص.
 // لقطة المراجعة بعرض 390 وبدقة مضاعفة حين يُضبط REL4_SHOTS بمجلد (لا في CI).
 import { test, expect } from '@playwright/test';
+import { openAccountMenu } from './support/phone-menu.js';
 
 const APP = 'http://localhost:4304/';
 const TOKEN = 'tok-telemetry-00000000000000000000';
@@ -99,6 +100,7 @@ test('خطأ صفحة يُحفظ منقّى ويُرسل، والخروج يمس
   expect(await stored(page, 'mi_leaders_last_journey')).toContain('التدريب');
   await page.evaluate(() => { setTimeout(() => { throw new Error('boom for sara@x.sa code 123456'); }, 0); });
   await expect.poll(() => state.events.filter((e) => e.kind === 'error').map((e) => e.message), { timeout: 15_000 }).toEqual(['boom for [email] code #']);
+  await openAccountMenu(page);
   await page.getByRole('button', { name: 'خروج' }).click();
   await expect(page.locator('input[type="email"]')).toBeVisible({ timeout: 15_000 });
   // الخروج مباشر بلا نافذة تأكيد: يُوكَّد بعد استقرار شاشة الدخول، فلا يمر قبل أن تتاح للنافذة فرصة الظهور

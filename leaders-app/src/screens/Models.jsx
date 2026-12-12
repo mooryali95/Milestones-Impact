@@ -660,6 +660,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           <button type="button" className="link small" aria-pressed={focus} onClick={() => setFocus((x) => !x)}>{focus ? 'اعرض خط الوثيقة' : 'وضع التركيز'}</button>
         </div>
       )}
+      {/* إحالة الفصل إلى الكتاب أو المثال المحلول، في رأس الفصل (Capstone.jsx chapterBookNode، المرحلة 1ب) */}
+      {chapter?.book && <div className="ch-book-row" data-chapter-book>{chapter.book}</div>}
       {noteOpen && (
         <div className="card ch-note" role="note" data-expert-note>
           <b>{DOC_TERMS_AR.advisorNote}</b>

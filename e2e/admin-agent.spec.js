@@ -74,7 +74,7 @@ function backend(over = {}) {
     },
     'admin.agent-enable': (b) => { st.enabled = b.enabled; return { success: true, enabled: b.enabled }; },
     'admin.agent-key-set': () => { st.key = { ...st.key, source: 'db', last4: 'abcd', set_at: ago(0), set_by: 'boss@x.sa' }; return { success: true, key: { source: 'db', last4: 'abcd', set_at: ago(0), set_by: 'boss@x.sa' }, model_ok: true }; },
-    'admin.orgs': () => ({ success: true, orgs: [{ id: 'o1', name: 'هيئة المثال', short_name: 'هم', color: '#12414E', invite_code: 'mithal-code1', status: 'active', domains: [], companion_allowed: true, stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } }], unassigned: { total: 0, typed: [] } }),
+    'admin.orgs': () => ({ success: true, orgs: [{ id: 'o1', name: 'هيئة المثال', short_name: 'هم', color: '#2C4148', invite_code: 'mithal-code1', status: 'active', domains: [], companion_allowed: true, stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } }], unassigned: { total: 0, typed: [] } }),
     'admin.save': () => ({ success: true, row: { id: 'o2' } }),
     ...over.replies,
   };
@@ -228,7 +228,7 @@ test('نموذج الجهة: مفتاح المرافق بنصه المساعد،
 // تذكير المنسق لمشاركي الجهة (التذكير الموحد P4، 2026-11-16): مفعّل افتراضيًا، وللإدارة إيقافه لكل جهة
 test('نموذج الجهة: مفتاح «تذكير المنسق» لجهة قائمة، والحفظ يرسل coord_nudges: false', async ({ page }) => {
   const { calls } = await setup(page, { hash: '#/leaders/orgs', replies: {
-    'admin.orgs': () => ({ success: true, orgs: [{ id: 'o1', name: 'هيئة المثال', short_name: 'هم', color: '#12414E', invite_code: 'mithal-code1', status: 'active', domains: [], companion_allowed: true, coord_nudges: true, stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } }], unassigned: { total: 0, typed: [] } }),
+    'admin.orgs': () => ({ success: true, orgs: [{ id: 'o1', name: 'هيئة المثال', short_name: 'هم', color: '#2C4148', invite_code: 'mithal-code1', status: 'active', domains: [], companion_allowed: true, coord_nudges: true, stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } }], unassigned: { total: 0, typed: [] } }),
     'admin.coordinator': () => ({ success: true, coordinator: null }),
   } });
   // أفعال الجهة الثانوية في قائمة ⋯ (تدقيق اللوحة، المرحلة 2)

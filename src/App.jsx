@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import Landing from './Landing';
 import { ImpactMatrixSymbol } from '../shared/brand/ImpactMatrixMark.jsx';
+import { MasterLink } from '../shared/brand/MasterLink.jsx';
+import masterLogo from './assets/brand/milestone-impact-inverted.svg';
 import Icon from './components/Icon';
 import Footer from './components/Footer';
 import ProcessModal from './components/ProcessModal';
@@ -594,11 +596,12 @@ export default function App() {
 
       {/* ══ Nav ══ */}
       <nav className="nav">
-        <div className="nav-brand">
-          {/* رمز «مصفوفة التأثير» الرسمي من brand/ بجوار اسم المستخدم، زخرفيًا */}
-          <div className="nav-logo nav-logo-mx"><ImpactMatrixSymbol onDark /></div>
-          <span className="nav-user">{user.name}</span>
-        </div>
+        {/* العلامة الفرعية أولًا (العلامة المؤيَّدة): رمز «مصفوفة التأثير» واسمها، يعيد إلى المصفوفة بيت التطبيق.
+            على الهاتف والتابلت يبقى الرمز ويُطوى الاسم كما في ترويسة القادة */}
+        <button type="button" className="nav-brand nav-home" onClick={() => setTab("matrix")} aria-label="مصفوفة التأثير، الصفحة الرئيسية">
+          <span className="nav-logo nav-logo-mx"><ImpactMatrixSymbol onDark /></span>
+          <span className="nav-name">مصفوفة التأثير</span>
+        </button>
         <div className="nav-center">
           <div className="tabs">
             {userTabs.map(([k,v]) => (
@@ -616,7 +619,9 @@ export default function App() {
               {saveState === 'saving' ? 'جارٍ الحفظ…' : saveState === 'saved' ? 'تم الحفظ ✓' : 'لم يُحفظ'}
             </span>
           )}
+          <span className="nav-user">{user.name}</span>
           <button className="btn-logout" onClick={logout}>خروج</button>
+          <span className="nav-master"><span className="nav-sep" aria-hidden="true" /><MasterLink src={masterLogo} href={SITES.mi} /></span>
         </div>
       </nav>
 

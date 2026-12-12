@@ -88,3 +88,35 @@ export function qualityBlockers(fields, answers) {
   }
   return out;
 }
+
+// ── تاريخ لا يُعقل (ملاحظة المالك 2026-12-11، البند 3): قُبل تسليم بسنة 0208 لأن التاريخ يُحفظ نصًا كما كُتب ──
+// يُفحص كل تاريخ بصيغة سنة-شهر-يوم في حقل تاريخ أو في خلية جدول، فيُرفض ما سنته خارج المدى المعقول للبرنامج.
+// النص الحر في الخلية (مثل «الربع الثاني») لا يُمس: الفحص لما كُتب تاريخًا وحده
+export const DATE_YEAR_MIN = 2000;
+export const DATE_YEAR_MAX = 2100;
+// السنة أربعة أرقام بالضبط: ما سواها (مثل «5-3-26» أو «1-2-3» أو رقم مرجع) ليس تاريخًا بهذه الصيغة فلا يُفحص ولا يُرفض
+const ISO_DATE = /(^|[^\d])(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/g;
+/** @param {string} s @returns {boolean} في النص تاريخ بصيغة التاريخ سنته أو شهره أو يومه لا يُعقل */
+export function hasImplausibleDate(s) {
+  for (const m of String(s ?? '').matchAll(ISO_DATE)) {
+    const y = Number(m[2]), mo = Number(m[3]), d = Number(m[4]);
+    if (y < DATE_YEAR_MIN || y > DATE_YEAR_MAX || mo < 1 || mo > 12 || d < 1 || d > 31) return true;
+  }
+  return false;
+}
+/** @param {any[]} fields @param {Record<string, any>} answers @returns {string[]} أسماء الحقول التي فيها تاريخ لا يُعقل */
+export function implausibleDateFields(fields, answers) {
+  const a = answers && typeof answers === 'object' ? answers : {};
+  const out = [];
+  for (const f of fields || []) {
+    const v = a[f?.key];
+    const bad = f?.type === 'table'
+      ? (Array.isArray(v) ? v : []).some((r) => (Array.isArray(r) ? r : []).some(hasImplausibleDate))
+      : f?.type === 'date' && String(v ?? '').trim() ? hasImplausibleDate(v) || !/^\d{4}-\d{1,2}-\d{1,2}$/.test(String(v).trim())
+      // الحقل النصي القصير الذي يُكتب فيه تاريخ (تاريخا البدء والانتهاء في بطاقة المبادرة نصيان بصيغة مكتوبة في دليلهما):
+      // يُفحص ما كُتب فيه تاريخًا وحده، والنص الطويل لا يُمس لأنه قد يذكر تاريخًا قديمًا عن قصد
+      : f?.type === 'text' ? hasImplausibleDate(v) : false;
+    if (bad) out.push(f.label || f.key);
+  }
+  return out;
+}

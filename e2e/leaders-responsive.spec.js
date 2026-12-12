@@ -28,7 +28,8 @@ for (const [name, viewport, touch] of DEVICES) {
     if (touch) {
       const sizes = await navItems().evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return Math.round(Math.min(r.height, r.width)); }));
       expect(Math.min(...sizes), `أصغر هدف تنقل: ${sizes}`).toBeGreaterThanOrEqual(44);
-      const who = page.locator('.topbar .who');
+      // حتى 1023 يدخل «ملفي» والحساب قائمة الحساب، فزرها هو الهدف في الترويسة (TopBar.jsx)
+      const who = page.locator(viewport.width <= 1023 ? '.topbar .pm-btn' : '.topbar .who');
       await expect(who.first()).toBeVisible();
       const b = await who.first().boundingBox(); expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(44);
     }

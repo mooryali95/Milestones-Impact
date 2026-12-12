@@ -627,6 +627,7 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.queue': (e) => FL.queue(e),
   'xp.participant': (e, b) => FL.participant(e, b),
   'xp.capstone-doc': (e, b) => FL.capstoneDoc(e, b),
+  'xp.capstone-doc-export': (e, b) => FL.capstoneDocExport(e, b),
   // مسيرة الوثيقة ومقارنة أي نسختين وتقييم خط الأساس: للمراجع الفعلي وحده (الوثيقة الحية، المرحلة الأولى)
   'xp.capstone-journey': (e, b) => FL.capstoneJourney(e, b),
   'xp.capstone-baseline-assess': (e, b) => FL.capstoneBaselineAssess(e, b),

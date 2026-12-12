@@ -42,10 +42,10 @@ import type { Admin } from './admin.ts';
 import { trackingFor, trackingOf } from './tracking.ts';
 import { get as finalGet } from './final.ts';
 import { profileFor } from './profiles.ts';
-import { counted, listed, simulated } from './counting.ts';
+import { counted, orgVisible, simulated } from './counting.ts';
 import { changesView, printedReview, sectionsFromBuild, versionDoc, versionFingerprint, versionSnapshot } from './capstone-versions.js';
 import { assessmentRow } from './capstone-assessments.js';
-import { BASELINE_REASON_MIN, compareOptions, compareView, currentBaseline, defaultPair, evolutionView, growthView, journeyItems, JOURNEY_AR, LIVE } from './capstone-journey.js';
+import { BASELINE_REASON_MIN, CARD_AUDIT_ACTIONS, cardItems, mergeJourney, revisionsSinceBaseline, compareOptions, compareView, currentBaseline, defaultPair, evolutionView, growthView, journeyItems, JOURNEY_AR, LIVE } from './capstone-journey.js';
 import { cleanSelfScores, leaderGrowthAr, selfGapView } from './doc-loop.js';
 import { annexTimeline } from './capstone-annexes.js';
 import { CHECKPOINTS, pinBenefitPlan } from './tracking.js';
@@ -709,9 +709,25 @@ export async function assessBaseline(participantId: unknown, b: Body, who: { ema
 }
 
 // للإدارة: المسيرة والمقارنة (افتراضيًا خط الأساس مقابل الأحدث، أو الطرفان المختاران). تعذّر المقارنة الافتراضية لا يحجب المسيرة
+// أحداث البطاقة في مسيرة الفريق (رؤية المبادرة، المرحلة 1): صف البطاقة وقيود تدقيقه، قراءة وحدها. تعذّرها: المسيرة بلا البطاقة لا خطأ
+async function cardJourneyFor(participantId: string) {
+  try {
+    const { data: card } = await db.from('model_submissions').select('id, status, submitted_at, reviewed_at, learning_models!inner(key)')
+      .eq('participant_id', participantId).eq('learning_models.key', 'initiative-charter').maybeSingle();
+    if (!card) return [];
+    const { data: rows } = await db.from('audit_log').select('action, actor_type, actor, after, created_at')
+      .eq('entity', 'model_submissions').eq('entity_id', String((card as any).id)).in('action', [...CARD_AUDIT_ACTIONS]).order('created_at').limit(200);
+    return cardItems(card as any, (rows || []) as any[]);
+  } catch (e) {
+    console.error('card journey:', (e as Error)?.message || e);
+    return [];
+  }
+}
 export async function adminJourney(b: Body) {
   const p = await participantRow(b.participant_id);
-  return { success: true, journey: await docJourneyFor(p.id, 'staff'), compare: await compareFor(p.id, b.from || null, b.to || null).catch((e) => { if (b.from && b.to) throw e; console.error('capstone compare:', e); return null; }), rubric: await reviewRubricFor(p.id).catch(() => null) };
+  const [doc, cards, vs] = await Promise.all([docJourneyFor(p.id, 'staff'), cardJourneyFor(p.id), versionsOf(p.id)]);
+  const journey = doc ? { ...doc, items: mergeJourney(doc.items, cards), revisions: vs ? revisionsSinceBaseline(vs) : null } : cards.length ? { items: mergeJourney([], cards), revisions: null } : doc;
+  return { success: true, journey, compare: await compareFor(p.id, b.from || null, b.to || null).catch((e) => { if (b.from && b.to) throw e; console.error('capstone compare:', e); return null; }), rubric: await reviewRubricFor(p.id).catch(() => null) };
 }
 export async function adminBaselineAssess(a: Admin, b: Body) {
   return assessBaseline(b.participant_id, b, { email: a.email, actor: 'admin', as: 'admin' });
@@ -1273,7 +1289,7 @@ export async function doc(p: any) {
   // تذكرة مولّد PDF على الخادم (workers/pdf-render) إن ضُبط؛ وإلا يبني المتصفح الملف كما كان (pdf.js)
   // مسار المشارك بلا ملحق المراجع صراحة (withoutReviewLevels، المرحلة 21)، والتذكرة مربوطة ببصمة هذه الوثيقة نفسها
   const document = withoutReviewLevels(await withTracking(await recordFor(p, 'participant'), p.id));
-  return { success: true, doc: document, pdf: await pdfTicket(p.id, docFingerprint(document)).catch(() => null) };
+  return { success: true, doc: document, pdf: await pdfTicket(p.id, docFingerprint(document), (document as any)?.meta?.status === 'approved').catch(() => null) };
 }
 
 // ── قرار رمز التحقق (المرحلة 33): capstones.doc_options { owner: { qr }, admin: { qr, by, at, reason } } ──
@@ -1769,7 +1785,7 @@ export async function adminDocExport(a: Admin, b: Body) {
   await audit('admin', a.email, 'admin.docExport', 'capstones', p.id, null, {
     preset, options, fingerprint: fp, status, copy, ...(g.format ? { format: g.format, scope: exportScope(b.scope), content: exportContent(b.content) } : {}),
   });
-  return { success: true, doc: document, fingerprint: fp, stage, clean, pdf: await pdfTicket(`admin-${a.id || 'owner'}`, fp).catch(() => null) };
+  return { success: true, doc: document, fingerprint: fp, stage, clean, pdf: await pdfTicket(`admin-${a.id || 'owner'}`, fp, copy === 'clean' || status === 'approved').catch(() => null) };
 }
 
 // تصور الوثائق 2026-11-29 (قرار المالك): منسق الجهة يصدّر وثائق مشاركي جهته بكل حالاتها للمتابعة والتقارير، المعتمدة وغير
@@ -1804,7 +1820,7 @@ export async function coordDocExport(c: any, b: Body) {
     preset: 'send', fingerprint: fp, status, organization_id: c.organization_id, copy: clean ? 'clean' : 'stamped', ...(g.format ? { format: g.format, scope: exportScope(b.scope), content: exportContent(b.content) } : {}),
   });
   const { data: row } = await db.from('capstones').select('status, doc_options').eq('participant_id', p.id).maybeSingle();
-  return { success: true, doc: document, fingerprint: fp, clean, stage: capstoneStage({ status: (row as any)?.status || status }, stageCtxOf(row)), pdf: await pdfTicket(`coord-${c.id || c.organization_id}`, fp).catch(() => null) };
+  return { success: true, doc: document, fingerprint: fp, clean, stage: capstoneStage({ status: (row as any)?.status || status }, stageCtxOf(row)), pdf: await pdfTicket(`coord-${c.id || c.organization_id}`, fp, clean || status === 'approved').catch(() => null) };
 }
 
 // الفصل خارج طلب التعديل المفتوح (يُقفل للمشارك): المصدر الواحد لعلم outside في حمولة المشارك وحمولة الخبير
@@ -2574,7 +2590,7 @@ export async function sponsorSubmit(b: Body) {
 // pre: أعمدة المبادرة المحسوبة سلفًا لمشاركي الجهة (orgInitiativeStatuses) إن حسبها المستدعي، فلا تُبنى الوثائق المعتمدة مرتين
 // في الطلب الواحد (لوحة الجهة: السجل والإحصاء معًا). ما نقص منها يُحسب هنا بالقاعدة نفسها
 export async function orgList(orgId: string, pre: Record<string, InitiativeCols> | null = null) {
-  const people = must(await listed(db.from('participants').select('id, full_name, work_scope').eq('organization_id', orgId))) as any[] ?? [];
+  const people = must(await orgVisible(db.from('participants').select('id, full_name, work_scope').eq('organization_id', orgId))) as any[] ?? [];
   const ids = people.map((x) => x.id);
   if (!ids.length) return [];
   const [caps, charters, costs] = await Promise.all([
@@ -2621,7 +2637,7 @@ export async function orgInitiativeStats(orgId: string, pre: { total: number; st
 /** أعمدة المبادرة (initiativeStatusFor، live:false) لكل مشاركي الجهة المعدودين (listed) مرة واحدة: يتقاسمها الإحصاء (orgInitiativeStats)
  *  وسجل الجهة (orgList) في الطلب الواحد، فلا تُبنى وثيقة معتمدة مرتين. الحساب لكل مشارك مستقل عن غيره، فالنتيجة نفسها */
 export async function orgInitiativeStatuses(orgId: string): Promise<{ total: number; st: Record<string, InitiativeCols> }> {
-  const people = (must(await listed(db.from('participants').select('id').eq('organization_id', orgId))) ?? []) as any[];
+  const people = (must(await orgVisible(db.from('participants').select('id').eq('organization_id', orgId))) ?? []) as any[];
   return { total: people.length, st: await initiativeStatusFor(people.map((x) => x.id), { live: false }) };
 }
 /** التجميع وحده (صرف بلا قراءة): by_stage بمفاتيح INITIATIVE_STAGE_KEYS، وcard_states لمرحلة «البطاقة»، والمعتمدة والمكتملة

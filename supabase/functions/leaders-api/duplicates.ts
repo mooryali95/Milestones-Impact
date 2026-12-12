@@ -72,12 +72,18 @@ export async function dismissDuplicate(a: Admin, b: Body) {
   return { success: true };
 }
 
+async function mergeStarted(other: string, keep: string) {
+  const rows = (must(await db.from('audit_log').select('after').eq('action', 'participant.merge-backup').eq('entity_id', other)) ?? []) as any[];
+  return rows.some((r) => r?.after?.keep === keep);
+}
+
 export async function mergeDuplicate(a: Admin, b: Body) {
   requireWrite(a);
   const reason = String(b.reason || '').trim().slice(0, 500);
   if (reason.length < DUP_REASON_MIN) throw new Fail('اكتب سبب الدمج', 400, 'reason');
   const { k, o } = await pair(b);
-  if (['withdrawn', 'suspended'].includes(o.status)) throw new Fail('الحساب الآخر مؤرشف أصلًا', 409, 'already_archived');
+  // إعادة دمج تعثّر بعد الأرشفة وقبل وسم merged_into: الآخر مؤرشف بلا وسم وله نسخة دمج احتياطية إلى الباقي نفسه، فتُكمَل المحاولة
+  if (['withdrawn', 'suspended'].includes(o.status) && (o.merged_into || !(await mergeStarted(o.id, k.id)))) throw new Fail('الحساب الآخر مؤرشف أصلًا', 409, 'already_archived');
   if (['withdrawn', 'suspended'].includes(k.status)) throw new Fail('الحساب الباقي منسحب أو موقوف؛ اختر الحساب النشط ليبقى', 409, 'keep_archived');
   // النسخة الاحتياطية قبل أي كتابة: الحسابان وكل صف يمسه الدمج، في سطر تدقيق يرمي إن تعذّر فلا يكتمل شيء
   const backup: Record<string, any> = { participants: [k, o] };

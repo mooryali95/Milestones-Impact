@@ -157,6 +157,11 @@ for (const form of ['card', 'charter', 'case']) {
       expect(r.marks).toEqual(Array(r.pages).fill(state === 'live'));
       // الترويسة والتذييل: «صفحة N من M» لكل صفحة، واسم الباب (أو ترويسة الحية) لكل صفحة بعد الغلاف، وكلها والخط العربي محمّل في مستند لوحتها
       const rec = await page.evaluate(() => window.__p30 || []);
+      // إصلاح التداخل 2026-12-09: كل خط مستعمل في الوثيقة (ومنه النسخي MI Naskh) مضمَّن في الرسم، فلا يُرسم المتن بخط بديل أعرض مما قيس به
+      const fonts = (await page.evaluate(() => window.__pdfFonts)) || (await w.evaluate(() => window.__pdfFonts).catch(() => null));
+      expect(fonts?.faces?.length, 'خطوط الوثيقة').toBeGreaterThan(0);
+      expect(fonts.missing, 'خط مستعمل غير مضمَّن في الرسم').toEqual([]);
+      if (form !== 'card') expect(fonts.faces).toContain('MI Naskh');
       // تصور الفخامة: البديل المصور معلَّم «نسخة مصورة» بعد الترقيم (المرحلة 1، SCANNED_NOTE_AR)، والغلاف بلا تذييل يمتد إلى حافة الورقة
       // (المرحلة 5)، فالتذييل من الصفحة الثانية إلى الأخيرة
       const foot = rec.filter((x) => /^صفحة \d+ من \d+/.test(x.text));

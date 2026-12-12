@@ -56,7 +56,7 @@ function Ring({ value }) {
   return (
     <div className="ring" role="progressbar" aria-label={PROGRESS_TERMS_AR.journey} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-valuetext={`${PROGRESS_TERMS_AR.journey} ${fmtPct(value)}`}>
       <svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true">
-        <circle cx="52" cy="52" r={r} fill="none" style={{ stroke: 'rgba(var(--rgb-brand-mist, 234, 240, 240), .15)' }} strokeWidth="8" />
+        <circle cx="52" cy="52" r={r} fill="none" style={{ stroke: 'rgba(var(--rgb-brand-mist, 247, 248, 246), .15)' }} strokeWidth="8" />
         <circle cx="52" cy="52" r={r} fill="none" strokeWidth="8" strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} style={{ stroke: 'var(--brand-copper)', transition: 'stroke-dashoffset .6s' }} />
       </svg>

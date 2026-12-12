@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261210100000_leaders_sponsor_exception
+-- as-of migration: 20261211100000_leaders_sponsor_exception_seat_lock
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -1296,6 +1296,7 @@ create table if not exists leaders.experts (
   updated_at timestamp with time zone default now() not null,
   last_login_at timestamp with time zone,
   committees text[] default '{}'::text[] not null,
+  clean_download boolean default false not null,
   constraint experts_admin_note_check CHECK (((admin_note IS NULL) OR (char_length(admin_note) <= 2000))),
   constraint experts_bio_check CHECK (((bio IS NULL) OR (char_length(bio) <= 3000))),
   constraint experts_committees_chk CHECK ((committees <@ ARRAY['content'::text, 'measurement'::text])),
@@ -5560,6 +5561,41 @@ end;
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION leaders.approve_sponsor_exception(p_request uuid, p_participant uuid, p_org uuid, p_program_value integer, p_currency text, p_note text, p_kind text, p_reason text, p_by text, p_decided_at timestamp with time zone)
+ RETURNS text
+ LANGUAGE plpgsql
+ SET search_path TO 'leaders'
+AS $function$
+declare
+  o record;
+  req record;
+  used int;
+  has_seat boolean;
+begin
+  if p_kind is null or p_kind not in ('after', 'before', 'over_seats') then raise exception 'exception_kind: نوع الاستثناء غير معروف'; end if;
+  -- ترتيب الأقفال كما في pin_sponsor_seat: الجهة أولًا، فلا يتقاطع قبولان على جهة واحدة
+  select id, status, seats into o from leaders.organizations where id = p_org for update;
+  select id, status, participant_id into req from leaders.sponsor_requests where id = p_request for update;
+  if not found or req.status <> 'pending' or req.participant_id <> p_participant then return 'already_decided'; end if;
+  if o.id is null or o.status <> 'active' then return 'inactive'; end if;
+  if exists (select 1 from leaders.participants where id = p_participant and status in ('withdrawn', 'suspended')) then return 'out'; end if;
+  has_seat := exists (select 1 from leaders.entitlements where participant_id = p_participant and organization_id = p_org and source = 'sponsor' and revoked_at is null);
+  if not has_seat and o.seats is not null then
+    select count(distinct participant_id) into used from leaders.entitlements
+     where organization_id = p_org and source = 'sponsor' and revoked_at is null;
+    if used >= o.seats then return 'full'; end if;
+  end if;
+  update leaders.sponsor_requests set status = 'approved', organization_id = p_org, decided_by = p_by, decided_at = coalesce(p_decided_at, now())
+   where id = p_request and status = 'pending';
+  -- إعفاء حي نصفه يُكمَل البند الغائب كما في pin_sponsor_exception
+  insert into leaders.entitlements (participant_id, item, source, organization_id, granted_by, note, value_cents, currency, exception_kind, exception_reason, exception_by)
+    select p_participant, i, 'sponsor', p_org, 'sponsor', p_note, case when i = 'program' then p_program_value else 0 end, p_currency, p_kind, left(p_reason, 300), p_by
+      from unnest(array['assessment', 'program']) as i
+  on conflict do nothing;
+  return case when has_seat then 'exists' else 'granted' end;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION leaders.audit_append_only()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -8743,6 +8779,9 @@ grant execute on function leaders.agent_spend_settle(p_day date, p_delta bigint)
 
 revoke all on function leaders.apply_stage_move(p_participant uuid, p_program uuid, p_clears text[], p_writes jsonb, p_note text, p_by text) from public, anon, authenticated, service_role;
 grant execute on function leaders.apply_stage_move(p_participant uuid, p_program uuid, p_clears text[], p_writes jsonb, p_note text, p_by text) to service_role;
+
+revoke all on function leaders.approve_sponsor_exception(p_request uuid, p_participant uuid, p_org uuid, p_program_value integer, p_currency text, p_note text, p_kind text, p_reason text, p_by text, p_decided_at timestamp with time zone) from public, anon, authenticated, service_role;
+grant execute on function leaders.approve_sponsor_exception(p_request uuid, p_participant uuid, p_org uuid, p_program_value integer, p_currency text, p_note text, p_kind text, p_reason text, p_by text, p_decided_at timestamp with time zone) to service_role;
 
 revoke all on function leaders.audit_append_only() from public, anon, authenticated, service_role;
 grant execute on function leaders.audit_append_only() to public, anon, authenticated, service_role;

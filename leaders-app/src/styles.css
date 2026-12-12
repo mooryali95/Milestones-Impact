@@ -75,21 +75,14 @@ a.topbar-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .topbar-sep { width: 1px; height: 22px; background: rgba(var(--rgb-brand-mist), .2); }
 .topbar .topbar-mi { position: relative; }
 .topbar .topbar-mi img { height: 22px; }
-/* لمعة المعيّن: مركزه 152 من 3200 أفقيًا و655 من 1454 رأسيًا في الصورة. مرة عند التحميل وعند التحويم أو التركيز، بلا تكرار */
-@media (prefers-reduced-motion: no-preference) {
-  .topbar-mi::after {
-    content: ""; position: absolute; left: 4.76%; top: 45.05%; width: 16px; height: 16px; translate: -50% -50%; border-radius: 50%;
-    background: radial-gradient(closest-side, rgba(var(--rgb-brand-paper), .95), rgba(var(--rgb-brand-gold), .55) 45%, rgba(var(--rgb-brand-gold), 0));
-    opacity: 0; scale: .3; pointer-events: none;
-  }
-  .topbar-mi.is-glint::after { animation: mi-glint 800ms var(--ease-soft) both; }
-  @keyframes mi-glint { 0% { opacity: 0; scale: .3; } 45% { opacity: .9; scale: 1; } 100% { opacity: 0; scale: .6; } }
-}
+/* لمعة المعيّن في shared/css/master-glint.css (مشتركة مع تطبيق المصفوفة) */
 .topbar .spacer { flex: 1; }
 /* آخر الترويسة (TopBar.jsx): أفعال الحساب لكل دور في الموضع نفسه */
 .topbar-end { display: flex; align-items: center; gap: inherit; min-width: 0; flex-wrap: wrap; }
 .topbar-end:empty { display: none; }
 .topbar { border-bottom: 3px solid var(--org, transparent); }
+/* لمعة معيّن الشعار الأم تكبر لحظة التحميل عند حافة الشاشة: يُقص الأفقي وحده فلا يظهر تمرير أفقي، والقوائم المنسدلة رأسية لا تتأثر */
+.topbar { overflow-x: clip; }
 .org-mark {
   display: inline-flex; align-items: center; height: 34px; padding: 3px 10px; border-radius: var(--r-md);
   background: var(--brand-white); color: var(--org, var(--graphite)); font-size: var(--fs-sm); max-width: 160px;
@@ -457,6 +450,10 @@ textarea.input { min-height: 96px; resize: vertical; }
 .hb-sheet { position: relative; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); background: var(--brand-white); max-width: 780px; transition: filter var(--dur-fast); }
 .hb-sheet canvas { display: block; }
 .hb-sheet.loading { opacity: .5; }
+/* علامة القسم المحال إليه من وثيقة المبادرة أو المساعد (المرحلة 1ب): شريط ذهبي على حافة القسم يخفت بعد ثوانٍ */
+.hb-seek-mark { position: absolute; inset-inline-start: 6px; width: 4px; height: 44px; background: var(--gold); pointer-events: none; animation: hb-seek-fade 4s ease-out forwards; }
+@keyframes hb-seek-fade { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hb-seek-mark { animation: none; opacity: .8; } }
 .hb-sheet.shield canvas { filter: blur(18px); }
 .hb-cover { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(var(--rgb-brand-graphite), .55); color: var(--brand-white); font-weight: 600; }
 body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -2852,3 +2849,43 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
 :root[data-theme="dark"] .xf-needs, :root[data-theme="dark"] .xf-journey li.xf-together, :root[data-theme="dark"] .xf-answer, :root[data-theme="dark"] .pr-answer, :root[data-theme="dark"] .xf-nudge-text, :root[data-theme="dark"] .op-nudge, :root[data-theme="dark"] .banner.mist, :root[data-theme="dark"] .banner.gold, :root[data-theme="dark"] .review-out, :root[data-theme="dark"] .model-fb { background: rgba(var(--rgb-brand-mist), .06); color: var(--fg); }
 :root[data-theme="dark"] .mtable textarea, :root[data-theme="dark"] .mtable.mtable-cards tbody tr { background: rgba(var(--rgb-brand-ink), .45); color: var(--fg); }
 :root[data-theme="dark"] .foot a { color: var(--brand-copper); }
+
+/* ════ قائمة الحساب على الهاتف والتابلت (TopBar.jsx، حتى 1023 بكسل) ════ */
+/* الحاسوب كما كان: الزر وصفوف القائمة لا تُرسم فيه أصلًا (TopBar.jsx)، وإخفاؤها هنا احتياط */
+.who-menu, .pm-btn, .topbar-end > .pm-head, .topbar-end > .pm-row { display: none; }
+@media (max-width: 1023px) {
+  .topbar-in { position: relative; }
+  .pm-btn {
+    display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; margin-inline-start: auto;
+    background: none; border: 0; border-radius: var(--r-pill); cursor: pointer; color: var(--mist); flex: none;
+  }
+  .pm-btn:focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
+  /* خانة الأفعال تصير اللوح المنسدل، مخفيًا حتى يُفتح */
+  .topbar .topbar-end {
+    display: none; position: absolute; top: 100%; inset-inline-end: max(16px, env(safe-area-inset-left)); z-index: 25;
+    flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 2px;
+    width: min(320px, calc(100vw - 32px)); max-height: calc(100dvh - 90px); overflow-y: auto;
+    padding: 8px; background: var(--graphite); color: var(--mist); border-radius: var(--r-md);
+    border: 1px solid rgba(var(--rgb-brand-mist), .2); box-shadow: var(--shadow);
+  }
+  .topbar.menu-open .topbar-end { display: flex; }
+  .topbar-end > * { order: 5; min-height: 44px; }
+  .topbar-end > .pm-head { order: 1; display: flex; flex-direction: column; justify-content: center; padding-inline: 10px; border-bottom: 1px solid rgba(var(--rgb-brand-mist), .16); }
+  .pm-name { color: var(--brand-white); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pm-role { font-size: var(--fs-sm); opacity: .75; }
+  .topbar-end > .who { order: 2; justify-content: flex-start; margin: 0; border-radius: var(--r-md); }
+  .topbar-end > .acct-switch { order: 3; }
+  .topbar-end > .msgs-btn, .topbar-end > .xp-msgs-btn { order: 4; }
+  .topbar-end > .pm-master { order: 6; }
+  .topbar-end > .pm-legal { order: 7; }
+  .topbar-end > .logout { order: 8; border-top: 1px solid rgba(var(--rgb-brand-mist), .16); }
+  .topbar-end > .pm-row { display: flex; align-items: center; color: var(--mist); text-decoration: none; border-radius: var(--r-md); font-size: var(--fs-sm); }
+  .topbar-end > .pm-row:hover, .topbar-end > button:hover { background: rgba(var(--rgb-brand-mist), .07); }
+  .topbar-end > button, .topbar-end > a, .topbar-end > .acct-switch > .acct-btn { display: flex; align-items: center; justify-content: flex-start; width: 100%; padding-inline: 10px; }
+  /* الاسم في رأس القائمة، فصف «ملفي» بلا اسم ولا حرف: يبقى بابه على كل عرض (التبويبات لا تظهر فوق 759 بكسل) */
+  .topbar-end > .who .avatar, .topbar-end > .who .who-name { display: none; }
+  .topbar-end > .who .who-menu { display: inline; }
+  .topbar-end > .msgs-btn { justify-content: flex-start; gap: 8px; }
+  .topbar-end > .msgs-btn .msgs-label { display: inline; }
+  .topbar-end > .xp-msgs-btn, .topbar-end .acct-btn { width: 100%; justify-content: flex-start; }
+}

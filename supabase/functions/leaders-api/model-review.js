@@ -72,7 +72,7 @@ export function readingList(items, noAdvisor = new Set(), order = 'newest') {
   for (const x of items || []) {
     if (x.status !== 'submitted') continue;
     if (isGateModel(x.learning_models?.key)) { gates.push(x); continue; }
-    if (!groups.has(x.participant_id)) groups.set(x.participant_id, { id: x.participant_id, name: x.participants?.full_name || '', org: x.participants?.organization_name || '', items: [], last: '', first: '', team: noAdvisor.has(x.participant_id) });
+    if (!groups.has(x.participant_id)) groups.set(x.participant_id, { id: x.participant_id, name: x.participants?.full_name || '', org: x.participants?.organization_name || '', test: !!x.participants?.is_test, items: [], last: '', first: '', team: noAdvisor.has(x.participant_id) });
     const g = groups.get(x.participant_id);
     g.items.push(x);
     const at = String(x.submitted_at || '');
@@ -159,4 +159,13 @@ export function readerTable(field, value, kindOf = () => 'text') {
   const cell = (r, ci) => { const v = String((Array.isArray(r) ? r[ci] : r?.[cols[ci]]) ?? '').trim(); return kinds[ci] === 'amount' && v ? fmtNum(v) : v; };
   const rows = value.map((r) => view.map((ci) => cell(r, ci))).filter((r) => r.some(Boolean));
   return { head: view.map((ci) => field.col_labels?.[ci] || cols[ci]), rows };
+}
+
+// بطاقة المبادرة لا تسقط تحت سقف القراءة (ملاحظة المالك 2026-12-11، البند 1): الطابور يُقطع عند READ_CAP بالأقدم أولًا،
+// والبطاقات المنتظرة تُجلب وحدها (advisor.ts gateCards) وتُدمج هنا بلا تكرار، والأقدم تسليمًا أولًا كما يرتب الطابور
+/** @param {any[]} pending @param {any[]} gates @returns {any[]} */
+export function withGates(pending, gates) {
+  const seen = new Set((pending || []).map((x) => x.id));
+  const out = [...(pending || []), ...(gates || []).filter((x) => !seen.has(x.id))];
+  return out.sort((a, b) => String(a.submitted_at || '').localeCompare(String(b.submitted_at || '')));
 }

@@ -1006,7 +1006,9 @@ export const DOC_STAMP_INK = '#0B272F';
 export const DOC_SEND_SUB_AR = 'غير معتمدة';
 // العلامة المائية لنسخة الإرسال غير المعتمدة: كلمة واحدة خفيفة خلف المحتوى، ولا تظهر على الغلاف
 export const DOC_SEND_WATERMARK_AR = 'للاطلاع';
-export const DOC_STATUS_AR = Object.freeze({ approved: DOC_APPROVED_AR, send: DOC_SEND_STAMP_AR, live: DOC_LIVE_HEAD_AR });
+// النسخة النظيفة (قرار المالك 2026-12-09): بلا وسم ولا ختم ذهبي ولا رمز تحقق، وفي تذييلها سطر واحد «نسخة عمل داخلية · رقمها»
+export const DOC_CLEAN_LINE_AR = 'نسخة عمل داخلية';
+export const DOC_STATUS_AR = Object.freeze({ approved: DOC_APPROVED_AR, send: DOC_SEND_STAMP_AR, live: DOC_LIVE_HEAD_AR, clean: DOC_CLEAN_LINE_AR });
 /** سطر الحالة في تذييل كل صفحة: الحالة ثم رقم الوثيقة */
 export const docStatusLineAr = (status, ref) => [DOC_STATUS_AR[status], ref].filter(Boolean).join(' · ');
 // شارة الحالة في فهرس الكتاب المدمج وملف البيان والأسماء المنتظمة في التصدير الجماعي

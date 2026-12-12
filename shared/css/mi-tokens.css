@@ -12,12 +12,12 @@
 /* ---- 1. Design tokens (brand constants) -------------------- */
 :root{
   --mi-graphite:#0B272F;  /* Deep Teal Graphite - primary ground */
-  --mi-ink:#061318;       /* Ink - deepest surface            */
-  --mi-slate:#12414E;     /* Slate - secondary surface        */
+  --mi-ink:#07131A;       /* Ink - deepest surface            */
+  --mi-slate:#2C4148;     /* Slate - secondary surface        */
   --mi-gold:#A97A2E;      /* Executive Gold - primary accent  */
-  --mi-copper:#C79A4B;    /* Copper - accent on dark          */
-  --mi-mist:#EAF0F0;      /* Mist - light ground              */
-  --mi-sand:#EFE7D8;      /* Sand - warm light ground         */
+  --mi-copper:#D9A85A;    /* Copper - accent on dark          */
+  --mi-mist:#F7F8F6;      /* Mist - light ground              */
+  --mi-sand:#F4F1EC;      /* Sand - warm light ground         */
 
   /* semantic (theme-swapped) */
   --mi-bg:var(--mi-mist);
@@ -44,12 +44,12 @@
 :root[data-theme="dark"],.mi-dark{
   --mi-bg:var(--mi-graphite); --mi-surface:#0F313A; --mi-fg:var(--mi-mist);
   --mi-muted:#8AA3A8; --mi-accent:var(--mi-copper);
-  --mi-pattern-color:199,154,75; --mi-pattern-opacity:.13;
+  --mi-pattern-color:217,168,90; --mi-pattern-opacity:.13;
 }
 :root[data-theme="ink"]{
   --mi-bg:var(--mi-ink); --mi-surface:#0B222A; --mi-fg:var(--mi-mist);
   --mi-muted:#7E979C; --mi-accent:var(--mi-copper);
-  --mi-pattern-color:199,154,75; --mi-pattern-opacity:.12;
+  --mi-pattern-color:217,168,90; --mi-pattern-opacity:.12;
 }
 :root[data-theme="light"]{
   --mi-bg:var(--mi-mist); --mi-surface:#FFFFFF; --mi-fg:var(--mi-graphite);
@@ -65,6 +65,6 @@
   :root:not([data-theme]){
     --mi-bg:var(--mi-graphite); --mi-surface:#0F313A; --mi-fg:var(--mi-mist);
     --mi-muted:#8AA3A8; --mi-accent:var(--mi-copper);
-    --mi-pattern-color:199,154,75; --mi-pattern-opacity:.13;
+    --mi-pattern-color:217,168,90; --mi-pattern-opacity:.13;
   }
 }

@@ -32,6 +32,8 @@ const TS = TYPE_SCALE;
 // مصدر واحد للطباعة ومولّد الخادم (عنصر ثابت يتكرر في كل صفحة مطبوعة) ولطبقة jsPDF في pdf.js
 export const WATERMARK = Object.freeze({ text: DOC_WATERMARK_AR, angle: 30, size: 54, color: '#0B272F', opacity: 0.045 });
 export const isLiveDoc = (meta) => meta?.live === true;
+// الختم الذهبي في الإغلاق يعني الاعتماد وحده (2026-12-09): meta.seal === false يضع الشعار مكانه في كل نسخة قبل الاعتماد وفي النظيفة
+export const hasSeal = (meta) => !isLiveDoc(meta) && meta?.seal !== false;
 // تصور الوثائق 2026-11-29: علامة «للاطلاع» لنسخة الإرسال غير المعتمدة بشرط مستقل (meta.watermark) عن الحية، أكبر وأخف، وبلا غلاف
 export const SEND_WATERMARK = Object.freeze({ text: DOC_SEND_WATERMARK_AR, angle: 30, size: 100, color: DOC_STAMP_INK, opacity: 0.06, cover: false });
 /** مواصفة العلامة المائية للوثيقة، أو null للنظيفة (المعتمدة) */
@@ -388,7 +390,7 @@ html.pdf .mast.co .accent { bottom: 0; }
   <div class="close">
     <p class="thesis">من النية… إلى الأثر</p>
     <p>${esc(meta.closing || 'أُعدّت هذه الوثيقة آليًا من بيانات المنصة لحظة إصدارها، وتعكس الحالة في ذلك التاريخ.').replace(/[A-Z0-9]{4}(?:-[A-Z0-9]{4})+/g, (f) => `<bdi dir="ltr" style="white-space:nowrap;unicode-bidi:isolate">${f}</bdi>`)}</p>
-    ${isLiveDoc(meta) ? `<span class="mi-mark" aria-hidden="true">${LOGO}</span>` : SEAL()}
+    ${isLiveDoc(meta) || meta.seal === false ? `<span class="mi-mark" aria-hidden="true">${LOGO}</span>` : SEAL()}
   </div>
   <footer class="rights">
     <b>جميع الحقوق محفوظة <bdi dir="ltr">© ${year} Milestone Impact</bdi>.</b>
