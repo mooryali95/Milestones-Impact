@@ -30,7 +30,8 @@ export const BOOK_COLUMNS = Object.freeze([
   { key: 'status', label: 'الحالة' },
   { key: 'readiness', label: 'الجاهزية' },
   { key: 'approved_at', label: 'تاريخ الاعتماد', ltr: true },
-  { key: 'code', label: 'رمز التحقق', ltr: true },
+  // الرمز بشرطة عادية لا تنكسر عندها (nowrap): الشرطة غير القابلة للكسر U+2011 ليست في ملفات الخطوط اللاتينية المضمّنة فتقع على خط بديل
+  { key: 'code', label: 'رمز التحقق', ltr: true, nowrap: true },
 ]);
 // حدود العامل: 20 طلبًا في الدقيقة لكل تذكرة، فالانتظار عند 429 يتضاعف من ثانيتين، وثلاث إعادات ثم المتصفح
 export const RETRY_DELAYS = Object.freeze([2000, 4000, 8000]);
@@ -72,7 +73,7 @@ export function summaryRows(rows, results = {}) {
       n: i + 1, participant_id: r.participant_id, full_name: r.full_name || '', initiative: r.initiative || '',
       status: x.error ? 'تعذر توليدها' : statusLabel(r), doc_status: r.doc_status === 'preview' ? 'preview' : 'approved', readiness: !x.error && r.readiness != null ? `${r.readiness}%` : '',
       // رمز التحقق للمعتمدة وحدها
-      approved_at: r.approved_at ? humanDate(r.approved_at) : '', code: x.error || r.doc_status === 'preview' ? '' : String(x.fingerprint || '').replace(/-/g, '\u2011'), page: x.start || null,
+      approved_at: r.approved_at ? humanDate(r.approved_at) : '', code: x.error || r.doc_status === 'preview' ? '' : String(x.fingerprint || ''), page: x.start || null,
     };
   });
 }
