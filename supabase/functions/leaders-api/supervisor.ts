@@ -53,7 +53,10 @@ const str = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)
 async function collect(people: any[], supervisor: boolean, expertId: string | null, capOnly: Set<string> = new Set()) {
   const ids = people.map((p) => p.id);
   const sel = (t: string, c: string, st: string[]) => allFor(ids, () => db.from(t).select(c).in('status', st).order('participant_id')).catch(busy);
-  const [adv, subs, caps, cycles, peers, consults, cohorts, updates, reopens] = await Promise.all([
+  // التقييم الختامي المرفوع: للمشرف العام في نطاقه كله، وللخبير العادي ما يقرّره نائبًا (capOnly) وحده، وهو ما يعدّه رأس لوحته
+  // (team_finals في xp.reviews)، فيحبس الرأس والنظرة الشيء نفسه (المرحلة 2، الفرق الثاني). قبل الجدول أو تعذّره: لا شيء ولا تسقط النظرة
+  const finIds = supervisor ? ids : ids.filter((id) => capOnly.has(id));
+  const [adv, subs, caps, cycles, peers, consults, cohorts, updates, reopens, finals] = await Promise.all([
     resolveAdvisors(people),
     sel('model_submissions', 'id, participant_id, submitted_at, learning_models(key, title_ar)', ['submitted']),
     sel('capstones', 'participant_id, submitted_at', ['submitted']),
@@ -66,18 +69,20 @@ async function collect(people: any[], supervisor: boolean, expertId: string | nu
     allFor(ids, () => db.from('capstones').select('participant_id, pending_update').eq('status', 'approved').not('pending_update', 'is', null).order('participant_id')).catch(() => []),
     // طلب تعديل البطاقة المعتمدة المعلّق (طلبات إعادة الفتح، المرحلة ب). قبل الترحيل لا جدول، فلا تسقط النظرة
     allFor(ids, () => db.from('card_reopen_requests').select('participant_id, created_at').eq('status', 'pending').order('participant_id')).catch(() => []),
+    finIds.length ? allFor(finIds, () => db.from('final_evaluations').select('participant_id, submitted_at').eq('status', 'pending').order('participant_id')).catch(() => []) : Promise.resolve([]),
   ]);
   const items0 = [
     ...subs.map((s: any) => ({ kind: isGateModel(s.learning_models?.key) ? 'model_gate' : 'model', id: s.id, participant_id: s.participant_id, at: s.submitted_at, sub: s.learning_models?.title_ar || '' })),
     ...caps.map((c: any) => ({ kind: 'capstone', id: c.participant_id, participant_id: c.participant_id, at: c.submitted_at })),
     ...(updates as any[]).filter((c: any) => c.pending_update?.sent_at).map((c: any) => ({ kind: 'core_update', id: c.participant_id, participant_id: c.participant_id, at: c.pending_update.sent_at })),
     ...(reopens as any[]).map((r: any) => ({ kind: 'card_reopen', id: r.participant_id, participant_id: r.participant_id, at: r.created_at })),
+    ...(finals as any[]).map((r: any) => ({ kind: 'final', id: r.participant_id, participant_id: r.participant_id, at: r.submitted_at })),
     ...cycles.map((c: any) => ({ kind: 'f360', id: c.id, participant_id: c.participant_id, at: c.submitted_at })),
     ...peers.map((r: any) => ({ kind: 'guidance', id: r.id, participant_id: r.participant_id, at: r.status === 'answered' ? r.updated_at : r.created_at, sub: r.status === 'answered' ? 'إجابة تنتظر التأكيد' : 'بلا إجابة بعد' })),
     // الاستشارة شأن بين المشارك وخبيرها: الخبير العادي يرى ما عُرض عليه هو وحده
     ...consults.filter((r: any) => supervisor || r.expert_id === expertId).map((r: any) => ({ kind: 'consultation', id: r.id, participant_id: r.participant_id, at: r.created_at, sub: r.status === 'unmatched' ? 'بلا خبير مطابق' : r.status === 'offered' ? 'معروض على خبير' : 'يبحث عن خبير' })),
   ];
-  const items = capOnly.size ? items0.filter((x: any) => x.kind === 'capstone' || x.kind === 'core_update' || x.kind === 'card_reopen' || !capOnly.has(x.participant_id)) : items0;
+  const items = capOnly.size ? items0.filter((x: any) => x.kind === 'capstone' || x.kind === 'core_update' || x.kind === 'card_reopen' || x.kind === 'final' || !capOnly.has(x.participant_id)) : items0;
   const rows = people.map((p: any) => {
     const a: any = (adv as Map<string, any>).get(p.id);
     return { id: p.id, name: p.full_name, cohort_id: a?.cohort_id || null, org_id: p.organization_id || null, org: p.organization_name || '',
