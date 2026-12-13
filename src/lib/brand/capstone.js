@@ -39,18 +39,18 @@ export const STYLE = `<style>
 .cp-f > b { display: block; font-weight: 400; font-size: ${TS.caption}pt; color: #5F7176; margin-bottom: 1mm; }
 .cp-toc { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 10mm; }
 .cp-toc li { display: flex; gap: 3mm; padding: 1.6mm 0; border-bottom: 1px solid #EEF1F0; font-size: ${TS.small}pt; break-inside: avoid; }
-.cp-toc li span { font: 400 ${TS.caption}pt "Noto Sans", sans-serif; color: #A97A2E; min-width: 7mm; }
+.cp-toc li span { font: 400 ${TS.caption}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; color: #A97A2E; min-width: 7mm; }
 .cp-toc li small { margin-inline-start: auto; color: #5F7176; font-size: ${TS.footer}pt; }
 .cp-tree { margin: 3mm 0 0; padding: 0; list-style: none; }
 .cp-tree li { position: relative; padding: 1.2mm 0; font-size: ${TS.small}pt; }
-.cp-tree li .c { display: inline-block; min-width: 12mm; font: 400 ${TS.caption}pt "Noto Sans", sans-serif; color: #8A6424; }
+.cp-tree li .c { display: inline-block; min-width: 12mm; font: 400 ${TS.caption}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; color: #8A6424; }
 .cp-tree li small { color: #5F7176; margin-inline-start: 2mm; }
 .cp-tree li.l1 { font-weight: 400; border-top: 1px solid #DCE2E1; padding-top: 2mm; margin-top: 1mm; }
 .cp-tree li.l2 { padding-inline-start: 7mm; } .cp-tree li.l3 { padding-inline-start: 14mm; } .cp-tree li.l4 { padding-inline-start: 21mm; }
 .cp-tree li.l2::before, .cp-tree li.l3::before, .cp-tree li.l4::before { content: ''; position: absolute; top: 0; bottom: 50%; width: 3mm; border-bottom: 1px solid #DCE2E1; border-inline-start: 1px solid #DCE2E1; inset-inline-start: calc(var(--d) * 7mm - 4mm); }
 .cp-fig { margin: 4mm 0 2mm; break-inside: avoid; }
 .cp-fig figcaption { font-size: ${TS.footer}pt; color: #5F7176; margin-top: 1mm; }
-.cp-heat { display: grid; grid-template-columns: 8mm repeat(5, 1fr); gap: 1px; width: 92mm; font: 400 ${TS.footer}pt "Noto Sans", sans-serif; direction: ltr; }
+.cp-heat { display: grid; grid-template-columns: 8mm repeat(5, 1fr); gap: 1px; width: 92mm; font: 400 ${TS.footer}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; direction: ltr; }
 .cp-heat div { aspect-ratio: 1.6; display: grid; place-items: center; color: #0B272F; }
 .cp-heat .ax { color: #5F7176; aspect-ratio: auto; }
 .cp-heat .lo { background: #EEF1F0; } .cp-heat .md { background: #F2E6D0; } .cp-heat .hi { background: #E1BE85; }
@@ -59,7 +59,7 @@ export const STYLE = `<style>
 .cp-legend i { display: inline-block; width: 3mm; height: 3mm; vertical-align: middle; margin-inline-end: 1mm; }
 .cp-check { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.6mm; }
 .cp-check li { font-size: ${TS.small}pt; padding-inline-start: 6mm; position: relative; }
-.cp-check li::before { position: absolute; inset-inline-start: 0; font: 400 ${TS.small}pt "Noto Sans", sans-serif; }
+.cp-check li::before { position: absolute; inset-inline-start: 0; font: 400 ${TS.small}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; }
 .cp-check li.ok::before { content: '✓'; color: #A97A2E; } .cp-check li.no::before { content: '○'; color: #5F7176; }
 .cp-check li small { display: block; color: #5F7176; font-size: ${TS.caption}pt; }
 .cp-stamp { display: inline-block; border: 1px solid #A97A2E; color: #8A6424; padding: 1mm 4mm; border-radius: 2px; font-size: ${TS.caption}pt; }
@@ -71,7 +71,7 @@ export const STYLE = `<style>
 .cp-flag > .cp-p { color: #5F7176; }
 .cp-gaps td q { color: #2C4148; font-size: ${TS.caption}pt; }
 .cp-draft { border: 1px dashed #5F7176; color: #5F7176; padding: 3mm 5mm; border-radius: 2px; font-size: ${TS.small}pt; margin-top: 6mm; }
-.cp-score b { font: 400 ${TS.display}pt/1 "Noto Sans", sans-serif; } .cp-score span { color: #5F7176; font-size: ${TS.small}pt; margin-inline-start: 2mm; }
+.cp-score b { font: 400 ${TS.display}pt/1 "Noto Sans", "Noto Kufi Arabic", sans-serif; } .cp-score span { color: #5F7176; font-size: ${TS.small}pt; margin-inline-start: 2mm; }
 .cp-break { break-before: page; }
 .cp-charter { width: 100%; border-collapse: collapse; font-size: ${TS.small}pt; }
 .cp-charter th { width: 34mm; text-align: start; vertical-align: top; font-weight: 400; color: #5F7176; padding: 1.3mm 0; border-bottom: 1px solid #EEF1F0; }
@@ -98,9 +98,9 @@ export const STYLE = `<style>
 /* رقم الصفحة في الفهرس: مكانه محجوز في الملف وحده، يكتبه pdf.js بعد تقسيم الصفحات */
 .cp-pgno { display: none; }
 /* الطباعة ومولّد الخادم: الرقم من target-counter (المرحلة 27)؛ وملف المتصفح يكتبه pdf.js في موضعه فلا يتكرر */
-@media print { html:not(.pdf) .cp-pgno { display: inline-block; min-width: 7mm; text-align: left; font: 400 ${TS.caption}pt "Noto Sans", sans-serif; color: #5F7176; }
+@media print { html:not(.pdf) .cp-pgno { display: inline-block; min-width: 7mm; text-align: left; font: 400 ${TS.caption}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; color: #5F7176; }
   html:not(.pdf) .cp-pgno:empty::after { content: target-counter(attr(data-ref url), page); } }
-html.pdf .cp-pgno { display: inline-block; min-width: 7mm; text-align: left; font: 400 ${TS.caption}pt "Noto Sans", sans-serif; color: #5F7176; }
+html.pdf .cp-pgno { display: inline-block; min-width: 7mm; text-align: left; font: 400 ${TS.caption}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; color: #5F7176; }
 .cp-anchor { display: block; height: 0; }
 .cp-toc2 { display: grid; gap: 3mm; }
 .cp-toc2 .ph { break-inside: avoid; }
@@ -110,7 +110,7 @@ html.pdf .cp-pgno { display: inline-block; min-width: 7mm; text-align: left; fon
 .cp-toc2 ol { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 8mm; }
 .cp-toc2 li { break-inside: avoid; border-bottom: 1px solid #EEF1F0; padding: 1.3mm 0; font-size: ${TS.small}pt; display: flex; gap: 2.5mm; align-items: baseline; }
 .cp-toc2 li a { color: inherit; text-decoration: none; flex: 1; }
-.cp-toc2 li span.n { font: 400 ${TS.caption}pt "Noto Sans", sans-serif; color: #A97A2E; min-width: 6mm; }
+.cp-toc2 li span.n { font: 400 ${TS.caption}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; color: #A97A2E; min-width: 6mm; }
 .cp-toc2 li i { font-style: normal; font-size: ${TS.footer}pt; color: #5F7176; white-space: nowrap; }
 .cp-toc2 li i.no { color: #8A6424; }
 .cp-toc2 .front { columns: 1; display: flex; flex-wrap: wrap; gap: 0 6mm; }
