@@ -6,6 +6,7 @@
 //   peer                         xp.peer-list (peerQueueView)، وoffer العروض المعروضة (d.requests)
 //   second                       طلبات الرأي الثاني المسندة (xp.second-opinions)، وpanel عمل التحكيم (xp.panel-calls وxp.panel-items، panelCount)
 // صندوق الخادم لا يساهم إلا بما لا تحمله الحمولات الأخرى (INBOX_FROM_QUEUE)، فلا يُعدّ بند في مكانين.
+import { INBOX_BLOCKING } from '../../supabase/functions/leaders-api/expert-counts.js';
 import { readingList } from '../../supabase/functions/leaders-api/model-review.js';
 import { decisionQueue } from './xp-queue.js';
 import { teamCounts } from './xp-team.js';
@@ -13,7 +14,7 @@ import { teamCounts } from './xp-team.js';
 // ترتيب الشرائح: القرارات الحابسة أولًا ثم الردود ثم القراءة (بلا مهلة، فهي آخر الترتيب)
 export const INBOX_KINDS = Object.freeze(['card', 'doc', 'final', 'team', 'change', 'second', 'panel', 'peer', 'offer', 'rate', 'reading']);
 // الأنواع التي كل بند فيها قرار يحبس مشاركًا: الجملة تقول «قرار» حين لا يُعدّ غيرها، و«بند» حين يختلط بها رأي أو رد أو تقدير
-export const DECISION_KINDS = Object.freeze(['card', 'doc', 'final', 'team', 'change']);
+export const DECISION_KINDS = INBOX_BLOCKING;
 // بنود صندوق الخادم التي لا مصدر لها غيره، ونوعها في الصندوق الواحد. غيرها له مصدره (xp.reviews أو الأقران أو العروض)
 export const INBOX_FROM_QUEUE = Object.freeze({ card_reopen: 'change', core_update: 'change', final_returned: 'change', rubric: 'rate' });
 // شريحة الصندوق إلى نوع طابور «راجع» (QUEUE_KINDS)
@@ -50,7 +51,8 @@ export function reviewKinds(d, now = Date.now()) {
 /**
  * العدّ الواحد للصندوق: الرأس و«يومك» وشرائح النوع تقرأ منه كلها.
  * @param {{ reviews?: any, queue?: any, peers?: number, offers?: number, rate?: number, second?: number, panel?: number, late?: number, now?: number }} src
- * @returns {{ by: Record<string, number>, total: number, late: number, ready: boolean, decisionsOnly: boolean }}
+ * blocking: ما يحبس مشاركًا وحده (INBOX_BLOCKING من expert-counts.js)، وهو ما تعدّه نظرة المشرف «يحبس مشاركًا» للنطاق نفسه
+ * @returns {{ by: Record<string, number>, total: number, blocking: number, late: number, ready: boolean, decisionsOnly: boolean }}
  */
 export function inboxTally({ reviews = null, queue = null, peers = 0, offers = 0, rate = 0, second = 0, panel = 0, late = 0, now = Date.now() } = {}) {
   const rk = reviewKinds(reviews, now);
@@ -68,7 +70,8 @@ export function inboxTally({ reviews = null, queue = null, peers = 0, offers = 0
   const counted = INBOX_KINDS.filter((k) => k !== 'reading');
   const total = counted.reduce((n, k) => n + by[k], 0);
   const decisionsOnly = counted.every((k) => DECISION_KINDS.includes(k) || !by[k]);
-  return { by, total, late: late || 0, ready: !!rk, decisionsOnly };
+  const blocking = INBOX_BLOCKING.reduce((n, k) => n + by[k], 0);
+  return { by, total, blocking, late: late || 0, ready: !!rk, decisionsOnly };
 }
 
 /** شرائح النوع: «الكل» بالإجمالي ثم كل نوع فيه عمل بعدده. المختار يبقى ولو صار صفرًا فلا تختفي شريحة تحت المؤشر */
