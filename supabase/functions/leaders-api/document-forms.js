@@ -13,7 +13,7 @@
 export const FORMS = Object.freeze({
   card: Object.freeze({ key: 'card', name: 'بطاقة المبادرة', en: 'Initiative Card', pages: [5, 9], limits: Object.freeze({ benefits: 3, risks: 5, decision: 3 }) }),
   charter: Object.freeze({ key: 'charter', name: 'ميثاق المبادرة', en: 'Initiative Charter', pages: [14, 19], limits: Object.freeze({ benefits: 5, risks: 5, decision: 3 }) }),
-  case: Object.freeze({ key: 'case', name: 'حالة العمل', en: 'Business Case', pages: [24, 31], limits: Object.freeze({ benefits: 8, risks: 10, decision: 3 }) }),
+  case: Object.freeze({ key: 'case', name: 'حالة العمل', en: 'Business Case', pages: [24, 34], limits: Object.freeze({ benefits: 8, risks: 10, decision: 3 }) }),
 });
 
 export const DEFAULT_BY_LEVEL = Object.freeze({ beginner: 'card', intermediate: 'charter', advanced: 'case' });

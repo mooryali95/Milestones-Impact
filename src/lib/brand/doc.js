@@ -336,7 +336,7 @@ h3 { font-size: ${T.h3}pt; font-weight: ${T.h3Weight}; }
 .callout p { margin: 0; font-size: ${TS.body}pt; line-height: 1.9; color: ${C.slate}; }
 .points { list-style: none; margin: 0; padding: 0; display: grid; gap: 2.2mm; }
 .points li { position: relative; padding-right: 5mm; text-align: justify; text-justify: inter-word; box-sizing: border-box; width: 100%; font-size: ${TS.body}pt; line-height: 1.8; color: ${C.slate}; }
-.points li::before { content: ''; position: absolute; right: 0; top: 2.2mm; width: 1.8mm; height: 1.8mm; background: ${C.gold}; transform: rotate(45deg); }
+.points li::before { content: ''; position: absolute; right: 0; top: 2.2mm; width: 2.55mm; height: 2.55mm; background: ${C.gold}; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .tag { display: inline-block; border: 1px solid ${C.line}; padding: 0 2mm; border-radius: 2px; font-size: ${TS.footer}pt; color: ${C.slate}; white-space: nowrap; }
 .tag.gold { border-color: ${C.gold}; color: ${C.gold}; }
 .mono { font-family: "Noto Sans", monospace; font-size: ${TS.caption}pt; letter-spacing: .05em; }

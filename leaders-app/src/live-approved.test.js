@@ -100,7 +100,9 @@ describe('المعتمدة', () => {
     expect(html).not.toContain('class="ring"');
   });
   it('صفحة الاعتماد بماسة ولا تأخذ رقمًا تسلسليًا', () => {
-    const m = html.match(/<span class="n">([^<]+)<\/span><div><span class="eyebrow">Approval<\/span>/);
-    expect(m?.[1]).toBe('◆');
+    // الماسة مرسومة عنصرًا لا محرفًا (◆ خارج الخطوط المضمّنة، 2026-12-13)
+    const m = html.match(/<span class="n">(<i class="in-dmd"[^>]*><\/i>|[^<]+)<\/span><div><span class="eyebrow">Approval<\/span>/);
+    expect(m?.[1]).toBe('<i class="in-dmd" aria-hidden="true"></i>');
+    expect(html).not.toContain('◆');
   });
 });
