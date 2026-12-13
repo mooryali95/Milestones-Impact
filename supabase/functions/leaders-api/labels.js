@@ -629,6 +629,8 @@ export const XP_QUEUE_AR = Object.freeze({
   // معنى كل نوع في تلميح شارته (تصور البطاقة والوثيقة، المرحلة 4): البطاقة للاختيار والوثيقة للبناء، وشارتاهما بلونين
   kindHint: { gate: 'اختيار المبادرة واعتمادها', doc: 'بناء المبادرة وتقييمها', final: 'القرار الختامي على المشارك' },
   all: 'الكل',
+  sort: 'الترتيب',
+  presetsAria: 'عروض جاهزة',
   late: 'متأخر',
   search: 'ابحث بالاسم أو الجهة',
   review: 'راجع',
@@ -714,6 +716,8 @@ export const XP_INBOX_AR = Object.freeze({
   hint: 'كل ما ينتظر قرارك أو ردك هنا مرة واحدة، والأعداد من المصدر نفسه في الرأس والشرائح.',
   kinds: 'نوع العمل',
   all: 'الكل',
+  sort: 'الترتيب',
+  presetsAria: 'عروض جاهزة',
   kind: Object.freeze({ card: 'بطاقات', doc: 'وثائق', final: 'تقييم ختامي', team: 'فريقي', reading: 'قراءة', change: 'طلبات تعديل', second: 'رأي ثانٍ', panel: 'تحكيم', peer: 'أقران', offer: 'عروض', rate: 'تقديرات' }),
   changeTitle: 'طلبات تعديل وبنود في ملفات المشاركين',
   offerTitle: 'عروض الخدمة',
@@ -1369,4 +1373,40 @@ export const CARD_CHECKS_AR = Object.freeze({
   unchangedAsk: 'لم تغيّر شيئًا منذ ملاحظة الخبير، أترسلها كما هي؟',
   unchangedSend: 'أرسلها كما هي',
   unchangedBack: 'أعود للتعديل',
+});
+
+// ── جدول التقدم الموحد (تصور جدول التقدم، المرحلة 1، اعتمده المالك 2026-12-13): نصوص الشاشة والتصفيات والأعمدة ──
+// القيم نفسها من مصادرها (cohort-roster.js وcapstone-stage.js وcapstone.js وdoc-summary.js)، وهنا أسماؤها وحدها
+export const PROGRESS_TABLE_AR = Object.freeze({
+  title: 'جدول التقدم الموحد',
+  cohort: 'الدفعة',
+  pickCohort: 'اختر دفعة لعرض تقدم أعضائها',
+  empty: 'لا أعضاء في هذه الدفعة',
+  noMatch: 'لا صفوف تطابق هذه التصفية',
+  more: 'اعرض المزيد',
+  export: 'تصدير',
+  exporting: 'جارٍ التصدير',
+  rowsNoun: 'صف',
+  clear: 'امسح التصفية',
+  all: 'الكل',
+  sort: 'الترتيب',
+  presetsAria: 'عروض جاهزة',
+  yes: 'نعم',
+  no: 'لا',
+  none: 'لم تبدأ',
+  shown: (n, total) => `${n} من ${total}`,
+  presets: Object.freeze({
+    card_ok_doc_not: 'بطاقة معتمدة ووثيقة لم تُعتمد',
+    late: 'متأخر في الرحلة',
+    ready_unsent: 'جاهز ولم يرسل',
+    complete_waiting: 'وثيقة مكتملة بانتظار الاعتماد',
+    idle: 'بلا نشاط منذ 14 يومًا',
+  }),
+  cols: Object.freeze({
+    name: 'الاسم', org: 'الجهة', track: 'المسار', state: 'حالة الرحلة', progress: 'تقدم الرحلة %', late: 'متأخر', days: 'أيام في المرحلة',
+    card: 'حالة البطاقة', doc: 'حالة الوثيقة', ready: 'الجاهزية', readiness: 'الجاهزية %', reason: 'سبب عدم الجاهزية', completeness: 'اكتمال الوثيقة',
+    seen: 'آخر نشاط', email: 'البريد', phone: 'الجوال',
+  }),
+  ready: Object.freeze({ yes: 'جاهزة', no: 'غير جاهزة', after: 'بعد التقديم' }),
+  sorts: Object.freeze({ name: 'الاسم', '-progress': 'الأكثر تقدمًا', progress: 'الأقل تقدمًا', '-days': 'الأطول مكوثًا', seen: 'الأقدم نشاطًا' }),
 });

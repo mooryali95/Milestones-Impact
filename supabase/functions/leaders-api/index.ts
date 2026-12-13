@@ -94,6 +94,7 @@ import * as GE from './guide-eval.ts';
 import * as GA from './guide-admin.ts';
 import * as GB from './guide-answers.ts';
 import * as TD from './today-desk.ts';
+import * as PT from './progress-table.ts';
 import * as CV from './cohort-visits.ts';
 import * as CU from './cohort-pulse.ts';
 import * as CX from './cohort-export.ts';
@@ -873,6 +874,8 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.cohort-journey': C.adminCohortJourney,
   // وقت آخر زيارة المدير للدفعة (المرحلة 3 من تشغيل الدفعة): علامة قراءة له وحده بعد عرض شريط «منذ آخر زيارة»، لكل حساب إدارة
   'admin.cohort-visit': (a, b) => CV.adminCohortVisit(a, b),
+  // جدول التقدم الموحد (تصور جدول التقدم، المرحلة 1): قراءة لكل حساب إدارة كـ admin.cohort-journey، والتنزيل بالنقطة نفسها
+  'admin.progress-table': PT.adminProgressTable,
   'admin.book-preview': (_a, b) => A.bookPreview(b),
   'admin.submissions': (_a, b) => A.submissions(b),
   'admin.submission': (_a, b) => A.submission(b),

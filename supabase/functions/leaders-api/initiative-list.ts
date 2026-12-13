@@ -18,7 +18,8 @@ import { canWrite, contactFor, type Admin } from './admin.ts';
 
 type Body = Record<string, any>;
 type Row = Record<string, any>;
-export type ListScope = { kind: 'admin' } | { kind: 'xp'; expertId: string };
+// ids: نطاق معرّفات يحددها المستدعي (جدول التقدم الموحد لأعضاء دفعة)، بالحساب نفسه بلا دور خبير
+export type ListScope = { kind: 'admin' } | { kind: 'xp'; expertId: string } | { kind: 'ids'; ids: string[] };
 
 export const PER_DEFAULT = 50;
 export const PER_MAX = 100;
@@ -60,6 +61,16 @@ async function baseSet(scope: ListScope) {
       allFor(ids, () => charterQ().order('id')),
     ]);
     return { people, caps, cards, own: new Set<string>(own), memberships: got.memberships };
+  }
+  if (scope.kind === 'ids') {
+    const ids = [...new Set(scope.ids.filter(Boolean))];
+    if (!ids.length) return { people: [], caps: [], cards: [], own: null as Set<string> | null, memberships: undefined as any[] | undefined };
+    const [people, caps, cards] = await Promise.all([
+      allFor(ids, () => listed(db.from('participants').select(P_COLS)).order('id'), 'id'),
+      allFor(ids, () => db.from('capstones').select(C_COLS).order('participant_id')),
+      allFor(ids, () => charterQ().order('id')),
+    ]);
+    return { people, caps, cards, own: null as Set<string> | null, memberships: undefined as any[] | undefined };
   }
   const [people, caps, cards] = await Promise.all([
     all((f, t) => listed(db.from('participants').select(P_COLS)).order('id').range(f, t), msg),
@@ -320,6 +331,11 @@ export async function exportInitiatives(actor: { kind: 'admin'; admin: Admin } |
   if (actor.kind === 'admin') await audit('admin', actor.admin.email, 'capstones.export', 'capstones', null, null, after);
   else await audit('system', `expert:${actor.expert.email}`, 'capstones.export', 'capstones', null, null, { as: 'advisor', ...after });
   return { success: true, rows, total: hits.length, truncated, cap };
+}
+
+/** صفوف المبادرات المحسوبة لمعرّفات محددة (جدول التقدم الموحد): الحساب نفسه الذي تقرؤه القائمة، بلا فلتر ولا ترتيب */
+export async function initiativeRowsFor(ids: string[]) {
+  return (await computed({ kind: 'ids', ids }, false)).rows;
 }
 
 /** «تحديد كل نتائج الفلتر» (المرحلة 5): المعرّفات والأسماء بالفلاتر نفسها وقاعدة القائمة نفسها، والنطاق من الجلسة (xp بلا org) */

@@ -77,6 +77,8 @@ export const LEADERS_ADMIN_LOGGED_READS = new Set([
   'docs-bundle',
   // تنزيل كل نتائج قائمة المبادرات (initiative-list.ts، المرحلة 1أ): التواصل لا يصل «عرض فقط»، وكل طلب سطر capstones.export
   'capstones-export',
+  // جدول التقدم الموحد: قراءة للإدارة، وتنزيله يُسجَّل (progress-table.export)
+  'progress-table',
   // تنزيل بيانات المشاركين بالمجموعات (participants-export.ts): كل طلب سطر participants_export. لكل أدوار اللوحة، والتواصل يُحجب عن «عرض فقط»
   'participants-export',
   // ملف نسخة محفوظة من لقطتها (الوثيقة الحية، المرحلة الرابعة): الوثيقة وتذكرة مربوطة ببصمتها، وكل طلب سطر admin.saved-doc
