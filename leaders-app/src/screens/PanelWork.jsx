@@ -9,6 +9,7 @@ import { xpCall } from '../api.js';
 import { PANEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { PanelJudgeForm, PanelSummaryForm } from './CapstoneReview.jsx';
+import { panelCount } from '../xp-inbox.js';
 
 const F = PANEL_AR.filters;
 
@@ -41,7 +42,7 @@ function CallCard({ c, brief, onOp, busy }) {
 }
 
 // initial: من طلب اللوحة المجمّع (preload.panel_calls وpanel_items)، فلا طلب ثانٍ عند التحميل الأول
-export default function PanelWork({ rev = 0, onChanged, initialCalls, initialItems }) {
+export default function PanelWork({ rev = 0, onChanged, initialCalls, initialItems, onCount = null }) {
   const preCalls = initialCalls?.success ? initialCalls : null;
   const preItems = initialItems?.success ? initialItems : null;
   const [calls, setCalls] = useState(preCalls ? preCalls.calls || [] : null);
@@ -64,6 +65,8 @@ export default function PanelWork({ rev = 0, onChanged, initialCalls, initialIte
     if (!r?.success) setMsg({ err: r?.message || 'تعذّر الحفظ' });
     refresh();
   };
+  // العدد للصندوق الواحد في اللوحة (شريحة «تحكيم»): الدعوات والملخصات والبنود المفتوحة (panelCount)
+  useEffect(() => { if (calls || d) onCount?.(panelCount(calls, d)); }, [calls, d]);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v, page: k === 'page' ? v : 1 }));
   const hasItems = (d?.total || 0) > 0 || (d?.progress?.total || 0) > 0 || (d?.summaries || []).length > 0;
   if (!calls?.length && !hasItems) return null;

@@ -37,13 +37,14 @@ const preload = {
   second: { success: true, items: [] },
 };
 
-async function mount(page) {
+async function mount(page, over = {}) {
   const calls = [];
+  const pl = { ...preload, ...over };
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b);
-    if (b.action === 'xp.dashboard') return route.fulfill({ json: b.lite ? dashboard : { ...dashboard, preload } });
-    const alone = { 'xp.reviews': reviews, 'xp.participants': preload.participants, 'xp.peer-list': preload.peers, 'xp.sus-state': preload.sus }[b.action];
+    if (b.action === 'xp.dashboard') return route.fulfill({ json: b.lite ? dashboard : { ...dashboard, preload: pl } });
+    const alone = { 'xp.reviews': pl.reviews, 'xp.participants': pl.participants, 'xp.peer-list': pl.peers, 'xp.sus-state': pl.sus, 'xp.second-opinions': pl.second, 'xp.panel-calls': pl.panel_calls, 'xp.panel-items': pl.panel_items }[b.action];
     if (alone) return route.fulfill({ json: alone });
     if (b.action === 'xp.participant') return route.fulfill({ json: { success: false, message: 'غير متاح في هذا الاختبار' } });
     return route.fulfill({ json: { success: true } });
@@ -95,6 +96,58 @@ test('الشريحة تصفّي وتُكتب في العنوان وتبقى بع
   await page.locator('[data-tile="inbox"]').click();
   await expect(kinds.getByRole('radio', { name: /^الكل/ })).toHaveAttribute('aria-checked', 'true');
   await expect(page).not.toHaveURL(/[?&]k=/);
+});
+
+test('الرأي الثاني والتحكيم في الصندوق بشريحتيهما وعددهما، والجملة «بنود» حين تختلط', async ({ page }) => {
+  await mount(page, {
+    second: { success: true, items: [{ id: 'so1', name: 'هند الشهري', due_date: '2026-12-20' }] },
+    panel_calls: { success: true, calls: [{ cohort_id: 'c1', cohort: 'الدفعة الأولى', state: 'open', line: 'بقي مقعدان', status: 'invited', can: { accept_invite: true, decline: true } }] },
+    panel_items: { success: true, items: [], page: 1, pages: 1, total: 0, progress: { done: 0, total: 0, open: 0, soon: 0, late: 0, text: '' }, summaries: [] },
+  });
+  await page.goto(PORTAL);
+  await expect.poll(() => page.getByTestId('xp-inbox-total').innerText()).toBe('6');
+  const kinds = page.getByRole('radiogroup', { name: 'نوع العمل' });
+  await expect(kinds.getByRole('radio')).toHaveText(['الكل 6', 'بطاقات 1', 'طلبات تعديل 1', 'رأي ثانٍ 1', 'تحكيم 1', 'عروض 1', 'تقديرات 1']);
+  await expect(page.getByTestId('xp-today-line')).toHaveText(/^6 بنود تنتظرك/);
+  await expect.poll(() => page.getByTestId('second-inbox').count()).toBe(1);
+  await kinds.getByRole('radio', { name: /رأي ثانٍ/ }).click();
+  await expect(page).toHaveURL(/[?&]k=second/);
+  await expect(page.getByTestId('second-inbox')).toBeVisible();
+  await expect(page.getByTestId('panel-work')).toBeHidden();
+  await expect(page.getByRole('heading', { name: /^راجع/ })).toBeHidden();
+  await kinds.getByRole('radio', { name: /تحكيم/ }).click();
+  await expect(page.getByTestId('panel-work')).toBeVisible();
+  await expect(page.getByTestId('second-inbox')).toBeHidden();
+});
+
+test('«فريقي» تعرض مبادرات الفريق بقرارك وحدها، و«قراءة» المجموعات وحدها', async ({ page }) => {
+  const rv = {
+    ...reviews,
+    items: [...reviews.items, { id: 'n1', participant_id: 'p5', status: 'submitted', submitted_at: ago(1), participants: { full_name: 'ريم الدوسري' }, learning_models: { key: 'reflection', title_ar: 'تأمل', fields: [] } }],
+    read_counted: 1,
+    team_items: [
+      { participant_id: 'p6', can_decide: true, submitted_at: ago(2), participants: { full_name: 'سعد المطيري' } },
+      { participant_id: 'p7', can_decide: false, submitted_at: ago(2), participants: { full_name: 'فهد الغامدي' } },
+    ],
+  };
+  await mount(page, { reviews: rv });
+  await page.goto(PORTAL);
+  const kinds = page.getByRole('radiogroup', { name: 'نوع العمل' });
+  await kinds.getByRole('radio', { name: /فريقي/ }).click();
+  await expect(page.getByTestId('xp-team-items')).toBeVisible();
+  await expect(page.getByText('سعد المطيري')).toBeVisible();
+  await expect(page.getByText('فهد الغامدي')).toHaveCount(0);
+  await expect(page.getByTestId('xp-reading-sub')).toBeHidden();
+  await expect(page.getByTestId('xp-queue')).toHaveCount(0);
+  await kinds.getByRole('radio', { name: /قراءة/ }).click();
+  await expect(page.getByTestId('xp-reading-sub')).toBeVisible();
+  await expect(page.getByTestId('xp-decisions-sub')).toBeHidden();
+  await kinds.getByRole('radio', { name: /بطاقات/ }).click();
+  await expect(page.getByTestId('xp-queue')).toBeVisible();
+  await expect(page.getByTestId('xp-reading-sub')).toBeHidden();
+  await expect(page.getByTestId('xp-team-items')).toHaveCount(0);
+  await kinds.getByRole('radio', { name: /^الكل/ }).click();
+  await expect(page.getByText('فهد الغامدي')).toBeVisible();
 });
 
 test('بند طلب التعديل يفتح ملف المشارك', async ({ page }) => {

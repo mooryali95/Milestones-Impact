@@ -36,6 +36,7 @@ Deno.test('رأس التقدم والترشيح والصفحات بلا سقف،
     due_date: new Date(NOW + (i % 10) * D - D).toISOString() }, { now: NOW, org: i % 3 ? 'ج1' : 'ج2' }));
   const pl = J.progressLine(items);
   assertEquals([pl.done, pl.total], [7, 44]);
+  assertEquals(pl.open, items.filter((i) => i.state === 'open').length);
   assert(pl.text.startsWith('سلّمت 7 من 44'));
   const p1 = J.pageItems(items, {});
   assertEquals([p1.items.length, p1.pages, p1.total], [20, 3, 45]);

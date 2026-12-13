@@ -60,7 +60,7 @@ import { radioKeys, rovingTab } from '../radio-keys.js';
 import { initialsOf } from '../initials.js';
 import { THEME_PREFS, useThemePref } from '../xp-theme.js';
 import { hallActive, reviewTally, sessionLive, sessionsActionable, todayLine } from '../xp-today.js';
-import { INBOX_TO_QUEUE, inboxChips, inboxShows, inboxTally, queueExtras } from '../xp-inbox.js';
+import { INBOX_TO_QUEUE, inboxChips, inboxShows, inboxTally, queueExtras, reviewParts } from '../xp-inbox.js';
 
 // الكتاب الأم لأعضاء لجنتي المحتوى والقياس: القارئ المشترك مع اللوحة، يُحمَّل عند فتحه فقط
 // ملف الكتاب الأم بعد نشر أحدث: محاولة ثانية ثم إعادة تحميل واحدة (shared/ui/lazy-retry.js)
@@ -490,11 +490,14 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   if (!showReviews(d)) return null;
   // فرق الخبراء (المرحلة 1): «للاطلاع» عدد منفصل عن «بانتظار قراري»، ولا يدخل العدّ القائم ولا الصندوق
   const team = teamCounts(d);
+  // شريحة الصندوق: «فريقي» مبادرات الفريق بقرارك وحدها، و«قراءة» المجموعات وحدها، والبطاقات والوثائق والختامي الطابور وحده
+  const parts = reviewParts(kind);
+  const teamShown = parts.team ? (d.team_items || []).filter((c) => !parts.teamDecideOnly || c.can_decide) : [];
   // مبادرات الفريق: ما يقرّره النائب المعتمد أولًا ثم ما يطّلع عليه، وكل صف يفتح لوحة المراجعة (القراءة وحدها لمن لا يقرّر)
   const teamErr = d.team_error && <p className="small muted" role="status" data-testid="xp-team-error">تعذّر تحميل مبادرات الفريق. <button type="button" className="link small" onClick={load}>حاول مرة أخرى</button></p>;
   const capNote = teamCapNote(d);
-  const teamList = (d.team_items || []).length > 0 && (
-    <ul className="xpp-q" data-testid="xp-team-items">{capNote && <li><small className="muted" data-testid="xp-team-cap">{capNote}</small></li>}{d.team_items.map((c) => (
+  const teamList = teamShown.length > 0 && (
+    <ul className="xpp-q" data-testid="xp-team-items">{capNote && <li><small className="muted" data-testid="xp-team-cap">{capNote}</small></li>}{teamShown.map((c) => (
       <li key={`t:${c.participant_id}`} className="xpp-ritem">
         <div className="xpp-ritem-head"><span><b><bdi>{c.participants?.full_name}</bdi>{c.participants?.is_test && <span className="chip"> حساب اختبار</span>}</b> · {XP_QUEUE_AR.kindLong.doc} <small className="muted">{fmt(c.submitted_at)}</small> <span className="chip">{c.can_decide ? roleBadgeAr({ my_role: 'deputy_approved' }) : XP_QUEUE_AR.view}</span></span>
           {open !== `team:${c.participant_id}` && <button type="button" className={`btn sm${c.can_decide ? ' gold' : ' ghost'}`} onClick={() => setOpen(`team:${c.participant_id}`)}>{c.can_decide ? XP_QUEUE_AR.review : XP_QUEUE_AR.view}</button>}</div>
@@ -504,7 +507,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   );
   if (!d.advisor) {
     // التقييم الختامي المرفوع الذي يقرّره نائبًا (قرار الشهادة 2ب): الصف يفتح ملف المشارك، وفيه الاعتماد أو الإعادة
-    const finals = (d.team_finals || []).length > 0 && onFile && (
+    const finals = (d.team_finals || []).length > 0 && onFile && (!kind || kind === 'final') && (
       <ul className="xpp-q" data-testid="xp-team-finals">{d.team_finals.map((x) => (
         <li key={`tf:${x.participant_id}`} className="xpp-ritem">
           <div className="xpp-ritem-head"><span><b><bdi>{x.participants?.full_name}</bdi></b> · {XP_QUEUE_AR.kindLong.final} <small className="muted">{fmt(x.submitted_at)}</small> <span className="chip">{roleBadgeAr({ my_role: 'deputy_approved' })}</span></span>
@@ -516,8 +519,8 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
       <section className="card stack xpp-rv" aria-labelledby="xp-reviews">
         <h2 className="as-h3" id="xp-reviews">مبادرات فريقي</h2>
         <Notice note={note} onClose={() => say(null)} reveal />
-        {team && <p className="small muted" data-testid="xp-team-read">{team.line}</p>}
-        {teamErr}
+        {team && parts.team && <p className="small muted" data-testid="xp-team-read">{team.line}</p>}
+        {parts.team && teamErr}
         {teamList}
         {finals}
         {hasBulk(d) && <div className="xpp-bar"><XpBulk onChanged={changed} /></div>}
@@ -678,7 +681,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
         ? <div className="xpp-clear" role="status"><b>{XP_QUEUE_AR.allDone}</b><p className="small muted">{XP_QUEUE_AR.allDoneHint}</p></div>
         : <>
           {/* «قرارات تنتظرك»: طابور واحد بالمتأخر أولًا، بحث وشرائح، و25 صفًّا ثم «اعرض المزيد» */}
-          <div className="xpp-sub" aria-labelledby="xp-decisions">
+          <div className="xpp-sub" aria-labelledby="xp-decisions" hidden={!parts.queue && !parts.team} style={parts.queue || parts.team ? undefined : { display: 'none' }} data-testid="xp-decisions-sub">
             <div className="xpp-sub-head">
               <h3 id="xp-decisions">{XP_QUEUE_AR.decisions} <span className={`xpp-count${tally.decisions ? '' : ' quiet'}`}><bdi>{tally.decisions}</bdi></span></h3>
               {kinds.length > 1 && <SegRadio label={XP_QUEUE_AR.kinds} value={qf.kind} options={[['', XP_QUEUE_AR.all], ...kinds.map((k) => [k, XP_QUEUE_AR.kind[k]])]} onChange={(k) => { setQf({ ...qf, kind: k }); setLimit(QUEUE_PAGE); }} />}
@@ -686,9 +689,10 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
               {cohorts.length > 1 && <SegRadio label={XP_QUEUE_AR.cohort} testid="xp-cohort-filter" value={qf.cohort} options={[['', XP_QUEUE_AR.all], ...cohorts.map((c) => [c.id, c.name])]} onChange={(k) => { setQf({ ...qf, cohort: k }); setLimit(QUEUE_PAGE); }} />}
             </div>
             <p className="small muted">{XP_QUEUE_AR.decisionsHint}</p>
-            {team && <p className="small muted" data-testid="xp-team-read">مبادرات فريقي: بانتظار قراري <bdi>{(d.capstones_counted ?? caps.length) + team.toDecide}</bdi> · {team.line}</p>}
-            {teamErr}
+            {team && parts.team && <p className="small muted" data-testid="xp-team-read">مبادرات فريقي: بانتظار قراري <bdi>{(d.capstones_counted ?? caps.length) + team.toDecide}</bdi> · {team.line}</p>}
+            {parts.team && teamErr}
             {teamList}
+            {parts.queue && <>
             {queue.length >= QUEUE_SEARCH_FROM && <div className="xpp-tools">
               <input className="input" type="search" aria-label={XP_QUEUE_AR.search} placeholder={XP_QUEUE_AR.search} value={qf.q} onChange={(e) => { setQf({ ...qf, q: e.target.value }); setLimit(QUEUE_PAGE); }} />
               {lateN > 0 && <button type="button" className="xpp-toggle" aria-pressed={qf.late} onClick={() => { setQf({ ...qf, late: !qf.late }); setLimit(QUEUE_PAGE); }}>{XP_QUEUE_AR.late} · <bdi>{lateN}</bdi></button>}
@@ -700,9 +704,10 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
               : !rows.length ? <p className="muted small">{XP_QUEUE_AR.noMatch}</p>
               : <ul className="xpp-q" aria-labelledby="xp-decisions" data-testid="xp-queue">{listed}</ul>}
             {more.left > 0 && <button type="button" className="btn ghost sm xpp-more-btn" data-testid="xp-queue-more" disabled={moreBusy} aria-busy={moreBusy || undefined} onClick={showMore}>{moreBusy ? XP_QUEUE_AR.loading : XP_QUEUE_AR.more(more.page, more.left)}</button>}
+            </>}
           </div>
           {/* «للقراءة»: لا تحبس أحدًا. المبدّل وسطر القطع في رأس القسم، والمجموعات مطوية إلا أطولها انتظارًا */}
-          <div className="xpp-sub" aria-labelledby="xp-reading">
+          <div className="xpp-sub" aria-labelledby="xp-reading" hidden={!parts.reading} style={parts.reading ? undefined : { display: 'none' }} data-testid="xp-reading-sub">
             <div className="xpp-sub-head">
               <h3 id="xp-reading">{XP_QUEUE_AR.reading} <span className="xpp-count quiet"><bdi>{tally.reading}</bdi></span></h3>
               {groups.length > 0 && <SegRadio label={XP_QUEUE_AR.byLabel} value={by} options={[['participant', XP_QUEUE_AR.byParticipant], ['model', XP_QUEUE_AR.byModel]]}
@@ -1293,6 +1298,9 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // رأس «يومك» (المرحلة 2): عدّ «راجع» من القسم نفسه، وما ينتظر تأكيده من الأقران، وارتفاع الترويسة للالتصاق تحتها
   const [tally, setTally] = useState(undefined);
   const [peerN, setPeerN] = useState(0);
+  // الرأي الثاني والتحكيم في الصندوق الواحد: كل قسم يبلّغ عدده من حمولته (onCount)، فلا عدّ ثانٍ هنا
+  const [secondN, setSecondN] = useState(0);
+  const [panelN, setPanelN] = useState(0);
   // الصندوق الواحد (قرار المالك 2026-12-13): حمولة «راجع» الحالية للعدّ الواحد، والشريحة المختارة من العنوان (?k=)
   const [reviewsD, setReviewsD] = useState(undefined);
   const [inboxK, setInboxK] = useState(() => parseXpRoute(location.pathname, location.search).k);
@@ -1437,13 +1445,13 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // صندوق الخادم (by_key)، والأقران والعروض والتقديرات من قوائمها. كل بند يُعدّ مرة واحدة
   const t = tally === undefined ? reviewTally(pre.reviews, { finals: true }) : tally;
   const groupsAhead = (d.groups || []).filter((g) => Date.parse(g.starts_at) > now).length;
-  const inbox = inboxTally({ reviews: reviewsD === undefined ? pre.reviews : reviewsD, queue: d.queue, peers: peerN, offers: offered.length, rate: toRate.length, late: t?.late || 0, now });
+  const inbox = inboxTally({ reviews: reviewsD === undefined ? pre.reviews : reviewsD, queue: d.queue, peers: peerN, offers: offered.length, rate: toRate.length, second: secondN, panel: panelN, late: t?.late || 0, now });
   const extras = queueExtras(d.queue);
-  const line = todayLine({ ...(t || {}), decisions: t ? inbox.total : null, reading: inbox.by.reading });
+  const line = todayLine({ ...(t || {}), decisions: t ? inbox.total : null, reading: inbox.by.reading, decisionsOnly: inbox.decisionsOnly });
   const chips = inboxChips(inbox, XP_INBOX_AR, inboxK);
   const tiles = [
     { k: 'inbox', n: t ? inbox.total : undefined, late: inbox.late, anchor: 'xp-inbox', pick: () => pickInbox('') },
-    { k: 'reading', n: t ? inbox.by.reading : undefined, anchor: 'xp-reading', pick: inboxShows(inboxK, 'reviews') ? null : () => pickInbox('reading') },
+    { k: 'reading', n: t ? inbox.by.reading : undefined, anchor: 'xp-reading', pick: reviewParts(inboxK).reading ? null : () => pickInbox('reading') },
     { k: 'dates', n: upcoming.length + groupsAhead, anchor: upcoming.length ? 'xp-sessions' : 'xp-groups' },
   ];
   const shows = (part) => inboxShows(inboxK, part);
@@ -1525,10 +1533,10 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
 
       <div hidden={!shows('reviews')}><AdvisorReviews initial={pre.reviews} rev={rev} onChanged={refresh} onDecide={openDecide} onFile={openFile} reveal={reveal} onTally={setTally} onData={setReviewsD} kind={inboxK} /></div>
       {/* طلبات الرأي الثاني المسندة إليه (الوثيقة الحية، المرحلة الرابعة): مستقلة عن مشاركيه، ولا تظهر إلا حين تُسند */}
-      <div hidden={!!inboxK}><SecondOpinionInbox initial={pre.second} rev={rev} /></div>
+      <div hidden={!shows('second')}><SecondOpinionInbox initial={pre.second} rev={rev} onCount={setSecondN} /></div>
       {/* «تحكيمي» (لجنة التحكيم، المرحلة الثالثة): لا يظهر إلا لمن له دعوة أو بنود، فاللجنة المطفأة لا تغيّر اللوحة.
           يبقى في طبقة العمل لا المرجع: دعوة التحكيم وبنوده عمل بمهلة، والقسم لا يظهر أصلًا لغير المدعو */}
-      <div id="xp-panel" hidden={!!inboxK}><PanelWork rev={rev} onChanged={() => load(true)} initialCalls={pre.panel_calls || (bundled('panel_calls') ? { success: true, calls: [] } : undefined)} initialItems={pre.panel_items || (bundled('panel_items') ? { success: true, total: 0 } : undefined)} /></div>
+      <div id="xp-panel" hidden={!shows('panel')}><PanelWork rev={rev} onCount={setPanelN} onChanged={() => load(true)} initialCalls={pre.panel_calls || (bundled('panel_calls') ? { success: true, calls: [] } : undefined)} initialItems={pre.panel_items || (bundled('panel_items') ? { success: true, total: 0 } : undefined)} /></div>
       <div hidden={!shows('peer')}><PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} onCount={setPeerN} /></div>
 
       {toRate.length > 0 && (
