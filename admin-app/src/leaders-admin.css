@@ -2187,8 +2187,7 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .db-form .btn-sm.ghost:disabled:hover, .db-form .btn-sm.ghost[aria-disabled="true"]:hover { border-color: var(--ink-faint); color: var(--ink-mid); }
 
 /* الحكم الواحد فوق «أين هو الآن» (تصور 2026-12-13): سطر يقول عالق أو متأخر أو بانتظار قرارك، وعند من */
-.pf-verdict { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--la-line, #e5e0d4); background: var(--la-soft, #faf6ec); font-weight: 600; }
-.pf-verdict.stuck { border-color: #d9a3a3; background: #fbefef; color: #8a2b2b; }
-.pf-verdict.late { border-color: #e2c48a; background: #fdf5e4; color: #7a5410; }
-.pf-verdict.admin { border-color: #b9c9d4; background: #eef4f7; color: #1f4659; }
+.pf-verdict { margin: 0 0 calc(var(--fs-sm) * .6); padding: calc(var(--fs-sm) * .6) var(--fs-sm); border-radius: var(--r-sm); border-inline-start: 3px solid var(--st-info); background: var(--st-info-bg); color: var(--st-info-dark); font-weight: 600; }
+.pf-verdict.stuck { border-inline-start-color: var(--st-bad); background: var(--st-bad-bg); color: var(--st-bad-dark); }
+.pf-verdict.late { border-inline-start-color: var(--st-warn-text); background: rgba(var(--rgb-b26b00), .12); color: var(--st-warn-text); }
 .pf-verdict .la-link { font: inherit; color: inherit; text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; }
