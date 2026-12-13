@@ -35,7 +35,7 @@ test('خمس مجموعات بترتيبها وبنودها، والإعداد �
   for (const [i, g] of GROUPS.entries()) await expect(nav.getByRole('group').nth(i)).toHaveAttribute('aria-label', g);
   await expect(nav.getByRole('group').nth(5)).toHaveAttribute('aria-label', 'تجريبي');
   const items = (g) => nav.getByRole('group', { name: g }).locator('button:not(.la-tab-group-label)');
-  await expect(items('العمل')).toHaveText([/نظرة عامة/, /المشاركون/, /الجهات/, /البرامج والدفعات/, /الحضور والجلسات/, /المبادرات/]);
+  await expect(items('العمل')).toHaveText([/نظرة عامة/, /المشاركون/, /الجهات/, /البرامج والدفعات/, /الحضور والجلسات/, /المبادرات/, /جدول التقدم/]);
   await expect(items('الأشخاص')).toHaveText([/الخبراء/]);
   await expect(items('المنهج والمحتوى')).toHaveText([/الرحلة والمتطلبات/, /الكتاب الأم/, /كتاب القائد/, /بنك المحتوى/, /مختبر القائد/, /أسئلة القياس/, /المستويات والتسكين/, /المسارات الـ27/]);
   // الأقسام المخفية عن المستخدمين في مجموعة «تجريبي» أخيرة مطوية، بشارة باهتة ونقطة كل قسم
