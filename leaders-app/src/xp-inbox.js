@@ -4,13 +4,16 @@
 //   change                       طلبات تعديل البطاقة المعتمدة وتحديثات الوثيقة المعتمدة والتقييم الختامي المعاد، من صندوق الخادم (expertQueue)
 //   rate                         التقديرات المنتظرة (toRate) ومعالم منجزة بلا تقييم بالمعيار (by_key.rubric)
 //   peer                         xp.peer-list (peerQueueView)، وoffer العروض المعروضة (d.requests)
+//   second                       طلبات الرأي الثاني المسندة (xp.second-opinions)، وpanel عمل التحكيم (xp.panel-calls وxp.panel-items، panelCount)
 // صندوق الخادم لا يساهم إلا بما لا تحمله الحمولات الأخرى (INBOX_FROM_QUEUE)، فلا يُعدّ بند في مكانين.
 import { readingList } from '../../supabase/functions/leaders-api/model-review.js';
 import { decisionQueue } from './xp-queue.js';
 import { teamCounts } from './xp-team.js';
 
 // ترتيب الشرائح: القرارات الحابسة أولًا ثم الردود ثم القراءة (بلا مهلة، فهي آخر الترتيب)
-export const INBOX_KINDS = Object.freeze(['card', 'doc', 'final', 'team', 'change', 'peer', 'offer', 'rate', 'reading']);
+export const INBOX_KINDS = Object.freeze(['card', 'doc', 'final', 'team', 'change', 'second', 'panel', 'peer', 'offer', 'rate', 'reading']);
+// الأنواع التي كل بند فيها قرار يحبس مشاركًا: الجملة تقول «قرار» حين لا يُعدّ غيرها، و«بند» حين يختلط بها رأي أو رد أو تقدير
+export const DECISION_KINDS = Object.freeze(['card', 'doc', 'final', 'team', 'change']);
 // بنود صندوق الخادم التي لا مصدر لها غيره، ونوعها في الصندوق الواحد. غيرها له مصدره (xp.reviews أو الأقران أو العروض)
 export const INBOX_FROM_QUEUE = Object.freeze({ card_reopen: 'change', core_update: 'change', final_returned: 'change', rubric: 'rate' });
 // شريحة الصندوق إلى نوع طابور «راجع» (QUEUE_KINDS)
@@ -46,10 +49,10 @@ export function reviewKinds(d, now = Date.now()) {
 
 /**
  * العدّ الواحد للصندوق: الرأس و«يومك» وشرائح النوع تقرأ منه كلها.
- * @param {{ reviews?: any, queue?: any, peers?: number, offers?: number, rate?: number, late?: number, now?: number }} src
- * @returns {{ by: Record<string, number>, total: number, late: number, ready: boolean }}
+ * @param {{ reviews?: any, queue?: any, peers?: number, offers?: number, rate?: number, second?: number, panel?: number, late?: number, now?: number }} src
+ * @returns {{ by: Record<string, number>, total: number, late: number, ready: boolean, decisionsOnly: boolean }}
  */
-export function inboxTally({ reviews = null, queue = null, peers = 0, offers = 0, rate = 0, late = 0, now = Date.now() } = {}) {
+export function inboxTally({ reviews = null, queue = null, peers = 0, offers = 0, rate = 0, second = 0, panel = 0, late = 0, now = Date.now() } = {}) {
   const rk = reviewKinds(reviews, now);
   const bk = queue?.by_key || {};
   const by = Object.fromEntries(INBOX_KINDS.map((k) => [k, 0]));
@@ -60,8 +63,12 @@ export function inboxTally({ reviews = null, queue = null, peers = 0, offers = 0
   by.peer = peers || 0;
   by.offer = offers || 0;
   by.rate = (rate || 0) + (bk.rubric || 0);
-  const total = INBOX_KINDS.filter((k) => k !== 'reading').reduce((n, k) => n + by[k], 0);
-  return { by, total, late: late || 0, ready: !!rk };
+  by.second = second || 0;
+  by.panel = panel || 0;
+  const counted = INBOX_KINDS.filter((k) => k !== 'reading');
+  const total = counted.reduce((n, k) => n + by[k], 0);
+  const decisionsOnly = counted.every((k) => DECISION_KINDS.includes(k) || !by[k]);
+  return { by, total, late: late || 0, ready: !!rk, decisionsOnly };
 }
 
 /** شرائح النوع: «الكل» بالإجمالي ثم كل نوع فيه عمل بعدده. المختار يبقى ولو صار صفرًا فلا تختفي شريحة تحت المؤشر */
@@ -75,6 +82,28 @@ export function inboxShows(kind, part) {
   if (!kind) return true;
   if (part === 'reviews') return REVIEW_KINDS.includes(kind);
   return part === kind;
+}
+
+/**
+ * ما يعرضه قسم «راجع» تحت الشريحة: الطابور للبطاقات والوثائق والختامي، ومبادرات الفريق بقرارك وحدها لـ«فريقي»،
+ * والمجموعات للقراءة وحدها لـ«قراءة». «الكل» يعرض الأقسام كلها والفريق كله (بقرارك وللاطلاع)
+ * @returns {{ queue: boolean, team: boolean, teamDecideOnly: boolean, reading: boolean }}
+ */
+export function reviewParts(kind = '') {
+  if (!kind) return { queue: true, team: true, teamDecideOnly: false, reading: true };
+  return { queue: !!INBOX_TO_QUEUE[kind], team: kind === 'team', teamDecideOnly: kind === 'team', reading: kind === 'reading' };
+}
+
+/**
+ * عمل التحكيم المنتظر: دعوة تنتظر قبوله أو إقرار الموجز، وملخص مطلوب من الرئيس، وبنود مفتوحة لم يسلّمها.
+ * المفتوح من رأس التقدم في الخادم (progress.open، على كل البنود لا الصفحة)، وبلا الحقل يُعدّ ما لم يُسلَّم
+ * @param {any[]|null} calls رد xp.panel-calls @param {any} items رد xp.panel-items
+ */
+export function panelCount(calls, items) {
+  const c = (calls || []).filter((x) => x?.can?.accept_invite || x?.can?.ack).length;
+  const p = items?.progress;
+  const open = p ? (Number.isFinite(p.open) ? p.open : Math.max(0, (p.total || 0) - (p.done || 0))) : 0;
+  return c + (items?.summaries || []).length + open;
 }
 
 /** مفتاح ثابت لكل بند، والحارس: لا يتكرر (مشارك، نوع) بين المصادر */

@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { expertQueue } from '../../supabase/functions/leaders-api/peer.js';
 import { XP_INBOX_AR, XP_TODAY_AR } from '../../supabase/functions/leaders-api/labels.js';
-import { INBOX_FROM_QUEUE, INBOX_KINDS, inboxChips, inboxKeys, inboxShows, inboxTally, queueExtras, reviewKinds } from './xp-inbox.js';
-import { reviewTally } from './xp-today.js';
+import { DECISION_KINDS, INBOX_FROM_QUEUE, INBOX_KINDS, inboxChips, inboxKeys, inboxShows, inboxTally, panelCount, queueExtras, reviewKinds, reviewParts } from './xp-inbox.js';
+import { reviewTally, todayLine } from './xp-today.js';
 
 const NOW = Date.parse('2026-12-13T09:00:00Z');
 const ago = (days) => new Date(NOW - days * 864e5).toISOString();
@@ -55,10 +55,11 @@ describe('مصدر واحد لكل نوع', () => {
 });
 
 describe('العدّ الواحد: الرأس = «يومك» = «الكل» = مجموع الشرائح', () => {
-  const t = inboxTally({ reviews, queue, peers: 1, offers: 1, rate: 2, late: reviewTally(reviews, {}, NOW).late, now: NOW });
+  const t = inboxTally({ reviews, queue, peers: 1, offers: 1, rate: 2, second: 2, panel: 3, late: reviewTally(reviews, {}, NOW).late, now: NOW });
   it('كل نوع بعدده، وطلبات التعديل بلا تكرار تحديث الوثيقة بين المصدرين', () => {
-    expect(t.by).toEqual({ card: 30, doc: 4, final: 1, team: 1, change: 2, peer: 1, offer: 1, rate: 3, reading: 7 });
-    expect(t.total).toBe(30 + 4 + 1 + 1 + 2 + 1 + 1 + 3);
+    expect(t.by).toEqual({ card: 30, doc: 4, final: 1, team: 1, change: 2, second: 2, panel: 3, peer: 1, offer: 1, rate: 3, reading: 7 });
+    expect(t.total).toBe(30 + 4 + 1 + 1 + 2 + 2 + 3 + 1 + 1 + 3);
+    expect(t.decisionsOnly).toBe(false);
     expect(t.late).toBe(3);
   });
   it('مجموع الشرائح بلا القراءة هو الإجمالي، والقرارات تشمل عدّ «راجع» كله', () => {
@@ -88,6 +89,69 @@ describe('العدّ الواحد: الرأس = «يومك» = «الكل» = م
   });
 });
 
+describe('الرأي الثاني والتحكيم في الصندوق', () => {
+  it('عمل التحكيم: دعوة تنتظر قبولًا أو إقرارًا، وملخص الرئيس، والبنود المفتوحة من رأس التقدم لا الصفحة', () => {
+    const calls = [{ can: { accept_invite: true } }, { can: { ack: true } }, { can: { volunteer: true } }];
+    expect(panelCount(calls, { progress: { done: 2, total: 9, open: 5 }, summaries: [{ version_id: 'v' }], items: [{}] })).toBe(2 + 1 + 5);
+    expect(panelCount(null, { progress: { done: 2, total: 9 } })).toBe(7);
+    expect(panelCount(null, null)).toBe(0);
+  });
+  it('لكل منهما شريحة وقسمه وحده، ولا يدخلان «راجع»', () => {
+    const t = inboxTally({ second: 1, panel: 2 });
+    expect(inboxChips(t, XP_INBOX_AR).map(([k]) => k)).toEqual(['', 'second', 'panel']);
+    expect(inboxChips(t, XP_INBOX_AR)[1]).toEqual(['second', 'رأي ثانٍ 1']);
+    expect(inboxShows('second', 'second')).toBe(true);
+    expect(inboxShows('second', 'reviews')).toBe(false);
+    expect(inboxShows('panel', 'second')).toBe(false);
+    expect(src).toMatch(/<div hidden=\{!shows\('second'\)\}><SecondOpinionInbox [^>]*onCount=\{setSecondN\}/);
+    expect(src).toMatch(/hidden=\{!shows\('panel'\)\}><PanelWork [^>]*onCount=\{setPanelN\}/);
+    expect(src.match(/<SecondOpinionInbox /g)).toHaveLength(1);
+    expect(src.match(/<PanelWork /g)).toHaveLength(1);
+  });
+});
+
+describe('شرائح «راجع» تصفّي نوعها وحده', () => {
+  it('«فريقي» الفريق بقرارك وحده، و«قراءة» المجموعات وحدها، والبطاقات والوثائق والختامي الطابور وحده', () => {
+    expect(reviewParts('')).toEqual({ queue: true, team: true, teamDecideOnly: false, reading: true });
+    expect(reviewParts('team')).toEqual({ queue: false, team: true, teamDecideOnly: true, reading: false });
+    expect(reviewParts('reading')).toEqual({ queue: false, team: false, teamDecideOnly: false, reading: true });
+    for (const k of ['card', 'doc', 'final']) expect(reviewParts(k)).toEqual({ queue: true, team: false, teamDecideOnly: false, reading: false });
+  });
+  it('كل نوع في قسم واحد: لا شريحة تعرض نوعًا في قسمين', () => {
+    for (const k of INBOX_KINDS) {
+      const parts = ['reviews', 'change', 'second', 'panel', 'peer', 'offer', 'rate'].filter((p) => inboxShows(k, p));
+      // rate يجمع التقديرات وتقييم المعيار تحت شريحته، وكلاهما من مصدر مختلف
+      expect(parts.length, k).toBe(1);
+    }
+  });
+});
+
+describe('جملة اليوم: «قرار» للقرارات وحدها و«بند» حين تختلط', () => {
+  it('القرارات وحدها: قرار بالمعدود العربي', () => {
+    const t = inboxTally({ reviews, queue: null, now: NOW });
+    expect(t.decisionsOnly).toBe(true);
+    expect(todayLine({ decisions: 1, decisionsOnly: true }).text).toMatch(/^قرار واحد ينتظرك/);
+  });
+  it('مختلطة: بند بالمعدود العربي', () => {
+    const line = (n) => todayLine({ decisions: n, decisionsOnly: false }).text;
+    expect(line(1)).toMatch(/^بند واحد ينتظرك،/);
+    expect(line(2)).toMatch(/^بندان ينتظرانك،/);
+    expect(line(3)).toMatch(/^3 بنود تنتظرك،/);
+    expect(line(10)).toMatch(/^10 بنود تنتظرك،/);
+    expect(line(11)).toMatch(/^11 بندًا ينتظرك،/);
+    expect(line(5)).not.toMatch(/قرار/);
+  });
+  it('عرض واحد أو تقدير أو رأي ثانٍ أو تحكيم يجعل الجملة «بنود»', () => {
+    for (const k of ['offers', 'rate', 'peers', 'second', 'panel']) expect(inboxTally({ [k]: 1 }).decisionsOnly, k).toBe(false);
+    expect(inboxTally({}).decisionsOnly).toBe(true);
+    expect(DECISION_KINDS).not.toContain('second');
+  });
+  it('البوابة تمرر decisionsOnly، والنص بلا شرطات', () => {
+    expect(src).toContain('decisionsOnly: inbox.decisionsOnly');
+    for (const n of [1, 2, 3, 11]) expect(XP_TODAY_AR.dueItemsLine(n)).not.toMatch(/[-–—]/);
+  });
+});
+
 describe('البوابة تعرض الصندوق الواحد', () => {
   it('لا «مطلوب منك الآن» ولا عدّ ثانٍ: الرأس و«يومك» وشريحة «الكل» من inboxTally نفسه', () => {
     expect(src).not.toMatch(/<TriageBoard/);
@@ -104,5 +168,11 @@ describe('البوابة تعرض الصندوق الواحد', () => {
   });
   it('النص بلا شرطات', () => {
     for (const v of Object.values(XP_INBOX_AR)) for (const s of typeof v === 'object' ? Object.values(v) : typeof v === 'string' ? [v] : [v(3)]) expect(s).not.toMatch(/[-–—]/);
+  });
+});
+
+describe('الختامي المرفوع لغير المستشار', () => {
+  it('يظهر تحت «تقييم ختامي» و«الكل» وحدهما، لا تحت البطاقات والوثائق', () => {
+    expect(src).toMatch(/const finals = \(d\.team_finals \|\| \[\]\)\.length > 0 && onFile && \(!kind \|\| kind === 'final'\)/);
   });
 });

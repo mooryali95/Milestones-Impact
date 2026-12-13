@@ -46,10 +46,11 @@ export function reviewTally(d, { finals = true } = {}, now = Date.now()) {
 }
 
 /** جملة اليوم: المتأخر أولًا بعدده وعمر أقدمه، ثم ما ينتظر، ثم ما لا يستعجل، ثم «أنجزت» */
-export function todayLine({ decisions = null, late = 0, oldest = null, reading = 0, replies = 0 } = {}) {
+// decisionsOnly: كل ما في decisions قرارات (inboxTally)، وإلا تقول الجملة «بنود» لا «قرارات»
+export function todayLine({ decisions = null, late = 0, oldest = null, reading = 0, replies = 0, decisionsOnly = true } = {}) {
   if (decisions == null) return { text: XP_TODAY_AR.unknown, done: false, tone: '' };
   if (late > 0) return { text: XP_TODAY_AR.lateLine(late, oldest != null ? waitAgeAr(oldest) : ''), done: false, tone: 'bad' };
-  if (decisions > 0) return { text: XP_TODAY_AR.dueLine(decisions), done: false, tone: '' };
+  if (decisions > 0) return { text: (decisionsOnly ? XP_TODAY_AR.dueLine : XP_TODAY_AR.dueItemsLine)(decisions), done: false, tone: '' };
   if (reading + replies > 0) return { text: XP_TODAY_AR.lightLine, done: false, tone: '' };
   return { text: XP_QUEUE_AR.allDone, done: true, tone: 'ok' };
 }

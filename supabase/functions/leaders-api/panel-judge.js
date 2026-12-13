@@ -57,7 +57,9 @@ export function progressLine(items) {
   const done = live.filter((i) => i.state === 'submitted').length;
   const soon = live.filter((i) => i.due_soon).length;
   const late = live.filter((i) => i.overdue).length;
-  return { done, total: live.length, soon, late, text: PANEL_AR.progress(done, live.length, soon, late) };
+  // المفتوح الذي ينتظر تسليمه: عمل في صندوق الخبير الواحد (panelCount)، والمغلق خارجه
+  const open = live.filter((i) => i.state === 'open').length;
+  return { done, total: live.length, open, soon, late, text: PANEL_AR.progress(done, live.length, soon, late) };
 }
 
 /**
