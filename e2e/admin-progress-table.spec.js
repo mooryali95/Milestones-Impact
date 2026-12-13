@@ -18,7 +18,7 @@ const R = (i, more = {}) => ({
 const ALL = Array.from({ length: 60 }, (_, i) => R(i + 1));
 const cohorts = [{ id: 'c1', name: 'دفعة نوفمبر', is_default: false, status: 'running' }, { id: 'c0', name: 'الدفعة المفتوحة', is_default: true }];
 
-async function setup(page, { width = 1280 } = {}) {
+async function setup(page, { width = 1280, phoneUi = false } = {}) {
   const calls = [];
   await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
   await page.clock.setFixedTime(TODAY);
@@ -42,7 +42,11 @@ async function setup(page, { width = 1280 } = {}) {
     return route.fulfill({ json: replies[b.action] ?? { success: true } });
   });
   await page.goto(BASE);
-  await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't'.repeat(40), user: { name: 'مدير', email: 'a@x.sa', role_id: 'admin', totp_enabled: true }, ts: Date.now() })));
+  await page.evaluate((on) => {
+    localStorage.clear();
+    sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't'.repeat(40), user: { name: 'مدير', email: 'a@x.sa', role_id: 'admin', totp_enabled: true, is_owner: on }, ts: Date.now() }));
+    if (on) localStorage.setItem('mi_admin_mobile_ui:a@x.sa', 'on');
+  }, phoneUi);
   return calls;
 }
 const shot = async (page, name) => { if (!SHOTS) return; await page.mouse.move(2, 2); await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
@@ -62,7 +66,8 @@ test('يفتح من البحث، ويعرض الدفعة بصفحات من 50، 
   await expect(page).toHaveURL(/cohort=c1/);
   await expect(box.locator('tbody tr')).toHaveCount(50);
   await expect(box.getByTestId('pt-count')).toHaveText('50 من 60');
-  await expect(box.locator('tbody')).toContainText('الجاهزية 51% وتلزم 80%.');
+  // السبب في التنزيل وحده، لا عمود له في الشاشة
+  await expect(box.locator('thead')).not.toContainText('سبب عدم الجاهزية');
   await shot(page, 'progress-1280');
   await box.getByTestId('pt-more').click();
   await expect(box.locator('tbody tr')).toHaveCount(60);
@@ -128,4 +133,54 @@ test('بند الشريط تحت «المبادرات»، وخلية الجاه�
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(box.getByTestId('pt-checks')).toHaveCount(0);
   }
+});
+
+test('تصميم الجدول على 1280: صف بسطر واحد، ورأس ثابت، والاسم ثابت، والتمرير داخل الحاوية، والملخص يصفي', async ({ page }) => {
+  const calls = await setup(page);
+  await page.goto(`${BASE}#/leaders/progress?cohort=c1`);
+  await page.reload();
+  const box = page.getByTestId('progress-table');
+  await expect(box.locator('tbody tr')).toHaveCount(50);
+  // صف بسطر واحد في المضغوط الافتراضي (حوالي 40) ولا يتجاوز 52 في المريح
+  const h = async () => (await box.locator('tbody tr').nth(3).boundingBox()).height;
+  expect(await h()).toBeLessThanOrEqual(44);
+  await box.getByTestId('pt-density-comfy').click();
+  expect(await h()).toBeLessThanOrEqual(52);
+  await box.getByTestId('pt-density-compact').click();
+  const css = await box.evaluate((el) => {
+    const th = el.querySelector('thead th');
+    const name = el.querySelector('tbody td.prg-c-name');
+    const sc = el.querySelector('[data-testid="pt-scroll"]');
+    return { th: getComputedStyle(th).position, name: getComputedStyle(name).position, scroll: getComputedStyle(sc).overflowX, wraps: [...el.querySelectorAll('tbody td')].some((td) => getComputedStyle(td).whiteSpace !== 'nowrap') };
+  });
+  expect(css).toEqual({ th: 'sticky', name: 'sticky', scroll: 'auto', wraps: false });
+  // الرأس يبقى في مكانه بعد التمرير داخل الحاوية
+  const sc = box.getByTestId('pt-scroll');
+  const before = (await box.locator('thead th').first().boundingBox()).y;
+  await sc.evaluate((el) => { el.scrollTop = 600; });
+  expect(Math.abs((await box.locator('thead th').first().boundingBox()).y - before)).toBeLessThan(2);
+  expect(await noOverflow(page)).toBe(true);
+  // الملخص: النقر على عدد يطبق عرضه
+  await box.getByTestId('pt-preset-late').click();
+  await expect(page).toHaveURL(/preset=late/);
+  await expect(box.locator('tbody tr')).toHaveCount(15);
+  expect(calls.filter((b) => b.action === 'admin.progress-table').at(-1)).toMatchObject({ cohort_id: 'c1', preset: 'late' });
+  // إخفاء عمود محفوظ بعد إعادة التحميل
+  await box.getByTestId('pt-cols').click();
+  await box.getByTestId('pt-col-org').uncheck();
+  await expect(box.locator('th.prg-c-org')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('progress-table').locator('tbody tr')).toHaveCount(15);
+  await expect(page.getByTestId('progress-table').locator('th.prg-c-org')).toHaveCount(0);
+});
+
+test('الهاتف بطبقة الهاتف: بطاقة لكل عضو بلا جدول، وبلا تمرير أفقي للصفحة', async ({ page }) => {
+  await setup(page, { width: 390, phoneUi: true });
+  await page.goto(`${BASE}#/leaders/progress?cohort=c1`);
+  await page.reload();
+  const box = page.getByTestId('progress-table');
+  await expect(box.getByTestId('pt-card')).toHaveCount(50);
+  await expect(box.locator('table')).toHaveCount(0);
+  await expect(box.getByTestId('pt-card').first()).toContainText('حالة البطاقة');
+  expect(await noOverflow(page)).toBe(true);
 });

@@ -4,18 +4,19 @@
 // لا حساب هنا: الصفوف والتصفية والترتيب والصفحات من admin.progress-table، والأعمدة من progress-table.js تعريفًا واحدًا للجدول
 // والتنزيل. الدفعة والتصفية والترتيب في عنوان الصفحة (لا بحث بالاسم فلا بيانات شخصية فيه)، فتُشارك كما هي. التنزيل من النقطة نفسها
 // بلا صفحات، والبريد والجوال فيه للكاتب وحده (يفرغهما الخادم لغيره).
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { date, L } from '../leaders.js';
 import { Empty, NoMatch, Spinner, useUI } from '../ui.jsx';
 import TableWrap from '../TableWrap.jsx';
 import { decodeState, encodeState } from '../filters.js';
 import { readQuery, writeQuery } from '../route.js';
 import { ExportDialog } from '../ExportButton.jsx';
-import { filterFields, PRESETS, progressCols, requestOf, screenCols, URL_KEYS } from '../progress-table.js';
+import { usePhoneUi } from '../mobile-ui.js';
+import { CHIP_COLS, filterFields, hideableCols, NUM_COLS, pctOf, progressCols, readPrefs, requestOf, screenCols, summaryOf, toneOf, URL_KEYS, writePrefs } from '../progress-table.js';
 import { PROGRESS_TABLE_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
 
 // خلية الجاهزية لغير الجاهزة: زر يفتح الفحوص المفتوحة لهذا العضو وحده، تُحسب عند الطلب (admin.progress-readiness) وتُحفظ
-// في الخلية ما بقيت الصفحة. السبب يبقى سطرًا واحدًا في عموده، والتفصيل هنا
+// في الخلية ما بقيت الصفحة. السبب في التنزيل وحده، والتفصيل هنا
 export function ReadyChecks({ row, label }) {
   const [open, setOpen] = useState(false);
   const [got, setGot] = useState(null);
@@ -46,9 +47,82 @@ export function ReadyChecks({ row, label }) {
   );
 }
 
+// منتقي الأعمدة: كل أعمدة الشاشة إلا الاسم، والاختيار محفوظ لهذا المدير. التركيز الأول على أول خانة، وEscape يغلق ويعيد التركيز
+function ColumnMenu({ cols, hidden, onChange }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  const btn = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    ref.current?.querySelector('#prg-cols-menu input')?.focus();
+    const away = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus(); } };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  const off = cols.filter((c) => hidden.includes(c.key)).length;
+  return (
+    <div className="pt-cols" ref={ref}>
+      <button ref={btn} type="button" className="refresh-btn" aria-expanded={open} aria-controls="prg-cols-menu" onClick={() => setOpen((x) => !x)} data-testid="pt-cols">
+        {T.columns}{off ? ` (${cols.length - off} من ${cols.length})` : ''}
+      </button>
+      {open && (
+        <div id="prg-cols-menu" className="pt-cols-menu" role="group" aria-label={T.columnsAria}>
+          {cols.map((c) => (
+            <label key={c.key}><input type="checkbox" checked={!hidden.includes(c.key)} data-testid={`pt-col-${c.key}`}
+              onChange={() => onChange(hidden.includes(c.key) ? hidden.filter((k) => k !== c.key) : [...hidden, c.key])} /> {c.label}</label>
+          ))}
+          <small className="la-muted">{T.columnsHint}</small>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const Muted = () => <span className="la-muted">·</span>;
+const Chip = ({ tone, children }) => <span className={`la-chip prg-chip${tone ? ` ${tone}` : ''}`}>{children}</span>;
+const Bar = ({ pct, children }) => (
+  <span className="prg-num"><span className="prg-val">{children}</span><span className="prg-bar" aria-hidden="true"><i style={{ inlineSize: `${pct}%` }} /></span></span>
+);
+
+// خلية واحدة بسطر واحد: الحالات شرائح ملونة، والنسب رقم وشريط صغير، والتأخر نقطة حمراء، والنص الطويل يُقص ويُقرأ كاملًا في title
+function Cell({ c, r, onPerson }) {
+  const v = c.get(r);
+  const text = v == null || v === '' ? '' : String(v);
+  if (c.key === 'name') {
+    return onPerson ? <button type="button" className="la-link prg-name" title={text} onClick={() => onPerson(r.participant_id)}>{text}</button> : <span className="prg-name" title={text}>{text}</span>;
+  }
+  if (c.key === 'ready' && r.ready === false) return <ReadyChecks row={r} label={text} />;
+  if (!text) return <Muted />;
+  if (c.key === 'ready') return <Chip tone={r.ready ? 'ok' : ''}>{text}</Chip>;
+  if (CHIP_COLS.includes(c.key)) return <span title={text}><Chip tone={toneOf(c.key, r)}>{text}</Chip></span>;
+  if (c.key === 'late') return r.late ? <span className="prg-late" title={T.lateChip}><i aria-hidden="true" />{T.yes}</span> : <span className="la-muted">{text}</span>;
+  const pct = pctOf(c.key, r);
+  if (pct != null) return <Bar pct={pct}>{c.key === 'progress' ? `${text}%` : text}</Bar>;
+  return <span className="prg-txt" title={text}>{text}</span>;
+}
+
+// بطاقة الهاتف (usePhoneUi): الاسم والحالات الثلاث والجاهزية، بلا جدول
+function PhoneCard({ r, cols, onPerson }) {
+  const by = Object.fromEntries(cols.map((c) => [c.key, c]));
+  const cell = (k) => by[k] && <Cell c={by[k]} r={r} onPerson={onPerson} />;
+  return (
+    <li className="prg-card" data-testid="pt-card">
+      <div className="prg-card-head">{cell('name')}{r.late && <span className="prg-late"><i aria-hidden="true" />{T.lateChip}</span>}</div>
+      <dl className="prg-card-states">
+        {['state', 'card', 'doc', 'ready'].map((k) => by[k] && <div key={k}><dt>{by[k].label}</dt><dd>{cell(k)}</dd></div>)}
+      </dl>
+    </li>
+  );
+}
+
 export default function ProgressTable({ canWrite = false, onPerson }) {
   const { toast } = useUI();
+  const phone = usePhoneUi();
   const [state, setState] = useState(() => decodeState(readQuery(), URL_KEYS));
+  const [prefs, setPrefsState] = useState(readPrefs);
+  const setPrefs = (v) => { setPrefsState(v); writePrefs(v); };
   const [cohorts, setCohorts] = useState(null);
   const [res, setRes] = useState(null);
   const [more, setMore] = useState(false);
@@ -82,10 +156,12 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
       setDump(r);
     } finally { setBusy(false); }
   };
-  const cols = screenCols({ date });
+  const all = screenCols({ date });
+  const cols = all.filter((c) => !prefs.hidden.includes(c.key));
   const rows = res?.rows || [];
   const fields = filterFields(rows);
   const filtered = Object.entries(state).some(([k, v]) => v && k !== 'cohort' && k !== 'sort');
+  const compact = prefs.density !== 'comfy';
 
   return (
     <div className="pt-progress" data-testid="progress-table">
@@ -101,10 +177,12 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
         {state.cohort && <button type="button" className="btn-sm primary" disabled={busy || !res?.success} onClick={download} data-testid="pt-export">{busy ? T.exporting : T.export}</button>}
       </div>
       {!state.cohort ? <Empty title={T.pickCohort} /> : !res || res.loading ? <Spinner /> : !res.success ? <p className="la-err" role="alert">{res.message}</p> : <>
-        <div className="flt-row flt-presets" role="group" aria-label={T.presetsAria}>
-          {PRESETS.map((p) => (
-            <button key={p.key} type="button" className={`flt-preset${state.preset === p.key ? ' on' : ''}`} aria-pressed={state.preset === p.key} data-testid={`pt-preset-${p.key}`}
-              onClick={() => set('preset', state.preset === p.key ? '' : p.key)}>{p.label}{res.counts?.[p.key] != null && <b>{res.counts[p.key]}</b>}</button>
+        <div className="prg-summary" role="group" aria-label={T.summaryAria} data-testid="pt-summary">
+          {summaryOf(res.counts).map((p) => (
+            <button key={p.key} type="button" className={`prg-stat${state.preset === p.key ? ' on' : ''}${p.key === 'late' ? ' bad' : ''}`} aria-pressed={state.preset === p.key}
+              title={p.title} data-testid={`pt-preset-${p.key}`} onClick={() => set('preset', state.preset === p.key ? '' : p.key)}>
+              <b>{p.count ?? '·'}</b><span>{p.label}</span>
+            </button>
           ))}
         </div>
         <div className="flt-row">
@@ -119,20 +197,31 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
           </select>
           {filtered && <button type="button" className="la-link" onClick={() => setState({ cohort: state.cohort })}>{T.clear}</button>}
         </div>
-        <p className="la-muted small" role="status" data-testid="pt-count">{T.shown(rows.length, res.total)}</p>
-        {!res.members ? <Empty title={T.empty} /> : !rows.length ? <NoMatch /> : (
-          <div className="table-wrap"><TableWrap><table className="data-table la-cards">
-            <thead><tr>{cols.map((c) => <th key={c.key} scope="col">{c.label}</th>)}</tr></thead>
+        <div className="prg-bar-row">
+          <p className="la-muted small" role="status" data-testid="pt-count">{T.shown(rows.length, res.total)}</p>
+          {!phone && <div className="prg-tools">
+            <div className="prg-density" role="group" aria-label={T.density.aria} data-testid="pt-density">
+              {['compact', 'comfy'].map((d) => (
+                <button key={d} type="button" className={`refresh-btn${prefs.density === d ? ' on' : ''}`} aria-pressed={prefs.density === d} data-testid={`pt-density-${d}`}
+                  onClick={() => setPrefs({ ...prefs, density: d })}>{T.density[d]}</button>
+              ))}
+            </div>
+            <ColumnMenu cols={hideableCols({ date })} hidden={prefs.hidden} onChange={(hidden) => setPrefs({ ...prefs, hidden })} />
+          </div>}
+        </div>
+        {!res.members ? <Empty title={T.empty} /> : !rows.length ? <NoMatch /> : phone ? (
+          <ul className="prg-cards" aria-label={T.cardsAria} data-testid="pt-cards">
+            {rows.map((r) => <PhoneCard key={r.participant_id} r={r} cols={all} onPerson={onPerson} />)}
+          </ul>
+        ) : (
+          <div className="prg-scroll" data-testid="pt-scroll"><TableWrap><table className={`data-table la-cards prg-table${compact ? ' prg-compact' : ''}`}>
+            <thead><tr>{cols.map((c) => <th key={c.key} scope="col" className={`prg-c-${c.key}${NUM_COLS.includes(c.key) ? ' prg-numcol' : ''}`}>{c.label}</th>)}</tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.participant_id}>
-                  {cols.map((c) => {
-                    const v = c.get(r);
-                    return <td key={c.key} data-label={c.label}>{c.key === 'name' && onPerson
-                      ? <button type="button" className="la-link" onClick={() => onPerson(r.participant_id)}>{v}</button>
-                      : c.key === 'ready' && r.ready === false ? <ReadyChecks row={r} label={String(v)} />
-                      : v == null || v === '' ? <span className="la-muted">·</span> : String(v)}</td>;
-                  })}
+                  {cols.map((c) => (
+                    <td key={c.key} data-label={c.label} className={`prg-c-${c.key}${NUM_COLS.includes(c.key) ? ' prg-numcol' : ''}`}><Cell c={c} r={r} onPerson={onPerson} /></td>
+                  ))}
                 </tr>
               ))}
             </tbody>

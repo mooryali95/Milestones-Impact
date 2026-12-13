@@ -1433,4 +1433,15 @@ export const PROGRESS_TABLE_AR = Object.freeze({
     open: (who) => `الفحوص المفتوحة لـ ${who}`, loading: 'جارٍ حساب الفحوص', required: 'ما يمنع الإرسال', improve: 'فحوص لم تُعالج', none: 'لا فحوص مفتوحة الآن',
   }),
   sorts: Object.freeze({ name: 'الاسم', '-progress': 'الأكثر تقدمًا', progress: 'الأقل تقدمًا', '-days': 'الأطول مكوثًا', seen: 'الأقدم نشاطًا' }),
+  // تصميم الجدول (اعتمده المالك 2026-12-13): شريط الملخص بأعداد العروض الجاهزة، ومنتقي الأعمدة، والكثافة، وبطاقات الهاتف
+  summaryAria: 'ملخص الدفعة، والنقر على عدد يطبق عرضه',
+  summary: Object.freeze({
+    card_ok_doc_not: 'بطاقة معتمدة والوثيقة لا', late: 'متأخر', ready_unsent: 'جاهز ولم يرسل', complete_waiting: 'وثيقة بانتظار الاعتماد', idle: 'بلا نشاط 14 يومًا',
+  }),
+  columns: 'الأعمدة',
+  columnsAria: 'إظهار الأعمدة وإخفاؤها',
+  columnsHint: 'الاسم ظاهر دائمًا، والاختيار محفوظ لك على هذا الجهاز.',
+  density: Object.freeze({ aria: 'كثافة الجدول', compact: 'مضغوط', comfy: 'مريح' }),
+  lateChip: 'متأخر',
+  cardsAria: 'أعضاء الدفعة',
 });

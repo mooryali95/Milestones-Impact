@@ -2191,3 +2191,47 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .pf-verdict.stuck { border-inline-start-color: var(--st-bad); background: var(--st-bad-bg); color: var(--st-bad-dark); }
 .pf-verdict.late { border-inline-start-color: var(--st-warn-text); background: rgba(var(--rgb-b26b00), .12); color: var(--st-warn-text); }
 .pf-verdict .la-link { font: inherit; color: inherit; text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; }
+
+/* ── جدول التقدم الموحد: تصميم الجدول (اعتمده المالك 2026-12-13، ProgressTable.jsx) ──
+   صف بسطر واحد، ورأس ثابت، والاسم ثابت عند التمرير الأفقي داخل حاويته فلا تتمرر الصفحة جانبيًا. الهاتف بلا علم: la-cards كما كانت */
+.pt-progress { --rd-1: 2px; --rd-fs-s: .78rem; --rd-fs-s2: .8rem; --rd-fs-m: .84rem; --rd-fs-xl2: 1.25rem; --rd-s1: 4px; --rd-s1h: 6px; --rd-s2: 8px; --rd-s2h: 10px; --rd-s3: 12px; }
+.prg-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--rd-s2); margin: var(--rd-s2h) 0 var(--rd-s3); }
+.prg-stat { display: grid; justify-items: start; gap: var(--rd-1); padding: var(--rd-s2) var(--rd-s3); border: 1px solid var(--line-strong); border-radius: var(--rd-s2h); background: var(--brand-white); color: var(--ink-mid); font: inherit; font-size: var(--rd-fs-s); text-align: start; cursor: pointer; min-block-size: 44px; }
+.prg-stat b { font-size: var(--rd-fs-xl2); line-height: 1.2; color: var(--ink); font-variant-numeric: tabular-nums; }
+.prg-stat span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-inline-size: 100%; }
+.prg-stat:hover { border-color: var(--brand-copper); }
+.prg-stat.bad b { color: var(--st-bad); }
+.prg-stat.on { border-color: var(--petrol-mid-fill); box-shadow: inset 0 0 0 1px var(--petrol-mid-fill); background: var(--sand-light); }
+.prg-stat:focus-visible { outline: 2px solid var(--petrol-mid-fill); outline-offset: 2px; }
+.prg-bar-row { display: flex; align-items: center; justify-content: space-between; gap: var(--rd-s2h); flex-wrap: wrap; margin: var(--rd-s1) 0 var(--rd-s2); }
+.prg-bar-row p { margin: 0; }
+.prg-tools { display: flex; align-items: center; gap: var(--rd-s2); }
+.prg-density { display: inline-flex; }
+.prg-density .refresh-btn { border-radius: 0; }
+.prg-density .refresh-btn:first-child { border-start-start-radius: 8px; border-end-start-radius: 8px; }
+.prg-density .refresh-btn:last-child { border-start-end-radius: 8px; border-end-end-radius: 8px; margin-inline-start: calc(var(--rd-1) / -2); }
+.prg-density .refresh-btn.on { background: var(--sand-light); color: var(--ink); font-weight: 600; }
+.prg-chip { white-space: nowrap; }
+.la-chip.prg-chip.info { background: var(--st-info-bg); color: var(--st-info); }
+.prg-late { display: inline-flex; align-items: center; gap: var(--rd-s1h); color: var(--st-bad); font-weight: 600; font-size: var(--rd-fs-s2); white-space: nowrap; }
+.prg-late i { inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--st-bad-fill); flex: none; }
+.prg-num { display: inline-flex; align-items: center; gap: var(--rd-s2); font-variant-numeric: tabular-nums; }
+.prg-val { min-inline-size: 3.2em; }
+.prg-bar { display: inline-block; inline-size: 48px; block-size: 4px; border-radius: var(--rd-1); background: var(--line-strong); overflow: hidden; }
+.prg-bar i { display: block; block-size: 100%; background: var(--petrol-soft-fill); }
+@media (min-width: 641px) {
+  .prg-scroll { overflow: auto; max-block-size: calc(100vh - 220px); min-block-size: 280px; border: 1px solid var(--line); border-radius: var(--rd-s2h); background: var(--off-white); }
+  .prg-table { inline-size: max-content; min-inline-size: 100%; border-collapse: separate; border-spacing: 0; }
+  .prg-table th, .prg-table td { white-space: nowrap; padding-block: 0; padding-inline: var(--rd-s3); block-size: 48px; }
+  .prg-table.prg-compact th, .prg-table.prg-compact td { block-size: 40px; }
+  .prg-table td { font-size: var(--rd-fs-m); }
+  .prg-table tbody tr { cursor: default; }
+  .prg-table thead th { position: sticky; inset-block-start: 0; z-index: 2; background: var(--sand-light); border-block-end: 1px solid var(--line-strong); }
+  .prg-table .prg-c-name { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--off-white); box-shadow: inset 1px 0 0 var(--line); max-inline-size: 220px; }
+  .prg-table thead .prg-c-name { z-index: 3; background: var(--sand-light); }
+  .prg-table tbody tr:hover .prg-c-name { background: var(--sand-light); }
+  .prg-name { display: inline-block; max-inline-size: 196px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; text-align: start; }
+  .prg-txt { display: inline-block; max-inline-size: 180px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+  .prg-table .prg-numcol { text-align: start; font-variant-numeric: tabular-nums; }
+  .prg-table .pt-ready [role="region"] { white-space: normal; max-inline-size: 320px; padding-block: var(--rd-s1h); }
+}
