@@ -12,7 +12,7 @@ import { decisionQueue } from './xp-queue.js';
 import { teamCounts } from './xp-team.js';
 
 // ترتيب الشرائح: القرارات الحابسة أولًا ثم الردود ثم القراءة (بلا مهلة، فهي آخر الترتيب)
-export const INBOX_KINDS = Object.freeze(['card', 'doc', 'final', 'team', 'change', 'second', 'panel', 'peer', 'offer', 'rate', 'reading']);
+export const INBOX_KINDS = Object.freeze(['card', 'doc', 'final', 'team', 'change', 'f360', 'second', 'panel', 'peer', 'offer', 'rate', 'reading']);
 // الأنواع التي كل بند فيها قرار يحبس مشاركًا: الجملة تقول «قرار» حين لا يُعدّ غيرها، و«بند» حين يختلط بها رأي أو رد أو تقدير
 export const DECISION_KINDS = INBOX_BLOCKING;
 // بنود صندوق الخادم التي لا مصدر لها غيره، ونوعها في الصندوق الواحد. غيرها له مصدره (xp.reviews أو الأقران أو العروض)
@@ -36,7 +36,8 @@ export function reviewKinds(d, now = Date.now()) {
   const finals = decisionQueue({ finals: d.team_finals || [] }, now);
   const tc = teamCounts(d);
   const team = tc ? tc.toDecide : (d.team_items || []).filter((c) => c.can_decide).length;
-  if (!d.advisor) return { card: 0, doc: 0, final: finals.length, team, reading: 0, core_update: num(d.core_updates_counted) ?? 0 };
+  const extra = { card_reopen: num(d.card_reopens_counted), f360: num(d.f360_counted) ?? 0 };
+  if (!d.advisor) return { card: 0, doc: 0, final: finals.length, team, reading: 0, core_update: num(d.core_updates_counted) ?? 0, ...extra };
   const { groups, gates } = readingList(d.items || [], undefined, 'oldest');
   return {
     card: num(d.gates_counted) ?? gates.filter((x) => !x.participants?.is_test).length,
@@ -45,6 +46,7 @@ export function reviewKinds(d, now = Date.now()) {
     team,
     reading: num(d.read_counted) ?? groups.reduce((n, g) => n + g.items.length, 0),
     core_update: num(d.core_updates_counted) ?? 0,
+    ...extra,
   };
 }
 
@@ -61,7 +63,10 @@ export function inboxTally({ reviews = null, queue = null, peers = 0, offers = 0
   if (rk) for (const k of ['card', 'doc', 'final', 'team', 'reading']) by[k] = rk[k];
   // تحديث الوثيقة المعتمدة: إجمالي xp.reviews حين تحمله (كما يعدّه reviewTally)، وإلا صندوق الخادم
   const core = rk && reviews?.core_updates_counted != null ? rk.core_update : (bk.core_update || 0);
-  by.change = core + (bk.card_reopen || 0) + (bk.final_returned || 0);
+  // طلب تعديل البطاقة: إجمالي xp.reviews منفصلًا حين يحمله (المرحلة 2)، وإلا صندوق الخادم. وقوائم 360 من xp.reviews وحده
+  const reopen = rk && rk.card_reopen != null ? rk.card_reopen : (bk.card_reopen || 0);
+  by.change = core + reopen + (bk.final_returned || 0);
+  by.f360 = rk ? rk.f360 : 0;
   by.peer = peers || 0;
   by.offer = offers || 0;
   by.rate = (rate || 0) + (bk.rubric || 0);
@@ -75,8 +80,10 @@ export function inboxTally({ reviews = null, queue = null, peers = 0, offers = 0
 }
 
 /** شرائح النوع: «الكل» بالإجمالي ثم كل نوع فيه عمل بعدده. المختار يبقى ولو صار صفرًا فلا تختفي شريحة تحت المؤشر */
+// قوائم 360 تُعدّ في الإجمالي والحابس، وقسمها في «مشاركوك» (Advisor360) لا في الصندوق، فلا شريحة لها تفتح صندوقًا فارغًا
+export const INBOX_NO_CHIP = Object.freeze(['f360']);
 export function inboxChips(t, labels, selected = '') {
-  const kinds = INBOX_KINDS.filter((k) => t.by[k] > 0 || k === selected);
+  const kinds = INBOX_KINDS.filter((k) => !INBOX_NO_CHIP.includes(k) && (t.by[k] > 0 || k === selected));
   return [['', `${labels.all} ${t.total}`], ...kinds.map((k) => [k, `${labels.kind[k]} ${t.by[k]}`])];
 }
 
