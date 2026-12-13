@@ -60,27 +60,11 @@ export async function modelDigest(now = Date.now()): Promise<ModelDigestResult> 
   const last = await db.from('audit_log').select('entity_id').eq('action', MODEL_DIGEST_ACTION).eq('entity_id', day).limit(1);
   if (last.error) return { due: true, error: `marker: ${last.error.message || last.error}` };
   if (last.data?.length) { doneDay = day; return { due: false }; }
-  // قبل الترحيل (digested_at) يفشل هنا ولا يرسل شيئًا: لا بريد يتكرر كل ساعة بلا علامة
-  const { data, error } = await listed(db.from('model_submissions')
-    .select('id, participant_id, status, submitted_at, updated_at, reviewed_at, digested_at, participants!inner(id, full_name, organization_id, is_demo), learning_models(key, title_ar)')
-    .in('status', ['submitted', 'reviewed']), 'participants').order('updated_at', { ascending: false }).limit(READ_LIMIT);
-  if (error) return { due: true, error: `submissions: ${error.message || error}` };
-  let rows = (data || []) as any[];
-  // الفصل الختامي بعد اعتماد الوثيقة ملحق مؤرخ لا يُشعَر به المستشار (تصور تعديل الوثيقة، المرحلة 3): يراه في خط الملاحق.
-  // تعذّر قراءة الاعتماد يُبقي السلوك السابق (يدخل الملخص) بدل إسقاط تسليم
-  const closingIds = [...new Set(rows.filter((r) => CLOSING_CHAPTERS.includes(r.learning_models?.key)).map((r) => r.participant_id))];
-  if (closingIds.length) {
-    const caps = await db.from('capstones').select('participant_id, approved_at').eq('status', 'approved').in('participant_id', closingIds);
-    if (!caps.error) rows = withoutAnnexes(rows, Object.fromEntries(((caps.data || []) as any[]).map((c) => [c.participant_id, c.approved_at])));
-  }
-  // مراجع كل مشارك مرة: تعذّر معرفته يترك تسليماته للغد بدل أن تذهب لغير مراجعها
-  // بقراءات معدودة للجميع (advisorsOf) بدل قراءات لكل مشارك؛ من غاب عن الخريطة تعذّر تحديده
-  const people = new Map<string, any>();
-  for (const r of rows) if (!people.has(r.participant_id)) people.set(r.participant_id, { ...r.participants, id: r.participant_id });
-  let reviewers = new Map<string, any>();
-  try { reviewers = await advisorsOf([...people.values()]); } catch (e) { console.error('model digest reviewers:', e); }
-  let skipped = [...people.keys()].filter((pid) => !reviewers.has(pid)).length;
-  const groups = digestGroups(rows, reviewers);
+  const rd = await readingGroups();
+  if ('error' in rd) return { due: true, error: rd.error };
+  // البريد اليومي الواحد مفعّل (CONFIG.expertDaily): مجموعات الخبراء له (expertDaily يعلّمها)، ويبقى هنا فريق البرنامج وحده
+  const groups = CONFIG.expertDaily ? rd.groups.filter((g) => g.kind === 'team') : rd.groups;
+  let skipped = rd.skipped;
   let sent = 0, marked = 0;
   const stamp = new Date(now).toISOString();
   // تفضيل الملخص لمن فُعّل له طابور القرار (المرحلة ب): يومي، أو أسبوعي ينتظر يومه بما تجمّع، أو مطفأ يُعلَّم ما فيه فلا
@@ -110,6 +94,31 @@ export async function modelDigest(now = Date.now()): Promise<ModelDigestResult> 
   await audit('system', 'model-digest', MODEL_DIGEST_ACTION, 'model_submissions', day, null, { sent, marked, skipped, groups: groups.length, ...(held ? { held } : {}), ...(off ? { off } : {}) })
     .catch((e) => console.error('model digest marker:', e));
   return { due: true, sent, marked, skipped };
+}
+
+// ما سُلّم ولم يُذكر بعد (digested_at فارغ) مجمّعًا بالمراجع: مصدر واحد لملخص النماذج القديم وقسم «للقراءة» في البريد اليومي الواحد
+export async function readingGroups(): Promise<{ groups: Group[]; skipped: number } | { error: string }> {
+  // قبل الترحيل (digested_at) يفشل هنا ولا يرسل شيئًا: لا بريد يتكرر كل ساعة بلا علامة
+  const { data, error } = await listed(db.from('model_submissions')
+    .select('id, participant_id, status, submitted_at, updated_at, reviewed_at, digested_at, participants!inner(id, full_name, organization_id, is_demo), learning_models(key, title_ar)')
+    .in('status', ['submitted', 'reviewed']), 'participants').order('updated_at', { ascending: false }).limit(READ_LIMIT);
+  if (error) return { error: `submissions: ${error.message || error}` };
+  let rows = (data || []) as any[];
+  // الفصل الختامي بعد اعتماد الوثيقة ملحق مؤرخ لا يُشعَر به المستشار (تصور تعديل الوثيقة، المرحلة 3): يراه في خط الملاحق.
+  // تعذّر قراءة الاعتماد يُبقي السلوك السابق (يدخل الملخص) بدل إسقاط تسليم
+  const closingIds = [...new Set(rows.filter((r) => CLOSING_CHAPTERS.includes(r.learning_models?.key)).map((r) => r.participant_id))];
+  if (closingIds.length) {
+    const caps = await db.from('capstones').select('participant_id, approved_at').eq('status', 'approved').in('participant_id', closingIds);
+    if (!caps.error) rows = withoutAnnexes(rows, Object.fromEntries(((caps.data || []) as any[]).map((c) => [c.participant_id, c.approved_at])));
+  }
+  // مراجع كل مشارك مرة: تعذّر معرفته يترك تسليماته للغد بدل أن تذهب لغير مراجعها
+  // بقراءات معدودة للجميع (advisorsOf) بدل قراءات لكل مشارك؛ من غاب عن الخريطة تعذّر تحديده
+  const people = new Map<string, any>();
+  for (const r of rows) if (!people.has(r.participant_id)) people.set(r.participant_id, { ...r.participants, id: r.participant_id });
+  let reviewers = new Map<string, any>();
+  try { reviewers = await advisorsOf([...people.values()]); } catch (e) { console.error('model digest reviewers:', e); }
+  const skipped = [...people.keys()].filter((pid) => !reviewers.has(pid)).length;
+  return { groups: digestGroups(rows, reviewers), skipped };
 }
 
 // تسليم بطاقة المبادرة: يُبلَّغ مراجعها فورًا لأنها تحبس المشارك (المستشار، وبلاه فريق البرنامج). غيرها ينتظر الملخص اليومي
@@ -242,6 +251,8 @@ export function fallbackDigestMail(name: string, n: number, m: number, cards: nu
 }
 
 export async function fallbackDigest(now = Date.now()): Promise<ModelDigestResult> {
+  // البريد اليومي الواحد يحمل «من تحت إشرافك» في قسم «للعلم» (expert-daily.ts)، فلا بريد ثانٍ
+  if (CONFIG.expertDaily) return { due: false };
   const day = riyadhDay(now);
   if (fbDoneDay === day || riyadhHour(now) < MODEL_DIGEST_HOUR) return { due: false };
   const last = await db.from('audit_log').select('entity_id').eq('action', FALLBACK_DIGEST_ACTION).eq('entity_id', day).limit(1);

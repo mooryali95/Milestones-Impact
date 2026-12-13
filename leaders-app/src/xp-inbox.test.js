@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { expertQueue } from '../../supabase/functions/leaders-api/peer.js';
 import { XP_INBOX_AR, XP_TODAY_AR } from '../../supabase/functions/leaders-api/labels.js';
-import { DECISION_KINDS, INBOX_FROM_QUEUE, INBOX_KINDS, inboxChips, inboxKeys, inboxShows, inboxTally, panelCount, queueExtras, reviewKinds, reviewParts } from './xp-inbox.js';
+import { DECISION_KINDS, INBOX_FROM_QUEUE, INBOX_KINDS, INBOX_NO_CHIP, inboxChips, inboxKeys, inboxShows, inboxTally, panelCount, queueExtras, reviewKinds, reviewParts } from './xp-inbox.js';
 import { reviewTally, todayLine } from './xp-today.js';
 
 const NOW = Date.parse('2026-12-13T09:00:00Z');
@@ -49,7 +49,7 @@ describe('مصدر واحد لكل نوع', () => {
     expect(inboxKeys([{ inbox: 'change', key: 'card_reopen', participant_id: 'a' }, { inbox: 'change', key: 'card_reopen', participant_id: 'a' }])).toEqual(['change:card_reopen:a']);
   });
   it('أعداد «راجع» من إجماليات الخادم لا من المحمّل، والفريق بقرارك من to_decide', () => {
-    expect(reviewKinds(reviews, NOW)).toEqual({ card: 30, doc: 4, final: 1, team: 1, reading: 7, core_update: 1 });
+    expect(reviewKinds(reviews, NOW)).toEqual({ card: 30, doc: 4, final: 1, team: 1, reading: 7, core_update: 1, card_reopen: null, f360: 0 });
     expect(reviewKinds({ success: false })).toBeNull();
   });
 });
@@ -57,7 +57,7 @@ describe('مصدر واحد لكل نوع', () => {
 describe('العدّ الواحد: الرأس = «يومك» = «الكل» = مجموع الشرائح', () => {
   const t = inboxTally({ reviews, queue, peers: 1, offers: 1, rate: 2, second: 2, panel: 3, late: reviewTally(reviews, {}, NOW).late, now: NOW });
   it('كل نوع بعدده، وطلبات التعديل بلا تكرار تحديث الوثيقة بين المصدرين', () => {
-    expect(t.by).toEqual({ card: 30, doc: 4, final: 1, team: 1, change: 2, second: 2, panel: 3, peer: 1, offer: 1, rate: 3, reading: 7 });
+    expect(t.by).toEqual({ card: 30, doc: 4, final: 1, team: 1, change: 2, f360: 0, second: 2, panel: 3, peer: 1, offer: 1, rate: 3, reading: 7 });
     expect(t.total).toBe(30 + 4 + 1 + 1 + 2 + 2 + 3 + 1 + 1 + 3);
     expect(t.decisionsOnly).toBe(false);
     expect(t.late).toBe(3);
@@ -71,7 +71,7 @@ describe('العدّ الواحد: الرأس = «يومك» = «الكل» = م
   it('الشرائح: «الكل» بالإجمالي ثم الأنواع غير الفارغة بترتيبها، والمختار يبقى ولو صار صفرًا', () => {
     const chips = inboxChips(t, XP_INBOX_AR);
     expect(chips[0]).toEqual(['', `الكل ${t.total}`]);
-    expect(chips.map(([k]) => k)).toEqual(['', ...INBOX_KINDS]);
+    expect(chips.map(([k]) => k)).toEqual(['', ...INBOX_KINDS.filter((k) => !INBOX_NO_CHIP.includes(k))]);
     const empty = inboxTally({ reviews: { success: true, advisor: true, items: [] }, queue: null });
     expect(inboxChips(empty, XP_INBOX_AR, 'peer').map(([k]) => k)).toEqual(['', 'peer']);
   });
@@ -118,7 +118,7 @@ describe('شرائح «راجع» تصفّي نوعها وحده', () => {
     for (const k of ['card', 'doc', 'final']) expect(reviewParts(k)).toEqual({ queue: true, team: false, teamDecideOnly: false, reading: false });
   });
   it('كل نوع في قسم واحد: لا شريحة تعرض نوعًا في قسمين', () => {
-    for (const k of INBOX_KINDS) {
+    for (const k of INBOX_KINDS.filter((x) => !INBOX_NO_CHIP.includes(x))) {
       const parts = ['reviews', 'change', 'second', 'panel', 'peer', 'offer', 'rate'].filter((p) => inboxShows(k, p));
       // rate يجمع التقديرات وتقييم المعيار تحت شريحته، وكلاهما من مصدر مختلف
       expect(parts.length, k).toBe(1);

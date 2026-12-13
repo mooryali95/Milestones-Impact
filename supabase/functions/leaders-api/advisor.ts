@@ -15,6 +15,7 @@ import { isCounted, listed } from './counting.ts';
 import { isGateModel, READ_CAP } from './model-review.js';
 import { lateCutoff, mergeQueuePage, QUEUE_SLA, queueOrder, XP_QUEUE_FETCH, XP_QUEUE_MAX_OFFSET } from './queue-order.js';
 import { CHARTER_KEY } from './capstone.js';
+import { kindTotals } from './expert-counts.js';
 
 type Body = Record<string, any>;
 
@@ -255,7 +256,7 @@ export async function reviews(e: any, b: Body = {}) {
   // عضو فريق بلا مشاركين يقرّر لهم: «للاطلاع» وحده
   if (!ids.length) {
     const [t, cu] = await Promise.all([toReadCount(e, []), coreUpdatesFor(e, [])]);
-    return { success: true, items: [], advisor: false, ...t, core_updates_counted: cu.counted, core_updates_late_counted: cu.late };
+    return { success: true, items: [], advisor: false, ...t, core_updates_counted: cu.counted, core_updates_late_counted: cu.late, card_reopens_counted: cu.reopen_counted, card_reopens_late_counted: cu.reopen_late, f360_counted: 0, f360_late_counted: 0 };
   }
   const order = queueOrder(b?.order);
   const offset = intIn(b?.offset, 0, XP_QUEUE_MAX_OFFSET, 0);
@@ -264,6 +265,7 @@ export async function reviews(e: any, b: Body = {}) {
   // للاطلاع وللقرار بالتوازي مع قراءات الطابور، لا بعدها (لا يرمي: تعذّره null)
   const team = queueOnly ? null : toReadCount(e, ids);
   const coreUpd = queueOnly ? null : coreUpdatesFor(e, ids);
+  const f360Upd = queueOnly ? null : f360For(ids);
   const busy = () => new Fail(REVIEWS_BUSY, 503, 'busy');
   const now = Date.now();
   // معرّفات نموذج البطاقة، ووسم الاختبار لمشاركيه (isCounted، C4)، والمشرف العام، معًا
@@ -295,8 +297,10 @@ export async function reviews(e: any, b: Body = {}) {
   const read = q.read.map(tag);
   const { to_read, to_decide, team_items, team_finals, team_error } = await team!;
   const cu = await coreUpd!;
+  const f3 = await f360Upd!;
   return { success: true, advisor: true, supervisor, items: [...read, ...gates, ...q.recent], capstones: docs, to_read, to_decide, team_items, team_finals, ...(team_error ? { team_error } : {}),
-    ...queue, core_updates_counted: cu.counted, core_updates_late_counted: cu.late, read_total: q.readTotal, read_shown: read.length, read_counted: q.readCounted,
+    ...queue, core_updates_counted: cu.counted, core_updates_late_counted: cu.late, card_reopens_counted: cu.reopen_counted, card_reopens_late_counted: cu.reopen_late,
+    f360_counted: f3.counted, f360_late_counted: f3.late, read_total: q.readTotal, read_shown: read.length, read_counted: q.readCounted,
     // الأسماء القديمة لمستهلكيها (البطاقات وما للقراءة معًا)، من الأعداد نفسها
     pending_total: q.gate.total + q.readTotal, pending_shown: gates.length + read.length, pending_counted: q.gate.counted + q.readCounted };
 }
@@ -304,21 +308,34 @@ export async function reviews(e: any, b: Body = {}) {
 // تحديثات الوثائق المعتمدة المرسلة للقرار («اقترح تحديثًا») بنطاق من يقرّرها: مشاركوه ومن يقرّر لهم في فريق (teamScope.decide)،
 // النطاق نفسه الذي يبني منه الصندوق بندها (file.ts capScope). تدخل أعداد «يومك» فلا يقول «أنجزت كل شيء» و«ينتظرني» فيه قرار.
 // بلا الاختبار (isCounted)، والمتأخر بمهلة الوثيقة نفسها (QUEUE_SLA.doc). تعذّرها صفر لا يحجب القائمة (المرحلة أ من إعادة الفتح)
-export async function coreUpdatesFor(e: any, own: string[], now = Date.now()): Promise<{ counted: number; late: number }> {
+export async function coreUpdatesFor(e: any, own: string[], now = Date.now()): Promise<{ counted: number; late: number; reopen_counted: number; reopen_late: number }> {
   try {
     const { decide } = await teamScope(e, own);
     const scope = [...new Set([...own, ...decide])];
-    if (!scope.length) return { counted: 0, late: 0 };
+    if (!scope.length) return { counted: 0, late: 0, reopen_counted: 0, reopen_late: 0 };
     const rows: any[] = await allFor(scope, () => db.from('capstones').select('participant_id, pending_update, participants(is_test, is_demo)').eq('status', 'approved').not('pending_update', 'is', null).order('participant_id'));
-    const sent = rows.filter((r) => r.pending_update?.sent_at && isCounted(r.participants || {}));
-    const cut = Date.parse(lateCutoff(QUEUE_SLA.doc, now));
-    // وطلبات تعديل البطاقة المعتمدة المعلّقة (المرحلة ب) بالنطاق نفسه وبمهلة البطاقة: البند نفسه في «ينتظرني». قبل الترحيل لا جدول فصفر
+    const sent = rows.filter((r) => r.pending_update?.sent_at).map((r) => ({ at: r.pending_update.sent_at, participants: r.participants }));
+    // وطلبات تعديل البطاقة المعتمدة المعلّقة (المرحلة ب) بالنطاق نفسه وبمهلة البطاقة: البند نفسه في «ينتظرني». قبل الترحيل لا جدول فصفر.
+    // إجماليها منفصل عن التحديث (card_reopens_counted ومتأخرها)، فيدخل الرأس بمهلته كما في نظرة المشرف (المرحلة 2، الفرق الثالث)
     const reo: any[] = await allFor(scope, () => db.from('card_reopen_requests').select('participant_id, created_at, participants(is_test, is_demo)').eq('status', 'pending').order('participant_id')).catch(() => []);
-    const reoC = reo.filter((r) => isCounted(r.participants || {}));
-    const cutGate = Date.parse(lateCutoff(QUEUE_SLA.gate as number, now));
-    return { counted: sent.length + reoC.length, late: sent.filter((r) => Date.parse(r.pending_update.sent_at) <= cut).length + reoC.filter((r) => Date.parse(r.created_at) <= cutGate).length };
+    const cu = kindTotals('core_update', sent, now);
+    const ro = kindTotals('card_reopen', reo.map((r) => ({ at: r.created_at, participants: r.participants })), now);
+    return { counted: cu.counted, late: cu.late, reopen_counted: ro.counted, reopen_late: ro.late };
   } catch (err) {
     console.error('core updates count:', (err as Error)?.message || err);
+    return { counted: 0, late: 0, reopen_counted: 0, reopen_late: 0 };
+  }
+}
+
+// قوائم مقيّمي 360 بانتظار اعتماد المستشار في نطاقه (مشاركوه)، بمهلتها من COUNT_KINDS: النطاق والحالة نفساهما في نظرة المشرف
+// (supervisor.ts collect)، فيحبس الرأس ما تحبسه النظرة (المرحلة 2، الفرق الأول). تعذّرها صفر لا يحجب القائمة
+export async function f360For(own: string[], now = Date.now()): Promise<{ counted: number; late: number }> {
+  if (!own.length) return { counted: 0, late: 0 };
+  try {
+    const rows: any[] = await allFor(own, () => db.from('feedback_cycles').select('participant_id, submitted_at, participants(is_test, is_demo)').eq('status', 'approval').order('participant_id'));
+    return kindTotals('f360', rows.map((r) => ({ at: r.submitted_at, participants: r.participants })), now);
+  } catch (err) {
+    console.error('f360 count:', (err as Error)?.message || err);
     return { counted: 0, late: 0 };
   }
 }
