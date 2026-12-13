@@ -14,15 +14,16 @@ import { drafts, useUnsavedGuard } from '../unsaved.js';
 import { createAutosave, restoreBackup } from '../autosave.js';
 import { canStart, GUIDANCE_AR, GUIDANCE_PREFS, guidanceView, guideFor, nearExample, readGuidancePref, starterFor, takeWhyOnce, untouchedStarters, writeGuidancePref } from '../guide.js';
 import AskExpert from './AskExpert.jsx';
+import { askContext, openConsult, useConsultReady } from '../consult.js';
 import { FieldAsk, GateLine } from './Assistant.jsx';
 import { fieldFilled, isEmail, latinDigits, POINTS, RANKS, viewTable } from '../../../supabase/functions/leaders-api/logic.js';
 import { columnKind, fieldKind, reasonOf, REASONS } from '../../../supabase/functions/leaders-api/doc-quality.js';
-import { APPROVAL_POINTS, cardReadLineAr, cardSubmittedLineAr, dateAr, SCOPE_TITLES, weekAnchorAr } from '../../../supabase/functions/leaders-api/capstone.js';
+import { APPROVAL_POINTS, cardReadLineAr, cardSubmittedLineAr, dateAr, SCOPE_TITLES } from '../../../supabase/functions/leaders-api/capstone.js';
 import { DIMENSIONS, levelOf } from '../labels.js';
 import { Annotated } from '../Term.jsx';
 import { DEP_AR, DEP_TYPES, depAr, formatDeps, parseDeps } from '../../../supabase/functions/leaders-api/schedule.js';
 import logoDark from '../milestone-impact.svg';
-import { CHAPTER_STATUS_AR, chapterLockedAr, DOC_TERMS_AR, doerAr, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { CHAPTER_STATUS_AR, chapterLockedAr, CONSULT_TEXT, DOC_TERMS_AR, doerAr, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { isGateModel } from '../../../supabase/functions/leaders-api/model-review.js';
 import { hintForType } from '../../../supabase/functions/leaders-api/initiative-type.js';
 import { pastDueFields } from '../../../supabase/functions/leaders-api/learning-agreement.js';
@@ -30,6 +31,8 @@ import { preSubmitHints } from '../presubmit.js';
 import { finishAr } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import ChapterChecks from './ChapterChecks.jsx';
 import { errorItems, isDestructive, saveStateOf, UNDO_MS } from '../form-ux.js';
+import { CARD_NAME_MAX, cardProblems, cardWeekDatesAr, isSendRequired, sameAnswers, sponsorHint } from '../../../supabase/functions/leaders-api/card-checks.js';
+import { CARD_CHECKS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import EcoTopic from '../EcoTopic.jsx';
 
 // «بوابتان، والباقي ملاحظات» (قرار المالك 2026-11-23): التسليم يُحتسب فورًا، والبطاقة وحدها تنتظر الاعتماد.
@@ -252,7 +255,8 @@ function WhenInput({ id, value, locked, onChange, label = undefined, compact = f
             <label>الأسبوع <input id={id} className="input" inputMode="numeric" disabled={locked} value={from} aria-label={label ? `${label}: الأسبوع` : 'الأسبوع'} aria-describedby={describedBy} onChange={(e) => { const n = latinDigits(e.target.value).replace(/\D/g, ''); setFrom(n); writeWeek(n, to); }} /></label>
             <label>إلى <input className="input" inputMode="numeric" disabled={locked} value={to} aria-label={label ? `${label}: حتى الأسبوع (اختياري)` : 'حتى الأسبوع (اختياري)'} aria-describedby={describedBy} onChange={(e) => { const n = latinDigits(e.target.value).replace(/\D/g, ''); setTo(n); writeWeek(from, n); }} /></label>
           </span>}
-      {mode === 'week' && wk && weekAnchorAr(v, anchor) && <small className="muted" data-testid="week-anchor">يبدأ {weekAnchorAr(v, anchor)}</small>}
+      {/* التاريخ الحقيقي بجانب الأسبوع من بداية الدفعة، بمداه كاملًا (N8، card-checks.js) */}
+      {mode === 'week' && wk && cardWeekDatesAr(v, anchor) && <small className="muted" data-testid="week-anchor">{cardWeekDatesAr(v, anchor)}</small>}
       {legacy && <small className="muted">المكتوب سابقًا: «{value}». يبقى كما هو حتى تختار تاريخًا أو أسبوعًا.</small>}
     </div>
   );
@@ -441,6 +445,10 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   }, [saveErr, savedAt]);
   const answersRef = useRef({});
   const baseRef = useRef(null);
+  const returnedRef = useRef(null);
+  // N9: تأكيد إعادة إرسال البطاقة المعادة بلا تعديل، وأخطاء البطاقة من الخادم (card_invalid)
+  const [resend, setResend] = useState(false);
+  const [serverCard, setServerCard] = useState(null);
   const autoRef = useRef(false);
   const submittingRef = useRef(false);
   const backupKey = owner ? `model:${owner}:${id}` : null;
@@ -454,17 +462,19 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   }));
   const [attempt, setAttempt] = useState(0);
   const [asking, setAsking] = useState(false);
+  // م2: «اسأل عن هذا» يفتح المدخل الواحد «استشارة» بسياق الفصل، وبدونه يبقى «عندي سؤال هنا» مضمّنًا كما كان
+  const consultOn = useConsultReady();
   // تلميحات ما قبل التسليم: تُعرض مرة، و«سلّم على أي حال» يمضي. لا تمنع التسليم أبدًا
   const [hints, setHints] = useState(null);
   // كل رد جديد على الإنهاء يُرى: يُمرَّر إليه فوق شريط الحفظ الثابت ويأخذ التركيز فيُقرأ لقارئ الشاشة أيضًا
   const replyRef = useRef(null);
   useEffect(() => {
-    if (!hints && !msg) return;
+    if (!hints && !msg && !resend) return;
     const el = replyRef.current;
     if (!el) return;
     el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
     el.focus?.({ preventScroll: true });
-  }, [hints, msg]);
+  }, [hints, msg, resend]);
   // فشل الحفظ (التلقائي أو اليدوي) يُقال ولا يُسكت عنه، وبجانبه «أعد المحاولة» (saveErr أعلاه)
   // بعد محاولة الإنهاء تُعلَّم الحقول المطلوبة الناقصة (aria-invalid)
   const [tried, setTried] = useState(false);
@@ -514,6 +524,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
       modelIdRef.current = r.model?.id || null;
       setD(r);
       const loaded = r.submission?.answers || {};
+      // N9: البطاقة المعادة كما أُعيدت، يُقارن بها قبل الإرسال (والتعديل المتراجع عنه يُعد بلا تغيير)
+      returnedRef.current = r.submission?.unchanged_since_return ? loaded : null;
       answersRef.current = loaded; setAnswers(loaded);
       saver.reset(loaded, r.submission?.updated_at ? new Date(r.submission.updated_at) : null);
       baseRef.current = r.submission?.updated_at || null;
@@ -591,9 +603,14 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   const readByExpert = living && s?.status === 'reviewed' && !s.feedback_ar;
   // الناقص بحكم filledOf نفسه الذي يحسب «الحقول المطلوبة» ويُفعّل الإنهاء
   const missing = errorItems(req, answers, (f, v) => filledOf(f, v, initiative, d.objective));
+  // فحوص البطاقة عند الإرسال للاعتماد (N5 إلى N7): المصدر نفسه الذي يحكم به الخادم (card-checks.js)، والمسودة لا تُفحص
+  const cardErrs = gate && !locked ? (serverCard || cardProblems(m.fields, answers, { cohortStart: d.cohort_start })) : [];
   const save = async (submit, anyway = false) => {
     if (submit) setTried(true);
-    if (submit && missing.length) { setHints(null); setSumTry((n) => n + 1); return; }
+    if (submit && (missing.length || cardErrs.length)) { setHints(null); setResend(false); setSumTry((n) => n + 1); return; }
+    // N9: إعادة إرسال البطاقة المعادة كما هي تنبيه لا منع
+    if (submit && gate && !anyway && s?.status === 'returned' && returnedRef.current && sameAnswers(answersRef.current, returnedRef.current)) { setHints(null); setResend(true); return; }
+    setResend(false);
     if (submit && !anyway) {
       const h = preSubmitHints(m.fields, answers, { initiative });
       if (h.length) { setHints(h); return; }
@@ -609,6 +626,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     if (submit) { try { r = await saver.exclusive(() => call('models.save', { id: m.id, answers: answersRef.current, submit: true })); } finally { submittingRef.current = false; } }
     else r = (await saver.flush({ force: true })) ? { success: true } : (saver.lastError() || { success: false });
     setBusy('');
+    if (!r.success && r.code === 'card_invalid' && Array.isArray(r.problems)) { setServerCard(r.problems); setSumTry((n) => n + 1); return; }
     if (!r.success) return setMsg({ err: r.message || 'تعذّر الحفظ، حاول مرة أخرى' });
     if (r.submission) { baseRef.current = r.submission.updated_at || baseRef.current; setD((x) => ({ ...x, submission: r.submission })); }
     if (submit && living) {
@@ -624,6 +642,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     const prev = answers[k];
     if (!restoring && isDestructive(prev, v)) setUndo({ k, prev, at: Date.now() });
     else if (undo?.k === k) setUndo(null); // تعديل بعد الحذف في الحقل نفسه: التراجع لا يمحو ما كُتب بعده
+    if (serverCard) setServerCard(null); // بعد التعديل يعود الحكم للفحص الحي بالمصدر نفسه
     const next = { ...answersRef.current, [k]: v };
     answersRef.current = next;
     setAnswers(next); saver.edit(next);
@@ -635,7 +654,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     flushSync(() => set(k, prev, true));
     goTo(k);
   };
-  const showSum = sumTry > 0 && missing.length > 0;
+  const showSum = sumTry > 0 && (missing.length > 0 || cardErrs.length > 0);
   const saveState = saveStateOf({ capLocked, locked, saveErr, saving: saving || busy === 'save', dirty, savedAt });
   // ينقل التركيز إلى أول عنصر قابل للكتابة في الحقل (ويفتح طيّته إن كان فيها)
   const goTo = (key) => {
@@ -708,8 +727,9 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           {/* «دليل الاستخدام» بصورة المستوى (guidanceView): «متى تستخدمه» في رأس الورقة والخطوات في الجانب، أو كلها في «المرجع المنهجي» */}
           {showSum && (
             <div className="alert err-summary" role="alert" tabIndex={-1} ref={sumRef} aria-labelledby={`${uid}-es`} data-testid="error-summary">
-              <h3 id={`${uid}-es`}>يوجد ما يحتاج إكمالًا</h3>
-              <ul>{missing.map((f) => <li key={f.key}><a href={`#${uid}-${f.key}-box`} onClick={(e) => { e.preventDefault(); goTo(f.key); }}>{f.label}</a></li>)}</ul>
+              <h3 id={`${uid}-es`}>{missing.length ? 'يوجد ما يحتاج إكمالًا' : CARD_CHECKS_AR.summary}</h3>
+              <ul>{missing.map((f) => <li key={f.key}><a href={`#${uid}-${f.key}-box`} onClick={(e) => { e.preventDefault(); goTo(f.key); }}>{f.label}</a></li>)}
+                {cardErrs.map((x, k) => <li key={`cc${k}`} data-testid="card-check-item"><a href={`#${uid}-${x.key}-box`} onClick={(e) => { e.preventDefault(); goTo(x.key); }}>{m.fields.find((f) => f.key === x.key)?.label || x.key}: {x.text}</a></li>)}</ul>
             </div>
           )}
           {!locked && <GuidanceSwitch pref={pref} onChange={(k) => { setPref(k); setWhy(false); }} />}
@@ -743,14 +763,21 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
             const fid = `${uid}-${f.key}`;
             const single = f.bind === 'initiative' || !['select', 'table'].includes(f.type);
             const err = showSum && !full;
-            const desc = [err && `${fid}-e`, line && `${fid}-d`].filter(Boolean).join(' ') || undefined;
+            // فحوص البطاقة بجانب حقلها بعد محاولة الإرسال، وعدّاد الاسم وتلميح الراعي أثناء الكتابة (N5 إلى N7)
+            const cc = showSum ? cardErrs.filter((x) => x.key === f.key) : [];
+            const sendReq = gate && isSendRequired(f);
+            const nameLen = gate && f.key === 'title' && !f.bind ? [...String(answers[f.key] ?? '').trim()].length : null;
+            const spHint = gate && !locked && f.key === 'sponsor' ? sponsorHint(answers[f.key]) : null;
+            const desc = [err && `${fid}-e`, cc.length && `${fid}-cc`, nameLen != null && `${fid}-n`, spHint && `${fid}-sp`, line && `${fid}-d`].filter(Boolean).join(' ') || undefined;
             return (
               <Fragment key={f.key}>
               {/* عنوان مجموعة يسبق الحقل (group في تعريفه)، مثل «تعمّق إن شئت» قبل الحقول الاختيارية في البطاقة */}
               {f.group && <p className="mf-group">{f.group}</p>}
-              <div className={`mf mf-${f.type}${ok ? ' ok' : ''}${review ? ' review' : ''}${err ? ' err' : ''}`} id={`${fid}-box`} data-field={f.key}>
-                <label id={`${fid}-l`} htmlFor={single ? fid : undefined}><span className="mf-n" aria-hidden="true">{ok ? '✓' : i + 1}</span><span><b><Annotated text={f.label} />{f.required === false && !f.bind && <small className="mf-opt"> (اختياري)</small>}{chapter?.newFields?.includes(f.key) && <span className="chip gold sp-new"> جديد في مستواك</span>}<span className="sr-only">{ok ? '، مكتمل' : review ? '، يُراجع' : '، فارغ'}</span></b>{line && <small id={`${fid}-d`} className="mf-line">{isoLtr(line)}</small>}</span></label>
+              <div className={`mf mf-${f.type}${ok ? ' ok' : ''}${review ? ' review' : ''}${err || cc.length ? ' err' : ''}`} id={`${fid}-box`} data-field={f.key}>
+                <label id={`${fid}-l`} htmlFor={single ? fid : undefined}><span className="mf-n" aria-hidden="true">{ok ? '✓' : i + 1}</span><span><b><Annotated text={f.label} />{f.required === false && !f.bind && (sendReq ? <small className="mf-opt mf-send-req" data-testid="send-required"> ({CARD_CHECKS_AR.sendRequired})</small> : <small className="mf-opt"> (اختياري)</small>)}{chapter?.newFields?.includes(f.key) && <span className="chip gold sp-new"> جديد في مستواك</span>}<span className="sr-only">{ok ? '، مكتمل' : review ? '، يُراجع' : '، فارغ'}</span></b>{line && <small id={`${fid}-d`} className="mf-line">{isoLtr(line)}</small>}</span></label>
                 {err && <p id={`${fid}-e`} className="mf-err" data-testid="field-error"><span className="sr-only">خطأ: </span>أكمل هذا الحقل المطلوب.</p>}
+                {cc.length > 0 && <div id={`${fid}-cc`} className="mf-err" data-testid="card-check-error">{cc.map((x, k) => <p key={k}><span className="sr-only">خطأ: </span>{x.text}</p>)}</div>}
+                {nameLen != null && !locked && <p id={`${fid}-n`} className={`small ${nameLen > CARD_NAME_MAX ? 'mf-err' : 'muted'}`} data-testid="name-counter" aria-live="polite">{CARD_CHECKS_AR.nameCounter(nameLen, CARD_NAME_MAX)}. {CARD_CHECKS_AR.nameExample}</p>}
                 {/* خطة التطوير موصولة بالقياس (المرحلة 5): أضعف جدارتين من قياسه المبدئي اقتراحًا، والنص له */}
                 {!locked && m.key === DEV_PLAN_FIELD.chapter && f.key === DEV_PLAN_FIELD.field && d.dev_hint?.line_ar && <p className="alert info small" data-testid="dev-hint">{d.dev_hint.line_ar}</p>}
                 {/* موضوع مقترح يحمله العضو من منصة أخرى (eco-topic.js): فوق عنوان الميثاق وحده، والكتابة بضغطته */}
@@ -759,10 +786,11 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
                 {/* داخل المبادرة وحدها (AssistantContext): المساعد نفسه بسياق اسم الحقل، والمسودة لا تُرسل */}
                 {!locked && <FieldAsk chapter={m.title_ar} field={f.label} compact={gv.askIcon} />}
                 <Field f={f} modelKey={m.key} level={m.level} id={single ? fid : undefined} labelId={`${fid}-l`} describedBy={desc}
-                  required={f.required !== false} invalid={tried && !full} locked={locked} value={answers[f.key]} onChange={(v) => set(f.key, v)} initiative={initiative} objective={d.objective} sponsor={d.sponsor || null} imp={d.imports?.[f.key]} />
+                  required={f.required !== false} invalid={(tried && !full) || cc.length > 0} locked={locked} value={answers[f.key]} onChange={(v) => set(f.key, v)} initiative={initiative} objective={d.objective} sponsor={d.sponsor || null} imp={d.imports?.[f.key]} />
                 {/* المثال للتعلم لا للنقل: تنبيه لا يمنع، ويراه المستشار في مراجعة الوثيقة أيضًا (example-check.js) */}
                 {!locked && nearExample(m.key, f.key, answers[f.key]) && <p className="alert warn small">هذا قريب جدًا من المثال المحلول. اكتبه من واقع مبادرتك، فالمستشار يرى هذا التنبيه أيضًا.</p>}
                 {/* بريد الراعي اختياري، لكن الناقص منه لا يصله طلب التأييد: يُنبَّه عند الكتابة لا في فحوص الوثيقة لاحقًا */}
+                {spHint && <p id={`${fid}-sp`} className="alert warn small" data-testid="sponsor-hint">{spHint}</p>}
                 {f.key === 'sponsor_email' && String(answers[f.key] || '').trim() && !isEmail(String(answers[f.key]).trim()) && <p className="alert err small" role="alert">هذا البريد غير مكتمل، فلن يصل الراعي طلب التأييد. صحّحه أو اتركه فارغًا.</p>}
               </div>
               </Fragment>
@@ -790,6 +818,14 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
               الحفظ الثابت فيبدو أن «أنهيت» لا يفعل شيئًا (ملاحظة المالك 2026-11-30 على الحساب التجريبي) */}
           <div ref={replyRef} tabIndex={-1} className="ws-reply">
           {msg?.err && <div className="alert err" role="alert">{msg.err}</div>}
+          {resend && (
+            <div className="alert warn small" role="alertdialog" aria-labelledby={`${uid}-rs`} data-testid="resend-unchanged">
+              {s?.feedback_ar && <><b>{CARD_CHECKS_AR.unchangedTitle}</b><p>{s.feedback_ar}</p></>}
+              <p id={`${uid}-rs`}><b>{CARD_CHECKS_AR.unchangedAsk}</b></p>
+              <div className="row"><button type="button" className="btn gold sm" disabled={!!busy} onClick={() => save(true, true)}>{CARD_CHECKS_AR.unchangedSend}</button>
+                <button type="button" className="btn ghost sm" onClick={() => setResend(false)}>{CARD_CHECKS_AR.unchangedBack}</button></div>
+            </div>
+          )}
           {msg?.ok && <div className="alert ok" role="status">{msg.ok}</div>}
           {hints && (
             <div className="alert info small" role="status">
@@ -875,8 +911,14 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           </aside>
         )}
       </div>
-      {/* «لديّ سؤال عن هذا الفصل» في فصول الوثيقة (4د): إلى خبير يعرف الفصل، بدور يناسب نوع الحاجة */}
-      {d.capstone && !locked && (asking
+      {/* «لديّ سؤال عن هذا الفصل» في فصول الوثيقة (4د): إلى خبير يعرف الفصل، بدور يناسب نوع الحاجة. م2: إلى المدخل الواحد بسياق الفصل
+          ونوع الحاجة في طريق الخبير (NeedPicker)، وبدونه نافذة «عندي سؤال هنا» في الصفحة كما كانت */}
+      {d.capstone && !locked && consultOn && (
+        <p className="row"><button type="button" className="btn ghost sm" aria-haspopup="dialog" data-consult-entry="model"
+          onClick={() => openConsult({ context: askContext({ chapterTitle: m.title_ar, dimension: m.dimension, from: 'model' }) })}>{CONSULT_TEXT.entry.ask}</button>
+        <small className="muted">{CONSULT_TEXT.entry.ask_hint}</small></p>
+      )}
+      {d.capstone && !locked && !consultOn && (asking
         ? <AskExpert chapterTitle={m.title_ar} dimension={m.dimension} onClose={() => setAsking(false)} />
         : <p className="row"><button type="button" className="btn ghost sm" onClick={() => setAsking(true)}>لديّ سؤال عن هذا الفصل</button><small className="muted">خبير في هذا الفصل يرد عليك بعد قراءة وثيقتك.</small></p>)}
     </div>

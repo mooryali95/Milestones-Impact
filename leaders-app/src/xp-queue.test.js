@@ -101,7 +101,9 @@ describe('القرار: إخراج محلي بعد النجاح، و«التال
   });
   it('بعد القرار تُفتح البطاقة التالية، ولا يُعاد جلب اللوحة إلا حين يُغلق التدفق', () => {
     expect(src).toContain('if (gate) openFocus(nextGate);');
-    expect(src).toContain('const sync = () => { if (dirty.current) { dirty.current = false; changed(); } };');
+    // المرحلة 3، البند 7: المزامنة تعيد رأس اللوحة وأقسامها الشقيقة، والقسم نفسه يتخطى إعادة قراءة قائمته مرة
+    expect(src).toContain('const sync = () => { if (dirty.current) { dirty.current = false; if (onChanged) { skipRev.current = true; onChanged(); } } };');
+    expect(src).toContain('if (skipRev.current) { skipRev.current = false; return Promise.resolve(); }');
   });
 });
 

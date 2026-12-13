@@ -43,7 +43,9 @@ describe('M4: النماذج تُفتح في الملف', () => {
   });
   it('الفعل مسجّل قراءةً ويتحقق من النطاق ومفتاح asg_models', () => {
     expect(index).toMatch(/'xp\.model-read': \(e, b\) => FL\.modelRead\(e, b\)/);
-    expect(index).toMatch(/'xp\.model-read'\]\)/);
+    expect(index).toMatch(/'xp\.model-read'[,\]]/);
+    // قراءة التسليم الواحد من «راجع» (المرحلة 3) قراءةٌ لا تفرغ ذاكرة الصندوق
+    expect(index).toMatch(/'xp\.review-item'\]\)/);
     const fn = fl.slice(fl.indexOf('export async function modelRead'), fl.indexOf('export async function participantFile'));
     expect(fn).toMatch(/expertScope\(e\)/);
     expect(fn).toMatch(/'asg_models'/);

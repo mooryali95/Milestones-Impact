@@ -10,6 +10,7 @@
 import { HALL_TEAMS, HALL_TEAM_AR } from './hall.js';
 import { finalEditors } from './final.js';
 import { delayOf } from './milestones.js';
+import { isGateModel } from './model-review.js';
 
 export const SUPERVISION_AR = {
   peers_expert: 'الأقران يجيبون ويؤكّد الخبير',
@@ -73,6 +74,23 @@ export function requestStatusFor(answers = [], current = 'open') {
   return live.length ? 'answered' : 'open';
 }
 
+// ما ينتظر الخبير في طلب واحد (ملاحظة الخبير N11): مصدر واحد للعدّاد والقائمة وصندوق «مشاركوك» وشارة الملف.
+// الطلب غير المغلق فيه إجابة حية بانتظار تأكيده، ولو صار الطلب «مؤكَّدًا» بإجابة أخرى: تأكيدها يُحسب لصاحبها
+/** @param {any} request @param {any[]} [answers] */
+export function pendingFor(request, answers = []) {
+  if (!request || request.status === 'closed') return 0;
+  return answers.filter((a) => a.status === 'pending').length;
+}
+/** @param {any} request @param {any[]} [answers] */
+export const awaitingExpert = (request, answers = []) => pendingFor(request, answers) > 0;
+// ما تعرضه قائمة طلبات الأقران للخبير وعدّادها معًا: المفتوح والمجاب، والمؤكَّد الذي بقيت فيه إجابة تنتظره.
+// العدّاد مجموع ما ينتظر في المعروض نفسه، فلا يقول «2 بانتظارك» والقائمة فارغة
+/** @template {{ status: string, pending?: number }} T @param {T[]} [items] @returns {{ shown: T[], pending: number }} */
+export function peerQueueView(items = []) {
+  const shown = items.filter((x) => x.status !== 'closed' && (x.status !== 'confirmed' || (x.pending || 0) > 0));
+  return { shown, pending: shown.reduce((n, x) => n + (x.pending || 0), 0) };
+}
+
 /** اسم المجيب كما يراه الآخرون بحسب سياسة الأسماء */
 export function authorNameFor(answer, name) {
   if (PEER_NAMES === 'always' || answer?.status === 'confirmed' || answer?.status === 'corrected') return name || 'زميل';
@@ -93,7 +111,7 @@ export function peerEvents(answers = []) {
  * المعلم المتأخر دين على المشارك لا إجراء للخبير، فلا يدخل هنا بل في مؤشر «عالق» المنفصل (delayOf في milestones.js، H2)
  * التقييم الختامي المرفوع ينتظر من يعتمده وحده: من أعدّه أو عدّله (finalEditors) أو حُجب صوته (vote_block) يرى
  * «بانتظار اعتماد…» في القسم نفسه، لا سطرًا هنا
- * @param {{ submissions?: any[], milestones?: any[], final?: any, peerAnswers?: any[], sessions?: any[], capstone?: { status?: string | null } | null, viewer?: string | null }} [src] */
+ * @param {{ submissions?: any[], milestones?: any[], final?: any, peerAnswers?: any[], sessions?: any[], capstone?: { status?: string | null } | null, cardReopen?: { created_at?: string } | null, viewer?: string | null }} [src] */
 export function needsFor(src = {}) {
   return queueItemsFor(src).map(({ type: _t, since: _s, ...x }) => x);
 }
@@ -101,17 +119,27 @@ export function needsFor(src = {}) {
 // ── صندوق الخبير الموحد (المرحلة 2، expertQueue) ──
 // أنواع ما ينتظر الخبير، بترتيب عرضها: gate إجراء على تقدم المشارك (معلم منجز بلا معيار، جلسة بلا تقدير)، model تسليم
 // نموذج، capstone وثيقة المبادرة، final_vote التقييم الختامي، peer إجابة زميل، offer عرض خدمة بانتظار رده (ليس لمشارك بعينه)
-export const QUEUE_TYPES = ['capstone', 'gate', 'model', 'final_vote', 'peer', 'offer'];
-export const QUEUE_TYPE_AR = { gate: 'اعتماد وتقييم', model: 'تسليمات', capstone: 'وثيقة المبادرة', final_vote: 'التقييم الختامي', peer: 'إجابات الزملاء', offer: 'عروض خدمة' };
+// card بطاقة المبادرة: قرار يحبس المشارك حتى يُعتمد (تصور لوحة الخبير، المرحلة 3، البند 8)، لا «تسليم بانتظار تقييمك» كبقية النماذج
+export const QUEUE_TYPES = ['capstone', 'card', 'gate', 'model', 'final_vote', 'peer', 'offer'];
+export const QUEUE_TYPE_AR = { card: 'بطاقة المبادرة', gate: 'اعتماد وتقييم', model: 'تسليمات', capstone: 'وثيقة المبادرة', final_vote: 'التقييم الختامي', peer: 'إجابات الزملاء', offer: 'عروض خدمة' };
 
 /** بنود ما ينتظر الخبير في مشارك واحد، مطبوعة بنوعها. needsFor غلاف رقيق عليها، فالسطر والعدد من مصدر واحد
  * @param {{ submissions?: any[], milestones?: any[], final?: any, peerAnswers?: any[], sessions?: any[], capstone?: { status?: string | null } | null, viewer?: string | null }} [src] */
-export function queueItemsFor({ submissions = [], milestones = [], final = null, peerAnswers = [], sessions = [], capstone = null, viewer = null } = {}) {
+export function queueItemsFor({ submissions = [], milestones = [], final = null, peerAnswers = [], sessions = [], capstone = null, cardReopen = null, viewer = null } = {}) {
   const out = [];
   // since: أقدم ما ينتظر في البند (ساعة تسليمه أو إنجازه)، منه عمر الانتظار في لوحة الفرز «ينتظرني»؛ null إن لم يُعرف
   const add = (x, dates) => out.push({ ...x, since: oldestAt(dates) });
+  // تحديث وثيقة معتمدة أُرسل للقرار («اقترح تحديثًا»): القرار بالإبقاء أو القبول في شاشة الوثيقة
+  if (capstone?.status === 'approved' && capstone.pending_update?.sent_at) add({ type: 'capstone', key: 'core_update', n: 1, gate: true, text: 'تحديث وثيقة معتمدة بانتظار قرارك في ملفه' }, [capstone.pending_update.sent_at]);
+  // طلب تعديل البطاقة المعتمدة (طلبات إعادة الفتح، المرحلة ب): قرار لمن يحكم المبادرة، في ملف المشارك
+  if (cardReopen?.created_at) add({ type: 'card', key: 'card_reopen', n: 1, gate: true, text: 'طلب تعديل بطاقة معتمدة بانتظار قرارك في ملفه' }, [cardReopen.created_at]);
   if (capstone?.status === 'submitted') add({ type: 'capstone', key: 'capstone', n: 1, gate: true, text: 'وثيقة المبادرة بانتظار مراجعتك: اعتمدها بالمعيار أو أعدها بملاحظة' }, [capstone.submitted_at]);
-  const subs = submissions.filter((s) => s.status === 'submitted');
+  // البطاقة (gate من isGateModel عند القراءة، أو مفتاح نموذجها) بند قرار مستقل، وما عداها تسليمات للقراءة
+  const pending = submissions.filter((s) => s.status === 'submitted');
+  const isCard = (s) => (s.gate != null ? !!s.gate : isGateModel(s.learning_models?.key));
+  const cards = pending.filter(isCard);
+  if (cards.length) add({ type: 'card', key: 'card', n: cards.length, gate: true, text: 'بطاقة المبادرة بانتظار اعتمادك' }, cards.map((s) => s.submitted_at));
+  const subs = pending.filter((s) => !isCard(s));
   if (subs.length) add({ type: 'model', key: 'submissions', n: subs.length, text: `${subs.length} تسليم بانتظار تقييمك` }, subs.map((s) => s.submitted_at));
   const unrated = milestones.filter((m) => m.done && !Object.keys(m.scores || {}).length);
   if (unrated.length) add({ type: 'gate', key: 'rubric', n: unrated.length, text: `${unrated.length} معلم منجز بلا تقييم بالمعيار` }, unrated.map((m) => m.done_at));
@@ -162,8 +190,12 @@ export function expertQueue({ people = [], offers = [], viewer = null, now = Dat
   idle.sort((a, b) => b.days - a.days);
   const counted = items.filter((x) => !x.is_test);
   const by_type = Object.fromEntries(QUEUE_TYPES.map((t) => [t, counted.filter((x) => x.type === t).reduce((n, x) => n + x.n, 0)]));
+  // by_key: العدّ نفسه بمفتاح البند (الصندوق الواحد في البوابة يأخذ منه ما لا تحمله xp.reviews: طلبات التعديل وتقييم المعيار)
+  /** @type {Record<string, number>} */
+  const by_key = {};
+  for (const x of counted) by_key[x.key] = (by_key[x.key] || 0) + x.n;
   const waiting = new Set(counted.filter((x) => x.participant_id && x.type !== 'offer').map((x) => x.participant_id));
-  return { items, stuck, idle, per, by_type, total: counted.reduce((n, x) => n + x.n, 0), participants_waiting: waiting.size };
+  return { items, stuck, idle, per, by_type, by_key, total: counted.reduce((n, x) => n + x.n, 0), participants_waiting: waiting.size };
 }
 
 /** هل التقييم الختامي المرفوع ينتظر هذا الناظر؟ لا لمن أعدّه أو عدّله، ولا لمن حُجب صوته. بلا ناظر معروف: نعم

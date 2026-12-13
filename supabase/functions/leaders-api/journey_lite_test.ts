@@ -91,3 +91,29 @@ Deno.test('الرحلة الخفيفة للوحة الجهة: النتيجة ن�
   assertEquals([models(full.reads), models(lite.reads)], [2, 1]);
   assert(lite.reads.length < full.reads.length);
 });
+
+// N2 (ملاحظة الخبير 2026-12-12): «مشاركوك» تبني تعريف الرحلة مرة لكل دفعة وتشاركه بين أعضائها (sharedDefinition). التعريف
+// المشترك لا يُعدَّل في رحلة أحدهم (مجمَّد هنا، فأي تعديل يرمي)، ورحلة كل عضو به هي رحلته بتعريفه الخاص بلا فرق
+const deepFreeze = (o: any): any => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
+Deno.test('N2: التعريف المشترك بين أعضاء الدفعة لا يتعدّل، ورحلة كل عضو به كرحلته وحده', async () => {
+  const { rosterPayload } = await import('./participant.ts');
+  const { journeyDefinition } = await import('./programs.ts');
+  const P2 = { ...P, id: 'p2', full_name: 'خالد', profile_completed_at: null };
+  const w = () => { const x: any = world(); x.participants = [P, P2]; return x; };
+  const solo = install(w());
+  let a1: any, a2: any, frozen: any;
+  try {
+    a1 = await rosterPayload(P); a2 = await rosterPayload(P2);
+    frozen = deepFreeze(await journeyDefinition(P));
+  } finally { solo.restore(); }
+  assert(frozen.cohort?.id === 'c1' && frozen.requirements.length > 0, 'التعريف محسوب لدفعة فعلية');
+  const shared = install(w());
+  let b1: any, b2: any;
+  try {
+    const memo = new Map<string, Promise<any>>([['c1', Promise.resolve(frozen)]]);
+    b1 = await rosterPayload(P, memo); b2 = await rosterPayload(P2, memo);
+  } finally { shared.restore(); }
+  assertEquals(b1, a1);
+  assertEquals(b2, a2);
+  assert(JSON.stringify(a1.journey) !== JSON.stringify(a2.journey), 'العضوان مختلفان فعلًا فتصح المقارنة');
+});

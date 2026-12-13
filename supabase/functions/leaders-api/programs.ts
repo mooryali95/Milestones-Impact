@@ -122,8 +122,21 @@ export async function releaseOf(p: { id?: string | null; organization_id?: strin
 
 // تعريف رحلة المشارك: المراحل والمتطلبات كما تسري عليه بعد تخصيص دفعته
 // forCohort: تعريف دفعة بعينها بلا مشارك (خريطة رحلة الدفعة في ملفها، adminCohortJourney)، بالحساب نفسه بعد اختيار الدفعة
-export async function journeyDefinition(p: { id?: string | null; organization_id?: string | null }, forCohort: any = null) {
-  const { cohort, via } = forCohort ? { cohort: forCohort, via: 'cohort' } : await cohortOf(p);
+// تعريف الرحلة مشتركًا في طلب واحد (قائمة «مشاركوك»، ملاحظة الخبير N2): التعريف (البرنامج ونسخته ومراحله وبنوده ومعالمه)
+// واحد لكل أعضاء الدفعة، فيُبنى مرة لكل دفعة في الطلب لا مرة لكل مشارك. دفعة كل مشارك تُقرأ له وحده (cohortOf) كما كانت،
+// وصفة إلحاقه (via) له. الذاكرة تعيش بعمر الطلب (يمررها المستدعي) فلا تتقادم
+export type DefMemo = Map<string, Promise<any>>;
+export async function sharedDefinition(p: { id?: string | null; organization_id?: string | null }, memo: DefMemo) {
+  const resolved = await cohortOf(p);
+  const k = resolved.cohort?.id || '';
+  if (!memo.has(k)) memo.set(k, journeyDefinition(p, null, resolved));
+  const def = await memo.get(k)!;
+  return { ...def, via: resolved.via };
+}
+
+// resolved: دفعة المشارك مقروءة سلفًا (cohortOf)، لقوائم تشارك التعريف بين أعضاء الدفعة الواحدة (sharedDefinition، N2)
+export async function journeyDefinition(p: { id?: string | null; organization_id?: string | null }, forCohort: any = null, resolved: { cohort: any; via: any } | null = null) {
+  const { cohort, via } = resolved ?? (forCohort ? { cohort: forCohort, via: 'cohort' } : await cohortOf(p));
   const programId = cohort?.program_id || await defaultProgramId();
   let version: any = null;
   if (cohort?.program_version_id) {

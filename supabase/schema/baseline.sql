@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261212160000_leaders_platform_promotion
+-- as-of migration: 20261212170000_leaders_card_reopen_requests
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -580,6 +580,27 @@ create table if not exists leaders.capstones (
   constraint capstones_summary_ar_check CHECK (((summary_ar IS NULL) OR (char_length(summary_ar) <= 3000))),
   constraint capstones_pkey PRIMARY KEY (participant_id),
   constraint capstones_sponsor_token_hash_key UNIQUE (sponsor_token_hash)
+);
+
+create table if not exists leaders.card_reopen_requests (
+  id uuid default gen_random_uuid() not null,
+  participant_id uuid not null,
+  submission_id uuid,
+  reason text not null,
+  status text default 'pending'::text not null,
+  created_at timestamp with time zone default now() not null,
+  decided_at timestamp with time zone,
+  decided_by text,
+  decided_as text,
+  decision_note text,
+  snapshot jsonb,
+  constraint card_reopen_requests_check CHECK (((status = 'pending'::text) = (decided_at IS NULL))),
+  constraint card_reopen_requests_decided_as_check CHECK (((decided_as IS NULL) OR (decided_as = ANY (ARRAY['advisor'::text, 'deputy'::text, 'admin'::text, 'participant'::text])))),
+  constraint card_reopen_requests_decision_note_check CHECK (((decision_note IS NULL) OR (char_length(decision_note) <= 2000))),
+  constraint card_reopen_requests_reason_check CHECK (((char_length(btrim(reason)) >= 1) AND (char_length(btrim(reason)) <= 2000))),
+  constraint card_reopen_requests_snapshot_check CHECK (((snapshot IS NULL) OR (jsonb_typeof(snapshot) = 'object'::text))),
+  constraint card_reopen_requests_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'cancelled'::text]))),
+  constraint card_reopen_requests_pkey PRIMARY KEY (id)
 );
 
 create table if not exists leaders.certificate_checks (
@@ -3609,6 +3630,14 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.card_reopen_requests add constraint card_reopen_requests_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.card_reopen_requests add constraint card_reopen_requests_submission_id_fkey FOREIGN KEY (submission_id) REFERENCES leaders.model_submissions(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.certificate_decision_log add constraint certificate_decision_log_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -4552,6 +4581,10 @@ CREATE INDEX IF NOT EXISTS capstones_reviewed_idx ON leaders.capstones USING btr
 
 CREATE INDEX IF NOT EXISTS capstones_status_idx ON leaders.capstones USING btree (status, submitted_at);
 
+CREATE UNIQUE INDEX IF NOT EXISTS card_reopen_requests_one_pending ON leaders.card_reopen_requests USING btree (participant_id) WHERE (status = 'pending'::text);
+
+CREATE INDEX IF NOT EXISTS card_reopen_requests_participant_idx ON leaders.card_reopen_requests USING btree (participant_id, created_at);
+
 CREATE INDEX IF NOT EXISTS certificate_checks_ip_idx ON leaders.certificate_checks USING btree (ip, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS certificate_checks_serial_idx ON leaders.certificate_checks USING btree (serial, created_at DESC);
@@ -5014,6 +5047,8 @@ alter table leaders.capstone_updates enable row level security;
 alter table leaders.capstone_versions enable row level security;
 
 alter table leaders.capstones enable row level security;
+
+alter table leaders.card_reopen_requests enable row level security;
 
 alter table leaders.certificate_checks enable row level security;
 
@@ -5721,6 +5756,25 @@ begin
      or new.closed_by is distinct from old.closed_by
      or (new.close_version_id is distinct from old.close_version_id and new.close_version_id is not null)) then
     raise exception 'capstone_change_requests: الطلب المغلق لا يُعاد فتحه' using errcode = '55000';
+  end if;
+  return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.card_reopen_requests_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'leaders', 'pg_temp'
+AS $function$
+begin
+  if new.reason is distinct from old.reason or new.created_at is distinct from old.created_at
+     or (new.submission_id is distinct from old.submission_id and new.submission_id is not null) then
+    raise exception 'card_reopen_requests: الطلب لا يُعدَّل بعد إنشائه' using errcode = '55000';
+  end if;
+  if old.status <> 'pending' and (new.status is distinct from old.status or new.decided_at is distinct from old.decided_at
+     or new.decided_by is distinct from old.decided_by or new.decided_as is distinct from old.decided_as
+     or new.decision_note is distinct from old.decision_note or new.snapshot is distinct from old.snapshot) then
+    raise exception 'card_reopen_requests: الطلب المقرَّر لا يُعاد فتحه' using errcode = '55000';
   end if;
   return new;
 end $function$
@@ -8826,6 +8880,8 @@ CREATE OR REPLACE TRIGGER capstone_assessments_panel_append_only BEFORE DELETE O
 
 CREATE OR REPLACE TRIGGER capstone_change_requests_guard BEFORE UPDATE ON leaders.capstone_change_requests FOR EACH ROW EXECUTE FUNCTION leaders.capstone_change_requests_guard();
 
+CREATE OR REPLACE TRIGGER card_reopen_requests_guard BEFORE UPDATE ON leaders.card_reopen_requests FOR EACH ROW EXECUTE FUNCTION leaders.card_reopen_requests_guard();
+
 CREATE OR REPLACE TRIGGER certificate_decision_log_append_only BEFORE UPDATE ON leaders.certificate_decision_log FOR EACH ROW EXECUTE FUNCTION leaders.certificate_decision_log_append_only();
 
 CREATE OR REPLACE TRIGGER cohort_release_pinned BEFORE UPDATE OF content_release ON leaders.cohorts FOR EACH ROW EXECUTE FUNCTION leaders.cohort_release_pinned();
@@ -8998,6 +9054,9 @@ grant execute on function leaders.capstone_assessments_panel_guard() to public, 
 
 revoke all on function leaders.capstone_change_requests_guard() from public, anon, authenticated, service_role;
 grant execute on function leaders.capstone_change_requests_guard() to public, anon, authenticated, service_role;
+
+revoke all on function leaders.card_reopen_requests_guard() from public, anon, authenticated, service_role;
+grant execute on function leaders.card_reopen_requests_guard() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.certificate_decision_log_append_only() from public, anon, authenticated, service_role;
 grant execute on function leaders.certificate_decision_log_append_only() to public, anon, authenticated, service_role;
@@ -9454,6 +9513,9 @@ grant select, insert, update, delete, truncate, references, trigger on table lea
 
 revoke all on table leaders.capstones from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.capstones to service_role;
+
+revoke all on table leaders.card_reopen_requests from public, anon, authenticated, service_role;
+grant select, insert, update, delete on table leaders.card_reopen_requests to service_role;
 
 revoke all on table leaders.certificate_checks from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.certificate_checks to service_role;

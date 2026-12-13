@@ -9,6 +9,8 @@ import { call } from '../api.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { drafts, useUnsavedGuard } from '../unsaved.js';
 import ChooseExpert from './ChooseExpert.jsx';
+import { openConsult, trackingContext, useConsultReady } from '../consult.js';
+import { CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import { CHECKPOINT_STATUS_AR } from '../../../supabase/functions/leaders-api/tracking.js';
 import { PRACTICE_AR, PRACTICE_MAX } from '../../../supabase/functions/leaders-api/doc-loop.js';
 import { DEMO_FOR_SHOW_AR, DEMO_TRACKING_NOTE_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
@@ -37,6 +39,7 @@ export default function Tracking({ owner = '' }) {
   const [msg, setMsg] = useState(null);
   // النموذج مغلق، أو مفتوح لتحديث الشهر («update») أو لمراجعة الأثر («checkpoint»)
   const [open, setOpen] = useState('');
+  const consultOn = useConsultReady();
   const apply = (r) => { setD(r); if (r.success) setV(draftFrom(r.tracking, r.current)); };
   const key = `tracking:${owner}`;
   useEffect(() => {
@@ -176,8 +179,14 @@ export default function Tracking({ owner = '' }) {
           ))}</ul>
         </details>
       )}
-      {/* ما يحتاجه القائد في تحديثه يصير طلب استشارة بنقرة، لا ملاحظة تُقرأ فقط */}
-      <ChooseExpert context="tracking" title={d.current?.support ? 'اطلب خبيرًا لما تحتاجه' : 'استشارة أثناء التنفيذ'} note={d.current?.support || ''} />
+      {/* ما يحتاجه القائد في تحديثه يصير طلب استشارة بنقرة، لا ملاحظة تُقرأ فقط. م2: سطر يفتح المدخل الواحد «استشارة» بسياق
+          المتابعة (ما كتب أنه يحتاجه أول طلبه، وحالة طلباته في «متابعاتك» هناك)، وبدونه طلب الخبير مضمّنًا كما كان */}
+      {consultOn ? (
+        <div className="cs-entry" data-consult-entry="tracking">
+          <p className="small">{d.current?.support ? <><b>{CONSULT_TEXT.entry.support}:</b> {d.current.support}</> : CONSULT_TEXT.entry.tracking}</p>
+          <button type="button" className="btn ghost sm" aria-haspopup="dialog" onClick={() => openConsult({ context: trackingContext(d.current?.support) })}>{CONSULT_TEXT.entry.button}</button>
+        </div>
+      ) : <ChooseExpert context="tracking" title={d.current?.support ? 'اطلب خبيرًا لما تحتاجه' : 'استشارة أثناء التنفيذ'} note={d.current?.support || ''} />}
     </section>
   );
 }

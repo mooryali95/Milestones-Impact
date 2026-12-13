@@ -31,18 +31,19 @@ import { CHANGE_REQUEST_AR, chapterOpen } from './capstone-change-request.js';
 import { beginnerTitle, bindAnswers, cardGate, charterBinds, CHARTER_KEY, CLOSING_AFTER, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, rubricMinLevel, trackProject } from './capstone.js';
 import { cardOnJourney, trackManifest, withBridges } from './track-manifest.js';
 import { qualityBlockers, implausibleDateFields } from './submit-quality.js';
+import { cardProblems } from './card-checks.js';
 import { trackHistory, unseenNew } from './track-history.ts';
 import { profileFor } from './profiles.ts';
 import { evidenceFor, participantItem } from './activities.ts';
 import { capstoneStage, stageCtxOf } from './capstone-stage.js';
 import { docLineAr } from './doc-summary.js';
 import { INITIATIVE_TYPE_FIELD, initiativeTypeField } from './initiative-type.js';
-import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, contentLevelsFor, groupOf, programEndOf, journeyDefinition, releaseOf, requirementFor } from './programs.ts';
+import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, contentLevelsFor, groupOf, programEndOf, journeyDefinition, releaseOf, requirementFor, sharedDefinition, type DefMemo } from './programs.ts';
 import { brandOrgId } from './demo-cohort.ts';
 import { focusOf, focusStages, focusView } from './focus.js';
 import { continuousEvents as katonEvents } from './katon.ts';
 import { ORG_SHARE_CONSENT_REQUIRED } from './org-share.js';
-import { CONTACT_EMAIL, consentState, POLICY_VERSION, UNEXPECTED_ERROR } from './labels.js';
+import { CARD_CHECKS_AR, CONTACT_EMAIL, consentState, POLICY_VERSION, UNEXPECTED_ERROR } from './labels.js';
 import { GOOGLE_CLIENT_ID } from '../_shared/sites.js';
 import { verifyGoogleToken } from './google.ts';
 import { rolesOf } from './doors.ts';
@@ -631,10 +632,11 @@ async function continuousFor(participantId: string, milestones: any[], programId
 // فيُتركان (نحو عشرة استعلامات لكل مشارك) والرحلة والتقدم والمعالم كما هي بلا فرق
 // cohort: رحلته على دفعته بخطة لم تُحفظ بعد (معاينة admin.cohort-plan حين تعود مرحلة موقوفة)، لا يُقرأ بها غير ذلك
 // sessions: معاينة أثر تغيير وسم ورشة وحدها (countingImpact في activities.ts): الرحلة كما ستكون بجلسات معدّلة، بلا كتابة
-export async function journeyFor(p: any, { lite = false, cohort = null, sessions = null }: { lite?: boolean; cohort?: any; sessions?: ((rows: any[]) => any[]) | null } = {}) {
+export async function journeyFor(p: any, { lite = false, cohort = null, sessions = null, defs = null }: { lite?: boolean; cohort?: any; sessions?: ((rows: any[]) => any[]) | null; defs?: DefMemo | null } = {}) {
   const [placements, def, progress, assessments, reports, ovr, msRecs, initiative, rated, finals, reviews] = await Promise.all([
     db.from('placements').select('dimension, level, approved_at, admin_note').eq('participant_id', p.id),
-    journeyDefinition(p, cohort),
+    // defs: تعريف مشترك لأعضاء الدفعة في طلب القائمة (sharedDefinition، N2)، وإلا التعريف لهذا المشارك كما كان
+    defs && !cohort ? sharedDefinition(p, defs) : journeyDefinition(p, cohort),
     db.from('participant_requirements').select('*').eq('participant_id', p.id),
     db.from('assessments').select('id, status, submitted_at, instruments(kind)').eq('participant_id', p.id),
     db.from('reports').select('id, issued_at').eq('participant_id', p.id).not('issued_at', 'is', null),
@@ -728,6 +730,21 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   const baselineAt = (assessments.data || []).filter((a: any) => a.status === 'submitted' && a.instruments?.kind === 'baseline').map((a: any) => a.submitted_at).filter(Boolean).sort().at(-1) || null;
   return { pl, levels, approved, def, journey, progress: journeyProgress(journey), milestones, milestone_summary: milestoneSummary(milestones), group, continuous, final, baselineAt, initiative: !!initiative, stagesOff, focus: focusView(journey, focus), fe };
 }
+
+// ── موجز المشارك لقوائم الخبير («مشاركوك» وصندوقه، ملاحظة الخبير N2) ──
+// القائمة تقرأ من رحلة كل مشارك المرحلة والتقدم والمعالم والمؤشر المستمر والمستويات ودفعته وحدها. كانت تبني له حمولة رئيسيته
+// كاملة (mePayload: الشبكة كلها grid_cells، ومفاتيح الدخول، والجهة، والدفع والرعاية، والمعادلة، والرؤية، والمسار وسجله،
+// والمفاتيح) لكل مشارك حتى ستين، فيبلغ الطلب حد المعالج أو مهلة العميل. المصدر هنا journeyFor نفسه الذي تبني منه mePayload
+// هذه الحقول، فلا تختلف القيم (xp_perf_test يطابقهما)
+type Journey = Awaited<ReturnType<typeof journeyFor>>;
+export function rosterFields(j: Journey) {
+  return {
+    profile: !j.pl.length ? null : { approved: j.approved, dimensions: j.pl.map((x: any) => ({ dimension: x.dimension, level: x.level, approved: !!x.approved_at })) },
+    program: { id: j.def.program_id, cohort: j.def.cohort },
+    journey: j.journey, progress: j.progress, milestones: j.milestones, milestone_summary: j.milestone_summary, continuous: j.continuous,
+  };
+}
+export async function rosterPayload(p: any, defs: DefMemo | null = null) { return rosterFields(await journeyFor(p, { defs })); }
 
 // opts.checklist: قائمة «طريقك إلى الشهادة» تقرأ صف الوثيقة وإعدادها (قراءتان)؛ القوائم متعددة المشاركين تطفئها فلا يزيد استعلامها لكل مشارك
 // حقائق القائمة من المصادر المحمّلة نفسها: الرحلة (trainingFacts) والتقييم الختامي (fe) والمعادلة (configForFormula)،
@@ -1447,6 +1464,8 @@ export async function handbookToc(p: any) {
     points: { total: pts.total, rank: pts.rank },
     name: p.full_name,
     card: card ? { type: card.handbook.type, order: card.handbook.order, deepened: card.handbook.deepened, frameworks: card.handbook.frameworks } : null,
+    // ملحق الأدوات للدفعات المفعّل لها (تصور استقبال الأدوات v2، T4): أسماؤها وأجزاؤها بلا متن، ويُفتح كل منها بـ tools.get
+    tool_pages: await import('./tools.ts').then((m) => m.bookTools(p, levels, false)).catch(() => []),
   };
 }
 
@@ -1512,6 +1531,8 @@ export async function handbookExport(p: any, ctx: Ctx) {
       ref, issued_at: now.toISOString(), name: p.full_name, email: p.email, code: trackKey(levels),
       chapters: chapters.map((m: any) => ({ id: m.id, dimension: m.dimension, title: m.title_ar, md: filterHandbookMd(withBridges(m), levels[m.dimension], p.work_scope, levels), reflection: m.reflection_ar || '' })),
       tools: modelsFor(models.data || [], levels, p.work_scope, answeredModels(answered || [])).map((m: any) => ({ dimension: m.dimension, title: m.title_ar, summary: m.summary_ar || '', when: m.when_ar || '', steps: m.steps_ar || '', source: m.source_ar || '' })),
+      // ملحق الأدوات منفصلًا عن «عدّة القائد» (قرار المالك 2026-12-12): للدفعات المفعّل لها وحدها، ومتنه مرشّح بمستواه
+      tool_pages: await import('./tools.ts').then((m) => m.bookTools(p, levels, true)).catch(() => []),
     },
   };
 }
@@ -1559,6 +1580,25 @@ export async function handbookComplete(p: any, b: Body) {
   const gained = prev ? 0 : await award(p.id, 'chapter', m.id, chapterPoints(g.score, reflection, apply), m.title_ar);
   const pts = await pointsOf(p.id);
   return { success: true, ...g, first: !prev, counted: prev || { quiz_score: g.score, quiz_total: g.total }, gained, points: { total: pts.total, rank: pts.rank } };
+}
+
+// ── حقول نموذج كما سُئل عنها المشارك نفسه (myModel)، لمن يقرأ إجاباته من الخبراء (ملاحظة الخبير N3) ──
+// النموذج الخام فيه حقول لم يُسأل عنها التأسيسي (min_level، hide_beginner_after، أعمدة columns_beginner)، فكانت تظهر للخبير
+// «·» على كل بطاقة. المصدر هنا fieldsFor نفسه بمستوى المشارك ونطاقه وأولويته واعتماده: ما لم يُسأل عنه لا يظهر،
+// وما كتبه قبل رفع مستواه يبقى ظاهرًا («لا فقد»)، والجداول بأعمدته وعناوينه. تعذّر الحساب: الحقول الخام كما كانت (قراءة لا قرار)
+export async function fieldsAsAsked(pid: string, m: { dimension?: string; fields?: any[] } | null, answers: any) {
+  const raw = m?.fields || [];
+  if (!m || !pid) return raw;
+  try {
+    const p = must(await db.from('participants').select('*').eq('id', pid).maybeSingle()) as any;
+    if (!p) return raw;
+    const { levels, since } = await approvedState(p);
+    const priority = await participantPriority(p.id, levels);
+    return fieldsFor(raw, levels[m.dimension as string], p.work_scope, m.dimension === priority, answers || null, keptModel(m, levels), since);
+  } catch (err) {
+    if ((err as any)?.code !== 'locked') console.warn('fieldsAsAsked:', (err as Error)?.message || err);
+    return raw;
+  }
 }
 
 // ── 8. النماذج التعليمية ──
@@ -1704,6 +1744,14 @@ export async function cohortStartOf(p: any): Promise<string | null> {
   } catch { return null; }
 }
 
+// بداية دفعة مشارك بمعرّفه، لمن يقرأ بطاقته من الخبراء (N8): تاريخ الأسبوع بجانب رقمه. تعذّر القراءة: null فيبقى الرقم وحده
+export async function cohortStartById(pid: string): Promise<string | null> {
+  try {
+    const p = must(await db.from('participants').select('*').eq('id', pid).maybeSingle());
+    return p ? await cohortStartOf(p) : null;
+  } catch { return null; }
+}
+
 export async function modelGet(p: any, b: Body) {
   const m = await typedModel(p, await myModel(p, b.id));
   const [{ data: sub }, binds, edit, examples] = await Promise.all([
@@ -1713,14 +1761,17 @@ export async function modelGet(p: any, b: Body) {
     m.capstone_sort != null ? examplesFor(p) : null,
   ]);
   // مرساة الأسابيع (م6.4): بداية دفعة المشارك إن كانت لها بداية وليست المفتوحة العامة، وإلا تبقى الأسابيع أرقامًا
-  const cohortStart = m.capstone_sort != null || m.key === AGREEMENT_KEY ? await cohortStartOf(p) : null;
+  const cohortStart = m.capstone_sort != null || m.key === AGREEMENT_KEY || m.key === CHARTER_KEY ? await cohortStartOf(p) : null;
   const status = edit?.status ?? null;
   // من يراجع نماذجه: مستشاره، وبلاه فريق البرنامج (model-review.js). تعذّر القراءة يبقي النص الافتراضي (المستشار)
   const reviewer = reviewerKind(await advisorOf(p).catch(() => ({ id: '?' })));
   const initiative = binds.initiative;
   // decided_by: من قرر فعلًا في المقروء أو المعاد (decidersOf)، يقرؤه المشارك بالدور وحده («فريق البرنامج» للإدارة)
   const decided = sub && ['reviewed', 'returned'].includes((sub as any).status) ? (await decidersOf(['submission.review'], [(sub as any).id]).catch(() => ({} as Record<string, string>)))[(sub as any).id] : null;
-  const submission = sub ? { ...sub, answers: bindAnswers(m.fields, sub.answers, m.key === CHARTER_KEY ? null : binds), decided_by: decided || null } : null;
+  // unchanged_since_return (N9): البطاقة المعادة لم يُحفظ فيها شيء بعد ملاحظة الخبير، فينبَّه المشارك قبل إرسالها كما هي
+  const unchanged = m.key === CHARTER_KEY && (sub as any)?.status === 'returned' && !!(sub as any).reviewed_at
+    && Date.parse((sub as any).updated_at || '') <= Date.parse((sub as any).reviewed_at) + 1000;
+  const submission = sub ? { ...sub, answers: bindAnswers(m.fields, sub.answers, m.key === CHARTER_KEY ? null : binds), decided_by: decided || null, ...(m.key === CHARTER_KEY ? { unchanged_since_return: unchanged } : {}) } : null;
   return {
     // الهدف الأكبر من البطاقة لحقل مربوط به (bind: 'objective')، يعرضه النموذج للقراءة وحدها
     objective: m.key === CHARTER_KEY ? null : binds.objective,
@@ -1797,6 +1848,12 @@ export async function modelSave(p: any, b: Body) {
   if (submit) {
     const missing = missingFields(m.fields, answers);
     if (missing.length) throw new Fail(`أكمل قبل التسليم: ${missing.join('، ')}`, 400, 'incomplete');
+    // بطاقة المبادرة (N5 إلى N7، card-checks.js): التناقض والناقص المطلوب للإرسال والاسم الطويل يمنع الإرسال للاعتماد وحده،
+    // والمسودة تُحفظ كما هي. المشكلات بمفاتيحها ليعرضها النموذج بجانب كل حقل
+    if (m.key === CHARTER_KEY) {
+      const problems = cardProblems(m.fields, answers, { cohortStart: await cohortStartOf(p) });
+      if (problems.length) throw new Fail(`${CARD_CHECKS_AR.summary}: ${problems.map((x) => x.text).join('؛ ')}`, 400, 'card_invalid', { problems });
+    }
     // بوابة الجودة (H7، submit-quality.js): ما يقوم مقام الفراغ والعبث لا يكمل حقلًا إلزاميًا
     const weak = qualityBlockers(m.fields, answers);
     if (weak.length) throw new Fail(`راجع قبل التسليم: ${weak.join('؛ ')}`, 400, 'low_quality');

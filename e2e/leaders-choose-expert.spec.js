@@ -35,10 +35,11 @@ test('المشارك يختار خبيره من ثلاثة مرشحين', async 
   });
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-choose-00000000000000000000'); });
   await page.goto(APP);
-  // الأقسام الثانوية في «رحلتي» مطوية افتراضيًا (قرار المالك 2026-11-30): يفتح المشارك «التوجيه والإرشاد» من سطر طيها
-  await page.locator('[data-fold="guidance"] > summary').click();
-  const card = page.locator('section.rx', { has: page.locator('#cx-h') });
-  await card.getByRole('button', { name: 'اطلب الآن' }).click();
+  // م2 «توحيد المداخل»: قسم «التوجيه والإرشاد» في «رحلتي» سطر يفتح المدخل الواحد «استشارة»، وطلب الخبير فيه مفتوحًا
+  await page.locator('[data-consult-entry="journey"]').getByRole('button').click();
+  const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
+  await drawer.locator('[data-path="expert"]').click();
+  const card = drawer.locator('section.rx', { has: page.locator('#cx-h') });
   await expect(card.getByText('خالد المطيري')).toBeVisible();
   await expect(card.getByRole('button', { name: 'اختره' }).first()).toBeDisabled();
   await card.getByLabel(/ما الذي تحتاجه/).fill('مراجعة سجل المخاطر قبل عرضه على الراعي');

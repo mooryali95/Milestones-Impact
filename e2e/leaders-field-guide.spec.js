@@ -105,9 +105,17 @@ test('هيكل البداية: يُدرج في الجدول الفارغ وحد�
   await expect(page.getByRole('status').filter({ hasText: '4 صفوف من الهيكل' })).toBeVisible();
 });
 
-test('«عندي سؤال هنا» في الفصل يفتح السؤال عن الفصل نفسه', async ({ page }) => {
+// م2 «توحيد المداخل»: «اسأل عن هذا» يفتح المدخل الواحد «استشارة» بسياق الفصل، ونوع الحاجة في طريق الخبير
+test('«اسأل عن هذا» في الفصل يفتح المدخل الواحد عن الفصل نفسه', async ({ page }) => {
   await open(page, 'beginner');
-  await page.getByRole('button', { name: 'لديّ سؤال عن هذا الفصل' }).click();
-  await expect(page.getByRole('region', { name: 'اسأل خبيرًا عن «الموارد والتكلفة»' })).toBeVisible();
-  await expect(page.getByRole('radiogroup', { name: 'ما الذي تحتاجه؟' }).getByRole('radio')).toHaveCount(3);
+  await expect(page.getByRole('button', { name: 'لديّ سؤال عن هذا الفصل' })).toHaveCount(0);
+  const btn = page.locator('[data-consult-entry="model"]');
+  await expect(btn).toHaveText('اسأل عن هذا');
+  await btn.click();
+  const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
+  await expect(drawer).toHaveAttribute('data-consult-from', 'model');
+  await expect(drawer.locator('.cs-chip')).toContainText('عن: الفصل · الموارد والتكلفة');
+  await drawer.locator('[data-path="expert"]').click();
+  await expect(drawer.getByRole('radiogroup', { name: 'ما الذي تحتاجه؟' }).getByRole('radio')).toHaveCount(3);
+  await expect(drawer.getByRole('textbox')).toHaveValue('فصل «الموارد والتكلفة» في وثيقة مبادرتي. سؤالي: ');
 });

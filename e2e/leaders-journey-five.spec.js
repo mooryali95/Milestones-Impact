@@ -111,7 +111,8 @@ for (const width of WIDTHS) {
       if (phone) {
         // المراحل أولًا ثم الأقسام الثانوية مطوية: ترتيب العرض هو ترتيب المستند
         expect(await order('#stage-training')).toBeLessThan(await order('[data-fold="milestones"]'));
-        expect(await order('#stage-training')).toBeLessThan(await order('[data-fold="guidance"]'));
+        // م2 «توحيد المداخل»: قسم «التوجيه والإرشاد» صار سطرًا يحيل إلى المدخل الواحد «استشارة»، في الموضع نفسه
+        expect(await order('#stage-training')).toBeLessThan(await order('[data-consult-entry="journey"]'));
         await expect.poll(async () => await page.evaluate(() => [...document.querySelectorAll('.j-main > *')].findIndex((e) => e.matches('.section-title')))).toBe(0);
         // طور القبول المنجز سطر واحد يُفتح، وفيه مراحله المنجزة سطرًا لكل منها
         const admission = page.locator('[data-fold="phase-admission"]');

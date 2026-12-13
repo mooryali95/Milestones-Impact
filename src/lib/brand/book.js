@@ -281,7 +281,9 @@ export function bookHtml(book, parts, opts = {}) {
 
   const toc = groups.map((g) => `<div class="toc-part"><span class="roman">${esc(g.roman)}</span><div><small>${esc(g.label)}</small><b>${esc(g.title)}</b></div><span class="cnt">${g.items.length} أبواب</span></div>
     ${g.items.map((c, i) => `<p class="toc-ch"><span>${two(i + 1)}</span>${esc(c.title)}</p>`).join('')}`).join('')
-    + ((book.tools || []).length ? `<div class="toc-part"><span class="roman">◆</span><div><small>ملحق</small><b>عدّة القائد</b></div><span class="cnt">${book.tools.length} أدوات</span></div>` : '');
+    + ((book.tools || []).length ? `<div class="toc-part"><span class="roman">◆</span><div><small>ملحق</small><b>عدّة القائد</b></div><span class="cnt">${book.tools.length} أدوات</span></div>` : '')
+    + ((book.tool_pages || []).length ? `<div class="toc-part"><span class="roman">◆</span><div><small>ملحق</small><b>ملحق الأدوات</b></div><span class="cnt">${book.tool_pages.length} أدوات</span></div>
+    ${book.tool_pages.map((t, i) => `<p class="toc-ch"><span>${two(i + 1)}</span>${esc(t.title)}</p>`).join('')}` : '');
 
   const body = groups.map((g) => groupHtml(g, parts)).join('');
 
@@ -295,6 +297,15 @@ export function bookHtml(book, parts, opts = {}) {
     ${t.when ? `<p class="when"><span>متى</span>${inline(t.when)}</p>` : ''}
     ${t.steps ? `<ol class="steps sm">${String(t.steps).split('\n').map((s) => s.trim()).filter(Boolean).map((s, i) => `<li><span class="dot">${i + 1}</span><p>${inline(s.replace(/^\d+[.)]\s*/, ''))}</p></li>`).join('')}</ol>` : ''}
     ${t.source ? `<p class="src">${esc(t.source)}</p>` : ''}
+  </div>`).join('')}
+</section>` : '';
+  // ملحق الأدوات (تصور استقبال الأدوات v2، T4): منفصل عن «عدّة القائد»، للدفعات المفعّل لها، ومتنه مرشّح بمستوى المشارك ومهيأ للطباعة
+  const toolPages = (book.tool_pages || []).length ? `
+<section class="appx" data-tool-pages>
+  <header class="ch-open"><span class="ch-num">◆</span><div><small>ملحق</small><h2>ملحق الأدوات</h2></div></header>
+  ${book.tool_pages.map((t) => `<div class="tool">
+    <div class="tool-h"><b>${esc(t.title)}</b><small>${esc(parts.find((p) => p.key === t.dimension)?.title || '')}</small></div>
+    ${mdHtml(t.md)}
   </div>`).join('')}
 </section>` : '';
 
@@ -329,6 +340,7 @@ export function bookHtml(book, parts, opts = {}) {
 <section class="toc"><h2>المحتويات</h2>${toc}</section>
 ${body}
 ${tools}
+${toolPages}
 <section class="end">
   <div class="lg">${LOGO}</div>
   <p>انتهت ${book.edition ? esc(book.edition) : 'النسخة الشخصية'} من كتاب القائد · ${total} بابًا</p>

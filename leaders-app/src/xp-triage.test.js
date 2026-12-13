@@ -43,8 +43,9 @@ describe('triageBoard', () => {
 describe('بوابة الخبير: الفرز وR7 وH9', () => {
   const src = read('./screens/ExpertPortal.jsx');
   it('لوحة الفرز بأعمدتها الثلاثة و«ذكّر» للمرشد وحده', () => {
-    // المرحلة 2 من تصور لوحة الخبير: «ينتظرني» في «مطلوب منك الآن»، و«عالقون» و«متأخرون فعليًا» في متابعة «مشاركوك»
-    for (const t of ['title="ينتظرني"', 'title="عالقون"', 'title="متأخرون فعليًا"']) expect(src).toContain(t);
+    // الصندوق الواحد (2026-12-13): «ينتظرني» حُذف لأنه يكرر الصندوق، و«عالقون» و«متأخرون فعليًا» باقيان في متابعة «مشاركوك»
+    expect(src).not.toContain('title="ينتظرني"');
+    for (const t of ['title="عالقون"', 'title="متأخرون فعليًا"']) expect(src).toContain(t);
     expect(src.indexOf('<FollowUp queue={d.queue}')).toBeGreaterThan(src.indexOf('<RefSection k="mine"'));
     expect(src).toContain("x.mentor && ");
     expect(src).toContain("xpCall('xp.nudge'");
@@ -90,5 +91,12 @@ describe('queueCutAr', () => {
     expect(src).toContain('queueCutAr(queue)');
     expect(src).toContain('تم ✓');
     expect(src).toContain('text={RETURN_NEEDS_NOTE_AR}');
+  });
+});
+
+describe('تحديث الوثيقة المعتمدة في «ينتظرني» (المرحلة أ من إعادة الفتح)', () => {
+  it('يفتح ملف المشارك حيث قراره، لا قسم «راجع» الخالي منه', () => {
+    expect(waitingAction({ type: 'capstone', key: 'core_update', participant_id: 'p1' })).toEqual({ kind: 'file', label: XP_QUEUE_AR.review });
+    expect(waitingAction({ type: 'capstone', key: 'capstone', participant_id: 'p1' }).kind).toBe('anchor');
   });
 });

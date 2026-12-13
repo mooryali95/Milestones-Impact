@@ -181,7 +181,29 @@ Deno.test('«قرأتها كلها» من بوابة الخبير: لمستشا�
   try {
     const err = await V.reviewBulk({ id: 'xA', email: 'advisor@x.sa' }, { participant_id: 'p2' }).then(() => null, (e) => e);
     assertEquals(err?.status, 403);
-    assertEquals((await V.reviewBulk({ id: 'xA', email: 'advisor@x.sa' }, { participant_id: 'p1' })).marked, 1);
+    assertEquals((await V.reviewBulk({ id: 'xA', email: 'advisor@x.sa' }, { participant_id: 'p1', ids: ['s1'] })).marked, 1);
+  } finally { restore(); }
+});
+
+// تصور لوحة الخبير، المرحلة 3، البند 6: يُعلَّم ما عُرض على الخبير وحده، فالتأكيد بعدد المعروض صادق، والسجل بما طُلب وما عُلِّم
+Deno.test('«قرأتها كلها» من بوابة الخبير: معرّفات المعروض وحدها، وما لم يُعرض يبقى، وبلا معرّفات يُرفض', async () => {
+  const tables = world();
+  // تسليم ثانٍ للمشارك نفسه وصل بعد تحميل القائمة (لم يُعرض على الخبير)
+  tables.model_submissions.push({ ...tables.model_submissions.find((s: any) => s.id === 's1'), id: 's9', submitted_at: '2026-11-26T08:00:00Z' });
+  const restore = install(tables);
+  try {
+    const ex = { id: 'xA', email: 'advisor@x.sa' };
+    const none = await V.reviewBulk(ex, { participant_id: 'p1' }).then(() => null, (e) => e);
+    assertEquals([none?.status, none?.code], [400, 'ids_required']);
+    assertEquals(tables.model_submissions.filter((s: any) => s.status === 'reviewed').length, 1, 'لا كتابة بلا معرّفات');
+    // البطاقة (s2) وتسليم مشارك آخر (s3) في الطلب لا يُعلَّمان: الخادم يقصر على مسلَّم المشارك غير البطاقة
+    const r = await V.reviewBulk(ex, { participant_id: 'p1', ids: ['s1', 's2', 's3'] });
+    assertEquals(r, { success: true, marked: 1, requested: 3 });
+    assertEquals(tables.model_submissions.find((s: any) => s.id === 's9')!.status, 'submitted', 'ما لم يُعرض يبقى منتظرًا');
+    assertEquals(tables.model_submissions.find((s: any) => s.id === 's2')!.status, 'submitted', 'البطاقة لا تُعتمد جملةً');
+    const log = tables.audit_log.filter((x: any) => x.action === 'submission.review-bulk');
+    assertEquals(log.length, 1);
+    assertEquals(log[0].after, { ids: ['s1'], status: 'reviewed', scope: 'shown', requested: 3 });
   } finally { restore(); }
 });
 

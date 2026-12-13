@@ -6,6 +6,7 @@
 import { db, Fail, must } from './core.ts';
 import { approvedLevels } from './participant.ts';
 import { visibilityOfParticipant } from './visibility.ts';
+import { features } from './features.ts';
 
 type Body = Record<string, any>;
 import { latestPublished, publishedCount, TOOL_ID_RE, TOOL_VIA, toolsIndexOf, toolView, TOOLS_NONE_PUBLISHED_AR, VIA_KEY } from './tools.js';
@@ -36,6 +37,19 @@ export async function toolsIndex(p: any) {
   if (error) return { success: true, tools: [] };
   const levels = await approvedLevels(p);
   return { success: true, tools: toolsIndexOf(data || [], levels, p.work_scope || null) };
+}
+
+// ملحق الأدوات في الكتاب (T4): لمن فُعّل لدفعته par_tools_book والعلم ظاهر، وإلا قائمة فارغة فلا يظهر الملحق.
+// في الفهرس بلا متن، وفي النسخة الشخصية PDF بالمتن مرشّحًا بمستواه (withBody). levels من الكتاب نفسه (approvedLevels)
+export async function bookTools(p: any, levels: Record<string, string>, withBody = false) {
+  if (!(await features()).tools) return [];
+  const vis = await visibilityOfParticipant(p.id).catch(() => null);
+  if (!vis || vis.par_tools_book !== true) return [];
+  const { data, error } = await db.from('tool_pages').select(withBody ? 'tool_id, version, meta, body, published' : 'tool_id, version, meta, published').eq('published', true);
+  if (error) return [];
+  if (!withBody) return toolsIndexOf(data || [], levels, p.work_scope || null);
+  return [...latestPublished(data || []).values()].map((r) => toolView(r, levels, p.work_scope || null)).filter(Boolean)
+    .map((t: any) => ({ id: t.id, dimension: t.dimension, title: t.title, md: t.md }));
 }
 
 // تفعيل العلم من الإعدادات العامة: يُرفض ما دام عدد الأدوات المنشورة صفرًا (settings.ts adminSave)

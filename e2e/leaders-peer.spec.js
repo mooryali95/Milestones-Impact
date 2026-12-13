@@ -38,9 +38,11 @@ test('المشارك يرفع طلب توجيه ويجيب عن طلب زميل�
   });
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-peer-0000000000000000000000'); });
   await page.goto(APP);
-  // الأقسام الثانوية في «رحلتي» مطوية افتراضيًا (قرار المالك 2026-11-30): يفتح المشارك «التوجيه والإرشاد» من سطر طيها
-  await page.locator('[data-fold="guidance"] > summary').click();
-  const card = page.getByRole('region', { name: 'طلبات التوجيه' });
+  // م2 «توحيد المداخل»: قسم «التوجيه والإرشاد» في «رحلتي» سطر يفتح المدخل الواحد «استشارة»، وأسئلة الفريق فيه («اسأل فريقك»)
+  await page.locator('[data-consult-entry="journey"]').getByRole('button').click();
+  const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
+  await drawer.locator('[data-path="team"]').click();
+  const card = drawer.getByRole('region', { name: 'طلبات التوجيه' });
   await expect(card).toContainText('الأقران يجيبون ويؤكّد الخبير');
   await expect(card).toContainText('أنت في فريق التوجيه');
   // سجل النشاط: ما أكّده الخبير يظهر للجميع باسم صاحبه
@@ -48,7 +50,8 @@ test('المشارك يرفع طلب توجيه ويجيب عن طلب زميل�
   await expect(card).toContainText('أكّده الخبير');
 
   // رفع طلب لفريق التقييم
-  await card.getByRole('button', { name: 'اطلب توجيهًا' }).click();
+  // النموذج مفتوح في طريق «اسأل فريقك»، وزر الإرسال معطل حتى يُكتب السؤال
+  await expect(card.getByRole('button', { name: 'اطلب توجيهًا' })).toHaveCount(0);
   await expect(card.getByRole('button', { name: 'أرسل الطلب' })).toBeDisabled();
   await card.getByLabel(/سؤالك أو الجزء/).fill('أريد مراجعة معايير بوابة المرحلة الثانية قبل عرضها.');
   await card.getByLabel('لمن').selectOption('eval');

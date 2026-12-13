@@ -795,7 +795,7 @@ export async function rateExpert(p: any, b: Body) {
 // وبعده يراه بنافذة دورية (expertOwnRating) لا مع كل تقييم.
 const SESSION_DAYS = 14;
 // الدخول للمعتمد وللمدعو ومن قدّم طلبه؛ العمل (الطلبات والجلسات والتقييم) للمعتمد وحده
-const portalOk = (e: any) => e && ['active', 'paused', 'invited', 'applied'].includes(e.status);
+export const portalOk = (e: any) => e && ['active', 'paused', 'invited', 'applied'].includes(e.status);
 // journey-guard: باب البوابة للخدمتين، وأفعال الرحلة يحرسها journeyApproved في index.ts
 export const portalWorking = (e: any) => ['active', 'paused'].includes(e?.status);
 const SENT = { success: true, sent: true };
@@ -849,7 +849,7 @@ export async function portalGoogle(b: Body, ctx: Ctx & { ua?: string | null }) {
 }
 
 // journey-guard: تسجيل الدخول
-async function openSession(e: any, ctx: Ctx & { ua?: string | null }, method: string) {
+export async function openSession(e: any, ctx: Ctx & { ua?: string | null }, method: string) {
   const token = randomToken();
   must(await db.from('expert_sessions').insert({ expert_id: e.id, token_hash: await hash(token), ip: ctx.ip, user_agent: ctx.ua || null, expires_at: new Date(Date.now() + SESSION_DAYS * 864e5).toISOString() }));
   await db.from('experts').update({ last_login_at: new Date().toISOString() }).eq('id', e.id);

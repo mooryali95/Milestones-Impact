@@ -56,3 +56,23 @@ describe('جدول المقارنة على اللوحة', () => {
     expect(readingBlocks('@chain س\nأ | ب\n')).toEqual([{ type: 'h3', text: 'س' }, { type: 'li', marker: '◆', text: 'أ · ب' }]);
   });
 });
+
+describe('ملحق الأدوات في طبعة PDF (T4)', async () => {
+  const { bookHtml } = await import('../../src/lib/brand/book.js');
+  const parts = [{ key: 'milestone', roman: 'I', label: 'الجزء الأول', title: 'إدارة المشروعات', short: 'Milestone' }];
+  const base = { ref: 'R', issued_at: '2026-12-12T00:00:00Z', name: 'س', email: 'e', code: 'M1', chapters: [{ dimension: 'milestone', title: 'باب', md: 'نص', reflection: '' }],
+    tools: [{ dimension: 'milestone', title: 'عدة', summary: 'ملخص' }] };
+  it('ملحق منفصل عن «عدّة القائد» في الفهرس والمتن', () => {
+    const html = bookHtml({ ...base, tool_pages: [{ id: 'M-T-risks', dimension: 'milestone', title: 'سجل المخاطر', md: '## كيف تبنيها\nخطوة أولى' }] }, parts);
+    expect(html).toMatch(/عدّة القائد/);
+    expect(html).toMatch(/<b>ملحق الأدوات<\/b>/);
+    expect(html).toMatch(/data-tool-pages/);
+    expect(html).toMatch(/خطوة أولى/);
+    expect(html.indexOf('data-tool-pages')).toBeGreaterThan(html.indexOf('<h2>عدّة القائد</h2>'));
+  });
+  it('بلا أدوات مفعّلة لا ملحق', () => {
+    const html = bookHtml(base, parts);
+    expect(html).not.toMatch(/<b>ملحق الأدوات<\/b>/);
+    expect(html).not.toMatch(/data-tool-pages/);
+  });
+});

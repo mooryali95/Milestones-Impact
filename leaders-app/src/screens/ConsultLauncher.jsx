@@ -5,16 +5,21 @@
 // (GuideDrawer في Guidance.jsx: <dialog> الأصلي بحبس التركيز وEsc، وورقة سفلية على الهاتف).
 // الطرق الثلاث هي المكونات القائمة نفسها: GuideChat وChooseExpert وPeerRequests، ونقاطها القائمة نفسها. لا نقطة نهاية ولا بيانات جديدة.
 // السياق من الشاشة الحالية (consult.js) يُكتب في أول نص الطلب، والمشارك يراه ويعدّله: لا يُرسل شيء إلا بإرساله هو.
-// المداخل القائمة (قسم الرحلة، زر الكتاب والمبادرة، النماذج، المتابعة) باقية كما هي في هذه المرحلة.
+// م2 «توحيد المداخل»: المداخل القائمة (زر «مبادرتي» وبطاقة التعثر وفحوصها وحقولها، ورابط «كتابي»، والنماذج، والمتابعة،
+// و«رحلتي») تفتح هذا المدخل بسياقها بـopenConsult (consult.js)، ونسخة واحدة منه تُرسم. سياق المدخل أول اختيارات «تغيير»،
+// والتركيز يعود عند الإغلاق إلى الزر الذي فتحه.
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { call, watchCall } from '../api.js';
 import { GuideChat, GuideDrawer } from './Guidance.jsx';
 import ChooseExpert, { replyWithin } from './ChooseExpert.jsx';
 import PeerRequests from './PeerRequests.jsx';
+import { NeedPicker } from './AskExpert.jsx';
+import { CAPSTONE_AI_NOTE } from './Assistant.jsx';
+import { roleForNeed } from '../../../supabase/functions/leaders-api/stuck.js';
 import { initialsOf } from '../initials.js';
 import { GUIDANCE_TEXT } from '../../../supabase/functions/leaders-api/guidance.js';
 import { CONSULT_TEXT as T } from '../../../supabase/functions/leaders-api/labels.js';
-import { aiCard, consultChoices, consultDot, consultSeen, followUps, useConsultSpotValue, waitingAr, whenShort } from '../consult.js';
+import { aiCard, bindConsult, consultChoices, consultDot, consultReady, consultSeen, followUps, useConsultSpotValue, waitingAr, whenShort } from '../consult.js';
 
 const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' };
 const ICON = {
@@ -51,6 +56,10 @@ export default function ConsultLauncher({ me, view, onHandbook }) {
   const [choosing, setChoosing] = useState(false);
   const [seen, setSeen] = useState(consultSeen.get);
   const [aiNote, setAiNote] = useState('');       // «أريد التأكد» من المساعد يملأ طلب الخبير بالسؤال
+  const [entry, setEntry] = useState(null);       // سياق المدخل الذي فتحه (openConsult)، أول اختيارات «تغيير»
+  const [need, setNeed] = useState('method');     // نوع الحاجة في طريق الخبير لسياق فصل من الوثيقة (NeedPicker)
+  const [owner, setOwner] = useState(() => !consultReady());
+  const back = useRef(null);                      // الزر الذي فتح المدخل من الشاشة، يعود إليه التركيز
   const tab = useRef(null);
   const fab = useRef(null);
   const sheet = useRef(null);
@@ -104,7 +113,8 @@ export default function ConsultLauncher({ me, view, onHandbook }) {
   // القسم تغيّر: يعود الاختيار إلى أدق سياق في القسم الجديد
   useEffect(() => { setPick(null); setChoosing(false); }, [view, spot?.title]);
 
-  const choices = consultChoices(view, spot);
+  const screenChoices = consultChoices(view, spot);
+  const choices = entry ? [entry, ...screenChoices] : screenChoices;
   const ctx = choices.find((c) => c.key === pick) || choices[0];
   const dot = consultDot({ experts, peers });
   const card = aiCard({ demo, ai, state: guide });
@@ -113,15 +123,33 @@ export default function ConsultLauncher({ me, view, onHandbook }) {
   const label = `${T.name}${dot.fresh ? `، ${T.fresh}` : dot.waiting ? `، ${waitingAr(dot.waiting)}` : ''}`;
 
   const show = () => {
-    setPath('home'); setAiNote(''); setOpen(true);
+    setPath('home'); setAiNote(''); setEntry(null); setPick(null); setNeed('method'); back.current = null; setOpen(true);
     if (!seen) consultSeen.set();
   };
+  // من مدخل في الشاشة (openConsult): سياقه أولًا، والطريق الذي طلبه إن كان متاحًا (المساعد لمن فُتح له وحده)
+  const fromEntry = ({ context, path: want }) => {
+    const el = document.activeElement;
+    back.current = el && el !== document.body && !el.closest?.('dialog') ? el : null;
+    setEntry(context); setPick(null); setChoosing(false); setAiNote(''); setNeed('method');
+    setPath(want === 'ai' && card.kind !== 'open' ? 'home' : want);
+    setOpen(true);
+    if (!seen) consultSeen.set();
+  };
+  // مدخل واحد في الصفحة: النسخة الأولى تربط نفسها، وما بعدها لا يُرسم
+  const entryRef = useRef(fromEntry);
+  entryRef.current = fromEntry;
+  useEffect(() => {
+    const off = bindConsult((o) => entryRef.current(o));
+    setOwner(!!off);
+    return off || undefined;
+  }, []);
   const close = () => {
     setOpen(false); setChoosing(false);
     if (!seen && consultSeen.get()) setSeen(true);
     // التركيز يعود إلى المدخل الظاهر (المتصفح يعيده كذلك، وهذا يضمنه بعد إعادة الرسم)
     // offsetParent فارغ دائمًا للعنصر الثابت (position: fixed)، فالظاهر منهما ما له مستطيل مرسوم
-    requestAnimationFrame(() => { const el = [tab.current, fab.current].find((b) => b && b.getClientRects().length > 0); el?.focus({ preventScroll: true }); });
+    const from = back.current;
+    requestAnimationFrame(() => { const el = [from, tab.current, fab.current].find((b) => b && b.isConnected && b.getClientRects().length > 0); el?.focus({ preventScroll: true }); });
   };
   const go = (p) => { setPath(p); setChoosing(false); requestAnimationFrame(() => sheet.current?.querySelector('.cs-body')?.scrollTo?.({ top: 0 })); };
 
@@ -156,22 +184,26 @@ export default function ConsultLauncher({ me, view, onHandbook }) {
     { key: 'team', icon: 'team', ...T.team, meta: waitingAr(dot.waiting), to: 'team' },
   ].filter(Boolean);
 
+  if (!owner) return null;
+  // العدد على الشارة: ردود جديدة وما ينتظر في أسئلة الفريق (عدّاد زر «مبادرتي» القديم انتقل إلى هنا)
+  const count = dot.fresh + dot.waiting;
+  const badge = dot.dot && <span className={`cs-dot${count > 0 ? ' n' : ''}`} aria-hidden="true" data-consult-count={count || undefined}>{count > 0 ? (count > 9 ? '9+' : count) : null}</span>;
   return (
     <>
       <button ref={tab} type="button" className="cs-tab" onClick={show} aria-haspopup="dialog" aria-expanded={open} aria-label={label} data-consult="tab">
-        {dot.dot && <span className="cs-dot" aria-hidden="true" />}
+        {badge}
         <Svg name="consult" size={24} className="cs-ic" />
         <span className="cs-tab-label" aria-hidden="true">{T.name}</span>
       </button>
       <button ref={fab} type="button" className={`cs-fab${mini ? ' is-mini' : ''}`} onClick={show} aria-haspopup="dialog" aria-expanded={open} aria-label={label} data-consult="fab">
-        {dot.dot && <span className="cs-dot" aria-hidden="true" />}
+        {badge}
         <Svg name="consult" size={22} className="cs-ic" />
         <span className="cs-fab-label" aria-hidden="true">{T.name}</span>
       </button>
 
       {/* الدرج يُركَّب مفتوحًا وحده: لا <dialog> ثانٍ خفي بجانب درج «التوجيه والإرشاد» في الشاشات التي فيها الاثنان */}
       {open && (
-        <GuideDrawer open onClose={close} className="cs-drawer" aria-label={T.name} data-consult="drawer">
+        <GuideDrawer open onClose={close} className="cs-drawer" aria-label={T.name} data-consult="drawer" data-consult-from={ctx.key === 'entry' ? ctx.from : undefined}>
           <div className="cs-panel" ref={sheet}>
             <header className="cs-head">
               <span className="cs-handle" aria-hidden="true" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
@@ -206,6 +238,8 @@ export default function ConsultLauncher({ me, view, onHandbook }) {
                   {!ready && (
                     <div className="cs-start" role="status">
                       <p><b>{GUIDANCE_TEXT.start}</b></p>
+                      {/* ما كان في قسم «التوجيه والإرشاد» بـ«رحلتي» قبل اختصاره (م2): لماذا لا توجيه بعد، والخبير متاح الآن */}
+                      <p className="small muted">{GUIDANCE_TEXT.start_hint}</p>
                       {onHandbook && <button type="button" className="btn gold sm" onClick={() => { close(); onHandbook(); }}>{T.open_book}</button>}
                     </div>
                   )}
@@ -256,13 +290,20 @@ export default function ConsultLauncher({ me, view, onHandbook }) {
               )}
               {path === 'ai' && (
                 <div className="cs-inner">
-                  <GuideChat key={ctx.key} context={ctx.guide} chapterId={ctx.chapterId} initialText={ctx.prefill} autoFocus
-                    onConfirm={(q) => { setAiNote(`${ctx.prefill}سألت المساعد الذكي: «${q}» وأريد التأكد من خبير.`); go('expert'); }} />
+                  <GuideChat key={ctx.key} context={ctx.guide} chapterId={ctx.chapterId} initialText={ctx.prefill} autoFocus note={ctx.guide === 'capstone' ? CAPSTONE_AI_NOTE : null}
+                    onConfirm={(q) => { setAiNote(`${ctx.prefill}${ctx.prefill && !/\s$/.test(ctx.prefill) ? ' ' : ''}سألت المساعد الذكي: «${q}» وأريد التأكد من خبير.`); go('expert'); }} />
                 </div>
               )}
               {path === 'expert' && (
                 <div className="cs-inner">
-                  <ChooseExpert key={`${ctx.key}${aiNote ? '-ai' : ''}`} context={ctx.expert} title={T.expert.title} note={aiNote || ctx.prefill} dimension={ctx.dimension} open />
+                  {ctx.need && (
+                    <div className="cs-need" data-consult-need>
+                      <NeedPicker value={need} onChange={setNeed} />
+                      <p className="small muted">{T.need_hint}</p>
+                    </div>
+                  )}
+                  <ChooseExpert key={`${ctx.key}${aiNote ? '-ai' : ''}`} context={ctx.expert} title={T.expert.title} note={aiNote || ctx.prefill} dimension={ctx.dimension}
+                    {...(ctx.need ? { role: roleForNeed(need) } : {})} open />
                 </div>
               )}
               {path === 'team' && (

@@ -80,7 +80,7 @@ Deno.test('منسق وافق سابقًا: لا يُرفض فعل البيانا
 Deno.test('خبير الرحلة لم يوافق: أفعال المشاركين ترفض، واللوحة والموافقة والرسائل تمر، وبعد الموافقة يمر الفعل', async () => {
   const f = await world();
   try {
-    for (const a of ['xp.participants', 'xp.participant', 'xp.queue', 'xp.reviews', 'xp.capstones', 'xp.participants-export']) {
+    for (const a of ['xp.participants', 'xp.participant', 'xp.queue', 'xp.reviews', 'xp.review-item', 'xp.capstones', 'xp.participants-export']) {
       const r = await call(XTOKEN, a, { participant_id: 'p1' });
       assert(refused(r), `${a}: ${r.status} ${r.body.code}`);
     }

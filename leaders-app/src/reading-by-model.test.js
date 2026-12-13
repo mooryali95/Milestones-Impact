@@ -37,16 +37,20 @@ describe('readingList oldest (بوابة الخبير): ترتيب واحد، ا
 
 describe('readCapAr', () => {
   it('is null when all shown', () => { expect(readCapAr(5, 5)).toBe(null); expect(readCapAr(5, undefined)).toBe(null); });
-  it('says shown of total, oldest first, honestly per list (تصور لوحة الخبير، العلة 2)', () => {
+  it('says shown of total, honestly per list with its own cap (المرحلة 3: سقفان منفصلان)', () => {
     const read = readCapAr(200, 1234);
-    expect(read).toContain('يظهر أقدم 200 من 1,234 تسليمًا');
+    expect(read).toContain('يظهر أقدم 200 من 1,234 تسليمًا للقراءة');
     expect(read).toBe(readCapAr(200, 1234, 'read'));
-    // القراءة تخرج بالقراءة، والبطاقة لا تخرج إلا بقرار: «حين تقرأ ما فوقه» كان خاطئًا للبطاقات
     expect(read).not.toContain('حين تقرأ ما فوقه');
-    const gates = readCapAr(200, 1234, 'gates');
-    expect(gates).toContain('بطاقات أحدث');
-    expect(gates).toContain('قررت');
-    expect(gates).not.toBe(read);
+    // البطاقات والوثائق صفحات الطابور: لا تشارك القراءة سقفها، والباقي يُحمَّل بـ«اعرض المزيد»
+    const gates = readCapAr(100, 140, 'gates');
+    expect(gates).toContain('يظهر 100 من 140 قرارًا');
+    expect(gates).toContain('اعرض المزيد');
+    expect(gates).not.toContain('بين البطاقات وما للقراءة');
+  });
+  it('names test accounts in the total so the header (counted) and the line agree', () => {
+    expect(readCapAr(200, 230, 'read', 4)).toContain('منها 4 في حسابات اختبار لا تُعدّ');
+    expect(readCapAr(200, 230, 'read', 0)).not.toContain('اختبار');
   });
 });
 
@@ -71,11 +75,24 @@ describe('readerTable', () => {
 
 describe('server reading query', () => {
   const src = readFileSync(join(__dirname, '../../supabase/functions/leaders-api/advisor.ts'), 'utf8');
-  const body = src.slice(src.indexOf('export async function reviews'), src.indexOf('export async function review('));
-  it('reads submitted only with an exact total, no silent 200', () => {
-    expect(body).toContain("eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP)");
+  const body = src.slice(src.indexOf('export async function reviews'), src.indexOf('async function cohortsOfPeople'));
+  it('reads submitted only with exact totals per list, no silent 200 (المرحلة 3: سقفان منفصلان)', () => {
+    // القراءة بسقفها وحدها، بلا البطاقة
+    expect(body).toContain(".order('submitted_at', { ascending: true }).limit(READ_CAP)");
+    expect(body).toContain("not('model_id', 'in'");
+    // الطابور صفحات بإزاحة وعدد دقيق لكل نوع
     expect(body).toContain("count: 'exact'");
-    expect(body).toContain('pending_total');
+    expect(body).toContain('gates_total');
+    expect(body).toContain('read_total');
+    expect(body).toContain('capstones_total');
+    expect(body).toContain('mergeQueuePage');
     expect(body).not.toContain('limit(200)');
+  });
+  it('subtracts team-owned inside the query, and sends a light list', () => {
+    expect(body).toContain("review_owner.is.null,review_owner.not.eq.team");
+    const sel = /REVIEW_LIST_SEL = '([^']+)'/.exec(src)[1];
+    expect(sel).not.toContain('answers');
+    expect(sel).not.toContain('fields');
+    expect(sel).toContain('is_test');
   });
 });

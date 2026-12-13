@@ -67,14 +67,20 @@ describe('درج «التوجيه والإرشاد»', () => {
 describe('موضع اللوحة: مكان واحد للاستشارة وأسئلة الفريق', () => {
   it('الرحلة والمبادرة تعرضان اللوحة، والكتاب زرها، ولا استدعاء منفرد بعدها', () => {
     const journey = read('leaders-app/src/screens/Journey.jsx');
-    expect(journey).toMatch(/<GuidancePanel guidance=\{me\.guidance\}/);
+    // م2 «توحيد المداخل»: اللوحة بديل حين لا يكون المدخل الواحد «استشارة» مركّبًا، ومعه سطر يحيل إليه
+    expect(journey).toMatch(/<GuidancePanel guidance=\{guidance\}/);
+    expect(journey).toMatch(/<GuidanceEntry guidance=\{me\.guidance\}/);
     expect(journey).not.toMatch(/<ChooseExpert|<PeerRequests/);
     const cp = read('leaders-app/src/screens/Capstone.jsx');
-    // «مبادرتي» (المرحلة 4، 2026-11-30): زر الدرج في الرأس بعدّاد، لا اللوحة المفتوحة ولا نافذة «اسأل خبيرًا» ثانية في الصفحة
-    expect(cp).toMatch(/<GuidanceButton className="btn ghost sm cp-guidance" badge guidance=\{me\.guidance\} context="capstone"/);
+    // «مبادرتي» (المرحلة 4، 2026-11-30): زر الدرج في الرأس بعدّاد، لا اللوحة المفتوحة ولا نافذة «اسأل خبيرًا» ثانية في الصفحة.
+    // م2: زر «استشارة» يفتح المدخل الواحد، والدرج القديم بعدّاده لمن لا يُركَّب له المدخل
+    expect(cp).toMatch(/consultOn && <button type="button" className="btn ghost sm cp-guidance"[^>]*onClick=\{\(\) => openConsult\(\)\}/);
+    expect(cp).toMatch(/!consultOn && <GuidanceButton className="btn ghost sm cp-guidance" badge guidance=\{me\.guidance\} context="capstone"/);
     expect(cp).not.toMatch(/<GuidancePanel|<AskExpert/);
     expect(cp).toContain('focus={ask}');
-    expect(read('leaders-app/src/screens/Handbook.jsx')).toMatch(/<GuidanceButton guidance=\{me\.guidance\}/);
+    const hb = read('leaders-app/src/screens/Handbook.jsx');
+    expect(hb).toMatch(/consultOn \? <button[^>]*onClick=\{\(\) => openConsult\(\)\}/);
+    expect(hb).toMatch(/: <GuidanceButton guidance=\{me\.guidance\}/);
   });
   it('الخادم يرسل الحكم للمعتمد وحده ومن الرحلة نفسها', () => {
     const p = read('supabase/functions/leaders-api/participant.ts');

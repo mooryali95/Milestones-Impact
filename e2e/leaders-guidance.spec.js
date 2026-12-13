@@ -1,5 +1,6 @@
 // «التوجيه والإرشاد» (المرحلة G1، تصور 2026-11-16 v2): الاستشارة وأسئلة الفريق في مكان واحد في الرحلة،
 // وبطاقة «ابدأ بالقراءة» لمن لم يبدأ ما يوجَّه إليه، وزر في الكتاب يفتح اللوحة الجانبية. الخلفية مُحاكاة.
+// م2 (تصور «استشارة» 2026-12-10): المداخل تفتح المدخل الواحد «استشارة» بسياقها، والمكونات نفسها داخله.
 import { test, expect } from '@playwright/test';
 
 const APP = 'http://localhost:4304/';
@@ -31,40 +32,56 @@ async function open(page, s) {
   await page.goto(APP);
 }
 
-// الأقسام الثانوية في «رحلتي» مطوية افتراضيًا (قرار المالك 2026-11-30): يفتح المشارك «التوجيه والإرشاد» من سطر طيها
-const unfold = (page) => page.locator('[data-fold="guidance"] > summary').click();
+// م2 «توحيد المداخل»: قسم «التوجيه والإرشاد» في «رحلتي» صار سطرًا «للاستشارة: استشارة ←» يفتح المدخل الواحد «استشارة»،
+// وفيه ما كان في القسم كله: بطاقة «ابدأ» والمساعد والخبير وأسئلة الفريق
+const DRAWER = (page) => page.getByRole('dialog', { name: 'استشارة', exact: true });
+async function consult(page) {
+  await page.locator('[data-consult-entry="journey"]').getByRole('button', { name: 'استشارة ←' }).click();
+  await expect(DRAWER(page)).toBeVisible();
+  return DRAWER(page);
+}
 
 test('من لم يبدأ: بطاقة «ابدأ بقراءة الباب الأول» والاستشارة متاحة، و«افتح كتابي» يفتح الكتاب', async ({ page }) => {
   const s = server({ ready: false, signals: [] });
   await open(page, s);
-  await unfold(page);
-  const panel = page.getByRole('region', { name: 'التوجيه والإرشاد' });
-  await expect(panel.getByRole('status')).toContainText('ابدأ بقراءة الباب الأول من كتابك');
-  await expect(panel.getByRole('heading', { name: 'اطلب استشارة' })).toBeVisible();
-  await expect(panel.getByRole('region', { name: 'طلبات التوجيه' })).toBeVisible();
-  await panel.getByRole('button', { name: 'افتح كتابي' }).click();
+  await expect(page.locator('[data-fold="guidance"]')).toHaveCount(0);
+  const drawer = await consult(page);
+  await expect(drawer.getByRole('status')).toContainText('ابدأ بقراءة الباب الأول من كتابك');
+  await expect(drawer.getByRole('status')).toContainText('الاستشارة مع خبير متاحة لك الآن');
+  await expect(drawer.locator('[data-path="expert"]')).toBeVisible();
+  await expect(drawer.locator('[data-path="team"]')).toBeVisible();
+  await drawer.getByRole('button', { name: 'افتح كتابي' }).click();
+  await expect(drawer).toBeHidden();
   await expect.poll(() => s.calls.some((c) => c.action === 'handbook.toc')).toBe(true);
 });
 
-test('من بدأ: لا بطاقة «ابدأ»، والاستشارة وأسئلة الفريق في اللوحة نفسها', async ({ page }) => {
+test('من بدأ: لا بطاقة «ابدأ»، والاستشارة وأسئلة الفريق في المدخل نفسه', async ({ page }) => {
   await open(page, server({ ready: true, signals: ['quiz'] }));
-  await unfold(page);
-  const panel = page.getByRole('region', { name: 'التوجيه والإرشاد' });
-  await expect(panel.getByRole('heading', { name: 'اطلب استشارة' })).toBeVisible();
-  await expect(panel.getByRole('region', { name: 'طلبات التوجيه' })).toBeVisible();
-  await expect(panel.getByText('ابدأ بقراءة الباب الأول')).toHaveCount(0);
+  const drawer = await consult(page);
+  await expect(drawer.getByText('ابدأ بقراءة الباب الأول')).toHaveCount(0);
+  await drawer.locator('[data-path="expert"]').click();
+  await expect(drawer.getByRole('heading', { name: 'اطلب خبيرًا', exact: true }).last()).toBeVisible();
+  await drawer.getByRole('button', { name: 'كل الطرق' }).click();
+  await drawer.locator('[data-path="team"]').click();
+  await expect(drawer.getByRole('region', { name: 'طلبات التوجيه' })).toBeVisible();
 });
 
-test('زر «التوجيه والإرشاد» في الكتاب يفتح اللوحة الجانبية بسياق الباب، وEsc يغلقها', async ({ page }) => {
+test('رابط «استشارة» في الكتاب يفتح المدخل الواحد بسياق الباب، وEsc يغلقه ويعيد التركيز إليه', async ({ page }) => {
   await open(page, server({ ready: true, signals: ['reading'] }));
-  await unfold(page);
-  await page.getByRole('region', { name: 'التوجيه والإرشاد' }).waitFor();
-  await page.getByRole('button', { name: 'افتح كتابي' }).first().click();
-  await page.getByRole('button', { name: 'التوجيه والإرشاد' }).click();
-  const drawer = page.getByRole('dialog', { name: 'التوجيه والإرشاد' });
-  await expect(drawer.getByRole('heading', { name: 'اطلب استشارة' })).toBeVisible();
+  await page.getByRole('button', { name: 'كتابي' }).first().click();
+  await expect(page.locator('.book-hero')).toBeVisible();
+  const link = page.locator('[data-consult-entry="handbook"]');
+  await expect(link).toHaveText('استشارة');
+  await expect(page.locator('[data-guidance-button]')).toHaveCount(0);
+  await link.click();
+  const drawer = DRAWER(page);
+  // الكتاب مفتوح على فهرسه لا على باب: السياق «كتابي» (سياق الباب المفتوح في leaders-consult.spec.js)
+  await expect(drawer.locator('.cs-chip')).toContainText('عن: كتابي');
+  await drawer.locator('[data-path="expert"]').click();
+  await expect(drawer.getByLabel(/ما الذي تحتاجه؟/)).toHaveValue('بخصوص «كتابي»: ');
   await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden();
+  await expect(link).toBeFocused();
 });
 
 // ── G2: «اسأل المساعد» ──
@@ -76,7 +93,7 @@ function chatServer({ ai = true, gateOk = true } = {}) {
   const route = async (r) => {
     const b = JSON.parse(r.request().postData() || '{}');
     if (b.action === 'guide.state') { calls.push(b); return r.fulfill({ json: { success: true, gate: { ok: gateOk, reason: gateOk ? null : 'policy' }, left: { day: 8, month: 30 }, retention_days: 90, messages: state.messages } }); }
-    if (b.action === 'guide.ask') { calls.push(b); return r.fulfill({ json: { success: true, reply: { id: 42, text: 'المعلم نقطة قرار. ابدأ بتسمية معلمك الأول.', verdict: 'answered', sources: [] }, left: { day: 7, month: 29 } } }); }
+    if (b.action === 'guide.ask') { calls.push(b); state.messages = [{ id: 41, role: 'user', body: b.text }, { id: 42, role: 'assistant', body: 'المعلم نقطة قرار. ابدأ بتسمية معلمك الأول.', verdict: 'answered', sources: [] }]; return r.fulfill({ json: { success: true, reply: { id: 42, text: 'المعلم نقطة قرار. ابدأ بتسمية معلمك الأول.', verdict: 'answered', sources: [] }, left: { day: 7, month: 29 } } }); }
     if (b.action === 'guide.confirm') { calls.push(b); return r.fulfill({ json: { success: true } }); }
     if (b.action === 'guide.clear') { calls.push(b); state.messages = []; return r.fulfill({ json: { success: true, deleted: 2 } }); }
     return base(r);
@@ -87,8 +104,9 @@ function chatServer({ ai = true, gateOk = true } = {}) {
 test('«اسأل المساعد»: سؤال وإجابة، و«أريد التأكد» يملأ طلب الاستشارة ولا يرسله، والحذف بيد المشارك', async ({ page }) => {
   const s = chatServer();
   await open(page, s);
-  await unfold(page);
-  const chat = page.getByRole('region', { name: /اسأل المساعد/ });
+  const drawer = await consult(page);
+  await drawer.locator('[data-path="ai"]').click();
+  const chat = drawer.getByRole('region', { name: /اسأل المساعد/ });
   await expect(chat).toContainText('بقي لك 8 اليوم و30 هذا الشهر');
   await chat.getByLabel('سؤالك').fill('ما المعلم؟');
   await chat.getByRole('button', { name: 'اسأل' }).click();
@@ -98,12 +116,14 @@ test('«اسأل المساعد»: سؤال وإجابة، و«أريد التأ
   expect(s.calls.find((c) => c.action === 'guide.ask').participant_id).toBeUndefined();
 
   await chat.getByRole('button', { name: 'لم تقنعني، أريد التأكد' }).click();
-  await expect(page.getByLabel(/ما الذي تحتاجه؟/)).toHaveValue(/سألت المساعد الذكي: «ما المعلم؟»/);
+  await expect(drawer.getByLabel(/ما الذي تحتاجه؟/)).toHaveValue(/سألت المساعد الذكي: «ما المعلم؟»/);
   expect(s.calls.some((c) => c.action === 'experts.choose')).toBe(false);
   // G3: الضغط يُسجَّل عددًا بمعرّف الرد وحده، بلا نص
   await expect.poll(() => { const { token: _t, idem: _i, ...rest } = s.calls.find((c) => c.action === 'guide.confirm') || {}; return rest; }).toEqual({ action: 'guide.confirm', message_id: 42 });
 
-  await chat.getByRole('button', { name: 'احذف محادثتي' }).click();
+  await drawer.getByRole('button', { name: 'كل الطرق' }).click();
+  await drawer.locator('[data-path="ai"]').click();
+  await drawer.getByRole('region', { name: /اسأل المساعد/ }).getByRole('button', { name: 'احذف محادثتي' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('تختفي محادثتك');
   await page.getByRole('alertdialog').getByRole('button', { name: 'امسح المحادثة' }).click();
   await expect.poll(() => s.calls.some((c) => c.action === 'guide.clear')).toBe(true);
@@ -112,8 +132,9 @@ test('«اسأل المساعد»: سؤال وإجابة، و«أريد التأ
 test('المساعد مغلق (ai=false): لا يُطلب guide.state أصلًا، والاستشارة كما هي', async ({ page }) => {
   const s = chatServer({ ai: false });
   await open(page, s);
-  await unfold(page);
-  await expect(page.getByRole('region', { name: 'التوجيه والإرشاد' }).getByRole('heading', { name: 'اطلب استشارة' })).toBeVisible();
+  const drawer = await consult(page);
+  await expect(drawer.locator('[data-path="expert"]')).toBeVisible();
+  await expect(drawer.locator('[data-path="ai"]')).toHaveCount(0);
   await expect(page.getByRole('region', { name: /اسأل المساعد/ })).toHaveCount(0);
   expect(s.calls.some((c) => c.action === 'guide.state')).toBe(false);
 });
@@ -121,6 +142,9 @@ test('المساعد مغلق (ai=false): لا يُطلب guide.state أصلًا
 test('البوابة مغلقة لهذا المشارك من الخادم: لا يظهر المساعد', async ({ page }) => {
   const s = chatServer({ gateOk: false });
   await open(page, s);
+  const drawer = await consult(page);
+  await expect(drawer.locator('[data-path="expert"]')).toBeVisible();
+  await expect(drawer.locator('[data-path="ai"]')).toHaveCount(0);
   await expect.poll(() => s.calls.some((c) => c.action === 'guide.state')).toBe(true);
   await expect(page.getByRole('region', { name: /اسأل المساعد/ })).toHaveCount(0);
 });

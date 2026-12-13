@@ -19,18 +19,20 @@ import PassChecklist, { checkMeta } from './PassChecklist.jsx';
 import { ModelAnswers } from './ModelAnswers.jsx';
 import ContactActions from './ContactActions.jsx';
 import { AnnexTimeline, CapstoneReviewForm, CoreUpdateReview, DocJourney, openInitiative } from './CapstoneReview.jsx';
+import CardReopenReview from './CardReopenReview.jsx';
 import { ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 import { journeyBlocks, stageNow } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { DIM_AR, LEVEL_AR, METRIC_TIP_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { planBasisAr, stageLineAr } from '../../../supabase/functions/leaders-api/stage-state.js';
 import { FINAL_APPROVAL_AR, FINAL_DECISION_AR, FINAL_STATUS_AR, finalApproveConfirm, finalWaitingAr, MILESTONE_STATUS_AR, finalFlowAr, NOTES_REQUIRED, scoreRangeError, SUPERVISION_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { RUBRIC_NA, RUBRIC_NA_AR, rubricScaleAr, rubricScoresAr } from '../../../supabase/functions/leaders-api/labels.js';
-import { cardApprovedAr, cardStateLineAr, cohortAr, countAr, daysObjAr, lastDaysAr, timesObjAr, yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { cardApprovedAr, cardStateLineAr, cohortAr, countAr, peerPendingAr, daysObjAr, lastDaysAr, timesObjAr, yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
+const FILE_MISSING_AR = 'تعذّر عرض ملف المشارك. أعد المحاولة.';
 
 const MS_CHIP = { done: 'ok', late: 'bad', due_soon: 'gold', on_time: '', unscheduled: '', not_open: '', awaiting_reviewer: 'gold' };
 const DEC_CHIP = { pass: 'ok', pass_notes: 'ok', extend: 'warn', fail: 'bad' };
-const day = (d) => (d ? new Date(d.length === 10 ? `${d}T00:00:00Z` : d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric', timeZone: d.length === 10 ? 'UTC' : undefined }) : '');
-const when = (d) => (d ? new Date(d).toLocaleString('ar-SA-u-ca-gregory-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }) : '');
+const day = (d) => (d ? new Date(d.length === 10 ? `${d}T00:00:00Z` : d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric', timeZone: d.length === 10 ? 'UTC' : 'Asia/Riyadh' }) : '');
+const when = (d) => (d ? new Date(d).toLocaleString('ar-SA-u-ca-gregory-nu-latn', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Riyadh' }) : '');
 const SESSION_AR = { booked: 'محجوزة', requested: 'اتصال فوري', attended: 'انعقدت', no_show: 'لم يحضر', cancelled: 'أُلغيت' };
 
 // اعتماد المعلم وتقييمه بالمعيار الوصفي (المعيار نفسه في اللوحة). كل البنود إلزامية، وما دون «متقن» يحتاج تعديلًا
@@ -322,7 +324,7 @@ function PeerPending({ peer, advisor, reload }) {
   if (!peer?.requests?.length) return null;
   return (
     <section className="card stack" aria-label="طلبات التوجيه">
-      <h3>طلبات توجيهه <small className="muted">· {peer.requests.length}</small>{peer.pending_answers.length > 0 && <span className="chip warn"> {peer.pending_answers.length} إجابة بانتظار تأكيدك</span>}</h3>
+      <h3>طلبات توجيهه <small className="muted">· {peer.requests.length}</small>{peer.pending_answers.length > 0 && <span className="chip warn"> {peerPendingAr(peer.pending_answers.length)}</span>}</h3>
       <Notice note={result} onClose={() => say(null)} reveal />
       <ul className="xf-peer">{peer.requests.map((r) => (
         <li key={r.id}><div><b>{r.source_ar}</b> ← {r.target_team_ar} · «{r.text}» <span className={`chip ${r.status === 'confirmed' ? 'ok' : r.status === 'answered' ? 'warn' : ''}`}>{r.status_ar}</span></div>
@@ -425,7 +427,8 @@ export default function ExpertFile({ id, onBack, onChanged }) {
   useEffect(() => { load(); }, [load]);
   const changed = useCallback(() => { onChanged?.(); return load(); }, [load, onChanged]);
   if (!d) return <FileSkeleton />;
-  if (!d.success) return <div className="page narrow"><ErrorBox message={d.message} onRetry={load} /><button className="link small" onClick={onBack}>→ مشاركوك</button></div>;
+  // رد بلا ملف مشارك (مشوّه أو ناقص) خطأ قابل لإعادة المحاولة، لا انهيار للقسم
+  if (!d.success || !d.participant) return <div className="page narrow"><ErrorBox message={d.message || FILE_MISSING_AR} onRetry={load} /><button className="link small" onClick={onBack}>→ مشاركوك</button></div>;
   const p = d.participant, advisor = d.scope === 'advisor';
   // النائب المعتمد ببوابة الختامي وحدها: هويته العامة والتقييم الختامي، والخادم لا يرسل غيرهما
   if (d.scope === 'team') return (
@@ -436,8 +439,11 @@ export default function ExpertFile({ id, onBack, onChanged }) {
         <p className="muted small">{[p.job_title, p.organization_name, d.cohort?.name ? cohortAr(d.cohort.name) : null].filter(Boolean).join(' · ')}</p>
         <span className="chip gold">نائب قائد فريق دفعته</span>
       </section>
+      {/* تحديث الوثيقة المعتمدة لمن يقرّرها بفريق الدفعة (المرحلة أ من إعادة الفتح): الخادم لا يرسل الحالة إلا له */}
+      {d.capstone?.status === 'approved' && <section className="card stack"><CoreUpdateReview pid={p.id} /></section>}
+      {d.card_reopen_pending && <CardReopenReview pid={p.id} onDone={changed} />}
       {/* المحرَّر بحق الخادم can.final_edit وحده: بلا مفتاح adv_final_edit يصل الملخص فيُعرض للقراءة */}
-      <FinalEval pid={p.id} f={d.final} advisor={!!d.final_decider && !!d.can?.final_edit} reload={changed} />
+      {d.final_decider && <FinalEval pid={p.id} f={d.final} advisor={!!d.can?.final_edit} reload={changed} />}
     </div>
   );
   // المرحلة الحالية والرحلة كتلًا من الدالتين نفسيهما اللتين تقرأ منهما رحلة المشارك (currentStages وwithGroups)
@@ -475,6 +481,8 @@ export default function ExpertFile({ id, onBack, onChanged }) {
           </div>
         )}
         {/* طلب التحديث وملاحق ما بعد الاعتماد (المرحلتان 3 و4): للمراجع الفعلي وحده (advisorOf)، والخادم يحسم من يراهما */}
+        {/* طلب تعديل البطاقة المعتمدة (المرحلة ب): الخادم يرسل العلم لمن يقرّر المبادرة وحده */}
+        {d.card_reopen_pending && <CardReopenReview pid={p.id} onDone={changed} />}
         {d.capstone?.status === 'approved' && <CoreUpdateReview pid={p.id} />}
         {d.capstone?.status === 'approved' && <AnnexTimeline pid={p.id} />}
         {/* مسيرة الوثيقة (الوثيقة الحية، المرحلة الأولى): لمستشار الدفعة، تُفتح عند الطلب، والخادم يحسم من يراها */}

@@ -12,6 +12,7 @@ import { notDeciderReason } from '../xp-team.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
+import { decideWithCheck, decisionDoneAr } from '../decision-outcome.js';
 import { initiativeTypeOf } from '../../../supabase/functions/leaders-api/business-case.js';
 import { JOURNEY_AR, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
@@ -34,7 +35,7 @@ export function AnnexTimeline({ pid }) {
       <p className="small muted">{ANNEX_AR.timelineNote}</p>
       {!a.items?.length ? <p className="small muted">{ANNEX_AR.empty}</p> : (
         <ol className="small">{a.items.map((x) => (
-          <li key={x.id}><b>{dateAr(String(x.at || '').slice(0, 10))}</b> · {ANNEX_KIND_AR[x.kind]}: {x.title}{x.evidence ? ` · أدلة ${x.evidence}` : ''}
+          <li key={x.id}><b>{dateAr(x.at || '')}</b> · {ANNEX_KIND_AR[x.kind]}: {x.title}{x.evidence ? ` · أدلة ${x.evidence}` : ''}
             {x.narrative && <p className="muted" style={{ whiteSpace: 'pre-wrap' }}>{x.narrative}</p>}</li>
         ))}</ol>
       )}
@@ -92,7 +93,7 @@ export function DocJourney({ pid }) {
       {busy === 'load' && !d && <p className="small muted">لحظة…</p>}
       {j && (!j.items.length ? (j.baseline ? <p className="small muted">{JOURNEY_AR.empty}</p> : null) : (
         <ol className="small" data-testid="journey-items">{j.items.map((x, i) => (
-          <li key={x.id || i}><b>{dateAr(String(x.at || '').slice(0, 10))}</b> · {x.label}{x.version ? <small className="muted"> (النسخة {x.version})</small> : null}
+          <li key={x.id || i}><b>{dateAr(x.at || '')}</b> · {x.label}{x.version ? <small className="muted"> (النسخة {x.version})</small> : null}
             {x.tags?.map((t) => <span key={t} className="chip"> {t}</span>)}
             {x.decision_item && x.score != null ? <small className="muted"> · {x.score} من 100</small> : null}
             {x.version_item && <button type="button" className="link small" disabled={!!busy} onClick={() => versionDoc(x.id)} data-testid="journey-version-doc"> {busy === `doc:${x.id}` ? 'لحظة…' : 'ملف النسخة ↗'}</button>}</li>
@@ -296,11 +297,12 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
   // قرر غيره للتو (409 stale، القرار التفاؤلي في capstone.ts): تُغلق اللوحة برسالة الخادم ويُحدَّث ما حولها، فيظهر القرار القائم
   return (
     <DecisionForm role="expert" pid={pid} rubric={x.rubric} priority={x.priority} ai={x.ai} round={x.round} changeRequest={x.changeRequest} endorse={x.endorse} selfScores={x.self}
-      confirm={askConfirm} submit={(body) => xpCall('xp.capstone-review', { participant_id: pid, ...body })}
+      // بانتظار محدود ونتيجة صريحة (decideWithCheck، N1): ما لم يُعرف مصيره يُعاد بالجسم نفسه مرة، والخادم لا يكرره
+      confirm={askConfirm} submit={(body, { progress } = {}) => decideWithCheck((opts) => xpCall('xp.capstone-review', { participant_id: pid, ...body }, opts), { progress })}
       hasNext={hasNext} onNextDoc={onNext} globalKeys={globalKeys} onClose={onClose}
       onStale={(m) => onDone?.(m, { stale: true })}
       onFailed={(r) => { if (r?.code === 'ai_reason') (onReload ? onReload() : load()); }}
-      onDone={(r, o) => onDone?.(r.warning || (o.decision === 'accept' ? DECISION_FORM_AR.doneAccept : o.decision === 'request' ? CHANGE_REQUEST_AR.sent : 'أُعيدت الوثيقة للمشارك بملاحظتك.'), o)}
+      onDone={(r, o) => onDone?.(decisionDoneAr(r, o.decision, { accept: DECISION_FORM_AR.doneAccept, request: CHANGE_REQUEST_AR.sent }), o)}
       top={<>
         {/* نوع المبادرة (م6) وسمًا للسياق وحده: لا يغيّر المعيار ولا الدرجة */}
         {x.type && <p className="small muted" data-testid="initiative-type-tag"><span className="chip">{x.type}</span> نوع المبادرة كما اختاره المشارك، للسياق وحده ولا يغيّر المعيار.</p>}
@@ -418,7 +420,7 @@ export function PanelJudgeForm({ item, onDone, onClose }) {
   return (
     <div className="stack" style={{ gap: 8 }} aria-label={PANEL_AR.title} data-testid="panel-judge-form">
       <p className="small muted">{PANEL_AR.independent}</p>
-      <div className="row"><button type="button" className="link small" onClick={read}>اقرأ الوثيقة ↗</button>{d.due_date && <small className="muted">{SECOND_AR.due} {dateAr(String(d.due_date).slice(0, 10))}</small>}</div>
+      <div className="row"><button type="button" className="link small" onClick={read}>اقرأ الوثيقة ↗</button>{d.due_date && <small className="muted">{SECOND_AR.due} {dateAr(d.due_date)}</small>}</div>
       <ol className="dz-crits" data-testid="panel-rubric">{rubric.map((r) => (
         <li key={r.key} className="dz-crit"><b>{r.title}</b>
           <RubricLevels r={r} value={scores[r.key] || null} disabled={!!busy} onPick={(n) => setScores({ ...scores, [r.key]: n })} /></li>

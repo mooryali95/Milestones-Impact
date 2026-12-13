@@ -54,7 +54,9 @@ export function ConfirmSheet({ title, msg, lines, actions, cancel = 'تراجع'
 export async function openSheet(render) {
   const back = document.activeElement;
   const host = document.createElement('div');
-  document.body.appendChild(host);
+  // داخل أعلى <dialog> مفتوح إن وُجد (درج «استشارة» مثلًا): الدرج المشروط يجعل ما خارجه خاملًا، فيُركَّب اللوح فوقه لا تحته
+  const top = [...document.querySelectorAll('dialog[open]')].pop();
+  (top || document.body).appendChild(host);
   const root = createRoot(host);
   const choice = await new Promise((resolve) => { root.render(render(resolve, (el) => root.render(el))); });
   return {

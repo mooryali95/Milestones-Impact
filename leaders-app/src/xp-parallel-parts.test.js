@@ -25,7 +25,9 @@ describe('المراجعات وتغطية المشرف', () => {
     expect(s).toMatch(/await resolveAdvisors\(people, \{ whole: true \}\)/);
   });
   it('reviews تجمع قراءاتها المستقلة في Promise.all واحدة', () => {
-    expect(s).toMatch(/const \[pend, recent, caps, flagsR, teamIds, fbId\] = await Promise\.all\(\[/);
+    // المرحلة 3: معرّفات البطاقة ووسم الاختبار والمشرف معًا، ثم صفحات الطابور والقراءة و«آخر ما قُرئ» في Promise.all واحدة
+    expect(s).toMatch(/const \[gm, flagsR, fbId\] = await Promise\.all\(\[/);
+    expect(s).toMatch(/const rs = await Promise\.all\(\[/);
     expect(s).toMatch(/const supervisor = fbId === e\.id;/);
   });
 });

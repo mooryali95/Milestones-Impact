@@ -29,6 +29,8 @@ import RateExpert from './RateExpert.jsx';
 import { NoManager } from './Impact.jsx';
 import { CommitmentCard } from './Commitments.jsx';
 import { GuidancePanel } from './Guidance.jsx';
+import { openConsult, useConsultReady } from '../consult.js';
+import { CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import { currentStages } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { FINAL_ASK_DETAIL_AR, FINAL_NO_DETAIL_AR, finalDetailView, finalView, fmtDate, fmtTime, fmtWhen, holdLine, lateBannerAr, lateByAr, lateShortAr, stageDates, stageOffAr, stageTally, stagesOfAr } from '../journey-copy.js';
 import { foldStore, stageFoldId } from '../journey-folds.js';
@@ -776,6 +778,21 @@ function useNarrow(active) {
   return narrow;
 }
 
+// م2 «توحيد المداخل» (قرار المالك: يبقى القسم أو يُختصر، فاختُصر): سطر «للاستشارة: استشارة ←» يفتح المدخل الواحد، وفيه ما كان
+// في القسم كله (بطاقة «ابدأ بالقراءة» والمساعد والخبير وأسئلة الفريق). وحين لا يكون المدخل مركّبًا يبقى القسم المطوي كما كان
+// حساب العرض (الجولة الحية، tourMode) يبقي القسم: خطوة «طلبات الأقران» فيها تطرح سؤالًا تجريبيًا وتضيئه في الصفحة نفسها، والدرج المشروط
+// يغطي لوح الجولة. فصل الجولة عن المدخل خطوة لاحقة إن قررها المالك
+function GuidanceEntry({ guidance, store, onHandbook, tour = false }) {
+  const on = useConsultReady();
+  if (!on || tour) return <Fold id="guidance" store={store} title="التوجيه والإرشاد" meta="استشارة أو سؤال"><GuidancePanel guidance={guidance} onHandbook={onHandbook} /></Fold>;
+  return (
+    <p className="cs-pointer small" data-consult-entry="journey">
+      <span className="muted">{CONSULT_TEXT.entry.pointer}</span>
+      <button type="button" className="link" aria-haspopup="dialog" onClick={() => openConsult()}>{CONSULT_TEXT.entry.go}</button>
+    </p>
+  );
+}
+
 export function Fold({ title, meta, children, id = null, store = null, wide = false, force = false }) {
   const narrow = useNarrow(wide);
   const flat = wide && !narrow;
@@ -1286,8 +1303,8 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           {approved && me.pass_checklist?.items?.length > 0 && <Fold id="pass" store={store} title={PROGRESS_TERMS_AR.pass} meta={checkMeta(me.pass_checklist)}><PassChecklist c={me.pass_checklist} />{me.final_policy && <p className="small"><a href="#how-eval" data-testid="pass-how-link">{howTitle(me.pass_checklist)}</a></p>}</Fold>}
           {approved && me.final_policy && <HowEvaluated policy={me.final_policy} checklist={me.pass_checklist} />}
           {approved && me.continuous?.index != null && <Fold id="continuous" store={store} title={PROGRESS_TERMS_AR.continuous} meta={fmtPct(me.continuous.index)}><Continuous c={me.continuous} /></Fold>}
-          {/* «التوجيه والإرشاد»: الاستشارة وأسئلة الفريق في مكان واحد، وبطاقة «ابدأ» قبل أن يبدأ ما يوجَّه إليه */}
-          {approved && <Fold id="guidance" store={store} title="التوجيه والإرشاد" meta="استشارة أو سؤال"><GuidancePanel guidance={me.guidance} onHandbook={onHandbook} /></Fold>}
+          {/* «التوجيه والإرشاد»: الاستشارة وأسئلة الفريق في مكان واحد، وبطاقة «ابدأ» قبل أن يبدأ ما يوجَّه إليه. م2: سطر يحيل إلى المدخل الواحد */}
+          {approved && <GuidanceEntry guidance={me.guidance} store={store} onHandbook={onHandbook} tour={!!me.participant?.is_demo} />}
 
           {/* «مبادرتك الآن»: سطر من خط الوثيقة، وتنبيه إن تأخرت المبادرة عن التعلم */}
           {approved && !me.focus && <InitiativeNow progress={me.progress} onOpen={onCapstone} />}

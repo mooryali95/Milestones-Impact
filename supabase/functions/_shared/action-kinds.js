@@ -31,7 +31,7 @@ export const LEADERS_ADMIN_READS = new Set(['panel-get', 'panel-item', 'docs-tem
   'participant-impact', 'sus', 'erasures', 'erasure-get', 'catalog', 'nudge-preview', 'nudge-ledger', 'nudge-report', 'track', 'orgs', 'org', 'sponsor-codes', 'org-intake', 'org-impact', 'org-finance', 'coordinator', 'coordinator-preview', 'org-journey', 'cohort-journey', 'book-preview',
   'submissions', 'submission', 'lab', 'lab-preview', 'lab-cards', 'certificates', 'certificate', 'public-profiles', 'cert-preview', 'cert-settings', 'activities', 'workshop-qr', 'workshop-attendance', 'cohort-workshops', 'days-grid', 'coaching-groups', 'coaching-group-preview', 'coaching-group-candidates', 'impact', 'raters-awaiting',
   'curriculum', 'programs', 'payments', 'payment', 'sponsor-requests', 'experts', 'expert', 'expert-match', 'expert-requests', 'expert-reassign-options', 'program', 'capstone-settings', 'cohort-pass', 'program-compare', 'milestones', 'cohort-definition',
-  'hall', 'katon', 'final-eval', 'cohort-groups', 'cohort-team', 'cohort-visibility', 'cohort-identity', 'org-team', 'capstones', 'capstone', 'capstone-quality', 'capstone-journey', 'capstone-ai-eval', 'capstone-calibration', 'outcomes',
+  'hall', 'katon', 'final-eval', 'cohort-groups', 'cohort-team', 'cohort-visibility', 'cohort-identity', 'org-team', 'capstones', 'capstone', 'card-request', 'capstone-quality', 'capstone-journey', 'capstone-ai-eval', 'capstone-calibration', 'outcomes',
   // الكتاب الأم: قراءة لكل مدير، والتعليق والحسم بغلاف writer (master-book.ts)
   'book',
   // مركز البريد: الحصة والأعداد وحدها قراءة. تشخيص العنوان ونص الرسالة والإرسال بغلاف writer، ورابط الدخول بغلاف superWriter
@@ -101,7 +101,7 @@ export const isReadAction = (fn, action) => (READS[fn] || []).some((s) => s.has(
 // هذه لا يعيدها العميل تلقائيًا بعد خطأ شبكة أبدًا، ويُعرض «تعذّر التأكد، تحقّق قبل الإعادة» (والدخول رسالة الشبكة، AUTH_ACTIONS)
 export const NO_REPLAY = new Set([
   'me.export', 'handbook.export', 'coord.cohort-export', 'coord.doc-export', 'coord.participants-export', 'coord.participant', 'xp.participants-export', ...LEADERS_ADMIN_LOGGED_READS,
-  'auth.start', 'auth.verify', 'auth.google', 'coord.auth-start', 'coord.auth-verify', 'passkey.auth-options', 'passkey.auth-verify',
+  'auth.start', 'auth.verify', 'auth.google', 'auth.role-handoff', 'coord.auth-start', 'coord.auth-verify', 'passkey.auth-options', 'passkey.auth-verify',
   'xp.auth-start', 'xp.auth-verify', 'xp.auth-google', 'workshop.scan', 'cert.verify', 'public.get', 'doc.verify', 'rater.submit', 'sponsor.submit', 'share.get', 'share.note',
   'outcome.submit', 'agreement.confirm', 'expert.apply', 'offer.respond', 'cron.reminders', 'cron.expert-offers',
   // أحداث الإخفاق من جهة العميل (المرحلة 4): مفتوحة، ويرسلها telemetry.js بـfetch مباشرة لا postAction، فلا إعادة ولا مفتاح
@@ -114,7 +114,7 @@ export const NO_REPLAY = new Set([
 ]);
 // أفعال الدخول: لا يُعاد طلبها تلقائيًا، لكن تعذّر الاتصال فيها يُعرض برسالة الشبكة لا «تعذّر التأكد» (لا شيء يُتحقق منه في
 // شاشة الدخول، والرمز إن أُرسل يصل البريد). leaders-api ودخول لوحة admin-api
-const AUTH_LEADERS = new Set(['auth.start', 'auth.verify', 'auth.google', 'coord.auth-start', 'coord.auth-verify', 'passkey.auth-options', 'passkey.auth-verify',
+const AUTH_LEADERS = new Set(['auth.start', 'auth.verify', 'auth.google', 'auth.role-handoff', 'coord.auth-start', 'coord.auth-verify', 'passkey.auth-options', 'passkey.auth-verify',
   'xp.auth-start', 'xp.auth-verify', 'xp.auth-google', 'demo.link-open']);
 export const isAuthAction = (fn, action) => {
   const a = String(action || '');

@@ -651,6 +651,43 @@ export function DocJourney({ id, canWrite }) {
 
 // طلب تحديث الجوهر بعد الاعتماد (تصور تعديل الوثيقة، المرحلة 4): سببه، والفرق بين المعتمد والمقترح فصلًا بفصل، والقرار.
 // الإدارة تملك القرار في كل حال بسبب إلزامي يُنسب إليها. الدرجة لا تتغير بالقبول، والشهادة لا تُعاد تلقائيًا
+// طلب تعديل البطاقة المعتمدة (طلبات إعادة الفتح، المرحلة ب): الإدارة ترى المعلّق وتتجاوز قرار الخبير بسبب مكتوب.
+// لا يظهر شيء ما لم يكن طلب معلّق، فلا يتغير شكل الصفحة لغيره
+function CardReopenAdmin({ pid, canWrite, onSaved }) {
+  const { toast } = useUI();
+  const [d, setD] = useState(null);
+  const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState('');
+  useEffect(() => { let on = true; L('admin.card-request', { participant_id: pid }).then((r) => { if (on && r?.success) setD(r); }, () => null); return () => { on = false; }; }, [pid]);
+  const req = d?.request?.status === 'pending' ? d.request : null;
+  if (!req) return null;
+  const act = async (decision) => {
+    setBusy(decision);
+    const r = await L('admin.card-reopen', { participant_id: pid, decision, reason, note });
+    setBusy('');
+    if (!r.success) return toast(r.message);
+    toast(r.message);
+    setD(null);
+    onSaved?.();
+  };
+  return (
+    <section className="la-card" aria-label="طلب تعديل البطاقة المعتمدة" data-testid="card-reopen-admin">
+      <h3>طلب تعديل البطاقة المعتمدة</h3>
+      <p>{req.reason} <span className="la-muted">· {date(req.created_at)}</span></p>
+      <p className="la-muted">القرار لمن يحكم مبادرته، وللإدارة أن تتجاوز بسبب مكتوب. الفتح يعيد البطاقة إلى المشارك ونسختها المعتمدة محفوظة في الطلب.</p>
+      {canWrite && (<>
+        <label>سبب قرار الإدارة (إلزامي)<textarea className="la-input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+        <label>ملاحظة للمشارك (إلزامية عند الإبقاء)<textarea className="la-input" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        <div className="la-row">
+          <button type="button" className="btn-sm" disabled={!!busy} onClick={() => act('approve')}>{busy === 'approve' ? 'لحظة…' : 'افتح البطاقة للتعديل'}</button>
+          <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={() => act('reject')}>{busy === 'reject' ? 'لحظة…' : 'أبقِها معتمدة'}</button>
+        </div>
+      </>)}
+    </section>
+  );
+}
+
 function CoreUpdate({ d, canWrite, onSaved }) {
   const { toast } = useUI();
   const u = d.core_update;
@@ -926,6 +963,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
       {c.status === 'approved' && d.qr_state && <QrDecision id={id} q={d.qr_state} canWrite={canWrite} onSaved={load} />}
       {c.status === 'approved' && <TrackingPanel t={d.doc.tracking} />}
       {c.status === 'approved' && <CoreUpdate d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
+      <CardReopenAdmin pid={id} canWrite={canWrite} />
       {c.status === 'approved' && <AnnexTimeline annexes={d.annexes} />}
       {c.status === 'accepted' && d.sponsor_endorsement === true && <Sponsor d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} onFailed={load} />}
     </div>

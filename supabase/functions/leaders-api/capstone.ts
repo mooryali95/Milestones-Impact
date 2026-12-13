@@ -2282,11 +2282,37 @@ export async function settleCardWithDocument(participantId: string, reviewer: st
 
 // actor: 'admin' من اللوحة، و'system' من بوابة الخبير (xp.capstone-review بعد التحقق أنه المستشار الفعلي)، فيُسجَّل من أي باب قيّم.
 // as: صفة من قرر (advisor | supervisor | admin) تُكتب في التدقيق، ومنها عنوان البريد وبريد الراعي وسبب الإعفاء و«من قرر»
-export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' = 'admin', as: string = actor === 'admin' ? 'admin' : 'advisor') {
+// lean (بوابة الخبير والمشرف، ملاحظة الخبير N1): الرد فور تمام القرار وسجله بحالته وحدها، بلا بناء حمولة الإدارة كاملة
+// (adminGet: بناء الوثيقة والتذكرة والمسار وعشرات القراءات) التي لا يقرؤها المتصل. كانت تُنتظر بعد الكتابة فيبلغ الرد حد
+// 150 ثانية والقرار محفوظ، فيرى الخبير «تعذّر الاتصال». ومعه: القرار نفسه من صاحبه على وثيقة حُسمت به يُرد «محفوظ من قبل»
+// (already) بلا تكرار سجل ولا بريد ولا تقييم، وقرار غيره أو قرار مختلف يُرد stale فيُعرض القائم بدل خطأ عارٍ
+type ReviewOpts = { lean?: boolean };
+const DECIDED_AS: Record<string, string[]> = { return: ['returned'], request: ['returned'], accept: ['accepted', 'approved'] };
+/** القرار المطلوب هو ما حُسمت به الوثيقة ومن الشخص نفسه: إعادة إرسال لا قرار جديد @param {any} c @param {Body} b @param {string} email */
+export const sameDecision = (c: any, b: Body, email: string) =>
+  !!c && !!email && String(c.reviewed_by || '').toLowerCase() === String(email).toLowerCase() && (DECIDED_AS[String(b.decision)] || []).includes(c.status);
+// خسر القرار سباق الكتابة المشروطة (status = submitted): إن كان الفائز هو القرار نفسه من صاحبه (الإرسال الأول ما زال يعمل حين وصلت
+// إعادته بعد مهلة العميل، والطلب الأول هو من كتب) فالرد «محفوظ من قبل» لا stale يوهم أن غيره قرر. وإلا stale كما كان
+async function raceLost(participantId: string, b: Body, email: string, opts: ReviewOpts): Promise<any> {
+  if (opts.lean) {
+    const { data: now } = await db.from('capstones').select('status, reviewed_by, reviewed_at').eq('participant_id', participantId).maybeSingle();
+    if (sameDecision(now, b, email)) return { lean: true, already: true, capstone: { status: (now as any).status, reviewed_at: (now as any).reviewed_at || null }, warning: null };
+  }
+  throw staleFail();
+}
+async function leanOut(participantId: string, warning: string | null = null) {
+  const { data } = await db.from('capstones').select('status, reviewed_at').eq('participant_id', participantId).maybeSingle();
+  return { lean: true, capstone: { status: (data as any)?.status || null, reviewed_at: (data as any)?.reviewed_at || null }, warning };
+}
+export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' = 'admin', as: string = actor === 'admin' ? 'admin' : 'advisor', opts: ReviewOpts = {}) {
   const by = doerKind(as);
   const p = await participantRow(b.participant_id);
   const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
-  if (c?.status !== 'submitted') throw new Fail('الوثيقة ليست بانتظار المراجعة', 409);
+  if (c?.status !== 'submitted') {
+    if (opts.lean && sameDecision(c, b, a.email)) return { lean: true, already: true, capstone: { status: c.status, reviewed_at: c.reviewed_at || null }, warning: null };
+    if (opts.lean && c && ['returned', 'accepted', 'approved'].includes(c.status)) throw staleFail();
+    throw new Fail('الوثيقة ليست بانتظار المراجعة', 409);
+  }
   const note = String(b.note || '').trim().slice(0, 3000) || null;
   const now = new Date().toISOString();
   // طلب التعديل (المرحلة الثانية): إعادة بالمسار نفسه ومعها نطاق وموعد. يُتحقق منه كله قبل أي كتابة
@@ -2313,7 +2339,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     // بشرط «مقدَّمة»: قرار سبقه بين القراءة والكتابة يُرد 409 stale ولا يُطمس
     const hit = must(await db.from('capstones').update({ status: 'returned', review_note: note, notes, revisions, reviewed_by: a.email, reviewed_at: now, updated_at: now })
       .eq('participant_id', p.id).eq('status', 'submitted').select('participant_id')) as any[] | null;
-    if (!hit?.length) throw staleFail();
+    if (!hit?.length) return raceLost(p.id, b, a.email, opts);
     await resolveNotes(capstoneNoteRef(p.id));
     // الطلب مربوط بنسخة الإرسال التي قُيّمت. تعذّر حفظه بعد الإعادة لا يردها: تبقى الوثيقة كلها مفتوحة ويُقال للمراجع
     let requestId: string | null = null, requestWarning: string | null = null;
@@ -2330,7 +2356,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     // بريد الإعادة نفسه، ومعه سطر الموعد حين يُطلب التعديل بموعد
     const dueLine = request && requestId ? dueLineAr(dateAr(request.due_date)) : null;
     mailLater(sendMail(p.email, `ملاحظات ${doerAr(by)} على وثيقة مبادرتك`, reviewMail(p.full_name, 'وثيقة مبادرتك', true, note, undefined, dueLine, by), [], { category: 'journey', topic: 'capstone-notes' }), 'capstone mail');
-    const out: any = await adminGet({ participant_id: p.id });
+    const out: any = opts.lean ? await leanOut(p.id) : await adminGet({ participant_id: p.id });
     return requestWarning ? { ...out, warning: requestWarning } : out;
   }
   if (b.decision !== 'accept') throw new Fail('قرار غير صالح');
@@ -2374,7 +2400,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   const hit = must(await db.from('capstones').update({
     status: 'accepted', scores: rubric.scores, notes: rubric.notes, review_note: note, score, reviewed_by: a.email, reviewed_at: now, updated_at: now,
   }).eq('participant_id', p.id).eq('status', 'submitted').select('participant_id')) as any[] | null;
-  if (!hit?.length) throw staleFail();
+  if (!hit?.length) return raceLost(p.id, b, a.email, opts);
   await resolveNotes(capstoneNoteRef(p.id));
   // المعيار المطبَّق يُحفظ مع الدرجة: مراسي كل بعد بمستوى المشارك في إطاره يوم التقييم، ووزن إطار الأولوية.
   // فالدرجة تُقرأ لاحقًا بمعيارها ولو تغيّر مستواه بعدها (تحليل نماذج القياس §4.6)
@@ -2413,10 +2439,11 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
       // تعود الوثيقة بحالتها، فتظهر لوحة «تأييد الراعي» لإعادة الدعوة أو الاعتماد دون تأييد
       if (!(e instanceof Fail)) console.error('capstone sponsor invite:', e);
       const why = e instanceof Fail ? e.message : 'تعذّر إرسال طلب التأييد';
-      return { ...(await adminGet({ participant_id: p.id })), warning: `قُبلت الوثيقة ولم يُرسل طلب التأييد: ${why}` };
+      const warning = `قُبلت الوثيقة ولم يُرسل طلب التأييد: ${why}`;
+      return opts.lean ? leanOut(p.id, warning) : { ...(await adminGet({ participant_id: p.id })), warning };
     }
   }
-  return adminGet({ participant_id: p.id });
+  return opts.lean ? leanOut(p.id) : adminGet({ participant_id: p.id });
 }
 
 // ── اعتماد المقبولة المعلقة (قرار المالك 2026-12-02) ──
