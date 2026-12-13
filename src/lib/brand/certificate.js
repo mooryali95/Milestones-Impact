@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════
-// شهادة المشاركة: A4 أفقي بهوية Milestone Impact (الوضع الفاتح)
+// شهادة المشاركة: A4 أفقي بهوية القادة وMilestone Impact (الوضع الفاتح)
 // ════════════════════════════════════════════════════════════════
 // صفحة واحدة تُولَّد لكل مشارك من بيانات مجمَّدة لحظة الإصدار.
 // عناصر الأمان: نقش «جيوشيه» رياضي متجهي دقيق (يصعب نسخه بالمسح)، سطر نص
@@ -7,7 +7,7 @@
 // شعار الجهة (إن وُجد) يظهر بعلامة مشتركة بعد معالجته في logo.js.
 // كل نص يمر عبر esc().
 import LOGO_SRC from '../../assets/brand/milestone-impact.svg?raw';
-import { C, esc } from './doc.js';
+import { C, LEADERS, esc } from './doc.js';
 import { orgLogoHtml, refreshLogos, primeLogos } from './logo.js';
 
 const LOGO = LOGO_SRC.replace(/<\?xml[^>]*>\s*/, '');
@@ -52,7 +52,7 @@ function sealRing(text, r = 43) {
   const ch = [...text];
   return ch.map((c, i) => {
     const a = (i / ch.length) * 360;
-    return `<text x="60" y="${60 - r}" transform="rotate(${a.toFixed(2)} 60 60)" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="6.2" font-weight="500" fill="${C.gold}">${c === ' ' ? '' : esc(c)}</text>`;
+    return `<text x="60" y="${60 - r}" transform="rotate(${a.toFixed(2)} 60 60)" text-anchor="middle" font-family="'Noto Sans', 'Noto Kufi Arabic', sans-serif" font-size="6.2" font-weight="500" fill="${C.gold}">${c === ' ' ? '' : esc(c)}</text>`;
   }).join('');
 }
 
@@ -64,7 +64,7 @@ const seal = (valid) => `<svg class="cseal" viewBox="0 0 120 120" xmlns="http://
   ${sealRing(valid ? 'MILESTONE IMPACT · CERTIFIED · FROM INTENTION TO IMPACT · ' : 'MILESTONE IMPACT · FROM INTENTION TO IMPACT · ')}
   ${valid ? '<rect x="56" y="38" width="8" height="8" transform="rotate(45 60 42)" fill="' + C.gold + '"/>' : '<rect x="52" y="52" width="16" height="16" transform="rotate(45 60 60)" fill="' + C.gold + '"/>'}
   ${valid ? `<text x="60" y="64" text-anchor="middle" direction="rtl" font-family="Noto Kufi Arabic, sans-serif" font-size="8" font-weight="500" fill="${C.gold}">شهادة معتمدة</text>
-  <text x="60" y="77" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="5.2" font-weight="500" letter-spacing=".9" fill="${C.gold}">CERTIFIED</text>` : ''}
+  <text x="60" y="77" text-anchor="middle" font-family="'Noto Sans', 'Noto Kufi Arabic', sans-serif" font-size="5.2" font-weight="500" letter-spacing=".9" fill="${C.gold}">CERTIFIED</text>` : ''}
 </svg>`;
 
 // كتلة التوثيق (قرار المالك 2026-11-27): الموقّع من إعداد الشهادة (certificate_settings.signatory أو إعداد الجهة) باسمه وصفته
@@ -122,7 +122,7 @@ ${opts.base ? `<base href="${esc(opts.base)}">` : ''}
 @page { size: A4 landscape; margin: 0; }
 * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 html, body { margin: 0; background: ${C.faint}; }
-body { font-family: "Noto Kufi Arabic", "Noto Sans", sans-serif; font-weight: 400; color: ${C.graphite}; }
+body { font-family: "Noto Kufi Arabic", "Noto Sans", "Noto Kufi Arabic", sans-serif; font-weight: 400; color: ${C.graphite}; }
 .toolbar { display: flex; gap: 8px; justify-content: center; padding: 10px; background: ${C.graphite}; position: sticky; top: 0; z-index: 3; }
 .toolbar button { font: 500 11px "Noto Kufi Arabic", sans-serif; border: 1px solid ${C.gold}; background: transparent; color: ${C.mist}; padding: 7px 16px; border-radius: 2px; cursor: pointer; }
 .toolbar button.pri { background: ${C.gold}; color: ${C.graphite}; }
@@ -133,8 +133,12 @@ body { font-family: "Noto Kufi Arabic", "Noto Sans", sans-serif; font-weight: 40
 .lattice { position: absolute; inset: 12mm; opacity: .5;
   background-image: url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22'><path d='M0 11 11 0 22 11 11 22Z' fill='none' stroke='${C.graphite}' stroke-width='.35' opacity='.07'/></svg>`)}"); }
 .content { position: absolute; inset: 18mm 24mm 23mm; display: grid; grid-template-rows: auto 1fr auto; text-align: center; }
-.brands { display: flex; align-items: center; justify-content: center; gap: 8mm; direction: ltr; height: 22mm; }
+/* ثلاثة مواضع ثابتة (ملاحظة المالك 2026-12-13): القادة أقصى اليمين، وMilestone أقصى اليسار، والجهة في المنتصف بمحاذاة صحيحة */
+.brands { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8mm; direction: ltr; height: 22mm; }
+.brands > .mi { justify-self: start; } .brands > .ld { justify-self: end; } .brands > .mid { justify-self: center; display: grid; justify-items: center; }
 .brands .mi svg { height: 15mm; width: auto; display: block; }
+/* رمز القادة أولًا في القراءة العربية (أقصى اليمين)، وMilestone الشعار الأم بعده (قرار المالك 2026-12-13) */
+.brands .ld svg { height: 17mm; width: auto; display: block; }
 .brands .sep { width: 0.3mm; height: 15mm; background: ${C.gold}; opacity: .8; }
 .brands .org { display: grid; justify-items: center; gap: 1mm; }
 .brands .org img { height: 15mm; width: auto; max-width: 48mm; object-fit: contain; display: block; }
@@ -143,18 +147,18 @@ body { font-family: "Noto Kufi Arabic", "Noto Sans", sans-serif; font-weight: 40
 .brands .org.light img { background: ${C.graphite}; padding: 2mm 3mm; box-sizing: content-box; }
 .brands .org small { font: 400 9pt "Noto Kufi Arabic", sans-serif; color: ${C.muted}; direction: rtl; }
 .main { align-self: center; }
-.kind-en { font: 400 8pt "Noto Sans", sans-serif; letter-spacing: .28em; color: ${C.gold}; text-transform: uppercase; margin: 0 0 1.5mm; }
+.kind-en { font: 400 8pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .28em; color: ${C.gold}; text-transform: uppercase; margin: 0 0 1.5mm; }
 .kind { font-weight: 400; font-size: 28pt; line-height: 1.2; margin: 0; }
 .rule { display: flex; align-items: center; justify-content: center; gap: 3mm; margin: 3mm auto 4mm; width: 120mm; }
 .rule i { flex: 1; height: 1px; background: ${C.gold}; opacity: .55; }
-.rule b { width: 2.4mm; height: 2.4mm; background: ${C.gold}; transform: rotate(45deg); }
+.rule b { width: 3.39mm; height: 3.39mm; background: ${C.gold}; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .lead { font-size: 12pt; color: ${C.slate}; margin: 0; }
 .name { font-weight: 500; font-size: 40pt; line-height: 1.3; margin: 1mm auto 0; max-width: 249mm; text-wrap: balance; color: ${C.graphite}; }
-.name-en { font: 400 11pt "Noto Sans", sans-serif; letter-spacing: .24em; text-transform: uppercase; color: ${C.slate}; margin: 0 0 4mm; direction: ltr; }
+.name-en { font: 400 11pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .24em; text-transform: uppercase; color: ${C.slate}; margin: 0 0 4mm; direction: ltr; }
 .body { font-size: 12pt; font-weight: 400; color: ${C.slate}; line-height: 1.8; margin: 0 auto; max-width: 200mm; }
 .body b { font-weight: 500; color: ${C.graphite}; }
 .facts { font-size: 10pt; color: ${C.slate}; margin: 1.5mm 0 0; }
-.body-en { font: 400 8.5pt "Noto Sans", sans-serif; color: ${C.muted}; direction: ltr; margin: 1.5mm 0 0; line-height: 1.7; }
+.body-en { font: 400 8.5pt "Noto Sans", "Noto Kufi Arabic", sans-serif; color: ${C.muted}; direction: ltr; margin: 1.5mm 0 0; line-height: 1.7; }
 /* التذييل بثلاثة أعمدة متناظرة (اتجاه الصفحة RTL): التوثيق يمينًا، الختم في الوسط، التحقق يسارًا */
 .foot { display: grid; grid-template-columns: 1fr 34mm 1fr; align-items: end; gap: 10mm; }
 .foot > :first-child { justify-self: start; }
@@ -172,12 +176,12 @@ body { font-family: "Noto Kufi Arabic", "Noto Sans", sans-serif; font-weight: 40
 .verify dl { margin: 0; text-align: right; display: grid; grid-template-columns: auto auto; gap: .6mm 3mm; font-size: 7.5pt; color: ${C.muted}; line-height: 1.45; }
 .verify dt { white-space: nowrap; }
 .verify dd { margin: 0; color: ${C.graphite}; white-space: nowrap; }
-.verify dd.ltr { direction: ltr; text-align: right; unicode-bidi: isolate; font: 400 8pt "Noto Sans", sans-serif; letter-spacing: .04em; }
+.verify dd.ltr { direction: ltr; text-align: right; unicode-bidi: isolate; font: 400 8pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .04em; }
 .verify .qr { flex: none; width: 19mm; height: 19mm; padding: 1mm; border: 0.25mm solid ${C.line}; background: #fff; }
 .verify .qr svg { width: 100%; height: 100%; display: block; }
-.micro { position: absolute; left: 16mm; right: 16mm; bottom: 13.3mm; font: 400 3.2pt/1 "Noto Sans", sans-serif; letter-spacing: .08em; color: ${C.gold}; opacity: .75; white-space: nowrap; overflow: hidden; direction: ltr; }
+.micro { position: absolute; left: 16mm; right: 16mm; bottom: 13.3mm; font: 400 3.2pt/1 "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .08em; color: ${C.gold}; opacity: .75; white-space: nowrap; overflow: hidden; direction: ltr; }
 .rights { position: absolute; left: 0; right: 0; bottom: 4mm; text-align: center; font-size: 7pt; color: ${C.muted}; }
-.rights bdi, .rights .en { font-family: "Noto Sans", sans-serif; }
+.rights bdi, .rights .en { font-family: "Noto Sans", "Noto Kufi Arabic", sans-serif; }
 .status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .status span { border: 1mm solid ${C.muted}; color: ${C.muted}; font-size: 40pt; padding: 2mm 14mm; transform: rotate(-14deg); opacity: .5; }
 </style></head><body>
@@ -189,7 +193,8 @@ ${opts.print ? '' : `<div class="toolbar"><button class="pri" data-act="pdf">ت�
   <div class="content">
     <header class="brands">
       <div class="mi">${LOGO}</div>
-      ${co ? `<i class="sep"></i>${orgLogoHtml(c.org.logo, { escape: esc, alt: c.org.name, after: `<small>بالشراكة مع ${esc(c.org.name)}</small>` })}` : ''}
+      <div class="mid">${co ? orgLogoHtml(c.org.logo, { escape: esc, alt: c.org.name, after: `<small>بالشراكة مع ${esc(c.org.name)}</small>` }) : ''}</div>
+      <div class="ld" aria-label="إدارة المشروعات للقادة">${LEADERS}</div>
     </header>
     <section class="main">
       <p class="kind-en">${kindEn}</p>

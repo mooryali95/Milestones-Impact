@@ -35,7 +35,7 @@ export const STYLE = `<style>
 .cp-f { margin: 0 0 4mm; break-inside: avoid; }
 .cp-f ul:not([class]) { list-style: none; margin: 0; padding: 0; }
 .cp-f ul:not([class]) li { position: relative; text-align: justify; box-sizing: border-box; padding-inline-start: 5mm; margin: 0 0 1.2mm; width: auto; max-width: none; text-indent: 0; }
-.cp-f ul:not([class]) li::before { content: ''; position: absolute; inset-inline-start: 0.6mm; top: 2.2mm; width: 1.6mm; height: 1.6mm; background: #A97A2E; transform: rotate(45deg); }
+.cp-f ul:not([class]) li::before { content: ''; position: absolute; inset-inline-start: 0.6mm; top: 2.2mm; width: 2.26mm; height: 2.26mm; background: #A97A2E; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .cp-f > b { display: block; font-weight: 400; font-size: ${TS.caption}pt; color: #5F7176; margin-bottom: 1mm; }
 .cp-toc { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 10mm; }
 .cp-toc li { display: flex; gap: 3mm; padding: 1.6mm 0; border-bottom: 1px solid #EEF1F0; font-size: ${TS.small}pt; break-inside: avoid; }
@@ -126,7 +126,7 @@ html.pdf .cp-pgno { display: inline-block; min-width: 7mm; text-align: left; fon
 .cp-launch small { display: block; color: #5F7176; font-size: ${TS.footer}pt; margin-bottom: 2mm; }
 .cp-launch ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 1.6mm; }
 .cp-launch li { font-size: ${TS.caption}pt; line-height: 1.7; color: #2C4148; padding-inline-start: 3.5mm; position: relative; }
-.cp-launch li::before { content: ''; position: absolute; inset-inline-start: 0; top: 2.2mm; width: 1.4mm; height: 1.4mm; background: #A97A2E; transform: rotate(45deg); }
+.cp-launch li::before { content: ''; position: absolute; inset-inline-start: 0; top: 2.2mm; width: 1.98mm; height: 1.98mm; background: #A97A2E; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .cp-gloss { width: 100%; border-collapse: collapse; font-size: ${TS.small}pt; }
 .cp-gloss th { width: 34mm; text-align: start; vertical-align: top; font-weight: 400; padding: 1.6mm 0; border-bottom: 1px solid #EEF1F0; color: #0B272F; }
 .cp-gloss td { padding: 1.6mm 0 1.6mm 2mm; border-bottom: 1px solid #EEF1F0; color: #2C4148; line-height: 1.7; }
@@ -136,7 +136,7 @@ html.pdf .cp-pgno { display: inline-block; min-width: 7mm; text-align: left; fon
 .mi-lg { display: inline-flex; align-items: center; gap: 1.2mm; }
 .mi-lg i { display: inline-block; width: 4mm; height: 1.6mm; border-radius: 1px; }
 .mi-lg i.dash { height: 0; border-top: 1px dashed #5F7176; background: none; }
-.mi-lg i.dm { width: 2mm; height: 2mm; transform: rotate(45deg); }
+.mi-lg i.dm { width: 2.83mm; height: 2.83mm; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .mi-lg i.ln { height: 0; border-top: 1px solid #5F7176; background: none; }
 .cp-case .cp-miss { color: #5F7176; font-size: ${TS.caption}pt; border: 1px dashed #DCE2E1; padding: 2mm 3mm; border-radius: 2px; }
 </style>`;
