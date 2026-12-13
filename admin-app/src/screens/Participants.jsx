@@ -223,7 +223,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     name: (p) => p.full_name, org: (p) => orgOf(p)?.name || p.organization_name, track: (p) => tn(tk(p)),
     status: (p) => STATUS[p.status] || p.status, step: (p) => ONBOARDING_STEPS.indexOf(p.onboarding?.step), joined: (p) => p.created_at,
     // ما ينتظر قرار الإدارة أولًا، ثم ما أُعيد للمشارك (waiting من whereNow في الخادم، now.js)
-    waiting: (p) => (p.waiting?.who === 'admin' ? 2000 : p.waiting?.who === 'participant' ? 1000 : 0) + (p.waiting?.n || 0),
+    waiting: (p) => (p.waiting?.who === 'admin' ? 2000 : p.waiting?.who === 'participant' ? 1000 : 0) + (p.waiting?.verdict?.state === 'stuck' ? 500 : p.waiting?.verdict?.state === 'late' ? 300 : 0) + (p.waiting?.n || 0),
   }), [orgs, titles]); // eslint-disable-line
   const shown = useMemo(() => sortRows(applyFilters(all, spec, f), SORTS, f.sort), [all, f, fields, SORTS]);
   // العدادات من القائمة بلا اختبار، وعدد «حسابات اختبار» من الكل
@@ -794,7 +794,11 @@ export function Waiting({ w }) {
   if (!w) return <span className="la-muted">—</span>;
   // لا شيء ينتظر: شرطة خافتة، ونص لقارئ الشاشة (المرحلة 9)
   if (!w.who) return <><span className="la-muted" aria-hidden="true">—</span><span className="sr-only">لا شيء</span></>;
-  return <span className={`la-chip ${w.who === 'admin' ? 'warn' : ''}`} title={w.text}>{w.who === 'admin' ? `الإدارة · ${w.n}` : `المشارك · ${w.n}`}</span>;
+  // الحكم الواحد من الخادم (verdictOf في now.js): عالق أو متأخر يسبق اسم من عنده الكرة، فيُرى من القائمة من يحتاج مساعدة
+  const st = w.verdict?.state;
+  const tag = st === 'stuck' ? 'عالق · ' : st === 'late' ? 'متأخر · ' : '';
+  const tone = w.who === 'admin' || st === 'stuck' || st === 'late' ? 'warn' : '';
+  return <span className={`la-chip ${tone}`} title={w.verdict?.text || w.text}>{tag}{w.who === 'admin' ? `الإدارة · ${w.n}` : `المشارك · ${w.n}`}</span>;
 }
 
 export default function Participants({ orgs, canWrite, personId, onOpen, initialStatus }) {

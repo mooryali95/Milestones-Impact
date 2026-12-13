@@ -31,6 +31,29 @@ export function waitingCounts({ status = null, requirements = [], models = [], c
   };
   return { admin, participant };
 }
+// المبادرة من مصدريها: البطاقة تسليم نموذج initiative-charter، والوثيقة صف capstones. ما لم يُسلَّم بعد لا يظهر في
+// waitingCounts (يعد المسلَّم والمُعاد وحدهما)، فكان الملف يقول «لا شيء معلق» والعمل متوقف عند المشارك (تصور 2026-12-13)
+export const CARD_KEY = 'initiative-charter';
+const DOC_SENT = ['submitted', 'accepted', 'approved'];
+/** @param {any[]} models @param {any} capstone */
+export function initiativeOf(models = [], capstone = null) {
+  const c = (models || []).find((m) => m?.learning_models?.key === CARD_KEY) || null;
+  return {
+    card: c ? { status: c.status || 'draft', at: c.updated_at || c.submitted_at || null } : null,
+    doc: capstone ? { status: capstone.status || 'draft', at: capstone.updated_at || null, readiness: typeof capstone.readiness === 'number' ? capstone.readiness : null } : null,
+  };
+}
+/** ما ينتظر المشارك في مبادرته ولم يسلّمه بعد. المسلَّم والمُعاد يعدّهما waitingCounts فلا يُعدّان هنا */
+export function initiativePending(ini) {
+  if (!ini || (!ini.card && !ini.doc)) return null;
+  const card = ini.card;
+  if (card && !['reviewed', 'submitted', 'returned'].includes(card.status)) return { text: 'المشارك: بطاقة المبادرة لم تُسلَّم', since: card.at, tab: 'initiative' };
+  if ((!card || card.status === 'reviewed') && ini.doc && !DOC_SENT.includes(ini.doc.status) && ini.doc.status !== 'returned') {
+    const r = ini.doc.readiness;
+    return { text: `المشارك: وثيقة المبادرة لم تُقدَّم${r != null ? ` (جاهزيتها ${Math.round(r)}%)` : ''}`, since: ini.doc.at, tab: 'initiative' };
+  }
+  return null;
+}
 const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
 const firstTab = (o) => Object.entries(o).find(([, v]) => v > 0)?.[0] || null;
 
@@ -46,11 +69,11 @@ export function weekOf(cohort, now = Date.now()) {
 }
 
 /**
- * @param {{ participant: any, journey?: any[], cohort?: any, waiting: ReturnType<typeof waitingCounts>, sessions?: any[], milestones?: any[] }} x
- * @returns {{ stage: {text:string, week:number|null, of:number|null, tab:string}, waiting_on: {who:'admin'|'participant'|null, n:number, text:string, tab:string|null},
- *   last_activity: {at:string|null, days:number|null, tone:'warn'|null, text:string, tab:string}, next: {text:string, at:string|null, tab:string|null} }}
+ * @param {{ participant: any, journey?: any[], cohort?: any, waiting?: ReturnType<typeof waitingCounts>, sessions?: any[], milestones?: any[], initiative?: ReturnType<typeof initiativeOf> | null }} x
+ * @returns {{ stage: {text:string, week:number|null, of:number|null, tab:string}, waiting_on: {who:'admin'|'participant'|null, n:number, text:string, tab:string|null, since?:string|null},
+ *   last_activity: {at:string|null, days:number|null, tone:'warn'|null, text:string, tab:string}, next: {text:string, at:string|null, tab:string|null}, verdict: {state:string, who?:string|null, text:string, tab?:string|null} }}
  */
-export function whereNow({ participant: p = {}, journey = [], cohort = null, waiting, sessions = [], milestones = [] }, now = Date.now()) {
+export function whereNow({ participant: p = {}, journey = [], cohort = null, waiting, sessions = [], milestones = [], initiative = null }, now = Date.now()) {
   // المرحلة
   const cur = currentStages(journey);
   const done = journey.length > 0 && journey.every((s) => s.status === 'done' || s.status === 'skipped');
@@ -64,9 +87,12 @@ export function whereNow({ participant: p = {}, journey = [], cohort = null, wai
   // بانتظار من: الإدارة أولًا (ما ينتظر قرارها يوقفه)، ثم المشارك (ما أُعيد له)
   const wa = waiting || waitingCounts({});
   const na = sum(wa.admin), np = sum(wa.participant);
-  const waiting_on = na ? { who: 'admin', n: na, text: wa.admin.decision ? 'قرارك: اعتماد المسار' : `مراجعتك: ${plural(na, 'بند واحد', 'بندان', 'بنود')}`, tab: firstTab(wa.admin) }
+  const waiting_on0 = na ? { who: 'admin', n: na, text: wa.admin.decision ? 'قرارك: اعتماد المسار' : `مراجعتك: ${plural(na, 'بند واحد', 'بندان', 'بنود')}`, tab: firstTab(wa.admin) }
     : np ? { who: 'participant', n: np, text: `المشارك: ${plural(np, 'بند أُعيد له', 'بندان أُعيدا له', 'بنود أُعيدت له')}`, tab: firstTab(wa.participant) }
-    : { who: null, n: 0, text: 'لا شيء معلق', tab: null };
+    : null;
+  const live = !['withdrawn', 'suspended', 'completed', 'graduated', 'pending_approval', ...BEFORE_APPROVAL].includes(p.status);
+  const ip = !waiting_on0 && live ? initiativePending(initiative) : null;
+  const waiting_on = waiting_on0 || (ip ? { who: 'participant', n: 1, text: ip.text, tab: ip.tab, since: ip.since || null } : { who: null, n: 0, text: 'لا شيء معلق', tab: null });
 
   // آخر نشاط
   const at = p.last_active_at || p.last_login_at || null;
@@ -87,5 +113,26 @@ export function whereNow({ participant: p = {}, journey = [], cohort = null, wai
     : m ? { text: `${String(m.due) < iso.slice(0, 10) ? 'متأخر: ' : ''}${m.title_ar || m.title || 'معلم'}`, at: m.due, tab: 'journey' }
     : { text: 'لا موعد قادم', at: null, tab: null };
 
-  return { stage, waiting_on, last_activity, next };
+  return { stage, waiting_on, last_activity, next, verdict: verdictOf({ waiting_on, last_activity, cohort, live, now }) };
+}
+
+/** الحكم الواحد فوق الحقائق الأربع: على المسار، أو متأخر، أو عالق، وعند من (تصور 2026-12-13، المرحلة 1).
+ * عالق: عمل معلق عند المشارك بلا نشاط منذ IDLE_WARN_DAYS. متأخر: عمل معلق عنده وبقي على نهاية الدفعة LATE_DAYS أو أقل.
+ * ما ينتظر الإدارة حكمه «بانتظار قرارك» فالكرة عندها لا عند المشارك */
+export const LATE_DAYS = 14;
+export function verdictOf({ waiting_on, last_activity, cohort = null, live = true, now = Date.now() }) {
+  const end = cohort?.ends_on && !cohort.is_default ? Date.parse(cohort.ends_on) : NaN;
+  const left = Number.isFinite(end) ? Math.ceil((end + DAY - now) / DAY) : null;
+  const idle = last_activity.days == null || last_activity.days > IDLE_WARN_DAYS;
+  const idleText = last_activity.days == null ? 'ولم يدخل بعد' : `ولا نشاط منذ ${last_activity.text.replace(/^قبل /, '')}`;
+  if (waiting_on.who === 'admin') return { state: 'admin', who: 'admin', text: `بانتظار قرارك: ${waiting_on.text.replace(/^(قرارك|مراجعتك): /, '')}`, tab: waiting_on.tab };
+  if (!live) return { state: 'none', text: '' };
+  if (waiting_on.who === 'participant') {
+    const what = waiting_on.text.replace(/^المشارك: /, '');
+    if (idle) return { state: 'stuck', who: 'participant', text: `عالق عند المشارك: ${what} ${idleText}`, tab: waiting_on.tab };
+    if (left != null && left <= LATE_DAYS) return { state: 'late', who: 'participant', text: `متأخر: ${what}، و${left <= 0 ? 'انتهت الدفعة' : `بقي ${plural(left, 'يوم', 'يومان', left <= 10 ? 'أيام' : 'يومًا')} على نهاية الدفعة`}`, tab: waiting_on.tab };
+    return { state: 'on_track', who: 'participant', text: `على المسار: ${what}`, tab: waiting_on.tab };
+  }
+  if (idle) return { state: 'stuck', who: 'participant', text: `عالق: لا عمل معلق ${idleText}`, tab: 'log' };
+  return { state: 'on_track', who: null, text: 'على المسار', tab: null };
 }
