@@ -2,6 +2,15 @@
 // بآخر قراءة وزر إعادة حين يتعذّر التحديث (N2)، وعدّاد طلبات الأقران يطابق القائمة (N11)، ولا طابع زمني خام (N12). الخلفية مُحاكاة
 import { test, expect } from '@playwright/test';
 
+// تشخيص N2 على CI (يفشل هناك أحيانًا ولا يتكرر محليًا، وملفات التتبع على مضيف محجوب عن جلسات التطوير): عند فشل أي اختبار هنا
+// يُطبع في سجل CI عنوان الصفحة وعناوينها وتنبيهاتها وطلبات الخادم بترتيبها، فيُعرف السبب من السجل نفسه بدل التخمين
+test.afterEach(async ({ page }, info) => {
+  if (info.status === info.expectedStatus) return;
+  const heads = await page.locator('h1, h2, [role=alert], [aria-busy=true]').allTextContents().catch(() => []);
+  console.log(`XP-DIAG ${info.title.slice(0, 3)} url=${page.url()} | ${heads.map((t) => t.trim().slice(0, 60)).join(' | ')}`);
+  console.log(`XP-DIAG calls=${JSON.stringify((info.annotations.find((x) => x.type === 'xp-calls') || {}).description || '')}`);
+});
+
 const PORTAL = 'http://localhost:4304/x';
 const XP_TOKEN = 'x'.repeat(40);
 const RAW_ISO = /\d{4}-\d{2}-\d{2}T\d{2}:/;
@@ -77,6 +86,7 @@ test('N2: «مشاركوك» تبقى بآخر قراءة وسطر «تعذّر 
   const busy = { success: false, code: 'busy', message: 'الخادم مشغول لحظيًا، حاول بعد ثوانٍ' };
   const s = server({ participants: [{ success: true, items: [PERSON], cohorts: [] }, busy, busy, busy, busy, busy, busy] });
   await open(page, s);
+  test.info().annotations.push({ type: 'xp-calls', get description() { return s.calls.map((c) => c.action).join(','); } });
   const mine = page.getByRole('region', { name: /مشاركوك/ });
   await expect(mine).toContainText('سارة الأحمد');
   await mine.getByRole('button', { name: 'افتح الملف' }).click();
