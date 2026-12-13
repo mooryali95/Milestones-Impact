@@ -23,7 +23,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let host, root;
 const flush = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { await Promise.resolve(); }); };
 const R = (id) => ({ participant_id: id, name: `قائد ${id}`, organization: 'جهة أ', state: 'late', progress: 40, late: true, days: 5, card_state: 'approved', doc_status: 'draft', doc_state: 'draft', doc_label: 'مسودة', derived: true, readiness: 60, ready: false, readiness_reason: 'الجاهزية 60% وتلزم 80%.', last_active_at: '2026-12-01' });
-const page = (body) => ({ success: true, members: 60, total: 60, per: 50, counts: { late: 60, card_ok_doc_not: 60, idle: 0, ready_unsent: null, complete_waiting: null },
+const page = (body) => ({ success: true, members: 60, total: 60, per: 50, counts: { card_ok: 60, doc_ok: 3, late: 60, card_ok_doc_not: 60, idle: 0, ready_unsent: null, complete_waiting: null },
   rows: body.export ? Array.from({ length: 60 }, (_, i) => ({ ...R(`e${i}`), email: 'x@y.sa', phone: null })) : body.cursor ? [R('p51')] : [R('p1')], next_cursor: body.cursor || body.export ? null : '1e', cohort: { id: 'c1', name: 'دفعة أ' } });
 
 beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); window.location.hash = '#/leaders/progress?cohort=c1'; calls.length = 0; wrote.length = 0; });
@@ -187,5 +187,49 @@ describe('جدول التقدم الموحد', () => {
     for (const s of ['قائد p1', 'حالة الرحلة', 'حالة البطاقة', 'حالة الوثيقة', 'الجاهزية', 'معتمدة', 'مسودة', 'غير جاهزة 60%']) expect(t).toContain(s);
     expect(cards[0].querySelector('[data-testid="pt-ready-toggle"]').tagName).toBe('BUTTON');
     expect(host.querySelector('[data-testid="pt-summary"]')).not.toBeNull();
+  });
+  it('بطاقة معتمدة ووثيقة معتمدة في الملخص بعددي الخادم، والنقر يطبق عرضهما', async () => {
+    reply['admin.programs'] = { success: true, cohorts: [] };
+    reply['admin.progress-table'] = page;
+    await act(async () => root.render(<ProgressTable />));
+    await flush();
+    const bar = host.querySelector('[data-testid="pt-summary"]');
+    expect(bar.querySelector('[data-testid="pt-preset-card_ok"]').textContent).toBe('60بطاقة معتمدة');
+    expect(bar.querySelector('[data-testid="pt-preset-doc_ok"]').textContent).toBe('3وثيقة معتمدة');
+    await act(async () => bar.querySelector('[data-testid="pt-preset-doc_ok"]').click());
+    await flush();
+    expect(calls.filter(([a]) => a === 'admin.progress-table').at(-1)[1]).toEqual({ cohort_id: 'c1', preset: 'doc_ok' });
+    expect(window.location.hash).toContain('preset=doc_ok');
+  });
+  it('الهاتف: التصفية مطوية خلف زر «تصفية» بعدد المفعل منها، يفتحها ويطويها بحالة مقروءة', async () => {
+    phoneOn = true;
+    window.location.hash = '#/leaders/progress?cohort=c1&card=approved&late=1';
+    reply['admin.programs'] = { success: true, cohorts: [] };
+    reply['admin.progress-table'] = page;
+    await act(async () => root.render(<ProgressTable />));
+    await flush();
+    const btn = host.querySelector('[data-testid="pt-filter-toggle"]');
+    expect(btn.tagName).toBe('BUTTON');
+    expect(btn.textContent).toBe('تصفية (2)');
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    const sheet = host.querySelector(`#${btn.getAttribute('aria-controls')}`);
+    expect(sheet.hidden).toBe(true);
+    await act(async () => btn.click());
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    expect(sheet.hidden).toBe(false);
+    expect(sheet.querySelector('[role="group"]').getAttribute('aria-label')).toBe('خيارات التصفية والترتيب');
+    await act(async () => { const sel = sheet.querySelector('[data-testid="pt-f-card"]'); sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true })); });
+    await flush();
+    expect(host.querySelector('[data-testid="pt-filter-toggle"]').textContent).toBe('تصفية (1)');
+    await act(async () => btn.click());
+    expect(sheet.hidden).toBe(true);
+  });
+  it('الحاسوب: التصفية ظاهرة كما هي بلا زر الهاتف', async () => {
+    reply['admin.programs'] = { success: true, cohorts: [] };
+    reply['admin.progress-table'] = page;
+    await act(async () => root.render(<ProgressTable />));
+    await flush();
+    expect(host.querySelector('[data-testid="pt-filter-toggle"]')).toBeNull();
+    expect(host.querySelector('[data-testid="pt-filters"]')).not.toBeNull();
   });
 });

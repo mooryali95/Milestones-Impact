@@ -128,6 +128,7 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [dump, setDump] = useState(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const set = (k, v) => setState((s) => ({ ...s, [k]: v }));
   useEffect(() => { writeQuery(encodeState(state)); }, [state]);
   useEffect(() => {
@@ -162,6 +163,22 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
   const fields = filterFields(rows);
   const filtered = Object.entries(state).some(([k, v]) => v && k !== 'cohort' && k !== 'sort');
   const compact = prefs.density !== 'comfy';
+  // عدد التصفيات المفعلة (الحرة وحدها؛ العرض الجاهز ظاهر في الملخص بحالته)، يُكتب على زر «تصفية» في الهاتف
+  const active = fields.filter((f) => state[f.key]).length;
+  const filterRow = (
+    <div className="flt-row" id="pt-filters" role="group" aria-label={T.filtersAria} data-testid="pt-filters">
+      {fields.map((f) => (
+        <select key={f.key} value={state[f.key] || ''} aria-label={f.label} data-testid={`pt-f-${f.key}`} onChange={(e) => set(f.key, e.target.value)}>
+          <option value="">{f.label}: {T.all}</option>
+          {f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      ))}
+      <select value={state.sort || ''} aria-label={T.sort} onChange={(e) => set('sort', e.target.value)}>
+        {Object.entries(T.sorts).map(([v, l]) => <option key={v} value={v === 'name' ? '' : v}>{l}</option>)}
+      </select>
+      {filtered && <button type="button" className="la-link" onClick={() => setState({ cohort: state.cohort })}>{T.clear}</button>}
+    </div>
+  );
 
   return (
     <div className="pt-progress" data-testid="progress-table">
@@ -185,18 +202,13 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
             </button>
           ))}
         </div>
-        <div className="flt-row">
-          {fields.map((f) => (
-            <select key={f.key} value={state[f.key] || ''} aria-label={f.label} data-testid={`pt-f-${f.key}`} onChange={(e) => set(f.key, e.target.value)}>
-              <option value="">{f.label}: {T.all}</option>
-              {f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
-          ))}
-          <select value={state.sort || ''} aria-label={T.sort} onChange={(e) => set('sort', e.target.value)}>
-            {Object.entries(T.sorts).map(([v, l]) => <option key={v} value={v === 'name' ? '' : v}>{l}</option>)}
-          </select>
-          {filtered && <button type="button" className="la-link" onClick={() => setState({ cohort: state.cohort })}>{T.clear}</button>}
-        </div>
+        {phone ? (
+          <div className="prg-phone-filters">
+            <button type="button" className="btn-sm ghost" aria-expanded={filtersOpen} aria-controls="pt-filters-sheet" data-testid="pt-filter-toggle"
+              onClick={() => setFiltersOpen((x) => !x)}>{T.filterCount(active)}</button>
+            <div id="pt-filters-sheet" hidden={!filtersOpen}>{filterRow}</div>
+          </div>
+        ) : filterRow}
         <div className="prg-bar-row">
           <p className="la-muted small" role="status" data-testid="pt-count">{T.shown(rows.length, res.total)}</p>
           {!phone && <div className="prg-tools">
