@@ -7,7 +7,7 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
 describe('روابط بوابة الخبير العميقة (H16/M5)', () => {
   it('/x اللوحة، و/x/p/<معرف> ملف المشارك، والمجهول يقع على اللوحة', () => {
-    expect(parseXpRoute('/x', '')).toEqual({ file: null, decide: null, read: null, col: null, q: '', needs: false, ref: null });
+    expect(parseXpRoute('/x', '')).toEqual({ file: null, decide: null, read: null, col: null, q: '', needs: false, ref: null, k: '' });
     expect(parseXpRoute('/x/p/3f2a-11', '').file).toBe('3f2a-11');
     expect(parseXpRoute('/x/p/3f2a-11/', '').file).toBe('3f2a-11');
     expect(parseXpRoute('/x/zzz', '').file).toBeNull();
@@ -16,7 +16,7 @@ describe('روابط بوابة الخبير العميقة (H16/M5)', () => {
   });
   it('القراءة حسب النموذج والعمود والبحث والتصفية من العنوان، والقيم الغريبة تُهمل', () => {
     const r = parseXpRoute('/x', '?read=model&col=late&q=%D8%B3%D8%A7%D8%B1%D8%A9&needs=1&tab=messages');
-    expect(r).toEqual({ file: null, decide: null, read: 'model', col: 'late', q: 'سارة', needs: true, ref: null });
+    expect(r).toEqual({ file: null, decide: null, read: 'model', col: 'late', q: 'سارة', needs: true, ref: null, k: '' });
     expect(parseXpRoute('/x', '?read=x&col=bogus&needs=yes')).toMatchObject({ read: null, col: null, needs: false });
   });
   it('/x/c/<معرف> صفحة قرار الوثيقة (المرحلة 3)، ومسارها من المصدر الذي يكتب منه البريد رابطه', () => {
@@ -55,5 +55,15 @@ describe('روابط بوابة الخبير العميقة (H16/M5)', () => {
     expect(s).toContain('replaceXpQuery({ needs: v })');
     // العودة تعيد تحميل اللوحة كما كانت
     expect(s).toMatch(/const now = view \|\| decide; if \(prevView\.current && !now\) load\(true\)/);
+  });
+});
+
+describe('شريحة الصندوق الواحد في العنوان (?k=)', () => {
+  it('النوع المعروف يُقرأ، والمجهول «الكل»، ويُكتب ويُحذف بالدمج', () => {
+    expect(parseXpRoute('/x', '?k=peer').k).toBe('peer');
+    expect(parseXpRoute('/x', '?k=evil').k).toBe('');
+    const s = mergeXpSearch('?ref=mine', { k: 'change' });
+    expect(parseXpRoute('/x', s)).toMatchObject({ k: 'change', ref: ['mine'] });
+    expect(mergeXpSearch(s, { k: '' })).toBe('?ref=mine');
   });
 });

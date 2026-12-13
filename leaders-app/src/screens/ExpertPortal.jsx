@@ -18,7 +18,7 @@ import GoogleButton from '../GoogleButton.jsx';
 import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import { Notice, POPUP_BLOCKED, Skel, useNotice } from '../ui.jsx';
-import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, peerPendingAr, XP_STALE_AR, ORPHAN_REASON, PORTAL_ROLE_AR, REFERRED_AR, referredBadgeAr, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT, XP_ACCOUNT_AR, XP_QUEUE_AR, XP_REF_AR, XP_THEME_AR, XP_TODAY_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, peerPendingAr, XP_STALE_AR, ORPHAN_REASON, PORTAL_ROLE_AR, REFERRED_AR, referredBadgeAr, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT, XP_ACCOUNT_AR, XP_QUEUE_AR, XP_REF_AR, XP_INBOX_AR, XP_THEME_AR, XP_TODAY_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import MessageCenter from './MessageCenter.jsx';
 import PanelWork from './PanelWork.jsx';
 import { assignmentScopeAr, codeDigits, MIN_RATINGS, cohortPeriodAr, readExpertInvite } from '../../../supabase/functions/leaders-api/logic.js';
@@ -59,7 +59,8 @@ import { decisionQueue, filterQueue, mergeQueueMore, morePage, nextCard, QUEUE_K
 import { radioKeys, rovingTab } from '../radio-keys.js';
 import { initialsOf } from '../initials.js';
 import { THEME_PREFS, useThemePref } from '../xp-theme.js';
-import { hallActive, repliesAnchor, reviewTally, sessionLive, sessionsActionable, todayLine } from '../xp-today.js';
+import { hallActive, reviewTally, sessionLive, sessionsActionable, todayLine } from '../xp-today.js';
+import { INBOX_TO_QUEUE, inboxChips, inboxShows, inboxTally, queueExtras } from '../xp-inbox.js';
 
 // الكتاب الأم لأعضاء لجنتي المحتوى والقياس: القارئ المشترك مع اللوحة، يُحمَّل عند فتحه فقط
 // ملف الكتاب الأم بعد نشر أحدث: محاولة ثانية ثم إعادة تحميل واحدة (shared/ui/lazy-retry.js)
@@ -238,25 +239,22 @@ function TriageCol({ k, title, list, empty, card }) {
     </div>
   );
 }
-function TriageBoard({ queue, onOpen, onAnchor }) {
-  const [note, say] = useNotice();
-  const b = triageBoard(queue);
-  if (!b || !b.waiting.length) return null;
+// بنود الصندوق الواحد التي لا مصدر لها إلا صندوق الخادم (queueExtras في xp-inbox.js): طلبات تعديل البطاقة المعتمدة وتحديثات الوثيقة
+// المعتمدة والتقييم الختامي المعاد، ومعالم منجزة بلا تقييم بالمعيار. قرار كلٍّ في ملف المشارك (waitingAction)، الأقدم أولًا
+function FileItems({ id, title, items, onOpen, queue }) {
+  if (!items.length) return null;
+  const list = triageBoard({ items }).waiting;
   return (
-    <section className="card stack" aria-labelledby="xp-triage">
-      <h2 className="as-h3" id="xp-triage">مطلوب منك الآن</h2>
-      <Notice note={note} onClose={() => say(null)} reveal />
+    <section className="card stack" aria-labelledby={id} data-testid={id}>
+      <h2 className="as-h3" id={id}>{title} <small className="muted">· <bdi>{list.reduce((n, x) => n + (x.n || 1), 0)}</bdi></small></h2>
       {queue?.truncated && <p className="small muted" role="note">{queueCutAr(queue)}</p>}
-      <TriageCol k="waiting" title="ينتظرني" list={b.waiting} empty="لا شيء ينتظرك الآن." card={(x, i) => {
-        const a = waitingAction(x);
-        return (
-          <div key={`${x.participant_id || x.request_id}-${x.key}-${i}`} className="xpp-person">
-            <div className="row between"><b>{x.name || 'عرض خدمة'}</b>
-              <button type="button" className="btn ghost sm" onClick={() => { if (a.kind === 'file' && x.participant_id) onOpen(x.participant_id); else if (onAnchor(a.anchor || 'xp-mine', a.row) === false) say('لم يعد هذا معروضًا في اللوحة، فحدّث الصفحة لترى أحدث ما ينتظرك.', true); }}>{a.label}</button></div>
-            <small className="muted">{x.text}{x.days != null ? ` · ${waitAgeAr(x.days)}` : ''}</small>
-          </div>
-        );
-      }} />
+      {list.map((x) => (
+        <div key={`${x.participant_id}-${x.key}`} className="xpp-person" data-inbox-key={`${x.inbox}:${x.key}:${x.participant_id}`}>
+          <div className="row between"><b>{x.name || '·'}</b>
+            <button type="button" className="btn ghost sm" onClick={() => onOpen(x.participant_id)}>{waitingAction(x).label}</button></div>
+          <small className="muted">{x.text}{x.days != null ? ` · ${waitAgeAr(x.days)}` : ''}</small>
+        </div>
+      ))}
     </section>
   );
 }
@@ -405,7 +403,7 @@ function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, cac
 // واللوحة تُزامَن مرة حين يُغلق الخبير التدفق أو ينتهي الطابور، لا بعد كل قرار.
 // reveal: { pid, type, n } من «ينتظرني»: يُظهر صف المشارك نفسه (يرفع التصفية ويكمل الصفحة ويفتح المجموعة) لا رأس القسم
 // onTally: عدّ القسم لرأس «يومك» (xp-today.js) كلما تغيرت حمولته، فالإخراج المحلي بعد القرار ينقص المربع فورًا
-function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile = null, reveal = null, onTally = null }) {
+function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile = null, reveal = null, onTally = null, onData = null, kind = '' }) {
   const [d, setD] = useState(initial ?? null);
   const [open, setOpen] = useState(null);
   const [f, setF] = useState({ rating: 0, feedback: '', keep: false });
@@ -439,7 +437,9 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   };
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
   useEffect(() => { if (!gone) return undefined; const t = setTimeout(() => setGone(null), 1600); return () => clearTimeout(t); }, [gone]);
-  useEffect(() => { onTally?.(reviewTally(d, { finals: !!onFile })); }, [d]);
+  useEffect(() => { onTally?.(reviewTally(d, { finals: !!onFile })); onData?.(d); }, [d]);
+  // شريحة الصندوق الواحد (بطاقات أو وثائق أو تقييم ختامي) تضبط نوع الطابور، و«الكل» وغيرها ترفعه
+  useEffect(() => { setQf((cur) => (cur.kind === (INBOX_TO_QUEUE[kind] || '') ? cur : { ...cur, kind: INBOX_TO_QUEUE[kind] || '' })); setLimit(QUEUE_PAGE); }, [kind]);
   const changed = () => (onChanged ? onChanged() : load());
   // مزامنة اللوحة بعد قرارات أُخرجت محليًا: مرة واحدة حين يُغلق التدفق، والقسم نفسه لا يُعاد جلبه (حاله محلية صادقة)
   const sync = () => { if (dirty.current) { dirty.current = false; if (onChanged) { skipRev.current = true; onChanged(); } } };
@@ -1157,7 +1157,7 @@ function TodayTiles({ tiles }) {
         {tiles.map((t) => {
           const body = <><b><bdi>{t.n ?? '·'}</bdi></b><span>{XP_TODAY_AR.tiles[t.k]}</span>{t.late > 0 && <em className="xpp-tile-late">{XP_TODAY_AR.late(t.late)}</em>}</>;
           return t.anchor && t.n
-            ? <a key={t.k} className={`xpp-tile${t.late > 0 ? ' is-late' : ''}`} href={`#${t.anchor}`} data-tile={t.k} onClick={(ev) => { ev.preventDefault(); jumpTo(t.anchor); }}>{body}</a>
+            ? <a key={t.k} className={`xpp-tile${t.late > 0 ? ' is-late' : ''}`} href={`#${t.anchor}`} data-tile={t.k} onClick={(ev) => { ev.preventDefault(); if (t.pick) { t.pick(); requestAnimationFrame(() => jumpTo(t.anchor)); } else jumpTo(t.anchor); }}>{body}</a>
             : <span key={t.k} className="xpp-tile is-zero" data-tile={t.k}>{body}</span>;
         })}
       </nav>
@@ -1293,6 +1293,10 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // رأس «يومك» (المرحلة 2): عدّ «راجع» من القسم نفسه، وما ينتظر تأكيده من الأقران، وارتفاع الترويسة للالتصاق تحتها
   const [tally, setTally] = useState(undefined);
   const [peerN, setPeerN] = useState(0);
+  // الصندوق الواحد (قرار المالك 2026-12-13): حمولة «راجع» الحالية للعدّ الواحد، والشريحة المختارة من العنوان (?k=)
+  const [reviewsD, setReviewsD] = useState(undefined);
+  const [inboxK, setInboxK] = useState(() => parseXpRoute(location.pathname, location.search).k);
+  const pickInbox = (k) => { setInboxK(k); replaceXpQuery({ k }); };
   const topH = useTopbarHeight();
   // مقاطع المرجع المفتوحة من العنوان (?ref=) وإليه، فالرجوع من ملف أو نسخ الرابط يعيدها كما كانت
   const [refs, setRefs] = useState(() => refOpen(parseXpRoute(location.pathname, location.search).ref));
@@ -1312,8 +1316,8 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     setRefs(n);
     replaceXpQuery({ ref: refParam(n) });
   };
-  // «ينتظرني» إلى صف المشارك نفسه في «راجع» (العلة 9): طلب يحمله القسم فيرفع ما يخفي الصف ويمرّر إليه
-  const [reveal, setReveal] = useState(null);
+  // «ينتظرني» حُذف من البوابة (الصندوق الواحد)، فلا طلب إظهار صف من خارج القسم الآن؛ الخاصية باقية للقسم
+  const reveal = null;
   // التحميل الأول يجمع أقسام اللوحة في رحلة واحدة (preload)، وإعادة التحميل بعد إجراء خفيفة (lite) فكل قسم يحدّث نفسه
   // الخفيفة بلا صندوق (queue): يبقى عداده السابق حتى تعيده قائمة «مشاركوك» (onQueue)
   // الأولى كاملة بمحاولة واحدة قصيرة (FULL_NET)، وتعذّرها يُسقطها إلى الخفيفة؛ وبعد إجراء أو رجوع فالخفيفة مباشرة
@@ -1382,7 +1386,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     );
   }
   if (msgs) return <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel="رجوع إلى لوحتك" onUnread={setUnread}
-    actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); refresh(); }}
+    actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); setInboxK(''); replaceXpQuery({ tab: null, prefs: null, k: null }); refresh(); }}
     onBack={() => { setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); refresh(); }} />;
   const reading = !!d.book_access && (book ?? (linked || !!d.content_only));
   if (reading && d.pledge_needed) {
@@ -1429,25 +1433,27 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       closing: 'تُحسب من الجلسات المنعقدة المسجلة في المنصة حتى تاريخ الإصدار.' }, body)) say(POPUP_BLOCKED, true);
   };
 
-  // مربعات «يومك»: القرارات ومتأخرها وللقراءة من «راجع»، والردود (العروض والأقران والتقييم)، والمواعيد (الجلسات القادمة فردية وجماعية)
+  // مربعات «يومك» والرأس وشرائح الصندوق من عدّ واحد (inboxTally): القرارات من إجماليات «راجع»، وطلبات التعديل وتقييم المعيار من
+  // صندوق الخادم (by_key)، والأقران والعروض والتقديرات من قوائمها. كل بند يُعدّ مرة واحدة
   const t = tally === undefined ? reviewTally(pre.reviews, { finals: true }) : tally;
   const groupsAhead = (d.groups || []).filter((g) => Date.parse(g.starts_at) > now).length;
-  const replies = { offers: offered.length, peers: peerN, rate: toRate.length };
-  const repliesN = replies.offers + replies.peers + replies.rate;
-  const line = todayLine({ ...(t || {}), decisions: t ? t.decisions : null, replies: repliesN });
+  const inbox = inboxTally({ reviews: reviewsD === undefined ? pre.reviews : reviewsD, queue: d.queue, peers: peerN, offers: offered.length, rate: toRate.length, late: t?.late || 0, now });
+  const extras = queueExtras(d.queue);
+  const line = todayLine({ ...(t || {}), decisions: t ? inbox.total : null, reading: inbox.by.reading });
+  const chips = inboxChips(inbox, XP_INBOX_AR, inboxK);
   const tiles = [
-    { k: 'decisions', n: t?.decisions, late: t?.late || 0, anchor: document.getElementById('xp-decisions') || !t ? 'xp-decisions' : 'xp-reviews' },
-    { k: 'reading', n: t?.reading, anchor: 'xp-reading' },
-    { k: 'replies', n: repliesN, anchor: repliesAnchor(replies) },
+    { k: 'inbox', n: t ? inbox.total : undefined, late: inbox.late, anchor: 'xp-inbox', pick: () => pickInbox('') },
+    { k: 'reading', n: t ? inbox.by.reading : undefined, anchor: 'xp-reading', pick: inboxShows(inboxK, 'reviews') ? null : () => pickInbox('reading') },
     { k: 'dates', n: upcoming.length + groupsAhead, anchor: upcoming.length ? 'xp-sessions' : 'xp-groups' },
   ];
+  const shows = (part) => inboxShows(inboxK, part);
   const kpis = (
     <div className="xpp-kpis">
       <div><b>{d.stats.hours}</b><span>ساعة قدّمتها</span></div>
       <div><b>{d.stats.participants}</b><span>قائد خدمته</span></div>
       <div><b>{d.stats.upcoming}</b><span>جلسة قادمة</span></div>
-      {/* صندوق الخبير الموحد (expertQueue): العدد نفسه الذي تُجمع منه شارات «مشاركوك»، والعالقون منفصلون عنه */}
-      {d.queue && <div data-testid="xp-queue-total"><b>{d.queue.total}</b><span>ينتظرك الآن{d.queue.stuck?.length ? ` · ${countAr(d.queue.stuck.length, 'مشارك عالق', 'مشاركان عالقان', 'مشاركين عالقين', 'مشاركًا عالقًا')}` : ''}{d.queue.truncated ? ` · بين ${ROSTER_MAX} من ${d.queue.roster_total} مشاركًا` : ''}</span></div>}
+      {/* الصندوق الواحد (inboxTally): العدد نفسه في «يومك» وشريحة «الكل»، والعالقون منفصلون عنه */}
+      {d.queue && <div data-testid="xp-queue-total"><b>{t ? inbox.total : '·'}</b><span>ينتظرك الآن{d.queue.stuck?.length ? ` · ${countAr(d.queue.stuck.length, 'مشارك عالق', 'مشاركان عالقان', 'مشاركين عالقين', 'مشاركًا عالقًا')}` : ''}{d.queue.truncated ? ` · بين ${ROSTER_MAX} من ${d.queue.roster_total} مشاركًا` : ''}</span></div>}
       <div><b>{d.rating.avg != null ? `${d.rating.avg} / 5` : 'لم يكتمل'}</b><span>{d.rating.avg != null ? `تقييمك من ${d.rating.count} · يتحدث كل شهر إذا اجتمعت ${MIN_RATINGS} تقييمات جديدة` : `يظهر تقييمك بعد ${d.rating.min} تقييمات (${d.rating.count} حتى الآن)`}</span></div>
     </div>
   );
@@ -1486,12 +1492,13 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       {/* منطقة إعلان ثابتة: ما يُحفظ ويُرسل ويُعتمد يسمعه قارئ الشاشة (البند 6.4)، والخطأ بتنبيه وعلامته */}
       <Notice note={note} onClose={() => say(null)} />
 
-      {/* طبقة العمل: «مطلوب منك الآن» والطلبات بمهلتها ثم «راجع» ثم ما ينتظر ردك */}
-      <TriageBoard queue={d.queue} onOpen={openFile} onAnchor={(a, row) => {
-        const el = document.getElementById(a);
-        if (el && row && a === 'xp-reviews') { setReveal({ ...row, n: Date.now() }); return true; }
-        return el ? jumpTo(a) : false;
-      }} />
+      {/* طبقة العمل: الصندوق الواحد (قرار المالك 2026-12-13). كل ما ينتظر الخبير مرة واحدة تحت شرائح نوع بعددها، وكل بند يفتح
+          سطح قراره القائم. الأقسام أدناه أجزاء الصندوق، تُخفى بالشريحة ولا تُفك فيبقى عدّها حيًّا */}
+      <section className="card stack xpp-inbox" aria-labelledby="xp-inbox" data-testid="xp-inbox">
+        <h2 className="as-h3" id="xp-inbox">{XP_INBOX_AR.section} <span className={`xpp-count${inbox.total ? '' : ' quiet'}`} data-testid="xp-inbox-total"><bdi>{t ? inbox.total : '·'}</bdi></span></h2>
+        <p className="small muted">{XP_INBOX_AR.hint}</p>
+        {chips.length > 1 && <SegRadio label={XP_INBOX_AR.kinds} testid="xp-inbox-kinds" className="xpp-seg xpp-inbox-kinds" value={inboxK} options={chips} onChange={pickInbox} />}
+      </section>
 
       {schedule && (
         <section className="card stack" aria-labelledby="xp-schedule" data-testid="xp-schedule-step">
@@ -1502,11 +1509,13 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
         </section>
       )}
 
+      <div hidden={!shows('change')}><FileItems id="xp-changes" title={XP_INBOX_AR.changeTitle} items={extras.filter((x) => x.inbox === 'change')} onOpen={openFile} queue={d.queue} /></div>
+
       {offered.length > 0 && (
-        <section className="card stack" aria-labelledby="xp-offers">
-          <h2 className="as-h3" id="xp-offers">طلبات بانتظار ردك</h2>
+        <section className="card stack" aria-labelledby="xp-offers" hidden={!shows('offer')}>
+          <h2 className="as-h3" id="xp-offers">{XP_INBOX_AR.offerTitle} <small className="muted">· <bdi>{offered.length}</bdi></small></h2>
           {offered.map((x) => (
-            <div key={x.id} className="xpp-offer">
+            <div key={x.id} className="xpp-offer" data-inbox-key={`offer::${x.id}`}>
               <div><b>{x.role_ar}</b> للقائد {x.participant.name}<small className="muted">{[x.dimension_ar, x.level_ar ? `مستوى ${x.level_ar}` : null].filter(Boolean).join(' · ')} · يبقى {left(x.expires_at)}</small></div>
               <div className="row"><button className="btn sm" onClick={() => respond(x, true)}>أقبل</button><button className="btn ghost sm" onClick={() => respond(x, false)}>أعتذر</button></div>
             </div>
@@ -1514,20 +1523,20 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
         </section>
       )}
 
-      <AdvisorReviews initial={pre.reviews} rev={rev} onChanged={refresh} onDecide={openDecide} onFile={openFile} reveal={reveal} onTally={setTally} />
+      <div hidden={!shows('reviews')}><AdvisorReviews initial={pre.reviews} rev={rev} onChanged={refresh} onDecide={openDecide} onFile={openFile} reveal={reveal} onTally={setTally} onData={setReviewsD} kind={inboxK} /></div>
       {/* طلبات الرأي الثاني المسندة إليه (الوثيقة الحية، المرحلة الرابعة): مستقلة عن مشاركيه، ولا تظهر إلا حين تُسند */}
-      <SecondOpinionInbox initial={pre.second} rev={rev} />
+      <div hidden={!!inboxK}><SecondOpinionInbox initial={pre.second} rev={rev} /></div>
       {/* «تحكيمي» (لجنة التحكيم، المرحلة الثالثة): لا يظهر إلا لمن له دعوة أو بنود، فاللجنة المطفأة لا تغيّر اللوحة.
           يبقى في طبقة العمل لا المرجع: دعوة التحكيم وبنوده عمل بمهلة، والقسم لا يظهر أصلًا لغير المدعو */}
-      <div id="xp-panel"><PanelWork rev={rev} onChanged={() => load(true)} initialCalls={pre.panel_calls || (bundled('panel_calls') ? { success: true, calls: [] } : undefined)} initialItems={pre.panel_items || (bundled('panel_items') ? { success: true, total: 0 } : undefined)} /></div>
-      <PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} onCount={setPeerN} />
+      <div id="xp-panel" hidden={!!inboxK}><PanelWork rev={rev} onChanged={() => load(true)} initialCalls={pre.panel_calls || (bundled('panel_calls') ? { success: true, calls: [] } : undefined)} initialItems={pre.panel_items || (bundled('panel_items') ? { success: true, total: 0 } : undefined)} /></div>
+      <div hidden={!shows('peer')}><PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} onCount={setPeerN} /></div>
 
       {toRate.length > 0 && (
-        <section className="card stack" aria-labelledby="xp-rate">
-          <h2 className="as-h3" id="xp-rate">قيّم مشاركيك <small className="muted">· <bdi>{toRate.length}</bdi></small></h2>
+        <section className="card stack" aria-labelledby="xp-rate" hidden={!shows('rate')}>
+          <h2 className="as-h3" id="xp-rate">{XP_INBOX_AR.rateTitle} <small className="muted">· <bdi>{toRate.length}</bdi></small></h2>
           <p className="small muted">تقييمك يساعد البرنامج في متابعة تقدّم القائد، ولا يدخل في درجته الرسمية ولا يراه.</p>
           {toRate.map((it) => (
-            <div key={it.kind + it.id} className="xpp-torate">
+            <div key={it.kind + it.id} className="xpp-torate" data-inbox-key={`rate:${it.kind}:${it.id}`}>
               <div className="row between"><span><b>{it.who}</b> <small className="muted">{it.what} · {fmt(it.at)}</small></span>
                 {rating?.id !== it.id && <button className="btn ghost sm" onClick={() => setRating(it)}>قيّم</button>}</div>
               {rating?.id === it.id && <RateParticipant item={it} criteria={d.criteria} onDone={() => { setRating(null); say('حُفظ تقييمك.'); refresh(); }} />}
@@ -1535,6 +1544,8 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
           ))}
         </section>
       )}
+
+      <div hidden={!shows('rate')}><FileItems id="xp-rubric" title={XP_INBOX_AR.rubricTitle} items={extras.filter((x) => x.inbox === 'rate')} onOpen={openFile} queue={d.queue} /></div>
 
       {isNew && <FirstSteps e={e} />}
       {/* استبيان سهولة الاستخدام: يظهر حين يُطلب وحده، فيبقى في طبقة العمل لا في المرجع المطوي (لا يُسأل ثم يُخفى) */}

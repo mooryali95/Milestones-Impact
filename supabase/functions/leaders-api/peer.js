@@ -190,8 +190,12 @@ export function expertQueue({ people = [], offers = [], viewer = null, now = Dat
   idle.sort((a, b) => b.days - a.days);
   const counted = items.filter((x) => !x.is_test);
   const by_type = Object.fromEntries(QUEUE_TYPES.map((t) => [t, counted.filter((x) => x.type === t).reduce((n, x) => n + x.n, 0)]));
+  // by_key: العدّ نفسه بمفتاح البند (الصندوق الواحد في البوابة يأخذ منه ما لا تحمله xp.reviews: طلبات التعديل وتقييم المعيار)
+  /** @type {Record<string, number>} */
+  const by_key = {};
+  for (const x of counted) by_key[x.key] = (by_key[x.key] || 0) + x.n;
   const waiting = new Set(counted.filter((x) => x.participant_id && x.type !== 'offer').map((x) => x.participant_id));
-  return { items, stuck, idle, per, by_type, total: counted.reduce((n, x) => n + x.n, 0), participants_waiting: waiting.size };
+  return { items, stuck, idle, per, by_type, by_key, total: counted.reduce((n, x) => n + x.n, 0), participants_waiting: waiting.size };
 }
 
 /** هل التقييم الختامي المرفوع ينتظر هذا الناظر؟ لا لمن أعدّه أو عدّله، ولا لمن حُجب صوته. بلا ناظر معروف: نعم
