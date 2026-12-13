@@ -4,10 +4,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { xpCall } from '../api.js';
 import { OVERVIEW_ACTION_AR } from '../../../supabase/functions/leaders-api/supervisor-view.js';
+import { COUNT_KINDS } from '../../../supabase/functions/leaders-api/expert-counts.js';
+import { XP_COUNTS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 const TEXT = {
-  supervisor: { title: 'نظرة المشرف', hint: 'كل ما ينتظر قرارًا على المنصة، والمتأخر أولًا. ما تتخذه هنا يُسجَّل باسم «المشرف العام».' },
-  expert: { title: 'نظرة على مشاركيك', hint: 'ما ينتظر قرارًا من مشاركيك ودفعاتك وحدهم، والمتأخر أولًا.' },
+  supervisor: { title: 'نظرة المشرف', hint: 'كل ما يحبس مشاركًا على المنصة وما للقراءة وللعلم، والمتأخر أولًا. ما تتخذه هنا يُسجَّل باسم «المشرف العام».' },
+  expert: { title: 'نظرة على مشاركيك', hint: 'ما يحبس مشاركيك ودفعاتك وما للقراءة وللعلم، والمتأخر أولًا.' },
 };
 
 function Act({ item, onDone }) {
@@ -84,7 +86,7 @@ export default function SupervisorOverview({ supervisor = false, say }) {
     <details className="card stack" onToggle={(ev) => setOpen(ev.currentTarget.open)} data-testid="xp-overview">
       <summary className="as-h3">{t.title}</summary>
       <p className="small muted">{t.hint}</p>
-      <div role="status" aria-live="polite" className="small muted">{open && !d ? 'جارٍ التحميل' : ''}</div>
+      <div role="status" aria-live="polite" className="small muted">{open && !d ? XP_COUNTS_AR.counting : ''}</div>
       {d && !d.success && <div className="alert err" role="alert">{d.message} <button type="button" className="btn ghost sm" onClick={() => load(f)}>أعد المحاولة</button></div>}
       {d?.success && (
         <>
@@ -100,12 +102,18 @@ export default function SupervisorOverview({ supervisor = false, say }) {
               {d.judges.map((j) => (
                 <div key={j.id || 'none'} className="row small" style={{ flexWrap: 'wrap', justifyContent: 'space-between' }}>
                   <b>{j.name || 'بلا محكّم'}</b>
-                  <span className="muted">{j.participants} مشارك · {j.pending} ينتظر{j.late ? ` · ${j.late} تجاوز المهلة` : ''}</span>
+                  <span className="muted">{XP_COUNTS_AR.judgeLine(j)}</span>
                 </div>
               ))}
             </div>
           )}
-          <p className="small"><b>{d.total}</b> ينتظر قرارًا{d.late ? `، منها ${d.late} تجاوز المهلة` : ''}</p>
+          {/* الأقسام الثلاثة مفصولة بتعريف كل منها (expert-counts.js): الحابس ومتأخره كرأس لوحة الخبير، والقراءة لا تتأخر */}
+          <div className="stack" data-testid="xp-ov-buckets">
+            <p className="small" data-testid="xp-ov-blocking" title={XP_COUNTS_AR.blockingDef(COUNT_KINDS.model_gate.sla, COUNT_KINDS.capstone.sla)}><b>{XP_COUNTS_AR.blocking(d.blocking ?? 0, d.blocking_late ?? 0)}</b></p>
+            <p className="small muted">{XP_COUNTS_AR.blockingDef(COUNT_KINDS.model_gate.sla, COUNT_KINDS.capstone.sla)}</p>
+            <p className="small" data-testid="xp-ov-reading">{XP_COUNTS_AR.reading(d.reading ?? 0)} <span className="muted">{XP_COUNTS_AR.readingDef}</span></p>
+            <p className="small" data-testid="xp-ov-fyi">{XP_COUNTS_AR.fyi(d.fyi ?? 0)} <span className="muted">{XP_COUNTS_AR.fyiDef}</span></p>
+          </div>
           {d.items.length ? d.items.map((x) => (
             <div key={`${x.kind}:${x.id}`} className="xpp-person stack" data-testid="xp-ov-item">
               <div className="row between">

@@ -11,6 +11,8 @@
 // col: اسم الجدول المضمَّن حين يُصفّى من جدول آخر (participants!inner)، مثل listed(q, 'participants').
 // المرشح على جدول مضمَّن لا يحذف الصف الأب إلا مع !inner، فمن يستعمل col يضمّن بـ!inner.
 
+import { isCounted as isCountedRule } from './expert-counts.js';
+
 type Flags = { is_demo?: boolean | null; is_test?: boolean | null; merged_into?: string | null } | null | undefined;
 const at = (col: string, k: string) => (col ? `${col}.${k}` : k);
 
@@ -26,7 +28,8 @@ export const orgVisible = (q: any, col = '') => counted(q, col).is(at(col, 'merg
 
 /** القواعد نفسها لصف مقروء */
 export const isListed = (p: Flags) => !p?.is_demo;
-export const isCounted = (p: Flags) => !p?.is_demo && !p?.is_test;
+// القاعدة نفسها في expert-counts.js (يقرؤها الخادم والواجهة)، فلا تُكتب مرتين
+export const isCounted = (p: Flags): boolean => isCountedRule(p);
 /** مدموج في حساب آخر (الشخص نفسه) */
 export const isMerged = (p: Flags) => !!p?.merged_into;
 export const isOrgVisible = (p: Flags) => isCounted(p) && !isMerged(p);

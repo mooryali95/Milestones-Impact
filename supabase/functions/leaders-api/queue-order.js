@@ -2,7 +2,7 @@
 // ترتيب طابور «قرارات تنتظرك» وترقيمه (تصور لوحة الخبير، المرحلة 3: الخادم). منطق خالص يشترك فيه الخادم (advisor.ts reviews)
 // والواجهة (xp-queue.js)، فلا يختلف ترتيب الصفحة التي يقطعها الخادم عن ترتيب ما تعرضه الشاشة.
 // ════════════════════════════════════════════════════════════════
-// • المهلة من مصدرها الواحد INBOX_KINDS: البطاقة model_gate والوثيقة capstone، والتقييم الختامي بلا مهلة.
+// • المهلة من مصدرها الواحد COUNT_KINDS (expert-counts.js): البطاقة model_gate والوثيقة capstone، والتقييم الختامي بلا مهلة.
 // • الأيام صحيحة (floor) كما في waitDays، والمتأخر ما زادت أيامه على المهلة (القاعدة نفسها في inbox.js وsupervisor-view.js).
 // • ثلاثة ترتيبات:
 //     late    المتأخر أولًا بأيام تأخره، ثم الأقرب إلى مهلته، ثم الأقدم (قاعدة overviewOf، الافتراضي)
@@ -10,10 +10,11 @@
 //     oldest  الأقدم تسليمًا أولًا أيًا كان نوعه
 // • في كل ترتيب يأتي داخل النوع الواحد وداخل «متأخر/لم يتأخر» بالأقدم تسليمًا أولًا. لذلك يقرأ الخادم كل قسم بترتيب
 //   submitted_at تصاعديًا بحد offset+limit، ويدمج الأقسام بالمقارن نفسه (mergeQueuePage) فتصح الصفحة بلا قراءة الكل.
-import { INBOX_KINDS } from './inbox.js';
+import { COUNT_KINDS } from './expert-counts.js';
 
 export const QUEUE_ORDERS = Object.freeze(['late', 'due', 'oldest']);
-export const QUEUE_SLA = Object.freeze({ gate: INBOX_KINDS.model_gate.sla, doc: INBOX_KINDS.capstone.sla, final: null });
+// المهل من جدول أعداد الخبير الواحد (expert-counts.js)، فيتفق الطابور ورأس اللوحة ونظرة المشرف
+export const QUEUE_SLA = Object.freeze({ gate: COUNT_KINDS.model_gate.sla, doc: COUNT_KINDS.capstone.sla, final: COUNT_KINDS.final.sla });
 // حجم صفحة الخادم: يُحمَّل ما يكفي صفحات عرض عدة (QUEUE_PAGE في الواجهة)، ثم يُطلب ما بعده عند «اعرض المزيد»
 export const XP_QUEUE_FETCH = 100;
 // أبعد إزاحة تُقبل: الطابور يُقرأ من أوله إلى الإزاحة في كل قسم، فلا تُطلب صفحات بلا حد

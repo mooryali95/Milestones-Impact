@@ -62,6 +62,7 @@ import { initialsOf } from '../initials.js';
 import { THEME_PREFS, useThemePref } from '../xp-theme.js';
 import { hallActive, reviewTally, sessionLive, sessionsActionable, todayLine } from '../xp-today.js';
 import { INBOX_TO_QUEUE, inboxChips, inboxShows, inboxTally, queueExtras, reviewParts } from '../xp-inbox.js';
+import { totalsReady } from '../../../supabase/functions/leaders-api/expert-counts.js';
 
 // الكتاب الأم لأعضاء لجنتي المحتوى والقياس: القارئ المشترك مع اللوحة، يُحمَّل عند فتحه فقط
 // ملف الكتاب الأم بعد نشر أحدث: محاولة ثانية ثم إعادة تحميل واحدة (shared/ui/lazy-retry.js)
@@ -1449,9 +1450,11 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
 
   // مربعات «يومك» والرأس وشرائح الصندوق من عدّ واحد (inboxTally): القرارات من إجماليات «راجع»، وطلبات التعديل وتقييم المعيار من
   // صندوق الخادم (by_key)، والأقران والعروض والتقديرات من قوائمها. كل بند يُعدّ مرة واحدة
-  const t = tally === undefined ? reviewTally(pre.reviews, { finals: true }) : tally;
+  // قبل إجماليات الخادم لا رقم ولا «ولا شيء متأخر» («جارٍ العدّ»): التحميل المسبق بلا *_counted يُعدّ صفحته الأولى وحدها
+  const preRev = totalsReady(pre.reviews) ? pre.reviews : null;
+  const t = tally === undefined ? reviewTally(preRev, { finals: true }) : tally;
   const groupsAhead = (d.groups || []).filter((g) => Date.parse(g.starts_at) > now).length;
-  const inbox = inboxTally({ reviews: reviewsD === undefined ? pre.reviews : reviewsD, queue: d.queue, peers: peerN, offers: offered.length, rate: toRate.length, second: secondN, panel: panelN, late: t?.late || 0, now });
+  const inbox = inboxTally({ reviews: reviewsD === undefined ? preRev : reviewsD, queue: d.queue, peers: peerN, offers: offered.length, rate: toRate.length, second: secondN, panel: panelN, late: t?.late || 0, now });
   const extras = queueExtras(d.queue);
   const line = todayLine({ ...(t || {}), decisions: t ? inbox.total : null, reading: inbox.by.reading, decisionsOnly: inbox.decisionsOnly });
   const chips = inboxChips(inbox, XP_INBOX_AR, inboxK);
