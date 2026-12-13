@@ -1426,5 +1426,8 @@ export const PROGRESS_TABLE_AR = Object.freeze({
     seen: 'آخر نشاط', email: 'البريد', phone: 'الجوال',
   }),
   ready: Object.freeze({ yes: 'جاهزة', no: 'غير جاهزة', after: 'بعد التقديم' }),
+  checks: Object.freeze({
+    open: (who) => `الفحوص المفتوحة لـ ${who}`, loading: 'جارٍ حساب الفحوص', required: 'ما يمنع الإرسال', improve: 'فحوص لم تُعالج', none: 'لا فحوص مفتوحة الآن',
+  }),
   sorts: Object.freeze({ name: 'الاسم', '-progress': 'الأكثر تقدمًا', progress: 'الأقل تقدمًا', '-days': 'الأطول مكوثًا', seen: 'الأقدم نشاطًا' }),
 });

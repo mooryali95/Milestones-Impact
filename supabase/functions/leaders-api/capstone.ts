@@ -1750,6 +1750,18 @@ export async function readinessBackfilled(): Promise<boolean> {
   return on;
 }
 
+// الفحوص المفتوحة لمشارك واحد عند الطلب (admin.progress-readiness، جدول التقدم): من build وgateOf وsubmitTasks نفسها التي
+// تبني قائمة مهام الإرسال للمشارك، فلا تقول الإدارة غير ما يراه هو. قراءة لا تكتب، ولا تُبنى إلا لمن طُلب
+export async function readinessChecksFor(participantId: unknown) {
+  const p = await participantRow(participantId);
+  const [d, co] = await Promise.all([build(p), cohortOf(p).catch(() => ({ cohort: null }))]);
+  const status = d.capstone?.status || 'draft';
+  const t = submitTasks(gateOf(d, status, cardOf(d, cardGateOf((co as any)?.cohort)), true), d.cfg);
+  const pick = (x: any) => ({ key: x.key, title: x.title, detail: x.detail || null });
+  // optional-exempt: required هنا ما يمنع إرسال الوثيقة من submitTasks، لا عدّ نشاط أو ورشة
+  return { participant_id: p.id, status, readiness: capstoneState(d.capstone, d.readiness).readiness ?? 0, ready_min: d.cfg?.ready_min ?? READY_MIN, required: t.required.map(pick), improve: t.improve.map(pick) };
+}
+
 async function participantRow(id: unknown) {
   const p = must(await db.from('participants').select('*').eq('id', String(id || '')).maybeSingle());
   if (!p) throw new Fail('المشارك غير موجود', 404);

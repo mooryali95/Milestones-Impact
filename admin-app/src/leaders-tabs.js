@@ -4,11 +4,11 @@ import { PROGRESS_TABLE_AR, TRACK_COUNT } from '../../supabase/functions/leaders
 
 export const TABS = [
   ['overview', 'نظرة عامة'], ['insight', 'الرؤية الشاملة'], ['participants', 'المشاركون'], ['orgs', 'الجهات'], ['tracks', `المسارات الـ${TRACK_COUNT}`],
-  ['programs', 'البرامج والدفعات'], ['hall', 'القاعة الحية'], ['journey', 'الرحلة والمتطلبات'], ['content', 'بنك المحتوى'], ['activities', 'الحضور والجلسات'], ['assessment', 'أسئلة القياس'], ['levels', 'المستويات والتسكين'], ['book', 'الكتاب الأم'], ['handbook', 'كتاب القائد'], ['katon', 'بنك كاتون'], ['capstones', 'المبادرات'], ['lab', 'مختبر القائد'], ['experts', 'الخبراء'], ['mailcenter', 'مركز البريد'], ['mail', 'قوالب البريد'], ['impact', 'قياس الأثر'], ['f360', 'تقييم 360'], ['certs', 'الشهادات'], ['payments', 'المدفوعات'], ['settings', 'الإعدادات العامة'], ['ai', 'المساعد الذكي'], ['health', 'صحة المنصة'],
+  ['programs', 'البرامج والدفعات'], ['hall', 'القاعة الحية'], ['journey', 'الرحلة والمتطلبات'], ['content', 'بنك المحتوى'], ['activities', 'الحضور والجلسات'], ['assessment', 'أسئلة القياس'], ['levels', 'المستويات والتسكين'], ['book', 'الكتاب الأم'], ['handbook', 'كتاب القائد'], ['katon', 'بنك كاتون'], ['capstones', 'المبادرات'], ['progress', PROGRESS_TABLE_AR.title], ['lab', 'مختبر القائد'], ['experts', 'الخبراء'], ['mailcenter', 'مركز البريد'], ['mail', 'قوالب البريد'], ['impact', 'قياس الأثر'], ['f360', 'تقييم 360'], ['certs', 'الشهادات'], ['payments', 'المدفوعات'], ['settings', 'الإعدادات العامة'], ['ai', 'المساعد الذكي'], ['health', 'صحة المنصة'],
 ];
-// أقسام تُفتح برابطها ومن البحث (Ctrl K) دون بند في الشريط: جدول التقدم الموحد (تصور جدول التقدم، المرحلة 1). بند ظاهر في الشريط
-// يغيّر شكل كل شاشات الحاسوب المحروسة بصريًا، فيُضاف بقرار المالك مع تحديث خط الأساس
-export const EXTRA_TABS = [['progress', PROGRESS_TABLE_AR.title]];
+// أقسام تُفتح برابطها ومن البحث (Ctrl K) دون بند في الشريط. جدول التقدم الموحد صار بندًا ظاهرًا بعد «المبادرات» بقرار المالك
+// 2026-12-13 (مع تحديث خط الأساس البصري في CI)، فالقائمة فارغة الآن وتبقى لما يُضاف لاحقًا
+export const EXTRA_TABS = [];
 // أقسام ميزات قيد البناء ومفتاح كل منها (features.js على الخادم): عليها شارة «مخفي عن المستخدمين» حين تُطفأ
 export const FEATURE_TABS = { hall: 'hall', katon: 'katon', f360: 'f360' };
 // أقسام لا تظهر إلا للمدير الأعلى أو المالك (والخادم يرفض غيرهما على كل حال)
@@ -22,7 +22,7 @@ export const TAB_ALIASES = { agent: ['ai', 'site'], guidance: ['ai', 'guidance']
 // النادر أسفلها مطويًا. كل قسم في مجموعة واحدة، والمفاتيح نفسها فتبقى الروابط القديمة (#/leaders/<القسم>) كما هي
 export const SETUP_GROUP = 'الإعداد';
 export const NAV_GROUPS = [
-  ['العمل', ['overview', 'participants', 'orgs', 'programs', 'activities', 'capstones', 'hall']],
+  ['العمل', ['overview', 'participants', 'orgs', 'programs', 'activities', 'capstones', 'progress', 'hall']],
   ['الأشخاص', ['experts']],
   ['المنهج والمحتوى', ['journey', 'book', 'handbook', 'content', 'katon', 'lab', 'assessment', 'levels', 'tracks']],
   ['التقارير', ['insight', 'impact', 'f360']],
@@ -30,7 +30,7 @@ export const NAV_GROUPS = [
 ];
 // كلمات بحث إضافية للقسم (Ctrl K) فيُوجد بما كان يُعرف به: «صحة المنصة» بيت جاهزية الإطلاق وحالة النظام وبيئة التجربة
 // (تصور تبويبات الإدارة 2026-11-24، المرحلة أ)
-export const TAB_KEYWORDS = { health: ['جاهزية الإطلاق', 'حالة النظام', 'الفحوص التشغيلية', 'الحساب التجريبي', 'بيئة التجربة', 'الحالة'] };
+export const TAB_KEYWORDS = { progress: ['التقدم', 'الجاهزية', 'الاكتمال'], health: ['جاهزية الإطلاق', 'حالة النظام', 'الفحوص التشغيلية', 'الحساب التجريبي', 'بيئة التجربة', 'الحالة'] };
 // مجموعة القسم الأصلية في NAV_GROUPS؛ الشريط والبحث (Ctrl K) يقرآن المجموعة الفعلية من groupOf أدناه فلا يختلفان
 export const GROUP_OF = Object.fromEntries(NAV_GROUPS.flatMap(([g, keys]) => keys.map((k) => [k, g])));
 // حال المجموعة: المفتوح فيه القسم الحالي مفتوحة دائمًا، وإلا ما اختاره المدير، وإلا الافتراضي (الإعداد مطوي وحده)

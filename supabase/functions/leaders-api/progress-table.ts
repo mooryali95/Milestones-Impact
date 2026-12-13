@@ -13,6 +13,7 @@ import { capstoneConfig } from './capstone.js';
 import { trackKey } from './logic.js';
 import { displayTitles } from './profiles.ts';
 import { contactFor, type Admin } from './admin.ts';
+import { readinessChecksFor } from './capstone.ts';
 import { cleanQuery, cursorOf, matcher, needsDerived, offsetOf, presetCounts, PROGRESS_PER, progressRow, sortProgress, withDerived } from './progress-table.js';
 
 type Body = Record<string, any>;
@@ -90,4 +91,17 @@ export async function adminProgressTable(a: Admin, b: Body) {
     success: true, cohort: { id: cohortId, name: r.cohort?.name || null }, rows: out, total: hits.length, members: members.length,
     per: PROGRESS_PER, next_cursor: next, counts, derived, query: q, timing,
   };
+}
+
+// admin.progress-readiness: الفحوص المفتوحة لعضو واحد عند نقر خلية الجاهزية (تصور جدول التقدم، اعتمده المالك 2026-12-13).
+// تُحسب عند الطلب من readinessChecksFor (build وsubmitTasks نفسيهما)، لا في الجدول. الصلاحية كـ admin.progress-table: قراءة
+// لكل حساب إدارة، ولا تكتب، وزمنها يُسجَّل كسطر الجدول
+export async function adminProgressReadiness(_a: Admin, b: Body) {
+  const t0 = Date.now();
+  const id = String(b.participant_id || '');
+  if (!id) throw new Fail('حدد المشارك', 400);
+  const r = await readinessChecksFor(id);
+  // optional-exempt: required هنا ما يمنع إرسال الوثيقة من submitTasks، لا عدّ نشاط أو ورشة
+  console.log(JSON.stringify({ at: 'progress-readiness', participant: id, required: r.required.length, improve: r.improve.length, total_ms: Date.now() - t0 }));
+  return { success: true, ...r };
 }

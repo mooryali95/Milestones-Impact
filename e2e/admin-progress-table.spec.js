@@ -34,6 +34,10 @@ async function setup(page, { width = 1280 } = {}) {
       return route.fulfill({ json: { success: true, cohort: { id: 'c1', name: 'دفعة نوفمبر' }, rows, total: hits.length, members: 60, per: 50,
         next_cursor: !b.export && from + 50 < hits.length ? (from + 50).toString(36) : null, derived: !!b.export, counts: { card_ok_doc_not: 40, late: 15, ready_unsent: null, complete_waiting: null, idle: 0 } } });
     }
+    if (b.action === 'admin.progress-readiness') {
+      return route.fulfill({ json: { success: true, participant_id: b.participant_id, status: 'draft', readiness: 51, ready_min: 80,
+        required: [{ key: 'readiness', title: 'ارفع الجاهزية إلى 80% (هي الآن 51%)', detail: null }], improve: [{ key: 'check:kpi', title: 'مؤشر بلا خط أساس', detail: null }] } });
+    }
     const replies = { 'admin.orgs': { success: true, orgs: [], unassigned: {} }, 'admin.programs': { success: true, programs: [], cohorts }, 'admin.settings': { success: true, values: {} } };
     return route.fulfill({ json: replies[b.action] ?? { success: true } });
   });
@@ -86,4 +90,42 @@ test('الهاتف: الجدول يتسع في عرض 390 بلا تمرير أف
   await expect(page.getByTestId('progress-table').locator('tbody tr')).toHaveCount(50);
   expect(await noOverflow(page)).toBe(true);
   await shot(page, 'progress-390');
+});
+
+test('بند الشريط تحت «المبادرات»، وخلية الجاهزية تفتح فحوص العضو وحده بلوحة المفاتيح، على الحاسوب والهاتف', async ({ page }) => {
+  for (const width of [1280, 390]) {
+    const calls = await setup(page, { width });
+    await page.goto(`${BASE}#/leaders/overview`);
+    await page.reload();
+    const nav = page.locator('nav').filter({ hasText: 'المبادرات' }).first();
+    const item = nav.getByText('جدول التقدم الموحد', { exact: true });
+    await expect(item).toHaveCount(1);
+    if (width > 500) {
+      // البند بعد «المبادرات» مباشرة في المجموعة نفسها
+      const order = await nav.locator('a, button').allTextContents();
+      const i = order.findIndex((t) => t.trim().startsWith('المبادرات'));
+      expect(order[i + 1].trim()).toContain('جدول التقدم الموحد');
+    }
+    await item.click();
+    await expect(page).toHaveURL(/#\/leaders\/progress/);
+    const box = page.getByTestId('progress-table');
+    await box.getByTestId('pt-cohort').selectOption('c1');
+    await expect(box.locator('tbody tr')).toHaveCount(50);
+    const toggle = box.getByTestId('pt-ready-toggle').first();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(toggle).toBeFocused();
+    const panel = box.getByTestId('pt-checks');
+    await expect(panel).toHaveCount(1);
+    await expect(panel).toContainText('ارفع الجاهزية إلى 80%');
+    await expect(panel).toContainText('مؤشر بلا خط أساس');
+    expect(calls.filter((b) => b.action === 'admin.progress-readiness')).toEqual([expect.objectContaining({ participant_id: 'p1' })]);
+    expect(await noOverflow(page)).toBe(true);
+    await shot(page, `progress-${width}-checks`);
+    await page.keyboard.press('Space');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(box.getByTestId('pt-checks')).toHaveCount(0);
+  }
 });

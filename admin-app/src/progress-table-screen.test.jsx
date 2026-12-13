@@ -64,4 +64,36 @@ describe('جدول التقدم الموحد', () => {
     await flush();
     expect(JSON.stringify(wrote[0].head)).not.toContain('البريد');
   });
+  it('خلية الجاهزية زر يفتح الفحوص المفتوحة لهذا العضو وحده عند الطلب، ويغلقها، ولا يعيد الطلب', async () => {
+    reply['admin.programs'] = { success: true, cohorts: [] };
+    reply['admin.progress-table'] = page;
+    reply['admin.progress-readiness'] = (b) => ({ success: true, participant_id: b.participant_id, readiness: 60, ready_min: 80,
+      required: [{ key: 'readiness', title: 'ارفع الجاهزية إلى 80% (هي الآن 60%)', detail: null }], improve: [{ key: 'check:kpi', title: 'مؤشر بلا خط أساس', detail: null }] });
+    await act(async () => root.render(<ProgressTable />));
+    await flush();
+    expect(calls.some(([a]) => a === 'admin.progress-readiness')).toBe(false);
+    const btn = host.querySelector('[data-testid="pt-ready-toggle"]');
+    expect(btn.tagName).toBe('BUTTON');
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(btn.textContent).toContain('غير جاهزة 60%');
+    btn.focus();
+    await act(async () => btn.click());
+    await flush();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(btn);
+    const panel = host.querySelector('[data-testid="pt-checks"]');
+    expect(btn.getAttribute('aria-controls')).toBe(panel.id);
+    expect(panel.getAttribute('role')).toBe('region');
+    expect(calls.filter(([a]) => a === 'admin.progress-readiness')).toEqual([['admin.progress-readiness', { participant_id: 'p1' }]]);
+    expect(host.querySelector('[data-testid="pt-checks-required"]').textContent).toContain('ارفع الجاهزية إلى 80%');
+    expect(host.querySelector('[data-testid="pt-checks-improve"]').textContent).toContain('مؤشر بلا خط أساس');
+    // السبب يبقى سطرًا واحدًا في عموده
+    expect(host.querySelector('td[data-label="سبب عدم الجاهزية"]').textContent).toBe('الجاهزية 60% وتلزم 80%.');
+    await act(async () => btn.click());
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector('[data-testid="pt-checks"]')).toBeNull();
+    await act(async () => btn.click());
+    await flush();
+    expect(calls.filter(([a]) => a === 'admin.progress-readiness').length).toBe(1);
+  });
 });

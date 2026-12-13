@@ -79,6 +79,8 @@ export const LEADERS_ADMIN_LOGGED_READS = new Set([
   'capstones-export',
   // جدول التقدم الموحد: قراءة للإدارة، وتنزيله يُسجَّل (progress-table.export)
   'progress-table',
+  // الفحوص المفتوحة لعضو واحد من خلية الجاهزية في الجدول (admin.progress-readiness)، بقاعدة الجدول نفسها
+  'progress-readiness',
   // تنزيل بيانات المشاركين بالمجموعات (participants-export.ts): كل طلب سطر participants_export. لكل أدوار اللوحة، والتواصل يُحجب عن «عرض فقط»
   'participants-export',
   // ملف نسخة محفوظة من لقطتها (الوثيقة الحية، المرحلة الرابعة): الوثيقة وتذكرة مربوطة ببصمتها، وكل طلب سطر admin.saved-doc
