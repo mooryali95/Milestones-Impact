@@ -89,6 +89,14 @@ Deno.test('العروض الجاهزة: كل عرض بشرطه، والمشتق 
   const card: any = await PT.adminProgressTable(ADMIN, { cohort_id: C1, preset: 'card_ok_doc_not' });
   assert(card.total > 0);
   assert(card.rows.every((r: Row) => r.card_state === 'approved' && r.doc_status !== 'approved'));
+  // بطاقة معتمدة ووثيقة معتمدة: عددهما في counts بلا المشتق، ومطابق لتصفية العمود نفسها
+  for (const [preset, col] of [['card_ok', 'card'], ['doc_ok', 'doc']]) {
+    const viaPreset: any = await PT.adminProgressTable(ADMIN, { cohort_id: C1, preset });
+    const viaFilter: any = await PT.adminProgressTable(ADMIN, { cohort_id: C1, [col]: 'approved' });
+    assertEquals(viaPreset.derived, false);
+    assertEquals(base.counts[preset], viaFilter.total);
+    assertEquals(viaPreset.total, viaFilter.total);
+  }
   const idle: any = await PT.adminProgressTable(ADMIN, { cohort_id: C1, preset: 'idle' });
   assertEquals(idle.total, 3);
   const ready: any = await PT.adminProgressTable(ADMIN, { cohort_id: C1, preset: 'ready_unsent' });

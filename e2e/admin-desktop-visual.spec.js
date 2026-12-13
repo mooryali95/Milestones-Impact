@@ -41,4 +41,40 @@ test.describe('حارس الحاسوب البصري 1440×900', () => {
       await expect(page).toHaveScreenshot(`${r.replace('/', '-')}.png`, { animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.002, timeout: 15_000 });
     });
   }
+
+  // جدول التقدم الموحد بدفعة مختارة وبيانات مُحاكاة ثابتة (لقطة الطريق وحدها بلا دفعة لا ترى الجدول): الملخص والشرائح والأشرطة
+  // والرأس والاسم الثابتان. البيانات هنا وحدها لهذه اللقطة، وما سواها من نداءات يأخذ الرد الفارغ نفسه
+  test('leaders/progress بدفعة مختارة', async ({ page }) => {
+    const row = (i) => ({
+      participant_id: `p${i}`, name: `قائد ${String(i).padStart(2, '0')}`, organization: i % 2 ? 'هيئة المثال' : 'وزارة المثال', track: i % 3 ? 'القائد التنفيذي' : null,
+      state: i % 4 ? 'ontime' : 'late', progress: 10 + i * 7, late: !(i % 4), days: i % 9, card_state: ['approved', 'waiting', 'returned', 'draft'][i % 4],
+      doc_status: i % 5 ? 'draft' : 'approved', doc_state: i % 5 ? 'draft' : 'approved', doc_label: i % 5 ? 'مسودة' : 'معتمدة', derived: true,
+      readiness: 50 + i * 3, readiness_shown: true, ready: i % 5 ? 50 + i * 3 >= 80 : null, readiness_reason: null,
+      completeness: { done: i % 11, total: 10, pct: Math.min(100, (i % 11) * 10) }, fully_complete: false, last_active_at: '2026-11-28T08:00:00Z',
+    });
+    const rows = Array.from({ length: 12 }, (_, i) => row(i + 1));
+    const counts = { card_ok: 3, doc_ok: 2, card_ok_doc_not: 2, late: 3, ready_unsent: null, complete_waiting: null, idle: 0 };
+    const replies = {
+      'admin.programs': { ...EMPTY, cohorts: [{ id: 'c1', name: 'دفعة نوفمبر', is_default: false, status: 'running' }] },
+      'admin.progress-table': { success: true, cohort: { id: 'c1', name: 'دفعة نوفمبر' }, rows, total: 12, members: 12, per: 50, next_cursor: null, counts, derived: false },
+    };
+    await page.clock.setFixedTime(NOW);
+    await page.route(/^https?:\/\/(?!localhost)/, (route) => {
+      if (!/functions\/v1\//.test(route.request().url())) return route.abort();
+      const b = JSON.parse(route.request().postData() || '{}');
+      return route.fulfill({ json: replies[b.action] ?? EMPTY });
+    });
+    await page.goto(BASE);
+    await page.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير المنصة', email: 'a@x', role_id: 'super_admin', is_owner: true }, ts: Date.now() }));
+    });
+    await page.goto(`${BASE}#/leaders/progress?cohort=c1`);
+    await page.reload();
+    await page.addStyleTag({ content: FREEZE });
+    await expect(page.getByTestId('progress-table').locator('tbody tr')).toHaveCount(12);
+    await page.waitForLoadState('networkidle');
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page).toHaveScreenshot('leaders-progress-cohort.png', { animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.002, timeout: 15_000 });
+  });
 });

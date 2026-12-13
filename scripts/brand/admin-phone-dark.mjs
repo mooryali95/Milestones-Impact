@@ -117,6 +117,8 @@ export const COMPONENTS = [
   ['.ats-result, .ats-chip.ok, .ats-row.is-add label, .gss-row.is-changed .gss-line', { background: P('ok-tint') }],
   ['.ats-result.bad, .ats-chip.gone, .ats-row.is-remove label', { background: P('bad-tint') }],
   ['.ats-result.warn', { background: P('raised') }],
+  // اسم العضو في بطاقة جدول التقدم: رابط بلون النص الأساسي وتسطيره، فتباينه على سطح البطاقة الداكن كالنص
+  ['.prg-card .prg-name', { color: P('fg'), 'text-decoration-color': P('fg-soft') }],
   // حاويات تمرير الجداول (طبقة الهاتف): غطاء الحافة بلون سطحها فلا يظهر شريطان على الحافتين، وظل الحافة ضوء خافت يُرى على الداكن
   [['table-wrap', 'la-tscroll', 'la-table-wrap', 'ag-scroll', 'gd-table-wrap', 'mp-table-wrap', 'sd-table', 'today-pulse-wrap'].map((c) => `.dash-body .${c}`).join(', '), {
     'background-color': P('surface'),
