@@ -1,0 +1,69 @@
+// ورقة القرار على الهاتف في بوابة الخبير (الهاتف أولًا، قرار المالك): لوحة القرار المركزة تُعرض ورقة بملء الشاشة حتى 620px
+// (الحد نفسه في styles.css)، ولها مدخل في سجل المتصفح فيغلقها زر الرجوع في أندرويد بدل مغادرة الصفحة. الحاسوب لا يتغير.
+import { useEffect, useRef, useState } from 'react';
+
+export const PHONE_SHEET_Q = '(max-width: 620px)';
+const TAG = 'xpSheet';
+
+// المتحكم: open يدفع مدخلًا ويستمع للرجوع، وrelease عند الإغلاق من الواجهة يستهلك المدخل بخطوة رجوع واحدة
+export function createSheetHistory(win) {
+  let handler = null;
+  return {
+    get active() { return !!handler; },
+    open(onBack) {
+      if (handler || !win?.history) return false;
+      try { win.history.pushState({ ...(win.history.state || {}), [TAG]: true }, ''); } catch { return false; }
+      handler = () => { if (!handler) return; win.removeEventListener('popstate', handler); handler = null; onBack(); };
+      win.addEventListener('popstate', handler);
+      return true;
+    },
+    release() {
+      if (!handler) return false;
+      win.removeEventListener('popstate', handler);
+      handler = null;
+      try { if (win.history.state?.[TAG]) win.history.back(); } catch { /* لا سجل */ }
+      return true;
+    },
+  };
+}
+
+export function usePhone(q = PHONE_SHEET_Q) {
+  const mq = () => { try { return window.matchMedia(q); } catch { return null; } };
+  const [on, setOn] = useState(() => !!mq()?.matches);
+  useEffect(() => {
+    const m = mq();
+    if (!m) return undefined;
+    const f = () => setOn(m.matches);
+    f();
+    m.addEventListener?.('change', f);
+    return () => m.removeEventListener?.('change', f);
+  }, [q]);
+  return on;
+}
+
+// open: الورقة معروضة على الهاتف. onClose يُستدعى حين يغلقها زر الرجوع
+export function useSheetHistory(open, onClose) {
+  const ctl = useRef(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (!open) return undefined;
+    ctl.current = ctl.current || createSheetHistory(window);
+    const c = ctl.current;
+    c.open(() => close.current?.());
+    return () => { c.release(); };
+  }, [open]);
+}
+
+// حبس Tab داخل الورقة على الهاتف (aria-modal): من آخر عنصر قابل للتركيز إلى أوله وبالعكس
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+export function trapTab(e, root) {
+  if (e.key !== 'Tab' || !root) return;
+  const els = [...root.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest('[hidden]'));
+  if (!els.length) return;
+  const first = els[0];
+  const last = els[els.length - 1];
+  const at = root.ownerDocument.activeElement;
+  if (e.shiftKey && (at === first || !root.contains(at) || at === root.querySelector('[tabindex="-1"]'))) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+}
