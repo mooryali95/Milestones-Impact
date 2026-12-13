@@ -19,16 +19,17 @@ const tok = (name) => st.match(new RegExp(`--${name}:\\s*(#[0-9A-Fa-f]{6})`))[1]
 
 describe('بوابة الخبير: المطلوب أولًا', () => {
   const body = xp.slice(xp.lastIndexOf('<div className="page wide xpp" style='));
-  it('«مطلوب منك الآن» و«راجع» عنوانا القسمين', () => {
-    expect(xp).toContain('id="xp-triage">مطلوب منك الآن</h2>');
+  it('«صندوقك» و«راجع» عنوانا القسمين، و«مطلوب منك الآن» لم يعد يكرر الصندوق', () => {
+    expect(xp).toContain('id="xp-inbox">{XP_INBOX_AR.section} ');
+    expect(xp).not.toContain('id="xp-triage"');
     // النص من labels.js (XP_QUEUE_AR.section = «راجع»، تصور لوحة الخبير المرحلة 1)
     expect(xp).toContain('id="xp-reviews">{XP_QUEUE_AR.section} ');
     expect(xp).toContain('<SectionRetry title={XP_QUEUE_AR.section}');
   });
-  it('الترتيب: «يومك» ثم الفرز ثم الطلبات ثم «راجع» ثم المرجع، والأرقام والشهادة والكتاب في قائمة الحساب', () => {
+  it('الترتيب: «يومك» ثم الصندوق ثم الطلبات ثم «راجع» ثم المرجع، والأرقام والشهادة والكتاب في قائمة الحساب', () => {
     const at = (s) => { const i = body.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i; };
-    expect(at('<TodayTiles')).toBeLessThan(at('<TriageBoard'));
-    expect(at('<TriageBoard')).toBeLessThan(at('offered.length > 0'));
+    expect(at('<TodayTiles')).toBeLessThan(at('data-testid="xp-inbox"'));
+    expect(at('data-testid="xp-inbox"')).toBeLessThan(at('offered.length > 0'));
     expect(at('offered.length > 0')).toBeLessThan(at('<AdvisorReviews'));
     expect(at('<AdvisorReviews')).toBeLessThan(at('className="xpp-refs"'));
     // المرحلة 2 من تصور لوحة الخبير: الأرقام والشهادة والكتاب في قائمة الحساب بالترويسة لا في جسم اللوحة

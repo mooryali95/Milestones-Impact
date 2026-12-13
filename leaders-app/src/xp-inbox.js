@@ -1,0 +1,89 @@
+// الصندوق الواحد في بوابة الخبير (قرار المالك 2026-12-13، «الصندوق الواحد بلا تكرار»): منطق خالص بلا واجهة ولا خادم.
+// كل عمل ينتظر الخبير يظهر مرة واحدة ويُعدّ مرة واحدة، وكل نوع يؤخذ من مصدره الوحيد:
+//   card/doc/final/team/reading  من xp.reviews (إجماليات الخادم counted من المرحلة 3، لا من المحمّل)
+//   change                       طلبات تعديل البطاقة المعتمدة وتحديثات الوثيقة المعتمدة والتقييم الختامي المعاد، من صندوق الخادم (expertQueue)
+//   rate                         التقديرات المنتظرة (toRate) ومعالم منجزة بلا تقييم بالمعيار (by_key.rubric)
+//   peer                         xp.peer-list (peerQueueView)، وoffer العروض المعروضة (d.requests)
+// صندوق الخادم لا يساهم إلا بما لا تحمله الحمولات الأخرى (INBOX_FROM_QUEUE)، فلا يُعدّ بند في مكانين.
+import { readingList } from '../../supabase/functions/leaders-api/model-review.js';
+import { decisionQueue } from './xp-queue.js';
+import { teamCounts } from './xp-team.js';
+
+// ترتيب الشرائح: القرارات الحابسة أولًا ثم الردود ثم القراءة (بلا مهلة، فهي آخر الترتيب)
+export const INBOX_KINDS = Object.freeze(['card', 'doc', 'final', 'team', 'change', 'peer', 'offer', 'rate', 'reading']);
+// بنود صندوق الخادم التي لا مصدر لها غيره، ونوعها في الصندوق الواحد. غيرها له مصدره (xp.reviews أو الأقران أو العروض)
+export const INBOX_FROM_QUEUE = Object.freeze({ card_reopen: 'change', core_update: 'change', final_returned: 'change', rubric: 'rate' });
+// شريحة الصندوق إلى نوع طابور «راجع» (QUEUE_KINDS)
+export const INBOX_TO_QUEUE = Object.freeze({ card: 'gate', doc: 'doc', final: 'final' });
+// الشرائح التي يعرضها قسم «راجع» داخل الصندوق
+export const REVIEW_KINDS = Object.freeze(['card', 'doc', 'final', 'team', 'reading']);
+
+const num = (v) => (Number.isFinite(v) ? v : null);
+
+/** بنود صندوق الخادم التي ينفرد بها (طلبات التعديل وتقييم المعيار)، بلا حساب الاختبار */
+export function queueExtras(queue) {
+  return (queue?.items || []).filter((x) => !x.is_test && INBOX_FROM_QUEUE[x.key])
+    .map((x) => ({ ...x, inbox: INBOX_FROM_QUEUE[x.key] }));
+}
+
+/** أعداد شرائح «راجع» من حمولة xp.reviews: إجماليات الخادم إن وُجدت، وإلا المحمّل */
+export function reviewKinds(d, now = Date.now()) {
+  if (!d?.success) return null;
+  const finals = decisionQueue({ finals: d.team_finals || [] }, now);
+  const tc = teamCounts(d);
+  const team = tc ? tc.toDecide : (d.team_items || []).filter((c) => c.can_decide).length;
+  if (!d.advisor) return { card: 0, doc: 0, final: finals.length, team, reading: 0, core_update: num(d.core_updates_counted) ?? 0 };
+  const { groups, gates } = readingList(d.items || [], undefined, 'oldest');
+  return {
+    card: num(d.gates_counted) ?? gates.filter((x) => !x.participants?.is_test).length,
+    doc: num(d.capstones_counted) ?? (d.capstones || []).filter((x) => !x.participants?.is_test).length,
+    final: finals.length,
+    team,
+    reading: num(d.read_counted) ?? groups.reduce((n, g) => n + g.items.length, 0),
+    core_update: num(d.core_updates_counted) ?? 0,
+  };
+}
+
+/**
+ * العدّ الواحد للصندوق: الرأس و«يومك» وشرائح النوع تقرأ منه كلها.
+ * @param {{ reviews?: any, queue?: any, peers?: number, offers?: number, rate?: number, late?: number, now?: number }} src
+ * @returns {{ by: Record<string, number>, total: number, late: number, ready: boolean }}
+ */
+export function inboxTally({ reviews = null, queue = null, peers = 0, offers = 0, rate = 0, late = 0, now = Date.now() } = {}) {
+  const rk = reviewKinds(reviews, now);
+  const bk = queue?.by_key || {};
+  const by = Object.fromEntries(INBOX_KINDS.map((k) => [k, 0]));
+  if (rk) for (const k of ['card', 'doc', 'final', 'team', 'reading']) by[k] = rk[k];
+  // تحديث الوثيقة المعتمدة: إجمالي xp.reviews حين تحمله (كما يعدّه reviewTally)، وإلا صندوق الخادم
+  const core = rk && reviews?.core_updates_counted != null ? rk.core_update : (bk.core_update || 0);
+  by.change = core + (bk.card_reopen || 0) + (bk.final_returned || 0);
+  by.peer = peers || 0;
+  by.offer = offers || 0;
+  by.rate = (rate || 0) + (bk.rubric || 0);
+  const total = INBOX_KINDS.filter((k) => k !== 'reading').reduce((n, k) => n + by[k], 0);
+  return { by, total, late: late || 0, ready: !!rk };
+}
+
+/** شرائح النوع: «الكل» بالإجمالي ثم كل نوع فيه عمل بعدده. المختار يبقى ولو صار صفرًا فلا تختفي شريحة تحت المؤشر */
+export function inboxChips(t, labels, selected = '') {
+  const kinds = INBOX_KINDS.filter((k) => t.by[k] > 0 || k === selected);
+  return [['', `${labels.all} ${t.total}`], ...kinds.map((k) => [k, `${labels.kind[k]} ${t.by[k]}`])];
+}
+
+/** هل يُعرض قسم من أقسام الصندوق تحت الشريحة المختارة؟ */
+export function inboxShows(kind, part) {
+  if (!kind) return true;
+  if (part === 'reviews') return REVIEW_KINDS.includes(kind);
+  return part === kind;
+}
+
+/** مفتاح ثابت لكل بند، والحارس: لا يتكرر (مشارك، نوع) بين المصادر */
+export function inboxKeys(list) {
+  const seen = new Set();
+  const dup = [];
+  for (const x of list) {
+    const k = `${x.inbox}:${x.key || ''}:${x.participant_id ?? x.id}`;
+    if (seen.has(k)) dup.push(k); else seen.add(k);
+  }
+  return dup;
+}

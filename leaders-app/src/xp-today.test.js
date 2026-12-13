@@ -35,7 +35,8 @@ describe('جملة اليوم و«أنجزت ✓»', () => {
   it('المتأخر أولًا بعدده وعمر أقدمه، ثم ما ينتظر، ثم ما لا يستعجل', () => {
     expect(todayLine({ decisions: 5, late: 3, oldest: 6 }).text).toBe('3 قرارات تجاوزت مهلتها، أقدمها منذ 6 أيام.');
     expect(todayLine({ decisions: 1, late: 1, oldest: 2 }).text).toBe('قرار واحد تجاوز مهلته، ينتظرك منذ يومين.');
-    expect(todayLine({ decisions: 2, late: 2, oldest: 12 }).text).toBe('قراران تجاوزا مهلتهما، أقدمها منذ 12 يومًا.');
+    expect(todayLine({ decisions: 2, late: 2, oldest: 12 }).text).toBe('قراران تجاوزا مهلتهما، أقدمهما منذ 12 يومًا.');
+    expect(todayLine({ decisions: 3, late: 2, oldest: 4 }).text).toBe('قراران تجاوزا مهلتهما، أقدمهما منذ 4 أيام.');
     expect(todayLine({ decisions: 4 }).text).toBe('4 قرارات تنتظرك، ولا شيء متأخر عن مهلته.');
     expect(todayLine({ decisions: 0, reading: 3 }).text).toBe(XP_TODAY_AR.lightLine);
     expect(todayLine({ decisions: 0, replies: 1 }).text).toBe(XP_TODAY_AR.lightLine);
@@ -54,18 +55,19 @@ describe('جملة اليوم و«أنجزت ✓»', () => {
 });
 
 describe('المربعات الأربعة تقفز إلى أقسامها، والرأس يلتصق تحت الترويسة', () => {
-  it('أربعة مربعات بنصوصها من labels.js، والصفر لا رابط له', () => {
-    expect(Object.keys(XP_TODAY_AR.tiles)).toEqual(['decisions', 'reading', 'replies', 'dates']);
-    for (const k of ["k: 'decisions'", "k: 'reading'", "k: 'replies'", "k: 'dates'"]) expect(src).toContain(k);
+  it('ثلاثة مربعات بنصوصها من labels.js (الصندوق الواحد: الردود داخل «في صندوقك»)، والصفر لا رابط له', () => {
+    expect(Object.keys(XP_TODAY_AR.tiles)).toEqual(['inbox', 'reading', 'dates']);
+    for (const k of ["k: 'inbox'", "k: 'reading'", "k: 'dates'"]) expect(src).toContain(k);
+    expect(src).not.toContain("k: 'replies'");
     expect(src).toContain('aria-label={XP_TODAY_AR.label} data-testid="xp-today"');
     expect(src).toContain('return t.anchor && t.n');
   });
-  it('«ردود» إلى أول قسم فيه رد بترتيب الصفحة', () => {
+  it('repliesAnchor باقٍ للتوافق: أول قسم فيه رد بترتيب الصفحة', () => {
     expect(repliesAnchor({ offers: 1, peers: 2 })).toBe('xp-offers');
     expect(repliesAnchor({ peers: 2, rate: 1 })).toBe('xp-peer');
     expect(repliesAnchor({ rate: 1 })).toBe('xp-rate');
     expect(repliesAnchor({})).toBeNull();
-    for (const id of ['id="xp-offers"', 'id="xp-peer"', 'id="xp-rate"', 'id="xp-sessions"', 'id="xp-groups"', 'id="xp-decisions"', 'id="xp-reading"']) expect(src, id).toContain(id);
+    for (const id of ['id="xp-offers"', 'id="xp-peer"', 'id="xp-rate"', 'id="xp-sessions"', 'id="xp-groups"', 'id="xp-reading"']) expect(src, id).toContain(id);
   });
   it('القفز يفتح المقطع المطوي ثم يمرّر وينقل التركيز', () => {
     expect(src).toMatch(/if \(p\.tagName === 'DETAILS' && !p\.open\) p\.open = true;/);
