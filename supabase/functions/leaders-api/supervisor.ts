@@ -81,7 +81,9 @@ async function collect(people: any[], supervisor: boolean, expertId: string | nu
   const rows = people.map((p: any) => {
     const a: any = (adv as Map<string, any>).get(p.id);
     return { id: p.id, name: p.full_name, cohort_id: a?.cohort_id || null, org_id: p.organization_id || null, org: p.organization_name || '',
-      judge_id: a?.expert?.id || null, judge: a?.expert ? (a.expert.via === 'fallback' ? SUPERVISOR_ROLE_AR : a.expert.full_name || '') : '' };
+      judge_id: a?.expert?.id || null, judge: a?.expert ? (a.expert.via === 'fallback' ? SUPERVISOR_ROLE_AR : a.expert.full_name || '') : '',
+      // تحت إشراف المشرف العام بلا مستشار: يدخل «للعلم» بعدده (countsOf)
+      judge_fallback: a?.expert?.via === 'fallback' };
   });
   return { items, rows, cohorts };
 }

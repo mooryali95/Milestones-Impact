@@ -97,9 +97,14 @@ Deno.test('نظرة المشرف: الخبير العادي نطاقه وحده�
 
 Deno.test('overviewOf: التصفية بالنوع والمحكّم، ووسم تجاوز المهلة', () => {
   const people = [{ id: 'p', name: 'أ', judge_id: 'j', judge: 'ج', cohort_id: 'c' }, { id: 'q', name: 'ب', judge_id: 'k', judge: 'ك', cohort_id: 'c' }];
-  const items = [{ kind: 'model', id: '1', participant_id: 'p', at: new Date(Date.now() - 8 * 864e5).toISOString() }, { kind: 'f360', id: '2', participant_id: 'q', at: new Date().toISOString() }];
+  const old = new Date(Date.now() - 8 * 864e5).toISOString();
+  const items = [{ kind: 'model', id: '1', participant_id: 'p', at: old }, { kind: 'f360', id: '2', participant_id: 'q', at: new Date().toISOString() }, { kind: 'model_gate', id: '3', participant_id: 'p', at: old }];
   const all = overviewOf({ items, people });
-  assertEquals(all.items[0].late_ar, 'تجاوز المهلة بـ3 أيام');
+  // النموذج للقراءة لا يتأخر أبدًا (تصور أرقام الخبير، المرحلة 1)، والبطاقة تتأخر بمهلتها
+  assertEquals(all.items[0].id, '3');
+  assertEquals(all.items[0].late_ar, 'تجاوز المهلة بـ5 أيام');
+  assertEquals(all.items.find((x: any) => x.id === '1')?.late, 0);
+  assertEquals([all.blocking, all.blocking_late, all.reading, all.late], [2, 1, 1, 1]);
   assertEquals(overviewOf({ items, people, filters: { judge: 'k' } }).items.map((x: any) => x.id), ['2']);
   assertEquals(overviewOf({ items, people, filters: { kind: 'model' } }).items.map((x: any) => x.id), ['1']);
 });
