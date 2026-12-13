@@ -150,7 +150,7 @@ export function ganttSvg(m, { today = Date.now(), width = 1000, compact = false,
     } else {
       const x = X(r.x.at);
       const tip = [r.x.title, whenAr(r.x.at), r.x.decision && `القرار: ${r.x.decision}`, r.x.owner && `صاحب القرار: ${r.x.owner}`].filter(Boolean).join('\n');
-      if (labels) lab += `<g data-row-label="ms"><title>${esc(r.x.title)}</title><text x="${W - pad}" y="${y + rowH / 2 + 4.5}" font-size="${fs}" fill="${VC.slate}" text-anchor="start" direction="rtl"><tspan fill="${VC.ink}">◆</tspan>  ${esc(fit('◆', r.x.title))}</text></g>`;
+      if (labels) lab += `<g data-row-label="ms"><title>${esc(r.x.title)}</title><path d="M${W - pad - 4} ${y + rowH / 2 - 4}l4 4-4 4-4-4z" fill="${VC.ink}"/><text x="${W - pad - 13}" y="${y + rowH / 2 + 4.5}" font-size="${fs}" fill="${VC.slate}" text-anchor="start" direction="rtl">${esc(fit('◆', r.x.title))}</text></g>`;
       g += `<g data-chapter="milestone-register" style="cursor:pointer"><title>${esc(tip)}</title><rect x="${(x - 7).toFixed(1)}" y="${(y + rowH / 2 - 7).toFixed(1)}" width="14" height="14" transform="rotate(45 ${x.toFixed(1)} ${(y + rowH / 2).toFixed(1)})" fill="${VC.ink}" stroke="${VC.gold}" stroke-width="2"/></g>`;
     }
   });
@@ -186,7 +186,7 @@ export function ganttStats(m) {
 
 export function ganttLegend() {
   const item = (sw, t) => `<span class="mi-lg">${sw}${esc(t)}</span>`;
-  return `<div class="mi-legend">${item(`<i style="background:${VC.crit}"></i>`, 'على المسار الحرج')}${item(`<i style="background:${VC.ink}"></i>`, 'نشاط')}${item(`<i class="dash"></i>`, 'الفائض')}${item(`<i class="dm" style="background:${VC.ink};outline:1.5px solid ${VC.gold}"></i>`, 'معلم')}${item(`<i class="ln"></i>`, 'علاقة (FS ما لم يُكتب غيرها)')}${item(`<b style="color:${VC.crit}">▲</b>`, 'مخاطر على النشاط')}</div>`;
+  return `<div class="mi-legend">${item(`<i style="background:${VC.crit}"></i>`, 'على المسار الحرج')}${item(`<i style="background:${VC.ink}"></i>`, 'نشاط')}${item(`<i class="dash"></i>`, 'الفائض')}${item(`<i class="dm" style="background:${VC.ink};outline:1.5px solid ${VC.gold}"></i>`, 'معلم')}${item(`<i class="ln"></i>`, 'علاقة (FS ما لم يُكتب غيرها)')}${item(`<svg width="11" height="10" viewBox="0 0 11 10" aria-hidden="true" style="vertical-align:middle;margin-inline-end:4px"><path d="M5.5 0 11 10H0Z" fill="${VC.crit}"/></svg>`, 'مخاطر على النشاط')}</div>`;
 }
 
 // ── مخطط الشبكة: الأنشطة عقدًا بالمسار الحرج ──

@@ -19,7 +19,7 @@ import { FORMS } from '../../../supabase/functions/leaders-api/document-forms.js
 import { termsAt, trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
 import { capstoneReport, heatmap, levelAnnex, levelAnnexEmpty, pdfFileName, paras, STYLE, tableOf, withoutReadiness } from './capstone.js';
 import { dateAr, parseNumber, RISK_HIGH, RISK_MID } from '../../../supabase/functions/leaders-api/capstone.js';
-import { costBarsSvg, ganttLegend, ganttSvg, scheduleModel } from './visuals.js';
+import { BOARDS, costBarsSvg, ganttLegend, ganttSvg, scheduleModel } from './visuals.js';
 import { SITES } from '../../../supabase/functions/_shared/sites.js';
 import { caseQuestions, doorQuestion } from './decision-questions.js';
 import { DOC_OMITTABLE } from '../../../supabase/functions/leaders-api/export-plan.js';
@@ -46,6 +46,7 @@ body { font-weight: 400; }
 .in-sec > .in-keep { display: none; }
 .in-sec > .in-open { margin-top: 0; padding-top: 6mm; }
 .in-sec > .in-open .n { font-size: ${TS.doorNo}pt; }
+.in-dmd { display: inline-block; width: .42em; height: .42em; background: currentColor; transform: rotate(45deg); vertical-align: .18em; }
 .in-sec > .in-open h2 { font-size: ${TS.door}pt; font-weight: 700; }
 .in-open { display: grid; grid-template-columns: 20mm 1fr; align-items: end; gap: 4mm; padding-bottom: 4mm; margin: 0 0 6mm; border-top: 0.6mm solid #0B272F; padding-top: 5mm; border-bottom: 1px solid var(--acc); break-after: avoid; break-inside: avoid; }
 .in-open + * { break-before: avoid; }
@@ -319,6 +320,7 @@ export const BODY_ACCENT = C.gold;
 export const DEC_VALUE_STYLE = `<style>
 .in-dec .in-card p { font-size: ${TS.h3}pt; font-weight: 500; color: #0B272F; font-family: "Noto Kufi Arabic", "Noto Sans", "Noto Kufi Arabic", sans-serif; }
 </style>`;
+const DMD = '<i class="in-dmd" aria-hidden="true"></i>';
 export function identityOf(m) {
   const org = m.org || null;
   const co = m.cohort_brand || null;
@@ -374,6 +376,14 @@ function institutionalBody(input, options, opt, send) {
   const askOf = (en) => (full ? doorQuestion(en, ask5) : null);
   const viz = scheduleModel(doc);
   const g = viz ? ganttSvg(viz, { today: null }) : null;
+  // لوحات الوثيقة من سجلها الواحد (BOARDS في visuals.js، المرحلة 3 من تعميم مقاس التسليم): الرسم في متن بابه والجدول بعده مرجعًا،
+  // فلا يُرسم شيء بطريقتين بين التطبيق وملف العمل والوثيقة المؤسسية. البطاقة لا تأخذها (صفحة واحدة)
+  const board = (key) => {
+    if (lean) return '';
+    const b = BOARDS.find((x) => x.key === key);
+    if (!b) return '';
+    return b.parts(doc, viz).filter((x) => x?.svg).map((x) => `<figure class="cp-fig in-board" data-board="${key}">${x.svg}${x.legend || ''}<figcaption>${esc(x.title || b.title)}</figcaption></figure>`).join('');
+  };
   const ganttFig = g?.svg ? `<figure class="cp-fig">${g.svg}${ganttLegend()}<figcaption>المخطط الزمني؛ الذهبي على المسار الحرج</figcaption></figure>` : '';
   const costKpis = cost ? kpis(cost.contingency ? [{ value: Math.round(cost.total).toLocaleString('en-US'), label: 'التكلفة التقديرية (ريال)' }, { value: `${cost.contingency}%`, label: 'الاحتياطي' }, { value: Math.round(cost.withContingency).toLocaleString('en-US'), label: `${budgetLabel} (ريال)` }] : [{ value: Math.round(cost.total).toLocaleString('en-US'), label: `${budgetLabel} (ريال)` }]) : '';
   const cb = costBarsSvg(doc);
@@ -450,6 +460,7 @@ function institutionalBody(input, options, opt, send) {
       field(doc, 'options-analysis', 'options', 'البدائل'),
       field(doc, 'options-analysis', 'recommendation', 'التوصية ومبررها'),
       field(doc, 'theory-of-change', 'chain', 'كيف يحدث التغيير'),
+      board('change'),
       full ? field(doc, 'theory-of-change', 'impact', 'الأثر المنشود') : '',
       full ? field(doc, 'options-analysis', 'criteria', 'معايير المفاضلة') : '',
       full ? grid([[send ? DOC_TEXT.send.weakest : 'أضعف حلقة في السلسلة', val(doc, 'theory-of-change', 'weakest')], [send ? DOC_TEXT.send.test : 'كيف نختبرها مبكرًا', val(doc, 'theory-of-change', 'test')], [send ? DOC_TEXT.send.external : 'ما خارج سيطرتنا', val(doc, 'theory-of-change', 'external')], ...constraintsOf(val(doc, 'initiative-charter', 'constraints'), send)]) : '',
@@ -480,12 +491,14 @@ function institutionalBody(input, options, opt, send) {
     add('Plan', 'الخطة والموارد', [
       grid([['داخل النطاق', val(doc, 'initiative-charter', 'in_scope')], ['خارج النطاق', val(doc, 'initiative-charter', 'out_scope')]]),
       c?.deliverables ? `<div class="cp-f"><b>المخرجات الرئيسة</b>${tableOf(c.deliverables.columns, c.deliverables.rows)}</div>` : '',
+      board('roadmap'),
       field(doc, 'milestone-register', 'milestones', 'المعالم'),
       full ? field(doc, 'milestone-register', 'critical_path', 'المسار الحرج والاعتماديات') : '',
       ganttFig || field(doc, 'schedule', 'activities', 'الجدول الزمني'),
       costKpis,
       costFig,
       full ? field(doc, 'cost-plan', 'items', 'الموارد والتكلفة') : '',
+      full ? board('wbs') : '',
       full ? field(doc, 'wbs', 'packages', 'هيكل تجزئة العمل') : '',
       full ? grid([['الاحتياطي الزمني', val(doc, 'schedule', 'buffer')], ['حساسية الجدول', val(doc, 'schedule', 'sensitivity')], ['المفاضلة عند الضغط', val(doc, 'initiative-charter', 'trade_off')]]) : '',
     ].join(''), askOf('Plan'));
@@ -500,11 +513,13 @@ function institutionalBody(input, options, opt, send) {
     const raidF = fld(doc, 'raid', 'items');
     add('Governance & risks', 'الحوكمة والمخاطر', [
       grid([['الراعي ودوره', m.sponsor], ['من يقرر', val(doc, 'governance', 'structure')], ['إيقاع المتابعة', val(doc, 'governance', 'cadence')]]),
+      board('stakeholders'),
       field(doc, 'stakeholder-map', 'stakeholders', 'أصحاب المصلحة'),
       full ? field(doc, 'stakeholder-map', 'coalitions', 'التحالفات وتحريك المعارضين') : '',
       (() => { const r = risksOf(doc, limits.risks); return r.length ? `<div class="cp-f"><b>سجل المخاطر</b>${riskCards(r)}</div>` : ''; })(),
       risks.length && raidF ? heatmap(raidF.columns, risks) : '',
       assumptionCards(assumptionsOf(doc), send),
+      full ? board('raci') : '',
       full ? field(doc, 'governance', 'raci', 'مصفوفة المسؤوليات') : '',
       full ? grid([['التصعيد', val(doc, 'governance', 'escalation')], ['شهية المخاطر', val(doc, 'raid', 'appetite')], ['أصحاب المصلحة الصامتون', val(doc, 'stakeholder-map', 'silent')], ['قرار البوابة', [val(doc, 'stage-gate', 'decision'), val(doc, 'stage-gate', 'justification')].filter(has).join(': ')]]) : '',
     ].join(''), askOf('Governance & risks'));
@@ -561,7 +576,8 @@ function institutionalBody(input, options, opt, send) {
 
   // المرحلة 29: كل باب في حالة العمل يبدأ صفحة جديدة؛ الميثاق انسياب متصل بحاجز 60 مم؛ ولكل باب مرساة لفهرس سطر القرار
   const doorId = (en) => `in-${String(en).toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '')}`;
-  const doorNo = (en, i) => (en === 'Approval' ? '◆' : String(i + 1).padStart(2, '0'));
+  // الماسة مرسومة لا محرفًا: ◆ (U+25C6) خارج خطوط المنصة المضمّنة فيقع على خط بديل (فحص الخطوط 2026-12-13)
+  const doorNo = (en, i) => (en === 'Approval' ? DMD : String(i + 1).padStart(2, '0'));
   const opener = ([en, ar, b, note0], i) => {
     let note = note0;
     // قرار المالك 2026-11-27 (ضبط الفراغات): في حالة العمل لا يُفرض على الباب صفحة جديدة؛ يكمل في الصفحة نفسها إن بقي منها
@@ -576,9 +592,9 @@ function institutionalBody(input, options, opt, send) {
   };
   const toc = lean || !view.toc ? '' : `<nav class="in-toc" aria-labelledby="in-toc-h"><span id="in-toc-h">${esc(DOC_DOORS_AR.toc)}</span><ol>${parts.map(([en, ar], i) => `<li><a href="#${doorId(en)}">${doorNo(en, i)} ${esc(ar)}</a><span class="cp-pgno" data-ref="#${doorId(en)}"></span></li>`).join('')}</ol></nav>`;
   const { brand } = identityOf(m);
-  const decisionPage = opt.decision && decision.replace(/<[^>]+>/g, '').trim() ? `<section class="in-dec"><header class="in-open"><span class="n">◆</span><div><span class="eyebrow">${esc(DOC_DECISION_AR.eyebrow)}</span><h2>${esc(DOC_DECISION_AR.title)}</h2><p>${esc(DOC_DECISION_AR.lead)}</p></div></header>${decision}${toc}</section>` : '';
+  const decisionPage = opt.decision && decision.replace(/<[^>]+>/g, '').trim() ? `<section class="in-dec"><header class="in-open"><span class="n">${DMD}</span><div><span class="eyebrow">${esc(DOC_DECISION_AR.eyebrow)}</span><h2>${esc(DOC_DECISION_AR.title)}</h2><p>${esc(DOC_DECISION_AR.lead)}</p></div></header>${decision}${toc}</section>` : '';
   // نسخة الإرسال بلا صفحة القرار: صفحة «المحتويات» مستقلة بعد الغلاف، تفتحها التوصية بصيغة مؤسسية
-  const contents = send && !lean && !decisionPage && view.toc ? `<section class="in-sec in-contents" id="in-contents"><header class="in-open"><span class="n">◆</span><div><h2>${esc(DOC_TEXT.toc.title)}</h2></div></header><p class="in-lead">${esc(DOC_TEXT.send.recommend(m.initiative, m.sponsor ? String(m.sponsor).split(/[:：]/)[0].trim() : null))}</p><ol class="in-contents-list">${parts.map(([en, ar], i) => `<li><a href="#${doorId(en)}"><span class="n">${doorNo(en, i)}</span>${esc(ar)}</a><span class="cp-pgno" data-ref="#${doorId(en)}"></span></li>`).join('')}</ol></section>` : '';
+  const contents = send && !lean && !decisionPage && view.toc ? `<section class="in-sec in-contents" id="in-contents"><header class="in-open"><span class="n">${DMD}</span><div><h2>${esc(DOC_TEXT.toc.title)}</h2></div></header><p class="in-lead">${esc(DOC_TEXT.send.recommend(m.initiative, m.sponsor ? String(m.sponsor).split(/[:：]/)[0].trim() : null))}</p><ol class="in-contents-list">${parts.map(([en, ar], i) => `<li><a href="#${doorId(en)}"><span class="n">${doorNo(en, i)}</span>${esc(ar)}</a><span class="cp-pgno" data-ref="#${doorId(en)}"></span></li>`).join('')}</ol></section>` : '';
   const inner = (decisionPage || contents) + parts.map(opener).join('') + (opt.annex ? levelAnnex(input) || levelAnnexEmpty() : '');
   const body = (send ? nowrapNumbers : (x) => x)(STYLE + IN_STYLE + VERIFY_STYLE + (lean ? LEAN_STYLE : DEC_VALUE_STYLE) + `<style>:root { --acc: ${BODY_ACCENT}; --acc-text: ${accentText(BODY_ACCENT)}; }</style>` + (lean ? `<div class="in-lean-doc">${inner}</div>` : inner));
   // بلا اسم للمبادرة: العنوان اسم الوثيقة وحده، فلا يتكرر في العنوان الفرعي

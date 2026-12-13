@@ -176,25 +176,25 @@ function frameworks(parts, active) {
 // ── الغلاف الداكن (يُستعمل داخل المنصة وأول صفحة في النسخة) ──
 // c: { name?, code?, ref?, issued_at?, edition?, part? } (part: سطر طبعة الجزء، مثل «الجزء الثاني من ثلاثة · …») (edition: «نسخة المراجعة» للكتاب الأم، وبلاها «نسخة شخصية»)
 export const COVER_CSS = `
-.bk-cover { position: relative; aspect-ratio: 210 / 297; width: 100%; overflow: hidden; color: #F7F8F6; background: ${C.graphite}; font-family: "Noto Kufi Arabic", "Noto Sans", sans-serif; container-type: inline-size; }
+.bk-cover { position: relative; aspect-ratio: 210 / 297; width: 100%; overflow: hidden; color: #F7F8F6; background: ${C.graphite}; font-family: "Noto Kufi Arabic", "Noto Sans", "Noto Kufi Arabic", sans-serif; container-type: inline-size; }
 .bk-cover .bk-bg { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: .55; }
 .bk-cover .bk-shade { position: absolute; inset: 0; background: rgba(11,39,47,.35); }
 .bk-cover .bk-frame { position: absolute; inset: 4.5%; border: 1px solid rgba(217,168,90,.55); }
 .bk-cover .bk-in { position: absolute; inset: 9% 11%; display: grid; grid-template-rows: auto 1fr auto; text-align: center; }
 .bk-cover .bk-logo svg { width: 30%; height: auto; display: block; margin: 0 auto; }
 .bk-cover .bk-mid { align-self: center; }
-.bk-cover .bk-en { font: 300 2.1cqi "Noto Sans", sans-serif; letter-spacing: .42em; text-transform: uppercase; color: ${C.goldLight}; margin: 0 0 3cqi; }
+.bk-cover .bk-en { font: 300 2.1cqi "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .42em; text-transform: uppercase; color: ${C.goldLight}; margin: 0 0 3cqi; }
 .bk-cover h1 { font-weight: 200; font-size: 11cqi; line-height: 1.2; margin: 0; color: #fff; }
 .bk-cover .bk-rule { display: flex; align-items: center; gap: 2.4cqi; width: 46%; margin: 5cqi auto; }
 .bk-cover .bk-rule i { flex: 1; height: 1px; background: ${C.goldLight}; opacity: .6; }
 .bk-cover .bk-rule b { width: 1.6cqi; height: 1.6cqi; background: ${C.goldLight}; transform: rotate(45deg); }
-.bk-cover .bk-sub { font: 300 2.7cqi "Noto Sans", sans-serif; letter-spacing: .28em; text-transform: uppercase; color: rgba(247,248,246,.88); margin: 0; direction: ltr; }
+.bk-cover .bk-sub { font: 300 2.7cqi "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .28em; text-transform: uppercase; color: rgba(247,248,246,.88); margin: 0; direction: ltr; }
 .bk-cover .bk-sub i { font-style: normal; color: ${C.goldLight}; font-size: 1.6cqi; margin: 0 1.6cqi; vertical-align: middle; }
-.bk-cover .bk-code { display: inline-block; margin-top: 5cqi; padding: 1cqi 3cqi; border: 1px solid rgba(217,168,90,.6); font: 300 2.6cqi "Noto Sans", sans-serif; letter-spacing: .3em; color: ${C.goldLight}; direction: ltr; }
+.bk-cover .bk-code { display: inline-block; margin-top: 5cqi; padding: 1cqi 3cqi; border: 1px solid rgba(217,168,90,.6); font: 300 2.6cqi "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .3em; color: ${C.goldLight}; direction: ltr; }
 .bk-cover .bk-part { margin: 4cqi 0 0; font-size: 3.1cqi; font-weight: 300; color: ${C.goldLight}; }
 .bk-cover .bk-meta { font-size: 2cqi; color: rgba(247,248,246,.7); line-height: 2; }
 .bk-cover .bk-meta b { font-weight: 300; color: #fff; font-size: 2.6cqi; }
-.bk-cover .bk-meta bdi { font-family: "Noto Sans", sans-serif; letter-spacing: .06em; }
+.bk-cover .bk-meta bdi { font-family: "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .06em; }
 `;
 
 export function coverHtml(c) {
@@ -362,14 +362,14 @@ function docHead(book) {
 <style>
 @page { size: A4; margin: 22mm 22mm 22mm;
   @top-right { content: "كتاب القائد"; font: 300 7pt "Noto Kufi Arabic", sans-serif; color: ${C.gold}; }
-  @top-left { content: "${esc(book.code || '')}"; font: 300 7pt "Noto Sans", sans-serif; letter-spacing: .2em; color: ${C.muted}; }
+  @top-left { content: "${esc(book.code || '')}"; font: 300 7pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .2em; color: ${C.muted}; }
   @bottom-right { content: "${esc(book.edition || 'نسخة شخصية')} مرخصة لـ ${esc(book.name).replace(/"/g, '')} · يُمنع النسخ والتداول"; font: 300 6.8pt "Noto Kufi Arabic", sans-serif; color: ${C.muted}; }
-  @bottom-left { content: "${esc(book.ref)}   ·   " counter(page); font: 300 6.8pt "Noto Sans", sans-serif; color: ${C.muted}; } }
+  @bottom-left { content: "${esc(book.ref)}   ·   " counter(page); font: 300 6.8pt "Noto Sans", "Noto Kufi Arabic", sans-serif; color: ${C.muted}; } }
 @page full { margin: 0; @top-right { content: none; } @top-left { content: none; } @bottom-right { content: none; } @bottom-left { content: none; } }
 * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .sheet, .txt, .ch, .appx { max-width: 100%; overflow-wrap: break-word; }
 html, body { margin: 0; background: #fff; }
-body { font: 300 11pt/2.05 "Noto Kufi Arabic", "Noto Sans", sans-serif; color: ${C.graphite}; }
+body { font: 300 11pt/2.05 "Noto Kufi Arabic", "Noto Sans", "Noto Kufi Arabic", sans-serif; color: ${C.graphite}; }
 body::before { content: ''; position: fixed; inset: 0; background: url("data:image/svg+xml,${wm}") repeat; pointer-events: none; z-index: 5; }
 .toolbar { display: flex; gap: 8px; justify-content: center; padding: 10px; background: ${C.graphite}; position: sticky; top: 0; z-index: 9; }
 .toolbar button { font: 400 11px "Noto Kufi Arabic", sans-serif; border: 1px solid ${C.gold}; background: transparent; color: ${C.mist}; padding: 7px 16px; border-radius: 2px; cursor: pointer; }
@@ -402,7 +402,7 @@ h1, h2, h3, h4 { font-weight: 200; margin: 0; }
 .toc-part > div { flex: 1; } .toc-part small { display: block; color: ${C.gold}; font-size: 8pt; } .toc-part b { font-weight: 300; font-size: 12pt; }
 .toc-part .roman { min-width: 12mm; text-align: center; } .toc-part .cnt { font-size: 8pt; color: ${C.muted}; }
 .toc-ch { margin: 0 16mm 0 0; padding: .7mm 0; border-bottom: 1px dotted ${C.line}; font-size: 9.6pt; }
-.toc-ch span { display: inline-block; width: 9mm; color: ${C.gold}; font-family: "Noto Sans", sans-serif; }
+.toc-ch span { display: inline-block; width: 9mm; color: ${C.gold}; font-family: "Noto Sans", "Noto Kufi Arabic", sans-serif; }
 /* فاصل الجزء */
 .full.part { break-before: page; display: grid; grid-template-rows: 118mm 1fr; background: #fff; }
 .part-img { background-size: cover; background-position: center; }
@@ -414,11 +414,11 @@ h1, h2, h3, h4 { font-weight: 200; margin: 0; }
 .fw-n.on { border-color: ${C.gold}; background: ${C.graphite}; color: #fff; } .fw-n.on span { color: ${C.goldLight}; }
 .fw-l { width: 8mm; height: 1px; background: ${C.gold}; opacity: .5; }
 .part-list { list-style: none; margin: 0 auto; padding: 0; max-width: 120mm; text-align: start; columns: 1; }
-.part-list li { padding: 1.4mm 0; border-bottom: 1px solid ${C.line}; font-size: 9.6pt; color: ${C.slate}; } .part-list span { display: inline-block; width: 9mm; color: ${C.gold}; font-family: "Noto Sans", sans-serif; }
+.part-list li { padding: 1.4mm 0; border-bottom: 1px solid ${C.line}; font-size: 9.6pt; color: ${C.slate}; } .part-list span { display: inline-block; width: 9mm; color: ${C.gold}; font-family: "Noto Sans", "Noto Kufi Arabic", sans-serif; }
 /* افتتاحية الباب */
 .ch, .appx { break-before: page; }
 .ch-open { display: flex; gap: 6mm; align-items: flex-end; padding-bottom: 4mm; border-bottom: 1px solid ${C.gold}; margin-bottom: 6mm; }
-.ch-num { font: 200 46pt/0.9 "Noto Sans", sans-serif; color: ${C.gold}; }
+.ch-num { font: 200 46pt/0.9 "Noto Sans", "Noto Kufi Arabic", sans-serif; color: ${C.gold}; }
 .ch-open small { color: ${C.gold}; font-size: 8pt; letter-spacing: .06em; } .ch-open h2 { font-size: 19pt; line-height: 1.4; }
 .inside { background: ${C.mist}; border-right: 0.6mm solid ${C.gold}; padding: 3.5mm 5mm; margin-bottom: 6mm; }
 .inside b { font-weight: 400; font-size: 9pt; color: ${C.gold}; } .inside ol { list-style: none; margin: 1mm 0 0; padding: 0; font-size: 10pt; color: ${C.graphite}; line-height: 1.8; }
@@ -432,13 +432,13 @@ h1, h2, h3, h4 { font-weight: 200; margin: 0; }
 .cards.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .card { border: 1px solid ${C.line}; border-top: 0.6mm solid ${C.gold}; padding: 3.5mm 4mm; break-inside: avoid; background: #fff; }
 .card { min-width: 0; overflow-wrap: anywhere; }
-.card .n { font: 300 8pt "Noto Sans", sans-serif; color: ${C.gold}; } .card > b { display: block; font-weight: 400; font-size: 10.5pt; margin: .5mm 0 1mm; color: ${C.graphite}; }
+.card .n { font: 300 8pt "Noto Sans", "Noto Kufi Arabic", sans-serif; color: ${C.gold}; } .card > b { display: block; font-weight: 400; font-size: 10.5pt; margin: .5mm 0 1mm; color: ${C.graphite}; }
 .card p { margin: 0; font-size: 9.6pt; line-height: 1.85; color: ${C.graphite}; text-align: start; }
 /* إنفوجرافيك: مسار خطوات */
 .steps { list-style: none; margin: 4mm 0 5mm; padding: 0; position: relative; }
 .steps::before { content: ''; position: absolute; right: 3.6mm; top: 3mm; bottom: 3mm; width: 1px; background: ${C.gold}; opacity: .45; }
 .steps li { display: flex; gap: 4mm; align-items: flex-start; margin-bottom: 2.6mm; position: relative; break-inside: avoid; }
-.steps .dot { flex: none; width: 7.2mm; height: 7.2mm; border-radius: 50%; background: ${C.graphite}; color: ${C.goldLight}; font: 300 8.5pt/7.2mm "Noto Sans", sans-serif; text-align: center; }
+.steps .dot { flex: none; width: 7.2mm; height: 7.2mm; border-radius: 50%; background: ${C.graphite}; color: ${C.goldLight}; font: 300 8.5pt/7.2mm "Noto Sans", "Noto Kufi Arabic", sans-serif; text-align: center; }
 .steps p { margin: .6mm 0 0; color: ${C.graphite}; font-size: 10.6pt; line-height: 1.85; text-align: start; }
 .steps.sm .dot { width: 6mm; height: 6mm; line-height: 6mm; font-size: 7.5pt; } .steps.sm::before { right: 3mm; } .steps.sm p { font-size: 9pt; }
 .bul { margin: 2mm 0 4mm; padding: 0; list-style: none; } .bul li { position: relative; padding-right: 5mm; color: ${C.graphite}; margin-bottom: 1.4mm; }
@@ -450,7 +450,7 @@ h1, h2, h3, h4 { font-weight: 200; margin: 0; }
 .ch.has-img .ch-open { position: relative; z-index: 1; border-bottom-color: ${C.goldLight}; color: #fff; padding: 0 6mm 4mm; margin-bottom: 10mm; }
 .ch.has-img .ch-open h2 { color: #fff; } .ch.has-img .ch-open small, .ch.has-img .ch-num { color: ${C.goldLight}; }
 /* الرسوم */
-.inside li span { display: inline-block; width: 6mm; color: ${C.gold}; font-family: "Noto Sans", sans-serif; }
+.inside li span { display: inline-block; width: 6mm; color: ${C.gold}; font-family: "Noto Sans", "Noto Kufi Arabic", sans-serif; }
 .fig { margin: 6mm 0; break-inside: avoid; }
 .fig.f-compare-w, .fig.f-layers-w { break-inside: auto; } .f-compare tr { break-inside: avoid; }
 .fig figcaption { font-size: 9pt; color: ${C.gold}; letter-spacing: .06em; margin-bottom: 3mm; }
@@ -459,12 +459,12 @@ h1, h2, h3, h4 { font-weight: 200; margin: 0; }
 .f-chain { display: flex; align-items: stretch; gap: 0; }
 .f-chain .node { flex: 1; min-width: 0; background: ${C.graphite}; color: #fff; padding: 3.5mm 3mm; text-align: center; overflow-wrap: anywhere; }
 .f-chain .node:nth-child(4n+1) { background: ${C.graphite}; } .f-chain .node:nth-child(4n+3) { background: #173A44; }
-.f-chain .node span { display: block; font: 300 8pt "Noto Sans", sans-serif; color: ${C.goldLight}; } .f-chain .node b { font-size: 10pt; color: #fff; } .f-chain .node p { color: rgba(255,255,255,.78); font-size: 8.3pt; }
+.f-chain .node span { display: block; font: 300 8pt "Noto Sans", "Noto Kufi Arabic", sans-serif; color: ${C.goldLight}; } .f-chain .node b { font-size: 10pt; color: #fff; } .f-chain .node p { color: rgba(255,255,255,.78); font-size: 8.3pt; }
 .f-chain .arw { flex: none; width: 0; height: 0; align-self: center; border-block: 4mm solid transparent; border-right: 3mm solid ${C.gold}; margin: 0 -.5mm; z-index: 1; }
 .f-cycle { position: relative; width: 120mm; height: 104mm; margin: 0 auto; }
 .f-cycle svg { position: absolute; inset: 6mm 14mm; width: calc(100% - 28mm); height: calc(100% - 12mm); }
 .f-cycle .cnode { position: absolute; transform: translate(-50%, -50%); width: 36mm; text-align: center; background: #fff; border: 1px solid ${C.line}; border-top: .6mm solid ${C.gold}; padding: 2mm; }
-.f-cycle .cnode span { display: inline-block; width: 5mm; height: 5mm; border-radius: 50%; background: ${C.graphite}; color: ${C.goldLight}; font: 300 7pt/5mm "Noto Sans", sans-serif; }
+.f-cycle .cnode span { display: inline-block; width: 5mm; height: 5mm; border-radius: 50%; background: ${C.graphite}; color: ${C.goldLight}; font: 300 7pt/5mm "Noto Sans", "Noto Kufi Arabic", sans-serif; }
 .f-cycle .cnode b { display: block; font-size: 9.5pt; } .f-cycle .cnode p { font-size: 8pt; }
 .f-compare { width: 100%; border-collapse: collapse; font-size: 9.4pt; table-layout: fixed; }
 .f-compare thead th { background: ${C.graphite}; color: #fff; font-weight: 300; padding: 2.5mm 3mm; text-align: center; }
@@ -514,19 +514,19 @@ h1, h2, h3, h4 { font-weight: 200; margin: 0; }
 /* الختام */
 .end { break-before: page; text-align: center; padding-top: 70mm; color: ${C.muted}; font-size: 9pt; line-height: 2.2; }
 .end .lg svg { width: 34mm; height: auto; margin: 0 auto 10mm; display: block; }
-.end bdi { font-family: "Noto Sans", sans-serif; }
+.end bdi { font-family: "Noto Sans", "Noto Kufi Arabic", sans-serif; }
 .full.back { break-before: page; }
 @media screen { .full.back { margin: 16mm -18mm -16mm; } }
-.bk-back { position: relative; height: 100%; background: ${C.graphite}; color: #F7F8F6; display: grid; grid-template-rows: 1fr auto; text-align: center; font-family: "Noto Kufi Arabic", "Noto Sans", sans-serif; }
+.bk-back { position: relative; height: 100%; background: ${C.graphite}; color: #F7F8F6; display: grid; grid-template-rows: 1fr auto; text-align: center; font-family: "Noto Kufi Arabic", "Noto Sans", "Noto Kufi Arabic", sans-serif; }
 .bk-back::before { content: ''; position: absolute; inset: 4.5%; border: 1px solid rgba(217,168,90,.45); pointer-events: none; }
 .bk-back-in { align-self: center; padding: 0 30mm; }
 .bk-back .bk-logo svg { width: 46mm; height: auto; display: block; margin: 0 auto; }
 .bk-back .bk-rule { display: flex; align-items: center; gap: 3mm; width: 50mm; margin: 9mm auto; } .bk-back .bk-rule i { flex: 1; height: 1px; background: ${C.goldLight}; opacity: .6; } .bk-back .bk-rule b { width: 2mm; height: 2mm; background: ${C.goldLight}; transform: rotate(45deg); }
-.bk-back-t { font-size: 15pt; font-weight: 200; margin: 0; color: #fff; } .bk-back-t bdi { font-family: "Noto Sans", sans-serif; letter-spacing: .14em; font-size: 10pt; color: ${C.goldLight}; }
+.bk-back-t { font-size: 15pt; font-weight: 200; margin: 0; color: #fff; } .bk-back-t bdi { font-family: "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .14em; font-size: 10pt; color: ${C.goldLight}; }
 .bk-back-p { margin: 3mm 0 0; color: ${C.goldLight}; font-size: 10pt; }
-.bk-back-m { margin: 8mm 0 0; font-size: 9pt; line-height: 2; color: rgba(247,248,246,.78); } .bk-back-m bdi { font-family: "Noto Sans", sans-serif; letter-spacing: .08em; }
+.bk-back-m { margin: 8mm 0 0; font-size: 9pt; line-height: 2; color: rgba(247,248,246,.78); } .bk-back-m bdi { font-family: "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .08em; }
 .bk-back-wm { margin: 8mm auto 0; max-width: 120mm; font-size: 8pt; line-height: 2; color: rgba(247,248,246,.6); border-top: 1px solid rgba(217,168,90,.35); padding-top: 4mm; }
-.bk-back-f { margin: 0 0 14mm; font-size: 7.5pt; color: rgba(247,248,246,.5); } .bk-back-f bdi { font-family: "Noto Sans", sans-serif; }
+.bk-back-f { margin: 0 0 14mm; font-size: 7.5pt; color: rgba(247,248,246,.5); } .bk-back-f bdi { font-family: "Noto Sans", "Noto Kufi Arabic", sans-serif; }
 /* طبعة الجزء: «عن هذا الجزء» و«يتكامل مع» */
 .pt-about, .pt-bridges { break-before: page; }
 .pt-about h2, .pt-bridges h2 { font-size: 22pt; margin-bottom: 4mm; }
