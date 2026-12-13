@@ -4,6 +4,7 @@
 // يدخل الخبير المعتمد برمز البريد. يرى طلباته ومشاركيه المقبولين وجلساته
 // وساعاته وتقييمه (بعد خمسة تقييمات)، ويقيّم المشارك، ويصدر شهادة ساعات خبرته.
 // لا يرى سعر ساعته ولا تكلفته ولا ملاحظات الإدارة: الخادم لا يرسلها أصلًا.
+import { trapTab, usePhone, useSheetHistory } from '../xp-sheet.js';
 import React, { useCallback, useEffect, useState } from 'react';
 import { CapstoneReviewForm, DocJourney, openInitiative, SecondOpinionInbox } from './CapstoneReview.jsx';
 import XpBulk from './XpBulk.jsx';
@@ -362,7 +363,7 @@ const RefBadge = ({ x }) => (x?.referred ? <span className="chip warn" title={OR
 
 // لوحة قرار البطاقة المركزة داخل الصفحة (قرار المالك: لوحة لا صفحة في المرحلة 1): نص البطاقة أولًا ثم المعيار، وزران منفصلان،
 // والتقدم «3 من 17» في الطابور. التركيز ينتقل إلى عنوانها حين تُفتح، وEscape يغلقها
-function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, cache }) {
+function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, cache, sheet = false }) {
   const head = React.useRef(null);
   useEffect(() => {
     const el = head.current;
@@ -372,7 +373,7 @@ function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, cac
   const x = r.src;
   const why = f.feedback.trim() ? null : RETURN_NEEDS_NOTE_AR;
   return (
-    <li className="xpp-focus" data-xp-row={r.key} aria-labelledby={`xpf-${r.id}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+    <li className="xpp-focus" data-xp-row={r.key} aria-labelledby={`xpf-${r.id}`} {...(sheet ? { role: 'dialog', 'aria-modal': 'true' } : {})} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } else if (sheet) trapTab(e, e.currentTarget); }}>
       <div className="xpp-focus-head">
         <h4 id={`xpf-${r.id}`} ref={head} tabIndex={-1}><bdi>{r.name}</bdi>{r.test && <span className="chip"> {XP_QUEUE_AR.test}</span>} · {XP_QUEUE_AR.kindLong.gate}</h4>
         <span className="row small muted">{total > 1 && <span>{XP_QUEUE_AR.progress(pos, total)}</span>}<span className={`chip xpp-age ${r.age.tone}`}>{r.age.text}</span><RefBadge x={r} /></span>
@@ -486,6 +487,10 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
     setScrollTo(null);
   }, [scrollTo]);
 
+  // الهاتف أولًا: لوحة القرار ورقة بملء الشاشة حتى 620px، وزر الرجوع يغلقها ولا يغادر اللوحة (xp-sheet.js)
+  const phone = usePhone();
+  const closeSheet = React.useRef(null);
+  useSheetHistory(phone && !!focus, () => closeSheet.current?.());
   if (canRetry(d)) return <SectionRetry title={XP_QUEUE_AR.section} res={d} onRetry={load} />;
   if (!showReviews(d)) return null;
   // فرق الخبراء (المرحلة 1): «للاطلاع» عدد منفصل عن «بانتظار قراري»، ولا يدخل العدّ القائم ولا الصندوق
@@ -567,6 +572,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   const resetForm = () => setF({ rating: 0, feedback: '', keep: false });
   const openItem = (x) => { setOpen(x ? x.id : null); resetForm(); if (!x) sync(); };
   const openFocus = (r) => { setFocus(r ? r.key : null); setOpen(null); resetForm(); if (!r) sync(); };
+  closeSheet.current = () => openFocus(null);
   const done = (d.items || []).filter((x) => x.status !== 'submitted').slice(0, 8);
   const send = async (x, status) => {
     const gate = isGateModel(x.learning_models?.key);
@@ -664,7 +670,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
     const ghost = gone && gone.at === i ? [<li key={`gone:${gone.key}`} className="xpp-gone" aria-hidden="true"><bdi>{gone.name}</bdi><span className="chip ok">{XP_QUEUE_AR.done}</span></li>] : [];
     if (r.key !== focus) return [...ghost, queueRow(r)];
     const nx = nextCard(rows, r.key);
-    return [...ghost, <FocusPanel key={r.key} r={r} pos={cards.indexOf(r) + 1} total={cards.length} f={f} setF={setF} busy={busy} onSend={send} cache={answers}
+    return [...ghost, <FocusPanel key={r.key} sheet={phone} r={r} pos={cards.indexOf(r) + 1} total={cards.length} f={f} setF={setF} busy={busy} onSend={send} cache={answers}
       onClose={() => { openFocus(null); setScrollTo(`[data-xp-row="${r.key}"]`); }} onNext={nx ? () => openFocus(nx) : null} />];
   });
   if (gone && gone.at >= page.length && gone.at >= 0) listed.push(<li key={`gone:${gone.key}`} className="xpp-gone" aria-hidden="true"><bdi>{gone.name}</bdi><span className="chip ok">{XP_QUEUE_AR.done}</span></li>);

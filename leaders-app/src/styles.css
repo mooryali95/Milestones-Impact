@@ -2826,6 +2826,41 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
   .xpp-group-body { padding-inline-start: 0; }
   .xpp-seg { display: flex; }
 }
+/* ══ الهاتف أولًا في بوابة الخبير (قرار المالك): حتى 620px وحده، فالحاسوب لا يتغير ══
+   صف الطابور سطران (الاسم، ثم النوع والعمر) والجهة والتاريخ مطويان لقارئ الشاشة؛ شرائح الصندوق لاصقة تحت «يومك» وتمرر أفقيًا داخلها؛
+   لوحة القرار ورقة بملء الشاشة وأفعالها في شريط لاصق أسفلها في متناول الإبهام، وزر الرجوع يغلقها (xp-sheet.js) */
+@media (max-width: 620px) {
+  .xpp { --xq-tiles-h: 60px; }
+  .xpp-q .xpp-qrow { grid-template-columns: minmax(0, 1fr) auto; gap: var(--xq-1) var(--xq-2); padding-block: var(--xq-2); }
+  .xpp-q .xpp-qrow > .sh-avatar { display: none; }
+  .xpp-q .xpp-qmain { grid-column: 1; grid-row: 1; }
+  .xpp-q .xpp-qname { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+  .xpp-q .xpp-qsub { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .xpp-q .xpp-qmeta { grid-column: 1; grid-row: 2; flex-wrap: nowrap; justify-content: flex-start; min-width: 0; overflow: hidden; }
+  .xpp-q .xpp-qmeta .chip { white-space: nowrap; }
+  .xpp-q .xpp-qact { grid-column: 2; grid-row: 1 / span 2; }
+  .xpp-inbox { position: sticky; top: calc(var(--xq-top, 0px) + var(--xq-tiles-h)); z-index: 14; gap: var(--xq-1); padding-block: var(--xq-2) 0; }
+  .xpp-inbox > p { display: none; }
+  .xpp-inbox .xpp-inbox-kinds { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .xpp-inbox .xpp-inbox-kinds [role="radio"] { flex: 0 0 auto; white-space: nowrap; }
+  .xpp :is(h2, h3)[id], .xpp-qrow { scroll-margin-top: calc(var(--xq-top, 0px) + var(--xq-tiles-h) + 120px); }
+  :root:has(.xpp-q > .xpp-focus) body { overflow: hidden; }
+  .xpp-q > .xpp-focus { position: fixed; inset: 0; z-index: 70; margin: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; border: 0; border-radius: 0; box-shadow: none; background: var(--surface); padding: max(var(--xq-4), env(safe-area-inset-top)) var(--xq-4) 0; }
+  .xpp-q > .xpp-focus .xpp-focus-acts { position: sticky; bottom: 0; z-index: 1; margin-inline: calc(-1 * var(--xq-4)); padding: var(--xq-3) var(--xq-4) max(var(--xq-3), env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); box-shadow: var(--shadow); }
+  .xpp-q > .xpp-focus .xpp-focus-acts .grow { display: none; }
+  .xpp-q > .xpp-focus { display: flex; flex-direction: column; }
+  .xpp-q > .xpp-focus .xpp-focus-acts { margin-top: auto; align-items: flex-start; }
+  .xpp-q > .xpp-focus .xpp-focus-acts > :is(.btn, .xpp-why) { flex: 1 1 40%; }
+  .xpp-q > .xpp-focus .xpp-focus-acts .xpp-why .btn { width: 100%; }
+  .xpp-q > .xpp-focus .xpp-focus-acts button.link { min-height: 44px; }
+  .xpp-offer .btn, .xpp-torate .btn, .xpp-torate button.link, .xpp .xf-answer .btn { min-height: 44px; }
+  .xpp-torate .row { flex-wrap: wrap; }
+  .xpp-torate .row .input { flex: 1 1 100%; min-width: 0; }
+  .xd .dz-actions { position: sticky; bottom: 0; z-index: 2; background: var(--surface); padding-block: var(--xq-2) max(var(--xq-2), env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  .xd .dz-actions button { min-height: 44px; }
+  .xo .xo-acts { position: sticky; bottom: 0; z-index: 2; background: var(--surface); padding-block: var(--xq-2) max(var(--xq-2), env(safe-area-inset-bottom)); }
+  .xo .xo-acts .btn { flex: 1 1 0; min-height: 44px; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .xpp-focus { animation: xpp-rise var(--dur-base) var(--ease-out) backwards; }
   .xpp-gone { animation: xpp-fade var(--dur-reveal) var(--ease-soft) var(--dur-slow) forwards; }
