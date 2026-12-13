@@ -14,7 +14,10 @@ vi.mock('./leaders.js', async (orig) => ({
 const wrote = [];
 vi.mock('../../src/lib/brand/xlsx.js', () => ({ exportWorkbook: vi.fn((meta, head, body) => { wrote.push({ meta, head, body }); return Promise.resolve(); }) }));
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: () => Promise.resolve(true), prompt: () => Promise.resolve('') }) }));
+let phoneOn = false;
+vi.mock('./mobile-ui.js', async (orig) => ({ ...(await orig()), usePhoneUi: () => phoneOn }));
 const { default: ProgressTable } = await import('./screens/ProgressTable.jsx');
+const { PREFS_KEY } = await import('./progress-table.js');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let host, root;
@@ -24,7 +27,7 @@ const page = (body) => ({ success: true, members: 60, total: 60, per: 50, counts
   rows: body.export ? Array.from({ length: 60 }, (_, i) => ({ ...R(`e${i}`), email: 'x@y.sa', phone: null })) : body.cursor ? [R('p51')] : [R('p1')], next_cursor: body.cursor || body.export ? null : '1e', cohort: { id: 'c1', name: 'دفعة أ' } });
 
 beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); window.location.hash = '#/leaders/progress?cohort=c1'; calls.length = 0; wrote.length = 0; });
-afterEach(() => { act(() => root.unmount()); host.remove(); reply = {}; });
+afterEach(() => { act(() => root.unmount()); host.remove(); reply = {}; phoneOn = false; localStorage.clear(); });
 
 describe('جدول التقدم الموحد', () => {
   it('يفتح الدفعة من الرابط، والعرض الجاهز يُطلب ويُكتب في الرابط، والمزيد بالمؤشر، والتنزيل بأعمدة الشاشة والتواصل للكاتب', async () => {
@@ -35,7 +38,8 @@ describe('جدول التقدم الموحد', () => {
     const first = calls.filter(([a]) => a === 'admin.progress-table');
     expect(first[0][1]).toEqual({ cohort_id: 'c1' });
     expect(host.querySelector('tbody').textContent).toContain('قائد p1');
-    expect(host.querySelector('tbody').textContent).toContain('الجاهزية 60% وتلزم 80%.');
+    // السبب في التنزيل وحده، لا عمود له في الشاشة
+    expect(host.querySelector('tbody').textContent).not.toContain('الجاهزية 60% وتلزم 80%.');
     await act(async () => host.querySelector('[data-testid="pt-preset-late"]').click());
     await flush();
     expect(calls.filter(([a]) => a === 'admin.progress-table').at(-1)[1]).toEqual({ cohort_id: 'c1', preset: 'late' });
@@ -87,13 +91,101 @@ describe('جدول التقدم الموحد', () => {
     expect(calls.filter(([a]) => a === 'admin.progress-readiness')).toEqual([['admin.progress-readiness', { participant_id: 'p1' }]]);
     expect(host.querySelector('[data-testid="pt-checks-required"]').textContent).toContain('ارفع الجاهزية إلى 80%');
     expect(host.querySelector('[data-testid="pt-checks-improve"]').textContent).toContain('مؤشر بلا خط أساس');
-    // السبب يبقى سطرًا واحدًا في عموده
-    expect(host.querySelector('td[data-label="سبب عدم الجاهزية"]').textContent).toBe('الجاهزية 60% وتلزم 80%.');
+    expect(host.querySelector('td[data-label="سبب عدم الجاهزية"]')).toBeNull();
     await act(async () => btn.click());
     expect(btn.getAttribute('aria-expanded')).toBe('false');
     expect(host.querySelector('[data-testid="pt-checks"]')).toBeNull();
     await act(async () => btn.click());
     await flush();
     expect(calls.filter(([a]) => a === 'admin.progress-readiness').length).toBe(1);
+  });
+
+  it('شريط الملخص بأعداد العروض الجاهزة من رد الخادم نفسه، والنقر على عدد يطبق عرضه ويلغيه', async () => {
+    reply['admin.programs'] = { success: true, cohorts: [] };
+    reply['admin.progress-table'] = page;
+    await act(async () => root.render(<ProgressTable />));
+    await flush();
+    const bar = host.querySelector('[data-testid="pt-summary"]');
+    expect(bar.getAttribute('role')).toBe('group');
+    const late = bar.querySelector('[data-testid="pt-preset-late"]');
+    expect(late.querySelector('b').textContent).toBe('60');
+    expect(bar.querySelector('[data-testid="pt-preset-idle"] b').textContent).toBe('0');
+    expect(bar.querySelector('[data-testid="pt-preset-ready_unsent"] b').textContent).toBe('·');
+    expect(late.getAttribute('aria-pressed')).toBe('false');
+    await act(async () => late.click());
+    await flush();
+    expect(calls.filter(([a]) => a === 'admin.progress-table').at(-1)[1]).toEqual({ cohort_id: 'c1', preset: 'late' });
+    expect(host.querySelector('[data-testid="pt-preset-late"]').getAttribute('aria-pressed')).toBe('true');
+    await act(async () => host.querySelector('[data-testid="pt-preset-late"]').click());
+    await flush();
+    expect(calls.filter(([a]) => a === 'admin.progress-table').at(-1)[1]).toEqual({ cohort_id: 'c1' });
+  });
+  it('الحالات شرائح ملونة، والتقدم رقم وشريط، والتأخر نقطة حمراء', async () => {
+    reply['admin.programs'] = { success: true, cohorts: [] };
+    reply['admin.progress-table'] = page;
+    await act(async () => root.render(<ProgressTable />));
+    await flush();
+    const td = (l) => host.querySelector(`tbody td[data-label="${l}"]`);
+    expect(td('حالة البطاقة').querySelector('.la-chip.ok').textContent).toBe('معتمدة');
+    expect(td('حالة الرحلة').querySelector('.la-chip.bad').textContent).toBe('متأخر');
+    expect(td('حالة الوثيقة').querySelector('.la-chip')).not.toBeNull();
+    expect(td('تقدم الرحلة %').querySelector('.prg-bar i').style.inlineSize).toBe('40%');
+    expect(td('متأخر').querySelector('.prg-late')).not.toBeNull();
+  });
+  it('منتقي الأعمدة يخفي ويظهر، والكثافة تتبدل، وكلاهما محفوظ لهذا المدير ويعود عند الفتح', async () => {
+    reply['admin.programs'] = { success: true, cohorts: [] };
+    reply['admin.progress-table'] = page;
+    await act(async () => root.render(<ProgressTable />));
+    await flush();
+    expect(host.querySelector('table').className).toContain('prg-compact');
+    const btn = host.querySelector('[data-testid="pt-cols"]');
+    await act(async () => btn.click());
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    expect(host.querySelector('[data-testid="pt-col-name"]')).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector('#prg-cols-menu input'));
+    await act(async () => host.querySelector('[data-testid="pt-col-org"]').click());
+    expect(host.querySelector('th.prg-c-org')).toBeNull();
+    expect(JSON.parse(localStorage.getItem(PREFS_KEY)).hidden).toEqual(['org']);
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(document.activeElement).toBe(btn);
+    await act(async () => host.querySelector('[data-testid="pt-density-comfy"]').click());
+    expect(host.querySelector('table').className).not.toContain('prg-compact');
+    expect(host.querySelector('[data-testid="pt-density-comfy"]').getAttribute('aria-pressed')).toBe('true');
+    expect(JSON.parse(localStorage.getItem(PREFS_KEY)).density).toBe('comfy');
+    act(() => root.unmount());
+    root = createRoot(host);
+    await act(async () => root.render(<ProgressTable />));
+    await flush();
+    expect(host.querySelector('th.prg-c-org')).toBeNull();
+    expect(host.querySelector('th.prg-c-name')).not.toBeNull();
+    expect(host.querySelector('table').className).not.toContain('prg-compact');
+  });
+  it('التخزين المحجوب لا يكسر الشاشة: الافتراضي مضغوط وكل الأعمدة', async () => {
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    const put = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    reply['admin.programs'] = { success: true, cohorts: [] };
+    reply['admin.progress-table'] = page;
+    try {
+      await act(async () => root.render(<ProgressTable />));
+      await flush();
+      expect(host.querySelector('table').className).toContain('prg-compact');
+      await act(async () => host.querySelector('[data-testid="pt-density-comfy"]').click());
+      expect(host.querySelector('table').className).not.toContain('prg-compact');
+    } finally { get.mockRestore(); put.mockRestore(); }
+  });
+  it('الهاتف (usePhoneUi): بطاقة لكل عضو بالاسم والحالات الثلاث والجاهزية، بلا جدول ولا أدوات الأعمدة', async () => {
+    phoneOn = true;
+    reply['admin.programs'] = { success: true, cohorts: [] };
+    reply['admin.progress-table'] = page;
+    await act(async () => root.render(<ProgressTable onPerson={() => {}} />));
+    await flush();
+    expect(host.querySelector('table')).toBeNull();
+    expect(host.querySelector('[data-testid="pt-cols"]')).toBeNull();
+    const cards = host.querySelectorAll('[data-testid="pt-card"]');
+    expect(cards.length).toBe(1);
+    const t = cards[0].textContent;
+    for (const s of ['قائد p1', 'حالة الرحلة', 'حالة البطاقة', 'حالة الوثيقة', 'الجاهزية', 'معتمدة', 'مسودة', 'غير جاهزة 60%']) expect(t).toContain(s);
+    expect(cards[0].querySelector('[data-testid="pt-ready-toggle"]').tagName).toBe('BUTTON');
+    expect(host.querySelector('[data-testid="pt-summary"]')).not.toBeNull();
   });
 });

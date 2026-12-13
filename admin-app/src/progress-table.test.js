@@ -77,11 +77,12 @@ describe('العروض الجاهزة والتصفيات', () => {
 
 describe('الأعمدة', () => {
   const fmt = { date: (d) => (d ? String(d).slice(0, 10) : '') };
-  it('التنزيل بأعمدة الشاشة نفسها ومعها التواصل وحده، معلَّمًا حساسًا', () => {
+  it('التنزيل بأعمدة الشاشة نفسها ومعها التواصل والسبب وحدهما، والتواصل معلَّم حساسًا', () => {
     const all = progressCols(fmt), shown = screenCols(fmt);
-    expect(all.filter((c) => !c.contact).map((c) => c.key)).toEqual(shown.map((c) => c.key));
+    expect(all.filter((c) => !c.contact && c.key !== 'reason').map((c) => c.key)).toEqual(shown.map((c) => c.key));
+    expect(all.map((c) => c.key)).toContain('reason');
     expect(all.filter((c) => c.contact).map((c) => [c.key, c.sensitive])).toEqual([['email', true], ['phone', true]]);
-    expect(shown.map((c) => c.key)).toEqual(['name', 'org', 'track', 'state', 'progress', 'late', 'days', 'card', 'doc', 'ready', 'reason', 'completeness', 'seen']);
+    expect(shown.map((c) => c.key)).toEqual(['name', 'org', 'track', 'state', 'progress', 'late', 'days', 'card', 'doc', 'ready', 'completeness', 'seen']);
   });
   it('وسوم الرحلة هي وسوم قائمة الدفعة، والبطاقة من CARD_STATE_AR', () => {
     const m = { ...member('a', { state: 'late', late: true, days: 9, progress: 55 }), last_login_at: null };
