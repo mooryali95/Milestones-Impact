@@ -3211,6 +3211,8 @@ export const EXPERT_APPROVED = ['active', 'paused'];
 // في أي موضع من الرحلة. كل مرشِّح للرحلة يمر بها (اختبار الحارس expert-service.test.js). والثابت أعلاه لا يتغير
 /** @param {{ status?: string | null, roles?: string[] | null } | null | undefined} e */
 export const journeyApproved = (e) => !!e && EXPERT_APPROVED.includes(String(e.status)) && (e.roles || []).length > 0;
+/** يصلح مستشارًا (افتراضيًا للجهة أو موروثًا في دفعة): معتمد في الرحلة ويحمل دور «مستشار» في ملفه، كالتعيين اليدوي في cohortSave (قرار المالك 2026-12-12) */
+export const canAdvise = (e) => journeyApproved(e) && (e.roles || []).includes('advisor');
 /** @param {{ advisor_expert_id?: string | null } | null} cohort
  *  @param {{ expert_id: string, created_at?: string | null, added_by?: string | null }[]} team صفوف cohort_experts للدفعة
  *  @param {{ id: string, name: string, advisor_expert_id?: string | null }[]} groups مجموعات الدفعة */

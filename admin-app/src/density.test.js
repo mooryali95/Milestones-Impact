@@ -16,8 +16,8 @@ describe('الكثافة على الهاتف', () => {
   });
   it('نموذج الجهة: في طبقة الهاتف الأساسيات أولًا والنادرة مطوية، وخارجها الترتيب القديم بلا طي', () => {
     const f = src('./screens/OrgForm.jsx');
-    expect(f).toContain('? <>{secCoord}{secInvite}{secProgram}{secIdentity}{secContract}{secCompanion}{secNudges}{secCert}</>');
-    expect(f).toContain(': <>{secIdentity}{secNudges}{secCompanion}{secCert}{secProgram}{secContract}{secInvite}{secCoord}</>}');
+    expect(f).toContain('? <>{secCoord}{secInvite}{secProgram}{secAdvisor}{secIdentity}{secContract}{secCompanion}{secNudges}{secCert}</>');
+    expect(f).toContain(': <>{secIdentity}{secNudges}{secCompanion}{secCert}{secProgram}{secAdvisor}{secContract}{secInvite}{secCoord}</>}');
     expect(f).toMatch(/\{phoneUi\n\s*\? <>\{secCoord\}/);
     expect(f).toMatch(/if \(!fold\) return <section className="of-sec"><h4>\{title\}<\/h4>\{children\}<\/section>;/);
     expect((f.match(/<Fold fold=\{phoneUi\} title=/g) || []).length).toBe(5);

@@ -9,6 +9,7 @@ import { CohortField } from './CohortEditor.jsx';
 import { useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { saveCohort } from '../cohort-guard.js';
 import { WIZARD_STEPS, wizardBlock, wizardBody, wizardNotes } from '../cohort-hub.js';
+import { newCohortAdvisorAr } from '../team.js';
 import { orgProgram, orgProgramLine } from '../../../supabase/functions/leaders-api/logic.js';
 import '../cohort-editor.css';
 
@@ -145,6 +146,7 @@ export default function CohortWizard({ preset = {}, data, onClose }) {
               <dt>الدفعة</dt><dd>{v.name}</dd>
               <dt>لمن</dt><dd>{v.kind === 'org' ? `جهة «${org?.name || ''}»، ويدخلها منضموها تلقائيًا` : 'أفراد، بالإلحاق اليدوي'}</dd>
               <dt>البرنامج</dt><dd>{prog?.name} · {prog?.versions?.length ? `النسخة ${prog.versions[0].number}` : 'النسخة 1 (تُنشأ عند الإنشاء)'}</dd>
+              {v.kind === 'org' && newCohortAdvisorAr(org) && <><dt>المستشار</dt><dd data-wiz-advisor>{newCohortAdvisorAr(org)}</dd></>}
               <dt>المواعيد</dt><dd>{[v.starts_on, v.ends_on].filter(Boolean).join(' إلى ') || 'لم تُحدد بعد'} · {COHORT_STATUS[v.status]}</dd>
             </dl>
             <p className="la-muted">بعد الإنشاء يفتح ملف الدفعة: فيه رابط التسجيل، وما بقي لتعمل الدفعة (المستشار والفريق والجدول) بزر لكل بند.</p>

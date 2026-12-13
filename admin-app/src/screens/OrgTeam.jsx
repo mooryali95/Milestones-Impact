@@ -7,56 +7,57 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { L } from '../leaders.js';
 import { Empty, Spinner, useUI } from '../ui.jsx';
 import { cohortStateAr } from '../methodology.js';
-import { coverageBadge, coverageNotes, expertsAr, peopleAr, periodAr, roleAr, statusChip } from '../team.js';
+import { coverageBadge, coverageNotes, expertsAr, ORG_DEFAULT_ADVISOR_AR, ORG_DEFAULT_ADVISOR_HELP_AR, ORG_DEFAULT_ADVISOR_NONE_AR, peopleAr, periodAr, roleAr, statusChip } from '../team.js';
 import CohortTeam from './CohortTeam.jsx';
 
-// «تعيين محكّم للجهة» (الميزة 2): معاينة ما سيتغير في دفعاتها غير المغلقة، ثم تأكيد إن كان سيُستبدل محكّم قائم.
-// يُحفظ محكّمًا افتراضيًا للجهة فتأخذه دفعاتها المستقبلية عند إنشائها
+// «المستشار الافتراضي للجهة» (الخيار أ، 2026-12-12): معاينة ما سيتغير في دفعاتها غير المغلقة ثم التأكيد. يُكتب على الدفعات
+// التي ليس لها مستشار وحدها، ولا يُستبدل مستشار قائم، وتأخذه دفعاتها الجديدة عند إنشائها. التفريغ يمسح الافتراضي وحده
 function OrgAssign({ orgId, d, onDone }) {
-  const { toast, confirm } = useUI();
-  const [id, setId] = useState(d.default_advisor?.id || '');
+  const { toast } = useUI();
+  const cur = d.default_advisor?.id || '';
+  const [id, setId] = useState(cur);
   const [plan, setPlan] = useState(null);
   const [busy, setBusy] = useState(false);
+  const body = { organization_id: orgId, expert_id: id || null };
   const preview = async () => {
-    if (!id) { toast('اختر الخبير'); return; }
     setBusy(true);
-    const r = await L('admin.org-assign', { organization_id: orgId, expert_id: id, preview: true });
+    const r = await L('admin.org-assign', { ...body, preview: true });
     setBusy(false);
     if (!r.success) { toast(r.message); return; }
     setPlan(r);
   };
   const apply = async () => {
-    const rep = plan.plan.filter((x) => x.change === 'replace');
-    if (rep.length && !(await confirm(`سيُستبدل المحكّم في ${rep.length === 1 ? 'دفعة واحدة' : `${rep.length} دفعات`}: ${rep.map((x) => `${x.name} (${x.current?.full_name || 'محكّم'})`).join('، ')}. المتابعة؟`, { danger: true, ok: 'استبدل' }))) return;
     setBusy(true);
-    const r = await L('admin.org-assign', { organization_id: orgId, expert_id: id, confirm: true });
+    const r = await L('admin.org-assign', { ...body, confirm: true });
     setBusy(false);
     if (!r.success) { toast(r.message); return; }
-    toast([r.changed ? `عُيّن المحكّم في ${r.changed === 1 ? 'دفعة واحدة' : `${r.changed} دفعات`}` : 'لا تغيير: المحكّم نفسه في كل الدفعات', r.info].filter(Boolean).join('. '));
+    toast([r.cleared ? 'أُزيل المستشار الافتراضي للجهة' : 'حُفظ المستشار الافتراضي للجهة',
+      r.changed ? `وكُتب على ${r.changed === 1 ? 'دفعة واحدة' : `${r.changed} دفعات`} ليس لها مستشار` : '', r.info].filter(Boolean).join('. '));
     setPlan(null); onDone();
   };
-  const changeAr = { same: 'لا تغيير', set: 'يُعيَّن', replace: 'يُستبدل' };
+  const changeAr = { set: 'تأخذه (ليس لها مستشار)', keep: 'تبقى على مستشارها' };
   return (
     <div className="ot-assign stack" data-org-assign>
       <div className="la-row">
-        <label><span className="of-label">تعيين محكّم للجهة</span>{' '}
-          <select value={id} onChange={(e) => { setId(e.target.value); setPlan(null); }} aria-label="محكّم الجهة">
-            <option value="">اختر خبيرًا معتمدًا</option>
+        <label><span className="of-label">{ORG_DEFAULT_ADVISOR_AR}</span>{' '}
+          <select value={id} onChange={(e) => { setId(e.target.value); setPlan(null); }} aria-label={ORG_DEFAULT_ADVISOR_AR}>
+            <option value="">{ORG_DEFAULT_ADVISOR_NONE_AR}</option>
+            {cur && !(d.experts || []).some((e) => e.id === cur) && <option value={cur}>{d.default_advisor.full_name} (لا يخدم في الرحلة الآن)</option>}
             {(d.experts || []).map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
           </select></label>
-        <button className="btn-sm ghost" disabled={busy || !id} onClick={preview}>اعرض ما سيتغير</button>
+        <button className="btn-sm ghost" disabled={busy || id === cur} onClick={preview}>اعرض ما سيتغير</button>
       </div>
-      {/* القائمة خبراء الرحلة المعتمدون، والمشرف العام منهم (م4): تعيينه محكّمًا مسموح ويُقال بسطر إعلامي */}
-      {!(d.experts || []).length && <small className="la-err" role="status">لا خبير معتمد في خدمة الرحلة يصلح محكّمًا للجهة. اعتمد خبيرًا من «الخبراء» أولًا.</small>}
-      {d.fallback?.full_name && <small className="la-muted">المشرف العام ({d.fallback.full_name}) يغطي من بلا محكّم تلقائيًا، ويصح تعيينه محكّمًا للجهة أيضًا.</small>}
-      <small className="la-muted">يُكتب على دفعات الجهة غير المغلقة، ويُحفظ محكّمًا افتراضيًا تأخذه دفعاتها الجديدة.{d.default_advisor ? ` الحالي: ${d.default_advisor.full_name}.` : ''}</small>
+      {/* القائمة خبراء الرحلة المعتمدون، والمشرف العام منهم (م4): تعيينه مستشارًا مسموح ويُقال بسطر إعلامي */}
+      {!(d.experts || []).length && <small className="la-err" role="status">لا خبير معتمد في الرحلة يحمل دور «مستشار». اعتمد خبيرًا وأضف الدور إلى ملفه من «الخبراء» أولًا.</small>}
+      {d.fallback?.full_name && <small className="la-muted">المشرف العام ({d.fallback.full_name}) يغطي من بلا مستشار تلقائيًا، ويصح اختياره مستشارًا افتراضيًا للجهة أيضًا.</small>}
+      <small className="la-muted">{ORG_DEFAULT_ADVISOR_HELP_AR} الحالي: {d.default_advisor ? d.default_advisor.full_name : ORG_DEFAULT_ADVISOR_NONE_AR}.</small>
       {plan && (
         <>
           <ul className="ct-notes">
-            {plan.plan.map((x) => <li key={x.id}>{x.name}: {changeAr[x.change]}{x.change === 'replace' && x.current?.full_name ? ` (${x.current.full_name})` : ''}</li>)}
-            {plan.default_change && <li>محكّم الجهة الافتراضي للدفعات الجديدة: {plan.expert.full_name}</li>}
+            {plan.plan.map((x) => <li key={x.id}>{x.name}: {changeAr[x.change]}{x.change === 'keep' && x.current?.full_name ? ` (${x.current.full_name})` : ''}</li>)}
+            {plan.default_change && <li>{plan.expert ? `المستشار الافتراضي للجهة يصير ${plan.expert.full_name}، وتأخذه دفعاتها الجديدة` : 'يُزال المستشار الافتراضي للجهة، ولا يتغير مستشارو دفعاتها'}</li>}
           </ul>
-          <div className="la-row"><button className="btn-sm primary" disabled={busy} onClick={apply}>{busy ? 'لحظة…' : 'تأكيد التعيين'}</button>
+          <div className="la-row"><button className="btn-sm primary" disabled={busy} onClick={apply}>{busy ? 'لحظة…' : 'تأكيد'}</button>
             <button className="btn-sm ghost" onClick={() => setPlan(null)}>إلغاء</button></div>
         </>
       )}
