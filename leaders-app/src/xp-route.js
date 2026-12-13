@@ -7,11 +7,13 @@
 //   ?read=model              «للقراءة» حسب النموذج (H12)، وغيابه «حسب المشارك»
 //   ?col=waiting|idle|late   عمود لوحة الفرز معروض كله
 //   ?q=<بحث>&needs=1         بحث «مشاركوك» وتصفية «بانتظارك»
+//   ?k=<نوع>                 شريحة الصندوق الواحد (INBOX_KINDS في xp-inbox.js)، وغيابه «الكل»
 //   ?ref=mine,hall | ?ref=-  مقاطع المرجع المفتوحة (تصور لوحة الخبير، المرحلة 2)، و«-» كلها مطوية، وغيابه الافتراضي (XP_REF_OPEN)
 // بقية معاملات العنوان (tab=messages وprefs من ذيل البريد) تبقى كما هي. المسار المجهول تحت /x يقع على اللوحة.
 // العنوان مصدر الحالة عند الإقلاع والرجوع، والواجهة تكتبه بـreplaceState عند تغيّر التصفية وبـpushState عند فتح ملف.
 
 import { decisionPath } from '../../supabase/functions/leaders-api/decision-form.js';
+import { INBOX_KINDS } from './xp-inbox.js';
 
 export const XP_BASE = '/x';
 export const XP_COLS = ['waiting', 'idle', 'late'];
@@ -20,7 +22,7 @@ export const XP_REFS = Object.freeze(['mine', 'sessions', 'hall', 'supervisor', 
 export const XP_REF_OPEN = Object.freeze(['mine']);
 const ID_RE = /^[A-Za-z0-9-]{1,64}$/;
 
-/** @returns {{ file: string|null, decide: string|null, read: 'model'|null, col: string|null, q: string, needs: boolean, ref: string[]|null }} */
+/** @returns {{ file: string|null, decide: string|null, read: 'model'|null, col: string|null, q: string, needs: boolean, ref: string[]|null, k: string }} */
 export function parseXpRoute(pathname = '/x', search = '') {
   const m = /^\/x\/([pc])\/([^/]+)\/?$/.exec(pathname || '');
   let file = null, decide = null;
@@ -34,6 +36,7 @@ export function parseXpRoute(pathname = '/x', search = '') {
     col: XP_COLS.includes(col) ? col : null,
     q: (s.get('q') || '').slice(0, 80),
     needs: s.get('needs') === '1',
+    k: INBOX_KINDS.includes(s.get('k')) ? s.get('k') : '',
     ref: s.has('ref') ? (s.get('ref') || '').split(',').filter((k) => XP_REFS.includes(k)) : null,
   };
 }
