@@ -72,3 +72,12 @@
   .xd[data-tab="decide"] .xd-doc, .xd[data-tab="decide"] .xd-pane-changes { display: none; }
   .xd-frame { min-height: 70vh; }
 }
+/* سرعة القرار (بوابة الخبير): شريط التراجع، وقوالب الملاحظة، ونافذة الاختصارات */
+.undo-toast { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border: 1px solid var(--brand-line-strong); border-radius: var(--r-md); background: var(--brand-white); }
+.undo-toast small { flex-basis: 100%; }
+.note-tpl summary { cursor: pointer; }
+.note-tpl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.note-tpl-list .link { text-align: start; }
+.dz-keys-box { display: grid; gap: 8px; justify-items: start; }
+.undo-float { position: fixed; inset-inline: 0; top: 12px; z-index: 80; display: flex; justify-content: center; pointer-events: none; }
+.undo-float .undo-toast { pointer-events: auto; max-width: min(560px, calc(100vw - 32px)); box-shadow: var(--shadow); }

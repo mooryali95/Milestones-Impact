@@ -13,6 +13,8 @@ import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { decideWithCheck, decisionDoneAr } from '../decision-outcome.js';
+import { UNDO_MS } from '../../../shared/ui/undo-send.js';
+import { usePhone } from '../xp-sheet.js';
 import { initiativeTypeOf } from '../../../supabase/functions/leaders-api/business-case.js';
 import { JOURNEY_AR, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
@@ -273,6 +275,8 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
   const [x, setX] = useState(() => reviewContext(loaded));
   const [failed, setFailed] = useState(false);
   const [openErr, setOpenErr] = useState(null);
+  // الاختصارات للحاسوب وحده: الهاتف بلا لوحة مفاتيح فلا تُعلن ولا تُستمع
+  const phone = usePhone();
   const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (!on()) return; if (r?.success) { setFailed(false); setX(reviewContext(r)); } else setFailed(true); }, () => { if (on()) setFailed(true); });
   useEffect(() => { if (loaded) { setX(reviewContext(loaded)); return undefined; } let on = true; load(() => on); return () => { on = false; }; }, [pid, loaded]);
   if (failed && (teamOnly || !x)) return (
@@ -298,8 +302,9 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
   return (
     <DecisionForm role="expert" pid={pid} rubric={x.rubric} priority={x.priority} ai={x.ai} round={x.round} changeRequest={x.changeRequest} endorse={x.endorse} selfScores={x.self}
       // بانتظار محدود ونتيجة صريحة (decideWithCheck، N1): ما لم يُعرف مصيره يُعاد بالجسم نفسه مرة، والخادم لا يكرره
-      confirm={askConfirm} submit={(body, { progress } = {}) => decideWithCheck((opts) => xpCall('xp.capstone-review', { participant_id: pid, ...body }, opts), { progress })}
-      hasNext={hasNext} onNextDoc={onNext} globalKeys={globalKeys} onClose={onClose}
+      // سرعة القرار: يُرسل بعد عشر ثوانٍ تراجع (UNDO_MS)، أو فور المغادرة بطلب keepalive يكمل بعد إغلاق الصفحة
+      confirm={askConfirm} submit={(body, { progress, keepalive } = {}) => decideWithCheck((opts) => xpCall('xp.capstone-review', { participant_id: pid, ...body }, { ...opts, ...(keepalive && { keepalive: true }) }), { progress })}
+      hasNext={hasNext} onNextDoc={onNext} globalKeys={globalKeys} onClose={onClose} undoMs={UNDO_MS} templates keys={!phone}
       onStale={(m) => onDone?.(m, { stale: true })}
       onFailed={(r) => { if (r?.code === 'ai_reason') (onReload ? onReload() : load()); }}
       onDone={(r, o) => onDone?.(decisionDoneAr(r, o.decision, { accept: DECISION_FORM_AR.doneAccept, request: CHANGE_REQUEST_AR.sent }), o)}

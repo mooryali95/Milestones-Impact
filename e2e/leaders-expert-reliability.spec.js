@@ -61,6 +61,7 @@ test('N1 وN12: الإعادة بلا رد تُتحقق بإعادة الإرس�
   await page.getByTestId('review-note').fill('حسّن قسم المخاطر وأضف مؤشرات القياس');
   await page.getByRole('button', { name: 'أعدها بملاحظتك' }).click();
   await page.getByTestId('confirm-dialog').getByRole('button', { name: 'أعدها بملاحظتك' }).click();
+  await page.getByTestId('undo-now').click();
   await expect(page.getByText('قرارك محفوظ من قبل، ولم يُكرَّر.')).toBeVisible();
   await expect(page.getByText(/تعذّر الاتصال/)).toHaveCount(0);
   const sent = s.calls.filter((c) => c.action === 'xp.capstone-review');
@@ -77,6 +78,7 @@ test('N1: بقي المصير مجهولًا بعد التحقق: رسالة ص�
   await page.getByTestId('review-note').fill('حسّن قسم المخاطر وأضف مؤشرات القياس');
   await page.getByRole('button', { name: 'أعدها بملاحظتك' }).click();
   await page.getByTestId('confirm-dialog').getByRole('button', { name: 'أعدها بملاحظتك' }).click();
+  await page.getByTestId('undo-now').click();
   await expect(page.getByRole('alert').filter({ hasText: 'لم نتأكد بعد من حفظ قرارك' })).toBeVisible();
   await expect(page.getByTestId('decision-send')).toBeEnabled();
   await expect.poll(() => s.calls.filter((c) => c.action === 'xp.capstone-review').length).toBe(2);

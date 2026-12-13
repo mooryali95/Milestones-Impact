@@ -115,7 +115,8 @@ describe('N1: قرار الوثيقة بانتظار محدود ونتيجة ص�
     expect(src).toMatch(/decideWithCheck\(\(opts\) => xpCall\('xp\.capstone-review'/);
     // الزر معطل طوال الانتظار (busy) فلا إرسال مزدوج، وسطر الحالة من submit
     const form = read('shared/ui/DecisionForm.jsx');
-    expect(form).toMatch(/submit\(body, \{ progress: setProgress \}\)/);
+    // سرعة القرار: الإرسال المؤجَّل يمر بـ deliver نفسها، فسطر الحالة من submit كما كان
+    expect(form).toMatch(/submit\(body, \{ progress: \(m\) => \{ if \(live\.current\) setProgress\(m\); \}/);
     expect(form).toMatch(/data-testid="decision-progress"/);
   });
 });

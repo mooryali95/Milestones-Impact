@@ -13,6 +13,10 @@ import { AI_AR, AI_CONFIDENCE_AR, AI_REASON_MAX, aiFor, aiRevealed, pinFirst } f
 import { LEVEL_AR, RUBRIC_LEVEL_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { SELF_AR, selfLevelAr } from '../../supabase/functions/leaders-api/doc-loop.js';
 import { RubricLevels, useRadioKeys } from './RubricLevels.jsx';
+import NoteTemplates from './NoteTemplates.jsx';
+import UndoToast from './UndoToast.jsx';
+import { createUndoSend, flushOnLeave } from './undo-send.js';
+import { UNDO_AR, XP_KEYS_AR } from '../../supabase/functions/leaders-api/labels.js';
 import {
   CRIT_NOTE_MAX, DECISION_FORM_AR as T, DECISION_KEYS_AR, decisionBody, decisionCheck, decisionKey, decisionLinesAr,
   draftKey, draftWorth, EXCEPTIONAL_MIN, exceptionalOnly, NOTE_MAX, packDraft, roundLineAr, unpackDraft, withGaps,
@@ -106,7 +110,7 @@ export default function DecisionForm({
   role, pid, rubric = [], priority = null, ai = null, round = null, changeRequest = null, submit, confirm, onDone, onStale = null, onFailed = null,
   hasNext = false, disabled = false, ui = DECISION_UI_APP, initial = null, top = null, onClose = null, globalKeys = false, onNextDoc = null,
   inlineErrors = true, endorse = false, acceptAsk = null, acceptLabel = null, acceptExtra = null, acceptBody = null, acceptBlocked = null, weightNote = null,
-  selfScores = null,
+  selfScores = null, undoMs = 0, keys = true, templates = false,
 }) {
   const key = draftKey(role, pid);
   const saved = useMemo(() => unpackDraft(store()?.getItem(key) ?? null, rubric), [key, rubric.map((r) => r.key).join(',')]);
@@ -130,6 +134,17 @@ export default function DecisionForm({
   const [say, setSay] = useState('');
   const root = useRef(null);
   const critRefs = useRef([]);
+  const noteRef = useRef(null);
+  // القرار المؤجَّل بنافذة تراجع (undoMs، بوابة الخبير): الطلب لا يخرج قبل انتهاء العدّ، فالتراجع إلغاء محلي خالص
+  const [pending, setPending] = useState(null);
+  const pendingRef = useRef(null);
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    const off = flushOnLeave(typeof window === 'undefined' ? null : window, () => pendingRef.current);
+    // مغادرة النموذج داخل التطبيق (رجوع أو وثيقة أخرى) ترسل المعلّق فورًا، ولا يُستدعى بعدها ما يخص نموذجًا زال
+    return () => { off(); live.current = false; const q = pendingRef.current; if (q?.state === 'waiting') q.flush({ keepalive: true }); };
+  }, []);
 
   const exceptional = exceptionalOnly(round) || exForced;
   const canRequest = !!changeRequest?.enabled && !exceptional;
@@ -182,13 +197,32 @@ export default function DecisionForm({
     return acceptAsk || acceptAskAr({ endorse });
   };
   const run = async (andNext = false) => {
-    if (busy || disabled) return;
+    if (busy || disabled || pendingRef.current) return;
     if (!check.ready) { setErr(check.why || ''); return; }
     const lines = decisionLinesAr({ ...state, priority, by: role === 'admin' ? 'admin' : 'expert', round });
     if (!(await confirm(askFor(), { ok: sendLabel, lines }))) return;
-    setBusy(andNext ? 'next' : decision); setErr('');
     const body = { ...decisionBody(state), ...(decision === 'accept' && acceptBody ? acceptBody : {}) };
-    const r = await Promise.resolve().then(() => submit(body, { progress: setProgress })).catch((e) => ({ success: false, message: e?.message || String(e) }));
+    if (!undoMs) { await deliver(body, decision, andNext, false); return; }
+    setErr(''); setSay('');
+    const p = createUndoSend({
+      ms: undoMs,
+      send: ({ keepalive }) => deliver(body, decision, andNext, keepalive),
+      onTick: (left) => { if (live.current) setPending((x) => (x ? { ...x, left } : x)); },
+    });
+    pendingRef.current = p;
+    setPending({ kind: decision, left: Math.ceil(undoMs / 1000) });
+    p.start();
+  };
+  const undo = () => {
+    if (!pendingRef.current?.cancel()) return;
+    pendingRef.current = null; setPending(null); setSay(UNDO_AR.undone);
+  };
+  const sendNow = () => { pendingRef.current?.flush(); };
+  const deliver = async (body, decision, andNext, keepalive) => {
+    if (live.current) { setPending(null); setBusy(andNext ? 'next' : decision); setErr(''); }
+    const r = await Promise.resolve().then(() => submit(body, { progress: (m) => { if (live.current) setProgress(m); }, ...(keepalive && { keepalive: true }) })).catch((e) => ({ success: false, message: e?.message || String(e) }));
+    pendingRef.current = null;
+    if (!live.current) { if (r?.success) clearDraft(); return; }
     setBusy(''); setProgress('');
     // قرر غيرك للتو (409 stale): المسودة لا تُستعاد على قرار قائم، ويُعرض القرار القائم
     if (!r?.success && r?.code === 'stale') { clearDraft(); onStale?.(r.message); return; }
@@ -205,8 +239,18 @@ export default function DecisionForm({
 
   // الاختصارات: داخل النموذج، أو في الصفحة كلها حين تكون صفحة القرار (globalKeys). الكتابة في حقل لا تُقرأ اختصارًا إلا Ctrl+Enter
   const onKey = (e) => {
+    if (!keys) return;
+    if (e.key === 'Escape' && help) { e.preventDefault(); setHelp(false); return; }
     const k = decisionKey(e);
     if (!k) return;
+    if (pending || busy) return;
+    if (k.type === 'accept' || k.type === 'return') {
+      if (disabled) return;
+      e.preventDefault();
+      pickDecision(k.type);
+      if (k.type === 'return') setTimeout(() => noteRef.current?.focus?.(), 0);
+      return;
+    }
     if (k.type === 'submit') { e.preventDefault(); run(false); return; }
     if (k.type === 'help') { e.preventDefault(); setHelp((h) => !h); return; }
     if (k.type === 'next') { if (onNextDoc) { e.preventDefault(); onNextDoc(); } return; }
@@ -227,11 +271,13 @@ export default function DecisionForm({
   const onKeyRef = useRef(onKey);
   onKeyRef.current = onKey;
   useEffect(() => {
-    if (!globalKeys) return undefined;
+    if (!globalKeys || !keys) return undefined;
     const h = (e) => { if (!e.defaultPrevented) onKeyRef.current(e); };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [globalKeys]);
+  }, [globalKeys, keys]);
+  const locked = !!busy || !!pending;
+  const shortcut = { accept: 'A', return: 'R' };
 
   const roundLine = roundLineAr(round);
   const noteLabel = decision === 'accept' ? T.noteAccept : decision === 'request' ? T.noteRequest : T.noteReturn;
@@ -246,7 +292,8 @@ export default function DecisionForm({
       <div className="dz-decisions" role="radiogroup" aria-label={T.group} onKeyDown={decKeys}>
         {!decision && <small className={ui.muted} data-testid="decision-pick">{T.pick}:</small>}
         {decisions.map((k, i) => (
-          <button key={k} type="button" role="radio" aria-checked={decision === k} tabIndex={decision === k || (!decision && i === 0) ? 0 : -1} disabled={disabled}
+          <button key={k} type="button" role="radio" aria-checked={decision === k} tabIndex={decision === k || (!decision && i === 0) ? 0 : -1} disabled={disabled || !!pending}
+            aria-keyshortcuts={keys ? shortcut[k] : undefined}
             className={`dz-choice tone-${tone[k]}${decision === k ? ' on' : ''}`} onClick={() => pickDecision(k)} data-testid={k === 'request' ? 'decision-request' : `decision-${k}`}>
             <b>{k === 'return' && exceptional ? T.returnExceptional : T[k]}</b><small>{hint[k]}</small>
           </button>
@@ -270,11 +317,11 @@ export default function DecisionForm({
                 </span>
               </div>
               {decision === 'accept'
-                ? <RubricLevels r={r} value={scores[r.key] || null} disabled={disabled || !!busy} onPick={(n) => { setCur(i); setLevel(i, n); }} />
+                ? <RubricLevels r={r} value={scores[r.key] || null} disabled={disabled || locked} onPick={(n) => { setCur(i); setLevel(i, n); }} />
                 : <details className="dz-anchors"><summary className="small">{T.levels}</summary>
                   <ol className="small">{(r.anchors || []).map((a, j) => <li key={j}><b>{RUBRIC_LEVEL_AR[j + 1]}</b>: {a}</li>)}</ol></details>}
               <label className="dz-field small">{T.critNote}
-                <textarea className={ui.input} rows={2} maxLength={CRIT_NOTE_MAX} disabled={disabled || !!busy} value={notes[r.key] || ''} onChange={(e) => setNotes({ ...notes, [r.key]: e.target.value })} data-testid="crit-note" />
+                <textarea className={ui.input} rows={2} maxLength={CRIT_NOTE_MAX} disabled={disabled || locked} value={notes[r.key] || ''} onChange={(e) => setNotes({ ...notes, [r.key]: e.target.value })} data-testid="crit-note" />
               </label>
             </li>
           ))}
@@ -283,24 +330,29 @@ export default function DecisionForm({
       {revealed && <AiPanel panel={ai} rubric={rubric} scores={scores} first={first} reasons={reasons} notes={notes} ui={ui}
         onReason={(k, v) => setReasons((x) => ({ ...x, [k]: v }))} onInsert={(k, gaps) => setNotes((x) => ({ ...x, [k]: withGaps(x[k], gaps) }))} />}
       {decision && <label className="dz-field">{noteLabel}
-        <textarea className={ui.input} rows={3} maxLength={NOTE_MAX} aria-required={decision !== 'accept' || undefined} disabled={disabled || !!busy} value={note} onChange={(e) => setNote(e.target.value)} data-testid="review-note" />
+        <textarea ref={noteRef} className={ui.input} rows={3} maxLength={NOTE_MAX} aria-required={decision !== 'accept' || undefined} disabled={disabled || locked} value={note} onChange={(e) => setNote(e.target.value)} data-testid="review-note" />
       </label>}
+      {templates && decision && decision !== 'accept' && !locked && !disabled && <NoteTemplates value={note} onChange={setNote} max={NOTE_MAX} linkClass={ui.link} muted={ui.muted} />}
       {decision === 'return' && exceptional && <label className="dz-field">{T.exWhy}
-        <input className={ui.input} maxLength={500} aria-required="true" minLength={EXCEPTIONAL_MIN} disabled={disabled || !!busy} value={why} onChange={(e) => setWhy(e.target.value)} data-testid="exceptional-why" />
+        <input className={ui.input} maxLength={500} aria-required="true" minLength={EXCEPTIONAL_MIN} disabled={disabled || locked} value={why} onChange={(e) => setWhy(e.target.value)} data-testid="exceptional-why" />
       </label>}
       {decision === 'accept' && acceptExtra}
       {decision && !check.ready && check.why && <p className={`${ui.muted} small`} id={`dz-why-${pid}`} data-testid="decision-why">{check.why}</p>}
       {progress && busy && <p className={ui.muted} role="status" data-testid="decision-progress">{progress}</p>}
       {err && <p className={ui.err} role="alert">{err}</p>}
+      {pending && <UndoToast kind={pending.kind} left={pending.left} onUndo={undo} onNow={sendNow} linkClass={ui.link} />}
       <div className="dz-actions">
-        {decision && <button type="button" className={ui.btn} disabled={disabled || !!busy || !check.ready} aria-describedby={!check.ready ? `dz-why-${pid}` : undefined}
+        {decision && <button type="button" className={ui.btn} disabled={disabled || locked || !check.ready} aria-keyshortcuts={keys ? 'Control+Enter' : undefined} aria-describedby={!check.ready ? `dz-why-${pid}` : undefined}
           onClick={() => run(false)} data-testid={decision === 'request' ? 'send-request' : 'decision-send'}>{busy && busy !== 'next' ? T.wait : sendLabel}</button>}
         {/* القرار ثم الوثيقة التالية في القائمة: القرار نفسه بتأكيده، ثم تُفتح التالية */}
-        {decision && hasNext && <button type="button" className={ui.ghost} disabled={disabled || !!busy || !check.ready} onClick={() => run(true)} data-testid={`${decision}-next`}>{busy === 'next' ? T.wait : T.next}</button>}
+        {decision && hasNext && <button type="button" className={ui.ghost} disabled={disabled || locked || !check.ready} onClick={() => run(true)} data-testid={`${decision}-next`}>{busy === 'next' ? T.wait : T.next}</button>}
         {onClose && <button type="button" className={ui.link} onClick={onClose}>{T.cancel}</button>}
-        <button type="button" className={`${ui.link} dz-keys-btn`} aria-expanded={help} onClick={() => setHelp((h) => !h)}>{T.keysOpen}</button>
+        {keys && <button type="button" className={`${ui.link} dz-keys-btn`} aria-expanded={help} aria-keyshortcuts="?" onClick={() => setHelp((h) => !h)}>{T.keysOpen}</button>}
       </div>
-      {help && <dl className="dz-keys small" aria-label={T.keysTitle} data-testid="decision-keys">{DECISION_KEYS_AR.map(([k, v]) => <React.Fragment key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></React.Fragment>)}</dl>}
+      {help && keys && <div role="dialog" aria-label={T.keysTitle} className="dz-keys-box" data-testid="decision-keys-dialog" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setHelp(false); } }}>
+        <dl className="dz-keys small" data-testid="decision-keys">{DECISION_KEYS_AR.map(([k, v]) => <React.Fragment key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></React.Fragment>)}</dl>
+        <button type="button" className={ui.link} onClick={() => setHelp(false)}>{XP_KEYS_AR.close}</button>
+      </div>}
       <p className={`${ui.muted} small dz-draft-note`}>{T.draftOn}</p>
       <span className="sr-only" aria-live="polite">{say}</span>
     </div>

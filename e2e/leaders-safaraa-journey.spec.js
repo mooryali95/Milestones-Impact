@@ -122,6 +122,8 @@ test('سفراء: مشارك تأسيسي من التسكين إلى الشها�
   await x.getByTestId('xp-q-review').first().click();
   await x.getByRole('radiogroup', { name: 'التقدير' }).getByRole('radio').last().click();
   await x.getByRole('button', { name: 'اعتمد', exact: true }).click();
+  // سرعة القرار: القرار يُرسل بعد نافذة التراجع، و«أرسل الآن» يختصرها
+  await x.getByTestId('undo-now').click();
   await expect(x.getByText('اعتُمدت البطاقة.')).toBeVisible();
   expect(srv.s.card).toBe('approved');
 
@@ -165,6 +167,7 @@ test('سفراء: مشارك تأسيسي من التسكين إلى الشها�
   await expect(sheet.getByTestId('confirm-lines')).toContainText('ومجموعها 100 من 100');
   await expect(sheet.getByTestId('confirm-lines')).toContainText('لم تكتب ملاحظة للمشارك');
   await sheet.getByRole('button', { name: 'قيّم واعتمد' }).click();
+  await x.getByTestId('undo-now').click();
   await expect(x.getByText('قُيّمت الوثيقة بمعيارك')).toBeVisible();
   expect(srv.calls.find((c) => c.action === 'xp.capstone-review')).toMatchObject({ participant_id: 'p-saf', decision: 'accept', scores: { c1: 4, c2: 4, c3: 4, c4: 4 } });
 
