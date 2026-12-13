@@ -91,7 +91,8 @@ describe('قرار الإرسال والتسجيل', () => {
     const core = readFileSync(join(API, 'core.ts'), 'utf8');
     expect(core).not.toMatch(/prepareParticipantMail|prepareStaffMail/);
     expect(core).toMatch(/export async function notify\(n: NotifyInput\)/);
-    expect((core.match(/from\('participant_notifications'\)\.insert/g) || []).length).toBe(2);
+    // الثالث: إشعار البند الحابس المعاد تسليمه داخل نافذة البريد الفوري بلا بريد (coalesceBlockingNote)
+    expect((core.match(/from\('participant_notifications'\)\.insert/g) || []).length).toBe(3);
     // إشعار بلا بريد: mail: false يكتب الإشعار emailed=false ولا يرسل
     expect(core).toMatch(/const decided = mail \? mailPlan\(category, pref\.data\?\.muted \|\| \[\], audience\) : \{ notify: true, send: false, headers: false \}/);
   });
@@ -204,7 +205,8 @@ describe('صندوق الخبير في /x (المرحلة 2ب)', () => {
     expect(mailPlan('coord_work', [], 'coordinator')).toEqual({ notify: false, send: true, headers: false });
   });
   it('مواضع عمل الخبير تسمي مستلمها، ومرجع البريد باقٍ لمحو طابور المحذوف', () => {
-    expect(src('peer.ts')).toMatch(/ref: `participant:\$\{p\.id\}`, noteRef: `peer:\$\{row\.id\}`,[\s\S]{0,60}recipient: \{ kind: 'expert', id: adv\.id \}, about: p\.id/);
+    // طلب التوجيه إشعار في الصندوق بلا بريد فوري (الفوري للحابس وحده، blocking-mail.js)، فلا بريد في الطابور يُمحى
+    expect(src('peer.ts')).toMatch(/await notify\(\{[\s\S]{0,500}ref: `peer:\$\{row\.id\}`, actionUntil: actionDeadline\(\), recipient: \{ kind: 'expert', id: adv\.id \}, about: p\.id, mail: false \}/);
     expect(src('feedback360.ts')).toMatch(/ref: `participant:\$\{p\.id\}`, noteRef: `f360:\$\{c\.id\}`,[\s\S]{0,60}recipient: \{ kind: 'expert', id: adv\.id \}, about: p\.id/);
     expect(src('experts.ts')).toMatch(/noteRef: `offer:\$\{req\.id\}`,[\s\S]{0,60}recipient: \{ kind: 'expert', id: e\.id \}/);
     expect(src('team.ts')).toMatch(/recipient: \{ kind: 'expert', id: e\.id \}/);
@@ -225,7 +227,7 @@ describe('صندوق الخبير في /x (المرحلة 2ب)', () => {
 describe('«ينتظرك» في صندوق الخبير (المرحلة 2ج)', () => {
   const src = (f) => readFileSync(join(API, f), 'utf8');
   it('ما ينتظر فعلًا يحمل مهلته، ويُغلق في موضع إنجازه بالمرجع نفسه', () => {
-    expect(src('peer.ts')).toMatch(/noteRef: `peer:\$\{row\.id\}`, actionUntil: actionDeadline\(\)/);
+    expect(src('peer.ts')).toMatch(/ref: `peer:\$\{row\.id\}`, actionUntil: actionDeadline\(\)/);
     expect(src('peer.ts').match(/await resolveNotes\(`peer:\$\{r\.id\}`\)/g)).toHaveLength(4);
     expect(src('feedback360.ts')).toMatch(/noteRef: `f360:\$\{c\.id\}`, actionUntil: actionDeadline\(\)/);
     expect(src('feedback360.ts')).toMatch(/export async function advisorDecide[\s\S]{0,1000}await resolveNotes\(`f360:\$\{c\.id\}`\)/);

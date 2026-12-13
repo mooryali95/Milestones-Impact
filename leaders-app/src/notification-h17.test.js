@@ -41,7 +41,7 @@ describe('H17 مرجع «ينتظرك»', () => {
   it('كل بريد يحمل actionUntil يحمل noteRef، وsendMail يرفض غيره', () => {
     const files = readdirSync(api).filter((f) => f.endsWith('.ts') && !f.endsWith('_test.ts') && f !== 'core.ts');
     for (const f of files) {
-      for (const l of read(f).split('\n').filter((x) => /actionUntil: /.test(x) && !/^\s*\/\//.test(x))) expect(l, f).toMatch(/noteRef/);
+      for (const l of read(f).split('\n').filter((x) => /actionUntil: /.test(x) && !/^\s*\/\//.test(x))) expect(l, f).toMatch(/noteRef|\bref: `[a-z0-9-]+:/);   // notify مباشرة (mail: false) مرجعه ref
     }
     expect(read('core.ts')).toMatch(/if \(actionUntil && !noteRef\) throw new Error\(ACTION_NEEDS_REF\)/);
   });

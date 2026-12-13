@@ -4,7 +4,7 @@
 // المشارك يرفع طلب توجيه فيراه فريقه في دفعته فيجيب، ويؤكّد مستشار الدفعة الإجابة أو يصحّحها أو
 // يخفيها من بوابته. نمط الإشراف من الدفعة (cohorts.supervision). المنطق النقي في peer.js.
 // الخبير يُسجَّل في audit_log فاعلًا system ببريده (لا admin)، حفاظًا على فصل الأدوار.
-import { actionDeadline, audit, db, Fail, must, resolveNotes, sendMail } from './core.ts';
+import { actionDeadline, audit, db, Fail, must, notify, resolveNotes, sendMail } from './core.ts';
 import * as OB from './observations.ts';
 import { RULES } from './notice-rules.js';
 import { bdi, esc, mailButton, mailShell, mailText } from '../_shared/mail.ts';
@@ -105,11 +105,12 @@ export async function ask(p: any, b: Body) {
   if ((count || 0) >= MAX_OPEN) throw new Fail(`لديك ${MAX_OPEN} طلبات مفتوحة؛ أغلق ما أُجيب عنه أولًا`, 409);
   const row = must(await db.from('peer_requests').insert({ participant_id: p.id, cohort_id: cohort.id, ...r }).select('id').single()) as any;
   await audit('participant', p.email, 'peer.ask', 'peer_requests', row.id, null, { source: r.source, target_team: r.target_team, supervision });
-  // الخبير وحده يجيب: يصله بريد فورًا؛ وفي النمطين الآخرين يراه فريقه في التطبيق ويراه الخبير في بوابته
+  // الخبير وحده يجيب: يُكتب في صندوقه «ينتظرك» ويدخل قسم «للعلم» في ملخصه اليومي (expertDaily) بلا بريد فوري، فالفوري للحابس
+  // وحده (blocking-mail.js). وفي النمطين الآخرين يراه فريقه في التطبيق ويراه الخبير في بوابته
   if (supervision === 'expert_only') {
     const adv = await advisorOf(p);
-    if (adv) await sendMail(adv.email, `طلب توجيه من ${p.full_name}`, mailShell(`أهلًا ${firstName(adv.full_name)}`,
-      mailText(`رفع ${bdi(p.full_name)} طلب توجيه في دفعتك «${bdi(cohort.name)}»، وهو بانتظار إجابتك بصفتك مستشارها.`) + mailButton(`${SITES.leaders}/x`, 'افتح لوحة الخبير')), [], { category: 'expert_work', ref: `participant:${p.id}`, noteRef: `peer:${row.id}`, actionUntil: actionDeadline(), recipient: { kind: 'expert', id: adv.id }, about: p.id }).catch(() => {});
+    if (adv) await notify({ subject: `طلب توجيه من ${p.full_name}`, html: mailShell(`أهلًا ${firstName(adv.full_name)}`,
+      mailText(`رفع ${bdi(p.full_name)} طلب توجيه في دفعتك «${bdi(cohort.name)}»، وهو بانتظار إجابتك بصفتك مستشارها.`) + mailButton(`${SITES.leaders}/x`, 'افتح لوحة الخبير')), category: 'expert_work', ref: `peer:${row.id}`, actionUntil: actionDeadline(), recipient: { kind: 'expert', id: adv.id }, about: p.id, mail: false }).catch(() => {});
   }
   return list(p);
 }
