@@ -53,6 +53,10 @@ export const CONFIG = {
   turnstileSite: env('LEADERS_TURNSTILE_SITE_KEY'),
   // سقف يومي لرسائل الرموز من هذه الدالة، فيبقى من حصة البريد ما يكفي للإدارة
   mailDailyCap: Number(env('LEADERS_MAIL_DAILY_CAP', '80')) || 80,
+  // البريد اليومي الواحد للخبير (expert-daily.ts، المرحلة 2 من تصور بريد الخبير، اعتمده المالك 2026-12-13): مفعّل افتراضيًا،
+  // ومعه يتوقف ملخصا الخبير القديمان (modelDigest لغير فريق البرنامج، وfallbackDigest) ولا يُحذفان حتى يثبت البديل.
+  // LEADERS_EXPERT_DAILY=0 يعيد القديمين كما كانا
+  expertDaily: !['0', 'off', 'false'].includes(env('LEADERS_EXPERT_DAILY', '1').trim().toLowerCase()),
   // تسجيلات جديدة من شبكة واحدة في اليوم: يتسع لقاعة ورشة؛ يُرفع قبل ورشتين على شبكة واحدة
   registerPerIpDay: Number(env('LEADERS_REGISTER_PER_IP_DAY', '60')) || 60,
   // الجلسة تتجدد بالاستعمال، وتنتهي بعد أسبوعين من آخر نشاط

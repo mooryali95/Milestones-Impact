@@ -73,7 +73,18 @@ export function countsOf(items = [], { now = Date.now(), supervised = 0 } = {}) 
 }
 
 // شرائح صندوق الخبير التي يحبس كل بند فيها مشاركًا (inboxTally): البطاقة والوثيقة والختامي والفريق وطلبات التعديل
-export const INBOX_BLOCKING = Object.freeze(['card', 'doc', 'final', 'team', 'change']);
+// وقوائم 360 بانتظار الاعتماد (f360_counted من الخادم)، فيتفق الرأس ونظرة المشرف للنطاق نفسه (المرحلة 2، الفرق الأول)
+export const INBOX_BLOCKING = Object.freeze(['card', 'doc', 'final', 'team', 'change', 'f360']);
+
+/**
+ * عدد بنود نوع حابس ومتأخرها بمهلة نوعه (lateDays)، بلا حساب الاختبار. مصدر واحد لإجماليات الخادم الجديدة في xp.reviews
+ * (قوائم 360 وطلبات تعديل البطاقة) فلا تختلف عن نظرة المشرف في حد المهلة
+ * @param {string} kind نوع من COUNT_KINDS @param {{ at?: string | null, participants?: any }[]} rows
+ */
+export function kindTotals(kind, rows = [], now = Date.now()) {
+  const c = (rows || []).filter((r) => isCounted(r.participants || {}));
+  return { counted: c.length, late: c.filter((r) => lateDays(kind, r.at, now) > 0).length };
+}
 
 /** هل وصلت إجماليات الخادم في حمولة xp.reviews؟ قبلها لا رقم ولا «ولا شيء متأخر» («جارٍ العدّ») */
 export function totalsReady(d) {

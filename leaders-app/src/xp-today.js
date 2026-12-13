@@ -18,8 +18,11 @@ export function reviewTally(d, { finals = true } = {}, now = Date.now()) {
   if (!showReviews(d)) return { decisions: 0, late: 0, oldest: null, reading: 0 };
   const fin = finals ? d.team_finals || [] : [];
   // تحديثات الوثائق المعتمدة المرسلة للقرار (core_update) من إجمالي الخادم: البند نفسه في «ينتظرني»، فلا يختلف العدّادان
-  const cuN = Number.isFinite(d.core_updates_counted) ? d.core_updates_counted : 0;
-  const cuLate = Number.isFinite(d.core_updates_late_counted) ? d.core_updates_late_counted : 0;
+  // وطلبات تعديل البطاقة المعتمدة بإجماليها ومتأخرها بمهلة البطاقة (المرحلة 2 من أعداد الخبير). وقوائم 360 بانتظار الاعتماد
+  // تدخل المتأخر وحده هنا (رأس اللوحة يأخذ متأخره من هذه الدالة)، وعددها في الصندوق (inboxTally) لأن قسم «راجع» لا يسردها
+  const fin0 = (k) => (Number.isFinite(d[k]) ? d[k] : 0);
+  const cuN = fin0('core_updates_counted') + fin0('card_reopens_counted');
+  const cuLate = fin0('core_updates_late_counted') + fin0('card_reopens_late_counted') + fin0('f360_late_counted');
   if (!d.advisor) {
     const mine = (d.team_items || []).filter((c) => c.can_decide).length;
     const q = decisionQueue({ finals: fin }, now);

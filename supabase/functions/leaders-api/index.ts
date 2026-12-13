@@ -244,6 +244,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
       model_digest: await (await import('./model-digest.ts')).modelDigest().catch((e) => ({ due: true, error: String(e?.message || e) })),
       // ملخص المشرف الافتراضي (الميزة 2): من تحت إشرافه وبطاقاتهم، مرة في اليوم بالموعد نفسه
       fallback_digest: await (await import('./model-digest.ts')).fallbackDigest().catch((e) => ({ due: true, error: String(e?.message || e) })),
+      // البريد اليومي الواحد للخبير (المرحلة 2): بعد ملخص النماذج، ومفتاحه CONFIG.expertDaily
+      expert_daily: await (await import('./expert-daily.ts')).expertDaily().catch((e) => ({ due: true, error: String(e?.message || e) })),
       // لقطة الدفعات الجارية (cohort-pulse.ts): مرة في يوم UTC لكل دفعة، أعداد وحدها. قرب آخر الخطوات لأنها ثقيلة (رحلة كل عضو)، وبعدها الرأي الآلي وحده،
       // فإن طالت لم تؤخر ما قبلها، وما لم يُلتقط يُلتقط في الساعة التالية. والملخص اليومي يقرأ سطره مما التُقط قبله
       cohort_snapshots: await CU.cohortSnapshots().catch((e) => ({ taken: 0, error: String(e?.message || e) })),
