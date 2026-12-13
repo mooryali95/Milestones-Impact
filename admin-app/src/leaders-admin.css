@@ -2185,3 +2185,10 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .db-form .btn-sm:disabled, .db-form .btn-sm[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 .db-form .btn-sm.primary:disabled:hover, .db-form .btn-sm.primary[aria-disabled="true"]:hover { background: var(--petrol-fill); }
 .db-form .btn-sm.ghost:disabled:hover, .db-form .btn-sm.ghost[aria-disabled="true"]:hover { border-color: var(--ink-faint); color: var(--ink-mid); }
+
+/* الحكم الواحد فوق «أين هو الآن» (تصور 2026-12-13): سطر يقول عالق أو متأخر أو بانتظار قرارك، وعند من */
+.pf-verdict { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--la-line, #e5e0d4); background: var(--la-soft, #faf6ec); font-weight: 600; }
+.pf-verdict.stuck { border-color: #d9a3a3; background: #fbefef; color: #8a2b2b; }
+.pf-verdict.late { border-color: #e2c48a; background: #fdf5e4; color: #7a5410; }
+.pf-verdict.admin { border-color: #b9c9d4; background: #eef4f7; color: #1f4659; }
+.pf-verdict .la-link { font: inherit; color: inherit; text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; }

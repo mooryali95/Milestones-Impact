@@ -31,7 +31,7 @@ import { delayOf } from './milestones.js';
 import { firstName, HALL_TEAM_AR } from './hall.js';
 import { journeyApproved, trackKey } from './logic.js';
 import { stageNow } from './journey-map.js';
-import { waitingCounts, whereNow } from './now.js';
+import { initiativeOf, waitingCounts, whereNow } from './now.js';
 import * as OB from './observations.ts';
 import { advisorSeesInitiatives } from './participants-export.js';
 import { requireVisible, visibilityOfCohort, visibilityOfOrg, visibilityOfParticipant } from './visibility.ts';
@@ -224,7 +224,7 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     const file = { ...base, ...common, ...rest, observations, guidance: await guideCounts(base.participant.id) };
     // «أين هو الآن» (المرحلة 2): أربع حقائق من دالة واحدة تقرؤها قائمة المشاركين أيضًا
     const waiting = waitingCounts({ status: base.participant.status, requirements: requirement_states, models: base.models || [], capstone: rest.capstone });
-    const now = whereNow({ participant: base.participant, journey: base.journey || [], cohort, waiting, sessions: extra.sessions || [], milestones: base.milestones || [] });
+    const now = whereNow({ participant: base.participant, journey: base.journey || [], cohort, waiting, sessions: extra.sessions || [], milestones: base.milestones || [], initiative: initiativeOf(base.models || [], rest.capstone) });
     return { ...file, now, flags: flagsOf(file), timeline: timelineOf({ history: base.history || [], observations }) };
   }
   // للخبير: بلا سجل الإدارة ولا السيرة ولا حقول الحساب الداخلية. ما يراه مستشار الدفعة والخبير المسند تحسمه مفاتيح

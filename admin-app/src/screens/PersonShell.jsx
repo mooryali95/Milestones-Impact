@@ -226,11 +226,19 @@ export function NowStrip({ now, onTab }) {
   const { stage, waiting_on: w, last_activity: a, next } = now;
   const items = [
     { k: 'stage', label: 'المرحلة', value: stage.text, sub: stage.week ? `الأسبوع ${stage.week}${stage.of ? ` من ${stage.of}` : ''}` : '', tab: stage.tab },
-    { k: 'waiting', label: 'بانتظار', value: w.text, tab: w.tab, tone: w.who === 'admin' ? 'warn' : '' },
+    { k: 'waiting', label: 'بانتظار', value: w.text, sub: w.since ? `منذ ${date(w.since)}` : '', tab: w.tab, tone: w.who === 'admin' || ['stuck', 'late'].includes(now.verdict?.state) ? 'warn' : '' },
     { k: 'activity', label: 'آخر نشاط', value: a.text, sub: a.at ? date(a.at) : '', tab: a.tab, tone: a.tone || '' },
     { k: 'next', label: 'التالي', value: next.text, sub: next.at ? date(next.at) : '', tab: next.tab },
   ];
-  return (
+  // الحكم الواحد (verdictOf، تصور 2026-12-13): يظهر حين يحتاج المشارك تدخلًا (عالق أو متأخر أو بانتظار قرارك) ويفتح تبويب سببه
+  const v = now.verdict;
+  const banner = v && ['stuck', 'late', 'admin'].includes(v.state)
+    ? <p className={`pf-verdict ${v.state}`} role="status" data-testid="now-verdict">
+        {v.tab ? <button type="button" className="la-link" onClick={() => onTab(v.tab)}>{v.text}</button> : v.text}
+      </p>
+    : null;
+  return (<>
+    {banner}
     <ul className="pf-now" aria-label="أين هو الآن" data-testid="now-strip">
       {items.map((it) => {
         const body = <><small>{it.label}</small><b>{it.value}</b>{it.sub && <small className="la-muted">{it.sub}</small>}</>;
@@ -241,5 +249,5 @@ export function NowStrip({ now, onTab }) {
         );
       })}
     </ul>
-  );
+  </>);
 }

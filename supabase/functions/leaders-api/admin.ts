@@ -49,7 +49,7 @@ import { canRequestRetake, openRetake, RETAKE_MAIL_SUBJECT, retakeReason, retake
 import { onboardingOf, servedTotal } from './onboarding.js';
 import { appSettings } from './settings.ts';
 import { renderJourneyText } from './journey.js';
-import { waitingCounts, whereNow } from './now.js';
+import { CARD_KEY, initiativeOf, waitingCounts, whereNow } from './now.js';
 import { MOVE_REASON_MIN, planMove } from './stage-move.js';
 import { BULK_APPROVE_MAX, mailForecast, notesFor, pickSample, planUniform, splitForApproval } from './approval.js';
 import { counted, isOrgVisible, listed, orgVisible } from './counting.ts';
@@ -461,7 +461,7 @@ export async function participants(b: Body, a: Admin | null = null) {
   const [progress, active, shownTitles] = await Promise.all([baselineProgress(rows.map((r) => r.id)), lastActiveFor(rows), displayTitles().catch(() => ({} as Record<string, { ar: string | null }>))]);
   // دفعة كل مشارك بالقاعدة نفسها التي تحكم رحلته (pickCohort): تسجيله الصريح، ثم دفعة جهته، ثم الافتراضية. لفلتر «الدفعات» في القائمة
   const [cohorts, enr] = await Promise.all([
-    db.from('cohorts').select('id, name, status, is_default, organization_id, starts_on, created_at').then((r) => (r.data || []) as any[]),
+    db.from('cohorts').select('id, name, status, is_default, organization_id, starts_on, ends_on, created_at').then((r) => (r.data || []) as any[]),
     allFor(rows.map((r) => r.id), () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id').order('cohort_id')).catch(() => [] as any[]),
   ]);
   const enrBy = new Map<string, any[]>();
@@ -476,7 +476,18 @@ export async function participants(b: Body, a: Admin | null = null) {
   ]);
   const by = (xs: any[]) => { const m = new Map<string, any[]>(); for (const x of xs) { if (!m.has(x.participant_id)) m.set(x.participant_id, []); m.get(x.participant_id)!.push(x); } return m; };
   const [reqBy, modBy, capBy] = [by(wReqs as any[]), by(wModels as any[]), by(wCaps as any[])];
-  const waitingOf = (r: any) => whereNow({ participant: r, waiting: waitingCounts({ status: r.status, requirements: reqBy.get(r.id) || [], models: modBy.get(r.id) || [], capstone: capBy.get(r.id)?.[0] || null }) }).waiting_on;
+  // المبادرة بكل حالاتها (لا المسلَّم والمُعاد وحدهما): ما لم يُسلَّم بعد يظهر «عند المشارك» لا «لا شيء معلق» (تصور 2026-12-13).
+  // قراءتان متسامحتان: تعذرهما يعيد العمود كما كان
+  const [iCards, iDocs] = await Promise.all([
+    allFor(ids, () => db.from('model_submissions').select('participant_id, status, submitted_at, updated_at, learning_models!inner(key)').eq('learning_models.key', CARD_KEY).order('participant_id').order('id')).catch(() => [] as any[]),
+    allFor(ids, () => db.from('capstones').select('participant_id, status, readiness, updated_at').order('participant_id')).catch(() => [] as any[]),
+  ]);
+  const [cardBy, docBy] = [by(iCards as any[]), by(iDocs as any[])];
+  const cohortOf = new Map((cohorts || []).map((c: any) => [c.id, c]));
+  const waitingOf = (r: any) => {
+    const w = whereNow({ participant: { ...r, last_active_at: active[r.id] ?? r.last_login_at ?? null }, cohort: cohortOf.get(cohortId(r)) || null, waiting: waitingCounts({ status: r.status, requirements: reqBy.get(r.id) || [], models: modBy.get(r.id) || [], capstone: capBy.get(r.id)?.[0] || null }), initiative: initiativeOf(cardBy.get(r.id) || [], docBy.get(r.id)?.[0] || null) });
+    return { ...w.waiting_on, verdict: w.verdict };
+  };
   // effort وretake من سجل القياس نفسه (المصدر الواحد): وسم المستعجل وفلتره، وطلب الإعادة القائم
   // جهة العمل والدولة بقراءة مستقلة: قبل الترحيل 20261130300000 تغيب فتُعرض فارغة ولا تسقط القائمة
   // «قد يكون مكررًا» للإدارة وحدها (duplicates.ts): نظراء كل حساب بالاسم المطبَّع في جهته ودفعته
