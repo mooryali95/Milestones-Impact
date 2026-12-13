@@ -4,7 +4,10 @@
 // يدخل الخبير المعتمد برمز البريد. يرى طلباته ومشاركيه المقبولين وجلساته
 // وساعاته وتقييمه (بعد خمسة تقييمات)، ويقيّم المشارك، ويصدر شهادة ساعات خبرته.
 // لا يرى سعر ساعته ولا تكلفته ولا ملاحظات الإدارة: الخادم لا يرسلها أصلًا.
-import { trapTab, usePhone, useSheetHistory } from '../xp-sheet.js';
+import { cardKey, trapTab, usePhone, useSheetHistory } from '../xp-sheet.js';
+import NoteTemplates from '../../../shared/ui/NoteTemplates.jsx';
+import UndoToast from '../../../shared/ui/UndoToast.jsx';
+import { createUndoSend, flushOnLeave, UNDO_MS } from '../../../shared/ui/undo-send.js';
 import React, { useCallback, useEffect, useState } from 'react';
 import { CapstoneReviewForm, DocJourney, openInitiative, SecondOpinionInbox } from './CapstoneReview.jsx';
 import XpBulk from './XpBulk.jsx';
@@ -19,7 +22,7 @@ import GoogleButton from '../GoogleButton.jsx';
 import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import { Notice, POPUP_BLOCKED, Skel, useNotice } from '../ui.jsx';
-import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, peerPendingAr, XP_STALE_AR, ORPHAN_REASON, PORTAL_ROLE_AR, REFERRED_AR, referredBadgeAr, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT, XP_ACCOUNT_AR, XP_QUEUE_AR, XP_REF_AR, XP_INBOX_AR, XP_THEME_AR, XP_TODAY_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, peerPendingAr, XP_STALE_AR, ORPHAN_REASON, PORTAL_ROLE_AR, REFERRED_AR, referredBadgeAr, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT, XP_ACCOUNT_AR, XP_QUEUE_AR, XP_REF_AR, XP_INBOX_AR, XP_KEYS_AR, XP_THEME_AR, XP_TODAY_AR, UNDO_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import MessageCenter from './MessageCenter.jsx';
 import PanelWork from './PanelWork.jsx';
 import { assignmentScopeAr, codeDigits, MIN_RATINGS, cohortPeriodAr, readExpertInvite } from '../../../supabase/functions/leaders-api/logic.js';
@@ -56,7 +59,7 @@ import CohortMap from './CohortMap.jsx';
 import ParticipantsDownload from '../ParticipantsDownload.jsx';
 import { cohortAr, daysObjAr, participantsAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { hasBulk, roleBadgeAr, showReviews, teamCapNote, teamCounts } from '../xp-team.js';
-import { decisionQueue, filterQueue, mergeQueueMore, morePage, nextCard, QUEUE_KINDS, QUEUE_ORDERS, QUEUE_PAGE, QUEUE_SEARCH_FROM, queueHasMore, queueNextOffset, queueTotalFor, settleDoc, settleItem, settleMany } from '../xp-queue.js';
+import { decisionQueue, filterQueue, mergeQueueMore, morePage, nextCard, prevCard, QUEUE_KINDS, QUEUE_ORDERS, QUEUE_PAGE, QUEUE_SEARCH_FROM, queueHasMore, queueNextOffset, queueTotalFor, settleDoc, settleItem, settleMany } from '../xp-queue.js';
 import { radioKeys, rovingTab } from '../radio-keys.js';
 import { initialsOf } from '../initials.js';
 import { THEME_PREFS, useThemePref } from '../xp-theme.js';
@@ -364,7 +367,29 @@ const RefBadge = ({ x }) => (x?.referred ? <span className="chip warn" title={OR
 
 // لوحة قرار البطاقة المركزة داخل الصفحة (قرار المالك: لوحة لا صفحة في المرحلة 1): نص البطاقة أولًا ثم المعيار، وزران منفصلان،
 // والتقدم «3 من 17» في الطابور. التركيز ينتقل إلى عنوانها حين تُفتح، وEscape يغلقها
-function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, cache, sheet = false }) {
+function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, onPrev = null, cache, sheet = false }) {
+  const noteRef = React.useRef(null);
+  const [help, setHelp] = useState(false);
+  // الاختصارات في الحاسوب وحده (sheet = الهاتف): مستمع على النافذة ما دامت اللوحة مفتوحة، والكتابة في حقل لا تُقرأ اختصارًا
+  const keyRef = React.useRef(null);
+  keyRef.current = (e) => {
+    const k = cardKey(e);
+    if (!k || e.defaultPrevented) return;
+    if (k === 'close') { if (help) { e.preventDefault(); setHelp(false); } return; }
+    if (document.querySelector('[data-testid="confirm-dialog"]')) return;
+    e.preventDefault();
+    if (k === 'help') setHelp((h) => !h);
+    else if (k === 'approve') { if (!busy && f.rating) onSend(r.src, 'reviewed'); }
+    else if (k === 'note') noteRef.current?.focus?.();
+    else if (k === 'next') onNext?.();
+    else if (k === 'prev') onPrev?.();
+  };
+  useEffect(() => {
+    if (sheet) return undefined;
+    const h = (e) => keyRef.current?.(e);
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [sheet]);
   const head = React.useRef(null);
   useEffect(() => {
     const el = head.current;
@@ -374,7 +399,7 @@ function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, cac
   const x = r.src;
   const why = f.feedback.trim() ? null : RETURN_NEEDS_NOTE_AR;
   return (
-    <li className="xpp-focus" data-xp-row={r.key} aria-labelledby={`xpf-${r.id}`} {...(sheet ? { role: 'dialog', 'aria-modal': 'true' } : {})} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } else if (sheet) trapTab(e, e.currentTarget); }}>
+    <li className="xpp-focus" data-xp-row={r.key} aria-labelledby={`xpf-${r.id}`} {...(sheet ? { role: 'dialog', 'aria-modal': 'true' } : {})} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); if (help) setHelp(false); else onClose(); } else if (sheet) trapTab(e, e.currentTarget); }}>
       <div className="xpp-focus-head">
         <h4 id={`xpf-${r.id}`} ref={head} tabIndex={-1}><bdi>{r.name}</bdi>{r.test && <span className="chip"> {XP_QUEUE_AR.test}</span>} · {XP_QUEUE_AR.kindLong.gate}</h4>
         <span className="row small muted">{total > 1 && <span>{XP_QUEUE_AR.progress(pos, total)}</span>}<span className={`chip xpp-age ${r.age.tone}`}>{r.age.text}</span><RefBadge x={r} /></span>
@@ -387,13 +412,21 @@ function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, cac
         <h5>{XP_QUEUE_AR.rubric}</h5>
         <RubricRadios value={f.rating} onChange={(n) => setF({ ...f, rating: n })} />
       </section>
-      <textarea className="input" rows={3} maxLength={4000} aria-label={XP_QUEUE_AR.notePh} placeholder={XP_QUEUE_AR.notePh} value={f.feedback} onChange={(e) => setF({ ...f, feedback: e.target.value })} />
+      <textarea ref={noteRef} className="input" rows={3} maxLength={4000} aria-label={XP_QUEUE_AR.notePh} placeholder={XP_QUEUE_AR.notePh} value={f.feedback} onChange={(e) => setF({ ...f, feedback: e.target.value })} aria-keyshortcuts={sheet ? undefined : 'R'} data-testid="xp-q-note" />
+      <NoteTemplates value={f.feedback} onChange={(v) => setF({ ...f, feedback: v })} max={4000} />
+      {help && !sheet && (
+        <div role="dialog" aria-label={XP_KEYS_AR.title} className="dz-keys-box" data-testid="xp-keys-dialog">
+          <dl className="dz-keys small">{XP_KEYS_AR.rows.map(([k, v]) => <React.Fragment key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></React.Fragment>)}</dl>
+          <button type="button" className="link small" onClick={() => setHelp(false)}>{XP_KEYS_AR.close}</button>
+        </div>
+      )}
       <div className="xpp-focus-acts">
-        <button type="button" className="btn gold" data-testid="xp-q-approve" disabled={busy || !f.rating} onClick={() => onSend(x, 'reviewed')}>{XP_QUEUE_AR.approve}</button>
+        <button type="button" className="btn gold" data-testid="xp-q-approve" disabled={busy || !f.rating} onClick={() => onSend(x, 'reviewed')} aria-keyshortcuts={sheet ? undefined : 'A'}>{XP_QUEUE_AR.approve}</button>
         <DisabledWhy why={why} text={RETURN_NEEDS_NOTE_AR} id={`why-${x.id}`}><button type="button" className="btn ghost" disabled={busy || !!why} onClick={() => onSend(x, 'returned')}>{XP_QUEUE_AR.returnNote}</button></DisabledWhy>
         <span className="grow" />
-        {onNext && <button type="button" className="link small" onClick={onNext}>{XP_QUEUE_AR.next}</button>}
-        <button type="button" className="link small" onClick={onClose}>{XP_QUEUE_AR.close}</button>
+        {onNext && <button type="button" className="link small" onClick={onNext} aria-keyshortcuts={sheet ? undefined : 'J'}>{XP_QUEUE_AR.next}</button>}
+        {!sheet && <button type="button" className="link small" aria-expanded={help} aria-keyshortcuts="?" onClick={() => setHelp((h) => !h)} data-testid="xp-keys-btn">{XP_KEYS_AR.open}</button>}
+        <button type="button" className="link small" onClick={onClose} aria-keyshortcuts={sheet ? undefined : 'Escape'}>{XP_QUEUE_AR.close}</button>
       </div>
     </li>
   );
@@ -429,6 +462,9 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   const [limit, setLimit] = useState(QUEUE_PAGE);
   const [focus, setFocus] = useState(null);
   const [gone, setGone] = useState(null);
+  // قرار البطاقة المؤجَّل بنافذة تراجع (سرعة القرار): صفه مخفي محليًا والتالية مفتوحة، والطلب يخرج بعد العدّ أو فور المغادرة
+  const [undoQ, setUndoQ] = useState(null);
+  const pendingCard = React.useRef(null);
   const [groupsOpen, setGroupsOpen] = useState({});
   const [scrollTo, setScrollTo] = useState(null);
   const dirty = React.useRef(false);
@@ -461,7 +497,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   const caps = ready ? (d.capstones || []).filter(keep) : [];
   const finalsIn = ready && onFile ? d.team_finals || [] : [];
   const queue = decisionQueue({ gates, caps, finals: finalsIn }, Date.now(), order);
-  const rows = filterQueue(queue, qf);
+  const rows = filterQueue(queue, qf).filter((r) => r.key !== undoQ?.key);
   // «من ينتظرني» إلى الصف نفسه: يُرفع ما يخفيه (التصفية والصفحة والطيّ)، ثم يُمرَّر إليه بعد الرسم
   useEffect(() => {
     if (!reveal || !ready) return;
@@ -491,6 +527,10 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   // الهاتف أولًا: لوحة القرار ورقة بملء الشاشة حتى 620px، وزر الرجوع يغلقها ولا يغادر اللوحة (xp-sheet.js)
   const phone = usePhone();
   const closeSheet = React.useRef(null);
+  useEffect(() => {
+    const off = flushOnLeave(window, () => pendingCard.current);
+    return () => { off(); const q = pendingCard.current; if (q?.state === 'waiting') q.flush({ keepalive: true }); };
+  }, []);
   useSheetHistory(phone && !!focus, () => closeSheet.current?.());
   if (canRetry(d)) return <SectionRetry title={XP_QUEUE_AR.section} res={d} onRetry={load} />;
   if (!showReviews(d)) return null;
@@ -595,6 +635,48 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
     if (gate) openFocus(nextGate);
     else openItem(nextRead);
   };
+  // قرار البطاقة بنافذة تراجع: لا طلب قبل انتهاء العدّ أو «أرسل الآن» أو المغادرة، والتراجع يعيد البطاقة بما كُتب فيها.
+  // قرار جديد يرسل المعلّق قبله فورًا، فلا يتعلق إلا قرار واحد ولا يُرسل قرار مرتين (createUndoSend يحرس الإرسال بعلم)
+  const commitCard = async (x, status, fs, keepalive) => {
+    const key = `gate:${x.id}`;
+    const r = await xpCall('xp.review', { id: x.id, status, rating: fs.rating || null, feedback: fs.feedback }, keepalive ? { keepalive: true } : null);
+    if (pendingCard.current?.key === key) pendingCard.current = null;
+    setUndoQ((u) => (u?.key === key ? null : u));
+    if (!r?.success) { say(r?.message || XP_QUEUE_AR.retry, true); return r; }
+    say(status === 'returned' ? 'أُعيدت البطاقة للمشارك بملاحظتك.' : 'اعتُمدت البطاقة.');
+    dirty.current = true;
+    answers.current.delete(x.id);
+    setD((cur) => settleItem(cur, x.id, { status, rating: fs.rating || null, feedback_ar: fs.feedback }));
+    // التدفق أُغلق قبل وصول الرد: تُزامَن اللوحة الآن كما تُزامَن عند الإغلاق
+    setFocus((cur) => { if (cur == null) setTimeout(sync, 0); return cur; });
+    return r;
+  };
+  const decideCard = (x, status) => {
+    if (status === 'returned' && !f.feedback.trim()) { say(RETURN_NEEDS_NOTE_AR, true); return; }
+    pendingCard.current?.flush();
+    const key = `gate:${x.id}`;
+    const fs = { ...f };
+    const nextGate = nextCard(rows, key);
+    say(null);
+    const p = createUndoSend({
+      ms: UNDO_MS,
+      send: ({ keepalive }) => commitCard(x, status, fs, keepalive),
+      onTick: (left) => setUndoQ((u) => (u?.key === key ? { ...u, left } : u)),
+    });
+    p.key = key;
+    pendingCard.current = p;
+    setUndoQ({ key, x, fs, kind: status === 'returned' ? 'return' : 'accept', left: Math.ceil(UNDO_MS / 1000) });
+    p.start();
+    openFocus(nextGate && nextGate.key !== key ? nextGate : null);
+  };
+  const undoCard = () => {
+    const u = undoQ;
+    if (!u || !pendingCard.current?.cancel()) return;
+    pendingCard.current = null;
+    setUndoQ(null);
+    setFocus(u.key); setOpen(null); setF(u.fs);
+    say(UNDO_AR.undone);
+  };
   // H10: إجراء جماعي بلا تراجع، فيُؤكَّد بعدد ما سيُعلَّم مقروءًا. البطاقات (البوابات) خارجه.
   // المرحلة 3، البند 6: يُرسل معرّفات المعروض وحدها، فيُعلِّم الخادم ما رآه الخبير بالعدد الذي أكّده، لا كل المسلَّم للمشارك
   const readAll = async (g) => {
@@ -671,8 +753,9 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
     const ghost = gone && gone.at === i ? [<li key={`gone:${gone.key}`} className="xpp-gone" aria-hidden="true"><bdi>{gone.name}</bdi><span className="chip ok">{XP_QUEUE_AR.done}</span></li>] : [];
     if (r.key !== focus) return [...ghost, queueRow(r)];
     const nx = nextCard(rows, r.key);
-    return [...ghost, <FocusPanel key={r.key} sheet={phone} r={r} pos={cards.indexOf(r) + 1} total={cards.length} f={f} setF={setF} busy={busy} onSend={send} cache={answers}
-      onClose={() => { openFocus(null); setScrollTo(`[data-xp-row="${r.key}"]`); }} onNext={nx ? () => openFocus(nx) : null} />];
+    const pv = prevCard(rows, r.key);
+    return [...ghost, <FocusPanel key={r.key} sheet={phone} r={r} pos={cards.indexOf(r) + 1} total={cards.length} f={f} setF={setF} busy={busy} onSend={decideCard} cache={answers}
+      onClose={() => { openFocus(null); setScrollTo(`[data-xp-row="${r.key}"]`); }} onNext={nx ? () => openFocus(nx) : null} onPrev={pv ? () => openFocus(pv) : null} />];
   });
   if (gone && gone.at >= page.length && gone.at >= 0) listed.push(<li key={`gone:${gone.key}`} className="xpp-gone" aria-hidden="true"><bdi>{gone.name}</bdi><span className="chip ok">{XP_QUEUE_AR.done}</span></li>);
   const nothing = !queue.length && !groups.length && !(d.team_items || []).length;
@@ -680,6 +763,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
     <section className="card stack xpp-rv" aria-labelledby="xp-reviews">
       <h2 className="as-h3" id="xp-reviews">{XP_QUEUE_AR.section} <span className={`xpp-count${waiting ? '' : ' quiet'}`}><bdi>{waiting}</bdi></span></h2>
       <Notice note={note} onClose={() => say(null)} reveal />
+      {undoQ && <div className="undo-float"><UndoToast kind={undoQ.kind} left={undoQ.left} onUndo={undoCard} onNow={() => pendingCard.current?.flush()} /></div>}
       {d.supervisor && refCount > 0 && <SegRadio label={REFERRED_AR.filter} testid="xp-referred-filter" value={onlyRef}
         options={[[false, REFERRED_AR.all], [true, `${REFERRED_AR.filter} · ${refCount}`]]} onChange={(k) => { setOnlyRef(k); setOpen(null); openFocus(null); }} />}
       {/* الإجراءات الجماعية على مبادرات مشاركيه (المرحلة 5): شريط أعلى الطابور يُفتح بطلبه، ويبقى ولو فرغ الطابور (اعتماد المقبولة وتذكير من يكتب) */}

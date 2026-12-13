@@ -77,6 +77,7 @@ test('الهاتف 390: ورقة القرار، وأفعالها في الشاش
   await page.getByTestId('xp-q-review').first().click();
   await sheet.getByRole('radiogroup').getByRole('radio').nth(2).click();
   await sheet.getByTestId('xp-q-approve').click();
+  await page.getByTestId('undo-now').click();
   await expect.poll(() => calls.filter((c) => c.action === 'xp.review' && c.status === 'reviewed').length).toBe(1);
   await expect.poll(() => page.url()).toBe(PORTAL);
 });

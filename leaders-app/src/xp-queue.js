@@ -121,6 +121,11 @@ export function nextCard(rows, key) {
   return i < 0 ? cards(rows) : cards(rows.slice(i + 1)) || cards(rows.slice(0, i));
 }
 
+/** البطاقة السابقة في الطابور قبل المفتوحة (K في الاختصارات)، دائريًا كـ nextCard */
+export function prevCard(rows, key) {
+  return nextCard([...rows].reverse(), key);
+}
+
 /** عدد ما يُعرض بعد «اعرض المزيد»: دفعة أخرى بحجم QUEUE_PAGE، والباقي */
 export const morePage = (shown, total) => ({ page: Math.min(QUEUE_PAGE, Math.max(0, total - shown)), left: Math.max(0, total - shown) });
 

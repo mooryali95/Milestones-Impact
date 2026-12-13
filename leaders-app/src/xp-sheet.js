@@ -67,3 +67,26 @@ export function trapTab(e, root) {
   if (e.shiftKey && (at === first || !root.contains(at) || at === root.querySelector('[tabindex="-1"]'))) { e.preventDefault(); last.focus(); }
   else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
 }
+
+// اختصارات لوحة البطاقة في الحاسوب (سرعة القرار، قرار المالك 2026-12-13): A اعتمد، R ملاحظة الإعادة، J وK التالية والسابقة،
+// ? قائمة الاختصارات، Esc أغلق. الكتابة في حقل لا تُقرأ اختصارًا (إلا Esc)، ولا تُقرأ مع Ctrl أو Alt أو Meta. الحروف بموضعها (e.code)
+// فتعمل باللوحة العربية كذلك. الهاتف بلا اختصارات أصلًا (لا يُستدعى عليه)
+const TYPING_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+export function cardKey(e) {
+  if (!e) return null;
+  if (e.isComposing) return null;
+  if (e.key === 'Escape') return 'close';
+  // ضغطة ممسوكة لا تكرر القرار: A الممسوكة كانت ستعتمد البطاقة ثم ترسل معلّقها فورًا عند التالية فيضيع التراجع
+  if (e.repeat) return null;
+  if (e.altKey || e.ctrlKey || e.metaKey) return null;
+  const t = e.target;
+  if (t && (TYPING_TAGS.has(String(t.tagName || '').toUpperCase()) || t.isContentEditable === true)) return null;
+  if (e.key === '?' || e.key === '؟' || (e.code === 'Slash' && e.shiftKey)) return 'help';
+  if (e.shiftKey) return null;
+  const is = (c, ch) => e.code === c || e.key === ch || e.key === ch.toUpperCase();
+  if (is('KeyA', 'a')) return 'approve';
+  if (is('KeyR', 'r')) return 'note';
+  if (is('KeyJ', 'j')) return 'next';
+  if (is('KeyK', 'k')) return 'prev';
+  return null;
+}

@@ -59,12 +59,15 @@ export const DECISION_FORM_AR = Object.freeze({
 
 // الاختصارات كما تُعرض في ورقتها، بترتيب ثابت. الأرقام والحروف بموضعها في اللوحة (e.code) فتعمل باللوحة العربية كذلك
 export const DECISION_KEYS_AR = Object.freeze([
+  ['A', 'اختر القبول'],
+  ['R', 'اختر الإعادة وانتقل إلى ملاحظتها'],
   ['1 إلى 4', 'مستوى البعد المحدد، ثم الانتقال إلى البعد التالي'],
   ['J و K', 'البعد التالي والسابق'],
   ['الأسهم', 'بين مستويات البعد وبين القرارات، باتجاه الصفحة'],
   ['Ctrl + Enter', 'أرسل القرار (بعد التأكيد)'],
   [']', 'الوثيقة التالية في قائمتك'],
   ['?', 'هذه الورقة'],
+  ['Esc', 'أغلق هذه الورقة'],
 ]);
 
 /**
@@ -225,6 +228,8 @@ export function decisionKey(e) {
   const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code || '');
   const n = digit ? Number(digit[1]) : '١٢٣٤٥٦٧٨٩'.indexOf(e.key) + 1 || (/^[1-9]$/.test(e.key || '') ? Number(e.key) : 0);
   if (n && !e.shiftKey) return { type: 'level', n };
+  if (!e.shiftKey && (e.code === 'KeyA' || e.key === 'a' || e.key === 'A')) return { type: 'accept' };
+  if (!e.shiftKey && (e.code === 'KeyR' || e.key === 'r' || e.key === 'R')) return { type: 'return' };
   if (e.code === 'KeyJ' || e.key === 'j' || e.key === 'J') return { type: 'move', d: 1 };
   if (e.code === 'KeyK' || e.key === 'k' || e.key === 'K') return { type: 'move', d: -1 };
   if (e.code === 'BracketRight' || e.key === ']') return { type: 'next' };
