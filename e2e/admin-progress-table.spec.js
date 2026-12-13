@@ -1,0 +1,89 @@
+// جدول التقدم الموحد (تصور جدول التقدم، المرحلة 1): يُفتح برابطه ومن البحث (Ctrl K)، يختار الدفعة ويعرض صفوفها من
+// admin.progress-table، والعرض الجاهز يُطلب من الخادم ويُحفظ في الرابط، والتنزيل من النقطة نفسها بلا صفحات. الخلفية مُحاكاة.
+// PROGRESS_SHOTS: مجلد تُحفظ فيه اللقطات بعرضي 1280 و390.
+import { test, expect } from '@playwright/test';
+
+const BASE = process.env.E2E_ADMIN_URL || 'http://localhost:4303/';
+const SHOTS = process.env.PROGRESS_SHOTS || '';
+test.use({ deviceScaleFactor: SHOTS ? 2 : 1 });
+const TODAY = new Date('2026-12-13T09:00:00Z');
+
+const R = (i, more = {}) => ({
+  participant_id: `p${i}`, name: `قائد ${String(i).padStart(2, '0')}`, organization: i % 2 ? 'هيئة المثال' : 'وزارة المثال', track: i % 3 ? 'القائد التنفيذي' : null,
+  state: i % 4 ? 'ontime' : 'late', progress: 20 + i, late: !(i % 4), days: i % 9, card_state: i % 3 ? 'approved' : 'waiting', doc_status: i % 5 ? 'draft' : 'submitted',
+  doc_state: i % 5 ? 'draft' : 'submitted', doc_label: i % 5 ? 'مسودة' : 'قيد المراجعة', derived: true, readiness: 50 + i, readiness_shown: true,
+  ready: i % 5 ? 50 + i >= 80 : null, readiness_reason: i % 5 && 50 + i < 80 ? `الجاهزية ${50 + i}% وتلزم 80%.` : null,
+  completeness: { done: i % 10, total: 10, pct: (i % 10) * 10 }, fully_complete: false, last_active_at: '2026-12-10T08:00:00Z', ...more,
+});
+const ALL = Array.from({ length: 60 }, (_, i) => R(i + 1));
+const cohorts = [{ id: 'c1', name: 'دفعة نوفمبر', is_default: false, status: 'running' }, { id: 'c0', name: 'الدفعة المفتوحة', is_default: true }];
+
+async function setup(page, { width = 1280 } = {}) {
+  const calls = [];
+  await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
+  await page.clock.setFixedTime(TODAY);
+  await page.route(/^https?:\/\/(?!localhost)(?!.*functions\/v1\/)/, (r) => r.abort());
+  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    calls.push(b);
+    if (b.action === 'admin.progress-table') {
+      const hits = b.preset === 'late' ? ALL.filter((r) => r.state === 'late') : ALL;
+      const from = b.cursor ? parseInt(b.cursor, 36) : 0;
+      const rows = b.export ? hits.map((r) => ({ ...r, email: `${r.participant_id}@example.sa`, phone: null })) : hits.slice(from, from + 50);
+      return route.fulfill({ json: { success: true, cohort: { id: 'c1', name: 'دفعة نوفمبر' }, rows, total: hits.length, members: 60, per: 50,
+        next_cursor: !b.export && from + 50 < hits.length ? (from + 50).toString(36) : null, derived: !!b.export, counts: { card_ok_doc_not: 40, late: 15, ready_unsent: null, complete_waiting: null, idle: 0 } } });
+    }
+    const replies = { 'admin.orgs': { success: true, orgs: [], unassigned: {} }, 'admin.programs': { success: true, programs: [], cohorts }, 'admin.settings': { success: true, values: {} } };
+    return route.fulfill({ json: replies[b.action] ?? { success: true } });
+  });
+  await page.goto(BASE);
+  await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't'.repeat(40), user: { name: 'مدير', email: 'a@x.sa', role_id: 'admin', totp_enabled: true }, ts: Date.now() })));
+  return calls;
+}
+const shot = async (page, name) => { if (!SHOTS) return; await page.mouse.move(2, 2); await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
+const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+
+test('يفتح من البحث، ويعرض الدفعة بصفحات من 50، والعرض الجاهز في الرابط، والتنزيل من النقطة نفسها', async ({ page }) => {
+  const calls = await setup(page);
+  await page.goto(`${BASE}#/leaders/overview`);
+  await page.reload();
+  const pal = page.getByRole('dialog', { name: 'البحث الشامل' });
+  await expect(async () => { await page.keyboard.press('Control+k'); await expect(pal).toBeVisible({ timeout: 1000 }); }).toPass();
+  await pal.getByRole('combobox').fill('جدول التقدم');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#\/leaders\/progress/);
+  const box = page.getByTestId('progress-table');
+  await box.getByTestId('pt-cohort').selectOption('c1');
+  await expect(page).toHaveURL(/cohort=c1/);
+  await expect(box.locator('tbody tr')).toHaveCount(50);
+  await expect(box.getByTestId('pt-count')).toHaveText('50 من 60');
+  await expect(box.locator('tbody')).toContainText('الجاهزية 51% وتلزم 80%.');
+  await shot(page, 'progress-1280');
+  await box.getByTestId('pt-more').click();
+  await expect(box.locator('tbody tr')).toHaveCount(60);
+  expect(calls.filter((b) => b.action === 'admin.progress-table').at(-1)).toMatchObject({ cohort_id: 'c1', cursor: '1e' });
+  await box.getByTestId('pt-preset-late').click();
+  await expect(page).toHaveURL(/preset=late/);
+  await expect(box.locator('tbody tr')).toHaveCount(15);
+  await shot(page, 'progress-1280-late');
+  // الرابط يُشارك كما هو: يفتح الدفعة والعرض نفسيهما
+  await page.reload();
+  await expect(page.getByTestId('progress-table').locator('tbody tr')).toHaveCount(15);
+  await page.getByTestId('pt-export').click();
+  const dlg = page.getByRole('dialog', { name: 'تصدير Excel' });
+  await expect(dlg).toContainText('البريد');
+  await shot(page, 'progress-1280-export');
+  const [download] = await Promise.all([page.waitForEvent('download'), dlg.locator('button[type="submit"]').click()]);
+  expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
+  expect(calls.filter((b) => b.action === 'admin.progress-table').at(-1)).toMatchObject({ cohort_id: 'c1', preset: 'late', export: true });
+});
+
+test('الهاتف: الجدول يتسع في عرض 390 بلا تمرير أفقي للصفحة', async ({ page }) => {
+  await setup(page, { width: 390 });
+  await page.goto(`${BASE}#/leaders/progress?cohort=c1`);
+  await page.reload();
+  await expect(page.getByTestId('progress-table').locator('tbody tr')).toHaveCount(50);
+  expect(await noOverflow(page)).toBe(true);
+  await shot(page, 'progress-390');
+});

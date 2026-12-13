@@ -1116,10 +1116,12 @@ export function canSubmit(state, config = null) {
 
 // سبب المنع بالجاهزية يسمي الفحوص المفتوحة نفسها، فلا يقرأ المشارك رقمًا لا يعرف ما يرفعه (تصور الوثيقة الموحد، م1)
 const openChecks = (/** @type {any} */ state) => (state.checks || []).filter((/** @type {any} */ x) => !x.ok && !x.blocking);
+/** رأس سبب المنع بالجاهزية، واحد لرسالة الإرسال وعمود الجاهزية في جدول التقدم @param {number} readiness @param {number} [min] */
+export const readinessHeadAr = (readiness, min = READY_MIN) => `الجاهزية ${readiness}% وتلزم ${min}%.`;
 /** @param {any} state */
 function readinessReason(state, min = READY_MIN) {
   const names = openChecks(state).map((/** @type {any} */ x) => x.title);
-  const head = `الجاهزية ${state.readiness}% وتلزم ${min}%.`;
+  const head = readinessHeadAr(state.readiness, min);
   return names.length ? `${head} عالج فحوص الاتساق المفتوحة: ${names.slice(0, 5).join('، ')}${names.length > 5 ? '، وغيرها' : ''}.` : `${head} أكمل الفصول المفتوحة.`;
 }
 

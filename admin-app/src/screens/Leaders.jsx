@@ -37,11 +37,12 @@ const Insight = lazyRetry(() => import('./Insight.jsx'));
 // «المساعد الذكي» بتبويباته الداخلية الثلاثة، وكل شاشة فيه تُحمَّل عند أول فتح لتبويبها (AiHub.jsx)
 const AiHub = lazyRetry(() => import('./AiHub.jsx'));
 const MasterBookScreen = lazyRetry(() => import('./MasterBookScreen.jsx'));
+const ProgressTable = lazyRetry(() => import('./ProgressTable.jsx'));
 import { ScreenBoundary, Spinner, StatusChip } from '../ui.jsx';
 import { navigate, useRoute } from '../route.js';
 import { usePhoneUi } from '../mobile-ui.js';
 import { badgeLabel, badgeText, groupBadge, tabBadge } from '../pending.js';
-import { FEATURE_TABS, groupOpen, navGroups, navReady, OWNER_TABS, SETUP_GROUP, TAB_ALIASES, TABS, TRIAL_GROUP } from '../leaders-tabs.js';
+import { EXTRA_TABS, FEATURE_TABS, groupOpen, navGroups, navReady, OWNER_TABS, SETUP_GROUP, TAB_ALIASES, TABS, TRIAL_GROUP } from '../leaders-tabs.js';
 import { featureFlags } from '../../../supabase/functions/leaders-api/features.js';
 
 // قسم ميزة مخفية عن المستخدمين: ما يعنيه إخفاؤها هنا، والمدير يبني فيها كما يشاء (مفاتيح الميزات P2)
@@ -55,8 +56,8 @@ const HIDDEN_NOTE_AR = {
 export { TABS };
 // تحتاج كتالوج المنهجية (admin.catalog)، فيُحمَّل عند أول فتح لأحدها
 const NEEDS_CATALOG = new Set(['tracks', 'journey', 'content', 'assessment', 'levels', 'handbook', 'impact']);
-const TAB_KEYS = new Set(TABS.map(([k]) => k));
-const TAB_LABEL = Object.fromEntries(TABS);
+const TAB_KEYS = new Set([...TABS, ...EXTRA_TABS].map(([k]) => k));
+const TAB_LABEL = Object.fromEntries([...TABS, ...EXTRA_TABS]);
 // عنوان الترويسة والمستند للقسم: اسمه في الأقسام نفسه، و«تطبيق القادة» لقسم غير معروف
 export const sectionTitle = (tab) => TAB_LABEL[tab] || 'تطبيق القادة';
 // التبويب والمعرّف من عنوان الصفحة: #/leaders/participants/<id> · orgs/<id> · tracks/<key> · capstones/<id>
@@ -179,6 +180,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   else if (tab === 'hall') body = <HallScreen canWrite={canWrite} />;
   else if (tab === 'capstones') body = <Capstones canWrite={canWrite} capId={capId} onOpen={(id, query = '') => { navigate({ ctx: 'leaders', tab: 'capstones', id, query }); window.scrollTo({ top: 0 }); }} onPerson={openPerson} />;
   else if (tab === 'lab') body = <Lab canWrite={canWrite} />;
+  else if (tab === 'progress') body = <ProgressTable canWrite={canWrite} onPerson={openPerson} />;
   else if (tab === 'assessment') body = <Assessment {...meth} />;
   else if (tab === 'levels') body = <Levels key={catalog.placement_model?.[0]?.updated_at || 'm'} {...meth} />;
   else body = <Orgs data={orgData} reload={loadOrgs} canWrite={canWrite} orgId={orgId} onOpen={(id) => (id ? openOrg(id) : at('orgs'))} onPerson={openPerson} />;
