@@ -13,9 +13,10 @@ import { route, SLACK_DOWN_MS, SLACK_DOWN_SUBJECT, slackStateOf } from '../_shar
 import { notifySettings } from '../_shared/notify-settings.ts';
 import { passOk, reserveAttempt, signPass } from './guards.js';
 import { POLICY_DIGEST } from './policy-digest.js';
-import { CARD_MAIL_AR, doerAr, doerKind, isAdvisorKind, MAIL_CATEGORIES, mailAudience, POLICY_MATERIAL_VERSION, STAFF_MESSAGES_TEXT } from './labels.js';
+import { BLOCKING_MAIL_AR, CARD_MAIL_AR, doerAr, doerKind, isAdvisorKind, MAIL_CATEGORIES, mailAudience, POLICY_MATERIAL_VERSION, STAFF_MESSAGES_TEXT } from './labels.js';
 import { mailPlan, prefsUrl, unsubHeaders, unsubToken, unsubUrl, verifyUnsubToken, withPrefsFooter } from './mail-prefs.js';
 import { shouldHold } from './decision-queue.js';
+import { BLOCKING_MAILED_ACTION, blockingKey, isBlockingRef, threadHeaders, withinWindow } from './blocking-mail.js';
 import { mailTypeOf } from './mail-catalog.js';
 import { excerptOf, plainText, MAIL_REPLY_TO } from '../_shared/mail.ts';
 import { WORKSHOP_NO_HALL_NOTE } from './features.js';
@@ -376,6 +377,18 @@ async function notifyStaff({ subject, html, category, ref = null, recipient = nu
   // طابور القرار (decision-queue.js): عنصر «ينتظرك» لخبير فُعّل له الطابور وتفضيله غير «فوري لكل عنصر» يُكتب في صندوقه
   // كما هو ويُمسك بريده الفوري (mail_held_at)، فيخرج في بريد مجمّع بالعدد (decision-queue.ts decisionSweep)
   const hold = decided.send && audience === 'expert' && !!actionUntil && await holdForQueue(recipient.id, ref, pref.data?.delivery);
+  // البريد الفوري للحابس وحده (blocking-mail.js): بريد واحد لكل بند وخبير في النافذة، وما سُلّم ثانيةً داخلها يُحدّث إشعاره بلا بريد
+  let thread: Record<string, string> | undefined;
+  let mailed: string | null = null;
+  if (decided.send && !hold && audience === 'expert' && !!actionUntil && !!ref && isBlockingRef(ref)) {
+    const last = await lastBlockingMail(ref, recipient.id);
+    if (last.ok && withinWindow(last.at)) {
+      await coalesceBlockingNote({ col, id: recipient.id, ref, category, subject, html, about, actionUntil });
+      return { send: false, coalesced: true, html, headers: undefined };
+    }
+    thread = threadHeaders(ref, recipient.id, { first: !last.ever, domain: mailDomain() });
+    mailed = blockingKey(ref, recipient.id);
+  }
   const row: Record<string, unknown> = {
     [col]: recipient.id, category, title: String(subject || '').slice(0, 300), excerpt: excerptOf(plainText(html)), ref, emailed: hold ? false : decided.send,
     ...(about ? { about_participant_id: about } : {}), ...(actionUntil ? { action_until: actionUntil } : {}),
@@ -388,9 +401,40 @@ async function notifyStaff({ subject, html, category, ref = null, recipient = nu
     console.error(`participant_notifications insert (${hold && i === 0 ? 'held' : 'staff'}):`, note.error);
   }
   if (!decided.send) return { send: false, html, headers: undefined };
-  if (!decided.headers) return passThrough(html);
+  if (!decided.headers) return { ...passThrough(html), ...(thread ? { headers: thread, mailed } : {}) };
   const token = await unsubToken(CONFIG.pepper, recipient.id, category, audience);
-  return { send: true, html: withPrefsFooter(html, prefsUrl(CONFIG.appUrl, category, audience), audience === 'coordinator' ? STAFF_MESSAGES_TEXT.coordinator.mailFooter : undefined), headers: unsubHeaders(unsubUrl(CONFIG.url, token), MAIL_REPLY_TO) };
+  return { send: true, html: withPrefsFooter(html, prefsUrl(CONFIG.appUrl, category, audience), audience === 'coordinator' ? STAFF_MESSAGES_TEXT.coordinator.mailFooter : undefined), headers: { ...unsubHeaders(unsubUrl(CONFIG.url, token), MAIL_REPLY_TO), ...(thread || {}) }, mailed };
+}
+
+// نطاق معرّف السلسلة من عنوان المرسل (CONFIG.mailFrom)، وبلاه نطاق البرنامج
+const mailDomain = () => (String(CONFIG.mailFrom || '').match(/@([A-Za-z0-9.-]+)/)?.[1] || 'milestone-impact.org');
+// آخر بريد فوري لهذا البند والخبير من سطر التدقيق. ever: أُرسل له قبل الآن قط (فالرسالة ترد على الأولى).
+// تعذّر القراءة: ok=false فيمضي البريد كما كان، فعنصر يحبس مشاركًا لا يُسكت بتخمين
+async function lastBlockingMail(ref: string, expertId: string): Promise<{ ok: boolean; at: string | null; ever: boolean }> {
+  try {
+    const { data, error } = await db.from('audit_log').select('created_at').eq('action', BLOCKING_MAILED_ACTION).eq('entity_id', blockingKey(ref, expertId)).order('created_at', { ascending: false }).limit(1);
+    if (error) return { ok: false, at: null, ever: false };
+    const at = (data as any[])?.[0]?.created_at || null;
+    return { ok: true, at, ever: !!at };
+  } catch { return { ok: false, at: null, ever: false }; }
+}
+// إعادة تسليم داخل النافذة: إشعار البند المفتوح نفسه يأخذ وقت الإعادة وسطر «أعاد التسليم» ويعود غير مقروء، وإن أُغلق
+// (طُلب تعديل) يُكتب إشعار جديد بلا بريد. لا يُخزَّن شيء غير ما يُخزَّن لكل إشعار
+async function coalesceBlockingNote({ col, id, ref, category, subject, html, about, actionUntil }: { col: string; id: string; ref: string; category: string; subject: string; html: string; about: string | null; actionUntil: string }) {
+  const now = new Date().toISOString();
+  const value = { title: String(subject || '').slice(0, 300), excerpt: excerptOf(`${BLOCKING_MAIL_AR.resubmitted} ${plainText(html)}`), action_until: actionUntil, created_at: now, read_at: null };
+  try {
+    const open = await db.from('participant_notifications').select('id').eq(col, id).eq('ref', ref).is('resolved_at', null).order('created_at', { ascending: false }).limit(1);
+    const hit = !open.error && (open.data as any[])?.[0];
+    const r = hit ? await db.from('participant_notifications').update(value).eq('id', hit.id)
+      : await db.from('participant_notifications').insert({ [col]: id, category, ref, emailed: false, ...(about ? { about_participant_id: about } : {}), ...value });
+    if (r.error) console.error('participant_notifications coalesce:', ref, r.error.message);
+  } catch (e) { console.error('participant_notifications coalesce:', ref, e); }
+}
+// بعد خروج البريد (أو دخوله الطابور): سطر تدقيق بالمرجع والخبير وحدهما، وتعذّره لا يُفشل البريد
+async function recordBlockingMail(key: string | null | undefined) {
+  if (!key) return;
+  await audit('system', null, BLOCKING_MAILED_ACTION, 'participant_notifications', key, null, null).catch((e) => console.error('blocking mail audit:', e));
 }
 
 // عناصر «ينتظرك» في صندوق الخبير (المرحلة 2ج): ما ينتظر فعلًا منه يحمل action_until (مهلة العرض، أو أسبوع لما لا مهلة له)،
@@ -454,11 +498,12 @@ export async function sendMail(to: string, subject: string, html: string, attach
     return;
   }
   let headers: Record<string, string> | undefined;
+  let mailed: string | null = null;
   if (kind !== 'code' && kind !== 'alert') {
     const prep = await notify({ to, subject, html, category, ref: noteRef ?? ref, recipient, about, actionUntil });
     // كتمها صاحبها: في مركز رسائله وحده. أو أُمسكت لطابور القرار: تخرج في البريد المجمّع ('held' لمن يجمع الإمساك، renotifyOrphans)
     if (!prep.send) return (prep as { held?: boolean }).held ? 'held' : undefined;
-    html = prep.html; headers = prep.headers;
+    html = prep.html; headers = prep.headers; mailed = (prep as { mailed?: string | null }).mailed ?? null;
   }
   if (!CONFIG.resendKey) {
     // يُبلَّغ في سلاك كما تبلغه الدوال الأخرى من sendCounted: سلاك هو الاحتياط حين يتعطل البريد
@@ -471,17 +516,17 @@ export async function sendMail(to: string, subject: string, html: string, attach
   // نوع الرسالة من الفهرس الواحد (mail-catalog.js) لعدّ «رحلة البريد»، أو صريحًا ممن يعرفه (type)
   const mailType = type ?? mailTypeOf({ kind, category, topic, ref, noteRef, subject });
   const r = await sendCounted(db, to, subject, html, { kind, source: 'leaders-api', ref, cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, attachments, purpose, force, ...(headers ? { headers } : {}), mailType, idempotencyKey: mailId, alert: alertOps });
-  if (r.ok) return;
+  if (r.ok) { await recordBlockingMail(mailed); return; }
   if (r.reason === 'mail_cap' || r.reason === 'mail_share') {
     // الجماعي والإشعار لا يضيعان بالسقف: يدخلان صندوق «لم يُرسل» ويخرجان آليًّا حين تتسع الحصة، أو يرسلهما المدير يدويًّا.
     // الرمز لا يُؤجَّل (ينتهي في دقائق). المرفق الصغير (دعوة التقويم) يُحفظ مع رسالته، والكبير لا يُخزَّن
-    if (queue && (kind === 'bulk' || kind === 'notify') && queueableAttachments(attachments) && await enqueueMail(to, subject, html, ref, kind, r.reason, expiresAt, attachments, headers, mailId, mailType)) return 'queued';   // دخلت صندوق «لم يُرسل»: يعدّها من يهمه الفرق (دعوة الورشة)
+    if (queue && (kind === 'bulk' || kind === 'notify') && queueableAttachments(attachments) && await enqueueMail(to, subject, html, ref, kind, r.reason, expiresAt, attachments, headers, mailId, mailType)) { await recordBlockingMail(mailed); return 'queued'; }   // دخلت صندوق «لم يُرسل»: يعدّها من يهمه الفرق (دعوة الورشة)
     throw new Fail('بلغت الرسائل حدها اليومي، وتصل بعد ساعات', 429, 'mail_cap');
   }
   // تعذّر عابر عند المزوّد (انقطاع أو مهلة أو 429 أو 5xx): الإشعار والجماعي لا يضيعان، يدخلان الطابور بسبب mail_failed
   // وتعيدهما المهمة الساعية حتى QUEUE_MAX_ATTEMPTS، ومن بقي منها أكثر من QUEUE_ALERT_HOURS يُنبَّه إليه (stuckQueueAlert).
   // الرفض (403 و422) يبقى خطأً: إعادته لا تغيّر نتيجته
-  if (r.reason === 'mail_failed' && r.transient && queue && (kind === 'bulk' || kind === 'notify') && queueableAttachments(attachments) && await enqueueMail(to, subject, html, ref, kind, 'mail_failed', expiresAt, attachments, headers, mailId, mailType)) return 'queued';
+  if (r.reason === 'mail_failed' && r.transient && queue && (kind === 'bulk' || kind === 'notify') && queueableAttachments(attachments) && await enqueueMail(to, subject, html, ref, kind, 'mail_failed', expiresAt, attachments, headers, mailId, mailType)) { await recordBlockingMail(mailed); return 'queued'; }
   throw new Fail('تعذّر إرسال البريد، حاول بعد قليل', 502, 'mail_failed');
 }
 

@@ -712,6 +712,9 @@ export const XP_COUNTS_AR = Object.freeze({
 });
 // البريد اليومي الواحد للخبير (تصور بريد الخبير وأرقامه، المرحلة 2، 2026-12-13): رأس بأعداد الأقسام الثلاثة من expert-counts،
 // ثم الأقسام بترتيب ثابت. الرأس بصيغة المالك كما هي، وما سواه بتمييز العدد العربي (countAr)
+// سطر إشعار البند الحابس حين يُعاد تسليمه داخل نافذة البريد الفوري (blocking-mail.js، core.ts coalesceBlockingNote)
+export const BLOCKING_MAIL_AR = Object.freeze({ resubmitted: 'أعاد التسليم.' });
+
 export const EXPERT_DAILY_AR = Object.freeze({
   header: (b, k, l) => `يحبس مشاركًا وينتظرك ${b} · للقراءة ${k} · للعلم ${l}`,
   subject: (b) => (b > 0 ? `بريدك اليومي · ${countAr(b, 'بند واحد ينتظرك', 'بندان ينتظرانك', 'بنود تنتظرك', 'بندًا ينتظرك')}` : 'بريدك اليومي'),

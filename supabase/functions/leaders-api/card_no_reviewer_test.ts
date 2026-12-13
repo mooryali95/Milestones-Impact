@@ -163,8 +163,9 @@ Deno.test('بريد المراجع عن البطاقة يتبع إعداد ال�
     assertEquals(html(calls).includes(cardGateMailLineAr('with_document')), true);
     assertEquals(html(calls).includes(cardGateMailLineAr('provisional')), false);
   });
-  // الإشعار الفوري ترك إشعارًا في صندوقه يمنع الإعادة؛ يُفرَّغ ليُختبر بريد الإعادة نفسه
+  // الإشعار الفوري ترك إشعارًا في صندوقه وسطر إرسال في نافذة الحابس (blocking-mail.js) يمنعان الإعادة؛ يُفرَّغان ليُختبر بريد الإعادة نفسه
   t2.participant_notifications.length = 0;
+  t2.audit_log.splice(0, t2.audit_log.length, ...t2.audit_log.filter((x) => x.action !== 'expert.blocking-mailed'));
   await env('', async (calls) => {
     assertEquals((await G.renotifyGateOrphans({ cohortId: C })).sent, 1);
     assertEquals(html(calls).includes(cardGateMailLineAr('with_document')), true);
