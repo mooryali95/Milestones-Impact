@@ -187,7 +187,7 @@ export const COVER_CSS = `
 .bk-cover h1 { font-weight: 200; font-size: 11cqi; line-height: 1.2; margin: 0; color: #fff; }
 .bk-cover .bk-rule { display: flex; align-items: center; gap: 2.4cqi; width: 46%; margin: 5cqi auto; }
 .bk-cover .bk-rule i { flex: 1; height: 1px; background: ${C.goldLight}; opacity: .6; }
-.bk-cover .bk-rule b { width: 1.6cqi; height: 1.6cqi; background: ${C.goldLight}; transform: rotate(45deg); }
+.bk-cover .bk-rule b { width: 2.26cqi; height: 2.26cqi; background: ${C.goldLight}; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .bk-cover .bk-sub { font: 300 2.7cqi "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .28em; text-transform: uppercase; color: rgba(247,248,246,.88); margin: 0; direction: ltr; }
 .bk-cover .bk-sub i { font-style: normal; color: ${C.goldLight}; font-size: 1.6cqi; margin: 0 1.6cqi; vertical-align: middle; }
 .bk-cover .bk-code { display: inline-block; margin-top: 5cqi; padding: 1cqi 3cqi; border: 1px solid rgba(217,168,90,.6); font: 300 2.6cqi "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .3em; color: ${C.goldLight}; direction: ltr; }
@@ -383,7 +383,7 @@ ${COVER_CSS}
 @media screen { .full { width: auto; height: auto; aspect-ratio: 210/297; margin: -16mm -18mm 16mm; } }
 .full .bk-cover { height: 100%; aspect-ratio: auto; }
 .roman { font: 200 22pt "Noto Sans", serif; color: ${C.gold}; }
-.rule { display: flex; align-items: center; gap: 3mm; width: 60mm; margin: 5mm auto; } .rule i { flex: 1; height: 1px; background: ${C.gold}; opacity: .55; } .rule b { width: 2.2mm; height: 2.2mm; background: ${C.gold}; transform: rotate(45deg); }
+.rule { display: flex; align-items: center; gap: 3mm; width: 60mm; margin: 5mm auto; } .rule i { flex: 1; height: 1px; background: ${C.gold}; opacity: .55; } .rule b { width: 3.11mm; height: 3.11mm; background: ${C.gold}; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 h1, h2, h3, h4 { font-weight: 200; margin: 0; }
 /* صفحة العنوان والقراءة */
 .title-pg { break-after: page; min-height: 240mm; display: grid; align-content: center; text-align: center; }
@@ -423,7 +423,7 @@ h1, h2, h3, h4 { font-weight: 200; margin: 0; }
 .inside { background: ${C.mist}; border-right: 0.6mm solid ${C.gold}; padding: 3.5mm 5mm; margin-bottom: 6mm; }
 .inside b { font-weight: 400; font-size: 9pt; color: ${C.gold}; } .inside ol { list-style: none; margin: 1mm 0 0; padding: 0; font-size: 10pt; color: ${C.graphite}; line-height: 1.8; }
 .txt h3 { font-weight: 400; font-size: 13.5pt; margin: 7mm 0 2mm; break-after: avoid; }
-.txt h3::before { content: ''; display: inline-block; width: 2mm; height: 2mm; background: ${C.gold}; transform: rotate(45deg); margin-left: 2.5mm; vertical-align: middle; }
+.txt h3::before { content: ''; display: inline-block; width: 2.83mm; height: 2.83mm; background: ${C.gold}; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); margin-left: 2.5mm; vertical-align: middle; }
 .txt h4 { font-weight: 400; font-size: 10.4pt; margin: 4mm 0 1mm; color: ${C.slate}; break-after: avoid; }
 .txt p { margin: 0 0 3mm; color: ${C.graphite}; text-align: start; orphans: 3; widows: 3; }
 .txt b, .card p b, .key b { font-weight: 400; color: ${C.graphite}; }
@@ -442,7 +442,7 @@ h1, h2, h3, h4 { font-weight: 200; margin: 0; }
 .steps p { margin: .6mm 0 0; color: ${C.graphite}; font-size: 10.6pt; line-height: 1.85; text-align: start; }
 .steps.sm .dot { width: 6mm; height: 6mm; line-height: 6mm; font-size: 7.5pt; } .steps.sm::before { right: 3mm; } .steps.sm p { font-size: 9pt; }
 .bul { margin: 2mm 0 4mm; padding: 0; list-style: none; } .bul li { position: relative; padding-right: 5mm; color: ${C.graphite}; margin-bottom: 1.4mm; }
-.bul li::before { content: ''; position: absolute; right: 0; top: 2.6mm; width: 1.6mm; height: 1.6mm; background: ${C.gold}; transform: rotate(45deg); }
+.bul li::before { content: ''; position: absolute; right: 0; top: 2.6mm; width: 2.26mm; height: 2.26mm; background: ${C.gold}; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 /* صورة الباب: شريط افتتاحي داكن خلف رقم الباب وعنوانه */
 .ch.has-img { position: relative; }
 .ch-band { height: 64mm; margin-bottom: -30mm; background: ${C.graphite} var(--chimg) center / cover; position: relative; }
@@ -521,7 +521,7 @@ h1, h2, h3, h4 { font-weight: 200; margin: 0; }
 .bk-back::before { content: ''; position: absolute; inset: 4.5%; border: 1px solid rgba(217,168,90,.45); pointer-events: none; }
 .bk-back-in { align-self: center; padding: 0 30mm; }
 .bk-back .bk-logo svg { width: 46mm; height: auto; display: block; margin: 0 auto; }
-.bk-back .bk-rule { display: flex; align-items: center; gap: 3mm; width: 50mm; margin: 9mm auto; } .bk-back .bk-rule i { flex: 1; height: 1px; background: ${C.goldLight}; opacity: .6; } .bk-back .bk-rule b { width: 2mm; height: 2mm; background: ${C.goldLight}; transform: rotate(45deg); }
+.bk-back .bk-rule { display: flex; align-items: center; gap: 3mm; width: 50mm; margin: 9mm auto; } .bk-back .bk-rule i { flex: 1; height: 1px; background: ${C.goldLight}; opacity: .6; } .bk-back .bk-rule b { width: 2.83mm; height: 2.83mm; background: ${C.goldLight}; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .bk-back-t { font-size: 15pt; font-weight: 200; margin: 0; color: #fff; } .bk-back-t bdi { font-family: "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .14em; font-size: 10pt; color: ${C.goldLight}; }
 .bk-back-p { margin: 3mm 0 0; color: ${C.goldLight}; font-size: 10pt; }
 .bk-back-m { margin: 8mm 0 0; font-size: 9pt; line-height: 2; color: rgba(247,248,246,.78); } .bk-back-m bdi { font-family: "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .08em; }
@@ -533,7 +533,7 @@ h1, h2, h3, h4 { font-weight: 200; margin: 0; }
 .pt-eyebrow { color: ${C.gold}; font-size: 8.5pt; letter-spacing: .14em; margin: 0 0 1mm; }
 .pt-lead { font-size: 12pt; line-height: 2.1; color: ${C.graphite}; margin: 6mm 0 2mm; }
 .pt-h { font-weight: 400; font-size: 13pt; margin: 8mm 0 3mm; }
-.pt-h::before { content: ''; display: inline-block; width: 2mm; height: 2mm; background: ${C.gold}; transform: rotate(45deg); margin-left: 2.5mm; vertical-align: middle; }
+.pt-h::before { content: ''; display: inline-block; width: 2.83mm; height: 2.83mm; background: ${C.gold}; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); margin-left: 2.5mm; vertical-align: middle; }
 .pt-note { color: ${C.slate}; font-size: 10pt; margin: 0 0 3mm; }
 .legend.tiers { grid-template-columns: 1fr 1fr; } .legend.tiers b { font-size: 9.6pt; }
 .pt-chain .node.on { background: ${C.gold}; } .pt-chain .node.on b, .pt-chain .node.on span, .pt-chain .node.on p { color: ${C.graphite}; }

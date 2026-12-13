@@ -133,7 +133,9 @@ body { font-family: "Noto Kufi Arabic", "Noto Sans", "Noto Kufi Arabic", sans-se
 .lattice { position: absolute; inset: 12mm; opacity: .5;
   background-image: url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22'><path d='M0 11 11 0 22 11 11 22Z' fill='none' stroke='${C.graphite}' stroke-width='.35' opacity='.07'/></svg>`)}"); }
 .content { position: absolute; inset: 18mm 24mm 23mm; display: grid; grid-template-rows: auto 1fr auto; text-align: center; }
-.brands { display: flex; align-items: center; justify-content: center; gap: 8mm; direction: ltr; height: 22mm; }
+/* ثلاثة مواضع ثابتة (ملاحظة المالك 2026-12-13): القادة أقصى اليمين، وMilestone أقصى اليسار، والجهة في المنتصف بمحاذاة صحيحة */
+.brands { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8mm; direction: ltr; height: 22mm; }
+.brands > .mi { justify-self: start; } .brands > .ld { justify-self: end; } .brands > .mid { justify-self: center; display: grid; justify-items: center; }
 .brands .mi svg { height: 15mm; width: auto; display: block; }
 /* رمز القادة أولًا في القراءة العربية (أقصى اليمين)، وMilestone الشعار الأم بعده (قرار المالك 2026-12-13) */
 .brands .ld svg { height: 17mm; width: auto; display: block; }
@@ -149,7 +151,7 @@ body { font-family: "Noto Kufi Arabic", "Noto Sans", "Noto Kufi Arabic", sans-se
 .kind { font-weight: 400; font-size: 28pt; line-height: 1.2; margin: 0; }
 .rule { display: flex; align-items: center; justify-content: center; gap: 3mm; margin: 3mm auto 4mm; width: 120mm; }
 .rule i { flex: 1; height: 1px; background: ${C.gold}; opacity: .55; }
-.rule b { width: 2.4mm; height: 2.4mm; background: ${C.gold}; transform: rotate(45deg); }
+.rule b { width: 3.39mm; height: 3.39mm; background: ${C.gold}; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .lead { font-size: 12pt; color: ${C.slate}; margin: 0; }
 .name { font-weight: 500; font-size: 40pt; line-height: 1.3; margin: 1mm auto 0; max-width: 249mm; text-wrap: balance; color: ${C.graphite}; }
 .name-en { font: 400 11pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .24em; text-transform: uppercase; color: ${C.slate}; margin: 0 0 4mm; direction: ltr; }
@@ -191,8 +193,8 @@ ${opts.print ? '' : `<div class="toolbar"><button class="pri" data-act="pdf">ت�
   <div class="content">
     <header class="brands">
       <div class="mi">${LOGO}</div>
-      ${co ? `<i class="sep"></i>${orgLogoHtml(c.org.logo, { escape: esc, alt: c.org.name, after: `<small>بالشراكة مع ${esc(c.org.name)}</small>` })}` : ''}
-      <i class="sep"></i><div class="ld" aria-label="إدارة المشروعات للقادة">${LEADERS}</div>
+      <div class="mid">${co ? orgLogoHtml(c.org.logo, { escape: esc, alt: c.org.name, after: `<small>بالشراكة مع ${esc(c.org.name)}</small>` }) : ''}</div>
+      <div class="ld" aria-label="إدارة المشروعات للقادة">${LEADERS}</div>
     </header>
     <section class="main">
       <p class="kind-en">${kindEn}</p>

@@ -46,7 +46,8 @@ body { font-weight: 400; }
 .in-sec > .in-keep { display: none; }
 .in-sec > .in-open { margin-top: 0; padding-top: 6mm; }
 .in-sec > .in-open .n { font-size: ${TS.doorNo}pt; }
-.in-dmd { display: inline-block; width: .42em; height: .42em; background: currentColor; transform: rotate(45deg); vertical-align: .18em; }
+/* الماسة بقص مضلع لا بتدوير مربع: حدودها هي شكلها، فلا تفيض عن صندوقها فتُقص عند حافة الصفحة (ملاحظة المالك 2026-12-13) */
+.in-dmd { display: inline-block; width: .6em; height: .6em; background: currentColor; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); vertical-align: .08em; }
 .in-sec > .in-open h2 { font-size: ${TS.door}pt; font-weight: 700; }
 .in-open { display: grid; grid-template-columns: 20mm 1fr; align-items: end; gap: 4mm; padding-bottom: 4mm; margin: 0 0 6mm; border-top: 0.6mm solid #0B272F; padding-top: 5mm; border-bottom: 1px solid var(--acc); break-after: avoid; break-inside: avoid; }
 .in-open + * { break-before: avoid; }
