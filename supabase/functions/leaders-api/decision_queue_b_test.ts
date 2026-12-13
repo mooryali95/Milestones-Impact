@@ -63,8 +63,9 @@ async function withMail<T>(fn: (mails: any[]) => Promise<T>) {
   }) as typeof fetch;
   try { return await fn(mails); } finally { globalThis.fetch = real; }
 }
-const saved = { alertEmail: CONFIG.alertEmail, resendKey: CONFIG.resendKey, mailDailyCap: CONFIG.mailDailyCap };
-const setEnv = () => Object.assign(CONFIG, { alertEmail: 'team@program.sa', resendKey: 're_test', mailDailyCap: 100 });
+const saved = { alertEmail: CONFIG.alertEmail, resendKey: CONFIG.resendKey, mailDailyCap: CONFIG.mailDailyCap, expertDaily: CONFIG.expertDaily };
+// ملخص النماذج القديم بمساره (البريد اليومي الواحد مطفأ، LEADERS_EXPERT_DAILY=0): تفضيل الطابور فيه كما كان
+const setEnv = () => Object.assign(CONFIG, { alertEmail: 'team@program.sa', resendKey: 're_test', mailDailyCap: 100, expertDaily: false });
 const resetEnv = () => Object.assign(CONFIG, saved);
 
 const XA = '00000000-0000-4000-8000-000000960050';

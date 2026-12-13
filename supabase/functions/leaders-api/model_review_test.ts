@@ -1,8 +1,8 @@
 // «بوابتان، والباقي ملاحظات» (قرار المالك 2026-11-23): التسليم يُحتسب فورًا، والإعادة لا تحبس الرحلة، والملخص اليومي
 // لكل مستشار بمشاركيه ولفريق البرنامج بمن لا مستشار له، وبطاقة المبادرة وحدها فورية، و«قرأتها كلها» لا تمس البطاقة.
 // قاعدة في الذاكرة وشبكة محاكاة، فلا يخرج طلب حقيقي.
-import { placeOrgMembers } from './_fake_db.ts';
 import './_test_env.ts';
+import { placeOrgMembers } from './_fake_db.ts';
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
 const { CONFIG, db } = await import('./core.ts');
 const MD = await import('./model-digest.ts');
@@ -61,8 +61,9 @@ async function withMail<T>(fn: (mails: any[]) => Promise<T>) {
   }) as typeof fetch;
   try { return await fn(mails); } finally { globalThis.fetch = real; }
 }
-const saved = { alertEmail: CONFIG.alertEmail, resendKey: CONFIG.resendKey };
-const setEnv = () => Object.assign(CONFIG, { alertEmail: 'team@program.sa', resendKey: 're_test' });
+const saved = { alertEmail: CONFIG.alertEmail, resendKey: CONFIG.resendKey, expertDaily: CONFIG.expertDaily };
+// ملخص النماذج القديم بمساره كما كان (البريد اليومي الواحد مطفأ، LEADERS_EXPERT_DAILY=0)؛ ومفعّلًا في الاختبار التالي له
+const setEnv = (expertDaily = false) => Object.assign(CONFIG, { alertEmail: 'team@program.sa', resendKey: 're_test', expertDaily });
 const resetEnv = () => Object.assign(CONFIG, saved);
 
 // عالم صغير: مشارك له مستشار (p1 في الدفعة cA)، ومشارك بلا مستشار (p2 في cB)، وحساب عرض
@@ -141,6 +142,20 @@ Deno.test('الملخص اليومي: لا شيء قبل 8:00، ثم بريد ل
       MD.resetModelDigest();
       assertEquals(await MD.modelDigest(at(9)), { due: false });
       assertEquals(mails.length, 2);
+    });
+  } finally { restore(); resetEnv(); MD.resetModelDigest(); }
+});
+
+Deno.test('البريد اليومي الواحد مفعّل: ملخص النماذج لفريق البرنامج وحده، ومجموعة المستشار لا تُرسل ولا تُعلَّم (يأخذها expertDaily)', async () => {
+  setEnv(true); MD.resetModelDigest();
+  const tables = world();
+  const restore = install(tables);
+  try {
+    await withMail(async (mails) => {
+      const r = await MD.modelDigest(at(8));
+      assertEquals(r.sent, 1);
+      assertEquals(mails.map((m) => m.to).flat(), ['team@program.sa']);
+      assertEquals(tables.model_submissions.filter((s) => s.digested_at).map((s) => s.id), ['s3']);
     });
   } finally { restore(); resetEnv(); MD.resetModelDigest(); }
 });
