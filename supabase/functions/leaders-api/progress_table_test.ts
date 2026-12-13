@@ -140,3 +140,31 @@ Deno.test('الدفعة مطلوبة وموجودة، والاستعلام با�
   assertEquals(P.needsDerived({ ready: '1' }), true);
   assertEquals(P.needsDerived({ card: 'approved' }), false);
 });
+
+// الفحوص المفتوحة لعضو واحد (admin.progress-readiness): تُحسب عند الطلب من readinessChecksFor (build وsubmitTasks)، بقاعدة الجدول
+Deno.test('خلية الجاهزية: المشارك مطلوب وموجود، ومسار غير معتمد يرد سبب build نفسه، والفعل قراءة مسجلة كالجدول', async () => {
+  const { tables } = world(3);
+  await assertRejects(() => PT.adminProgressReadiness(ADMIN, {}), Error, 'حدد المشارك');
+  await assertRejects(() => PT.adminProgressReadiness(ADMIN, { participant_id: U(1) }), Error, 'المشارك غير موجود');
+  // بلا تسكين معتمد: build يمنع بسببه، فالفعل يمر بالبناء نفسه لا بحساب ثانٍ
+  await assertRejects(() => PT.adminProgressReadiness(VIEWER, { participant_id: U(881001) }), Error, 'بعد اعتماد مسارك');
+  assertEquals(tables.audit_log.length, 0);
+  const { LEADERS_ADMIN_LOGGED_READS, isReadAction } = await import('../_shared/action-kinds.js');
+  assert(LEADERS_ADMIN_LOGGED_READS.has('admin.progress-readiness'));
+  assertEquals(isReadAction('leaders-api', 'admin.progress-readiness'), isReadAction('leaders-api', 'admin.progress-table'));
+  const src = await Deno.readTextFile(new URL('./index.ts', import.meta.url));
+  assert(src.includes("'admin.progress-readiness': PT.adminProgressReadiness"));
+});
+
+Deno.test('خلية الجاهزية: الرد قائمتا submitTasks نفسها (ما يمنع وما لم يُعالج) والجاهزية وحدها', async () => {
+  const { tables } = world(3);
+  const id = U(881002);
+  tables.placements.push(...['strategic', 'execution', 'human'].map((dimension) => ({ participant_id: id, dimension, level: 'beginner', approved_at: '2025-01-03T00:00:00Z' })));
+  const r: any = await PT.adminProgressReadiness(ADMIN, { participant_id: id });
+  assertEquals(r.success, true);
+  assertEquals(r.participant_id, id);
+  assert(Array.isArray(r.required) && Array.isArray(r.improve));
+  assert(r.required.every((x: Row) => x.key && x.title && 'detail' in x));
+  assertEquals(typeof r.ready_min, 'number');
+  assertEquals(tables.audit_log.length, 0);
+});

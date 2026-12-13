@@ -878,6 +878,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.cohort-visit': (a, b) => CV.adminCohortVisit(a, b),
   // جدول التقدم الموحد (تصور جدول التقدم، المرحلة 1): قراءة لكل حساب إدارة كـ admin.cohort-journey، والتنزيل بالنقطة نفسها
   'admin.progress-table': PT.adminProgressTable,
+  'admin.progress-readiness': PT.adminProgressReadiness,
   'admin.book-preview': (_a, b) => A.bookPreview(b),
   'admin.submissions': (_a, b) => A.submissions(b),
   'admin.submission': (_a, b) => A.submission(b),

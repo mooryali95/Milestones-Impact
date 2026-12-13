@@ -14,6 +14,38 @@ import { ExportDialog } from '../ExportButton.jsx';
 import { filterFields, PRESETS, progressCols, requestOf, screenCols, URL_KEYS } from '../progress-table.js';
 import { PROGRESS_TABLE_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
 
+// خلية الجاهزية لغير الجاهزة: زر يفتح الفحوص المفتوحة لهذا العضو وحده، تُحسب عند الطلب (admin.progress-readiness) وتُحفظ
+// في الخلية ما بقيت الصفحة. السبب يبقى سطرًا واحدًا في عموده، والتفصيل هنا
+export function ReadyChecks({ row, label }) {
+  const [open, setOpen] = useState(false);
+  const [got, setGot] = useState(null);
+  const id = `pt-checks-${row.participant_id}`;
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    if (next && (!got || (!got.loading && !got.success))) {
+      setGot({ loading: true });
+      L('admin.progress-readiness', { participant_id: row.participant_id }).then((r) => setGot(r || { success: false }), () => setGot({ success: false }));
+    }
+  };
+  const list = (title, items, tid) => !!items?.length && (
+    <div data-testid={tid}><b className="small">{title}</b><ul className="small">{items.map((x) => <li key={x.key}>{x.title}{x.detail ? ` (${x.detail})` : ''}</li>)}</ul></div>
+  );
+  return (
+    <div className="pt-ready">
+      <button type="button" className="la-link" aria-expanded={open} aria-controls={id} onClick={toggle} data-testid="pt-ready-toggle">{label}</button>
+      {open && (
+        <div id={id} role="region" aria-label={T.checks.open(row.name || '')} aria-busy={!!got?.loading} data-testid="pt-checks">
+          {!got || got.loading ? <span className="la-muted small">{T.checks.loading}</span>
+            : !got.success ? <p className="la-err small" role="alert">{got.message || T.checks.none}</p>
+            : !got.required?.length && !got.improve?.length ? <span className="la-muted small">{T.checks.none}</span>
+            : <>{list(T.checks.required, got.required, 'pt-checks-required')}{list(T.checks.improve, got.improve, 'pt-checks-improve')}</>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ProgressTable({ canWrite = false, onPerson }) {
   const { toast } = useUI();
   const [state, setState] = useState(() => decodeState(readQuery(), URL_KEYS));
@@ -98,6 +130,7 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
                     const v = c.get(r);
                     return <td key={c.key} data-label={c.label}>{c.key === 'name' && onPerson
                       ? <button type="button" className="la-link" onClick={() => onPerson(r.participant_id)}>{v}</button>
+                      : c.key === 'ready' && r.ready === false ? <ReadyChecks row={r} label={String(v)} />
                       : v == null || v === '' ? <span className="la-muted">·</span> : String(v)}</td>;
                   })}
                 </tr>
