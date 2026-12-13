@@ -2194,7 +2194,8 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 
 /* ── جدول التقدم الموحد: تصميم الجدول (اعتمده المالك 2026-12-13، ProgressTable.jsx) ──
    صف بسطر واحد، ورأس ثابت، والاسم ثابت عند التمرير الأفقي داخل حاويته فلا تتمرر الصفحة جانبيًا. الهاتف بلا علم: la-cards كما كانت */
-.pt-progress { --rd-1: 2px; --rd-fs-s: .78rem; --rd-fs-s2: .8rem; --rd-fs-m: .84rem; --rd-fs-xl2: 1.25rem; --rd-s1: 4px; --rd-s1h: 6px; --rd-s2: 8px; --rd-s2h: 10px; --rd-s3: 12px; }
+/* شريط التقدم في الخلية: أسمك ليُقرأ وما زال بسطر واحد، ومقاساه رمزان للجدول وحده */
+.pt-progress { --prg-bar-w: 64px; --prg-bar-h: 8px; --rd-1: 2px; --rd-fs-s: .78rem; --rd-fs-s2: .8rem; --rd-fs-m: .84rem; --rd-fs-xl2: 1.25rem; --rd-s1: 4px; --rd-s1h: 6px; --rd-s2: 8px; --rd-s2h: 10px; --rd-s3: 12px; }
 .prg-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--rd-s2); margin: var(--rd-s2h) 0 var(--rd-s3); }
 .prg-stat { display: grid; justify-items: start; gap: var(--rd-1); padding: var(--rd-s2) var(--rd-s3); border: 1px solid var(--line-strong); border-radius: var(--rd-s2h); background: var(--brand-white); color: var(--ink-mid); font: inherit; font-size: var(--rd-fs-s); text-align: start; cursor: pointer; min-block-size: 44px; }
 .prg-stat b { font-size: var(--rd-fs-xl2); line-height: 1.2; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -2217,8 +2218,8 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .prg-late i { inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--st-bad-fill); flex: none; }
 .prg-num { display: inline-flex; align-items: center; gap: var(--rd-s2); font-variant-numeric: tabular-nums; }
 .prg-val { min-inline-size: 3.2em; }
-.prg-bar { display: inline-block; inline-size: 48px; block-size: 4px; border-radius: var(--rd-1); background: var(--line-strong); overflow: hidden; }
-.prg-bar i { display: block; block-size: 100%; background: var(--petrol-soft-fill); }
+.prg-bar { display: inline-block; inline-size: var(--prg-bar-w); block-size: var(--prg-bar-h); border-radius: calc(var(--prg-bar-h) / 2); background: var(--line-strong); overflow: hidden; }
+.prg-bar i { display: block; block-size: 100%; border-radius: inherit; background: var(--petrol-soft-fill); }
 @media (min-width: 641px) {
   .prg-scroll { overflow: auto; max-block-size: calc(100vh - 220px); min-block-size: 280px; border: 1px solid var(--line); border-radius: var(--rd-s2h); background: var(--off-white); }
   .prg-table { inline-size: max-content; min-inline-size: 100%; border-collapse: separate; border-spacing: 0; }

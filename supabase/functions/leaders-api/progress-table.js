@@ -54,6 +54,9 @@ const idle = (r, now) => inside(r) && (!r.last_active_at || now - Date.parse(r.l
 
 // العروض الجاهزة. derived: تحتاج الجاهزية أو الاكتمال، فتُحسب للدفعة كلها على الخادم قبل الصفحات (الخيار أ في التصور)
 export const PROGRESS_PRESETS = Object.freeze([
+  // بطاقة معتمدة ووثيقة معتمدة: شرطا تصفية عمودي البطاقة والوثيقة نفساهما (PROGRESS_FILTERS)، فلا يختلف العدد عن التصفية
+  { key: 'card_ok', derived: false, test: (r) => PROGRESS_FILTERS.card.test('approved', r) },
+  { key: 'doc_ok', derived: false, test: (r) => PROGRESS_FILTERS.doc.test('approved', r) },
   { key: 'card_ok_doc_not', derived: false, test: (r) => r.card_state === 'approved' && r.doc_status !== 'approved' },
   { key: 'late', derived: false, test: (r) => r.state === 'late' },
   { key: 'ready_unsent', derived: true, test: (r) => r.ready === true },

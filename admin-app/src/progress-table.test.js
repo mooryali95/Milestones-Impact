@@ -1,6 +1,7 @@
 // جدول التقدم الموحد (تصور جدول التقدم، المرحلة 1): العروض الجاهزة والتصفيات الحرة على نموذج الصف، والجاهزية وسببها من مصدريهما،
 // وأعمدة التنزيل هي أعمدة الشاشة ومعها التواصل وحده، ووسوم الحالات من مصادرها (قائمة الدفعة والبطاقة)، ولا شرطات في النصوص
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { progressCols, PRESETS, readyAr, requestOf, screenCols, filterFields } from './progress-table.js';
 import { rosterExportCols, STATE_AR } from './cohort-roster.js';
 import { cleanQuery, matcher, needsDerived, presetCounts, PROGRESS_IDLE_DAYS, PROGRESS_PRESETS, progressRow, sortProgress, withDerived } from '../../supabase/functions/leaders-api/progress-table.js';
@@ -56,7 +57,9 @@ describe('العروض الجاهزة والتصفيات', () => {
     expect(ids({ preset: 'complete_waiting' })).toEqual(['full']);
     // الخارج والمتم لا يُعدّان بلا نشاط
     expect(ids({ preset: 'idle' })).toEqual(['idle', 'never']);
-    expect(PRESETS.map((p) => p.key)).toEqual(['card_ok_doc_not', 'late', 'ready_unsent', 'complete_waiting', 'idle']);
+    expect(PRESETS.map((p) => p.key)).toEqual(['card_ok', 'doc_ok', 'card_ok_doc_not', 'late', 'ready_unsent', 'complete_waiting', 'idle']);
+    expect(ids({ preset: 'card_ok' })).toEqual(['cardok', 'ready', 'full', 'part', 'appr']);
+    expect(ids({ preset: 'doc_ok' })).toEqual(['appr']);
     expect(PROGRESS_TABLE_AR.presets.idle).toContain(String(PROGRESS_IDLE_DAYS));
   });
   it('التصفيات الحرة يجمعها «و»، والمشتق منها يُعلَم به الخادم', () => {
@@ -66,6 +69,10 @@ describe('العروض الجاهزة والتصفيات', () => {
     expect(needsDerived({ preset: 'late', card: 'approved' })).toBe(false);
     expect(presetCounts(rows, false, NOW).ready_unsent).toBe(null);
     expect(presetCounts(rows, true, NOW).ready_unsent).toBe(1);
+    // بطاقة معتمدة ووثيقة معتمدة: العدد هو تصفية العمود نفسها، ويُعد دائمًا بلا المشتق
+    expect(presetCounts(rows, false, NOW).card_ok).toBe(ids({ card: 'approved' }).length);
+    expect(presetCounts(rows, false, NOW).doc_ok).toBe(ids({ doc: 'approved' }).length);
+    expect(needsDerived({ preset: 'card_ok' }) || needsDerived({ preset: 'doc_ok' })).toBe(false);
   });
   it('الاستعلام بالمفاتيح المعروفة وحدها، والترتيب مستقر والفارغ آخرًا', () => {
     expect(cleanQuery({ preset: 'late', q: 'اسم', sort: '-progress' })).toEqual({ preset: 'late', sort: '-progress' });
@@ -106,5 +113,24 @@ describe('الأعمدة', () => {
     expect(strings.length).toBeGreaterThan(20);
     for (const s of strings) expect(s, s).not.toMatch(/[-‐-―]/);
     expect(PROGRESS_PRESETS.length).toBe(Object.keys(PROGRESS_TABLE_AR.presets).length);
+  });
+});
+
+describe('أنماط الجدول', () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  it('شريط التقدم أسمك برمزين محصورين في الجدول، وما زال صغيرًا بسطر واحد', () => {
+    const css = read('./leaders-admin.css');
+    const scope = /\.pt-progress \{[^}]*--prg-bar-w: (\d+)px; --prg-bar-h: (\d+)px;/.exec(css);
+    expect(scope).not.toBeNull();
+    expect(Number(scope[2])).toBeGreaterThanOrEqual(6);
+    expect(Number(scope[2])).toBeLessThanOrEqual(10);
+    expect(css).toMatch(/\.prg-bar \{[^}]*inline-size: var\(--prg-bar-w\); block-size: var\(--prg-bar-h\);/);
+    // الرمزان لا يُعرَّفان خارج الجدول
+    expect(css.match(/--prg-bar-h:/g)).toHaveLength(1);
+  });
+  it('الهاتف الداكن: اسم العضو بلون النص الأساسي، وطيّ التصفية تحت علم الهاتف', () => {
+    const css = read('./mobile-ui.css');
+    expect(css).toContain(':root[data-mobile-ui="on"] .prg-card .prg-name { color: var(--adm-dk-fg);');
+    expect(css).toMatch(/:root\[data-mobile-ui="on"\] \.prg-phone-filters \{/);
   });
 });

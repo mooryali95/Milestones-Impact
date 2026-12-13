@@ -308,6 +308,7 @@
     :root[data-mobile-ui="on"] .ats-chip.gone,
     :root[data-mobile-ui="on"] .ats-row.is-remove label { background: var(--adm-dk-bad-tint); }
     :root[data-mobile-ui="on"] .ats-result.warn { background: var(--adm-dk-raised); }
+    :root[data-mobile-ui="on"] .prg-card .prg-name { color: var(--adm-dk-fg); text-decoration-color: var(--adm-dk-fg-soft); }
     :root[data-mobile-ui="on"] .dash-body .table-wrap,
     :root[data-mobile-ui="on"] .dash-body .la-tscroll,
     :root[data-mobile-ui="on"] .dash-body .la-table-wrap,
@@ -348,4 +349,8 @@
   :root[data-mobile-ui="on"] .prg-card-states dd { margin: 0; overflow-wrap: anywhere; }
   :root[data-mobile-ui="on"] .prg-card .pt-ready .la-link { min-block-size: 44px; }
   :root[data-mobile-ui="on"] .prg-summary { grid-template-columns: 1fr 1fr; }
+  :root[data-mobile-ui="on"] .prg-phone-filters { display: grid; gap: var(--adm-gap-s); margin-block-end: var(--adm-gap-s); }
+  :root[data-mobile-ui="on"] .prg-phone-filters > button { justify-self: start; min-block-size: var(--adm-tap); }
+  :root[data-mobile-ui="on"] .prg-phone-filters .flt-row { display: grid; grid-template-columns: 1fr; gap: var(--adm-gap-s); }
+  :root[data-mobile-ui="on"] .prg-phone-filters .flt-row select { inline-size: 100%; min-block-size: var(--adm-tap); }
 }

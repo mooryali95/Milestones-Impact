@@ -28,11 +28,11 @@ async function setup(page, { width = 1280, phoneUi = false } = {}) {
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b);
     if (b.action === 'admin.progress-table') {
-      const hits = b.preset === 'late' ? ALL.filter((r) => r.state === 'late') : ALL;
+      const hits = b.preset === 'late' ? ALL.filter((r) => r.state === 'late') : b.preset === 'card_ok' ? ALL.filter((r) => r.card_state === 'approved') : ALL;
       const from = b.cursor ? parseInt(b.cursor, 36) : 0;
       const rows = b.export ? hits.map((r) => ({ ...r, email: `${r.participant_id}@example.sa`, phone: null })) : hits.slice(from, from + 50);
       return route.fulfill({ json: { success: true, cohort: { id: 'c1', name: 'دفعة نوفمبر' }, rows, total: hits.length, members: 60, per: 50,
-        next_cursor: !b.export && from + 50 < hits.length ? (from + 50).toString(36) : null, derived: !!b.export, counts: { card_ok_doc_not: 40, late: 15, ready_unsent: null, complete_waiting: null, idle: 0 } } });
+        next_cursor: !b.export && from + 50 < hits.length ? (from + 50).toString(36) : null, derived: !!b.export, counts: { card_ok: 40, doc_ok: 12, card_ok_doc_not: 40, late: 15, ready_unsent: null, complete_waiting: null, idle: 0 } } });
     }
     if (b.action === 'admin.progress-readiness') {
       return route.fulfill({ json: { success: true, participant_id: b.participant_id, status: 'draft', readiness: 51, ready_min: 80,
@@ -184,3 +184,73 @@ test('الهاتف بطبقة الهاتف: بطاقة لكل عضو بلا جد
   await expect(box.getByTestId('pt-card').first()).toContainText('حالة البطاقة');
   expect(await noOverflow(page)).toBe(true);
 });
+
+test('الملخص: «بطاقة معتمدة» و«وثيقة معتمدة» بعددي الخادم، والنقر يطبق العرض', async ({ page }) => {
+  const calls = await setup(page);
+  await page.goto(`${BASE}#/leaders/progress?cohort=c1`);
+  await page.reload();
+  const box = page.getByTestId('progress-table');
+  await expect(box.getByTestId('pt-preset-card_ok')).toContainText('40');
+  await expect(box.getByTestId('pt-preset-card_ok')).toContainText('بطاقة معتمدة');
+  await expect(box.getByTestId('pt-preset-doc_ok')).toContainText('12');
+  await expect(box.getByTestId('pt-preset-doc_ok')).toContainText('وثيقة معتمدة');
+  await box.getByTestId('pt-preset-card_ok').click();
+  await expect(page).toHaveURL(/preset=card_ok/);
+  await expect(box.getByTestId('pt-preset-card_ok')).toHaveAttribute('aria-pressed', 'true');
+  await expect(box.locator('tbody tr')).toHaveCount(40);
+  expect(calls.filter((b) => b.action === 'admin.progress-table').at(-1)).toMatchObject({ cohort_id: 'c1', preset: 'card_ok' });
+  // الشريط أسمك ويبقى الصف بسطر واحد
+  const bar = await box.locator('.prg-bar').first().boundingBox();
+  expect(bar.height).toBeGreaterThanOrEqual(6);
+  expect((await box.locator('tbody tr').nth(1).boundingBox()).height).toBeLessThanOrEqual(44);
+});
+
+test('الهاتف بطبقة الهاتف: التصفية خلف زر «تصفية» بعددها، واسم العضو مقروء في الداكن', async ({ page }) => {
+  await setup(page, { width: 390, phoneUi: true });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto(`${BASE}#/leaders/progress?cohort=c1&late=1`);
+  await page.reload();
+  const box = page.getByTestId('progress-table');
+  await expect(box.getByTestId('pt-card')).toHaveCount(50);
+  const btn = box.getByTestId('pt-filter-toggle');
+  await expect(btn).toHaveText('تصفية (1)');
+  await expect(btn).toHaveAttribute('aria-expanded', 'false');
+  await expect(box.getByTestId('pt-filters')).toBeHidden();
+  await btn.click();
+  await expect(btn).toHaveAttribute('aria-expanded', 'true');
+  await expect(box.getByTestId('pt-filters')).toBeVisible();
+  await expect(box.getByTestId('pt-f-late')).toHaveValue('1');
+  expect(await noOverflow(page)).toBe(true);
+  // تباين الاسم على سطح البطاقة 4.5:1 على الأقل
+  const ratio = await box.getByTestId('pt-card').first().evaluate((card) => {
+    const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+    const lum = (c) => { const v = rgb(c).map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    let el = card, bg = 'rgba(0, 0, 0, 0)';
+    while (el && /rgba\(0, 0, 0, 0\)|transparent/.test(bg)) { bg = getComputedStyle(el).backgroundColor; el = el.parentElement; }
+    const fg = getComputedStyle(card.querySelector('.prg-name')).color;
+    const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+    return (a + 0.05) / (b + 0.05);
+  });
+  expect(ratio).toBeGreaterThanOrEqual(4.5);
+});
+
+test('لقطات التصميم: 1280 و390، فاتح وداكن', async ({ page }) => {
+  test.skip(!SHOTS, 'اللقطات عند ضبط PROGRESS_SHOTS وحده');
+  for (const scheme of ['light', 'dark']) {
+    for (const width of [1280, 390]) {
+      await setup(page, { width, phoneUi: width < 500 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`${BASE}#/leaders/progress?cohort=c1&late=1`);
+      await page.reload();
+      const box = page.getByTestId('progress-table');
+      await expect(width < 500 ? box.getByTestId('pt-card') : box.locator('tbody tr')).toHaveCount(50);
+      await shot(page, `pt3-${width}-${scheme}`);
+      if (width < 500) {
+        await box.getByTestId('pt-filter-toggle').click();
+        await expect(box.getByTestId('pt-filters')).toBeVisible();
+        await shot(page, `pt3-${width}-${scheme}-filters`);
+      }
+    }
+  }
+});
+

@@ -1417,6 +1417,8 @@ export const PROGRESS_TABLE_AR = Object.freeze({
   none: 'لم تبدأ',
   shown: (n, total) => `${n} من ${total}`,
   presets: Object.freeze({
+    card_ok: 'بطاقة معتمدة',
+    doc_ok: 'وثيقة معتمدة',
     card_ok_doc_not: 'بطاقة معتمدة ووثيقة لم تُعتمد',
     late: 'متأخر في الرحلة',
     ready_unsent: 'جاهز ولم يرسل',
@@ -1436,7 +1438,7 @@ export const PROGRESS_TABLE_AR = Object.freeze({
   // تصميم الجدول (اعتمده المالك 2026-12-13): شريط الملخص بأعداد العروض الجاهزة، ومنتقي الأعمدة، والكثافة، وبطاقات الهاتف
   summaryAria: 'ملخص الدفعة، والنقر على عدد يطبق عرضه',
   summary: Object.freeze({
-    card_ok_doc_not: 'بطاقة معتمدة والوثيقة لا', late: 'متأخر', ready_unsent: 'جاهز ولم يرسل', complete_waiting: 'وثيقة بانتظار الاعتماد', idle: 'بلا نشاط 14 يومًا',
+    card_ok: 'بطاقة معتمدة', doc_ok: 'وثيقة معتمدة', card_ok_doc_not: 'بطاقة معتمدة والوثيقة لا', late: 'متأخر', ready_unsent: 'جاهز ولم يرسل', complete_waiting: 'وثيقة بانتظار الاعتماد', idle: 'بلا نشاط 14 يومًا',
   }),
   columns: 'الأعمدة',
   columnsAria: 'إظهار الأعمدة وإخفاؤها',
@@ -1444,4 +1446,8 @@ export const PROGRESS_TABLE_AR = Object.freeze({
   density: Object.freeze({ aria: 'كثافة الجدول', compact: 'مضغوط', comfy: 'مريح' }),
   lateChip: 'متأخر',
   cardsAria: 'أعضاء الدفعة',
+  // الهاتف: التصفية خلف زر واحد بعدد ما فُعِّل منها
+  filterBtn: 'تصفية',
+  filterCount: (n) => (n ? `تصفية (${n})` : 'تصفية'),
+  filtersAria: 'خيارات التصفية والترتيب',
 });
