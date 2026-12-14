@@ -115,7 +115,9 @@ test('الصندوق: «أعدتُها وتنتظر المشارك» خارج ا
   await expect(ret).toContainText('الأثر غير مقيس بعد');
   // العدد لم يتغير بما أُعيد
   await expect(page.getByTestId('xp-inbox-total')).toHaveText('1');
-  await expect(page.getByTestId('xp-inbox-def')).toContainText('ما يحبس مشاركًا');
+  // التعريف في «ما معنى الأرقام؟» المطوي وحده، لا سطر مكرر تحت «صندوقك» (تقييم التجربة 2026-12-14)
+  await expect(page.getByTestId('xp-inbox-def')).toHaveCount(0);
+  await expect(page.getByTestId('xp-defs')).toContainText('ما يحبس مشاركًا');
   await page.getByTestId('xp-defs').locator('summary').click();
   await expect(page.getByTestId('xp-defs')).toContainText('احتُسبت لأصحابها');
   await shot(page, 'inbox-defs-returned');

@@ -637,6 +637,7 @@ export const XP_QUEUE_AR = Object.freeze({
   view: 'اطّلع',
   approve: 'اعتمد',
   returnNote: 'أعد بملاحظة',
+  approveWhy: 'اختر التقدير أولًا',
   read: 'اقرأ',
   readOne: 'قرأته',
   sendNote: 'أرسل الملاحظة',
@@ -775,7 +776,8 @@ export const EXPERT_DAILY_AR = Object.freeze({
 // الصندوق الواحد في لوحة الخبير (قرار المالك 2026-12-13): كل ما ينتظر الخبير مرة واحدة، بشرائح نوع بعددها من المصدر نفسه
 export const XP_INBOX_AR = Object.freeze({
   section: 'صندوقك',
-  hint: 'كل ما ينتظر قرارك أو ردك هنا مرة واحدة، والأعداد من المصدر نفسه في الرأس والشرائح.',
+  hint: 'كل ما ينتظر قرارك أو ردك هنا مرة واحدة.',
+  openFirst: 'افتح أول بند',
   kinds: 'نوع العمل',
   all: 'الكل',
   sort: 'الترتيب',
