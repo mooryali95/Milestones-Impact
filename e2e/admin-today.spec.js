@@ -157,12 +157,12 @@ test('الأرقام الأربعة من الصندوق والنظرة العا�
   await expect(page).toHaveURL(/#\/leaders\/participants\?view=inprogram$/);
 });
 
-test('الروابط السريعة تنقل إلى أماكنها القائمة، وبطاقات التحليل في «الرؤية الشاملة» لا في المكتب', async ({ page }) => {
+test('الروابط السريعة تنقل إلى أماكنها القائمة، وبطاقات التحليل في قسم «التحليل العام» لا في المكتب', async ({ page }) => {
   const calls = await setup(page);
   const links = page.getByRole('navigation', { name: 'روابط سريعة' });
   await expect(page.getByRole('heading', { name: 'المستوى العام' })).toHaveCount(0);
   await links.getByRole('link', { name: 'التحليل الكامل' }).click();
-  await expect(page).toHaveURL(/#\/leaders\/insight$/);
+  await expect(page).toHaveURL(/#\/leaders\/analytics$/);
   const an = page.getByRole('region', { name: 'التحليل العام' });
   await expect(an.getByRole('heading', { name: 'المستوى العام' })).toBeVisible();
   await expect(an.getByRole('heading', { name: 'الحالات' })).toBeVisible();

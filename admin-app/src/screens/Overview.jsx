@@ -177,7 +177,7 @@ function QuickLinks({ onTab, canWrite }) {
     writer && { key: 'cohort', label: 'دفعة جديدة', href: '#/leaders/programs?new=' },
     writer && { key: 'people', label: 'أضف مشاركين', href: '#/leaders/participants', tab: 'participants' },
     { key: 'sessions', label: 'الجلسات اليوم', href: '#/leaders/activities', tab: 'activities' },
-    { key: 'insight', label: 'التحليل الكامل', href: '#/leaders/insight', tab: 'insight' },
+    { key: 'analytics', label: 'التحليل الكامل', href: '#/leaders/analytics', tab: 'analytics' },
   ].filter(Boolean);
   return (
     <nav className="today-links" aria-label="روابط سريعة">

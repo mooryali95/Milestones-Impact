@@ -1,9 +1,9 @@
 // أقسام تطبيق القادة في اللوحة: المفتاح والاسم. ملف صغير مستقل يقرؤه شريط البحث (Palette) وقسم القادة معًا، فلا
 // يجرّ استيراده من Leaders.jsx الأقسام كلها إلى الحزمة الرئيسية (التدقيق 2026-11-10، البند 9.13)
-import { PROGRESS_TABLE_AR, TRACK_COUNT } from '../../supabase/functions/leaders-api/labels.js';
+import { ADMIN_NAV_AR, PROGRESS_TABLE_AR, TRACK_COUNT } from '../../supabase/functions/leaders-api/labels.js';
 
 export const TABS = [
-  ['overview', 'نظرة عامة'], ['insight', 'الرؤية الشاملة'], ['participants', 'المشاركون'], ['orgs', 'الجهات'], ['tracks', `المسارات الـ${TRACK_COUNT}`],
+  ['overview', 'نظرة عامة'], ['insight', 'الرؤية الشاملة'], ['analytics', ADMIN_NAV_AR.analytics], ['participants', 'المشاركون'], ['orgs', 'الجهات'], ['tracks', `المسارات الـ${TRACK_COUNT}`],
   ['programs', 'البرامج والدفعات'], ['hall', 'القاعة الحية'], ['journey', 'الرحلة والمتطلبات'], ['content', 'بنك المحتوى'], ['activities', 'الحضور والجلسات'], ['assessment', 'أسئلة القياس'], ['levels', 'المستويات والتسكين'], ['book', 'الكتاب الأم'], ['handbook', 'كتاب القائد'], ['katon', 'بنك كاتون'], ['capstones', 'المبادرات'], ['progress', PROGRESS_TABLE_AR.title], ['lab', 'مختبر القائد'], ['experts', 'الخبراء'], ['mailcenter', 'مركز البريد'], ['mail', 'قوالب البريد'], ['impact', 'قياس الأثر'], ['f360', 'تقييم 360'], ['certs', 'الشهادات'], ['payments', 'المدفوعات'], ['settings', 'الإعدادات العامة'], ['ai', 'المساعد الذكي'], ['health', 'صحة المنصة'],
 ];
 // أقسام تُفتح برابطها ومن البحث (Ctrl K) دون بند في الشريط. جدول التقدم الموحد صار بندًا ظاهرًا بعد «المبادرات» بقرار المالك
@@ -18,19 +18,20 @@ export const OWNER_TABS = new Set(['ai']);
 export const AI_TABS = [['site', 'مساعد الموقع', ['المساعد الآلي']], ['guidance', 'التوجيه والإرشاد', []], ['access', 'الإتاحة', ['إتاحة التوجيه']]];
 // الروابط القديمة (بريد التنبيه والإشارات المحفوظة) تصل إلى تبويبها الداخلي: القسم القديم ← [القسم، التبويب الداخلي]
 export const TAB_ALIASES = { agent: ['ai', 'site'], guidance: ['ai', 'guidance'], 'guidance-access': ['ai', 'access'] };
-// معمارية الشريط (تدقيق لوحة الإدارة 2026-11-23، المرحلة 2): خمس مجموعات بحسب تكرار الاستعمال، العمل اليومي أعلاها والإعداد
-// النادر أسفلها مطويًا. كل قسم في مجموعة واحدة، والمفاتيح نفسها فتبقى الروابط القديمة (#/leaders/<القسم>) كما هي
-export const SETUP_GROUP = 'الإعداد';
+// معمارية الشريط: مجموعات بأسئلة (تصور لوحة الإدارة، المرحلة 6، 2026-12-14) بعد خمس مجموعات بالنوع (تدقيق 2026-11-23، المرحلة 2).
+// «الآن» ما يُفعل اليوم وأين التعثر، و«الدفعات» العمل على الدفعة وأعضائها، و«الأثر» النتائج، و«الخبراء»، و«الإعداد» المحتوى والجهات
+// والبريد والسياسات مطويًا. «الجهات» في «الدفعات» لا في «الإعداد» المطوية: عليها عدّاد طلبات الرعاية فيبقى ظاهرًا. كل قسم في مجموعة واحدة، والمفاتيح نفسها فتبقى الروابط القديمة (#/leaders/<القسم>) كما هي
+export const SETUP_GROUP = ADMIN_NAV_AR.setup;
 export const NAV_GROUPS = [
-  ['العمل', ['overview', 'participants', 'orgs', 'programs', 'activities', 'capstones', 'progress', 'hall']],
-  ['الأشخاص', ['experts']],
-  ['المنهج والمحتوى', ['journey', 'book', 'handbook', 'content', 'katon', 'lab', 'assessment', 'levels', 'tracks']],
-  ['التقارير', ['insight', 'impact', 'f360']],
-  [SETUP_GROUP, ['mailcenter', 'mail', 'certs', 'payments', 'ai', 'settings', 'health']],
+  [ADMIN_NAV_AR.now, ['overview', 'insight', 'hall']],
+  [ADMIN_NAV_AR.cohorts, ['programs', 'participants', 'orgs', 'activities', 'capstones', 'progress']],
+  [ADMIN_NAV_AR.impact, ['impact', 'analytics', 'f360', 'certs']],
+  [ADMIN_NAV_AR.experts, ['experts']],
+  [SETUP_GROUP, ['journey', 'book', 'handbook', 'content', 'katon', 'lab', 'assessment', 'levels', 'tracks', 'mailcenter', 'mail', 'payments', 'ai', 'settings', 'health']],
 ];
 // كلمات بحث إضافية للقسم (Ctrl K) فيُوجد بما كان يُعرف به: «صحة المنصة» بيت جاهزية الإطلاق وحالة النظام وبيئة التجربة
 // (تصور تبويبات الإدارة 2026-11-24، المرحلة أ)
-export const TAB_KEYWORDS = { progress: ['التقدم', 'الجاهزية', 'الاكتمال'], health: ['جاهزية الإطلاق', 'حالة النظام', 'الفحوص التشغيلية', 'الحساب التجريبي', 'بيئة التجربة', 'الحالة'] };
+export const TAB_KEYWORDS = { analytics: ['الرؤية الشاملة', 'التحليل', 'القمع', 'التوزيع'], progress: ['التقدم', 'الجاهزية', 'الاكتمال'], health: ['جاهزية الإطلاق', 'حالة النظام', 'الفحوص التشغيلية', 'الحساب التجريبي', 'بيئة التجربة', 'الحالة'] };
 // مجموعة القسم الأصلية في NAV_GROUPS؛ الشريط والبحث (Ctrl K) يقرآن المجموعة الفعلية من groupOf أدناه فلا يختلفان
 export const GROUP_OF = Object.fromEntries(NAV_GROUPS.flatMap(([g, keys]) => keys.map((k) => [k, g])));
 // حال المجموعة: المفتوح فيه القسم الحالي مفتوحة دائمًا، وإلا ما اختاره المدير، وإلا الافتراضي (الإعداد مطوي وحده)

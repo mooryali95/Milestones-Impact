@@ -88,10 +88,10 @@ for (const width of [1024, 1280, 1366]) {
   });
 }
 
-// بطاقات التحليل ومحدد الجهة في «الرؤية الشاملة» منذ المرحلة 3أ (مكتب اليوم)
+// بطاقات التحليل ومحدد الجهة في «الرؤية الشاملة» منذ المرحلة 3أ (مكتب اليوم)، وفي قسمها المستقل «التحليل العام» منذ المرحلة 6 من تصور لوحة الإدارة
 // وطابور المتطلبات في المكتب لكل الجهات بلا محدد (سؤال التصور المفتوح 10 يقرر هل يحكم المحدد المكتب كله)
 test('admin-core-6: فلتر الجهة يسري على أرقام التحليل والمراجعة وقياس الأثر، و«بدون جهة» يُظهر فشل الأثر خطأً، وطابور المكتب لكل الجهات', async ({ page }) => {
-  const calls = await setup(page, '#/leaders/insight', {
+  const calls = await setup(page, '#/leaders/analytics', {
     leaders: (b) => (b.action === 'admin.impact' && b.organization_id === 'none' ? { 'admin.impact': { success: false, message: 'تعذّر تنفيذ العملية' } } : {}),
   });
   await expect(page.getByText('كل الجهات', { exact: true }).first()).toBeVisible();

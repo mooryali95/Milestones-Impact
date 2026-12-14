@@ -1479,6 +1479,19 @@ export const CARD_CHECKS_AR = Object.freeze({
   unchangedBack: 'أعود للتعديل',
 });
 
+// ── شريط أقسام لوحة الإدارة (تصور لوحة الإدارة، المرحلة 6، اعتمده المالك 2026-12-14): مجموعات بأسئلة لا بأنواع ──
+// المفاتيح والترتيب في admin-app/src/leaders-tabs.js، وهنا الأسماء وحدها
+export const ADMIN_NAV_AR = Object.freeze({
+  now: 'الآن',
+  cohorts: 'الدفعات',
+  impact: 'الأثر',
+  experts: 'الخبراء',
+  setup: 'الإعداد',
+  analytics: 'التحليل العام',
+  analyticsMoved: 'التحليل العام (الأرقام والتوزيع والمسارات والقمع) صار قسمًا مستقلًا في «الأثر».',
+  analyticsOpen: 'افتح التحليل العام',
+});
+
 // ── جدول التقدم الموحد (تصور جدول التقدم، المرحلة 1، اعتمده المالك 2026-12-13): نصوص الشاشة والتصفيات والأعمدة ──
 // القيم نفسها من مصادرها (cohort-roster.js وcapstone-stage.js وcapstone.js وdoc-summary.js)، وهنا أسماؤها وحدها
 export const PROGRESS_TABLE_AR = Object.freeze({
