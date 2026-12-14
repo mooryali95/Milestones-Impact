@@ -16,6 +16,8 @@ import { isGateModel, READ_CAP } from './model-review.js';
 import { lateCutoff, mergeQueuePage, QUEUE_SLA, queueOrder, XP_QUEUE_FETCH, XP_QUEUE_MAX_OFFSET } from './queue-order.js';
 import { CHARTER_KEY } from './capstone.js';
 import { kindTotals } from './expert-counts.js';
+import { cardChangesOf, withPrevious } from './card-previous.ts';
+export { cardChangesOf, withPrevious };
 
 type Body = Record<string, any>;
 
@@ -433,7 +435,7 @@ async function cohortsOfPeople(pids: string[]): Promise<{ of: Map<string, string
 export async function reviewItem(e: any, b: Body) {
   const id = String(b?.id || '');
   if (!id) throw new Fail('حدّد التسليم');
-  const { data: s, error } = await db.from('model_submissions').select('id, participant_id, status, reviewed_at, reviewed_by, feedback_ar, answers, learning_models(key, dimension, fields), participants(id, organization_id, is_demo)').eq('id', id).maybeSingle();
+  const { data: s, error } = await withPrevious((cols) => db.from('model_submissions').select(`id, participant_id, status, reviewed_at, reviewed_by, feedback_ar, answers${cols}, learning_models(key, dimension, fields), participants(id, organization_id, is_demo)`).eq('id', id).maybeSingle());
   if (error) throw new Fail(REVIEWS_BUSY, 503, 'busy');
   if (!s) throw new Fail('التسليم غير موجود', 404);
   if ((await teamOwnedIds([(s as any).participant_id])).has((s as any).id)) throw new Fail('أُسندت مراجعة هذه البطاقة إلى الفريق', 403);
@@ -444,19 +446,22 @@ export async function reviewItem(e: any, b: Body) {
   const answers = (s as any).answers || {};
   // cohort_start (N8): تاريخ الأسبوع بجانب رقمه في بطاقة المبادرة وحدها
   const card = (s as any).learning_models?.key === CHARTER_KEY;
-  const prev = card ? prevNoteOf(s, e) : null;
-  return { success: true, item: { id: (s as any).id, answers, fields: await fieldsAsAsked((s as any).participant_id, (s as any).learning_models, answers),
+  const fields = await fieldsAsAsked((s as any).participant_id, (s as any).learning_models, answers);
+  const prev = card ? prevNoteOf(s, e, fields) : null;
+  return { success: true, item: { id: (s as any).id, answers, fields,
     ...(card ? { cohort_start: await cohortStartById((s as any).participant_id) } : {}), ...(prev ? { prev } : {}) } };
 }
 
 // ملاحظة الإعادة السابقة لبطاقة أُعيد تسليمها: إعادة التسليم (modelSave) تكتب الإجابات والحالة وحدها، فتبقى ملاحظة الإعادة
 // ووقتها ومن أعادها في الصف نفسه. البطاقة لا تُسلَّم بعد اعتمادها، فالمسلّمة بوقت مراجعة وملاحظة أُعيدت قبلُ. mine: أعادها هذا الخبير.
-// النسخة السابقة من الإجابات لا تُحفظ (الحفظ يكتب فوقها)، فلا «ما تغيّر» بلا ترحيل
-export function prevNoteOf(s: any, e: any = null) {
+// والنسخة السابقة من الإجابات (previous_answers، 20261214090000) تُحفظ عند إعادة التسليم وحدها، فمعها «ما تغيّر» (changes من
+// cardChangesOf) بدل سطر «لا تُحفظ». بلا العمود أو بلا نسخة (أُعيدت قبل الترحيل): الملاحظة وحدها كما كانت
+export function prevNoteOf(s: any, e: any = null, fields: any[] | null = null) {
   const note = String(s?.feedback_ar || '').trim();
   if (s?.status !== 'submitted' || !s?.reviewed_at || !note) return null;
   const mine = !!e?.email && String(s.reviewed_by || '').toLowerCase() === String(e.email).toLowerCase();
-  return { note, at: s.reviewed_at, mine };
+  const changes = fields ? cardChangesOf(s, fields) : null;
+  return { note, at: s.reviewed_at, mine, ...(changes ? { changes } : {}) };
 }
 
 // رابط قرار البطاقة (/x/g/<التسليم>، من بريدها): حالتها لهذا الخبير بلا تفاصيل لمن ليست له. open ومعه البطاقة كما في القائمة
@@ -464,9 +469,9 @@ export function prevNoteOf(s: any, e: any = null) {
 export async function cardLink(e: any, b: Body) {
   const id = String(b?.id || '').slice(0, 64);
   if (!id) throw new Fail('حدّد البطاقة');
-  const { data: s, error } = await db.from('model_submissions')
-    .select('id, participant_id, status, submitted_at, reviewed_at, reviewed_by, feedback_ar, answers, learning_models(key, title_ar, dimension, fields), participants(id, full_name, organization_id, organization_name, is_demo, is_test)')
-    .eq('id', id).maybeSingle();
+  const { data: s, error } = await withPrevious((cols) => db.from('model_submissions')
+    .select(`id, participant_id, status, submitted_at, reviewed_at, reviewed_by, feedback_ar, answers${cols}, learning_models(key, title_ar, dimension, fields), participants(id, full_name, organization_id, organization_name, is_demo, is_test)`)
+    .eq('id', id).maybeSingle());
   if (error) throw new Fail(REVIEWS_BUSY, 503, 'busy');
   if (!s || !isGateModel((s as any).learning_models?.key)) return { success: true, state: 'missing' };
   const adv = await advisorOf((s as any).participants);
@@ -476,12 +481,13 @@ export async function cardLink(e: any, b: Body) {
   const { cohortStartById, fieldsAsAsked } = await import('./participant.ts');
   const answers = (s as any).answers || {};
   const p = (s as any).participants || {};
-  const prev = prevNoteOf(s, e);
+  const fields = await fieldsAsAsked((s as any).participant_id, (s as any).learning_models, answers);
+  const prev = prevNoteOf(s, e, fields);
   return { success: true, state: 'open', item: {
     id: (s as any).id, participant_id: (s as any).participant_id, status: 'submitted', submitted_at: (s as any).submitted_at,
     participants: { full_name: p.full_name || '', organization_name: p.organization_name || '', is_test: !!p.is_test },
     learning_models: { key: (s as any).learning_models?.key, title_ar: (s as any).learning_models?.title_ar || '' },
-    answers, fields: await fieldsAsAsked((s as any).participant_id, (s as any).learning_models, answers),
+    answers, fields,
     cohort_start: await cohortStartById((s as any).participant_id), ...(prev ? { prev } : {}),
   } };
 }

@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261212170000_leaders_card_reopen_requests
+-- as-of migration: 20261214090000_leaders_card_previous_answers
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -1928,7 +1928,10 @@ create table if not exists leaders.model_submissions (
   digested_at timestamp with time zone,
   return_counts boolean,
   review_owner text,
+  previous_answers jsonb,
+  previous_at timestamp with time zone,
   constraint model_submissions_bonus_check CHECK (((bonus >= 0) AND (bonus <= 100))),
+  constraint model_submissions_previous_answers_object CHECK (((previous_answers IS NULL) OR (jsonb_typeof(previous_answers) = 'object'::text))),
   constraint model_submissions_rating_check CHECK (((rating IS NULL) OR ((rating >= 1) AND (rating <= 4)))),
   constraint model_submissions_review_owner_chk CHECK (((review_owner IS NULL) OR (review_owner = 'team'::text))),
   constraint model_submissions_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'submitted'::text, 'reviewed'::text, 'returned'::text]))),
@@ -6590,6 +6593,20 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION leaders.model_submissions_previous_clear()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'leaders', 'pg_temp'
+AS $function$
+begin
+  if new.status = 'reviewed' and (new.previous_answers is not null or new.previous_at is not null) then
+    new.previous_answers := null;
+    new.previous_at := null;
+  end if;
+  return new;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION leaders.ops_status_keep_latest()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -8926,6 +8943,8 @@ CREATE OR REPLACE TRIGGER lab_spec_locked BEFORE UPDATE OF spec ON leaders.lab_i
 
 CREATE OR REPLACE TRIGGER learning_models_provenance BEFORE INSERT OR UPDATE ON leaders.learning_models FOR EACH ROW EXECUTE FUNCTION leaders.content_provenance();
 
+CREATE OR REPLACE TRIGGER model_submissions_previous_clear BEFORE INSERT OR UPDATE ON leaders.model_submissions FOR EACH ROW EXECUTE FUNCTION leaders.model_submissions_previous_clear();
+
 CREATE OR REPLACE TRIGGER ops_status_keep_latest BEFORE UPDATE ON leaders.ops_status FOR EACH ROW EXECUTE FUNCTION leaders.ops_status_keep_latest();
 
 CREATE OR REPLACE TRIGGER organizations_name_sync AFTER UPDATE OF name ON leaders.organizations FOR EACH ROW EXECUTE FUNCTION leaders.sync_org_name_to_participants();
@@ -9164,6 +9183,8 @@ grant execute on function leaders.merge_resolve(p_mid uuid, p_rel regclass, p_co
 
 revoke all on function leaders.merge_summary(p_mid uuid) from public, anon, authenticated, service_role;
 grant execute on function leaders.merge_summary(p_mid uuid) to service_role;
+
+revoke all on function leaders.model_submissions_previous_clear() from public, anon, authenticated, service_role;
 
 revoke all on function leaders.ops_status_keep_latest() from public, anon, authenticated, service_role;
 

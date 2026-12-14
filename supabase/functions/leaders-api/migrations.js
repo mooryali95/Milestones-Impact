@@ -287,6 +287,7 @@ export const MIGRATIONS = [
   '20261212150000_page_views_close_anon_insert',
   '20261212160000_leaders_platform_promotion',
   '20261212170000_leaders_card_reopen_requests',
+  '20261214090000_leaders_card_previous_answers',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -479,4 +480,5 @@ export const MIGRATION_GATES = {
   '20261212150000_page_views_close_anon_insert': ["tolerant", "الكود لا يعتمد على إدراج anon بعد أن صار analytics.js يرسل إلى الجامع وحده، والنسخ القديمة المخبأة في المتصفحات يُرفض إدراجها فتسقط صامتة"],
   '20261212160000_leaders_platform_promotion': ["tolerant", "الدوال لا تقرأ شيئًا جديدًا: placeParticipant يمرر outcome كما يرده الترحيل (moved نتيجة جديدة لا يفرّع عليها"],
   '20261212170000_leaders_card_reopen_requests': ["tolerant", "الطلب يُقرأ ويُكتب بكتابة متسامحة (card-reopen.ts)، فالبطاقة ومراجعتها تمضيان قبله كما كانتا"],
+  '20261214090000_leaders_card_previous_answers': ["tolerant", "الحفظ يكتب النسخة السابقة ويعيد الحفظ بدونها إن غاب العمود، والقراءة تعود إلى ما كان (ملاحظة الإعادة وحدها)"],
 };
