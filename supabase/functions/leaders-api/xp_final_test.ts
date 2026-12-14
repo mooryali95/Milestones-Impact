@@ -16,7 +16,7 @@ type Row = Record<string, any>;
 const XA = 'xA', XB = 'xB';
 const expert = (id: string) => ({ id, full_name: `خبير ${id}`, email: `${id}@example.test`, status: 'active', roles: ['advisor'] });
 
-function world() {
+function world(fail: any = undefined) {
   const tables: Record<string, Row[]> = {
     experts: [expert(XA), expert(XB)],
     cohorts: [
@@ -34,6 +34,7 @@ function world() {
     final_evaluations: [], programs: [{ id: 'prog', is_default: true, name: 'البرنامج' }], organizations: [],
   };
   const fake = installFake(tables, {
+    fail,
     embed: (t, r, all) => (t === 'model_submissions'
       ? { participants: all.participants.find((p) => p.id === r.participant_id) || null, learning_models: all.learning_models.find((m) => m.id === r.model_id) || null }
       : t === 'capstones' ? { participants: all.participants.find((p) => p.id === r.participant_id) || null }
@@ -137,4 +138,31 @@ Deno.test('«أعدتُها»: الترتيب الأقدم أولًا، فالم
   const { XP_RETURNED_AR } = await import('./labels.js');
   assert(XP_RETURNED_AR.more(3).includes('أحدث'));
   assert(!XP_RETURNED_AR.more(3).includes('أقدم'));
+});
+
+Deno.test('ما تغيّر في البطاقة المعاد تسليمها (20261214090000): الفرق من النسخة المعادة بحقولها، في اللوحة والرابط', async () => {
+  const w = world();
+  try {
+    const s = w.sub('p0', 'm-card', { reviewed_at: '2026-12-08T08:00:00Z', reviewed_by: 'xA@example.test', feedback_ar: 'وضّح الهدف',
+      answers: { goal: 'هدف أوضح' }, previous_answers: { goal: 'هدف' }, previous_at: '2026-12-09T08:00:00Z' });
+    const want = { at: '2026-12-09T08:00:00Z', fields: [{ key: 'goal', label: 'الهدف', before: 'هدف', after: 'هدف أوضح' }] };
+    assertEquals(((await V.reviewItem(w.ex(XA), { id: s.id })) as any).item.prev.changes, want);
+    assertEquals(((await V.cardLink(w.ex(XA), { id: s.id })) as any).item.prev.changes, want);
+    // بلا نسخة سابقة (أُعيدت قبل الترحيل): الملاحظة وحدها كما كانت
+    const old = w.sub('p1', 'm-card', { reviewed_at: '2026-12-08T08:00:00Z', reviewed_by: 'xA@example.test', feedback_ar: 'ناقص' });
+    assertEquals(((await V.reviewItem(w.ex(XA), { id: old.id })) as any).item.prev, { note: 'ناقص', at: '2026-12-08T08:00:00Z', mine: true });
+    // خالصة: لا فرق لغير المسلّم ولا بلا نسخة، وبلا تغيير قائمة فارغة
+    assertEquals(V.cardChangesOf({ status: 'returned', previous_answers: { goal: 'a' }, answers: {} }, [{ key: 'goal' }]), null);
+    assertEquals(V.cardChangesOf({ status: 'submitted', answers: {} }, [{ key: 'goal' }]), null);
+    assertEquals(V.cardChangesOf({ status: 'submitted', previous_answers: { goal: 'a' }, answers: { goal: 'a' } }, [{ key: 'goal', label: 'ه' }]), { at: null, fields: [] });
+  } finally { w.fake.restore(); }
+});
+
+Deno.test('ما تغيّر متسامح: بلا عمود النسخة السابقة (الترحيل لم يُطبَّق) تُقرأ البطاقة بملاحظتها كما كانت', async () => {
+  const w = world((t: string, op: any) => (t === 'model_submissions' && op.kind === 'select' && String(op.cols || '').includes('previous_') ? { code: '42703', message: 'column previous_answers does not exist' } : null));
+  try {
+    const s = w.sub('p0', 'm-card', { reviewed_at: '2026-12-08T08:00:00Z', reviewed_by: 'xA@example.test', feedback_ar: 'وضّح' });
+    assertEquals(((await V.reviewItem(w.ex(XA), { id: s.id })) as any).item.prev, { note: 'وضّح', at: '2026-12-08T08:00:00Z', mine: true });
+    assertEquals(((await V.cardLink(w.ex(XA), { id: s.id })) as any).state, 'open');
+  } finally { w.fake.restore(); }
 });

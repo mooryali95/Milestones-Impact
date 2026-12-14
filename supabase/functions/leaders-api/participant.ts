@@ -15,6 +15,7 @@ import { saveEffort } from './effort.ts';
 import { markAliasVerified, participantByEmail } from './account-emails.ts';
 import { assertPhoneFree, isPhoneConflict, phoneConflictFail } from './phone-guard.ts';
 import { missingTable } from './missing-column.ts';
+import { upsertWithPrevious, withoutPrevious } from './card-previous.ts';
 import { noticesFor, record as recordObservation } from './observations.ts';
 import { bannerFor } from './nudge-banner.ts';
 import { QUIZ_LOW_COUNT, QUIZ_LOW_SHARE, quizLowCount, RULES } from './notice-rules.js';
@@ -1771,7 +1772,7 @@ export async function modelGet(p: any, b: Body) {
   // unchanged_since_return (N9): البطاقة المعادة لم يُحفظ فيها شيء بعد ملاحظة الخبير، فينبَّه المشارك قبل إرسالها كما هي
   const unchanged = m.key === CHARTER_KEY && (sub as any)?.status === 'returned' && !!(sub as any).reviewed_at
     && Date.parse((sub as any).updated_at || '') <= Date.parse((sub as any).reviewed_at) + 1000;
-  const submission = sub ? { ...sub, answers: bindAnswers(m.fields, sub.answers, m.key === CHARTER_KEY ? null : binds), decided_by: decided || null, ...(m.key === CHARTER_KEY ? { unchanged_since_return: unchanged } : {}) } : null;
+  const submission = sub ? { ...withoutPrevious(sub as any), answers: bindAnswers(m.fields, sub.answers, m.key === CHARTER_KEY ? null : binds), decided_by: decided || null, ...(m.key === CHARTER_KEY ? { unchanged_since_return: unchanged } : {}) } : null;
   return {
     // الهدف الأكبر من البطاقة لحقل مربوط به (bind: 'objective')، يعرضه النموذج للقراءة وحدها
     objective: m.key === CHARTER_KEY ? null : binds.objective,
@@ -1867,7 +1868,11 @@ export async function modelSave(p: any, b: Body) {
   const row: Body = { participant_id: p.id, model_id: m.id, answers, updated_at: new Date().toISOString() };
   if (submit) Object.assign(row, { status: 'submitted', submitted_at: new Date().toISOString() });
   else if (!prev) row.status = 'draft';
-  const saved = must(await db.from('model_submissions').upsert(row, { onConflict: 'participant_id,model_id' }).select('*').single());
+  // النسخة السابقة (20261214090000، قرار المالك 2026-12-14): بطاقة المبادرة المعادة حين تُرسل من جديد وحدها تحفظ إجاباتها
+  // المعادة قبل الكتابة فوقها، ليرى الخبير «ما تغيّر» (cardChangesOf في advisor.ts). يمحوها الاعتماد (محفز الترحيل).
+  // بلا العمود (الترحيل لم يُطبَّق بعد): الحفظ كما كان بدونها
+  const keepPrev = submit && m.key === CHARTER_KEY && (prev as any)?.status === 'returned';
+  const saved = must(await upsertWithPrevious(row, keepPrev ? ((prev as any)?.answers || {}) : null));
   const gained = submit ? await award(p.id, 'model', m.id, m.points, m.title_ar) : 0;
   // البريد عند الانتقال إلى «مسلّم» وحده (قرار المالك 2026-12-07، الخيار أ): «تحديث التقديم» لما سُلّم يحفظ بلا بريد ثانٍ
   // للمراجع، فالبطاقة ظاهرة له في قائمته بآخر ما كُتب. ما أُعيد للتعديل ثم سُلّم يُبلَّغ به من جديد
@@ -1875,7 +1880,7 @@ export async function modelSave(p: any, b: Body) {
   // فصل في الوثيقة أو بطاقتها: الجاهزية المحفوظة من نقطتها الواحدة، بعد الرد (المرحلة 1ب)
   if (m.capstone_sort != null || m.key === CHARTER_KEY) import('./capstone.ts').then((X) => X.refreshReadinessLater(p)).catch(() => {});
   const pts = await pointsOf(p.id);
-  return { success: true, submission: saved, gained, points: { total: pts.total, rank: pts.rank } };
+  return { success: true, submission: withoutPrevious(saved as any), gained, points: { total: pts.total, rank: pts.rank } };
 }
 
 export async function achievements(p: any) {
