@@ -27,7 +27,13 @@ const fresh = (remind = { enabled: true, left: 60 }) => ({ success: true, cohort
 let host, root;
 beforeEach(() => { calls.length = 0; host = document.createElement('div'); document.body.append(host); root = createRoot(host); globalThis.requestAnimationFrame = (f) => f(); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
-const mount = async () => { await act(async () => { root.render(<CoordCohorts />); }); };
+const mount = async () => {
+  const before = calls.length;
+  await act(async () => { root.render(<CoordCohorts />); });
+  // لا طلب قبل الفتح: لوحة الجهة تفتح بطلب واحد
+  expect(calls.length).toBe(before);
+  await act(async () => { host.querySelector('[data-testid="cc-open"]').click(); });
+};
 const q = (id) => host.querySelector(`[data-testid="${id}"]`);
 const qa = (id) => [...host.querySelectorAll(`[data-testid="${id}"]`)];
 const pick = async (id, v) => { const el = q(id); await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('change', { bubbles: true })); }); };

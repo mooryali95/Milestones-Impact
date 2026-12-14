@@ -66,7 +66,14 @@ function Remind({ cohort, reason, count, scope, remind, onDone }) {
   );
 }
 
+// يُحمَّل عند الفتح لا مع اللوحة: لوحة الجهة تفتح بطلب واحد (حارس leaders-audit-round2)
 export default function CoordCohorts() {
+  const [show, setShow] = useState(false);
+  if (!show) return <section className="card cc" data-testid="coord-cohorts"><h3>{T.title}</h3><p className="small muted">{T.hint}</p><button type="button" className="btn sm" onClick={() => setShow(true)} data-testid="cc-open">{T.open}</button></section>;
+  return <CohortsBody />;
+}
+
+function CohortsBody() {
   const [n, setN] = useState(0);
   const [d, setD] = useState(null);
   const [cohort, setCohort] = useState('');

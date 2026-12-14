@@ -1612,6 +1612,7 @@ export const STUCK_AR = Object.freeze({
 // وSTUCK_AR أعلاه، وهنا ما يخص المنسق وحده
 export const COORD_COHORTS_AR = Object.freeze({
   title: 'دفعات جهتك',
+  open: 'اعرض دفعات جهتك',
   hint: 'صف لكل دفعة من دفعات جهتك بالأرقام نفسها التي تراها إدارة البرنامج، ثم من توقف وما خطوته التالية.',
   stuckTitle: 'من توقف',
   remind: 'ذكّرهم',

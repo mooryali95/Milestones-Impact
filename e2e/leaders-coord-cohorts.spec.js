@@ -25,6 +25,7 @@ async function open(page, remind = { enabled: true, left: 60 }) {
   });
   await page.addInitScript(() => localStorage.setItem('mi_leaders_coord_session', 'c'.repeat(40)));
   await page.goto('http://localhost:4304/org');
+  await page.getByTestId('cc-open').click();
   return calls;
 }
 
