@@ -124,3 +124,32 @@ Deno.test('نظرة المشرف: تحديث الوثيقة المعتمدة ا�
     assertEquals(up[0].actions, []);
   } finally { f.restore(); }
 });
+
+// المرحلة 5 من تصور لوحة الإدارة (2026-12-14): ما ينتظر كل محكّم والمتأخر منه في نظرة المشرف من backlogOf نفسه في طابور الإدارة
+Deno.test('overviewOf: ينتظر ومتأخر كل محكّم يساويان طابور الإدارة (backlogOf)، و«بلا محكّم» صف وحده', async () => {
+  const { backlogOf } = await import('./expert-counts.js');
+  const NOW5 = Date.parse('2026-12-14T12:00:00Z');
+  const ago5 = (d: number) => new Date(NOW5 - d * 864e5).toISOString();
+  const people = [
+    { id: 'p1', name: 'أ', judge_id: 'e1', judge: 'خبير أ', cohort_id: 'c1' },
+    { id: 'p2', name: 'ب', judge_id: 'e2', judge: 'خبير ب', cohort_id: 'c1' },
+    { id: 'p3', name: 'ج', judge_id: null, judge: '', cohort_id: 'c2' },
+  ];
+  const items = [
+    { kind: 'capstone', id: 'p1', participant_id: 'p1', at: ago5(1) },
+    { kind: 'model_gate', id: 'g1', participant_id: 'p1', at: ago5(20) },
+    { kind: 'model', id: 'm1', participant_id: 'p1', at: ago5(40) },
+    { kind: 'final', id: 'f2', participant_id: 'p2', at: ago5(5) },
+    { kind: 'capstone', id: 'p3', participant_id: 'p3', at: ago5(30) },
+  ];
+  const o: any = overviewOf({ items, people, now: NOW5 });
+  for (const b of backlogOf(items, people, NOW5)) {
+    const j = o.judges.find((x: any) => x.id === b.id);
+    assertEquals([j.pending, j.late], [b.open, b.overdue], b.name);
+  }
+  assertEquals(o.judges.find((x: any) => x.id === 'e1').reading, 1);
+  const none = o.judges.find((x: any) => !x.id);
+  assertEquals([none.pending, none.late], [1, 1]);
+  const c2: any = overviewOf({ items, people, filters: { cohort: 'c2' }, now: NOW5 });
+  assert(!c2.judges.some((x: any) => x.id === 'e1'));
+});

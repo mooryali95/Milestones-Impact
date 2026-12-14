@@ -169,3 +169,27 @@ Deno.test('coord.remind-stuck: دفعات جهته وحدها، والإيقاف
     await assertRejects(() => NU.coordRemindStuck(coord(), {}), Error, 'حد التذكير اليومي');
   } finally { fake.restore(); }
 });
+
+// ── المرحلة 5: صف دفعات الجهة للمنسق بالحساب نفسه، محصورًا في جهته ──
+Deno.test('coord.scorecard: دفعات جهته وحدها بأرقام لوحة الإدارة نفسها، ودفعة جهة أخرى 403، وصلاحية القائمة', async () => {
+  const { tables, fake } = world();
+  try {
+    await assertRejects(() => SCD.coordScorecard(coord(), { cohort_id: COTHER }), Error, 'دفعات جهتك وحدها');
+    await assertRejects(() => SCD.coordScorecard(coord({ list: false }), {}), Error, 'قائمة المشاركين');
+    const admin: any = await SCD.adminScorecard(null, {});
+    const r: any = await SCD.coordScorecard(coord(), {});
+    assertEquals(r.cohorts.map((c: any) => c.cohort_id).sort(), [C1, C2].sort(), 'لا دفعة الجهة الأخرى');
+    for (const c of r.cohorts) {
+      const a = admin.cohorts.find((x: any) => x.cohort_id === c.cohort_id);
+      assertEquals([c.members, c.stuck, c.stage], [a.members, a.stuck, a.stage], 'لا يختلف رقم بين الشاشتين');
+    }
+    assert(r.stuck.every((s: any) => s.organization_id === ORG), 'متعثرو جهته وحدهم');
+    assert(!r.stuck.some((s: any) => s.participant_id === pid(4)));
+    assertEquals(r.remind, { enabled: true, left: 60 });
+    const one: any = await SCD.coordScorecard(coord(), { cohort_id: C1 });
+    assertEquals(one.cohorts.map((c: any) => c.cohort_id), [C1]);
+    tables.organizations[0].coord_nudges = false;
+    assertEquals(((await SCD.coordScorecard(coord(), {})) as any).remind, { enabled: false, left: 0 });
+    assertEquals(fake.writes.length, 0, 'قراءة فقط');
+  } finally { fake.restore(); }
+});

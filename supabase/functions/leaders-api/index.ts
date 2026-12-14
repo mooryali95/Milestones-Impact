@@ -738,6 +738,8 @@ const coordinator: Record<string, (c: any, b: Body, sessionId: string, ctx: any)
   'coord.nudge': (c, b) => NU.coordSend(c, b),
   // تذكير متعثري دفعات الجهة وحدها باختيار الدفعة والسبب (تصور لوحة الإدارة 2026-12-14، القرار 3)
   'coord.remind-stuck': (c, b) => NU.coordRemindStuck(c, b),
+  // صف دفعات الجهة وقائمة تعثرها (المرحلة 5): قراءة بالحساب نفسه في لوحة الإدارة، محصورة في جهته (scorecard.ts)
+  'coord.scorecard': (c, b) => SCD.coordScorecard(c, b),
   // مفتاح الرؤية coord_initiatives يحجب المبادرات عن لوحة الجهة، فيحجب وثيقتها بالمعرّف أيضًا (N6)
   // تصدير مبادرات الدفعة (المرحلة 1): المعتمد من مشاركي جهة المنسق وحدها، والحصر في CX.coordExport
   'coord.cohort-export': (c, b) => CX.coordExport(c, b),

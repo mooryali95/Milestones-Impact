@@ -242,7 +242,7 @@ async function coordTargets(c: any, group: string) {
   const now = Date.now();
   return { org, ids: (ps || []).filter((p: any) => inCoordGroup(p, group, now)).map((p: any) => p.id) as string[] };
 }
-async function coordLeft(orgId: string) {
+export async function coordLeft(orgId: string) {
   const since = new Date(Date.now() - 864e5).toISOString();
   const { count } = await db.from('nudges').select('id', { count: 'exact', head: true }).eq('sender', 'coordinator').eq('sender_ref', orgId).gte('created_at', since);
   return Math.max(0, COORD_NUDGE_DAILY - (count || 0));

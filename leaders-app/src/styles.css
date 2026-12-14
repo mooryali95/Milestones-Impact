@@ -2984,3 +2984,15 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
 .op-person { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: start; text-decoration: underline; text-underline-offset: 3px; }
 .op-person-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .op-person-stages summary { cursor: pointer; }
+
+/* دفعات الجهة في بوابة المنسق (المرحلة 5): بطاقة لكل دفعة على الجوال أولًا، وشبكة على الشاشة الواسعة. المسافات رموز محلية */
+.cc { --cc-1: 2px; --cc-2: 4px; --cc-3: 6px; --cc-4: 8px; --cc-5: 10px; --cc-6: 12px; --cc-7: 16px; }
+.cc-list, .cc-people { list-style: none; margin: var(--cc-6) 0 0; padding: 0; display: grid; gap: var(--cc-5); }
+.cc-card { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--cc-6); display: grid; gap: var(--cc-4); min-width: 0; }
+.cc-cells { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--cc-4) var(--cc-6); margin: 0; }
+.cc-cells div { min-width: 0; } .cc-cells dt { font-size: var(--fs-sm); color: var(--muted); } .cc-cells dd { margin: 0; overflow-wrap: anywhere; }
+.cc-stuck { margin-top: var(--cc-7); } .cc-stuck h4 { margin: 0 0 var(--cc-4); }
+.cc-bar { display: flex; flex-wrap: wrap; gap: var(--cc-4) var(--cc-6); align-items: end; } .cc-bar label { display: grid; gap: var(--cc-2); min-width: 0; } .cc-bar .input { width: auto; min-width: 140px; max-width: 100%; padding: var(--cc-4) var(--cc-5); }
+.cc-remind { margin: var(--cc-5) 0; display: grid; gap: var(--cc-3); justify-items: start; }
+.cc-people li { display: grid; gap: var(--cc-1); padding: var(--cc-4) 0; border-bottom: 1px solid var(--line); min-width: 0; }
+@media (min-width: 720px) { .cc-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cc-cells { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
