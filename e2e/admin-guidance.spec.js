@@ -193,8 +193,7 @@ test('البحث (Ctrl K) يجد الأسماء الثلاثة والاسمين 
 
 test('مدير ليس مديرًا أعلى ولا مالكًا: لا قسم ولا تبويبات ولا نتيجة في البحث، والروابط القديمة والجديدة إلى «نظرة عامة»', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance', {}, { role_id: 'admin', is_owner: false });
-  // «الإعداد» مطوية افتراضيًا (المرحلة 2): تُفتح ثم يُتحقق من بنودها
-  await page.getByRole('button', { name: 'مجموعة الإعداد' }).click();
+  // «الإعداد» مفتوحة افتراضيًا: بنودها ظاهرة بلا نقرة
   await expect(page.getByRole('group', { name: 'الإعداد' }).getByRole('button', { name: 'الإعدادات العامة' })).toBeVisible();
   await expect(page.getByRole('group', { name: 'الإعداد' }).getByRole('button', { name: 'المساعد الذكي' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'نظرة عامة' })).toHaveAttribute('aria-current', 'page');

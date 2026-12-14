@@ -58,8 +58,8 @@ test('نظرة عامة: الأرقام وما ينتظر القرار، وال�
   // مكتب اليوم: في البرنامج من أصل المسجلين، وما ينتظر القرار في الصندوق
   await expect(page.locator('.today-n[data-k="program"] .stat-value')).toHaveText('1 من 5');
   await expect(page.getByRole('button', { name: 'سارة الأحمد' })).toBeVisible();
-  // أكثر المسارات مشاركين انتقلت إلى «الرؤية الشاملة» (المرحلة 3أ)
-  await tab(page, 'الرؤية الشاملة');
+  // أكثر المسارات مشاركين في «التحليل العام»، قسم مستقل في «الأثر» منذ المرحلة 6 من تصور لوحة الإدارة
+  await tab(page, 'التحليل العام');
   await expect(page.locator('.ins-an .stat-value').first()).toHaveText('5');
   await page.getByRole('button', { name: /M1I1L2/ }).click();
   await expect(page.getByRole('heading', { name: 'مسار البداية' })).toBeVisible();
@@ -82,7 +82,7 @@ test('التحليل في «الرؤية الشاملة»: المستوى الع
     return route.fulfill({ json: { ...base, ...more } });
   });
   await page.reload();   // الدخول يفتح النظرة العامة أصلًا، فيُعاد تحميلها بالرد الجديد
-  await tab(page, 'الرؤية الشاملة');
+  await tab(page, 'التحليل العام');
   const an = page.getByRole('region', { name: 'التحليل العام' });
   // البطاقة تعدّ من قائمة «ينتظر قرارك» نفسها (لا متطلبات مرسلة في البيانات) مع النماذج المنتظرة: 0 + 1
   await expect(an.locator('.stat-card').nth(2).locator('.stat-value')).toHaveText('1');

@@ -29,7 +29,7 @@ async function open(page, hash, { size = { width: 1280, height: 800 }, keep = fa
 const GROUPS = ['الآن', 'الدفعات', 'الأثر', 'الخبراء', 'الإعداد'];
 const groupBtn = (nav, g) => nav.getByRole('button', { name: new RegExp(`^مجموعة ${g}`) });
 
-test('خمس مجموعات بترتيبها وبنودها، والإعداد في الأسفل مطوي افتراضيًا', async ({ page }) => {
+test('خمس مجموعات بترتيبها وبنودها، والإعداد في الأسفل مفتوح افتراضيًا', async ({ page }) => {
   const nav = await open(page, '#/leaders/overview');
   // الميزات مطفأة في هذه الخلفية: مجموعة «تجريبي» سادسة أخيرة (المرحلة 7)
   await expect(nav.getByRole('group')).toHaveCount(6);
@@ -47,11 +47,15 @@ test('خمس مجموعات بترتيبها وبنودها، والإعداد �
   await expect(items('تجريبي')).toHaveText([/القاعة الحية/, /تقييم 360/, /بنك كاتون/]);
   await expect(items('تجريبي').locator('.ft-hidden-dot')).toHaveCount(3);
   await groupBtn(nav, 'تجريبي').click();
+  // المجموعات مفتوحة افتراضيًا (الإعداد فيها ما يُستعمل يوميًا)، و«الخبراء» بقسم واحد بلا عنوان فلا يتكرر الاسم
+  for (const g of [...GROUPS.slice(0, 3), 'الإعداد']) await expect(groupBtn(nav, g)).toHaveAttribute('aria-expanded', 'true');
+  await expect(groupBtn(nav, 'الخبراء')).toHaveCount(0);
+  await expect(nav.getByRole('button', { name: 'الخبراء' })).toHaveCount(1);
+  // بلوحة المفاتيح: الزر يطوي المجموعة ثم يفتحها
+  await groupBtn(nav, 'الإعداد').focus();
+  await page.keyboard.press('Enter');
   await expect(groupBtn(nav, 'الإعداد')).toHaveAttribute('aria-expanded', 'false');
   await expect(items('الإعداد').first()).toBeHidden();
-  for (const g of GROUPS.slice(0, 4)) await expect(groupBtn(nav, g)).toHaveAttribute('aria-expanded', 'true');
-  // بلوحة المفاتيح: الزر يفتح المجموعة ويظهر بنودها
-  await groupBtn(nav, 'الإعداد').focus();
   await page.keyboard.press('Enter');
   await expect(groupBtn(nav, 'الإعداد')).toHaveAttribute('aria-expanded', 'true');
   await expect(items('الإعداد')).toHaveText([/الرحلة والمتطلبات/, /الكتاب الأم/, /كتاب القائد/, /بنك المحتوى/, /مختبر القائد/, /أسئلة القياس/, /المستويات والتسكين/, /المسارات الـ27/, /مركز البريد/, /قوالب البريد/, /المدفوعات/, /المساعد الذكي/, /الإعدادات العامة/, /صحة المنصة/]);
@@ -138,6 +142,6 @@ test('الهاتف 390: لا تمرير أفقي للصفحة والمجموعا
   await expect(groupBtn(nav, 'الدفعات')).toBeVisible();
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over).toBeLessThanOrEqual(1);
-  await expect(groupBtn(nav, 'الإعداد')).toHaveAttribute('aria-expanded', 'false');
+  await expect(groupBtn(nav, 'الإعداد')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('button', { name: 'المزيد من إجراءات المشاركين' })).toBeVisible();
 });

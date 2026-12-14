@@ -57,10 +57,10 @@ test('أعداد ما ينتظر القرار على السياقات والتب
   await page.getByRole('button', { name: /تطبيق القادة/ }).click();
   const tabs = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
   await expect(tabs.getByRole('button', { name: /المشاركون/ }).locator('.la-badge')).toHaveText('1');
-  // كتاب القائد في «الإعداد» المطوية منذ المرحلة 6: عدّاده على عنوان المجموعة، ويظهر على القسم حين تُفتح
-  await expect(tabs.getByRole('button', { name: /^مجموعة الإعداد/ }).locator('.la-badge')).toHaveText('2');
-  await tabs.getByRole('button', { name: /^مجموعة الإعداد/ }).click();
+  // كتاب القائد في «الإعداد» المفتوحة افتراضيًا: عدّاده على القسم، وحين تُطوى ينتقل إلى عنوان المجموعة
   await expect(tabs.getByRole('button', { name: /كتاب القائد/ }).locator('.la-badge')).toHaveText('2');
+  await tabs.getByRole('button', { name: /^مجموعة الإعداد/ }).click();
+  await expect(tabs.getByRole('button', { name: /^مجموعة الإعداد/ }).locator('.la-badge')).toHaveText('2');
   await tabs.getByRole('button', { name: 'نظرة عامة' }).click();
   await expect(page.getByRole('link', { name: 'طلبات تواصل جديدة' })).toBeVisible();
 });
@@ -74,9 +74,9 @@ test('العدّاد يحمرّ حين يتأخر بند عن مهلته، و«9
   });
   const tabs = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
   // طلب الحذف متعذر: تبويب المشاركين بلا عدّاد بدل رقم ناقص، والمجموع معلَّم بأنه قد يزيد
-  // كتاب القائد في «الإعداد» المطوية (المرحلة 6): عدّاده على عنوانها
-  await expect(tabs.getByRole('button', { name: /^مجموعة الإعداد/ }).locator('.la-badge')).toHaveText('99+');
-  // طلبات الرعاية عدّادها على «الجهات» (badge في INBOX_KINDS)، ظاهرًا في «الدفعات» لا في «الإعداد» المطوية
+  // كتاب القائد في «الإعداد» المفتوحة افتراضيًا: عدّاده على القسم نفسه
+  await expect(tabs.getByRole('button', { name: /كتاب القائد/ }).locator('.la-badge')).toHaveText('99+');
+  // طلبات الرعاية عدّادها على «الجهات» (badge في INBOX_KINDS)، في «الدفعات»
   await expect(tabs.getByRole('button', { name: /^الجهات/ }).locator('.la-badge')).toHaveText('7');
   await expect(tabs.getByRole('button', { name: /^المشاركون/ }).locator('.la-badge')).toHaveCount(0);
   const ctx = page.getByRole('button', { name: /تطبيق القادة/ }).locator('.ctx-badge');

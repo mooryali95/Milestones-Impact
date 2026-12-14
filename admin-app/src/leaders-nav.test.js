@@ -20,10 +20,11 @@ describe('مجموعات الشريط', () => {
     for (const k of OLD_KEYS) expect(GROUP_OF[k] || TAB_ALIASES[k], k).toBeTruthy();
     for (const k of Object.keys(TAB_ALIASES)) expect(GROUP_OF[TAB_ALIASES[k][0]]).toBeTruthy();
   });
-  it('الإعداد مطوي افتراضيًا، ومجموعة القسم المفتوح مفتوحة دائمًا، واختيار المدير يُحترم', () => {
+  it('المجموعات مفتوحة افتراضيًا (الإعداد منها)، ومجموعة القسم المفتوح مفتوحة دائمًا، واختيار المدير يُحترم', () => {
     const setup = NAV_GROUPS.find(([g]) => g === SETUP_GROUP)[1];
     const work = NAV_GROUPS[0][1];
-    expect(groupOpen(SETUP_GROUP, setup, 'overview', {})).toBe(false);
+    expect(groupOpen(SETUP_GROUP, setup, 'overview', {})).toBe(true);
+    expect(groupOpen(SETUP_GROUP, setup, 'overview', { [SETUP_GROUP]: false })).toBe(false);
     expect(groupOpen(SETUP_GROUP, setup, 'mailcenter', {})).toBe(true);
     expect(groupOpen(SETUP_GROUP, setup, 'overview', { [SETUP_GROUP]: true })).toBe(true);
     expect(groupOpen('الآن', work, 'mail', {})).toBe(true);

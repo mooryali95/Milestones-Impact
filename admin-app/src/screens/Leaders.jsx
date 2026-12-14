@@ -111,10 +111,11 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('click', out, true); document.removeEventListener('keydown', esc); };
   }, [phoneUi, navOpen]);
+  // مفتاح v2: كان الإعداد مطويًا افتراضيًا تحت la.nav.groups، فلا يُطوى شيء بحال قديمة (كلها مفتوحة افتراضيًا الآن)
   // حال كل مجموعة (مفتوحة أو مطوية) تُحفظ لهذا المتصفح: كل مدير يبقي أمامه ما يستعمله. المفتاح جديد لأن الافتراضي تغيّر
   // (الإعداد مطوي)، والقديم la.nav.shut كان بأسماء المجموعات الأربع السابقة فلا معنى له الآن
-  const [saved, setSaved] = useState(() => { try { const v = JSON.parse(localStorage.getItem('la.nav.groups') || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } });
-  const toggleGroup = (g, open) => setSaved((prev) => { const n = { ...prev, [g]: !open }; try { localStorage.setItem('la.nav.groups', JSON.stringify(n)); } catch { /* اختياري */ } return n; });
+  const [saved, setSaved] = useState(() => { try { const v = JSON.parse(localStorage.getItem('la.nav.groups.v2') || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } });
+  const toggleGroup = (g, open) => setSaved((prev) => { const n = { ...prev, [g]: !open }; try { localStorage.setItem('la.nav.groups.v2', JSON.stringify(n)); } catch { /* اختياري */ } return n; });
   // عدّاد كل تبويب من صندوق «ينتظرني» بتبويب نوعه (pending.js، «العدّ الواحد»)، والمجموعة المطوية مجموع تبويباتها الظاهرة
   const groupOf = (keys) => groupBadge(pending, keys.filter(allowed));
   const [catalog, setCatalog] = useState(null);
@@ -212,9 +213,10 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
           <div key={g} className={`la-tab-group${open ? '' : ' shut'}${g === SETUP_GROUP ? ' la-tab-group-setup' : ''}${g === TRIAL_GROUP ? ' la-tab-group-trial' : ''}`} role="group" aria-label={g}>
             {/* عنوان المجموعة يطويها ويفتحها، ومجموعة القسم المفتوح لا تُطوى. عدد ما ينتظر يبقى ظاهرًا على العنوان وهي مطوية،
                 ويُضم وصفه المسموع إلى اسم الزر (aria-label يحجب ما في داخله عن قارئ الشاشة) */}
-            <button type="button" className="la-tab-group-label" aria-label={gb?.n ? `مجموعة ${g}، ${badgeLabel(gb.n, gb.late, gb.partial)}` : `مجموعة ${g}`} aria-expanded={open} onClick={() => toggleGroup(g, open)}>
+            {/* مجموعة بقسم واحد (الخبراء) بلا عنوان: اسمها اسم قسمها فلا يتكرر الاسم ولا يُطوى قسم وحيد */}
+            {(keys.length > 1 || g === TRIAL_GROUP) && <button type="button" className="la-tab-group-label" aria-label={gb?.n ? `مجموعة ${g}، ${badgeLabel(gb.n, gb.late, gb.partial)}` : `مجموعة ${g}`} aria-expanded={open} onClick={() => toggleGroup(g, open)}>
               {g === TRIAL_GROUP ? <StatusChip status="trial" labels={{ trial: g }} tones={{}} className="la-trial-chip" /> : g}{!open && <Badge b={gb} />}
-            </button>
+            </button>}
             {shown.map(item)}
           </div>
           );
