@@ -575,6 +575,7 @@ export const CONSULT_TEXT = Object.freeze({
   fresh: 'ردّ جديد',
   peer_item: 'سؤالك للفريق',
   back: 'كل الطرق',
+  close: 'إغلاق',
   failed: 'تعذّر تحميل متابعاتك.',
   retry: 'أعد المحاولة',
   open_book: 'افتح كتابي',
