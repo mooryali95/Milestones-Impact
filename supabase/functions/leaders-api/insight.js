@@ -11,11 +11,11 @@ import { PARTICIPANT_STATUS } from './labels.js';
 export const PIPELINE = ['profile', 'assessment_todo', 'assessment_doing', 'approval', 'placed', 'enrolled', 'completed', 'out'];
 export const PIPELINE_AR = {
   profile: ONBOARDING_AR.profile, assessment_todo: ONBOARDING_AR.assessment_todo, assessment_doing: ONBOARDING_AR.assessment_doing, approval: ONBOARDING_AR.approval,
-  placed: 'اعتُمد ولم تبدأ دفعته', enrolled: 'في البرنامج', completed: 'أتمّ البرنامج', out: 'موقوف أو منسحب',
+  placed: 'اعتُمد ولم تبدأ دفعته', enrolled: 'بدأت دفعته', completed: 'أتمّ البرنامج', out: 'موقوف أو منسحب',
 };
 /** المتعثر: من لم يبلغ الاعتماد بعد، وهو ما يذكّره admin.remind-stuck */
 export const STUCK_STAGES = ['profile', 'assessment_todo', 'assessment_doing'];
-/** ما ينتظر الإدارة لا المشارك */
+/** ما ينتظر الإدارة لا المشارك (لون الخانة في الخط وحده). الرقم «بانتظار قرار إداري» من قاموس الأرقام (metrics.js) */
 export const WAITING_STAGES = ['approval', 'placed'];
 
 /** @param {{ status?: string, program_state?: string, onboarding?: { step?: string } }} p صف المشارك وعليه onboarding من onboardingOf */

@@ -20,6 +20,7 @@ import { readQuery } from '../route.js';
 import { ageAr } from '../../../supabase/functions/leaders-api/inbox.js';
 import { attentionRows, deskNote, exceptionRows, greetingAr, HEALTH_HREF, PROGRAM_VIEW, STALE_DAYS, STRIP_MAX, todayNumbers, waitingSub } from '../today.js';
 import { IDLE_DAYS, IDLE_HREF, idleCount } from '../matrix.js';
+import { metricDef, MetricsGlossary } from '../MetricInfo.jsx';
 
 // ── الأرقام الأربعة: من الصندوق والنظرة العامة المحمّلين أصلًا، وكل رقم يفتح عرضه في الصندوق حيث وُجد ──
 // البطاقة زر: سهم ووجهة في التلميح، وaria-pressed للبطاقات التي تبدّل عرض الصندوق (زر تبديل)، والرابعة تنقل فلا تحمله. الرابعة تفتح المشاركين بمرشح «في البرنامج»
@@ -36,14 +37,14 @@ function TodayNumbers({ nums, view, onView, loading }) {
     { key: 'stale', label: `المنتظر منذ أكثر من ${STALE_DAYS} أيام`, value: v(nums.stale), sub: 'بعمر البند في الصندوق', go: () => onView('stale'), tone: nums.stale ? 'warn' : '', pressed: view === 'stale', hint: toBox },
     { key: 'program', label: 'المشاركون في البرنامج', // «25 من 43» جملة عربية برقمين: كل رقم معزول وحده والجملة باتجاه الصفحة، فلا تُقرأ «25 43 من» (عزلها كلها يسارًا قلبها)
       value: nums.program ? <><bdi>{nums.program.n}</bdi> من <bdi>{nums.program.of}</bdi></> : null, sub: nums.program ? 'من أصل المسجلين' : loading ? 'جارٍ التحميل…' : 'تعذّرت قراءة الأرقام',
-      go: () => { window.location.hash = PROGRAM_HREF; }, hint: 'يفتح المشاركين بمرشح «في البرنامج»' },
+      go: () => { window.location.hash = PROGRAM_HREF; }, hint: `يفتح المشاركين بمرشح «في البرنامج». ${metricDef('in_program')}`, info: true },
   ];
   return (
     <div className="stats-grid today-nums" role="group" aria-label="أرقام اليوم">
       {cells.map((c) => (
         <button key={c.key} type="button" className={`stat-card today-n${c.tone ? ` ${c.tone}` : ''}`} data-k={c.key} onClick={c.go} title={c.hint}
           aria-pressed={c.pressed === undefined ? undefined : !!c.pressed}>
-          <span className="stat-label">{c.label}<span className="today-n-go" aria-hidden="true">←</span></span><span className="stat-value">{c.value == null ? <><span aria-hidden="true">·</span><span className="sr-only">غير مقروء</span></> : typeof c.value === 'string' ? <bdi dir="ltr">{c.value}</bdi> : c.value}</span><span className="stat-sub">{c.sub}</span>
+          <span className="stat-label">{c.label}{c.info && <span className="metric-info" aria-hidden="true"> ⓘ</span>}<span className="today-n-go" aria-hidden="true">←</span></span><span className="stat-value">{c.value == null ? <><span aria-hidden="true">·</span><span className="sr-only">غير مقروء</span></> : typeof c.value === 'string' ? <bdi dir="ltr">{c.value}</bdi> : c.value}</span><span className="stat-sub">{c.sub}</span>
         </button>
       ))}
     </div>
@@ -235,6 +236,7 @@ export default function Overview({ orgs, orgsLoaded, onPerson, onTab, pending, c
         <Inbox contacts={pending?.contacts || 0} canWrite={canWrite} onPerson={onPerson} view={view} onView={setView} />
       </div>
       <TodayNumbers nums={nums} view={view} onView={toDecisions} loading={!o} />
+      <MetricsGlossary />
       {o && !o.success && <LoadError message={o.message || 'تعذّرت قراءة أرقام النظرة العامة'} onRetry={() => setN((x) => x + 1)} />}
       <Attention d={d} t={today} orgs={orgs} orgsLoaded={orgsLoaded !== false} canWrite={canWrite} onRetry={retryToday} />
       <DeskNote t={today?.success ? today : null} />

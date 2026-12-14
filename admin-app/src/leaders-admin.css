@@ -2236,3 +2236,9 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
   .prg-table .prg-numcol { text-align: start; font-variant-numeric: tabular-nums; }
   .prg-table .pt-ready [role="region"] { white-space: normal; max-inline-size: 320px; padding-block: var(--rd-s1h); }
 }
+
+/* قاموس الأرقام (المرحلة 1): علامة التعريف بجانب الرقم، و«تعريفات الأرقام» تحت أرقام اليوم (مقاسات بالرموز القائمة) */
+.metric-info { color: var(--petrol-s, currentColor); opacity: .75; cursor: help; }
+.metrics-glossary > summary { cursor: pointer; color: var(--petrol, currentColor); }
+.metrics-glossary dt { font-weight: 700; }
+.metrics-glossary dd { margin: 0; }

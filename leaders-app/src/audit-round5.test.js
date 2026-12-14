@@ -53,7 +53,7 @@ describe('5.1 حساب الاختبار is_test: خارج الإحصاءات و�
     expect(read('supabase/functions/leaders-api/coordinator.ts')).toContain("import { contactFor, org as orgPayload, requireWrite } from './admin.ts';");
     const pay = read('supabase/functions/leaders-api/payments.ts');
     expect(pay.match(/counted\(db\.from\('participants'\)/g)).toHaveLength(2);
-    expect(read('supabase/functions/leaders-api/impact.ts')).toContain("counted(db.from('participants')");
+    expect(read('supabase/functions/leaders-api/impact.ts')).toMatch(/(counted|orgVisible)\(db\.from\('participants'\)/);
     const ui = read('admin-app/src/screens/Participants.jsx');
     expect(ui).toContain("fields: { is_test: !p.is_test }");
     // شارة الملف في رأسه (PersonShell.jsx منذ إعادة تصميم الملف 2026-11-16)

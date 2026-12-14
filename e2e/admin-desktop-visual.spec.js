@@ -14,7 +14,7 @@ const ROUTES = [
   ...TABS.map(([k]) => `leaders/${k}`),
 ];
 // ردّ واحد ثابت لكل نداء: قوائم فارغة وأعداد صفرية، فلا يعتمد الشكل على بيانات حقيقية
-const EMPTY = { success: true, contacts: [], orgs: [], unassigned: { total: 0, typed: [] }, participants: [], pending_approval: [], submitted: [], total: 0, late: 0, skipped: [], counts: {}, by_tab: {}, items: [], programs: [], cohorts: [], rows: [], flags: {} };
+const EMPTY = { success: true, contacts: [], orgs: [], unassigned: { total: 0, typed: [] }, participants: [], pending_approval: [], submitted: [], total: 0, late: 0, skipped: [], counts: {}, by_tab: {}, items: [], programs: [], cohorts: [], rows: [], flags: {}, metrics: { registered: 0, approved: 0, started: 0, in_program: 0, awaiting_approval: 0, awaiting_admin: 0 } };
 // يثبّت ما يتحرك وحده: المؤشر، والانتقالات، وأشرطة التمرير
 const FREEZE = '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;scroll-behavior:auto!important}';
 

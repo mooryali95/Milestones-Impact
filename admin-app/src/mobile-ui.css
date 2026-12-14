@@ -5,6 +5,9 @@
 @media (max-width: 640px), (max-device-width: 640px) {
   :root[data-mobile-ui="on"] .la-tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
   :root[data-mobile-ui="on"] .la-tabs > button { flex: 0 0 auto; min-height: 44px; }
+  /* «تعريفات الأرقام» على الهاتف: الملخص هدف لمس كامل */
+  :root[data-mobile-ui="on"] .metric-info { margin-inline-start: var(--adm-gap-xs); }
+  :root[data-mobile-ui="on"] .metrics-glossary > summary { min-height: var(--adm-tap); display: flex; align-items: center; }
 
   /* رموز الطبقة، وتباين التلميح 4.5:1 على الأقل فوق الأبيض وخلفيات الرمل (المرحلة 6) */
   :root[data-mobile-ui="on"] body {

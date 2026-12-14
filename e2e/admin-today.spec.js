@@ -18,7 +18,7 @@ const inbox = {
   success: true, total: 3, late: 1, skipped: [], counts: { approval: 2, sponsor: 1 },
   items: [item('a', 9, true), item('b', 8, false, 'sponsor'), item('c', 1, false)],
 };
-const overview = { success: true, total: 10, by_status: { placed: 1, enrolled: 3, pending_approval: 2 }, pending_reviews: 0, matrix: {}, overall: { beginner: 2, intermediate: 1, advanced: 0 }, top_tracks: [], tracks_used: 0 };
+const overview = { success: true, total: 10, by_status: { placed: 1, enrolled: 3, pending_approval: 2 }, metrics: { registered: 10, approved: 4, started: 3, in_program: 4, awaiting_approval: 2, awaiting_admin: 3 }, pending_reviews: 0, matrix: {}, overall: { beginner: 2, intermediate: 1, advanced: 0 }, top_tracks: [], tracks_used: 0 };
 
 const sus = { success: true, ready: true, summary: { min_n: 5, target: 68, roles: [{ role: 'participant', role_ar: 'المشارك', n: 2, mean: 71, median: 70, met: false }] }, comments: [] };
 

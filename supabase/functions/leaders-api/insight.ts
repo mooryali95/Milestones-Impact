@@ -7,7 +7,8 @@ import { onboardingOf } from './onboarding.js';
 import { journeyApproved, pickCohort, programState, tallyOnce, finalPassed } from './logic.js';
 import { groupCols } from './coaching-groups.ts';
 import { areaPrefixes, changeRow, expertLoad, pipelineBy } from './insight.js';
-import { listed } from './counting.ts';
+import { isOrgVisible, listed } from './counting.ts';
+import { metricsBy, metricsOf } from './metrics.js';
 import { cohortMemberIds } from './programs.ts';
 
 type Body = Record<string, any>;
@@ -40,7 +41,7 @@ export async function expertLoadNow() {
 // أين توقف المشاركون (بالجهة وبالدفعة) وحِمل الخبراء. بلا حسابات العرض، وحسابات الاختبار داخلة كما في قائمة المشاركين
 export async function adminInsight() {
   const people = await all((f, t) => listed(db.from('participants')
-    .select('id, full_name, phone, job_title, organization_id, organization_name, years_experience, status, last_login_at')).order('id').range(f, t)) as any[];
+    .select('id, full_name, phone, job_title, organization_id, organization_name, years_experience, status, last_login_at, is_test, merged_into')).order('id').range(f, t)) as any[];
   const ids = people.map((p) => p.id);
   const [progress, orgs, cohorts, enr, experts, finals] = await Promise.all([
     baselineProgress(ids),
@@ -60,8 +61,14 @@ export async function adminInsight() {
   const byP = new Map<string, any[]>();
   for (const e of enr) { if (!byP.has(e.participant_id)) byP.set(e.participant_id, []); byP.get(e.participant_id)!.push(e); }
   const cohortOfRow = (p: any) => pickCohort({ enrollments: byP.get(p.id) || [], cohorts, organizationId: p.organization_id || null }).cohort;
-  const by_org = pipelineBy(rows, (p: any) => (p.organization_id ? { key: p.organization_id, name: orgName[p.organization_id] || p.organization_name || 'جهة' } : { key: 'none', name: 'بدون جهة' }));
-  const by_cohort = pipelineBy(rows, (p: any) => { const c = cohortOfRow(p); return c ? { key: c.id, name: c.name } : { key: 'none', name: 'بلا دفعة' }; });
+  const orgOf = (p: any) => (p.organization_id ? { key: p.organization_id, name: orgName[p.organization_id] || p.organization_name || 'جهة' } : { key: 'none', name: 'بدون جهة' });
+  const cohortOf = (p: any) => { const c = cohortOfRow(p); return c ? { key: c.id, name: c.name } : { key: 'none', name: 'بلا دفعة' }; };
+  // الخط كما في قائمة المشاركين (listed: حساب الاختبار داخل، فكل خانة تطابق قائمتها)، وأرقام القاموس (metrics.js) بسكان الأرقام
+  // نفسهم في النظرة العامة (isOrgVisible)، فيتطابق «في البرنامج» وأخواته بين الشاشات
+  const counted = rows.filter(isOrgVisible);
+  const withMetrics = (pipe: any, m: any) => ({ ...pipe, groups: pipe.groups.map((g: any) => ({ ...g, metrics: m.groups[g.key] || metricsOf([]) })), total: { ...pipe.total, metrics: m.total } });
+  const by_org = withMetrics(pipelineBy(rows, orgOf), metricsBy(counted, orgOf));
+  const by_cohort = withMetrics(pipelineBy(rows, cohortOf), metricsBy(counted, cohortOf));
   const meta = Object.fromEntries(cohorts.map((c) => [c.id, { status: c.status, starts_on: c.starts_on, ends_on: c.ends_on, is_default: !!c.is_default, org: c.organization_id ? orgName[c.organization_id] || null : null }]));
   return {
     success: true, by_org, by_cohort: { ...by_cohort, groups: by_cohort.groups.map((g: any) => ({ ...g, ...(meta[g.key] || {}) })) },
