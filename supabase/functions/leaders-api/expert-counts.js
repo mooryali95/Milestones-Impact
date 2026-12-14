@@ -99,16 +99,18 @@ export function totalsReady(d) {
  * فلا عدّ ثانٍ. الأقدم أولًا.
  * @param {{ kind: string, participant_id?: string, at?: string | null }[]} items
  * @param {{ id: string, judge_id?: string | null, judge?: string }[]} people صف كل مشارك بمحكّمه
+ * @param {{ unassigned?: boolean }} [o] unassigned: صف «بلا محكّم» بمعرّف فارغ (نظرة المشرف تعرضه، وطابور الإدارة لا)
  */
-export function backlogOf(items = [], people = [], now = Date.now()) {
+export function backlogOf(items = [], people = [], now = Date.now(), { unassigned = false } = {}) {
   const judge = new Map((people || []).map((p) => [p.id, p]));
   const by = new Map();
   for (const x of items || []) {
     if (bucketOf(x.kind) !== 'blocking') continue;
     const p = judge.get(x.participant_id);
-    if (!p?.judge_id) continue;
-    if (!by.has(p.judge_id)) by.set(p.judge_id, { id: p.judge_id, name: p.judge || '', open: 0, overdue: 0, oldest_days: null });
-    const t = by.get(p.judge_id);
+    if (!p || (!p.judge_id && !unassigned)) continue;
+    const k = p.judge_id || '';
+    if (!by.has(k)) by.set(k, { id: p.judge_id || '', name: p.judge || '', open: 0, overdue: 0, oldest_days: null });
+    const t = by.get(k);
     t.open += 1;
     if (lateDays(x.kind, x.at, now) > 0) t.overdue += 1;
     const d = daysSince(x.at, now);

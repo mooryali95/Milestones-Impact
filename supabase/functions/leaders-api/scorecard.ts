@@ -6,13 +6,14 @@
 // نظرة المشرف (backlogSource في supervisor.ts). من يُذكَّر جماعيًا يختاره الخادم هنا (stuckTargets)، والإرسال بالمحرك الواحد
 // في nudges.ts وحده بحده المشترك. لا ترحيل: «منذ متى» من تواريخ قائمة.
 import { allFor, db, Fail, must } from './core.ts';
+import { coordPermissions } from './logic.js';
 import { insightBase } from './insight.ts';
 import { compareFor } from './impact.ts';
 import { snapshotsSince } from './cohort-pulse.ts';
 import { backlogSource } from './supervisor.ts';
 import { isOrgVisible } from './counting.ts';
 import { backlogOf } from './expert-counts.js';
-import { cohortScorecard, remindTargets, STUCK_REASON_KEYS, stuckRows } from './scorecard.js';
+import { cohortScorecard, remindCounts, remindTargets, STUCK_REASON_KEYS, stuckRows } from './scorecard.js';
 
 type Body = Record<string, any>;
 const DAY = 864e5;
@@ -32,8 +33,21 @@ async function stuckBase(now = Date.now()) {
 }
 
 /** admin.scorecard: صف لكل دفعة جارية، وقائمة التعثر (الأقدم أولًا) */
-export async function adminScorecard(_a: unknown, _b: Body = {}, now = Date.now()) {
-  const { base, counted, ids, capstones, stuck } = await stuckBase(now);
+export function adminScorecard(_a: unknown, _b: Body = {}, now = Date.now()) {
+  return scorecardOf(null, now);
+}
+
+/** صفوف الدفعات وقائمة التعثر بالحساب نفسه للإدارة والمنسق. scope: دفعات الجهة ومتعثروها وحدهم (كما يحصرهم stuckTargets) */
+async function scorecardOf(scope: { cohorts: Set<string>; org: string } | null, now = Date.now()) {
+  const all = await stuckBase(now);
+  const { base, capstones } = all;
+  // المنسق: صف الدفعة بأعضائها كما في لوحة الإدارة فلا يختلف رقم بين الشاشتين، وقائمة التعثر لمشاركي جهته وحدهم
+  const counted = scope ? all.counted.filter((p: any) => scope.cohorts.has(String(base.cohortOfRow(p)?.id || ''))) : all.counted;
+  const ids = counted.map((p: any) => p.id as string);
+  const stuck = scope ? all.stuck.filter((s: any) => s.organization_id === scope.org && scope.cohorts.has(String(s.cohort_id))) : all.stuck;
+  // صف الدفعة يعدّ متعثريها كلهم كما في لوحة الإدارة، والقائمة لمشاركي جهته وحدهم
+  const cohortStuck = scope ? all.stuck.filter((s: any) => scope.cohorts.has(String(s.cohort_id))) : all.stuck;
+  const cohortList = scope ? (base.cohorts || []).filter((c: any) => scope.cohorts.has(String(c.id))) : base.cohorts;
   // كل مصدر ثانوي يتعذّر وحده فيُرد عموده null («لم يُقس بعد» أو «لا لقطة») ولا يسقط الصف
   const [snaps, compare, sessions] = await Promise.all([
     snapshotsSince(new Date(now - 2 * DAY).toISOString().slice(0, 10)).catch((e) => { console.error('scorecard snapshots', e?.message || e); return [] as any[]; }),
@@ -49,8 +63,35 @@ export async function adminScorecard(_a: unknown, _b: Body = {}, now = Date.now(
     ? await allFor(held, () => db.from('workshop_attendance').select('session_id, participant_id').order('session_id'), 'session_id').catch(() => [] as any[]) as any[]
     : [];
   const attended = new Set<string>(att.map((x: any) => `${x.session_id}|${x.participant_id}`));
-  const cohorts = cohortScorecard({ rows: counted, cohortOfRow: base.cohortOfRow, cohorts: base.cohorts, orgName: base.orgName, snapshots, capstones, compare, sessions, attended, stuck, now });
-  return { success: true, cohorts, stuck: stuck.slice(0, STUCK_MAX), stuck_total: stuck.length, at: new Date(now).toISOString() };
+  const cohorts = cohortScorecard({ rows: counted, cohortOfRow: base.cohortOfRow, cohorts: cohortList, orgName: base.orgName, snapshots, capstones, compare, sessions, attended, stuck: cohortStuck, now });
+  return { success: true, cohorts, stuck: stuck.slice(0, STUCK_MAX), remind_counts: remindCounts(stuck), stuck_total: stuck.length, at: new Date(now).toISOString() };
+}
+
+/** دفعات جهة المنسق، بصلاحية التذكير نفسها (coord.remind-stuck): من يرى قائمة المشاركين وحده */
+async function coordScope(c: any) {
+  const perms = coordPermissions(c.permissions, c.template);
+  if (!perms.list) throw new Fail('صف الدفعات لمن يرى قائمة المشاركين', 403, 'forbidden');
+  const { data: org } = await db.from('organizations').select('*').eq('id', c.organization_id).maybeSingle();
+  if (!org) throw new Fail('الجهة غير موجودة', 404);
+  const cohorts = new Set(((must(await db.from('cohorts').select('id, organization_id').eq('organization_id', org.id)) ?? []) as any[]).map((x) => String(x.id)));
+  return { org, cohorts };
+}
+
+/**
+ * coord.scorecard: صف النتائج وقائمة التعثر لدفعات جهة المنسق وحدها (تصور لوحة الإدارة 2026-12-14، المرحلة 5)، بالحساب نفسه
+ * في لوحة الإدارة. cohort_id اختياري ويُرفض ما ليس لجهته. remind: حال التذكير الجماعي (إيقاف الإدارة وما بقي من حد اليوم)
+ */
+export async function coordScorecard(c: any, b: Body = {}, now = Date.now()) {
+  const { org, cohorts } = await coordScope(c);
+  if (b.cohort_id && !cohorts.has(String(b.cohort_id))) throw new Fail('دفعات جهتك وحدها', 403, 'forbidden');
+  const scope = { org: String(org.id), cohorts: b.cohort_id ? new Set([String(b.cohort_id)]) : cohorts };
+  const enabled = org.coord_nudges !== false;
+  const { coordLeft } = await import('./nudges.ts');
+  const left = enabled ? await coordLeft(org.id) : 0;
+  if (!cohorts.size) return { success: true, cohorts: [], stuck: [], stuck_total: 0, at: new Date(now).toISOString(), remind: { enabled, left } };
+  const r = await scorecardOf(scope, now);
+  // المنسق لا يرى اسم الجهة لكل صف (جهته وحدها)، ولا ما لا يخصه من الأعمدة الإدارية
+  return { ...r, cohorts: r.cohorts.map((x: any) => ({ ...x, org: null })), remind: { enabled, left } };
 }
 
 /** admin.expert-backlog: لكل محكّم ما ينتظر قراره وعمر أقدمه وما تجاوز مهلته */

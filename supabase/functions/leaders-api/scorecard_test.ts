@@ -4,7 +4,7 @@
 import './_test_env.ts';
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 import { installFake } from './_fake_db.ts';
-import { attendanceOf, cohortScorecard, dominantStage, impactOf, onTrackOf, remindTargets, stuckOf, stuckRows } from './scorecard.js';
+import { attendanceOf, cohortScorecard, dominantStage, impactOf, onTrackOf, remindCounts, remindTargets, stuckOf, stuckRows } from './scorecard.js';
 import { backlogOf } from './expert-counts.js';
 import { STUCK_NEXT_AR, STUCK_OWNER_AR, STUCK_REASON_AR } from './labels.js';
 
@@ -168,4 +168,40 @@ Deno.test('coord.remind-stuck: دفعات جهته وحدها، والإيقاف
     tables.nudges.push(...Array.from({ length: 60 }, (_, i) => ({ participant_id: pid(100 + i), sender: 'coordinator', sender_ref: ORG, created_at: new Date().toISOString(), snapshot: {} })));
     await assertRejects(() => NU.coordRemindStuck(coord(), {}), Error, 'حد التذكير اليومي');
   } finally { fake.restore(); }
+});
+
+// ── المرحلة 5: صف دفعات الجهة للمنسق بالحساب نفسه، محصورًا في جهته ──
+Deno.test('coord.scorecard: دفعات جهته وحدها بأرقام لوحة الإدارة نفسها، ودفعة جهة أخرى 403، وصلاحية القائمة', async () => {
+  const { tables, fake } = world();
+  try {
+    await assertRejects(() => SCD.coordScorecard(coord(), { cohort_id: COTHER }), Error, 'دفعات جهتك وحدها');
+    await assertRejects(() => SCD.coordScorecard(coord({ list: false }), {}), Error, 'قائمة المشاركين');
+    const admin: any = await SCD.adminScorecard(null, {});
+    const r: any = await SCD.coordScorecard(coord(), {});
+    assertEquals(r.cohorts.map((c: any) => c.cohort_id).sort(), [C1, C2].sort(), 'لا دفعة الجهة الأخرى');
+    for (const c of r.cohorts) {
+      const a = admin.cohorts.find((x: any) => x.cohort_id === c.cohort_id);
+      assertEquals([c.members, c.stuck, c.stage], [a.members, a.stuck, a.stage], 'لا يختلف رقم بين الشاشتين');
+    }
+    assert(r.stuck.every((s: any) => s.organization_id === ORG), 'متعثرو جهته وحدهم');
+    assert(!r.stuck.some((s: any) => s.participant_id === pid(4)));
+    assertEquals(r.remind, { enabled: true, left: 60 });
+    const one: any = await SCD.coordScorecard(coord(), { cohort_id: C1 });
+    assertEquals(one.cohorts.map((c: any) => c.cohort_id), [C1]);
+    tables.organizations[0].coord_nudges = false;
+    assertEquals(((await SCD.coordScorecard(coord(), {})) as any).remind, { enabled: false, left: 0 });
+    assertEquals(fake.writes.length, 0, 'قراءة فقط');
+  } finally { fake.restore(); }
+});
+
+Deno.test('remindCounts: من يُذكَّر لكل دفعة وسبب يطابق remindTargets', () => {
+  const s = [
+    { participant_id: 'a', cohort_id: 'c1', reason: 'idle', remindable: true },
+    { participant_id: 'b', cohort_id: 'c1', reason: 'idle', remindable: true },
+    { participant_id: 'c', cohort_id: 'c1', reason: 'approval', remindable: false },
+    { participant_id: 'd', cohort_id: 'c2', reason: 'idle', remindable: true },
+  ];
+  const r = remindCounts(s);
+  assertEquals(r.reduce((a: number, x: any) => a + x.n, 0), remindTargets(s, {}).length);
+  assertEquals(r.find((x: any) => x.cohort_id === 'c1')?.n, 2);
 });

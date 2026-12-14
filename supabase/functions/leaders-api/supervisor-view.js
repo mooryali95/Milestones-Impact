@@ -4,7 +4,7 @@
 // المشرف العام يرى كل محكّم ومن لديه، وكل طلب معلق بنوعه وصاحبه ومحكّمه وأيام انتظاره، والمتأخر أولًا.
 // الخبير العادي يرى الصورة نفسها في نطاقه وحده (يقصّها الخادم قبل أن تصل هنا).
 // القسم والمهلة من جدول أعداد الخبير الواحد (expert-counts.js): الحابس ومتأخره، والقراءة بلا تأخر، وللعلم.
-import { bucketOf, COUNT_KINDS, countsOf, itemLate } from './expert-counts.js';
+import { backlogOf, bucketOf, COUNT_KINDS, countsOf, itemLate } from './expert-counts.js';
 
 export const SUPERVISOR_ROLE_AR = 'المشرف العام';
 const DAY = 864e5;
@@ -72,12 +72,15 @@ export function overviewOf({ items = [], people = [], cohorts = [], filters = {}
     j.participants += 1;
     if (p.judge_fallback) j.supervised = (j.supervised || 0) + 1;
   }
-  for (const x of all) {
-    if ((f.cohort && x.cohort_id !== f.cohort) || (f.org && x.org_id !== f.org) || (f.kind && x.kind !== f.kind)) continue;
+  const inScope = all.filter((x) => !((f.cohort && x.cohort_id !== f.cohort) || (f.org && x.org_id !== f.org) || (f.kind && x.kind !== f.kind)));
+  // «ينتظر» عند المحكّم ما يحبس مشاركًا وحده والمتأخر منه، بالعدّ نفسه في طابور الخبراء بلوحة الإدارة (backlogOf)، فلا يختلف رقم بين الشاشتين
+  for (const b of backlogOf(inScope, people, now, { unassigned: true })) {
+    const j = judges.get(b.id || '');
+    if (j) { j.pending = b.open; j.late = b.overdue; }
+  }
+  for (const x of inScope) {
     const j = judges.get(x.judge_id || '');
-    if (!j) continue;
-    // «ينتظر» عند المحكّم ما يحبس مشاركًا وحده، والمتأخر منه. القراءة بعددها منفصلة
-    if (x.bucket === 'blocking') { j.pending += 1; if (x.late) j.late += 1; } else if (x.bucket === 'reading') j.reading += 1;
+    if (j && x.bucket === 'reading') j.reading += 1;
   }
   const uniq = (arr) => [...new Map(arr.filter((x) => x.id).map((x) => [x.id, x])).values()].sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
   const cohortName = new Map(cohorts.map((c) => [c.id, c.name || '']));

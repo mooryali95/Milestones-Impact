@@ -164,3 +164,10 @@ export function remindTargets(stuck, { cohort_id = '', reason = '', allowed = nu
   return (stuck || []).filter((s) => s.remindable && (!cohort_id || s.cohort_id === cohort_id) && (!reason || s.reason === reason)
     && (!allowed || allowed.has(s.cohort_id))).map((s) => s.participant_id);
 }
+
+/** عدّ من يُذكَّر لكل دفعة وسبب من القائمة كاملة قبل قصها، فيطابق عدد التأكيد ما يرسله remindTargets */
+export function remindCounts(stuck) {
+  const m = new Map();
+  for (const s of stuck || []) if (s.remindable) { const k = `${s.cohort_id}|${s.reason}`; m.set(k, (m.get(k) || 0) + 1); }
+  return [...m].map(([k, n]) => { const [cohort_id, reason] = k.split('|'); return { cohort_id, reason, n }; });
+}

@@ -25,6 +25,7 @@ import { READY_AR, waitingAr } from '../../../supabase/functions/leaders-api/cap
 import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import MessageCenter from './MessageCenter.jsx';
 import ParticipantsDownload from '../ParticipantsDownload.jsx';
+import CoordCohorts from './CoordCohorts.jsx';
 
 // تفضيلات بريد المنسق وحدها (صندوقه لاحقًا، قرار المالك 6): coord.mail-prefs يقرأ بلا muted ويحفظ معها
 const COORD_PREFS = { list: 'coord.mail-prefs', prefs: 'coord.mail-prefs' };
@@ -508,6 +509,8 @@ function Dashboard({ me, onLogout }) {
       <RatersAwaiting items={d.raters_pending} onDecide={decideRater} />
 
       <NeedsYou d={d} onShow={show} canNudge={me.org?.nudges !== false} />
+      {/* دفعات الجهة وقائمة تعثرها (المرحلة 5 من تصور لوحة الإدارة): لمن يرى قائمة المشاركين، والخادم يحصرها في جهته */}
+      {perms.list !== false && <CoordCohorts />}
       <SusCard call={coordCall} stateAction="coord.sus-state" submitAction="coord.sus-submit" initial={me.preload?.sus} />
 
       <div className="op-kpis">

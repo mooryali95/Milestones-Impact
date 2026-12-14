@@ -22,7 +22,7 @@ export const LEADERS_READS = new Set([
   // الخبير
   'xp.dashboard', 'xp.reviews', 'xp.participants', 'xp.queue', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops', 'xp.coaching-group', 'xp.nudge-preview', 'xp.nudge-ledger', 'xp.capstone-journey', 'xp.second-opinions',
   // المنسق
-  'coord.dashboard', 'coord.sus-state', 'coord.nudge-preview',
+  'coord.dashboard', 'coord.sus-state', 'coord.nudge-preview', 'coord.scorecard',
 ]);
 
 // أفعال الإدارة في leaders-api للقراءة وحدها: تُفتح لكل أدوار اللوحة بما فيها «عرض فقط» (المصدر الذي كان في
