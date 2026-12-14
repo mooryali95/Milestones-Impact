@@ -127,7 +127,26 @@ export const adminSender = (a: { email: string }): Sender => {
   return { kind: 'admin', label: who ? `الإدارة (${who})` : 'الإدارة', by: a.email, ref: a.email, signature: '— فريق برنامج القادة' };
 };
 export const adminPreview = (_a: unknown, b: Record<string, any>) => previewNudges(cleanIds(b.participant_ids)).then((r) => ({ success: true, ...r }));
-export const adminSend = (a: { email: string }, b: Record<string, any>) => sendNudges(adminSender(a), cleanIds(b.participant_ids));
+/** إرسال بالمحرك الواحد على دفعات NUDGE_MAX، بحد أعلى اختياري (حد الجهة اليومي) */
+async function sendAll(sender: Sender, ids: string[], cap = Infinity) {
+  let sent = 0;
+  const skipped: Record<string, number> = {};
+  for (let i = 0; i < ids.length && sent < cap; i += NUDGE_MAX) {
+    const r = await sendNudges(sender, ids.slice(i, i + NUDGE_MAX).slice(0, Math.max(0, cap - sent)));
+    sent += r.sent;
+    for (const [k, n] of Object.entries(r.skipped)) skipped[k] = (skipped[k] || 0) + (n as number);
+  }
+  return { sent, skipped };
+}
+// admin.remind-stuck: بالمعرّفات كما كان (لوحة القرار وقائمة التعثر)، أو باختيار الدفعة والسبب من قائمة التعثر في النظرة العامة
+// (تصور لوحة الإدارة 2026-12-14، المرحلة 3): يختار الخادم من يُذكَّر (stuckTargets في scorecard.ts)، ما على المشارك وحده
+export async function adminSend(a: { email: string }, b: Record<string, any>) {
+  if (Array.isArray(b.participant_ids)) return sendNudges(adminSender(a), cleanIds(b.participant_ids));
+  const { stuckTargets } = await import('./scorecard.ts');
+  const ids = await stuckTargets(b);
+  if (!ids.length) return { success: true, sent: 0, skipped: {}, matched: 0, gap_days: NUDGE_GAP_DAYS };
+  return { success: true, matched: ids.length, ...(await sendAll(adminSender(a), ids)), gap_days: NUDGE_GAP_DAYS };
+}
 export const adminLedger = (_a: unknown, b: Record<string, any>) => {
   const id = String(b.participant_id || '');
   if (!isUuid(id)) throw new Fail('معرّف المشارك غير صالح');
@@ -263,6 +282,23 @@ export async function coordSend(c: any, b: Record<string, any>) {
   }
   for (const s of p.skipped) skipped[s.why] = (skipped[s.why] || 0) + 1;
   return { success: true, sent, skipped, left: Math.max(0, left - sent) };
+}
+
+// coord.remind-stuck: منسق الجهة يذكّر متعثري دفعات جهته وحدها باختيار الدفعة والسبب (تصور لوحة الإدارة 2026-12-14، القرار 3).
+// الخادم يحصر الدفعات والمشاركين في جهته (stuckTargets)، وبإيقاف الإدارة وحد الجهة اليومي القائمين
+export async function coordRemindStuck(c: any, b: Record<string, any>) {
+  const perms = coordPermissions(c.permissions, c.template);
+  if (!perms.list) throw new Fail('التذكير لمن يرى قائمة المشاركين', 403, 'forbidden');
+  const { data: org } = await db.from('organizations').select('*').eq('id', c.organization_id).maybeSingle();
+  if (!org) throw new Fail('الجهة غير موجودة', 404);
+  if (org.coord_nudges === false) throw new Fail('التذكير من بوابة جهتك موقوف بقرار إدارة البرنامج', 403, 'disabled');
+  const left = await coordLeft(org.id);
+  if (!left) throw new Fail(`بلغت جهتك حد التذكير اليومي (${COORD_NUDGE_DAILY})، ويتجدد بعد 24 ساعة`, 429, 'rate');
+  const { stuckTargets } = await import('./scorecard.ts');
+  const ids = await stuckTargets(b, org);
+  if (!ids.length) return { success: true, sent: 0, skipped: {}, matched: 0, left };
+  const r = await sendAll(coordSender(c, org), ids, left);
+  return { success: true, matched: ids.length, ...r, left: Math.max(0, left - r.sent) };
 }
 
 // ── تقرير فاعلية التذكير (P5): للإدارة، من السجل الواحد وحال كل مشارك الآن (effectReport في nudge.js) ──

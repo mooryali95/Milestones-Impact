@@ -92,3 +92,27 @@ export function totalsReady(d) {
   if (!d.advisor) return true;
   return ['gates_counted', 'capstones_counted', 'gates_late_counted', 'capstones_late_counted'].every((k) => Number.isFinite(d[k]));
 }
+
+/**
+ * طابور الخبراء للإدارة (تصور لوحة الإدارة 2026-12-14، المرحلة 4): لكل محكّم ما يحبس مشاركًا وينتظر قراره (القسم blocking
+ * وحده، بالمهل نفسها)، وعمر أقدم بند، وعدد ما تجاوز مهلته. البنود والمحكّم من نظرة المشرف نفسها (collect في supervisor.ts)،
+ * فلا عدّ ثانٍ. الأقدم أولًا.
+ * @param {{ kind: string, participant_id?: string, at?: string | null }[]} items
+ * @param {{ id: string, judge_id?: string | null, judge?: string }[]} people صف كل مشارك بمحكّمه
+ */
+export function backlogOf(items = [], people = [], now = Date.now()) {
+  const judge = new Map((people || []).map((p) => [p.id, p]));
+  const by = new Map();
+  for (const x of items || []) {
+    if (bucketOf(x.kind) !== 'blocking') continue;
+    const p = judge.get(x.participant_id);
+    if (!p?.judge_id) continue;
+    if (!by.has(p.judge_id)) by.set(p.judge_id, { id: p.judge_id, name: p.judge || '', open: 0, overdue: 0, oldest_days: null });
+    const t = by.get(p.judge_id);
+    t.open += 1;
+    if (lateDays(x.kind, x.at, now) > 0) t.overdue += 1;
+    const d = daysSince(x.at, now);
+    if (d != null && (t.oldest_days == null || d > t.oldest_days)) t.oldest_days = d;
+  }
+  return [...by.values()].sort((a, b) => (b.oldest_days ?? -1) - (a.oldest_days ?? -1) || b.open - a.open || String(a.name).localeCompare(String(b.name), 'ar'));
+}

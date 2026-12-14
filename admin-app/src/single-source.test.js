@@ -59,7 +59,7 @@ describe('المرحلة 8: النظرة العامة تقرأ ولا تعيد �
 // و«بانتظار قرار إداري» تُحسب في الخادم وحده (metrics.js)، والشاشات الأربع تقرأ metrics من الرد ولا تعدّ
 describe('قاموس الأرقام: لا يُحسب رقم منه في الواجهة', () => {
   const SRC = join(__dirname);
-  const files = [['screens/Overview.jsx'], ['screens/Insight.jsx'], ['screens/Analytics.jsx'], ['screens/Impact.jsx'], ['today.js'], ['MetricInfo.jsx']]
+  const files = [['screens/Overview.jsx'], ['screens/Insight.jsx'], ['screens/Analytics.jsx'], ['screens/Impact.jsx'], ['today.js'], ['MetricInfo.jsx'], ['screens/OverviewBoard.jsx']]
     .map(([f]) => [f, readFileSync(join(SRC, f), 'utf8')]);
   // كل طريق قديم لعدّ هذه الأرقام: الحالات المخزنة، ومرحلة الانتظار في الخط، وعدد المشاركين في الأثر، ودوال القاموس نفسها
   const FORBIDDEN = [

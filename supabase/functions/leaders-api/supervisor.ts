@@ -93,6 +93,16 @@ async function collect(people: any[], supervisor: boolean, expertId: string | nu
   return { items, rows, cohorts };
 }
 
+// طابور الخبراء للإدارة (تصور لوحة الإدارة 2026-12-14، المرحلة 4): البنود المعلقة ومحكّم كل مشارك بعين المشرف العام على
+// النطاق كله (collect نفسه)، فيعدّها backlogOf (expert-counts.js) لكل محكّم بالأقسام والمهل نفسها. قراءة فقط
+export async function backlogSource() {
+  const cols = 'id, full_name, organization_id, organization_name, is_demo, is_test';
+  const people = ((await all((f, t) => listed(db.from('participants').select(cols)).order('id').range(f, t)).catch(busy)) as any[]).filter(isCounted);
+  if (!people.length) return { items: [] as any[], rows: [] as any[] };
+  const { items, rows } = await collect(people, true, null);
+  return { items, rows };
+}
+
 // ما يراه المشرف العام عن مشارك واحد في نظرته، بلا حساب خبير ولا جلسة (المرحلة 3 من مستوى الحساب التجريبي).
 // قراءة فقط بالاستعلامات نفسها، والتسجيل باسم المدير عند من يستدعيها
 export async function participantView(pid: string) {

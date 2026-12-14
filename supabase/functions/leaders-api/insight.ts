@@ -38,17 +38,18 @@ export async function expertLoadNow() {
   return expertLoad(experts, { requests: tally(reqs, 'expert_id'), upcoming: tallyOnce(upcoming) as Record<string, number>, people: Object.fromEntries(Object.entries(people_by).map(([k, v]) => [k, v.size])) });
 }
 
-// أين توقف المشاركون (بالجهة وبالدفعة) وحِمل الخبراء. بلا حسابات العرض، وحسابات الاختبار داخلة كما في قائمة المشاركين
-export async function adminInsight() {
+// القراءة الواحدة لصفوف الخط: المشاركون بحالتهم المحسوبة وخطوتهم قبل الاعتماد ودفعتهم (pickCohort). تقرؤها الرؤية الشاملة
+// وصف نتائج الدفعة وقائمة التعثر في النظرة العامة (scorecard.ts)، فلا تختلف دفعة مشارك ولا مرحلته بين الشاشتين
+export async function insightBase(withExperts = true) {
   const people = await all((f, t) => listed(db.from('participants')
-    .select('id, full_name, phone, job_title, organization_id, organization_name, years_experience, status, last_login_at, is_test, merged_into')).order('id').range(f, t)) as any[];
+    .select('id, full_name, phone, job_title, organization_id, organization_name, years_experience, status, last_login_at, created_at, profile_completed_at, is_test, merged_into')).order('id').range(f, t)) as any[];
   const ids = people.map((p) => p.id);
   const [progress, orgs, cohorts, enr, experts, finals] = await Promise.all([
     baselineProgress(ids),
     db.from('organizations').select('id, name').then((r) => (must(r) ?? []) as any[]),
     db.from('cohorts').select('id, name, status, is_default, organization_id, starts_on, ends_on, created_at').then((r) => (must(r) ?? []) as any[]),
     all((f, t) => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id').order('cohort_id').range(f, t)) as Promise<any[]>,
-    expertLoadNow(),
+    withExperts ? expertLoadNow() : Promise.resolve([] as any[]),
     all((f, t) => db.from('final_evaluations').select('participant_id, status, decision').eq('status', 'approved').order('participant_id').range(f, t)) as Promise<any[]>,
   ]);
   const finalBy = new Map<string, any>();
@@ -63,6 +64,12 @@ export async function adminInsight() {
   const cohortOfRow = (p: any) => pickCohort({ enrollments: byP.get(p.id) || [], cohorts, organizationId: p.organization_id || null }).cohort;
   const orgOf = (p: any) => (p.organization_id ? { key: p.organization_id, name: orgName[p.organization_id] || p.organization_name || 'جهة' } : { key: 'none', name: 'بدون جهة' });
   const cohortOf = (p: any) => { const c = cohortOfRow(p); return c ? { key: c.id, name: c.name } : { key: 'none', name: 'بلا دفعة' }; };
+  return { rows, progress, orgs, orgName, cohorts, experts, cohortOfRow, orgOf, cohortOf };
+}
+
+// أين توقف المشاركون (بالجهة وبالدفعة) وحِمل الخبراء. بلا حسابات العرض، وحسابات الاختبار داخلة كما في قائمة المشاركين
+export async function adminInsight() {
+  const { rows, orgName, cohorts, experts, orgOf, cohortOf } = await insightBase();
   // الخط كما في قائمة المشاركين (listed: حساب الاختبار داخل، فكل خانة تطابق قائمتها)، وأرقام القاموس (metrics.js) بسكان الأرقام
   // نفسهم في النظرة العامة (isOrgVisible)، فيتطابق «في البرنامج» وأخواته بين الشاشات
   const counted = rows.filter(isOrgVisible);

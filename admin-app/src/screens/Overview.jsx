@@ -21,6 +21,7 @@ import { ageAr } from '../../../supabase/functions/leaders-api/inbox.js';
 import { attentionRows, deskNote, exceptionRows, greetingAr, HEALTH_HREF, PROGRAM_VIEW, STALE_DAYS, STRIP_MAX, todayNumbers, waitingSub } from '../today.js';
 import { IDLE_DAYS, IDLE_HREF, idleCount } from '../matrix.js';
 import { metricDef, MetricsGlossary } from '../MetricInfo.jsx';
+import { CohortBoard, ExpertBacklog } from './OverviewBoard.jsx';
 
 // ── الأرقام الأربعة: من الصندوق والنظرة العامة المحمّلين أصلًا، وكل رقم يفتح عرضه في الصندوق حيث وُجد ──
 // البطاقة زر: سهم ووجهة في التلميح، وaria-pressed للبطاقات التي تبدّل عرض الصندوق (زر تبديل)، والرابعة تنقل فلا تحمله. الرابعة تفتح المشاركين بمرشح «في البرنامج»
@@ -240,6 +241,9 @@ export default function Overview({ orgs, orgsLoaded, onPerson, onTab, pending, c
       {o && !o.success && <LoadError message={o.message || 'تعذّرت قراءة أرقام النظرة العامة'} onRetry={() => setN((x) => x + 1)} />}
       <Attention d={d} t={today} orgs={orgs} orgsLoaded={orgsLoaded !== false} canWrite={canWrite} onRetry={retryToday} />
       <DeskNote t={today?.success ? today : null} />
+      {/* صف نتائج الدفعة وقائمة التعثر وطابور الخبراء (تصور لوحة الإدارة، المراحل 2 و3 و4): عرض لما يحسبه الخادم */}
+      <CohortBoard canWrite={canWrite} onPerson={onPerson} />
+      <ExpertBacklog />
       <MatrixLine />
       <TrendSection />
     </>

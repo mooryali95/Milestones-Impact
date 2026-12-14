@@ -284,3 +284,43 @@ test('نبض الدفعات الجارية في البرامج والدفعات:
   await rows.nth(0).getByRole('link', { name: 'دفعة الخريف' }).click();
   await expect(page).toHaveURL(/#\/leaders\/programs\/c1$/);
 });
+
+// صف نتائج الدفعة وقائمة التعثر وطابور الخبراء (تصور لوحة الإدارة 2026-12-14، المراحل 2 و3 و4): العرض من الخادم، و«لم يُقس بعد»
+// بدل الصفر، وعدد المتعثرين يصفّي القائمة على دفعته، والتذكير الجماعي admin.remind-stuck نفسه
+test('نتائج الدفعات: صف لكل دفعة بروابط مصادرها، وقائمة التعثر تذكّر ما على المشارك وحده، وطابور الخبراء', async ({ page }) => {
+  const cohorts = [
+    { cohort_id: 'c1', name: 'الدفعة الأولى', org: 'جهة أ', members: 6, stage: 'enrolled', stage_ar: 'بدأت دفعته', completion: { pct: 83, late: 1, members: 6 }, initiatives: { submitted: 4, approved: 2 }, impact: null, rater: null, attendance: { pct: 75, held: 2 }, stuck: 2 },
+    { cohort_id: 'c2', name: 'الدفعة الثانية', org: null, members: 3, stage: 'profile', stage_ar: 'يكمل الملف', completion: null, initiatives: { submitted: 0, approved: 0 }, impact: { delta: 5.2, n: 3 }, rater: null, attendance: null, stuck: 1 },
+  ];
+  const stuck = [
+    { participant_id: 'p1', name: 'سارة', cohort_id: 'c1', cohort: 'الدفعة الأولى', reason: 'approval', days: 9, owner: 'admin', remindable: false },
+    { participant_id: 'p2', name: 'خالد', cohort_id: 'c1', cohort: 'الدفعة الأولى', reason: 'profile', days: 5, owner: 'participant', remindable: true },
+    { participant_id: 'p3', name: 'منى', cohort_id: 'c2', cohort: 'الدفعة الثانية', reason: 'assessment_todo', days: 2, owner: 'participant', remindable: true },
+  ];
+  const calls = await setup(page, { replies: {
+    'admin.scorecard': { success: true, cohorts, stuck, stuck_total: 3 },
+    'admin.expert-backlog': { success: true, experts: [{ id: 'e1', name: 'د. ليلى', open: 4, oldest_days: 11, overdue: 2 }] },
+    'admin.remind-stuck': { success: true, sent: 1, skipped: {} },
+  } });
+  const board = page.getByRole('table', { name: /نتائج الدفعات/ });
+  await expect.poll(() => board.locator('tbody tr').count()).toBe(2);
+  const c1 = board.locator('tr[data-cohort="c1"]');
+  await expect(c1.locator('[data-k="impact"]')).toHaveText('لم يُقس بعد');
+  await expect(board.locator('tr[data-cohort="c2"] [data-k="impact"]')).toContainText('+5.2 نقطة');
+  await expect(c1.locator('[data-k="completion"] a')).toHaveAttribute('href', '#/leaders/progress?cohort=c1');
+  await expect(c1.locator('[data-k="stage"] a')).toHaveAttribute('href', '#/leaders/insight?cohort=c1');
+  const list = page.locator('#stuck-list');
+  await expect.poll(() => list.locator('tbody tr').count()).toBe(3);
+  await c1.locator('[data-k="stuck"] a').click();
+  await expect.poll(() => list.locator('tbody tr').count()).toBe(2);
+  await expect(list.locator('tr[data-reason="approval"] input')).toHaveCount(0);
+  await list.getByRole('checkbox', { name: 'اختر خالد' }).check();
+  await list.getByRole('button', { name: 'ذكّر المحددين (1)' }).click();
+  await page.locator('.mid-btn.ok').click();
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.remind-stuck').length).toBe(1);
+  expect(calls.find((c) => c.action === 'admin.remind-stuck').participant_ids).toEqual(['p2']);
+  await expect(list.getByRole('status')).toContainText('أُرسل 1');
+  const backlog = page.getByRole('region', { name: 'طابور الخبراء' });
+  await expect.poll(() => backlog.locator('tbody tr').count()).toBe(1);
+  await expect(backlog.locator('tr[data-expert="e1"]')).toContainText('11 يومًا');
+});

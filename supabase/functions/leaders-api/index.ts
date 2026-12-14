@@ -86,6 +86,7 @@ import * as DG from './digest.ts';
 import * as BP from './book-proposals.ts';
 import * as BR from './book-release.ts';
 import * as NU from './nudges.ts';
+import * as SCD from './scorecard.ts';
 import * as CT from './contact.ts';
 import * as FT from './features.ts';
 import * as NB from './nudge-banner.ts';
@@ -735,6 +736,8 @@ const coordinator: Record<string, (c: any, b: Body, sessionId: string, ctx: any)
   // تذكير مجموعتي «يحتاج تدخلك» بالمحرك الموحد (nudges.ts): بتوقيع الجهة وحد يومي، وللإدارة إيقافه لكل جهة
   'coord.nudge-preview': (c, b) => NU.coordPreview(c, b),
   'coord.nudge': (c, b) => NU.coordSend(c, b),
+  // تذكير متعثري دفعات الجهة وحدها باختيار الدفعة والسبب (تصور لوحة الإدارة 2026-12-14، القرار 3)
+  'coord.remind-stuck': (c, b) => NU.coordRemindStuck(c, b),
   // مفتاح الرؤية coord_initiatives يحجب المبادرات عن لوحة الجهة، فيحجب وثيقتها بالمعرّف أيضًا (N6)
   // تصدير مبادرات الدفعة (المرحلة 1): المعتمد من مشاركي جهة المنسق وحدها، والحصر في CX.coordExport
   'coord.cohort-export': (c, b) => CX.coordExport(c, b),
@@ -812,6 +815,9 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.participant-save': A.participantSave,
   'admin.employer-gaps': (_a, b) => A.employerGapsReport(b),
   'admin.insight': () => IN.adminInsight(),
+  // صف نتائج الدفعة وقائمة التعثر وطابور الخبراء في النظرة العامة (المراحل 2 و3 و4): قراءة لكل مدير
+  'admin.scorecard': (a, b) => SCD.adminScorecard(a, b),
+  'admin.expert-backlog': (a, b) => SCD.adminExpertBacklog(a, b),
   'admin.changes': (_a, b) => IN.adminChanges(b),
   'admin.inbox': (_a, b) => A.inbox(b),
   // مكتب اليوم 3ب: التنبيهات ونبض الدفعات، قراءة فقط بصلاحية الصندوق نفسها (today-desk.ts)
