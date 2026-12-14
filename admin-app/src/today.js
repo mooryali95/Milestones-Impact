@@ -10,8 +10,8 @@ import { formatRoute } from './route.js';
 // ── الأرقام الأربعة ──
 // المنتظر طويلًا: أكثر من سبعة أيام بعمر البند نفسه في الصندوق (days من inbox.js)
 export const STALE_DAYS = 7;
-// «المشاركون في البرنامج»: الحالتان اللتان يعدّهما الرقم الرابع، وهما مرشح «في البرنامج» في المشاركين (البطاقة تفتحه)
-export const IN_PROGRAM = ['placed', 'enrolled'];
+// «المشاركون في البرنامج»: الحالتان اللتان يعدّهما الرقم الرابع في الخادم (قاموس الأرقام metrics.js)، وهما مرشح «في البرنامج» في المشاركين (البطاقة تفتحه)
+export { IN_PROGRAM_STATUSES as IN_PROGRAM } from '../../supabase/functions/leaders-api/metrics.js';
 export const PROGRAM_VIEW = 'inprogram';
 
 /**
@@ -28,14 +28,14 @@ export function todayNumbers(inbox, o) {
   const ages = items.map((i) => i.days).filter((d) => typeof d === 'number');
   // عمر البند من الخادم: بنود بلا عمر (خادم أقدم) لا تُعدّ «أقدم من سبعة أيام» صفرًا
   const aged = items.length === 0 || ages.length > 0;
-  const st = (k) => o?.by_status?.[k] || 0;
+  const m = o?.success ? o.metrics : null;
   return {
     partial: ok && (inbox.skipped || []).length > 0,
     waiting: ok ? { n: inbox.total ?? items.length, oldest: ages.length ? Math.max(...ages) : null } : null,
     late: ok ? (inbox.late ?? (listed ? items.filter((i) => i.late).length : null)) : null,
     stale: listed && aged ? items.filter((i) => (i.days ?? -1) > STALE_DAYS).length : null,
-    // العدد بالحالة المخزنة نفسها التي تصفي بها قائمة «في البرنامج»، فيتطابق الرقم والقائمة (by_program يُعتمد هنا حين تحمل القائمة program_state لكل صف)
-    program: o?.success ? { n: IN_PROGRAM.reduce((a, k) => a + st(k), 0), of: o.total ?? 0 } : null,
+    // «في البرنامج» من «المسجلين» كما حسبهما الخادم (metrics في admin.overview)، لا عدّ هنا. خادم بلا القاموس: غير مقروء لا صفر
+    program: m && m.in_program != null && m.registered != null ? { n: m.in_program, of: m.registered } : null,
   };
 }
 

@@ -285,7 +285,7 @@ test('الدخول يفتح النظرة العامة لتطبيق القادة�
 test('الرؤية الشاملة: الخانة تفتح أصحابها في قائمة المشاركين، وحِمل الخبراء، وماذا تغيّر', async ({ page }) => {
   await setup(page);
   const stages = (o) => ({ profile: 0, assessment_todo: 0, assessment_doing: 0, approval: 0, placed: 0, enrolled: 0, completed: 0, out: 0, ...o });
-  const g = (key, name, total, st, extra = {}) => ({ key, name, total, stages: stages(st), stuck: (st.profile || 0) + (st.assessment_doing || 0), waiting: st.approval || 0, active_week: 1, approved_pct: 50, completed_pct: 0, active_pct: 50, ...extra });
+  const g = (key, name, total, st, extra = {}) => ({ key, name, total, stages: stages(st), stuck: (st.profile || 0) + (st.assessment_doing || 0), waiting: st.approval || 0, active_week: 1, approved_pct: 50, completed_pct: 0, active_pct: 50, metrics: { registered: total, approved: 0, started: 0, in_program: 0, awaiting_approval: st.approval || 0, awaiting_admin: st.approval || 0 }, ...extra });
   const calls = [];
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
@@ -326,7 +326,7 @@ test('الرؤية الشاملة: الخانة تفتح أصحابها في ق�
 test('«أين توقفوا» من ملف الدفعة: الرابط يفتح «بالدفعة» على الدفعة وحدها، و«كل الدفعات» يعيد الجميع', async ({ page }) => {
   await setup(page);
   const stages = (o) => ({ profile: 0, assessment_todo: 0, assessment_doing: 0, approval: 0, placed: 0, enrolled: 0, completed: 0, out: 0, ...o });
-  const g = (key, name, total, st, extra = {}) => ({ key, name, total, stages: stages(st), stuck: (st.profile || 0) + (st.assessment_doing || 0), waiting: st.approval || 0, active_week: 1, approved_pct: 50, completed_pct: 0, active_pct: 50, ...extra });
+  const g = (key, name, total, st, extra = {}) => ({ key, name, total, stages: stages(st), stuck: (st.profile || 0) + (st.assessment_doing || 0), waiting: st.approval || 0, active_week: 1, approved_pct: 50, completed_pct: 0, active_pct: 50, metrics: { registered: total, approved: 0, started: 0, in_program: 0, awaiting_approval: st.approval || 0, awaiting_admin: st.approval || 0 }, ...extra });
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     if (b.action === 'admin.insight') return route.fulfill({ json: { success: true,

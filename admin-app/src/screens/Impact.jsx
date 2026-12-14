@@ -11,6 +11,7 @@ import { dash } from '../display.js';
 import { OrgSelect } from './Participants.jsx';
 import Outcomes from './Outcomes.jsx';
 import TableWrap from '../TableWrap.jsx';
+import { MetricLabel, metricValue } from '../MetricInfo.jsx';
 
 const VERDICT = {
   confirmed: ['تغير مؤكد', 'ok'], emerging: ['مؤشرات أولية', 'warn'], none: ['لا دليل كافٍ', ''], decline: ['تراجع يحتاج مراجعة', 'bad'],
@@ -287,7 +288,7 @@ export default function Impact({ orgs, onPerson, onCapstone, catalog, reload, ca
         <div className="la-note">القياس البعدي غير مفعّل بعد: {post.map((i) => i.key).join('، ') || 'لا أداة'}. راجع أسئلته في «أسئلة القياس» ثم فعّله، فيظهر للمشاركين حين يصلون إلى مرحلة التقييم.</div>
       )}
       <div className="stats-grid">
-        <div className="stat-card"><div className="stat-label">المشاركون</div><div className="stat-value">{dash(r.counts?.participants, 0)}</div></div>
+        <div className="stat-card" data-metric="registered"><div className="stat-label"><MetricLabel k="registered" /></div><div className="stat-value">{dash(metricValue(r.metrics, 'registered'), 0)}</div></div>
         <div className="stat-card"><div className="stat-label">أجروا المبدئي</div><div className="stat-value">{dash(r.counts?.baseline, 0)}</div></div>
         <div className="stat-card"><div className="stat-label">أجروا البعدي</div><div className="stat-value">{dash(r.counts?.post, 0)}</div></div>
         <div className="stat-card"><div className="stat-label">أزواج للمقارنة</div><div className="stat-value s-replied">{dash(r.counts?.paired, 0)}</div></div>

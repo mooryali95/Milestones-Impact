@@ -54,3 +54,32 @@ describe('المرحلة 8: النظرة العامة تقرأ ولا تعيد �
     expect(src).not.toMatch(/attentionRows\([^)]*inbox/);
   });
 });
+
+// قاموس الأرقام (تصور لوحة الإدارة 2026-12-14، المرحلة 1): «المسجلون» و«معتمدون» و«بدؤوا» و«في البرنامج» و«بانتظار اعتماد القبول»
+// و«بانتظار قرار إداري» تُحسب في الخادم وحده (metrics.js)، والشاشات الأربع تقرأ metrics من الرد ولا تعدّ
+describe('قاموس الأرقام: لا يُحسب رقم منه في الواجهة', () => {
+  const SRC = join(__dirname);
+  const files = [['screens/Overview.jsx'], ['screens/Insight.jsx'], ['screens/Analytics.jsx'], ['screens/Impact.jsx'], ['today.js'], ['MetricInfo.jsx']]
+    .map(([f]) => [f, readFileSync(join(SRC, f), 'utf8')]);
+  // كل طريق قديم لعدّ هذه الأرقام: الحالات المخزنة، ومرحلة الانتظار في الخط، وعدد المشاركين في الأثر، ودوال القاموس نفسها
+  const FORBIDDEN = [
+    /by_status\??\.?\[?'?(placed|enrolled|pending_approval|completed)/, /\bst\(\s*'(placed|enrolled|pending_approval|completed)'/, /IN_PROGRAM\.(reduce|filter|map)/, /\bt\.waiting\b/, /counts\?*\.participants/,
+    /\bmetricsOf\b/, /\bmetricsBy\b/, /\bMETRICS\b(?!_)/, /IN_PROGRAM\.reduce/, /APPROVED_STATUSES/, /by_program/,
+  ];
+  for (const [f, src] of files) {
+    it(`${f} لا يعدّ أرقام القاموس`, () => { for (const re of FORBIDDEN) expect(src, `${f}: ${re}`).not.toMatch(re); });
+  }
+  it('الشاشات الأربع تقرأ أرقام القاموس من الرد وتعرض تعريفها', () => {
+    for (const [f, src] of files.filter(([f]) => /Insight|Analytics|Impact/.test(f))) {
+      expect(src, f).toMatch(/metricValue\([^)]*metrics/);
+      expect(src, f).toMatch(/<MetricLabel k="/);
+    }
+    const ov = files.find(([f]) => f === 'screens/Overview.jsx')[1];
+    expect(ov).toMatch(/<MetricsGlossary \/>/);
+    expect(files.find(([f]) => f === 'today.js')[1]).toMatch(/o\.metrics/);
+  });
+  it('لا شاشة أخرى تستورد دوال الحساب من metrics.js', () => {
+    const users = screens.filter(([, src]) => /leaders-api\/metrics\.js/.test(src)).map(([f]) => f);
+    expect(users).toEqual([]);
+  });
+});

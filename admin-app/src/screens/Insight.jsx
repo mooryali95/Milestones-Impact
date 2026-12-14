@@ -15,6 +15,7 @@ import { EXPERT_ROLE_AR } from '../../../supabase/functions/leaders-api/labels.j
 import { cohortStateAr } from '../methodology.js';
 import { readQuery, writeQuery } from '../route.js';
 import OverviewAnalytics from './Analytics.jsx';
+import { MetricLabel, metricValue } from '../MetricInfo.jsx';
 
 const VIEWS = [['org', 'بالجهة'], ['cohort', 'بالدفعة'], ['experts', 'حِمل الخبراء'], ['changes', 'ماذا تغيّر']];
 const tone = (stage) => (STUCK_STAGES.includes(stage) ? 'stuck' : WAITING_STAGES.includes(stage) ? 'wait' : stage === 'out' ? 'out' : 'ok');
@@ -173,12 +174,14 @@ export default function Insight({ onPerson, onExpert, orgs, onTrack, onStatus, o
   const focused = d?.success ? focusedGroup(d.by_cohort, focus) : null;
   // البطاقات العليا للدفعة المختارة وحدها إن وُجدت، وإلا للجميع
   const t = d?.success ? (focused || d.by_org.total) : null;
+  // أرقام القاموس كما ردها الخادم (metrics.js)، والمجهول نقطة
+  const mv = (k) => metricValue(t?.metrics, k) ?? '·';
   return (
     <div className="ins">
       <div className="stats-grid">
-        <div className="stat-card"><div className="stat-label">المشاركون</div><div className="stat-value">{t ? t.total : '·'}</div><div className="stat-sub">{t ? `${t.active_pct}% نشطون هذا الأسبوع` : ''}</div></div>
+        <div className="stat-card" data-metric="registered"><div className="stat-label"><MetricLabel k="registered" /></div><div className="stat-value">{mv('registered')}</div><div className="stat-sub">{t ? `${t.active_pct}% نشطون هذا الأسبوع` : ''}</div></div>
         <div className="stat-card"><div className="stat-label">ينتظرون أنفسهم</div><div className="stat-value s-new">{t ? t.stuck : '·'}</div><div className="stat-sub">لم يكملوا الملف أو القياس</div></div>
-        <div className="stat-card"><div className="stat-label">ينتظرون الإدارة</div><div className="stat-value s-new">{t ? t.waiting : '·'}</div><div className="stat-sub">اعتماد المستوى أو بدء البرنامج</div></div>
+        <div className="stat-card" data-metric="awaiting_admin"><div className="stat-label"><MetricLabel k="awaiting_admin" /></div><div className="stat-value s-new">{mv('awaiting_admin')}</div><div className="stat-sub">اعتماد القبول أو بدء الدفعة</div></div>
         <div className="stat-card"><div className="stat-label">اعتُمد مسارهم</div><div className="stat-value s-replied">{t ? `${t.approved_pct}%` : '·'}</div><div className="stat-sub">من القائمين (بلا المنسحبين)</div></div>
       </div>
       <section className="la-card">

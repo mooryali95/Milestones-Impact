@@ -3,7 +3,8 @@ import { alertHref, greetingAr, healthProblems, inboxView, riyadhHour, systemIss
 import { dayFull } from './dates.js';
 
 const inbox = (items, extra = {}) => ({ success: true, items, total: items.length, late: items.filter((i) => i.late).length, ...extra });
-const overview = { success: true, total: 40, by_status: { placed: 5, enrolled: 12, pending_approval: 3 } };
+// metrics من الخادم (قاموس الأرقام metrics.js): الواجهة تقرأ in_program وregistered كما هما ولا تعدّ by_status
+const overview = { success: true, total: 40, by_status: { placed: 5, enrolled: 12, pending_approval: 3 }, metrics: { registered: 40, in_program: 17, awaiting_approval: 3 } };
 const okHealth = { success: true, readiness: [], pending_migrations: [], migrations_ledger: true, missing_secrets: [], mail: { today: 3, cap: 80 } };
 const green = { verdict: { level: 'green' }, failed: false };
 
@@ -17,6 +18,12 @@ describe('مكتب اليوم: الأرقام الأربعة', () => {
     expect([n.waiting, n.late, n.stale, n.program]).toEqual([null, null, null, null]);
     expect(todayNumbers(inbox([], { skipped: ['sponsor'] }), overview).partial).toBe(true);
     expect(todayNumbers(inbox([]), overview).waiting).toEqual({ n: 0, oldest: null });
+  });
+  it('خادم بلا قاموس الأرقام: «في البرنامج» غير مقروء، لا عدّ من by_status في الواجهة', () => {
+    const { metrics, ...old } = overview;
+    expect(metrics.in_program).toBe(17);
+    expect(todayNumbers(inbox([]), old).program).toBeNull();
+    expect(todayNumbers(inbox([]), { ...overview, metrics: { registered: 40, in_program: null } }).program).toBeNull();
   });
   it('لا صفر كاذب ولا «لا شيء ينتظر» كاذب: بنود بلا عمر، ورد بلا قائمة، وصندوق متعذر أو ناقص', () => {
     const age = (d) => `${d} يوم`;

@@ -32,7 +32,7 @@ async function setup(page) {
       'admin.orgs': { success: true, orgs: [], unassigned: {} },
       'admin.participants': { success: true, participants: [] },
       'admin.catalog': catalog,
-      'admin.overview': { success: true, total: 5, by_status: { pending_approval: 2, enrolled: 1 }, pending_reviews: 1, matrix: { milestone: { beginner: 3, intermediate: 1, advanced: 1 }, impact: { beginner: 5, intermediate: 0, advanced: 0 }, leadership: { beginner: 2, intermediate: 2, advanced: 1 } }, funnel: { registered: 5, profiled: 4, assessed: 3, approved: 1, completed: 0 }, tracks_used: 1, top_tracks: [{ key: 'M1I1L2', title: 'مسار البداية', n: 3 }] },
+      'admin.overview': { success: true, total: 5, by_status: { pending_approval: 2, enrolled: 1 }, metrics: { registered: 5, approved: 1, started: 1, in_program: 1, awaiting_approval: 2, awaiting_admin: 2 }, pending_reviews: 1, matrix: { milestone: { beginner: 3, intermediate: 1, advanced: 1 }, impact: { beginner: 5, intermediate: 0, advanced: 0 }, leadership: { beginner: 2, intermediate: 2, advanced: 1 } }, funnel: { registered: 5, profiled: 4, assessed: 3, approved: 1, completed: 0 }, tracks_used: 1, top_tracks: [{ key: 'M1I1L2', title: 'مسار البداية', n: 3 }] },
       'admin.reviews': { success: true, pending_approval: [{ id: 'p1', full_name: 'سارة الأحمد' }], submitted: [] },
       // صندوق «ينتظرني» (admin.inbox): اعتماد ونموذج، بعمرهما ووجهتهما
       'admin.inbox': { success: true, total: 2, late: 1, skipped: [], counts: { approval: 1, model: 1 }, items: [

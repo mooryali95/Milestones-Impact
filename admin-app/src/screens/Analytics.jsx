@@ -14,6 +14,7 @@ import SusPanel from './SusPanel.jsx';
 import { OrgSelect } from './Participants.jsx';
 import { TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
 import TableWrap from '../TableWrap.jsx';
+import { MetricLabel, metricValue } from '../MetricInfo.jsx';
 
 const VIA_ALL = { ...VIA, unassigned: 'بلا جهة' };
 const pct = (n, of) => (of ? Math.round((n / of) * 100) : 0);
@@ -90,6 +91,9 @@ export default function OverviewAnalytics({ orgs = [], onTrack, onStatus, onOrg,
   if (!d) return <section className="ins-an" aria-label="التحليل العام">{bar}<Spinner /></section>;
   const { o, r, im } = d;
   if (!o.success) return <section className="ins-an" aria-label="التحليل العام">{bar}<div className="la-err" role="alert">{o.message}</div></section>;
+  // أرقام القاموس كما ردها الخادم (metrics.js)، والمجهول نقطة لا صفر
+  const mv = (k) => metricValue(o.metrics, k) ?? '·';
+  // توزيع الحالات المخزنة في «الحالات» وحده (لكل حالة عددها)، لا رقم من القاموس
   const st = (k) => o.by_status?.[k] || 0;
   // رد ناقص لا يُسقط الصفحة: الخانة الغائبة صفر
   const cellOf = (x, l) => o.matrix?.[x]?.[l] || 0;
@@ -105,11 +109,11 @@ export default function OverviewAnalytics({ orgs = [], onTrack, onStatus, onOrg,
     <section className="ins-an" aria-label="التحليل العام">
       {bar}
       <div className="stats-grid">
-        <div className="stat-card"><div className="stat-label">المسجلون</div><div className="stat-value">{o.total}</div><div className="stat-sub">{o.new_week != null ? `${o.new_week} جديد هذا الأسبوع` : 'كل الحالات'}</div></div>
-        <div className="stat-card"><div className="stat-label">{STATUS.pending_approval}</div><div className="stat-value s-new">{st('pending_approval')}</div><div className="stat-sub">أنهوا القياس القبلي</div></div>
+        <div className="stat-card" data-metric="registered"><div className="stat-label"><MetricLabel k="registered" /></div><div className="stat-value">{mv('registered')}</div><div className="stat-sub">{o.new_week != null ? `${o.new_week} جديد هذا الأسبوع` : 'كل الحالات'}</div></div>
+        <div className="stat-card" data-metric="awaiting_approval"><div className="stat-label"><MetricLabel k="awaiting_approval" /></div><div className="stat-value s-new">{mv('awaiting_approval')}</div><div className="stat-sub">أنهوا القياس القبلي</div></div>
         <div className="stat-card"><div className="stat-label">للمراجعة</div><div className="stat-value s-replied">{reqN + (bk?.to_review || 0)}</div><div className="stat-sub">{bk ? `${reqN} متطلبات و${bk.to_review} نماذج` : 'متطلبات أرسلها المشاركون'}</div></div>
         {o.stale_cards > 0 && <div className="stat-card"><div className="stat-label">بطاقات تنتظر المستشار</div><div className="stat-value s-new">{o.stale_cards}</div><div className="stat-sub">أكثر من يومي عمل بلا قرار</div></div>}
-        <div className="stat-card"><div className="stat-label">في البرنامج</div><div className="stat-value">{st('placed') + st('enrolled')}</div><div className="stat-sub">{o.active_week != null ? `${o.active_week} نشطون هذا الأسبوع` : 'معتمدون'}</div></div>
+        <div className="stat-card" data-metric="in_program"><div className="stat-label"><MetricLabel k="in_program" /></div><div className="stat-value">{mv('in_program')}</div><div className="stat-sub">{o.active_week != null ? `${o.active_week} نشطون هذا الأسبوع` : 'معتمدون'}</div></div>
     </div>
       <div className="la-grid2">
         <section className="la-card">

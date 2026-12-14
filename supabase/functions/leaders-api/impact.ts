@@ -21,7 +21,8 @@ import { FEEDBACK_OPEN_AR } from './labels.js';
 import { missingColumn } from './missing-column.ts';
 import { FEATURE_OFF_AR, RATER_PAUSED_AR } from './features.js';
 import { features } from './features.ts';
-import { counted } from './counting.ts';
+import { counted, orgVisible } from './counting.ts';
+import { metricsOf } from './metrics.js';
 
 type Body = Record<string, any>;
 
@@ -660,8 +661,9 @@ export async function raterSubmit(b: Body) {
 export async function adminReport(b: Body) {
   const people = await all((f, t) => {
     // حساب العرض خارج إحصاءات الأثر كما في النظرة العامة (التدقيق 2026-11-10، البند 9.8: 6 هنا مقابل 5 هناك)
-    // وحساب الاختبار خارجه كذلك (is_test، قرار المالك 2026-11-11)
-    let q = counted(db.from('participants').select('id, full_name, email, organization_id, status, organizations(name)'));
+    // وحساب الاختبار خارجه كذلك (is_test، قرار المالك 2026-11-11)، والحساب المدموج في غيره (قاموس الأرقام 2026-12-14):
+    // سكان «المسجلون» أنفسهم في النظرة العامة (orgVisible)، فلا يُعدّ الشخص مرتين ويتطابق الرقم بين الشاشتين
+    let q = orgVisible(db.from('participants').select('id, full_name, email, organization_id, status, organizations(name)'));
     q = scopeOrg(q, b.organization_id);   // 'none' = بلا جهة، كما في فلتر النظرة العامة وشاشة الأثر
     if (b.participant_id) q = q.eq('id', String(b.participant_id));
     return q.order('id').range(f, t);
@@ -711,6 +713,8 @@ export async function adminReport(b: Body) {
   const [transfer, reaction] = await Promise.all([transferStats(paired.map((x) => x.id)), scoped && !scoped.length ? null : reactionStats(scoped)]);
   return {
     success: true,
+    // قاموس الأرقام (metrics.js): «المسجلون» في بطاقة الأثر من الدالة نفسها التي ترد بها النظرة العامة
+    metrics: metricsOf(people, { states: false }),
     counts: { participants: list.length, baseline: list.filter((x) => x.baseline_at).length, post: list.filter((x) => x.post_at).length, paired: paired.length },
     cohort, overall, transfer, reaction, config: cfg, participants: list,
     // تنبيه منهجي يظهر فوق الأرقام حين تكون الدفعة صغيرة

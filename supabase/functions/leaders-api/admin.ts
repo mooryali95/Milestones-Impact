@@ -11,7 +11,8 @@ import { slideExpiry } from '../_shared/admin-session.js';
 import { baselineMinutes } from './assessment-time.ts';
 import { alertOps, all, allFor, approvedMail, audit, CONFIG, decidersOf, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, mailLater, sendMail, storage, secretEquals } from './core.ts';
 import { orgCurrentCohort } from './cohort-intake.js';
-import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf, programStateCounts, finalPassed } from './logic.js';
+import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf, programState, finalPassed } from './logic.js';
+import { metricsOf } from './metrics.js';
 import { employerGaps, normCountry } from './countries.js';
 import { CAPSTONE_LOCKED, journeyFor, mePayload, participantPriority, pointsOf } from './participant.ts';
 import { recordTrackChange } from './track-history.ts';
@@ -358,19 +359,27 @@ export async function overview(b: Body = {}) {
   const top_orgs = Object.entries(orgN).sort((a, c) => c[1].n - a[1].n).slice(0, 6).map(([id, o]) => ({ id, ...o }));
   // الحالة المحسوبة (programState في logic.js): «في البرنامج» إلحاق نشط في دفعة بدأت، و«أنهى البرنامج» اجتياز ختامي معتمد.
   // قراءة وحدها، والحالة المخزنة لا تُمس. تعذّر القراءة يعيد null فتعود الواجهة إلى العدّ بالحالة المخزنة
-  const by_program = await programCounts(rows, scope).catch((e) => { console.error('overview program state:', e); return null; });
+  const states = await programStates(rows, scope).catch((e) => { console.error('overview program state:', e); return null; });
+  const by_program = states ? tallyStates(states) : null;
+  // قاموس الأرقام (metrics.js): المصدر الواحد لـ«المسجلون» و«في البرنامج» و«بانتظار اعتماد القبول» وغيرها في كل الشاشات
+  const metrics = metricsOf(states ? rows.map((r: any) => ({ ...r, program_state: states.get(r.id) })) : rows, { states: !!states });
   return {
     success: true, total: rows.length, by_status: byStatus, pending_reviews: pendingReviews ?? 0, matrix,
     funnel: funnel(rows), top_tracks, tracks_used: Object.keys(byTrack).length,
     new_week: rows.filter((r: any) => Date.parse(r.created_at) > weekAgo).length,
     active_week: rows.filter((r: any) => r.last_login_at && Date.parse(r.last_login_at) > weekAgo).length,
-    overall, top_orgs, orgs_count: Object.keys(orgN).length, via, by_program,
+    overall, top_orgs, orgs_count: Object.keys(orgN).length, via, by_program, metrics,
     ...(await overviewMore(scope, ids)),
   };
 }
 
-// عدّ الحالات المحسوبة لمن يُعدّون في النظرة العامة: الإلحاقات والدفعات والتقييمات الختامية المعتمدة، قراءة فقط
-async function programCounts(rows: any[], scope: string[] | null) {
+const tallyStates = (states: Map<string, string>) => {
+  const out: Record<string, number> = { before: 0, approved: 0, in_program: 0, completed: 0, out: 0 };
+  for (const s of states.values()) out[s] = (out[s] || 0) + 1;
+  return out;
+};
+// الحالة المحسوبة لكل من يُعدّون في النظرة العامة: الإلحاقات والدفعات والتقييمات الختامية المعتمدة، قراءة فقط
+async function programStates(rows: any[], scope: string[] | null) {
   const keep = new Set(rows.map((r: any) => r.id));
   const [enr, cohorts, finals] = await Promise.all([
     allFor(scope, () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id').order('cohort_id')),
@@ -381,7 +390,8 @@ async function programCounts(rows: any[], scope: string[] | null) {
   for (const e of enr as any[]) if (keep.has(e.participant_id)) { if (!enrBy.has(e.participant_id)) enrBy.set(e.participant_id, []); enrBy.get(e.participant_id)!.push(e); }
   const finalBy = new Map<string, any>();
   for (const f of finals as any[]) if (keep.has(f.participant_id) && !finalPassed(finalBy.get(f.participant_id))) finalBy.set(f.participant_id, f);
-  return programStateCounts(rows, enrBy, cohorts, finalBy);
+  const today = new Date().toISOString();
+  return new Map<string, string>(rows.map((p: any) => [p.id, programState(p, enrBy.get(p.id) || [], cohorts, finalBy.get(p.id) || null, today)]));
 }
 
 // القياس والكتاب والنماذج لمجموعة مشاركين
