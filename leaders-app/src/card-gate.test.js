@@ -246,8 +246,8 @@ describe('with_document بعد المراجعة: البطاقة تُحسم بق�
     const dg = read('supabase/functions/leaders-api/model-digest.ts');
     expect(dg).toContain('${cardGateMailLineAr(gate)}');
     expect(dg).not.toContain('لا يسلّم وثيقة مبادرته قبل اعتمادها');
-    expect(dg).toContain('await sendGateMail(p, title, modelId, adv, gate);');
-    expect(dg).toContain("gates.get(x.cohort_id) || null); sent += 1;");
+    expect(dg).toContain('await sendGateMail(p, title, modelId, adv, gate, subId);');
+    expect(dg).toContain("gates.get(x.cohort_id) || null, r.id || null); sent += 1;");
   });
   it('رسالة ما بعد تسليم البطاقة للمشارك تتبع الإعداد كعنوان الانتظار', () => {
     for (const g of [undefined, null, 'provisional', 'approval']) expect(cardSubmittedLineAr(g, 'مستشارك')).toBe('وهي بانتظار اعتماد مستشارك.');

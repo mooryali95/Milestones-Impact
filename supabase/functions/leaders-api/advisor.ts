@@ -156,10 +156,11 @@ export async function fallbackParticipantIds(): Promise<string[]> {
 }
 
 // تسليم نموذج: البطاقة (البوابة) تُبلَّغ فورًا لمراجعها، وما عداها يدخل الملخص اليومي (model-digest.ts) بدل بريد لكل تسليم
-export async function notifySubmission(p: any, m: { id: string; key?: string; title_ar: string }) {
+// subId: معرّف التسليم، فرابط بريد البطاقة يفتح قرارها نفسه (/x/g/<التسليم>)
+export async function notifySubmission(p: any, m: { id: string; key?: string; title_ar: string }, subId: string | null = null) {
   if (!isGateModel(m.key)) return { sent: false, digest: true };
   const { notifyGate } = await import('./model-digest.ts');
-  return { ...(await notifyGate(p, m.title_ar, m.id)), digest: false };
+  return { ...(await notifyGate(p, m.title_ar, m.id, subId)), digest: false };
 }
 
 // دفعات هذا الخبير بصفته مستشارها الأساسي
@@ -432,7 +433,7 @@ async function cohortsOfPeople(pids: string[]): Promise<{ of: Map<string, string
 export async function reviewItem(e: any, b: Body) {
   const id = String(b?.id || '');
   if (!id) throw new Fail('حدّد التسليم');
-  const { data: s, error } = await db.from('model_submissions').select('id, participant_id, answers, learning_models(key, dimension, fields), participants(id, organization_id, is_demo)').eq('id', id).maybeSingle();
+  const { data: s, error } = await db.from('model_submissions').select('id, participant_id, status, reviewed_at, reviewed_by, feedback_ar, answers, learning_models(key, dimension, fields), participants(id, organization_id, is_demo)').eq('id', id).maybeSingle();
   if (error) throw new Fail(REVIEWS_BUSY, 503, 'busy');
   if (!s) throw new Fail('التسليم غير موجود', 404);
   if ((await teamOwnedIds([(s as any).participant_id])).has((s as any).id)) throw new Fail('أُسندت مراجعة هذه البطاقة إلى الفريق', 403);
@@ -443,8 +444,71 @@ export async function reviewItem(e: any, b: Body) {
   const answers = (s as any).answers || {};
   // cohort_start (N8): تاريخ الأسبوع بجانب رقمه في بطاقة المبادرة وحدها
   const card = (s as any).learning_models?.key === CHARTER_KEY;
+  const prev = card ? prevNoteOf(s, e) : null;
   return { success: true, item: { id: (s as any).id, answers, fields: await fieldsAsAsked((s as any).participant_id, (s as any).learning_models, answers),
-    ...(card ? { cohort_start: await cohortStartById((s as any).participant_id) } : {}) } };
+    ...(card ? { cohort_start: await cohortStartById((s as any).participant_id) } : {}), ...(prev ? { prev } : {}) } };
+}
+
+// ملاحظة الإعادة السابقة لبطاقة أُعيد تسليمها: إعادة التسليم (modelSave) تكتب الإجابات والحالة وحدها، فتبقى ملاحظة الإعادة
+// ووقتها ومن أعادها في الصف نفسه. البطاقة لا تُسلَّم بعد اعتمادها، فالمسلّمة بوقت مراجعة وملاحظة أُعيدت قبلُ. mine: أعادها هذا الخبير.
+// النسخة السابقة من الإجابات لا تُحفظ (الحفظ يكتب فوقها)، فلا «ما تغيّر» بلا ترحيل
+export function prevNoteOf(s: any, e: any = null) {
+  const note = String(s?.feedback_ar || '').trim();
+  if (s?.status !== 'submitted' || !s?.reviewed_at || !note) return null;
+  const mine = !!e?.email && String(s.reviewed_by || '').toLowerCase() === String(e.email).toLowerCase();
+  return { note, at: s.reviewed_at, mine };
+}
+
+// رابط قرار البطاقة (/x/g/<التسليم>، من بريدها): حالتها لهذا الخبير بلا تفاصيل لمن ليست له. open ومعه البطاقة كما في القائمة
+// (المشارك والنموذج ووقت التسليم والإجابات والملاحظة السابقة)، وdecided بحالتها ووقتها، وforbidden، وmissing
+export async function cardLink(e: any, b: Body) {
+  const id = String(b?.id || '').slice(0, 64);
+  if (!id) throw new Fail('حدّد البطاقة');
+  const { data: s, error } = await db.from('model_submissions')
+    .select('id, participant_id, status, submitted_at, reviewed_at, reviewed_by, feedback_ar, answers, learning_models(key, title_ar, dimension, fields), participants(id, full_name, organization_id, organization_name, is_demo, is_test)')
+    .eq('id', id).maybeSingle();
+  if (error) throw new Fail(REVIEWS_BUSY, 503, 'busy');
+  if (!s || !isGateModel((s as any).learning_models?.key)) return { success: true, state: 'missing' };
+  const adv = await advisorOf((s as any).participants);
+  if (adv?.id !== e.id) return { success: true, state: 'forbidden' };
+  if ((s as any).status !== 'submitted') return { success: true, state: 'decided', status: (s as any).status, at: (s as any).reviewed_at || null, participant_id: (s as any).participant_id };
+  if ((await teamOwnedIds([(s as any).participant_id])).has((s as any).id)) return { success: true, state: 'forbidden', team: true };
+  const { cohortStartById, fieldsAsAsked } = await import('./participant.ts');
+  const answers = (s as any).answers || {};
+  const p = (s as any).participants || {};
+  const prev = prevNoteOf(s, e);
+  return { success: true, state: 'open', item: {
+    id: (s as any).id, participant_id: (s as any).participant_id, status: 'submitted', submitted_at: (s as any).submitted_at,
+    participants: { full_name: p.full_name || '', organization_name: p.organization_name || '', is_test: !!p.is_test },
+    learning_models: { key: (s as any).learning_models?.key, title_ar: (s as any).learning_models?.title_ar || '' },
+    answers, fields: await fieldsAsAsked((s as any).participant_id, (s as any).learning_models, answers),
+    cohort_start: await cohortStartById((s as any).participant_id), ...(prev ? { prev } : {}),
+  } };
+}
+
+// «أعدتُها وتنتظر المشارك»: ما أعاده هذا الخبير (بطاقة أو وثيقة) ولم يُعد تسليمه، من حالتيهما القائمتين (returned ومن أعاد
+// reviewed_by)، بلا جدول جديد. للاطلاع وحده: لا يدخل في أعداد الحابس. الأقدم إعادة أولًا، وحساب العرض خارجه
+export const RETURNED_MAX = 50;
+export async function returnedMine(e: any) {
+  // من أعاد هو الخبير نفسه (reviewed_by بريد جلسته)، فلا يُقرأ غير ما أعاده
+  const email = String(e.email || '');
+  if (!e.id || !email) return { success: true, items: [], total: 0 };
+  const [subs, caps] = await Promise.all([
+    db.from('model_submissions').select('id, participant_id, reviewed_at, feedback_ar, learning_models(key, title_ar), participants(full_name, is_demo, is_test)')
+      .eq('status', 'returned').eq('reviewed_by', email).order('reviewed_at', { ascending: true }).limit(500),
+    db.from('capstones').select('participant_id, reviewed_at, review_note, participants(full_name, is_demo, is_test)')
+      .eq('status', 'returned').eq('reviewed_by', email).order('reviewed_at', { ascending: true }).limit(500),
+  ]);
+  if (subs.error || caps.error) throw new Fail(REVIEWS_BUSY, 503, 'busy');
+  const live = (p: any) => !!p && !p.is_demo;
+  const items = [
+    ...((subs.data || []) as any[]).filter((s) => isGateModel(s.learning_models?.key) && live(s.participants))
+      .map((s) => ({ kind: 'card', id: s.id, participant_id: s.participant_id, name: s.participants.full_name || '', test: !!s.participants.is_test, at: s.reviewed_at || null, note: s.feedback_ar || '' })),
+    ...((caps.data || []) as any[]).filter((c) => live(c.participants))
+      .map((c) => ({ kind: 'doc', id: c.participant_id, participant_id: c.participant_id, name: c.participants.full_name || '', test: !!c.participants.is_test, at: c.reviewed_at || null, note: c.review_note || '' })),
+  ].sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+  // optional-exempt: قائمة ما أعاده الخبير للاطلاع، لا عدّ نشاط ولا ورشة
+  return { success: true, items: items.slice(0, RETURNED_MAX), total: items.length };
 }
 
 async function teamOwnedIds(ids: string[]): Promise<Set<string>> {

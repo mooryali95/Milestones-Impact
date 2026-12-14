@@ -577,15 +577,17 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
     // لجنة التحكيم (PanelWork): الدعوة وبنود المحكّم في الرحلة نفسها، فلا طلب ثانٍ عند فتح اللوحة
     // كل قسم بمهلته (preload-deadline.js): المتأخر يُرجأ فيطلبه قسمه وحده، ويُسجَّل البطيء باسمه
     const W = (name: string, action: string, p: Promise<unknown>) => withDeadline(name, settle(action, p));
-    const [reviews, participants, peers, sus, f360, workshops, second, panelCalls, panelItems] = await Promise.all([
+    // «أعدتُها وتنتظر المشارك» (returnedMine): للاطلاع، في الرحلة نفسها فلا طلب ثانٍ عند فتح اللوحة
+    const [reviews, participants, peers, sus, f360, workshops, second, panelCalls, panelItems, returned] = await Promise.all([
       W('reviews', 'xp.reviews', V2.reviews(e)), W('participants', 'xp.participants', FL.participants(e)),
       W('peers', 'xp.peer-list', PR.expertList(e)), W('sus', 'xp.sus-state', SU.state('expert', e)), W('f360', 'xp.f360', FT.gate('xp.f360').then((soft) => soft || FB.advisorList(e))),
       W('workshops', 'xp.workshops', V.expertWorkshops(e)), W('second', 'xp.second-opinions', SO.xpSecondInbox(e)),
       W('panel_calls', 'xp.panel-calls', PJ.xpPanelCalls(e)), W('panel_items', 'xp.panel-items', PJ.xpPanelItems(e, { sort: 'due', page: 1 })),
+      W('returned', 'xp.returned-mine', V2.returnedMine(e)),
     ]);
     // صندوق الخبير الموحد (expertQueue): رأس اللوحة يقرأ عداده من قائمة «مشاركوك» نفسها، فلا يختلف رقمان
     const queue = (participants as any)?.success ? (participants as any).queue : null;
-    return { ...d, queue, preload: preloadOf({ reviews, participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems }) };
+    return { ...d, queue, preload: preloadOf({ reviews, participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems, returned }) };
   },
   'xp.consent': (e) => E.portalConsent(e),
   // مركز رسائل الخبير وتفضيلات بريده (messages.ts، 20261129130000): صاحبه من جلسته وحدها
@@ -622,6 +624,8 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.reviews': (e, b) => V2.reviews(e, b),
   // التسليم الواحد عند فتحه (تصور لوحة الخبير، المرحلة 3، البند 7): بوابات xp.reviews نفسها (الرحلة والموافقة)، وتفويض التقييم
   'xp.review-item': (e, b) => V2.reviewItem(e, b),
+  'xp.card': (e, b) => V2.cardLink(e, b),
+  'xp.returned-mine': (e) => V2.returnedMine(e),
   'xp.review': (e, b) => V2.review(e, b),
   // «قرأتها كلها» لمشارك واحد من مشاركي المستشار (advisor.ts reviewBulk)
   'xp.review-bulk': (e, b) => V2.reviewBulk(e, b),
@@ -704,7 +708,7 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
 // أفعال اللوحة التي لا تمس الرحلة: لعضو اللجنة بلا دور، ولكل خبير
 // أفعال تقرأ ولا تكتب ما يحسبه صندوق الخبير: لا تفرغ ذاكرته. ما عداها (وكل فعل جديد) يفرغها احتياطًا
 const QUEUE_READS = new Set(['xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
-  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.panel-calls', 'xp.panel-items', 'xp.model-read', 'xp.review-item']);
+  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.panel-calls', 'xp.panel-items', 'xp.model-read', 'xp.card', 'xp.returned-mine', 'xp.review-item']);
 export const isQueueRead = (action: string) => QUEUE_READS.has(action);
 const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-done', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
 // صندوق الخبير من XP_NO_JOURNEY: لخبير الرحلة بعد موافقة D18 (requireConsent)، لأن رسائل عمله عن مشاركين بأسمائهم

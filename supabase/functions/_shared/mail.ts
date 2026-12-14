@@ -51,8 +51,9 @@ export const mailCode = (code: string, note: string) => `<table role="presentati
 </td></tr></table>`;
 
 // جدول بيانات بخطوط شعرية: [التسمية، القيمة، لاتيني؟]. القيمة معزولة وتنكسر عند أي حرف، فلا يمد رابط طويل الرسالة على الجوال
-export const mailRows = (rows: [string, unknown, boolean?][]) => `<table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;margin:0 0 22px;text-align:right">
-${rows.map(([k, v, ltr]) => `<tr><td ${RTL} valign="top" style="padding:11px 0;border-bottom:1px solid ${MAIL.line};color:${MAIL.muted};width:34%;text-align:right">${esc(k)}</td><td dir="${ltr ? 'ltr' : 'rtl'}" align="right" style="padding:11px 0;border-bottom:1px solid ${MAIL.line};color:${MAIL.graphite};font-weight:600;text-align:right;word-break:break-word;overflow-wrap:anywhere${ltr ? `;direction:ltr;font-family:${LATIN}` : ''}">${bdi(v)}</td></tr>`).join('')}
+// العنصر الرابع (href) اختياري: يجعل القيمة رابطًا (صف البطاقة في البريد اليومي يفتح قرارها)
+export const mailRows = (rows: [string, unknown, boolean?, string?][]) => `<table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;margin:0 0 22px;text-align:right">
+${rows.map(([k, v, ltr, href]) => `<tr><td ${RTL} valign="top" style="padding:11px 0;border-bottom:1px solid ${MAIL.line};color:${MAIL.muted};width:34%;text-align:right">${esc(k)}</td><td dir="${ltr ? 'ltr' : 'rtl'}" align="right" style="padding:11px 0;border-bottom:1px solid ${MAIL.line};color:${MAIL.graphite};font-weight:600;text-align:right;word-break:break-word;overflow-wrap:anywhere${ltr ? `;direction:ltr;font-family:${LATIN}` : ''}">${href ? `<a href="${esc(href)}" style="color:${MAIL.graphite};text-decoration:underline">${bdi(v)}</a>` : bdi(v)}</td></tr>`).join('')}
 </table>`;
 
 // ملاحظة مميّزة بشريط ذهبي على الطرف

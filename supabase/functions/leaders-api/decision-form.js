@@ -254,6 +254,8 @@ export function arrowStep(key, rtl = true) {
 // ── صفحة القرار ورابطها من البريد ──
 /** مسار صفحة القرار في بوابة الخبير، مصدر واحد للبوابة (xp-route.js) وللبريد (capstone.ts) @param {string} pid */
 export const decisionPath = (pid) => `/x/c/${encodeURIComponent(String(pid || ''))}`;
+/** مسار قرار بطاقة المبادرة بمعرّف تسليمها، مصدر واحد للبوابة (xp-route.js) ولبريد البطاقة (model-digest.ts وexpert-daily.ts) @param {string} sid */
+export const cardPath = (sid) => `/x/g/${encodeURIComponent(String(sid || ''))}`;
 /** الوثيقة التالية في قائمة المستشار بعد الحالية (الأقدم أولًا كما يرتبها الخادم)، أو null @param {string[]} ids @param {string} cur */
 export function nextInQueue(ids, cur) {
   const list = (ids || []).filter(Boolean);

@@ -57,7 +57,9 @@ import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { filterRoster, GROUP_BY_AR, groupRoster, rosterFacets } from '../roster-facets.js';
 import CohortMap from './CohortMap.jsx';
 import ParticipantsDownload from '../ParticipantsDownload.jsx';
-import { cohortAr, daysObjAr, participantsAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { cohortAr, daysObjAr, latePeopleAr, participantsAr, XP_CARD_LINK_AR, XP_COUNTS_AR, XP_DEFS_AR, XP_RETURNED_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { COUNT_KINDS } from '../../../supabase/functions/leaders-api/expert-counts.js';
+import PrevNote from './PrevNote.jsx';
 import { hasBulk, roleBadgeAr, showReviews, teamCapNote, teamCounts } from '../xp-team.js';
 import { decisionQueue, filterQueue, mergeQueueMore, morePage, nextCard, prevCard, QUEUE_KINDS, QUEUE_ORDERS, QUEUE_PAGE, QUEUE_SEARCH_FROM, queueHasMore, queueNextOffset, queueTotalFor, settleDoc, settleItem, settleMany } from '../xp-queue.js';
 import { radioKeys, rovingTab } from '../radio-keys.js';
@@ -233,15 +235,47 @@ function SectionRetry({ title, res, onRetry }) {
 // تصور لوحة الخبير، المرحلة 2: «ينتظرني» يبقى في طبقة العمل (مطلوب منك الآن)، و«عالقون» و«متأخرون فعليًا» متابعة تنتقل إلى «مشاركوك»
 const TRIAGE_CAP = 5;
 // عمود بعنوانه وعدده، أول خمسة ثم «اعرض الكل»، والعمود الموسَّع في العنوان (?col=): الرجوع من ملف أو نسخ الرابط يعيده كما كان (H16)
-function TriageCol({ k, title, list, empty, card }) {
+function TriageCol({ k, title, list, empty, card, count = true }) {
   const [more, setMore] = useState(() => parseXpRoute(location.pathname, location.search).col === k);
   const shown = more ? list : list.slice(0, TRIAGE_CAP);
   return (
     <div className="stack xpp-triage-col" data-testid={`triage-${k}`}>
-      <p className="small"><b>{title}</b> <span className="muted">· {list.length}</span></p>
+      <p className="small"><b>{title}</b>{count && <span className="muted"> · {list.length}</span>}</p>
       {!list.length ? <p className="muted small">{empty}</p> : shown.map(card)}
       {shown.length < list.length && <button type="button" className="link small" onClick={() => { setMore(true); replaceXpQuery({ col: k }); }}>اعرض الكل ({list.length})</button>}
     </div>
+  );
+}
+// «أعدتُها وتنتظر المشارك» (اعتمده المالك 2026-12-13): ما أعاده الخبير بطاقةً أو وثيقة ولم يُعد تسليمه، منذ متى وملاحظته.
+// للاطلاع وحده ومطوي: لا يدخل في أعداد الصندوق ولا الرأس، ولا يظهر إن فرغ. تعذّر قراءته يُسقط القسم وحده بصمت
+// initial: من الطلب المجمّع (preload.returned) فلا طلب ثانٍ عند فتح اللوحة؛ يُطلب وحده بعد كتابة (rev) أو إن أُرجئ
+function ReturnedMine({ initial, rev = 0, onFile }) {
+  const [d, setD] = useState(initial ?? null);
+  const first = React.useRef(initial !== undefined);
+  useEffect(() => {
+    if (first.current) { first.current = false; return undefined; }
+    let on = true;
+    readWithRetry(() => xpCall('xp.returned-mine')).then((r) => { if (on) setD(r || null); });
+    return () => { on = false; };
+  }, [rev]);
+  if (!d?.success || !d.items?.length) return null;
+  return (
+    <section className="card stack" aria-labelledby="xp-returned" data-testid="xp-returned">
+      <details>
+        <summary><h2 className="as-h3 xpp-inline-h" id="xp-returned">{XP_RETURNED_AR.title} <small className="muted">· <bdi>{d.total}</bdi></small></h2></summary>
+        <p className="small muted">{XP_RETURNED_AR.hint}</p>
+        <ul className="plain stack">
+          {d.items.map((x) => (
+            <li key={`${x.kind}:${x.id}`} className="xpp-person" data-testid="xp-returned-row">
+              <div className="row between"><span><b><bdi>{x.name || '·'}</bdi></b>{x.test && <span className="chip"> {XP_QUEUE_AR.test}</span>} <small className="muted">{XP_RETURNED_AR.kind[x.kind]} · {XP_RETURNED_AR.since(fmt(x.at))}</small></span>
+                <button type="button" className="btn ghost sm" onClick={() => onFile(x.participant_id)}>{XP_INBOX_AR.open}</button></div>
+              {x.note && <small><span className="muted">{XP_RETURNED_AR.note}: </span>{x.note}</small>}
+            </li>
+          ))}
+        </ul>
+        {d.total > d.items.length && <p className="small muted">{XP_RETURNED_AR.more(d.total - d.items.length)}</p>}
+      </details>
+    </section>
   );
 }
 // بنود الصندوق الواحد التي لا مصدر لها إلا صندوق الخادم (queueExtras في xp-inbox.js): طلبات تعديل البطاقة المعتمدة وتحديثات الوثيقة
@@ -294,7 +328,7 @@ function FollowUp({ queue, onOpen }) {
             <small className="muted">بلا تقدم {waitAgeAr(x.days)}</small>
           </div>
         )} />
-        <TriageCol k="late" title="متأخرون فعليًا" list={b.late} empty="لا معالم متأخرة عن موعدها." card={(x) => (
+        <TriageCol k="late" title={latePeopleAr(b.late.length)} count={false} list={b.late} empty="لا معالم متأخرة عن موعدها." card={(x) => (
           <div key={x.participant_id} className="xpp-person">
             <div className="row between"><b>{x.name}</b>
               <span className="row">{remind(x)}<button type="button" className="btn ghost sm" onClick={() => onOpen(x.participant_id)}>افتح الملف</button></span></div>
@@ -355,12 +389,13 @@ function ItemAnswers({ x, fields = undefined, cache }) {
     readWithRetry(() => xpCall('xp.review-item', { id: x.id })).then((res) => { if (res?.success && res.item) cache?.current?.set(x.id, res); if (on) setR(res || {}); });
     return () => { on = false; };
   }, [x.id, n]);
-  if (inline) return <Answers fields={fields ?? x.learning_models?.fields} answers={x.answers} />;
+  if (inline) return <><PrevNote p={x.prev} /><Answers fields={fields ?? x.learning_models?.fields} answers={x.answers} cohortStart={x.cohort_start || null} /></>;
   if (!r) return <div aria-busy="true" data-testid="xp-item-loading"><span className="sr-only">{XP_QUEUE_AR.loading}</span><Skel h={12} /><Skel h={12} w="75%" style={{ marginTop: 6 }} /></div>;
   // رد بلا بند (أو مشوّه) خطأ قابل لإعادة المحاولة، لا انهيار للقسم كله
   if (!r.success || !r.item) return <p className="small alert warn" role="alert">{r.message || XP_QUEUE_AR.itemFailed} <button type="button" className="link small" onClick={() => setN((k) => k + 1)}>{XP_QUEUE_AR.retry}</button></p>;
-  return <Answers fields={r.item.fields} answers={r.item.answers} cohortStart={r.item.cohort_start || null} />;
+  return <><PrevNote p={r.item.prev} /><Answers fields={r.item.fields} answers={r.item.answers} cohortStart={r.item.cohort_start || null} /></>;
 }
+
 
 // شارة الإحالة: «وصلك: دفعته بلا محكّم»، والسبب الطويل في title (العلة 12)
 const RefBadge = ({ x }) => (x?.referred ? <span className="chip warn" title={ORPHAN_REASON[x.referred] || undefined} data-testid="xp-referred">{referredBadgeAr(x.referred)}</span> : null);
@@ -429,6 +464,60 @@ function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, onP
         <button type="button" className="link small" onClick={onClose} aria-keyshortcuts={sheet ? undefined : 'Escape'}>{XP_QUEUE_AR.close}</button>
       </div>
     </li>
+  );
+}
+
+// قرار البطاقة من رابطها (/x/g/<التسليم>، بريد البطاقة واليومي): لوحة القرار نفسها (FocusPanel، وعلى الهاتف ورقتها) لبطاقة واحدة،
+// بعد الدخول إن لزم (العنوان يبقى كما هو حتى تُفتح اللوحة). قُرّرت أو ليست له أو لم توجد: حالة واضحة ومخرج إلى صندوقه
+function CardLink({ sid, onBack, onFile }) {
+  const phone = usePhone();
+  const [d, setD] = useState(null);
+  const [n, setN] = useState(0);
+  const [f, setF] = useState({ rating: 0, feedback: '', keep: false });
+  const [busy, setBusy] = useState(false);
+  const [note, say] = useNotice();
+  const cache = React.useRef(new Map());
+  useEffect(() => {
+    let on = true;
+    setD(null);
+    readWithRetry(() => xpCall('xp.card', { id: sid })).then((r) => { if (on) setD(r || {}); });
+    return () => { on = false; };
+  }, [sid, n]);
+  const send = async (x, status) => {
+    if (status === 'returned' && !f.feedback.trim()) { say(RETURN_NEEDS_NOTE_AR, true); return; }
+    setBusy(true); say(null);
+    const r = await xpCall('xp.review', { id: x.id, status, rating: f.rating || null, feedback: f.feedback });
+    setBusy(false);
+    if (!r?.success) { say(r?.message || XP_QUEUE_AR.retry, true); return; }
+    setD({ success: true, state: 'decided', status, at: new Date().toISOString(), participant_id: x.participant_id, now: true });
+  };
+  if (!d) return <div className="page"><SectionSkeleton label={XP_CARD_LINK_AR.loading} /></div>;
+  if (!d.success) {
+    return <div className="page narrow"><div className="alert err" role="alert">{d.message || XP_QUEUE_AR.itemFailed} <button type="button" className="link small" onClick={() => setN((k) => k + 1)}>{XP_QUEUE_AR.retry}</button></div></div>;
+  }
+  if (d.state !== 'open') {
+    const t = d.state === 'decided' ? [d.now ? (d.status === 'returned' ? XP_CARD_LINK_AR.returnedNow : XP_CARD_LINK_AR.approvedNow) : XP_CARD_LINK_AR.decided, XP_CARD_LINK_AR.decidedHint(d.status)]
+      : d.state === 'forbidden' ? [XP_CARD_LINK_AR.forbidden, XP_CARD_LINK_AR.forbiddenHint] : [XP_CARD_LINK_AR.missing, XP_CARD_LINK_AR.missingHint];
+    return (
+      <div className="page narrow">
+        <section className="card stack" data-testid="xp-card-state" data-state={d.state} aria-labelledby="xp-card-state-h">
+          <h1 className="as-h3" id="xp-card-state-h">{t[0]}</h1>
+          <p className="muted">{t[1]}{d.state === 'decided' && d.at ? ` ${fmt(d.at)}.` : ''}</p>
+          <div className="row">
+            <button type="button" className="btn" onClick={() => onBack()}>{XP_CARD_LINK_AR.back}</button>
+            {d.state === 'decided' && d.participant_id && <button type="button" className="btn ghost" onClick={() => onFile(d.participant_id)}>{XP_CARD_LINK_AR.file}</button>}
+          </div>
+        </section>
+      </div>
+    );
+  }
+  const x = { ...d.item, learning_models: { ...(d.item.learning_models || {}), fields: d.item.fields } };
+  const r = decisionQueue({ gates: [x] })[0];
+  return (
+    <div className="page wide xpp" data-testid="xp-card-link">
+      <Notice note={note} onClose={() => say(null)} reveal />
+      <ul className="plain xpp-q"><FocusPanel r={r} pos={1} total={1} f={f} setF={setF} busy={busy} onSend={send} onClose={() => onBack()} onNext={null} cache={cache} sheet={phone} /></ul>
+    </div>
   );
 }
 
@@ -1236,6 +1325,9 @@ export function jumpTo(id) {
 }
 
 // شريط «يومك»: أربعة مربعات عمل، كل منها يقفز إلى قسمه. يلتصق تحت الترويسة مختصرًا بخط ذهبي سفلي حين يُمرَّر تحته
+// تعريف رقم كل مربع من مصدر أعداد الخبير الواحد (XP_COUNTS_AR والمهل من COUNT_KINDS)
+const tileDef = (k) => (k === 'inbox' ? `${XP_DEFS_AR.inbox} ${XP_COUNTS_AR.blockingDef(COUNT_KINDS.model_gate.sla, COUNT_KINDS.capstone.sla)}`
+  : k === 'reading' ? XP_COUNTS_AR.readingDef : k === 'dates' ? XP_DEFS_AR.dates : '');
 function TodayTiles({ tiles }) {
   const mark = React.useRef(null);
   const [stuck, setStuck] = useState(false);
@@ -1253,10 +1345,15 @@ function TodayTiles({ tiles }) {
         {tiles.map((t) => {
           const body = <><b><bdi>{t.n ?? '·'}</bdi></b><span>{XP_TODAY_AR.tiles[t.k]}</span>{t.late > 0 && <em className="xpp-tile-late">{XP_TODAY_AR.late(t.late)}</em>}</>;
           return t.anchor && t.n
-            ? <a key={t.k} className={`xpp-tile${t.late > 0 ? ' is-late' : ''}`} href={`#${t.anchor}`} data-tile={t.k} onClick={(ev) => { ev.preventDefault(); if (t.pick) { t.pick(); requestAnimationFrame(() => jumpTo(t.anchor)); } else jumpTo(t.anchor); }}>{body}</a>
-            : <span key={t.k} className="xpp-tile is-zero" data-tile={t.k}>{body}</span>;
+            ? <a key={t.k} className={`xpp-tile${t.late > 0 ? ' is-late' : ''}`} href={`#${t.anchor}`} data-tile={t.k} title={tileDef(t.k)} onClick={(ev) => { ev.preventDefault(); if (t.pick) { t.pick(); requestAnimationFrame(() => jumpTo(t.anchor)); } else jumpTo(t.anchor); }}>{body}</a>
+            : <span key={t.k} className="xpp-tile is-zero" data-tile={t.k} title={tileDef(t.k)}>{body}</span>;
         })}
       </nav>
+      {/* تعريف كل رقم بجانبه (أعداد الخبير، #885): مطوي في سطر واحد تحت المربعات، وفي title كل مربع */}
+      <details className="xpp-defs small" data-testid="xp-defs">
+        <summary>{XP_DEFS_AR.open}</summary>
+        <dl>{tiles.map((t) => <React.Fragment key={t.k}><dt>{XP_TODAY_AR.tiles[t.k]}</dt><dd>{tileDef(t.k)}</dd></React.Fragment>)}</dl>
+      </details>
     </>
   );
 }
@@ -1317,12 +1414,15 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const [view, setView] = useState(() => parseXpRoute(location.pathname, location.search).file);
   // صفحة قرار الوثيقة (/x/c/<مشارك>): رابط البريد يفتحها مباشرة، وزر الرجوع يعود إلى اللوحة كما يعود من الملف
   const [decide, setDecide] = useState(() => parseXpRoute(location.pathname, location.search).decide);
+  // قرار البطاقة من رابطها (/x/g/<التسليم>): رابط البريد يفتحه مباشرة بعد الدخول، والخروج منه إلى اللوحة
+  const [card, setCard] = useState(() => parseXpRoute(location.pathname, location.search).card);
   const [scrollBack, setScrollBack] = useState(null);
   // بعد قبول طلب الخدمة (H11): خطوة «اقترح جلسة» للمشارك نفسه بدل نهاية مسدودة
   const [schedule, setSchedule] = useState(null);
   useEffect(() => {
     const on = () => {
-      const { file, decide: dc } = parseXpRoute(location.pathname, location.search);
+      const { file, decide: dc, card: cd } = parseXpRoute(location.pathname, location.search);
+      setCard(cd);
       setView((cur) => {
         if (cur && !file && !dc) setScrollBack(history.state?.xpScroll ?? 0);
         return file;
@@ -1459,6 +1559,12 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     if (m) say(m);
     try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ }
   };
+  const closeCard = () => {
+    try { history.replaceState(null, '', xpPath(null) + location.search); } catch { /* عنوان بلا تغيير */ }
+    setCard(null);
+    load(true);
+    try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ }
+  };
   const closeDecide = (m = null) => {
     if (m) say(m);
     if (history.state?.xpFromList) { history.back(); return; }
@@ -1484,6 +1590,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       </React.Suspense>
     );
   }
+  if (card) return <CardLink sid={card} onBack={closeCard} onFile={(id) => { try { history.replaceState(null, '', xpPath(null) + location.search); } catch { /* عنوان بلا تغيير */ } setCard(null); openFile(id); }} />;
   if (msgs) return <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel="رجوع إلى لوحتك" onUnread={setUnread}
     actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); setInboxK(''); replaceXpQuery({ tab: null, prefs: null, k: null }); refresh(); }}
     onBack={() => { setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); refresh(); }} />;
@@ -1596,8 +1703,9 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       {/* طبقة العمل: الصندوق الواحد (قرار المالك 2026-12-13). كل ما ينتظر الخبير مرة واحدة تحت شرائح نوع بعددها، وكل بند يفتح
           سطح قراره القائم. الأقسام أدناه أجزاء الصندوق، تُخفى بالشريحة ولا تُفك فيبقى عدّها حيًّا */}
       <section className="card stack xpp-inbox" aria-labelledby="xp-inbox" data-testid="xp-inbox">
-        <h2 className="as-h3" id="xp-inbox">{XP_INBOX_AR.section} <span className={`xpp-count${inbox.total ? '' : ' quiet'}`} data-testid="xp-inbox-total"><bdi>{t ? inbox.total : '·'}</bdi></span></h2>
+        <h2 className="as-h3" id="xp-inbox">{XP_INBOX_AR.section} <span className={`xpp-count${inbox.total ? '' : ' quiet'}`} data-testid="xp-inbox-total" title={tileDef('inbox')}><bdi>{t ? inbox.total : '·'}</bdi></span></h2>
         <p className="small muted">{XP_INBOX_AR.hint}</p>
+        <p className="small muted" data-testid="xp-inbox-def">{XP_COUNTS_AR.blockingDef(COUNT_KINDS.model_gate.sla, COUNT_KINDS.capstone.sla)}</p>
         {chips.length > 1 && <SegRadio label={XP_INBOX_AR.kinds} testid="xp-inbox-kinds" className="xpp-seg xpp-inbox-kinds" value={inboxK} options={chips} onChange={pickInbox} />}
       </section>
 
@@ -1631,6 +1739,8 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
           يبقى في طبقة العمل لا المرجع: دعوة التحكيم وبنوده عمل بمهلة، والقسم لا يظهر أصلًا لغير المدعو */}
       <div id="xp-panel" hidden={!shows('panel')}><PanelWork rev={rev} onCount={setPanelN} onChanged={() => load(true)} initialCalls={pre.panel_calls || (bundled('panel_calls') ? { success: true, calls: [] } : undefined)} initialItems={pre.panel_items || (bundled('panel_items') ? { success: true, total: 0 } : undefined)} /></div>
       <div hidden={!shows('peer')}><PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} onCount={setPeerN} /></div>
+      {/* «أعدتُها وتنتظر المشارك»: للاطلاع وحده، خارج أعداد الصندوق (xp.returned-mine من الحالات القائمة) */}
+      <div hidden={!shows('reviews')}><ReturnedMine initial={pre.returned || (bundled('returned') ? { success: true, items: [], total: 0 } : undefined)} rev={rev} onFile={openFile} /></div>
 
       {toRate.length > 0 && (
         <section className="card stack" aria-labelledby="xp-rate" hidden={!shows('rate')}>

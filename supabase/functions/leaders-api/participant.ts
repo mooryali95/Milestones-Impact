@@ -1871,7 +1871,7 @@ export async function modelSave(p: any, b: Body) {
   const gained = submit ? await award(p.id, 'model', m.id, m.points, m.title_ar) : 0;
   // البريد عند الانتقال إلى «مسلّم» وحده (قرار المالك 2026-12-07، الخيار أ): «تحديث التقديم» لما سُلّم يحفظ بلا بريد ثانٍ
   // للمراجع، فالبطاقة ظاهرة له في قائمته بآخر ما كُتب. ما أُعيد للتعديل ثم سُلّم يُبلَّغ به من جديد
-  if (submit && (prev as any)?.status !== 'submitted') notifySubmission(p, m).catch(() => {});
+  if (submit && (prev as any)?.status !== 'submitted') notifySubmission(p, m, (saved as any)?.id || null).catch(() => {});
   // فصل في الوثيقة أو بطاقتها: الجاهزية المحفوظة من نقطتها الواحدة، بعد الرد (المرحلة 1ب)
   if (m.capstone_sort != null || m.key === CHARTER_KEY) import('./capstone.ts').then((X) => X.refreshReadinessLater(p)).catch(() => {});
   const pts = await pointsOf(p.id);

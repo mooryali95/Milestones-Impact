@@ -15,7 +15,8 @@ import { bdi, esc, mailButton, mailHello, mailRows, mailShell, mailText } from '
 import { riyadhDay } from '../_shared/slack.ts';
 import { SITES } from '../_shared/sites.js';
 import { firstName } from './hall.js';
-import { EXPERT_DAILY_AR, XP_COUNTS_AR } from './labels.js';
+import { EXPERT_DAILY_AR, XP_CARD_LINK_AR, XP_COUNTS_AR } from './labels.js';
+import { cardPath } from './decision-form.js';
 import { countsOf } from './expert-counts.js';
 import { MODEL_DIGEST_HOUR } from './model-review.js';
 import { modelDigestLine } from './model-digest.ts';
@@ -34,6 +35,13 @@ export type DailyExpert = { expert: Row; items: ({ kind: string } & Row)[]; supe
 export type DailySources = { experts: DailyExpert[]; reading: ReadingGroup[] };
 
 const section = (title: string) => mailText(`<strong>${esc(title)}</strong>`);
+// صف الحابس: المشارك ونوع البند ومتأخره. صف البطاقة (model_gate، معرّفه معرّف التسليم) رابط يفتح قرارها نفسه (/x/g/<التسليم>)
+// لمحكّمها وحده (judge_id): بطاقة غيره في نطاق المشرف العام تُقرَّر من نظرته، فلا رابط يقول له «ليست لك»
+export function blockingRow(i: Row, expertId: string | null = null): [string, string, boolean?, string?] {
+  const text = [i.kind_ar || '', i.late_ar || ''].filter(Boolean).join('، ');
+  if (i.kind === 'model_gate' && i.id && expertId && i.judge_id === expertId) return [String(i.participant ?? ''), `${text}${text ? '، ' : ''}${XP_CARD_LINK_AR.dailyOpen}`, false, `${SITES.leaders}${cardPath(String(i.id))}`];
+  return [String(i.participant ?? ''), text];
+}
 
 /** متن البريد. counts من countsOf، وreading مجموعة ما سُلّم منذ أمس لهذا الخبير أو null */
 export function expertDailyMail(x: DailyExpert, counts: ReturnType<typeof countsOf>, reading: ReadingGroup | null) {
@@ -43,7 +51,7 @@ export function expertDailyMail(x: DailyExpert, counts: ReturnType<typeof counts
     const rows = x.items.filter((i) => i.bucket === 'blocking' || (!i.bucket && ['model_gate', 'capstone', 'final', 'core_update', 'card_reopen', 'f360'].includes(i.kind)));
     body += section(EXPERT_DAILY_AR.blockingTitle)
       + mailText(bdi(XP_COUNTS_AR.blocking(counts.blocking, counts.blocking_late)) + '.')
-      + mailRows(rows.slice(0, DAILY_BLOCKING_ROWS).map((i) => [String(i.participant ?? ''), [i.kind_ar || '', i.late_ar || ''].filter(Boolean).join('، ')] as [string, string]))
+      + mailRows(rows.slice(0, DAILY_BLOCKING_ROWS).map((i) => blockingRow(i, x.expert?.id || null)))
       + (counts.blocking > DAILY_BLOCKING_ROWS ? mailText(bdi(EXPERT_DAILY_AR.more(counts.blocking - DAILY_BLOCKING_ROWS))) : '');
   }
   if (reading && reading.total > 0) {
