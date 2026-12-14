@@ -13,7 +13,7 @@ import { snapshotsSince } from './cohort-pulse.ts';
 import { backlogSource } from './supervisor.ts';
 import { isOrgVisible } from './counting.ts';
 import { backlogOf } from './expert-counts.js';
-import { cohortScorecard, remindTargets, STUCK_REASON_KEYS, stuckRows } from './scorecard.js';
+import { cohortScorecard, remindCounts, remindTargets, STUCK_REASON_KEYS, stuckRows } from './scorecard.js';
 
 type Body = Record<string, any>;
 const DAY = 864e5;
@@ -45,6 +45,8 @@ async function scorecardOf(scope: { cohorts: Set<string>; org: string } | null, 
   const counted = scope ? all.counted.filter((p: any) => scope.cohorts.has(String(base.cohortOfRow(p)?.id || ''))) : all.counted;
   const ids = counted.map((p: any) => p.id as string);
   const stuck = scope ? all.stuck.filter((s: any) => s.organization_id === scope.org && scope.cohorts.has(String(s.cohort_id))) : all.stuck;
+  // صف الدفعة يعدّ متعثريها كلهم كما في لوحة الإدارة، والقائمة لمشاركي جهته وحدهم
+  const cohortStuck = scope ? all.stuck.filter((s: any) => scope.cohorts.has(String(s.cohort_id))) : all.stuck;
   const cohortList = scope ? (base.cohorts || []).filter((c: any) => scope.cohorts.has(String(c.id))) : base.cohorts;
   // كل مصدر ثانوي يتعذّر وحده فيُرد عموده null («لم يُقس بعد» أو «لا لقطة») ولا يسقط الصف
   const [snaps, compare, sessions] = await Promise.all([
@@ -61,8 +63,8 @@ async function scorecardOf(scope: { cohorts: Set<string>; org: string } | null, 
     ? await allFor(held, () => db.from('workshop_attendance').select('session_id, participant_id').order('session_id'), 'session_id').catch(() => [] as any[]) as any[]
     : [];
   const attended = new Set<string>(att.map((x: any) => `${x.session_id}|${x.participant_id}`));
-  const cohorts = cohortScorecard({ rows: counted, cohortOfRow: base.cohortOfRow, cohorts: cohortList, orgName: base.orgName, snapshots, capstones, compare, sessions, attended, stuck, now });
-  return { success: true, cohorts, stuck: stuck.slice(0, STUCK_MAX), stuck_total: stuck.length, at: new Date(now).toISOString() };
+  const cohorts = cohortScorecard({ rows: counted, cohortOfRow: base.cohortOfRow, cohorts: cohortList, orgName: base.orgName, snapshots, capstones, compare, sessions, attended, stuck: cohortStuck, now });
+  return { success: true, cohorts, stuck: stuck.slice(0, STUCK_MAX), remind_counts: remindCounts(stuck), stuck_total: stuck.length, at: new Date(now).toISOString() };
 }
 
 /** دفعات جهة المنسق، بصلاحية التذكير نفسها (coord.remind-stuck): من يرى قائمة المشاركين وحده */

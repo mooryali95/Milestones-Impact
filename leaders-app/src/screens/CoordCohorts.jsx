@@ -38,7 +38,8 @@ function Remind({ cohort, reason, count, scope, remind, onDone }) {
   const [done, setDone] = useState(null);
   useEffect(() => { setOpen(false); setDone(null); }, [cohort, reason]);
   if (!remind?.enabled) return <p className="small muted" data-testid="cc-remind-off">{T.off}</p>;
-  if (!remind.left) return <p className="small muted" data-testid="cc-remind-limit">{T.noLeft}</p>;
+  const status = done && <p className="small" role="status" data-testid="cc-remind-done">{done.success ? T.done(done.sent || 0, done.matched || 0) : done.message}</p>;
+  if (!remind.left) return <div className="cc-remind">{status}<p className="small muted" data-testid="cc-remind-limit">{T.noLeft}</p></div>;
   const send = async () => {
     setBusy(true);
     const r = await coordCall('coord.remind-stuck', { ...(cohort ? { cohort_id: cohort } : {}), ...(reason ? { reason } : {}) });
@@ -47,7 +48,7 @@ function Remind({ cohort, reason, count, scope, remind, onDone }) {
   };
   return (
     <div className="cc-remind">
-      {done && <p className="small" role="status" data-testid="cc-remind-done">{done.success ? T.done(done.sent || 0, done.matched || 0) : done.message}</p>}
+      {status}
       {!open ? (
         <button type="button" className="btn sm" disabled={!count} aria-describedby="cc-remind-hint" onClick={() => { setDone(null); setOpen(true); }} data-testid="cc-remind">{T.remind}</button>
       ) : (
@@ -78,7 +79,10 @@ export default function CoordCohorts() {
   const rows = d.cohorts || [];
   if (!rows.length && !stuck.length) return null;
   const reasons = Object.keys(STUCK_REASON_AR).filter((k) => stuck.some((s) => s.reason === k));
-  const remindable = shown.filter((s) => s.remindable).length;
+  // من الخادم قبل قص القائمة (remind_counts)، وإلا من القائمة المعروضة
+  const remindable = Array.isArray(d.remind_counts)
+    ? d.remind_counts.filter((x) => (!cohort || x.cohort_id === cohort) && (!reason || x.reason === reason)).reduce((a, x) => a + x.n, 0)
+    : shown.filter((s) => s.remindable).length;
   const scope = [rows.find((r) => r.cohort_id === cohort)?.name, reason ? STUCK_REASON_AR[reason] : ''].filter(Boolean).join(' · ');
   const toStuck = (id) => {
     setCohort(id);

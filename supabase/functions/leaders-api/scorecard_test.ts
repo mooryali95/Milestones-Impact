@@ -4,7 +4,7 @@
 import './_test_env.ts';
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 import { installFake } from './_fake_db.ts';
-import { attendanceOf, cohortScorecard, dominantStage, impactOf, onTrackOf, remindTargets, stuckOf, stuckRows } from './scorecard.js';
+import { attendanceOf, cohortScorecard, dominantStage, impactOf, onTrackOf, remindCounts, remindTargets, stuckOf, stuckRows } from './scorecard.js';
 import { backlogOf } from './expert-counts.js';
 import { STUCK_NEXT_AR, STUCK_OWNER_AR, STUCK_REASON_AR } from './labels.js';
 
@@ -192,4 +192,16 @@ Deno.test('coord.scorecard: دفعات جهته وحدها بأرقام لوحة
     assertEquals(((await SCD.coordScorecard(coord(), {})) as any).remind, { enabled: false, left: 0 });
     assertEquals(fake.writes.length, 0, 'قراءة فقط');
   } finally { fake.restore(); }
+});
+
+Deno.test('remindCounts: من يُذكَّر لكل دفعة وسبب يطابق remindTargets', () => {
+  const s = [
+    { participant_id: 'a', cohort_id: 'c1', reason: 'idle', remindable: true },
+    { participant_id: 'b', cohort_id: 'c1', reason: 'idle', remindable: true },
+    { participant_id: 'c', cohort_id: 'c1', reason: 'approval', remindable: false },
+    { participant_id: 'd', cohort_id: 'c2', reason: 'idle', remindable: true },
+  ];
+  const r = remindCounts(s);
+  assertEquals(r.reduce((a: number, x: any) => a + x.n, 0), remindTargets(s, {}).length);
+  assertEquals(r.find((x: any) => x.cohort_id === 'c1')?.n, 2);
 });
