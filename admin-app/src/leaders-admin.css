@@ -93,7 +93,7 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .la-qnav-at b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .pf-head > .la-link { display: inline-block; margin-bottom: 8px; }
 .pf-id { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 16px; }
-.pf-id-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 auto; min-inline-size: 0; }
+.pf-id-main, .sc-stuck-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 auto; min-inline-size: 0; }
 .pf-id-main h3 { margin: 0; font-size: 1.25rem; }
 .pf-id-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; flex-basis: 100%; order: 3; font-size: .9rem; }
 .pf-id-act { display: flex; align-items: center; gap: 6px; }
@@ -665,7 +665,8 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .vs-trend-link { margin-top: 18px; }
 .pt-cmp .pt-delta { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
 .pt-cmp.up .pt-delta { color: var(--st-ok); } .pt-cmp.down .pt-delta { color: var(--st-bad); } .pt-cmp.neutral .pt-delta { color: var(--ink-mid); }
-.today-trend { margin-top: 18px; }
+/* .sc-*: نتائج الدفعات وقائمة التعثر وطابور الخبراء في النظرة العامة (OverviewBoard.jsx) بمسافة اتجاه البرنامج نفسها */
+.today-trend, .sc-board, .sc-stuck, .sc-backlog { margin-top: 18px; }
 .today-trend-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .today-trend-head .today-sec { margin: 0; }
 .tr-cell { display: inline-flex; align-items: center; gap: 6px; }
@@ -2242,3 +2243,7 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .metrics-glossary > summary { cursor: pointer; color: var(--petrol, currentColor); }
 .metrics-glossary dt { font-weight: 700; }
 .metrics-glossary dd { margin: 0; }
+
+
+/* خلايا صف النتائج من أعلاها */
+.sc-table td, .sc-table th { vertical-align: top; }

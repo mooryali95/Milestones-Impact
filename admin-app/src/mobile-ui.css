@@ -5,6 +5,11 @@
 @media (max-width: 640px), (max-device-width: 640px) {
   :root[data-mobile-ui="on"] .la-tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
   :root[data-mobile-ui="on"] .la-tabs > button { flex: 0 0 auto; min-height: 44px; }
+  /* نتائج الدفعات وقائمة التعثر وطابور الخبراء: شريط الاختيار عمود واحد وحقوله بعرض الشاشة، وخانة الاختيار هدف لمس */
+  :root[data-mobile-ui="on"] .sc-stuck-bar { flex-direction: column; align-items: stretch; gap: var(--adm-gap-m); }
+  :root[data-mobile-ui="on"] .sc-stuck-bar label { display: flex; flex-direction: column; align-items: stretch; gap: var(--adm-gap-xs); }
+  :root[data-mobile-ui="on"] .sc-stuck-bar .btn-sm { min-height: var(--adm-tap); }
+  :root[data-mobile-ui="on"] .sc-stuck-table input[type=checkbox] { inline-size: var(--adm-tap); block-size: var(--adm-tap); margin: 0; }
   /* «تعريفات الأرقام» على الهاتف: الملخص هدف لمس كامل */
   :root[data-mobile-ui="on"] .metric-info { margin-inline-start: var(--adm-gap-xs); }
   :root[data-mobile-ui="on"] .metrics-glossary > summary { min-height: var(--adm-tap); display: flex; align-items: center; }
