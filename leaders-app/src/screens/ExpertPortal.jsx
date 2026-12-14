@@ -431,6 +431,14 @@ function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, onP
     el?.closest('.xpp-focus')?.scrollIntoView?.({ block: 'nearest' });
     el?.focus?.({ preventScroll: true });
   }, [r.key]);
+  // الورقة على الهاتف: ما خارج المحتوى (الترويسة والتذييل) خامل ومخفي ما دامت مفتوحة، فلا يعلو نصها شيء ولا يصله اللمس أو Tab
+  useEffect(() => {
+    if (!sheet) return undefined;
+    const outside = [...document.querySelectorAll('body footer, body header')].filter((el) => !el.closest('.xpp-focus'));
+    document.body.classList.add('xp-sheet-open');
+    outside.forEach((el) => el.setAttribute('inert', ''));
+    return () => { document.body.classList.remove('xp-sheet-open'); outside.forEach((el) => el.removeAttribute('inert')); };
+  }, [sheet]);
   const x = r.src;
   const why = f.feedback.trim() ? null : RETURN_NEEDS_NOTE_AR;
   return (
@@ -441,7 +449,7 @@ function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, onP
       </div>
       <section className="stack" aria-label={XP_QUEUE_AR.cardText}>
         <h5>{XP_QUEUE_AR.cardText}</h5>
-        <ItemAnswers x={x} cache={cache} />
+        <div className="xpp-fields"><ItemAnswers x={x} cache={cache} /></div>
       </section>
       <section className="stack" aria-label={XP_QUEUE_AR.rubric}>
         <h5>{XP_QUEUE_AR.rubric}</h5>
@@ -456,7 +464,7 @@ function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, onP
         </div>
       )}
       <div className="xpp-focus-acts">
-        <button type="button" className="btn gold" data-testid="xp-q-approve" disabled={busy || !f.rating} onClick={() => onSend(x, 'reviewed')} aria-keyshortcuts={sheet ? undefined : 'A'}>{XP_QUEUE_AR.approve}</button>
+        <DisabledWhy why={f.rating ? null : XP_QUEUE_AR.approveWhy} text={XP_QUEUE_AR.approveWhy} id={`awhy-${x.id}`}><button type="button" className="btn gold" data-testid="xp-q-approve" disabled={busy || !f.rating} onClick={() => onSend(x, 'reviewed')} aria-keyshortcuts={sheet ? undefined : 'A'}>{XP_QUEUE_AR.approve}</button></DisabledWhy>
         <DisabledWhy why={why} text={RETURN_NEEDS_NOTE_AR} id={`why-${x.id}`}><button type="button" className="btn ghost" disabled={busy || !!why} onClick={() => onSend(x, 'returned')}>{XP_QUEUE_AR.returnNote}</button></DisabledWhy>
         <span className="grow" />
         {onNext && <button type="button" className="link small" onClick={onNext} aria-keyshortcuts={sheet ? undefined : 'J'}>{XP_QUEUE_AR.next}</button>}
@@ -855,10 +863,9 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
       {undoQ && <div className="undo-float"><UndoToast kind={undoQ.kind} left={undoQ.left} onUndo={undoCard} onNow={() => pendingCard.current?.flush()} /></div>}
       {d.supervisor && refCount > 0 && <SegRadio label={REFERRED_AR.filter} testid="xp-referred-filter" value={onlyRef}
         options={[[false, REFERRED_AR.all], [true, `${REFERRED_AR.filter} · ${refCount}`]]} onChange={(k) => { setOnlyRef(k); setOpen(null); openFocus(null); }} />}
-      {/* الإجراءات الجماعية على مبادرات مشاركيه (المرحلة 5): شريط أعلى الطابور يُفتح بطلبه، ويبقى ولو فرغ الطابور (اعتماد المقبولة وتذكير من يكتب) */}
-      <div className="xpp-bar"><XpBulk onChanged={changed} /></div>
+      {/* الإجراءات الجماعية على مبادرات مشاركيه (المرحلة 5): بعد البنود لا قبلها (تقييم التجربة 2026-12-14)، ويبقى ولو فرغ الطابور */}
       {nothing && !onlyRef
-        ? <div className="xpp-clear" role="status"><b>{XP_QUEUE_AR.allDone}</b><p className="small muted">{XP_QUEUE_AR.allDoneHint}</p></div>
+        ? <><div className="xpp-clear" role="status"><b>{XP_QUEUE_AR.allDone}</b><p className="small muted">{XP_QUEUE_AR.allDoneHint}</p></div><div className="xpp-bar"><XpBulk onChanged={changed} /></div></>
         : <>
           {/* «قرارات تنتظرك»: طابور واحد بالمتأخر أولًا، بحث وشرائح، و25 صفًّا ثم «اعرض المزيد» */}
           <div className="xpp-sub" aria-labelledby="xp-decisions" hidden={!parts.queue && !parts.team} style={parts.queue || parts.team ? undefined : { display: 'none' }} data-testid="xp-decisions-sub">
@@ -886,6 +893,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
             {more.left > 0 && <button type="button" className="btn ghost sm xpp-more-btn" data-testid="xp-queue-more" disabled={moreBusy} aria-busy={moreBusy || undefined} onClick={showMore}>{moreBusy ? XP_QUEUE_AR.loading : XP_QUEUE_AR.more(more.page, more.left)}</button>}
             </>}
           </div>
+          <div className="xpp-bar"><XpBulk onChanged={changed} /></div>
           {/* «للقراءة»: لا تحبس أحدًا. المبدّل وسطر القطع في رأس القسم، والمجموعات مطوية إلا أطولها انتظارًا */}
           <div className="xpp-sub" aria-labelledby="xp-reading" hidden={!parts.reading} style={parts.reading ? undefined : { display: 'none' }} data-testid="xp-reading-sub">
             <div className="xpp-sub-head">
@@ -1240,7 +1248,7 @@ function ReviewerHome({ d, onOut, openBook }) {
         <HeaderActions>
           <HeaderIdentity name={e.full_name} />
           <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
-          <button className="link small logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
+          <button type="button" className="btn sm xpp-head-btn logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
         </HeaderActions>
       </section>
       {d.book_access
@@ -1649,6 +1657,16 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const extras = queueExtras(d.queue);
   const line = todayLine({ ...(t || {}), decisions: t ? inbox.total : null, reading: inbox.by.reading, decisionsOnly: inbox.decisionsOnly });
   const chips = inboxChips(inbox, XP_INBOX_AR, inboxK);
+  // أول بند: أول قرار في الطابور يُفتح بلوحته، وإلا يُقفز إلى أول بند ظاهر في الصندوق
+  const openFirst = () => {
+    if (inboxK) pickInbox('');
+    requestAnimationFrame(() => {
+      const go = document.querySelector('[data-testid="xp-queue"] [data-testid="xp-q-review"]');
+      if (go) { go.click(); return; }
+      const first = document.querySelector('.xpp [data-inbox-key]:not([hidden] *)');
+      if (first) { first.scrollIntoView({ block: 'center' }); first.querySelector('button, a')?.focus?.(); } else jumpTo('xp-inbox');
+    });
+  };
   const tiles = [
     { k: 'inbox', n: t ? inbox.total : undefined, late: inbox.late, anchor: 'xp-inbox', pick: () => pickInbox('') },
     { k: 'reading', n: t ? inbox.by.reading : undefined, anchor: 'xp-reading', pick: reviewParts(inboxK).reading ? null : () => pickInbox('reading') },
@@ -1677,7 +1695,10 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
           {/* سطر الصفة (م3): بأي صفة يعمل هنا، وأن ما يعتمده يُنسب إليه */}
           <p className="small" data-testid="xp-role-line">{pre.reviews?.supervisor ? PORTAL_ROLE_AR.supervisor : PORTAL_ROLE_AR.expert}</p>
         </div>
-        <p className={`xpp-today-line${line.tone ? ` ${line.tone}` : ''}${line.done ? ' is-done' : ''}`} data-testid="xp-today-line">{line.text}</p>
+        {/* جملة اليوم زر يفتح أول بند في الصندوق (تقييم التجربة 2026-12-14)، وحين لا شيء ينتظر تبقى سطرًا */}
+        {line.done || !(t && inbox.total)
+          ? <p className={`xpp-today-line${line.tone ? ` ${line.tone}` : ''}${line.done ? ' is-done' : ''}`} data-testid="xp-today-line">{line.text}</p>
+          : <button type="button" className={`xpp-today-line xpp-today-go${line.tone ? ` ${line.tone}` : ''}`} data-testid="xp-today-line" onClick={openFirst}>{line.text}<span className="xpp-today-go-hint">{XP_INBOX_AR.openFirst} <span aria-hidden="true">←</span></span></button>}
         <HeaderActions>
           {/* العلة 4: كان النص mist فوق خلفية mist عند التمرير بالمؤشر فيختفي. زر الرسائل بنمط زر الترويسة (xpp-head-btn) */}
           <button type="button" className="btn sm xpp-head-btn xp-msgs-btn" onClick={() => setMsgs(true)}
@@ -1693,7 +1714,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
           </AccountMenu>
           <HeaderIdentity name={e.full_name} />
           <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
-          <button className="link small logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
+          <button type="button" className="btn sm xpp-head-btn logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
         </HeaderActions>
       </section>
       <TodayTiles tiles={tiles} />
@@ -1705,7 +1726,6 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       <section className="card stack xpp-inbox" aria-labelledby="xp-inbox" data-testid="xp-inbox">
         <h2 className="as-h3" id="xp-inbox">{XP_INBOX_AR.section} <span className={`xpp-count${inbox.total ? '' : ' quiet'}`} data-testid="xp-inbox-total" title={tileDef('inbox')}><bdi>{t ? inbox.total : '·'}</bdi></span></h2>
         <p className="small muted">{XP_INBOX_AR.hint}</p>
-        <p className="small muted" data-testid="xp-inbox-def">{XP_COUNTS_AR.blockingDef(COUNT_KINDS.model_gate.sla, COUNT_KINDS.capstone.sla)}</p>
         {chips.length > 1 && <SegRadio label={XP_INBOX_AR.kinds} testid="xp-inbox-kinds" className="xpp-seg xpp-inbox-kinds" value={inboxK} options={chips} onChange={pickInbox} />}
       </section>
 
