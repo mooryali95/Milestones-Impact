@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // قراءة فقط. الحساب كله في الخادم (insight.js): لا تعريف هنا لمرحلة ولا لحِمل ولا لنص حدث.
 // كل رقم في الجدول رابط إلى قائمة المشاركين بالفلتر نفسه، فالرقم وما وراءه مصدر واحد.
-// وتحته «التحليل العام» (Analytics.jsx): بطاقات التحليل التي خرجت من النظرة العامة في المرحلة 3أ، بمحدد الجهة نفسه.
+// «التحليل العام» (Analytics.jsx) كان تحتها، وصار قسمًا مستقلًا في «الأثر» (تصور لوحة الإدارة، المرحلة 6)، فلا يُحسب هنا شيء منه.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { dateTime, L } from '../leaders.js';
 import ExportButton from '../ExportButton.jsx';
@@ -11,10 +11,9 @@ import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, encodeState, sortRows } from '../filters.js';
 import { Empty, NoMatch, Spinner } from '../ui.jsx';
 import { ACTOR_AR, CHANGE_AREAS, LOAD_AR, LOAD_TONE, PIPELINE, PIPELINE_AR, stageFilter, STUCK_STAGES, WAITING_STAGES } from '../../../supabase/functions/leaders-api/insight.js';
-import { EXPERT_ROLE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { ADMIN_NAV_AR, EXPERT_ROLE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { cohortStateAr } from '../methodology.js';
 import { readQuery, writeQuery } from '../route.js';
-import OverviewAnalytics from './Analytics.jsx';
 import { MetricLabel, metricValue } from '../MetricInfo.jsx';
 
 const VIEWS = [['org', 'بالجهة'], ['cohort', 'بالدفعة'], ['experts', 'حِمل الخبراء'], ['changes', 'ماذا تغيّر']];
@@ -155,7 +154,7 @@ function Changes({ onPerson, cohorts = [] }) {
   );
 }
 
-export default function Insight({ onPerson, onExpert, orgs, onTrack, onStatus, onOrg, onTab }) {
+export default function Insight({ onPerson, onExpert, onTab }) {
   // دفعة من الرابط تفتح «بالدفعة» عليها، ولا تغيّر القسم المحفوظ للزيارة التالية
   const [focus, setFocus] = useState(() => cohortFromQuery());
   const [view, setView] = useState(() => { if (focus) return 'cohort'; try { return sessionStorage.getItem('mi_admin_insight_view') || 'org'; } catch { return 'org'; } });
@@ -205,7 +204,11 @@ export default function Insight({ onPerson, onExpert, orgs, onTrack, onStatus, o
                 )
                   : <Load experts={d.experts} onExpert={onExpert} />}
       </section>
-      <OverviewAnalytics orgs={orgs} onTrack={onTrack} onStatus={onStatus} onOrg={onOrg} onTab={onTab} />
+      {/* التحليل العام خرج إلى قسمه في «الأثر» (المرحلة 6): هنا التعثر ومصفوفة المراحل وحدها، ورابط لمن اعتاد إيجاده هنا */}
+      <p className="la-row between ins-moved" data-testid="analytics-moved">
+        <span>{ADMIN_NAV_AR.analyticsMoved}</span>
+        <button type="button" className="btn-sm ghost" onClick={() => onTab?.('analytics')}>{ADMIN_NAV_AR.analyticsOpen}</button>
+      </p>
     </div>
   );
 }

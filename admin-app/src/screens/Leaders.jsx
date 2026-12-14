@@ -34,12 +34,13 @@ const PlatformHealth = lazyRetry(() => import('./PlatformHealth.jsx'));
 const AppSettings = lazyRetry(() => import('./AppSettings.jsx'));
 const Feedback360 = lazyRetry(() => import('./Feedback360.jsx'));
 const Insight = lazyRetry(() => import('./Insight.jsx'));
+const Analytics = lazyRetry(() => import('./Analytics.jsx'));
 // «المساعد الذكي» بتبويباته الداخلية الثلاثة، وكل شاشة فيه تُحمَّل عند أول فتح لتبويبها (AiHub.jsx)
 const AiHub = lazyRetry(() => import('./AiHub.jsx'));
 const MasterBookScreen = lazyRetry(() => import('./MasterBookScreen.jsx'));
 const ProgressTable = lazyRetry(() => import('./ProgressTable.jsx'));
 import { ScreenBoundary, Spinner, StatusChip } from '../ui.jsx';
-import { navigate, useRoute } from '../route.js';
+import { navigate, readQuery, useRoute } from '../route.js';
 import { usePhoneUi } from '../mobile-ui.js';
 import { badgeLabel, badgeText, groupBadge, tabBadge } from '../pending.js';
 import { EXTRA_TABS, FEATURE_TABS, groupOpen, navGroups, navReady, OWNER_TABS, SETUP_GROUP, TAB_ALIASES, TABS, TRIAL_GROUP } from '../leaders-tabs.js';
@@ -71,9 +72,10 @@ function Badge({ b }) {
 
 export default function Leaders({ canWrite, pending, isSuper = false, isOwner = false }) {
   const route = useRoute();
-  // رابط قديم (#/leaders/agent و/guidance و/guidance-access): يُستبدل بعنوان «المساعد الذكي» وتبويبه الداخلي دون إضافة إلى سجل المتصفح
+  // رابط قديم (#/leaders/agent و/guidance و/guidance-access): يُستبدل بعنوان «المساعد الذكي» وتبويبه الداخلي دون إضافة إلى سجل المتصفح،
+  // ويُحمل سؤاله (?…) معه فلا تضيع فلاتر رابط عميق قديم
   const alias = TAB_ALIASES[route.tab];
-  useEffect(() => { if (alias) navigate({ ctx: 'leaders', tab: alias[0], id: alias[1] }, { replace: true }); }, [alias]);
+  useEffect(() => { if (alias) navigate({ ctx: 'leaders', tab: alias[0], id: alias[1], query: readQuery() }, { replace: true }); }, [alias]);
   // شاشة المساعد للمدير الأعلى والمالك وحدهما
   const allowed = (k) => !OWNER_TABS.has(k) || isSuper || isOwner;
   const [rTab, rId] = alias || [route.tab, route.id];
@@ -109,10 +111,11 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('click', out, true); document.removeEventListener('keydown', esc); };
   }, [phoneUi, navOpen]);
+  // مفتاح v2: كان الإعداد مطويًا افتراضيًا تحت la.nav.groups، فلا يُطوى شيء بحال قديمة (كلها مفتوحة افتراضيًا الآن)
   // حال كل مجموعة (مفتوحة أو مطوية) تُحفظ لهذا المتصفح: كل مدير يبقي أمامه ما يستعمله. المفتاح جديد لأن الافتراضي تغيّر
   // (الإعداد مطوي)، والقديم la.nav.shut كان بأسماء المجموعات الأربع السابقة فلا معنى له الآن
-  const [saved, setSaved] = useState(() => { try { const v = JSON.parse(localStorage.getItem('la.nav.groups') || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } });
-  const toggleGroup = (g, open) => setSaved((prev) => { const n = { ...prev, [g]: !open }; try { localStorage.setItem('la.nav.groups', JSON.stringify(n)); } catch { /* اختياري */ } return n; });
+  const [saved, setSaved] = useState(() => { try { const v = JSON.parse(localStorage.getItem('la.nav.groups.v2') || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } });
+  const toggleGroup = (g, open) => setSaved((prev) => { const n = { ...prev, [g]: !open }; try { localStorage.setItem('la.nav.groups.v2', JSON.stringify(n)); } catch { /* اختياري */ } return n; });
   // عدّاد كل تبويب من صندوق «ينتظرني» بتبويب نوعه (pending.js، «العدّ الواحد»)، والمجموعة المطوية مجموع تبويباتها الظاهرة
   const groupOf = (keys) => groupBadge(pending, keys.filter(allowed));
   const [catalog, setCatalog] = useState(null);
@@ -158,7 +161,9 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   else if (NEEDS_CATALOG.has(tab) && !catalog.success) body = <div className="la-err" role="alert">{catalog.message}</div>;
   else if (tab === 'overview') body = <Overview canWrite={canWrite} pending={pending} orgs={orgData?.orgs || []} orgsLoaded={orgData != null} onPerson={openPerson} onTab={go} />;
   else if (tab === 'participants') body = <Participants key={status} orgs={orgData?.orgs || []} canWrite={canWrite} personId={person} onOpen={(id) => (id ? openPerson(id) : at('participants'))} initialStatus={status} />;
-  else if (tab === 'insight') body = <Insight onPerson={openPerson} onExpert={(id) => navigate({ ctx: 'leaders', tab: 'experts', id })} orgs={orgData?.orgs || []} onTrack={openTrack} onStatus={byStatus} onOrg={openOrg} onTab={go} />;
+  else if (tab === 'insight') body = <Insight onPerson={openPerson} onExpert={(id) => navigate({ ctx: 'leaders', tab: 'experts', id })} onTab={go} />;
+  // التحليل العام قسم مستقل في «الأثر» (المرحلة 6)، بعد أن كان يُرسم تحت الرؤية الشاملة: الوحدة نفسها بلا نسخة ثانية
+  else if (tab === 'analytics') body = <Analytics orgs={orgData?.orgs || []} onTrack={openTrack} onStatus={byStatus} onOrg={openOrg} onTab={go} />;
   else if (tab === 'impact') body = <Impact {...meth} f360={flags ? flags.f360 : undefined} orgs={orgData?.orgs || []} onPerson={openPerson} onCapstone={(id) => { at('capstones', id); window.scrollTo({ top: 0 }); }} />;
   else if (tab === 'mail') body = <MailGallery canWrite={canWrite} />;
   else if (tab === 'mailcenter') body = <MailCenter canWrite={canWrite} isSuper={isSuper} onPerson={openPerson} view={route.id} onView={(v) => at('mailcenter', v === 'status' ? null : v)} />;
@@ -208,9 +213,10 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
           <div key={g} className={`la-tab-group${open ? '' : ' shut'}${g === SETUP_GROUP ? ' la-tab-group-setup' : ''}${g === TRIAL_GROUP ? ' la-tab-group-trial' : ''}`} role="group" aria-label={g}>
             {/* عنوان المجموعة يطويها ويفتحها، ومجموعة القسم المفتوح لا تُطوى. عدد ما ينتظر يبقى ظاهرًا على العنوان وهي مطوية،
                 ويُضم وصفه المسموع إلى اسم الزر (aria-label يحجب ما في داخله عن قارئ الشاشة) */}
-            <button type="button" className="la-tab-group-label" aria-label={gb?.n ? `مجموعة ${g}، ${badgeLabel(gb.n, gb.late, gb.partial)}` : `مجموعة ${g}`} aria-expanded={open} onClick={() => toggleGroup(g, open)}>
+            {/* مجموعة بقسم واحد (الخبراء) بلا عنوان: اسمها اسم قسمها فلا يتكرر الاسم ولا يُطوى قسم وحيد */}
+            {(keys.length > 1 || g === TRIAL_GROUP) && <button type="button" className="la-tab-group-label" aria-label={gb?.n ? `مجموعة ${g}، ${badgeLabel(gb.n, gb.late, gb.partial)}` : `مجموعة ${g}`} aria-expanded={open} onClick={() => toggleGroup(g, open)}>
               {g === TRIAL_GROUP ? <StatusChip status="trial" labels={{ trial: g }} tones={{}} className="la-trial-chip" /> : g}{!open && <Badge b={gb} />}
-            </button>
+            </button>}
             {shown.map(item)}
           </div>
           );

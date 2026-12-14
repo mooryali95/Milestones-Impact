@@ -7,8 +7,8 @@ const OLD_KEYS = ['overview', 'insight', 'participants', 'hall', 'capstones', 'a
   'programs', 'orgs', 'tracks', 'levels', 'settings', 'ai', 'payments', 'impact', 'f360', 'certs', 'mailcenter', 'mail'];
 
 describe('مجموعات الشريط', () => {
-  it('خمس مجموعات بترتيبها', () => {
-    expect(NAV_GROUPS.map(([g]) => g)).toEqual(['العمل', 'الأشخاص', 'المنهج والمحتوى', 'التقارير', 'الإعداد']);
+  it('خمس مجموعات بأسئلة بترتيبها (المرحلة 6 من تصور لوحة الإدارة)', () => {
+    expect(NAV_GROUPS.map(([g]) => g)).toEqual(['الآن', 'الدفعات', 'الأثر', 'الخبراء', 'الإعداد']);
     expect(NAV_GROUPS.at(-1)[0]).toBe(SETUP_GROUP);
   });
   it('كل قسم في مجموعة واحدة بالضبط، ولا قسم في مجموعة بلا شاشة', () => {
@@ -20,15 +20,27 @@ describe('مجموعات الشريط', () => {
     for (const k of OLD_KEYS) expect(GROUP_OF[k] || TAB_ALIASES[k], k).toBeTruthy();
     for (const k of Object.keys(TAB_ALIASES)) expect(GROUP_OF[TAB_ALIASES[k][0]]).toBeTruthy();
   });
-  it('الإعداد مطوي افتراضيًا، ومجموعة القسم المفتوح مفتوحة دائمًا، واختيار المدير يُحترم', () => {
+  it('المجموعات مفتوحة افتراضيًا (الإعداد منها)، ومجموعة القسم المفتوح مفتوحة دائمًا، واختيار المدير يُحترم', () => {
     const setup = NAV_GROUPS.find(([g]) => g === SETUP_GROUP)[1];
     const work = NAV_GROUPS[0][1];
-    expect(groupOpen(SETUP_GROUP, setup, 'overview', {})).toBe(false);
+    expect(groupOpen(SETUP_GROUP, setup, 'overview', {})).toBe(true);
+    expect(groupOpen(SETUP_GROUP, setup, 'overview', { [SETUP_GROUP]: false })).toBe(false);
     expect(groupOpen(SETUP_GROUP, setup, 'mailcenter', {})).toBe(true);
     expect(groupOpen(SETUP_GROUP, setup, 'overview', { [SETUP_GROUP]: true })).toBe(true);
-    expect(groupOpen('العمل', work, 'mail', {})).toBe(true);
-    expect(groupOpen('العمل', work, 'mail', { العمل: false })).toBe(false);
-    expect(groupOpen('العمل', work, 'overview', { العمل: false })).toBe(true);
+    expect(groupOpen('الآن', work, 'mail', {})).toBe(true);
+    expect(groupOpen('الآن', work, 'mail', { الآن: false })).toBe(false);
+    expect(groupOpen('الآن', work, 'overview', { الآن: false })).toBe(true);
+  });
+});
+
+describe('المرحلة 6: فصل التحليل العام ومواضع الأقسام', () => {
+  it('التحليل العام قسم مستقل في «الأثر»، والرؤية الشاملة في «الآن»', () => {
+    expect(GROUP_OF.analytics).toBe('الأثر');
+    expect(GROUP_OF.insight).toBe('الآن');
+    expect(GROUP_OF.progress).toBe('الدفعات');
+    expect(GROUP_OF.capstones).toBe('الدفعات');
+    expect(GROUP_OF.orgs).toBe('الدفعات');
+    expect(GROUP_OF.handbook).toBe('الإعداد');
   });
 });
 

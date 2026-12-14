@@ -57,7 +57,10 @@ test('أعداد ما ينتظر القرار على السياقات والتب
   await page.getByRole('button', { name: /تطبيق القادة/ }).click();
   const tabs = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
   await expect(tabs.getByRole('button', { name: /المشاركون/ }).locator('.la-badge')).toHaveText('1');
+  // كتاب القائد في «الإعداد» المفتوحة افتراضيًا: عدّاده على القسم، وحين تُطوى ينتقل إلى عنوان المجموعة
   await expect(tabs.getByRole('button', { name: /كتاب القائد/ }).locator('.la-badge')).toHaveText('2');
+  await tabs.getByRole('button', { name: /^مجموعة الإعداد/ }).click();
+  await expect(tabs.getByRole('button', { name: /^مجموعة الإعداد/ }).locator('.la-badge')).toHaveText('2');
   await tabs.getByRole('button', { name: 'نظرة عامة' }).click();
   await expect(page.getByRole('link', { name: 'طلبات تواصل جديدة' })).toBeVisible();
 });
@@ -71,10 +74,10 @@ test('العدّاد يحمرّ حين يتأخر بند عن مهلته، و«9
   });
   const tabs = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
   // طلب الحذف متعذر: تبويب المشاركين بلا عدّاد بدل رقم ناقص، والمجموع معلَّم بأنه قد يزيد
+  // كتاب القائد في «الإعداد» المفتوحة افتراضيًا: عدّاده على القسم نفسه
   await expect(tabs.getByRole('button', { name: /كتاب القائد/ }).locator('.la-badge')).toHaveText('99+');
-  // طلبات الرعاية عدّادها على «الجهات» (badge في INBOX_KINDS)، ظاهرًا في «العمل» لا في «الإعداد» المطوية
+  // طلبات الرعاية عدّادها على «الجهات» (badge في INBOX_KINDS)، في «الدفعات»
   await expect(tabs.getByRole('button', { name: /^الجهات/ }).locator('.la-badge')).toHaveText('7');
-  await expect(tabs.getByRole('button', { name: /^مجموعة الإعداد/ }).locator('.la-badge')).toHaveCount(0);
   await expect(tabs.getByRole('button', { name: /^المشاركون/ }).locator('.la-badge')).toHaveCount(0);
   const ctx = page.getByRole('button', { name: /تطبيق القادة/ }).locator('.ctx-badge');
   await expect(ctx).toHaveText('99+');
@@ -127,10 +130,10 @@ test('المجموعة المطوية: نوع متعذر فيها يجعل عد�
     by_tab: { capstones: { n: 3, late: 1 }, activities: { n: 1, late: 0 } }, items: [],
   });
   const nav = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
-  const daily = nav.getByRole('button', { name: /^مجموعة العمل/ });
+  const daily = nav.getByRole('button', { name: /^مجموعة الدفعات/ });
   await daily.click();
   await expect(daily.locator('.la-badge')).toHaveText('4+');
-  await expect(daily).toHaveAttribute('aria-label', 'مجموعة العمل، 4 أو أكثر بانتظارك، منها 1 متأخر');
+  await expect(daily).toHaveAttribute('aria-label', 'مجموعة الدفعات، 4 أو أكثر بانتظارك، منها 1 متأخر');
 });
 
 test('المحرر يحمي التعديل: تأكيد قبل الإغلاق، ومسودة تُستعاد', async ({ page }) => {

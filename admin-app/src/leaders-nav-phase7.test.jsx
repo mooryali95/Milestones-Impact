@@ -17,16 +17,16 @@ describe('navGroups', () => {
   });
   it('المخفي من FEATURE_TABS وحده ينتقل إلى مجموعة «تجريبي» أخيرة، ولا يتكرر قسم', () => {
     const g = navGroups((k) => k in FEATURE_TABS || k === 'overview');
-    expect(g.at(-1)).toEqual([TRIAL_GROUP, ['hall', 'katon', 'f360']]);
+    expect(g.at(-1)).toEqual([TRIAL_GROUP, ['hall', 'f360', 'katon']]);
     const all = g.flatMap(([, k]) => k);
     expect(new Set(all).size).toBe(all.length);
     expect(all).toContain('overview');
     expect(g.slice(0, -1).flatMap(([, k]) => k).some((k) => k in FEATURE_TABS)).toBe(false);
   });
-  it('«تجريبي» والإعداد مطويان افتراضيًا، وتنفتح «تجريبي» حين يكون القسم المفتوح فيها', () => {
+  it('«تجريبي» وحدها مطوية افتراضيًا والإعداد مفتوح، وتنفتح «تجريبي» حين يكون القسم المفتوح فيها', () => {
     expect(groupOpen(TRIAL_GROUP, ['hall'], 'overview', {})).toBe(false);
     expect(groupOpen(TRIAL_GROUP, ['hall'], 'hall', { [TRIAL_GROUP]: false })).toBe(true);
-    expect(groupOpen(SETUP_GROUP, ['mail'], 'overview', {})).toBe(false);
+    expect(groupOpen(SETUP_GROUP, ['mail'], 'overview', {})).toBe(true);
   });
 });
 
@@ -51,14 +51,14 @@ describe('شريط تطبيق القادة', () => {
     expect(host.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     expect(host.querySelector('[aria-current="page"]').textContent).toContain('نظرة عامة');
     const grp = (g) => host.querySelector(`[role="group"][aria-label="${g}"]`);
-    expect(grp(SETUP_GROUP).className).toContain('shut');
+    expect(grp(SETUP_GROUP).className).not.toContain('shut');
     expect(grp(TRIAL_GROUP).className).toContain('shut');
     expect(host.querySelectorAll('[role="group"]')[host.querySelectorAll('[role="group"]').length - 1].getAttribute('aria-label')).toBe(TRIAL_GROUP);
     const chip = grp(TRIAL_GROUP).querySelector('.la-tab-group-label .la-chip.la-trial-chip');
     expect(chip.textContent).toBe('تجريبي');
     expect(chip.className).not.toMatch(/\b(ok|warn|bad)\b/);
     expect(grp(TRIAL_GROUP).querySelectorAll('.ft-hidden-dot')).toHaveLength(3);
-    expect(grp('العمل').textContent).not.toContain('القاعة الحية');
+    expect(grp('الآن').textContent).not.toContain('القاعة الحية');
   });
   it('التبديل بين الأقسام ينقل التركيز إلى h1، والتحميل الأول لا يسحبه', async () => {
     await act(async () => root.render(<Leaders canWrite pending={null} isSuper />));
@@ -70,5 +70,31 @@ describe('شريط تطبيق القادة', () => {
     expect(window.location.hash).toContain('participants');
     expect(host.querySelector('[aria-current="page"]').textContent).toContain('المشاركون');
     expect(document.activeElement).toBe(host.querySelector('h1'));
+  });
+});
+
+// المرحلة 6 من تصور لوحة الإدارة: كل رابط قديم يصل إلى بيته الجديد، والرابط العميق يحمل سؤاله (?…) معه
+describe('الروابط القديمة بعد إعادة تنظيم الشريط', () => {
+  const at = async (hash) => {
+    window.location.hash = hash;
+    await act(async () => root.render(<Leaders canWrite pending={null} isSuper />));
+    await flush(); await flush();
+  };
+  it('الاسم البديل القديم يُستبدل بعنوانه الجديد مع فلاتره', async () => {
+    await at('#/leaders/guidance-access?q=%D8%B3%D8%A7%D8%B1%D8%A9');
+    expect(window.location.hash).toBe('#/leaders/ai/access?q=%D8%B3%D8%A7%D8%B1%D8%A9');
+    expect(host.querySelector('[aria-current="page"]').textContent).toContain('المساعد الذكي');
+  });
+  it('الاسم البديل بلا سؤال يبقى بلا سؤال', async () => {
+    await at('#/leaders/agent');
+    expect(window.location.hash).toBe('#/leaders/ai/site');
+  });
+  it('الرؤية الشاملة برابطها القديم وسؤاله تبقى في مكانها، والتحليل العام قسم مستقل', async () => {
+    await at('#/leaders/insight?cohort=c1');
+    expect(window.location.hash).toBe('#/leaders/insight?cohort=c1');
+    expect(host.querySelector('[aria-current="page"]').textContent).toContain('الرؤية الشاملة');
+    await at('#/leaders/analytics');
+    expect(host.querySelector('[aria-current="page"]').textContent).toContain('التحليل العام');
+    expect(host.querySelector('[role="group"][aria-label="الأثر"]').textContent).toContain('التحليل العام');
   });
 });
