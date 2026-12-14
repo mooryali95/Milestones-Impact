@@ -10,7 +10,7 @@ import { allFor, audit, db, Fail, must } from './core.ts';
 import { awaitingFor, confirmRater, managerItemsFor } from './impact.ts';
 import { participant as adminParticipant, answersReview } from './admin.ts';
 import type { Actor } from './admin.ts';
-import { advisorCohorts, myParticipantIds, teamScope } from './advisor.ts';
+import { advisorCohorts, myParticipantIds, prevNoteOf, teamScope } from './advisor.ts';
 import * as F from './final.ts';
 import { annexesFor, assessBaseline, eachLimit, FACTS_CONCURRENCY, cardNoteFor, cardStatusFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRoundFor, reviewRubricFor, selfAssessmentFor, sponsorEndorseFor, versionDocFor } from './capstone.ts';
 import { docTicket, pdfTicket } from './pdf-ticket.ts';
@@ -166,7 +166,7 @@ export async function modelRead(e: any, b: Body) {
   const scope = await expertScope(e);
   if (!scope.advisor.has(pid) && !scope.assigned.has(pid)) throw new Fail('هذا المشارك ليس من مشاركيك', 403);
   if (!scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
-  const s = must(await db.from('model_submissions').select('id, status, rating, feedback_ar, answers, submitted_at, reviewed_at, learning_models(key, title_ar, dimension, fields)')
+  const s = must(await db.from('model_submissions').select('id, status, rating, feedback_ar, answers, submitted_at, reviewed_at, reviewed_by, learning_models(key, title_ar, dimension, fields)')
     .eq('id', sid).eq('participant_id', pid).maybeSingle(), 'تعذّرت قراءة النموذج') as any;
   if (!s) throw new Fail('النموذج غير موجود', 404);
   // الحقول كما سُئل عنها المشارك (fieldsAsAsked، N3)
@@ -174,7 +174,8 @@ export async function modelRead(e: any, b: Body) {
   return { success: true, submission: { id: s.id, status: s.status, status_ar: (SUBMISSION_STATUS_ADMIN as Record<string, string>)[s.status], rating: s.rating, feedback_ar: s.feedback_ar || null,
     answers: s.answers || {}, submitted_at: s.submitted_at, reviewed_at: s.reviewed_at, title: s.learning_models?.title_ar || '', fields,
     // cohort_start (N8): تاريخ الأسبوع بجانب رقمه في بطاقة المبادرة وحدها
-    ...(s.learning_models?.key === 'initiative-charter' ? { cohort_start: await cohortStartById(pid) } : {}) } };
+    // prev: ملاحظة الإعادة السابقة لبطاقة أُعيد تسليمها (prevNoteOf في advisor.ts)، بجانبها لا بعنوان «ملاحظة المراجع»
+    ...(s.learning_models?.key === 'initiative-charter' ? { cohort_start: await cohortStartById(pid), ...(prevNoteOf(s, e) ? { prev: prevNoteOf(s, e) } : {}) } : {}) } };
 }
 
 // يُحجب الحي (live) قبل تقديم الوثيقة إن أطفأ البرنامج show_final_before_submit، ويبقى سجل التقييم نفسه. وإلا يُعلَّم «جزئي» بما لم يُقس

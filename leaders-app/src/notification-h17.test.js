@@ -47,7 +47,7 @@ describe('H17 مرجع «ينتظرك»', () => {
   });
   it('notifyGate يلزمه النموذج، ووثيقة المبادرة يغلقها قرار المراجعة بمرجعها', () => {
     const g = read('model-digest.ts');
-    expect(g).toMatch(/notifyGate\(p: any, title: string, modelId: string\)/);
+    expect(g).toMatch(/notifyGate\(p: any, title: string, modelId: string, subId: string \| null = null\)/);
     // المرجع من gateNoteRef وحده: بريد التسليم وإعادة الإشعار بعد تعيين مستشار (المرحلة ج2) بالصيغة نفسها التي يغلقها القرار
     expect(g).toMatch(/gateNoteRef = \(participantId: string, modelId: string\) => `model:\$\{participantId\}:\$\{modelId\}`/);
     expect(g).toMatch(/noteRef: gateNoteRef\(p\.id, modelId\)/);

@@ -45,7 +45,9 @@ describe('بوابة الخبير: الفرز وR7 وH9', () => {
   it('لوحة الفرز بأعمدتها الثلاثة و«ذكّر» للمرشد وحده', () => {
     // الصندوق الواحد (2026-12-13): «ينتظرني» حُذف لأنه يكرر الصندوق، و«عالقون» و«متأخرون فعليًا» باقيان في متابعة «مشاركوك»
     expect(src).not.toContain('title="ينتظرني"');
-    for (const t of ['title="عالقون"', 'title="متأخرون فعليًا"']) expect(src).toContain(t);
+    // «متأخرون فعليًا» صار جملة بعدده (latePeopleAr، 2026-12-13): «N مشاركًا تجاوزوا موعد معلم في مسارهم»
+    for (const t of ['title="عالقون"', 'title={latePeopleAr(b.late.length)}']) expect(src).toContain(t);
+    expect(src).not.toContain('title="متأخرون فعليًا"');
     expect(src.indexOf('<FollowUp queue={d.queue}')).toBeGreaterThan(src.indexOf('<RefSection k="mine"'));
     expect(src).toContain("x.mentor && ");
     expect(src).toContain("xpCall('xp.nudge'");

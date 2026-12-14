@@ -15,7 +15,8 @@ import { fallbackExpert } from './fallback-advisor.ts';
 import { cardGateOf, fallbackDigestLine, peopleCount } from './logic.js';
 import { listed } from './counting.ts';
 import { firstName } from './hall.js';
-import { countAr, participantsAr, REVIEWER_AR } from './labels.js';
+import { countAr, participantsAr, REVIEWER_AR, XP_CARD_LINK_AR } from './labels.js';
+import { cardPath } from './decision-form.js';
 import { digestGroups, isGateModel, MODEL_DIGEST_HOUR, MODEL_DIGEST_SUBJECT } from './model-review.js';
 import { cardGateMailLineAr, CHARTER_KEY, CLOSING_CHAPTERS } from './capstone.js';
 import { withoutAnnexes } from './capstone-annexes.js';
@@ -26,6 +27,8 @@ const READ_LIMIT = 2000;
 const riyadhHour = (now: number) => new Date(now + 3 * 36e5).getUTCHours();
 // رابط قائمة «للقراءة»: بوابة الخبير للمستشار، وكتاب القائد في لوحة الإدارة لفريق البرنامج
 export const reviewLink = (kind: 'advisor' | 'team') => (kind === 'advisor' ? `${SITES.leaders}/x` : `${SITES.admin}/#/leaders/handbook`);
+// رابط قرار البطاقة نفسها في بوابة الخبير (/x/g/<التسليم>): يفتحها على قرارها بعد الدخول، بدل اللوحة العامة
+export const cardLink = (subId: string) => `${SITES.leaders}${cardPath(subId)}`;
 
 type Group = ReturnType<typeof digestGroups>[number];
 // العدد بتمييزه العربي (countAr): «24 نموذجًا من 4 مشاركين»، «نموذجان من مشاركَين». و«منذ أمس» كعنوانه (MODEL_DIGEST_SUBJECT)
@@ -130,16 +133,17 @@ export const gateNoteRef = (participantId: string, modelId: string) => `model:${
 // في دفعة with_document. غيابه (تعذّرت قراءة الدفعة) يعني الأصل: الاعتماد شرط
 // العنوان باسم المشارك كبريد الوثيقة («وثيقة مبادرة بانتظار مراجعتك: <المشارك>»)، لا باسم النموذج الثابت. العائلة CAPSTONE كبريد الوثيقة
 export const gateMailSubject = (participant: string | null | undefined) => `بطاقة مبادرة بانتظار اعتمادك: ${participant || ''}`.trim().replace(/:$/, '');
-export function gateMail(p: any, title: string, adv: any, gate: string | null = null) {
+// subId: معرّف التسليم، فزر الخبير يفتح قرار البطاقة نفسها (cardLink). بلاه (نداء أقدم) لوحة الخبير كما كان
+export function gateMail(p: any, title: string, adv: any, gate: string | null = null, subId: string | null = null) {
   const team = !adv;
   return mailShell(team ? 'أهلًا فريق البرنامج' : mailHello(firstName(adv.full_name)),
     mailText(`سلّم ${bdi(p.full_name)} «${bdi(title)}»، وهي بانتظار ${team ? `اعتماد ${REVIEWER_AR.team} لأنه بلا مستشار` : 'اعتمادك بصفتك مستشاره'}. ${cardGateMailLineAr(gate)}`)
-    + mailButton(reviewLink(team ? 'team' : 'advisor'), team ? 'افتح لوحة الإدارة' : 'افتح لوحة الخبير'),
+    + mailButton(team ? reviewLink('team') : subId ? cardLink(subId) : reviewLink('advisor'), team ? 'افتح لوحة الإدارة' : subId ? XP_CARD_LINK_AR.mailOpen : 'افتح لوحة الخبير'),
     { family: team ? 'admin' : 'capstone', preheader: 'بطاقة مبادرة بانتظار اعتمادك' });
 }
-async function sendGateMail(p: any, title: string, modelId: string, adv: any, gate: string | null = null) {
+async function sendGateMail(p: any, title: string, modelId: string, adv: any, gate: string | null = null, subId: string | null = null) {
   const team = !adv;
-  const html = gateMail(p, title, adv, gate);
+  const html = gateMail(p, title, adv, gate, subId);
   // فريق البرنامج: مباشرة كما كان، أو عبر «التوجيه» حين يُفعَّل (طابور القرار، المرحلة ب)
   if (team) { await (await import('./decision-queue.ts')).initiativeTeamMail('card_team_review', { subject: gateMailSubject(p.full_name), html, about: p.id }); return; }
   return await sendMail(adv.email, gateMailSubject(p.full_name), html, [], { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: gateNoteRef(p.id, modelId) });
@@ -159,7 +163,7 @@ async function gateSkipped(p: any, modelId: string, reason: string, extra: Recor
   }
   return { sent: false, to: null, reason };
 }
-export async function notifyGate(p: any, title: string, modelId: string) {
+export async function notifyGate(p: any, title: string, modelId: string, subId: string | null = null) {
   if (p?.is_demo) return { sent: false, to: null };
   if (!modelId) throw new Error('notifyGate: modelId مطلوب لمرجع الإشعار');
   // تعذّر معرفة المستشار لا يحوّل البطاقة إلى الفريق بتخمين: تبقى ظاهرة في قوائم المراجعة، ويُرفع تنبيهها
@@ -172,7 +176,7 @@ export async function notifyGate(p: any, title: string, modelId: string) {
   if (!(team ? CONFIG.alertEmail : adv.email)) return gateSkipped(p, modelId, 'no_recipient');
   // إعداد الدفعة لجملة البريد وحدها؛ تعذّر قراءته لا يوقف الإشعار
   const gate = await import('./programs.ts').then((m) => m.cohortOf(p)).then((x: any) => cardGateOf(x?.cohort), () => null);
-  try { await sendGateMail(p, title, modelId, adv, gate); } catch (e) {
+  try { await sendGateMail(p, title, modelId, adv, gate, subId); } catch (e) {
     return { ...(await gateSkipped(p, modelId, 'send_failed', { to_expert: adv?.id || null, detail: String((e as Error)?.message || e).slice(0, 300) })), to: team ? 'team' : 'advisor' };
   }
   return { sent: true, to: team ? 'team' : 'advisor' };
@@ -192,7 +196,7 @@ export async function renotifyGateOrphans(scope: { cohortId?: string | null; exp
   // به مستشار جديد. قبل الترحيل لا عمود فيُقرأ بلاه كما في الملخص (digest.ts)
   const q = (cols: string) => db.from('model_submissions').select(cols)
     .eq('status', 'submitted').eq('learning_models.key', CHARTER_KEY).order('submitted_at', { ascending: true }).limit(500);
-  const COLS = 'participant_id, model_id, submitted_at, participants!inner(*), learning_models!inner(key, title_ar)';
+  const COLS = 'id, participant_id, model_id, submitted_at, participants!inner(*), learning_models!inner(key, title_ar)';
   let { data, error }: any = await q(`${COLS}, review_owner`);
   if (error && /review_owner/.test(String(error.message || ''))) ({ data, error } = await q(COLS) as any);
   if (error) throw new Error(`gate renotify: ${error.message || error}`);
@@ -227,7 +231,7 @@ export async function renotifyGateOrphans(scope: { cohortId?: string | null; exp
     const got = await db.from('participant_notifications').select('id', { count: 'exact', head: true }).eq('ref', gateNoteRef(r.participant_id, r.model_id)).eq('expert_id', x.expert.id);
     if (!got.error && (got.count ?? 0) > 0) continue;
     // السطر بعد نجاح البريد: تعذّر البريد يُعاد في الحفظ التالي، وتعذّر سطر التدقيق لا يوقف بقية البطاقات
-    try { const out = await sendGateMail(r.participants, r.learning_models?.title_ar || 'بطاقة المبادرة', r.model_id, x.expert, gates.get(x.cohort_id) || null); sent += 1; if (out === 'held') held.add(x.expert.id); }
+    try { const out = await sendGateMail(r.participants, r.learning_models?.title_ar || 'بطاقة المبادرة', r.model_id, x.expert, gates.get(x.cohort_id) || null, r.id || null); sent += 1; if (out === 'held') held.add(x.expert.id); }
     catch (e) { console.error('gate renotify:', (e as Error)?.message || e); continue; }
     await audit('system', 'model-gate', GATE_RENOTIFY_ACTION, 'model_submissions', key, null, { participant_id: r.participant_id, expert_id: x.expert.id })
       .catch((e) => console.error('gate renotify audit:', e));

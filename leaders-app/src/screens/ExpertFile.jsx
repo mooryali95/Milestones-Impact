@@ -17,6 +17,7 @@ import { lastLine, NUDGE_OUTCOME_AR, NUDGE_SKIP_AR } from '../../../supabase/fun
 import ExpertAnswers from './ExpertAnswers.jsx';
 import PassChecklist, { checkMeta } from './PassChecklist.jsx';
 import { ModelAnswers } from './ModelAnswers.jsx';
+import PrevNote from './PrevNote.jsx';
 import ContactActions from './ContactActions.jsx';
 import { AnnexTimeline, CapstoneReviewForm, CoreUpdateReview, DocJourney, openInitiative } from './CapstoneReview.jsx';
 import CardReopenReview from './CardReopenReview.jsx';
@@ -153,8 +154,10 @@ export function FileModels({ pid, models }) {
             <div id={`xf-model-${m.id}`} className="xf-model-body" aria-busy={r?.loading ? 'true' : undefined}>
               {!r || r.loading ? <Skel h={12} /> : !r.success ? <p className="small alert warn" role="alert">{r.message}</p> : (
                 <>
+                  {/* بطاقة أُعيد تسليمها: ملاحظة الإعادة السابقة بجانبها بعنوانها، لا «ملاحظة المراجع» كأنها قرار قائم */}
+                  <PrevNote p={r.submission.prev} />
                   <ModelAnswers fields={r.submission.fields} answers={r.submission.answers} />
-                  {r.submission.feedback_ar && <p className="small"><b>ملاحظة المراجع:</b> {r.submission.feedback_ar}</p>}
+                  {r.submission.feedback_ar && !r.submission.prev && <p className="small"><b>ملاحظة المراجع:</b> {r.submission.feedback_ar}</p>}
                 </>
               )}
             </div>

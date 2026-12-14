@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseXpRoute, mergeXpSearch, xpDecidePath, xpPath } from './xp-route.js';
-import { decisionPath } from '../../supabase/functions/leaders-api/decision-form.js';
+import { parseXpRoute, mergeXpSearch, xpCardPath, xpDecidePath, xpPath } from './xp-route.js';
+import { cardPath, decisionPath } from '../../supabase/functions/leaders-api/decision-form.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
 describe('روابط بوابة الخبير العميقة (H16/M5)', () => {
   it('/x اللوحة، و/x/p/<معرف> ملف المشارك، والمجهول يقع على اللوحة', () => {
-    expect(parseXpRoute('/x', '')).toEqual({ file: null, decide: null, read: null, col: null, q: '', needs: false, ref: null, k: '' });
+    expect(parseXpRoute('/x', '')).toEqual({ file: null, decide: null, card: null, read: null, col: null, q: '', needs: false, ref: null, k: '' });
     expect(parseXpRoute('/x/p/3f2a-11', '').file).toBe('3f2a-11');
     expect(parseXpRoute('/x/p/3f2a-11/', '').file).toBe('3f2a-11');
     expect(parseXpRoute('/x/zzz', '').file).toBeNull();
@@ -16,8 +16,17 @@ describe('روابط بوابة الخبير العميقة (H16/M5)', () => {
   });
   it('القراءة حسب النموذج والعمود والبحث والتصفية من العنوان، والقيم الغريبة تُهمل', () => {
     const r = parseXpRoute('/x', '?read=model&col=late&q=%D8%B3%D8%A7%D8%B1%D8%A9&needs=1&tab=messages');
-    expect(r).toEqual({ file: null, decide: null, read: 'model', col: 'late', q: 'سارة', needs: true, ref: null, k: '' });
+    expect(r).toEqual({ file: null, decide: null, card: null, read: 'model', col: 'late', q: 'سارة', needs: true, ref: null, k: '' });
     expect(parseXpRoute('/x', '?read=x&col=bogus&needs=yes')).toMatchObject({ read: null, col: null, needs: false });
+  });
+  it('/x/g/<التسليم> قرار البطاقة (2026-12-13)، ومساره من مصدر رابط البريد، والمشوّه يقع على اللوحة', () => {
+    expect(parseXpRoute('/x/g/s-1', '')).toMatchObject({ file: null, decide: null, card: 's-1' });
+    expect(parseXpRoute('/x/g/a%2Fb', '').card).toBeNull();
+    expect(xpCardPath('s-1')).toBe('/x/g/s-1');
+    expect(xpCardPath('s-1')).toBe(cardPath('s-1'));
+    const portal = read('./screens/ExpertPortal.jsx');
+    expect(portal).toContain("xpCall('xp.card', { id: sid })");
+    expect(portal).toContain('if (card) return <CardLink sid={card}');
   });
   it('/x/c/<معرف> صفحة قرار الوثيقة (المرحلة 3)، ومسارها من المصدر الذي يكتب منه البريد رابطه', () => {
     expect(parseXpRoute('/x/c/3f2a-11', '')).toMatchObject({ file: null, decide: '3f2a-11' });
