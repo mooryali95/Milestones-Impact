@@ -91,7 +91,7 @@ function StuckList({ rows, total, cohorts, cohort, setCohort, canWrite, onPerson
       setPicked(new Set());
     } catch (e) { setNote(e?.message || 'تعذّر الإرسال'); } finally { setBusy(false); }
   };
-  const ids = [...picked].filter((id) => rows.some((s) => s.participant_id === id && s.remindable));
+  const ids = [...picked].filter((id) => shownRows.some((s) => s.participant_id === id && s.remindable));
   const reasonRemindable = reason && rows.some((s) => s.reason === reason && s.remindable);
   return (
     <section className="sc-stuck" id="stuck-list" tabIndex={-1} aria-labelledby="stuck-h">

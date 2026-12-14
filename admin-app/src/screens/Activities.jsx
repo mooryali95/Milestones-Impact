@@ -108,6 +108,8 @@ const cohortDaysHref = (id) => `#/leaders/programs/${encodeURIComponent(id)}?vie
 
 function Workshops({ data, reload, canWrite }) {
   const formOn = sessionFormOn();
+  // ‎?cohort=<الدفعة>‎ (من عمود الحضور في صف النتائج): جلسات تلك الدفعة وحدها، كما يحسبها العمود
+  const [cohortQ, setCohortQ] = useState(() => new URLSearchParams(readQuery()).get('cohort') || '');
   const { toast, confirm } = useUI();
   const invite = async (s) => { if (await inviteSession(s, { confirm, toast })) reload(); };
   const [form, setForm] = useState(null);
@@ -151,11 +153,12 @@ function Workshops({ data, reload, canWrite }) {
   return (
     <>
       {addBar}
+      {cohortQ && <p className="la-muted ws-cohort-filter">جلسات دفعة «{cohortNameOf(data.cohorts || [], cohortQ)}» وحدها. <button className="la-link" onClick={() => setCohortQ('')}>أظهر كل الدفعات</button></p>}
       {groups.map((g) => (
       <React.Fragment key={g.program_id || 'none'}>
       <h3 className="la-phase">{g.name}{g.archived && <small className="la-chip"> مؤرشف</small>}</h3>
       {g.reqs.map((r) => {
-        const list = data.workshops.filter((s) => s.requirement_id === r.id);
+        const list = data.workshops.filter((s) => s.requirement_id === r.id && (!cohortQ || s.cohort_id === cohortQ));
         const cohorts = cohortsOfProgram(data.cohorts, r.program_id);
         const cohortName = (id) => cohortNameOf(cohorts, id);
         const edit = (s, focusField = null) => setForm({ title: 'تحرير موعد', focusField, fields: withCounting(sessionFields(cohorts, s.cohort_id, { capacity, trainersOf, mail: { original: s } }), !!s.cohort_id), values: { ...s, notify_change: true, counting: countingValue(s) }, onSave: save({ id: s.id }), confirmSave: confirmFor({ id: s.id }, r, s), confirmDelete: () => deleteConfirm(L, s.id, s.title_ar, { noun: NOUN }), onDelete: s.attended ? undefined : remove(s) });

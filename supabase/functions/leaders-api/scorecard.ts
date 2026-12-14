@@ -74,7 +74,8 @@ export async function stuckTargets(b: Body, org: { id: string } | null = null) {
     allowed = new Set(((must(await db.from('cohorts').select('id, organization_id').eq('organization_id', org.id)) ?? []) as any[]).map((x) => String(x.id)));
     if (b.cohort_id && !allowed.has(String(b.cohort_id))) throw new Fail('تذكّر متعثري دفعات جهتك وحدها', 403, 'forbidden');
     if (!allowed.size) throw new Fail('لا دفعات لجهتك بعد', 404);
-  } else if (!cohort_id && !reason) throw new Fail('اختر الدفعة أو السبب');
+  } else if (b.cohort_id && !cohort_id) throw new Fail('الدفعة غير صحيحة');
+  else if (!cohort_id && !reason) throw new Fail('اختر الدفعة أو السبب');
   const { stuck } = await stuckBase();
   return remindTargets(org ? stuck.filter((s: any) => s.organization_id === org.id) : stuck, { cohort_id, reason, allowed });
 }

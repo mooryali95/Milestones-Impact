@@ -92,14 +92,22 @@ export function impactOf(ids, compare = {}) {
 
 /**
  * حضور الدفعة: الحاضرون من المتوقعين في جلساتها التي انعقدت (المتوقع في كل جلسة: أعضاؤها القائمون)
- * @param {any[]} sessions جلسات الدفعة @param {Set<string>} attended مفاتيح «الجلسة|المشارك» الحاضرة @param {string[]} live أعضاؤها القائمون
+ * @param {any[]} sessions جلسات الدفعة @param {Set<string>} attended مفاتيح «الجلسة|المشارك» الحاضرة @param {(string | { id: string, since?: string | null })[]} live أعضاؤها القائمون (ومعها تاريخ الانضمام)
  */
 export function attendanceOf(sessions, attended, live, now = Date.now()) {
   const held = (sessions || []).filter((s) => s.active !== false && s.status !== 'cancelled' && s.starts_at && Date.parse(s.starts_at) <= now);
   if (!held.length || !live.length) return null;
-  let came = 0;
-  for (const s of held) for (const id of live) if (attended.has(`${s.id}|${id}`)) came += 1;
-  return { pct: Math.min(100, Math.round((came / (held.length * live.length)) * 100)), held: held.length };
+  // العضو متوقع في الجلسة من يوم انضمامه وحده: من أُضيف بعد جلسة لا يُعد غائبًا عنها
+  const members = live.map((m) => (typeof m === 'object' && m ? { id: m.id, since: m.since ? Date.parse(m.since) : NaN } : { id: m, since: NaN }));
+  let came = 0, expected = 0;
+  for (const s of held) {
+    const at = Date.parse(s.starts_at);
+    for (const m of members) {
+      if (attended.has(`${s.id}|${m.id}`)) { came += 1; expected += 1; } else if (!(m.since > at)) expected += 1;
+    }
+  }
+  if (!expected) return null;
+  return { pct: Math.min(100, Math.round((came / expected) * 100)), held: held.length };
 }
 
 /** «في موعدهم» من اللقطة اليومية: من لم يتأخر من أعضائها */
@@ -132,7 +140,7 @@ export function cohortScorecard({ rows, cohortOfRow, cohorts, orgName = {}, snap
     const c = shown.get(g.key);
     const list = members.get(g.key) || [];
     const ids = list.map((p) => p.id);
-    const live = list.filter((p) => pipelineStage(p) !== 'out').map((p) => p.id);
+    const live = list.filter((p) => pipelineStage(p) !== 'out').map((p) => ({ id: p.id, since: p.joined_at || p.created_at || null }));
     const caps = ids.map((id) => capstones.get(id)).filter(Boolean);
     const stage = dominantStage(g.stages);
     const { impact, rater } = impactOf(ids, compare);

@@ -54,6 +54,8 @@ Deno.test('أعمدة الصف: «لم يُقس بعد» null لا صفر، وا
   const ses = [{ id: 's1', starts_at: ago(3) }, { id: 's2', starts_at: ago(1), status: 'cancelled' }, { id: 's3', starts_at: ago(-2) }];
   assertEquals(attendanceOf(ses, new Set(['s1|a']), ['a', 'b'], NOW), { pct: 50, held: 1 });
   assertEquals(attendanceOf([{ id: 's3', starts_at: ago(-2) }], new Set(), ['a'], NOW), null);
+  // من انضم بعد الجلسة لا يُعد غائبًا عنها
+  assertEquals(attendanceOf(ses, new Set(['s1|a']), [{ id: 'a', since: ago(10) }, { id: 'b', since: ago(2) }], NOW), { pct: 100, held: 1 });
   assertEquals(onTrackOf(null), null);
   assertEquals(onTrackOf({ members: 8, late: 2, taken_at: ago(0) }), { pct: 75, late: 2, members: 8, at: ago(0) });
   assertEquals(dominantStage({ profile: 2, enrolled: 2, out: 9 }), 'enrolled');
