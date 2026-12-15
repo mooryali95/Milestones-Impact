@@ -3000,3 +3000,15 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
 /* بوابة الجهة: المستثنون من التصدير مجمّعين بسببهم */
 .op-xp-skip summary{cursor:pointer}
 .op-xp-skip ul{columns:2}
+
+/* سجل الرحلة المشترك (shared/ui/JourneyLedgerList.jsx، ملف الرحلة الموحد المرحلة 5): ملف الخبير وصفحة المشارك في الجهة.
+   مسافة واحدة (--jl-g) تُشتق منها البقية، فلا تزيد المقاسات الحرفية (color-tokens.test.js) */
+.jl { --jl-g: 8px; margin-block: var(--jl-g); min-width: 0; }
+.jl h3 { margin: 0 0 calc(var(--jl-g) * .75); }
+.jl-chips { display: flex; flex-wrap: wrap; gap: calc(var(--jl-g) * .75); margin-block: calc(var(--jl-g) * .75) var(--jl-g); }
+.jl-list { list-style: none; margin: 0; padding: 0; }
+.jl-row { display: flex; gap: var(--jl-g); align-items: flex-start; padding-block: var(--jl-g); min-width: 0; border-bottom: thin solid var(--line); }
+.jl-row:last-child { border-bottom: 0; }
+.jl-ic { flex: none; min-width: calc(var(--jl-g) * 2.5); text-align: center; }
+.jl-t { display: flex; flex-direction: column; gap: calc(var(--jl-g) / 2); flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.jl-note { white-space: pre-wrap; }

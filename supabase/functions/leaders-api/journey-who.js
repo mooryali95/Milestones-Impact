@@ -7,14 +7,20 @@
 import { expertRoleAr, JOURNEY_WHO_AR } from './labels.js';
 
 const low = (e) => String(e || '').trim().toLowerCase();
+/** يضيف حقولًا داخلية غير قابلة للعدّ (kind وby): لا تخرج في JSON ولا في النسخ بالنشر، ويقرؤها journey-scope.js وحده (المرحلة 5) */
+export function withHidden(o, hidden) {
+  if (!o || typeof o !== 'object') return o;
+  for (const [k, v] of Object.entries(hidden)) Object.defineProperty(o, k, { value: v, enumerable: false, configurable: true, writable: true });
+  return o;
+}
 
 /** دليل الفريق: البريد ← { name, role }. الإدارة أولى من الخبير إن اجتمعا لبريد واحد
  * @param {{ admins?: any[], roles?: any[], experts?: any[] }} [x] @returns {Map<string, { name: string, role: string|null }>} */
 export function staffDirectory({ admins = [], roles = [], experts = [] } = {}) {
   const roleAr = Object.fromEntries((roles || []).map((r) => [r.id, r.name_ar]));
   const map = new Map();
-  for (const x of experts || []) if (x?.email) map.set(low(x.email), { name: x.full_name || JOURNEY_WHO_AR.team, role: x.roles?.length ? expertRoleAr(x.roles[0]) : null });
-  for (const x of admins || []) if (x?.email) map.set(low(x.email), { name: x.name || JOURNEY_WHO_AR.team, role: roleAr[x.role_id] || null });
+  for (const x of experts || []) if (x?.email) map.set(low(x.email), withHidden({ name: x.full_name || JOURNEY_WHO_AR.team, role: x.roles?.length ? expertRoleAr(x.roles[0]) : null }, { kind: 'expert' }));
+  for (const x of admins || []) if (x?.email) map.set(low(x.email), withHidden({ name: x.name || JOURNEY_WHO_AR.team, role: roleAr[x.role_id] || null }, { kind: 'admin' }));
   return map;
 }
 
@@ -23,7 +29,12 @@ export const whoEmails = (reqs = [], overrides = []) => [...new Set([
   ...(reqs || []).map((r) => r?.reviewed_by), ...(overrides || []).map((o) => o?.by_email),
 ].filter(Boolean).map(low))];
 
-const whoOf = (people, email) => (email ? (people?.get(low(email)) || { name: JOURNEY_WHO_AR.team, role: null }) : null);
+// kind (admin|expert|team) وby (البريد مصغّرًا) داخليان: يقرؤهما journey-scope.js ليقرر الاسم أو الصفة، ثم يحذفهما لكل جمهور
+const whoOf = (people, email) => {
+  if (!email) return null;
+  const p = people?.get(low(email));
+  return withHidden({ name: p?.name || JOURNEY_WHO_AR.team, role: p?.role || null }, { kind: p?.kind || 'team', by: low(email) });
+};
 
 /**
  * يضيف إلى كل بند reviewed: { name, role, at, status } وإلى كل مرحلة عليها تدخّل override_by: { name, role, at, note, action }.
@@ -39,12 +50,12 @@ export function annotateJourney(journey, { reqs = [], overrides = [], people = n
       // إنجاز لاحق للمراجعة (أكمله المشارك أو النظام بعد إعادة أو إلغاء) لا يُنسب إلى من راجع: المراجعة تكتب الوقتين من لحظة واحدة
       if (r.status === 'done' && r.completed_at && (!r.reviewed_at || String(r.reviewed_at) < String(r.completed_at))) return it;
       const who = whoOf(people, r.reviewed_by);
-      return { ...it, reviewed: { name: who.name, role: who.role, at: r.reviewed_at || null, status: r.status || null } };
+      return { ...it, reviewed: withHidden({ name: who.name, role: who.role, at: r.reviewed_at || null, status: r.status || null }, { kind: who.kind, by: who.by }) };
     });
     const o = s.override ? (overrides || []).filter((x) => x.stage_key === s.key && x.action === s.override)
       .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))[0] : null;
     const who = o ? whoOf(people, o.by_email) : null;
-    return { ...s, items, ...(o ? { override_by: { name: who?.name || JOURNEY_WHO_AR.team, role: who?.role || null, at: o.created_at || null, note: o.note || null, action: o.action } } : {}) };
+    return { ...s, items, ...(o ? { override_by: withHidden({ name: who?.name || JOURNEY_WHO_AR.team, role: who?.role || null, at: o.created_at || null, note: o.note || null, action: o.action }, { kind: who?.kind || 'team', by: who?.by || null }) } : {}) };
   });
 }
 

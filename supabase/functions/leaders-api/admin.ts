@@ -14,6 +14,7 @@ import { orgCurrentCohort } from './cohort-intake.js';
 import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf, programState, finalPassed } from './logic.js';
 import { metricsOf } from './metrics.js';
 import { annotateJourney, staffDirectory, whoEmails } from './journey-who.js';
+import { scopeJourney, scopeLedger } from './journey-scope.js';
 import { journeyLedger, ledgerEmails, LEDGER_AUDIT_ACTIONS } from './journey-ledger.js';
 import { employerGaps, normCountry } from './countries.js';
 import { CAPSTONE_LOCKED, journeyFor, mePayload, participantPriority, pointsOf } from './participant.ts';
@@ -602,7 +603,8 @@ export async function journeyWho(participantId: string, journey: any, programId:
 
 // سجل الرحلة (المرحلة 3) مع «من اعتمد» في قراءة واحدة: المصادر نفسها، ودليل فريق واحد لكل البُرُد، واستعلام واحد لقرارات
 // كتاب القائد (submission.review بمعرّفات تسليماته). للإدارة وحدها كما journeyWho، ولا يمس ملف الخبير ولا المنسق
-export async function journeyFile(participantId: string, base: any, capItems: any[] = []) {
+// scope: الجمهور وسياقه (journey-scope.js)، والناتج بنطاقه دائمًا فلا يخرج الفاعل الخام لأحد. الإدارة افتراضًا كما كانت
+export async function journeyFile(participantId: string, base: any, capItems: any[] = [], scope: { audience: 'admin' | 'expert' | 'coord'; ctx?: any; ledgerOnly?: boolean } = { audience: 'admin' }) {
   const journey = base?.journey;
   const programId = base?.program?.id || null;
   const safe = (q: any) => q.then((r: any) => r.data || [], () => []);
@@ -622,12 +624,13 @@ export async function journeyFile(participantId: string, base: any, capItems: an
   const overrides = (ovr as any[]).filter((o) => !programId || o.program_id === programId);
   const emails = [...new Set([...whoEmails(reqs as any[], overrides), ...ledgerEmails({ capItems, reviews: reviews as any[], history: history as any[], participantEmail })])];
   const people = await journeyPeople(emails);
-  const annotated = Array.isArray(journey) ? annotateJourney(journey, { reqs: reqs as any[], overrides, people }) : journey;
+  // ledgerOnly (المنسق): السجل وحده، بلا «من اعتمد» على المراحل
+  const annotated = scope.ledgerOnly ? null : Array.isArray(journey) ? annotateJourney(journey, { reqs: reqs as any[], overrides, people }) : journey;
   const ledger = journeyLedger({
     participantId, participantEmail, returnNotes, capItems, submissions: base?.models || [], reviews: reviews as any[], reqs: reqs as any[], overrides,
     journey: Array.isArray(journey) ? journey : [], assessments: base?.assessments || [], history: history as any[], people,
   });
-  return { journey: annotated, ledger };
+  return { journey: scope.ledgerOnly ? undefined : scopeJourney(annotated, scope.audience, scope.ctx || {}), ledger: scopeLedger(ledger, scope.audience, scope.ctx || {}) };
 }
 
 export async function participant(b: Body) {

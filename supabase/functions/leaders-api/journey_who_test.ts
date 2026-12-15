@@ -129,10 +129,14 @@ Deno.test('ملف الخبير بلا reviewed ولا override_by، وملف ا�
   const un = stubPublic({ admin_users: [{ email: 'admin@example.sa', name: 'نورة المدير', role_id: 'admin' }], admin_roles: [] });
   try {
     w.tables.participant_requirements.push({ participant_id: P, requirement_id: REQS[1].id, status: 'returned', note: 'x', reviewed_by: 'admin@example.sa', reviewed_at: '2026-12-01T08:00:00Z' });
-    w.tables.participant_stage_overrides.push({ participant_id: P, program_id: PROG, stage_key: 'ojt', action: 'skip', note: 'سبب', by_email: 'admin@example.sa', created_at: '2026-12-02T08:00:00Z' });
-    const xp: any = await FL.participantFile(P, 'expert', { advisor: true });
+    w.tables.participant_stage_overrides.push({ participant_id: P, program_id: PROG, stage_key: 'ojt', action: 'skip', note: 'سبب-التدخل', by_email: 'admin@example.sa', created_at: '2026-12-02T08:00:00Z' });
+    // المرحلة 5: الخبير يرى «من اعتمد» بالصفة لغيره، بلا سبب التدخّل ولا بريد ولا فاعل خام
+    const xp: any = await FL.participantFile(P, 'expert', { advisor: true, viewer: { email: 'coach@example.sa' } });
     const s = JSON.stringify(xp.journey || []);
-    assert(!s.includes('"reviewed"') && !s.includes('override_by'), 'لا حقول المراجِع للخبير');
+    const xit = xp.journey.find((x: Row) => x.key === 'training').items.find((x: Row) => x.id === REQS[1].id);
+    assertEquals(xit.reviewed, { name: 'الإدارة', role: null, at: '2026-12-01T08:00:00Z', status: 'returned' });
+    assertEquals(xp.journey.find((x: Row) => x.key === 'ojt').override_by, { name: 'الإدارة', role: null, at: '2026-12-02T08:00:00Z', note: null, action: 'skip' });
+    assert(!s.includes('@') && !s.includes('سبب-التدخل') && !s.includes('"by":'), 'لا بريد ولا سبب ولا فاعل خام للخبير');
     const ad: any = await FL.participantFile(P, 'admin', { viewer: { email: ADMIN.email } });
     const j = JSON.stringify(ad.journey);
     assert(j.includes('"reviewed"') && j.includes('override_by'));
@@ -163,9 +167,19 @@ Deno.test('سجل الرحلة (المرحلة 3): للإدارة وحدها، �
     const s = JSON.stringify(L);
     assert(!s.includes('@'), 'لا بريد في السجل');
     assert(!s.includes('إجابة خاصة'), 'لا نص إجابات المشارك');
-    const xp: any = await FL.participantFile(P, 'expert', { advisor: true });
-    assertEquals(xp.journey_ledger, undefined);
-    assert(!JSON.stringify(xp).includes('journey_ledger'));
+    assert(!s.includes('"by"') && !s.includes('"kind":"admin"'), 'لا فاعل خام في سجل الإدارة');
+    // المرحلة 5: مستشار الدفعة يرى السجل بأبوابه، بالصفة لغيره، وملاحظة الإعادة التي يراها المشارك، بلا سبب التدخّل
+    const xp: any = await FL.participantFile(P, 'expert', { advisor: true, viewer: { email: 'coach@example.sa' } });
+    const XL: any[] = xp.journey_ledger;
+    assert(Array.isArray(XL) && XL.length === L.length, 'سجل المستشار كاملًا');
+    assertEquals(XL[0].who, { name: 'الإدارة', role: null });
+    assertEquals(XL[0].note, null);
+    assertEquals(XL.find((e) => e.kind === 'req_returned').note, 'ناقص التوقيع');
+    const xs = JSON.stringify(XL);
+    assert(!xs.includes('@') && !xs.includes('نورة') && !xs.includes('خبرة سابقة') && !xs.includes('"by"'), 'لا بريد ولا اسم ولا سبب');
+    // الخبير المسند (لا مستشار ولا يرى المبادرة): المراحل والمعالم وحدها، وكتاب القائد بلا ما راجعه غيره
+    const asg: any = await FL.participantFile(P, 'expert', { advisor: false, viewer: { email: 'mentor@example.sa' } });
+    assert(Array.isArray(asg.journey_ledger) && asg.journey_ledger.every((e: Row) => e.domain === 'stage' || e.domain === 'milestone'), 'المسند بلا أبواب المبادرة');
   } finally { un(); w.restore(); }
 });
 
@@ -183,4 +197,32 @@ Deno.test('سجل الرحلة: معالم التسكين والراعي باس�
     assert(L.some((e) => e.kind === 'sponsor-decline'), 'رفض الراعي حاضر');
     assert(!JSON.stringify(L).includes('@'), 'لا بريد');
   } finally { un(); w.restore(); }
+});
+
+Deno.test('المرحلة 5: الخبير يرى اسمه هو فيما فعله، وصفة غيره', async () => {
+  const w = world();
+  const un = stubPublic({ admin_users: [], admin_roles: [] });
+  try {
+    w.tables.experts = [{ id: U(700), email: 'coach@example.sa', full_name: 'خالد الخبير', roles: ['advisor'], status: 'active' }, { id: U(701), email: 'other@example.sa', full_name: 'سلمان', roles: ['mentor'], status: 'active' }];
+    w.tables.participant_requirements.push({ participant_id: P, requirement_id: REQS[1].id, status: 'returned', note: 'أعد الرفع', reviewed_by: 'coach@example.sa', reviewed_at: '2026-12-01T08:00:00Z' });
+    w.tables.participant_requirements.push({ participant_id: P, requirement_id: REQS[2].id, status: 'returned', note: 'ناقص', reviewed_by: 'other@example.sa', reviewed_at: '2026-12-03T08:00:00Z' });
+    const xp: any = await FL.participantFile(P, 'expert', { advisor: true, viewer: { email: 'COACH@example.sa' } });
+    const L: any[] = xp.journey_ledger;
+    assertEquals(L.find((e) => e.at === '2026-12-01T08:00:00Z').who, { name: 'خالد الخبير', role: 'مستشار' });
+    assertEquals(L.find((e) => e.at === '2026-12-03T08:00:00Z').who, { name: 'مرشد', role: null });
+    const s = JSON.stringify(xp);
+    assert(!s.includes('سلمان') && !s.includes('other@example.sa'), 'لا اسم الخبير الآخر ولا بريده');
+  } finally { un(); w.restore(); }
+});
+
+Deno.test('المرحلة 5: xp.participant لمشارك ليس من مشاركيه يُرفض قبل أي ملف', async () => {
+  const w = world();
+  try {
+    w.tables.experts = [{ id: U(700), email: 'coach@example.sa', full_name: 'خالد', roles: ['advisor'], status: 'active' }];
+    w.tables.expert_requests = [];
+    const e = { id: U(700), email: 'coach@example.sa', roles: ['advisor'], status: 'active' };
+    let err: any = null;
+    try { await FL.participant(e, { id: P }); } catch (x) { err = x; }
+    assert(err && /ليس من مشاركيك|403/.test(String(err.message) + String(err.status)), `رُفض: ${err?.message}`);
+  } finally { w.restore(); }
 });
