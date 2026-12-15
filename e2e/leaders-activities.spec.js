@@ -71,7 +71,7 @@ test('الرحلة: الأنشطة الموثقة بلا زر «أنجزته»',
   await expect(page.getByRole('button', { name: 'احجز موعدًا' })).toBeVisible();
   await expect(page.getByRole('button', { name: /اتصل فورًا/ })).toBeVisible();
   // جلسة التوجيه المحجوزة تُضاف إلى التقويم بملف ics فيه موعدها ورابطها
-  const [ics] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'أضف إلى تقويمي' }).click()]);
+  const [ics] = await Promise.all([page.waitForEvent('download'), page.locator('.stage.active').getByRole('button', { name: 'أضف إلى تقويمي' }).click()]);
   const body = readFileSync(await ics.path(), 'utf8');
   expect(body).toContain('BEGIN:VEVENT');
   expect(body).toContain('URL:https://meet.google.com/x');
