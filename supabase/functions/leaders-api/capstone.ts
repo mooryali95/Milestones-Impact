@@ -723,6 +723,11 @@ async function cardJourneyFor(participantId: string) {
     return [];
   }
 }
+// مسيرة المبادرة للفريق بأحداث البطاقة والوثيقة معًا، المصدر نفسه الذي يقرؤه admin.capstone-journey (سجل الرحلة، المرحلة 3)
+export async function staffJourneyItems(participantId: string) {
+  const [doc, cards] = await Promise.all([docJourneyFor(participantId, 'staff'), cardJourneyFor(participantId)]);
+  return mergeJourney(doc?.items || [], cards);
+}
 export async function adminJourney(b: Body) {
   const p = await participantRow(b.participant_id);
   const [doc, cards, vs] = await Promise.all([docJourneyFor(p.id, 'staff'), cardJourneyFor(p.id), versionsOf(p.id)]);

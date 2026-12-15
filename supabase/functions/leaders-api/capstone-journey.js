@@ -151,7 +151,7 @@ export const CARD_ITEM_AR = Object.freeze({
   on_behalf: 'نيابةً عن المستشار',
 });
 export const CARD_AUDIT_ACTIONS = Object.freeze(['submission.review', 'card.approve-on-behalf', 'card.reassign']);
-const ACTOR_AR = Object.freeze({ admin: 'الإدارة', expert: 'المستشار', system: 'النظام', coordinator: 'المنسق' });
+export const ACTOR_AR = Object.freeze({ admin: 'الإدارة', expert: 'المستشار', system: 'النظام', coordinator: 'المنسق' });
 const daysBetween = (a, b) => {
   const x = Date.parse(a || ''), y = Date.parse(b || '');
   return Number.isFinite(x) && Number.isFinite(y) && y >= x ? Math.floor((y - x) / 864e5) : null;

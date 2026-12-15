@@ -1775,3 +1775,28 @@ export const JOURNEY_WHO_AR = Object.freeze({
   missing: (titles) => `ناقص: ${titles.join('، ')}`,
   reason: (t) => `السبب: ${t}`,
 });
+
+// ── سجل الرحلة في ملف المشارك للإدارة (ملف الرحلة الموحد، المرحلة 3، journey-ledger.js) ──
+export const JOURNEY_LEDGER_AR = Object.freeze({
+  title: 'سجل الرحلة',
+  empty: 'لا أحداث في هذا الباب بعد',
+  domain: Object.freeze({ all: 'الكل', card: 'البطاقة', doc: 'الوثيقة', book: 'كتاب القائد', stage: 'المراحل' }),
+  open: 'فتح',
+  actor: Object.freeze({ participant: 'المشارك', sponsor: 'راعي المبادرة', system: 'النظام' }),
+  card: Object.freeze({ submit: 'سلّم بطاقة المبادرة', approved: 'اعتُمدت بطاقة المبادرة', returned: 'أُعيدت بطاقة المبادرة للتحسين', reassign: 'أُسندت مراجعة البطاقة إلى الفريق' }),
+  doc: Object.freeze({
+    submit: 'قدّم وثيقة المبادرة', resubmit: 'أعاد تقديم الوثيقة', return: 'أُعيدت الوثيقة للتحسين', accept: 'قُيّمت الوثيقة بالمعيار',
+    approve: 'اعتُمدت الوثيقة', baseline: 'ثُبّت خط الأساس للوثيقة', baseline_assess: 'قُيّم خط الأساس', update: 'اعتُمد تحديث للوثيقة',
+    update_kept: 'مقترح تحديث لم يُعتمد', 'sponsor-endorse': 'أيّد الراعي المبادرة', 'sponsor-decline': 'أعاد الراعي الوثيقة بملاحظات',
+  }),
+  docOther: (label) => `الوثيقة: ${label}`,
+  version: (n) => `النسخة ${n}`,
+  book: Object.freeze({
+    untitled: 'نموذج من كتاب القائد', submitted: (t) => `سلّم «${t}»`, reviewed: (t) => `اعتُمد «${t}»`, returned: (t) => `أُعيد «${t}» للتحسين`,
+  }),
+  stage: Object.freeze({
+    req: Object.freeze({ approved: (t) => `اعتُمد بند «${t}»`, returned: (t) => `أُعيد بند «${t}»`, missing: (t) => `أُلغي اعتماد بند «${t}»` }),
+    override: (action, stage) => `${({ open: 'فُتحت له مرحلة', complete: 'اعتُمد اكتمال مرحلة', skip: 'أُعفي من مرحلة' })[action] || 'تدخّل في مرحلة'} «${stage}»`,
+  }),
+  milestone: Object.freeze({ assessment: 'سلّم القياس المبدئي', placement: 'اعتُمد مستواه' }),
+});

@@ -14,6 +14,7 @@ import { ActivitySummary } from './Activities.jsx';
 import { ContinuousCard, MILESTONE_CHIP, milestoneDueAr, ParticipantMilestones, useMilestoneActions } from './Milestones.jsx';
 import { FinalEvalCard } from './FinalEval.jsx';
 import { InitiativePolicyCard } from './InitiativePolicy.jsx';
+import JourneyLedger from './JourneyLedger.jsx';
 import { JOURNEY_WHO_AR, STAGE_STATUS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { itemStateKey, itemWhoLine, stageWhoLine } from '../../../supabase/functions/leaders-api/journey-who.js';
 import { stageCount, stageStateAr, stageStateOf } from '../../../supabase/functions/leaders-api/stage-state.js';
@@ -223,7 +224,7 @@ export function PanelLine({ id }) {
   return line ? <p className="la-muted small" data-testid="pj-panel-line">{line}</p> : null;
 }
 
-export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, onEvidence }) {
+export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, onEvidence, onTab }) {
   const p = r.participant;
   const journey = r.journey || [];
   const cur = currentStages(journey);
@@ -308,6 +309,7 @@ export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, 
       )}
 
       {general.length > 0 && <ParticipantMilestones p={p} list={general} title="معالم عامة" summary={null} canWrite={canWrite} onDone={onDone} />}
+      <JourneyLedger list={r.journey_ledger} participantId={p.id} onTab={onTab} />
       <ContinuousCard c={r.continuous} />
       <PassCard c={r.pass_checklist} />
       <FinalEvalCard participantId={p.id} canWrite={canWrite} />

@@ -664,7 +664,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
           </>)}
 
           {panel('journey', <PersonJourney key={(r.journey || []).map((s) => s.status).join()} r={r} canWrite={canWrite} onDone={load}
-            onReview={review} onStage={stageAct} onEvidence={evidence} />)}
+            onReview={review} onStage={stageAct} onEvidence={evidence} onTab={(t) => show(t)} />)}
 
           {panel('learning', <>
           <section className="la-card la-book-card">
