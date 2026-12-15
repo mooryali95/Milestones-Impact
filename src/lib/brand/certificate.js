@@ -7,7 +7,9 @@
 // شعار الجهة (إن وُجد) يظهر بعلامة مشتركة بعد معالجته في logo.js.
 // كل نص يمر عبر esc().
 import LOGO_SRC from '../../assets/brand/milestone-impact.svg?raw';
-import { C, LEADERS, esc } from './doc.js';
+import { C, LEADERS, esc, isoDay } from './doc.js';
+import { certKindAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { DEMO_SAMPLE_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
 import { orgLogoHtml, refreshLogos, primeLogos } from './logo.js';
 
 const LOGO = LOGO_SRC.replace(/<\?xml[^>]*>\s*/, '');
@@ -95,7 +97,7 @@ const fmtEn = (d) => new Date(d).toLocaleDateString('en-GB', { year: 'numeric', 
 // qrSvg: نص SVG لرمز QR (يولَّد خارج الدالة لأنه غير متزامن)
 // c.sample: معاينة الحساب التجريبي (تصور الحساب التجريبي، المرحلة 1): القالب نفسه بعلامة «نموذج للعرض»، بلا رقم تسلسلي
 // ولا رمز QR ولا رابط تحقق ولا زر LinkedIn، فلا شيء فيها يتحقق كشهادة أصلية
-export const SAMPLE_STAMP_AR = 'نموذج للعرض';
+export const SAMPLE_STAMP_AR = DEMO_SAMPLE_AR;
 // opts.print: نسخة مولّد PDF على الخادم (workers/pdf-render): بلا شريط، وbase لخطوط المنصة
 export function certificateHtml(c0, qrSvg, opts = {}) {
   const status0 = opts.status;
@@ -109,7 +111,7 @@ export function certificateHtml(c0, qrSvg, opts = {}) {
   // D05: نوع الشهادة من لقطتها؛ ما صدر قبل القرار يبقى «شهادة مشاركة»
   const success = c.kind === 'completion_success';
   const kindEn = success ? 'Certificate of Successful Completion' : 'Certificate of Participation';
-  const kindAr = success ? 'شهادة إتمام بنجاح' : 'شهادة مشاركة';
+  const kindAr = certKindAr(c.kind);
   const org = c.org?.name || '';
   const facts = [c.cohort_ar ? `الدفعة: ${esc(c.cohort_ar)}` : '', org && !co ? `الجهة: ${esc(org)}` : ''].filter(Boolean);
   const micro = `MILESTONE IMPACT · ${c.serial} · ${kindEn.toUpperCase()} · `.repeat(14);
@@ -202,10 +204,10 @@ ${opts.print ? '' : `<div class="toolbar"><button class="pri" data-act="pdf">ت�
       <div class="rule"><i></i><b></b><i></i></div>
       <p class="lead">تُمنح هذه الشهادة إلى</p>
       <h2 class="name"${nameSize(c.name_ar) < CERT_TYPE.name ? ` style="font-size: ${nameSize(c.name_ar)}pt"` : ''}>${esc(c.name_ar)}</h2>
-      <p class="name-en">${esc(c.name_en)}</p>
+      ${c.name_en ? `<p class="name-en">${esc(c.name_en)}</p>` : ''}
       <p class="body">تقديرًا لإتمام متطلبات المشاركة في <b>${esc(c.program_ar)}</b>${c.track_ar ? ` ضمن <b>${esc(c.track_ar)}</b>` : ''}${c.hours ? ` بواقع <b>${esc(c.hours)} ساعة</b> تدريبية` : ''}${period ? `<br>خلال الفترة ${esc(period)}` : ''}.</p>
       ${facts.length ? `<p class="facts">${facts.join(' · ')}</p>` : ''}
-      <p class="body-en">In recognition of completing the ${esc(c.program_en)}${c.track_en ? ` · ${esc(c.track_en)}` : ''}${c.hours ? ` · ${esc(c.hours)} training hours` : ''}${periodEn ? ` · ${esc(periodEn)}` : ''}</p>
+      ${c.program_en ? `<p class="body-en">In recognition of completing the ${esc(c.program_en)}${c.track_en ? ` · ${esc(c.track_en)}` : ''}${c.hours ? ` · ${esc(c.hours)} training hours` : ''}${periodEn ? ` · ${esc(periodEn)}` : ''}</p>` : ''}
     </section>
     <footer class="foot">
       ${attest(signers[0])}
@@ -249,7 +251,8 @@ export async function qrSvgFor(url) {
 // لأن سياسة المحتوى تمنع السكربت داخل الصفحة.
 // الطباعة تنتظر خطوط المنصة فلا تقع على الخط البديل
 const ready = async (win) => { try { await win.document.fonts?.ready; } catch { /* الخط البديل أهون من تعطل الطباعة */ } };
-const fileName = (c) => `${c.kind === 'completion_success' ? 'شهادة إتمام' : 'شهادة مشاركة'} ${c.name_ar || ''} ${c.sample ? SAMPLE_STAMP_AR : c.serial || ''}`.trim();
+// اسم الملف: نوع الشهادة واسم صاحبها ويوم الإصدار بتوقيت الرياض ورقمها
+export const fileName = (c) => [certKindAr(c.kind), c.name_ar, isoDay(c.issued_at), c.sample ? SAMPLE_STAMP_AR : c.serial].filter(Boolean).join(' - ');
 
 // «تحميل PDF» (تصور الفخامة، الخيار ب): الملف المتجهي من مولّد الخادم من HTML الشهادة نفسه، بخطوط مضمّنة ونص حقيقي.
 // بلا تذكرة (صفحة التحقق العامة) أو حين يتعذر المولّد: نافذة الطباعة بعد جاهزية الخطوط. يعيد 'server' أو 'print'

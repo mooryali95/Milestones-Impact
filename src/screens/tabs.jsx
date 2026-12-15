@@ -7,6 +7,7 @@ import { BRAND, TRACKS, PHASES, OPERATIONS } from "../config/constants";
 import { fmtShort, fmtBoth, fmtGregorian, gregorianToHijri } from "../lib/dateUtils";
 import { analyzeBookings } from "../lib/analysis";
 import { printAnalysis } from "../lib/print";
+import { REPORT_AR } from "../../supabase/functions/leaders-api/labels.js";
 
 // ════════════════════════════════════════════════════════════════
 // TABS — شاشات المستخدم: المصفوفة، الجدول، التحليل، الملخص، النموذج
@@ -277,7 +278,7 @@ export const ReportTab = (p) => {
   return (
       <div className="sec" style={{animation:"fadeIn 0.4s"}}>
         <div className="sec-head"><h2 className="sec-title">التقرير التحليلي</h2>
-          {analyzeBookings(procs,dates,confirmed) && <button className="btn btn-s btn-print" onClick={()=>printAnalysis(user,procs,dates,confirmed)}>طباعة أو حفظ PDF</button>}</div>
+          {analyzeBookings(procs,dates,confirmed) && <button className="btn btn-s btn-print" onClick={()=>printAnalysis(user,procs,dates,confirmed)}>{REPORT_AR.print}</button>}</div>
         {(()=>{
           const analysis=analyzeBookings(procs,dates,confirmed);
           if(!analysis) return <div className="rpt-card rpt-empty"><h3>تحتاج حجوزات إضافية</h3><p>أكمل <strong>3 حجوزات</strong> على الأقل</p></div>;
@@ -386,7 +387,7 @@ export const OutputTab = (p) => {
   return (
       <div className="sec" style={{animation:"fadeIn 0.4s"}}>
         <div className="output-card">
-          <div className="output-header"><h3><Icon name="output" size={16} style={{marginLeft:".35rem"}} /> نموذج مصفوفة التأثير النهائي</h3><button className="btn btn-s btn-print" onClick={handlePrint}>🖨 طباعة</button></div>
+          <div className="output-header"><h3><Icon name="output" size={16} style={{marginLeft:".35rem"}} /> نموذج مصفوفة التأثير النهائي</h3><button className="btn btn-s btn-print" onClick={handlePrint}>{REPORT_AR.print}</button></div>
           <div className="output-info">
             <div className="output-info-item"><div className="output-info-label">المشارك</div><div className="output-info-value">{user.name}</div></div>
             <div className="output-info-item"><div className="output-info-label">الجوال</div><div className="output-info-value" style={{direction:"ltr"}}>{user.phone}</div></div>

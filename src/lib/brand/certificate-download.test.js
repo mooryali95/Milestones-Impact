@@ -23,10 +23,10 @@ describe('downloadCertificate', () => {
     const [url, init] = fetch.mock.calls[0];
     expect(url).toBe('https://pdf.example.test/pdf');
     const body = JSON.parse(init.body);
-    expect(body).toMatchObject({ ticket: 't1', name: 'شهادة إتمام سارة الأحمد MI-LDR-2026-7K3QX9' });
+    expect(body).toMatchObject({ ticket: 't1', name: 'شهادة إتمام بنجاح - سارة الأحمد - 2026-10-23 - MI-LDR-2026-7K3QX9' });
     expect(body.html).toContain('سارة الأحمد');
     expect(saved).toHaveBeenCalledTimes(1);
-    expect(saved.mock.calls[0][1]).toEqual({ title: 'شهادة إتمام سارة الأحمد MI-LDR-2026-7K3QX9' });
+    expect(saved.mock.calls[0][1]).toEqual({ title: 'شهادة إتمام بنجاح - سارة الأحمد - 2026-10-23 - MI-LDR-2026-7K3QX9' });
     expect(win.print).not.toHaveBeenCalled();
   });
 

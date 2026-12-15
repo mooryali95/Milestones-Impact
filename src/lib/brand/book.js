@@ -16,7 +16,10 @@ import IMG_LEADERSHIP from '../../assets/book/leadership.webp';
 import CH_MANIFEST from '../../assets/book/chapters/manifest.json';
 // نصوص طبعة الجزء («عن هذا الجزء» و«يتكامل مع»): ملف محتوى واحد تعرضه مسودات الكتاب الأم على لجنة المحتوى
 import PARTS_TEXT from '../../../supabase/content/handbook/parts.json';
-import { C, esc } from './doc.js';
+import { C, esc, isoDay } from './doc.js';
+import { BOOK_COUNT_AR } from '../../../supabase/functions/leaders-api/labels.js';
+// نص داخل سلسلة CSS (content: "…"): الكيانات لا تُفك داخل <style>، فلا esc هنا بل حذف ما يكسر السلسلة
+const cssStr = (v) => String(v ?? '').replace(/[\\"\n\r<>]/g, ' ');
 
 const svgOf = (s) => s.replace(/<\?xml[^>]*>\s*/, '');
 const LOGO = svgOf(LOGO_SRC);
@@ -279,10 +282,10 @@ export function bookHtml(book, parts, opts = {}) {
   const groups = parts.map((p) => ({ ...p, items: book.chapters.filter((c) => c.dimension === p.key), tools: (book.tools || []).filter((t) => t.dimension === p.key) })).filter((p) => p.items.length);
   const total = groups.reduce((s, g) => s + g.items.length, 0);
 
-  const toc = groups.map((g) => `<div class="toc-part"><span class="roman">${esc(g.roman)}</span><div><small>${esc(g.label)}</small><b>${esc(g.title)}</b></div><span class="cnt">${g.items.length} أبواب</span></div>
+  const toc = groups.map((g) => `<div class="toc-part"><span class="roman">${esc(g.roman)}</span><div><small>${esc(g.label)}</small><b>${esc(g.title)}</b></div><span class="cnt">${BOOK_COUNT_AR.chapters(g.items.length)}</span></div>
     ${g.items.map((c, i) => `<p class="toc-ch"><span>${two(i + 1)}</span>${esc(c.title)}</p>`).join('')}`).join('')
-    + ((book.tools || []).length ? `<div class="toc-part"><span class="roman">◆</span><div><small>ملحق</small><b>عدّة القائد</b></div><span class="cnt">${book.tools.length} أدوات</span></div>` : '')
-    + ((book.tool_pages || []).length ? `<div class="toc-part"><span class="roman">◆</span><div><small>ملحق</small><b>ملحق الأدوات</b></div><span class="cnt">${book.tool_pages.length} أدوات</span></div>
+    + ((book.tools || []).length ? `<div class="toc-part"><span class="roman">◆</span><div><small>ملحق</small><b>عدّة القائد</b></div><span class="cnt">${BOOK_COUNT_AR.tools(book.tools.length)}</span></div>` : '')
+    + ((book.tool_pages || []).length ? `<div class="toc-part"><span class="roman">◆</span><div><small>ملحق</small><b>ملحق الأدوات</b></div><span class="cnt">${BOOK_COUNT_AR.tools(book.tool_pages.length)}</span></div>
     ${book.tool_pages.map((t, i) => `<p class="toc-ch"><span>${two(i + 1)}</span>${esc(t.title)}</p>`).join('')}` : '');
 
   const body = groups.map((g) => groupHtml(g, parts)).join('');
@@ -310,7 +313,7 @@ export function bookHtml(book, parts, opts = {}) {
 </section>` : '';
 
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<title>كتاب القائد · ${esc(book.name)} · ${esc(book.ref)}</title>${docHead(book)}
+<title>${esc(['كتاب القائد', isoDay(book.issued_at)].filter(Boolean).join(' · '))}</title>${docHead(book)}
 <div class="toolbar"><button class="pri" data-act="print">طباعة أو حفظ PDF</button><button data-act="close">إغلاق</button></div>
 <main class="sheet">
 <section class="full">${coverHtml({ name: book.name, code: book.code, issued_at: book.issued_at, ref: book.ref, edition: book.edition })}</section>
@@ -324,7 +327,7 @@ export function bookHtml(book, parts, opts = {}) {
 </section>
 <section class="howto">
   <h2>كيف تقرأ هذا الكتاب</h2>
-  <p style="color:${C.slate}">يتألف الكتاب من ${groups.length} أجزاء و${total} بابًا، يبني كل جزء إطارًا من أطر البرنامج، ويسلّم الجزء التالي ما بناه. اقرأ الأبواب بترتيبها، وقف عند كل «تأمل» قبل أن تمضي.</p>
+  <p style="color:${C.slate}">يتألف الكتاب من ${BOOK_COUNT_AR.parts(groups.length)} و${BOOK_COUNT_AR.chapters(total)}، يبني كل جزء إطارًا من أطر البرنامج، ويسلّم الجزء التالي ما بناه. اقرأ الأبواب بترتيبها، وقف عند كل «تأمل» قبل أن تمضي.</p>
   <div class="legend">
     <div><b>في هذا الباب</b><p>خريطة الباب في أوله: عناوينه الكبرى قبل أن تقرأها.</p></div>
     <div><b>بطاقات المفاهيم</b><p>المصطلحات الأساسية في بطاقات متجاورة تسهل المقارنة بينها.</p></div>
@@ -343,7 +346,7 @@ ${tools}
 ${toolPages}
 <section class="end">
   <div class="lg">${LOGO}</div>
-  <p>انتهت ${book.edition ? esc(book.edition) : 'النسخة الشخصية'} من كتاب القائد · ${total} بابًا</p>
+  <p>انتهت ${book.edition ? esc(book.edition) : 'النسخة الشخصية'} من كتاب القائد · ${BOOK_COUNT_AR.chapters(total)}</p>
   <p>صدرت لـ ${esc(book.name)} في ${esc(fmt(book.issued_at))} برقم <bdi dir="ltr">${esc(book.ref)}</bdi></p>
   <p>هذا المحتوى ملكية فكرية لـ <bdi dir="ltr">Milestone Impact</bdi>، ومرخص لصاحب النسخة للاستخدام الشخصي فقط، ولا يُنشر ولا يُشارك مع أي طرف آخر.</p>
 </section>
@@ -362,9 +365,9 @@ function docHead(book) {
 <style>
 @page { size: A4; margin: 22mm 22mm 22mm;
   @top-right { content: "كتاب القائد"; font: 300 7pt "Noto Kufi Arabic", sans-serif; color: ${C.gold}; }
-  @top-left { content: "${esc(book.code || '')}"; font: 300 7pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .2em; color: ${C.muted}; }
-  @bottom-right { content: "${esc(book.edition || 'نسخة شخصية')} مرخصة لـ ${esc(book.name).replace(/"/g, '')} · يُمنع النسخ والتداول"; font: 300 6.8pt "Noto Kufi Arabic", sans-serif; color: ${C.muted}; }
-  @bottom-left { content: "${esc(book.ref)}   ·   " counter(page); font: 300 6.8pt "Noto Sans", "Noto Kufi Arabic", sans-serif; color: ${C.muted}; } }
+  @top-left { content: "${cssStr(book.code)}"; font: 300 7pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .2em; color: ${C.muted}; }
+  @bottom-right { content: "${cssStr(book.edition || 'نسخة شخصية')} مرخصة لـ ${cssStr(book.name)} · يُمنع النسخ والتداول"; font: 300 6.8pt "Noto Kufi Arabic", sans-serif; color: ${C.muted}; }
+  @bottom-left { content: "${cssStr(book.ref)}   ·   " counter(page); font: 300 6.8pt "Noto Sans", "Noto Kufi Arabic", sans-serif; color: ${C.muted}; } }
 @page full { margin: 0; @top-right { content: none; } @top-left { content: none; } @bottom-right { content: none; } @bottom-left { content: none; } }
 * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .sheet, .txt, .ch, .appx { max-width: 100%; overflow-wrap: break-word; }
@@ -552,11 +555,11 @@ function partHtml(book, parts, key, texts) {
   const partLine = `${partOrdinal(parts, key)} · ${p.title}`;
   const b = { ...book, partLine };
   const marks = tierMarks(items);
-  const toc = `<div class="toc-part"><span class="roman">${esc(p.roman)}</span><div><small>${esc(p.label)}</small><b>${esc(p.title)}</b></div><span class="cnt">${items.length} أبواب</span></div>
+  const toc = `<div class="toc-part"><span class="roman">${esc(p.roman)}</span><div><small>${esc(p.label)}</small><b>${esc(p.title)}</b></div><span class="cnt">${BOOK_COUNT_AR.chapters(items.length)}</span></div>
     ${items.map((c, i) => `<p class="toc-ch"><span>${two(i + 1)}</span>${esc(c.title)}</p>`).join('')}`;
   const others = parts.filter((x) => x.key !== key);
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<title>كتاب القائد · ${esc(partLine)} · ${esc(book.name)} · ${esc(book.ref)}</title>${docHead(book)}
+<title>${esc(['كتاب القائد', p.title || partLine, isoDay(book.issued_at)].filter(Boolean).join(' · '))}</title>${docHead(book)}
 <div class="toolbar"><button class="pri" data-act="print">طباعة أو حفظ PDF</button><button data-act="close">إغلاق</button></div>
 <main class="sheet">
 <section class="full">${coverHtml({ name: book.name, code: book.code, issued_at: book.issued_at, ref: book.ref, edition: book.edition, part: partLine })}</section>

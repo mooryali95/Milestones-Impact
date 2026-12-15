@@ -62,6 +62,8 @@ const num = (n) => (typeof n === 'number' ? n.toLocaleString('en-US') : esc(n));
 const NUMERIC = /^[+\-−]?[\d٠-٩][\d٠-٩,.٬٫\s]*(%|٪)?(\s*(ريال|ر\.س|SAR))?$/;
 const isNumeric = (v) => typeof v === 'number' || (typeof v === 'string' && NUMERIC.test(v.trim()));
 // المرحلة 5: صيغة تاريخ بشرية واحدة في الوثائق (27 نوفمبر 2026) بأرقام لاتينية وتوقيت الرياض، وISO في البصمة وحدها
+// اليوم YYYY-MM-DD بتوقيت الرياض: المصدر الواحد لتاريخ أسماء الملفات، فيطابق التاريخ المطبوع داخل الوثيقة
+export const isoDay = (d) => { const t = new Date(d); return Number.isNaN(t.getTime()) ? '' : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(t); };
 export const humanDate = (d) => { const t = new Date(d); return Number.isNaN(t.getTime()) ? '' : t.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { timeZone: 'Asia/Riyadh', year: 'numeric', month: 'long', day: 'numeric' }); };
 export const today = () => humanDate(new Date());
 
@@ -160,7 +162,7 @@ function coBrand(b, id, kindLabel, ctl, refLabel) {
   const plogo = safeLogo(b.programLogo);
   const program = b.program || plogo ? `<div class="prog">${plogo ? `<img src="${esc(plogo)}" alt="${esc(b.program || '')}">` : ''}${b.program ? `<span>${esc(b.program)}</span>` : ''}</div>` : '';
   // نسخة الإرسال: الرقم المرجعي بتسمية عربية (refLabel) بلا لاحقة
-  const ref = ctl ? '' : refLabel
+  const ref = ctl || !id ? '' : refLabel
     ? `<div class="ref ar" style="margin-top:4mm;text-align:start;letter-spacing:0;text-transform:none;font-family:'Noto Kufi Arabic',sans-serif">${esc(refLabel)}<b><bdi dir="ltr">${esc(id)}</bdi></b>${esc(kindLabel || '')}</div>`
     : `<div class="ref" style="margin-top:4mm;text-align:start;direction:ltr">Document<b>${esc(id)}</b>${esc(kindLabel || '')}</div>`;
   return `${coverTop(b)}${program}${ref}`;
@@ -232,7 +234,7 @@ ${meta.selfFonts ? '<link rel="stylesheet" href="/fonts/fonts.css">' : `<link re
   ${meta.brand ? `@bottom-right { content: "${cssStr(meta.footer || id)}"; font: 400 ${T.footer}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .08em; color: ${T.footerColor}; }` : `@bottom-right { content: "MILESTONE IMPACT  ·  DECISIONS  ·  DIRECTION  ·  IMPACT"; font: 400 ${T.footer}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .25em; color: ${T.footerColor}; }`}
   ${meta.brand ? `@top-right { content: ${marginMark(LEADERS, 7.5)}; vertical-align: middle; border-bottom: 0.25pt solid rgba(217,168,90,.6); } @top-center { ${isLiveDoc(meta) ? `content: "${cssStr(DOC_LIVE_HEAD_AR)}";` : `content: "${cssStr(meta.title)}"; content: string(chapter);`} vertical-align: middle; text-align: center; font: 500 ${TS.footer}pt "Noto Kufi Arabic", sans-serif; color: rgba(11,39,47,.72); border-bottom: 0.25pt solid rgba(217,168,90,.6); } @top-left { content: ${marginMark(LOGO, 4.5)}; vertical-align: middle; border-bottom: 0.25pt solid rgba(217,168,90,.6); }` : ''}
   ${meta.statusLine ? `@bottom-center { content: "${cssStr(meta.statusLine)}"; font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; color: ${T.footerColor}; }` : ''}
-  @bottom-left { ${meta.pageAr ? `content: "صفحة " counter(page) " من " counter(pages); font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; letter-spacing: 0;` : `content: "PAGE " counter(page) " OF " counter(pages); font: 400 ${T.footer}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .2em;`} color: ${T.footerColor}; } }`}
+  ${meta.noPageNo ? '' : `@bottom-left { ${meta.pageAr ? `content: "صفحة " counter(page) " من " counter(pages); font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; letter-spacing: 0;` : `content: "PAGE " counter(page) " OF " counter(pages); font: 400 ${T.footer}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .2em;`} color: ${T.footerColor}; }`} }`}
 /* الترويسة باسم الباب الحالي (string set) */
 body { string-set: chapter "${cssStr(meta.title)}"; }
 .sec > header h2, .in-open h2 { string-set: chapter content(text); }
@@ -293,6 +295,8 @@ h3 { font-size: ${T.h3}pt; font-weight: ${T.h3Weight}; }
 .thesis { display: flex; align-items: center; gap: 3mm; margin: 7mm 0 0; color: ${C.goldText}; font-size: ${TS.small}pt; }
 .thesis::before, .thesis::after { content: ''; flex: 1; height: 1px; background: ${C.gold}; opacity: .45; }
 .eyebrow { display: block; font: 400 ${TS.footer}pt "Noto Sans", "Noto Kufi Arabic", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: ${C.goldText}; opacity: .7; }
+/* وسم عربي: خط المنصة العربي بلا تباعد أحرف ولا تحويل حالة، فلا ينكسر وصل الحروف */
+.eyebrow.ar { font-family: "Noto Kufi Arabic", sans-serif; letter-spacing: 0; text-transform: none; }
 .sec { margin-top: 9mm; break-inside: auto; }
 .sec.keep { break-inside: avoid; }
 .tbl tr { break-inside: avoid; }
@@ -453,9 +457,9 @@ html.pdf .mast.co .accent { bottom: 0; }
 <article class="sheet">
   <header class="mast${meta.brand ? ' co' : ''}">
     ${meta.coverStamp && meta.stamp ? `<span class="stamp ink" role="note">${esc(meta.stamp)}${meta.stampSub ? `<small>${esc(meta.stampSub)}</small>` : ''}</span>` : meta.stamp && !(meta.brand && meta.control) ? `<span class="stamp">${esc(meta.stamp)}</span>` : ''}
-    ${bare ? (meta.brand ? bareLockup(meta.brand) : '') : meta.brand ? coBrand(meta.brand, id, meta.kindLabel, meta.control, meta.refLabel) : `<div class="top"><div class="logo">${LOGO}</div><div class="ref">Document<b>${esc(id)}</b>${esc(meta.kindLabel || '')}</div></div>`}
+    ${bare ? (meta.brand ? bareLockup(meta.brand) : '') : meta.brand ? coBrand(meta.brand, meta.noRef ? '' : id, meta.kindLabel, meta.control, meta.refLabel) : `<div class="top"><div class="logo">${LOGO}</div><div class="ref">Document<b>${esc(id)}</b>${esc(meta.kindLabel || '')}</div></div>`}
     ${accent ? `<i class="accent${accent.guard ? ' guard' : ''}" style="background:${accent.color}"></i>` : ''}
-    ${bare && !meta.eyebrow ? '' : `<span class="eyebrow">${esc(meta.eyebrow || 'Milestone Impact · Report')}</span>`}
+    ${bare && !meta.eyebrow ? '' : `<span class="eyebrow${/[\u0600-\u06FF]/.test(meta.eyebrow || '') ? ' ar' : ''}">${esc(meta.eyebrow || 'Milestone Impact · Report')}</span>`}
     <h1${meta.brand && String(meta.title || '').length > 38 ? ' class="long"' : ''}>${esc(meta.title)}</h1>${meta.brand ? '<i class="rule" aria-hidden="true"></i>' : ''}
     ${meta.subtitle ? `<p class="sub">${esc(meta.subtitle)}</p>` : ''}
     ${meta.brand && !bare ? `<div class="mi-bg" aria-hidden="true">${LOGO}</div>` : ''}
@@ -473,7 +477,7 @@ html.pdf .mast.co .accent { bottom: 0; }
   <footer class="rights">
     <b>جميع الحقوق محفوظة <bdi dir="ltr">© ${year} Milestone Impact</bdi>.</b>
     ${esc(meta.rights || REPORT_RIGHTS_AR).replace('Milestone Impact', '<bdi dir="ltr">Milestone Impact</bdi>')} ${esc(conf.replace(/\.$/, ''))}.
-    <span class="rt-meta"><bdi dir="ltr">${esc(id)}</bdi> · <bdi>${esc(today())}</bdi></span>
+    <span class="rt-meta">${meta.noRef ? '' : `<bdi dir="ltr">${esc(id)}</bdi> · `}<bdi>${esc(today())}</bdi></span>
   </footer>`}
 </article>
 ${wm && !opts.pdf ? `<div class="wm" aria-hidden="true"><span>${esc(wm.text)}</span></div>` : ''}
@@ -509,7 +513,7 @@ function backCover(meta, id, year, conf) {
     </div>
     <footer class="bk-rights">
       <b><bdi dir="ltr">© ${year} Milestone Impact</bdi> · جميع الحقوق محفوظة</b>
-      <span class="rt-meta">${esc(conf.replace(/\.$/, '').split(/[،,]/)[0])} · <bdi dir="ltr">${esc(id)}</bdi> · <bdi>${esc(today())}</bdi></span>
+      <span class="rt-meta">${esc(conf.replace(/\.$/, '').split(/[،,]/)[0])} · ${meta.noRef ? '' : `<bdi dir="ltr">${esc(id)}</bdi> · `}<bdi>${esc(today())}</bdi></span>
     </footer>
   </section>`;
 }

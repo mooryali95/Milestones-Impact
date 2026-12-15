@@ -4,15 +4,17 @@
 import React, { useState } from 'react';
 import { cellPeople, cohortMatrix, cohortsOf, COLUMN_BY_AR, countedIn, CSV_HEAD_AR, RISK_AR, riskOf, rosterCsvRows } from '../../../supabase/functions/leaders-api/cohort-map.js';
 import { csv } from '../coord.js';
-import { daysObjAr, participantsAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { daysObjAr, participantsAr, riyadhDay, ROSTER_FILE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 const TONE = { ok: 'ok', late: 'warn', stuck: 'bad' };
 const dayAr = (iso) => (iso ? new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'short', timeZone: 'Asia/Riyadh' }) : 'لا نشاط مسجل');
 
-export function downloadRosterCsv(items, name = 'مشاركوك') {
+// اسم الملف: «قائمة الدفعة - <الدفعة> - YYYY-MM-DD» فلا تتشابه لقطتان من يومين
+export const rosterFileName = (name, d = new Date()) => [ROSTER_FILE_AR, name, riyadhDay(d)].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g, '-');
+export function downloadRosterCsv(items, name = '') {
   const url = URL.createObjectURL(new Blob([csv(CSV_HEAD_AR, rosterCsvRows(items))], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
-  a.href = url; a.download = `${name}.csv`; a.click();
+  a.href = url; a.download = `${rosterFileName(name)}.csv`; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
@@ -30,7 +32,7 @@ export default function CohortMap({ items = [], onOpen }) {
     <section className="card stack" aria-labelledby="xp-map">
       <div className="row between wrap">
         <h2 className="as-h3" id="xp-map">خريطة الدفعة <small className="muted">· <bdi>{m.total}</bdi></small></h2>
-        <button className="btn ghost sm" onClick={() => downloadRosterCsv(pool, cohorts.find((c) => c.id === cid)?.name || 'مشاركوك')}>صدّر CSV</button>
+        <button className="btn ghost sm" onClick={() => downloadRosterCsv(pool, cohorts.find((c) => c.id === cid)?.name || '')}>صدّر CSV</button>
       </div>
       <div className="row wrap xpp-find">
         {cohorts.length > 1 && <select className="input" aria-label="الدفعة" value={cid} onChange={(e) => { setCid(e.target.value); setPick(null); }}>

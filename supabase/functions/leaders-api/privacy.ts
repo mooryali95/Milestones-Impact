@@ -51,7 +51,7 @@ export async function exportData(p: any) {
       db.from('assessment_results').select('*').in('assessment_id', ids).limit(EXPORT_ROW_CAP),
     ]);
     if (ans.data?.length) data.assessment_answers = ans.data;
-    if (res.data?.length) data.assessment_results = res.data;
+    if (res.data?.length) data.assessment_results = res.data.map((r: any) => scrubRow('assessment_results', r));
   }
   const consent = await db.from('consent_events').select('created_at, kind, version').eq('subject', 'participant').eq('subject_id', p.id).limit(EXPORT_ROW_CAP);
   if (consent.data?.length) data.consent_events = consent.data;
@@ -64,13 +64,15 @@ export async function exportData(p: any) {
   // ملاحظات ملفه: المرئية له وحدها، بلا كاتبها
   const obs = await db.from('participant_observations').select('kind, title, body, created_at, acknowledged_at').eq('participant_id', p.id).eq('visible', true).limit(EXPORT_ROW_CAP);
   if (obs.data?.length) data.participant_observations = obs.data;
+  // أسماء الجداول التي تعذرت قراءتها تفاصيل تقنية: تُسجَّل في الخادم وحده، وللمشارك سطر عربي واحد
+  if (skipped.length) console.error('participant.export skipped', skipped);
   await audit('participant', p.id, 'participant.export', 'participants', p.id, null, { tables: Object.keys(data).length, rows: Object.values(data).reduce((n, r) => n + r.length, 0) });
   return {
     success: true,
     export: {
       format: 'milestone-impact.participant-export.v1', issued_at: new Date().toISOString(), policy_version: POLICY_VERSION,
-      note_ar: 'نسخة من بياناتك الشخصية في منصة Milestone Impact. حُجبت منها رموز الدخول وبصماتها، وإجابات مقيّميك وأصوات لجنة التقييم لأنها بيانات أصحابها. ملفاتك المرفوعة تُطلب من بريد التواصل.',
-      contact: CONTACT_EMAIL, participant: scrubRow('participants', p), data, skipped,
+      note_ar: 'نسخة من بياناتك الشخصية في منصة Milestone Impact. حُجبت منها رموز الدخول وبصماتها، وإجابات مقيّميك وأصوات لجنة التقييم لأنها بيانات أصحابها. ملفاتك المرفوعة تُطلب من بريد التواصل.' + (skipped.length ? ' تعذرت قراءة بعض بياناتك لحظة التصدير، فاطلب نسخة أخرى لاحقًا أو راسلنا.' : ''),
+      contact: CONTACT_EMAIL, participant: scrubRow('participants', p), data,
     },
   };
 }

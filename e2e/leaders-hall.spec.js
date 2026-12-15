@@ -186,8 +186,8 @@ test('المشارك: بطاقة «جلستك» في رحلته بموعدها �
   await expect(card).toContainText('قاعة التدريب');
   await expect(card.getByRole('button', { name: 'ادخل القاعة' })).toHaveCount(0);
   const dl = page.waitForEvent('download');
-  await card.getByRole('button', { name: 'أضفها إلى تقويمك' }).click();
-  expect((await dl).suggestedFilename()).toBe('session.ics');
+  await card.getByRole('button', { name: 'أضف إلى تقويمي' }).click();
+  expect((await dl).suggestedFilename()).toMatch(/^milestone-impact-session_\d{4}-\d{2}-\d{2}\.ics$/);
   // في نافذة الجلسة: البطاقة أول ما يُرى، وزرها يفتح القاعة
   open = true;
   await page.reload();
