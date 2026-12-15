@@ -4,7 +4,7 @@
 // ورقة من اليمين لليسار بلا خطوط شبكة: ترويسة بالاسم والعنوان، صف بيانات
 // الوثيقة، رأس جدول بلون Graphite، صفوف بخطوط شعرية، وسطر حقوق في النهاية.
 // المكتبة تُحمَّل عند أول تصدير فقط، فلا تثقل الصفحات.
-import { C, docId, today } from './doc.js';
+import { C, docId, isoDay, today } from './doc.js';
 
 const FONT = 'Noto Kufi Arabic';
 
@@ -13,7 +13,7 @@ const FONT = 'Noto Kufi Arabic';
 // اسم الملف إنجليزي ثابت (Milestone-Impact_<file>[_<code>]_<تاريخ>.xlsx): بعض المتصفحات
 // وأنظمة البريد تُسقط الأسماء العربية، والمحتوى نفسه عربي بالكامل.
 // meta.name: اسم مبني مسبقًا ومنظَّف (exportFileName في participants-export.js) يُستعمل كما هو
-export const fileNameFor = (meta, d = new Date()) => meta.name ? `${meta.name}.xlsx` : ['Milestone-Impact', meta.file || 'Report', meta.code, d.toISOString().slice(0, 10)]
+export const fileNameFor = (meta, d = new Date()) => meta.name ? `${meta.name}.xlsx` : ['Milestone-Impact', meta.file || 'Report', meta.code, isoDay(d)]
   .filter(Boolean).map((x) => String(x).replace(/[^A-Za-z0-9-]+/g, '-')).join('_') + '.xlsx';
 export async function exportWorkbook(meta, columns, rows) {
   const { default: writeExcelFile } = await import('write-excel-file/browser');

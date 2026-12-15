@@ -111,7 +111,7 @@ async function participantSees(page, sessions, width) {
   // العنوان يقول إن الموعد يُعلن لاحقًا، فلا يُكرر في السطر
   await expect(card).not.toContainText('الموعد يُحدد لاحقًا');
   await expect(card).toContainText('عن بعد · يصلك الرابط قبل الجلسة');
-  await expect(card.getByRole('button', { name: 'أضفها إلى تقويمك' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'أضف إلى تقويمي' })).toHaveCount(0);
   const stage = page.locator('.stage.active');
   await expect(stage.locator('.act-session')).toContainText('يُحدد لاحقًا');
   await expect(stage.locator('.act-session')).toContainText('يصلك الرابط قبل الجلسة');

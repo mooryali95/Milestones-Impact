@@ -38,3 +38,11 @@ describe('icsFor للنقل والإلغاء', () => {
     expect(t).not.toContain('VALARM');
   });
 });
+
+describe('icsFor uidDomain', () => {
+  it('يأخذ نطاق المعرّف من المستدعي ويبقي الافتراضي', () => {
+    const base = { uid: 's2', title: 't', start: '2026-11-02T15:00:00Z' };
+    expect(icsFor({ ...base, uidDomain: 'sunkvalue.com' })).toContain('UID:s2@sunkvalue.com');
+    expect(icsFor(base)).toContain('UID:s2@leaders.sunkvalue.com');
+  });
+});

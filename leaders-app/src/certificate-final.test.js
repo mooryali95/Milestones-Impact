@@ -45,7 +45,7 @@ describe('دورة الشهادة من التقييم الختامي', () => {
   it('اللقطة تحمل النوع والقرار وإصدار المعادلة والبرنامج، وتدخل التوقيع', () => {
     expect(cert).toMatch(/kind: 'completion_success', decision: final\.decision, formula_version: final\.formula_version \?\? null, program_id: final\.program_id/);
     expect(cert).toMatch(/\.\.\.\(s\.kind \? \[s\.kind, s\.decision \|\| '', s\.formula_version \?\? ''\] : \[\]\)/);
-    expect(read('src/lib/brand/certificate.js')).toMatch(/const kindAr = success \? 'شهادة إتمام بنجاح' : 'شهادة مشاركة';/);
+    expect(read('src/lib/brand/certificate.js')).toMatch(/const kindAr = certKindAr\(c\.kind\);/);
   });
   it('مفتاح التوقيع مستقل عن الفلفل بمعرّف، ويظهر غيابه في فحص الصحة', () => {
     expect(cert).toMatch(/return `\$\{kid\}:\$\{await hmacWith\(key, text\)\}`;/);

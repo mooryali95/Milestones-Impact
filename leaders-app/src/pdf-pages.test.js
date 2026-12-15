@@ -43,7 +43,7 @@ describe('الوثيقة جاهزة للتصدير', () => {
     const day = new Date(2026, 10, 24);
     expect(pdfFileName({ initiative: 'موعد أول / أقرب' }, 'working', day)).toBe('ملف-عمل-المبادرة-موعد-أول-أقرب-2026-11-24');
     // محارف الاتجاه الخفية تُحذف، والبديل بعد التنظيف، واللاحقة رقم الوثيقة وإصدارها
-    expect(pdfFileName({ initiative: '\u202e\u200f', ref: 'MI-CP-AB12', version: 3 }, 'institutional', day)).toBe('وثيقة-المبادرة-MI-CP-AB12-2026-11-24-AB12-V3');
+    expect(pdfFileName({ initiative: '\u202e\u200f', ref: 'MI-CP-AB12', version: 3 }, 'institutional', day)).toBe('وثيقة-المبادرة-المبادرة-2026-11-24-AB12-V3');
     expect(pdfFileName({ initiative: '///' }, 'draft', day)).toBe('مسودة-وثيقة-المبادرة-المبادرة-2026-11-24');
     // القص بنقاط الترميز: لا يُشطر حرف خارج BMP، ولا تبقى شرطة في الطرف
     const long = pdfFileName({ initiative: `${'أ'.repeat(59)} 😀😀` }, 'institutional', day);

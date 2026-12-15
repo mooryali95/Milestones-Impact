@@ -8,7 +8,7 @@
 //   3) الإدارة للقراءة فقط لا تصلها أعمدة التواصل أبدًا.
 // المجموعة غير المسموحة للدور لا تُبنى أعمدتها أصلًا، والمسموحة التي تُحجب لمشارك بعينه (لم يوافق على اطلاع جهته) تُكتب
 // خليتها «غير متاح» ولا يُحذف صفه. كل ذلك يُطبَّق على الخادم، والواجهة تعرض ما يرده فقط.
-import { CARD_FILTER_AR, CARD_STATE_AR, DIMENSIONS, LEVEL_AR, PARTICIPANT_STATUS } from './labels.js';
+import { CARD_FILTER_AR, CARD_STATE_AR, DIMENSIONS, LEVEL_AR, PARTICIPANT_STATUS, riyadhDay } from './labels.js';
 import { FINAL_DECISION_AR } from './final.js';
 import { orgShared } from './org-share.js';
 import { coordSeesAllStates, trackKey } from './logic.js';
@@ -278,7 +278,8 @@ export function toCsv(head, rows) {
  *  العربي للنطاق في ترويسة Excel وسطر التدقيق */
 export function exportFileName(file, scopeName, d = new Date()) {
   const clean = (x) => String(x || '').replace(/[^A-Za-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
-  return [clean(file) || 'Participants', clean(scopeName), d.toISOString().slice(0, 10)].filter(Boolean).join('_');
+  // التاريخ بتوقيت الرياض كتاريخ الإصدار داخل الملف، لا UTC (تصدير بين 00:00 و03:00 كان يحمل اليوم السابق)
+  return [clean(file) || 'Participants', clean(scopeName), riyadhDay(d)].filter(Boolean).join('_');
 }
 
 /** CSV بلا تنسيق ولا اتجاه: سطر التلميح تحت اختيار الصيغة في الواجهتين */

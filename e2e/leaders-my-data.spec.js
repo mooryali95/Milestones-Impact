@@ -40,12 +40,12 @@ test('المشارك ينزّل نسخة بياناته، ويطلب الحذف 
   await page.getByRole('button', { name: 'سارة الأحمد' }).click();
   const card = page.getByRole('region', { name: 'بياناتي' });
   await expect(card).toBeVisible();
-  await expect(card).toContainText('بقي لك اليوم 3');
+  await expect(card).toContainText('بقي لك 3 خلال 24 ساعة');
 
   const download = page.waitForEvent('download');
   await card.getByRole('button', { name: 'نزّل النسخة' }).click();
   expect((await download).suggestedFilename()).toMatch(/^milestone-impact-my-data-\d{4}-\d{2}-\d{2}\.json$/);
-  await expect(card).toContainText('بقي لك اليوم 2');
+  await expect(card).toContainText('بقي لك 2 خلال 24 ساعة');
 
   await card.getByRole('button', { name: 'اطلب الحذف' }).click();
   // ما يُحذف وما يبقى بنص الإدارة والسياسة: الشهادة تُلغى، والدفع 10 سنوات، والنسخ الاحتياطية بمدتها

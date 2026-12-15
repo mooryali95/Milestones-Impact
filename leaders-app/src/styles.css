@@ -2996,3 +2996,7 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
 .cc-remind { margin: var(--cc-5) 0; display: grid; gap: var(--cc-3); justify-items: start; }
 .cc-people li { display: grid; gap: var(--cc-1); padding: var(--cc-4) 0; border-bottom: 1px solid var(--line); min-width: 0; }
 @media (min-width: 720px) { .cc-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cc-cells { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* بوابة الجهة: المستثنون من التصدير مجمّعين بسببهم */
+.op-xp-skip summary{cursor:pointer}
+.op-xp-skip ul{columns:2}

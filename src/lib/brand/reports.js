@@ -2,21 +2,21 @@
 // قوالب التقارير: تبني محتوى الوثيقة من بيانات المنصة
 // ════════════════════════════════════════════════════════════════
 // دوال صافية تعيد { meta, body }؛ يفتحها openDocument أو تُختبر وحدها.
-import { bars, callout, chain, esc, kpis, points, progress, raw, section, table, today } from './doc.js';
+import { bars, callout, chain, esc, isoDay, kpis, points, progress, raw, section, table, today } from './doc.js';
 
 import { PARTICIPANT_STATUS as STATUS } from '../../../supabase/functions/leaders-api/labels.js';
 export { STATUS };
 const FUNNEL_EN = { registered: 'Joined', profiled: 'Profiled', assessed: 'Assessed', approved: 'Placed', completed: 'Completed' };
 const FUNNEL = BASE_FUNNEL.map(([k, t]) => [k, t, FUNNEL_EN[k]]);
 const VIA = { link: 'رابط الجهة', domain: 'موقع الجهة', admin: 'أضافته الإدارة', none: 'غير محدد' };
-import { DIM_AR, DIM_SHORT as DIM_EN, FUNNEL as BASE_FUNNEL, LEVEL_AR as LVL } from '../../../supabase/functions/leaders-api/labels.js';
+import { DIM_AR, DIM_SHORT as DIM_EN, FUNNEL as BASE_FUNNEL, LEVEL_AR as LVL, REPORT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 const fmt = (d) => (d ? new Date(d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { year: 'numeric', month: 'short', day: 'numeric' }) : '·');
 
 // تقرير الجهة. audience: 'admin' (كامل بمصادر الانضمام) أو 'coordinator' (بصلاحياته فقط)
 // d: { org, participants, funnel, by_track, track_titles?, by_via, by_campaign?, by_site?, kpis?, permissions? }
 // اسم ملف PDF للتقرير: نوعه وصاحبه وتاريخ اليوم، بلا محارف لا تصلح في اسم ملف
 export function reportFileName(kind, who, now = new Date()) {
-  const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const ymd = isoDay(now);   // يوم الرياض، فيطابق تاريخ الإصدار المطبوع داخل الوثيقة
   const clean = (v) => [...String(v ?? '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim().replace(/\s+/g, '-')].slice(0, 60).join('').replace(/-+$/, '');
   return [clean(kind), clean(who), ymd].filter(Boolean).join('-');
 }
@@ -42,7 +42,7 @@ export function orgReport(d, audience = 'admin') {
   // D18: المسار مشتق من المستويات، فلا يظهر للمنسق إلا مع صلاحية المستويات (والخادم يحصره فيمن وافق)،
   // ومفتاحه الداخلي لا يُعرض له عنوانًا
   const showTrack = audience !== 'coordinator' || !!perms.scores;
-  const titleOf = (key) => d.track_titles?.[key] || ps.find((p) => p.track === key)?.track_title || (audience === 'coordinator' ? 'مسار' : key);
+  const titleOf = (key) => d.track_titles?.[key] || ps.find((p) => p.track === key)?.track_title || (audience === 'coordinator' ? 'مسار' : REPORT_AR.trackUnnamed);
   const tracks = showTrack ? Object.entries(d.by_track || {}).sort((a, b) => b[1] - a[1]) : [];
   const showProgress = ps.some((p) => typeof p.progress === 'number');
 
@@ -52,7 +52,7 @@ export function orgReport(d, audience = 'admin') {
   if (audience === 'coordinator' && perms.contact) cols.push({ label: 'البريد', ltr: true });
   if (audience === 'coordinator' && perms.scores) cols.push({ label: 'المستويات' });
   const rows = ps.map((p) => {
-    const r = [raw(`<b style="font-weight:400">${esc(p.full_name)}</b>`), p.job_title || '', ...(showTrack ? [p.track_title || (audience === 'coordinator' ? '' : p.track) || '·'] : []), STATUS[p.status] || p.status];
+    const r = [raw(`<b style="font-weight:400">${esc(p.full_name)}</b>`), p.job_title || '', ...(showTrack ? [p.track_title || (audience === 'coordinator' ? '' : p.track && REPORT_AR.trackUnnamed) || '·'] : []), STATUS[p.status] || '·'];
     if (showProgress) r.push(raw(progress(p.progress || 0)));
     r.push(fmt(p.last_login_at));
     if (audience === 'coordinator' && perms.contact) r.push(p.email || '');
@@ -70,7 +70,7 @@ export function orgReport(d, audience = 'admin') {
     ])),
     section('Journey', 'مسار الرحلة', chain(FUNNEL.map(([key, label, en]) => ({ value: f[key] || 0, label, en }))), 'عدد من بلغ كل مرحلة من مراحل البرنامج.'),
     ...(audience === 'admin' || tracks.length ? [section('Tracks', 'التوزيع على المسارات', bars(tracks.map(([key, n]) => ({ label: titleOf(key), value: n })), k.total))] : []),
-    section('Sources', 'طريقة الانضمام', bars(Object.entries(d.by_via || {}).sort((a, b) => b[1] - a[1]).map(([key, n]) => ({ label: VIA[key] || key, value: n })), k.total)),
+    section('Sources', 'طريقة الانضمام', bars(Object.entries(d.by_via || {}).sort((a, b) => b[1] - a[1]).map(([key, n]) => ({ label: VIA[key] || VIA.none, value: n })), k.total)),
     ...(audience === 'admin' && Object.keys(d.by_campaign || {}).length
       ? [section('Campaigns', 'الحملات', bars(Object.entries(d.by_campaign).sort((a, b) => b[1] - a[1]).map(([key, n]) => ({ label: key, value: n })), k.total, { ltr: true }))] : []),
     section('Participants', 'المشاركون', table(cols, rows, 'لم ينضم أحد من الجهة بعد'), `${ps.length} مشارك، مرتبون كما في اللوحة.`),
@@ -94,29 +94,31 @@ export function orgReport(d, audience = 'admin') {
 
 // خطة التأثير النهائية في المصفوفة: العمليات بمواعيدها
 // rows: [{ name, track, trackColor, weight, phase, duration, gregorian, hijri, confirmed }]
-export function planReport(user, rows) {
+export function planReport(user, rows, total = 16) {
   const confirmed = rows.filter((r) => r.confirmed).length;
   const tracks = {};
   rows.forEach((r) => { tracks[r.track] = (tracks[r.track] || 0) + 1; });
   const body = [
     section('Summary', 'ملخص الخطة', kpis([
-      { value: rows.length, label: 'عملية مجدولة', hint: 'من 16 عملية' },
+      { value: rows.length, label: 'عملية مجدولة', hint: `من ${total} عملية` },
       { value: confirmed, label: 'موعد مؤكد' },
       { value: Object.keys(tracks).length, label: 'مسار' },
       { value: rows[0]?.gregorian || '·', label: 'أول موعد' },
     ])),
     section('Schedule', 'جدول العمليات', table(
       [{ label: '#', width: '8mm' }, { label: 'العملية' }, { label: 'المسار' }, { label: 'الوزن' }, { label: 'المرحلة' }, { label: 'المدة' }, { label: 'الميلادي' }, { label: 'الهجري' }, { label: 'الحالة' }],
-      rows.map((r, i) => [String(i + 1), raw(`<b style="font-weight:400">${esc(r.name)}</b>`), raw(`<span style="color:${esc(r.trackColor)}">◆</span> ${esc(r.track)}`), `${r.weight}%`, r.phase, r.duration, r.gregorian, r.hijri,
+      rows.map((r, i) => [String(i + 1), raw(`<b style="font-weight:400">${esc(r.name)}</b>`), raw(`<span style="color:${esc(r.trackColor)}">◆</span> ${esc(r.track)}`), r.weight != null ? `${r.weight}%` : '·', r.phase || '·', r.duration || '·', r.gregorian || '·', r.hijri || '·',
         raw(r.confirmed ? '<span class="tag gold">مؤكد</span>' : '<span class="tag">محدد</span>')]),
       'لم تُحدد مواعيد بعد',
     )),
   ].join('');
   return {
     meta: {
-      kind: 'PLAN', kindLabel: 'Impact Plan', eyebrow: 'Impact Matrix · Final Plan',
-      title: 'خطة التأثير النهائية', subtitle: `مصفوفة التأثير · ${user.name || ''}`,
-      rows: [['المشارك', user.name || '·'], ['الجوال', user.phone || '·'], ['البريد', user.email || '·'], ['تاريخ الإصدار', today()]],
+      kind: 'PLAN', kindLabel: REPORT_AR.plan, refLabel: REPORT_AR.ref, pageAr: true, eyebrow: 'Impact Matrix · Final Plan',
+      title: 'خطة التأثير النهائية', subtitle: ['مصفوفة التأثير', user.name].filter(Boolean).join(' · '),
+      pdfName: reportFileName(REPORT_AR.planFile, user.name),
+      // الحد الأدنى: الخطة لا تحتاج جوال المشارك ولا بريده
+      rows: [['المشارك', user.name || '·'], ['تاريخ الإصدار', today()]],
       confidential: `سري: مخصص لـ ${user.name || 'المشارك'} ومستشاره فقط`,
       closing: 'هذه الخطة نتاج عمل المشارك على مصفوفة التأثير، وتُعتمد بالمراجعة مع المستشار.',
     },
@@ -140,7 +142,7 @@ export function analysisReport(user, a) {
     section('Journey', 'رحلة الحجز', table(
       [{ label: '#', width: '8mm' }, { label: 'العملية' }, { label: 'المسار' }, { label: 'المرحلة' }, { label: 'التاريخ' }, { label: 'الحالة' }],
       a.timeline.map((t) => [String(t.step), raw(`<b style="font-weight:400">${esc(t.nameAr)}</b>`), raw(`<span style="color:${esc(t.trackColor)}">◆</span> ${esc(t.trackNameAr)}`),
-        t.phaseNameAr, fmt(t.date), raw(t.isConfirmed ? '<span class="tag gold">مؤكد</span>' : '<span class="tag">محدد</span>')]),
+        t.phaseNameAr, t.gregorian || fmt(t.date), raw(t.isConfirmed ? '<span class="tag gold">مؤكد</span>' : '<span class="tag">محدد</span>')]),
     )),
     ...(a.depGaps.length ? [section('Gaps', 'فجوات التبعية', points(a.depGaps.map((g) => raw(`حُجزت <b style="font-weight:400">${esc(g.process)}</b> دون <b style="font-weight:400">${esc(g.missing)}</b> التي تغذيها`))),
       'عمليات تعتمد على مدخلات من عمليات لم تُحجز بعد.')] : []),
@@ -148,8 +150,9 @@ export function analysisReport(user, a) {
   ].join('');
   return {
     meta: {
-      kind: 'ANL', kindLabel: 'Analytical Report', eyebrow: 'Impact Matrix · Analytical Report',
-      title: 'التقرير التحليلي', subtitle: `مصفوفة التأثير · ${user.name || ''}`,
+      kind: 'ANL', kindLabel: REPORT_AR.analysis, refLabel: REPORT_AR.ref, pageAr: true, eyebrow: 'Impact Matrix · Analytical Report',
+      title: 'التقرير التحليلي', subtitle: ['مصفوفة التأثير', user.name].filter(Boolean).join(' · '),
+      pdfName: reportFileName(REPORT_AR.analysisFile, user.name),
       rows: [['المشارك', user.name || '·'], ['العمليات المحجوزة', `${a.totalBooked} من ${a.totalProcesses}`], ['شكل الخطة', a.pattern.nameAr], ['تاريخ الإصدار', today()]],
       confidential: `سري: مخصص لـ ${user.name || 'المشارك'} ومستشاره فقط`,
       closing: 'أُعدّ هذا التقرير آليًا من حجوزات المشارك على مصفوفة التأثير لحظة إصداره، وهو قراءة أولية تُستكمل بالحوار مع المستشار.',
@@ -171,7 +174,7 @@ export function decisionReport(project, buckets) {
   ].join('');
   return {
     meta: {
-      kind: 'DEC', kindLabel: 'Decision Report', eyebrow: 'SSPDF · Decision & Recommendations',
+      kind: 'DEC', kindLabel: REPORT_AR.decision, refLabel: REPORT_AR.ref, pageAr: true, eyebrow: 'SSPDF · Decision & Recommendations',
       title: 'تقرير القرار والتوصيات', subtitle: project || 'إطار قرار محفظة الخدمات الاستراتيجية',
       rows: [['المشروع', project || '·'], ['التركيبات', String(total)], ['المنهجية', 'النتيجة المعدّلة بالثقة ودرجة المخاطر'], ['تاريخ الإصدار', today()]],
       confidential: 'سري: مخصص لفريق القرار في المشروع',
@@ -231,6 +234,7 @@ export function impactReport(r, { org = null, audience = 'admin', names = audien
         { value: outcomes.realization == null ? '·' : `${outcomes.realization}%`, label: 'تحقق المنافع مقابل مستهدفها' },
         { value: outcomes.verified ?? 0, label: 'مراجعة أكّدها الرعاة' },
       ])
+      : outcomes?.error ? `<p class="muted">${esc(REPORT_AR.outcomesFailed)}</p>`
       : '<p class="muted">لا مبادرات معتمدة تُتابَع بعد. تكتمل هذه الطبقة بمراجعتي اليوم 90 و180 بعد اعتماد المبادرات.</p>',
     'المنافع من سجل منافع كل مبادرة: خط أساسها ومستهدفها من الوثيقة المعتمدة، والمتحقق من تحديثات القادة، ويؤكده الرعاة.'),
     callout('حدود القراءة', 'هذا تقرير تغيّر مرصود لا أثر مُسند: لا مجموعة مقارنة، فالتغير قد يحمل معه أثر الخبرة والوقت. الطبقة الأولى تعلم على اختبار، والثانية سلوك بتقدير أصحابه ومدرائهم، والثالثة نتائج مشاريع حقيقية. قوة الدليل في اجتماع الطبقات لا في واحدة منها.'),

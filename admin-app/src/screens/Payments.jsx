@@ -391,7 +391,7 @@ export function SponsorRequests({ canWrite, onPerson, onChange, startOrg = '' })
     }
     const r = await L('admin.sponsor-decide', { id: x.id, approve, organization_id: orgId, reason });
     toast(r.success ? (approve ? (x.exception ? 'قُبل استثناءً وأُعفي' : 'رُبط بجهته وأُعفي') : 'رُفض الطلب') : r.message);
-    if (r.success) { setOpen(null); load(); onChange?.(); }
+    if (r.success) { setOpen(null); load(); onChange?.(); window.dispatchEvent(new Event('leaders:sponsor-decided')); }
   };
   return (
     <section className="la-card">

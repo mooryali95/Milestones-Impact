@@ -148,7 +148,7 @@ export async function pinSponsor(p: { id: string; status?: string | null }, org:
   // البندان حيّان له: لا مقعد ولا طلب مقعد. كانت عودة الحالة ونقل الإدارة لدافع أو معفى إلى عقد ممتلئ تفتح طلب مقعد،
   // وقبوله يزيد العقد مقعدًا لا يُدرج به شيء
   const held = await heldItems(p.id, org.id);
-  if (held) return held;
+  if (held) { await closeSeatRequests(p.id, org.id, held); return held; }
   const s: any = await settings();
   const value = org.contract_cents ?? (s.assessment_cents + s.program_cents);
   const currency = s.currency || 'USD';
@@ -157,8 +157,7 @@ export async function pinSponsor(p: { id: string; status?: string | null }, org:
     const r = String(data) as PinResult;
     if (r === 'granted') {
       // مقعد أُضيف أو تحرر: يُغلق طلب الانتظار من نفسه
-      await db.from('sponsor_requests').update({ status: 'approved', decided_by: 'seats', decided_at: new Date().toISOString() })
-        .eq('participant_id', p.id).eq('status', 'pending').in('kind', ['seats', 'contract']).then(() => {}, () => {});
+      await closeSeatRequests(p.id, org.id, r);
       await seatAlerts(org).catch((e) => console.error('seat alerts', e));
     }
     if (SEAT_BLOCKED.includes(r)) await holdSponsorship(p.id, org, r);
@@ -168,6 +167,23 @@ export async function pinSponsor(p: { id: string; status?: string | null }, org:
   console.error('pin sponsor', error.code, error.message);
   await alertOps('seat_check_unavailable', { participant: p.id, org: org.id, code: error.code ?? null, message: String(error.message || '').slice(0, 200) });
   throw new Fail('تعذّر تثبيت إعفاء الراعي', 503, 'seat_check_unavailable');
+}
+
+// طلب مقعد معلق (seats/contract) للجهة نفسها لم يعد له معنى: مُنح المقعد، أو له حق حي منها (exists) أو من غيرها (covered).
+// يُغلق بقيد في السجل، فلا يبقى في «ينتظرك» طلب قديم لمن حُسم أمره. لا يرمي: الإغلاق تنظيف لا يوقف التثبيت.
+// covered: الجهة لم تمنح شيئًا، فيُغلق «ملغى» بسببه لا «مقبولًا»، فلا يُقرأ في السجل والتقارير قبولًا لم يقع
+export async function closeSeatRequests(participantId: string, orgId: string, why: PinResult | 'exception') {
+  try {
+    const patch = why === 'covered'
+      ? { status: 'cancelled', decided_by: 'seats', reason: 'covered', decided_at: new Date().toISOString() }
+      : { status: 'approved', decided_by: 'seats', decided_at: new Date().toISOString() };
+    const { data, error } = await db.from('sponsor_requests').update(patch)
+      .eq('participant_id', participantId).eq('organization_id', orgId).eq('status', 'pending').in('kind', ['seats', 'contract']).select('id');
+    if (error) { console.error('close seat requests', error.message); return 0; }
+    const ids = (data || []).map((r: any) => r.id);
+    if (ids.length) await audit('system', 'seats', 'sponsor.auto_close', 'participants', participantId, null, { org: orgId, why, requests: ids });
+    return ids.length;
+  } catch (e) { console.error('close seat requests', e); return 0; }
 }
 
 // قبول استثنائي من الإدارة لهذا المشارك وحده خارج مدة العقد أو فوق مقاعده (sponsor.ts pinSponsorException، leaders.pin_sponsor_exception)

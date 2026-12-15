@@ -1,3 +1,14 @@
+import { SITES } from '../../supabase/functions/_shared/sites.js';
+import { ADD_TO_CALENDAR_AR, ICS_REMOTE_AR, icsDescriptionAr, riyadhDay } from '../../supabase/functions/leaders-api/labels.js';
+
+export { ADD_TO_CALENDAR_AR };
+export const ICS_ROUTE = `${SITES.leaders}/`;
+// اسم ملف التقويم الواحد للشاشتين: «برنامج القادة - <الجلسة> - YYYY-MM-DD.ics» بتاريخ الجلسة بتوقيت الرياض
+// لاتيني عمدًا: Chromium يُسقط الاسم غير اللاتيني في a[download]
+export const icsFileName = (_title, start) => `${['milestone-impact-session', start ? riyadhDay(start) : null].filter(Boolean).join('_')}.ics`;
+// جلسة الرحلة إلى حدث التقويم المشترك: الموقع «عن بعد» للجلسة الإلكترونية، والوصف باسم البرنامج ورابط الرحلة
+export const sessionEvent = (x) => ({ uid: x.id, title: x.title, start: x.starts_at, end: x.ends_at, location: x.mode === 'online' ? ICS_REMOTE_AR : x.location, url: ICS_ROUTE, sequence: x.sequence, description: icsDescriptionAr(ICS_ROUTE) });
+
 // دعوة تقويم (.ics) لجلسة قادمة: تعمل مع Google وOutlook وتقويم Apple،
 // وفيها تذكيران (قبل يوم وقبل ساعة) فلا يحتاج المشارك تذكيرًا منفصلًا.
 const stamp = (d) => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -18,13 +29,13 @@ function fold(line) {
 // جلسة بلا موعد بعد (J1) لا ملف تقويم لها: نص فارغ، وdownloadIcs لا ينزّل شيئًا
 // sequence: رقم تسلسل أعلى مما نُزّل قبله، فيحدّث التقويم الموعد المنقول بدل أن يضيف ثانيًا (المرحلة د).
 // cancelled: ملف إلغاء (METHOD:CANCEL وSTATUS:CANCELLED) بالمعرّف نفسه، فيُزال اليوم الملغى من التقويم
-export function icsFor({ uid, title, start, end, location, url, description, sequence, cancelled = false }) {
+export function icsFor({ uid, title, start, end, location, url, description, sequence, cancelled = false, uidDomain = 'leaders.sunkvalue.com' }) {
   if (!start || Number.isNaN(new Date(start).getTime())) return '';
   const seq = sequence != null ? Math.max(0, Math.floor(Number(sequence) || 0)) : cancelled ? Math.floor(Date.now() / 1000) : null;
   const lines = [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Milestone Impact//Leaders//AR', 'CALSCALE:GREGORIAN', `METHOD:${cancelled ? 'CANCEL' : 'PUBLISH'}`,
     'BEGIN:VEVENT',
-    `UID:${uid}@leaders.sunkvalue.com`,
+    `UID:${uid}@${uidDomain}`,
     `DTSTAMP:${stamp(Date.now())}`,
     `DTSTART:${stamp(start)}`,
     `DTEND:${stamp(end || new Date(new Date(start).getTime() + 36e5))}`,

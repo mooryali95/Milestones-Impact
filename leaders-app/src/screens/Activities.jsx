@@ -6,7 +6,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Ico from '../Ico.jsx';
 import { call } from '../api.js';
-import { downloadIcs } from '../ics.js';
+import { ADD_TO_CALENDAR_AR, downloadIcs, ICS_ROUTE, icsFileName } from '../ics.js';
+import { icsDescriptionAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 // صيغة الموعد من مصدرها الواحد، فلا تختلف القائمة هنا عن بطاقة «جلستك» في أعلى الرحلة
 import { fmtDay, fmtTime } from '../journey-copy.js';
@@ -150,7 +151,6 @@ import { DAY_STATE_AR } from '../../../supabase/functions/leaders-api/nadwa-days
 import { COACH_STATUS, countAr, DIMENSIONS, fmtPct, PROGRESS_TERMS_AR, READ_STATUS, SESSION_MODE_AR, sessionsBookedAr, SUBMISSION_STATUS } from '../../../supabase/functions/leaders-api/labels.js';
 import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import { capstoneStage } from '../../../supabase/functions/leaders-api/capstone-stage.js';
-import { SITES } from '../../../supabase/functions/_shared/sites.js';
 import { linkPending, SESSION_LINK_LATER_AR, SESSION_TBD_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { RETRYABLE, sentence } from '../checkin.js';
 import CheckinSheet from './CheckinSheet.jsx';
@@ -259,11 +259,10 @@ function TrainingDays({ days, sessions, open, busy, join, verify, onRefresh }) {
 }
 
 // زر «أضف إلى تقويمي» لجلسة لم تبدأ بعد
-const ROUTE = `${SITES.leaders}/`;
 function AddToCalendar({ id, title, start, end, location, url, sequence }) {
   if (!start || new Date(start) < new Date()) return null;
-  const ev = { uid: id, title, start, end, location, url: url || ROUTE, sequence, description: `برنامج القادة من Milestone Impact. تفاصيل الجلسة ورابط الانضمام في رحلتك: ${ROUTE}` };
-  return <button type="button" className="link small" onClick={() => downloadIcs(ev, 'milestone-impact-session.ics')}>أضف إلى تقويمي</button>;
+  const ev = { uid: id, title, start, end, location, url: url || ICS_ROUTE, sequence, description: icsDescriptionAr(ICS_ROUTE) };
+  return <button type="button" className="link small" onClick={() => downloadIcs(ev, icsFileName(title, start))}>{ADD_TO_CALENDAR_AR}</button>;
 }
 
 // يوم أُلغي بعد أن أضافه المشارك إلى تقويمه: ملف إلغاء بالمعرّف نفسه يزيله منه

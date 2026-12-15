@@ -150,3 +150,36 @@ Deno.test('seatsUsed: غياب الدالة يعود إلى العدّ السا�
     assertEquals(threw, true);
   } finally { boom.restore(); }
 });
+
+Deno.test('closeSeatRequests: يغلق طلبات المقعد المعلقة للجهة نفسها بقيد في السجل، ولا يمس غيرها', async () => {
+  const { installFake } = await import('./_fake_db.ts');
+  const { closeSeatRequests } = await import('./entitlements.ts');
+  const f = installFake({
+    sponsor_requests: [
+      { id: 'r1', participant_id: 'p1', organization_id: 'o1', status: 'pending', kind: 'seats' },
+      { id: 'r2', participant_id: 'p1', organization_id: 'o2', status: 'pending', kind: 'contract' },
+      { id: 'r3', participant_id: 'p1', organization_id: 'o1', status: 'pending', kind: 'claim' },
+    ],
+    audit_log: [],
+  });
+  try {
+    assertEquals(await closeSeatRequests('p1', 'o1', 'exists'), 1);
+    assertEquals(f.tables.sponsor_requests.map((r: any) => r.status), ['approved', 'pending', 'pending']);
+    assertEquals(f.writes.filter((w) => w.table === 'audit_log').length, 1);
+    assertEquals(await closeSeatRequests('p1', 'o1', 'exists'), 0);
+  } finally { f.restore(); }
+});
+
+Deno.test('closeSeatRequests covered: يُغلق ملغى بسبب covered لا مقبولًا، لأن الجهة لم تمنح مقعدًا', async () => {
+  const { installFake } = await import('./_fake_db.ts');
+  const { closeSeatRequests } = await import('./entitlements.ts');
+  const f = installFake({
+    sponsor_requests: [{ id: 'r1', participant_id: 'p1', organization_id: 'o1', status: 'pending', kind: 'seats' }],
+    audit_log: [],
+  });
+  try {
+    assertEquals(await closeSeatRequests('p1', 'o1', 'covered'), 1);
+    const r: any = f.tables.sponsor_requests[0];
+    assertEquals([r.status, r.reason, r.decided_by], ['cancelled', 'covered', 'seats']);
+  } finally { f.restore(); }
+});

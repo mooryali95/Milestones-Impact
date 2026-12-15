@@ -1277,6 +1277,62 @@ export const DOC_EXPORT_STATUS_AR = Object.freeze({ approved: DOC_APPROVED_AR, p
 // التصدير الموحد (قرار المالك 2026-11-30): تذييل «نسخة المالك» النظيفة بلا ختم ولا علامة ولا رمز تحقق، للمدير والمالك وحدهما
 export const DOC_OWNER_FOOTER_AR = 'للاستخدام الداخلي';
 export const DOC_BOOK_MIXED_AR = 'يتضمن وثائق غير معتمدة، مختومة بنسخة أولية للاطلاع';
+// كتاب مبادرات الدفعة: تسميات الغلاف واسم الملف وحالة ما تعذر توليده (المصدر الواحد لـ cohort-export.js)
+export const DOC_BOOK_AR = Object.freeze({
+  cohort: 'الدفعة', program: 'برنامج القادة', community: 'مبادرة مجتمعية', failed: 'تعذر توليدها',
+  file: 'مبادرات', volume: 'المجلد', part: 'الجزء',
+});
+// صفحة «قيد الإعداد» للجهة (institutional.js pendingReport): لاحقة اسم الملف وصف التاريخ
+export const DOC_PREP_AR = Object.freeze({ tag: 'قيد الإعداد', date: 'تاريخ الإصدار' });
+// تعذر بناء ملف PDF للمبادرة المشتركة برابط (SharedInitiative.jsx)
+export const DOC_PDF_FAILED_AR = 'تعذر تجهيز ملف PDF الآن. حاول مرة أخرى بعد قليل.';
+// تعذر فتح وثيقة في نافذة جديدة (بوابة الجهة)
+export const DOC_OPEN_FAILED_AR = 'تعذر فتح الوثيقة الآن. حاول مرة أخرى بعد قليل.';
+// تصدير الشهادات والتقارير والكتيب: المصدر الواحد للتسميات (certificate.js وJourney وExpertPortal وreports.js وprint.js وbook.js)
+export const CERT_KIND_AR = Object.freeze({ completion_success: 'شهادة إتمام بنجاح', participation: 'شهادة مشاركة' });
+export const certKindAr = (kind) => (kind === 'completion_success' ? CERT_KIND_AR.completion_success : CERT_KIND_AR.participation);
+export const DOC_EXPORT_FAILED_AR = 'تعذر تجهيز الوثيقة الآن. حاول مرة أخرى بعد قليل.';
+export const EXPERT_HOURS_AR = Object.freeze({
+  kind: 'شهادة ساعات خبرة', ref: 'رقم الشهادة', file: 'شهادة-ساعات-خبرة',
+  confidential: 'صادرة للخبير المذكور فيها', individual: 'جلسة فردية', group: 'جلسة جماعية',
+});
+export const REPORT_AR = Object.freeze({
+  trackUnnamed: 'مسار غير مسمى', ref: 'رقم التقرير',
+  plan: 'خطة التأثير', planFile: 'خطة-التأثير', analysis: 'التقرير التحليلي', analysisFile: 'التقرير-التحليلي',
+  decision: 'تقرير القرار', outcomesFailed: 'تعذّر تحميل منافع المبادرات لحظة الإصدار، فلا تُقرأ هذه الطبقة من هذه النسخة.',
+  print: 'طباعة أو حفظ PDF',
+  noRows: 'لا توجد عمليات مجدولة بعد، فلا يوجد ما يُطبع.',
+  popupBlocked: 'منع المتصفح فتح النافذة. اسمح بالنوافذ المنبثقة لهذا الموقع من شريط العنوان، ثم اضغط مرة أخرى.',
+});
+export const daysAr = (n) => countAr(Number(n) || 0, 'يوم واحد', 'يومان', 'أيام', 'يومًا');
+export const BOOK_COUNT_AR = Object.freeze({
+  chapters: (n) => countAr(n, 'باب واحد', 'بابان', 'أبواب', 'بابًا'),
+  parts: (n) => countAr(n, 'جزء واحد', 'جزءان', 'أجزاء', 'جزءًا'),
+  tools: (n) => countAr(n, 'أداة واحدة', 'أداتان', 'أدوات', 'أداة'),
+});
+// طباعة «إجابات القياس» (AnswersPanel.jsx): ترويسة الطباعة واسم الملف وسطر المرشح النشط
+export const ANSWERS_PRINT_AR = Object.freeze({
+  title: 'إجابات القياس', printed: 'تاريخ الطباعة', filtered: 'نسخة مصفّاة', dim: 'البعد',
+  footer: 'وثيقة سرية للاستخدام الداخلي',
+});
+// ملفات التصدير الأخرى: اسم قائمة الدفعة، وملف «بياناتي»، وزر التقويم ونص وصف الحدث
+// تاريخ اليوم YYYY-MM-DD بتوقيت الرياض لأسماء ملفات التصدير (المصدر الواحد، لا UTC)
+export const riyadhDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(d));
+export const ROSTER_FILE_AR = 'قائمة الدفعة';
+// خريطة الدفعة (cohort-map.js): حالة المشارك وعناوين CSV قائمة الدفعة
+export const NO_STAGE_AR = 'لم تبدأ بعد';
+export const RISK_AR = Object.freeze({ ok: 'في موعده', late: 'متأخر', stuck: 'عالق' });
+export const trackFallbackAr = (level) => (level ? `مسار ${level}` : '');
+export const ROSTER_CSV_HEAD_AR = Object.freeze(['الاسم', 'الدفعة', 'المرحلة', 'الإنجاز ٪', 'الحالة', 'أيام التأخر', 'الدولة', 'جهة العمل', 'المسمى الوظيفي', 'المسار', 'آخر نشاط']);
+export const MY_DATA_FILE_AR = 'بياناتي';
+export const ADD_TO_CALENDAR_AR = 'أضف إلى تقويمي';
+export const ICS_FILE_AR = 'جلسة';
+export const ICS_REMOTE_AR = 'عن بعد';
+export const icsDescriptionAr = (route) => `برنامج القادة من Milestone Impact. تفاصيل الجلسة ورابط الانضمام في رحلتك: ${route}`;
+export const EXPORT_DAILY_LIMIT_AR = Object.freeze({
+  left: (n) => `بقي لك ${n} خلال 24 ساعة`,
+  none: 'بلغت الحد. تتاح نسخة جديدة بعد 24 ساعة من أول نسخة',
+});
 // ما تحويه نسخة الإرسال (قائمة سماح): كل قسم جديد مستبعد منها حتى يُضاف هنا صراحة
 export const SEND_SECTIONS = Object.freeze(['cover', 'glance', 'summary', 'toc', 'charter', 'case', 'launch', 'chapters', 'cost', 'visuals', 'review', 'approval', 'tracking', 'closure', 'glossary']);
 // نصوص الوثيقة المطبوعة الثابتة: المصدر الواحد لـ capstone.js
@@ -1694,4 +1750,15 @@ export const BACKLOG_AR = Object.freeze({
   empty: 'لا شيء ينتظر الخبراء الآن.',
   failed: 'تعذّرت قراءة طابور الخبراء',
   def: 'البنود التي تحبس مشاركًا وتنتظر قرار الخبير (البطاقة والوثيقة والختامي وغيرها)، بعدّ نظرة المشرف نفسها، الأقدم أولًا.',
+});
+
+// مقاعد الجهة ورعايتها في لوحة الإدارة (admin-app org-sponsor-view.js وOrgs.jsx): العقد المنتهي، والمقعد بالإلحاق ورعايته معلقة،
+// وزر حسم طلبات الرعاية. الإلحاق في دفعة الجهة لا يعني قبول الرعاية: القرار صريح من الإدارة
+export const ORG_SEATS_AR = Object.freeze({
+  closedRoom: (n) => `${n} ${n === 1 ? 'مقعد لا يُمنح' : 'مقاعد لا تُمنح'} إلا بتمديد العقد أو استثناء`,
+  full: 'لا مقاعد متاحة',
+  holdingPending: 'يشغل مقعدًا بإلحاقه في دفعة الجهة، ورعايته بانتظار القرار',
+  holdingPendingCount: (n) => `منها ${n} ${n === 1 ? 'يشغل مقعدًا بإلحاقه في دفعة الجهة ورعايته' : 'يشغلون مقاعد بإلحاقهم في دفعة الجهة ورعايتهم'} بانتظار القرار`,
+  awaitingDecision: 'بانتظار قرار الرعاية',
+  decideRequests: (n) => `احسم طلبات الرعاية (${n})`,
 });
