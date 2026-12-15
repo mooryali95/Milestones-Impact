@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════════════
 // سياق تطبيق القادة: المنهجية والكتاب والمختبر والمشاركون والجهات والشهادات
 // ════════════════════════════════════════════════════════════════
+import { claimPersonQueue, openFromList, takeSpot } from '../review-queue.js';
 import { PageHeader, SectionTitle } from '../PageHeader.jsx';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { lazyNamed, lazyRetry } from '../lazy-retry.js';
@@ -150,7 +151,28 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
 
   // العودة إلى «الرحلة والمتطلبات» من القائمة تبقي البرنامج الذي كان مفتوحًا
   const go = (t) => { setStatus(''); setNavOpen(false); at(t, t === 'journey' ? programId : null); };
-  const openPerson = (id) => { at('participants', id); window.scrollTo({ top: 0 }); };
+  // فتح ملف من شاشة أخرى: list ({ids,label}) يحفظ ترتيب قائمتها للتنقل (openFromList)، وبدونه يُنسى أي طابور قديم
+  const openPerson = (id, list) => { if (list && Array.isArray(list.ids)) openFromList(id, list); claimPersonQueue(id); at('participants', id); window.scrollTo({ top: 0 }); };
+  // الرجوع من ملف إلى القائمة التي فُتح منها (openFromList حفظ موضعها بنطاق رابطها): يعيد التمرير ويضع التركيز على صف آخر
+  // ملف فُتح إن وُجد زره، بعد أن تُرسم القائمة. قائمة المشاركين تستعيد موضعها بنفسها (نطاقها الافتراضي)
+  useEffect(() => {
+    const s = takeSpot(window.location.hash);
+    if (!s) return undefined;
+    let n = 0; let t;
+    const tryIt = () => {
+      const tall = document.documentElement.scrollHeight - window.innerHeight >= s.y - 4;
+      if (tall || n++ > 30) {
+        window.scrollTo({ top: s.y });
+        const el = s.id && document.querySelector(`[data-pid="${CSS.escape(s.id)}"]`);
+        if (el && typeof el.focus === 'function') el.focus({ preventScroll: true });
+        return;
+      }
+      t = setTimeout(tryIt, 100);
+    };
+    t = setTimeout(tryIt, 50);
+    return () => clearTimeout(t);
+  }, [tab, route.id]);
+  const navPerson = (id) => { at('participants', id); window.scrollTo({ top: 0 }); };
   const openTrack = (k) => { at('tracks', k); window.scrollTo({ top: 0 }); };
   const openOrg = (id) => { at('orgs', id); window.scrollTo({ top: 0 }); };
   const byStatus = (k) => { setStatus(k); at('participants'); };
@@ -160,7 +182,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   if (NEEDS_CATALOG.has(tab) && !catalog) body = <Spinner />;
   else if (NEEDS_CATALOG.has(tab) && !catalog.success) body = <div className="la-err" role="alert">{catalog.message}</div>;
   else if (tab === 'overview') body = <Overview canWrite={canWrite} pending={pending} orgs={orgData?.orgs || []} orgsLoaded={orgData != null} onPerson={openPerson} onTab={go} />;
-  else if (tab === 'participants') body = <Participants key={status} orgs={orgData?.orgs || []} canWrite={canWrite} personId={person} onOpen={(id) => (id ? openPerson(id) : at('participants'))} initialStatus={status} />;
+  else if (tab === 'participants') body = <Participants key={status} orgs={orgData?.orgs || []} canWrite={canWrite} personId={person} onOpen={(id) => (id ? navPerson(id) : at('participants'))} initialStatus={status} />;
   else if (tab === 'insight') body = <Insight onPerson={openPerson} onExpert={(id) => navigate({ ctx: 'leaders', tab: 'experts', id })} onTab={go} />;
   // التحليل العام قسم مستقل في «الأثر» (المرحلة 6)، بعد أن كان يُرسم تحت الرؤية الشاملة: الوحدة نفسها بلا نسخة ثانية
   else if (tab === 'analytics') body = <Analytics orgs={orgData?.orgs || []} onTrack={openTrack} onStatus={byStatus} onOrg={openOrg} onTab={go} />;

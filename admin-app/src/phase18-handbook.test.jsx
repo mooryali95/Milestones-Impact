@@ -126,7 +126,7 @@ describe('Move المشترك في كتاب القائد', () => {
     expect(reload).toHaveBeenCalled();
     expect(first.querySelector('[aria-live="polite"]').textContent).toBe('الباب باب a صار في الموضع 2 من 3');
     expect(takeSpot('handbook')).toMatchObject({ id: 'a' });
-    expect(readQueue().ids).toEqual(['b', 'a', 'c']);
+    expect(readQueue('handbook').ids).toEqual(['b', 'a', 'c']);
   });
   it('Alt مع السهم على الصف ينقل بالمسار نفسه، والسهم وحده لا', async () => {
     await mount(<Handbook catalog={catalog()} reload={() => {}} canWrite />);

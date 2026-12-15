@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DIM, L, date, dateOnly } from '../leaders.js';
 import { CHAPTER_STANDING_AR, CHARTER_KEY, docScaleAr, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
-import { CARD_FILTER_AR, CARD_STATE_AR, CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, TERMS, decidedByAr, DOC_QR_AR, DOC_TERMS_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN, SUBMISSION_STATUS_STAFF_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { CARD_FILTER_AR, CARD_STATE_AR, CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, TERMS, decidedByAr, DOC_QR_AR, DOC_TERMS_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN, SUBMISSION_STATUS_STAFF_AR, PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
 import { CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR, GROUP_KEYS, NO_REVIEWER_PRESET, OVER_SLA_AR, READY_AR, viewCounts, viewQuery, WAITED_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import StageBoard from './StageBoard.jsx';
@@ -39,7 +39,7 @@ import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decisi
 import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
 import { FIELD_DIFF_AR } from '../../../supabase/functions/leaders-api/word-diff.js';
 import { approvalLineAr, returnsLeftAr } from '../../../supabase/functions/leaders-api/capstone-path.js';
-import { ctxParam, nextAfter, queueLabel, readCtx, readQueue, saveQueue, staleQueue } from '../review-queue.js';
+import { ctxParam, nextAfter, openFromList, queueLabel, readCtx, readQueue, saveQueue, staleQueue } from '../review-queue.js';
 import { readQuery } from '../route.js';
 import { decodeState } from '../filters.js';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
@@ -874,7 +874,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
               <button className="btn-sm ghost" onClick={() => openDoc(d.doc, toast, 'institutional', setBlocked, undefined, d.pdf)}>الوثيقة المؤسسية</button>
             </div>
           </details>
-          <button className="btn-sm ghost" onClick={() => onPerson(id)}>ملف المشارك</button>
+          <button className="btn-sm ghost" onClick={() => { const q = readQueue(CAP_Q); openFromList(id, { ids: q?.ids?.includes(id) ? q.ids : [], label: q?.label || PERSON_QUEUE_AR.capstones }); onPerson(id); }}>ملف المشارك</button>
         </div>
         {/* الخطوة التالية من حالة القرار نفسها (decision_state)، لا قاعدة ثانية */}
         {nextStepAr(d.decision_state, DECISION_WAITING_AR) && <p className="cps-next" role="status" data-testid="cps-next">الخطوة التالية: {nextStepAr(d.decision_state, DECISION_WAITING_AR)}</p>}

@@ -3,6 +3,8 @@
 // ════════════════════════════════════════════════════════════════
 // كل لوحة مستوى في Milestone، صفوفها مستوى Impact وأعمدتها مستوى Leadership.
 // تحرير أبواب الكتاب في استوديو الكتاب (الخطوة التالية)؛ هنا عرض كما يقرؤه المشارك.
+import { openFromList } from '../review-queue.js';
+import { PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { DIM, DIM_ROMAN, DIMS, L, LVL, STATUS } from '../leaders.js';
 import { LVLS, ROMAN, TRACK_FIELDS, lines, shortTitle, trackKey, trackLevels } from '../methodology.js';
@@ -141,6 +143,8 @@ function Track({ k, catalog, canWrite, onBack, onPerson, onSaved }) {
   if (!r.success) return <div className="la-err" role="alert">{r.message}</div>;
   const t = r.track;
   const ps = r.participants;
+  // فتح العضو يحفظ ترتيب أعضاء المسار للسابق والتالي في ملفه والرجوع إلى المسار نفسه (openFromList)
+  const openMember = (id) => { openFromList(id, { ids: ps.map((x) => x.id), label: PERSON_QUEUE_AR.track(t.title_ar) }); onPerson(id); };
   const pf = r.profile;
   const groups = DIMS.map((d) => ({ d, items: r.handbook.filter((c) => c.dimension === d) }));
   const onIdentity = canWrite ? () => setEditing(true) : null;
@@ -236,8 +240,8 @@ function Track({ k, catalog, canWrite, onBack, onPerson, onSaved }) {
           <TableWrap><table className="la-table">
             <thead><tr><th>الاسم</th><th>الجهة</th><th>الحالة</th><th>المسار</th></tr></thead>
             <tbody>{ps.map((p) => (
-              <tr key={p.id} className="la-click" onClick={() => onPerson(p.id)}>
-                <td><button className="la-link" onClick={(e) => { e.stopPropagation(); onPerson(p.id); }}><b>{p.full_name}</b></button><br /><small className="la-muted" dir="ltr">{p.email}</small></td>
+              <tr key={p.id} className="la-click" onClick={() => openMember(p.id)}>
+                <td><button className="la-link" onClick={(e) => { e.stopPropagation(); openMember(p.id); }}><b>{p.full_name}</b></button><br /><small className="la-muted" dir="ltr">{p.email}</small></td>
                 <td>{p.organization_name || ''}</td><td>{STATUS[p.status] || p.status}</td>
                 <td>{p.approved ? <span className="la-chip ok">معتمد</span> : <span className="la-chip warn">مبدئي</span>}</td>
               </tr>

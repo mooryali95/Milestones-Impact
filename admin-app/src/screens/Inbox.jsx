@@ -4,6 +4,8 @@
 // من admin.inbox (inbox.js على الخادم): تسعة أنواع بعمرها ووجهتها. الرقاقات تفلتر بالنوع، والمتأخر عن مهلة نوعه
 // معلَّم. رده هو رد عدّادات التبويبات نفسه (pending.js، «العدّ الواحد»)، فلا يختلف عدّاد عن الصندوق.
 // «اعتمد الجاهزين»: نافذة BulkApprove نفسها على المنتظرين الأقدم أولًا، ومعاينتها على الخادم تعطي «7 جاهزون، 5 تحتاج نظرك»؛ ولا جاهز: «راجع طلبات الاعتماد (5)…» بلا سطر ثانٍ.
+import { openFromList } from '../review-queue.js';
+import { PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useEffect, useState } from 'react';
 import { L } from '../leaders.js';
 import { Spinner, useUI } from '../ui.jsx';
@@ -162,7 +164,7 @@ export default function Inbox({ contacts = 0, canWrite, onPerson, view = '', onV
           </div>
         )}
       </div>
-      {bulk && <BulkApprove ids={bulk} onPerson={(id) => (onPerson ? onPerson(id) : navigate({ ctx: 'leaders', tab: 'participants', id }))} onClose={(changed) => { setBulk(null); if (changed) refreshPending(); }} />}
+      {bulk && <BulkApprove ids={bulk} onPerson={(id) => { openFromList(id, { ids: bulk, label: PERSON_QUEUE_AR.pending }); if (onPerson) onPerson(id); else navigate({ ctx: 'leaders', tab: 'participants', id }); }} onClose={(changed) => { setBulk(null); if (changed) refreshPending(); }} />}
       {!total ? <p className="la-muted">لا شيء بانتظارك الآن.</p> : (
         <>
           <div className="la-pills" role="group" aria-label="نوع البند">

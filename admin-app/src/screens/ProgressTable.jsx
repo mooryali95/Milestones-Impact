@@ -4,6 +4,8 @@
 // لا حساب هنا: الصفوف والتصفية والترتيب والصفحات من admin.progress-table، والأعمدة من progress-table.js تعريفًا واحدًا للجدول
 // والتنزيل. الدفعة والتصفية والترتيب في عنوان الصفحة (لا بحث بالاسم فلا بيانات شخصية فيه)، فتُشارك كما هي. التنزيل من النقطة نفسها
 // بلا صفحات، والبريد والجوال فيه للكاتب وحده (يفرغهما الخادم لغيره).
+import { openFromList } from '../review-queue.js';
+import { PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { date, L } from '../leaders.js';
 import { Empty, NoMatch, Spinner, useUI } from '../ui.jsx';
@@ -91,7 +93,7 @@ function Cell({ c, r, onPerson }) {
   const v = c.get(r);
   const text = v == null || v === '' ? '' : String(v);
   if (c.key === 'name') {
-    return onPerson ? <button type="button" className="la-link prg-name" title={text} onClick={() => onPerson(r.participant_id)}>{text}</button> : <span className="prg-name" title={text}>{text}</span>;
+    return onPerson ? <button type="button" className="la-link prg-name" data-pid={r.participant_id} title={text} onClick={() => onPerson(r.participant_id)}>{text}</button> : <span className="prg-name" title={text}>{text}</span>;
   }
   if (c.key === 'ready' && r.ready === false) return <ReadyChecks row={r} label={text} />;
   if (!text) return <Muted />;
@@ -160,6 +162,8 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
   const all = screenCols({ date });
   const cols = all.filter((c) => !prefs.hidden.includes(c.key));
   const rows = res?.rows || [];
+  // فتح المشارك يحفظ ترتيب الجدول الظاهر للسابق والتالي في ملفه، والرجوع إلى الجدول نفسه (openFromList)
+  const openP = onPerson && ((id) => { openFromList(id, { ids: rows.map((x) => x.participant_id), label: PERSON_QUEUE_AR.progress }); onPerson(id); });
   const fields = filterFields(rows);
   const filtered = Object.entries(state).some(([k, v]) => v && k !== 'cohort' && k !== 'sort');
   const compact = prefs.density !== 'comfy';
@@ -223,7 +227,7 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
         </div>
         {!res.members ? <Empty title={T.empty} /> : !rows.length ? <NoMatch /> : phone ? (
           <ul className="prg-cards" aria-label={T.cardsAria} data-testid="pt-cards">
-            {rows.map((r) => <PhoneCard key={r.participant_id} r={r} cols={all} onPerson={onPerson} />)}
+            {rows.map((r) => <PhoneCard key={r.participant_id} r={r} cols={all} onPerson={openP} />)}
           </ul>
         ) : (
           <div className="prg-scroll" data-testid="pt-scroll"><TableWrap><table className={`data-table la-cards prg-table${compact ? ' prg-compact' : ''}`}>
@@ -232,7 +236,7 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
               {rows.map((r) => (
                 <tr key={r.participant_id}>
                   {cols.map((c) => (
-                    <td key={c.key} data-label={c.label} className={`prg-c-${c.key}${NUM_COLS.includes(c.key) ? ' prg-numcol' : ''}`}><Cell c={c} r={r} onPerson={onPerson} /></td>
+                    <td key={c.key} data-label={c.label} className={`prg-c-${c.key}${NUM_COLS.includes(c.key) ? ' prg-numcol' : ''}`}><Cell c={c} r={r} onPerson={openP} /></td>
                   ))}
                 </tr>
               ))}

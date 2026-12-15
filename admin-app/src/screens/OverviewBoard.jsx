@@ -4,6 +4,8 @@
 // تعرض ولا تحسب: كل رقم من admin.scorecard وadmin.expert-backlog (scorecard.js وexpert-counts.js على الخادم)، وكل خلية رابط إلى
 // شاشة مصدرها. «لم يُقس بعد» بدل الصفر حين لا قياس. التذكير الجماعي admin.remind-stuck القائم نفسه، لما على المشارك وحده.
 // تختفي الأقسام كلها حين لا بيانات (الرد بلا صفوف)، فلا يتغير شكل المكتب لمن لا دفعات له.
+import { openFromList } from '../review-queue.js';
+import { PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { L } from '../leaders.js';
 import { LoadError, useUI } from '../ui.jsx';
@@ -109,7 +111,7 @@ function StuckList({ rows, total, cohorts, cohort, setCohort, canWrite, onPerson
           <tbody>{shown.map((s) => (
             <tr key={s.participant_id} data-reason={s.reason}>
               {writer && <td data-label="">{s.remindable && <input type="checkbox" aria-label={STUCK_AR.pick(s.name)} checked={picked.has(s.participant_id)} onChange={() => toggle(s.participant_id)} />}</td>}
-              <td data-label={STUCK_AR.cols.who}>{onPerson ? <button type="button" className="link" onClick={() => onPerson(s.participant_id)}>{s.name || '·'}</button> : s.name || '·'}</td>
+              <td data-label={STUCK_AR.cols.who}>{onPerson ? <button type="button" className="link" onClick={() => { openFromList(s.participant_id, { ids: shown.map((x) => x.participant_id), label: PERSON_QUEUE_AR.stuck(cohorts.find((c) => c.cohort_id === cohort)?.name) }); onPerson(s.participant_id); }}>{s.name || '·'}</button> : s.name || '·'}</td>
               <td data-label={STUCK_AR.cols.cohort}>{s.cohort}</td>
               <td data-label={STUCK_AR.cols.reason}>{STUCK_REASON_AR[s.reason]}</td>
               <td data-label={STUCK_AR.cols.since}>{STUCK_AR.days(s.days)}</td>

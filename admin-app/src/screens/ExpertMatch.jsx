@@ -3,6 +3,8 @@
 // ════════════════════════════════════════════════════════════════
 // الترتيب يُحسب في الخادم بأوزان MATCH_WEIGHTS (logic.js) وتُعرض هنا كما هي،
 // والحالة من expert_requests وحدها. لا منطق ترشيح في الواجهة.
+import { openFromList } from '../review-queue.js';
+import { PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useCallback, useEffect, useState } from 'react';
 import { date, L } from '../leaders.js';
 import { Empty, Missing, NoMatch, Spinner, StatusChip, useUI } from '../ui.jsx';
@@ -203,7 +205,7 @@ export function RequestsBoard({ canWrite, onPerson, view = '', data = undefined,
           <thead><tr><SortTh k="who" state={f} set={setF}>المشارك</SortTh><SortTh k="role" state={f} set={setF}>الخدمة</SortTh><SortTh k="expert" state={f} set={setF}>الخبير</SortTh><SortTh k="status" state={f} set={setF}>الحالة</SortTh><th /></tr></thead>
           <tbody>{rows.map((x) => (
             <tr key={x.id}>
-              <td data-label="المشارك"><button className="link" onClick={() => onPerson(x.participant_id)}>{x.participants?.full_name}</button></td>
+              <td data-label="المشارك"><button className="link" onClick={() => { openFromList(x.participant_id, { ids: rows.map((y) => y.participant_id), label: PERSON_QUEUE_AR.requests }); onPerson(x.participant_id); }}>{x.participants?.full_name}</button></td>
               <td data-label="الخدمة">{roleAr(x.role)}{x.dimension ? <small className="la-muted"> · {DIM_AR[x.dimension]}</small> : null}</td>
               <td data-label="الخبير">{x.experts?.full_name || <Missing reason="لم يُسنَد خبير" />}{x.score != null && <small className="la-muted"> · {x.score}</small>}{x.manual_reason && <small className="la-muted" title={x.manual_reason}> · يدوي</small>}</td>
               <td data-label="الحالة"><ReqChip status={x.status} />{x.status === 'offered' && <small className="la-muted"> حتى {date(x.expires_at)}</small>}{f.view === 'attention' && attentionReason(x, now) && <small className="xm-why">{attentionReason(x, now)}</small>}</td>

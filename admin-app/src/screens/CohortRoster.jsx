@@ -24,8 +24,7 @@ import { phoneMatches } from '../../../supabase/functions/leaders-api/search-tex
 import { BULK_MAX, BulkEnroll, BulkStatus, useBulkCohorts } from '../BulkPeople.jsx';
 import { NudgeSheet } from './Nudges.jsx';
 import BulkApprove from './BulkApprove.jsx';
-import { keepTab } from './PersonShell.jsx';
-import { queueLabel, saveQueue } from '../review-queue.js';
+import { openFromList, queueLabel } from '../review-queue.js';
 import { membersAr } from '../cohort-journey.js';
 import { JOURNEY_AUTO_MAX } from './CohortJourney.jsx';
 import {
@@ -114,8 +113,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
 
   // فتح العضو على رحلته، وترتيب ما يظهر الآن يُحفظ لـ«السابق والتالي» في ملفه (review-queue.js)
   const open = (id) => {
-    saveQueue(shown.map((m) => m.id), queueLabel(ROSTER_PRESETS, f.view) || `متابعة ${c.name}`);
-    keepTab('journey');
+    openFromList(id, { ids: shown.map((m) => m.id), label: queueLabel(ROSTER_PRESETS, f.view) || `متابعة ${c.name}`, tab: 'journey' });
     onPerson?.(id);
   };
   const toggle = (id) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });

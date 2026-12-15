@@ -40,7 +40,7 @@ function RowMove({ rows, entity, id, kind, name, index, total, reload, canWrite,
     if (!ids) return null;
     const r = await L('admin.reorder', { entity, ids });
     if (!r.success) { toast(r.message); return null; }
-    saveQueue(ids, `${kind} ${name}`);
+    saveQueue(ids, `${kind} ${name}`, { scope: 'handbook' });
     keepSpot(typeof window === 'undefined' ? 0 : window.scrollY, id, SPOT_SCOPE);
     spotDir = dir;
     reload();
