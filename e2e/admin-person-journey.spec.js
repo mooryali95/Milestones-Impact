@@ -87,6 +87,26 @@ test('مصدر الاكتمال: البند التلقائي بلا «اعتما
   await expect.poll(() => calls.find((c) => c.action === 'admin.review')).toMatchObject({ requirement_id: 'r1', status: 'done', note: 'قرأها مطبوعة في الورشة', override: true });
 });
 
+test('من اعتمد ومتى: حالة كل بند وسطر من راجعه بصفته وتاريخ الرياض، والتدخل في مرحلة باسمه وسببه، وما ينقص مسمّى', async ({ page }) => {
+  const j = structuredClone(journey);
+  j[0].items[0] = { ...j[0].items[0], auto: false, kind: 'check', reviewed: { name: 'نورة المدير', role: 'مدير البرنامج', at: '2026-10-05T22:30:00Z', status: 'done' } };
+  j[1].items[1] = { ...j[1].items[1], status: 'returned', note: 'ينقصه التوقيع', reviewed: { name: 'خالد', role: 'مستشار', at: '2026-11-02T08:00:00Z', status: 'returned' } };
+  j[2] = { ...j[2], status: 'done', override: 'skip', override_by: { name: 'نورة المدير', role: 'مدير البرنامج', at: '2026-11-03T08:00:00Z', note: 'خبرة سابقة', action: 'skip' } };
+  await setup(page, { width: 390, height: 844 }, { 'admin.participant': { ...file, journey: j } });
+  const panel = page.getByRole('tabpanel');
+  const intro = panel.locator('[data-stage="intro"]');
+  await expect(intro.getByTestId('pj-stage-who')).toContainText('اعتمدها نورة المدير (مدير البرنامج) في 6 أكتوبر 2026');
+  const training = panel.locator('[data-stage="training"]');
+  await expect(training.locator('[data-item-state="returned"]')).toHaveText('معاد');
+  await expect(training.locator('[data-item-state="missing"]')).toHaveText('ناقص');
+  await expect(training.getByTestId('pj-item-who')).toHaveText('أعاده خالد (مستشار) في 2 نوفمبر 2026 · السبب: ينقصه التوقيع');
+  await expect(training.getByTestId('pj-missing')).toHaveText('ناقص: قراءة الأبواب، خطة التطوير');
+  await expect(panel.locator('[data-stage="ojt"]').getByTestId('pj-stage-who')).toHaveText('التوجيه على رأس العمل: أُعفي منها · أعفاه منها نورة المدير (مدير البرنامج) في 3 نوفمبر 2026 · السبب: خبرة سابقة');
+  await expect(panel).not.toContainText('@');
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(over).toBeLessThanOrEqual(0);
+});
+
 test('نقل إلى مرحلة: معاينة كل ناقص قبلها باعتماد أو إعفاء، وسبب مطلوب، وسطر الخطة، وطلب واحد', async ({ page }) => {
   const calls = await setup(page, { width: 390, height: 844 });
   await page.getByRole('button', { name: 'نقل إلى مرحلة…' }).click();

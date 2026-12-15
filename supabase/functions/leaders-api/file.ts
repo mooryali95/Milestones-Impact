@@ -8,7 +8,7 @@
 import * as CM from './commitments.ts';
 import { allFor, audit, db, Fail, must } from './core.ts';
 import { awaitingFor, confirmRater, managerItemsFor } from './impact.ts';
-import { participant as adminParticipant, answersReview } from './admin.ts';
+import { participant as adminParticipant, answersReview, journeyWho } from './admin.ts';
 import type { Actor } from './admin.ts';
 import { advisorCohorts, myParticipantIds, prevNoteOf, teamScope, withPrevious } from './advisor.ts';
 import * as F from './final.ts';
@@ -222,7 +222,9 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     const more = await moreFor(base.participant.id);
     // «التوجيه والإرشاد» G3: أعداد بلا نص (guidance_counts). المحادثة نفسها لا تُقرأ هنا أبدًا
     const { requirement_states, ...rest } = more;
-    const file = { ...base, ...common, ...rest, observations, guidance: await guideCounts(base.participant.id) };
+    // من اعتمد ومتى في تبويب «الرحلة» للإدارة وحدها (journeyWho)؛ فرع الخبير أدناه يبقى بلا هذه الحقول
+    const journey = await journeyWho(base.participant.id, base.journey, base.program?.id || null);
+    const file = { ...base, journey, ...common, ...rest, observations, guidance: await guideCounts(base.participant.id) };
     // «أين هو الآن» (المرحلة 2): أربع حقائق من دالة واحدة تقرؤها قائمة المشاركين أيضًا
     const waiting = waitingCounts({ status: base.participant.status, requirements: requirement_states, models: base.models || [], capstone: rest.capstone });
     const now = whereNow({ participant: base.participant, journey: base.journey || [], cohort, waiting, sessions: extra.sessions || [], milestones: base.milestones || [], initiative: initiativeOf(base.models || [], rest.capstone) });

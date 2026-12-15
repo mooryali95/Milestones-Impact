@@ -16,6 +16,8 @@ export const dateOnly = (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00
 export const weekTime = (d) => (valid(d) ? new Date(d).toLocaleString(DLOC, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
 /** الأحد، 15 نوفمبر، 9:00 ص بتوقيت الرياض أيًّا كانت منطقة المتصفح (موعد ورشة يُقترح من الخط الزمني، وتأكيد حفظها) */
 export const riyadhWhen = (d) => (valid(d) ? new Date(d).toLocaleString(DLOC, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Riyadh' }) : '');
+/** 13 نوفمبر 2026 بتوقيت الرياض أيًّا كانت منطقة المتصفح (من اعتمد ومتى في تبويب «الرحلة») */
+export const riyadhDate = (d) => (valid(d) ? new Date(d).toLocaleDateString(DLOC, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'Asia/Riyadh' }) : '');
 /** يوم اللحظة بتوقيت الرياض بصيغة 2026-11-15 (للمقارنة بنوافذ المراحل، لا للعرض) */
 export const riyadhDay = (d) => (valid(d) ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' }) : '');
 /** الأحد 15 نوفمبر: يوم بلا وقت مخزّن نصًّا، باسم يومه (علامة اليوم على الخط الزمني) */
