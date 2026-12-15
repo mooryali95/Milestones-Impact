@@ -13,8 +13,8 @@ const FULL = JSON.parse(readFileSync('e2e/initiative-doc-fixture.json', 'utf8'))
 FULL.meta.org = { ...FULL.meta.org, logo: LOGO };
 // وثيقة تنقصها فصول: الوثيقة المؤسسية محجوبة
 const PARTIAL = { ...FULL, sections: FULL.sections.slice(0, 2) };
-const today = new Date();
-const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+// تاريخ اسم الملف بتوقيت الرياض كما يبنيه التطبيق (isoDay)، لا بتوقيت جهاز الاختبار
+const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date());
 const NAME = FULL.meta.initiative.replace(/\s+/g, '-');
 
 // مدى الصفحات بمقاس التسليم 25 × 20.05 العرضي (2026-12-12): ملف العمل الكامل نحو 44 إلى 46 صفحة في CI، والوثيقة المؤسسية حتى 31
@@ -169,6 +169,8 @@ test('الإدارة: ملف العمل الكامل والوثيقة المؤس
   // أدوات التنزيل في قائمة واحدة «تنزيل ▾» في رأس الصفحة
   await page.getByTestId('cps-download').locator('summary').click();
   await check(await fromWindow(page, () => page.getByRole('button', { name: 'ملف العمل الكامل' }).click()), 'admin-working', { kind: 'working', min: 12, max: 56 });
+  // بدء التنزيل يغلق القائمة، فتُفتح من جديد للتنزيل الثاني
+  await page.getByTestId('cps-download').locator('summary').click();
   await check(await fromWindow(page, () => page.getByRole('button', { name: 'الوثيقة المؤسسية' }).click()), 'admin-institutional', { kind: 'institutional', min: 6, max: 36 });
 });
 

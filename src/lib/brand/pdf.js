@@ -618,8 +618,7 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
             theads.set(head.top, hc);
           }
         }
-        let replanned = false;
-        for (; k <= to && !replanned; k++) {
+        for (; k <= to; k++) {
           const p = plan[k];
           const isBack = p.start >= backTop - 40;
           // سلامة الحد: الصفحة الأخيرة والغلاف الختامي بلا حد بعدهما
@@ -640,7 +639,10 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
               // الباقي إلى الصفحة التالية، وما بعدها يُخطَّط من بدايتها الجديدة بالقواعد نفسها (والفراغ بينهما، إن تُرك، أبيض مفحوص)
               p.end = end;
               plan = [...plan.slice(0, k + 1), ...planPages({ ...breaks, start: next, startHead: headAt(breaks.cands, next) })];
-              replanned = true;
+              // الصفحات المعاد تخطيطها تُقتطع من المرسوم نفسه ما دامت في المقطع بشريط فحصها كاملًا، فلا يُرسم مقطع لكل صفحة
+              // (رسم الجذر كله في html-to-image نحو 3 ثوانٍ: وثيقة 43 صفحة جاوزت دقيقتين ونصفًا)
+              to = k;
+              while (to + 1 < plan.length && (plan[to + 1].end + CUT_STRIP <= ch.end || (plan[to + 1].end >= total && ch.end >= total))) to++;
             }
           }
           const page = doc.createElement('canvas');
