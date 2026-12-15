@@ -69,3 +69,22 @@ describe('حارس العرض: لا بريد في شريط المسار ولو �
     expect(stepLine(old[0])).not.toContain('@');
   });
 });
+
+describe('المرحلة 6: الخطوة زر يفتح لوحًا واحدًا', () => {
+  it('بلا onSelect الشريط ثابت كما كان، والمختصر بلا أزرار', () => {
+    expect(renderToStaticMarkup(<InitiativeStepper path={path} />)).not.toContain('<button');
+    expect(renderToStaticMarkup(<InitiativeStepper path={path} compact onSelect={() => {}} />)).not.toContain('<button');
+  });
+  it('كل خطوة زر بـaria-expanded وaria-controls، ولوح واحد للمختارة', () => {
+    const html = renderToStaticMarkup(<InitiativeStepper path={path} selected="accepted" onSelect={() => {}} renderPanel={(s) => <p>لوح {s.key}</p>} />);
+    expect(html.match(/<button/g).length).toBe(path.length);
+    expect(html.match(/aria-expanded="true"/g).length).toBe(1);
+    // aria-controls على الخطوة المفتوحة وحدها، فلا مرجع لعنصر غائب
+    expect(html.match(/aria-controls="ist-panel"/g).length).toBe(1);
+    expect(renderToStaticMarkup(<InitiativeStepper path={path} onSelect={() => {}} renderPanel={() => null} />)).not.toContain('aria-controls');
+    expect(html.match(/role="region"/g).length).toBe(1);
+    expect(html).toContain('aria-labelledby="ist-step-accepted"');
+    expect(html).toContain('لوح accepted');
+    expect(html).not.toContain('@');
+  });
+});
