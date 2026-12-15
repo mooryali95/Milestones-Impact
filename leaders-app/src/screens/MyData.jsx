@@ -7,11 +7,11 @@ import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
 import { ERASE_DELETED, ERASE_KEPT } from '../../../supabase/functions/leaders-api/erasure.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
-import { daysGenAr, EXPORT_DAILY_LIMIT_AR, MY_DATA_FILE_AR, riyadhDay } from '../../../supabase/functions/leaders-api/labels.js';
+import { daysGenAr, EXPORT_DAILY_LIMIT_AR, riyadhDay } from '../../../supabase/functions/leaders-api/labels.js';
 
 const day = (iso) => new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Riyadh' });
 // اسم ملف النسخة: عربي بتاريخ الرياض، كتاريخ الإصدار المعروض
-export const myDataFileName = (d = new Date()) => `${MY_DATA_FILE_AR}-Milestone-Impact-${riyadhDay(d)}.json`;
+export const myDataFileName = (d = new Date()) => `milestone-impact-my-data-${riyadhDay(d)}.json`;
 
 function saveJson(name, data) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));

@@ -282,12 +282,12 @@ describe('bookCover: الجزء المرقم يحمل الغلاف والملخ�
     const c = bookCover({ cohort: { name: 'د1' }, rows, date: 'اليوم', part: { n: 2, of: 3 }, now });
     expect(c.meta.subtitle).toContain('الجزء 2 من 3');
     // اسم عربي: مبادرات ثم الدفعة ثم تاريخ الرياض ثم الجزء
-    expect(c.meta.pdfName).toBe('مبادرات_د1_2026-12-01_الجزء 2');
+    expect(c.meta.pdfName).toBe('Milestone-Impact_Cohort-Initiatives_2026-12-01_part-2');
     expect(c.body).toContain('م1');
     expect(c.body).toContain('م2');
     const one = bookCover({ cohort: { name: 'د1' }, rows, date: 'اليوم', now });
     expect(one.meta.subtitle).not.toContain('الجزء');
-    expect(one.meta.pdfName).toBe('مبادرات_د1_2026-12-01');
+    expect(one.meta.pdfName).toBe('Milestone-Impact_Cohort-Initiatives_2026-12-01');
   });
 });
 

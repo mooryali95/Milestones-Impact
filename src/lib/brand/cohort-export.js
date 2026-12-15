@@ -110,8 +110,9 @@ export async function pageCount(bytes) {
 
 /** اسم ملف الكتاب (وZIP بلاحقته): «مبادرات_الدفعة_التاريخ» ثم المجلد والجزء إن تعددا */
 export function bookFileName(cohort, now = new Date(), volume = { n: 1, of: 1 }, part = { n: 1, of: 1 }) {
-  return [DOC_BOOK_AR.file, fileSafe(cohort, 60) || DOC_BOOK_AR.cohort, isoDay(now) || isoDay(new Date()),
-    volume.of > 1 ? `${DOC_BOOK_AR.volume} ${volume.n}` : '', part.of > 1 ? `${DOC_BOOK_AR.part} ${part.n}` : ''].filter(Boolean).join('_');
+  // لاتيني عمدًا: Chromium يُسقط الاسم غير اللاتيني في a[download] فيحفظ «download» (كما participants-export.js)
+  return ['Milestone-Impact_Cohort-Initiatives', isoDay(now) || isoDay(new Date()),
+    volume.of > 1 ? `vol-${volume.n}` : '', part.of > 1 ? `part-${part.n}` : ''].filter(Boolean).join('_');
 }
 
 /** الغلاف والملخص التنفيذي: meta بهوية الجهة من أول وثيقة (identityOf)، وجسم بجدول الملخص */

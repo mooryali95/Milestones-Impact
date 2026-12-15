@@ -1,10 +1,11 @@
 import { SITES } from '../../supabase/functions/_shared/sites.js';
-import { ADD_TO_CALENDAR_AR, DOC_BOOK_AR, ICS_FILE_AR, ICS_REMOTE_AR, icsDescriptionAr, riyadhDay } from '../../supabase/functions/leaders-api/labels.js';
+import { ADD_TO_CALENDAR_AR, ICS_REMOTE_AR, icsDescriptionAr, riyadhDay } from '../../supabase/functions/leaders-api/labels.js';
 
 export { ADD_TO_CALENDAR_AR };
 export const ICS_ROUTE = `${SITES.leaders}/`;
 // اسم ملف التقويم الواحد للشاشتين: «برنامج القادة - <الجلسة> - YYYY-MM-DD.ics» بتاريخ الجلسة بتوقيت الرياض
-export const icsFileName = (title, start) => `${[DOC_BOOK_AR.program, title || ICS_FILE_AR, start ? riyadhDay(start) : null].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 120)}.ics`;
+// لاتيني عمدًا: Chromium يُسقط الاسم غير اللاتيني في a[download]
+export const icsFileName = (_title, start) => `${['milestone-impact-session', start ? riyadhDay(start) : null].filter(Boolean).join('_')}.ics`;
 // جلسة الرحلة إلى حدث التقويم المشترك: الموقع «عن بعد» للجلسة الإلكترونية، والوصف باسم البرنامج ورابط الرحلة
 export const sessionEvent = (x) => ({ uid: x.id, title: x.title, start: x.starts_at, end: x.ends_at, location: x.mode === 'online' ? ICS_REMOTE_AR : x.location, url: ICS_ROUTE, sequence: x.sequence, description: icsDescriptionAr(ICS_ROUTE) });
 

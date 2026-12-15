@@ -17,7 +17,7 @@ describe('تواريخ أسماء الملفات بتوقيت الرياض', () 
     expect(rosterFileName('دفعة نوفمبر', lateNight)).toBe('قائمة الدفعة - دفعة نوفمبر - 2026-12-15');
     expect(rosterFileName('', lateNight)).toBe('قائمة الدفعة - 2026-12-15');
   });
-  it('بياناتي: اسم عربي بتاريخ الرياض', () => { expect(myDataFileName(lateNight)).toBe('بياناتي-Milestone-Impact-2026-12-15.json'); });
+  it('بياناتي: اسم عربي بتاريخ الرياض', () => { expect(myDataFileName(lateNight)).toBe('milestone-impact-my-data-2026-12-15.json'); });
   it('تنزيل المشاركين بتاريخ الرياض', () => { expect(exportFileName('Cohort', '', lateNight)).toBe('Cohort_2026-12-15'); });
   it('نص الحد اليومي يقول 24 ساعة كالخادم، لا «غدًا»', () => {
     expect(EXPORT_DAILY_LIMIT_AR.none).toContain('24 ساعة');
@@ -51,6 +51,6 @@ describe('تقويم الرحلة من ics.js المشترك', () => {
     expect(ics).toContain('برنامج القادة');
   });
   it('اسم الملف باسم البرنامج والجلسة والتاريخ', () => {
-    expect(icsFileName('ورشة المعالم', '2026-12-20T22:00:00Z')).toBe('برنامج القادة - ورشة المعالم - 2026-12-21.ics');
+    expect(icsFileName('ورشة المعالم', '2026-12-20T22:00:00Z')).toBe('milestone-impact-session_2026-12-21.ics');
   });
 });

@@ -10,11 +10,11 @@ describe('أسماء ملفات التصدير بتوقيت الرياض', () =>
     const n = pdfFileName({ ref: 'MI-CP-AB12' }, 'working', new Date('2026-11-25T22:30:00Z'));
     expect(n).toBe('ملف-عمل-المبادرة-المبادرة-2026-11-26-AB12');
   });
-  it('كتاب الدفعة: اسم عربي بالدفعة والتاريخ والمجلد والجزء', () => {
+  it('كتاب الدفعة: اسم لاتيني بالتاريخ والمجلد والجزء (Chromium يسقط غير اللاتيني)', () => {
     expect(bookFileName('دفعة 1', new Date('2026-11-25T22:30:00Z'), { n: 2, of: 3 }, { n: 1, of: 2 }))
-      .toBe(`${DOC_BOOK_AR.file}_دفعة 1_2026-11-26_${DOC_BOOK_AR.volume} 2_${DOC_BOOK_AR.part} 1`);
+      .toBe('Milestone-Impact_Cohort-Initiatives_2026-11-26_vol-2_part-1');
     const { meta } = bookCover({ cohort: { name: 'الأولى' }, rows: [], date: 'x', now: new Date('2026-01-01T10:00:00Z') });
-    expect(meta.pdfName).toBe(`${DOC_BOOK_AR.file}_الأولى_2026-01-01`);
+    expect(meta.pdfName).toBe('Milestone-Impact_Cohort-Initiatives_2026-01-01');
     expect(meta.noPageNo).toBe(true);
   });
   it('المتعذر يُعرف بمفتاح لا بنصه', () => {
