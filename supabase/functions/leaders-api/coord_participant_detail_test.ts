@@ -40,7 +40,7 @@ Deno.test('participantJourneyView: الحقول بقائمة صريحة، بلا
   assertEquals((C.participantJourneyView({ id: PID, status: 'withdrawn' }, j) as any).stage, null);
   assertEquals(v.stages.map((s: any) => s.key), ['s1', 's2']);
   assertEquals(v.stages[0].window, { from: '2026-01-01', to: '2026-01-10' });
-  assertEquals(v.stages[0].items[0], { title: 'الملف', status: 'done', required: true, completed_at: '2026-01-02T00:00:00Z' });
+  assertEquals(v.stages[0].items[0], { title: 'الملف', status: 'done', state: 'done', required: true, completed_at: '2026-01-02T00:00:00Z' });
   assertEquals(v.milestones, { done: 1, total: 4, late: 1 });
   const flat = JSON.stringify(v);
   for (const k of ['سر', 'ملاحظة', 'y.pdf', 'a@b.c', '"phone"', '"email"']) assert(!flat.includes(k), `تسرب ${k}`);

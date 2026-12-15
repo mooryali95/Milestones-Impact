@@ -21,6 +21,8 @@ import PrevNote from './PrevNote.jsx';
 import ContactActions from './ContactActions.jsx';
 import { AnnexTimeline, CapstoneReviewForm, CoreUpdateReview, DocJourney, openInitiative } from './CapstoneReview.jsx';
 import CardReopenReview from './CardReopenReview.jsx';
+import JourneyLedgerList from '../../../shared/ui/JourneyLedgerList.jsx';
+import { JOURNEY_SCOPE_AR as JS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 import { journeyBlocks, stageNow } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { DIM_AR, LEVEL_AR, METRIC_TIP_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
@@ -398,6 +400,13 @@ function MentorNudge({ pid }) {
 const autoNotes = (s) => (s.items || []).filter((i) => i.auto_note && !i.override_ok).map((i) => `${i.title_ar}: ${i.auto_note}`);
 // الحالة مشتقة من التقدم (M1) والعدد من بنودها المعدودة (H3): stage-state.js
 const stageRow = (s) => <li key={s.key}><span>{s.title_ar}</span><small className="muted">{stageLineAr(s)}{autoNotes(s).map((t) => ` · ${t}`).join('')}</small></li>;
+function XpLedger({ list }) {
+  const [open, setOpen] = useState(false);
+  return open
+    ? <><JourneyLedgerList list={list} title={JS_AR.ledgerTitle} testId="xf-ledger" className="xf-ledger" btn={{ on: 'btn sm', off: 'btn ghost sm' }} muted="muted" chip="chip" />
+      <button type="button" className="btn ghost sm" onClick={() => setOpen(false)}>{JS_AR.ledgerHide}</button></>
+    : <button type="button" className="btn ghost sm" data-testid="xf-ledger-open" onClick={() => setOpen(true)}>{JS_AR.ledgerShow}</button>;
+}
 function JourneyShape({ shape }) {
   return (
     <>
@@ -520,6 +529,8 @@ export default function ExpertFile({ id, onBack, onChanged }) {
           <h3>أين هو</h3>
           <p className="small">التقدم <b>{d.progress}٪</b>{now.label ? <> · {now.together ? now.label : <>المرحلة الحالية: <b>{now.stage}</b></>}</> : ''}</p>
           <JourneyShape shape={shape} />
+          {/* سجل الرحلة بنطاق الخبير (ملف الرحلة الموحد، المرحلة 5): اسمه فيما فعله وصفة غيره، للقراءة وحدها. الأفعال في مواضعها */}
+          {Array.isArray(d.journey_ledger) && d.journey_ledger.length > 0 && <XpLedger list={d.journey_ledger} />}
           {/* حالة بطاقة المبادرة للمستشار (تصور البطاقة والوثيقة، المرحلة 4): معتمدة في تاريخها ومن اعتمدها بصفته، وإلا حالتها */}
           {d.card && <p className="small" data-testid="xf-card-state" data-card={d.card.state}>{d.card.state === 'approved' ? cardApprovedAr({ date: day(d.card.at), role: d.card.by_role }) : cardStateLineAr(d.card.state)}</p>}
           {planBasisAr(d.program?.version) && <p className="small muted">{planBasisAr(d.program?.version)}</p>}
