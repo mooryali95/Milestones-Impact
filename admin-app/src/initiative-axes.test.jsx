@@ -48,11 +48,15 @@ describe('المحاور الثلاثة في قائمة المبادرات', () 
   it('الجاهزية «عند التقديم» بعد القرار، والاكتمال، و«مكتملة»، وحالة البطاقة', async () => {
     await mount(true);
     const row = (pid) => host.querySelector(`tr[data-row=${pid}]`);
-    expect(row('p1').querySelector('[data-col=ready]').textContent).toBe('82٪ عند التقديم');
+    expect(row('p1').querySelector('[data-col=ready]').textContent).toBe('·');
+    expect(row('p1').querySelector('[data-testid=cap-ready-after]').title).toBe('82٪ عند التقديم');
+    expect(row('p1').querySelector('[data-testid=cap-primary]').textContent).toBe('الوثيقة معتمدة');
+    expect(host.querySelector('[data-testid=cap-vocab] summary').textContent).toBe('كيف تُقرأ الحالة');
     expect(row('p2').querySelector('[data-col=ready] [data-testid=cap-ready-at]')).toBeNull();
-    expect(row('p1').querySelector('[data-testid=cap-row-complete]').textContent).toBe('مكتملة');
+    expect(row('p1').querySelector('[data-testid=cap-row-complete]').textContent).toBe(' · مكتملة');
+    expect(row('p1').querySelector('[data-col=status] [data-testid=cap-row-complete]')).toBeNull();
     expect(row('p2').querySelector('[data-testid=cap-row-complete]')).toBeNull();
-    expect(row('p1').querySelector('[data-col=completeness]').textContent).toBe('10 من 10');
+    expect(row('p1').querySelector('[data-col=completeness]').textContent).toBe('10 من 10 · مكتملة');
     expect(row('p2').querySelector('[data-stage=card]').textContent).toBe('البطاقة: بانتظار الاعتماد');
     // شريط المراحل: عدد «البطاقة» كما هو، وتفصيله تحته
     expect(host.querySelector('[data-testid=stage-card-states]').textContent).toBe('بانتظار الاعتماد 1');

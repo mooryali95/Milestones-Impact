@@ -75,7 +75,7 @@ describe('الشاشة', () => {
     expect(read('admin-app/src/screens/StageBoard.jsx')).toMatch(/INITIATIVE_STAGE_KEYS\.map/);
     expect(INITIATIVE_STAGE_KEYS.length).toBe(8);
     expect(src).toMatch(/<StageBoard stages=\{list\.counts\.stages\}/);
-    expect(src).toMatch(/'decided', label: 'قرره'/);
+    expect(src).toMatch(/'decided', label: JOURNEY_COL_AR\.decided/);
     expect(read('admin-app/src/screens/CapstoneSettings.jsx')).toMatch(/مهل الانتظار لكل طرف/);
   });
 });

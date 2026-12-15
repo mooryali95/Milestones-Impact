@@ -29,7 +29,7 @@ describe('انتهاء مهلة الراعي في الإدارة', () => {
     // المرحلة 17: النبرة من SPONSOR_STATE_TONE عبر StatusChip، لا من سطر الشاشة
     expect(SPONSOR_STATE_TONE.expired).toBe('bad');
     expect(src).toMatch(/tones=\{SPONSOR_STATE_TONE\}/);
-    expect(src).toMatch(/<SponsorChip state=\{x\.sponsor_state\} \/>/);
+    expect(src).toMatch(/<SponsorChip state=\{x\.sponsor_state\} domain \/>/);
     expect(src).toMatch(/<SponsorChip state=\{c\.sponsor_state\} \/>/);
   });
   it('زرّا الإعادة والاعتماد دون تأييد متجاوران', () => {

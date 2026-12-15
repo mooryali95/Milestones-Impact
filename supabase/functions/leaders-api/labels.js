@@ -248,6 +248,51 @@ export const DOC_SUBMITTED_AR = 'قُدّمت';
 // (تصور البطاقة والوثيقة، اعتمده المالك 2026-12-12). «البطاقة» لاختيار المبادرة واعتمادها، و«الوثيقة» لبنائها وتقييمها،
 // ومن يعتمدها «المستشار» لا «الخبير» (الخبير للاستشارة وحدها، TERMS.expert)
 export const CARD_STATE_AR = Object.freeze({ draft: 'مسودة', waiting: 'بانتظار الاعتماد', returned: 'معادة', approved: 'معتمدة' });
+// ── مفردات الحالة الموحدة (ملف الرحلة الموحد، المرحلة 1، اعتمده المالك 2026-12-15): عرض وحده ──
+// حالة رئيسية واحدة لكل صف تسمّي مجالها، مشتقة من DOC_STATE_AR وCARD_STATE_AR، والباقي شارات ثانوية يسبقها اسم مجالها
+export const DOMAIN_AR = Object.freeze({ card: 'البطاقة', doc: 'الوثيقة', tracking: 'المتابعة', sponsor: 'الراعي', mail: 'الإشعار' });
+/** شارة ثانوية «المجال: القيمة» @param {keyof typeof DOMAIN_AR} domain @param {string} value */
+export const domainBadgeAr = (domain, value) => (value ? `${DOMAIN_AR[domain]}: ${value}` : '');
+/**
+ * الحالة الرئيسية الواحدة لصف المبادرة بعد بدء الوثيقة: «الوثيقة معتمدة»، «مقيَّمة، بانتظار الاعتماد»…
+ * بدء الكتابة من initiative_stage (يرسله الخادم دائمًا): «chapters» فما بعدها بدأت، و«card»/«not_started» لم تبدأ،
+ * وإن غابت المرحلة فمن completeness.done، وإن غاب الاثنان فلا يُجزم («مسودة» لا «لم تبدأ»)
+ * @param {{ status?: string|null, card_state?: string|null, initiative_stage?: string|null, completeness?: { done?: number }|null }} x
+ */
+export function primaryStateAr(x) {
+  const st = String(x?.status || 'draft');
+  if (st === 'draft') {
+    if (x?.card_state !== 'approved') return `${DOMAIN_AR.doc} ${DOC_STATE_AR.draft}`;
+    const stage = x?.initiative_stage;
+    const notStarted = stage ? stage === 'card' || stage === 'not_started' : x?.completeness ? !x.completeness.done : false;
+    return `${DOMAIN_AR.card} ${CARD_STATE_AR.approved}، و${DOMAIN_AR.doc} ${notStarted ? 'لم تبدأ' : DOC_STATE_AR.draft}`;
+  }
+  if (st === 'submitted') return `${DOMAIN_AR.doc} بانتظار المراجع`;
+  if (st === 'returned') return `${DOMAIN_AR.doc} معادة للمشارك`;
+  if (st === 'resubmitting') return `${DOMAIN_AR.doc} أُعيد تقديمها، بانتظار المراجع`;
+  if (st === 'accepted') return `${DOC_STATE_AR.accepted}، ${CARD_STATE_AR.waiting}`;
+  if (st === 'approved') return `${DOMAIN_AR.doc} ${DOC_STATE_AR.approved}`;
+  return DOC_STATE_AR[st] || '';
+}
+// أعمدة جدول المبادرات بالمفردات الموحدة
+export const JOURNEY_COL_AR = Object.freeze({ reviewer: 'المراجع المكلَّف', decided: 'آخر قرار', score: 'الدرجة', next: 'الخطوة التالية', nextDays: 'الخطوة التالية (يوم)' });
+/** «82 من 100» @param {unknown} score */
+export const scoreOfAr = (score) => (score == null || score === '' ? '' : `${score} من 100`);
+/** «عند المراجع» للخطوة التالية (الخلية والتصدير) @param {string} who */
+export const waitingAtAr = (who) => (who ? `عند ${who}` : '');
+/** «ينقص بندا الختام» للمعتمدة التي بقي ختاميّاها أو أحدهما @param {{ closing_left?: number }|null|undefined} c */
+export const closingLeftAr = (c) => { const n = c?.closing_left || 0; return !n ? '' : n === 1 ? 'ينقص بند ختامي' : n === 2 ? 'ينقص بندا الختام' : `ينقص ${n} بنود ختامية`; };
+// شرح المفردات فوق الجدول
+export const JOURNEY_VOCAB_HELP_AR = Object.freeze({
+  title: 'كيف تُقرأ الحالة',
+  items: [
+    'الحالة: حالة رئيسية واحدة تسمّي مجالها («البطاقة معتمدة، والوثيقة لم تبدأ»، «الوثيقة بانتظار المراجع»، «الوثيقة معتمدة»).',
+    'الشارات الصغيرة بجوارها ثانوية، ويسبق كلًّا منها مجالها: «المتابعة: …»، «الراعي: …»، «الإشعار: لم يصل».',
+    'المراجع المكلَّف: من تصله الوثيقة ليقرر. آخر قرار: من قرر وصفته وتاريخه.',
+    'الدرجة من 100، والخطوة التالية: عند من الوثيقة ومنذ متى.',
+    'جاهزية التقديم تهم قبل القرار وحده، ثم تظهر «·».',
+  ],
+});
 // بريد قرار البطاقة للمشارك (reviewMail في core.ts، ويقرؤه admin.ts للعنوان): البطاقة مؤنثة، و«نموذج» محجوزة للمكتبة
 export const CARD_MAIL_AR = Object.freeze({
   approvedSubject: 'اعتُمدت بطاقة مبادرتك',
