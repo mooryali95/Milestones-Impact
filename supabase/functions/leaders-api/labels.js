@@ -1717,3 +1717,16 @@ export const ORG_SEATS_AR = Object.freeze({
   awaitingDecision: 'بانتظار قرار الرعاية',
   decideRequests: (n) => `احسم طلبات الرعاية (${n})`,
 });
+
+// ملف الرحلة الموحد، المرحلة 2 (تصور 2026-12، اعتمده المالك): حالة كل بند ومرحلة في تبويب «الرحلة»، ومن اعتمدها أو
+// تدخّل فيها وصفته ومتى. الحساب في journey-who.js، وهنا الكلمات وحدها. لا بريد يُعرض: الاسم والصفة فقط
+export const JOURNEY_WHO_AR = Object.freeze({
+  state: Object.freeze({ done: 'منجز', missing: 'ناقص', approved: 'معتمد', returned: 'معاد', submitted: 'بانتظار المراجعة' }),
+  verb: Object.freeze({ approved: 'اعتمده', override: 'اعتمده يدويًا', returned: 'أعاده', missing: 'ألغى اعتماده', stage: 'اعتمدها' }),
+  override: Object.freeze({ open: 'فتحها له', complete: 'اعتمد اكتمالها', skip: 'أعفاه منها' }),
+  team: 'فريق البرنامج',
+  /** «اعتمده فلان (الصفة) في 3 ديسمبر 2026» */
+  by: (verb, who, date) => `${verb} ${who?.name || 'فريق البرنامج'}${who?.role ? ` (${who.role})` : ''}${date ? ` في ${date}` : ''}`,
+  missing: (titles) => `ناقص: ${titles.join('، ')}`,
+  reason: (t) => `السبب: ${t}`,
+});

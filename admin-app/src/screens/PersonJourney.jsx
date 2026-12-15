@@ -7,14 +7,15 @@
 // (completionSource): التلقائي لا يُعتمد بزر، ويُتجاوز يدويًا بسبب مكتوب من «⋯». عرض لما يرسله admin.participant.
 import React, { useEffect, useMemo, useState } from 'react';
 import { journeyPanelLine } from '../../../supabase/functions/leaders-api/panel-admin.js';
-import { dateOnly, L, REQ } from '../leaders.js';
+import { dateOnly, L, REQ, riyadhDate } from '../leaders.js';
 import { useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { MoreMenu } from './PersonShell.jsx';
 import { ActivitySummary } from './Activities.jsx';
 import { ContinuousCard, MILESTONE_CHIP, milestoneDueAr, ParticipantMilestones, useMilestoneActions } from './Milestones.jsx';
 import { FinalEvalCard } from './FinalEval.jsx';
 import { InitiativePolicyCard } from './InitiativePolicy.jsx';
-import { STAGE_STATUS_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { JOURNEY_WHO_AR, STAGE_STATUS_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { itemStateKey, itemWhoLine, stageWhoLine } from '../../../supabase/functions/leaders-api/journey-who.js';
 import { stageCount, stageStateAr, stageStateOf } from '../../../supabase/functions/leaders-api/stage-state.js';
 import { completionSource } from '../../../supabase/functions/leaders-api/logic.js';
 import { currentStages } from '../../../supabase/functions/leaders-api/journey-map.js';
@@ -49,11 +50,13 @@ function Item({ it, s, canWrite, onReview, onEvidence }) {
     onReview(it.id, 'done', String(note).trim(), true);
   };
   const live = canWrite && s.status !== 'locked';
+  const who = itemWhoLine(it, riyadhDate);
   return (
     <li className={`pj-item ${it.status}`} data-source={src}>
       <span className="pj-dot" aria-hidden="true">{it.status === 'done' ? '✓' : it.status === 'submitted' ? '●' : '○'}</span>
       <span className="pj-item-t">
-        <span>{it.title_ar} <small className="la-muted">{REQ[it.status]}</small>{it.required === false && <small className="la-muted"> · اختياري</small>}</span>
+        <span>{it.title_ar} <small className="la-muted" data-item-state={itemStateKey(it)}>{JOURNEY_WHO_AR.state[itemStateKey(it)] || REQ[it.status]}</small>{it.required === false && <small className="la-muted"> · اختياري</small>}</span>
+        {who && <small className="la-muted pj-who" data-testid="pj-item-who">{who}{it.reviewed?.status === 'returned' && it.note ? ` · ${JOURNEY_WHO_AR.reason(it.note)}` : ''}</small>}
         <span className="pj-src">
           <span className={`la-chip ${system ? 'ok' : ''}`} title={system ? 'يحسمه النظام من مصدره' : 'يعتمده فريق البرنامج'}>{overridden ? 'تجاوز يدوي' : SOURCE_AR[src]}</span>
           {system && <ActivitySummary a={it.activity} />}
@@ -90,6 +93,9 @@ function Stage({ s, open, onToggle, now, canWrite, milestones, ms, onStage, onCo
     ...milestones.flatMap((m) => ms.items(m).map((it) => ({ ...it, label: `${it.label}: ${m.title_ar}` }))),
   ] : [];
   const body = `pj-b-${s.key}`;
+  // المرحلة: الحالة · من اعتمدها أو تدخّل فيها (الصفة) ومتى، والسبب للتدخل اليدوي؛ وما ينقصها مسمّى صراحةً
+  const who = stageWhoLine(s, riyadhDate);
+  const missing = s.status === 'done' ? [] : stageMissing(s).map((it) => it.title_ar);
   return (
     <li id={`pj-st-${s.key}`} className={`pj-stage ${s.status}${now ? ' now' : ''}`} data-stage={s.key}>
       <div className="pj-stage-h">
@@ -105,8 +111,13 @@ function Stage({ s, open, onToggle, now, canWrite, milestones, ms, onStage, onCo
         {now && canWrite && s.status !== 'done' && <button type="button" className="btn-sm primary pj-complete" onClick={() => onComplete(s)}>أكمل هذه المرحلة</button>}
         <MoreMenu label={`إجراءات مرحلة «${s.title_ar}»`} items={menu} />
       </div>
+      <p className="la-muted small pj-stage-who" data-testid="pj-stage-who">
+        {`${s.title_ar}: ${s.override ? OVERRIDE_AR[s.override] : stageStateAr(s)}`}{who && ` · ${who}`}
+        {s.override_by?.note && ` · ${JOURNEY_WHO_AR.reason(s.override_by.note)}`}
+      </p>
       {open && (
         <div id={body} className="pj-stage-b">
+          {missing.length > 0 && <p className="small pj-missing" data-testid="pj-missing">{JOURNEY_WHO_AR.missing(missing)}</p>}
           {s.lock_reason && s.status === 'locked' && <p className="la-muted small">{s.lock_reason}</p>}
           <ul className="pj-items">{s.items?.length
             ? s.items.map((it) => <Item key={it.id} it={it} s={s} canWrite={canWrite} onReview={onReview} onEvidence={onEvidence} />)

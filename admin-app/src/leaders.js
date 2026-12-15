@@ -64,7 +64,7 @@ export function trackOf(levels) {
 }
 export const trackOfPlacements = (pl) => trackOf(Object.fromEntries((pl || []).map((x) => [x.dimension, x.level])));
 
-export { date, dateOnly, dateTime, dayMonth, timeOnly, weekTime } from './dates.js';
+export { date, dateOnly, dateTime, dayMonth, riyadhDate, timeOnly, weekTime } from './dates.js';
 import { date } from './dates.js';
 
 export const APP_URL = SITES.leaders;
