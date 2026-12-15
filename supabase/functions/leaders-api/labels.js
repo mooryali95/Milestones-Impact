@@ -1803,3 +1803,14 @@ export const JOURNEY_LEDGER_AR = Object.freeze({
 
 // لحظة حدث وقع تُعرض بتوقيت المشاهد، وهذا تلميحها بتوقيت الرياض إن اختلفت منطقته (admin-app/src/dates.js localMoment)
 export const LOCAL_MOMENT_AR = Object.freeze({ riyadh: 'بتوقيت الرياض:' });
+
+// وصف القائمة التي فُتح منها ملف المشارك في شريط التنقل (المرحلة 4 من ملف الرحلة الموحد، admin-app/src/review-queue.js openFromList)
+export const PERSON_QUEUE_AR = Object.freeze({
+  progress: 'جدول التقدم',
+  stuck: (cohort) => (cohort ? `المتعثرون · ${cohort}` : 'المتعثرون'),
+  pending: 'بانتظار الاعتماد',
+  requests: 'طلبات الخبراء',
+  track: (name) => (name ? `مسار ${name}` : 'أعضاء المسار'),
+  changes: 'سجل التغييرات',
+  capstones: 'المبادرات',
+});

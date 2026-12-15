@@ -44,7 +44,7 @@ import BulkApprove from './BulkApprove.jsx';
 import DupCompare from './DupCompare.jsx';
 import { readQuery, writeQuery } from '../route.js';
 import { colsClass, OPTIONAL_COLS, readCols, writeCols } from '../pt-columns.js';
-import { keepSpot, position, queueLabel, readQueue, saveQueue, takeSpot } from '../review-queue.js';
+import { keepSpot, markPersonCursor, openFromList, personQueueFor, position, queueLabel, takeSpot } from '../review-queue.js';
 import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
 import { MASTERY as LAB_MASTERY } from '../../../supabase/functions/leaders-api/lab.js';
 import { EFFORT_AR } from '../../../supabase/functions/leaders-api/answer-review.js';
@@ -249,7 +249,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     e.currentTarget.parentElement?.children[j]?.focus();
   };
   // فتح مشارك يحفظ ترتيب ما يظهر الآن، فيتنقل المدير في الملفات بالسابق والتالي (review-queue.js)
-  const open = (id) => { saveQueue(shown.map((p) => p.id), queueLabel(PRESETS, f.view)); keepSpot(window.scrollY, id); onOpen(id); };
+  const open = (id) => { openFromList(id, { ids: shown.map((p) => p.id), label: queueLabel(PRESETS, f.view) }); keepSpot(window.scrollY, id); onOpen(id); };
   // الرجوع من الملف: التمرير نفسه والتركيز على صف آخر ملف فُتح (review-queue.js)، بعد أن تُرسم القائمة
   const spot = useRef(undefined);
   if (spot.current === undefined) spot.current = takeSpot();
@@ -474,8 +474,14 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const { toast, confirm, prompt } = useUI();
   const [picked, setTab] = useState(null); // التبويب الذي اختاره المدير في هذا الملف
   // موضعه في القائمة التي فُتح منها (لقطة الجلسة)، وإلا فلا شريط تنقل
-  const pos = useMemo(() => position(readQueue(), id), [id]);
-  useQueueKeys(pos, onNav);
+  // الطابور الموحد (openFromList): القائمة التي فُتح منها ورابطها، فـ«→ القائمة» يرجع إليها لا إلى المشاركين دائمًا
+  // الطابور لهذا الملف وحده: فُتح منه أو وُصل إليه بالتنقل فيه (personQueueFor)، فلا يتسرب طابور قائمة سابقة إلى بحث أو رابط مباشر
+  const queue = useMemo(() => personQueueFor(id), [id]);
+  const pos = useMemo(() => position(queue, id), [queue, id]);
+  const fromList = !!(queue?.back && pos);
+  const back = useCallback(() => { if (fromList && queue.back !== window.location.hash) window.location.hash = queue.back; else onBack(); }, [fromList, queue, onBack]);
+  const navTo = useCallback((d) => { markPersonCursor(d); onNav(d); }, [onNav]);
+  useQueueKeys(pos, navTo);
   const [previewAs, setPreviewAs] = useState(false);
   // طلب الحذف: بطاقته أعلى الملف، وورقته تُفتح من البطاقة أو الشريط أو رابط بريد المالك (?erasure=open)
   const [erasure, setErasure] = useState(null);
@@ -520,7 +526,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   useEffect(() => { load(); }, [load]);
 
   if (!r) return <div className="la-load"><Spinner /></div>;
-  if (!r.success) return <><button className="la-link" onClick={onBack}>→ كل المشاركين</button><div className="la-err">{r.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div></>;
+  if (!r.success) return <><button className="la-link" onClick={back}>→ كل المشاركين</button><div className="la-err">{r.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div></>;
 
   const p = r.participant;
   const prof = r.profile;
@@ -542,7 +548,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
     if (!(await confirm('اعتماد المسار وإبلاغ المشارك بالبريد؟'))) return;
     const d = await act('admin.approve', { participant_id: p.id, levels, notes }, 'اعتُمد المسار وأُبلغ المشارك');
     // «اعتمد وانتقل للتالي»: في مراجعة متتالية يفتح التالي في القائمة بعد نجاح الاعتماد
-    if (d.success && next && pos?.next) onNav(pos.next);
+    if (d.success && next && pos?.next) navTo(pos.next);
   };
   const reset = async () => {
     if (!(await confirm('يُلغى القياس الحالي ويعيده المشارك من البداية، وتظهر له بطاقة في الموقع ويصله بريد يطلب الإعادة. المستوى المعتمد يبقى حتى تعتمد غيره. متابعة؟', { danger: true }))) return;
@@ -636,7 +642,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   return (
     <>
       <PersonHeader r={r} org={orgOf} tab={tab} setTab={(t) => show(t)} primary={primary} onPrimary={() => show(primary.tab, primary.focus)} menu={menu}
-        nav={<QueueNav pos={pos} onBack={onBack} onNav={onNav} />} />
+        nav={<QueueNav pos={pos} onBack={back} onNav={navTo} allLabel={fromList && queue.label ? `→ ${queue.label}` : undefined} />} />
       <NowStrip now={r.now} onTab={(t) => show(t)} />
       <ErasureCard e={erasure} onOpen={() => setErasureOpen(true)} />
       {erasureOpen && erasure?.request && (

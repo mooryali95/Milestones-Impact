@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // رأس ثابت بهوية المشارك وإجرائه الأهم، وست تبويبات بدل ثلاثة عشر قسمًا في تمرير واحد، وعمود «لمحة»
 // بما يحتاجه المراجع في نظرة. كله عرض لما يرسله admin.participant (file.ts): لا حساب جديد ولا مصدر ثانٍ.
+import { TAB_KEY } from '../review-queue.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { date, STATUS, trackOfPlacements } from '../leaders.js';
@@ -18,7 +19,6 @@ export const TABS = [
   ['profile', 'الملف'],
   ['log', 'السجل'],
 ];
-const TAB_KEY = 'mi_admin_pf_tab';
 
 // قبل الاعتماد: ما يعني المراجع هو القياس والقرار (حالات المشارك من labels.js)
 const BEFORE_APPROVAL = ['registered', 'profiled', 'assessing', 'pending_approval'];

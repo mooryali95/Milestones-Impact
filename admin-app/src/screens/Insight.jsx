@@ -4,6 +4,8 @@
 // قراءة فقط. الحساب كله في الخادم (insight.js): لا تعريف هنا لمرحلة ولا لحِمل ولا لنص حدث.
 // كل رقم في الجدول رابط إلى قائمة المشاركين بالفلتر نفسه، فالرقم وما وراءه مصدر واحد.
 // «التحليل العام» (Analytics.jsx) كان تحتها، وصار قسمًا مستقلًا في «الأثر» (تصور لوحة الإدارة، المرحلة 6)، فلا يُحسب هنا شيء منه.
+import { openFromList } from '../review-queue.js';
+import { PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { dateTime, L } from '../leaders.js';
 import ExportButton from '../ExportButton.jsx';
@@ -143,7 +145,7 @@ function Changes({ onPerson, cohorts = [] }) {
             <li key={c.id}>
               <time dateTime={c.at}>{dateTime(c.at)}</time>
               <span className="la-chip">{c.area_ar}</span>
-              <span className="ins-log-t">{c.known ? c.text : <code dir="ltr">{c.text}</code>}{c.participant_id && <> · <button className="link" onClick={() => onPerson(c.participant_id)}>{c.who || 'ملف المشارك'}</button></>}{c.detail && <small className="la-muted"> · {c.detail}</small>}</span>
+              <span className="ins-log-t">{c.known ? c.text : <code dir="ltr">{c.text}</code>}{c.participant_id && <> · <button className="link" onClick={() => { openFromList(c.participant_id, { ids: rows.map((x) => x.participant_id), label: PERSON_QUEUE_AR.changes }); onPerson(c.participant_id); }}>{c.who || 'ملف المشارك'}</button></>}{c.detail && <small className="la-muted"> · {c.detail}</small>}</span>
               <small className="la-muted" dir="auto">{c.by}</small>
             </li>
           ))}

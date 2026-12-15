@@ -61,7 +61,7 @@ function RowMove({ catalog, entity, id, name, reload, canWrite, keysRef }) {
     if (!ids) return null;
     const r = await L('admin.reorder', { entity, ids, program_id: catalog.program_id });
     if (!r.success) { toast(r.message); return null; }
-    saveQueue(ids, name);
+    saveQueue(ids, name, { scope: 'method' });
     keepSpot(typeof window === 'undefined' ? 0 : window.scrollY, id, SPOT_SCOPE);
     spotDir = dir;
     reload();

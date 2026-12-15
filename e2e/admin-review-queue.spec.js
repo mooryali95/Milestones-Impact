@@ -99,7 +99,7 @@ test('«اعتمد وانتقل للتالي» يعتمد ثم يفتح التا
 
 test('ملف مفتوح برابط مباشر بلا قائمة: لا شريط تنقل، والعودة كما كانت', async ({ page }) => {
   await setup(page);
-  await page.evaluate(() => { sessionStorage.removeItem('mi_admin_review_queue'); window.location.hash = '#/leaders/participants/p1'; });
+  await page.evaluate(() => { sessionStorage.removeItem('mi_admin_review_queue'); sessionStorage.removeItem('mi_admin_review_queue_person'); window.location.hash = '#/leaders/participants/p1'; });
   await heading(page, 'سارة الأحمد');
   await expect(nav(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: '→ كل المشاركين' })).toBeVisible();

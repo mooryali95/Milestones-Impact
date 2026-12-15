@@ -13,11 +13,13 @@ const MAX_SERVER = 5000; // طابور من الخادم (ids في admin.capston
 /** يحفظ ترتيب القائمة الظاهرة ووصفها عند فتح أحد صفوفها.
  * scope يفصل طابور شاشة عن أخرى (المشاركون بلا scope، والمبادرات 'capstones')، وctx سياق القائمة كما في الرابط (ctxParam)
  * فيُعرف أن الطابور المحفوظ لهذه القائمة نفسها لا لغيرها. stale: قرار اتُّخذ بعد حفظه فيُعاد جلبه قبل الاعتماد عليه */
-export function saveQueue(ids, label = '', { scope = '', ctx = null, stale = false } = {}) {
-  const list = [...new Set((ids || []).filter(Boolean))].slice(0, scope ? MAX_SERVER : MAX);
+export function saveQueue(ids, label = '', { scope = '', ctx = null, stale = false, back = null, opened = null } = {}) {
+  const list = [...new Set((ids || []).filter(Boolean))].slice(0, scope && scope !== PERSON ? MAX_SERVER : MAX);
   const q = { ids: list, label: String(label || '') };
   if (ctx != null) q.ctx = String(ctx);
   if (stale) q.stale = true;
+  if (back != null && safeBack(back)) q.back = String(back);
+  if (opened != null) q.opened = String(opened);
   try { sessionStorage.setItem(KEY + (scope ? `_${scope}` : ''), JSON.stringify(q)); } catch { /* التخزين محجوب: لا تنقل */ }
 }
 
@@ -28,8 +30,61 @@ export function readQueue(scope = '') {
     const out = { ids: q.ids.filter((x) => typeof x === 'string'), label: String(q.label || '') };
     if (typeof q.ctx === 'string') out.ctx = q.ctx;
     if (q.stale === true) out.stale = true;
+    if (typeof q.back === 'string' && safeBack(q.back)) out.back = q.back;
+    if (typeof q.opened === 'string') out.opened = q.opened;
     return out;
   } catch { return null; }
+}
+
+// ── طابور ملف المشارك الموحد (المرحلة 4 من ملف الرحلة الموحد): كل قائمة تفتح ملف مشارك تحفظ ترتيبها الظاهر بمدخل واحد
+// openFromList، مع رابط القائمة نفسها (back)، فيتنقل المدير بالسابق والتالي ويرجع إلى القائمة التي فتح منها لا إلى غيرها
+export const PERSON = 'person';
+/** الرجوع مسار داخل اللوحة وحده (‎#/…‎)، فلا يُحمل من التخزين رابط خارجي */
+export function safeBack(h) { return typeof h === 'string' && /^#\/[^\s]*$/.test(h) && h.length <= 2000; }
+const hereHash = () => { try { return globalThis.location?.hash || ''; } catch { return ''; } };
+
+/** يحفظ ترتيب القائمة الظاهرة قبل فتح ملف مشارك منها. tab (اختياري) تبويب الملف الذي يُفتح عليه */
+/** مفتاح تبويب الملف المحفوظ في الجلسة: مصدر واحد يستورده PersonShell (keepTab/keptTab) */
+export const TAB_KEY = 'mi_admin_pf_tab';
+/** حد نافذة الطابور حول الملف المفتوح، فلا يُقص موضعه إن كانت القائمة أطول من حد الملف (500) */
+const HALF = Math.floor(MAX / 2);
+export function windowAround(ids, id) {
+  const list = [...new Set((ids || []).filter(Boolean))];
+  if (list.length <= MAX) return list;
+  const i = Math.max(0, list.indexOf(id));
+  const start = Math.min(Math.max(0, i - HALF), list.length - MAX);
+  return list.slice(start, start + MAX);
+}
+/** يحفظ ترتيب القائمة الظاهرة قبل فتح ملف مشارك منها. tab (اختياري) تبويب الملف الذي يُفتح عليه، وبدونه يُنسى
+ * تبويب قائمة سابقة فلا يتسرب إليها. يحفظ موضع التمرير أيضًا بنطاق رابط القائمة، فيستعيده الرجوع إليها */
+export function openFromList(id, { ids = [], label = '', back = hereHash(), tab = null } = {}) {
+  const ok = safeBack(back);
+  saveQueue(windowAround(ids, id), label, { scope: PERSON, back: ok ? back : null, opened: id });
+  try { if (tab) sessionStorage.setItem(TAB_KEY, String(tab)); else sessionStorage.removeItem(TAB_KEY); } catch { /* محجوب */ }
+  if (ok) { try { keepSpot(globalThis.scrollY || 0, id, back); } catch { /* لا نافذة */ } }
+}
+/** التنقل بالسابق والتالي داخل الطابور: يُعلَّم الملف الجديد بأنه من الطابور نفسه */
+export function markPersonCursor(id) {
+  const q = readQueue(PERSON);
+  if (q && q.ids.includes(id)) saveQueue(q.ids, q.label, { scope: PERSON, back: q.back ?? null, opened: id });
+}
+/** الطابور صالح لهذا الملف فقط إن فُتح منه أو وصل إليه بالتنقل فيه؛ وإلا (بحث، رابط مباشر، زر الرجوع في المتصفح) لا طابور */
+export function personQueueFor(id) {
+  const q = readQueue(PERSON);
+  return q && q.opened === id ? q : null;
+}
+/** طابور الملف: المدخل الموحد، وإلا الطابور القديم بلا scope (لنسخة واحدة انتقالية) */
+export function readPersonQueue() {
+  let raw = null;
+  try { raw = sessionStorage.getItem(`${KEY}_${PERSON}`); } catch { /* محجوب */ }
+  if (raw != null) return readQueue(PERSON);
+  return readQueue('');
+}
+/** فتح ملف من خارج أي قائمة (رابط من شاشة بلا طابور): يُنسى الطابور السابق إلا إن حُفظ لهذا الفتح نفسه، فلا يظهر تنقل لقائمة قديمة */
+export function claimPersonQueue(id) {
+  const q = readPersonQueue();
+  if (q && q.opened === id) return;
+  try { sessionStorage.setItem(`${KEY}_${PERSON}`, JSON.stringify({ ids: [], label: '' })); } catch { /* محجوب */ }
 }
 
 /** يعلّم الطابور المحفوظ قديمًا بعد قرار، فتعيد الصفحة التالية جلبه من الخادم */
