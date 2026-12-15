@@ -16,6 +16,7 @@ import { ContinuousCard, MILESTONE_CHIP, milestoneDueAr, ParticipantMilestones, 
 import { FinalEvalCard } from './FinalEval.jsx';
 import { InitiativePolicyCard } from './InitiativePolicy.jsx';
 import JourneyLedger from './JourneyLedger.jsx';
+import JourneyControls from './JourneyControls.jsx';
 import { JOURNEY_WHO_AR, STAGE_STATUS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { itemStateKey, itemWhoLine, stageWhoLine } from '../../../supabase/functions/leaders-api/journey-who.js';
 import { stageCount, stageStateAr, stageStateOf } from '../../../supabase/functions/leaders-api/stage-state.js';
@@ -309,6 +310,7 @@ export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, 
         </section>
       )}
 
+      {canWrite && p?.id && <JourneyControls pid={p.id} onDone={onDone} />}
       {general.length > 0 && <ParticipantMilestones p={p} list={general} title="معالم عامة" summary={null} canWrite={canWrite} onDone={onDone} />}
       <JourneyLedger list={r.journey_ledger} participantId={p.id} onTab={onTab} />
       <ContinuousCard c={r.continuous} />

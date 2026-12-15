@@ -2255,3 +2255,12 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .jl-ic { flex: none; min-width: var(--rd-s5); text-align: center; }
 .jl-t { display: flex; flex-direction: column; gap: var(--rd-s1); flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .jl-note { white-space: pre-wrap; }
+
+/* تحكم الإدارة من تبويب الرحلة (المرحلة 6): صفوف تلتف على الهاتف بلا تمرير أفقي، بالرموز القائمة لا مقاسات حرفية */
+.jc h4 { margin: var(--fs-sm) 0 calc(var(--fs-sm) * .4); font-size: var(--fs-sm); }
+.jc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(var(--fs-sm) * .5); }
+.jc-list > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--fs-sm) * .4); padding: calc(var(--fs-sm) * .6) var(--fs-sm); background: var(--sand-paper); border-radius: var(--r-sm); min-inline-size: 0; }
+.jc-list > li > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.jc-form { display: grid; gap: calc(var(--fs-sm) * .4); inline-size: 100%; min-inline-size: 0; }
+.jc-form select, .jc-form textarea, .jc-form input { inline-size: 100%; max-inline-size: 100%; box-sizing: border-box; }
+.jc-form label { display: grid; gap: calc(var(--fs-sm) * .3); }
