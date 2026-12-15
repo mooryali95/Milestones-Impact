@@ -88,6 +88,9 @@
   .ap-actions { margin-inline-start: 0; }
 }
 
+/* ترويسة الطباعة وتذييلها: لا تظهر على الشاشة */
+.ap-print-head, .ap-print-foot { display: none; }
+
 /* الطباعة من اللوحة: هي وحدها، وكل الأقسام والخيارات مفتوحة، بلا مرشحات */
 @media print {
   body:has(.ap-ov) > *:not(.ap-ov) { display: none !important; }
@@ -99,7 +102,17 @@
   .ap-opts li.plain { display: grid !important; }
   .ap-sec { break-inside: auto; }
   .ap-item { break-inside: avoid; }
+  .ap-print-head { display: block; border-bottom: 1px solid #b8860b; padding-bottom: 6px; margin-bottom: 10px; }
+  .ap-print-head h1 { font-size: 1.2rem; margin: 2px 0; }
+  .ap-print-head p { margin: 2px 0; font-size: .8rem; }
+  .ap-print-filter { font-weight: bold; }
+  .ap-print-foot { display: block; font-size: .75rem; text-align: center; margin-top: 12px; }
+  .ap-pick select { display: none !important; }
+  .ap-pick::after { content: attr(data-name); font-weight: bold; }
+  .ap-sec-head > span[aria-hidden] { display: none; }
+  .ap-sec-head { background: none; border: 0; padding: 0; color: inherit; }
 }
+@page { size: A4; margin: 15mm; }
 
 /* مؤشر الجهد: تنبيه استشاري فوق ملخص الأقسام حين يُراجع أو ينخفض */
 .ap-effort { margin: 8px 0 0; font-size: .85rem; padding: 8px 10px; border-radius: 6px; border-inline-start: 3px solid var(--st-warn-text, #8a5200); background: rgba(178,107,0,.08); }

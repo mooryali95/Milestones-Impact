@@ -11,8 +11,9 @@ export const STUCK_MIN_DAYS = 14;
 // «بلا دولة» و«بلا جهة عمل» مصدر واحد هنا، وroster-facets.js يقرؤهما منه
 export const NO_COUNTRY_AR = 'بلا دولة';
 export const NO_EMPLOYER_AR = 'بلا جهة عمل';
-export const NO_STAGE_AR = 'لم تبدأ بعد';
-export const RISK_AR = { ok: 'في موعده', late: 'متأخر', stuck: 'عالق' };
+// تسميات الحالة وعناوين CSV من labels.js (المصدر الواحد)، وتُعاد من هنا لمن يقرؤها
+import { NO_STAGE_AR, RISK_AR, ROSTER_CSV_HEAD_AR as CSV_HEAD_AR, trackFallbackAr } from './labels.js';
+export { NO_STAGE_AR, RISK_AR, CSV_HEAD_AR };
 export const COLUMN_BY_AR = { country: 'الدول', employer: 'جهات العمل' };
 
 export function riskOf(x) {
@@ -81,10 +82,9 @@ export function cellPeople(items = [], by = 'country', row = null, col = null) {
 const safe = (v) => { const s = String(v ?? ''); return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s; };
 const day = (iso) => (iso ? String(iso).slice(0, 10) : '');
 
-export const CSV_HEAD_AR = ['الاسم', 'الدفعة', 'المرحلة', 'الإنجاز ٪', 'الحالة', 'أيام التأخر', 'الدولة', 'جهة العمل', 'المسمى الوظيفي', 'المسار', 'آخر نشاط'];
 
 /** صفوف التصدير بعناوين عربية (المعدودون وحدهم؛ countedIn يُطبَّق هنا أيضًا فلا يتسرب حساب اختبار من مستدعٍ) */
 export function rosterCsvRows(items = []) {
   return countedIn(items).map((x) => [x.name, x.cohort || '', x.stage || NO_STAGE_AR, x.progress ?? '', RISK_AR[riskOf(x)], Number(x.stuck_days) || 0,
-    x.country ? countryName(x.country) : '', x.employer || '', x.title || '', x.level || '', day(x.last_activity_at)].map(safe));
+    x.country ? countryName(x.country) : '', x.employer || '', x.title || '', x.level_ar || trackFallbackAr(x.level), day(x.last_activity_at)].map(safe));
 }

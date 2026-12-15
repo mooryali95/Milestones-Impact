@@ -57,7 +57,7 @@ import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { filterRoster, GROUP_BY_AR, groupRoster, rosterFacets } from '../roster-facets.js';
 import CohortMap from './CohortMap.jsx';
 import ParticipantsDownload from '../ParticipantsDownload.jsx';
-import { cohortAr, daysObjAr, latePeopleAr, participantsAr, XP_CARD_LINK_AR, XP_COUNTS_AR, XP_DEFS_AR, XP_RETURNED_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { cohortAr, daysObjAr, DOC_EXPORT_FAILED_AR, EXPERT_HOURS_AR, latePeopleAr, participantsAr, XP_CARD_LINK_AR, XP_COUNTS_AR, XP_DEFS_AR, XP_RETURNED_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { COUNT_KINDS } from '../../../supabase/functions/leaders-api/expert-counts.js';
 import PrevNote from './PrevNote.jsx';
 import { hasBulk, roleBadgeAr, showReviews, teamCapNote, teamCounts } from '../xp-team.js';
@@ -1630,21 +1630,25 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   };
   const certificate = async () => {
     const win = window.open('', '_blank');
-    const { writeDocument, section, kpis, table } = await import('../../../src/lib/brand/doc.js');
-    // المنعقدة: الفردية بمشاركها، والجماعية سطر واحد بعدد من حضرها (ساعاتها محسوبة مرة واحدة في d.stats.hours)
-    const done = [...d.sessions.filter((s) => s.status === 'attended'),
-      ...(d.groups || []).filter((g) => g.attended > 0).map((g) => ({ starts_at: g.starts_at, ends_at: g.ends_at, participant: `جلسة جماعية: ${countAr(g.attended, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')}` }))]
-      .sort((x, y) => Date.parse(y.starts_at) - Date.parse(x.starts_at));
-    const body = section('Service record', 'سجل الخدمة', kpis([
-      { value: d.stats.hours, label: 'ساعة خبرة مقدّمة' }, { value: d.stats.participants, label: 'قائد خدمه' }, { value: d.stats.attended, label: 'جلسة منعقدة' },
-    ])) + section('Sessions', 'الجلسات المنعقدة', table(
-      [{ label: 'التاريخ', width: '30%' }, { label: 'المشارك' }, { label: 'المدة', width: '18%' }],
-      done.map((s) => [fmt(s.starts_at), s.participant || '·', `${Math.round((Date.parse(s.ends_at) - Date.parse(s.starts_at)) / 6e4)} دقيقة`]),
-      'لا جلسات منعقدة بعد'));
-    const { reportFileName } = await import('../../../src/lib/brand/reports.js');
-    if (!writeDocument(win, { kind: 'EXP', kindLabel: 'Expert Hours', eyebrow: 'Milestone Impact · Expert Network', title: `شهادة ساعات خبرة: ${e.full_name}`, pdfName: reportFileName('شهادة-ساعات-خبرة', e.full_name),
-      subtitle: 'برنامج القادة', rows: [['الخبير', e.full_name], ['الساعات', String(d.stats.hours)], ['حتى تاريخ', fmt(new Date())]],
-      closing: 'تُحسب من الجلسات المنعقدة المسجلة في المنصة حتى تاريخ الإصدار.' }, body)) say(POPUP_BLOCKED, true);
+    if (!win) return say(POPUP_BLOCKED, true);
+    try {
+      const [{ writeDocument, section, kpis, table }, { reportFileName }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/reports.js')]);
+      // الحد الأدنى: الشهادة يشاركها الخبير خارج المنصة، فلا أسماء للقادة فيها؛ نوع الجلسة وحده (فردية أو جماعية بعددها)
+      const done = [...d.sessions.filter((s) => s.status === 'attended').map((s) => ({ ...s, kind: EXPERT_HOURS_AR.individual })),
+        ...(d.groups || []).filter((g) => g.attended > 0).map((g) => ({ starts_at: g.starts_at, ends_at: g.ends_at, kind: `${EXPERT_HOURS_AR.group}: ${countAr(g.attended, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')}` }))]
+        .sort((x, y) => Date.parse(y.starts_at) - Date.parse(x.starts_at));
+      const body = section('Service record', 'سجل الخدمة', kpis([
+        { value: d.stats.hours, label: 'ساعة خبرة مقدّمة' }, { value: d.stats.participants, label: 'قائد خدمه' }, { value: d.stats.attended, label: 'جلسة منعقدة' },
+      ])) + section('Sessions', 'الجلسات المنعقدة', table(
+        [{ label: 'التاريخ', width: '30%' }, { label: 'نوع الجلسة' }, { label: 'المدة', width: '18%' }],
+        done.map((s) => [fmt(s.starts_at), s.kind, `${Math.round((Date.parse(s.ends_at) - Date.parse(s.starts_at)) / 6e4)} دقيقة`]),
+        'لا جلسات منعقدة بعد'));
+      if (!writeDocument(win, { kind: 'EXP', kindLabel: EXPERT_HOURS_AR.kind, refLabel: EXPERT_HOURS_AR.ref, pageAr: true, selfFonts: true,
+        eyebrow: 'Milestone Impact · Expert Network', title: `${EXPERT_HOURS_AR.kind}: ${e.full_name}`, pdfName: reportFileName(EXPERT_HOURS_AR.file, e.full_name),
+        subtitle: 'برنامج القادة', rows: [['الخبير', e.full_name], ['الساعات', String(d.stats.hours)], ['حتى تاريخ', fmt(new Date())]],
+        confidential: EXPERT_HOURS_AR.confidential,
+        closing: 'تُحسب من الجلسات المنعقدة المسجلة في المنصة حتى تاريخ الإصدار.' }, body)) { win.close(); say(POPUP_BLOCKED, true); }
+    } catch { win.close(); say(DOC_EXPORT_FAILED_AR, true); }
   };
 
   // مربعات «يومك» والرأس وشرائح الصندوق من عدّ واحد (inboxTally): القرارات من إجماليات «راجع»، وطلبات التعديل وتقييم المعيار من

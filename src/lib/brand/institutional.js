@@ -13,7 +13,7 @@ import { bareLockup, contrastRatio, controlStrip, C, esc, lockup, isRaw, kpis, r
 // تاريخ ISO لشريط الضبط (YYYY-MM-DD)، وفارغ لتاريخ غير صالح فلا يُكتب في الشريط
 import { cleanDoc, docFingerprint, fingerprint, institutionalGate } from '../../../supabase/functions/leaders-api/doc-quality.js';
 import { benefitsOf, charterData, durationAr, launchPlan } from '../../../supabase/functions/leaders-api/business-case.js';
-import { BUDGET_PLAIN_AR, BUDGET_TOTAL_AR, DOC_DOORS_AR, budgetTotalPctAr, decisionDeadlineAr, decisionSentenceAr, DOC_DECISION_AR, fromToAr, CONFIDENTIAL_AR, DOC_APPROVED_AR, DOC_LIVE_AR, DOC_RIGHTS_AR, DOC_SIGN_AR, DOC_VERIFY_AR, DOC_QR_EXPORT_AR, DOC_SEND_STAMP_AR, DOC_SEND_SUB_AR, DOC_SEND_WATERMARK_AR, docStatusLineAr, DOC_TEXT, docBlockedAr, docClosingApprovedAr, docClosingLiveAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { BUDGET_PLAIN_AR, BUDGET_TOTAL_AR, DOC_DOORS_AR, budgetTotalPctAr, decisionDeadlineAr, decisionSentenceAr, DOC_DECISION_AR, fromToAr, CONFIDENTIAL_AR, DOC_APPROVED_AR, DOC_LIVE_AR, DOC_RIGHTS_AR, DOC_SIGN_AR, DOC_VERIFY_AR, DOC_QR_EXPORT_AR, DOC_SEND_STAMP_AR, DOC_SEND_SUB_AR, DOC_SEND_WATERMARK_AR, docStatusLineAr, DOC_TEXT, DOC_PREP_AR, docBlockedAr, docClosingApprovedAr, docClosingLiveAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { formOfDoc } from '../../../supabase/functions/leaders-api/doc-form.js';
 import { FORMS } from '../../../supabase/functions/leaders-api/document-forms.js';
 import { termsAt, trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
@@ -25,7 +25,8 @@ import { caseQuestions, doorQuestion } from './decision-questions.js';
 import { DOC_OMITTABLE } from '../../../supabase/functions/leaders-api/export-plan.js';
 
 const TZ = 'Asia/Riyadh';
-export const isoDay = (d) => { const t = new Date(d); return Number.isNaN(t.getTime()) ? '' : new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t); };
+import { isoDay } from './doc.js';
+export { isoDay };
 const fmt = (d) => (d ? new Date(d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { timeZone: TZ, year: 'numeric', month: 'long', day: 'numeric' }) : null);
 const fmtAt = (d) => (d ? new Date(d).toLocaleString('ar-SA-u-ca-gregory-nu-latn', { timeZone: TZ, year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null);
 const money = (n) => `${Math.round(n).toLocaleString('en-US')} ريال`;
@@ -610,7 +611,7 @@ function institutionalBody(input, options, opt, send) {
       id: send ? `${m.ref || 'MI-CP'}` : `${m.ref || 'MI-CP'}-V${m.version || 1}`, kind: 'CP', kindLabel: form.en,
       // التذييل: الرقم المرجعي والبصمة المجمّدة في كل صفحة بلا رمز (المرحلة 32)
       footer: footerLine(send ? `${m.ref || 'MI-CP'}` : `${m.ref || 'MI-CP'}-V${m.version || 1}`, mark?.fingerprint), pageAr: true, selfFonts: true,
-      pdfName: pdfFileName({ ...m, initiative: m.initiative }, 'institutional', new Date(), { send }).replace(/^وثيقة-المبادرة/, form.name.replace(/\s+/g, '-')),
+      pdfName: pdfFileName({ ...m, initiative: m.initiative }, 'institutional', approved && m.approved_at ? new Date(m.approved_at) : new Date(m.generated_at || Date.now()), { send }).replace(/^وثيقة-المبادرة/, form.name.replace(/\s+/g, '-')),
       brand,
       eyebrow: brand.program || 'برنامج القادة', title, subtitle,
       // المرحلة 25: صف رسمي واحد (الجهة، الراعي، القائد)، والرمز والإصدار والتاريخ والحالة في شريط الضبط اللاتيني، والحالة في الختم
@@ -723,10 +724,13 @@ export const missingMessage = (missing, name = 'الوثيقة المؤسسية'
 export function pendingReport(doc) {
   const m = doc?.meta || {};
   const form = formOfDoc(doc);
+  const at = m.generated_at || new Date();
   return {
-    meta: { id: `${m.ref || 'MI-CP'}`, kind: 'CP', kindLabel: form.en, pageAr: true, selfFonts: true,
+    // الغلاف بالعربية (refLabel وkindLabel)، وبلا سطر رقم حين لا رقم للوثيقة؛ واسم الملف يقول إنها «قيد الإعداد» بتاريخ الرياض
+    meta: { id: m.ref || '', noRef: !m.ref, footer: m.ref || form.name, kind: 'CP', kindLabel: form.name, refLabel: DOC_TEXT.send.docNo, pageAr: true, selfFonts: true,
       brand: identityOf(m).brand,
-      eyebrow: identityOf(m).brand.program || 'برنامج القادة', title: m.initiative || form.name, rows: [['قائد المبادرة', m.participant?.name]].filter(([, v]) => v),
+      pdfName: [form.name, m.initiative, DOC_PREP_AR.tag, isoDay(at)].filter(Boolean).join(' - '),
+      eyebrow: identityOf(m).brand.program || 'برنامج القادة', title: m.initiative || form.name, rows: [['قائد المبادرة', m.participant?.name], [DOC_PREP_AR.date, fmt(at)]].filter(([, v]) => v),
       confidential: CONFIDENTIAL_AR, rights: DOC_RIGHTS_AR, closing: `تصدر ${form.name} حين يكتمل إعدادها.` },
     body: STYLE + section('In preparation', 'الوثيقة قيد الإعداد', `<p class="cp-p">يعمل قائد المبادرة على استكمال ${esc(form.name)} مع مستشاره. ستجدها هنا كاملة حين يكتمل إعدادها.</p>`),
   };
