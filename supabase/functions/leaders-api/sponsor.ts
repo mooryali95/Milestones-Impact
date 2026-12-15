@@ -8,7 +8,8 @@ import { SITES } from '../_shared/sites.js';
 import { audit, CONFIG, db, Fail, must, mailLater, sendMail } from './core.ts';
 import { requireWrite } from './admin.ts';
 import { ownerNoticeLater } from './notify.ts';
-import { coveredElsewhere, type ExceptionKind, holdsSeat, needsSeat, pinSponsorFor, type PinResult, seatAlerts, seatsUsed, seatsUsedByOrg, settings, tookSeat } from './entitlements.ts';
+import { localDay } from './org-sponsor.js';
+import { closeSeatRequests, coveredElsewhere, type ExceptionKind, holdsSeat, needsSeat, pinSponsorFor, type PinResult, seatAlerts, seatsUsed, seatsUsedByOrg, settings, tookSeat } from './entitlements.ts';
 import { inProgram, isEmail, normalizeEmail } from './logic.js';
 import { suggestOrgs } from './sponsor-match.js';
 import { firstName } from './hall.js';
@@ -95,7 +96,7 @@ export async function cancel(p: any) {
 // ── الإدارة ──
 // سبب انتظار طلب المقعد أو العقد كما يحكمه القبول (adminDecide): قبل بدء العقد، أو بعد نهايته، أو مقاعده ممتلئة. به تعرض
 // الإدارة القبول الاستثنائي وسببه المطلوب. null: داخل المدة وفي العقد متسع، فالقبول معتاد
-export function exceptionFor(kind: string | null | undefined, o: { seats?: number | null; contract_starts?: string | null; contract_ends?: string | null } | null | undefined, used: number, today = new Date().toISOString().slice(0, 10)) {
+export function exceptionFor(kind: string | null | undefined, o: { seats?: number | null; contract_starts?: string | null; contract_ends?: string | null } | null | undefined, used: number, today = localDay() as string) {
   if (!o || (kind !== 'seats' && kind !== 'contract')) return null;
   if (o.contract_starts && today < o.contract_starts) return 'before';
   if (o.contract_ends && today > o.contract_ends) return 'after';
@@ -149,8 +150,8 @@ export async function adminDecide(a: Admin, b: Body) {
     try {
     const contractMsg = 'مدة العقد لا تشمل اليوم. عدّل تاريخي العقد في ملف الجهة ثم اعتمد';
     // طلب مقعد أو عقد خارج مدة العقد أو فوق مقاعده: القبول استثناء صريح لهذا المشارك وحده بسبب مكتوب، وتواريخ العقد كما هي
-    // (اعتماد المالك). ومدة العقد بتاريخ القاعدة نفسه (current_date بتوقيت UTC)
-    const today = new Date().toISOString().slice(0, 10);
+    // (اعتماد المالك). ومدة العقد بيوم المنصة (الرياض، localDay) كما يُدخل المالك تاريخيه ويعرضها سجل الرعاية
+    const today = localDay() as string;
     const term: ExceptionKind | null = org.contract_starts && today < org.contract_starts ? 'before' : org.contract_ends && today > org.contract_ends ? 'after' : null;
     const held = r.kind === 'seats' || r.kind === 'contract';
     let exKind: ExceptionKind | null = held ? term : null;
@@ -224,6 +225,8 @@ export async function adminDecide(a: Admin, b: Body) {
     if (added) await audit('admin', a.email, 'sponsor.seat-added', 'organizations', org.id, { seats: cap }, { seats: (cap as number) + 1, participant: p.id, reason: why.slice(0, 300) });
     // قرار صريح في سجله (ORG_DECISIONS): بعده لا يقف التثبيت الآلي عند سحب أو رفض قبله في هذه الجهة
     await audit('admin', a.email, 'sponsor.approve', 'participants', p.id, null, { org: org.id, typed: r.typed_name, ...(why ? { reason: why.slice(0, 300) } : {}), ...(viaException ? { exception: exKind } : {}) });
+    // طلبات مقعد أخرى معلقة له في الجهة نفسها حُسمت بهذا القبول
+    await closeSeatRequests(p.id, org.id, viaException ? 'exception' : 'granted');
     } catch (e) {
       if (!claimed) throw e;
       const { error: back } = await db.from('sponsor_requests').update({ status: 'pending', organization_id: r.organization_id, decided_by: null, decided_at: null }).eq('id', r.id).eq('status', 'approved').eq('decided_at', now);

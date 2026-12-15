@@ -29,13 +29,31 @@ export async function loadSponsorRows(ids: string[] | null, orgIds: string[] | n
       return (orgIds ? q.in('organization_id', orgIds) : q.not('organization_id', 'is', null)).order('id').range(f, t);
     }),
   ]);
-  return { ents: ents as any[], reqs: [...(byMember as any[]), ...(byOrg as any[])] };
+  return { ents: ents as any[], reqs: [...(byMember as any[]), ...(byOrg as any[])], cohortSeat: await readCohortSeats(orgIds) };
+}
+
+// من يشغل مقعدًا بإلحاقه في دفعة للجهة (شق الإلحاق من org_seat_holders: دفعة للجهة غير افتراضية ولا مغلقة، وإلحاق غير منسحب)،
+// مفتاحه «جهة|مشارك». للوسم وحده لا للعدّ (العدّ من seatsUsed)، فتعذّر قراءته لا يوقف السجل
+async function readCohortSeats(orgIds: string[] | null) {
+  const out = new Set<string>();
+  try {
+    if (orgIds && !orgIds.length) return out;
+    const cohorts = await all((f, t) => {
+      const q = db.from('cohorts').select('id, organization_id').eq('is_default', false).neq('status', 'closed');
+      return (orgIds ? q.in('organization_id', orgIds) : q.not('organization_id', 'is', null)).order('id').range(f, t);
+    });
+    const orgOf = new Map(cohorts.filter((c: any) => c.organization_id).map((c: any) => [c.id, c.organization_id]));
+    if (!orgOf.size) return out;
+    const rows = await allFor([...orgOf.keys()], () => db.from('enrollments').select('participant_id, cohort_id').neq('status', 'withdrawn').order('id'), 'cohort_id');
+    for (const r of rows as any[]) out.add(`${orgOf.get(r.cohort_id)}|${r.participant_id}`);
+  } catch (e) { console.error('org sponsor: cohort seats', (e as Error)?.message); }
+  return out;
 }
 
 type Member = { id: string; organization_id?: string | null; full_name?: string; created_at?: string; status?: string };
 
 /** سجل رعاية لكل جهة من قراءة واحدة: members مشاركو الجهات المرئيون، seats من seatsUsedByOrg، approvals بانتظار اعتماد المسار */
-export function breakdownsFor(orgs: any[], members: Member[], data: { ents: any[]; reqs: any[] }, seats: Record<string, number> | null, approvals: Record<string, number> = {}) {
+export function breakdownsFor(orgs: any[], members: Member[], data: { ents: any[]; reqs: any[]; cohortSeat?: Set<string> }, seats: Record<string, number> | null, approvals: Record<string, number> = {}) {
   const byOrg = new Map<string, Member[]>();
   for (const m of members) if (m.organization_id) (byOrg.get(m.organization_id) || byOrg.set(m.organization_id, []).get(m.organization_id)!).push(m);
   // فهرسة مرة واحدة: الإعفاءات والطلبات بالمشارك، والطلبات المرتبطة بالجهة بمعرّفها، فلا تُمسح المصفوفات لكل جهة
@@ -56,6 +74,7 @@ export function breakdownsFor(orgs: any[], members: Member[], data: { ents: any[
     out[o.id] = orgSponsorBreakdown({
       org: o, members: mine, ents, reqs: [...reqs],
       seatsUsed: seats ? (seats[o.id] || 0) : null, pendingApprovals: approvals[o.id] || 0,
+      cohortSeat: data.cohortSeat ? new Set(mine.filter((m) => data.cohortSeat!.has(`${o.id}|${m.id}`)).map((m) => m.id)) : null,
     });
   }
   return out;

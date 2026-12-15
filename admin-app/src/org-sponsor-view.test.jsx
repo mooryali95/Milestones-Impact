@@ -95,17 +95,36 @@ describe('طلبات الرعاية بالجهة', () => {
 describe('طلبات الرعاية المعلقة مقابل فئة السجل', () => {
   const org = { id: 'o1', seats: 2, contract_starts: '2026-01-01', contract_ends: '2026-11-30' };
   const both = (pid) => ['assessment', 'program'].map((item) => ({ participant_id: pid, item, source: 'sponsor', organization_id: 'o1', revoked_at: null, created_at: '2026-02-01T10:00:00Z' }));
-  const reqs = ['a', 'b', 'x'].map((p) => ({ participant_id: p, organization_id: 'o1', status: 'pending', created_at: '2026-12-01' }));
+  const reqs = ['a', 'b', 'x'].map((p) => ({ participant_id: p, organization_id: 'o1', status: 'pending', kind: 'seats', created_at: '2026-12-01' }));
   const { summary } = orgSponsorBreakdown({ org, members: [{ id: 'a' }, { id: 'b' }], ents: both('a'), reqs, seatsUsed: 1, today: '2026-12-09' });
   const o = { id: 'o1', sponsor: summary };
+  // a له مقعد حي من الجهة: طلبه المعلق قديم حسمه المقعد فلا يُعد
   it('الشارة والتنبيه يسميان الطلبات ويفصلان غير المرتبطين، والسطر يعد الفئة', () => {
-    expect(pendingReqText(summary.pending)).toBe('طلبات رعاية معلّقة: 3 (منها 1 غير مرتبط بالجهة)');
-    expect(waitingOf(o).text).toContain('طلبات رعاية معلّقة: 3 (منها 1 غير مرتبط بالجهة) · انتهى العقد');
-    expect(orgAlert(summary).text).toContain('طلبات رعاية معلّقة: 3 (منها 1 غير مرتبط بالجهة)');
+    expect(pendingReqText(summary.pending)).toBe('طلبات رعاية معلّقة: 2 (منها 1 غير مرتبط بالجهة)');
+    expect(waitingOf(o).text).toContain('طلبات رعاية معلّقة: 2 (منها 1 غير مرتبط بالجهة) · انتهى العقد');
+    expect(orgAlert(summary).text).toContain('طلبات رعاية معلّقة: 2 (منها 1 غير مرتبط بالجهة)');
     expect(registerParts(o).parts.find((p) => p.key === 'pending').n).toBe(1);
   });
   it('جهة غير نشطة في فلتر الطلبات تظهر باسمها', () => {
     expect(inactiveOrgName([{ organization_id: 'o9', participants: { organization_name: 'سفراء' } }], 'o9')).toBe('سفراء (غير نشطة)');
     expect(inactiveOrgName([], 'o9')).toBe('جهة غير نشطة (غير نشطة)');
+  });
+});
+
+describe('مقاعد الجهة حين انتهى العقد، والمقعد بالإلحاق ورعايته معلقة', () => {
+  const ended = { contract: { state: 'ended', ends: '2026-11-30' }, pending: { sponsorship: 3 }, pending_holding_seat: 1 };
+  it('العقد منتهٍ ومقاعد باقية: لا تُمنح إلا بتمديد أو استثناء، و«لا مقاعد متاحة» حين امتلأت وحدها', async () => {
+    const { closedSeatsText } = await import('./org-sponsor-view.js');
+    expect(closedSeatsText({ seats: 50, seats_used: 46, sponsor: ended })).toBe('4 مقاعد لا تُمنح إلا بتمديد العقد أو استثناء');
+    expect(closedSeatsText({ seats: 50, seats_used: 50, sponsor: ended })).toBe('لا مقاعد متاحة');
+    expect(closedSeatsText({ seats: 50, seats_used: 10, sponsor: { contract: { state: 'in_term' } } })).toBe('');
+  });
+  it('التلميح وزر الحسم وحالة الصف', async () => {
+    const { decideRequestsLink, rowStatusAr, seatsHint } = await import('./org-sponsor-view.js');
+    expect(seatsHint(ended)).toContain('بانتظار القرار');
+    expect(decideRequestsLink({ id: 'o1', sponsor: ended })).toEqual({ label: 'احسم طلبات الرعاية (3)', href: '#/leaders/payments?tab=requests&org=o1' });
+    expect(decideRequestsLink({ id: 'o1', sponsor: { pending: { sponsorship: 0 } } })).toBe(null);
+    expect(rowStatusAr({ category: 'pending', holds_seat: true })).toContain('يشغل مقعدًا بإلحاقه في دفعة الجهة');
+    expect(rowStatusAr({ category: 'pending' })).toContain('بانتظار قرار الرعاية');
   });
 });

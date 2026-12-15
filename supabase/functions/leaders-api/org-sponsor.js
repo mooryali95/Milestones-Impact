@@ -60,9 +60,10 @@ const latest = (rows, k = 'created_at') => [...rows].sort((a, b) => String(b[k] 
  * members: مشاركوها المرئيون { id, full_name?, created_at?, status? }
  * ents: إعفاءات هؤلاء (كل المصادر، حية ومسحوبة) { participant_id, item, source, organization_id, revoked_at, created_at, exception_kind?, exception_reason?, exception_by?, granted_by? }
  * reqs: طلبات الرعاية لهؤلاء أو بهذه الجهة { participant_id, organization_id, status, kind, decided_by, decided_at, reason, created_at }
- * @param {{ org: any, members?: any[], ents?: any[], reqs?: any[], seatsUsed?: number | null, pendingApprovals?: number, today?: string }} p
+ * cohortSeat: معرّفات من يشغل مقعدًا بإلحاقه في دفعة للجهة (org_seat_holders في القاعدة)، فيُوسم صفه المعلق بأنه يشغل مقعدًا
+ * @param {{ org: any, members?: any[], ents?: any[], reqs?: any[], seatsUsed?: number | null, pendingApprovals?: number, today?: string, cohortSeat?: Set<string> | null }} p
  */
-export function orgSponsorBreakdown({ org, members = [], ents = [], reqs = [], seatsUsed = null, pendingApprovals = 0, today = localDay() }) {
+export function orgSponsorBreakdown({ org, members = [], ents = [], reqs = [], seatsUsed = null, pendingApprovals = 0, today = localDay(), cohortSeat = null }) {
   const ids = new Set(members.map((m) => m.id));
   /** @type {Map<string, any[]>} */
   const entsBy = new Map();
@@ -89,7 +90,8 @@ export function orgSponsorBreakdown({ org, members = [], ents = [], reqs = [], s
         decided_at: decided?.decided_at || first.created_at || null };
     }
     const pend = latest(myReqs.filter((r) => r.status === 'pending'));
-    if (pend) return { ...base, category: 'pending', reason: pend.reason || null, decided_at: null };
+    // المُلحق بدفعة الجهة ورعايته معلقة يبقى في مقعده (الإلحاق لا يعني قبول الرعاية)، ويُوسم فلا يُقرأ المقعد مقبولًا
+    if (pend) return { ...base, category: 'pending', reason: pend.reason || null, decided_at: null, holds_seat: !!cohortSeat?.has(m.id) };
     if (ITEMS.every((i) => live.some((e) => e.item === i))) {
       const src = latest(live);
       return { ...base, category: 'covered', approved_by: src?.granted_by || null, decided_at: src?.created_at || null };
@@ -108,7 +110,11 @@ export function orgSponsorBreakdown({ org, members = [], ents = [], reqs = [], s
   const ex = { after: exN('after'), before: exN('before'), over_seats: exN('over_seats') };
   // الطلبات المعلقة للجهة: أعضاؤها، ومن طلب مقعدها أو عقدها ولم يُربط بعد، مشاركون مميزون
   // members: أعضاء الجهة ذوو طلب معلق (ومنهم من له مقعد أو غطاء فلا يقعون في فئة pending)، unlinked: غير المرتبطين بها
-  const pendingIds = new Set(reqs.filter((r) => r.status === 'pending' && (ids.has(r.participant_id) || r.organization_id === org.id)).map((r) => r.participant_id));
+  // ومن له إعفاء راعٍ حي من الجهة (صفه inside أو exception) فطلب المقعد أو العقد المعلق منه لهذه الجهة قديم حسمه المقعد، فلا يُعد في «ينتظرك».
+  // يُستثنى ما يغلقه closeSeatRequests وحده (الجهة نفسها، seats/contract)، فيبقى غيره معدودًا كما يظهر في طلبات الدفع
+  const seated = new Set(rows.filter((r) => r.category === 'inside' || r.category === 'exception').map((r) => r.id));
+  const settled = (r) => r.organization_id === org.id && (r.kind === 'seats' || r.kind === 'contract') && seated.has(r.participant_id);
+  const pendingIds = new Set(reqs.filter((r) => r.status === 'pending' && !settled(r) && (ids.has(r.participant_id) || r.organization_id === org.id)).map((r) => r.participant_id));
   const pendingMembers = [...pendingIds].filter((id) => ids.has(id)).length;
   const c = contractState(org, today);
   const summary = {
@@ -117,6 +123,7 @@ export function orgSponsorBreakdown({ org, members = [], ents = [], reqs = [], s
     seat_exception: { ...ex, total: n('exception') },
     derived: rows.filter((r) => r.derived).length,
     pending_sponsorship: n('pending'),
+    pending_holding_seat: rows.filter((r) => r.category === 'pending' && r.holds_seat).length,
     covered_elsewhere: n('covered'),
     rejected_or_revoked: n('rejected'),
     other: n('other'),
