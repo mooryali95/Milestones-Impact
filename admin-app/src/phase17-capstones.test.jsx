@@ -65,7 +65,7 @@ describe('جدول المبادرات', () => {
     reply['admin.capstones'] = { success: true, capstones: [SUBMITTED, ...DRAFTS] };
     const onOpen = vi.fn();
     await mount(<Capstones canWrite onOpen={onOpen} onPerson={() => {}} />);
-    expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'النوع', 'الحالة', 'جاهزية التقديم', 'المعيار', 'سُلّمت', 'الوثيقة']);
+    expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'النوع', 'الحالة', 'جاهزية التقديم', 'الدرجة', 'سُلّمت', 'الوثيقة']);
     const tr = host.querySelector('tr[data-row="p3"]');
     expect(tr.className).toContain('la-click');
     expect(tr.getAttribute('tabindex')).toBe('0');

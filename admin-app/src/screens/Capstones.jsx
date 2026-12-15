@@ -33,6 +33,7 @@ import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
 import InitiativeStepper from '../InitiativeStepper.jsx';
 import BulkBar from '../BulkBar.jsx';
 import PanelBar from './PanelBar.jsx';
+import { closingLeftAr, domainBadgeAr, JOURNEY_COL_AR, JOURNEY_VOCAB_HELP_AR, primaryStateAr, scoreOfAr, waitingAtAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { COMPLETENESS_AR, countAr, fmtPct, FULLY_COMPLETE_AR, METRIC_TIP_AR, READINESS_AR, READINESS_AT_SUBMIT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
 import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
@@ -121,8 +122,8 @@ export function ExpertSpine({ sections, checks, canWrite, onSaved }) {
 const STATUS = STATUS_TITLES_ADMIN;
 // الشارات بـStatusChip والنبرة من labels (المرحلة 17)، فلا نبرة في سطر الشاشة
 const CapChip = ({ status }) => <StatusChip status={status} labels={STATUS} tones={CAPSTONE_STATUS_TONE} />;
-const SponsorChip = ({ state }) => <StatusChip status={state} labels={SPONSOR} tones={SPONSOR_STATE_TONE} />;
-const HealthChip = ({ t }) => (t ? <StatusChip status={t.health} labels={{ [t.health]: t.health_title }} tones={HEALTH_CHIP} /> : null);
+// domain: «الراعي: …» شارةً ثانوية في جدول المبادرات (المفردات الموحدة)
+const SponsorChip = ({ state, domain = false }) => <StatusChip status={state} labels={domain ? { [state]: domainBadgeAr('sponsor', SPONSOR[state]) } : SPONSOR} tones={SPONSOR_STATE_TONE} />;
 // المبادرة بلا اسم: NO_TITLE خافتًا ومعه اسم المشارك (المرحلة 17)
 export const Untitled = ({ name }) => <span className="cps-untitled"><span className="la-muted">{NO_TITLE}</span>{name ? <small className="la-muted"> ({name})</small> : null}</span>;
 // أسباب الخانة الغائبة، يقرؤها Missing في title ونصه المقروء
@@ -986,17 +987,17 @@ const CAP_COLS = [
   { key: 'org', label: 'الجهة', width: 24, get: (x) => x.organization }, { key: 'scope', label: 'النوع', width: 10, get: (x) => SCOPE[x.scope] },
   { key: 'status', label: 'الحالة', width: 18, get: (x) => STATUS[x.status] }, { key: 'complete', label: FULLY_COMPLETE_AR, width: 10, get: (x) => (x.status === 'approved' ? (x.fully_complete ? 'نعم' : 'لا') : '') },
   { key: 'sponsor', label: 'الراعي', width: 16, get: (x) => SPONSOR[x.sponsor_state] },
-  { key: 'reviewer', label: 'المقرِّر', width: 22, get: (x) => reviewerAr(x.reviewer) },
-  { key: 'decided', label: 'من قرر', width: 18, get: (x) => (x.decided_by ? decidedByAr(x.decided_by, { returned: x.status === 'returned', obj: 'ها' }) : '') },
+  { key: 'reviewer', label: JOURNEY_COL_AR.reviewer, width: 22, get: (x) => reviewerAr(x.reviewer) },
+  { key: 'decided', label: 'صفة آخر قرار', width: 18, get: (x) => (x.decided_by ? decidedByAr(x.decided_by, { returned: x.status === 'returned', obj: 'ها' }) : '') },
   // جاهزية التقديم (بعد القرار قيمتها عند التقديم) والاكتمال محوران منفصلان (قرار المالك 2026-12-09)
   { key: 'ready', label: `${READINESS_AR} %`, width: 14, get: (x) => x.readiness }, { key: 'completeness', label: `${COMPLETENESS_AR} %`, width: 10, get: (x) => x.completeness?.pct ?? null },
-  { key: 'score', label: 'المعيار', width: 10, get: (x) => x.score },
+  { key: 'score', label: `${JOURNEY_COL_AR.score} (من 100)`, width: 10, get: (x) => x.score },
   { key: 'health', label: 'صحة التنفيذ', width: 16, get: (x) => x.tracking?.health_title }, { key: 'at', label: 'قُدّمت', width: 16, get: (x) => date(x.submitted_at) },
   { key: 'stage', label: 'المرحلة', width: 22, get: (x) => initiativeStageLabel(x.initiative_stage, x.card_state) },
   // حالة البطاقة لكل من له بطاقة في أي مرحلة (تصور البطاقة والوثيقة، المرحلة 3)
-  { key: 'card', label: CARD_FILTER_AR.column, width: 16, get: (x) => CARD_STATE_AR[x.card_state] || '' }, { key: 'waited', label: 'ينتظر (يوم)', width: 10, get: (x) => x.waited_days },
-  { key: 'waiting', label: 'ينتظر', width: 22, get: (x) => (x.waiting ? `${waitingAr(x.waiting)}${x.waiting.over ? ` (${OVER_SLA_AR})` : ''}` : '') },
-  { key: 'decider', label: 'قرره', width: 24, get: (x) => deciderAr(x) },
+  { key: 'card', label: CARD_FILTER_AR.column, width: 16, get: (x) => CARD_STATE_AR[x.card_state] || '' }, { key: 'waited', label: JOURNEY_COL_AR.nextDays, width: 10, get: (x) => x.waited_days },
+  { key: 'waiting', label: JOURNEY_COL_AR.next, width: 22, get: (x) => (x.waiting ? `${waitingAtAr(waitingAr(x.waiting))}${x.waiting.over ? ` (${OVER_SLA_AR})` : ''}` : '') },
+  { key: 'decider', label: JOURNEY_COL_AR.decided, width: 24, get: (x) => lastDecisionAr(x) },
   // البريد من تنزيل الخادم للإدارة الكاتبة وحدها (contactFor)، ولا يُختار افتراضيًا
   { key: 'email', label: 'البريد', width: 26, get: (x) => x.email, contact: true, sensitive: true },
 ];
@@ -1008,29 +1009,32 @@ const CAP_TABLE = [
   { key: 'lead', label: 'القائد', sort: true, ssort: 'name', cell: (x) => x.full_name },
   { key: 'org', label: 'الجهة', sort: true, cell: (x) => x.organization || <Missing reason={CAP_MISSING.org} /> },
   { key: 'scope', label: 'النوع', sort: true, fold: true, get: (x) => SCOPE[x.scope], cell: (x) => SCOPE[x.scope] || <Missing reason={CAP_MISSING.scope} /> },
+  // مفردات موحدة (ملف الرحلة الموحد، المرحلة 1): حالة رئيسية واحدة تسمّي مجالها (primaryStateAr)، والشارات الثانوية بمجالها.
+  // «مكتملة» لا تُعرض شارة هنا: عمود الاكتمال يحملها
   { key: 'status', label: 'الحالة', sort: true, cell: (x) => (<>
-    {['not_started', 'card'].includes(x.initiative_stage) ? <span className="la-muted" data-stage={x.initiative_stage} data-card={x.card_state || undefined}>{initiativeStageLabel(x.initiative_stage, x.card_state)}</span> : <CapChip status={x.status} />}
-    {cardLineShown(x) && <small className="la-muted" data-testid="cap-row-card" data-card={x.card_state}> {TERMS.card}: {CARD_STATE_AR[x.card_state]}</small>}
-    {x.status === 'approved' && x.fully_complete && <> <span className="la-chip ok" data-testid="cap-row-complete">{FULLY_COMPLETE_AR}</span></>}
-    {x.sponsor_state && x.status === 'accepted' ? (x.sponsor_state === 'expired' ? <> <SponsorChip state={x.sponsor_state} /></> : <small className="la-muted"> {SPONSOR[x.sponsor_state]}</small>) : null}
-    {x.tracking && <> <HealthChip t={x.tracking} /></>}
-    {x.mail_skipped && <> <span className="la-chip bad" data-testid="cap-mail-skipped" title="تعذّر إرسال إشعار التقديم إلى مراجع">لم يصل الإشعار</span></>}
+    {['not_started', 'card'].includes(x.initiative_stage) ? <span className="la-muted" data-stage={x.initiative_stage} data-card={x.card_state || undefined}>{initiativeStageLabel(x.initiative_stage, x.card_state)}</span>
+      : <span data-testid="cap-primary"><StatusChip status={x.status} labels={{ [x.status]: primaryStateAr(x) }} tones={CAPSTONE_STATUS_TONE} /></span>}
+    {cardLineShown(x) && !(x.status === 'draft' && x.card_state === 'approved') && <small className="la-muted" data-testid="cap-row-card" data-card={x.card_state}> {TERMS.card}: {CARD_STATE_AR[x.card_state]}</small>}
+    {x.sponsor_state && x.status === 'accepted' ? (x.sponsor_state === 'expired' ? <> <SponsorChip state={x.sponsor_state} domain /></> : <small className="la-muted" data-testid="cap-sponsor"> {domainBadgeAr('sponsor', SPONSOR[x.sponsor_state])}</small>) : null}
+    {x.tracking && <> <StatusChip status={x.tracking.health} labels={{ [x.tracking.health]: domainBadgeAr('tracking', x.tracking.health_title) }} tones={HEALTH_CHIP} /></>}
+    {x.mail_skipped && <> <span className="la-chip bad" data-testid="cap-mail-skipped" title="تعذّر إرسال إشعار التقديم إلى مراجع">{domainBadgeAr('mail', 'لم يصل')}</span></>}
   </>) },
-  { key: 'reviewer', label: 'المقرِّر', sort: true, fold: true, get: (x) => reviewerAr(x.reviewer), cell: (x) => (x.reviewer?.state === 'none'
+  { key: 'reviewer', label: JOURNEY_COL_AR.reviewer, sort: true, fold: true, get: (x) => reviewerAr(x.reviewer), cell: (x) => (x.reviewer?.state === 'none'
     ? <span className="la-chip warn" data-testid="cap-no-reviewer">{REVIEWER_STATE_AR.none}</span> : reviewerAr(x.reviewer) || <span className="la-muted">غير معروف الآن</span>) },
   // «قرره» (قرار المالك 2026-11-30، والاسم في المرحلة 4): آخر قبول أو إعادة بصفة فاعله، «الإدارة» صراحة حين قررت،
   // و«المستشار: فلان» باسمه من الخادم (decider_name)
-  { key: 'decided', label: 'قرره', sort: true, fold: true, get: (x) => deciderAr(x), cell: (x) => deciderAr(x) || <span className="la-muted">لم يُقرر بعد</span> },
+  { key: 'decided', label: JOURNEY_COL_AR.decided, sort: true, fold: true, get: (x) => lastDecisionAr(x), cell: (x) => lastDecisionAr(x) || <span className="la-muted">لم يُقرر بعد</span> },
   // جاهزية التقديم: بعد القرار (مقيَّمة أو معتمدة) قيمتها المحفوظة «عند التقديم» لا رقم حي (readinessShown)
-  { key: 'ready', label: READINESS_AR, sort: true, cell: (x) => (x.readiness != null ? <>{fmtPct(x.readiness)}{!readinessShown(x.status) && <small className="la-muted" data-testid="cap-ready-at"> {READINESS_AT_SUBMIT_AR}</small>}</> : <Missing reason={CAP_MISSING.ready} />) },
+  // بعد القرار لا تُعرض قيمتها (المرحلة 1 من ملف الرحلة): «·» ومعها قيمتها «عند التقديم» في التلميح
+  { key: 'ready', label: READINESS_AR, sort: true, cell: (x) => (!readinessShown(x.status) ? <span className="la-muted" data-testid="cap-ready-after" title={x.readiness != null ? `${fmtPct(x.readiness)} ${READINESS_AT_SUBMIT_AR}` : undefined}>·</span> : x.readiness != null ? fmtPct(x.readiness) : <Missing reason={CAP_MISSING.ready} />) },
   // الاكتمال (docCompleteness): ما كُتب من بنود الوثيقة، ومعه الختاميان متى فُتحا أو اعتُمدت
-  { key: 'completeness', label: COMPLETENESS_AR, fold: true, get: (x) => x.completeness?.total || null, cell: (x) => (x.completeness?.total ? <span title={METRIC_TIP_AR.completeness}>{x.completeness.done} من {x.completeness.total}</span> : '') },
-  { key: 'score', label: 'المعيار', sort: true, ssort: 'score', fold: true, get: (x) => x.score, cell: (x) => x.score ?? <Missing reason={CAP_MISSING.score} /> },
+  { key: 'completeness', label: COMPLETENESS_AR, fold: true, get: (x) => x.completeness?.total || null, cell: (x) => (x.completeness?.total ? <span title={METRIC_TIP_AR.completeness}>{x.completeness.done} من {x.completeness.total}{x.status === 'approved' && closingLeftAr(x.completeness) ? <small className="la-muted" data-testid="cap-closing-left"> · {closingLeftAr(x.completeness)}</small> : x.status === 'approved' && x.fully_complete ? <small className="la-muted" data-testid="cap-row-complete"> · {FULLY_COMPLETE_AR}</small> : null}</span> : '') },
+  { key: 'score', label: JOURNEY_COL_AR.score, sort: true, ssort: 'score', fold: true, get: (x) => x.score, cell: (x) => (x.score != null ? scoreOfAr(x.score) : <Missing reason={CAP_MISSING.score} />) },
   { key: 'at', label: 'سُلّمت', sort: true, ssort: 'at', fold: true, get: (x) => x.submitted_at, cell: (x) => (x.submitted_at ? date(x.submitted_at) : <Missing reason={CAP_MISSING.at} />) },
   // منذ متى ينتظر بحسب المرحلة (waitingSince في capstone-views.js)، من الخادم وحده
   // ومن ينتظره بمهلة طرفه في برنامجه (المرحلة 4، waiting من الخادم): أحمر حين يتجاوزها
-  { key: 'waited', label: 'ينتظر', ssort: 'waited', fold: true, get: (x) => x.waited_days, cell: (x) => (x.waiting
-    ? <span className={x.waiting.over ? 'cps-over' : undefined} data-testid="cap-waiting" data-over={x.waiting.over ? '1' : undefined} title={x.waiting.over ? `${OVER_SLA_AR} (${daysAr(x.waiting.limit)})` : undefined}>{waitingAr(x.waiting)}{x.waiting.over && <> <small className="cps-over-tag">({OVER_SLA_AR})</small></>}</span>
+  { key: 'waited', label: JOURNEY_COL_AR.next, ssort: 'waited', fold: true, get: (x) => x.waited_days, cell: (x) => (x.waiting
+    ? <span className={x.waiting.over ? 'cps-over' : undefined} data-testid="cap-waiting" data-over={x.waiting.over ? '1' : undefined} title={x.waiting.over ? `${OVER_SLA_AR} (${daysAr(x.waiting.limit)})` : undefined}>{waitingAtAr(waitingAr(x.waiting))}{x.waiting.over && <> <small className="cps-over-tag">({OVER_SLA_AR})</small></>}</span>
     : x.waited_days != null ? demoDaysAr(x.waited_days) : '') },
   // العرض والتحميل من الصف (قرار المالك 2026-12-02): أي وثيقة بأي حالة، والتحميل بقائمة خيارات (وسم الحالة أو نظيفة، مؤسسية أو ملف العمل) ومسجل admin.docExport
   { key: 'doc', label: 'الوثيقة', cell: (x) => <RowDoc id={x.participant_id} name={x.initiative || x.full_name || ''} status={x.status} /> },
@@ -1144,9 +1148,22 @@ export const deciderAr = (x) => {
   const who = DECIDER_AR[x.decided_by] || DECIDER_AR.advisor;
   return x.decided_by !== 'admin' && x.decider_name ? `${who}: ${x.decider_name}` : who;
 };
+// «آخر قرار»: الاسم والصفة (deciderAr) وتاريخه (المراجعة للمعادة والمقيَّمة، والاعتماد للمعتمدة)
+export const lastDecisionAr = (x) => {
+  const who = deciderAr(x);
+  if (!who) return '';
+  const at = x.status === 'approved' ? x.approved_at || x.reviewed_at : ['returned', 'accepted'].includes(x.status) ? x.reviewed_at : null;
+  return at ? `${who} · ${date(at)}` : who;
+};
+// شرح المفردات الموحدة فوق الجدول (labels.js مصدرها)
+export const VocabHelp = () => (
+  <details className="cps-vocab" data-testid="cap-vocab"><summary>{JOURNEY_VOCAB_HELP_AR.title}</summary>
+    <ul>{JOURNEY_VOCAB_HELP_AR.items.map((t) => <li key={t}>{t}</li>)}</ul>
+  </details>
+);
 const CAP_SORTS = {
   name: (x) => x.initiative, lead: (x) => x.full_name, org: (x) => x.organization, scope: (x) => SCOPE[x.scope],
-  status: (x) => STATUS[x.status], reviewer: (x) => reviewerAr(x.reviewer), decided: (x) => DECIDER_AR[x.decided_by], ready: (x) => x.readiness, score: (x) => x.score, at: (x) => x.submitted_at,
+  status: (x) => STATUS[x.status], reviewer: (x) => reviewerAr(x.reviewer), decided: (x) => lastDecisionAr(x), ready: (x) => x.readiness, score: (x) => x.score, at: (x) => x.submitted_at,
 };
 
 // الترتيب الفعلي: ما اختاره المدير، وإلا الأقدم تسليمًا في طابور المراجعة
@@ -1323,6 +1340,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       <p className="la-muted">{TERMS.card} لاختيار المبادرة ويعتمدها {TERMS.advisor}، و{TERMS.capstone} لبنائها: فصول يقرؤها {TERMS.advisor} ويكتب ملاحظاته عليها. هنا قرار الوثيقة كاملة: إعادة للتحسين مرة، أو قبول بالمعيار فتُعتمد.</p>
       {canWrite && list?.success && <ApprovePending onDone={load} />}
       {list?.success && list.truncated && <CapTruncated cap={list.cap} total={list.total} />}
+      {list?.success && <VocabHelp />}
       {list?.success && <FilterBar scope="capstones" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={presets} counts={counts} collapseZero auto={picked}
         shown={server ? list.total : rows.length} total={server ? counts.all : all.length} noun="وثيقة" placeholder="ابحث بالمبادرة أو القائد أو الجهة"
         actions={<><ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} contact={canWrite} all={server ? rows : all} filtered={rows} noun="وثيقة" allLabel={server ? 'هذه الصفحة' : undefined}
