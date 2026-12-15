@@ -1070,6 +1070,8 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.capstone': (a, b) => X.adminGet(b, a),
   // مسيرة الوثيقة وخط أساسها (الوثيقة الحية، المرحلة الأولى): القراءة والمقارنة لكل مدير، والتقييم وإعادة التحديد للكاتب
   'admin.capstone-journey': (_a, b) => X.adminJourney(b),
+  // ما تغيّر في فصل منذ قراءة الخبير (المرحلة 5 من صفحة المبادرة): قراءة لكل مدير كصفحة المبادرة نفسها
+  'admin.capstone-chapter-since': (_a, b) => X.adminChapterSince(b),
   'admin.capstone-baseline-assess': (a, b) => A.writer(a, X.adminBaselineAssess, b),
   'admin.capstone-baseline-reset': (a, b) => A.writer(a, X.adminBaselineReset, b),
   // اختبار توافق الرأي الآلي قبل تفعيله (المرحلة الثالثة): القراءة لكل مدير، والتشغيل والإيقاف للمدير العام (كلفة نموذج)

@@ -24,7 +24,7 @@ import { autoNudgeCounts, recentlyNudged, weeklyNudges } from './nudges.ts';
 import { weeklyCandidates, WEEKLY_OUT_STATUSES, WEEKLY_SEND_MAX } from './nudge.js';
 import { cutoffFrom, lateNoticeAllowed, MILESTONE_GRACE_DAYS, withApprovalBlocks } from './milestones.js';
 import { MAIL_GUARD_ACTIONS, planCutoffFor, planGuard } from './cohort-plan.js';
-import { CARD_MAIL_AR, CARD_ON_BEHALF_AR, DIM_AR, doerAr, doerKind, isAdvisorKind, expertRoleAr, RUBRIC_SCALE } from './labels.js';
+import { CARD_MAIL_AR, CARD_ON_BEHALF_AR, CHAPTER_READ_AR, DIM_AR, doerAr, doerKind, isAdvisorKind, expertRoleAr, RUBRIC_SCALE } from './labels.js';
 import { bulkReadIds, chapterNoteOnly, isGateModel, readingCounts, readingList } from './model-review.js';
 import { hostOf, INVITE_CODE_RE, INVITE_CODE_RULE_AR, orgDomainIssue } from './domains.js';
 import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions, seatsUsed, seatsUsedByOrg } from './entitlements.ts';
@@ -1719,7 +1719,11 @@ export async function reviewSubmission(a: Admin, b: Body) {
 export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'system', b: Body, as: string = actor === 'admin' ? 'admin' : 'advisor', opts: { reopen?: boolean } = {}) {
   // «الوثيقة الحية» (قرار المالك 2026-11-25): فصل وثيقة المبادرة غير البطاقة لا يُعاد وحده، ملاحظة الخبير عليه لا تقفله.
   // الإعادة تبقى للبطاقة (بوابة) وللوثيقة كاملة (capstone.ts)، وللنموذج خارج الوثيقة كما كان
-  const { data: cur } = b.status === 'returned' ? await db.from('model_submissions').select('participant_id, status, learning_models(key, capstone_sort)').eq('id', String(b.id)).maybeSingle() : { data: null };
+  // mark_read (المرحلة 5 من صفحة المبادرة): «علّمه مقروءًا» على فصل الوثيقة يكتب وقت القراءة وحده، فلا يمسح ملاحظة قائمة ولا تقديرًا
+  const wantsRead = b.mark_read === true && b.status !== 'returned';
+  // note_only: ملاحظة الفصل من صفحة المبادرة تكتب الملاحظة وحدها، فلا تمسح تقدير الفصل ونقاطه المعطاة في «كتاب القائد ← التقييم»
+  const noteOnly = !wantsRead && b.note_only === true && b.status !== 'returned';
+  const { data: cur } = b.status === 'returned' || wantsRead || noteOnly ? await db.from('model_submissions').select('participant_id, status, learning_models(key, capstone_sort)').eq('id', String(b.id)).maybeSingle() : { data: null };
   // البطاقة المعتمدة لا تُعاد إعادة مباشرة (طلبات إعادة الفتح، المرحلة ب): تُفتح بطلب تعديل يقرّره من يحكم مبادرته (card-reopen.ts)،
   // وهو وحده يمر بإذن reopen. الإذن معامل في الخادم لا حقل في جسم الطلب، فلا يصل إليه نداء من العميل
   if (cur && !opts.reopen && (cur as any).status === 'reviewed' && isGateModel((cur as any).learning_models?.key)) {
@@ -1740,13 +1744,17 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
     throw new Fail(CARD_REOPEN_AR.not_approved, 409, 'not_approved');
   }
   const status = b.status === 'returned' && !chapterNote ? 'returned' : 'reviewed';
+  // القراءة وحدها مقصورة على فصل الوثيقة غير البطاقة (chapterNoteOnly)، وغيره يُرفض فلا تُعتمد بطاقة أو نموذج بنداء «قرأته»
+  if ((wantsRead || noteOnly) && !chapterNote) throw new Fail(CHAPTER_READ_AR.onlyChapter, 400, 'mark_read_chapter_only');
   // D08: السلّم الرباعي الواحد (labels.js)
   const rating = b.rating ? Math.max(1, Math.min(RUBRIC_SCALE.levels.length, Math.round(Number(b.rating)))) : null;
   const bonus = Math.max(0, Math.min(100, Math.round(Number(b.bonus) || 0)));
   const feedback = String(b.feedback || '').slice(0, 4000) || null;
   // H9 (قرار المالك 2026-11-29): عند الإعادة يختار الخبير تعليق الاحتساب حتى يُعاد التسليم (الافتراضي) أو إبقاءه (keep_counted)
   const keep = status === 'returned' && !isGateModel((cur as any)?.learning_models?.key) ? b.keep_counted === true : null;
-  const patch: Record<string, unknown> = { status, rating, bonus, feedback_ar: feedback, reviewed_at: new Date().toISOString(), reviewed_by: reviewer };
+  const patch: Record<string, unknown> = wantsRead ? { status, reviewed_at: new Date().toISOString(), reviewed_by: reviewer }
+    : noteOnly ? { status, feedback_ar: feedback, reviewed_at: new Date().toISOString(), reviewed_by: reviewer }
+    : { status, rating, bonus, feedback_ar: feedback, reviewed_at: new Date().toISOString(), reviewed_by: reviewer };
   if (keep !== null) patch.return_counts = keep;
   const put = (x: Record<string, unknown>) => db.from('model_submissions').update(x).eq('id', String(b.id)).select('id, participant_id, model_id, learning_models(title_ar, key)').single();
   let res: any = await put(patch);
@@ -1763,11 +1771,14 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   // اعتماد بطاقة المبادرة بداية التأهيل: يُجمَّد خط أساس الوثيقة مرة واحدة من نصها اليوم (الوثيقة الحية، المرحلة الأولى).
   // متسامح: تعذّره يُسجَّل ولا يرد الاعتماد، ويُعاد بناؤه عند أول تسليم
   if (gate && status === 'reviewed') await import('./capstone.ts').then((X) => X.freezeBaseline(s.participant_id, { origin: 'auto', by: reviewer })).catch((e) => console.error('capstone baseline:', e));
-  if (status === 'reviewed' && bonus) {
+  if (status === 'reviewed' && bonus && !wantsRead && !noteOnly) {
     await db.from('points_ledger').upsert({ participant_id: s.participant_id, source: 'review', ref_id: s.id, points: bonus, note: `تميّز: ${s.learning_models?.title_ar || ''}` },
       { onConflict: 'participant_id,source,ref_id' });
   }
-  await audit(actor, reviewer, 'submission.review', 'model_submissions', s.id, null, { status, rating, bonus, scale: RUBRIC_SCALE.version, as: doerKind(as) });
+  // has_note: هل كتب هذا القرار الملاحظة، فيُعرف كاتبها من السجل بعد «علّمه مقروءًا» (chapter-follow.js noteAuthorOf)
+  await audit(actor, reviewer, 'submission.review', 'model_submissions', s.id, null, wantsRead ? { status, read_only: true, has_note: false, as: doerKind(as) }
+    : noteOnly ? { status, note_only: true, has_note: !!feedback, as: doerKind(as) }
+    : { status, rating, bonus, scale: RUBRIC_SCALE.version, as: doerKind(as), has_note: !!feedback });
   // اعتمدت الإدارة البطاقة نيابةً عن المستشار (تصور البطاقة والوثيقة، المرحلة 4): سطر في صندوقه بلا بريد، فلا يعرف ذلك من اختفائها وحده
   if (gate && status === 'reviewed' && doerKind(as) === 'admin') await cardOnBehalfNote(s.participant_id, s.id);
   if (keep !== null) await audit(actor, reviewer, 'submission.return-count', 'model_submissions', s.id, null, { keep_counted: keep });
@@ -1778,7 +1789,7 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
     if (times >= MODEL_RETURN_COUNT) await OB.record(s.participant_id, { code: 'model_returned_again', ref: `${s.id}:${times}`, ...RULES.model_returned_again({ title: s.learning_models?.title_ar, times }) });
   }
   // النموذج العادي المقروء بلا ملاحظة: لا بريد (القراءة وحدها لا تحتاج إشعارًا)
-  if (!gate && status === 'reviewed' && !feedback) return { success: true };
+  if (!gate && status === 'reviewed' && (!feedback || wantsRead)) return { success: true };
   const { data: who } = await db.from('participants').select('full_name, email').eq('id', s.participant_id).single();
   if (who?.email) {
     const title = s.learning_models?.title_ar || 'النموذج التعليمي';
