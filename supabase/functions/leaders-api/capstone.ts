@@ -25,7 +25,8 @@ import {
 import { CLEAN_FORMATS, docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
 import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_TERMS_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
-import { APPROVAL_ROLES, capstonePath, finalScoreView, PATH_ACTIONS, returnsLeft } from './capstone-path.js';
+import { APPROVAL_ROLES, capstonePath, finalScoreView, PATH_ACTIONS, pathEmails, returnsLeft } from './capstone-path.js';
+import { staffPeople } from './staff-people.ts';
 import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verifyKey } from './doc-quality.js';
 import { docFormFor } from './doc-form.js';
 import { adminChoice, docOptionsView, effectiveQr, qrExportReason, withAdminQr, withOwnerQr } from './doc-options.js';
@@ -1950,7 +1951,10 @@ async function pathFor(p: any, c: any, card: any, readiness: number | null, cfg:
   const { data, error } = await db.from('audit_log').select('action, created_at, actor_type, actor, after, entity_id').in('entity_id', ids).in('action', PATH_ACTIONS as unknown as string[]).order('created_at').limit(300)
     .then((r: any) => r, () => ({ data: null, error: true }));
   if (error) console.error('capstone path:', error);
-  return capstonePath({ capstone: c, card, readiness, cfg, events: (data || []) as any[], participant: p });
+  const events = (data || []) as any[];
+  // من الفريق اسمًا وصفة من دليل الفريق (staff-people.ts)، فلا يخرج بريد في المسار؛ تعذّر الدليل: «الفريق» بصفته
+  const people = await staffPeople(pathEmails({ capstone: c, events })).catch(() => new Map());
+  return capstonePath({ capstone: c, card, readiness, cfg, events, participant: p, people });
 }
 
 async function decisionStateFor(c: any, card: any, pid: string, core: any) {

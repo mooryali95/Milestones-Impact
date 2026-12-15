@@ -26,7 +26,8 @@ describe('InitiativeStepper', () => {
     expect(html).toContain('القائد');
     expect(html).toContain('سارة');
     expect(html).toContain('الإدارة');
-    expect(html).toContain('boss@mi.sa');
+    // البريد لا يظهر أبدًا (مسار المبادرة بلا بريد): الفريق اسمًا وصفة، و«فريق البرنامج» لمن لم يُعرف
+    expect(html).not.toContain('@');
     expect(html).toContain('اعتُمدت ضمن دفعة');
     expect(html).toContain('data-testid="initiative-stepper"');
   });
@@ -57,5 +58,14 @@ describe('التلميحات والإعداد', () => {
     const file = readFileSync('supabase/functions/leaders-api/file.ts', 'utf8');
     expect(file.match(/finalGated\(/g).length).toBeGreaterThanOrEqual(3);
     expect(file).toContain("import { finalScoreView } from './capstone-path.js'");
+  });
+});
+
+describe('حارس العرض: لا بريد في شريط المسار ولو وصل من حمولة قديمة', () => {
+  it('الكامل والتلميح بلا «@»', () => {
+    const old = [{ key: 'approved', label: 'الاعتماد', state: 'done', at: '2026-11-03T08:00:00Z', by: 'boss@mi.sa', by_role: 'الإدارة' }];
+    expect(renderToStaticMarkup(<InitiativeStepper path={old} />)).not.toContain('@');
+    expect(renderToStaticMarkup(<InitiativeStepper path={old} compact />)).not.toContain('@');
+    expect(stepLine(old[0])).not.toContain('@');
   });
 });

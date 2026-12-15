@@ -8,7 +8,7 @@
 import { EXAMPLES } from '../../../supabase/content/initiative-guide/v1/examples.js';
 import { copiedFromExamples } from '../../../supabase/functions/leaders-api/example-check.js';
 import { createPortal } from 'react-dom';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DIM, L, date, dateOnly } from '../leaders.js';
 import { CHAPTER_STANDING_AR, CHARTER_KEY, docScaleAr, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CARD_FILTER_AR, CARD_STATE_AR, CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, TERMS, decidedByAr, DOC_QR_AR, DOC_TERMS_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN, SUBMISSION_STATUS_STAFF_AR, PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -26,6 +26,9 @@ import ExportButton from '../ExportButton.jsx';
 import { demoDaysAr } from '../DemoLinks.jsx';
 import { daysAr } from '../../../supabase/functions/leaders-api/journey.js';
 import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
+import { exportProgress, fallbackNote } from '../../../src/lib/brand/export-progress.js';
+import ExportProgress from '../ExportProgress.jsx';
+import { menuShift } from '../menu-place.js';
 import UnifiedExport from '../UnifiedExport.jsx';
 import { DocsBundleButton } from '../DocsBundle.jsx';
 import DecisionPanel from './DecisionPanel.jsx';
@@ -33,7 +36,7 @@ import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
 import InitiativeStepper from '../InitiativeStepper.jsx';
 import BulkBar from '../BulkBar.jsx';
 import PanelBar from './PanelBar.jsx';
-import { closingLeftAr, domainBadgeAr, JOURNEY_COL_AR, JOURNEY_VOCAB_HELP_AR, primaryStateAr, scoreOfAr, waitingAtAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { DL_LABEL_AR, EXPORT_PROGRESS_AR, closingLeftAr, domainBadgeAr, JOURNEY_COL_AR, JOURNEY_VOCAB_HELP_AR, primaryStateAr, scoreOfAr, waitingAtAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { COMPLETENESS_AR, countAr, fmtPct, FULLY_COMPLETE_AR, METRIC_TIP_AR, READINESS_AR, READINESS_AT_SUBMIT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
 import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
@@ -138,9 +141,65 @@ const SPONSOR = SPONSOR_STATE_AR;
 export async function openDoc(doc, toast, kind = 'working', onBlocked = null, options = { annex: true }, pdf = null, win = window.open('', '_blank')) {
   const [{ writeDocument }, { renderInitiative }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/institutional.js')]);
   const r = renderInitiative(doc, kind, options);
-  if (r.blocked) { win?.close(); return onBlocked ? onBlocked(r.missing) : toast(r.message); }
+  if (r.blocked) { win?.close(); if (onBlocked) onBlocked(r.missing); else toast(r.message); return false; }
   // pdf: تذكرة admin.capstone المربوطة ببصمة الوثيقة، فيأخذ «تحميل PDF» في نافذتها المسار المتجهي
-  if (!writeDocument(win, r.meta, r.body, pdf ? { pdf: async () => pdf } : {})) toast('اسمح بالنوافذ المنبثقة لعرض الوثيقة');
+  if (!writeDocument(win, r.meta, r.body, pdf ? { pdf: async () => pdf } : {})) { toast('اسمح بالنوافذ المنبثقة لعرض الوثيقة'); return false; }
+  return true;
+}
+
+// فتح الوثيقة في نافذة بمؤشر التقدم الواحد: النافذة تُفتح متزامنة مع النقرة (لا يحجبها المتصفح)، ثم تُكتب فيها الوثيقة
+export async function openTracked(label, fn) {
+  const win = window.open('', '_blank');
+  const prog = exportProgress.start(label, EXPORT_PROGRESS_AR.open);
+  // حُجبت (أسئلة ناقصة) أو منع المتصفح النافذة: سبب ذلك ظاهر في مكانه، فلا يُعلن «فُتحت»
+  try { if ((await fn(win)) === false) prog.clear(); else prog.done(EXPORT_PROGRESS_AR.opened); } catch (e) { console.error(e); prog.fail(downloadErrorAr(e)); }
+}
+
+// قائمة «تنزيل ▾» في رأس صفحة المبادرة: <details> بموضع نسبي فتنفتح القائمة تحت الزر مباشرة، وتُزاح أفقيًا إن جاوزت الشاشة (menuShift).
+// الإزاحة بالموضع لا بـtransform، فلا تصير القائمة حاوية لنافذة «تصدير المبادرات» الثابتة
+export function DownloadMenu({ children }) {
+  const ref = useRef(null);
+  const menu = useRef(null);
+  const [shift, setShift] = useState(0);
+  const now = useRef(0);
+  const [open, setOpen] = useState(false);
+  // إغلاق القائمة يعيد التركيز إلى زرها، فلا يسقط إلى body حين يختفي العنصر المركّز داخل القائمة المغلقة (لوحة المفاتيح وقارئ الشاشة)
+  const close = () => { if (ref.current?.open) { ref.current.open = false; ref.current.querySelector('summary')?.focus(); } };
+  // الصندوق يُقاس بلا الإزاحة الحالية، فلا تتراكم الإزاحات بين فتح وآخر أو عند تغيير حجم النافذة
+  const measure = () => {
+    const el = menu.current;
+    const r = ref.current?.open && el?.getBoundingClientRect();
+    if (!r) return;
+    const next = menuShift({ left: r.left - now.current, right: r.right - now.current, width: r.width }, document.documentElement.clientWidth || window.innerWidth);
+    if (next !== now.current) { now.current = next; el.style.right = next ? `${-next}px` : ''; el.style.left = next ? 'auto' : ''; }
+    setShift(next);
+  };
+  const place = () => requestAnimationFrame(measure);
+  // عند الفتح يُقاس ويُزاح قبل الرسم (useLayoutEffect والكتابة في النمط مباشرة)، فلا تظهر القائمة إطارًا خارج الشاشة ثم تقفز
+  useLayoutEffect(() => { if (open) measure(); }, [open]);
+  // تمدد قسم الوثيقة النهائية داخل القائمة يغيّر عرضها: يُعاد القياس
+  useEffect(() => {
+    if (!open || typeof ResizeObserver === 'undefined' || !menu.current) return undefined;
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(menu.current);
+    return () => ro.disconnect();
+  }, [open]);
+  useEffect(() => {
+    const out = (e) => { if (ref.current?.open && !ref.current.contains(e.target)) close(); };
+    const esc = (e) => { if (e.key === 'Escape' && ref.current?.open) close(); };
+    document.addEventListener('mousedown', out);
+    document.addEventListener('keydown', esc);
+    window.addEventListener('resize', place);
+    return () => { document.removeEventListener('mousedown', out); document.removeEventListener('keydown', esc); window.removeEventListener('resize', place); };
+  }, []);
+  return (
+    <details className="cps-dl" data-testid="cps-download" ref={ref} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="btn-sm" data-testid="cps-download-btn">تنزيل ▾</summary>
+      <div ref={menu} className="cps-dl-menu cps-dl-panel" data-testid="cps-download-menu" style={shift ? { right: `${-shift}px`, left: 'auto' } : undefined}>
+        {children(close)}
+      </div>
+    </details>
+  );
 }
 
 // تحميل الوثيقة النهائية PDF (المرحلة 21): زر أساسي ولوح صغير. «نسخة للإرسال» (الافتراض) بلا ملحق المراجع ولا صفحة القرار ولا ملحق
@@ -150,7 +209,9 @@ const EXPORT_SWITCHES = [['decision', 'صفحة القرار'], ['annex', 'مل�
 // qr: حالة الرمز من الخادم (qrStateFor): { qr, available, reason }. المفتاح يُفعَّل للمعتمدة ذات البصمة المجمّدة غير المحجوبة وحدها،
 // وسبب تعطيله سطر ظاهر تحته قبل التحميل (DOC_QR_EXPORT_AR)، لا تلميح title
 // canWrite: النسخة النظيفة بصلاحية نسخة المالك (قرار المالك 2026-12-09): المدير القارئ لا يرى مفتاحها، والخادم يرفضها له (docExportGuard)
-export function FinalDocExport({ participantId, approved = false, qr = null, canWrite = false }) {
+// inline: داخل قائمة «تنزيل ▾» تُعرض الخيارات في القائمة نفسها قسمًا يتمدد، لا لوحًا عائمًا داخل لوح عائم. onStart: يغلق القائمة
+// عند بدء التحميل، ومؤشر التقدم الواحد في الصفحة (ExportProgress) يبقى ظاهرًا بعدها
+export function FinalDocExport({ participantId, approved = false, qr = null, canWrite = false, inline = false, onStart = null }) {
   const available = approved && !!qr?.available;
   const canQr = available && qr?.qr !== false;
   const reason = qr?.reason || (!approved ? 'draft' : !available ? 'unissued' : canQr ? null : 'withheld');
@@ -182,27 +243,33 @@ export function FinalDocExport({ participantId, approved = false, qr = null, can
     const ios = isIOS();
     const win = ios ? window.open('', '_blank') : null;
     setBusy('لحظة…');
+    const prog = exportProgress.start(DL_LABEL_AR.final);
+    let why = null;
+    onStart?.();
     try {
       const r = await L('admin.doc-export', { participant_id: participantId, preset, options, clean: canWrite && clean });
-      if (!r.success) { win?.close(); setBusy(''); return toast(r.message); }
+      if (!r.success) { win?.close(); setBusy(''); prog.fail(r.message); return toast(r.message); }
       const [{ finalDocument }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
       const asClean = canWrite && clean;
       const out = stampByStage(finalDocument(r.doc, asClean ? { ...options, qr: false } : options), r.stage, { clean: asClean });
-      const how = await downloadBest(out.meta, out.body, { server: r.pdf, onProgress: setBusy, win });
+      const how = await downloadBest(out.meta, out.body, { server: r.pdf, onProgress: (t, i) => { setBusy(t); prog.onProgress(t, i); }, win, onFallback: (x) => { why = x; } });
       setOpen(false);
-      toast(downloadDoneAr(how, !!r.pdf, ios));
+      // السطر من سبب البديل نفسه (غير مهيأ أو تعذّر)، لا من وجود r.pdf
+      prog.done(undefined, fallbackNote(how, why));
+      toast(downloadDoneAr(how, why !== 'unconfigured', ios));
     } catch (e) {
       console.error(e);
       win?.close();
+      prog.fail(downloadErrorAr(e));
       toast(downloadErrorAr(e));
     }
     setBusy('');
   };
   return (
-    <span className="cps-export" ref={wrap}>
-      <button type="button" ref={trigger} className="btn-sm primary" aria-expanded={open} onClick={() => setOpen((x) => !x)}>تحميل الوثيقة النهائية PDF</button>
+    <span className={`cps-export${inline ? ' cps-export-inline' : ''}`} ref={wrap}>
+      <button type="button" ref={trigger} className="btn-sm primary" aria-expanded={open} onClick={() => setOpen((x) => !x)} data-testid="final-export-toggle">تحميل الوثيقة النهائية PDF</button>
       {open && (
-        <div ref={panel} className="la-card cps-export-panel" role="group" onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); close(); } }} aria-label="خيارات الوثيقة النهائية">
+        <div ref={panel} className={inline ? 'cps-export-panel cps-export-panel-inline' : 'la-card cps-export-panel'} role="group" data-testid="final-export-panel" onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); close(); } }} aria-label="خيارات الوثيقة النهائية">
           <div className="la-row" role="radiogroup" aria-label="النسخة">
             {[['send', 'نسخة للإرسال'], ['full', 'نسخة كاملة']].map(([k, t]) => (
               <label key={k} className="row"><input type="radio" name={`cps-export-${participantId}`} checked={preset === k} onChange={() => pick(k)} /> {t}</label>
@@ -217,7 +284,7 @@ export function FinalDocExport({ participantId, approved = false, qr = null, can
           {options && reason && <p className="la-muted small" id={`cps-qr-why-${participantId}`}>{DOC_QR_EXPORT_AR[reason]}</p>}
           {options && <p className="la-muted small" aria-live="polite">{mod.exportSummary(options, { approved, available })}</p>}
           <div className="la-row">
-            <button type="button" className="btn-sm primary" disabled={!options || !!busy} onClick={download}>{busy || 'تحميل'}</button>
+            <button type="button" className="btn-sm primary" disabled={!options || !!busy} onClick={download} data-testid="final-export-go">{busy || 'تحميل'}</button>
             <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={close}>إلغاء</button>
           </div>
         </div>
@@ -757,7 +824,8 @@ function InitiativeExport({ id, d, canWrite }) {
   return (
     <>
       <button type="button" className="btn-sm ghost" onClick={() => setOpen(true)}>تصدير المبادرات</button>
-      {open && <UnifiedExport start="initiative" canWrite={canWrite} targets={targets} onClose={() => setOpen(false)} />}
+      {/* النافذة في body: لا تحبسها القائمة المنسدلة ولا تمريرها، وتبقى إن أُغلقت القائمة */}
+      {open && createPortal(<UnifiedExport start="initiative" canWrite={canWrite} targets={targets} onClose={() => setOpen(false)} />, document.body)}
     </>
   );
 }
@@ -864,18 +932,17 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
           </div>
         </div>
         <div className="la-row">
-          {/* أدوات التنزيل الأربع في قائمة واحدة «تنزيل ▾»، كلها باقية كما هي */}
-          <details className="cps-dl" data-testid="cps-download">
-            <summary className="btn-sm">تنزيل ▾</summary>
-            <div className="la-row cps-dl-menu">
-              <FinalDocExport participantId={id} approved={c.status === 'approved'} qr={d.qr_state} canWrite={canWrite} />
-              <InitiativeExport id={id} d={d} canWrite={canWrite} />
-              <button className="btn-sm ghost" onClick={() => openDoc(d.doc, toast, 'working', null, undefined, d.pdf)}>ملف العمل الكامل</button>
-              <button className="btn-sm ghost" onClick={() => openDoc(d.doc, toast, 'institutional', setBlocked, undefined, d.pdf)}>الوثيقة المؤسسية</button>
-            </div>
-          </details>
+          {/* أدوات التنزيل الأربع في قائمة واحدة «تنزيل ▾»، كلها باقية كما هي. القائمة تحت الزر داخل الشاشة (menuShift)، وخيارات
+              الوثيقة النهائية قسم يتمدد فيها لا لوح فوق لوح، والتقدم في مؤشر الصفحة الواحد تحتها */}
+          <DownloadMenu>{(closeMenu) => (<>
+            <FinalDocExport participantId={id} approved={c.status === 'approved'} qr={d.qr_state} canWrite={canWrite} inline onStart={closeMenu} />
+            <InitiativeExport id={id} d={d} canWrite={canWrite} />
+            <button className="btn-sm ghost" onClick={() => { closeMenu(); openTracked(DL_LABEL_AR.working, (win) => openDoc(d.doc, toast, 'working', null, undefined, d.pdf, win)); }}>ملف العمل الكامل</button>
+            <button className="btn-sm ghost" onClick={() => { closeMenu(); openTracked(DL_LABEL_AR.institutional, (win) => openDoc(d.doc, toast, 'institutional', setBlocked, undefined, d.pdf, win)); }}>الوثيقة المؤسسية</button>
+          </>)}</DownloadMenu>
           <button className="btn-sm ghost" onClick={() => { const q = readQueue(CAP_Q); openFromList(id, { ids: q?.ids?.includes(id) ? q.ids : [], label: q?.label || PERSON_QUEUE_AR.capstones }); onPerson(id); }}>ملف المشارك</button>
         </div>
+        <ExportProgress />
         {/* الخطوة التالية من حالة القرار نفسها (decision_state)، لا قاعدة ثانية */}
         {nextStepAr(d.decision_state, DECISION_WAITING_AR) && <p className="cps-next" role="status" data-testid="cps-next">الخطوة التالية: {nextStepAr(d.decision_state, DECISION_WAITING_AR)}</p>}
       </section>
@@ -1084,17 +1151,21 @@ function RowDoc({ id, name, status }) {
     const ios = isIOS();
     const win = ios ? window.open('', '_blank') : null;
     setBusy('pdf');
+    const prog = exportProgress.start(name ? `${k.label}: ${name}` : k.label);
+    let why = null;
     try {
       const r = await L('admin.doc-export', { participant_id: id, preset: k.preset, options: k.options, clean });
-      if (!r.success) { win?.close(); setBusy(''); return toast(r.message); }
+      if (!r.success) { win?.close(); setBusy(''); prog.fail(r.message); return toast(r.message); }
       const [{ finalDocument, renderInitiative }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
       const body = k.kind === 'working' ? renderInitiative(r.doc, 'working', k.options) : finalDocument(r.doc, k.options);
       const out = stampByStage(body, r.stage, { clean });
-      const how = await downloadBest(out.meta, out.body, { server: r.pdf, win });
-      toast(downloadDoneAr(how, !!r.pdf, ios));
+      const how = await downloadBest(out.meta, out.body, { server: r.pdf, win, onProgress: prog.onProgress, onFallback: (x) => { why = x; } });
+      prog.done(undefined, fallbackNote(how, why));
+      toast(downloadDoneAr(how, why !== 'unconfigured', ios));
     } catch (err) {
       console.error(err);
       win?.close();
+      prog.fail(downloadErrorAr(err));
       toast(downloadErrorAr(err));
     }
     setBusy('');
@@ -1341,6 +1412,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       {canWrite && list?.success && <ApprovePending onDone={load} />}
       {list?.success && list.truncated && <CapTruncated cap={list.cap} total={list.total} />}
       {list?.success && <VocabHelp />}
+      <ExportProgress />
       {list?.success && <FilterBar scope="capstones" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={presets} counts={counts} collapseZero auto={picked}
         shown={server ? list.total : rows.length} total={server ? counts.all : all.length} noun="وثيقة" placeholder="ابحث بالمبادرة أو القائد أو الجهة"
         actions={<><ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} contact={canWrite} all={server ? rows : all} filtered={rows} noun="وثيقة" allLabel={server ? 'هذه الصفحة' : undefined}

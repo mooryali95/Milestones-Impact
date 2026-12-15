@@ -53,7 +53,7 @@ describe('خط الترويسة والتذييل في PDF المتصفح', () =>
     expect(src).toContain("const page = doc.createElement('canvas')");
     expect(src).not.toContain("const page = document.createElement('canvas')");
     expect(src.indexOf('await loadChromeFonts(doc')).toBeGreaterThan(0);
-    expect(src.indexOf('await loadChromeFonts(doc')).toBeLessThan(src.indexOf('footer(ctx, k + 1'));
+    expect(src.indexOf('await loadChromeFonts(doc')).toBeLessThan(src.indexOf('footer(fx, k + 1'));
   });
 });
 

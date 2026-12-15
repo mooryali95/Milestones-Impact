@@ -13,7 +13,8 @@ import { alertOps, all, allFor, approvedMail, audit, CONFIG, decidersOf, stageMo
 import { orgCurrentCohort } from './cohort-intake.js';
 import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf, programState, finalPassed } from './logic.js';
 import { metricsOf } from './metrics.js';
-import { annotateJourney, staffDirectory, whoEmails } from './journey-who.js';
+import { annotateJourney, whoEmails } from './journey-who.js';
+import { staffPeople } from './staff-people.ts';
 import { journeyLedger, ledgerEmails, LEDGER_AUDIT_ACTIONS } from './journey-ledger.js';
 import { employerGaps, normCountry } from './countries.js';
 import { CAPSTONE_LOCKED, journeyFor, mePayload, participantPriority, pointsOf } from './participant.ts';
@@ -578,19 +579,8 @@ export async function baselineProgress(ids: string[]) {
   return out;
 }
 
-// دليل الفريق لمن راجع أو تدخّل: الإدارة (admin_users ودورها) والخبراء، بلا بريد في الناتج (journey-who.js)
-async function journeyPeople(emails: string[]) {
-  if (!emails.length) return staffDirectory();
-  // journey-guard: اسم من راجع وصفته للعرض في ملف المشارك وحده، لا ترشيح فيه ولا صلاحية
-  const safe = (q: any) => q.then((r: any) => r.data || [], () => []);
-  const [admins, experts] = await Promise.all([
-    safe(publicDb.from('admin_users').select('email, name, role_id').in('email', emails)),
-    safe(db.from('experts').select('email, full_name, roles').in('email', emails)),
-  ]);
-  const roleIds = [...new Set((admins as any[]).map((x) => x.role_id).filter(Boolean))];
-  const roles = roleIds.length ? await safe(publicDb.from('admin_roles').select('id, name_ar').in('id', roleIds)) : [];
-  return staffDirectory({ admins, roles, experts });
-}
+// دليل الفريق: الوحدة المشتركة staff-people.ts (يقرؤها مسار المبادرة كذلك)
+const journeyPeople = staffPeople;
 
 // من اعتمد كل بند ومن تدخّل في كل مرحلة وصفته ومتى (ملف الرحلة الموحد، المرحلة 2). للإدارة وحدها: يُستدعى من فرع الإدارة في
 // participantFile لا من participant() الذي يبني عليه ملف الخبير أيضًا، فلا تخرج أسماء الفريق ولا أسباب التدخّل للخبير.

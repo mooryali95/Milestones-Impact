@@ -42,7 +42,9 @@ test('المسار في رأس المبادرة: كل خطوة بتاريخها 
   await expect(st.locator('[data-step="submitted"]')).toContainText('القائد');
   await expect(st.locator('[data-step="submitted"]')).toContainText('سارة');
   await expect(st.locator('[data-step="approved"]')).toContainText('اعتُمدت ضمن دفعة');
-  await expect(st.locator('[data-step="approved"]')).toContainText('boss@mi.sa');
+  // لا بريد في المسار أبدًا (حارس العرض فوق حل الخادم للاسم والصفة)
+  await expect(st.locator('[data-step="approved"]')).toContainText('الإدارة');
+  await expect(st).not.toContainText('@');
   await expect(page.getByTestId('cap-returns-left')).toHaveText('الإعادة المتاحة: 1 من 2');
   await expect(page.getByTestId('cap-ready')).toHaveAttribute('title', 'جاهزية التقديم: نصفها اكتمال الفصول المطلوبة ونصفها فحوص الاتساق. التقديم يتطلب 85٪');
   const partial = page.getByTestId('final-partial');

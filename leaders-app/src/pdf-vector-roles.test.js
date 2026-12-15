@@ -34,7 +34,7 @@ describe('تذكرة مربوطة بالبصمة لكل دور يقرأ وثيق
     expect(si).not.toMatch(/downloadPdf\(/);
     const adm = read('admin-app/src/screens/Capstones.jsx');
     expect(adm).toMatch(/writeDocument\(win, r\.meta, r\.body, pdf \? \{ pdf: async \(\) => pdf \} : \{\}\)/);
-    expect(adm).toMatch(/openDoc\(d\.doc, toast, 'institutional', setBlocked, undefined, d\.pdf\)/);
+    expect(adm).toMatch(/openDoc\(d\.doc, toast, 'institutional', setBlocked, undefined, d\.pdf(, win)?\)/);
   });
 });
 
