@@ -76,10 +76,11 @@ Deno.test('org sponsor: المدموج خارج العد، وقراءة الجه
 Deno.test('org sponsor: طلبات معلقة من غير المرتبطين ومن عضو بمقعد تُفصل عن فئة «رعاية معلّقة»', () => {
   const members = [{ id: 'a' }, { id: 'b' }];
   const ents = both('a', { ...sp, created_at: '2026-02-01T10:00:00Z' });
-  const reqs = ['a', 'b', 'x'].map((p) => ({ participant_id: p, organization_id: 'o1', status: 'pending', created_at: '2026-12-01' }));
+  const reqs = ['a', 'b', 'x'].map((p) => ({ participant_id: p, organization_id: 'o1', status: 'pending', kind: 'seats', created_at: '2026-12-01' }));
   const { summary } = orgSponsorBreakdown({ org, members, ents, reqs, today });
   assertEquals(summary.pending_sponsorship, 1);
-  assertEquals(summary.pending, { approvals: 0, sponsorship: 3, members: 2, unlinked: 1 });
+  // a له مقعد حي من الجهة: طلبه المعلق قديم حسمه المقعد فلا يُعد في «ينتظرك»
+  assertEquals(summary.pending, { approvals: 0, sponsorship: 2, members: 1, unlinked: 1 });
   assertEquals(breakdownAddsUp(summary), true);
 });
 
@@ -98,4 +99,27 @@ Deno.test('org sponsor: breakdownsFor يفهرس مرة ويطابق الحسا�
   assertEquals(out.o1.summary.seat_inside, 1);
   assertEquals(out.o2.summary.pending, { approvals: 0, sponsorship: 1, members: 0, unlinked: 1 });
   assertEquals(out.o2.summary.other, 1);
+});
+
+Deno.test('org sponsor: الطلب المعلق لمن له مقعد حي لا يُعد، والملحق بدفعة الجهة يُوسم بالمقعد', () => {
+  const extra = [
+    { participant_id: 'in', organization_id: 'o1', status: 'pending', kind: 'seats', created_at: '2026-12-08' },
+  ];
+  const { summary: s, rows } = orgSponsorBreakdown({ org, members, ents, reqs: [...reqs, ...extra], seatsUsed: 5, today, cohortSeat: new Set(['pend']) });
+  assertEquals(s.pending.sponsorship, 2);
+  assertEquals(rows.find((r: any) => r.id === 'in')!.category, 'inside');
+  assertEquals((rows.find((r: any) => r.id === 'pend') as any).holds_seat, true);
+  assertEquals(s.pending_holding_seat, 1);
+  assertEquals(breakdownAddsUp(s), true);
+});
+
+Deno.test('org sponsor: لا يُسقط من «ينتظرك» إلا طلب المقعد/العقد لهذه الجهة ممن له مقعد فيها', () => {
+  const extra = [
+    { participant_id: 'in', organization_id: 'o1', status: 'pending', kind: 'seats', created_at: '2026-12-08' },
+    { participant_id: 'after', organization_id: 'o1', status: 'pending', kind: 'claim', created_at: '2026-12-08' },
+    { participant_id: 'before', organization_id: 'o9', status: 'pending', kind: 'contract', created_at: '2026-12-08' },
+  ];
+  const { summary } = orgSponsorBreakdown({ org, members, ents, reqs: [...reqs, ...extra], today });
+  // in: يغلقه الإغلاق الآلي فلا يُعد؛ after (claim) وbefore (جهة أخرى) يبقيان معدودين
+  assertEquals(summary.pending, { approvals: 0, sponsorship: 4, members: 3, unlinked: 1 });
 });

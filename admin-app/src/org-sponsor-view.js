@@ -5,6 +5,7 @@
 import { date } from './dates.js';
 
 import { CATEGORY_AR, EXCEPTION_AR } from '../../supabase/functions/leaders-api/org-sponsor.js';
+import { ORG_SEATS_AR } from '../../supabase/functions/leaders-api/labels.js';
 
 export { CATEGORY_AR, EXCEPTION_AR };
 export { breakdownAddsUp } from '../../supabase/functions/leaders-api/org-sponsor.js';
@@ -76,6 +77,29 @@ export function orgAlert(s) {
 /** المقاعد في البطاقة حين لا يسري العقد: الباقي لا يُعرض متاحًا */
 export const seatsClosed = (s) => !!s && (s.contract?.state === 'ended' || s.contract?.state === 'before');
 
+/** ذيل سطر حال العقد في بطاقة الجهة حين لا يسري: الباقي لا يُمنح إلا بتمديد أو استثناء، و«لا مقاعد متاحة» حين امتلأت وحدها.
+ * seats/used من الجهة (seats_used من الخادم، وإلا ملخص السجل) */
+export function closedSeatsText(org) {
+  const s = org?.sponsor;
+  if (!org?.seats || !seatsClosed(s)) return '';
+  const used = org.seats_used ?? s?.contract?.seats_used;
+  if (used == null) return '';
+  if (used >= org.seats) return ORG_SEATS_AR.full;
+  return ORG_SEATS_AR.closedRoom(org.seats - used);
+}
+
+/** تلميح عداد المقاعد: من يشغل مقعدًا بإلحاقه في دفعة الجهة ورعايته معلقة، فلا يُقرأ المقعد قبولًا للرعاية */
+export function seatsHint(s) {
+  const n = s?.pending_holding_seat || 0;
+  return n ? ORG_SEATS_AR.holdingPendingCount(n) : '';
+}
+
+/** زر «احسم طلبات الرعاية (N)» في البطاقة: N من ملخص الخادم الواحد، ورابطه تبويب الطلبات مصفّى بالجهة. null بلا طلبات */
+export function decideRequestsLink(o) {
+  const n = o?.sponsor?.pending?.sponsorship || 0;
+  return n ? { label: ORG_SEATS_AR.decideRequests(n), href: requestsHref(o.id) } : null;
+}
+
 /** ملخص تبويب «سجل الرعاية»: أرقامه من الملخص نفسه، فيطابق البطاقة */
 export function registerChips(s) {
   if (!s) return [];
@@ -93,6 +117,8 @@ export function registerChips(s) {
 }
 
 /** حالة صف السجل نصًا */
-export const rowStatusAr = (r) => (r.category === 'exception' ? 'بمقعد استثناءً' : CATEGORY_AR[r.category] || r.category);
+export const rowStatusAr = (r) => (r.category === 'exception' ? 'بمقعد استثناءً'
+  : r.category === 'pending' ? `${CATEGORY_AR.pending} · ${r.holds_seat ? ORG_SEATS_AR.holdingPending : ORG_SEATS_AR.awaitingDecision}`
+    : CATEGORY_AR[r.category] || r.category);
 /** نوع الاستثناء نصًا، وعلامة «محسوب» لما ثُبّت قبل وسم الاستثناء */
 export const exceptionAr = (r) => (r.exception_kind ? `${EXCEPTION_AR[r.exception_kind] || r.exception_kind}${r.derived ? ' (محسوب)' : ''}` : '');

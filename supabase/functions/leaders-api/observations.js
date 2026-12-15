@@ -94,7 +94,7 @@ export const AUDIT_AR = {
   'coaching.add': 'أُضيفت له جلسة توجيه', 'coaching.booked': 'حجز جلسة توجيه', 'coaching.instant': 'طلب اتصالًا فوريًا',
   'certificate.awaiting-name': 'شهادته تنتظر تأكيد اسمه', 'certificate.skipped-disabled': 'لم تصدر شهادته لأن الإصدار موقوف',
   'certificate.skipped-demo': 'لا تصدر شهادة للحساب التجريبي',
-  'sponsor.approve': 'قُبلت رعايته', 'sponsor.hold': 'عُلّقت رعايته حتى يتوفر مقعد', 'sponsor.reject': 'رُفضت رعايته',
+  'sponsor.approve': 'قُبلت رعايته', 'sponsor.hold': 'عُلّقت رعايته حتى يتوفر مقعد', 'sponsor.reject': 'رُفضت رعايته', 'sponsor.auto_close': 'أُغلق طلب رعايته تلقائيًا لأن له مقعدًا',
   'admin.preview-as': 'عُرض ملفه كما يراه خبيره', 'expert.capstone-view': 'اطّلع خبير على وثيقة مبادرته',
   // الوثيقة الحية، المرحلة الرابعة: اطلاع خبير الرأي الثاني، وفتح نسخة محفوظة من لقطتها
   'expert.second-view': 'اطّلع خبير الرأي الثاني على وثيقة مبادرته', 'expert.saved-doc': 'فتح خبير نسخة محفوظة من وثيقة مبادرته', 'guide.transcript-read': 'قُرئت محادثته في التوجيه والإرشاد',

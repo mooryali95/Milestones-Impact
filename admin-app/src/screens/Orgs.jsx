@@ -24,7 +24,7 @@ import { NUMBER_DEFS, orgReadiness, readinessSummary, seatsUsedOf, seatsView } f
 import { navigate, readQuery, writeQuery } from '../route.js';
 import { MENU_TEXT, MoreMenu } from './PersonShell.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
-import { CATEGORY_AR, contractNote, exceptionAr, orgAlert, registerChips, registerParts, requestsHref, rowStatusAr, seatsClosed, waitingOf } from '../org-sponsor-view.js';
+import { CATEGORY_AR, closedSeatsText, contractNote, decideRequestsLink, exceptionAr, orgAlert, registerChips, registerParts, requestsHref, rowStatusAr, seatsHint, waitingOf } from '../org-sponsor-view.js';
 
 
 // القمع بمقام صريح (المرحلة 10): كل مرحلة «من المسجلين»، والمقام مكتوب في النص لا مضمر في طول الشريط
@@ -42,12 +42,15 @@ function Seats({ org, members }) {
   const v = seatsView(org, members);
   // العقد غير سارٍ (سجل الرعاية): يُقال حاله، والمقاعد الباقية لا تُعرض متاحة
   const note = contractNote(org?.sponsor);
+  const closed = closedSeatsText(org);
+  const hint = seatsHint(org?.sponsor);
   return (
     <div className="la-seats">
       {org?.seats
-        ? <div className="la-row between" title={NUMBER_DEFS.seats}><span>{v.label}</span><Meter value={seatsUsedOf(org, members)} max={org.seats} unit="مقعدًا" label="المقاعد المشغولة" /></div>
+        ? <div className="la-row between" title={hint ? `${NUMBER_DEFS.seats}\n${hint}` : NUMBER_DEFS.seats}><span>{v.label}</span><Meter value={seatsUsedOf(org, members)} max={org.seats} unit="مقعدًا" label="المقاعد المشغولة" /></div>
         : <div className="la-row between"><span>{v.label}</span><b>{v.value}{v.hint ? <small> · {v.hint}</small> : null}</b></div>}
-      {note && <small className="la-chip warn org-contract-note">{note}{org?.seats && seatsClosed(org.sponsor) ? ' · لا مقاعد متاحة' : ''}</small>}
+      {note && <small className="la-chip warn org-contract-note">{note}{closed ? ` · ${closed}` : ''}</small>}
+      {hint && <small className="la-muted org-seats-hint">{hint}</small>}
     </div>
   );
 }
@@ -212,6 +215,7 @@ function OrgCards({ data, canWrite, onOpen, onEdit, onAdd, reload }) {
             </div>
             <div className="la-row la-org-acts">
               <button className="btn-sm primary la-org-open" onClick={() => openOrg(o.id)}>لوحة الجهة</button>
+              {decideRequestsLink(o) && <a className="btn-sm la-org-requests" href={decideRequestsLink(o).href}>{decideRequestsLink(o).label}</a>}
               {/* فعل أساسي واحد ظاهر والثانوية في «إجراءات ▾» (المرحلة 10)، وأفعال الكتابة خلف canWrite.
                   في طبقة الهاتف التجريبية وحدها «تحرير» زر ظاهر بجانب الفعل الأساسي (المرحلة 5 من تصور الهاتف) ويبقى النسخ في القائمة */}
               {phoneUi && canWrite && <button type="button" className="btn-sm ghost la-org-edit" aria-label={`تحرير جهة «${o.name}»`} onClick={() => onEdit(o)}>تحرير</button>}
@@ -403,6 +407,13 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
 
   const load = useCallback(async () => { setD(null); setD(await L('admin.org', { id })); }, [id]);
   useEffect(() => { load(); }, [load]);
+  // قرار رعاية (في المدفوعات أو نافذة أخرى) يغيّر المقاعد والطلبات: تُعاد قراءة الجهة بلا مؤشر عند العودة إلى النافذة وبعد القرار
+  useEffect(() => {
+    const refresh = () => { L('admin.org', { id }).then((r) => { if (r?.success) setD(r); }); };
+    window.addEventListener('focus', refresh);
+    window.addEventListener('leaders:sponsor-decided', refresh);
+    return () => { window.removeEventListener('focus', refresh); window.removeEventListener('leaders:sponsor-decided', refresh); };
+  }, [id]);
   // رحلة الجهة تُقرأ مرة لقسمها ولجاهزية الجهة معًا (الدفعة وما بقي فيها)
   const [journey, setJourney] = useState(null);
   useEffect(() => { setJourney(null); if (id !== 'none') L('admin.org-journey', { organization_id: id }).then(setJourney); }, [id]);
