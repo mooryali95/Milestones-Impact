@@ -8,11 +8,11 @@
 import * as CM from './commitments.ts';
 import { allFor, audit, db, Fail, must } from './core.ts';
 import { awaitingFor, confirmRater, managerItemsFor } from './impact.ts';
-import { participant as adminParticipant, answersReview, journeyWho } from './admin.ts';
+import { participant as adminParticipant, answersReview, journeyFile } from './admin.ts';
 import type { Actor } from './admin.ts';
 import { advisorCohorts, myParticipantIds, prevNoteOf, teamScope, withPrevious } from './advisor.ts';
 import * as F from './final.ts';
-import { annexesFor, assessBaseline, eachLimit, FACTS_CONCURRENCY, cardNoteFor, cardStatusFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRoundFor, reviewRubricFor, selfAssessmentFor, sponsorEndorseFor, versionDocFor } from './capstone.ts';
+import { staffJourneyItems, annexesFor, assessBaseline, eachLimit, FACTS_CONCURRENCY, cardNoteFor, cardStatusFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRoundFor, reviewRubricFor, selfAssessmentFor, sponsorEndorseFor, versionDocFor } from './capstone.ts';
 import { docTicket, pdfTicket } from './pdf-ticket.ts';
 import { docFingerprint } from './doc-quality.js';
 import { capstoneStage } from './capstone-stage.js';
@@ -222,9 +222,11 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     const more = await moreFor(base.participant.id);
     // «التوجيه والإرشاد» G3: أعداد بلا نص (guidance_counts). المحادثة نفسها لا تُقرأ هنا أبدًا
     const { requirement_states, ...rest } = more;
-    // من اعتمد ومتى في تبويب «الرحلة» للإدارة وحدها (journeyWho)؛ فرع الخبير أدناه يبقى بلا هذه الحقول
-    const journey = await journeyWho(base.participant.id, base.journey, base.program?.id || null);
-    const file = { ...base, journey, ...common, ...rest, observations, guidance: await guideCounts(base.participant.id) };
+    // من اعتمد ومتى في تبويب «الرحلة» وسجل الرحلة (المرحلة 3) للإدارة وحدها (journeyFile)؛ فرع الخبير أدناه يبقى بلا هذه الحقول.
+    // أحداث البطاقة والوثيقة من مسيرة المبادرة نفسها (staffJourneyItems)، وتعذّرها لا يُسقط الملف
+    const capItems = await staffJourneyItems(base.participant.id).catch(() => []);
+    const { journey, ledger } = await journeyFile(base.participant.id, base, capItems);
+    const file = { ...base, journey, journey_ledger: ledger, ...common, ...rest, observations, guidance: await guideCounts(base.participant.id) };
     // «أين هو الآن» (المرحلة 2): أربع حقائق من دالة واحدة تقرؤها قائمة المشاركين أيضًا
     const waiting = waitingCounts({ status: base.participant.status, requirements: requirement_states, models: base.models || [], capstone: rest.capstone });
     const now = whereNow({ participant: base.participant, journey: base.journey || [], cohort, waiting, sessions: extra.sessions || [], milestones: base.milestones || [], initiative: initiativeOf(base.models || [], rest.capstone) });

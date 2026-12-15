@@ -14,6 +14,7 @@ import { orgCurrentCohort } from './cohort-intake.js';
 import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf, programState, finalPassed } from './logic.js';
 import { metricsOf } from './metrics.js';
 import { annotateJourney, staffDirectory, whoEmails } from './journey-who.js';
+import { journeyLedger, ledgerEmails, LEDGER_AUDIT_ACTIONS } from './journey-ledger.js';
 import { employerGaps, normCountry } from './countries.js';
 import { CAPSTONE_LOCKED, journeyFor, mePayload, participantPriority, pointsOf } from './participant.ts';
 import { recordTrackChange } from './track-history.ts';
@@ -596,13 +597,37 @@ async function journeyPeople(emails: string[]) {
 // الأسماء في استعلام واحد لكل جدول، والبريد لا يخرج، وتدخّلات برنامجه الحالي وحده (القاعدة نفسها في participant.ts)
 export async function journeyWho(participantId: string, journey: any, programId: string | null) {
   if (!Array.isArray(journey)) return journey;
+  return (await journeyFile(participantId, { journey, program: { id: programId } })).journey;
+}
+
+// سجل الرحلة (المرحلة 3) مع «من اعتمد» في قراءة واحدة: المصادر نفسها، ودليل فريق واحد لكل البُرُد، واستعلام واحد لقرارات
+// كتاب القائد (submission.review بمعرّفات تسليماته). للإدارة وحدها كما journeyWho، ولا يمس ملف الخبير ولا المنسق
+export async function journeyFile(participantId: string, base: any, capItems: any[] = []) {
+  const journey = base?.journey;
+  const programId = base?.program?.id || null;
   const safe = (q: any) => q.then((r: any) => r.data || [], () => []);
-  const [reqs, ovr] = await Promise.all([
-    safe(db.from('participant_requirements').select('requirement_id, status, reviewed_by, reviewed_at, completed_at').eq('participant_id', participantId)),
+  const subIds = ((base?.models || []) as any[]).map((s) => s?.id).filter(Boolean).map(String);
+  const ledgerOn = Array.isArray(base?.models);
+  const [reqs, ovr, reviews, history, returned] = await Promise.all([
+    safe(db.from('participant_requirements').select('requirement_id, status, note, reviewed_by, reviewed_at, completed_at').eq('participant_id', participantId)),
     safe(db.from('participant_stage_overrides').select('program_id, stage_key, action, note, by_email, created_at').eq('participant_id', participantId)),
+    subIds.length ? safe(db.from('audit_log').select('entity_id, action, actor_type, actor, after, created_at').eq('entity', 'model_submissions').eq('action', 'submission.review').in('entity_id', subIds).limit(500)) : Promise.resolve([]),
+    // معالم الراعي والتسكين باستعلام موجّه، لا من الخط الزمني العام المقصوص عند 150 صفًا (نشاط المشارك نفسه يزاحمها فيه)
+    ledgerOn ? safe(db.from('audit_log').select('action, actor_type, actor, created_at').eq('entity_id', participantId).in('action', [...LEDGER_AUDIT_ACTIONS]).limit(200)) : Promise.resolve([]),
+    // ملاحظة الإعادة الأخيرة لما هو مُعاد الآن (النموذج والبطاقة): feedback_ar يراها الفريق أصلًا في المراجعة
+    subIds.length ? safe(db.from('model_submissions').select('id, feedback_ar').in('id', subIds).eq('status', 'returned')) : Promise.resolve([]),
   ]);
+  const returnNotes = new Map((returned as any[]).filter((x) => x?.feedback_ar).map((x) => [String(x.id), String(x.feedback_ar)]));
+  const participantEmail = base?.participant?.email || null;
   const overrides = (ovr as any[]).filter((o) => !programId || o.program_id === programId);
-  return annotateJourney(journey, { reqs: reqs as any[], overrides, people: await journeyPeople(whoEmails(reqs as any[], overrides)) });
+  const emails = [...new Set([...whoEmails(reqs as any[], overrides), ...ledgerEmails({ capItems, reviews: reviews as any[], history: history as any[], participantEmail })])];
+  const people = await journeyPeople(emails);
+  const annotated = Array.isArray(journey) ? annotateJourney(journey, { reqs: reqs as any[], overrides, people }) : journey;
+  const ledger = journeyLedger({
+    participantId, participantEmail, returnNotes, capItems, submissions: base?.models || [], reviews: reviews as any[], reqs: reqs as any[], overrides,
+    journey: Array.isArray(journey) ? journey : [], assessments: base?.assessments || [], history: history as any[], people,
+  });
+  return { journey: annotated, ledger };
 }
 
 export async function participant(b: Body) {

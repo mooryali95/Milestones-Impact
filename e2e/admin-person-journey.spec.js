@@ -166,3 +166,34 @@ test('المبادرة حية، والسجل الكامل بمرشح النوع 
   await page.getByRole('button', { name: 'قرارات الإدارة' }).click();
   await expect.poll(() => calls.filter((c) => c.action === 'admin.participant-timeline').at(-1)?.types).toEqual(['decision']);
 });
+
+// سجل الرحلة (ملف الرحلة الموحد، المرحلة 3): خط واحد الأحدث أولًا بالفاعل وصفته، وشرائح المجال، و«فتح» إلى صفحة المبادرة
+const ledger = [
+  { at: '2026-11-09T08:00:00Z', domain: 'doc', kind: 'approve', text: 'اعتُمدت الوثيقة', who: { name: 'نورة', role: 'مدير البرنامج' }, note: null, link: 'capstone' },
+  { at: '2026-11-08T08:00:00Z', domain: 'stage', kind: 'override_skip', text: 'أُعفي من مرحلة «التوجيه على رأس العمل»', who: { name: 'خالد', role: 'مستشار' }, note: 'خبرة سابقة طويلة جدًا تمتد في سطر طويل لا ينبغي أن يكسر عرض الشاشة على الجوال أبدًا', link: null },
+  { at: '2026-11-04T08:00:00Z', domain: 'book', kind: 'returned', text: 'أُعيد «نموذج الرؤية» للتحسين', who: { name: 'نورة', role: 'مدير البرنامج' }, note: null, link: null },
+  { at: '2026-11-02T08:00:00Z', domain: 'card', kind: 'returned', text: 'أُعيدت بطاقة المبادرة للتحسين', who: { name: 'خالد', role: 'مستشار' }, note: 'وضّح الأثر', link: 'capstone' },
+  { at: '2026-10-01T08:00:00Z', domain: 'milestone', kind: 'assessment', text: 'سلّم القياس المبدئي', who: { name: 'المشارك', role: null }, note: null, link: null },
+];
+for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }, { name: 'الجوال 390', size: { width: 390, height: 844 } }]) {
+  test(`سجل الرحلة: الأحدث أولًا بالفاعل وصفته، وشرائح المجال، بلا تمرير أفقي (${vp.name})`, async ({ page }) => {
+    file.journey_ledger = ledger;
+    try {
+      await setup(page, vp.size);
+      const box = page.getByTestId('journey-ledger');
+      await expect(box.locator('.jl-row')).toHaveCount(5);
+      await expect(box.locator('.jl-row').first()).toContainText('اعتُمدت الوثيقة');
+      await expect(box.locator('.jl-row').first()).toContainText('نورة (مدير البرنامج)');
+      await expect(box).not.toContainText('@');
+      await box.getByRole('button', { name: 'المراحل' }).click();
+      await expect(box.locator('.jl-row')).toHaveCount(2);
+      await box.getByRole('button', { name: 'البطاقة' }).click();
+      await expect(box.locator('.jl-row')).toHaveCount(1);
+      await expect(box.locator('.jl-row')).toContainText('وضّح الأثر');
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(over).toBeLessThanOrEqual(0);
+      await box.getByRole('button', { name: 'فتح' }).click();
+      await expect(page).toHaveURL(/#\/leaders\/capstones\/p1/);
+    } finally { delete file.journey_ledger; }
+  });
+}

@@ -139,3 +139,48 @@ Deno.test('ملف الخبير بلا reviewed ولا override_by، وملف ا�
     assert(!j.includes('@example.sa') && !j.includes('by_email') && !j.includes('reviewed_by'));
   } finally { un(); w.restore(); }
 });
+
+Deno.test('سجل الرحلة (المرحلة 3): للإدارة وحدها، الأحدث أولًا، بالفاعل وصفته بلا بريد، وملف الخبير بلا سجل', async () => {
+  const w = world();
+  const un = stubPublic({ admin_users: [{ email: 'admin@example.sa', name: 'نورة المدير', role_id: 'admin' }], admin_roles: [{ id: 'admin', name_ar: 'مدير البرنامج' }] });
+  try {
+    w.tables.learning_models = [{ id: U(600), key: 'vision', title_ar: 'نموذج الرؤية', dimension: 'leadership', points: 10, capstone_sort: null }];
+    w.tables.model_submissions.push({ id: U(610), participant_id: P, model_id: U(600), status: 'returned', answers: { q1: 'إجابة خاصة لا تخرج' }, submitted_at: '2026-11-03T08:00:00Z', updated_at: '2026-11-04T08:00:00Z' });
+    w.tables.audit_log.push({ id: 1, entity: 'model_submissions', entity_id: U(610), action: 'submission.review', actor_type: 'admin', actor: 'admin@example.sa', after: { status: 'returned' }, created_at: '2026-11-04T08:00:00Z' });
+    w.tables.participant_requirements.push({ participant_id: P, requirement_id: REQS[1].id, status: 'returned', note: 'ناقص التوقيع', reviewed_by: 'admin@example.sa', reviewed_at: '2026-11-06T08:00:00Z' });
+    w.tables.participant_stage_overrides.push({ participant_id: P, program_id: PROG, stage_key: 'ojt', action: 'skip', note: 'خبرة سابقة', by_email: 'admin@example.sa', created_at: '2026-11-08T08:00:00Z' });
+    const ad: any = await FL.participantFile(P, 'admin', { viewer: { email: ADMIN.email } });
+    const L: any[] = ad.journey_ledger;
+    assert(Array.isArray(L) && L.length >= 3, 'السجل حاضر');
+    assertEquals(L.map((e) => e.at), [...L.map((e) => e.at)].sort().reverse());
+    assertEquals(L[0].kind, 'override_skip');
+    assertEquals(L[0].who, { name: 'نورة المدير', role: 'مدير البرنامج' });
+    const book = L.filter((e) => e.domain === 'book');
+    assertEquals(book.map((e) => e.kind), ['returned', 'submitted']);
+    // القاعدة المزيفة لا تضمّ learning_models: العنوان الاحتياطي من labels.js، والعنوان نفسه في اختبار vitest
+    assert(book[0].text.startsWith('أُعيد «'));
+    assertEquals(book[1].who.name, 'المشارك');
+    const s = JSON.stringify(L);
+    assert(!s.includes('@'), 'لا بريد في السجل');
+    assert(!s.includes('إجابة خاصة'), 'لا نص إجابات المشارك');
+    const xp: any = await FL.participantFile(P, 'expert', { advisor: true });
+    assertEquals(xp.journey_ledger, undefined);
+    assert(!JSON.stringify(xp).includes('journey_ledger'));
+  } finally { un(); w.restore(); }
+});
+
+Deno.test('سجل الرحلة: معالم التسكين والراعي باستعلام موجّه لا يقصّه نشاط المشارك، وبريد الراعي لا يخرج', async () => {
+  const w = world();
+  const un = stubPublic({ admin_users: [{ email: 'admin@example.sa', name: 'نورة المدير', role_id: 'admin' }], admin_roles: [{ id: 'admin', name_ar: 'مدير البرنامج' }] });
+  try {
+    w.tables.audit_log.push({ id: 1, entity: 'participants', entity_id: P, action: 'placement.approve', actor_type: 'admin', actor: 'admin@example.sa', after: {}, created_at: '2026-10-02T08:00:00Z' });
+    w.tables.audit_log.push({ id: 2, entity: 'capstones', entity_id: P, action: 'capstone.sponsor-decline', actor_type: 'system', actor: 'boss@org.sa', after: {}, created_at: '2026-10-03T08:00:00Z' });
+    // نشاط المشارك نفسه بعدها يملأ الخط الزمني العام (150 صفًا)
+    for (let i = 0; i < 160; i++) w.tables.audit_log.push({ id: 10 + i, entity: 'participants', entity_id: 'x', action: 'login', actor_type: 'participant', actor: P, after: {}, created_at: `2026-11-${String(1 + (i % 28)).padStart(2, '0')}T08:00:00Z` });
+    const ad: any = await FL.participantFile(P, 'admin', { viewer: { email: ADMIN.email } });
+    const L: any[] = ad.journey_ledger;
+    assertEquals(L.find((e) => e.kind === 'placement')?.who, { name: 'نورة المدير', role: 'مدير البرنامج' });
+    assert(L.some((e) => e.kind === 'sponsor-decline'), 'رفض الراعي حاضر');
+    assert(!JSON.stringify(L).includes('@'), 'لا بريد');
+  } finally { un(); w.restore(); }
+});
