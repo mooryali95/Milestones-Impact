@@ -1,8 +1,8 @@
 // سجل الرحلة في تبويب «الرحلة» (ملف الرحلة الموحد، المرحلة 3): خط زمني واحد، الأحدث أولًا، لأحداث البطاقة والوثيقة وكتاب القائد
-// والمراحل، بفاعل كل حدث وصفته وتاريخ الرياض. عرض لما يرسله admin.participant في journey_ledger (journey-ledger.js)؛
+// والمراحل، بفاعل كل حدث وصفته ولحظته بتوقيت المشاهد (وتلميح بتوقيت الرياض). عرض لما يرسله admin.participant في journey_ledger (journey-ledger.js)؛
 // لا يقرأ شيئًا ولا يكتب. «فتح» ينقل إلى صفحة المبادرة نفسها في «المبادرات»، أو إلى تبويب «التعلم» لنماذج كتاب القائد. مسيرة الوثيقة في «المبادرات» باقية كما هي.
 import React, { useState } from 'react';
-import { riyadhDate } from '../leaders.js';
+import Moment from '../Moment.jsx';
 import { navigate } from '../route.js';
 import { JOURNEY_LEDGER_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
 import { filterLedger, LEDGER_DOMAINS, ledgerWho } from '../../../supabase/functions/leaders-api/journey-ledger.js';
@@ -28,7 +28,7 @@ export default function JourneyLedger({ list, participantId, onTab }) {
               <span className="jl-ic" aria-hidden="true">{LEDGER_ICON[e.domain] || '•'}</span>
               <span className="jl-t">
                 <span>{e.text}{e.tags?.map((t) => <small key={t} className="la-chip">{t}</small>)}</span>
-                <small className="la-muted">{[ledgerWho(e.who), riyadhDate(e.at)].filter(Boolean).join(' · ')}</small>
+                <small className="la-muted">{ledgerWho(e.who)}{ledgerWho(e.who) && e.at ? ' · ' : ''}<Moment at={e.at} /></small>
                 {e.note && <small className="la-muted jl-note">{e.note}</small>}
               </span>
               {e.link === 'capstone' && participantId && (
