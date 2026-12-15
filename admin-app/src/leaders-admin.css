@@ -2291,3 +2291,10 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .jc-form { display: grid; gap: calc(var(--fs-sm) * .4); inline-size: 100%; min-inline-size: 0; }
 .jc-form select, .jc-form textarea, .jc-form input { inline-size: 100%; max-inline-size: 100%; box-sizing: border-box; }
 .jc-form label { display: grid; gap: calc(var(--fs-sm) * .3); }
+
+/* قارئ الفصول ومتابعتها في صفحة المبادرة (المرحلتان 4 و5): القارئ بطاقة داخلية تحت الخط (la-card)، والإطار المعزول بعرضها بلا تمرير أفقي */
+.xsp-legend { line-height: 1.9; }
+.cps-secs li.xsp-on { background: var(--sand-light); border-radius: var(--radius); }
+.xsp-reader { min-inline-size: 0; max-inline-size: 100%; box-shadow: none; }
+.xsp-reader-head h4 { margin: 0; }
+.xsp-frame { display: block; inline-size: 100%; border: 0; background: var(--brand-white); border-radius: var(--radius); }

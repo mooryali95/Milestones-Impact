@@ -36,7 +36,7 @@ import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
 import InitiativeStepper from '../InitiativeStepper.jsx';
 import BulkBar from '../BulkBar.jsx';
 import PanelBar from './PanelBar.jsx';
-import { DL_LABEL_AR, EXPORT_PROGRESS_AR, closingLeftAr, domainBadgeAr, JOURNEY_COL_AR, JOURNEY_VOCAB_HELP_AR, primaryStateAr, scoreOfAr, waitingAtAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { CHAPTER_READ_AR, DL_LABEL_AR, EXPORT_PROGRESS_AR, closingLeftAr, domainBadgeAr, JOURNEY_COL_AR, JOURNEY_VOCAB_HELP_AR, primaryStateAr, scoreOfAr, waitingAtAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { COMPLETENESS_AR, countAr, fmtPct, FULLY_COMPLETE_AR, METRIC_TIP_AR, READINESS_AR, READINESS_AT_SUBMIT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
 import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
@@ -49,7 +49,7 @@ import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js';
 import { HEALTH_CHIP, TrackingPanel } from './Outcomes.jsx';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
-import { changedSinceRead, chapterChecks, chapterState, closingLine, closingTitle, hasOpenNote, STATE_AR, unitsFor } from '../../../supabase/content/initiative-guide/v1/spine.js';
+import { changedSinceRead, chapterChecks, chapterState, hasOpenNote, STATE_AR } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { DECISION_WAITING_AR, isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
 import { canResetBaseline, chapterCheck, chapterSummaryAr, FINAL_VIEW_AR, finalCompact, frameCriteria, journeyEmptyAr, nextStepAr } from '../../../supabase/functions/leaders-api/detail-view.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
@@ -59,37 +59,64 @@ import { acceptAskAr, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabas
 import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { SECOND_AR, SECOND_NOTE_MIN } from '../../../supabase/functions/leaders-api/capstone-second.js';
 import TableWrap from '../TableWrap.jsx';
+import { CHIPS_LEGEND_AR, neighbours, nextUnread, noteWho, readCountAr, readerEscape, readerKey, spineUnits } from '../chapter-reader.js';
 import DecisionForm, { DECISION_UI_ADMIN } from '../../../shared/ui/DecisionForm.jsx';
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
-export function ExpertSpine({ sections, checks, canWrite, onSaved }) {
-  const { toast } = useUI();
+export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, participantId, onReadFull }) {
+  const { toast, confirm } = useUI();
+  const phone = usePhoneUi();
   const [edit, setEdit] = useState(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const fresh = sections.filter(changedSinceRead).length;
+  const [reading, setReading] = useState(null);
+  const units = useMemo(() => spineUnits(sections), [sections]);
+  const order = useMemo(() => units.flatMap((u) => u.items), [units]);
+  const fresh = (sections || []).filter(changedSinceRead).length;
   // قواعد العرض من المصدر الواحد (detail-view.js): شارة الفحص باسم الفحص الفاشل ولا تظهر على فصل لم يبدأ، وخلاصة القائمة فوقها
   const rowOf = (x) => { const state = chapterState(x); const warn = chapterChecks(checks, x, sections, CHECK_CHAPTERS); return { state, optional: x.optional, check: chapterCheck(warn, state) }; };
-  const save = async (x) => {
+  // المرحلة 5: القراءة والملاحظة فعلان منفصلان. mark_read يكتب وقت القراءة وحده فلا يمسح ملاحظة قائمة، وnote_only يكتب الملاحظة
+  // وحدها فلا يمسح تقدير الفصل (admin.ts reviewSubmissionBy). استبدال ملاحظة قائمة أو حذفها بتأكيد يسمي كاتبها
+  const review = async (x, body, done) => {
     setBusy(true);
-    const r = await L('admin.review-submission', { id: x.sub_id, status: 'reviewed', feedback: text });
+    const r = await L('admin.review-submission', { id: x.sub_id, status: 'reviewed', ...body });
     setBusy(false);
-    if (!r.success) return toast(r.message);
-    toast(text.trim() ? 'حُفظت ملاحظتك على الفصل' : 'عُلّم الفصل مقروءًا');
-    setEdit(null); onSaved();
+    if (!r.success) { toast(r.message); return false; }
+    toast(done); setEdit(null); onSaved();
+    return true;
+  };
+  const markRead = (x) => review(x, { mark_read: true }, CHAPTER_READ_AR.marked);
+  const saveNote = async (x) => {
+    const t = text.trim();
+    if (!t) return toast(CHAPTER_READ_AR.emptyText);
+    if (x.note && t !== String(x.note).trim() && !(await confirm(CHAPTER_READ_AR.replaceAsk(noteWho(x.note_by)), { ok: CHAPTER_READ_AR.saveNote }))) return undefined;
+    return review(x, { feedback: t, note_only: true }, CHAPTER_READ_AR.saved);
+  };
+  const deleteNote = async (x) => {
+    if (!(await confirm(CHAPTER_READ_AR.deleteAsk(noteWho(x.note_by)), { danger: true, ok: CHAPTER_READ_AR.deleteNote }))) return undefined;
+    return review(x, { feedback: '', note_only: true }, CHAPTER_READ_AR.deleted);
+  };
+  const follow = { canWrite, busy, edit, text, setText, setEdit, markRead, saveNote, deleteNote };
+  const open = reading && order.some((x) => x.key === reading) ? order.find((x) => x.key === reading) : null;
+  // إغلاق القارئ يعيد التركيز إلى زر «اقرأ» في صف الفصل نفسه
+  const closeReader = () => {
+    const k = reading;
+    setReading(null);
+    requestAnimationFrame(() => document.querySelector(`.cps-secs li[data-chapter="${CSS.escape(k || '')}"] [data-testid="chapter-read"]`)?.focus());
   };
   return (
     <div className="xsp" data-expert-spine>
       <p className="xsp-sum" data-testid="chapters-summary"><b>{chapterSummaryAr((sections || []).filter((x) => !isClosingSection(x)).map(rowOf))}</b></p>
       <p className="la-muted">{fresh ? `${fresh} من الفصول تغيّرت منذ قراءتك الأخيرة.` : 'لا جديد منذ قراءتك الأخيرة.'} ملاحظتك على الفصل لا تقفله، ويرى المشارك «{DOC_TERMS_AR.readByAdvisor}» حين تقرؤه.</p>
-      {(() => {
-        // الفصلان الختاميان مجموعة منفصلة في آخر الخط، بلا ترقيم، كما يراها المشارك
-        const all = unitsFor(sections);
-        const core = all.filter((u) => !u.items.every(isClosingSection));
-        const closing = all.flatMap((u) => u.items).filter(isClosingSection);
-        return closing.length ? [...core, { key: 'closing', title: closingTitle(closing), line: closingLine(closing, true), items: closing, closing: true }] : core;
-      })().map((u) => (
+      <p className="la-muted small xsp-legend" data-testid="chips-legend">{CHIPS_LEGEND_AR.map(([chip, means], i) => <span key={chip}>{i ? ' · ' : ''}<b>{chip}</b>: {means}</span>)}</p>
+      <div className="la-row xsp-tools">
+        <span className="la-chip" aria-live="polite" data-testid="read-counter">{readCountAr(sections)}</span>
+        {onReadFull && <button type="button" className="btn-sm ghost" data-testid="read-full" onClick={onReadFull}>{CHAPTER_READ_AR.readFull}</button>}
+      </div>
+      <div className={`xsp-body${open && !phone ? ' reading' : ''}`}>
+      <div className="xsp-list">
+      {units.map((u) => (
         <div key={u.key} className="xsp-unit" data-unit={u.key} data-closing-group={u.closing || undefined}>
           {(u.items.length > 1 || u.closing) && <b className="xsp-unit-t">{u.title}</b>}
           {u.line && <small className="la-muted">{u.line}</small>}
@@ -99,26 +126,145 @@ export function ExpertSpine({ sections, checks, canWrite, onSaved }) {
             const { state: st, check } = rowOf(x);
             // صف واحد لكل فصل، وتفاصيله (الحقول الناقصة والملاحظة) خلف الفتح؛ يُفتح وحده حين فيه جديد أو ملاحظة أو تحرير
             return (
-              <li key={x.id} className={st === 'done' ? 'ok' : ''} data-chapter={x.key} data-state={st} data-standing={x.standing || undefined}>
-                <details className="xsp-row" open={edit === x.id || changedSinceRead(x) || hasOpenNote(x) || undefined}>
+              <li key={x.id} className={`${st === 'done' ? 'ok' : ''}${reading === x.key ? ' xsp-on' : ''}`} data-chapter={x.key} data-state={st} data-standing={x.standing || undefined}>
+                <details className="xsp-row" open={(edit === x.id && reading !== x.key) || changedSinceRead(x) || hasOpenNote(x) || undefined}>
                 <summary><span>{x.n ? `${x.n}. ` : ''}{x.title}<ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn"> جديد</span>}{check && <span className="la-chip bad" title={check.title} data-testid="chapter-check"> {check.label}</span>}</span>
                 <small> · {x.optional ? 'اختياري' : STATE_AR[st]}</small></summary>
                 {!x.complete && !x.optional && !isClosingSection(x) && <small>{x.missing} حقول ناقصة</small>}
-                {hasOpenNote(x) && edit !== x.id && <small className="xsp-note">ملاحظتك: {x.note}</small>}
-                {canWrite && x.sub_id && x.status && x.status !== 'draft' && edit !== x.id && <button type="button" className="la-link" onClick={() => { setEdit(x.id); setText(x.note || ''); }}>{x.note ? 'عدّل الملاحظة' : 'ملاحظة أو قرأته'}</button>}
-                {edit === x.id && (
-                  <div className="xsp-edit">
-                    <textarea className="la-input" rows={3} maxLength={4000} placeholder="ملاحظتك للمشارك على هذا الفصل (اختيارية)" aria-label={`ملاحظتك للمشارك على فصل ${x.title} (اختيارية)`} value={text} onChange={(e) => setText(e.target.value)} />
-                    <div className="la-row"><button type="button" className="btn-sm" disabled={busy} onClick={() => save(x)}>{text.trim() ? 'احفظ الملاحظة' : 'قرأته'}</button><button type="button" className="btn-sm ghost" onClick={() => setEdit(null)}>إلغاء</button></div>
-                  </div>
-                )}
+                {reading !== x.key && <ChapterFollow x={x} f={follow} />}
                 </details>
+                <button type="button" className="la-link xsp-read" data-testid="chapter-read" aria-expanded={reading === x.key} aria-controls={reading === x.key ? 'xsp-reader' : undefined} onClick={() => setReading(reading === x.key ? null : x.key)}>{CHAPTER_READ_AR.read} <span className="sr-only">{x.title}</span></button>
               </li>
             );
           })}</ol>
         </div>
       ))}
+      </div>
+      {open && <ChapterReader key={open.key} doc={doc} x={open} order={order} sections={sections} onGo={setReading} onClose={closeReader} follow={follow} participantId={participantId} phone={phone} />}
+      </div>
     </div>
+  );
+}
+
+// ملاحظة الفصل وقراءته (المرحلة 5): «علّمه مقروءًا» حين تغيّر بعد قراءتك، و«ملاحظة» أو «عدّل الملاحظة» فعل منفصل.
+// الملاحظة بكاتبها ووقتها من السجل (note_by)، و«عرض فقط» يقرأ ولا يرى زر كتابة
+function ChapterFollow({ x, f }) {
+  const editing = f.edit === x.id;
+  // صف البطاقة (chapter_note=false) لا يرى أزرارًا يرفضها الخادم: قرارها في لوحة القرار
+  const can = f.canWrite && x.chapter_note !== false && x.sub_id && x.status && x.status !== 'draft';
+  const who = noteWho(x.note_by);
+  return (
+    <div className="xsp-follow" data-testid="chapter-follow">
+      {x.note && !editing && <small className="xsp-note" data-testid="chapter-note"><b>{CHAPTER_READ_AR.at(who, x.note_by?.at ? date(x.note_by.at) : '')}:</b> {x.note}</small>}
+      {can && !editing && (
+        <span className="la-row">
+          {changedSinceRead(x) && <button type="button" className="btn-sm" disabled={f.busy} data-testid="mark-read" onClick={() => f.markRead(x)}>{CHAPTER_READ_AR.markRead}</button>}
+          <button type="button" className="la-link" data-testid="note-edit" onClick={() => { f.setEdit(x.id); f.setText(x.note || ''); }}>{x.note ? CHAPTER_READ_AR.editNote : CHAPTER_READ_AR.note}</button>
+        </span>
+      )}
+      {can && editing && (
+        <div className="xsp-edit">
+          {x.note && <small className="la-muted" data-testid="note-meta">{CHAPTER_READ_AR.at(who, x.note_by?.at ? date(x.note_by.at) : '')}</small>}
+          <textarea className="la-input" rows={3} maxLength={4000} placeholder={CHAPTER_READ_AR.placeholder} aria-label={`${CHAPTER_READ_AR.placeholder}: ${x.title}`} value={f.text} onChange={(e) => f.setText(e.target.value)} />
+          <div className="la-row">
+            <button type="button" className="btn-sm" disabled={f.busy || !f.text.trim()} data-testid="note-save" onClick={() => f.saveNote(x)}>{CHAPTER_READ_AR.saveNote}</button>
+            {x.note && <button type="button" className="btn-sm ghost danger" disabled={f.busy} data-testid="note-delete" onClick={() => f.deleteNote(x)}>{CHAPTER_READ_AR.deleteNote}</button>}
+            <button type="button" className="btn-sm ghost" onClick={() => f.setEdit(null)}>{CHAPTER_READ_AR.cancel}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// قارئ الفصل (المرحلة 4): إجابات الفصل بعارض ملف العمل الكامل نفسه (chapterHtml في brand/capstone.js) داخل إطار معزول
+// بلا نصوص برمجية، فلا يتسرب نمط الوثيقة إلى اللوحة. السابق والتالي بترتيب الوثيقة، و«التالي غير المقروء» يلتف،
+// ومفاتيح الطابور نفسها (navKey) والقارئ مفتوح يُسكت طابور المبادرات (data-qbusy). على الهاتف لوح بعرض الشاشة
+function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, participantId, phone }) {
+  const head = useRef(null);
+  const frame = useRef(null);
+  const [html, setHtml] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const { prev, next, index } = neighbours(order, x.key);
+  const unread = nextUnread(order, x.key);
+  useEffect(() => { head.current?.focus(); }, [x.key]);
+  useEffect(() => {
+    let live = true;
+    setHtml(null); setFailed(false);
+    import('../../../src/lib/brand/capstone.js').then((B) => { if (live) setHtml({ body: B.chapterHtml(doc, x.key), style: B.STYLE }); }).catch((e) => { console.error(e); if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [doc, x.key]);
+  useEffect(() => {
+    const k = (e) => { const to = readerKey(e); const dest = to === 'next' ? next : to === 'prev' ? prev : null; if (dest) { e.preventDefault(); onGo(dest); } else if (readerEscape(e)) onClose(); };
+    document.addEventListener('keydown', k);
+    return () => document.removeEventListener('keydown', k);
+  }, [next, prev, onGo, onClose]);
+  const fit = () => { const d = frame.current?.contentDocument; if (d?.body && frame.current) frame.current.style.height = `${Math.max(120, d.documentElement.scrollHeight)}px`; };
+  // المحتوى يعيد التدفق بعد التحميل (خطوط، جداول تلتف، تدوير الهاتف): يُعاد القياس مع كل تغير في حجمه
+  const ro = useRef(null);
+  const onFrameLoad = () => {
+    fit();
+    ro.current?.disconnect();
+    const d = frame.current?.contentDocument;
+    if (d?.documentElement && typeof ResizeObserver !== 'undefined') { ro.current = new ResizeObserver(() => fit()); ro.current.observe(d.documentElement); }
+  };
+  useEffect(() => () => ro.current?.disconnect(), []);
+  const empty = x.status === 'draft' || !x.status;
+  const src = html?.body ? `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">${html.style}<style>html,body{max-width:100%}body{margin:0;padding:.75rem;background:white;overflow-x:auto}table{display:block;max-width:100%;overflow-x:auto}</style></head><body>${html.body}</body></html>` : '';
+  return (
+    <section id="xsp-reader" className={`la-card xsp-reader${phone ? ' phone' : ''}`} data-testid="chapter-reader" data-reading={x.key} data-qbusy="" aria-labelledby="xsp-reader-h">
+      <div className="la-row between xsp-reader-head">
+        <h4 id="xsp-reader-h" ref={head} tabIndex={-1}>{x.n ? `${x.n}. ` : ''}{x.title}</h4>
+        <button type="button" className="btn-sm ghost" data-testid="reader-close" onClick={onClose} aria-label={CHAPTER_READ_AR.close}>×</button>
+      </div>
+      <nav className="la-row xsp-reader-nav" aria-label={CHAPTER_READ_AR.keysHint}>
+        <button type="button" className="btn-sm ghost" disabled={!prev} data-testid="reader-prev" onClick={() => onGo(prev)} title={`${CHAPTER_READ_AR.prev} (→ أو K)`}>→ {CHAPTER_READ_AR.prev}</button>
+        <small className="la-muted">{index + 1} / {order.length}</small>
+        <button type="button" className="btn-sm ghost" disabled={!next} data-testid="reader-next" onClick={() => onGo(next)} title={`${CHAPTER_READ_AR.next} (← أو J)`}>{CHAPTER_READ_AR.next} ←</button>
+        <button type="button" className="btn-sm" disabled={!unread} data-testid="reader-next-unread" onClick={() => onGo(unread)}>{unread ? CHAPTER_READ_AR.nextUnread : CHAPTER_READ_AR.noUnread}</button>
+        <span className="la-chip" data-testid="reader-counter">{readCountAr(sections)}</span>
+      </nav>
+      {changedSinceRead(x) && x.reviewed_at && <p className="la-muted small" data-testid="reader-changed">{CHAPTER_READ_AR.changedAt(x.updated_at ? date(x.updated_at) : '')}</p>}
+      {changedSinceRead(x) && x.reviewed_at && participantId && <ChapterSince participantId={participantId} chapterKey={x.key} />}
+      {x.deferred && x.lock_ar ? <p className="la-muted" data-testid="reader-locked">{x.lock_ar}</p>
+        : empty ? <p className="la-muted" data-testid="reader-empty">{x.missing && !x.complete ? `${CHAPTER_READ_AR.notStarted} · ${CHAPTER_READ_AR.missing(x.missing)}` : CHAPTER_READ_AR.notStarted}</p>
+        : failed ? <p className="la-muted" role="alert">{CHAPTER_READ_AR.failed}</p>
+        : !html ? <p className="la-muted">{CHAPTER_READ_AR.loading}</p>
+        : !html.body ? <p className="la-muted" data-testid="reader-empty">{CHAPTER_READ_AR.empty}</p>
+        : <iframe ref={frame} className="xsp-frame" data-testid="reader-frame" title={x.title} sandbox="allow-same-origin" srcDoc={src} onLoad={onFrameLoad} />}
+      {!x.complete && !x.optional && !empty && !isClosingSection(x) && <small className="la-muted">{CHAPTER_READ_AR.missing(x.missing)}</small>}
+      <ChapterFollow x={x} f={follow} />
+    </section>
+  );
+}
+
+// ما تغيّر في الفصل منذ آخر نسخة مسلّمة قبل قراءتك (المرحلة 5): تقريبي معلن، يُجلب عند فتحه وحده (admin.capstone-chapter-since)
+function ChapterSince({ participantId, chapterKey }) {
+  const [d, setD] = useState(null);
+  const load = async (e) => {
+    if (!e.currentTarget.open || d) return;
+    const r = await L('admin.capstone-chapter-since', { participant_id: participantId, key: chapterKey });
+    setD(r.success ? r : { failed: r.message || CHAPTER_READ_AR.failed });
+  };
+  return (
+    <details className="xsp-since" data-testid="chapter-since" onToggle={load}>
+      <summary>{CHAPTER_READ_AR.sinceShow}</summary>
+      {!d ? <Spinner /> : d.failed ? <p className="la-muted" role="alert">{d.failed}</p>
+        : !d.from ? <p className="la-muted">{CHAPTER_READ_AR.sinceNone}</p>
+        : (<>
+          <p className="la-muted small"><b>{CHAPTER_READ_AR.since(d.from.version, d.from.at ? date(d.from.at) : '')}</b> {CHAPTER_READ_AR.sinceNote}</p>
+          {d.fields.length ? <FieldChanges fields={d.fields} /> : <p className="la-muted">{CHAPTER_READ_AR.sinceSame}</p>}
+        </>)}
+    </details>
+  );
+}
+
+// جدول تغيّر الحقول بالفرق كلمةً بكلمة (FieldDiff): مصدر واحد لـ«ما تغيّر منذ النسخة السابقة» و«ما تغيّر منذ قراءتك»
+export function FieldChanges({ fields }) {
+  return (
+    <TableWrap><table className="la-table"><thead><tr><th>الحقل</th><th>التغيير</th></tr></thead><tbody>
+      {fields.map((f) => <tr key={f.key}><td>{f.label}</td><td><FieldDiff before={valueText(f.before)} after={valueText(f.after)} link="la-link" muted="la-muted" /></td></tr>)}
+    </tbody></table></TableWrap>
   );
 }
 
@@ -585,9 +731,7 @@ export function VersionChanges({ changes }) {
       {!changes.chapters.length ? <p className="la-muted">لم يتغيّر شيء في الإجابات.</p> : changes.chapters.map((ch) => (
         <details key={ch.key}>
           <summary><b>{ch.title}</b> <span className="la-chip">{CHANGE_STATE_AR[ch.state]}</span></summary>
-          <TableWrap><table className="la-table"><thead><tr><th>الحقل</th><th>التغيير</th></tr></thead><tbody>
-            {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td><FieldDiff before={valueText(f.before)} after={valueText(f.after)} link="la-link" muted="la-muted" /></td></tr>)}
-          </tbody></table></TableWrap>
+          <FieldChanges fields={ch.fields} />
         </details>
       ))}
     </section>
@@ -903,6 +1047,8 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   const lead = d.leader;
   // الاكتمال (docCompleteness) من فصول الوثيقة نفسها التي يعرضها الخط، و«مكتملة» للمعتمدة المكتملة (قرار المالك 2026-12-09)
   const comp = docCompleteness(d.sections, { status: c?.status });
+  // ملف العمل الكامل من قائمة التنزيل و«اقرأ الوثيقة كاملة» في «الفصول»: نداء واحد فلا يختلفان
+  const openWorking = () => openTracked(DL_LABEL_AR.working, (win) => openDoc(d.doc, toast, 'working', null, undefined, d.pdf, win));
   return (
     <div className="cps">
       <QueueNav pos={queue.pos} onBack={onBack} onNav={go} allLabel={ctxKey == null ? '→ كل المبادرات' : '→ القائمة'} aria="التنقل بين مبادرات القائمة"
@@ -937,7 +1083,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
           <DownloadMenu>{(closeMenu) => (<>
             <FinalDocExport participantId={id} approved={c.status === 'approved'} qr={d.qr_state} canWrite={canWrite} inline onStart={closeMenu} />
             <InitiativeExport id={id} d={d} canWrite={canWrite} />
-            <button className="btn-sm ghost" onClick={() => { closeMenu(); openTracked(DL_LABEL_AR.working, (win) => openDoc(d.doc, toast, 'working', null, undefined, d.pdf, win)); }}>ملف العمل الكامل</button>
+            <button className="btn-sm ghost" onClick={() => { closeMenu(); openWorking(); }}>ملف العمل الكامل</button>
             <button className="btn-sm ghost" onClick={() => { closeMenu(); openTracked(DL_LABEL_AR.institutional, (win) => openDoc(d.doc, toast, 'institutional', setBlocked, undefined, d.pdf, win)); }}>الوثيقة المؤسسية</button>
           </>)}</DownloadMenu>
           <button className="btn-sm ghost" onClick={() => { const q = readQueue(CAP_Q); openFromList(id, { ids: q?.ids?.includes(id) ? q.ids : [], label: q?.label || PERSON_QUEUE_AR.capstones }); onPerson(id); }}>ملف المشارك</button>
@@ -986,7 +1132,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
         <section className="la-card">
           <h3>الفصول <DocLevelMeter level={d.doc?.review_levels?.level} /></h3>
           <p className="la-muted small">{METRIC_TIP_AR.level}</p>
-          <ExpertSpine sections={d.sections} checks={d.checks} canWrite={canWrite} onSaved={load} />
+          <ExpertSpine doc={d.doc} sections={d.sections} checks={d.checks} canWrite={canWrite} onSaved={load} participantId={id} onReadFull={openWorking} />
           <h3>فحوص الاتساق</h3>
           <ul className="cps-checks">{d.checks.map((x) => <li key={x.key} className={x.ok ? 'ok' : 'no'}>{x.title}{x.detail && <small>{x.detail}</small>}</li>)}</ul>
         </section>

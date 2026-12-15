@@ -309,6 +309,20 @@ function chapterBody(s, skip = null, viz = null, doc = null, gapKeys = null) {
   return body;
 }
 
+/**
+ * متن فصل واحد كما في ملف العمل الكامل (قارئ الفصول في صفحة المبادرة، المرحلة 4): المصدر نفسه (chapterBody) بالوثيقة المعلَّمة
+ * نفسها (cleanDoc keep) ونموذج الجدول نفسه، فلا عارض ثانٍ. بلا حذف حقول الميثاق، فيقرأ الخبير البطاقة كاملة. '' لفصل غائب
+ */
+export function chapterHtml(input, key) {
+  if (!Array.isArray(input?.sections)) return '';
+  const exampleIn = !!input?.meta?.example;
+  const doc = exampleIn ? input : cleanDoc(input).doc;
+  const i = (doc.sections || []).findIndex((s) => s.key === key);
+  if (i < 0) return '';
+  const annotated = exampleIn ? input : cleanDoc(input, { keep: true }).doc;
+  return chapterBody(annotated.sections[i] || doc.sections[i], null, scheduleModel(doc), doc, null);
+}
+
 // عنوان الصفحة المجمّعة: الفصلان بعنوانيهما، فيبقى كل سؤال مؤسسي ظاهرًا باسم فصله
 export const pageTitle = (page) => page.map((s) => s.title).join(' و');
 

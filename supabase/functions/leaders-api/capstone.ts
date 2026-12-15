@@ -51,6 +51,8 @@ import { cleanSelfScores, leaderGrowthAr, selfGapView } from './doc-loop.js';
 import { annexTimeline } from './capstone-annexes.js';
 import { CHECKPOINTS, pinBenefitPlan } from './tracking.js';
 import { chapterDiff } from './capstone-versions.js';
+import { chapterSinceView, noteAuthorOf, noteByView } from './chapter-follow.js';
+import { chapterNoteOnly } from './model-review.js';
 import { cleanReason, cohortEnded, coreBase, coreEditable, coreUpdateState, CORE_UPDATE_AR, decisionError, earlierVerify, participantView, pendingOf, pendingSent, restorePlan } from './capstone-core-update.js';
 import { orgShared } from './org-share.js';
 import { SECOND_AR, SECOND_NOTE_MIN } from './capstone-second.js';
@@ -93,7 +95,7 @@ async function build(p: any) {
   const key = trackKey(levels);
   const [models, subs, cap, track] = await Promise.all([
     db.from('learning_models').select(MODEL_COLS).not('capstone_sort', 'is', null),
-    db.from('model_submissions').select('id, model_id, status, rating, feedback_ar, answers, updated_at, reviewed_at, submitted_at, review_owner').eq('participant_id', p.id),
+    db.from('model_submissions').select('id, model_id, status, rating, feedback_ar, answers, updated_at, reviewed_at, reviewed_by, submitted_at, review_owner').eq('participant_id', p.id),
     db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle(),
     key ? db.from('tracks').select('key, title_ar, priority_dimension').eq('key', key).maybeSingle() : Promise.resolve({ data: null }),
   ]);
@@ -158,6 +160,9 @@ const sectionView = (s: any) => ({
   note: s.sub?.feedback_ar || null, reviewed_at: s.sub?.reviewed_at || null, submitted_at: s.sub?.submitted_at || null,
   // معرّف التسليم ليقيّم المراجع الفصل من بطاقة المبادرة نفسها (لا من «التعلم»)
   sub_id: s.sub?.id || null,
+  // ملاحظة الفصل وقراءته (mark_read/note_only) مقصورتان على فصل الوثيقة غير البطاقة (chapterNoteOnly)، كما يفرض reviewSubmissionBy،
+  // فلا تظهر لصف البطاقة أزرار يرفضها الخادم؛ للبطاقة قرارها في لوحة القرار
+  chapter_note: chapterNoteOnly(s.model),
   // مستوى المشارك في إطار الفصل، وموقع الفصل منه (مطلوب، اختياري، باقٍ بقاعدة «لا فقد»)، ومعيار المستوى (chapterLevel)
   level: s.chapter.level, standing: s.chapter.standing, kept_fields: s.chapter.kept_fields, criteria: s.chapter.criteria,
 });
@@ -1873,6 +1878,8 @@ export async function adminGet(b: Body, a: Admin | null = null) {
   const adminReq = c?.status === 'returned' ? await openChangeRequestOf(p.id) : null;
   const doc = await withTracking({ ...document, review_levels: levelsView(state, !r.d) }, p.id);
   const core = c?.status === 'approved' ? await coreUpdateFor(p.id) : null;
+  // كاتب ملاحظة كل فصل يُجلب بالتوازي مع المسار، لا بعده
+  const notesP = withNoteBy(state.sections, state.sections.map(sectionView).map((x: any) => ({ ...x, ...outsideOf(adminReq, x.key) })), a?.email || null);
   const path = await pathFor(p, c, (state as any).charterSub || null, state.readiness, state.cfg);
   return {
     success: true, doc, pdf: await docTicket(`admin-${a?.id || 'owner'}`, doc),
@@ -1882,7 +1889,7 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     capstone: c ? { ...c, sponsor_token_hash: undefined, snapshot: undefined, pending_update: undefined, sponsor_state: sponsorState(c) } : { status: 'draft' },
     // الحالة والجاهزية بالقاعدة نفسها التي تقرأ بها قائمة الوثائق (capstoneState)
     // الفصل خارج طلب التعديل المفتوح بالقاعدة نفسها التي يُعرض بها للمشارك (outsideOf)، فلا يرى الخبير شارة فحص على فصل لا يكتبه المشارك
-    sections: state.sections.map(sectionView).map((x: any) => ({ ...x, ...outsideOf(adminReq, x.key) })), checks: state.checks, readiness: capstoneState(c, state.readiness).readiness ?? 0,
+    sections: await notesP, checks: state.checks, readiness: capstoneState(c, state.readiness).readiness ?? 0,
     priority: state.weighted, max_revisions: state.cfg?.max_revisions ?? MAX_REVISIONS,
     // نوع الإعادة المتاحة الآن (returnKind): counted أو sponsor_round، وexhausted تعرض الإعادة الاستثنائية بسبب مكتوب
     // تعذّر قراءة السجل لا يُفترض معه الاستنفاد: return_kind فارغ ومعه return_kind_unknown، والخادم يحسم عند الإعادة
@@ -1927,6 +1934,40 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     // الرأي الثاني عند الاستثناء (المرحلة الرابعة): المحفزات والإسناد والمقارنة والقرار النهائي، للإدارة وحدها
     second: await import('./capstone-second.ts').then((S) => S.secondPanelFor(p, c, state.cfg)).catch(() => null),
   };
+}
+
+// كاتب ملاحظة الفصل (المرحلة 5 من صفحة المبادرة): من سجل submission.review لا من reviewed_by، لأن «علّمه مقروءًا» يحرك وقت القراءة
+// وحده. صفة واسم للخبير، والإدارة بصفتها، و«ملاحظتك» بمقارنة في الخادم، فلا بريد في الرد. تعذّر السجل: آخر من راجع احتياطًا
+async function withNoteBy(raw: any[], views: any[], me: string | null) {
+  const subs = raw.map((s: any) => s.sub).filter((x: any) => x?.id && x?.feedback_ar);
+  if (!subs.length) return views;
+  // لكل تسليم استعلامه المحدود، فلا يُسقط سقفٌ مشترك أحداثَ فصل أقدم فيُنسب الكاتب لآخر قارئ. فشل الاستعلام: مجهول لا reviewed_by
+  const lists = await Promise.all(subs.map((x: any) => db.from('audit_log').select('actor, created_at, after').eq('entity_id', String(x.id)).eq('action', 'submission.review').order('created_at', { ascending: false }).limit(50)
+    .then((r: any) => (r.error ? null : r.data || []), () => null)));
+  const authors = new Map(subs.map((x: any, i: number) => {
+    const ev = lists[i] as any[] | null;
+    // تعذّر السجل، أو امتلأ السقف بالقراءات وحدها: الكاتب غير معروف ولا يُنسب لغيره
+    const author = ev === null ? { by: null, as: null, at: null } : noteAuthorOf(ev, x);
+    return [String(x.id), author];
+  }));
+  const emails = [...new Set([...authors.values()].map((x: any) => x?.by).filter(Boolean).map((x: string) => x.toLowerCase()))] as string[];
+  const people = emails.length ? await staffPeople(emails).catch(() => new Map()) : new Map();
+  return views.map((v: any) => (v.sub_id && authors.has(String(v.sub_id)) ? { ...v, note_by: noteByView(authors.get(String(v.sub_id)) as any, people as any, me) } : v));
+}
+
+// ما تغيّر في الفصل منذ آخر نسخة مسلّمة قبل قراءة الخبير (المرحلة 5): قراءة بلا كتابة، بإذن قراءة صفحة المبادرة نفسه.
+// تقريبي معلن (chapterSinceView): النسخ تُحفظ عند التقديم والاعتماد والتحديث، فلا ترحيل ولا لقطة جديدة
+export async function adminChapterSince(b: Body) {
+  const p = await participantRow(b.participant_id);
+  const key = String(b.key || '');
+  const state = await build(p);
+  const s = state.sections.find((x: any) => x.model.key === key);
+  if (!s) throw new Fail('الفصل ليس في هذه الوثيقة', 404, 'not_found');
+  const readAt = s.sub?.reviewed_at || null;
+  if (!readAt) return { success: true, from: null, fields: [] };
+  const { data, error } = await db.from('capstone_versions').select('version, kind, snapshot, created_at').eq('participant_id', p.id).neq('kind', 'baseline').lte('created_at', readAt).order('created_at', { ascending: false }).limit(1);
+  if (error) return { success: true, from: null, fields: [] };
+  return { success: true, ...chapterSinceView(((data || []) as any[])[0] || null, sectionsFromBuild({ sections: [s] }), key) };
 }
 
 // مصدر الاعتماد للعرض (المرحلة 5): الصفة والطريقة من خطوة الاعتماد في المسار (عمودا approved_role وapproval_method أولًا).

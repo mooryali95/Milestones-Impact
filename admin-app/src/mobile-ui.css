@@ -362,3 +362,9 @@
   :root[data-mobile-ui="on"] .prg-phone-filters .flt-row { display: grid; grid-template-columns: 1fr; gap: var(--adm-gap-s); }
   :root[data-mobile-ui="on"] .prg-phone-filters .flt-row select { inline-size: 100%; min-block-size: var(--adm-tap); }
 }
+
+/* قارئ الفصول على الهاتف (المرحلة 4): لوح بعرض الشاشة، والأزرار تلتف فلا تمرير أفقي */
+@media (max-width: 640px), (max-device-width: 640px) {
+  :root[data-mobile-ui="on"] .xsp-reader.phone { margin-inline: calc(-1 * var(--adm-gap-s)); border-radius: 0; border-inline: 0; }
+  :root[data-mobile-ui="on"] .xsp-reader-nav .btn-sm { flex: 1 1 40%; }
+}

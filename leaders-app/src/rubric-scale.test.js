@@ -45,7 +45,8 @@ describe('الخادم والأدوات', () => {
   it('الخادم يحصر تقدير النموذج في 1..4 ويسجل إصدار السلّم', () => {
     const a = read('supabase/functions/leaders-api/admin.ts');
     expect(a).toMatch(/Math\.max\(1, Math\.min\(RUBRIC_SCALE\.levels\.length, Math\.round\(Number\(b\.rating\)\)\)\)/);
-    expect(a).toMatch(/'submission\.review', 'model_submissions', s\.id, null, \{ status, rating, bonus, scale: RUBRIC_SCALE\.version, as: doerKind\(as\) \}/);
+    // القرار الكامل يسجل التقدير وإصدار السلّم؛ «علّمه مقروءًا» والملاحظة وحدها (المرحلة 5) لا يكتبان تقديرًا فلا سلّم في سطرهما
+    expect(a).toMatch(/'submission\.review', 'model_submissions', s\.id, null, wantsRead[\s\S]{0,300}: \{ status, rating, bonus, scale: RUBRIC_SCALE\.version, as: doerKind\(as\), has_note: !!feedback \}/);
   });
   it('أداة اللوحة وبوابة المستشار تقرآن السلّم بلا نجوم', () => {
     const h = read('admin-app/src/screens/Handbook.jsx');
