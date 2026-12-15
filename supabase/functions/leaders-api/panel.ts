@@ -21,6 +21,10 @@ async function note(expertId: string | null | undefined, ref: string, kind: stri
   } catch (e) { console.error('panel note:', (e as Error)?.message || e); return false; }
 }
 const refItem = (id: string) => `panel:a:${id}`;
+/** موعد إسناد مُدّد من ملف المشارك (admin.due-extend): إشعار المحكّم نفسه يُحدَّث في مكانه بالموعد الجديد */
+export async function dueChanged(id: string, expertId: string | null, participantId: string | null, due: string) {
+  return await note(expertId, refItem(id), 'assigned', { participantId: participantId || undefined, due, hold: true });
+}
 
 /** إعدادات لجنة الدفعة الفعلية. غياب الصف أو الجدول: مطفأة */
 export async function getPanel(cohortId: string | null | undefined) {

@@ -149,6 +149,11 @@ describe('ترحيل 20261128190000 (الربط والدمج)', { timeout: 12000
   it('كل جدول في نسخة البيانات (privacy.js) له مفتاح أجنبي إلى المشارك في البنية المرجعية، فيدخل في الدمج', () => {
     // مباشرة إلى المشارك، أو إلى الوثيقة بعمود participant_id (تحديثاتها تنتقل مع الوثيقة في merge_resolve)
     const fk = new Set([...BASELINE.matchAll(/alter table leaders\.(\w+) add constraint \w+ FOREIGN KEY \(participant_id\) REFERENCES leaders\.(participants\(id\)|capstones\(participant_id\))/g)].map((m) => m[1]));
+    // والترحيل الذي لم يدخل خط الأساس بعد (لم يُطبَّق على الإنتاج): مفتاحه في تعريف الجدول نفسه
+    for (const n of ['20261215100000_leaders_participant_due_extensions']) {
+      const sql = readFileSync(join(root, `supabase/migrations/${n}.sql`), 'utf8');
+      for (const m of sql.matchAll(/create table if not exists leaders\.(\w+) \(\s*participant_id\s+uuid not null references leaders\.participants\(id\)/g)) fk.add(m[1]);
+    }
     expect([...Object.keys(EXPORT_TABLES), ...Object.keys(EXPORT_SKIPPED)].filter((t) => !fk.has(t))).toEqual([]);
     expect(EXPORT_TABLES.participant_emails).toBeDefined();
     // الصفوف التي تشير إلى جدول تابع بعمود participant_id لا بالمعرّف: الوثيقة وحدها، ولها معالجة صريحة في الدمج

@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════════════
 // إجراءات المشارك: الدخول بالبريد، الملف، القياس، الرحلة
 // ════════════════════════════════════════════════════════════════
+import { DUE_EXT_TABLE, stageExtensions } from './due-extensions.js';
 import { devPlanHint, DEV_PLAN_FIELD } from './doc-loop.js';
 import { isGateModel } from './model-review.js';
 import { instrumentMinutes } from './assessment-time.ts';
@@ -634,7 +635,7 @@ async function continuousFor(participantId: string, milestones: any[], programId
 // cohort: رحلته على دفعته بخطة لم تُحفظ بعد (معاينة admin.cohort-plan حين تعود مرحلة موقوفة)، لا يُقرأ بها غير ذلك
 // sessions: معاينة أثر تغيير وسم ورشة وحدها (countingImpact في activities.ts): الرحلة كما ستكون بجلسات معدّلة، بلا كتابة
 export async function journeyFor(p: any, { lite = false, cohort = null, sessions = null, defs = null }: { lite?: boolean; cohort?: any; sessions?: ((rows: any[]) => any[]) | null; defs?: DefMemo | null } = {}) {
-  const [placements, def, progress, assessments, reports, ovr, msRecs, initiative, rated, finals, reviews] = await Promise.all([
+  const [placements, def, progress, assessments, reports, ovr, msRecs, initiative, rated, finals, reviews, dueExt] = await Promise.all([
     db.from('placements').select('dimension, level, approved_at, admin_note').eq('participant_id', p.id),
     // defs: تعريف مشترك لأعضاء الدفعة في طلب القائمة (sharedDefinition، N2)، وإلا التعريف لهذا المشارك كما كان
     defs && !cohort ? sharedDefinition(p, defs) : journeyDefinition(p, cohort),
@@ -650,6 +651,8 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
     db.from('final_evaluations').select('program_id, score, decision, status, decided_at, adjust, snapshot').eq('participant_id', p.id),
     // مراجعة اليوم 180 في متابعة المبادرة: مصدر «قراءة الأثر بعد ستة أشهر» (R-6M)
     db.from('capstone_updates').select('checkpoint, verify_status').eq('participant_id', p.id).eq('checkpoint', 'd180'),
+    // تمديد موعد مرحلة لهذا المشارك (20261215100000): غياب الجدول أو تعذّره يُقرأ «لا تمديد» فالحساب كما كان
+    db.from(DUE_EXT_TABLE).select('program_id, stage_key, requirement_code, due_until').eq('participant_id', p.id),
   ]);
   const fe = (finals.data || []).find((r: any) => r.program_id === def.program_id) || null;
   const pl = placements.data || [];
@@ -698,7 +701,11 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   // نافذة كل مرحلة للمشارك (جولة المشارك 2026-11-19، البند 10): من خطة الدفعة نفسها (stageWindows، أي cohortPlan) التي تقرؤها
   // خريطة الإدارة والمعالم، فلا تاريخ ثانٍ. الدفعة المفتوحة أو بلا بداية بلا نوافذ فلا يُعرض شيء. المسار المستمر نافذته في track
   const sw: Record<string, any> = myCohort?.starts_on && !myCohort?.is_default ? (stageWindows(def.stages, myCohort) as Record<string, any>) : {};
-  const journey = built.map((s: any) => (tw[s.key] ? { ...s, track: tw[s.key] } : sw[s.key] && s.lane !== 'service' ? { ...s, window: sw[s.key] } : s));
+  const ext = stageExtensions(dueExt?.error ? [] : dueExt?.data || [], def.program_id || null) as Record<string, string>;
+  const journey = built
+    .map((s: any) => (tw[s.key] ? { ...s, track: tw[s.key] } : sw[s.key] && s.lane !== 'service' ? { ...s, window: sw[s.key] } : s))
+    // الموعد الممدّد لهذا المشارك على بند مرحلته، فتقرؤه خريطة الرحلة (effectiveDue) ولا يُقرأ مرتين
+    .map((s: any) => (ext[s.key] ? { ...s, due_ext: ext[s.key] } : s));
   // مراحل أوقفتها الإدارة لدفعته بعد أن عمل فيها (له صف محفوظ في بند منها): تُسمّى له بسطر، فلا تختفي بلا تفسير.
   // من لم يعمل فيها لا يراها أصلًا كما كان (R2b). ما أنجزه محفوظ ويعود إن أُعيد تشغيلها
   const touched = new Set((progress.data || []).map((r: any) => r.requirement_id));
@@ -718,6 +725,8 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
     waiting: cardWaitStages(def.requirements, charterAct?.status || null, docWaits),
     // وبعد القرار: أيام الانتظار تُضاف إلى موعد تلك المعالم (cardReviewGrace) فلا تُحسب تأخرًا على المشارك
     grace: cardReviewGrace(def.requirements, charterAct, docWaits),
+    // تمديد مراحله (participant_due_extensions): نهاية المرحلة الممددة تؤرخ معالمها، فلا يُعد متأخرًا ولا عالقًا ولا يصله بريد التأخر
+    ext,
   });
   const [group, continuous] = lite ? [null, null] : await Promise.all([
     groupOf(p.id, def.cohort?.id || null), continuousFor(p.id, milestones, def.program_id || null),

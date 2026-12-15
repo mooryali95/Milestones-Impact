@@ -811,6 +811,10 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.review': A.reviewRequirement,
   'admin.stage-override': A.stageOverride,
   'admin.stage-move': A.stageMove,
+  // تحكم الإدارة من تبويب «الرحلة» (المرحلة 6): قراءة ما يقبل التحكم، وتمديد موعد، وتغيير محكّم، كلها بسبب مسجّل
+  'admin.journey-controls': async (_a, b) => (await import('./journey-controls.ts')).controls(b),
+  'admin.due-extend': async (a, b) => A.writer(a, (await import('./journey-controls.ts')).dueExtend, b),
+  'admin.journey-judge': async (a, b) => A.writer(a, (await import('./journey-controls.ts')).journeyJudge, b),
   'admin.stage-create': A.stageCreate,
   'admin.create-participant': A.createParticipant,
   'admin.participants-import': A.participantsImport,

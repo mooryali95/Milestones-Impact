@@ -15,11 +15,12 @@ import {
 import { inProgram, orgCohort, coordParticipant, coordPermissions, coordSeesAllStates, COORD_TEMPLATES, isEmail, MIN_COHORT, orgVisibility, templateOf, viewerActive, isoWeek, latinDigits, normalizeEmail, normalizePhone } from './logic.js';
 import { contactFor, org as orgPayload, requireWrite } from './admin.ts';
 // لصفوف «المتابعة» في ملف الدفعة (rosterRows): القراءتان نفساهما اللتان في قائمة المشاركين
-import { baselineProgress, lastActiveFor } from './admin.ts';
+import { baselineProgress, journeyFile, lastActiveFor } from './admin.ts';
+import { itemStateKey } from './journey-who.js';
 import { onboardingOf, STUCK_STEPS } from './onboarding.js';
 import { adminReport as impactReport, awaitingFor, confirmRater } from './impact.ts';
 import { orgRaterView } from './manager-rating.js';
-import { orgInitiativeStats, orgInitiativeStatuses, orgList as initiativesFor } from './capstone.ts';
+import { orgInitiativeStats, orgInitiativeStatuses, orgList as initiativesFor, staffJourneyItems } from './capstone.ts';
 import { portfolioOutcomes } from './tracking.js';
 import { coordTeam } from './team.ts';
 import { orgFeedback } from './feedback360.ts';
@@ -703,8 +704,29 @@ export async function participantDetail(c: any, b: Body) {
   const p = (data || [])[0];
   if (!p) throw new Fail('هذا المشارك ليس من جهتك', 403);
   const j: any = await journeyFor(p, { lite: true });
-  await audit('coordinator', c.email, 'coordinator.participant-view', 'participants', p.id);
-  return { success: true, participant: participantJourneyView(p, j) };
+  // طلب السجل بزره يُسجَّل اطلاعًا مستقلًا (participant-ledger) فلا يتضاعف عدّ فتح الصفحة
+  await audit('coordinator', c.email, b.ledger ? 'coordinator.participant-ledger' : 'coordinator.participant-view', 'participants', p.id);
+  // سجل الرحلة بنطاق المنسق (المرحلة 5) بطلب صريح (ledger) من زر في صفحة المشارك، لا عند كل فتح. البوابات نفسها أعلاه
+  const ledger = b.ledger ? await coordLedger(p, j, perms, c.organization_id).catch((err) => { console.error('coord ledger:', err?.message || err); return null; }) : undefined;
+  return { success: true, participant: { ...participantJourneyView(p, j), ...(ledger !== undefined ? { ledger } : {}) } };
+}
+// قراءة نحيفة لما يلزم journeyFile (لا adminParticipant الثقيل): الرحلة من journeyFor نفسها، وتسليمات القياس، والنماذج والمبادرة
+// لمن يرى كل حالات المبادرات ومفتاح رؤية الجهة يسمح وحدهم. الناتج من scopeLedger('coord') بقائمة صريحة: صفة بلا اسم ولا ملاحظة ولا رابط
+async function coordLedger(p: any, j: any, perms: any, orgId: string) {
+  const vis = await visibilityOfOrg(orgId);
+  const ini = coordSeesAllStates(perms) && vis.coord_initiatives !== false;
+  const safe = (q: any) => q.then((r: any) => r.data || [], () => []);
+  // بلا إذن «كل الحالات»: اعتماد الوثيقة وحده وما دامت معتمدة الآن (قاعدة محفظة المبادرات)، فلا تُقرأ المسيرة إلا عندئذ
+  const docApprovedNow = !ini && vis.coord_initiatives !== false
+    ? await db.from('capstones').select('status').eq('participant_id', p.id).maybeSingle().then((r: any) => r.data?.status === 'approved', () => false)
+    : false;
+  const [assessments, models, capItems] = await Promise.all([
+    safe(db.from('assessments').select('status, submitted_at').eq('participant_id', p.id).eq('status', 'submitted')),
+    ini ? safe(db.from('model_submissions').select('id, status, submitted_at, learning_models(key, title_ar)').eq('participant_id', p.id)) : Promise.resolve([]),
+    ini || docApprovedNow ? staffJourneyItems(p.id).catch(() => []) : Promise.resolve([]),
+  ]);
+  const base = { journey: j?.journey || [], program: { id: j?.def?.program_id || null }, participant: { email: p.email || null }, models, assessments };
+  return (await journeyFile(p.id, base, capItems, { audience: 'coord', ctx: { perms, vis, docApprovedNow }, ledgerOnly: true })).ledger;
 }
 /** ما يراه المشرف من رحلة مشارك: صرف بلا قراءة، والحقول بقائمة صريحة فلا يتسرب حقل جديد من الرحلة */
 export function participantJourneyView(p: any, j: any) {
@@ -713,7 +735,7 @@ export function participantJourneyView(p: any, j: any) {
     done: Number(s.done) || 0, total: Number(s.total) || 0,
     window: s.window ? { from: s.window.from ?? null, to: s.window.to ?? null } : null,
     // optional-exempt: عرض وسم «اختياري» من حقل الرحلة المحسوب في buildJourney (itemOptional)، لا عدّ ولا نسبة
-    items: (s.items || []).map((r: any) => ({ title: r.title_ar || r.title || '', status: r.status || null, required: !!r.required, completed_at: r.completed_at || null })),
+    items: (s.items || []).map((r: any) => ({ title: r.title_ar || r.title || '', status: r.status || null, state: itemStateKey(r), required: !!r.required, completed_at: r.completed_at || null })),
   }));
   const ms = j?.milestone_summary || null;
   return {

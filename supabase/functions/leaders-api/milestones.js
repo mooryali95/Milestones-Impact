@@ -10,6 +10,7 @@
 //   anchor: stage_end | stage_start | cohort_start | cohort_end | date
 //   offset_days: إزاحة بالأيام (موجبة أو سالبة) عن نقطة الارتكاز
 //   complete: stage (يكتمل آليًا باكتمال مرحلته) | manual (يعتمده الأدمن أو الخبير)
+import { effectiveDue } from './due-extensions.js';
 import { latinDigits } from './digits.js';   // الأرقام كما يكتبها الإنسان: مصدر واحد
 import { untilOf } from './journey.js';
 import { planOffKeys, planSchedule, stageWindows } from './stage-windows.js';   // النوافذ المحسوبة: مصدر واحد مع الخريطة والخط الزمني
@@ -187,7 +188,8 @@ export function milestoneDue(m, ctx = {}) {
 // الاستحقاق ومصدره (تصور محرر رحلة الدفعة، R0 «تاريخ واحد»): الجدول المكتوب للمرحلة أولًا، وإلا نافذتها المحسوبة
 // من بداية الدفعة ومدد المراحل (stageWindows، المصدر نفسه الذي تعرضه الخريطة والخط الزمني)، فلا تبقى «نهاية X» بلا موعد
 // وللدفعة تاريخ بداية. source: date | cohort | schedule | window | null، ويقرؤه حارس البريد (lateNoticeAllowed)
-export function milestoneDueInfo(m, { startsOn = null, endsOn = null, schedule = {}, windows = null } = {}) {
+// ext: تمديد مراحل هذا المشارك (stageExtensions، participant_due_extensions): يُقدَّم على نهاية المرحلة إن كان أبعد (effectiveDue)
+export function milestoneDueInfo(m, { startsOn = null, endsOn = null, schedule = {}, windows = null, ext = null } = {}) {
   if (m.anchor === 'date') return { due: m.fixed_date || null, source: m.fixed_date ? 'date' : null };
   let base = null, source = null;
   if (m.anchor === 'cohort_start') { base = startsOn; source = 'cohort'; }
@@ -198,6 +200,7 @@ export function milestoneDueInfo(m, { startsOn = null, endsOn = null, schedule =
     const win = windows?.[m.stage_key]?.[start ? 'from' : 'to'] || null;
     base = own || win;
     source = own ? 'schedule' : win ? 'window' : null;
+    if (!start && base && ext?.[m.stage_key]) base = effectiveDue(base, ext[m.stage_key]);
   }
   return base && ISO.test(base) ? { due: addDays(base, Number(m.offset_days) || 0), source } : { due: null, source: null };
 }
@@ -218,13 +221,13 @@ export function cohortMilestones(milestones, cohort) {
 // حالة كل معلم لمشارك: منجز، أو في الموعد، أو يستحق خلال 7 أيام، أو متأخر بعدد أيام.
 // ctx: { stagesDone: Set, records: { [milestone_id]: { done_at, due_override } }, cohort: { starts_on, ends_on, schedule }, stages, today }
 // stages: مراحل تعريف الدفعة، تُحسب منها النوافذ لما لم يُكتب له جدول. بلاها يبقى الحساب من الجدول المكتوب وحده
-export function milestoneStatuses(milestones, { stagesDone = new Set(), records = {}, cohort = {}, stages = null, today = null, waiting = /** @type {Set<string> | null} */ (null), grace = /** @type {{ stages: Set<string>, days: number } | null} */ (null) } = {}) {
+export function milestoneStatuses(milestones, { stagesDone = new Set(), records = {}, cohort = {}, stages = null, today = null, waiting = /** @type {Set<string> | null} */ (null), grace = /** @type {{ stages: Set<string>, days: number } | null} */ (null), ext = /** @type {Record<string, string> | null} */ (null) } = {}) {
   const t = todayIso(today);
   const live = (stages || []).filter((s) => s.active !== false).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
   // الدفعة المفتوحة (is_default) بلا بداية واحدة (القرار 21 والبند 10 في التصور): مددها نسبية من دخول كل مشارك، فلا تؤرَّخ
   // معالمها بنافذة محسوبة من starts_on ولو ضُبط لها، وإلا صار كل من دخلها متأخرًا لحظة دخوله
   const windows = live.length && cohort?.starts_on && !cohort?.is_default ? stageWindows(live, cohort) : null;
-  const ctx = { startsOn: cohort.starts_on || null, endsOn: cohort.ends_on || null, schedule: planSchedule(cohort), windows };
+  const ctx = { startsOn: cohort.starts_on || null, endsOn: cohort.ends_on || null, schedule: planSchedule(cohort), windows, ext };
   // معالم المراحل الموقوفة في الدفعة لا تسري عليها (milestoneOff)، فلا تظهر ولا تنقص الدرجة ولا يُرسل عنها
   const list = cohortMilestones(milestones, cohort).map((m) => {
     const rec = records[m.id] || {};

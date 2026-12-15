@@ -1837,3 +1837,61 @@ export const EXPORT_PROGRESS_AR = Object.freeze({
 
 // اسم التنزيل في مؤشر التقدم الواحد (ExportProgress) في صفحة المبادرة
 export const DL_LABEL_AR = Object.freeze({ final: 'الوثيقة النهائية', working: 'ملف العمل الكامل', institutional: 'الوثيقة المؤسسية' });
+
+// ── تحكم الإدارة من تبويب «الرحلة» في ملف المشارك (ملف الرحلة الموحد، المرحلة 6، journey-controls.js) ──
+export const JOURNEY_CONTROLS_AR = Object.freeze({
+  title: 'التحكم في رحلته',
+  hint: 'كل إجراء هنا بسبب مكتوب يُحفظ في السجل ولا يصل المشارك.',
+  empty: 'لا شيء مفتوح يقبل التحكم الآن. المراحل تُفتح وتُعتمد ويُعفى منها من قائمة كل مرحلة، والنقل من «نقل إلى مرحلة».',
+  reasonLabel: 'السبب (عشرة أحرف على الأقل)',
+  reason: 'اكتب السبب (عشرة أحرف على الأقل)',
+  badDate: 'اختر تاريخًا صحيحًا',
+  past: 'الموعد الجديد بعد اليوم',
+  notLater: 'الموعد الجديد بعد الموعد الحالي: التمديد لا يُرجع الموعد',
+  tooFar: (n) => `لا يتجاوز التمديد ${n} يومًا من اليوم`,
+  advisors: 'الخبراء',
+  advisorAccepted: 'قبل الطلب. يُلغى من «طلبات الخبراء» أولًا ثم يُغيَّر',
+  changeAdvisor: 'غيّر الخبير',
+  card: 'بطاقة المبادرة بانتظار المراجعة',
+  cardReassign: 'أسند مراجعتها إلى الفريق',
+  judges: 'محكّمو اللجنة',
+  releaseJudge: 'أعده إلى المجمع',
+  assignJudge: 'أسند محكّمًا',
+  dues: 'المواعيد',
+  extend: 'مدّد الموعد',
+  newDate: 'الموعد الجديد',
+  kind: Object.freeze({ second: 'الرأي الثاني', panel: 'تحكيم اللجنة' }),
+  status: Object.freeze({ open: 'بلا عرض', offered: 'معروض', unmatched: 'بلا مطابق', accepted: 'مقبول' }),
+  noExpert: 'بلا خبير',
+  dueOn: (d) => `موعده ${d}`,
+  allowAdvisor: 'أسنده رغم أنه مرشده (تجاوز يُسجَّل بسببه)',
+  done: 'حُفظ وسُجّل',
+  ledger: Object.freeze({
+    extend: (kind) => `مُدّد موعد ${({ change: 'طلب تعديل الوثيقة', second: 'الرأي الثاني', panel: 'تحكيم اللجنة' })[kind] || 'بند'}`,
+    judge: (op) => (op === 'release' ? 'أُعيد محكّم إلى المجمع' : 'أُسند محكّم'),
+    cardReassign: 'أُسندت مراجعة بطاقته إلى الفريق',
+    advisor: 'غُيّر خبيره',
+  }),
+});
+
+// ملف الرحلة الموحد، المرحلة 5 (journey-scope.js): صفة الفاعل بدل اسمه لمن لا يرى أسماء الفريق (الخبير لغيره، والمنسق للجميع)
+export const JOURNEY_SCOPE_AR = Object.freeze({
+  admin: 'الإدارة',
+  team: 'فريق البرنامج',
+  expert: (role) => role || 'فريق البرنامج',
+  ledgerTitle: 'سجل الرحلة',
+  ledgerShow: 'عرض سجل الرحلة',
+  ledgerHide: 'إخفاء سجل الرحلة',
+  ledgerLoading: 'جارٍ تحميل سجل الرحلة…',
+});
+
+// تمديد موعد المرحلة لمشارك واحد وتمديد طلب تعديل الوثيقة من «التحكم في رحلته» (20261215100000، due-extensions.js)
+export const JOURNEY_DUE_EXT_AR = Object.freeze({
+  kind: Object.freeze({ stage: 'المرحلة', change: 'طلب تعديل الوثيقة' }),
+  extendStage: 'مدّد موعد المرحلة',
+  extended: (d) => `ممدّد له إلى ${d}`,
+  notStage: 'المرحلة ليست جارية له بموعد، فلا موعد يُمدّ',
+  pending: 'تمديد موعد المرحلة يحتاج ترحيلًا لم يُطبَّق بعد على القاعدة',
+  changeLocked: 'تمديد طلب التعديل يحتاج ترحيلًا لم يُطبَّق بعد على القاعدة',
+  ledgerStage: (title) => `مُدّد موعد مرحلة «${title}»`,
+});

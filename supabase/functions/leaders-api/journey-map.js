@@ -13,6 +13,7 @@ import { ownerOf } from './journey-timeline.js';
 import { stageRules } from './journey.js';
 import { changeFacts, momentOf } from './cohort-changes.js';
 import { countsItem, countedItems, countedSessions } from './optional.js';
+import { effectiveDue } from './due-extensions.js';
 
 // مهلة السماح نفسها التي في المعالم: من تجاوز مدة مرحلته بأكثر منها يُعدّ متأخرًا
 export const STAGE_GRACE_DAYS = MILESTONE_GRACE_DAYS;
@@ -233,9 +234,10 @@ export function journeyMap({ stages, people: all, cohort = null, program = null,
   const members = [];
   const titleOf = (k) => stages[keys.indexOf(k)]?.title_ar || k;
   // لحظة انقضاء مهلة مرحلة مؤرخة على جدول الدفعة (غداة نهاية نافذتها والمهلة)، أو null لما لا موعد له
-  const dueOf = (k) => {
+  // وتمديد المرحلة لهذا المشارك (due_ext من بند رحلته، participant_due_extensions) يُقدَّم إن كان أبعد (effectiveDue)
+  const dueOf = (k, ext = null) => {
     const s = stages[keys.indexOf(k)], w = s && windows[s.key];
-    return w && !cohort?.is_default && (daysOf(s) > 0 || plan.byKey[s.key]?.source === 'pinned') ? `${addDays(w.to, STAGE_GRACE_DAYS + 1)}T00:00:00.000Z` : null;
+    return w && !cohort?.is_default && (daysOf(s) > 0 || plan.byKey[s.key]?.source === 'pinned') ? `${addDays(effectiveDue(w.to, ext), STAGE_GRACE_DAYS + 1)}T00:00:00.000Z` : null;
   };
   for (const p of people) {
     plan = planOf(p);
@@ -288,11 +290,13 @@ export function journeyMap({ stages, people: all, cohort = null, program = null,
         const w = windows[s.key];
         // والدفعة المفتوحة (is_default) مددها نسبية من الدخول ولو كان لها starts_on (القرار 21)، فتبقى على الحساب بالمدة
         const dated = w && !cohort?.is_default && (d > 0 || plan.byKey[s.key]?.source === 'pinned');
-        const late = dated ? t > addDays(w.to, STAGE_GRACE_DAYS) : d > 0 && days > d + STAGE_GRACE_DAYS;
+        // آخر يوم في الموعد: نهاية النافذة (أو دخوله ومدته)، والتمديد لهذا المشارك بدلها إن كان أبعد (effectiveDue)، ثم المهلة
+        const lastDay = dated ? addDays(effectiveDue(w.to, st.due_ext), STAGE_GRACE_DAYS) : d > 0 ? addDays(effectiveDue(addDays(isoDay(entry || t), d), st.due_ext), STAGE_GRACE_DAYS) : null;
+        const late = lastDay ? t > lastDay : false;
         if (late) { a.late += 1; latePeople.add(p.id); lateHere.add(st.key); }
         // متى بدأ تأخره في هذه المرحلة: غداة انقضاء المهلة (بيوم UTC كما يُحسب التأخر)، أو لحظة دخوله إن دخلها وموعدها منقضٍ
         if (late && mem) {
-          const due = `${dated ? addDays(w.to, STAGE_GRACE_DAYS + 1) : addDays(isoDay(entry || t), d + STAGE_GRACE_DAYS + 1)}T00:00:00.000Z`;
+          const due = `${addDays(lastDay, 1)}T00:00:00.000Z`;
           lateFrom.push(dated && sinceHere && timeOf(sinceHere) > timeOf(due) ? lateChain(j, cur.start, sinceHere, p, dueOf) : due);
         }
         const needs = needsOf(st);
@@ -399,7 +403,7 @@ function lateChain(journey, start, entered, p, dueOf) {
     if (prev < 0) break;
     const group = groupAt(journey, prev);
     const first = journey.indexOf(group[0]);
-    const due = group.map((s) => dueOf(s.key)).filter(Boolean).sort()[0] || null;
+    const due = group.map((s) => dueOf(s.key, s.due_ext)).filter(Boolean).sort()[0] || null;
     if (!due || timeOf(due) >= timeOf(since)) break;
     const prevEntry = (first > 0 ? stageEntry(journey, prev, p.dates || [], momentOf) : null) || p.joined_at || p.created_at || null;
     since = prevEntry && timeOf(prevEntry) > timeOf(due) ? prevEntry : due;
