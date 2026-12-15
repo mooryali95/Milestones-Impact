@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { cleanReason, ERASE_REPLY_DAYS, eraseDue, eraseView, EXPORT_SKIPPED, EXPORT_TABLES, isSecretColumn, scrubRow } from '../../supabase/functions/leaders-api/privacy.js';
 
 const read = (p) => readFileSync(join(__dirname, '../..', p), 'utf8');
-const schema = read('supabase/schema/baseline.sql');
+// والترحيلات التي لم تدخل خط الأساس بعد (لم تُطبَّق على الإنتاج) تُقرأ معه، فجدولها الجديد محروس من يومه
+const PENDING = ['20261215100000_leaders_participant_due_extensions'];
+const schema = [read('supabase/schema/baseline.sql'), ...PENDING.map((n) => read(`supabase/migrations/${n}.sql`))].join('\n');
 const tables = [...schema.matchAll(/create table (?:if not exists )?leaders\.(\w+) \(([\s\S]*?)\n\);/g)]
   .map(([, name, body]) => ({ name, cols: body.split('\n').map((l) => l.trim().split(/\s+/)[0]).filter(Boolean) }));
 

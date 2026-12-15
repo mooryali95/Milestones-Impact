@@ -120,6 +120,30 @@ describe('JourneyControls', () => {
     (await import('./leaders.js')).L.mockImplementation(prev);
   });
 
+  it('تمديد موعد المرحلة وطلب التعديل: اسم المرحلة وموعدها الممدّد، ويُرسل admin.due-extend بمفتاحها', async () => {
+    state = { advisors: [], card: null, judges: [], dues: [
+      { kind: 'change', id: 'cr9', due_date: day(3), expert: null },
+      { kind: 'stage', id: 'training', title: 'التدريب', due_date: day(4), extended: true, expert: null },
+    ] };
+    act(() => root.render(<JourneyControls pid="p1" onDone={() => {}} />));
+    await flush();
+    const rows = host.querySelectorAll('[data-testid="jc-due"]');
+    expect([...rows].map((r) => r.dataset.kind)).toEqual(['change', 'stage']);
+    expect(rows[0].textContent).toContain('طلب تعديل الوثيقة');
+    expect(rows[1].textContent).toContain('المرحلة: التدريب');
+    expect(rows[1].textContent).toContain(`ممدّد له إلى ${day(4)}`);
+    const btn = rows[1].querySelector('[data-testid="jc-extend"]');
+    expect(btn.textContent).toBe('مدّد موعد المرحلة');
+    act(() => btn.click());
+    const form = rows[1].querySelector('[data-testid="jc-extend-form"]');
+    act(() => setVal(form.querySelector('input[type="date"]'), day(4)));
+    act(() => setVal(form.querySelector('textarea'), 'مهلة لظرف صحي طارئ'));
+    expect(form.querySelector('button.primary').disabled).toBe(true);
+    act(() => setVal(form.querySelector('input[type="date"]'), day(12)));
+    await submit(form);
+    expect(calls.find((c) => c[0] === 'admin.due-extend')?.[1]).toEqual({ participant_id: 'p1', kind: 'stage', id: 'training', due_date: day(12), reason: 'مهلة لظرف صحي طارئ' });
+  });
+
   it('لا شيء مفتوح: سطر يدل على أماكن الإجراءات القائمة', async () => {
     state = { advisors: [], card: null, judges: [], dues: [] };
     act(() => root.render(<JourneyControls pid="p1" onDone={() => {}} />));

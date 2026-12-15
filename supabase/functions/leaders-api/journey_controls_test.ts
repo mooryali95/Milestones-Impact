@@ -40,8 +40,7 @@ Deno.test('قاعدة التمديد: بعد الحالي وبعد اليوم و
 Deno.test('admin.due-extend: العارض مرفوض، والسبب إلزامي، والموعد يُمدّ ويُسجّل على المشارك', async () => {
   const w = installFake(seed());
   try {
-    // طلب التعديل خارج التمديد: قيد capstone_change_requests_guard يمنع تغيير موعده (يحتاج ترحيلًا)
-    await assertRejects(() => J.dueExtend(admin, { participant_id: P, kind: 'change', id: CR, due_date: day(10), reason: why }), Error, 'بيانات ناقصة');
+    await assertRejects(() => J.dueExtend(admin, { participant_id: P, kind: 'other', id: CR, due_date: day(10), reason: why }), Error, 'بيانات ناقصة');
     await assertRejects(() => J.dueExtend(viewer, { participant_id: P, kind: 'second', id: CR, due_date: day(10), reason: why }), Error, 'للعرض فقط');
     await assertRejects(() => J.dueExtend(admin, { participant_id: P, kind: 'second', id: CR, due_date: day(10), reason: '' }), Error, 'السبب');
     await assertRejects(() => J.dueExtend(admin, { participant_id: P, kind: 'second', id: CR, due_date: day(1), reason: why }), Error, 'لا يُرجع');
@@ -99,13 +98,16 @@ Deno.test('admin.journey-judge: العارض مرفوض، والسبب إلزا�
 
 Deno.test('admin.journey-controls: يقرأ المواعيد والمحكّمين لهذا المشارك وحده', async () => {
   const w = installFake(seed());
+  // مواعيد المراحل من رحلته (stageSource): لا رحلة في هذه القاعدة، فتُختبر في due_extensions_test.ts
+  const prev = J.stageSource.journey;
+  J.stageSource.journey = async () => ({ p: null, j: null });
   try {
     const c: any = await J.controls({ participant_id: P });
-    assertEquals(c.dues.map((d: any) => d.kind).sort(), ['panel', 'second']);
+    assertEquals(c.dues.map((d: any) => d.kind).sort(), ['change', 'panel', 'second']);
     assertEquals(c.panel_cohort, Q);
     assertEquals(c.judges.length, 1);
     assertEquals(c.card, null);
-  } finally { w.restore(); }
+  } finally { J.stageSource.journey = prev; w.restore(); }
 });
 
 Deno.test('الأفعال الجديدة مسماة في السجل وفي سجل الرحلة', () => {

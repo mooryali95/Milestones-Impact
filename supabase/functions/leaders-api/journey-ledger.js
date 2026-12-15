@@ -5,7 +5,7 @@
 // البطاقة والوثيقة من مسيرة المبادرة نفسها (cardItems/journeyItems عبر staffJourneyItems)، وكتاب القائد من model_submissions
 // وقرارات submission.review، والمراحل من مراجعات البنود والتدخّلات (المصدران اللذان يقرؤهما journey-who.js)، ومعالم
 // القياس والتسكين والراعي من سجل التدقيق. الفاعل اسمه وصفته من دليل الفريق (staffDirectory)، والبريد لا يخرج أبدًا.
-import { JOURNEY_LEDGER_AR as T, JOURNEY_WHO_AR, DECIDER_AR, doerKind, JOURNEY_CONTROLS_AR } from './labels.js';
+import { JOURNEY_LEDGER_AR as T, JOURNEY_WHO_AR, DECIDER_AR, doerKind, JOURNEY_CONTROLS_AR, JOURNEY_DUE_EXT_AR } from './labels.js';
 import { ACTOR_AR } from './capstone-journey.js';
 import { withHidden } from './journey-who.js';
 
@@ -110,7 +110,8 @@ export function journeyLedger({ participantId = null, participantEmail = null, r
     } else if (a === 'due.extend') {
       // تحكم الإدارة من تبويب الرحلة (المرحلة 6): الموعدان والسبب، بلا معرّفات
       const to = String(h.after?.due_date || '').slice(0, 10);
-      out.push(ev('stage', 'due-extend', h.created_at, `${JOURNEY_CONTROLS_AR.ledger.extend(h.after?.kind)}${to ? ` إلى ${to}` : ''}`, who(h.actor, { type: h.actor_type }), { note: h.after?.reason || null }));
+      const what = h.after?.kind === 'stage' && h.after?.title ? JOURNEY_DUE_EXT_AR.ledgerStage(h.after.title) : JOURNEY_CONTROLS_AR.ledger.extend(h.after?.kind);
+      out.push(ev('stage', 'due-extend', h.created_at, `${what}${to ? ` إلى ${to}` : ''}`, who(h.actor, { type: h.actor_type }), { note: h.after?.reason || null }));
     } else if (a === 'panel.judge-change') {
       out.push(ev('stage', 'judge-change', h.created_at, JOURNEY_CONTROLS_AR.ledger.judge(h.after?.op), who(h.actor, { type: h.actor_type }), { note: h.after?.reason || null }));
     } else if (a === 'card.reassign') {

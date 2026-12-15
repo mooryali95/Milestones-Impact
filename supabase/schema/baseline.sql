@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261214090000_leaders_card_previous_answers
+-- as-of migration: 20261215100000_leaders_participant_due_extensions
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2072,6 +2072,19 @@ create table if not exists leaders.panel_members (
   constraint panel_members_pkey PRIMARY KEY (cohort_id, expert_id)
 );
 
+create table if not exists leaders.participant_due_extensions (
+  participant_id uuid not null,
+  program_id uuid not null,
+  stage_key text not null,
+  requirement_code text default ''::text not null,
+  due_until date not null,
+  note text not null,
+  by_email text,
+  created_at timestamp with time zone default now() not null,
+  constraint participant_due_extensions_note_check CHECK (((char_length(btrim(note)) >= 10) AND (char_length(btrim(note)) <= 1000))),
+  constraint participant_due_extensions_pkey PRIMARY KEY (participant_id, program_id, stage_key, requirement_code)
+);
+
 create table if not exists leaders.participant_emails (
   id uuid default gen_random_uuid() not null,
   participant_id uuid not null,
@@ -4085,6 +4098,14 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.participant_due_extensions add constraint participant_due_extensions_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.participant_due_extensions add constraint participant_due_extensions_program_id_fkey FOREIGN KEY (program_id) REFERENCES leaders.programs(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.participant_emails add constraint participant_emails_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -5199,6 +5220,8 @@ alter table leaders.panel_assignments enable row level security;
 
 alter table leaders.panel_members enable row level security;
 
+alter table leaders.participant_due_extensions enable row level security;
+
 alter table leaders.participant_emails enable row level security;
 
 alter table leaders.participant_mail_prefs enable row level security;
@@ -5749,7 +5772,9 @@ AS $function$
 begin
   if new.scope is distinct from old.scope
      or new.chapters is distinct from old.chapters or new.reason is distinct from old.reason
-     or new.notes is distinct from old.notes or new.due_date is distinct from old.due_date
+     or new.notes is distinct from old.notes
+     or (new.due_date is distinct from old.due_date
+         and not (old.status = 'open' and new.status = 'open' and new.due_date > old.due_date))
      or new.source is distinct from old.source or new.created_by is distinct from old.created_by
      or new.created_at is distinct from old.created_at
      or (new.version_id is distinct from old.version_id and new.version_id is not null) then
@@ -9757,6 +9782,9 @@ grant select, insert, update, delete, truncate, references, trigger on table lea
 
 revoke all on table leaders.panel_members from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.panel_members to service_role;
+
+revoke all on table leaders.participant_due_extensions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_due_extensions to service_role;
 
 revoke all on table leaders.participant_emails from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_emails to service_role;
