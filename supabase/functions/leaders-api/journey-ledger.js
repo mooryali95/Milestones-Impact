@@ -5,12 +5,14 @@
 // البطاقة والوثيقة من مسيرة المبادرة نفسها (cardItems/journeyItems عبر staffJourneyItems)، وكتاب القائد من model_submissions
 // وقرارات submission.review، والمراحل من مراجعات البنود والتدخّلات (المصدران اللذان يقرؤهما journey-who.js)، ومعالم
 // القياس والتسكين والراعي من سجل التدقيق. الفاعل اسمه وصفته من دليل الفريق (staffDirectory)، والبريد لا يخرج أبدًا.
-import { JOURNEY_LEDGER_AR as T, JOURNEY_WHO_AR, DECIDER_AR, doerKind } from './labels.js';
+import { JOURNEY_LEDGER_AR as T, JOURNEY_WHO_AR, DECIDER_AR, doerKind, JOURNEY_CONTROLS_AR } from './labels.js';
 import { ACTOR_AR } from './capstone-journey.js';
 import { withHidden } from './journey-who.js';
 
 // معالم السجل من سجل التدقيق باستعلام موجّه بمعرّف المشارك (لا من الخط الزمني العام المقصوص عند 150 صفًا)
-export const LEDGER_AUDIT_ACTIONS = Object.freeze(['capstone.sponsor-endorse', 'capstone.sponsor-decline', 'placement.approve']);
+export const LEDGER_AUDIT_ACTIONS = Object.freeze(['capstone.sponsor-endorse', 'capstone.sponsor-decline', 'placement.approve', 'due.extend', 'panel.judge-change']);
+// تحكم الإدارة المسجّل على الطلب أو التسليم لا على المشارك (admin.ts يقرؤه بمعرّفات طلبات خبرائه وتسليماته)
+export const LEDGER_ENTITY_ACTIONS = Object.freeze(['card.reassign', 'expert-request.reassign']);
 export const LEDGER_DOMAINS = Object.freeze(['all', 'card', 'doc', 'book', 'stage']);
 const CARD_KEY = 'initiative-charter';
 const low = (e) => String(e || '').trim().toLowerCase();
@@ -38,7 +40,7 @@ export function actorOf(raw, { type = null, role = null, participantId = null, p
 /** البُرُد التي يلزم حلّ أسمائها من مصادر السجل (تُضاف إلى whoEmails). بريد الراعي وبريد المشارك لا يُرسلان إلى دليل الفريق
  * @param {{ capItems?: any[], reviews?: any[], history?: any[], participantEmail?: string|null }} [x] @returns {string[]} */
 export function ledgerEmails({ capItems = [], reviews = [], history = [], participantEmail = null } = {}) {
-  const staffHist = (history || []).filter((h) => h?.action === 'placement.approve');
+  const staffHist = (history || []).filter((h) => ['placement.approve', 'due.extend', 'panel.judge-change', ...LEDGER_ENTITY_ACTIONS].includes(h?.action));
   const me = low(participantEmail);
   return [...new Set([
     ...(capItems || []).map((x) => x?.by), ...(reviews || []).map((x) => x?.actor), ...staffHist.map((h) => h?.actor),
@@ -105,6 +107,16 @@ export function journeyLedger({ participantId = null, participantEmail = null, r
       out.push(ev('doc', a.slice(9), h.created_at, T.doc[a.slice(9)], { name: T.actor.sponsor, role: null }, { link: CAP_LINK }));
     } else if (a === 'placement.approve') {
       out.push(ev('milestone', 'placement', h.created_at, T.milestone.placement, who(h.actor, { type: h.actor_type })));
+    } else if (a === 'due.extend') {
+      // تحكم الإدارة من تبويب الرحلة (المرحلة 6): الموعدان والسبب، بلا معرّفات
+      const to = String(h.after?.due_date || '').slice(0, 10);
+      out.push(ev('stage', 'due-extend', h.created_at, `${JOURNEY_CONTROLS_AR.ledger.extend(h.after?.kind)}${to ? ` إلى ${to}` : ''}`, who(h.actor, { type: h.actor_type }), { note: h.after?.reason || null }));
+    } else if (a === 'panel.judge-change') {
+      out.push(ev('stage', 'judge-change', h.created_at, JOURNEY_CONTROLS_AR.ledger.judge(h.after?.op), who(h.actor, { type: h.actor_type }), { note: h.after?.reason || null }));
+    } else if (a === 'card.reassign') {
+      out.push(ev('card', 'card-reassign', h.created_at, JOURNEY_CONTROLS_AR.ledger.cardReassign, who(h.actor, { type: h.actor_type }), { note: h.after?.reason || null }));
+    } else if (a === 'expert-request.reassign') {
+      out.push(ev('stage', 'advisor-change', h.created_at, JOURNEY_CONTROLS_AR.ledger.advisor, who(h.actor, { type: h.actor_type }), { note: h.after?.reason || null }));
     }
   }
   // كتاب القائد: التسليم من صف الإجابة، والقرار من submission.review. البطاقة لها مجالها فلا تتكرر هنا

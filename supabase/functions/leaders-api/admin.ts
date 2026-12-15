@@ -15,7 +15,7 @@ import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, 
 import { metricsOf } from './metrics.js';
 import { annotateJourney, staffDirectory, whoEmails } from './journey-who.js';
 import { scopeJourney, scopeLedger } from './journey-scope.js';
-import { journeyLedger, ledgerEmails, LEDGER_AUDIT_ACTIONS } from './journey-ledger.js';
+import { journeyLedger, ledgerEmails, LEDGER_AUDIT_ACTIONS, LEDGER_ENTITY_ACTIONS } from './journey-ledger.js';
 import { employerGaps, normCountry } from './countries.js';
 import { CAPSTONE_LOCKED, journeyFor, mePayload, participantPriority, pointsOf } from './participant.ts';
 import { recordTrackChange } from './track-history.ts';
@@ -610,15 +610,20 @@ export async function journeyFile(participantId: string, base: any, capItems: an
   const safe = (q: any) => q.then((r: any) => r.data || [], () => []);
   const subIds = ((base?.models || []) as any[]).map((s) => s?.id).filter(Boolean).map(String);
   const ledgerOn = Array.isArray(base?.models);
-  const [reqs, ovr, reviews, history, returned] = await Promise.all([
+  // تغيير الخبير وإسناد البطاقة إلى الفريق يُسجَّلان على الطلب والتسليم لا على المشارك: تُقرأ بمعرّفاتهما (المرحلة 6)
+  const reqIds = ledgerOn ? ((await safe(db.from('expert_requests').select('id').eq('participant_id', participantId))) as any[]).map((x) => String(x.id)) : [];
+  const ctlIds = [...subIds, ...reqIds];
+  const [reqs, ovr, reviews, history0, returned, ctlHist] = await Promise.all([
     safe(db.from('participant_requirements').select('requirement_id, status, note, reviewed_by, reviewed_at, completed_at').eq('participant_id', participantId)),
     safe(db.from('participant_stage_overrides').select('program_id, stage_key, action, note, by_email, created_at').eq('participant_id', participantId)),
     subIds.length ? safe(db.from('audit_log').select('entity_id, action, actor_type, actor, after, created_at').eq('entity', 'model_submissions').eq('action', 'submission.review').in('entity_id', subIds).limit(500)) : Promise.resolve([]),
     // معالم الراعي والتسكين باستعلام موجّه، لا من الخط الزمني العام المقصوص عند 150 صفًا (نشاط المشارك نفسه يزاحمها فيه)
-    ledgerOn ? safe(db.from('audit_log').select('action, actor_type, actor, created_at').eq('entity_id', participantId).in('action', [...LEDGER_AUDIT_ACTIONS]).limit(200)) : Promise.resolve([]),
+    ledgerOn ? safe(db.from('audit_log').select('action, actor_type, actor, after, created_at').eq('entity_id', participantId).in('action', [...LEDGER_AUDIT_ACTIONS]).limit(200)) : Promise.resolve([]),
     // ملاحظة الإعادة الأخيرة لما هو مُعاد الآن (النموذج والبطاقة): feedback_ar يراها الفريق أصلًا في المراجعة
     subIds.length ? safe(db.from('model_submissions').select('id, feedback_ar').in('id', subIds).eq('status', 'returned')) : Promise.resolve([]),
+    ledgerOn && ctlIds.length ? safe(db.from('audit_log').select('action, actor_type, actor, after, created_at').in('entity_id', ctlIds).in('action', [...LEDGER_ENTITY_ACTIONS]).limit(200)) : Promise.resolve([]),
   ]);
+  const history = [...(history0 as any[]), ...(ctlHist as any[])];
   const returnNotes = new Map((returned as any[]).filter((x) => x?.feedback_ar).map((x) => [String(x.id), String(x.feedback_ar)]));
   const participantEmail = base?.participant?.email || null;
   const overrides = (ovr as any[]).filter((o) => !programId || o.program_id === programId);
