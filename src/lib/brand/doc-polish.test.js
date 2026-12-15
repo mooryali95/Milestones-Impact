@@ -71,7 +71,8 @@ describe('الغلاف', () => {
   it('الملف المرسوم: لا تذييل على الغلاف، والصفحة الأولى بارتفاع الورقة', () => {
     const src = readFileSync(resolve('src/lib/brand/pdf.js'), 'utf8');
     // والنسخة بلا علامات (chrome:false) بلا تذييل في أي صفحة، ولا تذييل على الغلاف الخلفي الجرافيتي
-    expect(src).toMatch(/if \(k > 0 && meta\.chrome !== false && !isBack\) footer\(ctx, k \+ 1/);
+    expect(src).toMatch(/if \(k === 0 \|\| meta\.chrome === false \|\| im\.back\) return;\n\s+const fc = doc\.createElement\('canvas'\)/);
+    expect(src).toContain('footer(fx, k + 1, imgs.length');
     expect(src).toMatch(/const FIRST_H = PAGE\.h;/);
   });
 });

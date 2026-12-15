@@ -20,8 +20,11 @@ export function TrackStrip({ tracks }) {
   );
 }
 
+// لا بريد في الشريط أبدًا: الخادم يحل الفريق اسمًا وصفة (capstone-path.js)، وهذا حارس العرض إن وصل بريد من حمولة قديمة
+const noMail = (v) => (typeof v === 'string' && v.includes('@') ? null : v);
+
 export function stepLine(s) {
-  const who = [s.by_role, s.by].filter(Boolean).join(': ');
+  const who = [noMail(s.by_role), noMail(s.by)].filter(Boolean).join(': ');
   return [s.at ? date(s.at) : null, who || null, s.method_ar ? `اعتُمدت ${s.method_ar}` : null, s.note || null].filter(Boolean).join(' · ');
 }
 
@@ -54,7 +57,7 @@ export default function InitiativeStepper({ path, compact = false, tracks = null
             <b className="ist-label">{s.label}</b>
             <small className="ist-state">{STATE_AR[s.state]}</small>
             {s.at && <small className="ist-at">{date(s.at)}</small>}
-            {(s.by_role || s.by) && <small className="ist-by">{s.by_role}{s.by_role && s.by ? ': ' : ''}{s.by && <bdi>{s.by}</bdi>}</small>}
+            {(noMail(s.by_role) || noMail(s.by)) && <small className="ist-by">{noMail(s.by_role)}{noMail(s.by_role) && noMail(s.by) ? ': ' : ''}{noMail(s.by) && <bdi>{noMail(s.by)}</bdi>}</small>}
             {s.method_ar && <small className="ist-method la-chip">اعتُمدت {s.method_ar}</small>}
             {s.note && <small className="ist-note la-muted">{s.note}</small>}
           </span>

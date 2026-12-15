@@ -4,6 +4,7 @@ import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
 const { capstonePath, approvalMethod, returnsLeft, returnsLeftAr, finalScoreVisible, finalScoreView, PATH_ACTIONS }: any = await import('./capstone-path.js');
 const { capstoneConfig, capstoneSettingsDiff, CAPSTONE_DEFAULTS } = await import('./capstone.js');
 
+const { JOURNEY_WHO_AR }: any = await import('./labels.js');
 const PID = 'p-1', CARD = 'card-1';
 const ev = (action: string, at: string, extra: Record<string, any> = {}) => ({ action, created_at: at, entity_id: PID, actor_type: 'admin', actor: 'boss@mi.sa', after: {}, ...extra });
 const approvedCap = { status: 'approved', submitted_at: '2026-11-02T00:00:00Z', reviewed_at: '2026-11-03T00:00:00Z', reviewed_by: 'adv@mi.sa', score: 82,
@@ -42,7 +43,8 @@ Deno.test('الأدوار من after.as ونوع الفاعل', () => {
   assertEquals(by.submitted, 'القائد');
   assertEquals(by.accepted, 'المستشار');
   assertEquals(by.approved, 'المستشار');
-  assertEquals(path.find((s: any) => s.key === 'accepted').by, 'adv@mi.sa');
+  // بلا دليل فريق: «فريق البرنامج» بصفته، لا البريد
+  assertEquals(path.find((s: any) => s.key === 'accepted').by, JOURNEY_WHO_AR.team);
   const admin = capstonePath({ capstone: approvedCap, card, cfg: null, events: [...events.slice(0, 4), ev('capstone.accept', '2026-11-03T00:00:00Z', { after: { as: 'admin' } })] });
   assertEquals(admin.find((s: any) => s.key === 'accepted').by_role, 'الإدارة');
   const sup = capstonePath({ capstone: approvedCap, card, cfg: null, events: [ev('capstone.accept', '2026-11-03T00:00:00Z', { after: { as: 'supervisor' } })] });
@@ -107,4 +109,57 @@ Deno.test('finalScoreVisible وfinalScoreView: الحجب قبل التقديم 
   assertEquals(missing.unmeasured, ['القياس النهائي']);
   assertEquals(missing.partial_note, 'لم يُقس بعد: القياس النهائي. تغطية الأوزان 60٪');
   assertEquals(finalScoreView(null, { status: 'approved' }, on), null);
+});
+
+// ── حارس دائم: لا بريد في أي خطوة من مسار المبادرة، للإدارة والخبير والمشارك ──
+const { pathEmails }: any = await import('./capstone-path.js');
+const { staffDirectory }: any = await import('./journey-who.js');
+const noAt = (path: any[]) => path.every((s: any) => !JSON.stringify(s).includes('@'));
+
+Deno.test('مسار المبادرة: الفريق اسمًا وصفة من دليل الفريق، و«الفريق» لمن لم يُعرف، ولا بريد أبدًا', () => {
+  const people = staffDirectory({ experts: [{ email: 'ADV@mi.sa', full_name: 'د. نورة', roles: ['advisor'] }], admins: [{ email: 'boss@mi.sa', name: 'أحمد', role_id: 'r1' }], roles: [{ id: 'r1', name_ar: 'مدير البرنامج' }] });
+  const path = capstonePath({ capstone: approvedCap, card, readiness: 100, cfg: null, events, participant: { full_name: 'سارة' }, people });
+  const acc = path.find((s: any) => s.key === 'accepted');
+  assertEquals(acc.by, 'د. نورة');
+  assert(acc.by_role);
+  assertEquals(path.find((s: any) => s.key === 'approved').by, 'د. نورة');
+  assert(noAt(path));
+  assertEquals(pathEmails({ capstone: approvedCap, events }).sort(), ['adv@mi.sa', 'leader@x.sa'].sort());
+  // غير معروف في الدليل
+  const unknown = capstonePath({ capstone: { ...approvedCap, approved_by: 'ghost@mi.sa', reviewed_by: 'ghost@mi.sa' }, card, cfg: null, events: [], people });
+  assertEquals(unknown.find((s: any) => s.key === 'approved').by, JOURNEY_WHO_AR.team);
+  assert(noAt(unknown));
+});
+
+Deno.test('حارس: لا «@» في أي خطوة لحمولات الإدارة والخبير والمشارك، مهما كانت المدخلات', () => {
+  const caps = [
+    approvedCap,
+    { ...approvedCap, approved_by: 'sponsor:s@x.sa', sponsor_status: 'endorsed', sponsor_name: 'sp@x.sa' },
+    { ...approvedCap, approved_by: 'x@y.z', sponsor_waived: true },
+    { status: 'accepted', reviewed_by: 'r@y.z', score: 70 },
+    { status: 'returned', submitted_at: '2026-11-02T00:00:00Z' },
+    { status: 'draft' },
+  ];
+  const evs = [...events, ev('capstone.approve-waived', '2026-11-04T00:00:00Z', { actor: 'w@mi.sa' }), ev('capstone.approve-pending', '2026-11-05T00:00:00Z', { actor: 'bulk@mi.sa' })];
+  const cfgs = [null, { sponsor_endorsement: true }];
+  const parts = [{ full_name: 'سارة' }, { full_name: 'leader@x.sa' }, null];
+  for (const capstone of caps) for (const cfg of cfgs) for (const participant of parts) for (const people of [new Map(), staffDirectory({ experts: [{ email: 'adv@mi.sa', full_name: 'د. نورة' }] })]) {
+    // الإدارة والخبير يقرآن المسار كاملًا (adminGet)، والمشارك خطوة البطاقة وحدها (cardStepFor)
+    const path = capstonePath({ capstone, card, readiness: 90, cfg, events: evs, participant, people });
+    assert(noAt(path), JSON.stringify(path));
+    const own = capstonePath({ card, events: evs }).find((s: any) => s.key === 'card');
+    assert(!JSON.stringify(own).includes('@'));
+  }
+});
+
+Deno.test('مسار المبادرة: الصفة صفة التصرف من السجل لا لقب الدليل، واسم راعٍ كُتب بريدًا يبقى «الراعي»', () => {
+  // خبير بصفتين قبل الوثيقة مشرفًا عامًا: الصفة من after.as، والاسم من الدليل
+  const people = staffDirectory({ experts: [{ email: 'two@mi.sa', full_name: 'د. هند', roles: ['advisor', 'supervisor'] }] });
+  const evs = [ev('capstone.accept', '2026-11-03T00:00:00Z', { actor: 'two@mi.sa', actor_type: 'system', after: { as: 'supervisor' } })];
+  const acc = capstonePath({ capstone: { status: 'accepted', reviewed_by: 'two@mi.sa' }, events: evs, people }).find((s: any) => s.key === 'accepted');
+  assertEquals(acc.by, 'د. هند');
+  assertEquals(acc.by_role, 'المشرف العام');
+  const sp = capstonePath({ capstone: { ...approvedCap, sponsor_status: 'endorsed', sponsor_name: 'sp@x.sa' }, cfg: { sponsor_endorsement: true }, events: [] }).find((s: any) => s.key === 'sponsor');
+  assertEquals(sp.by, 'الراعي');
+  assertEquals(sp.by_role, 'الراعي');
 });

@@ -10,7 +10,7 @@
 //   4. تُرسم المقاطع (html-to-image) وتُركَّب صفحات A4 بهوامشها وترقيمها العربي، ويتكرر رأس الجدول المنقسم.
 //   5. jsPDF يجمعها ملفًا، وروابط الفهرس تقفز إلى صفحاتها، وأرقام صفحاتها تُكتب في الفهرس.
 import { documentHtml, docId, PAGE_MM, TYPE_SCALE, mmPx, WATERMARK, isLiveDoc, watermarkOf, C } from './doc.js';
-import { DOC_LIVE_HEAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { DOC_LIVE_HEAD_AR, EXPORT_PROGRESS_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
 
 // A4 بدقة 96: 210×297 مم. الهوامش مشتقة من PAGE_MM في doc.js، وهو نفسه مصدر قاعدة @page، والغلاف يبدأ من حافة الورقة
 export const PAGE = Object.freeze({ w: mmPx(PAGE_MM.w), h: mmPx(PAGE_MM.h), top: mmPx(PAGE_MM.top), side: mmPx(PAGE_MM.side), bottom: mmPx(PAGE_MM.bottom) });
@@ -53,13 +53,15 @@ export function planPages(input) {
   return loose.length < strict.length ? loose : strict;
 }
 
-function planWith({ total, cands, forced = [], pageH = CONTENT_H, firstH = FIRST_H, lines = [], heads = [] }, preferFill) {
+// start: يبدأ التخطيط من موضع بعينه (إعادة التخطيط بعد تصحيح حد صفحة في الرسم، cutFromInk)، وصفحاته كلها بارتفاع المتن
+// startHead: رأس الجدول الجاري عند start (إعادة التخطيط داخل جدول طويل)، فلا تفقد الصفحة التالية رأسها المكرر
+function planWith({ total, cands, forced = [], pageH = CONTENT_H, firstH = FIRST_H, lines = [], heads = [], start = 0, startHead = null }, preferFill) {
   const ys = [...cands].sort((a, b) => a.y - b.y);
   const fs = [...new Set(forced)].sort((a, b) => a - b);
   const pages = [];
-  let s = 0, head = null;
+  let s = start, head = startHead;
   for (let guard = 0; s < total - 2 && guard < 500; guard++) {
-    const room = (pages.length ? pageH : firstH) - (head ? head.bottom - head.top : 0);
+    const room = (pages.length || start > 0 ? pageH : firstH) - (head ? head.bottom - head.top : 0);
     const limit = s + room;
     if (limit >= total) { pages.push({ start: s, end: total, head }); break; }
     // كسران إجباريان متقاربان (نهاية صفحة القرار وبداية الباب التالي) لا يصنعان صفحة فارغة بينهما
@@ -89,11 +91,20 @@ function planWith({ total, cands, forced = [], pageH = CONTENT_H, firstH = FIRST
       // رجع الحد فوق رأس الجدول: الرأس نفسه يبدأ الصفحة التالية، فلا يُكرر فوقه نسخة ثانية
       if (next && end < next.bottom - 0.5) next = null;
     }
-    pages.push({ start: s, end, head });
+    // forced: الحد كسر إجباري (باب جديد)، فيبقى وسمه ولو صُحح موضعه بعد الرسم (cutFromInk ينزل به أولًا)
+    pages.push(f != null ? { start: s, end, head, forced: true } : { start: s, end, head });
     s = end;
     head = next;
   }
   return pages;
+}
+
+/** رأس الجدول الجاري عند y: آخر كسر عند y أو قبله يحمل رأسًا ينتهي فوق y (القاعدة التي يكرر بها planWith الرأس). منطق خالص */
+export function headAt(cands, y) {
+  let last = null;
+  for (const c of cands) if (c.y <= y + 0.5 && (!last || c.y >= last.y)) last = c;
+  const h = last?.head;
+  return h && h.bottom <= y + 0.5 && (h.end == null || y < h.end - 2) ? h : null;
 }
 
 /**
@@ -135,13 +146,14 @@ export function collectBreaks(doc, pageH = CONTENT_H) {
   const root = doc.querySelector('.sheet');
   const base = root.getBoundingClientRect().top;
   const total = Math.ceil(root.getBoundingClientRect().height);
-  const avoid = [], after = [], forced = [], raw = [], lines = [], heads = [];
+  const avoid = [], after = [], forced = [], raw = [], lines = [], heads = [], forcedTops = [];
   for (const el of root.querySelectorAll('*')) {
     const cs = win.getComputedStyle(el);
     if (!BLOCKISH.has(cs.display)) continue;
     const r = rectOf(el, base);
     if (r.bottom - r.top < 1 && cs.breakBefore !== 'page') continue;
-    if (cs.breakBefore === 'page' && r.top > 4) forced.push(Math.floor(r.top));
+    // عنصر بطول الصفحة تقريبًا (الغلاف الختامي) يبدأ عند أعلاه بلا هامش، فلا يفيض عن صفحته
+    if (cs.breakBefore === 'page' && r.top > 4) { if (r.bottom - r.top >= pageH - FORCED_PAD - 4) forced.push(Math.floor(r.top)); else forcedTops.push(Math.floor(r.top)); }
     if ((cs.breakInside === 'avoid' || cs.breakInside === 'avoid-page') && r.bottom - r.top < pageH * 0.9) avoid.push(r);
     // المرحلة 6: break-after: page كسر إجباري عند نهايته، والغلاف (أول الوثيقة) ما داخله لين لا يُختار ولو جاوز طوله 90% من الصفحة
     if (cs.breakAfter === 'page' && r.bottom > 4) { forced.push(Math.floor(r.bottom)); if (r.top < 4) avoid.push(r); }
@@ -167,7 +179,8 @@ export function collectBreaks(doc, pageH = CONTENT_H) {
     let head = null;
     if (el.tagName === 'TR' && el.parentElement?.tagName === 'TBODY') {
       const th = el.closest('table')?.querySelector(':scope > thead');
-      if (th) head = rectOf(th, base);
+      // end: أسفل الجدول، فيُعرف عند إعادة التخطيط هل الموضع ما زال داخله (headAt)
+      if (th) head = { ...rectOf(th, base), end: rectOf(el.closest('table'), base).bottom };
     }
     // الصف الأخير لا ينتقل وحده مع رأس مكرر إلى صفحة جديدة (صف يتيم): لا كسر قبله، فيبقى مع ما قبله
     const widowRow = el.tagName === 'TR' && el.parentElement?.tagName === 'TBODY' && !el.nextElementSibling && el.previousElementSibling;
@@ -185,10 +198,120 @@ export function collectBreaks(doc, pageH = CONTENT_H) {
   }
   // ما بعد عنوان لا ينفصل عنه (break-after: avoid): يبقى معه نحو أربعة أسطر من محتواه، لا رأس جدول وحده ولا سطر واحد
   // وما داخل كتلة لا تنقسم يبقى كسرًا لينًا (soft) لا يُختار إلا لتجنب صفحة شبه فارغة (planPages)
+  // هامش أمان عند الكسر الإجباري قبل الباب (break-before): الحد فوق أعلى الباب بقليل في الفراغ الذي قبله، لا عند حافة خطه العلوي،
+  // فلا يقع خط الباب أو عنوانه في أسفل الصفحة السابقة إن انزاح المرسوم عن المقيس. لا يتجاوز آخر حبر قبله
+  for (const f of forcedTops) forced.push(forcedCut(f, [...lines, ...heads]));
   const cands = raw.filter((c) => c.y > 0
     && !after.some((a) => (a.before != null ? c.y > a.top && c.y <= a.before + 1 : c.y >= a.bottom - 1 && c.y - a.bottom < (a.keep ?? KEEP_NEXT))))
     .map((c) => (avoid.some((a) => c.y > a.top + 1 && c.y < a.bottom - 1) ? { ...c, soft: true } : c));
   return { total, cands, forced, lines, heads };
+}
+
+/** موضع الكسر الإجباري قبل باب أعلاه f: FORCED_PAD فوقه في الفراغ، ولا يعلو آخر صندوق حبر ينتهي فوقه. منطق خالص */
+export const FORCED_PAD = 6;
+export function forcedCut(f, boxes = [], pad = FORCED_PAD) {
+  let y = f - pad;
+  for (const b of boxes) if (b.bottom <= f + 0.5 && b.bottom > y) y = Math.ceil(b.bottom);
+  return Math.max(1, Math.min(f, y));
+}
+
+// ── سلامة الحد بعد الرسم (2026-12-15): القطع لا يمر في حبر أبدًا ──
+// المقيس في الإطار والمرسوم في نسخة html-to-image تخطيطان قد ينزاح أحدهما عن الآخر قليلًا، فيقع الحد داخل عنوان باب فيُرى نصفه
+// أسفل صفحة وبقيته أعلى التالية. قبل تثبيت كل صفحة يُفحص شريط رفيع حول الحد في المرسوم نفسه (أسفل المتن وأعلى الصفحة التالية):
+// إن لمس الحبرُ الحد رُفع الحد إلى أقرب صف أبيض فوقه وانتقل الباقي إلى الصفحة التالية، ثم يُعاد تخطيط ما بعده.
+export const CUT_STRIP = 48;
+export const CUT_CLEAR = 2;
+/**
+ * الحد الآمن من صفوف الحبر حوله. منطق خالص.
+ * ink: صف لكل بكسل CSS من y0 (true حبر). end: الحد المقترح. min/max: أدنى الحد وأقصاه (لا تُفرغ الصفحة ولا تجاوز مساحة متنها).
+ * الحد سليم إن خلت الصفوف [end-clear, end+clear) من الحبر؛ وإلا أقرب حد سليم: فوقه أولًا (يُحمل الباقي إلى التالية)، أو تحته أولًا
+ * عند الكسر الإجباري (down): الباب يبدأ بعد آخر سطر قبله، فلا يُرحَّل سطر من الباب السابق إلى صفحة الباب. وإلا الحد نفسه
+ * @param {ArrayLike<boolean|number>} ink @param {number} y0 @param {number} end @param {{ min?: number, max?: number, clear?: number, down?: boolean }} [o]
+ */
+export function cutFromInk(ink, y0, end, { min = -Infinity, max = Infinity, clear = CUT_CLEAR, down = false } = {}) {
+  const at = (y) => { const i = Math.floor(y - y0); return i >= 0 && i < ink.length ? !!ink[i] : false; };
+  const inStrip = (y) => y - clear >= y0 && y + clear <= y0 + ink.length;
+  // الحد الكسري يُفحص بكل صف يلمس نافذته، فلا يختلف الحكم بموضع شبكة الصفوف
+  const clean = (y) => { for (let r = Math.floor(y - clear); r < Math.ceil(y + clear); r++) if (at(r)) return false; return true; };
+  if (clean(end)) return end;
+  const e = Math.round(end);
+  for (let d = 1; d <= ink.length; d++) {
+    const up = e - d, dn = e + d;
+    const okUp = up > min && inStrip(up) && clean(up);
+    const okDn = dn <= max && inStrip(dn) && clean(dn);
+    if (down && okDn) return dn;
+    if (okUp) return up;
+    if (okDn) return dn;
+  }
+  // لا صف أبيض في الشريط: الحد كما هو (يُسجَّل حبرًا، ولا تُقص صفحة بلا حد)
+  return end;
+}
+/** الحد في فراغ ينزل إلى ما فوق أول حبر تحته بالهامش (FORCED_PAD)، ما دام الفراغ متصلًا ولم يجاوز max. منطق خالص */
+export function snapAboveInk(ink, y0, end, { max = Infinity, pad = FORCED_PAD } = {}) {
+  const from = Math.ceil(end - y0);
+  for (let i = Math.max(0, from); i < ink.length; i++) {
+    if (!ink[i]) continue;
+    const y = y0 + i - pad;
+    return y > end && y <= max ? y : end;
+  }
+  return end;
+}
+
+/** صفوف الحبر في لوحة مقطع مرسوم بين y0 وy1 (بكسل CSS من أعلى الوثيقة)، chStart أعلى المقطع.
+ * الحبر بكسل داكن (كل قناة دون INK_DARK: النص والخطوط، لا الخلفيات الفاتحة). والأعمدة الداكنة في الشريط كله تقريبًا خطوط رأسية
+ * (حد جدول أو شريط جانبي) يمر الحد بها بلا قطع لشيء، فتُستثنى إن كانت ضيقة */
+export const INK_DARK = 160;
+export function inkRows(canvas, y0, y1, chStart, scale) {
+  const n = Math.max(0, Math.ceil(y1 - y0));
+  const out = new Uint8Array(n);
+  try {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const x = Math.round(PAGE.side * scale), w = Math.round((PAGE.w - 2 * PAGE.side) * scale);
+    const top = Math.max(0, Math.round((y0 - chStart) * scale));
+    const h = Math.min(canvas.height - top, Math.ceil(n * scale));
+    if (h <= 0) return out;
+    const px = ctx.getImageData(x, top, w, h).data;
+    const off = Math.round((y0 - chStart) * scale) - top;
+    const dark = (row, col) => { const i = (row * w + col) * 4; return px[i] < INK_DARK && px[i + 1] < INK_DARK && px[i + 2] < INK_DARK; };
+    const colInk = new Uint16Array(w);
+    for (let row = 0; row < h; row++) for (let col = 0; col < w; col++) if (dark(row, col)) colInk[col]++;
+    const rule = new Uint8Array(w);
+    let rules = 0;
+    for (let col = 0; col < w; col++) if (colInk[col] >= h * 0.9) { rule[col] = 1; rules++; }
+    // أعمدة «خطوط» كثيرة: ليست خطوطًا رأسية بل كتلة داكنة، فلا يُستثنى منها شيء
+    const skip = rules <= w * 0.05 ? rule : new Uint8Array(w);
+    for (let row = 0; row < h; row++) {
+      for (let col = 0; col < w; col++) if (!skip[col] && dark(row, col)) { const r = Math.floor((row + off) / scale); if (r >= 0 && r < n) out[r] = 1; break; }
+    }
+  } catch { /* لوحة غير مقروءة: لا تصحيح */ }
+  return out;
+}
+
+/** صفوف غير بيضاء في عرض الصفحة كله (أي قناة دون INK_TINT): الخطوط الذهبية والأشرطة الملونة والخلفيات الفاتحة والصور إلى الحافة.
+ * أعم من inkRows: يُتخطى بها الفراغ بعد الكسر الإجباري (snapAboveInk) فلا يسقط محتوى فاتح بين صفحتين، ويُفضَّل بها الحد أولًا */
+export const INK_TINT = 245;
+export function tintRows(canvas, y0, y1, chStart, scale) {
+  const n = Math.max(0, Math.ceil(y1 - y0));
+  const out = new Uint8Array(n);
+  try {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const w = canvas.width;
+    const top = Math.max(0, Math.round((y0 - chStart) * scale));
+    const h = Math.min(canvas.height - top, Math.ceil(n * scale));
+    if (h <= 0) return out;
+    const px = ctx.getImageData(0, top, w, h).data;
+    const off = Math.round((y0 - chStart) * scale) - top;
+    for (let row = 0; row < h; row++) {
+      for (let col = 0; col < w; col++) { const i = (row * w + col) * 4; if (px[i] < INK_TINT || px[i + 1] < INK_TINT || px[i + 2] < INK_TINT) { const r = Math.floor((row + off) / scale); if (r >= 0 && r < n) out[r] = 1; break; } }
+    }
+  } catch { /* لوحة غير مقروءة */ }
+  return out;
+}
+/** الحد الآمن: صف خالٍ من كل لون أولًا (لا يُشطر خط ذهبي ولا صورة ولا شريط ملون)، وإلا خالٍ من الحبر الداكن. منطق خالص */
+export function safeCut(dark, tint, y0, end, o = {}) {
+  const t = cutFromInk(tint, y0, end, o);
+  if (cleanAt(tint, y0, t, o.clear)) return t;
+  return cutFromInk(dark, y0, end, o);
 }
 
 // ── الرسم ──
@@ -389,7 +512,9 @@ export function zoneIsBlank(ctx, zone, scale) {
 export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RASTER_SCALE } = {}) {
   // الرقم المرجعي يُولَّد مرة واحدة فيطابق الغلافُ التذييلَ
   const meta = withDocId(meta0);
-  onProgress('يُجهَّز الملف…');
+  // التقدم: النص كما كان (onProgress(text))، ومعه نسبة حقيقية { pct } لمن يعرضها (export-progress.js)
+  const tell = (text, pct) => onProgress(text, { pct, mode: 'determinate' });
+  tell(T.prepare, 2);
   const [{ toCanvas, getFontEmbedCSS }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
@@ -404,10 +529,13 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
     // خط المتن يُحمَّل صراحة بوزنيه قبل القياس، فلا تُقاس الصفحات بخط والرسم بآخر
     await loadBodyFonts(doc);
     await Promise.all([...doc.images].map((im) => (im.complete ? null : new Promise((ok) => { im.onload = ok; im.onerror = ok; }))));
+    tell(T.prepare, 5);
     const root = doc.querySelector('.sheet');
     // الغلاف المؤسسي (بجهة) صفحة كاملة إلى الحافة؛ والوثيقة بلا جهة تبقي هامشها السفلي في الصفحة الأولى
-    const plan = planPages({ ...collectBreaks(doc), firstH: meta.brand ? FIRST_H : PAGE.h - PAGE.bottom });
-    const pageOf = (y) => Math.max(0, plan.findIndex((p) => y >= p.start && y < p.end));
+    const breaks = collectBreaks(doc);
+    let plan = planPages({ ...breaks, firstH: meta.brand ? FIRST_H : PAGE.h - PAGE.bottom });
+    // موضع في فراغ متروك بين صفحتين (بعد كسر إجباري) يتبع الصفحة التالية
+    const pageOf = (y) => { const i = plan.findIndex((p) => y < p.end); return i < 0 ? plan.length - 1 : i; };
 
     // أرقام صفحات الفهرس تُكتب في مواضعها المحجوزة قبل الرسم (لا يتغير بها التخطيط)
     const base = root.getBoundingClientRect().top;
@@ -415,12 +543,12 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
     for (const a of doc.querySelectorAll('a[href^="#"]')) {
       const target = doc.getElementById(a.getAttribute('href').slice(1));
       if (!target) continue;
-      const tp = pageOf(target.getBoundingClientRect().top - base);
       const slot = a.closest('li')?.querySelector('.cp-pgno');
-      if (slot) slot.textContent = String(tp + 1);
       const r = a.closest('li')?.getBoundingClientRect() || a.getBoundingClientRect();
-      links.push({ top: r.top - base, h: r.height, left: r.left, w: r.width, to: tp });
+      links.push({ top: r.top - base, h: r.height, left: r.left, w: r.width, at: target.getBoundingClientRect().top - base, slot });
     }
+    const writeToc = () => links.map((l) => { l.to = pageOf(l.at); if (l.slot) l.slot.textContent = String(l.to + 1); return l.to; }).join(',');
+    let toc = writeToc();
 
     // html-to-image يجمع الخطوط المستعملة بـ instanceof HTMLElement من نافذة التطبيق، وعناصر الإطار من نافذة أخرى فلا يتجاوز الجذر:
     // فيسقط خط المتن النسخي (MI Naskh) من الرسم، فيُرسم المتن بخط بديل أعرض داخل صناديق قيست بالنسخي فيركب النص ما بعده
@@ -435,70 +563,149 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
     const headXR = ldBox && ldBox.width ? ldBox.left - headEl.getBoundingClientRect().left - HEAD_GAP : null;
     const headX = miBox && miBox.width ? Math.max(PAGE.side, miBox.right - headEl.getBoundingClientRect().left + HEAD_GAP) : PAGE.side;
     const runHead = headEl ? await toCanvas(headEl, { width: PAGE.w, height: PAGE.top, pixelRatio: scale, fontEmbedCSS, backgroundColor: '#ffffff', cacheBust: false }) : null;
-    // المقاطع: صفحات متتالية حتى CHUNK_PX في كل رسم (نحو 2340 بكسل بمقياس 3)، لحد مساحة اللوحة في المتصفحات
-    const chunks = [];
-    for (let i = 0; i < plan.length;) {
-      let j = i;
-      while (j + 1 < plan.length && plan[j + 1].end - plan[i].start <= CHUNK_PX(scale)) j++;
-      chunks.push({ from: i, to: j, start: plan[i].start, end: plan[j].end });
-      i = j + 1;
-    }
     // الغلاف الختامي (doc.js backCover): صفحته بأرضية جرافيتية تملأ الورقة، بلا ترويسة ولا تذييل ولا زخرفة
     const backEl = root.querySelector('[data-back]');
     const backTop = backEl ? backEl.getBoundingClientRect().top - base : Infinity;
-    const theads = new Map();
-    const fills = [];
-    const pdf = new jsPDF({ unit: 'pt', format: [SHEET.w, SHEET.h], orientation: SHEET.w > SHEET.h ? 'landscape' : 'portrait', compress: true });
-    pdf.setProperties({ title: meta.title || 'وثيقة', subject: [meta.subtitle, SCANNED_NOTE_AR].filter(Boolean).join(' · '), keywords: 'scanned-copy', creator: 'Milestone Impact', author: 'Milestone Impact' });
     // التذييل بالرقم المرجعي للوثيقة، ومعه عنوان الباب لكل صفحة
     // والبصمة المجمّدة معه للمعتمدة (meta.footer، المرحلة 32)
     const line = meta.footer || meta.id;
     const heads = [...doc.querySelectorAll('.sec > header h2, .in-open h2')].map((h) => ({ y: h.getBoundingClientRect().top - base, text: h.textContent.trim() }));
     const PT = SHEET.w / PAGE.w;
     await loadChromeFonts(doc, scale, `${heads.map((h) => h.text).join(' ')} ${DOC_LIVE_HEAD_AR} ${meta.statusLine || ''} صفحة ١ من ٢ ${SCANNED_NOTE_AR}`);
-    for (const ch of chunks) {
-      onProgress(`صفحة ${ch.to + 1} من ${plan.length}…`);
-      const canvas = await toCanvas(root, {
-        width: PAGE.w, height: ch.end - ch.start, pixelRatio: scale, fontEmbedCSS, backgroundColor: '#ffffff', cacheBust: false,
-        style: { transform: `translateY(${-ch.start}px)`, transformOrigin: 'top right', margin: '0' },
-      });
-      // رؤوس الجداول التي تتكرر تُقتطع من مقطعها حين تمر
-      for (const p of plan) {
-        if (p.head && !theads.has(p.head.top) && p.head.top >= ch.start && p.head.bottom <= ch.end) {
-          const hc = document.createElement('canvas');
-          hc.width = PAGE.w * scale; hc.height = Math.ceil((p.head.bottom - p.head.top) * scale);
-          hc.getContext('2d').drawImage(canvas, 0, (p.head.top - ch.start) * scale, hc.width, hc.height, 0, 0, hc.width, hc.height);
-          theads.set(p.head.top, hc);
+    const forced = new Set(breaks.forced);
+    const tableHeads = [...new Map(breaks.cands.filter((c) => c.head).map((c) => [c.head.top, c.head])).values()];
+    const total = breaks.total;
+
+    // رسم الخطة كلها. verify: يُفحص الحد في المرسوم قبل تثبيت كل صفحة (cutFromInk)، ويُعاد تخطيط ما بعده إن رُفع
+    // groups: مقاطع الرسم الأول بصفحاتها وحدّيها، يعيدها الرسم الثاني كما هي: المرسوم يتبع حدّي مقطعه (html-to-image)، فتبقى
+    // الحدود المصححة على صفوفها البيضاء نفسها
+    // only: في الرسم الثاني تُعاد مقاطع بعينها (صفحات الفهرس) وتبقى صور غيرها من الأول (prev)، فلا يتضاعف زمن الوثيقة الطويلة.
+    // الصفحات تُحفظ صورًا بلا تذييل، والتذييل «صفحة N من M» طبقة فوقها عند التجميع (assemble) فيتبع عدد الصفحات النهائي
+    const theads = new Map();
+    const draw = async (verify, pass, groups = null, only = null, prev = null) => {
+      const starts = [];
+      const fills = prev ? [...prev.fills] : [];
+      const cuts = prev ? [...prev.cuts] : [];
+      const imgs = prev ? [...prev.imgs] : [];
+      // المقاطع: صفحات متتالية حتى CHUNK_PX في كل رسم (نحو 2340 بكسل بمقياس 3)، لحد مساحة اللوحة في المتصفحات، ومعها شريط الفحص
+      // أسفل آخر صفحة فيها (CUT_STRIP). تُبنى تباعًا لأن رفع حد يعيد تخطيط ما بعده
+      let k = 0;
+      while (k < plan.length) {
+        const from = k;
+        let to = k;
+        const g = groups?.find((x) => x.from === from);
+        if (g) to = g.to;
+        else while (to + 1 < plan.length && plan[to + 1].end - plan[from].start <= CHUNK_PX(scale) - CUT_STRIP) to++;
+        // المقطع نفسه بحدّيه في الرسم الثاني: المرسوم يتبع بداية المقطع وارتفاعه، فيبقى كما فُحص في الأول
+        const ch = g ? { start: g.start, end: g.end } : { start: plan[from].start, end: Math.min(total, plan[to].end + CUT_STRIP) };
+        const group = { from, to, ...ch };
+        starts.push(group);
+        if (only && !only.has(from)) { k = to + 1; continue; }
+        // نطاق كل رسم مستقل: الأول 8..90 والثاني 90..97، فلا يقف الشريط عند رقم واحد طوال رسم ثانٍ
+        const frac = (to + 1) / Math.max(1, plan.length);
+        tell(T.page(to + 1, plan.length), pass === 1 ? 8 + Math.round(82 * frac) : 90 + Math.round(7 * frac));
+        const canvas = await toCanvas(root, {
+          width: PAGE.w, height: ch.end - ch.start, pixelRatio: scale, fontEmbedCSS, backgroundColor: '#ffffff', cacheBust: false,
+          style: { transform: `translateY(${-ch.start}px)`, transformOrigin: 'top right', margin: '0' },
+        });
+        // رؤوس الجداول التي تتكرر تُقتطع من مقطعها حين تمر
+        // كل رؤوس الجداول في المقطع (لا رؤوس الخطة الحالية وحدها): إعادة التخطيط بعد رفع حد قد تكرر رأسًا مرّ في مقطع سابق
+        for (const head of tableHeads) {
+          if (!theads.has(head.top) && head.top >= ch.start && head.bottom <= ch.end) {
+            const hc = document.createElement('canvas');
+            hc.width = PAGE.w * scale; hc.height = Math.ceil((head.bottom - head.top) * scale);
+            hc.getContext('2d').drawImage(canvas, 0, (head.top - ch.start) * scale, hc.width, hc.height, 0, 0, hc.width, hc.height);
+            theads.set(head.top, hc);
+          }
         }
+        for (; k <= to; k++) {
+          const p = plan[k];
+          const isBack = p.start >= backTop - 40;
+          // سلامة الحد: الصفحة الأخيرة والغلاف الختامي بلا حد بعدهما
+          const last = k === plan.length - 1;
+          if (!last && !isBack && plan[k + 1].start < backTop - 40) {
+            const y0 = Math.floor(Math.max(p.start, p.end - CUT_STRIP)), y1 = Math.ceil(Math.min(ch.end, p.end + CUT_STRIP));
+            const ink = inkRows(canvas, y0, y1, ch.start, scale);
+            const tint = verify ? tintRows(canvas, y0, y1, ch.start, scale) : null;
+            // أقرب صف أبيض في شريط الفحص: لا يرتفع فوق بداية الصفحة، ولا ينزل بها عن مساحة متنها. الكسر الإجباري ينزل أولًا
+            const room = (k === 0 ? (meta.brand ? FIRST_H : PAGE.h - PAGE.bottom) : CONTENT_H) - (p.head ? p.head.bottom - p.head.top : 0);
+            const isForced = !!p.forced || forced.has(p.end);
+            const max = Math.min(p.start + room, plan[k + 1].end - 8);
+            const end = verify ? safeCut(ink, tint, y0, p.end, { min: p.start + 8, max, down: isForced }) : p.end;
+            // الباب يبدأ صفحته: بعد الحد الإجباري يُترك الفراغ المرسوم إلى ما فوق حبر الباب بالهامش، فتبدأ صفحة الباب به لا بفراغ
+            const next = !verify ? plan[k + 1].start : isForced ? snapAboveInk(tint, y0, end) : end;
+            cuts.push({ page: k + 1, end, next, moved: p.end - end, forced: isForced, ink: !cleanAt(ink, y0, end), tint: tint ? !cleanAt(tint, y0, end) : null, pass });
+            if (end !== p.end || next !== plan[k + 1].start) {
+              // الباقي إلى الصفحة التالية، وما بعدها يُخطَّط من بدايتها الجديدة بالقواعد نفسها (والفراغ بينهما، إن تُرك، أبيض مفحوص)
+              p.end = end;
+              plan = [...plan.slice(0, k + 1), ...planPages({ ...breaks, start: next, startHead: headAt(breaks.cands, next) })];
+              // الصفحات المعاد تخطيطها تُقتطع من المرسوم نفسه ما دامت في المقطع بشريط فحصها كاملًا، فلا يُرسم مقطع لكل صفحة
+              // (رسم الجذر كله في html-to-image نحو 3 ثوانٍ: وثيقة 43 صفحة جاوزت دقيقتين ونصفًا)
+              to = k;
+              while (to + 1 < plan.length && (plan[to + 1].end + CUT_STRIP <= ch.end || (plan[to + 1].end >= total && ch.end >= total))) to++;
+            }
+          }
+          const page = doc.createElement('canvas');
+          page.width = PAGE.w * scale; page.height = PAGE.h * scale;
+          const ctx = page.getContext('2d');
+          ctx.fillStyle = isBack ? C.graphite : '#ffffff';
+          ctx.fillRect(0, 0, page.width, page.height);
+          if (k > 0 && runHead && !isBack) ctx.drawImage(runHead, 0, 0, page.width, PAGE.top * scale);
+          if (k > 0 && runHead && !isBack) chapterHead(ctx, isLiveDoc(meta) ? DOC_LIVE_HEAD_AR : (chapterAt(heads, p.start, p.end) || meta.title || ''), scale, headX, headXR);
+          let y = (k === 0 ? 0 : PAGE.top) * scale;
+          const hc = p.head && theads.get(p.head.top);
+          if (hc) { ctx.drawImage(hc, 0, y); y += hc.height; }
+          const h = (p.end - p.start) * scale;
+          ctx.drawImage(canvas, 0, (p.start - ch.start) * scale, page.width, h, 0, y, page.width, h);
+          const gap0 = pageGap(p, k, { headH: hc ? hc.height / scale : 0 });
+          // شبكة أمان: لا تُرسم الزخرفة وخطها الذهبي فوق حبر، ولو انزاح المرسوم عن المقيس
+          const gap = isBack ? { ...gap0, zone: null } : gap0.zone && !zoneIsBlank(ctx, gap0.zone, scale) ? { ...gap0, zone: null } : gap0;
+          if (gap.zone) drawOrnament(ctx, gap.zone, scale);
+          fills[k] = { page: k + 1, gap: Number(gap.ratio.toFixed(3)), ornament: Boolean(gap.zone) };
+          // JPEG بجودة 0.8: نص حاد بمقياس 3، والملف بحجم يُرسل بالبريد
+          imgs[k] = { jpg: page.toDataURL('image/jpeg', 0.8), back: isBack };
+        }
+        // آخر صفحة رُسمت من هذا المقطع فعلًا (يتوقف المقطع عند إعادة التخطيط)
+        group.to = k - 1;
       }
-      for (let k = ch.from; k <= ch.to; k++) {
-        const p = plan[k];
-        const page = doc.createElement('canvas');
-        page.width = PAGE.w * scale; page.height = PAGE.h * scale;
-        const ctx = page.getContext('2d');
-        const isBack = p.start >= backTop - 40;
-        ctx.fillStyle = isBack ? C.graphite : '#ffffff';
-        ctx.fillRect(0, 0, page.width, page.height);
-        if (k > 0 && runHead && !isBack) ctx.drawImage(runHead, 0, 0, page.width, PAGE.top * scale);
-        if (k > 0 && runHead && !isBack) chapterHead(ctx, isLiveDoc(meta) ? DOC_LIVE_HEAD_AR : (chapterAt(heads, p.start, p.end) || meta.title || ''), scale, headX, headXR);
-        let y = (k === 0 ? 0 : PAGE.top) * scale;
-        const hc = p.head && theads.get(p.head.top);
-        if (hc) { ctx.drawImage(hc, 0, y); y += hc.height; }
-        const h = (p.end - p.start) * scale;
-        ctx.drawImage(canvas, 0, (p.start - ch.start) * scale, page.width, h, 0, y, page.width, h);
-        const gap0 = pageGap(p, k, { headH: hc ? hc.height / scale : 0 });
-        // شبكة أمان: لا تُرسم الزخرفة وخطها الذهبي فوق حبر، ولو انزاح المرسوم عن المقيس
-        const gap = isBack ? { ...gap0, zone: null } : gap0.zone && !zoneIsBlank(ctx, gap0.zone, scale) ? { ...gap0, zone: null } : gap0;
-        if (gap.zone) drawOrnament(ctx, gap.zone, scale);
-        fills.push({ page: k + 1, gap: Number(gap.ratio.toFixed(3)), ornament: Boolean(gap.zone) });
+      imgs.length = plan.length; fills.length = plan.length;
+      return { imgs, fills: fills.filter(Boolean), cuts, starts };
+    };
+    // الملف من صور الصفحات، والتذييل طبقة شفافة في الهامش السفلي بعدد الصفحات النهائي
+    const FOOT_Y = PAGE.h - PAGE.bottom;
+    const assemble = (imgs) => {
+      const pdf = new jsPDF({ unit: 'pt', format: [SHEET.w, SHEET.h], orientation: SHEET.w > SHEET.h ? 'landscape' : 'portrait', compress: true });
+      pdf.setProperties({ title: meta.title || 'وثيقة', subject: [meta.subtitle, SCANNED_NOTE_AR].filter(Boolean).join(' · '), keywords: 'scanned-copy', creator: 'Milestone Impact', author: 'Milestone Impact' });
+      imgs.forEach((im, k) => {
+        if (k > 0) pdf.addPage([SHEET.w, SHEET.h], SHEET.w > SHEET.h ? 'landscape' : 'portrait');
+        pdf.addImage(im.jpg, 'JPEG', 0, 0, SHEET.w, SHEET.h, undefined, 'FAST');
         // الغلاف بلا رقم صفحة ولا مرجع تذييل
         // والنسخة بلا علامات (meta.chrome === false) بلا تذييل أصلًا، وترويستها غائبة لأن documentHtml لا يكتب #pdf-head
-        if (k > 0 && meta.chrome !== false && !isBack) footer(ctx, k + 1, plan.length, scale, line, meta.statusLine || '');
-        if (k > 0) pdf.addPage([SHEET.w, SHEET.h], SHEET.w > SHEET.h ? 'landscape' : 'portrait');
-        // JPEG بجودة 0.8: نص حاد بمقياس 3، والملف بحجم يُرسل بالبريد
-        pdf.addImage(page.toDataURL('image/jpeg', 0.8), 'JPEG', 0, 0, SHEET.w, SHEET.h, undefined, 'FAST');
-      }
+        if (k === 0 || meta.chrome === false || im.back) return;
+        const fc = doc.createElement('canvas');
+        fc.width = PAGE.w * scale; fc.height = PAGE.bottom * scale;
+        const fx = fc.getContext('2d');
+        fx.translate(0, -FOOT_Y * scale);
+        footer(fx, k + 1, imgs.length, scale, line, meta.statusLine || '');
+        pdf.addImage(fc.toDataURL('image/png'), 'PNG', 0, FOOT_Y * PT, SHEET.w, PAGE.bottom * PT, undefined, 'FAST');
+      });
+      return pdf;
+    };
+
+    let out = await draw(true, 1);
+    // رُفع حد فتغيّر عدد الصفحات أو موضع باب في الفهرس: التذييل «صفحة N من M» والفهرس كُتبا بالخطة القديمة، فيُعاد الرسم مرة
+    // بالخطة المصححة نفسها ومقاطع الرسم الأول نفسها (بلا تصحيح جديد)، فيطابق الفهرس والترقيم ما في الملف
+    const toc1 = writeToc();
+    if (toc1 !== toc) {
+      // تغيّر رقم في الفهرس: تُعاد مقاطع صفحات الفهرس وحدها؛ وتغيّر عدد الصفحات وحده يكفيه التذييل عند التجميع
+      toc = toc1;
+      const slots = links.filter((l) => l.slot).map((l) => l.top);
+      const only = new Set(out.starts.filter((g) => slots.some((y) => y >= g.start && y < g.end)).map((g) => g.from));
+      out = await draw(false, 2, out.starts, only, out);
     }
+    tell(T.page(plan.length, plan.length), 98);
+    const { fills, cuts } = out;
+    const pdf = assemble(out.imgs);
     const wm = watermarkOf(meta);
     if (wm) stampWatermark(pdf, await watermarkCanvas(scale, doc, wm), wm);
     // روابط الفهرس: تقفز إلى صفحة القسم داخل الملف
@@ -511,11 +718,19 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
     }
     // الفهرس الجانبي (المرحلة 5): باب لكل عنوان، كما يولّده المسار المتجهي (outline: true في workers/pdf-render)
     for (const it of outlineItems(heads, pageOf)) pdf.outline.add(null, it.title, { pageNumber: it.page });
-    onProgress('اكتمل الملف');
-    return { blob: pdf.output('blob'), pages: plan.length, plan, fills };
+    // للاختبار: الخطة النهائية وحدود الصفحات وما صُحح منها، ومواضع الأبواب
+    if (typeof window !== 'undefined') window.__pdfPlan = { page: { top: PAGE.top, w: PAGE.w, h: PAGE.h, side: PAGE.side, scale }, plan: plan.map((p) => ({ start: p.start, end: p.end, head: p.head ? p.head.bottom - p.head.top : 0, back: p.start >= backTop - 40 })), cuts, doors: [...doc.querySelectorAll('.in-open, .sec > header')].map((el) => { const r = el.getBoundingClientRect(); return { top: r.top - base, bottom: r.bottom - base, text: el.textContent.trim().slice(0, 60) }; }) };
+    tell(T.done, 100);
+    return { blob: pdf.output('blob'), pages: plan.length, plan, fills, cuts };
   } finally {
     frame.remove();
   }
+}
+
+/** هل يمر الحد في صفوف بيضاء (clear من كل جانب)؟ منطق خالص */
+export function cleanAt(ink, y0, end, clear = CUT_CLEAR) {
+  for (let r = Math.floor(end - clear); r < Math.ceil(end + clear); r++) { const i = Math.floor(r - y0); if (i >= 0 && i < ink.length && ink[i]) return false; }
+  return true;
 }
 
 // ── المرحلة 30: تضمين الخطوط والشعارات في HTML الخادم ──
@@ -561,24 +776,71 @@ export async function fetchAsset(path, as) {
 /**
  * الملف المتجهي من الخادم (workers/pdf-render) من HTML الوثيقة نفسه، وإلا الملف المرسوم في المتصفح.
  * server: { url, ticket } من capstone.doc، أو null. يعيد 'server' أو 'browser'
+ * onFallback(reason): سبب البناء في المتصفح ('unconfigured' بلا تذكرة، أو رمز العامل 'ticket'|'fingerprint'|'stamp'|'html'|'limit'|'render'،
+ * أو 'network'|'status-N'|'type'). يُسجَّل في وحدة التحكم دائمًا، فلا يبقى البديل المصور صامتًا
  */
+// حد حجم HTML في العامل (workers/pdf-render MAX_HTML): أكبر منه يُرسل بلا تضمين الخطوط والصور، وشبكة العامل تجلبها من أصل التطبيق
+export const SERVER_MAX_HTML = 6 * 1024 * 1024;
 // win: نافذة فُتحت متزامنة مع النقرة على iPhone وiPad (isIOS في download-errors.js)، يُفتح فيها الملف بدل a.download الذي قد يفتح معاينة لا حفظًا
-export async function downloadBest(meta, body, { server = null, onProgress = () => {}, win = null } = {}) {
+export async function downloadBest(meta, body, { server = null, onProgress = () => {}, win = null, onFallback = () => {} } = {}) {
+  // الخادم بلا نسبة تفصيلية: شريط غير محدد ونص المرحلة، ونسبة حقيقية عند الاستلام حين يُعرف طول الملف
+  const stage = (text) => onProgress(text, { pct: null, mode: 'indeterminate' });
+  let reason = null;
   if (server?.url && server?.ticket) {
+    // الجلب والاستلام وحدهما يُبدَّلان بالبديل: خطأ الحفظ بعد استلام ملف سليم يُبلَّغ فشلًا، فلا يُنزَّل الملف مرتين
+    let blob = null;
     try {
-      onProgress('يُولَّد الملف…');
-      const html = await embedAssets(documentHtml({ ...withDocId(meta), selfFonts: true }, body, { print: true, base: `${location.origin}/` }), fetchAsset);
+      stage(T.prepare);
+      const plain = documentHtml({ ...withDocId(meta), selfFonts: true }, body, { print: true, base: `${location.origin}/` });
+      const embedded = await embedAssets(plain, fetchAsset);
+      // التضمين قد يتجاوز حد العامل (وثيقة طويلة بصور): يُرسل بلا تضمين، فالعامل يجلب الأصول من أصل التطبيق المسموح (<base>).
+      // يُسجَّل ذلك صراحة، فإن رسم العامل بخط بديل عُرف السبب
+      if (embedded.length > SERVER_MAX_HTML) console.warn(`server pdf: embedded html ${embedded.length} > ${SERVER_MAX_HTML}, sending plain html (worker fetches assets from ${location.origin})`);
+      const html = embedded.length > SERVER_MAX_HTML ? plain : embedded;
+      stage(T.server);
       const r = await fetch(`${server.url}/pdf`, { method: 'POST', headers: { 'content-type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ ticket: server.ticket, html, name: meta.pdfName || meta.title }) });
-      if (!r.ok || !/pdf/.test(r.headers.get('content-type') || '')) throw new Error(`pdf-render ${r.status}`);
-      saveBlob(await r.blob(), meta, win);
-      onProgress('اكتمل الملف');
-      return 'server';
+      if (!r.ok || !/pdf/.test(r.headers.get('content-type') || '')) {
+        const code = await r.json().then((j) => j?.code, () => null).catch(() => null);
+        reason = code || (r.ok ? 'type' : `status-${r.status}`);
+        throw new Error(`pdf-render ${r.status}${code ? ` ${code}` : ''}`);
+      }
+      blob = await readPdf(r, onProgress);
     } catch (e) {
-      console.warn('server pdf unavailable, building in the browser:', e?.message || e);
+      reason ||= 'network';
+      console.warn(`server pdf unavailable (${reason}), building in the browser:`, e?.message || e);
     }
+    if (blob) {
+      saveBlob(blob, meta, win);
+      onProgress(T.done, { pct: 100, mode: 'determinate' });
+      return 'server';
+    }
+  } else {
+    reason = 'unconfigured';
+    console.warn('server pdf unavailable (unconfigured: no render ticket), building in the browser');
   }
+  onFallback(reason);
+  // مرحلة جديدة: النسبة تبدأ من الصفر (reset) فلا تبقى نسبة الاستلام المتوقف ظاهرة على مرحلة أخرى
+  onProgress(T.browser, { pct: 0, mode: 'determinate', reset: true });
   await downloadPdf(meta, body, { onProgress, win });
   return 'browser';
+}
+
+/** جسم الرد مع نسبة الاستلام حين يُعرف طوله (content-length)، وإلا blob كما هو */
+async function readPdf(r, onProgress) {
+  const len = Number(r.headers.get('content-length') || 0);
+  if (!len || !r.body?.getReader) return r.blob();
+  onProgress(T.receive, { pct: 0, mode: 'determinate' });
+  const reader = r.body.getReader();
+  const parts = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    got += value.length;
+    onProgress(T.receive, { pct: Math.min(99, Math.round((100 * got) / len)), mode: 'determinate' });
+  }
+  return new Blob(parts, { type: 'application/pdf' });
 }
 
 export function saveBlob(blob, meta, win = null) {

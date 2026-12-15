@@ -2065,7 +2065,7 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 /* عمود الوثيقة في «وثائق المبادرات»: زران متلاصقان بارتفاع واحد، و«تحميل» يفتح قائمة خيارات (قرار المالك 2026-12-02) */
 .cps-table td[data-col=doc] { white-space: nowrap; width: 1%; }
 /* رموز القائمة محلية: القائمة تُنقل إلى body على الجوال فلا ترث رموز .sd-dialog */
-.cps-rowdoc, .cps-dl-menu { --rd-1: 2px; --rd-fs-s: .82rem; --rd-fs-s2: .84rem; --rd-fs-xs: .74rem; --rd-s1: 4px; --rd-s1h: 6px; --rd-s2: 8px; --rd-s2h: 10px; --rd-s3: 14px; --rd-s3h: 14px; }
+.cps-rowdoc, .cps-dl-menu, .xp-bar { --rd-1: 2px; --rd-fs-s: .82rem; --rd-fs-s2: .84rem; --rd-fs-xs: .74rem; --rd-s1: 4px; --rd-s1h: 6px; --rd-s2: 8px; --rd-s2h: 10px; --rd-s3: 14px; --rd-s3h: 14px; }
 .cps-rowdoc { position: relative; display: inline-flex; align-items: stretch; border: 1px solid var(--line-strong); border-radius: var(--rd-s2); background: var(--brand-white); }
 .cps-rowdoc-btn { min-height: 32px; padding: 0 var(--rd-s3); font: inherit; font-size: var(--rd-fs-s); font-weight: 600; color: var(--petrol); background: transparent; border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: var(--rd-s1); }
 .cps-rowdoc-btn + .cps-rowdoc-btn { border-inline-start: 1px solid var(--line-strong); }
@@ -2255,6 +2255,33 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .jl-ic { flex: none; min-width: var(--rd-s5); text-align: center; }
 .jl-t { display: flex; flex-direction: column; gap: var(--rd-s1); flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .jl-note { white-space: pre-wrap; }
+
+/* قائمة «تنزيل ▾» في رأس صفحة المبادرة (2026-12-15): تنفتح تحت الزر مباشرة، طرفها الأيمن على طرفه، داخل الشاشة على الحاسوب
+   والجوال (لا لوح سفلي هنا: لوح الجوال لقائمة الصف في الجدول وحدها). خيارات الوثيقة النهائية قسم يتمدد داخلها لا لوح فوق لوح */
+.cps-dl { position: relative; display: inline-block; }
+.cps-dl > .cps-dl-panel { position: absolute; top: calc(100% + 6px); bottom: auto; inset-inline-start: 0; inset-inline-end: auto;
+  width: min(340px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: min(70vh, 560px); overflow-y: auto; border-radius: var(--rd-s2h); padding: var(--rd-s2); gap: var(--rd-s1h); z-index: 30; }
+.cps-dl > .cps-dl-panel > .btn-sm, .cps-dl > .cps-dl-panel > .cps-export > .btn-sm { width: 100%; justify-content: center; }
+.cps-export-inline { display: grid; gap: var(--rd-s1h); }
+.cps-export-panel.cps-export-panel-inline { position: static; min-width: 0; box-shadow: none; padding: var(--rd-s2); border: 1px solid var(--line); border-radius: var(--rd-s2); background: var(--sand-paper); }
+.cps-export-panel-inline .la-row { flex-wrap: wrap; }
+
+/* مؤشر التقدم الواحد في الصفحة (ExportProgress.jsx): يبقى بعد إغلاق القائمة، بنسبة حقيقية أو شريط غير محدد */
+.xp-bar:not([data-phase=idle]) { display: grid; gap: var(--rd-s1h); padding: var(--rd-s2h) var(--rd-s3); border: 1px solid var(--line-strong); border-radius: var(--rd-s2h); background: var(--brand-white); font-size: var(--rd-fs-s2); }
+.xp-bar.xp-done { border-color: var(--st-ok); }
+.xp-bar.xp-failed { border-color: var(--st-bad); }
+.xp-line { display: flex; gap: var(--rd-s2); align-items: center; flex-wrap: wrap; }
+.xp-text { flex: 1; min-width: 0; }
+.xp-pct { font-variant-numeric: tabular-nums; font-weight: 700; }
+.xp-meter { display: block; width: 100%; height: 6px; border-radius: var(--rd-1); overflow: hidden; background: var(--line); appearance: none; border: 0; }
+.xp-meter::-webkit-progress-bar { background: var(--line); }
+.xp-meter::-webkit-progress-value { background: var(--petrol-edge); }
+.xp-meter::-moz-progress-bar { background: var(--petrol-edge); }
+.xp-indet { position: relative; }
+.xp-indet > span { position: absolute; inset-block: 0; width: 30%; background: var(--petrol-edge); animation: xp-slide 1.2s ease-in-out infinite; }
+@keyframes xp-slide { from { inset-inline-start: -30%; } to { inset-inline-start: 100%; } }
+@media (prefers-reduced-motion: reduce) { .xp-indet > span { animation: none; width: 100%; opacity: .5; } }
+.xp-note { margin: 0; color: var(--ink-mid); font-size: var(--rd-fs-s); }
 
 /* تحكم الإدارة من تبويب الرحلة (المرحلة 6): صفوف تلتف على الهاتف بلا تمرير أفقي، بالرموز القائمة لا مقاسات حرفية */
 .jc h4 { margin: var(--fs-sm) 0 calc(var(--fs-sm) * .4); font-size: var(--fs-sm); }

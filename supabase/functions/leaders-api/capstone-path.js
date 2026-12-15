@@ -1,8 +1,10 @@
 // مسار المبادرة والتقييم الختامي للإدارة والمستشار (المرحلة 2.5): منطق خالص بلا قاعدة، مصدر واحد للخادم ولوحة الإدارة.
 // المسار يُبنى من سجل التدقيق (لا يُعدَّل ولا يُحذف) ومن طوابع الوثيقة نفسها، فلا جدول ولا حقل جديد.
-// ولكل خطوة: متى، ومن (بريد الفريق وحده، لا بريد مشارك ولا راعٍ)، وبأي صفة، وكيف اعتُمدت (فرديًا، دفعة، بتأييد الراعي، تلقائيًا).
+// ولكل خطوة: متى، ومن (اسم الفريق وصفته من دليل الفريق، ولا بريد في الناتج أبدًا: «الفريق» لمن لم يُعرف)، وبأي صفة،
+// وكيف اعتُمدت (فرديًا، دفعة، بتأييد الراعي، تلقائيًا). القاعدة نفسها في journey-who.js وjourney-ledger.js (actorOf).
 
-import { DECIDER_AR, doerKind } from './labels.js';
+import { DECIDER_AR, doerKind, JOURNEY_WHO_AR } from './labels.js';
+import { actorOf } from './journey-ledger.js';
 
 // أفعال التدقيق التي يُقرأ منها المسار: قرارات الوثيقة، وقرارات الراعي، واعتماد البطاقة على تسليمها
 export const PATH_ACTIONS = Object.freeze([
@@ -33,8 +35,18 @@ const last = (events, actions, since = null) => {
 };
 // صفة من قرر: after.as أولًا (المستشار من بوابته يُكتب system مع as)، ثم نوع الفاعل
 const staffRole = (e) => doerKind(e?.after?.as || (e?.actor_type === 'admin' ? 'admin' : 'advisor'));
-// البريد للفريق وحده؛ الراعي والمشارك بالدور (ولا بريد «sponsor:» من approved_by)
+// بريد الفريق مرجعًا داخليًا وحده (لا يخرج)؛ الراعي والمشارك بالدور (ولا بريد «sponsor:» من approved_by)
 const staffBy = (v) => (typeof v === 'string' && v.includes('@') && !v.startsWith('sponsor:') ? v : null);
+// fb: ما يحل محل البريد بحسب مصدره: «الفريق» لفاعل من الفريق، و«الراعي» لاسم راعٍ كُتب بريدًا (فلا تُنسب خطوته إلى الفريق)
+const noMail = (v, fb = JOURNEY_WHO_AR.team) => (typeof v === 'string' && v.includes('@') ? fb : v);
+
+/** البُرُد التي يلزم حلّ أسمائها لخطوات الفريق في المسار (استعلام واحد لدليل الفريق)
+ * @param {{ capstone?: any, events?: any[] }} [x] @returns {string[]} */
+export function pathEmails({ capstone = null, events = [] } = {}) {
+  const c = capstone || {};
+  return [...new Set([...(events || []).map((e) => e?.actor), c.reviewed_by, c.approved_by]
+    .map(staffBy).filter(Boolean).map((x) => String(x).trim().toLowerCase()))];
+}
 
 /** كيف اعتُمدت: من عمود approval_method أولًا (المصدر الواحد منذ المرحلة 5)، وإلا من فعل التدقيق، وإلا من approved_by.
  *  «دون تأييد الراعي» فرع من الفردي يُقرأ من سطر approve-waived */
@@ -53,21 +65,29 @@ export function approvalMethod(capstone, events = []) {
 /**
  * مسار المبادرة: بطاقة ← فصول ← تقديم ← قبول ← (تأييد الراعي حين يُشترط) ← اعتماد.
  * @param {{ capstone?: any, card?: { status?: string|null, reviewed_at?: string|null, submitted_at?: string|null, id?: string }|null, readiness?: number|null,
- *   cfg?: { sponsor_endorsement?: boolean, ready_min?: number }|null, events?: any[], participant?: { full_name?: string|null }|null }} x
+ *   cfg?: { sponsor_endorsement?: boolean, ready_min?: number }|null, events?: any[], participant?: { full_name?: string|null }|null, people?: Map<string, { name: string, role: string|null }> }} x
  * @returns {{ key: string, label: string, state: 'done'|'current'|'todo', at: string|null, by: string|null, by_role: string|null, method?: string|null, method_ar?: string|null, note?: string|null }[]}
  */
-export function capstonePath({ capstone = null, card = null, readiness = null, cfg = null, events = [], participant = null } = {}) {
+export function capstonePath({ capstone = null, card = null, readiness = null, cfg = null, events = [], participant = null, people = new Map() } = {}) {
   const c = capstone || {};
   const ev = (events || []).filter(Boolean);
   const st = String(c.status || 'draft');
   const leader = participant?.full_name || null;
   const steps = [];
   const push = (key, done, extra = {}) => steps.push({ key, label: PATH_STEP_AR[key], state: done ? 'done' : 'todo', at: null, by: null, by_role: null, ...extra });
+  // من الفريق: الاسم والصفة من دليل الفريق (people)، والصفة من سجل التدقيق احتياطًا، و«الفريق» لمن لم يُعرف. البريد لا يخرج
+  const staff = (raw, role) => {
+    const mail = staffBy(raw);
+    if (!mail) return { by: null, by_role: role };
+    const a = actorOf(mail, { people, role });
+    // الصفة التي تصرّف بها فعلًا (سجل التدقيق: after.as ونوع الفاعل) أولًا، ولقبه في الدليل حين لا يُعرف ذلك؛ والاسم من الدليل
+    return { by: a?.name || JOURNEY_WHO_AR.team, by_role: role || a?.role || null };
+  };
 
   // البطاقة: معتمدة على تسليمها (submission.review)، ومن اعتمدها بصفته
   const cardEv = card?.id ? last(ev.filter((e) => String(e.entity_id) === String(card.id)), ['submission.review']) : null;
   const cardDone = card?.status === 'reviewed';
-  push('card', cardDone, cardDone ? { at: card.reviewed_at || cardEv?.created_at || null, by: staffBy(cardEv?.actor), by_role: cardEv ? PATH_ROLE_AR[staffRole(cardEv)] : null,
+  push('card', cardDone, cardDone ? { at: card.reviewed_at || cardEv?.created_at || null, ...staff(cardEv?.actor, cardEv ? PATH_ROLE_AR[staffRole(cardEv)] : null),
     note: cardEv?.after?.via === 'with_document' ? 'اعتُمدت مع الوثيقة' : null } : { note: card?.status === 'submitted' ? 'بانتظار الاعتماد' : card?.status === 'returned' ? 'أُعيدت للتحسين' : null });
 
   // الفصول: تكتمل ببلوغ حد الجاهزية أو بالتقديم
@@ -86,7 +106,7 @@ export function capstonePath({ capstone = null, card = null, readiness = null, c
   // القبول: آخر capstone.accept وصفة من قبل
   const acc = last(ev, ['capstone.accept']);
   const accepted = ['accepted', 'approved'].includes(st);
-  push('accepted', accepted, accepted ? { at: acc?.created_at || c.reviewed_at || null, by: staffBy(acc?.actor) || staffBy(c.reviewed_by), by_role: acc ? PATH_ROLE_AR[staffRole(acc)] : null,
+  push('accepted', accepted, accepted ? { at: acc?.created_at || c.reviewed_at || null, ...staff(staffBy(acc?.actor) || staffBy(c.reviewed_by), acc ? PATH_ROLE_AR[staffRole(acc)] : null),
     note: c.score != null ? `بمعيار ${c.score} من 100` : null } : {});
 
   // تأييد الراعي حين يُشترط في البرنامج وحده
@@ -95,8 +115,8 @@ export function capstonePath({ capstone = null, card = null, readiness = null, c
     const waived = last(ev, ['capstone.approve-waived']);
     const done = c.sponsor_status === 'endorsed' || !!c.sponsor_waived || (st === 'approved' && !!waived);
     push('sponsor', done, done
-      ? (c.sponsor_status === 'endorsed' ? { at: c.sponsor_at || end?.created_at || null, by: c.sponsor_name || null, by_role: PATH_ROLE_AR.sponsor }
-        : { at: waived?.created_at || c.approved_at || null, by: staffBy(waived?.actor), by_role: waived ? PATH_ROLE_AR[staffRole(waived)] : null, note: 'أُعفي من التأييد' })
+      ? (c.sponsor_status === 'endorsed' ? { at: c.sponsor_at || end?.created_at || null, by: noMail(c.sponsor_name || null, PATH_ROLE_AR.sponsor), by_role: PATH_ROLE_AR.sponsor }
+        : { at: waived?.created_at || c.approved_at || null, ...staff(waived?.actor, waived ? PATH_ROLE_AR[staffRole(waived)] : null), note: 'أُعفي من التأييد' })
       : { note: c.sponsor_status === 'pending' ? 'بانتظار الراعي' : c.sponsor_status === 'declined' ? 'طلب الراعي تعديلًا' : null });
   }
 
@@ -107,13 +127,14 @@ export function capstonePath({ capstone = null, card = null, readiness = null, c
   const colRole = APPROVAL_ROLES.includes(c.approved_role) ? c.approved_role : null;
   const apRole = !approved ? null : colRole ? PATH_ROLE_AR[colRole] : method === 'sponsor' ? PATH_ROLE_AR.sponsor : method === 'auto' ? PATH_ROLE_AR.system
     : apEv ? PATH_ROLE_AR[staffRole(apEv)] : acc ? PATH_ROLE_AR[staffRole(acc)] : null;
-  push('approved', approved, approved ? { at: c.approved_at || null, by: method === 'sponsor' ? c.sponsor_name || null : staffBy(c.approved_by), by_role: apRole,
+  push('approved', approved, approved ? { at: c.approved_at || null, ...(method === 'sponsor' ? { by: noMail(c.sponsor_name || null, PATH_ROLE_AR.sponsor), by_role: apRole } : staff(c.approved_by, apRole)),
     method, method_ar: method ? APPROVAL_METHOD_AR[method] : null } : {});
 
   // الخطوة الحالية: أول ما لم يتم
   const cur = steps.find((s) => s.state !== 'done');
   if (cur) cur.state = 'current';
-  return steps;
+  // حارس أخير: لا بريد في أي حقل نصي من الخطوة (اسم الراعي أو القائد إن كُتب بريدًا)
+  return steps.map((s) => ({ ...s, by: noMail(s.by), by_role: noMail(s.by_role), note: noMail(s.note) }));
 }
 
 /** «الإعادة المتاحة: {max-used} من {max}» */
