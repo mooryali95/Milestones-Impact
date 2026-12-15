@@ -54,16 +54,16 @@ test('التجميع يصل الخادم ويرسم رأس كل مجموعة ب�
   await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('group=org');
 });
 
-test('«ينتظر» بطرفه وأحمر حين يتجاوز المهلة، و«قرره» باسم المستشار، وعلم «تجاوز المهلة»', async ({ page }) => {
+test('«الخطوة التالية» بطرفه وأحمر حين يتجاوز المهلة، و«آخر قرار» باسم المستشار، وعلم «تجاوز المهلة»', async ({ page }) => {
   await setup(page, '#/leaders/capstones?view=all');
   const over = page.locator('tr[data-row="p1"] [data-testid="cap-waiting"]');
-  await expect(over).toHaveText('المراجع منذ 9 أيام (تجاوز المهلة)');
+  await expect(over).toHaveText('عند المراجع منذ 9 أيام (تجاوز المهلة)');
   await expect(over).toHaveAttribute('data-over', '1');
   await expect(over).toHaveClass(/cps-over/);
   await expect(page.locator('tr[data-row="p2"] [data-testid="cap-waiting"]')).not.toHaveAttribute('data-over', '1');
-  await expect(page.locator('tr[data-row="p3"] [data-testid="cap-waiting"]')).toHaveText('المشارك منذ 5 أيام');
-  await expect(page.locator('th', { hasText: 'قرره' })).toBeVisible();
-  await expect(page.locator('tr[data-row="p3"] td[data-col="decided"]')).toHaveText('المستشار: منى القحطاني');
+  await expect(page.locator('tr[data-row="p3"] [data-testid="cap-waiting"]')).toHaveText('عند المشارك منذ 5 أيام');
+  await expect(page.locator('th', { hasText: 'آخر قرار' })).toBeVisible();
+  await expect(page.locator('tr[data-row="p3"] td[data-col="decided"]')).toHaveText(/^المستشار: منى القحطاني · /);
   await expect(page.locator('.flt-preset', { hasText: 'تجاوز المهلة' })).toBeVisible();
 });
 
