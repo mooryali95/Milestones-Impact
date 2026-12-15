@@ -1861,3 +1861,14 @@ export const JOURNEY_SCOPE_AR = Object.freeze({
   ledgerHide: 'إخفاء سجل الرحلة',
   ledgerLoading: 'جارٍ تحميل سجل الرحلة…',
 });
+
+// تمديد موعد المرحلة لمشارك واحد وتمديد طلب تعديل الوثيقة من «التحكم في رحلته» (20261215100000، due-extensions.js)
+export const JOURNEY_DUE_EXT_AR = Object.freeze({
+  kind: Object.freeze({ stage: 'المرحلة', change: 'طلب تعديل الوثيقة' }),
+  extendStage: 'مدّد موعد المرحلة',
+  extended: (d) => `ممدّد له إلى ${d}`,
+  notStage: 'المرحلة ليست جارية له بموعد، فلا موعد يُمدّ',
+  pending: 'تمديد موعد المرحلة يحتاج ترحيلًا لم يُطبَّق بعد على القاعدة',
+  changeLocked: 'تمديد طلب التعديل يحتاج ترحيلًا لم يُطبَّق بعد على القاعدة',
+  ledgerStage: (title) => `مُدّد موعد مرحلة «${title}»`,
+});

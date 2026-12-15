@@ -1,11 +1,11 @@
 // تحكم الإدارة من تبويب «الرحلة» (ملف الرحلة الموحد، المرحلة 6): ما يقبل التحكم لهذا المشارك وحده في مكان واحد —
-// تغيير الخبير، وإسناد البطاقة إلى الفريق، وتغيير محكّم اللجنة، وتمديد موعد بند يحمل موعده. كل إجراء بسبب مكتوب (JC_REASON_MIN)
+// تغيير الخبير، وإسناد البطاقة إلى الفريق، وتغيير محكّم اللجنة، وتمديد موعد بند يحمل موعده أو مرحلة جارية بنافذة. كل إجراء بسبب مكتوب (JC_REASON_MIN)
 // يُحفظ في السجل، والأفعال القائمة نفسها (admin.expert-reassign، admin.card-action) أو أغلفتها المسجّلة (admin.due-extend،
 // admin.journey-judge). فتح المرحلة واعتمادها والإعفاء منها والنقل تبقى في قائمة كل مرحلة و«نقل إلى مرحلة» كما هي
 import React, { useEffect, useState } from 'react';
 import { dateOnly, L } from '../leaders.js';
 import { useUI } from '../ui.jsx';
-import { EXPERT_ROLE_AR, JOURNEY_CONTROLS_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
+import { EXPERT_ROLE_AR, JOURNEY_CONTROLS_AR as T, JOURNEY_DUE_EXT_AR as DX } from '../../../supabase/functions/leaders-api/labels.js';
 import { dueExtendBlock, JC_REASON_MIN, riyadhDay } from '../../../supabase/functions/leaders-api/journey-controls.js';
 
 // نموذج صغير واحد لكل إجراء: حقول خاصة به ثم السبب وزر الحفظ
@@ -86,8 +86,8 @@ function Due({ d, pid, onDone }) {
   const block = to ? dueExtendBlock(d.due_date, to, 'x'.repeat(JC_REASON_MIN)) : null;
   return (
     <li data-testid="jc-due" data-kind={d.kind}>
-      <span><b>{T.kind[d.kind]}</b>{d.expert ? ` · ${d.expert}` : ''} <small className="la-muted">{d.due_date ? T.dueOn(riyadhDay(d.due_date)) : ''}</small></span>
-      <Act label={T.extend} testid="jc-extend" ready={!!to} block={block}
+      <span><b>{d.kind === 'stage' ? `${DX.kind.stage}: ${d.title || d.id}` : T.kind[d.kind] || DX.kind[d.kind] || d.kind}</b>{d.expert ? ` · ${d.expert}` : ''} <small className="la-muted">{d.due_date ? (d.extended ? DX.extended(riyadhDay(d.due_date)) : T.dueOn(riyadhDay(d.due_date))) : ''}</small></span>
+      <Act label={d.kind === 'stage' ? DX.extendStage : T.extend} testid="jc-extend" ready={!!to} block={block}
         onSave={async (reason) => { const r = await L('admin.due-extend', { participant_id: pid, kind: d.kind, id: d.id, due_date: to, reason }); if (r.success) onDone(); return r; }}>
         <label className="la-muted small">{T.newDate}<input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label={T.newDate} /></label>
       </Act>

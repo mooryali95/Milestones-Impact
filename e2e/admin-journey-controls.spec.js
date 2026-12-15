@@ -15,7 +15,8 @@ const controls = {
   advisors: [{ id: 'q1', role: 'specialist', status: 'offered', expert: 'خبير أ', changeable: true }],
   card: null,
   judges: [{ id: 'a1', cohort_id: 'c1', expert: 'محكّم أ', due_date: `${day(2)}T20:59:59Z` }],
-  dues: [{ kind: 'second', id: 'cr1', due_date: day(3) }, { kind: 'panel', id: 'a1', due_date: `${day(2)}T20:59:59Z`, expert: 'محكّم أ' }],
+  dues: [{ kind: 'second', id: 'cr1', due_date: day(3) }, { kind: 'panel', id: 'a1', due_date: `${day(2)}T20:59:59Z`, expert: 'محكّم أ' },
+    { kind: 'change', id: 'ch1', due_date: day(4), expert: null }, { kind: 'stage', id: 'training', title: 'التدريب', due_date: day(5), extended: false, expert: null }],
 };
 
 async function setup(page, vp) {
@@ -51,7 +52,7 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }
     const calls = await setup(page, vp.size);
     const box = page.getByTestId('journey-controls');
     await expect(box).toContainText('التحكم في رحلته');
-    await expect(box.getByTestId('jc-due')).toHaveCount(2);
+    await expect(box.getByTestId('jc-due')).toHaveCount(4);
 
     // تمديد الموعد: الزر معطّل حتى يكون الموعد بعد الحالي والسبب عشرة أحرف
     const due = box.locator('[data-testid="jc-due"][data-kind="second"]');
@@ -69,6 +70,19 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }
     await expect.poll(() => calls.find((c) => c.action === 'admin.due-extend')).toMatchObject({ participant_id: 'p1', kind: 'second', id: 'cr1', due_date: day(10), reason: 'مهلة لظرف صحي طارئ' });
     // يُعاد تحميل الملف فورًا فيظهر الأثر في الرحلة والسجل
     await expect.poll(() => calls.filter((c) => c.action === 'admin.participant').length).toBeGreaterThan(1);
+
+    // تمديد موعد المرحلة لهذا المشارك وحده، وطلب التعديل باسمه
+    await expect(box.locator('[data-testid="jc-due"][data-kind="change"]')).toContainText('طلب تعديل الوثيقة');
+    const st = box.locator('[data-testid="jc-due"][data-kind="stage"]');
+    await expect(st).toContainText('المرحلة: التدريب');
+    await st.getByRole('button', { name: 'مدّد موعد المرحلة' }).click();
+    const sf = st.getByTestId('jc-extend-form');
+    await sf.locator('input[type="date"]').fill(day(12));
+    await sf.locator('textarea').fill('تأخر بدء مرحلته لسفر عمل');
+    over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(over).toBeLessThanOrEqual(0);
+    await sf.getByRole('button', { name: 'مدّد موعد المرحلة' }).click();
+    await expect.poll(() => calls.find((c) => c.action === 'admin.due-extend' && c.kind === 'stage')).toMatchObject({ participant_id: 'p1', id: 'training', due_date: day(12), reason: 'تأخر بدء مرحلته لسفر عمل' });
 
     // تغيير الخبير بالفعل القائم
     await box.getByTestId('jc-advisor').click();

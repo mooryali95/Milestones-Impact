@@ -3,9 +3,9 @@ import { JOURNEY_CONTROLS_AR as T } from './labels.js';
 
 // السبب المكتوب: الحد نفسه في إجراءات البطاقة (CARD_ACTION_REASON_MIN) والنقل وإغلاق اللجنة
 export const JC_REASON_MIN = 10;
-// طلب التعديل (capstone_change_requests) خارجها: قيد capstone_change_requests_guard يمنع تغيير due_date بعد الإنشاء،
-// وتمديده يحتاج ترحيلًا يرخّص له (لا يُبنى في هذه المرحلة)
-export const DUE_EXTEND_KINDS = Object.freeze(['second', 'panel']);
+// stage: موعد مرحلة لهذا المشارك وحده (participant_due_extensions)، وchange: طلب تعديل الوثيقة (قيده يرخّص بتأخير موعده
+// ما دام مفتوحًا، 20261215100000). وقبل تطبيق الترحيل يرد كل منهما برسالة بلا أثر
+export const DUE_EXTEND_KINDS = Object.freeze(['second', 'panel', 'change', 'stage']);
 // أقصى تمديد من اليوم: لا موعد مفتوحًا بلا حد
 export const DUE_EXTEND_MAX_DAYS = 90;
 

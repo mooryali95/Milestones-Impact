@@ -4,6 +4,7 @@
 // دوال صرفة بلا واجهة، فتُختبر وحدها (journey-copy.test.js) وتقرؤها شاشة الرحلة والأنشطة ومعالج البداية.
 // (جولة المشارك 2026-11-19: رقمان مختلفان لعدد المراحل، وتهنئة فوق «لم يجتز»، و«2 معالم»، وصيغتان للوقت)
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
+import { effectiveDue } from '../../supabase/functions/leaders-api/due-extensions.js';
 
 // ── عدّ المراحل: قاعدة واحدة للرأس ولعناوين الأطوار ──
 // ما يُعد على المشارك: المراحل المتتابعة المطلوبة. المرحلة «عند الحاجة» أو الاختيارية لا تُحسب عليه إن لم يحتجها وتُحسب
@@ -94,11 +95,13 @@ export function stageDates(stage, today = new Date()) {
     : `من ${sameMonth ? Number(w.from.slice(8, 10)) : fmtDate(w.from, today)} إلى ${fmtDate(w.to, today)}`;
   if (stage.status !== 'active' && stage.status !== 'available') return { range, end: null, tone: '' };
   const t = dayNo(isoOf(today));
-  const left = dayNo(w.to) - t;
+  // نهاية مرحلته هو: تمديد الإدارة له (due_ext) يُقدَّم إن كان أبعد (effectiveDue)، والمدى المعروض يبقى خطة الدفعة كما هو
+  const to = effectiveDue(w.to, stage.due_ext) || w.to;
+  const left = dayNo(to) - t;
   if (t < dayNo(w.from)) return { range, end: `تبدأ في ${fmtDate(w.from, today)}`, tone: '' };
-  if (left < 0) return { range, end: `انتهت مدتها المخططة في ${fmtDate(w.to, today)}`, tone: 'over' };
+  if (left < 0) return { range, end: `انتهت مدتها المخططة في ${fmtDate(to, today)}`, tone: 'over' };
   if (left === 0) return { range, end: 'تنتهي اليوم', tone: 'soon' };
-  return { range, end: `تنتهي في ${fmtDate(w.to, today)}، ${daysLeftAr(left)}`, tone: left <= 3 ? 'soon' : '' };
+  return { range, end: `تنتهي في ${fmtDate(to, today)}، ${daysLeftAr(left)}`, tone: left <= 3 ? 'soon' : '' };
 }
 
 // ── لماذا المرحلة متوقفة وما الذي يفتحها: سطر واحد من حالتها الفعلية ──

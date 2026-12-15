@@ -12,6 +12,8 @@ export const EXPORT_TABLES = {
   public_profiles: ['hidden_by', 'reviewed_by'],
   enrollments: [], placements: ['admin_note'], assessments: ['retake_requested_by'], entitlements: ['granted_by', 'revoked_by'], payments: ['customer_id', 'admin_note'],
   participant_requirements: ['reviewed_by'], participant_milestones: [], participant_stage_overrides: [],
+  // تمديد موعد مرحلة له (20261215100000): الموعد يخرج، وسبب الإدارة ومنفذه داخليان
+  participant_due_extensions: ['by_email', 'note'],
   // فتح الخدمات (20261128150000): متى فُتحت الاستشارة له ولماذا
   service_unlocks: [],
   // سجل إلحاقه بدفعة ومصدره (20261128160000): من أُلحق به ومتى. بريد المدير المنفّذ داخلي
