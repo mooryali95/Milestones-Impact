@@ -7,7 +7,8 @@
 // (completionSource): التلقائي لا يُعتمد بزر، ويُتجاوز يدويًا بسبب مكتوب من «⋯». عرض لما يرسله admin.participant.
 import React, { useEffect, useMemo, useState } from 'react';
 import { journeyPanelLine } from '../../../supabase/functions/leaders-api/panel-admin.js';
-import { dateOnly, L, REQ, riyadhDate } from '../leaders.js';
+import { dateOnly, L, REQ } from '../leaders.js';
+import { withMoment } from '../Moment.jsx';
 import { useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { MoreMenu } from './PersonShell.jsx';
 import { ActivitySummary } from './Activities.jsx';
@@ -51,7 +52,7 @@ function Item({ it, s, canWrite, onReview, onEvidence }) {
     onReview(it.id, 'done', String(note).trim(), true);
   };
   const live = canWrite && s.status !== 'locked';
-  const who = itemWhoLine(it, riyadhDate);
+  const who = withMoment((f) => itemWhoLine(it, f));
   return (
     <li className={`pj-item ${it.status}`} data-source={src}>
       <span className="pj-dot" aria-hidden="true">{it.status === 'done' ? '✓' : it.status === 'submitted' ? '●' : '○'}</span>
@@ -95,7 +96,7 @@ function Stage({ s, open, onToggle, now, canWrite, milestones, ms, onStage, onCo
   ] : [];
   const body = `pj-b-${s.key}`;
   // المرحلة: الحالة · من اعتمدها أو تدخّل فيها (الصفة) ومتى، والسبب للتدخل اليدوي؛ وما ينقصها مسمّى صراحةً
-  const who = stageWhoLine(s, riyadhDate);
+  const who = withMoment((f) => stageWhoLine(s, f));
   const missing = s.status === 'done' ? [] : stageMissing(s).map((it) => it.title_ar);
   return (
     <li id={`pj-st-${s.key}`} className={`pj-stage ${s.status}${now ? ' now' : ''}`} data-stage={s.key}>
@@ -113,7 +114,7 @@ function Stage({ s, open, onToggle, now, canWrite, milestones, ms, onStage, onCo
         <MoreMenu label={`إجراءات مرحلة «${s.title_ar}»`} items={menu} />
       </div>
       <p className="la-muted small pj-stage-who" data-testid="pj-stage-who">
-        {`${s.title_ar}: ${s.override ? OVERRIDE_AR[s.override] : stageStateAr(s)}`}{who && ` · ${who}`}
+        {`${s.title_ar}: ${s.override ? OVERRIDE_AR[s.override] : stageStateAr(s)}`}{who && <> · {who}</>}
         {s.override_by?.note && ` · ${JOURNEY_WHO_AR.reason(s.override_by.note)}`}
       </p>
       {open && (

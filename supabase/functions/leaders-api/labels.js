@@ -1800,3 +1800,6 @@ export const JOURNEY_LEDGER_AR = Object.freeze({
   }),
   milestone: Object.freeze({ assessment: 'سلّم القياس المبدئي', placement: 'اعتُمد مستواه' }),
 });
+
+// لحظة حدث وقع تُعرض بتوقيت المشاهد، وهذا تلميحها بتوقيت الرياض إن اختلفت منطقته (admin-app/src/dates.js localMoment)
+export const LOCAL_MOMENT_AR = Object.freeze({ riyadh: 'بتوقيت الرياض:' });
