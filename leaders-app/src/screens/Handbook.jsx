@@ -14,7 +14,7 @@ import { call, lastRead } from '../api.js';
 import { BookSkeleton, ErrorBox, POPUP_BLOCKED } from '../ui.jsx';
 import { DIMENSIONS, dimOf } from '../labels.js';
 import { POINTS } from '../../../supabase/functions/leaders-api/logic.js';
-import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, DOC_EXPORT_FAILED_AR, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
 import { Models, Wins } from './Models.jsx';
 import { ChapterLab } from './Lab.jsx';
 import { GuidanceButton } from './Guidance.jsx';
@@ -662,11 +662,15 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const parts = DIMENSIONS.map((d) => ({ key: d.key, roman: ROMAN[d.key], label: `${PART[d.key]} · ${d.short}`, title: d.title, short: d.short }));
   const exportBook = async () => {
     const win = window.open('', '_blank');
-    const r = await call('handbook.export');
-    if (!r.success) { win?.close(); return setToast(r.message); }
-    // ملحق الأدوات: مراسيه ووسوم أرقامه وإحالاته تُهيأ للطباعة كما للوحة (tool-reader.js)
-    const book = { ...r.book, tool_pages: (r.book.tool_pages || []).map((t) => ({ ...t, md: prepareToolMd(t.md).md })) };
-    if (!writeBook(win, book, parts)) setToast(POPUP_BLOCKED);
+    // النافذة المحجوبة تُعرف قبل الخادم، فلا يُستهلك تصدير من حصة اليوم بلا كتاب
+    if (!win) return setToast(POPUP_BLOCKED);
+    try {
+      const r = await call('handbook.export');
+      if (!r?.success) { win.close(); return setToast(r?.message || DOC_EXPORT_FAILED_AR); }
+      // ملحق الأدوات: مراسيه ووسوم أرقامه وإحالاته تُهيأ للطباعة كما للوحة (tool-reader.js)
+      const book = { ...r.book, tool_pages: (r.book.tool_pages || []).map((t) => ({ ...t, md: prepareToolMd(t.md).md })) };
+      if (!writeBook(win, book, parts)) { win.close(); setToast(POPUP_BLOCKED); }
+    } catch { win.close(); setToast(DOC_EXPORT_FAILED_AR); }
   };
 
   return (

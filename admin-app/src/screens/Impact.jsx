@@ -4,6 +4,7 @@
 // الحساب كله على الخادم (impact.ts وlogic.js). هنا العرض: حجم الأثر
 // للدفعة، ومن تغيّر تغيرًا موثوقًا، وتثليث المصادر لكل مشارك، وإعدادات
 // الحكم. لا يُعرض فرق خام دون هامش خطأ القياس.
+import { DOC_EXPORT_FAILED_AR, REPORT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DIM, DIMS, L, LVL, placementLockAr, withRunningReason } from '../leaders.js';
 import { Spinner, useUI } from '../ui.jsx';
@@ -265,11 +266,14 @@ export default function Impact({ orgs, onPerson, onCapstone, catalog, reload, ca
   // تقرير الأثر النهائي بالهوية، يُحفظ PDF من نافذة الطباعة
   const printReport = async () => {
     const win = window.open('', '_blank');
-    const [{ writeDocument }, { impactReport }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/reports.js')]);
-    // الطبقة الثالثة (منافع المبادرات) من admin.outcomes بالنطاق نفسه؛ تعذّرها لا يمنع التقرير
-    const out = await L('admin.outcomes', org ? { organization_id: org } : {}).catch(() => null);
-    const { meta, body } = impactReport(r, { org: org ? orgs.find((o) => o.id === org)?.name || null : null, outcomes: out?.success ? out.totals : null });
-    if (!writeDocument(win, meta, body)) toast('اسمح بالنوافذ المنبثقة لعرض التقرير');
+    if (!win) { toast(REPORT_AR.popupBlocked); return; }
+    try {
+      const [{ writeDocument }, { impactReport }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/reports.js')]);
+      // الطبقة الثالثة (منافع المبادرات) من admin.outcomes بالنطاق نفسه؛ تعذّرها لا يمنع التقرير، ويُذكر فيه بدل «لا مبادرات»
+      const out = await L('admin.outcomes', org ? { organization_id: org } : {}).catch(() => null);
+      const { meta, body } = impactReport(r, { org: org ? orgs.find((o) => o.id === org)?.name || null : null, outcomes: out?.success ? out.totals : { error: true } });
+      if (!writeDocument(win, meta, body)) { win.close(); toast(REPORT_AR.popupBlocked); }
+    } catch { win.close(); toast(DOC_EXPORT_FAILED_AR); }
   };
 
   if (!r) return <Spinner />;

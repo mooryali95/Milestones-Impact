@@ -19,7 +19,7 @@ import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
 
-import { countAr, CONTACT_EMAIL, fmtNum, fmtPct, FULLY_COMPLETE_AR, FUNNEL, DIM_AR, expertRoleAr, INITIATIVE_STATS_AR, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, CONTACT_EMAIL, fmtNum, fmtPct, FULLY_COMPLETE_AR, FUNNEL, DIM_AR, expertRoleAr, INITIATIVE_STATS_AR, STAFF_MESSAGES_TEXT, DOC_OPEN_FAILED_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { stageCountRows } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { READY_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
@@ -29,6 +29,7 @@ import CoordCohorts from './CoordCohorts.jsx';
 
 // تفضيلات بريد المنسق وحدها (صندوقه لاحقًا، قرار المالك 6): coord.mail-prefs يقرأ بلا muted ويحفظ معها
 const COORD_PREFS = { list: 'coord.mail-prefs', prefs: 'coord.mail-prefs' };
+import { skipGroups, SKIP_REASON_AR, SKIP_REASONS } from '../../../supabase/functions/leaders-api/export-plan.js';
 import { codeDigits, coordSeesAllStates } from '../../../supabase/functions/leaders-api/logic.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 const VIA = { link: 'رابط الجهة', domain: 'موقع الجهة', admin: 'أضافته الإدارة', none: 'غير محدد' };
@@ -177,13 +178,18 @@ function Initiatives({ list, outcomes, perms = {} }) {
   const cost = approved.reduce((a, x) => a + (x.cost || 0), 0);
   const open = async (x) => {
     const win = window.open('', '_blank');
-    const r = await coordCall('coord.capstone', { participant_id: x.participant_id });
-    if (!r.success) { win?.close(); return setMsg(r.message); }
-    // قارئ من الجهة: الوثيقة المؤسسية، أو «قيد الإعداد» قبل اكتمالها؛ لا ملحق ما ينقص ولا ختم مسودة
-    // وبوسم حالتها من المصدر الواحد (stage-stamp.js) لما لم يُعتمد، قرار المالك 2026-12-02
-    const [{ writeDocument }, { renderInitiative }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/stage-stamp.js')]);
-    const { meta, body } = stampByStage(renderInitiative(r.doc, 'external'), r.stage);
-    if (!writeDocument(win, meta, body)) setMsg(POPUP_BLOCKED);
+    try {
+      const r = await coordCall('coord.capstone', { participant_id: x.participant_id });
+      if (!r.success) { win?.close(); return setMsg(r.message); }
+      // قارئ من الجهة: الوثيقة المؤسسية، أو «قيد الإعداد» قبل اكتمالها؛ لا ملحق ما ينقص ولا ختم مسودة
+      // وبوسم حالتها من المصدر الواحد (stage-stamp.js) لما لم يُعتمد، قرار المالك 2026-12-02
+      const [{ writeDocument }, { renderInitiative }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/stage-stamp.js')]);
+      const { meta, body } = stampByStage(renderInitiative(r.doc, 'external'), r.stage);
+      if (!writeDocument(win, meta, body)) setMsg(POPUP_BLOCKED);
+    } catch (e) {
+      // تعذر التحميل أو البناء: لا تبقى نافذة فارغة، ورسالة عربية للمنسق
+      console.error(e); win?.close(); setMsg(DOC_OPEN_FAILED_AR);
+    }
   };
   // التحميل بصلاحية التصدير، بوسم الحالة، وبلا وسم بإذن «تحميل بلا وسم» وحده. الخادم يفحص الصلاحيتين ويسجل كل طلب
   // رسائل التحميل بنمط المشارك (المرحلة 5): الخطأ بسببه، والنجاح ظاهر، وiOS بنافذة تُفتح مع النقرة
@@ -297,7 +303,10 @@ export function OrgExport({ cohorts, perms = {} }) {
         {allStates && <label className="small">الحالة{' '}<select value={include} onChange={(e) => setInclude(e.target.value)}><option value="all">الكل</option><option value="approved">المعتمدة وحدها</option></select></label>}
       </div>
       {!d ? <p className="small muted">يُحسب العدد…</p> : !d.success ? <div className="alert err">{d.message}</div> : (
-        <p className="small" data-testid="org-export-count">معتمدة <b>{c.approved || 0}</b> · للاطلاع <b>{c.preview || 0}</b>{c.skipped ? <> · بلا وثيقة <b>{c.skipped}</b> (تُستثنى{d.skipped?.length ? `: ${d.skipped.map((x) => x.full_name).filter(Boolean).join('، ')}` : ''})</> : null}</p>
+        <div data-testid="org-export-count"><p className="small">معتمدة <b>{c.approved || 0}</b> · للاطلاع <b>{c.preview || 0}</b>{c.skipped ? <> · تُستثنى <b>{c.skipped}</b></> : null}</p>
+          {d.skipped?.length > 0 && <details className="small op-xp-skip" data-testid="org-export-skipped"><summary>{skipGroups(d.skipped).map(([k, m]) => `${SKIP_REASON_AR[k]} ${m}`).join(' · ')}</summary>
+            {skipGroups(d.skipped).map(([k]) => <div key={k}><b>{SKIP_REASON_AR[k]}</b><ul>{d.skipped.filter((x) => (SKIP_REASONS.includes(x?.reason) ? x.reason : 'other') === k).map((x) => <li key={x.participant_id}>{x.full_name || '·'}</li>)}</ul></div>)}
+          </details>}</div>
       )}
       {run && !run.report ? (
         <div role="status" aria-live="polite"><p className="small">{run.merging ? 'يُدمج الكتاب…' : `تُجهز الوثيقة ${Math.min((run.done || 0) + 1, run.total || 1)} من ${run.total || 0}`}</p>

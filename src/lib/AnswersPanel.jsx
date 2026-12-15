@@ -8,7 +8,7 @@
 // وuseDialog في بوابة الخبير. والتصدير يُمرَّر من اللوحة وحدها (onCsv)، فلا زر له عند المستشار.
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { DIM_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { ANSWERS_PRINT_AR, DIM_AR, DOC_BOOK_AR, riyadhDay } from '../../supabase/functions/leaders-api/labels.js';
 import { ANSWER_CLASS_AR, EFFORT_AR, REVIEW_TIER_AR, secondsAr, sectionTitle, TIMING_DISCLAIMER_AR, TIMING_NOTE_AR } from '../../supabase/functions/leaders-api/answer-review.js';
 import './answers-panel.css';
 
@@ -17,6 +17,19 @@ const KIND_AR = { baseline: 'المبدئي', post: 'البعدي', final: 'ال
 const assessmentName = (a) => [KIND_AR[a.kind] || 'القياس', a.form ? `الصيغة ${a.form}` : null, day(a.submitted_at)].filter(Boolean).join(' · ');
 // الإطار باسمه العربي وحده (المرحلة 2 من تصور لوحة الإدارة)، كالملف وبطاقة المستوى
 const dimName = (d) => DIM_AR[d] || d;
+// اسم ملف PDF المحفوظ من الطباعة: يأخذه المتصفح من عنوان الصفحة، فيُضبط قبل الطباعة ويُعاد بعدها
+export const printTitle = (who, d = new Date()) => [ANSWERS_PRINT_AR.title, who, riyadhDay(d)].filter(Boolean).join(' - ');
+// سطر المرشح النشط على الورق: النسخة المصفّاة لا تبدو كاملة
+export const filterNote = (filterLabel, dim) => (filterLabel || dim
+  ? `${ANSWERS_PRINT_AR.filtered}: ${[filterLabel, dim ? `${ANSWERS_PRINT_AR.dim} ${dimName(dim)}` : null].filter(Boolean).join(' · ')}`
+  : '');
+export function printAnswers(who) {
+  const prev = document.title;
+  document.title = printTitle(who);
+  const restore = () => { document.title = prev; window.removeEventListener('afterprint', restore); };
+  window.addEventListener('afterprint', restore);
+  try { window.print(); } finally { setTimeout(restore, 1000); }
+}
 const CLASS_MARK = { full: '✓', partial: '◐', wrong: '✗', na: '∅', likert: '' };
 const FILTERS = [
   { key: 'all', label: 'الكل', test: () => true },
@@ -123,9 +136,15 @@ export default function AnswersPanel({ boxRef, who, data, error, onRetry, onClos
           <div className="ap-body"><p className="ap-muted" role="status">جارٍ التحميل…</p></div>
         ) : (
           <div className="ap-body">
+            <div className="ap-print-head" aria-hidden="true">
+              <b>{DOC_BOOK_AR.program}</b>
+              <h1>{ANSWERS_PRINT_AR.title}{who ? ` · ${who}` : ''}</h1>
+              <p>{assessmentName(data.assessment)} · {ANSWERS_PRINT_AR.printed}: {day(new Date())}</p>
+              {filterNote(filter !== 'all' ? FILTERS.find((f) => f.key === filter)?.label : '', dim) && <p className="ap-print-filter">{filterNote(filter !== 'all' ? FILTERS.find((f) => f.key === filter)?.label : '', dim)}</p>}
+            </div>
             <div className="ap-meta">
               {data.assessments?.length > 1 ? (
-                <label className="ap-pick">القياس
+                <label className="ap-pick" data-name={assessmentName(data.assessment)}>القياس
                   <select value={data.assessment.id} onChange={(e) => onPick?.(e.target.value)}>
                     {data.assessments.map((a) => <option key={a.id} value={a.id}>{assessmentName(a)}</option>)}
                   </select>
@@ -166,7 +185,7 @@ export default function AnswersPanel({ boxRef, who, data, error, onRetry, onClos
                 </select>
               )}
               <span className="ap-actions">
-                <button type="button" className="ap-btn" onClick={() => window.print()}>طباعة</button>
+                <button type="button" className="ap-btn" onClick={() => printAnswers(who)}>طباعة</button>
                 {onCsv && <button type="button" className="ap-btn" onClick={() => onCsv(data)}>تصدير Excel</button>}
               </span>
             </div>
@@ -194,6 +213,7 @@ export default function AnswersPanel({ boxRef, who, data, error, onRetry, onClos
               );
             })}
             {!shown.some((s) => items.some((it) => it.section === s.key && test(it))) && <p className="ap-muted">لا أسئلة بهذا المرشح.</p>}
+            <p className="ap-print-foot" aria-hidden="true">{ANSWERS_PRINT_AR.footer}</p>
             <p className="ap-legend">● اختيار المشارك · ✓ مفتاح الدرجة القصوى · ⚡ أسرع من العتبة · ↺ عُدّلت · ∅ لا ينطبق · — زمن غير محسوب</p>
           </div>
         )}

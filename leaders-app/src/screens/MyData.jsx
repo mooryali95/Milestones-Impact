@@ -7,9 +7,11 @@ import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
 import { ERASE_DELETED, ERASE_KEPT } from '../../../supabase/functions/leaders-api/erasure.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
-import { daysGenAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { daysGenAr, EXPORT_DAILY_LIMIT_AR, MY_DATA_FILE_AR, riyadhDay } from '../../../supabase/functions/leaders-api/labels.js';
 
-const day = (iso) => new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' });
+const day = (iso) => new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Riyadh' });
+// اسم ملف النسخة: عربي بتاريخ الرياض، كتاريخ الإصدار المعروض
+export const myDataFileName = (d = new Date()) => `${MY_DATA_FILE_AR}-Milestone-Impact-${riyadhDay(d)}.json`;
 
 function saveJson(name, data) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
@@ -38,7 +40,7 @@ export default function MyData({ me }) {
     done(r);
   };
   const download = () => run('me.export', {}, (r) => {
-    saveJson(`milestone-impact-my-data-${new Date().toISOString().slice(0, 10)}.json`, r.export);
+    saveJson(myDataFileName(), r.export);
     setSt((s) => ({ ...s, exports_left: Math.max(0, s.exports_left - 1) }));
     setMsg({ text: 'نزّلنا نسخة بياناتك على جهازك. احفظها في مكان آمن، ففيها بياناتك الشخصية.' });
   });
@@ -56,7 +58,7 @@ export default function MyData({ me }) {
 
       <div className="row between" style={{ gap: '.75rem', flexWrap: 'wrap' }}>
         <div><b>نسخة من بياناتي</b>
-          <br /><small className="muted">ملف واحد فيه ملفك وقياسك وتقدمك وكل ما سجّلته المنصة عنك. {st.exports_left > 0 ? `بقي لك اليوم ${st.exports_left}.` : 'بلغت حد اليوم، وتتاح نسخة جديدة غدًا.'}</small></div>
+          <br /><small className="muted">ملف واحد فيه ملفك وقياسك وتقدمك وكل ما سجّلته المنصة عنك. {st.exports_left > 0 ? `${EXPORT_DAILY_LIMIT_AR.left(st.exports_left)}.` : `${EXPORT_DAILY_LIMIT_AR.none}.`}</small></div>
         <button type="button" className="btn ghost sm" disabled={busy || st.exports_left <= 0} onClick={download}>نزّل النسخة</button>
       </div>
 

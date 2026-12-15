@@ -9,6 +9,7 @@ import DocFrame from '../DocFrame.jsx';
 import { call } from '../api.js';
 import { linkToken } from '../link-token.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
+import { DOC_PDF_FAILED_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 // الوثيقة في إطار بارتفاع محتواها (DocFrame، مصدر واحد مع صفحة قرار المستشار)
 
@@ -50,6 +51,7 @@ export default function SharedInitiative() {
   const [html, setHtml] = useState('');
   const [report, setReport] = useState(null);
   const [pdf, setPdf] = useState('');
+  const [pdfErr, setPdfErr] = useState('');
   const [noteOpen, setNoteOpen] = useState(false);
   const [sent, setSent] = useState(false);
 
@@ -83,12 +85,12 @@ export default function SharedInitiative() {
   const m = data.doc?.meta || {};
   const download = async () => {
     if (!report || pdf) return;
-    setPdf('لحظة…');
+    setPdf('لحظة…'); setPdfErr('');
     try {
       // متجهي بتذكرة الرابط (share.get) حين يسمح صاحبه بالتحميل، وإلا يُبنى في المتصفح
       const { downloadBest } = await import('../../../src/lib/brand/pdf.js');
       await downloadBest(report.meta, report.body, { server: data.pdf, onProgress: setPdf });
-    } catch (e) { console.error(e); }
+    } catch (e) { console.error(e); setPdfErr(DOC_PDF_FAILED_AR); }
     setPdf('');
   };
   return (
@@ -104,6 +106,7 @@ export default function SharedInitiative() {
           {data.allow_notes && !sent && <button type="button" className="btn ghost" onClick={() => { setNoteOpen(true); requestAnimationFrame(() => document.getElementById('si-note-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }}>اكتب ملاحظة لقائد المبادرة</button>}
         </div>
       </header>
+      {pdfErr && <p className="small si-err" role="alert" data-testid="si-pdf-error">{pdfErr}</p>}
       {data.allow_notes && (sent
         ? <div className="card si-thanks" role="status"><b>وصلت ملاحظتك إلى {data.owner}.</b><span className="muted small"> شكرًا لك. لا يراها أحد غيره.</span></div>
         : noteOpen && <div className="card"><NoteForm t={t} sections={data.sections || []} owner={data.owner} onSent={() => { setSent(true); setNoteOpen(false); }} /></div>)}

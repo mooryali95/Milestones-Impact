@@ -10,10 +10,10 @@
 // المرحلة 4: تقسيم تلقائي إلى أجزاء مرقمة إن تجاوز الملف نحو 80MB أو 600 صفحة، وZIP اختياري للمبادرات منفردة (fflate).
 import { PDFHexString, PDFName } from 'pdf-lib';
 import { strToU8, zipSync } from 'fflate';
-import { esc, raw, table, humanDate } from './doc.js';
+import { esc, raw, table, humanDate, isoDay } from './doc.js';
 import { identityOf } from './institutional.js';
 import { issuedFingerprint } from '../../../supabase/functions/leaders-api/doc-quality.js';
-import { DOC_BOOK_MIXED_AR, DOC_EXPORT_STATUS_AR, DOC_SEND_SUB_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { DOC_BOOK_AR, DOC_BOOK_MIXED_AR, DOC_EXPORT_STATUS_AR, DOC_SEND_SUB_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 // تصور الوثائق 2026-11-29: نسخة تصميم الختم تدخل مفتاح التخزين المؤقت (docKey)، فلا يخرج جزء قديم بلا ختم داخل كتاب جديد
 export const STAMP_VERSION = 'stamp-3layer-2026-11-29';
@@ -71,7 +71,7 @@ export function summaryRows(rows, results = {}) {
     const x = results[r.participant_id] || {};
     return {
       n: i + 1, participant_id: r.participant_id, full_name: r.full_name || '', initiative: r.initiative || '',
-      status: x.error ? 'تعذر توليدها' : statusLabel(r), doc_status: r.doc_status === 'preview' ? 'preview' : 'approved', readiness: !x.error && r.readiness != null ? `${r.readiness}%` : '',
+      status: x.error ? DOC_BOOK_AR.failed : statusLabel(r), failed: !!x.error, doc_status: r.doc_status === 'preview' ? 'preview' : 'approved', readiness: !x.error && r.readiness != null ? `${r.readiness}%` : '',
       // رمز التحقق للمعتمدة وحدها
       approved_at: r.approved_at ? humanDate(r.approved_at) : '', code: x.error || r.doc_status === 'preview' ? '' : String(x.fingerprint || ''), page: x.start || null,
     };
@@ -83,7 +83,7 @@ export const TOC_PREFIX = 'https://toc.invalid/';
 export const tocHref = (id) => `${TOC_PREFIX}${encodeURIComponent(id)}`;
 const TOC_COLUMNS = [{ key: 'n', label: 'م', width: '7mm' }, { key: 'full_name', label: 'المشارك' }, { key: 'initiative', label: 'المبادرة' }, { key: 'status', label: 'الحالة', width: '18mm' }, { key: 'page', label: 'الصفحة', width: '16mm' }];
 function tocSection(rows) {
-  const list = rows.filter((r) => r.status !== 'تعذر توليدها');
+  const list = rows.filter((r) => !r.failed);
   if (!list.length) return '';
   const link = (r, v) => raw(`<a href="${esc(tocHref(r.participant_id))}">${esc(v ?? '')}</a>`);
   return `<section class="sec"><header><h2>الفهرس</h2></header>
@@ -108,23 +108,29 @@ export async function pageCount(bytes) {
   return (await PDFDocument.load(bytes, { ignoreEncryption: true })).getPageCount();
 }
 
+/** اسم ملف الكتاب (وZIP بلاحقته): «مبادرات_الدفعة_التاريخ» ثم المجلد والجزء إن تعددا */
+export function bookFileName(cohort, now = new Date(), volume = { n: 1, of: 1 }, part = { n: 1, of: 1 }) {
+  return [DOC_BOOK_AR.file, fileSafe(cohort, 60) || DOC_BOOK_AR.cohort, isoDay(now) || isoDay(new Date()),
+    volume.of > 1 ? `${DOC_BOOK_AR.volume} ${volume.n}` : '', part.of > 1 ? `${DOC_BOOK_AR.part} ${part.n}` : ''].filter(Boolean).join('_');
+}
+
 /** الغلاف والملخص التنفيذي: meta بهوية الجهة من أول وثيقة (identityOf)، وجسم بجدول الملخص */
 export function bookCover({ cohort, docMeta = {}, rows = [], date, volume = { n: 1, of: 1 }, part = { n: 1, of: 1 }, now = new Date() }) {
   const { brand } = identityOf(docMeta || {});
-  const name = cohort?.name || 'الدفعة';
-  const ok = rows.filter((r) => r.status !== 'تعذر توليدها');
+  const name = cohort?.name || DOC_BOOK_AR.cohort;
+  const ok = rows.filter((r) => !r.failed);
   const included = ok.length;
   const preview = ok.filter((r) => r.doc_status === 'preview').length;
   const approvedN = included - preview;
   const vol = (volume.of > 1 ? ` · المجلد ${volume.n} من ${volume.of}` : '') + (part.of > 1 ? ` · الجزء ${part.n} من ${part.of}` : '');
   const meta = {
-    kind: 'BOOK', brand, eyebrow: brand.program || 'برنامج القادة', title: `مبادرات ${name}`,
-    subtitle: `${preview ? 'المبادرات، النسخة المؤسسية' : 'المبادرات المعتمدة، النسخة المؤسسية'}${vol}`, pageAr: true,
+    kind: 'BOOK', brand, eyebrow: brand.program || DOC_BOOK_AR.program, title: `مبادرات ${name}`,
+    subtitle: `${preview ? 'المبادرات، النسخة المؤسسية' : 'المبادرات المعتمدة، النسخة المؤسسية'}${vol}`, pageAr: true, noPageNo: true,
     // الكتاب الذي يضم غير المعتمدة يقول ذلك على غلافه بختم الحالة نفسه
     ...(preview ? { stamp: DOC_BOOK_MIXED_AR } : {}),
-    rows: [['الدفعة', name], ['الجهة', brand.name || 'مبادرة مجتمعية'], ['التاريخ', date], ['عدد المبادرات', String(included)]],
-    // اسم موحد مع ملخص Excel (fileNameFor في xlsx.js): Milestone-Impact_<النوع>_<تاريخ>
-    pdfName: `Milestone-Impact_Cohort-Initiatives${volume.of > 1 ? `-${volume.n}` : ''}${part.of > 1 ? `-part-${part.n}` : ''}_${now.toISOString().slice(0, 10)}`,
+    rows: [['الدفعة', name], ['الجهة', brand.name || DOC_BOOK_AR.community], ['التاريخ', date], ['عدد المبادرات', String(included)]],
+    // اسم عربي يدل على محتواه بتاريخ الرياض: مبادرات_<الدفعة>_<YYYY-MM-DD>[_المجلد n][_الجزء n]
+    pdfName: bookFileName(name, now, volume, part),
   };
   const body = `<section class="sec"><header><h2>الملخص التنفيذي</h2></header>
 <p>${esc(preview
@@ -393,7 +399,7 @@ export function zipParts(files, { index = '', manifest = '' } = {}) {
   return zipSync(entries);
 }
 export function saveZip(bytes, meta) {
-  const name = `${meta.pdfName || `Milestone-Impact_Cohort-Initiatives_${new Date().toISOString().slice(0, 10)}`}.zip`;
+  const name = `${meta.pdfName || bookFileName('')}.zip`;
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.appendChild(a); a.click(); a.remove();
@@ -419,7 +425,9 @@ export async function buildVolume({ cohort, rows, volume, signal, onProgress, zi
       const x = await fetchDoc(r);
       if (!x?.success) throw new Error(x?.message || 'تعذر جلب الوثيقة');
       docMeta = docMeta || x.doc?.meta || null;
-      const out = finalDocument(x.doc, BOOK_OPTIONS);
+      const doc = finalDocument(x.doc, BOOK_OPTIONS);
+      // الكتاب يرقّم صفحاته متصلة (mergeBook)، فلا ترقيم لكل وثيقة يتعارض معه في الصفحة نفسها
+      const out = { ...doc, meta: { ...doc.meta, noPageNo: true } };
       refs[r.participant_id] = out.meta.id || x.doc?.meta?.ref || '';
       // المفتاح لوثيقة هذا المشارك وحده وبحالتها ونسخة تصميم الختم، فلا يُستعار جزء آخر ولا يعود جزء قديم بلا ختم
       const key = await docKey({ participant_id: r.participant_id, status: r.doc_status || 'approved', stamp: STAMP_VERSION, meta: out.meta }, out.body).catch(() => null);

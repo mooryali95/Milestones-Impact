@@ -16,7 +16,8 @@ import { DIMENSIONS, dimOf, fmtPct, MODES, PHASES, PROGRESS_TERMS_AR, REQ_STATUS
 import { InitiativeNow } from './InitiativeNow.jsx';
 import { docHoursAr } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { ErrorBox, POPUP_BLOCKED } from '../ui.jsx';
-import { countAr, sessionsBookedAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { ADD_TO_CALENDAR_AR, downloadIcs, icsFileName, icsFor, sessionEvent } from '../ics.js';
+import { CERT_KIND_AR, certKindAr, countAr, DOC_EXPORT_FAILED_AR, sessionsBookedAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { sessionsAr } from '../../../supabase/functions/leaders-api/journey.js';
 import { OPTIONAL_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/optional.js';
 import { FOCUS_ALSO_AR } from '../../../supabase/functions/leaders-api/focus.js';
@@ -514,26 +515,19 @@ export function nextSession(journey, now = Date.now()) {
   const dated = all.filter((x) => x.starts_at && x.ends_at && new Date(x.ends_at).getTime() > now).sort((x, y) => String(x.starts_at).localeCompare(String(y.starts_at)));
   return dated[0] || all.find((x) => (!x.starts_at || !x.ends_at) && !x.attended) || null;
 }
-const two = (n) => String(n).padStart(2, '0');
-const icsStamp = (iso) => { const d = new Date(iso); return `${d.getUTCFullYear()}${two(d.getUTCMonth() + 1)}${two(d.getUTCDate())}T${two(d.getUTCHours())}${two(d.getUTCMinutes())}00Z`; };
-// ملف تقويم يُنزَّل من الجهاز: الموعد نفسه بلا طلب للخادم
+// ملف تقويم يُنزَّل من الجهاز: من ics.js المشترك مع شاشة الأنشطة (المعرّف والتذكيران والطي نفسها)، فلا يتكرر الحدث
+const JOURNEY_ICS_UID_DOMAIN = 'sunkvalue.com';
 export function sessionIcs(x) {
   if (!x?.starts_at || !x?.ends_at) return '';   // غير المؤرخة لا تقويم لها
-  const esc = (v) => String(v || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Milestone Impact//Leaders//AR', 'BEGIN:VEVENT', `UID:${x.id}@sunkvalue.com`, `DTSTAMP:${icsStamp(new Date().toISOString())}`,
-    `DTSTART:${icsStamp(x.starts_at)}`, `DTEND:${icsStamp(x.ends_at)}`, `SUMMARY:${esc(x.title)}`, ...(x.location ? [`LOCATION:${esc(x.location)}`] : []),
-    'BEGIN:VALARM', 'TRIGGER:-PT30M', 'ACTION:DISPLAY', `DESCRIPTION:${esc(x.title)}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n') + '\r\n';
+  // نطاق المعرّف القديم لبطاقة الرحلة: ما أُضيف منها قبلًا يتحدث ولا يتكرر
+  return icsFor({ ...sessionEvent(x), uidDomain: JOURNEY_ICS_UID_DOMAIN });
 }
 export function NextSession({ session, onHall, onCheckedIn }) {
   const undated = !session.starts_at || !session.ends_at;
   // العنوان «لك جلسة سيُعلن موعدها» يقول ذلك، فلا يُكرر في السطر
   // الصيغة نفسها التي في قائمة الجلسات داخل المرحلة (journey-copy.js)
   const when = undated ? '' : fmtWhen(session.starts_at);
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([sessionIcs(session)], { type: 'text/calendar;charset=utf-8' }));
-    const a = document.createElement('a'); a.href = url; a.download = 'session.ics'; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
+  const download = () => downloadIcs(sessionEvent(session), icsFileName(session.title, session.starts_at));
   return (
     <div className={`next-card j-session${session.open ? ' live' : ''}`} data-tour="next-session">
       <span className="k">{session.open ? 'جلستك الآن' : undated ? 'لك جلسة سيُعلن موعدها' : 'جلستك القادمة'}</span>
@@ -544,7 +538,7 @@ export function NextSession({ session, onHall, onCheckedIn }) {
       <CheckinHelp session={session} onDone={onCheckedIn} />
       <div className="row">
         {session.open && onHall && <button className="btn sm" onClick={onHall}>ادخل القاعة</button>}
-        {!undated && <button className="btn ghost sm" onClick={download}>أضفها إلى تقويمك</button>}
+        {!undated && <button className="btn ghost sm" onClick={download}>{ADD_TO_CALENDAR_AR}</button>}
       </div>
     </div>
   );
@@ -616,10 +610,10 @@ export function CertificateCard({ participant }) {
   if (cert === undefined && !loadErr) return null;
   if (cert === undefined) {
     return (
-      <section className="card cert-card" aria-label="شهادة الإتمام" data-testid="cert-load-error">
+      <section className="card cert-card" aria-label={CERT_KIND_AR.completion_success} data-testid="cert-load-error">
         <span className="cert-mark" aria-hidden="true" />
         <div className="grow stack">
-          <p className="eyebrow">شهادة الإتمام بنجاح</p>
+          <p className="eyebrow">{CERT_KIND_AR.completion_success}</p>
           <ErrorBox message={loadErr} onRetry={() => { setLoadErr(''); load(); }} />
         </div>
       </section>
@@ -628,21 +622,27 @@ export function CertificateCard({ participant }) {
   const awaitingName = !cert && confirmed === false && !participant.name_locked;
   const open = async () => {
     const win = window.open('', '_blank');   // متزامنة مع النقرة حتى لا يحجبها المتصفح
-    const { writeCertificate } = await import('../../../src/lib/brand/certificate.js');
-    const ok = await writeCertificate(win, cert);
-    // على الهاتف: بعرض الشاشة وأزرار واضحة وتلميح التكبير (cert-mobile.js)
-    if (ok) fitCertificate(win, { narrow: isPhone() });
-    setMsg(!ok ? POPUP_BLOCKED : '');
+    if (!win) { setMsg(POPUP_BLOCKED); return; }
+    try {
+      const { writeCertificate } = await import('../../../src/lib/brand/certificate.js');
+      const ok = await writeCertificate(win, cert);
+      // على الهاتف: بعرض الشاشة وأزرار واضحة وتلميح التكبير (cert-mobile.js)
+      if (ok) fitCertificate(win, { narrow: isPhone() });
+      else win.close();
+      setMsg(!ok ? POPUP_BLOCKED : '');
+    } catch { win.close(); setMsg(DOC_EXPORT_FAILED_AR); }
   };
+  // نوع الشهادة من لقطتها كما يطبعها القالب (certificate.js)؛ قبل الإصدار: الإتمام بنجاح
+  const kindAr = cert ? certKindAr(cert.kind) : CERT_KIND_AR.completion_success;
   const share = async () => {
     const { linkedinUrl } = await import('../../../src/lib/brand/certificate.js');
     window.open(linkedinUrl(cert), '_blank', 'noopener');
   };
   return (
-    <section className={`card cert-card${cert ? ' is-issued' : ''}`} aria-label="شهادة الإتمام">
+    <section className={`card cert-card${cert ? ' is-issued' : ''}`} aria-label={kindAr}>
       <span className="cert-mark" aria-hidden="true" />
       <div className="grow stack">
-        <p className="eyebrow">شهادة الإتمام بنجاح</p>
+        <p className="eyebrow">{kindAr}</p>
         {cert ? <>
           <h2>مبارك، صدرت شهادتك</h2>
           <p className="small muted">رقمها <span className="ltr">{cert.serial}</span>، ولها رابط تحقق عام يثبت صحتها لمن تشاركها معه.</p>

@@ -67,8 +67,8 @@ describe('زر «تحميل PDF» في writeDocument (المرحلة 3أ)', () =
   it('التقارير وشهادة الخبير تحمل اسم ملف فيظهر زر «تحميل PDF»', async () => {
     const { reportFileName, orgReport } = await import('../../src/lib/brand/reports.js');
     expect(reportFileName('تقرير', 'هيئة/ تجريبية', new Date(2026, 10, 25))).toBe('تقرير-هيئة-تجريبية-2026-11-25');
-    expect(read('src/lib/brand/reports.js').match(/pdfName: reportFileName\(/g)).toHaveLength(2);
-    expect(read('leaders-app/src/screens/ExpertPortal.jsx')).toMatch(/pdfName: reportFileName\('شهادة-ساعات-خبرة'/);
+    expect(read('src/lib/brand/reports.js').match(/pdfName: reportFileName\(/g)).toHaveLength(4);   // الجهة والأثر والخطة والتحليلي
+    expect(read('leaders-app/src/screens/ExpertPortal.jsx')).toMatch(/pdfName: reportFileName\(EXPERT_HOURS_AR\.file/);
     expect(typeof orgReport).toBe('function');
   });
   it('الخادم: pdf.ticket لأي جلسة صالحة، وcapstone.doc يبقى بتذكرته كما كان', () => {
