@@ -26,6 +26,8 @@ import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summ
 import MessageCenter from './MessageCenter.jsx';
 import ParticipantsDownload from '../ParticipantsDownload.jsx';
 import CoordCohorts from './CoordCohorts.jsx';
+import JourneyLedgerList from '../../../shared/ui/JourneyLedgerList.jsx';
+import { JOURNEY_SCOPE_AR as JS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 // تفضيلات بريد المنسق وحدها (صندوقه لاحقًا، قرار المالك 6): coord.mail-prefs يقرأ بلا muted ويحفظ معها
 const COORD_PREFS = { list: 'coord.mail-prefs', prefs: 'coord.mail-prefs' };
@@ -657,9 +659,25 @@ export function PersonDetail({ p, onClose }) {
               </details>
             </li>
           ))}</ol>
+          <PersonLedger pid={p.id} />
           <p className="small muted">رحلة المشارك كما يراها هو، بلا إجاباته ولا ملفاته. يُسجَّل كل اطلاع.</p>
         </>}
     </section>
+  );
+}
+
+// سجل الرحلة بنطاق المنسق (ملف الرحلة الموحد، المرحلة 5): بطلب صريح لا عند فتح الصفحة، من coord.participant نفسه وبواباته.
+// الخادم يرسل الصفة وحدها بلا أسماء ولا ملاحظات ولا روابط، وأبواب المبادرة بإذنها ومفتاح الرؤية (journey-scope.js)
+export function PersonLedger({ pid }) {
+  const [st, setSt] = useState(null);
+  if (!st) return <button type="button" className="btn ghost sm" data-testid="op-ledger-open" onClick={() => { setSt({ loading: true }); coordCall('coord.participant', { participant_id: pid, ledger: true }).then((r) => setSt(r?.success ? { list: r.participant?.ledger || [] } : { err: r?.message || 'تعذر عرض السجل' })); }}>{JS_AR.ledgerShow}</button>;
+  if (st.loading) return <p className="small muted" aria-live="polite">{JS_AR.ledgerLoading}</p>;
+  if (st.err) return <div className="alert err" role="alert">{st.err}</div>;
+  return (
+    <>
+      <JourneyLedgerList list={st.list} title={JS_AR.ledgerTitle} testId="op-ledger" className="op-ledger" btn={{ on: 'btn sm', off: 'btn ghost sm' }} muted="muted" chip="chip" />
+      <button type="button" className="btn ghost sm" onClick={() => setSt(null)}>{JS_AR.ledgerHide}</button>
+    </>
   );
 }
 

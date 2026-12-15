@@ -7,6 +7,7 @@
 // القياس والتسكين والراعي من سجل التدقيق. الفاعل اسمه وصفته من دليل الفريق (staffDirectory)، والبريد لا يخرج أبدًا.
 import { JOURNEY_LEDGER_AR as T, JOURNEY_WHO_AR, DECIDER_AR, doerKind, JOURNEY_CONTROLS_AR } from './labels.js';
 import { ACTOR_AR } from './capstone-journey.js';
+import { withHidden } from './journey-who.js';
 
 // معالم السجل من سجل التدقيق باستعلام موجّه بمعرّف المشارك (لا من الخط الزمني العام المقصوص عند 150 صفًا)
 export const LEDGER_AUDIT_ACTIONS = Object.freeze(['capstone.sponsor-endorse', 'capstone.sponsor-decline', 'placement.approve', 'due.extend', 'panel.judge-change']);
@@ -49,7 +50,7 @@ export function ledgerEmails({ capItems = [], reviews = [], history = [], partic
 const reviewRole = (r) => (r?.after?.as ? DECIDER_AR[doerKind(r.after.as)] : ACTOR_AR[r?.actor_type] || null);
 const near = (a, b) => Math.abs(time(a) - time(b)) <= 120e3;
 
-const ev = (domain, kind, at, text, who, extra = {}) => ({ at, domain, kind, text, who: who || null, note: extra.note || null, link: extra.link || null, tags: extra.tags?.length ? extra.tags : undefined });
+const ev = (domain, kind, at, text, who, extra = {}) => ({ at, domain, kind, text, who: who || null, note: extra.note || null, ...(extra.shown !== undefined ? { shown: extra.shown || null } : {}), link: extra.link || null, tags: extra.tags?.length ? extra.tags : undefined });
 const CAP_LINK = 'capstone';
 const BOOK_LINK = 'learning'; // تبويب «التعلم» في ملف المشارك نفسه، حيث تُراجع نماذجه
 
@@ -59,7 +60,19 @@ const BOOK_LINK = 'learning'; // تبويب «التعلم» في ملف الم�
  * @param {{ participantId?: string, participantEmail?: string|null, capItems?: any[], submissions?: any[], reviews?: any[], reqs?: any[], overrides?: any[], journey?: any[], assessments?: any[], history?: any[], returnNotes?: Map<string, string>, people?: Map<string, any> }} src
  */
 export function journeyLedger({ participantId = null, participantEmail = null, returnNotes = new Map(), capItems = [], submissions = [], reviews = [], reqs = [], overrides = [], journey = [], assessments = [], history = [], people = new Map() } = {}) {
-  const who = (raw, o = {}) => actorOf(raw, { participantId, participantEmail, people, ...o });
+  // by (الفاعل الخام مصغّرًا) وkind داخليان لنطاق كل جمهور (journey-scope.js scopeLedger)، ويُحذفان قبل الخروج لأي جمهور
+  const kindOf = (raw, a, o) => {
+    const r = String(raw || '');
+    if (!a) return null;
+    if (a.name === T.actor.sponsor) return 'sponsor';
+    if (a.name === T.actor.participant) return 'participant';
+    if (a.name === T.actor.system) return 'system';
+    return (isMail(r) && people?.get(low(r))?.kind) || (o.type === 'admin' ? 'admin' : 'team');
+  };
+  const who = (raw, o = {}) => {
+    const a = actorOf(raw, { participantId, participantEmail, people, ...o });
+    return a ? withHidden({ ...a }, { kind: kindOf(raw, a, o), by: low(raw) || null }) : a;
+  };
   const out = [];
   // ملاحظة الإعادة الأخيرة: تُلحق بآخر إعادة لكل تسليم حالته الآن «مُعاد» (القرارات الأقدم لا تحفظ ملاحظتها)
   const charter = (submissions || []).find((s) => s?.learning_models?.key === CARD_KEY);
@@ -140,7 +153,7 @@ export function journeyLedger({ participantId = null, participantEmail = null, r
     const st = r.status === 'done' ? 'approved' : r.status === 'returned' ? 'returned' : r.status === 'pending' ? 'missing' : null;
     if (!st) continue;
     const t = titleOf.get(String(r.requirement_id));
-    out.push(ev('stage', `req_${st}`, r.reviewed_at, T.stage.req[st](t?.title || ''), who(r.reviewed_by), { note: st === 'returned' ? r.note || t?.note || null : null }));
+    out.push(ev('stage', `req_${st}`, r.reviewed_at, T.stage.req[st](t?.title || ''), who(r.reviewed_by), { note: st === 'returned' ? r.note || t?.note || null : null, ...(st === 'returned' ? { shown: r.note || null } : {}) }));
   }
   for (const o of overrides || []) {
     if (!o?.created_at) continue;

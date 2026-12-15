@@ -199,7 +199,7 @@ async function finalGatedFor(r0: any, pid: string) {
 export async function adminFinalGet(a: { email: string }, b: Body) { return finalGatedFor(await F.get(b, a), String(b.participant_id || '')); }
 
 const finalSummaryOf = (f: any) => f ? { live: { score: f.live?.score ?? null, decision: f.live?.decision ?? null }, record: f.record ? { status: f.record.status } : null } : null;
-export async function participantFile(id: string, audience: 'admin' | 'expert', opts: { viewer?: { email: string }; advisor?: boolean; decider?: FinalDecider | null; teamOnly?: boolean; capDecide?: boolean } = {}) {
+export async function participantFile(id: string, audience: 'admin' | 'expert', opts: { viewer?: { email: string }; advisor?: boolean; decider?: FinalDecider | null; teamOnly?: boolean; capDecide?: boolean; docSees?: boolean } = {}) {
   const base: any = await adminParticipant({ id });
   const cohort = base.program?.cohort || null;
   const extra = await around(base.participant, cohort?.id || null, opts.viewer || null, audience);
@@ -222,7 +222,7 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     const more = await moreFor(base.participant.id);
     // «التوجيه والإرشاد» G3: أعداد بلا نص (guidance_counts). المحادثة نفسها لا تُقرأ هنا أبدًا
     const { requirement_states, ...rest } = more;
-    // من اعتمد ومتى في تبويب «الرحلة» وسجل الرحلة (المرحلة 3) للإدارة وحدها (journeyFile)؛ فرع الخبير أدناه يبقى بلا هذه الحقول.
+    // من اعتمد ومتى في تبويب «الرحلة» وسجل الرحلة (المرحلة 3) للإدارة كاملًا (journeyFile)؛ وفرع الخبير أدناه بنطاقه (journey-scope.js، المرحلة 5).
     // أحداث البطاقة والوثيقة من مسيرة المبادرة نفسها (staffJourneyItems)، وتعذّرها لا يُسقط الملف
     const capItems = await staffJourneyItems(base.participant.id).catch(() => []);
     const { journey, ledger } = await journeyFile(base.participant.id, base, capItems);
@@ -264,11 +264,19 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
   const finalSummary = finalSummaryOf(common.final);
   // mine: ملاحظة كتبها الناظر نفسه بصفته مستشارًا، فله تعديلها وحذفها (observationEdit). الخادم يعيد التحقق عند الفعل
   const me = String(opts.viewer?.email || '').toLowerCase();
+  // ملف الرحلة بنطاق الخبير (المرحلة 5): «من اعتمد» وسجل الرحلة من journeyFile نفسها، باسمه هو وصفة غيره، وأبواب نطاقه (journey-scope.js).
+  // داخل xp.participant نفسه بعد بوابته، ولا يُضاف إلى xp.participants. تعذّره لا يُسقط الملف: الرحلة كما كانت بلا سجل
+  const docSees = adv || !!opts.docSees;
+  // سجل الرحلة لا يُحسب لمن يصل الملف بفريق الوثيقة وحده (teamOnly): نطاقه لا يُوسَّع بهذه المرحلة
+  const scoped: any = opts.teamOnly ? null : await (async () => {
+    const capItems = docSees ? await staffJourneyItems(p.id).catch(() => []) : [];
+    return journeyFile(p.id, base, capItems, { audience: 'expert', ctx: { viewerEmail: opts.viewer?.email || null, advisor: adv, docSees, levels, work } });
+  })().catch((err) => { console.error('expert journey file:', err?.message || err); return null; });
   const seen = adv && on('adv_observations_read') ? observations.map((o: any) => ({ ...o, mine: o.source === 'advisor' && !!me && String(o.author || '').toLowerCase() === me })) : [];
   return {
     success: true,
     participant: { id: p.id, full_name: p.full_name, is_test: !!p.is_test, email: contact ? p.email : null, phone: contact ? p.phone : null, job_title: p.job_title, organization_name: p.organization_name, sector: p.sector, years_experience: p.years_experience, work_scope: p.work_scope || null, status: p.status, bio: p.bio || null, linkedin_url: p.linkedin_url || null },
-    profile, journey: base.journey, progress: base.progress, milestones: base.milestones, milestone_summary: base.milestone_summary, group: base.group,
+    profile, journey: scoped?.journey || base.journey, journey_ledger: scoped?.ledger || null, progress: base.progress, milestones: base.milestones, milestone_summary: base.milestone_summary, group: base.group,
     card_reopen_pending: !!reoRow,
     capstone: (adv || capTeam) && capRow ? { status: capRow.status, revisions: capRow.revisions || 0, submitted_at: capRow.submitted_at } : null,
     continuous: adv || on('asg_continuous') ? base.continuous : null,
@@ -506,10 +514,13 @@ export async function participant(e: any, b: Body) {
   const deputy = decider?.role === 'deputy_approved';
   // من يقرّر الوثيقة بفريق الدفعة (teamRoleForDoc، المحلّل نفسه الذي يمر به decisionGate) وليس مستشاره: يفتح الملف ليقرّر تحديث
   // الوثيقة المعتمدة الذي يصله في «ينتظرني» (المرحلة أ من إعادة الفتح). المستشار يصلها بصفته فلا يُحسب له
-  const capDecide = isUuid(id) && !scope.advisor.has(id) ? (await teamRoleForDoc(e, id)).decides : false;
+  // ورؤيته للمبادرة بفريق الدفعة (sees) تحدد أحداث البطاقة والوثيقة في سجل الرحلة (المرحلة 5)
+  // للمستشار لا يُحسب (يرى المبادرة بصفته). تعذّره يُسقط الطلب كما كان لبوابة القرار
+  const docRole: any = isUuid(id) && !scope.advisor.has(id) ? await teamRoleForDoc(e, id) : null;
+  const capDecide = !!docRole?.decides;
   if (!scope.advisor.has(id) && !scope.assigned.has(id) && !deputy && !capDecide) throw new Fail('هذا المشارك ليس من مشاركيك', 403);
   const teamOnly = (deputy || capDecide) && !scope.advisor.has(id) && !scope.assigned.has(id);
-  const f: any = await participantFile(id, 'expert', { viewer: { email: e.email }, advisor: scope.advisor.has(id), decider, teamOnly, capDecide });
+  const f: any = await participantFile(id, 'expert', { viewer: { email: e.email }, advisor: scope.advisor.has(id), decider, teamOnly, capDecide, docSees: !!docRole?.sees });
   if (teamOnly) return f;
   // المرشد (مشرف الرحلة) يذكّر من يرشده بالمحرك الموحد (xp.nudge، nudges.ts)، والخادم يتحقق من الإسناد نفسه
   // التزامات ما بعد الورش للمستشار وحده: من طبّق ومن لم يطبق، مادة لحديث الجلسة (تصور المرحلة 3، 3.2)

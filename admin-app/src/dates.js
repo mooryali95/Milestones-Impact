@@ -2,7 +2,6 @@
 // التاريخ في لوحة الإدارة: مصدر واحد للصيغة (يحرسه dates.test.js)
 // ════════════════════════════════════════════════════════════════
 // ── صيغة التاريخ الواحدة في اللوحة: ميلادي بأرقام لاتينية وأشهر عربية، ولا تعريف آخر في أي شاشة ──
-import { LOCAL_MOMENT_AR } from '../../supabase/functions/leaders-api/labels.js';
 const DLOC = 'ar-SA-u-ca-gregory-nu-latn';
 const valid = (d) => d && !Number.isNaN(new Date(d).getTime());
 /** 13 نوفمبر 2026 */
@@ -60,23 +59,6 @@ export function relDate(d, now = new Date()) {
   return new Date(t).toLocaleDateString(DLOC, sameYear ? { day: 'numeric', month: 'long', timeZone: 'Asia/Riyadh' } : { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Riyadh' });
 }
 
-// ── لحظة حدث وقع (سجل الرحلة، ومن اعتمد ومتى): بتوقيت المشاهد نفسه بالتاريخ والوقت، وتلميح بتوقيت الرياض إن اختلفت منطقته.
-// مواعيد البرنامج ومهله ووثائقه وأسماء ملفاته باقية بتوقيت الرياض (riyadhDate وأخواتها) ولا تمر من هنا.
-// التاريخ والوقت يُجمعان بفاصلة بأيدينا: محركات ICU تختلف في الفاصل (Chromium يكتب «في» فيتكرر بعد «اعتمده … في»)
-const momentIn = (t, timeZone) => `${t.toLocaleDateString(DLOC, { year: 'numeric', month: 'long', day: 'numeric', timeZone })}، ${t.toLocaleTimeString(DLOC, { hour: 'numeric', minute: '2-digit', timeZone })}`;
-/** منطقة المتصفح (Asia/Kuala_Lumpur مثلًا) */
-export const viewerZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
-/**
- * 15 ديسمبر 2026، 3:40 م بتوقيت المشاهد، و{ riyadh } نص التلميح إن اختلفت منطقته عن الرياض (وإلا null).
- * timeZone اختياري للاختبار؛ يُترك فارغًا في العرض فيُقرأ من المتصفح.
- * @param {string|Date} d @param {string} [timeZone] @returns {{ iso: string, text: string, riyadh: string|null } | null}
- */
-export function localMoment(d, timeZone) {
-  if (!valid(d)) return null;
-  const t = new Date(d);
-  const zone = timeZone || viewerZone();
-  const text = momentIn(t, zone);
-  const inRiyadh = momentIn(t, 'Asia/Riyadh');
-  // المنطقة تختلف اسمًا وقد توافق الرياض إزاحةً (Asia/Kuwait): يُقارن الناتج لا الاسم
-  return { iso: t.toISOString(), text, riyadh: zone === 'Asia/Riyadh' || inRiyadh === text ? null : `${LOCAL_MOMENT_AR.riyadh} ${inRiyadh}` };
-}
+// ── لحظة حدث وقع (سجل الرحلة، ومن اعتمد ومتى): بتوقيت المشاهد، وتلميح بتوقيت الرياض. مصدرها المشترك shared/ui/local-moment.js
+// (يقرؤه تطبيق القادة أيضًا في ملف الخبير وصفحة الجهة)، ويُعاد تصديره هنا فلا يتغير من يستدعيه
+export { localMoment, viewerZone } from '../../shared/ui/local-moment.js';

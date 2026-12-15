@@ -1850,3 +1850,14 @@ export const JOURNEY_CONTROLS_AR = Object.freeze({
     advisor: 'غُيّر خبيره',
   }),
 });
+
+// ملف الرحلة الموحد، المرحلة 5 (journey-scope.js): صفة الفاعل بدل اسمه لمن لا يرى أسماء الفريق (الخبير لغيره، والمنسق للجميع)
+export const JOURNEY_SCOPE_AR = Object.freeze({
+  admin: 'الإدارة',
+  team: 'فريق البرنامج',
+  expert: (role) => role || 'فريق البرنامج',
+  ledgerTitle: 'سجل الرحلة',
+  ledgerShow: 'عرض سجل الرحلة',
+  ledgerHide: 'إخفاء سجل الرحلة',
+  ledgerLoading: 'جارٍ تحميل سجل الرحلة…',
+});
