@@ -49,7 +49,7 @@ function CardDecision({ card, canWrite, onDone, hasNext = false }) {
     onDone(andNext);
   };
   return (
-    <div className="dec-card" data-testid="dec-card" data-card={card.status}>
+    <div className="dec-card" data-testid="dec-card" data-card={card.status} tabIndex={-1}>
       <p><b>بطاقة المبادرة:</b> {SUBMISSION_STATUS_ADMIN[card.status] || card.status}
         {card.submitted_at && card.status === 'submitted' ? <span className="la-muted"> · سُلّمت {date(card.submitted_at)}</span> : null}
         {card.decided_by ? <span className="la-muted" data-testid="dec-card-by"> · {decidedByAr(card.decided_by, { returned: card.status === 'returned', obj: 'ها' })}{card.reviewed_at ? ` ${date(card.reviewed_at)}` : ''}</span> : null}</p>
@@ -163,7 +163,7 @@ export default function DecisionPanel({ d, id, canWrite, onReload, children, has
   };
   const notes = decisionNotes(s.stage, d.sections || []);
   return (
-    <section className="la-card dec-panel" aria-label="لوحة القرار" data-testid="decision-panel" data-stage={s.stage}>
+    <section className="la-card dec-panel" aria-label="لوحة القرار" data-testid="decision-panel" data-stage={s.stage} tabIndex={-1}>
       <h3>لوحة القرار</h3>
       <p data-testid="dec-line">{s.line}</p>
       <p className="la-muted small" data-testid="dec-waiting">ينتظر الفعل من: <b>{DECISION_WAITING_AR[s.waiting_on] || DECISION_WAITING_AR.none}</b>{s.since ? ` · منذ ${date(s.since)}` : ''}</p>

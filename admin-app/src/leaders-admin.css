@@ -2121,6 +2121,19 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .ist-track.ist-current b { color: var(--ink); }
 .cps-partial { cursor: help; }
 @media (max-width: 640px) { .ist { grid-auto-flow: row; } .ist-compact { grid-auto-flow: column; } }
+/* المرحلة 6: الخطوة زر يفتح لوحًا واحدًا تحت الشريط (StepPanel.jsx). الزر يرث شكل الخطوة كما هو */
+.ist-live .ist-step { padding: 0; }
+.ist-btn { all: unset; box-sizing: border-box; display: flex; gap: var(--rd-s2); align-items: flex-start; width: 100%; padding: var(--rd-s2); cursor: pointer; border-radius: var(--rd-s2); }
+.ist-btn:hover { background: var(--sand-light); }
+.ist-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.ist-step.ist-open { background: var(--sand-light); }
+.ist-panel { min-width: 0; max-width: 100%; border: 1px solid var(--line); border-radius: var(--rd-s2); padding: var(--rd-s2); }
+.ist-pane-head { justify-content: space-between; }
+.ist-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--rd-s1) var(--rd-s2); margin: var(--rd-s1) 0; }
+.ist-facts dt { color: var(--ink-soft); }
+.ist-facts dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.ist-acts { flex-wrap: wrap; }
+@media (max-width: 640px) { .ist-facts { grid-template-columns: minmax(0, 1fr); } .ist-facts dd { margin-block-end: var(--rd-s1); } .ist-acts .btn-sm { flex: 1 1 100%; } }
 /* «مراحل المبادرات» (المرحلة 4): عدّ كل مرحلة، والنقر يصفّي القائمة بها */
 .cps-board { margin-block: var(--rd-s2); }
 .cps-board h4 { margin: 0; font-size: var(--rd-fs-s2); }

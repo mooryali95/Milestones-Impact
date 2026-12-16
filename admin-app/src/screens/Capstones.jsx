@@ -43,7 +43,8 @@ import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
 import { FIELD_DIFF_AR } from '../../../supabase/functions/leaders-api/word-diff.js';
 import { approvalLineAr, returnsLeftAr } from '../../../supabase/functions/leaders-api/capstone-path.js';
 import { ctxParam, nextAfter, openFromList, queueLabel, readCtx, readQueue, saveQueue, staleQueue } from '../review-queue.js';
-import { readQuery } from '../route.js';
+import { readQuery, writeQuery } from '../route.js';
+import StepPanel from '../StepPanel.jsx';
 import { decodeState } from '../filters.js';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js';
@@ -64,13 +65,19 @@ import DecisionForm, { DECISION_UI_ADMIN } from '../../../shared/ui/DecisionForm
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
-export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, participantId, onReadFull }) {
+export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, participantId, onReadFull, openReq = null }) {
   const { toast, confirm } = useUI();
   const phone = usePhoneUi();
   const [edit, setEdit] = useState(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(null);
+  // المرحلة 6: خطوة «الفصول» في مسار المبادرة تفتح القارئ نفسه على فصل بعينه (openReq: { key, n } يتجدد مع كل طلب)، فلا قارئ ثانٍ
+  useEffect(() => {
+    if (!openReq?.key) return;
+    setReading(openReq.key);
+    requestAnimationFrame(() => { const el = document.getElementById('xsp-reader'); el?.scrollIntoView?.({ block: 'start' }); el?.querySelector('#xsp-reader-h')?.focus({ preventScroll: true }); });
+  }, [openReq]);
   const units = useMemo(() => spineUnits(sections), [sections]);
   const order = useMemo(() => units.flatMap((u) => u.items), [units]);
   const fresh = (sections || []).filter(changedSinceRead).length;
@@ -764,7 +771,7 @@ function Sponsor({ d, canWrite, onSaved, onFailed }) {
     onSaved(r);
   };
   return (
-    <section className="la-card">
+    <section className="la-card" data-testid="cps-sponsor" tabIndex={-1}>
       <h3>تأييد الراعي</h3>
       <p>{c.sponsor_name || 'الراعي'} {c.sponsor_email && <span className="la-muted" dir="ltr">{c.sponsor_email}</span>} · {c.sponsor_state ? <SponsorChip state={c.sponsor_state} /> : 'لم يُدعَ'}{c.sponsor_invited_at ? ` · دُعي ${date(c.sponsor_invited_at)}` : ''}</p>
       {canWrite && (
@@ -1088,6 +1095,24 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   const load = useCallback(() => L('admin.capstone', { participant_id: id }).then((r) => setD(r.success ? { ...r, participant_id: id } : r)), [id]);
   useEffect(() => { load(); }, [load]);
   const headRef = useRef(null);
+  // المرحلة 6: الخطوة المفتوحة في مسار المبادرة، مرآتها ?step= في الرابط (مع ?ctx= القائم) فيُشارك الرابط مفتوحًا عليها
+  const [step, setStepRaw] = useState(() => new URLSearchParams(readQuery()).get('step') || null);
+  const [openReq, setOpenReq] = useState(null);
+  const setStep = useCallback((k) => {
+    setStepRaw(k);
+    const q = new URLSearchParams(readQuery());
+    if (k) q.set('step', k); else q.delete('step');
+    writeQuery(q.toString());
+  }, []);
+  // الإجراء نقل تركيز إلى الموضع القائم (لوحة القرار، بطاقة القرار، تأييد الراعي) أو فتح القارئ نفسه، ولا يُكرر أي قرار
+  const stepAct = useCallback((a) => {
+    if (a.kind === 'chapters') { setOpenReq({ key: a.chapter, n: Date.now() }); return; }
+    const sel = a.kind === 'card' ? '[data-testid="dec-card"]' : a.kind === 'sponsor' ? '[data-testid="cps-sponsor"]' : '[data-testid="decision-panel"]';
+    const el = document.querySelector(sel);
+    if (!el) return;
+    el.scrollIntoView?.({ block: 'start' });
+    el.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
     if (!d?.success || !capNavFocus) return;
     capNavFocus = false;
@@ -1152,7 +1177,9 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
       {Array.isArray(d.path) && d.path.length > 0 && (
         <section className="la-card cps-path" aria-labelledby="cps-path-h">
           <h3 id="cps-path-h">مسار المبادرة</h3>
-          <InitiativeStepper path={d.path} tracks={(() => { const cs = (d.sections || []).find((x) => x.key === CHARTER_KEY); return initiativeTracks({ card: cs ? { status: cs.status } : null, doc: c }); })()} />
+          <InitiativeStepper path={d.path} selected={d.path.some((x) => x.key === step) ? step : null} onSelect={setStep}
+            renderPanel={(s) => <StepPanel step={s} d={d} canWrite={canWrite} sponsorMounted={c.status === 'accepted' && d.sponsor_endorsement === true} onAct={stepAct} onClose={() => { setStep(null); requestAnimationFrame(() => document.getElementById(`ist-step-${s.key}`)?.focus()); }} />}
+            tracks={(() => { const cs = (d.sections || []).find((x) => x.key === CHARTER_KEY); return initiativeTracks({ card: cs ? { status: cs.status } : null, doc: c }); })()} />
           {d.approval && <p className="cps-approval" data-testid="cap-approval">{approvalLineAr(d.approval, d.approval.at ? date(d.approval.at) : '')}</p>}
         </section>
       )}
@@ -1189,7 +1216,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
         <section className="la-card">
           <h3>الفصول <DocLevelMeter level={d.doc?.review_levels?.level} /></h3>
           <p className="la-muted small">{METRIC_TIP_AR.level}</p>
-          <ExpertSpine doc={d.doc} sections={d.sections} checks={d.checks} canWrite={canWrite} onSaved={load} participantId={id} onReadFull={openWorking} />
+          <ExpertSpine doc={d.doc} sections={d.sections} checks={d.checks} canWrite={canWrite} onSaved={load} participantId={id} onReadFull={openWorking} openReq={openReq} />
           <h3>فحوص الاتساق</h3>
           <ul className="cps-checks">{d.checks.map((x) => <li key={x.key} className={x.ok ? 'ok' : 'no'}>{x.title}{x.detail && <small>{x.detail}</small>}</li>)}</ul>
         </section>
