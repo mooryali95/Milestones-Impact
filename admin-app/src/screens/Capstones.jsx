@@ -70,17 +70,34 @@ import Moment from '../Moment.jsx';
 import { chapterPhase, CHIPS_LEGEND_AR, neighbours, nextUnread, noteWho, phaseCountAr, readCountAr, readerEscape, readerKey, spineUnits } from '../chapter-reader.js';
 import { agoAr } from '../../../supabase/functions/leaders-api/ops-health.js';
 import DecisionForm, { DECISION_UI_ADMIN } from '../../../shared/ui/DecisionForm.jsx';
+import { chapterFromQuery, pushChapter, useWsMode } from '../cap-workspace.js';
+import { CAP_WS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
 // onPartial (المرحلة د): { get, apply } لنسخة المبادرة، فيُدمج رد الإجراء في الفصل وحده بلا إعادة جلب الصفحة؛ بدونه onSaved كما كان
+// مساحة العمل (المرحلة هـ): منطقة القارئ الثالثة (host) والفصل المفتوح في الرابط (urlSync). خارجها القارئ في موضعه كما كان
+export const WsCtx = React.createContext(null);
 export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, participantId, onReadFull, openReq = null, scores = null, onPartial = null }) {
   const { toast, confirm } = useUI();
   const phone = usePhoneUi();
+  const ws = React.useContext(WsCtx);
+  const sync = !!ws?.urlSync && !phone;
   const [edit, setEdit] = useState(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [reading, setReading] = useState(null);
+  const [reading, setReadingRaw] = useState(() => (sync ? chapterFromQuery(readQuery()) : null));
+  const readingRef = useRef(reading);
+  readingRef.current = reading;
+  // قيد تاريخ واحد للقارئ: فتحه من مغلق أو إغلاقه يضيف قيدًا، والتنقل بين الفصول وهو مفتوح يستبدله
+  const setReading = useCallback((k) => { const prev = readingRef.current; readingRef.current = k; setReadingRaw(k); if (sync) pushChapter(k || null, undefined, undefined, !!prev && !!k); }, [sync]);
+  // الرجوع والتقدم في المتصفح يعيدان الفصل الذي كان مفتوحًا
+  useEffect(() => {
+    if (!sync) return undefined;
+    const on = () => setReadingRaw(chapterFromQuery(readQuery()));
+    addEventListener('popstate', on);
+    return () => removeEventListener('popstate', on);
+  }, [sync]);
   // المرحلة 6: خطوة «الفصول» في مسار المبادرة تفتح القارئ نفسه على فصل بعينه (openReq: { key, n } يتجدد مع كل طلب)، فلا قارئ ثانٍ
   useEffect(() => {
     if (!openReq?.key) return;
@@ -144,8 +161,13 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
     setReading(null);
     requestAnimationFrame(() => document.querySelector(`.cps-secs li[data-chapter="${CSS.escape(k || '')}"] [data-testid="chapter-read"]`)?.focus());
   };
+  const inZone = !!ws?.host && !phone;
+  // في مساحة العمل ينتظر القارئ منطقته الثالثة، فلا يُركّب في موضعه ثم يُنقل (وميض وفقد تركيز في الرابط العميق)
+  const waitHost = !!ws && !ws.host && !phone;
+  const reader = open ? <ChapterReader key={open.key} doc={doc} x={open} order={order} sections={sections} onGo={setReading} onClose={closeReader} follow={follow} participantId={participantId} phone={phone} scores={scores} /> : null;
   return (
     <div className="xsp" data-expert-spine>
+      {inZone && reader && createPortal(reader, ws.host)}
       <p className="xsp-sum" data-testid="chapters-summary"><b>{chapterSummaryAr((sections || []).filter((x) => !isClosingSection(x)).map(rowOf))}</b></p>
       <p className="la-muted">{fresh ? `${fresh} من الفصول تغيّرت منذ قراءتك الأخيرة.` : 'لا جديد منذ قراءتك الأخيرة.'} ملاحظتك على الفصل لا تقفله، ويرى المشارك «{DOC_TERMS_AR.readByAdvisor}» حين تقرؤه.</p>
       <p className="la-muted small xsp-legend" data-testid="chips-legend">{CHIPS_LEGEND_AR.map(([chip, means], i) => <span key={chip}>{i ? ' · ' : ''}<b>{chip}</b>: {means}</span>)}</p>
@@ -154,7 +176,7 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
         <span className="la-chip" data-testid="phase-counter">{phaseCountAr(sections)}</span>
         {onReadFull && <button type="button" className="btn-sm ghost" data-testid="read-full" onClick={onReadFull}>{CHAPTER_READ_AR.readFull}</button>}
       </div>
-      <div className={`xsp-body${open && !phone ? ' reading' : ''}`}>
+      <div className={`xsp-body${open && !phone && !inZone && !waitHost ? ' reading' : ''}`}>
       <div className="xsp-list">
       {units.map((u) => (
         <div key={u.key} className="xsp-unit" data-unit={u.key} data-closing-group={u.closing || undefined}>
@@ -180,7 +202,7 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
         </div>
       ))}
       </div>
-      {open && <ChapterReader key={open.key} doc={doc} x={open} order={order} sections={sections} onGo={setReading} onClose={closeReader} follow={follow} participantId={participantId} phone={phone} scores={scores} />}
+      {open && !inZone && !waitHost && reader}
       </div>
     </div>
   );
@@ -281,7 +303,14 @@ function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, partici
     document.addEventListener('keydown', k);
     return () => document.removeEventListener('keydown', k);
   }, [next, prev, onGo, onClose]);
-  const fit = () => { const d = frame.current?.contentDocument; if (d?.body && frame.current) frame.current.style.height = `${Math.max(120, d.documentElement.scrollHeight)}px`; };
+  // الارتفاع من المحتوى نفسه (body)، لا من scrollHeight الجذر الذي لا ينزل عن ارتفاع الإطار الحالي فيبقى فراغ تحت الفصل القصير
+  const fit = () => {
+    const d = frame.current?.contentDocument; const b = d?.body;
+    if (!b || !frame.current) return;
+    const cs = d.defaultView?.getComputedStyle(b);
+    const h = Math.ceil(b.getBoundingClientRect().height + (parseFloat(cs?.marginTop) || 0) + (parseFloat(cs?.marginBottom) || 0));
+    frame.current.style.height = `${Math.max(48, h)}px`;
+  };
   // المحتوى يعيد التدفق بعد التحميل (خطوط، جداول تلتف، تدوير الهاتف): يُعاد القياس مع كل تغير في حجمه
   const ro = useRef(null);
   const onFrameLoad = () => {
@@ -1624,6 +1653,12 @@ export function CapCards({ rows, cols, busy, onRow }) {
 export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   const { toast } = useUI();
   const phoneUi = usePhoneUi();
+  // مساحة العمل (المرحلة هـ): على الحاسوب وحده والمبادرة مفتوحة. الهاتف والعرض الضيق بالتخطيط القائم كما هو
+  const mode = useWsMode(phoneUi);
+  const ws = !!capId && mode !== 'off';
+  const [host, setHost] = useState(null);
+  const [drawer, setDrawer] = useState(false);
+  const wsCtx = useMemo(() => (ws ? { host, urlSync: true } : null), [ws, host]);
   const [list, setList] = useState(null);
   const server = isServerList(list);
   const all = (list?.success && (list.rows || list.capstones || list.items)) || [];
@@ -1687,7 +1722,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   }, [body]);
   // بعد إجراء جماعي أو اعتماد: المحفوظ قديم، فيُسقط ويُجلب من الخادم
   const reload = useCallback(() => { capWritten(); return load({ force: true }); }, [load]);
-  useEffect(() => { if (!capId) load(); }, [capId, load]);
+  useEffect(() => { if (!capId || ws) load(); }, [capId, ws, load]);
   // «تنزيل كل النتائج»: الفلاتر نفسها بلا صفحة، من الخادم بسقفه وسطر تدقيقه
   const fetchAll = useCallback(async () => {
     const { page, per, ...rest } = JSON.parse(body); // eslint-disable-line no-unused-vars
@@ -1762,13 +1797,64 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
     window.scrollTo?.(0, y);
     document.querySelector(`[data-row="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(row) : row}"]`)?.focus({ preventScroll: true });
   }, [capId]);
+  // اللوح في الوضع المتوسط يُغلق بـEsc قبل القارئ، والصف المفتوح ظاهر في القائمة المضغوطة
+  useEffect(() => {
+    if (!drawer) return undefined;
+    const k = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); setDrawer(false); document.querySelector('[data-testid="ws-list-toggle"]')?.focus(); } };
+    document.addEventListener('keydown', k, true);
+    return () => document.removeEventListener('keydown', k, true);
+  }, [drawer]);
+  useEffect(() => { if (mode !== 'rail') setDrawer(false); }, [mode]);
+  useEffect(() => {
+    if (!ws || !capId) return;
+    const el = document.querySelector(`[data-ws-row="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(String(capId)) : capId}"]`);
+    el?.scrollIntoView?.({ block: 'nearest' });
+  }, [ws, capId, list]);
   const detailEl = capId ? <><p className="sr-only" aria-live="polite" role="status">{said}</p>
     {waiting && <div className="cps-navbar" role="progressbar" aria-label="جارٍ تحميل المبادرة" data-testid="cap-nav-progress" />}
     {/* أثناء الانتظار: المبادرة السابقة ظاهرة لكنها خاملة (inert)، ومفاتيح الطابور معطلة (data-qbusy)، فلا يقع قرار على غير ما في الرابط */}
     <div aria-busy={waiting ? 'true' : undefined} inert={waiting ? '' : undefined} data-qbusy={waiting ? '' : undefined} style={{ display: 'contents' }}>
       <Detail key={viewId} id={viewId} seed={seedRef.current?.id === viewId ? seedRef.current.r : null} canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} ctxKey={ctxKey} onGo={goCap} onAnnounce={setSaid} />
     </div></> : null;
-  if (capId && !list?.success) return <>{detailEl}{null}</>;
+  // القائمة المضغوطة (المنطقة الأولى): صفوف الصفحة نفسها بفلاترها، والفتح بسياقها فيبقى التنقل والطابور كما هما
+  const pick = (pid) => { setDrawer(false); onOpen(pid, ctxParam(f)); };
+  const wsRows = list?.success ? (list.rows || list.capstones || list.items || []) : [];
+  const wsEl = ws ? (
+    <div className={`cps-ws cps-ws-${mode}${drawer ? ' open' : ''}`} data-testid="cap-ws" data-mode={mode}>
+      <nav className="cps-ws-list" id="cps-ws-list" aria-label={CAP_WS_AR.list} data-testid="ws-list">
+        <div className="cps-ws-list-head">
+          {mode === 'rail' && <button type="button" className="btn-sm ghost cps-ws-toggle" data-testid="ws-list-toggle" aria-expanded={drawer} aria-controls="cps-ws-list-body" aria-label={drawer ? CAP_WS_AR.closeList : CAP_WS_AR.openList} title={drawer ? CAP_WS_AR.closeList : CAP_WS_AR.openList} onClick={() => setDrawer((v) => !v)}><span className="cps-ws-toggle-i" aria-hidden="true">☰</span><span className="cps-ws-toggle-t">{drawer ? CAP_WS_AR.closeList : CAP_WS_AR.openList}</span></button>}
+        </div>
+        <div id="cps-ws-list-body" className="cps-ws-list-body">
+          {!list ? <Spinner /> : !list.success ? <div className="la-err">{list.message}</div> : (<>
+            <small className="la-muted">{CAP_WS_AR.shown(wsRows.length)}</small>
+            <ol className="cps-ws-rows" aria-busy={busy || undefined}>{wsRows.map((x) => {
+              const on = String(x.participant_id) === String(capId);
+              return (
+                <li key={x.participant_id}>
+                  <a href={`#/leaders/capstones/${encodeURIComponent(x.participant_id)}`} className={`cps-ws-row${on ? ' on' : ''}`} data-ws-row={x.participant_id} aria-current={on ? 'page' : undefined}
+                    onClick={(e) => { e.preventDefault(); pick(x.participant_id); }}>
+                    <b>{x.initiative || <Untitled name={x.full_name} />}</b>
+                    <small className="la-muted">{[x.full_name, x.organization].filter(Boolean).join(' · ')}</small>
+                    <CapChip status={x.status} />
+                  </a>
+                </li>
+              );
+            })}</ol>
+          </>)}
+        </div>
+        <small className="la-muted cps-ws-keys">{CAP_WS_AR.keys}</small>
+      </nav>
+      <section className="cps-ws-main" aria-label={CAP_WS_AR.initiative} data-testid="ws-main">
+        <WsCtx.Provider value={wsCtx}>{detailEl}</WsCtx.Provider>
+      </section>
+      <aside className="cps-ws-reader" aria-label={CAP_WS_AR.reader} data-testid="ws-reader">
+        <div ref={setHost} className="cps-ws-host" />
+        <p className="la-muted cps-ws-empty">{CAP_WS_AR.pickChapter}</p>
+      </aside>
+    </div>
+  ) : detailEl;
+  if (capId && !list?.success) return <>{wsEl}{null}</>;
   // مفتاح ترتيب العمود: مفاتيح الخادم في القائمة على الخادم، ومفتاح العمود في القائمة القديمة. للرؤوس وقائمة الهاتف معًا
   const sortKey = (c) => (server ? (c.ssort || (c.key === 'ready' && list.ready_enabled ? 'ready' : null)) : (c.sort && c.key) || null);
   // فتح صف: سياق القائمة (الفلاتر) في الرابط. القائمة القديمة في المتصفح (رد بلا عدادات) تحفظ صفوفها الظاهرة طابورًا بسياقها
@@ -1778,7 +1864,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
     listPos.current = { y: window.scrollY || 0, row: pid };
     onOpen(pid, qs);
   };
-  return (<>{detailEl}
+  return (<>{wsEl}
     <CapWriteCtx.Provider value={!!canWrite}><section className="la-card" hidden={!!capId}>
       <h3>وثائق المبادرات</h3>
       <p className="la-muted">{TERMS.card} لاختيار المبادرة ويعتمدها {TERMS.advisor}، و{TERMS.capstone} لبنائها: فصول يقرؤها {TERMS.advisor} ويكتب ملاحظاته عليها. هنا قرار الوثيقة كاملة: إعادة للتحسين مرة، أو قبول بالمعيار فتُعتمد.</p>
