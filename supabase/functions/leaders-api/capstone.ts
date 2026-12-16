@@ -21,7 +21,7 @@ import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
   APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, cardWaitLineAr, cardPendingNote, CARD_PENDING_MAIL_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, READY_MIN, returnKind,
-  capstoneSubmitted, capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, AUTHENTICITY_AR, rubricFor, DOC_SCALE_ID, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, sponsorState, sponsorWarnings, SLA_MAX_DAYS } from './capstone.js';
+  capstoneSubmitted, capstoneListRows, capstoneState, chapterLevel, levelsView, levelCriteria, GENERAL_DIM, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, AUTHENTICITY_AR, effectiveRubric, DOC_SCALE_ID, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, sponsorState, sponsorWarnings, SLA_MAX_DAYS } from './capstone.js';
 import { CLEAN_FORMATS, docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
 import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_TERMS_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
@@ -39,6 +39,7 @@ import { cardWaitingFor, inReadyBand, READY_BANDS, SLA_PARTY, waitedDays, waitin
 import { APPEAL_REASON_MIN, docScoreLineAr, holdBeforeApproval, holdReason, passFormulaOf, reviewRights } from './pass.js';
 import { employerOf } from './countries.js';
 import { docTicket, pdfTicket } from './pdf-ticket.ts';
+import { RUBRIC_LOCK_KINDS, RUBRIC_LOCK_SKIP } from './pass-settings.js';
 import type { Admin } from './admin.ts';
 import { trackingFor, trackingOf } from './tracking.ts';
 import { get as finalGet } from './final.ts';
@@ -118,6 +119,9 @@ async function build(p: any) {
   // نهاية برنامج المشارك للفصلين الختاميين (closingState): نهاية دفعته، وإلا انتهاء مبادرته من بطاقتها
   const end = await programEndOf(p, since, charterAnswers);
   const docStatus = (cap as any).data?.status || null;
+  // الإعداد النافذ قبل الفصول: معيار الفصل (chapterLevel) من المعيار النافذ للدفعة (effectiveRubric)، لا من الأصل
+  const cfgP = capstoneSettingsOf(p);
+  const rubricDef = (await cfgP)?.rubric ?? null;
   const sections = mine.map((m: any) => {
     const sub = by[m.id];
     const fields = modelFields(m, content, scope, priority, sub?.answers || null, since);
@@ -131,9 +135,9 @@ async function build(p: any) {
     const state = closing.deferred ? { ...base, counted: false, deferred: true, opens_at: closing.opens_at, deferred_ar: closingAr(closing), lock_ar: closingLock(m.key, lv, end, Date.now(), docStatus) }
       : closingExcluded(m.key, lv) ? { ...base, counted: false, later: true } : base;
     // موقع الفصل من مستوى الوثيقة للمستشار والمراجع (المرحلة 4): مما حُسب هنا نفسه، لا قاعدة ثانية
-    return { model: m, fields, answers, sub, state, closing: isClosingChapter(m.key, lv), chapter: chapterLevel(m, fields, state, content, levels) };
+    return { model: m, fields, answers, sub, state, closing: isClosingChapter(m.key, lv), chapter: chapterLevel(m, fields, state, content, levels, rubricDef) };
   });
-  const [own, cfg] = await Promise.all([ownEmailsOf(p, false), capstoneSettingsOf(p)]);
+  const [own, cfg] = await Promise.all([ownEmailsOf(p, false), cfgP]);
   const checks = capstoneChecks({
     // content: الفحص المانع تنبيه لمن مستواه تأسيسي في إطار فصله (blockingFor). blocking: فحوص البرنامج المانعة (م5)
     scope, ownEmails: own, content, blocking: cfg.blocking,
@@ -141,7 +145,9 @@ async function build(p: any) {
     answers: Object.fromEntries(sections.map((s: any) => [s.model.key, s.answers])),
   });
   const ready = readiness(sections.map((s: any) => s.state), checks);
-  return { levels, content, scope, priority, weighted, project: trackProject(all, levels, scope, priority, kept), track: (track as any).data || null, capstone: (cap as any).data || null, sections, checks, readiness: ready, initiative, charter: charterAnswers, charterSub: charter ? by[charter.id] || null : null, own, cfg };
+  return { levels, content, scope, priority, weighted, project: trackProject(all, levels, scope, priority, kept), track: (track as any).data || null, capstone: (cap as any).data || null, sections, checks, readiness: ready, initiative, charter: charterAnswers, charterSub: charter ? by[charter.id] || null : null, own, cfg,
+    // معايير بلا إطار (تحت «عام») من مصدر معيار الفصول نفسه، فيقرؤها الملحق (levelsView) معه
+    general_criteria: levelCriteria(GENERAL_DIM, levels, rubricDef) };
 }
 
 const sectionView = (s: any) => ({
@@ -293,12 +299,12 @@ export async function get(p: any) {
     qr_state: qrStateFor(c),
     can_submit: gate.ok, blocker: gate.ok ? null : gate.reason,
     // المعيار معلن من اليوم الأول (المرحلة هـ): معيار البرنامج أو الدفعة كما يقيّم به المراجع، بمستوياته السلوكية الأربعة
-    rubric: rubricFor(d.levels, d.cfg.rubric).map((r) => ({ key: r.key, title: r.title, dimension: r.dimension, level: r.level, anchors: r.anchors })),
+    rubric: effectiveRubric(d.cfg.rubric, d.levels).map((r) => ({ key: r.key, title: r.title, dimension: r.dimension, level: r.level, anchors: r.anchors })),
     rubric_levels: RUBRIC_LEVEL_NAMES_AR,
     // التقييم الذاتي الاختياري (المرحلة 5): الإعداد، وتقديره المحفوظ مع آخر تقديم، والفارق بعد الاعتماد حين تظهر الدرجات
     self_assessment: d.cfg.self_assessment === true,
     self: selfOf(c),
-    self_gap: status === 'approved' && c?.scores ? selfGapView(selfOf(c)?.scores, c.scores, rubricFor(d.levels, d.cfg.rubric)) : null,
+    self_gap: status === 'approved' && c?.scores ? selfGapView(selfOf(c)?.scores, c.scores, effectiveRubric(d.cfg.rubric, d.levels)) : null,
     pass: passView(c, d.cfg, formula, false, frozen),
     // المبادرات المحلولة كما يضبطها المالك (examplesFor): أي القطاعات تُعرض، والوثيقة الكاملة أم لا
     examples,
@@ -427,7 +433,7 @@ async function standardOf(p: any, rubricDef: any = undefined): Promise<Standard>
   const key = trackKey(levels);
   const { data: t } = key ? await db.from('tracks').select('priority_dimension').eq('key', key).maybeSingle() : { data: null };
   const priority = await participantPriority(p.id, levels, (t as any)?.priority_dimension || null);
-  return { rubric: rubricFor(levels, def), weighted: rubricPriority(levels, priority) };
+  return { rubric: effectiveRubric(def, levels), weighted: rubricPriority(levels, priority) };
 }
 // المعيار المطبَّق للمشارك اليوم: للرأي الآلي (capstone-ai.ts) بالمصدر نفسه الذي يُحفظ به قرار الخبير
 export const assessmentStandardOf = (p: any) => standardOf(p);
@@ -1222,8 +1228,19 @@ async function docOf(p: any, audience: 'participant' | 'admin' | 'sponsor' | 'or
     checks: d.checks,
     review: showReview && c?.scores ? { score: c.score, scores: c.scores, notes: c.notes || {}, note: c.review_note || null, priority: d.weighted } : null,
     sponsor: sponsorView(c),
-    rubric: RUBRIC.map((r) => ({ key: r.key, title: r.title, dimension: r.dimension })),
+    // ما قُيِّم يُقرأ بمعياره المحفوظ في آخر تقييم رسمي (capstone_assessments.rubric)، فلا تُعرض درجات قديمة بعناوين معيار تغيّر بعدها.
+    // بلا تقييم: المعيار النافذ للدفعة (effectiveRubric)
+    rubric: ((c?.scores ? await assessedRubricOf(p.id) : null) || effectiveRubric(d.cfg?.rubric ?? null)).map((r: any) => ({ key: r.key, title: r.title, dimension: r.dimension })),
   };
+}
+// المعيار المحفوظ في آخر تقييم رسمي (قرار خبير أو رأي ثانٍ أو تظلم أو لجنة) أو null. تعذّر القراءة يعيد null فيُقرأ النافذ
+export async function assessedRubricOf(participantId: string): Promise<any[] | null> {
+  try {
+    const { data, error } = await db.from('capstone_assessments').select('rubric').eq('participant_id', participantId).in('kind', RUBRIC_LOCK_KINDS as unknown as string[])
+      .not('decision', 'in', `(${RUBRIC_LOCK_SKIP.join(',')})`).order('created_at', { ascending: false }).limit(1);
+    const r = !error && Array.isArray(data) ? (data[0] as any)?.rubric : null;
+    return Array.isArray(r) && r.length ? r : null;
+  } catch { return null; }
 }
 
 // سجل قرارات البوابات (المرحلة الخامسة): يُقرأ من سجل التدقيق لحظة العرض، فلا نسخة ثانية ولا لقطة تتجمد قبل مراجعات الأثر.
@@ -1906,7 +1923,7 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     qr_state: { ...qrStateFor(c), choice: adminChoice(c?.doc_options), admin: (c?.doc_options as any)?.admin || null },
     // التقييم الختامي بإعداد البرنامج (finalScoreView، قرار المالك 3): يُحجب قبل التقديم إن أطفأه البرنامج، و«جزئي» بما لم يُقس
     ...(await (async () => { const raw = await leaderScore(p); const leader = finalScoreView(raw, c, state.cfg); return { leader, final_hidden: !!raw && !leader }; })()),
-    rubric: rubricFor(state.levels, state.cfg?.rubric), rubric_levels: RUBRIC_LEVEL_NAMES_AR, ready_min: state.cfg?.ready_min ?? READY_MIN,
+    rubric: effectiveRubric(state.cfg?.rubric, state.levels), rubric_levels: RUBRIC_LEVEL_NAMES_AR, ready_min: state.cfg?.ready_min ?? READY_MIN,
     // مسار المبادرة بمن وبأي صفة ومتى وكيف اعتُمدت (المرحلة 2.5)، والإعادة المتاحة
     path,
     returns_left: returnsLeft(c, state.cfg || { max_revisions: MAX_REVISIONS }),
@@ -2432,7 +2449,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   let rubric;
   try { rubric = cleanRubric(b.scores, b.notes, rubricDef); } catch (e) { throw new Fail((e as Error).message); }
   // الرأي الآلي (المرحلة الثالثة): ما اختلف فيه الخبير عنه بمستويين أو أكثر يلزمه سطر سبب، قبل أي كتابة. بلا رأي: null والقبول كما كان
-  const aiReviewed = await (await import('./capstone-ai.ts')).aiReviewForAccept(p, rubric.scores as Record<string, number>, b.ai_reasons, rubricFor((await levelsOf(p.id)).levels, rubricDef), b.ai_first);
+  const aiReviewed = await (await import('./capstone-ai.ts')).aiReviewForAccept(p, rubric.scores as Record<string, number>, b.ai_reasons, effectiveRubric(rubricDef, (await levelsOf(p.id)).levels), b.ai_first);
   // ما يمنع إتمام القبول يُفحص قبل أي كتابة. كان بريد الراعي يُفحص بعد حفظ القبول والدرجة، فتبقى الشاشة
   // على «بانتظار مراجعتك» والوثيقة مقبولة، ولا تصح «الإعادة للتحسين» التي تنصح بها الرسالة (التدقيق 2026-11-11)
   let waive = endorse ? String(b.waive_sponsor || '').trim().slice(0, 500) : '';
@@ -2472,7 +2489,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   await audit(actor, a.email, 'capstone.accept', 'capstones', p.id, null, { score, min_level: plan.min_level, as: by, method: 'single', role: by, standard: { levels, weighted: rubricPriority(levels, priority) } });
   // سجل التقييمات قبل الاعتماد: الصف يُربط بنسخة الإرسال التي قُيّمت، لا بنسخة الاعتماد التي تليه
   await recordAssessment(p, { kind: 'expert', decision: 'accept', scores: rubric.scores, notes: rubric.notes, note, score, by: a.email, as: by,
-    standard: { rubric: rubricFor(levels, rubricDef), weighted: rubricPriority(levels, priority) }, aiReview: aiReviewed });
+    standard: { rubric: effectiveRubric(rubricDef, levels), weighted: rubricPriority(levels, priority) }, aiReview: aiReviewed });
   // البطاقة المسلَّمة التي لم تُراجَع تُحسم بقبول وثيقتها (settleCardWithDocument)؛ تعذّره يُسجَّل ولا يرد القبول
   await settleCardWithDocument(p.id, a.email, actor, by, now).catch((e) => console.error('card settle:', (e as Error)?.message || e));
   if (!endorse) {
@@ -3013,7 +3030,7 @@ async function releaseIfClear(p: any, cfg: any, by: string) {
 export async function reviewRubricFor(participantId: string) {
   const p = await participantRow(participantId);
   const [{ levels }, cfg] = await Promise.all([levelsOf(p.id), capstoneSettingsOf(p)]);
-  return rubricFor(levels, cfg.rubric).map((r: any) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: r.anchors }));
+  return effectiveRubric(cfg.rubric, levels).map((r: any) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: r.anchors }));
 }
 /** التقدير الذاتي للمراجع الفعلي والوثيقة بانتظار قراره (المرحلة 5): مستوياته وحدها، ولا يدخل الدرجة. تعذّر القراءة: null */
 export async function selfAssessmentFor(participantId: string) {
