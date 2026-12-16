@@ -1709,7 +1709,16 @@ export async function reviewSubmission(a: Admin, b: Body) {
     const { data: cur } = await db.from('model_submissions').select('learning_models(key)').eq('id', String(b.id)).maybeSingle();
     if (isGateModel((cur as any)?.learning_models?.key)) throw new Fail(CARD_RETURN_REASON_AR);
   }
-  return reviewSubmissionBy(a.email, 'admin', b);
+  const r: any = await reviewSubmissionBy(a.email, 'admin', b);
+  return withChapterSlice(r, b, String(b.id), a.email);
+}
+
+// المرحلة د من تصور صفحة المبادرة: بطلب الواجهة (slice) يُرفق بالرد الناجح لقراءة فصل أو ملاحظته شريحةُ الفصل وحده، فلا تُعاد
+// الصفحة كلها. إضافة لا تغيّر رد من لا يطلبها، وتعذّرها لا يرد الإجراء المحفوظ: تعود الواجهة لإعادة الجلب الكاملة
+export async function withChapterSlice(r: any, b: Body, subId: string, email: string) {
+  if (!r?.success || b.slice !== true || !subId) return r;
+  const slice = await import('./capstone.ts').then((X) => X.adminChapterSlice(subId, { email })).catch((e) => { console.error('chapter slice:', (e as Error)?.message || e); return null; });
+  return slice ? { ...r, slice } : r;
 }
 
 // التقييم نفسه للإدارة وللمستشار الأساسي من بوابته؛ المقيّم يُسجَّل باسمه (reviewed_by)

@@ -88,7 +88,9 @@ describe('ملاحظات التحسين من مصدر واحد: الصفحة و�
     expect(mapCount(map, 'options-analysis')).toBe(0);
     expect(expertKeys(xp, 'options-analysis')).toEqual([]);
     const api = read('supabase/functions/leaders-api/capstone.ts');
-    expect(api.match(/\.\.\.outsideOf\((openReq|adminReq), x\.key\)/g)).toHaveLength(2);
+    // الثالثة شريحة الفصل بعد إجراء عليه (adminChapterSlice، المرحلة د) بالقاعدة نفسها
+    expect(api.match(/\.\.\.outsideOf\((openReq|adminReq), x\.key\)/g)).toHaveLength(3);
+    expect(api).toMatch(/c\?\.status === 'returned' \? openChangeRequestOf\(p\.id\) : Promise\.resolve\(null\),\n    c\?\.status === 'approved' \? coreUpdateFor/);
     expect(api).toMatch(/const adminReqP = later\(c\?\.status === 'returned' \? openChangeRequestOf\(p\.id\) : Promise\.resolve\(null\)\);/);
     expect(api).toMatch(/adminReqP\.then\(\(adminReq\) => withNoteBy\(/);
   });

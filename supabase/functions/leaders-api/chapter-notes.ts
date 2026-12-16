@@ -108,13 +108,13 @@ export async function setState(actor: 'admin' | 'expert', email: string, b: Body
   if (root.parent_id) throw new Fail(CHAPTER_THREAD_AR.notFound, 404, 'not_found');
   await guard(String(root.submission_id));
   const resolve = b.state === 'resolved';
-  if ((root.status === 'resolved') === resolve) return { success: true, status: root.status };
+  if ((root.status === 'resolved') === resolve) return { success: true, status: root.status, submission_id: root.submission_id };
   const patch = resolve ? { status: 'resolved', resolved_at: new Date().toISOString(), resolved_by: email } : { status: 'open', resolved_at: null, resolved_by: null };
   const { error } = await db.from(T).update(patch).eq('id', root.id).is('parent_id', null);
   if (error) throw new Fail('تعذّر حفظ حالة الملاحظة الآن، حاول بعد قليل', 503, 'busy');
   await audit(actor, email, resolve ? 'chapter_note.resolve' : 'chapter_note.reopen', 'chapter_notes', root.id, { status: root.status }, { status: patch.status, submission_id: root.submission_id });
   if (resolve) await resolveNotes(chapterReplyRef(String(root.submission_id)));
-  return { success: true, status: patch.status };
+  return { success: true, status: patch.status, submission_id: root.submission_id };
 }
 
 /** حارس الإدارة: الملاحظة على فصل من الوثيقة غير البطاقة، كما يفرض reviewSubmissionBy */
