@@ -1183,8 +1183,10 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   const patchOr = useCallback((merge) => (r) => { const next = merge(dRef.current, r); if (next) partial.apply(next); else load(); }, [partial, load]);
   // عند كل فتح: المحفوظ ظاهر، ويُجدَّد من الخادم في الخلفية ما لم يكن عمره أقل من ثانيتين (جُلب للتو).
   // البذرة الفاشلة (رد خطأ لم يُحفظ) تُعاد محاولتها هنا. seed مقصود خارج الاعتماديات: تُقرأ عند تغير المبادرة وحدها
+  // التنقل في الطابور (السابق والتالي) يعرض المحفوظ الحديث بلا طلب ثانٍ: المجاورة جُلبت مسبقًا، والمساحة لا تُعيد جلبها لأن الوقت مضى
+  const viaNav = useRef(capNavFocus);
   useEffect(() => {
-    if (capDetailCache.age(String(id)) < 2000) return undefined;
+    if (viaNav.current ? capDetailCache.isFresh(String(id)) : capDetailCache.age(String(id)) < 2000) return undefined;
     let on = true;
     const s = applySeq.current;
     fetchCap(id, { force: true }).then((r) => { if (on && s === applySeq.current && (r?.success || !capDetailCache.peek(String(id)))) setDRaw(withId(r, id)); }, () => null);
@@ -1871,7 +1873,8 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       {canWrite && list?.success && <ApprovePending onDone={reload} />}
       {list?.success && list.truncated && <CapTruncated cap={list.cap} total={list.total} />}
       {list?.success && <VocabHelp />}
-      <ExportProgress />
+      {/* القائمة باقية مركّبة خلف مساحة العمل: مؤشرها لا يُعرض والمبادرة مفتوحة، فمؤشر الصفحة واحد (مؤشر المبادرة) */}
+      {!capId && <ExportProgress />}
       {list?.success && <FilterBar scope="capstones" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={server ? [] : presets} counts={counts} collapseZero
         shown={server ? list.total : rows.length} total={server ? counts.all : all.length} noun="وثيقة" placeholder="ابحث بالمبادرة أو القائد أو الجهة"
         actions={<><ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} contact={canWrite} all={server ? rows : all} filtered={rows} noun="وثيقة" allLabel={server ? 'هذه الصفحة' : undefined}
