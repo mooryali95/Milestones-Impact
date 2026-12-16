@@ -32,8 +32,9 @@ export const changesPending = (action, body = {}) => CHANGES_PENDING.has(action)
 
 // اسم الإجراء والتوكن آخر الجسم، فلا يكتب فوقهما حقل بالاسم نفسه في body (تدقيق الجاهزية، admin-core-1:
 // كان فعل المرحلة action يحل محل admin.stage-override فيرد الخادم «إجراء غير معروف»)
-export async function L(action, body = {}) {
-  const d = await post('leaders-api', { ...body, action, token: session.load()?.token }, 'تعذّر الاتصال بالخادم');
+// opts.signal: إلغاء قراءة لم تعد مطلوبة (AbortController في الشاشة)
+export async function L(action, body = {}, opts = {}) {
+  const d = await post('leaders-api', { ...body, action, token: session.load()?.token }, 'تعذّر الاتصال بالخادم', opts.signal ? { signal: opts.signal } : {});
   if (!d.success && d.code === 'session') { session.clear(); onExpired(); }
   if (d.success && changesPending(action, body) && typeof window !== 'undefined') window.dispatchEvent(new Event('mi:pending'));
   return d;

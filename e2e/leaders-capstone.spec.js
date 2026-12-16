@@ -548,8 +548,11 @@ test('المبادرات: الافتراض الفارغ ينتقل إلى أول
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.evaluate(() => { location.hash = '#/leaders/capstones'; });
   const table = page.locator('.cps-table');
+  // توحيد الفلاتر (الخطوة 5): الافتراضي «قيد المراجعة» يبقى ولو كان فارغًا، فلا تبديل آلي، والمدير يختار «مسودة»
+  await expect(page.locator('.flt-preset.on')).toContainText('قيد المراجعة');
+  await expect(page.locator('.flt-auto')).toHaveText('');
+  await page.locator('.flt-preset', { hasText: 'مسودة' }).click();
   await expect(table.locator('tbody tr')).toHaveCount(2);
-  await expect(page.locator('.flt-auto')).toContainText('«مسودة»');
   // الطلب يحمل الصفحة والمرحلة (القائمة على الخادم، المرحلة 1أ): الافتراضي «بانتظار مراجعتك» في الصفحة الأولى
   expect(bodies.find((b) => b.action === 'admin.capstones')).toMatchObject({ stage: 'submitted', page: 1, per: 50 });
   // الأعمدة الخمسة غير المطوية، وعمود «الوثيقة» بزري العرض والتحميل (قرار المالك 2026-12-02)

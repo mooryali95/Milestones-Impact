@@ -207,7 +207,8 @@ export async function postAction(fn, payload, extra = {}) {
     const headers = { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
     if (leaders && buildState.accepted) { headers['x-client-build'] = clientBuild(); sentBuild = true; }
     // keepalive: طلب يكمل ولو أُغلقت الصفحة (حفظ ما لم يُحفظ عند المغادرة). للمتصفح سقف لجسمه، فما تجاوزه يُرسل عاديًا
-    return { method: 'POST', headers, body, ...(alive && { keepalive: true }) };
+    // signal: المستدعي يلغي طلب قراءة لم يعد يريده (فلاتر تغيرت)، فلا يكمله المتصفح ولا يُكتب رده
+    return { method: 'POST', headers, body, ...(alive && { keepalive: true }), ...(extra.signal && { signal: extra.signal }) };
   };
   try {
     // خطأ شبكة في محاولة حملت الترويسة: الإعادة التالية بلا ترويسة
@@ -221,6 +222,8 @@ export async function postAction(fn, payload, extra = {}) {
     if (key) { if (r.status >= 500 || (r.status === 409 && r.headers?.get?.('x-idem') === 'pending')) unsure.set(fp, { key, at: Date.now() }); else unsure.delete(fp); }
     return { r };
   } catch (e) {
+    // إلغاء المستدعي (فلاتر تغيرت) ليس عطل شبكة ولا رفضًا للترويسة: لا يمس حالة الترويسة ولا المفاتيح المعلقة
+    if (extra.signal?.aborted) { const err = e instanceof Error ? e : new Error(String(e)); err.aborted = true; throw err; }
     if (key) unsure.set(fp, { key, at: Date.now() });
     // الترويسة قد تكون سبب الرفض (خادم أقدم لا يأذن بها): لا تُرسل بعدها حتى يعلنها رد جديد
     if (sentBuild && !e?.timeout) buildState.accepted = false;

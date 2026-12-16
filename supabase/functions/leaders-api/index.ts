@@ -51,6 +51,9 @@ import * as X from './capstone.ts';
 import * as CRO from './card-reopen.ts';
 import * as CBK from './capstone-bulk.ts';
 import * as IL from './initiative-list.ts';
+import { invalidateListCache } from './list-cache.ts';
+// أفعال القائمة والتنزيل: قراءة لا تفرغ الذاكرة (التنزيل يكتب سطر تدقيقه وحده)
+const LIST_READS = new Set(['admin.capstones', 'admin.capstones-export', 'xp.capstones', 'xp.capstones-export', 'admin.docs-bundle']);
 import * as T from './tracking.ts';
 import * as LA from './agreement-confirm.ts';
 import * as SH from './share.ts';
@@ -113,6 +116,7 @@ import * as PP from './public-profile.ts';
 import { cleanBuild } from '../_shared/client-events.js';
 import { clientLevelOf, needsUpdate } from '../_shared/client-compat.js';
 import { contactForRole } from '../_shared/contact-mask.js';
+import { isReadAction } from '../_shared/action-kinds.js';
 
 type Body = Record<string, any>;
 
@@ -1217,6 +1221,8 @@ async function handle(req: Request): Promise<Response> {
 
     // ذاكرة صندوق الخبير (file.ts): كل فعل غير قراءة يفرغها، فلا يبقى رقم قديم بعد كتابة من أي دور
     if (!isQueueRead(action)) FL.invalidateQueue();
+    // ذاكرة مجموعة المبادرات (list-cache.ts): كل فعل غير قراءة يفرغها، فلا تُعرض قائمة قديمة بعد كتابة على هذه النسخة
+    if (!isReadAction('leaders-api', action) && !LIST_READS.has(action)) invalidateListCache();
     if (open[action]) return reply(req, await open[action](b, ctx));
     if (participant[action]) {
       const { participant: p, sessionId } = await P.participantFromToken(b.token);

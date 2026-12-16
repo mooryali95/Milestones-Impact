@@ -4,6 +4,8 @@ import './_test_env.ts';
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
 import { installFake } from './_fake_db.ts';
 const IL = await import('./initiative-list.ts');
+// تعديل الجداول مباشرة في الاختبار ليس كتابة تمر بالخادم: تُفرغ ذاكرة المجموعة صراحة كما تفرغها الكتابة (list-cache.ts)
+const { invalidateListCache } = await import('./list-cache.ts');
 const { myParticipantIds } = await import('./advisor.ts');
 const { CHARTER_KEY } = await import('./capstone.js');
 const { INITIATIVE_STAGE_KEYS } = await import('./capstone-stage.js');
@@ -187,6 +189,7 @@ Deno.test('4 التجميع: عدّ المجموعات يساوي المجموع
 Deno.test('4 مهل الانتظار: المقدَّمة للمراجع والمعادة للمشارك، والمهلة من البرنامج، وعلم «تجاوز المهلة»', async () => {
   const { tables } = world(70);
   tables.programs = [{ id: 'prog-default', is_default: true, capstone_settings: {} }];
+  invalidateListCache();
   const r: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100 });
   for (const x of r.rows as Row[]) {
     if (x.initiative_stage === 'submitted') assertEquals([x.waiting.party, x.waiting.limit, x.waiting.over], ['reviewer', 7, x.waited_days > 7]);
@@ -198,6 +201,7 @@ Deno.test('4 مهل الانتظار: المقدَّمة للمراجع والم
   assertEquals(r.counts.flags.over_sla, over);
   // برنامج بمهلة مراجع 30 يومًا: لا تجاوز للمقدَّمة
   tables.programs[0].capstone_settings = { sla_reviewer_days: 30, sla_participant_days: 1 };
+  invalidateListCache();
   const t: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100 });
   assertEquals(t.rows.filter((x: Row) => x.initiative_stage === 'submitted' && x.waiting.over).length, 0);
   assert(t.rows.some((x: Row) => x.initiative_stage === 'returned' && x.waiting.limit === 1));
@@ -223,6 +227,7 @@ Deno.test('حالة البطاقة لكل صف له بطاقة (تصور الب�
   const before: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100 });
   // كل البطاقات معتمدة: «البطاقة» و«الفصول» في العرض الجاهز، وما قُدّم خارجه
   for (const s of tables.model_submissions) s.status = 'reviewed';
+  invalidateListCache();
   const r: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100 });
   assertEquals(r.counts.stages, before.counts.stages);
   assertEquals(r.counts.cards.approved, r.counts.stages.card);
@@ -240,4 +245,40 @@ Deno.test('حالة البطاقة لكل صف له بطاقة (تصور الب�
   assertEquals(picked.counts.cards, r.counts.cards);
   const none: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100, stage: 'card', card: 'waiting' });
   assertEquals(none.total, 0);
+});
+
+Deno.test('توحيد الفلاتر 2: عدّ الأعلام على الصفحة كلها لا بالمرحلة المختارة، والمراحل بالعلم المختار', async () => {
+  const { tables } = world(70);
+  for (const s of tables.model_submissions) s.status = 'reviewed';
+  invalidateListCache();
+  const all: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 10 });
+  const ch: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 10, stage: 'chapters' });
+  // «بطاقة معتمدة ولم تُقدَّم الوثيقة» تعدّ البطاقة والفصول معًا ولو اختيرت «الفصول»
+  assertEquals(ch.counts.flags, all.counts.flags);
+  assertEquals(ch.counts.flags.card_ready, all.counts.stages.card + all.counts.stages.chapters);
+  // الجهة تبقى شرطًا على الأعلام
+  const o: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 10, stage: 'chapters', org: O1 });
+  assert(o.counts.flags.card_ready < all.counts.flags.card_ready);
+});
+
+Deno.test('توحيد الفلاتر 6: rows_only بلا عدادات ولا خيارات، وذاكرة المجموعة تُقرأ وتُفرغ بالكتابة وبطلب fresh', async () => {
+  const { tables } = world(30);
+  const full: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 10, sort: 'name' });
+  assert(full.counts && full.facets);
+  const p2: any = await IL.listInitiatives({ kind: 'admin' }, { page: 2, per: 10, sort: 'name', rows_only: 1 });
+  assertEquals([p2.counts, p2.facets, p2.rows_only, p2.total], [undefined, undefined, true, full.total]);
+  assertEquals(p2.rows.length, 10);
+  // تعديل مباشر بلا كتابة: الذاكرة تعرض المجموعة المحفوظة، وfresh يقرأ من القاعدة
+  const victim = tables.participants.find((p) => !p.is_demo)!;
+  tables.participants.splice(tables.participants.indexOf(victim), 1);
+  const cached: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 10 });
+  assertEquals(cached.total, full.total);
+  const fresh: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 10, fresh: 1 });
+  assertEquals(fresh.total, full.total - 1);
+  // كتابة عبر القاعدة تفرغ الذاكرة
+  tables.participants.push(victim);
+  const { db } = await import('./core.ts');
+  await db.from('app_settings').insert({ key: 'x', value: {} });
+  const after: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 10 });
+  assertEquals(after.total, full.total);
 });

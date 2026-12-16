@@ -10,7 +10,7 @@ const calls = [];
 vi.mock('./leaders.js', async (orig) => ({
   ...(await orig()),
   date: (x) => String(x || ''),
-  L: vi.fn((action, body) => { calls.push([action, body]); return Promise.resolve(typeof reply[action] === 'function' ? reply[action](body) : reply[action] ?? { success: true }); }),
+  L: vi.fn((action, body, opts) => { calls.push([action, body, opts]); return Promise.resolve(typeof reply[action] === 'function' ? reply[action](body) : reply[action] ?? { success: true }); }),
 }));
 const toasts = [];
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: (m) => toasts.push(m), confirm: () => Promise.resolve(true), prompt: () => Promise.resolve('') }) }));
@@ -37,13 +37,16 @@ describe('قائمة المبادرات على الخادم', () => {
     await flush();
     const list = calls.filter(([a]) => a === 'admin.capstones');
     expect(list[0][1]).toMatchObject({ stage: 'submitted', page: 1, per: 50 });
-    const pressed = [...host.querySelectorAll('.flt-preset')].find((b) => b.getAttribute('aria-pressed') === 'true');
+    // المرحلة من «مراحل المبادرات» وحدها (توحيد الفلاتر): لا مراحل في صف العروض السريعة
+    const pressed = host.querySelector('.cps-board-step[aria-pressed="true"]');
     expect(pressed.textContent).toContain('120');
+    expect(host.querySelector('.flt-presets')).toBeNull();
     expect(host.querySelector('[data-testid="pager"]').textContent).toContain('صفحة 1 من 3');
     expect(host.querySelector('td[data-col="waited"]').textContent).toBe('9 أيام');
     await act(async () => [...host.querySelectorAll('[data-testid="pager"] button')].find((b) => b.textContent === 'التالي').click());
     await flush();
-    expect(calls.filter(([a]) => a === 'admin.capstones').at(-1)[1]).toMatchObject({ stage: 'submitted', page: 2 });
+    // صفحة أخرى للفلاتر نفسها: الصفوف وحدها، والعدادات من الرد السابق
+    expect(calls.filter(([a]) => a === 'admin.capstones').at(-1)[1]).toMatchObject({ stage: 'submitted', page: 2, rows_only: 1 });
     expect(host.querySelector('tr[data-row="p2"]')).not.toBeNull();
   });
   it('«تنزيل كل النتائج (n)» يطلب التنزيل من الخادم بالفلاتر نفسها بلا صفحة', async () => {
@@ -93,6 +96,36 @@ describe('قائمة المبادرات على الخادم', () => {
     await flush();
     expect(host.querySelector('tr[data-row="p2"]')).toBeNull();
     expect(host.querySelector('tr[data-row="p1"]')).not.toBeNull();
+  });
+  it('توحيد الفلاتر 3: المرحلة من «مراحل المبادرات» ترفع حالة البطاقة، والرقاقة «البطاقة: …» تلخص المفعّل، والتنبيهات صف منفصل', async () => {
+    window.location.hash = '#/leaders/capstones?view=card&card=returned';
+    reply['admin.capstones'] = page;
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    expect(calls.filter(([a]) => a === 'admin.capstones')[0][1]).toMatchObject({ stage: 'card', card: 'returned' });
+    const chips = [...host.querySelectorAll('.flt-chip')].map((c) => c.textContent);
+    expect(chips).toEqual(expect.arrayContaining(['البطاقة×', 'البطاقة: معادة×']));
+    expect(host.querySelector('[data-testid="cap-flags"]').textContent).toContain('ضمن الفلاتر الحالية');
+    expect(host.querySelector('select[aria-label="حالة البطاقة"]')).toBeNull();
+    await act(async () => host.querySelector('.cps-board-step[data-stage="chapters"]').click());
+    await flush();
+    const last = calls.filter(([a]) => a === 'admin.capstones').at(-1)[1];
+    expect(last).toMatchObject({ stage: 'chapters' });
+    expect(last.card).toBeUndefined();
+  });
+  it('الطلب الجاري يُلغى حين تتغير الفلاتر قبل رده', async () => {
+    let n = 0;
+    reply['admin.capstones'] = (b) => (n++ === 0 ? page(b) : b.page === 2 ? new Promise(() => {}) : page(b));
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    await act(async () => [...host.querySelectorAll('[data-testid="pager"] button')].find((b) => b.textContent === 'التالي').click());
+    await flush();
+    const pending = calls.filter(([a]) => a === 'admin.capstones').at(-1);
+    expect(pending[1]).toMatchObject({ page: 2 });
+    await act(async () => host.querySelector('.cps-board-step[data-stage="approved"]').click());
+    await flush();
+    expect(pending[2].signal.aborted).toBe(true);
+    expect(calls.filter(([a]) => a === 'admin.capstones').at(-1)[1]).toMatchObject({ stage: 'approved', page: 1 });
   });
   it('صفحة بعد الأخيرة في الرابط تنتقل إلى آخر صفحة', async () => {
     window.location.hash = '#/leaders/capstones?page=5';

@@ -54,7 +54,8 @@ export function activeChips(state, fields) {
     const opts = f.type === 'period' ? PERIODS : f.options || [];
     const hit = opts.find(([v]) => String(v) === String(state[f.key]));
     // chip: اسم الحقل بالمفرد في الرقاقة حين يكون label جمعًا للقائمة («كل الجهات» ← «الجهة: …»)
-    return { key: f.key, label: `${f.chip || f.label}: ${hit ? hit[1] : state[f.key]}` };
+    // bare: القيمة تحمل اسم مجالها («البطاقة: معادة»)، فلا يُسبق باسم الحقل
+    return { key: f.key, label: f.bare ? (hit ? hit[1] : state[f.key]) : `${f.chip || f.label}: ${hit ? hit[1] : state[f.key]}` };
   });
 }
 

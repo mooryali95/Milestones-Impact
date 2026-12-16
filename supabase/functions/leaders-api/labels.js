@@ -308,6 +308,23 @@ export const CARD_FILTER_AR = Object.freeze({
   ready: 'بطاقة معتمدة ولم تُقدَّم الوثيقة',
   column: TERMS.card,
 });
+// توحيد فلاتر قائمة المبادرات (اعتمده المالك 2026-12-16): المرحلة من «مراحل المبادرات» وحدها، والأعلام صف تنبيهات منفصل
+// عدّه على الصفحة كلها ضمن الفلاتر الأخرى، وحالة البطاقة من تفصيل «البطاقة» وحده. والحالات الملتبسة باسم مجالها
+export const CAP_FILTERS_AR = Object.freeze({
+  scope: 'ضمن الفلاتر الحالية',
+  warnings: 'تنبيهات',
+  warningsAria: 'تنبيهات المبادرات',
+  stage: 'المرحلة',
+  flag: 'تنبيه',
+  clear: 'امسح الفلاتر',
+  active: 'الفلاتر المفعّلة',
+});
+// مراحل الوثيقة التي يلتبس اسمها بحالة البطاقة («معتمدة»، «معادة» و«مطلوب تحسينها»): تُسبق بـ«الوثيقة:» في الفلاتر
+export const DOC_STAGE_PREFIXED = Object.freeze(['submitted', 'returned', 'accepted', 'approved']);
+/** اسم المرحلة في الفلاتر: «الوثيقة: معتمدة» لمراحل الوثيقة، وما سواها كما هو @param {string} key @param {string} label */
+export const stageFilterAr = (key, label) => (DOC_STAGE_PREFIXED.includes(key) ? `${DOMAIN_AR.doc}: ${label}` : label);
+/** حالة البطاقة في الفلاتر: «البطاقة: معادة» @param {string} key */
+export const cardFilterAr = (key) => (CARD_STATE_AR[key] ? `${DOMAIN_AR.card}: ${CARD_STATE_AR[key]}` : '');
 // ما يراه الخبير من البطاقة (المرحلة 4 من التصور نفسه): سطر «معتمدة في التاريخ من الصفة» في صفحة القرار وملف المشارك
 // (من خطوة البطاقة في capstonePath)، وإشعار في صندوقه بلا بريد حين تعتمدها الإدارة نيابةً عنه
 /** @param {{ date?: string, role?: string|null }} [x] date منسق من الواجهة، وrole صفة من اعتمدها (PATH_ROLE_AR) */

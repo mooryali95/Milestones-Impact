@@ -1,6 +1,7 @@
 // قاعدة في الذاكرة لاختبارات Deno (طابور البريد وتنفيذ الحذف): تصفية eq وneq وis وnot وin وlt وgte وlte وlike وilike وor، وترتيب بأكثر من عمود،
 // وlimit والعدّ، والإدراج والتحديث والحذف، وكل كتابة تُسجَّل. fail: جدول وأعمدة يُرفض بها الطلب (ترحيل لم يُطبَّق)
 import { db } from './core.ts';
+import { invalidateListCache } from './list-cache.ts';
 import { orgCurrentCohort } from './cohort-intake.js';
 
 type Row = Record<string, any>;
@@ -17,12 +18,15 @@ export type FakeOpts = {
 
 export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) {
   const writes: Write[] = [];
+  // قاعدة جديدة: لا تُقرأ مجموعة مبادرات محفوظة من قاعدة سابقة (list-cache.ts)
+  invalidateListCache();
   const from = (table: string) => {
     const filters: ((r: Row) => boolean)[] = [];
     const orders: [string, boolean][] = [];
     let single = false, head = false, limit = Infinity, offset = 0, cols = '*', returning = false;
     let op: { kind: 'select' | 'insert' | 'update' | 'upsert' | 'delete'; value?: any; on?: string; skip?: boolean } = { kind: 'select' };
     const run = () => {
+      if (op.kind !== 'select') invalidateListCache();
       const rows = tables[table] || (tables[table] = []);
       const err = opts.fail?.(table, { kind: op.kind, cols, value: op.value });
       if (err) return { data: null, error: err, count: null };
