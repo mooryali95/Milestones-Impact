@@ -30,6 +30,8 @@ export default defineConfig({
     // 21 ملف اختبار تبني قاعدة PGlite (WASM) كاملة داخل الاختبار، وتهيئتها على عدّاء CI المزدحم تتجاوز مهلة vitest
     // الافتراضية (5 ث) فتفشل بالتناوب ملفات لا علاقة لها بالتغيير. 20 ث مهلة واحدة للجميع بدل مهلة لكل ملف
     testTimeout: 20_000,
+    // ذاكرة قراءة المبادرات (admin-app/src/query-cache.js) تُفرَّغ بعد كل اختبار فلا يتسرب رد محفوظ بين الاختبارات
+    setupFiles: ['admin-app/src/query-cache.setup.js'],
     include: ['src/**/*.test.{js,jsx}', 'leaders-app/src/**/*.test.{js,jsx}', 'admin-app/src/**/*.test.{js,jsx}',
       // اختبارات سكربتات الموقع الثابت home/: خارج home/ لأن المجلد يُنشر كما هو
       'tests/home/**/*.test.js',

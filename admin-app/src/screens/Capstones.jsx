@@ -9,7 +9,7 @@ import { EXAMPLES } from '../../../supabase/content/initiative-guide/v1/examples
 import { copiedFromExamples } from '../../../supabase/functions/leaders-api/example-check.js';
 import { createPortal } from 'react-dom';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { DIM, L, date, dateOnly } from '../leaders.js';
+import { DIM, L as rawL, date, dateOnly } from '../leaders.js';
 import { CHAPTER_STANDING_AR, CHARTER_KEY, docScaleAr, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CARD_FILTER_AR, CARD_STATE_AR, CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, TERMS, decidedByAr, DOC_QR_AR, DOC_TERMS_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN, SUBMISSION_STATUS_STAFF_AR, PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
@@ -33,6 +33,9 @@ import UnifiedExport from '../UnifiedExport.jsx';
 import { DocsBundleButton } from '../DocsBundle.jsx';
 import DecisionPanel from './DecisionPanel.jsx';
 import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
+import { capAwareL, capDetailCache, capListCache, capWritten } from '../query-cache.js';
+// كل كتابة على المبادرات من أي مكوّن تُسقط ذاكرتي القائمة والمبادرة (query-cache.js)
+const L = capAwareL(rawL);
 import InitiativeStepper from '../InitiativeStepper.jsx';
 import BulkBar from '../BulkBar.jsx';
 import PanelBar from './PanelBar.jsx';
@@ -1081,7 +1084,10 @@ export function useCapQueue(id, ctxKey) {
   return { ...st, run };
 }
 
-function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounce = null }) {
+const withId = (r, id) => (!r ? null : r.success ? { ...r, participant_id: id } : r);
+/** المبادرة من الذاكرة الحديثة أو الخادم، بطلب واحد لكل مبادرة في الوقت نفسه */
+export const fetchCap = (id, opts) => capDetailCache.fetch(String(id), () => L('admin.capstone', { participant_id: id }), opts);
+function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounce = null, seed = null }) {
   const { toast } = useUI();
   const queue = useCapQueue(id, ctxKey);
   const go = useCallback((x) => onGo(x), [onGo]);
@@ -1092,10 +1098,25 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
     if (andNext && queue.pos?.next) go(queue.pos.next);
     else queue.run({ force: true, decided: true });
   };
-  const [d, setD] = useState(null);
+  // المحفوظ يُعرض فورًا ثم يُحدَّث في الخلفية (query-cache.js). أي setD بعد قرار أو حفظ كتابة: تُسقط القائمة ونسخة المبادرة المحفوظة
+  const [d, setDRaw] = useState(() => withId(capDetailCache.peek(String(id)) || seed, id));
+  const setD = useCallback((r) => { capWritten(id); if (r?.success) capDetailCache.set(String(id), r); setDRaw(withId(r, id)); }, [id]);
   const [blocked, setBlocked] = useState(null);   // ما ينقص لإصدار الوثيقة المؤسسية: قائمة لا تنبيه طويل
-  const load = useCallback(() => L('admin.capstone', { participant_id: id }).then((r) => setD(r.success ? { ...r, participant_id: id } : r)), [id]);
-  useEffect(() => { load(); }, [load]);
+  // load بعد حفظ أو تعذّر: من الخادم دائمًا بعد إسقاط المحفوظ
+  const load = useCallback(() => { capWritten(id); return fetchCap(id, { force: true }).then((r) => setDRaw(withId(r, id))); }, [id]);
+  // عند كل فتح: المحفوظ ظاهر، ويُجدَّد من الخادم في الخلفية ما لم يكن عمره أقل من ثانيتين (جُلب للتو).
+  // البذرة الفاشلة (رد خطأ لم يُحفظ) تُعاد محاولتها هنا. seed مقصود خارج الاعتماديات: تُقرأ عند تغير المبادرة وحدها
+  useEffect(() => {
+    if (capDetailCache.age(String(id)) < 2000) return undefined;
+    let on = true;
+    fetchCap(id, { force: true }).then((r) => { if (on && (r?.success || !capDetailCache.peek(String(id)))) setDRaw(withId(r, id)); }, () => null);
+    return () => { on = false; };
+  }, [id]);
+  // المبادرتان المجاورتان في الطابور تُجلبان مسبقًا بعد ظهور الحالية، فالسابق والتالي فوريان
+  useEffect(() => {
+    if (!d?.success) return;
+    for (const x of [queue.pos?.next, queue.pos?.prev]) if (x && !capDetailCache.isFresh(String(x))) fetchCap(x).catch(() => null);
+  }, [d?.success, queue.pos?.next, queue.pos?.prev]);
   const headRef = useRef(null);
   // المرحلة 6: الخطوة المفتوحة في مسار المبادرة، مرآتها ?step= في الرابط (مع ?ctx= القائم) فيُشارك الرابط مفتوحًا عليها
   const [step, setStepRaw] = useState(() => new URLSearchParams(readQuery()).get('step') || null);
@@ -1559,17 +1580,28 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   const [f, setRaw, clearF, replaceF, picked] = useFilters(CAP_KEYS, (capId && readCtx(readQuery(), CAP_KEYS)) || {}, { scope: 'capstones', defaults: { view: 'submitted' }, autoView: { presets, counts: list?.success ? counts : {} }, hold: !!capId });
   // أي فلتر غير الصفحة يعيدها إلى الأولى
   const setF = (patch) => setRaw('page' in patch ? patch : { ...patch, page: '' });
-  const [q, setQ] = useState(f.q || '');
-  useEffect(() => { const t = setTimeout(() => setQ(f.q || ''), 300); return () => clearTimeout(t); }, [f.q]);
-  const body = JSON.stringify(capQuery(f, q));
+  // كل تغيير في الفلاتر يُؤخَّر (150 م ث، والبحث 300) فلا يُرسل طلب لكل نقرة أو حرف، ويُرسل الأخير وحده
+  const want = JSON.stringify(capQuery(f, f.q));
+  const [body, setBody] = useState(want);
+  const lastQ = useRef(f.q || '');
+  useEffect(() => {
+    if (want === body) return undefined;
+    const ms = (f.q || '') !== lastQ.current ? 300 : 150;
+    const t = setTimeout(() => { lastQ.current = f.q || ''; setBody(want); }, ms);
+    return () => clearTimeout(t);
+  }, [want]);
   const [busy, setBusy] = useState(false);
-  // آخر طلب وحده يكتب النتيجة: رد متأخر لطلب أقدم (كتابة سريعة أو نقرتان على «التالي») يُهمل
+  // آخر طلب وحده يكتب النتيجة: رد متأخر لطلب أقدم (كتابة سريعة أو نقرتان على «التالي») يُهمل.
+  // المحفوظ لهذه الفلاتر يُعرض فورًا، ويُجدَّد من الخادم في الخلفية إن قدُم (query-cache.js)
   const reqId = useRef(0);
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ force = false } = {}) => {
     const id = ++reqId.current;
+    const hit = force ? null : capListCache.peek(body);
+    if (hit) setList(hit);
+    if (hit && capListCache.isFresh(body)) { setBusy(false); return; }
     setBusy(true);
     try {
-      const r = await L('admin.capstones', JSON.parse(body));
+      const r = await capListCache.fetch(body, () => L('admin.capstones', JSON.parse(body)), { force });
       if (id === reqId.current) setList(r);
     } catch {
       if (id === reqId.current) setList({ success: false, message: 'تعذّر تحميل القائمة، حاول بعد قليل' });
@@ -1577,6 +1609,8 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       if (id === reqId.current) setBusy(false);
     }
   }, [body]);
+  // بعد إجراء جماعي أو اعتماد: المحفوظ قديم، فيُسقط ويُجلب من الخادم
+  const reload = useCallback(() => { capWritten(); return load({ force: true }); }, [load]);
   useEffect(() => { if (!capId) load(); }, [capId, load]);
   // «تنزيل كل النتائج»: الفلاتر نفسها بلا صفحة، من الخادم بسقفه وسطر تدقيقه
   const fetchAll = useCallback(async () => {
@@ -1628,20 +1662,49 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   const selectedRows = sel.all ? [] : sel.ids.map((x) => seenRows.current.get(x)).filter(Boolean);
   const bulkFilters = (() => { const { page, per, ...rest } = JSON.parse(body); return rest; })(); // eslint-disable-line no-unused-vars
   const goCap = useCallback((x) => { capNavFocus = true; onOpen(x, ctxQuery); }, [ctxQuery, onOpen]);
-  if (capId) return <><p className="sr-only" aria-live="polite" role="status">{said}</p><Detail key={capId} id={capId} canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} ctxKey={ctxKey} onGo={goCap} onAnnounce={setSaid} /></>;
+  // السابق والتالي: المبادرة الظاهرة تبقى حتى تصل التالية (شريط تقدم رفيع لا دوّار صفحة كاملة)، والمحفوظة تظهر فورًا
+  const [shownId, setShownId] = useState(capId || null);
+  const seedRef = useRef(null);
+  const waiting = !!(capId && shownId && shownId !== capId && !capDetailCache.peek(String(capId)));
+  const viewId = waiting ? shownId : capId;
+  useEffect(() => {
+    if (!capId) { setShownId(null); seedRef.current = null; return undefined; }
+    if (!waiting) { setShownId(capId); return undefined; }
+    let on = true;
+    // الرد الفاشل لا يُحفظ، فيُسلَّم للصفحة كما هو بدل طلب ثانٍ
+    fetchCap(capId).then((r) => { seedRef.current = { id: capId, r }; }, () => null).finally(() => { if (on) setShownId(capId); });
+    return () => { on = false; };
+  }, [capId, waiting]);
+  // العودة إلى القائمة: القائمة باقية (مخفية) فلا وميض، ويُستعاد موضع التمرير والصف المفتوح
+  const listPos = useRef(null);
+  useLayoutEffect(() => {
+    if (capId || !listPos.current) return;
+    const { y, row } = listPos.current;
+    listPos.current = null;
+    window.scrollTo?.(0, y);
+    document.querySelector(`[data-row="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(row) : row}"]`)?.focus({ preventScroll: true });
+  }, [capId]);
+  const detailEl = capId ? <><p className="sr-only" aria-live="polite" role="status">{said}</p>
+    {waiting && <div className="cps-navbar" role="progressbar" aria-label="جارٍ تحميل المبادرة" data-testid="cap-nav-progress" />}
+    {/* أثناء الانتظار: المبادرة السابقة ظاهرة لكنها خاملة (inert)، ومفاتيح الطابور معطلة (data-qbusy)، فلا يقع قرار على غير ما في الرابط */}
+    <div aria-busy={waiting ? 'true' : undefined} inert={waiting ? '' : undefined} data-qbusy={waiting ? '' : undefined} style={{ display: 'contents' }}>
+      <Detail key={viewId} id={viewId} seed={seedRef.current?.id === viewId ? seedRef.current.r : null} canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} ctxKey={ctxKey} onGo={goCap} onAnnounce={setSaid} />
+    </div></> : null;
+  if (capId && !list?.success) return <>{detailEl}{null}</>;
   // مفتاح ترتيب العمود: مفاتيح الخادم في القائمة على الخادم، ومفتاح العمود في القائمة القديمة. للرؤوس وقائمة الهاتف معًا
   const sortKey = (c) => (server ? (c.ssort || (c.key === 'ready' && list.ready_enabled ? 'ready' : null)) : (c.sort && c.key) || null);
   // فتح صف: سياق القائمة (الفلاتر) في الرابط. القائمة القديمة في المتصفح (رد بلا عدادات) تحفظ صفوفها الظاهرة طابورًا بسياقها
   const openRow = (pid) => {
     const qs = ctxParam(f);
     if (!server) saveQueue(rows.map((x) => x.participant_id), queueLabel(CAP_PRESETS, f.view), { scope: CAP_Q, ctx: new URLSearchParams(qs).get('ctx') });
+    listPos.current = { y: window.scrollY || 0, row: pid };
     onOpen(pid, qs);
   };
-  return (
-    <CapWriteCtx.Provider value={!!canWrite}><section className="la-card">
+  return (<>{detailEl}
+    <CapWriteCtx.Provider value={!!canWrite}><section className="la-card" hidden={!!capId}>
       <h3>وثائق المبادرات</h3>
       <p className="la-muted">{TERMS.card} لاختيار المبادرة ويعتمدها {TERMS.advisor}، و{TERMS.capstone} لبنائها: فصول يقرؤها {TERMS.advisor} ويكتب ملاحظاته عليها. هنا قرار الوثيقة كاملة: إعادة للتحسين مرة، أو قبول بالمعيار فتُعتمد.</p>
-      {canWrite && list?.success && <ApprovePending onDone={load} />}
+      {canWrite && list?.success && <ApprovePending onDone={reload} />}
       {list?.success && list.truncated && <CapTruncated cap={list.cap} total={list.total} />}
       {list?.success && <VocabHelp />}
       <ExportProgress />
@@ -1668,8 +1731,8 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       )}
       {/* «أسند مراجعًا» مخفي حتى يحدد المالك معناه: adminAssign يفتح طلب مستشار ولا يغيّر مراجع المبادرة (advisorOf)، والخادم يقبله */}
       {/* لجنة التحكيم: يظهر وحده حين تُصفّى القائمة بدفعة لجنتها مفعّلة */}
-      {server && f.cohort && <PanelBar cohortId={f.cohort} sel={sel} canWrite={canWrite} onDone={load} />}
-      {picking && <BulkBar actions={['remind', 'approve']} sel={sel} total={total} filters={bulkFilters} reviewers={facets.reviewers || []} canWrite={canWrite} onClear={() => setSel({ all: false, ids: [] })} onDone={() => { setSel({ all: false, ids: [] }); load(); }} />}
+      {server && f.cohort && <PanelBar cohortId={f.cohort} sel={sel} canWrite={canWrite} onDone={reload} />}
+      {picking && <BulkBar actions={['remind', 'approve']} sel={sel} total={total} filters={bulkFilters} reviewers={facets.reviewers || []} canWrite={canWrite} onClear={() => setSel({ all: false, ids: [] })} onDone={() => { setSel({ all: false, ids: [] }); reload(); }} />}
       {!list ? <Spinner /> : !list.success ? <div className="la-err">{list.message}</div> : !rows.length ? <Empty compact {...capEmpty(f, server ? counts.all : all.length)} /> : phoneUi ? (<>
         <label className="cps-cards-sort">ترتيب
           <select value={f.sort || ''} onChange={(e) => setF({ sort: e.target.value })} data-testid="cap-cards-sort">
@@ -1697,7 +1760,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       )}
       {server && <Pager page={list.page || 1} pages={pages} busy={busy} onPage={(n) => setF({ page: String(n) })} />}
       <Rejected />
-    </section></CapWriteCtx.Provider>
+    </section></CapWriteCtx.Provider></>
   );
 }
 

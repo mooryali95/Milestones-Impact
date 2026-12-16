@@ -27,7 +27,8 @@ function page(body) {
   };
 }
 let host, root, phone = false;
-const flush = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { await Promise.resolve(); }); };
+// الفلاتر تُؤخَّر قبل الطلب (150 م ث، والبحث 300): الانتظار يتجاوزها
+const flush = async () => { await act(async () => { await new Promise((r) => setTimeout(r, 320)); }); for (let i = 0; i < 8; i += 1) await act(async () => { await Promise.resolve(); }); };
 async function mount(onOpen = () => {}) {
   await act(async () => root.render(<Capstones canWrite onOpen={onOpen} onPerson={() => {}} />));
   await flush();
