@@ -40,7 +40,8 @@ describe('مواضع الاستدعاء', () => {
     expect(cap).toMatch(/if \(b\.decision === 'return' \|\| request\)/);
     expect(cap).toMatch(/if \(status === 'returned'\) await closeChangeRequest\(p\.id, subVersion, p\.email\)/);
     expect(cap).toMatch(/change_request: openReq \? changeRequestView\(openReq, reqChapters, todayUtc\(\), 'participant'\)/);
-    expect(cap).toMatch(/change_request: await changeRequestPanel\(p\.id/);
+    expect(cap).toMatch(/const crP = later\(changeRequestPanel\(p\.id, c\?\.status \|\| null, state\)\)/);
+    expect(cap).toMatch(/change_request: changeRequest,/);
     expect(read('supabase/functions/leaders-api/file.ts')).toMatch(/changeRequestPanel\(pid/);
     expect(part).toMatch(/if \(outsideRequest\(m, edit\)\) throw new Fail\(CHANGE_REQUEST_AR\.outside, 409, 'chapter_outside'\)/);
     expect(read('supabase/functions/leaders-api/admin.ts')).toMatch(/'capstone_assessments', 'capstone_change_requests', 'capstone_versions'/);

@@ -1267,17 +1267,22 @@ async function recordFor(p: any, audience: 'participant' | 'admin' | 'sponsor' |
 }
 // السجل ومعه البناء الحي إن بُني (غير المعتمدة)، وإلا null: المعتمدة من لقطتها
 async function recordAndBuild(p: any, audience: 'participant' | 'admin' | 'sponsor' | 'org'): Promise<{ doc: any; d: any }> {
-  const { data: c } = await db.from('capstones').select('status, snapshot, approved_at').eq('participant_id', p.id).maybeSingle();
+  // الصف وقرار الرمز معًا (المرحلة ج)، ويُنتظران بالترتيب السابق فيسقط الطلب بالخطأ نفسه
+  const cP = db.from('capstones').select('status, snapshot, approved_at').eq('participant_id', p.id).maybeSingle();
+  const optP = docOptionsOf(p.id); optP.catch(() => {});
+  const { data: c } = await cP;
   // قرار رمز التحقق حيًا لا من اللقطة (المرحلة 33): القرار وحده بلا من قرر ولا سببه، وverify-mark.js يقرؤه بـ effectiveQr
-  const options = docOptionsView(await docOptionsOf(p.id));
+  const options = docOptionsView(await optP);
   if (c?.status === 'approved' && c.snapshot) {
     const doc = { ...c.snapshot, doc_options: options };
     if (audience !== 'admin' && audience !== 'participant') doc.review = null;
     return { doc: { ...doc, decisions: await decisionsFor(p.id, c.approved_at || null) }, d: null };
   }
+  // قرارات الوثيقة غير المعتمدة لا تنتظر البناء
+  const decP = decisionsFor(p.id, null); decP.catch(() => {});
   const built = await docAndBuild(p, audience);
   const d = built.d, doc = { ...built.doc, doc_options: options };
-  return { doc: { ...doc, decisions: await decisionsFor(p.id, null) }, d };
+  return { doc: { ...doc, decisions: await decP }, d };
 }
 
 // الوثيقة المعتمدة تحمل متابعتها، فيطبع التقرير الخطة وما تحقق منها معًا
@@ -1923,39 +1928,74 @@ const outsideOf = (openReq: any, key: string) => (openReq && key !== CHARTER_KEY
 
 export async function adminGet(b: Body, a: Admin | null = null) {
   const p = await participantRow(b.participant_id);
+  // الدرجة الحية لا تحتاج الوثيقة: تبدأ مع بنائها (متسامحة: تعذّرها null كما كان)
+  const rawScoreP = leaderScore(p); rawScoreP.catch(() => {});
   const r = await recordAndBuild(p, 'admin');
   const document = r.doc;
   const state = r.d || await build(p);
   const c = state.capstone;
-  const adminReq = c?.status === 'returned' ? await openChangeRequestOf(p.id) : null;
-  const doc = await withTracking({ ...document, review_levels: levelsView(state, !r.d) }, p.id);
-  const core = c?.status === 'approved' ? await coreUpdateFor(p.id) : null;
+  // القراءات المستقلة تبدأ معًا (تصور صفحة المبادرة، المرحلة ج)، والمعتمد على غيره يُسلسل بـthen. ثم تُنتظر بترتيب الرد السابق
+  // نفسه، فأول قراءة تفشل بذلك الترتيب هي التي تُسقط الطلب كما كانت، ولا رفض معلق بلا معالج (later)
+  const later = <T>(x: Promise<T>) => { x.catch(() => {}); return x; };
+  const adminReqP = later(c?.status === 'returned' ? openChangeRequestOf(p.id) : Promise.resolve(null));
+  const docP = later(withTracking({ ...document, review_levels: levelsView(state, !r.d) }, p.id));
+  const coreP = later(c?.status === 'approved' ? coreUpdateFor(p.id) : Promise.resolve(null));
   // كاتب ملاحظة كل فصل يُجلب بالتوازي مع المسار، لا بعده
-  const notesP = withNoteBy(state.sections, state.sections.map(sectionView).map((x: any) => ({ ...x, ...outsideOf(adminReq, x.key) })), a?.email || null)
-    .then((v) => withThreads(v, state.sections.map((x: any) => x.sub), { viewer: 'staff', me: a?.email || null }));
-  const path = await pathFor(p, c, (state as any).charterSub || null, state.readiness, state.cfg);
+  const notesP = later(adminReqP.then((adminReq) => withNoteBy(state.sections, state.sections.map(sectionView).map((x: any) => ({ ...x, ...outsideOf(adminReq, x.key) })), a?.email || null))
+    .then((v) => withThreads(v, state.sections.map((x: any) => x.sub), { viewer: 'staff', me: a?.email || null })));
+  const pathP = later(pathFor(p, c, (state as any).charterSub || null, state.readiness, state.cfg));
+  const ticketP = later(docP.then((doc) => docTicket(`admin-${a?.id || 'owner'}`, doc)));
+  const approvalP = later(pathP.then((path) => approvalFor(c, path)));
+  // نوع الإعادة المتاحة الآن (returnKind): counted أو sponsor_round، وexhausted تعرض الإعادة الاستثنائية بسبب مكتوب
+  // تعذّر قراءة السجل لا يُفترض معه الاستنفاد: return_kind فارغ ومعه return_kind_unknown، والخادم يحسم عند الإعادة
+  const returnKindP = later((async () => {
+    if (c?.status !== 'submitted') return { return_kind: null };
+    const used = await sponsorRoundUsed(p.id, c).catch(() => null);
+    if (used === null) return { return_kind: null, return_kind_unknown: true };
+    return { return_kind: returnKind({ revisions: c.revisions, sponsor_status: c.sponsor_status, sponsor_round_used: used }, state.cfg || null) };
+  })());
+  // التقييم الختامي بإعداد البرنامج (finalScoreView، قرار المالك 3): يُحجب قبل التقديم إن أطفأه البرنامج، و«جزئي» بما لم يُقس
+  const leaderP = later((async () => { const raw = await rawScoreP; const leader = finalScoreView(raw, c, state.cfg); return { leader, final_hidden: !!raw && !leader }; })());
+  const stageP = later((async () => { const rc = await rightsCtx(p); return stageFor(c, state.cfg, rc.formula, rc.frozen); })());
+  const changesP = later(c?.status === 'submitted' ? changesFor(p.id) : Promise.resolve(null));
+  const annexesP = later(c?.status === 'approved' ? annexesFor(p.id) : Promise.resolve(null));
+  const warningsP = later(sponsorWarningsFor(p, sponsorEmailFrom(state.charter, state.own)));
+  const decisionP = later(coreP.then((core) => decisionStateFor(c, (state as any).charterSub || null, p.id, core)));
+  const crP = later(changeRequestPanel(p.id, c?.status || null, state));
+  const aiP = later(import('./capstone-ai.ts').then((A) => A.aiPanelFor(p.id, c?.status || null)).catch(() => null));
+  const secondP = later(import('./capstone-second.ts').then((S) => S.secondPanelFor(p, c, state.cfg)).catch(() => null));
+  // ترتيب الانتظار هو ترتيب التنفيذ المتتابع السابق
+  await adminReqP;
+  const doc = await docP;
+  const core = await coreP;
+  const path = await pathP;
+  const pdf = await ticketP;
+  const approval = await approvalP;
+  const sections = await notesP;
+  const rk = await returnKindP;
+  const lead = await leaderP;
+  const stage = await stageP;
+  const changes = await changesP;
+  const annexes = await annexesP;
+  const sponsorWarns = await warningsP;
+  const decision = await decisionP;
+  const changeRequest = await crP;
+  const ai = await aiP;
+  const second = await secondP;
   return {
-    success: true, doc, pdf: await docTicket(`admin-${a?.id || 'owner'}`, doc),
+    success: true, doc, pdf,
     // من اعتمدها وبأي صفة ومتى وكيف (المرحلة 5): سطر «اعتمدها … في … · فردي|ضمن دفعة» من عمودي الاعتماد، والسجل احتياطًا
-    approval: await approvalFor(c, path),
+    approval,
     // أساس طلب التحديث (إجابات المعتمدة) لا يُرسل: يكفي الفرق في core_update
     capstone: c ? { ...c, sponsor_token_hash: undefined, snapshot: undefined, pending_update: undefined, sponsor_state: sponsorState(c) } : { status: 'draft' },
     // الحالة والجاهزية بالقاعدة نفسها التي تقرأ بها قائمة الوثائق (capstoneState)
     // الفصل خارج طلب التعديل المفتوح بالقاعدة نفسها التي يُعرض بها للمشارك (outsideOf)، فلا يرى الخبير شارة فحص على فصل لا يكتبه المشارك
-    sections: await notesP, checks: state.checks, readiness: capstoneState(c, state.readiness).readiness ?? 0,
+    sections, checks: state.checks, readiness: capstoneState(c, state.readiness).readiness ?? 0,
     priority: state.weighted, max_revisions: state.cfg?.max_revisions ?? MAX_REVISIONS,
-    // نوع الإعادة المتاحة الآن (returnKind): counted أو sponsor_round، وexhausted تعرض الإعادة الاستثنائية بسبب مكتوب
-    // تعذّر قراءة السجل لا يُفترض معه الاستنفاد: return_kind فارغ ومعه return_kind_unknown، والخادم يحسم عند الإعادة
-    ...(await (async () => {
-      if (c?.status !== 'submitted') return { return_kind: null };
-      const used = await sponsorRoundUsed(p.id, c).catch(() => null);
-      if (used === null) return { return_kind: null, return_kind_unknown: true };
-      return { return_kind: returnKind({ revisions: c.revisions, sponsor_status: c.sponsor_status, sponsor_round_used: used }, state.cfg || null) };
-    })()),
+    ...rk,
     // قرار رمز التحقق (المرحلة 33): اختيار الأدمن الثلاثي ومن قرر ومتى وسببه، وتفضيل القائد والقيمة الفعلية
     qr_state: { ...qrStateFor(c), choice: adminChoice(c?.doc_options), admin: (c?.doc_options as any)?.admin || null },
-    // التقييم الختامي بإعداد البرنامج (finalScoreView، قرار المالك 3): يُحجب قبل التقديم إن أطفأه البرنامج، و«جزئي» بما لم يُقس
-    ...(await (async () => { const raw = await leaderScore(p); const leader = finalScoreView(raw, c, state.cfg); return { leader, final_hidden: !!raw && !leader }; })()),
+    ...lead,
     rubric: effectiveRubric(state.cfg?.rubric, state.levels), rubric_levels: RUBRIC_LEVEL_NAMES_AR, ready_min: state.cfg?.ready_min ?? READY_MIN,
     // مسار المبادرة بمن وبأي صفة ومتى وكيف اعتُمدت (المرحلة 2.5)، والإعادة المتاحة
     path,
@@ -1963,11 +2003,11 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     // إعادة التقديم والتظلم (المرحلة هـ): الحال والمهل، والتظلم المفتوح بسببه ليقرر فيه المدير
     pass: passView(c, state.cfg, null, true),
     // حالة الوثيقة من المصدر الواحد، ومنها ختم التحميل (المرحلة 3)
-    stage: await (async () => { const rc = await rightsCtx(p); return stageFor(c, state.cfg, rc.formula, rc.frozen); })(),
+    stage,
     // ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (المرحلة 2): خارج الوثيقة، فلا تمسه الطباعة
-    changes: c?.status === 'submitted' ? await changesFor(p.id) : null,
+    changes,
     // ملاحق ما بعد الاعتماد (المرحلة 3): خارج الوثيقة، فلا تمسه الطباعة ولا البصمة
-    annexes: c?.status === 'approved' ? await annexesFor(p.id) : null,
+    annexes,
     // طلب تحديث الجوهر المعلق (المرحلة 4): سببه والفرق بين المعتمد والمقترح، خارج الوثيقة فلا يمس الطباعة ولا البصمة
     core_update: core,
     // بلا بريد صحيح للراعي لا يُطلب تأييد: تعرض الشاشة القبول بالاعتماد دون تأييد بدل خطأ بعد الحفظ
@@ -1977,15 +2017,15 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     card_note: cardPendingNote(c?.status, state.sections.find((s: any) => s.model.key === CHARTER_KEY)?.state?.status),
     // المشارك كتب بريده هو راعيًا: لا يُدعى، ويُقال للمستشار سببه. والتنبيه غير المانع للنطاق العام أو الخارج عن الجهة
     sponsor_self: isSelfSponsor(state.charter, state.own),
-    sponsor_warnings: await sponsorWarningsFor(p, sponsorEmailFrom(state.charter, state.own)),
+    sponsor_warnings: sponsorWarns,
     // لوحة القرار (تدقيق نقاط القرار 2026-11-30): المرحلة ومن ينتظر منه الفعل ومنذ متى، وبطاقة المبادرة، ومن قرر من السجل
-    decision_state: await decisionStateFor(c, (state as any).charterSub || null, p.id, core),
+    decision_state: decision,
     // طلب التعديل (المرحلة الثانية): هل هو مفعّل في البرنامج وفصوله، والطلب المفتوح على المعادة
-    change_request: await changeRequestPanel(p.id, c?.status || null, state),
+    change_request: changeRequest,
     // الرأي الآلي المقترح (المرحلة الثالثة) والوثيقة بانتظار القرار، إن فعّله البرنامج: يظهر في كل بعد بعد اختيار المستوى، ولا يراه المشارك
-    ai: await import('./capstone-ai.ts').then((A) => A.aiPanelFor(p.id, c?.status || null)).catch(() => null),
+    ai,
     // الرأي الثاني عند الاستثناء (المرحلة الرابعة): المحفزات والإسناد والمقارنة والقرار النهائي، للإدارة وحدها
-    second: await import('./capstone-second.ts').then((S) => S.secondPanelFor(p, c, state.cfg)).catch(() => null),
+    second,
   };
 }
 

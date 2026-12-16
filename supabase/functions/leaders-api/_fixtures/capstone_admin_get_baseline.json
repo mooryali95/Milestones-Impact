@@ -1,0 +1,2365 @@
+{
+ "draft": {
+  "success": true,
+  "doc": {
+   "meta": {
+    "ref": "MI-CP-00000000",
+    "version": 1,
+    "generated_at": "T",
+    "status": "draft",
+    "status_title": "مسودة",
+    "submitted_at": null,
+    "approved_at": null,
+    "participant": {
+     "name": "قائد",
+     "name_en": null,
+     "job_title": null
+    },
+    "org": null,
+    "cohort": "دفعة",
+    "cohort_brand": null,
+    "track_key": "M2I2L2",
+    "priority": "milestone",
+    "doc_form": {
+     "key": "charter",
+     "name": "ميثاق المبادرة",
+     "en": "Initiative Charter",
+     "pages": [
+      14,
+      19
+     ],
+     "sections": [
+      "decision",
+      "overview",
+      "why",
+      "value",
+      "plan",
+      "governance",
+      "approval"
+     ],
+     "source": "profile",
+     "profile": "milestone-intermediate",
+     "track": "M2I2L2"
+    },
+    "app_url": "https://leaders.sunkvalue.com",
+    "track": null,
+    "profile": "milestone-intermediate",
+    "scope": null,
+    "scope_title": null,
+    "host": null,
+    "context": null,
+    "employer": null,
+    "initiative": null,
+    "sponsor": null,
+    "start": null,
+    "end": null,
+    "readiness": 100
+   },
+   "summary": "",
+   "sections": [
+    {
+     "key": "milestone-register",
+     "title": "المعالم",
+     "icon": "◆",
+     "dimension": "milestone",
+     "optional": false,
+     "fields": [
+      {
+       "key": "x",
+       "label": "س",
+       "type": "text",
+       "columns": null,
+       "value": "نص مُرسل"
+      }
+     ]
+    },
+    {
+     "key": "raid",
+     "title": "المخاطر",
+     "icon": "◆",
+     "dimension": "milestone",
+     "optional": false,
+     "fields": [
+      {
+       "key": "risk",
+       "label": "الخطر",
+       "type": "text",
+       "columns": null,
+       "value": "نص لم يُرسل"
+      }
+     ]
+    }
+   ],
+   "cost": null,
+   "checks": [],
+   "review": null,
+   "sponsor": null,
+   "rubric": [
+    {
+     "key": "strategy",
+     "title": "الاتساق الاستراتيجي",
+     "dimension": "impact"
+    },
+    {
+     "key": "planning",
+     "title": "واقعية التخطيط",
+     "dimension": "milestone"
+    },
+    {
+     "key": "value",
+     "title": "القيمة والدليل",
+     "dimension": "impact"
+    },
+    {
+     "key": "governance",
+     "title": "الحوكمة والملكية",
+     "dimension": "leadership"
+    },
+    {
+     "key": "risk",
+     "title": "المخاطر والتغيير",
+     "dimension": "milestone"
+    },
+    {
+     "key": "leadership",
+     "title": "النضج القيادي",
+     "dimension": "leadership"
+    }
+   ],
+   "doc_options": {},
+   "decisions": [],
+   "review_levels": {
+    "level": "intermediate",
+    "live": false,
+    "frameworks": [
+     {
+      "dimension": "milestone",
+      "level": "intermediate",
+      "criteria": [
+       {
+        "key": "planning",
+        "title": "واقعية التخطيط",
+        "dimension": "milestone",
+        "anchor": "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية",
+        "anchors": [
+         "تجزئة ناقصة وجدول بلا منطق",
+         "تجزئة معقولة وجدول بتواريخ",
+         "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+         "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+        ]
+       },
+       {
+        "key": "risk",
+        "title": "المخاطر والتغيير",
+        "dimension": "milestone",
+        "anchor": "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق",
+        "anchors": [
+         "مخاطر عامة بلا استجابة",
+         "مخاطر بمالكين",
+         "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+         "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+        ]
+       }
+      ]
+     }
+    ],
+    "chapters": [
+     {
+      "key": "milestone-register",
+      "title": "المعالم",
+      "dimension": "milestone",
+      "standing": "required",
+      "kept_fields": 0
+     },
+     {
+      "key": "raid",
+      "title": "المخاطر",
+      "dimension": "milestone",
+      "standing": "required",
+      "kept_fields": 0
+     }
+    ]
+   }
+  },
+  "pdf": null,
+  "approval": null,
+  "capstone": {
+   "participant_id": "00000000-0000-4000-8000-000000982001",
+   "status": "draft",
+   "sponsor_state": null
+  },
+  "sections": [
+   {
+    "id": "00000000-0000-4000-8000-000000982031",
+    "key": "milestone-register",
+    "title": "المعالم",
+    "icon": "◆",
+    "dimension": "milestone",
+    "complete": true,
+    "missing": 0,
+    "minutes": 4,
+    "status": "submitted",
+    "rating": null,
+    "optional": false,
+    "updated_at": "2026-12-14T00:00:00Z",
+    "note": null,
+    "reviewed_at": null,
+    "submitted_at": "2026-12-14T00:00:00Z",
+    "sub_id": "00000000-0000-4000-8000-000000982041",
+    "chapter_note": true,
+    "level": "intermediate",
+    "standing": "required",
+    "kept_fields": 0,
+    "criteria": [
+     {
+      "key": "planning",
+      "title": "واقعية التخطيط",
+      "dimension": "milestone",
+      "anchor": "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية",
+      "anchors": [
+       "تجزئة ناقصة وجدول بلا منطق",
+       "تجزئة معقولة وجدول بتواريخ",
+       "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+       "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+      ]
+     },
+     {
+      "key": "risk",
+      "title": "المخاطر والتغيير",
+      "dimension": "milestone",
+      "anchor": "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق",
+      "anchors": [
+       "مخاطر عامة بلا استجابة",
+       "مخاطر بمالكين",
+       "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+       "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+      ]
+     }
+    ],
+    "thread": [],
+    "threads_ready": true
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000982030",
+    "key": "raid",
+    "title": "المخاطر",
+    "icon": "◆",
+    "dimension": "milestone",
+    "complete": true,
+    "missing": 0,
+    "minutes": 4,
+    "status": "draft",
+    "rating": null,
+    "optional": false,
+    "updated_at": "2026-12-15T00:00:00Z",
+    "note": null,
+    "reviewed_at": null,
+    "submitted_at": null,
+    "sub_id": "00000000-0000-4000-8000-000000982040",
+    "chapter_note": true,
+    "level": "intermediate",
+    "standing": "required",
+    "kept_fields": 0,
+    "criteria": [
+     {
+      "key": "planning",
+      "title": "واقعية التخطيط",
+      "dimension": "milestone",
+      "anchor": "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية",
+      "anchors": [
+       "تجزئة ناقصة وجدول بلا منطق",
+       "تجزئة معقولة وجدول بتواريخ",
+       "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+       "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+      ]
+     },
+     {
+      "key": "risk",
+      "title": "المخاطر والتغيير",
+      "dimension": "milestone",
+      "anchor": "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق",
+      "anchors": [
+       "مخاطر عامة بلا استجابة",
+       "مخاطر بمالكين",
+       "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+       "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+      ]
+     }
+    ],
+    "thread": [],
+    "threads_ready": true
+   }
+  ],
+  "checks": [],
+  "readiness": 100,
+  "priority": null,
+  "max_revisions": 1,
+  "return_kind": null,
+  "qr_state": {
+   "qr": true,
+   "source": "default",
+   "forced": false,
+   "owner": null,
+   "available": false,
+   "reason": "draft",
+   "choice": "follow",
+   "admin": null
+  },
+  "leader": {
+   "score": null,
+   "decision": null,
+   "status": "draft",
+   "frozen": false,
+   "config_version": 1,
+   "coverage": 0,
+   "components": [
+    {
+     "key": "continuous",
+     "label": "التقييم المستمر طوال التأهيل",
+     "weight": 30,
+     "value": null
+    },
+    {
+     "key": "milestones",
+     "label": "إنجاز المعالم في مواعيدها",
+     "weight": 20,
+     "value": null
+    },
+    {
+     "key": "project",
+     "label": "المشروع (وثيقة المبادرة بمعيارها)",
+     "weight": 30,
+     "value": null
+    },
+    {
+     "key": "post",
+     "label": "القياس النهائي",
+     "weight": 20,
+     "value": null
+    }
+   ],
+   "partial": true,
+   "unmeasured": [
+    "التقييم المستمر طوال التأهيل",
+    "إنجاز المعالم في مواعيدها",
+    "المشروع (وثيقة المبادرة بمعيارها)",
+    "القياس النهائي"
+   ],
+   "before_submit": true,
+   "partial_note": "الوثيقة لم تُقدَّم بعد. لم يُقس بعد: التقييم المستمر طوال التأهيل، إنجاز المعالم في مواعيدها، المشروع (وثيقة المبادرة بمعيارها)، القياس النهائي. تغطية الأوزان 0٪"
+  },
+  "final_hidden": false,
+  "rubric": [
+   {
+    "key": "strategy",
+    "dimension": "impact",
+    "title": "الاتساق الاستراتيجي",
+    "anchors": [
+     "المشكلة عامة ولا رابط واضح بهدف أعلى",
+     "مشكلة محددة وربط عام بهدف أعلى",
+     "مشكلة بالأرقام وربط صريح بهدف أعلى وبدائل مقارنة",
+     "مسوغ مقنع لصاحب القرار: أرقام ومصادر، وهدف أعلى بنصه ومصدره، وبدائل بمعايير وتوصية مسببة"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "planning",
+    "dimension": "milestone",
+    "title": "واقعية التخطيط",
+    "anchors": [
+     "تجزئة ناقصة وجدول بلا منطق",
+     "تجزئة معقولة وجدول بتواريخ",
+     "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+     "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "value",
+    "dimension": "impact",
+    "title": "القيمة والدليل",
+    "anchors": [
+     "منافع وصفية بلا مؤشرات",
+     "مؤشرات بلا خط أساس",
+     "مؤشرات بخط أساس ومستهدف ومصدر",
+     "سلسلة نتائج متماسكة وخطة أدلة تميّز المساهمة من الإسناد"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "governance",
+    "dimension": "leadership",
+    "title": "الحوكمة والملكية",
+    "anchors": [
+     "لا يتضح من يقرر",
+     "أدوار مذكورة دون مساءلة",
+     "مصفوفة مسؤوليات ومالك لكل منفعة وإيقاع قرار",
+     "حوكمة متناسبة مع الحجم ومساءلة واحدة لكل قرار، وملاك منافع بعد التسليم"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "risk",
+    "dimension": "milestone",
+    "title": "المخاطر والتغيير",
+    "anchors": [
+     "مخاطر عامة بلا استجابة",
+     "مخاطر بمالكين",
+     "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+     "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "leadership",
+    "dimension": "leadership",
+    "title": "النضج القيادي",
+    "anchors": [
+     "وصف للعمل لا للقائد",
+     "تأمل عام",
+     "تأمل صادق بأمثلة وخطة تطوير مرتبطة",
+     "قصة تحول بدليل: ما تغيّر فيه هو، وما تغيّر بسببه"
+    ],
+    "level": "intermediate"
+   }
+  ],
+  "rubric_levels": [
+   "دون المطلوب",
+   "مقبول",
+   "متقن",
+   "متميز"
+  ],
+  "ready_min": 80,
+  "path": [
+   {
+    "key": "card",
+    "label": "بطاقة المبادرة",
+    "state": "current",
+    "at": null,
+    "by": null,
+    "by_role": null,
+    "note": null
+   },
+   {
+    "key": "chapters",
+    "label": "الفصول",
+    "state": "done",
+    "at": null,
+    "by": null,
+    "by_role": "القائد",
+    "note": "الجاهزية 100٪"
+   },
+   {
+    "key": "submitted",
+    "label": "التقديم",
+    "state": "todo",
+    "at": null,
+    "by": null,
+    "by_role": null
+   },
+   {
+    "key": "accepted",
+    "label": "القبول",
+    "state": "todo",
+    "at": null,
+    "by": null,
+    "by_role": null
+   },
+   {
+    "key": "approved",
+    "label": "الاعتماد",
+    "state": "todo",
+    "at": null,
+    "by": null,
+    "by_role": null
+   }
+  ],
+  "returns_left": {
+   "used": 0,
+   "max": 1,
+   "left": 1
+  },
+  "pass": {
+   "formula": null,
+   "threshold": 60,
+   "score_line": null,
+   "below": false,
+   "resubmit": {
+    "allowed": false,
+    "until": null,
+    "used": false
+   },
+   "appeal_rights": {
+    "allowed": false,
+    "until": null
+   },
+   "appeal": null,
+   "attested_at": null
+  },
+  "stage": {
+   "key": "draft",
+   "status": "draft",
+   "label": "مسودة",
+   "tone": "",
+   "step": 0,
+   "steps": [
+    {
+     "key": "build",
+     "title": "بناء الفصول"
+    },
+    {
+     "key": "review",
+     "title": "مراجعة المستشار"
+    },
+    {
+     "key": "approved",
+     "title": "الاعتماد"
+    }
+   ],
+   "reviewDone": false,
+   "done": false,
+   "returned": false,
+   "self_resubmit": false,
+   "appeal": false,
+   "appeal_label": null,
+   "line": "تكتب وتحفظ، ولم تُقدَّم بعد.",
+   "deadline": null,
+   "stamp": "مسودة",
+   "download": "تحميل المسودة",
+   "file": "مسودة",
+   "expect": null
+  },
+  "changes": null,
+  "annexes": null,
+  "core_update": null,
+  "sponsor_email": null,
+  "sponsor_endorsement": false,
+  "card_note": null,
+  "sponsor_self": false,
+  "sponsor_warnings": [],
+  "decision_state": {
+   "stage": "draft",
+   "waiting_on": "participant",
+   "since": null,
+   "line": "الوثيقة مسودة لم تُقدَّم بعد، فلا تقييم ولا إعادة لها قبل أن يقدّمها المشارك.",
+   "final": false,
+   "decided_by": null,
+   "decided_at": null,
+   "card": null
+  },
+  "change_request": null,
+  "ai": null,
+  "second": null
+ },
+ "submitted": {
+  "success": true,
+  "doc": {
+   "meta": {
+    "ref": "MI-CP-00000000",
+    "version": 2,
+    "generated_at": "T",
+    "status": "submitted",
+    "status_title": "قيد المراجعة",
+    "submitted_at": "2026-12-10T00:00:00Z",
+    "approved_at": null,
+    "participant": {
+     "name": "قائد",
+     "name_en": null,
+     "job_title": null
+    },
+    "org": null,
+    "cohort": "دفعة",
+    "cohort_brand": null,
+    "track_key": "M2I2L2",
+    "priority": "milestone",
+    "doc_form": {
+     "key": "charter",
+     "name": "ميثاق المبادرة",
+     "en": "Initiative Charter",
+     "pages": [
+      14,
+      19
+     ],
+     "sections": [
+      "decision",
+      "overview",
+      "why",
+      "value",
+      "plan",
+      "governance",
+      "approval"
+     ],
+     "source": "profile",
+     "profile": "milestone-intermediate",
+     "track": "M2I2L2"
+    },
+    "app_url": "https://leaders.sunkvalue.com",
+    "track": null,
+    "profile": "milestone-intermediate",
+    "scope": null,
+    "scope_title": null,
+    "host": null,
+    "context": null,
+    "employer": null,
+    "initiative": null,
+    "sponsor": null,
+    "start": null,
+    "end": null,
+    "readiness": 100
+   },
+   "summary": "",
+   "sections": [
+    {
+     "key": "milestone-register",
+     "title": "المعالم",
+     "icon": "◆",
+     "dimension": "milestone",
+     "optional": false,
+     "fields": [
+      {
+       "key": "x",
+       "label": "س",
+       "type": "text",
+       "columns": null,
+       "value": "نص مُرسل"
+      }
+     ]
+    },
+    {
+     "key": "raid",
+     "title": "المخاطر",
+     "icon": "◆",
+     "dimension": "milestone",
+     "optional": false,
+     "fields": [
+      {
+       "key": "risk",
+       "label": "الخطر",
+       "type": "text",
+       "columns": null,
+       "value": "نص لم يُرسل"
+      }
+     ]
+    }
+   ],
+   "cost": null,
+   "checks": [],
+   "review": null,
+   "sponsor": null,
+   "rubric": [
+    {
+     "key": "strategy",
+     "title": "الاتساق الاستراتيجي",
+     "dimension": "impact"
+    },
+    {
+     "key": "planning",
+     "title": "واقعية التخطيط",
+     "dimension": "milestone"
+    },
+    {
+     "key": "value",
+     "title": "القيمة والدليل",
+     "dimension": "impact"
+    },
+    {
+     "key": "governance",
+     "title": "الحوكمة والملكية",
+     "dimension": "leadership"
+    },
+    {
+     "key": "risk",
+     "title": "المخاطر والتغيير",
+     "dimension": "milestone"
+    },
+    {
+     "key": "leadership",
+     "title": "النضج القيادي",
+     "dimension": "leadership"
+    }
+   ],
+   "doc_options": {},
+   "decisions": [
+    {
+     "at": "2026-12-10T00:00:00Z",
+     "gate": "بوابة الاعتماد",
+     "decision": "قدّم الوثيقة للمراجعة",
+     "by": "القائد"
+    }
+   ],
+   "review_levels": {
+    "level": "intermediate",
+    "live": false,
+    "frameworks": [
+     {
+      "dimension": "milestone",
+      "level": "intermediate",
+      "criteria": [
+       {
+        "key": "planning",
+        "title": "واقعية التخطيط",
+        "dimension": "milestone",
+        "anchor": "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية",
+        "anchors": [
+         "تجزئة ناقصة وجدول بلا منطق",
+         "تجزئة معقولة وجدول بتواريخ",
+         "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+         "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+        ]
+       },
+       {
+        "key": "risk",
+        "title": "المخاطر والتغيير",
+        "dimension": "milestone",
+        "anchor": "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق",
+        "anchors": [
+         "مخاطر عامة بلا استجابة",
+         "مخاطر بمالكين",
+         "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+         "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+        ]
+       }
+      ]
+     }
+    ],
+    "chapters": [
+     {
+      "key": "milestone-register",
+      "title": "المعالم",
+      "dimension": "milestone",
+      "standing": "required",
+      "kept_fields": 0
+     },
+     {
+      "key": "raid",
+      "title": "المخاطر",
+      "dimension": "milestone",
+      "standing": "required",
+      "kept_fields": 0
+     }
+    ]
+   }
+  },
+  "pdf": null,
+  "approval": null,
+  "capstone": {
+   "participant_id": "00000000-0000-4000-8000-000000982001",
+   "status": "submitted",
+   "submitted_at": "2026-12-10T00:00:00Z",
+   "revisions": 1,
+   "sponsor_status": null,
+   "sponsor_state": null
+  },
+  "sections": [
+   {
+    "id": "00000000-0000-4000-8000-000000982031",
+    "key": "milestone-register",
+    "title": "المعالم",
+    "icon": "◆",
+    "dimension": "milestone",
+    "complete": true,
+    "missing": 0,
+    "minutes": 4,
+    "status": "reviewed",
+    "rating": null,
+    "optional": false,
+    "updated_at": "2026-12-14T00:00:00Z",
+    "note": "ملاحظة الخبير",
+    "reviewed_at": "2026-12-14T06:00:00Z",
+    "submitted_at": "2026-12-14T00:00:00Z",
+    "sub_id": "00000000-0000-4000-8000-000000982041",
+    "chapter_note": true,
+    "level": "intermediate",
+    "standing": "required",
+    "kept_fields": 0,
+    "criteria": [
+     {
+      "key": "planning",
+      "title": "واقعية التخطيط",
+      "dimension": "milestone",
+      "anchor": "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية",
+      "anchors": [
+       "تجزئة ناقصة وجدول بلا منطق",
+       "تجزئة معقولة وجدول بتواريخ",
+       "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+       "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+      ]
+     },
+     {
+      "key": "risk",
+      "title": "المخاطر والتغيير",
+      "dimension": "milestone",
+      "anchor": "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق",
+      "anchors": [
+       "مخاطر عامة بلا استجابة",
+       "مخاطر بمالكين",
+       "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+       "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+      ]
+     }
+    ],
+    "note_by": {
+     "kind": "expert",
+     "name": "خبير",
+     "mine": false,
+     "at": "2026-12-14T06:00:00Z"
+    },
+    "thread": [
+     {
+      "id": null,
+      "synthetic": true,
+      "status": "open",
+      "awaiting": false,
+      "at": "2026-12-14T06:00:00Z",
+      "resolved_at": null,
+      "by": {
+       "kind": "expert",
+       "label": "المستشار",
+       "mine": false
+      },
+      "body": "ملاحظة الخبير",
+      "replies": []
+     }
+    ],
+    "threads_ready": true
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000982030",
+    "key": "raid",
+    "title": "المخاطر",
+    "icon": "◆",
+    "dimension": "milestone",
+    "complete": true,
+    "missing": 0,
+    "minutes": 4,
+    "status": "draft",
+    "rating": null,
+    "optional": false,
+    "updated_at": "2026-12-15T00:00:00Z",
+    "note": null,
+    "reviewed_at": null,
+    "submitted_at": null,
+    "sub_id": "00000000-0000-4000-8000-000000982040",
+    "chapter_note": true,
+    "level": "intermediate",
+    "standing": "required",
+    "kept_fields": 0,
+    "criteria": [
+     {
+      "key": "planning",
+      "title": "واقعية التخطيط",
+      "dimension": "milestone",
+      "anchor": "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية",
+      "anchors": [
+       "تجزئة ناقصة وجدول بلا منطق",
+       "تجزئة معقولة وجدول بتواريخ",
+       "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+       "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+      ]
+     },
+     {
+      "key": "risk",
+      "title": "المخاطر والتغيير",
+      "dimension": "milestone",
+      "anchor": "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق",
+      "anchors": [
+       "مخاطر عامة بلا استجابة",
+       "مخاطر بمالكين",
+       "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+       "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+      ]
+     }
+    ],
+    "thread": [],
+    "threads_ready": true
+   }
+  ],
+  "checks": [],
+  "readiness": 100,
+  "priority": null,
+  "max_revisions": 1,
+  "return_kind": "exhausted",
+  "qr_state": {
+   "qr": true,
+   "source": "default",
+   "forced": false,
+   "owner": null,
+   "available": false,
+   "reason": "draft",
+   "choice": "follow",
+   "admin": null
+  },
+  "leader": {
+   "score": null,
+   "decision": null,
+   "status": "draft",
+   "frozen": false,
+   "config_version": 1,
+   "coverage": 0,
+   "components": [
+    {
+     "key": "continuous",
+     "label": "التقييم المستمر طوال التأهيل",
+     "weight": 30,
+     "value": null
+    },
+    {
+     "key": "milestones",
+     "label": "إنجاز المعالم في مواعيدها",
+     "weight": 20,
+     "value": null
+    },
+    {
+     "key": "project",
+     "label": "المشروع (وثيقة المبادرة بمعيارها)",
+     "weight": 30,
+     "value": null
+    },
+    {
+     "key": "post",
+     "label": "القياس النهائي",
+     "weight": 20,
+     "value": null
+    }
+   ],
+   "partial": true,
+   "unmeasured": [
+    "التقييم المستمر طوال التأهيل",
+    "إنجاز المعالم في مواعيدها",
+    "المشروع (وثيقة المبادرة بمعيارها)",
+    "القياس النهائي"
+   ],
+   "before_submit": false,
+   "partial_note": "لم يُقس بعد: التقييم المستمر طوال التأهيل، إنجاز المعالم في مواعيدها، المشروع (وثيقة المبادرة بمعيارها)، القياس النهائي. تغطية الأوزان 0٪"
+  },
+  "final_hidden": false,
+  "rubric": [
+   {
+    "key": "strategy",
+    "dimension": "impact",
+    "title": "الاتساق الاستراتيجي",
+    "anchors": [
+     "المشكلة عامة ولا رابط واضح بهدف أعلى",
+     "مشكلة محددة وربط عام بهدف أعلى",
+     "مشكلة بالأرقام وربط صريح بهدف أعلى وبدائل مقارنة",
+     "مسوغ مقنع لصاحب القرار: أرقام ومصادر، وهدف أعلى بنصه ومصدره، وبدائل بمعايير وتوصية مسببة"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "planning",
+    "dimension": "milestone",
+    "title": "واقعية التخطيط",
+    "anchors": [
+     "تجزئة ناقصة وجدول بلا منطق",
+     "تجزئة معقولة وجدول بتواريخ",
+     "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+     "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "value",
+    "dimension": "impact",
+    "title": "القيمة والدليل",
+    "anchors": [
+     "منافع وصفية بلا مؤشرات",
+     "مؤشرات بلا خط أساس",
+     "مؤشرات بخط أساس ومستهدف ومصدر",
+     "سلسلة نتائج متماسكة وخطة أدلة تميّز المساهمة من الإسناد"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "governance",
+    "dimension": "leadership",
+    "title": "الحوكمة والملكية",
+    "anchors": [
+     "لا يتضح من يقرر",
+     "أدوار مذكورة دون مساءلة",
+     "مصفوفة مسؤوليات ومالك لكل منفعة وإيقاع قرار",
+     "حوكمة متناسبة مع الحجم ومساءلة واحدة لكل قرار، وملاك منافع بعد التسليم"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "risk",
+    "dimension": "milestone",
+    "title": "المخاطر والتغيير",
+    "anchors": [
+     "مخاطر عامة بلا استجابة",
+     "مخاطر بمالكين",
+     "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+     "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "leadership",
+    "dimension": "leadership",
+    "title": "النضج القيادي",
+    "anchors": [
+     "وصف للعمل لا للقائد",
+     "تأمل عام",
+     "تأمل صادق بأمثلة وخطة تطوير مرتبطة",
+     "قصة تحول بدليل: ما تغيّر فيه هو، وما تغيّر بسببه"
+    ],
+    "level": "intermediate"
+   }
+  ],
+  "rubric_levels": [
+   "دون المطلوب",
+   "مقبول",
+   "متقن",
+   "متميز"
+  ],
+  "ready_min": 80,
+  "path": [
+   {
+    "key": "card",
+    "label": "بطاقة المبادرة",
+    "state": "current",
+    "at": null,
+    "by": null,
+    "by_role": null,
+    "note": null
+   },
+   {
+    "key": "chapters",
+    "label": "الفصول",
+    "state": "done",
+    "at": null,
+    "by": null,
+    "by_role": "القائد",
+    "note": "الجاهزية 100٪"
+   },
+   {
+    "key": "submitted",
+    "label": "التقديم",
+    "state": "done",
+    "at": "2026-12-10T00:00:00Z",
+    "by": "قائد",
+    "by_role": "القائد",
+    "note": null
+   },
+   {
+    "key": "accepted",
+    "label": "القبول",
+    "state": "todo",
+    "at": null,
+    "by": null,
+    "by_role": null
+   },
+   {
+    "key": "approved",
+    "label": "الاعتماد",
+    "state": "todo",
+    "at": null,
+    "by": null,
+    "by_role": null
+   }
+  ],
+  "returns_left": {
+   "used": 1,
+   "max": 1,
+   "left": 0
+  },
+  "pass": {
+   "formula": null,
+   "threshold": 60,
+   "score_line": null,
+   "below": false,
+   "resubmit": {
+    "allowed": false,
+    "until": null,
+    "used": false
+   },
+   "appeal_rights": {
+    "allowed": false,
+    "until": null
+   },
+   "appeal": null,
+   "attested_at": null
+  },
+  "stage": {
+   "key": "submitted",
+   "status": "submitted",
+   "label": "قيد المراجعة",
+   "tone": "blue",
+   "step": 1,
+   "steps": [
+    {
+     "key": "build",
+     "title": "بناء الفصول"
+    },
+    {
+     "key": "review",
+     "title": "مراجعة المستشار"
+    },
+    {
+     "key": "approved",
+     "title": "الاعتماد"
+    }
+   ],
+   "reviewDone": false,
+   "done": false,
+   "returned": false,
+   "self_resubmit": false,
+   "appeal": false,
+   "appeal_label": null,
+   "line": "وثيقتك عند المستشار.",
+   "deadline": null,
+   "stamp": "مقدَّمة للمراجعة",
+   "download": "تحميل النسخة المقدَّمة",
+   "file": "مقدمة",
+   "expect": null
+  },
+  "changes": null,
+  "annexes": null,
+  "core_update": null,
+  "sponsor_email": null,
+  "sponsor_endorsement": false,
+  "card_note": null,
+  "sponsor_self": false,
+  "sponsor_warnings": [],
+  "decision_state": {
+   "stage": "submitted",
+   "waiting_on": "reviewer",
+   "since": "2026-12-10T00:00:00Z",
+   "line": "قدّم المشارك الوثيقة، وهي بانتظار القرار: تقييم بالمعيار أو إعادة للتحسين.",
+   "final": false,
+   "decided_by": null,
+   "decided_at": null,
+   "card": null
+  },
+  "change_request": {
+   "enabled": false,
+   "chapters": [
+    {
+     "key": "milestone-register",
+     "title": "المعالم"
+    },
+    {
+     "key": "raid",
+     "title": "المخاطر"
+    },
+    {
+     "key": "summary",
+     "title": "الملخص التنفيذي"
+    }
+   ],
+   "open": null
+  },
+  "ai": null,
+  "second": null
+ },
+ "returned": {
+  "success": true,
+  "doc": {
+   "meta": {
+    "ref": "MI-CP-00000000",
+    "version": 2,
+    "generated_at": "T",
+    "status": "returned",
+    "status_title": "مطلوب تحسينها",
+    "submitted_at": "2026-12-08T00:00:00Z",
+    "approved_at": null,
+    "participant": {
+     "name": "قائد",
+     "name_en": null,
+     "job_title": null
+    },
+    "org": null,
+    "cohort": "دفعة",
+    "cohort_brand": null,
+    "track_key": "M2I2L2",
+    "priority": "milestone",
+    "doc_form": {
+     "key": "charter",
+     "name": "ميثاق المبادرة",
+     "en": "Initiative Charter",
+     "pages": [
+      14,
+      19
+     ],
+     "sections": [
+      "decision",
+      "overview",
+      "why",
+      "value",
+      "plan",
+      "governance",
+      "approval"
+     ],
+     "source": "profile",
+     "profile": "milestone-intermediate",
+     "track": "M2I2L2"
+    },
+    "app_url": "https://leaders.sunkvalue.com",
+    "track": null,
+    "profile": "milestone-intermediate",
+    "scope": null,
+    "scope_title": null,
+    "host": null,
+    "context": null,
+    "employer": null,
+    "initiative": null,
+    "sponsor": null,
+    "start": null,
+    "end": null,
+    "readiness": 100
+   },
+   "summary": "",
+   "sections": [
+    {
+     "key": "milestone-register",
+     "title": "المعالم",
+     "icon": "◆",
+     "dimension": "milestone",
+     "optional": false,
+     "fields": [
+      {
+       "key": "x",
+       "label": "س",
+       "type": "text",
+       "columns": null,
+       "value": "نص مُرسل"
+      }
+     ]
+    },
+    {
+     "key": "raid",
+     "title": "المخاطر",
+     "icon": "◆",
+     "dimension": "milestone",
+     "optional": false,
+     "fields": [
+      {
+       "key": "risk",
+       "label": "الخطر",
+       "type": "text",
+       "columns": null,
+       "value": "نص لم يُرسل"
+      }
+     ]
+    }
+   ],
+   "cost": null,
+   "checks": [],
+   "review": null,
+   "sponsor": null,
+   "rubric": [
+    {
+     "key": "strategy",
+     "title": "الاتساق الاستراتيجي",
+     "dimension": "impact"
+    },
+    {
+     "key": "planning",
+     "title": "واقعية التخطيط",
+     "dimension": "milestone"
+    },
+    {
+     "key": "value",
+     "title": "القيمة والدليل",
+     "dimension": "impact"
+    },
+    {
+     "key": "governance",
+     "title": "الحوكمة والملكية",
+     "dimension": "leadership"
+    },
+    {
+     "key": "risk",
+     "title": "المخاطر والتغيير",
+     "dimension": "milestone"
+    },
+    {
+     "key": "leadership",
+     "title": "النضج القيادي",
+     "dimension": "leadership"
+    }
+   ],
+   "doc_options": {},
+   "decisions": [
+    {
+     "at": "2026-12-08T00:00:00Z",
+     "gate": "بوابة الاعتماد",
+     "decision": "قدّم الوثيقة للمراجعة",
+     "by": "القائد"
+    },
+    {
+     "at": "2026-12-09T00:00:00Z",
+     "gate": "بوابة الاعتماد",
+     "decision": "أعاد الوثيقة للتحسين",
+     "by": "المستشار"
+    }
+   ],
+   "review_levels": {
+    "level": "intermediate",
+    "live": false,
+    "frameworks": [
+     {
+      "dimension": "milestone",
+      "level": "intermediate",
+      "criteria": [
+       {
+        "key": "planning",
+        "title": "واقعية التخطيط",
+        "dimension": "milestone",
+        "anchor": "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية",
+        "anchors": [
+         "تجزئة ناقصة وجدول بلا منطق",
+         "تجزئة معقولة وجدول بتواريخ",
+         "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+         "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+        ]
+       },
+       {
+        "key": "risk",
+        "title": "المخاطر والتغيير",
+        "dimension": "milestone",
+        "anchor": "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق",
+        "anchors": [
+         "مخاطر عامة بلا استجابة",
+         "مخاطر بمالكين",
+         "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+         "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+        ]
+       }
+      ]
+     }
+    ],
+    "chapters": [
+     {
+      "key": "milestone-register",
+      "title": "المعالم",
+      "dimension": "milestone",
+      "standing": "required",
+      "kept_fields": 0
+     },
+     {
+      "key": "raid",
+      "title": "المخاطر",
+      "dimension": "milestone",
+      "standing": "required",
+      "kept_fields": 0
+     }
+    ]
+   }
+  },
+  "pdf": null,
+  "approval": null,
+  "capstone": {
+   "participant_id": "00000000-0000-4000-8000-000000982001",
+   "status": "returned",
+   "submitted_at": "2026-12-08T00:00:00Z",
+   "reviewed_at": "2026-12-09T00:00:00Z",
+   "reviewed_by": "xa@example.test",
+   "revisions": 1,
+   "sponsor_state": null
+  },
+  "sections": [
+   {
+    "id": "00000000-0000-4000-8000-000000982031",
+    "key": "milestone-register",
+    "title": "المعالم",
+    "icon": "◆",
+    "dimension": "milestone",
+    "complete": true,
+    "missing": 0,
+    "minutes": 4,
+    "status": "reviewed",
+    "rating": null,
+    "optional": false,
+    "updated_at": "2026-12-14T00:00:00Z",
+    "note": "ملاحظة الخبير",
+    "reviewed_at": "2026-12-14T06:00:00Z",
+    "submitted_at": "2026-12-14T00:00:00Z",
+    "sub_id": "00000000-0000-4000-8000-000000982041",
+    "chapter_note": true,
+    "level": "intermediate",
+    "standing": "required",
+    "kept_fields": 0,
+    "criteria": [
+     {
+      "key": "planning",
+      "title": "واقعية التخطيط",
+      "dimension": "milestone",
+      "anchor": "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية",
+      "anchors": [
+       "تجزئة ناقصة وجدول بلا منطق",
+       "تجزئة معقولة وجدول بتواريخ",
+       "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+       "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+      ]
+     },
+     {
+      "key": "risk",
+      "title": "المخاطر والتغيير",
+      "dimension": "milestone",
+      "anchor": "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق",
+      "anchors": [
+       "مخاطر عامة بلا استجابة",
+       "مخاطر بمالكين",
+       "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+       "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+      ]
+     }
+    ],
+    "note_by": {
+     "kind": "expert",
+     "name": "خبير",
+     "mine": false,
+     "at": "2026-12-14T06:00:00Z"
+    },
+    "thread": [
+     {
+      "id": null,
+      "synthetic": true,
+      "status": "open",
+      "awaiting": false,
+      "at": "2026-12-14T06:00:00Z",
+      "resolved_at": null,
+      "by": {
+       "kind": "expert",
+       "label": "المستشار",
+       "mine": false
+      },
+      "body": "ملاحظة الخبير",
+      "replies": []
+     }
+    ],
+    "threads_ready": true
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000982030",
+    "key": "raid",
+    "title": "المخاطر",
+    "icon": "◆",
+    "dimension": "milestone",
+    "complete": true,
+    "missing": 0,
+    "minutes": 4,
+    "status": "draft",
+    "rating": null,
+    "optional": false,
+    "updated_at": "2026-12-15T00:00:00Z",
+    "note": null,
+    "reviewed_at": null,
+    "submitted_at": null,
+    "sub_id": "00000000-0000-4000-8000-000000982040",
+    "chapter_note": true,
+    "level": "intermediate",
+    "standing": "required",
+    "kept_fields": 0,
+    "criteria": [
+     {
+      "key": "planning",
+      "title": "واقعية التخطيط",
+      "dimension": "milestone",
+      "anchor": "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية",
+      "anchors": [
+       "تجزئة ناقصة وجدول بلا منطق",
+       "تجزئة معقولة وجدول بتواريخ",
+       "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+       "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+      ]
+     },
+     {
+      "key": "risk",
+      "title": "المخاطر والتغيير",
+      "dimension": "milestone",
+      "anchor": "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق",
+      "anchors": [
+       "مخاطر عامة بلا استجابة",
+       "مخاطر بمالكين",
+       "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+       "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+      ]
+     }
+    ],
+    "thread": [],
+    "threads_ready": true
+   }
+  ],
+  "checks": [],
+  "readiness": 100,
+  "priority": null,
+  "max_revisions": 1,
+  "return_kind": null,
+  "qr_state": {
+   "qr": true,
+   "source": "default",
+   "forced": false,
+   "owner": null,
+   "available": false,
+   "reason": "draft",
+   "choice": "follow",
+   "admin": null
+  },
+  "leader": {
+   "score": null,
+   "decision": null,
+   "status": "draft",
+   "frozen": false,
+   "config_version": 1,
+   "coverage": 0,
+   "components": [
+    {
+     "key": "continuous",
+     "label": "التقييم المستمر طوال التأهيل",
+     "weight": 30,
+     "value": null
+    },
+    {
+     "key": "milestones",
+     "label": "إنجاز المعالم في مواعيدها",
+     "weight": 20,
+     "value": null
+    },
+    {
+     "key": "project",
+     "label": "المشروع (وثيقة المبادرة بمعيارها)",
+     "weight": 30,
+     "value": null
+    },
+    {
+     "key": "post",
+     "label": "القياس النهائي",
+     "weight": 20,
+     "value": null
+    }
+   ],
+   "partial": true,
+   "unmeasured": [
+    "التقييم المستمر طوال التأهيل",
+    "إنجاز المعالم في مواعيدها",
+    "المشروع (وثيقة المبادرة بمعيارها)",
+    "القياس النهائي"
+   ],
+   "before_submit": false,
+   "partial_note": "لم يُقس بعد: التقييم المستمر طوال التأهيل، إنجاز المعالم في مواعيدها، المشروع (وثيقة المبادرة بمعيارها)، القياس النهائي. تغطية الأوزان 0٪"
+  },
+  "final_hidden": false,
+  "rubric": [
+   {
+    "key": "strategy",
+    "dimension": "impact",
+    "title": "الاتساق الاستراتيجي",
+    "anchors": [
+     "المشكلة عامة ولا رابط واضح بهدف أعلى",
+     "مشكلة محددة وربط عام بهدف أعلى",
+     "مشكلة بالأرقام وربط صريح بهدف أعلى وبدائل مقارنة",
+     "مسوغ مقنع لصاحب القرار: أرقام ومصادر، وهدف أعلى بنصه ومصدره، وبدائل بمعايير وتوصية مسببة"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "planning",
+    "dimension": "milestone",
+    "title": "واقعية التخطيط",
+    "anchors": [
+     "تجزئة ناقصة وجدول بلا منطق",
+     "تجزئة معقولة وجدول بتواريخ",
+     "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+     "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "value",
+    "dimension": "impact",
+    "title": "القيمة والدليل",
+    "anchors": [
+     "منافع وصفية بلا مؤشرات",
+     "مؤشرات بلا خط أساس",
+     "مؤشرات بخط أساس ومستهدف ومصدر",
+     "سلسلة نتائج متماسكة وخطة أدلة تميّز المساهمة من الإسناد"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "governance",
+    "dimension": "leadership",
+    "title": "الحوكمة والملكية",
+    "anchors": [
+     "لا يتضح من يقرر",
+     "أدوار مذكورة دون مساءلة",
+     "مصفوفة مسؤوليات ومالك لكل منفعة وإيقاع قرار",
+     "حوكمة متناسبة مع الحجم ومساءلة واحدة لكل قرار، وملاك منافع بعد التسليم"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "risk",
+    "dimension": "milestone",
+    "title": "المخاطر والتغيير",
+    "anchors": [
+     "مخاطر عامة بلا استجابة",
+     "مخاطر بمالكين",
+     "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+     "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "leadership",
+    "dimension": "leadership",
+    "title": "النضج القيادي",
+    "anchors": [
+     "وصف للعمل لا للقائد",
+     "تأمل عام",
+     "تأمل صادق بأمثلة وخطة تطوير مرتبطة",
+     "قصة تحول بدليل: ما تغيّر فيه هو، وما تغيّر بسببه"
+    ],
+    "level": "intermediate"
+   }
+  ],
+  "rubric_levels": [
+   "دون المطلوب",
+   "مقبول",
+   "متقن",
+   "متميز"
+  ],
+  "ready_min": 80,
+  "path": [
+   {
+    "key": "card",
+    "label": "بطاقة المبادرة",
+    "state": "current",
+    "at": null,
+    "by": null,
+    "by_role": null,
+    "note": null
+   },
+   {
+    "key": "chapters",
+    "label": "الفصول",
+    "state": "done",
+    "at": null,
+    "by": null,
+    "by_role": "القائد",
+    "note": "الجاهزية 100٪"
+   },
+   {
+    "key": "submitted",
+    "label": "التقديم",
+    "state": "todo",
+    "at": "2026-12-08T00:00:00Z",
+    "by": "قائد",
+    "by_role": "القائد",
+    "note": "أُعيدت للتحسين (المستشار)"
+   },
+   {
+    "key": "accepted",
+    "label": "القبول",
+    "state": "todo",
+    "at": null,
+    "by": null,
+    "by_role": null
+   },
+   {
+    "key": "approved",
+    "label": "الاعتماد",
+    "state": "todo",
+    "at": null,
+    "by": null,
+    "by_role": null
+   }
+  ],
+  "returns_left": {
+   "used": 1,
+   "max": 1,
+   "left": 0
+  },
+  "pass": {
+   "formula": null,
+   "threshold": 60,
+   "score_line": null,
+   "below": false,
+   "resubmit": {
+    "allowed": false,
+    "until": null,
+    "used": false
+   },
+   "appeal_rights": {
+    "allowed": false,
+    "until": null
+   },
+   "appeal": null,
+   "attested_at": null
+  },
+  "stage": {
+   "key": "returned",
+   "status": "returned",
+   "label": "مطلوب تحسينها",
+   "tone": "bad",
+   "step": 0,
+   "steps": [
+    {
+     "key": "build",
+     "title": "بناء الفصول"
+    },
+    {
+     "key": "review",
+     "title": "مراجعة المستشار"
+    },
+    {
+     "key": "approved",
+     "title": "الاعتماد"
+    }
+   ],
+   "reviewDone": false,
+   "done": false,
+   "returned": true,
+   "self_resubmit": false,
+   "appeal": false,
+   "appeal_label": null,
+   "line": "أعاد المستشار وثيقتك بملاحظاته. عدّل الفصول ثم أعد تقديمها.",
+   "deadline": null,
+   "stamp": "معادة للتحسين",
+   "download": "تحميل المسودة",
+   "file": "معادة",
+   "expect": null
+  },
+  "changes": null,
+  "annexes": null,
+  "core_update": null,
+  "sponsor_email": null,
+  "sponsor_endorsement": false,
+  "card_note": null,
+  "sponsor_self": false,
+  "sponsor_warnings": [],
+  "decision_state": {
+   "stage": "returned",
+   "waiting_on": "participant",
+   "since": "2026-12-09T00:00:00Z",
+   "line": "أُعيدت الوثيقة للتحسين، والفعل الآن عند المشارك حتى يعيد تقديمها.",
+   "final": false,
+   "decided_by": "advisor",
+   "decided_at": "2026-12-09T00:00:00Z",
+   "card": null
+  },
+  "change_request": {
+   "enabled": false,
+   "chapters": [
+    {
+     "key": "milestone-register",
+     "title": "المعالم"
+    },
+    {
+     "key": "raid",
+     "title": "المخاطر"
+    },
+    {
+     "key": "summary",
+     "title": "الملخص التنفيذي"
+    }
+   ],
+   "open": null
+  },
+  "ai": null,
+  "second": null
+ },
+ "approved": {
+  "success": true,
+  "doc": {
+   "meta": {
+    "ref": "MI-CP-00000000",
+    "version": 1,
+    "generated_at": "T",
+    "status": "approved",
+    "status_title": "معتمدة",
+    "submitted_at": "2026-12-01T00:00:00Z",
+    "approved_at": "2026-12-02T00:00:00Z",
+    "participant": {
+     "name": "قائد",
+     "name_en": null,
+     "job_title": null
+    },
+    "org": null,
+    "cohort": "دفعة",
+    "cohort_brand": null,
+    "track_key": "M2I2L2",
+    "priority": "milestone",
+    "doc_form": {
+     "key": "charter",
+     "name": "ميثاق المبادرة",
+     "en": "Initiative Charter",
+     "pages": [
+      14,
+      19
+     ],
+     "sections": [
+      "decision",
+      "overview",
+      "why",
+      "value",
+      "plan",
+      "governance",
+      "approval"
+     ],
+     "source": "profile",
+     "profile": "milestone-intermediate",
+     "track": "M2I2L2"
+    },
+    "app_url": "https://leaders.sunkvalue.com",
+    "track": null,
+    "profile": "milestone-intermediate",
+    "scope": null,
+    "scope_title": null,
+    "host": null,
+    "context": null,
+    "employer": null,
+    "initiative": null,
+    "sponsor": null,
+    "start": null,
+    "end": null,
+    "readiness": 100
+   },
+   "summary": "",
+   "sections": [
+    {
+     "key": "milestone-register",
+     "title": "المعالم",
+     "icon": "◆",
+     "dimension": "milestone",
+     "optional": false,
+     "fields": [
+      {
+       "key": "x",
+       "label": "س",
+       "type": "text",
+       "columns": null,
+       "value": "نص مُرسل"
+      }
+     ]
+    },
+    {
+     "key": "raid",
+     "title": "المخاطر",
+     "icon": "◆",
+     "dimension": "milestone",
+     "optional": false,
+     "fields": [
+      {
+       "key": "risk",
+       "label": "الخطر",
+       "type": "text",
+       "columns": null,
+       "value": "نص لم يُرسل"
+      }
+     ]
+    }
+   ],
+   "cost": null,
+   "checks": [],
+   "review": null,
+   "sponsor": null,
+   "rubric": [
+    {
+     "key": "strategy",
+     "title": "الاتساق الاستراتيجي",
+     "dimension": "impact"
+    },
+    {
+     "key": "planning",
+     "title": "واقعية التخطيط",
+     "dimension": "milestone"
+    },
+    {
+     "key": "value",
+     "title": "القيمة والدليل",
+     "dimension": "impact"
+    },
+    {
+     "key": "governance",
+     "title": "الحوكمة والملكية",
+     "dimension": "leadership"
+    },
+    {
+     "key": "risk",
+     "title": "المخاطر والتغيير",
+     "dimension": "milestone"
+    },
+    {
+     "key": "leadership",
+     "title": "النضج القيادي",
+     "dimension": "leadership"
+    }
+   ],
+   "doc_options": {},
+   "decisions": [
+    {
+     "at": "2026-12-01T00:00:00Z",
+     "gate": "بوابة الاعتماد",
+     "decision": "قدّم الوثيقة للمراجعة",
+     "by": "القائد"
+    }
+   ],
+   "review_levels": {
+    "level": "intermediate",
+    "live": false,
+    "frameworks": [
+     {
+      "dimension": "milestone",
+      "level": "intermediate",
+      "criteria": [
+       {
+        "key": "planning",
+        "title": "واقعية التخطيط",
+        "dimension": "milestone",
+        "anchor": "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية",
+        "anchors": [
+         "تجزئة ناقصة وجدول بلا منطق",
+         "تجزئة معقولة وجدول بتواريخ",
+         "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+         "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+        ]
+       },
+       {
+        "key": "risk",
+        "title": "المخاطر والتغيير",
+        "dimension": "milestone",
+        "anchor": "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق",
+        "anchors": [
+         "مخاطر عامة بلا استجابة",
+         "مخاطر بمالكين",
+         "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+         "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+        ]
+       }
+      ]
+     }
+    ],
+    "chapters": [
+     {
+      "key": "milestone-register",
+      "title": "المعالم",
+      "dimension": "milestone",
+      "standing": "required",
+      "kept_fields": 0
+     },
+     {
+      "key": "raid",
+      "title": "المخاطر",
+      "dimension": "milestone",
+      "standing": "required",
+      "kept_fields": 0
+     }
+    ]
+   },
+   "tracking": null
+  },
+  "pdf": null,
+  "approval": {
+   "role": "advisor",
+   "method": "single",
+   "at": "2026-12-02T00:00:00Z",
+   "name": "خبير"
+  },
+  "capstone": {
+   "participant_id": "00000000-0000-4000-8000-000000982001",
+   "status": "approved",
+   "submitted_at": "2026-12-01T00:00:00Z",
+   "reviewed_at": "2026-12-02T00:00:00Z",
+   "approved_at": "2026-12-02T00:00:00Z",
+   "approved_by": "xa@example.test",
+   "approved_role": "advisor",
+   "revisions": 0,
+   "sponsor_state": null
+  },
+  "sections": [
+   {
+    "id": "00000000-0000-4000-8000-000000982031",
+    "key": "milestone-register",
+    "title": "المعالم",
+    "icon": "◆",
+    "dimension": "milestone",
+    "complete": true,
+    "missing": 0,
+    "minutes": 4,
+    "status": "reviewed",
+    "rating": null,
+    "optional": false,
+    "updated_at": "2026-12-14T00:00:00Z",
+    "note": "ملاحظة الخبير",
+    "reviewed_at": "2026-12-14T06:00:00Z",
+    "submitted_at": "2026-12-14T00:00:00Z",
+    "sub_id": "00000000-0000-4000-8000-000000982041",
+    "chapter_note": true,
+    "level": "intermediate",
+    "standing": "required",
+    "kept_fields": 0,
+    "criteria": [
+     {
+      "key": "planning",
+      "title": "واقعية التخطيط",
+      "dimension": "milestone",
+      "anchor": "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية",
+      "anchors": [
+       "تجزئة ناقصة وجدول بلا منطق",
+       "تجزئة معقولة وجدول بتواريخ",
+       "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+       "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+      ]
+     },
+     {
+      "key": "risk",
+      "title": "المخاطر والتغيير",
+      "dimension": "milestone",
+      "anchor": "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق",
+      "anchors": [
+       "مخاطر عامة بلا استجابة",
+       "مخاطر بمالكين",
+       "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+       "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+      ]
+     }
+    ],
+    "note_by": {
+     "kind": "expert",
+     "name": "خبير",
+     "mine": false,
+     "at": "2026-12-14T06:00:00Z"
+    },
+    "thread": [
+     {
+      "id": null,
+      "synthetic": true,
+      "status": "open",
+      "awaiting": false,
+      "at": "2026-12-14T06:00:00Z",
+      "resolved_at": null,
+      "by": {
+       "kind": "expert",
+       "label": "المستشار",
+       "mine": false
+      },
+      "body": "ملاحظة الخبير",
+      "replies": []
+     }
+    ],
+    "threads_ready": true
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000982030",
+    "key": "raid",
+    "title": "المخاطر",
+    "icon": "◆",
+    "dimension": "milestone",
+    "complete": true,
+    "missing": 0,
+    "minutes": 4,
+    "status": "draft",
+    "rating": null,
+    "optional": false,
+    "updated_at": "2026-12-15T00:00:00Z",
+    "note": null,
+    "reviewed_at": null,
+    "submitted_at": null,
+    "sub_id": "00000000-0000-4000-8000-000000982040",
+    "chapter_note": true,
+    "level": "intermediate",
+    "standing": "required",
+    "kept_fields": 0,
+    "criteria": [
+     {
+      "key": "planning",
+      "title": "واقعية التخطيط",
+      "dimension": "milestone",
+      "anchor": "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية",
+      "anchors": [
+       "تجزئة ناقصة وجدول بلا منطق",
+       "تجزئة معقولة وجدول بتواريخ",
+       "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+       "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+      ]
+     },
+     {
+      "key": "risk",
+      "title": "المخاطر والتغيير",
+      "dimension": "milestone",
+      "anchor": "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق",
+      "anchors": [
+       "مخاطر عامة بلا استجابة",
+       "مخاطر بمالكين",
+       "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+       "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+      ]
+     }
+    ],
+    "thread": [],
+    "threads_ready": true
+   }
+  ],
+  "checks": [],
+  "readiness": 100,
+  "priority": null,
+  "max_revisions": 1,
+  "return_kind": null,
+  "qr_state": {
+   "qr": true,
+   "source": "default",
+   "forced": false,
+   "owner": null,
+   "available": false,
+   "reason": "unissued",
+   "choice": "follow",
+   "admin": null
+  },
+  "leader": {
+   "score": null,
+   "decision": null,
+   "status": "draft",
+   "frozen": false,
+   "config_version": 1,
+   "coverage": 0,
+   "components": [
+    {
+     "key": "continuous",
+     "label": "التقييم المستمر طوال التأهيل",
+     "weight": 30,
+     "value": null
+    },
+    {
+     "key": "milestones",
+     "label": "إنجاز المعالم في مواعيدها",
+     "weight": 20,
+     "value": null
+    },
+    {
+     "key": "project",
+     "label": "المشروع (وثيقة المبادرة بمعيارها)",
+     "weight": 30,
+     "value": null
+    },
+    {
+     "key": "post",
+     "label": "القياس النهائي",
+     "weight": 20,
+     "value": null
+    }
+   ],
+   "partial": true,
+   "unmeasured": [
+    "التقييم المستمر طوال التأهيل",
+    "إنجاز المعالم في مواعيدها",
+    "المشروع (وثيقة المبادرة بمعيارها)",
+    "القياس النهائي"
+   ],
+   "before_submit": false,
+   "partial_note": "لم يُقس بعد: التقييم المستمر طوال التأهيل، إنجاز المعالم في مواعيدها، المشروع (وثيقة المبادرة بمعيارها)، القياس النهائي. تغطية الأوزان 0٪"
+  },
+  "final_hidden": false,
+  "rubric": [
+   {
+    "key": "strategy",
+    "dimension": "impact",
+    "title": "الاتساق الاستراتيجي",
+    "anchors": [
+     "المشكلة عامة ولا رابط واضح بهدف أعلى",
+     "مشكلة محددة وربط عام بهدف أعلى",
+     "مشكلة بالأرقام وربط صريح بهدف أعلى وبدائل مقارنة",
+     "مسوغ مقنع لصاحب القرار: أرقام ومصادر، وهدف أعلى بنصه ومصدره، وبدائل بمعايير وتوصية مسببة"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "planning",
+    "dimension": "milestone",
+    "title": "واقعية التخطيط",
+    "anchors": [
+     "تجزئة ناقصة وجدول بلا منطق",
+     "تجزئة معقولة وجدول بتواريخ",
+     "تجزئة كاملة بقاعدة 100% وجدول باعتماديات وتكلفة بالحزم",
+     "خطة قابلة للتنفيذ غدًا: مسار حرج واحتياطي مبرر وتكلفة مطابقة للميزانية"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "value",
+    "dimension": "impact",
+    "title": "القيمة والدليل",
+    "anchors": [
+     "منافع وصفية بلا مؤشرات",
+     "مؤشرات بلا خط أساس",
+     "مؤشرات بخط أساس ومستهدف ومصدر",
+     "سلسلة نتائج متماسكة وخطة أدلة تميّز المساهمة من الإسناد"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "governance",
+    "dimension": "leadership",
+    "title": "الحوكمة والملكية",
+    "anchors": [
+     "لا يتضح من يقرر",
+     "أدوار مذكورة دون مساءلة",
+     "مصفوفة مسؤوليات ومالك لكل منفعة وإيقاع قرار",
+     "حوكمة متناسبة مع الحجم ومساءلة واحدة لكل قرار، وملاك منافع بعد التسليم"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "risk",
+    "dimension": "milestone",
+    "title": "المخاطر والتغيير",
+    "anchors": [
+     "مخاطر عامة بلا استجابة",
+     "مخاطر بمالكين",
+     "سجل مرتبط بالخطة واستجابات محددة وخطة تسليم",
+     "استباق للمخاطر الحرجة وخطة تغيير واستدامة تحمي المنافع بعد الإغلاق"
+    ],
+    "level": "intermediate"
+   },
+   {
+    "key": "leadership",
+    "dimension": "leadership",
+    "title": "النضج القيادي",
+    "anchors": [
+     "وصف للعمل لا للقائد",
+     "تأمل عام",
+     "تأمل صادق بأمثلة وخطة تطوير مرتبطة",
+     "قصة تحول بدليل: ما تغيّر فيه هو، وما تغيّر بسببه"
+    ],
+    "level": "intermediate"
+   }
+  ],
+  "rubric_levels": [
+   "دون المطلوب",
+   "مقبول",
+   "متقن",
+   "متميز"
+  ],
+  "ready_min": 80,
+  "path": [
+   {
+    "key": "card",
+    "label": "بطاقة المبادرة",
+    "state": "current",
+    "at": null,
+    "by": null,
+    "by_role": null,
+    "note": null
+   },
+   {
+    "key": "chapters",
+    "label": "الفصول",
+    "state": "done",
+    "at": null,
+    "by": null,
+    "by_role": "القائد",
+    "note": "الجاهزية 100٪"
+   },
+   {
+    "key": "submitted",
+    "label": "التقديم",
+    "state": "done",
+    "at": "2026-12-01T00:00:00Z",
+    "by": "قائد",
+    "by_role": "القائد",
+    "note": null
+   },
+   {
+    "key": "accepted",
+    "label": "القبول",
+    "state": "done",
+    "at": "2026-12-02T00:00:00Z",
+    "by": null,
+    "by_role": null,
+    "note": null
+   },
+   {
+    "key": "approved",
+    "label": "الاعتماد",
+    "state": "done",
+    "at": "2026-12-02T00:00:00Z",
+    "by": "خبير",
+    "by_role": "المستشار",
+    "method": "single",
+    "method_ar": "فرديًا"
+   }
+  ],
+  "returns_left": {
+   "used": 0,
+   "max": 1,
+   "left": 1
+  },
+  "pass": {
+   "formula": null,
+   "threshold": 60,
+   "score_line": null,
+   "below": false,
+   "resubmit": {
+    "allowed": false,
+    "until": null,
+    "used": false
+   },
+   "appeal_rights": {
+    "allowed": false,
+    "until": null
+   },
+   "appeal": null,
+   "attested_at": null
+  },
+  "stage": {
+   "key": "approved",
+   "status": "approved",
+   "label": "معتمدة",
+   "tone": "ok",
+   "step": 2,
+   "steps": [
+    {
+     "key": "build",
+     "title": "بناء الفصول"
+    },
+    {
+     "key": "review",
+     "title": "مراجعة المستشار"
+    },
+    {
+     "key": "approved",
+     "title": "الاعتماد"
+    }
+   ],
+   "reviewDone": true,
+   "done": true,
+   "returned": false,
+   "self_resubmit": false,
+   "appeal": false,
+   "appeal_label": null,
+   "line": "اعتُمدت وثيقة مبادرتك.",
+   "deadline": null,
+   "stamp": null,
+   "download": "تحميل الوثيقة المعتمدة",
+   "file": "معتمدة",
+   "expect": null
+  },
+  "changes": null,
+  "annexes": {
+   "approved_at": "2026-12-02T00:00:00Z",
+   "items": []
+  },
+  "core_update": null,
+  "sponsor_email": null,
+  "sponsor_endorsement": false,
+  "card_note": null,
+  "sponsor_self": false,
+  "sponsor_warnings": [],
+  "decision_state": {
+   "stage": "approved",
+   "waiting_on": "none",
+   "since": "2026-12-02T00:00:00Z",
+   "line": "اعتُمدت الوثيقة نهائيًا، ولا تراجع عن الاعتماد.",
+   "final": true,
+   "decided_by": "advisor",
+   "decided_at": "2026-12-02T00:00:00Z",
+   "card": null
+  },
+  "change_request": null,
+  "ai": null,
+  "second": null
+ }
+}
