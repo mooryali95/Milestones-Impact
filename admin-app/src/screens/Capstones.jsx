@@ -65,7 +65,9 @@ import ChapterCriteria from '../../../shared/ui/ChapterCriteria.jsx';
 import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { SECOND_AR, SECOND_NOTE_MIN } from '../../../supabase/functions/leaders-api/capstone-second.js';
 import TableWrap from '../TableWrap.jsx';
-import { CHIPS_LEGEND_AR, neighbours, nextUnread, noteWho, readCountAr, readerEscape, readerKey, spineUnits } from '../chapter-reader.js';
+import Moment from '../Moment.jsx';
+import { chapterPhase, CHIPS_LEGEND_AR, neighbours, nextUnread, noteWho, phaseCountAr, readCountAr, readerEscape, readerKey, spineUnits } from '../chapter-reader.js';
+import { agoAr } from '../../../supabase/functions/leaders-api/ops-health.js';
 import DecisionForm, { DECISION_UI_ADMIN } from '../../../shared/ui/DecisionForm.jsx';
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
@@ -139,6 +141,7 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
       <p className="la-muted small xsp-legend" data-testid="chips-legend">{CHIPS_LEGEND_AR.map(([chip, means], i) => <span key={chip}>{i ? ' · ' : ''}<b>{chip}</b>: {means}</span>)}</p>
       <div className="la-row xsp-tools">
         <span className="la-chip" aria-live="polite" data-testid="read-counter">{readCountAr(sections)}</span>
+        <span className="la-chip" data-testid="phase-counter">{phaseCountAr(sections)}</span>
         {onReadFull && <button type="button" className="btn-sm ghost" data-testid="read-full" onClick={onReadFull}>{CHAPTER_READ_AR.readFull}</button>}
       </div>
       <div className={`xsp-body${open && !phone ? ' reading' : ''}`}>
@@ -155,7 +158,7 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
             return (
               <li key={x.id} className={`${st === 'done' ? 'ok' : ''}${reading === x.key ? ' xsp-on' : ''}`} data-chapter={x.key} data-state={st} data-standing={x.standing || undefined}>
                 <details className="xsp-row" open={(edit === x.id && reading !== x.key) || changedSinceRead(x) || hasOpenNote(x) || undefined}>
-                <summary><span>{x.n ? `${x.n}. ` : ''}{x.title}<ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn"> جديد</span>}{check && <span className="la-chip bad" title={check.title} data-testid="chapter-check"> {check.label}</span>}</span>
+                <summary><span>{x.n ? `${x.n}. ` : ''}{x.title}<ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn"> جديد</span>}{chapterPhase(x) === 'draft' && <span className="la-chip xsp-draft-chip" data-testid="chapter-draft"> {CHAPTER_READ_AR.draftChip}</span>}{check && <span className="la-chip bad" title={check.title} data-testid="chapter-check"> {check.label}</span>}</span>
                 <small> · {x.optional ? 'اختياري' : STATE_AR[st]}</small></summary>
                 {!x.complete && !x.optional && !isClosingSection(x) && <small>{x.missing} حقول ناقصة</small>}
                 {reading !== x.key && <ChapterFollow x={x} f={follow} />}
@@ -278,7 +281,9 @@ function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, partici
     if (d?.documentElement && typeof ResizeObserver !== 'undefined') { ro.current = new ResizeObserver(() => fit()); ro.current.observe(d.documentElement); }
   };
   useEffect(() => () => ro.current?.disconnect(), []);
-  const empty = x.status === 'draft' || !x.status;
+  // المسودة تُعرض للقراءة وحدها بشريط ظاهر (المرحلة ب): الإدارة ترى ما كتبه المشارك ولو لم يُرسله. ما لم يبدأ وحده فارغ
+  const draft = chapterPhase(x) === 'draft';
+  const empty = !x.status;
   const src = html?.body ? `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">${html.style}<style>html,body{max-width:100%}body{margin:0;padding:.75rem;background:white;overflow-x:auto}table{display:block;max-width:100%;overflow-x:auto}</style></head><body>${html.body}</body></html>` : '';
   return (
     <section id="xsp-reader" className={`la-card xsp-reader${phone ? ' phone' : ''}`} data-testid="chapter-reader" data-reading={x.key} data-qbusy="" aria-labelledby="xsp-reader-h">
@@ -295,16 +300,29 @@ function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, partici
       </nav>
       {changedSinceRead(x) && x.reviewed_at && <p className="la-muted small" data-testid="reader-changed">{CHAPTER_READ_AR.changedAt(x.updated_at ? date(x.updated_at) : '')}</p>}
       {changedSinceRead(x) && x.reviewed_at && participantId && <ChapterSince participantId={participantId} chapterKey={x.key} />}
+      {draft && !x.deferred && <DraftBanner at={x.updated_at} />}
       {x.deferred && x.lock_ar ? <p className="la-muted" data-testid="reader-locked">{x.lock_ar}</p>
         : empty ? <p className="la-muted" data-testid="reader-empty">{x.missing && !x.complete ? `${CHAPTER_READ_AR.notStarted} · ${CHAPTER_READ_AR.missing(x.missing)}` : CHAPTER_READ_AR.notStarted}</p>
         : failed ? <p className="la-muted" role="alert">{CHAPTER_READ_AR.failed}</p>
         : !html ? <p className="la-muted">{CHAPTER_READ_AR.loading}</p>
         : !html.body ? <p className="la-muted" data-testid="reader-empty">{CHAPTER_READ_AR.empty}</p>
-        : <iframe ref={frame} className="xsp-frame" data-testid="reader-frame" title={x.title} sandbox="allow-same-origin" srcDoc={src} onLoad={onFrameLoad} />}
+        : <iframe ref={frame} className={`xsp-frame${draft ? ' draft' : ''}`} data-testid="reader-frame" data-draft={draft || undefined} title={x.title} sandbox="allow-same-origin" srcDoc={src} onLoad={onFrameLoad} />}
       {!x.complete && !x.optional && !empty && !isClosingSection(x) && <small className="la-muted">{CHAPTER_READ_AR.missing(x.missing)}</small>}
       <ChapterCriteria criteria={x.criteria} scores={scores} assessed={doc?.rubric || null} />
       <ChapterFollow x={x} f={follow} />
     </section>
+  );
+}
+
+// شريط المسودة (المرحلة ب): «مسودة لم تُرسل · آخر تعديل منذ …» لما في اليوم، وإلا لحظته بتوقيت المشاهد (Moment)
+function DraftBanner({ at }) {
+  const ago = at ? agoAr(at) : null;
+  return (
+    <div className="xsp-draft" role="note" data-testid="reader-draft">
+      <b>{CHAPTER_READ_AR.draft}</b>
+      {at && <> · {CHAPTER_READ_AR.draftEdited} {ago || <Moment at={at} />}</>}
+      <small className="la-muted">{CHAPTER_READ_AR.draftReadOnly}</small>
+    </div>
   );
 }
 

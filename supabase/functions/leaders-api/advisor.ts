@@ -4,6 +4,8 @@
 // المصدر: cohorts.advisor_expert_id للدفعة، وcohort_groups.advisor_expert_id لمجموعة داخلها (الأخص يغلب).
 // الدفعة تُعرف من المشارك (cohortOf)، فتغيير المستشار
 // ينقل إليه المعلّق فورًا. الإدارة ترى كل شيء وتقيّم أيضًا (reviewed_by يسجّل من قيّم).
+import { draftHidden } from './chapter-phase.js';
+import { capstoneRowOf } from './capstone-row.ts';
 import { all, allFor, db, Fail } from './core.ts';
 import { cohortOf } from './programs.ts';
 import { reviewBulkBy, reviewSubmissionBy } from './admin.ts';
@@ -447,7 +449,9 @@ export async function reviewItem(e: any, b: Body) {
   if (adv?.id !== e.id) throw new Fail('هذا التسليم ليس من دفعتك', 403);
   // الحقول كما سُئل عنها المشارك (fieldsAsAsked، N3)، لا تعريف النموذج الخام
   const { cohortStartById, fieldsAsAsked } = await import('./participant.ts');
-  const answers = (s as any).answers || {};
+  // مسودة لم تُرسل (المرحلة ب، قرار المالك 2026-12-16): نصها لا يصل الخبير إلا بمفتاح الرؤية adv_drafts. تعذّر القراءة يحجب
+  const hideDraft = draftHidden(s as any, (s as any).learning_models?.capstone_sort != null ? await capstoneRowOf((s as any).participant_id) : null) && (await (await import('./visibility.ts')).visibilityOfParticipant((s as any).participant_id).catch(() => null))?.adv_drafts !== true;
+  const answers = hideDraft ? {} : (s as any).answers || {};
   // cohort_start (N8): تاريخ الأسبوع بجانب رقمه في بطاقة المبادرة وحدها
   const card = (s as any).learning_models?.key === CHARTER_KEY;
   const fields = await fieldsAsAsked((s as any).participant_id, (s as any).learning_models, answers);
@@ -459,7 +463,7 @@ export async function reviewItem(e: any, b: Body) {
     const t = await threadsFor([{ id: (s as any).id, feedback_ar: (s as any).feedback_ar, reviewed_at: (s as any).reviewed_at }], { viewer: 'staff', me: e.email }).catch(() => null);
     if (t) thread = { list: t.by.get(String((s as any).id)) || [], ready: t.ready };
   }
-  return { success: true, item: { id: (s as any).id, answers, fields,
+  return { success: true, item: { id: (s as any).id, answers, fields, ...(hideDraft ? { draft_hidden: true } : {}),
     ...(card ? { cohort_start: await cohortStartById((s as any).participant_id) } : {}), ...(prev ? { prev } : {}), ...(thread ? { thread: thread.list, threads_ready: thread.ready } : {}) } };
 }
 

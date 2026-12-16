@@ -7,6 +7,7 @@
 // التسليم، ومعيار المستشار، وتأييد الراعي، والاعتماد، ولقطة المعتمد.
 // المسار: مسودة ← تسليم (اكتمال وجاهزية 80%) ← مراجعة المستشار (إعادة
 // للتحسين مرة، أو قبول بمعيار) ← تأييد الراعي برابط خاص ← اعتماد.
+import { draftHidden } from './chapter-phase.js';
 import { actionDeadline, audit, CONFIG, decidersOf, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, mailLater, sendMail } from './core.ts';
 import { bdi, mailHello, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, openChangeRequestOf, participantPriority } from './participant.ts';
@@ -1288,10 +1289,42 @@ async function withTracking(doc: any, participantId: string) {
 // ومعها مستوى الوثيقة وموقع كل فصل منه (review_levels)، فلا يفقد المراجع تمييز المستوى. تعذّر البناء لا يحجب الوثيقة
 export async function expertDoc(participantId: string) {
   const p = await participantRow(participantId);
-  const { doc: document, d } = await recordAndBuild(p, 'sponsor');
+  const { doc: built, d } = await recordAndBuild(p, 'sponsor');
+  // مسودات المشارك (المرحلة ب، قرار المالك 2026-12-16): نص فصل لم يُسلَّم لا يصل الخبير إلا بمفتاح الرؤية adv_drafts.
+  // المعتمدة من لقطتها (d = null) لا مسودة فيها. وتعذّر قراءة المفتاح يحجب (افتراضه مطفأ)
+  const document = d ? await withoutDrafts(built, d, p.id) : built;
   // المعتمدة من لقطتها، فالملحق يُبنى حيًا ويُعلَّم «الحالة الآن» (levelsView)
   const levels = await (d ? Promise.resolve(d) : build(p)).then((x) => levelsView(x, !d), () => null);
   return withTracking(levels ? { ...document, review_levels: levels } : document, p.id);
+}
+
+// فصول الوثيقة التي لم تُسلَّم (draftHidden) تصل الخبير بلا قيم ومعلَّمة draft_hidden، ما لم يفتحها adv_drafts لدفعة المشارك
+export async function withoutDrafts(doc: any, d: any, participantId: string) {
+  const hidden = new Set((d?.sections || []).filter((s: any) => draftHidden(s.sub, d.capstone)).map((s: any) => s.model.key));
+  if (!hidden.size || !doc?.sections) return doc;
+  const { visibilityOfParticipant } = await import('./visibility.ts');
+  const vis = await visibilityOfParticipant(participantId).catch(() => null);
+  if (vis?.adv_drafts === true) return doc;
+  // بطاقة مسودة (CHARTER_KEY): قيمها لا تصل أيضًا من بيانات الوثيقة (meta) ولا من الحقول المربوطة بها في الفصول المُرسلة (bindAnswers)؛
+  // الحقل المربوط يعود إلى ما كتبه المشارك نفسه فيه، وإلا فارغًا
+  const charterHidden = hidden.has(CHARTER_KEY);
+  const bound = new Map<string, Map<string, any>>();
+  if (charterHidden) for (const s of d.sections || []) {
+    const own = s.sub?.answers || {};
+    const m = new Map<string, any>();
+    for (const f of s.fields || []) if (f?.bind) m.set(f.key, String(own[f.key] ?? '').trim() ? own[f.key] : null);
+    if (m.size) bound.set(s.model.key, m);
+  }
+  const unbind = (s: any) => {
+    const m = bound.get(s.key);
+    return m ? { ...s, fields: (s.fields || []).map((f: any) => (m.has(f.key) ? { ...f, value: m.get(f.key) } : f)) } : s;
+  };
+  return {
+    ...doc,
+    ...(charterHidden && doc.meta ? { meta: { ...doc.meta, initiative: null, host: null, context: null, sponsor: null, start: null, end: null } } : {}),
+    sections: doc.sections.map((s: any) => (hidden.has(s.key) ? { ...s, draft_hidden: true, fields: (s.fields || []).map((f: any) => ({ ...f, value: null })) } : charterHidden ? unbind(s) : s)),
+    ...(hidden.has('cost-plan') ? { cost: null } : {}),
+  };
 }
 
 // سطر «البطاقة لم تُراجَع بعد» لبوابة الخبير (file.ts capstoneDoc): القاعدة نفسها التي في adminGet (cardPendingNote)، من حالة
