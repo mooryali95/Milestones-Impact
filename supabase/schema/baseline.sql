@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261215100000_leaders_participant_due_extensions
+-- as-of migration: 20261216100000_leaders_chapter_threads
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -677,6 +677,30 @@ create table if not exists leaders.certificates (
   constraint certificates_status_check CHECK ((status = ANY (ARRAY['valid'::text, 'suspended'::text, 'revoked'::text, 'replaced'::text]))),
   constraint certificates_pkey PRIMARY KEY (id),
   constraint certificates_serial_key UNIQUE (serial)
+);
+
+create table if not exists leaders.chapter_notes (
+  id uuid default gen_random_uuid() not null,
+  participant_id uuid not null,
+  submission_id uuid not null,
+  parent_id uuid,
+  author_kind text not null,
+  author_ref text,
+  author_as text,
+  body text not null,
+  status text default 'open'::text not null,
+  created_at timestamp with time zone default now() not null,
+  resolved_at timestamp with time zone,
+  resolved_by text,
+  constraint chapter_notes_author_as CHECK (((author_kind = 'staff'::text) = (author_as IS NOT NULL))),
+  constraint chapter_notes_author_as_check CHECK ((author_as = ANY (ARRAY['admin'::text, 'expert'::text]))),
+  constraint chapter_notes_author_kind_check CHECK ((author_kind = ANY (ARRAY['staff'::text, 'participant'::text]))),
+  constraint chapter_notes_author_ref CHECK (((author_kind = 'participant'::text) = (author_ref IS NULL))),
+  constraint chapter_notes_body_check CHECK (((char_length(btrim(body)) >= 1) AND (char_length(btrim(body)) <= 4000))),
+  constraint chapter_notes_participant_len CHECK (((author_kind = 'staff'::text) OR (char_length(btrim(body)) <= 2000))),
+  constraint chapter_notes_reply_open CHECK (((parent_id IS NULL) OR ((status = 'open'::text) AND (resolved_at IS NULL)))),
+  constraint chapter_notes_status_check CHECK ((status = ANY (ARRAY['open'::text, 'resolved'::text]))),
+  constraint chapter_notes_pkey PRIMARY KEY (id)
 );
 
 create table if not exists leaders.client_events (
@@ -3670,6 +3694,18 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.chapter_notes add constraint chapter_notes_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES leaders.chapter_notes(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.chapter_notes add constraint chapter_notes_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.chapter_notes add constraint chapter_notes_submission_id_fkey FOREIGN KEY (submission_id) REFERENCES leaders.model_submissions(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.coaching_groups add constraint coaching_groups_cohort_group_id_fkey FOREIGN KEY (cohort_group_id) REFERENCES leaders.cohort_groups(id) ON DELETE SET NULL;
 exception when duplicate_object then null; end $$;
 
@@ -4619,6 +4655,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS certificates_one_valid ON leaders.certificates
 
 CREATE INDEX IF NOT EXISTS certificates_participant_idx ON leaders.certificates USING btree (participant_id);
 
+CREATE INDEX IF NOT EXISTS chapter_notes_parent_idx ON leaders.chapter_notes USING btree (parent_id);
+
+CREATE INDEX IF NOT EXISTS chapter_notes_participant_idx ON leaders.chapter_notes USING btree (participant_id);
+
+CREATE INDEX IF NOT EXISTS chapter_notes_submission_idx ON leaders.chapter_notes USING btree (submission_id, created_at);
+
 CREATE INDEX IF NOT EXISTS client_events_act_idx ON leaders.client_events USING btree (act, created_at);
 
 CREATE INDEX IF NOT EXISTS client_events_created_idx ON leaders.client_events USING btree (created_at);
@@ -5081,6 +5123,8 @@ alter table leaders.certificate_decision_log enable row level security;
 alter table leaders.certificate_settings enable row level security;
 
 alter table leaders.certificates enable row level security;
+
+alter table leaders.chapter_notes enable row level security;
 
 alter table leaders.client_events enable row level security;
 
@@ -9575,6 +9619,9 @@ grant select, insert, update, delete, truncate, references, trigger on table lea
 
 revoke all on table leaders.certificates from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.certificates to service_role;
+
+revoke all on table leaders.chapter_notes from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.chapter_notes to service_role;
 
 revoke all on table leaders.client_events from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.client_events to service_role;
