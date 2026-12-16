@@ -14,6 +14,7 @@ import { fullyComplete } from './doc-summary.js';
 import { defaultSort, facetCounts, GROUP_KEYS, groupKeyOf, groupsOf, LIST_KEYS, orderByGroup, predicates, SLA_PARTY, sortInitiatives, viewQuery, waitedDays, waitingFor, waitingSince, cardWaitingFor } from './capstone-views.js';
 import { adminStagesOf, CAPSTONE_LIST_CAP, CAPSTONE_MAIL_SKIPPED, DECISION_ACTIONS, docFactsFor, readinessBackfilled, refreshReadinessForLater, sponsorCfgFor } from './capstone.ts';
 import { trackingFor } from './tracking.ts';
+import { cachedScope } from './list-cache.ts';
 import { canWrite, contactFor, type Admin } from './admin.ts';
 
 type Body = Record<string, any>;
@@ -152,8 +153,11 @@ async function titlesFor(ids: string[]) {
   return new Map(got.map((c: Row) => [c.participant_id, String(c.answers?.title || '').trim() || null]));
 }
 
-async function filtered(scope: ListScope, q: Record<string, string>, legacy: boolean) {
-  const { rows, reviewersOk } = await computed(scope, legacy);
+// cached: القائمة وحدها تقرأ المجموعة من ذاكرة النطاق (list-cache.ts)، والتنزيل والإجراءات الجماعية والحزمة من القاعدة.
+// الصفوف المحفوظة لا تُعدَّل هنا إلا decided_by، ويُعاد حسابه لكل طلب يحتاجه
+async function filtered(scope: ListScope, q: Record<string, string>, legacy: boolean, { cached = false, fresh = false } = {}) {
+  const key = !legacy && cached && scope.kind !== 'ids' ? (scope.kind === 'xp' ? `xp:${scope.expertId}` : 'admin') : '';
+  const { rows, reviewersOk } = key ? await cachedScope(key, () => computed(scope, false), { fresh }) : await computed(scope, legacy);
   let titles: Map<string, string | null> | null = null;
   if (q.q) titles = await titlesFor(rows.map((r) => r.participant_id));
   // من قرر (الإدارة أو المستشار) من سجل القرار، للمجموعة حين يُطلب وحده
@@ -280,8 +284,10 @@ export async function listInitiatives(scope: ListScope, b: Body = {}) {
   const legacy = b.page == null;
   const readyOn = await readinessBackfilled();
   const q = listQuery(scope.kind === 'admin' ? b : { ...b, org: undefined }, readyOn);
-  const { rows, hits: sorted, preds, titles, reviewersOk } = await filtered(scope, q, legacy);
-  const counts = facetCounts(rows, preds, q);
+  // rows_only: صفحة أخرى للفلاتر نفسها، فالعدادات والخيارات عند الشاشة من ردها السابق ولا تُحسب ثانية
+  const rowsOnly = !legacy && !!b.rows_only;
+  const { rows, hits: sorted, preds, titles, reviewersOk } = await filtered(scope, q, legacy, { cached: true, fresh: !!b.fresh });
+  const counts = rowsOnly ? null : facetCounts(rows, preds, q);
   // التجميع (المرحلة 4): المجموعات من المجموعة المفلترة كلها بعدّها، والصفوف بالمجموعة ثم بالترتيب. المراجع لا يُجمع إن تعذّر
   const by = !legacy && GROUP_KEYS.includes(q.group) && (q.group !== 'reviewer' || reviewersOk) ? q.group : '';
   const groups = by ? groupsOf(sorted, by) : null;
@@ -299,7 +305,8 @@ export async function listInitiatives(scope: ListScope, b: Body = {}) {
   // ids: ترتيب المعرّفات للمجموعة المفلترة كلها (معرّفات فقط)، لطابور «السابق والتالي» في صفحة المبادرة (المرحلة 2).
   // الترتيب نفسه الذي تُقطع منه الصفحات، فالتالي بعد آخر صف في صفحة هو أول صف في التي تليها. بسقف IDS_CAP صريح
   const idsOut = b.ids ? { ids: hits.slice(0, IDS_CAP).map((r) => r.participant_id), ids_truncated: hits.length > IDS_CAP } : {};
-  return { success: true, rows: out, capstones: out, total: hits.length, page, per, pages, sort: q.sort, counts, ...(by ? { group: by, groups } : {}), facets: await facetsOf(rows, reviewersOk), ready_enabled: readyOn, ...idsOut };
+  const facetsOut = rowsOnly ? { rows_only: true } : { counts, facets: await facetsOf(rows, reviewersOk) };
+  return { success: true, rows: out, capstones: out, total: hits.length, page, per, pages, sort: q.sort, ...facetsOut, ...(by ? { group: by, groups } : {}), ready_enabled: readyOn, ...idsOut };
 }
 
 // الفلاتر في سطر التدقيق: المفاتيح المعروفة وحدها، والبحث بطوله لا بنصه (أقل ما يلزم)

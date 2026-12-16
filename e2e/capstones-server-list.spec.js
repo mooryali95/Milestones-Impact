@@ -40,7 +40,8 @@ test('العرض والصفحة في الرابط يصلان الخادم ويب
   await expect(page.locator('tr[data-row="p2"]')).toBeVisible();
   expect(lists(calls)[0]).toMatchObject({ stage: 'approved', page: 2, per: 50 });
   await expect(page.getByTestId('pager')).toContainText('صفحة 2 من 3');
-  await expect(page.locator('.flt-preset[aria-pressed="true"]')).toContainText('120');
+  // المرحلة من «مراحل المبادرات» وحدها (توحيد الفلاتر، الخطوة 1)
+  await expect(page.locator('.cps-board-step[aria-pressed="true"]')).toContainText('120');
   await page.reload();
   await expect(page.locator('tr[data-row="p2"]')).toBeVisible();
   expect(lists(calls).at(-1)).toMatchObject({ stage: 'approved', page: 2 });

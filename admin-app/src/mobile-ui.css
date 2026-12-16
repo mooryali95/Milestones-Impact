@@ -5,6 +5,10 @@
 @media (max-width: 640px), (max-device-width: 640px) {
   :root[data-mobile-ui="on"] .la-tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
   :root[data-mobile-ui="on"] .la-tabs > button { flex: 0 0 auto; min-height: 44px; }
+  /* صف التنبيهات في قائمة المبادرات: سطر واحد يُمرَّر أفقيًا، وأزراره بحجم اللمس */
+  :root[data-mobile-ui="on"] .cps-flags { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--adm-gap-xs); }
+  :root[data-mobile-ui="on"] .cps-flags > * { flex: 0 0 auto; }
+  :root[data-mobile-ui="on"] .cps-flags .cps-flag { min-height: var(--adm-tap); }
   /* نتائج الدفعات وقائمة التعثر وطابور الخبراء: شريط الاختيار عمود واحد وحقوله بعرض الشاشة، وخانة الاختيار هدف لمس */
   :root[data-mobile-ui="on"] .sc-stuck-bar { flex-direction: column; align-items: stretch; gap: var(--adm-gap-m); }
   :root[data-mobile-ui="on"] .sc-stuck-bar label { display: flex; flex-direction: column; align-items: stretch; gap: var(--adm-gap-xs); }

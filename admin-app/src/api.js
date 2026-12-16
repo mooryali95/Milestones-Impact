@@ -56,15 +56,17 @@ export const setExpiredHandler = (fn) => { onExpired = fn; };
 // (postAction في src/lib/api.js، ش9): القراءة تُعاد بمهلة وميزانية، وكتابة leaders-api بمفتاح منع التكرار، وكتابة admin-api
 // لا تُعاد بعد خطأ شبكة («تعذّر التأكد، تحقّق قبل الإعادة»)
 const BUSY = [502, 503, 504];
-export async function post(fn, payload, fail) {
+export async function post(fn, payload, fail, extra = {}) {
   try {
-    const { r } = await postAction(fn, payload);
+    const { r } = await postAction(fn, payload, extra);
     if (BUSY.includes(r.status)) return { success: false, message: 'الخادم مشغول لحظيًا، حدّث الصفحة بعد ثوانٍ' };
     const res = await r.json();
     // لوحة أقدم من الخادم (المرحلة 5 البند 7): الشريط نفسه، وunknown_action بعد تأكيد إصدار أحدث (shared/ui/app-update.js)
     if (res?.code === 'update_required' || res?.code === 'unknown_action') appUpdate()?.serverSaid(res.code);
     return res;
   } catch (e) {
+    // طلب ألغاه مستدعيه: رد معلَّم لا يُعرض ولا يُحفظ
+    if (extra.signal?.aborted) return { success: false, aborted: true, message: '' };
     return { success: false, message: netMessage(e, fail) };
   }
 }

@@ -32,7 +32,7 @@ const DRAFTS = [
 ];
 const SUBMITTED = { participant_id: 'p3', initiative: 'خدمة موحدة', full_name: 'منى', organization: 'هيئة', scope: 'project', status: 'submitted', readiness: 90, score: 77, submitted_at: '2026-11-01' };
 
-beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); localStorage.clear(); window.location.hash = '#/leaders/capstones'; });
+beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); localStorage.clear(); sessionStorage.clear(); window.location.hash = '#/leaders/capstones'; });
 afterEach(() => { act(() => root.unmount()); host.remove(); reply = {}; });
 
 describe('foldEmptyColumns', () => {
@@ -44,10 +44,18 @@ describe('foldEmptyColumns', () => {
 });
 
 describe('جدول المبادرات', () => {
-  it('الافتراض الفارغ ينتقل إلى أول عرض فيه وثائق، وتُطوى الأعمدة الفارغة، وتُطوى العروض الصفرية', async () => {
+  // توحيد الفلاتر (الخطوة 5): الافتراضي يبقى ولو كان فارغًا، فلا تبديل آلي ولا طلب ثانٍ، والمدير يختار العرض
+  const pickDrafts = async () => {
+    const b = [...host.querySelectorAll('.flt-preset')].find((x) => x.textContent.includes('مسودة'));
+    await act(async () => b.click());
+  };
+  it('الافتراضي الفارغ يبقى بلا تبديل آلي، وتُطوى الأعمدة الفارغة، وتُطوى العروض الصفرية', async () => {
     reply['admin.capstones'] = { success: true, capstones: DRAFTS };
     await mount(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />);
-    expect(host.querySelector('.flt-auto').textContent).toContain('«مسودة»');
+    expect(host.querySelector('.flt-auto').textContent).toBe('');
+    expect(host.querySelector('.flt-preset.on').textContent).toContain('قيد المراجعة');
+    expect(host.querySelectorAll('.cps-table tbody tr')).toHaveLength(0);
+    await pickDrafts();
     expect(host.querySelectorAll('.cps-table tbody tr')).toHaveLength(2);
     expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'الحالة', 'جاهزية التقديم', 'الوثيقة']);
     expect(host.querySelector('.flt-zero-more')).not.toBeNull();
@@ -55,6 +63,7 @@ describe('جدول المبادرات', () => {
   it('NO_TITLE خافتًا مع اسم المشارك، وMissing بسببه بدل «·» و«بلا اسم»', async () => {
     reply['admin.capstones'] = { success: true, capstones: DRAFTS };
     await mount(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />);
+    await pickDrafts();
     const r1 = host.querySelector('tr[data-row="p1"]');
     expect(r1.querySelector('.cps-untitled').textContent).toBe(`${NO_TITLE} (ليلى)`);
     expect(r1.querySelector('td[data-col="org"] .la-missing').getAttribute('title')).toBe('بلا جهة');

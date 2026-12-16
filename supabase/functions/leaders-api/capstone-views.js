@@ -203,12 +203,15 @@ export function predicates(q, { match = null } = {}) {
 /** skip: شرط أو قائمة شروط تُستثنى من العد @param {Record<string, (x: any) => boolean>} preds @param {any} x @param {string | string[]} [skip] */
 export const passes = (preds, x, skip = '') => Object.entries(preds).every(([k, f]) => (Array.isArray(skip) ? skip.includes(k) : k === skip) || f(x));
 
-/** العدادات الوجهية: المراحل بكل شرط إلا المرحلة، والأعلام بكل شرط إلا العلم */
+/** العدادات الوجهية: المراحل بكل شرط إلا المرحلة، والأعلام بكل شرط إلا المرحلة والعلم (توحيد الفلاتر، الخطوة 2) */
+// الأعلام تنبيهات على الصفحة كلها ضمن الفلاتر الأخرى (الجهة والنوع والبحث وحالة البطاقة…)، فلا تتغير بالمرحلة المختارة:
+// «بطاقة معتمدة ولم تُقدَّم الوثيقة» تعدّ «البطاقة» و«الفصول» معًا ولو اختيرت إحداهما
 // cards: تفصيل «البطاقة» بحالة البطاقة (card_state من cardStateKey، قرار المالك 2026-12-09) بغير شرطي المرحلة وحالة البطاقة،
 // فيبقى مجموعه عدد «البطاقة» ولو صُفّيت القائمة بحالة واحدة منها.
 // q: الاستعلام النظيف (listQuery). حالة البطاقة المختارة تحت «البطاقة» (نقر التفصيل في «مراحل المبادرات») تفصيلٌ داخل المرحلة،
 // فلا تُنقص أعداد المراحل («البطاقة» نفسها تبقى مجموع تفصيلها، قرار التصور: إبقاء العدّ كما هو)؛ ومع مرحلة أخرى تبقى شرطًا وجهيًا
 /** @param {any[]} rows @param {Record<string, (x: any) => boolean>} preds @param {{ stage?: string, card?: string }} [q] */
+const FLAG_SKIP = Object.freeze(['stage', 'flag']);
 export function facetCounts(rows, preds, q = {}) {
   const stages = Object.fromEntries(INITIATIVE_STAGE_KEYS.map((k) => [k, 0]));
   const flags = Object.fromEntries(CAP_FLAGS.map((f) => [f.key, 0]));
@@ -217,7 +220,7 @@ export function facetCounts(rows, preds, q = {}) {
   for (const x of rows) {
     if (passes(preds, x, stageSkip) && x.initiative_stage in stages) stages[x.initiative_stage] += 1;
     if (x.initiative_stage === 'card' && x.card_state in cards && passes(preds, x, ['stage', 'card'])) cards[x.card_state] += 1;
-    if (passes(preds, x, 'flag')) for (const f of CAP_FLAGS) if (f.test(x)) flags[f.key] += 1;
+    if (passes(preds, x, FLAG_SKIP)) for (const f of CAP_FLAGS) if (f.test(x)) flags[f.key] += 1;
   }
   return { stages, flags, cards };
 }

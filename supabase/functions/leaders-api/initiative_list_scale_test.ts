@@ -11,6 +11,7 @@ const X = await import('./capstone.ts');
 const { CHARTER_KEY } = await import('./capstone.js');
 const { INITIATIVE_STAGE_KEYS } = await import('./capstone-stage.js');
 const { CAP_FLAGS, predicates } = await import('./capstone-views.js') as any;
+const { invalidateListCache } = await import('./list-cache.ts');
 const FLAG_KEYS: string[] = CAP_FLAGS.map((f: any) => f.key);
 
 type Row = Record<string, any>;
@@ -72,6 +73,8 @@ for (const N of [1000, 5000]) {
     const { log } = scaleWorld(N);
     // نداء أول يملأ ذاكرة المفتاح والمشرف الافتراضي (دقيقة)، ثم يُعدّ ما بعده
     await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 50 });
+    // النداء البارد (بلا ذاكرة المجموعة، list-cache.ts) يقرأ المجموعة كلها بصفحات، وما بعده يقرؤها من الذاكرة
+    invalidateListCache();
     log.length = 0;
     const first: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 50, sort: 'name' });
     const reads = log.filter((x) => !x.cont);

@@ -64,7 +64,8 @@ test('«الخطوة التالية» بطرفه وأحمر حين يتجاوز 
   await expect(page.locator('tr[data-row="p3"] [data-testid="cap-waiting"]')).toHaveText('عند المشارك منذ 5 أيام');
   await expect(page.locator('th', { hasText: 'آخر قرار' })).toBeVisible();
   await expect(page.locator('tr[data-row="p3"] td[data-col="decided"]')).toHaveText(/^المستشار: منى القحطاني · /);
-  await expect(page.locator('.flt-preset', { hasText: 'تجاوز المهلة' })).toBeVisible();
+  // التنبيهات صف منفصل عن المراحل (توحيد الفلاتر)
+  await expect(page.getByTestId('cap-flags').locator('.cps-flag', { hasText: 'تجاوز المهلة' })).toBeVisible();
 });
 
 // تصور البطاقة والوثيقة، المرحلة 3: تفصيل «البطاقة» أزرار تصفّي بالمرحلة وحالة البطاقة، والعرض الجاهز في الشريط
@@ -89,5 +90,12 @@ test('تفصيل «البطاقة» قابل للنقر: الحالة في ال�
   await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('card=approved');
   await expect.poll(() => lists(calls).at(-1)).toMatchObject({ stage: 'card', card: 'approved' });
   await expect(group.locator('[data-card="approved"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.flt-preset', { hasText: 'بطاقة معتمدة ولم تُقدَّم الوثيقة' })).toBeVisible();
+  await expect(page.getByTestId('cap-flags').locator('.cps-flag', { hasText: 'بطاقة معتمدة ولم تُقدَّم الوثيقة' })).toBeVisible();
+  // حالة البطاقة باسم مجالها، ورقاقة مفعّلة تلخصها مع زر إزالة
+  await expect(group.locator('[data-card="approved"]')).toContainText('البطاقة: معتمدة');
+  await expect(page.locator('.flt-chip', { hasText: 'البطاقة: معتمدة' })).toBeVisible();
+  // تغيير المرحلة يرفع حالة البطاقة
+  await page.getByTestId('stage-board').locator('[data-stage="chapters"]').click();
+  await expect.poll(() => lists(calls).at(-1)?.stage).toBe('chapters');
+  expect(lists(calls).at(-1).card).toBeUndefined();
 });

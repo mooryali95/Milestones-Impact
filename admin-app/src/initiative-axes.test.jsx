@@ -59,7 +59,7 @@ describe('المحاور الثلاثة في قائمة المبادرات', () 
     expect(row('p1').querySelector('[data-col=completeness]').textContent).toBe('10 من 10 · مكتملة');
     expect(row('p2').querySelector('[data-stage=card]').textContent).toBe('البطاقة: بانتظار الاعتماد');
     // شريط المراحل: عدد «البطاقة» كما هو، وتفصيله تحته
-    expect(host.querySelector('[data-testid=stage-card-states]').textContent).toBe('بانتظار الاعتماد 1');
+    expect(host.querySelector('[data-testid=stage-card-states]').textContent).toBe('البطاقة: بانتظار الاعتماد 1');
   });
 
   it('النسخة النظيفة في قائمة الصف: للكاتب، ولا تظهر للمدير القارئ', async () => {

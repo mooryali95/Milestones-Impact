@@ -13,9 +13,9 @@ import { DIM, L as rawL, date, dateOnly } from '../leaders.js';
 import { CHAPTER_STANDING_AR, CHARTER_KEY, docScaleAr, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CARD_FILTER_AR, CARD_STATE_AR, CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, TERMS, decidedByAr, DOC_QR_AR, DOC_TERMS_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN, SUBMISSION_STATUS_STAFF_AR, PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
-import { CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR, GROUP_KEYS, NO_REVIEWER_PRESET, OVER_SLA_AR, READY_AR, viewCounts, viewQuery, WAITED_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
-import StageBoard from './StageBoard.jsx';
-import { CARD_STATE_KEYS, INITIATIVE_STAGE_LABEL, initiativeStageLabel, initiativeTracks } from '../../../supabase/functions/leaders-api/capstone-stage.js';
+import { CAP_FLAGS, CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR, GROUP_KEYS, NO_REVIEWER_PRESET, OVER_SLA_AR, READY_AR, viewCounts, viewQuery, WAITED_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
+import StageBoard, { CapFlags } from './StageBoard.jsx';
+import { CARD_STATE_KEYS, INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL, initiativeStageLabel, initiativeTracks } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { docCompleteness, fullyComplete, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 // حالة الفصل في صفحة الوثيقة بصيغة الفريق المحايدة (المرحلة 4 من تقرير خبراء الوثيقة): لا «رحلتك» بلسان المشارك في شاشة
 // الإدارة. التقديم محتسب للقائد، والإعادة بفعل الفصل المذكر نفسه (يحتاج تعديلًا) لا اسم حالة الوثيقة المؤنث
@@ -40,6 +40,7 @@ import InitiativeStepper from '../InitiativeStepper.jsx';
 import BulkBar from '../BulkBar.jsx';
 import PanelBar from './PanelBar.jsx';
 import { CHAPTER_READ_AR, CHAPTER_THREAD_AR, DL_LABEL_AR, EXPORT_PROGRESS_AR, closingLeftAr, domainBadgeAr, JOURNEY_COL_AR, JOURNEY_VOCAB_HELP_AR, primaryStateAr, scoreOfAr, waitingAtAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { cardFilterAr, stageFilterAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { COMPLETENESS_AR, countAr, fmtPct, FULLY_COMPLETE_AR, METRIC_TIP_AR, READINESS_AR, READINESS_AT_SUBMIT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
 import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
@@ -1525,6 +1526,12 @@ export function capQuery(f, q = f.q) {
   if ((q || '').trim()) body.q = q.trim();
   return body;
 }
+/** جسمان للفلاتر نفسها يختلفان في الصفحة وحدها؟ (طلب الصفوف وحدها rows_only) @param {string} a @param {string} b */
+export function samePageless(a, b) {
+  try { const { page: p1, ...x } = JSON.parse(a); const { page: p2, ...y } = JSON.parse(b); return p1 !== p2 && JSON.stringify(x) === JSON.stringify(y); } catch { return false; } // eslint-disable-line no-unused-vars
+}
+// رقاقة العرض المفعّل: المرحلة باسمها في الفلاتر («الوثيقة: معتمدة»)، أو التنبيه باسمه
+const CAP_VIEW_CHIPS = [...INITIATIVE_STAGE_KEYS.map((k) => [k, stageFilterAr(k, INITIATIVE_STAGE_LABEL[k])]), ...CAP_FLAGS.map((x) => [x.key, x.label])];
 // الرد بلا عدادات (رد قديم أو محاكاة {capstones} أو {items}): الوضع القديم في المتصفح كما كان
 export const isServerList = (list) => !!(list?.success && list.counts && Array.isArray(list.rows));
 
@@ -1574,10 +1581,10 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   const all = (list?.success && (list.rows || list.capstones || list.items)) || [];
   const counts = useMemo(() => (server ? viewCounts(list.counts) : presetCounts(all, CAP_PRESETS)), [list]);
   const presets = server ? CAP_VIEWS : CAP_PRESETS;
-  // الافتراضي «بانتظار مراجعتك»، وإن كان فارغًا والعرض آليًا اختارت firstNonEmpty أول عرض فيه وثائق (الدالة نفسها في الخبراء)
+  // الافتراضي «بانتظار مراجعتك» ولو كان فارغًا (توحيد الفلاتر، الخطوة 5): لا تبديل آلي للعرض بعد الرد الأول ولا طلب ثانٍ له
   // صفحة مبادرة مفتوحة: سياق قائمتها في الرابط (?ctx=)، فلا تكتب الفلاتر فوقه، وتبدأ القائمة منه عند العودة (تبويب جديد أو رابط مشارك)
   const ctxKey = capId ? new URLSearchParams(readQuery()).get('ctx') : null;
-  const [f, setRaw, clearF, replaceF, picked] = useFilters(CAP_KEYS, (capId && readCtx(readQuery(), CAP_KEYS)) || {}, { scope: 'capstones', defaults: { view: 'submitted' }, autoView: { presets, counts: list?.success ? counts : {} }, hold: !!capId });
+  const [f, setRaw, clearF, replaceF] = useFilters(CAP_KEYS, (capId && readCtx(readQuery(), CAP_KEYS)) || {}, { scope: 'capstones', defaults: { view: 'submitted' }, hold: !!capId });
   // أي فلتر غير الصفحة يعيدها إلى الأولى
   const setF = (patch) => setRaw('page' in patch ? patch : { ...patch, page: '' });
   // كل تغيير في الفلاتر يُؤخَّر (150 م ث، والبحث 300) فلا يُرسل طلب لكل نقرة أو حرف، ويُرسل الأخير وحده
@@ -1594,19 +1601,40 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   // آخر طلب وحده يكتب النتيجة: رد متأخر لطلب أقدم (كتابة سريعة أو نقرتان على «التالي») يُهمل.
   // المحفوظ لهذه الفلاتر يُعرض فورًا، ويُجدَّد من الخادم في الخلفية إن قدُم (query-cache.js)
   const reqId = useRef(0);
+  // الطلب السابق يُلغى (AbortController) حين تتغير الفلاتر، فلا يكمله المتصفح، ورده الملغى لا يُكتب ولا يُحفظ.
+  // صفحة أخرى للفلاتر نفسها تطلب الصفوف وحدها (rows_only)، والعدادات والخيارات من الرد السابق
+  const inflight = useRef(null);
+  const listRef = useRef(null);
+  listRef.current = list;
   const load = useCallback(async ({ force = false } = {}) => {
     const id = ++reqId.current;
     const hit = force ? null : capListCache.peek(body);
     if (hit) setList(hit);
     if (hit && capListCache.isFresh(body)) { setBusy(false); return; }
+    if (inflight.current && inflight.current.key !== body) {
+      inflight.current.ctl.abort();
+      capListCache.invalidate((k) => k === inflight.current.key);
+    }
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    inflight.current = ctl ? { key: body, ctl } : null;
+    const prev = listRef.current;
+    const reuse = isServerList(prev) && prev.query && samePageless(prev.query, body) ? prev : null;
     setBusy(true);
     try {
-      const r = await capListCache.fetch(body, () => L('admin.capstones', JSON.parse(body)), { force });
+      const req = { ...JSON.parse(body), ...(reuse ? { rows_only: 1 } : {}), ...(force ? { fresh: 1 } : {}) };
+      const r = await capListCache.fetch(body, async () => {
+        const got = await L('admin.capstones', req, ctl ? { signal: ctl.signal } : {});
+        // الصفوف وحدها: العدادات والخيارات من الرد السابق للفلاتر نفسها
+        const full = got?.success && got.rows_only && reuse ? { ...got, counts: reuse.counts, facets: reuse.facets } : got;
+        return full?.success ? { ...full, query: body } : full;
+      }, { force });
+      if (r?.aborted) return;
       if (id === reqId.current) setList(r);
     } catch {
       if (id === reqId.current) setList({ success: false, message: 'تعذّر تحميل القائمة، حاول بعد قليل' });
     } finally {
       if (id === reqId.current) setBusy(false);
+      if (inflight.current?.ctl === ctl) inflight.current = null;
     }
   }, [body]);
   // بعد إجراء جماعي أو اعتماد: المحفوظ قديم، فيُسقط ويُجلب من الخادم
@@ -1622,7 +1650,9 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   }, [body]);
   const facets = list?.facets || {};
   const fields = useMemo(() => (server ? [
-    { key: 'card', label: CARD_FILTER_AR.field, aria: CARD_FILTER_AR.aria, options: CARD_STATE_KEYS.map((k) => [k, CARD_STATE_AR[k]]) },
+    // المرحلة والتنبيه وحالة البطاقة تُختار من «مراحل المبادرات» وصف التنبيهات وحدهما، وتظهر هنا رقائق مفعّلة بزر إزالة
+    ...(f.view && f.view !== 'all' ? [{ key: 'view', hidden: true, bare: true, options: CAP_VIEW_CHIPS }] : []),
+    { key: 'card', hidden: true, bare: true, options: CARD_STATE_KEYS.map((k) => [k, cardFilterAr(k)]) },
     { key: 'org', label: 'الجهات', options: (facets.orgs || []).map((o) => [o.id, o.name || o.id]) },
     { key: 'scope', label: 'الأنواع', options: Object.entries(SCOPE) },
     { key: 'cohort', label: 'الدفعات', aria: 'الدفعة', options: (facets.cohorts || []).map((o) => [o.id, o.name || o.id]) },
@@ -1633,7 +1663,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   ] : [
     { key: 'org', label: 'الجهات', get: (x) => x.organization || '', options: [...new Set(all.map((x) => x.organization).filter(Boolean))].sort().map((o) => [o, o]) },
     { key: 'scope', label: 'الأنواع', get: (x) => x.scope, options: Object.entries(SCOPE) },
-  ]), [list]);
+  ]), [list, f.view]);
   // طابور «بانتظار المراجعة» بلا فرز مختار: الأقدم انتظارًا أولًا (المرحلة 0)، والخادم يطبق القاعدة نفسها (defaultSort)
   const sort = capSort(f);
   const rows = useMemo(() => (server ? all : sortRows(applyFilters(all, { fields, presets: CAP_PRESETS, text: (x) => [x.initiative, x.full_name, x.organization].join(' ') }, f), CAP_SORTS, sort)), [list, f, fields, sort]);
@@ -1708,13 +1738,15 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       {list?.success && list.truncated && <CapTruncated cap={list.cap} total={list.total} />}
       {list?.success && <VocabHelp />}
       <ExportProgress />
-      {list?.success && <FilterBar scope="capstones" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={presets} counts={counts} collapseZero auto={picked}
+      {list?.success && <FilterBar scope="capstones" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={server ? [] : presets} counts={counts} collapseZero
         shown={server ? list.total : rows.length} total={server ? counts.all : all.length} noun="وثيقة" placeholder="ابحث بالمبادرة أو القائد أو الجهة"
         actions={<><ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} contact={canWrite} all={server ? rows : all} filtered={rows} noun="وثيقة" allLabel={server ? 'هذه الصفحة' : undefined}
           label={server ? 'تصدير هذه الصفحة' : 'تصدير Excel'} fetchAll={server ? fetchAll : null} fetchAllN={server ? total : 0} selected={selectedRows} selectedAll={server && sel.all} />
           {server && <DocsBundleButton filters={bulkFilters} selectedIds={sel.all ? [] : sel.ids} selectedAll={sel.all} total={total} canWrite={canWrite} />}</>} />}
+      {/* المرحلة من «مراحل المبادرات» وحدها، وأي تغيير فيها أو في التنبيه يرفع حالة البطاقة (تُختار من تفصيل «البطاقة» صراحة) */}
       {server && <StageBoard stages={list.counts.stages} cards={list.counts.cards} current={viewQuery(f.view).stage} card={f.card || ''}
-        onPick={(k) => setF(k === 'card' || viewQuery(f.view).stage === 'card' ? { view: k, card: '' } : { view: k })} onPickCard={(c) => setF({ view: 'card', card: c })} />}
+        onPick={(k) => setF({ view: k, card: '' })} onPickCard={(c) => setF({ view: 'card', card: c })} />}
+      {server && <CapFlags flags={CAP_FLAGS} counts={list.counts.flags} current={viewQuery(f.view).flag} onPick={(k) => setF({ view: k || 'all', card: '' })} />}
       {server && (
         <label className="la-row cps-group-pick">تجميع حسب{' '}
           <select value={GROUP_KEYS.includes(f.group) ? f.group : ''} onChange={(e) => setF({ group: e.target.value })} data-testid="cap-group">

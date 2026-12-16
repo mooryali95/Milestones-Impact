@@ -213,6 +213,21 @@ describe('x-client-build في postAction (المرحلة 4، البند 4)', () 
     expect(seen[4].h['x-client-build']).toBeUndefined();
     expect(buildState.accepted).toBe(false);
   });
+  it('إلغاء المستدعي لقراءة لا يُسقط الترويسة ويُعلَّم aborted', async () => {
+    let hang = false;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      if (!hang) return res({ 'x-client-build': 'on' });
+      return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError'))));
+    }));
+    await postAction('leaders-api', { action: 'me' });
+    expect(buildState.accepted).toBe(true);
+    hang = true;
+    const ctl = new AbortController();
+    const p = postAction('leaders-api', { action: 'me' }, { signal: ctl.signal });
+    ctl.abort();
+    await expect(p).rejects.toMatchObject({ aborted: true });
+    expect(buildState.accepted).toBe(true);
+  });
   it('الخادم يأذن بها في CORS ويعلنها ويسجّلها', () => {
     const core = read('supabase/functions/leaders-api/core.ts');
     expect(core).toMatch(/'Access-Control-Allow-Headers': '[^']*x-client-build'/);
