@@ -114,6 +114,18 @@ Deno.test('advisorsOf وmyParticipantIds والتغطية من المصدر نف
   try {
     const cov = await fallbackCoverage();
     assertEquals(cov.nobody, ['p1']);
+    assertEquals(cov.nobodyCounted, 1);
+  } finally { g.restore(); }
+  // حساب الاختبار يبقى في nobody (القوائم التشغيلية) ولا يُعدّ في «ويمس N مشاركًا»
+  const wt = world(null); wt.participants.push({ id: 'p4', organization_id: null, is_demo: false, is_test: true });
+  const h = install(wt);
+  try {
+    const cov = await fallbackCoverage();
+    assertEquals(cov.nobody.sort(), ['p1', 'p4']);
+    assertEquals(cov.nobodyCounted, 1);
+  } finally { h.restore(); }
+  const g2 = install(world(null));
+  try {
     assert(!(await myParticipantIds(FB)).length);
   } finally { g.restore(); }
 });
@@ -134,4 +146,13 @@ Deno.test('تأكيد تغيير المشرف الافتراضي أو إفراغ
   const { fallbackChangeWarning } = await import('./settings.ts');
   assertEquals(fallbackChangeWarning(1, false), 'إفراغ المشرف الافتراضي يترك مشارك واحد بلا أحد يتابعهم');
   assert(fallbackChangeWarning(3, true).includes('3 مشاركين'));
+});
+
+Deno.test('fallbackState: تعذّر قراءة الخبير مجهول (null) لا missing، والمحذوف missing', async () => {
+  const { fallbackState } = await import('./fallback-advisor.ts');
+  const f = install(world(), (x) => x === 'experts');
+  try { assertEquals((await fallbackState()).state, null); } finally { f.restore(); }
+  const w = world(); w.experts = w.experts.filter((e) => e.id !== FB);
+  const g = install(w);
+  try { assertEquals((await fallbackState()).state, 'missing'); } finally { g.restore(); }
 });

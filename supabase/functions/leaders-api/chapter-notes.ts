@@ -151,6 +151,10 @@ export async function participantReply(p: any, b: Body) {
         await resolveNotes(ref, { kind: 'expert', id: adv.id });
         await notify({ subject: CHAPTER_THREAD_AR.notifySubject(p.full_name || null), html: `<p>${esc(CHAPTER_THREAD_AR.notifyBody(p.full_name || null, (sub as any).learning_models?.title_ar))}</p>`,
           category: 'expert_work', ref, recipient: { kind: 'expert', id: adv.id }, about: p.id, mail: false });
+      } else if (!p.is_test) {
+        // لا مستشار ولا مشرف افتراضي (ولا حساب اختبار، فلا يُعدّ): سطر تدقيق تعدّه صحة المنصة «ردود بلا مستلم» (ops-health.js)، بلا نص الرد
+        const { UNROUTED_REPLY_ACTION } = await import('./ops-health.js');
+        await audit('system', null, UNROUTED_REPLY_ACTION, 'chapter_notes', (ins.data as any).id, null, { submission_id: root.submission_id });
       }
     } catch (e) { console.error('chapter reply note:', (e as Error)?.message || e); }
   }

@@ -278,6 +278,8 @@ test('عطل المحكّمين: «اضبطه الآن» إلى الإعداد �
   await expect(card(page)).toHaveAttribute('data-level', 'red');
   const fb = card(page).locator('.ops-issues li').filter({ hasText: 'المشرف الافتراضي' }).first();
   await expect(fb.getByRole('link', { name: 'اضبطه الآن' })).toHaveAttribute('href', '#/leaders/settings/fallback_advisor');
+  await expect(fb).toContainText('ويمس 9 مشاركين');
+  await expect(fb.getByRole('link', { name: '«دفعة سفراء»: 6' })).toHaveCount(0);
   const un = card(page).locator('.ops-issues li').filter({ hasText: 'بلا أحد' });
   await expect(un.getByRole('link', { name: '«دفعة سفراء»: 6' })).toHaveAttribute('href', '#/leaders/programs/c-sufara');
   await expect(un).toContainText('بلا دفعة: 3');

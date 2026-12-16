@@ -100,6 +100,15 @@ Deno.test('رد المشارك: على المفتوحة في فصله وحده،
       await N.setState('admin', 'admin@x.sa', { note_id: root.id, state: 'open' }, N.chapterGuard);
       assertEquals([root.status, root.resolved_at], ['open', null]);
       assert(f.tables.audit_log.some((e: any) => e.action === 'chapter_note.participant_reply' && e.actor === null));
+      // بلا مستشار ولا مشرف افتراضي: سطر «رد بلا مستلم» لكل رد، بمعرّف الرد ودون نصه
+      const un = f.tables.audit_log.filter((e: any) => e.action === 'chapter_note.reply_unrouted');
+      assertEquals(un.length, 1);
+      assertEquals([un[0].actor_type, un[0].entity, un[0].entity_id], ['system', 'chapter_notes', reply.id]);
+      assert(!JSON.stringify(un[0].after).includes('أضفت'));
+      // حساب الاختبار وحساب العرض لا يكتبان سطر «رد بلا مستلم»، فلا يرفعان إنذارًا كاذبًا
+      await N.participantReply({ ...P1, is_test: true }, { note_id: root.id, body: 'اختبار' }); await settle();
+      await N.participantReply({ ...P1, is_demo: true }, { note_id: root.id, body: 'عرض' }); await settle();
+      assertEquals(f.tables.audit_log.filter((e: any) => e.action === 'chapter_note.reply_unrouted').length, 1);
     });
   } finally { f.restore(); }
 });

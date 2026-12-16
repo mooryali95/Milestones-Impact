@@ -470,7 +470,11 @@ export async function opsHealth(a: Admin) {
     // دفعات بلا محكّم كاملةً بأسمائها (عدّاد تغطية المشرف العام، قرار المالك 2026-11-30)
     const ids = cov?.cohortsWithoutJudge || [];
     const names = ids.length ? await db.from('cohorts').select('id, name').in('id', ids).then((r: any) => (r.error ? null : r.data || []), () => null) : [];
-    return { fallback: st?.state ?? null, fallback_name: st?.expert?.full_name ?? null, covered: cov ? cov.covered.length : null, nobody: cov ? cov.nobody.length : null, nobody_cohorts: nobodyCohorts, cards_no_reviewer: cardsWaiting, cards_no_reviewer_cohorts: cardsCohorts,
+    // ردود بلا مستلم في آخر 30 يومًا: عدّ سطور التدقيق التي يكتبها chapter-notes.ts. null عند التعذّر.
+    // فجوة أداء معروفة: لا فهرس (action, created_at)، فيمسح المخطط 30 يومًا من audit_log بفهرس created_at؛ فهرس جزئي في ترحيل لاحق
+    const { UNROUTED_REPLY_ACTION } = await import('./ops-health.js');
+    const unrouted = await n(db.from('audit_log').select('id', { count: 'exact', head: true }).eq('action', UNROUTED_REPLY_ACTION).gte('created_at', new Date(Date.now() - 30 * 864e5).toISOString())).catch(() => null);
+    return { unrouted_replies_30d: unrouted, fallback: st?.state ?? null, fallback_name: st?.expert?.full_name ?? null, covered: cov ? cov.covered.length : null, nobody: cov ? cov.nobody.length : null, affected: cov ? cov.nobodyCounted : null, nobody_cohorts: nobodyCohorts, cards_no_reviewer: cardsWaiting, cards_no_reviewer_cohorts: cardsCohorts,
       cohorts_without_judge: cov ? (names ? ids.map((id: string) => (names as any[]).find((c) => c.id === id)?.name || 'دفعة') : ids.map(() => 'دفعة')) : null };
   })();
   const slackMissing = SLACK_SECRETS.filter((k) => !Deno.env.get(k));

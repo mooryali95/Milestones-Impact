@@ -37,10 +37,12 @@ export async function fallbackExpert(): Promise<any | null> {
 }
 
 /** حال الإعداد لصحة المنصة: unset | missing | unapproved | ok */
-export async function fallbackState(): Promise<{ state: 'unset' | 'missing' | 'unapproved' | 'ok'; expert: any | null }> {
+// تعذّر قراءة الخبير مجهول (state: null) لا «missing»، فلا تقرأ صحة المنصة عطلًا عابرًا إعدادًا ناقصًا
+export async function fallbackState(): Promise<{ state: 'unset' | 'missing' | 'unapproved' | 'ok' | null; expert: any | null }> {
   const id = await fallbackAdvisorId();
   if (!id) return { state: 'unset', expert: null };
-  const { data } = await db.from('experts').select('id, full_name, email, status, roles').eq('id', id).maybeSingle();
+  const { data, error } = await db.from('experts').select('id, full_name, email, status, roles').eq('id', id).maybeSingle();
+  if (error) return { state: null, expert: null };
   if (!data) return { state: 'missing', expert: null };
   return { state: journeyApproved(data) ? 'ok' : 'unapproved', expert: data };
 }
