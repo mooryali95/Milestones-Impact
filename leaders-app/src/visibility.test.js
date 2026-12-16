@@ -8,13 +8,14 @@ const read = (p) => readFileSync(join(__dirname, '../..', p), 'utf8');
 
 describe('التحكم في الرؤية', () => {
   it('كل مفتاح له جمهور وتسمية وشرح، وافتراضه «مرئي» فلا يتغير شيء عند النشر', () => {
-    expect(VISIBILITY_KEYS.length).toBe(32);
+    expect(VISIBILITY_KEYS.length).toBe(33);
     for (const k of VISIBILITY_KEYS) {
       expect(['advisor', 'assigned', 'coordinator', 'participant']).toContain(VISIBILITY[k].audience);
       expect(VISIBILITY[k].label_ar && VISIBILITY[k].hint_ar).toBeTruthy();
       // adv_initiatives إذن جديد مغلق افتراضيًا (قرار المالك 2026-12-02)، وسلوك ما قبله بلا مبادرة للمستشار فلا يتغير شيء
       // وpar_tools_book مطفأ عامًا ويُفعَّل لكل دفعة جديدة (تصور استقبال الأدوات v2، الحل الوسط)، وصفحات الأدوات كلها خلف علم مطفأ
-      expect(VISIBILITY_DEFAULTS[k]).toBe(k !== 'adv_initiatives' && k !== 'par_tools_book');
+      // وadv_drafts (مسودات المشارك، قرار المالك 2026-12-16): الخبير لا يرى ما لم يُرسل إلا بإذن الإدارة
+      expect(VISIBILITY_DEFAULTS[k]).toBe(k !== 'adv_initiatives' && k !== 'par_tools_book' && k !== 'adv_drafts');
     }
     expect(visibilityLabel('adv_contact')).toBe('مستشار الدفعة وخبير المجموعة: وسائل التواصل');
   });

@@ -2,6 +2,7 @@
 // دوال نقية يقرؤها ExpertSpine ويختبرها vitest، والنصوص من labels.js (CHAPTER_READ_AR) وحدها.
 import { CHAPTER_STANDING_AR, isClosingSection } from '../../supabase/functions/leaders-api/capstone.js';
 import { CHAPTER_READ_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { chapterPhase, phaseCounts } from '../../supabase/functions/leaders-api/chapter-phase.js';
 import { changedSinceRead, closingLine, closingTitle, STATE_AR, unitsFor } from '../../supabase/content/initiative-guide/v1/spine.js';
 
 /** وحدات الخط كما يراها المشارك، والفصلان الختاميان مجموعة في آخره (المصدر الواحد لعرض الخط وترتيب القارئ) */
@@ -24,6 +25,10 @@ export function readCount(sections) {
   return { n: sub.filter((x) => !changedSinceRead(x)).length, m: sub.length };
 }
 export const readCountAr = (sections) => { const { n, m } = readCount(sections); return CHAPTER_READ_AR.counter(n, m); };
+
+/** العداد المقسوم (المرحلة ب): «٣ مُرسلة · ٢ مسودة» من chapterPhase، والفصل الذي لم يبدأ لا يُعد */
+export const phaseCountAr = (sections) => { const { submitted, drafts } = phaseCounts(sections); return CHAPTER_READ_AR.phases(submitted, drafts); };
+export { chapterPhase };
 
 /** التالي غير المقروء بعد الفصل الحالي، يلتف إلى أول القائمة. null إن لم يبق فصل تغيّر بعد قراءتك سوى الحالي */
 export function nextUnread(order, fromKey) {

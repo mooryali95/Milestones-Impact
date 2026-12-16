@@ -2314,6 +2314,11 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .xsp-reader { min-inline-size: 0; max-inline-size: 100%; box-shadow: none; }
 .xsp-reader-head h4 { margin: 0; }
 .xsp-frame { display: block; inline-size: 100%; border: 0; background: var(--brand-white); border-radius: var(--radius); }
+/* مسودة لم تُرسل (صفحة المبادرة، المرحلة ب): شريط ظاهر وإطار متقطع، فلا تُقرأ مسودة على أنها مُرسلة */
+.xsp-draft { display: flex; flex-wrap: wrap; gap: var(--rd-s1) var(--rd-s2); align-items: baseline; padding: var(--rd-s2) var(--rd-s3); margin-block: var(--rd-s2); border: 1px dashed currentColor; border-radius: var(--radius); background: repeating-linear-gradient(-45deg, transparent 0 10px, color-mix(in srgb, currentColor 6%, transparent) 10px 20px); }
+.xsp-draft small { flex-basis: 100%; }
+.xsp-frame.draft { outline: 2px dashed color-mix(in srgb, currentColor 45%, transparent); outline-offset: 2px; opacity: .92; }
+.xsp-draft-chip { border-style: dashed; }
 /* سلسلة ملاحظات الفصل (المرحلة 7) */
 .xsp-thread, .xsp-thread-replies { list-style: none; margin: 0; padding: 0; display: grid; overflow-wrap: anywhere; }
 .xsp-thread-root.resolved .xsp-note { border-inline-start-color: var(--st-ok); }

@@ -5,6 +5,8 @@
 // الدفعة والفريق، الجلسات والطلبات، طلبات الأقران، التقييم الختامي، وسطر «المطلوب منك الآن».
 // الخبير يرى مشاركي الدفعات التي هو مستشارها (كامل الصلاحية: الختامي والمعالم والقاعة)، ومن أُسند
 // إليه بطلب خدمة مقبول (قراءة الملف فقط). ما لا يحق له لا يُرسل أصلًا.
+import { draftHidden } from './chapter-phase.js';
+import { capstoneRowOf } from './capstone-row.ts';
 import * as CM from './commitments.ts';
 import { allFor, audit, db, Fail, must } from './core.ts';
 import { awaitingFor, confirmRater, managerItemsFor } from './impact.ts';
@@ -166,9 +168,11 @@ export async function modelRead(e: any, b: Body) {
   const scope = await expertScope(e);
   if (!scope.advisor.has(pid) && !scope.assigned.has(pid)) throw new Fail('هذا المشارك ليس من مشاركيك', 403);
   if (!scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
-  const s = must(await withPrevious((cols) => db.from('model_submissions').select(`id, status, rating, feedback_ar, answers${cols}, submitted_at, reviewed_at, reviewed_by, learning_models(key, title_ar, dimension, fields)`)
+  const s = must(await withPrevious((cols) => db.from('model_submissions').select(`id, status, rating, feedback_ar, answers${cols}, submitted_at, reviewed_at, reviewed_by, learning_models(key, title_ar, dimension, fields, capstone_sort)`)
     .eq('id', sid).eq('participant_id', pid).maybeSingle()), 'تعذّرت قراءة النموذج') as any;
   if (!s) throw new Fail('النموذج غير موجود', 404);
+  // مسودة لم تُرسل (المرحلة ب، قرار المالك 2026-12-16): نصها للخبير بمفتاح الرؤية adv_drafts وحده
+  if (draftHidden(s, s.learning_models?.capstone_sort != null ? await capstoneRowOf(pid) : null) && (await visibilityOfParticipant(pid).catch(() => null))?.adv_drafts !== true) s.answers = {};
   // الحقول كما سُئل عنها المشارك (fieldsAsAsked، N3)
   const fields = await fieldsAsAsked(pid, s.learning_models, s.answers || {});
   return { success: true, submission: { id: s.id, status: s.status, status_ar: (SUBMISSION_STATUS_ADMIN as Record<string, string>)[s.status], rating: s.rating, feedback_ar: s.feedback_ar || null,
