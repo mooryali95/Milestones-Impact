@@ -2322,3 +2322,37 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 /* سلسلة ملاحظات الفصل (المرحلة 7) */
 .xsp-thread, .xsp-thread-replies { list-style: none; margin: 0; padding: 0; display: grid; overflow-wrap: anywhere; }
 .xsp-thread-root.resolved .xsp-note { border-inline-start-color: var(--st-ok); }
+
+/* مساحة عمل المبادرة على الحاسوب (المرحلة هـ): القائمة المضغوطة، والمبادرة، وقارئ الفصل. تُركَّب من الحاسوب وحده (cap-workspace.js wsMode)،
+   فلا تمس الهاتف ولا العرض الضيق. المنطقتان الجانبيتان ثابتتان أثناء تمرير الصفحة، وكل منهما تمرّر داخلها */
+.cps-ws { --rd-1h: 2px; --rd-s1: 4px; --rd-s1h: 6px; --rd-s2: 8px; --rd-s3: 12px; --ws-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 6%, transparent); --ws-shadow-l: 0 12px 32px color-mix(in srgb, var(--ink) 16%, transparent); display: grid; gap: var(--rd-s3); align-items: start; grid-template-columns: minmax(13rem, 16rem) minmax(0, 1fr) minmax(18rem, min(26rem, 28%)); }
+.cps-ws-rail { grid-template-columns: 3.25rem minmax(0, 1fr) minmax(18rem, min(24rem, 34%)); }
+.cps-ws-list, .cps-ws-reader { position: sticky; top: var(--rd-s2); max-block-size: calc(100vh - 1rem); overflow: auto; overscroll-behavior: contain; min-inline-size: 0; }
+.cps-ws-list { display: grid; gap: var(--rd-s2); align-content: start; padding: var(--rd-s2); background: var(--sand-paper); border: 1px solid var(--line); border-radius: var(--radius); }
+.cps-ws-list-head { display: flex; flex-wrap: wrap; gap: var(--rd-s1); align-items: center; justify-content: space-between; }
+.cps-ws-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--rd-1h, 0); }
+.cps-ws-row { display: grid; gap: var(--rd-1h, 0); padding: var(--rd-s2) var(--rd-s3); border-radius: var(--radius); color: inherit; text-decoration: none; border-inline-start: 3px solid transparent; transition: background-color .15s var(--ease, ease), border-color .15s var(--ease, ease); }
+.cps-ws-row b { font-weight: 600; overflow-wrap: anywhere; }
+.cps-ws-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cps-ws-row .la-chip { justify-self: start; }
+.cps-ws-row:hover { background: var(--sand-light); }
+.cps-ws-row:focus-visible { outline: 2px solid var(--petrol-edge); outline-offset: -2px; }
+.cps-ws-row.on { background: var(--brand-white); border-inline-start-color: var(--gold-deep, var(--gold)); box-shadow: var(--ws-shadow); }
+.cps-ws-keys { line-height: 1.7; }
+.cps-ws-main { min-inline-size: 0; }
+.cps-ws-main > .cps { margin: 0; }
+.cps-ws-reader { display: grid; align-content: start; block-size: auto; }
+.cps-ws-reader .xsp-reader { min-block-size: 0; block-size: auto; }
+.cps-ws-reader .xsp-reader { margin: 0; }
+.cps-ws-host:empty { display: none; }
+.cps-ws-host:not(:empty) + .cps-ws-empty { display: none; }
+.cps-ws-empty { padding: var(--rd-s3); border: 1px dashed var(--line-strong, var(--line)); border-radius: var(--radius); text-align: center; }
+/* الوضع المتوسط: القائمة شريط يُفتح لوحًا فوق المبادرة */
+.cps-ws-rail .cps-ws-list { padding: var(--rd-s1); background: transparent; border-color: transparent; overflow: visible; }
+.cps-ws-rail .cps-ws-list-body, .cps-ws-rail .cps-ws-keys, .cps-ws-rail:not(.open) .cps-ws-toggle-t { display: none; }
+.cps-ws-toggle { display: inline-flex; align-items: center; gap: var(--rd-s1); }
+.cps-ws-toggle-i { line-height: 1; }
+.cps-ws-rail:not(.open) .cps-ws-toggle { aspect-ratio: 1; justify-content: center; padding: var(--rd-s2); }
+.cps-ws-rail.open .cps-ws-list { z-index: 30; inline-size: min(20rem, 80vw); max-block-size: calc(100vh - 1rem); overflow: auto; background: var(--sand-paper); border-color: var(--line); box-shadow: var(--ws-shadow-l); }
+.cps-ws-rail.open .cps-ws-list-body, .cps-ws-rail.open .cps-ws-keys { display: grid; }
+@media (prefers-reduced-motion: reduce) { .cps-ws-row { transition: none; } }

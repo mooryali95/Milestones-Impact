@@ -2,14 +2,15 @@
 // شريط التنقل أعلى الملف: العودة للقائمة، وموضعه فيها، والسابق والتالي (review-queue.js)
 // ════════════════════════════════════════════════════════════════
 // مشترك بين ملف المشارك وصفحة المبادرة (المرحلة 2 من صفحة المبادرات). الافتراضيات نصوص ملف المشارك كما كانت.
-import React, { useEffect } from 'react';
+import React, { useLayoutEffect } from 'react';
 import { navKey } from './review-queue.js';
 
 const OUTSIDE_PERSON = 'فُتح الملف من خارج قائمة، فافتحه من القائمة للتنقل بين الملفات بالسابق والتالي.';
 
 /** J/K والسهمان للتنقل في الطابور (navKey)، ما دام للملف موضع فيه، ولا قرار جارٍ (data-qbusy) فلا يُغادَر الملف وسط طلب */
+// المفاتيح تُسجَّل قبل الرسم (useLayoutEffect): فما دام «N من M» ظاهرًا فـJ/K حية، لا تُفقد ضغطة بين الرسم والتأثير المؤجل
 export function useQueueKeys(pos, onNav) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!pos) return undefined;
     const k = (e) => { if (document.querySelector('[data-qbusy]')) return; const to = navKey(e); const dest = to && pos[to]; if (dest) { e.preventDefault(); onNav(dest); } };
     addEventListener('keydown', k);
