@@ -20,11 +20,11 @@ import CohortExport from './CohortExport.jsx';
 import UnifiedExport from '../UnifiedExport.jsx';
 import CohortWizard from './CohortWizard.jsx';
 import { FinalConfig } from './FinalEval.jsx';
-import CapstoneSettings from './CapstoneSettings.jsx';
+import CapstoneSettings, { withRubricReason } from './CapstoneSettings.jsx';
 import { cohortHub, DEPUTY_PENDING_AR, deputyPendingCount, hubSummary, KIND_AR } from '../cohort-hub.js';
 import { versionNotice } from '../../../supabase/functions/leaders-api/cohort-readiness.js';
 import { navigate, readQuery, useRoute, writeQuery } from '../route.js';
-import { countAr, PROGRAM_VERSION_STATE, PROGRAM_VERSION_STATE_TONE } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, PROGRAM_VERSION_STATE, PROGRAM_VERSION_STATE_TONE, RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import CohortJourney from './CohortJourney.jsx';
 import CohortRoster from './CohortRoster.jsx';
 import CohortDemo from './CohortDemo.jsx';
@@ -258,8 +258,10 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
   const versionOf = (c) => programs.find((p) => p.id === c.program_id)?.versions.find((v) => v.id === c.program_version_id);
   const latestOf = (pid) => programs.find((p) => p.id === pid)?.versions[0];
 
+  // المعيار المقفل بعد أول تقييم (الترقية والاسترجاع): الخادم يرد rubric_locked فيُطلب سبب مكتوب ويُعاد الإرسال به
   const act = async (action, body, ok) => {
-    const r = await L(action, body);
+    const r = await withRubricReason((more) => L(action, { ...body, ...more }), prompt);
+    if (r.cancelled) return null;
     if (!r.success) { toast(r.message); return null; }
     if (ok) toast(ok);
     load();
@@ -337,6 +339,7 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
               <p className="la-muted">{compare.cohort ? (compare.pin ? 'الفرق بين ما تمر به الدفعة الآن (البرنامج كما هو) وهذه النسخة. بعد التثبيت لا يصل إليها تعديل على البرنامج حتى ترقّيها.' : 'ما سيتغير على مشاركي الدفعة. تقدمهم فيما بقي من متطلبات محفوظ.') : 'ما تغيّر في البرنامج منذ هذه النسخة.'}</p>
               <DiffList diff={compare.r.diff} />
               {compare.cohort && <UpgradeImpact r={compare.r} />}
+              {compare.cohort && compare.r.rubric_locked && <p className="la-muted small" data-testid="upgrade-rubric-locked"><span className="la-chip">{RUBRIC_ONE_AR.locked}</span> {RUBRIC_ONE_AR.lockedHint(10)}</p>}
             </>}
             <div className="la-row">
               {compare.cohort && !compare.r.blocked && <button className="btn-sm primary" onClick={async () => { const { cohort: c, pin } = compare; const to = compare.r.version.id; setCompare(null); await act('admin.cohort-upgrade', { id: c.id, confirm: true, ...(to ? { version_id: to } : {}) }, pin ? 'ثُبّتت الدفعة' : 'رُقّيت الدفعة'); }}>{compare.pin ? 'ثبّت الدفعة' : 'رقِّ الدفعة'}</button>}

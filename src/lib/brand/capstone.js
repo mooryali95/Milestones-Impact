@@ -6,7 +6,7 @@
 // محرك الوثائق doc.js فتخرج بالهوية نفسها، ويضيف رسوم الوثيقة: شجرة هيكل
 // التجزئة، والمخطط الزمني، وخريطة المخاطر، وملخص التكلفة.
 import { bars, callout, esc, isoDay, kpis, points, raw, section, stripBidi, table, SOFT_KEEP_MM, TYPE_SCALE as TS } from './doc.js';
-import { costLabel, dateAr, displayPages, isClosingSection, pageNumberOf, parseDate, parseNumber, CHAPTER_STANDING_AR, PRIORITY_WEIGHT, RISK_HIGH, RISK_MID, RUBRIC, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import { costLabel, dateAr, displayPages, isClosingSection, pageNumberOf, parseDate, parseNumber, CHAPTER_STANDING_AR, PRIORITY_WEIGHT, RISK_HIGH, RISK_MID, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHECKPOINT_STATUS_AR } from '../../../supabase/functions/leaders-api/tracking.js';
 
 import { CHAPTER_STANDING_NOTE_AR, CONFIDENTIAL_AR, DIM_AR, DOC_CHARTER_NOTE_AR, DOC_LIVE_AR, DOC_RIGHTS_AR, DOC_SAVED_AR, DOC_SEND_STAMP_AR, DOC_SUMMARY_AR, DOC_TEXT, DOC_WORKING_AR, docRecommendAr, SEND_SECTIONS, LEVEL_AR as LVL, LEVELS as LEVEL_LIST, REVIEW_ANNEX_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -701,7 +701,7 @@ export function capstoneReport(input, { appendix = true, annex = false, final = 
     body += section('التقييم', 'تقييم المستشار', `
       <p class="cp-score"><b>${esc(r.score ?? '·')}</b><span>من 100</span></p>
       ${table([{ label: 'البعد' }, { label: 'الدرجة', width: '18mm' }, { label: 'الملاحظة' }], rows)}
-      ${r.note ? callout('خلاصة المستشار', r.note) : ''}`, r.priority ? `معيار من ${RUBRIC.length} أبعاد، وأبعاد الإطار ذي الأولوية في مسار القائد وزنها ×${PRIORITY_WEIGHT}.` : `معيار من ${RUBRIC.length} أبعاد بوزن واحد، لتساوي مستويات القائد في الأطر الثلاثة.`);
+      ${r.note ? callout('خلاصة المستشار', r.note) : ''}`, r.priority ? `معيار من ${(doc.rubric || []).length} أبعاد، وأبعاد الإطار ذي الأولوية في مسار القائد وزنها ×${PRIORITY_WEIGHT}.` : `معيار من ${(doc.rubric || []).length} أبعاد بوزن واحد، لتساوي مستويات القائد في الأطر الثلاثة.`);
   }
 
   const mark = example ? null : verifyMark(input, { qr, appUrl: m.app_url });

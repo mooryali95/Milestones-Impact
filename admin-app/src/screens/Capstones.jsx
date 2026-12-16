@@ -57,6 +57,7 @@ import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 import { acceptAskAr, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import ChapterCriteria from '../../../shared/ui/ChapterCriteria.jsx';
 import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { SECOND_AR, SECOND_NOTE_MIN } from '../../../supabase/functions/leaders-api/capstone-second.js';
 import TableWrap from '../TableWrap.jsx';
@@ -65,7 +66,7 @@ import DecisionForm, { DECISION_UI_ADMIN } from '../../../shared/ui/DecisionForm
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
-export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, participantId, onReadFull, openReq = null }) {
+export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, participantId, onReadFull, openReq = null, scores = null }) {
   const { toast, confirm } = useUI();
   const phone = usePhoneUi();
   const [edit, setEdit] = useState(null);
@@ -162,7 +163,7 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
         </div>
       ))}
       </div>
-      {open && <ChapterReader key={open.key} doc={doc} x={open} order={order} sections={sections} onGo={setReading} onClose={closeReader} follow={follow} participantId={participantId} phone={phone} />}
+      {open && <ChapterReader key={open.key} doc={doc} x={open} order={order} sections={sections} onGo={setReading} onClose={closeReader} follow={follow} participantId={participantId} phone={phone} scores={scores} />}
       </div>
     </div>
   );
@@ -244,7 +245,7 @@ function ChapterThread({ x, f, can }) {
 // قارئ الفصل (المرحلة 4): إجابات الفصل بعارض ملف العمل الكامل نفسه (chapterHtml في brand/capstone.js) داخل إطار معزول
 // بلا نصوص برمجية، فلا يتسرب نمط الوثيقة إلى اللوحة. السابق والتالي بترتيب الوثيقة، و«التالي غير المقروء» يلتف،
 // ومفاتيح الطابور نفسها (navKey) والقارئ مفتوح يُسكت طابور المبادرات (data-qbusy). على الهاتف لوح بعرض الشاشة
-function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, participantId, phone }) {
+function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, participantId, phone, scores = null }) {
   const head = useRef(null);
   const frame = useRef(null);
   const [html, setHtml] = useState(null);
@@ -297,6 +298,7 @@ function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, partici
         : !html.body ? <p className="la-muted" data-testid="reader-empty">{CHAPTER_READ_AR.empty}</p>
         : <iframe ref={frame} className="xsp-frame" data-testid="reader-frame" title={x.title} sandbox="allow-same-origin" srcDoc={src} onLoad={onFrameLoad} />}
       {!x.complete && !x.optional && !empty && !isClosingSection(x) && <small className="la-muted">{CHAPTER_READ_AR.missing(x.missing)}</small>}
+      <ChapterCriteria criteria={x.criteria} scores={scores} assessed={doc?.rubric || null} />
       <ChapterFollow x={x} f={follow} />
     </section>
   );
@@ -1216,7 +1218,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
         <section className="la-card">
           <h3>الفصول <DocLevelMeter level={d.doc?.review_levels?.level} /></h3>
           <p className="la-muted small">{METRIC_TIP_AR.level}</p>
-          <ExpertSpine doc={d.doc} sections={d.sections} checks={d.checks} canWrite={canWrite} onSaved={load} participantId={id} onReadFull={openWorking} openReq={openReq} />
+          <ExpertSpine doc={d.doc} sections={d.sections} checks={d.checks} canWrite={canWrite} onSaved={load} participantId={id} onReadFull={openWorking} openReq={openReq} scores={d.review?.scores || d.doc?.review?.scores || null} />
           <h3>فحوص الاتساق</h3>
           <ul className="cps-checks">{d.checks.map((x) => <li key={x.key} className={x.ok ? 'ok' : 'no'}>{x.title}{x.detail && <small>{x.detail}</small>}</li>)}</ul>
         </section>

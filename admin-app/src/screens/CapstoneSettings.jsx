@@ -5,9 +5,9 @@
 import React, { useEffect, useState } from 'react';
 import { isSuperAdmin, L, withRunningReason } from '../leaders.js';
 import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
-import { capstoneConfig, capstoneSettingsDiff } from '../../../supabase/functions/leaders-api/capstone.js';
+import { capstoneConfig, capstoneSettingsDiff, rubricPreview } from '../../../supabase/functions/leaders-api/capstone.js';
 import { daysAr } from '../../../supabase/functions/leaders-api/journey.js';
-import { DIM_AR, LEVELS } from '../../../supabase/functions/leaders-api/labels.js';
+import { DIM_AR, LEVELS, RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { INITIATIVE_TYPES, INITIATIVE_TYPE_OTHER } from '../../../supabase/functions/leaders-api/initiative-type.js';
 import { AI_AGREEMENT_MIN, AI_AR, AI_EVAL_DEFAULT_DOCS, AI_EVAL_MAX_DOCS, AI_EVAL_MIN_DOCS } from '../../../supabase/functions/leaders-api/capstone-ai.js';
 import { calPct, SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
@@ -54,25 +54,64 @@ const ADVANCED_KEYS = ['initiative_types', 'sla_reviewer_days', 'sla_participant
 const advancedCustom = (c) => ADVANCED_KEYS.some((k) => k in capstoneSettingsDiff(c));
 
 const WEIGHT_AR = { continuous: 'التقييم المستمر', milestones: 'المعالم', project: 'الوثيقة', post: 'القياس النهائي' };
-const DIM_OPTS = { '': 'بلا إطار', ...DIM_AR };
+const DIM_OPTS = { '': RUBRIC_ONE_AR.dimRequired, ...DIM_AR };
+const dimName = (k) => DIM_AR[k] || RUBRIC_ONE_AR.general;
+
+// المعيار المقفل بعد أول تقييم (الخيار أ): الخادم يرد rubric_locked، فيُطلب سبب مكتوب ويُعاد الإرسال به
+export async function withRubricReason(send, ask, min = 10) {
+  const r = await send({});
+  if (r.success || r.code !== 'rubric_locked') return r;
+  let short = '';
+  for (;;) {
+    const reason = await ask(`${RUBRIC_ONE_AR.ask(min)}${short}`, '', { ok: RUBRIC_ONE_AR.askOk });
+    if (reason === null) return { success: false, cancelled: true };
+    if (reason.trim().length >= min) return send({ rubric_reason: reason.trim() });
+    short = RUBRIC_ONE_AR.askShort;
+  }
+}
+
+// معاينة أثر التعديل قبل الحفظ (rubricPreview): لكل إطار وفصوله ما يتغير من معاييره، وأوزان الدرجة بلا أولوية ولكل أولوية (×2). لا تحفظ شيئًا
+export function RubricPreview({ before, after }) {
+  const p = rubricPreview(before, after);
+  return (
+    <div className="sd-table" data-testid="rubric-preview" aria-live="polite">
+      <p className="la-muted"><b>{RUBRIC_ONE_AR.previewTitle}</b>{p.changed ? '' : ` · ${RUBRIC_ONE_AR.previewNone}`}</p>
+      {p.changed && <ul className="stack" data-testid="rubric-preview-dims">{p.dims.filter((d) => d.added.length || d.removed.length || d.changed.length).map((d) => (
+        <li key={d.dimension} data-dim={d.dimension}><b>{RUBRIC_ONE_AR.chaptersOf(dimName(d.dimension))}</b>
+          {d.added.length > 0 && <small> · {RUBRIC_ONE_AR.added}: {d.added.join('، ')}</small>}
+          {d.removed.length > 0 && <small> · {RUBRIC_ONE_AR.removed}: {d.removed.join('، ')}</small>}
+          {d.changed.length > 0 && <small> · {RUBRIC_ONE_AR.changed}: {d.changed.join('، ')}</small>}</li>
+      ))}</ul>}
+      <table className="la-table" data-testid="rubric-preview-weights"><caption className="la-muted">{RUBRIC_ONE_AR.weightsTitle}</caption>
+        <thead><tr><th scope="col">المعيار</th>{p.weights.map((w) => <th key={w.priority || 'none'} scope="col">{w.priority ? RUBRIC_ONE_AR.priorityOf(dimName(w.priority)) : RUBRIC_ONE_AR.noPriority}</th>)}</tr></thead>
+        <tbody>{p.weights[0].rows.map((r, i) => <tr key={r.key}><th scope="row">{r.title || '—'} <small className="la-muted">({dimName(r.dimension)})</small></th>{p.weights.map((w) => <td key={w.priority || 'none'}>{w.rows[i].share}%</td>)}</tr>)}</tbody></table>
+    </div>
+  );
+}
 
 // محرر المعيار (المرحلة هـ): بلا تخصيص يبقى المعيار الأصل بمراسيه لكل مستوى. التخصيص 4 إلى 6 معايير بأربعة أوصاف سلوكية
-export function RubricEditor({ value, base, limits, levels, onChange }) {
+// current: المعيار المحفوظ (null = الموروث inherit، وإلا الأصل) للمعاينة. lock: قفل المعيار بعد أول تقييم ({ locked, reason_min })
+export function RubricEditor({ value, base, limits, levels, onChange, current = undefined, lock = null, inherit = null }) {
   const list = Array.isArray(value) ? value : null;
   const set = (i, patch) => onChange(list.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const was = current === undefined ? null : current;
+  const lockNote = lock?.locked ? <p className="la-chip warn" role="note" data-testid="rubric-locked"><b>{RUBRIC_ONE_AR.locked}</b> · {RUBRIC_ONE_AR.lockedHint(lock.reason_min || 10)}</p> : null;
+  const preview = JSON.stringify(value ?? null) !== JSON.stringify(was ?? null) ? <RubricPreview before={was ?? inherit} after={value ?? inherit} /> : null;
   if (!list) return (
+    <>{lockNote}
     <div className="sd-row" data-testid="rubric-editor">
       <span className="sd-lbl"><b>المعيار</b><small>المعيار الأصل ({(base || []).length} معايير بأربعة مستويات)، يراه المشارك من اليوم الأول</small></span>
       <button type="button" className="btn-sm ghost" onClick={() => onChange((base || []).map((r) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: [...r.anchors] })))} data-testid="rubric-customize">خصّص المعيار</button>
-    </div>
+    </div>{preview}</>
   );
   return (
     <div className="stack" data-testid="rubric-editor">
+      {lockNote}
       {list.map((r, i) => (
         <fieldset key={i} className="sd-sec" data-testid="rubric-row">
           <div className="row">
             <input className="la-input" aria-label={`عنوان المعيار ${i + 1}`} value={r.title} maxLength={80} onChange={(e) => set(i, { title: e.target.value })} />
-            <select className="sd-sel" aria-label={`إطار المعيار ${i + 1}`} value={r.dimension || ''} onChange={(e) => set(i, { dimension: e.target.value || null })}>
+            <select className="sd-sel" aria-label={`إطار المعيار ${i + 1}`} aria-invalid={!DIM_AR[r.dimension] || undefined} required value={DIM_AR[r.dimension] ? r.dimension : ''} onChange={(e) => set(i, { dimension: e.target.value || null })}>
               {Object.entries(DIM_OPTS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
             {list.length > limits.min && <button type="button" className="btn-sm ghost" aria-label={`احذف المعيار ${i + 1}${r.title ? `: ${r.title}` : ''}`} onClick={() => { if (window.confirm(`احذف المعيار ${i + 1}${r.title ? ` «${r.title}»` : ''} من معيار الدفعة؟ لا يُحفظ الحذف حتى تحفظ الإعداد`)) onChange(list.filter((_, j) => j !== i)); }}>احذف المعيار</button>}
           </div>
@@ -86,6 +125,7 @@ export function RubricEditor({ value, base, limits, levels, onChange }) {
         {list.length < limits.max && <button type="button" className="btn-sm ghost" onClick={() => onChange([...list, { key: `c${list.length + 1}`, title: '', dimension: null, anchors: ['', '', '', ''] }])}>أضف معيارًا</button>}
         <button type="button" className="btn-sm ghost" onClick={() => onChange(null)}>عُد إلى المعيار الأصل</button>
       </div>
+      {preview}
     </div>
   );
 }
@@ -212,7 +252,9 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
   if (!d || !c) return <div className="mid-ov"><div className="la-form mi-form" role="dialog" aria-modal="true" aria-label="وثيقة المبادرة"><Spinner /></div></div>;
   const save = async () => {
     setBusy(true);
-    const r = await withRunningReason((extra) => L('admin.capstone-settings-save', { program_id: program.id, settings: asSent(c), grace_days: grace, ...extra }), prompt);
+    // تعليل الدفعة الجارية يُحفظ من الجولة الأولى فلا يُسأل مرة ثانية عند إعادة الإرسال بسبب قفل المعيار
+    let running = {};
+    const r = await withRubricReason((more) => withRunningReason((extra) => { if (extra.reason) running = { reason: extra.reason }; return L('admin.capstone-settings-save', { program_id: program.id, settings: asSent(c), grace_days: grace, ...running, ...more, ...extra }); }, prompt), prompt, d.rubric_lock?.reason_min);
     setBusy(false);
     if (r.cancelled) return;
     if (!r.success) return toast(r.message);
@@ -281,7 +323,7 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
               <Row label="عتبة اجتياز الوثيقة" hint="من 0 إلى 100"><input className="sd-num" type="number" min="0" max="100" value={c.doc_threshold} onChange={(e) => setC({ ...c, doc_threshold: e.target.value })} data-testid="doc-threshold" /></Row>
               <Row label="مهلة إعادة التقديم الواحدة (أيام)" hint="من التقييم، من 1 إلى 60"><input className="sd-num" type="number" min="1" max="60" value={c.resubmit_days} onChange={(e) => setC({ ...c, resubmit_days: e.target.value })} /></Row>
               <Row label="مهلة التظلم (أيام)" hint="من التقييم، من 1 إلى 30"><input className="sd-num" type="number" min="1" max="30" value={c.appeal_days} onChange={(e) => setC({ ...c, appeal_days: e.target.value })} /></Row>
-              <RubricEditor value={c.rubric} base={d.rubric_base} limits={d.rubric_limits} levels={d.rubric_levels} onChange={(rubric) => setC({ ...c, rubric })} />
+              <RubricEditor value={c.rubric} base={d.rubric_base} limits={d.rubric_limits} levels={d.rubric_levels} current={d.settings.rubric ?? null} lock={d.rubric_lock} onChange={(rubric) => setC({ ...c, rubric })} />
               {d.weights_preview && (
                 <div className="sd-table"><table className="la-table" data-testid="weights-preview"><caption className="la-muted">حصص الأوزان حين تخرج الوثيقة منها (إعادة تطبيع نسبية)</caption>
                   <thead><tr><th scope="col">المكوّن</th><th scope="col">الآن</th><th scope="col">بلا الوثيقة</th></tr></thead>

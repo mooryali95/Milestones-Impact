@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { L } from '../leaders.js';
 import { Spinner, useUI } from '../ui.jsx';
-import { RubricEditor } from './CapstoneSettings.jsx';
+import { RubricEditor, withRubricReason } from './CapstoneSettings.jsx';
 import { RUBRIC_LEVEL_NAMES_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 
 const FORMULA_AR = { 1: 'القائمة: قرار التقييم الختامي، والوثيقة مكوّن موزون فيه', 2: 'المركّبة: إتمام التدريب ودرجة وثيقة تبلغ العتبة' };
@@ -21,7 +21,7 @@ export const FLOOR_STATE_AR = {
 const dec = (x) => (x ? DECISION_AR[x] || x : '—');
 
 export default function CohortPass({ cohortId, canWrite }) {
-  const { toast } = useUI();
+  const { toast, prompt } = useUI();
   const [d, setD] = useState(null);
   const [f, setF] = useState(null);
   const [busy, setBusy] = useState('');
@@ -38,8 +38,9 @@ export default function CohortPass({ cohortId, canWrite }) {
   const needsConfirm = d.cohort.started && target === 2 && d.formula !== 2;
   const save = async () => {
     setBusy('save');
-    const r = await L('admin.cohort-pass-save', { cohort_id: cohortId, pass: f, confirm: needsConfirm && !!d.preview });
+    const r = await withRubricReason((more) => L('admin.cohort-pass-save', { cohort_id: cohortId, pass: f, confirm: needsConfirm && !!d.preview, ...more }), prompt, d.rubric_lock?.reason_min);
     setBusy('');
+    if (r.cancelled) return;
     if (!r.success) return toast(r.message);
     toast('حُفظت صيغة الاجتياز للدفعة'); setD(r);
   };
@@ -70,7 +71,7 @@ export default function CohortPass({ cohortId, canWrite }) {
         </div>
       )}
       <details><summary>معيار خاص بالدفعة (اختياري)</summary>
-        <RubricEditor value={f.rubric} base={EMPTY_RUBRIC} limits={{ min: 4, max: 6 }} levels={RUBRIC_LEVEL_NAMES_AR} onChange={(rubric) => setF({ ...f, rubric })} />
+        <RubricEditor value={f.rubric} base={EMPTY_RUBRIC} limits={{ min: 4, max: 6 }} levels={RUBRIC_LEVEL_NAMES_AR} current={d.settings?.rubric || null} inherit={d.program_rubric || null} lock={d.rubric_lock} onChange={(rubric) => setF({ ...f, rubric })} />
       </details>
       {needsConfirm && <p className="la-warn" role="note">الدفعة جارية: اعرض المعاينة أولًا، ثم يُحفظ النقل بتأكيدك ويُسجَّل باسمك. النتائج المرفوعة والمعتمدة لا تتغير.</p>}
       <div className="la-row">
