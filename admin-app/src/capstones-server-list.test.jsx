@@ -18,7 +18,8 @@ const { default: Capstones } = await import('./screens/Capstones.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let host, root;
-const flush = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { await Promise.resolve(); }); };
+// الفلاتر تُؤخَّر قبل الطلب (150 م ث، والبحث 300): الانتظار يتجاوزها
+const flush = async () => { await act(async () => { await new Promise((r) => setTimeout(r, 320)); }); for (let i = 0; i < 8; i += 1) await act(async () => { await Promise.resolve(); }); };
 const STAGES = { not_started: 3, card: 1, chapters: 2, submitted: 120, returned: 0, accepted: 0, sponsor: 0, approved: 4 };
 const page = (body) => ({
   success: true, total: 120, page: body.page, per: body.per, counts: { stages: STAGES, flags: { no_reviewer: 2, sponsor_expired: 0 } },

@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // السياقات: طلبات التواصل وتطبيق القادة ومصفوفة التأثير وزيارات الموقع.
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { clearCapCaches } from './query-cache.js';
 import { lazyRetry } from './lazy-retry.js';
 import { call, ROLE_LABELS, session, SESSION_KEY, setExpiredHandler } from './api.js';
 import { setLeadersExpired } from './leaders.js';
@@ -146,7 +147,7 @@ export default function App() {
   // ورقم الجلسة يتقدم مع كل دخول، فتعيد اللوحة قراءة صلاحيتها (me) لجلسة إعادة الدخول
   const [sessionGen, setSessionGen] = useState(0);
   // مخزن العدّادات مشترك على مستوى الوحدة: دخول جديد أو خروج لا يرث أعداد الجلسة السابقة
-  const signedIn = (token, u) => { resetInbox(); resetAiData(); session.save(token, u); setUser(u); setExpired(false); setSessionGen((g) => g + 1); };
+  const signedIn = (token, u) => { clearCapCaches(); resetInbox(); resetAiData(); session.save(token, u); setUser(u); setExpired(false); setSessionGen((g) => g + 1); };
   const patchUser = useCallback((patch) => { session.patchUser(patch); setUser((u) => ({ ...u, ...patch })); }, []);
 
   // الجلسة على الجهاز مشتركة بين النوافذ (api.js): خروج في نافذة يُخرج الأخرى، ودخول فيها يحل هنا،
@@ -158,7 +159,7 @@ export default function App() {
       const tok = (v) => { try { return JSON.parse(v || 'null')?.token || null; } catch { return null; } };
       // أي تغيّر للتوكن (دخول بحساب آخر أو خروج): لا ترث النافذة عدّادات الجلسة السابقة ولا ردود «المساعد الذكي» المحفوظة بصلاحيتها
       const changed = tok(e.oldValue) !== (d?.token || null);
-      if (changed) { resetInbox(); resetAiData(); }
+      if (changed) { clearCapCaches(); resetInbox(); resetAiData(); }
       if (d?.user) {
         setUser((u) => (u?.email === d.user.email ? u : d.user));
         // جلسة جديدة من نافذة أخرى (توكن آخر): تُرفع نافذة إعادة الدخول وتُقرأ الصلاحية (me) من جديد
@@ -175,6 +176,7 @@ export default function App() {
   const logout = async () => {
     await call('logout').catch(() => {});
     session.clear();
+    clearCapCaches();
     resetInbox();
     resetAiData();
     setUser(null);
