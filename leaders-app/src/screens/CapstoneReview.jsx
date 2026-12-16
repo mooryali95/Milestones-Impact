@@ -6,7 +6,9 @@
 import React, { useEffect, useState } from 'react';
 import { xpCall } from '../api.js';
 import { POPUP_BLOCKED } from '../ui.jsx';
-import { RUBRIC, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import { effectiveRubric, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import ChapterCriteria from '../../../shared/ui/ChapterCriteria.jsx';
+import { DIM_AR, RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { notDeciderReason } from '../xp-team.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
@@ -252,6 +254,25 @@ export { ChangeRequestFields, emptyRequest } from '../../../shared/ui/DecisionFo
 export { requestReady } from '../../../supabase/functions/leaders-api/decision-form.js';
 
 // ما يقرؤه نموذج القرار من رد xp.capstone-doc: المعيار، والرأي الآلي، وطلب التعديل، وما بقي من الجولات، وسياق الوثيقة
+// «معيار هذا الفصل لمستواه» للخبير: لكل إطار فصوله ومعاييره بمستوى المشارك فيه، والمعيار بلا إطار تحت «عام». للقراءة وحدها
+export function FrameworkCriteria({ x }) {
+  if (!x?.frameworks?.length) return null;
+  return (
+    <div className="stack" data-testid="review-chapter-criteria">{x.frameworks.map((f) => {
+      const chapters = (x.chapters || []).filter((c) => c.dimension === f.dimension).map((c) => c.title).filter(Boolean);
+      const dim = DIM_AR[f.dimension] || RUBRIC_ONE_AR.general;
+      return <ChapterCriteria key={f.dimension} criteria={f.criteria} scores={x.scores} assessed={x.assessed} testid="chapter-criteria"
+        title={`${RUBRIC_ONE_AR.readerBox}: ${dim}${chapters.length ? ` (${chapters.join('، ')})` : ''}`} />;
+    })}</div>
+  );
+}
+
+/** درجات القرار الرسمي في صندوق معيار الفصل: للمراجع المقرِّر وحده، ولا شيء في سياق مستقل (رأي ثانٍ، لجنة، دور لا يقرّر) @param {any} r */
+export function reviewScoresFor(r) {
+  if (r?.blind === true || ['second', 'panel'].includes(r?.my_role) || (r?.my_role && r?.can_decide === false)) return null;
+  return r?.doc?.review?.scores || null;
+}
+
 export function reviewContext(r) {
   if (!r?.success) return null;
   return {
@@ -259,7 +280,13 @@ export function reviewContext(r) {
     endorse: r.sponsor_endorsement === true, changeRequest: r.change_request || null, ai: r.ai || null, round: r.round || null,
     // التقييم الذاتي الاختياري (المرحلة 5): مستوياته وحدها، يكشفها نموذج القرار بعد اكتمال تقدير المستشار
     self: r.self_scores || null,
-    rubric: Array.isArray(r.rubric) && r.rubric.length ? r.rubric : RUBRIC,
+    rubric: Array.isArray(r.rubric) && r.rubric.length ? r.rubric : effectiveRubric(null),
+    // معيار فصول كل إطار لمستوى المشارك (levelsView من المعيار النافذ للدفعة)، للقراءة وحدها، ودرجة القرار الرسمي إن وُجد
+    frameworks: Array.isArray(r.doc?.review_levels?.frameworks) ? r.doc.review_levels.frameworks : [],
+    chapters: Array.isArray(r.doc?.review_levels?.chapters) ? r.doc.review_levels.chapters : [],
+    // الدرجة الحالية للمراجع المقرِّر وحده: الرأي الثاني واللجنة ومن لا يقرّر تقييمهم مستقل، فلا يرون الدرجات الرسمية
+    scores: reviewScoresFor(r),
+    assessed: Array.isArray(r.doc?.rubric) ? r.doc.rubric : null,
     // سلّم التقييم من الخادم وحده يُعرض في لوحة القراءة (يرسله ما دامت الوثيقة مسلَّمة)
     serverRubric: Array.isArray(r.rubric) && r.rubric.length > 0,
     // دور الخبير في المبادرة (فرق الخبراء، المرحلة 1): من لا يقرّر يرى لوحة القراءة وحدها مع سطر السبب
@@ -293,6 +320,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
       <VersionChanges changes={x.changes} />
       {/* سلّم التقييم كما أُعلن للمشارك، للعرض وحده (يرسله الخادم للفريق) */}
       {x.serverRubric && <ul className="ca-list" data-testid="review-rubric-read">{x.rubric.map((r) => <li key={r.key}><b>{r.title}</b></li>)}</ul>}
+      <FrameworkCriteria x={x} />
       <AnnexTimeline pid={pid} />
       {openErr && <p className="alert warn small" role="alert">{openErr}</p>}
       <div className="row"><button type="button" className="link small" onClick={async () => setOpenErr(await openInitiative(pid))}>افتح الوثيقة ↗</button>{onClose && <> <button type="button" className="link small" onClick={onClose}>إغلاق</button></>}</div>
@@ -314,6 +342,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
         {/* البطاقة مسلَّمة لم تُراجَع والوثيقة عندك (دفعة لا تشترط اعتماد البطاقة): النص من الخادم (CARD_PENDING_REVIEWER_AR في capstone.js) */}
         {x.cardNote && <p className="alert warn small" role="note" data-card-pending>{x.cardNote}</p>}
         {showChanges && <VersionChanges changes={x.changes} />}
+        <FrameworkCriteria x={x} />
       </>} />
   );
 }

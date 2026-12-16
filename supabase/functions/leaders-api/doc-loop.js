@@ -8,7 +8,7 @@
 //     في كل تقديم، فلا سجل له. يراه المستشار، ويرى المشارك الفارق بعد القرار.
 //   مدة المراجعة المعلنة: إعداد بأيام العمل مطفأ افتراضيًا (review_days_announced = 0)، ومنه وحده سطر التوقع للمشارك.
 //   قوالب الإعداد: تكتب الحقول القائمة نفسها (capstoneConfig)، فلا إعداد جديد خلفها.
-import { capstoneConfig, CAPSTONE_DEFAULTS, REVIEW_DAYS_MAX, rubricOf } from './capstone.js';
+import { capstoneConfig, CAPSTONE_DEFAULTS, REVIEW_DAYS_MAX, effectiveRubric } from './capstone.js';
 import { workDaysAr } from './capstone-stage.js';
 import { PRACTICE_MAX } from './tracking.js';
 import { DIM_AR, fmtNum, RUBRIC_SCALE, TERMS, TIER_AR } from './labels.js';
@@ -84,7 +84,7 @@ export const SELF_AR = Object.freeze({
  */
 export function cleanSelfScores(raw, rubricDef = null) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const keys = new Set(rubricOf(rubricDef).map((r) => r.key));
+  const keys = new Set(effectiveRubric(rubricDef).map((r) => r.key));
   const out = Object.fromEntries(Object.entries(/** @type {Record<string, unknown>} */ (raw)).filter(([k]) => keys.has(k)).map(([k, v]) => [k, lvl(v)]).filter(([, v]) => v != null));
   return Object.keys(out).length ? out : null;
 }

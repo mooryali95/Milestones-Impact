@@ -234,7 +234,7 @@ export const RUBRIC = [
 // مراسي كل بعد بمستوى المشارك في إطاره: الدرجة 4 تعني إتقان المطلوب من
 // مستواه، فلا يُحرم التأسيسي منها لحقول لا تظهر له. المتوسط هو المراسي الأصل.
 // def: معيار البرنامج أو الدفعة المخصص (capstoneConfig().rubric)؛ بلا تخصيص فالأصل RUBRIC
-export const rubricFor = (/** @type {any} */ levels, /** @type {any} */ def = null) => (Array.isArray(def) && def.length ? def : RUBRIC).map(({ levels: by, ...r }) => ({ ...r, level: levels?.[r.dimension] || null, anchors: by?.[levels?.[r.dimension]] || r.anchors }));
+export const rubricFor = (/** @type {any} */ levels, /** @type {any} */ def = null) => effectiveRubric(def, levels || null);
 export const RUBRIC_MAX = 4;
 // إقرار الأصالة عند التقديم (المرحلة هـ): سطر واحد، نصه هنا وحده للخادم والواجهة
 export const AUTHENTICITY_AR = 'أقرّ بأن الوثيقة من عملي';
@@ -244,13 +244,31 @@ export const RUBRIC_MAX_CRITERIA = 6;
 // فيرى الخبير والإدارة الأسماء نفسها (الوثيقة الحية، المرحلة صفر، قرار المالك 2026-12-03)
 export const RUBRIC_LEVEL_NAMES_AR = Object.freeze(RUBRIC_SCALE.levels.map((l) => l.ar));
 const RUBRIC_DIMS = ['milestone', 'impact', 'leadership'];
+// معيار بلا إطار (حُفظ قبل اشتراط الإطار): يُقرأ تحت «عام» ولا يُضاعف وزنه، ولا يُعاد حفظه بلا إطار (cleanRubricDef الصارم)
+export const GENERAL_DIM = 'general';
+
+/**
+ * المعيار النافذ: المصدر الواحد لكل من يقرأ المعيار (الدرجة، وحد المعيار، ومعيار الفصل، والرأي الآلي، والوثيقة، والإدارة والخبير).
+ * src: إعداد الوثيقة النافذ (capstoneConfig أو capstoneSettingsFor، فيُقرأ منه rubric) أو قائمة المعيار المخصص نفسها أو null للأصل.
+ * levels: مستويات المشارك، فتُختار مراسي كل بعد بمستوى إطاره؛ بلا levels يعود المعيار كما هو.
+ * ما قُيِّم قبلُ يُقرأ من معياره المحفوظ في التقييم (capstone_assessments.rubric) لا من هنا.
+ * @param {any} [src] @param {Record<string, string>|null} [levels] */
+export function effectiveRubric(src = null, levels = undefined) {
+  const def = Array.isArray(src) ? src : src && typeof src === 'object' ? src.rubric : null;
+  const base = Array.isArray(def) && def.length
+    ? def.map((r) => (RUBRIC_DIMS.includes(r?.dimension) ? r : { ...r, dimension: GENERAL_DIM }))
+    : RUBRIC;
+  if (levels === undefined) return base;
+  return base.map(({ levels: by, ...r }) => ({ ...r, level: levels?.[r.dimension] || null, anchors: by?.[levels?.[r.dimension]] || r.anchors }));
+}
 
 /**
  * المعيار المخصص كما يُحفظ: 4 إلى 6 معايير، لكل منها عنوان وأربعة أوصاف سلوكية. null/فارغ = المعيار الأصل.
- * يرمي برسالة عربية عند الخطأ (الحفظ)، والقراءة تلتقطه فتعود للأصل
- * @param {unknown} raw @returns {RubricCriterion[]|null}
+ * يرمي برسالة عربية عند الخطأ (الحفظ)، والقراءة تلتقطه فتعود للأصل.
+ * strict (الحفظ): لكل معيار إطار من الثلاثة. القراءة غير صارمة فيبقى المحفوظ قبل الشرط عاملًا ويُقرأ بلا إطاره تحت «عام» (effectiveRubric)
+ * @param {unknown} raw @param {{ strict?: boolean }} [opts] @returns {RubricCriterion[]|null}
  */
-export function cleanRubricDef(raw) {
+export function cleanRubricDef(raw, { strict = false } = {}) {
   if (raw == null || (Array.isArray(raw) && !raw.length)) return null;
   if (!Array.isArray(raw)) throw new Error('المعيار قائمة معايير');
   if (raw.length < RUBRIC_MIN_CRITERIA || raw.length > RUBRIC_MAX_CRITERIA) throw new Error(`المعيار من ${RUBRIC_MIN_CRITERIA} إلى ${RUBRIC_MAX_CRITERIA} معايير`);
@@ -263,11 +281,12 @@ export function cleanRubricDef(raw) {
     seen.add(key);
     const anchors = Array.isArray(x?.anchors) ? x.anchors.map((a) => String(a ?? '').replace(/\s+/g, ' ').trim().slice(0, 300)) : [];
     if (anchors.length !== RUBRIC_MAX || anchors.some((a) => !a)) throw new Error(`اكتب الأوصاف السلوكية الأربعة لمعيار «${title}»`);
+    if (strict && !RUBRIC_DIMS.includes(x?.dimension)) throw new Error(`اختر إطار معيار «${title}»: كل معيار يقيس إطارًا من الثلاثة`);
     return { key, title, dimension: RUBRIC_DIMS.includes(x?.dimension) ? x.dimension : null, anchors };
   });
 }
 /** المعيار النافذ: المخصص أو الأصل @param {RubricCriterion[]|null|undefined} def */
-export const rubricOf = (/** @type {any} */ def) => (Array.isArray(def) && def.length ? def : RUBRIC);
+export const rubricOf = (/** @type {any} */ def) => effectiveRubric(def);
 
 // درجة المعيار من 100: كل بعد وزنه 1، وأبعاد الإطار الأولوي وزنها 2.
 // priority هنا من rubricPriority (logic.js): null إذا تساوت المستويات الثلاثة،
@@ -276,7 +295,7 @@ export const PRIORITY_WEIGHT = 2;
 /** @param {any} scores @param {string | null} [priority] @param {any} [def] */
 export function rubricScore(scores, priority = null, def = null) {
   let got = 0, max = 0;
-  for (const r of rubricOf(def)) {
+  for (const r of effectiveRubric(def)) {
     const s = Math.round(Number(scores?.[r.key]));
     if (!(s >= 1 && s <= RUBRIC_MAX)) return null;
     const w = r.dimension === priority ? PRIORITY_WEIGHT : 1;
@@ -285,11 +304,38 @@ export function rubricScore(scores, priority = null, def = null) {
   return Math.round((got / max) * 1000) / 10;
 }
 
+// معاينة أثر تعديل المعيار قبل الحفظ (محرر المعيار): لكل إطار (ومنه فصوله) ما أُضيف وما حُذف وما تغيّر من معاييره،
+// وأوزان الدرجة لكل إطار أولوية ممكن (×PRIORITY_WEIGHT) وبلا أولوية. منطق خالص لا يحفظ شيئًا
+/** @param {any} before @param {any} after */
+export function rubricPreview(before, after) {
+  const a = effectiveRubric(before), b = effectiveRubric(after);
+  const dims = [...RUBRIC_DIMS, GENERAL_DIM];
+  const same = (/** @type {any} */ x, /** @type {any} */ y) => x.title === y.title && x.dimension === y.dimension && JSON.stringify(x.anchors) === JSON.stringify(y.anchors);
+  const byDim = dims.map((dimension) => {
+    const was = a.filter((r) => r.dimension === dimension), now = b.filter((r) => r.dimension === dimension);
+    const wasKeys = new Map(was.map((r) => [r.key, r]));
+    const nowKeys = new Map(now.map((r) => [r.key, r]));
+    return {
+      dimension,
+      added: now.filter((r) => !wasKeys.has(r.key)).map((r) => r.title),
+      removed: was.filter((r) => !nowKeys.has(r.key)).map((r) => r.title),
+      changed: now.filter((r) => wasKeys.has(r.key) && !same(wasKeys.get(r.key), r)).map((r) => r.title),
+      count: now.length,
+    };
+  }).filter((d) => d.count || d.removed.length);
+  const weights = [null, ...RUBRIC_DIMS].map((priority) => {
+    const w = b.map((r) => (priority && r.dimension === priority ? PRIORITY_WEIGHT : 1));
+    const total = w.reduce((x, y) => x + y, 0) || 1;
+    return { priority, rows: b.map((r, i) => ({ key: r.key, title: r.title, dimension: r.dimension, weight: w[i], share: Math.round((w[i] / total) * 1000) / 10 })) };
+  });
+  return { dims: byDim, weights, changed: byDim.some((d) => d.added.length || d.removed.length || d.changed.length) };
+}
+
 // حد المعيار (P-04): أدنى مستوى في القرار الرسمي من capstones.scores (المكتوب مع capstones.score في التحديث نفسه)، بالمعيار النافذ.
 // null بالشرط نفسه الذي تعيد به rubricScore القيمة null (مفتاح ناقص أو خارج المدى)، فلا حكم بالحد بلا مستويات كاملة.
 // floor: المعايير بالمستوى الأول بمفاتيحها وعناوينها، لسبب الرسوب الذي يراه المشارك
 /** @param {any} scores @param {any} [def] @returns {{ min_level: number|null, floor: { key: string, title: string }[] }} */
-export const rubricMinLevel = (scores, def = null) => minLevelOf(scores, rubricOf(def));
+export const rubricMinLevel = (scores, def = null) => minLevelOf(scores, effectiveRubric(def));
 
 // نسبة كل مستوى في درجة الوثيقة من المعادلة نفسها (rubricScore): بُعد واحد بمستوى n يساوي n من RUBRIC_MAX، أي 25 و50 و75 و100.
 // المعادلة هي المصدر الواحد (قرار المالك 2026-12-03)، والسلّم المعروض للوثيقة مشتق منها فلا يفترقان. الدرجات المسجلة لا يُعاد حسابها
@@ -389,18 +435,19 @@ export const CHAPTER_STANDING_AR = Object.freeze({ required: 'مطلوب لمس�
 /** @param {{ kept?: boolean, counted?: boolean }} s kept: الفصل باقٍ بقاعدة «لا فقد» (keptModel)، counted: من sectionState */
 export const chapterStanding = (s) => (s?.kept ? 'kept' : s?.counted === false ? 'optional' : 'required');
 // معيار المستوى للفصل: أبعاد المعيار في إطار الفصل، بمرساة الدرجة العليا المكتوبة لمستوى المشارك فيه (إتقان المطلوب من مستواه)
-/** @param {string} dimension @param {Record<string, string>} levels */
-export const levelCriteria = (dimension, levels) => rubricFor(levels).filter((r) => r.dimension === dimension)
-  .map((r) => ({ key: r.key, title: r.title, anchor: r.anchors[RUBRIC_MAX - 1] }));
+// def: المعيار النافذ للدفعة (effectiveRubric)، فلا يرى المستشار والمشارك المعيار الأصل وقد خُصّص. anchors: مراسيه الأربع بمستواه
+/** @param {string} dimension @param {Record<string, string>} levels @param {any} [def] */
+export const levelCriteria = (dimension, levels, def = null) => effectiveRubric(def, levels || null).filter((r) => r.dimension === dimension)
+  .map((r) => ({ key: r.key, title: r.title, dimension: r.dimension, anchor: r.anchors[RUBRIC_MAX - 1], anchors: r.anchors }));
 // موقع الفصل كاملًا كما يقرؤه المستشار: مستوى المشارك في إطار الفصل، وموقعه، وعدد حقوله الباقية بقاعدة «لا فقد»، ومعياره
-/** @param {any} model @param {any[]} fields @param {any} state @param {Record<string, string>} content مستويات المحتوى (بها تُحسب الحقول) @param {Record<string, string>} levels مستويات المشارك (بها يُقرأ المعيار) */
-export function chapterLevel(model, fields, state, content, levels) {
+/** @param {any} model @param {any[]} fields @param {any} state @param {Record<string, string>} content مستويات المحتوى (بها تُحسب الحقول) @param {Record<string, string>} levels مستويات المشارك (بها يُقرأ المعيار) @param {any} [def] المعيار النافذ */
+export function chapterLevel(model, fields, state, content, levels, def = null) {
   const kept = keptModel(model, content);
   return {
     level: content?.[model.dimension] || null,
     standing: chapterStanding({ kept, counted: state?.counted }),
     kept_fields: kept ? 0 : (fields || []).filter((f) => f.kept).length,
-    criteria: levelCriteria(model.dimension, levels),
+    criteria: levelCriteria(model.dimension, levels, def),
   };
 }
 
@@ -418,6 +465,10 @@ export function levelsView(d, live = false) {
     }
     return { key: s.model.key, title: s.model.title_ar, dimension, standing: s.chapter?.standing || null, kept_fields: s.chapter?.kept_fields || 0 };
   });
+  // معايير بلا إطار (محفوظة قبل اشتراطه) تظهر تحت «عام» مرة واحدة، من مصدر الفصول نفسه (general_criteria في البناء)،
+  // ولا تُحسب من الإعداد الحالي إلا لحالة حية، فلا يخلط ملحق من لقطة معايير الفصول المحفوظة بمعيار عام حالي
+  const general = Array.isArray(d?.general_criteria) ? d.general_criteria : live ? levelCriteria(GENERAL_DIM, d?.levels || null, d?.cfg?.rubric || null) : [];
+  if (general.length) frameworks.push({ dimension: GENERAL_DIM, level: null, criteria: general });
   return { level: overallLevel(d?.levels), live, frameworks, chapters };
 }
 

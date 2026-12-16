@@ -13,7 +13,7 @@ import { all, allFor, audit, db, Fail, must } from './core.ts';
 import { baselineMinutes } from './assessment-time.ts';
 import { journeyApproved, canAdvise, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, defaultWorkMode, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
 import { capstoneConfig, capstoneSettingsDiff, CHARTER_KEY, programEnd, READY_MIN } from './capstone.js';
-import { capstoneSettingsFor, cohortCapstoneOverride } from './pass-settings.js';
+import { capstoneSettingsFor, cohortCapstoneOverride, rubricDefFingerprint, rubricLockCheck } from './pass-settings.js';
 import { planUpgradeBlock } from './cohort-plan.js';
 import { cohortSetup, sessionsFor, setupMissing, undatedFor } from './cohort-setup.js';
 import type { Actor, Admin } from './admin.ts';
@@ -29,7 +29,7 @@ import { eachWorkshop } from './optional.js';
 import { sessionCols } from './workshop-optional.ts';
 import { cleanCardGate, cleanConfig } from './logic.js';
 import { missingColumn, missingTable } from './missing-column.ts';
-import { SUPERVISOR_ALSO_JUDGE_AR } from './labels.js';
+import { RUBRIC_ONE_AR, SUPERVISOR_ALSO_JUDGE_AR } from './labels.js';
 
 type Body = Record<string, any>;
 
@@ -597,7 +597,7 @@ export async function programPublish(a: Admin, b: Body) {
       const pre: any = await cohortUpgrade(a, { id: c.id });
       if (pre.unchanged) { upgraded.push(c.name); continue; }
       if (pre.to?.id !== v.id) { held.push({ id: c.id, name: c.name, reason: 'حُفظت نسخة أحدث في اللحظة نفسها: رقِّها من ملفها' }); continue; }
-      const reason = pre.blocked || (pre.affected ? `${pre.affected} من أعضائها لهم تقدم فيما يُحذف` : '') || (pre.dropped?.length ? 'يسقط من إعدادها ما يحتاج مراجعتك' : '');
+      const reason = pre.blocked || (pre.rubric_locked ? RUBRIC_ONE_AR.lockedHeld : '') || (pre.affected ? `${pre.affected} من أعضائها لهم تقدم فيما يُحذف` : '') || (pre.dropped?.length ? 'يسقط من إعدادها ما يحتاج مراجعتك' : '');
       if (reason) { held.push({ id: c.id, name: c.name, reason }); continue; }
       await cohortUpgrade(a, { id: c.id, confirm: true, auto: true });
       upgraded.push(c.name);
@@ -613,6 +613,12 @@ export async function programPublish(a: Admin, b: Body) {
 export async function programRestore(a: Admin, b: Body) {
   const v = must(await db.from('program_versions').select('*').eq('id', String(b.version_id || '')).maybeSingle());
   if (!v) throw new Fail('النسخة غير موجودة', 404);
+  // قفل المعيار: الاسترجاع يكتب إعداد الوثيقة في البرنامج الحي الذي ترثه الدفعات غير المثبتة، فيمر بالقفل نفسه قبل أي كتابة
+  const R = await import('./capstone-settings.ts');
+  const curSettings = ((await db.from('programs').select('capstone_settings').eq('id', v.program_id).maybeSingle()).data as any)?.capstone_settings || null;
+  let lock: any;
+  try { lock = rubricLockCheck({ locked: (await R.programRubricLock(v.program_id)).locked, before: capstoneConfig(curSettings).rubric, after: capstoneConfig(v.data?.capstone_settings || null).rubric, reason: b.rubric_reason }); }
+  catch (e) { throw new Fail((e as Error).message, 409, 'rubric_locked'); }
   const backup = await snapshotVersion(a, v.program_id, `قبل استرجاع النسخة ${v.number}`);
   const live = await liveRows(v.program_id);
   const plan = restorePlan(v.data, live);
@@ -631,6 +637,7 @@ export async function programRestore(a: Admin, b: Body) {
   const restoredAs = block ? null : await snapshotVersion(a, v.program_id, `استرجاع النسخة ${v.number}`);
   if (restoredAs) await audit('admin', a.email, 'program.version', 'program_versions', restoredAs.id, null, { number: restoredAs.number, label: restoredAs.label, auto: 'program.restore' });
   await audit('admin', a.email, 'program.restore', 'program_versions', v.id, null, { number: v.number, backup: backup.number, restored_as: restoredAs?.number ?? null });
+  if (lock.override) await audit('admin', a.email, 'rubric.lock-override', 'programs', v.program_id, { rubric_fingerprint: lock.before }, { rubric_fingerprint: lock.after, reason: lock.reason, restored: v.number });
   // الدفعات مثبتة على نسخها: الاسترجاع لا يصل إلى دفعة قائمة حتى تُرقّى إلى النسخة المسترجعة
   return { success: true, restored: v.number, backup, restored_as: restoredAs, ...(block ? { restored_note: block.msg } : {}) };
 }
@@ -1000,12 +1007,27 @@ export async function cohortUpgrade(a: Admin, b: Body) {
   const offBlocked = planUpgradeBlock({ stages: to.data?.stages || [], requirements: to.data?.requirements || [], schedule: plan.patch.schedule });
   if (offBlocked && !plan.blocked) plan.blocked = offBlocked;
   const affected = await progressOn(c, removedRequirementIds(from, to.data));
-  const out = { success: true, to: { id: to.id, number: to.number, label: to.label }, diff: plan.diff, dropped: plan.dropped, affected, blocked: plan.blocked || null };
+  // قفل المعيار بعد أول تقييم (الخيار أ): الدفعة المثبتة تقرأ معيارها من لقطة نسختها، فالترقية تغيّره. إن تغيّر المعيار النافذ
+  // (بتخصيص الدفعة فوقه) والدفعة مقفلة: المعاينة تعلن ذلك، والتأكيد يلزمه سبب مكتوب ويُسجَّل التجاوز ببصمتيه
+  const fromSettings = c.program_version_id ? from?.capstone_settings || null : ((await db.from('programs').select('capstone_settings').eq('id', c.program_id).maybeSingle()).data as any)?.capstone_settings || null;
+  const R = await import('./capstone-settings.ts');
+  const rubricBefore = capstoneSettingsFor(c, fromSettings).rubric;
+  const rubricAfter = capstoneSettingsFor(c, to.data?.capstone_settings || null).rubric;
+  const rubricMoves = rubricDefFingerprint(rubricBefore) !== rubricDefFingerprint(rubricAfter);
+  const rubricLocked = rubricMoves && (await R.cohortRubricLock(c.id)).locked;
+  const out = { success: true, to: { id: to.id, number: to.number, label: to.label }, diff: plan.diff, dropped: plan.dropped, affected, blocked: plan.blocked || null, ...(rubricLocked ? { rubric_locked: true } : {}) };
   if (b.confirm !== true) return { ...out, preview: true };
   if (plan.blocked) throw new Fail(plan.blocked, 400, 'upgrade_blocked');
+  let lock: any = null;
+  if (rubricLocked) {
+    if (b.auto === true) throw new Fail(RUBRIC_ONE_AR.lockedHeld, 409, 'rubric_locked');
+    try { lock = rubricLockCheck({ locked: true, before: rubricBefore, after: rubricAfter, reason: b.rubric_reason }); }
+    catch (e) { throw new Fail((e as Error).message, 409, 'rubric_locked'); }
+  }
   const fromN = c.program_version_id ? (await db.from('program_versions').select('number').eq('id', c.program_version_id).maybeSingle()).data?.number ?? null : null;
   must(await db.from('cohorts').update({ program_version_id: to.id, ...plan.patch, updated_at: new Date().toISOString() }).eq('id', c.id));
   await audit('admin', a.email, 'cohort.upgrade', 'cohorts', c.id, null, { from: fromN, to: to.number, affected, dropped: plan.dropped, ...(b.auto === true ? { auto: true } : {}) });
+  if (lock?.override) await audit('admin', a.email, 'rubric.lock-override', 'cohorts', c.id, { rubric_fingerprint: lock.before }, { rubric_fingerprint: lock.after, reason: lock.reason, upgrade_to: to.number });
   return out;
 }
 

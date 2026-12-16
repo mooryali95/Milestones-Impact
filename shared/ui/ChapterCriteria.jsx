@@ -1,0 +1,35 @@
+// «معيار هذا الفصل لمستواه» (المعيار مصدرًا واحدًا، الخيار أ): للقراءة وحدها في قارئ الفصل للإدارة ولوحة الخبير.
+// المعايير من الخادم (levelCriteria بالمعيار النافذ للدفعة، effectiveRubric)، والدرجة الحالية من القرار الرسمي إن وُجد. لا قاعدة هنا
+import React from 'react';
+import { RUBRIC_ONE_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../supabase/functions/leaders-api/capstone.js';
+
+/** المعيار الذي قُيِّمت به الدرجة يطابق هذا المعيار؟ بلا معيار محفوظ يُعد مطابقًا (السلوك السابق) @param {any} r @param {any[]|null} assessed */
+export const sameCriterion = (r, assessed) => !Array.isArray(assessed) || !assessed.length || assessed.some((x) => x?.key === r.key && x?.title === r.title);
+/** criteria: [{ key, title, anchors?, anchor? }]، scores: درجات القرار الرسمي أو null، assessed: المعيار الذي قُيِّمت به (doc.rubric)،
+ * فلا تُنسب درجة إلى معيار تغيّر بعدها. title: عنوان اختياري فوق الصندوق */
+export default function ChapterCriteria({ criteria, scores = null, assessed = null, title = RUBRIC_ONE_AR.readerBox, testid = 'chapter-criteria' }) {
+  const list = Array.isArray(criteria) ? criteria : [];
+  if (!list.length) return null;
+  return (
+    <aside className="la-card chapter-criteria" data-testid={testid} aria-label={title} style={{ maxWidth: '100%', overflowWrap: 'anywhere' }}>
+      <h5>{title}</h5>
+      <ul className="stack">{list.map((r) => {
+        const anchors = Array.isArray(r.anchors) && r.anchors.length ? r.anchors : r.anchor ? [r.anchor] : [];
+        const n = Number(scores?.[r.key]);
+        const valid = n >= 1 && n <= RUBRIC_MAX;
+        const scored = valid && sameCriterion(r, assessed);
+        const prior = !scored && scores && Array.isArray(assessed) && assessed.length > 0;
+        return (
+          <li key={r.key} data-key={r.key}>
+            <b>{r.title}</b>
+            {anchors.length > 0 && <ol className="small">{anchors.map((a, i) => (
+              <li key={i} value={anchors.length === 1 ? RUBRIC_MAX : i + 1}><small className="la-muted">{RUBRIC_LEVEL_NAMES_AR[anchors.length === 1 ? RUBRIC_MAX - 1 : i]}:</small> {a}</li>
+            ))}</ol>}
+            <small className="la-muted" data-testid="criteria-feeds">{RUBRIC_ONE_AR.feedsInto(r.title)} · {scored ? RUBRIC_ONE_AR.current(n, RUBRIC_MAX) : prior ? RUBRIC_ONE_AR.priorRubric : RUBRIC_ONE_AR.notAssessed}</small>
+          </li>
+        );
+      })}</ul>
+    </aside>
+  );
+}
