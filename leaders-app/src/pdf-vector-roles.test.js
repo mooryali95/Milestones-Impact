@@ -17,7 +17,7 @@ describe('تذكرة مربوطة بالبصمة لكل دور يقرأ وثيق
     expect(read('supabase/functions/leaders-api/file.ts')).toMatch(/pdf: await docTicket\(`expert-\$\{e\.id\}`, doc\)/);
     const cap = read('supabase/functions/leaders-api/capstone.ts');
     expect(cap).toMatch(/pdf: await docTicket\(`sponsor-\$\{c\.participants\?\.id \|\| 'x'\}`, out\.doc\)/);
-    expect(cap).toMatch(/pdf: await docTicket\(`admin-\$\{a\?\.id \|\| 'owner'\}`, doc\)/);
+    expect(cap).toMatch(/docP\.then\(\(doc\) => docTicket\(`admin-\$\{a\?\.id \|\| 'owner'\}`, doc\)\)/);
     expect(read('supabase/functions/leaders-api/index.ts')).toContain("'admin.capstone': (a, b) => X.adminGet(b, a),");
     expect(read('supabase/functions/leaders-api/share.ts')).toMatch(/pdf: row\.allow_download \? await docTicket\(`share-\$\{row\.id\}`, doc\) : null/);
   });

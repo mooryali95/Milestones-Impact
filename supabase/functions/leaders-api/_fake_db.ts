@@ -14,10 +14,18 @@ export type FakeOpts = {
   rpc?: (name: string, args: any, tables: Record<string, Row[]>) => { data: unknown; error: { code?: string; message: string } | null } | null;
   // تضمين PostgREST (participants!inner وأمثاله): حقول تُضاف إلى الصف عند القراءة والتصفية، فيعمل مرشح participants.is_demo
   embed?: (table: string, row: Row, tables: Record<string, Row[]>) => Row | null;
+  // زمن محاكى لكل رحلة إلى القاعدة (ms)، لقياس التوازي: يُعدّ عدد الرحلات وأقصى ما كان منها متزامنًا (stats)
+  latency?: number;
 };
 
 export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) {
   const writes: Write[] = [];
+  const stats = { trips: 0, inflight: 0, maxInflight: 0 };
+  const trip = <T>(fn: () => T): Promise<T> => {
+    stats.trips++; stats.inflight++; stats.maxInflight = Math.max(stats.maxInflight, stats.inflight);
+    const wait = opts.latency ? new Promise((r) => setTimeout(r, opts.latency)) : Promise.resolve();
+    return wait.then(fn).finally(() => { stats.inflight--; });
+  };
   // قاعدة جديدة: لا تُقرأ مجموعة مبادرات محفوظة من قاعدة سابقة (list-cache.ts)
   invalidateListCache();
   const from = (table: string) => {
@@ -120,11 +128,11 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
       gte: (c: string, v: string) => { filters.push((r) => r[c] != null && String(r[c]) >= v); return q; },
       lte: (c: string, v: string) => { filters.push((r) => r[c] != null && String(r[c]) <= v); return q; },
       maybeSingle: () => { single = true; return q; }, single: () => { single = true; return q; },
-      then: (ok: (x: unknown) => unknown, bad: (e: unknown) => unknown) => Promise.resolve().then(run).then(ok, bad),
+      then: (ok: (x: unknown) => unknown, bad: (e: unknown) => unknown) => trip(run).then(ok, bad),
     };
     return q;
   };
-  const rpc = (name: string, args: any) => Promise.resolve().then(() => {
+  const rpc = (name: string, args: any) => trip(() => {
     const err = opts.fail?.(`rpc:${name}`, { kind: 'rpc', value: args });
     if (err) return { data: null, error: err };
     const own = opts.rpc?.(name, args, tables);
@@ -222,7 +230,7 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
   });
   const saved = { from: (db as any).from, schema: (db as any).schema, rpc: (db as any).rpc };
   Object.assign(db as any, { from, rpc, schema: () => ({ from, rpc }) });
-  return { tables, writes, restore: () => { Object.assign(db as any, saved); } };
+  return { tables, writes, stats, restore: () => { Object.assign(db as any, saved); } };
 }
 
 // الشبكة محاكاة: Resend يقبل (أو يرفض بحالته)، والرابط وسلاك يُسجَّلان ولا يخرج طلب حقيقي

@@ -89,7 +89,8 @@ describe('ملاحظات التحسين من مصدر واحد: الصفحة و�
     expect(expertKeys(xp, 'options-analysis')).toEqual([]);
     const api = read('supabase/functions/leaders-api/capstone.ts');
     expect(api.match(/\.\.\.outsideOf\((openReq|adminReq), x\.key\)/g)).toHaveLength(2);
-    expect(api).toMatch(/const adminReq = c\?\.status === 'returned' \? await openChangeRequestOf\(p\.id\) : null;/);
+    expect(api).toMatch(/const adminReqP = later\(c\?\.status === 'returned' \? openChangeRequestOf\(p\.id\) : Promise\.resolve\(null\)\);/);
+    expect(api).toMatch(/adminReqP\.then\(\(adminReq\) => withNoteBy\(/);
   });
   it('صفحة الوثيقة تمرر الفحوص المعروضة نفسها إلى الخط في مواضعه الثلاثة وإلى الفصل، وتفصيل القائمة بقاعدة الفصل', () => {
     const ui = read('leaders-app/src/screens/Capstone.jsx');
