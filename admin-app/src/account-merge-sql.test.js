@@ -150,9 +150,9 @@ describe('ترحيل 20261128190000 (الربط والدمج)', { timeout: 12000
     // مباشرة إلى المشارك، أو إلى الوثيقة بعمود participant_id (تحديثاتها تنتقل مع الوثيقة في merge_resolve)
     const fk = new Set([...BASELINE.matchAll(/alter table leaders\.(\w+) add constraint \w+ FOREIGN KEY \(participant_id\) REFERENCES leaders\.(participants\(id\)|capstones\(participant_id\))/g)].map((m) => m[1]));
     // والترحيل الذي لم يدخل خط الأساس بعد (لم يُطبَّق على الإنتاج): مفتاحه في تعريف الجدول نفسه
-    for (const n of ['20261215100000_leaders_participant_due_extensions']) {
+    for (const n of ['20261215100000_leaders_participant_due_extensions', '20261216100000_leaders_chapter_threads']) {
       const sql = readFileSync(join(root, `supabase/migrations/${n}.sql`), 'utf8');
-      for (const m of sql.matchAll(/create table if not exists leaders\.(\w+) \(\s*participant_id\s+uuid not null references leaders\.participants\(id\)/g)) fk.add(m[1]);
+      for (const m of sql.matchAll(/create table if not exists leaders\.(\w+) \((?:\s*id\s+uuid[^\n]*,)?\s*participant_id\s+uuid not null references leaders\.participants\(id\)/g)) fk.add(m[1]);
     }
     expect([...Object.keys(EXPORT_TABLES), ...Object.keys(EXPORT_SKIPPED)].filter((t) => !fk.has(t))).toEqual([]);
     expect(EXPORT_TABLES.participant_emails).toBeDefined();

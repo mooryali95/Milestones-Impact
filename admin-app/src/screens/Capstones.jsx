@@ -36,7 +36,7 @@ import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
 import InitiativeStepper from '../InitiativeStepper.jsx';
 import BulkBar from '../BulkBar.jsx';
 import PanelBar from './PanelBar.jsx';
-import { CHAPTER_READ_AR, DL_LABEL_AR, EXPORT_PROGRESS_AR, closingLeftAr, domainBadgeAr, JOURNEY_COL_AR, JOURNEY_VOCAB_HELP_AR, primaryStateAr, scoreOfAr, waitingAtAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { CHAPTER_READ_AR, CHAPTER_THREAD_AR, DL_LABEL_AR, EXPORT_PROGRESS_AR, closingLeftAr, domainBadgeAr, JOURNEY_COL_AR, JOURNEY_VOCAB_HELP_AR, primaryStateAr, scoreOfAr, waitingAtAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { COMPLETENESS_AR, countAr, fmtPct, FULLY_COMPLETE_AR, METRIC_TIP_AR, READINESS_AR, READINESS_AT_SUBMIT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
 import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
@@ -90,14 +90,29 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
   const saveNote = async (x) => {
     const t = text.trim();
     if (!t) return toast(CHAPTER_READ_AR.emptyText);
-    if (x.note && t !== String(x.note).trim() && !(await confirm(CHAPTER_READ_AR.replaceAsk(noteWho(x.note_by)), { ok: CHAPTER_READ_AR.saveNote }))) return undefined;
+    // مع السلسلة (threads_ready) الملاحظة رسالة جديدة لا تستبدل شيئًا، فلا تأكيد استبدال
+    if (!x.threads_ready && x.note && t !== String(x.note).trim() && !(await confirm(CHAPTER_READ_AR.replaceAsk(noteWho(x.note_by)), { ok: CHAPTER_READ_AR.saveNote }))) return undefined;
     return review(x, { feedback: t, note_only: true }, CHAPTER_READ_AR.saved);
   };
   const deleteNote = async (x) => {
     if (!(await confirm(CHAPTER_READ_AR.deleteAsk(noteWho(x.note_by)), { danger: true, ok: CHAPTER_READ_AR.deleteNote }))) return undefined;
     return review(x, { feedback: '', note_only: true }, CHAPTER_READ_AR.deleted);
   };
-  const follow = { canWrite, busy, edit, text, setText, setEdit, markRead, saveNote, deleteNote };
+  // سلسلة ملاحظات الفصل (المرحلة 7): الرد رسالة جديدة في السلسلة بلا تأكيد استبدال، و«تمت» وإعادة الفتح فعل منفصل بلا بريد
+  const replyNote = async (x) => {
+    const t = text.trim();
+    if (!t) return toast(CHAPTER_READ_AR.emptyText);
+    return review(x, { feedback: t, note_only: true }, CHAPTER_READ_AR.saved);
+  };
+  const threadState = async (root, state) => {
+    setBusy(true);
+    const r = await L('admin.chapter-note-state', { note_id: root.id, state });
+    setBusy(false);
+    if (!r.success) { toast(r.message); return false; }
+    onSaved();
+    return true;
+  };
+  const follow = { canWrite, busy, edit, text, setText, setEdit, markRead, saveNote, deleteNote, replyNote, threadState };
   const open = reading && order.some((x) => x.key === reading) ? order.find((x) => x.key === reading) : null;
   // إغلاق القارئ يعيد التركيز إلى زر «اقرأ» في صف الفصل نفسه
   const closeReader = () => {
@@ -155,12 +170,24 @@ function ChapterFollow({ x, f }) {
   const who = noteWho(x.note_by);
   return (
     <div className="xsp-follow" data-testid="chapter-follow">
-      {x.note && !editing && <small className="xsp-note" data-testid="chapter-note"><b>{CHAPTER_READ_AR.at(who, x.note_by?.at ? date(x.note_by.at) : '')}:</b> {x.note}</small>}
+      {x.note && !editing && !threaded(x) && <small className="xsp-note" data-testid="chapter-note"><b>{CHAPTER_READ_AR.at(who, x.note_by?.at ? date(x.note_by.at) : '')}:</b> {x.note}</small>}
+      {threaded(x) && <ChapterThread x={x} f={f} can={can} />}
       {can && !editing && (
         <span className="la-row">
           {changedSinceRead(x) && <button type="button" className="btn-sm" disabled={f.busy} data-testid="mark-read" onClick={() => f.markRead(x)}>{CHAPTER_READ_AR.markRead}</button>}
-          <button type="button" className="la-link" data-testid="note-edit" onClick={() => { f.setEdit(x.id); f.setText(x.note || ''); }}>{x.note ? CHAPTER_READ_AR.editNote : CHAPTER_READ_AR.note}</button>
+          {/* مع السلسلة: «ملاحظة جديدة» بمربع فارغ (رسالة تُضاف)، وبلاها «عدّل الملاحظة» كما كان */}
+          <button type="button" className="la-link" data-testid="note-edit" onClick={() => { f.setEdit(x.id); f.setText(x.threads_ready ? '' : x.note || ''); }}>{x.threads_ready ? (x.note || hasThread(x) ? CHAPTER_THREAD_AR.newNote : CHAPTER_READ_AR.note) : x.note ? CHAPTER_READ_AR.editNote : CHAPTER_READ_AR.note}</button>
+          {openRoot(x) && <button type="button" className="la-link" data-testid="thread-reply" onClick={() => { f.setEdit(`${x.id}:reply`); f.setText(''); }}>{CHAPTER_THREAD_AR.reply}</button>}
         </span>
+      )}
+      {can && f.edit === `${x.id}:reply` && (
+        <div className="xsp-edit" data-testid="thread-reply-box">
+          <textarea className="la-input" rows={3} maxLength={2000} placeholder={CHAPTER_THREAD_AR.replyPlaceholder} aria-label={`${CHAPTER_THREAD_AR.replyPlaceholder}: ${x.title}`} value={f.text} onChange={(e) => f.setText(e.target.value)} />
+          <div className="la-row">
+            <button type="button" className="btn-sm" disabled={f.busy || !f.text.trim()} data-testid="thread-send" onClick={() => f.replyNote(x)}>{CHAPTER_THREAD_AR.send}</button>
+            <button type="button" className="btn-sm ghost" onClick={() => f.setEdit(null)}>{CHAPTER_READ_AR.cancel}</button>
+          </div>
+        </div>
       )}
       {can && editing && (
         <div className="xsp-edit">
@@ -174,6 +201,36 @@ function ChapterFollow({ x, f }) {
         </div>
       )}
     </div>
+  );
+}
+
+// سلسلة ملاحظات الفصل (المرحلة 7، قرار المالك 2026-12-15): كل ملاحظة بكاتبها ووقتها وحالتها، وتحتها ردود الفريق والمشارك.
+// قبل الترحيل (threads_ready=false) الملاحظة الواحدة بلا «تمت»
+const hasThread = (x) => Array.isArray(x.thread) && x.thread.length > 0;
+// قبل الترحيل تبقى الملاحظة الواحدة بكاتبها من السجل (note_by) كما كانت
+const threaded = (x) => !!x.threads_ready && hasThread(x);
+const openRoot = (x) => x.threads_ready && hasThread(x) && x.thread.some((t) => t.id && t.status === 'open');
+const whoOf = (by) => (by?.mine ? CHAPTER_THREAD_AR.you : by?.label) || '';
+function ChapterThread({ x, f, can }) {
+  return (
+    <ol className="xsp-thread" data-testid="chapter-thread" aria-label={`${CHAPTER_THREAD_AR.title}: ${x.title}`}>
+      {x.thread.map((t, i) => (
+        <li key={t.id || i} className={`xsp-thread-root ${t.status}`} data-testid="thread-root" data-status={t.status}>
+          <small className="xsp-note" data-testid="chapter-note"><b>{whoOf(t.by)}{t.at ? ` · ${date(t.at)}` : ''}:</b> {t.body}</small>
+          {x.threads_ready && t.id && <span className={t.status === 'open' ? 'la-chip warn' : 'la-chip ok'} data-testid="thread-status"> {CHAPTER_THREAD_AR[t.status]}</span>}
+          {t.awaiting && <span className="la-chip warn" data-testid="thread-awaiting"> {CHAPTER_THREAD_AR.awaiting}</span>}
+          {can && x.threads_ready && t.id && (
+            <button type="button" className="la-link" disabled={f.busy} data-testid={t.status === 'open' ? 'thread-resolve' : 'thread-reopen'}
+              onClick={() => f.threadState(t, t.status === 'open' ? 'resolved' : 'open')}>{t.status === 'open' ? CHAPTER_THREAD_AR.resolve : CHAPTER_THREAD_AR.reopen}</button>
+          )}
+          {t.replies?.length > 0 && (
+            <ul className="xsp-thread-replies">
+              {t.replies.map((r) => <li key={r.id} data-testid="thread-reply-item" data-kind={r.by?.kind}><small><b>{whoOf(r.by)}{r.at ? ` · ${date(r.at)}` : ''}:</b> {r.body}</small></li>)}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ol>
   );
 }
 

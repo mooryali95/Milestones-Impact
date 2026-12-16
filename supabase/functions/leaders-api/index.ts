@@ -282,7 +282,7 @@ const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.co
   'handbook.export', 'tools.get', 'tools.index', 'models.list', 'models.get', 'models.save', 'lab.list', 'lab.start', 'lab.answer', 'lab.draft', 'lab.hint', 'lab.check', 'achievements', 'certificate',
   'handbook.ping', 'video.ping', 'content.ping', 'content.open', 'workshop.checkin', 'impact.mine', 'impact.no-manager', 'rater.revoke', 'f360.mine', 'f360.self', 'f360.remove', 'f360.report',
   'f360.plan', 'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.resubmit', 'capstone.appeal', 'capstone.update-request', 'capstone.update-send', 'card.reopen-get', 'card.reopen-request', 'card.reopen-cancel', 'capstone.doc', 'capstone.options', 'capstone.journey', 'tracking.get', 'tracking.save',
-  'capstone.shares', 'capstone.share-update', 'capstone.share-revoke', 'capstone.note-mark',
+  'capstone.shares', 'capstone.share-update', 'capstone.share-revoke', 'capstone.note-mark', 'capstone.chapter-reply',
   'commitment.mine', 'commitment.save', 'commitment.review', 'commitment.to-initiative', 'public.state']);
 
 // بوابة البرنامج (P1-04): كل فعل للمشارك في واحدة من ثلاث، وprogram_gate_test.ts يُسقط فعلًا لم يُصنَّف.
@@ -313,7 +313,7 @@ const GATE_PROGRAM = new Set(['track.seen', 'guide.state', 'guide.ask', 'guide.c
   'models.list', 'models.get', 'models.save', 'agreement.invite', 'achievements', 'content.ping', 'content.open',
   'f360.mine', 'f360.start', 'f360.self', 'f360.nominate', 'f360.remove', 'f360.submit', 'f360.report', 'f360.plan',
   'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.resubmit', 'capstone.appeal', 'capstone.update-request', 'capstone.update-send', 'card.reopen-get', 'card.reopen-request', 'card.reopen-cancel', 'capstone.doc', 'capstone.options', 'capstone.journey', 'tracking.get', 'tracking.save',
-  'capstone.shares', 'capstone.share-create', 'capstone.share-update', 'capstone.share-revoke', 'capstone.note-mark',
+  'capstone.shares', 'capstone.share-create', 'capstone.share-update', 'capstone.share-revoke', 'capstone.note-mark', 'capstone.chapter-reply',
   // نقرة الالتزام المنجز إلى وثيقة المبادرة تحفظ فصلها بحراس models.save نفسها
   'commitment.to-initiative']);
 // وما يبقى للمنسحب من الفئتين: الاطلاع على مخرجاته (تقرير 360 المسلَّم، ووثيقة مبادرته، ونسخة كتابه، وتقدير أثره) وتقييم
@@ -530,6 +530,8 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'capstone.share-update': (p, b) => SH.update(p, b),
   'capstone.share-revoke': (p, b) => SH.revoke(p, b),
   'capstone.note-mark': (p, b) => SH.noteMark(p, b),
+  // رد المشارك على ملاحظة فصل مفتوحة (المرحلة 7، قرار المالك 2026-12-15)
+  'capstone.chapter-reply': async (p, b) => (await import('./chapter-notes.ts')).participantReply(p, b),
   'tracking.get': (p) => T.mine(p),
   'tracking.save': (p, b) => T.save(p, b),
 };
@@ -628,6 +630,7 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.card': (e, b) => V2.cardLink(e, b),
   'xp.returned-mine': (e) => V2.returnedMine(e),
   'xp.review': (e, b) => V2.review(e, b),
+  'xp.chapter-note-state': (e, b) => V2.chapterNoteState(e, b),
   // «قرأتها كلها» لمشارك واحد من مشاركي المستشار (advisor.ts reviewBulk)
   'xp.review-bulk': (e, b) => V2.reviewBulk(e, b),
   // وثيقة المبادرة: اعتماد أو إعادة من مستشار المشارك الفعلي (advisor.ts capstoneReview)
@@ -1072,6 +1075,8 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.capstone-journey': (_a, b) => X.adminJourney(b),
   // ما تغيّر في فصل منذ قراءة الخبير (المرحلة 5 من صفحة المبادرة): قراءة لكل مدير كصفحة المبادرة نفسها
   'admin.capstone-chapter-since': (_a, b) => X.adminChapterSince(b),
+  // سلسلة ملاحظات الفصل (المرحلة 7): «تمت» وإعادة الفتح بإذن الكتابة؛ رسالة الفريق نفسها تمر بـadmin.review-submission (note_only)
+  'admin.chapter-note-state': (a, b) => A.writer(a, async (w, x) => (await import('./chapter-notes.ts')).setState('admin', w.email, x, (await import('./chapter-notes.ts')).chapterGuard), b),
   'admin.capstone-baseline-assess': (a, b) => A.writer(a, X.adminBaselineAssess, b),
   'admin.capstone-baseline-reset': (a, b) => A.writer(a, X.adminBaselineReset, b),
   // اختبار توافق الرأي الآلي قبل تفعيله (المرحلة الثالثة): القراءة لكل مدير، والتشغيل والإيقاف للمدير العام (كلفة نموذج)

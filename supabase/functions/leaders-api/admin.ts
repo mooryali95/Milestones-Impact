@@ -1775,6 +1775,16 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
     await db.from('points_ledger').upsert({ participant_id: s.participant_id, source: 'review', ref_id: s.id, points: bonus, note: `تميّز: ${s.learning_models?.title_ar || ''}` },
       { onConflict: 'participant_id,source,ref_id' });
   }
+  // سلسلة ملاحظات الفصل (المرحلة 7): الملاحظة الجديدة أو المعدّلة رسالة في سلسلة الفصل (رد على المفتوحة، وإلا جذر جديد).
+  // feedback_ar يبقى آخر رسالة من الفريق كما كان. متسامح قبل الترحيل. الحفظ بالنص نفسه لا يكرر الرسالة، وغير فصل الوثيقة لا سلسلة له (staffMessage)
+  // وحذف الملاحظة (note_only بلا نص) يُغلق ملاحظات الفصل المفتوحة فلا تبقى ظاهرة للمشارك، و«علّمه مقروءًا» يُغلق «رد مشاركك» في الصندوق
+  if (!gate && (wantsRead || noteOnly || feedback)) {
+    const N = await import('./chapter-notes.ts');
+    const by = doerKind(as) === 'admin' ? 'admin' : 'expert';
+    if (wantsRead) await resolveNotes(N.chapterReplyRef(s.id));
+    else if (feedback) await N.staffMessage(s.id, s.participant_id, reviewer, by, feedback);
+    else if (noteOnly && chapterNote) await N.withdrawStaff(s.id, reviewer, by);
+  }
   // has_note: هل كتب هذا القرار الملاحظة، فيُعرف كاتبها من السجل بعد «علّمه مقروءًا» (chapter-follow.js noteAuthorOf)
   await audit(actor, reviewer, 'submission.review', 'model_submissions', s.id, null, wantsRead ? { status, read_only: true, has_note: false, as: doerKind(as) }
     : noteOnly ? { status, note_only: true, has_note: !!feedback, as: doerKind(as) }

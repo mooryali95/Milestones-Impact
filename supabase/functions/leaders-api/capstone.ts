@@ -52,6 +52,7 @@ import { annexTimeline } from './capstone-annexes.js';
 import { CHECKPOINTS, pinBenefitPlan } from './tracking.js';
 import { chapterDiff } from './capstone-versions.js';
 import { chapterSinceView, noteAuthorOf, noteByView } from './chapter-follow.js';
+import { withThreads } from './chapter-notes.ts';
 import { chapterNoteOnly } from './model-review.js';
 import { cleanReason, cohortEnded, coreBase, coreEditable, coreUpdateState, CORE_UPDATE_AR, decisionError, earlierVerify, participantView, pendingOf, pendingSent, restorePlan } from './capstone-core-update.js';
 import { orgShared } from './org-share.js';
@@ -262,8 +263,9 @@ export async function get(p: any) {
     // اسم النسخة المؤسسية وحجمها من المسار (document-forms.js)، لزر تحميلها
     doc_form: docFormFor({ levels: d.levels, priority: d.priority || null }),
     // «جديد في مستواك» من القاعدة (participant_new_items، track-history.ts): الفصل الجديد، والحقول الجديدة في فصل قائم
-    sections: d.sections.map(sectionView).map((x: any) => ({ ...x, new: (fresh.chapter || []).includes(x.key), new_fields: (fresh.field || []).filter((k: string) => k.startsWith(`${x.key}.`)).map((k: string) => k.slice(x.key.length + 1)),
-      ...outsideOf(openReq, x.key) })),
+    // سلسلة ملاحظات كل فصل (المرحلة 7): الفريق بصفته وحدها، وقبل الترحيل الملاحظة الواحدة (withThreads)
+    sections: await withThreads(d.sections.map(sectionView).map((x: any) => ({ ...x, new: (fresh.chapter || []).includes(x.key), new_fields: (fresh.field || []).filter((k: string) => k.startsWith(`${x.key}.`)).map((k: string) => k.slice(x.key.length + 1)),
+      ...outsideOf(openReq, x.key) })), d.sections.map((x: any) => x.sub), { viewer: 'participant' }),
     change_request: openReq ? changeRequestView(openReq, reqChapters, todayUtc(), 'participant') : null,
     ...(openReq && !chapterOpen(openReq, SUMMARY_CHAPTER.key) ? { summary_outside: true } : {}),
     checks: d.checks, readiness: d.readiness, ready_min: d.cfg.ready_min,
@@ -1879,7 +1881,8 @@ export async function adminGet(b: Body, a: Admin | null = null) {
   const doc = await withTracking({ ...document, review_levels: levelsView(state, !r.d) }, p.id);
   const core = c?.status === 'approved' ? await coreUpdateFor(p.id) : null;
   // كاتب ملاحظة كل فصل يُجلب بالتوازي مع المسار، لا بعده
-  const notesP = withNoteBy(state.sections, state.sections.map(sectionView).map((x: any) => ({ ...x, ...outsideOf(adminReq, x.key) })), a?.email || null);
+  const notesP = withNoteBy(state.sections, state.sections.map(sectionView).map((x: any) => ({ ...x, ...outsideOf(adminReq, x.key) })), a?.email || null)
+    .then((v) => withThreads(v, state.sections.map((x: any) => x.sub), { viewer: 'staff', me: a?.email || null }));
   const path = await pathFor(p, c, (state as any).charterSub || null, state.readiness, state.cfg);
   return {
     success: true, doc, pdf: await docTicket(`admin-${a?.id || 'owner'}`, doc),

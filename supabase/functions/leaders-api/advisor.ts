@@ -12,7 +12,7 @@ import { NOT_DECIDER_AR } from './labels.js';
 import { fallbackAdvisorId, fallbackExpert } from './fallback-advisor.ts';
 import { missingColumn } from './missing-column.ts';
 import { isCounted, listed } from './counting.ts';
-import { isGateModel, READ_CAP } from './model-review.js';
+import { chapterNoteOnly, isGateModel, READ_CAP } from './model-review.js';
 import { lateCutoff, mergeQueuePage, QUEUE_SLA, queueOrder, XP_QUEUE_FETCH, XP_QUEUE_MAX_OFFSET } from './queue-order.js';
 import { CHARTER_KEY } from './capstone.js';
 import { kindTotals } from './expert-counts.js';
@@ -435,7 +435,7 @@ async function cohortsOfPeople(pids: string[]): Promise<{ of: Map<string, string
 export async function reviewItem(e: any, b: Body) {
   const id = String(b?.id || '');
   if (!id) throw new Fail('حدّد التسليم');
-  const { data: s, error } = await withPrevious((cols) => db.from('model_submissions').select(`id, participant_id, status, reviewed_at, reviewed_by, feedback_ar, answers${cols}, learning_models(key, dimension, fields), participants(id, organization_id, is_demo)`).eq('id', id).maybeSingle());
+  const { data: s, error } = await withPrevious((cols) => db.from('model_submissions').select(`id, participant_id, status, reviewed_at, reviewed_by, feedback_ar, answers${cols}, learning_models(key, dimension, fields, capstone_sort), participants(id, organization_id, is_demo)`).eq('id', id).maybeSingle());
   if (error) throw new Fail(REVIEWS_BUSY, 503, 'busy');
   if (!s) throw new Fail('التسليم غير موجود', 404);
   if ((await teamOwnedIds([(s as any).participant_id])).has((s as any).id)) throw new Fail('أُسندت مراجعة هذه البطاقة إلى الفريق', 403);
@@ -448,8 +448,15 @@ export async function reviewItem(e: any, b: Body) {
   const card = (s as any).learning_models?.key === CHARTER_KEY;
   const fields = await fieldsAsAsked((s as any).participant_id, (s as any).learning_models, answers);
   const prev = card ? prevNoteOf(s, e, fields) : null;
+  // سلسلة ملاحظات الفصل (المرحلة 7): الملاحظات وردود المشارك، ليرى المستشار رد مشاركه ويعلّمها «تمت» (xp.chapter-note-state)
+  let thread: any = null;
+  if (chapterNoteOnly((s as any).learning_models)) {
+    const { threadsFor } = await import('./chapter-notes.ts');
+    const t = await threadsFor([{ id: (s as any).id, feedback_ar: (s as any).feedback_ar, reviewed_at: (s as any).reviewed_at }], { viewer: 'staff', me: e.email }).catch(() => null);
+    if (t) thread = { list: t.by.get(String((s as any).id)) || [], ready: t.ready };
+  }
   return { success: true, item: { id: (s as any).id, answers, fields,
-    ...(card ? { cohort_start: await cohortStartById((s as any).participant_id) } : {}), ...(prev ? { prev } : {}) } };
+    ...(card ? { cohort_start: await cohortStartById((s as any).participant_id) } : {}), ...(prev ? { prev } : {}), ...(thread ? { thread: thread.list, threads_ready: thread.ready } : {}) } };
 }
 
 // ملاحظة الإعادة السابقة لبطاقة أُعيد تسليمها: إعادة التسليم (modelSave) تكتب الإجابات والحالة وحدها، فتبقى ملاحظة الإعادة
@@ -521,6 +528,20 @@ async function teamOwnedIds(ids: string[]): Promise<Set<string>> {
   const { data, error } = await db.from('model_submissions').select('id').in('participant_id', ids).eq('status', 'submitted').eq('review_owner', 'team');
   if (error && !missingColumn(error)) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
   return new Set((data || []).map((r: any) => r.id));
+}
+
+// حراس قرار المستشار على تسليم (review): ليس مسندًا للفريق، والمشارك من مشاركيه
+async function advisorGuard(e: any, id: string) {
+  const { data: s } = await db.from('model_submissions').select('id, participant_id, model_id, participants(id, organization_id, is_demo)').eq('id', id).maybeSingle();
+  if (!s) throw new Fail('التسليم غير موجود', 404);
+  if ((await teamOwnedIds([(s as any).participant_id])).has((s as any).id)) throw new Fail('أُسندت مراجعة هذه البطاقة إلى الفريق', 403);
+  const adv = await advisorOf((s as any).participants);
+  if (adv?.id !== e.id) throw new Fail('هذا التسليم ليس من دفعتك', 403);
+}
+// «تمت» وإعادة فتح ملاحظة فصل (المرحلة 7) بحراس review نفسها
+export async function chapterNoteState(e: any, b: Body) {
+  const T = await import('./chapter-notes.ts');
+  return T.setState('expert', e.email, b, async (sid) => { await advisorGuard(e, sid); await T.chapterGuard(sid); });
 }
 
 export async function review(e: any, b: Body) {
