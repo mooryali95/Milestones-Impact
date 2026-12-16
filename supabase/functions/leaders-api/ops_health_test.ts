@@ -200,3 +200,17 @@ Deno.test('سلاك: كتابة ops_status تُسلَّم إلى waitUntil لا 
     Deno.env.delete('LEADERS_SLACK_CHANNEL');
   }
 });
+
+// ردود بلا مستلم: عدّ سطور تدقيق chapter_note.reply_unrouted في آخر 30 يومًا، وnull عند التعذّر لا صفر
+Deno.test('صحة المحكّمين: «ردود بلا مستلم» عدّ التدقيق في 30 يومًا، والتعذّر null', async () => {
+  for (const [res, want] of [[{ count: 4, error: null }, 4], [{ count: null, error: { message: 'down' } }, null]] as const) {
+    const { seen, restore } = install((t, ops) => (t === 'audit_log' && has(ops, 'eq', 'action', 'chapter_note.reply_unrouted') ? res as any : { data: [], count: 0, error: null }));
+    try {
+      const r: any = await opsHealth({ email: 's@x.sa', role: 'super_admin' });
+      assertEquals(r.coverage.unrouted_replies_30d, want);
+      const q = seen.find((x) => x.table === 'audit_log')!;
+      const since = Date.parse(String(q.ops.find((o) => o.k === 'gte')!.args[1]));
+      assert(Math.abs(Date.now() - 30 * 864e5 - since) < 60e3);
+    } finally { restore(); }
+  }
+});

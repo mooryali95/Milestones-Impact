@@ -122,7 +122,7 @@ export async function resolveAdvisors(ps: { id: string; organization_id?: string
 // تغطية المشرف الافتراضي الآن: من يصلهم عبر المستوى الثالث، وعددهم في كل دفعة، ومن لا يصل أحدًا (بلا محكّم ولا احتياطي).
 // المجهول (تعذّر قراءة المجموعات) يغيب عن الخريطة فلا يُحسب في أي منها
 export async function fallbackCoverage() {
-  const people = await all((f, t) => listed(db.from('participants').select('id, organization_id, is_demo')).order('id').range(f, t), 'تعذّر قراءة المشاركين الآن، حاول بعد قليل');
+  const people = await all((f, t) => listed(db.from('participants').select('id, organization_id, is_demo, is_test')).order('id').range(f, t), 'تعذّر قراءة المشاركين الآن، حاول بعد قليل');
   // المنصة كلها: الإلحاقات والمجموعات تُقرأ كاملة بصفحات (whole) بدل دفعات متتالية من 150 معرّفًا لكل المشاركين؛ النتيجة نفسها
   const map = people.length ? await resolveAdvisors(people, { whole: true }) : new Map();
   const covered: string[] = [], nobody: string[] = [];
@@ -133,12 +133,16 @@ export async function fallbackCoverage() {
   const nobodyByCohort = new Map<string, number>();
   // ودفعة كل منهم بمعرّفه ('' بلا دفعة): بها تُعدّ بطاقاتهم المسلّمة بلا مراجع لكل دفعة (system.ts، المرحلة ج2)
   const nobodyCohort = new Map<string, string>();
+  // من لا يصل أحدًا بلا حسابات الاختبار (قاعدة counted): به يُعدّ «ويمس N مشاركًا» في إنذار المشرف الافتراضي
+  const tests = new Set(people.filter((p: any) => p.is_test).map((p: any) => p.id));
+  let nobodyCounted = 0;
   for (const [pid, x] of map) {
+    if (!x.expert && !tests.has(pid)) nobodyCounted += 1;
     if (x.cohort_id) { seen.add(x.cohort_id); if (x.expert && x.expert.via !== 'fallback') judged.add(x.cohort_id); }
     if (x.expert?.via === 'fallback') { covered.push(pid); if (x.cohort_id) byCohort.set(x.cohort_id, (byCohort.get(x.cohort_id) || 0) + 1); }
     else if (!x.expert) { nobody.push(pid); nobodyCohort.set(pid, x.cohort_id || ''); nobodyByCohort.set(x.cohort_id || '', (nobodyByCohort.get(x.cohort_id || '') || 0) + 1); }
   }
-  return { covered, nobody, byCohort, nobodyByCohort, nobodyCohort, cohortsWithoutJudge: [...seen].filter((c) => !judged.has(c)) };
+  return { covered, nobody, nobodyCounted, byCohort, nobodyByCohort, nobodyCohort, cohortsWithoutJudge: [...seen].filter((c) => !judged.has(c)) };
 }
 
 // أسباب الإحالة لمشاركين بأعيانهم (م3): من مستوى advisorSource نفسه، فمن يحكّمه المشرف العام صراحة ليس محالًا إليه.

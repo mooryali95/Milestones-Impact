@@ -7,7 +7,7 @@
 //   كهرماني: ما يستحق المتابعة ولا يوقف الدخول (اقتراب السقف، رسائل تعذّرت، نصيب المصفوفة، طابور متأخر، سلاك متعثر، لا قناة تنبيه).
 //   أخضر: ما سواهما.
 import { ALERT_AT } from '../_shared/mail-budget.js';
-import { countAr as countWordAr } from './labels.js';
+import { countAr as countWordAr, FALLBACK_ALARM_AR } from './labels.js';
 
 export const OPS = {
   // رموز متتالية لم تصل (تعذّرت أو حُجبت) من آخرها: من هذا العدد فأكثر عطل لا عنوان خاطئ
@@ -146,13 +146,17 @@ export function opsVerdict(f, now = Date.now()) {
   const cov = f?.coverage;
   // كل عطل يحمل طريقه (actions): «اضبطه الآن» إلى الإعداد نفسه، ولمن بلا أحد روابط دفعاتهم بعدد من فيها، بلا أسماء أشخاص
   const fixFallback = { label: 'اضبطه الآن', href: FALLBACK_SETTING_HREF };
-  if (cov && cov.fallback && cov.fallback !== 'ok') add('red', 'fallback_advisor', FALLBACK_STATE_AR[cov.fallback] || 'المشرف الافتراضي غير صالح', 'اختر مشرفًا افتراضيًا معتمدًا من الإعدادات العامة («المشرف الافتراضي»)', null, null, null, [fixFallback]);
+  // السبب وعدد من يمسهم (من لا يصل أحدًا، غير العرض) ودفعاتهم: لا قائمة مشاركين تُصفّى بهم، فالطريق ملف الدفعة
+  const nobodyN = cov && Number(cov.affected ?? cov.nobody) > 0 ? Number(cov.affected ?? cov.nobody) : 0;
+  if (cov && cov.fallback && cov.fallback !== 'ok') add('red', 'fallback_advisor', `${FALLBACK_STATE_AR[cov.fallback] || 'المشرف الافتراضي غير صالح'}${nobodyN ? FALLBACK_ALARM_AR.affects(nobodyN) : ''}`, 'اختر مشرفًا افتراضيًا معتمدًا من الإعدادات العامة («المشرف الافتراضي»)', null, null, null, [fixFallback]);
   if (cov && Number(cov.nobody) > 0) add('red', 'uncovered', `${countWordAr(Number(cov.nobody), 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')} بلا أحد: لا محكّم لهم ولا مشرف افتراضي`, 'عيّن محكّمًا لدفعاتهم، أو اضبط المشرف الافتراضي من الإعدادات', null, null, null,
     [...uncoveredActions(cov.nobody_cohorts), ...(cov.fallback && cov.fallback !== 'ok' ? [] : [fixFallback])]);
   // بطاقات مبادرة مسلّمة وصاحبها بلا أحد (المرحلة ج2): المشارك ينتظر اعتمادًا لا يملكه أحد. روابطها دفعات هذه البطاقات
   // وحدها حيث يُعيَّن المستشار، وبتعيينه يصله بريدها مرة ويزول السطر. للإدارة وحدها، ولا يُقال للمشارك شيء منها
   if (cov && Number(cov.cards_no_reviewer) > 0) add('red', CARDS_NO_REVIEWER_KEY, `${countWordAr(Number(cov.cards_no_reviewer), 'بطاقة مبادرة واحدة مسلّمة', 'بطاقتا مبادرة مسلّمتان', 'بطاقات مبادرة مسلّمة', 'بطاقة مبادرة مسلّمة')} بلا مراجع: لا مستشار لأصحابها ولا مشرف افتراضي`, 'عيّن مستشارًا للدفعة من ملفها، فيصله بريد كل بطاقة تنتظره', null, null, null,
     [...uncoveredActions(cov.cards_no_reviewer_cohorts), ...(cov.fallback && cov.fallback !== 'ok' ? [] : [fixFallback])]);
+  // ردود مشاركين على ملاحظات الفصول لم تصل أحدًا في آخر 30 يومًا (chapter-notes.ts يسجلها حين لا مستشار): أصفر، وطريقه ضبط المشرف
+  if (cov && Number(cov.unrouted_replies_30d) > 0) add('amber', UNROUTED_REPLIES_KEY, FALLBACK_ALARM_AR.unrouted(Number(cov.unrouted_replies_30d)), FALLBACK_ALARM_AR.unroutedHint, null, null, null, [fixFallback]);
   // تغطية المشرف العام: فوق الحد، أو دفعة كاملة بلا محكّم. للإدارة وحدها، ولا يُقال للمشارك شيء منها
   if (cov && Number(cov.covered) > OPS.supervisorLoadMax) add('amber', 'supervisor_load', `المشرف العام يغطي ${countWordAr(Number(cov.covered), 'مشاركًا واحدًا', 'مشاركَين', 'مشاركين', 'مشاركًا')} بلا محكّم صريح (الحد ${OPS.supervisorLoadMax})`, 'عيّن محكّمًا لدفعاتهم أو مجموعاتهم من فريق الدفعة');
   const bare = cov?.cohorts_without_judge || [];
@@ -165,6 +169,9 @@ export function opsVerdict(f, now = Date.now()) {
 
 // مفتاح سطر «بطاقات مسلّمة بلا مراجع» في الحكم، ومرساة تنبيهه التشغيلي card_no_reviewer
 export const CARDS_NO_REVIEWER_KEY = 'cards_no_reviewer';
+// مفتاح «ردود بلا مستلم»، واسم سطر التدقيق الذي يعدّه opsHealth (system.ts) ويكتبه chapter-notes.ts
+export const UNROUTED_REPLIES_KEY = 'unrouted_replies';
+export const UNROUTED_REPLY_ACTION = 'chapter_note.reply_unrouted';
 // رابط إعداد المشرف الافتراضي في الإعدادات العامة (#/leaders/settings/<المجموعة>)
 export const FALLBACK_SETTING_HREF = '#/leaders/settings/fallback_advisor';
 /** روابط الدفعات التي فيها من لا يصل أحدًا: «دفعة كذا: 4» إلى ملف الدفعة حيث يُعيَّن مستشارها، ومن بلا دفعة سطر بلا رابط
