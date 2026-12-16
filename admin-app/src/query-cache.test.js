@@ -124,4 +124,15 @@ describe('إصلاحات المراجعة', () => {
     expect(capDetailCache.peek('7')).toBeUndefined(); expect(capListCache.peek('x')).toBeUndefined();
     expect(isCapWrite('admin.capstone-journey', { participant_id: 7, chapter: 'a' })).toBe(true);
   });
+  it('قرار رمز التحقق: القائمة تبقى ظاهرة معلَّمة قديمة، والمبادرة تُسقط؛ وأي خيار آخر يُسقط القائمة', async () => {
+    const { capAwareL, keepsListRow } = await import('./query-cache.js');
+    const L = capAwareL(async () => ok(1));
+    capListCache.set('x', ok(1)); capDetailCache.set('7', ok(1));
+    await L('admin.capstone-options', { participant_id: 7, qr: 'show', reason: '' });
+    expect(capListCache.peek('x')).toEqual(ok(1)); expect(capListCache.isFresh('x')).toBe(false);
+    expect(capDetailCache.peek('7')).toBeUndefined();
+    expect(keepsListRow('admin.capstone-options', { participant_id: 7, qr: 'show', lang: 'en' })).toBe(false);
+    await L('admin.capstone-options', { participant_id: 7, lang: 'en' });
+    expect(capListCache.peek('x')).toBeUndefined();
+  });
 });

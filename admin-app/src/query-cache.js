@@ -42,6 +42,12 @@ export function createQueryCache({ ttl = 60_000, max = 100, now = () => Date.now
       // الطلب الجاري لا يُحذف: يُعلَّم قديمًا فلا يُشارك ولا يُحفظ، ويُنهي نفسه
       for (const [k, f] of flying) if (m(k)) f.stale = true;
     },
+    // المرحلة د: يُبقي المحفوظ المطابق ظاهرًا لكنه قديم (فالقراءة التالية تعرضه ثم تُحدّثه من الخادم)، ولا يُحفظ رد طلب بدأ قبله
+    markStale(match) {
+      const m = matches(match);
+      for (const [k, e] of store) if (m(k)) { store.set(k, { data: e.data, at: -Infinity }); gens.set(k, (gens.get(k) || 0) + 1); }
+      for (const [k, f] of flying) if (m(k)) { f.stale = true; gens.set(k, (gens.get(k) || 0) + 1); }
+    },
     clear() { store.clear(); flying.clear(); gens.clear(); epoch++; },
   };
 }
@@ -65,9 +71,13 @@ const CAP_READS = new Set(['admin.capstone', 'admin.capstones', 'admin.capstones
 export const isCapWrite = (action, body) => typeof action === 'string' && action.startsWith('admin.capstone') && !CAP_READS.has(action) && !(body && body.dry === true)
   // مسار المبادرة يُقرأ بالمعرّف وحده، ويكتب إن حمل غيره
   && !(action === 'admin.capstone-journey' && Object.keys(body || {}).every((k) => k === 'participant_id'));
+const QR_KEYS = new Set(['participant_id', 'qr', 'reason']);
+export const keepsListRow = (action, body) => action === 'admin.capstone-options' && !!body && 'qr' in body && Object.keys(body).every((k) => QR_KEYS.has(k));
 export const capAwareL = (L) => (action, body, ...rest) => {
   const p = L(action, body, ...rest);
   if (!isCapWrite(action, body)) return p;
-  const done = () => capWritten(body?.participant_id ?? null);
+  const id = body?.participant_id ?? null;
+  // قرار رمز التحقق لا يغيّر صف القائمة: تبقى محفوظة معلَّمة قديمة (تظهر فورًا عند العودة ثم تُحدَّث)، والمبادرة تُسقط كالعادة
+  const done = () => { if (keepsListRow(action, body)) { capListCache.markStale(''); if (id) capDetailCache.invalidate((k) => k === String(id)); } else capWritten(id); };
   return Promise.resolve(p).then((r) => { done(); return r; }, (e) => { done(); throw e; });
 };

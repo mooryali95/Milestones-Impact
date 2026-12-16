@@ -34,6 +34,7 @@ import { DocsBundleButton } from '../DocsBundle.jsx';
 import DecisionPanel from './DecisionPanel.jsx';
 import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
 import { capAwareL, capDetailCache, capListCache, capWritten } from '../query-cache.js';
+import { mergeQr, mergeSlice, partialAction, patchSection } from '../cap-patch.js';
 // كل كتابة على المبادرات من أي مكوّن تُسقط ذاكرتي القائمة والمبادرة (query-cache.js)
 const L = capAwareL(rawL);
 import InitiativeStepper from '../InitiativeStepper.jsx';
@@ -72,7 +73,8 @@ import DecisionForm, { DECISION_UI_ADMIN } from '../../../shared/ui/DecisionForm
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
-export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, participantId, onReadFull, openReq = null, scores = null }) {
+// onPartial (المرحلة د): { get, apply } لنسخة المبادرة، فيُدمج رد الإجراء في الفصل وحده بلا إعادة جلب الصفحة؛ بدونه onSaved كما كان
+export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, participantId, onReadFull, openReq = null, scores = null, onPartial = null }) {
   const { toast, confirm } = useUI();
   const phone = usePhoneUi();
   const [edit, setEdit] = useState(null);
@@ -92,12 +94,21 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
   const rowOf = (x) => { const state = chapterState(x); const warn = chapterChecks(checks, x, sections, CHECK_CHAPTERS); return { state, optional: x.optional, check: chapterCheck(warn, state) }; };
   // المرحلة 5: القراءة والملاحظة فعلان منفصلان. mark_read يكتب وقت القراءة وحده فلا يمسح ملاحظة قائمة، وnote_only يكتب الملاحظة
   // وحدها فلا يمسح تقدير الفصل (admin.ts reviewSubmissionBy). استبدال ملاحظة قائمة أو حذفها بتأكيد يسمي كاتبها
+  // المرحلة د: مع onPartial يُطلب من الخادم شريحة الفصل (slice) فيُدمج وحده، و«قرأته» يظهر فورًا (متفائل) ويُسترجع إن فشل.
+  // أي رد بلا شريحة صالحة يعود إلى onSaved (إعادة الجلب الكاملة)
+  const write = async (action, body, optimistic = null) => {
+    if (!onPartial) { const r = await L(action, body); if (r.success) onSaved(); return r; }
+    const o = await partialAction({ ...onPartial, optimistic, request: () => L(action, { ...body, slice: true }),
+      reconcile: (cur, r) => mergeSlice(cur, r.slice), fallback: () => onSaved() });
+    return o.r;
+  };
   const review = async (x, body, done) => {
     setBusy(true);
-    const r = await L('admin.review-submission', { id: x.sub_id, status: 'reviewed', ...body });
+    const r = await write('admin.review-submission', { id: x.sub_id, status: 'reviewed', ...body },
+      body.mark_read ? (cur) => patchSection(cur, x.sub_id, { reviewed_at: new Date().toISOString() }) : null).catch((e) => ({ success: false, message: e?.message }));
     setBusy(false);
     if (!r.success) { toast(r.message); return false; }
-    toast(done); setEdit(null); onSaved();
+    toast(done); setEdit(null);
     return true;
   };
   const markRead = (x) => review(x, { mark_read: true }, CHAPTER_READ_AR.marked);
@@ -120,10 +131,9 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
   };
   const threadState = async (root, state) => {
     setBusy(true);
-    const r = await L('admin.chapter-note-state', { note_id: root.id, state });
+    const r = await write('admin.chapter-note-state', { note_id: root.id, state }).catch((e) => ({ success: false, message: e?.message }));
     setBusy(false);
     if (!r.success) { toast(r.message); return false; }
-    onSaved();
     return true;
   };
   const follow = { canWrite, busy, edit, text, setText, setEdit, markRead, saveNote, deleteNote, replyNote, threadState };
@@ -756,7 +766,7 @@ export function QrDecision({ id, q, canWrite, onSaved }) {
     setBusy(false);
     if (!r.success) return toast(r.message);
     toast(DOC_QR_AR.saved);
-    onSaved();
+    onSaved(r);
   };
   const off = !canWrite || !q.available || busy;
   return (
@@ -1122,13 +1132,33 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   const setD = useCallback((r) => { capWritten(id); if (r?.success) capDetailCache.set(String(id), r); setDRaw(withId(r, id)); }, [id]);
   const [blocked, setBlocked] = useState(null);   // ما ينقص لإصدار الوثيقة المؤسسية: قائمة لا تنبيه طويل
   // load بعد حفظ أو تعذّر: من الخادم دائمًا بعد إسقاط المحفوظ
-  const load = useCallback(() => { capWritten(id); return fetchCap(id, { force: true }).then((r) => setDRaw(withId(r, id))); }, [id]);
+  // رقم كل دمج جزئي: رد جلب بدأ قبل دمج لاحق قديم، فلا يكتب فوق الحالة المدموجة أو المتفائلة
+  const applySeq = useRef(0);
+  const load = useCallback(() => { capWritten(id); const s = applySeq.current; return fetchCap(id, { force: true }).then((r) => { if (s === applySeq.current) setDRaw(withId(r, id)); }); }, [id]);
+  // المرحلة د: دمج الجزء المتأثر وحده في النسخة المعروضة والمحفوظة، بلا إعادة جلب ولا إعادة تركيب (فلا يضيع التركيز ولا التمرير).
+  // القائمة تبقى محفوظة معلَّمة قديمة: تظهر فورًا عند العودة ثم تُحدَّث من الخادم
+  const dRef = useRef(d);
+  dRef.current = d;
+  const partial = useMemo(() => ({
+    get: () => dRef.current,
+    apply: (next) => {
+      const v = withId(next, id);
+      applySeq.current += 1;
+      dRef.current = v;
+      capDetailCache.invalidate((k) => k === String(id));
+      if (v?.success) capDetailCache.set(String(id), v);
+      capListCache.markStale('');
+      setDRaw(v);
+    },
+  }), [id]);
+  const patchOr = useCallback((merge) => (r) => { const next = merge(dRef.current, r); if (next) partial.apply(next); else load(); }, [partial, load]);
   // عند كل فتح: المحفوظ ظاهر، ويُجدَّد من الخادم في الخلفية ما لم يكن عمره أقل من ثانيتين (جُلب للتو).
   // البذرة الفاشلة (رد خطأ لم يُحفظ) تُعاد محاولتها هنا. seed مقصود خارج الاعتماديات: تُقرأ عند تغير المبادرة وحدها
   useEffect(() => {
     if (capDetailCache.age(String(id)) < 2000) return undefined;
     let on = true;
-    fetchCap(id, { force: true }).then((r) => { if (on && (r?.success || !capDetailCache.peek(String(id)))) setDRaw(withId(r, id)); }, () => null);
+    const s = applySeq.current;
+    fetchCap(id, { force: true }).then((r) => { if (on && s === applySeq.current && (r?.success || !capDetailCache.peek(String(id)))) setDRaw(withId(r, id)); }, () => null);
     return () => { on = false; };
   }, [id]);
   // المبادرتان المجاورتان في الطابور تُجلبان مسبقًا بعد ظهور الحالية، فالسابق والتالي فوريان
@@ -1258,7 +1288,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
         <section className="la-card">
           <h3>الفصول <DocLevelMeter level={d.doc?.review_levels?.level} /></h3>
           <p className="la-muted small">{METRIC_TIP_AR.level}</p>
-          <ExpertSpine doc={d.doc} sections={d.sections} checks={d.checks} canWrite={canWrite} onSaved={load} participantId={id} onReadFull={openWorking} openReq={openReq} scores={d.review?.scores || d.doc?.review?.scores || null} />
+          <ExpertSpine doc={d.doc} sections={d.sections} checks={d.checks} canWrite={canWrite} onSaved={load} onPartial={partial} participantId={id} onReadFull={openWorking} openReq={openReq} scores={d.review?.scores || d.doc?.review?.scores || null} />
           <h3>فحوص الاتساق</h3>
           <ul className="cps-checks">{d.checks.map((x) => <li key={x.key} className={x.ok ? 'ok' : 'no'}>{x.title}{x.detail && <small>{x.detail}</small>}</li>)}</ul>
         </section>
@@ -1300,7 +1330,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
 
       {d.pass && <PassPanel d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
       {d.second && <SecondOpinionPanel key={id} d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />}
-      {c.status === 'approved' && d.qr_state && <QrDecision id={id} q={d.qr_state} canWrite={canWrite} onSaved={load} />}
+      {c.status === 'approved' && d.qr_state && <QrDecision id={id} q={d.qr_state} canWrite={canWrite} onSaved={patchOr(mergeQr)} />}
       {c.status === 'approved' && <TrackingPanel t={d.doc.tracking} />}
       {c.status === 'approved' && <CoreUpdate d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
       <CardReopenAdmin pid={id} canWrite={canWrite} />

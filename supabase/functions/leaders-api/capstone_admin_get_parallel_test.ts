@@ -108,3 +108,56 @@ Deno.test('adminGet: الرحلات المتزامنة أكثر والزمن أ�
     assert(ms < 50 * 10, `critical path too long: ${ms.toFixed(0)}ms`);
   }
 });
+
+// المرحلة د: شريحة الفصل بعد قراءته أو ملاحظته مطابقة لما في adminGet نفسه (مصدر واحد)، فدمجها في الواجهة لا يختلف عن إعادة الجلب
+Deno.test('adminChapterSlice: الفصل وحالة القرار والفحوص والجاهزية مطابقة لـadminGet', async () => {
+  for (const kind of Object.keys(CAPS)) {
+    for (const sub of [SS, SD]) {
+      const f = world(kind);
+      try {
+        const g = norm(await quiet(() => X.adminGet({ participant_id: P }, ADMIN)));
+        const sl = norm(await quiet(() => X.adminChapterSlice(sub, ADMIN)));
+        assert(sl, `${kind}/${sub}`);
+        assertEquals(sl.participant_id, P);
+        assertEquals(sl.section, g.sections.find((x: any) => x.sub_id === sub), `${kind}/${sub} section`);
+        assertEquals(sl.decision_state, g.decision_state, `${kind} decision_state`);
+        assertEquals(sl.checks, g.checks, `${kind} checks`);
+        assertEquals(sl.readiness, g.readiness, `${kind} readiness`);
+      } finally { f.restore(); }
+    }
+  }
+});
+
+Deno.test('adminChapterSlice: تسليم ليس في الوثيقة أو مجهول يعيد null فتعود الواجهة للجلب الكامل', async () => {
+  const f = world('submitted');
+  try {
+    assertEquals(await quiet(() => X.adminChapterSlice(U(999999), ADMIN)), null);
+  } finally { f.restore(); }
+});
+
+Deno.test('adminOptions: qr_state إضافي بصيغة adminGet نفسها، والحقول السابقة باقية', async () => {
+  const f = world('approved');
+  try {
+    // معتمدة ذات بصمة مجمدة: وحدها لها قرار رمز (optionsRow)
+    await db.from('capstones').update({ snapshot: { meta: { status: 'approved' }, issued: { sections: [], fingerprint: 'ABCD-0123-4567-89EF' } }, doc_options: {} }).eq('participant_id', P);
+    const r: any = await quiet(() => X.adminOptions(ADMIN, { participant_id: P, qr: 'withhold', reason: 'سبب القرار' }));
+    assert(r.success && 'doc_options' in r && 'choice' in r && 'effective' in r);
+    const g: any = await quiet(() => X.adminGet({ participant_id: P }, ADMIN));
+    assertEquals(norm(r.qr_state), norm(g.qr_state));
+    assertEquals(r.qr_state.choice, 'withhold');
+  } finally { f.restore(); }
+});
+
+Deno.test('withChapterSlice: الرد كما هو لمن لا يطلب الشريحة أو عند الفشل، ومع الطلب يُضاف slice وحده', async () => {
+  const A = await import('./admin.ts');
+  const f = world('submitted');
+  try {
+    const base = { success: true };
+    assertEquals(await A.withChapterSlice(base, {}, SS, ADMIN.email), base);
+    assertEquals(await A.withChapterSlice({ success: false }, { slice: true }, SS, ADMIN.email), { success: false });
+    assertEquals(await quiet(() => A.withChapterSlice(base, { slice: true }, U(999999), ADMIN.email)), base);
+    const r: any = await quiet(() => A.withChapterSlice(base, { slice: true }, SS, ADMIN.email));
+    assertEquals(Object.keys(r).sort(), ['slice', 'success']);
+    assertEquals(r.slice.section.sub_id, SS);
+  } finally { f.restore(); }
+});

@@ -1080,7 +1080,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   // ما تغيّر في فصل منذ قراءة الخبير (المرحلة 5 من صفحة المبادرة): قراءة لكل مدير كصفحة المبادرة نفسها
   'admin.capstone-chapter-since': (_a, b) => X.adminChapterSince(b),
   // سلسلة ملاحظات الفصل (المرحلة 7): «تمت» وإعادة الفتح بإذن الكتابة؛ رسالة الفريق نفسها تمر بـadmin.review-submission (note_only)
-  'admin.chapter-note-state': (a, b) => A.writer(a, async (w, x) => (await import('./chapter-notes.ts')).setState('admin', w.email, x, (await import('./chapter-notes.ts')).chapterGuard), b),
+  'admin.chapter-note-state': (a, b) => A.writer(a, async (w, x) => { const N = await import('./chapter-notes.ts'); const r: any = await N.setState('admin', w.email, x, N.chapterGuard); return A.withChapterSlice(r, x, String(r?.submission_id || ''), w.email); }, b),
   'admin.capstone-baseline-assess': (a, b) => A.writer(a, X.adminBaselineAssess, b),
   'admin.capstone-baseline-reset': (a, b) => A.writer(a, X.adminBaselineReset, b),
   // اختبار توافق الرأي الآلي قبل تفعيله (المرحلة الثالثة): القراءة لكل مدير، والتشغيل والإيقاف للمدير العام (كلفة نموذج)

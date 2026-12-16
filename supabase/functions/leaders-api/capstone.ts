@@ -1434,7 +1434,9 @@ export async function adminOptions(a: Admin, b: Body) {
   await audit('admin', a.email, 'admin.capstone-options', 'capstones', p.id,
     { choice: adminChoice(before), owner: (before as any)?.owner?.qr ?? null, effective: effectiveQr(before).qr },
     { choice, owner: (next as any)?.owner?.qr ?? null, effective: effectiveQr(next).qr, reason: (next as any)?.admin?.reason ?? null });
-  return { success: true, doc_options: next, choice: adminChoice(next), effective: effectiveQr(next) };
+  // qr_state بصيغة adminGet نفسها (إضافة لا تغيّر ما قبلها): تدمجه الواجهة في الصفحة بلا إعادة جلبها (المرحلة د)
+  return { success: true, doc_options: next, choice: adminChoice(next), effective: effectiveQr(next),
+    qr_state: { ...qrStateFor({ ...row, doc_options: next }), choice: adminChoice(next), admin: (next as any)?.admin || null } };
 }
 
 async function earlierOf(fp: string) {
@@ -2027,6 +2029,30 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     // الرأي الثاني عند الاستثناء (المرحلة الرابعة): المحفزات والإسناد والمقارنة والقرار النهائي، للإدارة وحدها
     second,
   };
+}
+
+// شريحة فصل واحد بعد قراءته أو ملاحظة عليه أو حالة سلسلته (تصور صفحة المبادرة، المرحلة د): الفصل بصيغة adminGet نفسها
+// (sectionView وwithNoteBy وwithThreads)، وحالة القرار والفحوص والجاهزية لأن القراءة تبدأ المراجعة. تعيد الواجهة رسم الجزء وحده.
+// null إن لم يكن التسليم فصلًا في وثيقة صاحبه، فتعود الواجهة لإعادة الجلب الكاملة
+export async function adminChapterSlice(subId: string, a: { email?: string | null } | null = null) {
+  const { data: sub } = await db.from('model_submissions').select('participant_id').eq('id', String(subId)).maybeSingle();
+  if (!(sub as any)?.participant_id) return null;
+  const p = await participantRow((sub as any).participant_id);
+  const state = await build(p);
+  const c = state.capstone;
+  const one = state.sections.filter((s: any) => s.sub?.id && String(s.sub.id) === String(subId));
+  if (!one.length) return null;
+  const me = a?.email || null;
+  const [adminReq, core] = await Promise.all([
+    c?.status === 'returned' ? openChangeRequestOf(p.id) : Promise.resolve(null),
+    c?.status === 'approved' ? coreUpdateFor(p.id) : Promise.resolve(null),
+  ]);
+  const [views, decision] = await Promise.all([
+    withNoteBy(one, one.map(sectionView).map((x: any) => ({ ...x, ...outsideOf(adminReq, x.key) })), me)
+      .then((v) => withThreads(v, one.map((x: any) => x.sub), { viewer: 'staff', me })),
+    decisionStateFor(c, (state as any).charterSub || null, p.id, core),
+  ]);
+  return { participant_id: p.id, section: views[0], decision_state: decision, checks: state.checks, readiness: capstoneState(c, state.readiness).readiness ?? 0 };
 }
 
 // كاتب ملاحظة الفصل (المرحلة 5 من صفحة المبادرة): من سجل submission.review لا من reviewed_by، لأن «علّمه مقروءًا» يحرك وقت القراءة
