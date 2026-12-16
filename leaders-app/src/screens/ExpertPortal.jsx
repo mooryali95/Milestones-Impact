@@ -15,6 +15,7 @@ import { lazyRetry } from '../../../shared/ui/lazy-retry.js';
 import SusCard from '../SusCard.jsx';
 import AccountSwitch from '../AccountSwitch.jsx';
 import { xpCall, xpSession } from '../api.js';
+import { StaffThread } from '../ChapterThread.jsx';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { askSignOut } from '../SignOutDialog.jsx';
 import { HeaderActions, HeaderIdentity } from '../TopBar.jsx';
@@ -393,7 +394,8 @@ function ItemAnswers({ x, fields = undefined, cache }) {
   if (!r) return <div aria-busy="true" data-testid="xp-item-loading"><span className="sr-only">{XP_QUEUE_AR.loading}</span><Skel h={12} /><Skel h={12} w="75%" style={{ marginTop: 6 }} /></div>;
   // رد بلا بند (أو مشوّه) خطأ قابل لإعادة المحاولة، لا انهيار للقسم كله
   if (!r.success || !r.item) return <p className="small alert warn" role="alert">{r.message || XP_QUEUE_AR.itemFailed} <button type="button" className="link small" onClick={() => setN((k) => k + 1)}>{XP_QUEUE_AR.retry}</button></p>;
-  return <><PrevNote p={r.item.prev} /><Answers fields={r.item.fields} answers={r.item.answers} cohortStart={r.item.cohort_start || null} /></>;
+  // سلسلة ملاحظات الفصل (المرحلة 7): يرى المستشار رد مشاركه ويعلّمها «تمت»؛ تغيير الحالة يعيد جلب البند
+  return <><PrevNote p={r.item.prev} /><StaffThread thread={r.item.thread} ready={!!r.item.threads_ready} onChanged={() => { cache?.current?.delete(x.id); setN((k) => k + 1); }} /><Answers fields={r.item.fields} answers={r.item.answers} cohortStart={r.item.cohort_start || null} /></>;
 }
 
 

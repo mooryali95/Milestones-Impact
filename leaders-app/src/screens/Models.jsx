@@ -34,6 +34,7 @@ import { errorItems, isDestructive, saveStateOf, UNDO_MS } from '../form-ux.js';
 import { CARD_NAME_MAX, cardProblems, cardWeekDatesAr, isSendRequired, sameAnswers, sponsorHint } from '../../../supabase/functions/leaders-api/card-checks.js';
 import { CARD_CHECKS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import EcoTopic from '../EcoTopic.jsx';
+import ChapterThread from '../ChapterThread.jsx';
 
 // «بوابتان، والباقي ملاحظات» (قرار المالك 2026-11-23): التسليم يُحتسب فورًا، والبطاقة وحدها تنتظر الاعتماد.
 // النص من مصدره (labels.js modelStatusAr) بمن يراجع: المستشار، وبلاه فريق البرنامج
@@ -684,7 +685,10 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
       )}
       {/* إحالة الفصل إلى الكتاب أو المثال المحلول، في رأس الفصل (Capstone.jsx chapterBookNode، المرحلة 1ب) */}
       {chapter?.book && <div className="ch-book-row" data-chapter-book>{chapter.book}</div>}
-      {noteOpen && (
+      {/* سلسلة ملاحظات الفصل (المرحلة 7): من حمولة الوثيقة (chapter.thread)، ترد عليها هنا. بلا سلسلة: الملاحظة الواحدة كما كانت */}
+      {/* قبل الترحيل (threadsReady=false) السلسلة هي الملاحظة الواحدة نفسها، فتخضع لشرط noteOpen القائم: تختفي بعد تعديل الفصل */}
+      {chapter?.thread?.length > 0 && (chapter.threadsReady || noteOpen) && <ChapterThread thread={chapter.thread} ready={!!chapter.threadsReady} locked={capLocked} title={m.title_ar} onSent={() => chapter.onThread?.()} />}
+      {noteOpen && !(chapter?.thread?.length > 0) && (
         <div className="card ch-note" role="note" data-expert-note>
           <b>{DOC_TERMS_AR.advisorNote}</b>
           <p>{s.feedback_ar}</p>

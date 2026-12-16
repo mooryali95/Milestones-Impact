@@ -310,6 +310,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     return { where: whereOf(d.sections, id), nextId: next?.id || null, nextTitle: next?.title || '', unitLast: !!unit && unit.items.length > 1 && unit.items[unit.items.length - 1].id === id, onNext: (x) => go(x),
       // حقول أضافها مسار جديد في هذا الفصل («جديد في مستواك»)
       newFields: d.sections.find((x) => x.id === id)?.new_fields || [],
+      // سلسلة ملاحظات الفصل (المرحلة 7): الفريق بصفته وحدها، والرد يعيد تحميل الوثيقة
+      thread: d.sections.find((x) => x.id === id)?.thread || [], threadsReady: d.sections.find((x) => x.id === id)?.threads_ready === true, onThread: () => load(),
       // معيار الوثيقة داخل الفصل (المرحلة 2): أبعاد إطار الفصل بمرساة أعلى مستوى، مما يرسله الخادم في الفصل (sectionView.criteria)
       criteria: d.sections.find((x) => x.id === id)?.criteria || [], topLevel: d.rubric_levels?.[RUBRIC_MAX - 1] || '',
       // الفصل الختامي المؤجل للتأسيسي: مقفل حتى آخر أسبوعين من برنامجه، أو حتى اعتماد الوثيقة بلا نهاية معروفة (closingState في capstone.js)

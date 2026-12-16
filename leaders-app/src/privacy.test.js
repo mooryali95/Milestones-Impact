@@ -6,7 +6,7 @@ import { cleanReason, ERASE_REPLY_DAYS, eraseDue, eraseView, EXPORT_SKIPPED, EXP
 
 const read = (p) => readFileSync(join(__dirname, '../..', p), 'utf8');
 // والترحيلات التي لم تدخل خط الأساس بعد (لم تُطبَّق على الإنتاج) تُقرأ معه، فجدولها الجديد محروس من يومه
-const PENDING = ['20261215100000_leaders_participant_due_extensions'];
+const PENDING = ['20261215100000_leaders_participant_due_extensions', '20261216100000_leaders_chapter_threads'];
 const schema = [read('supabase/schema/baseline.sql'), ...PENDING.map((n) => read(`supabase/migrations/${n}.sql`))].join('\n');
 const tables = [...schema.matchAll(/create table (?:if not exists )?leaders\.(\w+) \(([\s\S]*?)\n\);/g)]
   .map(([, name, body]) => ({ name, cols: body.split('\n').map((l) => l.trim().split(/\s+/)[0]).filter(Boolean) }));

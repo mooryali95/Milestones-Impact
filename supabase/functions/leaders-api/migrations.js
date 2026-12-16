@@ -289,6 +289,7 @@ export const MIGRATIONS = [
   '20261212170000_leaders_card_reopen_requests',
   '20261214090000_leaders_card_previous_answers',
   '20261215100000_leaders_participant_due_extensions',
+  '20261216100000_leaders_chapter_threads',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -483,4 +484,5 @@ export const MIGRATION_GATES = {
   '20261212170000_leaders_card_reopen_requests': ["tolerant", "الطلب يُقرأ ويُكتب بكتابة متسامحة (card-reopen.ts)، فالبطاقة ومراجعتها تمضيان قبله كما كانتا"],
   '20261214090000_leaders_card_previous_answers': ["tolerant", "الحفظ يكتب النسخة السابقة ويعيد الحفظ بدونها إن غاب العمود، والقراءة تعود إلى ما كان (ملاحظة الإعادة وحدها)"],
   '20261215100000_leaders_participant_due_extensions': ["tolerant", "غياب الجدول يُقرأ «لا تمديد» فالحساب كما كان، وكتابة تمديد المرحلة ترد برسالة بلا أثر (due-extensions.js)"],
+  '20261216100000_leaders_chapter_threads': ["tolerant", "غياب الجدول يُقرأ «ملاحظة الفصل الواحدة» من feedback_ar كما كانت (chapter-threads.js fallbackThread)، ورد المشارك وحالة «تمت» يُخفيان"],
 };
