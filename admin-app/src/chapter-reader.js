@@ -66,6 +66,9 @@ export const CHIPS_LEGEND_AR = Object.freeze([
   ...Object.values(CHAPTER_STANDING_AR).map((t) => [t, 'موقعه من مستوى المشارك في إطاره']),
 ]);
 
+/** معنى كل شارة بنصها، لتلميح الشارة نفسها بدل سطر شرح ظاهر */
+export const CHIP_MEANS = new Map(CHIPS_LEGEND_AR);
+
 /** مفاتيح القارئ هي مفاتيح الطابور نفسها (navKey: ← أو J للتالي، → أو K للسابق، لا في حقل كتابة ولا بمفتاح تعديل).
  * القارئ المفتوح يحمل data-qbusy فيسكت طابور المبادرات (useQueueKeys) ما دام مفتوحًا، فلا يغادر المدير المبادرة وهو يقرأ */
 export { navKey as readerKey } from './review-queue.js';

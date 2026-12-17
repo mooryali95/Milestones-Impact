@@ -23,7 +23,7 @@ function server() {
   const calls = [];
   const secs = world();
   const doc = { meta: { initiative: 'رقمنة خدمات المستفيدين', participant: { name: 'سارة الأحمد' }, org: { name: 'جهة التجربة' }, scope_title: 'مشروع', track: { title: 'مسار التنفيذ المؤثر' }, status: 'submitted' }, sections: docSections };
-  const capstone = () => ({ success: true, doc, capstone: { status: 'draft', revisions: 0 }, readiness: 60, sections: secs, checks: [], leader: null, max_revisions: 1, rubric: [] });
+  const capstone = () => ({ success: true, doc, capstone: { status: 'draft', revisions: 0 }, readiness: 60, sections: secs, checks: extraChecks, leader: null, max_revisions: 1, rubric: [] });
   const route = async (r) => {
     const b = JSON.parse(r.request().postData() || '{}');
     calls.push(b);
@@ -49,6 +49,7 @@ async function open(page, srv, role = 'admin') {
   await page.evaluate(() => { location.hash = '#/leaders/capstones/p1'; });
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
 }
+let extraChecks = [];
 const row = (page, k) => page.locator(`.cps-secs li[data-chapter="${k}"]`);
 
 for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 900 } }, { name: 'الهاتف 390', size: { width: 390, height: 844 } }]) {
@@ -164,4 +165,21 @@ test('«عرض فقط»: يقرأ ويتنقل بلا زر كتابة', async ({
   await expect(page.getByTestId('mark-read')).toHaveCount(0);
   await expect(page.getByTestId('note-edit')).toHaveCount(0);
   await expect(row(page, 'problem').getByTestId('chapter-note')).toContainText('وضّح من يتأثر بالمشكلة');
+});
+
+test('الفحص المخفق رابط يفتح فصله في القارئ، ودليل الشارات مطوي ابتداءً', async ({ page }) => {
+  extraChecks = [{ key: 'wbs-owner', ok: false, title: 'مالك لكل مهمة', detail: 'مهمة بلا مالك' }, { key: 'sponsor', ok: true, title: 'راعٍ مسمّى' }];
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, server());
+    await expect(page.getByTestId('how-to-read')).not.toHaveAttribute('open', '');
+    await expect(page.getByTestId('chips-legend')).toBeHidden();
+    await page.getByTestId('how-to-read').locator('summary').click();
+    await expect(page.getByTestId('chips-legend')).toBeVisible();
+    await expect(page.getByTestId('check-jump')).toHaveCount(1);
+    if (process.env.GAP_SHOTS) await page.screenshot({ path: `${process.env.GAP_SHOTS}/gl-admin-board-1440.png`, fullPage: true });
+    await page.getByTestId('check-jump').click();
+    await expect(row(page, 'wbs')).toHaveClass(/xsp-on/);
+    await expect(page.locator('#xsp-reader')).toBeVisible();
+  } finally { extraChecks = []; }
 });

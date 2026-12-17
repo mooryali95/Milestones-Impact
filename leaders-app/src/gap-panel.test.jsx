@@ -140,3 +140,42 @@ describe('تقرير الفجوات للإدارة', () => {
     expect(r.rows.find((x) => x.key === 'lead').status).toBe('draft_hidden');
   });
 });
+
+describe('روابط الفحوص والإفصاح (طلب المالك: أضغط على الفجوة فأنتقل إليها، وصفحة أقل كلامًا)', () => {
+  const CD = { meta: { status: 'submitted' }, checks: [{ key: 'wbs-owner', ok: false, title: 'مالك لكل مهمة', detail: 'مهمة بلا مالك' }],
+    sections: [{ key: 'wbs', title: 'تجزئة العمل', dimension: 'milestone', gap: { complete: true, missing: [] } }] };
+  it('checkTarget: أول فصل ظاهر من فصول الفحص، ولا شيء لفصل مخفي', async () => {
+    const { checkTarget } = await import('../../shared/ui/doc-scroll.js');
+    expect(checkTarget('raci-cover', [{ key: 'wbs' }])).toEqual({ section: 'wbs' });
+    expect(checkTarget('raci-a', [{ key: 'governance', draft_hidden: true }])).toBe(null);
+    expect(checkTarget('nope', [])).toBe(null);
+    expect(checkTarget('sponsor')).toEqual({ section: 'initiative-charter' });
+  });
+  it('الفحص المخفق دليل يقفز إلى فصله', async () => {
+    const onJump = vi.fn();
+    await mount(<GapPanel frameworks={FW} signals={gapSignals(CD)} role="decider" onJump={onJump} titles={{ wbs: 'تجزئة العمل' }} />);
+    const b = host.querySelector('[data-testid="gap-jump"][data-check="wbs-owner"]');
+    expect(b?.textContent).toBe('مهمة بلا مالك');
+    await act(async () => { b.click(); });
+    expect(onJump).toHaveBeenCalledWith({ section: 'wbs', field: null });
+  });
+  it('المستويات مطوية ابتداءً، والتقييم الجاري يظهر «تقييمك الحالي» ولا يرى غيره درجة', async () => {
+    const fw = [{ dimension: 'impact', criteria: [{ key: 'case', title: 'وضوح المسوّغ', anchors: ['أ', 'ب', 'ج', 'د'] }] }];
+    await mount(<GapPanel frameworks={fw} signals={gapSignals(DOC)} role="second" own={{ case: 3 }} />);
+    const d = host.querySelector('[data-testid="criteria-levels"]');
+    expect(d.open).toBe(false);
+    expect(host.querySelector('[data-testid="criteria-feeds"]').textContent).toContain(GAP_PANEL_AR.ownNow(3, 4));
+    expect(host.querySelector('[data-testid="criterion-status"]').getAttribute('title')).toContain('الأساس');
+  });
+});
+
+describe('blindContext: الرأي الثاني واللجنة', () => {
+  it('البنية وحدها: لا درجات ولا رأي آلي، والدور مستقل', async () => {
+    const { blindContext } = await import('./screens/CapstoneReview.jsx');
+    const x = blindContext({ ...DOC, review_levels: { frameworks: FW, chapters: [] } }, 'second');
+    expect(x.role).toBe('second');
+    expect(x.scores).toBe(null);
+    expect(x.signals.ai).toBe(null);
+    expect(x.frameworks).toHaveLength(3);
+  });
+});

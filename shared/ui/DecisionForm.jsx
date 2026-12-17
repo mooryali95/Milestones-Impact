@@ -110,13 +110,15 @@ export default function DecisionForm({
   role, pid, rubric = [], priority = null, ai = null, round = null, changeRequest = null, submit, confirm, onDone, onStale = null, onFailed = null,
   hasNext = false, disabled = false, ui = DECISION_UI_APP, initial = null, top = null, onClose = null, globalKeys = false, onNextDoc = null,
   inlineErrors = true, endorse = false, acceptAsk = null, acceptLabel = null, acceptExtra = null, acceptBody = null, acceptBlocked = null, weightNote = null,
-  selfScores = null, undoMs = 0, keys = true, templates = false,
+  selfScores = null, undoMs = 0, keys = true, templates = false, onScores = null,
 }) {
   const key = draftKey(role, pid);
   const saved = useMemo(() => unpackDraft(store()?.getItem(key) ?? null, rubric), [key, rubric.map((r) => r.key).join(',')]);
   const seed = saved || {};
   const [decision, setDecision] = useState(seed.decision || null);
   const [scores, setScores] = useState(() => seed.scores || { ...(initial?.scores || {}) });
+  // التقييم الجاري قبل الحفظ للوحة الفجوات بجواره (تقييمك الحالي)، لا يُحفظ ولا يُرسل بهذا
+  useEffect(() => { onScores?.(scores); }, [scores]);
   const [notes, setNotes] = useState(() => seed.notes || { ...(initial?.notes || {}) });
   const [note, setNote] = useState(() => seed.note ?? (initial?.note || ''));
   const [why, setWhy] = useState(seed.why || '');

@@ -10,9 +10,11 @@ import { DIM_AR, GAP_PANEL_AR, RUBRIC_ONE_AR } from '../../supabase/functions/le
 
 /** frameworks: review_levels.frameworks. chapters: review_levels.chapters (عناوين فصول الإطار). signals: gapSignals. role: دور الناظر.
  * onJump: القفزة إلى الدليل في الوثيقة (بلا وثيقة بجوارها تبقى الفجوات نصًا). titles: عناوين الفصول بمفاتيحها */
-export default function GapPanel({ frameworks, chapters = [], signals, role = 'viewer', onJump = null, titles = {}, gapsFirst = false, scores = null, assessed = null, pending = RUBRIC_ONE_AR.notAssessed, testid = 'gap-panel' }) {
+export default function GapPanel({ frameworks, chapters = [], signals, role = 'viewer', onJump = null, titles = {}, gapsFirst = false, scores = null, assessed = null, pending = RUBRIC_ONE_AR.notAssessed, testid = 'gap-panel', own = null }) {
   const [only, setOnly] = useState(gapsFirst);
-  const v = useMemo(() => gapView(frameworks, signals, role), [frameworks, signals, role]);
+  // تقييم الناظر الجاري (قبل الحفظ) يدخل الحالة أساسًا «تقييمك»، ولا يرى غيره شيئًا منه
+  const sig = useMemo(() => (own && Object.keys(own).length ? { ...signals, own } : signals), [signals, own]);
+  const v = useMemo(() => gapView(frameworks, sig, role), [frameworks, sig, role]);
   if (!v.groups.length) return null;
   const shown = v.groups.map((g) => ({ ...g, criteria: only ? g.criteria.filter((c) => g.rows.find((r) => r.key === c.key)?.status === 'gap') : g.criteria })).filter((g) => g.criteria.length);
   return (
@@ -27,7 +29,7 @@ export default function GapPanel({ frameworks, chapters = [], signals, role = 'v
         const names = (chapters || []).filter((c) => c.dimension === g.dimension).map((c) => c.title).filter(Boolean);
         const dim = DIM_AR[g.dimension] || RUBRIC_ONE_AR.general;
         const status = Object.fromEntries(g.rows.map((r) => [r.key, r]));
-        return <ChapterCriteria key={g.dimension} criteria={g.criteria} scores={scores} assessed={assessed} testid="chapter-criteria" pending={pending} status={status} onJump={onJump} titles={titles}
+        return <ChapterCriteria key={g.dimension} criteria={g.criteria} scores={scores} assessed={assessed} testid="chapter-criteria" pending={pending} status={status} onJump={onJump} titles={titles} own={own}
           title={`${RUBRIC_ONE_AR.readerBox}: ${dim}${names.length ? ` (${names.join('، ')})` : ''}`} />;
       })}
     </div>

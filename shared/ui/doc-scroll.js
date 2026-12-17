@@ -3,7 +3,19 @@
 // ════════════════════════════════════════════════════════════════
 // اللوحة لا تعرف مكان الإطار (عمود، تبويب، وضع الفحص): ترسل postMessage إلى الصفحة نفسها، والإطار يبحث في وثيقته عن
 // الحقل (data-sec وdata-field من الرسم في src/lib/brand/capstone.js) أو بداية الفصل (ch-<فصل>) ويقفز إليه.
+import { CHECK_CHAPTERS } from '../../supabase/functions/leaders-api/stuck.js';
+
 export const DOC_SCROLL = 'mi-doc-scroll';
+
+/** موضع فحص اتساق في الوثيقة: أول فصل من فصوله (CHECK_CHAPTERS) موجود في الوثيقة وغير مخفي، وإلا null
+ * @param {string} key @param {any[]} [sections] */
+export function checkTarget(key, sections = null) {
+  const list = CHECK_CHAPTERS[/** @type {keyof typeof CHECK_CHAPTERS} */ (key)] || [];
+  if (!Array.isArray(sections)) return list[0] ? { section: list[0] } : null;
+  const ok = new Set(sections.filter((s) => s && !s.draft_hidden).map((s) => s.key));
+  const sec = list.find((k) => ok.has(k));
+  return sec ? { section: sec } : null;
+}
 
 /** يرسل طلب القفزة: { section, field? } */
 export function postDocScroll(target, win = globalThis.window) {

@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DIM, L as rawL, date, dateOnly } from '../leaders.js';
 import { CHAPTER_STANDING_AR, CHARTER_KEY, docScaleAr, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
-import { CARD_FILTER_AR, CARD_STATE_AR, CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, TERMS, decidedByAr, DOC_QR_AR, DOC_TERMS_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN, SUBMISSION_STATUS_STAFF_AR, PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { CARD_FILTER_AR, GAP_PANEL_AR, CARD_STATE_AR, CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, TERMS, decidedByAr, DOC_QR_AR, DOC_TERMS_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN, SUBMISSION_STATUS_STAFF_AR, PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
 import { CAP_FLAGS, CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR, GROUP_KEYS, NO_REVIEWER_PRESET, OVER_SLA_AR, READY_AR, viewCounts, viewQuery, WAITED_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import StageBoard, { CapFlags } from './StageBoard.jsx';
@@ -54,6 +54,7 @@ import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js';
 import { HEALTH_CHIP, TrackingPanel } from './Outcomes.jsx';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
+import { checkTarget } from '../../../shared/ui/doc-scroll.js';
 import { changedSinceRead, chapterChecks, chapterState, hasOpenNote, STATE_AR } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { DECISION_WAITING_AR, isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
 import { canResetBaseline, chapterBoardRow, chapterCheck, chapterSummaryAr, FINAL_VIEW_AR, finalCompact, frameCriteria, journeyEmptyAr, nextStepAr } from '../../../supabase/functions/leaders-api/detail-view.js';
@@ -67,7 +68,7 @@ import { SECOND_AR, SECOND_NOTE_MIN } from '../../../supabase/functions/leaders-
 import TableWrap from '../TableWrap.jsx';
 import { mergeProgressCols, mergedSortKey, progressPct } from '../cap-progress.js';
 import Moment from '../Moment.jsx';
-import { chapterPhase, CHIPS_LEGEND_AR, neighbours, nextUnread, noteWho, phaseCountAr, readCountAr, readerEscape, readerKey, spineUnits } from '../chapter-reader.js';
+import { chapterPhase, CHIP_MEANS, CHIPS_LEGEND_AR, neighbours, nextUnread, noteWho, phaseCountAr, readCountAr, readerEscape, readerKey, spineUnits } from '../chapter-reader.js';
 import { agoAr } from '../../../supabase/functions/leaders-api/ops-health.js';
 import DecisionForm, { DECISION_UI_ADMIN } from '../../../shared/ui/DecisionForm.jsx';
 import { chapterFromQuery, pushChapter, useWsMode } from '../cap-workspace.js';
@@ -100,11 +101,15 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
     return () => removeEventListener('popstate', on);
   }, [sync]);
   // المرحلة 6: خطوة «الفصول» في مسار المبادرة تفتح القارئ نفسه على فصل بعينه (openReq: { key, n } يتجدد مع كل طلب)، فلا قارئ ثانٍ
+  // روابط اللوحة (ما ينقص والفحص) تمر بالطلب نفسه، فمسار واحد لكل قفزة إلى القارئ
+  const [boardReq, setBoardReq] = useState(null);
+  const openAt = (k) => setBoardReq({ key: k, n: Date.now() });
   useEffect(() => {
-    if (!openReq?.key) return;
-    setReading(openReq.key);
+    const req = [openReq, boardReq].filter((r) => r?.key).sort((a, b) => b.n - a.n)[0];
+    if (!req) return;
+    setReading(req.key);
     requestAnimationFrame(() => { const el = document.getElementById('xsp-reader'); el?.scrollIntoView?.({ block: 'start' }); el?.querySelector('#xsp-reader-h')?.focus({ preventScroll: true }); });
-  }, [openReq]);
+  }, [openReq, boardReq]);
   const units = useMemo(() => spineUnits(sections), [sections]);
   const order = useMemo(() => units.flatMap((u) => u.items), [units]);
   const fresh = (sections || []).filter(changedSinceRead).length;
@@ -170,8 +175,13 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
     <div className="xsp" data-expert-spine>
       {inZone && reader && createPortal(reader, ws.host)}
       <p className="xsp-sum" data-testid="chapters-summary"><b>{chapterSummaryAr((sections || []).filter((x) => !isClosingSection(x)).map(rowOf))}</b></p>
-      <p className="la-muted">{fresh ? `${fresh} من الفصول تغيّرت منذ قراءتك الأخيرة.` : 'لا جديد منذ قراءتك الأخيرة.'} ملاحظتك على الفصل لا تقفله، ويرى المشارك «{DOC_TERMS_AR.readByAdvisor}» حين تقرؤه.</p>
-      <p className="la-muted small xsp-legend" data-testid="chips-legend">{CHIPS_LEGEND_AR.map(([chip, means], i) => <span key={chip}>{i ? ' · ' : ''}<b>{chip}</b>: {means}</span>)}</p>
+      <p className="la-muted" data-testid="chapters-fresh">{fresh ? `${fresh} من الفصول تغيّرت منذ قراءتك الأخيرة.` : 'لا جديد منذ قراءتك الأخيرة.'}</p>
+      {/* دليل الشارات والإرشاد خلف إفصاح واحد مطوي (طلب المالك: الصفحة مليئة بالكلام)، ومعنى كل شارة في تلميحها أيضًا */}
+      <details className="xsp-how" data-testid="how-to-read">
+        <summary className="small">{GAP_PANEL_AR.howToRead}</summary>
+        <p className="la-muted small xsp-legend" data-testid="chips-legend">{CHIPS_LEGEND_AR.map(([chip, means], i) => <span key={chip}>{i ? ' · ' : ''}<b>{chip}</b>: {means}</span>)}</p>
+        <p className="la-muted small">ملاحظتك على الفصل لا تقفله، ويرى المشارك «{DOC_TERMS_AR.readByAdvisor}» حين تقرؤه.</p>
+      </details>
       <div className="la-row xsp-tools">
         <span className="la-chip" aria-live="polite" data-testid="read-counter">{readCountAr(sections)}</span>
         <span className="la-chip" data-testid="phase-counter">{phaseCountAr(sections)}</span>
@@ -193,12 +203,13 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
             return (
               <li key={x.id} className={`${st === 'done' ? 'ok' : ''}${reading === x.key ? ' xsp-on' : ''}`} data-chapter={x.key} data-state={st} data-standing={x.standing || undefined}>
                 <details className="xsp-row" open={(edit === x.id && reading !== x.key) || changedSinceRead(x) || hasOpenNote(x) || undefined}>
-                <summary><span>{x.n ? `${x.n}. ` : ''}{x.title}<ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn"> جديد</span>}{chapterPhase(x) === 'draft' && <span className="la-chip xsp-draft-chip" data-testid="chapter-draft"> {CHAPTER_READ_AR.draftChip}</span>}{check && <span className="la-chip bad" title={check.title} data-testid="chapter-check"> {check.label}</span>}</span>
-                {' '}<span className={`la-chip xsp-state${b.chip.tone ? ` ${b.chip.tone}` : ''}`} data-testid="chapter-state-chip" data-state-chip={b.chip.key}><span aria-hidden="true">{b.chip.icon}</span> {b.chip.text}</span></summary>
+                <summary><span>{x.n ? `${x.n}. ` : ''}{x.title}<ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn" title={CHIP_MEANS.get('جديد')}> جديد</span>}{chapterPhase(x) === 'draft' && <span className="la-chip xsp-draft-chip" data-testid="chapter-draft"> {CHAPTER_READ_AR.draftChip}</span>}{check && <span className="la-chip bad" title={check.title} data-testid="chapter-check"> {check.label}</span>}</span>
+                {' '}<span className={`la-chip xsp-state${b.chip.tone ? ` ${b.chip.tone}` : ''}`} data-testid="chapter-state-chip" data-state-chip={b.chip.key} title={CHIP_MEANS.get(b.chip.text) || undefined}><span aria-hidden="true">{b.chip.icon}</span> {b.chip.text}</span></summary>
                 {reading !== x.key && <ChapterFollow x={x} f={follow} />}
                 </details>
-                {b.missingCount > 0 && <small className="xsp-miss" data-testid="chapter-missing">{b.missing.length ? CHAPTER_BOARD_AR.missingOf(b.missing.join('، ')) : CHAPTER_READ_AR.missing(b.missingCount)}</small>}
-                {b.checks.length > 0 && <small className="xsp-checks" data-testid="chapter-checks-text">{CHAPTER_BOARD_AR.checkLine}: {b.checks.join('، ')}</small>}
+                {/* ما ينقص والفحوص روابط تفتح الفصل نفسه في القارئ (طلب المالك: أضغط على الفجوة فأنتقل إليها) */}
+                {b.missingCount > 0 && <small className="xsp-miss" data-testid="chapter-missing"><button type="button" className="la-link gap-jump" data-testid="chapter-gap-jump" onClick={() => openAt(x.key)} aria-label={GAP_PANEL_AR.jump(x.title, null)}>{b.missing.length ? CHAPTER_BOARD_AR.missingOf(b.missing.join('، ')) : CHAPTER_READ_AR.missing(b.missingCount)}</button></small>}
+                {b.checks.length > 0 && <small className="xsp-checks" data-testid="chapter-checks-text"><button type="button" className="la-link gap-jump" data-testid="chapter-check-jump" onClick={() => openAt(x.key)} aria-label={GAP_PANEL_AR.jumpCheck(x.title)}>{CHAPTER_BOARD_AR.checkLine}: {b.checks.join('، ')}</button></small>}
                 <button type="button" className="la-link xsp-read" data-testid="chapter-read" aria-expanded={reading === x.key} aria-controls={reading === x.key ? 'xsp-reader' : undefined} onClick={() => setReading(reading === x.key ? null : x.key)}>{CHAPTER_READ_AR.read} <span className="sr-only">{x.title}</span></button>
               </li>
             );
@@ -1325,11 +1336,16 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
 
       <div className="la-grid2">
         <section className="la-card">
-          <h3>الفصول <DocLevelMeter level={d.doc?.review_levels?.level} /></h3>
-          <p className="la-muted small">{METRIC_TIP_AR.level}</p>
+          <h3 title={METRIC_TIP_AR.level}>الفصول <DocLevelMeter level={d.doc?.review_levels?.level} /></h3>
           <ExpertSpine doc={d.doc} sections={d.sections} checks={d.checks} canWrite={canWrite} onSaved={load} onPartial={partial} participantId={id} onReadFull={openWorking} openReq={openReq} scores={d.review?.scores || d.doc?.review?.scores || null} />
           <h3>فحوص الاتساق</h3>
-          <ul className="cps-checks">{d.checks.map((x) => <li key={x.key} className={x.ok ? 'ok' : 'no'}>{x.title}{x.detail && <small>{x.detail}</small>}</li>)}</ul>
+          {/* الفحص المخفق رابط إلى أول فصل يُصلح فيه (CHECK_CHAPTERS عبر checkTarget) يفتحه في القارئ */}
+          <ul className="cps-checks" data-testid="consistency-checks">{d.checks.map((x) => {
+            const t = !x.ok ? checkTarget(x.key, d.sections) : null;
+            return <li key={x.key} className={x.ok ? 'ok' : 'no'}>{t
+              ? <button type="button" className="la-link gap-jump" data-testid="check-jump" data-section={t.section} onClick={() => setOpenReq({ key: t.section, n: Date.now() })}>{x.title}</button>
+              : x.title}{x.detail && <small>{x.detail}</small>}</li>;
+          })}</ul>
         </section>
         <section className="la-card">
           {/* D05: مصدر واحد هو التقييم الختامي (معادلة البرنامج نفسها)، لا نتيجة موازية */}
