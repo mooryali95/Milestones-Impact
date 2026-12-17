@@ -10,6 +10,7 @@
 
 import { crossesAlert, domainOf, mailDayStart, mailDecision, PRIORITY_KINDS } from './mail-budget.js';
 import { maskAlertDetail, maskText, slackAlert, slackCode, slackMail, slackUse } from './slack.ts';
+import { bodyRegion, cleanMessage, MAIL_BODY_CLOSE, MAIL_BODY_OPEN } from './message-brief.js';
 export { slackAlertDelivered } from './slack.ts';
 
 // ألوان البريد من ألوان الهوية (shared/js/brand.js) بالقيم نفسها؛ دوال الحافة لا تستورد من خارج
@@ -103,7 +104,7 @@ ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;m
 <tr><td ${RTL} bgcolor="${MAIL.paper}" style="background:${MAIL.paper};padding:36px 40px 10px;text-align:right">
   <div style="font-family:${LATIN};font-size:10px;letter-spacing:3.5px;color:${MAIL.gold};text-transform:uppercase;margin:0 0 12px;text-align:right" dir="ltr" align="right">${esc(eyebrow)}</div>
   <h1 ${RTL} style="font-family:${FONT};font-weight:700;font-size:23px;line-height:1.6;margin:0 0 18px;color:${MAIL.graphite};text-align:right">${titleHtml}</h1>
-  <div ${RTL} style="font-size:15px;line-height:1.9;color:${MAIL.text};text-align:right">${body}</div>
+  <div ${RTL} style="font-size:15px;line-height:1.9;color:${MAIL.text};text-align:right">${MAIL_BODY_OPEN}${body}${MAIL_BODY_CLOSE}</div>
 </td></tr>
 <tr><td bgcolor="${MAIL.paper}" style="background:${MAIL.paper};padding:6px 40px 32px">
   <table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${MAIL.line}"><tr>
@@ -165,6 +166,18 @@ export function excerptOf(text: string, max = 600) {
   const cut = t.slice(0, max - 1);
   const at = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('\n'));
   return `${(at > max * 0.6 ? cut.slice(0, at) : cut).replace(/[\s،,.:؛-]+$/u, '')}…`;
+}
+
+// مقتطف مركز الرسائل من HTML البريد: منطقة المضمون وحدها (بلا ترويسة ولا توقيع ولا تذييل)، بقواعد cleanMessage نفسها
+// التي تنظف بها الواجهة المخزن قبلها. الرابط الرئيسي يعود منفصلًا (href)، ولا يُخزن رابط خام في المقتطف
+// الفعل الرئيسي يُلحق سطرًا أخيرًا «التسمية: الرابط» بعد القص فلا يُبتر، فيعرضه cleanMessage في كل مركز زرًا
+// كما يعرض الصفوف المخزنة قبله، بلا عمود جديد. lead سطر يسبق المضمون (مثل «أعاد التسليم»)
+export function messageBrief(html: string, title = '', lead = ''): { excerpt: string; href: string | null } {
+  const { body, action } = cleanMessage(plainText(bodyRegion(html)), { title });
+  const href = action?.href || null;
+  const text = excerptOf(lead ? `${lead}\n${body}` : body);
+  const act = href ? `${(action?.label || '').replace(/[:：]+/g, ' ').trim()}: ${href}` : '';
+  return { excerpt: [text, act].filter(Boolean).join('\n'), href };
 }
 
 // attachments: ملفات مرفقة بمحتواها base64 (مثل دعوة التقويم .ics)
