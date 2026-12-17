@@ -149,7 +149,8 @@ export function opsVerdict(f, now = Date.now()) {
   // السبب وعدد من يمسهم (من لا يصل أحدًا، غير العرض) ودفعاتهم: لا قائمة مشاركين تُصفّى بهم، فالطريق ملف الدفعة
   const nobodyN = cov && Number(cov.affected ?? cov.nobody) > 0 ? Number(cov.affected ?? cov.nobody) : 0;
   if (cov && cov.fallback && cov.fallback !== 'ok') add('red', 'fallback_advisor', `${FALLBACK_STATE_AR[cov.fallback] || 'المشرف الافتراضي غير صالح'}${nobodyN ? FALLBACK_ALARM_AR.affects(nobodyN) : ''}`, 'اختر مشرفًا افتراضيًا معتمدًا من الإعدادات العامة («المشرف الافتراضي»)', null, null, null, [fixFallback]);
-  if (cov && Number(cov.nobody) > 0) add('red', 'uncovered', `${countWordAr(Number(cov.nobody), 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')} بلا أحد: لا محكّم لهم ولا مشرف افتراضي`, 'عيّن محكّمًا لدفعاتهم، أو اضبط المشرف الافتراضي من الإعدادات', null, null, null,
+  // العدد نفسه الذي في إنذار المشرف الافتراضي (affected، بلا حسابات الاختبار)، والخادم الأقدم بلا affected يعدّ nobody
+  if (nobodyN > 0) add('red', 'uncovered', `${countWordAr(nobodyN, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')} بلا أحد: لا محكّم لهم ولا مشرف افتراضي`, 'عيّن محكّمًا لدفعاتهم، أو اضبط المشرف الافتراضي من الإعدادات', null, null, null,
     [...uncoveredActions(cov.nobody_cohorts), ...(cov.fallback && cov.fallback !== 'ok' ? [] : [fixFallback])]);
   // بطاقات مبادرة مسلّمة وصاحبها بلا أحد (المرحلة ج2): المشارك ينتظر اعتمادًا لا يملكه أحد. روابطها دفعات هذه البطاقات
   // وحدها حيث يُعيَّن المستشار، وبتعيينه يصله بريدها مرة ويزول السطر. للإدارة وحدها، ولا يُقال للمشارك شيء منها

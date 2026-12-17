@@ -14,6 +14,7 @@ import { DUE_EXTEND_KINDS, dueExtendBlock, JC_REASON_MIN } from './journey-contr
 import { itemDue, PANEL_DEFAULTS } from './panel.js';
 import { DUE_EXT_TABLE, effectiveDue, missingTable } from './due-extensions.js';
 import { JOURNEY_DUE_EXT_AR as DX } from './labels.js';
+import { localDay } from './org-sponsor.js';
 
 type Body = Record<string, any>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -41,8 +42,11 @@ export const stageSource = {
 async function stageDues(pid: string) {
   const { p, j } = await stageSource.journey(pid);
   if (!p) return { p: null, def: null, list: [] as any[] };
+  const today = localDay() as string;
   const list = ((j?.journey || []) as any[])
-    .filter((s: any) => s.window?.to && s.status !== 'done' && s.lane !== 'track' && s.lane !== 'service')
+    // الجارية وحدها: مفتوحة الآن (active/available) وبدأت نافذتها، فلا يُمدّ موعد مرحلة لم تبدأ بعد (stageExtend يقرأ القائمة نفسها)
+    .filter((s: any) => s.window?.to && (s.status === 'active' || s.status === 'available') && (!s.window.from || String(s.window.from).slice(0, 10) <= today)
+      && s.lane !== 'track' && s.lane !== 'service')
     .map((s: any) => ({ key: s.key, title: s.title_ar || s.key, base: String(s.window.to).slice(0, 10), due_ext: s.due_ext || null, due_date: effectiveDue(s.window.to, s.due_ext) }));
   return { p, def: j?.def || null, list };
 }

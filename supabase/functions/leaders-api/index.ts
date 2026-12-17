@@ -1208,6 +1208,7 @@ async function handle(req: Request): Promise<Response> {
   let action = '';
   // معرّف بناء الواجهة من الترويسة (المرحلة 4، البند 4): يُسجَّل مع الرفض والخطأ الداخلي وفي التنبيه، فيُعرف أي بناء أصابه
   const build = cleanBuild(req.headers.get('x-client-build')) || null;
+  let writing = false;
   try {
     const b: Body = await req.json().catch(() => ({}));
     action = String(b.action || '');
@@ -1222,7 +1223,8 @@ async function handle(req: Request): Promise<Response> {
     // ذاكرة صندوق الخبير (file.ts): كل فعل غير قراءة يفرغها، فلا يبقى رقم قديم بعد كتابة من أي دور
     if (!isQueueRead(action)) FL.invalidateQueue();
     // ذاكرة مجموعة المبادرات (list-cache.ts): كل فعل غير قراءة يفرغها، فلا تُعرض قائمة قديمة بعد كتابة على هذه النسخة
-    if (!isReadAction('leaders-api', action) && !LIST_READS.has(action)) invalidateListCache();
+    // وبعد انتهاء الكتابة أيضًا (finally أدناه): قراءة وصلت أثناءها حُسبت من القاعدة قبلها، فلا تبقى محفوظة
+    if (!isReadAction('leaders-api', action) && !LIST_READS.has(action)) { writing = true; invalidateListCache(); }
     if (open[action]) return reply(req, await open[action](b, ctx));
     if (participant[action]) {
       const { participant: p, sessionId } = await P.participantFromToken(b.token);
@@ -1280,5 +1282,7 @@ async function handle(req: Request): Promise<Response> {
     console.error(`leaders-api [${ref}] ${action} build=${build || '-'}:`, e);
     await alertOps('internal', { ref, action, message: String((e as Error)?.message || e).slice(0, 300), ...(build && { build }) });
     return reply(req, { success: false, message: `خطأ داخلي، حاول بعد قليل (المرجع ${ref})`, code: 'internal', ref }, 500);
+  } finally {
+    if (writing) invalidateListCache();
   }
 }

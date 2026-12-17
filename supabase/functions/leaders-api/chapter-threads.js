@@ -13,7 +13,11 @@ export const CHAPTER_STAFF_MAX = 4000;
 export const REPLY_BURST = 5;
 export const REPLY_WINDOW_MS = 10 * 60 * 1000;
 export const REPLY_CAP = 50;
-export const CHAPTER_NOTE_COLS = 'id, submission_id, parent_id, author_kind, author_ref, author_as, body, status, created_at, resolved_at';
+export const CHAPTER_NOTE_COLS = 'id, submission_id, parent_id, author_kind, author_ref, author_as, body, status, created_at, resolved_at, resolved_by';
+// علامة الحذف بلا ترحيل: withdrawStaff يكتب resolved_by بهذه البادئة، فيُعرف الجذر المحذوف من «تمت» العادية.
+// «أعد فتحها» (setState) تُفرغ resolved_by فتزول العلامة
+export const WITHDRAWN_PREFIX = 'withdrawn:';
+export const isWithdrawn = (/** @type {any} */ r) => String(r?.resolved_by || '').startsWith(WITHDRAWN_PREFIX);
 
 /** الجدول غير موجود بعد (الترحيل لم يُطبَّق) */
 export const threadsMissing = (e) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|schema cache/i.test(String(e.message || '')));
@@ -48,7 +52,7 @@ export function threadsView(rows, opts = {}) {
   const out = new Map();
   for (const r of list) {
     if (r.parent_id) continue;
-    const t = { id: r.id, status: r.status === 'resolved' ? 'resolved' : 'open', at: r.created_at || null, resolved_at: r.resolved_at || null, by: authorView(r, opts), body: r.body, replies: [], awaiting: false, last_kind: r.author_kind };
+    const t = { id: r.id, status: r.status === 'resolved' ? 'resolved' : 'open', at: r.created_at || null, resolved_at: r.resolved_at || null, by: authorView(r, opts), body: r.body, replies: [], awaiting: false, last_kind: r.author_kind, ...(r.status === 'resolved' && isWithdrawn(r) ? { withdrawn: true } : {}) };
     roots.set(r.id, t);
     const k = String(r.submission_id);
     if (!out.has(k)) out.set(k, []);
@@ -86,7 +90,9 @@ export function reconcile(thread, rows, sub, as = null) {
 }
 
 /** حذف الملاحظة (feedback_ar فارغ): ما لا رد للمشارك عليه لا يُعرض، وما رد عليه يبقى (حذفه يُغلقها «تمت» في الخادم) */
-export const visibleThread = (thread, sub) => (String(sub?.feedback_ar || '').trim() ? thread : (thread || []).filter((t) => t.replies?.some((r) => r.by?.kind === 'participant')));
+// والمحذوف صراحة (withdrawn) لا يعود بملاحظة جديدة على الفصل نفسه: يُخفى ما لا رد للمشارك عليه أيًا كان feedback_ar
+const replied = (/** @type {any} */ t) => t.replies?.some((/** @type {any} */ r) => r.by?.kind === 'participant');
+export const visibleThread = (thread, sub) => (thread || []).filter((t) => (String(sub?.feedback_ar || '').trim() ? !t.withdrawn : false) || replied(t));
 
 /** حد ردود المشارك على ملاحظة: mine صفوفه تحت الجذر (created_at). سبب الرفض أو null */
 export function replyRate(mine, now = Date.now()) {
@@ -115,4 +121,26 @@ export function lastOpenStaff(rows) {
 
 export function openRootOf(rows) {
   return [...(rows || [])].filter((r) => !r.parent_id && r.status === 'open').sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))[0] || null;
+}
+
+/**
+ * بعد كتابة رسالة الفريق (بلا قفل ولا قيد فريد، بلا ترحيل): حفظان متزامنان قد ينشئ كل منهما جذرًا مفتوحًا، أو يكرران النص نفسه.
+ * rows: صفوف التسليم بعد الكتابة، mine: الصف المكتوب. السابق (الأقدم بوقته ثم بمعرّفه) يبقى:
+ * { drop: true } نص مكرر في السلسلة نفسها فيُحذف صفنا، و{ reparent: id } جذر ثانٍ بنص آخر فيصير ردًا على الأقدم، وإلا null
+ */
+export const RACE_WINDOW_MS = 5000;
+
+export function collapseRace(rows, mine) {
+  const before = (/** @type {any} */ r) => r.id !== mine.id && (String(r.created_at || '') < String(mine.created_at || '') || (String(r.created_at || '') === String(mine.created_at || '') && String(r.id) < String(mine.id)));
+  const list = rows || [];
+  const rootOf = (/** @type {any} */ r) => r.parent_id || r.id;
+  const older = !mine.parent_id ? list.filter((r) => !r.parent_id && r.status === 'open' && before(r)).sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.id).localeCompare(String(b.id)))[0] : null;
+  const root = older ? older.id : rootOf(mine);
+  // السباق وحده: تكرار قديم مشروع (غير متجاور) لا يُطوى، فالمقارنة بما كُتب في نافذة قصيرة قبل رسالتي
+  const t = Date.parse(String(mine.created_at || ''));
+  const near = (/** @type {any} */ r) => { const x = Date.parse(String(r.created_at || '')); return Number.isFinite(t) && Number.isFinite(x) && t - x <= RACE_WINDOW_MS; };
+  const same = list.some((r) => r.author_kind === 'staff' && rootOf(r) === root && before(r) && near(r) && String(r.body || '').trim() === String(mine.body || '').trim());
+  if (same) return { drop: true };
+  if (older) return { reparent: older.id };
+  return null;
 }

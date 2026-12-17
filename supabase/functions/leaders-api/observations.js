@@ -75,7 +75,7 @@ export const AUDIT_AR = {
   'capstone.baseline-reset': 'أُعيد ضبط خط أساس مبادرته', 'capstone.baseline-assess': 'قُيّم خط أساس مبادرته',
   'capstone.second-request': 'طُلب رأي ثانٍ في وثيقته', 'capstone.second-opinion': 'قُدّم رأي ثانٍ في وثيقته', 'capstone.second-decide': 'فُصل في الرأي الثاني', 'capstone.second-cancel': 'أُلغي طلب الرأي الثاني',
   'card.approve-on-behalf': 'اعتُمدت بطاقة مبادرته نيابة عن المراجع', 'card.reassign': 'أُسندت بطاقة مبادرته إلى فريق البرنامج',
-  'due.extend': 'مُدّد موعد بند له', 'panel.judge-change': 'غُيّر محكّم مبادرته', 'expert-request.reassign': 'غُيّر خبيره', 'submission.review': 'رُوجع نموذج له',
+  'due.extend': 'مُدّد موعد بند له', 'due.clear': 'أُلغي تمديد مواعيد مراحله بنقله إلى دفعة أخرى', 'panel.judge-change': 'غُيّر محكّم مبادرته', 'expert-request.reassign': 'غُيّر خبيره', 'submission.review': 'رُوجع نموذج له',
   // طلب تعديل البطاقة المعتمدة (طلبات إعادة الفتح، المرحلة ب)
   'card.reopen-request': 'طلب تعديل بطاقة مبادرته المعتمدة',
   'card.reopen-cancel': 'سحب طلب تعديل بطاقته',
