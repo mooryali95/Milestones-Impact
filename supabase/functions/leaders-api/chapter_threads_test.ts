@@ -7,7 +7,7 @@ const { CONFIG } = await import('./core.ts');
 const A = await import('./admin.ts');
 const N = await import('./chapter-notes.ts');
 const V2 = await import('./advisor.ts');
-const { cleanBody, fallbackThread, lastOpenStaff, openRootOf, reconcile, replyBlock, replyRate, threadsView, authorView, visibleThread, REPLY_BURST, REPLY_CAP } = await import('./chapter-threads.js');
+const { cleanBody, collapseRace, fallbackThread, lastOpenStaff, openRootOf, reconcile, replyBlock, replyRate, threadsView, authorView, visibleThread, REPLY_BURST, REPLY_CAP } = await import('./chapter-threads.js');
 
 const ADMIN = { email: 'admin@x.sa', role: 'super_admin', method: 'passkey' } as any;
 const VIEWER = { email: 'v@x.sa', role: 'viewer', method: 'passkey' } as any;
@@ -167,6 +167,14 @@ Deno.test('النقي (مراجعة): سقف الفريق 4000، والتوفي�
   // حُذفت: لا يُعرض إلا ما رد عليه المشارك
   assertEquals(visibleThread(t, { feedback_ar: '' }).length, 1);
   assertEquals(visibleThread([{ ...t[0], replies: [] }], { feedback_ar: null }).length, 0);
+  // حُذفت ثم كُتبت ملاحظة جديدة على الفصل: المحذوفة بلا رد لا تعود، والجديدة تُعرض، وما رد عليه المشارك يبقى
+  const later = threadsView([
+    { id: 'x', submission_id: 's2', parent_id: null, author_kind: 'staff', author_ref: 'a@x', author_as: 'admin', body: 'محذوفة', status: 'resolved', resolved_by: 'withdrawn:a@x', created_at: '1' },
+    { id: 'y', submission_id: 's2', parent_id: null, author_kind: 'staff', author_ref: 'e@x', author_as: 'expert', body: 'جديدة', status: 'open', created_at: '5' },
+    { id: 'z', submission_id: 's2', parent_id: null, author_kind: 'staff', author_ref: 'a@x', author_as: 'admin', body: 'تمت عادية', status: 'resolved', resolved_by: 'a@x', created_at: '3' },
+  ], { viewer: 'participant' }).get('s2')!;
+  assertEquals(visibleThread(later, { feedback_ar: 'جديدة' }).map((x: any) => x.body), ['تمت عادية', 'جديدة']);
+  assertEquals(visibleThread([{ ...later[0], replies: [{ by: { kind: 'participant' } }] }], { feedback_ar: 'جديدة' }).length, 1);
   // الحد
   const now = Date.parse('2026-12-15T10:00:00Z');
   const recent = Array.from({ length: REPLY_BURST }, () => ({ created_at: '2026-12-15T09:58:00Z' }));
@@ -210,4 +218,32 @@ Deno.test('المراجعة: ملاحظة طويلة كاملة، والنص ن�
       assertEquals(t2.by.get('s1')!.at(-1).body, 'من محرر الكتاب');
     });
   } finally { f.restore(); }
+});
+
+Deno.test('حفظان متزامنان لرسالة الفريق: النص المكرر يُحذف، والجذر الثاني بنص آخر يصير ردًا على الأقدم، والسابق يبقى', () => {
+  const a = { id: 'a', parent_id: null, author_kind: 'staff', body: 'راجع الأهداف', status: 'open', created_at: '2026-12-17T10:00:00.000Z' };
+  // نقرتان: جذران بالنص نفسه
+  const b = { ...a, id: 'b', created_at: '2026-12-17T10:00:00.050Z' };
+  assertEquals(collapseRace([a, b], b), { drop: true });
+  assertEquals(collapseRace([a, b], a), null);
+  // مدير ومستشار معًا بنصين مختلفين: الثاني ردٌّ على الأول
+  const c = { ...b, id: 'c', body: 'وأضف مؤشرًا' };
+  assertEquals(collapseRace([a, c], c), { reparent: 'a' });
+  // رد مكرر على جذر قائم
+  const r1 = { id: 'r1', parent_id: 'a', author_kind: 'staff', body: 'تذكير', status: 'open', created_at: '2026-12-17T11:00:00Z' };
+  const r2 = { ...r1, id: 'r2' };
+  assertEquals(collapseRace([a, r1, r2], r2), { drop: true });
+  // وقت واحد: المعرّف الأصغر يبقى
+  assertEquals(collapseRace([a, r1, r2], r1), null);
+  // جذر جديد بعد «تمت» لا يُطوى في المغلق
+  assertEquals(collapseRace([{ ...a, status: 'resolved' }, b], b), null);
+  // تكرار مشروع غير متجاور بعد مدة: «أحسنت» ثم رد المشارك ثم رسالة أخرى ثم «أحسنت» مجددًا يُسلَّم
+  const g1 = { id: 'g1', parent_id: 'a', author_kind: 'staff', body: 'أحسنت', status: 'open', created_at: '2026-12-17T12:00:00Z' };
+  const pr = { id: 'pr', parent_id: 'a', author_kind: 'participant', body: 'شكرًا', status: 'open', created_at: '2026-12-17T12:05:00Z' };
+  const o = { id: 'o', parent_id: 'a', author_kind: 'staff', body: 'وأضف مؤشرًا', status: 'open', created_at: '2026-12-17T12:10:00Z' };
+  const g2 = { ...g1, id: 'g2', created_at: '2026-12-17T12:20:00.000Z' };
+  assertEquals(collapseRace([a, g1, pr, o, g2], g2), null);
+  // والنقرة المزدوجة الحقيقية لها نفسها تُطوى
+  const g3 = { ...g2, id: 'g3', created_at: '2026-12-17T12:20:00.300Z' };
+  assertEquals(collapseRace([a, g1, pr, o, g2, g3], g3), { drop: true });
 });

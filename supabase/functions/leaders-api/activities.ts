@@ -883,7 +883,7 @@ export async function workshopSave(a: any, b: Body) {
     let created: Body | null = null;
     if (guided) {
       if (!out.cohort_id) throw new Fail('الورشة في مرحلة بلا نشاط حضور تُضاف لدفعة بعينها', 400, 'guided_needs_cohort');
-      const g = await extraWorkshopReq(a, out.cohort_id, String(row.stage_key), { create: !preview });
+      const g = await extraWorkshopReq(a, out.cohort_id, String(row.stage_key), { create: !preview, rubricReason: b.rubric_reason });
       r = g.req;
       created = g.created || null;
       if (want === 'mandatory') effect = r ? await countingImpact(out.cohort_id, r.id, (rows) => [...rows, { id: 'new', requirement_id: r.id, cohort_id: out.cohort_id, active: true, title_ar: out.title_ar, starts_at: out.starts_at, ends_at: out.ends_at, mode: out.mode }])

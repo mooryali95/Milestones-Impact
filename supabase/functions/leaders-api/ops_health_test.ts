@@ -214,3 +214,14 @@ Deno.test('صحة المحكّمين: «ردود بلا مستلم» عدّ ال
     } finally { restore(); }
   }
 });
+
+Deno.test('صحة المحكّمين: إنذار المشرف الافتراضي وسطر «بلا أحد» برقم واحد بلا حسابات الاختبار', () => {
+  const v = opsVerdict({ coverage: { fallback: 'missing', nobody: 3, affected: 2, nobody_cohorts: [] } });
+  const fb = v.issues.find((i: any) => i.key === 'fallback_advisor');
+  const un = v.issues.find((i: any) => i.key === 'uncovered');
+  assert(fb && un);
+  assert(un.text.startsWith('مشاركان'), un.text);
+  assert(!un.text.includes('3') && !un.text.startsWith('3'));
+  // الخادم الأقدم بلا affected: العدد من nobody
+  assert(opsVerdict({ coverage: { fallback: 'ok', nobody: 3, nobody_cohorts: [] } }).issues.find((i: any) => i.key === 'uncovered').text.startsWith('3'));
+});

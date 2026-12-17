@@ -86,3 +86,22 @@ Deno.test('النقل بلا مجموعات: مستشار الدفعة القد�
     assertEquals((await myParticipantIds('cur')).includes(P), true);
   } finally { w.restore(); }
 });
+
+Deno.test('النقل إلى دفعة أخرى يُلغي تمديد مواعيد مراحل المنقول في برنامجها بسطر سجل، ولا يمس غيره ولا من لم ينتقل', async () => {
+  const w = world();
+  w.tables.participant_due_extensions = [
+    { participant_id: P, program_id: 'prog', stage_key: 'path', requirement_code: '', due_until: '2027-01-20' },
+    { participant_id: STAY, program_id: 'prog', stage_key: 'path', requirement_code: '', due_until: '2027-01-20' },
+  ];
+  try {
+    await cohortEnroll(admin, { cohort_id: NEW, participant_ids: [P], confirm_move: true });
+    assertEquals(w.tables.participant_due_extensions.map((r: any) => r.participant_id), [STAY]);
+    const log = w.tables.audit_log.find((x: any) => x.action === 'due.clear');
+    assertEquals([log?.entity_id, log?.before?.extensions?.[0]?.due_date, log?.after?.cohort_id], [P, '2027-01-20', NEW]);
+    // إعادة إلحاقه بالدفعة نفسها ليست نقلًا: لا إلغاء ولا سجل
+    w.tables.participant_due_extensions.push({ participant_id: P, program_id: 'prog', stage_key: 'path', requirement_code: '', due_until: '2027-02-01' });
+    await cohortEnroll(admin, { cohort_id: NEW, participant_ids: [P], confirm_move: true });
+    assertEquals(w.tables.participant_due_extensions.length, 2);
+    assertEquals(w.tables.audit_log.filter((x: any) => x.action === 'due.clear').length, 1);
+  } finally { w.restore(); }
+});

@@ -33,7 +33,7 @@ import UnifiedExport from '../UnifiedExport.jsx';
 import { DocsBundleButton } from '../DocsBundle.jsx';
 import DecisionPanel from './DecisionPanel.jsx';
 import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
-import { capAwareL, capDetailCache, capListCache, capWritten } from '../query-cache.js';
+import { capAwareL, capDetailCache, capListCache, capListStale, capWritten, takeListWritten } from '../query-cache.js';
 import { mergeQr, mergeSlice, partialAction, patchSection } from '../cap-patch.js';
 // كل كتابة على المبادرات من أي مكوّن تُسقط ذاكرتي القائمة والمبادرة (query-cache.js)
 const L = capAwareL(rawL);
@@ -1176,7 +1176,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
       dRef.current = v;
       capDetailCache.invalidate((k) => k === String(id));
       if (v?.success) capDetailCache.set(String(id), v);
-      capListCache.markStale('');
+      capListStale();
       setDRaw(v);
     },
   }), [id]);
@@ -1693,9 +1693,11 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   listRef.current = list;
   const load = useCallback(async ({ force = false } = {}) => {
     const id = ++reqId.current;
+    // كتابة منذ آخر قراءة (capWritten أو capListStale): المحفوظ يظهر، والجلب من الخادم بلا ذاكرته (fresh)
+    const fresh = force || takeListWritten();
     const hit = force ? null : capListCache.peek(body);
     if (hit) setList(hit);
-    if (hit && capListCache.isFresh(body)) { setBusy(false); return; }
+    if (hit && !fresh && capListCache.isFresh(body)) { setBusy(false); return; }
     if (inflight.current && inflight.current.key !== body) {
       inflight.current.ctl.abort();
       capListCache.invalidate((k) => k === inflight.current.key);
@@ -1706,13 +1708,17 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
     const reuse = isServerList(prev) && prev.query && samePageless(prev.query, body) ? prev : null;
     setBusy(true);
     try {
-      const req = { ...JSON.parse(body), ...(reuse ? { rows_only: 1 } : {}), ...(force ? { fresh: 1 } : {}) };
+      const base = { ...JSON.parse(body), ...(fresh ? { fresh: 1 } : {}) };
+      const req = { ...base, ...(reuse ? { rows_only: 1 } : {}) };
       const r = await capListCache.fetch(body, async () => {
-        const got = await L('admin.capstones', req, ctl ? { signal: ctl.signal } : {});
-        // الصفوف وحدها: العدادات والخيارات من الرد السابق للفلاتر نفسها
+        const opt = ctl ? { signal: ctl.signal } : {};
+        let got = await L('admin.capstones', req, opt);
+        // الصفوف وحدها: العدادات والخيارات من الرد السابق للفلاتر نفسها، ما دامت المجموعة لم تتغير بينهما.
+        // تغيّر المجموع (كتابة من غيرنا أو انتهاء ذاكرة الخادم) يعني أن العدادات القديمة لا تطابقه: يُطلب الرد الكامل
+        if (got?.success && got.rows_only && reuse && got.total !== reuse.total) got = await L('admin.capstones', base, opt);
         const full = got?.success && got.rows_only && reuse ? { ...got, counts: reuse.counts, facets: reuse.facets } : got;
         return full?.success ? { ...full, query: body } : full;
-      }, { force });
+      }, { force: fresh });
       if (r?.aborted) return;
       if (id === reqId.current) setList(r);
     } catch {
@@ -1820,7 +1826,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
     </div></> : null;
   // القائمة المضغوطة (المنطقة الأولى): صفوف الصفحة نفسها بفلاترها، والفتح بسياقها فيبقى التنقل والطابور كما هما
   const pick = (pid) => { setDrawer(false); onOpen(pid, ctxParam(f)); };
-  const wsRows = list?.success ? (list.rows || list.capstones || list.items || []) : [];
+  const wsRows = list?.success ? rows : [];
   const wsEl = ws ? (
     <div className={`cps-ws cps-ws-${mode}${drawer ? ' open' : ''}`} data-testid="cap-ws" data-mode={mode}>
       <nav className="cps-ws-list" id="cps-ws-list" aria-label={CAP_WS_AR.list} data-testid="ws-list">

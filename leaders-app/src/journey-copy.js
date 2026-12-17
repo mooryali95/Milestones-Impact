@@ -99,7 +99,8 @@ export function stageDates(stage, today = new Date()) {
   const to = effectiveDue(w.to, stage.due_ext) || w.to;
   const left = dayNo(to) - t;
   if (t < dayNo(w.from)) return { range, end: `تبدأ في ${fmtDate(w.from, today)}`, tone: '' };
-  if (left < 0) return { range, end: `انتهت مدتها المخططة في ${fmtDate(to, today)}`, tone: 'over' };
+  // بعد تمديد الإدارة لم يعد الموعد «المخطط» (المدى المعروض خطة الدفعة): صياغة محايدة بموعده هو
+  if (left < 0) return { range, end: to !== String(w.to).slice(0, 10) ? `انتهى موعدها في ${fmtDate(to, today)}` : `انتهت مدتها المخططة في ${fmtDate(to, today)}`, tone: 'over' };
   if (left === 0) return { range, end: 'تنتهي اليوم', tone: 'soon' };
   return { range, end: `تنتهي في ${fmtDate(to, today)}، ${daysLeftAr(left)}`, tone: left <= 3 ? 'soon' : '' };
 }

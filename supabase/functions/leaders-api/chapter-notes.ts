@@ -7,7 +7,7 @@ import { chapterNoteOnly } from './model-review.js';
 import { CAPSTONE_LOCKED } from './participant.ts';
 import { staffPeople } from './staff-people.ts';
 import { CHAPTER_THREAD_AR } from './labels.js';
-import { CHAPTER_NOTE_COLS, CHAPTER_NOTES_TABLE as T, CHAPTER_STAFF_MAX, cleanBody, fallbackThread, lastOpenStaff, openRootOf, reconcile, replyBlock, replyRate, threadsMissing, threadsView, visibleThread } from './chapter-threads.js';
+import { CHAPTER_NOTE_COLS, CHAPTER_NOTES_TABLE as T, CHAPTER_STAFF_MAX, cleanBody, collapseRace, fallbackThread, lastOpenStaff, openRootOf, reconcile, replyBlock, replyRate, threadsMissing, threadsView, visibleThread, WITHDRAWN_PREFIX } from './chapter-threads.js';
 
 type Body = Record<string, any>;
 const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/i.test(String(v || ''));
@@ -34,7 +34,13 @@ export async function staffMessage(subId: string, participantId: string, email: 
     const root = openRootOf(rows || []);
     const ins = await db.from(T).insert({ participant_id: participantId, submission_id: subId, parent_id: root?.id || null, author_kind: 'staff', author_ref: email || 'unknown', author_as: as === 'admin' ? 'admin' : 'expert', body: c.body, status: 'open' }).select('id').single();
     if (ins.error) { console.error('chapter thread write:', ins.error.message); return false; }
-    await audit(as === 'admin' ? 'admin' : 'expert', email, root ? 'chapter_note.reply' : 'chapter_note.open', 'chapter_notes', (ins.data as any).id, null, { submission_id: subId, as: as === 'admin' ? 'admin' : 'expert' });
+    // حفظ متزامن (نقرتان أو مدير ومستشار معًا): يُعاد القراءة بعد الكتابة، فالنص المكرر يُحذف والجذر الثاني يصير ردًا على الأقدم
+    const mine = { id: (ins.data as any).id, parent_id: root?.id || null, author_kind: 'staff', body: c.body, created_at: (ins.data as any).created_at || null, status: 'open' };
+    const again = await db.from(T).select('id, parent_id, status, created_at, author_kind, body').eq('submission_id', subId);
+    const race = again.error ? null : collapseRace(again.data || [], { ...mine, created_at: ((again.data || []) as any[]).find((r) => r.id === mine.id)?.created_at ?? mine.created_at });
+    if (race?.drop) { await db.from(T).delete().eq('id', mine.id); return false; }
+    if (race?.reparent) { await db.from(T).update({ parent_id: race.reparent }).eq('id', mine.id); }
+    await audit(as === 'admin' ? 'admin' : 'expert', email, root || race?.reparent ? 'chapter_note.reply' : 'chapter_note.open', 'chapter_notes', (ins.data as any).id, null, { submission_id: subId, as: as === 'admin' ? 'admin' : 'expert' });
     // رسالة الفريق جواب على رد المشارك: يُغلق «رد مشاركك» في صندوق المستشار
     await resolveNotes(chapterReplyRef(subId));
     return true;
@@ -47,7 +53,7 @@ export async function staffMessage(subId: string, participantId: string, email: 
  */
 export async function withdrawStaff(subId: string, email: string, as: string) {
   try {
-    const { data, error } = await db.from(T).update({ status: 'resolved', resolved_at: new Date().toISOString(), resolved_by: email || null })
+    const { data, error } = await db.from(T).update({ status: 'resolved', resolved_at: new Date().toISOString(), resolved_by: `${WITHDRAWN_PREFIX}${email || ''}` })
       .eq('submission_id', subId).is('parent_id', null).eq('status', 'open').select('id');
     if (error) { if (!threadsMissing(error)) console.error('chapter thread withdraw:', error.message); return false; }
     for (const r of (data || []) as any[]) await audit(as === 'admin' ? 'admin' : 'expert', email, 'chapter_note.withdraw', 'chapter_notes', r.id, { status: 'open' }, { status: 'resolved', submission_id: subId });

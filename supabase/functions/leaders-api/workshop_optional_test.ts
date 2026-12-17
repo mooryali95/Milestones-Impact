@@ -340,3 +340,19 @@ Deno.test('تذكير الجلسة قبل يوم: الجماعية الحضور�
     });
   } finally { w.f.restore(); }
 });
+
+Deno.test('المسار الموجّه وقفل المعيار: نسخة الورشة تحمل معيار البرنامج الحي، فالدفعة المقفلة لا تُثبَّت عليها إلا بسبب مكتوب يُدقَّق', async () => {
+  const w = world();
+  try {
+    const rubric = Array.from({ length: 4 }, (_, i) => ({ key: `k${i}`, title: `معيار ${i + 1}`, dimension: ['milestone', 'impact', 'leadership', 'impact'][i], anchors: ['أ', 'ب', 'ج', 'د'] }));
+    w.tables.programs[0].capstone_settings = { rubric };
+    w.tables.enrollments.push({ participant_id: w.ps[0].id, cohort_id: COHORT, status: 'enrolled' });
+    w.tables.capstone_assessments = [{ id: U(880500), participant_id: w.ps[0].id, kind: 'expert', decision: 'accept' }];
+    const call = (rubricReason?: string) => extraWorkshopReq(ADMIN as any, COHORT, 'apply', { create: true, rubricReason });
+    assertEquals([(await fails(() => call())).code, w.tables.program_versions.length, w.tables.cohorts[0].program_version_id], ['rubric_locked', 1, V1]);
+    const g = await call('توحيد المعيار مع البرنامج بقرار اللجنة');
+    assertEquals(w.tables.cohorts[0].program_version_id, g.created?.id);
+    const au = w.tables.audit_log.find((x) => x.action === 'rubric.lock-override')!;
+    assertEquals([au.entity_id, au.after.reason, au.after.auto], [COHORT, 'توحيد المعيار مع البرنامج بقرار اللجنة', 'workshop.extra']);
+  } finally { w.f.restore(); }
+});

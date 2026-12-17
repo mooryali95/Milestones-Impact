@@ -452,3 +452,20 @@ Deno.test('قائمة البرامج: عدد دفعات كل نسخة والجا
     assertEquals(pb.draft_changed, null);
   } finally { w.restore(); }
 });
+
+Deno.test('نقل دفعة مقيَّمة إلى برنامج معياره غير معيارها: يلزمه سبب مكتوب، ويُسجَّل التجاوز ببصمتيه', async () => {
+  const w = world();
+  const rubric = Array.from({ length: 4 }, (_, i) => ({ key: `k${i}`, title: `معيار ${i + 1}`, dimension: ['milestone', 'impact', 'leadership', 'impact'][i], anchors: ['أ', 'ب', 'ج', 'د'] }));
+  w.tables.program_versions = [{ id: V1, program_id: PA, number: 1, label: 'أ', data: snap([], []) }, { id: VB, program_id: PB, number: 1, label: 'س', data: { ...snap([], []), capstone_settings: { rubric } } }];
+  w.tables.cohorts = [{ id: C1, name: 'أفراد', organization_id: null, program_id: PA, program_version_id: V1, status: 'planned', created_at: '2026-09-01T00:00:00Z', hidden_requirements: [] }];
+  w.tables.enrollments = [{ participant_id: P1, cohort_id: C1, status: 'enrolled' }];
+  w.tables.capstone_assessments = [{ id: U(90), participant_id: P1, kind: 'expert', decision: 'accept' }];
+  try {
+    assertEquals((await failOf(() => cohortSave(admin, { id: C1, program_id: PB }))).code, 'rubric_locked');
+    assertEquals(w.tables.cohorts[0].program_id, PA);
+    await cohortSave(admin, { id: C1, program_id: PB, rubric_reason: 'نقل الدفعة إلى برنامج السفراء بقرار اللجنة' });
+    assertEquals(w.tables.cohorts[0].program_version_id, VB);
+    const au = w.tables.audit_log.find((x) => x.action === 'rubric.lock-override')!;
+    assert(au && au.after.reason.startsWith('نقل الدفعة'));
+  } finally { w.restore(); }
+});
