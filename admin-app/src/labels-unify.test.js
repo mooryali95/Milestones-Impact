@@ -91,7 +91,8 @@ describe('حالة الجلسة وحالة الفصل من labels.js لا من �
   it('فصول وثيقة المبادرة من labels.js بصيغة الفريق المحايدة، والإعادة بفعل الفصل', () => {
     const s = read('admin-app/src/screens/Capstones.jsx');
     // «الوثيقة الحية»: حالة الفصل في خط الخبير بالحالات الأربع من مصدرها (spine.js STATE_AR)، لا نص في الشاشة
-    expect(s).toMatch(/STATE_AR\[st\]/);
+    expect(s).toContain('chapterBoardRow(x, st, check, STATE_AR,');
+    expect(read('supabase/functions/leaders-api/detail-view.js')).toContain("stateAr[state]");
     expect(s).not.toMatch(/'قيّمته'/);
     expect(SECTION_STATUS_AR).toEqual({ draft: 'قيد العمل', submitted: 'مقدَّم، ويُحتسب للقائد', returned: 'يحتاج تعديلًا', reviewed: 'مقروء' });
     expect(SECTION_STATUS_AR.submitted).not.toMatch(/تقييمك|رحلتك/);

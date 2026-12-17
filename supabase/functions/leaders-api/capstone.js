@@ -13,10 +13,11 @@
 // بلا قاعدة بيانات ولا Deno، فيُختبر في vitest ويستورده الخادم والتطبيقان.
 import { cleanInitiativeTypes, INITIATIVE_TYPE_KEYS } from './initiative-type.js';
 import { CARD_WITH_DOCUMENT, DIMENSIONS, fieldsFor, keptModel, overallLevel, latinDigits, missingFields, modelsFor, workMinutes } from './logic.js';
-import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL, DOC_STATE_AR, PASS_FLOOR_DECIDER_AR, RUBRIC_SCALE } from './labels.js';
+import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL, CRITERION_STATUS_AR, CRITERION_BASIS_AR, DOC_STATE_AR, PASS_FLOOR_DECIDER_AR, RUBRIC_SCALE } from './labels.js';
 import { RATER_FLAG_AR, raterVerification } from './domains.js';
 import { isRequiredChapter } from './chapter-state.js';
 import { docOrder } from './doc-order.js';
+import { CHECK_CHAPTERS } from './stuck.js';
 import { APPEAL_DAYS_DEFAULT, DOC_THRESHOLD_DEFAULT, minLevelOf, RESUBMIT_DAYS_DEFAULT } from './pass.js';
 
 export const CHARTER_KEY = 'initiative-charter';
@@ -747,6 +748,88 @@ export const RISK_HIGH = 12, RISK_MID = 6;
 export const BLOCKING = new Set(CAPSTONE_DEFAULTS.blocking);
 // فصل كل فحص مانع: يصير تنبيهًا لمن مستواه تأسيسي في إطار فصله، ويبقى مانعًا للمتوسط والاحترافي (قرار المالك، تصور الوثيقة الموحد 4.4، م3)
 export const BLOCKING_MODEL = Object.freeze({ 'raci-a': 'governance', 'cost-envelope': 'cost-plan', 'benefit-owner': 'benefits-register', 'risk-owner': 'raid' });
+// إطار كل فحص (تصور لوحة الفجوات م2): مصدر واحد يربط الفحص بأبعاد المعيار التي تقيس إطاره، فالفحص الفاشل فجوة في معايير ذلك
+// الإطار. يمتد BLOCKING_MODEL (فحص ← فصل) إلى كل الفحوص بإطار فصلها الذي يقرؤه. فحص بلا إطار هنا لا يُنسب إلى معيار
+export const CHECK_DIMENSION = Object.freeze({
+  sponsor: 'impact', 'do-nothing': 'impact', 'benefit-owner': 'impact', evidence: 'impact',
+  'raci-cover': 'leadership', 'raci-a': 'leadership',
+  'wbs-owner': 'milestone', 'cost-cover': 'milestone', 'cost-envelope': 'milestone', dates: 'milestone', deps: 'milestone',
+  'dep-cycle': 'milestone', 'dep-logic': 'milestone', window: 'milestone', 'critical-window': 'milestone',
+  'risk-owner': 'milestone', 'risk-response': 'milestone', 'risk-link': 'milestone', procurement: 'milestone',
+  tranches: 'milestone', weights: 'milestone',
+});
+// الأدوار التي تُقيِّم مستقلة: لا ترى إلا البنية ودرجتها هي، فلا درجة سابقة ولا رأي آلي (تقييم مستقل)
+const BLIND_ROLES = new Set(['blind', 'second', 'panel']);
+const SCORE_STATUS = (n) => (n >= 3 ? 'complete' : n === 2 ? 'partial' : 'gap');
+/**
+ * حالة كل معيار تقييم في لوحة الفجوات (تصور لوحة الفجوات م2): دالة خالصة يقرؤها الخبير والإدارة والتصدير.
+ * الترتيب (أول إشارة متاحة للدور تحسم): 1) درجة يراها الدور (≥3 مكتمل، 2 جزئي، 1 فجوة)؛ 2) التقدير الآلي للمقرِّر والإدارة
+ * والوثيقة عند المراجعة؛ 3) البنية وحدها: فحص فاشل في الإطار أو حقول مطلوبة ناقصة في فصوله ← فجوة، وكلها حاضرة ← «مستوفى شكليًا»
+ * لا «مكتمل» (البنية تثبت الفجوة ولا تثبت الجودة)؛ 4) وإلا «لم يُقيَّم». فصل مسودة غير معروض لا يُحكم عليه بفجوة.
+ * @param {{ key: string, title?: string, dimension?: string|null }[]} criteria المعيار (doc.rubric أو معايير review_levels)
+ * @param {{ scores?: Record<string, number>|null, own?: Record<string, number>|null, ai?: { scores?: Record<string, number>, confidence?: any }|null,
+ *   checks?: { key: string, ok: boolean, title?: string, detail?: string|null }[], sections?: { key: string, dimension?: string|null, draft_hidden?: boolean,
+ *   optional?: boolean, gap?: { complete: boolean|null, missing: string[] }|null, title?: string }[], status?: string|null }} [signals]
+ * @param {'admin'|'decider'|'blind'|'second'|'panel'|'viewer'} [role]
+ * @returns {{ key: string, title: string, dimension: string|null, status: string, label: string, basis: string, basis_ar: string, confidence?: any, gaps: string[], evidence: { section: string, field: string }[] }[]}
+ */
+export function criterionStatus(criteria, signals = {}, role = 'viewer') {
+  const sg = signals || {};
+  const approved = sg.status === 'approved';
+  const blind = BLIND_ROLES.has(role);
+  const valid = (v) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= RUBRIC_MAX ? n : null; };
+  // الدرجة المحفوظة: للإدارة والمقرِّر، وللجميع بعد الاعتماد (اللقطة المعتمدة بدرجاتها). المستقل يرى درجته هو وحدها قبل ذلك
+  const stored = !blind || approved ? sg.scores || null : null;
+  const aiOn = (role === 'admin' || role === 'decider') && sg.status === 'submitted' && sg.ai?.scores;
+  const out = [];
+  for (const c of Array.isArray(criteria) ? criteria : []) {
+    if (!c?.key) continue;
+    const dim = c.dimension || null;
+    const base = { key: c.key, title: c.title || '', dimension: dim };
+    const done = (status, basis, extra = {}) => out.push({ ...base, status, label: CRITERION_STATUS_AR[status], basis, basis_ar: CRITERION_BASIS_AR[basis], gaps: [], evidence: [], ...extra });
+    const own = valid(sg.own?.[c.key]);
+    if (own != null) { done(SCORE_STATUS(own), 'own', { score: own }); continue; }
+    const sc = valid(stored?.[c.key]);
+    if (sc != null) { done(SCORE_STATUS(sc), 'score', { score: sc }); continue; }
+    const ai = aiOn ? valid(sg.ai.scores[c.key]) : null;
+    if (ai != null) { done(SCORE_STATUS(ai), 'ai', { score: ai, confidence: sg.ai.confidence ?? null }); continue; }
+    // البنية: فصول إطار المعيار وفحوصه. المعيار بلا إطار (عام) لا بنية له، فلا يُستنتج له شيء
+    const secs = dim && dim !== GENERAL_DIM ? (sg.sections || []).filter((s) => s?.dimension === dim) : [];
+    const checks = dim && dim !== GENERAL_DIM ? (sg.checks || []).filter((x) => x && CHECK_DIMENSION[/** @type {keyof typeof CHECK_DIMENSION} */ (x.key)] === dim) : [];
+    if (!secs.length && !checks.length) { done('unassessed', 'none'); continue; }
+    const shown = secs.filter((s) => !s.draft_hidden);
+    // فحص يقرأ فصلًا مسودة مخفية لا يُحكم به: لا فجوة من عمل لم يُقدَّم
+    const hiddenKeys = new Set((sg.sections || []).filter((s) => s?.draft_hidden).map((s) => s.key));
+    const fromHidden = (x) => (CHECK_CHAPTERS[/** @type {keyof typeof CHECK_CHAPTERS} */ (x.key)] || []).some((k) => hiddenKeys.has(k));
+    const visibleChecks = checks.filter((x) => !fromHidden(x));
+    const hidden = secs.length - shown.length + (checks.length - visibleChecks.length);
+    const gaps = [], evidence = [];
+    for (const x of visibleChecks) if (!x.ok) gaps.push(x.detail || x.title || x.key);
+    for (const s of shown) for (const f of (s.gap?.complete === false && !s.optional ? s.gap.missing || [] : [])) { gaps.push(`${s.title || s.key}: ${f}`); evidence.push({ section: s.key, field: f }); }
+    if (gaps.length) { done('gap', 'structure', { gaps, evidence }); continue; }
+    // لا فجوة ظاهرة لكن فصل مخفي: لا يُدّعى الاستيفاء
+    if (hidden) { done('draft_hidden', 'draft'); continue; }
+    // اكتمال بنية لا يُعرف (gap غائب) لا يُعدّ استيفاءً
+    if (shown.some((s) => !s.optional && s.gap?.complete !== true)) { done('unassessed', 'none'); continue; }
+    done('formal', 'structure');
+  }
+  return out;
+}
+/** خلاصة الحالات لرأس اللوحة: { complete, partial, gap, formal, unassessed, draft_hidden } @param {{ status: string }[]} rows */
+export const criterionTally = (rows) => (rows || []).reduce((a, r) => ({ ...a, [r.status]: (a[r.status] || 0) + 1 }),
+  /** @type {Record<string, number>} */ ({ complete: 0, partial: 0, gap: 0, formal: 0, unassessed: 0, draft_hidden: 0 }));
+/**
+ * ما ينقص كل فصل (تصور لوحة الفجوات م3): { [key]: { complete, missing: [أسماء الحقول] } } من البناء (build) وحده.
+ * @param {{ model: { key: string }, state: { complete: boolean, missing: string[] } }[]} sections
+ */
+export const chapterGaps = (sections) => Object.fromEntries((sections || []).filter((s) => s?.model?.key)
+  .map((s) => [s.model.key, { complete: !!s.state?.complete, missing: [...(s.state?.missing || [])] }]));
+/** الوثيقة ومع كل فصل فيها gap من البناء نفسه. بلا بناء (لقطة معتمدة دون بناء حي) تعود كما هي @param {any} doc @param {any} d */
+export function withChapterGaps(doc, d) {
+  if (!doc?.sections || !d?.sections) return doc;
+  const g = chapterGaps(d.sections);
+  return { ...doc, sections: doc.sections.map((/** @type {any} */ s) => (g[s.key] ? { ...s, gap: g[s.key] } : s)) };
+}
 /** الفحص مانع لهذا المشارك؟ content: مستويات المحتوى، ودونها يبقى مانعًا كما كان. blocking: فحوص البرنامج المانعة (capstoneConfig)
  * @param {string} key @param {any} models @param {any} content @param {Iterable<string>} [blocking] */
 export const blockingFor = (key, models, content, blocking = BLOCKING) => new Set(blocking).has(key)

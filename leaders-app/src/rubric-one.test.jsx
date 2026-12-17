@@ -69,6 +69,9 @@ describe('صندوق معيار الفصل', () => {
     expect(el.textContent).toContain('سجل المنافع');
     expect(el.textContent).toContain(RUBRIC_ONE_AR.general);
     expect(el.textContent).toContain(RUBRIC_ONE_AR.current(4, 4));
+    // الخبير المستقل: ما لم يُقيَّم «تقييمك يظهر بعد الحفظ» لا «لم يُقيَّم بعد»
+    expect(el.textContent).toContain(RUBRIC_ONE_AR.afterSave);
+    expect(el.textContent).not.toContain(RUBRIC_ONE_AR.notAssessed);
   });
   it('السياق المستقل (رأي ثانٍ، لجنة، دور لا يقرّر، تقييم معمّى) بلا درجات', () => {
     const doc = { review: { scores: { value: 4 } } };

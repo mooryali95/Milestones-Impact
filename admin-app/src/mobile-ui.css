@@ -372,3 +372,9 @@
   :root[data-mobile-ui="on"] .xsp-reader.phone { margin-inline: calc(-1 * var(--adm-gap-s)); border-radius: 0; border-inline: 0; }
   :root[data-mobile-ui="on"] .xsp-reader-nav .btn-sm { flex: 1 1 40%; }
 }
+
+/* لوحة حالة الفصول على الهاتف (تصور لوحة الفجوات م1): الشارة في سطرها تحت العنوان، وما ينقص يلتف فلا تمرير أفقي */
+@media (max-width: 640px), (max-device-width: 640px) {
+  :root[data-mobile-ui="on"] .cps-secs li .xsp-state { display: inline-flex; gap: var(--adm-gap-xs); margin-block-start: var(--adm-gap-xs); margin-inline-start: 0; }
+  :root[data-mobile-ui="on"] .cps-secs li .xsp-miss, :root[data-mobile-ui="on"] .cps-secs li .xsp-checks { font-size: var(--fs-sm); line-height: 1.6; }
+}

@@ -17,13 +17,14 @@ describe('قواعد عرض صفحة المبادرة من مصدر واحد (de
     const warn = [{ title: 'اتساق المؤشر' }, { title: 'الميزانية' }];
     expect(chapterCheck(warn, 'empty')).toBeNull();
     expect(chapterCheck([], 'writing')).toBeNull();
-    expect(chapterCheck(warn.slice(0, 1), 'writing')).toEqual({ label: 'اتساق المؤشر', title: 'اتساق المؤشر', count: 1 });
+    expect(chapterCheck(warn.slice(0, 1), 'writing')).toEqual({ label: 'اتساق المؤشر', title: 'اتساق المؤشر', count: 1, titles: ['اتساق المؤشر'] });
     expect(chapterCheck(warn, 'done').label).toBe('اتساق المؤشر +1');
   });
   it('خلاصة القائمة: المكتملة من المطلوبة، وعدد ما فيه فحص', () => {
-    const rows = [{ state: 'done' }, { state: 'done' }, { state: 'writing', check: { label: 'x' } }, { state: 'empty' }, { state: 'done', optional: true }];
-    expect(chapterSummaryAr(rows)).toBe('2 من 4 مكتملة · 1 فيه فحص');
-    expect(chapterSummaryAr([{ state: 'empty' }])).toBe('0 من 1 مكتملة');
+    const rows = [{ state: 'done' }, { state: 'done' }, { state: 'writing', check: { label: 'x' }, missing: 2 }, { state: 'empty', missing: 3 }, { state: 'done', optional: true }];
+    expect(chapterSummaryAr(rows)).toBe('2 من 4 مكتملة · 1 قيد الكتابة · 1 لم يبدأ · 1 فيه فحص · 5 حقول ناقصة إجمالًا');
+    expect(chapterSummaryAr([{ state: 'empty' }])).toBe('0 من 1 مكتملة · 1 لم يبدأ');
+    expect(chapterSummaryAr([{ state: 'note' }, { state: 'done' }])).toBe('1 من 2 مكتملة · 1 فيه ملاحظة');
   });
   it('التقييم الختامي: سطر واحد قبل أي قياس، وشريط بأوزان البيانات بعده', () => {
     const comps = [{ key: 'a', label: 'أ', weight: 40, value: null }, { key: 'b', label: 'ب', weight: 60, value: null }];
