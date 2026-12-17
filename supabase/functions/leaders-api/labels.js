@@ -2073,6 +2073,31 @@ export const CRITERION_BASIS_AR = Object.freeze({
   score: 'درجة التقييم', own: 'تقييمك', ai: 'تقدير آلي', structure: 'البنية وحدها', none: 'لا إشارة بعد', draft: 'فصول لم تُسلَّم',
 });
 // لوحة حالة الفصول في صفحة المبادرة للإدارة (تصور لوحة الفجوات، المرحلة 1): الخلاصة والشارة وما ينقص نصًا لا تلميحًا
+// لوحة الفجوات (تصور لوحة الفجوات م4-م6): الخبير والإدارة والتقرير الإداري بكلمات واحدة. الحالة بأيقونة ونص، لا بلون وحده
+export const GAP_PANEL_AR = Object.freeze({
+  title: 'المعايير والفجوات',
+  tally: (t) => [`${t.complete || 0} مكتمل`, `${t.partial || 0} جزئي`, `${t.gap || 0} فجوة`, `${t.unassessed || 0} لم يُقيَّم`,
+    ...(t.formal ? [`${t.formal} مستوفى شكليًا`] : []), ...(t.draft_hidden ? [`${t.draft_hidden} مسودة`] : [])].join(' · '),
+  gapsOnly: 'الفجوات فقط',
+  noGaps: 'لا فجوة ظاهرة في المعايير.',
+  basis: (b) => `الأساس: ${b}`,
+  jump: (sec, field) => `انتقل إلى ${field ? `«${field}» في ` : ''}${sec}`,
+  icon: Object.freeze({ complete: '✓', partial: '◐', gap: '✕', formal: '◇', unassessed: '○', draft_hidden: '✎' }),
+  docView: 'الوثيقة',
+  docHide: 'أخفِ الوثيقة',
+  inspect: 'فحص',
+  inspectTitle: 'فحص الوثيقة: الوثيقة والفجوات',
+  inspectClose: 'أغلق الفحص',
+  rendering: 'تُجهَّز الوثيقة…',
+  noCriteria: 'لا معيار مرتبط بفصول هذه الوثيقة بعد.',
+  report: 'تقرير الفجوات (صفحة واحدة)',
+  reportTitle: 'تقرير الفجوات',
+  reportEyebrow: 'للإدارة · صفحة واحدة',
+  reportSub: 'كل إطار ومعاييره وحالتها وما ينقصها، من مصدر الحالة نفسه الذي يراه الخبير',
+  reportCols: Object.freeze(['المعيار', 'الحالة', 'الأساس', 'الفجوات']),
+  reportNone: '—',
+  reportAt: (d) => `أُعدّ في ${d}`,
+});
 export const CHAPTER_BOARD_AR = Object.freeze({
   done: (n, m) => `${n} من ${m} مكتملة`, writing: (n) => `${n} قيد الكتابة`, empty: (n) => `${n} لم يبدأ`,
   note: (n) => `${n} فيه ملاحظة`, check: (n) => `${n} فيه فحص`, missing: (n) => `${n} حقول ناقصة إجمالًا`,

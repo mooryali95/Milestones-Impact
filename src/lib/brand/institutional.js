@@ -213,9 +213,11 @@ function field(doc, k, f, label) {
   if (!x || !has(x.value)) return '';
   const title = esc(label || x.label);
   const heads = x.labels || x.columns;
-  if (x.type === 'table') return `<div class="cp-f"><b>${title}</b>${tableOf(SEND_HEADS && Array.isArray(heads) ? heads.map(sendHead) : heads, x.value)}</div>`;
-  if (x.type === 'select') return `<div class="cp-f"><b>${title}</b><span class="tag gold">${esc(x.value)}</span></div>`;
-  return `<div class="cp-f"><b>${title}</b>${paras(x.value)}</div>`;
+  // مرساة الحقل لروابط لوحة الفجوات (sec-<فصل>-<حقل>، كما في ملف العمل capstone.js). لا أثر مرئي
+  const at = ` id="sec-${esc(k)}-${esc(f)}" data-sec="${esc(k)}" data-field="${esc(x.label)}"`;
+  if (x.type === 'table') return `<div class="cp-f"${at}><b>${title}</b>${tableOf(SEND_HEADS && Array.isArray(heads) ? heads.map(sendHead) : heads, x.value)}</div>`;
+  if (x.type === 'select') return `<div class="cp-f"${at}><b>${title}</b><span class="tag gold">${esc(x.value)}</span></div>`;
+  return `<div class="cp-f"${at}><b>${title}</b>${paras(x.value)}</div>`;
 }
 const grid = (pairs) => {
   const ok = pairs.filter(([, v]) => has(v));

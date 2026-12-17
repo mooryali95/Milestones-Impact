@@ -8,6 +8,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { xpCall } from '../api.js';
 import DocFrame from '../DocFrame.jsx';
 import { capstoneEmbedHtml } from '../capstone-render.js';
+import { postDocScroll } from '../../../shared/ui/doc-scroll.js';
 import { CapstoneReviewForm, DocJourney, openInitiative, VersionChanges } from './CapstoneReview.jsx';
 import { arrowStep, nextInQueue } from '../../../supabase/functions/leaders-api/decision-form.js';
 import { dateAr, dateTimeAr } from '../../../supabase/functions/leaders-api/capstone.js';
@@ -99,6 +100,11 @@ export default function ExpertDecision({ pid, onBack, onOpen, onFile }) {
     capstoneEmbedHtml(r.doc, { keepReadiness: true, kind: 'reader', annex: true }).then((x) => { if (on) setHtml(x.html || ''); if (on && x.blocked) setMsg(x.message || ''); }, () => null);
     return () => { on = false; };
   }, [r]);
+  // رابط دليل في لوحة الفجوات (م4): في الجوال ينتقل إلى تبويب الوثيقة أولًا ثم يقفز بعد ظهورها
+  const jump = (target) => {
+    if (narrow && tab !== 'doc') { setTab('doc'); setTimeout(() => postDocScroll(target), 80); return; }
+    postDocScroll(target);
+  };
   const ids = queue.map((q) => q.id);
   const next = useMemo(() => nextInQueue(ids, pid), [ids.join(','), pid]);
   const at = ids.indexOf(pid);
@@ -149,7 +155,7 @@ export default function ExpertDecision({ pid, onBack, onOpen, onFile }) {
             <div id="xd-pane-changes" className="xd-pane-changes" {...(narrow ? pane('changes') : {})}>{changes}</div>
             <section className="card stack xd-decide" id="xd-pane-decide" {...pane('decide')}>
               {waiting
-                ? <CapstoneReviewForm pid={pid} loaded={r} showChanges={false} globalKeys hasNext={!!next} onNext={next ? () => onOpen(next) : null} onReload={load}
+                ? <CapstoneReviewForm pid={pid} loaded={r} showChanges={false} onJump={html ? jump : null} globalKeys hasNext={!!next} onNext={next ? () => onOpen(next) : null} onReload={load}
                   onDone={(m, o) => (o?.andNext && next && !o?.stale ? onOpen(next, m) : onBack(m))} />
                 : <p className="small muted" data-testid="xd-not-waiting">{DECIDE_AR.notWaiting}</p>}
             </section>

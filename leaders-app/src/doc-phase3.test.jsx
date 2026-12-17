@@ -240,7 +240,7 @@ describe('الشاشتان والصفحة والبريد والحزمة', () => 
   it('صفحة القرار: الوثيقة في عمودها والقرار لاصق بجوارها، وتبويبات الجوال الثلاثة', () => {
     const page = read('leaders-app/src/screens/ExpertDecision.jsx');
     expect(page).toMatch(/\['doc', 'الوثيقة'\], \['changes', 'ما تغيّر'\], \['decide', 'القرار'\]/);
-    expect(page).toMatch(/<CapstoneReviewForm pid=\{pid\} loaded=\{r\} showChanges=\{false\} globalKeys/);
+    expect(page).toMatch(/<CapstoneReviewForm pid=\{pid\} loaded=\{r\} showChanges=\{false\} (onJump=\{html \? jump : null\} )?globalKeys/);
     const css = read('shared/css/decision-form.css');
     expect(css).toMatch(/\.xd-rail \{ position: sticky;/);
     expect(css).toMatch(/\.xd\[data-tab="doc"\] \.xd-rail \{ display: none; \}/);

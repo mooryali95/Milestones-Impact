@@ -72,6 +72,7 @@ import { agoAr } from '../../../supabase/functions/leaders-api/ops-health.js';
 import DecisionForm, { DECISION_UI_ADMIN } from '../../../shared/ui/DecisionForm.jsx';
 import { chapterFromQuery, pushChapter, useWsMode } from '../cap-workspace.js';
 import { CAP_WS_AR, CHAPTER_BOARD_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import GapInspect, { GapReportButton } from '../GapInspect.jsx';
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
@@ -1273,6 +1274,8 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
             <InitiativeExport id={id} d={d} canWrite={canWrite} />
             <button className="btn-sm ghost" onClick={() => { closeMenu(); openWorking(); }}>ملف العمل الكامل</button>
             <button className="btn-sm ghost" onClick={() => { closeMenu(); openTracked(DL_LABEL_AR.institutional, (win) => openDoc(d.doc, toast, 'institutional', setBlocked, undefined, d.pdf, win)); }}>الوثيقة المؤسسية</button>
+            {/* تقرير الفجوات للإدارة (لوحة الفجوات م6): صفحة واحدة من حالة المعايير نفسها */}
+            <GapReportButton d={d} onStart={closeMenu} />
           </>)}</DownloadMenu>
           <button className="btn-sm ghost" onClick={() => { const q = readQueue(CAP_Q); openFromList(id, { ids: q?.ids?.includes(id) ? q.ids : [], label: q?.label || PERSON_QUEUE_AR.capstones }); onPerson(id); }}>ملف المشارك</button>
         </div>
@@ -1280,6 +1283,8 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
         {/* الخطوة التالية من حالة القرار نفسها (decision_state)، لا قاعدة ثانية */}
         {nextStepAr(d.decision_state, DECISION_WAITING_AR) && <p className="cps-next" role="status" data-testid="cps-next">الخطوة التالية: {nextStepAr(d.decision_state, DECISION_WAITING_AR)}</p>}
       </section>
+      {/* الوثيقة داخل الصفحة ووضع الفحص (لوحة الفجوات م5): بلا نافذة منبثقة */}
+      <GapInspect d={d} />
       {Array.isArray(d.path) && d.path.length > 0 && (
         <section className="la-card cps-path" aria-labelledby="cps-path-h">
           <h3 id="cps-path-h">مسار المبادرة</h3>

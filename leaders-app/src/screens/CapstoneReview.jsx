@@ -7,8 +7,9 @@ import React, { useEffect, useState } from 'react';
 import { xpCall } from '../api.js';
 import { POPUP_BLOCKED } from '../ui.jsx';
 import { effectiveRubric, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
-import ChapterCriteria from '../../../shared/ui/ChapterCriteria.jsx';
-import { DIM_AR, RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import GapPanel from '../../../shared/ui/GapPanel.jsx';
+import { expertRole, gapSignals, sectionTitles } from '../../../shared/ui/gap-panel.js';
+import { RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { notDeciderReason } from '../xp-team.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
@@ -255,16 +256,16 @@ export { requestReady } from '../../../supabase/functions/leaders-api/decision-f
 
 // ما يقرؤه نموذج القرار من رد xp.capstone-doc: المعيار، والرأي الآلي، وطلب التعديل، وما بقي من الجولات، وسياق الوثيقة
 // «معيار هذا الفصل لمستواه» للخبير: لكل إطار فصوله ومعاييره بمستوى المشارك فيه، والمعيار بلا إطار تحت «عام». للقراءة وحدها
-export function FrameworkCriteria({ x }) {
+// لوحة الفجوات (تصور لوحة الفجوات م4): شارة كل معيار من criterionStatus بدور الخبير، وخلاصة الحالات، و«الفجوات فقط»، وروابط
+// الأدلة إلى الوثيقة بجوارها (onJump). المستقل (رأي ثانٍ، لجنة، من لا يقرّر) يرى البنية ودرجته وحدها. مكوّن واحد مع الإدارة (GapPanel)
+export function FrameworkCriteria({ x, onJump = null }) {
   if (!x?.frameworks?.length) return null;
+  // الخبير لا يرى درجات سابقة قبل قراره: ما لم يُقيَّم «تقييمك يظهر بعد الحفظ» (قرار المالك، تصور لوحة الفجوات)
   return (
-    <div className="stack" data-testid="review-chapter-criteria">{x.frameworks.map((f) => {
-      const chapters = (x.chapters || []).filter((c) => c.dimension === f.dimension).map((c) => c.title).filter(Boolean);
-      const dim = DIM_AR[f.dimension] || RUBRIC_ONE_AR.general;
-      // الخبير لا يرى درجات سابقة قبل قراره: ما لم يُقيَّم «تقييمك يظهر بعد الحفظ» (قرار المالك، تصور لوحة الفجوات)
-      return <ChapterCriteria key={f.dimension} criteria={f.criteria} scores={x.scores} assessed={x.assessed} testid="chapter-criteria" pending={RUBRIC_ONE_AR.afterSave}
-        title={`${RUBRIC_ONE_AR.readerBox}: ${dim}${chapters.length ? ` (${chapters.join('، ')})` : ''}`} />;
-    })}</div>
+    <div className="stack" data-testid="review-chapter-criteria">
+      <GapPanel frameworks={x.frameworks} chapters={x.chapters} signals={x.signals} role={x.role} onJump={onJump} titles={x.titles}
+        scores={x.scores} assessed={x.assessed} pending={RUBRIC_ONE_AR.afterSave} />
+    </div>
   );
 }
 
@@ -292,6 +293,10 @@ export function reviewContext(r) {
     serverRubric: Array.isArray(r.rubric) && r.rubric.length > 0,
     // دور الخبير في المبادرة (فرق الخبراء، المرحلة 1): من لا يقرّر يرى لوحة القراءة وحدها مع سطر السبب
     team: r.my_role ? { my_role: r.my_role, can_decide: r.can_decide, reason: r.reason || null } : null,
+    // لوحة الفجوات (م4): دور الخبير في الحالة، وإشارات الوثيقة (فحوص، وما ينقص كل فصل من الخادم)، والرأي الآلي للمقرِّر وحده
+    role: expertRole(r.my_role ? { my_role: r.my_role, can_decide: r.can_decide } : null, r.blind === true),
+    signals: gapSignals(r.doc, { scores: reviewScoresFor(r), ai: r.ai }),
+    titles: sectionTitles(r.doc),
   };
 }
 
@@ -299,7 +304,7 @@ export function reviewContext(r) {
 // فهي تعرضه في عمودها). hasNext وonNext: «قرر ثم التالي» وزر ] في قائمة المستشار. globalKeys: الاختصارات في الصفحة كلها
 // teamOnly: فُتح من «مبادرات فريقي» فلا يُعرض القرار قبل معرفة الدور، وتعذّر القراءة يحجبه. غيره (المستشار في طابوره) يبقى على
 // سلوكه، والخادم يرفض من لا يقرّر على كل حال
-export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null, showChanges = true, hasNext = false, onNext = null, globalKeys = false, onReload = null, teamOnly = false }) {
+export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null, showChanges = true, hasNext = false, onNext = null, globalKeys = false, onReload = null, teamOnly = false, onJump = null }) {
   const [x, setX] = useState(() => reviewContext(loaded));
   const [failed, setFailed] = useState(false);
   const [openErr, setOpenErr] = useState(null);
@@ -321,7 +326,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
       <VersionChanges changes={x.changes} />
       {/* سلّم التقييم كما أُعلن للمشارك، للعرض وحده (يرسله الخادم للفريق) */}
       {x.serverRubric && <ul className="ca-list" data-testid="review-rubric-read">{x.rubric.map((r) => <li key={r.key}><b>{r.title}</b></li>)}</ul>}
-      <FrameworkCriteria x={x} />
+      <FrameworkCriteria x={x} onJump={onJump} />
       <AnnexTimeline pid={pid} />
       {openErr && <p className="alert warn small" role="alert">{openErr}</p>}
       <div className="row"><button type="button" className="link small" onClick={async () => setOpenErr(await openInitiative(pid))}>افتح الوثيقة ↗</button>{onClose && <> <button type="button" className="link small" onClick={onClose}>إغلاق</button></>}</div>
@@ -343,7 +348,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
         {/* البطاقة مسلَّمة لم تُراجَع والوثيقة عندك (دفعة لا تشترط اعتماد البطاقة): النص من الخادم (CARD_PENDING_REVIEWER_AR في capstone.js) */}
         {x.cardNote && <p className="alert warn small" role="note" data-card-pending>{x.cardNote}</p>}
         {showChanges && <VersionChanges changes={x.changes} />}
-        <FrameworkCriteria x={x} />
+        <FrameworkCriteria x={x} onJump={onJump} />
       </>} />
   );
 }
