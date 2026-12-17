@@ -1211,6 +1211,11 @@ export const MESSAGES_TEXT = Object.freeze({
   markRead: 'علّم مقروءًا',
   doneEmpty: 'لا شيء منجز بعد.',
   actionEmpty: 'لا شيء ينتظرك الآن.',
+  // مضمون الرسالة في المركز (message-brief.js): موجز وبقيته عند الطلب، وزر الرابط، وعدد المتكرر في اليوم
+  readMore: 'اقرأ المزيد',
+  readLess: 'أقل',
+  openLink: 'افتح',
+  repeats: 'مرات اليوم',
   // بطاقة «ما الجديد في رحلتك» الأسبوعية (journey-digest.js)
   digest: Object.freeze({ title: 'ما الجديد في رحلتك', lead: 'خلاصة الأسبوع داخل المنصة', more: 'التفاصيل في الرسائل أدناه', fresh: 'جديد', times: 'رسائل', others: 'وغيرها' }),
 });
