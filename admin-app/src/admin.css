@@ -692,6 +692,16 @@ a { text-decoration: none; color: inherit; }
 }
 /* حاوية TableWrap: بلا صندوق على الحاسوب فلا يتغير التخطيط، وطبقة الهاتف تجعلها حاوية التمرير */
 .la-tscroll { display: contents; }
+/* الحاسوب (قرار المالك 2026-12-17): الحاوية صندوق تمرير أفقي داخل بطاقته، فلا يفيض الجدول العريض خارجها،
+   والجدول يبقى جدولًا (display: table). طبقة الهاتف لها قاعدتها في mobile-ui.css فلا يُطبق هذا تحت علمها */
+@media (min-width: 721px) {
+  :root:not([data-mobile-ui="on"]) .la-tscroll { display: block; max-width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  :root:not([data-mobile-ui="on"]) .la-tscroll > table { display: table; }
+  /* حاوية داخل حاوية تمرير لشاشتها (رأس ثابت عموديًا مثل جدول التقدم): تبقى بلا صندوق فلا تكسر الثبات */
+  :root:not([data-mobile-ui="on"]) :is(.prg-scroll, .table-wrap, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) > .la-tscroll { display: contents; }
+}
+/* جسم أعرض لصفحات البيانات الكثيفة (WIDE_TABS في leaders-tabs.js، مصدر واحد)، وصفحات القراءة تبقى 1360px */
+.dash-body.wide { max-width: min(1760px, 100%); }
 
 .data-table {
   width: 100%;

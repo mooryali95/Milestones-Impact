@@ -240,6 +240,9 @@ export const READINESS_AR = 'جاهزية التقديم';
 /** وسم الجاهزية بعد القرار (مقيَّمة أو معتمدة): قيمتها المحفوظة يوم التقديم لا رقم حي */
 export const READINESS_AT_SUBMIT_AR = 'عند التقديم';
 export const COMPLETENESS_AR = 'الاكتمال';
+/** عمود «التقدم» في جدول المبادرات على الحاسوب: يجمع المحاور الثلاثة في خلية واحدة دون دمجها في رقم واحد */
+export const PROGRESS_COL_AR = 'التقدم';
+export const PROGRESS_TIP_AR = `${READINESS_AR} · ${COMPLETENESS_AR} · الدرجة`;
 /** الحالة المشتقة بعد «معتمدة»: الاعتماد مع اكتمال كل البنود (fullyComplete في doc-summary.js) */
 export const FULLY_COMPLETE_AR = 'مكتملة';
 /** «قُدّمت»: التقديم فما بعده (capstoneSubmitted في capstone.js)، منفصلة عن «أتمّ» */

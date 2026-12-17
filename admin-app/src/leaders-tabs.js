@@ -53,3 +53,8 @@ export function navGroups(isHidden = () => false) {
 export const groupOf = (k, isHidden = () => false) => (FEATURE_TABS[k] && isHidden(k) ? TRIAL_GROUP : GROUP_OF[k]);
 // قبل وصول مفاتيح الميزات لا يُعرف مكان أقسامها، فتُحجب من الشريط (إلا القسم المفتوح) حتى لا تقفز بعد الوصول
 export const navReady = (k, flagsLoaded, tab) => flagsLoaded || !FEATURE_TABS[k] || k === tab;
+
+// صفحات البيانات الكثيفة بجسم أعرض (.dash-body.wide، قرار المالك 2026-12-17): قوائمها وحدها، لا صفحة سجل مفتوح.
+// المصدر الواحد لهذا التمييز، وصفحات القراءة تبقى بعرضها 1360px
+export const WIDE_TABS = Object.freeze(['capstones', 'participants', 'orgs', 'progress', 'payments', 'certs', 'experts']);
+export const wideBody = (tab, id) => WIDE_TABS.includes(tab) && !id;

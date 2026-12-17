@@ -57,7 +57,7 @@ describe('جدول المبادرات', () => {
     expect(host.querySelectorAll('.cps-table tbody tr')).toHaveLength(0);
     await pickDrafts();
     expect(host.querySelectorAll('.cps-table tbody tr')).toHaveLength(2);
-    expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'الحالة', 'جاهزية التقديم', 'الوثيقة']);
+    expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'الحالة', 'التقدم', 'الوثيقة']);
     expect(host.querySelector('.flt-zero-more')).not.toBeNull();
   });
   it('NO_TITLE خافتًا مع اسم المشارك، وMissing بسببه بدل «·» و«بلا اسم»', async () => {
@@ -67,14 +67,14 @@ describe('جدول المبادرات', () => {
     const r1 = host.querySelector('tr[data-row="p1"]');
     expect(r1.querySelector('.cps-untitled').textContent).toBe(`${NO_TITLE} (ليلى)`);
     expect(r1.querySelector('td[data-col="org"] .la-missing').getAttribute('title')).toBe('بلا جهة');
-    expect(r1.querySelector('td[data-col="ready"] .la-missing .sr-only').textContent).toContain('غير محدد');
+    expect(r1.querySelector('td[data-col="progress"] [data-part="ready"] .la-missing .sr-only').textContent).toContain('غير محدد');
     expect(host.querySelector('.cps-table').textContent).not.toMatch(/·|بلا اسم/);
   });
   it('الأعمدة تعود حين يكون فيها قيمة، والصف كله يفتح الوثيقة بالنقر وبـEnter (la-click مع tabIndex كما في التصور)', async () => {
     reply['admin.capstones'] = { success: true, capstones: [SUBMITTED, ...DRAFTS] };
     const onOpen = vi.fn();
     await mount(<Capstones canWrite onOpen={onOpen} onPerson={() => {}} />);
-    expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'النوع', 'الحالة', 'جاهزية التقديم', 'الدرجة', 'سُلّمت', 'الوثيقة']);
+    expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'النوع', 'الحالة', 'التقدم', 'سُلّمت', 'الوثيقة']);
     const tr = host.querySelector('tr[data-row="p3"]');
     expect(tr.className).toContain('la-click');
     expect(tr.getAttribute('tabindex')).toBe('0');
