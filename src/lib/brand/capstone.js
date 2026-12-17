@@ -246,13 +246,15 @@ export const tableOf = (columns, rows, empty) => { const ws = columnWidths(colum
 
 // علامة «يحتاج مراجعة» في ملف العمل: القيمة الأصلية تبقى ظاهرة، وسببها بجانبها (doc-quality.js cleanDoc keep)
 const REV = (why) => `<small class="cp-rev">يحتاج مراجعة: ${esc(REASONS[why] || why)}</small>`;
-function fieldHtml(f) {
+function fieldHtml(f, sec = null) {
+  // مرساة الحقل (تصور لوحة الفجوات م4): sec-<فصل>-<حقل> واسمه، فتقفز إليه روابط الأدلة في لوحة الفجوات. لا أثر مرئي
+  const at = sec && f.key ? ` id="sec-${esc(sec)}-${esc(f.key)}" data-sec="${esc(sec)}" data-field="${esc(f.label)}"` : '';
   const v = f.value;
   if (f.type === 'table') {
     const rows = (Array.isArray(v) ? v : []).filter(filled);
     // الجدول الفارغ لا يُعرض: ما ينقص يُجمع في ملحق «ما ينقص لإكمال الوثيقة» (doc-quality.js)
     if (!rows.length) return '';
-    if (!f.rowIssues?.length && !f.cellIssues?.length) return `<div class="cp-f"><b>${esc(f.label)}</b>${tableOf(f.labels || f.columns, rows)}</div>`;
+    if (!f.rowIssues?.length && !f.cellIssues?.length) return `<div class="cp-f"${at}><b>${esc(f.label)}</b>${tableOf(f.labels || f.columns, rows)}</div>`;
     const dropped = new Map((f.rowIssues || []).map((x) => [x.row, x.reason]));
     const cells = new Map((f.cellIssues || []).map(([r, c, why]) => [`${r}:${c}`, why]));
     let k = 0;
@@ -262,12 +264,12 @@ function fieldHtml(f) {
       return r.map((c, j) => (cells.has(`${n}:${j}`) ? raw(`${esc(c)} ${REV(cells.get(`${n}:${j}`))}`) : c));
     });
     const ws = columnWidths(f.columns, rows);
-    return `<div class="cp-f"><b>${esc(f.label)}</b>${table((f.labels || f.columns || []).map((c, i) => ({ label: c, width: ws[i] })), marked)}</div>`;
+    return `<div class="cp-f"${at}><b>${esc(f.label)}</b>${table((f.labels || f.columns || []).map((c, i) => ({ label: c, width: ws[i] })), marked)}</div>`;
   }
   if (!String(v ?? '').trim()) return '';
-  if (f.issue) return `<div class="cp-f cp-flag"><b>${esc(f.label)}</b>${paras(v)}${REV(f.issue)}</div>`;
-  if (f.type === 'select') return `<div class="cp-f"><b>${esc(f.label)}</b><span class="tag gold">${esc(v)}</span></div>`;
-  return `<div class="cp-f"><b>${esc(f.label)}</b>${paras(v)}</div>`;
+  if (f.issue) return `<div class="cp-f cp-flag"${at}><b>${esc(f.label)}</b>${paras(v)}${REV(f.issue)}</div>`;
+  if (f.type === 'select') return `<div class="cp-f"${at}><b>${esc(f.label)}</b><span class="tag gold">${esc(v)}</span></div>`;
+  return `<div class="cp-f"${at}><b>${esc(f.label)}</b>${paras(v)}</div>`;
 }
 
 // أبواب الوثيقة: عنوان صغير عربي برقم الفصل وإطاره، ومرساة يقفز إليها الفهرس
@@ -294,7 +296,7 @@ function chapterBody(s, skip = null, viz = null, doc = null, gapKeys = null) {
   const shown = s.fields.filter((f) => !NEVER_PRINTED.has(f.key) && (!skip?.has(f.key) || f.issue || f.rowIssues?.length));
   if (skip) body += `<p class="cp-ref"><b>الهدف والمشكلة والنطاق والمدة والراعي والمخرجات</b> في ميثاق المبادرة أعلاه. وهنا ما بقي من البطاقة.</p>`;
   for (const f of shown) {
-    body += fieldHtml(f);
+    body += fieldHtml(f, s.key);
     const rows = Array.isArray(f.value) ? f.value : [];
     if (s.key === 'wbs' && f.key === 'packages' && !boardFigures('wbs', doc, viz)) body += wbsTree(f.columns, rows);
     if (s.key === 'schedule' && f.key === 'activities') {

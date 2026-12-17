@@ -378,3 +378,9 @@
   :root[data-mobile-ui="on"] .cps-secs li .xsp-state { display: inline-flex; gap: var(--adm-gap-xs); margin-block-start: var(--adm-gap-xs); margin-inline-start: 0; }
   :root[data-mobile-ui="on"] .cps-secs li .xsp-miss, :root[data-mobile-ui="on"] .cps-secs li .xsp-checks { font-size: var(--fs-sm); line-height: 1.6; }
 }
+/* وضع الفحص ووثيقة الإدارة على الهاتف (لوحة الفجوات م5): الوثيقة فوق واللوحة تحتها، وأزرار الرأس هدف لمس */
+@media (max-width: 640px), (max-device-width: 640px) {
+  :root[data-mobile-ui="on"] .gap-inspect-body { grid-template-columns: 1fr; grid-template-rows: 55vh minmax(0, 1fr); }
+  :root[data-mobile-ui="on"] .gap-inspect-side { border-inline-start: 0; border-top: 1px solid var(--brand-line); }
+  :root[data-mobile-ui="on"] .gap-inspect-head .btn-sm, :root[data-mobile-ui="on"] .gap-filter { min-height: var(--adm-tap); }
+}
