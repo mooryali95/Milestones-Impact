@@ -56,7 +56,7 @@ import { HEALTH_CHIP, TrackingPanel } from './Outcomes.jsx';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
 import { changedSinceRead, chapterChecks, chapterState, hasOpenNote, STATE_AR } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { DECISION_WAITING_AR, isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
-import { canResetBaseline, chapterCheck, chapterSummaryAr, FINAL_VIEW_AR, finalCompact, frameCriteria, journeyEmptyAr, nextStepAr } from '../../../supabase/functions/leaders-api/detail-view.js';
+import { canResetBaseline, chapterBoardRow, chapterCheck, chapterSummaryAr, FINAL_VIEW_AR, finalCompact, frameCriteria, journeyEmptyAr, nextStepAr } from '../../../supabase/functions/leaders-api/detail-view.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
@@ -71,7 +71,7 @@ import { chapterPhase, CHIPS_LEGEND_AR, neighbours, nextUnread, noteWho, phaseCo
 import { agoAr } from '../../../supabase/functions/leaders-api/ops-health.js';
 import DecisionForm, { DECISION_UI_ADMIN } from '../../../shared/ui/DecisionForm.jsx';
 import { chapterFromQuery, pushChapter, useWsMode } from '../cap-workspace.js';
-import { CAP_WS_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { CAP_WS_AR, CHAPTER_BOARD_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
@@ -108,7 +108,7 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
   const order = useMemo(() => units.flatMap((u) => u.items), [units]);
   const fresh = (sections || []).filter(changedSinceRead).length;
   // قواعد العرض من المصدر الواحد (detail-view.js): شارة الفحص باسم الفحص الفاشل ولا تظهر على فصل لم يبدأ، وخلاصة القائمة فوقها
-  const rowOf = (x) => { const state = chapterState(x); const warn = chapterChecks(checks, x, sections, CHECK_CHAPTERS); return { state, optional: x.optional, check: chapterCheck(warn, state) }; };
+  const rowOf = (x) => { const state = chapterState(x); const warn = chapterChecks(checks, x, sections, CHECK_CHAPTERS); return { state, optional: x.optional, missing: x.complete ? 0 : x.missing, check: chapterCheck(warn, state) }; };
   // المرحلة 5: القراءة والملاحظة فعلان منفصلان. mark_read يكتب وقت القراءة وحده فلا يمسح ملاحظة قائمة، وnote_only يكتب الملاحظة
   // وحدها فلا يمسح تقدير الفصل (admin.ts reviewSubmissionBy). استبدال ملاحظة قائمة أو حذفها بتأكيد يسمي كاتبها
   // المرحلة د: مع onPartial يُطلب من الخادم شريحة الفصل (slice) فيُدمج وحده، و«قرأته» يظهر فورًا (متفائل) ويُسترجع إن فشل.
@@ -186,15 +186,18 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
           {frameCriteria(u.items).map((t) => <small key={t} className="la-muted cps-crit-line" data-testid="frame-criteria">{t}</small>)}
           <ol className="cps-secs" style={{ listStyle: 'none', paddingInlineStart: 0 }}>{u.items.map((x) => {
             const { state: st, check } = rowOf(x);
-            // صف واحد لكل فصل، وتفاصيله (الحقول الناقصة والملاحظة) خلف الفتح؛ يُفتح وحده حين فيه جديد أو ملاحظة أو تحرير
+            // لوحة حالة الفصول (تصور لوحة الفجوات م1): شارة الحالة برمز ونص، وما ينقص والفحوص نصًا ظاهرًا خارج الفتح؛
+            // المتابعة (الملاحظة والقراءة) وحدها خلف الفتح، ويُفتح وحده حين فيه جديد أو ملاحظة أو تحرير
+            const b = chapterBoardRow(x, st, check, STATE_AR, isClosingSection(x));
             return (
               <li key={x.id} className={`${st === 'done' ? 'ok' : ''}${reading === x.key ? ' xsp-on' : ''}`} data-chapter={x.key} data-state={st} data-standing={x.standing || undefined}>
                 <details className="xsp-row" open={(edit === x.id && reading !== x.key) || changedSinceRead(x) || hasOpenNote(x) || undefined}>
                 <summary><span>{x.n ? `${x.n}. ` : ''}{x.title}<ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn"> جديد</span>}{chapterPhase(x) === 'draft' && <span className="la-chip xsp-draft-chip" data-testid="chapter-draft"> {CHAPTER_READ_AR.draftChip}</span>}{check && <span className="la-chip bad" title={check.title} data-testid="chapter-check"> {check.label}</span>}</span>
-                <small> · {x.optional ? 'اختياري' : STATE_AR[st]}</small></summary>
-                {!x.complete && !x.optional && !isClosingSection(x) && <small>{x.missing} حقول ناقصة</small>}
+                {' '}<span className={`la-chip xsp-state${b.chip.tone ? ` ${b.chip.tone}` : ''}`} data-testid="chapter-state-chip" data-state-chip={b.chip.key}><span aria-hidden="true">{b.chip.icon}</span> {b.chip.text}</span></summary>
                 {reading !== x.key && <ChapterFollow x={x} f={follow} />}
                 </details>
+                {b.missingCount > 0 && <small className="xsp-miss" data-testid="chapter-missing">{b.missing.length ? CHAPTER_BOARD_AR.missingOf(b.missing.join('، ')) : CHAPTER_READ_AR.missing(b.missingCount)}</small>}
+                {b.checks.length > 0 && <small className="xsp-checks" data-testid="chapter-checks-text">{CHAPTER_BOARD_AR.checkLine}: {b.checks.join('، ')}</small>}
                 <button type="button" className="la-link xsp-read" data-testid="chapter-read" aria-expanded={reading === x.key} aria-controls={reading === x.key ? 'xsp-reader' : undefined} onClick={() => setReading(reading === x.key ? null : x.key)}>{CHAPTER_READ_AR.read} <span className="sr-only">{x.title}</span></button>
               </li>
             );

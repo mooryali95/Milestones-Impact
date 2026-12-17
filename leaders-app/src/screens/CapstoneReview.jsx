@@ -261,7 +261,8 @@ export function FrameworkCriteria({ x }) {
     <div className="stack" data-testid="review-chapter-criteria">{x.frameworks.map((f) => {
       const chapters = (x.chapters || []).filter((c) => c.dimension === f.dimension).map((c) => c.title).filter(Boolean);
       const dim = DIM_AR[f.dimension] || RUBRIC_ONE_AR.general;
-      return <ChapterCriteria key={f.dimension} criteria={f.criteria} scores={x.scores} assessed={x.assessed} testid="chapter-criteria"
+      // الخبير لا يرى درجات سابقة قبل قراره: ما لم يُقيَّم «تقييمك يظهر بعد الحفظ» (قرار المالك، تصور لوحة الفجوات)
+      return <ChapterCriteria key={f.dimension} criteria={f.criteria} scores={x.scores} assessed={x.assessed} testid="chapter-criteria" pending={RUBRIC_ONE_AR.afterSave}
         title={`${RUBRIC_ONE_AR.readerBox}: ${dim}${chapters.length ? ` (${chapters.join('، ')})` : ''}`} />;
     })}</div>
   );

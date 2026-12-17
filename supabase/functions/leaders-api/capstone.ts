@@ -22,7 +22,7 @@ import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
   APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, cardWaitLineAr, cardPendingNote, CARD_PENDING_MAIL_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, READY_MIN, returnKind,
-  capstoneSubmitted, capstoneListRows, capstoneState, chapterLevel, levelsView, levelCriteria, GENERAL_DIM, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, AUTHENTICITY_AR, effectiveRubric, DOC_SCALE_ID, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, sponsorState, sponsorWarnings, SLA_MAX_DAYS } from './capstone.js';
+  capstoneSubmitted, capstoneListRows, capstoneState, chapterLevel, levelsView, levelCriteria, GENERAL_DIM, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, AUTHENTICITY_AR, effectiveRubric, DOC_SCALE_ID, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, withChapterGaps, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, sponsorState, sponsorWarnings, SLA_MAX_DAYS } from './capstone.js';
 import { CLEAN_FORMATS, docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
 import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_TERMS_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
@@ -154,6 +154,8 @@ async function build(p: any) {
 const sectionView = (s: any) => ({
   id: s.model.id, key: s.model.key, title: s.model.title_ar, icon: s.model.icon || '◆', dimension: s.model.dimension, points: s.model.points,
   complete: s.state.complete, missing: s.state.missing.length,
+  // أسماء الحقول الناقصة نفسها (لوحة حالة الفصول، تصور لوحة الفجوات م1): عناوين حقول النموذج لا إجابات المشارك
+  missing_fields: s.state.missing,
   // زمن الفصل بالدقائق من حقوله الظاهرة المطلوبة (workMinutes): مصدر خط الوثيقة الواحد
   minutes: workMinutes(s.fields), status: s.state.status, rating: s.state.rating,
   // فصل لا حقل مطلوبًا فيه للمشارك: لا يُحسب في الجاهزية (readiness)، فيُعرض «اختياري» لا «مكتمل»
@@ -1297,7 +1299,8 @@ export async function expertDoc(participantId: string) {
   const { doc: built, d } = await recordAndBuild(p, 'sponsor');
   // مسودات المشارك (المرحلة ب، قرار المالك 2026-12-16): نص فصل لم يُسلَّم لا يصل الخبير إلا بمفتاح الرؤية adv_drafts.
   // المعتمدة من لقطتها (d = null) لا مسودة فيها. وتعذّر قراءة المفتاح يحجب (افتراضه مطفأ)
-  const document = d ? await withoutDrafts(built, d, p.id) : built;
+  // ما ينقص كل فصل (تصور لوحة الفجوات م3) من البناء نفسه قبل الحجب، فيُسقط withoutDrafts أسماء الفصل المحجوب
+  const document = d ? await withoutDrafts(withChapterGaps(built, d), d, p.id) : built;
   // المعتمدة من لقطتها، فالملحق يُبنى حيًا ويُعلَّم «الحالة الآن» (levelsView)
   const levels = await (d ? Promise.resolve(d) : build(p)).then((x) => levelsView(x, !d), () => null);
   return withTracking(levels ? { ...document, review_levels: levels } : document, p.id);
@@ -1327,7 +1330,8 @@ export async function withoutDrafts(doc: any, d: any, participantId: string) {
   return {
     ...doc,
     ...(charterHidden && doc.meta ? { meta: { ...doc.meta, initiative: null, host: null, context: null, sponsor: null, start: null, end: null } } : {}),
-    sections: doc.sections.map((s: any) => (hidden.has(s.key) ? { ...s, draft_hidden: true, fields: (s.fields || []).map((f: any) => ({ ...f, value: null })) } : charterHidden ? unbind(s) : s)),
+    // الفصل المحجوب لا يُعلن ما ينقصه (gap): لا اكتمال ولا أسماء حقول، فلا يُحكم عليه بفجوة
+    sections: doc.sections.map((s: any) => (hidden.has(s.key) ? { ...s, draft_hidden: true, fields: (s.fields || []).map((f: any) => ({ ...f, value: null })), ...('gap' in s ? { gap: { complete: null, missing: [] } } : {}) } : charterHidden ? unbind(s) : s)),
     ...(hidden.has('cost-plan') ? { cost: null } : {}),
     // الفحوص تُحسب من كل الإجابات ومسوداتها، وتفصيلها يقتبس منها (رموز حزم، أسماء أنشطة، تواريخ البطاقة):
     // يبقى المفتاح والعنوان والنتيجة، ويسقط التفصيل ما دام فصل محجوبًا
@@ -1943,7 +1947,8 @@ export async function adminGet(b: Body, a: Admin | null = null) {
   // نفسه، فأول قراءة تفشل بذلك الترتيب هي التي تُسقط الطلب كما كانت، ولا رفض معلق بلا معالج (later)
   const later = <T>(x: Promise<T>) => { x.catch(() => {}); return x; };
   const adminReqP = later(c?.status === 'returned' ? openChangeRequestOf(p.id) : Promise.resolve(null));
-  const docP = later(withTracking({ ...document, review_levels: levelsView(state, !r.d) }, p.id));
+  // الإدارة ترى ما ينقص كل فصل دائمًا (ترى المسودات)، من البناء الحي حتى للمعتمدة (تصور لوحة الفجوات م3)
+  const docP = later(withTracking({ ...withChapterGaps(document, state), review_levels: levelsView(state, !r.d) }, p.id));
   const coreP = later(c?.status === 'approved' ? coreUpdateFor(p.id) : Promise.resolve(null));
   // كاتب ملاحظة كل فصل يُجلب بالتوازي مع المسار، لا بعده
   const notesP = later(adminReqP.then((adminReq) => withNoteBy(state.sections, state.sections.map(sectionView).map((x: any) => ({ ...x, ...outsideOf(adminReq, x.key) })), a?.email || null))

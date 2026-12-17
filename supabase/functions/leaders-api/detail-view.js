@@ -2,6 +2,7 @@
 // قواعد عرض صفحة المبادرة (تقرير وضوح صفحة المبادرة 2026-12-06): مصدر واحد تقرؤه شاشة الإدارة وخط الخبير
 // (ExpertSpine) وملف المشارك، فلا قاعدة عرض مكررة في مكوّن. دوال نقية بلا React ولا قاعدة بيانات.
 // ════════════════════════════════════════════════════════════════
+import { CHAPTER_BOARD_AR } from './labels.js';
 
 /** نص المعيار لصف واحد من levelCriteria: مراسيه مجموعة */
 const anchorsOf = (s) => (s?.criteria || []).map((r) => r.anchor).filter(Boolean).join(' · ');
@@ -28,20 +29,47 @@ export function frameCriteria(items) {
 export function chapterCheck(warn, state) {
   const list = (warn || []).filter((w) => w && w.title);
   if (!list.length || state === 'empty') return null;
-  return { label: list.length > 1 ? `${list[0].title} +${list.length - 1}` : list[0].title, title: list.map((w) => w.title).join('، '), count: list.length };
+  return { label: list.length > 1 ? `${list[0].title} +${list.length - 1}` : list[0].title, title: list.map((w) => w.title).join('، '), count: list.length,
+    // كل فحص نصًا ظاهرًا لا تلميحًا (لوحة حالة الفصول، المرحلة 1): التلميح لا يعمل على الهاتف
+    titles: list.map((w) => w.title) };
 }
 
 /**
- * سطر خلاصة الفصول فوق القائمة المضغوطة: «2 من 9 مكتملة · 1 فيه فحص».
- * rows: [{ state, optional, check }] حيث check ناتج chapterCheck
+ * سطر خلاصة الفصول فوق القائمة (لوحة حالة الفصول، تصور لوحة الفجوات م1): «2 من 9 مكتملة · 3 قيد الكتابة · 4 لم يبدأ
+ * · 1 فيه ملاحظة · 1 فيه فحص · 12 حقول ناقصة إجمالًا». المكتملة من المطلوبة، والباقي لا يُذكر حين يكون صفرًا.
+ * rows: [{ state, optional, check, missing }] حيث check ناتج chapterCheck وmissing عدد الحقول الناقصة
  */
 export function chapterSummaryAr(rows) {
-  const req = (rows || []).filter((r) => !r.optional);
-  const done = req.filter((r) => r.state === 'done').length;
-  const flagged = (rows || []).filter((r) => r.check).length;
-  const parts = [`${done} من ${req.length} مكتملة`];
-  if (flagged) parts.push(`${flagged} فيه فحص`);
+  const all = rows || [];
+  const req = all.filter((r) => !r.optional);
+  const count = (st) => req.filter((r) => r.state === st).length;
+  const flagged = all.filter((r) => r.check).length;
+  const missing = req.filter((r) => r.state !== 'done').reduce((a, r) => a + (Number(r.missing) || 0), 0);
+  const parts = [CHAPTER_BOARD_AR.done(count('done'), req.length)];
+  for (const [n, f] of [[count('writing'), CHAPTER_BOARD_AR.writing], [count('empty'), CHAPTER_BOARD_AR.empty], [count('note'), CHAPTER_BOARD_AR.note],
+    [flagged, CHAPTER_BOARD_AR.check], [missing, CHAPTER_BOARD_AR.missing]]) if (n) parts.push(f(n));
   return parts.join(' · ');
+}
+
+// شارة حالة الصف: رمز ونص معًا ولون، فلا تُقرأ الحالة باللون وحده
+const STATE_ICON = Object.freeze({ done: '✓', writing: '✎', empty: '○', note: '✉', optional: '–' });
+const STATE_TONE = Object.freeze({ done: 'ok', writing: 'warn', empty: '', note: 'warn', optional: '' });
+/**
+ * صف لوحة حالة الفصول: الشارة، وأسماء الحقول الناقصة ظاهرة (لا خلف <details>)، والفحوص نصًا.
+ * x: الفصل (sectionView: missing عدد، missing_fields أسماؤها إن وصلت)، state: chapterState، check: chapterCheck، stateAr: STATE_AR،
+ * closing: فصل ختامي لا يُعد نقصه
+ * @returns {{ chip: { key: string, icon: string, text: string, tone: string }, missing: string[], missingCount: number, checks: string[] }}
+ */
+export function chapterBoardRow(x, state, check, stateAr = {}, closing = false) {
+  const key = x?.optional ? 'optional' : state;
+  const text = x?.optional ? CHAPTER_BOARD_AR.optional : stateAr[state] || '';
+  const show = !x?.optional && !x?.complete && !closing;
+  const names = show && Array.isArray(x?.missing_fields) ? x.missing_fields.filter(Boolean) : [];
+  return {
+    chip: { key, icon: STATE_ICON[key] || '•', text, tone: STATE_TONE[key] || '' },
+    missing: names, missingCount: show ? names.length || Number(x?.missing) || 0 : 0,
+    checks: check?.titles || [],
+  };
 }
 
 export const FINAL_VIEW_AR = Object.freeze({ pending: 'يُحسب بعد التقديم', how: 'كيف يُحسب؟', unmeasured: 'لم يُقس' });

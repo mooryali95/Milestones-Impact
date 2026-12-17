@@ -2375,3 +2375,8 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .cps-ws-rail.open .cps-ws-list { z-index: 30; inline-size: min(20rem, 80vw); max-block-size: calc(100vh - 1rem); overflow: auto; background: var(--sand-paper); border-color: var(--line); box-shadow: var(--ws-shadow-l); }
 .cps-ws-rail.open .cps-ws-list-body, .cps-ws-rail.open .cps-ws-keys { display: grid; }
 @media (prefers-reduced-motion: reduce) { .cps-ws-row { transition: none; } }
+
+/* لوحة حالة الفصول (تصور لوحة الفجوات م1): شارة الحالة برمز ونص، وما ينقص والفحوص نصًا ظاهرًا تحت الصف */
+.cps-secs li .xsp-state { font-size: inherit; white-space: nowrap; flex: none; align-self: start; }
+.cps-secs li .xsp-miss, .cps-secs li .xsp-checks { display: block; overflow-wrap: anywhere; }
+.cps-secs li .xsp-checks { color: var(--st-bad, var(--ink-mid)); }

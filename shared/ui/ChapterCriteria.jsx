@@ -7,8 +7,9 @@ import { RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../supabase/functions/lead
 /** المعيار الذي قُيِّمت به الدرجة يطابق هذا المعيار؟ بلا معيار محفوظ يُعد مطابقًا (السلوك السابق) @param {any} r @param {any[]|null} assessed */
 export const sameCriterion = (r, assessed) => !Array.isArray(assessed) || !assessed.length || assessed.some((x) => x?.key === r.key && x?.title === r.title);
 /** criteria: [{ key, title, anchors?, anchor? }]، scores: درجات القرار الرسمي أو null، assessed: المعيار الذي قُيِّمت به (doc.rubric)،
- * فلا تُنسب درجة إلى معيار تغيّر بعدها. title: عنوان اختياري فوق الصندوق */
-export default function ChapterCriteria({ criteria, scores = null, assessed = null, title = RUBRIC_ONE_AR.readerBox, testid = 'chapter-criteria' }) {
+ * فلا تُنسب درجة إلى معيار تغيّر بعدها. title: عنوان اختياري فوق الصندوق. pending: سطر ما لم يُقيَّم؛ للخبير المستقل
+ * «تقييمك يظهر بعد الحفظ» (لا يرى درجات سابقة، قرار المالك)، وللإدارة «لم يُقيَّم بعد» */
+export default function ChapterCriteria({ criteria, scores = null, assessed = null, title = RUBRIC_ONE_AR.readerBox, testid = 'chapter-criteria', pending = RUBRIC_ONE_AR.notAssessed }) {
   const list = Array.isArray(criteria) ? criteria : [];
   if (!list.length) return null;
   return (
@@ -26,7 +27,7 @@ export default function ChapterCriteria({ criteria, scores = null, assessed = nu
             {anchors.length > 0 && <ol className="small">{anchors.map((a, i) => (
               <li key={i} value={anchors.length === 1 ? RUBRIC_MAX : i + 1}><small className="la-muted">{RUBRIC_LEVEL_NAMES_AR[anchors.length === 1 ? RUBRIC_MAX - 1 : i]}:</small> {a}</li>
             ))}</ol>}
-            <small className="la-muted" data-testid="criteria-feeds">{RUBRIC_ONE_AR.feedsInto(r.title)} · {scored ? RUBRIC_ONE_AR.current(n, RUBRIC_MAX) : prior ? RUBRIC_ONE_AR.priorRubric : RUBRIC_ONE_AR.notAssessed}</small>
+            <small className="la-muted" data-testid="criteria-feeds">{RUBRIC_ONE_AR.feedsInto(r.title)} · {scored ? RUBRIC_ONE_AR.current(n, RUBRIC_MAX) : prior ? RUBRIC_ONE_AR.priorRubric : pending}</small>
           </li>
         );
       })}</ul>

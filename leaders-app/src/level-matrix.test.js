@@ -461,7 +461,8 @@ describe('الفصل الاختياري في الواجهة: لا «مكتمل»
     // المقام الواحد (تدقيق 2026-12-04): الرأس يعدّ بنموذج التقدم الواحد، والمرشح في chapter-state.js isRequiredChapter
     expect(read('leaders-app/src/screens/Capstone.jsx')).toContain('const progress = docProgress(d.sections);');
     expect(read('supabase/functions/leaders-api/chapter-state.js')).toContain('!s.optional && s.counted !== false && !isClosingSection(s)');
-    expect(read('admin-app/src/screens/Capstones.jsx')).toContain("x.optional ? 'اختياري'");
+    expect(read('admin-app/src/screens/Capstones.jsx')).toContain('chapterBoardRow(x, st, check, STATE_AR,');
+    expect(read('supabase/functions/leaders-api/detail-view.js')).toContain('x?.optional ? CHAPTER_BOARD_AR.optional : stateAr[state]');
   });
   it('الجاهزية: كل الفصول غير محسوبة يعني نصف الفصول صفرًا لا كاملًا', () => {
     expect(readiness([{ complete: true, counted: false }], [])).toBe(50);
