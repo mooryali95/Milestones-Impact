@@ -30,10 +30,12 @@ describe('H17 مقتطف الإشعار', () => {
     expect(long.startsWith(e.slice(0, -1))).toBe(true);
     expect(e.slice(0, -1)).toMatch(/(كلمة|طويلة)$/);
   });
-  it('الإشعار يكتب مقتطفه بـ excerptOf لا بقص slice', () => {
+  it('الإشعار يكتب مقتطفه بـ messageBrief (مضمون البريد عبر excerptOf) لا بقص slice', () => {
     const core = read('core.ts');
     expect(core).not.toMatch(/plainText\(html\)\.slice/);
-    expect((core.match(/excerpt: excerptOf\(plainText\(html\)\)/g) || []).length).toBe(2);
+    expect(core).not.toMatch(/excerptOf\(plainText\(html\)\)/);
+    expect((core.match(/messageBrief\(html, /g) || []).length).toBe(3);
+    expect(read('../_shared/mail.ts')).toMatch(/excerptOf\(lead \? `\$\{lead\}\\n\$\{body\}` : body\)/);
   });
 });
 

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import MessageCenter from './screens/MessageCenter.jsx';
 import { MESSAGES_TEXT, PANEL_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { xpActionAnchor } from './screens/xp-anchors.js';
+import { mailButton, mailShell, mailText, messageBrief } from '../../supabase/functions/_shared/mail.ts';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root, host;
@@ -71,5 +72,16 @@ describe('«تحكيمي» ونمط اللجنة', () => {
     expect(form).not.toMatch(/xp\.capstone-review|spread|aggregate|per_criterion/);
     expect(form).toMatch(/no_conflict: true/);
     expect(PANEL_AR.brief.lines.length).toBe(8);
+  });
+  it('إشعار مشارك جديد من قالب بزر يعرض زر الفعل (المقتطف المخزن من messageBrief)', async () => {
+    const title = 'تذكير بموعد التسليم';
+    const { excerpt } = messageBrief(mailShell(title, `${mailText('أهلًا سارة،')}${mailText('بقي يومان على موعد التسليم.')}${mailButton('https://leaders.test/journey', 'افتح رحلتك')}`), title);
+    const item = { id: 'm1', category: 'deadline', title, excerpt, ref: null, action_until: null, resolved_at: null, read_at: null, emailed: true, created_at: '2026-12-05T00:00:00Z' };
+    const call = vi.fn(async (a) => (a === 'me.messages' ? { success: true, items: [item], unread: 1, muted: [], categories: [] } : { success: true }));
+    const h = await mount(<MessageCenter call={call} actions={{ list: 'me.messages', read: 'me.messages-read', prefs: 'me.mail-prefs' }} />);
+    const a = [...h.querySelectorAll('a')].find((x) => x.getAttribute('href') === 'https://leaders.test/journey');
+    expect(a?.textContent).toBe('افتح رحلتك');
+    expect(h.textContent).toContain('بقي يومان على موعد التسليم.');
+    expect(h.textContent).not.toContain('https://');
   });
 });

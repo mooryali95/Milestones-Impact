@@ -7,6 +7,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MAIL_CATEGORIES, MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import { DQ_UI } from '../../../supabase/functions/leaders-api/decision-queue.js';
+import { briefOf, cleanMessage, groupMessages } from '../../../supabase/functions/_shared/message-brief.js';
 import { Empty, ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 
 const DG = MESSAGES_TEXT.digest;
@@ -58,6 +59,26 @@ function Delivery({ v, busy, onSave }) {
     </section>
   );
 }
+// مضمون الرسالة كما يُعرض في كل مركز: موجز بسطرين أو ثلاثة و«اقرأ المزيد» لبقيته، وزر الفعل إن حمل النص رابطًا.
+// التنظيف من cleanMessage (المصدر الواحد مع الخادم)، فالرسائل المخزنة قبل التنظيف تظهر نظيفة بلا ترحيل
+const safeHref = (h) => /^https:\/\//i.test(h || '');
+function MessageBody({ m, T, onOpen }) {
+  const [open, setOpen] = useState(false);
+  const { body, action } = cleanMessage(m.excerpt, { title: m.title });
+  const { brief, more } = briefOf(body);
+  if (!body && !(action && safeHref(action.href))) return null;
+  return (
+    <div className="msgs-body">
+      {body && <p className="small msgs-brief" style={{ whiteSpace: 'pre-line' }}>{open ? body : brief}</p>}
+      <div className="row wrap msgs-acts">
+        {more && <button type="button" className="link small" aria-expanded={open} onClick={() => { setOpen(!open); if (!open) onOpen?.(); }}>{open ? T.readLess : T.readMore}</button>}
+        {action && safeHref(action.href) && <a className="btn ghost sm" href={action.href} onClick={() => onOpen?.()}>{action.label || T.openLink}</a>}
+      </div>
+    </div>
+  );
+}
+const Count = ({ n, T }) => (n > 1 ? <> <span className="la-chip msgs-count" aria-label={`${n} ${T.repeats}`}>×{n}</span></> : null);
+
 const when = (iso) => new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 
 /**
@@ -133,7 +154,8 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
     if (!r.success) { setD((x) => ({ ...x, items: before })); say(r.message, true); }
   };
   const doneItems = (d?.items || []).filter((i) => i.resolved_at);
-  const viewItems = view === 'action' ? waiting : view === 'done' ? doneItems : d?.items || [];
+  const viewItems = groupMessages(view === 'action' ? waiting : view === 'done' ? doneItems : d?.items || []);
+  const allItems = groupMessages(d?.items || []);
 
   if (err && !d) return <div className="page narrow stack"><h1>{T.title}</h1><ErrorBox message={err} onRetry={load} /></div>;
   if (!d) return (
@@ -185,18 +207,18 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
                 return (
                   <li key={m.id} className={`msgs-item${m.read_at ? '' : ' unread'}`} data-testid="notify-item">
                     <div className="row between wrap">
-                      <span className="grow">{!m.read_at && <span className="sr-only">{T.unread}: </span>}<b>{m.title}</b>
+                      <span className="grow">{!m.read_at && <span className="sr-only">{T.unread}: </span>}<b>{m.title}</b><Count n={m.count} T={T} />
                         <span className="small muted"> · {MAIL_CATEGORIES[m.category]?.label || ''} · {when(m.created_at)}{m.resolved_at ? ` · ${T.resolved}` : ''}</span></span>
                       {pending && <span className={`small${Date.parse(m.action_until) < Date.now() ? ' bad' : ' muted'}`}>{due(m.action_until)}</span>}
                     </div>
-                    {m.excerpt && <p className="small" style={{ whiteSpace: 'pre-line' }}>{m.excerpt}</p>}
+                    <MessageBody m={m} T={T} onOpen={() => { if (!m.read_at) read(m.ids); }} />
                     {pending && (
                       <div className="row">
-                        {anchor && T.waitingGo && <a className="btn sm" href={`${location.pathname}#${anchor}`} onClick={(e) => { if (!m.read_at) read([m.id]); if (onAction) { e.preventDefault(); onAction(anchor); } }}>{T.waitingGo}</a>}
+                        {anchor && T.waitingGo && <a className="btn sm" href={`${location.pathname}#${anchor}`} onClick={(e) => { if (!m.read_at) read(m.ids); if (onAction) { e.preventDefault(); onAction(anchor); } }}>{T.waitingGo}</a>}
                         <button type="button" className="btn ghost sm" onClick={() => markDone(m.id)}>{T.markDone}</button>
                       </div>
                     )}
-                    {!pending && !m.read_at && <button type="button" className="link small" onClick={() => read([m.id])}>{T.markRead}</button>}
+                    {!pending && !m.read_at && <button type="button" className="link small" onClick={() => read(m.ids)}>{T.markRead}</button>}
                   </li>
                 );
               })}
@@ -229,18 +251,17 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
           <h2 id="msgs-h" tabIndex={-1}>{T.tab}{d.unread > 0 && <span className="la-chip" style={{ marginInlineStart: 8 }}>{d.unread} {T.unread}</span>}</h2>
           {d.unread > 0 && <button type="button" className="link small" onClick={() => read(null)}>{T.markAll}</button>}
         </div>
-        {d.items.length === 0 ? <Empty title={T.empty} /> : (
+        {allItems.length === 0 ? <Empty title={T.empty} /> : (
           <ul className="msgs-list" role="list">
-            {d.items.map((m) => (
-              <li key={m.id} className={`msgs-item${m.read_at ? '' : ' unread'}`}>
-                <details onToggle={(e) => { if (e.currentTarget.open && !m.read_at) read([m.id]); }}>
-                  <summary>
-                    {!m.read_at && <span className="sr-only">{T.unread}: </span>}
-                    <b>{m.title}</b>
-                    <span className="small muted"> · {MAIL_CATEGORIES[m.category]?.label || ''} · {when(m.created_at)}{!m.emailed ? ` · ${T.muted}` : ''}{m.resolved_at ? ` · ${T.resolved}` : ''}</span>
-                  </summary>
-                  {m.excerpt && <p className="small" style={{ whiteSpace: 'pre-line' }}>{m.excerpt}</p>}
-                </details>
+            {allItems.map((m) => (
+              <li key={m.id} className={`msgs-item${m.read_at ? '' : ' unread'}`} data-testid="msg-item">
+                <div className="msgs-head">
+                  {!m.read_at && <span className="sr-only">{T.unread}: </span>}
+                  <b>{m.title}</b><Count n={m.count} T={T} />
+                  <span className="small muted"> · {MAIL_CATEGORIES[m.category]?.label || ''} · {when(m.created_at)}{!m.emailed ? ` · ${T.muted}` : ''}{m.resolved_at ? ` · ${T.resolved}` : ''}</span>
+                </div>
+                <MessageBody m={m} T={T} onOpen={() => { if (!m.read_at) read(m.ids); }} />
+                {!m.read_at && <button type="button" className="link small" onClick={() => read(m.ids)}>{T.markRead}</button>}
               </li>
             ))}
           </ul>

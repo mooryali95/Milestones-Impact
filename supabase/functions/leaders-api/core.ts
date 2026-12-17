@@ -18,7 +18,7 @@ import { mailPlan, prefsUrl, unsubHeaders, unsubToken, unsubUrl, verifyUnsubToke
 import { shouldHold } from './decision-queue.js';
 import { BLOCKING_MAILED_ACTION, blockingKey, isBlockingRef, threadHeaders, withinWindow } from './blocking-mail.js';
 import { mailTypeOf } from './mail-catalog.js';
-import { excerptOf, plainText, MAIL_REPLY_TO } from '../_shared/mail.ts';
+import { excerptOf, messageBrief, MAIL_REPLY_TO } from '../_shared/mail.ts';
 import { WORKSHOP_NO_HALL_NOTE } from './features.js';
 import { mailBudget, queueEta } from './mail-center.js';
 import { ERASE_DELETED, ERASE_GROUNDS, ERASE_KEPT, leftAr, PAYMENT_RETENTION_YEARS } from './erasure.js';
@@ -340,14 +340,14 @@ async function notifyParticipant({ to = '', subject, html, category, ref = null,
   if (pref.error) return { send: true, html, headers: undefined };
   const decided = mail ? mailPlan(category, pref.data?.muted || []) : { notify: true, send: false, headers: false };
   const title = String(subject || '').slice(0, 300);
-  const brief = excerptOf(plainText(html));
+  const brief = messageBrief(html, title).excerpt;
   // الإشعار نفسه (المرجع والفئة والعنوان والمقتطف) في مهلة قصيرة إعادةٌ للبريد نفسه بعد تعذّر أو نداء مكرر، لا رسالة ثانية:
   // صف واحد في المركز، والبريد يمضي كما كان. بلا مرجع لا يُعرف التكرار فيُكتب كما كان، وتعذّر الفحص لا يُسقط الإشعار
   const recent = ref ? await db.from('participant_notifications').select('id, excerpt').eq('participant_id', p.id).eq('category', category).eq('ref', ref).eq('title', title)
     .gte('created_at', new Date(Date.now() - NOTE_REPEAT_MS).toISOString()).limit(5) : null;
   const repeat = !recent?.error && ((recent?.data || []) as any[]).some((x) => (x.excerpt ?? null) === (brief ?? null));
   if (!repeat) {
-    const note = await db.from('participant_notifications').insert({ participant_id: p.id, category, title, excerpt: excerptOf(plainText(html)), ref, emailed: decided.send });
+    const note = await db.from('participant_notifications').insert({ participant_id: p.id, category, title, excerpt: brief, ref, emailed: decided.send });
     if (note.error) console.error('participant_notifications insert:', note.error);
   }
   if (!decided.send) return { send: false, html, headers: undefined };
@@ -390,7 +390,7 @@ async function notifyStaff({ subject, html, category, ref = null, recipient = nu
     mailed = blockingKey(ref, recipient.id);
   }
   const row: Record<string, unknown> = {
-    [col]: recipient.id, category, title: String(subject || '').slice(0, 300), excerpt: excerptOf(plainText(html)), ref, emailed: hold ? false : decided.send,
+    [col]: recipient.id, category, title: String(subject || '').slice(0, 300), excerpt: messageBrief(html, String(subject || '').slice(0, 300)).excerpt, ref, emailed: hold ? false : decided.send,
     ...(about ? { about_participant_id: about } : {}), ...(actionUntil ? { action_until: actionUntil } : {}),
   };
   // قبل الترحيل لا عمود للإمساك: يُكتب الإشعار بلاه ويُرسل البريد الفوري كما كان، فلا يضيع عنصر بلا بريد ولا طابور
@@ -422,7 +422,7 @@ async function lastBlockingMail(ref: string, expertId: string): Promise<{ ok: bo
 // (طُلب تعديل) يُكتب إشعار جديد بلا بريد. لا يُخزَّن شيء غير ما يُخزَّن لكل إشعار
 async function coalesceBlockingNote({ col, id, ref, category, subject, html, about, actionUntil }: { col: string; id: string; ref: string; category: string; subject: string; html: string; about: string | null; actionUntil: string }) {
   const now = new Date().toISOString();
-  const value = { title: String(subject || '').slice(0, 300), excerpt: excerptOf(`${BLOCKING_MAIL_AR.resubmitted} ${plainText(html)}`), action_until: actionUntil, created_at: now, read_at: null };
+  const value = { title: String(subject || '').slice(0, 300), excerpt: messageBrief(html, String(subject || '').slice(0, 300), BLOCKING_MAIL_AR.resubmitted).excerpt, action_until: actionUntil, created_at: now, read_at: null };
   try {
     const open = await db.from('participant_notifications').select('id').eq(col, id).eq('ref', ref).is('resolved_at', null).order('created_at', { ascending: false }).limit(1);
     const hit = !open.error && (open.data as any[])?.[0];
