@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import DocFrame from '../../shared/ui/DocFrame.jsx';
 import GapPanel from '../../shared/ui/GapPanel.jsx';
 import { gapSignals, sectionTitles } from '../../shared/ui/gap-panel.js';
-import { postDocScroll } from '../../shared/ui/doc-scroll.js';
+import { listenDocOpen, postDocScroll } from '../../shared/ui/doc-scroll.js';
 import { GAP_PANEL_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { exportProgress } from '../../src/lib/brand/export-progress.js';
 import { downloadDoneAr, downloadErrorAr } from '../../src/lib/brand/download-errors.js';
@@ -71,7 +71,18 @@ export default function GapInspect({ d }) {
   const [view, setView] = useState(false);
   const [inspect, setInspect] = useState(false);
   const btn = useRef(null);
+  const [at, setAt] = useState(null);
   const { html, err } = useDocHtml(d.doc, view);
+  // روابط لوحة الفصول والفحوص (openDocAt): تفتح «الوثيقة» هنا وتقفز إلى الحقل أو الفصل نفسه، لا القارئ
+  // اللوح المغلق يُفتح ويُمرَّر إليه حتى تجهز الوثيقة فتقفز هي؛ والمفتوح تقفز وثيقته وحدها، فلا يلغي تمريرُ اللوح القفزةَ
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  useEffect(() => listenDocOpen((t) => {
+    const was = viewRef.current;
+    setView(true);
+    setAt({ ...t, n: Date.now() });
+    if (!was) requestAnimationFrame(() => document.getElementById('gap-doc-view')?.scrollIntoView?.({ block: 'start' }));
+  }), []);
   return (
     <>
       <span className="la-row gap-actions">
@@ -80,7 +91,7 @@ export default function GapInspect({ d }) {
       </span>
       {view && (
         <section className="la-card gap-doc" id="gap-doc-view" aria-label={GAP_PANEL_AR.docView} data-testid="gap-doc-view">
-          <div>{html ? <DocFrame html={html} /> : <p className="la-muted" role="status">{err || GAP_PANEL_AR.rendering}</p>}</div>
+          <div>{html ? <DocFrame html={html} at={at} /> : <p className="la-muted" role="status">{err || GAP_PANEL_AR.rendering}</p>}</div>
           <aside><AdminGapPanel d={d} onJump={html ? postDocScroll : null} /></aside>
         </section>
       )}

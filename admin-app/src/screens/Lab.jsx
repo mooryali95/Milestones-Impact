@@ -12,6 +12,8 @@ import { Empty, Spinner, useUI } from '../ui.jsx';
 import { KINDS } from '../../../supabase/functions/leaders-api/lab.js';
 import LabBoard, { BOARD_LEVEL_AR, scaffoldText } from '../../../shared/lab/LabBoard.jsx';
 import TableWrap from '../TableWrap.jsx';
+import HowToRead from '../HowToRead.jsx';
+import { HOW_TO_READ_AR } from '../../../supabase/functions/leaders-api/labels.js';
 const KIND = KINDS;
 
 function Grants({ data, reload, canWrite }) {
@@ -200,7 +202,7 @@ export default function Lab({ canWrite }) {
   if (!data.success) return <div className="la-err" role="alert">{data.message}</div>;
   return (
     <>
-      <p className="la-muted">المختبر قسم مستقل في تطبيق القادة: أدوات عمل ومواقف محاكاة تُصحح فورًا وتمنح نقاطًا عند الإتقان. يراه من تفتحه له هنا، جهةً أو شخصًا، كله أو أداة منه. والأداة التي تجعلها «لكل المعتمدين» تظهر أيضًا لكل من اعتُمد مستواه في إطارها.</p>
+      <HowToRead id="lab"><p>{HOW_TO_READ_AR.lab}</p></HowToRead>
       <Grants data={data} reload={load} canWrite={canWrite} />
       <Items data={data} reload={load} canWrite={canWrite} />
     </>

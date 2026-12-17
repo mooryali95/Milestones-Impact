@@ -8,14 +8,14 @@ const T0 = '2026-12-01T10:00:00Z', T1 = '2026-12-05T10:00:00Z';
 const field = (key, label, value) => ({ key, label, type: 'text', value });
 const docSections = [
   { key: 'problem', title: 'المشكلة', fields: [field('what', 'ما المشكلة', 'طوابير المراجعين في الفروع طويلة')] },
-  { key: 'wbs', title: 'هيكل تجزئة العمل', fields: [field('scope', 'نطاق العمل', 'رقمنة خمس خدمات أساسية')] },
+  { key: 'wbs', title: 'هيكل تجزئة العمل', fields: [field('scope', 'نطاق العمل', 'رقمنة خمس خدمات أساسية'), field('owner', 'مالك العمل', '')] },
   { key: 'benefits-register', title: 'سجل المنافع', fields: [field('main', 'المنفعة الرئيسة', 'خفض زمن الانتظار إلى النصف')] },
 ];
 const NOTE_BY = { kind: 'expert', name: 'د. منى', mine: false, at: T0 };
 function world() {
   return [
     { id: 'm-problem', sub_id: 's-problem', key: 'problem', title: 'المشكلة', icon: '◆', dimension: 'milestone', complete: true, missing: 0, status: 'reviewed', updated_at: T1, reviewed_at: T0, note: 'وضّح من يتأثر بالمشكلة', note_by: NOTE_BY },
-    { id: 'm-wbs', sub_id: 's-wbs', key: 'wbs', title: 'هيكل تجزئة العمل', icon: '◆', dimension: 'milestone', complete: true, missing: 0, status: 'reviewed', updated_at: T0, reviewed_at: T1 },
+    { id: 'm-wbs', sub_id: 's-wbs', key: 'wbs', title: 'هيكل تجزئة العمل', icon: '◆', dimension: 'milestone', complete: !wbsGap, missing: wbsGap ? 1 : 0, missing_fields: wbsGap ? ['مالك العمل'] : [], status: 'reviewed', updated_at: T0, reviewed_at: T1 },
     { id: 'm-benefits', sub_id: 's-benefits', key: 'benefits-register', title: 'سجل المنافع', icon: '◆', dimension: 'impact', complete: true, missing: 0, status: 'submitted', updated_at: T1 },
   ];
 }
@@ -50,6 +50,7 @@ async function open(page, srv, role = 'admin') {
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
 }
 let extraChecks = [];
+let wbsGap = false;
 const row = (page, k) => page.locator(`.cps-secs li[data-chapter="${k}"]`);
 
 for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 900 } }, { name: 'الهاتف 390', size: { width: 390, height: 844 } }]) {
@@ -167,7 +168,7 @@ test('«عرض فقط»: يقرأ ويتنقل بلا زر كتابة', async ({
   await expect(row(page, 'problem').getByTestId('chapter-note')).toContainText('وضّح من يتأثر بالمشكلة');
 });
 
-test('الفحص المخفق رابط يفتح فصله في القارئ، ودليل الشارات مطوي ابتداءً', async ({ page }) => {
+test('الفحص المخفق رابط يفتح «الوثيقة» عند فصله، ودليل الشارات مطوي ابتداءً', async ({ page }) => {
   extraChecks = [{ key: 'wbs-owner', ok: false, title: 'مالك لكل مهمة', detail: 'مهمة بلا مالك' }, { key: 'sponsor', ok: true, title: 'راعٍ مسمّى' }];
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -179,7 +180,20 @@ test('الفحص المخفق رابط يفتح فصله في القارئ، و�
     await expect(page.getByTestId('check-jump')).toHaveCount(1);
     if (process.env.GAP_SHOTS) await page.screenshot({ path: `${process.env.GAP_SHOTS}/gl-admin-board-1440.png`, fullPage: true });
     await page.getByTestId('check-jump').click();
-    await expect(row(page, 'wbs')).toHaveClass(/xsp-on/);
-    await expect(page.locator('#xsp-reader')).toBeVisible();
+    await expect(page.getByTestId('gap-doc-view')).toBeVisible();
+    await page.waitForFunction(() => !!document.querySelector('[data-testid="gap-doc-view"] iframe')?.contentDocument?.querySelector('[data-gap-last]'), null, { timeout: 15000 });
   } finally { extraChecks = []; }
+});
+
+test('القارئ: الحقل الناقص رابط يقفز إلى سطره «لم يُكتب بعد» داخل الفصل', async ({ page }) => {
+  wbsGap = true;
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, server());
+    await row(page, 'wbs').getByTestId('chapter-read').click();
+    const reader = page.getByTestId('chapter-reader');
+    await expect(reader.frameLocator('iframe').locator('#sec-wbs-owner')).toContainText('لم يُكتب بعد');
+    await reader.getByTestId('reader-field-jump').click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="reader-frame"]')?.contentDocument?.querySelector('[data-gap-last]')?.id === 'sec-wbs-owner');
+  } finally { wbsGap = false; }
 });

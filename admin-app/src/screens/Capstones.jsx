@@ -54,7 +54,7 @@ import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js';
 import { HEALTH_CHIP, TrackingPanel } from './Outcomes.jsx';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
-import { checkTarget } from '../../../shared/ui/doc-scroll.js';
+import { boardJumps, checkTarget, openDocAt, scrollDocTo } from '../../../shared/ui/doc-scroll.js';
 import { changedSinceRead, chapterChecks, chapterState, hasOpenNote, STATE_AR } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { DECISION_WAITING_AR, isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
 import { canResetBaseline, chapterBoardRow, chapterCheck, chapterSummaryAr, FINAL_VIEW_AR, finalCompact, frameCriteria, journeyEmptyAr, nextStepAr } from '../../../supabase/functions/leaders-api/detail-view.js';
@@ -102,14 +102,21 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
   }, [sync]);
   // المرحلة 6: خطوة «الفصول» في مسار المبادرة تفتح القارئ نفسه على فصل بعينه (openReq: { key, n } يتجدد مع كل طلب)، فلا قارئ ثانٍ
   // روابط اللوحة (ما ينقص والفحص) تمر بالطلب نفسه، فمسار واحد لكل قفزة إلى القارئ
-  const [boardReq, setBoardReq] = useState(null);
-  const openAt = (k) => setBoardReq({ key: k, n: Date.now() });
+  // الطلب قد يحمل حقلًا (field): يقفز القارئ إليه بعد رسم الفصل (مرساة sec-<فصل>-<حقل> في chapterHtml)
+  const [readAt, setReadAt] = useState(null);
   useEffect(() => {
-    const req = [openReq, boardReq].filter((r) => r?.key).sort((a, b) => b.n - a.n)[0];
+    const req = openReq?.key ? openReq : null;
     if (!req) return;
+    setReadAt(req.field ? { section: req.key, field: req.field, n: req.n } : null);
     setReading(req.key);
     requestAnimationFrame(() => { const el = document.getElementById('xsp-reader'); el?.scrollIntoView?.({ block: 'start' }); el?.querySelector('#xsp-reader-h')?.focus({ preventScroll: true }); });
-  }, [openReq, boardReq]);
+  }, [openReq]);
+  // الحقل الناقص فارغ بتعريفه، و«الوثيقة» الكاملة لا ترسم الفارغ؛ فروابط الناقص والشارة تفتح القارئ الذي يرسم مرساته (chapterHtml empties)
+  const readField = (t) => {
+    setReadAt({ section: t.section, field: t.field || null, n: Date.now() });
+    setReading(t.section);
+    requestAnimationFrame(() => document.getElementById('xsp-reader')?.scrollIntoView?.({ block: 'start' }));
+  };
   const units = useMemo(() => spineUnits(sections), [sections]);
   const order = useMemo(() => units.flatMap((u) => u.items), [units]);
   const fresh = (sections || []).filter(changedSinceRead).length;
@@ -170,7 +177,7 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
   const inZone = !!ws?.host && !phone;
   // في مساحة العمل ينتظر القارئ منطقته الثالثة، فلا يُركّب في موضعه ثم يُنقل (وميض وفقد تركيز في الرابط العميق)
   const waitHost = !!ws && !ws.host && !phone;
-  const reader = open ? <ChapterReader key={open.key} doc={doc} x={open} order={order} sections={sections} onGo={setReading} onClose={closeReader} follow={follow} participantId={participantId} phone={phone} scores={scores} /> : null;
+  const reader = open ? <ChapterReader key={open.key} at={readAt?.section === open.key ? readAt : null} doc={doc} x={open} order={order} sections={sections} onGo={setReading} onClose={closeReader} follow={follow} participantId={participantId} phone={phone} scores={scores} /> : null;
   return (
     <div className="xsp" data-expert-spine>
       {inZone && reader && createPortal(reader, ws.host)}
@@ -200,16 +207,22 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
             // لوحة حالة الفصول (تصور لوحة الفجوات م1): شارة الحالة برمز ونص، وما ينقص والفحوص نصًا ظاهرًا خارج الفتح؛
             // المتابعة (الملاحظة والقراءة) وحدها خلف الفتح، ويُفتح وحده حين فيه جديد أو ملاحظة أو تحرير
             const b = chapterBoardRow(x, st, check, STATE_AR, isClosingSection(x));
+            const j = boardJumps(x, b);
             return (
               <li key={x.id} className={`${st === 'done' ? 'ok' : ''}${reading === x.key ? ' xsp-on' : ''}`} data-chapter={x.key} data-state={st} data-standing={x.standing || undefined}>
                 <details className="xsp-row" open={(edit === x.id && reading !== x.key) || changedSinceRead(x) || hasOpenNote(x) || undefined}>
-                <summary><span>{x.n ? `${x.n}. ` : ''}{x.title}<ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn" title={CHIP_MEANS.get('جديد')}> جديد</span>}{chapterPhase(x) === 'draft' && <span className="la-chip xsp-draft-chip" data-testid="chapter-draft"> {CHAPTER_READ_AR.draftChip}</span>}{check && <span className="la-chip bad" title={check.title} data-testid="chapter-check"> {check.label}</span>}</span>
-                {' '}<span className={`la-chip xsp-state${b.chip.tone ? ` ${b.chip.tone}` : ''}`} data-testid="chapter-state-chip" data-state-chip={b.chip.key} title={CHIP_MEANS.get(b.chip.text) || undefined}><span aria-hidden="true">{b.chip.icon}</span> {b.chip.text}</span></summary>
+                <summary><span>{j ? <button type="button" className="la-link gap-jump xsp-title" data-testid="chapter-title-jump" onClick={(e) => { e.preventDefault(); openDocAt(j.title); }} aria-label={GAP_PANEL_AR.jump(x.title, null)}>{x.n ? `${x.n}. ` : ''}{x.title}</button> : <>{x.n ? `${x.n}. ` : ''}{x.title}</>}<ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn" title={CHIP_MEANS.get('جديد')}> جديد</span>}{chapterPhase(x) === 'draft' && <span className="la-chip xsp-draft-chip" data-testid="chapter-draft"> {CHAPTER_READ_AR.draftChip}</span>}{check && <span className="la-chip bad" title={check.title} data-testid="chapter-check"> {check.label}</span>}</span>
+                {' '}{(() => { const chip = <><span aria-hidden="true">{b.chip.icon}</span> {b.chip.text}</>; const cls = `la-chip xsp-state${b.chip.tone ? ` ${b.chip.tone}` : ''}`; const tip = CHIP_MEANS.get(b.chip.text) || undefined;
+                  return j ? <button type="button" className={`${cls} gap-jump`} data-testid="chapter-state-chip" data-state-chip={b.chip.key} data-section={j.chip.section} data-field={j.chip.field || undefined} title={tip} onClick={(e) => { e.preventDefault(); if (j.chip.field) readField(j.chip); else openDocAt(j.chip); }}>{chip}</button>
+                    : <span className={cls} data-testid="chapter-state-chip" data-state-chip={b.chip.key} title={tip}>{chip}</span>; })()}</summary>
                 {reading !== x.key && <ChapterFollow x={x} f={follow} />}
                 </details>
                 {/* ما ينقص والفحوص روابط تفتح الفصل نفسه في القارئ (طلب المالك: أضغط على الفجوة فأنتقل إليها) */}
-                {b.missingCount > 0 && <small className="xsp-miss" data-testid="chapter-missing"><button type="button" className="la-link gap-jump" data-testid="chapter-gap-jump" onClick={() => openAt(x.key)} aria-label={GAP_PANEL_AR.jump(x.title, null)}>{b.missing.length ? CHAPTER_BOARD_AR.missingOf(b.missing.join('، ')) : CHAPTER_READ_AR.missing(b.missingCount)}</button></small>}
-                {b.checks.length > 0 && <small className="xsp-checks" data-testid="chapter-checks-text"><button type="button" className="la-link gap-jump" data-testid="chapter-check-jump" onClick={() => openAt(x.key)} aria-label={GAP_PANEL_AR.jumpCheck(x.title)}>{CHAPTER_BOARD_AR.checkLine}: {b.checks.join('، ')}</button></small>}
+                {/* كل حقل ناقص رابط إلى مرساته في القارئ (readField)، والعدد وحده إلى بداية الفصل؛ الفصل المخفي نص بلا رابط */}
+                {b.missingCount > 0 && <small className="xsp-miss" data-testid="chapter-missing">{!j ? (b.missing.length ? CHAPTER_BOARD_AR.missingOf(b.missing.join('، ')) : CHAPTER_READ_AR.missing(b.missingCount))
+                  : j.missing.length ? <>{CHAPTER_BOARD_AR.missingOf('')}{j.missing.map((m, i) => <React.Fragment key={m.label}>{i ? '، ' : ''}<button type="button" className="la-link gap-jump" data-testid="chapter-gap-jump" data-section={m.target.section} data-field={m.target.field} onClick={() => readField(m.target)} aria-label={GAP_PANEL_AR.jump(x.title, m.label)}>{m.label}</button></React.Fragment>)}</>
+                  : <button type="button" className="la-link gap-jump" data-testid="chapter-gap-jump" data-section={j.title.section} onClick={() => openDocAt(j.title)} aria-label={GAP_PANEL_AR.jump(x.title, null)}>{CHAPTER_READ_AR.missing(b.missingCount)}</button>}</small>}
+                {b.checks.length > 0 && <small className="xsp-checks" data-testid="chapter-checks-text">{j?.check ? <button type="button" className="la-link gap-jump" data-testid="chapter-check-jump" data-section={j.check.section} onClick={() => openDocAt(j.check)} aria-label={GAP_PANEL_AR.jumpCheck(x.title)}>{CHAPTER_BOARD_AR.checkLine}: {b.checks.join('، ')}</button> : <>{CHAPTER_BOARD_AR.checkLine}: {b.checks.join('، ')}</>}</small>}
                 <button type="button" className="la-link xsp-read" data-testid="chapter-read" aria-expanded={reading === x.key} aria-controls={reading === x.key ? 'xsp-reader' : undefined} onClick={() => setReading(reading === x.key ? null : x.key)}>{CHAPTER_READ_AR.read} <span className="sr-only">{x.title}</span></button>
               </li>
             );
@@ -299,7 +312,7 @@ function ChapterThread({ x, f, can }) {
 // قارئ الفصل (المرحلة 4): إجابات الفصل بعارض ملف العمل الكامل نفسه (chapterHtml في brand/capstone.js) داخل إطار معزول
 // بلا نصوص برمجية، فلا يتسرب نمط الوثيقة إلى اللوحة. السابق والتالي بترتيب الوثيقة، و«التالي غير المقروء» يلتف،
 // ومفاتيح الطابور نفسها (navKey) والقارئ مفتوح يُسكت طابور المبادرات (data-qbusy). على الهاتف لوح بعرض الشاشة
-function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, participantId, phone, scores = null }) {
+function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, participantId, phone, scores = null, at = null }) {
   const head = useRef(null);
   const frame = useRef(null);
   const [html, setHtml] = useState(null);
@@ -310,7 +323,7 @@ function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, partici
   useEffect(() => {
     let live = true;
     setHtml(null); setFailed(false);
-    import('../../../src/lib/brand/capstone.js').then((B) => { if (live) setHtml({ body: B.chapterHtml(doc, x.key), style: B.STYLE }); }).catch((e) => { console.error(e); if (live) setFailed(true); });
+    import('../../../src/lib/brand/capstone.js').then((B) => { if (live) setHtml({ body: B.chapterHtml(doc, x.key, { empties: !x.draft_hidden }), style: B.STYLE }); }).catch((e) => { console.error(e); if (live) setFailed(true); });
     return () => { live = false; };
   }, [doc, x.key]);
   useEffect(() => {
@@ -333,7 +346,11 @@ function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, partici
     ro.current?.disconnect();
     const d = frame.current?.contentDocument;
     if (d?.documentElement && typeof ResizeObserver !== 'undefined') { ro.current = new ResizeObserver(() => fit()); ro.current.observe(d.documentElement); }
+    if (at) jumpTo(at.field);
   };
+  // القفزة إلى حقل داخل الفصل: الحقل المكتوب أو مرساة الناقص (chapterHtml empties)، وإلا بداية الفصل
+  const jumpTo = (field) => { const d = frame.current?.contentDocument; if (d) scrollDocTo(d, { section: x.key, field }); };
+  useEffect(() => { if (at && frame.current?.contentDocument?.body?.childElementCount) jumpTo(at.field); }, [at?.n]);
   useEffect(() => () => ro.current?.disconnect(), []);
   // المسودة تُعرض للقراءة وحدها بشريط ظاهر (المرحلة ب): الإدارة ترى ما كتبه المشارك ولو لم يُرسله. ما لم يبدأ وحده فارغ
   const draft = chapterPhase(x) === 'draft';
@@ -361,7 +378,11 @@ function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, partici
         : !html ? <p className="la-muted">{CHAPTER_READ_AR.loading}</p>
         : !html.body ? <p className="la-muted" data-testid="reader-empty">{CHAPTER_READ_AR.empty}</p>
         : <iframe ref={frame} className={`xsp-frame${draft ? ' draft' : ''}`} data-testid="reader-frame" data-draft={draft || undefined} title={x.title} sandbox="allow-same-origin" srcDoc={src} onLoad={onFrameLoad} />}
-      {!x.complete && !x.optional && !empty && !isClosingSection(x) && <small className="la-muted">{CHAPTER_READ_AR.missing(x.missing)}</small>}
+      {/* ما ينقص الفصل: كل حقل رابط يقفز إلى موضعه في القارئ نفسه (المسودة المخفية بلا روابط) */}
+      {!x.complete && !x.optional && !empty && !isClosingSection(x) && (
+        html?.body && !x.draft_hidden && Array.isArray(x.missing_fields) && x.missing_fields.length
+          ? <small className="la-muted" data-testid="reader-missing">{CHAPTER_BOARD_AR.missingOf('')}{x.missing_fields.map((f, i) => <React.Fragment key={f}>{i ? '، ' : ''}<button type="button" className="la-link gap-jump" data-testid="reader-field-jump" data-field={f} onClick={() => jumpTo(f)} aria-label={GAP_PANEL_AR.jump(x.title, f)}>{f}</button></React.Fragment>)}</small>
+          : <small className="la-muted">{CHAPTER_READ_AR.missing(x.missing)}</small>)}
       <ChapterCriteria criteria={x.criteria} scores={scores} assessed={doc?.rubric || null} />
       <ChapterFollow x={x} f={follow} />
     </section>
@@ -883,7 +904,8 @@ export function VersionChanges({ changes }) {
 // مسيرة الوثيقة (الوثيقة الحية، المرحلة الأولى): المحطات بتواريخها وأرقامها، ومقارنة أي نسختين (افتراضيًا خط الأساس مقابل
 // الأحدث)، والنمو بُعدًا ببُعد، وتقييم خط الأساس وإعادة تحديده بسبب. لا شاشة جديدة: قسم مطوي في صفحة المبادرة يُجلب عند فتحه
 const LEVELS_N = Array.from({ length: RUBRIC_MAX }, (_, i) => i + 1);
-export function DocJourney({ id, canWrite }) {
+// hidden: فصول مخفية في الوثيقة الحية (مسودة لم تُكشف) لا موضع لها فلا روابط إليها
+export function DocJourney({ id, canWrite, hidden = [] }) {
   const { toast } = useUI();
   const [open, setOpen] = useState(false);
   const [d, setD] = useState(null);
@@ -967,8 +989,10 @@ export function DocJourney({ id, canWrite }) {
             {!d.compare.chapters.length ? <p className="la-muted">{JOURNEY_AR.same}</p> : d.compare.chapters.map((ch) => (
               <details key={ch.key}>
                 <summary><b>{ch.title}</b> <span className="la-chip">{CHANGE_STATE_AR[ch.state]}</span></summary>
+                {/* الفصل والحقل روابط إلى موضعهما في «الوثيقة» الحية (openDocAt)، والمحذوف لا موضع له */}
+                {ch.state !== 'removed' && !hidden.includes(ch.key) && <button type="button" className="la-link gap-jump small" data-testid="journey-chapter-jump" data-section={ch.key} onClick={() => openDocAt({ section: ch.key })}>{GAP_PANEL_AR.jump(ch.title, null)}</button>}
                 <TableWrap><table className="la-table"><thead><tr><th>الحقل</th><th>التغيير</th></tr></thead><tbody>
-                  {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td><FieldDiff before={valueText(f.before)} after={valueText(f.after)} link="la-link" muted="la-muted" /></td></tr>)}
+                  {ch.fields.map((f) => <tr key={f.key}><td>{ch.state !== 'removed' && !hidden.includes(ch.key) && f.after != null ? <button type="button" className="la-link gap-jump" data-testid="journey-field-jump" data-section={ch.key} data-field={f.label} onClick={() => openDocAt({ section: ch.key, field: f.label })}>{f.label}</button> : f.label}</td><td><FieldDiff before={valueText(f.before)} after={valueText(f.after)} link="la-link" muted="la-muted" /></td></tr>)}
                 </tbody></table></TableWrap>
               </details>
             ))}
@@ -1327,9 +1351,13 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
         const near = copiedFromExamples(d.doc, EXAMPLES);
         return near.length ? (
           <section className="la-card" role="note">
-            <h3>قريبة من المثال المحلول</h3>
-            <p className="la-muted">هذه الحقول تطابق جواب المثال المحلول في أغلب كلماتها. اسأل المشارك عن واقع مبادرته فيها قبل التقييم.</p>
-            <ul>{near.map((x) => <li key={`${x.chapter}-${x.field}`}><b>{x.chapter}:</b> {x.field} <span className="la-muted">(مثال {x.sector})</span></li>)}</ul>
+            <details>
+              <summary><h3 style={{ display: 'inline' }}>قريبة من المثال المحلول</h3> <span className="la-chip">{near.length}</span></summary>
+              <p className="la-muted">هذه الحقول تطابق جواب المثال المحلول في أغلب كلماتها. اسأل المشارك عن واقع مبادرته فيها قبل التقييم.</p>
+              <ul>{[...near.reduce((m, x) => m.set(x.chapter, [...(m.get(x.chapter) || []), x]), new Map())].map(([ch, xs]) => (
+                <li key={ch}><b>{ch}:</b> {xs.map((x, i) => <span key={x.field}>{i > 0 && ' · '}{x.key ? <button type="button" className="la-link gap-jump" data-testid="near-field-jump" data-section={x.key} data-field={x.field} onClick={() => openDocAt({ section: x.key, field: x.field })}>{x.field}</button> : x.field}</span>)} <span className="la-muted">(مثال {xs[0].sector})</span></li>
+              ))}</ul>
+            </details>
           </section>
         ) : null;
       })()}
@@ -1339,11 +1367,11 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
           <h3 title={METRIC_TIP_AR.level}>الفصول <DocLevelMeter level={d.doc?.review_levels?.level} /></h3>
           <ExpertSpine doc={d.doc} sections={d.sections} checks={d.checks} canWrite={canWrite} onSaved={load} onPartial={partial} participantId={id} onReadFull={openWorking} openReq={openReq} scores={d.review?.scores || d.doc?.review?.scores || null} />
           <h3>فحوص الاتساق</h3>
-          {/* الفحص المخفق رابط إلى أول فصل يُصلح فيه (CHECK_CHAPTERS عبر checkTarget) يفتحه في القارئ */}
+          {/* الفحص المخفق رابط إلى أول فصل يُصلح فيه (CHECK_CHAPTERS عبر checkTarget) يفتحه في «الوثيقة» عند موضعه */}
           <ul className="cps-checks" data-testid="consistency-checks">{d.checks.map((x) => {
             const t = !x.ok ? checkTarget(x.key, d.sections) : null;
             return <li key={x.key} className={x.ok ? 'ok' : 'no'}>{t
-              ? <button type="button" className="la-link gap-jump" data-testid="check-jump" data-section={t.section} onClick={() => setOpenReq({ key: t.section, n: Date.now() })}>{x.title}</button>
+              ? <button type="button" className="la-link gap-jump" data-testid="check-jump" data-section={t.section} onClick={() => openDocAt(t)}>{x.title}</button>
               : x.title}{x.detail && <small>{x.detail}</small>}</li>;
           })}</ul>
         </section>
@@ -1381,7 +1409,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
       </div>
 
       {/* مسيرة الوثيقة وخط أساسها (الوثيقة الحية، المرحلة الأولى): أداة سجل، تحت العمودين ومطوية حتى تُفتح */}
-      <DocJourney key={id} id={id} canWrite={canWrite} />
+      <DocJourney key={id} id={id} canWrite={canWrite} hidden={(d.doc?.sections || []).filter((x) => x.draft_hidden).map((x) => x.key)} />
 
       {d.pass && <PassPanel d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
       {d.second && <SecondOpinionPanel key={id} d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />}

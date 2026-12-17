@@ -173,7 +173,7 @@ describe('القرب من المثال: تنبيه لا يمنع', () => {
     const risks = ex.sections.find((s) => s.key === 'raid').fields.find((f) => f.key === 'items').value;
     expect(nearCopy([risks[0], ['R9', 'خطر', 'خطر آخر من واقع مبادرتي لا يشبه شيئًا', '2', '2', 'أنا', 'متابعة', '1']], risks)).toBe(true);
     const doc = { sections: [{ key: 'options-analysis', title: 'المبرر والبدائل', fields: [{ key: 'recommendation', label: 'التوصية ومبررها', value: rec }] }] };
-    expect(copiedFromExamples(doc, EXAMPLES)).toEqual([{ chapter: 'المبرر والبدائل', field: 'التوصية ومبررها', sector: 'الخدمات الحكومية' }]);
+    expect(copiedFromExamples(doc, EXAMPLES)).toEqual([{ chapter: 'المبرر والبدائل', field: 'التوصية ومبررها', sector: 'الخدمات الحكومية', key: 'options-analysis' }]);
     expect(copiedFromExamples({ sections: [] }, EXAMPLES)).toEqual([]);
   });
 });

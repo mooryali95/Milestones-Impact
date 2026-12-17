@@ -77,6 +77,10 @@ test('نمط العمل: شرائح بافتراضي من نوع المرحلة�
   await expect(dlg.getByTestId('mode-training')).toHaveAttribute('data-mode', 'shared');
   await expect(dlg.getByTestId('mode-ojt')).toHaveAttribute('data-mode', 'groups');
   await expect(dlg.getByTestId('mode-profile')).toHaveAttribute('data-mode', 'individual');
+  // معاني الأنماط مطوية في «كيف تُقرأ» لا بين الشرائح وزر الحفظ
+  await expect(dlg.locator('.la-mode-legend')).toBeHidden();
+  await dlg.getByTestId('how-work-modes').locator('summary').click();
+  await expect(dlg.locator('.la-mode-legend')).toBeVisible();
   await expect(dlg.getByTestId('work-modes')).toContainText('يرى المشارك في المرحلة مجموعته وخبيرها');
   await expect(dlg.getByRole('button', { name: 'حفظ نمط العمل' })).toBeDisabled();
   await dlg.getByTestId('mode-training').click();

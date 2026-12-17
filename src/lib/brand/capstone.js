@@ -246,10 +246,13 @@ export const tableOf = (columns, rows, empty) => { const ws = columnWidths(colum
 
 // علامة «يحتاج مراجعة» في ملف العمل: القيمة الأصلية تبقى ظاهرة، وسببها بجانبها (doc-quality.js cleanDoc keep)
 const REV = (why) => `<small class="cp-rev">يحتاج مراجعة: ${esc(REASONS[why] || why)}</small>`;
-function fieldHtml(f, sec = null) {
+// empties (قارئ الفصل وحده): الحقل الفارغ يُرسم سطرًا باسمه «لم يُكتب بعد» بالمرساة نفسها، فيقع رابط «ما ينقص» عليه
+const EMPTY_FIELD = (f, at) => `<div class="cp-f cp-f-empty"${at}><b>${esc(f.label)}</b><small class="cp-rev">${esc(REASONS.empty)}</small></div>`;
+function fieldHtml(f, sec = null, empties = false) {
   // مرساة الحقل (تصور لوحة الفجوات م4): sec-<فصل>-<حقل> واسمه، فتقفز إليه روابط الأدلة في لوحة الفجوات. لا أثر مرئي
   const at = sec && f.key ? ` id="sec-${esc(sec)}-${esc(f.key)}" data-sec="${esc(sec)}" data-field="${esc(f.label)}"` : '';
   const v = f.value;
+  if (empties && at && (Array.isArray(v) ? !v.filter(filled).length : !String(v ?? '').trim())) return EMPTY_FIELD(f, at);
   if (f.type === 'table') {
     const rows = (Array.isArray(v) ? v : []).filter(filled);
     // الجدول الفارغ لا يُعرض: ما ينقص يُجمع في ملحق «ما ينقص لإكمال الوثيقة» (doc-quality.js)
@@ -289,14 +292,14 @@ function boardFigures(key, doc, viz) {
 }
 
 // متن الفصل: دليله وحقوله ورسومه، بلا فاتحة. يُطبع وحده في صفحته، أو بعد أصله في الصفحة المجمّعة للتأسيسي (displayPages)
-function chapterBody(s, skip = null, viz = null, doc = null, gapKeys = null) {
+function chapterBody(s, skip = null, viz = null, doc = null, gapKeys = null, empties = false) {
   const info = chapterInfo(s.key);
   let body = info?.why ? `<p class="cp-why">${esc(info.why)}</p>` : '';
   // حقل الميثاق التالف لا يظهر في الميثاق (يُبنى من الصالح)، فيُعرض هنا بعلامته حتى لا يضيع ما كتبه المشارك
   const shown = s.fields.filter((f) => !NEVER_PRINTED.has(f.key) && (!skip?.has(f.key) || f.issue || f.rowIssues?.length));
   if (skip) body += `<p class="cp-ref"><b>الهدف والمشكلة والنطاق والمدة والراعي والمخرجات</b> في ميثاق المبادرة أعلاه. وهنا ما بقي من البطاقة.</p>`;
   for (const f of shown) {
-    body += fieldHtml(f, s.key);
+    body += fieldHtml(f, s.key, empties);
     const rows = Array.isArray(f.value) ? f.value : [];
     if (s.key === 'wbs' && f.key === 'packages' && !boardFigures('wbs', doc, viz)) body += wbsTree(f.columns, rows);
     if (s.key === 'schedule' && f.key === 'activities') {
@@ -315,14 +318,14 @@ function chapterBody(s, skip = null, viz = null, doc = null, gapKeys = null) {
  * متن فصل واحد كما في ملف العمل الكامل (قارئ الفصول في صفحة المبادرة، المرحلة 4): المصدر نفسه (chapterBody) بالوثيقة المعلَّمة
  * نفسها (cleanDoc keep) ونموذج الجدول نفسه، فلا عارض ثانٍ. بلا حذف حقول الميثاق، فيقرأ الخبير البطاقة كاملة. '' لفصل غائب
  */
-export function chapterHtml(input, key) {
+export function chapterHtml(input, key, { empties = false } = {}) {
   if (!Array.isArray(input?.sections)) return '';
   const exampleIn = !!input?.meta?.example;
   const doc = exampleIn ? input : cleanDoc(input).doc;
   const i = (doc.sections || []).findIndex((s) => s.key === key);
   if (i < 0) return '';
   const annotated = exampleIn ? input : cleanDoc(input, { keep: true }).doc;
-  return chapterBody(annotated.sections[i] || doc.sections[i], null, scheduleModel(doc), doc, null);
+  return chapterBody(annotated.sections[i] || doc.sections[i], null, scheduleModel(doc), doc, null, empties);
 }
 
 // عنوان الصفحة المجمّعة: الفصلان بعنوانيهما، فيبقى كل سؤال مؤسسي ظاهرًا باسم فصله

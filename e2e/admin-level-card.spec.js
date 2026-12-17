@@ -76,6 +76,13 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }
 
 test('بطاقة المستوى بلوحة المفاتيح: Enter يفتح الصف، والاعتماد الناقص ينقل التركيز إلى التعليل ولا يُرسل', async ({ page }) => {
   const calls = await open(page);
+  // دليل الرموز مطوي في «كيف تُقرأ» لا بين الصفوف
+  await expect(page.getByTestId('how-level-card')).not.toHaveAttribute('open', '');
+  await expect(page.locator('.lc-legend')).toBeHidden();
+  await page.getByTestId('how-level-card').locator('summary').click();
+  await expect(page.locator('.lc-legend')).toContainText('م ممارسة');
+  if (process.env.GL_SHOTS) await page.screenshot({ path: `${process.env.GL_SHOTS}/gl2-level-card-${page.viewportSize().width}.png` });
+  await page.getByTestId('how-level-card').locator('summary').click();
   await row(page, 'إدارة المشروعات').focus();
   await page.keyboard.press('Enter');
   await expect(row(page, 'إدارة المشروعات')).toHaveAttribute('aria-expanded', 'true');
