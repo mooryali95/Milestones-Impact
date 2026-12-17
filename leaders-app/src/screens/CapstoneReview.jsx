@@ -9,7 +9,9 @@ import { POPUP_BLOCKED } from '../ui.jsx';
 import { effectiveRubric, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import GapPanel from '../../../shared/ui/GapPanel.jsx';
 import { expertRole, gapSignals, sectionTitles } from '../../../shared/ui/gap-panel.js';
-import { RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { GAP_PANEL_AR, RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import DocFrame from '../../../shared/ui/DocFrame.jsx';
+import { postDocScroll } from '../../../shared/ui/doc-scroll.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { notDeciderReason } from '../xp-team.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
@@ -52,7 +54,8 @@ const SCALE = Array.from({ length: RUBRIC_MAX }, (_, i) => i + 1);
 
 // مسيرة الوثيقة للمراجع الفعلي (الوثيقة الحية، المرحلة الأولى): المحطات بتواريخها، ومقارنة أي نسختين (افتراضيًا خط الأساس
 // مقابل الأحدث)، والنمو بُعدًا ببُعد، وتقييم خط الأساس بالمعيار نفسه. الخادم (xp.capstone-journey) يحسم من يراها، ولا تُفتح إلا عند الطلب
-export function DocJourney({ pid }) {
+// hidden: فصول مخفية في الوثيقة الحية لا موضع لها فلا روابط إليها
+export function DocJourney({ pid, onJump = null, hidden = [] }) {
   const [open, setOpen] = useState(false);
   const [d, setD] = useState(null);
   const [pair, setPair] = useState({ from: '', to: '' });
@@ -121,7 +124,7 @@ export function DocJourney({ pid }) {
             <label className="small">{JOURNEY_AR.to} <select className="input" value={pair.to} onChange={(e) => setPair({ ...pair, to: e.target.value })}>{j.options.map((o) => <option key={o.id} value={o.id}>{o.label}{o.at ? ` · ${dateAr(o.at)}` : ''}</option>)}</select></label>
             <button type="button" className="btn ghost sm" disabled={!!busy || !pair.from || !pair.to || pair.from === pair.to} onClick={() => load(pair)}>{busy === 'load' ? 'لحظة…' : 'قارن'}</button>
           </div>
-          {d.compare && <CompareChapters c={d.compare} />}
+          {d.compare && <CompareChapters c={d.compare} onJump={onJump} hidden={hidden} />}
         </div>
       )}
       {/* أدوات خط الأساس مطوية ولا تظهر قبل وجوده (قرار المالك 2026-12-06)، كما في الإدارة؛ والخبير يقيّم فقط ولا يعيد التحديد */}
@@ -145,7 +148,8 @@ export function DocJourney({ pid }) {
 }
 
 // الفرق بين نسختين فصلًا بفصل (chapterDiff في الخادم)، وعلامة اختلاف المعيار
-function CompareChapters({ c }) {
+// onJump (صفحة القرار والوثيقة بجوارها): اسم الحقل رابط يقفز إلى موضعه في الوثيقة الحية
+function CompareChapters({ c, onJump = null, hidden = [] }) {
   return (
     <div className="stack" style={{ gap: 4 }} data-testid="journey-diff">
       <p className="small muted">{c.from.label} ({dateAr(c.from.at) || JOURNEY_AR.live}) ← {c.to.label} ({c.to.at ? dateAr(c.to.at) : JOURNEY_AR.live})</p>
@@ -155,7 +159,7 @@ function CompareChapters({ c }) {
           <summary>{ch.title} <small className="muted">({CHANGE_STATE_AR[ch.state]})</small></summary>
           {ch.fields.map((f) => (
             <div key={f.key} className="small">
-              <b>{f.label}</b>
+              {onJump && ch.state !== 'removed' && !hidden.includes(ch.key) && f.after != null ? <button type="button" className="link small gap-jump" data-testid="journey-field-jump" data-field={f.label} onClick={() => onJump({ section: ch.key, field: f.label })}><b>{f.label}</b></button> : <b>{f.label}</b>}
               <FieldDiff before={valueText(f.before)} after={valueText(f.after)} />
             </div>
           ))}
@@ -166,7 +170,7 @@ function CompareChapters({ c }) {
 }
 
 // ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (تصور تعديل الوثيقة، المرحلة 2): يحسبه الخادم للمستشار وحده عند العرض
-export function VersionChanges({ changes }) {
+export function VersionChanges({ changes, onJump = null, hidden = [] }) {
   if (!changes?.chapters) return null;
   return (
     <div className="stack" style={{ gap: 4 }} aria-label="ما تغيّر منذ النسخة السابقة">
@@ -176,7 +180,7 @@ export function VersionChanges({ changes }) {
           <summary>{ch.title} <small className="muted">({CHANGE_STATE_AR[ch.state]})</small></summary>
           {ch.fields.map((f) => (
             <div key={f.key} className="small">
-              <b>{f.label}</b>
+              {onJump && ch.state !== 'removed' && !hidden.includes(ch.key) && f.after != null ? <button type="button" className="link small gap-jump" data-testid="journey-field-jump" data-field={f.label} onClick={() => onJump({ section: ch.key, field: f.label })}><b>{f.label}</b></button> : <b>{f.label}</b>}
               <FieldDiff before={valueText(f.before)} after={valueText(f.after)} />
             </div>
           ))}
@@ -258,13 +262,13 @@ export { requestReady } from '../../../supabase/functions/leaders-api/decision-f
 // «معيار هذا الفصل لمستواه» للخبير: لكل إطار فصوله ومعاييره بمستوى المشارك فيه، والمعيار بلا إطار تحت «عام». للقراءة وحدها
 // لوحة الفجوات (تصور لوحة الفجوات م4): شارة كل معيار من criterionStatus بدور الخبير، وخلاصة الحالات، و«الفجوات فقط»، وروابط
 // الأدلة إلى الوثيقة بجوارها (onJump). المستقل (رأي ثانٍ، لجنة، من لا يقرّر) يرى البنية ودرجته وحدها. مكوّن واحد مع الإدارة (GapPanel)
-export function FrameworkCriteria({ x, onJump = null }) {
+export function FrameworkCriteria({ x, onJump = null, own = null }) {
   if (!x?.frameworks?.length) return null;
   // الخبير لا يرى درجات سابقة قبل قراره: ما لم يُقيَّم «تقييمك يظهر بعد الحفظ» (قرار المالك، تصور لوحة الفجوات)
   return (
     <div className="stack" data-testid="review-chapter-criteria">
       <GapPanel frameworks={x.frameworks} chapters={x.chapters} signals={x.signals} role={x.role} onJump={onJump} titles={x.titles}
-        scores={x.scores} assessed={x.assessed} pending={RUBRIC_ONE_AR.afterSave} />
+        scores={x.scores} assessed={x.assessed} pending={RUBRIC_ONE_AR.afterSave} own={own} />
     </div>
   );
 }
@@ -274,6 +278,13 @@ export function reviewScoresFor(r) {
   if (r?.blind === true || ['second', 'panel'].includes(r?.my_role) || (r?.my_role && r?.can_decide === false)) return null;
   return r?.doc?.review?.scores || null;
 }
+
+/** سياق لوحة الفجوات للمستقل (رأي ثانٍ، لجنة): البنية وحدها، بلا درجات رسمية ولا رأي آلي. الوثيقة بجواره (BlindDocSplit) فالدليل يقفز إليها @param {any} doc @param {'second'|'panel'} role */
+export const blindContext = (doc, role) => ({
+  frameworks: Array.isArray(doc?.review_levels?.frameworks) ? doc.review_levels.frameworks : [],
+  chapters: Array.isArray(doc?.review_levels?.chapters) ? doc.review_levels.chapters : [],
+  scores: null, assessed: null, role, signals: gapSignals(doc, {}), titles: sectionTitles(doc),
+});
 
 export function reviewContext(r) {
   if (!r?.success) return null;
@@ -308,6 +319,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
   const [x, setX] = useState(() => reviewContext(loaded));
   const [failed, setFailed] = useState(false);
   const [openErr, setOpenErr] = useState(null);
+  const [own, setOwn] = useState(null);
   // الاختصارات للحاسوب وحده: الهاتف بلا لوحة مفاتيح فلا تُعلن ولا تُستمع
   const phone = usePhone();
   const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (!on()) return; if (r?.success) { setFailed(false); setX(reviewContext(r)); } else setFailed(true); }, () => { if (on()) setFailed(true); });
@@ -339,6 +351,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
       // سرعة القرار: يُرسل بعد عشر ثوانٍ تراجع (UNDO_MS)، أو فور المغادرة بطلب keepalive يكمل بعد إغلاق الصفحة
       confirm={askConfirm} submit={(body, { progress, keepalive } = {}) => decideWithCheck((opts) => xpCall('xp.capstone-review', { participant_id: pid, ...body }, { ...opts, ...(keepalive && { keepalive: true }) }), { progress })}
       hasNext={hasNext} onNextDoc={onNext} globalKeys={globalKeys} onClose={onClose} undoMs={UNDO_MS} templates keys={!phone}
+      onScores={setOwn}
       onStale={(m) => onDone?.(m, { stale: true })}
       onFailed={(r) => { if (r?.code === 'ai_reason') (onReload ? onReload() : load()); }}
       onDone={(r, o) => onDone?.(decisionDoneAr(r, o.decision, { accept: DECISION_FORM_AR.doneAccept, request: CHANGE_REQUEST_AR.sent }), o)}
@@ -348,8 +361,38 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
         {/* البطاقة مسلَّمة لم تُراجَع والوثيقة عندك (دفعة لا تشترط اعتماد البطاقة): النص من الخادم (CARD_PENDING_REVIEWER_AR في capstone.js) */}
         {x.cardNote && <p className="alert warn small" role="note" data-card-pending>{x.cardNote}</p>}
         {showChanges && <VersionChanges changes={x.changes} />}
-        <FrameworkCriteria x={x} onJump={onJump} />
+        <FrameworkCriteria x={x} onJump={onJump} own={own} />
       </>} />
+  );
+}
+
+// ── الوثيقة بجوار نموذج المستقل (رأي ثانٍ، لجنة): الإطار نفسه (DocFrame) وعارض صفحة القرار نفسه، فتقفز روابط لوحة الفجوات داخله.
+// العمى محفوظ: تُرسم الوثيقة بلا تقييم سابق ولا رأي آلي (blindDoc) أيًا كان ما حمله الرد. في الجوال تبويبان كصفحة القرار ──
+export const blindDoc = (doc) => (doc ? { ...doc, review: null, ai: null, ai_review: null } : doc);
+const SPLIT_Q = '(max-width: 900px)';
+export function BlindDocSplit({ doc, children, label }) {
+  const narrow = usePhone(SPLIT_Q);
+  const [tab, setTab] = useState('form');
+  const [html, setHtml] = useState('');
+  useEffect(() => {
+    let on = true;
+    import('../capstone-render.js').then(({ capstoneEmbedHtml }) => capstoneEmbedHtml(blindDoc(doc), { keepReadiness: true, kind: 'reader', annex: true }))
+      .then((x) => { if (on) setHtml(x?.html || ''); }, () => null);
+    return () => { on = false; };
+  }, [doc]);
+  const jump = (t) => { if (narrow && tab !== 'doc') { setTab('doc'); setTimeout(() => postDocScroll(t), 80); return; } postDocScroll(t); };
+  return (
+    <div className="so-split" data-tab={tab} data-testid="blind-doc-split">
+      {narrow && (
+        <div className="xd-tabs so-tabs" role="tablist" aria-label={label}>
+          {GAP_PANEL_AR.splitTabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+        </div>
+      )}
+      <section className="so-doc" aria-label={GAP_PANEL_AR.splitTabs[0][1]}>
+        {html ? <DocFrame html={html} className="xd-frame" /> : <p className="small muted" role="status">{GAP_PANEL_AR.rendering}</p>}
+      </section>
+      <div className="so-form">{children(html ? jump : null)}</div>
+    </div>
   );
 }
 
@@ -378,11 +421,13 @@ export function SecondOpinionForm({ id, onDone, onClose }) {
     onDone?.(r.message || SECOND_AR.sent);
   };
   if (!d) return err ? <p className="alert err small" role="alert">{err}</p> : <p className="small muted">لحظة…</p>;
-  return (
+  return <BlindDocSplit doc={d.doc} label={SECOND_AR.title}>{(jump) => (
     <div className="stack" style={{ gap: 8 }} aria-label={SECOND_AR.title} data-testid="second-opinion-form">
       <p className="small muted">{SECOND_AR.inboxNote}</p>
       <div className="row"><button type="button" className="link small" onClick={read}>اقرأ الوثيقة ↗</button>{d.due_date && <small className="muted">{SECOND_AR.due} {dateAr(d.due_date)}</small>}</div>
       {/* وصف المستويات ظاهر بالمكوّن نفسه الذي يقرر به المراجع (المرحلة 3 من تقرير خبراء الوثيقة)، لا في تلميح */}
+      {/* لوحة الفجوات بدور المستقل: البنية وتقييمه الجاري وحدهما، بلا درجات ولا رأي آلي */}
+      <FrameworkCriteria x={blindContext(d.doc, 'second')} own={scores} onJump={jump} />
       <ol className="dz-crits" data-testid="second-rubric">{rubric.map((r) => (
         <li key={r.key} className="dz-crit"><b>{r.title}</b>
           <RubricLevels r={r} value={scores[r.key] || null} disabled={!!busy} onPick={(n) => setScores({ ...scores, [r.key]: n })} /></li>
@@ -396,7 +441,7 @@ export function SecondOpinionForm({ id, onDone, onClose }) {
         <button type="button" className="link small" onClick={onClose}>إلغاء</button>
       </div>
     </div>
-  );
+  )}</BlindDocSplit>;
 }
 
 // ── نمط اللجنة (لجنة التحكيم، المرحلة الثالثة): تقييم المحكّم المستقل لبند مسند إليه ──
@@ -457,10 +502,11 @@ export function PanelJudgeForm({ item, onDone, onClose }) {
       </div>
     );
   }
-  return (
+  return <BlindDocSplit doc={d.doc} label={PANEL_AR.title}>{(jump) => (
     <div className="stack" style={{ gap: 8 }} aria-label={PANEL_AR.title} data-testid="panel-judge-form">
       <p className="small muted">{PANEL_AR.independent}</p>
       <div className="row"><button type="button" className="link small" onClick={read}>اقرأ الوثيقة ↗</button>{d.due_date && <small className="muted">{SECOND_AR.due} {dateAr(d.due_date)}</small>}</div>
+      <FrameworkCriteria x={blindContext(d.doc, 'panel')} own={scores} onJump={jump} />
       <ol className="dz-crits" data-testid="panel-rubric">{rubric.map((r) => (
         <li key={r.key} className="dz-crit"><b>{r.title}</b>
           <RubricLevels r={r} value={scores[r.key] || null} disabled={!!busy} onPick={(n) => setScores({ ...scores, [r.key]: n })} /></li>
@@ -475,7 +521,7 @@ export function PanelJudgeForm({ item, onDone, onClose }) {
         <button type="button" className="link small" onClick={onClose}>إغلاق</button>
       </div>
     </div>
-  );
+  )}</BlindDocSplit>;
 }
 
 // ملخص اللجنة من رئيسها بعد الإغلاق (xp.panel-summary): النص الوحيد الذي يصل المشارك، بلا أسماء ولا درجات أفراد

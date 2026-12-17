@@ -54,10 +54,17 @@ describe('صندوق معيار الفصل', () => {
   it('المراسي والبعد والدرجة الحالية أو «لم يُقيَّم بعد»', () => {
     const el = render(<ChapterCriteria criteria={crit} scores={{ value: 3 }} />);
     expect(el.textContent).toContain(RUBRIC_ONE_AR.readerBox);
-    expect(el.textContent).toContain(RUBRIC_ONE_AR.feedsInto('القيمة والدليل'));
+    expect(el.querySelector('li[data-key] b').getAttribute('title')).toBe(RUBRIC_ONE_AR.feedsInto('القيمة والدليل'));
     expect(el.textContent).toContain(RUBRIC_ONE_AR.current(3, 4));
     expect(el.textContent).toContain(RUBRIC_ONE_AR.notAssessed);
     expect(el.querySelectorAll('input,button,textarea').length).toBe(0);
+  });
+  it('تقييم الخبير الحي يتقدم على الدرجة المخزنة في السطر كما في الشارة', async () => {
+    const { GAP_PANEL_AR } = await import('../../supabase/functions/leaders-api/labels.js');
+    const el = render(<ChapterCriteria criteria={crit} scores={{ value: 2 }} own={{ value: 4 }} />);
+    const line = el.querySelector('li[data-key="value"] [data-testid="criteria-feeds"]').textContent;
+    expect(line).toContain(GAP_PANEL_AR.ownNow(4, 4));
+    expect(line).not.toContain(RUBRIC_ONE_AR.current(2, 4));
   });
   it('بلا معايير لا صندوق', () => {
     expect(render(<ChapterCriteria criteria={[]} />).textContent).toBe('');

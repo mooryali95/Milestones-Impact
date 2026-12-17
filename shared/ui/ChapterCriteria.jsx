@@ -12,25 +12,25 @@ export const sameCriterion = (r, assessed) => !Array.isArray(assessed) || !asses
 /** شارة حالة المعيار (لوحة الفجوات م4): أيقونة ونص، لا لون وحده @param {{ row: any }} p */
 export function CriterionChip({ row }) {
   if (!row) return null;
-  return <span className={`gap-chip gap-${row.status}`} data-testid="criterion-status" data-status={row.status}><span aria-hidden="true">{GAP_PANEL_AR.icon[row.status] || '○'}</span> {row.label}</span>;
+  return <span className={`gap-chip gap-${row.status}`} data-testid="criterion-status" data-status={row.status} title={row.basis_ar ? GAP_PANEL_AR.basis(row.basis_ar) : undefined}><span aria-hidden="true">{GAP_PANEL_AR.icon[row.status] || '○'}</span> {row.label}</span>;
 }
 
 /** ما ينقص المعيار: الفجوات نصًا، وكل حقل ناقص رابط يقفز إلى موضعه في الوثيقة (onJump) إن وُجدت الوثيقة بجوارها */
 export function CriterionGaps({ row, onJump = null, titles = {} }) {
   if (!row?.gaps?.length) return null;
-  const linked = new Map((row.evidence || []).map((e) => [`${titles[e.section] || e.section}: ${e.field}`, e]));
+  const linked = new Map((row.evidence || []).map((e) => [e.gap || `${titles[e.section] || e.section}: ${e.field}`, e]));
   return (
     <ul className="gap-list small" data-testid="criterion-gaps">{row.gaps.map((g, i) => {
       const e = linked.get(g);
       return <li key={i}>{e && onJump
-        ? <button type="button" className="link small gap-jump" data-testid="gap-jump" data-section={e.section} onClick={() => onJump(e)} aria-label={GAP_PANEL_AR.jump(titles[e.section] || e.section, e.field)}>{g}</button>
+        ? <button type="button" className="link small gap-jump" data-testid="gap-jump" data-section={e.section} data-check={e.check || undefined} onClick={() => onJump({ section: e.section, field: e.field || null })} aria-label={e.check ? GAP_PANEL_AR.jumpCheck(titles[e.section] || e.section) : GAP_PANEL_AR.jump(titles[e.section] || e.section, e.field)}>{g}</button>
         : g}</li>;
     })}</ul>
   );
 }
 
 /** status: حالة كل معيار بمفتاحه (criterionStatus)، فتظهر الشارة والأساس والفجوات. onJump وtitles لروابط الأدلة */
-export default function ChapterCriteria({ criteria, scores = null, assessed = null, title = RUBRIC_ONE_AR.readerBox, testid = 'chapter-criteria', pending = RUBRIC_ONE_AR.notAssessed, status = null, onJump = null, titles = {} }) {
+export default function ChapterCriteria({ criteria, scores = null, assessed = null, title = RUBRIC_ONE_AR.readerBox, testid = 'chapter-criteria', pending = RUBRIC_ONE_AR.notAssessed, status = null, onJump = null, titles = {}, own = null }) {
   const list = Array.isArray(criteria) ? criteria : [];
   if (!list.length) return null;
   return (
@@ -40,16 +40,22 @@ export default function ChapterCriteria({ criteria, scores = null, assessed = nu
         const anchors = Array.isArray(r.anchors) && r.anchors.length ? r.anchors : r.anchor ? [r.anchor] : [];
         const n = Number(scores?.[r.key]);
         const valid = n >= 1 && n <= RUBRIC_MAX;
-        const scored = valid && sameCriterion(r, assessed);
-        const prior = !scored && scores && Array.isArray(assessed) && assessed.length > 0;
+        const o = Number(own?.[r.key]);
+        // ترتيب criterionStatus نفسه: تقييم الخبير الحي قبل الدرجة المخزنة، فلا يخالف السطر الشارة
+        const ownN = o >= 1 && o <= RUBRIC_MAX ? o : null;
+        const scored = !ownN && valid && sameCriterion(r, assessed);
+        const prior = !ownN && !scored && scores && Array.isArray(assessed) && assessed.length > 0;
         return (
           <li key={r.key} data-key={r.key} data-status={status?.[r.key]?.status}>
-            <b>{r.title}</b>{status?.[r.key] && <> <CriterionChip row={status[r.key]} /></>}
-            {anchors.length > 0 && <ol className="small">{anchors.map((a, i) => (
-              <li key={i} value={anchors.length === 1 ? RUBRIC_MAX : i + 1}><small className="la-muted">{RUBRIC_LEVEL_NAMES_AR[anchors.length === 1 ? RUBRIC_MAX - 1 : i]}:</small> {a}</li>
-            ))}</ol>}
-            <small className="la-muted" data-testid="criteria-feeds">{RUBRIC_ONE_AR.feedsInto(r.title)} · {scored ? RUBRIC_ONE_AR.current(n, RUBRIC_MAX) : prior ? RUBRIC_ONE_AR.priorRubric : pending}{status?.[r.key] ? ` · ${GAP_PANEL_AR.basis(status[r.key].basis_ar)}` : ''}</small>
+            <b title={RUBRIC_ONE_AR.feedsInto(r.title)}>{r.title}</b>{status?.[r.key] && <> <CriterionChip row={status[r.key]} /></>}
             {status?.[r.key] && <CriterionGaps row={status[r.key]} onJump={onJump} titles={titles} />}
+            <small className="la-muted" data-testid="criteria-feeds">{ownN ? GAP_PANEL_AR.ownNow(ownN, RUBRIC_MAX) : scored ? RUBRIC_ONE_AR.current(n, RUBRIC_MAX) : prior ? RUBRIC_ONE_AR.priorRubric : pending}{status?.[r.key]?.basis_ar ? ` · ${status[r.key].basis_ar}` : ''}</small>
+            {anchors.length > 0 && <details className="criteria-levels" data-testid="criteria-levels">
+              <summary className="small">{GAP_PANEL_AR.levels}</summary>
+              <ol className="small">{anchors.map((a, i) => (
+                <li key={i} value={anchors.length === 1 ? RUBRIC_MAX : i + 1}><small className="la-muted">{RUBRIC_LEVEL_NAMES_AR[anchors.length === 1 ? RUBRIC_MAX - 1 : i]}:</small> {a}</li>
+              ))}</ol>
+            </details>}
           </li>
         );
       })}</ul>

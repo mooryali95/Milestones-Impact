@@ -105,6 +105,7 @@ export default function ExpertDecision({ pid, onBack, onOpen, onFile }) {
     if (narrow && tab !== 'doc') { setTab('doc'); setTimeout(() => postDocScroll(target), 80); return; }
     postDocScroll(target);
   };
+  const hiddenKeys = (r?.doc?.sections || []).filter((x) => x.draft_hidden).map((x) => x.key);
   const ids = queue.map((q) => q.id);
   const next = useMemo(() => nextInQueue(ids, pid), [ids.join(','), pid]);
   const at = ids.indexOf(pid);
@@ -115,8 +116,8 @@ export default function ExpertDecision({ pid, onBack, onOpen, onFile }) {
   // ما تغيّر ومسيرة الوثيقة في عمود واحد: تبويب في الجوال، وفوق القرار في الحاسوب
   const changes = (
     <section className="card stack xd-changes" aria-label="ما تغيّر" data-testid="xd-changes">
-      {r?.changes ? <VersionChanges changes={r.changes} /> : <p className="small muted">{DECIDE_AR.noChanges}</p>}
-      <DocJourney pid={pid} />
+      {r?.changes ? <VersionChanges changes={r.changes} onJump={html ? jump : null} hidden={hiddenKeys} /> : <p className="small muted">{DECIDE_AR.noChanges}</p>}
+      <DocJourney pid={pid} onJump={html ? jump : null} hidden={hiddenKeys} />
     </section>
   );
   return (

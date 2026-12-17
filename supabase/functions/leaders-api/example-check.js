@@ -45,7 +45,7 @@ export function copiedFromExamples(doc, examples) {
     for (const f of s.fields || []) {
       for (const ex of examples || []) {
         const ef = (ex.sections || []).find((x) => x.key === s.key)?.fields?.find((x) => x.key === f.key);
-        if (ef && nearCopy(f.value, ef.value)) { out.push({ chapter: s.title, field: f.label, sector: ex.sector_title }); break; }
+        if (ef && nearCopy(f.value, ef.value)) { out.push({ chapter: s.title, field: f.label, sector: ex.sector_title, key: s.key }); break; }
       }
     }
   }

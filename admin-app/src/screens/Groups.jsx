@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { L, LVL } from '../leaders.js';
 import { Spinner, useUI } from '../ui.jsx';
 import { overallLevel, WORK_MODE_AR, WORK_MODE_EFFECT_AR } from '../../../supabase/functions/leaders-api/logic.js';
+import HowToRead from '../HowToRead.jsx';
 
 // ترتيب التبديل بنقرة على شريحة المرحلة، ورمز كل نمط
 const MODE_ORDER = ['shared', 'groups', 'individual'];
@@ -164,7 +165,7 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
             </button>
           );
         })}</div>
-        <ul className="la-muted la-mode-legend">{MODE_ORDER.map((k) => <li key={k}><span aria-hidden="true">{MODE_ICON[k]}</span> <b>{WORK_MODE_AR[k]}</b>: {WORK_MODE_EFFECT_AR[k]}</li>)}</ul>
+        <HowToRead id="work-modes"><ul className="la-muted la-mode-legend">{MODE_ORDER.map((k) => <li key={k}><span aria-hidden="true">{MODE_ICON[k]}</span> <b>{WORK_MODE_AR[k]}</b>: {WORK_MODE_EFFECT_AR[k]}</li>)}</ul></HowToRead>
         {!ro && <div><button className="btn-sm primary" disabled={busy || !dirty} onClick={saveModes}>حفظ نمط العمل</button></div>}
       </section>
     </>

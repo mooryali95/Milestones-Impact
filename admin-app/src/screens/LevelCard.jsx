@@ -9,6 +9,8 @@ import React, { useState } from 'react';
 import { EFFORT_AR } from '../../../supabase/functions/leaders-api/answer-review.js';
 import { DIM, DIMS, LVL, date } from '../leaders.js';
 import { compositeScale, rowState } from '../placement-card.js';
+import HowToRead from '../HowToRead.jsx';
+import { HOW_TO_READ_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 // عدد الأسئلة بصيغة عربية سليمة: سؤال واحد، سؤالان، 3–10 أسئلة، 11+ سؤالًا
 const questionsAr = (n) => (n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالان' : n <= 10 ? `${n} أسئلة` : `${n} سؤالًا`);
@@ -160,7 +162,7 @@ export default function LevelCard({ prof, latest, model, effort, canWrite, level
           );
         })}
       </ul>
-      <p className="la-muted lc-legend">م ممارسة · ق مواقف · ع معرفة · الخط العمودي حد المستوى · المنطقة المظللة هامش الحدّية</p>
+      <HowToRead id="level-card"><p className="la-muted lc-legend">{HOW_TO_READ_AR.levelCard}</p></HowToRead>
 
       {latest && (
         <div className="la-row between lc-foot">

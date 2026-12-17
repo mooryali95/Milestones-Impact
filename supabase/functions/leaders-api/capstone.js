@@ -804,7 +804,14 @@ export function criterionStatus(criteria, signals = {}, role = 'viewer') {
     const visibleChecks = checks.filter((x) => !fromHidden(x));
     const hidden = secs.length - shown.length + (checks.length - visibleChecks.length);
     const gaps = [], evidence = [];
-    for (const x of visibleChecks) if (!x.ok) gaps.push(x.detail || x.title || x.key);
+    // الفحص المخفق دليل يقود إلى أول فصل ظاهر يُصلح فيه (CHECK_CHAPTERS)، فيصير رابطًا في اللوحة كالحقل الناقص
+    const shownKeys = new Set(shown.map((s) => s.key));
+    for (const x of visibleChecks) if (!x.ok) {
+      const text = x.detail || x.title || x.key;
+      gaps.push(text);
+      const sec = (CHECK_CHAPTERS[/** @type {keyof typeof CHECK_CHAPTERS} */ (x.key)] || []).find((k) => shownKeys.has(k));
+      if (sec) evidence.push({ section: sec, field: null, check: x.key, gap: text });
+    }
     for (const s of shown) for (const f of (s.gap?.complete === false && !s.optional ? s.gap.missing || [] : [])) { gaps.push(`${s.title || s.key}: ${f}`); evidence.push({ section: s.key, field: f }); }
     if (gaps.length) { done('gap', 'structure', { gaps, evidence }); continue; }
     // لا فجوة ظاهرة لكن فصل مخفي: لا يُدّعى الاستيفاء

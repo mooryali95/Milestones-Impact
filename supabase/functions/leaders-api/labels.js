@@ -2083,12 +2083,18 @@ export const GAP_PANEL_AR = Object.freeze({
   basis: (b) => `الأساس: ${b}`,
   jump: (sec, field) => `انتقل إلى ${field ? `«${field}» في ` : ''}${sec}`,
   icon: Object.freeze({ complete: '✓', partial: '◐', gap: '✕', formal: '◇', unassessed: '○', draft_hidden: '✎' }),
+  levels: 'المستويات',
+  ownNow: (n, m) => `تقييمك الحالي: ${n} من ${m}`,
+  jumpCheck: (sec) => `انتقل إلى فصل ${sec} لإصلاح الفحص`,
+  howToRead: 'كيف تُقرأ الحالة',
   docView: 'الوثيقة',
   docHide: 'أخفِ الوثيقة',
   inspect: 'فحص',
   inspectTitle: 'فحص الوثيقة: الوثيقة والفجوات',
   inspectClose: 'أغلق الفحص',
   rendering: 'تُجهَّز الوثيقة…',
+  // الوثيقة بجوار نموذج المستقل (رأي ثانٍ، لجنة): تبويبان في الجوال
+  splitTabs: [['doc', 'الوثيقة'], ['form', 'التقييم']],
   noCriteria: 'لا معيار مرتبط بفصول هذه الوثيقة بعد.',
   report: 'تقرير الفجوات (صفحة واحدة)',
   reportTitle: 'تقرير الفجوات',
@@ -2102,4 +2108,11 @@ export const CHAPTER_BOARD_AR = Object.freeze({
   done: (n, m) => `${n} من ${m} مكتملة`, writing: (n) => `${n} قيد الكتابة`, empty: (n) => `${n} لم يبدأ`,
   note: (n) => `${n} فيه ملاحظة`, check: (n) => `${n} فيه فحص`, missing: (n) => `${n} حقول ناقصة إجمالًا`,
   missingOf: (names) => `ينقصه: ${names}`, checkLine: 'فحص', optional: 'اختياري',
+});
+
+// «كيف تُقرأ» في صفحات الإدارة (admin-app/src/HowToRead.jsx): الأدلة والشروح الطويلة مطوية في إفصاح واحد لكل صفحة
+export const HOW_TO_READ_AR = Object.freeze({
+  summary: 'كيف تُقرأ',
+  levelCard: 'م ممارسة · ق مواقف · ع معرفة · الخط العمودي حد المستوى · المنطقة المظللة هامش الحدّية',
+  lab: 'المختبر قسم مستقل في تطبيق القادة: أدوات عمل ومواقف محاكاة تُصحح فورًا وتمنح نقاطًا عند الإتقان. يراه من تفتحه له هنا، جهةً أو شخصًا، كله أو أداة منه. والأداة التي تجعلها «لكل المعتمدين» تظهر أيضًا لكل من اعتُمد مستواه في إطارها.',
 });

@@ -11,7 +11,14 @@
 .gap-chip.gap-unassessed, .gap-chip.gap-draft_hidden { color: var(--brand-slate); background: var(--brand-paper); }
 .gap-list { margin: 4px 0 0; padding-inline-start: 18px; }
 .gap-list li { margin: 2px 0; overflow-wrap: anywhere; }
-.gap-jump { text-align: start; padding: 0; min-height: 0; }
+.gap-jump { text-align: start; padding: 0; min-height: 0; background: none; border: 0; font: inherit; color: var(--brand-navy, inherit); cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
+.gap-jump:hover { text-decoration-color: currentColor; }
+.gap-jump:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; border-radius: 2px; }
+/* المستويات الأربعة خلف «المستويات» لكل معيار، ودليل الشارات خلف «كيف تُقرأ الحالة»: مطويان ابتداءً */
+.criteria-levels > summary, .xsp-how > summary { cursor: pointer; color: var(--brand-slate); width: fit-content; }
+.criteria-levels > summary:focus-visible, .xsp-how > summary:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+.criteria-levels[open] > ol { margin-top: 4px; }
+.xsp-how { margin: 2px 0 6px; }
 /* وثيقة الإدارة ووضع الفحص */
 .gap-doc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 16px; align-items: start; }
 .gap-doc .si-frame { min-height: 70vh; }
@@ -25,3 +32,4 @@
 @media (max-width: 900px) {
   .gap-doc { grid-template-columns: 1fr; }
 }
+.chapter-criteria li[data-key] > small[data-testid="criteria-feeds"] { display: block; margin-top: 2px; }
