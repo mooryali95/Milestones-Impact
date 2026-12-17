@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261216100000_leaders_chapter_threads
+-- as-of migration: 20261217100000_leaders_riyadh_day_and_due_guard
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -5818,7 +5818,7 @@ begin
      or new.chapters is distinct from old.chapters or new.reason is distinct from old.reason
      or new.notes is distinct from old.notes
      or (new.due_date is distinct from old.due_date
-         and not (old.status = 'open' and new.status = 'open' and new.due_date > old.due_date))
+         and not (old.status = 'open' and new.status = 'open' and coalesce(new.due_date > old.due_date, false)))
      or new.source is distinct from old.source or new.created_by is distinct from old.created_by
      or new.created_at is distinct from old.created_at
      or (new.version_id is distinct from old.version_id and new.version_id is not null) then
@@ -6858,8 +6858,8 @@ begin
     on conflict do nothing;
     return 'exists';
   end if;
-  if o.contract_starts is not null and current_date < o.contract_starts then return 'before'; end if;
-  if o.contract_ends is not null and current_date > o.contract_ends then return 'after'; end if;
+  if o.contract_starts is not null and (now() at time zone 'Asia/Riyadh')::date < o.contract_starts then return 'before'; end if;
+  if o.contract_ends is not null and (now() at time zone 'Asia/Riyadh')::date > o.contract_ends then return 'after'; end if;
   if not leaders.org_seat_room(p_org, p_participant) then return 'full'; end if;
   insert into leaders.entitlements (participant_id, item, source, organization_id, granted_by, note, value_cents, currency)
     select p_participant, i, 'sponsor', p_org, 'sponsor', p_note, case when i = 'program' then p_program_value else 0 end, p_currency
