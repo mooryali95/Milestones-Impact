@@ -2064,8 +2064,27 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .cd-actions .btn-sm.danger.cd-reset:hover:not(:disabled) { background: var(--st-bad-bg); text-decoration: none; }
 /* عمود الوثيقة في «وثائق المبادرات»: زران متلاصقان بارتفاع واحد، و«تحميل» يفتح قائمة خيارات (قرار المالك 2026-12-02) */
 .cps-table td[data-col=doc] { white-space: nowrap; width: 1%; }
+/* الحاسوب: عمود المبادرة والعمود الأخير ثابتان في التمرير الأفقي (inset-inline يتبع RTL)، والتواريخ في سطر واحد */
+.cps-table td[data-col=at], .cps-table td[data-col=waited], .cps-table td[data-col=decided] { white-space: nowrap; }
+.cps-prog { display: inline-flex; align-items: center; gap: var(--rd-s1h); white-space: nowrap; }
+.cps-prog-bar { display: inline-block; inline-size: 44px; block-size: 5px; border-radius: var(--rd-1); background: var(--line); overflow: hidden; flex: none; }
+.cps-prog-bar > i { display: block; block-size: 100%; background: var(--petrol-fill); border-radius: inherit; }
+.cps-prog-sep { color: var(--ink-light); }
+@media (min-width: 721px) {
+  :root:not([data-mobile-ui="on"]) .cps-table tr:not(.cps-group-row) > :is(th, td):first-child:not(.cps-pick),
+  :root:not([data-mobile-ui="on"]) .cps-table tr:not(.cps-group-row) > .cps-pick + :is(th, td) { position: sticky; inset-inline-start: 0; z-index: 2; background: var(--brand-white); box-shadow: -8px 0 8px -8px rgba(var(--rgb-000000), .16); }
+  :root:not([data-mobile-ui="on"]) .cps-table tr:not(.cps-group-row) > :is(th, td):last-child { position: sticky; inset-inline-end: 0; z-index: 2; background: var(--brand-white); box-shadow: 8px 0 8px -8px rgba(var(--rgb-000000), .16); }
+  :root:not([data-mobile-ui="on"]) .cps-table tr.la-click:is(:hover, :focus-visible, :focus-within) > td { background: var(--sand-light); }
+  :root:not([data-mobile-ui="on"]) .cps-table td[data-col=name] { min-inline-size: 180px; max-inline-size: 280px; }
+  :root:not([data-mobile-ui="on"]) .cps-table thead th { white-space: nowrap; }
+  /* القائد والجهة لا ينضغطان إلى أسطر كثيرة: حد أدنى يجعلها سطرين على الأكثر */
+  :root:not([data-mobile-ui="on"]) .cps-table td:is([data-col=lead], [data-col=org]) { min-inline-size: 200px; max-inline-size: 260px; }
+  /* العمود الثابت الأخير: خلفية كاملة وحافة واضحة فلا يطل من تحته جزء عمود مقصوص */
+  :root:not([data-mobile-ui="on"]) .cps-table tr:not(.cps-group-row) > :is(th, td):last-child { background-clip: padding-box; border-inline-start: 1px solid var(--line); }
+  :root:not([data-mobile-ui="on"]) .cps-table thead tr > th:last-child { background: var(--brand-white); }
+}
 /* رموز القائمة محلية: القائمة تُنقل إلى body على الجوال فلا ترث رموز .sd-dialog */
-.cps-rowdoc, .cps-dl-menu, .xp-bar { --rd-1: 2px; --rd-fs-s: .82rem; --rd-fs-s2: .84rem; --rd-fs-xs: .74rem; --rd-s1: 4px; --rd-s1h: 6px; --rd-s2: 8px; --rd-s2h: 10px; --rd-s3: 14px; --rd-s3h: 14px; }
+.cps-rowdoc, .cps-dl-menu, .xp-bar, .cps-prog { --rd-1: 2px; --rd-fs-s: .82rem; --rd-fs-s2: .84rem; --rd-fs-xs: .74rem; --rd-s1: 4px; --rd-s1h: 6px; --rd-s2: 8px; --rd-s2h: 10px; --rd-s3: 14px; --rd-s3h: 14px; }
 .cps-rowdoc { position: relative; display: inline-flex; align-items: stretch; border: 1px solid var(--line-strong); border-radius: var(--rd-s2); background: var(--brand-white); }
 .cps-rowdoc-btn { min-height: 32px; padding: 0 var(--rd-s3); font: inherit; font-size: var(--rd-fs-s); font-weight: 600; color: var(--petrol); background: transparent; border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: var(--rd-s1); }
 .cps-rowdoc-btn + .cps-rowdoc-btn { border-inline-start: 1px solid var(--line-strong); }

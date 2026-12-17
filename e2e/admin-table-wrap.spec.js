@@ -1,4 +1,5 @@
-// حاوية الجدول الموحدة (admin-app/src/TableWrap.jsx): على الحاسوب لا صندوق لها، فنزعها لا يغيّر بكسلًا في شاشة حقيقية فيها جداول،
+// حاوية الجدول الموحدة (admin-app/src/TableWrap.jsx): على الحاسوب صندوق تمرير أفقي (قرار المالك 2026-12-17) لا يغيّر بكسلًا
+// في جدول يتسع لبطاقته، ويُبقي العريض داخلها متمررًا،
 // وفي طبقة الهاتف هي التي تتمرر أفقيًا فيبقى الجدول display: table (دلالته لقارئ الشاشة) ولا تتمرر الصفحة كلها.
 // E2E_ADMIN_URL للتطوير المحلي وحده، كما في admin-desktop-visual.spec.js.
 import { test, expect, devices } from '@playwright/test';
@@ -40,15 +41,29 @@ async function open(page, { phoneFlag = false } = {}) {
 
 test.describe('الحاسوب 1440×900', () => {
   test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, timezoneId: 'Asia/Riyadh', locale: 'ar-SA', colorScheme: 'light', reducedMotion: 'reduce' });
-  test('الحاوية بلا صندوق: نزعها لا يغيّر بكسلًا في شاشة المدفوعات', async ({ page }) => {
+  test('الحاوية صندوق تمرير لا يغيّر جدولًا يتسع لبطاقته: لا شريط ولا بكسل، والعريض يبقى داخلها ويتمرر', async ({ page }) => {
     await open(page);
-    expect(await page.locator('.la-tscroll').first().evaluate((el) => getComputedStyle(el).display)).toBe('contents');
+    const wrap = page.locator('.la-tscroll').first();
+    const m = await wrap.evaluate((w) => {
+      const cs = getComputedStyle(w); const t = w.querySelector('table');
+      return { wrap: cs.display, ox: cs.overflowX, table: getComputedStyle(t).display, scrolls: w.scrollWidth > w.clientWidth + 1, bar: w.offsetHeight - w.clientHeight };
+    });
+    // جدول المدفوعات يتسع لبطاقته في 1440: صندوق تمرير بلا تمرير ولا شريط
+    expect(m).toEqual({ wrap: 'block', ox: 'auto', table: 'table', scrolls: false, bar: 0 });
     const shot = () => page.screenshot({ fullPage: true });
     const before = await shot();
-    // نزع الحاوية وإبقاء الجدول في مكانه كما كان قبلها
-    await page.evaluate(() => document.querySelectorAll('.la-tscroll').forEach((w) => w.replaceWith(...w.childNodes)));
-    await expect.poll(async () => await page.locator('.la-tscroll').count()).toBe(0);
+    // إطفاء التمرير وحده: إن غيّر بكسلًا فالحاوية تقص أو تزيح ما يتسع أصلًا
+    await page.addStyleTag({ content: '.la-tscroll{overflow:visible!important}' });
     expect((await shot()).equals(before)).toBe(true);
+    // جدول أعرض من بطاقته: يبقى داخل حدود الحاوية ويتمرر فيها، ولا تتمرر الصفحة أفقيًا
+    const wide = await wrap.evaluate(async (w) => {
+      document.querySelectorAll('style').forEach((s) => { if (s.textContent.includes('overflow:visible!important')) s.remove(); });
+      w.querySelector('table').style.minWidth = '3000px';
+      await new Promise(requestAnimationFrame);
+      const r = w.getBoundingClientRect(); const p = w.parentElement.getBoundingClientRect();
+      return { scrolls: w.scrollWidth > w.clientWidth, inside: r.left >= p.left - 1 && r.right <= p.right + 1, page: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
+    });
+    expect(wide).toEqual({ scrolls: true, inside: true, page: true });
   });
 });
 

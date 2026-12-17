@@ -40,8 +40,7 @@ const L = capAwareL(rawL);
 import InitiativeStepper from '../InitiativeStepper.jsx';
 import BulkBar from '../BulkBar.jsx';
 import PanelBar from './PanelBar.jsx';
-import { CHAPTER_READ_AR, CHAPTER_THREAD_AR, DL_LABEL_AR, EXPORT_PROGRESS_AR, closingLeftAr, domainBadgeAr, JOURNEY_COL_AR, JOURNEY_VOCAB_HELP_AR, primaryStateAr, scoreOfAr, waitingAtAr } from '../../../supabase/functions/leaders-api/labels.js';
-import { cardFilterAr, stageFilterAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { cardFilterAr, CHAPTER_READ_AR, CHAPTER_THREAD_AR, DL_LABEL_AR, EXPORT_PROGRESS_AR, closingLeftAr, domainBadgeAr, JOURNEY_COL_AR, JOURNEY_VOCAB_HELP_AR, primaryStateAr, PROGRESS_COL_AR, PROGRESS_TIP_AR, scoreOfAr, stageFilterAr, waitingAtAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { COMPLETENESS_AR, countAr, fmtPct, FULLY_COMPLETE_AR, METRIC_TIP_AR, READINESS_AR, READINESS_AT_SUBMIT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
 import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
@@ -66,6 +65,7 @@ import ChapterCriteria from '../../../shared/ui/ChapterCriteria.jsx';
 import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { SECOND_AR, SECOND_NOTE_MIN } from '../../../supabase/functions/leaders-api/capstone-second.js';
 import TableWrap from '../TableWrap.jsx';
+import { mergeProgressCols, mergedSortKey, progressPct } from '../cap-progress.js';
 import Moment from '../Moment.jsx';
 import { chapterPhase, CHIPS_LEGEND_AR, neighbours, nextUnread, noteWho, phaseCountAr, readCountAr, readerEscape, readerKey, spineUnits } from '../chapter-reader.js';
 import { agoAr } from '../../../supabase/functions/leaders-api/ops-health.js';
@@ -1439,6 +1439,20 @@ const CAP_TABLE = [
   // العرض والتحميل من الصف (قرار المالك 2026-12-02): أي وثيقة بأي حالة، والتحميل بقائمة خيارات (وسم الحالة أو نظيفة، مؤسسية أو ملف العمل) ومسجل admin.docExport
   { key: 'doc', label: 'الوثيقة', cell: (x) => <RowDoc id={x.participant_id} name={x.initiative || x.full_name || ''} status={x.status} /> },
 ];
+// عمود «التقدم» على الحاسوب (cap-progress.js): شريط صغير ثم قيم المحاور الظاهرة بخلاياها نفسها، بينها « · »
+const progressCol = (parts) => ({ key: 'progress', label: PROGRESS_COL_AR, parts, cell: (x) => {
+  const shown = readinessShown(x.status);
+  const pct = progressPct(x, shown);
+  // بعد القرار: قيمة الجاهزية «عند التقديم» تُقرأ ولا تُرى (لا «·» يتكرر مع الفاصل)
+  const after = !shown && x.readiness != null && parts.some((p) => p.key === 'ready')
+    ? <span data-part="ready" className="sr-only" data-testid="cap-ready-after" title={`${fmtPct(x.readiness)} ${READINESS_AT_SUBMIT_AR}`}>{fmtPct(x.readiness)} {READINESS_AT_SUBMIT_AR} </span> : null;
+  const vis = parts.filter((p) => (p.key === 'ready' ? shown : p.key === 'completeness' ? !!x.completeness?.total : x.score != null));
+  // الجاهزية الظاهرة بلا قيمة تبقى بسببها (Missing)، فلا تُترك الخلية فارغة
+  return (<span className="cps-prog" title={PROGRESS_TIP_AR}>
+    {pct != null && <span className="cps-prog-bar" aria-hidden="true"><i style={{ inlineSize: `${pct}%` }} /></span>}
+    <span className="cps-prog-txt">{after}{vis.map((p, i) => <React.Fragment key={p.key}>{i > 0 && <span className="cps-prog-sep" aria-hidden="true"> · </span>}<span data-part={p.key}>{p.cell(x)}</span></React.Fragment>)}</span>
+  </span>);
+} });
 // صلاحية الكتابة لخلايا الجدول (النسخة النظيفة في قائمة الصف بصلاحية نسخة المالك، قرار المالك 2026-12-09)
 export const CapWriteCtx = React.createContext(false);
 // خيارات «تحميل» في الصف (قرار المالك 2026-12-02): الإدارة ترى كل الحالات وتحمّل بوسم الحالة (للاطلاع) أو نسخة نظيفة بلا وسم ولا رمز،
@@ -1466,7 +1480,6 @@ function RowDoc({ id, name, status }) {
   const close = (focus = true) => { setOpen(false); if (focus) trigger.current?.focus(); };
   useEffect(() => {
     if (!open) return undefined;
-    menu.current?.querySelector('[role=menuitem]')?.focus({ preventScroll: true });
     const out = (e) => { if (wrap.current && !wrap.current.contains(e.target) && !menu.current?.contains(e.target)) setOpen(false); };
     document.addEventListener('mousedown', out);
     return () => document.removeEventListener('mousedown', out);
@@ -1515,11 +1528,32 @@ function RowDoc({ id, name, status }) {
     e.preventDefault();
     items[(to + items.length) % items.length].focus();
   };
+  // الحاسوب: القائمة في body بموضع ثابت من زرها، فلا يقصّها تمرير الجدول ولا تحجز مساحة فوق ما تحته
+  const [at, setAt] = useState(null);
+  React.useLayoutEffect(() => {
+    if (!open) { setAt(null); return undefined; }
+    const place = () => {
+      const b = trigger.current?.getBoundingClientRect();
+      if (!b) return;
+      const h = menu.current?.offsetHeight || 0;
+      const below = window.innerHeight - b.bottom - 6;
+      const up = h && below < h && b.top - 6 > below;
+      setAt({ position: 'fixed', top: up ? 'auto' : `${b.bottom + 6}px`, bottom: up ? `${window.innerHeight - b.top + 6}px` : 'auto',
+        left: `${Math.max(8, b.left)}px`, right: 'auto', maxHeight: `${Math.max(160, (up ? b.top : window.innerHeight - b.bottom) - 18)}px`, overflowY: 'auto' });
+    };
+    place();
+    const raf = requestAnimationFrame(place);
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+  }, [open]);
+  const placed = !!at;
+  useEffect(() => { if (open && placed) menu.current?.querySelector('[role=menuitem]')?.focus({ preventScroll: true }); }, [open, placed]);
   const copies = rowDlCopies(status, canWrite);
   // الجوال: لوح سفلي بستارة في body، فلا يقصّه الجدول المتمرر ولا عمود الوثيقة اللاصق
   const sheet = open && typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches;
   const list = open && (
-    <div ref={menu} className="cps-dl-menu" role="menu" aria-label={`خيارات تحميل وثيقة ${name}`} onKeyDown={nav} data-testid="row-dl-menu">
+    <div ref={menu} className="cps-dl-menu" role="menu" aria-label={`خيارات تحميل وثيقة ${name}`} onKeyDown={nav} data-testid="row-dl-menu" style={sheet ? undefined : at || { position: 'fixed', visibility: 'hidden' }}>
       <p className="cps-dl-state">الحالة الآن: <CapChip status={status} /></p>
       {ROW_DL_KINDS.map((k) => (
         <div key={k.kind} role="group" aria-label={k.label} className="cps-dl-group">
@@ -1542,7 +1576,7 @@ function RowDoc({ id, name, status }) {
       {open && (sheet ? createPortal(<>
         <span className="cps-dl-scrim" aria-hidden="true" onMouseDown={stop} onClick={(e) => { stop(e); close(); }} />
         {list}
-      </>, document.body) : list)}
+      </>, document.body) : createPortal(list, document.body))}
     </span>
   );
 }
@@ -1760,6 +1794,8 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   const rows = useMemo(() => (server ? all : sortRows(applyFilters(all, { fields, presets: CAP_PRESETS, text: (x) => [x.initiative, x.full_name, x.organization].join(' ') }, f), CAP_SORTS, sort)), [list, f, fields, sort]);
   // النوع والمعيار وسُلّمت تُطوى إن خلت في كل الصفوف المعروضة (foldEmptyColumns)، والتصدير كامل من CAP_COLS
   const cols = useMemo(() => foldEmptyColumns(CAP_TABLE, rows), [rows]);
+  // الحاسوب: المحاور الثلاثة في عمود «التقدم»، والهاتف ببطاقاته وقائمة ترتيبه على الأعمدة كما هي
+  const tcols = useMemo(() => mergeProgressCols(cols, progressCol), [cols]);
   const total = server ? list.total : all.length;
   const pages = server ? Math.max(1, Math.ceil(list.total / (list.per || CAP_PER))) : 1;
   // رابط بصفحة بعد الأخيرة (تغيرت النتائج): يُنقل إلى آخر صفحة بدل «لا نتائج»
@@ -1917,18 +1953,18 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
         <CapCards rows={rows} cols={cols} busy={busy} onRow={openRow} />
       </>) : (
         <TableWrap><table className="la-table cps-table" aria-busy={busy || undefined}>
-          <thead><tr>{picking && <th className="cps-pick"><input type="checkbox" aria-label="تحديد صفوف هذه الصفحة" checked={sel.all || pageAll} disabled={sel.all} title={sel.all ? ALL_SEL_LOCK_AR : undefined} onChange={() => setSel((s) => (pageAll ? { all: false, ids: s.all ? [] : s.ids.filter((x) => !pageIds.includes(x)) } : { all: false, ids: [...new Set([...s.ids, ...pageIds])] }))} /></th>}{cols.map((c) => {
-            const k = sortKey(c);
+          <thead><tr>{picking && <th className="cps-pick"><input type="checkbox" aria-label="تحديد صفوف هذه الصفحة" checked={sel.all || pageAll} disabled={sel.all} title={sel.all ? ALL_SEL_LOCK_AR : undefined} onChange={() => setSel((s) => (pageAll ? { all: false, ids: s.all ? [] : s.ids.filter((x) => !pageIds.includes(x)) } : { all: false, ids: [...new Set([...s.ids, ...pageIds])] }))} /></th>}{tcols.map((c) => {
+            const k = mergedSortKey(c, sortKey);
             return k ? <SortTh key={c.key} k={k} state={f} set={setF}>{c.label}</SortTh> : <th key={c.key}>{c.label}</th>;
           })}</tr></thead>
           <tbody>{rows.map((x, i) => (<React.Fragment key={x.participant_id}>
             {server && list.groups && x.group_key !== undefined && (i === 0 || rows[i - 1].group_key !== x.group_key) && (() => {
               const g = list.groups.find((y) => y.key === x.group_key);
-              return <tr className="cps-group-row" data-group={x.group_key}><th scope="rowgroup" colSpan={cols.length + (picking ? 1 : 0)}>{g?.label || '—'} <small className="la-muted">({countAr(g?.count ?? 0, 'مبادرة واحدة', 'مبادرتان', 'مبادرات', 'مبادرة')})</small></th></tr>;
+              return <tr className="cps-group-row" data-group={x.group_key}><th scope="rowgroup" colSpan={tcols.length + (picking ? 1 : 0)}>{g?.label || '—'} <small className="la-muted">({countAr(g?.count ?? 0, 'مبادرة واحدة', 'مبادرتان', 'مبادرات', 'مبادرة')})</small></th></tr>;
             })()}
             <tr className="la-click" data-row={x.participant_id} tabIndex={0} onClick={() => openRow(x.participant_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRow(x.participant_id); } }}>
               {picking && <td className="cps-pick" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`تحديد ${x.full_name || x.initiative || ''}`.trim()} data-testid="bulk-pick" checked={sel.all || sel.ids.includes(x.participant_id)} disabled={sel.all} title={sel.all ? ALL_SEL_LOCK_AR : undefined} onChange={() => toggle(x.participant_id)} /></td>}
-              {cols.map((c) => <td key={c.key} data-col={c.key}>{c.cell(x)}</td>)}
+              {tcols.map((c) => <td key={c.key} data-col={c.key}>{c.cell(x)}</td>)}
             </tr>
           </React.Fragment>))}</tbody>
         </table></TableWrap>
