@@ -933,6 +933,24 @@ export async function cohortSave(a: Admin, b: Body) {
     if (versionCreated) await db.from('program_versions').delete().eq('id', versionCreated.id).then(() => {}, () => {});
     throw new Fail('لا تُفتح دفعة بلا نسخة من برنامجها: ثبّتها على نسخة من ملفها أولًا، فتبقى رحلة أعضائها ثابتة.', 400, 'version_required');
   }
+  // قفل المعيار: نقل الدفعة إلى برنامج آخر يغيّر نسختها فمعيارها النافذ. إن تغيّر وفيها تقييم رسمي لزم سبب مكتوب ويُسجَّل التجاوز،
+  // كالترقية وحفظ إعداد الدفعة
+  let rubricLock: any = null;
+  if (prev && programChanged) {
+    const settingsOf = async (vid: string | null, pid: string) => vid
+      ? ((await db.from('program_versions').select('data').eq('id', vid).maybeSingle()).data as any)?.data?.capstone_settings || null
+      : ((await db.from('programs').select('capstone_settings').eq('id', pid).maybeSingle()).data as any)?.capstone_settings || null;
+    const rubricBefore = capstoneSettingsFor(prev, await settingsOf(prev.program_version_id || null, prev.program_id)).rubric;
+    const rubricAfter = capstoneSettingsFor({ ...prev, ...row }, await settingsOf(vidFinal, programId)).rubric;
+    if (rubricDefFingerprint(rubricBefore) !== rubricDefFingerprint(rubricAfter)) {
+      const R = await import('./capstone-settings.ts');
+      try { rubricLock = rubricLockCheck({ locked: (await R.cohortRubricLock(prev.id)).locked, before: rubricBefore, after: rubricAfter, reason: b.rubric_reason }); }
+      catch (e) {
+        if (versionCreated) await db.from('program_versions').delete().eq('id', versionCreated.id).then(() => {}, () => {});
+        throw new Fail((e as Error).message, 409, 'rubric_locked');
+      }
+    }
+  }
   row.updated_at = new Date().toISOString();
   // نسخة أُنشئت لهذا الحفظ ثم رُفض حفظ الدفعة نفسه: تُحذف فلا تبقى نسخة بلا سبب (لم تُثبَّت عليها دفعة بعد)
   const writeCohort = async (q: any, msg?: string) => {
@@ -946,6 +964,7 @@ export async function cohortSave(a: Admin, b: Body) {
   const saved: any = prev
     ? await writeCohort(db.from('cohorts').update(row).eq('id', prev.id).select(COHORT_COLS).single())
     : await writeCohort(db.from('cohorts').insert(row).select(COHORT_COLS).single(), 'تعذّر إنشاء الدفعة');
+  if (rubricLock?.override) await audit('admin', a.email, 'rubric.lock-override', 'cohorts', saved.id, { rubric_fingerprint: rubricLock.before }, { rubric_fingerprint: rubricLock.after, reason: rubricLock.reason, program_id: saved.program_id });
   let teamAudit: { before: any[] | null; after: any[] } | null = null;
   let keptDeputy: string | null = null;
   if (team) {
@@ -1040,7 +1059,7 @@ export async function cohortUpgrade(a: Admin, b: Body) {
 export const EXTRA_WORKSHOPS_TITLE = 'ورش إضافية';
 const NO_GUIDED_STAGES = ['profile', 'assessment'];
 /** نشاط الورش الإضافية لمرحلة في رحلة الدفعة. create=false قراءة وحدها: req فارغ إن لم يكن في نسختها بعد */
-export async function extraWorkshopReq(a: Admin, cohortId: string, stageKey: string, { create = false } = {}): Promise<{ req: any | null; created?: any }> {
+export async function extraWorkshopReq(a: Admin, cohortId: string, stageKey: string, { create = false, rubricReason = undefined as unknown } = {}): Promise<{ req: any | null; created?: any }> {
   const c = isUuid(cohortId) ? must(await db.from('cohorts').select('*').eq('id', cohortId).maybeSingle()) as any : null;
   if (!c) throw new Fail('الدفعة غير موجودة', 404);
   const version = c.program_version_id ? must(await db.from('program_versions').select('id, number, label, data').eq('id', c.program_version_id).maybeSingle()) as any : null;
@@ -1064,6 +1083,17 @@ export async function extraWorkshopReq(a: Admin, cohortId: string, stageKey: str
   if (extra.length || d.removed.length || d.changed.length || d.stages.added.length || d.stages.removed.length || d.stages.changed.length) {
     throw new Fail('في رحلة البرنامج تعديلات لم تُحفظ نسخةً بعد. احفظها نسخة ورقِّ الدفعة إليها (أو تراجع عنها) من «البرامج»، ثم أضف الورشة', 409, 'program_draft');
   }
+  // قفل المعيار: النسخة الجديدة تحمل إعداد الوثيقة الحي، فإن غيّر معيار الدفعة النافذ وهي مقفلة لزم سبب مكتوب ويُسجَّل التجاوز،
+  // كالترقية (cohortUpgrade) تمامًا. programDiff لا يقارن إعداد الوثيقة، فيُقارن هنا
+  const liveSettings = ((await db.from('programs').select('capstone_settings').eq('id', c.program_id).maybeSingle()).data as any)?.capstone_settings || null;
+  const rubricBefore = capstoneSettingsFor(c, version.data?.capstone_settings || null).rubric;
+  const rubricAfter = capstoneSettingsFor(c, liveSettings).rubric;
+  let lock: any = null;
+  if (rubricDefFingerprint(rubricBefore) !== rubricDefFingerprint(rubricAfter)) {
+    const R = await import('./capstone-settings.ts');
+    try { lock = rubricLockCheck({ locked: (await R.cohortRubricLock(c.id)).locked, before: rubricBefore, after: rubricAfter, reason: rubricReason }); }
+    catch (e) { throw new Fail((e as Error).message, 409, 'rubric_locked'); }
+  }
   if (!req) {
     const codes = new Set(live.requirements.map((r: any) => r.code));
     let n = 1;
@@ -1084,6 +1114,7 @@ export async function extraWorkshopReq(a: Admin, cohortId: string, stageKey: str
   // النسخة الجديدة = نسخة الدفعة ومعها النشاط الخامد وحده، فالتثبيت لا يغيّر على أعضائها شيئًا ولا يُسقط من إعدادها شيئًا
   must(await db.from('cohorts').update({ program_version_id: v.id, updated_at: new Date().toISOString() }).eq('id', c.id));
   await audit('admin', a.email, 'cohort.upgrade', 'cohorts', c.id, null, { from: version.number, to: v.number, affected: 0, auto: 'workshop.extra' });
+  if (lock?.override) await audit('admin', a.email, 'rubric.lock-override', 'cohorts', c.id, { rubric_fingerprint: lock.before }, { rubric_fingerprint: lock.after, reason: lock.reason, upgrade_to: v.number, auto: 'workshop.extra' });
   return { req, created: { id: v.id, number: v.number, label: v.label } };
 }
 
@@ -1128,6 +1159,8 @@ export async function cohortEnroll(a: Admin, b: Body) {
       throw new Fail(`${moveConfirmText(extra)} أكّد النقل إن كان مقصودًا.`, 409, 'confirm_move', extra);
     }
   }
+  // من ينتقل فعلًا (إلحاق قائم في دفعة غير الهدف): تمديد مواعيد مراحله مُنح لنافذة دفعته السابقة، فيُلغى بعد النقل
+  const movedIds = await movingFrom(ids, c.id);
   // النقل الذري (تصور المرحلة 4، م4، ترحيل 20261129240000): لكل مشارك في معاملة واحدة سحب إلحاقاته وإلحاقه بالهدف وحذف
   // مجموعاته وأدواره في غيره وسطر cohort_placements. قبل الترحيل (لا دالة) تمضي الخطوات المتتابعة أدناه كما كانت
   let atomic = 0;
@@ -1141,6 +1174,7 @@ export async function cohortEnroll(a: Admin, b: Body) {
   }
   if (atomic) {
     await audit('admin', a.email, 'cohort.enroll', 'cohorts', c.id, null, { participants: ids.length });
+    await clearStageExtensions(a, movedIds, c);
     return { success: true, enrolled: ids.length };
   }
   const now = new Date().toISOString();
@@ -1154,7 +1188,37 @@ export async function cohortEnroll(a: Admin, b: Body) {
   // سجل الإلحاق بمصدره (cohort_placements، ترحيل 20261128160000): النقل اليدوي «الإدارة». قبل الترحيل لا جدول فلا سطر
   const placed = await db.from('cohort_placements').insert(ids.map((participant_id) => ({ participant_id, cohort_id: c.id, wanted_cohort_id: c.id, organization_id: (c as any).organization_id || null, source: 'manual', outcome: 'placed', actor: a.email })));
   if (placed.error && !missingTable(placed.error)) must(placed);
+  await clearStageExtensions(a, movedIds, c);
   return { success: true, enrolled: ids.length };
+}
+
+// من بين ids من له إلحاق قائم في دفعة غير الهدف (ينتقل فعلًا). تعذّر القراءة يعيد الجميع، فلا يبقى تمديد قديم بصمت
+async function movingFrom(ids: string[], cohortId: string): Promise<string[]> {
+  try {
+    const rows = await allFor(ids, () => db.from('enrollments').select('participant_id, cohort_id, status').order('id'));
+    const moving = new Set(rows.filter((e: any) => e.cohort_id !== cohortId && e.status !== 'withdrawn').map((e: any) => e.participant_id));
+    return ids.filter((id) => moving.has(id));
+  } catch { return ids; }
+}
+
+// قرار المالك (2026-12-17): نقل المشارك إلى دفعة أخرى يُلغي تمديد مواعيد مراحله في برنامج الدفعة الهدف (participant_due_extensions)،
+// فالتمديد مُنح لنافذة دفعته السابقة لا لنافذة الجديدة. سطر سجل على المشارك بما أُلغي. غياب الجدول (قبل الترحيل) لا شيء يُلغى،
+// وتعذّر الإلغاء لا يُرجع النقل الذي تم (يُسجَّل في السجل التقني)
+async function clearStageExtensions(a: Admin, ids: string[], c: any) {
+  if (!ids.length || !c?.program_id) return;
+  const { DUE_EXT_TABLE } = await import('./due-extensions.js');
+  try {
+    const cur = await db.from(DUE_EXT_TABLE).select('participant_id, stage_key, due_until').in('participant_id', ids).eq('program_id', c.program_id).eq('requirement_code', '');
+    if (cur.error) { if (!missingTable(cur.error)) console.error('due extensions read on move:', cur.error.message); return; }
+    const rows = (cur.data || []) as any[];
+    if (!rows.length) return;
+    const del = await db.from(DUE_EXT_TABLE).delete().in('participant_id', [...new Set(rows.map((r) => r.participant_id))]).eq('program_id', c.program_id).eq('requirement_code', '');
+    if (del.error) { console.error('due extensions clear on move:', del.error.message); return; }
+    for (const pid of new Set(rows.map((r) => r.participant_id))) {
+      const mine = rows.filter((r) => r.participant_id === pid).map((r) => ({ stage_key: r.stage_key, due_date: r.due_until }));
+      await audit('admin', a.email, 'due.clear', 'participants', pid, { kind: 'stage', extensions: mine }, { reason: 'cohort.move', cohort_id: c.id });
+    }
+  } catch (e) { console.error('due extensions clear on move:', (e as Error)?.message || e); }
 }
 
 // ── المعالم ──

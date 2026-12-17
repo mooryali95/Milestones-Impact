@@ -451,7 +451,7 @@ export async function opsHealth(a: Admin) {
       return top.map(([k, n]) => ({ id: k || null, name: k ? nameOf.get(k) || null : null, n }));
     };
     let nobodyCohorts: { id: string | null; name: string | null; n: number }[] = [];
-    if (cov && cov.nobody.length) nobodyCohorts = await topCohorts(cov.nobodyByCohort);
+    if (cov && cov.nobodyCounted) nobodyCohorts = await topCohorts(cov.nobodyByCohort);
     // بطاقات مبادرة مسلّمة وصاحبها بلا أحد (المرحلة ج2): لا مستشار يعتمدها ولا مشرف افتراضي، فتنتظر بلا مراجع. عددها ودفعاتها
     // بالشكل نفسه لروابط تعيين المستشار. null عند تعذّر القراءة (لا صفر)، وأصحابها من cov.nobody نفسه فلا قائمة ثانية
     let cardsWaiting: number | null = cov ? 0 : null;
@@ -474,7 +474,9 @@ export async function opsHealth(a: Admin) {
     // فجوة أداء معروفة: لا فهرس (action, created_at)، فيمسح المخطط 30 يومًا من audit_log بفهرس created_at؛ فهرس جزئي في ترحيل لاحق
     const { UNROUTED_REPLY_ACTION } = await import('./ops-health.js');
     const unrouted = await n(db.from('audit_log').select('id', { count: 'exact', head: true }).eq('action', UNROUTED_REPLY_ACTION).gte('created_at', new Date(Date.now() - 30 * 864e5).toISOString())).catch(() => null);
-    return { unrouted_replies_30d: unrouted, fallback: st?.state ?? null, fallback_name: st?.expert?.full_name ?? null, covered: cov ? cov.covered.length : null, nobody: cov ? cov.nobody.length : null, affected: cov ? cov.nobodyCounted : null, nobody_cohorts: nobodyCohorts, cards_no_reviewer: cardsWaiting, cards_no_reviewer_cohorts: cardsCohorts,
+    // nobody وaffected بقاعدة counted نفسها (بلا حسابات الاختبار)، فلا يرى المدير رقمين لمجموعة واحدة في الصفحة نفسها
+    return { unrouted_replies_30d: unrouted, fallback: st?.state ?? null, fallback_name: st?.expert?.full_name ?? null, covered: cov ? cov.covered.length : null,
+      nobody: cov ? cov.nobodyCounted : null, affected: cov ? cov.nobodyCounted : null, nobody_cohorts: nobodyCohorts, cards_no_reviewer: cardsWaiting, cards_no_reviewer_cohorts: cardsCohorts,
       cohorts_without_judge: cov ? (names ? ids.map((id: string) => (names as any[]).find((c) => c.id === id)?.name || 'دفعة') : ids.map(() => 'دفعة')) : null };
   })();
   const slackMissing = SLACK_SECRETS.filter((k) => !Deno.env.get(k));
