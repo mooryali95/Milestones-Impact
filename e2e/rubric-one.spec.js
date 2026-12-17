@@ -35,7 +35,8 @@ for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 90
     await expect(box).toContainText(RUBRIC_ONE_AR.readerBox);
     await expect(box).toContainText('القيمة والدليل');
     await expect(box).toContainText(crit('beginner')[0].anchors[3]);
-    await expect(box).toContainText(RUBRIC_ONE_AR.feedsInto('القيمة والدليل'));
+    // «يدخل في …» صار تلميحًا على عنوان المعيار بعد تخفيف الزحام، فيُتحقق منه في title
+    await expect(box.locator(`[title*="${RUBRIC_ONE_AR.feedsInto('القيمة والدليل')}"]`)).toHaveCount(1);
     await expect(box).toContainText(RUBRIC_ONE_AR.current(3, 4));
     await expect(box).toContainText(RUBRIC_ONE_AR.notAssessed);
     await expect(box.locator('input, button, textarea, select')).toHaveCount(0);
