@@ -290,6 +290,7 @@ export const MIGRATIONS = [
   '20261214090000_leaders_card_previous_answers',
   '20261215100000_leaders_participant_due_extensions',
   '20261216100000_leaders_chapter_threads',
+  '20261217100000_leaders_riyadh_day_and_due_guard',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
