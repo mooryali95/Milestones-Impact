@@ -63,7 +63,12 @@ export function debounced(fn, ms) {
 // ذاكرتا المبادرات: القائمة بمفتاح جسم الطلب (60 ث)، والمبادرة بمعرّفها (30 ث). كتابة على مبادرة تُسقط القائمة كلها ومبادرتها
 export const capListCache = createQueryCache({ ttl: 60_000, max: 40 });
 export const capDetailCache = createQueryCache({ ttl: 30_000, max: 60 });
-export const capWritten = (id = null) => { capListCache.invalidate(''); if (id) capDetailCache.invalidate((k) => k === String(id)); };
+// كُتب منذ آخر قراءة للقائمة: القراءة التالية تطلب fresh فلا يرد الخادم من ذاكرته (لكل نسخة من الدالة، 30 ث، list-cache.ts)
+let listWritten = false;
+export const takeListWritten = () => { const w = listWritten; listWritten = false; return w; };
+export const capWritten = (id = null) => { listWritten = true; capListCache.invalidate(''); if (id) capDetailCache.invalidate((k) => k === String(id)); };
+/** القائمة المحفوظة تبقى ظاهرة لكنها قديمة، والقراءة التالية من الخادم بلا ذاكرته */
+export const capListStale = () => { listWritten = true; capListCache.markStale(''); };
 // الخروج أو تبديل الحساب: لا يرى حساب آخر (أو دور أدنى) ما حُفظ للجلسة السابقة
 export const clearCapCaches = () => { capListCache.clear(); capDetailCache.clear(); };
 // أي إجراء كتابة على المبادرات (admin.capstone-*) يُسقط القائمة والمبادرة تلقائيًا، أيًا كان المكوّن الذي كتب
@@ -78,6 +83,6 @@ export const capAwareL = (L) => (action, body, ...rest) => {
   if (!isCapWrite(action, body)) return p;
   const id = body?.participant_id ?? null;
   // قرار رمز التحقق لا يغيّر صف القائمة: تبقى محفوظة معلَّمة قديمة (تظهر فورًا عند العودة ثم تُحدَّث)، والمبادرة تُسقط كالعادة
-  const done = () => { if (keepsListRow(action, body)) { capListCache.markStale(''); if (id) capDetailCache.invalidate((k) => k === String(id)); } else capWritten(id); };
+  const done = () => { if (keepsListRow(action, body)) { capListStale(); if (id) capDetailCache.invalidate((k) => k === String(id)); } else capWritten(id); };
   return Promise.resolve(p).then((r) => { done(); return r; }, (e) => { done(); throw e; });
 };

@@ -31,6 +31,34 @@ beforeEach(() => { host = document.createElement('div'); document.body.appendChi
 afterEach(() => { act(() => root.unmount()); host.remove(); reply = {}; });
 
 describe('قائمة المبادرات على الخادم', () => {
+  it('صفحة بالصفوف وحدها تغيّر مجموعها: العدادات القديمة لا تُدمج، ويُطلب الرد الكامل', async () => {
+    let n = 120;
+    reply['admin.capstones'] = (body) => ({ ...page(body), total: n, ...(body.rows_only ? { rows_only: 1, counts: undefined, facets: undefined } : { counts: { stages: { ...STAGES, submitted: n }, flags: {} } }) });
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    n = 117;
+    await act(async () => [...host.querySelectorAll('[data-testid="pager"] button')].find((b) => b.textContent === 'التالي').click());
+    await flush();
+    const list = calls.filter(([a]) => a === 'admin.capstones');
+    expect(list.at(-2)[1]).toMatchObject({ page: 2, rows_only: 1 });
+    expect('rows_only' in list.at(-1)[1]).toBe(false);
+    expect(host.querySelector('.cps-board-step[aria-pressed="true"]').textContent).toContain('117');
+  });
+  it('كتابة منذ آخر قراءة: القراءة التالية تطلب fresh من الخادم مرة واحدة', async () => {
+    const { capWritten, clearCapCaches } = await import('./query-cache.js');
+    clearCapCaches();
+    reply['admin.capstones'] = page;
+    capWritten('p9');
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    expect(calls.filter(([a]) => a === 'admin.capstones')[0][1]).toMatchObject({ fresh: 1 });
+    act(() => root.unmount());
+    root = createRoot(host);
+    clearCapCaches();
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    expect('fresh' in calls.filter(([a]) => a === 'admin.capstones').at(-1)[1]).toBe(false);
+  });
   it('الطلب الأول بالمرحلة الافتراضية والصفحة الأولى، والعدادات من الخادم، والتالي يطلب الصفحة الثانية', async () => {
     reply['admin.capstones'] = page;
     await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));

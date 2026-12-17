@@ -83,6 +83,16 @@ Deno.test('وثيقة الخبير: بلا المفتاح لا يصل نص ال�
   assert(!JSON.stringify(r).includes('نص لم يُرسل'));
 });
 
+Deno.test('وثيقة الخبير: تفصيل الفحوص المقتبس من المسودة لا يصل بلا المفتاح، ويصل به', async () => {
+  world();
+  const withChecks = () => ({ ...doc(), checks: [{ key: 'wbs', title: 'الحزم', ok: false, detail: 'حزم بلا مالك: نص لم يُرسل' }] });
+  const r: any = await X.withoutDrafts(withChecks(), built(), P);
+  assertEquals(r.checks, [{ key: 'wbs', title: 'الحزم', ok: false, detail: null }]);
+  assert(!JSON.stringify(r).includes('نص لم يُرسل'));
+  world({ global: true });
+  assertEquals(((await X.withoutDrafts(withChecks(), built(), P)) as any).checks[0].detail, 'حزم بلا مالك: نص لم يُرسل');
+});
+
 Deno.test('وثيقة الخبير: المفتاح العام أو استثناء الدفعة يفتحها، واستثناء الدفعة يغلقها فوق العام', async () => {
   world({ global: true });
   assertEquals(((await X.withoutDrafts(doc(), built(), P)) as any).sections[0].fields[0].value, 'نص لم يُرسل');

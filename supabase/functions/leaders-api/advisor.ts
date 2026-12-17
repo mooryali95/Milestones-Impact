@@ -131,7 +131,7 @@ export async function fallbackCoverage() {
   const byCohort = new Map<string, number>();
   // دفعة بلا محكّم كاملةً: فيها مشاركون، ولا أحد منهم له محكّم صريح (كلهم على المشرف العام أو بلا أحد). لعدّاد صفحة الصحة
   const seen = new Set<string>(), judged = new Set<string>();
-  // ومن لا يصل أحدًا لكل دفعة (المفتاح '' لمن بلا دفعة): به تسمّي صحة المنصة أين يُعيَّن المحكّم، بلا أسماء أشخاص
+  // ومن لا يصل أحدًا لكل دفعة (المفتاح '' لمن بلا دفعة)، بلا حسابات الاختبار كعدّ nobodyCounted: به تسمّي صحة المنصة أين يُعيَّن المحكّم، بلا أسماء أشخاص
   const nobodyByCohort = new Map<string, number>();
   // ودفعة كل منهم بمعرّفه ('' بلا دفعة): بها تُعدّ بطاقاتهم المسلّمة بلا مراجع لكل دفعة (system.ts، المرحلة ج2)
   const nobodyCohort = new Map<string, string>();
@@ -142,7 +142,7 @@ export async function fallbackCoverage() {
     if (!x.expert && !tests.has(pid)) nobodyCounted += 1;
     if (x.cohort_id) { seen.add(x.cohort_id); if (x.expert && x.expert.via !== 'fallback') judged.add(x.cohort_id); }
     if (x.expert?.via === 'fallback') { covered.push(pid); if (x.cohort_id) byCohort.set(x.cohort_id, (byCohort.get(x.cohort_id) || 0) + 1); }
-    else if (!x.expert) { nobody.push(pid); nobodyCohort.set(pid, x.cohort_id || ''); nobodyByCohort.set(x.cohort_id || '', (nobodyByCohort.get(x.cohort_id || '') || 0) + 1); }
+    else if (!x.expert) { nobody.push(pid); nobodyCohort.set(pid, x.cohort_id || ''); if (!tests.has(pid)) nobodyByCohort.set(x.cohort_id || '', (nobodyByCohort.get(x.cohort_id || '') || 0) + 1); }
   }
   return { covered, nobody, nobodyCounted, byCohort, nobodyByCohort, nobodyCohort, cohortsWithoutJudge: [...seen].filter((c) => !judged.has(c)) };
 }

@@ -36,6 +36,8 @@ describe('تواريخ المرحلة: من نافذتها في خطة الدف�
     expect(at('2026-11-22')).toMatchObject({ end: 'تنتهي في 22 نوفمبر، بقي يوم واحد', tone: 'soon' });
     expect(at('2026-11-21')).toMatchObject({ end: 'تنتهي اليوم', tone: 'soon' });
     expect(at('2026-11-18')).toMatchObject({ end: 'انتهت مدتها المخططة في 18 نوفمبر', tone: 'over' });
+    // بعد تمديد انتهى أيضًا: الموعد ليس «المخطط» فلا يُسمّى به
+    expect(stageDates({ ...st('a', 'أ', 'active'), window: { from: '2026-11-01', to: '2026-11-10' }, due_ext: '2026-11-18' }, TODAY)).toMatchObject({ range: 'من 1 إلى 10 نوفمبر', end: 'انتهى موعدها في 18 نوفمبر', tone: 'over' });
     expect(at('2026-12-20', '2026-12-01')).toMatchObject({ end: 'تبدأ في 1 ديسمبر', tone: '' });
     expect(at('2026-11-21', '2026-11-21').range).toBe('21 نوفمبر');
     // شهران أو سنتان: كل تاريخ بشهره، والسنة حين تختلف عن سنة اليوم

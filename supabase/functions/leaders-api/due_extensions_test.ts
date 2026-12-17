@@ -163,6 +163,14 @@ Deno.test('admin.due-extend مرحلة: العارض مرفوض، والسبب �
     await withStub(journeyStub('done'), async () => {
       await assertRejects(() => J.dueExtend(admin, { participant_id: P, kind: 'stage', id: 'training', due_date: day(30), reason: why }), Error, 'ليست جارية');
     });
+    // ولا المرحلة التي لم تبدأ: مقفلة، أو مفتوحة ونافذتها تبدأ بعد اليوم
+    for (const st of ['locked', 'available']) {
+      const future = async () => ({ p: { id: P }, j: { def: { program_id: PROG }, journey: [{ key: 'final', title_ar: 'الختام', status: st, window: { from: st === 'locked' ? day(-1) : day(5), to: day(30) } }] } });
+      await withStub(future, async () => {
+        await assertRejects(() => J.dueExtend(admin, { participant_id: P, kind: 'stage', id: 'final', due_date: day(40), reason: why }), Error, 'ليست جارية');
+        assertEquals((await J.controls({ participant_id: P }) as any).dues.filter((d: any) => d.kind === 'stage').length, 0);
+      });
+    }
   } finally { w.restore(); }
 });
 

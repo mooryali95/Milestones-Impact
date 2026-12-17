@@ -1329,6 +1329,9 @@ export async function withoutDrafts(doc: any, d: any, participantId: string) {
     ...(charterHidden && doc.meta ? { meta: { ...doc.meta, initiative: null, host: null, context: null, sponsor: null, start: null, end: null } } : {}),
     sections: doc.sections.map((s: any) => (hidden.has(s.key) ? { ...s, draft_hidden: true, fields: (s.fields || []).map((f: any) => ({ ...f, value: null })) } : charterHidden ? unbind(s) : s)),
     ...(hidden.has('cost-plan') ? { cost: null } : {}),
+    // الفحوص تُحسب من كل الإجابات ومسوداتها، وتفصيلها يقتبس منها (رموز حزم، أسماء أنشطة، تواريخ البطاقة):
+    // يبقى المفتاح والعنوان والنتيجة، ويسقط التفصيل ما دام فصل محجوبًا
+    ...(Array.isArray(doc.checks) ? { checks: doc.checks.map((x: any) => ({ ...x, detail: null })) } : {}),
   };
 }
 
