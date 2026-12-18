@@ -21,7 +21,7 @@ export function gapReportDoc(d, now = new Date()) {
   const name = m.initiative || m.participant?.name || '';
   const meta = {
     kind: 'GAP', eyebrow: GAP_PANEL_AR.reportEyebrow, title: GAP_PANEL_AR.reportTitle, subtitle: name, selfFonts: true,
-    rows: [['المبادرة', name], ['القائد', m.participant?.name || ''], ['الجهة', m.org?.name || ''], ['التاريخ', humanDate(now)]].filter(([, x]) => x),
+    rows: [[GAP_PANEL_AR.reportRows.initiative, name], [GAP_PANEL_AR.reportRows.leader, m.participant?.name || ''], [GAP_PANEL_AR.reportRows.org, m.org?.name || ''], [GAP_PANEL_AR.reportRows.date, humanDate(now)]].filter(([, x]) => x),
     pdfName: `${GAP_PANEL_AR.reportTitle}${name ? ` - ${name}` : ''}`,
   };
   return { meta, body, tally: v.tally, rows: v.rows };

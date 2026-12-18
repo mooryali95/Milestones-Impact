@@ -17,11 +17,13 @@ export function checkTarget(key, sections = null) {
   return sec ? { section: sec } : null;
 }
 
-/** يرسل طلب القفزة: { section, field? } */
-export function postDocScroll(target, win = globalThis.window) {
+/** يرسل طلب القفزة: { section, field?, key? }. channel: إطار بعينه (DocFrame channel)، وبلاها الإطار بلا قناة */
+export function postDocScroll(target, win = globalThis.window, channel = null) {
   if (!target?.section || !win?.postMessage) return;
-  win.postMessage({ type: DOC_SCROLL, section: String(target.section), field: target.field ? String(target.field) : null }, win.location?.origin || '*');
+  win.postMessage({ type: DOC_SCROLL, section: String(target.section), field: target.field ? String(target.field) : null, ...(target.key ? { key: String(target.key) } : {}), ...(channel ? { channel: String(channel) } : {}) }, win.location?.origin || '*');
 }
+/** دالة قفز مقيدة بقناة إطار، لتمريرها إلى onJump @param {string} channel */
+export const docScrollTo = (channel) => (target) => postDocScroll(target, globalThis.window, channel);
 
 // اسم الحقل في قائمة «ما ينقص» قد يحمل سببه بعد نقطتين («المخاطر: 3 صفوف على الأقل»)، فالمطابقة بالاسم قبلها
 const bare = (v) => String(v || '').split(':')[0].trim();
@@ -30,9 +32,17 @@ const bare = (v) => String(v || '').split(':')[0].trim();
 export function docTarget(doc, target) {
   if (!doc || !target?.section) return null;
   const sec = String(target.section);
+  // بمفتاح الحقل أولًا إن حمله الطلب (sec-<فصل>-<مفتاح>)، ثم الاسم كاملًا، ثم ما قبل النقطتين:
+  // «المؤشر: الأساس» و«المؤشر: المستهدف» حقلان، فلا يذهب الثاني إلى الأول
+  if (target.key) {
+    const hit = doc.getElementById(`sec-${sec}-${target.key}`);
+    if (hit) return hit;
+  }
   if (target.field) {
-    const name = bare(target.field);
-    const hit = [...doc.querySelectorAll('[data-sec][data-field]')].find((el) => el.getAttribute('data-sec') === sec && bare(el.getAttribute('data-field')) === name);
+    const fields = [...doc.querySelectorAll('[data-sec][data-field]')].filter((el) => el.getAttribute('data-sec') === sec);
+    const full = String(target.field).trim();
+    const hit = fields.find((el) => String(el.getAttribute('data-field') || '').trim() === full)
+      || fields.find((el) => bare(el.getAttribute('data-field')) === bare(full));
     if (hit) return hit;
   }
   // النسخة المؤسسية بلا مرساة فصل: أول حقل مرسوم منه
@@ -66,9 +76,9 @@ function scroller(fe) {
 /** يمرر إلى العنصر. داخل إطار بارتفاع محتواه الذي يتمرر هو الصفحة المضيفة، وهامش التمرير لا يعبر حد الإطار،
  *  فيُصحَّح الموضع من المضيفة حتى ينزل الحقل تحت ما يلتصق بأعلاها (رأس التطبيق وشريط التبويبات)،
  *  ويُعاد التصحيح بعد استقرار التخطيط (تبديل التبويب وقياس الإطار) */
-function revealDocEl(el) {
+function revealDocEl(el, host = true) {
   const fe = el.ownerDocument?.defaultView?.frameElement;
-  if (!fe) { try { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch { el.scrollIntoView?.(); } return; }
+  if (!fe || !host) { try { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch { el.scrollIntoView?.(); } return; }
   const go = () => {
     try { el.scrollIntoView({ block: 'start' }); } catch { el.scrollIntoView?.(); }
     const want = stickyTop(fe.ownerDocument) + 12;
@@ -79,11 +89,11 @@ function revealDocEl(el) {
   setTimeout(go, 500);
 }
 
-/** يقفز إلى الموضع ويُبرزه لحظة. يعيد true إن وُجد */
-export function scrollDocTo(doc, target) {
+/** يقفز إلى الموضع ويُبرزه لحظة. يعيد true إن وُجد. host=false: الإطار يتمرر في داخله فلا تُمس الصفحة المضيفة */
+export function scrollDocTo(doc, target, { host = true } = {}) {
   const el = docTarget(doc, target);
   if (!el) return false;
-  revealDocEl(el);
+  revealDocEl(el, host);
   const box = el.classList?.contains('cp-anchor') ? el.nextElementSibling || el : el;
   if (box?.style) {
     // قفزة ثانية إلى الموضع نفسه قبل انطفاء الأولى: يُلغى مؤقت الأولى ويبقى الأصل المحفوظ، فلا ينطفئ الإبراز الجديد مبكرًا
@@ -103,16 +113,18 @@ export function scrollDocTo(doc, target) {
 const short = (v) => typeof v === 'string' && v.length > 0 && v.length <= 200;
 
 /** مستمع الرسالة لإطار: يُعيد دالة الإزالة */
-export function listenDocScroll(getDoc, win = globalThis.window, before = null) {
+export function listenDocScroll(getDoc, win = globalThis.window, before = null, { channel = null, host = true } = {}) {
   if (!win?.addEventListener) return () => {};
   const on = (e) => {
     // من الصفحة نفسها وأصلها وحدهما
     if (e.source !== win || (e.origin && e.origin !== win.location?.origin)) return;
     const d = e.data;
-    if (d?.type !== DOC_SCROLL || !short(d.section) || (d.field != null && !short(d.field))) return;
+    if (d?.type !== DOC_SCROLL || !short(d.section) || (d.field != null && !short(d.field)) || (d.key != null && !short(d.key))) return;
+    // لكل إطار قناته: قفزة لوحة لا تحرك إطارًا آخر مفتوحًا في الصفحة نفسها
+    if ((d.channel || null) !== (channel || null)) return;
     // الإطار المخفي في تبويب آخر لم يُقس ارتفاعه: يُقاس قبل القفزة
     before?.();
-    scrollDocTo(getDoc(), e.data);
+    scrollDocTo(getDoc(), e.data, { host });
   };
   win.addEventListener('message', on);
   return () => win.removeEventListener('message', on);

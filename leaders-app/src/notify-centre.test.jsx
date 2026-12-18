@@ -42,6 +42,18 @@ describe('مركز الإشعارات', () => {
     await act(async () => tab('all').click());
     expect(h.querySelectorAll('[data-testid="notify-item"]').length).toBe(2);
   });
+  it('«تم» على بند مجمَّع يغلق صفوفه كلها فلا يعود ما بقي منها', async () => {
+    const far = new Date(Date.now() + 5 * 864e5).toISOString();
+    const twin = (id, until, at) => ({ id, category: 'panel', title: 'ملاحظة مانعة', excerpt: '', ref: 'panel:a:9', action_until: until, resolved_at: null, read_at: null, emailed: false, created_at: at });
+    const call = fake({ items: [twin('g1', far, '2026-12-05T10:00:00Z'), twin('g2', future, '2026-12-05T09:00:00Z')] });
+    const h = await mount(<MessageCenter call={call} actions={ACT} />);
+    expect(h.querySelectorAll('[data-testid="notify-item"]').length).toBe(1);
+    const done = [...h.querySelectorAll('button')].find((b) => b.textContent === MESSAGES_TEXT.markDone);
+    await act(async () => done.click());
+    const sent = call.mock.calls.find(([a]) => a === 'xp.messages-done')[1].ids;
+    expect([...sent].sort()).toEqual(['g1', 'g2']);
+    expect(h.textContent).toContain(MESSAGES_TEXT.actionEmpty);
+  });
   it('«تم» المرفوض يعيد العنصر', async () => {
     const call = vi.fn(async (a) => (a === 'xp.messages' ? { success: true, items: ITEMS.map((i) => ({ ...i })), unread: 1, muted: [], categories: [] } : { success: false, message: 'تعذّر' }));
     const h = await mount(<MessageCenter call={call} actions={ACT} />);

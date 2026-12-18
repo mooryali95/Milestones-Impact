@@ -32,14 +32,22 @@ export async function staffMessage(subId: string, participantId: string, email: 
     const lastStaff = lastOpenStaff(rows || []) as any;
     if (lastStaff && String(lastStaff.body).trim() === c.body) return false;
     const root = openRootOf(rows || []);
-    const ins = await db.from(T).insert({ participant_id: participantId, submission_id: subId, parent_id: root?.id || null, author_kind: 'staff', author_ref: email || 'unknown', author_as: as === 'admin' ? 'admin' : 'expert', body: c.body, status: 'open' }).select('id').single();
+    const ins = await db.from(T).insert({ participant_id: participantId, submission_id: subId, parent_id: root?.id || null, author_kind: 'staff', author_ref: email || 'unknown', author_as: as === 'admin' ? 'admin' : 'expert', body: c.body, status: 'open' }).select('id, created_at').single();
     if (ins.error) { console.error('chapter thread write:', ins.error.message); return false; }
     // حفظ متزامن (نقرتان أو مدير ومستشار معًا): يُعاد القراءة بعد الكتابة، فالنص المكرر يُحذف والجذر الثاني يصير ردًا على الأقدم
     const mine = { id: (ins.data as any).id, parent_id: root?.id || null, author_kind: 'staff', body: c.body, created_at: (ins.data as any).created_at || null, status: 'open' };
     const again = await db.from(T).select('id, parent_id, status, created_at, author_kind, body').eq('submission_id', subId);
     const race = again.error ? null : collapseRace(again.data || [], { ...mine, created_at: ((again.data || []) as any[]).find((r) => r.id === mine.id)?.created_at ?? mine.created_at });
-    if (race?.drop) { await db.from(T).delete().eq('id', mine.id); return false; }
-    if (race?.reparent) { await db.from(T).update({ parent_id: race.reparent }).eq('id', mine.id); }
+    if (again.error) console.error('chapter thread race read:', again.error.message);
+    // الحذف والتحويل يُتحقق منهما: تعذّر عابر يُعاد مرة، فلا تبقى رسالتان متطابقتان أمام المشارك
+    const retry = async (what: string, run: () => PromiseLike<{ error: any }>) => {
+      let r = await run();
+      if (r.error) r = await run();
+      if (r.error) console.error(`chapter thread race ${what}:`, r.error.message || r.error);
+      return !r.error;
+    };
+    if (race?.drop) { await retry('drop', () => db.from(T).delete().eq('id', mine.id)); return false; }
+    if (race?.reparent) await retry('reparent', () => db.from(T).update({ parent_id: race.reparent }).eq('id', mine.id));
     await audit(as === 'admin' ? 'admin' : 'expert', email, root || race?.reparent ? 'chapter_note.reply' : 'chapter_note.open', 'chapter_notes', (ins.data as any).id, null, { submission_id: subId, as: as === 'admin' ? 'admin' : 'expert' });
     // رسالة الفريق جواب على رد المشارك: يُغلق «رد مشاركك» في صندوق المستشار
     await resolveNotes(chapterReplyRef(subId));

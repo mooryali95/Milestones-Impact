@@ -57,3 +57,16 @@ describe('groupMessages', () => {
     expect(g[0].read_at).toBe(null);
   });
 });
+
+describe('cleanMessage: التحية وسطر العين لا يأخذان المضمون معهما', () => {
+  it('جملة تبدأ بتحية فيها مضمون تبقى، والتحية الوحيدة لا تُفرغ الرسالة', () => {
+    expect(cleanMessage('مرحبًا بك في برنامج القادة').body).toBe('مرحبًا بك في برنامج القادة');
+    expect(cleanMessage('مرحبًا بك').body).toBe('مرحبًا بك');
+    expect(cleanMessage('أهلًا سارة،\nموعدك غدًا').body).toBe('موعدك غدًا');
+    expect(cleanMessage('أهلًا محمد بن علي\nموعدك غدًا').body).toBe('موعدك غدًا');
+  });
+  it('سطر لاتيني كبير من المضمون يبقى، وعين القالب وحدها تسقط', () => {
+    expect(cleanMessage('KPI\nOKR 2026\nYOUR JOURNEY').body).toBe('KPI\nOKR 2026');
+    expect(cleanMessage('CAPSTONE\nSECURE ACCESS\nنص').body).toBe('نص');
+  });
+});

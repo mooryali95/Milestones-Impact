@@ -146,11 +146,14 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
   const due = (iso) => (Date.parse(iso) < Date.now() ? T.overdue : `${T.until} ${when(iso)}`);
   const centre = inbox && !!actions.done;
   // «تم»: يُغلق فورًا ويعود إن رفضه الخادم
-  const markDone = async (id) => {
+  // البند المجمَّع (groupMessages) يحمل معرّفات صفوفه كلها: «تم» يغلقها جميعًا، وإلا عاد ما بقي منها بعد التحميل.
+  // «ينتظرك» مرتب بالمهلة الأقرب، فممثل المجموعة صاحب أقرب مهلة فيها
+  const markDone = async (ids) => {
+    const set = new Set(ids);
     const before = d.items;
     const at = new Date().toISOString();
-    setD((x) => ({ ...x, items: x.items.map((i) => (i.id === id ? { ...i, resolved_at: at, read_at: i.read_at || at } : i)) }));
-    const r = await call(actions.done, { ids: [id] });
+    setD((x) => ({ ...x, items: x.items.map((i) => (set.has(i.id) ? { ...i, resolved_at: at, read_at: i.read_at || at } : i)) }));
+    const r = await call(actions.done, { ids: [...set] });
     if (!r.success) { setD((x) => ({ ...x, items: before })); say(r.message, true); }
   };
   const doneItems = (d?.items || []).filter((i) => i.resolved_at);
@@ -215,7 +218,7 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
                     {pending && (
                       <div className="row">
                         {anchor && T.waitingGo && <a className="btn sm" href={`${location.pathname}#${anchor}`} onClick={(e) => { if (!m.read_at) read(m.ids); if (onAction) { e.preventDefault(); onAction(anchor); } }}>{T.waitingGo}</a>}
-                        <button type="button" className="btn ghost sm" onClick={() => markDone(m.id)}>{T.markDone}</button>
+                        <button type="button" className="btn ghost sm" onClick={() => markDone(m.ids || [m.id])}>{T.markDone}</button>
                       </div>
                     )}
                     {!pending && !m.read_at && <button type="button" className="link small" onClick={() => read(m.ids)}>{T.markRead}</button>}

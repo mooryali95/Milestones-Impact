@@ -25,6 +25,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { Spinner, useEscape, useUI } from '../ui.jsx';
+import { withRubricReason } from '../rubric-reason.js';
 import Form from '../Form.jsx';
 import { Attendance, inviteSession, QrScreen, sessionFields } from './Activities.jsx';
 import { cancelResultAr, countingConfirm, countingField, countingValue, deleteConfirm, EACH_EFFECT_AR, leaveAsk, leaveConfirm, leaveKind, extraEffectAr, GUIDED_EFFECT_AR, mailConfirm, needsCountingPreview, OPTIONAL_EFFECT_AR, OUTSIDE_SAVE_AR, saveBody, savedAr, stageWorkshopReqs, workshopDays } from '../workshop-days.js';
@@ -477,7 +478,7 @@ function ImpactDialog({ r, busy, canSave, lock, onSave, onClose, opts, setOpts }
 /** @param {{ c: any, canWrite?: boolean, on?: Record<string, any>, onSaved?: () => void }} props
  *  on: أزرار ملف الدفعة نفسها (edit وjourney)، فلا مدخل ثانٍ لأي إعداد. onSaved: بعد حفظ الخطة أو التراجع (تحديث قائمة الدفعات) */
 export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = () => {} }) {
-  const { toast, confirm } = useUI();
+  const { toast, confirm, prompt } = useUI();
   const [d, setD] = useState(null);
   const [retry, setRetry] = useState(0);
   const auto = !c.is_default && (Number(c.members) || 0) <= JOURNEY_AUTO_MAX;
@@ -752,7 +753,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
         // المعاينة من الخادم حين ترفع الورشة المطلوب (إلزامية في نشاط ورش إضافية أو في مرحلة بلا نشاط حضور): أثرها بالأرقام قبل الحفظ
         return countingConfirm(L, bodyOf(out), { base: fromLine || guided ? line : mailConfirm(out), preview: needsCountingPreview({ counting: out.counting, req: defReq(out.requirement_id || days.reqs[0]?.id), guided }), counting: out.counting, title: out.title_ar });
       },
-      onSave: (v) => L('admin.workshop-save', bodyOf(v)).then(savedDay(fromLine || guided ? 'أُضيفت الورشة وتظهر للمشاركين في رحلتهم' : 'أُضيف اليوم ويظهر للمشاركين في رحلتهم')).then((r) => { if (r?.success && guided) reloadDef(); return r; }),
+      onSave: (v) => withRubricReason((more) => L('admin.workshop-save', { ...bodyOf(v), ...more }), prompt).then(savedDay(fromLine || guided ? 'أُضيفت الورشة وتظهر للمشاركين في رحلتهم' : 'أُضيف اليوم ويظهر للمشاركين في رحلتهم')).then((r) => { if (r?.success && guided) reloadDef(); return r; }),
     });
   };
   const dayAct = {
