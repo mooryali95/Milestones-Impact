@@ -376,7 +376,7 @@ export function BlindDocSplit({ doc, children, label }) {
   const [html, setHtml] = useState('');
   useEffect(() => {
     let on = true;
-    import('../capstone-render.js').then(({ capstoneEmbedHtml }) => capstoneEmbedHtml(blindDoc(doc), { keepReadiness: true, kind: 'reader', annex: true }))
+    import('../capstone-render.js').then(({ capstoneEmbedHtml }) => capstoneEmbedHtml(blindDoc(doc), { keepReadiness: true, kind: 'reader', annex: true, empties: true }))
       .then((x) => { if (on) setHtml(x?.html || ''); }, () => null);
     return () => { on = false; };
   }, [doc]);

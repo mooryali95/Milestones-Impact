@@ -103,6 +103,25 @@ describe('doc-scroll.js', () => {
     expect(docTarget(d, { section: 'problem', field: 'غائب' }).id).toBe('ch-problem');
     expect(docTarget(d, { section: 'none' })).toBeNull();
   });
+  it('داخل إطار بارتفاع محتواه: تمرر الصفحة المضيفة وتنزل تحت شريط التبويبات الملتصق', () => {
+    const f = document.createElement('iframe');
+    document.body.innerHTML = '<div role="tablist" style="position:sticky;top:0"></div>';
+    document.body.appendChild(f);
+    const tabs = document.querySelector('[role="tablist"]');
+    tabs.getBoundingClientRect = () => ({ top: 0, bottom: 120, height: 120 });
+    const fd = f.contentDocument;
+    fd.body.innerHTML = '<div data-sec="wbs" data-field="الحزم" id="x"></div>';
+    f.getBoundingClientRect = () => ({ top: 50 });
+    fd.getElementById('x').getBoundingClientRect = () => ({ top: 900 });
+    const x = fd.getElementById('x');
+    x.scrollIntoView = vi.fn();
+    const spy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    expect(scrollDocTo(fd, { section: 'wbs', field: 'الحزم' })).toBe(true);
+    expect(x.scrollIntoView).toHaveBeenCalled();
+    expect(spy).toHaveBeenCalledWith(0, 950 - 120 - 12);
+    spy.mockRestore();
+    document.body.innerHTML = '';
+  });
   it('القفزة تمرر وتبرز، والرسالة تصل المستمع', async () => {
     const d = doc();
     const el = d.getElementById('sec-wbs-packages');
