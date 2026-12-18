@@ -9,23 +9,33 @@ import { createPortal } from 'react-dom';
 import DocFrame from '../../shared/ui/DocFrame.jsx';
 import GapPanel from '../../shared/ui/GapPanel.jsx';
 import { gapSignals, sectionTitles } from '../../shared/ui/gap-panel.js';
-import { listenDocOpen, postDocScroll } from '../../shared/ui/doc-scroll.js';
+import { docScrollTo, listenDocOpen } from '../../shared/ui/doc-scroll.js';
 import { GAP_PANEL_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { exportProgress } from '../../src/lib/brand/export-progress.js';
 import { downloadDoneAr, downloadErrorAr } from '../../src/lib/brand/download-errors.js';
 
-function useDocHtml(doc, on) {
-  const [html, setHtml] = useState('');
-  const [err, setErr] = useState('');
+// الرسم مربوط بالوثيقة نفسها: وثيقة جديدة (إعادة تحميل بعد إجراء أو تعديل) تُرسم من جديد ويُمحى خطأ سابقها،
+// فلا تخالف اللوحة المحسوبة من الجديدة وثيقةً قديمة في الإطار. الوثيقة نفسها لا تُرسم مرتين
+export function useDocHtml(doc, on) {
+  const [st, setSt] = useState({ doc: null, html: '', err: '' });
   useEffect(() => {
-    if (!on || !doc || html) return undefined;
+    if (!on || !doc || st.doc === doc) return undefined;
     let live = true;
+    setSt({ doc, html: '', err: '' });
     import('../../shared/capstone-render.js').then(({ capstoneEmbedHtml }) => capstoneEmbedHtml(doc, { keepReadiness: true, kind: 'working', annex: true, empties: true }))
-      .then((x) => { if (!live) return; if (x.blocked) setErr(x.message || ''); else setHtml(x.html || ''); }, (e) => { console.error('gap doc render:', e); if (live) setErr(downloadErrorAr(e)); });
+      .then((x) => { if (live) setSt({ doc, html: x.blocked ? '' : x.html || '', err: x.blocked ? x.message || '' : '' }); },
+        (e) => { console.error('gap doc render:', e); if (live) setSt({ doc, html: '', err: downloadErrorAr(e) }); });
     return () => { live = false; };
   }, [doc, on]);
-  return { html, err };
+  return st.doc === doc ? { html: st.html, err: st.err } : { html: '', err: '' };
 }
+
+// قناتا القفز: إطار «الوثيقة» وإطار «فحص» قد يُفتحان معًا، وكل لوحة تقفز في إطارها وحده
+const VIEW_CH = 'gap-view';
+const INSPECT_CH = 'gap-inspect';
+const jumpView = docScrollTo(VIEW_CH);
+const jumpInspect = docScrollTo(INSPECT_CH);
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])';
 
 /** لوحة الإدارة: دور admin بكل الإشارات @param {{ d: any, onJump?: any, gapsFirst?: boolean }} p */
 export function AdminGapPanel({ d, onJump = null, gapsFirst = false }) {
@@ -41,26 +51,41 @@ export function AdminGapPanel({ d, onJump = null, gapsFirst = false }) {
 function Inspect({ d, onClose }) {
   const { html, err } = useDocHtml(d.doc, true);
   const closeRef = useRef(null);
+  const box = useRef(null);
   useEffect(() => {
     closeRef.current?.focus();
-    const esc = (e) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', esc);
+    // حوار مشروط: Tab يدور داخله، والصفحة خلفه خاملة (inert) فلا يصلها التركيز ولا قارئ الشاشة
+    const key = (e) => {
+      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key !== 'Tab' || !box.current) return;
+      const els = [...box.current.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest('[hidden]'));
+      if (!els.length) return;
+      const first = els[0];
+      const last = els[els.length - 1];
+      const inside = box.current.contains(document.activeElement);
+      if (e.shiftKey && (document.activeElement === first || !inside)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (document.activeElement === last || !inside)) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', key);
     const was = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', esc); document.body.style.overflow = was; };
+    const app = document.getElementById('root');
+    const wasInert = app?.inert;
+    if (app) app.inert = true;
+    return () => { document.removeEventListener('keydown', key); document.body.style.overflow = was; if (app) app.inert = !!wasInert; };
   }, []);
   return createPortal(
-    <div className="gap-inspect" role="dialog" aria-modal="true" aria-labelledby="gap-inspect-h" data-testid="gap-inspect">
+    <div ref={box} className="gap-inspect" role="dialog" aria-modal="true" aria-labelledby="gap-inspect-h" data-testid="gap-inspect">
       <header className="gap-inspect-head">
         <h2 id="gap-inspect-h">{GAP_PANEL_AR.inspectTitle}{d.doc?.meta?.initiative ? `: ${d.doc.meta.initiative}` : ''}</h2>
         <button ref={closeRef} type="button" className="btn-sm ghost" onClick={onClose} data-testid="gap-inspect-close">{GAP_PANEL_AR.inspectClose}</button>
       </header>
       <div className="gap-inspect-body">
         <section className="gap-inspect-doc" aria-label={GAP_PANEL_AR.docView}>
-          {html ? <DocFrame html={html} className="gap-inspect-frame" fit={false} /> : <p className="la-muted" role="status">{err || GAP_PANEL_AR.rendering}</p>}
+          {html ? <DocFrame html={html} className="gap-inspect-frame" fit={false} channel={INSPECT_CH} /> : <p className="la-muted" role="status">{err || GAP_PANEL_AR.rendering}</p>}
         </section>
         <aside className="gap-inspect-side" aria-label={GAP_PANEL_AR.title}>
-          <AdminGapPanel d={d} onJump={html ? postDocScroll : null} gapsFirst />
+          <AdminGapPanel d={d} onJump={html ? jumpInspect : null} gapsFirst />
         </aside>
       </div>
     </div>, document.body);
@@ -91,8 +116,8 @@ export default function GapInspect({ d }) {
       </span>
       {view && (
         <section className="la-card gap-doc" id="gap-doc-view" aria-label={GAP_PANEL_AR.docView} data-testid="gap-doc-view">
-          <div>{html ? <DocFrame html={html} at={at} /> : <p className="la-muted" role="status">{err || GAP_PANEL_AR.rendering}</p>}</div>
-          <aside><AdminGapPanel d={d} onJump={html ? postDocScroll : null} /></aside>
+          <div>{html ? <DocFrame html={html} at={at} channel={VIEW_CH} /> : <p className="la-muted" role="status">{err || GAP_PANEL_AR.rendering}</p>}</div>
+          <aside><AdminGapPanel d={d} onJump={html ? jumpView : null} /></aside>
         </section>
       )}
       {inspect && <Inspect d={d} onClose={() => { setInspect(false); requestAnimationFrame(() => btn.current?.focus()); }} />}

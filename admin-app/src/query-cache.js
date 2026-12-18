@@ -66,6 +66,8 @@ export const capDetailCache = createQueryCache({ ttl: 30_000, max: 60 });
 // كُتب منذ آخر قراءة للقائمة: القراءة التالية تطلب fresh فلا يرد الخادم من ذاكرته (لكل نسخة من الدالة، 30 ث، list-cache.ts)
 let listWritten = false;
 export const takeListWritten = () => { const w = listWritten; listWritten = false; return w; };
+// القراءة التي أخذت العلم ولم تصل برد ناجح (فشل، إلغاء، طلب أحدث سبقها): يعود العلم، فلا تأتي التالية من ذاكرة الخادم
+export const restoreListWritten = () => { listWritten = true; };
 export const capWritten = (id = null) => { listWritten = true; capListCache.invalidate(''); if (id) capDetailCache.invalidate((k) => k === String(id)); };
 /** القائمة المحفوظة تبقى ظاهرة لكنها قديمة، والقراءة التالية من الخادم بلا ذاكرته */
 export const capListStale = () => { listWritten = true; capListCache.markStale(''); };

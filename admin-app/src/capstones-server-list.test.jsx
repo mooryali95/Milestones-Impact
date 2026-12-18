@@ -59,6 +59,28 @@ describe('قائمة المبادرات على الخادم', () => {
     await flush();
     expect('fresh' in calls.filter(([a]) => a === 'admin.capstones').at(-1)[1]).toBe(false);
   });
+  it('قراءة fresh فشلت: يعود العلم، فالقراءة التالية تطلب fresh أيضًا', async () => {
+    const { capWritten, clearCapCaches } = await import('./query-cache.js');
+    clearCapCaches();
+    reply['admin.capstones'] = { success: false, message: 'شبكة' };
+    capWritten('p9');
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    expect(calls.filter(([a]) => a === 'admin.capstones')[0][1]).toMatchObject({ fresh: 1 });
+    act(() => root.unmount());
+    root = createRoot(host);
+    clearCapCaches();
+    reply['admin.capstones'] = page;
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    expect(calls.filter(([a]) => a === 'admin.capstones').at(-1)[1]).toMatchObject({ fresh: 1 });
+    act(() => root.unmount());
+    root = createRoot(host);
+    clearCapCaches();
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    expect('fresh' in calls.filter(([a]) => a === 'admin.capstones').at(-1)[1]).toBe(false);
+  });
   it('الطلب الأول بالمرحلة الافتراضية والصفحة الأولى، والعدادات من الخادم، والتالي يطلب الصفحة الثانية', async () => {
     reply['admin.capstones'] = page;
     await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));

@@ -7,6 +7,7 @@
 // التسليم، ومعيار المستشار، وتأييد الراعي، والاعتماد، ولقطة المعتمد.
 // المسار: مسودة ← تسليم (اكتمال وجاهزية 80%) ← مراجعة المستشار (إعادة
 // للتحسين مرة، أو قبول بمعيار) ← تأييد الراعي برابط خاص ← اعتماد.
+import { CHECK_CHAPTERS } from './stuck.js';
 import { draftHidden } from './chapter-phase.js';
 import { actionDeadline, audit, CONFIG, decidersOf, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, mailLater, sendMail } from './core.ts';
 import { bdi, mailHello, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
@@ -1334,8 +1335,12 @@ export async function withoutDrafts(doc: any, d: any, participantId: string) {
     sections: doc.sections.map((s: any) => (hidden.has(s.key) ? { ...s, draft_hidden: true, fields: (s.fields || []).map((f: any) => ({ ...f, value: null })), ...('gap' in s ? { gap: { complete: null, missing: [] } } : {}) } : charterHidden ? unbind(s) : s)),
     ...(hidden.has('cost-plan') ? { cost: null } : {}),
     // الفحوص تُحسب من كل الإجابات ومسوداتها، وتفصيلها يقتبس منها (رموز حزم، أسماء أنشطة، تواريخ البطاقة):
-    // يبقى المفتاح والعنوان والنتيجة، ويسقط التفصيل ما دام فصل محجوبًا
-    ...(Array.isArray(doc.checks) ? { checks: doc.checks.map((x: any) => ({ ...x, detail: null })) } : {}),
+    // يسقط التفصيل ما دام فصل محجوبًا، ويسقط الفحص كله إن قرأ فصلًا محجوبًا، وإلا دلّ نجاحه أو إخفاقه على ما في المسودة.
+    // فحص لا تُعرف فصوله يسقط احتياطًا
+    ...(Array.isArray(doc.checks) ? { checks: doc.checks.filter((x: any) => {
+      const from = (CHECK_CHAPTERS as Record<string, string[]>)[x.key];
+      return !!from && !from.some((k) => hidden.has(k));
+    }).map((x: any) => ({ ...x, detail: null })) } : {}),
   };
 }
 

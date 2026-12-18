@@ -10,11 +10,17 @@ import { MESSAGES_TEXT, STAFF_MESSAGES_TEXT } from '../leaders-api/labels.js';
 export const MAIL_BODY_OPEN = '<!--mi:body-->';
 export const MAIL_BODY_CLOSE = '<!--/mi:body-->';
 
+// عين القالب (mailShell eyebrow): سطر لاتيني صغير فوق العنوان، لكل عائلة بريد واحد. المصدر الواحد هنا ويعيد mail.ts تصديره
+export const MAIL_FAMILY = Object.freeze({
+  access: 'SECURE ACCESS', journey: 'YOUR JOURNEY', capstone: 'CAPSTONE', sessions: 'SESSIONS',
+  organization: 'ORGANIZATION', experts: 'EXPERT NETWORK', admin: 'ADMIN REPORT', general: 'MILESTONE IMPACT',
+});
+const EYEBROWS = new Set(Object.values(MAIL_FAMILY));
+
 const FOOTERS = [MESSAGES_TEXT.mailFooter, STAFF_MESSAGES_TEXT.coordinator.mailFooter];
 // أسطر الإطار: الشعار والعلامة اللاتينية الكبيرة (عين القالب)، والتوقيع، والبريد، والحقوق، والتذييل القانوني وإيقاف البريد
 const FRAME = [
   /^◆?\s*milestone\s+impact\s*$/i,
-  /^[A-Z][A-Z0-9 &·•.\-]{2,40}$/,
   /^من النية\s*(…|\.{2,3})\s*إلى الأثر$/,
   /mailto:/i,
   /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/,
@@ -23,8 +29,12 @@ const FRAME = [
   /^إن لم تطلب هذه الرسالة/,
   /إلغاء الاشتراك|unsubscribe/i,
 ];
-// التحية وحدها سطرًا («أهلًا فلان») لا تحمل مضمونًا
-const GREETING = /^(أهلًا|أهلا|مرحبًا|مرحبا|السلام عليكم)([\s،,]+[^\n]{0,40})?[\s،,!.]*$/;
+// التحية لا تحمل مضمونًا: «أهلًا فلان،» في أول السطر تُنزع ويبقى ما بعدها («أهلًا سارة، تأكد دفعك» ← «تأكد دفعك»)،
+// والتحية مع اسم قصير (كلمة إلى ثلاث) سطرًا وحدها تسقط. «مرحبًا بك في برنامج القادة» جملة فيها مضمون فتبقى،
+// وسطر الرسالة الوحيد لا يُسقط أبدًا
+const GREETING_WORD = '(?:أهلًا|أهلا|مرحبًا|مرحبا|السلام عليكم)';
+const GREETING_HEAD = new RegExp(`^${GREETING_WORD}(?:\\s+[^\\s،,]+){0,3}\\s*[،,]\\s*`);
+const GREETING = new RegExp(`^${GREETING_WORD}(?:\\s+[^\\s،,]+){0,3}[\\s!.]*$`);
 const URL = /https?:\/\/[^\s<>"']+/i;
 const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
@@ -38,11 +48,14 @@ export function cleanMessage(text, { title = '' } = {}) {
   const t = norm(title);
   let action = null;
   const out = [];
+  let greeting = null;
   for (const raw of String(text || '').split('\n')) {
     let line = norm(raw);
     if (!line) continue;
-    if (FRAME.some((r) => r.test(line)) || FOOTERS.some((f) => f && line.includes(f))) continue;
-    if (GREETING.test(line)) continue;
+    if (FRAME.some((r) => r.test(line)) || EYEBROWS.has(line) || FOOTERS.some((f) => f && line.includes(f))) continue;
+    const head = line.match(GREETING_HEAD);
+    if (head) { greeting = greeting ?? line; line = norm(line.slice(head[0].length)); if (!line) continue; }
+    if (GREETING.test(line)) { greeting = greeting ?? line; continue; }
     if (t && line === t) continue;
     const u = line.match(URL);
     if (u) {
@@ -56,6 +69,8 @@ export function cleanMessage(text, { title = '' } = {}) {
     }
     out.push(line);
   }
+  // لم يبق إلا التحية: هي المضمون، فلا تظهر الرسالة فارغة
+  if (!out.length && greeting && !action) out.push(greeting);
   return { body: out.join('\n'), action };
 }
 
