@@ -10,7 +10,7 @@
 
 import { crossesAlert, domainOf, mailDayStart, mailDecision, PRIORITY_KINDS } from './mail-budget.js';
 import { maskAlertDetail, maskText, slackAlert, slackCode, slackMail, slackUse } from './slack.ts';
-import { bodyRegion, cleanMessage, MAIL_BODY_CLOSE, MAIL_BODY_OPEN } from './message-brief.js';
+import { bodyRegion, cleanMessage, MAIL_BODY_CLOSE, MAIL_BODY_OPEN, MAIL_FAMILY } from './message-brief.js';
 export { slackAlertDelivered } from './slack.ts';
 
 // ألوان البريد من ألوان الهوية (shared/js/brand.js) بالقيم نفسها؛ دوال الحافة لا تستورد من خارج
@@ -64,10 +64,8 @@ export const mailNote = (html: string) => `<p ${RTL} style="font-size:14px;line-
 // eyebrow: سطر صغير بالإنجليزية فوق العنوان (اسم المنتج)، في سطره وحده فلا يختلط بالعربي
 // footnote: سطر أسفل البطاقة (افتراضيًا: تجاهل الرسالة إن لم تطلبها)
 // عائلات الرسائل: السطر الإنجليزي فوق العنوان يدل على نوع الرسالة (مصدر واحد لكل الدوال)
-export const MAIL_FAMILY = {
-  access: 'SECURE ACCESS', journey: 'YOUR JOURNEY', capstone: 'CAPSTONE', sessions: 'SESSIONS',
-  organization: 'ORGANIZATION', experts: 'EXPERT NETWORK', admin: 'ADMIN REPORT', general: 'MILESTONE IMPACT',
-} as const;
+// القائمة في message-brief.js (مصدرها الواحد)، فيعرف المنظِّف أسطر العين بأعيانها لا بكل سطر لاتيني كبير
+export { MAIL_FAMILY };
 export type MailFamily = keyof typeof MAIL_FAMILY;
 
 // preheader: السطر الذي يظهر تحت العنوان في صندوق الوارد، مخفي داخل الرسالة

@@ -85,12 +85,27 @@ Deno.test('وثيقة الخبير: بلا المفتاح لا يصل نص ال�
 
 Deno.test('وثيقة الخبير: تفصيل الفحوص المقتبس من المسودة لا يصل بلا المفتاح، ويصل به', async () => {
   world();
-  const withChecks = () => ({ ...doc(), checks: [{ key: 'wbs', title: 'الحزم', ok: false, detail: 'حزم بلا مالك: نص لم يُرسل' }] });
+  const withChecks = () => ({ ...doc(), checks: [{ key: 'wbs-owner', title: 'الحزم', ok: false, detail: 'حزم بلا مالك: نص لم يُرسل' }] });
   const r: any = await X.withoutDrafts(withChecks(), built(), P);
-  assertEquals(r.checks, [{ key: 'wbs', title: 'الحزم', ok: false, detail: null }]);
+  assertEquals(r.checks, [{ key: 'wbs-owner', title: 'الحزم', ok: false, detail: null }]);
   assert(!JSON.stringify(r).includes('نص لم يُرسل'));
   world({ global: true });
   assertEquals(((await X.withoutDrafts(withChecks(), built(), P)) as any).checks[0].detail, 'حزم بلا مالك: نص لم يُرسل');
+});
+
+Deno.test('وثيقة الخبير: لا تصل نتيجة فحص يقرأ فصلًا محجوبًا (ولا فحص مجهول الفصول)، ويصل غيره بلا تفصيل', async () => {
+  world();
+  const checks = [
+    { key: 'cost-envelope', title: 'التكلفة', ok: true, detail: null },
+    { key: 'risk-owner', title: 'المخاطر', ok: false, detail: null },
+    { key: 'cost-cover', title: 'تغطية', ok: false, detail: null },
+    { key: 'mystery', title: 'مجهول', ok: true, detail: null },
+    { key: 'sponsor', title: 'الراعي', ok: true, detail: 'x' },
+  ];
+  const r: any = await X.withoutDrafts({ ...doc(), checks }, built(), P);
+  assertEquals(r.checks, [{ key: 'sponsor', title: 'الراعي', ok: true, detail: null }]);
+  world({ global: true });
+  assertEquals(((await X.withoutDrafts({ ...doc(), checks }, built(), P)) as any).checks.length, 5);
 });
 
 Deno.test('وثيقة الخبير: المفتاح العام أو استثناء الدفعة يفتحها، واستثناء الدفعة يغلقها فوق العام', async () => {

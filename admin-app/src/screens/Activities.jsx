@@ -12,6 +12,7 @@ import AttendanceSheet from '../../../shared/ui/AttendanceSheet.jsx';
 import { L, weekTime as when } from '../leaders.js';
 import Form from '../Form.jsx';
 import { Empty, Spinner, useEscape, useUI } from '../ui.jsx';
+import { withRubricReason } from '../rubric-reason.js';
 import { attendanceButton } from '../attendance-button.js';
 import { readQuery } from '../route.js';
 import { GroupSessions } from './GroupSession.jsx';
@@ -110,7 +111,7 @@ function Workshops({ data, reload, canWrite }) {
   const formOn = sessionFormOn();
   // ‎?cohort=<الدفعة>‎ (من عمود الحضور في صف النتائج): جلسات تلك الدفعة وحدها، كما يحسبها العمود
   const [cohortQ, setCohortQ] = useState(() => new URLSearchParams(readQuery()).get('cohort') || '');
-  const { toast, confirm } = useUI();
+  const { toast, confirm, prompt } = useUI();
   const invite = async (s) => { if (await inviteSession(s, { confirm, toast })) reload(); };
   const [form, setForm] = useState(null);
   const [qr, setQr] = useState(null);
@@ -134,7 +135,7 @@ function Workshops({ data, reload, canWrite }) {
   // مدربو كل دفعة من الخادم (cohort_trainers)، والحقل للجلسة ذات الدفعة وحدها. ورسالة الحفظ تحمل ما جرى للبريد
   const trainersOf = (v) => (v.cohort_id ? data.cohort_trainers?.[v.cohort_id] || [] : null);
   const saved = useRef(null);
-  const save = (base) => async (v) => { const r = await L('admin.workshop-save', saveBody(v, base)); saved.current = r?.success ? r : null; return r; };
+  const save = (base) => async (v) => { const r = await withRubricReason((more) => L('admin.workshop-save', { ...saveBody(v, base), ...more }), prompt); saved.current = r?.success ? r : null; return r; };
   // وسم الورشة (optional.js): اختيار صريح أول النموذج، و«اختيارية» معطلة قبل ترحيل عمودها. والجلسة العامة لا يتغير وسمها بعد إنشائها
   const optionalReady = data.optional_ready !== false;
   const withCounting = (fields, on = true) => (on ? [countingField({ ready: optionalReady }), ...fields] : fields);

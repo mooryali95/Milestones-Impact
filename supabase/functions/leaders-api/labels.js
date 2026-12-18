@@ -2036,6 +2036,7 @@ export const RUBRIC_ONE_AR = Object.freeze({
   ask: (min) => `المعيار مقفل بعد أول تقييم. اكتب سبب التغيير (${min} أحرف على الأقل)، ويُحفظ في السجل:`,
   askShort: ' السبب أقصر من المطلوب.',
   askOk: 'احفظ بالسبب',
+  askCancelled: 'لم يُحفظ: يلزم سبب مكتوب لتغيير المعيار المقفل.',
   general: 'عام',
   dimRequired: 'اختر الإطار',
   previewTitle: 'أثر التعديل قبل الحفظ',
@@ -2078,6 +2079,9 @@ export const CRITERION_BASIS_AR = Object.freeze({
 // لوحة الفجوات (تصور لوحة الفجوات م4-م6): الخبير والإدارة والتقرير الإداري بكلمات واحدة. الحالة بأيقونة ونص، لا بلون وحده
 export const GAP_PANEL_AR = Object.freeze({
   title: 'المعايير والفجوات',
+  // عنوان إطار الوثيقة (DocFrame) لقارئ الشاشة، وأسطر رأس تقرير الفجوات
+  frameTitle: 'وثيقة المبادرة',
+  reportRows: Object.freeze({ initiative: 'المبادرة', leader: 'القائد', org: 'الجهة', date: 'التاريخ' }),
   tally: (t) => [`${t.complete || 0} مكتمل`, `${t.partial || 0} جزئي`, `${t.gap || 0} فجوة`, `${t.unassessed || 0} لم يُقيَّم`,
     ...(t.formal ? [`${t.formal} مستوفى شكليًا`] : []), ...(t.draft_hidden ? [`${t.draft_hidden} مسودة`] : [])].join(' · '),
   gapsOnly: 'الفجوات فقط',

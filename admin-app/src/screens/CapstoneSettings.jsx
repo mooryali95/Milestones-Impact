@@ -57,18 +57,9 @@ const WEIGHT_AR = { continuous: 'التقييم المستمر', milestones: 'ا
 const DIM_OPTS = { '': RUBRIC_ONE_AR.dimRequired, ...DIM_AR };
 const dimName = (k) => DIM_AR[k] || RUBRIC_ONE_AR.general;
 
-// المعيار المقفل بعد أول تقييم (الخيار أ): الخادم يرد rubric_locked، فيُطلب سبب مكتوب ويُعاد الإرسال به
-export async function withRubricReason(send, ask, min = 10) {
-  const r = await send({});
-  if (r.success || r.code !== 'rubric_locked') return r;
-  let short = '';
-  for (;;) {
-    const reason = await ask(`${RUBRIC_ONE_AR.ask(min)}${short}`, '', { ok: RUBRIC_ONE_AR.askOk });
-    if (reason === null) return { success: false, cancelled: true };
-    if (reason.trim().length >= min) return send({ rubric_reason: reason.trim() });
-    short = RUBRIC_ONE_AR.askShort;
-  }
-}
+// المعيار المقفل بعد أول تقييم: الدالة في وحدة خفيفة يشترك فيها الجميع
+export { withRubricReason } from '../rubric-reason.js';
+import { withRubricReason } from '../rubric-reason.js';
 
 // معاينة أثر التعديل قبل الحفظ (rubricPreview): لكل إطار وفصوله ما يتغير من معاييره، وأوزان الدرجة بلا أولوية ولكل أولوية (×2). لا تحفظ شيئًا
 export function RubricPreview({ before, after }) {

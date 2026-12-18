@@ -33,7 +33,7 @@ import UnifiedExport from '../UnifiedExport.jsx';
 import { DocsBundleButton } from '../DocsBundle.jsx';
 import DecisionPanel from './DecisionPanel.jsx';
 import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
-import { capAwareL, capDetailCache, capListCache, capListStale, capWritten, takeListWritten } from '../query-cache.js';
+import { capAwareL, capDetailCache, capListCache, capListStale, capWritten, restoreListWritten, takeListWritten } from '../query-cache.js';
 import { mergeQr, mergeSlice, partialAction, patchSection } from '../cap-patch.js';
 // كل كتابة على المبادرات من أي مكوّن تُسقط ذاكرتي القائمة والمبادرة (query-cache.js)
 const L = capAwareL(rawL);
@@ -1586,7 +1586,8 @@ function RowDoc({ id, name, status }) {
   const nav = (e) => {
     stop(e);
     if (e.key === 'Escape') { e.preventDefault(); return close(); }
-    if (e.key === 'Tab') return close(false);
+    // القائمة في body: يعود التركيز إلى زرها قبل أن يتحرك Tab، فيمضي إلى ما يجاوره في الصف لا إلى آخر الصفحة
+    if (e.key === 'Tab') return close(true);
     const items = [...(menu.current?.querySelectorAll('[role=menuitem]') || [])];
     const i = items.indexOf(document.activeElement);
     const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key];
@@ -1602,10 +1603,12 @@ function RowDoc({ id, name, status }) {
       const b = trigger.current?.getBoundingClientRect();
       if (!b) return;
       const h = menu.current?.offsetHeight || 0;
+      // لا تتجاوز حافة النافذة اليمنى حين يقرب الزر منها
+      const w = menu.current?.offsetWidth || 0;
       const below = window.innerHeight - b.bottom - 6;
       const up = h && below < h && b.top - 6 > below;
       setAt({ position: 'fixed', top: up ? 'auto' : `${b.bottom + 6}px`, bottom: up ? `${window.innerHeight - b.top + 6}px` : 'auto',
-        left: `${Math.max(8, b.left)}px`, right: 'auto', maxHeight: `${Math.max(160, (up ? b.top : window.innerHeight - b.bottom) - 18)}px`, overflowY: 'auto' });
+        left: `${Math.max(8, Math.min(b.left, window.innerWidth - w - 8))}px`, right: 'auto', maxHeight: `${Math.max(160, (up ? b.top : window.innerHeight - b.bottom) - 18)}px`, overflowY: 'auto' });
     };
     place();
     const raf = requestAnimationFrame(place);
@@ -1794,7 +1797,9 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   const load = useCallback(async ({ force = false } = {}) => {
     const id = ++reqId.current;
     // كتابة منذ آخر قراءة (capWritten أو capListStale): المحفوظ يظهر، والجلب من الخادم بلا ذاكرته (fresh)
-    const fresh = force || takeListWritten();
+    const took = !force && takeListWritten();
+    const fresh = force || took;
+    let landed = false;
     const hit = force ? null : capListCache.peek(body);
     if (hit) setList(hit);
     if (hit && !fresh && capListCache.isFresh(body)) { setBusy(false); return; }
@@ -1820,10 +1825,12 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
         return full?.success ? { ...full, query: body } : full;
       }, { force: fresh });
       if (r?.aborted) return;
+      landed = !!r?.success;
       if (id === reqId.current) setList(r);
     } catch {
       if (id === reqId.current) setList({ success: false, message: 'تعذّر تحميل القائمة، حاول بعد قليل' });
     } finally {
+      if (took && !landed) restoreListWritten();
       if (id === reqId.current) setBusy(false);
       if (inflight.current?.ctl === ctl) inflight.current = null;
     }

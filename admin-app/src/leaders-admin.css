@@ -2073,6 +2073,9 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 @media (min-width: 721px) {
   :root:not([data-mobile-ui="on"]) .cps-table tr:not(.cps-group-row) > :is(th, td):first-child:not(.cps-pick),
   :root:not([data-mobile-ui="on"]) .cps-table tr:not(.cps-group-row) > .cps-pick + :is(th, td) { position: sticky; inset-inline-start: 0; z-index: 2; background: var(--brand-white); box-shadow: -8px 0 8px -8px rgba(var(--rgb-000000), .16); }
+  /* التحديد الجماعي: عمود الاختيار ثابت أيضًا بعرض معلوم، والعمود بعده يلصق بجواره فلا يغطي مربعات الاختيار في التمرير الأفقي */
+  :root:not([data-mobile-ui="on"]) .cps-table tr:not(.cps-group-row) > .cps-pick { position: sticky; inset-inline-start: 0; z-index: 3; background: var(--brand-white); inline-size: 2.5rem; min-inline-size: 2.5rem; max-inline-size: 2.5rem; }
+  :root:not([data-mobile-ui="on"]) .cps-table tr:not(.cps-group-row) > .cps-pick + :is(th, td) { inset-inline-start: 2.5rem; }
   :root:not([data-mobile-ui="on"]) .cps-table tr:not(.cps-group-row) > :is(th, td):last-child { position: sticky; inset-inline-end: 0; z-index: 2; background: var(--brand-white); box-shadow: 8px 0 8px -8px rgba(var(--rgb-000000), .16); }
   :root:not([data-mobile-ui="on"]) .cps-table tr.la-click:is(:hover, :focus-visible, :focus-within) > td { background: var(--sand-light); }
   :root:not([data-mobile-ui="on"]) .cps-table td[data-col=name] { min-inline-size: 180px; max-inline-size: 280px; }

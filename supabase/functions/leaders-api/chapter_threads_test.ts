@@ -247,3 +247,29 @@ Deno.test('حفظان متزامنان لرسالة الفريق: النص ال�
   const g3 = { ...g2, id: 'g3', created_at: '2026-12-17T12:20:00.300Z' };
   assertEquals(collapseRace([a, g1, pr, o, g2, g3], g3), { drop: true });
 });
+
+Deno.test('ملاحظة الفريق بنقرتين متزامنتين: الثانية تُحذف، وتعذّر الحذف العابر يُعاد فلا تبقى نسختان', async () => {
+  const older = new Date(Date.now() - 1000).toISOString();
+  let deletes = 0;
+  let sneaked = false;
+  const tables = world();
+  const f = installFake(tables, {
+    fail: (t, op) => {
+      // النقرة الأخرى كتبت النص نفسه قبلنا بعد قراءتنا الأولى
+      if (t === 'chapter_notes' && op.kind === 'insert' && !sneaked) {
+        sneaked = true;
+        tables.chapter_notes.push({ id: 'other', participant_id: 'p1', submission_id: 's1', parent_id: null, author_kind: 'staff', author_ref: 'admin@x.sa', author_as: 'admin', body: 'أضف مالكًا', status: 'open', created_at: older });
+      }
+      if (t === 'chapter_notes' && op.kind === 'delete' && (deletes += 1) === 1) return { message: 'transient' };
+      return null;
+    },
+  });
+  const err = console.error;
+  console.error = () => {};
+  try {
+    const r = await N.staffMessage('s1', 'p1', 'admin@x.sa', 'admin', 'أضف مالكًا');
+    assertEquals(r, false);
+    assertEquals(deletes, 2);
+    assertEquals(f.tables.chapter_notes.map((x: any) => x.id), ['other']);
+  } finally { console.error = err; f.restore(); }
+});

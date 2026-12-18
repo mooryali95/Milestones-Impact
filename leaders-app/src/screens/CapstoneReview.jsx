@@ -12,6 +12,7 @@ import { expertRole, gapSignals, sectionTitles } from '../../../shared/ui/gap-pa
 import { GAP_PANEL_AR, RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import DocFrame from '../../../shared/ui/DocFrame.jsx';
 import { postDocScroll } from '../../../shared/ui/doc-scroll.js';
+import { downloadErrorAr } from '../../../src/lib/brand/download-errors.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { notDeciderReason } from '../xp-team.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
@@ -374,10 +375,14 @@ export function BlindDocSplit({ doc, children, label }) {
   const narrow = usePhone(SPLIT_Q);
   const [tab, setTab] = useState('form');
   const [html, setHtml] = useState('');
+  // الرسم المحجوب أو المتعذر (خط أو جزء لم يُحمَّل في الهاتف) يقول سببه مكان «جارٍ الرسم»، لا دوامة بلا نهاية
+  const [err, setErr] = useState('');
   useEffect(() => {
     let on = true;
+    setHtml(''); setErr('');
     import('../capstone-render.js').then(({ capstoneEmbedHtml }) => capstoneEmbedHtml(blindDoc(doc), { keepReadiness: true, kind: 'reader', annex: true, empties: true }))
-      .then((x) => { if (on) setHtml(x?.html || ''); }, () => null);
+      .then((x) => { if (!on) return; if (x?.blocked) setErr(x.message || downloadErrorAr(null)); else setHtml(x?.html || ''); },
+        (e) => { console.error('blind doc render:', e); if (on) setErr(downloadErrorAr(e)); });
     return () => { on = false; };
   }, [doc]);
   const jump = (t) => { if (narrow && tab !== 'doc') { setTab('doc'); setTimeout(() => postDocScroll(t), 80); return; } postDocScroll(t); };
@@ -389,7 +394,7 @@ export function BlindDocSplit({ doc, children, label }) {
         </div>
       )}
       <section className="so-doc" aria-label={GAP_PANEL_AR.splitTabs[0][1]}>
-        {html ? <DocFrame html={html} className="xd-frame" /> : <p className="small muted" role="status">{GAP_PANEL_AR.rendering}</p>}
+        {html ? <DocFrame html={html} className="xd-frame" /> : <p className={`small ${err ? 'alert warn' : 'muted'}`} role="status" data-testid="blind-doc-status">{err || GAP_PANEL_AR.rendering}</p>}
       </section>
       <div className="so-form">{children(html ? jump : null)}</div>
     </div>

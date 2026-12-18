@@ -103,6 +103,18 @@ test.describe('الحاسوب', () => {
     expect(await wrap.evaluate((el) => getComputedStyle(el).paddingBottom)).toBe(before);
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
+    // Tab داخل القائمة: تُغلق ويعود التركيز إلى زرها فيمضي Tab إلى ما يليه في الصفحة، لا إلى آخرها خلف القائمة الملحقة بـbody
+    await table.locator('tr[data-row="p8"] [data-testid="row-pdf"]').click();
+    await expect(menu).toBeVisible();
+    await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-testid="row-dl-menu"]'))).toBe(true);
+    await page.keyboard.press('Tab');
+    await expect(menu).toHaveCount(0);
+    // التالي بعد زر «تحميل» في ترتيب الصفحة، لا body ولا ما بعد القائمة الملحقة بآخرها
+    await expect.poll(() => page.evaluate(() => {
+      const t = document.querySelector('tr[data-row="p8"] [data-testid="row-pdf"]');
+      const a = document.activeElement;
+      return !!a && a !== document.body && !!(t.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) && !!a.closest('#root');
+    })).toBe(true);
   });
 
   test('الجسم الأعرض لقوائم البيانات وحدها، وصفحة القراءة بعرضها', async ({ page }) => {
