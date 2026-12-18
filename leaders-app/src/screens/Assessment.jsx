@@ -14,7 +14,7 @@ import Ico from '../Ico.jsx';
 import { call } from '../api.js';
 import { useUnsavedFlag } from '../../../shared/ui/unsaved-registry.js';
 import { ErrorBox } from '../ui.jsx';
-import { DIMENSIONS, dimOf, TIERS } from '../labels.js';
+import { DIMENSIONS, dimOf, SECTION_SHORT_AR, TIERS } from '../labels.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { BEHAVIOR_NA_MESSAGE, BEHAVIOR_NA_RULE, behaviorNaCounts, behaviorNaExcess, isBehaviorNa, MAX_BEHAVIOR_NA } from '../../../supabase/functions/leaders-api/logic.js';
 import { quizPosition } from '../participant-next.js';
@@ -260,7 +260,7 @@ export default function Assessment({ kind = 'baseline', invite = false, onSubmit
       </div>
       {/* مؤشر تقدم واحد: شريط الأقسام نفسه يمتلئ بنسبة ما أُجيب في كل قسم، فلا شريط ثانٍ فوقه */}
       <div className="sections" role="progressbar" aria-label="تقدمك في القياس" aria-valuemin={0} aria-valuemax={qs.length} aria-valuenow={answered} aria-valuetext={`أجبت ${answered} من ${qs.length}`}>
-        {SECTIONS.map((d, i) => <div key={d.key} className={sectionState(i)}><i style={{ width: `${sectionPct(i)}%` }} /><span lang="en">{d.short}</span></div>)}
+        {SECTIONS.map((d, i) => <div key={d.key} className={sectionState(i)}><i style={{ width: `${sectionPct(i)}%` }} /><span>{SECTION_SHORT_AR[d.key] || d.title}</span></div>)}
       </div>
     </>
   );

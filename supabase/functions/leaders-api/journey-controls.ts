@@ -39,13 +39,15 @@ export const stageSource = {
     return { p, j: await journeyFor(p, { lite: true }) };
   },
 };
+const EXTENDABLE = new Set(['active', 'available', 'locked']);
 async function stageDues(pid: string) {
   const { p, j } = await stageSource.journey(pid);
   if (!p) return { p: null, def: null, list: [] as any[] };
   const today = localDay() as string;
   const list = ((j?.journey || []) as any[])
-    // الجارية وحدها: مفتوحة الآن (active/available) وبدأت نافذتها، فلا يُمدّ موعد مرحلة لم تبدأ بعد (stageExtend يقرأ القائمة نفسها)
-    .filter((s: any) => s.window?.to && (s.status === 'active' || s.status === 'available') && (!s.window.from || String(s.window.from).slice(0, 10) <= today)
+    // الجارية وحدها: مفتوحة الآن (active/available)، أو مقفلة وقد بدأت نافذتها (قرار المالك 2026-12-18: تمديد موعد مرحلة أُقفلت
+    // بانقضاء موعدها يعيد فتحها)، وبدأت نافذتها، فلا يُمدّ موعد مرحلة لم تبدأ ولا منجزة (stageExtend يقرأ القائمة نفسها)
+    .filter((s: any) => s.window?.to && EXTENDABLE.has(s.status) && (!s.window.from || String(s.window.from).slice(0, 10) <= today)
       && s.lane !== 'track' && s.lane !== 'service')
     .map((s: any) => ({ key: s.key, title: s.title_ar || s.key, base: String(s.window.to).slice(0, 10), due_ext: s.due_ext || null, due_date: effectiveDue(s.window.to, s.due_ext) }));
   return { p, def: j?.def || null, list };

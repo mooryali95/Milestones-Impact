@@ -12,12 +12,12 @@ const MODEL = { id: 'm-cost', key: 'cost-plan', dimension: 'milestone', title_ar
 const SUPPORT = 'مراجعة طريقة قياس رضا المستفيد قبل مراجعة 90 يومًا';
 const MD = '## من المخرجات إلى النتائج\n\nلا تُقاس المبادرة بما أُنفق عليها، بل بما تغيّر بسببها.';
 
-function server({ approved = false } = {}) {
+function server({ approved = false, waiting = false, capStatus = null } = {}) {
   const calls = [];
   const me = {
     success: true,
     participant: { id: 'p1', full_name: 'سارة الأحمد', email: 'sara@x.sa', status: 'enrolled', consented_at: '2026-11-01T00:00:00Z' },
-    profile: { full_name: 'سارة الأحمد', approved: true, level: 'intermediate', track: { title: 'مسار' }, work_scope: 'project' },
+    profile: { full_name: 'سارة الأحمد', approved: !waiting, level: 'intermediate', track: { title: 'مسار' }, work_scope: 'project' },
     journey: [['profile', 'الملف الشخصي', 'admission', 'done'], ['assessment', 'تحديد المستوى', 'admission', 'done'], ['training', 'التدريب', 'qualification', 'active']]
       .map(([key, title_ar, phase, status]) => ({ key, title_ar, phase, status, items: [], done: 0, total: 0 })),
     progress: 60, passkeys: 1, prompt_passkey: false, milestones: [], notices: [], nudge: null, guidance: { ready: true, signals: ['reading'], ai: true },
@@ -28,7 +28,7 @@ function server({ approved = false } = {}) {
   ];
   const capstone = {
     success: true, initiative: 'رقمنة خدمات المستفيدين', scope: 'project', scope_title: 'مشروع', level: 'intermediate', track: { title: 'مسار' },
-    capstone: approved ? { status: 'approved', status_title: 'معتمدة', summary: '' } : { status: 'draft', status_title: 'قيد البناء', summary: '' }, sections,
+    capstone: approved ? { status: 'approved', status_title: 'معتمدة', summary: '' } : capStatus ? { status: capStatus, status_title: 'قيد المراجعة', summary: '' } : { status: 'draft', status_title: 'قيد البناء', summary: '' }, sections,
     checks: approved ? [] : [{ key: 'cost-envelope', title: 'التكلفة مع الاحتياطي ضمن الموازنة المتاحة', ok: false, blocking: true, detail: 'التكلفة مع الاحتياطي 410,000 تتجاوز الميزانية 300,000.' }],
     readiness: approved ? 100 : 60, ready_min: 80, card: { state: 'approved', sla: 'يومي عمل' }, can_submit: false, blocker: approved ? null : 'فحوص لازمة', rubric: [],
   };
@@ -130,7 +130,8 @@ for (const width of [1280, 390]) {
       const s = server();
       await open(page, s, width);
       await toCapstone(page);
-      const head = page.locator('.cp-hero [data-consult-entry="capstone"]');
+      // على الهاتف مدخل الاستشارة الوحيد داخل رأس الوثيقة اللاصق (تدقيق الهاتف 2026-12-18)، وعلى الحاسوب زر الرأس
+      const head = page.locator(width < 760 ? '.sp-top [data-consult-entry="sp-top"]' : '.cp-hero [data-consult-entry="capstone"]');
       await expect(head).toHaveText('استشارة');
       await head.click();
       await opened(page, s, { chip: 'مبادرتي', shot: 'capstone', width });
@@ -185,3 +186,24 @@ for (const width of [1280, 390]) {
     });
   });
 }
+
+// الهاتف: مدخل استشارة واحد ظاهر في كل حال، ولو في حال الانتظار أو مبادرة غير قابلة للتحرير
+test.describe('390: مدخل واحد في كل حال', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test('«رحلتي» بانتظار الاعتماد: الاستشارة لا تُفتح قبل الاعتماد (consultShown)، فلا زر في الشريط ولا عائم', async ({ page }) => {
+    const s = server({ waiting: true });
+    await page.route(/functions\/v1\/leaders-api/, s.route);
+    await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-consult-m2-00000000000000000'); localStorage.setItem('mi_consult_seen', '1'); localStorage.setItem('mi_leaders_next_seen', 'true'); });
+    await page.goto(APP);
+    await expect(page.locator('.next-bar.is-status')).toBeVisible();
+    await expect(page.locator('.next-bar .nb-consult')).toHaveCount(0);
+    await expect(page.locator('[data-consult="fab"]')).toHaveCount(0);
+  });
+  test('«مبادرتي» مرسلة غير قابلة للتحرير: زر الاستشارة في الرأس الثابت، والعائم مخفي', async ({ page }) => {
+    const s = server({ capStatus: 'submitted' });
+    await open(page, s, 390);
+    await toCapstone(page);
+    await expect(page.locator('.sp-top .sp-consult')).toBeVisible();
+    await expect(page.locator('[data-consult="fab"]')).toBeHidden();
+  });
+});

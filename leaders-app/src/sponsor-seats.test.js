@@ -110,7 +110,7 @@ describe('الخادم والواجهة', () => {
     expect(seatHold({ access: { request: { status: 'pending', kind: 'seats' } } })).toBe(true);
     expect(seatHold({ access: { request: { status: 'pending', kind: 'claim' } } })).toBe(false);
     expect(seatHold({ access: { request: { status: 'rejected', kind: 'seats' } } })).toBe(false);
-    expect(read('leaders-app/src/App.jsx')).toMatch(/seatHold\(me\) && \(!paidFor\('assessment'\) \|\| !paidFor\('program'\)\)\) screen = <SponsorshipPending \/>/);
+    expect(read('leaders-app/src/App.jsx')).toMatch(/seatHold\(me\) && \(!paidFor\('assessment'\) \|\| !paidFor\('program'\)\)\) screen = <SponsorshipPending onProfile=\{\(\) => go\('profile'\)\} onMessages=\{\(\) => go\('messages'\)\} \/>/);
     expect(read('leaders-app/src/screens/Paywall.jsx')).not.toMatch(/SponsorshipPending[\s\S]{0,600}(مقاعد|المقاعد|seats)/);
   });
 });

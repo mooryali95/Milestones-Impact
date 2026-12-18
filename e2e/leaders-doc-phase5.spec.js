@@ -93,6 +93,8 @@ test.describe('الجوال', () => {
     await gap.locator('summary').click();
     await expect(gap.locator('tbody tr').first().locator('td')).toHaveText(['متميز', 'متقن']);
     await expect(gap).not.toContainText(/[0-9]/);
+    // على الهاتف «مسيرة وثيقتك» داخل الطي الواحد «كيف تعمل هذه الصفحة؟» (تدقيق الهاتف 2026-12-18)
+    await page.locator('[data-first-open-fold="capstone"] > summary').click();
     const card = page.getByTestId('doc-journey');
     await card.locator('summary').click();
     await expect(card.getByTestId('journey-growth')).toContainText('تطور وثيقتك');

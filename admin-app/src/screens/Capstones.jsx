@@ -206,13 +206,31 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
             const j = boardJumps(x, b);
             return (
               <li key={x.id} className={`${st === 'done' ? 'ok' : ''}${reading === x.key ? ' xsp-on' : ''}`} data-chapter={x.key} data-state={st} data-standing={x.standing || undefined}>
-                <details className="xsp-row" open={(edit === x.id && reading !== x.key) || changedSinceRead(x) || hasOpenNote(x) || undefined}>
-                <summary><span>{j ? <button type="button" className="la-link gap-jump xsp-title" data-testid="chapter-title-jump" onClick={(e) => { e.preventDefault(); openDocAt(j.title); }} aria-label={GAP_PANEL_AR.jump(x.title, null)}>{x.n ? `${x.n}. ` : ''}{x.title}</button> : <>{x.n ? `${x.n}. ` : ''}{x.title}</>}<ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn" title={CHIP_MEANS.get('جديد')}> جديد</span>}{chapterPhase(x) === 'draft' && <span className="la-chip xsp-draft-chip" data-testid="chapter-draft"> {CHAPTER_READ_AR.draftChip}</span>}{check && <span className="la-chip bad" title={check.title} data-testid="chapter-check"> {check.label}</span>}</span>
-                {' '}{(() => { const chip = <><span aria-hidden="true">{b.chip.icon}</span> {b.chip.text}</>; const cls = `la-chip xsp-state${b.chip.tone ? ` ${b.chip.tone}` : ''}`; const tip = CHIP_MEANS.get(b.chip.text) || undefined;
-                  return j ? <button type="button" className={`${cls} gap-jump`} data-testid="chapter-state-chip" data-state-chip={b.chip.key} data-section={j.chip.section} data-field={j.chip.field || undefined} title={tip} onClick={(e) => { e.preventDefault(); openDocAt(j.chip); }}>{chip}</button>
-                    : <span className={cls} data-testid="chapter-state-chip" data-state-chip={b.chip.key} title={tip}>{chip}</span>; })()}</summary>
-                {reading !== x.key && <ChapterFollow x={x} f={follow} />}
-                </details>
+                {/* لا عنصر تفاعلي داخل summary (قرار المالك 2026-12-18): قفزتا العنوان والشارة في رأس الصف بجوار الطي، والطي للمتابعة وحدها */}
+                {(() => {
+                  const chip = <><span aria-hidden="true">{b.chip.icon}</span> {b.chip.text}</>; const cls = `la-chip xsp-state${b.chip.tone ? ` ${b.chip.tone}` : ''}`; const tip = CHIP_MEANS.get(b.chip.text) || undefined;
+                  const label = <>{x.n ? `${x.n}. ` : ''}{x.title}</>;
+                  const marks = <><ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn" title={CHIP_MEANS.get('جديد')}> جديد</span>}{chapterPhase(x) === 'draft' && <span className="la-chip xsp-draft-chip" data-testid="chapter-draft"> {CHAPTER_READ_AR.draftChip}</span>}{check && <span className="la-chip bad" title={check.title} data-testid="chapter-check"> {check.label}</span>}</>;
+                  const open = (edit === x.id && reading !== x.key) || changedSinceRead(x) || hasOpenNote(x) || undefined;
+                  if (!j) {
+                    return (
+                      <details className="xsp-row" open={open}>
+                        <summary><span>{label}{marks}</span>{' '}<span className={cls} data-testid="chapter-state-chip" data-state-chip={b.chip.key} title={tip}>{chip}</span></summary>
+                        {reading !== x.key && <ChapterFollow x={x} f={follow} />}
+                      </details>
+                    );
+                  }
+                  return <>
+                    <div className="xsp-head" data-testid="chapter-head">
+                      <span><button type="button" className="la-link gap-jump xsp-title" data-testid="chapter-title-jump" onClick={() => openDocAt(j.title)} aria-label={GAP_PANEL_AR.jump(x.title, null)}>{label}</button>{marks}</span>
+                      {' '}<button type="button" className={`${cls} gap-jump`} data-testid="chapter-state-chip" data-state-chip={b.chip.key} data-section={j.chip.section} data-field={j.chip.field || undefined} title={tip} onClick={() => openDocAt(j.chip)}>{chip}</button>
+                    </div>
+                    <details className="xsp-row xsp-row-follow" open={open}>
+                      <summary>{GAP_PANEL_AR.follow}<span className="sr-only">: {x.title}</span></summary>
+                      {reading !== x.key && <ChapterFollow x={x} f={follow} />}
+                    </details>
+                  </>;
+                })()}
                 {/* ما ينقص والفحوص روابط تفتح الفصل نفسه في القارئ (طلب المالك: أضغط على الفجوة فأنتقل إليها) */}
                 {/* كل حقل ناقص رابط إلى مرساته في «الوثيقة» (openDocAt)، والعدد وحده إلى بداية الفصل؛ الفصل المخفي نص بلا رابط */}
                 {b.missingCount > 0 && <small className="xsp-miss" data-testid="chapter-missing">{!j ? (b.missing.length ? CHAPTER_BOARD_AR.missingOf(b.missing.join('، ')) : CHAPTER_READ_AR.missing(b.missingCount))

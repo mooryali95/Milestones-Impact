@@ -44,7 +44,7 @@ describe('الخادم', () => {
 
 describe('الواجهة', () => {
   it('قبل الاعتماد حالة انتظار لا بوابة دفع، والدفع بعده', () => {
-    expect(read('leaders-app/src/App.jsx')).toMatch(/screen = me\.profile\?\.approved \? <Paywall item="program" me=\{me\} onUpdate=\{accept\} \/> : <AwaitingApproval me=\{me\} \/>;/);
+    expect(read('leaders-app/src/App.jsx')).toMatch(/screen = me\.profile\?\.approved \? <Paywall item="program" me=\{me\} onUpdate=\{accept\} \/> : <AwaitingApproval me=\{me\} onProfile=\{\(\) => go\('profile'\)\} onMessages=\{\(\) => go\('messages'\)\} \/>;/);
   });
   it('ملخص المسار من الرحلة نفسها، وأسابيعه بعربية صحيحة', () => {
     const p = pathOf([{ title_ar: 'أ', duration_days: 14, items: [{ kind: 'reading' }, { kind: 'model' }] }, { title_ar: 'ب', duration_days: 70, items: [{ kind: 'model' }] }]);

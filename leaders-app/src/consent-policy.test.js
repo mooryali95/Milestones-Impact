@@ -93,7 +93,10 @@ describe('الواجهة', () => {
     expect(first).not.toContain('مومباي');
     expect(first).not.toContain('لاحقًا');
     const renew = renderToStaticMarkup(React.createElement(Consent, { consent: consentState('2026-11-06', '2026-11-06T10:00:00Z'), onAccepted: () => {}, onLater: () => {} }));
-    for (const s of ['حدّثنا سياسة الخصوصية والشروط', 'وافق لنتابع', 'أوافق وأتابع', 'لاحقًا', 'الشروط وسياسة الخصوصية']) expect(renew).toContain(s);
+    for (const s of ['حدّثنا سياسة الخصوصية والشروط', 'أوافق وأتابع', 'لاحقًا', 'الشروط وسياسة الخصوصية']) expect(renew).toContain(s);
+    // مع «لاحقًا» لا يُقال «وافق لنتابع» (تدقيق الهاتف 2026-12-18)، وبلا تأجيل تبقى الجملة
+    expect(renew).not.toContain('وافق لنتابع');
+    expect(renderToStaticMarkup(React.createElement(Consent, { consent: consentState('2026-11-06', '2026-11-06T10:00:00Z'), onAccepted: () => {} }))).toContain('وافق لنتابع');
     for (const s of ['وافقت على النسخة', 'النسخة 2026', 'جوهرية', POLICY_CHANGES[0].items[0], POLICY_CHANGES.find((c) => c.material).items[0]]) expect(renew).not.toContain(s);
   });
   it('الشريط لمن أجّل التجديد وحده، بسطر وزر «موافق»، ولا شيء للنسخة غير الجوهرية', () => {

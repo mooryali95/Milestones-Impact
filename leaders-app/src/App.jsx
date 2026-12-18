@@ -704,12 +704,12 @@ function Participant() {
   // مركز الرسائل: مفتوح لكل مشارك داخل حسابه، قبل بوابات الرحلة، فيصل إليه رابط ذيل البريد أيًّا كانت خطوته
   else if (view === 'messages') screen = <Messages onBack={() => go('home')} onUnread={setUnread} />;
   else if (!gateDone(me, 'profile') || view === 'profile') {
-    screen = <>{!gateDone(me, 'profile') && rail}<Profile me={me} onSaved={(res) => { accept(res); go('home'); }} onboarding={!gateDone(me, 'profile')} onCancel={() => go('home')} />{gateDone(me, 'profile') && <MyData me={me} />}{gateDone(me, 'profile') && me.profile?.approved && ft.f360 && <Feedback360Entry onOpen={() => go('f360')} />}</>;
-  } else if (seatHold(me) && (!paidFor('assessment') || !paidFor('program'))) screen = <SponsorshipPending />;   // D20: لا بوابة دفع أثناء قرار الرعاية
+    screen = <>{!gateDone(me, 'profile') && rail}<Profile me={me} onSaved={(res) => { accept(res); go('home'); }} onboarding={!gateDone(me, 'profile')} onCancel={() => go('home')} />{gateDone(me, 'profile') && <div className="page narrow" style={{ paddingTop: 0 }}><MyData me={me} /></div>}{gateDone(me, 'profile') && me.profile?.approved && ft.f360 && <Feedback360Entry onOpen={() => go('f360')} />}</>;
+  } else if (seatHold(me) && (!paidFor('assessment') || !paidFor('program'))) screen = <SponsorshipPending onProfile={() => go('profile')} onMessages={() => go('messages')} />;   // D20: لا بوابة دفع أثناء قرار الرعاية
   else if (!gateDone(me, 'assessment') && !paidFor('assessment')) screen = <>{rail}<Paywall item="assessment" me={me} onUpdate={accept} /></>;
   else if (!gateDone(me, 'assessment')) screen = <>{rail}{me.access?.sponsor && <div className="page narrow" style={{ paddingBottom: 0 }}><SponsorNote access={me.access} /></div>}<Assessment me={me} onSubmitted={accept} /></>;
   // D04: رسم البرنامج بعد اعتماد المسار؛ قبله حالة انتظار مؤرخة بلا بوابة دفع
-  else if (!paidFor('program')) screen = me.profile?.approved ? <Paywall item="program" me={me} onUpdate={accept} /> : <AwaitingApproval me={me} />;
+  else if (!paidFor('program')) screen = me.profile?.approved ? <Paywall item="program" me={me} onUpdate={accept} /> : <AwaitingApproval me={me} onProfile={() => go('profile')} onMessages={() => go('messages')} />;
   else if (view === 'lab' && hasLab) screen = <LabScreen items={lab.items} points={lab.points} open={labOpen} onOpen={setLabOpen} reload={loadLab} onBack={() => { setLabOpen(null); go('home'); }} />;
   else if (view === 'handbook' && me.profile?.approved) screen = <Handbook me={me} lab={lab?.items} onLab={openLab} onBack={() => { setBookTarget(null); go('home'); }} target={bookTarget} onCapstone={() => go('capstone')} onReturn={bookTarget && !bookTarget.model_key && bookTarget.via !== 'guide' ? () => { setBookTarget(null); go('capstone', false, { reloadable: false }); } : null} />;
   else if (ft.katon && view === 'katon' && me.profile?.approved) screen = <Katon onBack={() => go('home')} />;
@@ -728,7 +728,7 @@ function Participant() {
     <>
       <a className="skip-link" href="#main">تخطَّ إلى المحتوى</a>
       <TopBar style={me?.org?.color ? { '--org': me.org.color } : undefined} tag="رحلة القادة"
-        menuName={me?.participant?.full_name} menuRole={me ? 'مشارك' : undefined} masterHref={SITE_URL} legalHref={LEGAL_PATH.index}
+        menuName={me?.participant?.full_name} menuRole={me ? 'مشارك' : undefined} masterHref={SITE_URL} legalHref={LEGAL_PATH.index} unread={me ? unread : 0}
         // العلامة المؤيَّدة: رمز رحلة القادة واسمها بيت المسجّل يعيده إلى رحلته، وشعار المنظومة الأم في آخر الترويسة
         tagHref={me ? '/' : undefined} tagLabel="رحلة القادة: رحلتي" onTagClick={me ? (e) => { e.preventDefault(); go('home'); } : undefined}
         logo={me?.org && <OrgMark org={me.org} />}

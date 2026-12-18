@@ -341,7 +341,7 @@ test.describe('تذكّر الطي على الهاتف', () => {
     await expect(page.locator('#stage-training .stage-top')).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('#stage-ojt_coaching .stage-top')).toHaveAttribute('aria-expanded', 'true');
     // زر الخطوة التالية (شريطها الواحد) يفتح المرحلة المطوية ويصل إلى البند
-    await page.getByTestId('next-bar').getByRole('button').click();
+    await page.getByTestId('next-bar').getByRole('button').first().click();
     await expect(page.locator('#stage-training .stage-top')).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('#item-r6')).toBeFocused();
   });

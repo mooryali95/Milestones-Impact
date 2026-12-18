@@ -163,14 +163,33 @@ Deno.test('admin.due-extend مرحلة: العارض مرفوض، والسبب �
     await withStub(journeyStub('done'), async () => {
       await assertRejects(() => J.dueExtend(admin, { participant_id: P, kind: 'stage', id: 'training', due_date: day(30), reason: why }), Error, 'ليست جارية');
     });
-    // ولا المرحلة التي لم تبدأ: مقفلة، أو مفتوحة ونافذتها تبدأ بعد اليوم
+    // ولا المرحلة التي لم تبدأ: مقفلة أو مفتوحة ونافذتها تبدأ بعد اليوم
     for (const st of ['locked', 'available']) {
-      const future = async () => ({ p: { id: P }, j: { def: { program_id: PROG }, journey: [{ key: 'final', title_ar: 'الختام', status: st, window: { from: st === 'locked' ? day(-1) : day(5), to: day(30) } }] } });
+      const future = async () => ({ p: { id: P }, j: { def: { program_id: PROG }, journey: [{ key: 'final', title_ar: 'الختام', status: st, window: { from: day(5), to: day(30) } }] } });
       await withStub(future, async () => {
         await assertRejects(() => J.dueExtend(admin, { participant_id: P, kind: 'stage', id: 'final', due_date: day(40), reason: why }), Error, 'ليست جارية');
         assertEquals((await J.controls({ participant_id: P }) as any).dues.filter((d: any) => d.kind === 'stage').length, 0);
       });
     }
+  } finally { w.restore(); }
+});
+
+// قرار المالك 2026-12-18: مرحلة أُقفلت بعد أن بدأت نافذتها (انقضى موعدها) يُمدّ موعدها فتعود، والمسار والخدمة خارج ذلك
+Deno.test('admin.due-extend مرحلة مقفلة بدأت نافذتها: تُمدّ، والمسار والخدمة لا', async () => {
+  const w = installFake(seed());
+  try {
+    const lockedPast = async () => ({ p: { id: P }, j: { def: { program_id: PROG }, journey: [
+      { key: 'training', title_ar: 'التدريب', status: 'locked', window: { from: day(-20), to: day(-2) } },
+      { key: 'path', title_ar: 'المسار', status: 'locked', lane: 'track', window: { from: day(-20), to: day(-2) } },
+      { key: 'svc', title_ar: 'خدمة', status: 'locked', lane: 'service', window: { from: day(-20), to: day(-2) } },
+    ] } });
+    await withStub(lockedPast, async () => {
+      const c: any = await J.controls({ participant_id: P });
+      assertEquals(c.dues.filter((d: any) => d.kind === 'stage').map((d: any) => d.id), ['training']);
+      const r: any = await J.dueExtend(admin, { participant_id: P, kind: 'stage', id: 'training', due_date: day(10), reason: why });
+      assertEquals(r.due_date, day(10));
+      for (const id of ['path', 'svc']) await assertRejects(() => J.dueExtend(admin, { participant_id: P, kind: 'stage', id, due_date: day(10), reason: why }), Error, 'ليست جارية');
+    });
   } finally { w.restore(); }
 });
 

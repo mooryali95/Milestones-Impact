@@ -261,7 +261,7 @@ test('9: زر الخطوة التالية يمرر إلى البند نفسه و
   const card = page.locator('.j-next .next-card', { hasText: 'مطلوب تعديله' });
   await expect(card).toContainText('تحليل أصحاب المصلحة');
   await expect(card.getByRole('button', { name: 'اذهب إليها' })).toHaveCount(0);
-  await page.getByTestId('next-bar').getByRole('button').click();
+  await page.getByTestId('next-bar').getByRole('button').first().click();
   const item = page.locator('#item-r6');
   await expect(item).toBeFocused();
   await expect(item).toBeInViewport({ ratio: 0.9 });

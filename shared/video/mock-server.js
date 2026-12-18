@@ -126,7 +126,19 @@ export function createMockServer() {
       case 'cert.verify': return { success: true, found: true, status: 'valid', certificate: { serial: b.serial || 'MI-LDR-2026-000142', name_ar: NAME, program_ar: 'برنامج إدارة المشروعات للقادة', cohort_ar: 'دفعة نوفمبر 2026', org: { name: 'هيئة التحوّل الرقمي' }, issued_at: '2027-02-25T00:00:00Z' } };
       case 'lab.list': return { success: true, items: [], points: 0 };
       case 'org.visibility': return { success: true, list: true, scores: true, share_consented: false, org: 'هيئة التحوّل الرقمي' };
-      case 'sessions.list': return { success: true, items: [{ id: 's1', device: 'Chrome على Windows', at: '2026-11-05T09:00:00Z', current: true }] };
+      case 'sessions.list': return { success: true, sessions: [{ id: 's1', device: 'Chrome على Windows', at: '2026-11-05T09:00:00Z', current: true }] };
+      // «بياناتي» بشكل ردّ الخادم (privacy.ts): بلا طلب حذف ونسختان متاحتان اليوم
+      case 'me.privacy': return { success: true, erase: null, erase_ready: true, exports_left: 2, reply_days: 30, contact: 'mi@sunkvalue.com' };
+      // مركز الرسائل بشكل ردّ الخادم (messages.ts): قوائم التفضيلات حاضرة ولو فارغة
+      case 'me.messages': return { success: true, items: [], unread: 0, muted: [], categories: [{ key: 'journey', label: 'رحلتك', hint: 'ما يخص خطواتك ومواعيدك', locked: true }] };
+      // متابعة لم يحن أول تحديث فيها بعد، بشكل ردّ tracking.get
+      case 'tracking.get': return {
+        success: true, current: null,
+        tracking: {
+          summary: { day: 5, active: true, current: '2026-11', health: 'green', health_title: 'على المسار', milestones: { total: 0, done: 0, due: 0, late: 0, at_risk: 0, on_time: null }, benefits: { total: 0, measured: 0, realization: null }, updates: 0, last_at: null, due: { update: false, checkpoint: null, resubmit: false }, can_update: false, checkpoints: [] },
+          plan: { start: null, end: null }, state: { milestones: [], benefits: [] }, updates: [], statuses: {}, health: { green: 'على المسار' }, checkpoints: [],
+        },
+      };
       default: return { success: true, items: [], list: [] };
     }
   };

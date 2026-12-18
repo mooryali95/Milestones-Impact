@@ -33,7 +33,8 @@ describe('ربط الشاشات', () => {
   it('FirstOpen يقرر بـ tipVisible ويبقي المحتوى في رابط مطوي', () => {
     const f = read('./FirstOpen.jsx');
     expect(f).toContain('tipVisible(id, me, readGuidancePref())');
-    expect(f).toContain('كيف تعمل هذه الصفحة؟');
+    expect(f).toContain('<summary>{CAPSTONE_HELP_TITLE}</summary>');
+    expect(read('./labels.js')).toContain("CAPSTONE_HELP_TITLE = 'كيف تعمل هذه الصفحة؟'");
     expect(f).toContain('فهمت');
   });
   it('كل بطاقة بداية تمرر حقائق مرحلتها', () => {

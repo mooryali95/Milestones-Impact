@@ -10,6 +10,8 @@ export const DIMENSIONS = [
   { key: 'impact', short: 'Impact', en: 'Impact · Value', title: 'تحويل المشروع إلى أثر' },
   { key: 'leadership', short: 'Leadership', en: 'Leadership · People', title: 'تمكين القائد' },
 ];
+// أسماء الأبعاد القصيرة بالعربية لشريط تقدم القياس (تدقيق الهاتف 2026-12-18): مؤشر تقدم لا تبويبات، فلا إنجليزية في مسار عربي
+export const DIMENSION_SHORT_AR = Object.freeze({ milestone: 'المشروعات', impact: 'الأثر', leadership: 'القيادة' });
 export const DIM_AR = Object.fromEntries(DIMENSIONS.map((d) => [d.key, d.title]));
 export const DIM_SHORT = Object.fromEntries(DIMENSIONS.map((d) => [d.key, d.short]));
 // رقم الإطار في رؤوس الأقسام والفهارس: رمز واحد للإطار في كل الشاشات (كان رأس القسم يعرض M وI وL والفهرس أرقامًا رومانية)
@@ -2086,6 +2088,8 @@ export const GAP_PANEL_AR = Object.freeze({
   levels: 'المستويات',
   ownNow: (n, m) => `تقييمك الحالي: ${n} من ${m}`,
   jumpCheck: (sec) => `انتقل إلى فصل ${sec} لإصلاح الفحص`,
+  // طي متابعة الفصل في لوحة الفصول حين تكون قفزتا العنوان والشارة خارجه (لا عنصر تفاعلي داخل summary)
+  follow: 'المتابعة',
   howToRead: 'كيف تُقرأ الحالة',
   docView: 'الوثيقة',
   docHide: 'أخفِ الوثيقة',
