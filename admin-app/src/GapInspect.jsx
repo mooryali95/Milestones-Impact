@@ -20,7 +20,7 @@ function useDocHtml(doc, on) {
   useEffect(() => {
     if (!on || !doc || html) return undefined;
     let live = true;
-    import('../../shared/capstone-render.js').then(({ capstoneEmbedHtml }) => capstoneEmbedHtml(doc, { keepReadiness: true, kind: 'working', annex: true }))
+    import('../../shared/capstone-render.js').then(({ capstoneEmbedHtml }) => capstoneEmbedHtml(doc, { keepReadiness: true, kind: 'working', annex: true, empties: true }))
       .then((x) => { if (!live) return; if (x.blocked) setErr(x.message || ''); else setHtml(x.html || ''); }, (e) => { console.error('gap doc render:', e); if (live) setErr(downloadErrorAr(e)); });
     return () => { live = false; };
   }, [doc, on]);

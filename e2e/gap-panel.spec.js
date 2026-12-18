@@ -12,6 +12,7 @@ const SHOTS = process.env.GAP_SHOTS;
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/gap2-${name}-${page.viewportSize().width}.png` }); };
 const GL = process.env.GL_SHOTS;
 const glShot = async (page, name, full = false) => { if (GL) await page.screenshot({ path: `${GL}/gl2-${name}-${page.viewportSize().width}.png`, fullPage: full }); };
+if (process.env.EA_SHOTS) test.use({ deviceScaleFactor: 2 });
 const FULL = JSON.parse(readFileSync('e2e/initiative-doc-fixture.json', 'utf8'));
 const FW = [
   { dimension: 'impact', criteria: [{ key: 'case', title: 'وضوح المسوّغ والبدائل', anchors: ['1', '2', '3', '4'] }] },
@@ -35,7 +36,7 @@ const JOURNEY = { success: true, rubric: [],
     { key: 'options-analysis', title: 'المبرر والبدائل', state: 'changed', fields: [{ key: 'criteria', label: 'معايير المقارنة وأوزانها', before: 'قديم', after: 'جديد' }] },
     { key: 'governance', title: 'الحوكمة', state: 'changed', fields: [{ key: 'roles', label: 'المسؤوليات', before: 'أ', after: 'ب' }] },
   ] } };
-// الوثيقة نفسها وحقل «معايير المقارنة» فارغ حقًا: لا يُرسم في «الوثيقة» الكاملة، ومرساته في القارئ وحده
+// الوثيقة نفسها وحقل «معايير المقارنة» فارغ حقًا: «الوثيقة» على الشاشة ترسمه سطرًا «لم يُكتب بعد» بمرساته (empties)
 const EMPTY_DOC = { ...DOC, sections: DOC.sections.map((s) => (s.key === 'options-analysis' ? { ...s, fields: s.fields.map((f) => (f.key === 'criteria' ? { ...f, value: '' } : f)) } : s)) };
 
 async function expert(page, extra = {}) {
@@ -189,28 +190,29 @@ const adminHit = (page, id) => page.waitForFunction((want) => {
   return top > -40 && top < window.innerHeight;
 }, id, { timeout: 15000 });
 
-test('لوحة الفصول: العنوان يفتح «الوثيقة»، والشارة ورابط الحقل الناقص الفارغ يفتحان القارئ على مرساته، والمسودة المخفية بلا روابط', async ({ page }) => {
+test('لوحة الفصول: العنوان والشارة ورابط الحقل الناقص الفارغ تفتح «الوثيقة» على موضعها، والمسودة المخفية بلا روابط', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await admin(page, SECS, EMPTY_DOC);
   const row = page.locator('.cps-secs li[data-chapter="options-analysis"]');
   await expect(row.getByTestId('chapter-title-jump')).toBeVisible();
   await expect(page.locator('.cps-secs li[data-chapter="governance"] .gap-jump')).toHaveCount(0);
   await glShot(page, 'admin-board', true);
-  // الحقل الناقص فارغ فلا موضع له في «الوثيقة» الكاملة: الرابط يفتح القارئ على مرساته (chapterHtml empties)
-  const readerHit = () => page.waitForFunction(() => { const el = document.querySelector('[data-testid="reader-frame"]')?.contentDocument?.querySelector('[data-gap-last]'); return el?.id === 'sec-options-analysis-criteria'; }, null, { timeout: 15000 });
+  // الحقل المطلوب الفارغ مرسوم في «الوثيقة» على الشاشة سطرًا باسمه «لم يُكتب بعد» بمرساته (empties)، فيقع الرابط عليه لا على بداية الفصل
   await row.getByTestId('chapter-gap-jump').click();
-  const reader = page.getByTestId('chapter-reader');
-  await expect(reader).toBeVisible();
-  await expect(reader.frameLocator('iframe').locator('#sec-options-analysis-criteria')).toContainText('لم يُكتب بعد');
-  await readerHit();
-  await page.waitForTimeout(300);
+  const view = page.getByTestId('gap-doc-view');
+  await expect(view).toBeVisible();
+  await expect(view.frameLocator('iframe').locator('#sec-options-analysis-criteria')).toContainText('لم يُكتب بعد');
+  await expect(view.frameLocator('iframe').locator('#sec-options-analysis-criteria')).toHaveClass(/cp-f-empty/);
+  await adminHit(page, 'sec-options-analysis-criteria');
+  // فصل المسودة المخفي بلا فراغات مرسومة
+  await expect(view.frameLocator('iframe').locator('.cp-f-empty[data-sec="governance"]')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await page.waitForTimeout(400);
   await glShot(page, 'admin-inspect');
-  // الشارة إلى أول حقل ناقص (في القارئ)، والعنوان إلى بداية الفصل في «الوثيقة»
-  await page.getByTestId('reader-close').click();
+  if (process.env.EA_SHOTS) await page.screenshot({ path: `${process.env.EA_SHOTS}/ea-admin-doc-empty-1440.png` });
+  // الشارة إلى أول حقل ناقص في «الوثيقة» أيضًا
   await row.getByTestId('chapter-state-chip').click();
-  await expect(reader).toBeVisible();
-  await readerHit();
-  await page.getByTestId('reader-close').click();
+  await adminHit(page, 'sec-options-analysis-criteria');
   // العنوان داخل ملخص الصف: يقفز إلى بداية الفصل ولا يطوي الصف ولا يفتحه
   const wasOpen = await row.locator('details').evaluate((e) => e.open);
   await row.getByTestId('chapter-title-jump').click();

@@ -246,13 +246,16 @@ export const tableOf = (columns, rows, empty) => { const ws = columnWidths(colum
 
 // علامة «يحتاج مراجعة» في ملف العمل: القيمة الأصلية تبقى ظاهرة، وسببها بجانبها (doc-quality.js cleanDoc keep)
 const REV = (why) => `<small class="cp-rev">يحتاج مراجعة: ${esc(REASONS[why] || why)}</small>`;
-// empties (قارئ الفصل وحده): الحقل الفارغ يُرسم سطرًا باسمه «لم يُكتب بعد» بالمرساة نفسها، فيقع رابط «ما ينقص» عليه
-const EMPTY_FIELD = (f, at) => `<div class="cp-f cp-f-empty"${at}><b>${esc(f.label)}</b><small class="cp-rev">${esc(REASONS.empty)}</small></div>`;
+// empties (عرض الفريق على الشاشة وحده: قارئ الفصل، و«الوثيقة» و«فحص» في الإدارة، وإطار الخبير والمستقل): الحقل المطلوب الفارغ
+// يُرسم سطرًا باهتًا باسمه «لم يُكتب بعد» بالمرساة نفسها، فيقع رابط «ما ينقص» عليه. لا يمرره تصدير ولا طباعة ولا عرض مشارك أو جهة
+export const EMPTY_FIELD = (f, at) => `<div class="cp-f cp-f-empty"${at} style="opacity:.6"><b>${esc(f.label)}</b><small class="cp-rev">${esc(REASONS.empty)}</small></div>`;
+/** هل يُرسم فراغ هذا الحقل: مطلوب (required ليس false) في فصل ظاهر غير اختياري ولا ختامي. الفصل المخفي (مسودة) بلا مراسٍ @param {any} f @param {any} [s] */
+export const emptyShown = (f, s = null) => f?.required !== false && !(s && (s.draft_hidden || s.optional || isClosingSection(s)));
 function fieldHtml(f, sec = null, empties = false) {
   // مرساة الحقل (تصور لوحة الفجوات م4): sec-<فصل>-<حقل> واسمه، فتقفز إليه روابط الأدلة في لوحة الفجوات. لا أثر مرئي
   const at = sec && f.key ? ` id="sec-${esc(sec)}-${esc(f.key)}" data-sec="${esc(sec)}" data-field="${esc(f.label)}"` : '';
   const v = f.value;
-  if (empties && at && (Array.isArray(v) ? !v.filter(filled).length : !String(v ?? '').trim())) return EMPTY_FIELD(f, at);
+  if (empties && at && f.required !== false && (Array.isArray(v) ? !v.filter(filled).length : !String(v ?? '').trim())) return EMPTY_FIELD(f, at);
   if (f.type === 'table') {
     const rows = (Array.isArray(v) ? v : []).filter(filled);
     // الجدول الفارغ لا يُعرض: ما ينقص يُجمع في ملحق «ما ينقص لإكمال الوثيقة» (doc-quality.js)
@@ -293,6 +296,7 @@ function boardFigures(key, doc, viz) {
 
 // متن الفصل: دليله وحقوله ورسومه، بلا فاتحة. يُطبع وحده في صفحته، أو بعد أصله في الصفحة المجمّعة للتأسيسي (displayPages)
 function chapterBody(s, skip = null, viz = null, doc = null, gapKeys = null, empties = false) {
+  empties = empties && emptyShown(null, s);
   const info = chapterInfo(s.key);
   let body = info?.why ? `<p class="cp-why">${esc(info.why)}</p>` : '';
   // حقل الميثاق التالف لا يظهر في الميثاق (يُبنى من الصالح)، فيُعرض هنا بعلامته حتى لا يضيع ما كتبه المشارك
@@ -333,14 +337,14 @@ export const pageTitle = (page) => page.map((s) => s.title).join(' و');
 
 // صفحة الفصل: فصل واحد، أو أصل وتابعه (displayPages). n رقم الصفحة في الوثيقة؛ ولكل فصل مرساته فلا ينكسر رابط إليه.
 // skipOf: حقول عُرضت في الميثاق لفصل بعينه
-function chapter(page, i, skipOf = () => null, viz = null, doc = null, gapKeys = null, ask = null) {
+function chapter(page, i, skipOf = () => null, viz = null, doc = null, gapKeys = null, ask = null, empties = false) {
   const [s, ...rest] = page;
   // الختامي الذي لم يُكتب بعد: صفحة «يُستكمل بعد التنفيذ» بدل حقول فارغة
   if (page.every((x) => isClosingSection(x) && !(x.fields || []).some((f) => filledValue(f.value)))) {
     return anchor(s.key, i === 0) + section(eyebrow(s, i + 1), `${i + 1}. ${pageTitle(page)}`, `<p class="cp-ref" data-closing-pending>${CLOSING_PENDING_AR}: يكتبه المشارك في الأسبوعين الأخيرين من برنامجه، ولا يغير تقييم الوثيقة.</p>`);
   }
-  let body = chapterBody(s, skipOf(s), viz, doc, gapKeys);
-  for (const j of rest) body += `${anchor(j.key)}<h3 class="cp-join">${esc(j.title)}</h3>${chapterBody(j, skipOf(j), viz, doc, gapKeys)}`;
+  let body = chapterBody(s, skipOf(s), viz, doc, gapKeys, empties);
+  for (const j of rest) body += `${anchor(j.key)}<h3 class="cp-join">${esc(j.title)}</h3>${chapterBody(j, skipOf(j), viz, doc, gapKeys, empties)}`;
   // المرحلة 29: فصل يقابل بابًا في حالة العمل يُفتتح بسؤال صاحب القرار نفسه (decision-questions.js)
   const q = ask ? page.map((x) => chapterQuestion(x.key, ask)).find(Boolean) : null;
   return anchor(s.key, i === 0) + section(eyebrow(s, i + 1), `${i + 1}. ${pageTitle(page)}`, body, q);
@@ -631,7 +635,8 @@ function summaryBlock(doc, { example, approved, send, glance, funding }) {
 // qr: رمز التحقق في المعتمدة (المرحلة 32)، بالبصمة المجمّدة وحدها كما في المؤسسية
 // send: نسخة الإرسال (final بلا ملحق ما ينقص): وثيقة خارجية لا تحمل أدوات العمل (صندوق المسودة، الفحوص الآلية، سجل البوابات،
 // علامات «يحتاج مراجعة»)، وأقسامها من قائمة السماح SEND_SECTIONS وحدها، وختم واحد على الغلاف DOC_SEND_STAMP_AR
-export function capstoneReport(input, { appendix = true, annex = false, final = false, qr = true, bare = false } = {}) {
+// empties: عرض الفريق على الشاشة وحده (انظر EMPTY_FIELD)؛ لا يُرسم في نسخة الإرسال ولا المعتمدة ولا المثال
+export function capstoneReport(input, { appendix = true, annex = false, final = false, qr = true, bare = false, empties = false } = {}) {
   const send = final && !appendix;
   const allow = (k) => !send || SEND_SECTIONS.includes(k);
   // ملف العمل الكامل: المشتق (الغلاف والميثاق وحالة العمل والمؤشرات) من القيم الصالحة، والفصول بكل ما كُتب
@@ -686,7 +691,7 @@ export function capstoneReport(input, { appendix = true, annex = false, final = 
   // أسئلة صاحب القرار لملف عمل وثيقته «حالة العمل» وحدها، بمستوى المشارك كما في النسخة المؤسسية
   const ask = formOfDoc(doc).key === 'case' ? caseQuestions(m) : null;
   pages.forEach((page, i) => {
-    body += chapter(page.map((s) => marked.get(s.key) || s), i, (s) => (s.key === 'initiative-charter' && charter ? CHARTER_FIELDS : null), viz, doc, appendix ? gapKeys : null, ask);
+    body += chapter(page.map((s) => marked.get(s.key) || s), i, (s) => (s.key === 'initiative-charter' && charter ? CHARTER_FIELDS : null), viz, doc, appendix ? gapKeys : null, ask, empties && !send && !approved && !example);
     if (page.some((s) => s.key === 'cost-plan') && doc.cost?.total > 0) body += section('ملخص', 'ملخص التكلفة', costBlock(doc.cost, doc));
   });
 

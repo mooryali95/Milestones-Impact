@@ -17,7 +17,7 @@ import { BUDGET_PLAIN_AR, BUDGET_TOTAL_AR, DOC_DOORS_AR, budgetTotalPctAr, decis
 import { formOfDoc } from '../../../supabase/functions/leaders-api/doc-form.js';
 import { FORMS } from '../../../supabase/functions/leaders-api/document-forms.js';
 import { termsAt, trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
-import { capstoneReport, heatmap, levelAnnex, levelAnnexEmpty, pdfFileName, paras, STYLE, tableOf, withoutReadiness } from './capstone.js';
+import { capstoneReport, EMPTY_FIELD, emptyShown, heatmap, levelAnnex, levelAnnexEmpty, pdfFileName, paras, STYLE, tableOf, withoutReadiness } from './capstone.js';
 import { dateAr, parseNumber, RISK_HIGH, RISK_MID } from '../../../supabase/functions/leaders-api/capstone.js';
 import { BOARDS, costBarsSvg, ganttLegend, ganttSvg, scheduleModel } from './visuals.js';
 import { SITES } from '../../../supabase/functions/_shared/sites.js';
@@ -207,14 +207,18 @@ const has = (v) => (Array.isArray(v) ? v.length > 0 : v != null && String(v).tri
 // حقل صالح بعنوانه، أو لا شيء
 // نسخة الإرسال: رؤوس الأعمدة بصيغة اسمية (لا قوس شارح ولا جملة تعليمات)، يضبطها institutionalReport لمدة البناء
 let SEND_HEADS = false;
+// empties: عرض الفريق على الشاشة وحده (EMPTY_FIELD في capstone.js)، يضبطه institutionalReport لمدة البناء ولا يُضبط للمعتمدة المجمدة
+let EMPTIES = false;
+const filledRow = (r) => Array.isArray(r) ? r.some((c) => String(c ?? '').trim()) : String(r ?? '').trim() !== '';
 export const sendHead = (h) => { const t = String(h ?? '').trim(); return DOC_TEXT.send.headers[t] || t.replace(/\s*\([^)]*\)\s*$/, '').trim() || t; };
 function field(doc, k, f, label) {
   const x = fld(doc, k, f);
+  // مرساة الحقل لروابط لوحة الفجوات (sec-<فصل>-<حقل>، كما في ملف العمل capstone.js). لا أثر مرئي
+  const at = x ? ` id="sec-${esc(k)}-${esc(f)}" data-sec="${esc(k)}" data-field="${esc(x.label)}"` : '';
+  if (x && EMPTIES && !has(Array.isArray(x.value) ? x.value.filter(filledRow) : x.value) && emptyShown(x, sec(doc, k))) return EMPTY_FIELD(x, at);
   if (!x || !has(x.value)) return '';
   const title = esc(label || x.label);
   const heads = x.labels || x.columns;
-  // مرساة الحقل لروابط لوحة الفجوات (sec-<فصل>-<حقل>، كما في ملف العمل capstone.js). لا أثر مرئي
-  const at = ` id="sec-${esc(k)}-${esc(f)}" data-sec="${esc(k)}" data-field="${esc(x.label)}"`;
   if (x.type === 'table') return `<div class="cp-f"${at}><b>${title}</b>${tableOf(SEND_HEADS && Array.isArray(heads) ? heads.map(sendHead) : heads, x.value)}</div>`;
   if (x.type === 'select') return `<div class="cp-f"${at}><b>${title}</b><span class="tag gold">${esc(x.value)}</span></div>`;
   return `<div class="cp-f"${at}><b>${title}</b>${paras(x.value)}</div>`;
@@ -344,7 +348,9 @@ export function institutionalReport(input, options = {}) {
   // نسخة الإرسال (finalDocument): لا تحمل لغة المسودة الداخلية؛ ختمها الوحيد DOC_SEND_STAMP_AR
   const send = options?.send === true;
   SEND_HEADS = send;
-  try { return institutionalBody(input, options, opt, send); } finally { SEND_HEADS = false; }
+  // الفراغات لعرض الفريق على الشاشة وحده: لا في الإرسال ولا في المعتمدة (لقطتها مجمّدة كما صدرت)
+  EMPTIES = options?.empties === true && !send && input?.meta?.status !== 'approved';
+  try { return institutionalBody(input, options, opt, send); } finally { SEND_HEADS = false; EMPTIES = false; }
 }
 function institutionalBody(input, options, opt, send) {
   // المعتمدة: محتواها النظيف وبصمتها وشكلها مجمّدة في اللقطة لحظة الاعتماد (capstone.ts approve: snapshot.issued)،
@@ -674,15 +680,17 @@ export function docOptions(options = {}, kind = 'working') {
 // ولا ملحق مراجع أبدًا مهما مُرِّر
 // 'reader': من يقرأ قبل الاعتماد (الراعي ليؤيد، والخبير بوضع القارئ): المؤسسية إن اكتملت، وإلا ملف العمل بلا ملحق «ما ينقص» ولا ختم.
 // ملحق المراجع لا يُلحق إلا بـ { annex: true } صريح، تمرره شاشة الخبير (ExpertFile) وشاشات الإدارة وحدها
+// empties: { empties: true } صريح من إطارات الفريق على الشاشة وحدها (الإدارة والخبير والمستقل)؛ لا يصل 'external' أبدًا
 export function renderInitiative(doc, kind = 'working', options = {}) {
   const opt = docOptions(kind === 'external' ? { ...options, annex: false } : options, kind);
+  const e = kind !== 'external' && options?.empties === true ? { empties: true } : {};
   if (kind === 'external' || kind === 'reader') {
-    const r = institutionalReport(doc, opt);
+    const r = institutionalReport(doc, { ...opt, ...e });
     if (!r.blocked) return r;
-    return kind === 'reader' ? capstoneReport(doc, { ...opt, appendix: false }) : pendingReport(doc);
+    return kind === 'reader' ? capstoneReport(doc, { ...opt, appendix: false, ...e }) : pendingReport(doc);
   }
-  if (kind !== 'institutional') return capstoneReport(doc, opt);
-  const r = institutionalReport(doc, opt);
+  if (kind !== 'institutional') return capstoneReport(doc, { ...opt, ...e });
+  const r = institutionalReport(doc, { ...opt, ...e });
   return r.blocked ? { blocked: true, missing: r.missing, message: missingMessage(r.missing, formOfDoc(doc).name) } : r;
 }
 

@@ -39,11 +39,51 @@ export function docTarget(doc, target) {
   return doc.getElementById(`ch-${sec}`) || [...doc.querySelectorAll('[data-sec]')].find((el) => el.getAttribute('data-sec') === sec) || null;
 }
 
+/** أسفل ما يلتصق بأعلى الصفحة المضيفة (رأس التطبيق، شريط التبويبات): القفزة تنزل تحته لا خلفه */
+export function stickyTop(pdoc) {
+  const win = pdoc?.defaultView;
+  if (!win?.getComputedStyle) return 0;
+  let bottom = 0;
+  for (const n of pdoc.querySelectorAll('header, nav, [role="tablist"], [data-sticky]')) {
+    const cs = win.getComputedStyle(n);
+    if (cs.position !== 'sticky' && cs.position !== 'fixed') continue;
+    const r = n.getBoundingClientRect();
+    if (r.height > 0 && r.top >= -1 && r.bottom > bottom && r.bottom < win.innerHeight / 3) bottom = r.bottom;
+  }
+  return bottom;
+}
+
+// أقرب حاوية تتمرر رأسيًا حول الإطار، وإلا نافذة الصفحة المضيفة
+function scroller(fe) {
+  const win = fe.ownerDocument.defaultView;
+  for (let n = fe.parentElement; n && n !== fe.ownerDocument.body; n = n.parentElement) {
+    const o = win.getComputedStyle(n).overflowY;
+    if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n;
+  }
+  return win;
+}
+
+/** يمرر إلى العنصر. داخل إطار بارتفاع محتواه الذي يتمرر هو الصفحة المضيفة، وهامش التمرير لا يعبر حد الإطار،
+ *  فيُصحَّح الموضع من المضيفة حتى ينزل الحقل تحت ما يلتصق بأعلاها (رأس التطبيق وشريط التبويبات)،
+ *  ويُعاد التصحيح بعد استقرار التخطيط (تبديل التبويب وقياس الإطار) */
+function revealDocEl(el) {
+  const fe = el.ownerDocument?.defaultView?.frameElement;
+  if (!fe) { try { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch { el.scrollIntoView?.(); } return; }
+  const go = () => {
+    try { el.scrollIntoView({ block: 'start' }); } catch { el.scrollIntoView?.(); }
+    const want = stickyTop(fe.ownerDocument) + 12;
+    const at = fe.getBoundingClientRect().top + el.getBoundingClientRect().top;
+    if (Math.abs(at - want) > 1) scroller(fe).scrollBy?.(0, at - want);
+  };
+  go();
+  setTimeout(go, 500);
+}
+
 /** يقفز إلى الموضع ويُبرزه لحظة. يعيد true إن وُجد */
 export function scrollDocTo(doc, target) {
   const el = docTarget(doc, target);
   if (!el) return false;
-  try { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch { el.scrollIntoView?.(); }
+  revealDocEl(el);
   const box = el.classList?.contains('cp-anchor') ? el.nextElementSibling || el : el;
   if (box?.style) {
     // قفزة ثانية إلى الموضع نفسه قبل انطفاء الأولى: يُلغى مؤقت الأولى ويبقى الأصل المحفوظ، فلا ينطفئ الإبراز الجديد مبكرًا

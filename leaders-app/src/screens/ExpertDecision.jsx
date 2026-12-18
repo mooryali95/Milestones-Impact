@@ -97,7 +97,7 @@ export default function ExpertDecision({ pid, onBack, onOpen, onFile }) {
   useEffect(() => {
     if (!r?.success || !r.doc) return undefined;
     let on = true;
-    capstoneEmbedHtml(r.doc, { keepReadiness: true, kind: 'reader', annex: true }).then((x) => { if (on) setHtml(x.html || ''); if (on && x.blocked) setMsg(x.message || ''); }, () => null);
+    capstoneEmbedHtml(r.doc, { keepReadiness: true, kind: 'reader', annex: true, empties: true }).then((x) => { if (on) setHtml(x.html || ''); if (on && x.blocked) setMsg(x.message || ''); }, () => null);
     return () => { on = false; };
   }, [r]);
   // رابط دليل في لوحة الفجوات (م4): في الجوال ينتقل إلى تبويب الوثيقة أولًا ثم يقفز بعد ظهورها
