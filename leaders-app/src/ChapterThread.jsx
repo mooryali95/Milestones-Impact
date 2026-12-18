@@ -3,8 +3,9 @@
 import React, { useState } from 'react';
 import { call, xpCall } from './api.js';
 import { CHAPTER_THREAD_AR, DOC_TERMS_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { fmtDate } from './labels.js';
 
-const when = (v) => { try { return v ? new Date(v).toLocaleDateString('ar-SA-u-ca-gregory', { day: 'numeric', month: 'long' }) : ''; } catch { return ''; } };
+const when = (v) => { try { return fmtDate(v); } catch { return ''; } };
 
 export default function ChapterThread({ thread, ready, locked = false, title = '', onSent = () => {} }) {
   const [open, setOpen] = useState(null);

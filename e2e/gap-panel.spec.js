@@ -195,6 +195,9 @@ test('لوحة الفصول: العنوان والشارة ورابط الحقل
   await admin(page, SECS, EMPTY_DOC);
   const row = page.locator('.cps-secs li[data-chapter="options-analysis"]');
   await expect(row.getByTestId('chapter-title-jump')).toBeVisible();
+  // لا عنصر تفاعلي داخل summary (قرار المالك 2026-12-18): القفزتان في رأس الصف بجوار الطي
+  await expect(page.locator('.cps-secs summary').locator('button, a, input, select, textarea, [tabindex]')).toHaveCount(0);
+  await expect(row.getByTestId('chapter-head').getByTestId('chapter-state-chip')).toBeVisible();
   await expect(page.locator('.cps-secs li[data-chapter="governance"] .gap-jump')).toHaveCount(0);
   await glShot(page, 'admin-board', true);
   // الحقل المطلوب الفارغ مرسوم في «الوثيقة» على الشاشة سطرًا باسمه «لم يُكتب بعد» بمرساته (empties)، فيقع الرابط عليه لا على بداية الفصل
@@ -213,7 +216,7 @@ test('لوحة الفصول: العنوان والشارة ورابط الحقل
   // الشارة إلى أول حقل ناقص في «الوثيقة» أيضًا
   await row.getByTestId('chapter-state-chip').click();
   await adminHit(page, 'sec-options-analysis-criteria');
-  // العنوان داخل ملخص الصف: يقفز إلى بداية الفصل ولا يطوي الصف ولا يفتحه
+  // العنوان في رأس الصف: يقفز إلى بداية الفصل ولا يطوي الصف ولا يفتحه
   const wasOpen = await row.locator('details').evaluate((e) => e.open);
   await row.getByTestId('chapter-title-jump').click();
   await page.waitForFunction(() => { const d = document.querySelector('[data-testid="gap-doc-view"] iframe')?.contentDocument; const a = d?.getElementById('ch-options-analysis'); return !!a && (a.nextElementSibling || a).hasAttribute('data-gap-last'); }, null, { timeout: 15000 });

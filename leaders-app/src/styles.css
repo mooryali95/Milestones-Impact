@@ -1221,8 +1221,10 @@ html:has(.ws-bar) { scroll-padding-bottom: calc(var(--ws-bar-h, 120px) + 16px); 
   .topbar img { height: 26px; }
   .nav-tabs { display: none; }
   .topbar .install { font-size: var(--fs-sm); }
+  /* ارتفاع شريط التنقل مثبت من متغير واحد (مع الحافة الآمنة)، فكل ما يقف فوقه يحسبه منه لا بتقدير (تدقيق الهاتف 2026-12-18) */
+  :root { --tabbar-core: 68px; --tabbar-h: calc(var(--tabbar-core) + max(6px, env(safe-area-inset-bottom))); }
   .tabbar {
-    display: flex; position: fixed; inset-inline: 0; bottom: 0; z-index: 30;
+    display: flex; position: fixed; inset-inline: 0; bottom: 0; z-index: 30; box-sizing: border-box; height: var(--tabbar-h); align-items: stretch;
     background: rgba(var(--rgb-brand-graphite), .96); backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px);
     border-top: 1px solid rgba(var(--rgb-brand-copper), .22);
     padding: 6px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
@@ -1234,7 +1236,8 @@ html:has(.ws-bar) { scroll-padding-bottom: calc(var(--ws-bar-h, 120px) + 16px); 
   .tabbar .nav-item svg { width: 22px; height: 22px; }
   .tabbar .nav-item[aria-current="page"] { color: var(--brand-white); background: rgba(var(--rgb-brand-copper), .18); box-shadow: none; }
   .tabbar .nav-item[aria-current="page"] svg { color: var(--copper); }
-  main.with-tabbar { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  main.with-tabbar { padding-bottom: var(--tabbar-h); }
+  .tabbar .nav-item { min-height: 0; }
   /* تكبير 200% (عرض نحو 195): لا تتسع العناصر الخمسة، فيمرّر الشريط أفقيًا بدل أن يُقص طرفه */
   .tabbar { overflow-x: auto; scrollbar-width: none; }
   .tabbar .nav-item { min-width: max-content; }
@@ -3017,3 +3020,42 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
 .jl-ic { flex: none; min-width: calc(var(--jl-g) * 2.5); text-align: center; }
 .jl-t { display: flex; flex-direction: column; gap: calc(var(--jl-g) / 2); flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .jl-note { white-space: pre-wrap; }
+
+/* طبقة الهاتف للمشارك (تدقيق الهاتف 2026-12-18، الخيار ب). على الهاتف وحده، فلا يتغير الحاسوب.
+   1) شريط لاصق أساسي واحد لكل شاشة: إن ظهر «خطوتك التالية» (.next-bar) أو رأس الوثيقة (.sp-top) اختفت حبة الاستشارة
+      وصار مدخلها زرًا ثانويًا داخل الشريط (layers.js consultEntry)، فلا تغطي الحبة زرًا ولا يتكرر المدخل.
+   2) الحشوات والتمرير من المتغيرين نفسيهما (--tabbar-h و--next-bar-h)، فلا يُحجب ما يأخذ التركيز.
+   3) أهداف لمس 44px، وصفوف التبويب والتصفية سطر واحد يمرّر أفقيًا. المسافات من رموز --nav-* (سقف color-tokens.test.js) */
+.next-bar .nb-consult { display: none; }
+.next-bar .nb-status { margin: 0; flex: 1; }
+@media (max-width: 759px) {
+  html:has(main .next-bar .nb-consult, main .sp-top .sp-consult) .cs-fab { display: none; }
+  main.with-tabbar .next-bar .nb-consult { display: inline-flex; flex: none; min-height: 44px; }
+  main.with-tabbar .next-bar { flex-wrap: nowrap; }
+  .sp-top > .sp-consult { display: none; }
+  .sp-top.with-act { grid-template-columns: minmax(0, 1fr) auto; }
+  .sp-top.with-act > .sp-bar { grid-column: 1 / -1; }
+  .sp-top.with-act > .sp-act:not(.sp-consult) { grid-column: 1; }
+  .sp-top.with-act > .sp-consult { display: inline-flex; grid-column: 2; min-height: 44px; width: auto; }
+  html:has(.sp-top .sp-consult) .cp-guidance[data-consult-entry] { display: none; }
+  html:has(main.with-tabbar) { scroll-padding-bottom: calc(var(--tabbar-h) + var(--nav-s11)); }
+  html:has(main.with-tabbar .next-bar) { scroll-padding-bottom: calc(var(--next-bar-h) + var(--tabbar-h) + var(--nav-s0)); }
+  html:has(main.with-tabbar .next-bar) main.with-tabbar + .foot.with-tabbar { padding-bottom: calc(var(--next-bar-h) + var(--tabbar-h) + var(--nav-s0)); }
+  .topbar .tag { min-width: 44px; justify-content: center; }
+  .acct-btn { min-height: 44px; }
+  .capstone summary, .cp-help summary, .first-open-fold > summary { min-height: 44px; padding-block: var(--nav-s4); cursor: pointer; }
+  .cp-help { display: grid; gap: var(--nav-s0); margin-top: var(--nav-s0); }
+  .cp-help > .card { box-shadow: none; }
+  .book-tablist { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .book-tablist > button { flex: none; white-space: nowrap; min-height: 44px; }
+  .mfilter { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .mfilter > button { flex: none; white-space: nowrap; min-height: 44px; }
+  .wait-links { display: flex; flex-wrap: wrap; gap: var(--nav-s0); }
+  .wait-links > button { min-height: 44px; }
+  /* شريط أقسام القياس مؤشر تقدم لا تبويبات: بلا صناديق تبدو قابلة للضغط على الهاتف */
+  .sections > div, .sections > div.on, .sections > div.done { background: transparent; color: var(--muted); border-radius: 0; box-shadow: inset 0 -4px 0 rgba(var(--rgb-brand-graphite), .08); }
+  .sections > div.on { color: var(--fg); }
+}
+.pm-btn { position: relative; }
+.pm-unread { position: absolute; inset-block-start: calc(var(--nav-s7) * -1); inset-inline-end: calc(var(--nav-s7) * -1); min-width: 18px; height: 18px; padding: 0 var(--nav-s7); border-radius: var(--r-pill);
+  background: var(--copper); color: var(--brand-white); font-size: var(--fs-sm); line-height: 18px; text-align: center; font-weight: 700; }

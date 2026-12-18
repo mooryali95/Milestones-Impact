@@ -12,6 +12,11 @@ import { Empty, ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 
 const DG = MESSAGES_TEXT.digest;
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
+// ردّ منقوص لا يُسقط المركز: كل قائمة يقرؤها العرض تبدأ فارغة إن غابت
+export const withDefaults = (r) => ({
+  ...r, items: r.items || [], muted: r.muted || [], categories: r.categories || [], unread: r.unread || 0,
+  ...(r.delivery ? { delivery: { ...r.delivery, modes: r.delivery.modes || [], digests: r.delivery.digests || [] } } : {}),
+});
 const hourAr = (h) => `${String(h).padStart(2, '0')}:00`;
 
 // كيف يصل بريد ما ينتظر القرار (طابور القرار، المرحلة ب): للخبير الذي فُعّل له الطابور وحده (delivery.active من الخادم).
@@ -103,7 +108,7 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
     setErr('');
     const r = await call(actions.list);
     if (!r.success) { setErr(r.message || T.loadError); return; }
-    setD(r); onUnread?.(r.unread);
+    setD(withDefaults(r)); onUnread?.(r.unread);
   }, [onUnread, call, actions.list]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (d && focus) prefsRef.current?.scrollIntoView?.({ block: 'start' }); }, [d, focus]);

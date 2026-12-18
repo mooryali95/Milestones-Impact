@@ -4,6 +4,7 @@
 // لا زر «أنجزته» هنا: كل نشاط يكتمل بدليله. القراءة بوقتها الفعلي،
 // والفيديو بما شوهد منه، والجلسة الجماعية بالتوثيق الذي اختاره المشرف، والفردية بتأكيد الموجّه.
 import React, { useEffect, useRef, useState } from 'react';
+import { PHONE_UI } from '../labels.js';
 import Ico from '../Ico.jsx';
 import { call } from '../api.js';
 import { ADD_TO_CALENDAR_AR, downloadIcs, ICS_ROUTE, icsFileName } from '../ics.js';
@@ -11,6 +12,8 @@ import { icsDescriptionAr } from '../../../supabase/functions/leaders-api/labels
 
 // صيغة الموعد من مصدرها الواحد، فلا تختلف القائمة هنا عن بطاقة «جلستك» في أعلى الرحلة
 import { fmtDay, fmtTime } from '../journey-copy.js';
+// مهلة تقويم الحجز المضمَّن قبل عرض رابط صفحة الحجز
+export const BOOK_TIMEOUT_MS = 8000;
 const mins = (s) => Math.max(1, Math.round((s || 0) / 60));
 
 function Bar({ value, label }) {
@@ -262,7 +265,7 @@ function TrainingDays({ days, sessions, open, busy, join, verify, onRefresh }) {
 function AddToCalendar({ id, title, start, end, location, url, sequence }) {
   if (!start || new Date(start) < new Date()) return null;
   const ev = { uid: id, title, start, end, location, url: url || ICS_ROUTE, sequence, description: icsDescriptionAr(ICS_ROUTE) };
-  return <button type="button" className="link small" onClick={() => downloadIcs(ev, icsFileName(title, start))}>{ADD_TO_CALENDAR_AR}</button>;
+  return <button type="button" className="link small" aria-label={PHONE_UI.addToCal(title)} onClick={() => downloadIcs(ev, icsFileName(title, start))}>{ADD_TO_CALENDAR_AR}</button>;
 }
 
 // يوم أُلغي بعد أن أضافه المشارك إلى تقويمه: ملف إلغاء بالمعرّف نفسه يزيله منه
@@ -276,6 +279,13 @@ function Coaching({ item, open, onRefresh, setToast }) {
   const a = item.activity;
   const [book, setBook] = useState(false);
   const [framed, setFramed] = useState(false);
+  // تقويم الحجز المضمَّن لا يُترك على «جارٍ التحميل» بلا نهاية: بعد 8 ثوانٍ رابط صفحة الحجز نفسها (تدقيق الهاتف 2026-12-18)
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!book || framed) { setSlow(false); return undefined; }
+    const t = setTimeout(() => setSlow(true), BOOK_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [book, framed]);
   const [busy, setBusy] = useState(false);
   const instant = async () => {
     const win = window.open('', '_blank');   // متزامنة مع النقرة حتى لا يحجبها المتصفح
@@ -338,7 +348,8 @@ function Coaching({ item, open, onRefresh, setToast }) {
         <div className="act-book">
           <p className="small muted">لا يظهر التقويم؟ <a href={a.book_url} target="_blank" rel="noopener noreferrer">افتحه في نافذة جديدة</a>، ثم عد واضغط «أنهيت الحجز».</p>
           <div className={`act-frame${framed ? ' ready' : ''}`}>
-            {!framed && <div className="act-frame-wait" role="status"><span className="spinner" aria-hidden="true" /> جارٍ تحميل التقويم…</div>}
+            {!framed && !slow && <div className="act-frame-wait" role="status"><span className="spinner" aria-hidden="true" /> جارٍ تحميل التقويم…</div>}
+            {!framed && slow && <div className="act-frame-wait" role="status" data-testid="book-slow">{PHONE_UI.bookSlow} <a className="btn sm" href={a.book_url} target="_blank" rel="noopener noreferrer">{PHONE_UI.bookFallback}</a></div>}
             <iframe src={a.book_url} title="حجز موعد" loading="lazy" onLoad={() => setFramed(true)} />
           </div>
         </div>

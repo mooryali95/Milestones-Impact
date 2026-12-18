@@ -97,7 +97,7 @@ describe('الإجراء الرئيس اللاصق على الهاتف', () => {
     expect(continueAr({ ...S[1], note: 'حسّنه', updated_at: '2026-12-01', reviewed_at: '2026-12-02' })).toBe(DOC_TERMS_AR.openNote);
     expect(cap).toMatch(/const nextSec = editable \? continueOf\(d\.sections\) : null;/);
     expect(cap).toMatch(/d\.can_submit \|\| !nextSec[\s\S]*?btn \$\{d\.can_submit \? 'gold' : 'ghost'\}[\s\S]*?onClick=\{trySubmit\}>\{DOC_TERMS_AR\.submitNow\}/);
-    expect(cap).toMatch(/action=\{stickyAct\}/);
+    expect(cap).toMatch(/action=\{\(stickyAct \|\| \(consultOn && c\.status !== 'approved'\)\) && <>\{stickyAct\}/);
     const im = code(read('leaders-app/src/screens/InitiativeMap.jsx'));
     expect(im).toMatch(/const next = continueOf\(sections\);/);
     expect(im).toMatch(/\{continueAr\(next\)\}: \{next\.title\}/);

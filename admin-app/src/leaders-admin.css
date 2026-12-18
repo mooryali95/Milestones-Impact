@@ -2383,3 +2383,6 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .cps-secs li .xsp-state { font-size: inherit; white-space: nowrap; flex: none; align-self: start; }
 .cps-secs li .xsp-miss, .cps-secs li .xsp-checks { display: block; overflow-wrap: anywhere; }
 .cps-secs li .xsp-checks { color: var(--st-bad, var(--ink-mid)); }
+/* لوحة الفصول: رأس الصف بقفزتي العنوان والشارة خارج summary، والطي تحته للمتابعة (قرار المالك 2026-12-18) */
+.cps-secs li .xsp-head { display: flex; justify-content: space-between; align-items: start; column-gap: 1ch; }
+.cps-secs li .xsp-row-follow > summary { font-size: var(--fs-sm); color: var(--ink-mid); }

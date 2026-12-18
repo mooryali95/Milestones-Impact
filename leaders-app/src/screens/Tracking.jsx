@@ -11,6 +11,7 @@ import { drafts, useUnsavedGuard } from '../unsaved.js';
 import ChooseExpert from './ChooseExpert.jsx';
 import { openConsult, trackingContext, useConsultReady } from '../consult.js';
 import { CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
+import { TRACKING_EMPTY } from '../labels.js';
 import { CHECKPOINT_STATUS_AR } from '../../../supabase/functions/leaders-api/tracking.js';
 import { PRACTICE_AR, PRACTICE_MAX } from '../../../supabase/functions/leaders-api/doc-loop.js';
 import { DEMO_FOR_SHOW_AR, DEMO_TRACKING_NOTE_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
@@ -40,14 +41,14 @@ export default function Tracking({ owner = '' }) {
   // النموذج مغلق، أو مفتوح لتحديث الشهر («update») أو لمراجعة الأثر («checkpoint»)
   const [open, setOpen] = useState('');
   const consultOn = useConsultReady();
-  const apply = (r) => { setD(r); if (r.success) setV(draftFrom(r.tracking, r.current)); };
+  const apply = (r) => { setD(r); if (r.success && r.tracking) setV(draftFrom(r.tracking, r.current)); };
   const key = `tracking:${owner}`;
   useEffect(() => {
     call('tracking.get').then((r) => {
       apply(r);
       // ما تُرك في النموذج حين غادر الشاشة يعود لشهره نفسه، ما دام التحديث ممكنًا (p-capstone-3، تدقيق 2026-11-11)
       const saved = drafts.take(key);
-      const s = r.success ? r.tracking.summary : null;
+      const s = r.success ? r.tracking?.summary : null;
       const locked = r.current?.verify && ['pending', 'confirmed'].includes(r.current.verify.status);
       if (!saved?.v || !s || saved.period !== s.current || !s.can_update || locked || !['update', 'checkpoint'].includes(saved.mode)
         || (saved.mode === 'checkpoint' && !s.due.checkpoint)) return;
@@ -63,7 +64,9 @@ export default function Tracking({ owner = '' }) {
   if (!d) return <section className="card"><div className="spinner" /></section>;
   if (!d.success) return null;
   const t = d.tracking;
-  const s = t.summary;
+  const s = t?.summary;
+  // ردّ ناجح بلا متابعة (عقد منقوص): حالة فارغة هادئة بدل انهيار القسم وتكرار «حاول مرة أخرى»
+  if (!s) return <section className="card stack" data-testid="tracking-empty"><h2>{TRACKING_EMPTY.title}</h2><p className="small muted">{TRACKING_EMPTY.body}</p></section>;
   const checkpoint = s.due.checkpoint ? t.checkpoints.find((c) => c.key === s.due.checkpoint) : null;
   // مراجعة اعترض عليها الراعي أو لم يعد رابطه صالحًا: تُصحَّح في صفها وتُرسل من جديد، ولو كان من شهر سابق
   const redo = s.due.resubmit ? t.updates.find((u) => u.checkpoint === s.due.checkpoint) || null : null;

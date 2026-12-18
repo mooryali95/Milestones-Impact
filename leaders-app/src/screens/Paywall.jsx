@@ -6,6 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
 import { stepTitle } from '../Onboarding.jsx';
+import { fmtDate, PHONE_UI } from '../labels.js';
 import { LEGAL_PATH } from '../../../supabase/functions/leaders-api/labels.js';
 import { flagsOf, programPackageAr } from '../features.js';
 import { planSpanDays } from '../../../supabase/functions/leaders-api/stage-windows.js';
@@ -194,10 +195,21 @@ function PathSummary({ journey }) {
 }
 
 // بانتظار اعتماد المسار (D04): حالة مؤرخة بموعد معلن، ولا بوابة دفع قبل الاعتماد
-export function AwaitingApproval({ me }) {
+// مخرج ظاهر أثناء الانتظار (تدقيق الهاتف 2026-12-18): لا شريط تبويب في هذه الحال، فلا يبقى المخرج في القائمة المخفية وحدها
+export function WaitLinks({ onProfile, onMessages }) {
+  if (!onProfile && !onMessages) return null;
+  return (
+    <nav className="wait-links row wrap" aria-label={PHONE_UI.waitingLinks} data-testid="wait-links">
+      {onProfile && <button type="button" className="btn ghost sm" onClick={onProfile}>{PHONE_UI.profile}</button>}
+      {onMessages && <button type="button" className="btn ghost sm" onClick={onMessages}>{PHONE_UI.messages}</button>}
+    </nav>
+  );
+}
+
+export function AwaitingApproval({ me, onProfile, onMessages }) {
   const at = me.baseline_submitted_at ? new Date(me.baseline_submitted_at) : null;
   const due = at ? businessDays(at, 2) : null;
-  const fmt = (d) => d.toLocaleDateString('ar-SA-u-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long' });
+  const fmt = (d) => fmtDate(d, { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <div className="page narrow">
       <div className="card stack pay-card" role="status">
@@ -206,6 +218,7 @@ export function AwaitingApproval({ me }) {
         {me.profile?.track?.title && <div className="pay-result"><span className="small muted">مسارك المبدئي</span><b>{me.profile.track.title}</b></div>}
         <p className="muted">يراجع المستشار نتيجتك ويعتمد مسارك خلال يومي عمل{due ? `، أي قبل نهاية ${fmt(due)}` : ''}. يصلك بريد حين يُعتمد، فيه مسارك المعتمد بأبوابه ونماذجه، ومعه خطوة إكمال التسجيل إن لم ترعك جهة.</p>
         {at && <p className="small muted">أنهيت القياس في {fmt(at)}.</p>}
+        <WaitLinks onProfile={onProfile} onMessages={onMessages} />
       </div>
     </div>
   );
@@ -224,13 +237,14 @@ export function businessDays(from, n) {
 // رعاية بانتظار الاعتماد (D20): سجّل برعاية جهته بعد امتلاء مقاعد العقد أو خارج مدته. لا بوابة دفع،
 // ولا ما يكشف بيانات الجهة، وملفه وقياسه محفوظان حتى يُحسم القرار خلال يومي عمل.
 export const seatHold = (me) => me?.access?.request?.status === 'pending' && ['seats', 'contract'].includes(me.access.request.kind);
-export function SponsorshipPending() {
+export function SponsorshipPending({ onProfile, onMessages } = {}) {
   return (
     <div className="page narrow">
       <div className="card stack pay-card" role="status">
         <p className="eyebrow">الرعاية</p>
         <h1>رعايتك بانتظار الاعتماد</h1>
         <p className="muted">سجّلت برعاية جهتك، ونستكمل اعتماد رعايتك مع منسقها خلال يومي عمل، ونراسلك بالنتيجة. ملفك وقياسك محفوظان، ولا يُطلب منك دفع في هذه الأثناء.</p>
+        <WaitLinks onProfile={onProfile} onMessages={onMessages} />
       </div>
     </div>
   );

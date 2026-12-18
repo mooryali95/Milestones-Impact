@@ -4,6 +4,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PmLeadersSymbol } from './BrandMark.jsx';
+import { PHONE_UI } from './labels.js';
+
+// شارة غير المقروء على زر قائمة الحساب في الهاتف: العدد حتى 99 ثم «99+» (كشارة «الرسائل» في القائمة)
+export const unreadBadge = (n) => (n > 99 ? '99+' : String(n));
 
 const Slot = createContext(null);
 const Who = createContext(null);
@@ -54,7 +58,7 @@ export function HeaderActions({ children }) {
 // menuName/menuRole: رأس قائمة الهاتف (الدور افتراضًا اسم اللوحة). masterHref: رابط المنظومة الأم في القائمة (بلا رابط لا صف له،
 // كصفحات الرمز التي لا مخرج منها). legalHref: صفحة الخصوصية والشروط
 export default function TopBar({ logo = null, tag, tagHref, onTagClick, tagLabel, items = null, end = null, master = null, style, children,
-  menuName = null, menuRole = null, masterHref = null, legalHref = null }) {
+  menuName = null, menuRole = null, masterHref = null, legalHref = null, unread = 0 }) {
   const [el, setEl] = useState(undefined);
   const [who, setWho] = useState(null);
   const [open, setOpen] = useState(false);
@@ -103,9 +107,10 @@ export default function TopBar({ logo = null, tag, tagHref, onTagClick, tagLabel
             {phone && legalHref && <a className="pm-row pm-legal" href={legalHref} role="menuitem">الخصوصية والشروط</a>}
           </span>
           {master && <span className="topbar-master"><span className="topbar-sep" aria-hidden="true" />{master}</span>}
-          {phone && <button type="button" ref={btn} className="pm-btn" aria-label={MENU_LABEL} aria-haspopup="menu" aria-expanded={open}
+          {phone && <button type="button" ref={btn} className="pm-btn" aria-label={unread > 0 ? PHONE_UI.unread(unread) : MENU_LABEL} aria-haspopup="menu" aria-expanded={open}
             aria-controls="topbar-menu" onClick={() => setOpen((v) => !v)}>
             <span className="avatar" aria-hidden="true">{menuInitial(name) || '☰'}</span>
+            {unread > 0 && <span className="pm-unread" data-testid="pm-unread" aria-hidden="true">{unreadBadge(unread)}</span>}
           </button>}
         </div>
       </header>

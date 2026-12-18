@@ -12,7 +12,7 @@ import { bootPreload, call, lastRead, nextSeen, uploadFile, welcomeSeen } from '
 import IntroVideo from '../IntroVideo.jsx';
 import { APPROVAL_SLA_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { OnboardingNextCard } from '../Onboarding.jsx';
-import { DIMENSIONS, dimOf, fmtPct, MODES, PHASES, PROGRESS_TERMS_AR, REQ_STATUS } from '../labels.js';
+import { DIMENSIONS, dimOf, fmtPct, MODES, PHASES, PHONE_UI, PROGRESS_TERMS_AR, REQ_STATUS } from '../labels.js';
 import { InitiativeNow } from './InitiativeNow.jsx';
 import { docHoursAr } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { ErrorBox, POPUP_BLOCKED } from '../ui.jsx';
@@ -538,7 +538,7 @@ export function NextSession({ session, onHall, onCheckedIn }) {
       <CheckinHelp session={session} onDone={onCheckedIn} />
       <div className="row">
         {session.open && onHall && <button className="btn sm" onClick={onHall}>ادخل القاعة</button>}
-        {!undated && <button className="btn ghost sm" onClick={download}>{ADD_TO_CALENDAR_AR}</button>}
+        {!undated && <button className="btn ghost sm" aria-label={PHONE_UI.addToCal(session.title)} onClick={download}>{ADD_TO_CALENDAR_AR}</button>}
       </div>
     </div>
   );
@@ -754,7 +754,7 @@ const WORK_AR = { shared: 'جماعي مع دفعتك', individual: 'فردي', 
 // المعالم: أين أنت من مشروعك ورحلتك، وما المتأخر وبكم يوم
 const MS_CHIP = { done: 'ok', late: 'bad', due_soon: 'gold', on_time: '', unscheduled: '', not_open: '', awaiting_reviewer: 'gold' };
 const MS_AR = { done: 'منجز', late: 'متأخر', due_soon: 'يستحق قريبًا', on_time: 'في الموعد', unscheduled: 'بلا موعد بعد', not_open: 'لم يُفتح بعد', awaiting_reviewer: 'بانتظار المراجع' };
-const msDay = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('ar', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const msDay = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 // على عمود واحد (الجوال والتابلت) تُطوى الأقسام الثانوية في سطر بعنوانها ورقمها، فتبقى «خطوتك التالية» ثم المراحل
 // في أول شاشتين. على الحاسب (عمودان) تبقى مفتوحة بلا سطر الطي (styles.css: .j-fold). الحالة لا تُحفظ: راحة عرض.
 const NARROW = '(max-width: 1119px)';
@@ -1135,6 +1135,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
   const returnLine = returnStateAr(journey);
   const act = participant.status === 'completed' ? null : nextAction({ next, reading, approved });
   const runAct = () => { if (!act || act.disabled) return; if (act.kind === 'item') goTo(next.stage.key, next.item.id); else if (act.kind === 'read') onHandbook(); };
+  const consultOn = useConsultReady();
 
   return (
     <div className="page wide">
@@ -1409,9 +1410,14 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
       </div>
 
       {act && (
-        <div className="next-bar" data-testid="next-bar" role="region" aria-label="خطوتك التالية">
-          <button type="button" className="btn gold" aria-disabled={act.disabled || undefined} aria-describedby={act.disabled ? 'nb-why' : undefined} onClick={runAct}>{act.label}</button>
-          {act.disabled && <span id="nb-why" className="sr-only">{act.reason}</span>}
+        <div className={`next-bar${act.kind === 'wait' ? ' is-status' : ''}`} data-testid="next-bar" role="region" aria-label="خطوتك التالية">
+          {/* الانتظار حالة لا فعل: سطر حالة بسببه لا زر معطل يُضغط فلا يفعل شيئًا (تدقيق الهاتف 2026-12-18) */}
+          {act.kind === 'wait'
+            ? <p className="nb-status" data-testid="next-status" role="status"><b>{act.label}</b><span className="sr-only"> {act.reason}</span></p>
+            : <button type="button" className="btn gold" aria-disabled={act.disabled || undefined} aria-describedby={act.disabled ? 'nb-why' : undefined} onClick={runAct}>{act.label}</button>}
+          {act.disabled && act.kind !== 'wait' && <span id="nb-why" className="sr-only">{act.reason}</span>}
+          {/* مدخل الاستشارة الوحيد على الهاتف حين يظهر الشريط: الحبة العائمة تختفي (layers.js) */}
+          {consultOn && <button type="button" className="btn ghost sm nb-consult" aria-haspopup="dialog" data-consult-entry="next-bar" onClick={() => openConsult()}>{CONSULT_TEXT.entry.button}</button>}
         </div>
       )}
       {toast && <div className="toast" role="status">{toast}</div>}

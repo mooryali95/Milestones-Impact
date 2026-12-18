@@ -41,7 +41,7 @@ import ChapterThread from '../ChapterThread.jsx';
 const TONE = { draft: 'warn', submitted: 'gold', returned: 'bad', reviewed: 'ok' };
 const chipOf = (status, key, reviewer) => ({ t: modelStatusAr(status, { gate: isGateModel(key), reviewer }), c: TONE[status] || '' });
 const SOURCE = { chapter: 'إتمام باب', model: 'تقديم نموذج', review: 'تميّز من المستشار', bonus: 'مكافأة', lab: 'إتقان أداة في المختبر', lab_bonus: 'تميّز في المختبر', capstone: 'اعتماد المبادرة وأثرها', tracking: 'متابعة تنفيذ المبادرة', commitment: 'التزام بعد ورشة', commitment_review: 'مراجعة التزام' };
-const date = (d) => (d ? new Date(d).toLocaleDateString('ar', { day: 'numeric', month: 'short' }) : '');
+const date = (d) => (d ? new Date(d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'short' }) : '');
 
 // id للحقل الذي تسمّيه <label htmlFor>، وlabelId لما لا تسمّيه label (مجموعة الاختيار والجدول) فيُسمّى بـaria-labelledby
 // ما كتبه المشارك قبل ربط الحقل بالبطاقة (keep): يبقى ويُعرض بجانب المصدر إن اختلف عنه، ولا يُمحى

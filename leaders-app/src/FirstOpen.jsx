@@ -8,8 +8,10 @@ import React, { useState } from 'react';
 import Ico from './Ico.jsx';
 import { firstOpenSeen } from './api.js';
 import { readGuidancePref, tipVisible } from './guide.js';
+import { CAPSTONE_HELP_TITLE } from './labels.js';
 
-export default function FirstOpen({ id, title, lines, icon = 'bulb', me = null, guide = null }) {
+// children (اختياري): شروح أخرى للصفحة تُضم إلى الطي الواحد نفسه بدل طيات منفصلة (صفحة الوثيقة على الهاتف)
+export default function FirstOpen({ id, title, lines, icon = 'bulb', me = null, guide = null, children = null }) {
   const store = firstOpenSeen(id);
   const [open, setOpen] = useState(() => !store.get());
   const list = <ol className="small">{lines.map((l) => <li key={l}>{l}</li>)}</ol>;
@@ -23,15 +25,16 @@ export default function FirstOpen({ id, title, lines, icon = 'bulb', me = null, 
   if (!open || !tipVisible(id, me, readGuidancePref())) {
     const fold = (
       <details className="first-open-fold small" data-first-open-fold={id}>
-        <summary>كيف تعمل هذه الصفحة؟</summary>
+        <summary>{CAPSTONE_HELP_TITLE}</summary>
         <b>{title}</b>
         {list}
+        {children}
       </details>
     );
     // الرابط شقيق للطي لا داخله: ما بداخل details يختفي وهو مغلق، ورابط داخل summary يربك قارئ الشاشة
     return link ? <div className="first-open-row">{fold}{link}</div> : fold;
   }
-  return (
+  const banner = (
     <div className="banner mist first-open" role="note">
       <div className="grow">
         <b><span className="ico" aria-hidden="true"><Ico name={icon} /></span> {title}</b>
@@ -41,4 +44,6 @@ export default function FirstOpen({ id, title, lines, icon = 'bulb', me = null, 
       <button type="button" className="btn ghost sm" onClick={() => { store.set(true); setOpen(false); }}>فهمت</button>
     </div>
   );
+  if (!children) return banner;
+  return <>{banner}<details className="first-open-fold small" data-first-open-fold={id}><summary>{CAPSTONE_HELP_TITLE}</summary>{children}</details></>;
 }

@@ -7,6 +7,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Ico from '../Ico.jsx';
 import FirstOpen from '../FirstOpen.jsx';
+import { usePhone } from '../layers.js';
+import { CONTACT } from '../../../src/config/constants.js';
+import { isPastDay, RESUBMIT_OVERDUE } from '../labels.js';
 import { guideNarrow, initiativeGuide } from '../initiative-guide.js';
 import { call } from '../api.js';
 import CardReopenRequest from './CardReopenRequest.jsx';
@@ -271,6 +274,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   useEffect(() => { if (ask) setGdOpen(true); }, [ask]);
   // م2: المدخل الواحد «استشارة» مركّب، فتفتحه هذه المداخل بسياقها بدل درجيها، وبدونه يعمل درج «التوجيه والإرشاد» كما كان
   const consultOn = useConsultReady();
+  // الهاتف: شروح الصفحة في طي واحد «كيف تعمل هذه الصفحة؟» بدل ست طيات متفرقة (تدقيق الهاتف 2026-12-18)
+  const phone = usePhone();
   const askAbout = (a) => { if (!openConsult({ context: askContext(a) })) setAsk(a); };
   const [dismissed, setDismissed] = useState(readDismissed);
   const [fresh, setFresh] = useState([]);
@@ -546,9 +551,42 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   // الإجراء الرئيس الواحد على الهاتف (المرحلة 2): «تابع: الفصل التالي» ثم «قدّم الوثيقة» حين تجهز، ذهبي حين يمكن فعله.
   // الفصل التالي من مصدر الخط نفسه (continueOf)، والجاهزية من الخادم (can_submit)
   const nextSec = editable ? continueOf(d.sections) : null;
-  const stickyAct = !editable ? null : d.can_submit || !nextSec
+  // موعد إعادة التقديم انقضى: سطر تأخر، والإجراء الرئيس طلب تمديد عبر بريد البرنامج (المسار القائم، بلا نقطة خادم جديدة)
+  const overdueDay = (stage ? stage.returned && stage.deadline : c.status === 'returned' && d.resubmit_until) || null;
+  const overdue = !!overdueDay && isPastDay(overdueDay);
+  const extendHref = `mailto:${CONTACT.email}?subject=${encodeURIComponent(`${RESUBMIT_OVERDUE.ask}: ${d.initiative || ''}`)}`;
+  const stickyAct = !editable ? null : overdue
+    ? <a className="btn gold sm sp-act" data-testid="cp-sticky-act" data-act="extend" href={extendHref}>{RESUBMIT_OVERDUE.ask}</a>
+    : d.can_submit || !nextSec
     ? <button type="button" className={`btn ${d.can_submit ? 'gold' : 'ghost'} sm sp-act`} data-testid="cp-sticky-act" data-act="submit" aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} disabled={!!busy} onClick={trySubmit}>{DOC_TERMS_AR.submitNow}</button>
     : <button type="button" className="btn gold sm sp-act" data-testid="cp-sticky-act" data-act="next" disabled={!!busy} onClick={() => openSection(nextSec.id)}>{continueAr(nextSec)}: {nextSec.title}</button>;
+
+  const glossaryNode = (
+    //  «ماذا تعني هذه الحالات؟» (المرحلة 4، P6): الإعادة والتعديل وإعادة التقديم والسحب والتحديث والتظلم بسطر لكل منها، من مصدر واحد 
+          <details className="cp-glossary" data-testid="cp-glossary">
+            <summary>{DOC_ACTIONS_GLOSSARY_AR.title}</summary>
+            <dl>{DOC_ACTIONS_GLOSSARY_AR.items.map(([k, t, line]) => <div key={k}><dt>{t}</dt><dd>{line}</dd></div>)}</dl>
+          </details>
+  );
+  const rubricNode = (
+          <details className="card cp-rubric" data-testid="doc-rubric">
+            <summary>كيف تُقيَّم الوثيقة</summary>
+            {den.rubric === 'lines4' ? <>
+              <p className="muted small">ما يُنتظر منك في وثيقتك:</p>
+              <ul>{LENS.density.rubric_lines.map((x) => <li key={x}><small>{x}</small></li>)}</ul>
+            </> : <>
+            <p className="muted small">{d.rubric.length} أبعاد، كل بُعد من 1 إلى {RUBRIC_MAX}. {d.track?.priority ? `أبعاد الإطار ذي الأولوية في مسارك (${dimOf(d.track.priority).short}) وزنها ×${PRIORITY_WEIGHT}.` : 'مستوياتك في الأطر الثلاثة متساوية، فكل الأبعاد بوزن واحد.'} {d.pass?.formula === 2 ? 'درجة الوثيقة مستقلة، ولا تدخل أوزان المنصة.' : <>الدرجة مكوّن «المشروع» في التقييم الختامي {d.project_weight != null ? `بوزن ${fmtPct(d.project_weight)}` : 'بوزنه المعلن في برنامجك'}، ومنه قرار الشهادة.</>}</p>
+            <ul>{d.rubric.map((r) => <li key={r.key}><b>{r.title}{den.rubric === 'weighted' && d.track?.priority === r.dimension ? ` · ×${PRIORITY_WEIGHT}` : ''}</b><small>{r.anchors[3]}</small></li>)}</ul>
+            </>}
+            {/* المعيار المعلن من اليوم الأول (المرحلة هـ): كل معيار بمستوياته السلوكية الأربعة كما يقيّم بها المراجع */}
+            {d.pass?.formula === 2 && <p className="small" data-testid="doc-threshold">درجة الوثيقة مستقلة من 100، وتجتاز بها حين تبلغ {d.pass.threshold} مع إتمام أيام التدريب.</p>}
+            <div className="cp-rubric-levels">{d.rubric.map((r) => (
+              <div key={r.key} data-testid="rubric-criterion"><b>{r.title}</b>
+                <ol>{(r.anchors || []).map((a, i) => <li key={i}><small><b>{d.rubric_levels?.[i] || i + 1}:</b> {a}</small></li>)}</ol>
+              </div>
+            ))}</div>
+          </details>
+  );
 
   return (
     <TermLevels.Provider value={manifestOf(d).levels}>
@@ -559,7 +597,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         'ابنِ مبادرة تقودها من واقع تعرفه: في جهة أو مجتمع أو سوق، وفصول الوثيقة تتبع نوعها (مشروع أو برنامج أو محفظة) كما حددته في ملفك.',
         'احفظ مسودتك متى شئت؛ لا يراها المستشار إلا حين تقدّمها.',
         'قدّمها حين تكتمل، ويخبرك تأكيد التقديم بما بقي لك من جولات التحسين.',
-      ]} />
+      ]}>{phone ? <div className="cp-help" data-testid="cp-help">{glossaryNode}<DocJourneyCard />{rubricNode}</div> : null}</FirstOpen>
       <section className="cp-hero">
         <div className="cp-hero-main">
           <span className="book-eyebrow">{TERMS.capstoneEyebrow}</span>
@@ -589,11 +627,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
               return <li key={k} className={past ? 'past' : i === step ? 'now' : ''} aria-current={i === step && !past ? 'step' : undefined}><span>{past ? '✓' : i + 1}</span>{t}{i === 0 && stage?.returned ? <small className="cp-flow-mark"> (معادة)</small> : null}</li>;
             })}
           </ol>
-          {/* «ماذا تعني هذه الحالات؟» (المرحلة 4، P6): الإعادة والتعديل وإعادة التقديم والسحب والتحديث والتظلم بسطر لكل منها، من مصدر واحد */}
-          <details className="cp-glossary" data-testid="cp-glossary">
-            <summary>{DOC_ACTIONS_GLOSSARY_AR.title}</summary>
-            <dl>{DOC_ACTIONS_GLOSSARY_AR.items.map(([k, t, line]) => <div key={k}><dt>{t}</dt><dd>{line}</dd></div>)}</dl>
-          </details>
+          {!phone && glossaryNode}
         </div>
         <div className="cp-hero-side">
           {/* الجاهزية مقياس ما قبل القرار: بعده تبقى الدرجة وحدها، فلا تجاور 92٪ درجة 71 */}
@@ -662,7 +696,12 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       {d.self_gap && <SelfGap gap={d.self_gap} />}
       {d.pass && <PassCard pass={d.pass} score={c.score ?? c.review?.score ?? null} busy={busy} onResubmit={resubmit} appealText={appealText} setAppealText={setAppealText} askAppeal={askAppeal} setAskAppeal={setAskAppeal} onAppeal={sendAppeal} />}
       {/* مهلة واحدة دائمًا (capstoneStage): إعادة التقديم إن وُجدت، وإلا مهلة التقييم الختامي */}
-      {stage ? (stage.returned && stage.deadline && <p className="small" data-testid="resubmit-until">{stage.line}{d.resubmit_until && stage.deadline === d.resubmit_until ? ' وإلا حُسبت درجتها صفرًا.' : ''}</p>)
+      {overdue && (
+        <div className="alert warn small" data-testid="resubmit-overdue" role="status">
+          <b>{RESUBMIT_OVERDUE.line(dateAr(String(overdueDay).slice(0, 10)))}</b> {RESUBMIT_OVERDUE.hint} <a className="link" href={extendHref}>{RESUBMIT_OVERDUE.ask}</a>
+        </div>
+      )}
+      {overdue ? null : stage ? (stage.returned && stage.deadline && <p className="small" data-testid="resubmit-until">{stage.line}{d.resubmit_until && stage.deadline === d.resubmit_until ? ' وإلا حُسبت درجتها صفرًا.' : ''}</p>)
         : c.status === 'returned' && d.resubmit_until && <p className="small" data-testid="resubmit-until">أعد تقديم وثيقتك قبل نهاية {dateAr(d.resubmit_until)}، وإلا حُسبت درجتها صفرًا.</p>}
       {c.status === 'approved' && (
         <div className="card cp-review ok">
@@ -741,7 +780,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         </div>
       )}
       <div className="cp-live">
-        <Spine sections={d.sections} checks={shownChecks} card={d.card} status={c.status} sponsor={hasSponsor} fresh={fresh} summary={summaryNode} action={stickyAct} onOpen={openSection} onHandbook={onHandbook} />
+        <Spine sections={d.sections} checks={shownChecks} card={d.card} status={c.status} sponsor={hasSponsor} fresh={fresh} summary={summaryNode} action={(stickyAct || (consultOn && c.status !== 'approved')) && <>{stickyAct}{c.status !== 'approved' && consultOn && <button type="button" className="btn ghost sm sp-act sp-consult" aria-haspopup="dialog" data-consult-entry="sp-top" onClick={() => openConsult()}>{CONSULT_TEXT.entry.button}</button>}</>} onOpen={openSection} onHandbook={onHandbook} />
 
         <aside className="cp-side cp-live-main">
           {/* «ما بقي على وثيقتك» (المرحلة 2): القائمة الواحدة، ورأسها سبب المنع من الخادم أو «جاهزة للتقديم» */}
@@ -857,25 +896,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
 
 
 
-          <DocJourneyCard />
+          {!phone && <DocJourneyCard />}
 
-          <details className="card cp-rubric" data-testid="doc-rubric">
-            <summary>كيف تُقيَّم الوثيقة</summary>
-            {den.rubric === 'lines4' ? <>
-              <p className="muted small">ما يُنتظر منك في وثيقتك:</p>
-              <ul>{LENS.density.rubric_lines.map((x) => <li key={x}><small>{x}</small></li>)}</ul>
-            </> : <>
-            <p className="muted small">{d.rubric.length} أبعاد، كل بُعد من 1 إلى {RUBRIC_MAX}. {d.track?.priority ? `أبعاد الإطار ذي الأولوية في مسارك (${dimOf(d.track.priority).short}) وزنها ×${PRIORITY_WEIGHT}.` : 'مستوياتك في الأطر الثلاثة متساوية، فكل الأبعاد بوزن واحد.'} {d.pass?.formula === 2 ? 'درجة الوثيقة مستقلة، ولا تدخل أوزان المنصة.' : <>الدرجة مكوّن «المشروع» في التقييم الختامي {d.project_weight != null ? `بوزن ${fmtPct(d.project_weight)}` : 'بوزنه المعلن في برنامجك'}، ومنه قرار الشهادة.</>}</p>
-            <ul>{d.rubric.map((r) => <li key={r.key}><b>{r.title}{den.rubric === 'weighted' && d.track?.priority === r.dimension ? ` · ×${PRIORITY_WEIGHT}` : ''}</b><small>{r.anchors[3]}</small></li>)}</ul>
-            </>}
-            {/* المعيار المعلن من اليوم الأول (المرحلة هـ): كل معيار بمستوياته السلوكية الأربعة كما يقيّم بها المراجع */}
-            {d.pass?.formula === 2 && <p className="small" data-testid="doc-threshold">درجة الوثيقة مستقلة من 100، وتجتاز بها حين تبلغ {d.pass.threshold} مع إتمام أيام التدريب.</p>}
-            <div className="cp-rubric-levels">{d.rubric.map((r) => (
-              <div key={r.key} data-testid="rubric-criterion"><b>{r.title}</b>
-                <ol>{(r.anchors || []).map((a, i) => <li key={i}><small><b>{d.rubric_levels?.[i] || i + 1}:</b> {a}</small></li>)}</ol>
-              </div>
-            ))}</div>
-          </details>
+          {!phone && rubricNode}
           {/* بعد التقديم: «ما المبادرة؟» مرجع مطوي هنا، لا بطاقة في أعلى الصفحة */}
           {!editable && <Meaning scope={d.scope} open={false} onHandbook={onHandbook} levels={bookLevels(d)} />}
         </aside>

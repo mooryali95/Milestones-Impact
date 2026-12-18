@@ -25,7 +25,7 @@ const APPROVED = { named: true, profileDone: true, assessed: true, approved: tru
 test('الرئيسية: زر أساسي واحد فوق الطية، ورقم التقدم يطابق «أنجزت X من N»', async ({ page }) => {
   await open(page, APPROVED);
   const bar = page.getByTestId('next-bar');
-  const go = bar.getByRole('button');
+  const go = bar.getByRole('button').first();
   await expect(go).toHaveText(/^ابدأ «/);
   await expect(go).toBeInViewport();
   await expect.poll(async () => await page.evaluate(() => scrollY)).toBe(0);
@@ -52,17 +52,15 @@ test('الرئيسية: زر أساسي واحد فوق الطية، ورقم ا
   await expect.poll(async () => (await focused.boundingBox()).y).toBeLessThan(barTop);
 });
 
-test('قبل الاعتماد: الشريط معطل بـ aria-disabled وسببه مقروء', async ({ page }) => {
+test('قبل الاعتماد: الشريط سطر حالة لا زر معطل، وسببه مقروء', async ({ page }) => {
   await open(page, { ...APPROVED, approved: false, approveOnSubmit: false });
-  const go = page.getByTestId('next-bar').getByRole('button');
-  await expect(go).toHaveAttribute('aria-disabled', 'true');
-  await expect(go).toBeInViewport();
-  const why = await go.getAttribute('aria-describedby');
-  await expect(page.locator(`#${why}`)).toHaveText(/يعتمد مسارك/);
-  // يبقى قابلًا للتركيز (Playwright يعد aria-disabled معطلًا، فالتركيز يثبت أنه ليس disabled)
-  await go.focus();
-  await expect(go).toBeFocused();
-  await expect(go).not.toHaveAttribute('disabled', /.*/);
+  // الانتظار حالة لا فعل (تدقيق الهاتف 2026-12-18): لا زر يُضغط فلا يفعل شيئًا
+  await expect(page.getByTestId('next-bar').getByRole('button').first()).toHaveCount(0);
+  const line = page.getByTestId('next-status');
+  await expect(line).toBeInViewport();
+  await expect(line).toHaveAttribute('role', 'status');
+  await expect(line).toContainText('بانتظار اعتماد مسارك');
+  await expect(line).toContainText(/يعتمد مسارك/);
   // المراجعة: السبب مشروح في بطاقة «ماذا يحدث الآن»، فلا يكرره الشريط نصًا ظاهرًا يحجب خُمس الشاشة على 360؛
   // يبقى مقروءًا لقارئ الشاشة عبر aria-describedby، والشريط بارتفاع زر واحد
   await page.setViewportSize({ width: 360, height: 740 });

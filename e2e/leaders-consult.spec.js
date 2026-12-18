@@ -225,21 +225,25 @@ test.describe('الهاتف', () => {
     await expect(sheet).toBeHidden();
   });
 
-  test('الحبة لا تغطي زر «خطوتك التالية» في «رحلتي» ولا رابط التذييل آخر الصفحة', async ({ page }) => {
+  // طبقة لاصقة واحدة (تدقيق الهاتف 2026-12-18): مع شريط «خطوتك التالية» تختفي الحبة، والاستشارة زر ثانوي داخل الشريط
+  test('مع شريط «خطوتك التالية» في «رحلتي» الاستشارة داخل الشريط لا حبة فوقه، ولا يُغطى رابط التذييل', async ({ page }) => {
     await open(page, server());
     await toBook(page);
     await page.getByRole('button', { name: 'رحلتي' }).first().click();
     const fab = page.locator('[data-consult="fab"]');
     const next = page.getByTestId('next-bar');
     await expect(next).toBeVisible();
-    await expect(fab).toBeVisible();
-    const hit = async (a, b) => { const r = await a.boundingBox(); const q = await b.boundingBox(); return r.x < q.x + q.width && r.x + r.width > q.x && r.y < q.y + q.height && r.y + r.height > q.y; };
-    await expect.poll(() => hit(fab, next)).toBe(false);
+    await expect(fab).toBeHidden();
+    const inBar = next.locator('[data-consult-entry="next-bar"]');
+    await expect(inBar).toBeVisible();
+    await inBar.click();
+    await expect(page.getByRole('dialog', { name: 'استشارة', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
     if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${SHOTS}/impl-phone-next.png` }); }
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const legal = page.locator('footer.foot a').first();
     await expect(legal).toBeVisible();
-    await expect.poll(() => hit(fab, legal)).toBe(false);
+    await legal.click({ trial: true });
   });
 
   test('عرض 320: لا تمرير أفقي والدرج مفتوح أو مغلق', async ({ page }) => {
