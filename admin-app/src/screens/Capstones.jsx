@@ -1513,6 +1513,8 @@ const progressCol = (parts) => ({ key: 'progress', label: PROGRESS_COL_AR, parts
   const after = !shown && x.readiness != null && parts.some((p) => p.key === 'ready')
     ? <span data-part="ready" className="sr-only" data-testid="cap-ready-after" title={`${fmtPct(x.readiness)} ${READINESS_AT_SUBMIT_AR}`}>{fmtPct(x.readiness)} {READINESS_AT_SUBMIT_AR} </span> : null;
   const vis = parts.filter((p) => (p.key === 'ready' ? shown : p.key === 'completeness' ? !!x.completeness?.total : x.score != null));
+  // الشريط من الاكتمال وعمود الاكتمال مطوي (فارغ في بقية الصفوف): يُكتب رقمه بجانب الشريط، فلا شريط بلا قيمة
+  if (pct != null && !shown && x.completeness?.total && !vis.some((p) => p.key === 'completeness')) vis.push({ key: 'completeness', cell: (r) => `${r.completeness.done} من ${r.completeness.total}` });
   // الجاهزية الظاهرة بلا قيمة تبقى بسببها (Missing)، فلا تُترك الخلية فارغة
   return (<span className="cps-prog" title={PROGRESS_TIP_AR}>
     {pct != null && <span className="cps-prog-bar" aria-hidden="true"><i style={{ inlineSize: `${pct}%` }} /></span>}
