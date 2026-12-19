@@ -74,7 +74,8 @@
      ],
      "gap": {
       "complete": true,
-      "missing": []
+      "missing": [],
+      "missing_keys": []
      }
     },
     {
@@ -94,7 +95,8 @@
      ],
      "gap": {
       "complete": true,
-      "missing": []
+      "missing": [],
+      "missing_keys": []
      }
     }
    ],
@@ -206,6 +208,7 @@
     "complete": true,
     "missing": 0,
     "missing_fields": [],
+    "missing_keys": [],
     "minutes": 4,
     "status": "submitted",
     "rating": null,
@@ -257,6 +260,7 @@
     "complete": true,
     "missing": 0,
     "missing_fields": [],
+    "missing_keys": [],
     "minutes": 4,
     "status": "draft",
     "rating": null,
@@ -636,7 +640,8 @@
      ],
      "gap": {
       "complete": true,
-      "missing": []
+      "missing": [],
+      "missing_keys": []
      }
     },
     {
@@ -656,7 +661,8 @@
      ],
      "gap": {
       "complete": true,
-      "missing": []
+      "missing": [],
+      "missing_keys": []
      }
     }
    ],
@@ -778,6 +784,7 @@
     "complete": true,
     "missing": 0,
     "missing_fields": [],
+    "missing_keys": [],
     "minutes": 4,
     "status": "reviewed",
     "rating": null,
@@ -851,6 +858,7 @@
     "complete": true,
     "missing": 0,
     "missing_fields": [],
+    "missing_keys": [],
     "minutes": 4,
     "status": "draft",
     "rating": null,
@@ -1248,7 +1256,8 @@
      ],
      "gap": {
       "complete": true,
-      "missing": []
+      "missing": [],
+      "missing_keys": []
      }
     },
     {
@@ -1268,7 +1277,8 @@
      ],
      "gap": {
       "complete": true,
-      "missing": []
+      "missing": [],
+      "missing_keys": []
      }
     }
    ],
@@ -1397,6 +1407,7 @@
     "complete": true,
     "missing": 0,
     "missing_fields": [],
+    "missing_keys": [],
     "minutes": 4,
     "status": "reviewed",
     "rating": null,
@@ -1470,6 +1481,7 @@
     "complete": true,
     "missing": 0,
     "missing_fields": [],
+    "missing_keys": [],
     "minutes": 4,
     "status": "draft",
     "rating": null,
@@ -1867,7 +1879,8 @@
      ],
      "gap": {
       "complete": true,
-      "missing": []
+      "missing": [],
+      "missing_keys": []
      }
     },
     {
@@ -1887,7 +1900,8 @@
      ],
      "gap": {
       "complete": true,
-      "missing": []
+      "missing": [],
+      "missing_keys": []
      }
     }
    ],
@@ -2018,6 +2032,7 @@
     "complete": true,
     "missing": 0,
     "missing_fields": [],
+    "missing_keys": [],
     "minutes": 4,
     "status": "reviewed",
     "rating": null,
@@ -2091,6 +2106,7 @@
     "complete": true,
     "missing": 0,
     "missing_fields": [],
+    "missing_keys": [],
     "minutes": 4,
     "status": "draft",
     "rating": null,

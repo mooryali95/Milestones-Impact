@@ -9,7 +9,7 @@ import { placeQuietly } from './cohort-intake.ts';
 import { hasSecondFactor } from '../_shared/second_factor.js';
 import { slideExpiry } from '../_shared/admin-session.js';
 import { baselineMinutes } from './assessment-time.ts';
-import { alertOps, all, allFor, approvedMail, audit, CONFIG, decidersOf, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, mailLater, sendMail, storage, secretEquals } from './core.ts';
+import { actionDeadline, alertOps, all, closeParticipantWaiting, allFor, approvedMail, audit, CONFIG, decidersOf, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, mailLater, sendMail, storage, secretEquals } from './core.ts';
 import { orgCurrentCohort } from './cohort-intake.js';
 import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf, programState, finalPassed } from './logic.js';
 import { metricsOf } from './metrics.js';
@@ -18,6 +18,8 @@ import { staffPeople } from './staff-people.ts';
 import { scopeJourney, scopeLedger } from './journey-scope.js';
 import { journeyLedger, ledgerEmails, LEDGER_AUDIT_ACTIONS, LEDGER_ENTITY_ACTIONS } from './journey-ledger.js';
 import { employerGaps, normCountry } from './countries.js';
+import { cardPendingRef, cardStageDue } from './participant-waiting.js';
+import { effectiveDue } from './due-extensions.js';
 import { CAPSTONE_LOCKED, journeyFor, mePayload, participantPriority, pointsOf } from './participant.ts';
 import { recordTrackChange } from './track-history.ts';
 import { autoNudgeCounts, recentlyNudged, weeklyNudges } from './nudges.ts';
@@ -31,7 +33,7 @@ import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions, seatsUsed,
 import { checkImport, importCounts, importLimitIssue } from './import.js';
 import { adminPhoneTaken, assertPhoneFree, isPhoneConflict, lookalikeNote, nameLookalikes, phoneConflictFail, phoneOwner } from './phone-guard.ts';
 import { nameKey, phoneKey, phoneTakenAdminAr } from './phone-key.js';
-import { CARD_RETURNED_MAIL_AR, cardReturnLockedAr, fieldKeyChange, staleCards, trackProject, cardTeamActionOpen } from './capstone.js';
+import { CARD_RETURNED_MAIL_AR, cardReturnLockedAr, fieldKeyChange, staleCards, trackProject, cardTeamActionOpen, CHARTER_KEY } from './capstone.js';
 import { labSummary } from './lab.js';
 import { displayTitles, profileFor } from './profiles.ts';
 import { cleanProfile } from './certificates.ts';
@@ -1235,6 +1237,8 @@ export async function changeStatus(a: Admin, b: Body, { notify = true, seatRetur
       must(await db.from('participants').update({ merged_into: null }).eq('id', pid));
       await audit('admin', a.email, 'participant.unmerge', 'participants', pid, { merged_into: mergedInto.get(pid) }, { merged_into: null, status: b.status });
     }
+    // خرج من البرنامج (انسحاب أو إيقاف): لا يبقى له «ينتظرك» بعمل لم يعد يستطيعه
+    if (!inProgram(b.status)) await closeParticipantWaiting(pid);
     if (reason && notify) await OB.record(pid, { code: 'account_status', ref: `${b.status}:${new Date().toISOString().slice(0, 10)}`, ...RULES.account_status({ status: b.status, reason }) });
     // D20: من ينسحب قبل فتح أول باب يُرد مقعده إلى عقد جهته
     // seatReturn=false: الدمج قرّر ذلك قبل نقل صفوف الكتيب (duplicates.ts)، فلا يُعاد الفحص على حساب نُقلت صفوفه
@@ -1774,6 +1778,8 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   await db.from('model_submissions').update({ review_owner: null }).eq('id', s.id).not('review_owner', 'is', null).then(() => null, () => null);
   // أي مراجعة للبطاقة، من المستشار أو من الإدارة، تُغلق «ينتظرك» في صندوق المستشار
   await resolveNotes(`model:${s.participant_id}:${s.model_id}`);
+  // اعتماد البطاقة يُغلق «بطاقتك بانتظار إكمالها» في صندوق المشارك إن بقي
+  if (isGateModel(s.learning_models?.key) && status === 'reviewed') await resolveNotes(cardPendingRef(s.participant_id));
   // القراءة والإعادة تغيّران فحوص الوثيقة: الجاهزية المحفوظة من نقطتها الواحدة، بعد الرد (المرحلة 1ب)
   import('./capstone.ts').then((X) => X.refreshReadinessForLater([s.participant_id])).catch(() => {});
   const gate = isGateModel(s.learning_models?.key);
@@ -1817,9 +1823,21 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
     const line = gate && status === 'returned' && cardGateOf((await cohortOf({ id: s.participant_id }).catch(() => ({ cohort: null })) as any).cohort) !== 'approval' ? CARD_RETURNED_MAIL_AR : null;
     // البطاقة باسمها المؤنث «بطاقة مبادرتك» (CARD_MAIL_AR)، و«نموذج» للمكتبة وحدها (المسرد، TERMS.model)
     mailLater(sendMail(who.email, status === 'returned' ? (gate ? CARD_MAIL_AR.returnedSubject : 'اقتراح تعديل على نموذجك') : (gate ? CARD_MAIL_AR.approvedSubject : 'ملاحظة على نموذجك'),
-      reviewMail(who.full_name, title, status === 'returned', feedback, light, line, as, gate), [], { category: 'journey', topic: status === 'returned' || feedback ? 'model-returned' : 'model-approved' }), 'admin mail');
+      reviewMail(who.full_name, title, status === 'returned', feedback, light, line, as, gate), [], { category: 'journey', topic: status === 'returned' || feedback ? 'model-returned' : 'model-approved',
+        // البطاقة المعادة: البريد نفسه يكتب «بطاقتك بانتظار إكمالها» في صندوقه بموعد مرحلتها، يُغلقه تسليمها (participant-waiting.js)
+        ...(gate && status === 'returned' ? { noteRef: cardPendingRef(s.participant_id), actionUntil: await cardDueFor(s.participant_id) } : {}) }), 'admin mail');
   }
   return { success: true };
+}
+
+// موعد مرحلة البطاقة لهذا المشارك بتمديده (effectiveDue)، من رحلته نفسها. تعذّر القراءة: مهلة الأسبوع الافتراضية
+export async function cardDueFor(participantId: string) {
+  try {
+    const { data: p } = await db.from('participants').select('*').eq('id', participantId).maybeSingle();
+    if (!p) return actionDeadline();
+    const j: any = await journeyFor(p, { lite: true });
+    return cardStageDue({ requirements: j?.def?.requirements || [], journey: j?.journey || [], charterKey: CHARTER_KEY, effectiveDue, fallback: actionDeadline() });
+  } catch (e) { console.error('card due:', (e as Error)?.message || e); return actionDeadline(); }
 }
 
 // إشعار المستشار في صندوقه (notify بلا بريد، فئة expert_work) حين تعتمد الإدارة بطاقة مشاركه. المرجع تسليم البطاقة، فلا يتكرر

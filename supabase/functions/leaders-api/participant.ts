@@ -5,7 +5,8 @@ import { DUE_EXT_TABLE, stageExtensions } from './due-extensions.js';
 import { devPlanHint, DEV_PLAN_FIELD } from './doc-loop.js';
 import { isGateModel } from './model-review.js';
 import { instrumentMinutes } from './assessment-time.ts';
-import { all, allFor, audit, BUCKET, CONFIG, db, decidersOf, expiresIn, Fail, hash, humanGate, logConsent, mailGuard, must, networkGuard, newDeviceMail, randomCode, randomToken, reserveCodeAttempt, mailLater, sendMail, sendOrDiscard, sha256Hex, signInMail, storage } from './core.ts';
+import { all, allFor, audit, BUCKET, CONFIG, db, decidersOf, expiresIn, Fail, hash, humanGate, logConsent, mailGuard, must, networkGuard, resolveNotes, newDeviceMail, randomCode, randomToken, reserveCodeAttempt, mailLater, sendMail, sendOrDiscard, sha256Hex, signInMail, storage } from './core.ts';
+import { cardPendingRef } from './participant-waiting.js';
 import { domainCandidates, hostOf, isPublicMail } from './domains.js';
 import { deviceOf } from '../_shared/login-device.js';
 import { servedOrder } from './answer-review.js';
@@ -1886,6 +1887,8 @@ export async function modelSave(p: any, b: Body) {
   // البريد عند الانتقال إلى «مسلّم» وحده (قرار المالك 2026-12-07، الخيار أ): «تحديث التقديم» لما سُلّم يحفظ بلا بريد ثانٍ
   // للمراجع، فالبطاقة ظاهرة له في قائمته بآخر ما كُتب. ما أُعيد للتعديل ثم سُلّم يُبلَّغ به من جديد
   if (submit && (prev as any)?.status !== 'submitted') notifySubmission(p, m, (saved as any)?.id || null).catch(() => {});
+  // البطاقة المعادة سُلّمت: يُغلق «بطاقتك بانتظار إكمالها» في صندوقه (participant-waiting.js)
+  if (submit && m.key === CHARTER_KEY) await resolveNotes(cardPendingRef(p.id));
   // فصل في الوثيقة أو بطاقتها: الجاهزية المحفوظة من نقطتها الواحدة، بعد الرد (المرحلة 1ب)
   if (m.capstone_sort != null || m.key === CHARTER_KEY) import('./capstone.ts').then((X) => X.refreshReadinessLater(p)).catch(() => {});
   const pts = await pointsOf(p.id);

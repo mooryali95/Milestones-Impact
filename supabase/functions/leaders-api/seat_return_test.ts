@@ -217,6 +217,18 @@ Deno.test('الانسحاب قبل أول باب يرد المقعد، وملف 
   } finally { f.restore(); }
 });
 
+// «ينتظرك» الوثيقة والبطاقة (participant-waiting.js) يُغلقان بالانسحاب والإيقاف: لا يبقى عمل بمهلة لا يستطيعه
+Deno.test('الانسحاب والإيقاف يغلقان «ينتظرك» الوثيقة والبطاقة، ومرجع غيره لا يُمس', async () => {
+  const note = (id: string, ref: string) => ({ id, participant_id: U(1), ref, action_until: '2099-01-01T00:00:00Z', resolved_at: null });
+  for (const status of ['withdrawn', 'suspended']) {
+    const f = install(world([person(1)], sponsorRows(1), { participant_notifications: [note('n1', `capstone-return:${U(1)}`), note('n2', `card-pending:${U(1)}`), note('n3', 'f360:x')] }));
+    try {
+      await setStatus(ADMIN, { participant_id: U(1), status, reason: 'انسحب لظرف عمل' });
+      assertEquals(f.tables.participant_notifications.filter((n) => ['n1', 'n2', 'n3'].includes(n.id)).map((n) => !!n.resolved_at), [true, true, false], status);
+    } finally { f.restore(); }
+  }
+});
+
 // رد المقعد ليس قرارًا بسحب الرعاية: يحرسه الانسحاب نفسه، فالعودة إلى البرنامج تعيد التثبيت بفحص المقاعد لحظتها.
 // كانت تُبقي المرعي المعاد على بوابة الدفع، ولا فعل للإدارة يعيد مقعده إلا منحًا خارج العقد
 Deno.test('عودته إلى البرنامج بعد رد مقعده تعيد رعاية جهته بفحص المقاعد لحظتها، ثم لا تثبيت مكرر', async () => {

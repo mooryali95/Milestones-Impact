@@ -48,7 +48,7 @@ describe('gap-panel.js', () => {
     const v = gapView(FW, gapSignals(DOC), 'blind');
     const by = Object.fromEntries(v.rows.map((r) => [r.key, r]));
     expect(by.case.status).toBe('gap');
-    expect(by.case.evidence).toEqual([{ section: 'problem', field: 'الوضع الحالي' }]);
+    expect(by.case.evidence).toEqual([{ section: 'problem', field: 'الوضع الحالي', key: null }]);
     expect(by.lead.status).toBe('draft_hidden');
     expect(v.tally.gap).toBeGreaterThanOrEqual(1);
   });

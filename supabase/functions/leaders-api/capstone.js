@@ -12,7 +12,7 @@
 //     والمستوى من التسكين المعتمد، والمسار وأولويته من جدول المسارات.
 // بلا قاعدة بيانات ولا Deno، فيُختبر في vitest ويستورده الخادم والتطبيقان.
 import { cleanInitiativeTypes, INITIATIVE_TYPE_KEYS } from './initiative-type.js';
-import { CARD_WITH_DOCUMENT, DIMENSIONS, fieldsFor, keptModel, overallLevel, latinDigits, missingFields, modelsFor, workMinutes } from './logic.js';
+import { CARD_WITH_DOCUMENT, DIMENSIONS, fieldsFor, keptModel, overallLevel, latinDigits, missingFields, missingFieldsOf, modelsFor, workMinutes } from './logic.js';
 import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL, CRITERION_STATUS_AR, CRITERION_BASIS_AR, DOC_STATE_AR, PASS_FLOOR_DECIDER_AR, RUBRIC_SCALE } from './labels.js';
 import { RATER_FLAG_AR, raterVerification } from './domains.js';
 import { isRequiredChapter } from './chapter-state.js';
@@ -769,9 +769,9 @@ const SCORE_STATUS = (n) => (n >= 3 ? 'complete' : n === 2 ? 'partial' : 'gap');
  * @param {{ key: string, title?: string, dimension?: string|null }[]} criteria المعيار (doc.rubric أو معايير review_levels)
  * @param {{ scores?: Record<string, number>|null, own?: Record<string, number>|null, ai?: { scores?: Record<string, number>, confidence?: any }|null,
  *   checks?: { key: string, ok: boolean, title?: string, detail?: string|null }[], sections?: { key: string, dimension?: string|null, draft_hidden?: boolean,
- *   optional?: boolean, gap?: { complete: boolean|null, missing: string[] }|null, title?: string }[], status?: string|null }} [signals]
+ *   optional?: boolean, gap?: { complete: boolean|null, missing: string[], missing_keys?: (string|null)[] }|null, title?: string }[], status?: string|null }} [signals]
  * @param {'admin'|'decider'|'blind'|'second'|'panel'|'viewer'} [role]
- * @returns {{ key: string, title: string, dimension: string|null, status: string, label: string, basis: string, basis_ar: string, confidence?: any, gaps: string[], evidence: { section: string, field: string }[] }[]}
+ * @returns {{ key: string, title: string, dimension: string|null, status: string, label: string, basis: string, basis_ar: string, confidence?: any, gaps: string[], evidence: { section: string, field: string|null, key?: string|null, check?: string, gap?: string }[] }[]}
  */
 export function criterionStatus(criteria, signals = {}, role = 'viewer') {
   const sg = signals || {};
@@ -812,7 +812,10 @@ export function criterionStatus(criteria, signals = {}, role = 'viewer') {
       const sec = (CHECK_CHAPTERS[/** @type {keyof typeof CHECK_CHAPTERS} */ (x.key)] || []).find((k) => shownKeys.has(k));
       if (sec) evidence.push({ section: sec, field: null, check: x.key, gap: text });
     }
-    for (const s of shown) for (const f of (s.gap?.complete === false && !s.optional ? s.gap.missing || [] : [])) { gaps.push(`${s.title || s.key}: ${f}`); evidence.push({ section: s.key, field: f }); }
+    // الدليل يحمل مفتاح الحقل مع اسمه (missing_keys بالترتيب نفسه)، فتقفز اللوحة بالمفتاح أولًا (docTarget)
+    for (const s of shown) (s.gap?.complete === false && !s.optional ? s.gap.missing || [] : []).forEach((f, i) => {
+      gaps.push(`${s.title || s.key}: ${f}`); evidence.push({ section: s.key, field: f, key: s.gap.missing_keys?.[i] ?? null });
+    });
     if (gaps.length) { done('gap', 'structure', { gaps, evidence }); continue; }
     // لا فجوة ظاهرة لكن فصل مخفي: لا يُدّعى الاستيفاء
     if (hidden) { done('draft_hidden', 'draft'); continue; }
@@ -830,7 +833,7 @@ export const criterionTally = (rows) => (rows || []).reduce((a, r) => ({ ...a, [
  * @param {{ model: { key: string }, state: { complete: boolean, missing: string[] } }[]} sections
  */
 export const chapterGaps = (sections) => Object.fromEntries((sections || []).filter((s) => s?.model?.key)
-  .map((s) => [s.model.key, { complete: !!s.state?.complete, missing: [...(s.state?.missing || [])] }]));
+  .map((s) => [s.model.key, { complete: !!s.state?.complete, missing: [...(s.state?.missing || [])], missing_keys: [...(s.state?.missing_keys || [])] }]));
 /** الوثيقة ومع كل فصل فيها gap من البناء نفسه. بلا بناء (لقطة معتمدة دون بناء حي) تعود كما هي @param {any} doc @param {any} d */
 export function withChapterGaps(doc, d) {
   if (!doc?.sections || !d?.sections) return doc;
@@ -1028,9 +1031,11 @@ export function readiness(sections, checks) {
 
 // حالة كل فصل للمشارك: مكتمل الحقول، ومُسلَّم، ومقيَّم
 export function sectionState(model, fields, sub) {
-  const missing = missingFields(fields, sub?.answers || {});
+  const miss = missingFieldsOf(fields, sub?.answers || {});
+  const missing = miss.map((x) => x.label);
   return {
-    complete: !missing.length, missing,
+    // missing_keys: مفاتيح الحقول الناقصة بترتيب أسمائها، يقود القفزة إلى الحقل نفسه
+    complete: !missing.length, missing, missing_keys: miss.map((x) => x.key),
     // يُحسب في الجاهزية فصل فيه حقل مطلوب، أو فصل باقٍ بقاعدة «لا فقد» اكتمل بحقوله الأصلية (فلا ينقص من بدأ قبل الترحيل
     // ما أكمله). والباقي الناقص لا يُحسب مكتملًا ولا ناقصًا
     // optional-exempt: حقول نموذج لا أنشطة

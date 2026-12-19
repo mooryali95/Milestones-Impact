@@ -64,10 +64,13 @@ export function chapterBoardRow(x, state, check, stateAr = {}, closing = false) 
   const key = x?.optional ? 'optional' : state;
   const text = x?.optional ? CHAPTER_BOARD_AR.optional : stateAr[state] || '';
   const show = !x?.optional && !x?.complete && !closing;
-  const names = show && Array.isArray(x?.missing_fields) ? x.missing_fields.filter(Boolean) : [];
+  const all = show && Array.isArray(x?.missing_fields) ? x.missing_fields : [];
+  const names = all.filter(Boolean);
+  // مفتاح كل اسم ناقص بترتيبه (missing_keys من الخادم)، فتقفز روابط اللوحة بالمفتاح
+  const keys = all.map((f, i) => (f ? x?.missing_keys?.[i] ?? null : undefined)).filter((k) => k !== undefined);
   return {
     chip: { key, icon: STATE_ICON[key] || '•', text, tone: STATE_TONE[key] || '' },
-    missing: names, missingCount: show ? names.length || Number(x?.missing) || 0 : 0,
+    missing: names, missingKeys: keys, missingCount: show ? names.length || Number(x?.missing) || 0 : 0,
     checks: check?.titles || [],
   };
 }

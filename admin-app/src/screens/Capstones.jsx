@@ -223,7 +223,7 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
                   return <>
                     <div className="xsp-head" data-testid="chapter-head">
                       <span><button type="button" className="la-link gap-jump xsp-title" data-testid="chapter-title-jump" onClick={() => openDocAt(j.title)} aria-label={GAP_PANEL_AR.jump(x.title, null)}>{label}</button>{marks}</span>
-                      {' '}<button type="button" className={`${cls} gap-jump`} data-testid="chapter-state-chip" data-state-chip={b.chip.key} data-section={j.chip.section} data-field={j.chip.field || undefined} title={tip} onClick={() => openDocAt(j.chip)}>{chip}</button>
+                      {' '}<button type="button" className={`${cls} gap-jump`} data-testid="chapter-state-chip" data-state-chip={b.chip.key} data-section={j.chip.section} data-field={j.chip.field || undefined} data-key={j.chip.key || undefined} title={tip} onClick={() => openDocAt(j.chip)}>{chip}</button>
                     </div>
                     <details className="xsp-row xsp-row-follow" open={open}>
                       <summary>{GAP_PANEL_AR.follow}<span className="sr-only">: {x.title}</span></summary>
@@ -234,7 +234,7 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
                 {/* ما ينقص والفحوص روابط تفتح الفصل نفسه في القارئ (طلب المالك: أضغط على الفجوة فأنتقل إليها) */}
                 {/* كل حقل ناقص رابط إلى مرساته في «الوثيقة» (openDocAt)، والعدد وحده إلى بداية الفصل؛ الفصل المخفي نص بلا رابط */}
                 {b.missingCount > 0 && <small className="xsp-miss" data-testid="chapter-missing">{!j ? (b.missing.length ? CHAPTER_BOARD_AR.missingOf(b.missing.join('، ')) : CHAPTER_READ_AR.missing(b.missingCount))
-                  : j.missing.length ? <>{CHAPTER_BOARD_AR.missingOf('')}{j.missing.map((m, i) => <React.Fragment key={m.label}>{i ? '، ' : ''}<button type="button" className="la-link gap-jump" data-testid="chapter-gap-jump" data-section={m.target.section} data-field={m.target.field} onClick={() => openDocAt(m.target)} aria-label={GAP_PANEL_AR.jump(x.title, m.label)}>{m.label}</button></React.Fragment>)}</>
+                  : j.missing.length ? <>{CHAPTER_BOARD_AR.missingOf('')}{j.missing.map((m, i) => <React.Fragment key={m.label}>{i ? '، ' : ''}<button type="button" className="la-link gap-jump" data-testid="chapter-gap-jump" data-section={m.target.section} data-field={m.target.field} data-key={m.target.key || undefined} onClick={() => openDocAt(m.target)} aria-label={GAP_PANEL_AR.jump(x.title, m.label)}>{m.label}</button></React.Fragment>)}</>
                   : <button type="button" className="la-link gap-jump" data-testid="chapter-gap-jump" data-section={j.title.section} onClick={() => openDocAt(j.title)} aria-label={GAP_PANEL_AR.jump(x.title, null)}>{CHAPTER_READ_AR.missing(b.missingCount)}</button>}</small>}
                 {b.checks.length > 0 && <small className="xsp-checks" data-testid="chapter-checks-text">{j?.check ? <button type="button" className="la-link gap-jump" data-testid="chapter-check-jump" data-section={j.check.section} onClick={() => openDocAt(j.check)} aria-label={GAP_PANEL_AR.jumpCheck(x.title)}>{CHAPTER_BOARD_AR.checkLine}: {b.checks.join('، ')}</button> : <>{CHAPTER_BOARD_AR.checkLine}: {b.checks.join('، ')}</>}</small>}
                 <button type="button" className="la-link xsp-read" data-testid="chapter-read" aria-expanded={reading === x.key} aria-controls={reading === x.key ? 'xsp-reader' : undefined} onClick={() => setReading(reading === x.key ? null : x.key)}>{CHAPTER_READ_AR.read} <span className="sr-only">{x.title}</span></button>
@@ -360,11 +360,11 @@ function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, partici
     ro.current?.disconnect();
     const d = frame.current?.contentDocument;
     if (d?.documentElement && typeof ResizeObserver !== 'undefined') { ro.current = new ResizeObserver(() => fit()); ro.current.observe(d.documentElement); }
-    if (at) jumpTo(at.field);
+    if (at) jumpTo(at.field, at.key);
   };
   // القفزة إلى حقل داخل الفصل: الحقل المكتوب أو مرساة الناقص (chapterHtml empties)، وإلا بداية الفصل
-  const jumpTo = (field) => { const d = frame.current?.contentDocument; if (d) scrollDocTo(d, { section: x.key, field }); };
-  useEffect(() => { if (at && frame.current?.contentDocument?.body?.childElementCount) jumpTo(at.field); }, [at?.n]);
+  const jumpTo = (field, key = null) => { const d = frame.current?.contentDocument; if (d) scrollDocTo(d, { section: x.key, field, ...(key ? { key } : {}) }); };
+  useEffect(() => { if (at && frame.current?.contentDocument?.body?.childElementCount) jumpTo(at.field, at.key); }, [at?.n]);
   useEffect(() => () => ro.current?.disconnect(), []);
   // المسودة تُعرض للقراءة وحدها بشريط ظاهر (المرحلة ب): الإدارة ترى ما كتبه المشارك ولو لم يُرسله. ما لم يبدأ وحده فارغ
   const draft = chapterPhase(x) === 'draft';
@@ -395,7 +395,7 @@ function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, partici
       {/* ما ينقص الفصل: كل حقل رابط يقفز إلى موضعه في القارئ نفسه (المسودة المخفية بلا روابط) */}
       {!x.complete && !x.optional && !empty && !isClosingSection(x) && (
         html?.body && !x.draft_hidden && Array.isArray(x.missing_fields) && x.missing_fields.length
-          ? <small className="la-muted" data-testid="reader-missing">{CHAPTER_BOARD_AR.missingOf('')}{x.missing_fields.map((f, i) => <React.Fragment key={f}>{i ? '، ' : ''}<button type="button" className="la-link gap-jump" data-testid="reader-field-jump" data-field={f} onClick={() => jumpTo(f)} aria-label={GAP_PANEL_AR.jump(x.title, f)}>{f}</button></React.Fragment>)}</small>
+          ? <small className="la-muted" data-testid="reader-missing">{CHAPTER_BOARD_AR.missingOf('')}{x.missing_fields.map((f, i) => <React.Fragment key={f}>{i ? '، ' : ''}<button type="button" className="la-link gap-jump" data-testid="reader-field-jump" data-field={f} data-key={x.missing_keys?.[i] || undefined} onClick={() => jumpTo(f, x.missing_keys?.[i] || null)} aria-label={GAP_PANEL_AR.jump(x.title, f)}>{f}</button></React.Fragment>)}</small>
           : <small className="la-muted">{CHAPTER_READ_AR.missing(x.missing)}</small>)}
       <ChapterCriteria criteria={x.criteria} scores={scores} assessed={doc?.rubric || null} />
       <ChapterFollow x={x} f={follow} />

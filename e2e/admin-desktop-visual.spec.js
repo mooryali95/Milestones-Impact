@@ -3,6 +3,7 @@
 // في e2e/admin-desktop-visual.spec.js-snapshots/. أي تغيير في بكسلات الحاسوب يُفشل CI.
 // تحديث مقصود لخط الأساس (بعد تغيير مقصود في شكل الحاسوب): npm run admin:baseline ثم أودع الصور المتغيرة مع التعديل.
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { TABS } from '../admin-app/src/leaders-tabs.js';
 
 // E2E_ADMIN_URL: خادم محلي آخر للوحة حين يشغل المنفذ 4303 خادم جلسة أخرى (التطوير وحده؛ CI لا يضبطه)
@@ -76,5 +77,69 @@ test.describe('حارس الحاسوب البصري 1440×900', () => {
     await page.waitForLoadState('networkidle');
     await page.evaluate(() => document.fonts.ready);
     await expect(page).toHaveScreenshot('leaders-progress-cohort.png', { animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.002, timeout: 15_000 });
+  });
+
+  // صفحة المبادرة (لوحة الفصول) ووضع «فحص» ببيانات وثيقة ثابتة (e2e/initiative-doc-fixture.json كما في gap-panel.spec.js):
+  // فصل ينقصه حقل مسمّى بمفتاحه، وفصل مسودة مخفية، وفصول مكتملة. اللقطتان: leaders-capstone-detail.png وleaders-capstone-inspect.png
+  const FULL = JSON.parse(readFileSync('e2e/initiative-doc-fixture.json', 'utf8'));
+  const FW = [
+    { dimension: 'impact', criteria: [{ key: 'case', title: 'وضوح المسوّغ والبدائل', anchors: ['1', '2', '3', '4'] }] },
+    { dimension: 'milestone', criteria: [{ key: 'plan', title: 'واقعية الخطة', anchors: ['1', '2', '3', '4'] }] },
+    { dimension: 'leadership', criteria: [{ key: 'lead', title: 'قيادة أصحاب المصلحة', anchors: ['1', '2', '3', '4'] }] },
+  ];
+  const CP_DOC = {
+    ...FULL,
+    checks: [{ key: 'raci-a', ok: true, title: 'محاسب واحد' }],
+    sections: FULL.sections.map((s) => (s.key === 'options-analysis' ? { ...s, gap: { complete: false, missing: ['معايير المقارنة وأوزانها'], missing_keys: ['criteria'] } }
+      : s.dimension === 'leadership' && s.key === 'governance' ? { ...s, draft_hidden: true, gap: { complete: null, missing: [], missing_keys: [] } }
+      : { ...s, gap: { complete: true, missing: [], missing_keys: [] } })),
+    review_levels: { frameworks: FW, chapters: FULL.sections.map((s) => ({ key: s.key, title: s.title, dimension: s.dimension })) },
+  };
+  const CP_SECS = [
+    { id: 'm-opt', sub_id: 's-opt', key: 'options-analysis', title: 'المبرر والبدائل', dimension: 'impact', complete: false, missing: 1, missing_fields: ['معايير المقارنة وأوزانها'], missing_keys: ['criteria'], status: 'submitted', updated_at: '2026-11-28T10:00:00Z' },
+    { id: 'm-gov', sub_id: 's-gov', key: 'governance', title: 'الحوكمة', dimension: 'leadership', complete: false, missing: 1, missing_fields: ['المسؤوليات'], missing_keys: ['roles'], status: 'draft', draft_hidden: true, updated_at: '2026-11-28T10:00:00Z' },
+  ];
+  const CP_REPLIES = {
+    'admin.capstones': { ...EMPTY, capstones: [], page: 1, per: 50, pages: 1, counts: { stages: {}, flags: {} }, facets: {}, ids: [] },
+    'admin.capstone': { success: true, doc: CP_DOC, readiness: 80, ready_min: 85, checks: CP_DOC.checks, max_revisions: 2, returns_left: null, priority: null, qr_state: null, sections: CP_SECS,
+      return_kind: null, sponsor_email: null, changes: null, rubric: [], capstone: { status: 'submitted', revisions: 0 }, path: [], leader: null, decision_state: null, pdf: null, ai: { status: 'ready', criteria: { plan: { level: 4, confidence: 'high' } } } },
+    'admin.capstone-journey': { success: true, rubric: [], journey: { items: [], baseline: null, options: [] }, compare: null },
+  };
+  async function capstonePage(page) {
+    await page.clock.setFixedTime(NOW);
+    await page.route(/^https?:\/\/(?!localhost)/, (route) => {
+      if (!/functions\/v1\//.test(route.request().url())) return route.abort();
+      const b = JSON.parse(route.request().postData() || '{}');
+      return route.fulfill({ json: CP_REPLIES[b.action] ?? EMPTY });
+    });
+    await page.goto(BASE);
+    await page.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير المنصة', email: 'a@x', role_id: 'super_admin', is_owner: true }, ts: Date.now() }));
+    });
+    await page.goto(`${BASE}#/leaders/capstones/p01`);
+    await page.reload();
+    await page.addStyleTag({ content: FREEZE });
+    await expect(page.getByTestId('gap-inspect-btn')).toBeVisible();
+  }
+  const snap = async (page, name) => {
+    await page.waitForLoadState('networkidle');
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page).toHaveScreenshot(name, { animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.002, timeout: 15_000 });
+  };
+
+  test('leaders/capstones/p01 لوحة الفصول', async ({ page }) => {
+    await capstonePage(page);
+    await expect(page.getByTestId('chapter-title-jump').first()).toBeVisible();
+    await snap(page, 'leaders-capstone-detail.png');
+  });
+
+  test('leaders/capstones/p01 فحص', async ({ page }) => {
+    await capstonePage(page);
+    await page.getByTestId('gap-inspect-btn').click();
+    await expect(page.getByTestId('gap-inspect')).toBeVisible();
+    await page.waitForFunction(() => !!document.querySelector('.gap-inspect iframe')?.contentDocument?.querySelector('[data-sec="options-analysis"][data-field]'));
+    await page.addStyleTag({ content: FREEZE });
+    await snap(page, 'leaders-capstone-inspect.png');
   });
 });

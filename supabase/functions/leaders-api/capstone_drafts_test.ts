@@ -202,20 +202,20 @@ Deno.test('ما ينقص كل فصل: المحجوب بلا اكتمال ولا 
   world();
   const { withChapterGaps } = await import('./capstone.js');
   const r: any = await X.withoutDrafts(withChapterGaps(doc(), gapsD()), gapsD(), P);
-  assertEquals(r.sections[0].gap, { complete: null, missing: [] });
-  assertEquals(r.sections[1].gap, { complete: true, missing: [] });
-  assertEquals(r.sections[2].gap, { complete: null, missing: [] });
+  assertEquals(r.sections[0].gap, { complete: null, missing: [], missing_keys: [] });
+  assertEquals(r.sections[1].gap, { complete: true, missing: [], missing_keys: [] });
+  assertEquals(r.sections[2].gap, { complete: null, missing: [], missing_keys: [] });
   assert(!JSON.stringify(r).includes('حقل raid'));
 });
 Deno.test('ما ينقص كل فصل: بالمفتاح المفتوح تصل الأسماء كما هي، ووثيقة قُدّمت لا حجب', async () => {
   world({ global: true });
   const { withChapterGaps } = await import('./capstone.js');
   const on: any = await X.withoutDrafts(withChapterGaps(doc(), gapsD()), gapsD(), P);
-  assertEquals(on.sections[0].gap, { complete: false, missing: ['حقل raid'] });
+  assertEquals(on.sections[0].gap, { complete: false, missing: ['حقل raid'], missing_keys: [] });
   world();
   const sub = { ...gapsD(), capstone: { status: 'draft', submitted_at: '2026-12-01T00:00:00Z' } };
   const r: any = await X.withoutDrafts(withChapterGaps(doc(), sub), sub, P);
-  assertEquals(r.sections[0].gap, { complete: false, missing: ['حقل raid'] });
+  assertEquals(r.sections[0].gap, { complete: false, missing: ['حقل raid'], missing_keys: [] });
 });
 Deno.test('وثيقة بلا gap (لقطة معتمدة): الحجب لا يضيف gap', async () => {
   world();
@@ -234,7 +234,7 @@ Deno.test('expertDoc وadminGet: المحجوب في وثيقة الخبير ب�
   assert(Array.isArray((g.sections || []).find((s: any) => s.key === 'raid')?.missing_fields));
   const by = Object.fromEntries(r.sections.map((s: any) => [s.key, s]));
   assertEquals(by.raid.draft_hidden, true);
-  assertEquals(by.raid.gap, { complete: null, missing: [] });
+  assertEquals(by.raid.gap, { complete: null, missing: [], missing_keys: [] });
   assertEquals(by['milestone-register'].gap?.complete, true);
   assert(!JSON.stringify(r).includes('نص لم يُرسل'));
 });

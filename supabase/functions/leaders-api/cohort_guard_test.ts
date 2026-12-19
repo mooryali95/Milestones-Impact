@@ -227,6 +227,16 @@ Deno.test('الإلحاق المؤكد يمر، وعلى البرنامج نفس
     assertEquals(((await cohortEnroll(admin, { cohort_id: E2, participant_ids: [P1], confirm_move: true })) as any).enrolled, 1);
   } finally { w.restore(); }
 });
+// النقل إلى دفعة أخرى يغلق «ينتظرك» الوثيقة والبطاقة للمنقول (مهلتهما لدفعته السابقة)، ومن لم ينتقل لا يُمس
+Deno.test('النقل إلى دفعة أخرى يغلق «ينتظرك» الوثيقة والبطاقة للمنقول وحده', async () => {
+  const w = withTargets(world());
+  const note = (id: string, pid: string, ref: string) => ({ id, participant_id: pid, ref, action_until: '2099-01-01T00:00:00Z', resolved_at: null });
+  w.tables.participant_notifications = [note('n1', P1, `capstone-return:${P1}`), note('n2', P1, `card-pending:${P1}`), note('n3', P2, `card-pending:${P2}`)];
+  try {
+    await cohortEnroll(admin, { cohort_id: E2, participant_ids: [P1], confirm_move: true });
+    assertEquals(w.tables.participant_notifications.map((n: any) => !!n.resolved_at), [true, true, false]);
+  } finally { w.restore(); }
+});
 
 // ── P4: وراثة برنامج الجهة ──
 Deno.test('البرنامج الافتراضي يُقرأ بلا تخزين: تغيير is_default يظهر في القراءة التالية', async () => {

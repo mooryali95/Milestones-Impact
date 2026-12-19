@@ -1027,13 +1027,18 @@ export function fieldFilled(f, v) {
   return f.type === 'textarea' ? meaningful(v, TEXTAREA_MIN) : !!String(v ?? '').trim();
 }
 export function missingFields(fields, answers) {
+  return missingFieldsOf(fields, answers).map((x) => x.label);
+}
+/** الحقول الناقصة بمفاتيحها وأسمائها معًا ({ key, label })، بالترتيب نفسه: المفتاح يقود القفزة إلى موضع الحقل
+ *  (sec-<فصل>-<مفتاح>) فلا يلتبس حقلان يبدأ اسماهما بالبادئة نفسها @param {any[]} fields @param {any} answers */
+export function missingFieldsOf(fields, answers) {
   const a = answers && typeof answers === 'object' ? answers : {};
   const missing = [];
   for (const f of fields || []) {
     // optional-exempt: حقل نموذج لا نشاط
     if (f.required === false || fieldFilled(f, a[f.key])) continue;
-    missing.push(f.type === 'table' ? `${f.label}: ${f.min_rows || 1} صفوف على الأقل`
-      : f.type === 'textarea' && String(a[f.key] ?? '').trim() ? `${f.label}: اكتب جملة كاملة على الأقل` : f.label);
+    missing.push({ key: f.key ?? null, label: f.type === 'table' ? `${f.label}: ${f.min_rows || 1} صفوف على الأقل`
+      : f.type === 'textarea' && String(a[f.key] ?? '').trim() ? `${f.label}: اكتب جملة كاملة على الأقل` : f.label });
   }
   return missing;
 }

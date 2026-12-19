@@ -17,6 +17,14 @@ describe('boardJumps', () => {
     expect(j.missing.map((m) => m.target.field)).toEqual(['معايير المقارنة وأوزانها', 'التوصية']);
     expect(j.check).toEqual({ section: 'options-analysis' });
   });
+  it('حقلان يبدأ اسماهما بالبادئة نفسها: كل رابط بمفتاح حقله، والقفزة بالمفتاح تصل الثاني لا الأول', () => {
+    const j = boardJumps({ key: 'benefits-register' }, { missing: ['المؤشر: الأساس', 'المؤشر: المستهدف'], missingKeys: ['kpi_base', 'kpi_target'] });
+    expect(j.missing.map((m) => m.target.key)).toEqual(['kpi_base', 'kpi_target']);
+    expect(j.chip.key).toBe('kpi_base');
+    const doc = document.implementation.createHTMLDocument('d');
+    doc.body.innerHTML = '<p id="sec-benefits-register-kpi_base" data-sec="benefits-register" data-field="المؤشر">أ</p><p id="sec-benefits-register-kpi_target" data-sec="benefits-register" data-field="المؤشر">ب</p>';
+    expect(docTarget(doc, j.missing[1].target).id).toBe('sec-benefits-register-kpi_target');
+  });
   it('بلا ناقص: الشارة إلى الفصل، وبلا فحص لا رابط فحص', () => {
     const j = boardJumps({ key: 'wbs' }, { missing: [], checks: [] });
     expect(j.chip).toEqual({ section: 'wbs' });
@@ -38,6 +46,13 @@ describe('openDocAt', () => {
     openDocAt({ section: 'wbs' });
     expect(fn).toHaveBeenCalledTimes(1);
     expect(fn).toHaveBeenCalledWith({ section: 'wbs', field: 'نطاق العمل' });
+  });
+  it('يحمل مفتاح الحقل إن وُجد', () => {
+    const fn = vi.fn();
+    const off = listenDocOpen(fn);
+    openDocAt({ section: 'wbs', field: 'نطاق العمل', key: 'scope' });
+    off();
+    expect(fn).toHaveBeenCalledWith({ section: 'wbs', field: 'نطاق العمل', key: 'scope' });
   });
 });
 

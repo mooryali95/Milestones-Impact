@@ -8,6 +8,7 @@ import { db, Fail, OWNER_COLUMN } from './core.ts';
 import { categoriesFor, mutableFor } from './labels.js';
 import { cleanMuted } from './mail-prefs.js';
 import { weeklyDigest } from './journey-digest.js';
+import { waitingRefs } from './participant-waiting.js';
 
 // deno-lint-ignore no-explicit-any
 type P = any;
@@ -21,9 +22,11 @@ export const expertOwner = (e: P): Owner => ({ kind: 'expert', id: String(e.id) 
 export const coordinatorOwner = (c: P): Owner => ({ kind: 'coordinator', id: String(c.id) });
 const colOf = (o: Owner) => OWNER_COLUMN[o.kind];
 // أعمدة المشارك كما كانت (تعمل قبل الترحيل الجديد)، وللخبير والمنسق أعمدة «ينتظرك» معها
-const COLS = 'id, category, title, excerpt, emailed, read_at, created_at';
+const BASE_COLS = 'id, category, title, excerpt, emailed, read_at, created_at';
+// المشارك والخبير والمنسق بالأعمدة نفسها: مرجع الإشعار وعنصر «ينتظرك» (participant-waiting.js) ومتى أُغلق
+const COLS = `${BASE_COLS}, ref, action_until, resolved_at`;
 // ملاحظة: بطاقة الأسبوع تُبنى من هذه المئة نفسها؛ أسبوع يتجاوزها نادر، وأثره نقص في العدّ لا في المحتوى
-const STAFF_COLS = `${COLS}, ref, action_until, resolved_at`;
+const STAFF_COLS = COLS;
 const unavailable = () => new Fail('تعذّر تحميل الرسائل، حاول بعد قليل', 503, 'messages_unavailable');
 const categories = (o: Owner) => categoriesFor(o.kind);
 
@@ -45,14 +48,25 @@ export async function list(x: P, _b: Body = {}) {
     db.from('participant_notifications').select('id', { count: 'exact', head: true }).eq(col, o.id).is('read_at', null),
     db.from('participant_mail_prefs').select('muted').eq(col, o.id).maybeSingle(),
     // ما ينتظر ولم يُغلق باستعلام وحده، فلا يسقط القديم منه خلف آخر مئة رسالة
-    staff ? db.from('participant_notifications').select(STAFF_COLS).eq(col, o.id).not('action_until', 'is', null).is('resolved_at', null).order('created_at', { ascending: false }).limit(LIMIT) : null,
+    db.from('participant_notifications').select(STAFF_COLS).eq(col, o.id).not('action_until', 'is', null).is('resolved_at', null).order('created_at', { ascending: false }).limit(LIMIT),
   ]);
   if (items.error || pref.error || open?.error) throw unavailable();
-  const recent = (items.data || []) as P[];
+  let recent = (items.data || []) as P[];
+  let openRows = (open?.data || []) as P[];
+  // «ينتظرك» الوثيقة والبطاقة للمشارك: إن أُغلقت وثيقته لم يعد العمل ممكنًا، فيُغلق العنصر ولا يُعرض (closeWaitingIfCapstoneClosed)
+  if (!staff) {
+    const mine = new Set(waitingRefs(o.id));
+    if (openRows.some((i) => mine.has(i.ref)) && await (await import('./capstone.ts')).closeWaitingIfCapstoneClosed(x)) {
+      const at = new Date().toISOString();
+      const shut = (i: P) => (mine.has(i.ref) && i.action_until && !i.resolved_at ? { ...i, resolved_at: at } : i);
+      recent = recent.map(shut);
+      openRows = openRows.map(shut);
+    }
+  }
   const ids = new Set(recent.map((i) => i.id));
-  const merged = [...recent, ...((open?.data || []) as P[]).filter((i) => !ids.has(i.id))];
+  const merged = [...recent, ...openRows.filter((i) => !ids.has(i.id))];
   // بطاقة «ما الجديد في رحلتك» للمشارك وحده، من الرسائل نفسها (journey-digest.js)
-  return { success: true, ...(staff ? {} : { digest: weeklyDigest(recent, Date.now(), new Set(merged.filter((i) => i.action_until && !i.resolved_at).map((i) => i.id))) }), items: staff ? oneActionPerRef(merged) : merged, unread: unread.count ?? 0, muted: cleanMuted(pref.data?.muted, o.kind), categories: categories(o), ...(await deliveryFor(o)) };
+  return { success: true, ...(staff ? {} : { digest: weeklyDigest(recent, Date.now(), new Set(merged.filter((i) => i.action_until && !i.resolved_at).map((i) => i.id))) }), items: oneActionPerRef(merged), unread: unread.count ?? 0, muted: cleanMuted(pref.data?.muted, o.kind), categories: categories(o), ...(await deliveryFor(o)) };
 }
 
 // تفضيل وصول ما ينتظر القرار للخبير وحده (طابور القرار، decision-queue.ts). تعذّره لا يُسقط المركز: يغيب الحقل

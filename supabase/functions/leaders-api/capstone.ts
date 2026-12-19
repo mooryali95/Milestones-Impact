@@ -9,7 +9,8 @@
 // للتحسين مرة، أو قبول بمعيار) ← تأييد الراعي برابط خاص ← اعتماد.
 import { CHECK_CHAPTERS } from './stuck.js';
 import { draftHidden } from './chapter-phase.js';
-import { actionDeadline, audit, CONFIG, decidersOf, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, mailLater, sendMail } from './core.ts';
+import { cardPendingRef, docResubmitUntil, docReturnRef } from './participant-waiting.js';
+import { actionDeadline, audit, closeParticipantWaiting, CONFIG, decidersOf, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, mailLater, sendMail } from './core.ts';
 import { bdi, mailHello, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, openChangeRequestOf, participantPriority } from './participant.ts';
 import { CHANGE_REQUEST_AR, changeRequestView, chapterOpen, cleanChangeRequest, dueLineAr, SUMMARY_CHAPTER } from './capstone-change-request.js';
@@ -82,6 +83,17 @@ async function endStateOf(p: any, status: string | null) {
   const { data } = await db.from('programs').select('final_eval').eq('id', id).maybeSingle();
   const cfg = (data as any)?.final_eval;
   return { cfg, st: capstoneEndState(status, { ends: (cohort as any)?.ends_on || null, config: cfg }) };
+}
+// الوثيقة مغلقة (انتهت مهلة إعادة التقديم بعد الدفعة، endStateOf «zero»): submit يرفضها، فلا يبقى «ينتظرك» بعمل لا يُستطاع.
+// يُفحص عند قراءة المركز (messages.list) وصفحة المبادرة، فلا حدث يُنتظر. تعذّر القراءة لا يغلق شيئًا
+export async function closeWaitingIfCapstoneClosed(p: any): Promise<boolean> {
+  try {
+    const { data, error } = await db.from('capstones').select('status').eq('participant_id', p.id).maybeSingle();
+    if (error) return false;
+    if ((await endStateOf(p, (data as any)?.status || 'draft')).st.state !== 'zero') return false;
+    await closeParticipantWaiting(p.id);
+    return true;
+  } catch { return false; }
 }
 async function projectFinalOf(p: any, status: string | null): Promise<{ weight: number | null; resubmit_until: string | null }> {
   try {
@@ -157,6 +169,8 @@ const sectionView = (s: any) => ({
   complete: s.state.complete, missing: s.state.missing.length,
   // أسماء الحقول الناقصة نفسها (لوحة حالة الفصول، تصور لوحة الفجوات م1): عناوين حقول النموذج لا إجابات المشارك
   missing_fields: s.state.missing,
+  // مفاتيحها بالترتيب نفسه: القفزة إلى الحقل بالمفتاح أولًا (sec-<فصل>-<مفتاح>)
+  missing_keys: s.state.missing_keys || [],
   // زمن الفصل بالدقائق من حقوله الظاهرة المطلوبة (workMinutes): مصدر خط الوثيقة الواحد
   minutes: workMinutes(s.fields), status: s.state.status, rating: s.state.rating,
   // فصل لا حقل مطلوبًا فيه للمشارك: لا يُحسب في الجاهزية (readiness)، فيُعرض «اختياري» لا «مكتمل»
@@ -245,6 +259,7 @@ export async function get(p: any) {
   const gateIn = gateOf(d, status, card, true);
   const gate = canSubmit(gateIn, d.cfg);
   const pf = await projectFinalOf(p, status);
+  await closeWaitingIfCapstoneClosed(p);
   // طلب التعديل المفتوح (المرحلة الثانية): «مطلوب تعديله قبل» بفصوله وملاحظاتها، وما خارجه مقفل
   const openReq = status === 'returned' ? await openChangeRequestOf(p.id) : null;
   const reqChapters = requestChapters(d.sections);
@@ -1031,6 +1046,8 @@ export async function submit(p: any, b: Body = {}) {
   const subVersion = await recordVersion(p.id, 'submit', subSnap, p.email);
   // التسليم بعد طلب تعديل يغلقه بنسخته (المرحلة الثانية)، فتظهر في المسيرة «إغلاق طلب التعديل»
   if (status === 'returned') await closeChangeRequest(p.id, subVersion, p.email);
+  // ما أُعيد إليه أُرسل: يُغلق «ينتظرك» في صندوقه (الوثيقة، وبطاقتها إن سُلّمت معها)
+  await resolveNotes(docReturnRef(p.id));
   // الرأي الآلي المقترح للمراجع (المرحلة الثالثة): يُطلب في الخلفية إن فعّله البرنامج، فلا يؤخر التقديم ولا يفشله
   await import('./capstone-ai.ts').then((A) => { void A.suggestLater(subVersion); }).catch((e) => console.error('capstone ai queue:', (e as Error)?.message || e));
   // تأكيد للمشارك وإشعار لمراجعه (م2): بعد الحفظ والتسجيل، وتعذّر البريد لا يُفشل التقديم
@@ -1332,7 +1349,7 @@ export async function withoutDrafts(doc: any, d: any, participantId: string) {
     ...doc,
     ...(charterHidden && doc.meta ? { meta: { ...doc.meta, initiative: null, host: null, context: null, sponsor: null, start: null, end: null } } : {}),
     // الفصل المحجوب لا يُعلن ما ينقصه (gap): لا اكتمال ولا أسماء حقول، فلا يُحكم عليه بفجوة
-    sections: doc.sections.map((s: any) => (hidden.has(s.key) ? { ...s, draft_hidden: true, fields: (s.fields || []).map((f: any) => ({ ...f, value: null })), ...('gap' in s ? { gap: { complete: null, missing: [] } } : {}) } : charterHidden ? unbind(s) : s)),
+    sections: doc.sections.map((s: any) => (hidden.has(s.key) ? { ...s, draft_hidden: true, fields: (s.fields || []).map((f: any) => ({ ...f, value: null })), ...('gap' in s ? { gap: { complete: null, missing: [], missing_keys: [] } } : {}) } : charterHidden ? unbind(s) : s)),
     ...(hidden.has('cost-plan') ? { cost: null } : {}),
     // الفحوص تُحسب من كل الإجابات ومسوداتها، وتفصيلها يقتبس منها (رموز حزم، أسماء أنشطة، تواريخ البطاقة):
     // يسقط التفصيل ما دام فصل محجوبًا، ويسقط الفحص كله إن قرأ فصلًا محجوبًا، وإلا دلّ نجاحه أو إخفاقه على ما في المسودة.
@@ -2471,6 +2488,8 @@ export async function settleCardWithDocument(participantId: string, reviewer: st
   }
   // اعتماد البطاقة بداية التأهيل: خط الأساس مرة واحدة (المرحلة الأولى). وُجد غالبًا من التسليم الأول، فلا شيء حينها
   if (settled) await freezeBaseline(participantId, { origin: 'auto', by: reviewer });
+  // البطاقة حُسمت مع الوثيقة: لا يبقى للمشارك «بانتظار إكمالها»
+  if (settled) await resolveNotes(cardPendingRef(participantId));
   return settled;
 }
 
@@ -2549,7 +2568,10 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     await recordAssessment(p, { kind: 'expert', decision: request && requestId ? 'request' : 'return', notes, note, by: a.email, as: by, rubricDef: cfg.rubric });
     // بريد الإعادة نفسه، ومعه سطر الموعد حين يُطلب التعديل بموعد
     const dueLine = request && requestId ? dueLineAr(dateAr(request.due_date)) : null;
-    mailLater(sendMail(p.email, `ملاحظات ${doerAr(by)} على وثيقة مبادرتك`, reviewMail(p.full_name, 'وثيقة مبادرتك', true, note, undefined, dueLine, by), [], { category: 'journey', topic: 'capstone-notes' }), 'capstone mail');
+    // البريد نفسه يكتب في صندوق المشارك عنصر «ينتظرك» بمهلة إعادة التقديم، يُغلقه تقديمه (participant-waiting.js، submit)
+    const until = docResubmitUntil({ request: request && requestId ? request : null, resubmission: (c.doc_options as any)?.review?.resubmission,
+      projectUntil: (await projectFinalOf(p, 'returned')).resubmit_until, fallback: actionDeadline() });
+    mailLater(sendMail(p.email, `ملاحظات ${doerAr(by)} على وثيقة مبادرتك`, reviewMail(p.full_name, 'وثيقة مبادرتك', true, note, undefined, dueLine, by), [], { category: 'journey', topic: 'capstone-notes', noteRef: docReturnRef(p.id), actionUntil: until }), 'capstone mail');
     const out: any = opts.lean ? await leanOut(p.id) : await adminGet({ participant_id: p.id });
     return requestWarning ? { ...out, warning: requestWarning } : out;
   }

@@ -133,16 +133,16 @@ export function listenDocScroll(getDoc, win = globalThis.window, before = null, 
 // ── فتح الوثيقة على موضع (روابط لوحة الفصول وفحوص الاتساق في صفحة الإدارة): حدث واحد يسمعه GapInspect فيفتح «الوثيقة» ثم يقفز ──
 export const DOC_OPEN = 'mi-doc-open';
 
-/** يطلب فتح الوثيقة على موضع { section, field? } */
+/** يطلب فتح الوثيقة على موضع { section, field?, key? } */
 export function openDocAt(target, win = globalThis.window) {
   if (!target?.section || !win?.dispatchEvent || typeof CustomEvent === 'undefined') return;
-  win.dispatchEvent(new CustomEvent(DOC_OPEN, { detail: { section: String(target.section), field: target.field ? String(target.field) : null } }));
+  win.dispatchEvent(new CustomEvent(DOC_OPEN, { detail: { section: String(target.section), field: target.field ? String(target.field) : null, ...(target.key ? { key: String(target.key) } : {}) } }));
 }
 
 /** يستمع لطلبات الفتح: يعيد دالة الإزالة */
 export function listenDocOpen(fn, win = globalThis.window) {
   if (!win?.addEventListener) return () => {};
-  const on = (e) => { const d = e?.detail; if (short(d?.section) && (d.field == null || short(d.field))) fn(d); };
+  const on = (e) => { const d = e?.detail; if (short(d?.section) && (d.field == null || short(d.field)) && (d.key == null || short(d.key))) fn(d); };
   win.addEventListener(DOC_OPEN, on);
   return () => win.removeEventListener(DOC_OPEN, on);
 }
@@ -150,11 +150,12 @@ export function listenDocOpen(fn, win = globalThis.window) {
 /**
  * مواضع روابط صف الفصل في لوحة الفصول: العنوان إلى بداية الفصل، والشارة إلى أول حقل ناقص وإلا الفصل، وكل حقل ناقص إلى نفسه،
  * والفحص إلى الفصل. الفصل المخفي (مسودة لم تُكشف) بلا روابط: null
- * @param {any} x الفصل @param {{ missing?: string[], checks?: string[] }} b صف chapterBoardRow
+ * @param {any} x الفصل @param {{ missing?: string[], missingKeys?: (string|null)[], checks?: string[] }} b صف chapterBoardRow
  */
 export function boardJumps(x, b) {
   if (!x?.key || x.draft_hidden) return null;
   const chapter = { section: String(x.key) };
-  const missing = (b?.missing || []).filter(Boolean).map((f) => ({ label: String(f), target: { section: chapter.section, field: String(f) } }));
+  const keys = b?.missingKeys || [];
+  const missing = (b?.missing || []).filter(Boolean).map((f, i) => ({ label: String(f), target: { section: chapter.section, field: String(f), ...(keys[i] ? { key: String(keys[i]) } : {}) } }));
   return { title: chapter, chip: missing[0]?.target || chapter, missing, check: b?.checks?.length ? chapter : null };
 }

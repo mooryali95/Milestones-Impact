@@ -330,7 +330,7 @@ export async function notify(n: NotifyInput) {
 
 // مهلة عدّ الإشعار المطابق إعادةً لا رسالة جديدة (notifyParticipant)
 export const NOTE_REPEAT_MS = 10 * 60e3;
-async function notifyParticipant({ to = '', subject, html, category, ref = null, mail = true }: NotifyInput) {
+async function notifyParticipant({ to = '', subject, html, category, ref = null, mail = true, actionUntil = null }: NotifyInput) {
   const plan = mailPlan(category, []);
   if (!plan.notify || !category) return passThrough(html);
   // المشارك بعنوانه كما كان
@@ -347,8 +347,14 @@ async function notifyParticipant({ to = '', subject, html, category, ref = null,
     .gte('created_at', new Date(Date.now() - NOTE_REPEAT_MS).toISOString()).limit(5) : null;
   const repeat = !recent?.error && ((recent?.data || []) as any[]).some((x) => (x.excerpt ?? null) === (brief ?? null));
   if (!repeat) {
-    const note = await db.from('participant_notifications').insert({ participant_id: p.id, category, title, excerpt: brief, ref, emailed: decided.send });
-    if (note.error) console.error('participant_notifications insert:', note.error);
+    // عنصر «ينتظرك» للمشارك (participant-waiting.js): المهلة على الصف نفسه، ويُغلقه resolveNotes بالمرجع حين ينجز العمل.
+    // قبل عمود action_until يُكتب الإشعار بلاه كما كان
+    const extras: Record<string, unknown>[] = actionUntil && ref ? [{ action_until: actionUntil }, {}] : [{}];
+    for (const extra of extras) {
+      const note = await db.from('participant_notifications').insert({ participant_id: p.id, category, title, excerpt: brief, ref, emailed: decided.send, ...extra });
+      if (!note.error) break;
+      console.error('participant_notifications insert:', note.error);
+    }
   }
   if (!decided.send) return { send: false, html, headers: undefined };
   const token = await unsubToken(CONFIG.pepper, p.id, category);
@@ -449,6 +455,12 @@ export async function resolveNotes(ref: string, owner: MailRecipient | null = nu
     const { error } = await q;
     if (error) console.error('participant_notifications resolve:', ref, error.message);
   } catch (e) { console.error('participant_notifications resolve:', ref, e); }
+}
+
+// «ينتظرك» للمشارك (participant-waiting.js) يُغلق كله حين لا يعود عمله ممكنًا: الانسحاب والإيقاف والنقل إلى دفعة أخرى وإغلاق الوثيقة
+export async function closeParticipantWaiting(pid: string) {
+  const { waitingRefs } = await import('./participant-waiting.js');
+  for (const ref of waitingRefs(pid)) await resolveNotes(ref);
 }
 
 // الإلغاء بنقرة (RFC 8058): POST من برنامج البريد يكتم الفئة الموقَّعة في الرمز ويرد 200 بلا تحويل. GET (فتح الرابط في
