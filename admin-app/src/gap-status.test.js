@@ -1,6 +1,6 @@
 // لوحة الفجوات (المرحلتان 1 و2): حالة كل معيار من criterionStatus بقواعد الأدوار والحجب، وصف لوحة حالة الفصول من detail-view.js
 import { describe, expect, it } from 'vitest';
-import { CHECK_DIMENSION, BLOCKING_MODEL, capstoneChecks, chapterGaps, criterionStatus, criterionTally, RUBRIC, withChapterGaps } from '../../supabase/functions/leaders-api/capstone.js';
+import { CHECK_DIMENSION, BLOCKING_MODEL, capstoneChecks, chapterGaps, criterionStatus, criterionTally, RUBRIC, sectionState, withChapterGaps } from '../../supabase/functions/leaders-api/capstone.js';
 import { chapterBoardRow, chapterCheck } from '../../supabase/functions/leaders-api/detail-view.js';
 import { CHAPTER_BOARD_AR, CRITERION_STATUS_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { STATE_AR } from '../../supabase/content/initiative-guide/v1/spine.js';
@@ -43,7 +43,15 @@ describe('criterionStatus: الترتيب والصدق', () => {
     const r = by(criterionStatus(crit, { sections: secs({ benefits: { gap: { complete: false, missing: ['المؤشر'] } } }) }, 'admin'));
     expect(r.value.status).toBe('gap');
     expect(r.value.gaps).toEqual(['المنافع: المؤشر']);
-    expect(r.value.evidence).toEqual([{ section: 'benefits-register', field: 'المؤشر' }]);
+    expect(r.value.evidence).toEqual([{ section: 'benefits-register', field: 'المؤشر', key: null }]);
+  });
+  it('حقلان يبدأ اسماهما بالبادئة نفسها: الدليل يحمل مفتاح كل منهما بترتيبه', () => {
+    const gap = { complete: false, missing: ['المؤشر: الأساس', 'المؤشر: المستهدف'], missing_keys: ['kpi_base', 'kpi_target'] };
+    const r = by(criterionStatus(crit, { sections: secs({ benefits: { gap } }) }, 'admin'));
+    expect(r.value.evidence).toEqual([
+      { section: 'benefits-register', field: 'المؤشر: الأساس', key: 'kpi_base' },
+      { section: 'benefits-register', field: 'المؤشر: المستهدف', key: 'kpi_target' },
+    ]);
   });
   it('الفصل الاختياري لا يُحسب نقصه، واكتمال غير معروف لا يُعد استيفاءً', () => {
     expect(by(criterionStatus(crit, { sections: secs({ benefits: { optional: true, gap: { complete: false, missing: ['x'] } } }) })).value.status).toBe('formal');
@@ -144,9 +152,17 @@ describe('CHECK_DIMENSION مصدرًا واحدًا', () => {
 describe('ما ينقص كل فصل (م3): chapterGaps وwithChapterGaps', () => {
   const d = { sections: [{ model: { key: 'a' }, state: { complete: false, missing: ['س', 'ص'] } }, { model: { key: 'b' }, state: { complete: true, missing: [] } }] };
   it('من البناء وحده، وفصل الوثيقة يحمل gap', () => {
-    expect(chapterGaps(d.sections)).toEqual({ a: { complete: false, missing: ['س', 'ص'] }, b: { complete: true, missing: [] } });
+    expect(chapterGaps(d.sections)).toEqual({ a: { complete: false, missing: ['س', 'ص'], missing_keys: [] }, b: { complete: true, missing: [], missing_keys: [] } });
     const doc = withChapterGaps({ sections: [{ key: 'a' }, { key: 'b' }, { key: 'z' }] }, d);
-    expect(doc.sections.map((s) => s.gap ?? null)).toEqual([{ complete: false, missing: ['س', 'ص'] }, { complete: true, missing: [] }, null]);
+    expect(doc.sections.map((s) => s.gap ?? null)).toEqual([{ complete: false, missing: ['س', 'ص'], missing_keys: [] }, { complete: true, missing: [], missing_keys: [] }, null]);
+  });
+  it('مفاتيح الحقول الناقصة من الحالة نفسها (sectionState) بترتيب أسمائها، ولو اشترك اسمان في البادئة', () => {
+    const fields = [{ key: 'kpi_base', label: 'المؤشر: الأساس' }, { key: 'kpi_target', label: 'المؤشر: المستهدف' }, { key: 'x', label: 'س' }];
+    const st = sectionState({ key: 'b' }, fields, { answers: { x: 'نص' } });
+    expect([st.missing, st.missing_keys]).toEqual([['المؤشر: الأساس', 'المؤشر: المستهدف'], ['kpi_base', 'kpi_target']]);
+    expect(chapterGaps([{ model: { key: 'b' }, state: st }]).b.missing_keys).toEqual(['kpi_base', 'kpi_target']);
+    const row = chapterBoardRow({ complete: false, missing: 2, missing_fields: st.missing, missing_keys: st.missing_keys }, 'writing', null, STATE_AR);
+    expect(row.missingKeys).toEqual(['kpi_base', 'kpi_target']);
   });
   it('بلا بناء أو بلا فصول: الوثيقة كما هي', () => {
     const doc = { sections: [{ key: 'a' }] };

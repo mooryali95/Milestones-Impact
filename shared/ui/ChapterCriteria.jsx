@@ -23,7 +23,7 @@ export function CriterionGaps({ row, onJump = null, titles = {} }) {
     <ul className="gap-list small" data-testid="criterion-gaps">{row.gaps.map((g, i) => {
       const e = linked.get(g);
       return <li key={i}>{e && onJump
-        ? <button type="button" className="link small gap-jump" data-testid="gap-jump" data-section={e.section} data-check={e.check || undefined} onClick={() => onJump({ section: e.section, field: e.field || null })} aria-label={e.check ? GAP_PANEL_AR.jumpCheck(titles[e.section] || e.section) : GAP_PANEL_AR.jump(titles[e.section] || e.section, e.field)}>{g}</button>
+        ? <button type="button" className="link small gap-jump" data-testid="gap-jump" data-section={e.section} data-check={e.check || undefined} data-key={e.key || undefined} onClick={() => onJump({ section: e.section, field: e.field || null, ...(e.key ? { key: e.key } : {}) })} aria-label={e.check ? GAP_PANEL_AR.jumpCheck(titles[e.section] || e.section) : GAP_PANEL_AR.jump(titles[e.section] || e.section, e.field)}>{g}</button>
         : g}</li>;
     })}</ul>
   );

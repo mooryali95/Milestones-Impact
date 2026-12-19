@@ -9,7 +9,7 @@ import { daysReady } from './nadwa-days.ts';
 import { cleanFocus } from './focus.js';
 import { approvalBlock, OVERRIDE_MIN } from './milestones.js';
 import { rubricVerdict } from './continuous.js';
-import { all, allFor, audit, db, Fail, must } from './core.ts';
+import { all, allFor, audit, closeParticipantWaiting, db, Fail, must } from './core.ts';
 import { baselineMinutes } from './assessment-time.ts';
 import { journeyApproved, canAdvise, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, defaultWorkMode, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
 import { capstoneConfig, capstoneSettingsDiff, CHARTER_KEY, programEnd, READY_MIN } from './capstone.js';
@@ -1175,6 +1175,7 @@ export async function cohortEnroll(a: Admin, b: Body) {
   if (atomic) {
     await audit('admin', a.email, 'cohort.enroll', 'cohorts', c.id, null, { participants: ids.length });
     await clearStageExtensions(a, movedIds, c);
+    for (const pid of movedIds) await closeParticipantWaiting(pid);
     return { success: true, enrolled: ids.length };
   }
   const now = new Date().toISOString();
@@ -1189,6 +1190,8 @@ export async function cohortEnroll(a: Admin, b: Body) {
   const placed = await db.from('cohort_placements').insert(ids.map((participant_id) => ({ participant_id, cohort_id: c.id, wanted_cohort_id: c.id, organization_id: (c as any).organization_id || null, source: 'manual', outcome: 'placed', actor: a.email })));
   if (placed.error && !missingTable(placed.error)) must(placed);
   await clearStageExtensions(a, movedIds, c);
+  // المنقول فعلًا: «ينتظرك» الوثيقة والبطاقة كانا لمهلة دفعته السابقة، فيُغلقان
+  for (const pid of movedIds) await closeParticipantWaiting(pid);
   return { success: true, enrolled: ids.length };
 }
 

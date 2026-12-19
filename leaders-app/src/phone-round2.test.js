@@ -11,6 +11,9 @@ describe('«ينتظرك» للمشارك يفتح شاشته بمرجعه', () 
   it('المرجع المعروف إلى قسمه، وغير المعروف إلى «رحلتي»', () => {
     expect(participantAnchor('capstone:card')).toBe('capstone');
     expect(participantAnchor('card-reopen:1')).toBe('capstone');
+    // مراجع عناصر المشارك من الخادم (participant-waiting.js): إعادة الوثيقة والبطاقة المعادة تفتحان صفحة المبادرة
+    expect(participantAnchor('capstone-return:p1')).toBe('capstone');
+    expect(participantAnchor('card-pending:p1')).toBe('capstone');
     expect(participantAnchor('model:x')).toBe('handbook');
     expect(participantAnchor('lab:x')).toBe('lab');
     expect(participantAnchor('agreement:p1')).toBe('profile');

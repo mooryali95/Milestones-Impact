@@ -176,8 +176,11 @@ Deno.test('قبول الوثيقة يحسم بطاقتها المسلَّمة: �
   const P = U(950016), t = world(P, E);
   t.model_submissions[0].review_owner = 'team';
   t.participant_notifications.push({ id: U(950051), ref: G.gateNoteRef(P, M), expert_id: E, resolved_at: null });
+  // «ينتظرك» البطاقة للمشارك (card-pending) يُغلق بحسمها مع الوثيقة
+  t.participant_notifications.push({ id: U(950052), ref: `card-pending:${P}`, participant_id: P, action_until: '2099-01-01T00:00:00Z', resolved_at: null });
   await env('', async (calls) => {
     assertEquals(await X.settleCardWithDocument(P, 'mona@example.sa', 'system', 'advisor', '2026-12-01T10:00:00.000Z'), 1);
+    assertEquals(t.participant_notifications[1].resolved_at != null, true);
     assertEquals(resendCalls(calls).length, 0);
   });
   const s = t.model_submissions[0];
