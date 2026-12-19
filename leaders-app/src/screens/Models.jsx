@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 // ════════════════════════════════════════════════════════════════
 // كل نموذج أداة عمل يملؤها المشارك على مشروعه الحقيقي: مسودة تُحفظ،
 // ثم تسليم يمنح نقاط النموذج مرة واحدة، ثم تقييم المستشار وملاحظاته.
+import { useHistoryLayer } from '../history-layer.js';
 import React, { createContext, Fragment, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { call } from '../api.js';
 import { DEV_PLAN_FIELD } from '../../../supabase/functions/leaders-api/doc-loop.js';
@@ -950,6 +951,9 @@ export function Models({ name, onPoints, openKey = null, onCapstone = null, owne
     if (m?.capstone && onCapstone) onCapstone();
     else if (m) setOpen(m.id);
   }, [d, openKey]);
+
+  // النموذج المفتوح مدخل في سجل المتصفح (history-layer.js): الرجوع يعيد إلى المكتبة ولا يغادر الكتاب
+  useHistoryLayer('model', open, (v) => { if (open && !v) load(); setOpen(v); });
 
   if (open) return <ModelView id={open} name={name} owner={owner} onBack={() => { setOpen(null); load(); }} onPoints={onPoints} />;
   if (!d) return <div className="center-load"><div className="spinner" /></div>;

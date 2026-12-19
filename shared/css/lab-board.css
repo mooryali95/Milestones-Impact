@@ -82,3 +82,7 @@
 .lb-rowbar i { display: block; height: 8px; border-radius: 4px; background: var(--lb-bad); opacity: .7; }
 
 @media (prefers-reduced-motion: reduce) { .lb-ghost { transition: none; } }
+/* الهاتف (تدقيق الجولة 2): الصف المضاء بالتلميح يُمرَّر فوق الصينية الثابتة، وبطاقات الصينية وأزرارها هدف لمس 44px */
+.lb.narrow .lb-row { scroll-margin-top: 72px; scroll-margin-bottom: 45vh; }
+.lb.narrow .lb-card:not(.sm) { min-height: 44px; align-items: center; }
+.lb.narrow .lb-back { min-height: 44px; }

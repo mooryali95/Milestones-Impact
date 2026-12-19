@@ -122,9 +122,9 @@ export function GuideChat({ context = 'program', chapterId = null, onConfirm, in
           ))}
         </ol>
       )}
-      <form className="stack" onSubmit={ask}>
+      <form className="stack gd-ask" onSubmit={ask}>
         <label className="field"><span>سؤالك</span>
-          <textarea ref={box} className="input" rows={3} maxLength={1200} value={text} onChange={(e) => setText(e.target.value)} placeholder="مثلًا: كيف أطبق فكرة هذا الباب على مشروعي؟" /></label>
+          <textarea ref={box} className="input" rows={3} onFocus={(e) => { const f = e.currentTarget.form; setTimeout(() => f?.querySelector('button')?.scrollIntoView?.({ block: 'nearest' }), 250); }} maxLength={1200} value={text} onChange={(e) => setText(e.target.value)} placeholder="مثلًا: كيف أطبق فكرة هذا الباب على مشروعي؟" /></label>
         {err && <div className="alert err" role="alert">{err}</div>}
         <div className="row between">
           <button className="btn gold sm" disabled={busy || !text.trim() || d.left.day === 0 || d.left.month === 0}>{busy ? 'يفكر…' : 'اسأل'}</button>

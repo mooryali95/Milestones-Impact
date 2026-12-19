@@ -24,7 +24,8 @@ export async function askSignOut(here) {
   if (!others.length) { await signOut(here); return true; }
   const { choice, close } = await openSheet((resolve) => <SignOutDialog here={here} others={others} onChoose={resolve} />);
   if (choice) await signOut(here, choice === 'all');
-  // التراجع يعيد التركيز إلى زر «خروج» (close)
+  // التراجع يعيد التركيز إلى زر «خروج» (close)؛ وإن كان داخل قائمة الحساب التي أُغلقت فإلى زرها (.pm-btn)، لا إلى body
   close();
+  if (!choice && (!document.activeElement || document.activeElement === document.body)) document.querySelector('.pm-btn')?.focus?.();
   return !!choice;
 }

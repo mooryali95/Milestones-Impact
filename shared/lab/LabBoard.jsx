@@ -95,6 +95,7 @@ export default function LabBoard({ step, value, onChange = () => {}, result = nu
   const drag = useRef(null);
   const suppress = useRef(false);
   const [cur, setCur] = useState([0, 0]);
+  const boardRef = useRef(null);
   const [openRow, setOpenRow] = useState(() => rows.find((r) => !(sc.solved_rows || []).includes(r.id))?.id || rows[0]?.id);
   const [live, setLive] = useState('');
   const [showSol, setShowSol] = useState(false);
@@ -195,6 +196,14 @@ export default function LabBoard({ step, value, onChange = () => {}, result = nu
     const cl = h.col && cols.find((c) => c.id === h.col)?.label;
     setLive(h.revealed ? `كُشفت خانة «${label[sel]}»: ${cl} × ${rl}.` : cl ? `تلميح: ${cl} × ${rl}.` : rl ? `تلميح: صفها ${rl}.` : `تلميح: ${h.question_ar}`);
     if (h.revealed) setSel(null);
+    // الهاتف (تدقيق الجولة 2): الصف المضاء يُفتح ويُمرَّر إلى الرؤية فوق الصينية الثابتة، وإلا بدا التلميح بلا أثر
+    if (narrow && h.row && !h.revealed) {
+      setOpenRow(h.row);
+      requestAnimationFrame(() => {
+        const el = boardRef.current?.querySelector(`[data-lb-row="${CSS?.escape ? CSS.escape(String(h.row)) : h.row}"]`);
+        el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      });
+    }
   }, [hintKey]);
   const unplace = (id) => {
     const v = { ...(value || {}) };
@@ -257,7 +266,7 @@ export default function LabBoard({ step, value, onChange = () => {}, result = nu
   const selCard = sel && cards.find((k) => k.id === sel);
 
   return (
-    <div className={`lb${narrow ? ' narrow' : ''}${done ? ' done' : ''}`}>
+    <div ref={boardRef} className={`lb${narrow ? ' narrow' : ''}${done ? ' done' : ''}`}>
       {!done && (
         <div className="lb-trayzone">
           <div className="lb-tray-head"><b>البطاقات المتبقية</b><span className="lb-left">{tray.length}</span></div>
@@ -273,7 +282,7 @@ export default function LabBoard({ step, value, onChange = () => {}, result = nu
               <button type="button" className="lb-back" onClick={() => { setSel(null); setLive('أُلغي التحديد.'); }}>إلغاء</button>
             </p>
           )}
-          {selHint?.question_ar && !selHint.revealed && <p className="lb-hintq" role="note"><b>سؤال موجه:</b> {selHint.question_ar}</p>}
+          {selHint?.question_ar && !selHint.revealed && !(narrow && selHint.row) && <p className="lb-hintq" role="note"><b>سؤال موجه:</b> {selHint.question_ar}</p>}
           {children}
         </div>
       )}
@@ -294,7 +303,7 @@ export default function LabBoard({ step, value, onChange = () => {}, result = nu
             const open = !narrow || openRow === r.id;
             const rowPlaced = cards.filter((k) => src[k.id]?.[0] === r.id).length;
             return (
-              <div key={r.id} role="row" className={`lb-row${isSolved ? ' solved' : ''}${open ? ' open' : ''}`}>
+              <div key={r.id} role="row" data-lb-row={r.id} className={`lb-row${isSolved ? ' solved' : ''}${open ? ' open' : ''}`}>
                 <div role="rowheader" className={`lb-rowhead${selHint?.row === r.id ? ' hint' : ''}`}>
                   {narrow ? (
                     <button type="button" className="lb-rowtoggle" aria-expanded={open} onClick={() => setOpenRow(open ? null : r.id)}>

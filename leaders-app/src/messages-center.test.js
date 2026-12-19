@@ -243,7 +243,7 @@ describe('«ينتظرك» في صندوق الخبير (المرحلة 2ج)', (
   it('الواجهة: قسم «ينتظرك» بما لم يُغلق، الأقرب مهلةً أولًا، و«أُنجز» على المغلق', () => {
     const mc = readFileSync(join(__dirname, 'screens/MessageCenter.jsx'), 'utf8');
     expect(mc).toMatch(/filter\(\(i\) => i\.action_until && !i\.resolved_at\)/);
-    expect(mc).toMatch(/m\.resolved_at \? ` · \$\{T\.resolved\}`/);
+    expect(mc).toMatch(/m\.resolved_at && T\.resolved/);
   });
 });
 

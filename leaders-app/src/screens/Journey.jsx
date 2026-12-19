@@ -5,6 +5,7 @@
 // من الخادم كما ضبطته الإدارة؛ لا نص مثبت للمراحل في الواجهة.
 import FirstChapter from './FirstChapter.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useMeasuredVar } from '../measure-var.js';
 import SusCard from '../SusCard.jsx';
 import Ico from '../Ico.jsx';
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser';
@@ -1136,6 +1137,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
   const act = participant.status === 'completed' ? null : nextAction({ next, reading, approved });
   const runAct = () => { if (!act || act.disabled) return; if (act.kind === 'item') goTo(next.stage.key, next.item.id); else if (act.kind === 'read') onHandbook(); };
   const consultOn = useConsultReady();
+  const nextBarRef = useMeasuredVar('--next-bar-h');
 
   return (
     <div className="page wide">
@@ -1410,7 +1412,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
       </div>
 
       {act && (
-        <div className={`next-bar${act.kind === 'wait' ? ' is-status' : ''}`} data-testid="next-bar" role="region" aria-label="خطوتك التالية">
+        <div ref={nextBarRef} className={`next-bar${act.kind === 'wait' ? ' is-status' : ''}`} data-testid="next-bar" role="region" aria-label="خطوتك التالية">
           {/* الانتظار حالة لا فعل: سطر حالة بسببه لا زر معطل يُضغط فلا يفعل شيئًا (تدقيق الهاتف 2026-12-18) */}
           {act.kind === 'wait'
             ? <p className="nb-status" data-testid="next-status" role="status"><b>{act.label}</b><span className="sr-only"> {act.reason}</span></p>

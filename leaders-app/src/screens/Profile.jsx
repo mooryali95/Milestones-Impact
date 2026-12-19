@@ -8,7 +8,7 @@ import SponsorNote from '../SponsorNote.jsx';
 import { LeaderPageEditor } from './LeaderPage.jsx';
 import { call, uploadFile } from '../api.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
-import { countAr, VIEWER_PERM_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, PASSKEY_ADDED_AR, VIEWER_PERM_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { certNameOk, latinDigits } from '../../../supabase/functions/leaders-api/logic.js';
 import { countryOptions, employerOf } from '../../../supabase/functions/leaders-api/countries.js';
 
@@ -166,6 +166,7 @@ export default function Profile({ me, onSaved, onboarding, onCancel }) {
   });
   const [hasCv, setHasCv] = useState(p.has_cv);
   const [pk, setPk] = useState(me.passkeys || 0);
+  const [pkAdded, setPkAdded] = useState(false);
   const [cvName, setCvName] = useState('');
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -322,7 +323,9 @@ export default function Profile({ me, onSaved, onboarding, onCancel }) {
         <section className="card stack" data-tour="security">
           <h2 className="as-h3">الدخول بالبصمة</h2>
           {pk > 0 && <p className="muted small">مفتاح المرور مفعّل على {countAr(pk, 'جهاز واحد', 'جهازين', 'أجهزة', 'جهازًا')}.</p>}
-          <PasskeyBanner settings more={pk > 0} onDone={() => setPk((n) => n + 1)} />
+          {/* بعد الإضافة: تأكيد بدل الدعوة نفسها، فلا يُسجَّل الجهاز مرتين (تدقيق الهاتف، الجولة 2) */}
+          {pkAdded ? <p className="alert ok" role="status" data-testid="passkey-added">{PASSKEY_ADDED_AR}</p>
+            : <PasskeyBanner settings more={pk > 0} onDone={(r) => { if (r === 'set') { setPk((n) => n + 1); setPkAdded(true); } }} />}
         </section>
       )}
       {!onboarding && me.participant.status !== 'completed' && <PreManager inSettings />}

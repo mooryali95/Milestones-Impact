@@ -94,6 +94,9 @@ const when = (iso) => new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-la
  * actions.done (الخبير، لجنة التحكيم المرحلة الثالثة): مركز الإشعارات بثلاثة أوجه (ينتظرك/الكل/المنجز)، وفعل مباشر لكل عنصر،
  * و«تم» يغلقه (resolved_at). بلاه (المشارك) يبقى المركز كما كان
  */
+// سطر البيانات: الأجزاء الحاضرة وحدها بفاصل واحد، فلا فاصل فارغ لفئة غير معروفة
+export const metaLine = (parts) => parts.filter(Boolean).join(' · ');
+
 export default function MessageCenter({ call, actions, inbox = true, text, onBack, backLabel = 'رجوع', onUnread, focus: initialFocus, actionAnchor, onAction }) {
   const T = { ...MESSAGES_TEXT, ...(text || {}) };
   const [d, setD] = useState(null);
@@ -165,7 +168,7 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
   const viewItems = groupMessages(view === 'action' ? waiting : view === 'done' ? doneItems : d?.items || []);
   const allItems = groupMessages(d?.items || []);
 
-  if (err && !d) return <div className="page narrow stack"><h1>{T.title}</h1><ErrorBox message={err} onRetry={load} /></div>;
+  if (err && !d) return <div className="page narrow stack"><h1>{T.title}</h1><ErrorBox message={err} onRetry={load} />{onBack && <button type="button" className="link small" onClick={onBack}>{backLabel}</button>}</div>;
   if (!d) return (
     <div className="page narrow stack" aria-busy="true" aria-label="جارٍ التحميل">
       <Skel h={28} w="40%" />{[0, 1, 2].map((i) => <div key={i} className="card"><Skel h={16} w="60%" /><Skel h={12} style={{ marginTop: 8 }} /></div>)}
@@ -216,7 +219,7 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
                   <li key={m.id} className={`msgs-item${m.read_at ? '' : ' unread'}`} data-testid="notify-item">
                     <div className="row between wrap">
                       <span className="grow">{!m.read_at && <span className="sr-only">{T.unread}: </span>}<b>{m.title}</b><Count n={m.count} T={T} />
-                        <span className="small muted"> · {MAIL_CATEGORIES[m.category]?.label || ''} · {when(m.created_at)}{m.resolved_at ? ` · ${T.resolved}` : ''}</span></span>
+                        <span className="small muted"> · {metaLine([MAIL_CATEGORIES[m.category]?.label, when(m.created_at), m.resolved_at && T.resolved])}</span></span>
                       {pending && <span className={`small${Date.parse(m.action_until) < Date.now() ? ' bad' : ' muted'}`}>{due(m.action_until)}</span>}
                     </div>
                     <MessageBody m={m} T={T} onOpen={() => { if (!m.read_at) read(m.ids); }} />
@@ -266,7 +269,7 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
                 <div className="msgs-head">
                   {!m.read_at && <span className="sr-only">{T.unread}: </span>}
                   <b>{m.title}</b><Count n={m.count} T={T} />
-                  <span className="small muted"> · {MAIL_CATEGORIES[m.category]?.label || ''} · {when(m.created_at)}{!m.emailed ? ` · ${T.muted}` : ''}{m.resolved_at ? ` · ${T.resolved}` : ''}</span>
+                  <span className="small muted"> · {metaLine([MAIL_CATEGORIES[m.category]?.label, when(m.created_at), !m.emailed && T.muted, m.resolved_at && T.resolved])}</span>
                 </div>
                 <MessageBody m={m} T={T} onOpen={() => { if (!m.read_at) read(m.ids); }} />
                 {!m.read_at && <button type="button" className="link small" onClick={() => read(m.ids)}>{T.markRead}</button>}

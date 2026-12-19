@@ -7,12 +7,14 @@
 // shared/lab/LabBoard.jsx). يظهر لمن فتحته له الإدارة أو لجهته، وتحت كل
 // باب في الكتاب بطاقات "طبّق ما قرأت" للأدوات المرتبطة به.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useHistoryLayer } from '../history-layer.js';
+import { openConsult, useConsultReady } from '../consult.js';
 import { call } from '../api.js';
 import { useUnsavedFlag } from '../../../shared/ui/unsaved-registry.js';
 import { DIMENSIONS, dimOf, levelOf } from '../labels.js';
 import { computeSchedule, KINDS, labLevel, LINK_LABEL, LINK_TYPES, MASTERY } from '../../../supabase/functions/leaders-api/lab.js';
 import LabBoard, { BOARD_LEVEL_AR, BoardInsight, boardReady, scaffoldText } from '../../../shared/lab/LabBoard.jsx';
-import { RUBRIC_LEVEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { LAB_CHECK_LATER_AR, LAB_CONSULT_AR, RUBRIC_LEVEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 const pctOf = (s) => Math.round((Number(s) || 0) * 100);
 const tone = (p) => ['bad', 'warn', 'gold', 'ok'][labLevel(p) - 1];
@@ -368,6 +370,7 @@ function BoardPlay({ step, value, onChange, result, attempt, at, init }) {
   const [hints, setHints] = useState(() => init?.hints || {});
   const [marks, setMarks] = useState({});
   const [save, setSave] = useState(init?.draft != null ? 'saved' : '');
+  const consultOn = useConsultReady();
   const [checksUsed, setChecksUsed] = useState(() => Number(init?.checks_used) || 0);
   const [checkMsg, setCheckMsg] = useState('');
   const [msg, setMsg] = useState('');
@@ -407,7 +410,8 @@ function BoardPlay({ step, value, onChange, result, attempt, at, init }) {
     // التأسيسي: كل بطاقة تُفحص عند وضعها، صواب أو خطأ فقط
     if (sc.feedback === 'instant' && meta.to && attempt) {
       const r = await call('lab.check', { attempt, step: at, answer: v, card: meta.card });
-      if (r.success && latest.current?.[meta.card]?.[0] === meta.to[0] && latest.current?.[meta.card]?.[1] === meta.to[1]) setMarks((m) => ({ ...m, [r.card]: r.ok ? 'ok' : 'bad' }));
+      if (!r.success) { setMsg(r.message || LAB_CHECK_LATER_AR); return; }
+      if (latest.current?.[meta.card]?.[0] === meta.to[0] && latest.current?.[meta.card]?.[1] === meta.to[1]) setMarks((m) => ({ ...m, [r.card]: r.ok ? 'ok' : 'bad' }));
     }
   };
   const hint = async (id) => {
@@ -440,6 +444,8 @@ function BoardPlay({ step, value, onChange, result, attempt, at, init }) {
         {checkMsg && <span className="lb-checkmsg" role="status">{checkMsg}</span>}
         {msg && <span className="lb-save err" role="alert">{msg}</span>}
         <span className={`lb-save${save === 'error' || save === 'off' ? ' err' : ''}`} role="status" aria-live="polite">{SAVE_AR[save] || ''}</span>
+        {/* الهاتف: الزر العائم يُخفى واللوحة مفتوحة (يغطي الصينية)، فالاستشارة من هنا. مخفي في الحاسوب (styles.css) */}
+        {consultOn && <button type="button" className="lb-back lb-consult" onClick={() => openConsult()}>{LAB_CONSULT_AR}</button>}
       </div>
     </LabBoard>
   );
@@ -608,6 +614,8 @@ export function ChapterLab({ items, onOpen }) {
 }
 
 export function Lab({ items, open, onOpen, onPoints, reload }) {
+  // الأداة المفتوحة مدخل في سجل المتصفح (history-layer.js): الرجوع يعيد إلى قائمة الأدوات ولا يغادر القسم
+  useHistoryLayer('lab', open, (v) => { if (open && !v) reload?.(); onOpen(v); });
   if (open) return <Runner id={open} onExit={() => { onOpen(null); reload(); }} onPoints={onPoints} />;
   if (!items) return <div className="center-load"><div className="spinner" /></div>;
   const mastered = items.filter((it) => it.progress.best >= MASTERY).length;

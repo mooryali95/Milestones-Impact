@@ -39,7 +39,7 @@ function SelfForm({ items, initial, cycle, onSaved }) {
   };
   return (
     <section className="card stack" aria-labelledby="f360-self">
-      <h2 className="as-h3" id="f360-self">١. تقديرك لنفسك</h2>
+      <h2 className="as-h3" id="f360-self">1. تقديرك لنفسك</h2>
       <p className="small muted">العبارات نفسها التي يقدّرها مقيّموك، كما تمارسها في الأشهر الثلاثة الأخيرة. التقرير يضع تقديرك بجوار تقديرهم.</p>
       {items.map((q, i) => (
         <div key={q.id} className="stack" style={{ gap: 6 }} id={`f360-row-${i}`}>
@@ -86,7 +86,7 @@ function Nominees({ data, cycle, onChange }) {
   };
   return (
     <section className="card stack" aria-labelledby="f360-nom">
-      <h2 className="as-h3" id="f360-nom">٢. من يقيّمك</h2>
+      <h2 className="as-h3" id="f360-nom">2. من يقيّمك</h2>
       <p className="small muted">رشّح من رأى عملك في الأشهر الثلاثة الأخيرة، ومنهم من يختلف معك. يعتمد مستشارك القائمة قبل أن تصلهم الدعوة. لا يصدر التقرير بأقل من {s.min_others} من غير مديرك، ولا تظهر مجموعة وحدها بأقل من {s.min_group}.</p>
       {cycle.return_note && <div className="alert" role="status">أعاد مستشارك القائمة بملاحظة: {cycle.return_note}</div>}
       {Object.entries(data.groups).map(([g, title]) => {
