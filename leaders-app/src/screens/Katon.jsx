@@ -9,6 +9,7 @@ import { isFeatureOff } from '../features.js';
 import KatonAnswer from '../KatonAnswer.jsx';
 import { KATON_CONFIDENCE, KATON_FAMILY_AR, KATON_KEY_AR, KATON_QUESTION_AR as Q_AR, KATON_STANCES } from '../../../supabase/functions/leaders-api/katon.js';
 import PeerRequests from './PeerRequests.jsx';
+import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 const sign = (n) => (n > 0 ? `+${n}` : `${n}`);
 
@@ -79,19 +80,19 @@ export default function Katon({ onBack }) {
           {sm.judged > 0 && (
             <section className="card kt-sum">
               <div><b className="kt-big">{sign(sm.total)}</b><small className="muted">نقاطك في المواضيع المكشوفة</small></div>
-              <div><b className="kt-big">{sm.accuracy != null ? `${sm.accuracy}٪` : '—'}</b><small className="muted">الدقة ({sm.judged - sm.wrong} من {sm.judged} حكمًا)</small></div>
-              <div><b className="kt-big">{sm.calibration != null ? `${sm.calibration}٪` : '—'}</b><small className="muted">المعايرة (1 − Brier)</small></div>
+              <div><b className="kt-big">{sm.accuracy != null ? `${sm.accuracy}%` : '—'}</b><small className="muted">الدقة: أصبت في {sm.judged - sm.wrong} من {countAr(sm.judged, 'حكم واحد', 'حكمين', 'أحكام', 'حكمًا')}</small></div>
+              <div><b className="kt-big">{sm.calibration != null ? `${sm.calibration}%` : '—'}</b><small className="muted">المعايرة: تطابق ثقتك مع صوابك</small></div>
               <div><b className="kt-big">{sm.overconfidence != null ? sign(sm.overconfidence) : '—'}</b><small className="muted">{sm.overconfidence > 5 ? 'ثقتك أعلى من دقتك' : sm.overconfidence < -5 ? 'ثقتك أقل من دقتك' : 'ثقتك تطابق دقتك'}</small></div>
-              <div><b className="kt-big">{sm.abstention != null ? `${sm.abstention}٪` : '—'}</b><small className="muted">امتناع عن الحكم</small></div>
-              {Object.entries(sm.stances.families).map(([k, v]) => <div key={k}><b>{v}٪</b><small className="muted">{KATON_FAMILY_AR[k]}</small></div>)}
+              <div><b className="kt-big">{sm.abstention != null ? `${sm.abstention}%` : '—'}</b><small className="muted">امتناع عن الحكم</small></div>
+              {Object.entries(sm.stances.families).map(([k, v]) => <div key={k}><b>{v}%</b><small className="muted">{KATON_FAMILY_AR[k]}</small></div>)}
             </section>
           )}
           {sm.judged > 0 && (
             <section className="card stack">
               <h3>منحنى معايرتك</h3>
               <ul className="ca-list">{[1, 2, 3].map((c) => (
-                <li key={c}><span>{KATON_CONFIDENCE[c].ar} <small className="muted">(المتوقع {sm.curve[c].expected}٪)</small></span>
-                  <small className="muted">{sm.curve[c].n ? `أصبت ${sm.curve[c].accuracy}٪ من ${sm.curve[c].n}` : 'لم تستعملها بعد'}</small></li>
+                <li key={c}><span>{KATON_CONFIDENCE[c].ar} <small className="muted">(المتوقع {sm.curve[c].expected}%)</small></span>
+                  <small className="muted">{sm.curve[c].n ? `أصبت ${sm.curve[c].accuracy}% من ${sm.curve[c].n}` : 'لم تستعملها بعد'}</small></li>
               ))}</ul>
             </section>
           )}

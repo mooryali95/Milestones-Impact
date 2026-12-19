@@ -313,7 +313,7 @@ function Participant() {
   const [view, setView] = useState(() => {
     const link = tabFromSearch(location.search);
     if (!link) return 'home';
-    history.replaceState(null, '', location.pathname + link.search + location.hash);
+    history.replaceState({ view: link.view }, '', location.pathname + link.search + location.hash);
     return link.view;
   });
   const viewRef = useRef(view);
@@ -702,7 +702,7 @@ function Participant() {
   else if (consentNeed === 'renew' && !me.participant.is_demo && !consentLater) screen = <Consent consent={me.participant.consent} onAccepted={accept} onLater={() => setConsentLater(true)} />;
   else if (onb?.key === 'welcome') screen = <OnboardingWelcome me={me} step={onb} onStart={() => { welcomeSeen.set(true); setOnbTick((n) => n + 1); go('home'); }} />;
   // مركز الرسائل: مفتوح لكل مشارك داخل حسابه، قبل بوابات الرحلة، فيصل إليه رابط ذيل البريد أيًّا كانت خطوته
-  else if (view === 'messages') screen = <Messages onBack={() => go('home')} onUnread={setUnread} />;
+  else if (view === 'messages') screen = <Messages onBack={() => go('home')} onUnread={setUnread} onGo={(v) => go(v)} />;
   else if (!gateDone(me, 'profile') || view === 'profile') {
     screen = <>{!gateDone(me, 'profile') && rail}<Profile me={me} onSaved={(res) => { accept(res); go('home'); }} onboarding={!gateDone(me, 'profile')} onCancel={() => go('home')} />{gateDone(me, 'profile') && <div className="page narrow" style={{ paddingTop: 0 }}><MyData me={me} /></div>}{gateDone(me, 'profile') && me.profile?.approved && ft.f360 && <Feedback360Entry onOpen={() => go('f360')} />}</>;
   } else if (seatHold(me) && (!paidFor('assessment') || !paidFor('program'))) screen = <SponsorshipPending onProfile={() => go('profile')} onMessages={() => go('messages')} />;   // D20: لا بوابة دفع أثناء قرار الرعاية

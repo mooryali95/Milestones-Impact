@@ -3027,6 +3027,7 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
    2) الحشوات والتمرير من المتغيرين نفسيهما (--tabbar-h و--next-bar-h)، فلا يُحجب ما يأخذ التركيز.
    3) أهداف لمس 44px، وصفوف التبويب والتصفية سطر واحد يمرّر أفقيًا. المسافات من رموز --nav-* (سقف color-tokens.test.js) */
 .next-bar .nb-consult { display: none; }
+.lb-tools .lb-consult { display: none; }
 .next-bar .nb-status { margin: 0; flex: 1; }
 @media (max-width: 759px) {
   html:has(main .next-bar .nb-consult, main .sp-top .sp-consult) .cs-fab { display: none; }
@@ -3055,6 +3056,18 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
   /* شريط أقسام القياس مؤشر تقدم لا تبويبات: بلا صناديق تبدو قابلة للضغط على الهاتف */
   .sections > div, .sections > div.on, .sections > div.done { background: transparent; color: var(--muted); border-radius: 0; box-shadow: inset 0 -4px 0 rgba(var(--rgb-brand-graphite), .08); }
   .sections > div.on { color: var(--fg); }
+  /* الجولة 2 (تدقيق الهاتف 2026-12-19): اللوحة المفتوحة في المختبر تخفي الحبة العائمة (كانت تغطي الصينية) ومدخلها زر في أدوات اللوحة،
+     و«خطوتك التالية» تختفي والكتابة جارية كالحبة، وأهداف لمس 44px لما بقي دونها */
+  html:has(main .lb.narrow) .cs-fab { display: none; }
+  .lb-tools .lb-consult { display: inline-flex; align-items: center; }
+  html:has(main :is(input, textarea, select, [contenteditable="true"]):focus) main.with-tabbar .next-bar { display: none; }
+  .seg-opts button { min-height: 44px; }
+  .likert .opt { min-height: 44px; }
+  .kt-stance { min-height: 44px; }
+  html .eco-panel .eco-all { min-height: 44px; display: flex; align-items: center; justify-content: center; }
+  .cs-body summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  .cs-body::after { content: ''; display: block; height: 44px; }
+  .gd-ask textarea { scroll-margin-bottom: 72px; }
 }
 .pm-btn { position: relative; }
 .pm-unread { position: absolute; inset-block-start: calc(var(--nav-s7) * -1); inset-inline-end: calc(var(--nav-s7) * -1); min-width: 18px; height: 18px; padding: 0 var(--nav-s7); border-radius: var(--r-pill);

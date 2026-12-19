@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { call } from '../api.js';
 import { ErrorBox } from '../ui.jsx';
 import { importView } from '../reload-view.js';
-import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, VISUALS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 // الشاشة الضيقة: جانت مضغوط بعمود أسماء ثابت خارج التمرير، فلا يفقد المشارك اسم الصف وهو يمرر
 const NARROW = '(max-width: 599px)';
@@ -43,7 +43,8 @@ export default function Visuals({ initiative, sections, onBack, onOpenChapter, e
   const model = useMemo(() => (lib && doc?.success ? lib.scheduleModel(doc.doc) : null), [lib, doc]);
   if (libErr) return <div className="viz-page"><button className="link small" onClick={onBack}>→ وثيقة مبادرتك</button><ErrorBox message={VIZ_LOAD_ERR} onRetry={loadLib} /></div>;
   if (!doc || !lib) return <div className="center-load"><div className="spinner" /></div>;
-  if (!doc.success) return <div className="alert err">{doc.message}</div>;
+  // تعذّر الوثيقة: رجوع وإعادة محاولة، لا تنبيه بلا مخرج (تدقيق الهاتف، الجولة 2)
+  if (!doc.success) return <div className="viz-page"><button className="link small" onClick={onBack}>→ وثيقة مبادرتك</button><ErrorBox message={doc.message} onRetry={() => { setDoc(null); call('capstone.doc').then(setDoc); }} /></div>;
 
   const boards = lib.boardsFor(doc.doc);
   const board = boards.find((b) => b.key === tab) || boards[0];
@@ -66,7 +67,7 @@ export default function Visuals({ initiative, sections, onBack, onOpenChapter, e
       <header className="sh-hero">
         <span className="book-eyebrow">لوحة المبادرة</span>
         <h1>{initiative || 'مبادرتك'} مرئية</h1>
-        <p>رسوم تُولَّد من فصولك كما كتبتها، فتتحدث كلما عدّلت فصلًا، وتُطبع في الوثيقة الاحترافية وملفها. مرّر المؤشر على أي عنصر لتفاصيله، وانقره لتفتح فصله.</p>
+        <p>رسوم تُولَّد من فصولك كما كتبتها، فتتحدث كلما عدّلت فصلًا، وتُطبع في الوثيقة الاحترافية وملفها. {narrow ? VISUALS_AR.touchHint : VISUALS_AR.pointerHint}</p>
       </header>
       <div className="viz-stats" role="list">
         <div role="listitem"><b>{st.activities}</b><span>نشاطًا في الجدول</span></div>
@@ -74,9 +75,11 @@ export default function Visuals({ initiative, sections, onBack, onOpenChapter, e
         {st.linked && <div role="listitem" className={st.critical ? 'crit' : ''}><b>{st.cycle ? '·' : st.critical}</b><span>نشاطًا حرجًا</span></div>}
         <div role="listitem" className={st.broken || st.cycle ? 'bad' : 'ok'}><b>{st.cycle ? 'حلقة' : st.broken}</b><span>{st.cycle ? 'في العلاقات' : 'مخالفة للعلاقات'}</span></div>
       </div>
-      <div className="book-tablist sh-tabs viz-tabs" role="tablist" aria-label="اللوحات">
-        {boards.map((b) => <button key={b.key} role="tab" aria-selected={board?.key === b.key} className={board?.key === b.key ? 'on' : ''} onClick={() => setTab(b.key)}>{b.title}</button>)}
-      </div>
+      {boards.length > 1 && (
+        <div className="book-tablist sh-tabs viz-tabs" role="tablist" aria-label="اللوحات">
+          {boards.map((b) => <button key={b.key} role="tab" aria-selected={board?.key === b.key} className={board?.key === b.key ? 'on' : ''} onClick={() => setTab(b.key)}>{b.title}</button>)}
+        </div>
+      )}
       {board && (
         <section className="card viz-card" aria-label={board.title}>
           {parts.map((v, i) => (
@@ -86,7 +89,6 @@ export default function Visuals({ initiative, sections, onBack, onOpenChapter, e
                 <div className={`viz-missing${editable ? '' : ' info'}`} role="status">
                   <b>{v.svg ? 'ليكتمل الرسم:' : 'لا يظهر الرسم بعد:'}</b>
                   <ul>{v.missing.map((m) => <li key={m}>{m}</li>)}</ul>
-                  {editable && fix && <button type="button" className="btn ghost sm" onClick={() => onOpenChapter(fix.id)}>افتح «{fix.title}»</button>}
                   {!editable && <p className="small muted" data-viz-later="1">يمكنك ذلك بعد ملاحظات المستشار.</p>}
                 </div>
               )}
@@ -106,6 +108,8 @@ export default function Visuals({ initiative, sections, onBack, onOpenChapter, e
               )}
             </div>
           ))}
+          {/* زر الفصل مرة واحدة للوحة، لا لكل جزء منها */}
+          {editable && fix && !finalized && parts.some((v) => v.missing.length > 0) && <div className="row"><button type="button" className="btn ghost sm" data-viz-fix="1" onClick={() => onOpenChapter(fix.id)}>افتح «{fix.title}»</button></div>}
           {board.key === 'network' && st.path.length > 0 && (st.linked
             ? <p className="small muted">المسار الحرج: {st.pathNames.map((n) => (n.length > 28 ? `${n.slice(0, 27)}…` : n)).join(' ← ')}. {countAr(st.path.length, 'نشاط واحد', 'نشاطان', 'أنشطة', 'نشاطًا')} أي تأخير في أحدها يؤخر المبادرة كلها.</p>
             : <p className="small muted" data-unlinked="1">لم تُربط الأنشطة بعلاقات بعد، فالمدة هي أطول نشاط: {st.finish} يومًا.</p>)}

@@ -94,7 +94,7 @@ export default function Discovery({ level, charterId, onDone, onSkip }) {
               {q.hint && <small className="muted">{q.hint}</small>}
             </label>
           ))}
-          {err && <div className="alert err">{err}</div>}
+          {err && <div className="alert err" role="alert">{err}</div>}
           <div className="row">
             <button type="button" className="btn ghost sm" onClick={() => setStep(1)}>السابق</button>
             <button type="button" className="btn gold sm" disabled={busy || !title.trim()} onClick={finish}>{busy ? 'لحظة…' : 'أنشئ مسودة البطاقة'}</button>

@@ -431,7 +431,7 @@ function Review({ data, onDone }) {
         );
       })}
 
-      {error && <div className="alert err">{error}</div>}
+      {error && <div className="alert err" role="alert">{error}</div>}
       {result ? (
         <div className={`review-out${result.gained ? ' win' : ''}`}>
           <b>{result.score} من {result.total}</b>
@@ -639,7 +639,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   // أداة من ملحق الأدوات: صفحتها بحماية الكتاب نفسها، و«عد» إلى الكتاب
   if (toolOpen) return <ToolReader me={me} target={{ tool_id: toolOpen, via: 'book', anchor: 'what' }} onReturn={() => setToolOpen(null)} />;
   if (error && !toc) {
-    return <div className="page narrow"><div className="alert err">{error}</div><div className="row" style={{ marginTop: 14 }}><button className="btn sm" onClick={retry}>حاول مرة أخرى</button><button className="btn ghost sm" onClick={onBack}>→ رحلتي</button></div></div>;
+    return <div className="page narrow"><div className="alert err" role="alert">{error}</div><div className="row" style={{ marginTop: 14 }}><button className="btn sm" onClick={retry}>حاول مرة أخرى</button><button className="btn ghost sm" onClick={onBack}>→ رحلتي</button></div></div>;
   }
   if (!toc) return <BookSkeleton />;
 

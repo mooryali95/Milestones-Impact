@@ -10,6 +10,7 @@
 // والتركيز يعود عند الإغلاق إلى الزر الذي فتحه.
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { call, watchCall } from '../api.js';
+import { useHistoryLayer } from '../history-layer.js';
 import { GuideChat, GuideDrawer } from './Guidance.jsx';
 import ChooseExpert, { replyWithin } from './ChooseExpert.jsx';
 import PeerRequests from './PeerRequests.jsx';
@@ -151,6 +152,8 @@ export default function ConsultLauncher({ me, view, onHandbook }) {
     const from = back.current;
     requestAnimationFrame(() => { const el = [from, tab.current, fab.current].find((b) => b && b.isConnected && b.getClientRects().length > 0); el?.focus({ preventScroll: true }); });
   };
+  // الدرج مدخل في سجل المتصفح (history-layer.js): زر الرجوع في أندرويد يغلقه ولا يتنقل بالصفحة التي تحته، والتقدم يعيده
+  useHistoryLayer('consult', owner && open ? 1 : null, (v) => { if (!owner) return; if (v && !open) show(); else if (!v && open) close(); });
   const go = (p) => { setPath(p); setChoosing(false); requestAnimationFrame(() => sheet.current?.querySelector('.cs-body')?.scrollTo?.({ top: 0 })); };
 
   // سحب المقبض إلى أسفل يغلق الورقة على الهاتف، وما دونه يعيدها مكانها

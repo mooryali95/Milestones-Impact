@@ -40,7 +40,7 @@ export default function ChapterThread({ thread, ready, locked = false, title = '
                 <textarea rows={3} maxLength={2000} value={text} placeholder={CHAPTER_THREAD_AR.replyPlaceholder} aria-label={CHAPTER_THREAD_AR.replyPlaceholder} onChange={(e) => setText(e.target.value)} data-testid="participant-reply-text" />
                 {err && <small className="alert bad small" role="alert">{err}</small>}
                 <div className="row">
-                  <button type="button" className="btn small" disabled={busy || !text.trim()} onClick={() => send(t)} data-testid="participant-reply-send">{CHAPTER_THREAD_AR.send}</button>
+                  <button type="button" className="btn small" disabled={busy || !text.trim()} aria-busy={busy || undefined} onClick={() => send(t)} data-testid="participant-reply-send">{busy ? CHAPTER_THREAD_AR.sending : CHAPTER_THREAD_AR.send}</button>
                   <button type="button" className="link small" onClick={() => { setOpen(null); setErr(''); }}>{CHAPTER_THREAD_AR.cancel}</button>
                 </div>
               </div>

@@ -1221,6 +1221,14 @@ export const MESSAGES_TEXT = Object.freeze({
   // بطاقة «ما الجديد في رحلتك» الأسبوعية (journey-digest.js)
   digest: Object.freeze({ title: 'ما الجديد في رحلتك', lead: 'خلاصة الأسبوع داخل المنصة', more: 'التفاصيل في الرسائل أدناه', fresh: 'جديد', times: 'رسائل', others: 'وغيرها' }),
 });
+// المختبر: تعذّر الفحص الفوري للبطاقة لا يمر صامتًا
+export const PASSKEY_ADDED_AR = 'أُضيف مفتاح لهذا الجهاز ✓';
+export const LAB_CONSULT_AR = 'استشارة';
+export const LAB_CHECK_LATER_AR = 'تعذّر فحص البطاقة الآن، ستُفحص عند الإرسال.';
+// لوحة المبادرة المرئية (Visuals.jsx): إرشاد اللمس على الهاتف بدل المؤشر
+export const VISUALS_AR = Object.freeze({ pointerHint: 'مرّر المؤشر على أي عنصر لتفاصيله، وانقره لتفتح فصله.', touchHint: 'المس أي عنصر لتفتح فصله.' });
+// المشارك: عنصر «ينتظرك» يفتح الشاشة التي يُنجز فيها (تدقيق الهاتف، الجولة 2)
+export const PARTICIPANT_MESSAGES_TEXT = Object.freeze({ waitingGo: 'افتحه' });
 // نصوص المركز للخبير والمنسق فوق MESSAGES_TEXT (المكوّن نفسه MessageCenter)
 export const STAFF_MESSAGES_TEXT = Object.freeze({
   expert: Object.freeze({
@@ -1966,6 +1974,7 @@ export const CHAPTER_THREAD_AR = Object.freeze({
   reply: 'رد',
   replyPlaceholder: 'اكتب ردك على الملاحظة',
   send: 'أرسل',
+  sending: 'لحظة…',
   you: 'أنت',
   participant: 'المشارك',
   tooLong: 'الرد أطول من المسموح (2000 حرف)',

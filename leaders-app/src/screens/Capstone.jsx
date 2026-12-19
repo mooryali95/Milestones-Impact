@@ -50,6 +50,7 @@ import Visuals, { VisualsCard } from './Visuals.jsx';
 import { Annotated, TermLevels } from '../Term.jsx';
 import { flagsOf } from '../features.js';
 import { toolForChapter } from '../tool-reader.js';
+import { useHistoryLayer } from '../history-layer.js';
 
 
 // من قرر بالدور وحده (doerAr): «فريق البرنامج» حين قررت الإدارة. والانتظار محايد لا يسمي من ينتظر (قرار المالك 2026-11-30)
@@ -297,6 +298,16 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   // العودة من الكتاب تفتح الفصل الذي خرج منه المشارك
   useEffect(() => { if (reopen && d?.success) { setOpen(reopen); onReopened(); } }, [reopen, d]);
   // «استشارة» (ConsultLauncher): الفصل المفتوح سياق شريحة «عن:»، يراه المشارك في نص طلبه ويعدّله، ولا يُرسل منه شيء
+  // الرجوع داخل الوثيقة (تدقيق الهاتف، الجولة 2): المرئيات والمشاركة والفصل المفتوح طبقة واحدة في سجل المتصفح، فزر الرجوع
+  // يعيد إلى الوثيقة ولا يغادر «مبادرتي». الانتقال بين الفصول يستبدل المدخل ولا يكرره
+  const layer = vizOpen ? 'viz' : shareOpen ? 'share' : open || null;
+  useHistoryLayer('cp', layer, (v) => {
+    setVizOpen(v === 'viz'); setShareOpen(v === 'share');
+    const ch = v && v !== 'viz' && v !== 'share' ? v : null;
+    if (open && !ch) load();
+    setOpen(ch);
+    window.scrollTo({ top: 0 });
+  });
   const spotSec = open && open !== 'summary' && d?.success ? d.sections.find((x) => x.id === open) : null;
   useConsultSpot(spotSec?.title ? { view: 'capstone', kind: 'section', id: spotSec.id, title: spotSec.title, dimension: spotSec.dimension, n: d.sections.indexOf(spotSec) + 1 } : null);
   // الملخص خارج طلب تعديل بفصول محددة (summary_outside من الخادم): يُعرض ولا يُحفظ، كالفصل خارج النطاق
@@ -1038,7 +1049,7 @@ function PassCard({ pass, score = null, busy, onResubmit, appealText, setAppealT
       {!appeal && ar?.allowed && (askAppeal ? (
         <div className="stack" style={{ gap: 6 }}>
           <textarea className="input" rows={3} maxLength={1500} aria-label="سبب التظلم" aria-describedby="cp-appeal-count" placeholder="سبب التظلم: أي معيار ترى أن تقييمه لم ينصفك، ولماذا" value={appealText} onChange={(e) => setAppealText(e.target.value)} data-testid="appeal-text" />
-          <p className="small muted" id="cp-appeal-count" aria-live="polite">٢٠ حرفًا على الأقل (كتبت {appealText.trim().length})</p>
+          <p className="small muted" id="cp-appeal-count" aria-live="polite">20 حرفًا على الأقل (كتبت {appealText.trim().length})</p>
           <div className="row"><button className="btn sm" disabled={!!busy || appealText.trim().length < 20} onClick={onAppeal} data-testid="appeal-send">{busy === 'appeal' ? 'لحظة…' : 'أرسل التظلم'}</button><button type="button" className="link small" onClick={() => setAskAppeal(false)}>إلغاء</button></div>
         </div>
       ) : <p className="small">يحق لك الاعتراض حتى نهاية {dateAr(ar.until)}. <button type="button" className="link" onClick={() => setAskAppeal(true)} data-testid="appeal">تظلّم على الدرجة</button></p>)}
