@@ -25,6 +25,7 @@ import { slackHello } from '../_shared/slack.ts';
 import { CONSENT_GATED, consentState, CONTACT_EMAIL } from './labels.js';
 import { approvalOf, inProgram, journeyApproved } from './logic.js';
 import * as P from './participant.ts';
+import * as AT from './action-timing.ts';
 import * as TL from './tools.ts';
 import * as MS from './messages.ts';
 import * as TH from './track-history.ts';
@@ -200,6 +201,9 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
   // يسبق تذكير هذه الساعة إشعارًا ينتظر منذ أمس (وعليه يُبنى الموعد المتوقع في مركز البريد، queueEta). سر المجدول يُتحقق منه قبل كل شيء
   'cron.expert-offers': async (b) => {
     if (!secretEquals(b.secret, CONFIG.cronSecret)) throw new Fail('غير مصرّح', 403, 'forbidden');
+    // قفل وسجل (المرحلة 0، action-timing.ts guarded): تشغيل سابق ما زال جاريًا يُتخطى هذا فلا يتداخلان، وكل تشغيل يُسجَّل بما فشل
+    // من خطواته. خطوة فشلت في تشغيلين متتاليين يُنبَّه لها مرة. وتعذّر السجل نفسه لا يوقف المهمة
+    return await AT.guarded('hourly', 'cron.expert-offers', async () => {
     // بريد ميزة مخفية (360) يُمسك في الطابور حتى تُظهَر (FT.heldMail). تعذّر حسابه يؤجل التفريغ ساعة ولا يرسل ما يجب إمساكه
     const hold = await FT.heldMail().catch((e) => { console.error('held mail', e); return null; });
     // وبريد ورشة خُزّن بملاحظة القاعة ثم أُخفيت: يخرج بملاحظة عامة (FT.mailRewrite)
@@ -260,6 +264,7 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
       // آخر الخطوات (تدقيق 2026-12-05): استدعاء النموذج أطول ما في المهمة، فلا يؤخر ما قبله ولا يُسقطه إن طال أو قُطعت المهمة
       capstone_ai: await (await import('./capstone-ai.ts')).aiSweep().catch((e) => ({ error: String(e?.message || e) })),
     };
+    });
   },
   'xp.auth-start': E.portalStart,
   'xp.auth-verify': E.portalVerify,
@@ -1185,7 +1190,16 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
 
 // كل رد يعلن (x-idem) إن كان مفتاح منع التكرار محفوظًا، فيعرف العميل أن إعادة الكتابة مأمونة (idempotency.ts، ش9)
 // وكل رد يعلن قبول ترويسة x-client-build (المرحلة 4): العميل لا يرسلها قبل أن يقرأ هذا، فلا يسقط طلب لخادم أقدم لا يأذن بها
-Deno.serve(async (req) => advertiseBuild(IK.advertise(await handle(req))));
+// وكل رد يُقاس زمنه باسم فعله (المرحلة 0، action-timing.ts): ترويسة Server-Timing وعينة مجمّعة بالساعة، أرقام بلا بيانات
+const TIMED = new WeakMap<Request, string>();
+Deno.serve(async (req) => {
+  const t0 = performance.now();
+  const res = advertiseBuild(IK.advertise(await handle(req)));
+  const ms = performance.now() - t0;
+  try { if (!res.headers.has('server-timing')) res.headers.set('server-timing', `total;dur=${ms.toFixed(1)}`); } catch { /* ترويسات غير قابلة للتعديل */ }
+  AT.observe(TIMED.get(req), res.status, ms);
+  return res;
+});
 // Server-Timing (W3C): auth = من بدء الفعل إلى نهاية التحقق والبوابات، run = الفعل نفسه. أرقام بلا بيانات
 export const SLOW_XP_MS = 1500;
 export function withTiming(res: Response, action: string, tAuth: number, tRun: number, now = performance.now()) {
@@ -1212,6 +1226,8 @@ async function handle(req: Request): Promise<Response> {
   try {
     const b: Body = await req.json().catch(() => ({}));
     action = String(b.action || '');
+    // الفعل المعروف وحده يُقاس باسمه، فلا يملأ اسم مصطنع جدول الأزمنة
+    if (open[action] || participant[action] || coordinator[action] || expert[action] || admin[action]) TIMED.set(req, action);
     // عميل أقدم من الحد الأدنى (المرحلة 5 البند 7، _shared/client-compat.js): رد واحد يفهمه العميل فيدعو إلى التحديث،
     // بدل خطأ في منتصف الشاشة. العميل بلا مستوى (أقدم من هذه المرحلة) يُخدم كما كان، والرصد من جهة العميل معفى
     if (needsUpdate(clientLevelOf(req.url), action)) throw new Fail('صدر تحديث للمنصة، فحدّث الصفحة.', 426, 'update_required');
