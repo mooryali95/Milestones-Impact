@@ -69,7 +69,7 @@ describe('مراقب الحداثة (Worker)', () => {
     const src = read('workers/backup-monitor/index.js');
     expect(src).toMatch(/status: state\.ok \? 200 : 503/);
     expect(src).toMatch(/const ALERT_EVERY_MS = 12 \* 36e5;/);
-    expect(read('workers/backup-monitor/wrangler.toml')).toMatch(/binding = "BACKUPS"[\s\S]*crons = \["17 \* \* \* \*"\]|crons = \["17 \* \* \* \*"\][\s\S]*binding = "BACKUPS"/);
+    expect(read('workers/backup-monitor/wrangler.toml')).toMatch(/crons = \["17 \* \* \* \*", "\*\/5 \* \* \* \*"\][\s\S]*binding = "BACKUPS"/);
     const { default: w } = await import('../../workers/backup-monitor/index.js');
     const env = { BACKUPS: { get: async () => ({ text: async () => JSON.stringify({ at: new Date().toISOString(), files: [] }) }) } };
     const ok = await w.fetch(new Request('https://x/health'), env);
