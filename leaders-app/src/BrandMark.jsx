@@ -2,8 +2,6 @@
 // تُعرض الملفات الرسمية كما هي بألوانها، ويُحذف منها مستطيل الخلفية وحده وتُقص مسافتها الآمنة
 // لتأخذ لون السطح الذي تقع عليه (المسافة الآمنة يحفظها هامش العنصر في الأنماط).
 import React from 'react';
-import horizontalLight from '../../brand/sub-brands/pm-leaders/svg/pm-leaders-horizontal-light.svg?raw';
-import horizontalDark from '../../brand/sub-brands/pm-leaders/svg/pm-leaders-horizontal-dark.svg?raw';
 import symbolDark from '../../brand/sub-brands/pm-leaders/svg/pm-leaders-symbol-dark.svg?raw';
 
 export const PM_LEADERS_NAME = 'إدارة المشروعات للقادة';
@@ -16,21 +14,10 @@ export function plainMark(svg, viewBox) {
     .replace(/viewBox="[^"]*"/, `viewBox="${viewBox}" focusable="false" aria-hidden="true"`);
 }
 
-const H_BOX = '16 16 328.77 64';
-const H_LIGHT = plainMark(horizontalLight, H_BOX);
-const H_DARK = plainMark(horizontalDark, H_BOX);
 // المعيَّنات الثلاثة وحدها بلا فراغ حولها
 const SYMBOL = plainMark(symbolDark, '22 28 54 39');
 
-// الشعار الأفقي: نسق الفاتح للسطح الفاتح، والداكن للسطح الداكن، والسمة تختار بينهما في الأنماط
-export function PmLeadersLogo({ className = '', label = PM_LEADERS_NAME }) {
-  return (
-    <span className={`pm-logo ${className}`.trim()} role="img" aria-label={label}>
-      <span className="pm-logo-on-light" dangerouslySetInnerHTML={{ __html: H_LIGHT }} />
-      <span className="pm-logo-on-dark" dangerouslySetInnerHTML={{ __html: H_DARK }} />
-    </span>
-  );
-}
+// الشعار الأفقي في ملفه (PmLeadersLogo.jsx): تعرضه شاشة الدخول وحدها، فلا يحمل كل فتح للتطبيق ملفيه (نحو 38 ك.ب)
 
 // رمز العلامة في الترويسة الداكنة: زخرفة بجوار اسمها المكتوب، فلا يقرؤه قارئ الشاشة
 export function PmLeadersSymbol() {

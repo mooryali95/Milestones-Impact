@@ -28,7 +28,7 @@ import HowEvaluated, { howTitle } from './HowEvaluated.jsx';
 import { MASTERY } from '../../../supabase/functions/leaders-api/lab.js';
 import { CONTACT } from '../../../src/config/constants.js';
 import RateExpert from './RateExpert.jsx';
-import { NoManager } from './Impact.jsx';
+import { NoManager } from '../NoManager.jsx';
 import { CommitmentCard } from './Commitments.jsx';
 import { GuidancePanel } from './Guidance.jsx';
 import { openConsult, useConsultReady } from '../consult.js';

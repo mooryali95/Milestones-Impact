@@ -21,21 +21,30 @@ import logo from './milestone-impact-inverted.svg';
 import { MasterLink } from './BrandMark.jsx';
 import './eco.css';
 import { SITES } from '../../supabase/functions/_shared/sites.js';
-import SignIn from './screens/SignIn.jsx';
 import { OnboardingRail, OnboardingWelcome, onboardingStep } from './Onboarding.jsx';
 import { tabFromSearch } from './deeplink.js';
 import { lazyView, noteView, urlForView } from './reload-view.js';
 import { appUpdate, reloadOnNavigate } from '../../shared/ui/app-update.js';
 import { replayViewEnter } from '../../shared/ui/view-enter.js';
 import { welcomeSeen } from './api.js';
-import Profile from './screens/Profile.jsx';
-import MyData from './screens/MyData.jsx';
-import Assessment from './screens/Assessment.jsx';
 import Journey from './screens/Journey.jsx';
 // «استشارة»: المدخل الواحد للعون في كل شاشة من رحلة المشارك المعتمد (ConsultLauncher.jsx، تصور 2026-12-10 م1)
 import ConsultLauncher from './screens/ConsultLauncher.jsx';
 import { consultShown } from './consult.js';
 const Handbook = lazyView(() => import('./screens/Handbook.jsx'));
+// شاشات قبل الرحلة (الدخول، الملف، القياس، الرسم) لا يحتاجها مشارك في رحلته عند الفتح، فلكل منها قطعته. ملف الدخول
+// يُطلب مع إقلاع التطبيق للجميع بالتوازي (signInFile أدناه): الزائر لا ينتظر رحلة ثانية بعد رسم التطبيق، وصاحب
+// الجلسة الذي ينقطع اتصاله يجد «ادخل بحساب آخر» جاهزة، فالملف لا يُجلب بلا اتصال
+const signInFile = () => import('./screens/SignIn.jsx');
+const SignIn = lazyView(signInFile);
+signInFile().catch(() => { /* lazyView يعيد المحاولة عند الرسم */ });
+const Profile = lazyView(() => import('./screens/Profile.jsx'));
+const MyData = lazyView(() => import('./screens/MyData.jsx'));
+const Assessment = lazyView(() => import('./screens/Assessment.jsx'));
+const paywallFile = () => import('./screens/Paywall.jsx');
+const Paywall = lazyView(paywallFile);
+const AwaitingApproval = lazyView(() => paywallFile().then((m) => ({ default: m.AwaitingApproval })));
+const SponsorshipPending = lazyView(() => paywallFile().then((m) => ({ default: m.SponsorshipPending })));
 // المنظومة: تُحمَّل عند أول ضغطة على معيّن الشعار (EcoGate.jsx)
 const EcoGate = lazyView(() => import('./EcoGate.jsx'));
 const LabScreen = lazyView(() => import('./screens/Lab.jsx'));
@@ -57,8 +66,7 @@ const ExpertApply = lazyView(() => import('./screens/ExpertApply.jsx'));
 const ExpertOffer = lazyView(() => import('./screens/ExpertOffer.jsx'));
 const ExpertPortal = lazyView(() => import('./screens/ExpertPortal.jsx'));
 import AccountSwitch from './AccountSwitch.jsx';
-import Paywall, { AwaitingApproval, seatHold, SponsorshipPending } from './screens/Paywall.jsx';
-import { gateDone, hasAccess, impactNeedsBaseline, impactOpen } from './gates.js';
+import { gateDone, hasAccess, impactNeedsBaseline, impactOpen, seatHold } from './gates.js';
 import { labKey } from './lab-key.js';
 import { clearAttribution } from './attribution.js';
 import { UNEXPECTED_ERROR } from '../../supabase/functions/leaders-api/labels.js';
