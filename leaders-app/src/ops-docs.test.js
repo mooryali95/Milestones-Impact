@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { VIEWER_PERM_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { ORG_SHARE_CONSENT_REQUIRED } from '../../supabase/functions/leaders-api/org-share.js';
 import { RETENTION_DAYS as MAIL_RETENTION } from '../../supabase/functions/_shared/mail-budget.js';
 
 const root = join(__dirname, '../..');
@@ -18,7 +19,10 @@ describe('الوثائق الثلاث', () => {
     for (const f of ['دليل-المشغل-v1.md', 'خطة-الاستجابة-للحوادث-v1.md', 'صفحة-حقائق-الجهات-v1.md']) expect(runbook).toContain(`docs/ops/${f}`);
   });
   it('صفحة الجهات تطابق السياسة والكود', () => {
-    for (const s of ['ap-south-1', 'مومباي', 'Cloudflare R2', 'لا يملكه Cloudflare', 'RPO', 'RTO', '72 ساعة', `${MAIL_RETENTION} يومًا`, '90 يومًا', 'لمن وافق من المشاركين وحده']) expect(facts).toContain(s);
+    for (const s of ['ap-south-1', 'مومباي', 'Cloudflare R2', 'لا يملكه Cloudflare', 'RPO', 'RTO', '72 ساعة', `${MAIL_RETENTION} يومًا`, '90 يومًا']) expect(facts).toContain(s);
+    // اطلاع الجهة على المستويات: الصفحة تذكر شرط موافقة المشارك ما دامت الدوال تشترطه وحده (org-share.js)، فلا تعد الجهة بما لا يجري
+    expect(facts.includes('لمن وافق من المشاركين وحده')).toBe(ORG_SHARE_CONSENT_REQUIRED);
+    expect(read('docs/ops/دليل-منسق-الجهة-v1.md').includes('لمن وافق من المشاركين وحده')).toBe(ORG_SHARE_CONSENT_REQUIRED);
     for (const [title, what] of Object.values(VIEWER_PERM_AR)) { expect(facts).toContain(title); expect(facts).toContain(what); }
     expect(read('leaders-app/src/screens/Legal.jsx')).toContain('في الهند');
   });

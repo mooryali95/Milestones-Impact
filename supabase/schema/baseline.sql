@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261217100000_leaders_riyadh_day_and_due_guard
+-- as-of migration: 20261220100000_leaders_action_timings_cron_runs
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -28,6 +28,22 @@ create sequence if not exists public.email_otps_id_seq as integer;
 create sequence if not exists public.process_details_id_seq as integer;
 
 create sequence if not exists public.reports_id_seq as integer;
+
+create table if not exists leaders.action_timings (
+  hour timestamp with time zone not null,
+  action text not null,
+  n integer default 0 not null,
+  errors integer default 0 not null,
+  sum_ms bigint default 0 not null,
+  max_ms integer default 0 not null,
+  over_800 integer default 0 not null,
+  over_1500 integer default 0 not null,
+  over_3000 integer default 0 not null,
+  cold integer default 0 not null,
+  cold_ms bigint default 0 not null,
+  constraint action_timings_action_check CHECK (((char_length(action) >= 1) AND (char_length(action) <= 80))),
+  constraint action_timings_pkey PRIMARY KEY (hour, action)
+);
 
 create table if not exists leaders.admin_cohort_visits (
   admin_email text not null,
@@ -1127,6 +1143,19 @@ create table if not exists leaders.coordinator_sessions (
   revoked_at timestamp with time zone,
   constraint coordinator_sessions_pkey PRIMARY KEY (id),
   constraint coordinator_sessions_token_hash_key UNIQUE (token_hash)
+);
+
+create table if not exists leaders.cron_runs (
+  id bigint generated always as identity not null,
+  job text not null,
+  started_at timestamp with time zone default now() not null,
+  finished_at timestamp with time zone,
+  lease_until timestamp with time zone not null,
+  ms integer,
+  failed text[] default '{}'::text[] not null,
+  errors jsonb default '{}'::jsonb not null,
+  constraint cron_runs_job_check CHECK (((char_length(job) >= 1) AND (char_length(job) <= 60))),
+  constraint cron_runs_pkey PRIMARY KEY (id)
 );
 
 create table if not exists leaders.demo_links (
@@ -4725,6 +4754,8 @@ CREATE INDEX IF NOT EXISTS coordinator_challenges_email_idx ON leaders.coordinat
 
 CREATE INDEX IF NOT EXISTS coordinator_sessions_coord_idx ON leaders.coordinator_sessions USING btree (coordinator_id);
 
+CREATE INDEX IF NOT EXISTS cron_runs_job_idx ON leaders.cron_runs USING btree (job, started_at DESC);
+
 CREATE INDEX IF NOT EXISTS document_checks_ip_idx ON leaders.document_checks USING btree (ip, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS email_challenges_email_created_idx ON leaders.email_challenges USING btree (email, created_at DESC);
@@ -5064,6 +5095,8 @@ CREATE INDEX IF NOT EXISTS user_passkeys_reg_idx ON public.user_passkeys USING b
 
 CREATE INDEX IF NOT EXISTS webauthn_challenges_created_idx ON public.webauthn_challenges USING btree (created_at);
 
+alter table leaders.action_timings enable row level security;
+
 alter table leaders.admin_cohort_visits enable row level security;
 
 alter table leaders.agent_eval_results enable row level security;
@@ -5165,6 +5198,8 @@ alter table leaders.conversations enable row level security;
 alter table leaders.coordinator_challenges enable row level security;
 
 alter table leaders.coordinator_sessions enable row level security;
+
+alter table leaders.cron_runs enable row level security;
 
 alter table leaders.demo_links enable row level security;
 
@@ -5441,6 +5476,25 @@ alter table public.totp_attempts enable row level security;
 alter table public.user_passkeys enable row level security;
 
 alter table public.webauthn_challenges enable row level security;
+
+CREATE OR REPLACE FUNCTION leaders.action_timings_add(p_rows jsonb)
+ RETURNS void
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$
+  insert into leaders.action_timings as t (hour, action, n, errors, sum_ms, max_ms, over_800, over_1500, over_3000, cold, cold_ms)
+  select date_trunc('hour', r.hour), left(r.action, 80), greatest(r.n, 0), greatest(r.errors, 0), greatest(r.sum_ms, 0), greatest(r.max_ms, 0),
+         greatest(r.over_800, 0), greatest(r.over_1500, 0), greatest(r.over_3000, 0), greatest(r.cold, 0), greatest(r.cold_ms, 0)
+  from jsonb_to_recordset(p_rows) as r(hour timestamptz, action text, n integer, errors integer, sum_ms bigint, max_ms integer,
+                                       over_800 integer, over_1500 integer, over_3000 integer, cold integer, cold_ms bigint)
+  where r.action is not null and r.action <> '' and r.hour is not null
+  on conflict (hour, action) do update set
+    n = t.n + excluded.n, errors = t.errors + excluded.errors, sum_ms = t.sum_ms + excluded.sum_ms,
+    max_ms = greatest(t.max_ms, excluded.max_ms), over_800 = t.over_800 + excluded.over_800,
+    over_1500 = t.over_1500 + excluded.over_1500, over_3000 = t.over_3000 + excluded.over_3000,
+    cold = t.cold + excluded.cold, cold_ms = t.cold_ms + excluded.cold_ms;
+$function$
+;
 
 CREATE OR REPLACE FUNCTION leaders.agent_admin_conversations(p_from timestamp with time zone, p_to timestamp with time zone, p_limit integer, p_offset integer, p_who text)
  RETURNS TABLE(id uuid, created_at timestamp with time zone, product text, locale text, status text, rating smallint, visitor_messages integer, model_calls integer, cost_micros bigint, handoff_reason text, contact_request_id uuid, contact_name text, contact_email text, total bigint)
@@ -5990,6 +6044,52 @@ begin
   return query select true, act, null::text, null::timestamptz;
 end;
 $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.cron_run_begin(p_job text, p_lease_seconds integer)
+ RETURNS bigint
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  v_id bigint;
+begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('leaders.cron_run:' || p_job));
+  if exists (select 1 from leaders.cron_runs where job = p_job and finished_at is null and lease_until > now()) then
+    return null;
+  end if;
+  insert into leaders.cron_runs (job, lease_until)
+    values (p_job, now() + make_interval(secs => least(greatest(p_lease_seconds, 60), 3600)))
+    returning id into v_id;
+  return v_id;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.cron_run_end(p_id bigint, p_failed text[], p_errors jsonb)
+ RETURNS text[]
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  v_job text;
+  v_one text[] := '{}';
+  v_two text[] := '{}';
+begin
+  update leaders.cron_runs
+     set finished_at = now(), ms = least((extract(epoch from now() - started_at) * 1000)::bigint, 2147483647)::integer,
+         failed = coalesce(p_failed, '{}'), errors = coalesce(p_errors, '{}'::jsonb)
+   where id = p_id and finished_at is null
+   returning job into v_job;
+  if v_job is null then return '{}'; end if;
+  select coalesce(failed, '{}') into v_one from leaders.cron_runs
+   where job = v_job and finished_at is not null and id < p_id order by id desc limit 1;
+  select coalesce(failed, '{}') into v_two from leaders.cron_runs
+   where job = v_job and finished_at is not null and id < p_id order by id desc offset 1 limit 1;
+  delete from leaders.cron_runs where started_at < now() - interval '30 days';
+  delete from leaders.action_timings where hour < now() - interval '90 days';
+  return array(select s from unnest(coalesce(p_failed, '{}')) as s
+               where s = any(coalesce(v_one, '{}')) and not s = any(coalesce(v_two, '{}')));
+end $function$
 ;
 
 CREATE OR REPLACE FUNCTION leaders.email_owner_guard()
@@ -9074,6 +9174,9 @@ CREATE OR REPLACE TRIGGER trg_planner_projects_touch BEFORE UPDATE ON public.pla
 
 CREATE OR REPLACE TRIGGER trg_planner_resources_touch BEFORE UPDATE ON public.planner_resources FOR EACH ROW EXECUTE FUNCTION planner_touch_updated_at();
 
+revoke all on function leaders.action_timings_add(p_rows jsonb) from public, anon, authenticated, service_role;
+grant execute on function leaders.action_timings_add(p_rows jsonb) to service_role;
+
 revoke all on function leaders.agent_admin_conversations(p_from timestamp with time zone, p_to timestamp with time zone, p_limit integer, p_offset integer, p_who text) from public, anon, authenticated, service_role;
 grant execute on function leaders.agent_admin_conversations(p_from timestamp with time zone, p_to timestamp with time zone, p_limit integer, p_offset integer, p_who text) to service_role;
 
@@ -9168,6 +9271,12 @@ grant execute on function leaders.content_provenance() to public, anon, authenti
 
 revoke all on function leaders.cron_job_status(p_name text) from public, anon, authenticated, service_role;
 grant execute on function leaders.cron_job_status(p_name text) to service_role;
+
+revoke all on function leaders.cron_run_begin(p_job text, p_lease_seconds integer) from public, anon, authenticated, service_role;
+grant execute on function leaders.cron_run_begin(p_job text, p_lease_seconds integer) to service_role;
+
+revoke all on function leaders.cron_run_end(p_id bigint, p_failed text[], p_errors jsonb) from public, anon, authenticated, service_role;
+grant execute on function leaders.cron_run_end(p_id bigint, p_failed text[], p_errors jsonb) to service_role;
 
 revoke all on function leaders.email_owner_guard() from public, anon, authenticated, service_role;
 grant execute on function leaders.email_owner_guard() to service_role;
@@ -9528,6 +9637,9 @@ grant execute on function public.totp_secret_set(p_admin_id uuid, p_secret text)
 
 revoke all on function public.totp_secrets_encrypt() from public, anon, authenticated, service_role;
 
+revoke all on table leaders.action_timings from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.action_timings to service_role;
+
 revoke all on table leaders.admin_cohort_visits from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.admin_cohort_visits to service_role;
 
@@ -9682,6 +9794,9 @@ grant select, insert, update, delete, truncate, references, trigger on table lea
 
 revoke all on table leaders.coordinator_sessions from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.coordinator_sessions to service_role;
+
+revoke all on table leaders.cron_runs from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.cron_runs to service_role;
 
 revoke all on table leaders.demo_links from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.demo_links to service_role;
@@ -10135,6 +10250,9 @@ grant usage, select, update on sequence leaders.content_patches_id_seq to servic
 
 revoke all on sequence leaders.conversation_messages_id_seq from public, anon, authenticated, service_role;
 grant usage, select, update on sequence leaders.conversation_messages_id_seq to service_role;
+
+revoke all on sequence leaders.cron_runs_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.cron_runs_id_seq to service_role;
 
 revoke all on sequence leaders.document_checks_id_seq from public, anon, authenticated, service_role;
 grant usage, select, update on sequence leaders.document_checks_id_seq to service_role;
