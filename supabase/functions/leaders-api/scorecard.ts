@@ -5,7 +5,7 @@
 // ترسم «أين توقفوا»، و«في موعدهم» من اللقطة اليومية (cohort-pulse.ts)، وفرق الأثر من compareFor (impact.ts)، والطابور من
 // نظرة المشرف (backlogSource في supervisor.ts). من يُذكَّر جماعيًا يختاره الخادم هنا (stuckTargets)، والإرسال بالمحرك الواحد
 // في nudges.ts وحده بحده المشترك. لا ترحيل: «منذ متى» من تواريخ قائمة.
-import { allFor, db, Fail, must } from './core.ts';
+import { allFor, db, Fail, must, ORG_COLS_NO_LOGO } from './core.ts';
 import { coordPermissions } from './logic.js';
 import { insightBase } from './insight.ts';
 import { compareFor } from './impact.ts';
@@ -71,7 +71,7 @@ async function scorecardOf(scope: { cohorts: Set<string>; org: string } | null, 
 async function coordScope(c: any) {
   const perms = coordPermissions(c.permissions, c.template);
   if (!perms.list) throw new Fail('صف الدفعات لمن يرى قائمة المشاركين', 403, 'forbidden');
-  const { data: org } = await db.from('organizations').select('*').eq('id', c.organization_id).maybeSingle();
+  const { data: org } = await db.from('organizations').select(ORG_COLS_NO_LOGO).eq('id', c.organization_id).maybeSingle();
   if (!org) throw new Fail('الجهة غير موجودة', 404);
   const cohorts = new Set(((must(await db.from('cohorts').select('id, organization_id').eq('organization_id', org.id)) ?? []) as any[]).map((x) => String(x.id)));
   return { org, cohorts };

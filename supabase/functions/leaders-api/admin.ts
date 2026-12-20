@@ -9,7 +9,7 @@ import { placeQuietly } from './cohort-intake.ts';
 import { hasSecondFactor } from '../_shared/second_factor.js';
 import { slideExpiry } from '../_shared/admin-session.js';
 import { baselineMinutes } from './assessment-time.ts';
-import { actionDeadline, alertOps, all, closeParticipantWaiting, allFor, approvedMail, audit, CONFIG, decidersOf, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, mailLater, sendMail, storage, secretEquals } from './core.ts';
+import { actionDeadline, alertOps, all, ORG_COLS_NO_LOGO, closeParticipantWaiting, allFor, approvedMail, audit, CONFIG, decidersOf, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, mailLater, sendMail, storage, secretEquals } from './core.ts';
 import { orgCurrentCohort } from './cohort-intake.js';
 import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf, programState, finalPassed } from './logic.js';
 import { metricsOf } from './metrics.js';
@@ -147,9 +147,10 @@ export const forStats = (q: any) => counted(q);
 const orgFilter = (q: any, org: unknown) => scopeOrg(orgVisible(q), org);   // الإحصاءات وصفحة الجهة ولوحة منسقها
 const listFilter = (q: any, org: unknown) => scopeOrg(listed(q), org);   // قائمة المشاركين
 
-export async function orgs() {
+// logo: false لمن لا يعرض الشعار ولا يحرره (مكتب اليوم): القائمة نفسها بلا عمود الشعار. admin.orgs يبقيه لنموذج الجهة
+export async function orgs({ logo = true }: { logo?: boolean } = {}) {
   const [{ data: list }, { data: ps }, { data: coords }, seatsMap] = await Promise.all([
-    db.from('organizations').select('*').order('created_at'),
+    db.from('organizations').select(logo ? '*' : ORG_COLS_NO_LOGO).order('created_at'),
     // أرقام بطاقة الجهة بقاعدة الجهة نفسها (orgVisible، كصفحتها): الحساب المدموج في غيره لا يُعدّ مرتين
     all((f, t) => forStats(db.from('participants').select('id, status, organization_id, organization_name, last_login_at, created_at, merged_into')).order('id').range(f, t))
       .then((data) => ({ data: data.filter((p: any) => isOrgVisible(p)) })),

@@ -4,7 +4,7 @@
 // كل مرسل يمر هنا: يبني المحرك (nudge.js) التذكير من رحلة المشارك نفسها، ويُفحص الحد المشترك من السجل الواحد
 // (leaders.nudges)، ثم يُرسل ويُكتب. القراءة نفسها تغذي المعاينة قبل الإرسال، وسجل ملف المشارك وأثر كل تذكير.
 // إن غاب الجدول (قبل ترحيله) يعمل الإرسال كما كان: reminded_at وحده حدّ مشترك، ولا سجل.
-import { audit, db, Fail, nudgeMail, sendMail } from './core.ts';
+import { audit, db, Fail, nudgeMail, ORG_COLS_NO_LOGO, sendMail } from './core.ts';
 import { journeyFor } from './participant.ts';
 import { onboardingOf } from './onboarding.js';
 import { effectReport, NUDGE_REPORT_WINDOWS, gate, groupPreview, ledgerSummary, NUDGE_GAP_DAYS, NUDGE_SENDER_AR, nudgeFor, weeklyPlan } from './nudge.js';
@@ -234,7 +234,7 @@ async function coordTargets(c: any, group: string) {
   if (!perms.list) throw new Fail('التذكير لمن يرى قائمة المشاركين', 403, 'forbidden');
   if (!(group in COORD_NUDGE_GROUPS)) throw new Fail('اختر من تذكّرهم');
   if (group === 'stale' && !perms.activity) throw new Fail('تذكير المتوقفين لمن يرى آخر دخول', 403, 'forbidden');
-  const { data: org } = await db.from('organizations').select('*').eq('id', c.organization_id).maybeSingle();
+  const { data: org } = await db.from('organizations').select(ORG_COLS_NO_LOGO).eq('id', c.organization_id).maybeSingle();
   if (!org) throw new Fail('الجهة غير موجودة', 404);
   if (org.coord_nudges === false) throw new Fail('التذكير من بوابة جهتك موقوف بقرار إدارة البرنامج', 403, 'disabled');
   const { data: ps, error } = await listed(db.from('participants').select('id, status, last_login_at, is_demo').eq('organization_id', org.id));
@@ -289,7 +289,7 @@ export async function coordSend(c: any, b: Record<string, any>) {
 export async function coordRemindStuck(c: any, b: Record<string, any>) {
   const perms = coordPermissions(c.permissions, c.template);
   if (!perms.list) throw new Fail('التذكير لمن يرى قائمة المشاركين', 403, 'forbidden');
-  const { data: org } = await db.from('organizations').select('*').eq('id', c.organization_id).maybeSingle();
+  const { data: org } = await db.from('organizations').select(ORG_COLS_NO_LOGO).eq('id', c.organization_id).maybeSingle();
   if (!org) throw new Fail('الجهة غير موجودة', 404);
   if (org.coord_nudges === false) throw new Fail('التذكير من بوابة جهتك موقوف بقرار إدارة البرنامج', 403, 'disabled');
   const left = await coordLeft(org.id);

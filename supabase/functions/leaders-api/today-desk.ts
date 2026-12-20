@@ -23,7 +23,7 @@ async function coaching() {
 const ok = (r: any) => { if (r && r.success === false) throw new Error(r.message || 'failed'); return r; };
 export const LOADERS = {
   // setups_failed: تعذّرت جاهزية دفعات الجهات (orgCohortSetups) فبند الدفعة في جاهزية الجهة لم يُفحص
-  orgs: async () => { const r = ok(await orgs()); return { rows: r.orgs || [], setups_failed: !!r.setups_failed }; },
+  orgs: async () => { const r = ok(await orgs({ logo: false })); return { rows: r.orgs || [], setups_failed: !!r.setups_failed }; },
   programs: async () => { const r = ok(await programsList({}, { desk: true })); return { cohorts: r.cohorts || [], organizations: r.organizations || [], programs: r.programs || [], desk: r.desk || null }; },
   inbox: async () => ok(await inbox()),
   experts: () => expertLoadNow(),

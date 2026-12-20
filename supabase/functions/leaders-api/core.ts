@@ -175,6 +175,11 @@ export function fromBytea(s: string) {
   return out;
 }
 
+// أعمدة الجهة كلها إلا الشعار: الشعار صورة مضمّنة حتى 600 ألف حرف، فلا يُقرأ إلا حيث يُعرض أو يُحرَّر (org.logo،
+// الشهادة، وثيقة المبادرة، نموذج الجهة في الإدارة). القائمة تطابق أعمدة الجدول ناقصًا logo (org-cols.test.js)، فعمود جديد
+// يُضاف هنا مع ترحيله
+export const ORG_COLS_NO_LOGO = 'id, name, sector, contact_name, contact_email, contact_phone, status, notes, created_at, updated_at, seats, invite_code, color, short_name, domains, name_en, cert_cobrand, cert, delivery_default, has_logo, contract_cents, show_value, contract_starts, contract_ends, companion_allowed, coord_nudges, default_advisor_expert_id';
+
 export function must<T>(res: { data: T; error: unknown }, msg = 'تعذّر تنفيذ العملية'): T {
   if (res.error) {
     console.error(res.error);

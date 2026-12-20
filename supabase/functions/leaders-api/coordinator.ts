@@ -11,6 +11,7 @@ import { journeyMap, mapLanes, orgMapCohorts, rosterAgrees, stageNow } from './j
 import { rolesOf, wrongDoor } from './doors.ts';
 import {
   allFor, audit, CONFIG, consentNeeded, coordinatorInviteMail, orgJoinUrl, logConsent, mailTopicPolicy, orgAccessMail, coordinatorSignInMail, coordinatorWeeklyMail, db, Fail, hash, mailGuard, must, randomCode, randomToken, reserveCodeAttempt, mailLater, sendMail, sendOrDiscard,
+  ORG_COLS_NO_LOGO,
 } from './core.ts';
 import { inProgram, orgCohort, coordParticipant, coordPermissions, coordSeesAllStates, COORD_TEMPLATES, isEmail, MIN_COHORT, orgVisibility, templateOf, viewerActive, isoWeek, latinDigits, normalizeEmail, normalizePhone } from './logic.js';
 import { contactFor, org as orgPayload, requireWrite } from './admin.ts';
@@ -119,8 +120,8 @@ export async function fromToken(token: unknown) {
   const { data: s } = await db.from('coordinator_sessions').select('id, coordinator_id, expires_at, revoked_at')
     .eq('token_hash', await hash(token)).maybeSingle();
   if (!s || s.revoked_at || new Date(s.expires_at) < new Date()) throw new Fail('الجلسة منتهية، سجّل الدخول من جديد', 401, 'session');
-  // organizations(*) لا أعمدة مسماة: عمود لم يُرحَّل بعد (coord_nudges) لا يُفشل الدخول
-  const { data: c } = await db.from('org_coordinators').select('*, organizations(*)').eq('id', s.coordinator_id).maybeSingle();
+  // أعمدة الجهة بلا شعارها (ORG_COLS_NO_LOGO): هذه القراءة مع كل طلب للمنسق، والشعار لا يُقرأ منها
+  const { data: c } = await db.from('org_coordinators').select(`*, organizations(${ORG_COLS_NO_LOGO})`).eq('id', s.coordinator_id).maybeSingle();
   if (!usable(c)) throw new Fail('أُوقف حساب الاطلاع، تواصل مع الإدارة', 403, 'suspended');
   db.from('coordinator_sessions').update({ last_seen_at: new Date().toISOString() }).eq('id', s.id).then(() => {});
   return { coordinator: c, sessionId: s.id as string };
