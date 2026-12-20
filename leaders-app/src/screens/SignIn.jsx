@@ -14,7 +14,7 @@ import RoleChoice from '../RoleChoice.jsx';
 import OtherDoors from '../Doors.jsx';
 import GoogleButton, { firstNameOf } from '../GoogleButton.jsx';
 import logo from '../milestone-impact-inverted.svg';
-import { PmLeadersLogo } from '../BrandMark.jsx';
+import { PmLeadersLogo } from '../PmLeadersLogo.jsx';
 import IntroVideo from '../IntroVideo.jsx';
 import { LEGAL_PATH } from '../../../supabase/functions/leaders-api/labels.js';
 import { codeDigits } from '../../../supabase/functions/leaders-api/logic.js';

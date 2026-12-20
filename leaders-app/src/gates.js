@@ -34,3 +34,6 @@ export function impactOpen(me) {
   const stage = (me?.journey || []).find((s) => (s.items || []).some((i) => i.code === 'E-POST'));
   return !stage || stage.status !== 'locked';
 }
+
+// طلب رعاية بمقعد أو عقد قيد القرار (D20): لا بوابة دفع أثناءه. هنا لا في Paywall.jsx، فيقرؤه التطبيق عند الفتح بلا ملف الرسم
+export const seatHold = (me) => me?.access?.request?.status === 'pending' && ['seats', 'contract'].includes(me.access.request.kind);

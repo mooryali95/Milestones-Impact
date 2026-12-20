@@ -236,7 +236,7 @@ export function businessDays(from, n) {
 
 // رعاية بانتظار الاعتماد (D20): سجّل برعاية جهته بعد امتلاء مقاعد العقد أو خارج مدته. لا بوابة دفع،
 // ولا ما يكشف بيانات الجهة، وملفه وقياسه محفوظان حتى يُحسم القرار خلال يومي عمل.
-export const seatHold = (me) => me?.access?.request?.status === 'pending' && ['seats', 'contract'].includes(me.access.request.kind);
+export { seatHold } from '../gates.js';
 export function SponsorshipPending({ onProfile, onMessages } = {}) {
   return (
     <div className="page narrow">
