@@ -208,7 +208,7 @@ export default function Overview({ orgs, orgsLoaded, onPerson, onTab, pending, c
   useEffect(() => {
     let live = true;
     setO(null);
-    L('admin.overview', {}).catch((e) => ({ success: false, message: e?.message })).then((r) => live && setO(r));
+    L('admin.overview', { only: 'metrics' }).catch((e) => ({ success: false, message: e?.message })).then((r) => live && setO(r));
     return () => { live = false; };
   }, [n]);
 

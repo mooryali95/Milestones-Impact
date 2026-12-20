@@ -4,6 +4,7 @@ import './_test_env.ts';
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 import { installFake } from './_fake_db.ts';
 const PT = await import('./progress-table.ts');
+const { invalidateListCache } = await import('./list-cache.ts');
 const P = await import('./progress-table.js');
 const IL = await import('./initiative-list.ts');
 const { adminCohortJourney } = await import('./coordinator.ts');
@@ -110,7 +111,7 @@ Deno.test('العروض الجاهزة: كل عرض بشرطه، والمشتق 
   assert(both.total < cardOnly.total);
 });
 
-Deno.test('الصفحات: 50 صفًا بمؤشر، بلا تداخل ولا سقوط، والإثراء للصفحة وحدها', async () => {
+Deno.test('الصفحات: 50 صفًا بمؤشر، بلا تداخل ولا سقوط، والدفعة التي تسعها دفعة إثراء واحدة تُثرى مرة', async () => {
   world(120);
   const seen: string[] = [];
   let cursor: string | null = null, pages = 0;
@@ -175,4 +176,34 @@ Deno.test('خلية الجاهزية: الرد قائمتا submitTasks نفسه
   assert(r.required.every((x: Row) => x.key && x.title && 'detail' in x));
   assertEquals(typeof r.ready_min, 'number');
   assertEquals(tables.audit_log.length, 0);
+});
+
+Deno.test('ذاكرة أساس الدفعة: تغيير التصفية لا يعيد قراءة القاعدة، والكتابة وطلب fresh والتنزيل يعيدونها', async () => {
+  const { f, tables } = world(12);
+  const reads = () => f.stats.trips;
+  const first: any = await PT.adminProgressTable(ADMIN, { cohort_id: C1 });
+  const afterFirst = reads();
+  assert(afterFirst > 0);
+  // تصفية وترتيب وعرض مشتق: من المحفوظ، بلا قراءة أساس جديدة (المشتق يُحسب مرة مع أول طلب لدفعة صغيرة)
+  const late: any = await PT.adminProgressTable(ADMIN, { cohort_id: C1, sort: '-progress' });
+  const again: any = await PT.adminProgressTable(ADMIN, { cohort_id: C1 });
+  assertEquals(reads(), afterFirst);
+  assertEquals(late.total, first.total);
+  assertEquals(again.rows, first.rows);
+  // تغيّر في القاعدة لا يظهر من المحفوظ، ويظهر بعد إفراغه (أي كتابة تصل النسخة، index.ts) وبطلب fresh وفي التنزيل
+  tables.participants[0].full_name = 'اسم جديد';
+  const stale: any = await PT.adminProgressTable(ADMIN, { cohort_id: C1 });
+  assert(!stale.rows.some((x: Row) => x.name === 'اسم جديد'));
+  const fresh: any = await PT.adminProgressTable(ADMIN, { cohort_id: C1, fresh: 1 });
+  assert(fresh.rows.some((x: Row) => x.name === 'اسم جديد'));
+  tables.participants[1].full_name = 'اسم ثانٍ';
+  invalidateListCache();
+  const cleared: any = await PT.adminProgressTable(ADMIN, { cohort_id: C1 });
+  assert(cleared.rows.some((x: Row) => x.name === 'اسم ثانٍ'));
+  tables.participants[2].full_name = 'اسم ثالث';
+  const dump: any = await PT.adminProgressTable(ADMIN, { cohort_id: C1, export: true });
+  assert(dump.rows.some((x: Row) => x.name === 'اسم ثالث'));
+  // الفشل لا يُحفظ
+  await assertRejects(() => PT.adminProgressTable(ADMIN, { cohort_id: U(999) }));
+  await assertRejects(() => PT.adminProgressTable(ADMIN, { cohort_id: U(999) }));
 });

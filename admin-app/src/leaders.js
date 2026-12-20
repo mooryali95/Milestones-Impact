@@ -3,6 +3,8 @@
 // ════════════════════════════════════════════════════════════════
 // توكن جلسة الإدارة نفسه يُرسل إلى leaders-api، فتتحقق منه في api_sessions.
 import { BRAND } from '../../shared/js/brand.js';
+import { isReadAction } from '../../supabase/functions/_shared/action-kinds.js';
+import { noteWrite } from './query-cache.js';
 import { post, session } from './api.js';
 
 let onExpired = () => {};
@@ -37,6 +39,7 @@ export async function L(action, body = {}, opts = {}) {
   const d = await post('leaders-api', { ...body, action, token: session.load()?.token }, 'تعذّر الاتصال بالخادم', opts.signal ? { signal: opts.signal } : {});
   if (!d.success && d.code === 'session') { session.clear(); onExpired(); }
   if (d.success && changesPending(action, body) && typeof window !== 'undefined') window.dispatchEvent(new Event('mi:pending'));
+  if (d.success && !isReadAction('leaders-api', action)) noteWrite();
   return d;
 }
 

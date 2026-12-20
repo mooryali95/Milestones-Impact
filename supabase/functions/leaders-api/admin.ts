@@ -329,15 +329,33 @@ export async function overview(b: Body = {}) {
   const data = await all((f, t) => orgFilter(db.from('participants').select('id, status, organization_id, organization_name, org_via, created_at, last_login_at'), b.org).order('id').range(f, t));
   const byStatus: Record<string, number> = {};
   for (const r of data || []) byStatus[r.status] = (byStatus[r.status] || 0) + 1;
-  // بفلتر الجهة نفسه الذي تُحسب به بقية الأرقام، وبلا حساب العرض كقائمة المراجعة
-  const { count: pendingReviews } = await scopeOrg(listed(db.from('participant_requirements')
-    .select('participant_id, participants!inner(organization_id, is_demo)', { count: 'exact', head: true }).eq('status', 'submitted'), 'participants'), b.org, 'participants.organization_id');
   const ids = new Set((data || []).map((r: any) => r.id));
   // مع تصفية الجهة تُقرأ صفوف مشاركيها فقط، وبدونها الكل
   const scope = b.org ? [...ids] as string[] : null;
+  // الحالة المحسوبة (programState في logic.js): «في البرنامج» إلحاق نشط في دفعة بدأت، و«أنهى البرنامج» اجتياز ختامي معتمد.
+  // قراءة وحدها، والحالة المخزنة لا تُمس. تعذّر القراءة يعيد null فتعود الواجهة إلى العدّ بالحالة المخزنة
+  const statesOf = () => programStates(data || [], scope).catch((e) => { console.error('overview program state:', e); return null; });
+  // قاموس الأرقام (metrics.js): المصدر الواحد لـ«المسجلون» و«في البرنامج» و«بانتظار اعتماد القبول» وغيرها في كل الشاشات
+  const metricsFrom = (states: Map<string, string> | null) => metricsOf(states ? (data || []).map((r: any) => ({ ...r, program_state: states.get(r.id) })) : data || [], { states: !!states });
+  // only: 'metrics' (مكتب اليوم لا يقرأ من هذا الرد إلا قاموس الأرقام): المشاركون وحالتهم المحسوبة وحدهما، بلا المصفوفة
+  // والمسارات والقياس والكتاب والنماذج والنقاط. الحساب نفسه (statesOf وmetricsFrom) فلا يختلف رقم بين الردين
+  if (b.only === 'metrics') {
+    const states = await statesOf();
+    return { success: true, only: 'metrics', total: (data || []).length, by_program: states ? tallyStates(states) : null, metrics: metricsFrom(states) };
+  }
+  // القراءات المستقلة معًا لا واحدة بعد أخرى: كل منها رحلة إلى القاعدة. وعدّ المراجعات بفلتر الجهة نفسه الذي تُحسب به
+  // بقية الأرقام، وبلا حساب العرض كقائمة المراجعة
+  const [{ count: pendingReviews }, gridAll, { data: tracks }, states, more] = await Promise.all([
+    scopeOrg(listed(db.from('participant_requirements')
+      .select('participant_id, participants!inner(organization_id, is_demo)', { count: 'exact', head: true }).eq('status', 'submitted'), 'participants'), b.org, 'participants.organization_id'),
+    allFor(scope, () => db.from('placements').select('participant_id, dimension, level').order('participant_id').order('dimension')),
+    db.from('tracks').select('key, title_ar'),
+    statesOf(),
+    overviewMore(scope, ids),
+  ]);
   // بلا تصفية الجهة تُقرأ الصفوف كلها، فتُحصر هنا في من يُعدّون (ids من orgFilter): مصفوفة المستويات والمسارات والمستوى
   // العام كانت تعدّ حساب العرض وحساب الاختبار (تصور الحساب التجريبي 2026-11-19، المرحلة 0)
-  const grid = (await allFor(scope, () => db.from('placements').select('participant_id, dimension, level').order('participant_id').order('dimension'))).filter((p: any) => ids.has(p.participant_id));
+  const grid = (gridAll as any[]).filter((p: any) => ids.has(p.participant_id));
   const matrix: Record<string, Record<string, number>> = {};
   for (const d of DIMENSIONS) matrix[d] = Object.fromEntries(LEVELS.map((l) => [l, 0]));
   for (const p of grid) matrix[p.dimension][p.level]++;
@@ -346,7 +364,6 @@ export async function overview(b: Body = {}) {
   for (const p of grid) (lv[p.participant_id] ||= {})[p.dimension] = p.level;
   const byTrack: Record<string, number> = {};
   for (const x of Object.values(lv)) { const k = trackKey(x); if (k) byTrack[k] = (byTrack[k] || 0) + 1; }
-  const { data: tracks } = await db.from('tracks').select('key, title_ar');
   const titles = Object.fromEntries((tracks || []).map((t: any) => [t.key, t.title_ar]));
   const top_tracks = Object.entries(byTrack).sort((a, c) => c[1] - a[1]).slice(0, 6).map(([key, n]) => ({ key, n, title: titles[key] || null }));
   const rows = data || [];
@@ -363,19 +380,15 @@ export async function overview(b: Body = {}) {
     via[v] = (via[v] || 0) + 1;
   }
   const top_orgs = Object.entries(orgN).sort((a, c) => c[1].n - a[1].n).slice(0, 6).map(([id, o]) => ({ id, ...o }));
-  // الحالة المحسوبة (programState في logic.js): «في البرنامج» إلحاق نشط في دفعة بدأت، و«أنهى البرنامج» اجتياز ختامي معتمد.
-  // قراءة وحدها، والحالة المخزنة لا تُمس. تعذّر القراءة يعيد null فتعود الواجهة إلى العدّ بالحالة المخزنة
-  const states = await programStates(rows, scope).catch((e) => { console.error('overview program state:', e); return null; });
   const by_program = states ? tallyStates(states) : null;
-  // قاموس الأرقام (metrics.js): المصدر الواحد لـ«المسجلون» و«في البرنامج» و«بانتظار اعتماد القبول» وغيرها في كل الشاشات
-  const metrics = metricsOf(states ? rows.map((r: any) => ({ ...r, program_state: states.get(r.id) })) : rows, { states: !!states });
+  const metrics = metricsFrom(states);
   return {
     success: true, total: rows.length, by_status: byStatus, pending_reviews: pendingReviews ?? 0, matrix,
     funnel: funnel(rows), top_tracks, tracks_used: Object.keys(byTrack).length,
     new_week: rows.filter((r: any) => Date.parse(r.created_at) > weekAgo).length,
     active_week: rows.filter((r: any) => r.last_login_at && Date.parse(r.last_login_at) > weekAgo).length,
     overall, top_orgs, orgs_count: Object.keys(orgN).length, via, by_program, metrics,
-    ...(await overviewMore(scope, ids)),
+    ...more,
   };
 }
 
