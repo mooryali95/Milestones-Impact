@@ -88,3 +88,10 @@ export const capAwareL = (L) => (action, body, ...rest) => {
   const done = () => { if (keepsListRow(action, body)) { capListStale(); if (id) capDetailCache.invalidate((k) => k === String(id)); } else capWritten(id); };
   return Promise.resolve(p).then((r) => { done(); return r; }, (e) => { done(); throw e; });
 };
+
+// أي كتابة ناجحة على leaders-api من اللوحة (L في leaders.js): القراءة التالية لجدول التقدم تطلب fresh، فلا يرد الخادم
+// من ذاكرة أساس الدفعة (progress-table.ts). تُؤخذ مرة، وتعود إن لم تصل القراءة التي أخذتها برد ناجح
+let wroteSinceProgress = false;
+export const noteWrite = () => { wroteSinceProgress = true; };
+export const takeProgressWritten = () => { const w = wroteSinceProgress; wroteSinceProgress = false; return w; };
+export const restoreProgressWritten = () => { wroteSinceProgress = true; };

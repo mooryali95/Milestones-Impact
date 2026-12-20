@@ -14,6 +14,7 @@ import { trackKey } from './logic.js';
 import { displayTitles } from './profiles.ts';
 import { contactFor, type Admin } from './admin.ts';
 import { readinessChecksFor } from './capstone.ts';
+import { cachedScope } from './list-cache.ts';
 import { cleanQuery, cursorOf, matcher, needsDerived, offsetOf, presetCounts, PROGRESS_PER, progressRow, sortProgress, withDerived } from './progress-table.js';
 
 type Body = Record<string, any>;
@@ -56,10 +57,11 @@ async function enrich(rows: Row[], inits: Map<string, Row>, readyMin: Map<string
   return rows.map((r) => withDerived(r, got.get(r.participant_id) || null, readyMin.get(r.participant_id) ?? capstoneConfig(null).ready_min));
 }
 
-export async function adminProgressTable(a: Admin, b: Body) {
-  const t0 = Date.now();
-  const cohortId = String(b.cohort_id || '');
-  if (!cohortId) throw new Fail('حدد الدفعة', 400);
+// أساس الدفعة (الأعضاء وصفوف المبادرات والمسارات وحد الجاهزية) يُحسب مرة ويُقرأ منه كل تغيير تصفية أو ترتيب أو صفحة
+// LIST_CACHE_MS (list-cache.ts): ذاكرة النسخة وحدها، تُفرغ مع أي كتابة تصلها وبطلب fresh من الشاشة بعد كتابتها،
+// والتنزيل يحسب من القاعدة دائمًا. الفشل (دفعة غير موجودة أو أكبر من الحد) لا يُحفظ
+type Base = { cohort: any; members: Row[]; inits: Map<string, Row>; readyMin: Map<string, number>; rows: Row[]; stamp: number };
+async function baseOf(cohortId: string): Promise<Base> {
   const r = await cohortRoster(cohortId);
   if (!r) throw new Fail('الدفعة غير موجودة', 404);
   if ('over' in r) throw new Fail(`الدفعة أكبر من أن يُحسب جدولها هنا (${r.over} عضوًا، والحد ${COHORT_JOURNEY_MAX})`, 413);
@@ -67,18 +69,37 @@ export async function adminProgressTable(a: Admin, b: Body) {
   const ids = members.map((m) => m.id as string);
   const [initRows, tracks, readyMin] = await Promise.all([initiativeRowsFor(ids), tracksFor(ids), readyMinFor(ids, r.cohort)]);
   const inits = new Map((initRows as Row[]).map((x) => [x.participant_id, x]));
+  const rows: Row[] = members.map((m) => progressRow({ member: m, init: inits.get(m.id) || null, trackTitle: tracks.get(m.id) ?? null }));
+  return { cohort: r.cohort, members, inits, readyMin, rows, stamp: Date.now() };
+}
+
+export async function adminProgressTable(a: Admin, b: Body) {
+  const t0 = Date.now();
+  const cohortId = String(b.cohort_id || '');
+  if (!cohortId) throw new Fail('حدد الدفعة', 400);
+  const all = !!b.export;
+  const fresh = all || !!b.fresh;
+  const base = await cachedScope(`progress:${cohortId}`, () => baseOf(cohortId), { fresh });
+  const { members, inits, readyMin } = base;
+  const ids = members.map((m) => m.id as string);
+  const r = { cohort: base.cohort };
   const tBase = Date.now();
   const q = cleanQuery(b);
-  const all = !!b.export;
   const derived = all || needsDerived(q);
-  let rows: Row[] = members.map((m) => progressRow({ member: m, init: inits.get(m.id) || null, trackTitle: tracks.get(m.id) ?? null }));
-  if (derived) rows = await enrich(rows, inits, readyMin);
+  // المشتق للدفعة كلها يُحفظ مع أساسه (stamp): التصفية التالية به لا تعيد بناء الجاهزية الحية. ودفعة تسعها دفعة إثراء واحدة
+  // تُثرى كلها مرة ولو لم تطلبه التصفية، فصفحاتها تُقرأ من المحفوظ. counts يبقى على derived كما كان (ما لم يُطلب لا يُعدّ)
+  const whole = derived || members.length <= ENRICH_CHUNK;
+  const full: Row[] | null = whole ? await cachedScope(`progress-derived:${cohortId}:${base.stamp}`, () => enrich(base.rows, inits, readyMin), { fresh }) : null;
+  const rows: Row[] = derived ? full! : base.rows;
   const now = Date.now();
   const counts = presetCounts(rows, derived, now);
   const hits = sortProgress(rows.filter(matcher(q, now)), q.sort);
   const from = all ? 0 : offsetOf(b.cursor);
   let out = all ? hits.slice(0, PROGRESS_EXPORT_CAP) : hits.slice(from, from + PROGRESS_PER);
-  if (!derived) out = await enrich(out, inits, readyMin);
+  if (!derived) {
+    if (full) { const by = new Map(full.map((x) => [x.participant_id, x])); out = out.map((x) => by.get(x.participant_id) || x); }
+    else out = await enrich(out, inits, readyMin);
+  }
   const next = !all && from + PROGRESS_PER < hits.length ? cursorOf(from + PROGRESS_PER) : null;
   const timing = { total_ms: Date.now() - t0, base_ms: tBase - t0, derived_ms: Date.now() - tBase };
   console.log(JSON.stringify({ at: 'progress-table', cohort: cohortId, members: ids.length, derived, export: all, hits: hits.length, ...timing }));

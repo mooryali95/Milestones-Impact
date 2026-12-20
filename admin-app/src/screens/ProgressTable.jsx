@@ -8,6 +8,7 @@ import { openFromList } from '../review-queue.js';
 import { PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { date, L } from '../leaders.js';
+import { restoreProgressWritten, takeProgressWritten } from '../query-cache.js';
 import { Empty, NoMatch, Spinner, useUI } from '../ui.jsx';
 import TableWrap from '../TableWrap.jsx';
 import { decodeState, encodeState } from '../filters.js';
@@ -137,11 +138,19 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
     L('admin.programs', {}).then((x) => setCohorts(x?.success ? (x.cohorts || []).filter((c) => !c.is_default) : []));
   }, []);
   const body = useMemo(() => requestOf(state), [state]);
+  // تغيير التصفية أو الترتيب يُبقي صفوف الدفعة نفسها ظاهرة حتى يصل الرد (waiting)، فلا يومض الجدول بدوّار
+  const [waiting, setWaiting] = useState(false);
   useEffect(() => {
-    if (!state.cohort) { setRes(null); return undefined; }
+    if (!state.cohort) { setRes(null); setWaiting(false); return undefined; }
     let live = true;
-    setRes({ loading: true });
-    L('admin.progress-table', body).then((r) => { if (live) setRes(r); });
+    setRes((p) => (p?.success && p.cohort?.id === state.cohort ? p : { loading: true }));
+    setWaiting(true);
+    // كتابة من اللوحة منذ آخر قراءة: الخادم يحسب من القاعدة لا من ذاكرته (query-cache.js)
+    const fresh = takeProgressWritten();
+    L('admin.progress-table', fresh ? { ...body, fresh: 1 } : body).then((r) => {
+      if (fresh && !(live && r?.success)) restoreProgressWritten();
+      if (live) { setRes(r); setWaiting(false); }
+    });
     return () => { live = false; };
   }, [body, state.cohort]);
   const loadMore = useCallback(async () => {
@@ -226,11 +235,11 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
           </div>}
         </div>
         {!res.members ? <Empty title={T.empty} /> : !rows.length ? <NoMatch /> : phone ? (
-          <ul className="prg-cards" aria-label={T.cardsAria} data-testid="pt-cards">
+          <ul className="prg-cards" aria-label={T.cardsAria} aria-busy={waiting} data-testid="pt-cards">
             {rows.map((r) => <PhoneCard key={r.participant_id} r={r} cols={all} onPerson={openP} />)}
           </ul>
         ) : (
-          <div className="prg-scroll" data-testid="pt-scroll"><TableWrap><table className={`data-table la-cards prg-table${compact ? ' prg-compact' : ''}`}>
+          <div className="prg-scroll" aria-busy={waiting} data-testid="pt-scroll"><TableWrap><table className={`data-table la-cards prg-table${compact ? ' prg-compact' : ''}`}>
             <thead><tr>{cols.map((c) => <th key={c.key} scope="col" className={`prg-c-${c.key}${NUM_COLS.includes(c.key) ? ' prg-numcol' : ''}`}>{c.label}</th>)}</tr></thead>
             <tbody>
               {rows.map((r) => (

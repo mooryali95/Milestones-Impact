@@ -1,7 +1,7 @@
 // قاموس الأرقام (تصور لوحة الإدارة 2026-12-14، المرحلة 1): الرقم الواحد بالقيمة نفسها في النظرة العامة (admin.overview)
 // والرؤية الشاملة (admin.insight) والأثر (admin.impact) لعالم ثابت واحد، وكلها من metricsOf في metrics.js.
 import './_test_env.ts';
-import { assertEquals } from 'jsr:@std/assert@1.0.19';
+import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
 import { installFake } from './_fake_db.ts';
 import { METRIC_KEYS, metricsOf } from './metrics.js';
 import { METRIC_AR } from './labels.js';
@@ -67,6 +67,14 @@ Deno.test('المقياس الواحد بالقيمة نفسها في النظر
   assertEquals([imp.metrics.started, imp.metrics.awaiting_admin], [null, null]);
   // «المسجلون» في النظرة العامة هو total القائم نفسه
   assertEquals(o.total, EXPECTED.registered);
+  // الرد الخفيف لمكتب اليوم (only: 'metrics'): القاموس والحالة المحسوبة بقيمتيهما في الرد الكامل، وبرحلات أقل إلى القاعدة
+  const before = fake.stats.trips;
+  const lite: any = await A.overview({ only: 'metrics' });
+  const liteTrips = fake.stats.trips - before;
+  await A.overview({});
+  assert(liteTrips < fake.stats.trips - before - liteTrips, 'الرد الخفيف أقل رحلات من الكامل');
+  assertEquals([lite.metrics, lite.by_program, lite.total], [o.metrics, o.by_program, o.total]);
+  assertEquals(lite.matrix, undefined);
   assertEquals(fake.writes.length, 0, 'لا كتابة');
   fake.restore();
 });

@@ -232,4 +232,39 @@ describe('جدول التقدم الموحد', () => {
     expect(host.querySelector('[data-testid="pt-filter-toggle"]')).toBeNull();
     expect(host.querySelector('[data-testid="pt-filters"]')).not.toBeNull();
   });
+  it('تغيير التصفية يُبقي الصفوف ظاهرة حتى يصل الرد، وكتابة من اللوحة تجعل القراءة التالية fresh مرة واحدة', async () => {
+    const { noteWrite, takeProgressWritten } = await import('./query-cache.js');
+    reply['admin.programs'] = { success: true, cohorts: [] };
+    reply['admin.progress-table'] = page;
+    await act(async () => root.render(<ProgressTable />));
+    await flush();
+    expect(host.querySelector('[data-testid="pt-scroll"]').getAttribute('aria-busy')).toBe('false');
+    // رد معلّق: الجدول باقٍ بصفوفه ومعلَّم بالانتظار، بلا دوّار
+    let done;
+    reply['admin.progress-table'] = (b) => new Promise((ok) => { done = () => ok(page(b)); });
+    await act(async () => host.querySelector('[data-testid="pt-preset-late"]').click());
+    await flush();
+    expect(host.querySelector('tbody').textContent).toContain('قائد p1');
+    expect(host.querySelector('[data-testid="pt-scroll"]').getAttribute('aria-busy')).toBe('true');
+    await act(async () => done());
+    await flush();
+    expect(host.querySelector('[data-testid="pt-scroll"]').getAttribute('aria-busy')).toBe('false');
+    // كتابة من أي شاشة: القراءة التالية وحدها تحمل fresh
+    reply['admin.progress-table'] = page;
+    noteWrite();
+    await act(async () => host.querySelector('[data-testid="pt-preset-late"]').click());
+    await flush();
+    expect(calls.filter(([a]) => a === 'admin.progress-table').at(-1)[1]).toEqual({ cohort_id: 'c1', fresh: 1 });
+    await act(async () => host.querySelector('[data-testid="pt-preset-late"]').click());
+    await flush();
+    expect(calls.filter(([a]) => a === 'admin.progress-table').at(-1)[1]).toEqual({ cohort_id: 'c1', preset: 'late' });
+    // قراءة أخذت العلم وفشلت: يعود العلم فتحمله القراءة التالية
+    noteWrite();
+    reply['admin.progress-table'] = { success: false, message: 'تعذّر' };
+    await act(async () => host.querySelector('[data-testid="pt-preset-late"]').click());
+    await flush();
+    expect(calls.filter(([a]) => a === 'admin.progress-table').at(-1)[1].fresh).toBe(1);
+    expect(host.querySelector('[role="alert"]').textContent).toBe('تعذّر');
+    expect(takeProgressWritten()).toBe(true);
+  });
 });
