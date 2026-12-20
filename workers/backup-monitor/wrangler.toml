@@ -4,7 +4,8 @@ main = "index.js"
 compatibility_date = "2025-01-01"
 
 [triggers]
-crons = ["17 * * * *"]
+# الدقيقة 17: حداثة النسخ. كل 5 دقائق: المراقب الخارجي (uptime.js)
+crons = ["17 * * * *", "*/5 * * * *"]
 
 [[r2_buckets]]
 binding = "BACKUPS"
@@ -12,4 +13,7 @@ bucket_name = "mi-backups"
 
 [vars]
 ALERT_FROM = "Milestone Impact <alerts@sunkvalue.com>"
+# للمراقب الخارجي: عنوان المشروع ومفتاحه العام (علني بطبيعته، كما في probe.yml)
+SUPABASE_URL = "https://eormhcupwgwpllhrfxxg.supabase.co"
+SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVvcm1oY3Vwd2d3cGxsaHJmeHhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA3OTY2OTksImV4cCI6MjA4NjM3MjY5OX0.xbZtLH9R9mE3ogfNToojrtzQUK799y5rZrj29ggB1f0"
 # أسرار اختيارية تُضبط في Cloudflare لا هنا (README.md): ALERT_TO وRESEND_API_KEY للبريد، وSLACK_BOT_TOKEN وSLACK_CHANNEL لسلاك
