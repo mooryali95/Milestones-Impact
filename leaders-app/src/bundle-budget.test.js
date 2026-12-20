@@ -20,8 +20,8 @@ describe('قطعة الدخول لتطبيق المشارك', () => {
       expect(app, s).not.toMatch(new RegExp(`^import [^\\n]*from './screens/${s}\\.jsx';`, 'm'));
       expect(app, s).toContain(`import('./screens/${s}.jsx')`);
     }
-    // ملف الدخول يُطلب مع الإقلاع لمن لا جلسة له، فلا رحلة ثانية بعد رسم التطبيق
-    expect(app).toContain('if (!session.get()) signInFile()');
+    // ملف الدخول يُطلب مع الإقلاع للجميع بلا شرط: «ادخل بحساب آخر» تعمل بلا اتصال لصاحب الجلسة
+    expect(app).toMatch(/^signInFile\(\)\.catch\(/m);
   });
   it('«رحلتي» لا تجرّ شاشة الأثر والقياس البعدي، والشعار الأفقي خارج ملف العلامة المشترك', () => {
     expect(read('leaders-app/src/screens/Journey.jsx')).not.toContain("from './Impact.jsx'");

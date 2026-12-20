@@ -33,10 +33,11 @@ import ConsultLauncher from './screens/ConsultLauncher.jsx';
 import { consultShown } from './consult.js';
 const Handbook = lazyView(() => import('./screens/Handbook.jsx'));
 // شاشات قبل الرحلة (الدخول، الملف، القياس، الرسم) لا يحتاجها مشارك في رحلته عند الفتح، فلكل منها قطعته. ملف الدخول
-// يُطلب مع إقلاع التطبيق لمن لا جلسة له (signInFile أدناه)، فلا ينتظر الزائر رحلة ثانية بعد رسم التطبيق
+// يُطلب مع إقلاع التطبيق للجميع بالتوازي (signInFile أدناه): الزائر لا ينتظر رحلة ثانية بعد رسم التطبيق، وصاحب
+// الجلسة الذي ينقطع اتصاله يجد «ادخل بحساب آخر» جاهزة، فالملف لا يُجلب بلا اتصال
 const signInFile = () => import('./screens/SignIn.jsx');
 const SignIn = lazyView(signInFile);
-if (!session.get()) signInFile().catch(() => { /* lazyView يعيد المحاولة عند الرسم */ });
+signInFile().catch(() => { /* lazyView يعيد المحاولة عند الرسم */ });
 const Profile = lazyView(() => import('./screens/Profile.jsx'));
 const MyData = lazyView(() => import('./screens/MyData.jsx'));
 const Assessment = lazyView(() => import('./screens/Assessment.jsx'));
