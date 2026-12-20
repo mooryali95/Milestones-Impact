@@ -11,7 +11,7 @@
 // الحمل تنبيه لا منع (قرار المالك): capacityOf نفسه الذي يُخرج الممتلئ من الترشيح الآلي.
 // دور التكليف وتواريخه وقبول الخبير في المرحلة 3 بترحيلها؛ هنا الدور من أدوار ملفه، والمدة مدة الدفعة. ودور الفريق
 // (team_role) يُكتب هنا وحده (teamAdd وteamSetRole وdeputyApprove).
-import { type AssignmentMail, audit, db, Fail, must, sendMail, teamAssignedMail } from './core.ts';
+import { type AssignmentMail, audit, db, Fail, must, ORG_COLS_NO_LOGO, sendMail, teamAssignedMail } from './core.ts';
 import { cohortMembers } from './programs.ts';
 import { adminSave as expertCreate } from './experts.ts';
 import { firstName } from './hall.js';
@@ -147,7 +147,7 @@ export async function orgTeam(b: Body) {
   if (!isUuid(b.organization_id)) throw new Fail('الجهة غير معروفة', 400);
   const msg = 'تعذّر قراءة فريق الجهة الآن، حاول بعد قليل';
   const cohorts = must(await db.from('cohorts').select('*').eq('organization_id', b.organization_id).order('created_at', { ascending: false }), msg) as any[];
-  const org = (await db.from('organizations').select('*').eq('id', b.organization_id).maybeSingle()).data as any;
+  const org = (await db.from('organizations').select(ORG_COLS_NO_LOGO).eq('id', b.organization_id).maybeSingle()).data as any;
   const experts = must(await db.from('experts').select(EXPERT_COLS), msg) as any[];
   const fb = await fallbackAdvisorId().catch(() => null);
   // من يصلح مستشارًا افتراضيًا للجهة: خبراء الرحلة المعتمدون، والمشرف العام منهم (م4)، ولو لم تكن للجهة دفعة بعد (يُحفظ افتراضيًا لدفعاتها)
@@ -415,7 +415,7 @@ export async function orgAssign(a: Admin, b: Body) {
   if (!isUuid(b.organization_id)) throw new Fail('الجهة غير معروفة', 400);
   const clear = b.expert_id == null || b.expert_id === '';
   const msg = 'تعذّر قراءة دفعات الجهة الآن، حاول بعد قليل';
-  const org = must(await db.from('organizations').select('*').eq('id', b.organization_id).maybeSingle(), msg) as any;
+  const org = must(await db.from('organizations').select(ORG_COLS_NO_LOGO).eq('id', b.organization_id).maybeSingle(), msg) as any;
   if (!org) throw new Fail('الجهة غير موجودة', 404);
   const e = clear ? null : await pickableAdvisor(b.expert_id);
   const info = e ? await fallbackInfo(e.id) : '';

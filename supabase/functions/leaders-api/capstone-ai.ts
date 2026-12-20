@@ -10,7 +10,7 @@
 //   • غياب المفتاح أو تعذّر النموذج لا يمس شيئًا: يقيّم المراجع بمعياره كما كان، ويُسجَّل السبب للإدارة.
 //   • اختبار التوافق أداة إدارية: النموذج نفسه بالتعليمات نفسها على وثائق قيّمها خبراء سابقًا، وبنوده المستويات وحدها.
 import Anthropic from 'npm:@anthropic-ai/sdk@1.4.0';
-import { audit, db, Fail } from './core.ts';
+import { audit, db, Fail, ORG_COLS_NO_LOGO } from './core.ts';
 import { capstoneSettingsOf } from './programs.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
 import { assessmentRow } from './capstone-assessments.js';
@@ -95,7 +95,7 @@ export async function aiOnFor(p: any): Promise<boolean> {
 // ── ما يُحجب: الاسم والبريد والهاتف والجهة كما كتبها أو كما رُبط بها ──
 async function identityOf(p: any) {
   const org = p.organization_id
-    ? await db.from('organizations').select('*').eq('id', p.organization_id).maybeSingle().then((r: any) => r.data || null, () => null)
+    ? await db.from('organizations').select(ORG_COLS_NO_LOGO).eq('id', p.organization_id).maybeSingle().then((r: any) => r.data || null, () => null)
     : null;
   return {
     names: [p.full_name, p.name_en].filter(Boolean),
