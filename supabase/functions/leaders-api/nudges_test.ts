@@ -240,3 +240,27 @@ Deno.test('حساب الاختبار الداخلي (is_test) لا يصله ال
     assertEquals(fresh.map((n) => n.participant_id), [pid(1)]);
   } finally { t.restore(); }
 });
+
+Deno.test('التذكير الآلي لا يحجب تذكير الإدارة ويحجب غيرها، وتذكير الإدارة أمس يحجبها (قرار المالك 2026-12-21)', async () => {
+  const t = install(world({
+    participants: [stuck(1), stuck(2)],
+    nudges: [
+      { participant_id: pid(1), sender: 'auto', sender_label: 'التذكير الآلي', created_at: ago(1), snapshot: {} },
+      { participant_id: pid(2), sender: 'admin', sender_label: 'الإدارة', created_at: ago(1), snapshot: {} },
+    ],
+  }));
+  try {
+    const before = await NU.nudgeLedger(pid(1), 'admin') as any;
+    assertEquals(before.now.allowed, true, 'الآلي أمس لا يعطّل زر الإدارة');
+    assertEquals(before.last.sender, 'auto', 'ويبقى آخر تذكير معروضًا لمن يرسل');
+    assertEquals((await NU.nudgeLedger(pid(1), 'mentor') as any).now.allowed, false, 'والمرشد يحترم الحد المشترك');
+    const held = await NU.nudgeLedger(pid(2), 'admin') as any;
+    assertEquals(held.now.allowed, false);
+    assert(Math.abs(Date.parse(held.now.allowed_at) - (Date.parse(ago(1)) + NUDGE_GAP_DAYS * 864e5)) < 5000, 'موعد الإتاحة = آخر تذكير يدوي + الحد');
+    const m = await NU.sendNudges({ kind: 'mentor', label: 'المرشد', by: 'm@x' }, [pid(1)]);
+    assertEquals([m.sent, m.skipped.recent], [0, 1]);
+    const a = await NU.sendNudges({ kind: 'admin', label: 'الإدارة', by: 'o@x' }, [pid(1), pid(2)]);
+    assertEquals([a.sent, a.skipped.recent], [1, 1], 'الإدارة ترسل لمن ذكّره الآلي، ولا تكرر على من ذكّرته أمس');
+    assertEquals((await NU.nudgeLedger(pid(1), 'admin') as any).now.allowed, false, 'وبعد إرسالها يبدأ حدّها');
+  } finally { t.restore(); }
+});

@@ -495,12 +495,14 @@ export async function unsubscribeRequest(req: Request, token: string) {
 // المحجوب لا يدخل الطابور ولا يُعاد، ويُسجَّل mail.suppressed. القوالب باقية، وإعادة أي موضوع بحذفه من هنا
 // قائمة البريد المركزية (تصور ضبط التنبيهات): البريد للأمان، وما ينتظر فعل المستخدم، والمواعيد، والنتائج النهائية، والسجلات المالية والقانونية.
 // كل موضوع لم يُدرج في MAIL_SEND_TOPICS يُكتب في مركز الرسائل وحده، فلا يعود بريد إعلامي بإضافة شفرة جديدة. الرسالة بلا موضوع تبقى على حالها.
-export const MAIL_SEND_TOPICS: readonly string[] = Object.freeze(['review-returned', 'model-returned', 'capstone-notes', 'sponsor-declined', 'agreement-confirm']);
+// التذكير الموحد ('nudge') يخرج بريدًا ومعه إشعاره في المنصة (تصحيح المالك 2026-12-21: القصد من قرار 1 ديسمبر أن يخرج من عنوان no-reply
+// ويوجّه إلى المنصة، لا أن يُحجب)، فمن غاب عن المنصة يصله
+export const MAIL_SEND_TOPICS: readonly string[] = Object.freeze(['review-returned', 'model-returned', 'capstone-notes', 'sponsor-declined', 'agreement-confirm', 'nudge']);
 export const MAIL_TOPIC_POLICY: Record<string, 'off' | 'platform'> = Object.freeze({
   'org-access': 'off', 'sponsor-approved': 'platform',
   'review-approved': 'platform', 'model-approved': 'platform', 'stage-move': 'platform', 'track-change': 'platform',
   'service-unlock': 'platform', 'observation': 'platform', 'share-note': 'platform', 'commitment-check': 'platform',
-  'nudge': 'platform', 'capstone-submitted': 'platform', 'capstone-approved': 'platform',
+  'capstone-submitted': 'platform', 'capstone-approved': 'platform',
 });
 export const mailTopicPolicy = (topic: string | null | undefined): 'off' | 'platform' | 'send' =>
   !topic ? 'send' : MAIL_SEND_TOPICS.includes(topic) ? 'send' : (MAIL_TOPIC_POLICY[topic] || 'platform');

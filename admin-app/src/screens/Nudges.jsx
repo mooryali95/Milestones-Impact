@@ -5,7 +5,7 @@
 // · NudgeLog: في ملف المشارك (تبويب «السجل»): التذكير الذي يناسبه الآن، وكل تذكير سبق بمرسله ومرحلته وأثره.
 // القواعد كلها على الخادم (nudges.ts والمحرك nudge.js): الحد المشترك بين كل المرسلين، والنص، والأثر.
 import React, { useCallback, useEffect, useState } from 'react';
-import { date, L } from '../leaders.js';
+import { date, dateTime, L } from '../leaders.js';
 import { Spinner, useEscape, useUI } from '../ui.jsx';
 import { lastLine, NUDGE_OUTCOME_AR, NUDGE_REPORT_WINDOWS, NUDGE_SKIP_AR } from '../../../supabase/functions/leaders-api/nudge.js';
 import { lastDaysAr } from '../../../supabase/functions/leaders-api/labels.js';
@@ -84,7 +84,7 @@ export function NudgeLog({ participantId, canWrite }) {
   useEffect(() => { load(); }, [load]);
   const send = async () => {
     const warn = r.last ? `\n${lastLine(r.last)}.` : '';
-    if (!(await confirm(`يصله بريد بخطوته التالية في «${r.now.stage}».${warn}`, { ok: 'أرسل التذكير' }))) return;
+    if (!(await confirm(`يصله بريد بخطوته التالية في «${r.now.stage}» وزر يعيده إلى المنصة، ويُكتب في مركز رسائله.${warn}`, { ok: 'أرسل التذكير' }))) return;
     const d = await L('admin.nudge', { participant_ids: [participantId] });
     toast(!d.success ? d.message : d.sent ? 'أُرسل التذكير وكُتب في سجله' : `لم يُرسل: ${skipCounts(d.skipped)}`);
     load();
@@ -94,7 +94,7 @@ export function NudgeLog({ participantId, canWrite }) {
       <div className="la-row between">
         <h3 id="pf-nd-h">التذكيرات {r?.success && <small className="la-muted">· {r.total}{r.total ? ` · تقدّم بعد ${r.progressed}` : ''}</small>}</h3>
         {r?.success && r.now?.ok && canWrite && (
-          <button type="button" className="btn-sm ghost" onClick={send} disabled={!r.now.allowed} title={r.now.allowed ? undefined : `الحد المشترك ${r.gap_days} أيام بين أي تذكيرين`}>ذكّره الآن</button>
+          <button type="button" className="btn-sm ghost" onClick={send} disabled={!r.now.allowed} aria-describedby={r.now.allowed ? undefined : 'pf-nd-why'}>ذكّره الآن</button>
         )}
       </div>
       {!r ? <Spinner /> : !r.success ? <p className="la-err">{r.message}</p> : <>
@@ -102,7 +102,8 @@ export function NudgeLog({ participantId, canWrite }) {
           <div className="nd-now">
             <small className="la-muted">ما سيصله الآن · {r.now.stage}{r.now.days != null ? ` · متوقف ${daysAr(r.now.days)}` : ''}</small>
             <blockquote className="nd-sample">{r.now.text}</blockquote>
-            {r.last && <small className={r.now.allowed ? 'la-muted' : 'nd-recent'}>{lastLine(r.last)}{r.now.allowed ? '' : `، والتذكير التالي بعد ${r.gap_days} أيام من آخر تذكير`}</small>}
+            {r.last && <small className="la-muted">{lastLine(r.last)}</small>}
+            {!r.now.allowed && <small id="pf-nd-why" className="nd-recent" role="note" data-testid="nd-why">الزر متوقف: بين كل تذكيرين من الإدارة {r.gap_days} أيام{r.now.allowed_at ? `، ويُتاح ${dateTime(r.now.allowed_at)}` : ''}.</small>}
           </div>
         ) : <p className="la-muted">لا تذكير يناسبه الآن: {NUDGE_SKIP_AR[r.now?.why] || 'لا خطوة مطلوبة منه'}.</p>}
         {!r.ledger && <p className="la-muted">سجل التذكير يبدأ بعد تطبيق ترحيله.</p>}
