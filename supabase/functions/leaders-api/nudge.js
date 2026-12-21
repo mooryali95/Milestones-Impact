@@ -22,11 +22,11 @@ export const NUDGE_SENDERS = ['admin', 'mentor', 'assistant', 'coordinator', 'au
 export const NUDGE_SENDER_AR = {
   admin: 'الإدارة', mentor: 'المرشد', assistant: 'المساعد نيابة عن المرشد', coordinator: 'منسق الجهة', auto: 'التذكير الآلي', expert: 'الخبير',
 };
-export const NUDGE_OUTCOME_AR = { progressed: 'تقدّم بعده', waiting: 'ينتظر', none: 'بلا أثر بعد' };
+export const NUDGE_OUTCOME_AR = { progressed: 'تقدّم بعده', waiting: 'لم يتقدم بعد', none: 'بلا أثر بعد' };
 // لماذا لا يُذكَّر: يُعرض في المعاينة قبل الإرسال
 export const NUDGE_SKIP_AR = {
   out: 'خارج البرنامج (منسحب أو موقوف)', demo: 'حساب تجريبي', no_email: 'بلا بريد', approval: 'ينتظر اعتماد الإدارة لا خطوة منه',
-  finished: 'أتم الرحلة', locked: 'مرحلته مقفلة بانتظار ما ليس بيده', nothing: 'لا خطوة مطلوبة منه الآن', recent: 'ذُكِّر قريبًا',
+  finished: 'أتم الرحلة', locked: 'مرحلته مقفلة بانتظار ما ليس بيده', nothing: 'لا خطوة مطلوبة منه الآن', recent: 'ذُكِّر قريبًا', failed: 'تعذّر إرسال بريده',
 };
 
 const DAY = 864e5;
@@ -114,6 +114,10 @@ export function gate(last, now = Date.now(), gapDays = NUDGE_GAP_DAYS) {
   if (Date.parse(iso(now)) - Date.parse(last.created_at) >= gapDays * DAY) return { ok: true, last: lastView(last, days) };
   return { ok: false, why: 'recent', last: lastView(last, days) };
 }
+/** متى يُتاح التذكير التالي بعد آخر تذكير محسوب على المرسل */
+export const nextAllowedAt = (last, gapDays = NUDGE_GAP_DAYS) => (last?.at ? new Date(Date.parse(last.at) + gapDays * DAY).toISOString() : null);
+// التذكير الآلي والمساعد لا يحجبان تذكير الإدارة (قرار المالك 2026-12-21): حدّ الإدارة بين تذكيرين بيد إنسان
+export const NUDGE_AUTO_SENDERS = ['auto', 'assistant'];
 const lastView = (l, days) => ({ by: l.sender_label || NUDGE_SENDER_AR[l.sender] || l.sender, sender: l.sender, at: l.created_at, days });
 
 /** «ذكّره المرشد قبل يومين»: سطر واحد يراه كل مرسل قبل أن يرسل */

@@ -85,9 +85,9 @@ export const MAIL_TYPES = Object.freeze([
   T('participant-experts', 'participant', 'qualification', 'instant', 'الخبراء والمقيّمون', 'خبيره المسند، ورسائل الخبير وجلساته، ومقيّم لم يُعتمد.',
     { category: 'experts', match: [{ category: 'experts' }] }),
   T('reminders', 'participant', 'any', 'scheduled', 'التذكيرات والمتابعة', 'تذكير خطوته التالية، وإكمال التسجيل والقياس، والمسار الذي ينتظره، ومتابعة الأثر.',
-    { category: 'reminders', match: [{ category: 'reminders' }], gallery: ['reminder', 'stuck', 'pay-reminder'] }),
+    { category: 'reminders', topics: ['nudge'], match: [{ topic: 'nudge' }, { category: 'reminders' }], gallery: ['reminder', 'stuck', 'pay-reminder'] }),
   T('platform-only', 'participant', 'qualification', 'platform', 'إعلامات في المنصة وحدها', 'الاعتمادات والانتقالات والإتاحات وما شابهها: تُكتب في مركز رسائله، ولا تُرسل بالبريد.',
-    { topics: ['review-approved', 'model-approved', 'stage-move', 'track-change', 'service-unlock', 'observation', 'share-note', 'commitment-check', 'nudge', 'capstone-submitted', 'capstone-approved', 'sponsor-approved', 'org-access'], gallery: ['observation'] }),
+    { topics: ['review-approved', 'model-approved', 'stage-move', 'track-change', 'service-unlock', 'observation', 'share-note', 'commitment-check', 'capstone-submitted', 'capstone-approved', 'sponsor-approved', 'org-access'], gallery: ['observation'] }),
 
   // ── خارج المنصة: من لا حساب له ──
   T('rater-request', 'external', 'impact', 'instant', 'طلب التقدير للمقيّم', 'حين يُعتمد مقيّم، وتذكيره قبل إغلاق تقييم 360.',

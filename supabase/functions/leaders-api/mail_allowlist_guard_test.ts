@@ -23,7 +23,7 @@ Deno.test('كل موضوع مكتوب في الشفرة إما في القائم
 const SITES: Array<[string, string]> = [
   ['admin.ts', "'review-approved'"], ['admin.ts', "'stage-move'"], ['admin.ts', "'model-approved'"],
   ['track-history.ts', "'track-change'"], ['service-unlock.ts', "'service-unlock'"], ['observations.ts', "'observation'"],
-  ['share.ts', "'share-note'"], ['commitments.ts', "'commitment-check'"], ['nudges.ts', "'nudge'"],
+  ['share.ts', "'share-note'"], ['commitments.ts', "'commitment-check'"],
   ['capstone.ts', "'capstone-submitted'"], ['capstone.ts', "'capstone-approved'"], ['sponsor.ts', "'sponsor-approved'"],
 ];
 Deno.test('الرسائل الإعلامية تحمل موضوعها فلا تصل بالبريد', async () => {
@@ -32,6 +32,10 @@ Deno.test('الرسائل الإعلامية تحمل موضوعها فلا تص
     assert(src.includes(`topic: ${t}`) || src.includes(`? ${t}`) || src.includes(`: ${t}`), `${f} ${t}`);
     assert(mailTopicPolicy(t.slice(1, -1)) === 'platform', t);
   }
+  // التذكير الموحد يخرج بريدًا (تصحيح المالك 2026-12-21)، ويحمل موضوعه فيبقى قرار قناته في مكان واحد
+  const nu = await Deno.readTextFile(new URL('./nudges.ts', import.meta.url));
+  assert(nu.includes("topic: 'nudge'"));
+  assert(mailTopicPolicy('nudge') === 'send');
   const sp = await Deno.readTextFile(new URL('./sponsor.ts', import.meta.url));
   assert(sp.includes("category: 'journey', topic: 'sponsor-declined'"));
 });
