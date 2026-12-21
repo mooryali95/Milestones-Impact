@@ -62,6 +62,8 @@ export const DENSITY_KEY = 'mi_admin_pt_density';
 export function readDensity() { try { return localStorage.getItem(DENSITY_KEY) === 'compact' ? 'compact' : 'comfy'; } catch { return 'comfy'; } }
 export function writeDensity(v) { try { localStorage.setItem(DENSITY_KEY, v); } catch { /* محجوب: للجلسة وحدها */ } }
 // المحددون خارج القائمة الظاهرة بعد تغيير المرشح
+// عدد الصفوف المرسومة في كل دفعة من «اعرض المزيد»
+export const ROWS_STEP = 100;
 export const pickedOutside = (picked, shown) => { const on = new Set(shown.map((p) => p.id)); return [...picked].filter((id) => !on.has(id)).length; };
 // roving tabindex: الصف التالي بالأسهم وHome وEnd (null لمفتاح آخر)
 export function rovingNext(key, i, n) {
@@ -238,11 +240,18 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const narrow = () => setPicked((s) => new Set(shown.filter((p) => s.has(p.id)).map((p) => p.id)));
   // roving tabindex: صف واحد في التبويب، والأسهم تنقل بين الصفوف، وEnter يفتح
   const [rove, setRove] = useState(0);
-  const roveAt = Math.min(rove, Math.max(0, shown.length - 1));
+  // «اعرض المزيد» (قرار المالك 2026-12-21): يُرسم من الصفوف ROWS_STEP ثم يزيد بالطلب، فلا يُعاد رسم الدفعة كلها مع كل حرف
+  // في البحث. التحديد والتصدير وقائمة السابق والتالي على ما يطابق الفلاتر كله (shown)، لا على المرسوم وحده
+  const [more, setMore] = useState(ROWS_STEP);
+  const filterSig = JSON.stringify(f);
+  const firstSig = useRef(true);
+  useEffect(() => { if (firstSig.current) { firstSig.current = false; return; } setMore(ROWS_STEP); }, [filterSig]);
+  const drawn = shown.length > more ? shown.slice(0, more) : shown;
+  const roveAt = Math.min(rove, Math.max(0, drawn.length - 1));
   const rowKey = (e, i, id) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter') return open(id);
-    const j = rovingNext(e.key, i, shown.length);
+    const j = rovingNext(e.key, i, drawn.length);
     if (j == null) return;
     e.preventDefault();
     setRove(j);
@@ -257,6 +266,9 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     const s = spot.current;
     if (!list || !s) return;
     spot.current = null;
+    // الصف الذي يُعاد إليه قد يكون بعد المرسوم: يُرسم ما يبلغه قبل التمرير
+    const at = s.id ? shown.findIndex((p) => p.id === s.id) : -1;
+    if (at >= ROWS_STEP) setMore(Math.ceil((at + 1) / ROWS_STEP) * ROWS_STEP);
     requestAnimationFrame(() => {
       window.scrollTo({ top: s.y });
       const row = s.id && document.querySelector(`tr[data-pid="${CSS.escape(s.id)}"]`);
@@ -382,7 +394,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
           {!list ? <tr className="loading-row"><td colSpan={nCols}><Spinner /></td></tr>
             : error ? <tr><td colSpan={nCols}><div className="la-err">{error} <button className="btn-sm ghost" onClick={() => load(lastQ.current)}>حاول مرة أخرى</button></div></td></tr>
               : !shown.length ? <tr><td colSpan={nCols}>{all.length ? <NoMatch what="مشاركين" /> : <Empty title="لا مشاركين بعد" hint="يظهر هنا كل من يسجل من رابط جهته، ومن تضيفه أنت.">{canWrite && <><button className="btn-sm primary" type="button" onClick={() => setImporting(true)}>أضف مشاركين من قائمة</button><button className="btn-sm ghost" type="button" onClick={() => setAdding(true)}>أضف مشاركًا واحدًا</button></>}</Empty>}</td></tr>
-                : shown.map((p, i) => {
+                : drawn.map((p, i) => {
                   const og = orgOf(p);
                   const code = trackOfPlacements(p.placements);
                   const extra = [p.effort?.level === 'low' && ['bad', 'مستعجل', p.effort.note], p.effort?.level === 'watch' && ['warn', 'يُراجع', p.effort.note],
@@ -407,6 +419,12 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
                 })}
         </tbody>
       </table></div>
+      {list && !error && shown.length > drawn.length && (
+        <div className="la-row" data-testid="rows-more">
+          <button type="button" className="btn-sm ghost" onClick={() => setMore((n) => n + ROWS_STEP)}>اعرض المزيد</button>
+          <small className="la-muted" role="status">يظهر {drawn.length} من {shown.length}</small>
+        </div>
+      )}
       {importing && <ImportParticipants orgs={orgs} onClose={(added) => { setImporting(false); if (added) { toast('أُضيف المشاركون'); load(); } }} />}
       {adding && (
         <Form title="إضافة مشارك"
