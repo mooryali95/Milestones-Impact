@@ -152,13 +152,13 @@ export function cleanScheduleReport(raw, stageKeys, titles = {}) {
 export function cleanMilestone(raw, stageKeys) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const title_ar = String(r.title_ar || '').trim().slice(0, 160);
-  if (!title_ar) throw new Error('اسم المعلم مطلوب');
+  if (!title_ar) throw new Error('اسم المَعلم مطلوب');
   const anchor = Object.hasOwn(MILESTONE_ANCHOR_AR, r.anchor) ? r.anchor : 'stage_end';
   const stage_key = r.stage_key ? String(r.stage_key) : null;
   if (stage_key && !(stageKeys || []).includes(stage_key)) throw new Error('المرحلة غير موجودة في البرنامج');
-  if ((anchor === 'stage_end' || anchor === 'stage_start') && !stage_key) throw new Error('اختر المرحلة التي يرتبط بها المعلم');
+  if ((anchor === 'stage_end' || anchor === 'stage_start') && !stage_key) throw new Error('اختر المرحلة التي يرتبط بها المَعلم');
   const fixed_date = anchor === 'date' ? (ISO.test(r.fixed_date || '') ? r.fixed_date : null) : null;
-  if (anchor === 'date' && !fixed_date) throw new Error('اختر تاريخ المعلم');
+  if (anchor === 'date' && !fixed_date) throw new Error('اختر تاريخ المَعلم');
   const off = Number(r.offset_days);
   const offset_days = anchor === 'date' || !Number.isFinite(off) ? 0 : Math.max(-365, Math.min(365, Math.round(off)));
   const complete = r.complete === 'manual' || !stage_key ? 'manual' : 'stage';
@@ -322,7 +322,7 @@ export const MILESTONE_GRACE_DAYS = 3;
 const SUBMITTED = new Set(['submitted', 'done', 'returned']);
 export function approvalBlock(m, stage = null) {
   if (!m || m.done) return null;
-  if (m.status === 'not_open') return 'لم يُفتح هذا المعلم بعد: البوابة التي قبله لم تُجتز';
+  if (m.status === 'not_open') return 'لم يُفتح هذا المَعلم بعد: البوابة التي قبله لم تُجتز';
   if (!stage) return null;
   if (stage.status === 'locked') return `مرحلته «${stage.title_ar || stage.key}» لم تُفتح للمشارك بعد`;
   if (stage.status !== 'done' && !(stage.items || []).some((x) => SUBMITTED.has(x.status))) return `لا تسليم من المشارك في مرحلة «${stage.title_ar || stage.key}» بعد`;

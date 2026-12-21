@@ -68,7 +68,7 @@ export function continuousAssessment({ quizzes = [], models = [], ratings = [], 
   for (const m of milestones) {
     if (m.done === false) continue;
     const p = rubricPct(m.scores);
-    if (p != null) events.push({ source: 'milestones', at: m.done_at, pct: p, label: m.title_ar || 'معلم' });
+    if (p != null) events.push({ source: 'milestones', at: m.done_at, pct: p, label: m.title_ar || 'مَعلم' });
   }
   // المختبر: أول محاولة منتهية وأفضلها لكل أداة؛ المتوسط بينهما يكافئ التعلم ولا يقيس الأداء بعد كشف الحل وحده
   const byItem = new Map();
@@ -116,9 +116,9 @@ export function continuousAssessment({ quizzes = [], models = [], ratings = [], 
 }
 
 function reasonFor(key, ev, value, quizItems) {
-  if (!ev.length) return { quizzes: 'لم يُجب عن اختبار باب بعد', models: 'لم يُقيَّم له نموذج بعد', milestones: 'لم يُقيَّم له معلم بالمعيار بعد', lab: 'لم يُتم أداة في المختبر بعد', katon: 'لم يُتم موضوعًا في «كاتون» بعد', peer: 'لم يؤكّد الخبير له إسهامًا في طلبات زملائه بعد' }[key];
+  if (!ev.length) return { quizzes: 'لم يُجب عن اختبار باب بعد', models: 'لم يُقيَّم له نموذج بعد', milestones: 'لم يُقيَّم له مَعلم بالمعيار بعد', lab: 'لم يُتم أداة في المختبر بعد', katon: 'لم يُتم موضوعًا في «كاتون» بعد', peer: 'لم يؤكّد الخبير له إسهامًا في طلبات زملائه بعد' }[key];
   const n = ev.length;
   const low = [...ev].sort((a, b) => a.pct - b.pct)[0];
-  const base = { quizzes: `الصواب في ${quizItems} سؤالًا عبر ${n} اختبار`, models: `متوسط ${n} نموذج مقيَّم`, milestones: `متوسط ${n} معلم بالمعيار`, lab: `متوسط أول محاولة وأفضلها في ${n} أداة`, katon: `يقين صادق في ${n} موضوع`, peer: `${n} إسهام أكّده الخبير أو صحّحه` }[key];
+  const base = { quizzes: `الصواب في ${quizItems} سؤالًا عبر ${n} اختبار`, models: `متوسط ${n} نموذج مقيَّم`, milestones: `متوسط ${n} مَعلم بالمعيار`, lab: `متوسط أول محاولة وأفضلها في ${n} أداة`, katon: `يقين صادق في ${n} موضوع`, peer: `${n} إسهام أكّده الخبير أو صحّحه` }[key];
   return value < 60 && n > 1 ? `${base}؛ أضعفها «${low.label}» (${low.pct}٪)` : base;
 }

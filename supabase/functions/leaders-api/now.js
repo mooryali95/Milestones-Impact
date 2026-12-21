@@ -110,7 +110,7 @@ export function whereNow({ participant: p = {}, journey = [], cohort = null, wai
   const s = (sessions || []).filter((x) => x?.status === 'booked' && String(x.starts_at || '') > iso).sort((a, b) => String(a.starts_at).localeCompare(String(b.starts_at)))[0];
   const m = (milestones || []).filter((x) => x && !x.done && x.due).sort((a, b) => String(a.due).localeCompare(String(b.due)))[0];
   const next = s ? { text: `جلسة توجيه${s.expert ? ` مع ${s.expert}` : ''}`, at: s.starts_at, tab: 'initiative' }
-    : m ? { text: `${String(m.due) < iso.slice(0, 10) ? 'متأخر: ' : ''}${m.title_ar || m.title || 'معلم'}`, at: m.due, tab: 'journey' }
+    : m ? { text: `${String(m.due) < iso.slice(0, 10) ? 'متأخر: ' : ''}${m.title_ar || m.title || 'مَعلم'}`, at: m.due, tab: 'journey' }
     : { text: 'لا موعد قادم', at: null, tab: null };
 
   return { stage, waiting_on, last_activity, next, verdict: verdictOf({ waiting_on, last_activity, cohort, live, now }) };

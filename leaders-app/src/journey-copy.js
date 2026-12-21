@@ -19,10 +19,13 @@ export function stageTally(stages) {
 export const stagesOfAr = (n) => countAr(n, 'مرحلة واحدة', 'مرحلتين', 'مراحل', 'مرحلة');
 
 // ── المعدود العربي في المعالم ──
-export const lateCountAr = (n) => countAr(n, 'معلم متأخر', 'معلمان متأخران', 'معالم متأخرة', 'معلمًا متأخرًا');
+// تعريف الكلمة حيث تُقدَّم للمشارك أول مرة (قرار المالك 2026-12-21): «معلم» بلا حركة تُقرأ «مُعلِّم»، فالمفرد بفتحة
+// في كل نص ظاهر (milestone-word.test.js)، والتعريف سطر واحد تحت «معالمك»
+export const MILESTONE_DEF_AR = 'المَعلم محطة لها موعد في رحلتك (Milestone).';
+export const lateCountAr = (n) => countAr(n, 'مَعلم متأخر', 'مَعلمان متأخران', 'معالم متأخرة', 'مَعلمًا متأخرًا');
 export const lateShortAr = (n) => countAr(n, 'واحد متأخر', 'اثنان متأخران', 'متأخرة', 'متأخرًا');
 export const lateByAr = (days) => `متأخر ${countAr(days, 'يومًا واحدًا', 'يومين', 'أيام', 'يومًا')}`;
-export const lateBannerAr = (late, maxDays) => (late === 1 ? `لديك معلم ${lateByAr(maxDays)}.`
+export const lateBannerAr = (late, maxDays) => (late === 1 ? `لديك مَعلم ${lateByAr(maxDays)}.`
   : `لديك ${lateCountAr(late)}، وأقصى التأخر ${countAr(maxDays, 'يوم واحد', 'يومان', 'أيام', 'يومًا')}.`);
 
 // ── صيغة الموعد: واحدة لبطاقة «جلستك» ولقائمة الجلسات في المرحلة ──

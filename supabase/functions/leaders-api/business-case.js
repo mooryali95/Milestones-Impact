@@ -202,7 +202,7 @@ export function businessCase(doc) {
     // بلا فصل الحوكمة (التأسيسي): صاحب القرار من البطاقة
     ['من يقرر', text(doc, 'governance', 'structure') || (has('governance') ? null : text(doc, 'initiative-charter', 'sponsor'))],
     ['المدة', durationAr(text(doc, 'initiative-charter', 'start'), text(doc, 'initiative-charter', 'end'))],
-    ['الخطة', [milestones?.rows.length ? countAr(milestones.rows.length, 'معلم واحد', 'معلمان', 'معالم', 'معلمًا') : null, activities?.rows.length ? `${countAr(activities.rows.length, 'نشاط واحد', 'نشاطان', 'أنشطة', 'نشاطًا')} في الجدول` : null].filter(Boolean).join('، و') || null],
+    ['الخطة', [milestones?.rows.length ? countAr(milestones.rows.length, 'مَعلم واحد', 'مَعلمان', 'معالم', 'مَعلمًا') : null, activities?.rows.length ? `${countAr(activities.rows.length, 'نشاط واحد', 'نشاطان', 'أنشطة', 'نشاطًا')} في الجدول` : null].filter(Boolean).join('، و') || null],
     ['المخاطر العالية', risks.length ? risks.map((x) => `${x.title}${x.owner ? ` (المالك: ${x.owner})` : ''}`).join('؛ ') : null],
     ['القياس', plan?.rows.length ? `${countAr(plan.rows.length, 'مؤشر واحد', 'مؤشران', 'مؤشرات', 'مؤشرًا')} بخطة قياس` : null],
   ]);
@@ -236,7 +236,7 @@ export function launchPlan(doc) {
       const at = parseWhen(ms.cell(r, d), { anchor, edge: 'end' });
       if (at == null) continue;
       const dec = ms.cell(r, q), by = ms.cell(r, who);
-      dated.push({ at, kind: 'milestone', text: `معلم: ${ms.cell(r, 0)}${dec ? `، والقرار عنده ${dec}` : ''}${by ? ` (${by})` : ''}` });
+      dated.push({ at, kind: 'milestone', text: `مَعلم: ${ms.cell(r, 0)}${dec ? `، والقرار عنده ${dec}` : ''}${by ? ` (${by})` : ''}` });
     }
   }
   const start = parseDate(text(doc, 'initiative-charter', 'start') || '') ?? (dated.length ? Math.min(...dated.map((x) => x.at)) : null);

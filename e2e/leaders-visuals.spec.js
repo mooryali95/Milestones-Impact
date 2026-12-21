@@ -59,14 +59,14 @@ test('لوحة المبادرة: جانت بعلاقاته ومساره الحر
   await expect(stats).toContainText('4');
   await expect(stats).toContainText('69');
   const svg = page.locator('.viz-scroll svg');
-  await expect(svg).toHaveAttribute('aria-label', 'مخطط جانت: 4 نشاطًا و1 معلمًا');
+  await expect(svg).toHaveAttribute('aria-label', 'مخطط جانت: 4 نشاطًا و1 مَعلمًا');
   await expect(svg.locator('[data-code]')).toHaveCount(4);
   await expect(svg.locator('path[marker-end]')).toHaveCount(4);
   await expect(svg.getByText('SS+5')).toBeVisible();
   // اللوحات بحسب فصول الوثيقة: الجدول والمعالم هنا، فثلاث لوحات
   await expect(page.getByRole('tablist', { name: 'اللوحات' }).getByRole('tab')).toHaveText(['المخطط الزمني والعلاقات', 'الشبكة والمسار الحرج', 'خارطة المعالم']);
   await page.getByRole('tab', { name: 'خارطة المعالم' }).click();
-  await expect(page.locator('.viz-scroll svg')).toHaveAttribute('aria-label', 'خارطة المعالم: 1 معلمًا');
+  await expect(page.locator('.viz-scroll svg')).toHaveAttribute('aria-label', 'خارطة المعالم: 1 مَعلمًا');
   await page.getByRole('tab', { name: 'الشبكة والمسار الحرج' }).click();
   await expect(page.getByText('المسار الحرج: تحليل البيانات ← تصميم الحل ← الإطلاق.')).toBeVisible();
   // العقدة تحت نصها: النقر على مجموعتها كما يفعل المستخدم على أي جزء منها

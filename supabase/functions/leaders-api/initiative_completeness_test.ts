@@ -234,3 +234,14 @@ Deno.test('adminDocExport: المدير القارئ يُرفض طلبه الن�
   assertEquals([e.status, e.code], [403, 'export_forbidden']);
   assertEquals(t.audit_log.filter((x) => x.action === 'admin.docExport').length, 0);
 });
+
+Deno.test('الإدارة تفتح أو تحمّل وثيقة مشارك لم يُعتمد مساره: الرفض بصيغة المدير لا بصيغة المشارك', async () => {
+  const P = U(990071);
+  installFake({ participants: [{ id: P, full_name: 'ق', organization_id: ORG }], capstones: [], audit_log: [] });
+  const admin = { email: 'a@x.sa', role: 'admin', method: 'passkey' } as any;
+  for (const run of [() => X.adminDocExport(admin, { participant_id: P }), () => X.adminGet({ participant_id: P }, admin)]) {
+    const e: any = await assertRejects(run);
+    assertEquals([e.message, e.status, e.code], [X.ADMIN_DOC_LOCKED_AR, 403, 'locked']);
+  }
+  assert(!X.ADMIN_DOC_LOCKED_AR.includes('مبادرتك'));
+});

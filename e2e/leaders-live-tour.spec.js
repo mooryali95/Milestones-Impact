@@ -89,7 +89,7 @@ test('الجولة الحيّة: ثماني عشرة خطوة على شاشات 
   await expect(tour.getByRole('heading', { name: 'طلبات الأقران' })).toBeVisible();
   await expect(page.locator('[data-tour="peer"]')).toBeVisible();
   await tour.getByRole('button', { name: 'اطرح سؤالًا تجريبيًا' }).click();
-  await expect(page.locator('[data-tour="peer"]')).toContainText('ما الفرق العملي بين معلم القيمة ومعلم الإنجاز');
+  await expect(page.locator('[data-tour="peer"]')).toContainText('ما الفرق العملي بين مَعلم القيمة ومَعلم الإنجاز');
 
   // 14: الأثر يضيء تبويبه المقفل
   await expect(tour.getByRole('heading', { name: 'الأثر' })).toBeVisible();

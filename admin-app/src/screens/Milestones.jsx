@@ -19,13 +19,13 @@ import {
 const STATUS_CHIP = { done: 'ok', late: 'bad', due_soon: 'warn', on_time: '', unscheduled: '', not_open: '', awaiting_reviewer: 'warn' };
 
 const fields = (stages) => [
-  { name: 'title_ar', label: 'اسم المعلم (مثل: نهاية التدريب، تسليم هيكل المشروع)' },
+  { name: 'title_ar', label: 'اسم المَعلم (مثل: نهاية التدريب، تسليم هيكل المشروع)' },
   { name: 'anchor', label: 'موعده مرتبط بـ', type: 'select', options: MILESTONE_ANCHOR_AR },
   { name: 'stage_key', label: 'المرحلة', type: 'select', empty: 'بلا مرحلة', options: Object.fromEntries(stages.map((s) => [s.key, s.title_ar])),
     show: (v) => v.anchor === 'stage_end' || v.anchor === 'stage_start' || v.complete === 'stage' },
   { name: 'offset_days', label: 'إزاحة بالأيام (موجبة بعد، سالبة قبل)', type: 'number', show: (v) => v.anchor !== 'date' },
   { name: 'fixed_date', label: 'التاريخ', type: 'date', show: (v) => v.anchor === 'date' },
-  { name: 'complete', label: 'يكتمل', type: 'select', options: MILESTONE_COMPLETE_AR, help: 'الآلي يحتاج مرحلة؛ والمعلم بلا مرحلة يعتمده الأدمن أو الخبير.' },
+  { name: 'complete', label: 'يكتمل', type: 'select', options: MILESTONE_COMPLETE_AR, help: 'الآلي يحتاج مرحلة؛ والمَعلم بلا مرحلة يعتمده الأدمن أو الخبير.' },
   { name: 'description_ar', label: 'ما المطلوب من المشارك', type: 'textarea', rows: 3 },
   { name: 'weight', label: 'وزنه في التقييم الختامي (اختياري، 0 إلى 100)', type: 'number' },
   { name: 'active', label: 'فعّال', type: 'check' },
@@ -52,15 +52,15 @@ export function ProgramMilestones({ pid, stages, canWrite, onList }) {
   if (!list) return <Spinner />;
   const live = stages.filter((s) => s.active !== false);
   const edit = (m = { anchor: 'stage_end', complete: 'stage', offset_days: 0, active: true }) => setForm({
-    title: m.id ? `معلم: ${m.title_ar}` : 'معلم جديد', fields: fields(live), values: m,
+    title: m.id ? `مَعلم: ${m.title_ar}` : 'مَعلم جديد', fields: fields(live), values: m,
     onSave: (v) => L('admin.milestone-save', { program_id: pid, row: { ...v, id: m.id } }),
     onDelete: m.id ? () => L('admin.milestone-delete', { id: m.id }) : undefined,
   });
   // معلم عند نهاية كل مرحلة ليس لها معلم بعد: بداية سريعة يعدّلها الأدمن
   const seed = async () => {
     const missing = live.filter((s) => !list.some((m) => m.stage_key === s.key && m.anchor === 'stage_end'));
-    if (!missing.length) return toast('لكل مرحلة معلم عند نهايتها');
-    if (!(await confirm(`إضافة معلم عند نهاية ${missing.length} مرحلة؟ يكتمل آليًا باكتمالها، وتعدّل أي معلم بعدها.`))) return;
+    if (!missing.length) return toast('لكل مرحلة مَعلم عند نهايتها');
+    if (!(await confirm(`إضافة مَعلم عند نهاية ${missing.length} مرحلة؟ يكتمل آليًا باكتمالها، وتعدّل أي مَعلم بعدها.`))) return;
     for (const s of missing) await L('admin.milestone-save', { program_id: pid, row: { title_ar: `نهاية ${s.title_ar}`, stage_key: s.key, anchor: 'stage_end', complete: 'stage', offset_days: 0 } });
     toast('أُضيفت المعالم'); load();
   };
@@ -68,9 +68,9 @@ export function ProgramMilestones({ pid, stages, canWrite, onList }) {
     <section className="la-card" aria-label="معالم البرنامج">
       <div className="la-row between">
         <h3>المعالم <small className="la-muted">· {list.filter((m) => m.active).length}</small></h3>
-        {canWrite && <div className="la-row"><button className="la-link" onClick={seed}>معلم لنهاية كل مرحلة</button><button className="btn-sm ghost" onClick={() => edit()}>+ معلم</button></div>}
+        {canWrite && <div className="la-row"><button className="la-link" onClick={seed}>مَعلم لنهاية كل مرحلة</button><button className="btn-sm ghost" onClick={() => edit()}>+ مَعلم</button></div>}
       </div>
-      <p className="la-muted">المعلم نقطة يُقاس عندها موقع المشارك وتأخره. موعده يُحسب من جدول دفعته، فالبرنامج نفسه يصلح لشهر أو لسنة.</p>
+      <p className="la-muted">المَعلم نقطة يُقاس عندها موقع المشارك وتأخره. موعده يُحسب من جدول دفعته، فالبرنامج نفسه يصلح لشهر أو لسنة.</p>
       {(() => {
         // المعالم المطابقة للافتراض تُطوى في سطر واحد ورابط «عرضها»، ولا يظهر صف إلا لمخالف (foldMilestones)
         const { folded, shown } = foldMilestones(list, stages);
@@ -186,7 +186,7 @@ export function ParticipantMilestones({ p, list, summary, canWrite, onDone, titl
   return (
     <section className="la-card" aria-label={title}>
       <div className="la-row between"><h3>{title}</h3>
-        {summary && <span className="la-muted">{summary.done}/{summary.total} منجز{summary.late ? ` · ${countAr(summary.late, 'معلم متأخر', 'معلمان متأخران', 'متأخرة', 'متأخرًا')} (أقصاه ${daysCountAr(summary.max_late)})` : ''}</span>}</div>
+        {summary && <span className="la-muted">{summary.done}/{summary.total} منجز{summary.late ? ` · ${countAr(summary.late, 'مَعلم متأخر', 'مَعلمان متأخران', 'متأخرة', 'متأخرًا')} (أقصاه ${daysCountAr(summary.max_late)})` : ''}</span>}</div>
       <ul className="la-reqs">{list.map((m) => (
         <li key={m.id}>
           <span><b>{m.title_ar}</b> <span className={`la-chip ${STATUS_CHIP[m.status]}`}>{MILESTONE_STATUS_AR[m.status]}{m.status === 'late' ? ` ${daysObjAr(m.late_days)}` : ''}</span>{!m.done && rubricVerdict(m.scores || {}).needs_revision && <> <span className="la-chip warn">يحتاج تعديلًا</span></>}

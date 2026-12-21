@@ -1240,7 +1240,7 @@ export async function milestoneSave(a: Admin, b: Body) {
   row.updated_at = new Date().toISOString();
   let saved;
   if (isUuid(b.row?.id)) {
-    saved = must(await db.from('program_milestones').update(row).eq('id', b.row.id).eq('program_id', pid).select('*').single(), 'المعلم غير موجود');
+    saved = must(await db.from('program_milestones').update(row).eq('id', b.row.id).eq('program_id', pid).select('*').single(), 'المَعلم غير موجود');
   } else {
     const { data: last } = await db.from('program_milestones').select('sort').eq('program_id', pid).order('sort', { ascending: false }).limit(1);
     saved = must(await db.from('program_milestones').insert({ ...row, program_id: pid, sort: (last?.[0]?.sort || 0) + 1 }).select('*').single());
@@ -1284,7 +1284,7 @@ export async function participantMilestone(a: Actor, b: Body) {
     if (!p) throw new Fail('المشارك غير موجود', 404);
     const j: any = await journeyFor(p, { lite: true });
     const m = (j.milestones || []).find((x: any) => x.id === mid);
-    if (!m) throw new Fail('المعلم لا يسري على هذا المشارك', 404);
+    if (!m) throw new Fail('المَعلم لا يسري على هذا المشارك', 404);
     blocked = approvalBlock(m, m.stage_key ? (j.journey || []).find((s: any) => s.key === m.stage_key) : null);
     if (blocked) {
       override = reason('override_reason');
@@ -1298,7 +1298,7 @@ export async function participantMilestone(a: Actor, b: Body) {
     if (!v.complete) throw new Fail(`أكمل تقييم كل بنود المعيار قبل الاعتماد: ${v.missing_ar.join('، ')}`, 400, 'rubric_incomplete');
     if (v.needs_revision) {
       // إعادة تقييم معلم معتمد دون «متقن» تُلغي اعتماده، فتلزمها كتابة السبب كإلغاء الاعتماد الصريح (C3b)
-      if (wasDone && reason('reason').length < OVERRIDE_MIN) throw new Fail('التقييم دون «متقن» يُلغي اعتماد هذا المعلم: اكتب سبب إلغاء الاعتماد (عشرة أحرف على الأقل)', 400, 'reason_required');
+      if (wasDone && reason('reason').length < OVERRIDE_MIN) throw new Fail('التقييم دون «متقن» يُلغي اعتماد هذا المَعلم: اكتب سبب إلغاء الاعتماد (عشرة أحرف على الأقل)', 400, 'reason_required');
       needsRevision = true; rec.done_at = null;
     }
   }
@@ -1310,7 +1310,7 @@ export async function participantMilestone(a: Actor, b: Body) {
   must(await db.from('participant_milestones').upsert({ ...(prev || {}), ...rec }));
   await audit(a.actor || 'admin', a.email, 'milestone.participant', 'participants', pid, null, { milestone: mid, done: b.done ?? null, due_override: rec.due_override ?? null, scores: rec.scores ?? null, note: rec.note,
     ...(override ? { override_reason: override, blocked_reason: blocked } : {}), ...(('done' in b && !b.done && wasDone) || (needsRevision && wasDone) ? { revoke_reason: reason('reason'), revoked: true, prev_done_at: prev.done_at } : {}), ...(needsRevision ? { needs_revision: true } : {}) });
-  return needsRevision ? { success: true, needs_revision: true, message: 'حُفظ التقييم: المتوسط دون مستوى «متقن»، فالمعلم يحتاج تعديلًا ولا يُحتسب منجزًا' } : { success: true };
+  return needsRevision ? { success: true, needs_revision: true, message: 'حُفظ التقييم: المتوسط دون مستوى «متقن»، فالمَعلم يحتاج تعديلًا ولا يُحتسب منجزًا' } : { success: true };
 }
 
 // ── نمط المجموعة ──

@@ -34,7 +34,7 @@ import { GuidancePanel } from './Guidance.jsx';
 import { openConsult, useConsultReady } from '../consult.js';
 import { CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import { currentStages } from '../../../supabase/functions/leaders-api/journey-map.js';
-import { FINAL_ASK_DETAIL_AR, FINAL_NO_DETAIL_AR, finalDetailView, finalView, fmtDate, fmtTime, fmtWhen, holdLine, lateBannerAr, lateByAr, lateShortAr, stageDates, stageOffAr, stageTally, stagesOfAr } from '../journey-copy.js';
+import { FINAL_ASK_DETAIL_AR, FINAL_NO_DETAIL_AR, finalDetailView, finalView, fmtDate, fmtTime, fmtWhen, holdLine, lateBannerAr, lateByAr, MILESTONE_DEF_AR, lateShortAr, stageDates, stageOffAr, stageTally, stagesOfAr } from '../journey-copy.js';
 import { foldStore, stageFoldId } from '../journey-folds.js';
 import { canReplaceFile } from '../../../supabase/functions/leaders-api/upload-file.js';
 import { DEMO_SAMPLE_AR, DEMO_SKIPPED_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
@@ -968,6 +968,7 @@ function Milestones({ list, summary }) {
         <h2 id="ms-h" className="as-h3">معالمك</h2>
         <span className="small muted">{summary.done} من {summary.total} منجزة</span>
       </div>
+      <p className="small muted" data-testid="ms-def">{MILESTONE_DEF_AR}</p>
       {summary.late > 0 && <div className="banner"><span className="ico"><Ico name="clock" /></span><div className="grow">{lateBannerAr(summary.late, summary.max_late)} ابدأ بالأقدم، أو اطلب استشارة إن احتجت دعمًا.</div></div>}
       <div className="ms-bar" role="progressbar" aria-label="معالمك المنجزة" aria-valuetext={`${summary.done} من ${summary.total} منجزة`} aria-valuenow={summary.done} aria-valuemin={0} aria-valuemax={summary.total}><i style={{ width: `${summary.pct || 0}%` }} /></div>
       <ol className="ms-list">{list.map((m) => (

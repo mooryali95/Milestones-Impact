@@ -40,7 +40,7 @@ const reqs = [
   { id: 'r4', code: 'C-MEET', stage_key: 'consult', kind: 'coaching', required: false, title_ar: 'لقاء استشاري', sort: 1, active: true },
 ];
 const catalog = { program_id: 'p1', assessment_minutes: 20, learning_models: [], lab_links: [], journey_stages: stages, stage_requirements: reqs };
-// المعالم العشرة كما يولدها «معلم لنهاية كل مرحلة» (Milestones.jsx: seed)
+// المعالم العشرة كما يولدها «مَعلم لنهاية كل مرحلة» (Milestones.jsx: seed)
 const TEN = Array.from({ length: 10 }, (_, i) => ({ key: `s${i + 1}`, title_ar: `مرحلة ${i + 1}`, phase: 'qualification', sort: i + 1, active: true }));
 const tenMs = TEN.map((s, i) => ({ id: `m${i + 1}`, title_ar: `نهاية ${s.title_ar}`, stage_key: s.key, anchor: 'stage_end', complete: 'stage', offset_days: 0, active: true }));
 
@@ -151,7 +151,7 @@ describe('طي المعالم المطابقة', () => {
     expect(foldMilestones(tenMs, TEN).folded).toHaveLength(10);
     expect(labels.milestonesFoldedAr(10)).toBe('10 معالم تتبع نهايات المراحل تلقائيًا');
   });
-  it('لا يُطوى معلم مخالف: إزاحة، أو بداية مرحلة، أو اكتمال يدوي، أو مرحلة مفقودة، أو تاريخ', () => {
+  it('لا يُطوى مَعلم مخالف: إزاحة، أو بداية مرحلة، أو اكتمال يدوي، أو مرحلة مفقودة، أو تاريخ', () => {
     const odd = [
       { ...tenMs[0], offset_days: 3 }, { ...tenMs[1], anchor: 'stage_start' }, { ...tenMs[2], complete: 'manual' },
       { ...tenMs[3], stage_key: 'gone' }, { ...tenMs[4], anchor: 'date', stage_key: null }, { ...tenMs[5], stage_key: null },
@@ -161,7 +161,7 @@ describe('طي المعالم المطابقة', () => {
     expect(folded.map((m) => m.id)).toEqual(['m10']);
     expect(shown).toHaveLength(6);
   });
-  it('في المحرر: سطر واحد ورابط «عرضها»، وشارة على بطاقة مرحلة المعلم المخالف', async () => {
+  it('في المحرر: سطر واحد ورابط «عرضها»، وشارة على بطاقة مرحلة المَعلم المخالف', async () => {
     const ms = [
       { id: 'a', title_ar: 'نهاية التدريب', stage_key: 'training', anchor: 'stage_end', complete: 'stage', offset_days: 0, active: true },
       { id: 'b', title_ar: 'نهاية الدعم', stage_key: 'support', anchor: 'stage_end', complete: 'stage', offset_days: 0, active: true },
@@ -170,12 +170,12 @@ describe('طي المعالم المطابقة', () => {
     reply = { 'admin.milestones': { success: true, milestones: ms } };
     await mount(<Journey catalog={catalog} reload={() => {}} canWrite onProgram={() => {}} />);
     const sec = host.querySelector('[aria-label="معالم البرنامج"]');
-    expect(sec.querySelector('.j-ms-fold').textContent).toContain('معلمان يتبعان نهايتي مرحلتيهما تلقائيًا');
+    expect(sec.querySelector('.j-ms-fold').textContent).toContain('مَعلمان يتبعان نهايتي مرحلتيهما تلقائيًا');
     expect([...sec.querySelectorAll('.la-reqs li')].map((li) => li.querySelector('b').textContent)).toEqual(['تسليم الهيكل']);
     const support = [...host.querySelectorAll('[data-mt-row]')].find((e) => e.dataset.mtRow === 'support');
-    expect(support.textContent).toContain('معلم مخصص');
+    expect(support.textContent).toContain('مَعلم مخصص');
     const training = [...host.querySelectorAll('[data-mt-row]')].find((e) => e.dataset.mtRow === 'training');
-    expect(training.textContent).not.toContain('معلم مخصص');
+    expect(training.textContent).not.toContain('مَعلم مخصص');
     const more = [...sec.querySelectorAll('button')].find((b) => b.textContent === 'عرضها');
     await act(async () => more.click());
     expect(sec.querySelectorAll('.la-reqs li')).toHaveLength(3);

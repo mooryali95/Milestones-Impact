@@ -571,7 +571,7 @@ export function planImpact({ stages = [], before = {}, after = {}, cohort = {}, 
 
 // سطور نافذة الأثر بالعربية، من planImpact وحده، فتقول اللوحة ما يقوله الخادم بالكلمات نفسها
 export const peopleAr = (n) => (n === 1 ? 'مشارك واحد' : n === 2 ? 'مشاركان' : n <= 10 ? `${n} مشاركين` : `${n} مشاركًا`);
-const msAr = (n) => (n === 1 ? 'معلم واحد' : n === 2 ? 'معلمان' : n <= 10 ? `${n} معالم` : `${n} معلمًا`);
+const msAr = (n) => (n === 1 ? 'مَعلم واحد' : n === 2 ? 'مَعلمان' : n <= 10 ? `${n} معالم` : `${n} مَعلمًا`);
 const msgAr = (n) => (n === 1 ? 'رسالة واحدة' : n === 2 ? 'رسالتان' : n <= 10 ? `${n} رسائل` : `${n} رسالة`);
 const sessionsAr = (n) => (n === 1 ? 'جلسة واحدة محجوزة' : n === 2 ? 'جلستان محجوزتان' : n <= 10 ? `${n} جلسات محجوزة` : `${n} جلسة محجوزة`);
 /** opts.notify: «أبلغ المشاركين» مختار في نافذة الحفظ (القرار 13)، فيقول سطر البريد ما سيصل ومن يصله
@@ -641,7 +641,7 @@ export function impactLines(impact, fmt = (d) => d, { notify = false } = {}) {
         : 'لا أحد الآن في المراحل التي تتغير مواعيدها' });
     }
   } else out.push({ key: 'people', kind: 'note', text: 'لم يُحسب أثره على كل عضو (الدفعة أكبر من أن تُحسب هنا). المعالم والمواعيد تتبع الخطة الجديدة' });
-  out.push({ key: 'ms', kind: impact.milestones.length ? 'ms' : 'note', text: impact.milestones.length ? `${msAr(impact.milestones.length)} ${impact.milestones.length === 1 ? 'يتغير موعده' : impact.milestones.length === 2 ? 'يتغير موعدهما' : 'تتغير مواعيدها'}` : 'لا يتغير موعد أي معلم' });
+  out.push({ key: 'ms', kind: impact.milestones.length ? 'ms' : 'note', text: impact.milestones.length ? `${msAr(impact.milestones.length)} ${impact.milestones.length === 1 ? 'يتغير موعده' : impact.milestones.length === 2 ? 'يتغير موعدهما' : 'تتغير مواعيدها'}` : 'لا يتغير موعد أي مَعلم' });
   // القرار 15: معالم الموقوفة تُستبعد من الدفعة ومن درجة المعالم، ولا تُحذف من البرنامج
   if ((impact.excluded || []).length) {
     const n = impact.excluded.length;
@@ -655,7 +655,7 @@ export function impactLines(impact, fmt = (d) => d, { notify = false } = {}) {
     if (impact.late.milestones) out.push({ key: 'late', kind: 'warn', text: `${msAr(impact.late.milestones)} ${impact.late.milestones === 1 ? 'يصير متأخرًا' : impact.late.milestones === 2 ? 'يصيران متأخرين' : 'تصير متأخرة'} على أصحابها (عدد من يتأثر: ${impact.late.people})` });
     if (impact.late.cleared) out.push({ key: 'cleared', kind: 'ok', text: `ويعود في الموعد ما كان متأخرًا: ${msAr(impact.late.cleared)}` });
   }
-  const held = impact.mail?.held ? ` ${msgAr(impact.mail.held)} «معلم متأخر» عن مواعيد صارت في الماضي تُحجب بحارس البريد.` : '';
+  const held = impact.mail?.held ? ` ${msgAr(impact.mail.held)} «مَعلم متأخر» عن مواعيد صارت في الماضي تُحجب بحارس البريد.` : '';
   if (notify && impact.notify?.members) {
     out.push({ key: 'mail', kind: 'mail', text: `البريد: يصل ${peopleAr(impact.notify.members)} في الرحلة إشعار «تغيّرت مواعيد رحلتك» في ملفه وبريده.${held} والتذكيرات تُحسب من المواعيد الجديدة` });
   } else {
@@ -695,7 +695,7 @@ export function planNotice(impact, fmt = dayLongAr) {
   if (lane.length) parts.push(`تغيّر امتداد ${list(lane)} الذي يسير معك.`);
   if (impact.end?.after && impact.end.shift) parts.push(`وتنتهي رحلتك الآن ${fmt(impact.end.after)}.`);
   else if (impact.ends?.after) parts.push(`وتنتهي دفعتك الآن ${fmt(impact.ends.after)}.`);
-  parts.push('افتح رحلتك لترى المواعيد الجديدة لكل مرحلة ومعلم.');
+  parts.push('افتح رحلتك لترى المواعيد الجديدة لكل مرحلة ومَعلم.');
   return { title: 'تغيّرت مواعيد رحلتك', body: `حدّث فريق البرنامج خطة دفعتك. ${parts.join(' ')}` };
 }
 

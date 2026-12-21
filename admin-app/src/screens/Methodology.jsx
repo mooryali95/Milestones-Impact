@@ -431,7 +431,7 @@ export function Journey({ catalog, reload, canWrite, onProgram, onPatch }) {
           <div className="la-row between">
             <div><b id={`j-st-${s.key}`}>{build ? <button type="button" className="la-link j-open" onClick={() => editStage(s)}>{name}</button> : name}</b> <small className="la-muted">{shown(s.duration_label, s)}{s.mode ? ` · ${MODE[s.mode]}` : ''}{s.active ? '' : ' · مخفية'}</small>
               {stageRules(s).lane === 'track' && <> <small className="la-chip">{TRACK_ONLY_AR}</small></>}
-              {msOdd.has(s.key) && <> <small className="la-chip">معلم مخصص</small></>}</div>
+              {msOdd.has(s.key) && <> <small className="la-chip">مَعلم مخصص</small></>}</div>
             {build && <div className="la-row j-acts-menu"><MoreMenu label={`إجراءات المرحلة «${plain(s.title_ar, s)}»`} items={stageMenu(s)} /></div>}
           </div>
           <p className={`la-rule ${stageRules(s).mode}`}>{stageRuleSummary(s, stages)}</p>

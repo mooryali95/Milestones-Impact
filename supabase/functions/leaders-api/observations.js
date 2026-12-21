@@ -40,7 +40,7 @@ export function flagsOf(f, now = Date.now()) {
   const step = f?.onboarding?.step;
   if (['profile', 'assessment_todo', 'assessment_doing'].includes(step)) add('onboarding', 'warn', f.onboarding.label, f.onboarding.remaining || '');
   const late = Number(f?.milestone_summary?.late) || 0;
-  if (late) add('late', late > 1 ? 'bad' : 'warn', countAr(late, 'معلم متأخر', 'معلمان متأخران', 'معالم متأخرة', 'معلمًا متأخرًا'), f.milestone_summary.max_late ? `أقصاها ${daysCountAr(f.milestone_summary.max_late)}` : '');
+  if (late) add('late', late > 1 ? 'bad' : 'warn', countAr(late, 'مَعلم متأخر', 'مَعلمان متأخران', 'معالم متأخرة', 'مَعلمًا متأخرًا'), f.milestone_summary.max_late ? `أقصاها ${daysCountAr(f.milestone_summary.max_late)}` : '');
   const noShow = (f?.sessions || []).filter((s) => s.status === 'no_show').length;
   if (noShow) add('no_show', noShow > 1 ? 'bad' : 'warn', noShow === 1 ? 'غاب عن جلسة توجيه' : `غاب عن ${noShow} جلسات توجيه`);
   const returned = (f?.models || []).filter((m) => m.status === 'returned').length;
@@ -67,7 +67,7 @@ export const AUDIT_AR = {
   'participant.link': 'رُبط به حساب آخر له', 'participant.merged': 'دُمج حسابه الثاني في حسابه هذا', 'participant.unmerged': 'أُرجع دمج حسابه الثاني',
   'participant.email-primary': 'تغيّر بريده الأساسي', 'participant.email-remove': 'حُذف بريد بديل من حسابه',
   'placement.approve': 'اعتُمد مستواه', 'assessment.submit': 'سلّم القياس', 'assessment.reset': 'طُلبت إعادة القياس', 'capstone.reset': 'صُفّرت مبادرته مع أرشفتها',
-  'requirement.review': 'روجع متطلب في رحلته', 'requirement.file-replace': 'استبدل ملف بند في رحلته', 'upload.url': 'طلب رابط رفع ملف', 'milestone.participant': 'عُدّل معلم في رحلته', 'workshop.mark': 'سُجّل حضوره في ورشة', 'workshop.unmark': 'أُلغي حضوره في ورشة', 'workshop.checkin': 'سجّل حضوره في ورشة',
+  'requirement.review': 'روجع متطلب في رحلته', 'requirement.file-replace': 'استبدل ملف بند في رحلته', 'upload.url': 'طلب رابط رفع ملف', 'milestone.participant': 'عُدّل مَعلم في رحلته', 'workshop.mark': 'سُجّل حضوره في ورشة', 'workshop.unmark': 'أُلغي حضوره في ورشة', 'workshop.checkin': 'سجّل حضوره في ورشة',
   'cohort.enroll': 'سُجّل في دفعة', 'cohort.place-failed': 'تعذّر إلحاقه بدفعة تلقائيًا', 'hall.assign': 'وُزّع على طاولة في القاعة', 'admin.file-open': 'فُتحت سيرته الذاتية', 'admin.answers-view': 'فُتحت إجابات قياسه',
   // التحديث بعد الاعتماد («اقترح تحديثًا») والتظلم وإعادة التقديم وخط الأساس والرأي الثاني (المرحلة أ من طلبات إعادة الفتح، قرار المالك 2026-12-12)
   'capstone.update-request': 'طلب تحديث وثيقته المعتمدة', 'capstone.update-send': 'أرسل تحديث وثيقته للقرار', 'capstone.update-accept': 'قُبل تحديث وثيقته فصدرت نسخة جديدة', 'capstone.update-keep': 'أُبقيت وثيقته المعتمدة كما هي',

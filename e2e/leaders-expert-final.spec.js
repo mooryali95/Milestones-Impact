@@ -124,7 +124,7 @@ test('الصندوق: «أعدتُها وتنتظر المشارك» خارج ا
   await page.getByTestId('xp-q-review').first().click();
   await expect(page.locator('.xpp-focus').getByTestId('xp-prev-note')).toContainText('وضّح المؤشر');
   await page.locator('.xpp-focus').getByRole('button', { name: 'أغلق', exact: true }).click();
-  await expect(page.getByTestId('triage-late')).toContainText('مشاركان تجاوزا موعد معلم في مسارهما');
+  await expect(page.getByTestId('triage-late')).toContainText('مشاركان تجاوزا موعد مَعلم في مسارهما');
   await page.getByTestId('triage-late').scrollIntoViewIfNeeded();
   await shot(page, 'late-people');
 });

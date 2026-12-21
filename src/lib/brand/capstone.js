@@ -367,7 +367,7 @@ function trackingBlock(t) {
       { value: s.updates, label: 'تحديث شهري' },
     ])}
     <h3>المعالم</h3>
-    ${table([{ label: 'المعلم' }, { label: 'المستهدف', width: '22mm' }, { label: 'الحالة', width: '24mm' }, { label: 'تحقق في', width: '22mm' }, { label: 'ملاحظة' }], ms)}
+    ${table([{ label: 'المَعلم' }, { label: 'المستهدف', width: '22mm' }, { label: 'الحالة', width: '24mm' }, { label: 'تحقق في', width: '22mm' }, { label: 'ملاحظة' }], ms)}
     <h3>المنافع</h3>
     ${table([{ label: 'المنفعة' }, { label: 'خط الأساس', width: '20mm' }, { label: 'المستهدف', width: '20mm' }, { label: 'الفعلي', width: '20mm' }, { label: 'نسبة التحقق', width: '16mm' }], bs)}
     ${points(cps, '')}
@@ -550,8 +550,8 @@ function closureBlock(doc) {
       c.benefits.map((b) => [b.title, b.baseline ?? '·', b.target ?? '·', b.value ?? '·', pct(b.pct)]))}` : ''}
     <h3>ما لم يتحقق ولماذا</h3>
     ${points([
-      ...c.open.map((t) => raw(`<b>معلم لم يكتمل:</b> ${esc(t)}`)),
-      ...c.dropped.map((t) => raw(`<b>معلم أُسقط:</b> ${esc(t)}`)),
+      ...c.open.map((t) => raw(`<b>مَعلم لم يكتمل:</b> ${esc(t)}`)),
+      ...c.dropped.map((t) => raw(`<b>مَعلم أُسقط:</b> ${esc(t)}`)),
       c.not_achieved && raw(`<b>تفسير القائد:</b> ${esc(c.not_achieved)}`),
     ].filter(Boolean), 'تحقق كل ما خُطط له.')}
     <h3>التشغيل بعد المبادرة</h3>

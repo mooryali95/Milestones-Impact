@@ -227,7 +227,7 @@ export function FinalConfig({ program, onClose }) {
         <label className="field"><span>اجتاز بملاحظات من</span><input type="number" value={c.thresholds.pass_notes} onChange={(e) => t('pass_notes', e.target.value)} /></label>
         <label className="field"><span>يُمدَّد من (وما دونه: لم يجتز)</span><input type="number" value={c.thresholds.extend} onChange={(e) => t('extend', e.target.value)} /></label>
         <label className="field"><span>حد الأدلة لأي قرار نهائي ورفعه (٪، لا يقل عن 80)</span><input type="number" min="80" max="100" value={c.min_coverage} onChange={(e) => setC({ ...c, min_coverage: e.target.value })} /></label>
-        <label className="field"><span>خصم التأخير عن كل معلم متأخر (٪ من معلم، صفر يجمّده)</span><input type="number" min="0" max="100" value={c.late_penalty ?? ''} onChange={(e) => setC({ ...c, late_penalty: e.target.value })} /></label>
+        <label className="field"><span>خصم التأخير عن كل مَعلم متأخر (٪ من مَعلم، صفر يجمّده)</span><input type="number" min="0" max="100" value={c.late_penalty ?? ''} onChange={(e) => setC({ ...c, late_penalty: e.target.value })} /></label>
         <label className="field"><span>أقل تغطية لاقتراح «لم يجتز» (٪)، مع دليل حاضر من المشروع أو القياس</span><input type="number" value={c.fail_min_coverage} onChange={(e) => setC({ ...c, fail_min_coverage: e.target.value })} /></label>
         <h4>الاعتماد</h4>
         <label className="field"><span>طريقة الاعتماد</span>

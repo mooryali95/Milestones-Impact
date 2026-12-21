@@ -246,7 +246,7 @@ export function cleanUpdate(plan, body, checkpoint = null) {
   for (const m of plan.milestones) {
     const x = body?.milestones?.[m.key];
     if (!x || !x.status) continue;
-    if (!(x.status in M_STATUS)) throw new Error(`حالة غير معروفة للمعلم «${m.title}»`);
+    if (!(x.status in M_STATUS)) throw new Error(`حالة غير معروفة للمَعلم «${m.title}»`);
     const date = clip(x.date, 20);
     if (x.status === 'done' && date && parseDate(date) == null) throw new Error(`اكتب تاريخ تحقق «${m.title}» هكذا 2026-03-15`);
     if (x.status === 'dropped' && !clip(x.note, 500)) throw new Error(`اكتب سبب إلغاء «${m.title}» ومن قرّره`);
@@ -268,7 +268,7 @@ export function cleanUpdate(plan, body, checkpoint = null) {
   // سطر ممارسة خطة التطوير (المرحلة 5، doc-loop.js PRACTICE_AR): في نقطتي المراجعة وحدهما، واختياري
   const practice = checkpoint ? clip(body?.practice, PRACTICE_MAX) : '';
   if (checkpoint && narrative.length < 40) throw new Error('اكتب في مراجعة الأثر ما الذي تغيّر فعلًا في الجهة، وما دليله (40 حرفًا على الأقل)');
-  if (!Object.keys(milestones).length && !Object.keys(benefits).length && !narrative) throw new Error('حدّث معلمًا أو منفعة، أو اكتب ما جرى هذا الشهر');
+  if (!Object.keys(milestones).length && !Object.keys(benefits).length && !narrative) throw new Error('حدّث مَعلمًا أو منفعة، أو اكتب ما جرى هذا الشهر');
   return { milestones, benefits, narrative: narrative || null, blockers: clip(body?.blockers, 1000) || null, support: clip(body?.support, 1000) || null, ...(practice ? { practice } : {}) };
 }
 

@@ -93,6 +93,6 @@ describe('تقرير الإغلاق: من الوثيقة المعتمدة وال
     expect(body).toContain('تقرير إغلاق المبادرة (نهائي)');
     expect(body).toContain('سجل قرارات البوابات');
     expect(body).toContain('قدّم الوثيقة للمراجعة');
-    expect(body).toContain('معلم لم يكتمل:');
+    expect(body).toContain('مَعلم لم يكتمل:');
   });
 });
