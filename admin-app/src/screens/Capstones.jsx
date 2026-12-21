@@ -1503,7 +1503,7 @@ const CAP_TABLE = [
     ? <span className={x.waiting.over ? 'cps-over' : undefined} data-testid="cap-waiting" data-over={x.waiting.over ? '1' : undefined} title={x.waiting.over ? `${OVER_SLA_AR} (${daysAr(x.waiting.limit)})` : undefined}>{waitingAtAr(waitingAr(x.waiting))}{x.waiting.over && <> <small className="cps-over-tag">({OVER_SLA_AR})</small></>}</span>
     : x.waited_days != null ? demoDaysAr(x.waited_days) : '') },
   // العرض والتحميل من الصف (قرار المالك 2026-12-02): أي وثيقة بأي حالة، والتحميل بقائمة خيارات (وسم الحالة أو نظيفة، مؤسسية أو ملف العمل) ومسجل admin.docExport
-  { key: 'doc', label: 'الوثيقة', cell: (x) => <RowDoc id={x.participant_id} name={x.initiative || x.full_name || ''} status={x.status} /> },
+  { key: 'doc', label: 'الوثيقة', cell: (x) => <RowDoc id={x.participant_id} name={x.initiative || x.full_name || ''} status={x.status} stage={x.initiative_stage} /> },
 ];
 // عمود «التقدم» على الحاسوب (cap-progress.js): شريط صغير ثم قيم المحاور الظاهرة بخلاياها نفسها، بينها « · »
 const progressCol = (parts) => ({ key: 'progress', label: PROGRESS_COL_AR, parts, cell: (x) => {
@@ -1536,7 +1536,14 @@ export const rowDlCopies = (status, canWrite = true) => [
     : { clean: false, label: 'بوسم الحالة (للاطلاع)', sub: `يظهر عليها: ${STATUS[status] || STATUS.draft}` },
   ...(canWrite ? [{ clean: true, label: 'نسخة نظيفة بلا وسم', sub: 'بلا ختم ولا علامة ولا رمز تحقق' }] : []),
 ];
-function RowDoc({ id, name, status }) {
+// من لم يبدأ (بلا بطاقة ولا وثيقة) لا شيء يُعرض له ولا يُحمَّل: السبب مكتوب مكان الزرين (قرار المالك 2026-12-21)،
+// فلا يخرج ملف فارغ بقالب المنصة ولا رفض «قبل اعتماد المسار»
+export const ROW_NO_DOC_AR = 'لا وثيقة بعد';
+export function RowDoc(props) {
+  if (props.stage === 'not_started') return <span className="la-muted" data-testid="row-nodoc">{ROW_NO_DOC_AR}</span>;
+  return <RowDocActions {...props} />;
+}
+function RowDocActions({ id, name, status }) {
   const { toast } = useUI();
   const canWrite = React.useContext(CapWriteCtx);
   const [busy, setBusy] = useState('');

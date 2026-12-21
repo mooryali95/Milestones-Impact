@@ -453,7 +453,7 @@ function institutionalBody(input, options, opt, send) {
     const tiles = [
       cost && { value: Math.round(cost.withContingency).toLocaleString('en-US'), label: `${budgetLabel} (ريال)` },
       benefits.length && { value: benefits.length, label: 'منفعة مقيسة' },
-      (val(doc, 'milestone-register', 'milestones') || []).length && { value: val(doc, 'milestone-register', 'milestones').length, label: 'معلمًا' },
+      (val(doc, 'milestone-register', 'milestones') || []).length && { value: val(doc, 'milestone-register', 'milestones').length, label: 'مَعلمًا' },
       packages && { value: packages, label: 'حزمة عمل' },
     ].filter(Boolean);
     add('Overview', 'نظرة عامة', `${tiles.length ? kpis(tiles) : ''}

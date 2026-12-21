@@ -35,7 +35,7 @@ export const DUE_SOURCE_AR = Object.freeze({
 export const WINDOW_SOURCE_AR = Object.freeze({ schedule: 'مثبتة بتاريخ (لا تتبع المدد)', plan: 'محسوبة من بداية الدفعة ومدد المراحل' });
 
 const stagesAr = (n) => countAr(n, 'مرحلة واحدة', 'مرحلتان', 'مراحل', 'مرحلة');
-const milestonesAr = (n) => countAr(n, 'معلم واحد', 'معلمان', 'معالم', 'معلمًا');
+const milestonesAr = (n) => countAr(n, 'مَعلم واحد', 'مَعلمان', 'معالم', 'مَعلمًا');
 const actsAr = (n) => countAr(n, 'نشاط واحد', 'نشاطان', 'أنشطة', 'نشاطًا');
 export const membersAr = (n) => countAr(n, 'عضو واحد', 'عضوان', 'أعضاء', 'عضوًا');
 const quoteList = (xs) => xs.map((x) => `«${x}»`).join(' و');

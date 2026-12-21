@@ -116,7 +116,7 @@ for (const width of [1440, 390]) {
     await bar.getByRole('button', { name: 'راجع واحفظ' }).click();
     const dlg = page.getByRole('dialog', { name: 'راجع أثر التعديل قبل الحفظ' });
     await expect(dlg.locator('li', { hasText: 'نهاية الدفعة المسجلة تصير' })).toContainText('فتتبعها معالم «نهاية الدفعة» وما يمتد إلى نهايتها');
-    await expect(dlg).toContainText('معلم واحد يتغير موعده');
+    await expect(dlg).toContainText('مَعلم واحد يتغير موعده');
     await expect(dlg).toContainText('البريد: لن يُرسل شيء الآن');
     const preview = calls.find((c) => c.action === 'admin.cohort-plan' && c.op === 'preview');
     expect(preview).toMatchObject({ cohort_id: 'c1', ends_on: '2026-11-25', base_updated_at: 'u0' });

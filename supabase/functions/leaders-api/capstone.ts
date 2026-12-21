@@ -1305,6 +1305,15 @@ async function recordAndBuild(p: any, audience: 'participant' | 'admin' | 'spons
   return { doc: { ...doc, decisions: await decP }, d };
 }
 
+// الإدارة تفتح وثيقة مشارك لم يُعتمد مساره: الرفض نفسه (locked) بصيغة المدير لا بصيغة المشارك («وثيقة مبادرتك»)
+export const ADMIN_DOC_LOCKED_AR = 'لا تُبنى وثيقة هذا المشارك قبل اعتماد مساره';
+async function adminRecordAndBuild(p: any): Promise<{ doc: any; d: any }> {
+  try { return await recordAndBuild(p, 'admin'); } catch (e) {
+    if (e instanceof Fail && e.code === 'locked') throw new Fail(ADMIN_DOC_LOCKED_AR, 403, 'locked');
+    throw e;
+  }
+}
+
 // الوثيقة المعتمدة تحمل متابعتها، فيطبع التقرير الخطة وما تحقق منها معًا
 async function withTracking(doc: any, participantId: string) {
   return doc?.meta?.status === 'approved' ? { ...doc, tracking: await trackingOf(participantId) } : doc;
@@ -1887,7 +1896,7 @@ export async function adminDocExport(a: Admin, b: Body) {
   const early = docExportGuard({ kind: 'admin', role: a.role, owner: a.owner === true }, { clean: b.clean === true });
   if (early.error) throw new Fail((EXPORT_GUARD_AR as Record<string, string>)[early.error], 403, `export_${early.error}`);
   const p = await participantRow(b.participant_id);
-  const r = await recordAndBuild(p, 'admin');
+  const r = await adminRecordAndBuild(p);
   const state = r.d || await build(p);
   const document = await withTracking({ ...r.doc, review_levels: levelsView(state, !r.d) }, p.id);
   const fp = docFingerprint(document);
@@ -1961,7 +1970,7 @@ export async function adminGet(b: Body, a: Admin | null = null) {
   const p = await participantRow(b.participant_id);
   // الدرجة الحية لا تحتاج الوثيقة: تبدأ مع بنائها (متسامحة: تعذّرها null كما كان)
   const rawScoreP = leaderScore(p); rawScoreP.catch(() => {});
-  const r = await recordAndBuild(p, 'admin');
+  const r = await adminRecordAndBuild(p);
   const document = r.doc;
   const state = r.d || await build(p);
   const c = state.capstone;

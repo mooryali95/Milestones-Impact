@@ -159,7 +159,7 @@ function GuidanceEval({ canWrite = false, onEdit }) {
 
 // H2: مراجعة مجموعة التقييم وتعديلها واعتمادها (قرار المالك v8). تعديل نسخة معتمدة يبدأ مسودة جديدة، والاعتماد للمالك وحده
 const FIELD_KIND = Object.entries(KIND_AR);
-const DIMS = [['milestone', 'المعلم'], ['impact', 'الأثر'], ['leadership', 'القيادة']];
+const DIMS = [['milestone', 'المَعلم'], ['impact', 'الأثر'], ['leadership', 'القيادة']];
 const CHAPTERS = [['intro', 'المقدمة'], ['ch1', 'الفصل 1'], ['ch2', 'الفصل 2'], ['ch3', 'الفصل 3'], ['ch4', 'الفصل 4'], ['ch5', 'الفصل 5'], ['ch6', 'الفصل 6'], ['labs', 'المختبرات'], ['close', 'الخاتمة']];
 const LEVELS = [['', 'افتراضي (متوسط)'], ['beginner', 'مبتدئ'], ['intermediate', 'متوسط'], ['advanced', 'متقدم']];
 const fieldsOf = (c) => ({ kind: c.kind, question: c.question, context: c.context === 'handbook' ? 'handbook' : 'program', dimension: c.dimension || '', chapter_key: c.chapter_key || '',

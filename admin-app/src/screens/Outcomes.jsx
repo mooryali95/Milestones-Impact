@@ -33,7 +33,7 @@ export function TrackingPanel({ t }) {
         <tbody>{t.state.benefits.map((b) => <tr key={b.key}><td>{b.title}</td><td>{b.baseline || '·'}</td><td>{b.target || '·'}</td><td>{b.value ?? '·'}</td><td>{b.realization == null ? '·' : `${Math.round(b.realization * 100)}%`}</td></tr>)}</tbody>
       </table></TableWrap>
       <TableWrap><table className="la-table">
-        <thead><tr><th>المعلم</th><th>المستهدف</th><th>الحالة</th><th>ملاحظة</th></tr></thead>
+        <thead><tr><th>المَعلم</th><th>المستهدف</th><th>الحالة</th><th>ملاحظة</th></tr></thead>
         <tbody>{t.state.milestones.map((m) => <tr key={m.key}><td>{m.title}</td><td>{m.due || '·'}</td><td>{t.statuses[m.status] || 'لم يُحدَّث'}{m.actual ? ` · ${m.actual}` : ''}</td><td>{m.note || ''}</td></tr>)}</tbody>
       </table></TableWrap>
       <p>{s.checkpoints.map((c) => <span key={c.key} className="la-chip">{c.title}: {c.verify_title || CHECKPOINT_STATUS_AR[c.status]}</span>)}</p>

@@ -159,7 +159,7 @@ export function ganttSvg(m, { today = Date.now(), width = 1000, compact = false,
   const clip = labels ? `<clipPath id="${clipId}"><rect x="${lx0}" y="0" width="${label}" height="${H}"/></clipPath>` : '';
   const labelLayer = labels ? `<g clip-path="url(#${clipId})" data-label-col="1">${lab}</g><line x1="${lx0}" y1="${top - 8}" x2="${lx0}" y2="${H - 14}" stroke="${VC.line}" stroke-width="1"/>` : '';
   const defs = `<defs>${clip}${['n', 'c'].map((k) => `<marker id="ar-${k}" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth="${k === 'c' ? 8 : 7}" markerHeight="${k === 'c' ? 8 : 7}" orient="auto"><path d="M0 1 L10 5 L0 9 L2.5 5 z" fill="${k === 'c' ? VC.crit : VC.ink}"/></marker>`).join('')}</defs>`;
-  const svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="مخطط جانت: ${acts.length} نشاطًا و${ms.length} معلمًا" ${FONT} class="mi-viz">${defs}${g}${labelLayer}</svg>`;
+  const svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="مخطط جانت: ${acts.length} نشاطًا و${ms.length} مَعلمًا" ${FONT} class="mi-viz">${defs}${g}${labelLayer}</svg>`;
   // صفوف التسمية لعمود HTML ثابت على الشاشة الضيقة: بالترتيب والارتفاع نفسيهما
   const rowsOut = rows.map((r) => (r.kind === 'act' ? { code: r.a.code, name: r.a.name, crit: !!an.nodes[r.a.code]?.critical } : { code: '◆', name: r.x.title, ms: true }));
   return { svg, missing, stats: ganttStats(m), rows: rowsOut, rowH, top, height: H, width: W };
@@ -186,7 +186,7 @@ export function ganttStats(m) {
 
 export function ganttLegend() {
   const item = (sw, t) => `<span class="mi-lg">${sw}${esc(t)}</span>`;
-  return `<div class="mi-legend">${item(`<i style="background:${VC.crit}"></i>`, 'على المسار الحرج')}${item(`<i style="background:${VC.ink}"></i>`, 'نشاط')}${item(`<i class="dash"></i>`, 'الفائض')}${item(`<i class="dm" style="background:${VC.ink};outline:1.5px solid ${VC.gold}"></i>`, 'معلم')}${item(`<i class="ln"></i>`, 'علاقة (FS ما لم يُكتب غيرها)')}${item(`<svg width="11" height="10" viewBox="0 0 11 10" aria-hidden="true" style="vertical-align:middle;margin-inline-end:4px"><path d="M5.5 0 11 10H0Z" fill="${VC.crit}"/></svg>`, 'مخاطر على النشاط')}</div>`;
+  return `<div class="mi-legend">${item(`<i style="background:${VC.crit}"></i>`, 'على المسار الحرج')}${item(`<i style="background:${VC.ink}"></i>`, 'نشاط')}${item(`<i class="dash"></i>`, 'الفائض')}${item(`<i class="dm" style="background:${VC.ink};outline:1.5px solid ${VC.gold}"></i>`, 'مَعلم')}${item(`<i class="ln"></i>`, 'علاقة (FS ما لم يُكتب غيرها)')}${item(`<svg width="11" height="10" viewBox="0 0 11 10" aria-hidden="true" style="vertical-align:middle;margin-inline-end:4px"><path d="M5.5 0 11 10H0Z" fill="${VC.crit}"/></svg>`, 'مخاطر على النشاط')}</div>`;
 }
 
 // ── مخطط الشبكة: الأنشطة عقدًا بالمسار الحرج ──
@@ -340,7 +340,7 @@ function wrap2(text, n) {
 /** خارطة المعالم: خط زمني تتناوب المعالم فوقه وتحته، بنوعها وقرارها */
 export function roadmapSvg(m, { width = 1000 } = {}) {
   const ms = [...(m.milestones || [])].sort((a, b) => a.at - b.at);
-  if (!ms.length) return { svg: '', missing: ['اكتب تاريخًا مستهدفًا لكل معلم في سجل المعالم'] };
+  if (!ms.length) return { svg: '', missing: ['اكتب تاريخًا مستهدفًا لكل مَعلم في سجل المعالم'] };
   const W = width, pad = 70, H = 300, mid = 150;
   const min = ms[0].at, max = ms[ms.length - 1].at, span = Math.max(DAY, max - min);
   const X = (t) => W - pad - ((t - min) / span) * (W - pad * 2);
@@ -364,11 +364,11 @@ export function roadmapSvg(m, { width = 1000 } = {}) {
       + (x.decision ? `<text x="${px}" y="${up ? mid - 58 : ty + 46 + dy}" font-size="10" fill="${VC.slate}" text-anchor="middle">${esc(cut(`القرار: ${x.decision}`, 26))}</text>` : '')
       + '</g>';
   });
-  return { svg: `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="خارطة المعالم: ${ms.length} معلمًا" ${FONT} class="mi-viz">${g}</svg>`, missing: [] };
+  return { svg: `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="خارطة المعالم: ${ms.length} مَعلمًا" ${FONT} class="mi-viz">${g}</svg>`, missing: [] };
 }
 export function roadmapLegend() {
   const it = (c, t) => `<span class="mi-lg"><i class="dm" style="background:${c}"></i>${t}</span>`;
-  return `<div class="mi-legend">${it(VC.gold, 'معلم قيمة')}${it(VC.ink, 'حوكمي')}${it(BRAND.clay, 'تعاقدي')}${it(VC.muted, 'تقني أو غيره')}</div>`;
+  return `<div class="mi-legend">${it(VC.gold, 'مَعلم قيمة')}${it(VC.ink, 'حوكمي')}${it(BRAND.clay, 'تعاقدي')}${it(VC.muted, 'تقني أو غيره')}</div>`;
 }
 
 /** منحنى الإنفاق التراكمي المخطط: تكلفة كل حزمة موزعة على أيام أنشطتها، مقابل الموازنة والتكلفة مع الاحتياطي */

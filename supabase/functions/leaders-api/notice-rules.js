@@ -17,8 +17,8 @@ export const RULES = {
     body: `سُجّل غيابك عن جلسة التوجيه${s?.starts_at ? ` يوم ${dayAr(s.starts_at)}` : ''}. إن كان لديك عذر فأخبر مستشارك، واحجز موعدًا بديلًا من صفحة الأنشطة.`,
   }),
   milestone_late: (m) => ({
-    kind: 'warning', visible: true, title: 'معلم متأخر في رحلتك',
-    body: `معلم «${m?.title || 'في رحلتك'}» تجاوز موعده${m?.late_days ? ` بـ${m.late_days} يومًا` : ''}. ابدأ به، أو اطلب استشارة إن احتجت دعمًا.`,
+    kind: 'warning', visible: true, title: 'مَعلم متأخر في رحلتك',
+    body: `مَعلم «${m?.title || 'في رحلتك'}» تجاوز موعده${m?.late_days ? ` بـ${m.late_days} يومًا` : ''}. ابدأ به، أو اطلب استشارة إن احتجت دعمًا.`,
   }),
   model_returned_again: (m) => ({
     kind: 'warning', visible: true, title: 'نموذج أُعيد للمرة الثانية',

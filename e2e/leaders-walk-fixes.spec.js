@@ -231,7 +231,7 @@ test('7: المعالم المتأخرة بالمعدود العربي', async (
   const fold = page.locator('.j-fold', { hasText: 'معالمك' });
   await expect(fold.locator('summary')).toContainText('اثنان متأخران');
   await fold.locator('summary').click();
-  await expect(fold).toContainText('لديك معلمان متأخران، وأقصى التأخر 12 يومًا.');
+  await expect(fold).toContainText('لديك مَعلمان متأخران، وأقصى التأخر 12 يومًا.');
   await expect(fold.locator('.ms-list li').nth(0).locator('.chip')).toHaveText('متأخر 12 يومًا');
   await expect(fold.locator('.ms-list li').nth(1).locator('.chip')).toHaveText('متأخر يومين');
   await expect(fold).not.toContainText('2 معالم');

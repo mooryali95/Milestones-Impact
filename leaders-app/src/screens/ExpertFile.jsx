@@ -68,7 +68,7 @@ function RubricForm({ m, onSave, onClose }) {
           </select></label>
       ))}
       <p className="small muted">{rubricScaleAr()}. «{RUBRIC_NA_AR}» لا يدخل المتوسط.</p>
-      {verdict.needs_revision && <p className="alert info small" role="note">المتوسط {verdict.avg} دون مستوى «متقن»: يُحفظ التقييم والمعلم «يحتاج تعديلًا» فلا يُحتسب منجزًا.</p>}
+      {verdict.needs_revision && <p className="alert info small" role="note">المتوسط {verdict.avg} دون مستوى «متقن»: يُحفظ التقييم والمَعلم «يحتاج تعديلًا» فلا يُحتسب منجزًا.</p>}
       {(blocked || revoke) && <label className="field"><span>{revoke ? 'سبب إلغاء الاعتماد' : 'مبرر الاعتماد استثناءً'}</span><textarea className="input" rows={2} maxLength={1000} value={why} onChange={(e) => setWhy(e.target.value)} /></label>}
       <label className="field"><span>ملاحظة للسجل</span><textarea className="input" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
       {stop && <p className="small muted" role="status">{stop}</p>}

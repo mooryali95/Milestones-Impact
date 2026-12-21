@@ -156,7 +156,7 @@ test('نهاية المسار لهذه الدفعة: «يمتد حتى» في ب
   await panel.getByRole('button', { name: 'راجع واحفظ' }).click();
   const dlg = page.getByRole('dialog', { name: 'راجع أثر التعديل قبل الحفظ' });
   await expect(dlg).toContainText('التوجيه على رأس العمل (مسار مستمر): يمتد حتى نهاية «الدعم والتمكين»، فيصير من 6 نوفمبر 2026 إلى 17 يناير 2027، بدل «يمتد حتى نهاية الرحلة». لا يؤخر ما بعده');
-  await expect(dlg).toContainText('معلم واحد يتغير موعده');
+  await expect(dlg).toContainText('مَعلم واحد يتغير موعده');
   await expect(dlg).not.toContainText('نهاية الرحلة سبعة');
   expect(calls.filter((c) => c.action === 'admin.cohort-plan').map((c) => [c.op, c.until])).toEqual([['preview', { ojt: 'stage:support' }]]);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/admin-cohort-track-impact-1440.png` });

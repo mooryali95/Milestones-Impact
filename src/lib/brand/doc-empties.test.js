@@ -32,8 +32,9 @@ const h = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').sl
 // الوقت ثابت: غير المعتمدة تحمل وقت الرسم
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-18T09:00:00Z')); });
 afterAll(() => { vi.useRealTimers(); });
-// بصمات الرسم قبل إضافة الخيار (2026-12-18): بلا { empties } لا يتغير شيء
-const BEFORE = {"working":"0b534dc5d053d010","institutional":"8db4c35b8d71d222","reader":"8db4c35b8d71d222","external":"efeb48b8ae17335c","final":"41c98fc3447463e8","cap":"7730c1ffa679a2b2","working:ap":"c8b42a79a5227e81","institutional:ap":"da87801e75bd0f1c","reader:ap":"da87801e75bd0f1c","external:ap":"6b5dae06920fcf4d","final:ap":"00254406bbb66059","cap:ap":"b6050770cc2bb059"};
+// بصمات الرسم قبل إضافة الخيار (2026-12-18): بلا { empties } لا يتغير شيء. حُدّثت 2026-12-21 للفتحة في «مَعلم» وحدها
+// (تُحقق منه: بنزع الفتحة من الرسم تعود البصمات السابقة حرفًا)
+const BEFORE = {"working":"17752d9e3ab9bef3","institutional":"84ab1040ca2080d6","reader":"84ab1040ca2080d6","external":"a9f87f7167777ba2","final":"9d103873304c696a","cap":"59c29734cba49124","working:ap":"4950104cfb1b7155","institutional:ap":"ad507c4cd60ce3d1","reader:ap":"ad507c4cd60ce3d1","external:ap":"302cdebc01705182","final:ap":"238bbcfbe466e5e0","cap:ap":"46fd764ff64643b7"};
 
 function outputs(extra = {}) {
   const out = {};

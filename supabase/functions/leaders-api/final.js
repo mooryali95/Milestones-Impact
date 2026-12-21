@@ -249,7 +249,7 @@ export function finalComponents(src = {}, config = null) {
   const used = (c?.components || []).filter((x) => x.value != null && x.in_index !== false).length;
   const lateAll = m ? (m.late || 0) + (m.done_late || 0) : 0;
   const penalty = cfg.late_penalty / 100;
-  const penaltyAr = !lateAll ? '، بلا تأخر' : penalty > 0 ? `؛ يُخصم ${cfg.late_penalty === 50 ? 'نصف معلم' : `${cfg.late_penalty}٪ من معلم`} عن كل متأخر` : '؛ خصم التأخير مجمّد في إعداد البرنامج';
+  const penaltyAr = !lateAll ? '، بلا تأخر' : penalty > 0 ? `؛ يُخصم ${cfg.late_penalty === 50 ? 'نصف مَعلم' : `${cfg.late_penalty}٪ من مَعلم`} عن كل متأخر` : '؛ خصم التأخير مجمّد في إعداد البرنامج';
   const measured = measureScore(post, cfg.measure);
   return [
     {

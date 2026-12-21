@@ -19,7 +19,7 @@ export const SUPERVISION_AR = {
 };
 export const SUPERVISION_DEFAULT = 'peers_expert';
 // «جملة نقاش» لا اسم ميزة: الجملة من بنك النقاش، والوسم يبقى صحيحًا أُظهرت الميزة أو أُخفيت (مفاتيح الميزات P3)
-export const PEER_SOURCE_AR = { sentence: 'جملة نقاش', milestone: 'معلم', capstone: 'المبادرة', free: 'سؤال حر' };
+export const PEER_SOURCE_AR = { sentence: 'جملة نقاش', milestone: 'مَعلم', capstone: 'المبادرة', free: 'سؤال حر' };
 export const PEER_STATUS_AR = { open: 'بانتظار إجابة', answered: 'أُجيب، بانتظار تأكيد الخبير', confirmed: 'أكّده الخبير', closed: 'أُغلق' };
 export const PEER_ANSWER_STATUS_AR = { pending: 'بانتظار تأكيد الخبير', confirmed: 'أكّده الخبير', corrected: 'صحّحه الخبير', hidden: 'أخفاه الخبير' };
 // الإسهام المؤكَّد مصدر في التقييم المستمر: مؤكَّد كاملًا، ومصحَّح جزئيًا، والمخفي لا يُحتسب
@@ -142,7 +142,7 @@ export function queueItemsFor({ submissions = [], milestones = [], final = null,
   const subs = pending.filter((s) => !isCard(s));
   if (subs.length) add({ type: 'model', key: 'submissions', n: subs.length, text: `${subs.length} تسليم بانتظار تقييمك` }, subs.map((s) => s.submitted_at));
   const unrated = milestones.filter((m) => m.done && !Object.keys(m.scores || {}).length);
-  if (unrated.length) add({ type: 'gate', key: 'rubric', n: unrated.length, text: `${unrated.length} معلم منجز بلا تقييم بالمعيار` }, unrated.map((m) => m.done_at));
+  if (unrated.length) add({ type: 'gate', key: 'rubric', n: unrated.length, text: `${unrated.length} مَعلم منجز بلا تقييم بالمعيار` }, unrated.map((m) => m.done_at));
   if (final?.status === 'pending' && finalAwaitsViewer(final, viewer)) add({ type: 'final_vote', key: 'final', n: 1, text: 'تقييم ختامي بانتظار اعتمادك' }, [final.submitted_at || final.updated_at]);
   if (final?.status === 'returned') add({ type: 'final_vote', key: 'final_returned', n: 1, text: 'تقييم ختامي أُعيد للمراجعة' }, [final.updated_at]);
   const pa = peerAnswers.filter((a) => a.status === 'pending');
