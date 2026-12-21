@@ -47,7 +47,7 @@ export function scopeLedger(list, audience, ctx = {}) {
     }
     if (audience === 'expert') {
       const mine = !!me && low(e.who?.by) === me;
-      if ((e.domain === 'card' || e.domain === 'doc') && !(ctx.docSees || ctx.advisor)) continue;
+      if ((e.domain === 'card' || e.domain === 'doc') && (ctx.blind || !(ctx.docSees || ctx.advisor))) continue;
       // مفاتيح رؤية الدفعة نفسها التي تحجب بقية الملف عن المسند: المستويات (asg_levels) والنماذج (asg_models). لم تُمرَّر: مفتوحة كما كانت
       if (e.domain === 'book' && (ctx.work === false || (!ctx.advisor && !mine))) continue;
       if (e.domain === 'milestone' && ctx.levels === false) continue;

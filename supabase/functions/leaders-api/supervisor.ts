@@ -13,13 +13,15 @@ import { fallbackAdvisorId } from './fallback-advisor.ts';
 import { isCounted, listed } from './counting.ts';
 import { journeyApproved } from './logic.js';
 import { isGateModel } from './model-review.js';
-import { OVERVIEW_KINDS, overviewOf, SUPERVISOR_ROLE_AR } from './supervisor-view.js';
+import { OVERVIEW_ACTION_AR, OVERVIEW_KINDS, overviewOf, SUPERVISOR_ROLE_AR } from './supervisor-view.js';
 
 type Body = Record<string, any>;
 const BUSY = 'تعذّر قراءة نظرة المشرف الآن، حاول بعد قليل';
 const busy = () => { throw new Fail(BUSY, 503, 'busy'); };
 
 // صفة المشرف العام: المشرف الافتراضي المضبوط (fallback_advisor) وهو معتمد في الرحلة
+/** هل هذا الخبير المشرف العام؟ (xp.dashboard الكاملة والخفيفة). تعذّر القراءة null: مجهول، فتُبقي الواجهة ما عرفته */
+export const isSupervisor = async (e: any): Promise<boolean | null> => { try { return (await supervisorId(e)) === e.id; } catch { return null; } };
 const supervisorId = async (e: any) => (journeyApproved(e) ? await fallbackAdvisorId() : null);
 
 export async function overview(e: any, b: Body = {}) {
@@ -115,11 +117,16 @@ export async function participantView(pid: string) {
   return { listed: true, items: out.items, judge: rows[0]?.judge || '' };
 }
 
+const decisionWord = (b: Body) => {
+  const word = String((b.decision ?? b.action) || '');
+  return Object.hasOwn(OVERVIEW_ACTION_AR, word) ? word : '';
+};
 // التصرف المباشر من النظرة. الخبير العادي: الإجراءات القائمة بصلاحيتها (محكّم المشارك وحده). المشرف العام: بصفته على أي بند
 export async function overviewAct(e: any, b: Body) {
   if (!journeyApproved(e)) throw new Fail('ليس لك هذا الإجراء', 403, 'forbidden');
   const sup = (await supervisorId(e)) === e.id;
-  const kind = String(b.kind || ''), action = String(b.action || '');
+  // القرار في حقل decision (action اسم الفعل في غلاف الطلب). الاسم السابق يُقبل من عميل أقدم حين يكون كلمة قرار معروفة وحدها
+  const kind = String(b.kind || ''), action = decisionWord(b);
   const def = (OVERVIEW_KINDS as Record<string, any>)[kind];
   if (!def || !def.actions.includes(action)) throw new Fail('إجراء غير متاح لهذا البند');
   const note = String(b.note || '').trim().slice(0, 3000);

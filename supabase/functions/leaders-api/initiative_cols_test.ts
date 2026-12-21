@@ -11,7 +11,7 @@ const O1 = '11111111-1111-1111-1111-111111111111';
 const PEOPLE = [{ id: 'p1', full_name: 'أ', organization_id: O1, org_share_consented_at: '2026-11-01' }, { id: 'p2', full_name: 'ب', organization_id: O1 }];
 const INI = { p1: { initiative: 'مبادرة أ', doc_stage: 'معتمدة', card_state: 'approved', doc_done: true, completion: 100 }, p2: { initiative: null, doc_stage: 'لم يبدأ', doc_done: false, completion: 0 } };
 const deps = (seen: string[][]) => ({
-  members: async () => null, advisorCohorts: async () => [{ id: 'c1' }],
+  hiddenCards: async () => new Set<string>(), members: async () => null, advisorCohorts: async () => [{ id: 'c1' }],
   people: async () => PEOPLE,
   load: async (_ps: any[], groups: string[]) => { seen.push(groups); return { initiatives: groups.includes('initiative') ? INI : {} }; },
   audit: async () => {},

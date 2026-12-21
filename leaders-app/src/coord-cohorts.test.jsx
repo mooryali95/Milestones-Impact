@@ -64,6 +64,13 @@ describe('دفعات الجهة للمنسق', () => {
     expect(q('cc-remind-done').textContent).toBe(COORD_COHORTS_AR.done(1, 2));
   });
 
+  it('لا دفعات: تبقى البطاقة وتقول ذلك بعد ضغط زرها', async () => {
+    board = { success: true, cohorts: [], stuck: [], stuck_total: 0, remind: { enabled: true, left: 5 } };
+    await mount();
+    expect(q('coord-cohorts')).toBeTruthy();
+    expect(q('cc-empty').textContent).toBe('لا دفعات جارية بعد.');
+  });
+
   it('إيقاف الإدارة ونفاد الحد: لا زر، وسطر يشرح السبب', async () => {
     board = fresh({ enabled: false, left: 0 });
     await mount();

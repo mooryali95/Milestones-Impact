@@ -13,6 +13,7 @@ import { cardStateKey, initiativeStageKey } from './capstone-stage.js';
 import { fullyComplete } from './doc-summary.js';
 import { defaultSort, facetCounts, GROUP_KEYS, groupKeyOf, groupsOf, LIST_KEYS, orderByGroup, predicates, SLA_PARTY, sortInitiatives, viewQuery, waitedDays, waitingFor, waitingSince, cardWaitingFor } from './capstone-views.js';
 import { adminStagesOf, CAPSTONE_LIST_CAP, CAPSTONE_MAIL_SKIPPED, DECISION_ACTIONS, docFactsFor, readinessBackfilled, refreshReadinessForLater, sponsorCfgFor } from './capstone.ts';
+import { blindStatus, blindSubmission } from './blind-doc.js';
 import { trackingFor } from './tracking.ts';
 import { cachedScope } from './list-cache.ts';
 import { canWrite, contactFor, type Admin } from './admin.ts';
@@ -109,7 +110,7 @@ async function computed(scope: ListScope, legacy: boolean) {
   // إعداد البرنامج لمن قد يكون «بانتظار الراعي»، بالدفعة التي عرفها resolveAdvisors (لا قراءة لكل صف)
   const cohortOfRow = adv ? new Map([...adv.entries()].filter(([, a]) => a.cohort !== undefined).map(([id, a]) => [id, a.cohort])) : null;
   // ومعه إعداد المقدَّمة والمعادة لمهل الانتظار لكل طرف (المرحلة 4)، في القراءة المعدودة نفسها
-  const sponsorCfg = await sponsorCfgFor(base.map((p) => cap.get(p.id)).filter(Boolean), cohortOfRow, ['submitted', 'returned']);
+  const sponsorCfg = await sponsorCfgFor(base.map((p) => cap.get(p.id)).filter(Boolean), cohortOfRow, ['submitted', 'returned', ...(scope.kind === 'xp' ? ['accepted'] : [])]);
   const now = Date.now();
   const { canDecide } = await import('./logic.js');
   const rows = base.map((p) => {
@@ -122,8 +123,7 @@ async function computed(scope: ListScope, legacy: boolean) {
     const raw = adv ? reviewerState(expert) : null;
     const state = raw === 'none' && p.is_test ? null : raw;
     const cardOf = stage === 'card' ? cardRow.get(p.id) || null : null;
-    const since = waitingSince(stage, c, cardOf);
-    const waited = waitedDays(since, now);
+    const wait = waitOf(stage, c, cardOf, cfg, now);
     return {
       participant_id: p.id, participants: p, cap: c, has_card: card.has(p.id),
       full_name: p.full_name || null, organization: p.organization_name || null, org_id: p.organization_id || null, scope: p.work_scope || null,
@@ -135,7 +135,9 @@ async function computed(scope: ListScope, legacy: boolean) {
       readiness: c?.readiness ?? null, revisions: c?.revisions ?? 0, submitted_at: c?.submitted_at || null, reviewed_at: c?.reviewed_at || null,
       score: c?.score ?? null, sponsor_status: c?.sponsor_status || null, sponsor_state: c ? sponsorState(c) : null, approved_at: c?.approved_at || null,
       decided: !!c?.reviewed_by, decided_by: null as string | null,
-      waiting_since: since, waited_days: waited, waiting: stage === 'card' ? cardWaitingFor(cardOf, waited, cfg, now) : SLA_PARTY[stage] ? waitingFor(stage, waited, cfg) : null,
+      ...wait,
+      // ما تُعاد منه قراءة الصف للمستقل (blindRow). enrichPage تسمي حقول الرد، فلا يخرجان
+      ...(scope.kind === 'xp' ? { cfg, card_row: cardRow.get(p.id) || null } : {}),
       ...(roles ? { my_role: roles.get(p.id)?.role ?? null, can_decide: canDecide(roles.get(p.id)?.role ?? null),
         // النائب غير المعتمد: «بانتظار الاعتماد» حيث يقرّر النائب لو اعتُمد (مشارك على مستوى الدفعة) وحده، كـnotDeciderAr
         ...(roles.get(p.id)?.role === 'deputy' ? { deputy_waits: roles.get(p.id)?.via === 'cohort' } : {}) } : {}),
@@ -145,6 +147,33 @@ async function computed(scope: ListScope, legacy: boolean) {
   });
   // الخبير: من بقي بلا دور (خارج المقرِّر والفريق، أو مجهول) لا يُعرض ولو كان في نطاقه القديم بالتبعية
   return { rows: roles ? rows.filter((r) => r.my_role != null || ownIds?.has(r.participant_id)) : rows, reviewersOk: !!adv };
+}
+
+// منذ متى ينتظر الصف ومن ينتظره
+function waitOf(stage: string, c: Row | null, card: Row | null, cfg: unknown, now: number) {
+  const since = waitingSince(stage, c, card);
+  const waited = waitedDays(since, now);
+  return { waiting_since: since, waited_days: waited, waiting: stage === 'card' ? cardWaitingFor(card, waited, cfg, now) : SLA_PARTY[stage] ? waitingFor(stage, waited, cfg) : null };
+}
+
+/** صف المبادرة كما يقرؤه المحكّم المستقل: الوثيقة المقيَّمة أو المعادة تُقرأ «قُدّمت» كما في الوثيقة نفسها (blind-doc.js)، وما يُشتق
+ *  من قرار غيره يسقط أو يُعاد حسابه من التسليم وحده. الأصل لا يتغير (قد يكون في الذاكرة) */
+function blindRow(r: Row, now: number): Row {
+  const c: Row | null = r.cap ? { ...r.cap, status: blindStatus(r.cap.status), score: null, scores: null, revisions: null, reviewed_at: null, reviewed_by: null,
+    sponsor_status: null, sponsor_invited_at: null, sponsor_expires_at: null, approved_by: null, updated_at: null, doc_options: null } : null;
+  const stage = initiativeStageKey(c || { status: null, has_card: r.has_card }, r.cfg);
+  return { ...r, cap: c, initiative_stage: stage, status: c ? c.status : r.status, revisions: null, reviewed_at: null, score: null,
+    sponsor_status: null, sponsor_state: null, card_state: null, decided: false, decided_by: null,
+    ...waitOf(stage, c, stage === 'card' && r.card_row ? blindSubmission(r.card_row) : null, r.cfg, now) };
+}
+// المحكّم المستقل على وثيقة لا يقرّرها (panel-judge.ts independentPids)، حتى تنتهي مهمته. تُقرأ مهامه مع كل طلب، لا من ذاكرة القائمة
+async function forIndependent(expertId: string, rows: Row[]): Promise<Row[]> {
+  if (!rows.some((x) => x.can_decide !== true)) return rows;
+  const { independentPids } = await import('./panel-judge.ts');
+  const mine = await independentPids(expertId);
+  if (!mine.size) return rows;
+  const now = Date.now();
+  return rows.map((x) => (mine.has(x.participant_id) && x.can_decide !== true ? blindRow(x, now) : x));
 }
 
 // الاسم من البطاقة: للمجموعة كلها حين يُبحث، وللصفحة وحدها في غيره
@@ -157,7 +186,9 @@ async function titlesFor(ids: string[]) {
 // الصفوف المحفوظة لا تُعدَّل هنا إلا decided_by، ويُعاد حسابه لكل طلب يحتاجه
 async function filtered(scope: ListScope, q: Record<string, string>, legacy: boolean, { cached = false, fresh = false } = {}) {
   const key = !legacy && cached && scope.kind !== 'ids' ? (scope.kind === 'xp' ? `xp:${scope.expertId}` : 'admin') : '';
-  const { rows, reviewersOk } = key ? await cachedScope(key, () => computed(scope, false), { fresh }) : await computed(scope, legacy);
+  const { rows: all0, reviewersOk } = key ? await cachedScope(key, () => computed(scope, false), { fresh }) : await computed(scope, legacy);
+  // قبل الفلاتر والترتيب والعد والتجميع، فلا يُستنتج منها ما لا يظهر في الصف
+  const rows: Row[] = scope.kind === 'xp' ? await forIndependent(scope.expertId, all0) : all0;
   let titles: Map<string, string | null> | null = null;
   if (q.q) titles = await titlesFor(rows.map((r) => r.participant_id));
   // من قرر (الإدارة أو المستشار) من سجل القرار، للمجموعة حين يُطلب وحده

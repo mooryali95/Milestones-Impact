@@ -224,19 +224,20 @@ export default function DecisionForm({
     if (live.current) { setPending(null); setBusy(andNext ? 'next' : decision); setErr(''); }
     const r = await Promise.resolve().then(() => submit(body, { progress: (m) => { if (live.current) setProgress(m); }, ...(keepalive && { keepalive: true }) })).catch((e) => ({ success: false, message: e?.message || String(e) }));
     pendingRef.current = null;
-    if (!live.current) { if (r?.success) clearDraft(); return; }
+    if (!live.current) { if (r?.success) clearDraft(); return r; }
     setBusy(''); setProgress('');
     // قرر غيرك للتو (409 stale): المسودة لا تُستعاد على قرار قائم، ويُعرض القرار القائم
-    if (!r?.success && r?.code === 'stale') { clearDraft(); onStale?.(r.message); return; }
+    if (!r?.success && r?.code === 'stale') { clearDraft(); onStale?.(r.message); return r; }
     if (!r?.success) {
       if (r?.code === 'revisions') setExForced(true);
       // الإدارة تعرض الخطأ في تنبيهها وتعيد التحميل (inlineErrors=false)، فلا يظهر مرتين
       if (inlineErrors) setErr(r?.message || '');
       onFailed?.(r);
-      return;
+      return r;
     }
     clearDraft();
     onDone?.(r, { decision, andNext });
+    return r;
   };
 
   // الاختصارات: داخل النموذج، أو في الصفحة كلها حين تكون صفحة القرار (globalKeys). الكتابة في حقل لا تُقرأ اختصارًا إلا Ctrl+Enter

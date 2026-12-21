@@ -45,7 +45,7 @@ test('المنسق: صف لكل دفعة بأرقام الخادم، ثم تذك
   await expect(sec.getByTestId('cc-confirm')).toBeVisible();
   expect(calls.some((c) => c.action === 'coord.remind-stuck')).toBe(false);
   await sec.getByTestId('cc-send').click();
-  await expect(sec.getByTestId('cc-remind-done')).toContainText('أُرسل 1 تذكيرًا باسم جهتك');
+  await expect(sec.getByTestId('cc-remind-done')).toContainText('أُرسل تذكير واحد باسم جهتك');
   expect(calls.find((c) => c.action === 'coord.remind-stuck')).toMatchObject({ cohort_id: 'c1', reason: 'profile' });
 });
 

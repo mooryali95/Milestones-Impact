@@ -7,6 +7,7 @@ const { cohortExport } = await import('./cohort-export.ts');
 const C1 = '11111111-1111-1111-1111-111111111111';
 function deps(log: any[]) {
   return {
+    hiddenCards: async () => new Set<string>(),
     members: async (id: string) => (id === C1 ? { cohort: { id: C1, name: 'دفعة نوفمبر', organization_id: 'o1' }, ids: ['p1', 'p2'] } : null),
     load: async (ids: string[]) => ({
       people: [{ id: 'p1', full_name: 'سارة', organization_id: 'o1', organization_name: 'هيئة أ', email: 's@a.sa' }, { id: 'p2', full_name: 'أحمد', organization_id: 'o2', organization_name: 'هيئة ب' }].filter((p) => ids.includes(p.id)),

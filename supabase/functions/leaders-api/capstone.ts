@@ -10,7 +10,7 @@
 import { CHECK_CHAPTERS } from './stuck.js';
 import { draftHidden } from './chapter-phase.js';
 import { cardPendingRef, docResubmitUntil, docReturnRef } from './participant-waiting.js';
-import { actionDeadline, audit, closeParticipantWaiting, CONFIG, decidersOf, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, mailLater, sendMail } from './core.ts';
+import { allFor, actionDeadline, audit, closeParticipantWaiting, CONFIG, decidersOf, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, mailLater, sendMail } from './core.ts';
 import { bdi, mailHello, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, openChangeRequestOf, participantPriority } from './participant.ts';
 import { CHANGE_REQUEST_AR, changeRequestView, chapterOpen, cleanChangeRequest, dueLineAr, SUMMARY_CHAPTER } from './capstone-change-request.js';
@@ -1333,13 +1333,52 @@ export async function expertDoc(participantId: string) {
   return withTracking(levels ? { ...document, review_levels: levels } : document, p.id);
 }
 
-// فصول الوثيقة التي لم تُسلَّم (draftHidden) تصل الخبير بلا قيم ومعلَّمة draft_hidden، ما لم يفتحها adv_drafts لدفعة المشارك
-export async function withoutDrafts(doc: any, d: any, participantId: string) {
+// الوثيقة للجهة (العرض orgDoc، والتحميل والتصدير coordDocExport): ما لم يُسلَّم محجوب بالقاعدة نفسها (withoutDrafts) بمفتاح coord_drafts،
+// وخلاصة الوثيقة نصها كذلك قبل أول تقديم. المعتمدة من لقطتها (d = null) لا مسودة فيها
+async function orgDocument(p: any) {
+  const { doc, d } = await recordAndBuild(p, 'org');
+  if (!d) return doc;
+  const out = await withoutDrafts(doc, d, p.id, 'coord_drafts');
+  if (d.capstone?.submitted_at || !out.summary) return out;
+  // لم يتغير شيء: إما المفتاح مفتوح أو كل الفصول مُرسلة، فيُسأل المفتاح عن الخلاصة وحدها
+  const open = out === doc && (await (await import('./visibility.ts')).visibilityOfParticipant(p.id).catch(() => null))?.coord_drafts === true;
+  return open ? out : { ...out, summary: '' };
+}
+
+/**
+ * من بطاقته مسودة لم تُرسل ولم تُقدَّم وثيقته (draftHidden)، والمفتاح coord_drafts مطفأ لدفعته: اسم مبادرته وهدفها لا يصلان الجهة.
+ * مصدر واحد للسجل (orgList) وتنزيل المشاركين وتصدير الدفعة. تعذّر قراءة المفتاح يحجب
+ * @param known صفوف البطاقات والوثائق إن قرأها المستدعي
+ */
+export async function hiddenOrgCards(ids: string[], known: { cards?: any[]; caps?: any[] } = {}): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const [cards, caps] = await Promise.all([
+    known.cards ?? allFor(ids, () => db.from('model_submissions').select('participant_id, status, learning_models!inner(key)').eq('learning_models.key', CHARTER_KEY).order('participant_id')),
+    known.caps ?? allFor(ids, () => db.from('capstones').select('participant_id, status, submitted_at').order('participant_id')),
+  ]) as [any[], any[]];
+  const cap = new Map(caps.map((c) => [c.participant_id, c]));
+  const draft = cards.filter((s) => { const c = cap.get(s.participant_id); return c?.status !== 'approved' && draftHidden({ status: s.status ?? null }, c); }).map((s) => s.participant_id as string);
+  if (!draft.length) return new Set();
+  try {
+    const { visibilityOfMany } = await import('./visibility.ts');
+    // counting-exempt: معرّفات قرأها المستدعي بقاعدته، والقراءة لدفعة كل منهم لا للعد
+    const people = await allFor(draft, () => db.from('participants').select('id, organization_id, is_demo').order('id'), 'id');
+    const vis = await visibilityOfMany(people);
+    return new Set(draft.filter((id) => vis.get(id)?.coord_drafts !== true));
+  } catch (e) {
+    console.error('org drafts visibility:', (e as Error)?.message || e);
+    return new Set(draft);
+  }
+}
+
+// فصول الوثيقة التي لم تُسلَّم (draftHidden) تصل بلا قيم ومعلَّمة draft_hidden، ما لم يفتحها مفتاح الجمهور لدفعة المشارك:
+// adv_drafts للخبير، وcoord_drafts للجهة
+export async function withoutDrafts(doc: any, d: any, participantId: string, key: 'adv_drafts' | 'coord_drafts' = 'adv_drafts') {
   const hidden = new Set((d?.sections || []).filter((s: any) => draftHidden(s.sub, d.capstone)).map((s: any) => s.model.key));
   if (!hidden.size || !doc?.sections) return doc;
   const { visibilityOfParticipant } = await import('./visibility.ts');
   const vis = await visibilityOfParticipant(participantId).catch(() => null);
-  if (vis?.adv_drafts === true) return doc;
+  if (vis?.[key] === true) return doc;
   // بطاقة مسودة (CHARTER_KEY): قيمها لا تصل أيضًا من بيانات الوثيقة (meta) ولا من الحقول المربوطة بها في الفصول المُرسلة (bindAnswers)؛
   // الحقل المربوط يعود إلى ما كتبه المشارك نفسه فيه، وإلا فارغًا
   const charterHidden = hidden.has(CHARTER_KEY);
@@ -1949,11 +1988,11 @@ export async function coordDocExport(c: any, b: Body) {
   if (clean && !perms.clean_download) throw new Fail('التحميل بلا وسم بإذن من فريق البرنامج', 403, 'clean_download');
   const { data: st0 } = await db.from('capstones').select('status').eq('participant_id', p.id).maybeSingle();
   if ((st0 as any)?.status !== 'approved' && !coordSeesAllStates(perms)) throw new Fail('تُعرض الوثيقة للجهة بعد اعتمادها', 403, 'not_approved');
-  const r = await recordAndBuild(p, 'org');
+  const base = await orgDocument(p);
   const show = perms.scores && orgShared(p);
-  const document = await withTracking(docLevelsFor(r.doc, show), p.id);
+  const document = await withTracking(docLevelsFor(base, show), p.id);
   const fp = docFingerprint(document);
-  const status = r.doc?.meta?.status || 'draft';
+  const status = base?.meta?.status || 'draft';
   const g = docExportGuard({ kind: 'coordinator', orgId: c.organization_id }, b, status);
   if (g.error) throw new Fail((EXPORT_GUARD_AR as Record<string, string>)[g.error], g.error === 'forbidden' ? 403 : 409, `export_${g.error}`);
   await audit('coordinator', c.email || null, 'coord.docExport', 'capstones', p.id, null, {
@@ -2884,6 +2923,8 @@ export async function orgList(orgId: string, pre: Record<string, InitiativeCols>
   // (waitingSince وwaitingFor وcardWaitingFor) ومهل البرنامج نفسها (sponsorCfgFor)، فلا يختلف الرقم بين اللوحتين. الطرف دون اسمه
   const sla = await sponsorCfgFor((caps.data || []).filter((c: any) => need.includes(c.participant_id)), null, ['submitted', 'returned']).catch(() => new Map<string, any>());
   const now = Date.now();
+  // بطاقة لم تُرسل: «البطاقة · مسودة» بلا اسم ولا هدف (قرار المالك 2026-12-21، coord_drafts)
+  const hidden = await hiddenOrgCards(need, { cards: (charters.data || []).filter((c: any) => need.includes(c.participant_id)), caps: caps.data || [] });
   return people.filter((x) => ch[x.id]?.title).map((x) => {
     const c = cap[x.id];
     const approved = c?.status === 'approved';
@@ -2896,7 +2937,8 @@ export async function orgList(orgId: string, pre: Record<string, InitiativeCols>
     const waited = waitedDays(since, now);
     const waiting = key === 'card' ? cardWaitingFor(card, waited, cfg, now) : (SLA_PARTY as Record<string, string>)[key] ? waitingFor(key, waited, cfg) : null;
     return {
-      participant_id: x.id, full_name: x.full_name, initiative: String(ch[x.id].title).trim(), objective: ch[x.id].objective || null,
+      participant_id: x.id, full_name: x.full_name,
+      ...(hidden.has(x.id) ? { initiative: null, objective: null, draft_hidden: true } : { initiative: String(ch[x.id].title).trim(), objective: ch[x.id].objective || null }),
       scope: x.work_scope || null, status: c?.status || 'draft', status_title: (STATUS_TITLES as Record<string, string>)[c?.status || 'draft'],
       // وسم الحالة بلا درجة ولا سطر شارح للجهة، و«مكتملة» (fullyComplete) للمعتمدة التي اكتملت كل بنودها
       stage: { key, label: initiativeStageLabel(key, i?.card_state ?? null), tone: cs.tone, appeal_label: cs.appeal_label },
@@ -2960,7 +3002,7 @@ export async function orgDoc(orgId: string, b: Body, permissions: unknown = null
   if (coord) await audit('coordinator', coord.email || null, 'coord.capstone', 'capstones', p.id, null, { status: c?.status || 'draft', organization_id: orgId });
   // D18: مستوى الوثيقة ومسارها للمنسق بصلاحية المستويات وموافقة المشارك معًا، كما في لوحة الجهة
   const show = perms.scores && orgShared(p);
-  return { success: true, doc: await withTracking(docLevelsFor(await recordFor(p, 'org'), show), p.id), stage: capstoneStage({ status: c?.status || 'draft' }, stageCtxOf(c)),
+  return { success: true, doc: await withTracking(docLevelsFor(await orgDocument(p), show), p.id), stage: capstoneStage({ status: c?.status || 'draft' }, stageCtxOf(c)),
     can: { download: perms.export, clean: perms.export && perms.clean_download } };
 }
 

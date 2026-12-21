@@ -54,7 +54,8 @@ export async function parse(r) {
 export async function send(action, token, body = {}, opts = null) {
   // كل إخفاق شبكة أو خادم يُسجَّل حدثًا صغيرًا بنوعه واسم الفعل وعدد المحاولات (telemetry.js، المرحلة 4)، بلا رمز ولا جسم
   try {
-    const { r } = await postAction('leaders-api', { action, token, ...body }, { ...(opts?.net || {}), ...(opts?.keepalive && { keepalive: true }) });
+    // اسم الفعل والجلسة آخرًا فلا يطغى عليهما حقل بالاسم نفسه في الجسم (كعميل الإدارة، admin-app/src/leaders.js)
+    const { r } = await postAction('leaders-api', { ...body, action, token }, { ...(opts?.net || {}), ...(opts?.keepalive && { keepalive: true }) });
     opts?.seen?.(r.status);
     const res = await parse(r);
     const kind = failureOf(r.status, res);

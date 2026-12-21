@@ -98,7 +98,8 @@ async function load(ps: any[], groups: string[], admin = false) {
 
 const cohortVis = (id: string) => import('./visibility.ts').then((m) => m.visibilityOfCohort(id));
 const orgVis = (id: string | null) => import('./visibility.ts').then((m) => m.visibilityOfOrg(id));
-const DEPS = { members: cohortMemberIds, people, advisorCohorts, cohortVis, orgVis, load, audit };
+const hiddenCards = (ids: string[]) => import('./capstone.ts').then((m) => m.hiddenOrgCards(ids));
+const DEPS = { members: cohortMemberIds, people, advisorCohorts, cohortVis, orgVis, load, audit, hiddenCards };
 
 // دفعات المستشار في النطاق المطلوب التي منحته الإدارة فيها «المبادرات» (advisorSeesInitiatives)
 async function advisorInitiativeCohorts(who: Who, b: Body, deps: any): Promise<Set<string>> {
@@ -196,6 +197,12 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   if (who.kind === 'advisor' && data?.initiatives) {
     const g: Set<string> = (r as any).granted || new Set();
     data.initiatives = Object.fromEntries(Object.entries(data.initiatives).filter(([pid]) => g.has(pid)));
+  }
+  // اسم مبادرة من بطاقة لم تُرسل لا يصل الجهة (coord_drafts، قرار المالك 2026-12-21)، وتبقى حالتها
+  if (who.kind === 'coordinator' && data?.initiatives) {
+    const named = Object.entries(data.initiatives as Record<string, any>).filter(([, x]) => x?.initiative).map(([id]) => id);
+    const hidden: Set<string> = named.length ? await deps.hiddenCards(named) : new Set();
+    for (const id of hidden) data.initiatives[id] = { ...data.initiatives[id], initiative: null };
   }
   const rows = exportRows({ ...data, people: ps }, columns, policy);
   const contact = groups.includes('contact');

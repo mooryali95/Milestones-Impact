@@ -599,7 +599,7 @@ describe('ملحق المراجع لا يعبر حدود الخروج (المر�
     expect(docFn).toMatch(/withoutReviewLevels\(await withTracking\(await recordFor\(p, 'participant'\), p\.id\)\)/);
     expect(docFn).not.toMatch(/review_levels:/);
     expect(src).toMatch(/doc: docLevelsFor\(await recordFor\(c\.participants, 'sponsor'\)/);
-    expect(src).toMatch(/doc: await withTracking\(docLevelsFor\(await recordFor\(p, 'org'\), show\), p\.id\)/);
+    expect(src).toMatch(/doc: await withTracking\(docLevelsFor\(await orgDocument\(p\), show\), p\.id\)/);
   });
 });
 

@@ -3,7 +3,7 @@
 import './_test_env.ts';
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 const { db } = await import('./core.ts');
-const { overview, overviewAct } = await import('./supervisor.ts');
+const { isSupervisor, overview, overviewAct } = await import('./supervisor.ts');
 const { resetFallbackCache } = await import('./fallback-advisor.ts');
 const { overviewOf } = await import('./supervisor-view.js');
 
@@ -152,4 +152,22 @@ Deno.test('overviewOf: ينتظر ومتأخر كل محكّم يساويان ط
   assertEquals([none.pending, none.late], [1, 1]);
   const c2: any = overviewOf({ items, people, filters: { cohort: 'c2' }, now: NOW5 });
   assert(!c2.judges.some((x: any) => x.id === 'e1'));
+});
+
+Deno.test('التصرف من النظرة: القرار في decision، والاسم السابق يُقبل كلمةَ قرار معروفة وحدها، وصفة المشرف للوحة', async () => {
+  const f = install(world());
+  try {
+    const fb = { id: FB, email: 'fb@example.test', status: 'active', roles: ['advisor'] };
+    const adv = { id: ADV, email: 'a@example.test', status: 'active', roles: ['advisor'] };
+    // تصل قاعدة النوع نفسها بالاسمين: الإعادة بلا ملاحظة تُرفض برسالتها لا بـ«إجراء غير متاح»
+    for (const b of [{ decision: 'return' }, { action: 'return' }, { decision: 'return', action: 'xp.overview-act' }]) {
+      await assertRejects(() => overviewAct(fb, { kind: 'model_gate', id: 's1', note: '', ...b }), Error, 'اكتب ملاحظتك');
+    }
+    for (const b of [{}, { action: 'xp.overview-act' }, { decision: 'delete' }, { decision: 'toString' }]) {
+      await assertRejects(() => overviewAct(fb, { kind: 'model_gate', id: 's1', note: 'ملاحظة كافية', ...b }), Error, 'إجراء غير متاح لهذا البند');
+    }
+    assertEquals([await isSupervisor(fb), await isSupervisor(adv)], [true, false]);
+  } finally { f.restore(); }
+  const down = install(world(), (t) => t === 'app_settings');
+  try { assertEquals(await isSupervisor({ id: FB, status: 'active', roles: ['advisor'] }), null, 'تعذّر القراءة مجهول لا «خبير»'); } finally { down.restore(); }
 });

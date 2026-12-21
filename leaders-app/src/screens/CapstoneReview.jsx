@@ -10,6 +10,7 @@ import { effectiveRubric, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../sup
 import GapPanel from '../../../shared/ui/GapPanel.jsx';
 import { expertRole, gapSignals, sectionTitles } from '../../../shared/ui/gap-panel.js';
 import { GAP_PANEL_AR, RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { blindReviewDoc } from '../../../supabase/functions/leaders-api/blind-doc.js';
 import DocFrame from '../../../shared/ui/DocFrame.jsx';
 import { postDocScroll } from '../../../shared/ui/doc-scroll.js';
 import { downloadErrorAr } from '../../../src/lib/brand/download-errors.js';
@@ -368,8 +369,8 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
 }
 
 // ── الوثيقة بجوار نموذج المستقل (رأي ثانٍ، لجنة): الإطار نفسه (DocFrame) وعارض صفحة القرار نفسه، فتقفز روابط لوحة الفجوات داخله.
-// العمى محفوظ: تُرسم الوثيقة بلا تقييم سابق ولا رأي آلي (blindDoc) أيًا كان ما حمله الرد. في الجوال تبويبان كصفحة القرار ──
-export const blindDoc = (doc) => (doc ? { ...doc, review: null, ai: null, ai_review: null } : doc);
+// العمى محفوظ: تُرسم الوثيقة ويُبنى ملفها بلا ما يخص تقييم غيره (blindDoc، القاعدة نفسها على الخادم) أيًا كان ما حمله الرد. في الجوال تبويبان كصفحة القرار ──
+export const blindDoc = blindReviewDoc;
 const SPLIT_Q = '(max-width: 900px)';
 export function BlindDocSplit({ doc, children, label }) {
   const narrow = usePhone(SPLIT_Q);
@@ -415,7 +416,7 @@ export function SecondOpinionForm({ id, onDone, onClose }) {
     const win = window.open('', '_blank');
     if (!win) return setErr(POPUP_BLOCKED);
     const { openCapstoneDoc } = await import('./Capstone.jsx');
-    await openCapstoneDoc(d.doc, win, { keepReadiness: true, kind: 'reader', pdf: d.pdf });
+    await openCapstoneDoc(blindDoc(d.doc), win, { keepReadiness: true, kind: 'reader', pdf: d.pdf });
   };
   const rubric = d?.rubric || [];
   const send = async () => {
@@ -473,7 +474,7 @@ export function PanelJudgeForm({ item, onDone, onClose }) {
     const win = window.open('', '_blank');
     if (!win) return setErr(POPUP_BLOCKED);
     const { openCapstoneDoc } = await import('./Capstone.jsx');
-    await openCapstoneDoc(d.doc, win, { keepReadiness: true, kind: 'reader', pdf: d.pdf });
+    await openCapstoneDoc(blindDoc(d.doc), win, { keepReadiness: true, kind: 'reader', pdf: d.pdf });
   };
   const send = async () => {
     setBusy('send'); setErr('');

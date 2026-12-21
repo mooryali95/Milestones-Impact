@@ -13,6 +13,7 @@ import { aggregate, PANEL_ROLE, resolveChair } from './panel.js';
 import { callCard, cleanSummary, judgeItem, pageItems, PANEL_JUDGE_RELEASE, PANEL_VOLUNTEER_OPS, panelRef, progressLine, volunteerMove } from './panel-judge.js';
 import { PANEL_AR } from './labels.js';
 import * as PN from './panel.ts';
+import { blindReviewDoc } from './blind-doc.js';
 
 type Body = Record<string, any>;
 type Row = Record<string, any>;
@@ -121,6 +122,23 @@ async function closedSet(versionIds: string[]) {
   };
 }
 
+/**
+ * المشاركون الذين يقيّم هذا الخبير وثائقهم الآن مستقلًا: بند تحكيم لم يُغلق، أو رأي ثانٍ مفتوح. مسارات الفريق (file.ts، initiative-list.ts)
+ * تسأل هنا فلا يصل المستقل منها تقييم غيره قبل أن تنتهي مهمته. pid: مشارك واحد، وإلا الكل. قبل الترحيل: لا أحد.
+ * تعذّر القراءة يرمي 503، فلا يُفترض أنه غير مستقل
+ */
+export async function independentPids(expertId: string, pid: string | null = null): Promise<Set<string>> {
+  const q = (t: string, cols: string, st: string[]) => {
+    const x = db.from(t).select(cols).eq('expert_id', expertId).in('status', st);
+    return pid ? x.eq('participant_id', pid) : x;
+  };
+  const [pa, so]: any[] = await Promise.all([q('panel_assignments', 'participant_id, version_id', ['assigned', 'submitted']), q('capstone_second_opinions', 'participant_id', ['open'])]);
+  for (const r of [pa, so]) if (r.error && !absent(r.error)) throw busy();
+  const list = rows(pa);
+  const { closed } = await closedSet([...new Set(list.map((a) => a.version_id as string))]);
+  return new Set([...list.filter((a) => !closed.has(a.version_id)), ...rows(so)].map((x) => x.participant_id as string));
+}
+
 /** xp.panel-items {page, cohort, org, status, due, sort}: بنوده هو بصفحات بلا سقف، ورأس التقدم، وما ينتظر ملخصه إن كان رئيسًا */
 export async function xpPanelItems(e: any, b: Body = {}) {
   const r: any = await db.from('panel_assignments').select('*').eq('expert_id', e.id).order('due_date');
@@ -183,7 +201,8 @@ export async function xpPanelOpen(e: any, b: Body) {
   await PN.markOpened(a.id, e.id);
   const { expertDoc, reviewRubricFor } = await import('./capstone.ts');
   const { docTicket } = await import('./pdf-ticket.ts');
-  const [doc, rubric] = await Promise.all([expertDoc(a.participant_id), reviewRubricFor(a.participant_id)]);
+  // الوثيقة وتذكرة ملفها بعد إسقاط ما يخص تقييم غيره (blindReviewDoc)، فلا يصله في الرد ولا في الملف
+  const [doc, rubric] = await Promise.all([expertDoc(a.participant_id).then(blindReviewDoc), reviewRubricFor(a.participant_id)]);
   // تقييمه هو إن سلّم من قبل (للتعديل قبل الإغلاق)، لا تقييم غيره
   const own: any = a.assessment_id ? await db.from('capstone_assessments').select('scores, notes, note').eq('id', a.assessment_id).eq('author', email(e)).maybeSingle() : { data: null };
   return {
