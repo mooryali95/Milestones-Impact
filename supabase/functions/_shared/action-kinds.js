@@ -20,7 +20,7 @@ export const LEADERS_READS = new Set([
   'hall.state', 'peer.list', 'sessions.list', 'passkey.list', 'handbook.toc', 'models.list', 'models.get', 'lab.list', 'achievements',
   'impact.mine', 'f360.mine', 'capstone.get', 'capstone.shares', 'capstone.doc', 'capstone.journey', 'tracking.get',
   // الخبير
-  'xp.dashboard', 'xp.reviews', 'xp.participants', 'xp.queue', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops', 'xp.coaching-group', 'xp.nudge-preview', 'xp.nudge-ledger', 'xp.capstone-journey', 'xp.second-opinions',
+  'xp.dashboard', 'xp.reviews', 'xp.participants', 'xp.queue', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops', 'xp.coaching-group', 'xp.nudge-preview', 'xp.nudge-ledger', 'xp.capstone-journey', 'xp.second-opinions', 'xp.overview', 'xp.overview-reassign-options',
   // المنسق
   'coord.dashboard', 'coord.sus-state', 'coord.nudge-preview', 'coord.scorecard',
 ]);

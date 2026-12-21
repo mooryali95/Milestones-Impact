@@ -10,6 +10,7 @@ import JourneyMap from '../../../shared/ui/JourneyMap.jsx';
 import { coordCall, coordSession, setCoordExpired } from '../api.js';
 import { ORG_VALUE_AR, orgValueLineAr } from '../../../supabase/functions/leaders-api/doc-loop.js';
 import { askSignOut } from '../SignOutDialog.jsx';
+import { restoreFocus, useKeepFocus } from '../keep-focus.js';
 import { HeaderActions } from '../TopBar.jsx';
 import { filterRows, sortRows, stageOf, stageOptions, isStale, NOT_STARTED, PRE_BASELINE, STALE, STALE_DAYS } from '../coord.js';
 import { LEVELS, RESEND_SECONDS } from '../labels.js';
@@ -19,7 +20,7 @@ import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
 
-import { countAr, CONTACT_EMAIL, fmtNum, fmtPct, FULLY_COMPLETE_AR, FUNNEL, DIM_AR, expertRoleAr, INITIATIVE_STATS_AR, STAFF_MESSAGES_TEXT, DOC_OPEN_FAILED_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, ORG_CARD_DRAFT_AR, ORG_LATE_AR, ORG_REMIND_AR, CONTACT_EMAIL, fmtNum, fmtPct, FULLY_COMPLETE_AR, FUNNEL, DIM_AR, expertRoleAr, INITIATIVE_STATS_AR, STAFF_MESSAGES_TEXT, DOC_OPEN_FAILED_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { stageCountRows } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { READY_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
@@ -195,13 +196,13 @@ function Initiatives({ list, outcomes, perms = {} }) {
   };
   // التحميل بصلاحية التصدير، بوسم الحالة، وبلا وسم بإذن «تحميل بلا وسم» وحده. الخادم يفحص الصلاحيتين ويسجل كل طلب
   // رسائل التحميل بنمط المشارك (المرحلة 5): الخطأ بسببه، والنجاح ظاهر، وiOS بنافذة تُفتح مع النقرة
-  const download = async (x, clean = false) => {
+  const download = async (x, clean = false, btn = null) => {
     const ios = isIOS();
     const win = ios ? window.open('', '_blank') : null;
     setBusy(`${x.participant_id}:${clean ? 'clean' : 'pdf'}`); setMsg(''); setDone('');
     try {
       const r = await coordCall('coord.doc-export', { participant_id: x.participant_id, clean });
-      if (!r.success) { win?.close(); setBusy(''); return setMsg(r.message); }
+      if (!r.success) { win?.close(); setBusy(''); backTo(btn); return setMsg(r.message); }
       const [{ finalDocument, EXPORT_PRESETS }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
       const out = stampByStage(finalDocument(r.doc, clean ? { ...EXPORT_PRESETS.send, qr: false } : EXPORT_PRESETS.send), r.stage, { clean });
       const how = await downloadBest(out.meta, out.body, { server: r.pdf, win });
@@ -212,7 +213,12 @@ function Initiatives({ list, outcomes, perms = {} }) {
       setMsg(downloadErrorAr(e));
     }
     setBusy('');
+    backTo(btn);
   };
+  // الزر يُعطَّل أثناء التجهيز فيسقط التركيز: يعود إليه بعد أن ينتهي
+  const backTo = (btn) => setTimeout(() => restoreFocus(btn), 0);
+  // اسم المبادرة، أو صاحبها حين تكون البطاقة مسودة لم تُرسل (draft_hidden)
+  const nameOf = (x) => x.initiative || x.full_name || ORG_CARD_DRAFT_AR;
   const readable = (x) => !!x.participant_id && (x.status === 'approved' || perms.initiatives === true);
   return (
     <section className="card op-table" aria-labelledby="op-init-h">
@@ -236,27 +242,30 @@ function Initiatives({ list, outcomes, perms = {} }) {
         </details>
       )}
       {(!perms.initiatives || !perms.export) && <p className="small muted op-grant">{!perms.export ? 'تحميل وثائق المبادرات يتيحه فريق البرنامج عند الحاجة.' : 'وثائق المبادرات قبل اعتمادها يتيحها فريق البرنامج عند الحاجة.'}</p>}
-      {lateN > 0 && <p className="small" data-testid="org-late"><span className="chip warn">{countAr(lateN, 'مبادرة متأخرة', 'مبادرتان متأخرتان', 'مبادرات متأخرة', 'مبادرة متأخرة')} عن مهلتها</span>{' '}
+      {lateN > 0 && <p className="small" data-testid="org-late"><span className="chip warn">{ORG_LATE_AR(lateN)}</span>{' '}
         <label><input type="checkbox" checked={late} onChange={(e) => setLate(e.target.checked)} data-testid="org-late-only" /> المتأخرة وحدها</label></p>}
       {msg && <div className="alert err" role="alert" ref={(n) => n?.scrollIntoView?.({ block: 'nearest' })}>{msg}</div>}
       {done && <div className="alert ok">{done}</div>}
       {/* على الجوال بطاقة لكل مبادرة بنمط قائمة المشاركين نفسه (org-8): كان الجدول يُمرَّر أفقيًا وزر الوثيقة خارج الشاشة */}
-      <div className="op-scroll"><table className="op-people">
+      <div className="op-scroll"><table className="op-people op-inits">
         <caption className="sr-only">سجل مبادرات الجهة</caption>
-        <thead><tr><th scope="col">المبادرة</th><th scope="col">القائد</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col">عند من</th><th scope="col">التنفيذ</th><th scope="col">تحقق المنافع</th><th scope="col">التكلفة</th><th scope="col">الوثيقة</th></tr></thead>
-        <tbody>{rows.map((x) => (
-          <tr key={x.participant_id || x.initiative}>
-            <td className="op-name"><b>{x.initiative}</b>{x.objective && <small className="muted" style={{ display: "block" }}>{x.objective}</small>}</td>
+        <thead><tr><th scope="col">المبادرة</th><th scope="col">القائد</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col">عند من</th><th scope="col">التنفيذ</th><th scope="col">الوثيقة</th></tr></thead>
+        <tbody>{rows.map((x, i) => (
+          <tr key={x.participant_id || x.initiative || i}>
+            <td className="op-name">{x.initiative ? <b>{x.initiative}</b> : <span className="muted" data-testid="org-card-draft">{ORG_CARD_DRAFT_AR}</span>}{x.objective && <small className="muted" style={{ display: "block" }}>{x.objective}</small>}</td>
             <td data-label="القائد">{x.full_name || <span className="muted">·</span>}</td><td data-label="النوع">{SCOPE_AR[x.scope] || '·'}</td>
             <td data-label="الحالة">{x.stage ? <span className={`chip ${x.stage.tone}`} data-testid="org-stage">{x.stage.label}</span> : x.status_title}{x.stage?.appeal_label ? <> <span className="chip warn">{x.stage.appeal_label}</span></> : null}{x.fully_complete ? <> <span className="chip ok" data-testid="org-complete">{FULLY_COMPLETE_AR}</span></> : null}{readinessShown(x.status) && x.readiness != null ? ` · ${fmtPct(x.readiness)}` : ''}</td>
             <td data-label="عند من" data-testid="org-waiting">{x.waiting ? <span className={x.waiting.over ? 'chip warn' : 'small'}>{waitingAr(x.waiting)}{x.waiting.over ? ' · متأخرة' : ''}</span> : <span className="muted">·</span>}</td>
-            <td data-label="التنفيذ">{x.tracking ? <span className={`chip ${HEALTH_CHIP[x.tracking.health] || ''}`}>{x.tracking.health_title}</span> : '·'}</td>
-            <td data-label="تحقق المنافع">{x.tracking ? pctOf(x.tracking.benefits.realization) : '·'}</td>
-            <td data-label="التكلفة">{x.cost != null ? fmtNum(Math.round(x.cost)) : '·'}</td>
+            {/* التنفيذ وتحقق المنافع والتكلفة في خلية واحدة: لا تُملأ إلا للمعتمدة، وكانت ثلاثة أعمدة تخرج أزرار الصف من البطاقة */}
+            <td data-label="التنفيذ" className="op-run">{x.tracking || x.cost != null ? <>
+              {x.tracking && <span className={`chip ${HEALTH_CHIP[x.tracking.health] || ''}`}>{x.tracking.health_title}</span>}
+              {x.tracking && <small>تحقق المنافع {pctOf(x.tracking.benefits.realization)}</small>}
+              {x.cost != null && <small>التكلفة {fmtNum(Math.round(x.cost))} ريال</small>}
+            </> : <span className="muted">·</span>}</td>
             <td className="op-wide op-acts" data-label="الوثيقة">{readable(x) ? <div className="op-act-row">
-              <button type="button" className="btn ghost sm" aria-label={`الوثيقة: ${x.initiative}`} onClick={() => open(x)}>الوثيقة</button>
-              {perms.export && <button type="button" className="btn sm" disabled={!!busy} data-testid="org-pdf" aria-label={`${x.stage?.download || 'تحميل'}: ${x.initiative}`} onClick={() => download(x)}>{busy === `${x.participant_id}:pdf` ? 'لحظة…' : (x.stage?.download || 'تحميل')}</button>}
-              {perms.export && perms.clean_download && <button type="button" className="btn ghost sm" disabled={!!busy} data-testid="org-clean" aria-label={`تحميل بلا وسم: ${x.initiative}`} onClick={() => download(x, true)}>{busy === `${x.participant_id}:clean` ? 'لحظة…' : 'تحميل بلا وسم'}</button>}
+              <button type="button" className="btn ghost sm" aria-label={`الوثيقة: ${nameOf(x)}`} onClick={() => open(x)}>الوثيقة</button>
+              {perms.export && <button type="button" className="btn sm" disabled={!!busy} data-testid="org-pdf" aria-label={`${x.stage?.download || 'تحميل'}: ${nameOf(x)}`} onClick={(e) => download(x, false, e.currentTarget)}>{busy === `${x.participant_id}:pdf` ? 'لحظة…' : (x.stage?.download || 'تحميل')}</button>}
+              {perms.export && perms.clean_download && <button type="button" className="btn ghost sm" disabled={!!busy} data-testid="org-clean" aria-label={`تحميل بلا وسم: ${nameOf(x)}`} onClick={(e) => download(x, true, e.currentTarget)}>{busy === `${x.participant_id}:clean` ? 'لحظة…' : 'تحميل بلا وسم'}</button>}
             </div> : <span className="small muted">{x.participant_id ? 'تتاح بعد الاعتماد' : '·'}</span>}</td>
           </tr>
         ))}</tbody>
@@ -280,10 +289,13 @@ export function OrgExport({ cohorts, perms = {} }) {
   // الصفوف وسطرها بطلب التصدير نفسه عند ضغط «تصدير»
   useEffect(() => { if (!at) return; setD(null); coordCall('coord.cohort-export', { cohort_id: at, include, count_only: true }).then(setD); }, [at, include]);
   useEffect(() => () => ac.current?.abort(), []);
+  // زر «تصدير» و«إيقاف» يتبادلان مكانهما: التركيز على موضع التشغيل ونتيجته
+  const [runBox, keepRun] = useKeepFocus([!!run, run?.report]);
   const c = d?.counts || {};
   const n = d?.success ? (c.approved || 0) + (c.preview || 0) : 0;
   const start = async () => {
     ac.current = new AbortController();
+    keepRun();
     setRun({ done: 0, total: n });
     try {
       const x = await coordCall('coord.cohort-export', { cohort_id: at, include });
@@ -311,13 +323,13 @@ export function OrgExport({ cohorts, perms = {} }) {
           </details>}</div>
       )}
       {run && !run.report ? (
-        <div role="status" aria-live="polite"><p className="small">{run.merging ? 'يُدمج الكتاب…' : `تُجهز الوثيقة ${Math.min((run.done || 0) + 1, run.total || 1)} من ${run.total || 0}`}</p>
-          <progress max={run.total || 1} value={run.done || 0} /> <button type="button" className="link small" onClick={() => ac.current?.abort()}>إيقاف</button></div>
+        <div role="status" aria-live="polite" ref={runBox} tabIndex={-1}><p className="small">{run.merging ? 'يُدمج الكتاب…' : `تُجهز الوثيقة ${Math.min((run.done || 0) + 1, run.total || 1)} من ${run.total || 0}`}</p>
+          <progress max={run.total || 1} value={run.done || 0} /> <button type="button" className="link small" onClick={() => { keepRun(); ac.current?.abort(); }}>إيقاف</button></div>
       ) : (
         <div className="op-dl-btns op-xp-run">
           <label className="small op-xp-zip"><input type="checkbox" checked={zip} onChange={(e) => setZip(e.target.checked)} /> ومعه الوثائق منفردة (ZIP وملف بيان)</label>
           <button type="button" className="btn" disabled={!n} onClick={start}>تصدير ({n})</button>
-          {run?.report && <span className="small" role="status">{run.report}</span>}
+          {run?.report && <span className="small" role="status" ref={runBox} tabIndex={-1}>{run.report}</span>}
         </div>
       )}
     </section>
@@ -473,7 +485,9 @@ function Dashboard({ me, onLogout }) {
   // الانتقال إلى قسم بعينه: على الجوال تبدأ القائمة بعد شاشات من البطاقات (org-7)، فيُمرَّر إليها ويُنقل التركيز
   const goTo = (id) => requestAnimationFrame(() => {
     const el = document.getElementById(id);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // قفزة أطول من ثلاث شاشات فورية: التمرير الناعم فيها ينتظر أكثر من ثانية
+    const far = Math.abs(el?.getBoundingClientRect?.().top || 0) > window.innerHeight * 3;
+    el?.scrollIntoView({ behavior: far ? 'auto' : 'smooth', block: 'start' });
     el?.focus({ preventScroll: true });
   });
   const show = (s) => {
@@ -670,13 +684,14 @@ export function PersonDetail({ p, onClose }) {
 // الخادم يرسل الصفة وحدها بلا أسماء ولا ملاحظات ولا روابط، وأبواب المبادرة بإذنها ومفتاح الرؤية (journey-scope.js)
 export function PersonLedger({ pid }) {
   const [st, setSt] = useState(null);
-  if (!st) return <button type="button" className="btn ghost sm" data-testid="op-ledger-open" onClick={() => { setSt({ loading: true }); coordCall('coord.participant', { participant_id: pid, ledger: true }).then((r) => setSt(r?.success ? { list: r.participant?.ledger || [] } : { err: r?.message || 'تعذر عرض السجل' })); }}>{JS_AR.ledgerShow}</button>;
+  const [box, keep] = useKeepFocus([st]);
+  if (!st) return <button type="button" ref={box} className="btn ghost sm" data-testid="op-ledger-open" onClick={() => { keep(); setSt({ loading: true }); coordCall('coord.participant', { participant_id: pid, ledger: true }).then((r) => setSt(r?.success ? { list: r.participant?.ledger || [] } : { err: r?.message || 'تعذر عرض السجل' })); }}>{JS_AR.ledgerShow}</button>;
   if (st.loading) return <p className="small muted" aria-live="polite">{JS_AR.ledgerLoading}</p>;
-  if (st.err) return <div className="alert err" role="alert">{st.err}</div>;
+  if (st.err) return <div className="alert err" role="alert" ref={box} tabIndex={-1}>{st.err}</div>;
   return (
     <>
       <JourneyLedgerList list={st.list} title={JS_AR.ledgerTitle} testId="op-ledger" className="op-ledger" btn={{ on: 'btn sm', off: 'btn ghost sm' }} muted="muted" chip="chip" />
-      <button type="button" className="btn ghost sm" onClick={() => setSt(null)}>{JS_AR.ledgerHide}</button>
+      <button type="button" ref={box} className="btn ghost sm" onClick={() => { keep(); setSt(null); }}>{JS_AR.ledgerHide}</button>
     </>
   );
 }
@@ -724,11 +739,12 @@ function CoordNudge({ group, onClose }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
   useEffect(() => { coordCall('coord.nudge-preview', { group }).then(setP); }, [group]);
-  const send = async () => { setBusy(true); setDone(await coordCall('coord.nudge', { group })); setBusy(false); };
+  const [box, keep] = useKeepFocus([done]);
+  const send = async () => { keep(); setBusy(true); setDone(await coordCall('coord.nudge', { group })); setBusy(false); };
   return (
     <div className="op-nudge" role="region" aria-label="تذكيرهم">
       {!p ? <p className="muted small">لحظة…</p> : !p.success ? <p className="alert err small" role="alert">{p.message}</p> : done ? (
-        <p className="small" role="status">{done.success ? <>أُرسل <b>{done.sent}</b> تذكيرًا باسم جهتك{Object.keys(done.skipped || {}).length ? `، وتُخطّي ${skipText(done.skipped)}` : ''}.</> : done.message}</p>
+        <p className="small" role="status" ref={box} tabIndex={-1}>{done.success ? <>{ORG_REMIND_AR.sent(done.sent || 0)}{Object.keys(done.skipped || {}).length ? `، وتُخطّي ${skipText(done.skipped)}` : ''}.</> : done.message}</p>
       ) : (
         <>
           <p className="small">يصل كل واحد بريد يسمّي خطوته التالية في رحلته، ويظهر له أعلى رحلته، {p.signed ? <>موقّعًا «{p.signed}»</> : 'موقّعًا باسم جهتك'}. النص يكتبه البرنامج ولا يُعرض هنا.</p>
@@ -736,7 +752,7 @@ function CoordNudge({ group, onClose }) {
           {Object.keys(p.skipped).length > 0 && <p className="muted small">لا يُذكَّر: {skipText(p.skipped)}.</p>}
           <p className="muted small">بقي من حد جهتك اليوم {p.left}، ولا يُذكَّر أحد مرتين خلال {p.gap_days} أيام من أي مرسل.</p>
           <div className="row">
-            <button type="button" className="btn sm" disabled={busy || !p.count || !p.left} onClick={send}>{busy ? 'يُرسل…' : `أرسل ${Math.min(p.count, p.left)} تذكير`}</button>
+            <button type="button" className="btn sm" disabled={busy || !p.count || !p.left} onClick={send}>{busy ? 'يُرسل…' : ORG_REMIND_AR.send(Math.min(p.count, p.left))}</button>
             <button type="button" className="link small" onClick={onClose}>إلغاء</button>
           </div>
         </>

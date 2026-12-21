@@ -796,7 +796,15 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
   .op-table .op-people td.op-dim { grid-column: span 2; flex-direction: column; gap: 0; }
   .op-people td.op-name b { font-size: var(--fs-body); }
   .op-people td.op-name br { display: none; }
+  /* الشارة الطويلة تأخذ عرض البطاقة وتلتف داخلها، فلا تفيض عن نصف العرض */
+  .op-table .op-people td:has(> .chip) { grid-column: 1 / -1; }
 }
+.op-people .chip { white-space: normal; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
+/* سجل المبادرات يسع بطاقته عند 1440: العنوان بعرض يُقرأ، والأزرار تلتف داخل خليتها فتبقى كلها ظاهرة */
+@media (min-width: 641px) { .op-inits td.op-name { min-width: 220px; } }
+.op-inits td.op-run small { display: block; margin-top: 4px; }
+/* القفز إلى قسم يقف أسفل الشريط اللاصق */
+.op :is(h2, h3, h4)[id] { scroll-margin-top: 88px; }
 /* لوحة الجهة: ما يحتاج تدخل المنسق، أعلى اللوحة */
 /* فريق البرنامج في بوابة الجهة: أسماء وأدوار بلا تواصل */
 .op-team { margin-top: 16px; } .op-team h3 { margin: 0; font-size: var(--fs-body); } .op-team h4 { margin: 0; font-size: var(--fs-md); }
@@ -2674,9 +2682,9 @@ html:has(.next-bar) { scroll-padding-bottom: var(--next-bar-h); }
 .op-dl-group p, .op-grant { margin: 0; }
 .op-dl-btns, .op-dl-fields, .op-act-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--op-s2); }
 .op-dl-btns > .pdl { flex: 1 1 100%; margin: 0; }
-.op-acts { min-width: 280px; }
-.op-act-row { flex-wrap: nowrap; justify-content: flex-start; }
-.op-act-row > .btn { flex: 1 1 0; white-space: nowrap; min-width: 0; }
+.op-acts { min-width: 190px; }
+.op-act-row { justify-content: flex-start; }
+.op-act-row > .btn { flex: 0 1 auto; min-width: 0; }
 .op-xp-run { flex-direction: column; align-items: flex-start; }
 .op-xp-zip { display: inline-flex; align-items: center; gap: var(--op-s1); }
 .op-privacy { margin-block-start: var(--op-s4); }

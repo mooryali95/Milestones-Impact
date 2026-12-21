@@ -5,7 +5,7 @@
 import { audit, db, Fail } from './core.ts';
 import type { Admin } from './admin.ts';
 import { appSettings } from './settings.ts';
-import { cohortOf } from './programs.ts';
+import { cohortOf, cohortsMany } from './programs.ts';
 import { cleanVisibility, resolveVisibility, VISIBILITY, VISIBILITY_KEYS, visibilityLabel, widened, AUDIENCE_AR } from './visibility.js';
 
 export type Vis = Record<string, boolean>;
@@ -23,6 +23,15 @@ export async function visibilityOfParticipant(participantId: string): Promise<Vi
   const { data: p } = await db.from('participants').select('id, organization_id').eq('id', participantId).maybeSingle();
   const { cohort } = p ? await cohortOf(p).catch(() => ({ cohort: null })) as any : { cohort: null };
   return visibilityOfCohort(cohort?.id || null);
+}
+
+/** رؤية عدة مشاركين معًا: من دفعة كل منهم كـvisibilityOfParticipant، بقراءات معدودة لا لكل صف. people: { id, is_demo } */
+export async function visibilityOfMany(people: any[]): Promise<Map<string, Vis>> {
+  if (!people.length) return new Map();
+  const settings: any = (await appSettings().catch(() => null))?.visibility || null;
+  // صفوف الدفعات كاملة (select *) في cohortsMany، ومنها عمود الاستثناء إن رُحِّل
+  const cohorts = await cohortsMany(people);
+  return new Map(people.map((p) => [p.id, resolveVisibility(settings, cohorts.get(p.id)?.visibility || null)]));
 }
 
 /** رؤية مسؤول الجهة: من دفعة جهته الجارية أو المفتوحة (الأحدث)، وإلا الإعداد العام */

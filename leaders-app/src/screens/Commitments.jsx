@@ -21,7 +21,7 @@ export function CommitmentAsk({ sessionId }) {
   if (saved || prev) return <p className="small muted" role="status">التزامك: «{(saved || prev).action}». سنسألك عنه بعد أسبوعين.</p>;
   const submit = async () => {
     setBusy(true); setError('');
-    const r = await call('commitment.save', { session_id: sessionId, action, due_on: due });
+    const r = await call('commitment.save', { session_id: sessionId, commitment: action, due_on: due });
     setBusy(false);
     if (!r.success) return setError(r.message);
     setSaved(r.item || { action });

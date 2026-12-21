@@ -6,8 +6,10 @@
 // askSignOut يعيد true إن خرج المستخدم، وfalse إن تراجع فتبقى الشاشة كما هي.
 // اللوح من ConfirmSheet (ConfirmDialog.jsx) المشترك مع كل تأكيد في التطبيق: حبس التركيز وEsc والعودة إلى زر «خروج».
 import React, { useState } from 'react';
-import { ConfirmSheet, openSheet } from './ConfirmDialog.jsx';
+import { askConfirm, ConfirmSheet, openSheet } from './ConfirmDialog.jsx';
 import { otherRoleSessions, roleLabel, signOut } from './api.js';
+import { flushPending } from '../../shared/ui/undo-send.js';
+import { DECISION_SAVE_AR as D } from '../../supabase/functions/leaders-api/labels.js';
 
 export function SignOutDialog({ here, others, onChoose }) {
   const [busy, setBusy] = useState(false);
@@ -19,13 +21,23 @@ export function SignOutDialog({ here, others, onChoose }) {
   );
 }
 
+// قرار ما زال في نافذة التراجع يُرسل بالجلسة النافذة قبل إنهائها. رُفض: لا خروج، ورسالته ظاهرة في الشاشة؛ والضغطة التالية تُخرج.
+// لم يصل رده: لا خروج إلا بتأكيد صريح، فالجلسة لازمة لإعادة إرساله
+async function leave(here, all = false) {
+  const sent = await flushPending();
+  if (sent === false) return false;
+  if (sent !== true && !(await askConfirm(D.leaveMsg, { title: D.leaveTitle, ok: D.leaveGo, cancel: D.leaveStay, danger: true }))) return false;
+  await signOut(here, all);
+  return true;
+}
+
 export async function askSignOut(here) {
   const others = otherRoleSessions(here);
-  if (!others.length) { await signOut(here); return true; }
+  if (!others.length) return leave(here);
   const { choice, close } = await openSheet((resolve) => <SignOutDialog here={here} others={others} onChoose={resolve} />);
-  if (choice) await signOut(here, choice === 'all');
+  const left = !!choice && await leave(here, choice === 'all');
   // التراجع يعيد التركيز إلى زر «خروج» (close)؛ وإن كان داخل قائمة الحساب التي أُغلقت فإلى زرها (.pm-btn)، لا إلى body
   close();
   if (!choice && (!document.activeElement || document.activeElement === document.body)) document.querySelector('.pm-btn')?.focus?.();
-  return !!choice;
+  return left;
 }

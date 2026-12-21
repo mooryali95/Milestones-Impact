@@ -25,7 +25,9 @@ export const commitmentsOn = (/** @type {any} */ settings) => settings?.commitme
 // الفعل بحد حقول النماذج (له معنى)، والموعد تاريخ من أمس إلى ستين يومًا
 /** @param {any} b @param {number} [now] */
 export function cleanCommitment(b, now = Date.now()) {
-  const action = String(b?.action ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  // نص الالتزام في commitment: حقل action في جسم الطلب هو اسم الفعل. والاستدعاء المباشر بالنص في action يبقى كما كان
+  const typed = b?.commitment ?? (b?.action === 'commitment.save' ? '' : b?.action);
+  const action = String(typed ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
   if (!meaningful(action, TEXTAREA_MIN)) return { error: 'اكتب الشيء الذي ستطبقه في جملة واضحة' };
   const due = String(b?.due_on ?? '').trim();
   const t = ISO_DATE.test(due) ? Date.parse(`${due}T12:00:00Z`) : NaN;

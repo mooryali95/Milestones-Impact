@@ -19,17 +19,22 @@ function Act({ item, onDone }) {
   const [pick, setPick] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [optsFail, setOptsFail] = useState(false);
   const start = async (a) => {
     setOpen(a); setErr(''); setNote(''); setPick(''); setOpts(null);
     if (a === 'reassign' && item.kind === 'consultation') {
-      const r = await xpCall('xp.overview-reassign-options', { id: item.id });
-      setOpts(r.success ? (r.options || []) : []);
-      if (!r.success) setErr(r.message);
+      await loadOpts();
     }
+  };
+  // تعذّر القراءة غير «لا خبير متاح»: يبقى opts فارغًا (null) ويُعرض الخطأ بزر إعادة المحاولة
+  const loadOpts = async () => {
+    setErr(''); setOptsFail(false);
+    const r = await xpCall('xp.overview-reassign-options', { id: item.id });
+    if (r.success) setOpts(r.options || []); else { setOptsFail(true); setErr(r.message); }
   };
   const send = async () => {
     setBusy(true); setErr('');
-    const r = await xpCall('xp.overview-act', { kind: item.kind, id: item.id, action: open, note, expert_id: pick || undefined });
+    const r = await xpCall('xp.overview-act', { kind: item.kind, id: item.id, decision: open, note, expert_id: pick || undefined });
     setBusy(false);
     if (!r.success) { setErr(r.message); return; }
     setOpen(null); onDone(`${OVERVIEW_ACTION_AR[open]}: ${item.participant}`);
@@ -40,12 +45,13 @@ function Act({ item, onDone }) {
   const pickList = (opts || []).filter((o) => !o.current);
   const needsPick = open === 'reassign' && item.kind === 'consultation';
   const hintId = `xp-ov-hint-${item.kind}-${item.id}`;
-  const why = needsPick && opts && !pickList.length ? 'لا خبير آخر متاح لهذا النوع الآن.'
+  const why = needsPick && optsFail ? ''
+    : needsPick && opts && !pickList.length ? 'لا خبير آخر متاح لهذا النوع الآن.'
     : needsPick && !pick ? 'اختر الخبير أولًا.'
     : needsNote && note.trim().length < 5 ? 'اكتب خمسة أحرف على الأقل.' : '';
   return (
     <div className="stack" data-testid="xp-ov-act">
-      {needsPick && !opts && <p className="small muted" role="status">جارٍ تحميل الخبراء</p>}
+      {needsPick && !opts && !optsFail && <p className="small muted" role="status">جارٍ تحميل الخبراء</p>}
       {needsPick && opts && (
         <label className="stack small" style={{ display: 'grid' }}>الخبير
           <select value={pick} onChange={(ev) => setPick(ev.target.value)}>
@@ -57,20 +63,22 @@ function Act({ item, onDone }) {
       {open === 'reassign' && item.kind === 'model_gate' && <p className="small muted">تنتقل البطاقة إلى مراجعة الفريق وتخرج من قائمة المحكّم.</p>}
       {needsNote && <label className="stack small" style={{ display: 'grid' }}>{open === 'return' ? 'ملاحظتك للمشارك' : 'سبب التغيير'}
         <textarea rows={2} value={note} onChange={(ev) => setNote(ev.target.value)} /></label>}
-      {err && <p className="small err" role="alert">{err}</p>}
+      {err && <p className="small err" role="alert">{err}{optsFail && <> <button type="button" className="btn ghost sm" onClick={loadOpts}>أعد المحاولة</button></>}</p>}
       {why && <p id={hintId} className="small muted" data-testid="xp-ov-why">{why}</p>}
       <div className="row">
-        <button type="button" className="btn sm" disabled={busy || !!why} aria-describedby={why ? hintId : undefined} onClick={send}>تأكيد {OVERVIEW_ACTION_AR[open]}</button>
+        <button type="button" className="btn sm" disabled={busy || !!why || (needsPick && !pick)} aria-describedby={why ? hintId : undefined} onClick={send}>تأكيد {OVERVIEW_ACTION_AR[open]}</button>
         <button type="button" className="btn ghost sm" onClick={() => setOpen(null)}>إلغاء</button>
       </div>
     </div>
   );
 }
 
-export default function SupervisorOverview({ supervisor = false, say }) {
-  const t = supervisor ? TEXT.supervisor : TEXT.expert;
+export default function SupervisorOverview({ supervisor: known = false, say }) {
   const [open, setOpen] = useState(false);
   const [d, setD] = useState(null);
+  // صفته من رد النظرة نفسها حين يصل، وقبله من اللوحة
+  const supervisor = typeof d?.supervisor === 'boolean' ? d.supervisor : known;
+  const t = supervisor ? TEXT.supervisor : TEXT.expert;
   const [f, setF] = useState({ cohort: '', org: '', judge: '', kind: '' });
   const load = useCallback(async (filters) => { setD(null); setD(await xpCall('xp.overview', filters)); }, []);
   useEffect(() => { if (open) load(f); }, [open, f, load]);

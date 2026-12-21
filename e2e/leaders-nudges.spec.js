@@ -131,8 +131,8 @@ test('المنسق: «ذكّرهم» يعرض أعدادًا بالمرحلة ب
   await expect(box).toContainText('لا يُذكَّر: 1 ذُكِّروا قريبًا');
   await expect(box).not.toContainText('سارة');
   await expect(box).not.toContainText('خطوتك التالية');
-  await box.getByRole('button', { name: 'أرسل 1 تذكير' }).click();
-  await expect(box.getByRole('status')).toContainText('أُرسل 1 تذكيرًا باسم جهتك');
+  await box.getByRole('button', { name: 'أرسل تذكيرًا واحدًا' }).click();
+  await expect(box.getByRole('status')).toContainText('أُرسل تذكير واحد باسم جهتك');
   expect(calls.find((c) => c.action === 'coord.nudge')).toMatchObject({ group: 'baseline' });
   expect(calls.find((c) => c.action === 'coord.nudge').participant_ids).toBeUndefined();
 });

@@ -2,6 +2,7 @@
 // وأي صيغة، ثم تطلب المصدّر الموحد (coord.participants-export أو xp.participants-export). الخادم يحصر النطاق والمجموعات
 // بالصلاحيات وموافقة المشارك ويسجل التنزيل؛ groups هنا تلميح العرض وحده. التعريف والملف من participants-export.js.
 import React, { useEffect, useId, useState } from 'react';
+import { useKeepFocus } from './keep-focus.js';
 import { CSV_HINT, downloadExport, fetchExport, groupLabel, PEXPORT_GROUPS, pickedByDefault, withheldLine } from '../../supabase/functions/leaders-api/participants-export.js';
 import { ORG_SHARE_CONSENT_REQUIRED } from '../../supabase/functions/leaders-api/org-share.js';
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
@@ -19,6 +20,8 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
   const [format, setFormat] = useState('xlsx');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  // زر «نزّل» يُعطَّل أثناء التنزيل: التركيز يعود إليه
+  const [go, keepGo] = useKeepFocus([busy]);
   const [preview, setPreview] = useState(null);
   const toggle = (k) => setPicked(() => (picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k]));
   // تصفية الشاشة (shown: { ids, total }): خيار «المعروضون على الشاشة فقط» حين تُظهر الشاشة بعض النطاق، مختار ابتداءً
@@ -46,7 +49,7 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
     e.preventDefault();
     // تصفية لا تُظهر أحدًا: لا ملف فارغ ولا رجوع صامت إلى النطاق كله
     if (useShown && !shown.ids.length) return setMsg('لا مشارك معروض على الشاشة بهذه التصفية');
-    setBusy(true); setMsg('');
+    keepGo(); setBusy(true); setMsg('');
     try {
       // فوق حد الطلب الواحد: أجزاء متتالية بمعرّفات المعاينة ثم ملف واحد (fetchExport)، وكل جزء يُسجَّل برقمه
       const body = { ...scopeBody, groups: picked, format, ...(scopeName ? { scope_name: scopeName } : {}) };
@@ -101,7 +104,7 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
           <p className="small pdl-preview" aria-live="polite" data-testid="pdl-preview">{preview ? preview.over ? `سيُنزَّل ${preview.count} مشارك على ${countAr(Math.ceil(preview.count / preview.limit), 'جزء واحد', 'جزأين', 'أجزاء', 'جزءًا')} في ملف واحد` : `سيُنزَّل ${preview.count} مشارك` : ''}</p>
           {msg && <p className="small" role="status">{msg}</p>}
           <div className="row">
-            <button className="btn sm" type="submit" disabled={busy || !picked.length}>{busy ? 'جارٍ التنزيل…' : 'نزّل'}</button>
+            <button ref={go} className="btn sm" type="submit" disabled={busy || !picked.length}>{busy ? 'جارٍ التنزيل…' : 'نزّل'}</button>
             <button className="btn ghost sm" type="button" onClick={close}>إغلاق</button>
           </div>
         </form>

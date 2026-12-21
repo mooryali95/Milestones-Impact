@@ -18,12 +18,13 @@ import { xpCall, xpSession } from '../api.js';
 import { StaffThread } from '../ChapterThread.jsx';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { askSignOut } from '../SignOutDialog.jsx';
+import { restoreFocus } from '../keep-focus.js';
 import { HeaderActions, HeaderIdentity } from '../TopBar.jsx';
 import GoogleButton from '../GoogleButton.jsx';
 import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import { Notice, POPUP_BLOCKED, Skel, useNotice } from '../ui.jsx';
-import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, peerPendingAr, XP_STALE_AR, ORPHAN_REASON, PORTAL_ROLE_AR, REFERRED_AR, referredBadgeAr, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT, XP_ACCOUNT_AR, XP_QUEUE_AR, XP_REF_AR, XP_INBOX_AR, XP_KEYS_AR, XP_THEME_AR, XP_TODAY_AR, UNDO_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, peerPendingAr, XP_STALE_AR, ORPHAN_REASON, PORTAL_ROLE_AR, REFERRED_AR, referredBadgeAr, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT, XP_ACCOUNT_AR, XP_QUEUE_AR, XP_REF_AR, XP_INBOX_AR, XP_FAIL_AR, XP_OFFER_AR, XP_KEYS_AR, XP_THEME_AR, XP_TODAY_AR, UNDO_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import MessageCenter from './MessageCenter.jsx';
 import PanelWork from './PanelWork.jsx';
 import { assignmentScopeAr, codeDigits, MIN_RATINGS, cohortPeriodAr, readExpertInvite } from '../../../supabase/functions/leaders-api/logic.js';
@@ -221,6 +222,8 @@ function DisabledWhy({ why, text = why, id, children }) {
 
 // R7: قسم تعذّر جلبه (انقطاع الشبكة أو انشغال الخادم) يقول ذلك ويعيد المحاولة وحده، ولا يُسقط بقية اللوحة ولا يختفي صامتًا
 const canRetry = transientFail;
+// النتيجة التي حلّت محل زرها تأخذ التركيز حين تظهر، إن كان قد سقط
+const focusOnce = (el) => { restoreFocus(el); };
 function RetryLine({ res, onRetry }) {
   const [busy, setBusy] = useState(false);
   const again = async () => { setBusy(true); try { await onRetry(); } finally { setBusy(false); } };
@@ -1531,7 +1534,12 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // الخفيفة بلا صندوق (queue): يبقى عداده السابق حتى تعيده قائمة «مشاركوك» (onQueue)
   // الأولى كاملة بمحاولة واحدة قصيرة (FULL_NET)، وتعذّرها يُسقطها إلى الخفيفة؛ وبعد إجراء أو رجوع فالخفيفة مباشرة
   const load = (lite = false) => (lite ? readWithRetry(() => xpCall('xp.dashboard', { lite: true }))
-    : readFullThenLite(() => xpCall('xp.dashboard', {}, { net: FULL_NET }), () => xpCall('xp.dashboard', { lite: true }))).then((r) => { if (!r.success && r.code === 'session') onOut(); else setD((x) => (lite && r.success && x?.queue && !r.queue ? { ...r, queue: x.queue } : r)); });
+    : readFullThenLite(() => xpCall('xp.dashboard', {}, { net: FULL_NET }), () => xpCall('xp.dashboard', { lite: true }))).then((r) => { if (!r.success && r.code === 'session') onOut(); else setD((x) => {
+      if (!r.success) return r;
+      // صفة المشرف من اللوحة نفسها في التحميلين؛ وما لم يحسمها الخادم (خادم أقدم أو تعذّر عابر) يبقى ما عُرف قبله
+      const next = { ...r, supervisor: r.supervisor ?? r.preload?.reviews?.supervisor ?? x?.supervisor ?? false };
+      return lite && x?.queue && !r.queue ? { ...next, queue: x.queue } : next;
+    }); });
   useEffect(() => { load(); }, []);
   // التحديث بعد الحفظ: عداد مراجعة يُمرَّر لكل قسم ويدخل تبعياته، فكل كتابة تعيد اللوحة والأقسام الشقيقة معًا
   const [rev, setRev] = useState(0);
@@ -1583,10 +1591,22 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ }
   };
   // العودة من الملف (بالزر أو بزر المتصفح) تعيد اللوحة الخفيفة: الأقسام يُعاد تركيبها بلا نسخة مجمّعة فتطلب حالها مرة، فلا يُزاد rev فيُطلب مرتين
+  // ردّ الخبير على عرض: { busy, id, accept } أثناء الطلب، ثم { ok } أو { id, err }
+  const [offerAct, setOfferAct] = useState({});
   const prevView = React.useRef(view || decide);
   useEffect(() => { const now = view || decide; if (prevView.current && !now) load(true); prevView.current = now; }, [view, decide]);
   if (!d) return <DashboardSkeleton />;
-  if (!d.success) return <div className="page narrow"><div className="alert err" role="alert">{d.message}{canRetry(d) && <> <button type="button" className="btn ghost sm" onClick={() => { setD(null); load(); }}>أعد المحاولة</button></>}</div></div>;
+  // لا طريق مسدود: إعادة المحاولة والخروج ومراسلة الإدارة مع كل تعذّر، ولو كان إيقافًا أو رفضًا
+  if (!d.success) return (
+    <div className="page narrow stack" data-testid="xp-dash-failed">
+      <div className="alert err" role="alert">{d.message}</div>
+      <div className="row wrap">
+        <button type="button" className="btn sm" onClick={() => { setD(null); load(); }}>{XP_FAIL_AR.retry}</button>
+        <a className="btn ghost sm" href={`mailto:${CONTACT_EMAIL}`}>{XP_FAIL_AR.contact}</a>
+        <button type="button" className="link small logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>{XP_FAIL_AR.out}</button>
+      </div>
+    </div>
+  );
   // بعد الموافقة أو التعهد تُعاد اللوحة كاملة من xp.dashboard (التكليفات وبطاقة الكتاب والأقسام المجمّعة)، لا ردّ الفعل وحده
   if (d.consent_needed) return <PortalConsent role="expert" onAccept={async () => { const r = await xpCall('xp.consent'); if (r.success) await load(); return r; }} />;
   if (d.onboarding) return <Onboarding expert={{ ...d.expert, switch_to: d.switch_to }} reviewer={!!d.content_only} onOut={onOut} reload={() => { setD(null); load(); }} />;
@@ -1625,9 +1645,14 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     ...d.requests.filter((x) => x.to_rate).map((x) => ({ kind: 'request', id: x.id, who: x.participant.name, at: x.accepted_at, what: x.role_ar }))];
 
   const respond = async (x, accept) => {
+    if (offerAct.busy) return;
+    say(null);
+    setOfferAct({ busy: true, id: x.id, accept });
     const r = await xpCall('xp.respond', { id: x.id, accept });
-    say(r.success ? (accept ? `قبلت طلب ${x.participant.name}. تجده في «مشاركوك».` : 'سُجّل اعتذارك، وعُرض الطلب على خبير آخر.') : r.message, !r.success);
-    if (r.success && r.accepted && r.next === 'session' && r.participant_id) setSchedule({ pid: r.participant_id, requestId: r.request_id, name: r.participant_name || x.participant.name });
+    // النتيجة في موضعها: الخطأ في بطاقة العرض نفسها وتبقى، والنجاح سطر في القسم بعد أن تخرج البطاقة
+    setOfferAct(r.success ? { ok: accept ? XP_OFFER_AR.accepted(x.participant.name) : XP_OFFER_AR.declined } : { id: x.id, err: r.message });
+    if (!r.success) return;
+    if (r.accepted && r.next === 'session' && r.participant_id) setSchedule({ pid: r.participant_id, requestId: r.request_id, name: r.participant_name || x.participant.name });
     refresh();
   };
   const certificate = async () => {
@@ -1699,7 +1724,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
           <h1 id="xp-hello">أهلًا {e.full_name}</h1>
           <p className="muted">{[e.title, roles.join('، ')].filter(Boolean).join(' · ')}</p>
           {/* سطر الصفة (م3): بأي صفة يعمل هنا، وأن ما يعتمده يُنسب إليه */}
-          <p className="small" data-testid="xp-role-line">{pre.reviews?.supervisor ? PORTAL_ROLE_AR.supervisor : PORTAL_ROLE_AR.expert}</p>
+          <p className="small" data-testid="xp-role-line">{d.supervisor ? PORTAL_ROLE_AR.supervisor : PORTAL_ROLE_AR.expert}</p>
         </div>
         {/* جملة اليوم زر يفتح أول بند في الصندوق (تقييم التجربة 2026-12-14)، وحين لا شيء ينتظر تبقى سطرًا */}
         {line.done || !(t && inbox.total)
@@ -1746,13 +1771,17 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
 
       <div hidden={!shows('change')}><FileItems id="xp-changes" title={XP_INBOX_AR.changeTitle} items={extras.filter((x) => x.inbox === 'change')} onOpen={openFile} queue={d.queue} /></div>
 
-      {offered.length > 0 && (
-        <section className="card stack" aria-labelledby="xp-offers" hidden={!shows('offer')}>
+      {(offered.length > 0 || offerAct.ok) && (
+        <section className="card stack" aria-labelledby="xp-offers" hidden={!shows('offer') && !offerAct.ok}>
           <h2 className="as-h3" id="xp-offers">{XP_INBOX_AR.offerTitle} <small className="muted">· <bdi>{offered.length}</bdi></small></h2>
+          {offerAct.ok && <p className="alert ok small" role="status" data-testid="xp-offer-done" tabIndex={-1} ref={focusOnce}>{offerAct.ok}</p>}
           {offered.map((x) => (
             <div key={x.id} className="xpp-offer" data-inbox-key={`offer::${x.id}`}>
               <div><b>{x.role_ar}</b> للقائد {x.participant.name}<small className="muted">{[x.dimension_ar, x.level_ar ? `مستوى ${x.level_ar}` : null].filter(Boolean).join(' · ')} · يبقى {left(x.expires_at)}</small></div>
-              <div className="row"><button className="btn sm" onClick={() => respond(x, true)}>أقبل</button><button className="btn ghost sm" onClick={() => respond(x, false)}>أعتذر</button></div>
+              <div className="row">{[true, false].map((yes) => (
+                <button key={String(yes)} type="button" className={yes ? 'btn sm' : 'btn ghost sm'} disabled={!!offerAct.busy} onClick={() => respond(x, yes)}>{offerAct.busy && offerAct.id === x.id && offerAct.accept === yes ? XP_OFFER_AR.busy : yes ? XP_OFFER_AR.accept : XP_OFFER_AR.decline}</button>
+              ))}</div>
+              {offerAct.err && offerAct.id === x.id && <p className="alert err small" role="alert" data-testid="xp-offer-error">{offerAct.err}</p>}
             </div>
           ))}
         </section>
@@ -1817,7 +1846,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
         ])}
         {/* «نظرة المشرف» (قرار المالك 2026-11-30): المشرف العام يرى الكل، والخبير نطاقه وحده */}
         <RefSection k="supervisor" open={refs.has('supervisor')} onToggle={toggleRef}>
-          <SupervisorOverview supervisor={!!pre.reviews?.supervisor} say={say} />
+          <SupervisorOverview supervisor={!!d.supervisor} say={say} />
         </RefSection>
         <RefSection k="more" open={refs.has('more')} onToggle={toggleRef}>
           <MyAssignments list={d.assignments} />

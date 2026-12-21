@@ -4,6 +4,7 @@
 // الموافقة تُسجَّل في السجل التاريخي بالنسخة وبصمة النص، وتُطلب مجددًا عند كل نسخة جوهرية.
 // المقيّم المنتظر بريده عام أو من نطاق آخر أو مشاركه فردي: يؤكده المستشار أو المنسق فتُرسل دعوته، أو لا يعتمده بسبب يصل المشارك.
 import React, { useState } from 'react';
+import { useKeepFocus } from './keep-focus.js';
 import { LEGAL_PATH, POLICY_VERSION } from '../../supabase/functions/leaders-api/labels.js';
 
 const TEXT = {
@@ -26,7 +27,7 @@ export default function PortalConsent({ role, onAccept }) {
         <p className="eyebrow">قبل أن تتابع</p>
         <h1>بيانات المشاركين أمانة</h1>
         <p>{TEXT[role]}</p>
-        <p className="small muted">وتُعالَج بياناتك أنت (اسمك وبريدك وسجل عملك في البوابة) بموجب <a className="link" href={LEGAL_PATH.privacy} target="_blank" rel="noopener noreferrer">سياسة الخصوصية</a> (النسخة {POLICY_VERSION}).</p>
+        <p className="small muted">وتُعالَج بياناتك أنت (اسمك وبريدك وسجل عملك في البوابة) بموجب <a className="link" href={LEGAL_PATH.privacy} target="_blank" rel="noopener noreferrer">سياسة الخصوصية</a> (النسخة <bdi dir="ltr" style={{ whiteSpace: 'nowrap' }}>{POLICY_VERSION}</bdi>).</p>
         {err && <div className="alert err" role="alert">{err}</div>}
         <button className="btn block" disabled={busy} onClick={go}>{busy ? 'لحظة…' : 'أوافق وأتابع'}</button>
       </div>
@@ -39,10 +40,12 @@ export function RatersAwaiting({ items, onDecide }) {
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  // زر القرار يختفي مع صاحبه: التركيز على نتيجته
+  const [box, keep] = useKeepFocus([msg, items?.length]);
   // بعد القرار في آخر مقيّم منتظر تبقى رسالة نتيجته ظاهرة وحدها (org-5)، فلا يُطوى القسم قبل أن يقرأها
-  if (!items?.length) return msg ? <div className="alert" role="status">{msg}</div> : null;
+  if (!items?.length) return msg ? <div className="alert" role="status" ref={box} tabIndex={-1}>{msg}</div> : null;
   const decide = async (x, decision) => {
-    setBusy(true); setMsg('');
+    keep(); setBusy(true); setMsg('');
     const r = await onDecide({ id: x.id, decision, reason });
     setBusy(false);
     setMsg(r.success ? (decision === 'confirm' ? `أُرسلت الدعوة إلى ${x.full_name || x.email}.` : 'سُجّل عدم الاعتماد، وأُبلغ المشارك بسببه.') : r.message);
@@ -52,7 +55,7 @@ export function RatersAwaiting({ items, onDecide }) {
     <section className="card stack raters-awaiting" aria-labelledby="ra-h">
       <h2 className="as-h3" id="ra-h" tabIndex={-1}>مقيّمون بانتظار تأكيدك <small className="muted">· {items.length}</small></h2>
       <p className="small muted">بريد المقيّم عام أو من غير نطاق الجهة، أو المشارك فردي. تأكد أنه يعمل معه فعلًا: تقديره يدخل حكم «تغير مؤكد» وتقرير الأثر للجهة.</p>
-      {msg && <div className="alert" role="status">{msg}</div>}
+      {msg && <div className="alert" role="status" ref={box} tabIndex={-1}>{msg}</div>}
       {items.map((x) => (
         <div key={x.id} className="xpp-person">
           <div className="row between"><b>{x.participant}</b><small className="muted">{x.relation_ar}{x.phase === 'pre' ? ' · قبل البرنامج' : ''}</small></div>

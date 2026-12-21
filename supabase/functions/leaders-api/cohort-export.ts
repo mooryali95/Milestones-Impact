@@ -99,7 +99,15 @@ function countOnly(who: Actor, b: Body, data: any, orgId: string | null, include
   return { success: true, ...head, include, content, count_only: true, skipped: list, counts: { ...exportCounts(fmt.ok, list), merged } };
 }
 
-const DEPS = { members: cohortMemberIds, orgMembers, load, audit, passTallies };
+// اسم المبادرة من بطاقة لم تُرسل لا يصل الجهة (coord_drafts، capstone.ts hiddenOrgCards). المدير كما هو
+const withoutDraftNames = async (who: Actor, deps: any, rows: any[]) => {
+  const ids = who.kind === 'coordinator' ? rows.filter((r) => r.initiative && r.doc_status !== 'approved').map((r) => r.participant_id as string) : [];
+  const hidden: Set<string> = ids.length ? await deps.hiddenCards(ids) : new Set();
+  return hidden.size ? rows.map((r) => (hidden.has(r.participant_id) ? { ...r, initiative: null } : r)) : rows;
+};
+const hiddenCards = (ids: string[]) => import('./capstone.ts').then((m) => m.hiddenOrgCards(ids));
+
+const DEPS = { members: cohortMemberIds, orgMembers, load, audit, passTallies, hiddenCards };
 
 export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
   if (b.scope === 'organization') return orgExport(who, b, deps);
@@ -115,8 +123,8 @@ export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
   // D18 كما في orgDoc: الجاهزية والدرجة للمنسق بصلاحية المستويات وموافقة المشارك معًا، والمدير يراها دائمًا
   const consented = new Set((data.people || []).filter((p: any) => orgShared(p)).map((p: any) => p.id));
   // منسق الجهة يصدّر كل وثائق جهته بكل حالاتها (قرار المالك 2026-11-29)، والحصر في جهته من orgId هنا
-  const rows = withoutContact(exportRows({ ...data, orgId, include, content, pass: await tallies(deps, data, orgId) })).map((r: any) =>
-    coordCells(who, consented, r));
+  const rows = await withoutDraftNames(who, deps, withoutContact(exportRows({ ...data, orgId, include, content, pass: await tallies(deps, data, orgId) })).map((r: any) =>
+    coordCells(who, consented, r)));
   const volumes = volumesOf(rows);
   const skipped = skippedAll(who, data, orgId, rows, m.tests);
   const counts = { ...exportCounts(rows, skipped), merged: m.merged || 0 };
@@ -153,8 +161,8 @@ async function orgExport(who: Actor, b: Body, deps: any) {
   if (b.count_only === true) return countOnly(who, b, data, s.id, include, { cohort: null, organization: { id: m.org.id, name: m.org.name || null } }, m.tests, m.merged || 0);
   const content = contentOf(b);
   const consented = new Set((data.people || []).filter((p: any) => orgShared(p)).map((p: any) => p.id));
-  const rows = withoutContact(exportRows({ ...data, orgId: s.id, include, content, pass: await tallies(deps, data, s.id) })).map((r: any) =>
-    coordCells(who, consented, r));
+  const rows = await withoutDraftNames(who, deps, withoutContact(exportRows({ ...data, orgId: s.id, include, content, pass: await tallies(deps, data, s.id) })).map((r: any) =>
+    coordCells(who, consented, r)));
   const volumes = volumesOf(rows);
   const skipped = skippedAll(who, data, s.id, rows, m.tests);
   const counts = { ...exportCounts(rows, skipped), merged: m.merged || 0 };

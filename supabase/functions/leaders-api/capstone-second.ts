@@ -20,6 +20,7 @@ import { insertSecondRequest } from './capstone-second-floor.js';
 import { calibrationOf, comparisonOf, SECOND_AR, SECOND_DUE_DAYS, SECOND_TRIGGERS, secondTriggers, TRIGGER_AR } from './capstone-second.js';
 import { capstoneSettingsOf, cohortsMany, defaultProgramId } from './programs.ts';
 import type { Admin } from './admin.ts';
+import { blindReviewDoc } from './blind-doc.js';
 
 type Body = Record<string, any>;
 type Row = Record<string, any>;
@@ -267,7 +268,7 @@ export async function xpSecondGet(e: any, b: Body) {
   const { expertDoc } = await import('./capstone.ts');
   const { docTicket } = await import('./pdf-ticket.ts');
   await audit('system', e.email, 'expert.second-view', 'participants', row.participant_id, null, { request: row.id });
-  const doc = await expertDoc(row.participant_id);
+  const doc = blindReviewDoc(await expertDoc(row.participant_id));
   return { success: true, id: row.id, due_date: row.due_date || null, doc, pdf: await docTicket(`expert-${e.id}`, doc), rubric: await rubricOfRequest(row) };
 }
 /** رأي الخبير الثاني: كل الأبعاد بالمعيار نفسه، صف second على النسخة التي قُيّمت. لا يغيّر الدرجة ولا الحالة */

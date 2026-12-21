@@ -6,6 +6,9 @@
 // الخبير يرى مشاركي الدفعات التي هو مستشارها (كامل الصلاحية: الختامي والمعالم والقاعة)، ومن أُسند
 // إليه بطلب خدمة مقبول (قراءة الملف فقط). ما لا يحق له لا يُرسل أصلًا.
 import { draftHidden } from './chapter-phase.js';
+import { blindReviewDoc, blindSubmission } from './blind-doc.js';
+import { independentPids } from './panel-judge.ts';
+import { PANEL_AR } from './labels.js';
 import { capstoneRowOf } from './capstone-row.ts';
 import * as CM from './commitments.ts';
 import { allFor, audit, db, Fail, must } from './core.ts';
@@ -168,9 +171,11 @@ export async function modelRead(e: any, b: Body) {
   const scope = await expertScope(e);
   if (!scope.advisor.has(pid) && !scope.assigned.has(pid)) throw new Fail('هذا المشارك ليس من مشاركيك', 403);
   if (!scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
-  const s = must(await withPrevious((cols) => db.from('model_submissions').select(`id, status, rating, feedback_ar, answers${cols}, submitted_at, reviewed_at, reviewed_by, learning_models(key, title_ar, dimension, fields, capstone_sort)`)
+  const got = must(await withPrevious((cols) => db.from('model_submissions').select(`id, status, rating, feedback_ar, answers${cols}, submitted_at, reviewed_at, reviewed_by, learning_models(key, title_ar, dimension, fields, capstone_sort)`)
     .eq('id', sid).eq('participant_id', pid).maybeSingle()), 'تعذّرت قراءة النموذج') as any;
-  if (!s) throw new Fail('النموذج غير موجود', 404);
+  if (!got) throw new Fail('النموذج غير موجود', 404);
+  // المحكّم المستقل يقرأ ما كتبه المشارك وحده، بلا نتيجة المراجعة ولا ملاحظتها السابقة (prev)، حتى تنتهي مهمته
+  const s = await blindFor(e, pid) ? blindSubmission(got) : got;
   // مسودة لم تُرسل (المرحلة ب، قرار المالك 2026-12-16): نصها للخبير بمفتاح الرؤية adv_drafts وحده
   if (draftHidden(s, s.learning_models?.capstone_sort != null ? await capstoneRowOf(pid) : null) && (await visibilityOfParticipant(pid).catch(() => null))?.adv_drafts !== true) s.answers = {};
   // الحقول كما سُئل عنها المشارك (fieldsAsAsked، N3)
@@ -203,8 +208,10 @@ async function finalGatedFor(r0: any, pid: string) {
 export async function adminFinalGet(a: { email: string }, b: Body) { return finalGatedFor(await F.get(b, a), String(b.participant_id || '')); }
 
 const finalSummaryOf = (f: any) => f ? { live: { score: f.live?.score ?? null, decision: f.live?.decision ?? null }, record: f.record ? { status: f.record.status } : null } : null;
-export async function participantFile(id: string, audience: 'admin' | 'expert', opts: { viewer?: { email: string }; advisor?: boolean; decider?: FinalDecider | null; teamOnly?: boolean; capDecide?: boolean; docSees?: boolean } = {}) {
+export async function participantFile(id: string, audience: 'admin' | 'expert', opts: { viewer?: { email: string }; advisor?: boolean; decider?: FinalDecider | null; teamOnly?: boolean; capDecide?: boolean; docSees?: boolean; blind?: boolean } = {}) {
   const base: any = await adminParticipant({ id });
+  // المستقل: نتيجة مراجعة كل تسليم تسقط من المصدر، فلا يحملها ما يُشتق منه (ما ينتظر الناظر، القائمة)
+  if (opts.blind) base.models = (base.models || []).map(blindSubmission);
   const cohort = base.program?.cohort || null;
   const extra = await around(base.participant, cohort?.id || null, opts.viewer || null, audience);
   // التقييم الختامي بإعداد البرنامج (المرحلة 2.5، قرار المالك 3): الدالة نفسها التي تقرؤها وثيقة المبادرة في الإدارة (finalScoreView)
@@ -270,11 +277,11 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
   const me = String(opts.viewer?.email || '').toLowerCase();
   // ملف الرحلة بنطاق الخبير (المرحلة 5): «من اعتمد» وسجل الرحلة من journeyFile نفسها، باسمه هو وصفة غيره، وأبواب نطاقه (journey-scope.js).
   // داخل xp.participant نفسه بعد بوابته، ولا يُضاف إلى xp.participants. تعذّره لا يُسقط الملف: الرحلة كما كانت بلا سجل
-  const docSees = adv || !!opts.docSees;
+  const docSees = !opts.blind && (adv || !!opts.docSees);
   // سجل الرحلة لا يُحسب لمن يصل الملف بفريق الوثيقة وحده (teamOnly): نطاقه لا يُوسَّع بهذه المرحلة
   const scoped: any = opts.teamOnly ? null : await (async () => {
     const capItems = docSees ? await staffJourneyItems(p.id).catch(() => []) : [];
-    return journeyFile(p.id, base, capItems, { audience: 'expert', ctx: { viewerEmail: opts.viewer?.email || null, advisor: adv, docSees, levels, work } });
+    return journeyFile(p.id, base, capItems, { audience: 'expert', ctx: { viewerEmail: opts.viewer?.email || null, advisor: adv, docSees, blind: !!opts.blind, levels, work } });
   })().catch((err) => { console.error('expert journey file:', err?.message || err); return null; });
   const seen = adv && on('adv_observations_read') ? observations.map((o: any) => ({ ...o, mine: o.source === 'advisor' && !!me && String(o.author || '').toLowerCase() === me })) : [];
   return {
@@ -283,9 +290,10 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     profile, journey: scoped?.journey || base.journey, journey_ledger: scoped?.ledger || null, progress: base.progress, milestones: base.milestones, milestone_summary: base.milestone_summary, group: base.group,
     card_reopen_pending: !!reoRow,
     capstone: (adv || capTeam) && capRow ? { status: capRow.status, revisions: capRow.revisions || 0, submitted_at: capRow.submitted_at } : null,
-    continuous: adv || on('asg_continuous') ? base.continuous : null,
+    // المؤشر المستمر يضم تقييم تسليماته، فيُحجب عن المستقل مع نتيجتها
+    continuous: !opts.blind && (adv || on('asg_continuous')) ? base.continuous : null,
     // «طريقك إلى الشهادة» كما يراها المشارك (pass.js passChecklist)، لمن يرى التقييم الختامي
-    pass_checklist: adv || on('asg_final') ? base.pass_checklist ?? null : null,
+    pass_checklist: !opts.blind && (adv || on('asg_final')) ? base.pass_checklist ?? null : null,
     // نسخة خطة الدفعة أساس أعداد المراحل (H3، stage-state.js planBasisAr)
     program: base.program ? { id: base.program.id, version: base.program.version || null } : null,
     // أين توقف قبل الاعتماد لكل خبير مرتبط، ومؤشر الجهد للمستشار بمفتاحه
@@ -295,7 +303,8 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     models: !work ? [] : (base.models || []).map((m: any) => ({ id: m.id, status: m.status, status_ar: (SUBMISSION_STATUS_ADMIN as Record<string, string>)[m.status], rating: m.rating, submitted_at: m.submitted_at, title: m.learning_models?.title_ar || '' })),
     points: base.points, book: !work ? [] : (base.book || []).map((b: any) => ({ title: b.handbook_modules?.title_ar, quiz_score: b.quiz_score, quiz_total: b.quiz_total, completed_at: b.completed_at })),
     ...common,
-    final: adv || decider ? (on('adv_final_edit') ? common.final : finalSummary) : (on('asg_final') ? finalSummary : null),
+    // درجة الختامي تضم تقييم الوثيقة، فلا تصل المستقل بأي مفتاح رؤية قبل أن تنتهي مهمته
+    final: opts.blind ? null : adv || decider ? (on('adv_final_edit') ? common.final : finalSummary) : (on('asg_final') ? finalSummary : null),
     observations: seen,
     // «التوجيه والإرشاد» G3: لمستشار الدفعة وحده، أعداد بلا نص. المحادثة خاصة بالمشارك (قرار المالك)
     guidance: adv ? await guideCounts(p.id) : null,
@@ -523,8 +532,10 @@ export async function participant(e: any, b: Body) {
   const docRole: any = isUuid(id) && !scope.advisor.has(id) ? await teamRoleForDoc(e, id) : null;
   const capDecide = !!docRole?.decides;
   if (!scope.advisor.has(id) && !scope.assigned.has(id) && !deputy && !capDecide) throw new Fail('هذا المشارك ليس من مشاركيك', 403);
+  // المحكّم المستقل لا يصله ما يخص تقييم غيره في الملف قبل أن تنتهي مهمته
+  const blind = !capDecide && !deputy && await blindFor(e, id);
   const teamOnly = (deputy || capDecide) && !scope.advisor.has(id) && !scope.assigned.has(id);
-  const f: any = await participantFile(id, 'expert', { viewer: { email: e.email }, advisor: scope.advisor.has(id), decider, teamOnly, capDecide, docSees: !!docRole?.sees });
+  const f: any = await participantFile(id, 'expert', { viewer: { email: e.email }, advisor: scope.advisor.has(id), decider, teamOnly, capDecide, docSees: !!docRole?.sees && !blind, blind });
   if (teamOnly) return f;
   // المرشد (مشرف الرحلة) يذكّر من يرشده بالمحرك الموحد (xp.nudge، nudges.ts)، والخادم يتحقق من الإسناد نفسه
   // التزامات ما بعد الورش للمستشار وحده: من طبّق ومن لم يطبق، مادة لحديث الجلسة (تصور المرحلة 3، 3.2)
@@ -553,6 +564,11 @@ async function teamRoleForDoc(e: any, pid: string) {
   }
 }
 
+// محكّم مستقل على وثيقة هذا المشارك الآن وليس مقرِّرها: ما يخص تقييم غيره لا يصله من مسارات الفريق أيضًا
+const independentOf = async (e: any, pid: string) => isUuid(pid) && (await independentPids(e.id, pid)).has(pid);
+// ومن يقرّر الوثيقة يقرأ ملفه كاملًا. الدور يُحسب للمستقل وحده، وتعذّره يُبقي الحجب
+const blindFor = async (e: any, pid: string) => await independentOf(e, pid) && !(await teamRoleForDoc(e, pid)).decides;
+
 // ── وثيقة المبادرة من البوابة (مرافق بناء المبادرة 4د): يقرؤها الخبير وهو يجيب سؤالًا عن فصل فيها ──
 // لمستشار الدفعة ولمن أُسند إليه المشارك بطلب خدمة، وللمسند بمفتاح الرؤية asg_models نفسه الذي يكشف له نماذجه.
 // وفريق الدفعة المفعّل (المرحلة 1): عضو الاطلاع يرى الوثيقة والفرق والملاحق والمعيار، بمفتاح asg_models (قرار المالك 1.2).
@@ -568,7 +584,8 @@ export async function capstoneDocExport(e: any, b: Body) {
   if (!t.decides && !scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
   const clean = b.clean === true;
   if (clean && e?.clean_download !== true) throw new Fail('التحميل بلا وسم بإذن من فريق البرنامج', 403, 'clean_download');
-  const doc = await expertDoc(pid);
+  const blind = !t.decides && await independentOf(e, pid);
+  const doc = await expertDoc(pid).then((x) => (blind ? blindReviewDoc(x) : x));
   const status = doc?.meta?.status || 'draft';
   const fp = docFingerprint(doc);
   await audit('system', e.email, 'expert.docExport', 'participants', pid, null, { status, fingerprint: fp, copy: clean ? 'clean' : 'stamped', ...(t.role ? { team_role: t.role } : {}) });
@@ -585,7 +602,8 @@ export async function capstoneDoc(e: any, b: Body) {
   // asg_models يُتخطّى للمقرِّر الفعلي ولمستشار الدفعة، ويُحترم لعضو الاطلاع وللمسند بطلب خدمة
   if (!decides && !scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
   await audit('system', e.email, 'expert.capstone-view', 'participants', pid, null, t.role ? { team_role: t.role } : {});
-  const doc = await expertDoc(pid);
+  const blind = !decides && await independentOf(e, pid);
+  const doc = await expertDoc(pid).then((x) => (blind ? blindReviewDoc(x) : x));
   const sees = decides || t.sees;
   // الفرق منذ النسخة السابقة حين تنتظر الوثيقة القرار، خارج الوثيقة فلا تمسه الطباعة
   const changes = sees && doc?.meta?.status === 'submitted' ? await changesFor(pid) : null;
@@ -597,7 +615,7 @@ export async function capstoneDoc(e: any, b: Body) {
   // وحده لأنه من يقرر. بلاه كان المستشار يقبل وثيقة لم يراجع أحد اختيار مبادرتها ولا يُقال له
   const cardNote = decides ? await cardNoteFor(pid, doc?.meta?.status).catch(() => null) : null;
   // «بطاقة المبادرة معتمدة في (التاريخ) من (الصفة)» (تصور البطاقة والوثيقة، المرحلة 4) لمن يقرأ الوثيقة، من خطوة البطاقة في capstonePath
-  const cardApproval = await cardStatusFor(pid).then((x) => (x?.state === 'approved' ? x : null), () => null);
+  const cardApproval = blind ? null : await cardStatusFor(pid).then((x) => (x?.state === 'approved' ? x : null), () => null);
   // معيار البرنامج أو الدفعة (المرحلة هـ) حين تنتظر الوثيقة القرار، فيقيّم المقرِّر ويطّلع الفريق بما أُعلن للمشارك
   const rubric = sees && doc?.meta?.status === 'submitted' ? await reviewRubricFor(pid).catch(() => null) : null;
   // طلب التعديل (الوثيقة الحية، المرحلة الثانية) للمقرِّر: القرار الثالث إن فعّله البرنامج، والطلب المفتوح على المعادة
@@ -624,6 +642,8 @@ async function requireTeamOfDoc(e: any, pid: string) {
   if (!t.sees) throw new Fail('المسيرة لمستشار المشارك وفريق دفعته وحدهم', 403);
   // عضو الاطلاع بمفتاح رؤية الجهة نفسه الذي يحكم الوثيقة (قرار المالك 1.2)
   if (!t.decides) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
+  // المسيرة وملفات النسخ تحمل تقييمات المراجعين: للمستقل بعد أن تنتهي مهمته
+  if (!t.decides && await independentOf(e, pid)) throw new Fail(PANEL_AR.independentLocked, 403, 'independent');
   return t;
 }
 async function requireDeciderOfDoc(e: any, pid: string): Promise<'advisor' | 'deputy'> {
