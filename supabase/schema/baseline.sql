@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261220100000_leaders_action_timings_cron_runs
+-- as-of migration: 20261221100000_function_search_path_pinned
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -5548,6 +5548,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.agent_claim_message(p_id uuid, p_max integer, p_at timestamp with time zone)
  RETURNS integer
  LANGUAGE sql
+ SET search_path TO ''
 AS $function$
   update leaders.conversations set visitor_messages = visitor_messages + 1, last_visitor_at = p_at
   where id = p_id and status = 'bot' and visitor_messages < p_max
@@ -5579,6 +5580,7 @@ CREATE OR REPLACE FUNCTION leaders.agent_ip_calls(p_ip inet, p_since timestamp w
  RETURNS integer
  LANGUAGE sql
  STABLE
+ SET search_path TO ''
 AS $function$
   select count(*)::integer from leaders.conversation_messages m
   join leaders.conversations c on c.id = m.conversation_id
@@ -5647,6 +5649,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.agent_purge_expired()
  RETURNS integer
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 declare n integer;
 begin
@@ -5675,6 +5678,7 @@ end; $function$
 CREATE OR REPLACE FUNCTION leaders.agent_spend_alert(p_day date, p_level integer)
  RETURNS boolean
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 declare n integer;
 begin
@@ -5695,6 +5699,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.agent_spend_reserve(p_day date, p_micros bigint, p_cap bigint)
  RETURNS bigint
  LANGUAGE sql
+ SET search_path TO ''
 AS $function$
   insert into leaders.agent_spend_daily as d (day, micros, calls)
   select p_day, greatest(p_micros, 0), 1 where greatest(p_micros, 0) <= p_cap
@@ -5707,6 +5712,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.agent_spend_settle(p_day date, p_delta bigint)
  RETURNS bigint
  LANGUAGE sql
+ SET search_path TO ''
 AS $function$
   update leaders.agent_spend_daily set micros = greatest(micros + p_delta, 0), updated_at = now()
   where day = p_day
@@ -5799,6 +5805,7 @@ end $function$
 CREATE OR REPLACE FUNCTION leaders.book_proposals_save(p_module uuid, p_author_ref text, p_author_name text, p_rows jsonb, p_now timestamp with time zone DEFAULT now())
  RETURNS uuid[]
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 declare
   r jsonb;
@@ -5939,6 +5946,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.cohort_release_pinned()
  RETURNS trigger
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 begin
   if old.content_release is not null and new.content_release is distinct from old.content_release
@@ -5952,6 +5960,7 @@ end $function$
 CREATE OR REPLACE FUNCTION leaders.cohort_version_pinned()
  RETURNS trigger
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 begin
   if coalesce(current_setting('leaders.program_unpin', true), '') = 'on' then return new; end if;
@@ -5983,6 +5992,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.consent_events_frozen()
  RETURNS trigger
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 begin
   raise exception 'سجل الموافقات لا يُعدَّل ولا يُحذف' using errcode = '42501';
@@ -5992,6 +6002,7 @@ end $function$
 CREATE OR REPLACE FUNCTION leaders.content_ledger_frozen()
  RETURNS trigger
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 begin
   raise exception 'سجل إصدارات المحتوى وتصويباته لا يُعدَّل ولا يُحذف' using errcode = '42501';
@@ -6192,6 +6203,7 @@ end $function$
 CREATE OR REPLACE FUNCTION leaders.guidance_claim(p_participant uuid, p_body text, p_context text, p_chapter text, p_day_start timestamp with time zone, p_month_start timestamp with time zone, p_daily integer, p_monthly integer)
  RETURNS bigint
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 declare d integer; m integer; new_id bigint;
 begin
@@ -6215,6 +6227,7 @@ CREATE OR REPLACE FUNCTION leaders.guidance_conversations(p_since timestamp with
  RETURNS TABLE(participant_id uuid, asked integer, unsure integer, confirmed integer, errors integer, micros bigint, first_at timestamp with time zone, last_at timestamp with time zone, hidden integer)
  LANGUAGE sql
  STABLE
+ SET search_path TO ''
 AS $function$
   select m.participant_id,
          count(*) filter (where m.role = 'user' and m.verdict is distinct from 'refused')::integer,
@@ -6236,6 +6249,7 @@ CREATE OR REPLACE FUNCTION leaders.guidance_counts(p_participant uuid, p_since t
  RETURNS TABLE(asked integer, unsure integer, confirmed integer, last_at timestamp with time zone)
  LANGUAGE sql
  STABLE
+ SET search_path TO ''
 AS $function$
   select count(*) filter (where role = 'user' and verdict is distinct from 'refused')::integer,
          count(*) filter (where role = 'assistant' and verdict = 'unsure')::integer,
@@ -6249,6 +6263,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.guidance_eval_lease(p_id uuid, p_seconds integer)
  RETURNS SETOF leaders.guidance_eval_runs
  LANGUAGE sql
+ SET search_path TO ''
 AS $function$
   update leaders.guidance_eval_runs set lease_until = now() + make_interval(secs => p_seconds)
    where id = p_id and status = 'running' and (lease_until is null or lease_until < now())
@@ -6259,6 +6274,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.guidance_eval_sets_guard()
  RETURNS trigger
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 begin
   if old.status = 'approved' and (new.cases is distinct from old.cases or new.version is distinct from old.version or new.status <> 'approved') then
@@ -6272,6 +6288,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.guidance_purge_expired()
  RETURNS integer
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 declare days integer := 90; n integer; raw text;
 begin
@@ -6290,6 +6307,7 @@ CREATE OR REPLACE FUNCTION leaders.guidance_report(p_since timestamp with time z
  RETURNS TABLE(asked integer, participants integer, answered integer, unsure integer, refused integer, errors integer, confirmed integer, micros bigint)
  LANGUAGE sql
  STABLE
+ SET search_path TO ''
 AS $function$
   select count(*) filter (where role = 'user' and verdict is distinct from 'refused')::integer,
          count(distinct participant_id) filter (where role = 'user')::integer,
@@ -6307,6 +6325,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.guidance_spend_reserve(p_day date, p_micros bigint, p_cap bigint)
  RETURNS bigint
  LANGUAGE sql
+ SET search_path TO ''
 AS $function$
   insert into leaders.guidance_spend_daily as d (day, micros, calls)
   select p_day, greatest(p_micros, 0), 1 where greatest(p_micros, 0) <= p_cap
@@ -6319,6 +6338,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.guidance_spend_settle(p_day date, p_delta bigint)
  RETURNS bigint
  LANGUAGE sql
+ SET search_path TO ''
 AS $function$
   update leaders.guidance_spend_daily set micros = greatest(micros + p_delta, 0), updated_at = now()
   where day = p_day
@@ -6329,6 +6349,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.handbook_quiz_locked()
  RETURNS trigger
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 begin
   if new.quiz_md is distinct from old.quiz_md
@@ -6397,6 +6418,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.lab_spec_locked()
  RETURNS trigger
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 begin
   if new.spec is distinct from old.spec
@@ -7024,6 +7046,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.program_version_frozen()
  RETURNS trigger
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 begin
   if coalesce(current_setting('leaders.program_version_fix', true), '') = 'on'
@@ -7124,6 +7147,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.redeem_sponsor_code(p_code text, p_participant uuid, p_now timestamp with time zone DEFAULT now())
  RETURNS TABLE(org_id uuid, reason text)
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 declare
   c leaders.sponsor_codes%rowtype;
@@ -7225,6 +7249,7 @@ end $function$
 CREATE OR REPLACE FUNCTION leaders.tool_pages_frozen()
  RETURNS trigger
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 begin
   raise exception 'نسخ صفحات الأدوات لا تُعدَّل ولا تُحذف: أدرج نسخة جديدة' using errcode = '42501';
@@ -8555,6 +8580,7 @@ $function$
 CREATE OR REPLACE FUNCTION public.planner_guard_owner()
  RETURNS trigger
  LANGUAGE plpgsql
+ SET search_path TO ''
 AS $function$
 begin
   if new.owner is distinct from old.owner

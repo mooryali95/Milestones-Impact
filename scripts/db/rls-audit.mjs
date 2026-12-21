@@ -11,6 +11,7 @@
 //   foreign-grant     جدول أجنبي عليه أي منح لـ anon أو authenticated (لا تنطبق عليه RLS أصلًا)
 //   sequence-grant    تسلسل يملك عليه anon أو authenticated USAGE أو UPDATE (يُقرأ أو يُقدَّم)
 //   definer-exposed   دالة SECURITY DEFINER ينفذها anon أو authenticated (تتجاوز RLS عبر /rpc) أو بلا search_path مثبت
+//   fn-search-path    دالة عادية (ليست SECURITY DEFINER) بلا search_path مثبت: اسم غير مؤهل فيها يُحل بمسار المستدعي
 // الاستثناءات في rls-audit-allow.json بالاسم والقاعدة وسبب لكل منها؛ استثناء لا يطابق مخالفة قائمة يُفشل الفحص.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -43,7 +44,7 @@ where c.relkind in ('r','p','v','m','f','S')
   and not exists (select 1 from pg_depend d where d.objid = c.oid and d.deptype = 'e')
 order by 1, 2`;
 
-// صف لكل دالة SECURITY DEFINER في المخططات المكشوفة (عدا دوال الامتدادات)
+// صف لكل دالة في المخططات المكشوفة (عدا دوال الامتدادات)، ومعه هل هي SECURITY DEFINER
 export const FUNC_QUERY = `
 with sch as (
   select n.oid, n.nspname from pg_namespace n
@@ -53,10 +54,10 @@ with sch as (
 select sch.nspname as schema, p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name, 'fn' as kind,
   (select coalesce(json_agg(r.rolname), '[]'::json) from pg_roles r
      where r.rolname in (${list(ROLES)}) and has_function_privilege(r.oid, p.oid, 'EXECUTE'))::text as exec_roles,
-  exists (select 1 from unnest(coalesce(p.proconfig, '{}'::text[])) cfg where cfg like 'search_path=%') as search_path
+  exists (select 1 from unnest(coalesce(p.proconfig, '{}'::text[])) cfg where cfg like 'search_path=%') as search_path,
+  p.prosecdef as definer
 from pg_proc p join sch on sch.oid = p.pronamespace
-where p.prosecdef
-  and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+where not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
 order by 1, 2`;
 
 const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : v || []);
@@ -69,7 +70,10 @@ export function audit(rows, allow = {}) {
     const grants = parse(r.grants);
     const policyRoles = parse(r.policy_roles);
     const isTable = r.kind === 'r' || r.kind === 'p';
-    if (r.kind === 'fn') {
+    if (r.kind === 'fn' && r.definer === false) {
+      // دالة عادية تعمل بصلاحية مستدعيها: لا تتجاوز RLS، فيكفيها مسار بحث مثبت
+      if (!r.search_path) found.push({ id, rule: 'fn-search-path', detail: 'دالة بلا search_path مثبت' });
+    } else if (r.kind === 'fn') {
       const exec = parse(r.exec_roles);
       if (exec.length) found.push({ id, rule: 'definer-exposed', detail: `${exec.join(', ')}: EXECUTE على دالة SECURITY DEFINER` });
       if (!r.search_path) found.push({ id, rule: 'definer-exposed', detail: 'SECURITY DEFINER بلا search_path مثبت' });

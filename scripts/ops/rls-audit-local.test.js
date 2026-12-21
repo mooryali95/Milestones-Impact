@@ -13,6 +13,16 @@ const probe = async (opts) => {
 };
 
 describe('rls-audit --from-migrations: افتراض Postgres الأسوأ', () => {
+  it('كل دالة في المخططات المكشوفة بمسار بحث مثبت، ودالة عادية جديدة بلا مسار تُكشف (20261221100000)', async () => {
+    const q = await localQuery();
+    const before = await q(FUNC_QUERY);
+    expect(before.length).toBeGreaterThan(150);
+    expect(before.filter((r) => !r.search_path).map((r) => `${r.schema}.${r.name}`)).toEqual([]);
+    await q(`create function leaders.zz_plain() returns int language sql as 'select 1'`);
+    const rows = (await q(FUNC_QUERY)).filter((r) => /^zz_plain\(/.test(r.name));
+    expect(rows).toHaveLength(1);
+    expect(audit(rows).violations.map((v) => v.rule)).toEqual(['fn-search-path']);
+  }, 180000);
   it('البناء المحلي الافتراضي يكشف دالة SECURITY DEFINER جديدة بلا سحب صريح', async () => {
     const rows = await probe();
     expect(rows).toHaveLength(1);

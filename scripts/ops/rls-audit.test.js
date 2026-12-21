@@ -13,6 +13,11 @@ describe('rls-audit', () => {
     expect(audit([fn({ exec_roles: '["anon"]' })]).violations.map((v) => v.rule)).toEqual(['definer-exposed']);
     expect(audit([fn({ search_path: false })]).violations.map((v) => v.rule)).toEqual(['definer-exposed']);
   });
+  it('دالة عادية بلا search_path تفشل بقاعدتها، ومنحها لـ anon لا يُعد كشفًا (تعمل بصلاحية مستدعيها)', () => {
+    const fn = (o) => ({ schema: 'leaders', name: 'f()', kind: 'fn', definer: false, exec_roles: '["anon"]', search_path: true, ...o });
+    expect(audit([fn({})]).violations).toEqual([]);
+    expect(audit([fn({ search_path: false })]).violations.map((v) => v.rule)).toEqual(['fn-search-path']);
+  });
   it('جدول أجنبي ممنوح يفشل، وتسلسل بـ USAGE أو UPDATE يفشل وبـ SELECT وحده لا', () => {
     expect(audit([row({ kind: 'f', rls: false, grants: JSON.stringify([{ role: 'anon', privilege: 'SELECT' }]) })]).violations.map((v) => v.rule)).toEqual(['foreign-grant']);
     expect(audit([row({ kind: 'S', seq_grants: JSON.stringify([{ role: 'authenticated', privilege: 'USAGE' }]) })]).violations.map((v) => v.rule)).toEqual(['sequence-grant']);
