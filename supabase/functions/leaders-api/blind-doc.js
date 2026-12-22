@@ -16,6 +16,10 @@ export const blindStatus = (status) => (DECIDED.includes(status) ? 'submitted' :
  * @template {Record<string, any>} T @param {T} s @returns {T} */
 export const blindSubmission = (s) => ({ ...s, status: ['reviewed', 'returned'].includes(s.status) ? 'submitted' : s.status, rating: null, feedback_ar: null, reviewed_at: null, reviewed_by: null });
 
+/** محتوى تسليم عند المستقل (submissionForScope): الإجابات بأسئلتها، بلا ملاحظة الإعادة السابقة ولا سلسلة الملاحظات
+ * @param {any} s @returns {any} */
+export const blindContent = (s) => { if (!s) return s; const out = { ...s }; for (const k of ['prev', 'thread', 'threads_ready']) delete out[k]; return out; };
+
 /** @param {any} doc @returns {any} */
 export function blindReviewDoc(doc) {
   if (!doc) return doc;

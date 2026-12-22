@@ -27,40 +27,37 @@ const dash = (o = {}) => ({
 });
 const reviews = { success: true, advisor: true, supervisor: true, items: [card], capstones: [], gates_counted: 1, capstones_counted: 0, read_counted: 0, gates_late_counted: 0, capstones_late_counted: 0 };
 const overview = { success: true, supervisor: true, total: 1, blocking: 1, blocking_late: 0, reading: 0, fyi: 0, judges: [{ id: 'j1', name: 'محكّم أول', participants: 1, pending: 1, late: 0, reading: 0 }],
-  options: { cohorts: [], orgs: [], judges: [{ id: 'j1', name: 'محكّم أول' }], kinds: [] },
-  items: [{ kind: 'model_gate', kind_ar: 'بطاقة المبادرة', id: 's1', participant_id: 'p1', participant: 'خالد العتيبي', sub: '', judge: 'محكّم أول', late: 0, actions: ['approve', 'return', 'reassign'] }] };
+  options: { cohorts: [], orgs: [], judges: [{ id: 'j1', name: 'محكّم أول' }], kinds: [] }, me: 'fb', people: [{ id: 'p1', judge_id: 'j1' }],
+  items: [{ kind: 'model_gate', kind_ar: 'بطاقة المبادرة', id: 's1', participant_id: 'p1', participant: 'خالد العتيبي', sub: '', judge_id: 'j1', judge: 'محكّم أول', bucket: 'blocking', owner: 'reviewer', at: ago(1), sla: 3, days: 1, late: 0, actions: ['approve', 'return', 'reassign'] }] };
 const EXPERT = {
   'xp.reviews': reviews, 'xp.overview': overview, 'xp.participants': { success: true, items: [], cohorts: [] },
   'xp.peer-list': { success: true, advisor: false, cohorts: [], items: [], pending: 0 }, 'xp.sus-state': { success: true, ready: true, due: false, answered: false },
 };
 const XP = 'mi_leaders_expert_session';
-const openOverview = async (page) => {
-  const box = page.getByTestId('xp-overview');
-  await box.waitFor({ state: 'attached' });
-  if (!(await box.isVisible())) await page.locator('.xpp-refs summary', { hasText: /مشرف|المشاركين|نظرة/ }).first().click();
-  await box.locator('summary').first().click();
-  return box;
-};
 
-test('المشرف: التصرف يصل xp.overview-act بحقل decision، وصفته ومرشح المحكّم يبقيان بعد العودة من الرسائل', async ({ page }) => {
-  const calls = await mock(page, { ...EXPERT, 'xp.dashboard': (b) => dash({ supervisor: true, ...(b.lite ? {} : { preload: { reviews } }) }), 'xp.messages': { success: true, items: [], unread: 0 } }, XP);
+test('المشرف: التصرف يصل xp.overview-act بحقل decision، وصفته و«الإشراف» يبقيان بعد العودة من الرسائل', async ({ page }) => {
+  const calls = await mock(page, { ...EXPERT, 'xp.dashboard': (b) => dash({ supervisor: true, ...(b.lite ? {} : { preload: { reviews } }) }), 'xp.messages': { success: true, items: [], unread: 0 },
+    'xp.overview-item': { success: true, item: overview.items[0], mine: false, history: [], content: { type: 'submission', submission: { id: 's1', answers: {}, fields: [] } } } }, XP);
   await page.goto(APP + 'x');
   await expect(page.getByTestId('xp-role-line')).toContainText('المشرف العام');
-  let box = await openOverview(page);
-  await box.getByRole('button', { name: 'اعتماد' }).click();
-  await box.getByRole('button', { name: 'تأكيد اعتماد' }).click();
+  await page.getByTestId('xs-tab-sup').click();
+  await page.getByTestId('xs-open').click();
+  await page.getByTestId('xs-approve').click();
+  await page.getByTestId('xs-panel').getByRole('radio').nth(2).click();
+  await page.getByTestId('xs-confirm').click();
+  await page.getByTestId('undo-now').click();
   await expect.poll(() => calls.filter((c) => c.action === 'xp.overview-act').length).toBe(1);
-  expect(calls.find((c) => c.action === 'xp.overview-act')).toMatchObject({ decision: 'approve', kind: 'model_gate', id: 's1', token: 'x'.repeat(40) });
+  expect(calls.find((c) => c.action === 'xp.overview-act')).toMatchObject({ decision: 'approve', kind: 'model_gate', id: 's1', rating: 3, token: 'x'.repeat(40) });
   expect(calls.some((c) => c.action === 'approve')).toBe(false);
   // القراءة بلا مفتاح منع التكرار: تُعاد تلقائيًا عند عطل عابر
   expect('idem' in calls.find((c) => c.action === 'xp.overview')).toBe(false);
+  await page.getByTestId('xs-tab-mine').click();
   await page.locator('.xp-msgs-btn').click();
   await page.getByRole('button', { name: 'رجوع إلى لوحتك' }).click();
   await expect.poll(() => calls.filter((c) => c.action === 'xp.dashboard' && c.lite).length).toBeGreaterThan(0);
   await expect(page.getByTestId('xp-role-line')).toContainText('المشرف العام');
-  box = await openOverview(page);
-  await expect(box.getByTestId('xp-ov-judge')).toBeVisible();
-  await expect(box.getByTestId('xp-ov-judges')).toBeVisible();
+  await page.getByTestId('xs-tab-sup').click();
+  await expect(page.getByTestId('xs-judges')).toBeVisible();
 });
 
 test('الاعتماد ثم الخروج في نافذة التراجع: القرار يُرسل مرة بالجلسة النافذة قبل إنهائها', async ({ page }) => {

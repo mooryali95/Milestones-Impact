@@ -58,6 +58,13 @@ const requestView = (r: any, answers: any[], viewerId: string | null, teams = tr
   answers: answers.map((a) => answerView(a, viewerId)),
 });
 
+/** طلب توجيه بنصه وإجاباته لقراءة المشرف العام (supervisor.ts، بعد نطاقه): بلا أسماء من أجاب من الزملاء */
+export async function requestForScope(id: string) {
+  const { data, error } = await db.from('peer_requests').select('id, text').eq('id', id).maybeSingle();
+  if (error || !data) throw new Fail('تعذّرت قراءة الطلب الآن، حاول بعد قليل', 503, 'busy');
+  return { text: (data as any).text || '', answers: (await answersFor([id])).filter((a: any) => a.status !== 'hidden').map((a: any) => ({ id: a.id, text: a.text, expert: !!a.expert_id })) };
+}
+
 // text نص عادي لا HTML: يُرمَّز هنا مرة لكل من يستدعيها، فاسم الخبير وغيره لا يدخل البريد وسومًا (server-sec-3)
 async function mailAsker(requestId: string, subject: string, text: string) {
   const { data: r } = await db.from('peer_requests').select('participants(email, full_name)').eq('id', requestId).maybeSingle();

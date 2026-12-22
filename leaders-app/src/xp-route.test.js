@@ -7,7 +7,7 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
 describe('روابط بوابة الخبير العميقة (H16/M5)', () => {
   it('/x اللوحة، و/x/p/<معرف> ملف المشارك، والمجهول يقع على اللوحة', () => {
-    expect(parseXpRoute('/x', '')).toEqual({ file: null, decide: null, card: null, read: null, col: null, q: '', needs: false, ref: null, k: '' });
+    expect(parseXpRoute('/x', '')).toEqual({ file: null, decide: null, card: null, read: null, col: null, q: '', needs: false, ref: null, k: '', sup: false, item: null });
     expect(parseXpRoute('/x/p/3f2a-11', '').file).toBe('3f2a-11');
     expect(parseXpRoute('/x/p/3f2a-11/', '').file).toBe('3f2a-11');
     expect(parseXpRoute('/x/zzz', '').file).toBeNull();
@@ -16,7 +16,7 @@ describe('روابط بوابة الخبير العميقة (H16/M5)', () => {
   });
   it('القراءة حسب النموذج والعمود والبحث والتصفية من العنوان، والقيم الغريبة تُهمل', () => {
     const r = parseXpRoute('/x', '?read=model&col=late&q=%D8%B3%D8%A7%D8%B1%D8%A9&needs=1&tab=messages');
-    expect(r).toEqual({ file: null, decide: null, card: null, read: 'model', col: 'late', q: 'سارة', needs: true, ref: null, k: '' });
+    expect(r).toEqual({ file: null, decide: null, card: null, read: 'model', col: 'late', q: 'سارة', needs: true, ref: null, k: '', sup: false, item: null });
     expect(parseXpRoute('/x', '?read=x&col=bogus&needs=yes')).toMatchObject({ read: null, col: null, needs: false });
   });
   it('/x/g/<التسليم> قرار البطاقة (2026-12-13)، ومساره من مصدر رابط البريد، والمشوّه يقع على اللوحة', () => {
@@ -39,6 +39,17 @@ describe('روابط بوابة الخبير العميقة (H16/M5)', () => {
     const s = read('./screens/ExpertPortal.jsx');
     expect(s).toContain("history.pushState({ xpDecide: id, xpFromList: true }, '', xpDecidePath(id) + location.search)");
     expect(s).toContain("const ExpertDecision = lazyRetry(() => import('./ExpertDecision.jsx'));");
+  });
+  it('«الإشراف» وبندها في عنوان /x نفسه، والبند بلا الإشراف أو المشوّه يُهمل', () => {
+    expect(parseXpRoute('/x', '?view=supervision&item=model_gate:g-1')).toMatchObject({ sup: true, item: 'model_gate:g-1', file: null });
+    expect(parseXpRoute('/x', '?item=model_gate:g-1')).toMatchObject({ sup: false, item: null });
+    expect(parseXpRoute('/x', '?view=supervision&item=%3Cb%3E')).toMatchObject({ sup: true, item: null });
+    expect(parseXpRoute('/x', '?view=other').sup).toBe(false);
+    const s = read('./screens/ExpertPortal.jsx');
+    // لا تُعرض إلا بصفة المشرف العام من اللوحة، ولا تُحمَّل شاشتها لغيره
+    expect(s).toContain('const supOn = sup.on && !!d?.supervisor;');
+    expect(s).toContain("const SupervisorOverview = lazyRetry(() => import('./SupervisorOverview.jsx'));");
+    expect(s).not.toContain('نظرة المشرف');
   });
   it('دمج المعاملات يبقي ما لا تعرفه البوابة ويحذف الفارغ', () => {
     expect(mergeXpSearch('?tab=messages&prefs=x', { q: 'أ', needs: true })).toBe(`?tab=messages&prefs=x&q=${encodeURIComponent('أ')}&needs=1`);
@@ -63,7 +74,7 @@ describe('روابط بوابة الخبير العميقة (H16/M5)', () => {
     expect(s).toContain('replaceXpQuery({ col: k })');
     expect(s).toContain('replaceXpQuery({ needs: v })');
     // العودة تعيد تحميل اللوحة كما كانت
-    expect(s).toMatch(/const now = view \|\| decide; if \(prevView\.current && !now\) load\(true\)/);
+    expect(s).toMatch(/const now = view \|\| decide \|\| sup\.on; if \(prevView\.current && !now\) load\(true\)/);
   });
 });
 

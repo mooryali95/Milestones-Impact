@@ -12,7 +12,7 @@ import { createUndoSend, flushPending } from '../../shared/ui/undo-send.js';
 import { blindDoc } from './screens/CapstoneReview.jsx';
 import { blindReviewDoc } from '../../supabase/functions/leaders-api/blind-doc.js';
 import { cleanCommitment } from '../../supabase/functions/leaders-api/commitments.js';
-import { LEADERS_READS } from '../../supabase/functions/_shared/action-kinds.js';
+import { LEADERS_READS, NO_REPLAY } from '../../supabase/functions/_shared/action-kinds.js';
 import { COORD_COHORTS_AR, ORG_LATE_AR, ORG_REMIND_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { useKeepFocus } from './keep-focus.js';
 
@@ -39,7 +39,7 @@ describe('الغلاف: اسم الفعل والجلسة لا يكتب فوقه�
     const hits = files(join(root, 'leaders-app/src')).flatMap((p) => [...readFileSync(p, 'utf8').matchAll(/\b(?:call|xpCall|coordCall)\(\s*'[^']+',\s*\{([^{}]*)\}/g)]
       .filter((m) => /(^|,)\s*(action|token)\s*(,|:|$)/.test(m[1])).map((m) => `${p}: ${m[0]}`));
     expect(hits).toEqual([]);
-    expect(read('leaders-app/src/screens/SupervisorOverview.jsx')).toContain("xpCall('xp.overview-act', { kind: item.kind, id: item.id, decision: open,");
+    expect(read('leaders-app/src/screens/SupervisorOverview.jsx')).toContain("xpCall('xp.overview-act', { kind: x.kind, id: x.id, decision: action,");
   });
   it('الالتزام يُقرأ من commitment، واسم الفعل ليس نصًا له', () => {
     const now = Date.parse('2026-12-20T00:00:00Z');
@@ -51,6 +51,10 @@ describe('الغلاف: اسم الفعل والجلسة لا يكتب فوقه�
     expect(LEADERS_READS.has('xp.overview')).toBe(true);
     expect(LEADERS_READS.has('xp.overview-reassign-options')).toBe(true);
     expect(LEADERS_READS.has('xp.overview-act')).toBe(false);
+    // قراءة البند تُسجَّل في كل مرة فليست قراءة تُعاد، ومحتواها لا يُحفظ في سجل الإعادة
+    expect(LEADERS_READS.has('xp.overview-item')).toBe(false);
+    expect(NO_REPLAY.has('xp.overview-item')).toBe(true);
+    expect(LEADERS_READS.has('xp.overview-remind')).toBe(false);
   });
 });
 

@@ -19,7 +19,7 @@ import { requireWrite, type Admin } from './admin.ts';
 import {
   closesAtRiyadh, CYCLE_STATUS_AR, feedbackPromiseAr, feedbackReport, groupCaps, groupCounts, nextWave, NOMINEE_GROUPS, nominationCheck, orgTotals, raterItems, remindersDue, reportItems,
 } from './feedback360.js';
-import { FEEDBACK_GROUP_AR } from './labels.js';
+import { FEEDBACK_GROUP_AR, XP_SUP_AR } from './labels.js';
 import { requireVisible, visibilityOfParticipant } from './visibility.ts';
 import { listed } from './counting.ts';
 
@@ -39,6 +39,9 @@ async function cyclesOf(participantId: string): Promise<any[] | null> {
 async function cycleRaters(cycleId: string) {
   return (must(await db.from('raters').select('*').eq('cycle_id', cycleId).neq('status', 'revoked').order('invited_at')) as any[]) ?? [];
 }
+/** قائمة مقيّمي دورة لقرار المشرف العام (supervisor.ts، بعد نطاقه): الاسم والعلاقة وعلامات التحقق، بلا بريد المقيّم */
+export const nomineesOf = async (cycleId: string) => (await cycleRaters(cycleId)).map((r) => ({ id: r.id, full_name: r.full_name, relation_ar: RELATION_AR[r.relation] || r.relation,
+  flags_ar: (r.verification_flags || []).map((f: string) => (RATER_FLAG_AR as Record<string, string>)[f] || f) }));
 async function ownCycle(p: any, id: unknown) {
   if (!isUuid(id)) throw new Fail('بيانات ناقصة');
   const c = must(await db.from('feedback_cycles').select('*').eq('id', String(id)).eq('participant_id', p.id).maybeSingle()) as any;
@@ -239,12 +242,17 @@ export async function advisorDecide(e: any, b: Body, asSupervisor = false, asAdm
   const who = asAdmin ? `admin:${e.email}` : `expert:${e.email}`;
   const by = asAdmin ? 'admin' : asSupervisor ? 'supervisor' : 'advisor';
   const actorType = asAdmin ? 'admin' : 'system';
-  // القرار، اعتمادًا أو إعادة، يُغلق «ينتظرك» في صندوقه (المرحلة 2ج)
-  await resolveNotes(`f360:${c.id}`);
+  // القرار يُكتب بشرط «بانتظار الاعتماد» ويُتحقق أنه كتب صفًا: قرار سبقه بين القراءة والكتابة يُرد 409 بلا بريد ولا دعوة ولا سجل.
+  // ثم يُغلق «ينتظرك» في صندوقه (المرحلة 2ج)
+  const decide = async (patch: Record<string, unknown>) => {
+    const hit = must(await db.from('feedback_cycles').update(patch).eq('id', c.id).eq('status', 'approval').select('id')) as any[] | null;
+    if (!hit?.length) throw new Fail(XP_SUP_AR.decided, 409, 'decided');
+    await resolveNotes(`f360:${c.id}`);
+  };
   if (b.decision === 'return') {
     const note = String(b.note || '').trim().slice(0, 500);
     if (note.length < 5) throw new Fail('اكتب ملاحظتك ليعدّل المشارك قائمته');
-    must(await db.from('feedback_cycles').update({ status: 'nominating', return_note: note }).eq('id', c.id).eq('status', 'approval'));
+    await decide({ status: 'nominating', return_note: note });
     await audit(actorType, who, 'f360.return', 'feedback_cycles', c.id, null, { participant_id: p.id, note, as: by });
     if (p.email) await sendMail(p.email, FEEDBACK_MAIL.returned.subject(by), feedbackMail('returned', p.full_name, p.full_name, { note, url: CONFIG.appUrl, by }), [], { category: 'experts', ref: `participant:${p.id}` }).catch((x) => console.error('f360 return mail', x));
     return { success: true, decision: 'return' };
@@ -252,8 +260,7 @@ export async function advisorDecide(e: any, b: Body, asSupervisor = false, asAdm
   const s = (await appSettings()).feedback360;
   const now = new Date();
   const closes = closesAtRiyadh(now.getTime(), s.window_days);
-  must(await db.from('feedback_cycles').update({ status: 'open', approved_by: who, approved_at: now.toISOString(), opens_at: now.toISOString(), closes_at: closes, reminded_days: [] })
-    .eq('id', c.id).eq('status', 'approval'));
+  await decide({ status: 'open', approved_by: who, approved_at: now.toISOString(), opens_at: now.toISOString(), closes_at: closes, reminded_days: [] });
   // اعتماد المستشار للقائمة تأكيد لكل بريد فيها (D19: المستشار من يؤكد البريد خارج النطاق)، ثم دعوة كل مقيّم برابطه
   const raters = (await cycleRaters(c.id)).filter((r) => r.status === 'nominated');
   let queued = 0;

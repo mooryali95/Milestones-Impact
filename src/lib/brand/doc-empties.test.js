@@ -59,7 +59,7 @@ describe('empties: الحارس', () => {
   it('مسارات التصدير والطباعة وعرض المشارك والجهة لا تمرر empties', () => {
     const roots = ['shared', 'src', 'leaders-app/src', 'admin-app/src', 'supabase/functions'];
     // العارض نفسه (institutional.js) وغلافه (capstone-render.js) يمرران الخيار داخليًا لمن طلبه وحده، ويحجبه عن 'external'
-    const allowed = new Set(['src/lib/brand/institutional.js', 'shared/capstone-render.js', 'admin-app/src/GapInspect.jsx', 'leaders-app/src/screens/ExpertDecision.jsx', 'leaders-app/src/screens/CapstoneReview.jsx', 'admin-app/src/screens/Capstones.jsx']);
+    const allowed = new Set(['src/lib/brand/institutional.js', 'shared/capstone-render.js', 'admin-app/src/GapInspect.jsx', 'leaders-app/src/screens/ExpertDecision.jsx', 'leaders-app/src/screens/SupervisorDecision.jsx', 'leaders-app/src/screens/CapstoneReview.jsx', 'admin-app/src/screens/Capstones.jsx']);
     const hits = [];
     const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); if (n === 'node_modules') continue; if (statSync(p).isDirectory()) walk(p); else if (/\.(jsx?|ts)$/.test(n) && !/\.test\./.test(n) && !/_test\.ts$/.test(n)) { const s = readFileSync(p, 'utf8'); if (/empties:\s*(true|!)/.test(s)) hits.push(p); } } };
     for (const r of roots) walk(r);

@@ -43,8 +43,8 @@ export function blockingRow(i: Row, expertId: string | null = null): [string, st
   return [String(i.participant ?? ''), text];
 }
 
-/** متن البريد. counts من countsOf، وreading مجموعة ما سُلّم منذ أمس لهذا الخبير أو null */
-export function expertDailyMail(x: DailyExpert, counts: ReturnType<typeof countsOf>, reading: ReadingGroup | null) {
+/** متن البريد. counts من countsOf، وreading مجموعة ما سُلّم منذ أمس لهذا الخبير أو null. ومنه تذكير المشرف (supervisor.ts) بسطر ذيله */
+export function expertDailyMail(x: DailyExpert, counts: ReturnType<typeof countsOf>, reading: ReadingGroup | null, { footnote = EXPERT_DAILY_AR.footnote }: { footnote?: string } = {}) {
   const head = EXPERT_DAILY_AR.header(counts.blocking, counts.reading, counts.fyi);
   let body = mailText(bdi(head));
   if (counts.blocking > 0) {
@@ -68,7 +68,7 @@ export function expertDailyMail(x: DailyExpert, counts: ReturnType<typeof counts
     body += section(EXPERT_DAILY_AR.fyiTitle) + mailRows(rows);
   }
   body += mailButton(`${SITES.leaders}/x`, EXPERT_DAILY_AR.open);
-  return mailShell(mailHello(firstName(x.expert?.full_name || '')), body, { family: 'experts', preheader: head, footnote: EXPERT_DAILY_AR.footnote });
+  return mailShell(mailHello(firstName(x.expert?.full_name || '')), body, { family: 'experts', preheader: head, footnote });
 }
 
 // المصادر من القاعدة: ما سُلّم للقراءة (readingGroups، مصدر الملخص القديم نفسه)، ونطاق كل خبير بنظرة المشرف نفسها (overview)،

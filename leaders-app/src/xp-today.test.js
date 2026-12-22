@@ -85,7 +85,7 @@ describe('المربعات تقفز إلى أقسامها، والرأس يلت�
 describe('قائمة الحساب: المظهر والأرقام والشهادة والكتاب', () => {
   it('في الترويسة، تُغلق بـEscape وبالضغط خارجها، وأهداف لمس 44px', () => {
     expect(XP_ACCOUNT_AR).toMatchObject({ menu: 'حسابي', certificate: 'شهادة ساعات الخبرة', book: 'الكتاب الأم' });
-    const head = src.slice(src.indexOf('<HeaderActions>\n          {/* العلة 4'), src.indexOf('</HeaderActions>\n      </section>\n      <TodayTiles'));
+    const head = src.slice(src.indexOf('const headActions = ('), src.indexOf('  if (supOn) {'));
     expect(head).toContain('<AccountMenu theme={theme} onTheme={onTheme}>');
     expect(src).toContain("if (ev.key === 'Escape' && el?.open)");
     expect(src).toContain("document.addEventListener('pointerdown', out)");
@@ -100,7 +100,7 @@ describe('قائمة الحساب: المظهر والأرقام والشهاد�
 
 describe('المرجع: مقاطع مطوية وحالتها في العنوان', () => {
   it('المقاطع بترتيبها و«مشاركوك» مفتوح افتراضيًا', () => {
-    expect(XP_REFS).toEqual(['mine', 'sessions', 'hall', 'supervisor', 'more']);
+    expect(XP_REFS).toEqual(['mine', 'sessions', 'hall', 'more']);
     expect(XP_REF_OPEN).toEqual(['mine']);
     for (const k of XP_REFS) { expect(XP_REF_AR[k], k).toBeTruthy(); expect(src, k).toContain(`<RefSection k="${k}" open={refs.has('${k}')}`); }
   });

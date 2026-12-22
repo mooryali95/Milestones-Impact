@@ -35,7 +35,8 @@ describe('بوابة الخبير: المطلوب أولًا', () => {
     expect(at('<AdvisorReviews')).toBeLessThan(at('{offerSection(offers.later'));
     expect(at('{offerSection(offers.later')).toBeLessThan(at('className="xpp-refs"'));
     // المرحلة 2 من تصور لوحة الخبير: الأرقام والشهادة والكتاب في قائمة الحساب بالترويسة لا في جسم اللوحة
-    const menu = body.slice(at('<AccountMenu'), at('</AccountMenu>'));
+    expect(at('{headActions}')).toBeLessThan(at('<TodayTiles'));
+    const menu = xp.slice(xp.indexOf('<AccountMenu theme'), xp.indexOf('</AccountMenu>'));
     for (const s of ['{kpis}', 'onClick={certificate}', 'XP_ACCOUNT_AR.book']) expect(menu, s).toContain(s);
     expect(xp).toContain('<div className="xpp-kpis">');
   });
