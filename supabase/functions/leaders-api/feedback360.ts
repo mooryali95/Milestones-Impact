@@ -20,6 +20,7 @@ import {
   closesAtRiyadh, CYCLE_STATUS_AR, feedbackPromiseAr, feedbackReport, groupCaps, groupCounts, nextWave, NOMINEE_GROUPS, nominationCheck, orgTotals, raterItems, remindersDue, reportItems,
 } from './feedback360.js';
 import { FEEDBACK_GROUP_AR, XP_SUP_AR } from './labels.js';
+import { personScopes, stampScope } from './person-scope.ts';
 import { requireVisible, visibilityOfParticipant } from './visibility.ts';
 import { listed } from './counting.ts';
 
@@ -227,8 +228,10 @@ export async function advisorList(e: any) {
     const { data: sessions } = await db.from('coaching_sessions').select('id, starts_at, status').eq('participant_id', c.participant_id).eq('expert_id', e.id).order('starts_at', { ascending: false }).limit(10);
     return { kind: 'report', row: { ...base, closes_at: c.closes_at, closed_at: c.closed_at, released_at: c.released_at, counts: groupCounts(raters), sessions: sessions || [] } };
   }));
-  const approvals = built.filter((x) => x?.kind === 'approval').map((x) => x!.row);
-  const reports = built.filter((x) => x?.kind === 'report').map((x) => x!.row);
+  const rows = built.filter(Boolean) as any[];
+  const scopes = await personScopes(rows.map((x) => x.row.participant_id));
+  const of = (kind: string) => stampScope(rows.filter((x) => x.kind === kind).map((x) => x.row), scopes);
+  const approvals = of('approval'), reports = of('report');
   return { success: true, approvals, reports };
 }
 

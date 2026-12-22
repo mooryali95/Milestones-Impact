@@ -2833,6 +2833,8 @@ button.op-kpi:focus-visible { outline: var(--xq-hair) solid var(--gold); outline
 .xpp-qmain { min-width: 0; display: grid; gap: var(--xq-1); }
 .xpp-qname { font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
 .xpp-qsub { font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
+/* سطر «الجهة · الدفعة» تحت الاسم في كل قائمة ورأس، ويبقى ظاهرًا على الهاتف */
+.xpp-scope { display: block; font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
 .xpp-qmeta { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--xq-1) var(--xq-2); }
 .chip.xpp-age { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; }
 .chip.xpp-age.warn { background: var(--st-warn-bg); color: var(--st-warn-text); box-shadow: none; }
@@ -2892,7 +2894,7 @@ button.op-kpi:focus-visible { outline: var(--xq-hair) solid var(--gold); outline
   .xpp-seg { display: flex; }
 }
 /* ══ الهاتف أولًا في بوابة الخبير (قرار المالك): حتى 620px وحده، فالحاسوب لا يتغير ══
-   صف الطابور سطران (الاسم، ثم النوع والعمر) والجهة والتاريخ مطويان لقارئ الشاشة؛ شرائح الصندوق تمرر أفقيًا داخلها، ولا لاصق سوى شريط العروض؛
+   صف الطابور الاسم وجهته ودفعته، ثم النوع والعمر، والتاريخ مطوي لقارئ الشاشة؛ شرائح الصندوق تمرر أفقيًا داخلها، ولا لاصق سوى شريط العروض؛
    لوحة القرار ورقة بملء الشاشة وأفعالها في شريط لاصق أسفلها في متناول الإبهام، وزر الرجوع يغلقها (xp-sheet.js) */
 @media (max-width: 620px) {
   .xpp-q .xpp-qrow { grid-template-columns: minmax(0, 1fr) auto; gap: var(--xq-1) var(--xq-2); padding-block: var(--xq-2); }

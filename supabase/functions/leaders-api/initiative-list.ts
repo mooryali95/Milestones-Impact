@@ -13,7 +13,9 @@ import { cardStateKey, initiativeStageKey } from './capstone-stage.js';
 import { fullyComplete } from './doc-summary.js';
 import { defaultSort, facetCounts, GROUP_KEYS, groupKeyOf, groupsOf, LIST_KEYS, orderByGroup, predicates, SLA_PARTY, sortInitiatives, viewQuery, waitedDays, waitingFor, waitingSince, cardWaitingFor } from './capstone-views.js';
 import { adminStagesOf, CAPSTONE_LIST_CAP, CAPSTONE_MAIL_SKIPPED, DECISION_ACTIONS, docFactsFor, readinessBackfilled, refreshReadinessForLater, sponsorCfgFor } from './capstone.ts';
-import { blindStatus, blindSubmission } from './blind-doc.js';
+import { blindStatus, blindSubmission, judgeStatus } from './blind-doc.js';
+import { blindKeysFor, blindNamesFor } from './blind-name.ts';
+import { BLIND_AR } from './labels.js';
 import { trackingFor } from './tracking.ts';
 import { cachedScope } from './list-cache.ts';
 import { canWrite, contactFor, type Admin } from './admin.ts';
@@ -158,22 +160,29 @@ function waitOf(stage: string, c: Row | null, card: Row | null, cfg: unknown, no
 
 /** صف المبادرة كما يقرؤه المحكّم المستقل: الوثيقة المقيَّمة أو المعادة تُقرأ «قُدّمت» كما في الوثيقة نفسها (blind-doc.js)، وما يُشتق
  *  من قرار غيره يسقط أو يُعاد حسابه من التسليم وحده. الأصل لا يتغير (قد يكون في الذاكرة) */
-function blindRow(r: Row, now: number): Row {
-  const c: Row | null = r.cap ? { ...r.cap, status: blindStatus(r.cap.status), score: null, scores: null, revisions: null, reviewed_at: null, reviewed_by: null,
+// name وkey: من لا يصل المشارك إلا بفريق الدفعة لا يرى هويته ولا معرّفه (row_key مفتاح بنده) ولا أن وثيقته اعتُمدت، ومن يرشده يبقى
+// اسمه عنده كما كان
+function blindRow(r: Row, now: number, name: string | null, key = ''): Row {
+  const c: Row | null = r.cap ? { ...r.cap, status: (name ? judgeStatus : blindStatus)(r.cap.status), ...(name ? { approved_at: null } : {}), score: null, scores: null, revisions: null, reviewed_at: null, reviewed_by: null,
     sponsor_status: null, sponsor_invited_at: null, sponsor_expires_at: null, approved_by: null, updated_at: null, doc_options: null } : null;
   const stage = initiativeStageKey(c || { status: null, has_card: r.has_card }, r.cfg);
-  return { ...r, cap: c, initiative_stage: stage, status: c ? c.status : r.status, revisions: null, reviewed_at: null, score: null,
+  return { ...r, ...(name ? { full_name: name, row_key: key, participants: null, organization: null, org_id: null, scope: null, approved_at: null } : {}), cap: c, initiative_stage: stage, status: c ? c.status : r.status, revisions: null, reviewed_at: null, score: null,
     sponsor_status: null, sponsor_state: null, card_state: null, decided: false, decided_by: null,
     ...waitOf(stage, c, stage === 'card' && r.card_row ? blindSubmission(r.card_row) : null, r.cfg, now) };
 }
-// المحكّم المستقل على وثيقة لا يقرّرها (panel-judge.ts independentPids)، حتى تنتهي مهمته. تُقرأ مهامه مع كل طلب، لا من ذاكرة القائمة
+// معرّف الصف كما يخرج في الرد: مفتاح بنده للمحجوب، ومعرّف المشارك لغيره
+const rowId = (r: Row): string => (typeof r.row_key === 'string' ? r.row_key : String(r.participant_id));
+// المحكّم المستقل على وثيقة لا يقرّرها، ورئيس لجنتها حتى يكتب ملخصها (panel-judge.ts blindScope). تُقرأ مهامه مع كل طلب، لا من ذاكرة القائمة
 async function forIndependent(expertId: string, rows: Row[]): Promise<Row[]> {
   if (!rows.some((x) => x.can_decide !== true)) return rows;
-  const { independentPids } = await import('./panel-judge.ts');
-  const mine = await independentPids(expertId);
-  if (!mine.size) return rows;
+  const { blindScope } = await import('./panel-judge.ts');
+  const { independent, nameless } = await blindScope(expertId);
+  if (!independent.size && !nameless.size) return rows;
   const now = Date.now();
-  return rows.map((x) => (mine.has(x.participant_id) && x.can_decide !== true ? blindRow(x, now) : x));
+  const hit = (x: Row) => (independent.has(x.participant_id) || nameless.has(x.participant_id)) && x.can_decide !== true;
+  const faceless = rows.filter((x) => hit(x) && nameless.has(x.participant_id)).map((x) => x.participant_id as string);
+  const [names, keys] = await Promise.all([blindNamesFor(expertId, faceless), blindKeysFor(expertId, faceless)]);
+  return rows.map((x) => (!hit(x) ? x : nameless.has(x.participant_id) ? blindRow(x, now, names.get(x.participant_id) || BLIND_AR.unknown, keys.get(x.participant_id) || '') : blindRow(x, now, null)));
 }
 
 // الاسم من البطاقة: للمجموعة كلها حين يُبحث، وللصفحة وحدها في غيره
@@ -296,7 +305,7 @@ export async function enrichPage(page: Row[], { titles = null, adminStage = true
       reviewer: r.reviewer, reviewer_id: r.reviewer_id, decided_by: decided[pid] || null,
       decider_name: decided[pid] && decided[pid] !== 'admin' ? nameOf.get(String(lastActor[pid]?.email || '').toLowerCase()) || null : null,
       mail_skipped: r.status === 'submitted' && !!skippedAt[pid] && (!r.submitted_at || skippedAt[pid] >= r.submitted_at),
-      participant_id: pid, full_name: r.full_name, organization: r.organization, scope: r.scope,
+      participant_id: rowId(r), full_name: r.full_name, organization: r.organization, scope: r.scope,
       initiative: title.get(pid) ?? null, status: r.status || 'draft', readiness, revisions: r.revisions,
       submitted_at: r.submitted_at, reviewed_at: r.reviewed_at, score: r.score, sponsor_status: r.sponsor_status, sponsor_state: r.sponsor_state, approved_at: r.approved_at,
       tracking: tr[pid] || null,
@@ -335,7 +344,7 @@ export async function listInitiatives(scope: ListScope, b: Body = {}) {
   const out = (await enrichPage(slice, { titles })).map((x, i) => (by ? { ...x, group_key: groupKeyOf(slice[i], by) } : x));
   // ids: ترتيب المعرّفات للمجموعة المفلترة كلها (معرّفات فقط)، لطابور «السابق والتالي» في صفحة المبادرة (المرحلة 2).
   // الترتيب نفسه الذي تُقطع منه الصفحات، فالتالي بعد آخر صف في صفحة هو أول صف في التي تليها. بسقف IDS_CAP صريح
-  const idsOut = b.ids ? { ids: hits.slice(0, IDS_CAP).map((r) => r.participant_id), ids_truncated: hits.length > IDS_CAP } : {};
+  const idsOut = b.ids ? { ids: hits.slice(0, IDS_CAP).map(rowId), ids_truncated: hits.length > IDS_CAP } : {};
   const facetsOut = rowsOnly ? { rows_only: true } : { counts, facets: await facetsOf(rows, reviewersOk) };
   return { success: true, rows: out, capstones: out, total: hits.length, page, per, pages, sort: q.sort, ...facetsOut, ...(by ? { group: by, groups } : {}), ready_enabled: readyOn, ...idsOut };
 }
@@ -380,7 +389,8 @@ export async function initiativeRowsFor(ids: string[]) {
 export async function filteredItems(scope: ListScope, filters: Body = {}) {
   const q = listQuery(scope.kind === 'admin' ? filters : { ...filters, org: undefined }, await readinessBackfilled());
   const { hits } = await filtered(scope, q, false);
-  return hits.map((r) => ({ id: String(r.participant_id), name: (r.full_name as string) || null }));
+  // key: ما يخرج في الرد بدل المعرّف للصف المحجوب
+  return hits.map((r) => ({ id: String(r.participant_id), name: (r.full_name as string) || null, ...(typeof r.row_key === 'string' ? { key: r.row_key as string } : {}) }));
 }
 
 // أفعال الخبير (xp.capstones وxp.capstones-export): نطاقه من جلسته (e.id) وحده

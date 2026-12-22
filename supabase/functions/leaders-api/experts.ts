@@ -16,6 +16,7 @@ import { cleanExpert, cleanRating, expertFieldError, expertPublic, journeyApprov
 import { cohortOf } from './programs.ts';
 import { fallbackExpert } from './fallback-advisor.ts';
 import { expertList as expertGroups, groupCols } from './coaching-groups.ts';
+import { personScopes, scopeFlag } from './person-scope.ts';
 import { CONSULT_CONTEXT, CONSULT_ROLES, DIM_AR, EXPERT_ROLE_AR, EXPERT_STATUS, expertRoleAr, LEVEL_AR, RATE_TO_EXPERT, RATE_TO_PARTICIPANT } from './labels.js';
 import { applyTrack, approvalBlock, cleanCommittees, COMMITTEE_AR, committeeApplicationAr, committeeCoverage, contentApplyError, contentOnly, workUrl } from './committees.js';
 import { bookAccess } from './master-book.js';
@@ -956,9 +957,15 @@ export async function portalDashboard(e: any) {
       participant: open ? { name: x.participants?.full_name, email: vis.asg_contact === false ? null : x.participants?.email, phone: vis.asg_contact === false ? null : x.participants?.phone, job_title: x.participants?.job_title, org: x.participants?.organization_name }
         : { name: firstName(x.participants?.full_name) },
       to_rate: x.status === 'completed' && !done.has(x.id),
+      ...(open ? { participant_id: x.participant_id, ...(scopes.of.get(x.participant_id) || {}) } : { independent: true }),
     };
   };
   const stats = expertStats(sessions || [], null);
+  // جهة المشارك ودفعته لما عليه عمل الآن وحده: جلسة قادمة، أو تنتظر تقديرًا، أو طلب مقبول. والعرض قبل قبوله بند مستقل لا يسمي جهة،
+  // وما مضى من جلسات لا تُذكر جهة صاحبه
+  const single = ((sessions || []) as any[]).filter((x) => !x.group_id);
+  const liveSession = (x: any) => (x.status === 'attended' && !done.has(x.id)) || (x.status === 'booked' && Date.parse(x.ends_at) > now);
+  const scopes = await personScopes([...single.filter(liveSession), ...(reqs || []).filter((x: any) => x.status !== 'offered')].map((x: any) => x.participant_id));
   const advisorCohorts = ((await db.from('cohorts').select('*').eq('advisor_expert_id', e.id).neq('status', 'closed')).data || []).map((c: any) => ({ id: c.id, name: c.name, supervision: c.supervision || 'peers_expert' }));
   return {
     success: true, switch_to, consent_needed,
@@ -971,10 +978,11 @@ export async function portalDashboard(e: any) {
     stats: { hours: stats.hours, participants: stats.participants, attended: stats.attended, upcoming: stats.upcoming, no_show: stats.no_show },
     rating: ratings.own,
     requests: (reqs || []).map(req),
+    ...scopeFlag(scopes),
     // جلساته الفردية صفًّا صفًّا، والجماعية صف واحد لكل جلسة في groups (أسماء مدعويها في ورقتها وحدها)
     groups: await expertGroups(e).catch((err) => { console.error('expert groups', err); return []; }),
-    sessions: ((sessions || []) as any[]).filter((x) => !x.group_id).map((x: any) => ({ id: x.id, status: x.status, starts_at: x.starts_at, ends_at: x.ends_at, join_url: x.status === 'booked' && Date.parse(x.ends_at) > now ? x.join_url : null,
-      participant: x.participants?.full_name, to_rate: x.status === 'attended' && !done.has(x.id) })),
+    sessions: single.map((x: any) => ({ id: x.id, status: x.status, starts_at: x.starts_at, ends_at: x.ends_at, join_url: x.status === 'booked' && Date.parse(x.ends_at) > now ? x.join_url : null,
+      participant: x.participants?.full_name, to_rate: x.status === 'attended' && !done.has(x.id), ...(liveSession(x) ? { participant_id: x.participant_id, ...(scopes.of.get(x.participant_id) || {}) } : {}) })),
     criteria: RATE_TO_PARTICIPANT,
   };
 }

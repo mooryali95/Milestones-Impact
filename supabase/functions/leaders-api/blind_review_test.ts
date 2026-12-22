@@ -179,7 +179,9 @@ Deno.test('القائمة: الترتيب بالدرجة لا يكشف ترتي�
   t.capstones.push({ ...t.capstones[0], id: P2, participant_id: P2, score: 95 });
   t.panel_assignments.push({ ...t.panel_assignments[0], id: U(960055), participant_id: P2, version_id: U(960021) });
   const order = async (sort: string) => ((await quiet(() => IL.xpList(judgeOf(t), { page: 1, sort }))) as Row).rows.map((x: Row) => x.participant_id);
-  assertEquals([await order('score'), await order('-score')], [[P, P2], [P, P2]]);
+  // من يرشده (P) بمعرّفه، ومن لا يصله إلا بفريق الدفعة بمفتاح بنده لا بمعرّف صاحبه
+  const keys = [P, `item-${U(960055)}`];
+  assertEquals([await order('score'), await order('-score')], [keys, keys]);
   // مهمة أُسندت والمجموعة محفوظة: الكتابة هنا في الجدول مباشرة، كما تكتبها نسخة أخرى من الدالة
   const [first] = t.panel_assignments.splice(0, 1);
   const seen = async () => ((await quiet(() => IL.xpList(judgeOf(t), { page: 1 }))) as Row).rows.find((x: Row) => x.participant_id === P);

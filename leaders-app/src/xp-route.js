@@ -8,6 +8,7 @@
 //   ?view=people|sessions|supervision  العرض المفتوح في /x نفسها (XP_VIEWS)، وغيابه «صندوقك». «الإشراف» للمشرف العام وحده
 //   ?item=<نوع>:<معرف>       بند «الإشراف» المفتوح للقرار فيها
 //   ?k=<نوع>                 شريحة «صندوقك» (INBOX_KINDS في xp-inbox.js)، وغيابه «الكل»
+//   ?cohort=<معرف الدفعة>    مرشح الدفعة في «صندوقك» (xp-scope.js)، وغيابه كل الدفعات. يبقى عند فتح ملف أو قرار والرجوع منه
 //   ?read=model              «للقراءة» حسب النموذج (H12)، وغيابه «حسب المشارك»
 //   ?col=waiting|idle|late   عمود متابعة في «مشاركوك» معروض كله
 //   ?q=<بحث>&needs=1         بحث «مشاركوك» وتصفية «بانتظارك»
@@ -34,7 +35,7 @@ function legacyView(s) {
   return ref.includes('mine') || s.has('q') || s.has('needs') || s.has('col') ? 'people' : '';
 }
 
-/** @returns {{ file: string|null, decide: string|null, card: string|null, read: 'model'|null, col: string|null, q: string, needs: boolean, k: string, view: string, item: string|null }} */
+/** @returns {{ file: string|null, decide: string|null, card: string|null, read: 'model'|null, col: string|null, q: string, needs: boolean, k: string, cohort: string, view: string, item: string|null }} */
 export function parseXpRoute(pathname = '/x', search = '') {
   const m = /^\/x\/([pcg])\/([^/]+)\/?$/.exec(pathname || '');
   let file = null, decide = null, card = null;
@@ -52,6 +53,7 @@ export function parseXpRoute(pathname = '/x', search = '') {
     q: (s.get('q') || '').slice(0, 80),
     needs: s.get('needs') === '1',
     k: INBOX_KINDS.includes(s.get('k')) ? s.get('k') : '',
+    cohort: ID_RE.test(s.get('cohort') || '') ? s.get('cohort') : '',
     view,
     item: view === 'supervision' && ITEM_RE.test(s.get('item') || '') ? s.get('item') : null,
   };

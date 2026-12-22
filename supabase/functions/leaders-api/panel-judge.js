@@ -5,7 +5,7 @@
 // لا درجات الزملاء ولا المتوسط ولا التباين ولا مسودة الرئيس (judgeItem يبني الحمولة من حقول مسماة، لا بنسخ الصف).
 // القائمة تُرشَّح وتُرتَّب وتُقسَّم صفحات هنا (pageItems) بلا سقف، والعنوان التقدمي من progressLine.
 // الإشعار: عنصر واحد لكل إسناد بمرجعه (panelRef) يُحدَّث في مكانه، ونصوصه من PANEL_AR.notes في labels.js.
-import { PANEL_AR } from './labels.js';
+import { BLIND_AR, PANEL_AR } from './labels.js';
 import { callState, seatsLeft, expectedLoad, effectiveSettings } from './panel.js';
 
 const DAY = 86400000;
@@ -33,16 +33,17 @@ export function judgeState(a, closed) {
 
 /**
  * حمولة البند للمحكّم: حقول مسماة وحدها. own: تقييمه هو إن سلّم (درجته)، ولا شيء عن غيره أبدًا.
+ * name: الاسم المحايد (blind-name.js). لا جهة ولا معرّف مشارك في الحمولة، فالمحكّم يقيّم العمل لا صاحبه.
  * chair: هو رئيس اللجنة، فيرى بعد الإغلاق أن الملخص مطلوب منه (لا الدرجات ولا المتوسط).
- * @param {any} a صف الإسناد @param {{ name?: string, cohort?: string, org?: string, closed?: boolean, own?: any, chair?: boolean, summary?: boolean, now?: number }} x
+ * @param {any} a صف الإسناد @param {{ name?: string, cohort?: string, closed?: boolean, own?: any, chair?: boolean, summary?: boolean, now?: number }} x
  */
 export function judgeItem(a, x = {}) {
   const now = x.now ?? Date.now();
   const state = judgeState(a, !!x.closed);
   const due = ms(a.due_date);
   return {
-    id: a.id, participant_id: a.participant_id, version_id: a.version_id, cohort_id: a.cohort_id || null,
-    name: x.name || '', cohort: x.cohort || '', org: x.org || '',
+    id: a.id, version_id: a.version_id, cohort_id: a.cohort_id || null,
+    name: x.name || BLIND_AR.unknown, cohort: x.cohort || '',
     state, due_date: a.due_date || null, overdue: state === 'open' && Number.isFinite(due) && now >= due,
     due_soon: state === 'open' && Number.isFinite(due) && now < due && due - now <= 3 * DAY,
     opened: !!a.opened_at, no_conflict: !!a.no_conflict_at, release_reason: a.status === 'released' ? a.release_reason || null : null,
@@ -63,18 +64,17 @@ export function progressLine(items) {
 }
 
 /**
- * ترشيح وترتيب وصفحات بلا سقف: الدفعة والجهة والحالة والاستحقاق (late|soon)، والترتيب الافتراضي بالاستحقاق.
- * @param {any[]} items @param {{ cohort?: string, org?: string, status?: string, due?: string, sort?: string, page?: number, size?: number }} f
+ * ترشيح وترتيب وصفحات بلا سقف: الدفعة والحالة والاستحقاق (late|soon)، والترتيب الافتراضي بالاستحقاق.
+ * @param {any[]} items @param {{ cohort?: string, status?: string, due?: string, sort?: string, page?: number, size?: number }} f
  */
 export function pageItems(items, f = {}) {
   let list = [...(items || [])];
   if (f.cohort) list = list.filter((i) => i.cohort_id === f.cohort);
-  if (f.org) list = list.filter((i) => i.org === f.org);
   if (f.status && PANEL_ITEM_STATUSES.includes(f.status)) list = list.filter((i) => i.state === f.status);
   if (f.due === 'late') list = list.filter((i) => i.overdue);
   else if (f.due === 'soon') list = list.filter((i) => i.due_soon || i.overdue);
   const byDue = (/** @type {any} */ a, /** @type {any} */ b) => (ms(a.due_date) || Infinity) - (ms(b.due_date) || Infinity) || String(a.id).localeCompare(String(b.id));
-  if (f.sort === 'name') list.sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar') || byDue(a, b));
+  if (f.sort === 'name') list.sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar', { numeric: true }) || byDue(a, b));
   else list.sort(byDue);
   const size = Math.min(Math.max(Number(f.size) || PANEL_PAGE_SIZE, 1), 100);
   const pages = Math.max(1, Math.ceil(list.length / size));

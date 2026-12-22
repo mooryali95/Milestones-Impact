@@ -16,6 +16,8 @@ import { journeyApproved } from './logic.js';
 import { blindContent, blindReviewDoc } from './blind-doc.js';
 import { features } from './features.ts';
 import { finalEditors } from './final.js';
+import { FINAL_GATE_COLS, finalsAwaiting } from './final-await.ts';
+import { personScopes, stampScope } from './person-scope.ts';
 import { editedBy } from './ownership.js';
 import { isGateModel } from './model-review.js';
 import { claimOpen, claimRows, withClaim } from './audit-claim.ts';
@@ -53,7 +55,7 @@ export async function overview(e: any, b: Body = {}) {
   if (!journeyApproved(e)) return { success: true, supervisor: false, ...overviewOf({}) };
   const { supervisor, people, capOnly } = await scopeOf(e);
   if (!people.length) return { success: true, supervisor, ...overviewOf({}) };
-  const { items, rows, cohorts } = await collect(people, supervisor, e.id, capOnly);
+  const { items, rows, cohorts } = await collect(people, supervisor, e, capOnly);
   const filters = { cohort: str(b.cohort), org: str(b.org), judge: str(b.judge), kind: OVERVIEW_KINDS[b.kind as keyof typeof OVERVIEW_KINDS] ? b.kind : '' };
   // صاحب البند في سلّم الملكية كما يراه صندوق الإدارة: بلا مشرف معتمد يصعد إليها لا إلى أحد غائب (review-owners.ts)
   const covered = supervisor || !!(await fallbackExpert().catch(() => null));
@@ -69,13 +71,14 @@ const str = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)
 
 // البنود المعلقة ومحكّم كل مشارك، لمشاركين معروفين: مصدر واحد للنظرة ولمعاينة الإدارة بعين المشرف العام (adminPreviewAs).
 // capOnly: من دخل نطاق الخبير العادي بوثيقة يقرّرها وحدها (teamScope)، فلا يُعرض له منه غير وثيقته، ومحكّمه المقرِّر الفعلي كما هو
-async function collect(people: any[], supervisor: boolean, expertId: string | null, capOnly: Set<string> = new Set()) {
+async function collect(people: any[], supervisor: boolean, viewer: { id: string; email?: string | null } | null, capOnly: Set<string> = new Set()) {
+  const expertId = viewer?.id ?? null;
   const ids = people.map((p) => p.id);
   const sel = (t: string, c: string, st: string[]) => allFor(ids, () => db.from(t).select(c).in('status', st).order('participant_id')).catch(busy);
-  // التقييم الختامي المرفوع: للمشرف العام في نطاقه كله، وللخبير العادي ما يقرّره نائبًا (capOnly) وحده، وهو ما يعدّه رأس لوحته
-  // (team_finals في xp.reviews)، فيحبس الرأس والنظرة الشيء نفسه (المرحلة 2، الفرق الثاني). قبل الجدول أو تعذّره: لا شيء ولا تسقط النظرة
-  const finIds = supervisor ? ids : ids.filter((id) => capOnly.has(id));
-  const [adv, subs, caps, cycles, peers, consults, cohorts, updates, reopens, finals, sup] = await Promise.all([
+  // التقييم الختامي المرفوع: للنطاق كله، وللخبير العادي ما ينتظر قراره وحده (finalsAwaiting)، وهو ما يعدّه رأس لوحته (team_finals في
+  // xp.reviews: مستشارًا ونائبًا)، فيحبس الرأس والنظرة الشيء نفسه (المرحلة 2، الفرق الثاني). قبل الجدول أو تعذّره: لا شيء ولا تسقط النظرة
+  const finIds = ids;
+  const [adv, subs, caps, cycles, peers, consults, cohorts, updates, reopens, finals, sup, where] = await Promise.all([
     resolveAdvisors(people),
     sel('model_submissions', 'id, participant_id, submitted_at, review_owner, learning_models(key, title_ar)', ['submitted']),
     sel('capstones', 'participant_id, submitted_at', ['submitted']),
@@ -89,8 +92,11 @@ async function collect(people: any[], supervisor: boolean, expertId: string | nu
     allFor(ids, () => db.from('capstones').select('participant_id, pending_update').eq('status', 'approved').not('pending_update', 'is', null).order('participant_id')).catch(() => []),
     // طلب تعديل البطاقة المعتمدة المعلّق (طلبات إعادة الفتح، المرحلة ب). قبل الترحيل لا جدول، فلا تسقط النظرة
     allFor(ids, () => db.from('card_reopen_requests').select('participant_id, created_at').eq('status', 'pending').order('participant_id')).catch(() => []),
-    finIds.length ? allFor(finIds, () => db.from('final_evaluations').select('participant_id, submitted_at, submitted_by, adjust').eq('status', 'pending').order('participant_id')).catch(() => []) : Promise.resolve([]),
+    finIds.length ? allFor(finIds, () => db.from('final_evaluations').select(supervisor ? 'participant_id, submitted_at, submitted_by, adjust' : FINAL_GATE_COLS).eq('status', 'pending').order('participant_id'))
+      .then((r: any[]) => (supervisor || !viewer ? r : finalsAwaiting(viewer, r, (pid) => (capOnly.has(pid) ? 'deputy_approved' : 'lead')))).catch(() => []) : Promise.resolve([]),
     finIds.length ? fallbackExpert().catch(() => null) : null,
+    // جهة كل مشارك ودفعته من المصدر نفسه لصندوق الخبير (person-scope.ts)
+    personScopes(ids),
   ]);
   // من أعدّ الختامي أو عدّله لا يعتمده: مراجع أو مشرف منهم لا يُسمّى صاحبه (editedBy، كصندوق الإدارة)
   const finalHolder = (r: any) => {
@@ -112,7 +118,8 @@ async function collect(people: any[], supervisor: boolean, expertId: string | nu
   const items = capOnly.size ? items0.filter((x: any) => x.kind === 'capstone' || x.kind === 'core_update' || x.kind === 'card_reopen' || x.kind === 'final' || !capOnly.has(x.participant_id)) : items0;
   const rows = people.map((p: any) => {
     const a: any = (adv as Map<string, any>).get(p.id);
-    return { id: p.id, name: p.full_name, cohort_id: a?.cohort_id || null, org_id: p.organization_id || null, org: p.organization_name || '',
+    const at = stampScope([{ participant_id: p.id }], where)[0];
+    return { id: p.id, name: p.full_name, cohort_id: a?.cohort_id || at.cohort_id || null, cohort_name: at.cohort_name ?? null, org_id: p.organization_id || null, org_name: at.org_name ?? null, org: at.org_name || p.organization_name || '',
       judge_id: a?.expert?.id || null, judge: a?.expert ? (a.expert.via === 'fallback' ? SUPERVISOR_ROLE_AR : a.expert.full_name || '') : '',
       // تحت إشراف المشرف العام بلا مستشار: يدخل «للعلم» بعدده (countsOf)
       judge_fallback: a?.expert?.via === 'fallback' };
@@ -162,7 +169,7 @@ async function scopedItem(e: any, kind: string, id: string) {
   }
   const { supervisor, people, capOnly } = await scopeOf(e, pid);
   if (!supervisor || !people.length) throw outOfScope();
-  const { items, rows } = await collect(people, supervisor, e.id, capOnly);
+  const { items, rows } = await collect(people, supervisor, e, capOnly);
   const item = overviewItems({ items, people: rows }).find((x: any) => x.kind === kind && x.id === id);
   if (!item) throw decided();
   return item;
@@ -248,7 +255,7 @@ export async function remindReviewer(e: any, b: Body) {
   const id = String(b.expert_id || '');
   if (!isUuid(id) || id === e.id) throw new Fail(XP_SUP_AR.remindNone, 400, 'none');
   const { people, capOnly } = await scopeOf(e);
-  const { items, rows } = await collect(people, true, e.id, capOnly);
+  const { items, rows } = await collect(people, true, e, capOnly);
   // optional-exempt: بنود قرار تجاوزت مهلتها عند المراجع، لا عدّ نشاط ولا ورشة
   const late = overviewItems({ items, people: rows }).filter((x: any) => x.judge_id === id && remindable(x)).length;
   if (!late) throw new Fail(XP_SUP_AR.remindNone, 409, 'none');

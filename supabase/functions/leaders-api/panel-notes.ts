@@ -29,6 +29,13 @@ export async function panelNote(expertId: string | null | undefined, ref: string
     if (hit) {
       // الحدث نفسه مرة أخرى: لا تغيير، فلا يعود غير مقروء كل ساعة
       if (hit.title === row.title && !!hit.resolved_at === !!row.resolved_at) return false;
+      // والحدث نفسه بعنوان حمل الاسم قبل حجبه: يُصحَّح العنوان في مكانه بلا إعادته غير مقروء
+      const head = noteOf(kind, {})?.title || '';
+      if (head && x.name && String(hit.title || '').startsWith(head) && !!hit.resolved_at === !!row.resolved_at) {
+        const { error: e1 } = await db.from('participant_notifications').update({ title: row.title }).eq('id', hit.id);
+        if (e1) console.error('panel note title:', e1.message || e1);
+        return false;
+      }
       const { error: e2 } = await db.from('participant_notifications').update({ ...row, read_at: null, created_at: nowIso() }).eq('id', hit.id);
       if (e2) console.error('panel note update:', e2.message || e2);
       return !e2;
@@ -42,13 +49,4 @@ export async function panelNote(expertId: string | null | undefined, ref: string
     console.error('panel note:', (e as Error)?.message || e);
     return false;
   }
-}
-
-/** اسم المشارك للعنوان (بلا اسم إن تعذّر) */
-export async function nameOf(participantId: string | null | undefined): Promise<string> {
-  if (!participantId) return '';
-  try {
-    const { data } = await db.from('participants').select('full_name').eq('id', participantId).maybeSingle();
-    return String((data as any)?.full_name || '');
-  } catch { return ''; }
 }

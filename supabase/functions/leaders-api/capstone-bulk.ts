@@ -13,7 +13,8 @@ import { NOT_DECIDER_AR } from './labels.js';
 
 type Body = Record<string, any>;
 export type BulkActor = { kind: 'admin'; admin: Admin } | { kind: 'xp'; expert: { id: string; email: string; full_name?: string | null; status?: string | null; roles?: string[] | null } };
-type Item = { id: string; name: string | null };
+// key: مفتاح الصف المحجوب عن المحكّم، يخرج في الرد بدل معرّف المشارك
+type Item = { id: string; name: string | null; key?: string };
 type Skip = Item & { reason: string; why?: string };
 
 const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
@@ -93,6 +94,10 @@ async function eligibility(actor: BulkActor, action: string, items: Item[]) {
     // نطاق المبادرات (فرق الخبراء، المرحلة 1): مشاركوه وفريق دفعاته المفعّلة، والأدوار للمجموعة كلها بحساب مجمّع واحد.
     // من يطّلع ولا يقرّر يُستثنى بحالته not_decider، غير forbidden (خارج النطاق)
     const { myTeamParticipantIds, notDeciderAr } = await import('./advisor.ts');
+    // من يحكم على العمل لا يعرف صاحبه من هنا: ما أُرسل بمعرّف المشارك يعود بلا اسم (ولا رقمه المحايد، فلا يُطابَق به)، وما جاء من
+    // الفلتر بمفتاح صفه واسمه المحايد كما في القائمة (initiative-list.ts)
+    const { blindScope } = await import('./panel-judge.ts');
+    const { nameless } = await blindScope(actor.expert.id);
     const mine = new Set(await myTeamParticipantIds(actor.expert.id));
     const inScope = items.filter((x) => mine.has(x.id) || (skipped.push({ id: x.id, name: null, reason: 'forbidden' }), false));
     const got = await rolesOf(actor, inScope.map((x) => x.id));
@@ -100,7 +105,7 @@ async function eligibility(actor: BulkActor, action: string, items: Item[]) {
     pool = inScope.filter((x) => {
       const r = got.get(x.id)?.role ?? null;
       if (canDecide(r)) return true;
-      skipped.push({ id: x.id, name: r ? x.name : null, reason: r ? 'not_decider' : 'forbidden', ...(r ? { why: notDeciderAr(got.get(x.id)) } : {}) });
+      skipped.push({ id: x.key ?? x.id, name: r && (x.key != null || !nameless.has(x.id)) ? x.name : null, reason: r ? 'not_decider' : 'forbidden', ...(r ? { why: notDeciderAr(got.get(x.id)) } : {}) });
       return false;
     });
   }

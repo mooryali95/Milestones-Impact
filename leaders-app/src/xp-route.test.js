@@ -7,7 +7,7 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
 describe('روابط بوابة الخبير العميقة (H16/M5)', () => {
   it('/x اللوحة، و/x/p/<معرف> ملف المشارك، والمجهول يقع على اللوحة', () => {
-    expect(parseXpRoute('/x', '')).toEqual({ file: null, decide: null, card: null, read: null, col: null, q: '', needs: false, k: '', view: '', item: null });
+    expect(parseXpRoute('/x', '')).toEqual({ file: null, decide: null, card: null, read: null, col: null, q: '', needs: false, k: '', cohort: '', view: '', item: null });
     expect(parseXpRoute('/x/p/3f2a-11', '').file).toBe('3f2a-11');
     expect(parseXpRoute('/x/p/3f2a-11/', '').file).toBe('3f2a-11');
     expect(parseXpRoute('/x/zzz', '').file).toBeNull();
@@ -16,7 +16,7 @@ describe('روابط بوابة الخبير العميقة (H16/M5)', () => {
   });
   it('القراءة حسب النموذج والعمود والبحث والتصفية من العنوان، والقيم الغريبة تُهمل', () => {
     const r = parseXpRoute('/x', '?read=model&col=late&q=%D8%B3%D8%A7%D8%B1%D8%A9&needs=1&tab=messages');
-    expect(r).toEqual({ file: null, decide: null, card: null, read: 'model', col: 'late', q: 'سارة', needs: true, k: '', view: '', item: null });
+    expect(r).toEqual({ file: null, decide: null, card: null, read: 'model', col: 'late', q: 'سارة', needs: true, k: '', cohort: '', view: '', item: null });
     expect(parseXpRoute('/x', '?read=x&col=bogus&needs=yes')).toMatchObject({ read: null, col: null, needs: false });
   });
   it('/x/g/<التسليم> قرار البطاقة (2026-12-13)، ومساره من مصدر رابط البريد، والمشوّه يقع على اللوحة', () => {

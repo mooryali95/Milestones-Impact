@@ -4,6 +4,7 @@
 // الموافقة تُسجَّل في السجل التاريخي بالنسخة وبصمة النص، وتُطلب مجددًا عند كل نسخة جوهرية.
 // المقيّم المنتظر بريده عام أو من نطاق آخر أو مشاركه فردي: يؤكده المستشار أو المنسق فتُرسل دعوته، أو لا يعتمده بسبب يصل المشارك.
 import React, { useState } from 'react';
+import Scope from './Scope.jsx';
 import { useKeepFocus } from './keep-focus.js';
 import { LEGAL_PATH, POLICY_VERSION } from '../../supabase/functions/leaders-api/labels.js';
 
@@ -59,6 +60,8 @@ export function RatersAwaiting({ items, onDecide }) {
       {items.map((x) => (
         <div key={x.id} className="xpp-person">
           <div className="row between"><b>{x.participant}</b><small className="muted">{x.relation_ar}{x.phase === 'pre' ? ' · قبل البرنامج' : ''}</small></div>
+          {/* لبوابة الخبير وحدها: حقول الموضع لا تُرسل لمسؤول الجهة، فلا سطر عنده */}
+          <Scope x={x} />
           <small><span className="ltr">{x.email}</span>{x.full_name ? ` · ${x.full_name}` : ''} · {x.flags_ar.join('، ')}</small>
           {open === x.id ? (
             <div className="stack" style={{ gap: 6 }}>

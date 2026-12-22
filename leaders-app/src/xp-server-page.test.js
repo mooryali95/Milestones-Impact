@@ -86,7 +86,7 @@ describe('إجماليات الخادم و«اعرض المزيد» من الخ�
     expect(new Set(ids).size).toBe(ids.length);
   });
   it('واجهة «اعرض المزيد» تطلب صفحة الطابور من الخادم بعد المحمّل، وتغيير الترتيب يعيد الصفحة الأولى', () => {
-    expect(src).toContain("xpCall('xp.reviews', { part: 'queue', order: by, offset: replace ? 0 : queueNextOffset(d) })");
+    expect(src).toContain("xpCall('xp.reviews', { part: 'queue', order: by, offset: replace ? 0 : queueNextOffset(full) })");
     // الطابور محمّل كله: يُرتَّب محليًا ولو جاء بعد «اعرض المزيد» (إزاحته ليست صفرًا)
     expect(src).toContain('if (!serverMore) { setOrder(o); return; }');
     expect(src).toContain('if (limit + QUEUE_PAGE > rows.length && serverMore && !(await fetchQueue())) return;');

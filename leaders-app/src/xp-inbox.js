@@ -35,7 +35,8 @@ export function queueExtras(queue) {
 /** أعداد شرائح «راجع» من حمولة xp.reviews: إجماليات الخادم إن وُجدت، وإلا المحمّل */
 export function reviewKinds(d, now = Date.now()) {
   if (!d?.success) return null;
-  const finals = decisionQueue({ finals: d.team_finals || [] }, now);
+  // حساب الاختبار يُعرض بشارته ولا يُعدّ، في الختامي كغيره
+  const finals = decisionQueue({ finals: d.team_finals || [] }, now).filter((r) => !r.test);
   const tc = teamCounts(d);
   const team = tc ? tc.toDecide : (d.team_items || []).filter((c) => c.can_decide).length;
   const extra = { card_reopen: num(d.card_reopens_counted), f360: num(d.f360_counted) ?? 0 };
