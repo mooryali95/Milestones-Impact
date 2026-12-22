@@ -145,7 +145,9 @@ for (const width of [1440, 390]) {
     await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
     await page.setViewportSize({ width, height: width > 500 ? 1000 : 844 });
     await page.goto(APP + 'org');
-    await expect(page.getByRole('heading', { name: 'وزارة التجربة' })).toBeVisible();
+    await expect(page.locator('.os-org', { hasText: 'وزارة التجربة' })).toBeVisible();
+    // الخريطة الكاملة خلف «تفاصيل المراحل ومواعيدها» تحت لوحة المراحل
+    await page.getByText('تفاصيل المراحل ومواعيدها').click();
     const jm = page.locator('.jm');
     const node = (t) => jm.locator('.jm-stage').filter({ has: page.locator('.jm-title', { hasText: new RegExp(`^${t}$`) }) });
     await expect(node('التوجيه على رأس العمل').locator('.jm-lane')).toHaveText('تسير مع «التدريب»');

@@ -310,7 +310,7 @@ export async function coordSend(c: any, b: Record<string, any>) {
 
 // coord.remind-stuck: منسق الجهة يذكّر متعثري دفعات جهته وحدها باختيار الدفعة والسبب (تصور لوحة الإدارة 2026-12-14، القرار 3).
 // الخادم يحصر الدفعات والمشاركين في جهته (stuckTargets)، وبإيقاف الإدارة وحد الجهة اليومي القائمين
-export async function coordRemindStuck(c: any, b: Record<string, any>) {
+export async function coordRemindStuck(c: any, b: Record<string, any>, only: string | null = null) {
   const perms = coordPermissions(c.permissions, c.template);
   if (!perms.list) throw new Fail('التذكير لمن يرى قائمة المشاركين', 403, 'forbidden');
   const { data: org } = await db.from('organizations').select(ORG_COLS_NO_LOGO).eq('id', c.organization_id).maybeSingle();
@@ -319,10 +319,20 @@ export async function coordRemindStuck(c: any, b: Record<string, any>) {
   const left = await coordLeft(org.id);
   if (!left) throw new Fail(`بلغت جهتك حد التذكير اليومي (${COORD_NUDGE_DAILY})، ويتجدد بعد 24 ساعة`, 429, 'rate');
   const { stuckTargets } = await import('./scorecard.ts');
-  const ids = await stuckTargets(b, c);
+  const all = await stuckTargets(b, c);
+  const ids = only ? all.filter((id: string) => id === only) : all;
+  if (only && !ids.length) throw new Fail('لا خطوة عليه يُذكَّر بها الآن', 409, 'not_stuck');
   if (!ids.length) return { success: true, sent: 0, skipped: {}, matched: 0, left };
   const r = await sendAll(coordSender(c, org), ids, left);
   return { success: true, matched: ids.length, ...r, left: Math.max(0, left - r.sent) };
+}
+
+/** coord.remind-one: تذكير متوقف واحد من قائمة الجهة نفسها، بصلاحيتها وإيقافها وحدها اليومي. إجراء مستقل لا معامل في
+ *  remind-stuck، فلا يقرؤه خادم أقدم تذكيرًا للجهة كلها */
+export function coordRemindOne(c: any, b: Record<string, any>) {
+  const id = String(b.participant_id || '');
+  if (!isUuid(id)) throw new Fail('معرّف المشارك غير صالح');
+  return coordRemindStuck(c, {}, id);
 }
 
 // ── تقرير فاعلية التذكير (P5): للإدارة، من السجل الواحد وحال كل مشارك الآن (effectReport في nudge.js) ──

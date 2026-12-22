@@ -127,6 +127,6 @@ describe('الربط بلوحة الجهة', () => {
     const o = read('leaders-app/src/screens/OrgPortal.jsx');
     // ولجهة بأكثر من دفعة حالية خريطة كل دفعة (تصور المرحلة 4، م5)
     expect(o).toContain('return map ? <JourneyMap map={map} /> : null;');
-    expect(o).toMatch(/\{!mapFor\(d, scope\?\.id \|\| null\) && <section[^>]*><h2 className="op-h">مراحل الرحلة<\/h2>/);
+    expect(o).toMatch(/\{!mapFor\(d, cohort\) && <section[^>]*><h2 className="op-h">مراحل الرحلة<\/h2>/);
   });
 });

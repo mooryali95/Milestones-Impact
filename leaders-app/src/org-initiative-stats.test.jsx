@@ -22,7 +22,9 @@ describe('إحصائيات المبادرات للجهة', () => {
     expect(box.querySelector('h2').textContent).toBe('إحصائيات المبادرات');
     expect(box.querySelector('[data-stage=card]').textContent).toContain('البطاقة 4 (مسودة 1 · بانتظار الاعتماد 2 · معتمدة 1)');
     expect(box.querySelector('[data-stage=approved]').textContent).toContain('معتمدة 3');
-    expect(box.querySelector('[data-testid=org-stats-complete]').textContent).toBe('1مكتملة بكل بنودها');
+    expect(box.querySelector('[data-testid=org-stats-complete]').textContent).toBe('مكتملة بكل بنودها 1');
+    // المرحلة الخالية تُقرأ ولا تُرسم: عددها في data-n وتخفيها الأنماط
+    expect(box.querySelector('[data-stage=submitted]').dataset.n).toBe('0');
     // دون الحد: النطاقات والمتوسط مكتومان معًا في الخادم، وسطر يقول ذلك
     expect(box.querySelector('[data-testid=org-stats-suppressed]').textContent).toContain('تُعرض النطاقات والمتوسط من 5 مشاركين فأكثر');
     expect(box.textContent).not.toContain('أقل من 50');

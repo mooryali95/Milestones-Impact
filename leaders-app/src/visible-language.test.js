@@ -64,7 +64,6 @@ describe('المرحلة 3: لا نص إنجليزي ظاهر', () => {
 
   it('أسماء الأطر الثلاثة بالإنجليزية معلّمة بـ lang="en" حتى يقرّ المالك أسماءها العربية (ق5)', () => {
     const org = SOURCES['./screens/OrgPortal.jsx'];
-    expect(org).toMatch(/<b lang="en">\{en\}<\/b>/);
     expect(org).toMatch(/<b lang="en">\{DIMS\.find/);
     expect(org).toMatch(/<th key=\{k\} scope="col" lang="en">\{en\}<\/th>/);
   });

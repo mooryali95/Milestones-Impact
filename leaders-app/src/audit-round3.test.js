@@ -22,7 +22,7 @@ describe('لوحة الجهة', () => {
     expect(stageOf({ stage: 'التدريب', status: 'enrolled' })).toBe('التدريب');
     expect(stageOf({ stage: null, status: 'withdrawn' })).toBe(PARTICIPANT_STATUS.withdrawn);
     const o = read('leaders-app/src/screens/OrgPortal.jsx');
-    expect(o).toContain('<td data-label="المرحلة"><span className="chip">{stageOf(p)}</span>');
+    expect(o).toContain('<td data-label="المرحلة" data-k="stage"><StageMarks p={p} order={order} bad={stuck.has(p.id)} /><span className="chip">{stageOf(p)}</span>');
     // وملف Excel من التنزيل الموحد: مرحلته من stageNow نفسها في الخادم (participants-export.ts)
     expect(read('supabase/functions/leaders-api/participants-export.ts')).toContain('stageNow');
     expect(o).not.toContain('p.stage ||');
@@ -42,9 +42,14 @@ describe('لوحة الجهة', () => {
     const o = read('leaders-app/src/screens/OrgPortal.jsx');
     expect(o).toContain("countAr(org.seats, 'مقعد واحد', 'مقعدين', 'مقاعد', 'مقعدًا')");
     expect(o).not.toContain('أجروا القياس المبدئي');
-    // الجداول الأربعة (ومنها مجاميع تقييم 360) لكل منها عنوان لقارئ الشاشة
-    expect(o.match(/<caption className="sr-only">/g)).toHaveLength(4);
-    expect(o).not.toMatch(/<th>/);
+    // لكل جدول في صفحة الجهة عنوان لقارئ الشاشة، ولكل رأس نطاقه (نتائج الدفعات ولوحة المراحل في ملفيهما)
+    for (const f of ['OrgPortal', 'OrgBoard', 'CoordCohorts']) {
+      const x = read(`leaders-app/src/screens/${f}.jsx`);
+      const tables = x.match(/<table[\s>]/g) || [];
+      expect(tables.length, f).toBeGreaterThan(0);
+      expect((x.match(/<caption/g) || []).length, f).toBe(tables.length);
+      expect(x, f).not.toMatch(/<th>/);
+    }
     expect(o).toContain('<label className="op-search"><span className="small">ابحث</span>');
   });
   it('8.4 لوحتا الجهة والخبير: الشعار إلى رئيسيتهما، ولا «الرئيسية» إلى دخول المشارك لمن فتحها مباشرة', () => {

@@ -125,7 +125,7 @@ async function coord(page, { nudges = true, stuck = null, after = null } = {}) {
 test('المنسق: «ذكّرهم» في قائمة من توقف يؤكد بعدد بلا نص، ثم يرسل باسم الجهة', async ({ page }) => {
   const calls = await coord(page);
   const box = page.getByTestId('org-stuck');
-  await box.getByRole('button', { name: 'ذكّرهم' }).click();
+  await box.getByTestId('cc-remind').click();
   await expect(box.getByTestId('cc-confirm')).toContainText('يُذكَّر حتى مشارك واحد من مشاركي جهتك');
   await expect(box.getByTestId('cc-confirm')).not.toContainText('خالد');
   await expect(box).not.toContainText('خطوتك التالية');

@@ -1,5 +1,6 @@
 // منطق لوحة المنسق بلا واجهة، ليُختبر وحده
 import { stageOf } from '../../supabase/functions/leaders-api/participant-stage.js';
+import { inProgram } from '../../supabase/functions/leaders-api/logic.js';
 
 // من سجّل ولم يكمل القياس، ومن توقف: مصدر واحد مع الخادم (coord-groups.js) لعدّ «يحتاج تدخلك» ولمرشّح القائمة
 // ولمن يذكّرهم المنسق (nudges.ts)
@@ -26,6 +27,12 @@ export function filterRows(rows, { q = '', stage = '', track = '' }, now = Date.
   return rows.filter((p) => byStage(p) && (!track || p.track === track)
     && (!s || `${p.full_name} ${p.job_title || ''} ${p.track_title || ''}`.toLowerCase().includes(s)));
 }
+
+/** حال المشارك في قائمة الجهة: متوقف (من قائمة التعثر نفسها)، أو أنهى، أو يتقدم. والخارج من البرنامج بلا حال
+ * @param {any} p @param {Map<string, any>} stuck @returns {'stuck'|'done'|'moving'|''} */
+export const stateOf = (p, stuck) => (stuck.has(p.id) ? 'stuck' : p.status === 'completed' ? 'done' : inProgram(p.status) ? 'moving' : '');
+/** قائمة التعثر بمعرّف المشارك @param {any} sc @returns {Map<string, any>} */
+export const stuckById = (sc) => new Map((sc?.success && sc.stuck ? sc.stuck : []).map((s) => [s.participant_id, s]));
 
 export function sortRows(rows, key) {
   const by = {
