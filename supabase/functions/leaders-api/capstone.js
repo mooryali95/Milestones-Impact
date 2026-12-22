@@ -19,6 +19,9 @@ import { isRequiredChapter } from './chapter-state.js';
 import { docOrder } from './doc-order.js';
 import { CHECK_CHAPTERS } from './stuck.js';
 import { APPEAL_DAYS_DEFAULT, DOC_THRESHOLD_DEFAULT, minLevelOf, RESUBMIT_DAYS_DEFAULT } from './pass.js';
+import { workingDaysSince } from './working-days.js';
+
+export { workingDaysSince };
 
 export const CHARTER_KEY = 'initiative-charter';
 export const SCOPE_TITLES = { project: 'مشروع', program: 'برنامج', portfolio: 'محفظة' };
@@ -1230,16 +1233,6 @@ export function closingLock(/** @type {string} */ modelKey, /** @type {string | 
 // ── البطاقة المنتظرة عند المستشار: مسلّمة منذ أكثر من يومي عمل بلا قرار (وعد المراجعة المعلن APPROVAL_SLA_AR)، سطر في
 // ملخص الإدارة وعدد في لوحتها، ومنه إجراء الفريق «اعتمد نيابةً أو أعد الإسناد». أيام العمل الأحد إلى الخميس ──
 export const STALE_CARD_WORKING_DAYS = 2;
-const WEEKEND = new Set([5, 6]);
-/** أيام العمل الكاملة المنقضية من لحظة إلى أخرى (بتوقيت الرياض)، بلا الجمعة والسبت @param {string | number} from @param {number} [now] */
-export function workingDaysSince(from, now = Date.now()) {
-  const t0 = typeof from === 'number' ? from : Date.parse(String(from || ''));
-  if (!Number.isFinite(t0) || now <= t0) return 0;
-  const KSA = 3 * 36e5, day = (t) => Math.floor((t + KSA) / 864e5);
-  let n = 0;
-  for (let d = day(t0) + 1; d <= day(now); d++) if (!WEEKEND.has((d + 4) % 7)) n++;
-  return n;
-}
 /** إجراء الفريق «اعتمد نيابةً أو أعد الإسناد» متاح؟ البطاقة نفسها تنتظر أكثر من يومي عمل (الحد نفسه في staleCards)
  * @param {{ status?: string, submitted_at?: string | null, learning_models?: { key?: string } | null }} sub @param {number} [now] */
 export const cardTeamActionOpen = (sub, now = Date.now()) => staleCards([sub], now) === 1;

@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // لا يخزّن شيئًا ولا يكرر قاعدة. كل حكم من مصدره الواحد:
 //   جاهزية الجهة ← orgReadinessOf (org-readiness.js، رأس ملف الجهة وشارة الصحة نفسيهما)
+//   العقد القريب من نهايته ← contractEnding (org-sponsor.js، بطاقة الجهة ورسالة المالك نفساهما)
 //   اكتمال المقاعد ← seatsFull (org-readiness.js، بند «العقد والمقاعد» نفسه)
 //   جاهزية الدفعة ← cohortReadiness (cohort-readiness.js، ملف الدفعة وجدول الدفعات نفسيهما)
 //   الدفعة بصيغة الكتاب لا تلزمها جلسات ← usesHandbook (cohort-setup.js)، والجلسة بلا دفعة تعمّ الدفعات (sessionsFor)
@@ -14,7 +15,8 @@ import { cohortKind, cohortReadiness, hubSummary } from './cohort-readiness.js';
 import { SESSION_WINDOW_MS, undatedFor, usesHandbook, workshopOf } from './cohort-setup.js';
 import { isRunning } from './cohort-running.js';
 import { lateAlertText } from './cohort-changes.js';
-import { countAr } from './labels.js';
+import { countAr, ORG_SEATS_AR } from './labels.js';
+import { contractEnding, localDay } from './org-sponsor.js';
 
 // نافذة «جلسة قادمة» للدفعة الجارية: نافذة الجلسات نفسها في cohort-setup.js (SESSION_WINDOW_MS، أربعة عشر يومًا)
 const DAY = 864e5;
@@ -30,6 +32,7 @@ export const SOURCE_AR = {
 // ما يقوم عليه كل نوع تنبيه: تعذّر أحدها لا يُقال معه «لا تنبيه» عن هذا النوع
 export const ALERT_KINDS = {
   seats_full: { label: 'المقاعد ممتلئة', needs: ['orgs'] },
+  contract_ending: { label: 'عقد يقترب من نهايته', needs: ['orgs'] },
   cohort_no_session: { label: 'دفعة جارية بلا جلسة قريبة', needs: ['programs', 'sessions', 'members'] },
   // تصور تطبيق القادة، النظرة العامة البند 7: جلسات «يُحدد لاحقًا» في دفعة جارية (undatedFor، جزء من بند «الجلسات» في جاهزيتها)
   cohort_undated: { label: 'جلسات بلا موعد في دفعة جارية', needs: ['programs', 'sessions'] },
@@ -92,6 +95,11 @@ export function deskOf(src = {}) {
       if (full) {
         alerts.push({ kind: 'seats_full', severity: 'bad', id: `seats:${o.id}`, target: { tab: 'orgs', id: o.id },
           text: `مقاعد «${o.name}» ممتلئة (${used} من ${o.seats}): التسجيلات التالية تنتظر قرار الرعاية` });
+      }
+      const end = contractEnding(o, localDay(new Date(now)));
+      if (end) {
+        alerts.push({ kind: 'contract_ending', severity: end.stage <= 7 ? 'bad' : 'warn', id: `contract:${o.id}`, target: { tab: 'orgs', id: o.id },
+          text: `جهة «${o.name}»: ${ORG_SEATS_AR.ending(end.left)}` });
       }
       const r = orgReadinessOf(o, isoDay(now));
       // بند «العقد والمقاعد» الناقص بامتلاء المقاعد وحده قاله تنبيه المقاعد، فلا يُكرر للجهة نفسها سطرًا ثانيًا
