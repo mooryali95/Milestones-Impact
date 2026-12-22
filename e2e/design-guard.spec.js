@@ -17,13 +17,11 @@ const show = (page, body) => page.setContent(`<!doctype html><html dir="rtl"><me
 for (const [name, body, fault] of CASES) {
   test(`يلتقط: ${name}`, async ({ page }) => {
     await show(page, body);
-    const found = await page.evaluate(designFaults, ALLOW);
-    expect(found).toHaveLength(1);
-    expect(found[0]).toMatch(fault);
+    await expect.poll(() => page.evaluate(designFaults, ALLOW)).toEqual([expect.stringMatching(fault)]);
   });
 }
 
 test('شاشة سليمة بفعل بارز واحد وصفوف متكررة تمر', async ({ page }) => {
   await show(page, `<h1>عنوان</h1><button style="${gold}">اعتمد</button><ul><li><button style="${gold}">افتح</button></li><li><button style="${gold}">افتح</button></li></ul>`);
-  expect(await page.evaluate(designFaults, ALLOW)).toEqual([]);
+  await expect.poll(() => page.evaluate(designFaults, ALLOW)).toEqual([]);
 });
