@@ -9,7 +9,8 @@ import { XP_VIEW_AR as T } from '../../../supabase/functions/leaders-api/labels.
 const TESTID = { '': 'xs-tab-mine', people: 'xs-tab-people', sessions: 'xs-tab-sessions', supervision: 'xs-tab-sup' };
 
 /** @param {{ view: string, label: string, onGo: (view: string) => void, testId?: string,
- *   tabs: { view: string, href: string, label: string, testId?: string, extra?: any }[] }} p extra: ما يلي الاسم (عدد أو نقطة) */
+ *   tabs: { view: string, href: string, label: string, testId?: string, extra?: any, icon?: any, brief?: string }[] }} p
+ *  extra: ما يلي الاسم (عدد أو نقطة). brief: اسم قصير يحل محل الاسم على الهاتف وحده بالأنماط، والمقروء هو الكامل */
 export function ViewTabs({ view, label, tabs, onGo, testId = 'xs-tabs' }) {
   const go = (v) => (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
@@ -20,7 +21,7 @@ export function ViewTabs({ view, label, tabs, onGo, testId = 'xs-tabs' }) {
     <nav className="xs-tabs" aria-label={label} data-testid={testId}>
       {tabs.map((t) => (
         <a key={t.view || 'first'} href={t.href} className={t.view === view ? 'on' : ''} aria-current={t.view === view ? 'page' : undefined} onClick={go(t.view)} data-testid={t.testId}>
-          {t.label}{t.extra}
+          {t.icon}{t.brief ? <><span className="xs-full">{t.label}</span><span className="xs-short" aria-hidden="true">{t.brief}</span></> : t.label}{t.extra}
         </a>
       ))}
     </nav>

@@ -19,25 +19,22 @@ const Delta = ({ x }) => (!x ? <span className="muted">{SCORECARD_AR.unmeasured}
   : x.min ? <span className="muted">{T.suppressed(x.min)}</span>
     : <><bdi dir="ltr">{x.delta > 0 ? '+' : ''}{x.delta}</bdi> {T.pointUnit(x.delta)} <small className="muted">{T.measured(x.n)}</small></>);
 
-function CohortCard({ r, stuck, onStuck }) {
-  const cells = [
-    ['stage', r.stage_ar || '·'],
-    ['completion', r.completion ? <bdi dir="ltr">{fmtPct(r.completion.pct)}</bdi> : <span className="muted">{SCORECARD_AR.noSnap}</span>],
-    ...(r.initiatives ? [['initiatives', T.initiatives(r.initiatives.submitted, r.initiatives.approved)]] : []),
-    ['impact', <Delta x={r.impact} />],
-    ['rater', <Delta x={r.rater} />],
-    ['attendance', r.attendance ? <bdi dir="ltr">{fmtPct(r.attendance.pct)}</bdi> : <span className="muted">{SCORECARD_AR.none}</span>],
-  ];
+const HEAD = ['stage', 'completion', 'initiatives', 'impact', 'rater', 'attendance'];
+function CohortRow({ r, cols, stuck, onStuck }) {
+  const cells = {
+    stage: r.stage_ar || '·',
+    completion: r.completion ? <bdi dir="ltr">{fmtPct(r.completion.pct)}</bdi> : <span className="muted">{SCORECARD_AR.noSnap}</span>,
+    initiatives: r.initiatives ? T.initiatives(r.initiatives.submitted, r.initiatives.approved) : '·',
+    impact: <Delta x={r.impact} />,
+    rater: <Delta x={r.rater} />,
+    attendance: r.attendance ? <bdi dir="ltr">{fmtPct(r.attendance.pct)}</bdi> : <span className="muted">{SCORECARD_AR.none}</span>,
+  };
   return (
-    <li className="cc-card" data-cohort={r.cohort_id} data-testid="cc-cohort">
-      <div className="row between"><span><b>{r.name}</b> <small className="muted">{T.members(r.members)}</small></span>
-        {stuck ? <button type="button" className="btn ghost sm" onClick={() => onStuck(r.cohort_id)}>{T.stuck} <span className="chip warn" data-testid="cc-stuck-n"><bdi>{stuck}</bdi></span></button>
-          : <small className="muted">{T.stuck} <bdi data-testid="cc-stuck-n">0</bdi></small>}
-      </div>
-      <dl className="cc-cells">{cells.map(([k, v]) => (
-        <div key={k} data-k={k}><dt>{C[k]}</dt><dd>{v}</dd></div>
-      ))}</dl>
-    </li>
+    <tr data-cohort={r.cohort_id} data-testid="cc-cohort">
+      <th scope="row"><b>{r.name}</b><small className="muted">{T.members(r.members)}</small></th>
+      {cols.map((k) => <td key={k} data-k={k} data-label={C[k]}><span>{cells[k]}</span></td>)}
+      <td data-label={T.stuck}>{stuck ? <button type="button" className="link cc-to" aria-label={`${T.stuck} ${stuck}`} onClick={() => onStuck(r.cohort_id)}><bdi className="op-bad" data-testid="cc-stuck-n">{stuck}</bdi></button> : <bdi data-testid="cc-stuck-n">0</bdi>}</td>
+    </tr>
   );
 }
 
@@ -63,9 +60,9 @@ function Remind({ cohort, reason, count, scope, remind, empty, onDone }) {
     <div className="cc-remind">
       {status}
       {!open ? (
-        <button type="button" className="btn sm" disabled={!count} aria-describedby="cc-remind-hint" ref={done ? undefined : box} onClick={() => { keep(); setDone(null); setOpen(true); }} data-testid="cc-remind">{T.remind}</button>
+        <button type="button" className="btn sm" disabled={!count} aria-describedby="cc-remind-hint" ref={done ? undefined : box} onClick={() => { keep(); setDone(null); setOpen(true); }} data-testid="cc-remind">{T.remind(Math.min(count, remind.left))}</button>
       ) : (
-        <div className="op-nudge" role="group" aria-label={T.remind} data-testid="cc-confirm" ref={box} tabIndex={-1}>
+        <div className="op-nudge" role="group" aria-label={T.remind(0)} data-testid="cc-confirm" ref={box} tabIndex={-1}>
           <p className="small">{T.confirm(Math.min(count, remind.left), scope)}</p>
           <p className="small muted">{T.left(remind.left)}</p>
           <div className="row">
@@ -79,6 +76,26 @@ function Remind({ cohort, reason, count, scope, remind, empty, onDone }) {
   );
 }
 
+/** تذكير متوقف واحد: من عليه الخطوة وحده، بالمحرك نفسه وحد الجهة اليومي (coord.remind-one). خطوتان، فالبريد لا يُسترد.
+ *  ومن خطوته على الإدارة أو الخبير يُقال عند من هي */
+export function RemindOne({ s, name, remind, onDone }) {
+  const [step, setStep] = useState('');
+  const [msg, setMsg] = useState('');
+  const [box, keep] = useKeepFocus([step, msg]);
+  const owner = ownerOf(s.reason);
+  if (owner !== 'participant') return <span className="cc-own small muted">{V.waitsOn[owner]}</span>;
+  if (msg) return <span className="cc-own small" role="status" ref={box} tabIndex={-1} data-testid="cc-one-done">{msg}</span>;
+  if (!s.remindable || !remind?.enabled || !remind.left) return null;
+  const send = async () => {
+    keep(); setStep('busy');
+    const r = await coordCall('coord.remind-one', { participant_id: s.participant_id });
+    setStep(''); setMsg(!r?.success ? r?.message || T.failed : r.sent ? V.one.done : V.one.skipped);
+    if (r?.success && r.sent) onDone?.();
+  };
+  return step ? <button type="button" className="cc-one is-sure" ref={box} disabled={step === 'busy'} onClick={send} onBlur={() => setStep((x) => (x === 'busy' ? x : ''))} aria-label={V.one.sureAria(name)} data-testid="cc-one-send">{step === 'busy' ? V.one.busy : V.one.sure}</button>
+    : <button type="button" className="cc-one" onClick={() => { keep(); setStep('sure'); }} aria-label={V.one.aria(name)} data-testid="cc-one">{V.one.ask}</button>;
+}
+
 const Failed = ({ title, sc, onRetry }) => (
   <section className="card cc"><h2 className="op-h">{title}</h2><p className="alert err small" role="alert">{sc.message || T.failed}</p><button type="button" className="btn ghost sm" onClick={onRetry}>{T.retry}</button></section>
 );
@@ -90,12 +107,16 @@ export default function CohortResults({ sc, cohort = null, onStuck, onRetry }) {
   if (!sc) return <Loading title={T.title} />;
   if (!sc.success) return <Failed title={T.title} sc={sc} onRetry={onRetry} />;
   const rows = (sc.cohorts || []).filter((r) => !cohort || r.cohort_id === cohort);
+  // مفتاح الرؤية يحجب المبادرات عن الجهة، فلا عمود لها
+  const cols = HEAD.filter((k) => k !== 'initiatives' || rows.some((r) => r.initiatives));
   return (
     <section className="card cc" aria-labelledby="cc-h" data-testid="coord-cohorts">
       <h2 id="cc-h" className="op-h" tabIndex={-1}>{T.title}</h2>
       {!rows.length ? <p className="small muted" data-testid="cc-empty">{T.empty}</p> : <>
         <p className="small muted">{T.hint}</p>
-        <ul className="cc-list" aria-label={SCORECARD_AR.aria}>{rows.map((r) => <CohortCard key={r.cohort_id} r={r} stuck={stuckTotal(sc, { cohort: r.cohort_id })} onStuck={onStuck} />)}</ul>
+        <table className="cc-t"><caption className="sr-only">{SCORECARD_AR.aria}</caption>
+          <thead><tr><th scope="col">{V.imp.cohort}</th>{cols.map((k) => <th key={k} scope="col">{C[k]}</th>)}<th scope="col">{T.stuck}</th></tr></thead>
+          <tbody>{rows.map((r) => <CohortRow key={r.cohort_id} r={r} cols={cols} stuck={stuckTotal(sc, { cohort: r.cohort_id })} onStuck={onStuck} />)}</tbody></table>
         <details className="cc-defs" data-testid="cc-defs"><summary className="small">{T.defsTitle}</summary>
           <dl className="small">{['stage', 'completion', 'initiatives', 'impact', 'rater', 'attendance'].map((k) => <div key={k}><dt>{C[k]}</dt><dd>{SCORECARD_AR.defs[k]}</dd></div>)}
             <div><dt>{T.stuck}</dt><dd>{T.stuckDef}</dd></div></dl>
@@ -105,7 +126,7 @@ export default function CohortResults({ sc, cohort = null, onStuck, onRetry }) {
   );
 }
 
-function StuckGroup({ owner, rows, total, showCohort, onPerson }) {
+function StuckGroup({ owner, rows, total, showCohort, onPerson, remind, onReminded }) {
   const [all, setAll] = useState(false);
   const shown = all ? rows : rows.slice(0, SHOWN);
   return (
@@ -115,8 +136,9 @@ function StuckGroup({ owner, rows, total, showCohort, onPerson }) {
         <li key={s.participant_id} data-reason={s.reason} data-testid="cc-stuck-row">
           <div className="cc-who">{onPerson ? <button type="button" className="link op-person" data-person={s.participant_id} onClick={() => onPerson(s.participant_id)}><b>{s.name || '·'}</b></button> : <b>{s.name || '·'}</b>}
             {showCohort && s.cohort && <small className="muted">{s.cohort}</small>}</div>
-          <div className="cc-why"><span>{ORG_STUCK_REASON_AR[s.reason]}{V.since(s.days) && <small className="muted"> {V.since(s.days)}</small>}</span>
-            <small className="muted">{V.next}: {ORG_STUCK_NEXT_AR[s.reason]}</small></div>
+          <div className="cc-why"><span>{ORG_STUCK_REASON_AR[s.reason]}{V.since(s.days) && <small className="op-bad"> {V.since(s.days)}</small>}</span>
+            <small className="muted cc-next">{V.next}: {ORG_STUCK_NEXT_AR[s.reason]}</small></div>
+          <RemindOne s={s} name={s.name || ''} remind={remind} onDone={onReminded} />
         </li>
       ))}</ul>
       {!all && rows.length > SHOWN && <button type="button" className="btn ghost sm" onClick={() => setAll(true)} data-testid="cc-more">{V.more(rows.length - SHOWN)}</button>}
@@ -145,15 +167,15 @@ export function OrgStuck({ sc, cohort = null, cohortName = '', showCohort = fals
     <section className="card cc" aria-labelledby="op-stuck-h" data-testid="org-stuck">
       <h2 id="op-stuck-h" className="op-h" tabIndex={-1}>{V.stuckTitle} {total > 0 && <span className="chip warn" data-testid="cc-stuck-total"><bdi>{total}</bdi></span>}</h2>
       {!total ? <p className="small muted" data-testid="cc-none">{V.noneStuck}</p> : <>
-        <p className="small muted">{V.stuckHint}</p>
+        <p className="small muted cc-hint">{V.stuckHint}</p>
         <div className="cc-bar">
-          {reasons.length > 1 && <label className="small">{V.reason} <select className="input" value={at} onChange={(e) => setReason(e.target.value)} data-testid="cc-reason-pick">
+          {reasons.length > 1 && <label className="small"><span className="sr-only">{V.reason}</span> <select className="input" value={at} onChange={(e) => setReason(e.target.value)} data-testid="cc-reason-pick">
             <option value="">{STUCK_AR.allStages} ({total})</option>{reasons.map((k) => <option key={k} value={k}>{ORG_STUCK_REASON_AR[k]} ({count(k)})</option>)}</select></label>}
         </div>
       </>}
+      {total > 0 && groups.map((g) => <StuckGroup key={`${g.owner}|${at}|${cohort || ''}`} {...g} showCohort={showCohort && !cohort} onPerson={onPerson} remind={sc.remind} onReminded={onReminded} />)}
       {/* المفتاح ما اختاره المستخدم لا السبب بعد التحديث، فلا تضيع النتيجة إن خلا السبب المختار */}
       <Remind key={`${cohort || ''}|${reason}`} cohort={cohort} reason={at} count={remindable} scope={scope} remind={sc.remind} empty={!total} onDone={onReminded} />
-      {total > 0 && groups.map((g) => <StuckGroup key={`${g.owner}|${at}|${cohort || ''}`} {...g} showCohort={showCohort && !cohort} onPerson={onPerson} />)}
     </section>
   );
 }

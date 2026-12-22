@@ -232,6 +232,8 @@ const RETURN_NEEDS_NOTE_AR = 'اكتب ملاحظة تشرح المطلوب تع
 const canRetry = transientFail;
 // النتيجة التي حلّت محل زرها تأخذ التركيز حين تظهر، إن كان قد سقط
 const focusOnce = (el) => { restoreFocus(el); };
+// خطأ يظهر تحت أزراره عند أسفل الشاشة أو خلف شريط الهاتف: يُجلب إلى وسطها مرة عند ظهوره، والظاهر لا يتحرك
+const revealOnce = (el) => { const r = el?.getBoundingClientRect(); if (r && (r.top < 80 || r.bottom > window.innerHeight - 80)) el.scrollIntoView?.({ block: 'center' }); };
 function RetryLine({ res, onRetry }) {
   const [busy, setBusy] = useState(false);
   const again = async () => { setBusy(true); try { await onRetry(); } finally { setBusy(false); } };
@@ -1957,7 +1959,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
             <div className="row">{[true, false].map((yes) => (
               <button key={String(yes)} type="button" className={yes ? 'btn sm' : 'btn ghost sm'} disabled={!!offerAct.busy} onClick={() => respond(x, yes)}>{offerAct.busy && offerAct.id === x.id && offerAct.accept === yes ? XP_OFFER_AR.busy : yes ? XP_OFFER_AR.accept : XP_OFFER_AR.decline}</button>
             ))}</div>
-            {offerAct.err && offerAct.id === x.id && <p className="alert err small" role="alert" data-testid="xp-offer-error">{offerAct.err}</p>}
+            {offerAct.err && offerAct.id === x.id && <p className="alert err small" role="alert" data-testid="xp-offer-error" ref={revealOnce}>{offerAct.err}</p>}
           </div>))}
     </section>
   );

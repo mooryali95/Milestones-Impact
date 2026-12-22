@@ -20,7 +20,7 @@ async function open(page, url = '/org', o = {}) {
       'coord.cohort-export': { success: true, counts: { approved: b.cohort_id ? 1 : 2, preview: 1, skipped: 0 }, skipped: [] },
       'coord.participants-export': b.preview ? { success: true, preview: true, count: b.cohort_id === 'c1' ? 8 : ps.length, over: false, limit: 400 } : { success: true, groups: ['identity', 'status'], withheld: [], columns: XCOLS,
         rows: exportRows({ people: ps.filter((p) => !b.cohort_id || p.cohort_id === b.cohort_id), journeys: Object.fromEntries(ps.map((p) => [p.id, { stage: p.stage, progress: p.progress }])) }, XCOLS, {}) },
-      'coord.participant': { success: true, participant: { id: b.participant_id, full_name: 'سارة العتيبي', progress: 0, stage: null, status: 'registered', stages: [], milestones: null } },
+      'coord.participant': { success: true, participant: { id: b.participant_id, full_name: ps.find((p) => p.id === b.participant_id)?.full_name, progress: 45, stage: 'التعلم والتطبيق', status: 'enrolled', milestones: { total: 9, done: 4, late: 0 }, stages: [['a', 'القياس المبدئي', 'done', 2], ['b', 'التعلم والتطبيق', 'active', 1], ['c', 'مبادرة التخرج', 'locked', 0]].map(([key, title, status, done]) => ({ key, title, status, total: 2, done, items: [{ title: 'المتطلب الأول', required: true, status: done ? 'done' : 'pending' }, { title: 'المتطلب الثاني', required: true, status: done > 1 ? 'done' : 'pending' }] })) } },
       'coord.mail-prefs': { success: true, prefs: [], muted: [] },
     }[b.action];
     return route.fulfill({ json: r || { success: true } });
@@ -31,18 +31,23 @@ async function open(page, url = '/org', o = {}) {
 }
 const actions = (calls) => calls.map((c) => c.action).filter((a) => a?.startsWith('coord.'));
 const h1 = (page) => page.locator('#op-view-h');
+const pickCohort = (page, id) => page.locator(`[data-testid="org-cohort"] [data-cohort="${id}"]`).click();
 const tab = (page, v) => page.getByTestId(`org-tab-${v || 'today'}`);
 
 test('الفتح طلب واحد، وكل عرض يطلب بياناته وحدها', async ({ page }) => {
   const { calls } = await open(page);
   await expect(page.getByTestId('org-kpis')).toBeVisible();
-  await expect(page.getByTestId('org-kpis').locator('li')).toHaveCount(3);
+  await expect(page.getByTestId('org-kpis').locator('li')).toHaveCount(4);
   await page.waitForTimeout(500);
   expect(actions(calls)).toEqual(['coord.me']);
   await tab(page, 'people').click(); await expect(h1(page)).toHaveText('المشاركون');
   await tab(page, 'impact').click(); await expect(page.getByTestId('coord-cohorts')).toBeVisible();
   expect(actions(calls)).toEqual(['coord.me']);
+  // العدّ يُطلب مع فتح لوحة «كل الوثائق» وحدها
   await tab(page, 'initiatives').click();
+  await expect(page.locator('.op-inits')).toBeVisible();
+  expect(actions(calls)).toEqual(['coord.me']);
+  await page.getByTestId('org-docs').click();
   await expect(page.getByTestId('org-export-count')).toBeVisible();
   expect(actions(calls)).toEqual(['coord.me', 'coord.cohort-export']);
   expect(calls.at(-1)).toMatchObject({ count_only: true, scope: 'organization' });
@@ -51,7 +56,7 @@ test('الفتح طلب واحد، وكل عرض يطلب بياناته وحد�
 test('العنوان والتحديث والرجوع: العرض والدفعة والتصفية وموضع التمرير', async ({ page }) => {
   await open(page);
   await expect(page.getByTestId('org-kpis')).toBeVisible();
-  await page.getByTestId('org-cohort').selectOption('c1');
+  await pickCohort(page, 'c1');
   await expect(page).toHaveURL(/\/org\?cohort=c1$/);
   await page.evaluate(() => window.scrollTo(0, 300));
   await tab(page, 'people').click();
@@ -62,7 +67,7 @@ test('العنوان والتحديث والرجوع: العرض والدفعة 
   await expect(page.locator('.op-people tbody tr')).toHaveCount(1);
   await page.reload();
   await expect(page.locator('.op-people tbody tr')).toHaveCount(1);
-  await expect(page.getByTestId('org-cohort')).toHaveValue('c1');
+  await expect(page.getByTestId('org-cohort')).toHaveAttribute('data-value', 'c1');
   await expect(tab(page, 'people')).toHaveAttribute('aria-current', 'page');
   await tab(page, 'impact').click();
   await expect(page).toHaveURL(`${APP}/org?cohort=c1&view=impact`);
@@ -115,13 +120,14 @@ test('مبدّل الدفعة واحد ويحكم الصفحة كلها: الم�
   await expect(page.getByTestId('cc-stuck-row')).toHaveCount(1);
   await tab(page, 'people').click();
   await expect(page.locator('.op-people tbody tr')).toHaveCount(4);
-  await page.getByRole('button', { name: 'تنزيل البيانات' }).click();
+  await page.getByRole('button', { name: 'تنزيل القائمة' }).click();
   await expect(page.getByTestId('pdl-scope')).toHaveText('النطاق: دفعة الشتاء');
   await expect.poll(() => calls.filter((c) => c.action === 'coord.participants-export').at(-1)).toMatchObject({ scope: 'cohort', cohort_id: 'c2', preview: true });
   await tab(page, 'initiatives').click();
   await expect(page.locator('.op-inits tbody tr')).toHaveCount(1);
+  await page.getByTestId('org-docs').click();
   await expect.poll(() => calls.filter((c) => c.action === 'coord.cohort-export').at(-1)).toMatchObject({ cohort_id: 'c2', count_only: true });
-  for (const v of ['', 'people', 'initiatives', 'impact']) { await tab(page, v).click(); await expect(page.locator('select').filter({ hasText: 'دفعة الخريف' }), v).toHaveCount(1); }
+  for (const v of ['', 'people', 'initiatives', 'impact']) { await tab(page, v).click(); await expect(page.getByTestId('org-cohort'), v).toHaveCount(1); await expect(page.locator('select').filter({ hasText: 'دفعة الخريف' }), v).toHaveCount(0); }
 });
 
 test('الشاشة والتنزيل والتقرير المطبوع بمرحلة واحدة لكل مشارك', async ({ page }) => {
@@ -129,7 +135,7 @@ test('الشاشة والتنزيل والتقرير المطبوع بمرحلة
   await expect(page.locator('.op-people tbody tr')).toHaveCount(8);
   const screen = await page.locator('.op-people tbody tr').evaluateAll((rs) => Object.fromEntries(rs.map((r) => [r.querySelector('.op-name b').textContent, r.querySelector('td[data-label="المرحلة"] .chip').textContent])));
   expect(Object.keys(screen)).toHaveLength(8);
-  await page.getByRole('button', { name: 'تنزيل البيانات' }).click();
+  await page.getByRole('button', { name: 'تنزيل القائمة' }).click();
   await page.getByRole('radio', { name: 'CSV' }).check();
   const dl = page.waitForEvent('download');
   await page.getByRole('button', { name: 'نزّل', exact: true }).click();
@@ -159,7 +165,7 @@ test('المسودة: وسمها وحده في كل عرض، ولا أثر لع�
 
 test('مشارك من قائمة المتوقفين تُفتح رحلته بعنوانها، والرجوع يعيد القائمة', async ({ page }) => {
   await open(page);
-  await page.getByTestId('cc-stuck-row').getByRole('button', { name: 'سارة العتيبي' }).click();
+  await page.getByTestId('cc-stuck-row').getByRole('button', { name: 'سارة العتيبي', exact: true }).click();
   await expect(page).toHaveURL(/view=people&person=p1|person=p1&view=people/);
   await expect(page.getByTestId('org-person-detail')).toBeVisible();
   await page.goBack();
@@ -197,7 +203,7 @@ test('إغلاق رحلة المشارك يغلقها ويُبقي التصفي�
   await expect(h1(page)).toBeFocused();
   // ومن «اليوم»: الإغلاق يبقى في «المشاركون»، والرجوع إلى «اليوم»
   await page.goto(`${APP}/org`);
-  await page.getByTestId('cc-stuck-row').getByRole('button', { name: 'سارة العتيبي' }).click();
+  await page.getByTestId('cc-stuck-row').getByRole('button', { name: 'سارة العتيبي', exact: true }).click();
   await shut();
   await expect(panel).toHaveCount(0);
   await expect(h1(page)).toHaveText('المشاركون');
@@ -207,12 +213,12 @@ test('إغلاق رحلة المشارك يغلقها ويُبقي التصفي�
 
 test('راعٍ تنفيذي: أرقام مجمّعة وأثر، بلا أسماء ولا تبويب «المشاركون» ولا أزرار ميتة', async ({ page }) => {
   const { calls } = await open(page, '/org', { perms: { list: false, activity: false, initiatives: false } });
-  await expect(page.getByTestId('org-kpis').locator('li')).toHaveCount(3);
+  await expect(page.getByTestId('org-kpis').locator('li')).toHaveCount(4);
   await expect(page.getByTestId('org-sponsor')).toBeVisible();
   await expect(tab(page, 'people')).toHaveCount(0);
   await expect(page.getByText('سارة العتيبي')).toHaveCount(0);
   await page.getByRole('button', { name: 'افتح الأثر والتقارير' }).click();
-  await expect(page.getByRole('heading', { name: 'أثر البرنامج على مشاركيك' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'تحسّن المشاركين في المحاور الثلاثة' })).toBeVisible();
   expect(actions(calls)).toEqual(['coord.me']);
 });
 
@@ -230,7 +236,7 @@ for (const width of [1440, 390]) {
   });
 }
 
-test('الهاتف 390: لاصق واحد، وأهداف 44، وجداول بطاقات، بلا تمرير أفقي في أي عرض', async ({ page }) => {
+test('الهاتف 390: الترويسة أعلى والعروض أسفل، وأهداف 44، وجداول بطاقات، بلا تمرير أفقي في أي عرض', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
   for (const v of ['', 'people', 'initiatives', 'impact']) {
@@ -238,14 +244,16 @@ test('الهاتف 390: لاصق واحد، وأهداف 44، وجداول بط�
     await expect(tab(page, v)).toHaveAttribute('aria-current', 'page');
     const m = await page.evaluate(() => {
       const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-      const stuck = [...document.querySelectorAll('body *')].filter((e) => ['sticky', 'fixed'].includes(getComputedStyle(e).position) && vis(e) && e.getBoundingClientRect().width > 300 && e.getBoundingClientRect().height < 200).map((e) => e.className || e.tagName);
+      const pinned = [...document.querySelectorAll('body *')].filter((e) => ['sticky', 'fixed'].includes(getComputedStyle(e).position) && vis(e) && e.getBoundingClientRect().width > 300 && e.getBoundingClientRect().height < 200).map((e) => e.className || e.tagName);
       const small = [...document.querySelectorAll('.op :is(button, select, summary, input:not([type="checkbox"]):not([type="radio"])), .op .op-check')].filter(vis).filter((e) => e.getBoundingClientRect().height < 43.5).map((e) => `${e.tagName}.${e.className}:${e.textContent.slice(0, 20)}`);
       const tables = [...document.querySelectorAll('.op table.op-people tbody tr')].map((t) => getComputedStyle(t).display).filter((x) => x !== 'grid');
-      return { over: document.documentElement.scrollWidth - document.documentElement.clientWidth, stuck, small, tables };
+      return { over: document.documentElement.scrollWidth - document.documentElement.clientWidth, pinned, small, tables };
     });
-    expect(m, v || 'اليوم').toEqual({ over: 0, stuck: ['xs-tabs'], small: [], tables: [] });
+    expect(m, v || 'اليوم').toEqual({ over: 0, pinned: ['topbar', 'xs-tabs'], small: [], tables: [] });
     await page.evaluate(() => window.scrollTo(0, 600));
-    await expect.poll(() => page.getByTestId('org-tabs').evaluate((e) => Math.round(e.getBoundingClientRect().top))).toBeLessThanOrEqual(1);
+    // شريط العروض ثابت أسفل الشاشة، والترويسة أعلاها
+    await expect.poll(() => page.getByTestId('org-tabs').evaluate((e) => Math.round(window.innerHeight - e.getBoundingClientRect().bottom))).toBe(0);
+    await expect.poll(() => page.locator('.topbar').evaluate((e) => Math.round(e.getBoundingClientRect().top))).toBe(0);
   }
 });
 
@@ -255,13 +263,19 @@ if (process.env.O1_SHOTS) {
     test.use({ deviceScaleFactor: 2 });
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       for (const [name, url, o] of [['today', '/org'], ['today-cohort', '/org?cohort=c1'], ['people', '/org?view=people'], ['initiatives', '/org?view=initiatives'], ['impact', '/org?view=impact'], ['impact-cohort', '/org?view=impact&cohort=c1'],
-        ['executive', '/org', { perms: { list: false, activity: false, initiatives: false } }], ['no-cohort', '/org', { cohorts: false }], ['empty', '/org', { empty: true }], ['messages', '/org?tab=messages']]) {
+        ['executive', '/org', { perms: { list: false, activity: false, initiatives: false } }], ['no-cohort', '/org', { cohorts: false }], ['empty', '/org', { empty: true }], ['messages', '/org?tab=messages'], ['person', '/org?view=people&person=p6'], ['docs', '/org?view=initiatives#op-xp-h']]) {
         test(`${name} ${width}`, async ({ page }) => {
           mkdirSync(process.env.O1_SHOTS, { recursive: true });
+          // الشريط الجانبي ثابت بارتفاع النافذة، فاللقطة بارتفاع المحتوى نفسه لا بتمديدها
+          // الشريط الجانبي ثابت بارتفاع النافذة، فاللقطة بارتفاع المحتوى نفسه لا بتمديدها
           await page.setViewportSize({ width, height });
           await open(page, url, o || {});
+          await page.waitForTimeout(500);
+          if (width > 1023) await page.setViewportSize({ width, height: Math.max(height, await page.evaluate(() => document.documentElement.scrollHeight)) });
+          await page.waitForTimeout(500);
+          if (width > 1023) await page.setViewportSize({ width, height: Math.max(height, await page.evaluate(() => document.documentElement.scrollHeight)) });
           await page.waitForTimeout(900);
-          await page.screenshot({ path: `${process.env.O1_SHOTS}/${name}-${width}.png`, fullPage: true });
+          await page.screenshot({ path: `${process.env.O1_SHOTS}/${name}-${width}.png`, fullPage: width < 1024 && name !== 'person' && name !== 'docs' });
         });
       }
     }

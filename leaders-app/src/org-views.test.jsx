@@ -25,6 +25,7 @@ afterEach(() => { act(() => root.unmount()); el.remove(); });
 const open = async (url, o = {}) => { me = o.me || orgMe(o); history.replaceState(null, '', url); el = document.createElement('div'); document.body.append(el); root = createRoot(el); await act(async () => { root.render(<OrgPortal />); }); await act(async () => {}); };
 const q = (id) => el.querySelector(`[data-testid="${id}"]`);
 const pick = (x, v) => act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(x, v); x.dispatchEvent(new Event('change', { bubbles: true })); });
+const cohort = (id) => click(el.querySelector(`[data-testid="org-cohort"] [data-cohort="${id}"]`));
 const click = (x) => act(async () => { x.click(); });
 
 describe('لوحة الجهة', () => {
@@ -36,6 +37,8 @@ describe('لوحة الجهة', () => {
     await click(q('org-tab-people')); await click(q('org-tab-impact'));
     expect(calls).toHaveLength(1);
     await click(q('org-tab-initiatives'));
+    expect(calls).toHaveLength(1);
+    await click(q('org-docs'));
     expect(calls.slice(1)).toEqual([['coord.cohort-export', { scope: 'organization', include: 'all', count_only: true }]]);
     expect(location.search).toBe('?view=initiatives');
   });
@@ -49,7 +52,7 @@ describe('لوحة الجهة', () => {
     act(() => root.unmount()); el.remove();
     await open('/org?cohort=zz');
     expect(location.search).toBe('');
-    expect(q('org-cohort').value).toBe('');
+    expect(q('org-cohort').dataset.value).toBe('');
   });
   it('راعٍ تنفيذي (بلا «القائمة»): الأرقام والأثر بلا أسماء ولا تبويب «المشاركون» ولا تذكير', async () => {
     await open('/org?view=people', { perms: { list: false, activity: false, initiatives: false } });
@@ -96,7 +99,7 @@ describe('لوحة الجهة', () => {
     await open('/org?cohort=c1');
     await click(q('cc-remind')); await click(q('cc-send'));
     expect(calls.at(-1)).toEqual(['coord.remind-stuck', { cohort_id: 'c1' }]);
-    await pick(q('org-cohort'), 'c2');
+    await cohort('c2');
     await act(async () => { reply({ success: true, matched: 7, sent: 7 }); });
     expect(location.search).toBe('?cohort=c2');
     expect(q('cc-remind-done')).toBeNull();
@@ -107,9 +110,10 @@ describe('لوحة الجهة', () => {
     const replies = [];
     wait = { 'coord.cohort-export': (b) => (b.count_only ? Promise.resolve({ success: true, counts: { approved: 1, preview: 1, skipped: 0 }, skipped: [] }) : new Promise((r) => { replies.push(r); })) };
     await open('/org?view=initiatives&cohort=c1');
+    await click(q('org-docs'));
     const box = () => q('org-export');
     const run = () => click([...box().querySelectorAll('button')].find((b) => b.textContent.startsWith('تصدير')));
-    for (const change of [() => pick(q('org-cohort'), 'c2'), () => pick(box().querySelector('select'), 'approved')]) {
+    for (const change of [() => cohort('c2'), () => pick(box().querySelector('select'), 'approved')]) {
       await run();
       expect(box().querySelector('progress')).toBeTruthy();
       await change();
@@ -120,6 +124,31 @@ describe('لوحة الجهة', () => {
       expect(box().querySelector('[role="status"]')).toBeNull();
     }
     expect(calls.some((c) => c[0] === 'coord.doc-export')).toBe(false);
+  });
+  it('الحال مرشّح بعدده، والعنوان يحفظه، والمتوقف بسببه ومدته في صفه', async () => {
+    await open('/org?view=people');
+    const seg = (k) => q('org-state').querySelector(`[data-state="${k}"]`);
+    expect(seg('stuck').textContent).toContain('5');
+    await click(seg('stuck'));
+    expect(location.search).toBe('?view=people&state=stuck');
+    const rows = [...el.querySelectorAll('.op-people tbody tr')];
+    expect(rows).toHaveLength(5);
+    expect(rows.every((r) => /منذ/.test(r.querySelector('[data-testid="org-person-state"]').textContent))).toBe(true);
+    const n = ['', 'stuck', 'moving', 'done'].map((k) => Number(seg(k).querySelector('small').textContent));
+    expect(n[1] + n[2] + n[3]).toBe(n[0]);
+  });
+  it('تذكير واحد بخطوتين: لمن عليه الخطوة وحده، ومن خطوته على غيره يُقال عند من هي', async () => {
+    wait = { 'coord.remind-one': async () => ({ success: true, matched: 1, sent: 1 }), 'coord.scorecard': async () => me.preload.scorecard };
+    await open('/org');
+    const row = (reason) => el.querySelector(`[data-testid="cc-stuck-row"][data-reason="${reason}"]`);
+    expect(row('approval').querySelector('[data-testid="cc-one"]')).toBeNull();
+    expect(row('approval').textContent).toContain(V.waitsOn.admin);
+    const at = me.preload.scorecard.stuck.find((s) => s.owner === 'participant');
+    await click(row(at.reason).querySelector('[data-testid="cc-one"]'));
+    expect(calls.some((c) => c[0] === 'coord.remind-one')).toBe(false);
+    await click(row(at.reason).querySelector('[data-testid="cc-one-send"]'));
+    expect(calls.find((c) => c[0] === 'coord.remind-one')[1]).toEqual({ participant_id: at.participant_id });
+    expect(row(at.reason).querySelector('[data-testid="cc-one-done"]').textContent).toBe(V.one.done);
   });
   it('المسودة بوسمها وحده في السجل', async () => {
     await open('/org?view=initiatives');

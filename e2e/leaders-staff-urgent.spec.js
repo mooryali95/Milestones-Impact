@@ -167,7 +167,7 @@ test('سجل المبادرات عند 1440: لا تمرير أفقيًا مخف
   expect([m.n, m.cut]).toEqual([12, 0]);
   expect(m.name).toBeGreaterThanOrEqual(200);
   await expect(register(page).getByTestId('org-card-draft')).toHaveText('البطاقة · مسودة');
-  await expect(page.getByTestId('org-late')).toContainText('مبادرة متأخرة عن مهلتها');
+  await expect(page.getByTestId('org-late').getByRole('button', { name: 'تجاوزت المهلة 1' })).toBeVisible();
   await shot(page, 'org-register');
 });
 
@@ -188,12 +188,12 @@ test('الهاتف: الشارات داخل خلاياها في المبادرا
 });
 
 for (const [width, height] of [[1440, 900], [390, 844]]) {
-  test(`مرساة قسم في الرابط تقف أسفل الشريطين اللاصقين والتركيز على عنوانها (${width})`, async ({ page }) => {
+  test(`مرساة قسم في الرابط تقف بين الترويسة وشريط العروض والتركيز على عنوانها (${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     for (const [url, id] of [['org?view=impact#op-f360', 'op-f360'], ['org?view=initiatives#op-init-h', 'op-init-h']]) {
       await openOrg(page, url);
       await expect(page.locator(`#${id}`)).toBeFocused();
-      await expect.poll(() => page.evaluate((h) => { const top = document.getElementById(h).getBoundingClientRect().top; return top >= document.querySelector('.op > .xs-tabs').getBoundingClientRect().bottom && top < window.innerHeight; }, id)).toBe(true);
+      await expect.poll(() => page.evaluate((h) => { const top = document.getElementById(h).getBoundingClientRect().top; const bar = document.querySelector('.topbar').getBoundingClientRect(), nav = document.querySelector('.xs-tabs').getBoundingClientRect(); const phone = window.innerWidth < 1024; return top >= (phone ? bar.bottom : 0) && top < (phone ? nav.top : window.innerHeight); }, id)).toBe(true);
     }
   });
 }

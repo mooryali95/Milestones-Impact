@@ -35,8 +35,8 @@ describe('محوّل الدفعات في بوابة المنسق', () => {
     const { readFileSync } = await import('node:fs');
     const { join } = await import('node:path');
     const src = readFileSync(join(__dirname, 'screens/OrgPortal.jsx'), 'utf8');
-    expect(src).toContain('<CohortMaps key={scope?.id || \'\'} d={d} cohort={scope?.id || null} />');
-    expect(src.match(/data-testid="org-cohort"/g)).toHaveLength(1);
+    expect(src).toContain('<CohortMaps key={cohort || \'\'} d={d} cohort={cohort} />');
+    expect(src.match(/<CohortPick /g)).toHaveLength(1);
     expect(src.slice(src.indexOf('export function CohortMaps'), src.indexOf('export default function OrgPortal'))).not.toContain('<select');
     const server = readFileSync(join(__dirname, '../../supabase/functions/leaders-api/coordinator.ts'), 'utf8');
     expect(server).toMatch(/orgMapCohorts\(\{ cohorts: inCohorts\.map/);

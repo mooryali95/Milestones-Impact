@@ -33,8 +33,8 @@ async function open(page, permissions, cohorts) {
 
 test('مشرف الجهة: مجموعاته بصلاحياته بلا نتائج ولا نهائية، وتضييق بدفعة الصفحة، والطلب إلى coord.participants-export', async ({ page }) => {
   const sent = await open(page, { list: true, scores: true, contact: false, export: true, activity: true });
-  await page.getByTestId('org-cohort').selectOption(C1);
-  await page.getByRole('button', { name: 'تنزيل البيانات' }).click();
+  await page.locator(`[data-testid="org-cohort"] [data-cohort="${C1}"]`).click();
+  await page.getByRole('button', { name: 'تنزيل القائمة' }).click();
   const form = page.getByRole('region', { name: 'تنزيل بيانات المشاركين' });
   await expect(form.getByRole('checkbox', { name: /^القياس لكل بُعد/ })).toBeChecked();
   for (const g of [/^التواصل/, /^النتائج الكاملة/, /^النتيجة النهائية/]) await expect(form.getByRole('checkbox', { name: g })).toHaveCount(0);
@@ -53,12 +53,12 @@ test('مشرف الجهة: مجموعاته بصلاحياته بلا نتائج
 test('مشرف الجهة بلا صلاحية التصدير: لا زر تنزيل', async ({ page }) => {
   await open(page, { list: true, scores: false, contact: true, export: false, activity: false });
   await expect(page.getByRole('heading', { name: 'المشاركون' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'تنزيل البيانات' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'تنزيل القائمة' })).toHaveCount(0);
 });
 
 test('مشرف الجهة بدفعة واحدة: سطر النطاق بلا قائمة، والإغلاق يمسح الرسالة', async ({ page }) => {
   await open(page, { list: true, scores: true, contact: false, export: true, activity: true }, [{ cohort_id: C1, name: 'سفراء 2026' }]);
-  const btn = page.getByRole('button', { name: 'تنزيل البيانات' });
+  const btn = page.getByRole('button', { name: 'تنزيل القائمة' });
   await btn.click();
   const form = page.getByRole('region', { name: 'تنزيل بيانات المشاركين' });
   await expect(form.getByTestId('pdl-scope')).toHaveText('النطاق: وزارة التجربة كاملة');
@@ -76,7 +76,7 @@ test('مشرف الجهة بدفعة واحدة: سطر النطاق بلا قا
 test('شاشة 390: لوحة التنزيل داخل العرض، وخياراتها 44px على الأقل', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await open(page, { list: true, scores: true, contact: true, export: true, activity: true });
-  await page.getByRole('button', { name: 'تنزيل البيانات' }).click();
+  await page.getByRole('button', { name: 'تنزيل القائمة' }).click();
   const form = page.getByRole('region', { name: 'تنزيل بيانات المشاركين' });
   const box = await form.boundingBox();
   expect(box.x + box.width).toBeLessThanOrEqual(390);

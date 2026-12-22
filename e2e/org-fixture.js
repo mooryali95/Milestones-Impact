@@ -7,8 +7,13 @@ const kpisOf = (ps, now, approved) => ({ total: ps.length, joined_week: 0, activ
   completed: 0, avg_progress: ps.length ? Math.round(ps.reduce((a, p) => a + p.progress, 0) / ps.length) : 0, initiatives_approved: approved });
 const NAMES = ['سارة العتيبي', 'خالد المطيري', 'نورة القحطاني', 'فهد الدوسري', 'ريم الشهري', 'عبدالله الغامدي', 'منى الحربي', 'تركي الزهراني', 'هند السبيعي', 'ماجد البقمي', 'لطيفة العنزي', 'يوسف الشمري'];
 const stage = (key, title, phase, here, i) => ({ key, title, phase, here, done: 0, not_reached: 0, off: false, sort: i, mode: 'internal', people: [] });
-const mapOf = (id, name, n) => ({ cohort: { id, name, starts_on: '2026-10-01', today_stages: ['learn'] }, program: { name: 'برنامج القادة' }, totals: { total: n, late: 0, not_started: 0 },
-  stages: [stage('assess', 'القياس المبدئي', 'admission', Math.floor(n / 3), 1), stage('learn', 'التعلم والتطبيق', 'qualification', n - Math.floor(n / 3), 2), stage('capstone', 'مبادرة التخرج', 'qualification', 0, 3)] });
+// list: أسماء من يقف في كل مرحلة، كما يرسلها الخادم لصلاحية «القائمة» وحدها. وبدونها الأعداد وحدها
+const mapOf = (id, name, ps, list) => {
+  const at = (key) => ps.filter((p) => key === (p.status === 'registered' ? 'assess' : p.stage === 'مبادرة التخرج' ? 'capstone' : 'learn'));
+  const st = (key, title, phase, i) => ({ ...stage(key, title, phase, at(key).length, i), ...(list ? { people: at(key).map((p) => ({ id: p.id, name: p.full_name, days: 3, late: false, needs: null })) } : { people: undefined, reasons: [] }) });
+  return { cohort: { id, name, starts_on: '2026-10-01', today_stages: ['learn'] }, program: { name: 'برنامج القادة' }, totals: { total: ps.length, late: 0, not_started: 0, finished: 0 },
+    stages: [st('assess', 'القياس المبدئي', 'admission', 1), st('learn', 'التعلم والتطبيق', 'qualification', 2), st('capstone', 'مبادرة التخرج', 'qualification', 3)] };
+};
 
 /** @param {{ now?: number, perms?: any, empty?: boolean, cohorts?: boolean }} [o] */
 export function orgMe({ now = Date.now(), perms = {}, empty = false, cohorts = true } = {}) {
@@ -30,7 +35,7 @@ export function orgMe({ now = Date.now(), perms = {}, empty = false, cohorts = t
     ini(10, { initiative: 'برنامج إرشاد للموظفين الجدد', objective: 'رفع الاستبقاء في السنة الأولى', status: 'approved', stage: { key: 'approved', label: 'الوثيقة · معتمدة', tone: 'ok', download: 'تحميل النسخة المعتمدة' }, cost: 45000 }),
   ];
   const outcomes = (n) => (n ? { approved: n, reporting: 1, on_time: 80, realization: 40, verified: 0, success_cases: [] } : null);
-  const stats = (n, a) => ({ total: n, approved: a, complete: a ? 1 : 0, by_stage: { card: 1, submitted: 1, approved: a }, card_states: { draft: 1 }, ready_bands: null, avg_suppressed: true, min_cohort: 5 });
+  const stats = (n, a) => ({ total: n, approved: a, complete: a ? 1 : 0, by_stage: { not_started: Math.max(0, n - a - 2), card: 1, submitted: 1, approved: a }, card_states: { draft: 1 }, ready_bands: null, avg_suppressed: true, min_cohort: 5 });
   const group = (id, name) => {
     const ps = participants.filter((p) => p.cohort_id === id); const xs = initiatives.filter((x) => x.cohort_id === id); const a = xs.filter((x) => x.status === 'approved').length;
     return { cohort_id: id, name, members: ps.length, kpis: kpisOf(ps, now, a), funnel: { registered: ps.length, approved: ps.length, completed: 0 }, by_track: {}, by_via: { link: ps.length }, outcomes: outcomes(a), initiative_stats: stats(ps.length, a) };
@@ -55,8 +60,8 @@ export function orgMe({ now = Date.now(), perms = {}, empty = false, cohorts = t
     impact: { counts: { baseline: empty ? 0 : 10, post: empty ? 0 : 6, paired: empty ? 0 : 6 }, suppressed: empty ? 5 : null, participants: [], cohort: empty ? null : { milestone: { pre: 52, post: 61, diff: 9, reliable_up: 3, n: 6 }, impact: { pre: 48, post: 60, diff: 12, reliable_up: 4, n: 6 }, leadership: { pre: 55, post: 63, diff: 8, reliable_up: 2, n: 6 } } },
     raters_pending: [], feedback360: null,
     program_team: own.map((g) => ({ cohort: { id: g.cohort_id, name: g.name }, advisor: { full_name: 'د. أحمد السالم', title: 'مستشار قيادة', bio: '' }, team: [], groups: [], participants: g.members })),
-    journey_map: shown.length ? mapOf(shown[0].cohort_id, shown[0].name, shown[0].members) : null,
-    journey_maps: shown.length > 1 ? shown.map((g) => ({ cohort_id: g.cohort_id, name: g.name, members: g.members, map: mapOf(g.cohort_id, g.name, g.members) })) : null,
+    journey_map: shown.length ? mapOf(shown[0].cohort_id, shown[0].name, participants.filter((p) => p.cohort_id === shown[0].cohort_id), list) : null,
+    journey_maps: shown.length > 1 ? shown.map((g) => ({ cohort_id: g.cohort_id, name: g.name, members: g.members, map: mapOf(g.cohort_id, g.name, participants.filter((p) => p.cohort_id === g.cohort_id), list) })) : null,
     export_cohorts: by_cohort.map((g) => ({ cohort_id: g.cohort_id, name: g.name })),
   };
   return { success: true, coordinator: { full_name: 'ليلى المنصور', email: 'c@x.sa', permissions }, org: { name: 'هيئة التطوير', nudges: true }, switch_to: [], consent_needed: false,
