@@ -172,7 +172,7 @@
 .sb-sheet small { font-size: var(--fs-sm); }
 .sb-sheet .la-diff { padding-inline-start: var(--sb-h); }
 .sb-effect { list-style: none; margin: 0; padding: 0; border-block-start: 1px solid var(--line); }
-.sb-effect li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--sb-e); padding-block: var(--sb-e); border-block-end: 1px solid var(--line); font-size: var(--fs-sm); }
+.sb-effect li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sb-a) var(--sb-e); padding-block: var(--sb-e); border-block-end: 1px solid var(--line); font-size: var(--fs-sm); }
 .sb-effect li.go span { color: var(--st-ok-text); }
 .sb-effect li.stay span { color: var(--st-warn-text); }
 .sb-effect small { flex-basis: 100%; color: var(--muted); }

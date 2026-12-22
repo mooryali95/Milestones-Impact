@@ -276,7 +276,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
   };
   const saveVersion = async (p) => {
     // أثر النشر على كل دفعة قبل الضغط، بحساب الترقية نفسه. تعذّره لا يمنع الحفظ
-    const fx = await L('admin.program-publish-preview', { id: p.id });
+    const fx = await L('admin.program-effect', { id: p.id });
     const lines = (fx?.success && fx.cohorts || []).map((c) => (c.upgrades ? `«${c.name}» تنتقل إلى النسخة الجديدة` : { text: `«${c.name}» تبقى على نسختها: ${c.reason}`, tone: 'warn' }));
     const label = await prompt('اسم النسخة (مثل: بعد مراجعة أكتوبر)', `النسخة ${(p.versions[0]?.number || 0) + 1}`, lines.length ? { lines } : {});
     if (!label) return;

@@ -167,12 +167,14 @@ for (const dark of [false, true]) for (const width of [390, 1280]) {
 
 test('نافذة التطبيق: من أنهى سبرنتاته قبل الختام يرى موضعه وفعليه، والخريطة تقف عندها', async ({ page }) => {
   const t = TRACKS.three, w = applyWindow(M[t].first.journey);
-  const sc = scene({ track: t, today: `${w.from}T07:00:00Z`, def, done: (r) => ['profile', 'assessment', 'approval'].includes(r.stage_key) || !r.stage_key.endsWith('-end') });
+  const sc = scene({ track: t, today: `${w.from}T07:00:00Z`, def, done: (r, n) => ['profile', 'assessment', 'approval'].includes(r.stage_key) || n > 0 });
   for (const width of [390, 1280]) {
     await page.unrouteAll();
     await open(page, sc, { width });
     const back = page.getByRole('button', { name: 'عد إلى رحلتي' });
-    if (await back.count()) await back.click();
+    // لحظة الإتمام تظهر مرة، ثم لا تعود في الزيارة الثانية بالمتصفح نفسه
+    if (width === 390) await back.click();
+    await expect(back).toHaveCount(0);
     const box = page.getByTestId('sprint-apply');
     await expect(box).toBeVisible();
     await expect(page.getByTestId('sprint-week')).toContainText('نافذة التطبيق، حتى');

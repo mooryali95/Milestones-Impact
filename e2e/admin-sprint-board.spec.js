@@ -302,7 +302,7 @@ test('الحفظ ثم راجع وانشر: الفرق عن آخر نسخة، ث�
 });
 
 test('أثر النشر على كل دفعة ظاهر قبل الضغط: من تنتقل ومن تبقى ولماذا، والمغلقة لا تُذكر', async ({ page }) => {
-  const st = await boardScene(page, { extra: { 'admin.program-publish-preview': { success: true, number: 2, cohorts: [
+  const st = await boardScene(page, { extra: { 'admin.program-effect': { success: true, number: 2, cohorts: [
     { id: 'c1', name: 'دفعة يناير', starts_on: '2027-01-01', upgrades: true, reason: null }, { id: 'c2', name: 'دفعة أكتوبر', starts_on: '2026-10-01', upgrades: false, reason: 'فيها تقييم ختامي بمعيار النسخة الحالية' }] } } });
   st.boards.pa.cohorts = [{ id: 'c1', name: 'دفعة يناير', status: 'open' }, { id: 'c2', name: 'دفعة أكتوبر', status: 'running' }];
   await page.reload();
@@ -310,7 +310,7 @@ test('أثر النشر على كل دفعة ظاهر قبل الضغط: من ت
   await page.getByRole('button', { name: 'راجع وانشر' }).click();
   const fx = page.getByTestId('sb-publish').getByTestId('sb-effect');
   await expect(fx.locator('li')).toHaveText(['دفعة أكتوبرتبقى على نسختهافيها تقييم ختامي بمعيار النسخة الحالية', 'دفعة ينايرتنتقل إلى النسخة الجديدة']);
-  await expect.poll(() => st.calls.filter((c) => c.action === 'admin.program-publish-preview').length).toBeGreaterThan(0);
+  await expect.poll(() => st.calls.filter((c) => c.action === 'admin.program-effect').length).toBeGreaterThan(0);
   expect(st.calls.some((c) => c.action === 'admin.program-version')).toBe(false);
   await shot(page, 'publish-effect-1440');
 });

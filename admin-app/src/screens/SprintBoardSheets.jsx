@@ -186,7 +186,7 @@ export function PublishSheet({ pid, board, d, an, onDone, onClose, onCohort }) {
   useEffect(() => {
     let on = true;
     L('admin.program', { id: pid }).then((x) => on && setR(x));
-    L('admin.program-publish-preview', { id: pid }).then((x) => on && setFx(x || { success: false }));
+    L('admin.program-effect', { id: pid }).then((x) => on && setFx(x || { success: false }));
     return () => { on = false; };
   }, [pid]);
   const next = (r?.latest?.number || 0) + 1;
