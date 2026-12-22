@@ -16,9 +16,9 @@ async function flush() {
 }
 
 /** عينة بعد الرد: تُجمع في الذاكرة وتُدفع في الخلفية (EdgeRuntime.waitUntil)، فلا ينتظرها الرد. */
-export function observe(action: string | undefined, status: number, ms: number) {
+export function observe(action: string | undefined, status: number, ms: number, tally?: { n: number; ms: number }) {
   if (!action) return;
-  addSample(samples, action, ms, { ok: status < 500, cold });
+  addSample(samples, action, ms, { ok: status < 500, cold, db: tally });
   cold = false;
   if (flushing || !flushDue(samples.size, lastFlushAt)) return;
   lastFlushAt = Date.now();

@@ -2,6 +2,7 @@
 // أساسيات leaders-api: الاتصال، التشفير، الردود، البريد
 // ════════════════════════════════════════════════════════════════
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
+import { countingFetch } from './db-count.ts';
 import { batchActive, batchedFrom, batchedRpc } from './batch-reads.ts';
 import { STUCK_MAIL_SUBJECT, stuckMailText } from './onboarding.js';
 import { stageText } from './nudge.js';
@@ -73,9 +74,11 @@ export const CONFIG = {
 // سران إلزاميان: بدونهما لا شيء يعمل، والفشل عند الإقلاع أوضح من فشل صامت لاحقًا (docs/SECRETS.md)
 if (!CONFIG.serviceKey || !CONFIG.pepper) throw new Error('leaders-api: SUPABASE_SERVICE_ROLE_KEY وLEADERS_TOKEN_PEPPER إلزاميان، انظر docs/SECRETS.md');
 
+// عدّ استعلامات كل طلب (db-count.ts): fetch العميلين يمر بالعدّاد، وخارج نطاق طلب هو fetch نفسه
 export const db = createClient(CONFIG.url, CONFIG.serviceKey, {
   db: { schema: 'leaders' },
   auth: { persistSession: false },
+  global: { fetch: countingFetch },
 });
 // القراءات المجمّعة (batch-reads.ts): في نطاق withBatchedReads يمر db.from بمنشئ يجمع قراءات الأعضاء ويشارك المتطابق منها،
 // وخارجه هو الدالة الخام نفسها. والإسناد (بدائل الاختبار) يستبدل الدالة الخام، فيبقى التجميع فوقها
@@ -98,7 +101,7 @@ export const db = createClient(CONFIG.url, CONFIG.serviceKey, {
 slackUse(db);
 
 // المخطط العام: لجلسات الإدارة (api_sessions) والتخزين فقط
-export const publicDb = createClient(CONFIG.url, CONFIG.serviceKey, { auth: { persistSession: false } });
+export const publicDb = createClient(CONFIG.url, CONFIG.serviceKey, { auth: { persistSession: false }, global: { fetch: countingFetch } });
 export const storage = publicDb.storage;
 export const BUCKET = 'leaders-private';
 
