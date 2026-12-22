@@ -137,7 +137,7 @@ export const EVENTS = [
   ev('guide_auto_paused', 'requests', 'important', 'أُوقف المساعد الذكي آليًا لانحراف ردوده', { screen: '#/leaders/ai/guidance' }),
   ev('expert_offer_expired', 'requests', 'important', 'خبير لم يرد على عرض طلب في مهلته', { screen: '#/leaders/experts?view=requests' }),
   ev('sponsor_request', 'requests', 'important', 'طلب رعاية', { digest: true, screen: '#/leaders/payments' }),
-  ev('seat_limit_owner', 'requests', 'important', 'حدود المقاعد (نسخة المالك)', { screen: '#/leaders/payments' }),
+  ev('seat_limit_owner', 'requests', 'important', 'حدود المقاعد ومدة العقد (نسخة المالك)', { screen: '#/leaders/payments' }),
   // ── النشاط ──
   ev('expert_profile_done', 'activity', 'info', 'خبير مدعو استكمل ملفه', { screen: '#/leaders/experts' }),
   ev('matrix_plan', 'activity', 'info', 'خطة مقدمة في مصفوفة التأثير', { screen: '#/matrix' }),
