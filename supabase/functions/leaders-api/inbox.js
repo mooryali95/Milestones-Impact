@@ -7,6 +7,7 @@
 import { daysLeft, urgency } from './erasure.js';
 import { OPEN_UNOFFERED_HOURS } from './logic.js';
 import { pendingKindAr } from './labels.js';
+import { workingDaysSince } from './working-days.js';
 
 export const INBOX_KINDS = {
   approval: { label: pendingKindAr('approval'), tab: 'participants', sla: 2 },
@@ -31,7 +32,8 @@ export const INBOX_KINDS = {
   expert_unoffered: { label: pendingKindAr('expert_unoffered'), tab: 'experts', sla: 0, query: 'view=attention' },
   // badge: تبويب العدّاد حين يختلف عن وجهة البند. طلب الرعاية يُقرَّر في «المدفوعات» (طلبات الرعاية)، وهي في مجموعة «الإعداد»
   // المطوية فلا يُرى عدّادها، والطلب شأن جهة: عدّاده على «الجهات» (ملاحظة المالك 2026-11-24)، من البند نفسه لا عدّ ثانٍ
-  sponsor: { label: pendingKindAr('sponsor'), tab: 'payments', badge: 'orgs', sla: 3 },
+  // working: المهلة بأيام العمل، وهي وعد المشارك نفسه في صفحته («خلال يومي عمل»)، فلا يتأخر عنده قبل أن يتأخر هنا
+  sponsor: { label: pendingKindAr('sponsor'), tab: 'payments', badge: 'orgs', sla: 2, working: true },
   // urgency: «قريب» و«متأخر» بأيام المهلة على تقويم الرياض (erasure.js)، كالشريط والبطاقة وسطر البند نفسه، لا بأيام UTC
   // منذ الطلب: قرب منتصف ليل الرياض كانا يختلفان يومًا (تصور طلب الحذف 4.7)
   erasure: { label: pendingKindAr('erasure'), tab: 'participants', sla: 30, urgency: (at, now) => urgency(daysLeft(at, now)) },
@@ -53,6 +55,7 @@ const DAY = 864e5;
 // late: تجاوز مهلة نوعه. soon: للنوع الذي له مهلة نظامية (urgency) وحده
 function toneOf(def, at, days, now) {
   if (def.urgency && at) { const u = def.urgency(at, now); return { late: u === 'late', soon: u === 'soon' }; }
+  if (def.working) return { late: !!at && workingDaysSince(at, now) > def.sla, soon: false };
   return { late: days != null && def.sla != null && days > def.sla, soon: false };
 }
 const daysSince = (iso, now) => (iso ? Math.max(0, Math.floor((now - Date.parse(iso)) / DAY)) : null);

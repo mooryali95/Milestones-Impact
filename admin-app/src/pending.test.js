@@ -11,6 +11,13 @@ describe('ما ينتظر القرار: العدّ الواحد من صندوق 
     expect(newContacts(null)).toBe(0);
   });
 
+  it('طلب الرعاية يتأخر بعد يومي عمل كما وُعد المشارك، والجمعة والسبت لا يُحسبان', () => {
+    const late = (at, now) => inboxOf({ sponsor: [{ id: 's', at }] }, Date.parse(now)).items[0].late;
+    // الأربعاء 9 ديسمبر 2026: الأحد يومان، والاثنين ثلاثة
+    expect(late('2026-12-09T09:00:00Z', '2026-12-13T09:00:00Z')).toBe(false);
+    expect(late('2026-12-09T09:00:00Z', '2026-12-14T09:00:00Z')).toBe(true);
+    expect(late('2026-12-06T09:00:00Z', '2026-12-09T09:00:00Z')).toBe(true);
+  });
   it('عدّاد كل تبويب مجموع أنواعه بتبويبها في INBOX_KINDS، والمتأخر معه', () => {
     const d = { success: true, skipped: [], ...inboxOf({
       approval: [{ id: 'p1', participant_id: 'p1', at: old }, { id: 'p2', participant_id: 'p2', at: fresh }],

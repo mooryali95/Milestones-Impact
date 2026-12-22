@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { UIProvider } from './ui.jsx';
 import { OrgAlert, RegisterLine, REGISTER_COLS, SponsorRegister, ORG_TABS } from './screens/Orgs.jsx';
+import { reqStatus } from './screens/Payments.jsx';
 import { breakdownAddsUp, contractNote, orgAlert, pendingReqText, registerChips, registerParts, seatsClosed, waitingOf } from './org-sponsor-view.js';
 import { orgSponsorBreakdown } from '../../supabase/functions/leaders-api/org-sponsor.js';
 import { inactiveOrgName, payStart, reqOrgOf } from './screens/Payments.jsx';
@@ -35,6 +36,16 @@ describe('بطاقة الجهة', () => {
     expect(contractNote(summary)).toMatch(/^العقد منتهٍ منذ /);
     expect(seatsClosed(summary)).toBe(true);
     expect(contractNote({ ...summary, contract: { ...summary.contract, state: 'in_term' } })).toBeNull();
+  });
+  it('العقد القريب من نهايته يُقال في البطاقة والرأس، والمقاعد تبقى متاحة حتى ينتهي', () => {
+    const near = { ...summary, contract: { ...summary.contract, state: 'in_term', seats_used: 10, ending: { ends: '2026-12-31', left: 12, stage: 30 } } };
+    expect(contractNote(near)).toMatch(/^العقد ينتهي بعد 12 يومًا \(/);
+    expect(orgAlert({ ...near, pending: { approvals: 0, sponsorship: 0 } }).text).toMatch(/^العقد ينتهي بعد 12 يومًا/);
+    expect(seatsClosed(near)).toBe(false);
+  });
+  it('ما أغلقه النظام لا يُنسب إلى المشارك', () => {
+    expect(reqStatus({ status: 'cancelled', decided_by: 'seats' })[0]).toBe('أُغلق: مغطّى بغير الجهة');
+    expect(reqStatus({ status: 'cancelled', decided_by: 'participant' })[0]).toBe('ألغاه المشارك');
   });
   it('سطر «سجّل» يجتمع إلى المسجلين وكل جزء يفتح السجل مصفّى', () => {
     expect(breakdownAddsUp(summary)).toBe(true);

@@ -355,6 +355,8 @@ export function ApproveHeld({ x, onSubmit, onCancel }) {
 }
 
 const REQ_ST = { pending: ['قيد المراجعة', 'warn'], approved: ['رُبط بجهته', 'ok'], rejected: ['مرفوض', 'bad'], cancelled: ['ألغاه المشارك', ''] };
+// ما أغلقه النظام لأن حقه مغطى من غير الجهة (closeSeatRequests): ليس إلغاءً من المشارك
+export const reqStatus = (x) => (x.status === 'cancelled' && x.decided_by === 'seats' ? ['أُغلق: مغطّى بغير الجهة', ''] : REQ_ST[x.status] || ['', '']);
 // جهة الطلب: جهة المقعد أو العقد المطلوب، أو جهة المشارك المرتبط بها
 /** جهة الفلتر غير نشطة (لا تأتي في d.orgs): اسمها من الطلبات إن وُجد، فيظهر الفلتر الفعلي ويمكن مسحه */
 export const inactiveOrgName = (requests, id) => {
@@ -418,7 +420,7 @@ export function SponsorRequests({ canWrite, onPerson, onChange, startOrg = '' })
                   <optgroup label="كل الجهات">{d.orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</optgroup>
                 </select>
               ) : x.reason || ''}</td>
-              <td><span className={`la-chip ${REQ_ST[x.status]?.[1] || ''}`}>{REQ_ST[x.status]?.[0]}</span></td>
+              <td><span className={`la-chip ${reqStatus(x)[1]}`}>{reqStatus(x)[0]}</span></td>
               <td>{x.status === 'pending' && canWrite && (open === x.id
                 ? <ApproveHeld x={x} onSubmit={(why) => decide(x, true, why)} onCancel={() => setOpen(null)} />
                 : <div className="la-row">

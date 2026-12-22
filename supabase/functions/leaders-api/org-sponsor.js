@@ -53,6 +53,17 @@ export function derivedKind(createdAt, o) {
   return null;
 }
 
+// تنبيه العقد قبل نهايته: قبل 30 يومًا ثم قبل 7. بعد النهاية لا تُمنح مقاعد تلقائيًا، فالتمديد يُحسم قبلها
+export const CONTRACT_ALERT_DAYS = Object.freeze([30, 7]);
+/** العقد الساري القريب من نهايته: left أيام باقية (صفر: اليوم آخر يوم)، stage حد التنبيه الذي بلغه. وإلا null */
+export function contractEnding(o, today = localDay()) {
+  const c = contractState(o, today);
+  if (c.state !== 'in_term' || !c.ends) return null;
+  const left = Math.round((Date.parse(c.ends) - Date.parse(today)) / 864e5);
+  const stage = [...CONTRACT_ALERT_DAYS].reverse().find((d) => left <= d);
+  return stage == null || !Number.isFinite(left) ? null : { ends: c.ends, left, stage };
+}
+
 const latest = (rows, k = 'created_at') => [...rows].sort((a, b) => String(b[k] || '').localeCompare(String(a[k] || '')))[0] || null;
 
 /**
@@ -116,7 +127,7 @@ export function orgSponsorBreakdown({ org, members = [], ents = [], reqs = [], s
   const settled = (r) => r.organization_id === org.id && (r.kind === 'seats' || r.kind === 'contract') && seated.has(r.participant_id);
   const pendingIds = new Set(reqs.filter((r) => r.status === 'pending' && !settled(r) && (ids.has(r.participant_id) || r.organization_id === org.id)).map((r) => r.participant_id));
   const pendingMembers = [...pendingIds].filter((id) => ids.has(id)).length;
-  const c = contractState(org, today);
+  const c = { ...contractState(org, today), ending: contractEnding(org, today) };
   const summary = {
     total: rows.length,
     seat_inside: n('inside'),
