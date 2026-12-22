@@ -1,7 +1,7 @@
 // تنبيه المالك قبل انتهاء عقد جهة نشطة: قبل 30 يومًا ثم قبل 7 (contractEnding في org-sponsor.js)، مرة لكل حد ولكل تاريخ نهاية،
 // فتمديد العقد يبدأ تنبيهه من جديد. للمالك وحده: التمديد قراره، ولا بريد للمنسق. يعمل من المهمة الساعية بعد 9:00 بالرياض
 import { audit, db } from './core.ts';
-import { bdi, mailButton, mailShell, mailText } from '../_shared/mail.ts';
+import { bdi, esc, mailButton, mailShell, mailText } from '../_shared/mail.ts';
 import { SITES } from '../_shared/sites.js';
 import { ORG_SEATS_AR } from './labels.js';
 import { ownerNotice } from './notify.ts';
@@ -27,7 +27,7 @@ export async function contractSweep(now = Date.now()) {
     const when = ORG_SEATS_AR.ending(end.left);
     const r = await ownerNotice('seat_limit_owner', {
       line: `📅 عقد جهة يقترب من نهايته: ${when}`, ref: `organization:${o.id}`,
-      mail: { subject: `${when}: ${o.name}`, html: mailShell(when, mailText(`جهة ${bdi(o.name)}: ${when}. ${ORG_SEATS_AR.endingNext}`)
+      mail: { subject: `${when}: ${o.name}`, html: mailShell(when, mailText(`جهة ${bdi(o.name)}: ${esc(when)}. ${esc(ORG_SEATS_AR.endingNext)}`)
         + mailButton(`${SITES.admin}/#/leaders/orgs/${encodeURIComponent(o.id)}`, 'افتح ملف الجهة'), { family: 'admin', footnote: '' }) },
     }).catch((e) => { console.error('contract alert', e); return null; });
     // ما لم يصل من أي قناة لا يُعلَّم مرسلًا، فيُعاد في الساعة التالية
