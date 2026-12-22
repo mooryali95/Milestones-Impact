@@ -31,13 +31,15 @@ describe('orgMapCohorts', () => {
 });
 
 describe('محوّل الدفعات في بوابة المنسق', () => {
-  it('البوابة تعرض المحوّل حين يرسل الخادم أكثر من خريطة، وإلا الخريطة الواحدة', async () => {
+  it('البوابة تعرض خريطة دفعة الصفحة، وخريطة لكل دفعة حين لا دفعة مختارة، بلا مبدّل ثانٍ', async () => {
     const { readFileSync } = await import('node:fs');
     const { join } = await import('node:path');
     const src = readFileSync(join(__dirname, 'screens/OrgPortal.jsx'), 'utf8');
-    expect(src).toMatch(/d\.journey_maps\?\.length > 1 \? <CohortMaps maps=\{d\.journey_maps\} \/> : <JourneyMap map=\{d\.journey_map\} \/>/);
+    expect(src).toContain('<CohortMaps key={scope?.id || \'\'} d={d} cohort={scope?.id || null} />');
+    expect(src.match(/data-testid="org-cohort"/g)).toHaveLength(1);
+    expect(src.slice(src.indexOf('export function CohortMaps'), src.indexOf('export default function OrgPortal'))).not.toContain('<select');
     const server = readFileSync(join(__dirname, '../../supabase/functions/leaders-api/coordinator.ts'), 'utf8');
-    expect(server).toMatch(/orgMapCohorts\(\{ cohorts: orgCohortRows/);
+    expect(server).toMatch(/orgMapCohorts\(\{ cohorts: inCohorts\.map/);
     expect(server).toMatch(/journey_maps: journey_maps\.length > 1/);
   });
 });

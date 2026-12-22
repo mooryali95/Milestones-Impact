@@ -165,6 +165,7 @@ for (const width of [1440, 390]) {
     }
     await shot(page, 'org-map-lanes', jm);
     // صف المشارك: المرحلتان معًا، والمسار بجانبهما، والمرشّح بكل منهما
+    await page.getByTestId('org-tab-people').click();
     const sara = page.locator('tr', { hasText: 'سارة الأحمد' });
     await expect(sara).toContainText('التدريب والتوجيه على رأس العمل معًا');
     await expect(sara).toContainText('ومسار مستمر: الإرشاد المهني');

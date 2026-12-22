@@ -128,7 +128,7 @@ export const superWriter = <T>(a: Admin, fn: (a: Admin, b: Body) => Promise<T>, 
 const STAGE_RANK: Record<string, number> = {
   registered: 0, profiled: 1, assessing: 1, pending_approval: 2, placed: 3, enrolled: 3, completed: 4,
 };
-function funnel(rows: any[]) {
+export function funnel(rows: any[]) {
   const live = rows.filter((r) => r.status in STAGE_RANK);
   const at = (n: number) => live.filter((r) => STAGE_RANK[r.status] >= n).length;
   return {

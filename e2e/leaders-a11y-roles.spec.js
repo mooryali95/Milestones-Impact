@@ -1,6 +1,7 @@
 // المرحلة 0ب من تصور سهولة الاستخدام: الأدوار الستة (الزائر، المشارك، المقيّم، الخبير، منسق الجهة، الراعي)
 // عند 320 بكسل (WCAG 1.4.10) وعلى المكتب: axe بلا مخالفة serious أو critical، ولا تمرير أفقي، ولا عنصر ظاهر يتجاوز الشاشة.
 // الخلفية مُحاكاة كما في leaders-a11y.spec.js وleaders-expert-dashboard.spec.js وleaders-org-portal-states.spec.js.
+import { orgMe } from './org-fixture.js';
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 
@@ -73,10 +74,15 @@ const ROLES = [
     await mount(page, { session: ['mi_leaders_expert_session', 'x'.repeat(40)] }); await page.goto(`${BASE}/x`);
     await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toBeVisible();
   }],
-  ['المنسق', async (page) => {
-    await mount(page, { session: ['mi_leaders_coord_session', 'c'.repeat(40)] }); await page.goto(`${BASE}/org`);
-    await expect(page.getByText('سارة الأحمد').first()).toBeVisible();
-  }],
+  // عروض لوحة الجهة الأربعة كاملة البيانات، والجهة الفارغة، والراعي التنفيذي
+  ...[['', 'اليوم'], ['?view=people', 'المشاركون'], ['?view=initiatives', 'المبادرات'], ['?view=impact', 'الأثر والتقارير'], ['', 'فارغة', { empty: true }], ['', 'راعٍ', { perms: { list: false, activity: false, initiatives: false } }]]
+    .map(([q, name, o]) => [`مسؤول الجهة: ${name}`, async (page) => {
+      await mount(page, { session: ['mi_leaders_coord_session', 'c'.repeat(40)] });
+      await page.route(/functions\/v1\/leaders-api/, (r) => (JSON.parse(r.request().postData() || '{}').action === 'coord.me' ? r.fulfill({ json: orgMe(o) }) : r.fallback()));
+      await page.goto(`${BASE}/org${q}`);
+      await expect(page.locator('#op-view-h')).toBeVisible();
+      await expect(page.getByTestId(o?.empty ? 'org-start' : 'org-tabs')).toBeVisible();
+    }]),
   ['الراعي', async (page) => {
     await mount(page); await page.goto(`${BASE}/outcome?t=${T}`);
     await expect(page.getByText('أتمتة طلبات الصيانة').first()).toBeVisible();

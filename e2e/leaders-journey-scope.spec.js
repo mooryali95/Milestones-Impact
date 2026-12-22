@@ -73,7 +73,7 @@ for (const size of SIZES) {
     });
     await page.addInitScript(() => localStorage.setItem('mi_leaders_coord_session', 'c'.repeat(40)));
     await page.setViewportSize({ width: size.width, height: size.height });
-    await page.goto('http://localhost:4304/org');
+    await page.goto('http://localhost:4304/org?view=people');
     await expect(page.getByText('هيئة التطوير').first()).toBeVisible();
     // فتح اللوحة لا يطلب رحلة ولا سجلًا (طلب اللوحة الواحد يحرسه leaders-audit-round2)
     expect(calls.some((a) => a.startsWith('coord.participant'))).toBe(false);

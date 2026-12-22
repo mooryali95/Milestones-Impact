@@ -22,14 +22,15 @@ async function org(page, extra = {}) {
 test('لوحة الجهة: المرحلة الجارية لا الحالة الإدارية، و«من 50 مقعدًا»، والجدول بعنوانه ورؤوس أعمدته', async ({ page }) => {
   await org(page);
   await page.addInitScript(() => localStorage.setItem('mi_leaders_coord_session', 'c'.repeat(40)));
-  await page.goto('http://localhost:4304/org');
+  await page.goto('http://localhost:4304/org?view=people');
   const table = page.getByRole('table', { name: /مشاركو هيئة التطوير/ });
   await expect(table).toBeVisible();
   await expect(table.getByRole('columnheader', { name: 'المرحلة' })).toBeVisible();
   await expect(table.getByText('التدريب')).toBeVisible();
   await expect(table.getByText('معتمد المستوى')).toHaveCount(0);
-  await expect(page.getByText('من 50 مقعدًا')).toBeVisible();
   await expect(page.getByRole('searchbox', { name: 'ابحث' })).toBeVisible();
+  await page.getByTestId('org-tab-today').click();
+  await expect(page.getByText('من 50 مقعدًا')).toBeVisible();
 });
 
 // فحص الجاهزية p-entry-9: السؤال نافذة من التطبيق بثلاثة أزرار صريحة، لا سؤال المتصفح الذي كان «إلغاء» فيه خروجًا

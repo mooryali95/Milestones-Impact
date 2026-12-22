@@ -19,7 +19,7 @@ describe('إحصائيات المبادرات للجهة', () => {
   it('المراحل بأعدادها وتفصيل البطاقة، والمعتمدة مقابل المكتملة، والنطاقات، وكتم المتوسط', () => {
     render(<InitiativeStats s={S} />);
     const box = el.querySelector('[data-testid=org-initiative-stats]');
-    expect(box.querySelector('h3').textContent).toBe('إحصائيات المبادرات');
+    expect(box.querySelector('h2').textContent).toBe('إحصائيات المبادرات');
     expect(box.querySelector('[data-stage=card]').textContent).toContain('البطاقة 4 (مسودة 1 · بانتظار الاعتماد 2 · معتمدة 1)');
     expect(box.querySelector('[data-stage=approved]').textContent).toContain('معتمدة 3');
     expect(box.querySelector('[data-testid=org-stats-complete]').textContent).toBe('1مكتملة بكل بنودها');

@@ -13,15 +13,15 @@ import {
   allFor, audit, CONFIG, consentNeeded, coordinatorInviteMail, orgJoinUrl, logConsent, mailTopicPolicy, orgAccessMail, coordinatorSignInMail, coordinatorWeeklyMail, db, Fail, hash, mailGuard, must, randomCode, randomToken, reserveCodeAttempt, mailLater, sendMail, sendOrDiscard,
   ORG_COLS_NO_LOGO,
 } from './core.ts';
-import { inProgram, orgCohort, coordParticipant, coordPermissions, coordSeesAllStates, COORD_TEMPLATES, isEmail, MIN_COHORT, orgVisibility, templateOf, viewerActive, isoWeek, latinDigits, normalizeEmail, normalizePhone } from './logic.js';
-import { contactFor, org as orgPayload, requireWrite } from './admin.ts';
+import { inProgram, orgCohort, pickCohort, coordParticipant, coordPermissions, coordSeesAllStates, COORD_TEMPLATES, isEmail, MIN_COHORT, orgVisibility, splitSafe, templateOf, viewerActive, isoWeek, latinDigits, normalizeEmail, normalizePhone } from './logic.js';
+import { contactFor, funnel, org as orgPayload, requireWrite } from './admin.ts';
 // لصفوف «المتابعة» في ملف الدفعة (rosterRows): القراءتان نفساهما اللتان في قائمة المشاركين
 import { baselineProgress, journeyFile, lastActiveFor } from './admin.ts';
 import { itemStateKey } from './journey-who.js';
 import { onboardingOf, STUCK_STEPS } from './onboarding.js';
 import { adminReport as impactReport, awaitingFor, confirmRater } from './impact.ts';
 import { orgRaterView } from './manager-rating.js';
-import { orgInitiativeStats, orgInitiativeStatuses, orgList as initiativesFor, staffJourneyItems } from './capstone.ts';
+import { initiativeStatsOf, orgInitiativeStats, orgInitiativeStatuses, orgList as initiativesFor, staffJourneyItems } from './capstone.ts';
 import { portfolioOutcomes } from './tracking.js';
 import { coordTeam } from './team.ts';
 import { orgFeedback } from './feedback360.ts';
@@ -155,6 +155,29 @@ export async function logout(sessionId: string) {
 }
 
 // ── 3. لوحة الجهة كما يراها المنسق ──
+/** أرقام مجموعة مشاركين: الحساب الواحد لأرقام الجهة كلها ولأرقام كل دفعة منها (by_cohort)، فلا يُعدّ رقم بطريقتين.
+ *  rows: صفوف كل المشاركين بتقدمهم ومستوياتهم المسموحة (levels فارغة بلا صلاحية المستويات، فلا يُحصى مسارهم) */
+export function numbersOf(rows: any[], now = Date.now()) {
+  const weekAgo = now - 7 * 864e5;
+  const f = funnel(rows);
+  const by_track: Record<string, number> = {}, by_via: Record<string, number> = {};
+  for (const p of rows) {
+    // D18: المسار مشتق من المستويات، فيُحصى لمن خرجت مستوياته وحدهم
+    if (p.levels && p.track) by_track[p.track] = (by_track[p.track] || 0) + 1;
+    by_via[p.org_via || 'none'] = (by_via[p.org_via || 'none'] || 0) + 1;
+  }
+  const since = (d: any) => !!d && Date.parse(d) > weekAgo;
+  return {
+    kpis: {
+      total: rows.length, joined_week: rows.filter((p) => since(p.created_at)).length,
+      // عدد مجمّع من الصفوف الأصلية: يظهر ولو لم تُمنح صلاحية النشاط الفردي
+      active_week: rows.filter((p) => since(p.last_login_at)).length,
+      approved: f.approved, completed: f.completed,
+      avg_progress: rows.length ? Math.round(rows.reduce((a, p) => a + p.progress, 0) / rows.length) : 0,
+    },
+    funnel: f, by_track, by_via,
+  };
+}
 export async function dashboardFor(c: any) {
   const perms = coordPermissions(c.permissions, c.template);
   const d: any = await orgPayload({ id: c.organization_id });
@@ -198,15 +221,12 @@ export async function dashboardFor(c: any) {
   // الأرقام المجمّعة من كل مشاركي الجهة، والصفوف الفردية تمر عبر الصلاحيات (بلا «القائمة» لا صف واحد)
   const full = d.participants.map((p: any) => ({ ...p, progress: progressBy[p.id] ?? 0, stage: stageBy[p.id] ?? null, pass_tally: passBy[p.id] ?? null,
     stages: nowBy[p.id]?.stages || [], tracks: nowBy[p.id]?.tracks || [], levels: shared.has(p.id) ? levelsBy[p.id] || null : null }));
-  const participants = full.map((p: any) => coordParticipant(p, perms)).filter(Boolean);
   // D18: المسار مشتق من المستويات، فيُحصى لمن خرجت مستوياته وحدهم (صلاحية المستويات وموافقة المشارك)،
   // لا من by_track الإداري الذي يعدّ الجميع
-  const byTrack: Record<string, number> = {};
   // وعنوان كل مسار معدود بجانبه، فلا يُبحث عنه في صفوف قد لا تصل (منسق بالمستويات بلا «القائمة»)
   const trackTitles: Record<string, string> = {};
-  for (const p of full) if (p.levels && p.track) { byTrack[p.track] = (byTrack[p.track] || 0) + 1; if (p.track_title) trackTitles[p.track] = p.track_title; }
-  const weekAgo = Date.now() - 7 * 864e5;
-  const avg = full.length ? Math.round(full.reduce((a: number, p: any) => a + p.progress, 0) / full.length) : 0;
+  for (const p of full) if (p.levels && p.track && p.track_title) trackTitles[p.track] = p.track_title;
+  const totals = numbersOf(full);
   // استهلاك مقاعد العقد (D20): من ثبتت رعايته، ومن ينتظر قرار الرعاية لامتلائها أو لخروجه عن مدة العقد
   // وحساب الاختبار (is_test) خارجها كما هو خارج بقية أرقام اللوحة (forStats): كانت الترويسة تقول «1 من 50 مقعدًا»
   // وخريطة الرحلة والمؤشرات صفر لأن الحساب الوحيد حساب اختبار (بلاغ المالك 2026-11-11). عدده يعود للبوابة لتذكره بصدق
@@ -226,10 +246,34 @@ export async function dashboardFor(c: any) {
   // ولا دفعة حالية فيها أعضاء من الجهة: خريطة دفعة الجهة الواحدة (orgCohort) بكل أعضائها كما كانت
   const orgCohortRows = [...(must(await db.from('cohorts').select('*').eq('organization_id', c.organization_id)) as any[] || []), ...(must(await db.from('cohorts').select('*').eq('is_default', true)) as any[] || [])];
   const enrolled = await allFor((rows as any[]).map((r: any) => r.id), () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id').order('cohort_id'));
-  const groups: { cohort: any; ids: string[] | null }[] = orgMapCohorts({ cohorts: orgCohortRows, orgId: c.organization_id, ids: (rows as any[]).map((r: any) => r.id), enrollments: enrolled as any[] });
+  // دفعة كل مشارك (pickCohort، القاعدة نفسها في الإدارة والرحلة) لمبدّل الدفعة في الصفحة: دفعات الجهة والمفتوحة العامة وحدها،
+  // فمن إلحاقه في دفعة تخص جهة أخرى يبقى في «كل الدفعات» بلا اسم دفعة
+  const enrOf: Record<string, any[]> = {};
+  for (const e of enrolled as any[]) (enrOf[e.participant_id] ||= []).push(e);
+  const known = new Set(orgCohortRows.map((x: any) => x.id));
+  const more = [...new Set((enrolled as any[]).map((e: any) => e.cohort_id).filter((id: any) => id && !known.has(id)))];
+  const others = more.length ? (must(await db.from('cohorts').select('*').in('id', more)) as any[] || []) : [];
+  const cohortOf: Record<string, any> = {};
+  for (const p of full) {
+    const x = pickCohort({ enrollments: enrOf[p.id] || [], cohorts: [...orgCohortRows, ...others], organizationId: c.organization_id }).cohort;
+    if (x && (!x.organization_id || x.organization_id === c.organization_id)) cohortOf[p.id] = x;
+  }
+  const inCohorts = [...new Map(Object.values(cohortOf).map((x: any) => [x.id, x])).values()]
+    .map((x: any) => ({ x, list: full.filter((p: any) => cohortOf[p.id]?.id === x.id) }));
+  // بلا «القائمة» لا تُفصل الأرقام بالدفعة إن كانت فيها مجموعة دون الحد الأدنى: رقمها يصف أفرادًا بعينهم، ويُعرف بالطرح ولو حُذفت
+  const split = perms.list !== false || splitSafe([...inCohorts.map((g) => g.list.length), full.filter((p: any) => !cohortOf[p.id]).length]);
+  // خرائط الدفعات بعضوية المبدّل نفسها (cohortOf): من لا إلحاق له في خريطة العامة كما هو في مبدّلها، فلا دفعة تُختار بلا خريطة
+  const groups: { cohort: any; ids: string[] | null }[] = orgMapCohorts({ cohorts: inCohorts.map((g) => g.x), orgId: c.organization_id, ids: full.map((p: any) => p.id),
+    enrollments: Object.entries(cohortOf).map(([participant_id, x]: any) => ({ participant_id, cohort_id: x.id })) });
   if (!groups.length) groups.push({ cohort: orgCohort(orgCohortRows, c.organization_id).cohort, ids: null });
+  const by_cohort = (split ? inCohorts : [])
+    .sort((a, b) => b.list.length - a.list.length || String(b.x.starts_on || b.x.created_at || '').localeCompare(String(a.x.starts_on || a.x.created_at || '')))
+    .map(({ x, list }) => ({ cohort_id: x.id, name: x.name || '', members: list.length, ...numbersOf(list) }));
+  const participants = full.map((p: any) => { const r = coordParticipant(p, perms); return r && { ...r, cohort_id: cohortOf[p.id]?.id || null }; }).filter(Boolean);
   const journey_maps: any[] = [];
-  for (const g of groups.slice(0, 8)) {
+  // والخريطة لكل دفعة تفصيل كغيره: حين لا يُفصل تبقى مراحل الجهة كلها (funnel) وحدها. ودفعة واحدة تضم الجميع ليست تفصيلًا
+  const mapped = split || (groups.length === 1 && (!groups[0].ids || groups[0].ids.length === full.length)) ? groups.slice(0, 8) : [];
+  for (const g of mapped) {
     const def: any = await journeyDefinition({}, g.cohort);
     const program = def.program_id ? (await db.from('programs').select('name').eq('id', def.program_id).maybeSingle()).data : null;
     const mapStages = (def.stages || []).filter((s: any) => s.active !== false).sort((a: any, b: any) => a.sort - b.sort);
@@ -246,20 +290,20 @@ export async function dashboardFor(c: any) {
     journey_maps.push({ cohort_id: g.cohort?.id || null, name: g.cohort?.name || '', members: g.ids ? g.ids.length : (rows as any[]).length, map });
   }
   const journey_map = journey_maps[0]?.map || null;
-  return {
+  const out = {
     success: true,
     // رابط تسجيل الموظفين (org-6): هو نفسه الذي تحمله رسالة دعوة المنسق (sendInvite) وبشرطها، لجهة نشطة وحدها،
     // فلا يبقى بريد الدعوة مصدره الوحيد. والحالة الفارغة في اللوحة تحيل إليه
     org: { name: d.org.name, short_name: d.org.short_name, color: d.org.color, seats: d.org.seats, sector: d.org.sector,
       join_url: d.org.status === 'active' ? orgJoinUrl(d.org.invite_code) : null },
     permissions: perms,
-    funnel: d.funnel, by_track: byTrack, track_titles: trackTitles, by_via: d.by_via,
+    funnel: totals.funnel, by_track: totals.by_track, track_titles: trackTitles, by_via: totals.by_via,
+    // أرقام كل دفعة بالحساب نفسه (numbersOf): مبدّل الدفعة في البوابة يبدّل الأرقام ولا يحسبها
+    by_cohort,
+    // دفعات الجهة نفسها ولو أُغلقت: صفر يعني أن دفعتها لم تُنشأ بعد، ومن لا دفعة له في المفتوحة العامة (بطاقة «لا دفعة» في البوابة)
+    own_cohorts: orgCohortRows.filter((x: any) => x.organization_id === c.organization_id).length,
     kpis: {
-      total: full.length,
-      joined_week: full.filter((p: any) => Date.parse(p.created_at) > weekAgo).length,
-      // عدد مجمّع من الصفوف الأصلية: يظهر ولو لم تُمنح صلاحية النشاط الفردي
-      active_week: (rows as any[]).filter((p: any) => p.last_login_at && Date.parse(p.last_login_at) > weekAgo).length,
-      approved: d.funnel.approved, completed: d.funnel.completed, avg_progress: avg,
+      ...totals.kpis,
       seats: d.org.seats ?? null, seats_used: seatsUsed, seats_waiting: waiting, test_accounts: testIds.size,
     },
     participants,
@@ -267,11 +311,14 @@ export async function dashboardFor(c: any) {
     // خريطة لكل دفعة حالية (م5): المحوّل في البوابة يعرضها حين تكون أكثر من واحدة
     journey_maps: journey_maps.length > 1 ? journey_maps.map(({ cohort_id, name, members, map }) => ({ cohort_id, name, members, map })) : null,
     // تصور الوثائق 2026-11-29: دفعات الجهة الحالية لتصدير وثائقها (المعرّف والاسم وحدهما)، ولو كانت دفعة واحدة
-    export_cohorts: journey_maps.filter((m) => m.cohort_id).map(({ cohort_id, name }) => ({ cohort_id, name })),
+    export_cohorts: groups.slice(0, 8).filter((g) => g.cohort?.id).map((g) => ({ cohort_id: g.cohort.id, name: g.cohort.name || '' })),
     // «فريق البرنامج» (تصور ربط الخبراء بالجهة، قرار المالك 2026-11-11): أسماء وأدوار بلا وسائل تواصل، بصلاحية «الفريق».
     // تعذّر قراءته يُقال في بطاقته ولا يُسقط اللوحة
     program_team: perms.team ? await coordTeam(c.organization_id, perms).catch((e) => { console.error('coord team', e); return { error: 'تعذّر قراءة فريق البرنامج الآن، حاول بعد قليل' }; }) : null,
   };
+  // دفعة كل مشارك لما بعدها على الخادم (سجل المبادرات في dashboard): خاصية لا تُعدّ، فلا تخرج في أي رد
+  Object.defineProperty(out, 'cohort_of', { value: Object.fromEntries(Object.entries(cohortOf).map(([id, x]: any) => [id, x.id])), enumerable: false });
+  return out;
 }
 // أثر الجهة: القياس المبدئي مقابل البعدي لمشاركيها. الأرقام المجمعة للجميع،
 // وصفوف المشاركين بأسمائهم فقط لمن مُنح صلاحية المستويات، وبلا بريد دائمًا.
@@ -314,10 +361,21 @@ export async function dashboard(c: any) {
   // والأسماء فيها لمن يرى قائمة المشاركين فقط
   // وبإذن «المبادرات» الفردي (قرار المالك 2026-12-02) كل الحالات بوسمها، ليتابع المسؤول أين وصل كل مشارك
   const allStates = coordSeesAllStates(coordPermissions(c.permissions, c.template));
+  const cohortIds = new Set((r.by_cohort || []).map((x: any) => x.cohort_id));
+  const cohortOf = (pid: string) => { const id = r.cohort_of?.[pid]; return cohortIds.has(id) ? id : null; };
   r.initiatives = inits.filter((x: any) => allStates || x.status === 'approved')
-    .map((x: any) => (list ? x : { ...x, participant_id: null, full_name: null }));
+    .map((x: any) => ({ ...x, cohort_id: cohortOf(x.participant_id), ...(list ? {} : { participant_id: null, full_name: null }) }));
   // أثر المبادرات في الجهة: من ملخص المتابعة نفسه الذي يراه القائد والمستشار، للمعتمدة وحدها
-  r.outcomes = portfolioOutcomes(r.initiatives.filter((x: any) => x.status === 'approved').map((x: any) => ({ summary: x.tracking, cost: x.cost, title: x.initiative })));
+  const outcomesOf = (xs: any[]) => portfolioOutcomes(xs.filter((x: any) => x.status === 'approved').map((x: any) => ({ summary: x.tracking, cost: x.cost, title: x.initiative })));
+  r.outcomes = outcomesOf(r.initiatives);
+  // «المبادرات المعتمدة» في رأس الصفحة من السجل نفسه، وnull حين يحجب مفتاح الرؤية المبادرات عن الجهة. ومعها أرقام كل دفعة
+  const approvedOf = (xs: any[]) => (vis.coord_initiatives ? xs.filter((x: any) => x.status === 'approved').length : null);
+  r.kpis = { ...r.kpis, initiatives_approved: approvedOf(r.initiatives) };
+  for (const g of r.by_cohort || []) {
+    const mine = r.initiatives.filter((x: any) => x.cohort_id === g.cohort_id);
+    g.kpis.initiatives_approved = approvedOf(mine);
+    g.outcomes = outcomesOf(mine);
+  }
   // D19: مقيّمون بانتظار تأكيد المنسق، لمن يرى قائمة المشاركين (ratersPendingFor)
   const [raters] = await Promise.all([
     ratersPendingFor(c, r.participants),
@@ -326,7 +384,10 @@ export async function dashboard(c: any) {
   ]);
   r.raters_pending = raters;
   // إحصائيات المبادرات (قرار المالك 2026-12-09): أرقام مجمّعة بإذن initiative_stats الفردي، تحت مفتاح رؤية المبادرات نفسه، ولو بلا «القائمة»
-  if (ini.stats) r.initiative_stats = ini.stats;
+  if (ini.stats) {
+    r.initiative_stats = ini.stats;
+    for (const [id, s] of Object.entries(cohortStats(ini.st || {}, r.by_cohort || [], cohortOf))) r.by_cohort.find((g: any) => g.cohort_id === id).initiative_stats = s;
+  }
   // تقييم 360: أعداد ونسبة استجابة، ومتوسط كل إطار فوق حد الجهة وحده (orgTotals)، لمن يرى الدرجات. لا صف فردي أبدًا
   // و360 المخفي (feedback360.enabled) لا يصل المنسق: null فتخفي البطاقة نفسها. يُضاف إلى مفتاح الرؤية ولا يحل محله،
   // والمفاتيح الثلاثة في الحمولة لتقرأها الواجهة (المرحلة P3)
@@ -352,12 +413,25 @@ function statsWanted(c: any, vis: Record<string, any>) {
 /** سجل مبادرات الجهة (orgList) وإحصاؤها (initiativeStatsFor) للوحة معًا: أعمدة المبادرة تُحسب مرة لمشاركي الجهة ويتقاسمانها،
  *  فلا تُبنى وثيقة معتمدة مرتين في فتح اللوحة. بلا مفتاح الرؤية: سجل فارغ ولا إحصاء. تعذّر الحساب المشترك: السجل يحسب ما يحتاجه
  *  بنفسه كما كان، والإحصاء null كما كان (تعذّره لا يُسقط اللوحة) */
-export async function orgInitiativesFor(c: any, vis: Record<string, any>): Promise<{ list: any[]; stats: any | null }> {
+export async function orgInitiativesFor(c: any, vis: Record<string, any>): Promise<{ list: any[]; stats: any | null; st?: Record<string, any> }> {
   if (!vis.coord_initiatives) return { list: [], stats: null };
   if (!statsWanted(c, vis)) return { list: await initiativesFor(c.organization_id), stats: null };
   const shared = await orgInitiativeStatuses(c.organization_id).catch((e) => { console.error('initiative stats:', (e as Error)?.message || e); return null; });
   const list = await initiativesFor(c.organization_id, shared?.st ?? null);
-  return { list, stats: shared ? await initiativeStatsFor(c, vis, shared) : null };
+  const stats = shared ? await initiativeStatsFor(c, vis, shared) : null;
+  return { list, stats, ...(stats ? { st: shared!.st } : {}) };
+}
+/** إحصاء المبادرات لكل دفعة من الأعمدة نفسها (initiativeStatsOf). نطاقات الجاهزية ومتوسطها لا تخرج لدفعة إلا إن بلغت كل مجموعة
+ *  (ومن لا دفعة ظاهرة له) الحد الأدنى أو خلت، وإلا كشف الطرح من رقم الجهة كلها ما يُكتم */
+export function cohortStats(st: Record<string, any>, groups: { cohort_id: string; members: number }[], cohortOf: (pid: string) => string | null) {
+  const of = (id: string | null) => Object.fromEntries(Object.entries(st).filter(([pid]) => cohortOf(pid) === id));
+  const building = (x: Record<string, any>) => Object.values(x).filter((r: any) => ['card', 'chapters', 'returned'].includes(r.stage) && r.readiness != null).length;
+  const parts = groups.map((g) => ({ g, st: of(g.cohort_id) }));
+  const safe = splitSafe([...parts.map((p) => p.st), of(null)].map(building));
+  return Object.fromEntries(parts.map(({ g, st: s }) => {
+    const r: any = initiativeStatsOf(s, g.members);
+    return [g.cohort_id, safe ? r : { ...r, ready_bands: null, avg_readiness: null, ...(building(s) ? { avg_suppressed: true } : {}) }];
+  }));
 }
 
 // ── 4. تحكم المدير ──

@@ -63,7 +63,7 @@ test('الخريطة: الأطوار الثلاثة والمراحل العشر 
   // أعمدة القمع الأربعة لا تتكرر مع الخريطة
   await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toHaveCount(0);
   const node = page.locator('.jm-node').nth(4);
-  await expect(node).toHaveAttribute('aria-label', /التوجيه على رأس العمل \(موقع الدفعة على جدولها اليوم\): 7 أشخاص هنا، 10 تجاوزوها، 7 لم يصلوها، 3 تجاوزوا موعدها/);
+  await expect(node).toHaveAccessibleName(/التوجيه على رأس العمل \(موقع الدفعة على جدولها اليوم\): 7 أشخاص هنا، 10 تجاوزوها، 7 لم يصلوها، 3 تجاوزوا موعدها/);
   await node.click();
   await expect(node).toHaveAttribute('aria-expanded', 'true');
   const panel = page.getByRole('region', { name: 'تفاصيل مرحلة التوجيه على رأس العمل' });

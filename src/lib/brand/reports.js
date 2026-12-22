@@ -4,7 +4,8 @@
 // دوال صافية تعيد { meta, body }؛ يفتحها openDocument أو تُختبر وحدها.
 import { bars, callout, chain, esc, isoDay, kpis, points, progress, raw, section, table, today } from './doc.js';
 
-import { PARTICIPANT_STATUS as STATUS } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, PARTICIPANT_STATUS as STATUS } from '../../../supabase/functions/leaders-api/labels.js';
+import { stageOf } from '../../../supabase/functions/leaders-api/participant-stage.js';
 export { STATUS };
 const FUNNEL_EN = { registered: 'Joined', profiled: 'Profiled', assessed: 'Assessed', approved: 'Placed', completed: 'Completed' };
 const FUNNEL = BASE_FUNNEL.map(([k, t]) => [k, t, FUNNEL_EN[k]]);
@@ -52,7 +53,7 @@ export function orgReport(d, audience = 'admin') {
   if (audience === 'coordinator' && perms.contact) cols.push({ label: 'البريد', ltr: true });
   if (audience === 'coordinator' && perms.scores) cols.push({ label: 'المستويات' });
   const rows = ps.map((p) => {
-    const r = [raw(`<b style="font-weight:400">${esc(p.full_name)}</b>`), p.job_title || '', ...(showTrack ? [p.track_title || (audience === 'coordinator' ? '' : p.track && REPORT_AR.trackUnnamed) || '·'] : []), STATUS[p.status] || '·'];
+    const r = [raw(`<b style="font-weight:400">${esc(p.full_name)}</b>`), p.job_title || '', ...(showTrack ? [p.track_title || (audience === 'coordinator' ? '' : p.track && REPORT_AR.trackUnnamed) || '·'] : []), stageOf(p) || '·'];
     if (showProgress) r.push(raw(progress(p.progress || 0)));
     r.push(fmt(p.last_login_at));
     if (audience === 'coordinator' && perms.contact) r.push(p.email || '');
@@ -62,7 +63,7 @@ export function orgReport(d, audience = 'admin') {
 
   const body = [
     section('Overview', 'ملخص الجهة', kpis([
-      { value: k.total, label: o.seats ? `مشارك من ${o.seats} مقعد` : 'مشارك' },
+      { value: k.total, label: o.seats && !d.scope_name ? `مشارك من ${o.seats} مقعد` : 'مشارك' },
       { value: k.joined_week ?? 0, label: 'انضموا هذا الأسبوع' },
       { value: k.active_week ?? 0, label: 'نشطون هذا الأسبوع' },
       { value: k.approved ?? 0, label: 'اعتُمد مسارهم' },
@@ -73,7 +74,7 @@ export function orgReport(d, audience = 'admin') {
     section('Sources', 'طريقة الانضمام', bars(Object.entries(d.by_via || {}).sort((a, b) => b[1] - a[1]).map(([key, n]) => ({ label: VIA[key] || VIA.none, value: n })), k.total)),
     ...(audience === 'admin' && Object.keys(d.by_campaign || {}).length
       ? [section('Campaigns', 'الحملات', bars(Object.entries(d.by_campaign).sort((a, b) => b[1] - a[1]).map(([key, n]) => ({ label: key, value: n })), k.total, { ltr: true }))] : []),
-    section('Participants', 'المشاركون', table(cols, rows, 'لم ينضم أحد من الجهة بعد'), `${ps.length} مشارك، مرتبون كما في اللوحة.`),
+    section('Participants', 'المشاركون', table(cols, rows, 'لم ينضم أحد من الجهة بعد'), `${countAr(ps.length, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')}، مرتبون كما في اللوحة.`),
   ].join('');
 
   return {
@@ -81,10 +82,10 @@ export function orgReport(d, audience = 'admin') {
       kind: 'ORG', kindLabel: 'تقرير الجهة', eyebrow: 'برنامج القادة · تقرير الجهة',
       // هوية القادة بمقاس التسليم (المرحلة 1 من تعميم المقاس، 2026-12-12): غلاف وترويسة وغلاف ختامي كوثيقة المبادرة
       brand: leadersBrand(o), refLabel: 'رقم التقرير', pageAr: true,
-      title: `تقرير ${o.name}`, subtitle: 'برنامج القادة من Milestone Impact',
+      title: `تقرير ${o.name}${d.scope_name ? `: ${d.scope_name}` : ''}`, subtitle: 'برنامج القادة من Milestone Impact',
       // اسم الملف يُظهر زر «تحميل PDF» في الشريط: من الخادم حين تتاح تذكرة، وإلا في المتصفح (المرحلة 3أ)
-      pdfName: reportFileName('تقرير', o.name),
-      rows: [['الجهة', o.name], ['القطاع', o.sector || '·'], ['تاريخ الإصدار', today()], ['الجمهور', audience === 'admin' ? 'إدارة البرنامج' : 'مسؤول الجهة']],
+      pdfName: reportFileName('تقرير', d.scope_name ? `${o.name} ${d.scope_name}` : o.name),
+      rows: [['الجهة', o.name], ...(d.scope_name ? [['الدفعة', d.scope_name]] : []), ['القطاع', o.sector || '·'], ['تاريخ الإصدار', today()], ['الجمهور', audience === 'admin' ? 'إدارة البرنامج' : 'مسؤول الجهة']],
       confidential: `سري: مخصص لـ ${o.name} وإدارة البرنامج فقط`,
       closing: 'أُعدّ هذا التقرير آليًا من بيانات برنامج القادة لحظة إصداره، ويعكس حالة المشاركين في ذلك التاريخ.',
     },

@@ -32,7 +32,7 @@ describe('سطر العد', () => {
     expect(exportCountAr(1, [], 0)).toBe('يدخل 1 من 1.');
     expect(exportCountAr(1, [], 2)).toBe('يدخل 1 من 1، واستُبعد 2 حسابًا مدموجًا.');
     expect(exportCountAr(32, sk, 1)).toBe('يدخل 32 من 49 في ملف ZIP واحد بملف بيان، ويُستثنى 17: 15 بلا بطاقة بعد، و1 بطاقة بلا وثيقة بعد، و1 حساب اختبار، واستُبعد 1 حسابًا مدموجًا.');
-    expect(exportCountAr(0, [{ reason: null }])).toBe('يدخل 0 من 1، ويُستثنى 1: 1 لا تدخل.');
+    expect(exportCountAr(0, [{ reason: null }])).toBe('يدخل 0 من 1، ويُستثنى 1: 1 لا تُصدَّر لسبب آخر.');
   });
 });
 
