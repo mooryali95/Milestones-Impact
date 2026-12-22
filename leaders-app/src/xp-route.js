@@ -9,6 +9,7 @@
 //   ?col=waiting|idle|late   عمود لوحة الفرز معروض كله
 //   ?q=<بحث>&needs=1         بحث «مشاركوك» وتصفية «بانتظارك»
 //   ?k=<نوع>                 شريحة الصندوق الواحد (INBOX_KINDS في xp-inbox.js)، وغيابه «الكل»
+//   ?view=supervision&item=<نوع>:<معرف>  «الإشراف» للمشرف العام وحده (SupervisorOverview)، والبند المفتوح للقرار فيها
 //   ?ref=mine,hall | ?ref=-  مقاطع المرجع المفتوحة (تصور لوحة الخبير، المرحلة 2)، و«-» كلها مطوية، وغيابه الافتراضي (XP_REF_OPEN)
 // بقية معاملات العنوان (tab=messages وprefs من ذيل البريد) تبقى كما هي. المسار المجهول تحت /x يقع على اللوحة.
 // العنوان مصدر الحالة عند الإقلاع والرجوع، والواجهة تكتبه بـreplaceState عند تغيّر التصفية وبـpushState عند فتح ملف.
@@ -19,17 +20,19 @@ import { INBOX_KINDS } from './xp-inbox.js';
 export const XP_BASE = '/x';
 export const XP_COLS = ['waiting', 'idle', 'late'];
 // مقاطع المرجع بترتيبها، وما يُفتح منها افتراضيًا: «مشاركوك» وفيه متابعة العالقين والمتأخرين، والباقي مطوي حتى يُطلب
-export const XP_REFS = Object.freeze(['mine', 'sessions', 'hall', 'supervisor', 'more']);
+export const XP_REFS = Object.freeze(['mine', 'sessions', 'hall', 'more']);
 export const XP_REF_OPEN = Object.freeze(['mine']);
+const ITEM_RE = /^[a-z0-9_]{1,24}:[A-Za-z0-9-]{1,64}$/;
 const ID_RE = /^[A-Za-z0-9-]{1,64}$/;
 
-/** @returns {{ file: string|null, decide: string|null, card: string|null, read: 'model'|null, col: string|null, q: string, needs: boolean, ref: string[]|null, k: string }} */
+/** @returns {{ file: string|null, decide: string|null, card: string|null, read: 'model'|null, col: string|null, q: string, needs: boolean, ref: string[]|null, k: string, sup: boolean, item: string|null }} */
 export function parseXpRoute(pathname = '/x', search = '') {
   const m = /^\/x\/([pcg])\/([^/]+)\/?$/.exec(pathname || '');
   let file = null, decide = null, card = null;
   if (m) { try { const id = decodeURIComponent(m[2]); if (ID_RE.test(id)) { if (m[1] === 'p') file = id; else if (m[1] === 'g') card = id; else decide = id; } } catch { /* معرف مشوه: اللوحة */ } }
   const s = new URLSearchParams(search || '');
   const col = s.get('col');
+  const sup = s.get('view') === 'supervision';
   return {
     file,
     decide,
@@ -40,6 +43,8 @@ export function parseXpRoute(pathname = '/x', search = '') {
     needs: s.get('needs') === '1',
     k: INBOX_KINDS.includes(s.get('k')) ? s.get('k') : '',
     ref: s.has('ref') ? (s.get('ref') || '').split(',').filter((k) => XP_REFS.includes(k)) : null,
+    sup,
+    item: sup && ITEM_RE.test(s.get('item') || '') ? s.get('item') : null,
   };
 }
 

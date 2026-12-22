@@ -26,7 +26,7 @@ import { autoNudgeCounts, recentlyNudged, weeklyNudges } from './nudges.ts';
 import { weeklyCandidates, WEEKLY_OUT_STATUSES, WEEKLY_SEND_MAX } from './nudge.js';
 import { cutoffFrom, lateNoticeAllowed, MILESTONE_GRACE_DAYS, withApprovalBlocks } from './milestones.js';
 import { MAIL_GUARD_ACTIONS, planCutoffFor, planGuard } from './cohort-plan.js';
-import { CARD_MAIL_AR, CARD_ON_BEHALF_AR, CHAPTER_READ_AR, DIM_AR, doerAr, doerKind, isAdvisorKind, expertRoleAr, RUBRIC_SCALE } from './labels.js';
+import { CARD_MAIL_AR, CARD_ON_BEHALF_AR, CHAPTER_READ_AR, DIM_AR, doerAr, doerKind, isAdvisorKind, expertRoleAr, RUBRIC_SCALE, XP_SUP_AR } from './labels.js';
 import { bulkReadIds, chapterNoteOnly, isGateModel, readingCounts, readingList } from './model-review.js';
 import { hostOf, INVITE_CODE_RE, INVITE_CODE_RULE_AR, orgDomainIssue } from './domains.js';
 import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions, seatsUsed, seatsUsedByOrg } from './entitlements.ts';
@@ -1750,7 +1750,11 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   const wantsRead = b.mark_read === true && b.status !== 'returned';
   // note_only: ملاحظة الفصل من صفحة المبادرة تكتب الملاحظة وحدها، فلا تمسح تقدير الفصل ونقاطه المعطاة في «كتاب القائد ← التقييم»
   const noteOnly = !wantsRead && b.note_only === true && b.status !== 'returned';
-  const { data: cur } = b.status === 'returned' || wantsRead || noteOnly ? await db.from('model_submissions').select('participant_id, status, learning_models(key, capstone_sort)').eq('id', String(b.id)).maybeSingle() : { data: null };
+  const { data: row } = await db.from('model_submissions').select('participant_id, status, learning_models(key, capstone_sort)').eq('id', String(b.id)).maybeSingle();
+  const cur = b.status === 'returned' || wantsRead || noteOnly ? row : null;
+  // قرار البطاقة يُكتب بشرط حالتها، فقرار سبقه من مراجع آخر لا يُكتب فوقه: الخبير والمشرف العام لما ينتظر قرارًا وحده («مسلَّمة»)،
+  // والإدارة على الحالة التي قرأتها (تعدّل ملاحظة بطاقة مقرَّرة كما كانت). إعادة الفتح بإذنها تتحقق أدناه
+  const gateStatus = !opts.reopen && isGateModel((row as any)?.learning_models?.key) ? (actor === 'admin' ? (row as any).status : 'submitted') : null;
   // البطاقة المعتمدة لا تُعاد إعادة مباشرة (طلبات إعادة الفتح، المرحلة ب): تُفتح بطلب تعديل يقرّره من يحكم مبادرته (card-reopen.ts)،
   // وهو وحده يمر بإذن reopen. الإذن معامل في الخادم لا حقل في جسم الطلب، فلا يصل إليه نداء من العميل
   if (cur && !opts.reopen && (cur as any).status === 'reviewed' && isGateModel((cur as any).learning_models?.key)) {
@@ -1783,11 +1787,16 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
     : noteOnly ? { status, feedback_ar: feedback, reviewed_at: new Date().toISOString(), reviewed_by: reviewer }
     : { status, rating, bonus, feedback_ar: feedback, reviewed_at: new Date().toISOString(), reviewed_by: reviewer };
   if (keep !== null) patch.return_counts = keep;
-  const put = (x: Record<string, unknown>) => db.from('model_submissions').update(x).eq('id', String(b.id)).select('id, participant_id, model_id, learning_models(title_ar, key)').single();
+  const put = (x: Record<string, unknown>) => {
+    const q = db.from('model_submissions').update(x).eq('id', String(b.id));
+    const cols = 'id, participant_id, model_id, learning_models(title_ar, key)';
+    return gateStatus ? q.eq('status', gateStatus).select(cols).maybeSingle() : q.select(cols).single();
+  };
   let res: any = await put(patch);
   // قبل ترحيل 20261130100000 لا عمود: يُحفظ بلا الاختيار، والمعاد محتسب كما كان (returnSuspended)
   if (res.error && 'return_counts' in patch && /return_counts/.test(String(res.error.message || ''))) { const { return_counts: _drop, ...rest } = patch; res = await put(rest); }
   const s = must(res) as any;
+  if (gateStatus && !s) throw new Fail(XP_SUP_AR.decided, 409, 'decided');
   // القرار يُنهي إسناد الفريق (cardAction)، فيعود التسليم التالي إلى المستشار. قبل الترحيل لا عمود فيُتجاهل الخطأ
   await db.from('model_submissions').update({ review_owner: null }).eq('id', s.id).not('review_owner', 'is', null).then(() => null, () => null);
   // أي مراجعة للبطاقة، من المستشار أو من الإدارة، تُغلق «ينتظرك» في صندوق المستشار

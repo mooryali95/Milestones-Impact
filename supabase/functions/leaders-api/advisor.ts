@@ -447,6 +447,18 @@ export async function reviewItem(e: any, b: Body) {
   if ((await teamOwnedIds([(s as any).participant_id])).has((s as any).id)) throw new Fail('أُسندت مراجعة هذه البطاقة إلى الفريق', 403);
   const adv = await advisorOf((s as any).participants);
   if (adv?.id !== e.id) throw new Fail('هذا التسليم ليس من دفعتك', 403);
+  return { success: true, item: await submissionPayload(e, s) };
+}
+const PAYLOAD_COLS = 'id, participant_id, status, reviewed_at, reviewed_by, feedback_ar, answers';
+/** محتوى تسليم للمشرف العام (supervisor.ts overviewItem): الحمولة نفسها، والتفويض (نطاق النظرة) والتسجيل عند المستدعي */
+export async function submissionForScope(e: any, id: string) {
+  const { data: s, error } = await withPrevious((cols) => db.from('model_submissions').select(`${PAYLOAD_COLS}${cols}, learning_models(key, dimension, fields, capstone_sort)`).eq('id', id).maybeSingle());
+  if (error) throw new Fail(REVIEWS_BUSY, 503, 'busy');
+  if (!s) throw new Fail('التسليم غير موجود', 404);
+  return submissionPayload(e, s);
+}
+// ما يُعرض من تسليم لمن أُذن له بقراءته: إجاباته بأسئلتها، والمسودة محجوبة بمفتاحها، وملاحظة الإعادة السابقة وسلسلة الفصل
+async function submissionPayload(e: any, s: any) {
   // الحقول كما سُئل عنها المشارك (fieldsAsAsked، N3)، لا تعريف النموذج الخام
   const { cohortStartById, fieldsAsAsked } = await import('./participant.ts');
   // مسودة لم تُرسل (المرحلة ب، قرار المالك 2026-12-16): نصها لا يصل الخبير إلا بمفتاح الرؤية adv_drafts. تعذّر القراءة يحجب
@@ -463,8 +475,8 @@ export async function reviewItem(e: any, b: Body) {
     const t = await threadsFor([{ id: (s as any).id, feedback_ar: (s as any).feedback_ar, reviewed_at: (s as any).reviewed_at }], { viewer: 'staff', me: e.email }).catch(() => null);
     if (t) thread = { list: t.by.get(String((s as any).id)) || [], ready: t.ready };
   }
-  return { success: true, item: { id: (s as any).id, answers, fields, ...(hideDraft ? { draft_hidden: true } : {}),
-    ...(card ? { cohort_start: await cohortStartById((s as any).participant_id) } : {}), ...(prev ? { prev } : {}), ...(thread ? { thread: thread.list, threads_ready: thread.ready } : {}) } };
+  return { id: (s as any).id, answers, fields, ...(hideDraft ? { draft_hidden: true } : {}),
+    ...(card ? { cohort_start: await cohortStartById((s as any).participant_id) } : {}), ...(prev ? { prev } : {}), ...(thread ? { thread: thread.list, threads_ready: thread.ready } : {}) };
 }
 
 // ملاحظة الإعادة السابقة لبطاقة أُعيد تسليمها: إعادة التسليم (modelSave) تكتب الإجابات والحالة وحدها، فتبقى ملاحظة الإعادة

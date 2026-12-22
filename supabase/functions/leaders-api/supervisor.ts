@@ -4,16 +4,19 @@
 // المشرف العام (fallback_advisor المعتمد) يرى كل المشاركين المعروضين، والخبير العادي مشاركيه وحدهم (myParticipantIds).
 // المحكّم والدفعة من resolveAdvisors نفسه (مصدر advisorOf)، والمهل من OVERVIEW_KINDS (supervisor-view.js)،
 // فلا تُحسب صلاحية ولا مهلة مرتين. الخصوصية: الخبير العادي لا يرى من الاستشارات إلا المعروضة عليه هو.
+// النطاق من دالة واحدة (scopeOf ثم collect): القائمة وقراءة البند (overviewItem) والتصرف والتذكير، فلا يُفتح ما لا تعرضه القائمة.
 // التصرف المباشر (overviewAct): المشرف العام بصفته، والأثر «supervisor.*» بصفة «المشرف العام»؛ والخبير العادي يمر
 // بالإجراءات القائمة بصلاحيتها هي (xp.review، xp.capstone-review، xp.f360-decide).
 import { all, allFor, audit, db, Fail, resolveNotes } from './core.ts';
-import { myParticipantIds, resolveAdvisors, review as advisorReview, capstoneReview, teamScope } from './advisor.ts';
-import { reviewSubmissionBy } from './admin.ts';
+import { myParticipantIds, resolveAdvisors, review as advisorReview, reviewBulk as advisorBulk, capstoneReview, submissionForScope, teamScope } from './advisor.ts';
+import { reviewBulkBy, reviewSubmissionBy } from './admin.ts';
 import { fallbackAdvisorId } from './fallback-advisor.ts';
 import { isCounted, listed } from './counting.ts';
 import { journeyApproved } from './logic.js';
+import { blindContent, blindReviewDoc } from './blind-doc.js';
 import { isGateModel } from './model-review.js';
-import { OVERVIEW_ACTION_AR, OVERVIEW_KINDS, overviewOf, SUPERVISOR_ROLE_AR } from './supervisor-view.js';
+import { OVERVIEW_ACTION_AR, OVERVIEW_KINDS, overviewItems, overviewOf, liveReminds, REMIND_ACTION, REMIND_FAILED_ACTION, REMIND_LIMIT, REMIND_WINDOW_MS, remindable, slimPeople, SUPERVISOR_ROLE_AR } from './supervisor-view.js';
+import { expertRoleAr, XP_SUP_AR } from './labels.js';
 
 type Body = Record<string, any>;
 const BUSY = 'تعذّر قراءة نظرة المشرف الآن، حاول بعد قليل';
@@ -24,8 +27,9 @@ const busy = () => { throw new Fail(BUSY, 503, 'busy'); };
 export const isSupervisor = async (e: any): Promise<boolean | null> => { try { return (await supervisorId(e)) === e.id; } catch { return null; } };
 const supervisorId = async (e: any) => (journeyApproved(e) ? await fallbackAdvisorId() : null);
 
-export async function overview(e: any, b: Body = {}) {
-  if (!journeyApproved(e)) return { success: true, supervisor: false, ...overviewOf({}) };
+// نطاق النظرة: من يراه صاحبها من المشاركين المعروضين. pid: مشارك واحد من النطاق نفسه (قراءة بند أو تصرف فيه)
+// journey-guard: صفة صاحبها يفحصها كل مستدعٍ قبلها (overview، وonlySupervisor، وoverviewAct)
+async function scopeOf(e: any, pid: string | null = null) {
   const supervisor = (await supervisorId(e)) === e.id;
   const cols = 'id, full_name, organization_id, organization_name, is_demo, is_test';
   const own = supervisor ? null : await myParticipantIds(e.id);
@@ -33,20 +37,27 @@ export async function overview(e: any, b: Body = {}) {
   // يدخل نظرته بالوثيقة وحدها، والتصرف فيها (overviewAct -> capstoneReview) بالبوابة نفسها. الفريق مطفأ: لا زيادة
   // تعذّر قراءة الفريق لا يُسقط النظرة: يعود إلى نطاق المستشار وحده، فلا يتسع نطاق
   const capOnly = own ? (await teamScope(e, own).catch((err) => { console.error('teamScope', err?.message ?? err); return { decide: [] as string[] }; })).decide : [];
-  const scope = own ? [...own, ...capOnly] : null;
-  if (scope && !scope.length) return { success: true, supervisor, ...overviewOf({}) };
+  const scope = own ? [...own, ...capOnly] : pid ? [pid] : null;
   const people0 = (scope
-    ? await allFor(scope, () => listed(db.from('participants').select(cols)).order('id'), 'id').catch(busy)
+    ? scope.length ? await allFor(scope, () => listed(db.from('participants').select(cols)).order('id'), 'id').catch(busy) : []
     : await all((f, t) => listed(db.from('participants').select(cols)).order('id').range(f, t)).catch(busy)) as any[];
   // حساب الاختبار يُعرض في صندوقه ولا يدخل الأعداد (C4)، فلا يدخل النظرة
-  const people = people0.filter(isCounted);
+  return { supervisor, people: people0.filter((p) => isCounted(p) && (!pid || p.id === pid)), capOnly: new Set(capOnly) };
+}
+
+export async function overview(e: any, b: Body = {}) {
+  if (!journeyApproved(e)) return { success: true, supervisor: false, ...overviewOf({}) };
+  const { supervisor, people, capOnly } = await scopeOf(e);
   if (!people.length) return { success: true, supervisor, ...overviewOf({}) };
-  const { items, rows, cohorts } = await collect(people, supervisor, e.id, new Set(capOnly));
+  const { items, rows, cohorts } = await collect(people, supervisor, e.id, capOnly);
   const filters = { cohort: str(b.cohort), org: str(b.org), judge: str(b.judge), kind: OVERVIEW_KINDS[b.kind as keyof typeof OVERVIEW_KINDS] ? b.kind : '' };
   const out = overviewOf({ items, people: rows, cohorts, filters });
   // إعادة الإسناد للمشرف العام وحده، فلا يُعرض زرها لغيره (والخادم يرفضها في overviewAct)
   if (!supervisor) for (const x of out.items) x.actions = x.actions.filter((a: string) => a !== 'reassign');
-  return { success: true, supervisor, ...out };
+  if (!supervisor) return { success: true, supervisor, ...out };
+  // للمشرف العام: صفوف المشاركين بمعرّفاتها وحدها (التصفية عند العميل بلا طلب)، ومتى ذُكّر كل مراجع آخر مرة
+  const sent = await lastReminds(out.judges.map((j: any) => j.id).filter(Boolean));
+  return { success: true, supervisor, me: e.id, ...out, judges: out.judges.map((j: any) => ({ ...j, reminded_at: sent.get(j.id) || null })), people: slimPeople(rows) };
 }
 const str = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : '');
 
@@ -117,6 +128,149 @@ export async function participantView(pid: string) {
   return { listed: true, items: out.items, judge: rows[0]?.judge || '' };
 }
 
+const isUuid = (s: unknown) => /^[0-9a-f-]{36}$/i.test(String(s || ''));
+const decided = () => new Fail(XP_SUP_AR.decided, 409, 'decided');
+const outOfScope = () => new Fail(XP_SUP_AR.outOfScope, 403, 'out_of_scope');
+const onlySupervisor = async (e: any) => { if (!journeyApproved(e) || (await supervisorId(e)) !== e.id) throw new Fail(XP_SUP_AR.only, 403, 'forbidden'); };
+// جدول كل نوع: حيث المعرّف ليس معرّف المشارك نفسه
+const KIND_TABLE: Record<string, string> = { model: 'model_submissions', model_gate: 'model_submissions', f360: 'feedback_cycles', guidance: 'peer_requests', consultation: 'expert_requests' };
+const AUDIT_ENTITY: Record<string, string> = { ...KIND_TABLE, capstone: 'capstones', core_update: 'capstones' };
+
+/** البند نفسه كما تعرضه القائمة: مشاركه في النطاق (scopeOf)، ومعلّق بالنوع نفسه (collect). ما عداه لا يُقرأ ولا يُتصرف فيه */
+async function scopedItem(e: any, kind: string, id: string) {
+  if (!Object.hasOwn(OVERVIEW_KINDS, kind) || !id || id.length > 64) throw new Fail(XP_SUP_AR.notFound, 404, 'not_found');
+  let pid = id;
+  if (KIND_TABLE[kind]) {
+    const { data, error } = await db.from(KIND_TABLE[kind]).select('participant_id').eq('id', id).maybeSingle();
+    if (error) busy();
+    if (!data) throw new Fail(XP_SUP_AR.notFound, 404, 'not_found');
+    pid = (data as any).participant_id;
+  }
+  const { supervisor, people, capOnly } = await scopeOf(e, pid);
+  if (!supervisor || !people.length) throw outOfScope();
+  const { items, rows } = await collect(people, supervisor, e.id, capOnly);
+  const item = overviewItems({ items, people: rows }).find((x: any) => x.kind === kind && x.id === id);
+  if (!item) throw decided();
+  return item;
+}
+
+// محكّم مستقل على مبادرة هذا المشارك (لجنة أو رأي ثانٍ) وليس مراجعه: يقرأ بلا ما يخص تقييم غيره (blind-doc.js) كما في ملفه، ولا يقرّر.
+// قاعدة واحدة لكل الأنواع، في القراءة (overviewItem) والتصرف (overviewAct)
+const independent = async (e: any, item: any) => item.judge_id !== e.id && isUuid(item.participant_id)
+  && (await (await import('./panel-judge.ts')).independentPids(e.id, item.participant_id)).has(item.participant_id);
+
+/** قراءة بند للقرار (المرحلة S1): محتوى ما يُحكم عليه وتاريخه ومهلته ومحكّمه. للمشرف العام في نطاقه وحده، وكل قراءة سطر في سجل
+ *  التدقيق يُكتب قبل الرد، وتعذّره يمنعها */
+export async function overviewItem(e: any, b: Body) {
+  await onlySupervisor(e);
+  const kind = String(b.kind || ''), id = String(b.id || '');
+  const item: any = await scopedItem(e, kind, id);
+  const pid = item.participant_id;
+  await audit('system', `expert:${e.email}`, 'supervisor.view', AUDIT_ENTITY[kind] || 'participants', id, null, { kind, participant_id: pid, as: SUPERVISOR_ROLE_AR });
+  const mine = item.judge_id === e.id;
+  const blind = await independent(e, item);
+  const [content, history] = await Promise.all([contentOf(e, kind, id, pid, blind), blind ? [] : historyOf(kind, id)]);
+  return { success: true, item: blind ? { ...item, actions: [] } : item, mine, ...(blind ? { blind } : {}), content, history };
+}
+
+// journey-guard: اسم الخبير الذي عُرضت عليه الاستشارة للعرض وحده، لا صلاحية منه
+async function contentOf(e: any, kind: string, id: string, pid: string, blind: boolean) {
+  const submission = async (sid: string) => { const s = await submissionForScope(e, sid); return blind ? blindContent(s) : s; };
+  if (kind === 'model' || kind === 'model_gate') return { type: 'submission', submission: await submission(id) };
+  if (kind === 'capstone' || kind === 'core_update') {
+    const C = await import('./capstone.ts');
+    const doc = await C.expertDoc(pid);
+    if (blind) return { type: 'document', blind: true, doc: blindReviewDoc(doc) };
+    if (kind === 'core_update') return { type: 'document', doc, core_update: await C.coreUpdateFor(pid, true) };
+    const [changes, rubric, card_note, card] = await Promise.all([C.changesFor(pid), C.reviewRubricFor(pid).catch(() => null), C.cardNoteFor(pid, 'submitted').catch(() => null), C.cardStatusFor(pid).catch(() => null)]);
+    return { type: 'document', doc, changes, rubric, card_note, card_approval: (card as any)?.state === 'approved' ? card : null };
+  }
+  if (kind === 'card_reopen') {
+    const R = await import('./card-reopen.ts');
+    const [{ request }, { card }] = await Promise.all([R.reopenForDecider(pid), R.cardAndDoc(pid)]);
+    return { type: 'submission', reason: (request as any)?.reason || '', submission: card ? await submission(card.id) : null };
+  }
+  if (kind === 'final') {
+    if (blind) return { type: 'final', blind: true };
+    const { data, error } = await db.from('final_evaluations').select('score, decision').eq('participant_id', pid).eq('status', 'pending').limit(1).maybeSingle();
+    if (error) busy();
+    const { FINAL_DECISION_AR } = await import('./final.js');
+    return { type: 'final', score: (data as any)?.score ?? null, decision_ar: (FINAL_DECISION_AR as Record<string, string>)[(data as any)?.decision] || null };
+  }
+  if (kind === 'f360') return { type: 'raters', raters: await (await import('./feedback360.ts')).nomineesOf(id) };
+  if (kind === 'guidance') return { type: 'guidance', ...(await (await import('./peer.ts')).requestForScope(id)) };
+  // الاستشارة شأن بين المشارك وخبيرها: دورها وحالتها ومن عُرضت عليه، بلا نصها
+  const { data: r, error } = await db.from('expert_requests').select('role, status, expert_id, expires_at').eq('id', id).maybeSingle();
+  if (error) busy();
+  const x = (r as any)?.expert_id ? ((await db.from('experts').select('full_name').eq('id', (r as any).expert_id).maybeSingle()).data as any) : null;
+  return { type: 'consultation', role_ar: expertRoleAr((r as any)?.role), expert: x?.full_name || null, expires_at: (r as any)?.status === 'offered' ? (r as any)?.expires_at || null : null };
+}
+
+// تاريخ البند من سجل التدقيق القائم: ما سُلّم وأُعيد وأُحيل، بوقته وصفته لا بأسماء أصحابه. تعذّره لا يمنع القراءة
+export const HISTORY_ACTIONS: Record<string, string[]> = {
+  model_gate: ['submission.review', 'card.reassign', 'supervisor.model_gate.reassign'], model: ['submission.review'],
+  capstone: ['capstone.submit', 'capstone.return', 'capstone.withdraw', 'capstone.accept'], core_update: ['capstone.update-request', 'capstone.update-send', 'capstone.update-keep', 'capstone.accept'],
+  card_reopen: ['card.reopen-request', 'card.reopen-cancel', 'card.reopen-approve', 'card.reopen-reject'], final: ['final.submit', 'final.return', 'final.withdraw', 'final.reopen'],
+  f360: ['f360.submit', 'f360.return'], guidance: ['peer.ask'], consultation: ['expert-request.offered', 'expert-request.declined', 'expert-request.expired', 'expert-request.unmatched', 'expert-request.reassign'],
+};
+async function historyOf(kind: string, id: string) {
+  const { data, error } = await db.from('audit_log').select('action, after, created_at').eq('entity_id', id).in('action', HISTORY_ACTIONS[kind] || []).order('created_at', { ascending: false }).limit(8);
+  if (error) { console.error('supervisor history:', error.message || error); return []; }
+  return ((data || []) as any[]).map((r) => ({ at: r.created_at, what: r.action === 'submission.review' ? `submission.${r.after?.status === 'returned' ? 'returned' : 'reviewed'}` : r.action }));
+}
+
+// ── «ذكّره» (المرحلة S3): تذكير المراجع بما تجاوز مهلته عنده، بقالب بريده اليومي (expertDailyMail) ──
+// الحد: REMIND_LIMIT لكل مراجع في REMIND_WINDOW_MS أيًا كان المرسل، من سجل التدقيق نفسه بقاعدة contact.ts: السطر يُكتب قبل الإرسال
+// ثم تُعاد القراءة، فمن طلبين متزامنين يمضي الأسبق وحده. والسجل لا يُحذف منه: ما لم يُرسل يُلغى بسطر REMIND_FAILED_ACTION فلا يُحسب ولا يُعرض
+async function reminds(ids: string[], since: string | null = null): Promise<any[]> {
+  let q = db.from('audit_log').select('id, action, entity_id, after, created_at').in('action', [REMIND_ACTION, REMIND_FAILED_ACTION]).in('entity_id', ids);
+  if (since) q = q.gte('created_at', since);
+  // الأحدث أولًا: سطر الإلغاء أحدث من سطره، فلا يُقطع عنه بالسقف
+  const { data, error } = await q.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1000);
+  if (error) throw new Fail(XP_SUP_AR.busy, 503, 'busy');
+  return liveReminds((data || []) as any[]);
+}
+async function lastReminds(ids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!ids.length) return out;
+  const list = await reminds(ids).catch((err) => { console.error('supervisor reminds:', err?.message || err); return [] as any[]; });
+  for (const r of list) if (!out.has(r.entity_id)) out.set(r.entity_id, r.created_at);
+  return out;
+}
+// تذكيرات المراجع في النافذة، الأسبق أولًا
+const remindsInWindow = async (expertId: string) => (await reminds([expertId], new Date(Date.now() - REMIND_WINDOW_MS).toISOString())).reverse();
+export async function remindReviewer(e: any, b: Body) {
+  await onlySupervisor(e);
+  const id = String(b.expert_id || '');
+  if (!isUuid(id) || id === e.id) throw new Fail(XP_SUP_AR.remindNone, 400, 'none');
+  const { people, capOnly } = await scopeOf(e);
+  const { items, rows } = await collect(people, true, e.id, capOnly);
+  // optional-exempt: بنود قرار تجاوزت مهلتها عند المراجع، لا عدّ نشاط ولا ورشة
+  const late = overviewItems({ items, people: rows }).filter((x: any) => x.judge_id === id && remindable(x)).length;
+  if (!late) throw new Fail(XP_SUP_AR.remindNone, 409, 'none');
+  const { data: x, error } = await db.from('experts').select('id, full_name, email, status, roles').eq('id', id).maybeSingle();
+  if (error) throw new Fail(XP_SUP_AR.busy, 503, 'busy');
+  if (!(x as any)?.email || !journeyApproved(x as any)) throw new Fail(XP_SUP_AR.remindNoMail, 409, 'no_mail');
+  const limited = () => new Fail(XP_SUP_AR.remindLimited, 429, 'limited');
+  if ((await remindsInWindow(id)).length >= REMIND_LIMIT) throw limited();
+  // متن البريد من نظرة المراجع نفسه (مصدر بريده اليومي، loadDaily)، لا من نطاق المشرف: لا يُذكر له ما ليس عنده
+  const [{ expertDailyMail }, { countsOf }, { sendMail }, own] = await Promise.all([import('./expert-daily.ts'), import('./expert-counts.js'), import('./core.ts'), overview(x, {}) as Promise<any>]);
+  const supervised = own.fyi_by?.supervised || 0;
+  const html = expertDailyMail({ expert: x as any, items: own.items, supervised }, countsOf(own.items, { supervised }), null, { footnote: XP_SUP_AR.remindFootnote });
+  const claim: any = await db.from('audit_log').insert({ actor_type: 'system', actor: `expert:${e.email}`, action: REMIND_ACTION, entity: 'experts', entity_id: id, before: null, after: { as: SUPERVISOR_ROLE_AR, late } }).select('id, created_at').single();
+  if (claim.error || !claim.data?.id) throw new Fail(XP_SUP_AR.busy, 500, 'audit_failed');
+  try {
+    if (!(await remindsInWindow(id)).slice(0, REMIND_LIMIT).some((r) => String(r.id) === String(claim.data.id))) throw limited();
+    await sendMail((x as any).email, XP_SUP_AR.remindSubject(late), html, [],
+      { category: 'expert_work', kind: 'notify', ref: `supervisor-remind:${claim.data.id}`, recipient: { kind: 'expert', id } });
+  } catch (err) {
+    await audit('system', `expert:${e.email}`, REMIND_FAILED_ACTION, 'experts', id, null, { claim: String(claim.data.id), reason: (err as any)?.code || 'error' })
+      .catch((x) => console.error('supervisor remind release:', x?.message || x));
+    throw err;
+  }
+  return { success: true, reminded_at: claim.data.created_at || new Date().toISOString(), message: XP_SUP_AR.reminded };
+}
+
 const decisionWord = (b: Body) => {
   const word = String((b.decision ?? b.action) || '');
   return Object.hasOwn(OVERVIEW_ACTION_AR, word) ? word : '';
@@ -132,10 +286,25 @@ export async function overviewAct(e: any, b: Body) {
   const note = String(b.note || '').trim().slice(0, 3000);
   if (action === 'return' && note.length < 5) throw new Fail('اكتب ملاحظتك ليعرف المشارك ما يعدّله');
   const id = String(b.id || '');
+  // المشرف العام يتصرف في بنود نطاقه وحدها، والبند من النوع المذكور فعلًا (نموذج القراءة لا يُعتمد باسم البطاقة)
+  const scoped = sup ? await scopedItem(e, kind, id) : null;
+  if (scoped && await independent(e, scoped)) throw new Fail(XP_SUP_AR.independent, 403, 'independent');
   const mark = (entity: string, ref: string, extra: Record<string, unknown> = {}) =>
     audit('system', `expert:${e.email}`, `supervisor.${kind}.${action}`, entity, ref, null, { as: SUPERVISOR_ROLE_AR, ...extra });
-  if (kind === 'model' || kind === 'model_gate') {
-    const body = { id, status: action === 'approve' ? 'reviewed' : 'returned', feedback: note || null };
+  if (kind === 'model') {
+    // «علّمه مقروءًا»: وقت القراءة وحده، بلا ملاحظة ولا تقدير ولا بريد (reviewBulkBy يتخطى البطاقة)
+    if (!sup) {
+      const { data: s } = await db.from('model_submissions').select('id, participant_id').eq('id', id).maybeSingle();
+      return advisorBulk(e, { participant_id: (s as any)?.participant_id, ids: [id] });
+    }
+    const out: any = await reviewBulkBy(e.email, 'system', scoped!.participant_id, [id]);
+    if (!out.marked) throw decided();
+    await mark('model_submissions', id);
+    return { success: true, read: true };
+  }
+  if (kind === 'model_gate') {
+    const rating = Number(b.rating) || null;
+    const body = { id, status: action === 'approve' ? 'reviewed' : 'returned', feedback: note || null, ...(rating ? { rating } : {}) };
     if (action === 'reassign') {
       if (!sup) throw new Fail('إعادة الإسناد للمشرف العام', 403, 'forbidden');
       const { data: s, error } = await db.from('model_submissions').update({ review_owner: 'team' }).eq('id', id).eq('status', 'submitted').select('id, participant_id, model_id').maybeSingle();
@@ -182,5 +351,6 @@ export async function overviewAct(e: any, b: Body) {
 export async function reassignOptions(e: any, b: Body) {
   if ((await supervisorId(e)) !== e.id) throw new Fail('إعادة الإسناد للمشرف العام', 403, 'forbidden');
   const { adminReassignOptions } = await import('./experts.ts');
+  await scopedItem(e, 'consultation', String(b.id || ''));
   return adminReassignOptions({ email: e.email } as any, b);
 }

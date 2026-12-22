@@ -25,7 +25,7 @@ import GoogleButton from '../GoogleButton.jsx';
 import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import { Notice, POPUP_BLOCKED, Skel, useNotice } from '../ui.jsx';
-import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, peerPendingAr, XP_STALE_AR, ORPHAN_REASON, PORTAL_ROLE_AR, REFERRED_AR, referredBadgeAr, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT, XP_ACCOUNT_AR, XP_QUEUE_AR, XP_REF_AR, XP_INBOX_AR, XP_FAIL_AR, XP_OFFER_AR, XP_KEYS_AR, XP_THEME_AR, XP_TODAY_AR, UNDO_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, peerPendingAr, XP_STALE_AR, ORPHAN_REASON, PORTAL_ROLE_AR, REFERRED_AR, referredBadgeAr, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT, XP_ACCOUNT_AR, XP_QUEUE_AR, XP_REF_AR, XP_SUP_AR, XP_INBOX_AR, XP_FAIL_AR, XP_OFFER_AR, XP_KEYS_AR, XP_THEME_AR, XP_TODAY_AR, UNDO_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import MessageCenter from './MessageCenter.jsx';
 import PanelWork from './PanelWork.jsx';
 import { assignmentScopeAr, codeDigits, MIN_RATINGS, cohortPeriodAr, readExpertInvite } from '../../../supabase/functions/leaders-api/logic.js';
@@ -40,11 +40,12 @@ import OtherDoors, { DoorButtons, doorsFromCode } from '../Doors.jsx';
 // الملف وصفحة القرار شاشتان مستقلتان تُحمَّلان عند فتحهما (تقسيم حزمة الخبير، تقرير خبراء الوثيقة المرحلة 3)
 const ExpertFile = lazyRetry(() => import('./ExpertFile.jsx'));
 const ExpertDecision = lazyRetry(() => import('./ExpertDecision.jsx'));
+// «الإشراف» للمشرف العام وحده، فلا يُحمَّل لغيره
+const SupervisorOverview = lazyRetry(() => import('./SupervisorOverview.jsx'));
 import { SessionForm } from './ContactActions.jsx';
 import { CONTACT_AR } from '../../../supabase/functions/leaders-api/contact.js';
-import { parseXpRoute, refOpen, refParam, replaceXpQuery, xpDecidePath, xpPath } from '../xp-route.js';
+import { mergeXpSearch, parseXpRoute, refOpen, refParam, replaceXpQuery, xpDecidePath, xpPath } from '../xp-route.js';
 import Advisor360 from './Advisor360.jsx';
-import SupervisorOverview from './SupervisorOverview.jsx';
 import ResidueFlag from '../ResidueFlag.jsx';
 import { xpActionAnchor } from './xp-anchors.js';
 import { flagsOf } from '../features.js';
@@ -218,7 +219,7 @@ function RateParticipant({ item, criteria, onDone }) {
 const GONE_MS = 6000;
 const RETURN_NEEDS_NOTE_AR = 'اكتب ملاحظة تشرح المطلوب تعديله أولًا';
 // H10: السطر محجوز المكان (text) ظاهرًا أو مخفيًا، فلا يتحرك صف الأزرار مع أول حرف يُكتب
-function DisabledWhy({ why, text = why, id, children }) {
+export function DisabledWhy({ why, text = why, id, children }) {
   if (!text) return children;
   return <span className="xpp-why" title={why || undefined}>{React.cloneElement(children, why ? { 'aria-describedby': id } : {})}<small id={id} className="muted" aria-hidden={why ? undefined : true} style={why ? undefined : { visibility: 'hidden' }}> {text}</small></span>;
 }
@@ -237,7 +238,7 @@ function RetryLine({ res, onRetry }) {
 // حاجز كل قسم وورقة كسولة: خطأ في رسمه يبقى في مكانه بعنوانه وزر إعادة، ولا يُسقط اللوحة (SectionBoundary، inline)
 const Guard = ({ title = '', onFail = null, children }) => <SectionBoundary inline title={title} message={XP_INBOX_AR.boundary} onFail={onFail}>{children}</SectionBoundary>;
 // نتيجة الفعل في صفه: { text, err }. الخطأ تنبيه والنجاح حالة تُقرأ
-const RowMsg = ({ m, testid = 'xp-row-msg' }) => (m?.text ? <p className={`alert ${m.err ? 'err' : 'ok'} small xpp-rowmsg`} role={m.err ? 'alert' : 'status'} data-testid={testid}>{m.text}</p> : null);
+export const RowMsg = ({ m, testid = 'xp-row-msg' }) => (m?.text ? <p className={`alert ${m.err ? 'err' : 'ok'} small xpp-rowmsg`} role={m.err ? 'alert' : 'status'} data-testid={testid}>{m.text}</p> : null);
 function SectionRetry({ title, res, onRetry }) {
   return <section className="card stack" aria-label={title}><h2 className="as-h3">{title}</h2><RetryLine res={res} onRetry={onRetry} /></section>;
 }
@@ -356,7 +357,7 @@ function FollowUp({ queue, onOpen }) {
 }
 
 // مجموعة اختيار مسطحة (تبويب بحافة وخط ذهبي للمختار) بنمط ARIA: محطة Tab واحدة، والأسهم تنقل الاختيار والتركيز (radio-keys.js)
-function SegRadio({ label, value, options, onChange, testid = undefined, className = 'xpp-seg' }) {
+export function SegRadio({ label, value, options, onChange, testid = undefined, className = 'xpp-seg' }) {
   const values = options.map(([k]) => k);
   const keys = radioKeys(values, value, onChange);
   return (
@@ -367,7 +368,7 @@ function SegRadio({ label, value, options, onChange, testid = undefined, classNa
 }
 
 // السلّم الرباعي الواحد بأسمائه ومراسيه (D08)، كما في أداة المراجع في اللوحة، بمفاتيح الأسهم. في النموذج العادي اختياري يُلغى بضغطة ثانية
-function RubricRadios({ value, onChange, optional }) {
+export function RubricRadios({ value, onChange, optional }) {
   const values = RUBRIC_SCALE.levels.map((l) => l.n);
   const keys = radioKeys(values, value, onChange);
   return (
@@ -391,7 +392,7 @@ function Answers({ fields, answers, cohortStart = null }) {
 
 // إجابات تسليم من القائمة الخفيفة (المرحلة 3، البند 7): القائمة بلا answers ولا fields، فتُجلب عند الفتح وحده (xp.review-item)
 // وتُحفظ في ذاكرة القسم (cache) فلا يُعاد طلبها بالتنقل بين «التالي» والسابق. حمولة أقدم تحمل الإجابات فتُعرض كما هي
-function ItemAnswers({ x, fields = undefined, cache }) {
+export function ItemAnswers({ x, fields = undefined, cache }) {
   const inline = x.answers !== undefined;
   const [r, setR] = useState(() => (inline ? null : cache?.current?.get(x.id) || null));
   const [n, setN] = useState(0);
@@ -1470,13 +1471,19 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const [decide, setDecide] = useState(() => parseXpRoute(location.pathname, location.search).decide);
   // قرار البطاقة من رابطها (/x/g/<التسليم>): رابط البريد يفتحه مباشرة بعد الدخول، والخروج منه إلى اللوحة
   const [card, setCard] = useState(() => parseXpRoute(location.pathname, location.search).card);
+  // «الإشراف» (?view=supervision) وبندها المفتوح (?item=): من العنوان، فالتحديث والرجوع يعيدانها كما كانت. لغير المشرف العام لا أثر له
+  const [sup, setSup] = useState(() => { const r = parseXpRoute(location.pathname, location.search); return { on: r.sup, item: r.item }; });
   const [scrollBack, setScrollBack] = useState(null);
   // بعد قبول طلب الخدمة (H11): خطوة «اقترح جلسة» للمشارك نفسه بدل نهاية مسدودة
   const [schedule, setSchedule] = useState(null);
   useEffect(() => {
     const on = () => {
-      const { file, decide: dc, card: cd } = parseXpRoute(location.pathname, location.search);
+      const { file, decide: dc, card: cd, sup: so, item: si } = parseXpRoute(location.pathname, location.search);
       setCard(cd);
+      setSup((cur) => {
+        if (cur.on && !so && !file && !dc) setScrollBack(history.state?.xpScroll ?? 0);
+        return { on: so, item: si };
+      });
       setView((cur) => {
         if (cur && !file && !dc) setScrollBack(history.state?.xpScroll ?? 0);
         return file;
@@ -1638,7 +1645,9 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // الخروج من اللوحة (ملف أو صفحة قرار أو رسائل أو الكتاب) يفك أقسامها: ما يغيّره العمل هناك (راجع ومشاركوك والمعاد) يُطلب عند
   // الرجوع، وما لا يغيّره يُركَّب من آخر قراءة له ما لم يمضِ عليها CARRY_MS. والرسائل قد تحمل بندًا وصل بعد القراءة، فلا يُحمل بعدها شيء
   const reading0 = !!d?.book_access && (book ?? (linked || !!d?.content_only));
-  const away = !!(view || decide || card || msgs || reading0);
+  // «الإشراف» مفتوحة: صفته من اللوحة وحدها (d.supervisor)، والخادم يرفض أفعالها لغيره
+  const supOn = sup.on && !!d?.supervisor;
+  const away = !!(view || decide || card || msgs || reading0 || supOn);
   awayRef.current = away;
   const loaded = !!d?.success;
   useEffect(() => {
@@ -1654,6 +1663,19 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     if (!p?.carried || away) return p || {};
     return { carried: p.carried, ...Object.fromEntries(CARRIED.filter((k) => k in p && Date.now() - p.carried[k] <= CARRY_MS).map((k) => [k, p[k]])) };
   }, [d?.preload, away]);
+  // «الإشراف» مدخل تاريخ جديد في /x نفسها، وبندها مدخل فوقه: زر الرجوع يغلق البند ثم يعود إلى «صندوقك»
+  const goSup = (patch, state, { replace = false } = {}) => {
+    try {
+      if (!replace) history.replaceState({ ...(history.state || {}), xpScroll: window.scrollY || 0 }, '');
+      history[replace ? 'replaceState' : 'pushState'](state, '', xpPath(null) + mergeXpSearch(location.search, patch));
+    } catch { /* عنوان بلا تغيير */ }
+    setSup((cur) => ({ on: 'view' in patch ? !!patch.view : cur.on, item: patch.item || null }));
+  };
+  const toTop = () => { try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ } };
+  const openSup = () => { goSup({ view: 'supervision', item: null }, { xpSup: true }); toTop(); };
+  const closeSup = () => { goSup({ view: null, item: null }, null); toTop(); };
+  const openSupItem = (key) => goSup({ item: key }, { xpSup: true, xpSupItem: true });
+  const closeSupItem = () => { if (history.state?.xpSupItem) { setSup((cur) => ({ ...cur, item: null })); history.back(); } else goSup({ item: null }, history.state, { replace: true }); };
   // ما جاء مجمّعًا يُستعمل مرة: فتح ملف مشارك ثم الرجوع يعيد تركيب الأقسام، فتطلب حالها الحالية لا نسخة التحميل الأول
   // فتح ملف مدخل تاريخ جديد: موضع التمرير يُحفظ في مدخل اللوحة، والعنوان يحمل التصفية كما هي
   const openFile = (id) => {
@@ -1703,8 +1725,8 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const [offerAct, setOfferAct] = useState({});
   const [offerDone, setOfferDone] = useState({});
   const [rateDone, setRateDone] = useState({});
-  const prevView = React.useRef(view || decide);
-  useEffect(() => { const now = view || decide; if (prevView.current && !now) load(true); prevView.current = now; }, [view, decide]);
+  const prevView = React.useRef(view || decide || sup.on);
+  useEffect(() => { const now = view || decide || sup.on; if (prevView.current && !now) load(true); prevView.current = now; }, [view, decide, sup.on]);
   if (!d) return <DashboardSkeleton />;
   // لا طريق مسدود: إعادة المحاولة والخروج ومراسلة الإدارة مع كل تعذّر، ولو كان إيقافًا أو رفضًا
   if (!d.success) return (
@@ -1721,7 +1743,14 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   if (d.consent_needed) return <PortalConsent role="expert" onAccept={async () => { const r = await xpCall('xp.consent'); if (r.success) await load(); return r; }} />;
   if (d.onboarding) return <Onboarding expert={{ ...d.expert, switch_to: d.switch_to }} reviewer={!!d.content_only} onOut={onOut} reload={() => { setD(null); load(); }} />;
   // ما كُتب في الملف (اعتماد معلم، تقييم ختامي، مراجعة) يظهر بعد العودة بالأثر أعلاه
-  if (view) return <React.Suspense fallback={<DashboardSkeleton />}><ExpertFile id={view} onBack={closeFile} onChanged={() => {}} /></React.Suspense>;
+  if (view) {
+    return (
+      <React.Suspense fallback={<DashboardSkeleton />}>
+        {note?.bad && <div className="page"><Notice note={note} onClose={() => say(null)} /></div>}
+        <ExpertFile id={view} onBack={closeFile} onChanged={() => {}} />
+      </React.Suspense>
+    );
+  }
   if (decide) {
     return (
       <React.Suspense fallback={<DashboardSkeleton />}>
@@ -1732,7 +1761,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   }
   if (card) return <CardLink sid={card} onBack={closeCard} onFile={(id) => { try { history.replaceState(null, '', xpPath(null) + location.search); } catch { /* عنوان بلا تغيير */ } setCard(null); openFile(id); }} />;
   if (msgs) return <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel="رجوع إلى لوحتك" onUnread={setUnread}
-    actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); setInboxK(''); replaceXpQuery({ tab: null, prefs: null, k: null }); load(true); }}
+    actionAnchor={xpActionAnchor} onAction={(anchor) => { if (sup.on) goSup({ view: null, item: null }, null, { replace: true }); setGoTo(anchor); setMsgs(false); setInboxK(''); replaceXpQuery({ tab: null, prefs: null, k: null }); load(true); }}
     onBack={() => { setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); load(true); }} />;
   const reading = reading0;
   if (reading && d.pledge_needed) {
@@ -1849,6 +1878,35 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     </div>
   );
 
+  // أزرار الترويسة واحدة في «صندوقك» و«الإشراف»: الرسائل والحساب والخروج لا تغيب عن أي منهما
+  const headActions = (
+    <HeaderActions>
+      {/* العلة 4: كان النص mist فوق خلفية mist عند التمرير بالمؤشر فيختفي. زر الرسائل بنمط زر الترويسة (xpp-head-btn) */}
+      <button type="button" className="btn sm xpp-head-btn xp-msgs-btn" onClick={() => setMsgs(true)}
+        aria-label={unread ? `${STAFF_MESSAGES_TEXT.expert.open}: ${unread} غير مقروءة` : undefined}>{STAFF_MESSAGES_TEXT.expert.open}{unread > 0 && <span className="la-chip xp-msgs-count" aria-hidden="true">{unread}</span>}</button>
+      <AccountMenu theme={theme} onTheme={onTheme}>
+        <h2 className="xpp-acct-h">{XP_ACCOUNT_AR.numbers}</h2>
+        {kpis}
+        {/* الشهادة تُصدر بعد أول جلسة منعقدة: بلا ساعات تكون وثيقة فارغة (البند 6.6) */}
+        <button type="button" className="xpp-acct-item" onClick={certificate} disabled={!d.stats.hours}
+          title={d.stats.hours ? undefined : XP_ACCOUNT_AR.certWhy} aria-describedby={d.stats.hours ? undefined : 'xp-cert-hint'}>{XP_ACCOUNT_AR.certificate}</button>
+        {!d.stats.hours && <small id="xp-cert-hint" className="xpp-acct-why">{XP_ACCOUNT_AR.certWhy}</small>}
+        {d.book_access && <button type="button" className="xpp-acct-item xpp-book-link" onClick={() => setBook(true)}>{XP_ACCOUNT_AR.book}<span aria-hidden="true">←</span></button>}
+      </AccountMenu>
+      <HeaderIdentity name={e.full_name} />
+      <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
+      <button type="button" className="btn sm xpp-head-btn logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
+    </HeaderActions>
+  );
+  if (supOn) {
+    return (
+      <React.Suspense fallback={<DashboardSkeleton />}>
+        {headActions}
+        <SupervisorOverview openKey={sup.item} onOpen={openSupItem} onClose={closeSupItem} onMine={closeSup} onDecision={openDecide} onFile={openFile} onLost={(m) => say(m, true)} />
+      </React.Suspense>
+    );
+  }
+
   return (
     <div className="page wide xpp" style={topH ? { '--xq-top': `${topH}px` } : undefined}>
       {/* رأس «يومك» (تصور لوحة الخبير، المرحلة 2): التحية والصفة، وجملة واحدة تلخص اليوم، ثم مربعات العمل الثلاثة */}
@@ -1866,24 +1924,14 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
           : line.done || !(t && inbox.total)
           ? <p className={`xpp-today-line${line.tone ? ` ${line.tone}` : ''}${line.done ? ' is-done' : ''}`} data-testid="xp-today-line">{line.text}</p>
           : <button type="button" className={`xpp-today-line xpp-today-go${line.tone ? ` ${line.tone}` : ''}`} data-testid="xp-today-line" onClick={openFirst}>{line.text}<span className="xpp-today-go-hint">{XP_INBOX_AR.openFirst} <span aria-hidden="true">←</span></span></button>}
-        <HeaderActions>
-          {/* العلة 4: كان النص mist فوق خلفية mist عند التمرير بالمؤشر فيختفي. زر الرسائل بنمط زر الترويسة (xpp-head-btn) */}
-          <button type="button" className="btn sm xpp-head-btn xp-msgs-btn" onClick={() => setMsgs(true)}
-            aria-label={unread ? `${STAFF_MESSAGES_TEXT.expert.open}: ${unread} غير مقروءة` : undefined}>{STAFF_MESSAGES_TEXT.expert.open}{unread > 0 && <span className="la-chip xp-msgs-count" aria-hidden="true">{unread}</span>}</button>
-          <AccountMenu theme={theme} onTheme={onTheme}>
-            <h2 className="xpp-acct-h">{XP_ACCOUNT_AR.numbers}</h2>
-            {kpis}
-            {/* الشهادة تُصدر بعد أول جلسة منعقدة: بلا ساعات تكون وثيقة فارغة (البند 6.6) */}
-            <button type="button" className="xpp-acct-item" onClick={certificate} disabled={!d.stats.hours}
-              title={d.stats.hours ? undefined : XP_ACCOUNT_AR.certWhy} aria-describedby={d.stats.hours ? undefined : 'xp-cert-hint'}>{XP_ACCOUNT_AR.certificate}</button>
-            {!d.stats.hours && <small id="xp-cert-hint" className="xpp-acct-why">{XP_ACCOUNT_AR.certWhy}</small>}
-            {d.book_access && <button type="button" className="xpp-acct-item xpp-book-link" onClick={() => setBook(true)}>{XP_ACCOUNT_AR.book}<span aria-hidden="true">←</span></button>}
-          </AccountMenu>
-          <HeaderIdentity name={e.full_name} />
-          <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
-          <button type="button" className="btn sm xpp-head-btn logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
-        </HeaderActions>
+        {headActions}
       </section>
+      {d.supervisor && (
+        <nav className="xs-tabs" aria-label={XP_SUP_AR.tabs} data-testid="xs-tabs">
+          <button type="button" className="on" aria-current="page">{XP_SUP_AR.mine}</button>
+          <button type="button" onClick={openSup} data-testid="xs-tab-sup">{XP_SUP_AR.title}</button>
+        </nav>
+      )}
       <TodayTiles tiles={tiles} />
       {/* منطقة إعلان ثابتة: ما يُحفظ ويُرسل ويُعتمد يسمعه قارئ الشاشة (البند 6.4)، والخطأ بتنبيه وعلامته */}
       <Notice note={note} onClose={() => say(null)} />
@@ -1969,10 +2017,6 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
           <Guard title="جلساتك الجماعية"><ExpertGroups groups={d.groups} onChanged={() => load(true)} /></Guard>
         </RefSection>,
         ])}
-        {/* «نظرة المشرف» (قرار المالك 2026-11-30): المشرف العام يرى الكل، والخبير نطاقه وحده */}
-        <RefSection k="supervisor" open={refs.has('supervisor')} onToggle={toggleRef}>
-          <Guard title={XP_REF_AR.supervisor}><SupervisorOverview supervisor={!!d.supervisor} /></Guard>
-        </RefSection>
         <RefSection k="more" open={refs.has('more')} onToggle={toggleRef}>
           <Guard title={XP_REF_AR.more}><MyAssignments list={d.assignments} /></Guard>
         </RefSection>

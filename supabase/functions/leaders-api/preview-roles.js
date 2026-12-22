@@ -45,7 +45,7 @@ export function supervisorSees({ listed = false, items = [], judge = '' }) {
   ];
   const acts = [...new Set(items.flatMap((x) => x.actions))];
   /** @type {Record<string, string>} */
-  const AR = { approve: 'الاعتماد', return: 'الإعادة بملاحظة', reassign: 'إعادة الإسناد' };
+  const AR = { approve: 'الاعتماد', return: 'الإعادة بملاحظة', reassign: 'إعادة الإسناد', read: 'تعليم النماذج مقروءة' };
   // optional-exempt: بنود معلقة من نظرة المشرف تُعرض كما هي، لا عدّ لنشاط ولا ورشة
   return { sees, can: acts.map((a) => AR[a]), note: items.length ? '' : 'لا بند معلق له الآن، فلا يظهر في قائمة ما ينتظر قرارًا.' };
 }

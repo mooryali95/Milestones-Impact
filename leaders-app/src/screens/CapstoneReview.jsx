@@ -174,11 +174,11 @@ function CompareChapters({ c, onJump = null, hidden = [] }) {
 }
 
 // ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (تصور تعديل الوثيقة، المرحلة 2): يحسبه الخادم للمستشار وحده عند العرض
-export function VersionChanges({ changes, onJump = null, hidden = [] }) {
+export function VersionChanges({ changes, onJump = null, hidden = [], title = 'ما تغيّر منذ النسخة السابقة' }) {
   if (!changes?.chapters) return null;
   return (
-    <div className="stack" style={{ gap: 4 }} aria-label="ما تغيّر منذ النسخة السابقة">
-      <b>ما تغيّر منذ النسخة السابقة</b>
+    <div className="stack" style={{ gap: 4 }} aria-label={title}>
+      <b>{title}</b>
       {!changes.chapters.length ? <p className="small muted">لم يتغيّر شيء في الإجابات.</p> : changes.chapters.map((ch) => (
         <details key={ch.key}>
           <summary>{ch.title} <small className="muted">({CHANGE_STATE_AR[ch.state]})</small></summary>
@@ -266,13 +266,13 @@ export { requestReady } from '../../../supabase/functions/leaders-api/decision-f
 // «معيار هذا الفصل لمستواه» للخبير: لكل إطار فصوله ومعاييره بمستوى المشارك فيه، والمعيار بلا إطار تحت «عام». للقراءة وحدها
 // لوحة الفجوات (تصور لوحة الفجوات م4): شارة كل معيار من criterionStatus بدور الخبير، وخلاصة الحالات، و«الفجوات فقط»، وروابط
 // الأدلة إلى الوثيقة بجوارها (onJump). المستقل (رأي ثانٍ، لجنة، من لا يقرّر) يرى البنية ودرجته وحدها. مكوّن واحد مع الإدارة (GapPanel)
-export function FrameworkCriteria({ x, onJump = null, own = null }) {
+export function FrameworkCriteria({ x, onJump = null, own = null, pending = RUBRIC_ONE_AR.afterSave }) {
   if (!x?.frameworks?.length) return null;
   // الخبير لا يرى درجات سابقة قبل قراره: ما لم يُقيَّم «تقييمك يظهر بعد الحفظ» (قرار المالك، تصور لوحة الفجوات)
   return (
     <div className="stack" data-testid="review-chapter-criteria">
       <GapPanel frameworks={x.frameworks} chapters={x.chapters} signals={x.signals} role={x.role} onJump={onJump} titles={x.titles}
-        scores={x.scores} assessed={x.assessed} pending={RUBRIC_ONE_AR.afterSave} own={own} />
+        scores={x.scores} assessed={x.assessed} pending={pending} own={own} />
     </div>
   );
 }

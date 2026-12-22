@@ -656,7 +656,11 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.card-reopen': (e, b) => V2.cardReopen(e, b),
   // «نظرة المشرف» (supervisor.ts): المشرف العام يرى الكل ويتصرف بصفته، والخبير العادي نطاقه وحده بالإجراءات القائمة
   'xp.overview': (e, b) => SV.overview(e, b),
+  // محتوى بند من النظرة للقرار: المشرف العام في نطاقه وحده، وكل قراءة في سجل التدقيق
+  'xp.overview-item': (e, b) => SV.overviewItem(e, b),
   'xp.overview-act': (e, b) => SV.overviewAct(e, b),
+  // «ذكّره» لمراجع تجاوزت بنوده مهلتها: المشرف العام وحده، ومرة في اليوم لكل مراجع
+  'xp.overview-remind': (e, b) => SV.remindReviewer(e, b),
   'xp.overview-reassign-options': (e, b) => SV.reassignOptions(e, b),
   'xp.respond': (e, b) => E.portalRespond(e, b),
   'xp.rate': (e, b) => E.portalRate(e, b),
@@ -726,7 +730,7 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
 // أفعال اللوحة التي لا تمس الرحلة: لعضو اللجنة بلا دور، ولكل خبير
 // أفعال تقرأ ولا تكتب ما يحسبه صندوق الخبير: لا تفرغ ذاكرته. ما عداها (وكل فعل جديد) يفرغها احتياطًا
 const QUEUE_READS = new Set(['xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
-  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.panel-calls', 'xp.panel-items', 'xp.model-read', 'xp.card', 'xp.returned-mine', 'xp.review-item']);
+  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.overview-item', 'xp.overview-remind', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.panel-calls', 'xp.panel-items', 'xp.model-read', 'xp.card', 'xp.returned-mine', 'xp.review-item']);
 export const isQueueRead = (action: string) => QUEUE_READS.has(action);
 const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-done', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
 // صندوق الخبير من XP_NO_JOURNEY: لخبير الرحلة بعد موافقة D18 (requireConsent)، لأن رسائل عمله عن مشاركين بأسمائهم
