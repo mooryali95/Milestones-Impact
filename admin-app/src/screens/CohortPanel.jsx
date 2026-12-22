@@ -29,6 +29,7 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
   const [busy, setBusy] = useState('');
   const [plan, setPlan] = useState(null);
   const [pick, setPick] = useState('');
+  const [ex, setEx] = useState(null);
   const load = useCallback(async () => {
     const r = await L('admin.panel-get', { cohort_id: cohort.id });
     if (!r.success) { setD({ error: r.message }); return; }
@@ -75,7 +76,6 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
     const r = await run('apply', 'admin.panel-assign', { mode: 'auto', dry_run: false, expect_plan: plan.plan.map((p) => ({ version_id: p.version_id, expert_id: p.expert_id })) }, null);
     if (r) { toast(`أُسند ${r.assigned}${r.failed?.length ? `، وتعذّر ${r.failed.length}` : ''}`); setPlan(null); }
   };
-  const [ex, setEx] = useState(null);
   const prepare = async () => {
     const r = await L('admin.panel-export', { cohort_id: cohort.id });
     if (!r.success) return toast(r.message);
