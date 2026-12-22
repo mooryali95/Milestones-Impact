@@ -2,6 +2,9 @@
 // شاشة العرض لا تكشف الأحكام قبل الكشف، وإعادة التقسيم والرجوع مرحلة يُؤكَّدان، وقائمة المشاركين تُبحث وتُصفّى. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { guardDesign } from './support/design-guard.js';
+
+guardDesign(test);
 
 const APP = 'http://localhost:4304/';
 const NAMES = ['سارة', 'خالد', 'نورة', 'فهد', 'ريم', 'عبدالله', 'هند', 'ماجد', 'لمى', 'سلطان'];

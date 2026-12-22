@@ -2,6 +2,9 @@
 // والصندوق أول ما يُرى في الحاسوب، وجملة اليوم زر يفتح أول بند، وسبب تعطيل «اعتمد» مقروء. الخلفية مُحاكاة.
 // SHOTS=<مجلد>: لقطات الحاسوب والهاتف والداكن بكثافة 2.
 import { test, expect } from '@playwright/test';
+import { guardDesign } from './support/design-guard.js';
+
+guardDesign(test);
 
 const SHOTS = process.env.SHOTS;
 const PORTAL = 'http://localhost:4304/x';

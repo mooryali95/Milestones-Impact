@@ -1,6 +1,9 @@
 // «فريق البرنامج» في بوابة منسق الجهة (تصور ربط الخبراء والمجموعات بالجهة v1، قرار المالك 2026-11-11): من يخدم موظفي الجهة،
 // بالأسماء والأدوار بلا وسائل تواصل، والتواصل عبر إدارة البرنامج. سطح المكتب و390px. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { guardDesign } from './support/design-guard.js';
+
+guardDesign(test);
 
 const team = [{
   cohort: { name: 'دفعة هيئة المثال 2026', starts_on: '2026-03-01', ends_on: '2026-06-30' },
