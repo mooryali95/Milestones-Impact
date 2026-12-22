@@ -1381,8 +1381,10 @@ export async function stageOverride(a: Admin, b: Body) {
   const stage = def.stages.find((s: any) => s.key === String(b.stage_key || ''));
   if (!stage) throw new Fail('المرحلة ليست في رحلة هذا المشارك', 404);
   const action = b.stage_action == null || b.stage_action === '' ? null : String(b.stage_action);
-  if (action && !['open', 'complete', 'skip'].includes(action)) throw new Fail('إجراء غير معروف');
-  await writeOverride(a, p.id, def.program_id, stage.key, action, b.note);
+  if (action && !['open', 'complete', 'skip', 'include', 'exclude'].includes(action)) throw new Fail('إجراء غير معروف');
+  // السبرنت (sprints.ts): include وexclude يزيدان سبرنتات هذا المشارك أو ينقصانها بسبب مكتوب، وما يمنع التدخل يُفحص هناك
+  const sprinted = await (await import('./sprints.ts')).sprintOverride(a, p, def, stage, action, b.note);
+  if (!sprinted) await writeOverride(a, p.id, def.program_id, stage.key, action, b.note);
   await audit('admin', a.email, action ? `stage.${action}` : 'stage.reset', 'participants', p.id, null, { stage: stage.key, program: def.program_id, note: b.note || null });
   return { success: true };
 }
@@ -1415,6 +1417,12 @@ export async function stageMove(a: Admin, b: Body) {
   const plan = planMove(j.journey, String(b.stage_key || ''), b.choices && typeof b.choices === 'object' ? b.choices : {});
   if (!plan.ok) throw new Fail(plan.error, 400, 'stage_move');
   const program = j.def.program_id;
+  // سبرنت أُضيف لهذا المشارك وحده لا يُكتب فوق إضافته ما يُخرجه من رحلته (sprints.ts)
+  if (j.journey.some((s: any) => s.override === 'include' && plan.writes.some((w) => w.key === s.key))) {
+    const out = await (await import('./sprints.ts')).droppedSprints(p, await journeyDefinition(p), plan.writes);
+    const name = plan.writes.find((w) => out.includes(w.key))?.title;
+    if (name) throw new Fail(`«${name}» أُضيف لهذا المشارك وحده، ونقله يُخرجه من رحلته. ألغِ الإضافة أولًا أو دعه يكمله`, 409, 'sprint');
+  }
   // الكتابة كلها في معاملة واحدة (leaders.apply_stage_move، ترحيل 20261128100000): تُحذف التدخلات وتُكتب معًا أو لا يتغير شيء،
   // فلا يبقى مشارك في منتصف نقل. الصفوف بقاعدة writeOverride نفسها (الملاحظة مقصوصة، والكاتب، والوقت). قبل الترحيل يُرد النقل
   // بـnot_migrated صراحةً بدل كتابة غير ذرية (التدخل في مرحلة الواحدة يعمل كما كان)
@@ -1462,21 +1470,18 @@ export async function stageCreate(a: Admin, b: Body) {
   const phase = PHASE_ORDER.includes(b.phase) ? b.phase : 'qualification';
   const mode = STAGE_CREATE_MODES.includes(b.mode) ? b.mode : 'required';
   const days = Math.max(0, Math.min(365, Math.round(Number(b.duration_days) || 0)));
-  const { data: rows } = await db.from('journey_stages').select('key, sort, phase').eq('program_id', pid);
+  const rows = must(await db.from('journey_stages').select('*').eq('program_id', pid), 'تعذّرت قراءة المراحل') as any[];
   const { sort, shifted, next } = stageInsertAt(rows || [], phase);
-  const key = `s-${Date.now().toString(36)}`;
+  // المفتاح جديد حتمًا: الكتابة أدناه upsert، ومفتاح قائم يُكتب فوقه بدل أن يُرفض
+  let key = `s-${Date.now().toString(36)}`;
+  while (rows.some((s) => s.key === key)) key += 'x';
   const rules = mode === 'required' ? {} : { mode };
   const fresh = { key, title_ar: title, phase, sort, active: true, rules, duration_days: days };
   const moved = new Set(shifted.map((s: any) => s.key));
   await withGuard(pid, (list) => [...list.map((s: any) => (moved.has(s.key) ? { ...s, sort: Number(s.sort ?? 0) + 1 } : s)), fresh]);
-  // الإزاحة من الأكبر إلى الأصغر واحدة واحدة: لا تتكرر قيمة sort في أي لحظة، وإن انقطعت بقي الترتيب كما هو وفجوة لا أكثر
-  const stamp = { updated_at: new Date().toISOString(), updated_by: a.email };
-  for (const s of [...shifted].sort((x: any, y: any) => Number(y.sort) - Number(x.sort))) {
-    must(await db.from('journey_stages').update({ sort: Number(s.sort) + 1, ...stamp }).eq('program_id', pid).eq('key', s.key), 'تعذّر ترتيب المراحل');
-  }
-  const row = must(await db.from('journey_stages').insert({
-    program_id: pid, ...fresh, duration_label: '', ...stamp,
-  }).select('*').single(), 'تعذّر إنشاء المرحلة');
+  // الإزاحة والمرحلة الجديدة في عبارة كتابة واحدة: تُنشأ في موضعها ويُزاح ما بعدها معًا، أو لا يتغير شيء
+  const saved = await writeStages(a, shifted, [...shifted.map((s: any) => ({ ...s, sort: Number(s.sort ?? 0) + 1 })), { program_id: pid, ...fresh, duration_label: '' }], 'تعذّر إنشاء المرحلة، ولم يتغير شيء');
+  const row = saved.find((s: any) => s.key === key);
   await audit('admin', a.email, 'journey_stages.create', 'journey_stages', `${pid}:${key}`, null,
     { title_ar: title, phase, mode, duration_days: days, sort, shifted: shifted.map((s: any) => s.key), after_new: next?.key || null });
   return { success: true, row, shifted: shifted.map((s: any) => s.key), next: next?.key || null };
@@ -2238,6 +2243,19 @@ async function withGuard(pid: string, change: (list: any[]) => any[]) {
   if (bad) throw new Fail(bad.msg, 409, 'rules');
 }
 
+// كتابة مراحل كاملة في عبارة واحدة (upsert)، بعد حارس التحديث المفقود نفسه الذي للأنشطة: أي حفظ آخر لصف منها منذ قراءته يُرفض
+// 409 فلا يُكتب فوقه بقيم قديمة. read ما قُرئ من القائم، وrows ما يُكتب (ومعه الجديد إن وُجد)
+async function writeStages(a: Admin, read: any[], rows: any[], failed: string): Promise<any[]> {
+  if (read.length) {
+    const now = must(await db.from('journey_stages').select('key, updated_at, sort').eq('program_id', read[0].program_id).in('key', read.map((s) => s.key)), 'تعذّرت قراءة المراحل') as any[];
+    const m = new Map(now.map((s) => [s.key, s]));
+    if (read.some((s) => { const n = m.get(s.key); return !n || String(n.updated_at ?? '') !== String(s.updated_at ?? '') || Number(n.sort) !== Number(s.sort); }))
+      throw new Fail('عدّل مدير آخر هذه المراحل للتو، فلم يتغير شيء. حدّث الصفحة وأعد المحاولة', 409, 'conflict');
+  }
+  const stamp = { updated_at: new Date().toISOString(), updated_by: a.email };
+  return must(await db.from('journey_stages').upsert(rows.map((s) => ({ ...s, ...stamp })), { onConflict: 'program_id,key' }).select('*'), failed) as any[];
+}
+
 export async function reorder(a: Admin, b: Body) {
   requireWrite(a);
   const e = ENTITIES[b.entity];
@@ -2248,12 +2266,13 @@ export async function reorder(a: Admin, b: Body) {
   // المراحل تتكرر مفاتيحها بين البرامج، فيُرتَّب داخل برنامج واحد، وكل مفتاح في الطلب يجب أن يكون من مراحله
   if (b.entity === 'journey_stages') {
     const programId = /^[0-9a-f-]{36}$/.test(String(b.program_id || '')) ? String(b.program_id) : await defaultProgramId();
-    const { data } = await db.from('journey_stages').select('key').eq('program_id', programId);
-    const known = new Set((data || []).map((s: any) => s.key));
+    const rows = must(await db.from('journey_stages').select('*').eq('program_id', programId), 'تعذّرت قراءة المراحل') as any[];
+    const known = new Map(rows.map((s) => [s.key, s]));
     if (ids.some((k: string) => !known.has(k))) throw new Fail('في الترتيب مرحلة ليست من هذا البرنامج', 400, 'scope');
     const order = new Map(ids.map((id: string, i: number) => [id, i + 1]));
     await withGuard(programId, (list) => list.map((s: any) => (order.has(s.key) ? { ...s, sort: order.get(s.key) } : s)));
-    for (const [i, id] of ids.entries()) must(await db.from(e.table).update({ sort: i + 1, ...stamp }).eq('key', id).eq('program_id', programId), 'تعذّر الترتيب');
+    // في عبارة واحدة كترتيب الأنشطة أدناه: كان كل صف يُكتب وحده، فانقطاع في المنتصف يترك الرحلة بترتيب لم يختره أحد
+    await writeStages(a, ids.map((k: string) => known.get(k)), ids.map((k: string, i: number) => ({ ...known.get(k), sort: i + 1 })), 'تعذّر الترتيب، ولم يتغير شيء');
     await audit('admin', a.email, `${b.entity}.reorder`, b.entity, programId, null, ids);
     return { success: true };
   }

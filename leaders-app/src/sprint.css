@@ -1,0 +1,157 @@
+/* ══════════════════════════════════════════════════════════════
+   رحلة السبرنتات في رئيسية المشارك (screens/SprintHome.jsx)
+   ══════════════════════════════════════════════════════════════
+   خطوط شعرية بدل البطاقات، ووزن خفيف للعنوان الكبير، والذهبي لمعنى واحد: «أنت هنا». المقاسات من رموز الخط (scale-tokens.css)
+   ومن سلم مسافات واحد هنا، فلا مقاس حرفي. كل قاعدة تحت صنف .spr-، فرحلة بلا سبرنتات لا يمسها شيء. */
+:root { --spr-1: 4px; --spr-2: 8px; --spr-3: 12px; --spr-4: 16px; --spr-5: 24px; --spr-6: 40px; --spr-node: 11px; --spr-row: 64px; --spr-here: var(--brand-gold-mid); }
+:root[data-theme="dark"] { --spr-here: var(--brand-copper); }
+.spr-week, .spr-steps, .spr-map { min-width: 0; }
+
+/* الرأس */
+.hero.spr-hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spr-2); padding: var(--spr-5); }
+.spr-hero::after { content: none; }
+.spr-hero > * { position: relative; z-index: 1; min-width: 0; }
+.spr-hero .eyebrow { font-size: var(--fs-md); letter-spacing: 0; }
+.spr-hero h1 { font-size: var(--fs-display); font-weight: 300; line-height: 1.35; letter-spacing: 0; overflow-wrap: anywhere; }
+.spr-hero[data-kind="before"] h1, .spr-hero[data-kind="end"] h1 { font-size: var(--fs-h1); }
+.spr-hero h1:focus { outline: none; }
+.spr-ask { color: var(--brand-mist-dark); font-size: var(--fs-body); line-height: 1.8; max-width: 62ch; }
+.spr-top { display: flex; align-items: center; justify-content: space-between; gap: var(--spr-4); flex-wrap: wrap; }
+.spr-dia { display: flex; align-items: center; gap: var(--spr-3); }
+.spr-dia i, .spr-map li > i, .spr-rows > li > button > i { width: var(--spr-node); height: var(--spr-node); flex: none; transform: rotate(45deg); border: 1.5px solid currentColor; }
+.spr-dia i { position: relative; color: rgba(var(--rgb-brand-mist), .45); }
+.spr-dia i[data-state="done"] { background: var(--brand-mist); color: var(--brand-mist); }
+.spr-dia i[data-state="current"] { background: var(--brand-copper); color: var(--brand-copper); }
+.spr-dia i[data-state="open"] { color: var(--brand-mist); }
+.spr-bar { list-style: none; display: flex; gap: var(--spr-2); padding: 0; margin: var(--spr-4) 0 0; max-width: 560px; }
+.spr-bar li { flex: 1 1 0; min-width: 0; display: grid; gap: var(--spr-2); font-size: var(--fs-sm); color: var(--brand-mist-dark); }
+.spr-bar i { height: 3px; background: rgba(var(--rgb-brand-mist), .2); transition: background var(--dur-slow) var(--ease-soft); }
+.spr-bar [data-state="done"] { color: var(--brand-mist); } .spr-bar [data-state="done"] i, .spr-bar [data-state="review"] i { background: var(--brand-mist); }
+.spr-bar [data-state="now"] { color: var(--brand-copper); } .spr-bar [data-state="now"] i { background: var(--brand-copper); }
+
+/* هذا الأسبوع */
+.spr-week { padding: var(--spr-5) 0 0; }
+.spr-ey { font-size: var(--fs-md); font-weight: 600; color: var(--gold-text); padding-bottom: var(--spr-3); border-bottom: 1px solid var(--line); }
+.spr-next { padding: var(--spr-4) 0; display: grid; gap: var(--spr-1); }
+.spr-next b { font-size: var(--fs-h2); font-weight: 600; line-height: 1.5; }
+.spr-next p { font-size: var(--fs-body); color: var(--muted); line-height: 1.8; }
+.spr-next .spr-note { color: var(--st-warn-text); }
+:root[data-theme="dark"] .spr-next .spr-note { color: var(--st-warn-dark); }
+.spr-week .next-card { margin: 0; padding: var(--spr-4) 0; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+.spr-week .next-card .k { color: var(--muted); letter-spacing: 0; font-weight: 400; }
+.spr-week .next-card.live .k { color: var(--gold-text); font-weight: 600; }
+.spr-after { font-size: var(--fs-md); color: var(--muted); padding-top: var(--spr-3); border-top: 1px solid var(--line); line-height: 2; }
+.spr-after .link { min-height: 44px; }
+
+/* الخطوات */
+.spr-steps { padding-top: var(--spr-6); scroll-margin-top: 84px; }
+.spr-steps > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--spr-1) var(--spr-4); flex-wrap: wrap; padding-bottom: var(--spr-3); }
+.spr-steps h2, .spr-map h2 { font-size: var(--fs-title); font-weight: 600; }
+.spr-steps h2 { scroll-margin-top: 84px; }
+.spr-steps h2:focus { outline: none; }
+.spr-dates { font-size: var(--fs-sm); color: var(--muted); }
+.spr-line { font-size: var(--fs-md); color: var(--muted); line-height: 1.9; padding-bottom: var(--spr-3); }
+.spr-line b { color: var(--fg); font-weight: 600; }
+.spr-out { padding: var(--spr-4) 0 0; }
+.spr-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.spr-rows > li { border-bottom: 1px solid var(--line); }
+.spr-rows > li > button { width: 100%; min-height: var(--spr-row); display: flex; align-items: center; gap: var(--spr-4); padding: var(--spr-3) var(--spr-1); background: none; border: 0; text-align: start; cursor: pointer; color: var(--fg); }
+.spr-rows > li > button > i { color: var(--muted); }
+.spr-rows > [data-state="done"] > button > i, .spr-rows > [data-state="review"] > button > i { background: currentColor; color: var(--fg); }
+.spr-rows > [data-state="now"] > button > i { background: var(--spr-here); color: var(--spr-here); }
+.spr-t { flex: 1; min-width: 0; display: grid; gap: var(--spr-1); }
+.spr-t b { font-size: var(--fs-body); font-weight: 600; }
+.spr-t small { color: var(--muted); font-size: var(--fs-md); line-height: 1.7; overflow-wrap: anywhere; }
+.spr-rows em { font-style: normal; font-size: var(--fs-sm); color: var(--muted); flex: none; }
+.spr-rows > [data-state="now"] em { color: var(--gold-text); font-weight: 600; }
+.spr-rows > [data-state="done"] em { color: var(--st-ok-text); }
+:root[data-theme="dark"] .spr-rows > [data-state="done"] em { color: var(--st-ok-dark); }
+.spr-rows .chev { width: 8px; height: 8px; flex: none; border-inline-end: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); transition: transform var(--dur-fast); }
+.spr-rows [aria-expanded="true"] .chev { transform: rotate(-45deg); }
+.spr-rows > li > div { padding: 0 0 var(--spr-4); }
+.spr-back { min-height: 44px; }
+
+/* الخريطة: خط واحد من القبول إلى الأثر، ومعيّن لكل محطة */
+.spr-map { padding-top: var(--spr-6); }
+.spr-map h2 { padding-bottom: var(--spr-3); }
+.spr-map ol { list-style: none; margin: 0; padding: 0; }
+.spr-map li { position: relative; padding-inline-start: var(--spr-6); }
+.spr-map li::before { content: ""; position: absolute; inset-inline-start: calc(var(--spr-4) - .5px); top: 0; bottom: 0; width: 1px; background: var(--line); }
+.spr-map li:first-child::before { top: var(--spr-5); }
+.spr-map li:last-child::before { bottom: calc(100% - var(--spr-5)); }
+.spr-map li[data-state="later"]::before { background: repeating-linear-gradient(var(--muted) 0 3px, transparent 3px 8px); opacity: .6; }
+.spr-map li > i { position: absolute; inset-inline-start: calc(var(--spr-4) - var(--spr-node) / 2); top: calc(var(--spr-5) - var(--spr-node) / 2); background: var(--bg); color: var(--muted); }
+.spr-map li[data-state="done"] > i { background: currentColor; color: var(--fg); }
+.spr-map li[data-state="current"] > i { background: var(--spr-here); color: var(--spr-here); }
+.spr-map li[data-state="open"] > i { color: var(--fg); }
+.spr-map li[data-state="later"] > i { display: none; }
+.spr-map li > :is(button, div) { width: 100%; min-height: 56px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--spr-3); align-content: flex-start; padding: var(--spr-3) var(--spr-2); background: none; border: 0; border-radius: var(--r-sm); text-align: start; color: var(--fg); }
+.spr-map li > button { cursor: pointer; }
+.spr-map li > button:hover { background: rgba(var(--rgb-brand-slate), .06); }
+:root[data-theme="dark"] .spr-map li > button:hover { background: rgba(var(--rgb-brand-mist), .06); }
+.spr-map b { font-size: var(--fs-body); font-weight: 600; }
+.spr-map li[data-state="next"] b { font-weight: 400; }
+.spr-map [data-state="later"] b { font-size: var(--fs-md); color: var(--muted); }
+.spr-map small { font-size: var(--fs-sm); color: var(--muted); }
+.spr-map small:not(.spr-no) { flex-basis: 100%; line-height: 1.8; }
+.spr-map .spr-here { color: var(--gold-text); font-weight: 600; }
+
+/* ما بعد الخريطة: مجموعتك وما يُطوى، بمسافة تفصله عن خطواتك. والذهبي للموضع وحده، فبطاقات الأدوات وأزرارها هادئة */
+.spr-more { padding-top: var(--spr-5); }
+.spr-more .j-people { margin: 0 0 var(--spr-3); padding-inline: 0; }
+.spr-page .tool-card { border-top: 1px solid var(--line); box-shadow: none; background: none; padding-inline: 0; border-radius: 0; }
+.spr-page .tool-card .k { color: var(--muted); letter-spacing: 0; font-weight: 400; }
+.spr-page .tool-card .btn.gold { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--line); }
+
+/* لحظة الإتمام: خط يُرسم ثم معيّن يمتلئ */
+.hero.spr-moment { padding: var(--spr-6) var(--spr-5); }
+.spr-draw { display: flex; align-items: center; height: var(--spr-5); margin-bottom: var(--spr-3); }
+.spr-draw::before { content: ""; width: min(180px, 50%); height: 1px; background: var(--brand-copper); transform-origin: 100% 50%; }
+[dir="ltr"] .spr-draw::before { transform-origin: 0 50%; }
+.spr-draw i { width: 14px; height: 14px; flex: none; transform: rotate(45deg); background: var(--brand-copper); margin-inline-start: var(--spr-1); }
+.spr-then { display: grid; gap: var(--spr-1); margin: var(--spr-4) 0; padding-top: var(--spr-4); border-top: 1px solid rgba(var(--rgb-brand-mist), .16); }
+.spr-then b { font-size: var(--fs-h3); font-weight: 400; }
+.spr-then p:not(.eyebrow) { color: var(--brand-mist-dark); line-height: 1.8; }
+.spr-moment .btn { background: var(--brand-mist); color: var(--brand-graphite); min-height: 44px; }
+.spr-moment .btn.ghost { background: transparent; color: var(--brand-mist); box-shadow: inset 0 0 0 1px rgba(var(--rgb-brand-mist), .3); }
+@media (prefers-reduced-motion: no-preference) {
+  .spr-draw::before { animation: spr-line var(--dur-reveal) var(--ease-out) backwards; }
+  .spr-draw i { animation: spr-fill var(--dur-slow) var(--ease-out) .7s backwards; }
+}
+@keyframes spr-line { from { transform: scaleX(0); } }
+@keyframes spr-fill { from { transform: rotate(45deg) scale(0); opacity: 0; } }
+
+@media (min-width: 1120px) {
+  .hero.spr-hero { padding: var(--spr-6); }
+  .spr-hero h1 { font-size: var(--fs-hero); }
+  .j-side .spr-map { padding-top: 0; }
+  .spr-page .next-bar { background: var(--bg); border-top-color: var(--line); }
+  .spr-page .next-bar .btn:not(.ghost) { flex: 0 1 320px; }
+  .j-side .spr-map li > :is(button, div) { min-height: 48px; padding-block: var(--spr-2); }
+  .j-side .spr-map li > i { top: calc(var(--spr-5) - var(--spr-1) - var(--spr-node) / 2); }
+}
+:root[data-theme="dark"] .spr-page .next-bar { background: var(--bg); }
+/* البنود داخل الخطوة سطور بخط شعري لا بطاقات داخل بطاقات */
+.spr-rows .checklist { gap: 0; padding-inline-start: calc(var(--spr-node) + var(--spr-4) + var(--spr-1)); }
+.spr-rows .item { background: none; border: 0; border-radius: 0; padding: var(--spr-3) 0; }
+.spr-rows .item + .item { border-top: 1px dashed var(--line); }
+.spr-rows .item .t { font-weight: 400; font-size: var(--fs-md); }
+.spr-rows .act { background: none; border: 0; padding: 0; }
+.spr-rows .act .btn.gold { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--line); }
+@media (max-width: 620px) { .spr-rows .checklist { padding-inline-start: 0; } }
+/* الداكن: ما ثبّت لونًا فاتحًا من أقسام الرحلة يُعاد هنا داخل هذه الصفحة وحدها */
+:root[data-theme="dark"] .spr-page { --paper: var(--surface); }
+:root[data-theme="dark"] .spr-page .j-fold > summary::after { border-color: var(--muted); }
+:root[data-theme="dark"] .spr-page :is(.item:not(.spr-rows .item), .act:not(.spr-rows .act)) { background: rgba(var(--rgb-brand-ink), .35); }
+:root[data-theme="dark"] .spr-page .stage-top .meta .tag { background: rgba(var(--rgb-brand-mist), .1); color: var(--fg); }
+:root[data-theme="dark"] .spr-page .act-bar { background: rgba(var(--rgb-brand-mist), .16); }
+:root[data-theme="dark"] .spr-page .banner:is(.gold, .mist) { background: var(--surface); }
+:root[data-theme="dark"] .spr-page .chip:not([class*=" "]) { background: rgba(var(--rgb-brand-mist), .12); color: var(--fg); }
+:root[data-theme="dark"] .spr-page .pr-more > summary { color: var(--fg); }
+/* شارة «متاحة عند الحاجة»: لون نصها العام 2.5:1 على خلفيتها، فيُقرأ هنا باللون الأساسي للحالة */
+.spr-page .chip.blue { color: var(--st-info); }
+:root[data-theme="dark"] .spr-page .chip.blue { background: rgba(var(--rgb-brand-mist), .12); color: var(--fg); }
+:root[data-theme="dark"] .spr-page .j-side .next-card { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+/* «مبادرتك الآن»: قاعدتها في spine.css التي تُحمَّل مع صفحة المبادرة وحدها، فتلتصق كلماتها هنا قبل زيارتها */
+.spr-page .journey-initiative { display: flex; flex-wrap: wrap; gap: var(--spr-2) var(--spr-4); align-items: center; }
+.spr-page .journey-initiative .ji-text { display: grid; flex: 1 1 100%; min-width: 0; }

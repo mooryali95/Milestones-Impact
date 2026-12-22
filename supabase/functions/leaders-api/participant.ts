@@ -31,7 +31,7 @@ import {
 import { guidanceAi, guidanceFor } from './guidance.ts';
 import { coreEditable, pendingOf } from './capstone-core-update.js';
 import { CHANGE_REQUEST_AR, chapterOpen } from './capstone-change-request.js';
-import { beginnerTitle, bindAnswers, cardGate, charterBinds, CHARTER_KEY, CLOSING_AFTER, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, rubricMinLevel, trackProject } from './capstone.js';
+import { beginnerTitle, bindAnswers, cardGate, charterBinds, CHARTER_KEY, CLOSING_AFTER, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, isClosingChapter, rubricMinLevel, trackProject } from './capstone.js';
 import { cardOnJourney, trackManifest, withBridges } from './track-manifest.js';
 import { qualityBlockers, implausibleDateFields } from './submit-quality.js';
 import { cardProblems } from './card-checks.js';
@@ -565,13 +565,15 @@ async function trackFor(p: any, levels: Record<string, string>, scope: string | 
   const priority = await participantPriority(p.id, levels, t.priority_dimension || null);
   // زمن الوثيقة من حقولها الظاهرة (docMinutes) بمستويات المحتوى، كما يجمعه خط الوثيقة، فيقول الموضعان رقمًا واحدًا
   const st = await approvedState(p).catch(() => null);
-  const minutes = st ? docMinutes(models.data || [], st.levels, scope, priority, st.since, await programEndOf(p, st.since)) : null;
+  // وإعداد البرنامج (closing_for) يُقرأ لمن في مستوياته غير التأسيسي وحده: التأسيسي يؤجَّل له الختاميان في كل إعداد
+  const cfg = [levels, st?.levels || {}].some((l) => Object.values(l).some((x) => x !== 'beginner')) ? await capstoneSettingsOf(p) : null;
+  const minutes = st ? docMinutes(models.data || [], st.levels, scope, priority, st.since, await programEndOf(p, st.since), Date.now(), cfg) : null;
   const base = cardOnJourney(trackManifest(key, priority).card, requirements);
   return {
     ...t, priority_dimension: priority, profile: await profileFor(levels, priority), strengths: strengthsLine(levels, priority),
     // بطاقة المسار من مصدرها الواحد (track-manifest.js)، وزمن الوثيقة من حقولها
     card: base && minutes != null ? { ...base, support: { ...base.support, minutes } } : base,
-    project: trackProject(models.data || [], levels, scope, priority)?.text || null,
+    project: trackProject(models.data || [], levels, scope, priority, null, cfg)?.text || null,
   };
 }
 // المؤشرات المركّبة من آخر قياس مبدئي مُرسل، لكسر التعادل في محور الأولوية
@@ -1811,7 +1813,7 @@ export async function modelGet(p: any, b: Body) {
     cohort_start: cohortStart,
     // بوابة البطاقة من إعداد الدفعة (cardGateOf): تختار بها ورقة البطاقة سطرها (cardReadLineAr)، وتعذّر القراءة يعني الأصل provisional
     card_gate: m.key === CHARTER_KEY ? cardGateOf((await cohortOf(p).catch(() => ({ cohort: null })) as any).cohort) : null,
-    // الختامي للتأسيسي يُكتب بعد اعتماد الوثيقة رغم قفلها (closingEditable)؛ قفله بالتاريخ يحمله خط الوثيقة (deferred)
+    // الختامي يُكتب بعد اعتماد الوثيقة رغم قفلها (closingEditable)؛ قفله بالتاريخ يحمله خط الوثيقة (deferred)
     // وفي المعتمدة ذات طلب التحديث المعلق تُفتح فصول الجوهر نسخةَ عمل (updating)، بلا رقم نسخة
     // outside: فصل خارج نطاق طلب التعديل المفتوح (المرحلة الثانية)، مقفل حتى يُرسل المشارك التعديل
     capstone: m.capstone_sort != null ? { status, locked: (CAPSTONE_LOCKED.includes(status as string) && !closingEditable(m.key, m.level, status, edit?.cfg) && !edit?.pending) || outsideRequest(m, edit), ...(edit?.pending ? { updating: true } : {}), ...(outsideRequest(m, edit) ? { outside: true, outside_ar: CHANGE_REQUEST_AR.outside } : {}) } : null,
@@ -1846,10 +1848,11 @@ export async function modelSave(p: any, b: Body) {
   if (CAPSTONE_LOCKED.includes(status as string) && !closingEditable(m.key, m.level, status, edit?.cfg) && !edit?.pending) throw new Fail('هذا فصل في وثيقة مبادرتك، وهي عند المراجعة أو معتمدة فلا يُعدَّل الآن', 409, 'capstone_locked');
   // طلب تعديل فصول محددة: ما خارج نطاقه يبقى كما هو حتى يُرسل المشارك الوثيقة (الوثيقة الحية، المرحلة الثانية)
   if (outsideRequest(m, edit)) throw new Fail(CHANGE_REQUEST_AR.outside, 409, 'chapter_outside');
-  // الفصل الختامي المقفل للتأسيسي حتى آخر أسبوعين من برنامجه، أو حتى اعتماد الوثيقة إن لم تُعرف نهايته:
+  // الفصل الختامي المقفل (للتأسيسي، أو لكل المستويات بإعداد البرنامج closing_for) حتى آخر أسبوعين من برنامجه، أو حتى اعتماد الوثيقة إن لم تُعرف نهايته:
   // القاعدة نفسها التي تعرضه بها الوثيقة (closingLock وprogramEndOf)
-  if (CLOSING_CHAPTERS.includes(m.key) && m.level === 'beginner') {
-    const locked = closingLock(m.key, m.level, await programEndOf(p, (await approvedState(p)).since), Date.now(), status as string | null);
+  if (CLOSING_CHAPTERS.includes(m.key)) {
+    const cfg: any = m.level === 'beginner' ? null : edit?.cfg || await capstoneSettingsOf(p);
+    const locked = isClosingChapter(m.key, m.level, cfg) ? closingLock(m.key, m.level, await programEndOf(p, (await approvedState(p)).since), Date.now(), status as string | null, cfg) : null;
     if (locked) throw new Fail(locked, 409, 'chapter_locked');
   }
   // نوع مبادرة لا يتيحه البرنامج يُرفض صراحة لا يُفرَّغ بصمت (myModel يقصر الخيارات على المتاح وعلى اختياره الحالي)

@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261221100000_function_search_path_pinned
+-- as-of migration: 20261222110000_leaders_sprint_days
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2275,7 +2275,7 @@ create table if not exists leaders.participant_stage_overrides (
   note text,
   by_email text,
   created_at timestamp with time zone default now() not null,
-  constraint participant_stage_overrides_action_check CHECK ((action = ANY (ARRAY['open'::text, 'complete'::text, 'skip'::text]))),
+  constraint participant_stage_overrides_action_check CHECK ((action = ANY (ARRAY['open'::text, 'complete'::text, 'skip'::text, 'include'::text, 'exclude'::text]))),
   constraint participant_stage_overrides_note_check CHECK ((char_length(note) <= 1000)),
   constraint participant_stage_overrides_pkey PRIMARY KEY (participant_id, program_id, stage_key)
 );
@@ -5720,6 +5720,72 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION leaders.apply_sprint_layout(p_program uuid, p_stamp text, p_stages jsonb, p_requirements jsonb, p_milestones jsonb, p_by text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  r record;
+begin
+  if jsonb_typeof(coalesce(p_stages, '[]'::jsonb)) <> 'array' or jsonb_typeof(coalesce(p_requirements, '[]'::jsonb)) <> 'array'
+     or jsonb_typeof(coalesce(p_milestones, '[]'::jsonb)) <> 'array' then
+    raise exception 'apply_sprint_layout: stages, requirements and milestones must be arrays' using errcode = '22023';
+  end if;
+  -- قفل صف البرنامج يوقف كل إدراج لمرحلة أو بند فيه حتى تنتهي المعاملة (المرجع يقرؤه)، وقفل الصفوف يوقف تعديل القائم
+  perform 1 from leaders.programs p where p.id = p_program for update;
+  if not found then
+    raise exception 'apply_sprint_layout: program not found' using errcode = 'P0002';
+  end if;
+  perform 1 from leaders.journey_stages s where s.program_id = p_program for update;
+  perform 1 from leaders.stage_requirements q where q.program_id = p_program for update;
+  if p_stamp is distinct from leaders.sprint_stamp(p_program) then
+    raise exception 'apply_sprint_layout: layout changed since it was read' using errcode = 'P0006';
+  end if;
+
+  insert into leaders.journey_stages as t (program_id, key, sort, title_ar, duration_label, duration_days, description_ar, active,
+      activities_ar, outcome_ar, phase, mode, mode_note_ar, builds_on_ar, rules, updated_at, updated_by)
+  select p_program, x.key, x.sort, x.title_ar, coalesce(x.duration_label, ''), x.duration_days, x.description_ar, coalesce(x.active, true),
+         x.activities_ar, x.outcome_ar, x.phase, x.mode, x.mode_note_ar, x.builds_on_ar, coalesce(x.rules, '{}'::jsonb), now(), p_by
+    from jsonb_to_recordset(coalesce(p_stages, '[]'::jsonb)) as x(key text, sort smallint, title_ar text, duration_label text, duration_days smallint,
+         description_ar text, active boolean, activities_ar text, outcome_ar text, phase text, mode text, mode_note_ar text, builds_on_ar text, rules jsonb)
+  on conflict (program_id, key) do update set
+    sort = excluded.sort, title_ar = excluded.title_ar, duration_label = excluded.duration_label, duration_days = excluded.duration_days,
+    description_ar = excluded.description_ar, active = excluded.active, activities_ar = excluded.activities_ar, outcome_ar = excluded.outcome_ar,
+    phase = excluded.phase, mode = excluded.mode, mode_note_ar = excluded.mode_note_ar, builds_on_ar = excluded.builds_on_ar,
+    rules = excluded.rules, updated_at = excluded.updated_at, updated_by = excluded.updated_by;
+
+  for r in
+    select * from jsonb_to_recordset(coalesce(p_requirements, '[]'::jsonb)) as x(id uuid, stage_key text, dimension text, level text, code text, sort smallint,
+      title_ar text, help_ar text, kind text, required boolean, needs_review boolean, active boolean, config jsonb)
+  loop
+    if r.id is null then
+      insert into leaders.stage_requirements (program_id, stage_key, dimension, level, code, sort, title_ar, help_ar, kind, required, needs_review, active, config, updated_at, updated_by)
+      values (p_program, r.stage_key, r.dimension, r.level, r.code, coalesce(r.sort, 0), r.title_ar, r.help_ar, r.kind, coalesce(r.required, true),
+              coalesce(r.needs_review, false), coalesce(r.active, true), coalesce(r.config, '{}'::jsonb), now(), p_by);
+    else
+      -- رمز البند ونوعه ثابتان بعد إنشائه، فلا يُكتبان هنا
+      update leaders.stage_requirements q set stage_key = r.stage_key, dimension = r.dimension, level = r.level, sort = coalesce(r.sort, 0),
+             title_ar = r.title_ar, help_ar = r.help_ar, required = coalesce(r.required, true), needs_review = coalesce(r.needs_review, false),
+             active = coalesce(r.active, true), config = coalesce(r.config, '{}'::jsonb), updated_at = now(), updated_by = p_by
+       where q.id = r.id and q.program_id = p_program;
+      if not found then
+        raise exception 'apply_sprint_layout: requirement % is not in this program', r.id using errcode = 'P0002';
+      end if;
+    end if;
+  end loop;
+
+  for r in select * from jsonb_to_recordset(coalesce(p_milestones, '[]'::jsonb)) as x(id uuid, stage_key text) loop
+    update leaders.program_milestones m set stage_key = r.stage_key, updated_at = now() where m.id = r.id and m.program_id = p_program;
+    if not found then
+      raise exception 'apply_sprint_layout: milestone % is not in this program', r.id using errcode = 'P0002';
+    end if;
+  end loop;
+
+  return leaders.sprint_stamp(p_program);
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION leaders.apply_stage_move(p_participant uuid, p_program uuid, p_clears text[], p_writes jsonb, p_note text, p_by text)
  RETURNS integer
  LANGUAGE plpgsql
@@ -6024,6 +6090,28 @@ begin
     new.updated_by := 'db:' || current_user;
   end if;
   return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.create_sprint_program(p_program jsonb, p_stages jsonb, p_requirements jsonb, p_milestones jsonb, p_by text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  v_id uuid;
+begin
+  insert into leaders.programs (name, description_ar, cert, final_eval, katon_points, capstone_settings, created_by)
+  values (p_program->>'name', nullif(p_program->>'description_ar', ''), coalesce(p_program->'cert', '{}'::jsonb), coalesce(p_program->'final_eval', '{}'::jsonb),
+          coalesce(p_program->'katon_points', '{}'::jsonb), coalesce(p_program->'capstone_settings', '{}'::jsonb), p_by)
+  returning id into v_id;
+  perform leaders.apply_sprint_layout(v_id, leaders.sprint_stamp(v_id), p_stages, p_requirements, '[]'::jsonb, p_by);
+  insert into leaders.program_milestones (program_id, stage_key, title_ar, description_ar, anchor, offset_days, fixed_date, complete, weight, active, sort)
+  select v_id, x.stage_key, x.title_ar, x.description_ar, coalesce(x.anchor, 'stage_end'), coalesce(x.offset_days, 0::smallint), x.fixed_date,
+         coalesce(x.complete, 'stage'), x.weight, coalesce(x.active, true), coalesce(x.sort, 0::smallint)
+    from jsonb_to_recordset(coalesce(p_milestones, '[]'::jsonb)) as x(stage_key text, title_ar text, description_ar text, anchor text, offset_days smallint,
+         fixed_date date, complete text, weight smallint, active boolean, sort smallint);
+  return v_id;
 end $function$
 ;
 
@@ -7220,6 +7308,21 @@ end;
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION leaders.sprint_stamp(p_program uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select pg_catalog.md5(
+    coalesce((select string_agg((to_jsonb(s) - 'updated_at' - 'updated_by')::text, '|' order by s.key)
+                from leaders.journey_stages s where s.program_id = p_program), '')
+    || '#' ||
+    coalesce((select string_agg(((to_jsonb(r) - 'updated_at' - 'updated_by') #- '{config,instant_until}')::text, '|' order by r.id)
+                from leaders.stage_requirements r where r.program_id = p_program), ''));
+$function$
+;
+
 CREATE OR REPLACE FUNCTION leaders.sync_org_name_to_participants()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -7407,6 +7510,30 @@ begin
       raise exception 'workshop_days_apply: bad op %', k using errcode = '22023';
     end if;
     n := n + 1;
+  end loop;
+  return n;
+end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.workshop_days_apply_many(p_cohort uuid, p_sets jsonb)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  s jsonb;
+  n integer := 0;
+begin
+  if p_cohort is null or jsonb_typeof(coalesce(p_sets, 'null'::jsonb)) <> 'array' then
+    raise exception 'workshop_days_apply_many: cohort and sets array required' using errcode = '22023';
+  end if;
+  for s in select * from pg_catalog.jsonb_array_elements(p_sets) loop
+    -- النشاط والمجموعة مطلوبان لكل عنصر: بلاهما يقبل الكاتب تحديث أي يوم في الدفعة
+    if coalesce(s->>'requirement', '') = '' or coalesce(s->>'group', '') = '' then
+      raise exception 'workshop_days_apply_many: requirement and group required' using errcode = '22023';
+    end if;
+    n := n + leaders.workshop_days_apply(p_cohort, (s->>'requirement')::uuid, (s->>'group')::uuid, s->'ops');
   end loop;
   return n;
 end;
@@ -9248,6 +9375,9 @@ grant execute on function leaders.agent_spend_reserve(p_day date, p_micros bigin
 revoke all on function leaders.agent_spend_settle(p_day date, p_delta bigint) from public, anon, authenticated, service_role;
 grant execute on function leaders.agent_spend_settle(p_day date, p_delta bigint) to service_role;
 
+revoke all on function leaders.apply_sprint_layout(p_program uuid, p_stamp text, p_stages jsonb, p_requirements jsonb, p_milestones jsonb, p_by text) from public, anon, authenticated, service_role;
+grant execute on function leaders.apply_sprint_layout(p_program uuid, p_stamp text, p_stages jsonb, p_requirements jsonb, p_milestones jsonb, p_by text) to service_role;
+
 revoke all on function leaders.apply_stage_move(p_participant uuid, p_program uuid, p_clears text[], p_writes jsonb, p_note text, p_by text) from public, anon, authenticated, service_role;
 grant execute on function leaders.apply_stage_move(p_participant uuid, p_program uuid, p_clears text[], p_writes jsonb, p_note text, p_by text) to service_role;
 
@@ -9294,6 +9424,9 @@ revoke all on function leaders.content_ledger_frozen() from public, anon, authen
 
 revoke all on function leaders.content_provenance() from public, anon, authenticated, service_role;
 grant execute on function leaders.content_provenance() to public, anon, authenticated, service_role;
+
+revoke all on function leaders.create_sprint_program(p_program jsonb, p_stages jsonb, p_requirements jsonb, p_milestones jsonb, p_by text) from public, anon, authenticated, service_role;
+grant execute on function leaders.create_sprint_program(p_program jsonb, p_stages jsonb, p_requirements jsonb, p_milestones jsonb, p_by text) to service_role;
 
 revoke all on function leaders.cron_job_status(p_name text) from public, anon, authenticated, service_role;
 grant execute on function leaders.cron_job_status(p_name text) to service_role;
@@ -9437,6 +9570,9 @@ grant execute on function leaders.redeem_sponsor_code(p_code text, p_participant
 revoke all on function leaders.settle_payment(p_id uuid, p_patch jsonb) from public, anon, authenticated, service_role;
 grant execute on function leaders.settle_payment(p_id uuid, p_patch jsonb) to service_role;
 
+revoke all on function leaders.sprint_stamp(p_program uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.sprint_stamp(p_program uuid) to service_role;
+
 revoke all on function leaders.sync_org_name_to_participants() from public, anon, authenticated, service_role;
 grant execute on function leaders.sync_org_name_to_participants() to public, anon, authenticated, service_role;
 
@@ -9456,6 +9592,9 @@ grant execute on function leaders.unmerge_participants(p_merge uuid, p_actor_typ
 
 revoke all on function leaders.workshop_days_apply(p_cohort uuid, p_requirement uuid, p_group uuid, p_ops jsonb) from public, anon, authenticated, service_role;
 grant execute on function leaders.workshop_days_apply(p_cohort uuid, p_requirement uuid, p_group uuid, p_ops jsonb) to service_role;
+
+revoke all on function leaders.workshop_days_apply_many(p_cohort uuid, p_sets jsonb) from public, anon, authenticated, service_role;
+grant execute on function leaders.workshop_days_apply_many(p_cohort uuid, p_sets jsonb) to service_role;
 
 revoke all on function public.admin_login_attempt(p_email text, p_ip text, p_max_ip integer, p_max_all integer, p_window_s integer) from public, anon, authenticated, service_role;
 grant execute on function public.admin_login_attempt(p_email text, p_ip text, p_max_ip integer, p_max_all integer, p_window_s integer) to service_role;

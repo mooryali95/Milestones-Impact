@@ -132,7 +132,7 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
     };
     return q;
   };
-  const rpc = (name: string, args: any) => trip(() => {
+  const rpc = (name: string, args: any): Promise<any> => trip(() => {
     const err = opts.fail?.(`rpc:${name}`, { kind: 'rpc', value: args });
     if (err) return { data: null, error: err };
     const own = opts.rpc?.(name, args, tables);
@@ -183,6 +183,20 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
       }
       writes.push({ table: 'workshop_sessions', kind: 'upsert', ids });
       return { data: n, error: null };
+    }
+    if (name === 'workshop_days_apply_many') {
+      // كالدالة في 20261222110000: الكاتب نفسه لكل نشاط ومجموعة، وأي عنصر يفشل يعيد الجدول كما كان
+      const keep = structuredClone(tables.workshop_sessions || []);
+      return (async () => {
+        let n = 0;
+        for (const x of args.p_sets || []) {
+          const r: any = !x.requirement || !x.group ? { data: null, error: { code: '22023', message: 'workshop_days_apply_many: requirement and group required' } }
+            : await rpc('workshop_days_apply', { p_cohort: args.p_cohort, p_requirement: x.requirement, p_group: x.group, p_ops: x.ops });
+          if (r.error) { tables.workshop_sessions = keep; return { data: null, error: r.error }; }
+          n += Number(r.data) || 0;
+        }
+        return { data: n, error: null };
+      })() as any;
     }
     if (name === 'redeem_and_link_sponsor_code') {
       // كالدالة في 20261128100000: الاستهلاك (محاكاة الاختبار لـredeem_sponsor_code) ثم الربط، وتعذّر الربط يلغي الاستهلاك

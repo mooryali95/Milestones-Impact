@@ -27,12 +27,13 @@ async function programRow(id: unknown) {
 }
 
 /** المعاينة: لكل مستوى ونطاق الوقت المحسوب للتقديم الأول والمستهدف وهل تجاوزه بأكثر من 20% */
-export async function preview() {
+// config: إعداد البرنامج، فمن يؤجَّل له الختاميان (closing_for) لا يُحسبان في وقته
+export async function preview(config: unknown = null) {
   const models = (must(await db.from('learning_models').select(MODEL_COLS).not('capstone_sort', 'is', null)) || []) as any[];
   const since = new Date().toISOString();
   return LEVELS.map((level: string) => {
     const levels = Object.fromEntries(DIMENSIONS.map((d: string) => [d, level]));
-    const by = Object.fromEntries((['project', 'program', 'portfolio'] as const).map((scope) => [scope, docMinutes(models, levels, scope, null, since, null)]));
+    const by = Object.fromEntries((['project', 'program', 'portfolio'] as const).map((scope) => [scope, docMinutes(models, levels, scope, null, since, null, Date.now(), config)]));
     const max = Math.max(...Object.values(by));
     return { level, minutes: by, target: (DOC_TARGET_MINUTES as Record<string, number>)[level], over: docOverTarget(max, level) };
   });
@@ -52,7 +53,7 @@ export async function get(b: Body) {
     // معاينة فرق الأوزان حين تخرج الوثيقة منها في الصيغة المركّبة
     weights_preview: weightsPreview(finalConfig(pr.final_eval).weights),
     grace_days: finalConfig(pr.final_eval).capstone_grace_days,
-    preview: await preview(),
+    preview: await preview(capstoneConfig(pr.capstone_settings)),
     // بوابة الرأي الآلي: آخر اختبار توافق وحكمه، فتعرف الإدارة قبل التفعيل
     ai_gate: await import('./capstone-ai.ts').then((A) => A.gateNow()).catch(() => null),
   };

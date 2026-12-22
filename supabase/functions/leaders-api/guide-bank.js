@@ -39,14 +39,17 @@ const quote = (s) => `«${s}»`;
 const andAr = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join('، ')} و${list.at(-1)}`);
 const nAr = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`);
 
+// «مرحلة «البناء»»، وفي رحلة السبرنتات رقمه من عدده كما في رأس رحلته
+const stageAr = (st) => (st.sprint ? `${st.sprint.unit} ${st.sprint.n} من ${st.sprint.of} ${quote(st.title_ar)}` : `مرحلة ${quote(st.title_ar)}`);
+
 function nextText(journey) {
   const cur = currentStages(journey || []);
   if (!cur.stages.length) return NO_STAGE_AR;
   const lines = cur.stages.map((st) => {
     const open = countedItems(st.items).filter((i) => i.status !== 'done' && !i.waits).map((i) => i.title_ar).filter(Boolean);
-    const head = `في مرحلة ${quote(st.title_ar)} أنجزت ${st.done || 0} من ${st.total || 0}`;
-    if (st.status !== 'active') return `${head}، وهي لم تُفتح لك بعد.`;
-    if (!open.length) return `${head}، ولم يبق فيها بند مطلوب منك الآن.`;
+    const head = `في ${stageAr(st)} أنجزت ${st.done || 0} من ${st.total || 0}`;
+    if (st.status !== 'active') return st.sprint ? `${head}، وموعد الفتح في رحلتك.` : `${head}، وهي لم تُفتح لك بعد.`;
+    if (!open.length) return `${head}، ولم يبق ${st.sprint ? '' : 'فيها '}بند مطلوب منك الآن.`;
     return `${head}، وخطوتك التالية: ${quote(open[0])}${open.length > 1 ? `، ثم ${andAr(open.slice(1, 3).map(quote))}` : ''}.`;
   });
   return `${lines.join('\n')}\nتجد البنود كلها في رحلتك.`;
@@ -56,8 +59,8 @@ function datesText(journey) {
   const cur = currentStages(journey || []);
   if (!cur.stages.length) return NO_STAGE_AR;
   const lines = cur.stages.map((st) => (st.window?.from && st.window?.to
-    ? `مرحلة ${quote(st.title_ar)}: من ${dateAr(st.window.from)} إلى ${dateAr(st.window.to)}.`
-    : `مرحلة ${quote(st.title_ar)}: لا موعد محدد لها في دفعتك، فتسير فيها بوتيرتك.`));
+    ? `${stageAr(st)}: من ${dateAr(st.window.from)} إلى ${dateAr(st.window.to)}.`
+    : `${stageAr(st)}: لا موعد محدد ${st.sprint ? '' : 'لها '}في دفعتك، فتسير ${st.sprint ? '' : 'فيها '}بوتيرتك.`));
   return `${lines.join('\n')}\nالمواعيد من جدول دفعتك كما تراه في رحلتك.`;
 }
 

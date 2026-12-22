@@ -8,7 +8,7 @@
 // المراحل التي تسير معًا (R3b): «أين هو» مرحلته الحالية ومعها ما يسير معها، كما يراها في رحلته وكما تعدّه الخريطة.
 import { countedItems, countedProgress } from './optional.js';
 import { ONBOARDING_AR, REMIND_GAP_DAYS, STUCK_MAIL_SUBJECT, STUCK_STEPS, stuckMailText } from './onboarding.js';
-import { currentStages, needsOf, stageEntry } from './journey-map.js';
+import { currentStages, handedIn, needsOf, stageEntry } from './journey-map.js';
 import { ROLE_AR } from './labels.js';
 
 // الحد المشترك بين كل المرسلين: لا يُذكَّر الشخص نفسه مرتين في أقل منه، أيًا كان المرسل
@@ -67,6 +67,8 @@ export function nudgeFor({ p, onboarding = null, journey = [], progress = 0, dat
   if (cur.idx < 0) return { ok: false, why: 'finished' };
   const s = cur.stage;
   if (s.status === 'locked') return { ok: false, why: 'locked' };
+  // سبرنت سلّم ما عليه فيه وينتظر غيره أو موعده: لا خطوة يُذكَّر بها
+  if (s.sprint && handedIn(s, new Date(t))) return { ok: false, why: 'nothing' };
   // ما أُعيد بملاحظة في أي جارية يتقدم، ثم ما ينقص الموضع، ثم ما ينقص ما يسير معه
   let returned = null, at = s;
   // الاختياري خارج التذكير (optional.js): لا يُذكَّر أحد ببند اختياري أُعيد إليه، ولا يدخل «أنجز N من M»
@@ -85,9 +87,9 @@ export function nudgeFor({ p, onboarding = null, journey = [], progress = 0, dat
   const groupDone = countedProgress(cur.group.flatMap((st) => st.items || [])).done;
   return {
     ok: true, kind: returned ? 'returned' : 'stage', key: `stage:${s.key}`, stage: s.title_ar, step: need,
-    remaining: total ? `أنجز ${done} من ${total} في ${cur.together ? `«${names}» معًا` : 'هذه المرحلة'}` : '', progress: Number(progress) || 0, days,
+    remaining: total ? `أنجز ${done} من ${total} في ${cur.together ? `«${names}» معًا` : s.sprint ? `«${s.title_ar}»` : 'هذه المرحلة'}` : '', progress: Number(progress) || 0, days,
     subject: returned ? `ملاحظة على «${need}» بانتظارك` : `خطوتك التالية في «${at.title_ar}»`,
-    text: stageText({ stage: s.title_ar, stages: cur.together ? cur.stages.map((st) => st.title_ar) : null, need, progress: Number(progress) || 0, days, returned: !!returned, note: returned?.note, at: at.title_ar }),
+    text: stageText({ stage: s.title_ar, stages: cur.together ? cur.stages.map((st) => st.title_ar) : null, need, progress: Number(progress) || 0, days, returned: !!returned, note: returned?.note, at: at.title_ar, unit: s.sprint?.unit || '' }),
     snapshot: { key: `stage:${s.key}`, done: groupDone, progress: Number(progress) || 0 },
   };
 }
@@ -97,14 +99,15 @@ const stagesAr = (titles) => titles.length < 2 ? titles[0] || '' : `${titles.sli
 
 // نص تحفيزي يسمّي المرحلة والخطوة والتقدم، ويتدرج بطول التوقف: لا لوم، بل ما يقرّبه من التالية
 // stages: أسماء المراحل الجارية معًا إن كانت أكثر من واحدة (R3b)، وat: المرحلة التي فيها الخطوة
-export function stageText({ stage, stages = null, need, progress, days, returned = false, note = '', at = '' }) {
+// unit: وحدة السبرنت كما سمّاها البرنامج، بلا رقم ولا عدد، لأن النص يعاينه منسق الجهة والعدد يدل على المستوى
+export function stageText({ stage, stages = null, need, progress, days, returned = false, note = '', at = '', unit = '' }) {
   if (returned) return `رُوجع «${need}» وأُعيد إليك بملاحظة${note ? `: «${String(note).slice(0, 200)}»` : ''}. تعديل بسيط يكفي لتُعتمد وتنتقل خطوة في «${at || stage}».`;
   const where = stages && stages.length > 1
     ? `أنت في ${stages.length > 2 ? `${stages.length} مراحل تسير` : 'مرحلتين تسيران'} معًا: «${stagesAr(stages)}»، وقطعت ${progress}% من رحلتك.`
-    : `أنت في مرحلة «${stage}»، وقطعت ${progress}% من رحلتك.`;
+    : `أنت في ${unit || 'مرحلة'} «${stage}»، وقطعت ${progress}% من رحلتك.`;
   const next = stages && stages.length > 1 && at ? `خطوتك التالية في «${at}»: ${need}.` : `خطوتك التالية: ${need}.`;
   if (days != null && days >= 21) return `${where} ${next} مضى على توقفك ${days} يومًا، والعودة الآن تُبقيك مع دفعتك، ونحن هنا إن احتجت عونًا.`;
-  if (days != null && days >= 7) return `${where} ${next} بضع دقائق اليوم تحافظ على إيقاعك وتقرّبك من المرحلة التالية.`;
+  if (days != null && days >= 7) return `${where} ${next} بضع دقائق اليوم تحافظ على إيقاعك وتقرّبك ${unit ? 'من الخطوة التالية' : 'من المرحلة التالية'}.`;
   return `${where} ${next} أنت على الطريق الصحيح، فواصل.`;
 }
 

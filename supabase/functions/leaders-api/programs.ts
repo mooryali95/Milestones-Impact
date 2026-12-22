@@ -28,7 +28,8 @@ import { demoCohortOf, refuseDemo, removeCohortDemo } from './demo-cohort.ts';
 import { eachWorkshop } from './optional.js';
 import { sessionCols } from './workshop-optional.ts';
 import { cleanCardGate, cleanConfig, trackKey } from './logic.js';
-import { isSprint, personalSprints } from './sprint.js';
+import { isSprint, personalSprints, sprintIssues, sprintLayout, sprintSettings } from './sprint.js';
+import { liveSprintLoads, sprintLibrary } from './sprint-library.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
 import { RUBRIC_ONE_AR, SUPERVISOR_ALSO_JUDGE_AR } from './labels.js';
 
@@ -64,13 +65,28 @@ async function latestVersion(programId: string): Promise<{ id: string; number: n
 // ما يمنع حفظ نسخة من البرنامج كما هو: برنامج بلا متطلب فعّال (نسخة فارغة تصير «أحدث نسخة» فتُثبَّت عليها دفعات بلا
 // رحلة)، و«تبدأ مع» يُعاد فحصه، فمرجع صار بعدها بالترتيب أو مخفيًا أو محذوفًا يقفلها إلى الأبد. يقرؤه حفظ النسخة وإنشاء
 // البرنامج وإنشاء نسخة الدفعة الأولى، فلا تُكتب نسخة فارغة ولا بقاعدة كاسرة من أي مدخل
-function versionBlock(live: { stages: any[]; requirements: any[] }): { code: string; msg: string } | null {
+async function versionBlock(live: { stages: any[]; requirements: any[] }): Promise<{ code: string; msg: string } | null> {
   if (!live.requirements.some((r: any) => r.active !== false)) return { code: 'program_empty', msg: 'البرنامج بلا متطلبات بعد، فلا تُحفظ له نسخة. ابنِ رحلته أولًا.' };
   // «تبدأ مع»، وطبيعة المسار المستمر وما يشترطه وحلقته (T1): كلها تقفل من يمر بها إلى الأبد
   const bad = stageRulesIssues(live.stages).find((x: any) => x.level === 'error' && BLOCKING_RULES.includes(x.rule));
   if (bad) return { code: 'rules', msg: `لا تُحفظ النسخة: ${bad.msg}` };
   if (postInTrack(live.stages, live.requirements)) return { code: 'rules', msg: `لا تُحفظ النسخة: ${POST_IN_TRACK_AR}` };
-  return postInService(live.stages, live.requirements) ? { code: 'rules', msg: `لا تُحفظ النسخة: ${POST_IN_SERVICE_AR}` } : null;
+  if (postInService(live.stages, live.requirements)) return { code: 'rules', msg: `لا تُحفظ النسخة: ${POST_IN_SERVICE_AR}` };
+  // السبرنتات: ما تمنع به لوحتها الحفظ يمنع النسخة أيضًا (تعديل من محرر الرحلة لا يمر باللوحة). برنامج بلا سبرنتات لا يقرأ المكتبة
+  const sprints = sprintLayout(live.stages, live.requirements);
+  if (!sprints.length) return null;
+  const [library, loads] = await Promise.all([sprintLibrary(), liveSprintLoads()]);
+  const { cap, unit } = sprintSettings(live.stages);
+  const wrong = sprintIssues(sprints, { library: library as any, loads, cap, unit }).find((x) => x.level === 'error');
+  return wrong ? { code: 'sprints', msg: `لا تُحفظ النسخة: ${wrong.msg}` } : null;
+}
+
+// النسخة الأولى لبرنامج وُلد للتو، أو null إن كان فيه ما يمنعها: تُنشأ عند أول دفعة بعد إصلاحه (cohortSave)
+export async function firstVersion(a: Admin, programId: string, auto: string) {
+  if (await versionBlock(await liveRows(programId))) return null;
+  const v = await snapshotVersion(a, programId, 'النسخة 1');
+  await audit('admin', a.email, 'program.version', 'program_versions', v.id, null, { number: v.number, label: v.label, auto });
+  return v;
 }
 
 // ── للمشارك ──
@@ -450,16 +466,28 @@ export async function programSave(a: Admin, b: Body) {
     return { success: true, program: row };
   }
   if (!name) throw new Fail('اسم البرنامج مطلوب');
-  let source: { stages: any[]; requirements: any[] };
+  let source: { stages: any[]; requirements: any[]; capstone_settings?: any };
+  let from: string;
   if (isUuid(b.from_version)) {
-    const v = must(await db.from('program_versions').select('data').eq('id', b.from_version).maybeSingle());
+    const v = must(await db.from('program_versions').select('program_id, data').eq('id', b.from_version).maybeSingle());
     if (!v) throw new Fail('النسخة غير موجودة', 404);
     source = v.data;
+    from = v.program_id;
   } else {
-    source = await liveRows(isUuid(b.from) ? String(b.from) : await defaultProgramId());
+    from = isUuid(b.from) ? String(b.from) : await defaultProgramId();
+    source = await liveRows(from);
   }
-  const base = isUuid(b.from) ? (await db.from('programs').select('cert').eq('id', b.from).maybeSingle()).data : null;
-  const pr = must(await db.from('programs').insert({ name, description_ar: description_ar ?? null, cert: base?.cert || {}, created_by: a.email }).select('*').single());
+  // مع المراحل والبنود تُنقل معالم المصدر وإعداد تقييمه الختامي ونقاط كاتون وإعداد وثيقته، فلا تولد النسخة ببرنامج يخالف أصله بصمت.
+  // من نسخة محفوظة: إعداد الوثيقة منها كما جُمِّد، وما لا تحمله النسخة من برنامجها. والشهادة لمن اختار برنامجًا بعينه كما كانت
+  const [base, marks] = await Promise.all([
+    db.from('programs').select('*').eq('id', from).maybeSingle().then((r: any) => must(r) as any),
+    db.from('program_milestones').select('*').eq('program_id', from).order('sort').then((r: any) => (must(r) || []) as any[]),
+  ]);
+  const capstone = isUuid(b.from_version) ? source.capstone_settings : base?.capstone_settings;
+  const pr = must(await db.from('programs').insert({
+    name, description_ar: description_ar ?? null, cert: (isUuid(b.from) && base?.cert) || {}, final_eval: base?.final_eval || {}, katon_points: base?.katon_points || {},
+    capstone_settings: capstone || {}, created_by: a.email,
+  }).select('*').single());
   const strip = ({ program_id: _p, created_at: _c, updated_at: _u, ...r }: any) => r;
   if (source.stages.length) must(await db.from('journey_stages').insert(source.stages.map((s) => ({ ...strip(s), program_id: pr.id }))));
   if (source.requirements.length) {
@@ -468,13 +496,13 @@ export async function programSave(a: Admin, b: Body) {
       return { ...rest, program_id: pr.id };
     })));
   }
+  // معلم لمرحلة ليست في المصدر (نسخة أقدم من المعلم) لا يُنقل
+  const stageKeys = new Set(source.stages.map((s) => s.key));
+  const copied = marks.filter((m) => !m.stage_key || stageKeys.has(m.stage_key));
+  if (copied.length) must(await db.from('program_milestones').insert(copied.map((m) => { const { id: _id, ...rest } = strip(m); return { ...rest, program_id: pr.id }; })));
   // كل برنامج يولد بنسخته الأولى، فأول دفعة عليه تُثبَّت على شيء محفوظ. برنامج بلا متطلبات أو بقاعدة «تبدأ مع»
   // كاسرة لا تُحفظ له نسخة الآن، وتُنشأ عند أول دفعة بعد إصلاحه (cohortSave)
-  let version: any = null;
-  if (!versionBlock(source)) {
-    version = await snapshotVersion(a, pr.id, 'النسخة 1');
-    await audit('admin', a.email, 'program.version', 'program_versions', version.id, null, { number: version.number, label: version.label, auto: 'program.create' });
-  }
+  const version = await firstVersion(a, pr.id, 'program.create');
   await audit('admin', a.email, 'program.create', 'programs', pr.id, null, { from: b.from || null, from_version: b.from_version || null });
   return { success: true, program: pr, version };
 }
@@ -593,7 +621,7 @@ export async function capstoneSettingsMany(ps: any[], cohorts: Map<string, any> 
 export async function programPublish(a: Admin, b: Body) {
   const id = String(b.id || '');
   if (!isUuid(id)) throw new Fail('اختر البرنامج');
-  const block = versionBlock(await liveRows(id));
+  const block = await versionBlock(await liveRows(id));
   if (block) throw new Fail(block.msg, 400, block.code);
   const v = await snapshotVersion(a, id, String(b.label || '').trim());
   await audit('admin', a.email, 'program.version', 'program_versions', v.id, null, { number: v.number, label: v.label });
@@ -647,7 +675,7 @@ export async function programRestore(a: Admin, b: Body) {
   // المسترجع يُحفظ نسخةً أحدث من النسخة الاحتياطية: «أحدث نسخة» (الدفعة الجديدة، وتغيير البرنامج، وزر الترقية) تقرأ
   // ما اختار المدير الرجوع إليه، لا ما تراجع عنه. نسخة مسترجعة لا تُحفظ (فارغة أو بقاعدة كاسرة) تُترك للمسودة ويُقال ذلك
   const after = await liveRows(v.program_id);
-  const block = versionBlock(after);
+  const block = await versionBlock(after);
   const restoredAs = block ? null : await snapshotVersion(a, v.program_id, `استرجاع النسخة ${v.number}`);
   if (restoredAs) await audit('admin', a.email, 'program.version', 'program_versions', restoredAs.id, null, { number: restoredAs.number, label: restoredAs.label, auto: 'program.restore' });
   await audit('admin', a.email, 'program.restore', 'program_versions', v.id, null, { number: v.number, backup: backup.number, restored_as: restoredAs?.number ?? null });
@@ -857,7 +885,7 @@ export async function cohortSave(a: Admin, b: Body) {
   const pinTo = async (strict: boolean) => {
     const latest = await latestVersion(programId);
     if (latest) { row.program_version_id = latest.id; return; }
-    const block = versionBlock(await liveRows(programId));
+    const block = await versionBlock(await liveRows(programId));
     if (block && strict) throw new Fail(block.code === 'program_empty' ? 'البرنامج بلا متطلبات بعد، فلا نسخة تُثبَّت عليها الدفعة. ابنِ رحلته أولًا.' : block.msg, 400, block.code);
     // الحراس والتعريف يقرؤون البرنامج كما هو، وهو ما تُكتب منه النسخة 1 بعدها
     if (!block) { row.program_version_id = null; pinNew = true; }
@@ -1121,7 +1149,7 @@ export async function extraWorkshopReq(a: Admin, cohortId: string, stageKey: str
     await audit('admin', a.email, 'requirement.create', 'stage_requirements', req.id, null, { code: req.code, stage_key: stageKey, auto: 'workshop.extra', cohort_id: c.id });
   }
   const after = await liveRows(c.program_id);
-  const block = versionBlock(after);
+  const block = await versionBlock(after);
   if (block) throw new Fail(block.msg, 400, block.code);
   const v = await snapshotVersion(a, c.program_id, `${EXTRA_WORKSHOPS_TITLE} في «${stage.title_ar || stageKey}»`);
   await audit('admin', a.email, 'program.version', 'program_versions', v.id, null, { number: v.number, label: v.label, auto: 'workshop.extra' });

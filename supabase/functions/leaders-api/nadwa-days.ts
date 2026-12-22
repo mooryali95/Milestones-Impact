@@ -8,9 +8,12 @@
 // العد بالأيام يُشتق من وجود المفاتيح في جلسات النشاط، بلا علَم مخزّن. الأيام لا تُحذف من هنا أبدًا: تُلغى أو تُنقل، والحضور يبقى.
 import { audit, db, Fail, must, randomToken } from './core.ts';
 import { missingColumn } from './missing-column.ts';
-import { journeyApproved } from './logic.js';
+import { cohortDefinition, journeyApproved } from './logic.js';
+import { defOf } from './programs.ts';
+import { cohortPlan, planOffKeys, planSchedule } from './stage-windows.js';
+import { isSprint } from './sprint.js';
 import { cleanCapacity, dayMail, dayMailPreview, type DayKind, sessionFields } from './activities.ts';
-import { cleanDayEdit, cleanGenerator, cleanOverride, CONFLICT_FAIL_AR, dayConflicts, dayMailOf, copyDays, crossGroupRefusal, CROSS_GROUP_AR, dayLocked, DAYS_MAX, DAYS_NOT_READY_AR, dayOrder, generateDays, mergeDays, nextDayFrom, planSummaryAr, redistributeDays } from './nadwa-days.js';
+import { cleanDayEdit, cleanGenerator, cleanOverride, CONFLICT_FAIL_AR, dayConflicts, dayMailOf, copyDays, crossGroupRefusal, CROSS_GROUP_AR, dayLocked, DAYS_MAX, DAYS_NOT_READY_AR, dayOrder, generateDays, mergeDays, nextDayFrom, planSummaryAr, redistributeDays, riyadhDayOf, sprintDayItems, sprintGroupPlan, sprintSummaryAr, SPRINT_WEEKDAYS } from './nadwa-days.js';
 
 type Body = Record<string, any>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -183,10 +186,21 @@ export function checkedDay(day: Body): Body {
 
 /** الطريق الوحيد لكتابة الأيام: الخطة كلها في معاملة الدالة workshop_days_apply. إن فشلت خطوة لم يُكتب شيء */
 async function writeDays(cohortId: string, reqId: string | null, groupId: string | null, plan: any[]) {
-  const ops = plan.filter((p) => p.op !== 'keep').map((p) => (p.op === 'create' ? { op: 'create', day: checkedDay(p.day), secret: randomToken(32) }
-    : p.op === 'update' ? { op: 'update', id: p.id, day: p.full === false ? p.day : pick(checkedDay(p.day)) } : { op: 'cancel', id: p.id }));
+  const ops = opsOf(plan);
   if (!ops.length) return 0;
-  const { data, error } = await db.rpc('workshop_days_apply', { p_cohort: cohortId, p_requirement: reqId, p_group: groupId, p_ops: ops });
+  return written(await db.rpc('workshop_days_apply', { p_cohort: cohortId, p_requirement: reqId, p_group: groupId, p_ops: ops }));
+}
+/** أيام أكثر من نشاط أو مجموعة معًا: الكاتب نفسه لكل منها داخل معاملة واحدة (workshop_days_apply_many، الترحيل 20261222110000)،
+ * فإما كلها وإما لا شيء. قبل الترحيل يُرد not_migrated بلا كتابة، وما كان لنشاط ومجموعة واحدة يمر بالكاتب القائم */
+async function writeSets(cohortId: string, sets: { requirement: string; group: string; plan: any[] }[]) {
+  const live = sets.map((x) => ({ requirement: x.requirement, group: x.group, ops: opsOf(x.plan) })).filter((x) => x.ops.length);
+  if (!live.length) return 0;
+  if (live.length === 1) return written(await db.rpc('workshop_days_apply', { p_cohort: cohortId, p_requirement: live[0].requirement, p_group: live[0].group, p_ops: live[0].ops }));
+  return written(await db.rpc('workshop_days_apply_many', { p_cohort: cohortId, p_sets: live }));
+}
+const opsOf = (plan: any[]) => plan.filter((p) => p.op !== 'keep').map((p) => (p.op === 'create' ? { op: 'create', day: checkedDay(p.day), secret: randomToken(32) }
+  : p.op === 'update' ? { op: 'update', id: p.id, day: p.full === false ? p.day : pick(checkedDay(p.day)) } : { op: 'cancel', id: p.id }));
+function written({ data, error }: { data: any; error: any }) {
   if (!error) return Number(data) || 0;
   const code = String((error as any).code || '');
   if (code === 'PGRST202' || code === '42883') throw notReady();
@@ -202,7 +216,8 @@ async function planConflicts(plan: any[], _existing: any[] = []) {
   // الأيام القائمة التي لا تعيد الخطة كتابتها تُقارن كغيرها، والأيام الجديدة في الخطة نفسها يُقارن بعضها ببعض
   const touched = plan.filter((p) => p.op === 'create' || p.op === 'update');
   const skip = plan.map((p) => p.id).filter(Boolean);
-  const days = touched.map((p, i) => ({ ...p.day, id: p.id || `new:${p.day?.day_key || i}` }));
+  // uid: مميز اليوم الجديد حين تجمع الخطة أكثر من نشاط أو مجموعة، فمفتاح «يوم 1» يتكرر بينها
+  const days = touched.map((p, i) => ({ ...p.day, id: p.id || `new:${p.uid || p.day?.day_key || i}` }));
   const out = await conflictsFor(days.map((d) => (String(d.id).startsWith('new:') ? { ...d, id: undefined } : d)), skip);
   const seen = new Set<string>();
   for (const d of days) {
@@ -226,6 +241,7 @@ async function applyPlan(a: any, c: any, reqId: string, groupId: string, plan: a
 /** المولّد لمجموعة (والكاتب الوحيد لأيام مولد الرحلة): معاينة (preview) ثم حفظ. الأيام القائمة تُنقل أو تُلغى أو تبقى (mergeDays) */
 export async function generate(a: any, b: Body) {
   if (!(await daysReady())) throw notReady();
+  if (b.scope === 'sprints') return generateSprints(a, b);
   const c = await cohortOf(b.cohort_id);
   const { req, g } = await checkTarget(c, b);
   const gen = cleanGenerator(b);
@@ -241,6 +257,69 @@ export async function generate(a: any, b: Body) {
   if (b.preview === true) return { success: true, preview: true, summary, conflicts, plan: plan.map((p) => ({ op: p.op, key: p.day.day_key, starts_at: p.day.starts_at, why: p.why || null })) };
   await applyPlan(a, c, req.id, g.id, plan, b, conflicts);
   return { success: true, summary };
+}
+
+const DAY_ISO = /^\d{4}-\d{2}-\d{2}$/;
+/** أيام السبرنتات كلها في طلب واحد: كل نشاط حضور في سبرنت ويوم الختام، لكل مجموعة، كل يوم داخل نافذة مرحلته من خطة الدفعة
+ * المحفوظة. معاينة ثم حفظ، والحفظ كله أو لا شيء (writeSets). الأنشطة والنوافذ والأعداد من تعريف الدفعة هنا لا من الطلب.
+ * الطلب: weekdays وmode وtime اختيارية، وgroup_ids لبعض المجموعات، وwindows للمعاينة وحدها (خطة لم تُحفظ بعد) */
+async function generateSprints(a: any, b: Body) {
+  const c = must(await db.from('cohorts').select('*').eq('id', String(b.cohort_id || '')).maybeSingle()) as any;
+  if (!c) throw new Fail('الدفعة غير موجودة', 404);
+  const def = cohortDefinition({ live: await defOf(c.program_version_id, c.program_id), version: null, cohort: null });
+  const stages = [...(def.stages || [])].sort((x: any, y: any) => (x.sort ?? 0) - (y.sort ?? 0));
+  const off = planOffKeys(planSchedule(c));
+  if (!stages.some((s: any) => isSprint(s) && !off.has(s.key))) throw new Fail('برنامج هذه الدفعة بلا سبرنتات. ولّد أيامها من شبكة الأيام', 400, 'no_sprints');
+  const preview = b.preview === true;
+  let windows: Record<string, any> = cohortPlan(stages, c).windows;
+  if (preview && b.windows && typeof b.windows === 'object') {
+    windows = Object.fromEntries(Object.entries(b.windows as Record<string, any>).filter(([, w]) => DAY_ISO.test(String(w?.from || '')) && DAY_ISO.test(String(w?.to || '')) && w.from <= w.to)
+      .map(([k, w]) => [k, { from: String(w.from), to: String(w.to) }]));
+  }
+  const weekdays = b.weekdays === undefined || b.weekdays === null ? [...SPRINT_WEEKDAYS]
+    : [...new Set((Array.isArray(b.weekdays) ? b.weekdays : []).map(Number).filter((d: number) => Number.isInteger(d) && d >= 0 && d <= 6))] as number[];
+  if (!weekdays.length) throw new Fail('اختر يومًا واحدًا من الأسبوع على الأقل');
+  if (b.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.time))) throw new Fail('صيغة الوقت غير صحيحة');
+  const mode = b.mode === 'online' || b.mode === 'in_person' ? b.mode : null;
+  // default_mode: طريقة اليوم الجديد (نوع الرحلة في المعالج)، فلا تغيّر يومًا قائمًا ضبطه المدير. وmode صريح يسري على الكل
+  const fresh = b.default_mode === 'online' || b.default_mode === 'in_person' ? b.default_mode : null;
+  const items = sprintDayItems({ stages, requirements: def.requirements || [], windows, off, cohort: c }).map((x: any) => (fresh ? { ...x, mode: fresh } : x));
+  if (!items.length) throw new Fail('لا نشاط حضور في سبرنتات هذه الدفعة ولا في ختامها', 400, 'requirement');
+  const undated = items.filter((x: any) => !x.from);
+  if (undated.length) throw new Fail(`بلا تاريخ: ${undated.map((x: any) => `«${x.stage_title}»`).join(' و')}. حدد تاريخ بداية الدفعة أولًا`, 400, 'undated');
+  const all = (must(await db.from('cohort_groups').select('id, name, sort').eq('cohort_id', c.id).order('sort')) ?? []) as any[];
+  const want = Array.isArray(b.group_ids) ? new Set(b.group_ids.map(String)) : null;
+  const groups = want ? all.filter((g) => want.has(g.id)) : all;
+  if (want && groups.length !== want.size) throw new Fail('المجموعة ليست من هذه الدفعة', 400, 'group');
+  if (!groups.length) throw new Fail('أضف مجموعة إلى الدفعة أولًا', 400, 'group');
+  // optional-exempt: أيام الأنشطة القائمة للدمج (نقل وإلغاء)، لا عدّ
+  const rows = (must(await db.from('workshop_sessions').select(`id, requirement_id, title_ar, starts_at, ends_at, mode, join_url, location_ar, capacity, expert_id, active, ${DAY_COLS}`)
+    .eq('cohort_id', c.id).in('requirement_id', items.map((x: any) => x.requirement_id)).not('day_key', 'is', null)) ?? []) as any[];
+  const attendance = await attendanceOf(rows.map((r) => r.id));
+  // ما مضى من دفعة جارية لا يُولَّد فيه يوم: من الغد بتوقيت الرياض
+  const now = Date.now();
+  const notBefore = riyadhDayOf(new Date(now + 864e5).toISOString());
+  const sets = groups.flatMap((g) => sprintGroupPlan(items, rows.filter((r) => r.group_id === g.id), { weekdays, notBefore, mode, time: b.time || null, attendance, now })
+    .map((x: any) => ({ requirement: x.item.requirement_id, group: g.id, item: x.item, missing: x.missing, plan: x.plan.map((p: any) => ({ ...p, uid: `${x.item.requirement_id}:${g.id}:${p.day?.day_key}` })) })));
+  const flat = sets.flatMap((x) => x.plan);
+  const summary = sprintSummaryAr(flat);
+  const conflicts = await planConflicts(flat.filter((p) => p.op !== 'keep'));
+  const shape = {
+    summary, conflicts, groups: groups.map((g) => ({ id: g.id, name: g.name })),
+    // صف لكل نشاط: مرحلته ونافذتها، وما لم تتسع له نافذته
+    rows: items.map((x: any) => ({ requirement_id: x.requirement_id, title: x.title, stage_key: x.stage_key, stage_title: x.stage_title, sprint: x.sprint, from: x.from, to: x.to, for: x.for,
+      missing: Math.max(0, ...sets.filter((y) => y.requirement === x.requirement_id).map((y) => y.missing)) })),
+    days: sets.flatMap((x) => x.plan.map((p: any) => ({ requirement_id: x.requirement, stage_key: x.item.stage_key, group_id: x.group, op: p.op, key: p.day.day_key, date: riyadhDayOf(p.day.starts_at) || null, starts_at: p.day.starts_at || null, mode: p.day.mode || null, why: p.why || null }))),
+  };
+  if (preview) return { success: true, preview: true, ...shape };
+  const why = conflictGate(conflicts, b);
+  const n = await writeSets(c.id, sets);
+  if (n) {
+    await auditOverride(a, 'cohorts', c.id, why, conflicts);
+    await audit('admin', a.email, 'workshop.days', 'cohorts', c.id, null, { scope: 'sprints', at: new Date(now).toISOString(),
+      sets: sets.filter((x) => x.plan.some((p: any) => p.op !== 'keep')).map((x) => ({ requirement_id: x.requirement, group_id: x.group, ops: x.plan.map((p: any) => ({ op: p.op, key: p.day?.day_key, id: p.id || null })) })) });
+  }
+  return { success: true, written: n, ...shape };
 }
 
 /** «كرّر لمجموعة»: أيام مجموعة إلى أخرى بالمفاتيح نفسها، بإزاحة أيام اختيارية */

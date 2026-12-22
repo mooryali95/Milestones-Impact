@@ -38,11 +38,12 @@ import {
   applyDrop, cohortTimeline, datesPatch, endsOffer, dragGhostAr, dropToEdit, fromUnit, historyRows, mergeEdit, impactAr, inUnit, journeyHeader, journeyKpis, journeyLanes, membersAr, planBody, planCohort, planDraft,
   planLock, stepDays, suggestDays, TAB_TIMELINE_OMIT, unitFor, unpinPatch,
 } from '../cohort-journey.js';
-import { PLAN_DAYS_MAX, planDaysMin } from '../../../supabase/functions/leaders-api/stage-windows.js';
+import { PLAN_DAYS_MAX, planDaysMin, planOffKeys } from '../../../supabase/functions/leaders-api/stage-windows.js';
 import { outsideSessions, scalePos, timelineAxis } from '../../../supabase/functions/leaders-api/journey-timeline.js';
 import { addDays, daysBetween } from '../../../supabase/functions/leaders-api/milestones.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { durationAr } from '../../../supabase/functions/leaders-api/journey.js';
+import { foldOffSprints, isSprint } from '../../../supabase/functions/leaders-api/sprint.js';
 import JourneyWizard from './JourneyWizard.jsx';
 import DaysGrid from './DaysGrid.jsx';
 import '../cohort-journey.css';
@@ -269,7 +270,7 @@ function StageDays({ s, days, act }) {
                 </p>
               )}
               {r.over && <p className="cj-day-warn" role="note"><span aria-hidden="true">!</span>{r.over_ar}</p>}
-              {r.outside && <p className="cj-day-warn" role="note"><span aria-hidden="true">!</span>خارج نافذة المرحلة لهذه الدفعة. الحضور يُحسب، وراجع الموعد أو مدة المرحلة.</p>}
+              {r.outside && <p className="cj-day-warn" role="note"><span aria-hidden="true">!</span>{act.sprintOf?.(s.key) ? `خارج تاريخي «${s.title}»${s.window_ar ? ` (${s.window_ar})` : ''}. الحضور يُحسب، وانقل اليوم أو عدّل المدة.` : 'خارج نافذة المرحلة لهذه الدفعة. الحضور يُحسب، وراجع الموعد أو مدة المرحلة.'}</p>}
               <div className="la-row cj-day-acts">
                 {r.qr && r.active && <button type="button" className="btn-sm ghost" onClick={() => act.qr(r)}>اعرض رمز الحضور</button>}
                 {r.expected != null && <button type="button" className="la-link" onClick={() => act.attendance(r)}>قائمة الحضور</button>}
@@ -305,7 +306,7 @@ function NoAttend({ s, act }) {
   );
 }
 
-function StageCard({ s, rows = null, plan = null, days = null, act = null, onEditDates = null }) {
+function StageCard({ s, rows = null, plan = null, days = null, act = null, onEditDates = null, foldOf = null }) {
   const head = `cj-st-${s.key}`;
   const row = rows?.[s.key];
   const off = !!(s.off || row?.off);
@@ -325,7 +326,7 @@ function StageCard({ s, rows = null, plan = null, days = null, act = null, onEdi
       {plan && row && !off && <WithControl s={s} row={row} onWith={plan.onWith} onOffset={plan.onOffset} />}
       {plan && row?.track && !off && <UntilControl s={s} row={row} onUntil={plan.onUntil} />}
       {plan && row?.over && !off && <p className="cj-over" role="note"><span aria-hidden="true">!</span>{row.over.msg}. التجاوز مسموح، والمجموعة تنتهي بأطول أعضائها.</p>}
-      {off ? <p className="cj-window"><small>لا نافذة لها في هذه الدفعة، وما بعدها يبدأ في مكانها. من يقف فيها ينتقل إلى ما بعدها، وما أنجزه محفوظ.</small></p>
+      {off ? <p className="cj-window"><small>{foldOf?.(s.key) || 'لا نافذة لها في هذه الدفعة، وما بعدها يبدأ في مكانها. من يقف فيها ينتقل إلى ما بعدها، وما أنجزه محفوظ.'}</small></p>
         : s.window_ar ? (
           <p className="cj-window"><b>{s.window_ar}</b><small>{s.window_source_ar}</small>
             {!plan && onEditDates && row?.dates && <button type="button" className="la-link cj-dates-open" aria-label={`عدّل التاريخين: ${s.title}`} onClick={() => onEditDates(s.key)}>عدّل التاريخين</button>}</p>
@@ -555,6 +556,13 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
   const lock = planLock(cohort);
   const ends = d?.def ? endsOffer({ def: d.def, cohort: shown, canWrite, lock }) : null;
   const stageOf = (k) => (d?.def?.stages || []).find((x) => x.key === k);
+  // السبرنت الموقوف لا يسقط محتواه: إلى أين ينطوي، بقاعدة الطي نفسها على المسودة المعروضة
+  const foldOf = (k) => {
+    if (!isSprint(stageOf(k))) return '';
+    const to = foldOffSprints(d.def.stages || [], [{ id: k, kind: 'reading', stage_key: k }], planOffKeys(shown?.schedule || {})).find((r) => r.folded_from)?.stage_key;
+    return to ? `لا تاريخ له في هذه الدفعة، وما بعده يبدأ في مكانه. قراءته ووثائقه وأدلته تنتقل إلى «${stageOf(to)?.title_ar || to}»، وما أنجزه المشارك محفوظ.` : '';
+  };
+  const hasSprints = (d?.def?.stages || []).some((s) => s.active !== false && isSprint(s));
   // العدادات والسحب يدمجان بالدالة نفسها (mergeEdit): الإيقاف والنهاية ما يطابق المحفوظ منهما لا يبقى تعديلًا، وتغيير
   // المرجع يعيد إزاحته إلى قاعدته (planEdit)، وnull يعيد قاعدة البرنامج
   const put = (patch) => setEdit((e) => mergeEdit(e, patch, cohort.schedule || {}));
@@ -756,7 +764,30 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
       onSave: (v) => withRubricReason((more) => L('admin.workshop-save', { ...bodyOf(v), ...more }), prompt).then(savedDay(fromLine || guided ? 'أُضيفت الورشة وتظهر للمشاركين في رحلتهم' : 'أُضيف اليوم ويظهر للمشاركين في رحلتهم')).then((r) => { if (r?.success && guided) reloadDef(); return r; }),
     });
   };
+  // أيام خرجت عن تاريخي سبرنتها (بعد تعديل مدة أو بداية): تُنقل كلها إلى نوافذها بكاتب الأيام نفسه، بمعاينة وتأكيد
+  const refit = async () => {
+    const w = cohort.identity?.template?.inputs?.advanced?.weekdays;
+    const body = { cohort_id: c.id, scope: 'sprints', ...(Array.isArray(w) && w.length ? { weekdays: w } : {}) };
+    setBusy(true);
+    const pv = await L('admin.days-generate', { ...body, preview: true });
+    setBusy(false);
+    if (!pv?.success) { toast(pv?.message || 'تعذّرت المعاينة'); return; }
+    if (!(pv.days || []).some((x) => x.op !== 'keep')) { toast('هذه الأيام لا تُنقل آليًا: بدأت، أو فيها حضور، أو لا مجموعة لها، أو لا تتسع لها المدة. عدّلها من بطاقاتها'); return; }
+    if (!(await confirm(`سيحدث: ${pv.summary}.`, { ok: 'احفظ', lines: ['ما بدأ أو فيه حضور يبقى كما هو، ولا يُحذف يوم أبدًا. لا يُرسل بريد.'] }))) return;
+    let extra = {};
+    if (pv.conflicts?.length) {
+      const why = await prompt('يتعارض موعد مع جلسة أخرى. اكتب سببًا للمضي من 3 أحرف فأكثر، يُحفظ في السجل', '');
+      if (why == null) return;
+      extra = { override_reason: why };
+    }
+    setBusy(true);
+    const r = await L('admin.days-generate', { ...body, ...extra });
+    setBusy(false);
+    toast(r?.success ? `حُفظت الأيام: ${r.summary}` : r?.message || 'تعذّر حفظ الأيام');
+    if (r?.success) setWsRetry((n) => n + 1);
+  };
   const dayAct = {
+    sprintOf: (k) => isSprint(stageOf(k)),
     canWrite, error: wsError, retry: () => setWsRetry((n) => n + 1),
     add: (days, st) => openAdd(days, st),
     noAttend: (st) => setNoAttend({ stage: { key: st.key, title: st.title }, picked: null }),
@@ -921,8 +952,9 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
       {/* أيام ورش خارج نافذة مرحلتها (4.2 د): من علامة الخط نفسه، تنبيه لا منع، والنقر يفتح بطاقة المرحلة */}
       {outside.length > 0 && (
         <div className="cj-alert" role="note" data-testid="cj-outside"><span aria-hidden="true">!</span>
-          <span>{outside.length === 1 ? 'يوم ورشة خارج نافذة مرحلته' : `${countAr(outside.length, 'يوم', 'يومان', 'أيام', 'يومًا')} ورش خارج نافذة مراحلها`}. الحضور يُحسب، وراجع الموعد أو مدة المرحلة:
-            <ul className="cj-outside">{outside.map((x) => <li key={x.session}><button type="button" className="la-link" onClick={() => toCard(x.stage)}>{x.text}</button></li>)}</ul></span>
+          <span>{outside.length === 1 ? (isSprint(stageOf(outside[0].stage)) ? `يوم حضور خارج تاريخي «${outside[0].stage_title}»` : 'يوم ورشة خارج نافذة مرحلته') : `${countAr(outside.length, 'يوم', 'يومان', 'أيام', 'يومًا')} ورش خارج نافذة مراحلها`}. الحضور يُحسب، وراجع الموعد أو مدة المرحلة:
+            <ul className="cj-outside">{outside.map((x) => <li key={x.session}><button type="button" className="la-link" onClick={() => toCard(x.stage)}>{x.text}</button></li>)}</ul>
+            {hasSprints && canWrite && !editing && outside.some((x) => isSprint(stageOf(x.stage))) && <button type="button" className="btn-sm ghost" disabled={busy} onClick={refit} data-testid="cj-refit">انقلها داخل تواريخها</button>}</span>
         </div>
       )}
       {d.msError && (
@@ -1000,9 +1032,9 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
                 {p.groups.map((g) => (g.together ? (
                   <div key={g.key} className="cj-group together" role="group" aria-label={`مراحل تسير معًا: ${g.note_ar}`}>
                     <p className="cj-group-note"><span>تسير معًا</span>{g.note_ar}</p>
-                    <div className="cj-lanes">{g.stages.map((s) => <StageCard key={s.key} s={s} rows={draft.rows} plan={planCtl} days={daysOf(s)} act={dayAct} onEditDates={editDates} />)}</div>
+                    <div className="cj-lanes">{g.stages.map((s) => <StageCard key={s.key} s={s} rows={draft.rows} plan={planCtl} days={daysOf(s)} act={dayAct} onEditDates={editDates} foldOf={foldOf} />)}</div>
                   </div>
-                ) : <div key={g.key} className={`cj-group${g.off ? ' off' : ''}`}>{g.stages.map((s) => <StageCard key={s.key} s={s} rows={draft.rows} plan={planCtl} days={daysOf(s)} act={dayAct} onEditDates={editDates} />)}</div>))}
+                ) : <div key={g.key} className={`cj-group${g.off ? ' off' : ''}`}>{g.stages.map((s) => <StageCard key={s.key} s={s} rows={draft.rows} plan={planCtl} days={daysOf(s)} act={dayAct} onEditDates={editDates} foldOf={foldOf} />)}</div>))}
               </div>
             </section>
           ))}

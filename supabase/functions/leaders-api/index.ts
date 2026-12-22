@@ -1021,6 +1021,10 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   // تعريف الدفعة لنوافذها (P5): المحرر والجدول يقرآن المراحل والمتطلبات من نسختها المثبتة أو برنامجها الحي
   'admin.cohort-definition': (_a, b) => G.cohortDefinitionFor(b),
   'admin.program-save': (a, b) => A.writer(a, G.programSave, b),
+  // لوحة السبرنتات (sprints.ts): القراءة لكل مدير، والحفظ والإنشاء من قالب للكاتب
+  'admin.sprint-board': async (_a, b) => (await import('./sprints.ts')).sprintBoard(b),
+  'admin.sprint-save': async (a, b) => A.writer(a, (await import('./sprints.ts')).sprintSave, b),
+  'admin.sprint-create': async (a, b) => A.writer(a, (await import('./sprints.ts')).sprintCreate, b),
   'admin.program-archive': (a, b) => A.writer(a, G.programArchive, b),
   // إعداد وثيقة المبادرة للبرنامج (م5): يقرؤه كل حساب إدارة، ويحفظه الأدمن والمدير الأعلى
   'admin.capstone-settings': (_a, b) => CS.get(b),

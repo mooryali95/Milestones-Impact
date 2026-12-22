@@ -169,7 +169,10 @@ export function pathOf(journey = []) {
   // المسار المستمر (T1) يسير بجانب المراحل: لا يُعد في عددها، ولا يطيل المدة (planSpanDays يستبعده)
   // والخدمة (T2) لمن يريد: لا تُعد في المراحل
   const seq = journey.filter((s) => s.lane !== 'track' && s.lane !== 'service');
+  // رحلة السبرنتات تُسمى بوحدتها وما فيها، لا بعدد المراحل كلها
+  const sprints = seq.filter((s) => s.sprint);
   return {
+    ...(sprints.length ? { sprints: { unit: sprints[0].sprint.unit, titles: sprints.map((s) => s.title_ar).filter(Boolean) } } : {}),
     stages: seq.length,
     readings: items.filter((i) => i.kind === 'reading').length,
     models: items.filter((i) => i.kind === 'model').length,
@@ -185,7 +188,7 @@ function PathSummary({ journey }) {
     <div className="pay-path">
       <span className="small muted">مسارك المعتمد</span>
       <ul className="pay-points">
-        <li>{p.stages} مراحل: {p.titles.join('، ')}</li>
+        {p.sprints ? <li>{p.sprints.unit} بعد {p.sprints.unit}، {p.sprints.titles.length} في رحلتك: {p.sprints.titles.join('، ')}</li> : <li>{p.stages} مراحل: {p.titles.join('، ')}</li>}
         {p.readings > 0 && <li>{p.readings} من أنشطة القراءة في الكتاب بمستواك</li>}
         {p.models > 0 && <li>{p.models} من النماذج التطبيقية يراجعها مستشارك</li>}
         {p.weeks && <li>نحو {weeksAr(p.weeks)} من بداية دفعتك</li>}

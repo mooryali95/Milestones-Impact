@@ -1,0 +1,190 @@
+// رحلة السبرنتات على الشاشة: خمس لحظات في ثلاثة أعداد (3 و4 و5)، برحلة يبنيها المحرك الحقيقي من المحتوى المحفوظ (sprint-scene.js).
+// الأرقام والأسماء كلها من البرنامج، فالاختبار يقرأ المتوقع من الرحلة نفسها لا من نص مكتوب هنا.
+import { expect, test } from '@playwright/test';
+import { createMockServer } from '../shared/video/mock-server.js';
+import { moments, program, TRACKS } from './support/sprint-scene.js';
+
+const AXE = require.resolve('axe-core/axe.min.js');
+const URL = 'http://localhost:4304/';
+const def = program();
+const M = Object.fromEntries(Object.values(TRACKS).map((t) => [t, moments(t, def)]));
+const sprintsOf = (sc) => sc.journey.filter((s) => s.sprint);
+
+test.use({ serviceWorkers: 'block', timezoneId: 'Asia/Riyadh', contextOptions: { reducedMotion: 'reduce' } });
+
+async function open(page, sc, { approved = true, width = 390, dark = false } = {}) {
+  await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
+  await page.clock.setFixedTime(sc.now);
+  const srv = createMockServer();
+  Object.assign(srv.s, { named: true, profileDone: true, assessed: true, approved });
+  const calls = [];
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    calls.push(body);
+    const rep = srv.reply(body);
+    await route.fulfill({ json: body.action === 'me' ? { ...rep, journey: sc.journey, progress: sc.progress, milestones: [], advisor: { full_name: 'عمر الزهراني' } } : rep });
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem('mi_leaders_session', 'tok-sprints-00000000000000');
+    localStorage.setItem('mi_leaders_welcome_seen', 'true');
+    localStorage.setItem('mi_leaders_next_seen', 'true');
+  });
+  await page.goto(URL);
+  await expect(page.locator('.spr-hero')).toBeVisible();
+  if (dark) await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+  return { calls };
+}
+const noOverflow = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+for (const [name, track] of Object.entries(TRACKS)) {
+  test(`${track} (${name}): اللحظات الخمس على الهاتف`, async ({ page }) => {
+    test.setTimeout(90000);
+    const of = sprintsOf(M[track].first).length;
+    const hero = page.locator('.spr-hero');
+    const map = page.getByTestId('sprint-map');
+
+    // قبل الاعتماد: لا رقم ولا عدد في أي مكان، والعدد يتحدد بعد الاعتماد
+    await open(page, M[track].before, { approved: false });
+    await expect(hero).toContainText('يتحدد العدد بعد اعتماد مسارك');
+    await expect(page.getByTestId('sprint-no')).toHaveCount(0);
+    await expect(page.locator('#main, main').first()).not.toContainText(/سبرنت \d/);
+    await expect(map.locator('button')).toHaveCount(0);
+    await noOverflow(page);
+
+    // أول أسبوع
+    await page.unrouteAll();
+    await open(page, M[track].first);
+    await expect(page.getByTestId('sprint-no')).toHaveText(`سبرنت 1 من ${of}`);
+    await expect(hero.getByRole('heading', { level: 1 })).toHaveText('الجدوى');
+    await expect(page.getByTestId('sprint-week')).toContainText('هذا الأسبوع، حتى');
+    await expect(page.getByTestId('sprint-next')).toContainText('اقرأ');
+    await expect(map.locator('[aria-current="step"]')).toHaveCount(1);
+    for (const s of sprintsOf(M[track].first)) await expect(map.locator(`[data-node="${s.key}"]`)).toContainText(s.title_ar);
+    await expect(page.locator('.next-bar .btn:not(.ghost)')).toHaveText('ابدأ القراءة');
+    await noOverflow(page);
+
+    // سبرنتان مفتوحان: الأقدم يقود، والثاني مذكور مفتوحًا بلا لوم
+    await page.unrouteAll();
+    await open(page, M[track].two);
+    await expect(page.getByTestId('sprint-no')).toHaveText(`سبرنت 1 من ${of}`);
+    await expect(page.getByTestId('sprint-also')).toContainText('ومفتوح لك أيضًا: سبرنت 2');
+    await expect(page.getByTestId('sprint-week')).not.toContainText(/متأخر|تأخر/);
+    await noOverflow(page);
+
+    // سبرنت اكتمل: ما أنجزه وما يُفتح بعده
+    await page.unrouteAll();
+    await open(page, M[track].done);
+    await expect(page.getByTestId('sprint-moment')).toContainText('أتممت «الجدوى»');
+    await expect(page.getByTestId('sprint-moment')).toContainText('سبرنت 2');
+    await noOverflow(page);
+
+    // يوم الختام
+    await page.unrouteAll();
+    await open(page, M[track].closing);
+    await page.getByRole('button', { name: 'عد إلى رحلتي' }).click();
+    await expect(hero.getByRole('heading', { level: 1 })).toHaveText('يوم الختام');
+    await expect(map.locator('li[data-state="done"]')).toHaveCount(of + 1);
+    await noOverflow(page);
+  });
+}
+
+test('الخطوات تُفتح بلوحة المفاتيح، والخريطة تعرض السبرنت المقفل بموعده ثم تعيد', async ({ page }) => {
+  const sc = M[TRACKS.four].first;
+  await open(page, sc, { width: 1280 });
+  const row = page.locator('.spr-rows > li[data-step="apply"] > button');
+  await row.focus();
+  await page.keyboard.press('Enter');
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.spr-rows > li[data-step="apply"] .item').first()).toContainText('بطاقة المبادرة');
+  await page.keyboard.press('Space');
+  await expect(row).toHaveAttribute('aria-expanded', 'false');
+  const second = sprintsOf(sc)[1];
+  const node = page.getByTestId('sprint-map').locator(`[data-node="${second.key}"] button`);
+  await node.focus();
+  await page.keyboard.press('Enter');
+  await expect(node).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('sprint-opens')).toHaveText('يُفتح يوم الأحد 17 يناير أو حين تكمل ما قبله.');
+  await page.getByRole('button', { name: 'عد إلى «الجدوى»' }).click();
+  await expect(page.locator('#spr-steps-h')).toContainText('خطواتك في «الجدوى»');
+});
+
+test('السبرنت الثاني المفتوح يُعرض من سطره، والخطوة التالية تبقى من الأول', async ({ page }) => {
+  await open(page, M[TRACKS.four].two);
+  await page.getByTestId('sprint-also').getByRole('button').click();
+  await expect(page.locator('#spr-steps-h')).toContainText('«البناء»');
+  await expect(page.getByTestId('sprint-no')).toHaveText('سبرنت 1 من 4');
+  await expect(page.locator('.next-bar .btn:not(.ghost)')).toContainText('بطاقة المبادرة');
+});
+
+test('لحظة الإتمام تُغلق مرة ولا تعود', async ({ page }) => {
+  await open(page, M[TRACKS.four].done);
+  await page.getByRole('button', { name: 'عد إلى رحلتي' }).click();
+  await expect(page.getByTestId('sprint-moment')).toHaveCount(0);
+  await expect(page.getByTestId('sprint-no')).toHaveText('سبرنت 2 من 4');
+  await page.reload();
+  await expect(page.getByTestId('sprint-no')).toBeVisible();
+  await expect(page.getByTestId('sprint-moment')).toHaveCount(0);
+});
+
+test('زيارة المبادرة ثم العودة: الرأس والخطوات كما كانا (أنماط الصفحتين لا تختلط)', async ({ page }) => {
+  await open(page, M[TRACKS.four].first);
+  const bar = page.locator('.spr-bar');
+  const before = await bar.boundingBox();
+  const nav = (name) => page.locator('[data-tour^="nav-"]').filter({ visible: true, hasText: name }).first().click();
+  await nav('مبادرتي');
+  await expect(page.locator('.spr-hero')).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+  await nav('رحلتي');
+  await expect(bar).toBeVisible();
+  expect(await bar.boundingBox()).toEqual(before);
+});
+
+test('الوحدة كما يسميها البرنامج: «دورة»، ولا تظهر «سبرنت»', async ({ page }) => {
+  await open(page, moments(TRACKS.four, program({ unit: 'دورة' })).two);
+  await expect(page.getByTestId('sprint-no')).toHaveText('دورة 1 من 4');
+  await expect(page.getByTestId('sprint-also')).toContainText('دورة 2');
+  await expect(page.locator('body')).not.toContainText('سبرنت');
+});
+
+for (const dark of [false, true]) for (const width of [390, 1280]) {
+  test(`سهولة الوصول: ${width}${dark ? ' داكن' : ''}`, async ({ page }) => {
+    test.setTimeout(60000);
+    for (const m of ['before', 'first', 'two', 'done', 'closing']) {
+      await page.unrouteAll();
+      await open(page, M[TRACKS.five][m], { width, dark, approved: m !== 'before' });
+      await page.addScriptTag({ path: AXE });
+      const bad = await page.evaluate(async () => (await window.axe.run(document.querySelector('.spr-page'), { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(' ')} ${n.any?.[0]?.message || ''}`).join(' | ')}`));
+      expect(bad, m).toEqual([]);
+    }
+  });
+}
+
+test('ملف المشارك عند مستشاره: الموضع بالرقم الذي يراه المشارك، ورقم كل سبرنت بدأه بجانب اسمه', async ({ page }) => {
+  const sc = M[TRACKS.five].two;
+  await page.clock.setFixedTime(sc.now);
+  const person = { id: 'p1', full_name: 'سارة الأحمد', job_title: 'مديرة مشاريع', organization_name: 'جهة الاختبار', status: 'enrolled' };
+  const answers = {
+    'xp.dashboard': { success: true, features: {}, expert: { full_name: 'د. سارة الحربي', title: 'مستشارة', roles: ['advisor'] }, stats: { hours: 0, participants: 1, attended: 0, upcoming: 0, no_show: 0 }, rating: { count: 0, min: 5 }, requests: [], sessions: [], criteria: {}, advisor_cohorts: [{ id: 'c1', name: 'دفعة يناير' }] },
+    'xp.participants': { success: true, items: [{ id: 'p1', name: person.full_name, first: 'سارة', title: person.job_title, org: person.organization_name, status: 'enrolled', cohort: 'دفعة يناير', advisor: true, role_ar: null, level: null, approved: true, stage: 'الجدوى', progress: sc.progress, late: 0, needs: 0 }], cohorts: [] },
+    'xp.participant': { success: true, scope: 'advisor', participant: person, profile: { approved: true, dimensions: [] }, journey: sc.journey, progress: sc.progress, milestones: [], milestone_summary: { done: 0, total: 0, late: 0 },
+      continuous: { index: null, components: [] }, program: { id: 'pr1' }, assessments: [], models: [], book: [], sessions: [], expert_requests: [], peer: { requests: [], pending_answers: [], given: [] }, needs: [], cohort: { id: 'c1', name: 'دفعة يناير' }, observations: [] },
+  };
+  await page.route(/functions\/v1\/leaders-api/, async (route) => route.fulfill({ json: answers[JSON.parse(route.request().postData() || '{}').action] || { success: true, items: [] } }));
+  await page.addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
+  await page.setViewportSize({ width: 1200, height: 1000 });
+  await page.goto(`${URL}x`);
+  await page.getByTestId('xs-tab-people').click();
+  await page.getByRole('button', { name: 'افتح الملف' }).first().click();
+  await expect(page.getByTestId('xf-sprint')).toHaveText('سبرنت 1 من 5، الجدوى');
+  await expect(page.locator('.xf-journey').first()).toContainText('البناء سبرنت 2');
+});
+
+test('رحلة بلا سبرنتات كما كانت: الحلقة وبطاقات المراحل، ولا شيء من هذه الشاشة', async ({ page }) => {
+  const srv = createMockServer();
+  Object.assign(srv.s, { named: true, profileDone: true, assessed: true, approved: true });
+  await page.route(/functions\/v1\/leaders-api/, async (route) => route.fulfill({ json: srv.reply(JSON.parse(route.request().postData() || '{}')) }));
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_session', 'tok-sprints-00000000000000'); localStorage.setItem('mi_leaders_welcome_seen', 'true'); });
+  await page.goto(URL);
+  await expect(page.locator('.hero[data-tour="journey-hero"] .ring')).toBeVisible();
+  await expect(page.locator('.spr-hero, .spr-week, .spr-map, .spr-page')).toHaveCount(0);
+});

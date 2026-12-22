@@ -25,7 +25,7 @@ export const SOURCES = [
   'shared/css/lab-board.css', 'shared/css/journey-map.css', 'shared/css/journey-timeline.css', 'shared/css/presenter-qr.css',
   'shared/css/attendance-sheet.css', 'shared/css/update-bar.css', 'admin-app/src/admin.css', 'admin-app/src/leaders-admin.css',
   'shared/css/app-motion.css', 'admin-app/src/agent-admin.css', 'admin-app/src/cohort-editor.css', 'admin-app/src/cohort-journey.css',
-  'admin-app/src/days-grid.css', 'admin-app/src/ecosystem.css', 'admin-app/src/ops-health.css', 'admin-app/src/mobile-ui.css',
+  'admin-app/src/days-grid.css', 'admin-app/src/ecosystem.css', 'admin-app/src/ops-health.css', 'admin-app/src/sprint-board.css', 'admin-app/src/mobile-ui.css',
 ];
 
 // اللوحة الداكنة على <html>، والمزج بفضاء srgb ليُحسب التباين في الاختبار بدقة

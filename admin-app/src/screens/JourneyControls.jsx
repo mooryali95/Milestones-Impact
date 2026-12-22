@@ -6,16 +6,17 @@ import React, { useEffect, useState } from 'react';
 import { dateOnly, L } from '../leaders.js';
 import { useUI } from '../ui.jsx';
 import { EXPERT_ROLE_AR, JOURNEY_CONTROLS_AR as T, JOURNEY_DUE_EXT_AR as DX } from '../../../supabase/functions/leaders-api/labels.js';
+import { unitPlural } from '../sprint-board.js';
 import { dueExtendBlock, JC_REASON_MIN, riyadhDay } from '../../../supabase/functions/leaders-api/journey-controls.js';
 
 // نموذج صغير واحد لكل إجراء: حقول خاصة به ثم السبب وزر الحفظ
-function Act({ label, testid, ready = true, block = null, children, onSave }) {
+function Act({ label, name = label, testid, ready = true, block = null, children, onSave }) {
   const { toast } = useUI();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (!open) return <button type="button" className="btn-sm ghost" data-testid={testid} onClick={() => setOpen(true)}>{label}</button>;
+  if (!open) return <button type="button" className="btn-sm ghost" data-testid={testid} aria-label={name === label ? undefined : name} onClick={() => setOpen(true)}>{label}</button>;
   const ok = ready && !block && reason.trim().length >= JC_REASON_MIN;
   const save = async (e) => {
     e.preventDefault();
@@ -30,7 +31,7 @@ function Act({ label, testid, ready = true, block = null, children, onSave }) {
     <form className="jc-form" onSubmit={save} data-testid={`${testid}-form`}>
       {children}
       <label className="la-muted small">{T.reasonLabel}
-        <textarea rows={2} required minLength={JC_REASON_MIN} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} aria-label={`${label}: ${T.reasonLabel}`} />
+        <textarea rows={2} required minLength={JC_REASON_MIN} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} aria-label={`${name}: ${T.reasonLabel}`} />
       </label>
       {block && <p className="la-err small" role="alert">{block}</p>}
       {error && <p className="la-err small" role="alert">{error}</p>}
@@ -39,6 +40,39 @@ function Act({ label, testid, ready = true, block = null, children, onSave }) {
         <button type="button" className="btn-sm ghost" onClick={() => { setOpen(false); setError(''); }}>إلغاء</button>
       </div>
     </form>
+  );
+}
+
+// سبرنتات هذا المشارك: ما في رحلته، وما في برنامجه وليس فيها. «أضف» و«أنقص» لهذا المشارك وحده بسبب يُحفظ (admin.stage-override)،
+// والخادم يرفض إنقاص ما بدأ أو فيه عمل ويقول سببه. لا يظهر إلا في برنامج بالسبرنتات
+function Sprints({ pid, programId, journey, onDone }) {
+  const mine = journey.filter((s) => s.sprint);
+  const [rest, setRest] = useState([]);
+  const has = mine.map((s) => s.key).join('|');
+  useEffect(() => {
+    if (!has || !programId) return undefined;
+    let live = true;
+    const got = new Set(has.split('|'));
+    L('admin.sprint-board', { program_id: programId }).then((r) => live && setRest(r?.success ? r.stages.filter((s) => s.active !== false && s.rules?.sprint && !got.has(s.key)) : [])).catch(() => {});
+    return () => { live = false; };
+  }, [has, programId]);
+  if (!mine.length) return null;
+  const { unit } = mine[0].sprint;
+  const set = (key, stage_action) => async (note) => { const r = await L('admin.stage-override', { participant_id: pid, stage_key: key, stage_action, note }); if (r.success) onDone(); return r; };
+  return (
+    <div data-testid="jc-sprints">
+      <h4>ال{unitPlural(unit)} في رحلته: {mine.length}{rest.length ? ` من ${mine.length + rest.length}` : ''}</h4>
+      <ul className="jc-list">
+        {mine.map((s) => (
+          <li key={s.key} data-testid="jc-sprint-in"><span><b>{s.sprint.n}. {s.title_ar}</b></span>
+            {mine.length > 1 && <Act label="أنقص" name={`أنقص «${s.title_ar}» من رحلته`} testid="jc-sprint-off" onSave={set(s.key, 'exclude')} />}</li>
+        ))}
+        {rest.map((s) => (
+          <li key={s.key} data-testid="jc-sprint-out"><span>{s.title_ar} <small className="la-muted">ليس في رحلته</small></span>
+            <Act label="أضف" name={`أضف «${s.title_ar}» إلى رحلته`} testid="jc-sprint-on" onSave={set(s.key, 'include')} /></li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -95,7 +129,7 @@ function Due({ d, pid, onDone }) {
   );
 }
 
-export default function JourneyControls({ pid, onDone }) {
+export default function JourneyControls({ pid, onDone, journey = [], programId = null }) {
   const [c, setC] = useState(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -106,11 +140,12 @@ export default function JourneyControls({ pid, onDone }) {
   if (!c) return null;
   const done = () => { setTick((t) => t + 1); onDone?.(); };
   const cohortId = c.panel_cohort || c.judges[0]?.cohort_id || null;
-  const any = c.advisors.length || c.card || c.judges.length || c.dues.length || cohortId;
+  const any = c.advisors.length || c.card || c.judges.length || c.dues.length || cohortId || journey.some((s) => s.sprint);
   return (
     <section className="la-card jc" aria-labelledby="jc-h" data-testid="journey-controls">
       <h3 id="jc-h">{T.title}</h3>
       <p className="la-muted small">{any ? T.hint : T.empty}</p>
+      <Sprints pid={pid} programId={programId} journey={journey} onDone={done} />
       {c.advisors.length > 0 && <>
         <h4>{T.advisors}</h4>
         <ul className="jc-list">{c.advisors.map((x) => (

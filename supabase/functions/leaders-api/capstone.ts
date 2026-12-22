@@ -23,7 +23,7 @@ import { summaryFromCard } from './business-case.js';
 import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
-  APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, cardWaitLineAr, cardPendingNote, CARD_PENDING_MAIL_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, READY_MIN, returnKind,
+  APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLevel, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, cardWaitLineAr, cardPendingNote, CARD_PENDING_MAIL_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, READY_MIN, returnKind,
   capstoneSubmitted, capstoneListRows, capstoneState, chapterLevel, levelsView, levelCriteria, GENERAL_DIM, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, AUTHENTICITY_AR, effectiveRubric, DOC_SCALE_ID, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, withChapterGaps, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, sponsorState, sponsorWarnings, SLA_MAX_DAYS } from './capstone.js';
 import { CLEAN_FORMATS, docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
 import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_TERMS_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
@@ -107,6 +107,8 @@ async function build(p: any) {
   if (!approved) throw new Fail('تُفتح وثيقة مبادرتك بعد اعتماد مسارك', 403, 'locked');
   const scope = p.work_scope || null;
   // النماذج وحقولها بمستوى المحتوى (الموحد في الدفعة المتجانسة)، والمسار والأولوية من قياسه
+  // الإعداد النافذ يُطلب مبكرًا بالتوازي ويُنتظر قبل الفصول: ترتيبها (closing_for) ومعيارها منه. لا يرمي (capstoneSettingsOf يعيد الافتراض)
+  const cfgP = capstoneSettingsOf(p);
   const content = await contentLevelsFor(p, levels);
   const key = trackKey(levels);
   const [models, subs, cap, track] = await Promise.all([
@@ -126,7 +128,8 @@ async function build(p: any) {
   if ((track as any).data && profile?.title_ar) (track as any).data = { ...(track as any).data, title_ar: profile.title_ar };
   // قاعدة «لا فقد»: فصل كتب فيه المشارك قبل أن يُرفع مستواه يبقى في وثيقته، غير مطلوب
   const kept = answeredModels(subs.data || []);
-  const mine = capstoneModels(all, content, scope, kept);
+  const cfg = await cfgP;
+  const mine = capstoneModels(all, content, scope, kept, cfg);
   const charter = mine.find((m: any) => m.key === CHARTER_KEY);
   const charterAnswers = charter ? by[charter.id]?.answers || {} : {};
   const initiative = String(charterAnswers.title || '').trim() || null;
@@ -134,16 +137,16 @@ async function build(p: any) {
   const end = await programEndOf(p, since, charterAnswers);
   const docStatus = (cap as any).data?.status || null;
   // الإعداد النافذ قبل الفصول: معيار الفصل (chapterLevel) من المعيار النافذ للدفعة (effectiveRubric)، لا من الأصل
-  const cfgP = capstoneSettingsOf(p);
-  const rubricDef = (await cfgP)?.rubric ?? null;
+  const rubricDef = cfg?.rubric ?? null;
   const sections = mine.map((m: any) => {
     const sub = by[m.id];
     const fields = modelFields(m, content, scope, priority, sub?.answers || null, since);
     const answers = bindAnswers(fields, sub?.answers || {}, m.key === CHARTER_KEY ? null : charterBinds(charterAnswers));
-    const lv = content?.[m.dimension];
+    // مستوى قاعدة الختامي وحدها (closingLevel): كل المستويات كالتأسيسي حين يؤجلهما البرنامج للجميع. مستوى الفصل نفسه في chapterLevel
+    const lv = closingLevel(content?.[m.dimension], cfg);
     const closing = closingState(m.key, lv, end, Date.now(), docStatus);
     const base = sectionState(m, fields, { ...sub, answers });
-    // الختامي للتأسيسي: خارج التقديم الأول دائمًا (closingExcluded بلا حالة: لا جاهزية ولا منع، later)،
+    // الختامي (للتأسيسي، أو لكل المستويات بإعداد البرنامج closing_for): خارج التقديم الأول دائمًا (closingExcluded بلا حالة: لا جاهزية ولا منع، later)،
     // ويبقى later بعد الاعتماد فلا تنزل جاهزية وثيقة معتمدة بفصل ختامي فارغ، ومقفل للكتابة حتى يُفتح
     // (deferred: آخر أسبوعين إن عُرفت النهاية، وإلا اعتماد الوثيقة) بسطر سببه وشرط فتحه
     const state = closing.deferred ? { ...base, counted: false, deferred: true, opens_at: closing.opens_at, deferred_ar: closingAr(closing), lock_ar: closingLock(m.key, lv, end, Date.now(), docStatus) }
@@ -151,7 +154,7 @@ async function build(p: any) {
     // موقع الفصل من مستوى الوثيقة للمستشار والمراجع (المرحلة 4): مما حُسب هنا نفسه، لا قاعدة ثانية
     return { model: m, fields, answers, sub, state, closing: isClosingChapter(m.key, lv), chapter: chapterLevel(m, fields, state, content, levels, rubricDef) };
   });
-  const [own, cfg] = await Promise.all([ownEmailsOf(p, false), cfgP]);
+  const own = await ownEmailsOf(p, false);
   const checks = capstoneChecks({
     // content: الفحص المانع تنبيه لمن مستواه تأسيسي في إطار فصله (blockingFor). blocking: فحوص البرنامج المانعة (م5)
     scope, ownEmails: own, content, blocking: cfg.blocking,
@@ -159,7 +162,7 @@ async function build(p: any) {
     answers: Object.fromEntries(sections.map((s: any) => [s.model.key, s.answers])),
   });
   const ready = readiness(sections.map((s: any) => s.state), checks);
-  return { levels, content, scope, priority, weighted, project: trackProject(all, levels, scope, priority, kept), track: (track as any).data || null, capstone: (cap as any).data || null, sections, checks, readiness: ready, initiative, charter: charterAnswers, charterSub: charter ? by[charter.id] || null : null, own, cfg,
+  return { levels, content, scope, priority, weighted, project: trackProject(all, levels, scope, priority, kept, cfg), track: (track as any).data || null, capstone: (cap as any).data || null, sections, checks, readiness: ready, initiative, charter: charterAnswers, charterSub: charter ? by[charter.id] || null : null, own, cfg,
     // معايير بلا إطار (تحت «عام») من مصدر معيار الفصول نفسه، فيقرؤها الملحق (levelsView) معه
     general_criteria: levelCriteria(GENERAL_DIM, levels, rubricDef) };
 }
@@ -176,7 +179,7 @@ const sectionView = (s: any) => ({
   // فصل لا حقل مطلوبًا فيه للمشارك: لا يُحسب في الجاهزية (readiness)، فيُعرض «اختياري» لا «مكتمل»
   // الختامي المفتوح خارج التقديم الأول (later) ليس «اختياريًا»: له وسمه
   ...chapterFlags(s.state, s.closing),
-  // الفصل الختامي المؤجل للتأسيسي: مقفل حتى آخر أسبوعين من برنامجه (closingState)
+  // الفصل الختامي المؤجل: مقفل حتى آخر أسبوعين من برنامجه (closingState)
   ...(s.state.deferred ? { deferred: true, opens_at: s.state.opens_at, deferred_ar: s.state.deferred_ar, lock_ar: s.state.lock_ar } : {}),
   ...(s.state.later ? { later: true } : {}),
   // آخر حفظ للفصل: منه تُشتق إشارات التعثر في الواجهة (stuck.js)، ولا يُخزَّن شيء جديد
@@ -2266,7 +2269,7 @@ export function sponsorReminderMail(sponsor: string | null, who: string, initiat
     + mailNote('هذا الرابط يحل محل رابط الدعوة السابقة.'),
     { family: 'capstone', preheader: `تذكير: ${who} ينتظر تأييدك لمبادرة «${initiative}»`, footnote: '' });
 }
-// فتح الفصلين الختاميين للتأسيسي (م2): تنبيه في مركز رسائله وبريد واحد، من المجدول الأسبوعي نفسه. مفتاح منع التكرار سجل
+// فتح الفصلين الختاميين لمن يؤجَّلان له (م2): تنبيه في مركز رسائله وبريد واحد، من المجدول الأسبوعي نفسه. مفتاح منع التكرار سجل
 // التدقيق (capstone.closing-open لكل مشارك)، يُكتب قبل البريد فلا يتكرر ولو تعذّر الإرسال. لا يذكر سياسة الخصوصية
 export const CLOSING_OPEN_ACTION = 'capstone.closing-open';
 // الموضوع والمقدمة والمتن بالمفرد أو المثنى بحسب عدد الفصول المفتوحة
@@ -2309,6 +2312,8 @@ export async function closingOpenings(now = Date.now()) {
     for (const r of ((must(caps) as any[]) ?? [])) statusOf.set(r.participant_id, r.status);
     for (const r of ((must(done) as any[]) ?? [])) sentIds.add(r.entity_id);
   }
+  // إعداد البرنامج لكل مشارك (closing_for) بقراءات معدودة للجميع. تعذّره يُبقي التأسيسي وحده هذه المرة، وغيره في التشغيل التالي
+  const cfgs = await capstoneSettingsMany(people).catch((e) => { console.error('closing settings:', (e as Error)?.message || e); return new Map<string, any>(); });
   let sent = 0, skipped = 0;
   for (const p of people) {
     if (simulated(p) || p.is_test || p.status === 'suspended' || sentIds.has(p.id)) continue;
@@ -2318,7 +2323,7 @@ export async function closingOpenings(now = Date.now()) {
       const content = await contentLevelsFor(p, levels);
       const card = cardOf.get(p.id) || {};
       const end = await programEndOf(p, since, card);
-      const open = closingOpened(models, content, end, now, statusOf.get(p.id) || null);
+      const open = closingOpened(models, content, end, now, statusOf.get(p.id) || null, cfgs.get(p.id) || null);
       if (!open.length) continue;
       await audit('system', 'closing-open', CLOSING_OPEN_ACTION, 'participants', p.id, null, { chapters: open.map((m: any) => m.key) });
       await sendMail(p.email, closingOpenSubject(open.length), closingOpenMail(p.full_name, open.map((m: any) => m.title_ar), !end), [], { category: 'journey', ref: `participant:${p.id}` });
