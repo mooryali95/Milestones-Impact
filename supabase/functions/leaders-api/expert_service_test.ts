@@ -269,7 +269,7 @@ Deno.test('عرض أُرسل قبل رفع خدمة الرحلة لا يُقبل
 Deno.test('طلبات الخبير: إعداد الرؤية يسري على كل من في طلباته مهما بلغ عددهم، ومن تعذّرت قراءة رؤيته محجوب', async () => {
   const e = { id: 'v1', email: 'v1@example.sa', full_name: 'خبير كثير الطلبات', status: 'active', roles: ['coach'], committees: [] };
   const N = 75;
-  const person = (i: number) => ({ id: `p${i}`, organization_id: null, is_demo: false, full_name: `مشارك ${i}`, email: `p${i}@example.sa`, phone: '0500000000', placements: [{ dimension: 'impact', level: 'beginner' }] });
+  const person = (i: number) => ({ id: `p${i}`, organization_id: null, is_demo: false, full_name: `مشارك ${i}`, email: `p${i}@example.sa`, phone: '+966500000000', placements: [{ dimension: 'impact', level: 'beginner' }] });
   // الأول والأخير من دفعة مفتوحة الرؤية، وغيرهما من دفعة تحجب
   const open = (i: number) => i === 0 || i === N - 1;
   const tables = (): Record<string, Row[]> => ({
