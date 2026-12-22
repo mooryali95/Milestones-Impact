@@ -1,13 +1,19 @@
 // بوابة الخبير (المرحلتان 8 و9): مشاركوه وملف المشارك في صفحة، واعتماد الختامي وتقييم المعلم من البوابة،
 // وطلبات الأقران: تأكيد إجابة زميل وتصحيحها وإجابة الخبير. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { readable } from './readable.js';
 
 const PORTAL = 'http://localhost:4304/x';
 const XP_TOKEN = 'x'.repeat(40);
 
+// وثيقة مبادرة مسلّمة لفتح مراجعتها من لوح الملف
+const DOC = JSON.parse(readFileSync('e2e/initiative-doc-fixture.json', 'utf8'));
+const CAP_FW = [{ dimension: 'impact', criteria: [{ key: 'case', title: 'وضوح المسوّغ والبدائل', anchors: ['1', '2', '3', '4'] }] }];
+const CAP_DOC = { ...DOC, checks: [], review_levels: { frameworks: CAP_FW, chapters: DOC.sections.map((s) => ({ key: s.key, title: s.title, dimension: s.dimension })) } };
+
 // fail: أفعال يرفضها الخادم برسالته (التحقق من التعليل، تعذّر الحفظ) لاختبار عرض الرفض
-function server({ finalStatus = 'pending', fail = {}, observations = [], queue = undefined, reviewItems = [], bundle = false } = {}) {
+function server({ finalStatus = 'pending', fail = {}, observations = [], queue = undefined, reviewItems = [], bundle = false, capstone = null } = {}) {
   const calls = [];
   const state = { final: finalStatus, answers: { a1: 'pending', a2: 'pending' }, rated: false };
   const answer = (id, author, text) => ({ id, text, status: state.answers[id], status_ar: { pending: 'بانتظار تأكيد الخبير', confirmed: 'أكّده الخبير', corrected: 'صحّحه الخبير', hidden: 'أخفاه الخبير' }[state.answers[id]], expert_note: null, at: '2026-11-03T10:00:00Z', author, by_expert: false, mine: false });
@@ -24,7 +30,7 @@ function server({ finalStatus = 'pending', fail = {}, observations = [], queue =
   const final = () => ({ live, record: { status: state.final, adjust: { components: {} }, votes: state.final === 'approved' ? [{ by: 's@x.com', vote: 'approve', at: '2026-11-04T10:00:00Z' }] : [], submitted_by: 'a@x.com', submitted_at: '2026-11-03T10:00:00Z' }, frozen: true,
     approval: { yes: state.final === 'approved' ? 1 : 0, need: 1 }, vote_block: null, program: { id: 'pr1', name: 'برنامج القادة' }, current_version: 3 });
   const file = () => ({
-    success: true, scope: 'advisor',
+    success: true, scope: 'advisor', ...(capstone ? { capstone } : {}),
     participant: { id: 'p1', full_name: 'سارة الأحمد', email: 'sara@x.sa', phone: '0500000000', job_title: 'مديرة مشاريع', organization_name: 'جهة الاختبار', sector: 'government', years_experience: 8, status: 'enrolled' },
     profile: { approved: true, track: { title: 'القيادة من خلال الآخرين' }, dimensions: [{ dimension: 'milestone', level: 'intermediate', approved: true, path: 'مسار المعالم' }, { dimension: 'impact', level: 'beginner', approved: true }, { dimension: 'leadership', level: 'advanced', approved: true }] },
     journey: [{ key: 'training', title_ar: 'التدريب', status: 'done', done: 3, total: 3 }, { key: 'ojt_coaching', title_ar: 'التوجيه على رأس العمل', status: 'active', done: 1, total: 4 }],
@@ -53,6 +59,8 @@ function server({ finalStatus = 'pending', fail = {}, observations = [], queue =
       case 'xp.dashboard': return { success: true, features: { hall: true, katon: false, f360: true }, expert: { full_name: 'د. سارة الحربي', title: 'مستشارة محافظ', roles: ['advisor'] }, stats: { hours: 7.5, participants: 1, attended: 2, upcoming: 0, no_show: 0 }, rating: { count: 1, min: 5 }, requests: [], sessions: [], criteria: {}, advisor_cohorts: [{ id: 'c1', name: 'دفعة نوفمبر', supervision: 'peers_expert' }], ...(queue ? { queue } : {}), ...(bundle && !b.lite ? { preload: { peers: peerList(), reviews: { success: true, advisor: true, items: [], gates_counted: 0, capstones_counted: 0, read_counted: 0 } } } : {}) };
       case 'xp.participants': return { success: true, items: [{ id: 'p1', name: 'سارة الأحمد', first: 'سارة', title: 'مديرة مشاريع', org: 'جهة الاختبار', status: 'enrolled', cohort: 'دفعة نوفمبر', advisor: true, role_ar: null, level: 'intermediate', level_ar: 'متوسط', approved: true, stage: 'التوجيه على رأس العمل', progress: 55, late: 1, stuck_days: 4, stuck_title: 'تسليم هيكل المشروع', continuous: 72, needs: 4 }], cohorts: [] };
       case 'xp.participant': return file();
+      case 'xp.capstone-doc': return { success: true, doc: CAP_DOC, changes: null, rubric: CAP_FW[0].criteria };
+      case 'xp.capstone-journey': return { success: true, rubric: [], journey: { items: [], baseline: null, options: [] }, compare: null };
       case 'xp.reviews': return { success: true, advisor: true, items: reviewItems };
       case 'xp.nudge': return { success: true, sent: 1, skipped: {} };
       case 'xp.review-bulk': return { success: true };
@@ -284,3 +292,48 @@ test('إجابة حُسمت في ملف المشارك تخرج من طلبات 
   await expect(page.getByTestId('xp-peer-pending')).toHaveCount(0);
   await expect(page.getByTestId('xp-inbox-total')).toHaveText('0');
 });
+
+// ما في اللوح الداكن أعلى الملف يُقرأ في الوضعين: روابطه وأزراره الهادئة لا ترث لون الصفحة الفاتحة
+const contrast = (loc) => loc.evaluate((el) => {
+  const cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgb = (c) => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const m = cx.getImageData(0, 0, 1, 1).data; return { v: [...m.slice(0, 3)], a: m[3] / 255 }; };
+  const lum = (v) => { const [r, g, b] = v.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  // اللوح خلفيته تدرّج لا لون، فأفتح ألوانه هو أسوأ خلفية للنص الفاتح
+  const layers = [];
+  for (let n = el; n; n = n.parentElement) {
+    const s = getComputedStyle(n), c = rgb(s.backgroundColor);
+    if (c.a > 0) layers.push(c);
+    const grad = s.backgroundImage.match(/(?:color\([^)]*\)|oklab\([^)]*\)|rgba?\([^)]*\))/g);
+    if (grad) { layers.push(grad.map(rgb).filter((x) => x.a === 1).sort((x, y) => lum(y.v) - lum(x.v))[0]); break; }
+    if (c.a === 1) break;
+  }
+  const bg = layers.reverse().reduce((b, c) => b.map((x, i) => x * (1 - c.a) + c.v[i] * c.a), [255, 255, 255]);
+  const [a, b] = [lum(rgb(getComputedStyle(el).color).v), lum(bg)].sort((x, y) => y - x);
+  return (a + 0.05) / (b + 0.05);
+});
+for (const theme of ['light', 'dark']) {
+  test(`لوح الملف: روابط الوثيقة وأزرارها مقروءة (${theme})`, async ({ page }) => {
+    const s = server({ capstone: { status: 'submitted', revisions: 1 } });
+    await page.route(/functions\/v1\/leaders-api/, s.route);
+    await page.addInitScript(([t, d]) => { localStorage.setItem('mi_leaders_expert_session', t); localStorage.setItem('mi_leaders_xp_theme', d); }, [XP_TOKEN, theme]);
+    await page.goto(`${PORTAL}/p/p1`);
+    const top = page.locator('.page.xf > .card').first();
+    await expect(top.getByRole('button', { name: /اقرأ الوثيقة/ })).toBeVisible();
+    for (const l of [top.getByRole('button', { name: /اقرأ الوثيقة/ }), top.getByRole('button', { name: 'راجعها' })]) expect(await contrast(l)).toBeGreaterThan(4.5);
+    await top.getByRole('button', { name: 'راجعها' }).click();
+    await expect(top.getByRole('button', { name: 'إلغاء' })).toBeVisible();
+    // كل نص ظاهر في اللوح، قبل اختيار القرار وبعد كل خيار
+    const read = async (at) => {
+      const low = [];
+      for (const l of await top.locator('*:visible').all()) {
+        if (!(await l.evaluate((e) => !e.disabled && !e.closest(':disabled') && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())))) continue;
+        const c = await contrast(l);
+        if (c < 4.5) low.push(`${at}: ${(await l.textContent()).trim().slice(0, 40)} ${c.toFixed(2)}`);
+      }
+      return low;
+    };
+    const low = await read('المراجعة');
+    for (const k of ['قيّمها واعتمدها', 'أعدها للتحسين']) { await top.locator('.dz-choice', { hasText: k }).click(); await expect(top.locator('.dz-choice.on')).toContainText(k); low.push(...await read(k)); }
+    expect(low).toEqual([]);
+  });
+}

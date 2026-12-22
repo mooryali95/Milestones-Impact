@@ -97,7 +97,7 @@ export default function PanelWork({ focused = false, cohort = '', rev = 0, initi
       {callsIn.map((c) => <React.Fragment key={c.cohort_id}><CallCard c={c} brief={brief} onOp={op} busy={busy} />{said(`call:${c.cohort_id}`)}</React.Fragment>)}
       {sums.map((s) => (
         <div key={s.version_id} className="xpp-torate stack" style={{ gap: 4 }}>
-          <span><b>{PANEL_AR.summary}</b> · {s.name || BLIND_AR.unknown}{s.cohort ? <small className="muted"> · {s.cohort}</small> : null}</span>
+          <span><b>{PANEL_AR.summary}</b> · {s.name || BLIND_AR.unknown}</span>
           <PanelSummaryForm versionId={s.version_id} onDone={(m) => { setMsg({ key: `sum:${s.version_id}`, ok: m }); loadItems(f); }} />
         </div>
       ))}
@@ -120,7 +120,7 @@ export default function PanelWork({ focused = false, cohort = '', rev = 0, initi
           {!d?.items?.length ? <p className="small muted">{PANEL_AR.empty}</p> : d.items.map((x) => (
             <div key={x.id} className="xpp-torate" data-inbox-key={`panel::${x.id}`} data-testid="panel-item">
               <div className="row between wrap">
-                <span><b>{x.name || BLIND_AR.unknown}</b>{x.cohort && <small className="muted"> · {x.cohort}</small>}
+                <span><b className="xpp-who">{x.name || BLIND_AR.unknown}</b>
                   <small className={x.overdue ? ' bad' : ' muted'}> · {PANEL_AR.states[x.state]}{x.due_date && x.state === 'open' ? ` · ${dateAr(x.due_date)}` : ''}</small>{x.overdue && <> <span className="chip xpp-age bad">{XP_INBOX_AR.overdue}</span></>}</span>
                 {open !== x.id && (x.state === 'open' || x.state === 'submitted') && (
                   <button type="button" className={`btn sm${x.state === 'submitted' ? ' ghost' : ''}`} onClick={() => { setOpen(x.id); setMsg(null); }}>{x.state === 'submitted' ? PANEL_AR.view : PANEL_AR.open}</button>

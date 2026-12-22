@@ -47,5 +47,5 @@ it('الختامي مع «المحال إليّ»، والرسالة تفتح ب
   const src = readFileSync('leaders-app/src/screens/ExpertPortal.jsx', 'utf8');
   expect(src).toMatch(/const finalsIn = [^\n]*\(d\.team_finals \|\| \[\]\)\.filter\(\(x\) => !onlyRef \|\| !!x\.referred\)/);
   expect(src).toMatch(/const refCount = [^\n]*team_finals/);
-  expect(src).toMatch(/onAction=\{\(anchor\) => \{[^\n]*setCohortQ\(''\); replaceXpQuery\(\{ k: null, cohort: null \}\)/);
+  expect(src).toMatch(/onAction=\{\(anchor\) => \{[^\n]*setCohortQ\(''\); replaceXpQuery\(\{ k: null, cohort: null, by_org: null \}\)/);
 });
