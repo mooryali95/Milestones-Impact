@@ -436,8 +436,9 @@ async function reviewChoices(p: any) {
   const all = [...(def.stages || [])].filter((s: any) => isSprint(s) && live(s)).sort(bySort);
   const [placements, overrides] = await Promise.all([placementsOf(p), overridesOf(p, def.program_id)]);
   const mine = await sprintsWith(p, def, overrides, placements);
-  // عدد مستواه وحده، بلا زيادة ولا إنقاص سابقين
-  const base = (await sprintsWith(p, def, overrides.filter((o) => o.action !== 'include' && o.action !== 'exclude'), placements)).length;
+  // عدد مستواه وحده، بلا أي تدخل على سبرنت: الفتح والإتمام يحلان محل «include» في السطر نفسه، فلا يُقرأ منهما عدد
+  const keys = new Set(all.map((s: any) => s.key));
+  const base = (await sprintsWith(p, def, overrides.filter((o) => !keys.has(o.stage_key)), placements)).length;
   const approved = placements.length > 0 && placements.every((x) => x.approved_at);
   const rest = all.filter((s: any) => !mine.includes(s.key));
   const lastAt = all.findIndex((s: any) => s.key === mine[mine.length - 1]);

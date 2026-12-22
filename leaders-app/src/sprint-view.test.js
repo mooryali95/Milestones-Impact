@@ -296,6 +296,19 @@ describe('نافذة التطبيق: من تنتهي سبرنتاته قبل ا�
     const late = free(TRACKS.three, `${w.from}T07:00:00Z`, (r, n) => gate(r) || (n > 0 && n < 3));
     expect(applyNow(late.journey, at(late), late.now)).toBeNull();
   });
+  it('سلّم كل ما عليه وبقي في الأول ما يكتمل من غيره (حضور لم يُسجَّل): هو فيها، في كل يوم منها', () => {
+    const w = w0(TRACKS.three);
+    for (let d = w.from; d <= w.to; d = new Date(Date.parse(d) + 5 * 864e5).toISOString().slice(0, 10)) {
+      const sc = free(TRACKS.three, `${d}T07:00:00Z`, (r, n) => gate(r) || (n > 0 && !(n === 1 && r.kind === 'workshop')));
+      expect(applyNow(sc.journey, at(sc), sc.now), d).toMatchObject({ to: w.to });
+      expect(sprintMap(sc.journey, { now: sc.now }).filter((n) => n.state === 'current').map((n) => n.key), d).toEqual(['apply']);
+    }
+  });
+  it('من مضت عنه ولم يُنهِ سبرنتاته لا تُعرض له منجزة', () => {
+    const w = w0(TRACKS.three), next = new Date(Date.parse(w.to) + 864e5).toISOString().slice(0, 10);
+    const sc = free(TRACKS.three, `${next}T07:00:00Z`, (r, n) => gate(r) || (n > 0 && n < 3));
+    expect(sprintMap(sc.journey, { now: sc.now }).some((n) => n.kind === 'apply')).toBe(false);
+  });
   it('يوم الختام يُغلقها', () => {
     const c = M[TRACKS.three].closing;
     expect(applyNow(c.journey, at(c), c.now)).toBeNull();

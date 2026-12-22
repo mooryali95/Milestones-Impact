@@ -539,11 +539,14 @@ export function sprintSpread(stages, start, end, { schedule = {}, kept = new Set
       if (!w?.from || !w.to) return;
       let to = freeEnd(w.from, net[s.key], shut);
       const next = flex[i + 1];
-      if (next && closing.includes(next)) for (let r = blockedAt(addDays(to, 1), shut); r; r = blockedAt(addDays(to, 1), shut)) to = addDays(r.to, 1);
+      // ولا هو نفسه في محجوب، ولو تجاورت فترتان
+      const hit = () => blockedAt(addDays(to, 1), shut) || blockedAt(to, shut);
+      if (next && closing.includes(next)) for (let r = hit(); r; r = hit()) to = addDays(r.to, 1);
       days[s.key] = Math.min(PLAN_DAYS_MAX, daysBetween(w.from, to) + 1);
     });
   };
-  const gap = (a, b) => (shut.length ? freeBetween(a, b, shut) : daysBetween(a, b));
+  // ما بقي قبل النهاية بأيام العمل، وما تجاوزها بأيام التقويم: التجاوز داخل محجوب تجاوز
+  const gap = (a, b) => (shut.length && a <= b ? freeBetween(a, b, shut) : daysBetween(a, b));
   fit();
 
   // المثبت بين السبرنتات أو بعدها يقطع التوزيع: ما قبله ينتهي قبله بيوم
@@ -570,21 +573,30 @@ export function sprintSpread(stages, start, end, { schedule = {}, kept = new Set
     }
     const w = grow.map((s) => /** @type {number} */ (weight.get(s.key)));
     let total = grow.reduce((a, s) => a + net[s.key], 0);
-    let best = null;
+    let best = null, fits = 0, over = Infinity;
+    const least = SPRINT_DAYS_MIN * grow.length;
     // المجموعة «تسير معًا» تجعل مجموع المدد أطول من مداها، فيُصحح بالفرق نفسه الذي تقوله الخطة
-    for (let i = 0; i < (shut.length ? 14 : 8); i++) {
+    for (let i = 0; i < (shut.length ? 24 : 8); i++) {
       const got = gap(/** @type {string} */ (endOf(keys)), target);
       const score = got < 0 ? 1e4 - got : got;
       if (!best || score < best.score) best = { score, got, days: { ...days }, net: { ...net } };
       if (!got) break;
+      const had = total;
       total += got;
+      // مع المحجوب يقفز اليوم الواحد فترة كاملة، فيُحصر المجموع بين ما وسعته المدة وما تجاوزها
+      if (shut.length) {
+        if (got > 0) fits = Math.max(fits, had); else over = Math.min(over, had);
+        if (total <= fits || total >= over) total = Math.floor((fits + over) / 2);
+        if (total < least && had > least) total = least;
+        if (total === had || total === fits) break;
+      }
       if (total < SPRINT_DAYS_MIN * grow.length) { short = Math.max(short, SPRINT_DAYS_MIN * grow.length - total); anchored = anchored || anchor; break; }
       shareDays(total, w, SPRINT_DAYS_MIN).forEach((n, k) => { net[grow[k].key] = days[grow[k].key] = Math.min(PLAN_DAYS_MAX, n); });
       fit();
     }
     if (best && !short) { Object.assign(days, best.days); Object.assign(net, best.net); }
   }
-  if (short) return { ...out(daysBetween(start, shut.length ? freeEnd(addDays(end, 1), short, blocked) : addDays(end, short)) + 1), anchor: anchored ? anchored.title_ar || anchored.key : null };
+  if (short) return { ...out(daysBetween(start, addDays(end, short)) + 1), anchor: anchored ? anchored.title_ar || anchored.key : null };
 
   // يوم الختام في يوم مسموح: يُقصّر آخر سبرنت يومًا بعد يوم حتى يقع فيه، فلا يُفتح يوم حضوره في عطلة
   const closers = closing.filter(free);

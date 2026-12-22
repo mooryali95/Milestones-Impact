@@ -397,9 +397,36 @@ Deno.test('مراجعة المستشار للعدد: تُفتح في آخر أس
     assertEquals(await card(), null);
   } finally { Date.now = real; w.restore(); }
 });
+Deno.test('مراجعة العدد: الحفظ يرى رحلة البطاقة نفسها لمن انضم متأخرًا، وفتح سبرنت أضافته الإدارة لا يرفع عدد مستواه', async () => {
+  const { w, id, mine, act } = await enrolled('2030-01-06');
+  const real = Date.now;
+  try {
+    const p = w.tables.participants[0], c = w.tables.cohorts.find((r) => r.id === U(901))!, ADV = U(77);
+    c.advisor_expert_id = ADV;
+    const me = { id: ADV, email: 'advisor@example.com', status: 'active', roles: ['advisor'] };
+    w.tables.experts = [...(w.tables.experts || []), me];
+    p.joined_at = '2030-01-26T08:00:00Z'; p.created_at = p.joined_at;
+    const own = async () => (await journeyFor(p, { lite: true })).journey;
+    const last = (await own()).filter((s: any) => s.sprint).at(-1);
+    const def: any = await PG.journeyDefinition(p);
+    const shared = (stageWindows(def.stages, c) as Record<string, Row>)[last.key].to;
+    assert(last.window.to > shared, `${last.window.to} ${shared}`);
+    // بعد نهاية نافذة الدفعة وقبل نهاية نافذته هو: البطاقة ظاهرة، فالحفظ يقبل
+    Date.now = () => Date.parse(`${last.window.to}T09:00:00Z`) - 864e5;
+    assert(await S.sprintReviewCard(p, await own()));
+    assertEquals((await FL.sprintReview(me, { participant_id: P, choice: 'keep' })).success, true);
+    Date.now = real;
+    const base = await mine(), extra = liveSprints(w, id).map((s) => s.key).find((k) => !base.includes(k))!;
+    await act(extra, 'include', 'طلب جهته سبرنتًا إضافيًا');
+    Object.assign(w.tables.participant_stage_overrides.find((o) => o.stage_key === extra)!, { action: 'open' });
+    Date.now = () => Date.parse(`${last.window.to}T09:00:00Z`) - 864e5;
+    const card: any = await S.sprintReviewCard(p, await own());
+    assertEquals([card.count, card.base, card.more], [base.length + 1, base.length, null]);
+  } finally { Date.now = real; w.restore(); }
+});
 Deno.test('مراجعة العدد لمستشار دفعته وحده', async () => {
   const { w } = await enrolled('2030-01-06');
-  try { await assertRejects(() => FL.sprintReview({ id: U(77), email: 'x@example.com', status: 'approved', roles: ['advisor'] }, { participant_id: P, choice: 'keep' })); assertEquals(w.tables.audit_log.filter((a) => a.action === 'sprint.review').length, 0); } finally { w.restore(); }
+  try { await assertRejects(() => FL.sprintReview({ id: U(77), email: 'x@example.com', status: 'active', roles: ['advisor'] }, { participant_id: P, choice: 'keep' }), Error, 'ليس في دفعة أنت مستشارها'); assertEquals(w.tables.audit_log.filter((a) => a.action === 'sprint.review').length, 0); } finally { w.restore(); }
 });
 Deno.test('الإنقاص يُرد بعد بداية السبرنت، وبعد عمل للمشارك فيه، والتدخل قبل الترحيل not_migrated', async () => {
   const a = await enrolled('2026-01-04');

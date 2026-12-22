@@ -598,7 +598,8 @@ export async function participant(e: any, b: Body) {
   return f?.success ? { ...f, mentor: scope.assigned.get(id) === 'mentor', commitments, manager_rating, ...(card ? { card } : {}), ...(sprint_review ? { sprint_review } : {}) } : f;
 }
 
-const reviewed = async (id: string) => must(await db.from('participants').select('id, organization_id, full_name, email, is_demo').eq('id', id).maybeSingle()) as any;
+// الصف كله كما يقرؤه الملف: الرحلة تُبنى من ملفه وتاريخ انضمامه، وما ينقص منها يجعل الحفظ يرى رحلة غير التي في البطاقة
+const reviewed = async (id: string) => must(await db.from('participants').select('*').eq('id', id).maybeSingle()) as any;
 async function sprintReviewOf(id: string, journey: any[]) {
   if (!sprintReviewOpen(journey, riyadhDay(new Date()))) return null;
   return (await import('./sprints.ts')).sprintReviewCard(await reviewed(id), journey);

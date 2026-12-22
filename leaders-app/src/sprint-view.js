@@ -219,10 +219,10 @@ export function applyWindow(journey) {
   const days = Math.round((Date.parse(to) - Date.parse(from)) / DAY) + 1;
   return days >= APPLY_DAYS_MIN ? { from, to, days, last, next } : null;
 }
-/** النافذة وقد دخلها: سلّم ما عليه في آخر سبرنتاته ولم يحن ما بعده. من أنهى قبل موعده يدخلها مبكرًا */
+/** النافذة وقد دخلها: سلّم ما عليه في سبرنتاته كلها ولم يحن ما بعده، ولو بقي في سبرنت سابق ما يكتمل من غيره. من أنهى قبل موعده يدخلها مبكرًا */
 export function applyNow(journey, here, now = new Date()) {
   const w = here?.kind === 'sprint' && here.waiting ? applyWindow(journey) : null;
-  return w && here.lead?.key === w.last.key && w.last.status !== 'locked' && riyadhDay(now) <= w.to ? w : null;
+  return w && sprintsOf(journey).every((s) => handedIn(s, now)) && w.last.status !== 'locked' && riyadhDay(now) <= w.to ? w : null;
 }
 
 // ── الخريطة ──
@@ -257,7 +257,8 @@ export function sprintMap(journey, { approved = true, now = new Date() } = {}) {
     out.push({ key: s.key, kind: s.sprint ? 'sprint' : 'stage', title: s.title_ar, no: s.sprint && approved ? sprintNo(s) : '', state: applying && current ? 'done' : state, sub: applying && current ? s.sprint?.ask || '' : sub, stage: s.key });
     if (apply?.last.key === s.key) {
       const past = riyadhDay(now) > apply.to || apply.next.status !== 'locked';
-      out.push({ key: 'apply', kind: 'apply', title: 'نافذة التطبيق', no: '', state: past ? 'done' : applying ? 'current' : 'next', sub: `${dayAr(apply.from, now)} إلى ${dayAr(apply.to, now)}`, stage: null });
+      // من مضت عنه ولم يُنهِ سبرنتاته لم يدخلها، فلا تُعرض له منجزة
+      if (!past || sprintsOf(journey).every((x) => handedIn(x, now))) out.push({ key: 'apply', kind: 'apply', title: 'نافذة التطبيق', no: '', state: past ? 'done' : applying ? 'current' : 'next', sub: `${dayAr(apply.from, now)} إلى ${dayAr(apply.to, now)}`, stage: null });
     }
   }
   const imp = main.filter((s) => phase(s) === 'impact');

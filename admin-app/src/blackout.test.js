@@ -92,13 +92,33 @@ describe('التوزيع حولها', () => {
     expect(asked.warnings.find((w) => w.code === 'blocked_unset').msg).toContain('رمضان 1448');
     expect(plain.warnings.some((w) => w.code.startsWith('blocked'))).toBe(false);
   });
-  it('المدة المقترحة في التنبيه تبقي أيام العمل كما كانت بلا رمضان', () => {
-    const p = make(5);
-    const msg = run(p, { start: '2027-01-03', days: 90 }, RANGES).warnings.find((w) => w.code === 'blocked').msg;
-    const full = Number(msg.match(/اجعل المدة (\d+)/)[1]);
-    expect(full).toBe(123);
-    const plain = spr(run(p, { start: '2027-01-03', days: 90 })).map((s) => s.days), more = spr(run(p, { start: '2027-01-03', days: full }, RANGES)).map(work);
-    more.forEach((n, i) => expect(Math.abs(n - plain[i]), `${more} ${plain}`).toBeLessThanOrEqual(4));
+  it('التنبيه يقول ما حُجب وما بقي، ثابتًا لا يطلب مدة بعد مدة، وبلا سبرنتات لا يعد بما لا يحرسه', () => {
+    const p = make(5), msg = (days) => run(p, { start: '2027-01-03', days }, RANGES).warnings.find((w) => w.code === 'blocked').msg;
+    expect(msg(90)).toBe('«رمضان 1448» و«عيد الفطر 1448» داخل المدة: 33 يومًا بلا حضور ولا نهاية سبرنت. الباقي 57 يومًا، فإن قلّت فأطل المدة');
+    expect(msg(123)).toContain('الباقي 90 يومًا');
+    const old = generateJourney({ start: '2027-01-10', days: 60 }, { stages: fx.stages, requirements: fx.requirements, cohort: {}, today: TODAY, blocked: RANGES });
+    expect(old.warnings.find((w) => w.code === 'blocked').msg).toMatch(/بلا حضور\. /);
+  });
+  it('محجوب يبدأ قبل نهاية الدفعة بأيام: التجاوز داخله تجاوز، فلا تُعصر السبرنتات ولا يُقدَّم الختام', () => {
+    const p = make(3), at = { start: '2027-09-26', days: 127, type: 'org', participants: 20 };
+    const g = run(p, at, RANGES), o = run(p, at);
+    const day = (x) => x.plan.stages.find((s) => s.key === 'sp-t-end').to;
+    expect(Math.abs(daysBetween(day(o), day(g)))).toBeLessThanOrEqual(7);
+    expect(spr(g).every((s) => s.days > 25)).toBe(true);
+  });
+  it('فترة من يوم واحد تلاصق ما قبلها: لا ينتهي فيها سبرنت', () => {
+    const B = [...RANGES, { title: 'إجازة', from: '2027-03-13', to: '2027-03-13' }];
+    for (const c of [3, 4, 5]) for (let d = 70; d < 100; d++) {
+      const g = run(make(c), { start: '2026-12-25', days: d }, B);
+      if (g.ok) for (const s of spr(g)) expect(blockedAt(s.to, B), `${c} ${d} ${s.key} ${s.to}`).toBeNull();
+    }
+  });
+  it('أقصر مدة في الرفض تُقبل كما هي، وما دونها بيوم يُرفض', () => {
+    for (const [c, start, days] of [[4, '2028-01-13', 26], [3, '2028-01-24', 32], [8, '2027-02-01', 30]]) {
+      const m = run(make(c), { start, days }, RANGES).error.min_days;
+      expect(run(make(c), { start, days: m }, RANGES).ok, `${start} ${m}`).toBe(true);
+      expect(run(make(c), { start, days: m - 1 }, RANGES).ok).toBe(false);
+    }
   });
   it('مدة أقصر من أن تسع الرحلة: أقصر مدة تُحسب بأيام العمل وتصح', () => {
     const p = make(8);

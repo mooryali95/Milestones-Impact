@@ -12,7 +12,7 @@
 // قائمة: لكل نشاط حضور نافذة مرحلته وعدد أيامه. وبرنامج بلا سبرنتات كما كان، ومعه تنبيه إن وقعت أيامه خارج مرحلتها.
 import { cohortPlan, PLAN_DAYS_MAX, planOff, planPinned } from './stage-windows.js';
 import { addDays, daysBetween } from './milestones.js';
-import { blockedDays, freeEnd, hijriBreaks, rangesIn } from './blackout.js';
+import { blockedDays, hijriBreaks, rangesIn } from './blackout.js';
 import { planEdit, planOffBlock, SPRINT_DAYS_MIN, sprintSpread, suggestDays } from './cohort-plan.js';
 import { daysAr } from './journey.js';
 import { cleanGenerator, EVERY_WEEKS_MAX, generateDays, placeDays, riyadhDayOf, sprintDayItems, SPRINT_WEEKDAYS } from './nadwa-days.js';
@@ -127,12 +127,12 @@ const splitOf = (start, end) => {
 /**
  * يولّد خطة رحلة دفعة. نقي وثابت: المدخلات نفسها تعطي الخطة نفسها.
  * @param {any} inputs { start, days أو end, type, participants, advanced }
- * @param {{ stages?: any[], requirements?: any[], cohort?: any, today?: string|Date|null, blocked?: any[]|null }} ctx
+ * @param {{ stages?: any[], requirements?: any[], cohort?: any, today?: string|Date|null, blocked?: any[]|null, probe?: boolean }} ctx
  *   stages وrequirements: تعريف الدفعة بمدد نسختها (كما يقرؤه admin.cohort-plan). cohort: الدفعة الحالية (خطتها ونهايتها).
- *   blocked: الأيام المحجوبة المحفوظة (blackout.js)، وغيابها لا يغيّر شيئًا
+ *   blocked: الأيام المحجوبة المحفوظة (blackout.js)، وغيابها لا يغيّر شيئًا. وprobe: نداء البحث عن أقصر مدة نفسه
  *   today: لحماية الجاري: ما بدأ أو ثُبّت لا يمسه المولد
  */
-export function generateJourney(inputs, { stages = [], requirements = [], cohort = {}, today = null, blocked = null } = {}) {
+export function generateJourney(inputs, { stages = [], requirements = [], cohort = {}, today = null, blocked = null, probe = false } = {}) {
   const inp = cleanJourneyInputs(inputs);
   const adv = inp.advanced;
   const warnings = [];
@@ -158,12 +158,13 @@ export function generateJourney(inputs, { stages = [], requirements = [], cohort
   if (D < JOURNEY_DAYS_MIN) return fail('too_short', `أقصر رحلة ${daysAr(JOURNEY_DAYS_MIN)}`);
   if (now && end < now) return fail('past', 'نهاية الرحلة مضت');
 
-  // الأيام المحجوبة داخل المدة: كم هي، والمدة التي تبقي أيام العمل كما هي. ولم تُحفظ بعد: يُقال إن رمضان أو عيدًا في المدة
+  // الأيام المحجوبة داخل المدة: كم هي وكم بقي من أيام العمل. ولم تُحفظ بعد: يُقال إن رمضان أو عيدًا في المدة
   const shut = rangesIn(blocked, start, end);
   const names = (list) => list.map((r) => `«${r.title}»`).join(' و');
   if (shut.length) {
-    const full = daysBetween(start, freeEnd(start, D, blocked)) + 1;
-    warnings.push({ code: 'blocked', msg: `${names(shut)} داخل المدة: ${daysAr(blockedDays(start, end, blocked))} بلا حضور ولا تسليم. ${full <= PLAN_DAYS_MAX ? `لتبقى أيام العمل كما هي اجعل المدة ${daysAr(full)}` : 'فتقل أيام العمل بقدرها'}` });
+    const off = blockedDays(start, end, blocked);
+    const bySprint = (stages || []).some((s) => s.active !== false && isSprint(s));
+    warnings.push({ code: 'blocked', msg: `${names(shut)} داخل المدة: ${daysAr(off)} بلا حضور${bySprint ? ' ولا نهاية سبرنت' : ''}. ${off < D ? `الباقي ${daysAr(D - off)}، فإن قلّت فأطل المدة` : 'فلا يبقى منها يوم'}` });
   } else if (blocked) {
     const near = hijriBreaks(start, end);
     if (near.length) warnings.push({ code: 'blocked_unset', msg: `${names(near)} داخل المدة، وليست في الأيام المحجوبة. أضفها من الإعدادات ليتخطاها التوزيع` });
@@ -281,6 +282,12 @@ export function generateJourney(inputs, { stages = [], requirements = [], cohort
     const weekdays = adv.weekdays || [...SPRINT_WEEKDAYS];
     const spread = sprintSpread(live, start, end, { schedule: cur, kept, prep: rules.prep, weekdays, requirements, cohort: ctxCohort, blocked: blocked || [] });
     if (spread.min_days) {
+      // مع المحجوب تُجرَّب أقصر مدة ولا تُقدَّر: كل يوم يُزاد قد يُدخل فترة أخرى أو يطيل التهيئة
+      if (shut.length && !spread.anchor && !probe) {
+        for (let d = D + 1; d <= PLAN_DAYS_MAX; d++) {
+          if (generateJourney({ ...inputs, start, end: null, days: d }, { stages, requirements, cohort, today, blocked, probe: true }).ok) { spread.min_days = d; break; }
+        }
+      }
       return fail('too_short', spread.anchor
         ? `«${spread.anchor}» مثبتة بتاريخ لا يترك لكل ${unit} قبلها ${daysAr(SPRINT_DAYS_MIN)}. حرّر تاريخها أو أخّره`
         : `المدة لا تسع الرحلة: لكل ${unit} ${daysAr(SPRINT_DAYS_MIN)} على الأقل، وأقصر مدة لها ${daysAr(spread.min_days)}. زد المدة أو أوقف بعضها لهذه الدفعة`, { min_days: spread.min_days });

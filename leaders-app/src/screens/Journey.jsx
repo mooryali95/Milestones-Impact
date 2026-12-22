@@ -1170,7 +1170,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   const consultOn = useConsultReady();
   // خدمة الاستشارة المتاحة الآن إن كانت في برنامجه: تُفتح بطاقتها حيث هي، ولا حجز ثانٍ في مكان آخر
   const askService = (k) => { if (!expanded.has(k)) toggle(k); requestAnimationFrame(() => document.querySelector(`[data-service="${k}"] .timeline`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })); };
-  const consult = sp ? services.find((s) => s.status !== 'locked' && (s.items || []).some((i) => i.activity?.type === 'coaching' && !i.activity.at_max)) : null;
+  const consult = sp ? services.find((s) => s.status !== 'locked' && (s.items || []).some((i) => i.activity?.type === 'coaching' && i.activity.can_book)) : null;
   const nextBarRef = useMeasuredVar('--next-bar-h');
   const showSprint = (key) => { panel.pick(key); setTimeout(() => { const h = document.getElementById('spr-steps-h'); h?.scrollIntoView({ behavior: 'smooth', block: 'start' }); h?.focus({ preventScroll: true }); }, 50); };
   const openStage = (key) => (journey.find((s) => s.key === key)?.sprint ? showSprint(key) : goTo(key));
