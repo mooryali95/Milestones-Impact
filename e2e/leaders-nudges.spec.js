@@ -154,7 +154,7 @@ for (const [name, left] of [['خلت القائمة', []], ['خلا السبب �
 test('المنسق: أوقفت الإدارة التذكير لجهته فلا زر', async ({ page }) => {
   await coord(page, { nudges: false });
   await expect(page.getByTestId('cc-remind-off')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'ذكّرهم' })).toHaveCount(0);
+  await expect(page.getByTestId('cc-remind')).toHaveCount(0);
 });
 
 test('مستشار الدفعة يرى أعداد «التوجيه والإرشاد» وحدها، والمحادثة لا تظهر له', async ({ page }) => {
