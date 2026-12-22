@@ -170,6 +170,21 @@ Deno.test('coord.remind-stuck: دفعات جهته وحدها، والإيقاف
   } finally { fake.restore(); }
 });
 
+Deno.test('coord.remind-one: متوقف واحد من جهته عليه الخطوة، وغيره لا يُذكَّر، وبالصلاحية والإيقاف والحد نفسها', async () => {
+  const { tables, fake } = world();
+  try {
+    await assertRejects(async () => await NU.coordRemindOne(coord(), { participant_id: 'x' }), Error, 'غير صالح');
+    await assertRejects(() => NU.coordRemindOne(coord({ list: false }), { participant_id: pid(1) }), Error, 'قائمة المشاركين');
+    await assertRejects(() => NU.coordRemindOne(coord(), { participant_id: pid(4) }), Error, 'لا خطوة عليه', 'مشارك جهة أخرى');
+    await assertRejects(() => NU.coordRemindOne(coord(), { participant_id: pid(3) }), Error, 'لا خطوة عليه', 'خطوته على الإدارة');
+    const r: any = await NU.coordRemindOne(coord(), { participant_id: pid(1) });
+    assertEquals([r.matched, r.sent, r.left], [1, 1, 59]);
+    assertEquals(tables.nudges.map((n) => [n.participant_id, n.sender]), [[pid(1), 'coordinator']]);
+    tables.organizations[0].coord_nudges = false;
+    await assertRejects(() => NU.coordRemindOne(coord(), { participant_id: pid(2) }), Error, 'موقوف');
+  } finally { fake.restore(); }
+});
+
 // ── المرحلة 5: صف دفعات الجهة للمنسق بالحساب نفسه، محصورًا في جهته ──
 Deno.test('coord.scorecard: دفعات جهته وحدها بأرقام لوحة الإدارة نفسها، ودفعة جهة أخرى 403، وصلاحية القائمة', async () => {
   const { tables, fake } = world();

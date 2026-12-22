@@ -36,7 +36,7 @@ test('التذكير الواحد: بدفعة الصفحة والسبب بعد �
   const sec = page.getByTestId('org-stuck');
   await sec.getByTestId('cc-reason-pick').selectOption('profile');
   await expect(sec.getByTestId('cc-stuck-row')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'ذكّرهم' })).toHaveCount(1);
+  await expect(page.getByTestId('cc-remind')).toHaveCount(1);
   await sec.getByTestId('cc-remind').click();
   await expect(sec.getByTestId('cc-confirm')).toContainText('دفعة الخريف · لم يكمل ملفه');
   expect(calls.some((c) => c.action === 'coord.remind-stuck')).toBe(false);

@@ -20,9 +20,12 @@ describe('لوحة الجهة على الهاتف', () => {
   });
   it('صفحة خطأ اللوحة فيها خروج', () => {
     expect(src).toMatch(/!d\.success\) return <>\{head\}/);
-    expect(src).toMatch(/const head = <OrgHead me=\{me\} onMsgs=\{openMsgs\} onLogout=\{onLogout\} \/>;/);
+    expect(src).toMatch(/const head = <>\{lead\}<OrgHead me=\{me\} onMsgs=\{openMsgs\} onLogout=\{onLogout\}>/);
   });
   it('الترويسة مضغوطة على الهاتف', () => {
-    expect(css).toMatch(/@media \(max-width: 600px\) \{[^\n]*\.op-hero/);
+    // الاسم والدور في قائمة الحساب، والعروض شريط أسفل الشاشة
+    const org = readFileSync('leaders-app/src/org-view.css', 'utf8');
+    expect(org).toMatch(/@media \(max-width: 1023px\) \{\s*\.os-who \{ display: none; \}/);
+    expect(org).toMatch(/\.topbar-lead \.xs-tabs \{ position: fixed; inset: auto 0 0;/);
   });
 });

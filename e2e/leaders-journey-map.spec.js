@@ -49,6 +49,8 @@ async function mount(page, d) {
   });
   await page.addInitScript(() => localStorage.setItem('mi_leaders_coord_session', 'c'.repeat(40)));
   await page.goto('http://localhost:4304/org');
+  // الخريطة الكاملة تحت لوحة المراحل، تُفتح من «تفاصيل المراحل ومواعيدها»
+  if (d.journey_map) await page.getByTestId('org-board-full').locator('summary').click();
 }
 
 test('الخريطة: الأطوار الثلاثة والمراحل العشر بأعدادها، و«اليوم»، والاختناق، ولوح المرحلة بالأسماء', async ({ page }) => {

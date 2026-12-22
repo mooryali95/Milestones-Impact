@@ -10,6 +10,7 @@ import { PHONE_UI } from './labels.js';
 export const unreadBadge = (n) => (n > 99 ? '99+' : String(n));
 
 const Slot = createContext(null);
+const Lead = createContext(null);
 const Who = createContext(null);
 
 // قائمة الحساب على الهاتف والتابلت (حتى 1023 بكسل): زر واحد في آخر الترويسة يفتح لوحًا فيه الاسم والدور،
@@ -52,6 +53,13 @@ export function HeaderActions({ children }) {
   return el ? createPortal(children, el) : null;
 }
 
+// ما يلي رمز اللوحة من داخل البوابة: اسم الجهة وعروضها (لوحة الجهة، فتصير الترويسة على الحاسوب شريطًا جانبيًا)
+export function HeaderLead({ children }) {
+  const el = useContext(Lead);
+  if (el === null) return children;
+  return el ? createPortal(children, el) : null;
+}
+
 // children: ما بعد الترويسة مما قد يرسل أفعالًا إليها، ويُمرَّر في slot ما يُعرض داخلها قبل الفاصل
 // tag: اسم اللوحة بجوار رمز العلامة الفرعية؛ tagHref/onTagClick تجعله رابط «بيت» اللوحة (tagLabel اسمه المقروء)
 // logo: ما يلي الاسم في البداية (شعار الجهة مثلًا). master: شعار المنظومة الأم في آخر الترويسة بعد فاصل رفيع
@@ -60,6 +68,7 @@ export function HeaderActions({ children }) {
 export default function TopBar({ logo = null, tag, tagHref, onTagClick, tagLabel, items = null, end = null, master = null, style, children,
   menuName = null, menuRole = null, masterHref = null, legalHref = null, unread = 0 }) {
   const [el, setEl] = useState(undefined);
+  const [lead, setLead] = useState(undefined);
   const [who, setWho] = useState(null);
   const [open, setOpen] = useState(false);
   const phone = usePhone();
@@ -86,13 +95,14 @@ export default function TopBar({ logo = null, tag, tagHref, onTagClick, tagLabel
   };
   const menu = phone ? { role: 'menu', 'aria-label': MENU_LABEL, id: 'topbar-menu' } : {};
   return (
-    <Slot.Provider value={el}><Who.Provider value={setWho}>
+    <Slot.Provider value={el}><Lead.Provider value={lead}><Who.Provider value={setWho}>
       <header className={`topbar${open ? ' menu-open' : ''}`} style={style}>
         <div className="topbar-in">
           {/* رمز العلامة الفرعية (المعيَّنات الثلاثة) قبل اسم اللوحة، زخرفيًا. على الهاتف والتابلت يبقى الرمز ويُطوى الاسم */}
           {tag && (tagHref
             ? <a className="tag topbar-home" href={tagHref} onClick={onTagClick} aria-label={tagLabel || tag}><PmLeadersSymbol /><span className="tag-text">{tag}</span></a>
             : <span className="tag"><PmLeadersSymbol /><span className="tag-text">{tag}</span></span>)}
+          <span className="topbar-lead" ref={setLead} />
           {logo}
           {items}
           <span className="spacer" />
@@ -115,6 +125,6 @@ export default function TopBar({ logo = null, tag, tagHref, onTagClick, tagLabel
         </div>
       </header>
       {children}
-    </Who.Provider></Slot.Provider>
+    </Who.Provider></Lead.Provider></Slot.Provider>
   );
 }

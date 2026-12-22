@@ -294,6 +294,8 @@
     "20261217100000_leaders_riyadh_day_and_due_guard": "36fcfd03dba2303bb15371dfaf2447b823a332d1ed5705e285fb0ceb861e4e76",
     "20261220100000_leaders_action_timings_cron_runs": "bd9c131debc385a8b1ec259a61a833fc9b1c396de729c1445d00f1070cda1a6a",
     "20261221100000_function_search_path_pinned": "9812ac45fad513d2de6f64c70bcaa62ff3928812052a8ea6de902be59335bbce",
+    "20261222100000_leaders_sprint_layout": "b4ab6069f0019a4653a54ef9175be8b21b5d72a1d15d70e54399babe3ff4a122",
+    "20261222110000_leaders_sprint_days": "6f0c9a6b879d8fd60f532c4fe38cc03f69d1084fe78ff6450919a1f64e42b0ae",
     "20261222120000_leaders_action_timings_db": "2fa55014c2a7dd9ae21d60b0b027d0243674533bfbded6e3db46da41a17d6639"
   }
 }

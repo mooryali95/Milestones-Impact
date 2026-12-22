@@ -50,7 +50,7 @@ test('org-3: تعطل الخادم عند الفتح يعرض الخطأ بمر�
   await expect.poll(async () => await page.evaluate((k) => localStorage.getItem(k), SESSION)).toBeTruthy();
   down = false;
   await page.getByRole('button', { name: 'حاول مرة أخرى' }).click();
-  await expect(page.getByRole('heading', { name: 'وزارة التجربة' })).toBeVisible();
+  await expect(page.locator('.os-org', { hasText: 'وزارة التجربة' })).toBeVisible();
   await expect.poll(() => sent.filter((x) => x.action === 'coord.me').length).toBeGreaterThanOrEqual(2);
 });
 
@@ -61,7 +61,7 @@ test('org-4: رابط بريد مستعمل وفي المتصفح جلسة نا�
   });
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
   await page.goto(APP + 'org/verify?e=coord%40org.sa&t=used');
-  await expect(page.getByRole('heading', { name: 'وزارة التجربة' })).toBeVisible();
+  await expect(page.locator('.os-org', { hasText: 'وزارة التجربة' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'دخول مسؤول الجهة' })).toHaveCount(0);
 });
 
@@ -86,7 +86,7 @@ test('org-5: قرار المقيّم لا يعيد اللوحة، ورسالة �
   // المقيّم الأخير: تبقى الرسالة بعد أن تفرغ القائمة
   await box.getByRole('button', { name: 'أكّد وأرسل الدعوة' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'أُرسلت الدعوة إلى منى.' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'وزارة التجربة' })).toBeVisible();
+  await expect(page.locator('.os-org', { hasText: 'وزارة التجربة' })).toBeVisible();
   await expect.poll(() => sent.filter((x) => x.action === 'coord.dashboard').length).toBe(1);
 });
 
@@ -221,10 +221,11 @@ test('التنزيل والتقارير: كل زر في عرضه بحسب الص
   await page.goto(APP + 'org?view=impact');
   await expect(page.getByTestId('org-downloads').getByRole('button', { name: 'تقرير الجهة' })).toBeVisible();
   await page.getByTestId('org-tab-people').click();
-  await expect(page.getByRole('button', { name: 'تنزيل البيانات' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'تنزيل القائمة' })).toBeVisible();
   await page.getByTestId('org-tab-initiatives').click();
   const pdf = page.getByTestId('org-pdf');
-  await expect(pdf).toHaveText('تحميل PDF');
+  await expect(pdf).toHaveText('تحميل');
+  await expect(pdf).toHaveAccessibleName(/^تحميل PDF: /);
   const box = await pdf.boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(44);
 });

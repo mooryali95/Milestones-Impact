@@ -4,7 +4,7 @@
 //   /org                          «اليوم»
 //   ?view=people|initiatives|impact   بقية العروض (ORG_VIEWS)، و?tab= بأسمائها نفسها رابط مقبول
 //   ?cohort=<معرف>                نطاق الصفحة كلها، وغيابه «كل الدفعات»
-//   ?q=&stage=&track=&sort=       تصفية «المشاركون»، ولا تبقى في غيره
+//   ?q=&state=&stage=&track=&sort= تصفية «المشاركون»، ولا تبقى في غيره
 //   ?person=<معرف>                رحلة مشارك مفتوحة في «المشاركون»
 //   ?tab=messages&prefs=          بريد الجهة (رابط ذيل الملخص الأسبوعي)
 //   #ra-h                         المقيّمون المنتظرون (رابط الملخص الأسبوعي)، وبقية مراسي الصفحة الواحدة القديمة تُقرأ إلى عرضها
@@ -15,10 +15,11 @@ export { mergeSearch };
 export const ORG_BASE = '/org';
 export const ORG_VIEWS = Object.freeze(['', 'people', 'initiatives', 'impact']);
 export const ORG_SORTS = Object.freeze(['name', 'progress', 'recent']);
+export const ORG_STATES = Object.freeze(['', 'stuck', 'moving', 'done']);
 const ID_RE = /^[A-Za-z0-9-]{1,64}$/;
 const HASH_VIEW = Object.freeze({ 'op-people-h': 'people', 'op-init-h': 'initiatives', 'op-stats-h': 'initiatives', 'op-xp-h': 'initiatives', 'op-dl-h': 'impact', 'op-ind-h': 'impact', 'op-team-h': 'impact', 'op-f360': 'impact' });
 
-/** @returns {{ view: string, cohort: string|null, q: string, stage: string, track: string, sort: string, person: string|null, msgs: boolean }} */
+/** @returns {{ view: string, cohort: string|null, q: string, state: string, stage: string, track: string, sort: string, person: string|null, msgs: boolean }} */
 export function parseOrgRoute(search = '', hash = '') {
   const s = new URLSearchParams(search || '');
   const id = (k) => (ID_RE.test(s.get(k) || '') ? s.get(k) : null);
@@ -28,14 +29,14 @@ export function parseOrgRoute(search = '', hash = '') {
   const view = asked && ORG_VIEWS.includes(asked) ? asked : person || s.has('stage') || s.has('q') ? 'people' : HASH_VIEW[String(hash || '').replace(/^#/, '')] || '';
   return {
     view, cohort: id('cohort'), person: view === 'people' ? person : null,
-    q: text('q', 80), stage: text('stage', 80), track: text('track', 40), sort: ORG_SORTS.includes(s.get('sort')) ? s.get('sort') : 'name',
+    q: text('q', 80), state: ORG_STATES.includes(s.get('state')) ? s.get('state') : '', stage: text('stage', 80), track: text('track', 40), sort: ORG_SORTS.includes(s.get('sort')) ? s.get('sort') : 'name',
     msgs: s.get('tab') === 'messages',
   };
 }
 
 /** عنوانان بالمفاتيح نفسها، مهما كان ترتيبها */
 export const sameSearch = (a, b) => { const of = (s) => { const p = new URLSearchParams(s || ''); p.sort(); return p.toString(); }; return typeof a === 'string' && of(a) === of(b); };
-const LIST_KEYS = { q: null, stage: null, track: null, sort: null, person: null };
+const LIST_KEYS = { q: null, state: null, stage: null, track: null, sort: null, person: null };
 /** ما يُكتب في العنوان عند فتح عرض: الدفعة تبقى، وتصفية «المشاركون» لا تبقى في غيره */
 export const orgViewPatch = (view) => ({ view: view || null, tab: null, prefs: null, ...LIST_KEYS });
 /** عنوان عرض بدفعته: لروابط الشريط والمؤشرات */
