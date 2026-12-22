@@ -22,7 +22,7 @@ Deno.test('العينة تُدفع في الخلفية صفًا مجمّعًا: 
   assertEquals(adds.length, 1);
   const [row] = adds[0].args.p_rows;
   assertEquals([row.action, row.n, row.errors, row.cold, row.sum_ms], ['me', 1, 0, 1, 120]);
-  assertEquals(Object.keys(row).sort(), ['action', 'cold', 'cold_ms', 'errors', 'hour', 'max_ms', 'n', 'over_1500', 'over_3000', 'over_800', 'sum_ms']);
+  assertEquals(Object.keys(row).sort(), ['action', 'cold', 'cold_ms', 'db_max', 'db_ms', 'db_n', 'errors', 'hour', 'max_ms', 'n', 'over_1500', 'over_3000', 'over_800', 'sum_ms']);
 });
 
 Deno.test('المهمة: تشغيل سابق جارٍ يُتخطى، والجسم لا يُستدعى', async () => {
@@ -52,4 +52,22 @@ Deno.test('قبل الترحيل: تعذّر السجل لا يوقف المهم
   const r: any = await AT.guarded('hourly', 'cron.test', async () => ({ daily_digest: { due: false } }));
   assertEquals(r, { daily_digest: { due: false }, failed_steps: [] });
   assertEquals(calls.map((c) => c.name), ['cron_run_begin']);
+});
+
+Deno.test('عدّ الاستعلامات: كل طلب بعدّاده، ولا يختلط طلبان متزامنان، وخارج النطاق لا عدّ', async () => {
+  const DC = await import('./db-count.ts');
+  const real = globalThis.fetch;
+  const seen: string[] = [];
+  globalThis.fetch = ((u: any) => { seen.push(String(u)); return new Promise((r) => setTimeout(() => r(new Response('[]')), 5)); }) as typeof fetch;
+  try {
+    const q = (path: string) => DC.countingFetch(`https://x.test${path}`);
+    const [[, a], [, b]] = await Promise.all([
+      DC.counted(async () => { await q('/rest/v1/cohorts'); await q('/rest/v1/enrollments'); await q('/storage/v1/object/x'); }),
+      DC.counted(async () => { await q('/rest/v1/rpc/features'); }),
+    ]);
+    await q('/rest/v1/participants');
+    assertEquals([a.n, b.n], [2, 1]);
+    assertEquals(a.ms >= 8 && b.ms >= 4, true);
+    assertEquals(seen.length, 5);
+  } finally { globalThis.fetch = real; }
 });
