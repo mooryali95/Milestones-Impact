@@ -35,6 +35,7 @@ import JourneyTimeline from '../../../shared/ui/JourneyTimeline.jsx';
 import JourneyMap from '../../../shared/ui/JourneyMap.jsx';
 import JourneyAxis from '../../../shared/ui/JourneyAxis.jsx';
 import {
+  blockedNotes,
   applyDrop, cohortTimeline, datesPatch, impactTail, endsOffer, dragGhostAr, dropToEdit, fromUnit, historyRows, mergeEdit, impactAr, inUnit, journeyHeader, journeyKpis, journeyLanes, membersAr, planBody, planCohort, planDraft,
   planLock, stepDays, suggestDays, TAB_TIMELINE_OMIT, unitFor, unpinPatch,
 } from '../cohort-journey.js';
@@ -549,6 +550,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
   const lanes = useMemo(() => (model ? journeyLanes(model, { def: d.def, cohort: shown, milestones: d.milestones, map: jm }) : null), [model, d, shown, jm]);
   const head = model ? journeyHeader(model, shown) : null;
   const outside = useMemo(() => outsideSessions(model), [model]);
+  const shut = useMemo(() => (defShown ? blockedNotes({ stages: defShown.stages, sessions: defShown.sessions, cohort: shown, blocked: defShown.blocked, today: new Date().toISOString().slice(0, 10) }) : []), [defShown, shown]);
   // المحور الزمني الكامل من نموذج الخط نفسه (نوافذه ومواعيده)، فيتبع المسودة كما يتبعها
   const axis = useMemo(() => timelineAxis(model), [model]);
   const kpis = model ? journeyKpis(model, lanes, jm, { msError: !!d?.msError }) : [];
@@ -777,7 +779,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
     if (!(await confirm(`سيحدث: ${pv.summary}.`, { ok: 'احفظ', lines: ['ما بدأ أو فيه حضور يبقى كما هو، ولا يُحذف يوم أبدًا. لا يُرسل بريد.'] }))) return;
     let extra = {};
     if (pv.conflicts?.length) {
-      const why = await prompt('يتعارض موعد مع جلسة أخرى. اكتب سببًا للمضي من 3 أحرف فأكثر، يُحفظ في السجل', '');
+      const why = await prompt('يتعارض موعد مع جلسة أخرى أو أيام محجوبة. اكتب سببًا للمضي من 3 أحرف فأكثر، يُحفظ في السجل', '');
       if (why == null) return;
       extra = { override_reason: why };
     }
@@ -902,7 +904,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
     setHistory(r.success ? { rows: historyRows(r.history), can_undo: !!r.can_undo } : { error: r.message || 'تعذّرت قراءة سجل الخطة' });
   };
   const suggest = () => {
-    const sug = suggestDays((d.def.stages || []).filter((x) => x.active !== false).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)), cohort.starts_on, cohort.ends_on, draft?.schedule || cohort.schedule);
+    const sug = suggestDays((d.def.stages || []).filter((x) => x.active !== false).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)), cohort.starts_on, cohort.ends_on, draft?.schedule || cohort.schedule, d.def.blocked || []);
     setEdit((e) => ({ ...(e || {}), days: { ...(e?.days || {}), ...sug } }));
   };
 
@@ -956,6 +958,13 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
           <span>{outside.length === 1 ? (isSprint(stageOf(outside[0].stage)) ? `يوم حضور خارج تاريخي «${outside[0].stage_title}»` : 'يوم ورشة خارج نافذة مرحلته') : `${countAr(outside.length, 'يوم', 'يومان', 'أيام', 'يومًا')} ورش خارج نافذة مراحلها`}. الحضور يُحسب، وراجع الموعد أو مدة المرحلة:
             <ul className="cj-outside">{outside.map((x) => <li key={x.session}><button type="button" className="la-link" onClick={() => toCard(x.stage)}>{x.text}</button></li>)}</ul>
             {hasSprints && canWrite && !editing && outside.some((x) => isSprint(stageOf(x.stage))) && <button type="button" className="btn-sm ghost" disabled={busy} onClick={refit} data-testid="cj-refit">انقلها داخل تواريخها</button>}</span>
+        </div>
+      )}
+      {/* الأيام المحجوبة: ما حُفظ قبلها أو وُضع باليد يبقى مكانه ويُقال */}
+      {shut.length > 0 && (
+        <div className="cj-alert" role="note" data-testid="cj-blocked"><span aria-hidden="true">!</span>
+          <span>في الأيام المحجوبة:
+            <ul className="cj-outside">{shut.map((x) => <li key={x.key}>{x.stage ? <button type="button" className="la-link" onClick={() => toCard(x.stage)}>{x.text}</button> : x.text}</li>)}</ul></span>
         </div>
       )}
       {d.msError && (

@@ -10,6 +10,7 @@ import { cleanFocus } from './focus.js';
 import { approvalBlock, OVERRIDE_MIN } from './milestones.js';
 import { rubricVerdict } from './continuous.js';
 import { all, allFor, audit, closeParticipantWaiting, db, Fail, must } from './core.ts';
+import { appSettings } from './settings.ts';
 import { baselineMinutes } from './assessment-time.ts';
 import { journeyApproved, canAdvise, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, defaultWorkMode, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
 import { capstoneConfig, capstoneSettingsDiff, CHARTER_KEY, programEnd, READY_MIN } from './capstone.js';
@@ -832,7 +833,9 @@ export async function cohortDefinitionFor(b: Body) {
   // خطة الدفعة كما هي الآن (R2a): يقرؤها تبويب «الرحلة» مع التعريف نفسه، فلا تعرض المعاينة خطة أقدم من قائمة الدفعات
   const cohort_plan = c ? { schedule: c.schedule || {}, starts_on: c.starts_on || null, ends_on: c.ends_on || null, is_default: !!c.is_default,
     status: c.status || null, program_version_id: c.program_version_id || null, updated_at: c.updated_at || null } : null;
-  return { success: true, program_id: programId, version: version ? { id: version.id, number: version.number, label: version.label } : null, ...view, sessions, cohort_plan };
+  // الأيام المحجوبة (blackout.js): يقرؤها المعالج و«اقترح مددًا» فلا تختلف معاينتهما عن الخادم
+  const blocked = (await appSettings()).blackout.ranges;
+  return { success: true, program_id: programId, version: version ? { id: version.id, number: version.number, label: version.label } : null, ...view, sessions, cohort_plan, blocked };
 }
 async function guardLive(b: Body, row: Body, prev: any, programId: string) {
   const programChanged = !!(prev && row.program_id && row.program_id !== prev.program_id);

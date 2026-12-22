@@ -4,6 +4,7 @@ import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 import { installFake } from './_fake_db.ts';
 import { cohortPlan } from './stage-windows.js';
 const ND = await import('./nadwa-days.ts');
+const { resetSettingsCache } = await import('./settings.ts');
 
 type Row = Record<string, any>;
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -125,4 +126,29 @@ Deno.test('طريقة الرحلة (default_mode) لليوم الجديد وحد
   assertEquals([modes(G1), modes(G2)], [['in_person', 'in_person', 'in_person'], ['online', 'online', 'online']]);
   await call({ mode: 'online' });
   assertEquals(modes(G1), ['online', 'online', 'online']);
+});
+
+Deno.test('الأيام المحجوبة المحفوظة: لا يوم فيها عند التوليد، ونقل يوم إليها يُرفض إلا بسبب ويُسجَّل', async () => {
+  const t = world({ schedule: { s1: { days: 40 } } });
+  const w1 = (cohortPlan(t.journey_stages, t.cohorts[0]).windows as Row).s1;
+  // المحجوب وسط نافذة الأول، حيث يقع يومه بلا قائمة
+  const from = iso(Date.parse(w1.from) + 10 * DAY), to = iso(Date.parse(w1.from) + 29 * DAY);
+  installFake(t);
+  ND.resetDaysReady(); resetSettingsCache();
+  const plain = (await call({ preview: true })).days.filter((x: Row) => x.stage_key === 's1');
+  assert(plain.every((x: Row) => x.date >= from && x.date <= to), JSON.stringify(plain));
+  t.app_settings = [{ key: 'blackout', value: { ranges: [{ title: 'رمضان', from, to }] } }];
+  resetSettingsCache();
+  try {
+    await call();
+    const mine = t.workshop_sessions.filter((s) => s.requirement_id === W1);
+    assertEquals(mine.length, 2);
+    for (const s of mine) { const d = day(s.starts_at); assert((d < from || d > to) && d >= w1.from && d <= w1.to, d); }
+    const move = { id: mine[0].id, starts_at: `${from}T06:00:00.000Z`, ends_at: `${from}T10:00:00.000Z` };
+    const pv = await ND.editDay(ADMIN, { ...move, preview: true }) as any;
+    assertEquals(pv.conflicts.map((c: Row) => [c.kind, c.title]), [['blocked', 'رمضان']]);
+    assertEquals(await code(ND.editDay(ADMIN, move)), 'day_conflict');
+    assertEquals((await ND.editDay(ADMIN, { ...move, override_reason: 'لقاء بعد الإفطار' }) as any).success, true);
+    assertEquals(t.audit_log.find((a) => a.action === 'workshop.day-conflict')!.after.conflicts[0].kind, 'blocked');
+  } finally { resetSettingsCache(); }
 });

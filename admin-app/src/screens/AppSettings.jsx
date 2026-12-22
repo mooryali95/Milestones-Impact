@@ -9,6 +9,7 @@ import { Spinner, useBeforeUnload, useUI } from '../ui.jsx';
 import { useUnsavedFlag } from '../../../shared/ui/unsaved-registry.js';
 import { navigate } from '../route.js';
 import { cleanGroup, SETTINGS } from '../../../supabase/functions/leaders-api/settings.js';
+import { hijriBreaks } from '../../../supabase/functions/leaders-api/blackout.js';
 import { featureFlags } from '../../../supabase/functions/leaders-api/features.js';
 
 // الميزات قيد البناء (مفاتيح الميزات P2): ثلاثة مفاتيح متجاورة، لكل ميزة مفتاح واحد في المخزن. القاعة وكاتون في مجموعة
@@ -24,6 +25,34 @@ const IN_FEATURES = { feedback360: new Set(['enabled']) };
 
 // أيام التذكير تُعرض مفصولة بفاصلة وتُحرَّر نصًا، ويحولها التحقق نفسه (cleanField) إلى قائمة
 const asText = (v) => (Array.isArray(v) ? v.join('، ') : v ?? '');
+
+// فترات بتاريخين (الأيام المحجوبة): صف لكل فترة، و«اقترح» يضيف رمضان والعيدين للسنتين القادمتين ولا يكرر ما هو مضاف. لا يُحفظ شيء قبل «حفظ»
+function Ranges({ f, value, disabled, onChange, hint, err }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const fresh = hijriBreaks(today, `${Number(today.slice(0, 4)) + 2}${today.slice(4, 8)}28`).filter((r) => !value.some((x) => x.title === r.title || (x.from <= r.to && x.to >= r.from)));
+  const set = (i, k, v) => onChange(value.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  return (
+    <fieldset className="of-field st-ranges">
+      <legend className="of-label">{f.label_ar}</legend>
+      {!value.length && <p className="la-muted small">لا فترة محجوبة بعد.</p>}
+      {value.map((x, i) => (
+        <div key={i} className="st-range" role="group" aria-label={x.title || `فترة ${i + 1}`}>
+          <input value={x.title} maxLength={60} disabled={disabled} aria-label="اسم الفترة" placeholder="اسم الفترة" onChange={(e) => set(i, 'title', e.target.value)} />
+          <label>من <input type="date" value={x.from} disabled={disabled} onChange={(e) => set(i, 'from', e.target.value)} /></label>
+          <label>إلى <input type="date" value={x.to} min={x.from || undefined} disabled={disabled} onChange={(e) => set(i, 'to', e.target.value)} /></label>
+          {!disabled && <button type="button" className="la-link st-range-del" aria-label={`احذف ${x.title || `فترة ${i + 1}`}`} onClick={() => onChange(value.filter((_, j) => j !== i))}>احذف</button>}
+        </div>
+      ))}
+      {!disabled && (
+        <div className="la-row">
+          <button type="button" className="btn-sm ghost" onClick={() => onChange([...value, { title: '', from: '', to: '' }])}>أضف فترة</button>
+          {fresh.length > 0 && <button type="button" className="btn-sm ghost" onClick={() => onChange([...value, ...fresh].sort((a, b) => a.from.localeCompare(b.from)))}>اقترح رمضان والعيدين</button>}
+        </div>
+      )}
+      {hint}{err}
+    </fieldset>
+  );
+}
 
 function Field({ id, f, value, error, onChange, disabled, options = [], optionsError = null }) {
   const hint = f.hint_ar ? <small className="la-muted" id={`${id}-h`}>{f.hint_ar}</small> : null;
@@ -64,6 +93,7 @@ function Field({ id, f, value, error, onChange, disabled, options = [], optionsE
       </label>
     );
   }
+  if (f.type === 'ranges') return <Ranges f={f} value={value || []} disabled={disabled} onChange={onChange} hint={hint} err={err} />;
   if (f.type === 'text') {
     return (
       <label className="of-field"><span className="of-label">{f.label_ar}</span>
@@ -131,7 +161,7 @@ function Group({ group, values, updated, canWrite, onSaved, show, q, options = {
     <div className="of-grid">
       {Object.entries(def.fields).filter(([k]) => !IN_FEATURES[group]?.has(k)).map(([k, f]) => (
         // الحقل المحجوب بالبحث يبقى في النموذج (hidden) فلا تضيع قيمته المحرَّرة ولا يتغير ما يُحفظ
-        <div key={k} hidden={!!show && !show.includes(k)} data-setting={`${group}.${k}`}>
+        <div key={k} className={f.type === 'ranges' ? 'st-wide' : undefined} hidden={!!show && !show.includes(k)} data-setting={`${group}.${k}`}>
           <Field id={`st-${group}-${k}`} f={f} value={v[k]} error={errors[k]} disabled={!canWrite} options={options[k] || []} optionsError={optionsError}
             onChange={(x) => setV((cur) => ({ ...cur, [k]: x }))} />
         </div>

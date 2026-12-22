@@ -14,6 +14,7 @@
 // (index.ts يلفهما بـA.writer كما admin.cohort-save)، والمعاينة والسجل لكل مدير. لا ترحيل: الخطة في cohorts.schedule،
 // والسجل في leaders.audit_log القائم.
 import { audit, db, Fail, must } from './core.ts';
+import { appSettings } from './settings.ts';
 import * as OB from './observations.ts';
 import type { Admin } from './admin.ts';
 import { cohortDefinition, inProgram } from './logic.js';
@@ -298,7 +299,7 @@ export async function cohortPlanAction(a: Admin, b: Body) {
   // مولد الرحلة (journey-gen.js): المعاينة بلا حفظ، والحفظ بـsave: true بحراس الحفظ نفسها
   let gen: any = null, genAfter: any = null;
   if (op === 'generate') {
-    gen = generateJourney(b.inputs || {}, { stages: base.stages, requirements: base.requirements, cohort: c, today: new Date() });
+    gen = generateJourney(b.inputs || {}, { stages: base.stages, requirements: base.requirements, cohort: c, today: new Date(), blocked: (await appSettings()).blackout.ranges });
     if (!gen.ok) throw new Fail(gen.error.msg, 400, gen.error.code, gen.error.split ? { split: gen.error.split } : {});
     try { genAfter = cleanScheduleReport(gen.schedule, base.keys, base.titles).schedule; }
     catch (err) { throw new Fail((err as Error).message, 400, 'plan_invalid'); }

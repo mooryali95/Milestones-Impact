@@ -12,6 +12,7 @@
 // قائمة: لكل نشاط حضور نافذة مرحلته وعدد أيامه. وبرنامج بلا سبرنتات كما كان، ومعه تنبيه إن وقعت أيامه خارج مرحلتها.
 import { cohortPlan, PLAN_DAYS_MAX, planOff, planPinned } from './stage-windows.js';
 import { addDays, daysBetween } from './milestones.js';
+import { blockedDays, freeEnd, hijriBreaks, rangesIn } from './blackout.js';
 import { planEdit, planOffBlock, SPRINT_DAYS_MIN, sprintSpread, suggestDays } from './cohort-plan.js';
 import { daysAr } from './journey.js';
 import { cleanGenerator, EVERY_WEEKS_MAX, generateDays, placeDays, riyadhDayOf, sprintDayItems, SPRINT_WEEKDAYS } from './nadwa-days.js';
@@ -126,11 +127,12 @@ const splitOf = (start, end) => {
 /**
  * يولّد خطة رحلة دفعة. نقي وثابت: المدخلات نفسها تعطي الخطة نفسها.
  * @param {any} inputs { start, days أو end, type, participants, advanced }
- * @param {{ stages?: any[], requirements?: any[], cohort?: any, today?: string|Date|null }} ctx
+ * @param {{ stages?: any[], requirements?: any[], cohort?: any, today?: string|Date|null, blocked?: any[]|null }} ctx
  *   stages وrequirements: تعريف الدفعة بمدد نسختها (كما يقرؤه admin.cohort-plan). cohort: الدفعة الحالية (خطتها ونهايتها).
+ *   blocked: الأيام المحجوبة المحفوظة (blackout.js)، وغيابها لا يغيّر شيئًا
  *   today: لحماية الجاري: ما بدأ أو ثُبّت لا يمسه المولد
  */
-export function generateJourney(inputs, { stages = [], requirements = [], cohort = {}, today = null } = {}) {
+export function generateJourney(inputs, { stages = [], requirements = [], cohort = {}, today = null, blocked = null } = {}) {
   const inp = cleanJourneyInputs(inputs);
   const adv = inp.advanced;
   const warnings = [];
@@ -155,6 +157,17 @@ export function generateJourney(inputs, { stages = [], requirements = [], cohort
   }
   if (D < JOURNEY_DAYS_MIN) return fail('too_short', `أقصر رحلة ${daysAr(JOURNEY_DAYS_MIN)}`);
   if (now && end < now) return fail('past', 'نهاية الرحلة مضت');
+
+  // الأيام المحجوبة داخل المدة: كم هي، والمدة التي تبقي أيام العمل كما هي. ولم تُحفظ بعد: يُقال إن رمضان أو عيدًا في المدة
+  const shut = rangesIn(blocked, start, end);
+  const names = (list) => list.map((r) => `«${r.title}»`).join(' و');
+  if (shut.length) {
+    const full = daysBetween(start, freeEnd(start, D, blocked)) + 1;
+    warnings.push({ code: 'blocked', msg: `${names(shut)} داخل المدة: ${daysAr(blockedDays(start, end, blocked))} بلا حضور ولا تسليم. ${full <= PLAN_DAYS_MAX ? `لتبقى أيام العمل كما هي اجعل المدة ${daysAr(full)}` : 'فتقل أيام العمل بقدرها'}` });
+  } else if (blocked) {
+    const near = hijriBreaks(start, end);
+    if (near.length) warnings.push({ code: 'blocked_unset', msg: `${names(near)} داخل المدة، وليست في الأيام المحجوبة. أضفها من الإعدادات ليتخطاها التوزيع` });
+  }
 
   const rules = journeyRules(D);
   const intensive = D < JOURNEY_INTENSIVE_BELOW;
@@ -220,7 +233,7 @@ export function generateJourney(inputs, { stages = [], requirements = [], cohort
 
   // الأيام كما سيولدها مولد الأيام من المدخلات نفسها: ما يقع منها خارج مرحلتها يُنبَّه إليه، ولا يتغير ما يُولَّد.
   // والجارية تُوزَّع أيامها بحسب ما بدأ منها، فتنبيهها من الجلسات المحفوظة نفسها في تبويب «الرحلة»
-  const outside = dayPlan && !started ? outsideDays(dayPlan, live, requirements, plan) : null;
+  const outside = dayPlan && !started ? outsideDays({ ...dayPlan }, live, requirements, plan, blocked || []) : null;
   if (outside) warnings.push(outside);
 
   // ── الأعمدة الأخرى ──
@@ -266,7 +279,7 @@ export function generateJourney(inputs, { stages = [], requirements = [], cohort
   function sprintJourney() {
     const unit = sprintSettings(live).unit;
     const weekdays = adv.weekdays || [...SPRINT_WEEKDAYS];
-    const spread = sprintSpread(live, start, end, { schedule: cur, kept, prep: rules.prep, weekdays, requirements, cohort: ctxCohort });
+    const spread = sprintSpread(live, start, end, { schedule: cur, kept, prep: rules.prep, weekdays, requirements, cohort: ctxCohort, blocked: blocked || [] });
     if (spread.min_days) {
       return fail('too_short', spread.anchor
         ? `«${spread.anchor}» مثبتة بتاريخ لا يترك لكل ${unit} قبلها ${daysAr(SPRINT_DAYS_MIN)}. حرّر تاريخها أو أخّره`
@@ -288,7 +301,7 @@ export function generateJourney(inputs, { stages = [], requirements = [], cohort
     const dayPlan = items.map((x) => ({ ...x, weekdays, mode: adv.mode || online ? (online ? 'online' : 'in_person') : x.mode }));
     const notBefore = started && now ? addDays(now, 1) : null;
     const ahead = dayPlan.filter((x) => !notBefore || !x.to || x.to >= notBefore);
-    placeDays(ahead, { weekdays, notBefore }).forEach((r, i) => {
+    placeDays(ahead, { weekdays, notBefore, blocked: blocked || [] }).forEach((r, i) => {
       if (r.missing) warnings.push({ code: 'no_day', stage: ahead[i].stage_key, msg: `«${ahead[i].stage_title}» لا تتسع نافذتها لأيام «${ahead[i].title}» في أيام الأسبوع المختارة (ينقص ${daysAr(r.missing)}). زد مدتها أو أيام الأسبوع` });
     });
     const dated = live.filter((s) => sprintKeys.has(s.key));
@@ -310,14 +323,14 @@ export function generateJourney(inputs, { stages = [], requirements = [], cohort
 }
 
 // برنامج بلا سبرنتات: كم يومًا من خطة الأيام يقع خارج نافذة أول نشاط حضور (الذي تُكتب فيه الأيام). تنبيه وحده
-function outsideDays(dayPlan, stages, requirements, plan) {
+function outsideDays(dayPlan, stages, requirements, plan, blocked) {
   const at = new Map(stages.map((s, i) => [s.key, i]));
   const req = (requirements || []).filter((r) => r.active !== false && r.kind === 'workshop' && plan.windows[r.stage_key])
     .sort((a, b) => at.get(a.stage_key) - at.get(b.stage_key) || (a.sort ?? 0) - (b.sort ?? 0))[0];
   const gen = req ? cleanGenerator(dayPlan) : null;
   if (!gen || 'error' in gen) return null;
   const w = plan.windows[req.stage_key];
-  const out = generateDays(gen).map((d) => riyadhDayOf(d.starts_at)).filter((d) => d < w.from || d > w.to);
+  const out = generateDays({ ...gen, blocked }).map((d) => riyadhDayOf(d.starts_at)).filter((d) => d < w.from || d > w.to);
   if (!out.length) return null;
   const stage = stages.find((s) => s.key === req.stage_key);
   return { code: 'days_outside', stage: req.stage_key, msg: `${countAr(out.length, 'يوم تدريب واحد يقع', 'يوما تدريب يقعان', 'أيام تدريب تقع', 'يوم تدريب تقع')} خارج نافذة «${stage.title_ar || stage.key}» (${dayShortAr(w.from)} إلى ${dayShortAr(w.to)}). الحضور يُحسب، وراجع مدة المرحلة أو مواعيد الأيام` };

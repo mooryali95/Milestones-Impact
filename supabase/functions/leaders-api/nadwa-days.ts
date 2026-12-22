@@ -13,7 +13,8 @@ import { defOf } from './programs.ts';
 import { cohortPlan, planOffKeys, planSchedule } from './stage-windows.js';
 import { isSprint } from './sprint.js';
 import { cleanCapacity, dayMail, dayMailPreview, type DayKind, sessionFields } from './activities.ts';
-import { cleanDayEdit, cleanGenerator, cleanOverride, CONFLICT_FAIL_AR, dayConflicts, dayMailOf, copyDays, crossGroupRefusal, CROSS_GROUP_AR, dayLocked, DAYS_MAX, DAYS_NOT_READY_AR, dayOrder, generateDays, mergeDays, nextDayFrom, planSummaryAr, redistributeDays, riyadhDayOf, sprintDayItems, sprintGroupPlan, sprintSummaryAr, SPRINT_WEEKDAYS } from './nadwa-days.js';
+import { appSettings } from './settings.ts';
+import { blockedConflicts, cleanDayEdit, cleanGenerator, cleanOverride, CONFLICT_FAIL_AR, dayConflicts, dayMailOf, copyDays, crossGroupRefusal, CROSS_GROUP_AR, dayLocked, DAYS_MAX, DAYS_NOT_READY_AR, dayOrder, generateDays, mergeDays, nextDayFrom, planSummaryAr, redistributeDays, riyadhDayOf, sprintDayItems, sprintGroupPlan, sprintSummaryAr, SPRINT_WEEKDAYS } from './nadwa-days.js';
 
 type Body = Record<string, any>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,6 +45,7 @@ export async function movedReady(): Promise<boolean> {
 // ── تعارض المواعيد (المرحلة د): المدرب نفسه أو المكان نفسه في وقت متداخل، في كل الجلسات القائمة ──
 // تنبيه بتفاصيله. المعاينة تعرضه، والحفظ يُرفض بـday_conflict إلا بسبب مكتوب (override_reason) يُسجَّل في السجل
 const CONFLICT_SCAN = 500;
+const blockedRanges = async () => (await appSettings()).blackout.ranges as any[];
 export async function conflictsFor(days: any[], skip: string[] = []) {
   const dated = days.filter((d) => d && d.active !== false && d.starts_at && d.ends_at);
   if (!dated.length) return [];
@@ -56,10 +58,11 @@ export async function conflictsFor(days: any[], skip: string[] = []) {
   if (error) { console.error('day conflicts', error.message); throw new Fail('تعذّر فحص تعارض المواعيد. لم يُحفظ شيء، حاول بعد قليل', 503, 'conflict_check'); }
   if ((data || []).length >= CONFLICT_SCAN) console.warn('day conflicts: scan cap reached', CONFLICT_SCAN);
   const others = (data || []) as any[];
+  const blocked = await blockedRanges();
   const seen = new Set<string>();
   const out: any[] = [];
   for (const d of dated) {
-    for (const c of dayConflicts(d, others, skip)) {
+    for (const c of [...dayConflicts(d, others, skip), ...blockedConflicts(d, blocked)]) {
       const k = `${d.day_key || d.id}|${c.id}|${c.kind}`;
       if (seen.has(k)) continue;
       seen.add(k);
@@ -250,7 +253,8 @@ export async function generate(a: any, b: Body) {
   const existing = await groupDays(c, req.id, g.id);
   const att = await attendanceOf(existing.map((s) => s.id));
   // «أعد توزيع ما لم يبدأ» (redistribute): ما بدأ أو فيه حضور يبقى، والباقي يوزَّع من الغد. الكاتب نفسه بعده
-  const next = b.redistribute === true ? redistributeDays(gen as any, existing, att) : generateDays(gen as any);
+  const plan0 = { ...gen, blocked: await blockedRanges() } as any;
+  const next = b.redistribute === true ? redistributeDays(plan0, existing, att) : generateDays(plan0);
   const plan = mergeDays(next, existing, att);
   const summary = planSummaryAr(plan);
   const conflicts = await planConflicts(plan, existing);
@@ -300,7 +304,8 @@ async function generateSprints(a: any, b: Body) {
   // ما مضى من دفعة جارية لا يُولَّد فيه يوم: من الغد بتوقيت الرياض
   const now = Date.now();
   const notBefore = riyadhDayOf(new Date(now + 864e5).toISOString());
-  const sets = groups.flatMap((g) => sprintGroupPlan(items, rows.filter((r) => r.group_id === g.id), { weekdays, notBefore, mode, time: b.time || null, attendance, now })
+  const blocked = await blockedRanges();
+  const sets = groups.flatMap((g) => sprintGroupPlan(items, rows.filter((r) => r.group_id === g.id), { weekdays, notBefore, mode, time: b.time || null, attendance, now, blocked })
     .map((x: any) => ({ requirement: x.item.requirement_id, group: g.id, item: x.item, missing: x.missing, plan: x.plan.map((p: any) => ({ ...p, uid: `${x.item.requirement_id}:${g.id}:${p.day?.day_key}` })) })));
   const flat = sets.flatMap((x) => x.plan);
   const summary = sprintSummaryAr(flat);

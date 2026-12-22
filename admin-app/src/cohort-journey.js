@@ -9,6 +9,8 @@ import { daysAr, LANE_AR, renderJourneyText, SERVICE_NOTE_AR, serviceAvailAr, st
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 import { addDays, daysBetween, MILESTONE_ANCHOR_AR, milestoneDueInfo, milestoneOff } from '../../supabase/functions/leaders-api/milestones.js';
 import { cohortPlan, PLAN_DAYS_MAX, planDaysMin, planOffKeys, planPinned, planSchedule } from '../../supabase/functions/leaders-api/stage-windows.js';
+import { blockedAt } from '../../supabase/functions/leaders-api/blackout.js';
+import { isSprint } from '../../supabase/functions/leaders-api/sprint.js';
 import { PHASE_AR } from '../../supabase/functions/leaders-api/labels.js';
 import {
   chainEndOffer, impactLines, PLAN_SOURCE_AR, PLAN_UNITS, planDatesResolve, planDurationAr, planEdit, planEndsIssue, planLock, planOffBlock, planRestartBlock, planWithCandidates, planWithLock, sameSchedule,
@@ -620,4 +622,24 @@ export function dragGhostAr(row, title) {
   const when = row.from && row.to ? (row.from === row.to ? dateOnly(row.from) : `${dateOnly(row.from)} إلى ${dateOnly(row.to)}`) : '';
   const off = row.with && row.offset ? `، تبدأ بعد ${daysAr(row.offset)} من بداية مرجعها` : '';
   return `«${title}»: ${when ? `${when}، ` : ''}${row.days_ar}${off}`;
+}
+
+/** ما يقع من رحلة محفوظة في الأيام المحجوبة: نهاية سبرنت أو يوم حضور قادم. تنبيه وحده: لا تتحرك خطة ولا يوم من نفسه.
+ * @param {{ stages?: any[], sessions?: any[], cohort?: any, blocked?: any[] | null, today?: string }} o @returns {{ key: string, stage: string, text: string }[]} */
+export function blockedNotes({ stages = [], sessions = [], cohort = {}, blocked = null, today = '' }) {
+  if (!blocked?.length || !cohort?.starts_on || cohort.is_default || cohort.status === 'closed') return [];
+  const windows = cohortPlan(stages, cohort).windows;
+  const off = planOffKeys(planSchedule(cohort));
+  const out = [];
+  for (const s of stages) {
+    const to = s.active !== false && isSprint(s) && !off.has(s.key) ? windows[s.key]?.to : null;
+    const r = to && to >= today ? blockedAt(to, blocked) : null;
+    if (r) out.push({ key: `s:${s.key}`, stage: s.key, text: `ينتهي «${s.title_ar || s.key}» ${dateOnly(to)} داخل «${r.title}»` });
+  }
+  for (const x of sessions || []) {
+    const d = x.active !== false && x.starts_at ? new Date(Date.parse(x.starts_at) + 3 * 36e5).toISOString().slice(0, 10) : null;
+    const r = d && d >= today ? blockedAt(d, blocked) : null;
+    if (r) out.push({ key: `d:${x.id}`, stage: '', text: `«${x.title_ar || 'يوم حضور'}» ${dateOnly(d)} داخل «${r.title}»` });
+  }
+  return out;
 }

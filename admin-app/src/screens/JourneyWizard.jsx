@@ -51,10 +51,10 @@ export function sprintDaysBody(g, cohortId, preview = false) {
   };
 }
 /** صفوف جدول السبرنتات: كل سبرنت ويوم الختام بتاريخيه وأيامه. days: أيام الخادم (المعاينة)، وبلا مجموعات تُوضع هنا بالدالة نفسها */
-export function sprintRows(g, days = null) {
+export function sprintRows(g, days = null, blocked = []) {
   const list = Array.isArray(g.dayPlan) ? g.dayPlan : [];
   const ahead = list.filter((x) => !g.sprints.not_before || !x.to || x.to >= g.sprints.not_before);
-  const placed = days ? [] : placeDays(ahead, { weekdays: g.sprints.weekdays, notBefore: g.sprints.not_before });
+  const placed = days ? [] : placeDays(ahead, { weekdays: g.sprints.weekdays, notBefore: g.sprints.not_before, blocked });
   return g.sprints.rows.map((r) => {
     const dates = days
       ? days.filter((x) => x.stage_key === r.key && x.op !== 'cancel' && x.date).map((x) => ({ date: x.date, op: x.op, mode: x.mode, out: x.date < r.from || x.date > r.to }))
@@ -68,8 +68,8 @@ export function sprintRows(g, days = null) {
 }
 const weekdayAr = (d) => WEEKDAYS_AR[new Date(`${d}T00:00:00Z`).getUTCDay()];
 
-function SprintTable({ g, days }) {
-  const rows = sprintRows(g, days);
+function SprintTable({ g, days, blocked }) {
+  const rows = sprintRows(g, days, blocked);
   // السنة مكتوبة فوق الجدول في «من … إلى …»، فلا تتكرر في كل خانة إلا حين تمتد الرحلة على سنتين
   const oneYear = new Set(rows.flatMap((r) => [r.from, r.to]).filter(Boolean).map((v) => String(v).slice(0, 4))).size === 1;
   const day = (v) => (oneYear ? dateOnly(v).replace(/\s*[\d٠-٩]{4}$/, '') : dateOnly(v));
@@ -134,7 +134,8 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
   const inputs = useMemo(() => ({ start, type, participants: Number(participants) || PARTICIPANTS_DEFAULT, advanced: adv, ...(endMode && end ? { end } : { days: Number(days) || 90 }) }),
     [start, type, participants, adv, endMode, end, days]);
   const stages = useMemo(() => [...(def?.stages || [])].filter((s) => s.active !== false).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)), [def]);
-  const g = useMemo(() => generateJourney(inputs, { stages, requirements: def?.requirements || [], cohort, today }), [inputs, stages, def, cohort, today]);
+  const blocked = def?.blocked || null;
+  const g = useMemo(() => generateJourney(inputs, { stages, requirements: def?.requirements || [], cohort, today, blocked }), [inputs, stages, def, cohort, today, blocked]);
   const base = useMemo(() => journeyRules(g.ok ? g.days : Number(days) || 90), [g, days]);
   const pickType = (k) => {
     setType(k);
@@ -175,7 +176,7 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
     let r = await send();
     if (r?.code === 'day_conflict') {
       // المدرب أو المكان نفسه في الوقت نفسه: السبب يُحفظ في السجل، وبلا سبب لا تُكتب الأيام
-      const why = await prompt('يتعارض موعد مع جلسة أخرى. اكتب سببًا للمضي من 3 أحرف فأكثر، يُحفظ في السجل', '');
+      const why = await prompt('يتعارض موعد مع جلسة أخرى أو أيام محجوبة. اكتب سببًا للمضي من 3 أحرف فأكثر، يُحفظ في السجل', '');
       if (why && why.trim().length >= 3) r = await send({ override_reason: why.trim() });
     }
     return r?.success ? { ok: true, n: sprintGroups } : { ok: false, n: 0, msg: `الرحلة: ${r?.message || 'تعذّر حفظ الأيام'}` };
@@ -289,9 +290,9 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
                   <>
                     {(!grid || daysPv?.loading) && <Spinner />}
                     {daysPv && !daysPv.loading && !daysPv.success && <p className="la-err" role="alert">{daysPv.message || 'تعذّرت معاينة الأيام'}</p>}
-                    <SprintTable g={g} days={daysPv?.success ? daysPv.days : null} />
+                    <SprintTable g={g} days={daysPv?.success ? daysPv.days : null} blocked={blocked || []} />
                     {daysPv?.success && <p className="la-muted" data-testid="gen-days-summary">{daysPv.summary}{sprintGroups > 1 ? `، لكل المجموعات (${sprintGroups})` : ''}</p>}
-                    {daysPv?.success && daysPv.conflicts?.length > 0 && <p className="cj-alert" role="note"><span aria-hidden="true">!</span>{countAr(daysPv.conflicts.length, 'موعد واحد يتعارض', 'موعدان يتعارضان', 'مواعيد تتعارض', 'موعدًا تتعارض')} مع جلسة للمدرب نفسه أو في المكان نفسه. تُسأل عن السبب عند الإنشاء.</p>}
+                    {daysPv?.success && daysPv.conflicts?.length > 0 && <p className="cj-alert" role="note"><span aria-hidden="true">!</span>{countAr(daysPv.conflicts.length, 'موعد واحد يتعارض', 'موعدان يتعارضان', 'مواعيد تتعارض', 'موعدًا تتعارض')} مع جلسة للمدرب نفسه أو في المكان نفسه أو مع أيام محجوبة. تُسأل عن السبب عند الإنشاء.</p>}
                     {grid && !sprintGroups && (grid.success && grid.ready !== false && g.dayPlan.length > 0 ? (
                       <div className="cj-gen-group" role="note" data-testid="gen-days-none">
                         <span>أيام الحضور تُنشأ لمجموعة، ولا مجموعة في الدفعة بعد.</span>

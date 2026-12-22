@@ -2393,3 +2393,17 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 /* لوحة الفصول: رأس الصف بقفزتي العنوان والشارة خارج summary، والطي تحته للمتابعة (قرار المالك 2026-12-18) */
 .cps-secs li .xsp-head { display: flex; justify-content: space-between; align-items: start; column-gap: 1ch; }
 .cps-secs li .xsp-row-follow > summary { font-size: var(--fs-sm); color: var(--ink-mid); }
+
+/* الأيام المحجوبة في الإعدادات: اسم وتاريخان في صف، وعلى الشاشة الضيقة الاسم في سطر والتاريخان تحته */
+.of-grid > .st-wide { grid-column: 1 / -1; }
+.st-ranges { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.st-range { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px 12px; align-items: center; }
+.st-range label { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+.st-range .st-range-del { justify-self: start; }
+.of-field .st-range input[type="date"] { inline-size: 160px; }
+@media (max-width: 640px) {
+  .st-range { grid-template-columns: 1fr 1fr; padding-block-end: 10px; border-block-end: 1px solid var(--line-strong); }
+  .st-range > input { grid-column: 1 / -1; }
+  .st-range label { display: grid; gap: 4px; }
+  .of-field .st-range input[type="date"] { inline-size: 100%; min-inline-size: 0; }
+}

@@ -17,6 +17,7 @@ export const RIYADH_OFFSET = '+03:00';
 export const WEEKDAYS_AR = Object.freeze(['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']);
 // النمط وحالة اليوم من labels.js وحده
 export { DAY_STATE_AR, SESSION_MODE_AR as DAY_MODE_AR } from './labels.js';
+import { blockedAt } from './blackout.js';
 import { countAr } from './labels.js';
 import { isSprint, sprintRule } from './sprint.js';
 export const dayKeyOf = (i) => `يوم ${i}`;
@@ -57,7 +58,8 @@ export function cleanGenerator(input = {}) {
   };
 }
 
-/** قائمة الأيام من مدخلات منظفة: أول «count» يوم من أيام الأسبوع المختارة ابتداءً من تاريخ البداية، بتوقيت الرياض */
+/** قائمة الأيام من مدخلات منظفة: أول «count» يوم من أيام الأسبوع المختارة ابتداءً من تاريخ البداية، بتوقيت الرياض.
+ * blocked: الأيام المحجوبة تُتخطى إلى ما بعدها */
 export function generateDays(g) {
   const out = [];
   const d = new Date(`${g.start}T00:00:00Z`);
@@ -65,7 +67,7 @@ export function generateDays(g) {
   const keys = g.keys || null;
   const t0 = d.getTime();
   for (let guard = 0; out.length < g.count && guard < 400 * 7 * EVERY_WEEKS_MAX; guard++, d.setUTCDate(d.getUTCDate() + 1)) {
-    if (!g.weekdays.includes(d.getUTCDay())) continue;
+    if (!g.weekdays.includes(d.getUTCDay()) || blockedAt(ymd(d), g.blocked)) continue;
     if (Math.floor((d.getTime() - t0) / (7 * 864e5)) % every !== 0) continue;
     const i = keys ? dayOrder(keys[out.length]) : out.length + 1;
     const starts = new Date(`${ymd(d)}T${g.time}:00${RIYADH_OFFSET}`);
@@ -107,11 +109,11 @@ const gapDays = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(
 /** يوم الجلسة بتوقيت الرياض @param {string | null | undefined} iso */
 export const riyadhDayOf = (iso) => (iso ? ymd(new Date(Date.parse(iso) + 3 * 36e5)) : '');
 
-/** أيام الأسبوع المسموحة بين تاريخين، شاملة الطرفين @returns {string[]} */
-export function daysInWindow(from, to, weekdays = SPRINT_WEEKDAYS) {
+/** أيام الأسبوع المسموحة بين تاريخين، شاملة الطرفين، بلا الأيام المحجوبة (blackout.js) @returns {string[]} */
+export function daysInWindow(from, to, weekdays = SPRINT_WEEKDAYS, blocked = []) {
   const out = [];
   if (!from || !to) return out;
-  for (let d = from, i = 0; d <= to && i < 800; d = plusDays(d, 1), i++) if (weekdays.includes(wdOf(d))) out.push(d);
+  for (let d = from, i = 0; d <= to && i < 800; d = plusDays(d, 1), i++) if (weekdays.includes(wdOf(d)) && !blockedAt(d, blocked)) out.push(d);
   return out;
 }
 
@@ -147,14 +149,14 @@ export function sprintDayItems({ stages = [], requirements = [], windows = {}, o
 /** تواريخ كل نشاط داخل نافذته: موزعة بالتساوي عليها، ولا يومان في تاريخ واحد، وفي يوم الأسبوع نفسه ما أمكن. ما لا يتسع يُعد في
  * missing ولا يُدفع خارج النافذة أبدًا.
  * items: [{ from, to, count, fixed?: تواريخ باقية كما هي من هذا النشاط }]. notBefore: أول تاريخ مسموح (الغد لدفعة جارية)
- * @param {any[]} items @param {{ weekdays?: number[], notBefore?: string | null }} [o] @returns {{ dates: string[], missing: number }[]} */
-export function placeDays(items, { weekdays = SPRINT_WEEKDAYS, notBefore = null } = {}) {
+ * @param {any[]} items @param {{ weekdays?: number[], notBefore?: string | null, blocked?: any[] }} [o] @returns {{ dates: string[], missing: number }[]} */
+export function placeDays(items, { weekdays = SPRINT_WEEKDAYS, notBefore = null, blocked = [] } = {}) {
   const used = new Set(items.flatMap((x) => x.fixed || []));
   let prefer = null;
   return items.map((it) => {
     const want = Math.max(0, it.count - (it.fixed || []).length);
     const lo = it.from && notBefore && notBefore > it.from ? notBefore : it.from;
-    const free = daysInWindow(lo, it.to, weekdays).filter((d) => !used.has(d));
+    const free = daysInWindow(lo, it.to, weekdays, blocked).filter((d) => !used.has(d));
     const n = Math.min(want, free.length);
     const span = lo && it.to ? gapDays(lo, it.to) : 0;
     const dates = [];
@@ -179,9 +181,9 @@ export function placeDays(items, { weekdays = SPRINT_WEEKDAYS, notBefore = null 
  * ما بدأ أو فيه حضور يبقى، وما هو داخل نافذته وفي يوم مسموح يبقى في موعده (نقله المدير أو وُضع قبلًا)، وما خرج عنها يُنقل إليها
  * بمكانه ووقته ومدربه، والناقص يُنشأ. وما لا تتسع له نافذته يبقى كما هو ويُعد في missing، فلا يُلغى يوم لضيق النافذة.
  * @param {any[]} items من sprintDayItems @param {any[]} rows أيام المجموعة القائمة لكل الأنشطة
- * @param {{ weekdays?: number[], notBefore?: string | null, mode?: string | null, time?: string | null, attendance?: Record<string, number>, now?: number }} [o]
+ * @param {{ weekdays?: number[], notBefore?: string | null, mode?: string | null, time?: string | null, attendance?: Record<string, number>, now?: number, blocked?: any[] }} [o]
  * @returns {{ item: any, missing: number, plan: any[] }[]} */
-export function sprintGroupPlan(items, rows, { weekdays = SPRINT_WEEKDAYS, notBefore = null, mode = null, time = null, attendance = {}, now = Date.now() } = {}) {
+export function sprintGroupPlan(items, rows, { weekdays = SPRINT_WEEKDAYS, notBefore = null, mode = null, time = null, attendance = {}, now = Date.now(), blocked = [] } = {}) {
   const taken = new Set();
   const sets = items.map((item) => {
     const mine = (rows || []).filter((s) => s.requirement_id === item.requirement_id && s.day_key).sort((a, b) => dayOrder(a.day_key) - dayOrder(b.day_key));
@@ -191,12 +193,12 @@ export function sprintGroupPlan(items, rows, { weekdays = SPRINT_WEEKDAYS, notBe
     for (const s of locked) taken.add(riyadhDayOf(s.starts_at));
     for (const s of live) {
       const d = riyadhDayOf(s.starts_at);
-      if (locked.includes(s) || !d || !item.from || d < item.from || d > item.to || !weekdays.includes(wdOf(d)) || taken.has(d) || (notBefore && d < notBefore)) continue;
+      if (locked.includes(s) || !d || !item.from || d < item.from || d > item.to || !weekdays.includes(wdOf(d)) || taken.has(d) || blockedAt(d, blocked) || (notBefore && d < notBefore)) continue;
       taken.add(d); inside.push(s);
     }
     return { item, mine, locked, inside, loose: live.filter((s) => !locked.includes(s) && !inside.includes(s)) };
   });
-  const placed = placeDays(sets.map((x) => ({ ...x.item, fixed: [...x.locked, ...x.inside].map((s) => riyadhDayOf(s.starts_at)) })), { weekdays, notBefore });
+  const placed = placeDays(sets.map((x) => ({ ...x.item, fixed: [...x.locked, ...x.inside].map((s) => riyadhDayOf(s.starts_at)) })), { weekdays, notBefore, blocked });
   return sets.map(({ item, mine, locked, inside, loose }, i) => {
     const { dates, missing } = placed[i];
     const plan = [...locked.map((s) => ({ op: 'keep', id: s.id, day: s, why: (attendance[s.id] || 0) > 0 ? 'attended' : 'started' }))];
@@ -420,11 +422,18 @@ export function dayConflicts(day, others, skip = []) {
   }
   return out;
 }
+/** يوم في الأيام المحجوبة: تعارض من نوع blocked يمضي بسبب مكتوب كغيره @param {any} day @param {any[]} blocked */
+export function blockedConflicts(day, blocked) {
+  if (!day || day.active === false || !day.starts_at || !day.ends_at) return [];
+  const r = blockedAt(riyadhDayOf(day.starts_at), blocked);
+  return r ? [{ id: null, kind: 'blocked', title: r.title, starts_at: day.starts_at, ends_at: day.ends_at, cohort_id: null }] : [];
+}
 /** سطر تعارض بكلمات المدير. when: منسق الموعد (للعرض بتوقيت الرياض) */
 export function conflictAr(c, when = (iso) => iso) {
+  if (c.kind === 'blocked') return `${when(c.starts_at)} داخل «${c.title}» من الأيام المحجوبة`;
   return `${c.kind === 'trainer' ? 'المدرب نفسه' : 'المكان نفسه'} في «${c.title}» ${when(c.starts_at)}${c.cohort ? ` (${c.cohort})` : ''}`;
 }
-export const CONFLICT_FAIL_AR = 'يتعارض الموعد مع جلسة أخرى للمدرب نفسه أو في المكان نفسه. راجع التفاصيل، أو امضِ بذكر السبب';
+export const CONFLICT_FAIL_AR = 'يتعارض الموعد مع جلسة أخرى للمدرب نفسه أو في المكان نفسه، أو يقع في الأيام المحجوبة. راجع التفاصيل، أو امضِ بذكر السبب';
 /** سبب تجاوز التعارض بعد التنظيف، أو null */
 export const cleanOverride = (v) => { const t = String(v ?? '').trim().slice(0, 300); return t.length >= OVERRIDE_MIN ? t : null; };
 /** اختيار البريد عند نقل اليوم أو إلغائه: send (يُبلَّغ المتأثرون) أو silent. غيابه = send */
