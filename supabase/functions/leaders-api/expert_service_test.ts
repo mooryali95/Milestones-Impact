@@ -265,3 +265,35 @@ Deno.test('عرض أُرسل قبل رفع خدمة الرحلة لا يُقبل
     assertEquals(tables.expert_requests[0].status, 'offered');
   } finally { restore(); }
 });
+
+Deno.test('طلبات الخبير: إعداد الرؤية يسري على كل من في طلباته مهما بلغ عددهم، ومن تعذّرت قراءة رؤيته محجوب', async () => {
+  const e = { id: 'v1', email: 'v1@example.sa', full_name: 'خبير كثير الطلبات', status: 'active', roles: ['coach'], committees: [] };
+  const N = 75;
+  const person = (i: number) => ({ id: `p${i}`, organization_id: null, is_demo: false, full_name: `مشارك ${i}`, email: `p${i}@example.sa`, phone: '+966500000000', placements: [{ dimension: 'impact', level: 'beginner' }] });
+  // الأول والأخير من دفعة مفتوحة الرؤية، وغيرهما من دفعة تحجب
+  const open = (i: number) => i === 0 || i === N - 1;
+  const tables = (): Record<string, Row[]> => ({
+    experts: [e], audit_log: [], org_coordinators: [], app_settings: [],
+    consent_events: [{ subject: 'expert', subject_id: 'v1', kind: 'expert', version: '9999-12-31', action: 'accept', created_at: new Date().toISOString() }],
+    participants: Array.from({ length: N }, (_, i) => person(i)),
+    cohorts: [{ id: 'hide', name: 'محجوبة', status: 'running', organization_id: null, visibility: { asg_contact: false, asg_levels: false } }, { id: 'show', name: 'مفتوحة', status: 'running', organization_id: null, visibility: { asg_contact: true, asg_levels: true } }],
+    enrollments: Array.from({ length: N }, (_, i) => ({ participant_id: `p${i}`, cohort_id: open(i) ? 'show' : 'hide', status: 'active', created_at: '2026-01-01' })),
+    expert_requests: Array.from({ length: N }, (_, i) => ({ id: `r${i}`, expert_id: 'v1', participant_id: `p${i}`, role: 'coach', dimension: 'impact', status: 'accepted', participants: person(i) })),
+  });
+  const check = async (t: Record<string, Row[]>, visible: (i: number) => boolean) => {
+    const restore = install(t);
+    try {
+      const d: any = await E.portalDashboard(e);
+      assertEquals(d.requests.length, N);
+      d.requests.forEach((r: any, i: number) => {
+        assertEquals([!!r.participant.email, !!r.participant.phone, !!r.level_ar], [visible(i), visible(i), visible(i)], r.id);
+      });
+    } finally { restore(); }
+  };
+  await check(tables(), open);
+  // قراءة الرؤية وحدها تتعذّر (أول قراءة للدفعات)، وبقية اللوحة تعمل
+  const broken = tables();
+  let reads = 0;
+  Object.defineProperty(broken, 'cohorts', { get() { if (!reads++) throw new Error('تعذّرت القراءة'); return []; } });
+  await check(broken, () => false);
+});
