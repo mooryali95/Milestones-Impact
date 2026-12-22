@@ -5,6 +5,7 @@
 // (cohort_snapshots: members وlate من جدول المتابعة نفسه)، وفرق الأثر من مقارنة الأثر (compareFor في impact.ts: overall
 // للقبلي والبعدي، وrater لكل إطار لتقدير المقيّمين)، والمبادرة من حالة صفها. ما لم يُقس يُرد null لا صفرًا.
 // «منذ متى» في التعثر من تواريخ قائمة في صف المشارك وقياسه ومبادرته، فلا عمود جديد ولا ترحيل.
+import { isStale } from './coord-groups.js';
 import { PIPELINE, PIPELINE_AR, pipelineBy, pipelineStage, STUCK_STAGES } from './insight.js';
 
 const DAY = 864e5;
@@ -18,6 +19,8 @@ export const STUCK_REASONS = Object.freeze({
   capstone: Object.freeze({ owner: 'expert' }),
 });
 export const STUCK_REASON_KEYS = Object.keys(STUCK_REASONS);
+/** أسباب قائمة الجهة: أسباب الإدارة نفسها، ومعها «توقف عن الدخول» (isStale في coord-groups.js) لمن له صلاحية النشاط */
+export const ORG_STUCK_REASON_KEYS = [...STUCK_REASON_KEYS, 'idle'];
 /** ما يُذكَّر: أسباب يملك المشارك خطوتها، وهي مراحل التعثر قبل الاعتماد نفسها (STUCK_STAGES) */
 export const REMINDABLE = STUCK_STAGES;
 export const remindable = (reason) => STUCK_REASONS[reason]?.owner === 'participant';
@@ -60,6 +63,28 @@ export function stuckRows({ rows, cohortOf, progress = {}, capstones = new Map()
     });
   }
   return out.sort((a, b) => (b.days ?? -1) - (a.days ?? -1) || String(a.name).localeCompare(String(b.name), 'ar'));
+}
+
+/**
+ * قائمة الجهة الواحدة لمن توقف: أسباب الإدارة أولًا، ثم من لم يدخل منذ STALE_DAYS وهو غير معدود بسبب غيره، فلا يظهر أحد مرتين.
+ * رتبتها الأقدم أولًا
+ * @param {any[]} stuck صفوف stuckRows لمشاركي الجهة @param {{ rows: any[], cohortOf: (p: any) => ({ key: string, name: string }), now?: number }} o
+ */
+export function withIdle(stuck, { rows, cohortOf, now = Date.now() }) {
+  const has = new Set((stuck || []).map((s) => s.participant_id));
+  const idle = (rows || []).filter((p) => !has.has(p.id) && pipelineStage(p) !== 'out' && isStale(p, now)).map((p) => {
+    const c = cohortOf(p);
+    return { participant_id: p.id, name: p.full_name || '', organization_id: p.organization_id || null, cohort_id: c.key, cohort: c.name,
+      reason: 'idle', since: p.last_login_at, days: daysSince(p.last_login_at, now), owner: 'participant', remindable: true };
+  });
+  return [...(stuck || []), ...idle].sort((a, b) => (b.days ?? -1) - (a.days ?? -1) || String(a.name).localeCompare(String(b.name), 'ar'));
+}
+
+/** عدد من توقف لكل دفعة وسبب من القائمة كاملة: مصدر كل رقم «متوقفون» في صفحة الجهة */
+export function stuckCounts(stuck) {
+  const m = new Map();
+  for (const s of stuck || []) { const k = `${s.cohort_id || ''}|${s.reason}`; m.set(k, (m.get(k) || 0) + 1); }
+  return [...m].map(([k, n]) => { const [cohort_id, reason] = k.split('|'); return { cohort_id: cohort_id || null, reason, n }; });
 }
 
 /** المرحلة التي يقف فيها أكثر الأعضاء (عند التساوي الأبعد في الخط)، بلا الموقوفين */

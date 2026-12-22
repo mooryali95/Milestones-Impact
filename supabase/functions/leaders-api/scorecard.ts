@@ -6,14 +6,15 @@
 // نظرة المشرف (backlogSource في supervisor.ts). من يُذكَّر جماعيًا يختاره الخادم هنا (stuckTargets)، والإرسال بالمحرك الواحد
 // في nudges.ts وحده بحده المشترك. لا ترحيل: «منذ متى» من تواريخ قائمة.
 import { allFor, db, Fail, must, ORG_COLS_NO_LOGO } from './core.ts';
-import { coordPermissions } from './logic.js';
+import { coordPermissions, MIN_COHORT, splitSafe } from './logic.js';
 import { insightBase } from './insight.ts';
 import { compareFor } from './impact.ts';
 import { snapshotsSince } from './cohort-pulse.ts';
 import { backlogSource } from './supervisor.ts';
 import { isOrgVisible } from './counting.ts';
+import { visibilityOfOrg } from './visibility.ts';
 import { backlogOf } from './expert-counts.js';
-import { cohortScorecard, remindCounts, remindTargets, STUCK_REASON_KEYS, stuckRows } from './scorecard.js';
+import { cohortScorecard, ORG_STUCK_REASON_KEYS, remindCounts, remindTargets, STUCK_REASON_KEYS, stuckCounts, stuckRows, withIdle } from './scorecard.js';
 
 type Body = Record<string, any>;
 const DAY = 864e5;
@@ -37,14 +38,24 @@ export function adminScorecard(_a: unknown, _b: Body = {}, now = Date.now()) {
   return scorecardOf(null, now);
 }
 
-/** صفوف الدفعات وقائمة التعثر بالحساب نفسه للإدارة والمنسق. scope: دفعات الجهة ومتعثروها وحدهم (كما يحصرهم stuckTargets) */
-async function scorecardOf(scope: { cohorts: Set<string>; org: string } | null, now = Date.now()) {
+type OrgScope = { cohorts: Set<string>; org: string; activity: boolean; only: string | null; foreign: Set<string> };
+
+/** من توقف من مشاركي الجهة في كل دفعاتهم: القائمة الواحدة للعرض وللعدّ وللتذكير (stuckTargets). دفعة تخص جهة أخرى بلا اسمها ولا معرّفها */
+function orgStuck(all: Awaited<ReturnType<typeof stuckBase>>, o: { org: string; activity: boolean; only: string | null; foreign: Set<string> }, now: number) {
+  const mine = all.stuck.filter((s: any) => s.organization_id === o.org);
+  const list = o.activity ? withIdle(mine, { rows: all.counted.filter((p: any) => p.organization_id === o.org), cohortOf: all.base.cohortOf, now }) : mine;
+  return list.map((s: any) => (s.cohort_id === 'none' || o.foreign.has(String(s.cohort_id)) ? { ...s, cohort_id: null, cohort: '' } : s))
+    .filter((s: any) => !o.only || s.cohort_id === o.only);
+}
+
+/** صفوف الدفعات وقائمة التعثر بالحساب نفسه للإدارة والمنسق. scope: دفعات الجهة، ومن توقف من مشاركيها وحدهم (كما يحصرهم stuckTargets) */
+async function scorecardOf(scope: OrgScope | null, now = Date.now()) {
   const all = await stuckBase(now);
   const { base, capstones } = all;
   // المنسق: صف الدفعة بأعضائها كما في لوحة الإدارة فلا يختلف رقم بين الشاشتين، وقائمة التعثر لمشاركي جهته وحدهم
   const counted = scope ? all.counted.filter((p: any) => scope.cohorts.has(String(base.cohortOfRow(p)?.id || ''))) : all.counted;
   const ids = counted.map((p: any) => p.id as string);
-  const stuck = scope ? all.stuck.filter((s: any) => s.organization_id === scope.org && scope.cohorts.has(String(s.cohort_id))) : all.stuck;
+  const stuck = scope ? orgStuck(all, scope, now) : all.stuck;
   // صف الدفعة يعدّ متعثريها كلهم كما في لوحة الإدارة، والقائمة لمشاركي جهته وحدهم
   const cohortStuck = scope ? all.stuck.filter((s: any) => scope.cohorts.has(String(s.cohort_id))) : all.stuck;
   const cohortList = scope ? (base.cohorts || []).filter((c: any) => scope.cohorts.has(String(c.id))) : base.cohorts;
@@ -64,34 +75,57 @@ async function scorecardOf(scope: { cohorts: Set<string>; org: string } | null, 
     : [];
   const attended = new Set<string>(att.map((x: any) => `${x.session_id}|${x.participant_id}`));
   const cohorts = cohortScorecard({ rows: counted, cohortOfRow: base.cohortOfRow, cohorts: cohortList, orgName: base.orgName, snapshots, capstones, compare, sessions, attended, stuck: cohortStuck, now });
-  return { success: true, cohorts, stuck: stuck.slice(0, STUCK_MAX), remind_counts: remindCounts(stuck), stuck_total: stuck.length, at: new Date(now).toISOString() };
+  return { success: true, cohorts, stuck: stuck.slice(0, STUCK_MAX), remind_counts: remindCounts(stuck), ...(scope ? { stuck_counts: stuckCounts(stuck) } : {}), stuck_total: stuck.length, at: new Date(now).toISOString() };
 }
 
-/** دفعات جهة المنسق، بصلاحية التذكير نفسها (coord.remind-stuck): من يرى قائمة المشاركين وحده */
+/** جهة المنسق ودفعاتها: ما تملكه، وما يخص جهة أخرى (يُرفض ولا يُسمّى). والمفتوحة العامة التي فيها مشاركوها تُقبل */
 async function coordScope(c: any) {
   const perms = coordPermissions(c.permissions, c.template);
-  if (!perms.list) throw new Fail('صف الدفعات لمن يرى قائمة المشاركين', 403, 'forbidden');
   const { data: org } = await db.from('organizations').select(ORG_COLS_NO_LOGO).eq('id', c.organization_id).maybeSingle();
   if (!org) throw new Fail('الجهة غير موجودة', 404);
-  const cohorts = new Set(((must(await db.from('cohorts').select('id, organization_id').eq('organization_id', org.id)) ?? []) as any[]).map((x) => String(x.id)));
-  return { org, cohorts };
+  const rows = (must(await db.from('cohorts').select('id, organization_id')) ?? []) as any[];
+  const own = new Set(rows.filter((x) => x.organization_id === org.id).map((x) => String(x.id)));
+  const foreign = new Set(rows.filter((x) => x.organization_id && x.organization_id !== org.id).map((x) => String(x.id)));
+  const known = new Set(rows.map((x) => String(x.id)));
+  return { org, perms, own, foreign, allowed: (id: unknown) => known.has(String(id)) && !foreign.has(String(id)) };
 }
 
 /**
- * coord.scorecard: صف النتائج وقائمة التعثر لدفعات جهة المنسق وحدها (تصور لوحة الإدارة 2026-12-14، المرحلة 5)، بالحساب نفسه
- * في لوحة الإدارة. cohort_id اختياري ويُرفض ما ليس لجهته. remind: حال التذكير الجماعي (إيقاف الإدارة وما بقي من حد اليوم)
+ * coord.scorecard: صف النتائج لدفعات جهة المنسق وحدها (تصور لوحة الإدارة 2026-12-14، المرحلة 5) بالحساب نفسه في لوحة الإدارة،
+ * وقائمة من توقف من مشاركيها كلهم. cohort_id اختياري ويُرفض ما يخص جهة أخرى. remind: حال التذكير (إيقاف الإدارة وما بقي من حد اليوم)
  */
 export async function coordScorecard(c: any, b: Body = {}, now = Date.now()) {
-  const { org, cohorts } = await coordScope(c);
-  if (b.cohort_id && !cohorts.has(String(b.cohort_id))) throw new Fail('دفعات جهتك وحدها', 403, 'forbidden');
-  const scope = { org: String(org.id), cohorts: b.cohort_id ? new Set([String(b.cohort_id)]) : cohorts };
+  const { org, perms, own, foreign, allowed } = await coordScope(c);
+  if (!perms.list) throw new Fail('صف الدفعات لمن يرى قائمة المشاركين', 403, 'forbidden');
+  if (b.cohort_id && !allowed(b.cohort_id)) throw new Fail('دفعات جهتك وحدها', 403, 'forbidden');
+  const only = b.cohort_id ? String(b.cohort_id) : null;
   const enabled = org.coord_nudges !== false;
   const { coordLeft } = await import('./nudges.ts');
-  const left = enabled ? await coordLeft(org.id) : 0;
-  if (!cohorts.size) return { success: true, cohorts: [], stuck: [], stuck_total: 0, at: new Date(now).toISOString(), remind: { enabled, left } };
-  const r = await scorecardOf(scope, now);
+  const [left, vis, r] = await Promise.all([
+    enabled ? coordLeft(org.id) : 0,
+    visibilityOfOrg(String(org.id)),
+    scorecardOf({ org: String(org.id), cohorts: only ? new Set([...own].filter((x) => x === only)) : own, activity: !!perms.activity, only, foreign }, now),
+  ]);
   // المنسق لا يرى اسم الجهة لكل صف (جهته وحدها)، ولا ما لا يخصه من الأعمدة الإدارية
-  return { ...r, cohorts: r.cohorts.map((x: any) => ({ ...x, org: null })), remind: { enabled, left } };
+  // ولا متوسطًا دون الحد الأدنى (قاعدة أثر الجهة نفسها، impactFor): يبقى عدد من قيسوا وحده. ولا المبادرات حين يحجبها مفتاح الرؤية
+  const mean = (x: any) => (x && x.n < MIN_COHORT ? { n: x.n, min: MIN_COHORT } : x);
+  return { ...r, cohorts: r.cohorts.map((x: any) => ({ ...x, org: null, impact: mean(x.impact), rater: mean(x.rater), initiatives: vis.coord_initiatives ? x.initiatives : null })), remind: { enabled, left } };
+}
+
+/** ما يصل مع فتح الصفحة (coord.me): من يرى القائمة يصله الصف وقائمة من توقف، ومن له الأرقام المجمّعة وحدها يصله العدد بلا اسم ولا صف.
+ *  ولا يُفصل بالدفعة إلا إن خلت كل مجموعة أو بلغت الحد الأدنى (splitSafe): صف صغير بلا اسم دفعته يبقى صفًا وحده، والباقي يكشفه */
+export async function coordOverview(c: any, now = Date.now()) {
+  const { org, perms, foreign } = await coordScope(c);
+  if (perms.list) return coordScorecard(c, {}, now);
+  const all = await stuckBase(now);
+  const stuck = orgStuck(all, { org: String(org.id), activity: !!perms.activity, only: null, foreign }, now);
+  const size = new Map<string, number>();
+  for (const p of all.counted) if (p.organization_id === org.id) {
+    const key = String(all.base.cohortOf(p).key), k = key === 'none' || foreign.has(key) ? '' : key;
+    size.set(k, (size.get(k) || 0) + 1);
+  }
+  const counts = stuckCounts(splitSafe([...size.values()]) ? stuck : stuck.map((s: any) => ({ ...s, cohort_id: null })));
+  return { success: true, aggregate: true, cohorts: [], stuck: [], stuck_total: stuck.length, stuck_counts: counts, at: new Date(now).toISOString() };
 }
 
 /** admin.expert-backlog: لكل محكّم ما ينتظر قراره وعمر أقدمه وما تجاوز مهلته */
@@ -105,18 +139,21 @@ const pickReason = (v: unknown) => (STUCK_REASON_KEYS.includes(String(v || '')) 
 
 /**
  * من يُذكَّر من قائمة التعثر باختيار الدفعة والسبب (admin.remind-stuck وcoord.remind-stuck، والإرسال في nudges.ts وحده):
- * ما على المشارك وحده. org: منسق الجهة، فتُحصر الدفعات في ما تملكه جهته ويُرفض غيرها، والمشاركون في جهته
+ * ما على المشارك وحده. who: منسق الجهة، فالقائمة قائمة صفحته نفسها (orgStuck): مشاركو جهته وحدهم، ودفعة جهة أخرى تُرفض
  */
-export async function stuckTargets(b: Body, org: { id: string } | null = null) {
-  const cohort_id = isUuid(b.cohort_id) ? String(b.cohort_id) : '';
-  const reason = pickReason(b.reason);
-  let allowed: Set<string> | null = null;
-  if (org) {
-    allowed = new Set(((must(await db.from('cohorts').select('id, organization_id').eq('organization_id', org.id)) ?? []) as any[]).map((x) => String(x.id)));
-    if (b.cohort_id && !allowed.has(String(b.cohort_id))) throw new Fail('تذكّر متعثري دفعات جهتك وحدها', 403, 'forbidden');
-    if (!allowed.size) throw new Fail('لا دفعات لجهتك بعد', 404);
-  } else if (b.cohort_id && !cohort_id) throw new Fail('الدفعة غير صحيحة');
-  else if (!cohort_id && !reason) throw new Fail('اختر الدفعة أو السبب');
-  const { stuck } = await stuckBase();
-  return remindTargets(org ? stuck.filter((s: any) => s.organization_id === org.id) : stuck, { cohort_id, reason, allowed });
+export async function stuckTargets(b: Body, who: any = null) {
+  if (!who) {
+    const cohort_id = isUuid(b.cohort_id) ? String(b.cohort_id) : '';
+    const reason = pickReason(b.reason);
+    if (b.cohort_id && !cohort_id) throw new Fail('الدفعة غير صحيحة');
+    if (!cohort_id && !reason) throw new Fail('اختر الدفعة أو السبب');
+    return remindTargets((await stuckBase()).stuck, { cohort_id, reason });
+  }
+  const { org, perms, foreign, allowed } = await coordScope(who);
+  if (b.cohort_id && !allowed(b.cohort_id)) throw new Fail('تذكّر متعثري دفعات جهتك وحدها', 403, 'forbidden');
+  // سبب مجهول يُرفض ولا يُقرأ «كل الأسباب»
+  if (b.reason && !ORG_STUCK_REASON_KEYS.includes(String(b.reason))) throw new Fail('السبب غير صحيح');
+  const now = Date.now();
+  const list = orgStuck(await stuckBase(now), { org: String(org.id), activity: !!perms.activity, only: b.cohort_id ? String(b.cohort_id) : null, foreign }, now);
+  return remindTargets(list, { reason: String(b.reason || '') });
 }

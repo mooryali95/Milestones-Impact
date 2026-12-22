@@ -1113,6 +1113,10 @@ export function orgVisibility(viewers, now = Date.now()) {
 }
 // أقل عدد تُعرض له أرقام مجمّعة عن مشاركين: دونه يكشف المتوسط درجة الفرد
 export const MIN_COHORT = 5;
+// التفصيل بجانب رقم الكل يكشف بالطرح أي مجموعة صغيرة ولو حُذفت من الرد: فلا يُفصل إلا إن كانت كل مجموعة، ومنها من لا دفعة
+// ظاهرة له، فارغة أو بلغت الحد الأدنى
+/** @param {number[]} sizes */
+export const splitSafe = (sizes) => sizes.every((n) => !n || n >= MIN_COHORT);
 
 // المنسحب والموقوف خارج البرنامج: لا مرحلة جارية له في لوحة الجهة ولا موضع في خريطة رحلتها،
 // فتظهر حالته لا آخر مرحلة كان فيها (تدقيق الجاهزية 2026-11-11، org-1: كان المنسحب يظهر «في التدريب»)
@@ -3294,7 +3298,7 @@ export function coordTeamView({ cohort, rows, experts, groups, members }, perms)
   const adv = (rows || []).find((r) => r.advisor && ok.has(r.expert_id));
   const ms = members || [];
   return {
-    cohort: { name: cohort?.name || '', starts_on: cohort?.starts_on || null, ends_on: cohort?.ends_on || null },
+    cohort: { ...(cohort?.id ? { id: cohort.id } : {}), name: cohort?.name || '', starts_on: cohort?.starts_on || null, ends_on: cohort?.ends_on || null },
     advisor: adv ? { ...card(ok.get(adv.expert_id)), bio: ok.get(adv.expert_id).bio ? String(ok.get(adv.expert_id).bio).slice(0, 280) : null } : null,
     team: (rows || []).filter((r) => !r.advisor && ok.has(r.expert_id)).map((r) => ({ ...card(ok.get(r.expert_id)), groups: r.groups.map((g) => g.name) })),
     groups: (groups || []).map((g) => {

@@ -319,7 +319,7 @@ export async function coordRemindStuck(c: any, b: Record<string, any>) {
   const left = await coordLeft(org.id);
   if (!left) throw new Fail(`بلغت جهتك حد التذكير اليومي (${COORD_NUDGE_DAILY})، ويتجدد بعد 24 ساعة`, 429, 'rate');
   const { stuckTargets } = await import('./scorecard.ts');
-  const ids = await stuckTargets(b, org);
+  const ids = await stuckTargets(b, c);
   if (!ids.length) return { success: true, sent: 0, skipped: {}, matched: 0, left };
   const r = await sendAll(coordSender(c, org), ids, left);
   return { success: true, matched: ids.length, ...r, left: Math.max(0, left - r.sent) };

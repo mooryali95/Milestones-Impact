@@ -118,7 +118,7 @@ for (const [name, dev] of [['iPhone 14', IPHONE], ['360px', NARROW]]) {
   });
 }
 
-// بوابة الجهة: «يحتاج تدخلك» في أول شاشة على iPhone 14
+// بوابة الجهة: الأرقام الثلاثة وما ينتظر المسؤول في أول شاشة على iPhone 14
 const ORG_ME = { success: true, consent_needed: false, coordinator: { full_name: 'منسقة' }, org: { name: 'وزارة التجربة والتطوير المؤسسي' } };
 const day = (n) => new Date(Date.now() - n * 864e5).toISOString();
 const orgDash = {
@@ -130,23 +130,20 @@ const orgDash = {
     { id: 'p3', full_name: 'ليلى القحطاني', status: 'registered', stage: 'التأهيل', progress: 5, last_login_at: day(2) },
   ],
   impact: null, outcomes: null, initiatives: [],
-  // مقيّم ينتظر التأكيد: بطاقته قبل «يحتاج تدخلك» (التلميح «أعلى هذا القسم»)، وهي الحالة الأثقل على أول شاشة
+  // مقيّم ينتظر التأكيد ومقعد ينتظر القرار: وهي الحالة الأثقل على أول شاشة
   raters_pending: [{ id: 'r1', participant_id: 'p1', participant: 'سارة الأحمد', email: 'boss@gmail.com', full_name: 'خالد', relation_ar: 'المدير المباشر', phase: 'pre', flags_ar: ['بريد عام'] }],
 };
 
 test.describe('بوابة الجهة على iPhone 14', () => {
   test.use(IPHONE);
-  test('«يحتاج تدخلك» وأول بند فيه ظاهران في أول شاشة دون تمرير', async ({ page }) => {
+  test('الأرقام الثلاثة وعنوان ما ينتظر المسؤول ظاهران في أول شاشة دون تمرير', async ({ page }) => {
     await page.route(/functions\/v1\/leaders-api/, (r) => {
       const a = JSON.parse(r.request().postData() || '{}').action;
       return r.fulfill({ json: a === 'coord.me' ? ORG_ME : a === 'coord.dashboard' ? orgDash : { success: true } });
     });
     await page.addInitScript(() => localStorage.setItem('mi_leaders_coord_session', 'c'.repeat(40)));
     await page.goto(APP + 'org');
-    const todo = page.getByRole('region', { name: 'يحتاج تدخلك' });
-    await expect(todo).toBeVisible();
     const vh = page.viewportSize().height;
-    const first = await todo.getByRole('listitem').first().boundingBox();
-    expect(first.y + Math.min(first.height, 60)).toBeLessThanOrEqual(vh);
+    for (const el of [page.getByTestId('org-kpis'), page.locator('#ra-h')]) { await expect(el).toBeVisible(); const b = await el.boundingBox(); expect(b.y + b.height).toBeLessThanOrEqual(vh); }
   });
 });

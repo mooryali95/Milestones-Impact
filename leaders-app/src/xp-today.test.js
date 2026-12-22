@@ -73,8 +73,8 @@ describe('الرأس: جملة واحدة وزر، وشريط العروض وح�
     expect(src).toContain("el.focus?.({ preventScroll: true })");
   });
   it('الشريط لاصق تحت الترويسة، وعلى الهاتف وحده لاصق، والمراسي تقف تحته', () => {
-    expect(css).toMatch(/\.xpp > \.xs-tabs \{ position: sticky; top: var\(--xq-top, 0px\);/);
-    expect(css).toContain(':root:has(.xpp > .xs-tabs) .topbar, :root:has(.page.xd) .topbar { position: static; }');
+    expect(css).toMatch(/:is\(\.xpp, \.op\) > \.xs-tabs \{ position: sticky; top: var\(--xq-top, 0px\);/);
+    expect(css).toContain(':root:has(:is(.xpp, .op) > .xs-tabs) .topbar, :root:has(.page.xd) .topbar { position: static; }');
     expect(css).toContain('scroll-margin-top: calc(var(--xq-top, 0px) + 64px)');
     expect(src).toContain("style={topH ? { '--xq-top': `${topH}px` } : undefined}");
   });

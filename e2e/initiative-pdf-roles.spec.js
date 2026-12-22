@@ -140,7 +140,7 @@ test('منسق الجهة: الوثيقة المؤسسية من محفظة ال�
     'coord.capstone': { success: true, doc: FULL },
   });
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_coord_session', t), T);
-  await page.goto(`${LEADERS}org`);
+  await page.goto(`${LEADERS}org?view=initiatives`);
   await check(await fromWindow(page, () => page.getByRole('button', { name: `الوثيقة: ${FULL.meta.initiative}`, exact: true }).click()), 'org', { kind: 'institutional', min: 6, max: 36 });
 });
 

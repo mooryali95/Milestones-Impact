@@ -13,7 +13,9 @@ const PHASES = [
 ];
 const fmtDate = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long' }) : '');
 const daysAr = (n) => (!Number.isFinite(n) ? '—' : n === 1 ? 'يوم' : n === 2 ? 'يومان' : n <= 10 ? `${n} أيام` : `${n} يومًا`);
-const durationAr = (d) => (!d ? 'بلا مدة' : d % 7 === 0 && d >= 14 ? `${d / 7} أسابيع` : daysAr(d));
+const weeksAr = (n) => (n === 2 ? 'أسبوعان' : n <= 10 ? `${n} أسابيع` : `${n} أسبوعًا`);
+const stagesAr = (n) => (n === 1 ? 'مرحلة' : n === 2 ? 'مرحلتان' : n <= 10 ? `${n} مراحل` : `${n} مرحلة`);
+const durationAr = (d) => (!d ? 'بلا مدة' : d % 7 === 0 && d >= 14 ? weeksAr(d / 7) : daysAr(d));
 // «متأخر» في دفعة مؤرخة (لها بداية وليست المفتوحة) معناه تجاوز موعد نافذتها على جدول الدفعة (R0)، لا مدة المكوث فيها،
 // فقد يتأخر من دخلها أمس إن انقضت نافذتها. وبلا تاريخ يبقى المعنى مدة المرحلة من دخول المشارك
 export const lateWords = (map) => (map?.cohort?.starts_on && !map?.cohort?.is_default
@@ -149,7 +151,7 @@ export default function JourneyMap({ map, embedded = false, onPeople = null }) {
             <div key={ph.key} className={`jm-phase jm-${ph.key}`} style={{ '--k': ph.stages.length }}>
               <div className="jm-phase-head">
                 <b>{ph.title}</b>
-                <small>{ph.stages.length === 1 ? 'مرحلة' : `${ph.stages.length} مراحل`}{ph.stages.some((s) => s.off) ? ` (${ph.stages.filter((s) => s.off).length} موقوفة)` : ''} · {peopleAr(here)} الآن</small>
+                <small>{stagesAr(ph.stages.length)}{ph.stages.some((s) => s.off) ? ` (${ph.stages.filter((s) => s.off).length} موقوفة)` : ''} · {peopleAr(here)} الآن</small>
               </div>
               <ol>
                 {ph.stages.map((s) => {
@@ -172,8 +174,10 @@ export default function JourneyMap({ map, embedded = false, onPeople = null }) {
                   return (
                     <li key={s.key} className={`jm-stage${s.here ? ' has' : ''}${sub ? ' jm-sub' : ''}${isToday ? ' today' : ''}${open === s.key ? ' on' : ''}${map.lanes?.together?.[s.key] ? ' jm-with' : ''}${map.lanes?.tracks?.includes(s.key) ? ' jm-track' : ''}`}>
                       <button type="button" className="jm-node" aria-expanded={open === s.key} aria-controls={`jm-panel-${s.key}`}
-                        aria-label={`${s.title}${lane ? ` (${lane})` : ''}${isToday ? ' (موقع الدفعة على جدولها اليوم)' : ''}: ${peopleAr(s.here)} هنا، ${s.done} تجاوزوها، ${ahead} لم يصلوها${s.late ? `، ${s.late} ${late.one}` : ''}`}
                         onClick={() => setOpen(open === s.key ? null : s.key)}>
+                        {/* الاسم المقروء جملة كاملة في المحتوى نفسه، والمرئي مخفي عن القارئ فلا يُقرأ مرتين */}
+                        <span className="sr-only">{`${s.title}${lane ? ` (${lane})` : ''}${isToday ? ' (موقع الدفعة على جدولها اليوم)' : ''}: ${peopleAr(s.here)} هنا، ${s.done} تجاوزوها، ${ahead} لم يصلوها${s.late ? `، ${s.late} ${late.one}` : ''}`}</span>
+                        <span className="jm-face" aria-hidden="true">
                         {isToday && <span className={`jm-today${here || (sub && map.here_by_group?.[tg[s.key]]) ? '' : ' quiet'}`}>{here || sub ? 'اليوم' : 'موعدها اليوم'}</span>}
                         <span className="jm-mark" aria-hidden="true" style={{ '--w': (sub ? 0 : here) / max }} />
                         {sub ? <small className="jm-here jm-within" title="من فيها يُعدّ مرة واحدة مع المرحلة التي تسير معها">ضمن العدد</small> : <b className="jm-here">{here}</b>}
@@ -185,6 +189,7 @@ export default function JourneyMap({ map, embedded = false, onPeople = null }) {
                           <i className="h" style={{ width: `${total ? (s.here / total) * 100 : 0}%` }} />
                         </span>
                         {lateN > 0 && <span className="jm-late">{lateN} متأخر</span>}
+                        </span>
                       </button>
                     </li>
                   );

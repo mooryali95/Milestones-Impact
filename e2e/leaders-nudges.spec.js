@@ -103,16 +103,17 @@ const dashboard = () => ({ success: true, org: { name: 'هيئة التطوير'
   kpis: { total: 2, joined_week: 0, active_week: 0, approved: 0, completed: 0, avg_progress: 5, seats: 50, seats_used: 2, seats_waiting: 0 },
   participants: [{ id: 'p1', full_name: 'سارة', status: 'profiled', progress: 5 }, { id: 'p2', full_name: 'خالد', status: 'assessing', progress: 10 }],
   impact: { counts: { paired: 0, baseline: 0, post: 0 }, cohort: null, suppressed: 5, participants: [] }, initiatives: [], outcomes: null, raters_pending: [] });
-async function coord(page, { nudges = true } = {}) {
+async function coord(page, { nudges = true, stuck = null, after = null } = {}) {
   const calls = [];
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b);
     const r = {
       'coord.me': { success: true, coordinator: { full_name: 'منسق', email: 'c@x.sa', permissions: dashboard().permissions }, org: { name: 'هيئة التطوير', nudges }, switch_to: [], consent_needed: false,
-        preload: { dashboard: dashboard(), sus: { success: true, due: false } } },
-      'coord.nudge-preview': { success: true, group: 'baseline', count: 1, stages: [{ stage: 'التسجيل', n: 1 }], skipped: { recent: 1 }, left: 60, signed: 'هيئة التطوير', gap_days: 3 },
-      'coord.nudge': { success: true, sent: 1, skipped: { recent: 1 }, left: 59 },
+        preload: { dashboard: dashboard(), sus: { success: true, due: false }, scorecard: stuck || { success: true, cohorts: [], stuck: [{ participant_id: 'p2', name: 'خالد', cohort_id: null, cohort: '', reason: 'assessment_doing', days: 6, owner: 'participant', remindable: true }],
+          stuck_total: 1, stuck_counts: [{ cohort_id: null, reason: 'assessment_doing', n: 1 }], remind_counts: [{ cohort_id: null, reason: 'assessment_doing', n: 1 }], remind: { enabled: nudges, left: nudges ? 60 : 0 } } } },
+      'coord.remind-stuck': { success: true, matched: 1, sent: 1, skipped: {}, left: 59 },
+      ...(after ? { 'coord.scorecard': after } : {}),
     }[b.action];
     return route.fulfill({ json: r || { success: true } });
   });
@@ -121,25 +122,38 @@ async function coord(page, { nudges = true } = {}) {
   return calls;
 }
 
-test('المنسق: «ذكّرهم» يعرض أعدادًا بالمرحلة بلا أسماء ولا نص، ثم يرسل باسم الجهة', async ({ page }) => {
+test('المنسق: «ذكّرهم» في قائمة من توقف يؤكد بعدد بلا نص، ثم يرسل باسم الجهة', async ({ page }) => {
   const calls = await coord(page);
-  const todo = page.getByRole('region', { name: 'يحتاج تدخلك' });
-  await todo.locator('li').filter({ hasText: /ولم (يكمل|يكملا|يكملوا) القياس المبدئي/ }).getByRole('button', { name: 'ذكّرهم' }).click();
-  const box = page.getByRole('region', { name: 'تذكيرهم' });
-  await expect(box).toContainText('موقّعًا «هيئة التطوير»');
-  await expect(box).toContainText('1 في «التسجيل»');
-  await expect(box).toContainText('لا يُذكَّر: 1 ذُكِّروا قريبًا');
-  await expect(box).not.toContainText('سارة');
+  const box = page.getByTestId('org-stuck');
+  await box.getByRole('button', { name: 'ذكّرهم' }).click();
+  await expect(box.getByTestId('cc-confirm')).toContainText('يُذكَّر حتى مشارك واحد من مشاركي جهتك');
+  await expect(box.getByTestId('cc-confirm')).not.toContainText('خالد');
   await expect(box).not.toContainText('خطوتك التالية');
   await box.getByRole('button', { name: 'أرسل تذكيرًا واحدًا' }).click();
   await expect(box.getByRole('status')).toContainText('أُرسل تذكير واحد باسم جهتك');
-  expect(calls.find((c) => c.action === 'coord.nudge')).toMatchObject({ group: 'baseline' });
-  expect(calls.find((c) => c.action === 'coord.nudge').participant_ids).toBeUndefined();
+  const sent = calls.filter((c) => /remind|nudge/.test(c.action));
+  expect(sent.map((c) => c.action)).toEqual(['coord.remind-stuck']);
+  expect(sent[0].participant_ids).toBeUndefined();
 });
+
+// بعد الإرسال تُحدَّث القائمة: نتيجة التذكير تبقى ولو خلت القائمة كلها، أو خلا السبب المختار وحده
+const board = (rows) => ({ success: true, cohorts: [], stuck: rows.map(([participant_id, name, reason]) => ({ participant_id, name, cohort_id: null, cohort: '', reason, days: 6, owner: 'participant', remindable: true })),
+  stuck_total: rows.length, stuck_counts: rows.map(([, , reason]) => ({ cohort_id: null, reason, n: 1 })), remind_counts: rows.map(([, , reason]) => ({ cohort_id: null, reason, n: 1 })), remind: { enabled: true, left: 60 } });
+for (const [name, left] of [['خلت القائمة', []], ['خلا السبب المختار', [['p1', 'سارة', 'idle']]]]) {
+  test(`المنسق: نتيجة التذكير تبقى بعد تحديث القائمة: ${name}`, async ({ page }) => {
+    await coord(page, { stuck: board([['p2', 'خالد', 'assessment_doing'], ['p1', 'سارة', 'idle']]), after: board(left) });
+    const box = page.getByTestId('org-stuck');
+    await page.getByTestId('cc-reason-pick').selectOption('assessment_doing');
+    await box.getByTestId('cc-remind').click();
+    await box.getByTestId('cc-send').click();
+    await expect(box).not.toContainText('خالد');
+    await expect(box.getByTestId('cc-remind-done')).toContainText('أُرسل تذكير واحد باسم جهتك');
+  });
+}
 
 test('المنسق: أوقفت الإدارة التذكير لجهته فلا زر', async ({ page }) => {
   await coord(page, { nudges: false });
-  await expect(page.getByRole('region', { name: 'يحتاج تدخلك' })).toBeVisible();
+  await expect(page.getByTestId('cc-remind-off')).toBeVisible();
   await expect(page.getByRole('button', { name: 'ذكّرهم' })).toHaveCount(0);
 });
 

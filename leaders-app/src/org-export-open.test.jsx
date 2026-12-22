@@ -24,7 +24,7 @@ describe('تصدير بوابة الجهة', () => {
   it('الفتح عد مسبق وحده، والتصدير الكامل بضغط الزر', async () => {
     el = document.createElement('div'); document.body.append(el);
     root = createRoot(el);
-    await act(async () => { root.render(<OrgExport cohorts={[{ cohort_id: 'c1', name: 'د' }]} perms={{ list: true, export: true }} />); });
+    await act(async () => { root.render(<OrgExport cohort={{ id: 'c1', name: 'د' }} perms={{ list: true, export: true }} />); });
     expect(calls).toEqual([['coord.cohort-export', { cohort_id: 'c1', include: 'approved', count_only: true }]]);
     const btn = [...el.querySelectorAll('button')].find((b) => b.textContent.startsWith('تصدير'));
     expect(btn.textContent).toBe('تصدير (3)');
@@ -32,5 +32,11 @@ describe('تصدير بوابة الجهة', () => {
     await act(async () => { btn.click(); });
     expect(calls.slice(1)).toEqual([['coord.cohort-export', { cohort_id: 'c1', include: 'approved' }]]);
     expect(el.textContent).toContain('تعذر');
+  });
+  it('بلا دفعة مختارة: الجهة كلها بطلب واحد', async () => {
+    el = document.createElement('div'); document.body.append(el);
+    root = createRoot(el);
+    await act(async () => { root.render(<OrgExport perms={{ list: true, export: true, initiatives: true }} />); });
+    expect(calls).toEqual([['coord.cohort-export', { scope: 'organization', include: 'all', count_only: true }]]);
   });
 });
