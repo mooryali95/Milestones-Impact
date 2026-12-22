@@ -45,9 +45,11 @@ const SupervisorOverview = lazyRetry(() => import('./SupervisorOverview.jsx'));
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { SessionForm } from './ContactActions.jsx';
 import { CONTACT_AR } from '../../../supabase/functions/leaders-api/contact.js';
-import { mergeXpSearch, parseXpRoute, replaceXpQuery, viewPatch, xpCardPath, xpDecidePath, xpPath, xpUrl, XP_VIEWS } from '../xp-route.js';
+import { mergeXpSearch, parseXpRoute, replaceXpQuery, scopeOfRoute, scopePatch, viewPatch, xpCardPath, xpDecidePath, xpPath, xpUrl, XP_VIEWS } from '../xp-route.js';
 import { useTopbarHeight } from '../topbar-height.js';
 import PortalTabs from './PortalTabs.jsx';
+import XpStage from './XpStage.jsx';
+import { stageOrgs, stageTitle } from '../xp-stage.js';
 import { Scope, useCardDrafts, useWorkQueue, WorkBar, WorkList } from './WorkQueue.jsx';
 import Advisor360 from './Advisor360.jsx';
 import ResidueFlag from '../ResidueFlag.jsx';
@@ -65,7 +67,7 @@ import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { filterRoster, GROUP_BY_AR, groupRoster, rosterFacets } from '../roster-facets.js';
 import CohortMap from './CohortMap.jsx';
 import ParticipantsDownload from '../ParticipantsDownload.jsx';
-import { cohortAr, daysObjAr, DOC_EXPORT_FAILED_AR, fmtPct, ITEM_KIND_AR, ROLE_AR, TERM_AR, EXPERT_HOURS_AR, latePeopleAr, participantsAr, XP_CARD_LINK_AR, XP_COUNTS_AR, XP_DEFS_AR, XP_RETURNED_AR, XP_SCOPE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { cohortAr, daysObjAr, DOC_EXPORT_FAILED_AR, fmtPct, ITEM_KIND_AR, ROLE_AR, TERM_AR, EXPERT_HOURS_AR, latePeopleAr, participantsAr, XP_CARD_LINK_AR, XP_COUNTS_AR, XP_DEFS_AR, XP_RETURNED_AR, XP_SCOPE_AR, XP_STAGE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { nextInQueue } from '../../../supabase/functions/leaders-api/decision-form.js';
 import { COUNT_KINDS } from '../../../supabase/functions/leaders-api/expert-counts.js';
 import PrevNote from './PrevNote.jsx';
@@ -76,7 +78,7 @@ import { initialsOf } from '../initials.js';
 import { THEME_PREFS, useThemePref } from '../xp-theme.js';
 import { hallActive, reviewTally, sessionLive, sessionsActionable, todayLine } from '../xp-today.js';
 import { INBOX_TO_QUEUE, inboxChips, inboxShows, inboxTally, judgeOnly, noDuties, panelHas, queueExtras, reviewParts, sectionCount, splitOffers } from '../xp-inbox.js';
-import { inboxCohorts, narrowPanel, narrowQueue, narrowReviews, scopeFailed } from '../xp-scope.js';
+import { inboxCohorts, inboxScopes, narrowPanel, narrowQueue, narrowReviews, scopeFailed } from '../xp-scope.js';
 import { inCohort, orgLabel, scopeLine, scopeOf } from '../../../supabase/functions/leaders-api/person-scope.js';
 import { totalsReady } from '../../../supabase/functions/leaders-api/expert-counts.js';
 
@@ -993,7 +995,7 @@ function AdvisorReviews({ initial, rev = 0, onSettled = null, onReturned = null,
         options={[[false, REFERRED_AR.all], [true, `${REFERRED_AR.filter} · ${refCount}`]]} onChange={(k) => { setOnlyRef(k); setOpen(null); openFocus(null); }} />}
       {/* الإجراءات الجماعية على مبادرات مشاركيه (المرحلة 5): بعد البنود لا قبلها (تقييم التجربة 2026-12-14)، ويبقى ولو فرغ الطابور */}
       {nothing && !onlyRef
-        ? <>{ghostRow && <ul className="xpp-q">{ghostRow}</ul>}{msg && <RowMsg m={msg} />}<p className="xpp-clear" role="status" data-testid="xp-clear">{cohort ? XP_SCOPE_AR.empty : XP_QUEUE_AR.allDoneHint}</p>{bulk}</>
+        ? <>{ghostRow && <ul className="xpp-q">{ghostRow}</ul>}{msg && <RowMsg m={msg} />}<p className="xpp-clear" role="status" data-testid="xp-clear">{cohort ? (cohort.startsWith('org:') ? XP_SCOPE_AR.emptyOrg : XP_SCOPE_AR.empty) : XP_QUEUE_AR.allDoneHint}</p>{bulk}</>
         : <>
           {/* «قرارات تنتظرك»: طابور واحد بالمتأخر أولًا، بحث وشرائح، و25 صفًّا ثم «اعرض المزيد» */}
           <div className="xpp-sub" aria-labelledby="xp-decisions" hidden={!parts.queue} style={parts.queue ? undefined : { display: 'none' }} data-testid="xp-decisions-sub">
@@ -1554,7 +1556,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       setPlace({ view: vw, item });
       setMsgs(new URLSearchParams(location.search).get('tab') === 'messages');
       const at = parseXpRoute(location.pathname, location.search);
-      setInboxK(at.k); setCohortQ(at.cohort);
+      setInboxK(at.k); setCohortQ(scopeOfRoute(at));
     };
     window.addEventListener('popstate', on);
     // الموضع تعيده اللوحة نفسها بعد استقرار أقسامها، فلا يسابقها استرجاع المتصفح
@@ -1647,9 +1649,10 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const pickInbox = (k) => { setInboxK(k); replaceXpQuery({ k }); };
   // الدفعة المختارة (?cohort=): تقصر كل نوع في الصندوق وعدده، وتبقى عند فتح ملف أو قرار والرجوع منه. أسماؤها تُحفظ فلا يضيع اسم
   // المختارة حين يفرغ عملها
-  const [cohortQ, setCohortQ] = useState(() => parseXpRoute(location.pathname, location.search).cohort);
-  const pickCohort = (id) => { setCohortQ(id); replaceXpQuery({ cohort: id }); };
+  const [cohortQ, setCohortQ] = useState(() => scopeOfRoute(parseXpRoute(location.pathname, location.search)));
+  const pickCohort = (id) => { setCohortQ(id); replaceXpQuery(scopePatch(id)); };
   const cohortNames = React.useRef(new Map());
+  const orgNames = React.useRef(new Map());
   const topH = useTopbarHeight();
   // عمل اليوم في «الجلسات والحضور»: قاعة قائمة لدفعته، أو يوم جلسة (sessionLive)، أو جلسة تنتظر حضورها (sessionsActionable).
   // يقوله الشريط و«صندوقك»، وفي العرض نفسه تتقدم القاعة القائمة
@@ -1819,7 +1822,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   if (d.consent_needed) return <PortalConsent role="expert" onAccept={async () => { const r = await xpCall('xp.consent'); if (r.success) await load(); return r; }} />;
   if (d.onboarding) return <Onboarding expert={{ ...d.expert, switch_to: d.switch_to }} reviewer={!!d.content_only} onOut={onOut} reload={() => { setD(null); load(); }} />;
   const center = msgs && <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel={XP_VIEW_AR.backTo(view || decide || card ? null : at)} onUnread={setUnread}
-    actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); setInboxK(''); setCohortQ(''); replaceXpQuery({ k: null, cohort: null }); goView(anchorView(anchor), { replace: true }); }}
+    actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); setInboxK(''); setCohortQ(''); replaceXpQuery({ k: null, cohort: null, org: null }); goView(anchorView(anchor), { replace: true }); }}
     onBack={() => { if (history.state?.xpMsgs) { history.back(); return; } setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); }} />;
   const service = !(d.content_only || d.no_service);
   if (center && !service) return center;
@@ -1899,7 +1902,9 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const cohort = judge || noScope ? '' : cohortQ;
   const cohorts = inboxCohorts({ reviews: revNow, queue: { items: queueExtras(d.queue) }, peers: peerQueueView(peerItems).shown, rate: toRateAll, panel: panelN.cohorts });
   for (const c of [...(d.advisor_cohorts || []), ...cohorts]) if (c.name) cohortNames.current.set(c.id, c.name);
-  if (cohort && !cohorts.some((c) => c.id === cohort)) cohorts.push({ id: cohort, name: cohortNames.current.get(cohort) || XP_SCOPE_AR.cohort });
+  // المرشح جهة من صف الجهات (org:): لا دفعة مختارة في شريطها
+  const orgOn = cohort.startsWith('org:');
+  if (cohort && !orgOn && !cohorts.some((c) => c.id === cohort)) cohorts.push({ id: cohort, name: cohortNames.current.get(cohort) || XP_SCOPE_AR.cohort });
   const boxQ = narrowQueue(d.queue, cohort);
   const rateIn = rateRows.filter((x) => inCohort(x, cohort));
   const toRate = toRateAll.filter((x) => inCohort(x, cohort));
@@ -1907,12 +1912,22 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const revIn = narrowReviews(revNow, cohort);
   const tIn = cohort && t ? reviewTally(revIn, { finals: true }) : t;
   const inbox = cohort ? inboxTally({ reviews: revIn, queue: boxQ, peers: peerQueueView(peerItems.filter((x) => inCohort(x, cohort))).pending, rate: toRate.length, panel: panelIn.n, late: tIn?.late || 0, extraLate: panelIn.late, now }) : whole;
-  const outside = cohort ? offered.length + secondN.n : 0;
+  const outside = cohort ? offered.length + secondN.n + (orgOn ? panelN.n : 0) : 0;
+  // صف الجهات: توزيع إجمالي الصندوق كله على الجهات (inboxScopes)، ويظهر حين تزيد على واحدة. والمستقل يفتح نوعه في الصندوق
+  const scoped = stageOrgs(inboxScopes({ reviews: revNow, queue: d.queue, peers: peerQueueView(peerItems).shown, rate: toRateAll, offers: offered.length, second: secondN.n, panel: panelN.n }));
+  const orgs = scoped.length > 1 && scoped.some((x) => x.sel) ? scoped : [];
+  for (const x of scoped) if (x.sel) orgNames.current.set(x.sel, x.name);
+  const pickOrg = (x) => {
+    if (x.sel) { pickCohort(x.sel === cohort ? '' : x.sel); return; }
+    if (cohort) pickCohort('');
+    if (x.key === 'independent') pickInbox(offered.length ? 'offer' : secondN.n ? 'second' : 'panel');
+    requestAnimationFrame(() => jumpTo('xp-inbox'));
+  };
   const extras = queueExtras(boxQ);
   const changes = extras.filter((x) => x.inbox === 'change');
   const line = todayLine({ late: inbox.late, oldest: tIn && inbox.late === tIn.late ? tIn.oldest : null, decisions: t ? inbox.total : null, reading: inbox.by.reading, decisionsOnly: inbox.decisionsOnly, lateMixed: inbox.lateMixed, failed });
   // خبير جديد لا يُقال له «أنجزت»، ودفعة لا عمل فيها لا يُقال عنها إن الصندوق فرغ
-  const lineText = judge ? (panelN.n ? PANEL_AR.leftAll(panelN.parts || { open: panelN.n }, panelN.due ? dateAr(panelN.due) : '') : PANEL_AR.allDone) : line.done && cohort && whole.total ? XP_SCOPE_AR.empty : line.done && isNew ? XP_TODAY_AR.newLine : line.text;
+  const lineText = judge ? (panelN.n ? PANEL_AR.leftAll(panelN.parts || { open: panelN.n }, panelN.due ? dateAr(panelN.due) : '') : PANEL_AR.allDone) : line.done && cohort && whole.total ? (orgOn ? XP_SCOPE_AR.emptyOrg : XP_SCOPE_AR.empty) : line.done && isNew ? XP_TODAY_AR.newLine : line.text;
   const chips = inboxChips(inbox, XP_INBOX_AR, inboxK);
   // أول بند: أول صف في الطابور أيًا كان نوعه يُفتح بزره (البطاقة بلوحتها والوثيقة بصفحتها)، وإلا يُقفز إلى أول بند ظاهر في الصندوق
   const openFirst = () => {
@@ -2033,19 +2048,13 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const pointer = (n, text, k) => n > 0 && <div className="xpp-pointer row between wrap" data-testid={`xp-point-${k}`}><span>{text(n)}</span><button type="button" className="btn ghost sm" onClick={() => goView('people')}>{XP_VIEW_AR.peopleOpen}</button></div>;
   return shell(<>
       <QueueSource ready={!!d.queue && !!d.preload && pre === d.preload} rev={revs.mine} onQueue={setQueue} onFail={(v) => mark('mine', v)} />
-      {/* الرأس: التحية والصفة، وجملة واحدة تلخص ما ينتظره، وزر يفتح أول بند */}
-      <section className="hero xpp-today" aria-labelledby="xp-hello">
-        <div className="xpp-hello">
-          <h1 id="xp-hello" tabIndex={-1}>أهلًا {e.full_name}</h1>
-          <p className="muted">{[e.title, roles.join('، ')].filter(Boolean).join(' · ')}</p>
-          {/* سطر الصفة (م3): بأي صفة يعمل هنا، وأن ما يعتمده يُنسب إليه */}
-          {!judge && <p className="small" data-testid="xp-role-line">{d.supervisor ? PORTAL_ROLE_AR.supervisor : PORTAL_ROLE_AR.expert}</p>}
-        </div>
-        <div className="xpp-today-row">
-          <p className={`xpp-today-line${line.tone && !judge ? ` ${line.tone}` : ''}${line.done ? ' is-done' : ''}`} role={line.failed ? 'alert' : undefined} data-testid="xp-today-line">{lineText}{line.failed && <> · <button type="button" className="link" data-testid="xp-count-retry" onClick={retryCount}>{XP_FAIL_AR.retry}</button></>}</p>
-          {!line.failed && !line.done && !!t && inbox.total > 0 && <button type="button" className="btn gold sm" data-testid="xp-open-first" onClick={openFirst}>{XP_INBOX_AR.openFirst}</button>}
-        </div>
-      </section>
+      {/* شاشة البداية: العدد كبيرًا وزر يفتح أول بند، وصف الجهات من توزيع العدد نفسه (xp-stage.js). والجملة تحته: المتأخر وحاله.
+          المحكّم بلا صف جهات: عمله كله بلا جهة */}
+      <XpStage name={e.full_name} sub={[e.title, roles.join('، ')].filter(Boolean).join(' · ')} role={judge ? '' : d.supervisor ? PORTAL_ROLE_AR.supervisor : PORTAL_ROLE_AR.expert}
+        title={stageTitle({ total: inbox.total, decisionsOnly: inbox.decisionsOnly, done: line.done && !cohort, isNew, failed: !!line.failed, counted: !!t, org: orgOn ? orgs.find((x) => x.sel === cohort)?.name || orgNames.current.get(cohort) || '' : '' })}
+        total={whole.total} orgs={judge || !counted || noScope ? [] : orgs} sel={orgOn ? cohort : ''} onOrg={pickOrg} onAll={() => pickCohort('')}
+        line={<p className={`xpp-today-line${line.tone && !judge ? ` ${line.tone}` : ''}${line.done ? ' is-done' : ''}`} role={line.failed ? 'alert' : undefined} data-testid="xp-today-line">{lineText}{line.failed && <> · <button type="button" className="link" data-testid="xp-count-retry" onClick={retryCount}>{XP_FAIL_AR.retry}</button></>}</p>}
+        action={!line.failed && !line.done && !!t && inbox.total > 0 && <button type="button" className="xg-go" data-testid="xp-open-first" onClick={openFirst}>{XP_STAGE_AR.start}</button>} />
       {dayLive && <div className="xpp-pointer row between wrap" data-testid="xp-point-day"><span>{XP_VIEW_AR.today}</span><button type="button" className="btn sm" onClick={() => goView('sessions')}>{XP_VIEW_AR.todayOpen}</button></div>}
 
       {/* الصندوق الواحد (قرار المالك 2026-12-13): كل ما ينتظر الخبير مرة واحدة تحت شرائح نوع بعددها، وكل بند يفتح سطح قراره القائم.
@@ -2054,9 +2063,9 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
         <h2 className="sr-only" id="xp-inbox">{XP_INBOX_AR.section}</h2>
         {chips.length > 2 && <SegRadio label={XP_INBOX_AR.kinds} testid="xp-inbox-kinds" className="xpp-seg xpp-inbox-kinds" value={inboxK} options={chips} onChange={pickInbox} />}
         {/* الدفعة لكل أنواع العمل لا للقرارات وحدها، وعددها مع كل اختيار، والاختيار في العنوان */}
-        {cohorts.length > 1 || cohort ? <div className="row wrap xpp-cohorts"><SegRadio label={XP_SCOPE_AR.cohort} testid="xp-cohort-filter" value={cohort} options={[['', XP_SCOPE_AR.all], ...cohorts.map((c) => [c.id, c.name])]} onChange={pickCohort} /></div> : null}
-        {noScope && <p className="small muted" role="alert" data-testid="xp-cohort-failed">{XP_SCOPE_AR.failed} <button type="button" className="link small" onClick={() => { bump('reviews', 'mine'); if (d.scope_error) load(true); }}>{XP_SCOPE_AR.retry}</button></p>}
-        {outside > 0 && <p className="small muted" role="note" data-testid="xp-cohort-outside">{XP_SCOPE_AR.outside(outside)} <button type="button" className="link small" onClick={() => pickCohort('')}>{XP_SCOPE_AR.clear}</button></p>}
+        {cohorts.length > 1 || (cohort && !orgOn) ? <div className="row wrap xpp-cohorts"><SegRadio label={XP_SCOPE_AR.cohort} testid="xp-cohort-filter" value={orgOn ? '' : cohort} options={[['', XP_SCOPE_AR.all], ...cohorts.map((c) => [c.id, c.name])]} onChange={pickCohort} /></div> : null}
+        {noScope && <p className="small muted" role="alert" data-testid="xp-cohort-failed">{cohortQ.startsWith('org:') ? XP_SCOPE_AR.failedOrg : XP_SCOPE_AR.failed} <button type="button" className="link small" onClick={() => { bump('reviews', 'mine'); if (d.scope_error) load(true); }}>{XP_SCOPE_AR.retry}</button></p>}
+        {outside > 0 && <p className="small muted" role="note" data-testid="xp-cohort-outside">{(orgOn ? XP_SCOPE_AR.outsideOrg : XP_SCOPE_AR.outside)(outside)} <button type="button" className="link small" onClick={() => pickCohort('')}>{orgOn ? XP_SCOPE_AR.clearOrg : XP_SCOPE_AR.clear}</button></p>}
         {(inbox.total > 0 || inbox.by.reading > 0) && <CountDefs />}
       </section>}
       {!inboxK && pointer(inbox.by.f360, XP_VIEW_AR.f360, 'f360')}
@@ -2080,7 +2089,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       <div hidden={!shows('second') || !!cohort}><Guard key={`second${mounts.second || 0}`} title={ITEM_KIND_AR.second.name} onFail={crash('second', ['second'])}><SecondOpinionInbox initial={pre.second} rev={revs.second} onCount={onSecond} onFail={(v) => mark('second', v)} onData={keep('second')} /></Guard></div>
       {/* «تحكيمي» (لجنة التحكيم، المرحلة الثالثة): لا يظهر إلا لمن له دعوة أو بنود، فاللجنة المطفأة لا تغيّر اللوحة.
           دعوة التحكيم وبنوده عمل بمهلة، والقسم لا يظهر أصلًا لغير المدعو */}
-      <div id="xp-panel" hidden={!shows('panel')}><Guard key={`panel${mounts.panel || 0}`} title={XP_INBOX_AR.kind.panel} onFail={crash('panel', ['panel_calls', 'panel_items'])}><PanelWork rev={revs.panel} focused={judge} cohort={cohort} onCount={onPanel} onFail={(v) => mark('panel', v)} onCalls={keep('panel_calls')} onItems={keep('panel_items')} initialCalls={pre.panel_calls || (bundled('panel_calls') ? { success: true, calls: [] } : undefined)} initialItems={pre.panel_items || (bundled('panel_items') ? { success: true, total: 0 } : undefined)} /></Guard></div>
+      <div id="xp-panel" hidden={!shows('panel') || orgOn}><Guard key={`panel${mounts.panel || 0}`} title={XP_INBOX_AR.kind.panel} onFail={crash('panel', ['panel_calls', 'panel_items'])}><PanelWork rev={revs.panel} focused={judge} cohort={orgOn ? '' : cohort} onCount={onPanel} onFail={(v) => mark('panel', v)} onCalls={keep('panel_calls')} onItems={keep('panel_items')} initialCalls={pre.panel_calls || (bundled('panel_calls') ? { success: true, calls: [] } : undefined)} initialItems={pre.panel_items || (bundled('panel_items') ? { success: true, total: 0 } : undefined)} /></Guard></div>
       <div hidden={!shows('peer')}><Guard key={`peers${mounts.peers || 0}`} title={XP_INBOX_AR.kind.peer} onFail={crash('peers', ['peers'])}><PeerQueue initial={pre.peers} rev={revs.peers} onChanged={settled} cohort={cohort} onCount={setPeerItems} onFail={(v) => mark('peers', v)} /></Guard></div>
       {/* «أعدتُها وتنتظر المشارك»: للاطلاع وحده، خارج أعداد الصندوق (xp.returned-mine من الحالات القائمة) */}
       <div hidden={!shows('reviews')}><Guard title={XP_RETURNED_AR.title}><ReturnedMine initial={pre.returned || (bundled('returned') ? { success: true, items: [], total: 0 } : undefined)} added={returnedNow} onFile={openFile} cohort={cohort} /></Guard></div>

@@ -27,8 +27,8 @@ export const scopeOf = (x) => Object.fromEntries(SCOPE_FIELDS.filter((f) => x?.[
 /** مفتاح الموضع: جهة ودفعة معًا، والمستقل وحده، وما لم تُعرف جهته وحده فلا يختلط بالأفراد @param {any} x */
 export const scopeKey = (x) => (x?.independent ? 'independent' : `${x?.org_id === undefined ? '?' : x.org_id || ''}|${x?.cohort_id || ''}`);
 
-/** هل البند في الدفعة المختارة؟ بلا اختيار: كل شيء. وما لا دفعة له (المستقل) خارج أي دفعة @param {any} x @param {string} [cohort] */
-export const inCohort = (x, cohort = '') => !cohort || x?.cohort_id === cohort;
+/** هل البند في الدفعة المختارة؟ بلا اختيار: كل شيء. وما لا دفعة له (المستقل) خارج أي دفعة. و'org:<معرف>' جهة، و'org:none' من لا جهة له @param {any} x @param {string} [cohort] */
+export const inCohort = (x, cohort = '') => !cohort || (cohort.startsWith('org:') ? !x?.independent && x?.org_id !== undefined && (x.org_id || 'none') === cohort.slice(4) : x?.cohort_id === cohort);
 
 /**
  * توزيع أعداد على الجهات والدفعات من صفوفها. rows: { kind, late?, test?, n?, ...SCOPE_FIELDS }. لكل موضع عدد كل نوع بلا حساب الاختبار

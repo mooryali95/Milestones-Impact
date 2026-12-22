@@ -42,7 +42,7 @@ export function narrowQueue(queue, cohort = '') {
   const items = (queue.items || []).filter((x) => inCohort(x, cohort));
   const by_key = {};
   for (const x of items) if (!x.is_test) by_key[x.key] = (by_key[x.key] || 0) + (x.n || 1);
-  return { ...queue, items, by_key, raters: queue.raters_by ? queue.raters_by[cohort] || 0 : 0 };
+  return { ...queue, items, by_key, raters: cohort.startsWith('org:') ? 0 : queue.raters_by ? queue.raters_by[cohort] || 0 : 0 };
 }
 
 /** عمل التحكيم لدفعة: { n, late } من أعداد كل دفعة (panelCohorts)، وبلا دفعة عدده كله */

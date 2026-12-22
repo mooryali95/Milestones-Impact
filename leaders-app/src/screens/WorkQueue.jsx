@@ -6,7 +6,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import QueueNav from '../../../shared/ui/QueueNav.jsx';
 import { xpCall } from '../api.js';
 import { workPos, workRows } from '../xp-queue.js';
-import { parseXpRoute } from '../xp-route.js';
+import { parseXpRoute, scopeOfRoute } from '../xp-route.js';
+import { inCohort } from '../../../supabase/functions/leaders-api/person-scope.js';
 import Scope from '../Scope.jsx';
 import { XP_QUEUE_AR, XP_VIEW_AR, XP_WORK_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
 
@@ -15,13 +16,13 @@ const SKIN = Object.freeze({ nav: 'xw-bar', at: 'xw-at', row: 'xw-steps', btn: '
 export { Scope };
 
 /** الطابور من الخادم (xp.reviews part = 'queue')، ويُقرأ من جديد مع كل بند يُفتح. تعذّره لا يحجب القرار: لا قائمة وحسب.
- *  والدفعة المختارة في «صندوقك» (?cohort= في العنوان) تقصره عليها، فـ«التالي» من القائمة التي فُتح منها البند.
+ *  والدفعة أو الجهة المختارة في «صندوقك» (?cohort= و?org= في العنوان) تقصره عليها، فـ«التالي» من القائمة التي فُتح منها البند.
  *  settled: ما قُرّر في هذه الزيارة (createSettled)، فلا يعود منتظرًا ولو سبقت القراءةُ حفظَه. والمفتوح (current) يبقى في موضعه */
 export function useWorkQueue(dep, current, settled) {
   const [got, setGot] = useState({ rows: [], at: 0, all: false });
   useEffect(() => { let on = true; const at = Date.now(); xpCall('xp.reviews', { part: 'queue' }).then((d) => { if (on && d?.success) setGot({ rows: workRows(d), at, all: !!d.scope_error }); }, () => null); return () => { on = false; }; }, [dep]);
-  const { cohort } = parseXpRoute(location.pathname, location.search);
-  return got.rows.filter((r) => r.key === current || ((!cohort || got.all || r.cohort === cohort) && !settled?.hides(r.key, got.at)));
+  const cohort = scopeOfRoute(parseXpRoute(location.pathname, location.search));
+  return got.rows.filter((r) => r.key === current || ((!cohort || got.all || inCohort(r.src, cohort)) && !settled?.hides(r.key, got.at)));
 }
 
 const BLANK = Object.freeze({ rating: 0, feedback: '', keep: false });

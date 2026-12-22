@@ -9,6 +9,7 @@
 //   ?item=<نوع>:<معرف>       بند «الإشراف» المفتوح للقرار فيها
 //   ?k=<نوع>                 شريحة «صندوقك» (INBOX_KINDS في xp-inbox.js)، وغيابه «الكل»
 //   ?cohort=<معرف الدفعة>    مرشح الدفعة في «صندوقك» (xp-scope.js)، وغيابه كل الدفعات. يبقى عند فتح ملف أو قرار والرجوع منه
+//   ?org=<معرف الجهة>       مرشح الجهة من شاشة البداية (xp-stage.js)، و'none' من لا جهة له. يحل محل ?cohort= ولا يجتمعان
 //   ?read=model              «للقراءة» حسب النموذج (H12)، وغيابه «حسب المشارك»
 //   ?col=waiting|idle|late   عمود متابعة في «مشاركوك» معروض كله
 //   ?q=<بحث>&needs=1         بحث «مشاركوك» وتصفية «بانتظارك»
@@ -35,7 +36,7 @@ function legacyView(s) {
   return ref.includes('mine') || s.has('q') || s.has('needs') || s.has('col') ? 'people' : '';
 }
 
-/** @returns {{ file: string|null, decide: string|null, card: string|null, read: 'model'|null, col: string|null, q: string, needs: boolean, k: string, cohort: string, view: string, item: string|null }} */
+/** @returns {{ file: string|null, decide: string|null, card: string|null, read: 'model'|null, col: string|null, q: string, needs: boolean, k: string, cohort: string, org: string, view: string, item: string|null }} */
 export function parseXpRoute(pathname = '/x', search = '') {
   const m = /^\/x\/([pcg])\/([^/]+)\/?$/.exec(pathname || '');
   let file = null, decide = null, card = null;
@@ -54,6 +55,7 @@ export function parseXpRoute(pathname = '/x', search = '') {
     needs: s.get('needs') === '1',
     k: INBOX_KINDS.includes(s.get('k')) ? s.get('k') : '',
     cohort: ID_RE.test(s.get('cohort') || '') ? s.get('cohort') : '',
+    org: ID_RE.test(s.get('org') || '') ? s.get('org') : '',
     view,
     item: view === 'supervision' && ITEM_RE.test(s.get('item') || '') ? s.get('item') : null,
   };
@@ -69,6 +71,11 @@ export function mergeXpSearch(search, patch) {
   const out = s.toString();
   return out ? `?${out}` : '';
 }
+
+/** المرشح الواحد لعمل الصندوق من العنوان: الدفعة، أو الجهة 'org:<المعرف>' (inCohort)، أو '' */
+export const scopeOfRoute = ({ cohort = '', org = '' }) => (org ? `org:${org}` : cohort);
+/** ما يُكتب في العنوان لمرشح مختار */
+export const scopePatch = (sel) => (sel.startsWith('org:') ? { org: sel.slice(4), cohort: null } : { cohort: sel, org: null });
 
 /** مسار شاشة: ملف مشارك أو اللوحة */
 export const xpPath = (file) => (file ? `${XP_BASE}/p/${encodeURIComponent(file)}` : XP_BASE);
