@@ -58,7 +58,9 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
         rows.push(...added);
         return { data: single ? added[0] : added, error: null };
       }
-      const view = (r: Row) => { const extra = opts.embed?.(table, r, tables); return extra ? { ...r, ...extra } : r; };
+      // اسم بديل لحقل نصي من jsonb في الأعمدة (sent_at:pending_update->>sent_at)
+      const alias = [...cols.matchAll(/(\w+):(\w+->>\w+)/g)].map((m) => [m[1], m[2]]);
+      const view = (r: Row) => { const extra = opts.embed?.(table, r, tables); return extra || alias.length ? { ...r, ...extra, ...Object.fromEntries(alias.map(([k, c]) => [k, json(r, c)])) } : r; };
       const hit = rows.filter((r) => { const v = view(r); return filters.every((f) => f(v)); });
       if (op.kind === 'update') { writes.push({ table, kind: 'update', value: op.value, ids: hit.map((r) => r.id) }); hit.forEach((r) => Object.assign(r, structuredClone(op.value))); }
       if (op.kind === 'delete') {
@@ -69,7 +71,7 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
       }
       if (head) return { data: null, count: hit.length, error: null };
       const sorted = [...hit].sort((a, b) => {
-        for (const [c, asc] of orders) { const x = String(a[c] ?? ''), y = String(b[c] ?? ''); if (x !== y) return (x < y ? -1 : 1) * (asc ? 1 : -1); }
+        for (const [c, asc] of orders) { const x = String(get(a, c) ?? ''), y = String(get(b, c) ?? ''); if (x !== y) return (x < y ? -1 : 1) * (asc ? 1 : -1); }
         return 0;
       });
       const out = sorted.slice(offset, offset + limit).map(view);
@@ -113,12 +115,12 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
       or: (t: string) => { filters.push(cond(`or(${t})`)); return q; },
       like: (c: string, v: string) => { const re = likeRe(v, ''); filters.push((r) => r[c] != null && re.test(String(r[c]))); return q; },
       ilike: (c: string, v: string) => { const re = likeRe(v, 'i'); filters.push((r) => r[c] != null && re.test(String(r[c]))); return q; },
-      neq: (c: string, v: unknown) => { filters.push((r) => r[c] !== v); return q; },
+      neq: (c: string, v: unknown) => { filters.push((r) => get(r, c) !== v); return q; },
       in: (c: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[c])); return q; },
       contains: (c: string, v: any) => { filters.push((r) => Array.isArray(v) ? v.every((x) => (r[c] || []).includes(x)) : Object.entries(v || {}).every(([k, x]) => (r[c] || {})[k] === x)); return q; },
       is: (c: string, v: unknown) => { filters.push((r) => (r[c] ?? null) === v); return q; },
       not: (c: string, o: string, v: unknown) => {
-        if (o === 'is') filters.push((r) => (r[c] ?? null) !== v);
+        if (o === 'is') filters.push((r) => (get(r, c) ?? null) !== v);
         else if (o === 'in') filters.push((r) => !inList(v).includes(String(r[c])));
         else filters.push((r) => r[c] !== v);
         return q;

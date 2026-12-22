@@ -12,7 +12,7 @@ import { inProgram, instantAvailable, orgCohorts } from './logic.js';
 import { ownerOf } from './journey-timeline.js';
 import { stageRules } from './journey.js';
 import { isSprint } from './sprint.js';
-import { changeFacts, momentOf } from './cohort-changes.js';
+import { changeFacts, momentOf, REVIEW_WHY } from './cohort-changes.js';
 import { countsItem, countedItems, countedSessions } from './optional.js';
 import { effectiveDue } from './due-extensions.js';
 
@@ -195,15 +195,15 @@ function itemTurn(it, stage, now) {
     return turn('participant', 'لم يحجز جلسته');
   }
   if (owner === 'expert') return turn('expert', 'لقاء يسجله المستشار');
-  if (it.kind === 'model') return act?.status === 'submitted' ? turn('admin', 'تسليم ينتظر المراجعة') : act ? turn('participant') : turn('none');
+  if (it.kind === 'model') return act?.status === 'submitted' ? turn('admin', REVIEW_WHY) : act ? turn('participant') : turn('none');
   if (it.kind === 'capstone') {
     if (!act) return turn('none');
     if (act.sections) return turn('participant');
-    if (act.status === 'submitted') return turn('admin', 'تسليم ينتظر المراجعة');
+    if (act.status === 'submitted') return turn('admin', REVIEW_WHY);
     return !act.status || act.status === 'draft' || act.status === 'returned' ? turn('participant') : turn('none');
   }
   // قراءة ومشاهدة ومنهج وأداة مختبر واستبانة وبند يدوي (رفع، نموذج، تدريب): عليه، إلا ما سلّمه وينتظر المراجعة
-  if (it.status === 'submitted') return turn('admin', 'تسليم ينتظر المراجعة');
+  if (it.status === 'submitted') return turn('admin', REVIEW_WHY);
   return turn('participant');
 }
 /** على من الدور في مرحلة المشارك الحالية @param {any} stage مرحلة من رحلته @param {any} [today]

@@ -677,9 +677,9 @@ export function resolveStages(stages, { overrides = {}, cohortStart = null, toda
     const before = stages.slice(0, i).filter((x) => stageRules(x).mode === 'required' && (!tracks.length || laneKey(x) !== 'track'));
     const dueWaits = tracks.length ? tracks.filter((t) => t.key !== s.key && stageRules(t).due_before === s.key && !trackReady(t)).map((t) => t.key) : [];
     let unlocked, waits = [];
-    // السبرنت يُفتح بتاريخه بعد اكتمال ما ليس سبرنتًا قبله، ولو لم يكتمل السبرنت السابق؛ وبلا تاريخ (دفعة مفتوحة) باكتمال السابق.
-    // تاريخه (opens_on) من خطة الدفعة، يضعه المستدعي على المرحلة (participant.ts)
-    const sprint = r.unlock === 'previous' && isSprint(s);
+    // السبرنت ويوم الختام بعده يُفتحان بتاريخهما بعد اكتمال ما ليس سبرنتًا قبلهما، ولو لم يكتمل سبرنت سابق: من تأخر في قراءة لا يفوته
+    // اليوم. وبلا تاريخ (دفعة مفتوحة) باكتمال السابق. التاريخ (opens_on) من خطة الدفعة (sprintOpens)، يضعه المستدعي على المرحلة
+    const sprint = r.unlock === 'previous' && (isSprint(s) || !!s.opens_on);
     const opened = sprint && !!s.opens_on && new Date(now + RIYADH_MS).toISOString().slice(0, 10) >= s.opens_on;
     if (ov === 'open') unlocked = true;
     else if (r.unlock === 'always') unlocked = true;

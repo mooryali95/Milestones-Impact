@@ -4,6 +4,7 @@ import fx from './sprint.fixture.json';
 import { autoCounts, cleanSprintRule, foldOffSprints, personalSprints, sprintIssues, sprintSettings, spreadSessions, TRACK_KEYS, tracksAt } from '../../supabase/functions/leaders-api/sprint.js';
 import { distribute, partition, sprintProgram, sprintRequirements } from '../../supabase/functions/leaders-api/sprint-template.js';
 import { cleanStageRules, stageRules } from '../../supabase/functions/leaders-api/journey.js';
+import { sprintOpens } from '../../supabase/functions/leaders-api/stage-windows.js';
 import { buildJourney, cohortDefinition, journeyCoherence, readingStatus, stageRulesIssues, trackLevels } from '../../supabase/functions/leaders-api/logic.js';
 
 const library = { modules: fx.modules, models: fx.models, labs: fx.labs };
@@ -74,6 +75,10 @@ describe('الطي: من لا يتلقى سبرنتًا لا يفوته محتو
     expect(journey(d, 'M1I1L1', { overrides: { [s4.key]: 'include' } }).filter((s) => s.sprint)).toHaveLength(4);
     expect(journey(d, 'M2I2L2', { overrides: { [s4.key]: 'exclude' } }).filter((s) => s.sprint)).toHaveLength(3);
   });
+  it('فتح سبرنت مضاف أو إكماله لا يسحبه من صاحبه', () => {
+    const [, , , s4] = sprints(d);
+    for (const ov of ['open', 'complete', 'skip']) expect(personalSprints(d, 'M1I1L1', { overrides: { [s4.key]: ov } }).stages.some((s) => s.key === s4.key)).toBe(true);
+  });
   it('قبل اعتماد المستوى يظهر المشترك وحده', () => {
     expect(personalSprints(d, null).stages.filter((s) => s.rules.sprint)).toHaveLength(3);
   });
@@ -98,6 +103,15 @@ describe('الفتح والاكتمال', () => {
     expect(st(before, s2.key).lock_reason).toContain('2027-01-17');
     expect(st(journey(d, 'M1I1L1', { opens, today: '2027-01-16T22:00:00Z' }), s2.key).status).toBe('active');
     expect(st(journey(d, 'M1I1L1', { opens, today: '2027-01-10', done: (r) => r.stage_key === s1.key, progress: Object.fromEntries(d.requirements.filter((r) => r.stage_key === s1.key).map((r) => [r.id, { status: 'done' }])), state: { ...STATE, preRated: true } }), s2.key).status).toBe('active');
+  });
+  it('يوم الختام يُفتح في يومه لمن تأخر في سبرنت، ومراحل الأثر لا', () => {
+    const opens = sprintOpens(d.stages, { starts_on: '2027-01-03', schedule: {} });
+    expect(Object.keys(opens)).toEqual([...sprints(d).map((s) => s.key), 'sp-t-end']);
+    const day = opens['sp-t-end'];
+    const late = journey(d, 'M2I2L2', { opens, today: day });
+    expect(st(late, 'sp-t-end').status).toBe('active');
+    expect(st(late, 'support').status).toBe('locked');
+    expect(st(journey(d, 'M2I2L2', { opens, today: opens[s2.key] }), 'sp-t-end')).toMatchObject({ status: 'locked', lock: { date: day, sprint: true } });
   });
   it('التاريخ لا يتخطى بوابة القبول', () => {
     const j = journey(d, 'M1I1L1', { opens: { [s1.key]: '2027-01-03' }, today: '2027-02-01', state: { ...STATE, placementApproved: false } });

@@ -195,7 +195,7 @@ test('العدد 5 ثم 3 ثم 7 ثم 5: لا صف محفوظ يضيع، وال�
   await save(page).click();
   await expect(page.getByTestId('sb-state')).toHaveText('محفوظ');
   const body = last(st, 'admin.sprint-save');
-  expect(st.calls.filter((c) => c.action === 'admin.sprint-save')).toHaveLength(1);
+  await expect.poll(() => st.calls.filter((c) => c.action === 'admin.sprint-save').length).toBe(1);
   expect(body.settings).toEqual({ unit: 'جولة', cap: 4.5, min: 3, auto: true });
   expect(body.sprints).toHaveLength(6);
   for (const id of before) expect(ids(body.sprints)).toContain(id);

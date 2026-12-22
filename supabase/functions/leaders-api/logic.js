@@ -533,6 +533,7 @@ export function buildJourney({ stages, requirements, progress, levels, state, ac
     const n = countedProgress(list);
     return { ...stage, items: gateSurveys(list), done: n.done, total: n.total };
   // سبرنت لا بند فيه يخصه لا يظهر ولا يقفل ما بعده
+  // optional-exempt: هل فيه ما يُعرض له أصلًا، إلزاميًا كان أو اختياريًا، لا عدّ إنجاز
   }).filter((s) => !isSprint(s) || s.items.length);
   return numberSprints(resolveStages(withItems, { overrides, cohortStart, today, detail, ...(signals ? { signals } : {}) }));
 }

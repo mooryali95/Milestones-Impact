@@ -2,10 +2,10 @@
 // صندوق «ينتظرني»: كل ما ينتظر قرار الإدارة في قائمة واحدة، الأقدم أولًا
 // ════════════════════════════════════════════════════════════════
 // من admin.inbox (inbox.js على الخادم): تسعة أنواع بعمرها ووجهتها. الرقاقات تفلتر بالنوع، والمتأخر عن مهلة نوعه
-// معلَّم. رده هو رد عدّادات التبويبات نفسه (pending.js، «العدّ الواحد»)، فلا يختلف عدّاد عن الصندوق.
+// معلَّم. وما عند المراجع أو المشرف من بنود المراجعة في «عند غيرك» أسفله (InboxElsewhere)، خارج كل عدد. رده هو رد عدّادات التبويبات نفسه (pending.js، «العدّ الواحد»)، فلا يختلف عدّاد عن الصندوق.
 // «اعتمد الجاهزين»: نافذة BulkApprove نفسها على المنتظرين الأقدم أولًا، ومعاينتها على الخادم تعطي «7 جاهزون، 5 تحتاج نظرك»؛ ولا جاهز: «راجع طلبات الاعتماد (5)…» بلا سطر ثانٍ.
 import { openFromList } from '../review-queue.js';
-import { PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { INBOX_LADDER_AR, PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useEffect, useState } from 'react';
 import { L } from '../leaders.js';
 import { Spinner, useUI } from '../ui.jsx';
@@ -15,6 +15,7 @@ import BulkApprove from './BulkApprove.jsx';
 import { askOpen } from './Erasure.jsx';
 import { ageAr, approvalIdsOf, INBOX_KINDS, readyLineAr } from '../../../supabase/functions/leaders-api/inbox.js';
 import { BULK_APPROVE_MAX } from '../../../supabase/functions/leaders-api/approval.js';
+import InboxElsewhere from './InboxElsewhere.jsx';
 import { INBOX_VIEWS, inboxView } from '../today.js';
 import { evidencePreview, reviewClass } from '../../../supabase/functions/leaders-api/review-class.js';
 
@@ -190,6 +191,7 @@ export default function Inbox({ contacts = 0, canWrite, onPerson, view = '', onV
                 <button type="button" className="la-link" onClick={() => open(i)}>{i.title || INBOX_KINDS[i.kind].label}</button>
                 <span className={`la-chip ${i.late ? 'bad' : i.soon ? 'warn' : ''}`}>{i.kind_ar}{i.late ? ' · متأخر' : i.soon ? ' · قريب' : ''}</span>
                 {i.sub && <small className="la-muted">{i.sub}</small>}
+                {i.why_ar && <small className="la-muted">{i.why_ar}</small>}
                 {i.kind === 'requirement' && evidence[i.id]?.path && <button type="button" className="la-link" onClick={() => openEvidence(i)}>الدليل</button>}
                 {i.kind === 'requirement' && evidence[i.id]?.preview && (
                   <small className="inbox-evidence">{evidence[i.id].preview.file ? `ملف: ${evidence[i.id].preview.file}` : `«${evidence[i.id].preview.text}»`}</small>
@@ -210,8 +212,11 @@ export default function Inbox({ contacts = 0, canWrite, onPerson, view = '', onV
           {shown.length > 60 && <p className="la-muted small">يُعرض أقدم 60 من {shown.length}. اختر نوعًا لتضييق القائمة.</p>}
         </>
       )}
+      <InboxElsewhere box={d.elsewhere} onOpen={open} />
       {/* طلبات التواصل من دالة أخرى (admin-api): عددها من عدّاد السياق نفسه، وبابها شاشتها */}
       {contacts > 0 && <p className="inbox-contacts"><a className="la-link" href="#/contacts">طلبات تواصل جديدة من الموقع</a> <b>{contacts}</b></p>}
+      {/* نوع بلغ حد قراءته: عدده هنا ليس كل ما عنده، فيُقال ولا يُقطع صامتًا */}
+      {d.capped?.length > 0 && <p className="la-muted small" data-testid="inbox-capped">{INBOX_LADDER_AR.capped(d.capped.map((k) => INBOX_KINDS[k]?.label || k))}</p>}
       {d.skipped?.length > 0 && <p className="la-muted small">تعذّرت قراءة: {d.skipped.map((k) => INBOX_KINDS[k]?.label || k).join('، ')}.</p>}
     </section>
   );

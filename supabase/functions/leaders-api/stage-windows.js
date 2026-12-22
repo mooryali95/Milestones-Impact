@@ -412,9 +412,11 @@ export function personalCohort(cohort, joinedAt) {
 export function stageWindows(stages, cohort = {}) {
   return cohortPlan(stages, cohort).windows;
 }
-/** تاريخ فتح كل سبرنت من خطة الدفعة المؤرخة. بلا سبرنتات أو بلا تواريخ: {} @returns {Record<string, string>} */
+/** تاريخ فتح كل سبرنت، وما يليه من التأهيل (يوم الختام)، من خطة الدفعة المؤرخة. بلا سبرنتات أو بلا تواريخ: {} @returns {Record<string, string>} */
 export function sprintOpens(stages, cohort = {}) {
-  const list = (stages || []).filter((s) => s.active !== false && isSprint(s));
+  const live = (stages || []).filter((s) => s.active !== false).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+  const first = live.findIndex((s) => isSprint(s));
+  const list = first < 0 ? [] : live.slice(first).filter((s) => isSprint(s) || (stagePhase(s) === 'qualification' && !stageRules(s).lane && stageRules(s).unlock === 'previous'));
   if (!list.length || !cohort?.starts_on || cohort?.is_default) return {};
   const w = stageWindows(stages, cohort);
   return Object.fromEntries(list.filter((s) => w[s.key]?.from).map((s) => [s.key, w[s.key].from]));

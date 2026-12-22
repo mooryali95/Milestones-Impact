@@ -11,6 +11,8 @@
 // بعددها موزعة على ما بقي. أما اليوم الحي وأداة المختبر واللقاء والاستبانة والفيديو فلمن يتلقاه وحده.
 // برنامج بلا rules.sprint لا يمر بشيء هنا: تعيد الدوال مدخلها نفسه، فلا تتغير رحلة قائمة بحرف.
 
+import { DIMENSION_SHORT_AR, DIMENSIONS, TRACK_COUNT } from './labels.js';
+
 /** @typedef {{ for: string[] | null, ask: string, unit: string, cap: number, min: number, auto: boolean }} SprintRule */
 
 export const SPRINT_MAX = 12;
@@ -20,8 +22,8 @@ export const SPRINT_CAP_DEFAULT = 4.5;
 export const SPRINT_MIN_DEFAULT = 3;
 export const SPRINT_ASK_MAX = 160;
 export const SPRINT_UNIT_MAX = 20;
-export const SPRINT_DIMS = Object.freeze(['milestone', 'impact', 'leadership']);
-export const SPRINT_DIM_AR = Object.freeze({ milestone: 'المشاريع', impact: 'الأثر', leadership: 'القيادة' });
+export const SPRINT_DIMS = Object.freeze(DIMENSIONS.map((d) => d.key));
+export const SPRINT_DIM_AR = DIMENSION_SHORT_AR;
 const TRACK_RE = /^M[1-3]I[1-3]L[1-3]$/;
 export const TRACK_KEYS = Object.freeze([1, 2, 3].flatMap((m) => [1, 2, 3].flatMap((i) => [1, 2, 3].map((l) => `M${m}I${i}L${l}`))));
 
@@ -127,6 +129,7 @@ export function foldSprints(requirements, sprints, kept) {
     const to = target.get(r.stage_key);
     if (!to) { stay.push(r); continue; }
     if (SPRINT_LIVE_KINDS.includes(r.kind)) continue;
+    // optional-exempt: توزيع الجلسات المطلوبة عند الطي لا عدّ إنجاز، والاختياري لا يزيد عدد المطلوب
     if (coach(r) && hosts.length) { if (r.required !== false) extra += sessionsOf(r); continue; }
     // الترتيب بعد بنود السبرنت الذي ينطوي فيه، بترتيب سبرنته الأصلي ثم ترتيبه فيه
     moved.push({ ...r, stage_key: to, folded_from: r.stage_key, sort: 1000 * (1 + (order.get(r.stage_key) ?? 0)) + (Number(r.sort) || 0) });
@@ -148,8 +151,9 @@ export function foldSprints(requirements, sprints, kept) {
 export function receivedSprints(sprints, key, overrides = {}) {
   const out = new Set(sprints.filter((s) => {
     const ov = overrides?.[s.key];
-    if (ov === 'include') return true;
+    // لكل مرحلة تدخل واحد: فتح سبرنت مضاف أو إكماله بعد إضافته لا يسحبه من صاحبه، فكل تدخل غير الاستبعاد إبقاء له
     if (ov === 'exclude') return false;
+    if (ov) return true;
     const f = sprintRule(s)?.for;
     return !f || (!!key && f.includes(key));
   }).map((s) => s.key));
@@ -268,6 +272,10 @@ export function sprintLayout(stages, requirements) {
 }
 
 // ── الفحص ──
+/** @param {number} n */
+const tracksAr = (n) => (n === 1 ? 'مسار واحد' : n === 2 ? 'مسارين' : n <= 10 ? `${n} مسارات` : `${n} مسارًا`);
+// الساعات تقدير من عدد الكلمات وزمن الحقول، فزيادة عشر دقائق على الحد لا تستحق تنبيهًا
+export const SPRINT_CAP_SLACK = 1 / 6;
 /** ما يمنع حفظ التوزيع (error) وما ينبه إليه (warn)، بسبب وحل. يقرؤه الخادم واللوحة من هنا فلا يختلفان
  * sprints: [{ key, title_ar, for: string[]|null, reads, docs, others: [{kind}] }]
  * library: { modules: [{ id, dimension, title_ar }], models: [{ key, dimension, title_ar }] }
@@ -306,13 +314,13 @@ export function sprintIssues(sprints, { library = { modules: [], models: [] }, l
   });
   // كل مسار يتلقى سبرنتًا واحدًا على الأقل، ولا يتجاوز أحدها الحد
   const none = TRACK_KEYS.filter((k) => list.length && !list.some((s) => !s.for || s.for.includes(k)));
-  if (none.length) add('error', 'track_none', null, `${none.length === 27 ? 'لا مسار يتلقى أي سبرنت' : `${none.length} من 27 مسارًا بلا أي ${unit}`}`, 'all');
+  if (none.length) add('error', 'track_none', null, `${none.length === TRACK_COUNT ? 'لا مسار يتلقى أي سبرنت' : `${none.length} من ${TRACK_COUNT} مسارًا بلا أي ${unit}`}`, 'all');
   const heavy = new Map();
   for (const k of TRACK_KEYS) {
     const kept = list.map((s, i) => (!s.for || s.for.includes(k) ? i : -1)).filter((i) => i >= 0);
-    for (const [i, h] of sprintHoursFor(list, loads[k], kept)) if (h > cap + 1e-9) heavy.set(i, [...(heavy.get(i) || []), h]);
+    for (const [i, h] of sprintHoursFor(list, loads[k], kept)) if (h > cap + SPRINT_CAP_SLACK) heavy.set(i, [...(heavy.get(i) || []), h]);
   }
-  for (const [i, hs] of [...heavy].sort((a, b) => a[0] - b[0])) add('warn', 'heavy', i, `${name(i)} يبلغ ${Math.max(...hs).toFixed(1)} ساعة في ${hs.length === 1 ? 'مسار واحد' : `${hs.length} مسارًا`}، والحد ${cap}`);
+  for (const [i, hs] of [...heavy].sort((a, b) => a[0] - b[0])) add('warn', 'heavy', i, `${name(i)} يبلغ ${Math.max(...hs).toFixed(1)} ساعة في ${tracksAr(hs.length)}، والحد ${cap}`);
   const left = library.modules.filter((m) => !seen.has(`read:${m.id}`)).length;
   if (left) add('warn', 'unplaced', null, `${left === 1 ? 'باب واحد' : left === 2 ? 'بابان' : left <= 10 ? `${left} أبواب` : `${left} بابًا`} من الكتاب خارج البرنامج`, 'place');
   return out;

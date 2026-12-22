@@ -284,6 +284,7 @@ async function generateSprints(a: any, b: Body) {
   // default_mode: طريقة اليوم الجديد (نوع الرحلة في المعالج)، فلا تغيّر يومًا قائمًا ضبطه المدير. وmode صريح يسري على الكل
   const fresh = b.default_mode === 'online' || b.default_mode === 'in_person' ? b.default_mode : null;
   const items = sprintDayItems({ stages, requirements: def.requirements || [], windows, off, cohort: c }).map((x: any) => (fresh ? { ...x, mode: fresh } : x));
+  // optional-exempt: هل في البرنامج يوم يُنشأ له موعد أصلًا، لا عدّ حضور
   if (!items.length) throw new Fail('لا نشاط حضور في سبرنتات هذه الدفعة ولا في ختامها', 400, 'requirement');
   const undated = items.filter((x: any) => !x.from);
   if (undated.length) throw new Fail(`بلا تاريخ: ${undated.map((x: any) => `«${x.stage_title}»`).join(' و')}. حدد تاريخ بداية الدفعة أولًا`, 400, 'undated');

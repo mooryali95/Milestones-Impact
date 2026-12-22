@@ -5,7 +5,7 @@ import { L } from '../leaders.js';
 import { Spinner, useEscape } from '../ui.jsx';
 import DiffList from './ProgramDiff.jsx';
 import { SPRINT_DIM_AR } from '../../../supabase/functions/leaders-api/sprint.js';
-import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
 import { homeOf, levelAr, libraryOf, PARTS, refusal, sprintName, titleOf, TRACK_KEYS, tracksAr, trackOf, unitCount } from '../sprint-board.js';
 
 export function Sheet({ title, lead = null, onClose, children, foot = null, wide = false, testid }) {
@@ -92,10 +92,10 @@ export function WhoSheet({ d, an, uid, onSet, onClose }) {
   );
   return (
     <Sheet wide title={`من يتلقى «${sprintName(d, i)}»`} onClose={onClose} testid="sb-who"
-      foot={<><button type="button" className="btn-sm primary" disabled={mode === 'pick' && !list.length} onClick={save}>اعتمد</button>{mode === 'pick' && <span className="la-muted" role="status">{list.length ? `${tracksAr(list.length)} من 27` : 'اختر مسارًا واحدًا على الأقل'}</span>}</>}>
+      foot={<><button type="button" className="btn-sm primary" disabled={mode === 'pick' && !list.length} onClick={save}>اعتمد</button>{mode === 'pick' && <span className="la-muted" role="status">{list.length ? `${tracksAr(list.length)} من ${TRACK_COUNT}` : 'اختر مسارًا واحدًا على الأقل'}</span>}</>}>
       <div className="sb-opts">
         {radio('auto', 'تلقائي بالساعات', 'من تطول وثيقته يأخذ عددًا أكبر، ولا يتجاوز أحد سقف الساعات. يسري على البرنامج كله.')}
-        {radio('all', 'للجميع', 'المسارات الـ27 كلها.')}
+        {radio('all', 'للجميع', `المسارات الـ${TRACK_COUNT} كلها.`)}
         {radio('pick', 'مسارات بعينها', 'ومن لا يتلقاه ينضم محتواه المشترك إلى ما قبله.')}
       </div>
       {mode === 'pick' && (

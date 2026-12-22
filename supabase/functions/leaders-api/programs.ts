@@ -344,13 +344,14 @@ async function draftChanges(programIds: string[], versions: any[]): Promise<Reco
 // opt.desk لمكتب اليوم وحده (today-desk.ts): يضيف إلى الرد عضوية كل مشارك وصفوف الورش من القراءة نفسها، فلا يُعاد
 // قراءة المشاركين والتسجيلات والدفعات والورش مرة ثانية. لا يصل إلى ردّ admin.programs
 export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
-  const [programs, versions, cohorts, enr, orgs, reqs] = await Promise.all([
+  const [programs, versions, cohorts, enr, orgs, reqs, stageRows] = await Promise.all([
     db.from('programs').select('*').order('created_at'),
     db.from('program_versions').select('id, program_id, number, label, created_by, created_at').order('number', { ascending: false }),
     db.from('cohorts').select(COHORT_COLS).order('created_at', { ascending: false }),
     db.from('enrollments').select('participant_id, cohort_id, status, created_at'),
     db.from('organizations').select('id, name, short_name, delivery_default, invite_code, status, seats, contract_starts, contract_ends, default_advisor_expert_id').order('name'),
     db.from('stage_requirements').select('program_id, kind, active'),
+    db.from('journey_stages').select('program_id, rules, active'),
   ]);
   // فريق خبراء كل دفعة (الترحيل 20261110190000 مطبّق على الإنتاج منذ 2026-11-10)
   const teamRows = must(await db.from('cohort_experts').select('cohort_id, expert_id')) as any[];
@@ -400,6 +401,8 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
       return {
         ...pr,
         requirements: count(reqs.data || [], (r) => r.program_id === pr.id && r.active !== false),
+        // عدد سبرنتاته: يفتح زر الرحلة لوحتها. تعذّر القراءة يترك الحقل فارغًا فتقرؤه الشاشة وحدها
+        sprints: stageRows.error ? null : count(stageRows.data || [], (s) => s.program_id === pr.id && s.active !== false && isSprint(s)),
         versions: vs.map((v: any) => ({ ...v, cohorts: on(v.id), live_cohorts: on(v.id, true) })),
         draft_changed: pr.id in drafts ? drafts[pr.id] : null,
         unpinned_cohorts: (cohorts.data || []).filter((c: any) => c.program_id === pr.id && !c.program_version_id).length,

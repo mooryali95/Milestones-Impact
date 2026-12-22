@@ -12,7 +12,7 @@ import {
 import { CLOSING_MODELS, distribute, partition, sessionSplit } from '../../supabase/functions/leaders-api/sprint-template.js';
 import { stagePhase, stageRules } from '../../supabase/functions/leaders-api/journey.js';
 import { SYSTEM_REQUIREMENT_CODES } from '../../supabase/functions/leaders-api/content-lock.js';
-import { LEVEL_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { LEVEL_AR, TRACK_COUNT } from '../../supabase/functions/leaders-api/labels.js';
 
 const bySort = (a, b) => (a.sort ?? 0) - (b.sort ?? 0);
 const LEVELS = ['beginner', 'intermediate', 'advanced'];
@@ -510,7 +510,7 @@ export function refusal(d, ctx, an, what, to) {
     const miss = TRACK_KEYS.length - an.fors[i].length;
     let shared = -1;
     an.fors.forEach((f, j) => { if (!f) shared = j; });
-    return { no: `«${sprintName(d, i)}» لا يصل ${tracksAr(miss)} من 27، واليوم الحي للجميع عادة.`,
+    return { no: `«${sprintName(d, i)}» لا يصل ${tracksAr(miss)} من ${TRACK_COUNT}، واليوم الحي للجميع عادة.`,
       fixes: [...(shared >= 0 ? [{ label: `ضعه في «${sprintName(d, shared)}»`, to: d.sprints[shared].uid }] : [{ label: `اجعل «${sprintName(d, i)}» للجميع`, all: to }]), { label: 'ضعه هنا لمن يتلقاه', to, force: true }] };
   }
   return {};

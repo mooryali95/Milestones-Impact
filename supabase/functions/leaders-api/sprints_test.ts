@@ -328,11 +328,17 @@ Deno.test('زيادة سبرنت لمشارك وإنقاصه: بسبب مكتو�
     assertEquals(w.tables.participant_stage_overrides.length, 0);
     await act(extra, 'include', 'طلب جهته سبرنتًا إضافيًا');
     assertEquals((await mine()).length, base.length + 1);
-    // تدخل آخر فوق الإضافة يُخرج السبرنت من رحلته، فيُرد
-    await refused(act(extra, 'open'), 'sprint');
-    const before = JSON.stringify(w.tables.participant_stage_overrides);
-    await refused(A.stageMove(ADMIN, { participant_id: P, stage_key: rowsIn(w, id).stages.filter((s) => s.phase === 'impact').at(-1)!.key, reason: 'طلب جهته', notify: false }), 'sprint');
-    assertEquals(JSON.stringify(w.tables.participant_stage_overrides), before);
+    // تدخل آخر فوق الإضافة يبقي السبرنت في رحلته، وإلغاؤه يعيده إلى عدده
+    await act(extra, 'open');
+    assertEquals((await mine()).length, base.length + 1);
+    await act(extra, null);
+    assertEquals(await mine(), base);
+    await act(extra, 'include', 'طلب جهته سبرنتًا إضافيًا');
+    // نقله إلى ما بعد السبرنت المضاف لا يُسقطه من رحلته
+    await A.stageMove(ADMIN, { participant_id: P, stage_key: rowsIn(w, id).stages.filter((s) => s.phase === 'impact').at(-1)!.key, reason: 'طلب جهته', notify: false });
+    assertEquals((await mine()).length, base.length + 1);
+    w.tables.participant_stage_overrides.splice(0);
+    await act(extra, 'include', 'طلب جهته سبرنتًا إضافيًا');
     await act(extra, null);
     assertEquals(await mine(), base);
     await act(base[1], 'exclude', 'يكفيه ما أنجزه في جهته');

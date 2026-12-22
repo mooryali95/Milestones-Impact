@@ -391,10 +391,10 @@ async function sprintsWith(p: any, def: any, overrides: any[], placements: any[]
 }
 const placementsOf = async (p: any) => (must(await db.from('placements').select('dimension, level, approved_at').eq('participant_id', p.id)) || []) as any[];
 const overridesOf = async (p: any, program: string) => ((must(await db.from('participant_stage_overrides').select('program_id, stage_key, action').eq('participant_id', p.id)) || []) as any[]).filter((o) => o.program_id === program);
-/** للمشارك في المرحلة تدخل واحد: كتابة فتح أو إعفاء فوق «أُضيفت لرحلته» قد تُخرج السبرنت منها. يعيد مفاتيح ما يخرج */
-export async function droppedSprints(p: any, def: any, writes: { key: string; action: string }[]): Promise<string[]> {
+/** حذف تدخل عن سبرنت أُضيف لهذا المشارك وحده يُخرجه من رحلته (أما كتابة فتح أو إكمال فوق الإضافة فتبقيه). يعيد مفاتيح ما يخرج */
+export async function droppedSprints(p: any, def: any, clears: string[]): Promise<string[]> {
   const [placements, now] = await Promise.all([placementsOf(p), overridesOf(p, def.program_id)]);
-  const next = [...now.filter((o) => !writes.some((w) => w.key === o.stage_key)), ...writes.map((w) => ({ program_id: def.program_id, stage_key: w.key, action: w.action }))];
+  const next = now.filter((o) => !clears.includes(o.stage_key));
   const after = await sprintsWith(p, def, next, placements);
   return (await sprintsWith(p, def, now, placements)).filter((k) => !after.includes(k));
 }
@@ -420,11 +420,10 @@ export async function sprintOverride(a: Admin, p: any, def: any, stage: any, act
   if (action === 'exclude' && mine.length < 2) throw new Fail(`${name} وحده في رحلته، فلا يُزال: تبقى الرحلة بلا محتوى`, 400);
   if (action && !own) {
     if (!received) throw new Fail(`${name} ليس في رحلته: أضفه أولًا`, 409, 'sprint');
-    if ((await droppedSprints(p, def, [{ key: stage.key, action }])).includes(stage.key)) throw new Fail(`${name} أُضيف لهذا المشارك وحده، ولا يجتمع معه تدخل آخر. ألغِ الإضافة أولًا`, 409, 'sprint');
     return false;
   }
   // الإزالة، وإلغاء إضافة سابقة، كلاهما يُخرج السبرنت من رحلته: لا بعد بدايته ولا بعد أن عمل فيه
-  if (action === 'exclude' || (action === null && cur === 'include' && !native)) {
+  if (action === 'exclude' || (action === null && cur && cur !== 'exclude' && !native)) {
     const from = (sprintOpens(def.stages, def.cohort) as Record<string, string>)[stage.key];
     if (from && new Date(Date.now() + RIYADH_MS).toISOString().slice(0, 10) >= from) throw new Fail(`بدأ ${name} في ${from}، فلا يُزال من رحلته`, 409, 'sprint_started');
     const j: any = await journeyFor(p, { lite: true });

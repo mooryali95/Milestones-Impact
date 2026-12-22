@@ -2101,6 +2101,21 @@ export const ORG_VIEW_AR = Object.freeze({
   noCohortTitle: 'لا دفعة لجهتك بعد',
   noCohort: 'مشاركوك مسجلون، وتنشئ إدارة البرنامج دفعة جهتك وجدولها. تظهر نتائج الدفعة هنا بعد إنشائها.',
 });
+// صندوق الإدارة وسلّم الملكية (inbox-ladder.js، قرار المالك 2026-12-21): قسم «عند غيرك» ولماذا وصل البند الإدارة
+export const INBOX_LADDER_AR = Object.freeze({
+  title: 'عند غيرك',
+  hint: 'بنود مراجعة لا تُعدّ في «ينتظرني» حتى تصل الإدارة، ولك أن تفتحها وتقرر فيها الآن.',
+  by: Object.freeze({ reviewer: (n) => `عند المراجعين ${n}`, supervisor: (n) => `عند ${ROLE_AR.supervisor} ${n}` }),
+  holder: Object.freeze({ reviewer: (name) => `عند ${name || 'المراجع'}`, supervisor: () => `عند ${ROLE_AR.supervisor}` }),
+  overdue: 'تجاوز مهلته',
+  /** @param {number | null} days أيام حتى يصل الإدارة، وnull لما لا يصعد بالمدة */
+  reaches: (days) => (days == null ? 'بلا مهلة، فلا يصعد' : days <= 1 ? 'يصل الإدارة خلال يوم' : `يصل الإدارة بعد ${daysGenAr(days)}`),
+  why: Object.freeze({ team: 'أُحيل إلى الإدارة', late: 'تجاوز ضعف مهلته', nobody: 'لا مشرف يغطيه', edited: `أعدّه أو عدّله ${ROLE_AR.supervisor}`, unread: 'تعذّر تحديد مراجعه' }),
+  showAll: (n) => `اعرض الكل (${n})`,
+  /** @param {string[]} kinds أنواع بلغت حد قراءتها */
+  capped: (kinds) => `بلغ حد القراءة، فعدده أقل من الحقيقة: ${kinds.join('، ')}.`,
+  kinds: 'نوع البند عند غيرك',
+});
 export const BACKLOG_AR = Object.freeze({
   title: 'طابور الخبراء',
   cols: Object.freeze({ expert: ROLE_AR.expert, open: `ينتظر ${TERM_AR.decision}ه`, oldest: 'أقدم بند', overdue: 'تجاوز المهلة' }),

@@ -562,7 +562,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
         {zones.after.length > 0 && <aside className={`sb-zone sb-fix after${zoneCls('impact')}`} data-zone="impact" aria-label="بعد التأهيل"><header><h3>بعد التأهيل</h3><span>{stagesAr(zones.after.length)}</span></header>{stageList(zones.after)}</aside>}
       </div>
       {zones.service.length > 0 && <p className="sb-strip"><b>بجانب الرحلة لمن يريد:</b> {zones.service.map((s) => s.title_ar).join('، ')}</p>}
-      {!ro && !phone && <p className="sb-hint">اسحب البطاقة إلى مكانها، أو انقرها ثم «انقل». بلوحة المفاتيح: Alt مع الأسهم تنقلها، وDelete يخرجها، وCtrl+Z يتراجع.</p>}
+      {!ro && !phone && <p className="sb-hint">اسحب البطاقة إلى مكانها، أو انقرها ثم «انقل». وبلوحة المفاتيح: مفتاح البديل مع الأسهم ينقلها، ومفتاح الحذف يخرجها.</p>}
 
       {msg && (
         <div className={`sb-msg${msg.tone ? ` ${msg.tone}` : ''}`} role={msg.tone === 'no' ? 'alert' : 'status'} data-testid="sb-msg" onPointerEnter={hold} onPointerLeave={release} onFocus={hold} onBlur={release}>
