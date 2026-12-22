@@ -16,7 +16,7 @@ import { OnboardingNextCard } from '../Onboarding.jsx';
 import { DIMENSIONS, dimOf, fmtPct, MODES, PHASES, PHONE_UI, PROGRESS_TERMS_AR, REQ_STATUS } from '../labels.js';
 import { InitiativeNow } from './InitiativeNow.jsx';
 import { docHoursAr } from '../../../supabase/content/initiative-guide/v1/spine.js';
-import { ErrorBox, POPUP_BLOCKED } from '../ui.jsx';
+import { ErrorBox, JourneySkeleton, POPUP_BLOCKED } from '../ui.jsx';
 import { ADD_TO_CALENDAR_AR, downloadIcs, icsFileName, icsFor, sessionEvent } from '../ics.js';
 import { CERT_KIND_AR, certKindAr, countAr, DOC_EXPORT_FAILED_AR, sessionsBookedAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { sessionsAr } from '../../../supabase/functions/leaders-api/journey.js';
@@ -43,6 +43,7 @@ import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { ringPercent, returnStateAr, nextAction, summaryLineAr } from '../participant-next.js';
 import { fitCertificate, isPhone } from '../cert-mobile.js';
 import PassChecklist, { checkMeta } from './PassChecklist.jsx';
+import { lazyView } from '../reload-view.js';
 const CONTACT_EMAIL = CONTACT.email;
 
 export function deviceLabel() {
@@ -555,14 +556,15 @@ function nextStep(journey) {
   return null;
 }
 
-function Welcome({ firstName, onClose }) {
+// unit: اسم وحدة الرحلة إن كانت سبرنتات، فتُقال خطواتها الخمس بدل «كل مرحلة قائمة تحقق»
+function Welcome({ firstName, onClose, unit = '' }) {
   return (
     <div className="banner mist welcome">
       <span className="ico"><Ico name="hand" /></span>
       <div className="grow">
         <b>أهلًا {firstName}، هكذا تعمل رحلتك</b>
         <ol className="small">
-          <li>كل مرحلة قائمة تحقق: بعض بنودها تؤكدها بنفسك، وبعضها يُوثَّق تلقائيًا من نشاطك.</li>
+          <li>{unit ? `في كل ${unit} الإيقاع نفسه: اقرأ، احضر، تدرّب، طبّق، راجع.` : 'كل مرحلة قائمة تحقق: بعض بنودها تؤكدها بنفسك، وبعضها يُوثَّق تلقائيًا من نشاطك.'}</li>
           <li>المستشار هو من يراجع ما تسلّمه ويعتمد مسارك، وتصلك ملاحظته هنا إن احتاج تعديلًا.</li>
         </ol>
         <IntroVideo className="link small" />
@@ -815,6 +817,8 @@ export function Fold({ title, meta, children, id = null, store = null, wide = fa
 }
 
 const PhaseOpen = ({ children }) => children;
+// رحلة السبرنتات: طور المرحلة الجارية أولًا (يوم الختام أو الأثر)، وبقية الأطوار بترتيبها
+const railOrder = (phases, lead) => { const at = phases.find((p) => p.key === (lead?.phase || 'qualification')); return lead && !lead.sprint && at ? [at, ...phases.filter((p) => p !== at)] : phases; };
 
 // «أ» و«ب» و«ج»: أسماء مراحل تسير معًا في جملة
 export const togetherAr = (titles) => (titles.length < 2 ? titles[0] || '' : `${titles.slice(0, -1).join('» و«')}» و«${titles.at(-1)}`);
@@ -1057,7 +1061,14 @@ function NudgeBanner({ nudge, onGo }) {
   );
 }
 
-export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImpact, onCapstone, onHall, lab, onLab, onLabItem }) {
+// رحلة السبرنتات (stage.sprint من الخادم) عدّتها في قطعة وحدها (SprintHome.jsx)، ورحلة المراحل بلا عدّة: الشاشة نفسها كما كانت
+const SprintKit = lazyView(() => import('./SprintHome.jsx'));
+export default function Journey(props) {
+  if (!props.me.journey.some((s) => s.sprint)) return <JourneyScreen {...props} kit={null} />;
+  return <React.Suspense fallback={<JourneySkeleton />}><SprintKit>{(kit) => <JourneyScreen {...props} kit={kit} />}</SprintKit></React.Suspense>;
+}
+
+function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact, onCapstone, onHall, lab, onLab, onLabItem }) {
   // بعد «سجّل حضوري» من بطاقة الجلسة تُقرأ الرحلة من جديد، فيظهر «سُجّل حضورك» مكان الزر
   const refreshMe = async () => { const r = await call('me'); if (r.success) onUpdate(r); };
   const { journey, profile, participant } = me;
@@ -1084,12 +1095,21 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
   // الخطوة الأخيرة من معالج البداية: بعد إرسال القياس وحتى الاعتماد، مرة واحدة
   const [nextCard, setNextCard] = useState(() => !nextSeen.get());
   const closeNext = () => { nextSeen.set(true); setNextCard(false); };
-  const next = nextStep(journey);
+  // رحلة السبرنتات (sprint-view.js): رقم واحد وأسبوع وخمس خطوات، بدل الحلقة وعد المراحل. sp غائب فالشاشة كما كانت حرفًا.
+  // kit ثابتة طول عمر الشاشة (الانتقال بين النوعين يركّبها من جديد)، فخطّافاها يُستدعيان دائمًا أو لا يُستدعيان أبدًا
+  const nowAt = new Date();
+  const sp = kit ? kit.sprintNow(journey, { approved: !!profile?.approved, now: nowAt }) : null;
+  const panel = kit?.useSprintPanel(journey, store, sp?.lead || null);
+  const moment = kit?.useMoment(kit.completionMoment(journey, { approved: !!profile?.approved, now: nowAt }), store);
+  const spNarrow = useNarrow(!!sp);
+  const next = sp ? kit.nextIn(sp, nowAt) || nextStep(journey.filter((s) => !s.sprint).map((s) => ({ ...s, items: (s.items || []).filter((i) => i.required !== false && !i.waits) }))) : nextStep(journey);
   // «اذهب إليها» يصل إلى البند نفسه لا إلى رأس مرحلته: يُمرَّر إليه ويأخذ التركيز ويُبرز لحظة. وبلا بند (التذكير) رأس المرحلة
-  const goTo = (key, itemId = null) => {
-    setExpanded((s) => new Set(s).add(key));
+  const goTo = (key, wanted = null) => {
     const st = journey.find((x) => x.key === key);
-    if (st) store.set(stageFoldId(st), true);
+    // بند السبرنت في خطوته: يُعرض سبرنته وتُفتح خطوته، والقراءة المدمجة بمعرّفها المعروض
+    const itemId = st?.sprint ? panel.show(key, wanted) : wanted;
+    if (!st?.sprint) setExpanded((s) => new Set(s).add(key));
+    if (st && !st.sprint) store.set(stageFoldId(st), true);
     setTimeout(() => {
       const item = itemId ? document.getElementById(`item-${itemId}`) : null;
       if (!item) return document.getElementById(`stage-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1128,24 +1148,56 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
   // الرأس يتبع قرار التقييم الختامي: لا تهنئة فوق «لم يجتز»، ولا «أثرك موثّق» قبل أن تصدر النتيجة
   const fin = finalView({ final: me.final, approved, allDone: countedN > 0 && doneCount === countedN, hasPolicy: !!me.final_policy, firstName });
   const services = journey.filter((s) => s.lane === 'service');
-  const phased = journeyPhases(journey).phases;
+  const phased = journeyPhases(sp ? journey.filter((s) => !s.sprint) : journey).phases;
   // موعد المراجعة المعلن (D04) بصيغة الجملة؛ وسم المرحلة المرفوع «يوما عمل» يظهر وحده في خط الرحلة
   const reviewWait = APPROVAL_SLA_AR;
   let order = 0;
   const upcoming = approved ? nextSession(journey) : null;
   // سطر العودة وشريط الخطوة التالية (المرحلة 1 من تصور سهولة الاستخدام): من المراحل نفسها، وزر أساسي واحد ثابت أسفل الشاشة
   const returnLine = returnStateAr(journey);
-  const act = participant.status === 'completed' ? null : nextAction({ next, reading, approved });
-  const runAct = () => { if (!act || act.disabled) return; if (act.kind === 'item') goTo(next.stage.key, next.item.id); else if (act.kind === 'read') onHandbook(); };
+  const step = next?.stage.sprint ? kit.stepAction(next.item) : null;
+  const act0 = participant.status === 'completed' ? null : nextAction({ next, reading, approved });
+  const act = act0?.kind === 'item' && step ? { ...act0, label: step.label } : act0;
+  const runAct = () => {
+    if (!act || act.disabled) return;
+    // خطوة السبرنت تفتح مكان العمل نفسه: الكتاب أو النموذج أو المختبر، وما يُنجز في الرحلة يُذهب إليه فيها
+    const a = act.kind === 'item' && step ? next.item.activity : null;
+    if (a && step.target === 'book') onHandbook();
+    else if (a && step.target === 'model') onCapstone({ model_key: a.model_key });
+    else if (a && step.target === 'lab' && onLabItem) onLabItem(a.item_id);
+    else if (act.kind === 'item') goTo(next.stage.key, next.item.id); else if (act.kind === 'read') onHandbook();
+  };
   const consultOn = useConsultReady();
+  // خدمة الاستشارة المتاحة الآن إن كانت في برنامجه: تُفتح بطاقتها حيث هي، ولا حجز ثانٍ في مكان آخر
+  const askService = (k) => { if (!expanded.has(k)) toggle(k); requestAnimationFrame(() => document.querySelector(`[data-service="${k}"] .timeline`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })); };
+  const consult = sp ? services.find((s) => s.status !== 'locked' && (s.items || []).some((i) => i.activity?.type === 'coaching' && i.activity.can_book)) : null;
   const nextBarRef = useMeasuredVar('--next-bar-h');
+  const showSprint = (key) => { panel.pick(key); setTimeout(() => { const h = document.getElementById('spr-steps-h'); h?.scrollIntoView({ behavior: 'smooth', block: 'start' }); h?.focus({ preventScroll: true }); }, 50); };
+  const openStage = (key) => (journey.find((s) => s.key === key)?.sprint ? showSprint(key) : goTo(key));
+  const requirement = (it, open) => (
+    <Requirement key={it.id} item={it} open={open} onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={approved ? onHandbook : null} onImpact={onImpact} onCapstone={approved ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
+  );
+  const sprintMapNode = sp && <kit.SprintMap journey={journey} approved={approved} now={nowAt} shown={panel.stage?.key} onSprint={showSprint} onStage={openStage} />;
+
+  // مجموعتك ومستشارك: تحت الرأس في رحلة المراحل، وفي رحلة السبرنتات بعد الخريطة، فيبقى «هذا الأسبوع» في أول الشاشة
+  const people = approved && (me.group || me.advisor) && (
+      <div className="banner j-people"><span className="ico"><Ico name="people" /></span>
+        <div className="grow">
+          {me.group && <p>مجموعتك: <b>{me.group.name}</b> · {me.group.members} {me.group.members > 2 ? 'أعضاء' : 'عضو'}{me.project_mode === 'group' ? '. مبادرة مجموعتكم واحدة، ووثيقة كل عضو يكتبها بنفسه وتُقيَّم باسمه.' : ''}</p>}
+          {me.advisor && <p data-testid="my-advisor">مستشارك: <b>{me.advisor.full_name}</b>. تصله النماذج التي تسلّمها ويقيّمها.</p>}
+        </div>
+      </div>
+    );
 
   return (
-    <div className="page wide">
+    <div className={sp ? 'page wide spr-page' : 'page wide'}>
       <Notices list={me.notices} />
-      <NudgeBanner nudge={me.nudge} onGo={current ? () => goTo(current.key) : null} />
+      <NudgeBanner nudge={me.nudge} onGo={sp?.lead ? () => goTo(sp.lead.key, next?.stage === sp.lead ? next.item.id : null) : current ? () => goTo(current.key) : null} />
       {approved && <CommitmentCard />}
-      <section className="hero" data-tour="journey-hero">
+      {sp && (moment.shown
+        ? <kit.SprintMoment moment={moment.data} live={moment.live} onClose={moment.close} onLook={() => { moment.close(); openStage(moment.data.next.stage.key); }} />
+        : <kit.SprintHero journey={journey} here={sp} now={nowAt} firstName={firstName} fin={fin} />)}
+      {!sp && <section className="hero" data-tour="journey-hero">
         <div className="stack">
           <p className="eyebrow">رحلتك القيادية</p>
           <h1>{fin.title || (approved ? `${firstName}، رحلتك مفتوحة` : `شكرًا ${firstName}، نتيجتك قيد المراجعة`)}</h1>
@@ -1164,9 +1216,9 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           </div>
         </div>
         <Ring value={ringPercent(me)} />
-      </section>
+      </section>}
       {/* «ملخصك» (توحيد التقدم، المرحلة 4): رقم الإنجاز نفسه في الحلقة، والمراحل والمهام، والخطوة التالية من nextAction، وسطر الوثيقة من الخادم */}
-      {approved && (
+      {approved && !sp && (
         <section className="card stack summary-card" data-testid="summary-card" aria-labelledby="sum-h">
           <h2 id="sum-h">ملخصك</h2>
           <p><b>{PROGRESS_TERMS_AR.journey} {fmtPct(ringPercent(me))}</b></p>
@@ -1211,14 +1263,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
       {approved && <SusCard call={call} initial={susFirst} />}
       {/* مجموعتك ومستشارك في بطاقة واحدة بسطرين (على الهاتف كانت بطاقتين بنحو 230 نقطة لكل منهما).
           مستشارك الفعلي (خبير مجموعتك أو مستشار دفعتك): يصله ما تسلّمه ويقيّمه. الاسم وحده، والتواصل عبر الإدارة */}
-      {approved && (me.group || me.advisor) && (
-        <div className="banner j-people"><span className="ico"><Ico name="people" /></span>
-          <div className="grow">
-            {me.group && <p>مجموعتك: <b>{me.group.name}</b> · {me.group.members} {me.group.members > 2 ? 'أعضاء' : 'عضو'}{me.project_mode === 'group' ? '. مبادرة مجموعتكم واحدة، ووثيقة كل عضو يكتبها بنفسه وتُقيَّم باسمه.' : ''}</p>}
-            {me.advisor && <p data-testid="my-advisor">مستشارك: <b>{me.advisor.full_name}</b>. تصله النماذج التي تسلّمها ويقيّمها.</p>}
-          </div>
-        </div>
-      )}
+      {!sp && people}
       {!approved && profile && (
         <div className="banner gold">
           <span className="ico"><Ico name="hourglass" /></span>
@@ -1244,13 +1289,13 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
             تحت الشاشة الأولى (فحص الجاهزية p-entry-6). وعلى الحاسب أول العمود الأوسط فوق المراحل */}
         <div className="j-asks">
           {participant.status !== 'completed' && <PreManager />}
-          {welcome && approved && <Welcome firstName={firstName} onClose={closeWelcome} />}
+          {welcome && approved && <Welcome firstName={firstName} onClose={closeWelcome} unit={sp ? kit.unitOf(journey) : ''} />}
           {passkey && <PasskeyBanner onDone={(r) => { setPasskey(false); if (r === 'set') setToast('فُعّل مفتاح المرور'); }} />}
         </div>
         <aside className="j-side" aria-label="ما تفعله الآن">
           {/* دفعة المحور («ركّز على المبادرة»، focus.js): الوثيقة في الصدارة دائمًا بنسبتيها، وبقية الرحلة «متاح لك أيضًا» */}
           {approved && me.focus && <InitiativeNow progress={me.progress} focus={me.focus} onOpen={onCapstone} />}
-          {(next || reading || upcoming) && (
+          {sp?.kind !== 'sprint' && (next || reading || upcoming) && (
             <div className="next-grid j-next" data-tour="next-step">
               {upcoming && upcoming.open && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />}
               {next && (
@@ -1274,6 +1319,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
               )}
             </div>
           )}
+          {!spNarrow && sprintMapNode}
           <div className="j-tools">
             <div className="tool-card">
               <span className="k">كتابك</span>
@@ -1301,6 +1347,15 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           // الأقسام الثانوية (المعالم، وكيف تُقيَّم، والتقييم المستمر، والتوجيه، والمسار، والخدمات)
           const secondary = (
             <>
+          {/* رحلة السبرنتات: نسبة الإنجاز وسطر الوثيقة مطويان هنا، فلا رقم ينافس «سبرنت 2 من 5» في الرأس */}
+          {sp && approved && (
+            <Fold id="summary" store={store} title="ملخصك" meta={`${PROGRESS_TERMS_AR.journey} ${fmtPct(ringPercent(me))}`}>
+              <section className="card stack">
+                <p>{PROGRESS_TERMS_AR.journey} <b>{fmtPct(ringPercent(me))}</b></p>
+                {me.doc_summary?.line && <p className="small" data-testid="summary-doc">{me.doc_summary.line}{me.doc_summary.score ? ` · ${me.doc_summary.score}` : ''}</p>}
+              </section>
+            </Fold>
+          )}
           {/* تحت «خطوتك التالية» لا فوقها: الفعل التالي أول ما يراه المشارك، ثم مواعيده وتقدمه */}
           {approved && me.milestones?.length > 0 && <Fold id="milestones" store={store} title="معالمك" meta={`${me.milestone_summary.done} من ${me.milestone_summary.total} منجزة${me.milestone_summary.late ? ` · ${lateShortAr(me.milestone_summary.late)}` : ''}`}><Milestones list={me.milestones} summary={me.milestone_summary} /></Fold>}
           {/* «طريقك إلى الشهادة»: من الخادم وحده (pass_checklist)، ويخفيها المسؤول لدفعة بمفتاح الرؤية */}
@@ -1323,7 +1378,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           )}
 
           {services.length > 0 && (
-            <Services list={services} onRead={approved ? onHandbook : null} onAsk={(k) => { if (!expanded.has(k)) toggle(k); requestAnimationFrame(() => document.querySelector(`[data-service="${k}"] .timeline`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }}>
+            <Services list={services} onRead={approved ? onHandbook : null} onAsk={askService}>
               {(s) => (
                 <Stage key={s.key} stage={s} n="+" level={4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo} group={approved ? me.group : null}
                   onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={approved ? onHandbook : null} onImpact={onImpact} onCapstone={approved ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
@@ -1336,10 +1391,10 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           const stagesBlock = (
             <>
           <div className="section-title">
-            <h2>مراحل الرحلة</h2>
-            <span className="small muted">{tallyAr}</span>
+            <h2>{!sp ? 'مراحل الرحلة' : sp.kind === 'stage' ? 'ما عليك الآن' : 'بقية رحلتك'}</h2>
+            {!sp && <span className="small muted">{tallyAr}</span>}
         </div>
-        {PHASES.map((ph, pi) => {
+        {(sp ? railOrder(PHASES, sp.lead) : PHASES).map((ph, pi) => {
           // الطور وكتله من المصدر الواحد الذي يقرؤه ملف المشارك في اللوحة أيضًا (journeyPhases في stage-move.js):
           // المسار المستمر (T1) كتلة بجانب المراحل بعد مرجعه، وخارج عد الطور
           const grouped = phased.find((x) => x.key === ph.key);
@@ -1348,15 +1403,15 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           const inPhase = grouped.units.flat();
           // عد الطور بقاعدة الرأس نفسها: «عند الحاجة» لا تُحسب عليه، فمجموع الأطوار يساوي ما في الرأس
           const { done: doneHere, total: totalHere } = stageTally(stages);
-          const tallyHere = totalHere ? `${doneHere} من ${totalHere}` : '';
+          const tallyHere = totalHere && !sp ? `${doneHere} من ${totalHere}` : '';
           // على الشاشات الضيقة يبقى الطور الذي فيه عملك مفتوحًا، والبقية عناوين تُفتح: الرئيسية شاشتان لا خمس
           const here = inPhase.some((s) => s.status === 'active' || s.key === next?.stage.key || expanded.has(s.key));
           const Wrap = here ? PhaseOpen : Fold;
           return (
-            <Wrap key={ph.key} id={`phase-${ph.key}`} store={store} wide title={`${pi + 1}. ${ph.title}`} meta={tallyHere}>
+            <Wrap key={ph.key} id={`phase-${ph.key}`} store={store} wide={!sp} title={!sp ? `${pi + 1}. ${ph.title}` : ph.key === 'qualification' ? inPhase.map((s) => s.title_ar).join('، ') : ph.title} meta={tallyHere}>
             <div className="phase">
               <div className={`phase-head ${here ? '' : 'fold-h'}`}>
-                <span className="phase-no">{pi + 1}</span>
+                {!sp && <span className="phase-no">{pi + 1}</span>}
                 <div className="grow"><h3>{ph.title}</h3><span className="small muted">{ph.hint}</span></div>
                 {tallyHere && <span className="small muted">{tallyHere}</span>}
               </div>
@@ -1365,7 +1420,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
                   const card = (s, inGroup = false) => {
                     order += 1;
                     return (
-                      <Stage key={s.key} stage={s} n={order} level={inGroup ? 5 : 4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo} group={approved ? me.group : null}
+                      <Stage key={s.key} stage={s} n={sp ? '' : order} level={inGroup ? 5 : 4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo} group={approved ? me.group : null}
                         onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={approved ? onHandbook : null} onImpact={onImpact} onCapstone={approved ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
                     );
                   };
@@ -1406,6 +1461,19 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           );
           // على عمود واحد المراحل أولًا: المرحلة الحالية تحت «خطوتك التالية» مباشرة، والأقسام الثانوية بعدها مطوية.
           // على الحاسب الترتيب كما كان. ترتيب العرض هو ترتيب المستند، فقارئ الشاشة ولوحة المفاتيح يتبعانه
+          // رحلة السبرنتات: هذا الأسبوع، فالخطوات الخمس، فالخريطة (وهي في العمود الجانبي على الحاسب). وفي الختام والأثر مرحلته أولًا
+          if (sp) return (
+            <>
+              {sp.kind === 'sprint' && <kit.SprintWeek journey={journey} here={sp} next={next?.stage.sprint ? next : null} now={nowAt} advisor={me.advisor?.full_name} onShow={showSprint}
+                onDoc={approved && onCapstone ? () => onCapstone() : null} onBook={consult ? () => askService(consult.key) : null}
+                session={upcoming && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />} />}
+              {sp.kind === 'stage' && stagesBlock}
+              {approved && panel.stage && <kit.SprintSteps panel={panel} lead={sp.lead} now={nowAt} advisor={me.advisor?.full_name} group={me.group}>{requirement}</kit.SprintSteps>}
+              {spNarrow && sprintMapNode}
+              <div className="spr-more">{people}{secondary}</div>
+              {sp.kind !== 'stage' && stagesBlock}
+            </>
+          );
           return narrow ? <>{stagesBlock}{secondary}</> : <>{secondary}{stagesBlock}</>;
           })()}
 
@@ -1417,7 +1485,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           {/* الانتظار حالة لا فعل: سطر حالة بسببه لا زر معطل يُضغط فلا يفعل شيئًا (تدقيق الهاتف 2026-12-18) */}
           {act.kind === 'wait'
             ? <p className="nb-status" data-testid="next-status" role="status"><b>{act.label}</b><span className="sr-only"> {act.reason}</span></p>
-            : <button type="button" className="btn gold" aria-disabled={act.disabled || undefined} aria-describedby={act.disabled ? 'nb-why' : undefined} onClick={runAct}>{act.label}</button>}
+            : <button type="button" className={sp ? 'btn' : 'btn gold'} aria-disabled={act.disabled || undefined} aria-describedby={act.disabled ? 'nb-why' : undefined} onClick={runAct}>{act.label}</button>}
           {act.disabled && act.kind !== 'wait' && <span id="nb-why" className="sr-only">{act.reason}</span>}
           {/* مدخل الاستشارة الوحيد على الهاتف حين يظهر الشريط: الحبة العائمة تختفي (layers.js) */}
           {consultOn && <button type="button" className="btn ghost sm nb-consult" aria-haspopup="dialog" data-consult-entry="next-bar" onClick={() => openConsult()}>{CONSULT_TEXT.entry.button}</button>}

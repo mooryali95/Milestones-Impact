@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 import { alertOps, audit, db, Fail, finalDecisionMail, FINAL_MAIL_SUBJECT, finalSignMail, must, mailLater, sendMail } from './core.ts';
 import { certificateNotice, onFinalApproved, suspendForReopen } from './certificates.ts';
-import { capstoneSettingsOf, runningCohort } from './programs.ts';
+import { capstoneSettingsOf, gradingEndOf, runningCohort } from './programs.ts';
 import { cohortDays, passFloorOf, passFormulaOf, trainingFacts } from './pass.js';
 import { rubricMinLevel } from './capstone.js';
 import { insertDecisionRow } from './decision-log.js';
@@ -145,7 +145,7 @@ async function sources(p: any, forceFormula: 1 | 2 | null = null) {
       direction: row?.overall?.direction ?? null,
     } : null,
   }, (prog.data as any)?.final_eval);
-  const ends = state.program?.cohort?.ends_on;
+  const ends = state.program?.cohort?.ends_on ? await gradingEndOf(p) : null;
   const today = todayUtc();
   const ended = !!ends && today > String(ends);
   // صيغة الاجتياز (المرحلة هـ، pass.js): الجارية على القائمة ما لم يخترها المدير، والجديدة على المركّبة

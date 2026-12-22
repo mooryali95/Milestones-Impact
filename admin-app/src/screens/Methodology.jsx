@@ -260,6 +260,8 @@ export function Journey({ catalog, reload, canWrite, onProgram, onPatch }) {
   useEffect(() => { L('admin.programs').then(setPdata); }, [pid]);
   // تحصين (نقطة التحقق 2026-11-27): رد ناجح بلا journey_stages أو stage_requirements يُعرض رحلة فارغة بدل الانهيار
   const stagesIn = Array.isArray(catalog.journey_stages) ? catalog.journey_stages : NONE;
+  // برنامج بالسبرنتات تُبنى رحلته من لوحتها، وزرها هنا ظاهر
+  const sprintsOn = stagesIn.some((s) => s.active !== false && s.rules?.sprint);
   const stages = useMemo(() => [...stagesIn].sort((a, b) => a.sort - b.sort), [stagesIn]);
   const reqs = Array.isArray(catalog.stage_requirements) ? catalog.stage_requirements : NONE;
   // المعالم المخالفة للافتراض: شارة على بطاقة مرحلتها (طي المعالم، 4.2 البند 2)
@@ -474,7 +476,7 @@ export function Journey({ catalog, reload, canWrite, onProgram, onPatch }) {
     <>
       {/* الترويسة الموحدة (المرحلة 7 و18) وسطر حالتها الواحد (المرحلة 19)، ومفتاح العرض والبناء لصاحب الكتابة (المرحلة 22) */}
       <ScreenHead title="الرحلة والمتطلبات" status={<JourneyStatus pid={pid} data={pdata} issues={issues} onIssue={toIssue} />}
-        actions={<>{canWrite && <ModeSwitch mode={build ? 'build' : 'view'} onMode={setMode} />}{onProgram ? <ProgramBar current={pid} onProgram={onProgram} programs={pdata?.success ? pdata.programs : null} /> : null}</>} />
+        actions={<>{sprintsOn && <a className="btn-sm primary sb-open" href={`#/leaders/programs/board/${encodeURIComponent(pid)}`}>لوحة السبرنتات</a>}{canWrite && <ModeSwitch mode={build ? 'build' : 'view'} onMode={setMode} />}{onProgram ? <ProgramBar current={pid} onProgram={onProgram} programs={pdata?.success ? pdata.programs : null} /> : null}</>} />
       <p className="sr-only" aria-live="polite" data-testid="j-said">{said}</p>
       {/* العرض الواحد (المرحلة 21): الشريط الزمني القصير مفتوحًا، وتفصيل الأنشطة الزمني مطويًا، ثم المحاور وبطاقاتها */}
       <StageStrip model={timeline} onStage={toStage} />

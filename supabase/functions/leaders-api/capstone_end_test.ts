@@ -61,3 +61,20 @@ Deno.test('التنبيه يقرأ بالصفحات: أكثر من 500 مرسل�
   const r = await withNet(() => X.endPendingAlerts());
   assertEquals(r.sent, 521);
 });
+
+Deno.test('رحلة سبرنتات يمتد أثرها بعد نهاية الدفعة: لا تنبيه انتهاء قبل نهاية خطتها، وبعدها ينبَّه', async () => {
+  const sprintWorld = (impact: number) => {
+    const t = world(dayPlus(todayUtc(), -1));
+    const s = (key: string, sort: number, duration_days: number, phase: string, rules: Row = {}) => ({ key, sort, title_ar: key, active: true, duration_days, phase, rules });
+    t.program_versions = [{ id: U(920030), data: { stages: [s('s1', 1, 10, 'qualification', { sprint: {} }), s('s2', 2, 10, 'qualification', { sprint: {} }), s('evaluation', 3, impact, 'impact')], requirements: [] } }];
+    t.cohorts.push({ id: U(920011), name: 'سبرنتات', is_default: false, status: 'open', starts_on: dayPlus(todayUtc(), -20), ends_on: dayPlus(todayUtc(), -1), schedule: {}, program_version_id: U(920030) });
+    t.enrollments.push({ participant_id: P, cohort_id: U(920011), status: 'active', created_at: '2026-01-01' });
+    return t;
+  };
+  sprintWorld(30);
+  assertEquals((await withNet(() => X.endPendingAlerts())).sent, 0);
+  // الخطة نفسها بلا أثر ممتد: نهاية الدفعة هي الحد
+  const t = sprintWorld(0);
+  t.program_versions[0].data.stages.pop();
+  assertEquals((await withNet(() => X.endPendingAlerts())).sent, 1);
+});

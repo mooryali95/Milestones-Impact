@@ -17,7 +17,9 @@ export const RIYADH_OFFSET = '+03:00';
 export const WEEKDAYS_AR = Object.freeze(['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']);
 // النمط وحالة اليوم من labels.js وحده
 export { DAY_STATE_AR, SESSION_MODE_AR as DAY_MODE_AR } from './labels.js';
+import { blockedAt } from './blackout.js';
 import { countAr } from './labels.js';
+import { isSprint, sprintRule } from './sprint.js';
 export const dayKeyOf = (i) => `يوم ${i}`;
 export const DAYS_NOT_READY_AR = 'شبكة الأيام غير مفعّلة بعد: تحتاج تحديث قاعدة البيانات.';
 
@@ -56,7 +58,8 @@ export function cleanGenerator(input = {}) {
   };
 }
 
-/** قائمة الأيام من مدخلات منظفة: أول «count» يوم من أيام الأسبوع المختارة ابتداءً من تاريخ البداية، بتوقيت الرياض */
+/** قائمة الأيام من مدخلات منظفة: أول «count» يوم من أيام الأسبوع المختارة ابتداءً من تاريخ البداية، بتوقيت الرياض.
+ * blocked: الأيام المحجوبة تُتخطى إلى ما بعدها */
 export function generateDays(g) {
   const out = [];
   const d = new Date(`${g.start}T00:00:00Z`);
@@ -64,7 +67,7 @@ export function generateDays(g) {
   const keys = g.keys || null;
   const t0 = d.getTime();
   for (let guard = 0; out.length < g.count && guard < 400 * 7 * EVERY_WEEKS_MAX; guard++, d.setUTCDate(d.getUTCDate() + 1)) {
-    if (!g.weekdays.includes(d.getUTCDay())) continue;
+    if (!g.weekdays.includes(d.getUTCDay()) || blockedAt(ymd(d), g.blocked)) continue;
     if (Math.floor((d.getTime() - t0) / (7 * 864e5)) % every !== 0) continue;
     const i = keys ? dayOrder(keys[out.length]) : out.length + 1;
     const starts = new Date(`${ymd(d)}T${g.time}:00${RIYADH_OFFSET}`);
@@ -92,6 +95,158 @@ export function redistributeDays(g, existing, attendance = {}, now = Date.now())
   const keys = [];
   for (let i = 1; keys.length < n; i++) if (!lockedKeys.has(dayKeyOf(i))) keys.push(dayKeyOf(i));
   return generateDays({ ...g, start, count: n, keys });
+}
+
+// ── أيام السبرنتات: كل يوم داخل نافذة مرحلته ──
+// برنامج السبرنتات لا يوزع أيامه على المدة كلها: لكل نشاط حضور في سبرنت (وفي يوم الختام بعده) أيامه داخل نافذة مرحلته هو،
+// في أيام الأسبوع المسموحة. النافذة من cohortPlan، والعدد والمدة من البند. وسبرنت لا يخص الجميع لا يُضاف له يوم إلا إن كان
+// فيه نشاط حضور وضعه المدير. يقرؤها مولد الرحلة ومعاينته وكاتب الأيام (nadwa-days.ts) فلا يختلف تاريخ بينها.
+export const SPRINT_WEEKDAYS = Object.freeze([0, 1, 2, 3, 4]);
+const DAY_MS = 864e5;
+const wdOf = (iso) => new Date(`${iso}T00:00:00Z`).getUTCDay();
+const plusDays = (iso, n) => ymd(new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY_MS));
+const gapDays = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS);
+/** يوم الجلسة بتوقيت الرياض @param {string | null | undefined} iso */
+export const riyadhDayOf = (iso) => (iso ? ymd(new Date(Date.parse(iso) + 3 * 36e5)) : '');
+
+/** أيام الأسبوع المسموحة بين تاريخين، شاملة الطرفين، بلا الأيام المحجوبة (blackout.js) @returns {string[]} */
+export function daysInWindow(from, to, weekdays = SPRINT_WEEKDAYS, blocked = []) {
+  const out = [];
+  if (!from || !to) return out;
+  for (let d = from, i = 0; d <= to && i < 800; d = plusDays(d, 1), i++) if (weekdays.includes(wdOf(d)) && !blockedAt(d, blocked)) out.push(d);
+  return out;
+}
+
+/** أنشطة الحضور التي تُولَّد أيامها في برنامج السبرنتات، بترتيب مراحلها ونوافذها: في كل سبرنت عامل، وفي ما بعد أولها من
+ * التأهيل (يوم الختام). بلا سبرنتات: []. الموقوف والمخفي وما حُوّل إلى قراءة لهذه الدفعة و«ورش إضافية» خارجها
+ * @param {{ stages?: any[], requirements?: any[], windows?: Record<string, { from: string, to: string }>, off?: Set<string>, cohort?: any, any?: boolean }} o
+ * any: المراحل المعطاة كلها من التأهيل بعد السبرنتات (مراحل الختام وحدها)، فلا يُشترط أن يكون بينها سبرنت */
+export function sprintDayItems({ stages = [], requirements = [], windows = {}, off = new Set(), cohort = {}, any = false }) {
+  const live = stages.filter((s) => s.active !== false && !off.has(s.key)).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+  const first = any ? 0 : live.findIndex(isSprint);
+  if (first < 0) return [];
+  const hidden = new Set(Array.isArray(cohort?.hidden_requirements) ? cohort.hidden_requirements : []);
+  const out = [];
+  live.forEach((s, i) => {
+    const lane = s.rules?.lane;
+    if (!isSprint(s) && (i < first || s.phase === 'impact' || lane === 'track' || lane === 'service')) return;
+    const rows = requirements.filter((r) => r.active !== false && r.kind === 'workshop' && r.stage_key === s.key && r.config?.each !== true
+      && !r.hidden && !hidden.has(r.code) && cohort?.delivery?.[r.code]?.format !== 'handbook').sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+    for (const r of rows) {
+      const c = r.config || {};
+      const w = windows[s.key] || null;
+      const m = Math.round(Number(c.minutes));
+      out.push({
+        requirement_id: r.id, title: r.title_ar || 'يوم التدريب', stage_key: s.key, stage_title: s.title_ar || s.key, sprint: isSprint(s),
+        from: w?.from || null, to: w?.to || null, count: Math.min(DAYS_MAX, Math.max(1, Math.round(Number(c.sessions_required) || 1))),
+        minutes: m >= 15 && m <= 720 ? m : 360, mode: c.verify === 'join' ? 'online' : 'in_person', for: sprintRule(s)?.for || null,
+      });
+    }
+  });
+  return out;
+}
+
+/** تواريخ كل نشاط داخل نافذته: موزعة بالتساوي عليها، ولا يومان في تاريخ واحد، وفي يوم الأسبوع نفسه ما أمكن. ما لا يتسع يُعد في
+ * missing ولا يُدفع خارج النافذة أبدًا.
+ * items: [{ from, to, count, fixed?: تواريخ باقية كما هي من هذا النشاط }]. notBefore: أول تاريخ مسموح (الغد لدفعة جارية)
+ * @param {any[]} items @param {{ weekdays?: number[], notBefore?: string | null, blocked?: any[] }} [o] @returns {{ dates: string[], missing: number }[]} */
+export function placeDays(items, { weekdays = SPRINT_WEEKDAYS, notBefore = null, blocked = [] } = {}) {
+  const used = new Set(items.flatMap((x) => x.fixed || []));
+  let prefer = null;
+  return items.map((it) => {
+    const want = Math.max(0, it.count - (it.fixed || []).length);
+    const lo = it.from && notBefore && notBefore > it.from ? notBefore : it.from;
+    const free = daysInWindow(lo, it.to, weekdays, blocked).filter((d) => !used.has(d));
+    const n = Math.min(want, free.length);
+    const span = lo && it.to ? gapDays(lo, it.to) : 0;
+    const dates = [];
+    let at = 0;
+    for (let i = 0; i < n; i++) {
+      // الموضع المتساوي: يوم واحد في وسط النافذة، ويومان في ثلثيها. ويبقى بعده ما يكفي بقية أيام النشاط
+      const goal = (span * (i + 1)) / (n + 1);
+      const pool = free.slice(at, free.length - (n - i - 1));
+      const off = (d) => Math.abs(gapDays(lo, d) - goal);
+      const near = (list) => list.reduce((m, d) => (m === null || off(d) < off(m) ? d : m), null);
+      const same = prefer === null ? null : near(pool.filter((d) => wdOf(d) === prefer && off(d) <= 3.5));
+      const d = same || near(pool);
+      dates.push(d); used.add(d);
+      at = free.indexOf(d) + 1;
+      if (prefer === null && span > 0) prefer = wdOf(d);
+    }
+    return { dates, missing: want - n };
+  });
+}
+
+/** خطة أيام مجموعة واحدة لأنشطة السبرنتات كلها، بالعمليات التي يكتبها الكاتب نفسه (create وupdate وcancel وkeep):
+ * ما بدأ أو فيه حضور يبقى، وما هو داخل نافذته وفي يوم مسموح يبقى في موعده (نقله المدير أو وُضع قبلًا)، وما خرج عنها يُنقل إليها
+ * بمكانه ووقته ومدربه، والناقص يُنشأ. وما لا تتسع له نافذته يبقى كما هو ويُعد في missing، فلا يُلغى يوم لضيق النافذة.
+ * @param {any[]} items من sprintDayItems @param {any[]} rows أيام المجموعة القائمة لكل الأنشطة
+ * @param {{ weekdays?: number[], notBefore?: string | null, mode?: string | null, time?: string | null, attendance?: Record<string, number>, now?: number, blocked?: any[] }} [o]
+ * @returns {{ item: any, missing: number, plan: any[] }[]} */
+export function sprintGroupPlan(items, rows, { weekdays = SPRINT_WEEKDAYS, notBefore = null, mode = null, time = null, attendance = {}, now = Date.now(), blocked = [] } = {}) {
+  const taken = new Set();
+  const sets = items.map((item) => {
+    const mine = (rows || []).filter((s) => s.requirement_id === item.requirement_id && s.day_key).sort((a, b) => dayOrder(a.day_key) - dayOrder(b.day_key));
+    const live = mine.filter((s) => s.active !== false);
+    const locked = live.filter((s) => dayLocked(s, attendance, now));
+    const inside = [];
+    for (const s of locked) taken.add(riyadhDayOf(s.starts_at));
+    for (const s of live) {
+      const d = riyadhDayOf(s.starts_at);
+      if (locked.includes(s) || !d || !item.from || d < item.from || d > item.to || !weekdays.includes(wdOf(d)) || taken.has(d) || blockedAt(d, blocked) || (notBefore && d < notBefore)) continue;
+      taken.add(d); inside.push(s);
+    }
+    return { item, mine, locked, inside, loose: live.filter((s) => !locked.includes(s) && !inside.includes(s)) };
+  });
+  const placed = placeDays(sets.map((x) => ({ ...x.item, fixed: [...x.locked, ...x.inside].map((s) => riyadhDayOf(s.starts_at)) })), { weekdays, notBefore, blocked });
+  return sets.map(({ item, mine, locked, inside, loose }, i) => {
+    const { dates, missing } = placed[i];
+    const plan = [...locked.map((s) => ({ op: 'keep', id: s.id, day: s, why: (attendance[s.id] || 0) > 0 ? 'attended' : 'started' }))];
+    for (const s of inside) {
+      const day = placedDay(item, s, riyadhDayOf(s.starts_at), { mode, time });
+      const same = Date.parse(day.starts_at) === Date.parse(s.starts_at) && day.mode === (s.mode || 'in_person');
+      plan.push(same ? { op: 'keep', id: s.id, day: s, why: 'inside' } : { op: 'update', id: s.id, day });
+    }
+    // المفتاح: يوم قائم خارج نافذته أولًا، ثم يوم ملغى يعود، ثم مفتاح جديد
+    const reuse = [...loose, ...mine.filter((s) => s.active === false && !((attendance[s.id] || 0) > 0))];
+    const keys = new Set(mine.map((s) => s.day_key));
+    let next = 1;
+    for (const d of dates) {
+      const s = reuse.shift();
+      if (s) { plan.push({ op: 'update', id: s.id, day: { ...placedDay(item, s, d, { mode, time }), active: true } }); continue; }
+      while (keys.has(dayKeyOf(next))) next += 1;
+      keys.add(dayKeyOf(next));
+      plan.push({ op: 'create', day: placedDay(item, { day_key: dayKeyOf(next) }, d, { mode, time }) });
+    }
+    const spare = reuse.filter((s) => s.active !== false);
+    spare.forEach((s, k) => plan.push(k < missing ? { op: 'keep', id: s.id, day: s, why: 'no_room' } : { op: 'cancel', id: s.id, day: s }));
+    return { item, missing, plan: plan.sort((a, b) => dayOrder(a.day.day_key) - dayOrder(b.day.day_key)) };
+  });
+}
+// يوم في تاريخ بعينه: ما كان للقائم من عنوان ووقت ومدة ومكان وسعة ومدرب وهدف يبقى، والجديد من البند
+function placedDay(item, prev, date, { mode, time }) {
+  const old = prev.starts_at ? new Date(Date.parse(prev.starts_at) + 3 * 36e5).toISOString().slice(11, 16) : null;
+  const length = prev.starts_at && prev.ends_at ? Date.parse(prev.ends_at) - Date.parse(prev.starts_at) : item.minutes * 6e4;
+  const starts = new Date(`${date}T${time || old || '09:00'}:00${RIYADH_OFFSET}`);
+  const how = mode || prev.mode || item.mode;
+  const i = dayOrder(prev.day_key);
+  const title = item.sprint ? `${item.title}: ${item.stage_title}` : item.title;
+  return {
+    day_key: prev.day_key, title_ar: prev.title_ar || cleanText(item.count > 1 ? `${title} ${i}` : title, 160),
+    starts_at: starts.toISOString(), ends_at: new Date(starts.getTime() + length).toISOString(), mode: how === 'online' ? 'online' : 'in_person',
+    join_url: how === 'online' ? prev.join_url || null : null, location_ar: how === 'online' ? null : prev.location_ar || null,
+    capacity: prev.capacity ?? null, expert_id: prev.expert_id || null, day_goal_ar: prev.day_goal_ar || null,
+  };
+}
+/** ملخص خطة السبرنتات بكلمات المدير: ما بقي داخل نافذته ليس «بدأ أو فيه حضور» @param {any[]} plan */
+export function sprintSummaryAr(plan) {
+  const n = (f) => plan.filter(f).length;
+  const [a, u, c] = ['create', 'update', 'cancel'].map((op) => n((p) => p.op === op));
+  const inside = n((p) => p.op === 'keep' && p.why === 'inside');
+  const held = n((p) => p.op === 'keep' && (p.why === 'attended' || p.why === 'started'));
+  const room = n((p) => p.op === 'keep' && p.why === 'no_room');
+  return [a && `يُنشأ ${daysAr(a)}`, u && `يُحدَّث ${daysAr(u)}`, c && `يُلغى ولا يُحذف ${daysAr(c)}`, inside && `يبقى في موعده ${daysAr(inside)}`,
+    held && `يبقى كما هو ${daysAr(held)} بدأ أو فيه حضور`, room && `يبقى خارج نافذته ${daysAr(room)} لا تتسع له`].filter(Boolean).join('، ') || 'لا تغيير';
 }
 
 /** «كرّر لمجموعة»: الأيام نفسها بمفاتيحها، مزاحة بعدد أيام (0 = الموعد نفسه). لا تحمل المعرّف ولا الحضور */
@@ -267,11 +422,18 @@ export function dayConflicts(day, others, skip = []) {
   }
   return out;
 }
+/** يوم في الأيام المحجوبة: تعارض من نوع blocked يمضي بسبب مكتوب كغيره @param {any} day @param {any[]} blocked */
+export function blockedConflicts(day, blocked) {
+  if (!day || day.active === false || !day.starts_at || !day.ends_at) return [];
+  const r = blockedAt(riyadhDayOf(day.starts_at), blocked);
+  return r ? [{ id: null, kind: 'blocked', title: r.title, starts_at: day.starts_at, ends_at: day.ends_at, cohort_id: null }] : [];
+}
 /** سطر تعارض بكلمات المدير. when: منسق الموعد (للعرض بتوقيت الرياض) */
 export function conflictAr(c, when = (iso) => iso) {
+  if (c.kind === 'blocked') return `${when(c.starts_at)} داخل «${c.title}» من الأيام المحجوبة`;
   return `${c.kind === 'trainer' ? 'المدرب نفسه' : 'المكان نفسه'} في «${c.title}» ${when(c.starts_at)}${c.cohort ? ` (${c.cohort})` : ''}`;
 }
-export const CONFLICT_FAIL_AR = 'يتعارض الموعد مع جلسة أخرى للمدرب نفسه أو في المكان نفسه. راجع التفاصيل، أو امضِ بذكر السبب';
+export const CONFLICT_FAIL_AR = 'يتعارض الموعد مع جلسة أخرى للمدرب نفسه أو في المكان نفسه، أو يقع في الأيام المحجوبة. راجع التفاصيل، أو امضِ بذكر السبب';
 /** سبب تجاوز التعارض بعد التنظيف، أو null */
 export const cleanOverride = (v) => { const t = String(v ?? '').trim().slice(0, 300); return t.length >= OVERRIDE_MIN ? t : null; };
 /** اختيار البريد عند نقل اليوم أو إلغائه: send (يُبلَّغ المتأثرون) أو silent. غيابه = send */

@@ -30,11 +30,12 @@ const LEGACY_RGB = ['000000', '061e2c', '0a1419', '0a2a3d', '0a3c50', '14495e', 
 // ثم 68 مع شبكة المعيّنات (قرار المالك 2026-12-03): أنماط الصفوف القديمة أزيلت
 // ثم 72 مع سطر «داخل بحساب» في لوحة الأدوات (قرار المالك 2026-12-06): مقاساته مقاسات SSPDF حرفًا
 // styles.css 1535 ثم 958 (بعد «ماذا تعني هذه الحالات؟») وspine.css 61 ثم 42 (المرحلة 4 من تقرير خبراء الوثيقة): مقاسات الخط والحواف رموز scale-tokens.css، ويمنع عودتها scale-tokens.test.js
+// sprint.css (رئيسية رحلة السبرنتات) وsprint-board.css (لوحتها في الإدارة): 0، فمقاساتهما رموز
 // mobile-ui.css (طبقة الهاتف التجريبية تحت العلم): 0، فقواعدها بالرموز القائمة وحدها
 const SIZE_CEILING = {
   'admin-app/src/admin.css': 658, 'admin-app/src/agent-admin.css': 211, 'admin-app/src/cohort-editor.css': 69,
-  'admin-app/src/cohort-journey.css': 270, 'admin-app/src/days-grid.css': 22, 'admin-app/src/ecosystem.css': 33, 'admin-app/src/leaders-admin.css': 1559, 'admin-app/src/mobile-ui.css': 0, 'admin-app/src/ops-health.css': 64,
-  'leaders-app/src/eco.css': 74, 'leaders-app/src/spine.css': 42, 'leaders-app/src/styles.css': 958, 'leaders-app/src/xp-stage.css': 13,
+  'admin-app/src/cohort-journey.css': 270, 'admin-app/src/days-grid.css': 22, 'admin-app/src/ecosystem.css': 33, 'admin-app/src/leaders-admin.css': 1559, 'admin-app/src/mobile-ui.css': 0, 'admin-app/src/ops-health.css': 64, 'admin-app/src/sprint-board.css': 0,
+  'leaders-app/src/eco.css': 74, 'leaders-app/src/spine.css': 42, 'leaders-app/src/sprint.css': 0, 'leaders-app/src/styles.css': 958, 'leaders-app/src/xp-stage.css': 13,
 };
 const SIZE = /(?:^|[;{\s])(font-size|border-radius|padding(?:-[a-z-]+)?|margin(?:-[a-z-]+)?|gap|row-gap|column-gap)\s*:[^;{}]*?\d*\.?\d+(px|rem|em)\b/g;
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');

@@ -9,6 +9,8 @@ import { date, dateOnly, L, LVL, STATUS } from '../leaders.js';
 import { cohortStateAr } from '../methodology.js';
 import { programReach } from '../program-reach.js';
 import CohortEditor from './CohortEditor.jsx';
+import DiffList from './ProgramDiff.jsx';
+import NewProgram from './NewProgram.jsx';
 import { CertOverride } from '../cert.jsx';
 import { Empty, Spinner, StatusChip, useCopy, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { canSaveVersion, draftCount, draftSummaryAr, howOpen, readHow, splitArchived, versionState, writeHow } from '../program-state.js';
@@ -46,19 +48,6 @@ export function versionSavedAr(r) {
   return parts.join(' ');
 }
 
-
-// الفرق في المتطلبات ثم في المراحل (programDiff)، والخادم قبل حقل المراحل يُقرأ بمتطلباته وحدها
-function DiffList({ diff }) {
-  const st = diff.stages || { added: [], removed: [], changed: [] };
-  const rows = [['أُضيف', diff.added], ['حُذف', diff.removed], ['تغيّر', diff.changed],
-    ['مراحل أُضيفت', st.added], ['مراحل حُذفت أو أُوقفت', st.removed], ['مراحل تغيّرت', st.changed]].filter(([, l]) => l?.length);
-  if (!rows.length) return <p className="la-muted">لا فرق في المتطلبات ولا المراحل.</p>;
-  return (
-    <ul className="la-diff">
-      {rows.map(([t, l]) => <li key={t}><b>{t}:</b> {l.map((x) => x.title || x.code || x.key).join('، ')}</li>)}
-    </ul>
-  );
-}
 
 // أثر الترقية على الدفعة (cohortUpgrade): من له تقدم فيما يختفي، وما يُسقط من إعدادها، وما يمنعها
 function UpgradeImpact({ r }) {
@@ -212,10 +201,11 @@ function CohortPage({ c, hub, canWrite, orgName, progName, version, onBack, on: 
   );
 }
 
-export default function Programs({ canWrite, onEditJourney, cohortId = null, onCohort = () => {}, onPerson = null }) {
+export default function Programs({ canWrite, onEditJourney, onBoard = null, cohortId = null, onCohort = () => {}, onPerson = null }) {
   const { toast, confirm, prompt } = useUI();
   const [d, setD] = useState(null);
   const [wizard, setWizard] = useState(null);
+  const [fresh, setFresh] = useState(false);
   const onWizard = (preset) => setWizard(preset);
   const [editor, setEditor] = useState(null);
   const [open, setOpen] = useState(null);
@@ -239,7 +229,11 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
   // يُقرأ عند كل تغيّر في العنوان لا عند الفتح وحده: قد يصل الرابط والشاشة مفتوحة
   const route = useRoute();
   useEffect(() => {
-    const org = new URLSearchParams(readQuery()).get('new');
+    const qs = new URLSearchParams(readQuery());
+    // «أنشئ دفعة» من لوحة السبرنتات (?program=): المعالج على البرنامج نفسه
+    const program = qs.get('program');
+    if (program && canWrite) { writeQuery(''); setWizard({ program_id: program }); return; }
+    const org = qs.get('new');
     if (org == null || !canWrite) return;
     writeQuery('');
     setWizard(org ? { organization_id: org } : {});
@@ -274,8 +268,17 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
     const name = await prompt('اسم البرنامج الجديد', from ? `${progName(from)} (نسخة)` : '');
     if (name) act('admin.program-save', { name, from, from_version }, 'أُنشئ البرنامج بنسخة من المراحل والمتطلبات');
   };
+  // برنامج بالسبرنتات يُحرَّر في لوحته، وغيره في محرر الرحلة كما كان. قائمة البرامج لا تقول أيهما، فتُقرأ مراحله عند الفتح
+  const editJourney = async (p) => {
+    if (!onBoard) { onEditJourney(p.id); return; }
+    const r = p.sprints == null ? await L('admin.program', { id: p.id }) : null;
+    if (r ? r.success && (r.stages || []).some((s) => s.active !== false && s.rules?.sprint) : p.sprints) onBoard(p.id); else onEditJourney(p.id);
+  };
   const saveVersion = async (p) => {
-    const label = await prompt('اسم النسخة (مثل: بعد مراجعة أكتوبر)', `النسخة ${(p.versions[0]?.number || 0) + 1}`);
+    // أثر النشر على كل دفعة قبل الضغط، بحساب الترقية نفسه. تعذّره لا يمنع الحفظ
+    const fx = await L('admin.program-effect', { id: p.id });
+    const lines = (fx?.success && fx.cohorts || []).map((c) => (c.upgrades ? `«${c.name}» تنتقل إلى النسخة الجديدة` : { text: `«${c.name}» تبقى على نسختها: ${c.reason}`, tone: 'warn' }));
+    const label = await prompt('اسم النسخة (مثل: بعد مراجعة أكتوبر)', `النسخة ${(p.versions[0]?.number || 0) + 1}`, lines.length ? { lines } : {});
     if (!label) return;
     const r = await act('admin.program-version', { id: p.id, label });
     // حفظ النسخة لا يمس الدفعات: كل منها على نسختها حتى تُرقّى بنفسها
@@ -317,6 +320,8 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
   // النوافذ واحدة للجدول ولصفحة الدفعة
   const dialogs = (
     <>
+      {fresh && <NewProgram programs={programs.filter((p) => !p.archived_at)} onClose={() => setFresh(false)}
+        onCreated={(id, sprints) => { setFresh(false); toast(sprints ? 'أُنشئ البرنامج' : 'أُنشئ البرنامج بنسخة من المراحل والمتطلبات'); editJourney({ id, ...(sprints && { sprints }) }); }} />}
       {editor && <CohortEditor cohort={editor} data={d} canWrite={canWrite} onClose={(saved) => { setEditor(null); if (saved) { toast('تم الحفظ'); load(); } }}
         onOpen={(k, at = {}) => { const c = editor; if (k === 'team') setGroups(c); else if (k === 'vis') setVis(c); else if (k === 'journey') onEditJourney(at.program_id || c.program_id);
           else if (k === 'timeline') window.location.hash = `#/leaders/programs/${encodeURIComponent(c.id)}?view=journey`;
@@ -415,7 +420,7 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
           <div className="la-row">
             {/* فعل أساسي واحد (تدقيق 2026-11-23، كما في Stripe): «حرّر الرحلة»، و«سجل النسخ» يكشف قائمة تحت البطاقة فيبقى ظاهرًا
                 بحالته (aria-expanded)، وبقية الأفعال في قائمة ⋯ نفسها التي في ملف المشارك */}
-            <button className="btn-sm primary" onClick={() => onEditJourney(p.id)}>حرّر الرحلة</button>
+            <button className="btn-sm primary" onClick={() => editJourney(p)}>{p.sprints ? 'لوحة السبرنتات' : 'حرّر الرحلة'}</button>
             <button className="la-link" onClick={() => setOpen(open === p.id ? null : p.id)} aria-expanded={open === p.id} aria-label={`سجل النسخ (${p.versions.length}) لبرنامج «${p.name}»`}>سجل النسخ ({p.versions.length}) <span aria-hidden="true">{open === p.id ? '▴' : '▾'}</span></button>
             {canWrite && <MoreMenu label={`إجراءات أخرى لبرنامج «${p.name}»`} items={[
               { label: 'احفظ نسخة', run: () => saveVersion(p) },
@@ -462,9 +467,9 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
         </ol>
       </details>
 
-      <div className="la-row between"><h3 className="la-phase">البرامج</h3>{canWrite && <button className="btn-sm ghost" onClick={() => newProgram()}>+ برنامج جديد</button>}</div>
+      <div className="la-row between"><h3 className="la-phase">البرامج</h3>{canWrite && <button className="btn-sm ghost" onClick={() => setFresh(true)}>+ برنامج جديد</button>}</div>
       {drafts > 0 && <p className="la-note prog-drafts" role="status">{draftSummaryAr(drafts)}</p>}
-      {!active.length && <Empty compact title="لا برامج فعالة" hint="البرنامج يحدد المراحل والمتطلبات التي يمر بها القائد.">{canWrite && <button className="btn-sm primary" type="button" onClick={() => newProgram()}>+ برنامج جديد</button>}</Empty>}
+      {!active.length && <Empty compact title="لا برامج فعالة" hint="البرنامج يحدد المراحل والمتطلبات التي يمر بها القائد.">{canWrite && <button className="btn-sm primary" type="button" onClick={() => setFresh(true)}>+ برنامج جديد</button>}</Empty>}
       {active.map(programCard)}
 
       <CohortPulse />

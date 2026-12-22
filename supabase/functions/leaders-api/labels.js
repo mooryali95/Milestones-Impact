@@ -147,7 +147,7 @@ export const TIMELINE_AR = Object.freeze({
   no_stages: 'لم تُبنَ الرحلة بعد. ابدأ بإضافة مرحلة من «+ مرحلة» تحت المحور الذي تبدأ به', no_activities: 'لا أنشطة بعد',
   no_dates: 'حدد تاريخ البداية لترى التواريخ', ended: 'انتهت الدفعة', table: 'عرض الرحلة جدولًا', required: 'إلزامي', optional: 'اختياري',
 });
-export const STAGE_OVERRIDE_AR = { open: 'فُتحت له', complete: 'اعتُمد اكتمالها', skip: 'أُعفي منها' };
+export const STAGE_OVERRIDE_AR = { open: 'فُتحت له', complete: 'اعتُمد اكتمالها', skip: 'أُعفي منها', include: 'أُضيفت لرحلته', exclude: 'أُزيلت من رحلته' };
 // طريقة تنفيذ المرحلة، وطريقة انعقاد الجلسة (any: يختار المشارك عند الحجز)
 export const MODE_AR = { in_person: 'حضوري', online: 'عن بعد', hybrid: 'مدمج', self: 'ذاتي عبر المنصة' };
 export const SESSION_MODE_AR = { in_person: 'حضوري', online: 'عن بعد', any: 'حضوري أو عن بعد' };
@@ -2191,7 +2191,7 @@ export const ORG_SEATS_AR = Object.freeze({
 export const JOURNEY_WHO_AR = Object.freeze({
   state: Object.freeze({ done: 'منجز', missing: 'ناقص', approved: 'معتمد', returned: 'معاد', submitted: 'بانتظار المراجعة' }),
   verb: Object.freeze({ approved: 'اعتمده', override: 'اعتمده يدويًا', returned: 'أعاده', missing: 'ألغى اعتماده', stage: 'اعتمدها' }),
-  override: Object.freeze({ open: 'فتحها له', complete: 'اعتمد اكتمالها', skip: 'أعفاه منها' }),
+  override: Object.freeze({ open: 'فتحها له', complete: 'اعتمد اكتمالها', skip: 'أعفاه منها', include: 'أضافها لرحلته', exclude: 'أزالها من رحلته' }),
   team: 'فريق البرنامج',
   /** «اعتمده فلان (الصفة) في 3 ديسمبر 2026» */
   by: (verb, who, date) => `${verb} ${who?.name || 'فريق البرنامج'}${who?.role ? ` (${who.role})` : ''}${date ? ` في ${date}` : ''}`,
@@ -2219,7 +2219,7 @@ export const JOURNEY_LEDGER_AR = Object.freeze({
   }),
   stage: Object.freeze({
     req: Object.freeze({ approved: (t) => `اعتُمد بند «${t}»`, returned: (t) => `أُعيد بند «${t}»`, missing: (t) => `أُلغي اعتماد بند «${t}»` }),
-    override: (action, stage) => `${({ open: 'فُتحت له مرحلة', complete: 'اعتُمد اكتمال مرحلة', skip: 'أُعفي من مرحلة' })[action] || 'تدخّل في مرحلة'} «${stage}»`,
+    override: (action, stage) => `${({ open: 'فُتحت له مرحلة', complete: 'اعتُمد اكتمال مرحلة', skip: 'أُعفي من مرحلة', include: 'أُضيفت لرحلته', exclude: 'أُزيلت من رحلته' })[action] || 'تدخّل في مرحلة'} «${stage}»`,
   }),
   milestone: Object.freeze({ assessment: 'سلّم القياس المبدئي', placement: 'اعتُمد مستواه' }),
 });
@@ -2521,3 +2521,15 @@ export const HOW_TO_READ_AR = Object.freeze({
   levelCard: 'م ممارسة · ق مواقف · ع معرفة · الخط العمودي حد المستوى · المنطقة المظللة هامش الحدّية',
   lab: 'المختبر قسم مستقل في تطبيق القادة: أدوات عمل ومواقف محاكاة تُصحح فورًا وتمنح نقاطًا عند الإتقان. يراه من تفتحه له هنا، جهةً أو شخصًا، كله أو أداة منه. والأداة التي تجعلها «لكل المعتمدين» تظهر أيضًا لكل من اعتُمد مستواه في إطارها.',
 });
+
+// ── العدد والمعدود للوحدة بأي اسم ──
+// «سبرنت» و«دورة» وأي اسم يكتبه المدير: المفرد كما هو، والمؤنث بتاء مربوطة، فلا يُكتب جمع لا يُعرف
+export const unitFem = (u) => /ة$/.test(String(u || '').trim());
+const PLURAL = { 'سبرنت': 'سبرنتات', 'دورة': 'دورات', 'محطة': 'محطات', 'وحدة': 'وحدات', 'مرحلة': 'مراحل', 'جولة': 'جولات' };
+export const unitPlural = (u) => PLURAL[u] || (unitFem(u) ? u.replace(/ة$/, 'ات') : u);
+export function unitCount(n, u) {
+  const f = unitFem(u);
+  if (n === 1) return `${u} ${f ? 'واحدة' : 'واحد'}`;
+  if (n === 2) return f ? `${u.replace(/ة$/, 'ت')}ان` : `${u}ان`;
+  return n <= 10 ? `${n} ${unitPlural(u)}` : `${n} ${u}`;
+}

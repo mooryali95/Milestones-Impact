@@ -17,6 +17,9 @@ const levelAr = (k) => LEVELS.find((l) => l.key === k)?.title || k;
 
 const EDITS_AR = { revision_request: 'الفصول الختامية، واقتراح تحديث لفصول الوثيقة بسبب يقرره المستشار', closing_only: 'الفصول الختامية وحدها', off: 'لا شيء، وتبقى الوثيقة المعتمدة كما هي' };
 
+// لمن يؤجَّل الفصلان إلى ما بعد التنفيذ (closing_for): الافتراض للتأسيسي وحده
+const CLOSING_FOR_AR = { beginner: 'للتأسيسي وحده', all: 'لكل المستويات' };
+
 const SCOPE_AR = { project: 'مشروع', program: 'برنامج', portfolio: 'محفظة' };
 const EDITS_SHORT = { revision_request: 'تحديث بعد الاعتماد بطلب', closing_only: 'الختامية وحدها بعد الاعتماد', off: 'لا تعديل بعد الاعتماد' };
 
@@ -30,6 +33,7 @@ function customChips(c) {
   if ('sponsor_endorsement' in x) out.push(x.sponsor_endorsement ? 'تأييد الراعي مفعّل' : 'الاعتماد للمستشار');
   if ('withdraw_before_review' in x) out.push(x.withdraw_before_review ? 'السحب قبل المراجعة متاح' : 'السحب قبل المراجعة مغلق');
   if ('post_approval_edits' in x) out.push(EDITS_SHORT[x.post_approval_edits]);
+  if ('closing_for' in x) out.push('تقرير الأثر وقصة التحول بعد التنفيذ لكل المستويات');
   if ('max_post_approval_revisions' in x) out.push(`تحديثات بعد الاعتماد: ${x.max_post_approval_revisions}`);
   if ('initiative_types' in x) out.push(`أنواع المبادرة: ${x.initiative_types.length}`);
   if ('blocking' in x) out.push(`فحوص مانعة: ${x.blocking.length}`);
@@ -300,10 +304,15 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
               <h4 id="sd-h-edit">التعديل بعد الإرسال والاعتماد</h4>
               <p className="sd-help">ما يبقى مفتوحًا للمشارك بعد أن يرسل وثيقته أو تُعتمد.</p>
               <Row check label="يسحب المشارك تقديمه للتعديل" hint="ما لم تبدأ مراجعته"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.withdraw_before_review} onChange={(e) => setC({ ...c, withdraw_before_review: e.target.checked })} /></Row>
+              <Row label="تقرير الأثر وقصة التحول بعد التنفيذ" hint="لا يُطلبان عند الإرسال، ويُفتحان في آخر أسبوعين من البرنامج، أو بعد اعتماد الوثيقة إن لم تُعرف نهايته">
+                <select className="sd-sel" value={c.closing_for === 'all' ? 'all' : 'beginner'} onChange={(e) => setC({ ...c, closing_for: e.target.value })} data-testid="closing-for">
+                  {Object.entries(CLOSING_FOR_AR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </select></Row>
               <Row label="ما يُفتح بعد الاعتماد">
                 <select className="sd-sel" value={c.post_approval_edits} onChange={(e) => setC({ ...c, post_approval_edits: e.target.value })}>
                   {Object.entries(EDITS_AR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                 </select></Row>
+              {c.post_approval_edits === 'off' && <p className="la-chip warn sd-warn" role="note" data-testid="closing-blocked">{c.closing_for === 'all' ? 'لن يستطيع أي مشارك' : 'لن يستطيع مشارك المستوى التأسيسي'} كتابة تقرير الأثر وقصة التحول: يُفتحان بعد الاعتماد، وهذا الاختيار يغلقهما. اختر «{EDITS_AR.closing_only}» لتبقى الوثيقة كما هي ويُكتبا.</p>}
               {c.post_approval_edits === 'revision_request' && <Row label="تحديثات فصول الوثيقة المقبولة بعد الاعتماد" hint="من 0 إلى 5"><input className="sd-num" type="number" min="0" max="5" value={c.max_post_approval_revisions} onChange={(e) => setC({ ...c, max_post_approval_revisions: e.target.value })} /></Row>}
               <Row label="مهلة إعادة الإرسال بعد انتهاء الدفعة (أيام)" hint="من إعداد التقييم النهائي، من 0 إلى 180"><input className="sd-num" type="number" min="0" max="180" value={grace} onChange={(e) => setGrace(e.target.value)} /></Row>
             </section>

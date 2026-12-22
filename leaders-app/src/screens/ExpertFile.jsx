@@ -21,11 +21,13 @@ import PrevNote from './PrevNote.jsx';
 import ContactActions from './ContactActions.jsx';
 import { AnnexTimeline, CapstoneReviewForm, CoreUpdateReview, DocJourney, openInitiative } from './CapstoneReview.jsx';
 import CardReopenReview from './CardReopenReview.jsx';
+import SprintReview from './SprintReview.jsx';
 import JourneyLedgerList from '../../../shared/ui/JourneyLedgerList.jsx';
 import { JOURNEY_SCOPE_AR as JS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { DisabledWhy, ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 import { XP_VIEW_AR, XP_WHY_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { journeyBlocks, stageNow } from '../../../supabase/functions/leaders-api/journey-map.js';
+import { currentStages, journeyBlocks, stageNow } from '../../../supabase/functions/leaders-api/journey-map.js';
+import { sprintNo, sprintOf } from '../sprint-view.js';
 import { DIM_AR, LEVEL_AR, METRIC_TIP_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { planBasisAr, stageLineAr } from '../../../supabase/functions/leaders-api/stage-state.js';
 import { FINAL_APPROVAL_AR, FINAL_DECISION_AR, FINAL_STATUS_AR, finalApproveConfirm, finalWaitingAr, MILESTONE_STATUS_AR, finalFlowAr, NOTES_REQUIRED, scoreRangeError, SUPERVISION_AR } from '../../../supabase/functions/leaders-api/logic.js';
@@ -400,7 +402,7 @@ function MentorNudge({ pid }) {
 // وسم البند التلقائي غير القابل للتجاوز (auto_note، مثل «اكتمل بعدد أقل» في E-360، تصور المرحلة 1 البند 6) يراه المرشد بجانب مرحلته
 const autoNotes = (s) => (s.items || []).filter((i) => i.auto_note && !i.override_ok).map((i) => `${i.title_ar}: ${i.auto_note}`);
 // الحالة مشتقة من التقدم (M1) والعدد من بنودها المعدودة (H3): stage-state.js
-const stageRow = (s) => <li key={s.key}><span>{s.title_ar}</span><small className="muted">{stageLineAr(s)}{autoNotes(s).map((t) => ` · ${t}`).join('')}</small></li>;
+const stageRow = (s) => <li key={s.key}><span>{s.title_ar}{s.sprint && s.status !== 'locked' ? <small className="muted"> {sprintNo(s)}</small> : ''}</span><small className="muted">{stageLineAr(s)}{autoNotes(s).map((t) => ` · ${t}`).join('')}</small></li>;
 function XpLedger({ list }) {
   const [open, setOpen] = useState(false);
   return open
@@ -462,6 +464,9 @@ export default function ExpertFile({ id, onBack, onChanged, backLabel = `→ ${X
   );
   // المرحلة الحالية والرحلة كتلًا من الدالتين نفسيهما اللتين تقرأ منهما رحلة المشارك (currentStages وwithGroups)
   const now = stageNow(d.journey);
+  // رحلة سبرنتات: موضعه بالرقم الذي يراه هو، «سبرنت 2 من 5، البناء». والعدد من مساره، فيُعرض هنا لمستشاره ولا يصل إلى الجهة (journey-map.js)
+  const at = currentStages(d.journey).stage;
+  const sprintAt = at?.sprint && at.status === 'active' ? at : null;
   const shape = journeyBlocks(d.journey);
   const c = d.continuous;
   const rateMilestone = async (m, body) => {
@@ -496,6 +501,7 @@ export default function ExpertFile({ id, onBack, onChanged, backLabel = `→ ${X
         )}
         {/* طلب التحديث وملاحق ما بعد الاعتماد (المرحلتان 3 و4): للمراجع الفعلي وحده (advisorOf)، والخادم يحسم من يراهما */}
         {/* طلب تعديل البطاقة المعتمدة (المرحلة ب): الخادم يرسل العلم لمن يقرّر المبادرة وحده */}
+        {d.sprint_review && <SprintReview key={`${d.sprint_review.count}${d.sprint_review.reviewed?.at || ''}`} pid={p.id} r={d.sprint_review} onDone={changed} />}
         {d.card_reopen_pending && <CardReopenReview pid={p.id} onDone={changed} />}
         {d.capstone?.status === 'approved' && <CoreUpdateReview pid={p.id} />}
         {d.capstone?.status === 'approved' && <AnnexTimeline pid={p.id} />}
@@ -529,7 +535,7 @@ export default function ExpertFile({ id, onBack, onChanged, backLabel = `→ ${X
 
         <section className="card stack" aria-label="أين هو">
           <h3>أين هو</h3>
-          <p className="small">التقدم <b>{d.progress}٪</b>{now.label ? <> · {now.together ? now.label : <>المرحلة الحالية: <b>{now.stage}</b></>}</> : ''}</p>
+          <p className="small">التقدم <b>{d.progress}٪</b>{now.label ? <> · {sprintAt ? <b data-testid="xf-sprint">{sprintOf(sprintAt)}، {sprintAt.title_ar}</b> : now.together ? now.label : <>المرحلة الحالية: <b>{now.stage}</b></>}</> : ''}</p>
           <JourneyShape shape={shape} />
           {/* سجل الرحلة بنطاق الخبير (ملف الرحلة الموحد، المرحلة 5): اسمه فيما فعله وصفة غيره، للقراءة وحدها. الأفعال في مواضعها */}
           {Array.isArray(d.journey_ledger) && d.journey_ledger.length > 0 && <XpLedger list={d.journey_ledger} />}

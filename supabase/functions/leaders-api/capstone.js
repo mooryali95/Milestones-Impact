@@ -88,7 +88,7 @@ export const canWithdraw = (c, sections = [], config = null) => c?.status === 's
 // وpost_approval_edits ما يُفتح بعد الاعتماد: off لا شيء، وclosing_only الفصول الختامية وحدها، وrevision_request معها «اقترح تحديثًا»
 // لفصول الجوهر، وmax_post_approval_revisions عدد تحديثات الجوهر المقبولة. الافتراض سلوك المراحل 1 إلى 4 نفسه
 // وinitiative_types أنواع المبادرة المتاحة في البرنامج (م6): تغيّر الأمثلة وحدها، والافتراض الثلاثة، و«أخرى» متاح دائمًا
-/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, sponsor_endorsement: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number, initiative_types: string[], rubric: RubricCriterion[]|null, doc_threshold: number, resubmit_days: number, appeal_days: number, show_final_before_submit: boolean, change_requests: boolean, ai_suggest: boolean, second_opinion: boolean, sla_reviewer_days: number, sla_participant_days: number, sla_sponsor_days: number, self_assessment: boolean, review_days_announced: number }} CapstoneConfig */
+/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, sponsor_endorsement: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number, initiative_types: string[], rubric: RubricCriterion[]|null, doc_threshold: number, resubmit_days: number, appeal_days: number, show_final_before_submit: boolean, change_requests: boolean, ai_suggest: boolean, second_opinion: boolean, sla_reviewer_days: number, sla_participant_days: number, sla_sponsor_days: number, self_assessment: boolean, review_days_announced: number, closing_for: 'beginner'|'all' }} CapstoneConfig */
 /** @typedef {{ key: string, title: string, dimension: string|null, anchors: string[] }} RubricCriterion */
 export const POST_APPROVAL_EDITS = Object.freeze(['off', 'closing_only', 'revision_request']);
 export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revisions: MAX_REVISIONS, sponsor_required: false, sponsor_endorsement: false, blocking: Object.freeze(['raci-a', 'cost-envelope', 'benefit-owner', 'risk-owner']),
@@ -112,7 +112,10 @@ export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revis
   second_opinion: false,
   // الحلقة المنهجية (تقرير خبراء الوثيقة، المرحلة 5، doc-loop.js): بيانات جديدة خلف إعداد مطفأ افتراضيًا.
   // التقييم الذاتي الاختياري قبل التقديم، ومدة المراجعة المعلنة للمشارك بأيام العمل (0 = لا تُعلن، ومهلة المراجع الداخلية لا تُعلن)
-  self_assessment: false, review_days_announced: 0 });
+  self_assessment: false, review_days_announced: 0,
+  // لمن يؤجَّل تقرير الأثر وقصة التحول إلى ما بعد التنفيذ (تصور رحلة السبرنتات 2026-12-22): beginner للتأسيسي وحده كما كان،
+  // وall لكل المستويات. يقرؤه isClosing وحده، فلا قاعدة ثانية
+  closing_for: 'beginner' });
 // سقف مدة المراجعة المعلنة بأيام العمل
 export const REVIEW_DAYS_MAX = 30;
 // الفحوص التي يجوز للبرنامج جعلها مانعة (قائمة مسموحة): ما يجعل المبادرة غير قابلة للتنفيذ أو القياس
@@ -151,6 +154,7 @@ export function capstoneConfig(raw) {
     second_opinion: typeof r.second_opinion === 'boolean' ? r.second_opinion : D.second_opinion,
     self_assessment: typeof r.self_assessment === 'boolean' ? r.self_assessment : D.self_assessment,
     review_days_announced: intIn(r.review_days_announced, D.review_days_announced, 0, REVIEW_DAYS_MAX),
+    closing_for: r.closing_for === 'all' ? 'all' : D.closing_for,
   };
 }
 /** ما يُحفظ: ما يختلف عن الافتراض وحده، فتغيير الافتراض لاحقًا يصل كل برنامج لم يخصصه @param {unknown} raw */
@@ -177,6 +181,7 @@ export function capstoneSettingsDiff(raw) {
   if (c.second_opinion !== D.second_opinion) out.second_opinion = c.second_opinion;
   if (c.self_assessment !== D.self_assessment) out.self_assessment = c.self_assessment;
   if (c.review_days_announced !== D.review_days_announced) out.review_days_announced = c.review_days_announced;
+  if (c.closing_for !== D.closing_for) out.closing_for = c.closing_for;
   return out;
 }
 export const SPONSOR_REQUIRED_AR = 'يشترط برنامجك راعيًا للمبادرة: اكتب بريد الراعي في بطاقة المبادرة';
@@ -230,6 +235,11 @@ export const RUBRIC = [
       // «قصة التحول» فصل ختامي بعد الاعتماد (capstone-annexes.js) لا يغيّر الدرجة
       beginner: ['وصف للعمل لا للقائد', 'تأمل عام', 'تأمل صادق بأمثلة، وخطة تطوير بسلوك أسبوعي لأضعف جدارتين', 'خطة تطوير تُرى في العمل: سلوك أسبوعي لأضعف جدارتين، ومن يعطيك ملاحظات صادقة ومتى، ومن تبنيه ليقود بعدك وأي قرار تتركه له'],
       advanced: ['وصف للعمل لا للقائد', 'تأمل عام', 'قصة تحول بدليل وخطة تطوير مرتبطة', 'قصة تحول بدليل، ومن بنيته قائدًا في فريقك يقود بعدك'],
+    },
+    // برنامج يؤجل «قصة التحول» لكل المستويات (closing_for = all): المستويان 3 و4 على ما يُكتب قبل التنفيذ، كما في التأسيسي (قرار المالك 2026-12-22)
+    closing: {
+      intermediate: ['وصف للعمل لا للقائد', 'تأمل عام', 'تأمل صادق بأمثلة، وخطة تطوير مرتبطة بما تحتاجه المبادرة', 'خطة تطوير تُرى في العمل: سلوك محدد لكل جدارة، ومن يعطيك ملاحظات صادقة ومتى، ومن تبنيه ليقود بعدك وأي قرار تتركه له'],
+      advanced: ['وصف للعمل لا للقائد', 'تأمل عام', 'تأمل صادق بأمثلة، وخطة تطوير لك ولمن حولك', 'خطة تبني قادة: من يقود بعدك في فريقك، وأي قرار تنقله إليه ومتى، وكيف تعرف أنه صار جاهزًا'],
     } },
 ];
 // مراسي كل بعد بمستوى المشارك في إطاره: الدرجة 4 تعني إتقان المطلوب من
@@ -251,6 +261,7 @@ export const GENERAL_DIM = 'general';
 /**
  * المعيار النافذ: المصدر الواحد لكل من يقرأ المعيار (الدرجة، وحد المعيار، ومعيار الفصل، والرأي الآلي، والوثيقة، والإدارة والخبير).
  * src: إعداد الوثيقة النافذ (capstoneConfig أو capstoneSettingsFor، فيُقرأ منه rubric) أو قائمة المعيار المخصص نفسها أو null للأصل.
+ * والإعداد كاملًا لا معياره وحده حيث تُعرض المراسي: closing_for = all يبدّل مراسي القيادة إلى ما يُكتب قبل التنفيذ. والمعيار المخصص كما كتبه صاحبه.
  * levels: مستويات المشارك، فتُختار مراسي كل بعد بمستوى إطاره؛ بلا levels يعود المعيار كما هو.
  * ما قُيِّم قبلُ يُقرأ من معياره المحفوظ في التقييم (capstone_assessments.rubric) لا من هنا.
  * @param {any} [src] @param {Record<string, string>|null} [levels] */
@@ -260,7 +271,11 @@ export function effectiveRubric(src = null, levels = undefined) {
     ? def.map((r) => (RUBRIC_DIMS.includes(r?.dimension) ? r : { ...r, dimension: GENERAL_DIM }))
     : RUBRIC;
   if (levels === undefined) return base;
-  return base.map(({ levels: by, ...r }) => ({ ...r, level: levels?.[r.dimension] || null, anchors: by?.[levels?.[r.dimension]] || r.anchors }));
+  const closing = !!src && !Array.isArray(src) && src.closing_for === 'all';
+  return base.map(({ levels: by, closing: late, ...r }) => {
+    const level = levels?.[r.dimension] || null;
+    return { ...r, level, anchors: (closing && late?.[level]) || by?.[level] || r.anchors };
+  });
 }
 
 /**
@@ -408,13 +423,14 @@ export function cleanRubric(scores, notes, def = null) {
 // ── الفصول ──
 // نماذج الوثيقة كما تخص المشارك: نماذج capstone_sort المتاحة بمستواه ونطاقه.
 // kept (answeredModels): فصول كتب فيها قبل أن يُرفع مستواها، تبقى في وثيقته (قاعدة «لا فقد»)
-/** @param {any[]} models @param {any} levels @param {any} scope @param {Set<string> | null} [kept] */
+// config: إعداد البرنامج (closing_for)، فيأتي الختاميان آخر الوثيقة لكل من يؤجَّلان له
+/** @param {any[]} models @param {any} levels @param {any} scope @param {Set<string> | null} [kept] @param {any} [config] */
 // الترتيب: capstone_sort ثم وحدات مستوى المشارك في كل إطار (doc-order.js docOrder، قرار المالك 2026-12-06)، والختاميان آخرها،
 // فيصل d.sections مرتبًا كما يجمعه الخط، وتتفق الأرقام والشريط والسابق والتالي والتصدير. ترتيب لا بيانات: لا ترحيل ولا مفاتيح جديدة
-export function capstoneModels(models, levels, scope, kept = null) {
+export function capstoneModels(models, levels, scope, kept = null, config = null) {
   const sorted = modelsFor((models || []).filter((m) => m.capstone_sort != null), levels, scope, kept)
     .sort((a, b) => a.capstone_sort - b.capstone_sort);
-  return docOrder(sorted, { key: (m) => m.key, level: (m) => levels?.[m.dimension], closing: (m) => isClosing(m.key, levels?.[m.dimension]) })
+  return docOrder(sorted, { key: (m) => m.key, level: (m) => levels?.[m.dimension], closing: (m) => isClosing(m.key, levels?.[m.dimension], config) })
     .map((m) => beginnerTitle(m, levels?.[m.dimension]));
 }
 /** عنوان الفصل بلغة التأسيسي (BEGINNER_CHAPTER_TITLES)، والنموذج كما هو لغيره */
@@ -468,7 +484,7 @@ export function levelsView(d, live = false) {
   });
   // معايير بلا إطار (محفوظة قبل اشتراطه) تظهر تحت «عام» مرة واحدة، من مصدر الفصول نفسه (general_criteria في البناء)،
   // ولا تُحسب من الإعداد الحالي إلا لحالة حية، فلا يخلط ملحق من لقطة معايير الفصول المحفوظة بمعيار عام حالي
-  const general = Array.isArray(d?.general_criteria) ? d.general_criteria : live ? levelCriteria(GENERAL_DIM, d?.levels || null, d?.cfg?.rubric || null) : [];
+  const general = Array.isArray(d?.general_criteria) ? d.general_criteria : live ? levelCriteria(GENERAL_DIM, d?.levels || null, d?.cfg || null) : [];
   if (general.length) frameworks.push({ dimension: GENERAL_DIM, level: null, criteria: general });
   return { level: overallLevel(d?.levels), live, frameworks, chapters };
 }
@@ -525,12 +541,12 @@ export const pageNumberOf = (/** @type {any[][]} */ pages, /** @type {string} */
 // مشروع المسار التطبيقي من مصدره الوحيد: فصول الوثيقة نفسها بمستوى المشارك
 // ونطاقه، وما يتعمق فيه منها بمحور أولويته. لا نص يُكتب يدويًا لكل مسار.
 const chaptersWord = (n) => (n === 1 ? 'فصل واحد' : n === 2 ? 'فصلين' : n <= 10 ? `${n} فصول` : `${n} فصلًا`);
-/** @param {any[]} models @param {any} levels @param {any} scope @param {any} priority @param {Set<string> | null} [kept] */
-export function trackProject(models, levels, scope, priority, kept = null) {
-  const mine = capstoneModels(models, levels, scope, kept);
+/** @param {any[]} models @param {any} levels @param {any} scope @param {any} priority @param {Set<string> | null} [kept] @param {any} [config] إعداد البرنامج */
+export function trackProject(models, levels, scope, priority, kept = null, config = null) {
+  const mine = capstoneModels(models, levels, scope, kept, config);
   if (!mine.length) return null;
-  // الفصلان الختاميان (للتأسيسي) يُعدّان منفصلين عن فصول الوثيقة الأساسية، فيتفق العدد في الواجهة كلها
-  const closing = mine.filter((m) => CLOSING_CHAPTERS.includes(m.key) && levels?.[m.dimension] === 'beginner');
+  // الفصلان الختاميان (لمن يؤجَّلان له، isClosing) يُعدّان منفصلين عن فصول الوثيقة الأساسية، فيتفق العدد في الواجهة كلها
+  const closing = mine.filter((m) => isClosing(m.key, levels?.[m.dimension], config));
   const core = mine.filter((m) => !closing.includes(m));
   const deep = core.filter((m) => m.dimension === priority).map((m) => m.title_ar);
   const where = scope ? ` على مستوى ${SCOPE_TITLES[scope]}` : '';
@@ -1146,16 +1162,20 @@ export function cardReviewTask(status, bound = []) {
   return { key: 'card-review', title: CARD_REVIEW_TASK_AR, detail: bound.length ? `ثم راجع: ${bound.slice(0, 5).map((b) => b.title).join('، ')}` : null, section: CHARTER_KEY, chapters: bound.map((b) => b.key) };
 }
 
-// ── الفصلان الختاميان للتأسيسي (تخفيف وثيقة المبادرة للتأسيسي، المرحلة 5، قرار المالك 2026-11-26، ثم 2026-11-29) ──
+// ── الفصلان الختاميان (تخفيف وثيقة المبادرة للتأسيسي، المرحلة 5، قرار المالك 2026-11-26، ثم 2026-11-29) ──
 // تقرير الأثر وقصة التحول لا يُكتبان بصدق قبل التنفيذ: مؤجلان دائمًا عن التقديم الأول، فلا يدخلان جاهزيته ولا canSubmit
 // ولا docMinutes، عُرفت نهاية البرنامج أم لا. ويُفتحان للكتابة: في آخر أسبوعين من البرنامج إن عُرفت نهايته، وإلا بعد اعتماد الوثيقة.
+// وإعداد البرنامج closing_for = all يجعل القاعدة نفسها لكل المستويات (تصور رحلة السبرنتات 2026-12-22)، والافتراض التأسيسي وحده.
+// config في الدوال التالية: إعداد البرنامج الساري على المشارك (capstoneSettingsOf من نسخة دفعته المجمدة)، وغيابه الافتراض
 export const CLOSING_CHAPTERS = Object.freeze(['impact-report', 'transformation-story']);
 export const CLOSING_WEEKS = 2;
 export const CLOSING_AR = 'يُفتح في الأسابيع الأخيرة';
 export const CLOSING_APPROVAL_AR = 'يُفتح بعد اعتماد وثيقتك';
 // حالات الوثيقة المعتمدة التي يُفتح بعدها الختامي حين لا تُعرف النهاية (هي PROJECT_SCORED في final.js)
 export const CLOSING_AFTER = Object.freeze(['accepted', 'approved']);
-const isClosing = (/** @type {string} */ k, /** @type {string | null | undefined} */ level) => CLOSING_CHAPTERS.includes(k) && level === 'beginner';
+/** المستوى الذي يُحكم به على الختاميين: مستوى المشارك في إطار الفصل، ومع closing_for = all قاعدة التأسيسي لكل مستوى */
+export const closingLevel = (/** @type {string | null | undefined} */ level, /** @type {any} */ config = null) => (config?.closing_for === 'all' ? 'beginner' : level);
+const isClosing = (/** @type {string} */ k, /** @type {string | null | undefined} */ level, /** @type {any} */ config = null) => CLOSING_CHAPTERS.includes(k) && closingLevel(level, config) === 'beginner';
 /**
  * نهاية برنامج المشارك: نهاية دفعته (cohorts.ends_on)، وإلا انتهاء مبادرته من بطاقتها: تاريخًا، أو أسبوعًا من تاريخ البدء فيها،
  * أو أسبوعًا من أول اعتماد لمساره (since، بداية رحلته). null إن لم يُعرف شيء منها
@@ -1171,19 +1191,19 @@ export function programEnd({ ends_on = null, start = null, end = null, since = n
   return w != null && anchor != null ? anchor + (w * 7 - 1) * 864e5 : null;
 }
 /**
- * الفصل الختامي مقفل للكتابة لهذا المشارك الآن؟ { deferred, opens_at[, after] }. التأسيسي في إطار الفصل وحده.
+ * الفصل الختامي مقفل للكتابة لهذا المشارك الآن؟ { deferred, opens_at[, after] }. التأسيسي في إطار الفصل وحده، أو كل المستويات بإعداد البرنامج.
  * نهاية معروفة: مقفل حتى آخر أسبوعين (opens_at تاريخ الفتح). نهاية مجهولة: مقفل حتى اعتماد الوثيقة (after: 'approval')
- * @param {string} modelKey @param {string | null | undefined} level @param {number | null} end @param {number} [now] @param {string | null} [status] حالة الوثيقة
+ * @param {string} modelKey @param {string | null | undefined} level @param {number | null} end @param {number} [now] @param {string | null} [status] حالة الوثيقة @param {any} [config] إعداد البرنامج
  */
-export function closingState(modelKey, level, end, now = Date.now(), status = null) {
-  if (!isClosing(modelKey, level)) return { deferred: false, opens_at: null };
+export function closingState(modelKey, level, end, now = Date.now(), status = null, config = null) {
+  if (!isClosing(modelKey, level, config)) return { deferred: false, opens_at: null };
   if (end == null) return { deferred: !CLOSING_AFTER.includes(/** @type {string} */ (status)), opens_at: null, after: 'approval' };
   const opens = end - (CLOSING_WEEKS * 7 - 1) * 864e5;
   return { deferred: now < opens, opens_at: new Date(opens).toISOString().slice(0, 10) };
 }
-/** الفصل الختامي خارج التقديم الأول (الجاهزية وcanSubmit وdocMinutes)؟ دائمًا للتأسيسي ما لم تُعتمد الوثيقة */
-// الفصل الختامي للتأسيسي (يُكتب بعد التنفيذ): مصدر واحد لتمييزه في الخط والتصدير ولوحة المستشار
-export const isClosingChapter = (/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level) => isClosing(modelKey, level);
+/** الفصل الختامي خارج التقديم الأول (الجاهزية وcanSubmit وdocMinutes)؟ دائمًا لمن يؤجَّل له (isClosing) ما لم تُعتمد الوثيقة */
+// الفصل الختامي للمشارك (يُكتب بعد التنفيذ) بمستواه وإعداد برنامجه: مصدر واحد لتمييزه في الخط والتصدير ولوحة المستشار
+export const isClosingChapter = (/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level, /** @type {any} */ config = null) => isClosing(modelKey, level, config);
 // الفصل الختامي في العرض: وسمه من الخادم (closing، أو later وdeferred حين تُحذف إشارة المستوى للراعي والجهة)
 // مصدره chapter-state.js (المقام الواحد)، ويُعاد تصديره هنا لمستورديه
 export { isClosingSection, isRequiredChapter } from './chapter-state.js';
@@ -1193,17 +1213,17 @@ export const chapterFlags = (state, closing) => ({
   optional: state?.counted === false && !state?.later && !state?.deferred && !closing,
   ...(closing ? { closing: true } : {}),
 });
-export const closingExcluded = (/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level, /** @type {string | null | undefined} */ status = null) =>
-  isClosing(modelKey, level) && !CLOSING_AFTER.includes(/** @type {string} */ (status));
+export const closingExcluded = (/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level, /** @type {string | null | undefined} */ status = null, /** @type {any} */ config = null) =>
+  isClosing(modelKey, level, config) && !CLOSING_AFTER.includes(/** @type {string} */ (status));
 /** الفصل الختامي يُكتب بعد اعتماد الوثيقة رغم قفلها؟ (يبقى قفل closingState بالتاريخ قائمًا). config: إعداد البرنامج، ويغلقه post_approval_edits = off */
 export const closingEditable = (/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level, /** @type {string | null | undefined} */ status, /** @type {unknown} */ config = null) =>
-  isClosing(modelKey, level) && CLOSING_AFTER.includes(/** @type {string} */ (status)) && capstoneConfig(config).post_approval_edits !== 'off';
+  isClosing(modelKey, level, config) && CLOSING_AFTER.includes(/** @type {string} */ (status)) && capstoneConfig(config).post_approval_edits !== 'off';
 /** عنوان القفل القصير للعرض: تاريخ الفتح أو شرطه */
 export const closingAr = (/** @type {{ after?: string }} */ st) => (st?.after === 'approval' ? CLOSING_APPROVAL_AR : CLOSING_AR);
 
 /** سبب رفض الحفظ في الفصل الختامي المقفل (القاعدة نفسها: closingState)، أو null إن كان مفتوحًا. يقرؤه حفظ النموذج في الخادم */
-export function closingLock(/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level, /** @type {number | null} */ end, now = Date.now(), /** @type {string | null} */ status = null) {
-  const st = closingState(modelKey, level, end, now, status);
+export function closingLock(/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level, /** @type {number | null} */ end, now = Date.now(), /** @type {string | null} */ status = null, /** @type {any} */ config = null) {
+  const st = closingState(modelKey, level, end, now, status, config);
   return st.deferred ? (st.after === 'approval' ? CLOSING_LOCKED_APPROVAL_AR : CLOSING_LOCKED_AR) : null;
 }
 
@@ -1230,13 +1250,13 @@ export function staleCards(rows, now = Date.now()) {
 
 /**
  * زمن الوثيقة بالدقائق لبطاقة المسار (التقديم الأول): مجموع workMinutes لفصول المشارك المحسوبة، والفصلان الختاميان خارجه دائمًا
- * للتأسيسي (closingExcluded) عُرفت النهاية أم لا،
+ * لمن يؤجَّلان له (closingExcluded: التأسيسي، أو كل المستويات بإعداد البرنامج) عُرفت النهاية أم لا،
  * كما يجمعه خط الوثيقة من دقائق فصوله، فيقول الموضعان رقمًا واحدًا
- * @param {any[]} models @param {any} levels @param {any} scope @param {string | null} priority @param {string | null} since @param {number | null} end @param {number} [now]
+ * @param {any[]} models @param {any} levels @param {any} scope @param {string | null} priority @param {string | null} since @param {number | null} end @param {number} [now] @param {any} [config] إعداد البرنامج
  */
-export function docMinutes(models, levels, scope, priority, since, end, now = Date.now()) {
-  return capstoneModels(models, levels, scope)
-    .filter((m) => !closingExcluded(m.key, levels?.[m.dimension]) && !closingState(m.key, levels?.[m.dimension], end, now).deferred)
+export function docMinutes(models, levels, scope, priority, since, end, now = Date.now(), config = null) {
+  return capstoneModels(models, levels, scope, null, config)
+    .filter((m) => !closingExcluded(m.key, levels?.[m.dimension], null, config) && !closingState(m.key, levels?.[m.dimension], end, now, null, config).deferred)
     .reduce((a, m) => a + workMinutes(modelFields(m, levels, scope, priority, null, since)), 0);
 }
 
@@ -1250,7 +1270,7 @@ export function canSubmit(state, config = null) {
   // state.card غائبة في وثيقة بلا فصل بطاقة (برنامج لا يضعها في الوثيقة): لا بوابة
   // gate: إعداد الدفعة (cardGateOf)، يمرره الخادم في العرض والإرسال معًا؛ غيابه يعني اشتراط الاعتماد
   if (state.card) { const g = cardGate(state.card.status, state.card.gate); if (!g.ok) return { ok: false, reason: g.reason }; }
-  // الفصل الختامي للتأسيسي (closingState وclosingExcluded) لا يمنع التقديم الأول، مقفلًا كان أو مفتوحًا
+  // الفصل الختامي (closingState وclosingExcluded، بمستوى المشارك وإعداد برنامجه) لا يمنع التقديم الأول، مقفلًا كان أو مفتوحًا
   const open = state.sections.filter((s) => isRequiredChapter(s) && !s.complete);
   if (open.length) return { ok: false, reason: `فصول لم تكتمل: ${open.map((s) => s.title).slice(0, 5).join('، ')}` };
   const blocked = (state.checks || []).filter((x) => x.blocking && !x.ok);
@@ -1375,17 +1395,18 @@ export function returnKind(c, config = null) {
 }
 
 /**
- * الفصلان الختاميان اللذان فُتحا الآن لمشارك تأسيسي (م2): زال قفلهما بقاعدة closingState نفسها: بلوغ آخر أسبوعين إن عُرفت النهاية
+ * الفصلان الختاميان اللذان فُتحا الآن لمشارك يؤجَّلان له (م2): زال قفلهما بقاعدة closingState نفسها: بلوغ آخر أسبوعين إن عُرفت النهاية
  * (ولم ينته برنامجه)، أو اعتماد الوثيقة (status) إن لم تُعرف. يقرؤه مجدول التنبيه ليرسل تنبيهًا واحدًا (يمنع تكراره سطر التدقيق)
  * @param {{ key: string, title_ar?: string, dimension?: string }[]} models
  * @param {Record<string, string>|null} content
  * @param {number|null} end
  * @param {number} [now]
  * @param {string|null} [status] حالة الوثيقة
+ * @param {any} [config] إعداد البرنامج
  */
-export function closingOpened(models, content, end, now = Date.now(), status = null) {
+export function closingOpened(models, content, end, now = Date.now(), status = null, config = null) {
   if (end != null && now > end) return [];
-  return (models || []).filter((m) => isClosing(m.key, content?.[m.dimension || '']) && !closingState(m.key, 'beginner', end, now, status).deferred);
+  return (models || []).filter((m) => isClosing(m.key, content?.[m.dimension || ''], config) && !closingState(m.key, content?.[m.dimension || ''], end, now, status, config).deferred);
 }
 
 // ── حماية مفاتيح الحقول في محرر النموذج (التصور 4.6، م4) ──

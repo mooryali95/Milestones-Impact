@@ -9,6 +9,7 @@
 
 import { VISIBILITY, VISIBILITY_KEYS, visibilityLabel } from './visibility.js';
 import { DEFAULT_PRESET, DIGEST_HOUR_RIYADH, PRESETS, rowError } from '../_shared/notify-routing.js';
+import { cleanRanges } from './blackout.js';
 import { DQ_DEFAULTS, DQ_MODES } from './decision-queue.js';
 
 const int = (d, min, max, label_ar, hint_ar = '') => ({ type: 'int', default: d, min, max, label_ar, hint_ar });
@@ -146,6 +147,14 @@ export const SETTINGS = {
       offer_hours: int(48, 12, 168, 'مهلة رد الخبير بالساعات', 'يُكتب الرقم نفسه في بريد العرض.'),
     },
   },
+  // الأيام المحجوبة (تصور السبرنتات 5.6، blackout.js): فارغة حتى يحفظها المدير، والاقتراح زر في المحرر لا قيمة افتراضية
+  blackout: {
+    title_ar: 'الأيام المحجوبة',
+    note_ar: 'رمضان والعيدان وما تضيفه: لا يوم حضور فيها ولا نهاية سبرنت، ويُمد السبرنت بقدر ما وقع منها داخله. تسري على ما تولّده بعد حفظها، ولا تحرك رحلة محفوظة.',
+    fields: {
+      ranges: { type: 'ranges', default: [], label_ar: 'الفترات', hint_ar: 'الاقتراح بتقويم أم القرى، والإعلان الرسمي قد يقدّم يومًا أو يؤخره: راجعه ثم احفظ.' },
+    },
+  },
   // المشرف الافتراضي (الميزة 2، باعتماد المالك 2026-11-30): المستوى الثالث بعد خبير المجموعة ومستشار الدفعة
   // (effectiveAdvisorId في logic.js). معرّف صف خبير لا بريد، فلا يُكتب بريد أحد في الكود. يُختار من المعتمدين في الرحلة
   // (settings.ts يرفض غيرهم)، وتغييره يُسجَّل ويُشعَر به القديم والجديد
@@ -209,6 +218,8 @@ export function cleanField(f, v) {
     if (ids.some((x) => !/^[0-9a-f-]{36}$/i.test(x))) return bad('اختر خبيرًا من القائمة');
     return ids.length > f.max ? bad(`لا تزيد على ${f.max}`) : { ok: true, value: ids };
   }
+  // فترات بتاريخين (الأيام المحجوبة)، والفراغ مسموح
+  if (f.type === 'ranges') { const r = cleanRanges(v); return r.error ? bad(r.error) : { ok: true, value: r.value }; }
   if (f.type === 'choice') return f.options.includes(v) ? { ok: true, value: v } : bad('اختيار غير معروف');
   // صفوف التوجيه: لكل حدث معروف قنواته الثلاث، والصف المقفل لا يُطفأ بريده (rowError في notify-routing.js)
   if (f.type === 'routing') {

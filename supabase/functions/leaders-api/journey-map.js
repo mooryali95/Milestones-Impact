@@ -11,6 +11,7 @@ import { cohortPlan, personalCohort, planService, planTrack, stageWindows, today
 import { inProgram, instantAvailable, orgCohorts } from './logic.js';
 import { ownerOf } from './journey-timeline.js';
 import { stageRules } from './journey.js';
+import { isSprint } from './sprint.js';
 import { changeFacts, momentOf, REVIEW_WHY } from './cohort-changes.js';
 import { countsItem, countedItems, countedSessions } from './optional.js';
 import { effectiveDue } from './due-extensions.js';
@@ -21,12 +22,48 @@ const isoDay = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 // النوافذ من الملف المشترك (stage-windows.js) يقرؤه الخط الزمني أيضًا، فلا تُحسب مرتين. تُصدَّر من هنا كما كانت
 export { stageWindows, todayStage, todayStages };
 
+// ── ما المطلوب من المشارك في البند الآن؟ (السبرنتات) ──
+// done أنجزه، review سلّمه وينتظر مستشاره، wait يكتمل من غيره (تقدير المدير، تسجيل الحضور)، event موعد قادم، todo بيده الآن
+/** @returns {'done'|'review'|'wait'|'event'|'todo'} */
+export function itemState(item, now = new Date()) {
+  if (item.status === 'done') return 'done';
+  if (item.status === 'returned' || item.activity?.status === 'returned') return 'todo';
+  if (item.status === 'submitted' || (item.activity?.type === 'model' && item.activity.status === 'submitted')) return 'review';
+  const a = item.activity;
+  if (a?.type === 'workshop') {
+    const list = (a.sessions || []).filter((s) => !s.attended && !s.optional);
+    if (list.some((s) => s.open)) return 'todo';
+    return !list.length || list.some((s) => !s.ends_at || new Date(s.ends_at).getTime() > new Date(now).getTime()) ? 'event' : 'wait';
+  }
+  if (a?.type === 'coaching') {
+    if (a.can_book) return 'todo';
+    // جلسة انتهت ولم يُؤكَّد حضورها بعد: تكتمل من غيره كالورشة، فلا يُحسب متأخرًا بها
+    const left = (a.sessions || []).filter((s) => !['attended', 'no_show', 'cancelled'].includes(s.status));
+    return left.length && left.every((s) => s.awaiting) ? 'wait' : 'event';
+  }
+  if (item.auto || item.kind === 'meeting') return 'wait';
+  return 'todo';
+}
+/** أنهى المشارك ما عليه؟ المكتمل، أو ما لم يبق فيه إلا ما ينتظر غيره */
+export function handedIn(stage, now = new Date()) {
+  if (stage.status === 'done') return true;
+  if (stage.status !== 'active') return false;
+  const req = countedItems(stage.items);
+  return req.length > 0 && req.every((i) => ['done', 'review', 'wait'].includes(itemState(i, now)));
+}
+
 // موضع المشارك: المرحلة النشطة، وإلا أول مرحلة إلزامية لم تكتمل (مقفلة بانتظار اعتماد مثلًا). -1: أنهى الرحلة
 // المسار المستمر (T1) يسير بجانب الرحلة فليس موضعًا: لا يُعد «مرحلة حالية» ولا «المرحلة X من Y»
-export function positionOf(journey) {
+// وفي رحلة السبرنتات قد يُفتح سبرنتان معًا (الثاني بتاريخه): الموضع أقدم ما بقي فيه عمل بيد المشارك، فلا يُحسب واقفًا عند ما سلّمه
+// وينتظر مستشاره، ولا يُذكَّر به. وإن سلّم كل ما فُتح له فآخره
+export function positionOf(journey, now = new Date()) {
   // والخدمة (T2) لمن يريد: ليست موضعًا ولا تنقص من أحد
   const seq = (s) => s.lane !== 'track' && s.lane !== 'service' && !planTrack(s) && !planService(s);
   const active = journey.findIndex((s) => s.status === 'active' && seq(s));
+  if (active >= 0 && journey[active].sprint && handedIn(journey[active], now)) {
+    const open = journey.map((s, i) => (s.status === 'active' && seq(s) ? i : -1)).filter((i) => i >= 0);
+    return open.find((i) => !journey[i].sprint || !handedIn(journey[i], now)) ?? open.at(-1);
+  }
   if (active >= 0) return active;
   return journey.findIndex((s) => s.status !== 'done' && (s.stage_mode || 'required') === 'required' && seq(s));
 }
@@ -55,9 +92,9 @@ export function groupAt(journey, idx) {
  * بلا توازٍ: stages مرحلة واحدة هي الموضع، فلا يتغير شيء لبرنامج بلا «تسير مع»
  * @param {any[]} journey @returns {{ idx: number, start: number, stage: any, stages: any[], group: any[], together: boolean }}
  */
-export function currentStages(journey) {
+export function currentStages(journey, now = new Date()) {
   const list = journey || [];
-  const idx = positionOf(list);
+  const idx = positionOf(list, now);
   if (idx < 0) return { idx: -1, start: -1, stage: null, stages: [], group: [], together: false };
   const stage = list[idx];
   const group = groupAt(list, idx);
@@ -106,7 +143,11 @@ export function stageEntry(journey, idx, dates = [], at = (it) => it.completed_a
 
 // البند الذي يقف عنده في مرحلته: أول بند يُعد لم يكتمل. الاختياري لا يوقف أحدًا فلا يُسمى «ما ينقصه» ولا يُنسب إليه دور
 // (optional.js). يقرؤه «ما ينقصه» و«على من الدور» معًا
-const needItem = (stage) => countedItems(stage?.items).find((x) => x.status !== 'done') || null;
+// وفي السبرنت ما بيده الآن قبل ما سلّمه وينتظر مراجعته، فلا يُذكَّر بما سلّمه وبعده عمل
+const needItem = (stage) => {
+  const left = countedItems(stage?.items).filter((x) => x.status !== 'done');
+  return (stage?.sprint && left.find((x) => itemState(x) === 'todo')) || left[0] || null;
+};
 // ما ينقصه الآن: أول بند إلزامي لم يكتمل في مرحلته، بنصه كما يراه المشارك
 export function needsOf(stage) {
   if (!stage) return null;
@@ -246,7 +287,7 @@ export function journeyMap({ stages, people: all, cohort = null, program = null,
       needs: null, turn: 'none', why: null, turns: [], stuck: [], progress: p.progress ?? null, services: [] } : null;
     const j = (p.journey || []).filter((s) => keys.includes(s.key));
     // المرحلة الحالية (currentStages): الموضع ومعه ما يسير معه نشطًا، فيُعدّ «هنا» في كل منها كما يراها في رحلته
-    const cur = currentStages(j);
+    const cur = currentStages(j, new Date(today));
     const key = cur.stage ? cur.stage.key : null;
     if (!key) finished += 1;
     const startPos = key ? keys.indexOf(j[cur.start].key) : keys.length;
@@ -260,7 +301,10 @@ export function journeyMap({ stages, people: all, cohort = null, program = null,
       if (used) acc[st.key].used += 1;
       if (mem) mem.services.push({ key: st.key, used });
     }
-    for (let i = 0; i < startPos; i++) if (!trackKeys.has(keys[i]) && !serviceKeys.has(keys[i])) acc[keys[i]].done += 1;
+    // سبرنت لا يتلقاه المشارك (rules.sprint.for) ليس مما تجاوزه: يُعد لمن يتلقاه وحده
+    const gets = new Set(j.map((s) => s.key));
+    for (const s of stages) if (isSprint(s) && gets.has(s.key)) acc[s.key].of += 1;
+    for (let i = 0; i < startPos; i++) if ((!isSprint(stages[i]) || gets.has(keys[i])) && !trackKeys.has(keys[i]) && !serviceKeys.has(keys[i])) acc[keys[i]].done += 1;
     for (const st of j.filter((x) => trackKeys.has(x.key))) {
       if (st.status === 'done') acc[st.key].done += 1;
       else if (st.status === 'active') { acc[st.key].here += 1; if (mem) { mem.track_keys.push(st.key); mem.tracks.push(titleOf(st.key)); } }
@@ -340,7 +384,7 @@ export function journeyMap({ stages, people: all, cohort = null, program = null,
   const out = stages.map((s) => {
     const a = acc[s.key];
     const row = { key: s.key, title: s.title_ar, phase: s.phase || 'qualification', duration_days: daysOf(s),
-      here: a.here, done: a.done, late: a.late, window: windows[s.key] || null };
+      here: a.here, done: a.done, late: a.late, window: windows[s.key] || null, ...(isSprint(s) ? { of: a.of } : {}) };
 
     // الأسماء لصلاحية «القائمة» وحدها، الأطول مكوثًا أولًا. وبدونها أسباب مجمّعة بلا أسماء (أكثرها أولًا)
     if (list) row.people = a.rows.sort((x, y) => y.days - x.days || String(x.name).localeCompare(String(y.name), 'ar'));

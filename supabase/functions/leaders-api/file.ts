@@ -5,6 +5,8 @@
 // الدفعة والفريق، الجلسات والطلبات، طلبات الأقران، التقييم الختامي، وسطر «المطلوب منك الآن».
 // الخبير يرى مشاركي الدفعات التي هو مستشارها (كامل الصلاحية: الختامي والمعالم والقاعة)، ومن أُسند
 // إليه بطلب خدمة مقبول (قراءة الملف فقط). ما لا يحق له لا يُرسل أصلًا.
+import { sharedStages, sprintReviewOpen } from './sprint.js';
+import { riyadhDay } from './labels.js';
 import { draftHidden } from './chapter-phase.js';
 import { blindJudgeDoc, blindReviewDoc, blindSubmission } from './blind-doc.js';
 import { blindNamesFor, isBlindKey, pidOfKey } from './blind-name.ts';
@@ -137,7 +139,7 @@ async function previewRole(a: { email: string }, id: string, b: Body) {
         visibilityOfOrg(p.organization_id),
       ]);
       vis = v;
-      const now = stageNow(j.journey || []);
+      const now = stageNow(sharedStages(j.journey || []));
       const levels = lv.length ? Object.fromEntries(lv.map((l: any) => [l.dimension, l.level])) : null;
       row = coordParticipant({ ...p, progress: j.progress, stage: now.stage, stages: now.stages || [], tracks: now.tracks || [], levels }, perms);
     }
@@ -436,6 +438,7 @@ async function participantsFresh(e: any) {
   const ps = [...(ps0 || [])].sort((a: any, b: any) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   const items: any[] = [];
   const srcs: any[] = [];
+  const reviewDue = new Map<string, string>();
   // N2: موجز الرحلة وحده (rosterPayload) لا حمولة الرئيسية، بطابور محدود التزامن (eachLimit، كحقائق المبادرات) لا حواجز
   // من عشرة تنتظر أبطأها. وتعذّر مشارك واحد صف منقوص له (stage: null) لا سقوط القائمة كلها
   // التثبيت الاحتياطي لمقعد الجهة (P1-06، access في payments.ts) كان يمر من هنا مع حمولة الرئيسية: يبقى كما هو لمن يحتاجه وحده،
@@ -452,6 +455,7 @@ async function participantsFresh(e: any) {
       const st: any = await rosterPayload(p, defs);
       // الخبير المسند (غير مستشار الدفعة) يرى المستوى والمؤشر المستمر بمفتاحيهما، كما في ملف المشارك (N6)
       const isAdv = scope.advisor.has(p.id);
+      if (isAdv && st.profile?.approved && sprintReviewOpen(st.journey, riyadhDay(new Date()))) reviewDue.set(p.id, st.program?.id || '');
       const vis = isAdv ? null : await visOf(st.program?.cohort?.id || null);
       const subs = { data: subsOf.get(p.id) || [] };
       const peer = { data: peerOf.get(p.id) || [] };
@@ -511,6 +515,11 @@ async function participantsFresh(e: any) {
     });
   }
   for (const p of capPeople as any[]) srcs.push({ id: p.id, name: p.full_name, is_test: !!p.is_test, milestones: [], joined_at: null, mentor: false, scope: at(p.id), src: { capstone: updAt.has(p.id) ? { status: 'approved', pending_update: { sent_at: updAt.get(p.id) } } : capWaiting.has(p.id) ? { status: 'submitted', submitted_at: capAt.get(p.id) || null } : null, cardReopen: reoAt.has(p.id) ? { created_at: reoAt.get(p.id) } : null, viewer: e.email } });
+  // مراجعة عدد السبرنتات حان وقتها ولم تُراجع: وسم في صفه، لا بند يُعد ولا بريد. قراءة واحدة للجميع
+  if (reviewDue.size) {
+    const done = await (await import('./sprints.ts')).sprintReviews([...reviewDue.keys()]).catch(() => null);
+    if (done) for (const it of items) if (reviewDue.has(it.id) && !done.has(`${it.id}|${reviewDue.get(it.id)}`)) it.sprint_review = true;
+  }
   const queue = expertQueue({ people: srcs, offers: await pendingOffers(e), viewer: e.email });
   for (const it of items) it.needs = queue.per[it.id] || 0;
   // D19: مقيّمو مشاركي المستشار بانتظار تأكيده قبل إرسال دعواتهم
@@ -583,7 +592,23 @@ export async function participant(e: any, b: Body) {
   const manager_rating = f?.success && scope.advisor.has(id) ? await managerItemsFor(id).catch(() => null) : null;
   // حالة بطاقة المبادرة في «أين هو» للمستشار وحده، مراجعها (تصور البطاقة والوثيقة، المرحلة 4). تعذّرها لا يحجب الملف
   const card = f?.success && scope.advisor.has(id) ? await cardStatusFor(id).catch(() => null) : null;
-  return f?.success ? { ...f, mentor: scope.assigned.get(id) === 'mentor', commitments, manager_rating, ...(card ? { card } : {}) } : f;
+  // مراجعة عدد سبرنتاته لمستشار دفعته في نهاية الثاني (التصور 5.2). تعذّرها لا يحجب الملف
+  const sprint_review = f?.success && scope.advisor.has(id) && f.profile?.approved !== false
+    ? await sprintReviewOf(id, f.journey).catch((err) => { console.error('sprint review:', id, (err as Error)?.message || err); return null; }) : null;
+  return f?.success ? { ...f, mentor: scope.assigned.get(id) === 'mentor', commitments, manager_rating, ...(card ? { card } : {}), ...(sprint_review ? { sprint_review } : {}) } : f;
+}
+
+// الصف كله كما يقرؤه الملف: الرحلة تُبنى من ملفه وتاريخ انضمامه، وما ينقص منها يجعل الحفظ يرى رحلة غير التي في البطاقة
+const reviewed = async (id: string) => must(await db.from('participants').select('*').eq('id', id).maybeSingle()) as any;
+async function sprintReviewOf(id: string, journey: any[]) {
+  if (!sprintReviewOpen(journey, riyadhDay(new Date()))) return null;
+  return (await import('./sprints.ts')).sprintReviewCard(await reviewed(id), journey);
+}
+/** xp.sprint-review: يبقى العدد أو يزيد واحدًا أو ينقص واحدًا، لمستشار دفعته وحده */
+export async function sprintReview(e: any, b: Body) {
+  const id = String(b.participant_id || '');
+  await requireAdvisorOf(e, id);
+  return (await import('./sprints.ts')).sprintReviewSave({ email: e.email }, await reviewed(id), b);
 }
 
 // دور الخبير مع المشارك (فرق الخبراء، المرحلة 1): يُحسب مرة لكل طلب بالمحلّل الواحد (initiativeRoleOf)، ومنه sees وdecides.

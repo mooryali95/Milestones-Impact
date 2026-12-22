@@ -35,8 +35,11 @@ export function laneAr(s, stages, lanes) {
 }
 const peopleAr = (n) => (n === 0 ? 'لا أحد' : n === 1 ? 'شخص واحد' : n === 2 ? 'شخصان' : n <= 10 ? `${n} أشخاص` : `${n} شخصًا`);
 
+// سبرنت لبعض المسارات يُقاس على من يتلقاه (s.of من الخادم). والخدمة لها رسمها، وما سواهما على كل المشاركين
+const totalOf = (s, total) => (!s.service && Number.isFinite(s.of) ? s.of : total);
+
 function StagePanel({ stage, total, onClose, late, onPeople }) {
-  const ahead = Math.max(0, total - stage.done - stage.here);
+  const ahead = Math.max(0, totalOf(stage, total) - stage.done - stage.here);
   return (
     <div className="jm-panel" id={`jm-panel-${stage.key}`} role="region" aria-label={`تفاصيل مرحلة ${stage.title}`}>
       <div className="jm-panel-head">
@@ -169,7 +172,7 @@ export default function JourneyMap({ map, embedded = false, onPeople = null }) {
                   const isToday = todayKeys.includes(s.key);
                   const sub = inGroup(s);
                   const here = groupHere(s), lateN = sub ? 0 : groupLate(s);
-                  const ahead = Math.max(0, total - s.done - s.here);
+                  const all = totalOf(s, total), ahead = Math.max(0, all - s.done - s.here);
                   const lane = laneAr(s, stages, map.lanes);
                   return (
                     <li key={s.key} className={`jm-stage${s.here ? ' has' : ''}${sub ? ' jm-sub' : ''}${isToday ? ' today' : ''}${open === s.key ? ' on' : ''}${map.lanes?.together?.[s.key] ? ' jm-with' : ''}${map.lanes?.tracks?.includes(s.key) ? ' jm-track' : ''}`}>
@@ -185,8 +188,8 @@ export default function JourneyMap({ map, embedded = false, onPeople = null }) {
                         <small className="jm-dur">{durationAr(s.duration_days)}</small>
                         {lane && <small className="jm-lane">{lane}</small>}
                         <span className="jm-bar" aria-hidden="true">
-                          <i className="d" style={{ width: `${total ? (s.done / total) * 100 : 0}%` }} />
-                          <i className="h" style={{ width: `${total ? (s.here / total) * 100 : 0}%` }} />
+                          <i className="d" style={{ width: `${all ? (s.done / all) * 100 : 0}%` }} />
+                          <i className="h" style={{ width: `${all ? (s.here / all) * 100 : 0}%` }} />
                         </span>
                         {lateN > 0 && <span className="jm-late">{lateN} متأخر</span>}
                         </span>

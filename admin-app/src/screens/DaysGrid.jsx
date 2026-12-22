@@ -41,7 +41,7 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
   // التعارض بعد التأكيد: سبب المضي يُكتب في السجل، وبلا سبب لا حفظ
   const overrideOf = async (pv) => {
     if (!pv?.conflicts?.length) return {};
-    const why = await prompt('يتعارض الموعد مع جلسة أخرى. اكتب سببًا للمضي من 3 أحرف فأكثر، يُحفظ في السجل', '');
+    const why = await prompt('يتعارض الموعد مع جلسة أخرى أو أيام محجوبة. اكتب سببًا للمضي من 3 أحرف فأكثر، يُحفظ في السجل', '');
     if (why == null) return 'cancelled';
     return why.trim().length >= 3 ? { override_reason: why.trim() } : null;
   };
@@ -82,7 +82,7 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
         ...(ask ? { check: { label: 'أبلغ المتأثرين بالبريد', help: 'بلا بريد: لا يصلهم شيء، ويبقى الموعد القديم في تقاويمهم', checked: true } } : {}) });
       if (!res) return null;
       if (ask && !res.checked) mail = 'silent';
-    } else if (pv.conflicts?.length && !(await confirm('الموعد يتعارض مع جلسة أخرى.', { ok: 'تابع', lines: previewLines(pv) }))) return null;
+    } else if (pv.conflicts?.length && !(await confirm('الموعد يتعارض مع جلسة أخرى أو أيام محجوبة.', { ok: 'تابع', lines: previewLines(pv) }))) return null;
     const over = await overrideOf(pv);
     if (over === 'cancelled') return null;
     if (!over) return toast('لم يُحفظ: سبب المضي من 3 أحرف فأكثر');
