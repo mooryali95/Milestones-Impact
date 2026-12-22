@@ -42,14 +42,16 @@ function CohortCard({ r, stuck, onStuck }) {
 }
 
 // تذكير واحد في الصفحة: بدفعة الصفحة والسبب المختار، والنتيجة في مكانه. بمفتاح الدفعة والسبب، فلا تظهر نتيجة نطاق تحت غيره
-function Remind({ cohort, reason, count, scope, remind, onDone }) {
+// empty: لم يبق متوقف بعد التذكير، فتبقى نتيجته وحدها ولا تختفي مع تحديث القائمة
+function Remind({ cohort, reason, count, scope, remind, empty, onDone }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
   // التركيز يتبع ما حلّ محل الزر: سؤال التأكيد، ثم النتيجة، أو زر التذكير بعد الإلغاء
   const [box, keep] = useKeepFocus([open, done, remind?.left]);
-  if (!remind?.enabled) return <p className="small muted" data-testid="cc-remind-off">{T.off}</p>;
   const status = done && <p className="small" role="status" data-testid="cc-remind-done" ref={box} tabIndex={-1}>{done.success ? T.done(done.sent || 0, done.matched || 0) : done.message}</p>;
+  if (empty) return status ? <div className="cc-remind">{status}</div> : null;
+  if (!remind?.enabled) return <>{status}<p className="small muted" data-testid="cc-remind-off">{T.off}</p></>;
   if (!remind.left) return <div className="cc-remind">{status}<p className="small muted" data-testid="cc-remind-limit">{T.noLeft}</p></div>;
   const send = async () => {
     keep(); setBusy(true);
@@ -148,9 +150,10 @@ export function OrgStuck({ sc, cohort = null, cohortName = '', showCohort = fals
           {reasons.length > 1 && <label className="small">{V.reason} <select className="input" value={at} onChange={(e) => setReason(e.target.value)} data-testid="cc-reason-pick">
             <option value="">{STUCK_AR.allStages} ({total})</option>{reasons.map((k) => <option key={k} value={k}>{ORG_STUCK_REASON_AR[k]} ({count(k)})</option>)}</select></label>}
         </div>
-        <Remind key={`${cohort || ''}|${at}`} cohort={cohort} reason={at} count={remindable} scope={scope} remind={sc.remind} onDone={onReminded} />
-        {groups.map((g) => <StuckGroup key={`${g.owner}|${at}|${cohort || ''}`} {...g} showCohort={showCohort && !cohort} onPerson={onPerson} />)}
       </>}
+      {/* المفتاح ما اختاره المستخدم لا السبب بعد التحديث، فلا تضيع النتيجة إن خلا السبب المختار */}
+      <Remind key={`${cohort || ''}|${reason}`} cohort={cohort} reason={at} count={remindable} scope={scope} remind={sc.remind} empty={!total} onDone={onReminded} />
+      {total > 0 && groups.map((g) => <StuckGroup key={`${g.owner}|${at}|${cohort || ''}`} {...g} showCohort={showCohort && !cohort} onPerson={onPerson} />)}
     </section>
   );
 }
