@@ -239,6 +239,7 @@ for (const [w, hgt] of [[1440, 900], [390, 844]]) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     const row = page.locator('.xpp-qrow').first();
     for (const l of [page.getByTestId('xs-tab-mine'), page.getByTestId('xs-tab-people'), page.getByTestId('xp-today-line'), row.locator('.xpp-qsub'), page.getByTestId('xp-open-first')]) expect(await contrast(l)).toBeGreaterThan(4.5);
+    for (const l of await page.locator('.xpp-qrow .chip:visible').all()) expect(await contrast(l), await l.textContent()).toBeGreaterThan(4.5);
     await shot(page, 'dark-inbox');
     await page.getByTestId(TAB.people).click();
     expect(await contrast(page.locator('.xpp-person small').first())).toBeGreaterThan(4.5);
@@ -250,6 +251,11 @@ for (const [w, hgt] of [[1440, 900], [390, 844]]) {
     const focus = page.locator('.xpp-focus');
     await expect(focus).toBeVisible();
     for (const l of [focus.locator('.xpp-focus-head h3'), focus.getByTestId('xp-q-approve'), focus.getByRole('radio').first(), focus.getByRole('radio').first().locator('small'), ...(w === 1440 ? [focus.locator('.xw-list .bad').first()] : [])]) expect(await contrast(l)).toBeGreaterThan(4.5);
+    expect(await contrast(focus.locator('.xpp-age'))).toBeGreaterThan(4.5);
+    // المعطّل خافت في الداكن أيضًا فلا يُظن فعلًا متاحًا
+    const off = focus.getByTestId('xp-q-approve');
+    await expect(off).toBeDisabled();
+    expect(await off.evaluate((b) => { const p = document.createElement('i'); p.style.background = 'var(--brand-copper)'; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return getComputedStyle(b).backgroundColor !== c; })).toBe(true);
     await shot(page, 'dark-card', false);
   });
 }

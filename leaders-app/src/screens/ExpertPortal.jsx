@@ -1912,13 +1912,14 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const revIn = narrowReviews(revNow, cohort);
   const tIn = cohort && t ? reviewTally(revIn, { finals: true }) : t;
   const inbox = cohort ? inboxTally({ reviews: revIn, queue: boxQ, peers: peerQueueView(peerItems.filter((x) => inCohort(x, cohort))).pending, rate: toRate.length, panel: panelIn.n, late: tIn?.late || 0, extraLate: panelIn.late, now }) : whole;
-  const outside = cohort ? offered.length + secondN.n + (orgOn ? panelN.n : 0) : 0;
+  const outside = cohort ? offered.length + secondN.n + (orgOn ? panelN.n + (d.queue?.raters || 0) : 0) : 0;
   // صف الجهات: توزيع إجمالي الصندوق كله على الجهات (inboxScopes)، ويظهر حين تزيد على واحدة. والمستقل يفتح نوعه في الصندوق
   const scoped = stageOrgs(inboxScopes({ reviews: revNow, queue: d.queue, peers: peerQueueView(peerItems).shown, rate: toRateAll, offers: offered.length, second: secondN.n, panel: panelN.n }));
   const orgs = scoped.length > 1 && scoped.some((x) => x.sel) ? scoped : [];
   for (const x of scoped) if (x.sel) orgNames.current.set(x.sel, x.name);
   const pickOrg = (x) => {
-    if (x.sel) { pickCohort(x.sel === cohort ? '' : x.sel); return; }
+    // شريحة النوع القائمة قد تخلو من بنود الجهة المختارة، فاختيار الجهة يعود إلى «الكل»
+    if (x.sel) { if (inboxK) pickInbox(''); pickCohort(x.sel === cohort ? '' : x.sel); return; }
     if (cohort) pickCohort('');
     if (x.key === 'independent') pickInbox(offered.length ? 'offer' : secondN.n ? 'second' : 'panel');
     requestAnimationFrame(() => jumpTo('xp-inbox'));

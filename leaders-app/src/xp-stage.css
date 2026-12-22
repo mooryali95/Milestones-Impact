@@ -107,7 +107,7 @@
 .xpp-focus-rail :is(.link, summary) { color: rgba(var(--rgb-brand-mist), .8); }
 .xpp-focus-rail .xpp-focus-acts { border-top: 0; }
 .xpp-focus-rail .btn.gold { background: var(--brand-copper); color: var(--brand-ink); font-weight: 600; }
-.xpp-focus-rail .btn.gold:disabled { opacity: 1; background: rgba(var(--rgb-brand-gold-light), .18); color: rgba(var(--rgb-brand-mist), .72); }
+:root .page .xpp-focus-rail .btn.gold.gold:disabled { opacity: 1; background: rgba(var(--rgb-brand-gold-light), .18); color: rgba(var(--rgb-brand-mist), .72); }
 .xpp-focus-rail .xpp-focus-acts > :is(.btn.gold, .xpp-why:first-child), .xpp-focus-rail .xpp-why:first-child .btn { flex: 1 1 100%; width: 100%; }
 .xpp-focus-rail .btn.gold { min-height: 60px; font-size: var(--fs-lead); }
 .xpp-focus-rail .btn.ghost { color: var(--brand-mist); box-shadow: none; }
@@ -175,6 +175,7 @@
 .xpp-wall .xpp-who { color: var(--muted); } .xpp-wall .is-needs .xpp-who { color: var(--fg); } .xpp-wall .is-late .xpp-who { color: var(--gold-text); }
 .xpp-wall .xpp-person .btn::after { content: ""; position: absolute; inset: 0; }
 .xpp-wall .xpp-person small { line-height: 1.8; }
+.xpp-wall .xpp-person [title] { position: relative; z-index: 1; }
 .xpp-sess small { font-size: var(--fs-lead); font-weight: 300; }
 .xpp[data-view] .xpp-torate { padding-block: var(--xq-4); }
 @media (hover: hover) { .xpp-wall .xpp-person:hover .xpp-who { color: var(--fg); } .xpp-wall .xpp-person:hover .btn { color: var(--gold-text); } }
@@ -191,12 +192,27 @@
 .xf { --xq-3: 12px; --xq-4: 16px; --xq-5: 24px; --xq-6: 40px; gap: var(--xq-6); }
 .page.xf .card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .page.xf .card > h3, .page.xf .card > .row > h3 { font-size: var(--xh-2); font-weight: 300; line-height: 1.6; }
-.page.xf > .card:first-of-type { --fg: var(--brand-mist); --muted: rgba(var(--rgb-brand-mist), .74); margin-inline: calc(50% - 50vw); padding: var(--xq-6) max(calc(50vw - 50%), var(--xq-4)); color: var(--brand-mist);
+/* الداكن للاسم والمطلوب وحدهما. ما بعدهما (الوثيقة ومراجعتها ومسيرتها) على لون الصفحة بألوانها، فنماذجه المشتركة تُقرأ كما في غيره */
+.page.xf > .card:first-of-type { gap: 0; margin-inline: calc(50% - 50vw); padding: var(--xq-6) max(calc(50vw - 50%), var(--xq-4)) 0;
   background: radial-gradient(60vmax 40vmax at 20% 30%, color-mix(in oklab, var(--brand-graphite) 82%, var(--brand-mist-dark)), var(--brand-graphite) 55%, var(--brand-ink)); }
+.page.xf > .card:first-of-type > :is(.row:first-child, .xf-needs) { --fg: var(--brand-mist); --muted: rgba(var(--rgb-brand-mist), .74); color: var(--brand-mist); }
+.page.xf > .card:first-of-type > .xf-needs { padding-block: var(--xq-5) var(--xq-6); }
+.page.xf > .card:first-of-type > .xf-needs ~ * { position: relative; margin: 0; padding-block: var(--xq-5) 0; color: var(--fg); background: var(--bg); box-shadow: 0 0 0 100vmax var(--bg); clip-path: inset(-1px -100vmax); }
 .page.xf > .card:first-of-type h1 { font-size: var(--xh-1); font-weight: 300; line-height: 1.45; color: var(--brand-mist); }
 .page.xf > .card:first-of-type .eyebrow { color: var(--brand-gold-light); }
+/* مراجعة الوثيقة داخل الملف: خياراتها ودرجاتها وفجواتها على خطوط لا في مربعات، بألوان الصفحة في الوضعين */
+.page.xf .dz .dz-choice, .page.xf .dz .dz-choice.on, .page.xf .dz-levels button, .page.xf .dz-levels button.on { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; color: var(--fg); padding-inline: 0; }
+.page.xf .dz .dz-choice b { font-size: var(--fs-lead); font-weight: 300; } .page.xf .dz .dz-choice small { color: var(--muted); }
+.page.xf .dz .dz-choice.on, .page.xf .dz-levels button.on { border-bottom: 2px solid var(--gold); } .page.xf .dz :is(.dz-choice, .dz-levels button).on b { font-weight: 600; color: var(--gold-text); }
+.page.xf .dz-actions { background: var(--bg); }
+.page.xf .dz-crit.cur { border-inline-start: 0; padding-inline-start: 0; }
+.page.xf .dz-round { background: none; border-inline-start: 0; padding-inline: 0; }
+.page.xf :is(textarea, input:not([type="checkbox"], [type="radio"])) { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--fg); }
+.page.xf .gap-filter { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding-inline: 0; background: none; color: var(--fg); }
+.page.xf .gap-chip { padding: 0; border: 0; background: none; color: var(--fg); } .page.xf .gap-chip:is(.gap-partial, .gap-gap) { color: var(--gold-text); }
+.page.xf :is(.gap-tally, .criteria-levels > summary, .xsp-how > summary) { color: var(--muted); }
 :root .page.xf .chip.chip { padding: 0; border: 0; background: none; font-weight: 600; }
-:root .page.xf > .card:first-of-type .chip.chip { color: var(--brand-gold-light); }
+:root .page.xf > .card:first-of-type > :is(.row:first-child, .xf-needs) .chip.chip { color: var(--brand-gold-light); }
 
 /* ── الرسائل ── */
 .xp-msgs .card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; margin-block: var(--xq-5); }
@@ -249,7 +265,9 @@
 /* ── الوضع الداكن: المتأخر والذهبي بدرجة تُقرأ على الداكن، ومفتاح الخريطة كلمات لا أقراص فاتحة ── */
 :root[data-theme="dark"] .page:is(.xpp[data-view], .xf) { --gold-text: var(--brand-gold-light); }
 :root[data-theme="dark"] .page:is(.xpp[data-view], .xf) :is(.chip.bad, .bad, .late) { color: color-mix(in oklab, var(--bad) 55%, var(--brand-white)); }
-:root[data-theme="dark"] .page:is(.xpp[data-view], .xf) .chip.warn { color: var(--brand-gold-light); }
+:root[data-theme="dark"] .page:is(.xpp[data-view], .xf) .chip.warn { background: none; color: var(--brand-gold-light); }
+:root[data-theme="dark"] .page.xpp[data-view] :is(.xpp-qrow, .xpp-group, .xpp-person, .xpp-torate) .chip:is(.gold, .opt, .k-change) { color: var(--brand-gold-light); }
+:root[data-theme="dark"] .page.xpp .xpp-focus-head .chip.xpp-age { color: var(--brand-gold-light); }
 :root[data-theme="dark"] .page:is(.xpp[data-view], .xf) .chip.ok { color: color-mix(in oklab, var(--ok) 55%, var(--brand-white)); }
 
 /* خريطة الدفعة: جدول على خطوط رفيعة، ومفتاحه كلمات */

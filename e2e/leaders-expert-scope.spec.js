@@ -132,6 +132,17 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.getByTestId('xp-open-first').click();
       await expect(page.locator('.xpp-focus')).toBeVisible();
     });
+    test('اختيار جهة وشريحة نوع قائمة: يعود إلى «الكل» فتظهر بنودها، ولا يبقى الصندوق فارغًا', async ({ page }) => {
+      await mount(page);
+      await page.goto(PORTAL);
+      const orgs = page.getByTestId('xp-stage-orgs').getByRole('button');
+      await orgs.filter({ hasText: 'بنود مستقلة' }).click();
+      await expect(page).toHaveURL(/[?&]k=/);
+      await orgs.first().click();
+      await expect(page).toHaveURL(/[?&]by_org=/);
+      await expect(page).not.toHaveURL(/[?&]k=/);
+      await expect(page.locator('[data-testid="xp-queue"] .xpp-qrow').first()).toBeVisible();
+    });
     test('مرشح الدفعة: كل الأنواع وأعدادها، والاختيار في العنوان ويبقى بعد فتح ملف والرجوع وبعد التحديث', async ({ page }) => {
       const calls = await mount(page, panel);
       await page.goto(PORTAL);

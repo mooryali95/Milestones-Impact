@@ -189,6 +189,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     await open(page, { dark: true });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     expect(await contrast(page.locator('.xs-table td.bad').first())).toBeGreaterThan(4.5);
+    expect(await contrast(page.getByTestId('xs-late').first())).toBeGreaterThan(4.5);
     await shot(page, 'dark-view', true);
     await row(page, 'model_gate:g2').getByTestId('xs-open').click();
     const panel = page.getByTestId('xs-panel');
