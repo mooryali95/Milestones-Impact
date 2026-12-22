@@ -9,7 +9,7 @@ const shot = async (page, name, o = {}) => { if (SHOTS) { await page.waitForTime
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const col = (page, i) => page.locator('.sb-col').nth(i);
 const card = (where, text) => where.locator('.sb-card-m', { hasText: text }).first();
-const titles = (page) => page.locator('.sb-title input').evaluateAll((l) => l.map((x) => x.value));
+const titles = (page) => page.locator('.sb-title textarea').evaluateAll((l) => l.map((x) => x.value));
 const last = (st, action) => st.calls.filter((c) => c.action === action).at(-1);
 const msg = (page) => page.getByTestId('sb-msg');
 const save = (page) => page.getByRole('button', { name: 'حفظ', exact: true });
@@ -175,7 +175,7 @@ test('العدد 5 ثم 3 ثم 7 ثم 5: لا صف محفوظ يضيع، وال�
   const before = st.boards.pa.requirements.filter((r) => r.active !== false && r.kind !== 'reading' && st.boards.pa.stages.some((s) => s.key === r.stage_key && s.rules?.sprint)).map((r) => r.id).sort();
   const count = page.getByTestId('sb-count');
   const less = count.getByRole('button', { name: /^أنقص/ }), more = count.getByRole('button', { name: /^زد/ });
-  const shown = () => page.locator('.sb-col').evaluateAll((l) => l.map((c) => [c.querySelector('.sb-title input').value, ...[...c.querySelectorAll('.sb-card-t')].map((t) => t.textContent)]));
+  const shown = () => page.locator('.sb-col').evaluateAll((l) => l.map((c) => [c.querySelector('.sb-title textarea').value, ...[...c.querySelectorAll('.sb-card-t')].map((t) => t.textContent)]));
   await expect(page.locator('.sb-col')).toHaveCount(5);
   const at5 = await shown();
   await less.click(); await less.click();
@@ -203,7 +203,7 @@ test('العدد 5 ثم 3 ثم 7 ثم 5: لا صف محفوظ يضيع، وال�
 
 test('الاسم والسؤال والمدة والمتلقون والسقف، وإضافة وتكرار وحذف من القائمة', async ({ page }) => {
   const st = await boardScene(page);
-  await page.locator('.sb-title input').first().fill('الانطلاق');
+  await page.locator('.sb-title textarea').first().fill('الانطلاق');
   await page.keyboard.press('Enter');
   await page.getByLabel('سؤال «الانطلاق»').fill('من أين نبدأ؟');
   await page.getByLabel('مدة «الانطلاق»').selectOption('21');
@@ -219,7 +219,7 @@ test('الاسم والسؤال والمدة والمتلقون والسقف، �
   await page.getByTestId('sb-cap').getByRole('button', { name: /^زد/ }).click();
   const menu = async (name, item) => { await page.getByRole('button', { name: `إجراءات «${name}»` }).click(); await page.getByRole('menuitem', { name: item }).first().click(); };
   await menu('البناء', 'أضف بعده');
-  await expect(page.locator('.sb-title input').nth(2)).toBeFocused();
+  await expect(page.locator('.sb-title textarea').nth(2)).toBeFocused();
   await page.keyboard.insertText('إضافي');
   await page.keyboard.press('Enter');
   await menu('الضبط', /كرّر بنيته/);
@@ -271,7 +271,7 @@ test('تعديل عنصر بنموذج المتطلبات، وعدد الجلس�
 
 test('مسار بعينه: عدده وساعاته وما ينضم إليه، والبحث يصل إلى الموضوع في اللوحة', async ({ page }) => {
   await boardScene(page);
-  await page.getByRole('group', { name: 'مستوى المشاريع' }).getByRole('button', { name: 'تأسيسي' }).click();
+  await page.getByRole('group', { name: 'مستوى المشروعات' }).getByRole('button', { name: 'تأسيسي' }).click();
   await expect(page.getByTestId('sb-result')).toContainText(/لهذا المشارك\s*3\s*من 5/);
   await expect(page.locator('.sb-col.off')).toHaveCount(2);
   await expect(col(page, 4)).toContainText('خارج رحلة هذا المسار');
@@ -288,11 +288,11 @@ test('الحفظ ثم راجع وانشر: الفرق عن آخر نسخة، ث�
   await card(col(page, 0), 'المبرر والبدائل').click();
   await col(page, 0).getByRole('button', { name: 'انقل', exact: true }).click();
   await page.getByTestId('sb-move').getByRole('button', { name: /البناء/ }).click();
-  await page.locator('.sb-title input').first().fill('الانطلاق');
+  await page.locator('.sb-title textarea').first().fill('الانطلاق');
   await page.getByRole('button', { name: 'راجع وانشر' }).click();
   const dlg = page.getByTestId('sb-publish');
   await expect(dlg).toContainText('ما تغيّر منذ النسخة 1');
-  await expect(dlg.locator('.la-diff').first().locator('li')).toHaveText(['تغيّر: المبرر والبدائل', /^مراحل تغيّرت: الانطلاق/]);
+  await expect(dlg.locator('.la-diff').first().locator('li')).toHaveText([/^سبرنتات تغيّرت: الانطلاق/, 'محتوى انتقل أو تغيّر: المبرر والبدائل']);
   await shot(page, 'publish-1440');
   await dlg.getByRole('button', { name: 'انشر النسخة 2' }).click();
   await expect(dlg).toContainText('النسخة 2 جاهزة للدفعات');
@@ -303,7 +303,7 @@ test('الحفظ ثم راجع وانشر: الفرق عن آخر نسخة، ث�
 
 test('التعارض يبقي المسودة ويعرض الأحدث، والخروج بلا حفظ يُسأل عنه', async ({ page }) => {
   const st = await boardScene(page, { conflict: true });
-  await page.locator('.sb-title input').first().fill('الانطلاق');
+  await page.locator('.sb-title textarea').first().fill('الانطلاق');
   await save(page).click();
   await expect(page.getByTestId('sb-conflict')).toContainText('تعديلاتك باقية هنا');
   await expect.poll(async () => (await titles(page))[0]).toBe('الانطلاق');
@@ -321,7 +321,7 @@ test('التعارض يبقي المسودة ويعرض الأحدث، والخ�
 test('قبل ترحيل القاعدة تُفتح للعرض وحده', async ({ page }) => {
   await boardScene(page, { ready: false });
   await expect(page.getByRole('note')).toContainText('الحفظ يعمل بعد تطبيق ترحيل القاعدة');
-  await expect(page.locator('.sb-title input')).toHaveCount(0);
+  await expect(page.locator('.sb-title textarea')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'راجع وانشر' })).toHaveCount(0);
 });
 
@@ -365,7 +365,7 @@ for (const width of [1440, 390]) {
       'admin.participant': { success: true, participant: { id: 'p1', full_name: 'سارة الأحمد', email: 's@x.com', status: 'enrolled', placements: [], created_at: '2026-10-01' }, program: { id: 'pa', name: 'برنامج القادة' },
         progress: 10, history: [], points: { total: 0, rank: { title: 'مستكشف' } }, book: [], models: [], profile: null, assessments: [], journey: [st(1, 'الجدوى'), st(2, 'البناء'), st(3, 'الضبط')],
         milestones: [], milestone_summary: { total: 0, done: 0, late: 0, max_late: 0 }, flags: [], observations: [], sessions: [], timeline: [], feedback360: [], attendance: [] },
-      'admin.journey-controls': { success: true, advisors: [], card: null, judges: [], dues: [] },
+      'admin.journey-controls': { success: true, advisors: [], card: null, judges: [], dues: [], sprints: ['الجدوى', 'البناء', 'الضبط', 'الصمود', 'الدفاع'].map((t, i) => ({ key: `sp-t-${i + 1}`, title_ar: t })) },
       'admin.final-eval': { success: false, message: 'لا تقييم' }, 'admin.stage-override': { success: true },
     };
     await page.addInitScript(() => sessionStorage.setItem('mi_admin_pf_tab', 'journey'));
@@ -383,3 +383,32 @@ for (const width of [1440, 390]) {
     await expect.poll(() => last(s, 'admin.stage-override')).toMatchObject({ participant_id: 'p1', stage_key: 'sp-t-4', stage_action: 'include', note: 'مبادرته تحتاج خطة موارد' });
   });
 }
+
+test('ما كشفته التجربة على خادم حقيقي: الوحدة بعد الحفظ، والرجوع عن العدد، وتسمية الجديد، والإضافة تُرى', async ({ page }) => {
+  const st = await boardScene(page);
+  const count = page.getByTestId('sb-count'), state = page.getByTestId('sb-state'), msg = page.getByTestId('sb-msg');
+  // العدد ثم الرجوع إليه: لا شيء يُحفظ
+  await count.getByRole('button', { name: /^أنقص/ }).click();
+  await expect(state).toHaveText('تعديلات لم تُحفظ');
+  await count.getByRole('button', { name: /^زد/ }).click();
+  await expect(state).toHaveText('محفوظ');
+  // السبرنت الجديد بلا اسم: زر في الرسالة يضع المؤشر في اسمه
+  await count.getByRole('button', { name: /^زد/ }).click();
+  await msg.getByRole('button', { name: /^سمِّ/ }).click();
+  await expect(page.locator('.sb-title textarea:focus')).toHaveValue(/^سبرنت \d$/);
+  await page.keyboard.type('التصميم');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.sb-title textarea').nth(1)).toHaveValue('التصميم');
+  // الوحدة تبقى في اللوحة بعد الحفظ وفي الحفظ الذي يليه
+  await page.getByLabel('اسم الوحدة').selectOption('محطة');
+  await save(page).click();
+  await expect(state).toHaveText('محفوظ');
+  await expect(page.getByLabel('اسم الوحدة')).toHaveValue('محطة');
+  await page.getByRole('button', { name: 'أضف إلى «الجدوى»' }).click();
+  await page.getByTestId('sb-add').getByRole('button', { name: 'تأكيد إنجاز' }).click();
+  await expect(page.getByTestId('sb-add').getByRole('status')).toHaveText('أُضيف: تأكيد إنجاز');
+  await page.getByTestId('sb-add').getByRole('button', { name: 'تم', exact: true }).click();
+  await save(page).click();
+  await expect.poll(() => st.calls.filter((c) => c.action === 'admin.sprint-save').length).toBe(2);
+  expect(last(st, 'admin.sprint-save').settings.unit).toBe('محطة');
+});

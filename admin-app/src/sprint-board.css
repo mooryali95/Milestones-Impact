@@ -86,12 +86,13 @@
 .sb-col.off { background: transparent; }
 .sb-col.off > * { opacity: .5; }
 .sb-col-h { display: grid; gap: var(--sb-b); padding-bottom: var(--sb-d); border-bottom: 1px solid var(--line-strong); }
-.sb-col-t { display: flex; align-items: center; gap: var(--sb-a); min-height: 32px; }
+.sb-col-t { display: flex; align-items: flex-start; gap: var(--sb-a); min-height: 32px; }
 .sb-move-h { flex: none; width: 18px; height: 32px; display: grid; place-items: center; cursor: grab; touch-action: none; }
-.sb-n { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sb-n { flex: none; line-height: 32px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .sb-title { flex: 1; min-width: 0; font-weight: 600; }
 .sb .sb-in { width: 100%; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; padding: var(--sb-a) var(--sb-c); }
-.sb .sb-title-in { font-weight: 600; font-size: var(--fs-md); text-overflow: ellipsis; }
+/* الاسم يظهر كله مهما طال، ولو ضاق العمود */
+.sb .sb-title-in { display: block; resize: none; overflow: hidden; field-sizing: content; min-height: 32px; font-weight: 600; font-size: var(--fs-md); line-height: 1.6; }
 .sb .sb-ask { display: block; resize: none; overflow: hidden; field-sizing: content; min-height: 28px; font-size: var(--fs-sm); line-height: 1.7; }
 .sb-in::placeholder { color: var(--ink-light); }
 .sb-in:focus { border-color: var(--gold); background: var(--sand-paper); outline: none; }
@@ -118,10 +119,17 @@
 .sb-card { border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--sand-light); position: relative; }
 .sb-card-m { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 var(--sb-d); width: 100%; min-height: 36px; padding: var(--sb-c) var(--sb-d); text-align: start; border-radius: var(--r-sm); font-size: var(--fs-sm); line-height: 1.55; }
 .sb-card-m:not(:has(.sb-grip)) { grid-template-columns: minmax(0, 1fr) auto; }
+/* الدقائق مع سطر البُعد لا بجانب الاسم، فيأخذ الاسم العرض كله ولا تُكسر كلمة */
 .sb-card-t { overflow-wrap: break-word; }
+.sb-card-m:has(em) .sb-card-t { grid-column: 2 / -1; }
+.sb-card-m:has(em) .sb-card-n { grid-area: 2 / 3; }
 .sb-card-n { font-size: var(--fs-sm); color: var(--ink-soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.sb-card-m em { grid-column: 2 / -1; font-style: normal; font-size: var(--fs-sm); color: var(--gold-text); }
+.sb-card-m em { grid-row: 2; grid-column: 2 / -1; font-style: normal; font-size: var(--fs-sm); color: var(--gold-text); }
+.sb-card-m:has(.sb-card-n) em { grid-column: 2; }
 .sb-card-m:not(:has(.sb-grip)) em { grid-column: 1 / -1; }
+.sb-card-m:not(:has(.sb-grip)):has(em) .sb-card-t { grid-column: 1 / -1; }
+.sb-card-m:not(:has(.sb-grip)):has(em) .sb-card-n { grid-area: 2 / 2; }
+.sb-card-m:not(:has(.sb-grip)):has(.sb-card-n) em { grid-column: 1; }
 .sb-card .from { color: var(--ink-soft); }
 .sb-card.sel { border-color: var(--gold); background: var(--brand-white); box-shadow: 0 1px 8px rgba(var(--rgb-061e2c), .09); }
 .sb-card.lifted { opacity: .35; }
@@ -171,6 +179,8 @@
 .sb-sheet > footer .btn-sm { min-height: 40px; padding-inline: var(--sb-g); font-size: var(--fs-sm); }
 .sb-sheet > footer .btn-sm.primary { color: var(--on-fill-sand); }
 .sb-sheet > footer .btn-sm:disabled { opacity: .5; }
+.sb-added { flex: 1 1 160px; font-size: var(--fs-sm); color: var(--ink-soft); }
+.sb-sheet .la-diff summary { cursor: pointer; min-height: 32px; }
 .sb-opt input { accent-color: var(--gold-deep-fill); }
 .sb-opts { display: grid; gap: var(--sb-d); }
 .sb-opt { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 var(--sb-e); width: 100%; min-height: 48px; padding: var(--sb-d) var(--sb-f); text-align: start; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--brand-white); }
@@ -239,6 +249,9 @@ label.sb-opt .why { grid-column: 2; }
   .sb-grip { display: none; }
   .sb-card-m:has(.sb-grip) { grid-template-columns: minmax(0, 1fr) auto; }
   .sb-card-m em { grid-column: 1 / -1; }
+  .sb-card-m:has(em) .sb-card-t { grid-column: 1 / -1; }
+  .sb-card-m:has(em) .sb-card-n { grid-area: 2 / 2; }
+  .sb-card-m:has(.sb-card-n) em { grid-column: 1; }
   .sb-acts > button { min-height: 44px; min-width: 72px; }
   .sb-name .la-link, .sb-iss .la-link { min-height: 44px; min-width: 44px; }
   .sb .sb-ask { padding-block: var(--sb-d); }

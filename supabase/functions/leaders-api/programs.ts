@@ -29,6 +29,7 @@ import { eachWorkshop } from './optional.js';
 import { sessionCols } from './workshop-optional.ts';
 import { cleanCardGate, cleanConfig, trackKey } from './logic.js';
 import { isSprint, personalSprints, sprintIssues, sprintLayout, sprintSettings } from './sprint.js';
+import { gradingEnds } from './stage-windows.js';
 import { liveSprintLoads, sprintLibrary } from './sprint-library.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
 import { RUBRIC_ONE_AR, SUPERVISOR_ALSO_JUDGE_AR } from './labels.js';
@@ -102,6 +103,15 @@ export async function programEndOf(p: any, since: string | null, charter: any = 
     ]);
     return programEnd({ ends_on: cohort && !cohort.is_default ? cohort.ends_on : null, start: card?.start, end: card?.end, since });
   } catch { return null; }
+}
+
+// آخر يوم للتقييم لدفعة المشارك (gradingEnds): قبل نهاية الدفعة يكفي تاريخها، فلا تُقرأ مراحل نسختها إلا بعدها
+export async function gradingEndOf(p: any): Promise<string | null> {
+  const { cohort } = await cohortOf(p);
+  const ends = cohort?.ends_on ? String(cohort.ends_on).slice(0, 10) : null;
+  if (!ends || !cohort.program_version_id || new Date().toISOString().slice(0, 10) <= ends) return ends;
+  const v = must(await db.from('program_versions').select('data').eq('id', cohort.program_version_id).maybeSingle()) as any;
+  return gradingEnds((v?.data?.stages || []).filter((s: any) => s.active !== false), cohort);
 }
 
 export async function cohortOf(p: { id?: string | null; organization_id?: string | null }, { strict = false } = {}) {

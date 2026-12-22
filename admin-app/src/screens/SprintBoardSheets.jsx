@@ -3,10 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import { L } from '../leaders.js';
 import { Spinner, useEscape } from '../ui.jsx';
-import DiffList from './ProgramDiff.jsx';
 import { SPRINT_DIM_AR } from '../../../supabase/functions/leaders-api/sprint.js';
 import { countAr, TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
-import { homeOf, levelAr, libraryOf, PARTS, refusal, sprintName, titleOf, TRACK_KEYS, tracksAr, trackOf, unitCount } from '../sprint-board.js';
+import { homeOf, levelAr, libraryOf, PARTS, refusal, sprintName, titleOf, TRACK_KEYS, tracksAr, trackOf, unitCount, unitPlural } from '../sprint-board.js';
 
 export function Sheet({ title, lead = null, onClose, children, foot = null, wide = false, testid }) {
   useEscape(onClose);
@@ -54,22 +53,31 @@ export function MoveSheet({ d, ctx, an, what, onMove, onNudge, onClose }) {
   );
 }
 
+/** أسماء بلا تكرار: المكرر مرة وعدده، «جلسات التوجيه (2)» */
+export function countedAr(list) {
+  const m = new Map();
+  for (const t of list) m.set(t, (m.get(t) || 0) + 1);
+  return [...m].map(([t, n]) => (n > 1 ? `${t} (${n})` : t)).join('، ');
+}
+
 const TYPE_AR = [['reads', 'أبواب الكتاب'], ['docs', 'فصول الوثيقة والنماذج'], ['labs', 'أدوات المختبر'], ['gone', 'أُخرج من البرنامج']];
 /** المكتبة: مكونات جديدة، وما لم يوضع بعد. تبقى مفتوحة فيُضاف أكثر من عنصر */
 export function AddSheet({ d, ctx, uid, onAdd, onClose }) {
   const [q, setQ] = useState('');
+  const [last, setLast] = useState([]);   // ما أُضيف منذ فُتحت: اللوحة خلفها مغطاة فلا تُرى الإضافة
   const lib = libraryOf(d, ctx);
   const hit = (t) => !q.trim() || String(t).includes(q.trim());
   const i = d.sprints.findIndex((s) => s.uid === uid);
   const groups = TYPE_AR.map(([k, t]) => [t, lib[k].filter((x) => hit(x.title))]).filter(([, l]) => l.length);
   const parts = PARTS.filter((p) => hit(p.title));
+  const add = (x, title) => { onAdd(x, uid); setLast((l) => [...l, title]); };
   return (
-    <Sheet title={`أضف إلى «${sprintName(d, i)}»`} onClose={onClose} testid="sb-add" foot={<button type="button" className="btn-sm primary" onClick={onClose}>تم</button>}>
+    <Sheet title={`أضف إلى «${sprintName(d, i)}»`} onClose={onClose} testid="sb-add" foot={<><button type="button" className="btn-sm primary" onClick={onClose}>تم</button><span className="sb-added" role="status">{last.length > 0 && `أُضيف: ${countedAr(last)}`}</span></>}>
       <input type="search" className="sb-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث" aria-label="ابحث في المكتبة" />
-      {parts.length > 0 && <section><h4>مكوّن جديد</h4><div className="sb-parts">{parts.map((p) => <button key={p.kind} type="button" className="sb-part" onClick={() => onAdd({ type: 'part', key: p.kind }, uid)}>{p.title}</button>)}</div></section>}
+      {parts.length > 0 && <section><h4>مكوّن جديد</h4><div className="sb-parts">{parts.map((p) => <button key={p.kind} type="button" className="sb-part" onClick={() => add({ type: 'part', key: p.kind }, p.title)}>{p.title}</button>)}</div></section>}
       {groups.map(([t, list]) => (
         <section key={t}><h4>{t} <small>{list.length}</small></h4>
-          <div className="sb-parts">{list.map((x) => <button key={x.uid} type="button" className="sb-part" onClick={() => onAdd(x, uid)}>{x.title}{x.dim && <small>{SPRINT_DIM_AR[x.dim]}</small>}</button>)}</div>
+          <div className="sb-parts">{list.map((x) => <button key={x.uid} type="button" className="sb-part" onClick={() => add(x, x.title)}>{x.title}{x.dim && <small>{SPRINT_DIM_AR[x.dim]}</small>}</button>)}</div>
         </section>
       ))}
       {!parts.length && !groups.length && <p className="la-muted">لا شيء بهذا الاسم. قد يكون موضوعًا في البرنامج أصلًا.</p>}
@@ -131,6 +139,20 @@ export function Spread({ an, unit }) {
   );
 }
 
+/** الفرق بلغة اللوحة: السبرنتات أولًا، ثم المحتوى بلا تكرار، وما طال يُطوى. وما سواها من المراحل يتغير ترتيبه بتغير العدد،
+ * فيُقال في سطر وحده ولا يُخفى */
+export function SprintDiff({ diff, board, unit }) {
+  const mine = new Set(board.stages.filter((s) => s.rules?.sprint).map((s) => s.key));
+  const names = (l) => (l || []).map((x) => x.title || x.code || x.key);
+  const st = (k, sprint) => names((diff.stages?.[k] || []).filter((x) => mine.has(x.key) === sprint));
+  const many = unitPlural(unit);
+  const rows = [[`${many} أُضيفت`, st('added', true)], [`${many} حُذفت`, st('removed', true)], [`${many} تغيّرت`, st('changed', true)],
+    ['محتوى أُضيف', names(diff.added)], ['محتوى خرج', names(diff.removed)], ['محتوى انتقل أو تغيّر', names(diff.changed)],
+    ['مراحل أخرى أُضيفت', st('added', false)], ['مراحل أخرى أُوقفت', st('removed', false)], ['مراحل أخرى تغيّر ترتيبها أو إعدادها', st('changed', false)]].filter(([, l]) => l.length);
+  if (!rows.length) return <p className="la-muted">لا فرق في المحتوى ولا المراحل.</p>;
+  return <ul className="la-diff">{rows.map(([t, l]) => <li key={t}>{l.length > 8 ? <details><summary><b>{t}:</b> {l.length}</summary>{countedAr(l)}</details> : <><b>{t}:</b> {countedAr(l)}</>}</li>)}</ul>;
+}
+
 /** «راجع وانشر»: الفرق عن آخر نسخة (admin.program) وعدد كل مسار، ثم النسخة نفسها (admin.program-version) */
 export function PublishSheet({ pid, board, d, an, onDone, onClose, onCohort }) {
   const [r, setR] = useState(null);
@@ -159,7 +181,7 @@ export function PublishSheet({ pid, board, d, an, onDone, onClose, onCohort }) {
       ) : (
         <>
           {same ? <p className="sb-good" role="status">البرنامج منشور كما هو (النسخة {r.latest.number})، ولا تعديل بعده.</p>
-            : r.latest ? <section><h4>ما تغيّر منذ النسخة {r.latest.number}</h4><DiffList diff={r.unsaved || {}} /></section>
+            : r.latest ? <section><h4>ما تغيّر منذ النسخة {r.latest.number}</h4><SprintDiff diff={r.unsaved || {}} board={board} unit={d.settings.unit} /></section>
               : <p>هذه النسخة الأولى من «{board.program.name}».</p>}
           <section><h4>كم يتلقى كل مسار</h4><Spread an={an} unit={d.settings.unit} /></section>
           {warns.length > 0 && <section><h4>للانتباه</h4><ul className="la-diff">{warns.map((x, i) => <li key={i}>{x.msg}</li>)}</ul></section>}

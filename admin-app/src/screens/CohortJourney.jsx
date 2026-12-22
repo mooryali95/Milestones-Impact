@@ -35,7 +35,7 @@ import JourneyTimeline from '../../../shared/ui/JourneyTimeline.jsx';
 import JourneyMap from '../../../shared/ui/JourneyMap.jsx';
 import JourneyAxis from '../../../shared/ui/JourneyAxis.jsx';
 import {
-  applyDrop, cohortTimeline, datesPatch, endsOffer, dragGhostAr, dropToEdit, fromUnit, historyRows, mergeEdit, impactAr, inUnit, journeyHeader, journeyKpis, journeyLanes, membersAr, planBody, planCohort, planDraft,
+  applyDrop, cohortTimeline, datesPatch, impactTail, endsOffer, dragGhostAr, dropToEdit, fromUnit, historyRows, mergeEdit, impactAr, inUnit, journeyHeader, journeyKpis, journeyLanes, membersAr, planBody, planCohort, planDraft,
   planLock, stepDays, suggestDays, TAB_TIMELINE_OMIT, unitFor, unpinPatch,
 } from '../cohort-journey.js';
 import { PLAN_DAYS_MAX, planDaysMin, planOffKeys } from '../../../supabase/functions/leaders-api/stage-windows.js';
@@ -44,7 +44,7 @@ import { addDays, daysBetween } from '../../../supabase/functions/leaders-api/mi
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { durationAr } from '../../../supabase/functions/leaders-api/journey.js';
 import { foldOffSprints, isSprint } from '../../../supabase/functions/leaders-api/sprint.js';
-import JourneyWizard from './JourneyWizard.jsx';
+import JourneyWizard, { genSummaryAr } from './JourneyWizard.jsx';
 import DaysGrid from './DaysGrid.jsx';
 import '../cohort-journey.css';
 
@@ -555,6 +555,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
   const mapFailed = want && map && !map.success;
   const lock = planLock(cohort);
   const ends = d?.def ? endsOffer({ def: d.def, cohort: shown, canWrite, lock }) : null;
+  const tail = model ? impactTail(model, d?.def, shown) : '';
   const stageOf = (k) => (d?.def?.stages || []).find((x) => x.key === k);
   // السبرنت الموقوف لا يسقط محتواه: إلى أين ينطوي، بقاعدة الطي نفسها على المسودة المعروضة
   const foldOf = (k) => {
@@ -934,10 +935,10 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
           {kpis.map((k) => <div key={k.key} className={k.tone ? `tone-${k.tone}` : ''}><dt>{k.label}</dt><dd>{k.value}</dd></div>)}
         </dl>
       )}
-      {head.over_ar && <p className="cj-alert" role="note"><span aria-hidden="true">!</span>{head.over_ar}</p>}
+      {tail ? <p className="la-muted" role="note" data-testid="cj-impact-tail">{tail}</p> : head.over_ar && <p className="cj-alert" role="note"><span aria-hidden="true">!</span>{head.over_ar}</p>}
       {head.gap_ar && <p className="cj-alert" role="note" data-testid="chain-gap"><span aria-hidden="true">!</span>{head.gap_ar}</p>}
       {/* «اجعل نهاية الدفعة …» (4.2 أ): يضع نهاية السلسلة في المسودة وحدها، والحفظ بنافذة الأثر وحارس البريد كبقية الخطة */}
-      {ends && (
+      {ends && !(tail && ends.code === 'over_end') && (
         <p className="cj-ends" data-testid="cj-ends">
           <button type="button" className="btn-sm primary" onClick={() => put({ ends_on: ends.end })}>{ends.label}</button>
           <small>{ends.code === 'over_end' ? 'أو قصّر مرحلة.' : 'أو اقترح مددًا تملأ مدة الدفعة.'} لا يُحفظ شيء قبل «راجع واحفظ»، وتسمي نافذة الأثر المعالم التي يتغير موعدها.</small>
@@ -1092,7 +1093,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
       {qr && <QrScreen id={qr} onClose={() => { setQr(null); setWsRetry((n) => n + 1); }} onSheet={canWrite ? () => { setAtt(qr); setQr(null); } : null} />}
       {att && <Attendance id={att} cohortId={c.id} canWrite={canWrite} onClose={() => { setAtt(null); setWsRetry((n) => n + 1); }} />}
       {gen && <JourneyWizard def={d.def} cohort={cohort} onClose={() => setGen(false)}
-        onSaved={(r) => { setGen(false); setSavedNote(true); applySaved(r, `بُنيت الرحلة${r.days_groups ? ' وأيامها في شبكة الأيام' : ''}: ${r.generated_summary || 'راجعها وعدّل ما تشاء من هذا التبويب'}`); }} />}
+        onSaved={(r) => { setGen(false); setSavedNote(true); applySaved(r, `بُنيت الرحلة${r.days_groups ? ' وأيامها في شبكة الأيام' : ''}: ${genSummaryAr(r.generated_summary) || 'راجعها وعدّل ما تشاء من هذا التبويب'}`); }} />}
       {review && <ImpactDialog r={review.r} busy={busy} canSave={canWrite && !lock} lock={lock} onSave={save} onClose={() => setReview(null)} opts={saveOpts} setOpts={setSaveOpts} />}
 
       {/* شبكة الأيام (باني الرحلة v4، المرحلة 1): أيام التدريب لكل مجموعة، والحفظ يحدّث الخط أعلاه */}

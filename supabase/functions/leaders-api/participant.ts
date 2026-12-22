@@ -61,7 +61,7 @@ import { reviewerKind } from './model-review.js';
 import { visibilityOfCohort, visibilityOfParticipant } from './visibility.ts';
 import { examplesView, resolveVisibility } from './visibility.js';
 import { features } from './features.ts';
-import { stageWindows, personalCohort, sprintOpens, trackWindows } from './stage-windows.js';
+import { participantWindows, stageWindows, personalCohort, sprintOpens, trackWindows } from './stage-windows.js';
 import { isSprint } from './sprint.js';
 import { AGREEMENT_KEY, agreementIntroAr, pastDueFields, RATER_SHARE_AR } from './learning-agreement.js';
 import { FINAL_COMPONENT_AR, finalBreakdown } from './final.js';
@@ -705,10 +705,10 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   // في يومه الأول (تقييم سفراء C2). شروط الفتح الزمنية (cohortStart) تبقى على الدفعة لأنها مواعيد مشتركة
   // الحساب التجريبي يعيش الدفعة من بدايتها كعضو انضم في موعده، فلا تنزاح تواريخه بتاريخ إنشائه (تحقق المطابقة 2026-11-30)
   const myCohort = personalCohort(def.cohort || {}, p.is_demo ? null : (p.joined_at || p.created_at || null));
-  const tw = trackWindows(def.stages, myCohort);
+  const tw = trackWindows(whole.stages, myCohort);
   // نافذة كل مرحلة للمشارك (جولة المشارك 2026-11-19، البند 10): من خطة الدفعة نفسها (stageWindows، أي cohortPlan) التي تقرؤها
   // خريطة الإدارة والمعالم، فلا تاريخ ثانٍ. الدفعة المفتوحة أو بلا بداية بلا نوافذ فلا يُعرض شيء. المسار المستمر نافذته في track
-  const sw: Record<string, any> = myCohort?.starts_on && !myCohort?.is_default ? (stageWindows(def.stages, myCohort) as Record<string, any>) : {};
+  const sw: Record<string, any> = myCohort?.starts_on && !myCohort?.is_default ? (participantWindows(whole.stages, def.cohort, myCohort) as Record<string, any>) : {};
   const ext = stageExtensions(dueExt?.error ? [] : dueExt?.data || [], def.program_id || null) as Record<string, string>;
   const journey = built
     .map((s: any) => (tw[s.key] ? { ...s, track: tw[s.key] } : sw[s.key] && s.lane !== 'service' ? { ...s, window: sw[s.key] } : s))
@@ -730,7 +730,7 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
     records: Object.fromEntries((msRecs.data || []).map((r: any) => [r.milestone_id, r])),
     cohort: myCohort,
     // ما لم يُكتب له جدول يُؤرَّخ بنافذة مرحلته المحسوبة من بداية الدفعة (R0): المصدر نفسه الذي تعرضه الخريطة
-    stages: def.stages,
+    stages: whole.stages,
     // البطاقة بانتظار المراجع: معلم الوثيقة ومرحلة البطاقة لا يُحسبان متأخرين (cardWaitStages)
     waiting: cardWaitStages(def.requirements, charterAct?.status || null, docWaits),
     // وبعد القرار: أيام الانتظار تُضاف إلى موعد تلك المعالم (cardReviewGrace) فلا تُحسب تأخرًا على المشارك

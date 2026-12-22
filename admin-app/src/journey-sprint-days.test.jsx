@@ -15,7 +15,7 @@ const calls = [], toasts = [];
 let srv;
 vi.mock('./leaders.js', async (orig) => ({ ...(await orig().catch(() => ({}))), L: vi.fn(async (action, body) => { calls.push([action, body]); return srv(action, body || {}); }) }));
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: (x) => toasts.push(x), confirm: async () => true, prompt: async () => 'سبب' }) }));
-const { default: JourneyWizard, daysBody, sprintRows } = await import('./screens/JourneyWizard.jsx');
+const { default: JourneyWizard, daysBody, genSummaryAr, sprintRows } = await import('./screens/JourneyWizard.jsx');
 const { default: CohortJourney } = await import('./screens/CohortJourney.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -84,6 +84,22 @@ describe('ابنِ الرحلة آليًا: برنامج سبرنتات', () => 
     expect(generates()).toHaveLength(0);
     expect(toasts.at(-1).days_groups).toBe(0);
   });
+  it('بلا مجموعة: زر واحد يضيفها وتُنشأ أيامها مع الخطة بلا خروج من المعالج', async () => {
+    groups = [];
+    const base = srv;
+    srv = (a, b) => { if (a !== 'admin.cohort-group-save') return base(a, b); groups = [{ id: 'g1', name: b.name }]; return { success: true }; };
+    await open(); await wait(750);
+    await act(async () => { q('gen-add-group').click(); }); await wait(750);
+    expect(calls.find(([a]) => a === 'admin.cohort-group-save')[1]).toEqual({ cohort_id: 'c1', name: 'المجموعة 1' });
+    expect(q('gen-days-none')).toBe(null);
+    await act(async () => { q('gen-create').click(); }); await wait();
+    expect(toasts.at(-1).days_groups).toBe(1);
+  });
+  it('الملخص بمعدود الوحدة', () => {
+    expect(genSummaryAr('6 × محطة، خمسة أيام حضور')).toBe('6 محطات، خمسة أيام حضور');
+    expect(genSummaryAr('2 × دورة، بلا أيام حضور')).toBe('دورتان، بلا أيام حضور');
+    expect(genSummaryAr('ثلاثة أشهر')).toBe('ثلاثة أشهر');
+  });
   it('تعارض عند الحفظ: يُسأل عن السبب مرة ويُعاد الطلب به', async () => {
     const base = srv;
     srv = (a, b) => (a === 'admin.days-generate' && !b.preview && !b.override_reason ? { success: false, code: 'day_conflict', message: 'تعارض' } : base(a, b));
@@ -113,6 +129,17 @@ describe('تبويب «الرحلة»: يوم خارج تاريخي سبرنته
     await act(async () => { q('cj-refit').click(); }); await wait();
     expect(generates().map((x) => [x.scope, !!x.preview])).toEqual([['sprints', true], ['sprints', false]]);
     expect(toasts.at(-1)).toContain('حُفظت الأيام');
+  });
+  it('التأهيل ضمن الدفعة والأثر بعدها: سطر يقوله، لا تنبيه يطلب تمديد الدفعة بعد بنائها', async () => {
+    await show();
+    expect(q('cj-impact-tail').textContent).toMatch(/^التأهيل كله ضمن الدفعة، ومتابعة الأثر تمتد بعدها إلى /);
+    expect(q('cj-ends')).toBe(null);
+    // وتأهيل يتجاوز الدفعة تنبيه كما كان
+    act(() => root.unmount()); root = createRoot(host);
+    current = cohort({ ends_on: addDays(START, 30) });
+    await show();
+    expect(q('cj-impact-tail')).toBe(null);
+    expect(host.textContent).toContain('نهاية الرحلة المحسوبة تتجاوز نهاية الدفعة');
   });
   it('السبرنت الموقوف يقول أين انتقل محتواه', async () => {
     current = cohort({ schedule: { ...g0.schedule, 'sp-t-2': { off: true } } });

@@ -4,7 +4,8 @@ import fx from './sprint.fixture.json';
 import { autoCounts, cleanSprintRule, foldOffSprints, personalSprints, sprintIssues, sprintSettings, spreadSessions, TRACK_KEYS, tracksAt } from '../../supabase/functions/leaders-api/sprint.js';
 import { distribute, partition, sprintProgram, sprintRequirements } from '../../supabase/functions/leaders-api/sprint-template.js';
 import { cleanStageRules, stageRules } from '../../supabase/functions/leaders-api/journey.js';
-import { sprintOpens } from '../../supabase/functions/leaders-api/stage-windows.js';
+import { cohortPlan, gradingEnds, participantWindows, sprintOpens, stageWindows } from '../../supabase/functions/leaders-api/stage-windows.js';
+import { capstoneEndState } from '../../supabase/functions/leaders-api/final.js';
 import { buildJourney, cohortDefinition, journeyCoherence, readingStatus, stageRulesIssues, trackLevels } from '../../supabase/functions/leaders-api/logic.js';
 
 const library = { modules: fx.modules, models: fx.models, labs: fx.labs };
@@ -161,6 +162,53 @@ describe('الديناميكية: أي عدد وأي اسم وأي مكوّن', 
     const used = new Set(['S1-READ']);
     const code = (b) => { const c = used.has(b) ? `${b}-2` : b; used.add(c); return c; };
     expect(sprintRequirements({ stage_key: 'x', n: 1, reads: ['a'] }, library, code)[0].code).toBe('S1-READ-2');
+  });
+});
+
+describe('نوافذ المشارك في رحلة السبرنتات', () => {
+  const d = make();
+  const cohort = { starts_on: '2027-01-03', schedule: {} };
+  const plan = stageWindows(d.stages, cohort);
+  it('من يتلقى ثلاثة سبرنتات نوافذ ختامه ودعمه وتقييمه هي نوافذ الدفعة', () => {
+    const w = participantWindows(d.stages, cohort, cohort);
+    expect(w).toEqual(plan);
+    // نوافذ تُحسب من سبرنتاته وحدها تسبق يوم الختام المشترك: هذا ما كان يقع
+    expect(stageWindows(personalSprints(d, 'M1I1L1').stages, cohort)['sp-t-end'].from < w['sp-t-end'].from).toBe(true);
+    expect(w['sp-t-end'].from).toBe(sprintOpens(d.stages, cohort)['sp-t-end']);
+    expect(w.support.from > w['sp-t-end'].to).toBe(true);
+  });
+  it('من انضم متأخرًا يفتح له السبرنت ويوم الختام في موعد الدفعة، ومهلة السبرنت لا تقصر', () => {
+    const mine = { starts_on: '2027-01-13', schedule: {} };
+    const w = participantWindows(d.stages, cohort, mine);
+    for (const s of sprints(d)) {
+      expect(w[s.key].from).toBe(plan[s.key].from);
+      expect(w[s.key].to >= plan[s.key].to).toBe(true);
+    }
+    expect(w['sp-t-end']).toEqual(plan['sp-t-end']);
+  });
+  it('برنامج بلا سبرنتات كما كان', () => {
+    const mine = { starts_on: '2027-01-13', schedule: {} };
+    expect(participantWindows(fx.stages, cohort, mine)).toEqual(stageWindows(fx.stages, mine));
+  });
+});
+
+describe('آخر يوم للتقييم', () => {
+  const d = make();
+  it('أثر يمتد بعد نهاية الدفعة: تُقبل الوثيقة حتى نهاية الخطة، لا حتى يوم الختام', () => {
+    const start = { starts_on: '2027-01-03', schedule: {} };
+    const w = stageWindows(d.stages, start);
+    const cohort = { ...start, ends_on: w['sp-t-end'].to };
+    const end = gradingEnds(d.stages, cohort);
+    expect(end).toBe(cohortPlan(d.stages, cohort).end);
+    const doc = d.requirements.find((r) => r.kind === 'capstone').stage_key;
+    expect(w[doc].from > cohort.ends_on).toBe(true);
+    expect(capstoneEndState('draft', { ends: cohort.ends_on, today: w[doc].from }).state).toBe('zero');
+    expect(capstoneEndState('draft', { ends: end, today: w[doc].from }).state).toBe('open');
+  });
+  it('نهاية بعد الخطة أو بلا نهاية أو برنامج بلا سبرنتات: نهاية الدفعة نفسها', () => {
+    expect(gradingEnds(d.stages, { starts_on: '2027-01-03', ends_on: '2029-01-01', schedule: {} })).toBe('2029-01-01');
+    expect(gradingEnds(d.stages, { starts_on: '2027-01-03', schedule: {} })).toBe(null);
+    expect(gradingEnds(fx.stages, { starts_on: '2027-01-03', ends_on: '2027-01-20', schedule: {} })).toBe('2027-01-20');
   });
 });
 

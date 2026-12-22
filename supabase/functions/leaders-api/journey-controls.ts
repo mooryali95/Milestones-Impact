@@ -15,6 +15,7 @@ import { itemDue, PANEL_DEFAULTS } from './panel.js';
 import { DUE_EXT_TABLE, effectiveDue, missingTable } from './due-extensions.js';
 import { JOURNEY_DUE_EXT_AR as DX } from './labels.js';
 import { localDay } from './org-sponsor.js';
+import { isSprint } from './sprint.js';
 
 type Body = Record<string, any>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -53,6 +54,17 @@ async function stageDues(pid: string) {
   return { p, def: j?.def || null, list };
 }
 
+// قابل للاستبدال في الاختبار وحده كمصدر الرحلة. تعريف الدفعة كما يقرؤه admin.stage-override نفسه (journeyDefinition)، فما يُعرض يُقبل
+export const sprintSource = {
+  async list(pid: string): Promise<{ key: string; title_ar: string }[]> {
+    const p = (await db.from('participants').select('id, organization_id').eq('id', pid).maybeSingle()).data as any;
+    if (!p) return [];
+    const { journeyDefinition } = await import('./programs.ts');
+    const def = await journeyDefinition(p);
+    return ((def?.stages || []) as any[]).filter((s) => s.active !== false && isSprint(s)).map((s) => ({ key: s.key, title_ar: s.title_ar || s.key }));
+  },
+};
+
 // journey-guard: أسماء من أُسند إليه فعلًا (طلب خبير أو محكّم أو رأي ثانٍ) للعرض في ملف المشارك، لا اختيار ولا صلاحية
 async function names(ids: string[]) {
   const list = [...new Set(ids.filter(Boolean))];
@@ -76,10 +88,13 @@ export async function controls(b: Body) {
   ].map((q: any) => q.then((r: any) => r, () => ({ data: [] }))));
   // مواعيد المراحل من رحلته: تعذّرها لا يُسقط بقية التحكم
   const stages = await stageDues(pid).then((r) => r.list, (e) => { console.error('journey-controls stages', pid, e); return [] as any[]; });
+  // السبرنتات كلها في نسخة برنامج دفعته (المثبتة)، فيُعرض ما ليس في رحلته منها ولا يُعرض ما في المسودة وحدها
+  const sprints = await sprintSource.list(pid).catch((e) => { console.error('journey-controls sprints', pid, e); return [] as any[]; });
   const nm = await names([...rows(reqs), ...rows(panel), ...rows(seconds)].map((x: any) => x.expert_id));
   const card = rows(subs).find((s: any) => s?.learning_models?.key === 'initiative-charter') || null;
   return {
     success: true,
+    sprints,
     advisors: rows(reqs).map((r: any) => ({ id: r.id, role: r.role, status: r.status, expert: nm.get(r.expert_id) || null, changeable: r.status !== 'accepted' })),
     card: card ? { id: card.id, submitted_at: card.submitted_at, block: cardActionBlock(card, 'reassign', 'x'.repeat(JC_REASON_MIN)) } : null,
     panel_cohort: rows(panel)[0]?.cohort_id || rows(items)[0]?.cohort_id || null,

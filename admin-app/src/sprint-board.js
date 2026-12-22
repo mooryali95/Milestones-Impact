@@ -6,7 +6,7 @@
 // والتوزيع، فلا تعرض اللوحة رقمًا غير ما يصل المشارك.
 // معرّف العنصر المحفوظ (id) ومفتاح السبرنت (key) يبقيان معه أينما نُقل، فلا يضيع تقدم مشارك بنقل أو بتغيير العدد.
 import {
-  autoCounts, isSprint, isSprintReading, personalSprints, SPRINT_CAP_DEFAULT, SPRINT_MAX, SPRINT_MIN_DEFAULT, SPRINT_UNIT_DEFAULT,
+  autoCounts, isSprint, isSprintReading, personalSprints, SPRINT_CAP_DEFAULT, SPRINT_CAP_SLACK, SPRINT_MAX, SPRINT_MIN_DEFAULT, SPRINT_UNIT_DEFAULT,
   sprintHoursFor, sprintIssues, sprintRule, sprintSettings, TRACK_KEYS, tracksAt,
 } from '../../supabase/functions/leaders-api/sprint.js';
 import { CLOSING_MODELS, distribute, partition, sessionSplit } from '../../supabase/functions/leaders-api/sprint-template.js';
@@ -52,6 +52,9 @@ export function unitCount(n, u) {
   return n <= 10 ? `${n} ${unitPlural(u)}` : `${n} ${u}`;
 }
 export const tracksAr = (n) => (n === 1 ? 'مسار واحد' : n === 2 ? 'مساران' : n <= 10 ? `${n} مسارات` : `${n} مسارًا`);
+/** المعدود مجرورًا: «عند مسارين»، «لـ7 مسارات» */
+export const ofTracksAr = (n) => (n === 2 ? 'مسارين' : tracksAr(n));
+export const toTracksAr = (n) => `${n <= 2 ? 'ل' : 'لـ'}${ofTracksAr(n)}`;
 export const hoursAr = (h) => {
   if (h <= 0) return 'بلا قراءة ولا كتابة';
   if (h < 1) return `${Math.max(5, Math.round((h * 60) / 5) * 5)} دقيقة`;
@@ -388,8 +391,8 @@ export function setSettings(d, patch, fors = null) {
   n.settings = next;
   // «سبرنت 6» يتبع اسم الوحدة الجديد، والاسم الذي كتبه المدير يبقى
   if (patch.unit && patch.unit !== d.settings.unit) {
-    const old = `${d.settings.unit} `;
-    n.sprints.forEach((s) => { if (s.title_ar.startsWith(old) && /^\d+$/.test(s.title_ar.slice(old.length))) s.title_ar = `${patch.unit} ${s.title_ar.slice(old.length)}`; });
+    const old = d.settings.unit;
+    n.sprints.forEach((s) => { if (autoTitle(s.title_ar, old)) s.title_ar = `${patch.unit} ${s.title_ar.slice(old.length + 1)}`; });
   }
   return n;
 }
@@ -406,7 +409,9 @@ const defaults = (() => {
     return memo;
   };
 })();
-const ownTitle = (t, unit) => !!t && !defaults().titles.has(t) && !new RegExp(`^${unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\d+$`).test(t);
+/** «سبرنت 2»: اسم وضعته اللوحة لا المدير */
+export const autoTitle = (t, unit) => String(t || '').startsWith(`${unit} `) && /^\d+$/.test(String(t).slice(unit.length + 1));
+const ownTitle = (t, unit) => !!t && !defaults().titles.has(t) && !autoTitle(t, unit);
 export const sessions = (it) => Math.max(1, Math.round(Number(it.config?.sessions_required) || 1));
 const withSessions = (it, k) => {
   if (sessions(it) === k) return it;
@@ -529,6 +534,18 @@ export function emptySprint(d, uid) {
 // ── إصلاح الملاحظات بنقرة ──
 export const FIX_AR = Object.freeze({ add: 'أضفه', all: 'اجعله للجميع', dedupe: 'أبقِ الأول', remove: 'احذفه', place: 'ضعها في أماكنها', place_docs: 'ضعها في أماكنها', heavy: 'وازن التوزيع', title: 'اكتب الاسم', same_title: 'غيّر الاسم' });
 export const fixOf = (x) => x.fix || (['heavy', 'title', 'same_title'].includes(x.code) ? x.code : null);
+/** ما فُعل بإصلاح الملاحظة، كما تقوله رسالته */
+export const FIXED_AR = Object.freeze({ add: 'أُضيف ما ينقص.', all: 'صار للجميع.', dedupe: 'بقي الأول، وأُخرج المكرر.', remove: 'حُذف.', place: 'وُضعت الأبواب في أماكنها.', place_docs: 'وُضعت الفصول في أماكنها.' });
+const heavyOf = (d, ctx) => analyse(d, ctx).issues.filter((x) => x.code === 'heavy').length;
+/** تخفيف سبرنت يتجاوز السقف: { again: true } إن كفى توزيع العدد نفسه من جديد، وإلا { count } أقل عدد لا يتجاوزه أحد، وإلا { cap }
+ * السقف الذي يسع المحتوى كما هو. فلا تُعرض زيادة لا تكفي، ولا يبقى المدير بلا مخرج */
+export function lighten(d, ctx) {
+  const now = heavyOf(d, ctx);
+  if (heavyOf(setCount(d, ctx, d.sprints.length), ctx) < now) return { again: true };
+  for (let n = d.sprints.length + 1; n <= SPRINT_MAX; n++) if (!heavyOf(setCount(d, ctx, n), ctx)) return { count: n };
+  const { range } = analyse(d, ctx);
+  return { cap: Math.min(40, Math.ceil(Math.max(...range.map((r) => r.hi)) * 2) / 2) };
+}
 /** المسودة بعد إصلاح الملاحظة. تسمية السبرنت تُركز حقله في الشاشة، فلا مسودة لها */
 export function fixIssue(d, ctx, issue) {
   const fix = fixOf(issue);
@@ -579,7 +596,13 @@ export function payloadOf(d, ctx) {
     })),
   };
 }
-export const signature = (d, ctx) => JSON.stringify(payloadOf(d, ctx));
+// العرض وترتيب المشارك مجموعان بالأفعال الخمسة، فترتيب بطاقة توجيه قبل وثيقة أو بعدها ليس تعديلًا: يُوقَّع ما يُرى وحده
+export function signature(d, ctx) {
+  const p = payloadOf(d, ctx);
+  return JSON.stringify({ ...p, sprints: p.sprints.map((s) => ({ ...s, items: inOrder(s.items) })) });
+}
+/** اللوحة بعد حفظها: الصفوف وبصمتها من الخادم، وإعداداتها من الصفوف نفسها، فلا يعود اسم وحدة أو سقف قديم مع الحفظ التالي */
+export const afterSave = (board, r) => ({ ...board, stamp: r.stamp, stages: r.stages, requirements: r.requirements, settings: sprintSettings(r.stages) });
 
 // ── ما حول التأهيل: للعرض وحده ──
 export function around(stages) {
@@ -588,4 +611,4 @@ export function around(stages) {
   const admission = rest.filter((s) => !service.includes(s) && stagePhase(s) === 'admission');
   return { admission, service, after: rest.filter((s) => !service.includes(s) && !admission.includes(s)) };
 }
-export { SPRINT_MAX, TRACK_KEYS, isSprint };
+export { SPRINT_CAP_SLACK, SPRINT_MAX, TRACK_KEYS, isSprint };

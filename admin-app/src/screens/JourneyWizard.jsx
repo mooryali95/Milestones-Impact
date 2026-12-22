@@ -12,12 +12,16 @@ import { L } from '../leaders.js';
 import { Spinner, useEscape, useUI } from '../ui.jsx';
 import { dateOnly } from '../dates.js';
 import { impactAr } from '../cohort-journey.js';
+import { unitCount } from '../sprint-board.js';
 import {
   generateJourney, JOURNEY_PRESETS, JOURNEY_TYPE_AR, journeyRules, PARTICIPANTS_DEFAULT,
 } from '../../../supabase/functions/leaders-api/journey-gen.js';
 import { addDays } from '../../../supabase/functions/leaders-api/milestones.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { dayOrder, placeDays } from '../../../supabase/functions/leaders-api/nadwa-days.js';
+
+/** ملخص المولد كما يُقال: «6 محطات» لا «6 × محطة» */
+export const genSummaryAr = (t) => String(t || '').replace(/^(\d+) × ([^،]+)/, (_, n, u) => unitCount(Number(n), u));
 
 const WEEKDAYS_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const OP_AR = { create: 'جديد', update: 'يُنقل', keep: 'يبقى', cancel: 'يُلغى' };
@@ -65,20 +69,24 @@ export function sprintRows(g, days = null) {
 const weekdayAr = (d) => WEEKDAYS_AR[new Date(`${d}T00:00:00Z`).getUTCDay()];
 
 function SprintTable({ g, days }) {
+  const rows = sprintRows(g, days);
+  // السنة مكتوبة فوق الجدول في «من … إلى …»، فلا تتكرر في كل خانة إلا حين تمتد الرحلة على سنتين
+  const oneYear = new Set(rows.flatMap((r) => [r.from, r.to]).filter(Boolean).map((v) => String(v).slice(0, 4))).size === 1;
+  const day = (v) => (oneYear ? dateOnly(v).replace(/\s*[\d٠-٩]{4}$/, '') : dateOnly(v));
   return (
     <div className="table-wrap">
       <table className="data-table" data-testid="gen-sprints">
         <caption className="sr-only">الرحلة المقترحة: تاريخا كل {g.sprints.unit} ويوم حضوره</caption>
         <thead><tr><th scope="col">{g.sprints.unit}</th><th scope="col">من</th><th scope="col">إلى</th><th scope="col">يوم الحضور</th></tr></thead>
         <tbody>
-          {sprintRows(g, days).map((r) => (
+          {rows.map((r) => (
             <tr key={r.key} data-stage={r.key}>
               <th scope="row">{r.title}{r.some && <small className="la-muted"> · لبعض المسارات</small>}</th>
-              <td>{dateOnly(r.from)}</td><td>{dateOnly(r.to)}</td>
+              <td>{day(r.from)}</td><td>{day(r.to)}</td>
               <td>
                 {r.dates.map((x) => (
                   <div key={`${x.date}${x.mode}`} className={x.out ? 'cj-warn' : undefined}>
-                    {weekdayAr(x.date)} {dateOnly(x.date)} · {x.mode === 'online' ? 'أونلاين' : 'حضوري'}{x.op !== 'create' ? ` · ${OP_AR[x.op]}` : ''}{x.out ? ' · خارج التاريخين' : ''}
+                    {weekdayAr(x.date)} {day(x.date)} · {x.mode === 'online' ? 'أونلاين' : 'حضوري'}{x.op !== 'create' ? ` · ${OP_AR[x.op]}` : ''}{x.out ? ' · خارج التاريخين' : ''}
                   </div>
                 ))}
                 {!r.dates.length && <span className="la-muted">{!r.workshop ? 'بلا يوم حضور' : r.past ? 'مضى' : 'لا يتسع ليومه'}</span>}
@@ -198,6 +206,14 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
     if (!d.ok) { setErr(`حُفظت خطة الرحلة، ولم تُحفظ أيام ${d.msg}. أعد المحاولة من شبكة الأيام.`); return; }
     onSaved({ ...r, days_groups: d.n });
   };
+  // دفعة بلا مجموعة: تُضاف واحدة من هنا فتُنشأ أيام الحضور مع الخطة نفسها، بلا خروج وعودة
+  const addGroup = async () => {
+    setBusy(true); setErr('');
+    const r = await L('admin.cohort-group-save', { cohort_id: cohort.id, name: 'المجموعة 1' });
+    if (r?.success) setGrid(await L('admin.days-grid', { cohort_id: cohort.id }) || { success: false });
+    setBusy(false);
+    if (!r?.success) setErr(r?.message || 'تعذّرت إضافة المجموعة');
+  };
   const redistribute = async () => {
     setBusy(true); setErr(''); setDone('');
     const r = await savePlan();
@@ -213,7 +229,7 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
 
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="la-form mi-form cj-gen" role="dialog" aria-modal="true" aria-labelledby="cj-gen-h" data-testid="cj-gen">
+      <div className={`la-form mi-form cj-gen${sprints ? ' sp' : ''}`} role="dialog" aria-modal="true" aria-labelledby="cj-gen-h" data-testid="cj-gen">
         <h3 id="cj-gen-h">ابنِ الرحلة آليًا</h3>
         <p className="la-muted">مقترح يُبنى من المدة والنوع، وكل ما فيه يُعدَّل بعد الإنشاء من هذا التبويب. لا يُحفظ شيء قبل «أنشئ الرحلة».</p>
         <div className="cj-gen-grid">
@@ -266,7 +282,7 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
           <div className="cj-gen-preview" aria-live="polite">
             {!g.ok ? <p className="la-err" role="alert" data-testid="gen-error">{g.error.msg}</p> : (
               <>
-                <p className="cj-gen-summary" data-testid="gen-summary"><b>{g.summary}</b></p>
+                <p className="cj-gen-summary" data-testid="gen-summary"><b>{genSummaryAr(g.summary)}</b></p>
                 <p className="la-muted">من {dateOnly(g.start)} إلى {dateOnly(g.end)}</p>
                 {g.warnings.map((w) => <p key={`${w.code}${w.stage || ''}`} className="cj-alert" role="note"><span aria-hidden="true">!</span>{w.msg}</p>)}
                 {sprints && (
@@ -276,7 +292,12 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
                     <SprintTable g={g} days={daysPv?.success ? daysPv.days : null} />
                     {daysPv?.success && <p className="la-muted" data-testid="gen-days-summary">{daysPv.summary}{sprintGroups > 1 ? `، لكل المجموعات (${sprintGroups})` : ''}</p>}
                     {daysPv?.success && daysPv.conflicts?.length > 0 && <p className="cj-alert" role="note"><span aria-hidden="true">!</span>{countAr(daysPv.conflicts.length, 'موعد واحد يتعارض', 'موعدان يتعارضان', 'مواعيد تتعارض', 'موعدًا تتعارض')} مع جلسة للمدرب نفسه أو في المكان نفسه. تُسأل عن السبب عند الإنشاء.</p>}
-                    {grid && !sprintGroups && <p className="la-muted" role="note" data-testid="gen-days-none">{grid.ready === false ? grid.message : !g.dayPlan.length ? 'لا نشاط حضور في هذا البرنامج، فتُحفظ الخطة وحدها.' : 'لا مجموعة في هذه الدفعة بعد، فتُحفظ الخطة وحدها. أضف مجموعة ثم أعد «ابنِ الرحلة آليًا» لتُنشأ هذه الأيام.'}</p>}
+                    {grid && !sprintGroups && (grid.success && grid.ready !== false && g.dayPlan.length > 0 ? (
+                      <div className="cj-gen-group" role="note" data-testid="gen-days-none">
+                        <span>أيام الحضور تُنشأ لمجموعة، ولا مجموعة في الدفعة بعد.</span>
+                        <button type="button" className="btn-sm ghost" disabled={busy} onClick={addGroup} data-testid="gen-add-group">أضف مجموعة وأنشئ أيامها</button>
+                      </div>
+                    ) : <p className="la-muted" role="note" data-testid="gen-days-none">{grid.ready === false ? grid.message : !g.dayPlan.length ? 'لا نشاط حضور في هذا البرنامج، فتُحفظ الخطة وحدها.' : grid.message || 'تعذّرت قراءة المجموعات، فتُحفظ الخطة وحدها.'}</p>)}
                   </>
                 )}
                 {!sprints && <h4 className="cj-gen-sub">الأيام{target && target.groups.length > 1 ? ` (لكل مجموعة من ${target.groups.length})` : ''}</h4>}

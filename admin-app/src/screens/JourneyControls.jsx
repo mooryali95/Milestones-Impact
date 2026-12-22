@@ -43,19 +43,12 @@ function Act({ label, name = label, testid, ready = true, block = null, children
   );
 }
 
-// سبرنتات هذا المشارك: ما في رحلته، وما في برنامجه وليس فيها. «أضف» و«أنقص» لهذا المشارك وحده بسبب يُحفظ (admin.stage-override)،
+// سبرنتات هذا المشارك: ما في رحلته، وما في نسخة برنامجه المثبتة لدفعته وليس فيها (sprints من الخادم، لا المسودة). «أضف» و«أنقص» لهذا المشارك وحده بسبب يُحفظ (admin.stage-override)،
 // والخادم يرفض إنقاص ما بدأ أو فيه عمل ويقول سببه. لا يظهر إلا في برنامج بالسبرنتات
-function Sprints({ pid, programId, journey, onDone }) {
+function Sprints({ pid, all, journey, onDone }) {
   const mine = journey.filter((s) => s.sprint);
-  const [rest, setRest] = useState([]);
-  const has = mine.map((s) => s.key).join('|');
-  useEffect(() => {
-    if (!has || !programId) return undefined;
-    let live = true;
-    const got = new Set(has.split('|'));
-    L('admin.sprint-board', { program_id: programId }).then((r) => live && setRest(r?.success ? r.stages.filter((s) => s.active !== false && s.rules?.sprint && !got.has(s.key)) : [])).catch(() => {});
-    return () => { live = false; };
-  }, [has, programId]);
+  const got = new Set(mine.map((s) => s.key));
+  const rest = (all || []).filter((s) => !got.has(s.key));
   if (!mine.length) return null;
   const { unit } = mine[0].sprint;
   const set = (key, stage_action) => async (note) => { const r = await L('admin.stage-override', { participant_id: pid, stage_key: key, stage_action, note }); if (r.success) onDone(); return r; };
@@ -129,7 +122,7 @@ function Due({ d, pid, onDone }) {
   );
 }
 
-export default function JourneyControls({ pid, onDone, journey = [], programId = null }) {
+export default function JourneyControls({ pid, onDone, journey = [] }) {
   const [c, setC] = useState(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -145,7 +138,7 @@ export default function JourneyControls({ pid, onDone, journey = [], programId =
     <section className="la-card jc" aria-labelledby="jc-h" data-testid="journey-controls">
       <h3 id="jc-h">{T.title}</h3>
       <p className="la-muted small">{any ? T.hint : T.empty}</p>
-      <Sprints pid={pid} programId={programId} journey={journey} onDone={done} />
+      <Sprints pid={pid} all={c.sprints} journey={journey} onDone={done} />
       {c.advisors.length > 0 && <>
         <h4>{T.advisors}</h4>
         <ul className="jc-list">{c.advisors.map((x) => (

@@ -421,6 +421,27 @@ export function sprintOpens(stages, cohort = {}) {
   const w = stageWindows(stages, cohort);
   return Object.fromEntries(list.filter((s) => w[s.key]?.from).map((s) => [s.key, w[s.key].from]));
 }
+/** نوافذ المراحل كما يعيشها مشارك: من خطة الدفعة كلها لا من سبرنتاته وحدها، فلا يقصر سبرنت لا يتلقاه موعد الختام وما بعده.
+ * mine: دفعته من يوم انضمامه (personalCohort). السبرنت ويوم الختام يبدآن في موعدهما المشترك، ومن انضم متأخرًا تتأخر نهاية سبرنتاته
+ * وحدها، ويوم الختام يومه للجميع. برنامج بلا سبرنتات: نوافذ الدفعة كما كانت
+ * @param {any[]} stages مراحل البرنامج كلها @param {any} cohort @param {any} mine @returns {Record<string, any>} */
+export function participantWindows(stages, cohort, mine) {
+  const w = stageWindows(stages, mine);
+  const opens = sprintOpens(stages, cohort);
+  if (!Object.keys(opens).length || mine?.starts_on === cohort?.starts_on) return w;
+  const plan = stageWindows(stages, cohort);
+  const sprint = new Set(stages.filter(isSprint).map((s) => s.key));
+  return { ...w, ...Object.fromEntries(Object.keys(opens).map((k) => [k, sprint.has(k) ? { ...plan[k], to: later(w[k]?.to, plan[k].to) } : plan[k]])) };
+}
+
+/** آخر يوم للتقييم (الوثيقة والتقييم الختامي): نهاية الدفعة، وفي رحلة سبرنتات يمتد أثرها بعد نهاية الدفعة (impact_after في
+ * journey-gen.js) نهاية خطتها، وإلا أُقفل تسليم الوثيقة قبل أن تُفتح مرحلته. برنامج بلا سبرنتات كما كان
+ * @param {any[]} stages @param {any} cohort @returns {string | null} */
+export function gradingEnds(stages, cohort) {
+  const ends = cohort?.ends_on ? String(cohort.ends_on).slice(0, 10) : null;
+  if (!ends || cohort.is_default || !(stages || []).some((s) => s.active !== false && isSprint(s))) return ends;
+  return later(cohortPlan(stages, cohort).end, ends);
+}
 
 // أين يقول الجدول إن الدفعة اليوم: المراحل التي تحوي نافذتها اليوم بترتيبها (أكثر من واحدة حين تسير معًا)، وإلا آخر مرحلة
 // بدأت (بين مرحلتين). الرحلة تنتهي بأبعد نهاية بين كل المراحل لا بنافذة آخرها في الترتيب، فمرحلة قصيرة تسير مع أطول منها

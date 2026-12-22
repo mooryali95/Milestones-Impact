@@ -16,9 +16,9 @@ import { cleanConfig } from '../../../supabase/functions/leaders-api/logic.js';
 import { SPRINT_ASK_MAX, SPRINT_DIM_AR, SPRINT_UNIT_MAX, SPRINT_UNITS } from '../../../supabase/functions/leaders-api/sprint.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import {
-  addRefusal, addSprint, analyse, around, boardContext, daysAr, draftFrom, duplicateSprint, emptySprint, FIX_AR, fixIssue, fixOf, homeOf, hoursAr, isSystemItem, itemBy, levelAr, libraryCount, libraryOf,
-  minutesOf, moveSprint, nearOf, nudge, PARTS, patchItem, patchSprint, payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, sessions, setCount, setFor, setSessions, setSettings, signature,
-  SPRINT_MAX, sprintName, startHistory, titleOf, TRACK_KEYS, trackOf, trackView, tracksAr, undo, unitCount, unitPlural, verbOf, VERBS,
+  addRefusal, addSprint, afterSave, analyse, around, autoTitle, boardContext, daysAr, draftFrom, duplicateSprint, emptySprint, FIX_AR, FIXED_AR, fixIssue, fixOf, homeOf, hoursAr, isSystemItem, itemBy, levelAr, libraryCount, libraryOf, lighten,
+  minutesOf, moveSprint, nearOf, nudge, ofTracksAr, PARTS, patchItem, patchSprint, payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, sessions, setCount, setFor, setSessions, setSettings, signature,
+  SPRINT_CAP_SLACK, SPRINT_MAX, sprintName, startHistory, titleOf, TRACK_KEYS, trackOf, toTracksAr, trackView, tracksAr, undo, unitCount, unitPlural, verbOf, VERBS,
 } from '../sprint-board.js';
 import '../sprint-board.css';
 
@@ -163,13 +163,13 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
 
   const back1 = useCallback(() => setH((x) => undo(x)), []);
   const fwd1 = useCallback(() => setH((x) => redo(x)), []);
-  const commit = useCallback((next, text = '') => {
+  const commit = useCallback((next, text = '', more = []) => {
     const { d: was, ctx: c, an: a } = cur.current;
     if (!next || next === was) return false;
     const b = analyse(next, c);
     const moved = TRACK_KEYS.filter((k) => a.counts[k] !== b.counts[k]).length;
     setH((x) => pushHistory(x, next));
-    if (text) say(`${text}${moved && next.sprints.length === was.sprints.length ? ` وتغيّر العدد عند ${tracksAr(moved)}.` : ''}`, [{ label: 'تراجع', run: back1 }]);
+    if (text) say(`${text}${moved && next.sprints.length === was.sprints.length ? ` وتغيّر العدد عند ${ofTracksAr(moved)}.` : ''}`, [{ label: 'تراجع', run: back1 }, ...more]);
     return true;
   }, [say, back1]);
 
@@ -208,17 +208,25 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
     if (no) { say(no.no, [{ label: no.fixes[0].label, run: () => commit(emptySprint(cur.current.d, uid), 'أُفرغ إلى المكتبة.') }], 'no'); return; }
     commit(removeSprint(d, uid, to), `حُذف «${sprintName(d, uid)}»، ومحتواه في ${to === 'near' ? `«${sprintName(d, nearOf(d, uid))}»` : 'المكتبة'}.`);
   };
+  const nameIt = (uid) => { const el = root.current?.querySelector(`[data-ukey="t:${uid}"]`); el?.focus(); el?.select?.(); };
+  // تغيير العدد يوزع المحتوى، وما لا اسم له في القوالب يُسمّى من الرسالة نفسها
+  const count = (n, text) => {
+    const next = setCount(cur.current.d, ctx, n);
+    const bare = next.sprints.find((s) => autoTitle(s.title_ar, unit));
+    commit(next, text || `صار العدد ${n}، ووُزّع المحتوى كله.`, bare ? [{ label: `سمِّ «${bare.title_ar}»`, run: () => nameIt(bare.uid) }] : []);
+  };
   const fix = (x) => {
     const uid = x.at != null ? d.sprints[x.at]?.uid : null;
     const kind = fixOf(x);
-    if (kind === 'title' || kind === 'same_title') { root.current?.querySelector(`[data-ukey="t:${uid}"]`)?.focus(); return; }
+    if (kind === 'title' || kind === 'same_title') { nameIt(uid); return; }
     if (kind === 'heavy') {
-      const n = setCount(d, ctx, d.sprints.length);
-      if (analyse(n, ctx).issues.filter((i) => i.code === 'heavy').length < an.issues.filter((i) => i.code === 'heavy').length) commit(n, 'وُزّع المحتوى من جديد على العدد نفسه.');
-      else if (d.sprints.length < SPRINT_MAX) say('التوزيع متوازن على هذا العدد، والزيادة تخفف كل واحد.', [{ label: `اجعلها ${d.sprints.length + 1}`, run: () => commit(setCount(cur.current.d, ctx, d.sprints.length + 1), 'زاد العدد ووُزّع المحتوى من جديد.') }], 'no');
+      const to = lighten(d, ctx);
+      if (to.again) commit(setCount(d, ctx, d.sprints.length), 'وُزّع المحتوى من جديد على العدد نفسه.');
+      else if (to.count) say(`المحتوى أكثر من أن يسعه ${unitCount(d.sprints.length, unit)}. أقل عدد يبقى ضمن السقف ${to.count}.`, [{ label: `اجعلها ${to.count}`, run: () => count(to.count) }], 'no');
+      else say(`لا يخف بزيادة العدد. ارفع السقف، أو أخرج من «${sprintName(d, x.at)}» ما يزيد.`, [{ label: `اجعل السقف ${hoursAr(to.cap)}`, run: () => commit(setSettings(cur.current.d, { cap: to.cap }), `صار السقف ${hoursAr(to.cap)} لكل ${unit}.`) }], 'no');
       return;
     }
-    commit(fixIssue(d, ctx, x), 'أُصلحت الملاحظة.');
+    commit(fixIssue(d, ctx, x), FIXED_AR[kind]);
   };
   const pickUnit = async (v) => {
     let u = v;
@@ -238,7 +246,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
       say(r.issues?.length ? r.issues.map((x) => x.msg).slice(0, 2).join('. ') : r.message || 'تعذّر الحفظ، ولم يتغير شيء.', [], 'no');
       return false;
     }
-    const next = { ...board, stamp: r.stamp, stages: r.stages, requirements: r.requirements };
+    const next = afterSave(board, r);
     const nd = draftFrom(next);
     setBoard(next); setH(startHistory(nd)); setSaved(signature(nd, boardContext(next))); setSel(null); setConflict(false);
     return true;
@@ -415,6 +423,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
     const f = an.fors[i];
     const r = an.range[i];
     const hrs = mine ? mine.hours : r.hi;
+    const over = hrs > cap + SPRINT_CAP_SLACK;   // حد الملاحظة نفسه، فلا يحمرّ ما تقول اللوحة إنه جاهز
     const who = !f ? 'للجميع' : f.length ? tracksAr(f.length) : 'لا أحد';
     const name = sprintName(d, i);
     return (
@@ -445,8 +454,8 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
             )}
           </div>
           <div className="sb-load" title={`السقف ${hoursAr(cap)}`}>
-            <span className={hrs > cap ? 'over' : ''}>{mine ? (off ? '' : hoursAr(hrs)) : r.hi - r.lo > 0.15 ? `من ${Math.round(r.lo * 10) / 10} إلى ${hoursAr(r.hi)}` : hoursAr(r.hi)}</span>
-            <i><b className={hrs > cap ? 'over' : ''} style={{ inlineSize: `${Math.min(100, (hrs / cap) * 100)}%` }} /></i>
+            <span className={over ? 'over' : ''}>{mine ? (off ? '' : hoursAr(hrs)) : r.hi - r.lo > 0.15 ? `من ${Math.round(r.lo * 10) / 10} إلى ${hoursAr(r.hi)}` : hoursAr(r.hi)}</span>
+            <i><b className={over ? 'over' : ''} style={{ inlineSize: `${Math.min(100, (hrs / cap) * 100)}%` }} /></i>
           </div>
         </header>
         {off ? <p className="sb-out">خارج رحلة هذا المسار، ومحتواه المشترك ينضم إلى ما قبله.</p> : (
@@ -510,7 +519,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
       )}
 
       <div className="sb-set">
-        <Stepper testid="sb-count" label={`عدد ال${unitPlural(unit)}`} value={d.sprints.length} min={1} max={SPRINT_MAX} ro={ro} onChange={(n) => commit(setCount(d, ctx, n), `صار العدد ${n}، ووُزّع المحتوى كله.`)} />
+        <Stepper testid="sb-count" label={`عدد ال${unitPlural(unit)}`} value={d.sprints.length} min={1} max={SPRINT_MAX} ro={ro} onChange={(n) => count(n)} />
         <label className="sb-step"><span className="sb-k">اسم الوحدة</span>
           {ro ? <b>{unit}</b> : <select value={unit} onChange={(e) => pickUnit(e.target.value)}>{[...new Set([...SPRINT_UNITS, unit])].map((u) => <option key={u} value={u}>{u}</option>)}<option value="…">اسم آخر…</option></select>}
         </label>
@@ -529,7 +538,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
             ))}</div></div>
           ))}
           <p className="sb-res" role="status" data-testid="sb-result">{tv ? <>لهذا المشارك <b className="big">{tv.count}</b> من {d.sprints.length}، و<b>{hoursAr(tv.hours)}</b></>
-            : <>{an.spread.map(([n, k], x) => <span key={n}>{x > 0 && <i aria-hidden="true"> · </i>}<b className="big">{n}</b> لـ{tracksAr(k)}</span>)}</>}</p>
+            : <>{an.spread.map(([n, k], x) => <span key={n}>{x > 0 && <i aria-hidden="true"> · </i>}{x > 0 || n > 2 ? <b className="big">{n}</b> : <b>{unitCount(n, unit)}</b>} {x === 0 && n > 2 && `${n <= 10 ? unitPlural(unit) : unit} `}{toTracksAr(k)}</span>)}</>}</p>
         </div>
       </View>
 
@@ -540,7 +549,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
           ))}</ul>
           {an.issues.length > 2 && <button type="button" className="la-link" aria-expanded={allIssues} onClick={() => setAllIssues(!allIssues)}>{allIssues ? 'أقل' : `و${countAr(an.issues.length - 2, 'ملاحظة أخرى', 'ملاحظتان أخريان', 'ملاحظات أخرى', 'ملاحظة أخرى')}`}</button>}
         </div>
-      ) : <p className="sb-good" data-testid="sb-issues">جاهز للنشر: كل باب وفصل في مكان واحد، ولا مسار يتجاوز {hoursAr(cap)} في {unit}.</p>}
+      ) : <p className="sb-good" data-testid="sb-issues">جاهز للنشر: كل باب وفصل في مكان واحد، وساعات كل {unit} ضمن السقف.</p>}
 
       <div className={`sb-board${drag ? ' dragging' : ''}`}>
         {!phone && (
@@ -573,7 +582,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
 
       {sheet?.kind === 'move' && <MoveSheet d={d} ctx={ctx} an={an} what={sheet.what} onMove={(w, to) => drop(w, to)} onNudge={shift} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'add' && <AddSheet d={d} ctx={ctx} uid={sheet.uid} onClose={() => setSheet(null)} onAdd={(x, to) => { if (refusal(d, ctx, an, x, to).no || PARTS.find((p) => p.kind === x.key && x.type === 'part')?.form) setSheet(null); drop(x, to); }} />}
-      {sheet?.kind === 'who' && <WhoSheet d={d} an={an} uid={sheet.uid} onSet={(uid, w) => commit(setFor(d, ctx, uid, w), w === 'auto' ? 'المتلقون بالحساب التلقائي في البرنامج كله.' : `«${sprintName(d, uid)}» ${w ? `لـ${tracksAr(w.length)}` : 'للجميع'} الآن.`)} onClose={() => setSheet(null)} />}
+      {sheet?.kind === 'who' && <WhoSheet d={d} an={an} uid={sheet.uid} onSet={(uid, w) => commit(setFor(d, ctx, uid, w), w === 'auto' ? 'المتلقون بالحساب التلقائي في البرنامج كله.' : `«${sprintName(d, uid)}» ${w ? toTracksAr(w.length) : 'للجميع'} الآن.`)} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'publish' && <PublishSheet pid={programId} board={board} d={d} an={an} onDone={() => {}} onClose={() => setSheet(null)} onCohort={() => { setSheet(null); onCohort(); }} />}
       {(editing || sheet?.kind === 'new') && <ItemForm key={editing?.uid || sheet.what.key} item={editing} part={sheet?.kind === 'new' ? PARTS.find((p) => p.kind === sheet.what.key) : null} ctx={ctx} board={board}
         onClose={() => setSheet(null)} onSave={(v) => { if (editing) commit(patchItem(d, editing.uid, v), `حُدّث «${v.title_ar}».`); else drop({ ...sheet.what, init: v }, sheet.to, null, true); }} />}
@@ -593,8 +602,8 @@ function whatOf(k, { d, ctx }) {
 function TitleIn({ s, ro, onSave, unit }) {
   const ref = useRef(null);
   // العمود الجديد يُركَّز اسمه (refocus) فيُكتب فوقه مباشرة
-  useEffect(() => { ref.current?.querySelector('input')?.setAttribute('data-ukey', `t:${s.uid}`); }, [s.uid]);
-  return <span ref={ref} className="sb-title"><Inline className="sb-title-in" value={s.title_ar} ro={ro} max={120} label={`اسم الـ${unit}`} placeholder="الاسم" onSave={onSave} /></span>;
+  useEffect(() => { ref.current?.querySelector('.sb-in')?.setAttribute('data-ukey', `t:${s.uid}`); }, [s.uid]);
+  return <span ref={ref} className="sb-title"><Inline area className="sb-title-in" value={s.title_ar} ro={ro} max={120} label={`اسم الـ${unit}`} placeholder="الاسم" onSave={onSave} /></span>;
 }
 
 // تحرير عنصر بنموذج المتطلبات نفسه في محرر الرحلة. موضعه ونوعه ورمزه من اللوحة لا من النموذج، والنموذج أو الأداة نفسها لا تُبدَّل
@@ -602,7 +611,7 @@ const HIDDEN = new Set(['code', 'stage_key', 'kind', 'active', 'cfg_model_key', 
 function ItemForm({ item, part, ctx, board, onSave, onClose }) {
   const row = item || { kind: part.kind, title_ar: part.title, required: part.required !== false, config: part.config, dimension: null, level: null, needs_review: false, help_ar: null };
   const fields = reqPanelFields(reqFields(ctx.stages, board.library.models || [], board.library.labs || []).filter((f) => !HIDDEN.has(f.name)))
-    .filter((f) => f.group !== 'kind' || !f.show || f.show({ ...reqToForm(row), kind: row.kind })).map((f) => ({ ...f, show: f.show ? (v) => f.show({ ...v, kind: row.kind }) : undefined, help: typeof f.help === 'function' ? (v) => f.help({ ...v, kind: row.kind }) : f.help }));
+    .filter((f) => f.group !== 'kind' || !f.show || f.show({ ...reqToForm(row), kind: row.kind })).map((f) => ({ ...f, show: f.show ? (v) => f.show({ ...v, kind: row.kind }) : undefined, help: f.name === 'help_ar' ? 'سطر يقرؤه المشارك تحت الاسم.' : typeof f.help === 'function' ? (v) => f.help({ ...v, kind: row.kind }) : f.help }));
   const has = (g) => fields.some((f) => f.group === g);
   return (
     <Form panel title={item ? `تعديل «${item.title_ar}»` : part.title} fields={fields} values={reqToForm(row)} saveLabel="اعتمد"
@@ -611,7 +620,7 @@ function ItemForm({ item, part, ctx, board, onSave, onClose }) {
         const { config, ...x } = formToReq(v);
         if (!x.title_ar) return { success: false, message: 'اكتب اسمه', field: 'title_ar' };
         let clean;
-        try { clean = cleanConfig(row.kind, { ...(row.kind === 'model' || row.kind === 'lab' ? row.config : {}), ...config }, row.config || {}); } catch (e) { return { success: false, message: e.message }; }
+        try { clean = cleanConfig(row.kind, { ...(row.kind === 'model' || row.kind === 'lab' ? row.config : {}), ...config }, row.config || {}); } catch (e) { return { success: false, message: e.message, field: fields.find((f) => f.group === 'kind' && (!f.show || f.show(v)))?.name }; }
         onSave({ title_ar: x.title_ar, help_ar: x.help_ar || null, required: x.required, needs_review: x.needs_review ?? false, dimension: x.dimension || null, level: x.dimension ? x.level || null : null, config: clean });
         return { success: true, silent: true };
       }} />

@@ -15,7 +15,7 @@ import { bdi, mailHello, mailNote, mailShell, mailText, mailTitle } from '../_sh
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, openChangeRequestOf, participantPriority } from './participant.ts';
 import { CHANGE_REQUEST_AR, changeRequestView, chapterOpen, cleanChangeRequest, dueLineAr, SUMMARY_CHAPTER } from './capstone-change-request.js';
 import { decisionPath } from './decision-form.js';
-import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, cohortsMany, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
+import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, cohortsMany, contentLevelsFor, defaultProgramId, gradingEndOf, programEndOf } from './programs.ts';
 import { capstoneEndState, finalConfig, projectShare, todayUtc } from './final.js';
 import { emailsOf } from './account-emails.ts';
 import { answeredModels, approvalOf, cardGateOf, viewTable, workMinutes, coordPermissions, coordSeesAllStates, isEmail, MIN_COHORT, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
@@ -82,7 +82,7 @@ async function endStateOf(p: any, status: string | null) {
   const id = (cohort as any)?.program_id || await defaultProgramId();
   const { data } = await db.from('programs').select('final_eval').eq('id', id).maybeSingle();
   const cfg = (data as any)?.final_eval;
-  return { cfg, st: capstoneEndState(status, { ends: (cohort as any)?.ends_on || null, config: cfg }) };
+  return { cfg, st: capstoneEndState(status, { ends: await gradingEndOf(p), config: cfg }) };
 }
 // الوثيقة مغلقة (انتهت مهلة إعادة التقديم بعد الدفعة، endStateOf «zero»): submit يرفضها، فلا يبقى «ينتظرك» بعمل لا يُستطاع.
 // يُفحص عند قراءة المركز (messages.list) وصفحة المبادرة، فلا حدث يُنتظر. تعذّر القراءة لا يغلق شيئًا
@@ -825,8 +825,7 @@ async function coreUsed(participantId: string) {
   return count || 0;
 }
 async function cohortEndsOf(p: any) {
-  const { cohort } = await cohortOf(p).catch(() => ({ cohort: null }));
-  return (cohort as any)?.ends_on || null;
+  return await gradingEndOf(p).catch(() => null);
 }
 async function coreStateOf(p: any, c: any) {
   if (c?.status !== 'approved' || !('pending_update' in (c || {}))) return { can_request: false, pending: false, reason: 'not_approved' };
@@ -2366,9 +2365,9 @@ export async function endPendingAlerts() {
     const p = c.participants;
     if (!p || done.has(p.id) || simulated(p) || p.is_test || p.status === 'suspended') continue;
     try {
-      const { cohort } = await cohortOf(p);
-      if (capstoneEndState('submitted', { ends: (cohort as any)?.ends_on || null, today }).state !== 'review') continue;
-      await audit('system', 'capstone-end', CAPEND_PENDING_ACTION, 'participants', p.id, null, { ends_on: (cohort as any)?.ends_on });
+      const ends = await gradingEndOf(p);
+      if (capstoneEndState('submitted', { ends, today }).state !== 'review') continue;
+      await audit('system', 'capstone-end', CAPEND_PENDING_ACTION, 'participants', p.id, null, { ends_on: ends });
       let adv: any = null;
       try { adv = await advisorOf(p); } catch (e) { if (!(e instanceof Fail)) throw e; }
       const subject = `وثيقة مبادرة معلّقة بعد انتهاء الدفعة: ${p.full_name || ''}`.trim();

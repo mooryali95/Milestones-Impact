@@ -77,6 +77,15 @@ export function journeyHeader(model, cohort) {
   };
 }
 
+/** برنامج بالسبرنتات تأهيله كله ضمن الدفعة، وما بعد نهايتها متابعة الأثر وحدها: سطر يقول ذلك مكان تنبيه التجاوز، وإلا ''
+ * @param {any} model @param {{ stages?: any[] }} def @param {any} cohort */
+export function impactTail(model, def, cohort) {
+  const end = cohort?.ends_on ? String(cohort.ends_on).slice(0, 10) : '';
+  if (!end || !model?.dated || !(def?.stages || []).some((s) => s.active !== false && s.rules?.sprint) || !(model.end > end)) return '';
+  const core = (model.stages || []).filter((s) => s.phase !== 'impact' && s.window?.to);
+  return core.length && core.every((s) => s.window.to <= end) ? `التأهيل كله ضمن الدفعة، ومتابعة الأثر تمتد بعدها إلى ${dateOnly(model.end)}.` : '';
+}
+
 // قاعدة فتح المرحلة كما في البرنامج، بجملة تُقرأ. «تُفتح يوم N» لا تتبع المدد (القرار 20)، فتُقال صراحة
 function ruleAr(s, titleOf) {
   const r = stageRules(s);

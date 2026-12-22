@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import fx from '../../leaders-app/src/sprint.fixture.json';
 import { boardFixture, savedBoard } from './sprint-board.fixture.js';
 import {
-  addRefusal, addSprint, analyse, around, boardContext, draftFrom, duplicateSprint, emptySprint, fixIssue, homeOf, itemBy, libraryOf, minutesOf, moveSprint, nudge, patchItem, patchSprint,
-  payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, setCount, setFor, setSettings, signature, SPRINT_MAX, sprintName, startHistory, TRACK_KEYS, trackView, undo, unitCount,
+  addRefusal, addSprint, afterSave, analyse, autoTitle, around, boardContext, draftFrom, duplicateSprint, emptySprint, fixIssue, homeOf, itemBy, libraryOf, lighten, minutesOf, moveSprint, nudge, patchItem, patchSprint,
+  payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, setCount, setFor, setSettings, signature, SPRINT_MAX, sprintName, startHistory, TRACK_KEYS, toTracksAr, trackView, undo, unitCount,
 } from './sprint-board.js';
 
 const open = (o) => { const b = boardFixture(fx, o); const ctx = boardContext(b); return { b, ctx, d: draftFrom(b) }; };
@@ -336,5 +336,38 @@ describe('جسم الحفظ', () => {
     expect(p.sprints[0]).toMatchObject({ key: null, title_ar: 'تهيئة', reads: [] });
     expect(p.sprints[0].items).toEqual([{ id: null, kind: 'upload', title_ar: 'رفع ملف', required: true, config: {}, dimension: null, level: null, needs_review: false, help_ar: null }]);
     expect(sprintName(x, 1)).toBe('الجدوى');
+  });
+});
+
+describe('ما كشفته التجربة بالتطبيق الحقيقي على خادم حقيقي', () => {
+  it('بعد الحفظ تُقرأ الإعدادات من الصفوف المحفوظة: لا يعود اسم الوحدة ولا السقف القديم مع الحفظ التالي', () => {
+    const { b, ctx, d } = open();
+    const x = setSettings(d, { unit: 'محطة', cap: 6, min: 2 });
+    const { stages, requirements, stamp } = savedBoard(b, payloadOf(x, ctx));
+    const next = afterSave(b, { stamp, stages, requirements });   // رد admin.sprint-save لا يحمل الإعدادات
+    expect(draftFrom(next).settings).toEqual({ unit: 'محطة', cap: 6, min: 2, auto: true });
+    expect(payloadOf(patchSprint(draftFrom(next), draftFrom(next).sprints[0].uid, { ask: 'لماذا؟' }), boardContext(next)).settings.unit).toBe('محطة');
+  });
+  it('تغيير العدد ثم الرجوع إليه يعيد «محفوظ»، والترتيب داخل القسم الواحد تعديل', () => {
+    const { ctx, d } = open();
+    expect(signature(setCount(setCount(d, ctx, 4), ctx, 5), ctx)).toBe(signature(d, ctx));
+    const docs = d.sprints[0].items.filter((x) => x.kind === 'model');
+    expect(signature(nudge(d, { type: 'item', uid: docs[0].uid }, 1), ctx)).not.toBe(signature(d, ctx));
+  });
+  it('تخفيف الثقيل: عدد يكفي فعلًا، ومخرج بالسقف حين لا يكفي أي عدد', () => {
+    const { ctx, d } = open({ template: 'blank', count: 1 });
+    let x = d;
+    for (const fix of ['place', 'place_docs']) x = fixIssue(x, ctx, { fix });
+    const heavy = (y) => analyse(y, ctx).issues.filter((i) => i.code === 'heavy').length;
+    const to = lighten(x, ctx);
+    expect(heavy(setCount(x, ctx, to.count))).toBe(0);
+    expect(heavy(setCount(x, ctx, to.count - 1))).toBeGreaterThan(0);
+    const tight = setSettings(x, { cap: 0.5 });
+    const out = lighten(tight, ctx);
+    expect(heavy(setSettings(tight, { cap: out.cap }))).toBe(0);
+  });
+  it('الاسم الذي وضعته اللوحة يُعرف، والمعدود مجرورًا', () => {
+    expect([autoTitle('سبرنت 2', 'سبرنت'), autoTitle('البناء 2', 'سبرنت'), autoTitle('سبرنت البناء', 'سبرنت')]).toEqual([true, false, false]);
+    expect([1, 2, 7, 12].map(toTracksAr)).toEqual(['لمسار واحد', 'لمسارين', 'لـ7 مسارات', 'لـ12 مسارًا']);
   });
 });
