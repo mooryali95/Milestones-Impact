@@ -46,6 +46,7 @@ import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { SessionForm } from './ContactActions.jsx';
 import { CONTACT_AR } from '../../../supabase/functions/leaders-api/contact.js';
 import { mergeXpSearch, parseXpRoute, replaceXpQuery, viewPatch, xpCardPath, xpDecidePath, xpPath, xpUrl, XP_VIEWS } from '../xp-route.js';
+import { useTopbarHeight } from '../topbar-height.js';
 import PortalTabs from './PortalTabs.jsx';
 import { useCardDrafts, useWorkQueue, WorkBar, WorkList } from './WorkQueue.jsx';
 import Advisor360 from './Advisor360.jsx';
@@ -1409,22 +1410,6 @@ function AccountMenu({ theme, onTheme, children }) {
       <div className="xpp-acct-pop" role="group" aria-label={XP_ACCOUNT_AR.menu}>{items}</div>
     </details>
   );
-}
-
-// ارتفاع الترويسة اللاصقة: يلتصق تحته شريط العروض وتقف عنده المراسي. وعلى الهاتف شريط العروض وحده لاصق (styles.css)
-function useTopbarHeight() {
-  const [h, setH] = useState(0);
-  useEffect(() => {
-    const tb = document.querySelector('.topbar');
-    if (!tb) return undefined;
-    const m = () => setH(Math.round(tb.getBoundingClientRect().height || 0));
-    m();
-    if (typeof ResizeObserver !== 'function') return undefined;
-    const ro = new ResizeObserver(m);
-    ro.observe(tb);
-    return () => ro.disconnect();
-  }, []);
-  return h;
 }
 
 // يقفز إلى مرساة قسم: يفتح ما يطويها من المرجع، ثم يمرّر إليها وينقل التركيز إليها لقارئ الشاشة ولوحة المفاتيح

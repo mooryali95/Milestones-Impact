@@ -7,8 +7,9 @@ import { CSV_HINT, downloadExport, fetchExport, groupLabel, PEXPORT_GROUPS, pick
 import { ORG_SHARE_CONSENT_REQUIRED } from '../../supabase/functions/leaders-api/org-share.js';
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 
+// scope: نطاق الشاشة حين يحكمه مبدّلها (بوابة الجهة): { id, name } دفعة واحدة، وnull النطاق كله، فلا قائمة دفعات هنا
 // who: { kind, perms } لسطر ما لا يشمله الدور. scopeAll: اسم النطاق كاملًا («هيئة أ كاملة» أو «دفعاتك»)
-export default function ParticipantsDownload({ call, groups: allowed, cohorts = [], who = null, scopeAll = '', title, file = 'Participants', label = 'تنزيل البيانات', className = 'btn ghost sm', style, shown = null }) {
+export default function ParticipantsDownload({ call, groups: allowed, cohorts = [], who = null, scopeAll = '', title, file = 'Participants', label = 'تنزيل البيانات', className = 'btn ghost sm', style, shown = null, scope = undefined }) {
   const groups = PEXPORT_GROUPS.filter((g) => allowed.includes(g.key));
   const uid = useId();
   const panelId = `pdl-panel-${uid.replace(/:/g, '')}`;
@@ -16,7 +17,9 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
   const [chosen, setPicked] = useState(null);
   // الاختيار الابتدائي يتبع المسموح إن وصل متأخرًا أو تغيّر، وما اختاره المستخدم يُحصر في المسموح
   const picked = (chosen ?? groups.filter(pickedByDefault).map((g) => g.key)).filter((k) => groups.some((g) => g.key === k));
-  const [cohort, setCohort] = useState('');
+  const [chosenCohort, setCohort] = useState('');
+  const fixed = scope !== undefined;
+  const cohort = fixed ? scope?.id || '' : chosenCohort;
   const [format, setFormat] = useState('xlsx');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -27,12 +30,12 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
   // تصفية الشاشة (shown: { ids, total }): خيار «المعروضون على الشاشة فقط» حين تُظهر الشاشة بعض النطاق، مختار ابتداءً
   const filtered = !!(shown && Array.isArray(shown.ids) && shown.ids.length < shown.total);
   const [onlyShown, setOnlyShown] = useState(true);
-  const useShown = filtered && onlyShown && !cohort;
+  const useShown = filtered && onlyShown && (fixed || !cohort);
   const shownKey = useShown ? shown.ids.join(',') : '';
   const scopeBody = { ...(cohort ? { scope: 'cohort', cohort_id: cohort } : {}), ...(useShown ? { only_ids: shown.ids } : {}) };
   // دفعة واحدة: لا قائمة اختيار، بل سطر يسمّي النطاق
-  const only = cohorts.length === 1 ? cohorts[0] : null;
-  const scopeName = cohort ? cohorts.find((c) => c.id === cohort)?.name || '' : only ? only.name : scopeAll;
+  const only = !fixed && cohorts.length === 1 ? cohorts[0] : null;
+  const scopeName = fixed ? scope?.name || scopeAll : cohort ? cohorts.find((c) => c.id === cohort)?.name || '' : only ? only.name : scopeAll;
   // المعاينة تتبع المجموعات الثقيلة (الحالة والمبادرة): هما ما يجعل النطاق فوق حد الطلب الواحد
   const heavyKey = ['status', 'initiative'].filter((k) => picked.includes(k)).join(',');
   // معاينة العدد من الخادم (preview: بلا قراءة مصادر ولا تسجيل) للنطاق المختار
@@ -77,14 +80,14 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
             ))}
             {missing && <p className="small muted pdl-missing">لا يشملها دورك: {missing}</p>}
           </fieldset>
-          {cohorts.length > 1 ? (
+          {!fixed && cohorts.length > 1 ? (
             <label className="small pdl-field">الدفعة
               <select className="input" value={cohort} onChange={(e) => setCohort(e.target.value)}>
                 <option value="">الكل</option>{cohorts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </label>
           ) : scopeName ? <p className="small" data-testid="pdl-scope">النطاق: {scopeName}</p> : null}
-          {filtered && !cohort && (
+          {filtered && (fixed || !cohort) && (
             <label className="row small pdl-opt" data-testid="pdl-shown">
               <input type="checkbox" checked={onlyShown} onChange={() => setOnlyShown(!onlyShown)} /> <span>المعروضون على الشاشة فقط ({shown.ids.length} من {shown.total})</span>
             </label>

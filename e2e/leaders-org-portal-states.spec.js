@@ -90,21 +90,17 @@ test('org-5: قرار المقيّم لا يعيد اللوحة، ورسالة �
   await expect.poll(() => sent.filter((x) => x.action === 'coord.dashboard').length).toBe(1);
 });
 
-test('org-2 وorg-7: «يحتاج تدخلك» يعرضهم بنقرة في القائمة، والمرشّح يطابق عمود المرحلة', async ({ page }) => {
+test('org-2: مرشّح المرحلة يجمع من لم يكمل القياس ومن توقف عن الدخول، ويطابق عمود المرحلة', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mock(page, { 'coord.me': ME, 'coord.dashboard': dashboard([]) });
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
-  await page.goto(APP + 'org');
-  const todo = page.getByRole('region', { name: 'يحتاج تدخلك' });
-  await todo.getByRole('listitem').filter({ hasText: /لم (يكمل|يكملا|يكملوا) القياس المبدئي/ }).getByRole('button', { name: 'اعرضهم في القائمة' }).click();
+  await page.goto(APP + 'org?view=people&stage=%40pre');
   await expect(page.getByLabel('المرحلة')).toHaveValue('@pre');
   const people = page.locator('table.op-people').last();
   await expect(people.locator('tbody tr')).toHaveCount(2);
   await expect(people).toContainText('ليلى القحطاني');
   await expect(people).toContainText('فهد العتيبي');
-  await expect(page.getByRole('heading', { name: 'المشاركون' })).toBeFocused();
-  await expect(page.getByRole('heading', { name: 'المشاركون' })).toBeInViewport();
-  await todo.getByRole('listitem').filter({ hasText: /لم (يدخل|يدخلا|يدخلوا) منذ/ }).getByRole('button', { name: 'اعرضهم في القائمة' }).click();
+  await page.getByLabel('المرحلة').selectOption('@stale');
   await expect(people.locator('tbody tr')).toHaveCount(1);
   await expect(people).toContainText('عمر الزهراني');
   // كل خيار مرحلة يعرض صفوفًا بعنوانه وحده
@@ -117,7 +113,7 @@ test('org-8: جدول المبادرات بطاقات على الجوال، بل
   await page.setViewportSize({ width: 390, height: 844 });
   await mock(page, { 'coord.me': ME, 'coord.dashboard': dashboard([]) });
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
-  await page.goto(APP + 'org');
+  await page.goto(APP + 'org?view=initiatives');
   const sec = page.locator('section', { has: page.getByRole('heading', { name: 'سجل مبادرات الجهة' }) });
   const scroll = sec.locator('.op-scroll');
   await scroll.scrollIntoViewIfNeeded();
@@ -140,7 +136,7 @@ test('org-6: رابط تسجيل الموظفين من رسالة الدعوة �
   await page.goto(APP + 'org');
   await expect(page.getByRole('link', { name: 'https://leaders.example/j/tajriba' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'انسخ الرابط' })).toBeVisible();
-  await expect(page.getByText('شارك رابط تسجيل موظفيكم المعروض أعلى اللوحة')).toBeVisible();
+  await expect(page.getByTestId('org-start')).toContainText('شارك رابط التسجيل مع من رشحتهم');
   const mail = page.getByRole('link', { name: 'راسل إدارة البرنامج' });
   await expect(mail).toHaveAttribute('href', /^mailto:\S+@\S+$/);
 });
@@ -164,21 +160,16 @@ test('org-10:الرمز بالأرقام العربية يُقبل، والتر�
   await expect(page.getByText('لم يصل؟ تفقّد مجلد الرسائل غير المرغوبة.')).toBeVisible();
 });
 
-// المرحلة 2 من تصور سهولة الاستخدام: ما ينتظر المنسق فوق الطية، وأفعال الرأس الثانوية في «المزيد» لا تُحذف
-test('الجوال: «مقيّمون بانتظار تأكيدك» وزره فوق الطية، و«المزيد» يفتح أفعال الرأس', async ({ page }) => {
+// ما ينتظر المنسق فوق الطية، وما كان في «المزيد» في قائمة الحساب والتبويبات
+test('الجوال: الأرقام الثلاثة وعنوان ما ينتظر فوق الطية، وبريد الجهة في قائمة الحساب', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await mock(page, { 'coord.me': ME, 'coord.dashboard': dashboard() });
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
   await page.goto(APP + 'org');
-  const confirm = page.getByRole('button', { name: 'أكّد وأرسل الدعوة' }).first();
-  await expect(confirm).toBeVisible();
-  const box = await confirm.boundingBox();
-  expect(box.y + box.height).toBeLessThanOrEqual(740);
-  const mail = page.getByRole('button', { name: 'بريد الجهة' });
-  await expect(mail).toBeHidden();
-  await page.getByText('المزيد', { exact: true }).click();
-  await expect(mail).toBeVisible();
-  await expect(page.getByRole('button', { name: 'إلى قائمة المشاركين' })).toBeVisible();
+  for (const el of [page.getByTestId('org-kpis'), page.locator('#ra-h')]) { const box = await el.boundingBox(); expect(box.y + box.height).toBeLessThanOrEqual(740); }
+  await expect(page.getByRole('button', { name: 'أكّد وأرسل الدعوة' }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'قائمة الحساب' }).click();
+  await expect(page.getByRole('button', { name: 'بريد الجهة' })).toBeVisible();
 });
 
 // قرار المالك 2026-12-02: بإذن «المبادرات» يرى المسؤول كل حالات وثائق جهته بوسمها، ويحمّل بصلاحية التصدير،
@@ -195,7 +186,7 @@ test('المبادرات بكل حالاتها بوسمها، والتحميل �
   ];
   const sent = await mock(page, { 'coord.me': ME, 'coord.dashboard': d, 'coord.doc-export': { success: false, message: 'تعذّر الآن' } });
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
-  await page.goto(APP + 'org');
+  await page.goto(APP + 'org?view=initiatives');
   const stages = page.getByTestId('org-stage');
   await expect(stages).toHaveText(['معتمدة', 'قيد المراجعة']);
   await expect(page.getByRole('button', { name: 'الوثيقة' })).toHaveCount(2);
@@ -214,27 +205,26 @@ test('بلا إذن المبادرات: لا زر وثيقة لغير المعت
   d.initiatives = [{ ...d.initiatives[0], stage: { key: 'approved', label: 'معتمدة', tone: 'ok', appeal_label: null } }];
   await mock(page, { 'coord.me': ME, 'coord.dashboard': d });
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
-  await page.goto(APP + 'org');
+  await page.goto(APP + 'org?view=initiatives');
   await expect(page.getByRole('button', { name: 'الوثيقة' })).toHaveCount(1);
   await expect(page.getByTestId('org-pdf')).toHaveCount(0);
 });
 
-// تنظيم لوحة الجهة 2026-12-02: «التنزيل والتقارير» في مكان واحد بحسب الصلاحية، ووثيقة كل مبادرة تُكتشف من المنطقة
-test('التنزيل والتقارير: أزرار بحسب الصلاحية، ووثيقة المبادرة يُوصل إليها من منطقة التنزيل', async ({ page }) => {
+// التنزيل حيث بياناته: التقارير في «الأثر والتقارير»، وبيانات المشاركين في عرضهم، ووثيقة كل مبادرة في صفها
+test('التنزيل والتقارير: كل زر في عرضه بحسب الصلاحية', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const d = dashboard([]);
   d.permissions = { ...d.permissions, export: true, initiatives: true };
   d.initiatives = [{ ...d.initiatives[0], stage: { key: 'approved', label: 'معتمدة', tone: 'ok', download: 'تحميل PDF' } }];
   await mock(page, { 'coord.me': ME, 'coord.dashboard': d });
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
-  await page.goto(APP + 'org');
-  const dl = page.getByTestId('org-downloads');
-  for (const n of ['تنزيل البيانات', 'تقرير الجهة']) await expect(dl.getByRole('button', { name: n })).toBeVisible();
-  await dl.getByTestId('org-dl-initiatives').click();
-  await expect(page.getByRole('heading', { name: 'سجل مبادرات الجهة' })).toBeFocused();
+  await page.goto(APP + 'org?view=impact');
+  await expect(page.getByTestId('org-downloads').getByRole('button', { name: 'تقرير الجهة' })).toBeVisible();
+  await page.getByTestId('org-tab-people').click();
+  await expect(page.getByRole('button', { name: 'تنزيل البيانات' })).toBeVisible();
+  await page.getByTestId('org-tab-initiatives').click();
   const pdf = page.getByTestId('org-pdf');
   await expect(pdf).toHaveText('تحميل PDF');
-  await expect(pdf).toBeInViewport();
   const box = await pdf.boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(44);
 });
@@ -242,9 +232,10 @@ test('التنزيل والتقارير: أزرار بحسب الصلاحية، 
 test('بلا صلاحية التصدير: سطر هادئ أن فريق البرنامج يتيحه، ولا أزرار تنزيل', async ({ page }) => {
   await mock(page, { 'coord.me': ME, 'coord.dashboard': dashboard([]) });
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
-  await page.goto(APP + 'org');
+  await page.goto(APP + 'org?view=impact');
   const dl = page.getByTestId('org-downloads');
   await expect(dl.getByTestId('org-dl-grant')).toContainText('فريق البرنامج');
   await expect(dl.getByRole('button')).toHaveCount(0);
+  await page.getByTestId('org-tab-initiatives').click();
   await expect(page.getByText('تحميل وثائق المبادرات يتيحه فريق البرنامج عند الحاجة.')).toBeVisible();
 });

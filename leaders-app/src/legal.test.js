@@ -44,8 +44,8 @@ describe('مشاركة المستويات مع الجهة', () => {
   // D18: المسار مشتق من المستويات، فتوزيع المسارات في لوحة الجهة لا يعدّ إلا من خرجت مستوياته
   it('توزيع المسارات للجهة يعدّ من وافق وحده، لا by_track الإداري', () => {
     const coord = api('coordinator.ts');
-    expect(coord).toMatch(/for \(const p of full\) if \(p\.levels && p\.track\) \{ byTrack\[p\.track\]/);
-    expect(coord).toMatch(/funnel: d\.funnel, by_track: byTrack, track_titles: trackTitles, by_via: d\.by_via,/);
+    expect(coord).toMatch(/if \(p\.levels && p\.track\) by_track\[p\.track\] =/);
+    expect(coord).toMatch(/funnel: totals\.funnel, by_track: totals\.by_track, track_titles: trackTitles, by_via: totals\.by_via,/);
     expect(coord).not.toMatch(/by_track: d\.by_track/);
   });
   it('نص بوابة المنسق لا يشترط موافقة المشارك على المسارات والمستويات', () => {

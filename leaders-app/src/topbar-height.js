@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 // ════════════════════════════════════════════════════════════════
 // ارتفاع الترويسة في ‎--topbar-h‎: ليثبت تحتها شريط «تحديث جديد متاح» وشريط «أنت دون اتصال» عند التمرير
 // ════════════════════════════════════════════════════════════════
@@ -20,4 +22,21 @@ export function trackTopbarHeight(win = typeof window === 'undefined' ? null : w
   mo?.observe(root, { childList: true });
   find();
   return () => { mo?.disconnect(); ro?.disconnect(); };
+}
+
+// الارتفاع نفسه رقمًا لبوابات العروض (الخبير والجهة): يلتصق تحت الترويسة شريط العروض وتقف عنده المراسي.
+// وعلى الهاتف شريط العروض وحده لاصق (styles.css)
+export function useTopbarHeight() {
+  const [h, setH] = useState(0);
+  useEffect(() => {
+    const tb = document.querySelector('.topbar');
+    if (!tb) return undefined;
+    const m = () => setH(Math.round(tb.getBoundingClientRect().height || 0));
+    m();
+    if (typeof ResizeObserver !== 'function') return undefined;
+    const ro = new ResizeObserver(m);
+    ro.observe(tb);
+    return () => ro.disconnect();
+  }, []);
+  return h;
 }
