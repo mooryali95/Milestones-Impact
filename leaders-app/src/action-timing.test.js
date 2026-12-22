@@ -14,8 +14,17 @@ describe('زمن الأفعال: التجميع', () => {
     addSample(m, 'me', 900.4, { at: AT + 60e3, cold: true });
     addSample(m, 'me', 3100, { at: AT + 120e3, ok: false });
     expect(takeRows(m)).toEqual([{ hour: '2026-12-20T10:00:00.000Z', action: 'me', n: 3, errors: 1, sum_ms: 4120, max_ms: 3100,
-      over_800: 2, over_1500: 1, over_3000: 1, cold: 1, cold_ms: 900 }]);
+      over_800: 2, over_1500: 1, over_3000: 1, cold: 1, cold_ms: 900, db_n: 0, db_ms: 0, db_max: 0 }]);
     expect(m.size).toBe(0);
+  });
+  it('عدّ الاستعلامات: يُجمع عددها وزمنها، ويُحفظ أكثر ما بلغه طلب واحد، وطلب بلا عدّاد لا يغيّر شيئًا', () => {
+    const m = new Map();
+    addSample(m, 'me', 300, { at: AT, db: { n: 12, ms: 180.6 } });
+    addSample(m, 'me', 500, { at: AT, db: { n: 31, ms: 420 } });
+    addSample(m, 'me', 100, { at: AT });
+    addSample(m, 'me', 100, { at: AT, db: { n: NaN, ms: 5 } });
+    const [r] = takeRows(m);
+    expect([r.n, r.db_n, r.db_ms, r.db_max]).toEqual([4, 43, 601, 31]);
   });
   it('ساعة أخرى أو فعل آخر صف آخر، وما لا اسم له أو لا زمن له لا يُسجَّل', () => {
     const m = new Map();
@@ -66,7 +75,10 @@ describe('الربط: الدوال والترحيل', () => {
     expect(cols).not.toMatch(/participant|email|ip|token|user/);
   });
   it('كل رد يُقاس، والفعل المعروف وحده باسمه، والمهمة الساعية داخل قفلها وسجلها', () => {
-    expect(index).toContain('AT.observe(TIMED.get(req), res.status, ms)');
+    expect(index).toContain('AT.observe(TIMED.get(req), res.status, ms, tally)');
+    // عدّاد الاستعلامات (المرحلة أ): الطلب كله في نطاقه، وعميلا القاعدة يمران بـ fetch العدّاد
+    expect(index).toContain('const [res, tally] = await DC.counted(async () => advertiseBuild(IK.advertise(await handle(req))));');
+    expect(read('supabase/functions/leaders-api/core.ts').match(/global: \{ fetch: countingFetch \}/g)).toHaveLength(2);
     expect(index).toContain('if (open[action] || participant[action] || coordinator[action] || expert[action] || admin[action]) TIMED.set(req, action);');
     const job = index.slice(index.indexOf("'cron.expert-offers'"), index.indexOf("'xp.auth-start'"));
     expect(job.indexOf('secretEquals')).toBeLessThan(job.indexOf("AT.guarded('hourly'"));

@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261221100000_function_search_path_pinned
+-- as-of migration: 20261222120000_leaders_action_timings_db
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -41,6 +41,9 @@ create table if not exists leaders.action_timings (
   over_3000 integer default 0 not null,
   cold integer default 0 not null,
   cold_ms bigint default 0 not null,
+  db_n bigint default 0 not null,
+  db_ms bigint default 0 not null,
+  db_max integer default 0 not null,
   constraint action_timings_action_check CHECK (((char_length(action) >= 1) AND (char_length(action) <= 80))),
   constraint action_timings_pkey PRIMARY KEY (hour, action)
 );
@@ -5482,17 +5485,20 @@ CREATE OR REPLACE FUNCTION leaders.action_timings_add(p_rows jsonb)
  LANGUAGE sql
  SET search_path TO ''
 AS $function$
-  insert into leaders.action_timings as t (hour, action, n, errors, sum_ms, max_ms, over_800, over_1500, over_3000, cold, cold_ms)
+  insert into leaders.action_timings as t (hour, action, n, errors, sum_ms, max_ms, over_800, over_1500, over_3000, cold, cold_ms, db_n, db_ms, db_max)
   select date_trunc('hour', r.hour), left(r.action, 80), greatest(r.n, 0), greatest(r.errors, 0), greatest(r.sum_ms, 0), greatest(r.max_ms, 0),
-         greatest(r.over_800, 0), greatest(r.over_1500, 0), greatest(r.over_3000, 0), greatest(r.cold, 0), greatest(r.cold_ms, 0)
+         greatest(r.over_800, 0), greatest(r.over_1500, 0), greatest(r.over_3000, 0), greatest(r.cold, 0), greatest(r.cold_ms, 0),
+         greatest(r.db_n, 0), greatest(r.db_ms, 0), greatest(r.db_max, 0)
   from jsonb_to_recordset(p_rows) as r(hour timestamptz, action text, n integer, errors integer, sum_ms bigint, max_ms integer,
-                                       over_800 integer, over_1500 integer, over_3000 integer, cold integer, cold_ms bigint)
+                                       over_800 integer, over_1500 integer, over_3000 integer, cold integer, cold_ms bigint,
+                                       db_n bigint, db_ms bigint, db_max integer)
   where r.action is not null and r.action <> '' and r.hour is not null
   on conflict (hour, action) do update set
     n = t.n + excluded.n, errors = t.errors + excluded.errors, sum_ms = t.sum_ms + excluded.sum_ms,
     max_ms = greatest(t.max_ms, excluded.max_ms), over_800 = t.over_800 + excluded.over_800,
     over_1500 = t.over_1500 + excluded.over_1500, over_3000 = t.over_3000 + excluded.over_3000,
-    cold = t.cold + excluded.cold, cold_ms = t.cold_ms + excluded.cold_ms;
+    cold = t.cold + excluded.cold, cold_ms = t.cold_ms + excluded.cold_ms,
+    db_n = t.db_n + excluded.db_n, db_ms = t.db_ms + excluded.db_ms, db_max = greatest(t.db_max, excluded.db_max);
 $function$
 ;
 
