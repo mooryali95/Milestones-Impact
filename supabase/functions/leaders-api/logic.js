@@ -17,6 +17,7 @@ import { dayCount, trainingDays } from './nadwa-days.js';
 import { finalPasses } from './pass.js';
 import { countsItem, countedDef, countedProgress, countedSessions, eachWorkshop, itemOptional, optionalSession } from './optional.js';
 import { cleanExamplesByType } from './initiative-type.js';
+import { foldOffSprints, isSprint, numberSprints } from './sprint.js';
 
 export const DIMENSIONS = ['milestone', 'impact', 'leadership'];
 export const LEVELS = ['beginner', 'intermediate', 'advanced'];
@@ -527,10 +528,13 @@ export function buildJourney({ stages, requirements, progress, levels, state, ac
         return { ...r, required: !itemOptional(r, act, p.status === 'done'), auto: !!auto, ...(keep ? { override_ok: true, auto_note: autoNote } : autoNote ? { auto_note: autoNote } : {}), status, note: p.note || null, evidence_path: p.evidence_path || null, completed_at: p.completed_at || null, ...(r.kind === 'survey' && p.answers ? { answers: p.answers } : {}), ...(file ? { file } : {}), ...(act ? { activity: act } : {}) };
       });
     // المنجز والمطلوب من البنود التي تُعد وحدها: الاختياري لا ينقص نسبة من يقف في المرحلة ولا يزيدها
-    const n = countedProgress(items);
-    return { ...stage, items: gateSurveys(items), done: n.done, total: n.total };
-  });
-  return resolveStages(withItems, { overrides, cohortStart, today, detail, ...(signals ? { signals } : {}) });
+    // ما لا يخص مستوى المشارك لا يظهر له في سبرنته (sprint.js)
+    const list = isSprint(stage) ? items.filter((i) => !i.activity?.na) : items;
+    const n = countedProgress(list);
+    return { ...stage, items: gateSurveys(list), done: n.done, total: n.total };
+  // سبرنت لا بند فيه يخصه لا يظهر ولا يقفل ما بعده
+  }).filter((s) => !isSprint(s) || s.items.length);
+  return numberSprints(resolveStages(withItems, { overrides, cohortStart, today, detail, ...(signals ? { signals } : {}) }));
 }
 
 // نسبة التقدم الكلية: المراحل المكتملة مع جزء الحالية. المرحلة عند الطلب أو
@@ -1360,6 +1364,9 @@ export function readingStatus(config, chapters, reading, quizzes, { priority = n
   });
   const ok = (x) => x.state === 'read' && (!needQuiz || x.quiz);
   const done = list.length > 0 && list.every(ok);
+  // قائمة أبواب لا باب فيها بمستوى المشارك: لا تخصه فلا تحبسه (كالنموذج الذي لا يخص مستواه). الأبواب غير المقروءة بعد
+  // (قبل اعتماد المستوى) قائمتها فارغة، فتبقى معلقة كما كانت
+  if (config?.scope === 'list' && chapters.length && !list.length) return { type: 'reading', done: true, na: true, count: 0, total: 0, quiz: needQuiz, chapters: [], optional: 0 };
   return { type: 'reading', done, count: list.filter(ok).length, total: list.length, quiz: needQuiz, chapters: list,
     // أبواب المشارك خارج إلزام نطاق المسار: متاحة اختيارية
     optional: config?.scope === 'track' ? chapters.length - list.length : 0 };
@@ -2200,13 +2207,17 @@ export function cohortDefinition({ live, version, cohort }) {
   // التوازي الخاص بالدفعة (R3a): «تسير مع» من خطتها فوق قاعدة النسخة، فتُفتح مع بداية مرجعها كما تُرسم معه. والإزاحة
   // تخطيط للتواريخ وحدها لا يقرؤها resolveStages، فلا يُقفل أحد حتى يحين موعدها (القرار 6)
   const { stages, rewrites } = planRules(planWithRules(active.filter((s) => !off.has(s.key)), sched), off);
+  // سبرنت أوقفته الدفعة لا يسقط محتواه: ينطوي في جاره (sprint.js)
+  const reqs = off.size ? foldOffSprints(active, (base.requirements || []).filter((r) => r.active !== false), off) : (base.requirements || []);
+  const offReqs = (base.requirements || []).filter((r) => r.active !== false && off.has(r.stage_key));
+  const folded = new Set(off.size ? reqs.filter((r) => r.folded_from).map((r) => r.id) : []);
   return {
     stages: planStages(stages, cohort?.schedule),
-    requirements: (base.requirements || []).filter((r) => r.active !== false && !off.has(r.stage_key)).map((r) => applyDelivery(r, delivery[r.code])),
+    requirements: reqs.filter((r) => r.active !== false && !off.has(r.stage_key)).map((r) => applyDelivery(r, delivery[r.code])),
     // والقواعد معها لتعرف الخريطة الخدمة الموقوفة (T2) فتضعها في «الخدمات» لا محطة على المسار
     stages_off: active.filter((s) => off.has(s.key)).map((s) => ({ key: s.key, title_ar: s.title_ar, phase: s.phase || null, sort: s.sort ?? 0, ...(s.rules ? { rules: s.rules } : {}) })),
     // بنود المراحل الموقوفة بمراحلها: ليُعرف من عمل في مرحلة قبل إيقافها، فيُقال له إنها أُوقفت لدفعته ولا تختفي بلا تفسير
-    requirements_off: (base.requirements || []).filter((r) => r.active !== false && off.has(r.stage_key)).map((r) => ({ id: r.id, stage_key: r.stage_key })),
+    requirements_off: offReqs.filter((r) => !folded.has(r.id)).map((r) => ({ id: r.id, stage_key: r.stage_key })),
     rule_rewrites: rewrites,
   };
 }

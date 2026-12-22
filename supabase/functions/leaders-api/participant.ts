@@ -41,7 +41,7 @@ import { evidenceFor, participantItem } from './activities.ts';
 import { capstoneStage, stageCtxOf } from './capstone-stage.js';
 import { docLineAr } from './doc-summary.js';
 import { INITIATIVE_TYPE_FIELD, initiativeTypeField } from './initiative-type.js';
-import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, contentLevelsFor, groupOf, programEndOf, journeyDefinition, releaseOf, requirementFor, sharedDefinition, type DefMemo } from './programs.ts';
+import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, contentLevelsFor, groupOf, programEndOf, journeyDefinition, personalDefinition, releaseOf, requirementFor, sharedDefinition, type DefMemo } from './programs.ts';
 import { brandOrgId } from './demo-cohort.ts';
 import { focusOf, focusStages, focusView } from './focus.js';
 import { continuousEvents as katonEvents } from './katon.ts';
@@ -61,7 +61,8 @@ import { reviewerKind } from './model-review.js';
 import { visibilityOfCohort, visibilityOfParticipant } from './visibility.ts';
 import { examplesView, resolveVisibility } from './visibility.js';
 import { features } from './features.ts';
-import { stageWindows, personalCohort, trackWindows } from './stage-windows.js';
+import { stageWindows, personalCohort, sprintOpens, trackWindows } from './stage-windows.js';
+import { isSprint } from './sprint.js';
 import { AGREEMENT_KEY, agreementIntroAr, pastDueFields, RATER_SHARE_AR } from './learning-agreement.js';
 import { FINAL_COMPONENT_AR, finalBreakdown } from './final.js';
 import { cohortDays, configForFormula, passChecklist, passFloorOf, passFormulaOf, passTallyAr, trainingFacts } from './pass.js';
@@ -636,7 +637,7 @@ async function continuousFor(participantId: string, milestones: any[], programId
 // cohort: رحلته على دفعته بخطة لم تُحفظ بعد (معاينة admin.cohort-plan حين تعود مرحلة موقوفة)، لا يُقرأ بها غير ذلك
 // sessions: معاينة أثر تغيير وسم ورشة وحدها (countingImpact في activities.ts): الرحلة كما ستكون بجلسات معدّلة، بلا كتابة
 export async function journeyFor(p: any, { lite = false, cohort = null, sessions = null, defs = null }: { lite?: boolean; cohort?: any; sessions?: ((rows: any[]) => any[]) | null; defs?: DefMemo | null } = {}) {
-  const [placements, def, progress, assessments, reports, ovr, msRecs, initiative, rated, finals, reviews, dueExt] = await Promise.all([
+  const [placements, whole, progress, assessments, reports, ovr, msRecs, initiative, rated, finals, reviews, dueExt] = await Promise.all([
     db.from('placements').select('dimension, level, approved_at, admin_note').eq('participant_id', p.id),
     // defs: تعريف مشترك لأعضاء الدفعة في طلب القائمة (sharedDefinition، N2)، وإلا التعريف لهذا المشارك كما كان
     defs && !cohort ? sharedDefinition(p, defs) : journeyDefinition(p, cohort),
@@ -655,8 +656,10 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
     // تمديد موعد مرحلة لهذا المشارك (20261215100000): غياب الجدول أو تعذّره يُقرأ «لا تمديد» فالحساب كما كان
     db.from(DUE_EXT_TABLE).select('program_id, stage_key, requirement_code, due_until').eq('participant_id', p.id),
   ]);
-  const fe = (finals.data || []).find((r: any) => r.program_id === def.program_id) || null;
   const pl = placements.data || [];
+  // سبرنتات المشارك نفسه: ما لا يتلقاه ينطوي محتواه فيما يتلقاه (برنامج بلا سبرنتات كما هو)
+  const def = await personalDefinition(p, whole, { placements: pl, overrides: ovr.data || [] });
+  const fe = (finals.data || []).find((r: any) => r.program_id === def.program_id) || null;
   const { levels, approved } = approvalOf(pl);
   const submitted = (kind: string) => (assessments.data || []).some((a: any) => a.status === 'submitted' && a.instruments?.kind === kind);
   const post360 = postRatedState(rated.data || [], { minOthers: (await appSettings()).feedback360.min_others, finalApproved: fe?.status === 'approved' });
@@ -690,7 +693,9 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   const signals = await serviceSignals(p, def.stages);
   // محور الدفعة (focus.js): يُطبَّق قبل الحل لأن القفل يُحسب داخله، وبلا محور المراحل نفسها
   const focus = focusOf(def.cohort);
-  const built = buildJourney({ stages: focusStages(def.stages.map((s: any) => ({ ...s, work_mode: workModeOf(s, modes, def.requirements) })), def.requirements, focus), requirements: def.requirements, progress: prog, levels: content, state, activity, overrides, cohortStart: def.cohort?.starts_on || null, detail: true, signals: signals as any });
+  // تاريخ فتح كل سبرنت من خطة الدفعة المشتركة (لا من يوم انضمام المشارك): الأيام الحية مواعيد للجميع
+  const opens = sprintOpens(whole.stages, def.cohort);
+  const built = buildJourney({ stages: focusStages(def.stages.map((s: any) => ({ ...s, work_mode: workModeOf(s, modes, def.requirements), ...(opens[s.key] ? { opens_on: opens[s.key] } : {}) })), def.requirements, focus), requirements: def.requirements, progress: prog, levels: content, state, activity, overrides, cohortStart: def.cohort?.starts_on || null, detail: true, signals: signals as any });
   // لحظة الفتح تُسجَّل مرة ومعها بريد واحد؛ المعاينة (دفعة بخطة لم تُحفظ، أو جلسات معدلة) لا تكتب
   if (signals && !cohort && !sessions) await recordServiceUnlocks(p, built, signals, def.program_id || null);
   // المسار المستمر (T1): نافذته من خطة الدفعة نفسها (trackWindows)، لشريط «يسير معك طوال الرحلة». برنامج بلا مسار لا يتغير
@@ -716,7 +721,9 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   const charterAct: any = (Object.values(activity || {}) as any[]).find((a: any) => a?.type === 'model' && a?.model_key === CHARTER_KEY) || null;
   // هل ينتظر تقديم الوثيقة اعتماد البطاقة في هذه الدفعة؟ من القاعدة نفسها (cardGate): في with_document لا ينتظر، فلا إنصاف لمعلم الوثيقة
   const docWaits = !cardGate('submitted', cardGateOf(def.cohort)).ok;
-  const milestones = milestoneStatuses(def.milestones || [], {
+  // معلم سبرنت لا يتلقاه المشارك لا يسري عليه، فلا يُحسب متأخرًا فيه
+  const sprintsOff = new Set((whole.stages || []).filter((s: any) => isSprint(s) && !built.some((b: any) => b.key === s.key)).map((s: any) => s.key));
+  const milestones = milestoneStatuses(sprintsOff.size ? (def.milestones || []).filter((m: any) => !sprintsOff.has(m.stage_key)) : def.milestones || [], {
     stagesDone: new Set(journey.filter((s: any) => s.status === 'done').map((s: any) => s.key)),
     records: Object.fromEntries((msRecs.data || []).map((r: any) => [r.milestone_id, r])),
     cohort: myCohort,
@@ -1743,7 +1750,10 @@ async function trainingFromOf(p: any): Promise<string | null> {
     const def: any = await journeyDefinition(p);
     const mine = personalCohort(def.cohort || {}, p.is_demo ? null : (p.joined_at || p.created_at || null));
     if (!mine?.starts_on || mine?.is_default) return null;
-    return (stageWindows(def.stages, mine) as Record<string, any>).training?.from || null;
+    const w = stageWindows(def.stages, mine) as Record<string, any>;
+    // برنامج السبرنتات: التدريب يبدأ بأول سبرنت
+    const first = (def.stages || []).filter(isSprint).sort((a: any, b: any) => (a.sort ?? 0) - (b.sort ?? 0))[0];
+    return (w.training || (first && w[first.key]))?.from || null;
   } catch { return null; }
 }
 

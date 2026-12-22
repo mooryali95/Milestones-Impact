@@ -19,6 +19,7 @@
 import { addDays, daysBetween } from './milestones.js';
 import { daysAr, stagePhase, stageRules, untilOf } from './journey.js';
 import { PHASE_AR } from './labels.js';
+import { isSprint } from './sprint.js';
 
 const isoDay = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -410,6 +411,13 @@ export function personalCohort(cohort, joinedAt) {
 // نافذة كل مرحلة { from, to } من خطة الدفعة (cohortPlan)، بالاسم القديم والشكل القديم لكل من يستورده
 export function stageWindows(stages, cohort = {}) {
   return cohortPlan(stages, cohort).windows;
+}
+/** تاريخ فتح كل سبرنت من خطة الدفعة المؤرخة. بلا سبرنتات أو بلا تواريخ: {} @returns {Record<string, string>} */
+export function sprintOpens(stages, cohort = {}) {
+  const list = (stages || []).filter((s) => s.active !== false && isSprint(s));
+  if (!list.length || !cohort?.starts_on || cohort?.is_default) return {};
+  const w = stageWindows(stages, cohort);
+  return Object.fromEntries(list.filter((s) => w[s.key]?.from).map((s) => [s.key, w[s.key].from]));
 }
 
 // أين يقول الجدول إن الدفعة اليوم: المراحل التي تحوي نافذتها اليوم بترتيبها (أكثر من واحدة حين تسير معًا)، وإلا آخر مرحلة

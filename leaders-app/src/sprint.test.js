@@ -1,0 +1,171 @@
+// السبرنتات: المحرك والعدد التلقائي والطي والقوالب، على البرنامج الافتراضي ومحتواه كما تبنيهما الترحيلات (sprint.fixture.json)
+import { describe, expect, it } from 'vitest';
+import fx from './sprint.fixture.json';
+import { autoCounts, cleanSprintRule, foldOffSprints, personalSprints, sprintIssues, sprintSettings, spreadSessions, TRACK_KEYS, tracksAt } from '../../supabase/functions/leaders-api/sprint.js';
+import { distribute, partition, sprintProgram, sprintRequirements } from '../../supabase/functions/leaders-api/sprint-template.js';
+import { cleanStageRules, stageRules } from '../../supabase/functions/leaders-api/journey.js';
+import { buildJourney, cohortDefinition, journeyCoherence, readingStatus, stageRulesIssues, trackLevels } from '../../supabase/functions/leaders-api/logic.js';
+
+const library = { modules: fx.modules, models: fx.models, labs: fx.labs };
+const make = (o = {}) => {
+  const p = sprintProgram({ source: { stages: fx.stages, requirements: fx.requirements, milestones: [] }, library, loads: fx.loads, stamp: 't', ...o });
+  return { ...p, requirements: p.requirements.map((r, i) => ({ ...r, id: `r${i}` })) };
+};
+const sprints = (d) => d.stages.filter((s) => s.rules.sprint);
+const STATE = { profileCompleted: true, baselineSubmitted: true, placementApproved: true };
+// أدلة المشارك: na لما لا يخص مستواه، وdone لما أنجزه
+const evidence = (d, key, done = () => false) => {
+  const load = fx.loads[key];
+  return Object.fromEntries(d.requirements.filter((r) => ['reading', 'model', 'workshop', 'coaching', 'lab'].includes(r.kind)).map((r) => {
+    const na = r.kind === 'model' ? !(r.config.model_key in load.write) && fx.models.find((m) => m.key === r.config.model_key)?.capstone_sort != null
+      : r.kind === 'reading' && r.config.scope === 'list' && !r.config.module_ids.some((id) => id in load.read);
+    return [r.id, na ? { done: true, na: true } : { done: done(r) }];
+  }));
+};
+const journey = (d, key, o = {}) => {
+  const me = personalSprints(d, key, o);
+  return buildJourney({ stages: me.stages.map((s) => ({ ...s, ...(o.opens?.[s.key] ? { opens_on: o.opens[s.key] } : {}) })), requirements: me.requirements, progress: o.progress || {}, levels: trackLevels(key), state: o.state || STATE, activity: evidence(me, key, o.done), today: o.today, detail: true });
+};
+
+describe('العدد التلقائي', () => {
+  it('3 و4 و5 بحسب حمل كل مسار، بلا سبرنت فوق الحد إلا لمن بلغ كل السبرنتات', () => {
+    const d = distribute(5, library, fx.loads);
+    const a = autoCounts(d, fx.loads);
+    const by = (n) => TRACK_KEYS.filter((k) => a.counts[k] === n);
+    expect(by(3)).toEqual(['M1I1L1', 'M1I1L2', 'M1I1L3', 'M1I2L1', 'M1I2L2', 'M1I2L3', 'M1I3L1']);
+    expect(by(5)).toEqual(['M2I1L3', 'M2I2L3', 'M2I3L2', 'M2I3L3', 'M3I1L2', 'M3I1L3', 'M3I2L2', 'M3I2L3', 'M3I3L2', 'M3I3L3']);
+    expect(by(4)).toHaveLength(10);
+    expect(a.over.every((k) => a.counts[k] === 5)).toBe(true);
+  });
+  it('الحد وأقل عدد قابلان للتغيير', () => {
+    const d = distribute(5, library, fx.loads);
+    expect(new Set(Object.values(autoCounts(d, fx.loads, { cap: 40, min: 9 }).counts))).toEqual(new Set([5]));
+    // حد واسع: لا أحد يحتاج السبرنتات كلها بالحساب، فلا يبقى سبرنت بلا متلقٍّ
+    expect(new Set(Object.values(autoCounts(d, fx.loads, { cap: 40, min: 2 }).counts))).toEqual(new Set([5]));
+    expect(tracksAt(Object.fromEntries(TRACK_KEYS.map((k) => [k, 3])), 2)).toBe(null);
+  });
+  it('الجلسات سبع أيًا كان العدد', () => {
+    expect(spreadSessions([2, 1, 2, 1], 1)).toEqual([2, 2, 2, 1]);
+    expect(spreadSessions([2, 1, 2], 2)).toEqual([2, 2, 3]);
+  });
+});
+
+describe('الطي: من لا يتلقى سبرنتًا لا يفوته محتواه', () => {
+  const d = make();
+  for (const key of TRACK_KEYS) {
+    it(key, () => {
+      const j = journey(d, key);
+      const mine = j.filter((s) => s.sprint);
+      const want = autoCounts(distribute(5, library, fx.loads), fx.loads).counts[key];
+      expect(mine.map((s) => s.sprint.n)).toEqual(Array.from({ length: want }, (_, i) => i + 1));
+      expect(mine.every((s) => s.sprint.of === want)).toBe(true);
+      const items = mine.flatMap((s) => s.items);
+      // كل باب وفصل يخص مستواه مرة واحدة، ولا شيء مما لا يخصه
+      const reads = items.filter((i) => i.kind === 'reading').flatMap((i) => i.config.module_ids).filter((id) => id in fx.loads[key].read);
+      expect(reads.sort()).toEqual(Object.keys(fx.loads[key].read).sort());
+      const docs = items.filter((i) => i.kind === 'model' && fx.models.find((m) => m.key === i.config.model_key).capstone_sort != null).map((i) => i.config.model_key);
+      expect(docs.sort()).toEqual(Object.keys(fx.loads[key].write).filter((k) => !['impact-report', 'transformation-story'].includes(k)).sort());
+      expect(items.filter((i) => i.kind === 'coaching').reduce((a, i) => a + i.config.sessions_required, 0)).toBe(7);
+      expect(items.filter((i) => i.kind === 'workshop')).toHaveLength(3);
+    });
+  }
+  it('تعديل المستشار: زيادة سبرنت أو إنقاصه لمشارك بعينه', () => {
+    const [, , , s4] = sprints(d);
+    expect(journey(d, 'M1I1L1', { overrides: { [s4.key]: 'include' } }).filter((s) => s.sprint)).toHaveLength(4);
+    expect(journey(d, 'M2I2L2', { overrides: { [s4.key]: 'exclude' } }).filter((s) => s.sprint)).toHaveLength(3);
+  });
+  it('قبل اعتماد المستوى يظهر المشترك وحده', () => {
+    expect(personalSprints(d, null).stages.filter((s) => s.rules.sprint)).toHaveLength(3);
+  });
+  it('دفعة أوقفت سبرنتًا: محتواه ينطوي ولا يسقط', () => {
+    const [, s2] = sprints(d);
+    const def = cohortDefinition({ live: d, version: null, cohort: { schedule: { [s2.key]: { off: true } } } });
+    const reads = def.requirements.filter((r) => r.kind === 'reading' && r.config.module_ids).flatMap((r) => r.config.module_ids);
+    expect(reads).toHaveLength(27);
+    expect(def.requirements_off.map((r) => r.stage_key)).toEqual(def.requirements_off.map(() => s2.key));
+    expect(foldOffSprints(d.stages, d.requirements, new Set(['profile']))).toBe(d.requirements);
+  });
+});
+
+describe('الفتح والاكتمال', () => {
+  const d = make();
+  const [s1, s2] = sprints(d);
+  const st = (j, k) => j.find((s) => s.key === k);
+  it('يُفتح بتاريخه ولو لم يكتمل السابق، وقبله باكتمال السابق', () => {
+    const opens = { [s1.key]: '2027-01-03', [s2.key]: '2027-01-17' };
+    const before = journey(d, 'M1I1L1', { opens, today: '2027-01-10' });
+    expect(st(before, s2.key).status).toBe('locked');
+    expect(st(before, s2.key).lock_reason).toContain('2027-01-17');
+    expect(st(journey(d, 'M1I1L1', { opens, today: '2027-01-16T22:00:00Z' }), s2.key).status).toBe('active');
+    expect(st(journey(d, 'M1I1L1', { opens, today: '2027-01-10', done: (r) => r.stage_key === s1.key, progress: Object.fromEntries(d.requirements.filter((r) => r.stage_key === s1.key).map((r) => [r.id, { status: 'done' }])), state: { ...STATE, preRated: true } }), s2.key).status).toBe('active');
+  });
+  it('التاريخ لا يتخطى بوابة القبول', () => {
+    const j = journey(d, 'M1I1L1', { opens: { [s1.key]: '2027-01-03' }, today: '2027-02-01', state: { ...STATE, placementApproved: false } });
+    expect(st(j, s1.key).status).toBe('locked');
+  });
+  it('قائمة أبواب لا باب فيها بمستواه لا تحبسه، وغير المحملة تبقى معلقة', () => {
+    expect(readingStatus({ scope: 'list', module_ids: ['x'] }, [{ id: 'a' }], {}, {}).na).toBe(true);
+    expect(readingStatus({ scope: 'list', module_ids: ['x'] }, [], {}, {}).done).toBe(false);
+  });
+  it('من أتم كل سبرنتاته يصل إلى يوم الختام', () => {
+    const j = journey(d, 'M3I3L3', { state: { ...STATE, preRated: true }, progress: Object.fromEntries(d.requirements.filter((r) => r.stage_key.startsWith('sp-t-') && r.stage_key !== 'sp-t-end').map((r) => [r.id, { status: 'done' }])) });
+    expect(j.filter((s) => s.sprint).every((s) => s.status === 'done')).toBe(true);
+    expect(st(j, 'sp-t-end').status).toBe('active');
+  });
+});
+
+describe('الديناميكية: أي عدد وأي اسم وأي مكوّن', () => {
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+    it(`${n} سبرنت`, () => {
+      const p = make({ count: n });
+      expect(sprints(p)).toHaveLength(n);
+      const list = sprints(p).map((s) => ({ ...s, for: s.rules.sprint.for || null, reads: p.requirements.filter((r) => r.stage_key === s.key && r.kind === 'reading').flatMap((r) => r.config.module_ids), docs: p.requirements.filter((r) => r.stage_key === s.key && r.kind === 'model').map((r) => r.config.model_key), others: [] }));
+      expect(sprintIssues(list, { library, loads: fx.loads }).filter((x) => x.level === 'error')).toEqual([]);
+      expect(list.flatMap((s) => s.reads)).toHaveLength(27);
+      expect(stageRulesIssues(p.stages).filter((x) => x.level === 'error')).toEqual([]);
+      expect(journeyCoherence(p.stages, p.requirements).filter((x) => x.level === 'error')).toEqual([]);
+      expect(new Set(p.requirements.map((r) => r.code)).size).toBe(p.requirements.length);
+      for (const s of p.stages) expect(() => cleanStageRules(s.rules, p.stages, s.key)).not.toThrow();
+      for (const k of ['M1I1L1', 'M3I3L3']) expect(journey(p, k).filter((s) => s.sprint).length).toBeGreaterThan(0);
+    });
+  }
+  it('اسم الوحدة والسؤال كما كُتبا', () => {
+    const p = make({ unit: 'دورة' });
+    expect(sprintSettings(p.stages).unit).toBe('دورة');
+    expect(journey(p, 'M1I1L1').find((s) => s.sprint).sprint).toMatchObject({ n: 1, unit: 'دورة', ask: 'لماذا هذه المبادرة، ولمن؟' });
+  });
+  it('التقسيم متجاور ومتوازن', () => {
+    expect(partition([5, 1, 1, 1, 5], 3)).toEqual([[0], [1, 2, 3], [4]]);
+    expect(partition([1], 3)).toEqual([[0], [], []]);
+  });
+  it('الفحص يذكر المكرر والفارغ وما ينقصه إطار', () => {
+    const m = (d, i = 0) => fx.modules.filter((x) => x.dimension === d)[i].id;
+    const is = sprintIssues([{ title_ar: 'أ', reads: [m('impact')], docs: [] }, { title_ar: 'ب', reads: [m('impact')], docs: [] }, { title_ar: '', reads: [], docs: [] }], { library, loads: fx.loads });
+    expect(is.map((x) => x.code)).toEqual(expect.arrayContaining(['duplicate', 'empty', 'title', 'integration', 'unplaced']));
+  });
+  it('صفوف سبرنت برموز لا تتكرر', () => {
+    const used = new Set(['S1-READ']);
+    const code = (b) => { const c = used.has(b) ? `${b}-2` : b; used.add(c); return c; };
+    expect(sprintRequirements({ stage_key: 'x', n: 1, reads: ['a'] }, library, code)[0].code).toBe('S1-READ-2');
+  });
+});
+
+describe('القاعدة المحفوظة', () => {
+  it('الافتراضي لا يُكتب، والجميع هو غياب القائمة', () => {
+    expect(cleanSprintRule({ for: [...TRACK_KEYS], unit: 'سبرنت', cap: 4.5, min: 3, ask: ' ' })).toEqual({});
+    expect(() => cleanSprintRule({ for: [] })).toThrow();
+    expect(() => cleanSprintRule({ for: ['M4I1L1'] })).toThrow();
+    expect(() => cleanSprintRule({ cap: 900 })).toThrow();
+  });
+  it('لا يكون بوابة ولا خدمة ولا اختياريًا', () => {
+    expect(() => cleanStageRules({ sprint: {} }, fx.stages, 'approval')).toThrow();
+    expect(() => cleanStageRules({ sprint: {}, lane: 'service' }, fx.stages, 'x')).toThrow();
+    expect(() => cleanStageRules({ sprint: {}, mode: 'optional' }, fx.stages, 'x')).toThrow();
+  });
+  it('برنامج بلا سبرنتات لا يتغير فيه شيء', () => {
+    const d = { stages: fx.stages, requirements: fx.requirements };
+    expect(personalSprints(d, 'M1I1L1')).toBe(d);
+    expect(stageRules(fx.stages[0])).not.toHaveProperty('sprint');
+    expect(cohortDefinition({ live: d, version: null, cohort: null }).requirements).toHaveLength(fx.requirements.filter((r) => r.active !== false).length);
+  });
+});

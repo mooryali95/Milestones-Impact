@@ -10,7 +10,7 @@ import { alertOps, all, allFor, audit, certificateMail, CONFIG, db, Fail, mailLa
 import { forStats } from './admin.ts';
 import { certProfile, programHours, trackKey } from './logic.js';
 import { displayTitles } from './profiles.ts';
-import { cohortOf, defaultProgramId, journeyDefinition } from './programs.ts';
+import { cohortOf, defaultProgramId, journeyDefinition, personalDefinition } from './programs.ts';
 import { isListed, listed, simulated } from './counting.ts';
 
 type Body = Record<string, any>;
@@ -144,7 +144,7 @@ async function buildSnapshot(p: any, serial: string, issuedAt: string, final: Fi
     // الشهادة تحمل اسم ملف التعريف الذي رآه المشارك، لا عنوان المسار الداخلي
     key ? displayTitles().then((t) => (t[key] ? { title_ar: t[key].ar, title_en: t[key].en } : null)) : null,
     programCert(cohort?.program_id || await defaultProgramId()),
-    journeyDefinition(p),
+    journeyDefinition(p).then((d) => personalDefinition(p, d)),
   ]);
   // الساعات المكتوبة في الإعداد تتقدم؛ وإلا فمن أنشطة رحلة المشارك نفسها
   const profile = profileFor(cfg, prCert, org?.cert);

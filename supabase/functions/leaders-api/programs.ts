@@ -27,7 +27,8 @@ import { isMerged, isOrgVisible, listed } from './counting.ts';
 import { demoCohortOf, refuseDemo, removeCohortDemo } from './demo-cohort.ts';
 import { eachWorkshop } from './optional.js';
 import { sessionCols } from './workshop-optional.ts';
-import { cleanCardGate, cleanConfig } from './logic.js';
+import { cleanCardGate, cleanConfig, trackKey } from './logic.js';
+import { isSprint, personalSprints } from './sprint.js';
 import { missingColumn, missingTable } from './missing-column.ts';
 import { RUBRIC_ONE_AR, SUPERVISOR_ALSO_JUDGE_AR } from './labels.js';
 
@@ -186,9 +187,22 @@ export async function journeyDefinition(p: { id?: string | null; organization_id
   };
 }
 
+// تعريف الرحلة بسبرنتات المشارك نفسه (sprint.js): ما لا يتلقاه ينطوي محتواه فيما يتلقاه، بحسب مساره المعتمد وتعديل المستشار.
+// برنامج بلا سبرنتات يعود كما هو بلا أي استعلام. loaded: ما بيد المستدعي من المستويات والتدخلات (journeyFor)
+export async function personalDefinition<T extends { stages: any[]; requirements: any[]; cohort?: any; program_id?: any }>(p: { id?: string | null }, def: T, loaded: { placements?: any[]; overrides?: any[] } = {}): Promise<T & { sprints_out?: string[] }> {
+  if (!p?.id || !(def.stages || []).some(isSprint)) return def;
+  const [pl, ov] = await Promise.all([
+    loaded.placements ?? db.from('placements').select('dimension, level, approved_at').eq('participant_id', p.id).then((r: any) => (must(r) || []) as any[]),
+    loaded.overrides ?? db.from('participant_stage_overrides').select('program_id, stage_key, action').eq('participant_id', p.id).then((r: any) => (must(r) || []) as any[]),
+  ]);
+  const { levels, approved } = approvalOf(pl as any[]);
+  const mine = Object.fromEntries((ov as any[]).filter((o) => o.program_id === def.program_id).map((o) => [o.stage_key, o.action]));
+  return personalSprints(def, approved ? trackKey(contentLevels(levels, def.cohort)) : null, { overrides: mine }) as any;
+}
+
 // متطلب من رحلة المشارك نفسها، بإعداد دفعته
 export async function requirementFor(p: any, id: unknown, kind?: string) {
-  const def = await journeyDefinition(p);
+  const def = await personalDefinition(p, await journeyDefinition(p));
   const r = def.requirements.find((x: any) => x.id === String(id || ''));
   if (!r || (kind && r.kind !== kind)) throw new Fail('النشاط غير موجود', 404);
   return { r, def };
