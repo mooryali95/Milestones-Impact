@@ -26,6 +26,7 @@ import { CONSENT_GATED, consentState, CONTACT_EMAIL } from './labels.js';
 import { approvalOf, inProgram, journeyApproved } from './logic.js';
 import * as P from './participant.ts';
 import * as AT from './action-timing.ts';
+import * as DC from './db-count.ts';
 import * as TL from './tools.ts';
 import * as MS from './messages.ts';
 import * as TH from './track-history.ts';
@@ -1213,10 +1214,11 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
 const TIMED = new WeakMap<Request, string>();
 Deno.serve(async (req) => {
   const t0 = performance.now();
-  const res = advertiseBuild(IK.advertise(await handle(req)));
+  // وعدد استعلامات القاعدة ومجموع زمنها في نطاق الطلب (db-count.ts)
+  const [res, tally] = await DC.counted(async () => advertiseBuild(IK.advertise(await handle(req))));
   const ms = performance.now() - t0;
   try { if (!res.headers.has('server-timing')) res.headers.set('server-timing', `total;dur=${ms.toFixed(1)}`); } catch { /* ترويسات غير قابلة للتعديل */ }
-  AT.observe(TIMED.get(req), res.status, ms);
+  AT.observe(TIMED.get(req), res.status, ms, tally);
   return res;
 });
 // Server-Timing (W3C): auth = من بدء الفعل إلى نهاية التحقق والبوابات، run = الفعل نفسه. أرقام بلا بيانات

@@ -293,6 +293,7 @@ export const MIGRATIONS = [
   '20261217100000_leaders_riyadh_day_and_due_guard',
   '20261220100000_leaders_action_timings_cron_runs',
   '20261221100000_function_search_path_pinned',
+  '20261222120000_leaders_action_timings_db',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -490,4 +491,5 @@ export const MIGRATION_GATES = {
   '20261216100000_leaders_chapter_threads': ["tolerant", "غياب الجدول يُقرأ «ملاحظة الفصل الواحدة» من feedback_ar كما كانت (chapter-threads.js fallbackThread)، ورد المشارك وحالة «تمت» يُخفيان"],
   '20261220100000_leaders_action_timings_cron_runs': ["tolerant", "قبله تعمل الدوال كما كانت: كتابة زمن الأفعال تُهمل بصمت، والمهمة الساعية تجري بلا سجل ولا قفل (action-timing.ts، cron-run.ts)"],
   '20261221100000_function_search_path_pinned': ["tolerant", "لا يغيّر جسم دالة ولا توقيعها ولا صلاحياتها: يثبّت مسار البحث وحده، والدوال تعمل قبله وبعده كما هي."],
+  '20261222120000_leaders_action_timings_db': ["tolerant", "قبله تعمل الدوال كما كانت: الدالة القديمة تتجاهل حقول العدّ الزائدة، فيُسجَّل الزمن بلا عدد الاستعلامات"],
 };

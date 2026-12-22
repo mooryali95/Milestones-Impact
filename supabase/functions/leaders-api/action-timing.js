@@ -6,17 +6,21 @@ export const FLUSH_EVERY_MS = 5000;
 
 export const hourOf = (at) => new Date(Math.floor(at / 36e5) * 36e5).toISOString();
 
-/** يضيف عينة إلى المجمّع. ok=false لرد 5xx وحده: الرفض (4xx) جواب صحيح لا خطأ. */
-export function addSample(map, action, ms, { ok = true, cold = false, at = Date.now() } = {}) {
+/** يضيف عينة إلى المجمّع. ok=false لرد 5xx وحده: الرفض (4xx) جواب صحيح لا خطأ.
+ * @param {Map<string, any>} map @param {string | undefined} action @param {number} ms
+ * @param {{ ok?: boolean, cold?: boolean, at?: number, db?: { n: number, ms: number } | null }} [opts] */
+export function addSample(map, action, ms, { ok = true, cold = false, at = Date.now(), db = null } = {}) {
   if (!action || !Number.isFinite(ms)) return map;
   const d = Math.max(0, Math.round(ms)), hour = hourOf(at), key = `${hour}|${action}`;
-  const r = map.get(key) || { hour, action, n: 0, errors: 0, sum_ms: 0, max_ms: 0, over_800: 0, over_1500: 0, over_3000: 0, cold: 0, cold_ms: 0 };
+  const r = map.get(key) || { hour, action, n: 0, errors: 0, sum_ms: 0, max_ms: 0, over_800: 0, over_1500: 0, over_3000: 0, cold: 0, cold_ms: 0, db_n: 0, db_ms: 0, db_max: 0 };
   r.n += 1; r.sum_ms += d; r.max_ms = Math.max(r.max_ms, d);
   if (!ok) r.errors += 1;
   if (d >= SLOW_MS[0]) r.over_800 += 1;
   if (d >= SLOW_MS[1]) r.over_1500 += 1;
   if (d >= SLOW_MS[2]) r.over_3000 += 1;
   if (cold) { r.cold += 1; r.cold_ms += d; }
+  // استعلامات القاعدة في هذا الطلب (db-count.ts): عددها ومجموع زمنها وأكثر ما بلغه طلب واحد
+  if (db && Number.isFinite(db.n)) { const q = Math.max(0, Math.round(db.n)); r.db_n += q; r.db_ms += Math.max(0, Math.round(db.ms || 0)); r.db_max = Math.max(r.db_max, q); }
   map.set(key, r);
   return map;
 }
