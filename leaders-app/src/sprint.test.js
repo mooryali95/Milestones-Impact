@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import fx from './sprint.fixture.json';
 import { effectiveRubric } from '../../supabase/functions/leaders-api/capstone.js';
+import { milestoneStatuses } from '../../supabase/functions/leaders-api/milestones.js';
 import { overdueSprint, whereNow } from '../../supabase/functions/leaders-api/now.js';
 import { formToStage, stageToForm } from '../../admin-app/src/methodology.js';
 import { autoCounts, cleanSprintRule, foldOffSprints, personalSprints, pinnedMilestones, sharedStages, sprintsMove, sprintIssues, sprintSettings, spreadSessions, TRACK_KEYS, tracksAt } from '../../supabase/functions/leaders-api/sprint.js';
@@ -336,6 +337,12 @@ describe('ما كشفه حكم الخبراء (2026-12-22)', () => {
     expect(overdueSprint([s({})], Date.parse('2027-01-25T09:00:00Z'))).toBeNull();
     expect(overdueSprint([s({ can_book: true })], Date.parse('2027-01-25T09:00:00Z'))).toMatchObject({ days: 15 });
     expect(overdueSprint([s({ sessions: [] })], Date.parse('2027-01-25T09:00:00Z'))).toMatchObject({ days: 15 });
+  });
+  it('معلم سبرنت سلّمه صاحبه وينتظر خبيره: بانتظار المراجع لا متأخر', () => {
+    const ms = [{ id: 'm', stage_key: 'a', title_ar: 'م', anchor: 'stage_end', offset_days: 0, complete: 'stage', active: true }];
+    const o = { stages: [{ key: 'a', sort: 1, active: true, duration_days: 7 }], cohort: { starts_on: D(1) }, today: '2027-03-01' };
+    expect(milestoneStatuses(ms, o)[0].status).toBe('late');
+    expect(milestoneStatuses(ms, { ...o, handed: new Set(['a']) })[0]).toMatchObject({ status: 'awaiting_reviewer', late_days: 0 });
   });
   it('معالم الدفعة المثبتة تبقى حيث كانت في نسختها، والنسخة القديمة تقرأ الحي', () => {
     const live = [{ id: 'm1', stage_key: 's1' }, { id: 'm2', stage_key: 's1' }, { id: 'm3', stage_key: 's9' }, { id: 'm4', stage_key: null }];

@@ -221,7 +221,7 @@ export function cohortMilestones(milestones, cohort) {
 // حالة كل معلم لمشارك: منجز، أو في الموعد، أو يستحق خلال 7 أيام، أو متأخر بعدد أيام.
 // ctx: { stagesDone: Set, records: { [milestone_id]: { done_at, due_override } }, cohort: { starts_on, ends_on, schedule }, stages, today }
 // stages: مراحل تعريف الدفعة، تُحسب منها النوافذ لما لم يُكتب له جدول. بلاها يبقى الحساب من الجدول المكتوب وحده
-export function milestoneStatuses(milestones, { stagesDone = new Set(), records = {}, cohort = {}, stages = null, today = null, waiting = /** @type {Set<string> | null} */ (null), grace = /** @type {{ stages: Set<string>, days: number } | null} */ (null), ext = /** @type {Record<string, string> | null} */ (null) } = {}) {
+export function milestoneStatuses(milestones, { stagesDone = new Set(), records = {}, cohort = {}, stages = null, today = null, waiting = /** @type {Set<string> | null} */ (null), handed = /** @type {Set<string> | null} */ (null), grace = /** @type {{ stages: Set<string>, days: number } | null} */ (null), ext = /** @type {Record<string, string> | null} */ (null) } = {}) {
   const t = todayIso(today);
   const live = (stages || []).filter((s) => s.active !== false).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
   // الدفعة المفتوحة (is_default) بلا بداية واحدة (القرار 21 والبند 10 في التصور): مددها نسبية من دخول كل مشارك، فلا تؤرَّخ
@@ -243,8 +243,8 @@ export function milestoneStatuses(milestones, { stagesDone = new Set(), records 
     else if (!due) status = 'unscheduled';
     else if (t > due) { status = 'late'; late_days = daysBetween(due, t); }
     else status = daysBetween(t, due) <= 7 ? 'due_soon' : 'on_time';
-    // بانتظار المراجع (cardWaitStages): لا تأخر عليه ولا يحبس ما بعده
-    if (!done && waiting?.has?.(m.stage_key)) { status = 'awaiting_reviewer'; late_days = 0; }
+    // بانتظار المراجع (cardWaitStages)، أو سبرنت سلّم صاحبه ما عليه (handed): لا تأخر عليه ولا يحبس ما بعده
+    if (!done && (waiting?.has?.(m.stage_key) || handed?.has?.(m.stage_key))) { status = 'awaiting_reviewer'; late_days = 0; }
     return { ...m, due, planned_due: info.due || null, due_source, done, done_at: rec.done_at || null, extended: !!rec.due_override, status, late_days, note: rec.note || null, scores: rec.scores || {}, ...(graceDays ? { grace_days: graceDays } : {}), ...(status === 'awaiting_reviewer' ? { awaiting: true } : {}) };
   }).sort((a, b) => String(a.planned_due || a.due || '9999').localeCompare(String(b.planned_due || b.due || '9999')) || (a.sort ?? 0) - (b.sort ?? 0));
   return chainDues(list, t);

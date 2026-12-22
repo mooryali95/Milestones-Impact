@@ -734,7 +734,8 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
     stages: whole.stages,
     // البطاقة بانتظار المراجع: معلم الوثيقة ومرحلة البطاقة لا يُحسبان متأخرين (cardWaitStages)
     // وسبرنت سلّم المشارك ما عليه فيه: معلمه بانتظار غيره لا متأخر، بالقاعدة التي يحكم بها ملفه في الإدارة (handedIn)
-    waiting: new Set([...cardWaitStages(def.requirements, charterAct?.status || null, docWaits), ...journey.filter((s: any) => s.sprint && s.status === 'active' && handedIn(s)).map((s: any) => s.key)]),
+    handed: new Set(journey.filter((s: any) => s.sprint && s.status === 'active' && handedIn(s)).map((s: any) => s.key)),
+    waiting: cardWaitStages(def.requirements, charterAct?.status || null, docWaits),
     // وبعد القرار: أيام الانتظار تُضاف إلى موعد تلك المعالم (cardReviewGrace) فلا تُحسب تأخرًا على المشارك
     grace: cardReviewGrace(def.requirements, charterAct, docWaits),
     // تمديد مراحله (participant_due_extensions): نهاية المرحلة الممددة تؤرخ معالمها، فلا يُعد متأخرًا ولا عالقًا ولا يصله بريد التأخر
