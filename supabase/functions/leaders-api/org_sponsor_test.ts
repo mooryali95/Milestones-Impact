@@ -35,7 +35,7 @@ Deno.test('org sponsor: كل فئة في مكانها والمجموع يجتم�
   assertEquals(s.seat_exception, { after: 2, before: 1, over_seats: 1, total: 4 });
   assertEquals([s.pending_sponsorship, s.covered_elsewhere, s.rejected_or_revoked, s.other], [1, 1, 2, 1]);
   assertEquals(breakdownAddsUp(s), true);
-  assertEquals(s.contract, { state: 'ended', starts: '2026-01-01', ends: '2026-11-30', seats: 60, seats_used: 5 });
+  assertEquals(s.contract, { state: 'ended', starts: '2026-01-01', ends: '2026-11-30', seats: 60, seats_used: 5, ending: null });
   // الطلب المعلق لغير العضو (طلب مقعد الجهة) يُعدّ في «ينتظرك» لا في المسجلين
   assertEquals(s.pending, { approvals: 2, sponsorship: 2, members: 1, unlinked: 1 });
 });

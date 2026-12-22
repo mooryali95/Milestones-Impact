@@ -17,11 +17,12 @@ export const requestsHref = (orgId) => `#/leaders/payments?tab=requests&org=${en
 
 const seatsFullOf = (c) => c?.seats != null && c.seats_used != null && c.seats_used >= c.seats;
 
-/** حال العقد نصًا حين لا يكون ساريًا: «العقد منتهٍ منذ …» أو «العقد يبدأ في …»، وإلا null */
+/** حال العقد نصًا حين يحتاج انتباهًا: «العقد منتهٍ منذ …»، «العقد يبدأ في …»، «العقد ينتهي بعد …»، وإلا null */
 export function contractNote(s) {
   const c = s?.contract;
   if (c?.state === 'ended') return `العقد منتهٍ منذ ${date(c.ends)}`;
   if (c?.state === 'before') return `العقد يبدأ في ${date(c.starts)}`;
+  if (c?.ending) return `${ORG_SEATS_AR.ending(c.ending.left)} (${date(c.ending.ends)})`;
   return null;
 }
 const SHORT = { ended: 'انتهى العقد', before: 'لم يبدأ العقد' };
