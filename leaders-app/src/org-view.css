@@ -218,7 +218,8 @@ button.ob-p { cursor: pointer; } button.ob-p:hover .od { transform: rotate(45deg
   .topbar-lead .xs-tabs a.on { color: var(--fg); font-weight: 600; box-shadow: inset 0 var(--o-2) 0 var(--gold); }
   .xs-n { display: none; }
   .xs-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .xs-short { display: inline; }
-  .page.op { padding-bottom: calc(var(--o-56) * 2 + env(safe-area-inset-bottom)); }
+  .page.op { padding-bottom: var(--o-36); }
+  :root:has(.os-org) .foot { padding-bottom: calc(var(--o-56) + var(--o-36) + env(safe-area-inset-bottom)); }
   .topbar-end .op-seats { color: inherit; place-items: start; text-align: start; } .topbar-end .op-seats b { font-size: var(--fs-title); } .topbar-end .op-seats .op-kpi-bar { width: 100%; }
 }
 @media (max-width: 760px) {
