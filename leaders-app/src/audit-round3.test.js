@@ -17,8 +17,8 @@ describe('لوحة الجهة', () => {
     expect(c).toContain('const now = stageNow(j.journey || []);');
     expect(c).toContain('stageBy[r.id] = now.stage;');
     expect(coordParticipant({ id: 'p', full_name: 'س', status: 'approved', stage: 'التدريب' }, coordPermissions({})).stage).toBe('التدريب');
-    // stageOf في coord.js مصدر واحد للعمود وملف Excel ومرشّح «المرحلة» (org-2)
-    expect(read('leaders-app/src/coord.js')).toContain('export const stageOf = (p) => p.stage || PARTICIPANT_STATUS[p.status] || p.status;');
+    // stageOf مصدر واحد للعمود وملف Excel والتقرير المطبوع ومرشّح «المرحلة» (org-2، participant-stage.js)
+    expect(read('leaders-app/src/coord.js')).toContain("import { stageOf } from '../../supabase/functions/leaders-api/participant-stage.js';");
     expect(stageOf({ stage: 'التدريب', status: 'enrolled' })).toBe('التدريب');
     expect(stageOf({ stage: null, status: 'withdrawn' })).toBe(PARTICIPANT_STATUS.withdrawn);
     const o = read('leaders-app/src/screens/OrgPortal.jsx');

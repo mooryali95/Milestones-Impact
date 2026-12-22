@@ -21,7 +21,7 @@ async function mount(page, d) {
     return r.fulfill({ json: { success: true } });
   });
   await page.addInitScript(() => localStorage.setItem('mi_leaders_coord_session', 'c'.repeat(40)));
-  await page.goto('http://localhost:4304/org');
+  await page.goto('http://localhost:4304/org?view=impact');
 }
 
 for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 900 } }, { name: '390px', size: { width: 390, height: 844 } }]) {

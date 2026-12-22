@@ -11,7 +11,7 @@ test('لوحة الجهة: طلب واحد يحمل الهوية واللوحة�
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b.action + (b.with_dashboard ? '+dashboard' : ''));
     if (b.action === 'coord.me') return route.fulfill({ json: { success: true, coordinator: { full_name: 'منسق', email: 'c@x.sa' }, org: { name: 'هيئة التطوير' }, switch_to: [], consent_needed: false,
-      ...(b.with_dashboard ? { preload: { dashboard, sus: { success: true, due: false } } } : {}) } });
+      ...(b.with_dashboard ? { preload: { dashboard, sus: { success: true, due: false }, scorecard: { success: true, cohorts: [], stuck: [], stuck_counts: [], remind_counts: [], stuck_total: 0, remind: { enabled: true, left: 60 } } } } : {}) } });
     return route.fulfill({ json: b.action === 'coord.dashboard' ? dashboard : { success: true } });
   });
   await page.addInitScript(() => localStorage.setItem('mi_leaders_coord_session', 'c'.repeat(40)));

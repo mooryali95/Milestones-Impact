@@ -92,7 +92,7 @@ export function splitEligible(rows = [], format = 'approved') {
 // أسباب الاستثناء من التصدير بترتيب العرض: لم يبدأ البطاقة، أو له بطاقة بلا وثيقة والمحتوى وثيقة، أو غير معتمدة والصيغة معتمدة،
 // أو حساب اختبار (القائمة تعرضه والتصدير لا يدخله). reason فارغ لمن لا يرى غير المعتمدة (المنسق بلا إذن المبادرات)
 export const SKIP_REASONS = Object.freeze(['no_card', 'no_doc', 'not_approved', 'test']);
-export const SKIP_REASON_AR = Object.freeze({ no_card: 'بلا بطاقة بعد', no_doc: 'بطاقة بلا وثيقة بعد', not_approved: 'غير معتمدة', test: 'حساب اختبار', other: 'لا تدخل' });
+export const SKIP_REASON_AR = Object.freeze({ no_card: 'بلا بطاقة بعد', no_doc: 'بطاقة بلا وثيقة بعد', not_approved: 'غير معتمدة', test: 'حساب اختبار', other: 'لا تُصدَّر لسبب آخر' });
 /** المستثنون مجمّعين بالسبب بترتيب SKIP_REASONS: [[reason, count]] */
 export function skipGroups(skipped = []) {
   const n = new Map();

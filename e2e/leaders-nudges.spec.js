@@ -110,9 +110,9 @@ async function coord(page, { nudges = true } = {}) {
     calls.push(b);
     const r = {
       'coord.me': { success: true, coordinator: { full_name: 'منسق', email: 'c@x.sa', permissions: dashboard().permissions }, org: { name: 'هيئة التطوير', nudges }, switch_to: [], consent_needed: false,
-        preload: { dashboard: dashboard(), sus: { success: true, due: false } } },
-      'coord.nudge-preview': { success: true, group: 'baseline', count: 1, stages: [{ stage: 'التسجيل', n: 1 }], skipped: { recent: 1 }, left: 60, signed: 'هيئة التطوير', gap_days: 3 },
-      'coord.nudge': { success: true, sent: 1, skipped: { recent: 1 }, left: 59 },
+        preload: { dashboard: dashboard(), sus: { success: true, due: false }, scorecard: { success: true, cohorts: [], stuck: [{ participant_id: 'p2', name: 'خالد', cohort_id: null, cohort: '', reason: 'assessment_doing', days: 6, owner: 'participant', remindable: true }],
+          stuck_total: 1, stuck_counts: [{ cohort_id: null, reason: 'assessment_doing', n: 1 }], remind_counts: [{ cohort_id: null, reason: 'assessment_doing', n: 1 }], remind: { enabled: nudges, left: nudges ? 60 : 0 } } } },
+      'coord.remind-stuck': { success: true, matched: 1, sent: 1, skipped: {}, left: 59 },
     }[b.action];
     return route.fulfill({ json: r || { success: true } });
   });
@@ -121,25 +121,23 @@ async function coord(page, { nudges = true } = {}) {
   return calls;
 }
 
-test('المنسق: «ذكّرهم» يعرض أعدادًا بالمرحلة بلا أسماء ولا نص، ثم يرسل باسم الجهة', async ({ page }) => {
+test('المنسق: «ذكّرهم» في قائمة من توقف يؤكد بعدد بلا نص، ثم يرسل باسم الجهة', async ({ page }) => {
   const calls = await coord(page);
-  const todo = page.getByRole('region', { name: 'يحتاج تدخلك' });
-  await todo.locator('li').filter({ hasText: /ولم (يكمل|يكملا|يكملوا) القياس المبدئي/ }).getByRole('button', { name: 'ذكّرهم' }).click();
-  const box = page.getByRole('region', { name: 'تذكيرهم' });
-  await expect(box).toContainText('موقّعًا «هيئة التطوير»');
-  await expect(box).toContainText('1 في «التسجيل»');
-  await expect(box).toContainText('لا يُذكَّر: 1 ذُكِّروا قريبًا');
-  await expect(box).not.toContainText('سارة');
+  const box = page.getByTestId('org-stuck');
+  await box.getByRole('button', { name: 'ذكّرهم' }).click();
+  await expect(box.getByTestId('cc-confirm')).toContainText('يُذكَّر حتى مشارك واحد من مشاركي جهتك');
+  await expect(box.getByTestId('cc-confirm')).not.toContainText('خالد');
   await expect(box).not.toContainText('خطوتك التالية');
   await box.getByRole('button', { name: 'أرسل تذكيرًا واحدًا' }).click();
   await expect(box.getByRole('status')).toContainText('أُرسل تذكير واحد باسم جهتك');
-  expect(calls.find((c) => c.action === 'coord.nudge')).toMatchObject({ group: 'baseline' });
-  expect(calls.find((c) => c.action === 'coord.nudge').participant_ids).toBeUndefined();
+  const sent = calls.filter((c) => /remind|nudge/.test(c.action));
+  expect(sent.map((c) => c.action)).toEqual(['coord.remind-stuck']);
+  expect(sent[0].participant_ids).toBeUndefined();
 });
 
 test('المنسق: أوقفت الإدارة التذكير لجهته فلا زر', async ({ page }) => {
   await coord(page, { nudges: false });
-  await expect(page.getByRole('region', { name: 'يحتاج تدخلك' })).toBeVisible();
+  await expect(page.getByTestId('cc-remind-off')).toBeVisible();
   await expect(page.getByRole('button', { name: 'ذكّرهم' })).toHaveCount(0);
 });
 

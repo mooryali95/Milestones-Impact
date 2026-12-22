@@ -10,9 +10,10 @@ const COHORTS = [{ cohort_id: C1, name: 'سفراء 2026' }, { cohort_id: '44444
 const dashboard = (permissions, cohorts = COHORTS) => ({
   success: true, org: { name: 'وزارة التجربة', seats: null }, permissions,
   kpis: { total: 1, joined_week: 0, active_week: 1, approved: 1, completed: 0, avg_progress: 20 }, funnel: { registered: 1, approved: 1 }, by_track: {}, by_via: {},
-  participants: [{ id: 'p1', full_name: 'سارة الأحمد', status: 'enrolled', stage: 'التدريب', progress: 40 }],
+  participants: [{ id: 'p1', cohort_id: C1, full_name: 'سارة الأحمد', status: 'enrolled', stage: 'التدريب', progress: 40 }],
   impact: null, outcomes: null, raters_pending: [], initiatives: [],
   export_cohorts: cohorts,
+  by_cohort: cohorts.map((c, i) => ({ ...c, members: i ? 0 : 1, kpis: { total: i ? 0 : 1 }, funnel: {}, by_track: {}, by_via: {} })),
 });
 const reply = { success: true, groups: ['identity', 'levels'], withheld: ['final'], columns: [{ key: 'name', label: 'الاسم' }, { key: 'leadership_level', label: 'تمكين القائد: المستوى' }], rows: [['سارة الأحمد', 'غير متاح']] };
 
@@ -25,13 +26,14 @@ async function open(page, permissions, cohorts) {
     await route.fulfill({ json: r ?? { success: true } });
   });
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
-  await page.goto(APP + 'org');
-  await expect(page.getByRole('heading', { name: 'وزارة التجربة' })).toBeVisible();
+  await page.goto(APP + 'org?view=people');
+  await expect(page.getByRole('heading', { name: 'المشاركون' })).toBeVisible();
   return sent;
 }
 
-test('مشرف الجهة: مجموعاته بصلاحياته بلا نتائج ولا نهائية، وتضييق بالدفعة، والطلب إلى coord.participants-export', async ({ page }) => {
+test('مشرف الجهة: مجموعاته بصلاحياته بلا نتائج ولا نهائية، وتضييق بدفعة الصفحة، والطلب إلى coord.participants-export', async ({ page }) => {
   const sent = await open(page, { list: true, scores: true, contact: false, export: true, activity: true });
+  await page.getByTestId('org-cohort').selectOption(C1);
   await page.getByRole('button', { name: 'تنزيل البيانات' }).click();
   const form = page.getByRole('region', { name: 'تنزيل بيانات المشاركين' });
   await expect(form.getByRole('checkbox', { name: /^القياس لكل بُعد/ })).toBeChecked();
@@ -39,7 +41,6 @@ test('مشرف الجهة: مجموعاته بصلاحياته بلا نتائج
   await expect(form.getByText(/لا يشملها دورك: التواصل بصلاحية التواصل/)).toBeVisible();
   await expect(form.getByTestId('pdl-preview')).toHaveText('سيُنزَّل 1 مشارك');
   await expect(form.getByRole('group', { name: 'الصيغة' })).toBeVisible();
-  await form.getByRole('combobox', { name: /الدفعة/ }).selectOption(C1);
   const dl = page.waitForEvent('download');
   await form.getByRole('radio', { name: 'CSV' }).check();
   await form.getByRole('button', { name: 'نزّل' }).click();
@@ -55,12 +56,12 @@ test('مشرف الجهة بلا صلاحية التصدير: لا زر تنزي
   await expect(page.getByRole('button', { name: 'تنزيل البيانات' })).toHaveCount(0);
 });
 
-test('مشرف الجهة بدفعة واحدة: سطر النطاق بدل القائمة، والإغلاق يمسح الرسالة', async ({ page }) => {
+test('مشرف الجهة بدفعة واحدة: سطر النطاق بلا قائمة، والإغلاق يمسح الرسالة', async ({ page }) => {
   await open(page, { list: true, scores: true, contact: false, export: true, activity: true }, [{ cohort_id: C1, name: 'سفراء 2026' }]);
   const btn = page.getByRole('button', { name: 'تنزيل البيانات' });
   await btn.click();
   const form = page.getByRole('region', { name: 'تنزيل بيانات المشاركين' });
-  await expect(form.getByTestId('pdl-scope')).toHaveText('النطاق: سفراء 2026');
+  await expect(form.getByTestId('pdl-scope')).toHaveText('النطاق: وزارة التجربة كاملة');
   await expect(form.getByRole('combobox', { name: /الدفعة/ })).toHaveCount(0);
   await expect(btn).toHaveAttribute('aria-controls', /^pdl-panel-/);
   const dl = page.waitForEvent('download');

@@ -754,8 +754,9 @@ const coordinator: Record<string, (c: any, b: Body, sessionId: string, ctx: any)
   'coord.me': async (c, b) => {
     const m: any = await C.me(c);
     if (b.with_dashboard !== true || m.consent_needed) return m;
-    const [dashboard, sus] = await Promise.all([settle('coord.dashboard', C.dashboard(c)), settle('coord.sus-state', SU.state('coordinator', c))]);
-    return { ...m, preload: { dashboard, sus } };
+    // وصف الدفعات ومن توقف (coordOverview) معها: كان طلبًا ثانيًا عند فتح بطاقته، وصار أول ما في «اليوم»
+    const [dashboard, sus, scorecard] = await Promise.all([settle('coord.dashboard', C.dashboard(c)), settle('coord.sus-state', SU.state('coordinator', c)), settle('coord.scorecard', SCD.coordOverview(c))]);
+    return { ...m, preload: { dashboard, sus, scorecard } };
   },
   'coord.consent': (c) => C.consent(c),
   // تفضيلات بريد المنسق وحدها (صندوقه لاحقًا، قرار المالك 6): بلا muted قراءة ومعها حفظ (messages.ts)

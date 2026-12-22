@@ -42,20 +42,23 @@ describe('بوابة الخبير: المطلوب أولًا', () => {
 });
 
 describe('لوحة الجهة: ما ينتظر المنسق أولًا', () => {
-  it('أفعال الرأس الثانوية في «المزيد» ولا تُحذف', () => {
-    const at = op.indexOf('<details className="op-more"');
-    expect(at).toBeGreaterThan(-1);
-    const more = op.slice(at, op.indexOf('</details>', at));
-    expect(more).toContain('<summary');
-    for (const s of ["goTo('op-dl-h')", "goTo('op-people-h')", 'setPrefs(true)']) expect(more, s).toContain(s);
-    // تقرير الجهة والتنزيل الموحد في «التنزيل والتقارير» (تنظيم 2026-12-02)، وExcel المحلي اندمج في الموحد (قرار المالك 2026-12-12)
+  it('ما كان في «المزيد» ظاهر: الرسائل والخروج في الترويسة، والتقارير والتنزيل في عروضها', () => {
+    const head = op.slice(op.indexOf('function OrgHead('), op.indexOf('const Mail = '));
+    for (const s of ['STAFF_MESSAGES_TEXT.coordinator.open', '<AccountSwitch', '>خروج<']) expect(head, s).toContain(s);
+    // في كل عرض وحالة: بريد الجهة والتحميل والخطأ واللوحة والجهة الفارغة
+    const dash = op.slice(op.indexOf('function Dashboard('), op.indexOf('function Today('));
+    expect(dash.match(/\{head\}/g)).toHaveLength(5);
     const dl = op.slice(op.indexOf('data-testid="org-downloads"'));
-    for (const s of ['printReport', '<ParticipantsDownload']) expect(dl, s).toContain(s);
+    expect(dl).toContain('onReport');
+    expect(op.slice(op.indexOf('function People('))).toContain('<ParticipantsDownload');
   });
-  it('ما ينتظر المنسق قبل الأرقام والخرائط', () => {
-    const body = op.slice(op.indexOf('<div className="page op"'));
-    expect(body.indexOf('<RatersAwaiting')).toBeLessThan(body.indexOf('className="op-kpis"'));
-    expect(body.indexOf('<NeedsYou')).toBeLessThan(body.indexOf('className="op-kpis"'));
+  it('«اليوم»: الأرقام الثلاثة ثم ما ينتظر مسؤول الجهة ثم الخرائط', () => {
+    const dash = op.slice(op.indexOf('function Dashboard('), op.indexOf('function Today('));
+    expect(dash.indexOf('<Kpis')).toBeLessThan(dash.indexOf('<Today'));
+    const today = op.slice(op.indexOf('function Today('), op.indexOf('function People('));
+    const at = (s) => { const i = today.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i; };
+    expect(at('<RatersAwaiting')).toBeLessThan(at('<OrgStuck'));
+    expect(at('<OrgStuck')).toBeLessThan(at('<CohortMaps'));
   });
 });
 

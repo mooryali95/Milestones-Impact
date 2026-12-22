@@ -12,6 +12,7 @@ import { CARD_FILTER_AR, CARD_STATE_AR, DIMENSIONS, LEVEL_AR, PARTICIPANT_STATUS
 import { FINAL_DECISION_AR } from './final.js';
 import { orgShared } from './org-share.js';
 import { coordSeesAllStates, trackKey } from './logic.js';
+import { stageOf } from './participant-stage.js';
 
 export const WITHHELD = 'غير متاح';
 export const PEXPORT_MAX_IDS = 5000;
@@ -156,7 +157,7 @@ export function exportRows(data, columns, policy) {
       track: hidden ? WITHHELD : trackTitleOf(lv, data.trackTitles),
       final_score: num(fin?.score), final_decision: fin?.decision ? FINAL_DECISION_AR[fin.decision] || fin.decision : null,
       final_status: fin?.status ? FINAL_STATUS_AR[fin.status] || fin.status : null, doc_score: num(data.capstones?.[p.id]?.score),
-      status: PARTICIPANT_STATUS[p.status] || p.status || null, stage: j?.stage || null, progress: j?.progress ?? null,
+      status: PARTICIPANT_STATUS[p.status] || p.status || null, stage: stageOf({ status: p.status, stage: j?.stage }) || null, progress: j?.progress ?? null,
       // شروط الشهادة فيها حكم مشتق من درجة الوثيقة: ببوابة المستويات (مجموعتها في السياسة وموافقة المشارك، D18)
       pass: policy.groups && !policy.groups.includes('levels') ? null : hidden ? WITHHELD : j?.pass ?? null,
       initiative: data.initiatives?.[p.id]?.initiative ?? null, doc_stage: data.initiatives?.[p.id]?.doc_stage ?? null,

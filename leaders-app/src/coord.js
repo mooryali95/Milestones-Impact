@@ -1,13 +1,13 @@
 // منطق لوحة المنسق بلا واجهة، ليُختبر وحده
-import { PARTICIPANT_STATUS } from '../../supabase/functions/leaders-api/labels.js';
+import { stageOf } from '../../supabase/functions/leaders-api/participant-stage.js';
 
 // من سجّل ولم يكمل القياس، ومن توقف: مصدر واحد مع الخادم (coord-groups.js) لعدّ «يحتاج تدخلك» ولمرشّح القائمة
 // ولمن يذكّرهم المنسق (nudges.ts)
 import { isStale, PRE_BASELINE, STALE_DAYS } from '../../supabase/functions/leaders-api/coord-groups.js';
 export { isStale, PRE_BASELINE, STALE_DAYS };
 export const NOT_STARTED = '@pre';
-// المرحلة كما يعرضها عمود «المرحلة»: مرحلة الرحلة الجارية، ولمن خرج من البرنامج أو لم تُحسب رحلته حالته الإدارية
-export const stageOf = (p) => p.stage || PARTICIPANT_STATUS[p.status] || p.status;
+// المرحلة كما يعرضها عمود «المرحلة»: المصدر الواحد نفسه في ملف Excel وتقرير الجهة المطبوع (participant-stage.js)
+export { stageOf };
 // خيارات مرشّح «المرحلة» من المراحل الظاهرة في الصفوف نفسها، بترتيب مراحل البرنامج ثم البقية،
 // فلا يُختار خيار يعرض صفوفًا بعنوان مرحلة غيره (org-2)
 // ومن يسير في مرحلتين معًا (stages، التوازي 2) يظهر تحت كل منهما في المرشّح، لا تحت خيار باسميهما معًا
@@ -34,6 +34,30 @@ export function sortRows(rows, key) {
     recent: (a, b) => Date.parse(b.last_login_at || 0) - Date.parse(a.last_login_at || 0),
   }[key];
   return by ? [...rows].sort(by) : rows;
+}
+
+// ── نطاق الصفحة: كل الجهة أو دفعة واحدة (مبدّل واحد) ──
+/** اللوحة بنطاق دفعة: أرقامها كما حسبها الخادم (by_cohort)، وصفوفها. بلا دفعة أو بدفعة لا نعرفها: اللوحة كما هي
+ * @param {any} d @param {string|null} cohort */
+export function scopeOf(d, cohort) {
+  const g = cohort ? (d?.by_cohort || []).find((x) => x.cohort_id === cohort) : null;
+  if (!g) return { ...d, scope: null };
+  const participants = (d.participants || []).filter((p) => p.cohort_id === cohort);
+  const ids = new Set(participants.map((p) => p.id));
+  return {
+    ...d, scope: { id: g.cohort_id, name: g.name }, participants, kpis: { ...d.kpis, ...g.kpis }, funnel: g.funnel, by_track: g.by_track, by_via: g.by_via,
+    outcomes: g.outcomes ?? null, initiative_stats: d.initiative_stats ? g.initiative_stats ?? null : null,
+    initiatives: (d.initiatives || []).filter((x) => x.cohort_id === cohort),
+    raters_pending: (d.raters_pending || []).filter((x) => !x.participant_id || ids.has(x.participant_id)),
+    program_team: Array.isArray(d.program_team) ? d.program_team.filter((t) => !t.cohort?.id || t.cohort.id === cohort) : d.program_team,
+  };
+}
+/** عدد من توقف من عدّ الخادم الكامل (stuck_counts)، لا من القائمة المقصوصة. مصدر المؤشر وبطاقات الدفعات ومرشّح السبب معًا.
+ *  خادم أقدم بلا العدّ: من القائمة. وnull حين لم تصل @param {any} sc @param {{ cohort?: string|null, reason?: string }} [o] */
+export function stuckTotal(sc, { cohort = null, reason = '' } = {}) {
+  if (!sc?.success) return null;
+  const rows = Array.isArray(sc.stuck_counts) ? sc.stuck_counts : (sc.stuck || []).map((s) => ({ cohort_id: s.cohort_id, reason: s.reason, n: 1 }));
+  return rows.filter((x) => (!cohort || x.cohort_id === cohort) && (!reason || x.reason === reason)).reduce((a, x) => a + x.n, 0);
 }
 
 export function csv(head, rows) {
