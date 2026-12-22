@@ -2,7 +2,8 @@
 // الأرقام والأسماء كلها من البرنامج، فالاختبار يقرأ المتوقع من الرحلة نفسها لا من نص مكتوب هنا.
 import { expect, test } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
-import { moments, program, TRACKS } from './support/sprint-scene.js';
+import { moments, program, scene, TRACKS } from './support/sprint-scene.js';
+import { applyWindow } from '../leaders-app/src/sprint-view.js';
 
 const AXE = require.resolve('axe-core/axe.min.js');
 const URL = 'http://localhost:4304/';
@@ -83,7 +84,9 @@ for (const [name, track] of Object.entries(TRACKS)) {
     await open(page, M[track].closing);
     await page.getByRole('button', { name: 'عد إلى رحلتي' }).click();
     await expect(hero.getByRole('heading', { level: 1 })).toHaveText('يوم الختام');
-    await expect(map.locator('li[data-state="done"]')).toHaveCount(of + 1);
+    // نافذة التطبيق عقدة بلا سبرنت: تُعد وحدها، ولمن له نافذة فقط
+    await expect(map.locator('li[data-state="done"]:not([data-node="apply"])')).toHaveCount(of + 1);
+    await expect(map.locator('li[data-node="apply"][data-state="done"]')).toHaveCount(applyWindow(M[track].first.journey) ? 1 : 0);
     await noOverflow(page);
   });
 }
@@ -162,7 +165,29 @@ for (const dark of [false, true]) for (const width of [390, 1280]) {
   });
 }
 
-test('ملف المشارك عند مستشاره: الموضع بالرقم الذي يراه المشارك، ورقم كل سبرنت بدأه بجانب اسمه', async ({ page }) => {
+test('نافذة التطبيق: من أنهى سبرنتاته قبل الختام يرى موضعه وفعليه، والخريطة تقف عندها', async ({ page }) => {
+  const t = TRACKS.three, w = applyWindow(M[t].first.journey);
+  const sc = scene({ track: t, today: `${w.from}T07:00:00Z`, def, done: (r) => ['profile', 'assessment', 'approval'].includes(r.stage_key) || !r.stage_key.endsWith('-end') });
+  for (const width of [390, 1280]) {
+    await page.unrouteAll();
+    await open(page, sc, { width });
+    const back = page.getByRole('button', { name: 'عد إلى رحلتي' });
+    if (await back.count()) await back.click();
+    const box = page.getByTestId('sprint-apply');
+    await expect(box).toBeVisible();
+    await expect(page.getByTestId('sprint-week')).toContainText('نافذة التطبيق، حتى');
+    await expect(page.getByTestId('sprint-waiting').getByRole('button', { name: 'افتح خطتك' })).toBeVisible();
+    const map = page.getByTestId('sprint-map');
+    await expect(map.locator('[aria-current="step"]')).toHaveCount(1);
+    await expect(map.locator('[data-node="apply"]')).toContainText('نافذة التطبيق');
+    await expect(map.locator('[data-node="apply"] button')).toHaveCount(0);
+    await noOverflow(page);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/apply-${width}.png`, fullPage: true });
+  }
+});
+
+async function expertFile(page, { review = null, width = 1200 } = {}) {
+  const calls = [];
   const sc = M[TRACKS.five].two;
   await page.clock.setFixedTime(sc.now);
   const person = { id: 'p1', full_name: 'سارة الأحمد', job_title: 'مديرة مشاريع', organization_name: 'جهة الاختبار', status: 'enrolled' };
@@ -172,15 +197,48 @@ test('ملف المشارك عند مستشاره: الموضع بالرقم ا�
     'xp.participant': { success: true, scope: 'advisor', participant: person, profile: { approved: true, dimensions: [] }, journey: sc.journey, progress: sc.progress, milestones: [], milestone_summary: { done: 0, total: 0, late: 0 },
       continuous: { index: null, components: [] }, program: { id: 'pr1' }, assessments: [], models: [], book: [], sessions: [], expert_requests: [], peer: { requests: [], pending_answers: [], given: [] }, needs: [], cohort: { id: 'c1', name: 'دفعة يناير' }, observations: [] },
   };
-  await page.route(/functions\/v1\/leaders-api/, async (route) => route.fulfill({ json: answers[JSON.parse(route.request().postData() || '{}').action] || { success: true, items: [] } }));
+  if (review) answers['xp.participant'].sprint_review = review;
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    calls.push(b);
+    if (b.action === 'xp.sprint-review') Object.assign(answers['xp.participant'].sprint_review, { count: 5 + (b.choice === 'more' ? 1 : 0), more: null, reviewed: { at: sc.now.toISOString(), choice: b.choice } });
+    await route.fulfill({ json: b.action === 'xp.sprint-review' ? { success: true, choice: b.choice, count: 6 } : answers[b.action] || { success: true, items: [] } });
+  });
   await page.addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
-  await page.setViewportSize({ width: 1200, height: 1000 });
+  await page.setViewportSize({ width, height: 1000 });
   await page.goto(`${URL}x`);
   await page.getByTestId('xs-tab-people').click();
   await page.getByRole('button', { name: 'افتح الملف' }).first().click();
+  return calls;
+}
+test('ملف المشارك عند مستشاره: الموضع بالرقم الذي يراه المشارك، ورقم كل سبرنت بدأه بجانب اسمه', async ({ page }) => {
+  await expertFile(page);
   await expect(page.getByTestId('xf-sprint')).toHaveText('سبرنت 1 من 5، الجدوى');
   await expect(page.locator('.xf-journey').first()).toContainText('البناء سبرنت 2');
+  await expect(page.getByTestId('sprint-review')).toHaveCount(0);
 });
+
+for (const width of [390, 1200]) {
+  test(`مراجعة المستشار للعدد (${width}): ثلاثة خيارات، والمنع بسببه قبل الضغط، والزيادة بسبب مكتوب مرة واحدة`, async ({ page }) => {
+    const review = { unit: 'سبرنت', count: 5, base: 5, more: { title: 'التوسع', ask: 'كيف تكبر؟', no: '' }, less: { title: 'الأثر', ask: '', no: 'بدأ هذا السبرنت' }, reviewed: null };
+    const calls = await expertFile(page, { review, width });
+    const box = page.getByTestId('sprint-review');
+    await expect(box).toContainText('هل تكفيه رحلة من 5 سبرنتات؟');
+    await expect(box.getByRole('button', { name: 'أنقص «الأثر»' })).toBeDisabled();
+    await expect(box).toContainText('بدأ هذا السبرنت.');
+    if (process.env.SHOTS_DIR) await box.screenshot({ path: `${process.env.SHOTS_DIR}/review-${width}.png` });
+    await box.getByRole('button', { name: 'زد «التوسع»' }).click();
+    await box.getByRole('button', { name: 'أضفه إلى رحلته' }).click();
+    await expect(box.getByRole('alert')).toContainText('اكتب السبب');
+    expect(calls.some((c) => c.action === 'xp.sprint-review')).toBe(false);
+    await box.getByLabel('السبب').fill('مبادرته أوسع من مستواه');
+    await noOverflow(page);
+    await box.getByRole('button', { name: 'أضفه إلى رحلته' }).click();
+    await expect(box).toContainText('رحلته من 6 سبرنتات');
+    await expect(box).toContainText('زدت واحدًا');
+    expect(calls.filter((c) => c.action === 'xp.sprint-review')).toEqual([expect.objectContaining({ participant_id: 'p1', choice: 'more', count: 5, note: 'مبادرته أوسع من مستواه' })]);
+  });
+}
 
 test('رحلة بلا سبرنتات كما كانت: الحلقة وبطاقات المراحل، ولا شيء من هذه الشاشة', async ({ page }) => {
   const srv = createMockServer();

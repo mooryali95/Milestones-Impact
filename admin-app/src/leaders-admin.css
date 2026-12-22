@@ -2398,7 +2398,7 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .of-grid > .st-wide { grid-column: 1 / -1; }
 .st-ranges { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .st-range { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px 12px; align-items: center; }
-.st-range label { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+.st-range label { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 400; }
 .st-range .st-range-del { justify-self: start; }
 .of-field .st-range input[type="date"] { inline-size: 160px; }
 @media (max-width: 640px) {

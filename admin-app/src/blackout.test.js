@@ -1,5 +1,6 @@
 // الأيام المحجوبة (blackout.js): التنظيف والعد والاقتراح بأم القرى، وتوزيع السبرنتات والأيام حولها بلا حضور فيها ولا نهاية سبرنت،
 // وبلا أي تغيير حين لا تتقاطع مع المدة
+import { blockedNotes } from './cohort-journey.js';
 import { describe, expect, it } from 'vitest';
 import fx from '../../leaders-app/src/sprint.fixture.json';
 import { sprintProgram } from '../../supabase/functions/leaders-api/sprint-template.js';
@@ -141,5 +142,24 @@ describe('الأيام', () => {
     expect(conflictAr(c, () => 'الاثنين')).toBe('الاثنين داخل «رمضان 1448» من الأيام المحجوبة');
     expect(blockedConflicts({ ...d, active: false }, RANGES)).toEqual([]);
     expect(blockedConflicts({ starts_at: '2027-04-08T06:00:00Z', ends_at: '2027-04-08T07:00:00Z' }, RANGES)).toEqual([]);
+  });
+});
+
+describe('تنبيه الرحلة المحفوظة (blockedNotes)', () => {
+  const stages = [{ key: 's1', title_ar: 'الجدوى', sort: 1, active: true, phase: 'qualification', duration_days: 14, rules: { sprint: {} } }, { key: 's2', title_ar: 'البناء', sort: 2, active: true, phase: 'qualification', duration_days: 14, rules: { sprint: {} } }];
+  const cohort = { id: 'c', starts_on: '2027-01-26', schedule: {} };
+  const blocked = [{ title: 'رمضان 1448', from: '2027-02-08', to: '2027-03-08' }];
+  // 22:00 بتوقيت غرينتش في 7 فبراير هو 8 فبراير في الرياض
+  const sessions = [{ id: 'x', title_ar: 'اليوم الحي', starts_at: '2027-02-07T22:00:00Z', active: true }, { id: 'y', starts_at: '2027-02-10T06:00:00Z', active: false }];
+  it('نهاية سبرنت ويوم حضور داخل المحجوب يُذكران، بتوقيت الرياض، والموقوف لا', () => {
+    const r = blockedNotes({ stages, sessions, cohort, blocked, today: '2026-12-22' });
+    expect(r.map((x) => x.key)).toEqual(['s:s1', 's:s2', 'd:x']);
+    expect(r[0].text).toContain('«الجدوى»');
+    expect(r[2].text).toContain('«رمضان 1448»');
+  });
+  it('لا تنبيه بلا قائمة، ولا لما مضى، ولا لدفعة مغلقة أو بلا تاريخ', () => {
+    expect(blockedNotes({ stages, sessions, cohort, blocked: [], today: '2026-12-22' })).toEqual([]);
+    expect(blockedNotes({ stages, sessions, cohort, blocked, today: '2027-04-01' })).toEqual([]);
+    for (const c of [{ ...cohort, status: 'closed' }, { ...cohort, starts_on: null }, { ...cohort, is_default: true }]) expect(blockedNotes({ stages, sessions, cohort: c, blocked, today: '2026-12-22' })).toEqual([]);
   });
 });
