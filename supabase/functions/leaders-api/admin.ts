@@ -27,7 +27,7 @@ import { weeklyCandidates, WEEKLY_OUT_STATUSES, WEEKLY_SEND_MAX } from './nudge.
 import { cutoffFrom, lateNoticeAllowed, MILESTONE_GRACE_DAYS, withApprovalBlocks } from './milestones.js';
 import { MAIL_GUARD_ACTIONS, planCutoffFor, planGuard } from './cohort-plan.js';
 import { CARD_MAIL_AR, CARD_ON_BEHALF_AR, CHAPTER_READ_AR, DIM_AR, doerAr, doerKind, isAdvisorKind, expertRoleAr, RUBRIC_SCALE, XP_SUP_AR } from './labels.js';
-import { bulkReadIds, chapterNoteOnly, isGateModel, readingCounts, readingList } from './model-review.js';
+import { bulkReadIds, chapterNoteOnly, isGateModel, readingCounts } from './model-review.js';
 import { hostOf, INVITE_CODE_RE, INVITE_CODE_RULE_AR, orgDomainIssue } from './domains.js';
 import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions, seatsUsed, seatsUsedByOrg } from './entitlements.ts';
 import { checkImport, importCounts, importLimitIssue } from './import.js';
@@ -44,7 +44,11 @@ import { forgetActor } from './idempotency.ts';
 import { lockedChanges, removeLocked, REPO_EDIT_AR } from './content-lock.js';
 import { reviewAnswers } from './answer-review.js';
 import { saveEffort } from './effort.ts';
-import { inboxOf, unofferedBefore } from './inbox.js';
+import { unofferedBefore } from './inbox.js';
+import { ladderInbox } from './inbox-ladder.js';
+import { finalEditors } from './final.js';
+import { reviewOwners } from './review-owners.ts';
+import { features } from './features.ts';
 import { daysLeft, leftAr } from './erasure.js';
 import { phoneNeedle } from './search-text.js';
 import { suspectedDuplicates } from './duplicates.ts';
@@ -953,15 +957,25 @@ async function panelInboxOf(members: any[], overdue: any[], closes: any[], name:
 
 // ── صندوق «ينتظرني»: كل ما ينتظر قرار الإدارة من جداوله، في قائمة واحدة بعمره (inbox.js) ──
 // قراءات متوازية، وتعذّر مصدر واحد لا يُسقط الصندوق: يظهر الباقي ويُسمّى المتعذّر في skipped.
-export async function inbox(_b: Body = {}) {
+// بنود المراجعة بسلّم الملكية (inbox-ladder.js): ما وصل الإدارة منها في items والأعداد، وما عند المراجع أو المشرف في elsewhere.
+export async function inbox(_b: Body = {}, { max }: { max?: number } = {}) {
   const P = 'participants!inner(full_name, is_demo)';
   // حد القراءة لكل نوع: النوع الذي يبلغه عدده «على الأقل» (capped)
-  const LIMIT = { approval: 200, requirement: 200, model: 200, model_gate: 200, capstone: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, erasure: 100, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100, panel_volunteers_pending: 100, panel_overdue: 1000, panel_stuck: 200 };
+  const LIMIT = { approval: 200, requirement: 200, model: 1000, model_gate: 1000, capstone: 200, final: 200, core_update: 200, card_reopen: 200, f360: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, erasure: 100, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100, panel_volunteers_pending: 100, panel_overdue: 1000, panel_stuck: 200 };
   const q = {
     approval: listed(db.from('participants').select('id, full_name, organization_name, updated_at').eq('status', 'pending_approval')).order('updated_at', { ascending: true }).limit(LIMIT.approval),
     requirement: listed(db.from('participant_requirements').select(`participant_id, requirement_id, completed_at, ${P}, stage_requirements(title_ar, program_id)`).eq('status', 'submitted'), 'participants').limit(LIMIT.requirement),
-    model: listed(db.from('model_submissions').select(`id, participant_id, submitted_at, ${P}, learning_models(key, title_ar)`).eq('status', 'submitted'), 'participants').limit(LIMIT.model),
-    capstone: listed(db.from('capstones').select(`participant_id, submitted_at, ${P}`).eq('status', 'submitted'), 'participants').limit(LIMIT.capstone),
+    // البطاقة بوابة تُعدّ وحدها والباقي للقراءة (isGateModel)، ولكل منهما قراءته وحدّه: القراءة لا مهلة لها فتتراكم، ولا تزاحم بطاقة.
+    // والأقدم أولًا، فما بلغ الإدارة بالمدة أول ما يُقرأ
+    model: listed(db.from('model_submissions').select(`id, participant_id, submitted_at, review_owner, ${P}, learning_models!inner(key, title_ar)`).eq('status', 'submitted').neq('learning_models.key', CARD_KEY), 'participants').order('submitted_at').limit(LIMIT.model),
+    model_gate: listed(db.from('model_submissions').select(`id, participant_id, submitted_at, review_owner, ${P}, learning_models!inner(key, title_ar)`).eq('status', 'submitted').eq('learning_models.key', CARD_KEY), 'participants').order('submitted_at').limit(LIMIT.model_gate),
+    capstone: listed(db.from('capstones').select(`participant_id, submitted_at, ${P}`).eq('status', 'submitted'), 'participants').order('submitted_at').limit(LIMIT.capstone),
+    // بقية ما يشمله السلّم، بالقراءات نفسها في نظرة المشرف (supervisor.ts collect). قبل ترحيل أي منها قائمة فارغة، والأسماء من reviewOwners
+    final: db.from('final_evaluations').select('participant_id, submitted_at, submitted_by, adjust').eq('status', 'pending').order('submitted_at').limit(LIMIT.final).then(panelTolerant),
+    // المرسل للقرار وحده وبوقته لا بمحتواه: قبل الإرسال يحرّره المشارك فلا ينتظر أحدًا
+    core_update: db.from('capstones').select('participant_id, sent_at:pending_update->>sent_at').eq('status', 'approved').not('pending_update->>sent_at', 'is', null).order('pending_update->>sent_at').limit(LIMIT.core_update).then(panelTolerant),
+    card_reopen: db.from('card_reopen_requests').select('participant_id, created_at').eq('status', 'pending').order('created_at').limit(LIMIT.card_reopen).then(panelTolerant),
+    f360: db.from('feedback_cycles').select('id, participant_id, submitted_at').eq('status', 'approval').order('submitted_at').limit(LIMIT.f360).then(panelTolerant),
     // journey-guard: صندوق الإدارة يعدّ طلبات الانضمام بانتظار المراجعة، لا ترشيح فيه
     expert_application: db.from('experts').select('id, full_name, title, created_at').eq('status', 'applied').limit(LIMIT.expert_application),
     expert_unmatched: db.from('expert_requests').select(`id, participant_id, role, created_at, ${P}`).eq('status', 'unmatched').limit(LIMIT.expert_unmatched),
@@ -988,19 +1002,25 @@ export async function inbox(_b: Body = {}) {
   // capped: نوع بلغ حد قراءته فعدده أقل من الحقيقة؛ يعلّم به مكتب اليوم «ينتظر قرارًا» بأنه «على الأقل»
   const capped: string[] = keys.filter((k) => rows[k].length >= LIMIT[k]);
   rows.requirement = await readableReqTitles(rows.requirement).catch(() => rows.requirement);
-  // النماذج بقاعدة «للقراءة» نفسها (readingList): البطاقة بوابة تُعدّ وحدها، والباقي للقراءة
-  const split = readingList(rows.model);
-  rows.model_gate = split.gates;
-  rows.model = split.groups.flatMap((g: any) => g.items);
-  if (capped.includes('model')) capped.push('model_gate');
   const name = (r: any) => r.participants?.full_name || '';
+  // قوائم 360 مجمدة ما دامت ميزتها مطفأة: لا تنتظر أحدًا
+  if (rows.f360.length && !(await features()).f360) rows.f360 = [];
+  const { names, who } = await reviewOwners(['model', 'model_gate', 'capstone', 'final', 'core_update', 'card_reopen', 'f360'].flatMap((k) => rows[k].map((r) => r.participant_id)));
+  const ladder = (k: 'final' | 'core_update' | 'card_reopen' | 'f360', at: (r: any) => string | null) => {
+    if (!names && rows[k].length && !skipped.includes(k)) skipped.push(k);
+    return rows[k].filter((r) => names?.has(r.participant_id)).map((r) => ({ id: r.id || r.participant_id, participant_id: r.participant_id, person: r.participant_id, title: names!.get(r.participant_id) || '', sub: '', at: at(r), ...(k === 'final' ? { editors: finalEditors(r) } : {}) }));
+  };
   const src = {
+    final: ladder('final', (r) => r.submitted_at),
+    core_update: ladder('core_update', (r) => r.sent_at),
+    card_reopen: ladder('card_reopen', (r) => r.created_at),
+    f360: ladder('f360', (r) => r.submitted_at),
     approval: rows.approval.map((r) => ({ id: r.id, participant_id: r.id, title: r.full_name, sub: r.organization_name || '', at: r.updated_at })),
     requirement: rows.requirement.map((r) => ({ id: `${r.participant_id}:${r.requirement_id}`, participant_id: r.participant_id, title: name(r), sub: r.stage_requirements?.title_ar || '', at: r.completed_at })),
-    model: rows.model.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: r.learning_models?.title_ar || '', at: r.submitted_at })),
-    model_gate: rows.model_gate.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: r.learning_models?.title_ar || 'بطاقة المبادرة', at: r.submitted_at })),
+    model: rows.model.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: r.learning_models?.title_ar || '', at: r.submitted_at, person: r.participant_id, review_owner: r.review_owner })),
+    model_gate: rows.model_gate.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: r.learning_models?.title_ar || 'بطاقة المبادرة', at: r.submitted_at, person: r.participant_id, review_owner: r.review_owner })),
     // وثيقة المبادرة مفتاحها المشارك، وصفحتها في تبويب مشاريع التخرج بمعرّفه
-    capstone: rows.capstone.map((r) => ({ id: r.participant_id, title: name(r), sub: 'وثيقة المبادرة', at: r.submitted_at })),
+    capstone: rows.capstone.map((r) => ({ id: r.participant_id, title: name(r), sub: 'وثيقة المبادرة', at: r.submitted_at, person: r.participant_id })),
     expert_application: rows.expert_application.map((r) => ({ id: r.id, title: r.full_name, sub: r.title || '', at: r.created_at })),
     expert_unmatched: rows.expert_unmatched.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: expertRoleAr(r.role), at: r.created_at })),
     expert_unoffered: rows.expert_unoffered.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: expertRoleAr(r.role), at: r.updated_at })),
@@ -1012,7 +1032,7 @@ export async function inbox(_b: Body = {}) {
     coaching_confirm: rows.coaching_confirm.filter((r) => !r.group_id).map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: 'حضر أم لم يحضر؟', at: r.ends_at || r.starts_at })),
     ...(await panelInboxOf(rows.panel_volunteers_pending, rows.panel_overdue, rows.panel_stuck, name)),
   };
-  return { success: true, ...inboxOf(src), skipped, capped };
+  return { success: true, ...ladderInbox(src, who, Date.now(), max), skipped, capped };
 }
 
 // الملفات الخاصة (السيرة والأدلة): للمدير وحده لا للمراقب، بمسار على شكل مسارات الرفع يبدأ بمعرّف
