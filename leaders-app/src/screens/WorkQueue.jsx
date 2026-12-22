@@ -6,16 +6,22 @@ import React, { useEffect, useRef, useState } from 'react';
 import QueueNav from '../../../shared/ui/QueueNav.jsx';
 import { xpCall } from '../api.js';
 import { workPos, workRows } from '../xp-queue.js';
+import { parseXpRoute } from '../xp-route.js';
+import Scope from '../Scope.jsx';
 import { XP_QUEUE_AR, XP_VIEW_AR, XP_WORK_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
 
 const SKIN = Object.freeze({ nav: 'xw-bar', at: 'xw-at', row: 'xw-steps', btn: 'btn ghost sm', link: 'link small', muted: 'muted' });
 
+export { Scope };
+
 /** الطابور من الخادم (xp.reviews part = 'queue')، ويُقرأ من جديد مع كل بند يُفتح. تعذّره لا يحجب القرار: لا قائمة وحسب.
+ *  والدفعة المختارة في «صندوقك» (?cohort= في العنوان) تقصره عليها، فـ«التالي» من القائمة التي فُتح منها البند.
  *  settled: ما قُرّر في هذه الزيارة (createSettled)، فلا يعود منتظرًا ولو سبقت القراءةُ حفظَه. والمفتوح (current) يبقى في موضعه */
 export function useWorkQueue(dep, current, settled) {
-  const [got, setGot] = useState({ rows: [], at: 0 });
-  useEffect(() => { let on = true; const at = Date.now(); xpCall('xp.reviews', { part: 'queue' }).then((d) => { if (on && d?.success) setGot({ rows: workRows(d), at }); }, () => null); return () => { on = false; }; }, [dep]);
-  return got.rows.filter((r) => r.key === current || !settled?.hides(r.key, got.at));
+  const [got, setGot] = useState({ rows: [], at: 0, all: false });
+  useEffect(() => { let on = true; const at = Date.now(); xpCall('xp.reviews', { part: 'queue' }).then((d) => { if (on && d?.success) setGot({ rows: workRows(d), at, all: !!d.scope_error }); }, () => null); return () => { on = false; }; }, [dep]);
+  const { cohort } = parseXpRoute(location.pathname, location.search);
+  return got.rows.filter((r) => r.key === current || ((!cohort || got.all || r.cohort === cohort) && !settled?.hides(r.key, got.at)));
 }
 
 const BLANK = Object.freeze({ rating: 0, feedback: '', keep: false });
@@ -43,7 +49,7 @@ export function WorkList({ rows, current, onOpen }) {
       <p className="xw-list-h">{rows.every((r) => r.kind === 'gate' || r.kind === 'doc') ? T.queueWork : T.queue} <span className="xpp-count quiet"><bdi>{rows.length}</bdi></span></p>
       <ul ref={box}>{rows.map((r) => (
         <li key={r.key}><button type="button" aria-current={r.key === current ? 'true' : undefined} onClick={() => { if (r.key !== current) onOpen(r); }}>
-          <b><bdi>{r.name || '·'}</bdi></b><small>{XP_QUEUE_AR.kind[r.kind]} · <span className={r.age.tone}>{r.age.text}</span></small></button></li>
+          <b><bdi>{r.name || '·'}</bdi></b><Scope x={r.src} was={r.org} /><small>{XP_QUEUE_AR.kind[r.kind]} · <span className={r.age.tone}>{r.age.text}</span></small></button></li>
       ))}</ul>
     </nav>
   );

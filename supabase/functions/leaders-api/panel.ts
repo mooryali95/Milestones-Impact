@@ -14,10 +14,11 @@ type Actor = 'admin' | 'system' | 'expert';
 const absent = (e: any) => missingTable(e) || missingColumn(e);
 const nowIso = (now: Date | string | number = Date.now()) => new Date(now).toISOString();
 // إشعار المحكّم في مركزه (المرحلة الثالثة، panel-notes.ts): عنصر واحد لكل مرجع يُحدَّث في مكانه، وتعذّره لا يُفشل الفعل
+// الاسم محايد («مشارك 312»): المحكّم يقيّم العمل لا صاحبه
 async function note(expertId: string | null | undefined, ref: string, kind: string, x: { name?: string; participantId?: string; due?: string | null; hold?: boolean } = {}) {
   try {
     const N = await import('./panel-notes.ts');
-    return await N.panelNote(expertId, ref, kind, { name: x.name ?? await N.nameOf(x.participantId), due: x.due ?? null, hold: x.hold === true });
+    return await N.panelNote(expertId, ref, kind, { name: x.name ?? await (await import('./blind-name.ts')).panelNameOf(x.participantId), due: x.due ?? null, hold: x.hold === true });
   } catch (e) { console.error('panel note:', (e as Error)?.message || e); return false; }
 }
 const refItem = (id: string) => `panel:a:${id}`;

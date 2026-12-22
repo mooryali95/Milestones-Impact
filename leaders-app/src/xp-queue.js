@@ -11,6 +11,7 @@ import { isGateModel } from '../../supabase/functions/leaders-api/model-review.j
 import { overdueAr, waitingAr } from '../../supabase/functions/leaders-api/supervisor-view.js';
 import { slaOf } from '../../supabase/functions/leaders-api/expert-counts.js';
 import { compareQueue, QUEUE_ORDERS, QUEUE_SLA, queueAge } from '../../supabase/functions/leaders-api/queue-order.js';
+import { orgLabel, scopeLine, scopeTake } from '../../supabase/functions/leaders-api/person-scope.js';
 import { waitDays } from './xp-triage.js';
 
 // صفوف الدفعة الواحدة في الطابور، ثم «اعرض المزيد»
@@ -34,17 +35,17 @@ export function ageOf(at, sla, now = Date.now()) {
   };
 }
 
-// test: حساب اختبار يُعرض بشارته ولا يُعدّ (C4)، وcohort: دفعته من الخادم للتجميع والتصفية
+// test: حساب اختبار يُعرض بشارته ولا يُعدّ (C4)، وcohort: دفعته من الخادم للتجميع والتصفية، وscope: سطر «الجهة · الدفعة»
 const row = (kind, x, id, now, extra = {}) => ({
   key: `${kind}:${id}`, kind, id, pid: x.participant_id,
-  name: x.participants?.full_name || '', org: x.participants?.organization_name || '', test: !!x.participants?.is_test, cohort: x.cohort_id || null,
+  name: x.participants?.full_name || '', org: x.participants?.organization_name || '', scope: scopeLine(x, x.participants?.organization_name || ''), test: !!x.participants?.is_test, cohort: x.cohort_id || null,
   at: x.submitted_at || null, referred: x.referred || null, age: ageOf(x.submitted_at, QUEUE_SLA[kind], now), src: x, ...extra,
 });
 
 // صف طلب التعديل: مصدره بند صندوق الخادم ({ key, participant_id, name, org, text, since })، ومفتاحه من نوعه ومشاركه
 const changeRow = (x, now) => ({
   key: `change:${x.key}:${x.participant_id}`, kind: 'change', id: `${x.key}:${x.participant_id}`, pid: x.participant_id,
-  name: x.name || '', org: x.org || '', test: !!x.is_test, cohort: x.cohort_id || null, text: x.text || '',
+  name: x.name || '', org: x.org || orgLabel(x), scope: scopeLine(x, x.org || ''), test: !!x.is_test, cohort: x.cohort_id || null, text: x.text || '',
   at: x.since || null, referred: null, age: ageOf(x.since, slaOf(x.key), now), src: x,
 });
 
@@ -75,7 +76,7 @@ export function decisionQueue({ gates = [], caps = [], finals = [], changes = []
 export function filterQueue(rows, { q = '', kind = '', ref = false, late = false, cohort = '' } = {}) {
   const term = String(q || '').trim().toLowerCase();
   return rows.filter((r) => (!kind || r.kind === kind) && (!cohort || r.cohort === cohort) && (!ref || !!r.referred) && (!late || r.age.late > 0)
-    && (!term || String(r.name).toLowerCase().includes(term) || String(r.org).toLowerCase().includes(term)));
+    && (!term || String(r.name).toLowerCase().includes(term) || String(r.org).toLowerCase().includes(term) || String(r.scope || '').toLowerCase().includes(term)));
 }
 
 /**
@@ -109,6 +110,9 @@ export const queueNextOffset = (d) => Math.max(0, queueLoaded(d) - QUEUE_OVERLAP
 
 /** هل في الخادم بعد المحمّل؟ */
 export const queueHasMore = (d) => !!d && Number.isFinite(d.queue_total) && queueLoaded(d) < d.queue_total;
+
+/** الدفعة المختارة لم يصل كل طابورها: إجماليها من الخادم أكبر من المحمّل منها، فلا يُقال «لا شيء ينتظرك» @param {any} d حمولتها (narrowReviews) */
+export const queueShort = (d, cohort = '') => !!cohort && queueHasMore(d);
 
 /**
  * دمج صفحة طابور من الخادم (xp.reviews part = 'queue') في الحمولة: البطاقات والوثائق بلا تكرار، والأعداد والدفعات من الأحدث.
@@ -167,6 +171,7 @@ function settledCounts(d, gone, now) {
     gates_total: dec(d.gates_total, cards.length), gates_counted: dec(d.gates_counted, live(cards)),
     gates_late: dec(d.gates_late, late(cards).length), gates_late_counted: dec(d.gates_late_counted, live(late(cards))),
     queue_total: dec(d.queue_total, cards.length), queue_counted: dec(d.queue_counted, live(cards)),
+    ...(d.scopes ? { scopes: scopeTake(d.scopes, [...cards.map((x) => ({ ...x, kind: 'card', late: queueAge(x.submitted_at, QUEUE_SLA.gate, now).late > 0, test: !!x.participants?.is_test })), ...reads.map((x) => ({ ...x, kind: 'reading', test: !!x.participants?.is_test }))]) } : {}),
     read_total: dec(d.read_total, reads.length), read_shown: dec(d.read_shown, reads.length), read_counted: dec(d.read_counted, live(reads)),
   };
 }
@@ -196,7 +201,8 @@ export function settleDoc(d, pid, now = Date.now()) {
   const live = was.participants?.is_test ? 0 : 1;
   const late = queueAge(was.submitted_at, QUEUE_SLA.doc, now).late > 0 ? 1 : 0;
   const patch = { capstones_total: dec(d.capstones_total), capstones_counted: dec(d.capstones_counted, live), capstones_late: dec(d.capstones_late, late),
-    capstones_late_counted: dec(d.capstones_late_counted, late && live), queue_total: dec(d.queue_total), queue_counted: dec(d.queue_counted, live) };
+    capstones_late_counted: dec(d.capstones_late_counted, late && live), queue_total: dec(d.queue_total), queue_counted: dec(d.queue_counted, live),
+    ...(d.scopes ? { scopes: scopeTake(d.scopes, [{ ...was, kind: 'doc', late: !!late, test: !live }]) } : {}) };
   return { ...d, capstones: d.capstones.filter((x) => x.participant_id !== pid), ...Object.fromEntries(Object.entries(patch).filter(([k]) => k in d)) };
 }
 

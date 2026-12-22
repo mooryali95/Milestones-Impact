@@ -33,7 +33,7 @@ Deno.test('judgeItem: حقول مسماة وحدها، بلا شيء من الز
 
 Deno.test('رأس التقدم والترشيح والصفحات بلا سقف، والترتيب بالاستحقاق', () => {
   const items = Array.from({ length: 45 }, (_, i) => J.judgeItem({ id: `a${String(i).padStart(2, '0')}`, cohort_id: i % 2 ? 'c1' : 'c2', status: i < 7 ? 'submitted' : i === 44 ? 'released' : 'assigned',
-    due_date: new Date(NOW + (i % 10) * D - D).toISOString() }, { now: NOW, org: i % 3 ? 'ج1' : 'ج2' }));
+    due_date: new Date(NOW + (i % 10) * D - D).toISOString() }, { now: NOW }));
   const pl = J.progressLine(items);
   assertEquals([pl.done, pl.total], [7, 44]);
   assertEquals(pl.open, items.filter((i) => i.state === 'open').length);
@@ -45,7 +45,7 @@ Deno.test('رأس التقدم والترشيح والصفحات بلا سقف،
   const dues = p1.items.map((x: Row) => Date.parse(x.due_date));
   assertEquals(dues, [...dues].sort((a, b) => a - b));
   assert(J.pageItems(items, { cohort: 'c1' }).items.every((x: Row) => x.cohort_id === 'c1'));
-  assert(J.pageItems(items, { org: 'ج2' }).items.every((x: Row) => x.org === 'ج2'));
+  assert(items.every((x: Row) => !('org' in x) && !('participant_id' in x)), 'لا جهة ولا معرّف مشارك عند المحكّم');
   assert(J.pageItems(items, { status: 'submitted', size: 100 }).items.every((x: Row) => x.state === 'submitted'));
   assert(J.pageItems(items, { due: 'late', size: 100 }).items.every((x: Row) => x.overdue));
 });

@@ -13,6 +13,7 @@
 import { fingerprint } from './doc-quality.js';
 import { RUBRIC_SCALE } from './labels.js';
 import { valueText } from './capstone-versions.js';
+import { IDENTITY_FIELDS } from './blind-doc.js';
 
 const LEVEL_NAMES = RUBRIC_SCALE.levels.map((l) => l.ar);
 export const AI_LEVELS = Object.freeze([1, 2, 3, 4]);
@@ -139,7 +140,7 @@ export function redactIdentity(text, who = {}) {
 // حقول لا تُرسل أصلًا: الجهة المستضيفة والراعي وبريده في بطاقة المبادرة (capstone.js CHARTER_KEY). تعرّف بالجهة والأشخاص ولا شاهد
 // فيها لمعيار، والحجب بالاسم وحده لا يكفي إن كُتبت الجهة بصيغة أخرى
 export const AI_CHARTER_KEY = 'initiative-charter';
-export const AI_DROPPED_FIELDS = Object.freeze({ [AI_CHARTER_KEY]: Object.freeze(['host', 'sponsor', 'sponsor_email']) });
+export const AI_DROPPED_FIELDS = IDENTITY_FIELDS;
 const dropped = (/** @type {any} */ s, /** @type {any} */ f) => (AI_DROPPED_FIELDS[s?.key] || []).includes(f?.key);
 
 /** الجهة كما كتبها المشارك في بطاقته (الجهة المستضيفة)، لتُحجب أينما وردت في بقية الوثيقة @param {any} snapshot */

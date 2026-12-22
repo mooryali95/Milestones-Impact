@@ -25,7 +25,7 @@ export function reviewTally(d, { finals = true } = {}, now = Date.now()) {
   const cuLate = fin0('core_updates_late_counted') + fin0('card_reopens_late_counted') + fin0('f360_late_counted');
   if (!d.advisor) {
     const mine = (d.team_items || []).filter((c) => c.can_decide).length;
-    const q = decisionQueue({ finals: fin }, now);
+    const q = decisionQueue({ finals: fin }, now).filter((r) => !r.test);
     return { decisions: q.length + mine + cuN, late: cuLate, oldest: null, reading: 0 };
   }
   const { groups, gates } = readingList(d.items || [], undefined, 'oldest');
@@ -35,7 +35,7 @@ export function reviewTally(d, { finals = true } = {}, now = Date.now()) {
   // العدّاد الصادق الواحد (المرحلة 3، البند 8): من إجماليات الخادم بلا حساب الاختبار (counted)، لا من المحمّل، فيتفق المربع ورأس
   // القسم وسطر القطع ولو قُطعت القائمة. وبلا إجماليات (حمولة أقدم) يُعدّ المحمّل كما كان
   const has = (k) => Number.isFinite(d[k]);
-  const finN = decisionQueue({ finals: fin }, now);
+  const finN = decisionQueue({ finals: fin }, now).filter((r) => !r.test);
   const decisions = (has('gates_counted') && has('capstones_counted') ? d.gates_counted + d.capstones_counted + finN.length : q.length) + cuN;
   const lateN = (has('gates_late_counted') && has('capstones_late_counted') ? d.gates_late_counted + d.capstones_late_counted + finN.filter((r) => r.age.late > 0).length : late.length) + cuLate;
   // عمر أقدم المتأخر من المحمّل: صادق ما دام كل المتأخر محمّلًا (الترتيب الافتراضي يحمّله أولًا)، وإلا يُسكت عنه

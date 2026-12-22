@@ -573,6 +573,8 @@ export function placeRow(m) {
   return [];
 }
 
+// رمز الوثيقة وإصدارها. version: null (وثيقة من يحكم على العمل، blind-doc.js) بلا رقم إصدار، والغائب الأول كما كان
+export const docIdOf = (m) => `${m.ref || 'MI-CP'}${m.version === null ? '' : `-V${m.version || 1}`}`;
 // appendix: ملحق «ما ينقص» وختم «مسودة عمل» للقراءة الداخلية وحدها (المشارك والإدارة)
 // اسم ملف PDF بالعربية يدل على محتواه (قرار المالك 2026-11-24): «وثيقة-المبادرة-<اسم المبادرة>-<تاريخ الإصدار>».
 // ملف العمل الكامل يُسمّى باسمه فلا يُخلط بالوثيقة المؤسسية. التاريخ بأرقام لاتينية (YYYY-MM-DD)
@@ -737,10 +739,10 @@ export function capstoneReport(input, { appendix = true, annex = false, final = 
 
   return {
     meta: {
-      id: (send ? `${m.ref || 'MI-CP'}` : `${m.ref || 'MI-CP'}-V${m.version || 1}`), kind: 'CP', kindLabel: example ? 'Initiative Document' : 'وثيقة المبادرة',
+      id: (send ? `${m.ref || 'MI-CP'}` : docIdOf(m)), kind: 'CP', kindLabel: example ? 'Initiative Document' : 'وثيقة المبادرة',
       // تسمية الرقم المرجعي على الغلاف بالعربية لكل نسخ المشارك (الإرسال وملف العمل والمسودة)، ولا وسم لاتيني فوق العنوان
       ...(example ? {} : { refLabel: DOC_TEXT.send.docNo }),
-      footer: footerLine((send ? `${m.ref || 'MI-CP'}` : `${m.ref || 'MI-CP'}-V${m.version || 1}`), mark?.fingerprint || saved?.fingerprint), pageAr: true, selfFonts: true,
+      footer: footerLine((send ? `${m.ref || 'MI-CP'}` : docIdOf(m)), mark?.fingerprint || saved?.fingerprint), pageAr: true, selfFonts: true,
       // ملف العمل بملحقه لمن يعمل عليها؛ وبلا ملحق (القارئ قبل الاعتماد) يُسمّى «وثيقة المبادرة»
       pdfName: pdfFileName(m, example ? 'institutional' : appendix ? 'working' : 'draft', new Date(), { send }),
       // شعار الجهة ولونها على الغلاف وترويسة الصفحات (doc.js)، كما في الوثيقة المؤسسية

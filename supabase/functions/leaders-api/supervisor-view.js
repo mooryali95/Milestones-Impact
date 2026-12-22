@@ -54,7 +54,7 @@ export const waitingAr = (days) => (days == null ? '' : waitWord(days));
 /**
  * البنود بصورتها المعروضة من بنود معلقة ومشاركين بمحكّميهم.
  * @param {{ items?: { kind: string, id: string, participant_id: string, at?: string | null, sub?: string, review_owner?: string | null, reviewer_id?: string | null, supervisor?: boolean }[],
- *   people?: { id: string, name?: string | null, cohort_id?: string | null, org_id?: string | null, org?: string | null, judge_id?: string | null, judge?: string | null, judge_fallback?: boolean }[], supervisor?: boolean, now?: number }} input supervisor: هل للمنصة مشرف عام يغطي البنود (ownership.js)
+ *   people?: { id: string, name?: string | null, cohort_id?: string | null, cohort_name?: string | null, org_id?: string | null, org_name?: string | null, org?: string | null, judge_id?: string | null, judge?: string | null, judge_fallback?: boolean }[], supervisor?: boolean, now?: number }} input supervisor: هل للمنصة مشرف عام يغطي البنود (ownership.js)
  */
 export function overviewItems({ items = [], people = [], supervisor = true, now = Date.now() } = {}) {
   const byId = new Map(people.map((p) => [p.id, p]));
@@ -68,7 +68,8 @@ export function overviewItems({ items = [], people = [], supervisor = true, now 
     const late = lateDays(r.kind, r.at, now);
     all.push({
       kind: r.kind, kind_ar: def.label, id: r.id, participant_id: p.id, participant: p.name || '', sub: r.sub || '',
-      cohort_id: p.cohort_id || null, org_id: p.org_id || null, org: p.org || '', judge_id: p.judge_id || null, judge: p.judge || '',
+      // الجهة والدفعة بأسمائهما لسطر «الجهة · الدفعة» (person-scope.js)، وorg ما كان يُعرض قبله
+      cohort_id: p.cohort_id || null, cohort_name: p.cohort_name || null, org_id: p.org_id || null, org_name: p.org_name || null, org: p.org || '', judge_id: p.judge_id || null, judge: p.judge || '',
       bucket: bucketOf(r.kind), at: r.at || null, days, waiting_ar: waitingAr(days), late, late_ar: late ? overdueAr(late) : '', actions: def.actions, sla: def.sla ?? null,
       // بلا محكّم (يغطيه المشرف العام)، وما أُحيل إلى مراجعة الفريق صراحة
       unreviewed: !p.judge_id || !!p.judge_fallback, team: r.review_owner === 'team',

@@ -74,8 +74,8 @@ describe('N11: عدّاد طلبات الأقران من القائمة المع
   });
   it('PeerQueue يأخذ القائمة والعدّاد ومربع «ردود» من peerQueueView وحده', () => {
     const src = read('leaders-app/src/screens/ExpertPortal.jsx');
-    expect(src).toMatch(/const \{ shown: open, pending \} = peerQueueView\(d\.items\);/);
-    expect(src).toMatch(/onCount\?\.\(d\?\.success && d\.advisor \? peerQueueView\(d\.items\)\.pending : 0\)/);
+    expect(src).toMatch(/const \{ shown: open, pending \} = peerQueueView\(d\.items\.filter\(\(x\) => inCohort\(x, cohort\)\)\);/);
+    expect(src).toMatch(/onCount\?\.\(d\?\.success && d\.advisor \? peerQueueView\(d\.items\)\.shown : \[\]\)/);
     expect(src).not.toMatch(/d\.items\.filter\(\(x\) => x\.status !== 'confirmed'\)/);
   });
 });

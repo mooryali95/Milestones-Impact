@@ -163,3 +163,19 @@ Deno.test('لوحة النائب المعتمد: الختامي المرفوع �
   const rev: any = await withNet(() => reviews(w.ex(REV)));
   assertEquals((rev.team_finals || []).length, 0);
 });
+
+// ما ينتظر قراره في ملف المشارك وفي صندوق النائب هو ما يقبل الخادم صوته فيه الآن (final-await.ts)
+Deno.test('الختامي المنتظر في الملف وصندوق النائب: من صوّت، ومن خارج لائحة الاعتماد، والمحجوب بإعداد الرؤية لا ينتظرهم', async () => {
+  const V = await import('./advisor.ts');
+  const seen = async (cfg: Row | null, set: (w: ReturnType<typeof world>) => void = () => {}) => {
+    const w = world({ cfg });
+    set(w);
+    const f: any = await file(w, LEAD), r: any = await withNet(() => V.reviews(w.ex(DEP)));
+    return [(f.needs || []).some((x: any) => x.key === 'final'), r.team_finals.length === 1];
+  };
+  assertEquals(await seen(null), [true, true]);
+  assertEquals(await seen({ approval: 'expert', committee: ['e99@example.test'] }), [false, false]);
+  assertEquals(await seen({ approval: 'expert', committee: ['e11@example.test'] }), [false, true]);
+  assertEquals(await seen(null, (w) => { w.tables.cohorts[0].visibility = { adv_final_edit: false }; }), [false, false]);
+  assertEquals(await seen(null, (w) => { w.tables.final_evaluations[0].votes = [{ by: w.ex(LEAD).email, vote: 'approve', as: 'lead', at: T0 }]; }), [false, true]);
+});

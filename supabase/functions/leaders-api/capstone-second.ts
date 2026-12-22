@@ -20,7 +20,8 @@ import { insertSecondRequest } from './capstone-second-floor.js';
 import { calibrationOf, comparisonOf, SECOND_AR, SECOND_DUE_DAYS, SECOND_TRIGGERS, secondTriggers, TRIGGER_AR } from './capstone-second.js';
 import { capstoneSettingsOf, cohortsMany, defaultProgramId } from './programs.ts';
 import type { Admin } from './admin.ts';
-import { blindReviewDoc } from './blind-doc.js';
+import { blindJudgeDoc } from './blind-doc.js';
+import { secondNames } from './blind-name.ts';
 
 type Body = Record<string, any>;
 type Row = Record<string, any>;
@@ -232,18 +233,17 @@ export async function settleSecondRows(participantId: string, outcome: 'keep' | 
 }
 
 // ── بوابة الخبير الثاني: الوثيقة والمعيار وحدهما ──
-/** صندوق الخبير: طلبات الرأي الثاني المفتوحة المسندة إليه وحده (expert_id = e.id)، باسم المشارك وحده بلا الجهة ولا تقييم الأول */
+/** صندوق الخبير: طلبات الرأي الثاني المفتوحة المسندة إليه وحده (expert_id = e.id)، باسم محايد بلا هوية المشارك ولا جهته ولا دفعته ولا تقييم الأول */
 export async function xpSecondInbox(e: any) {
   if (!journeyApproved(e)) return { success: true, items: [] };
   const r: any = await db.from('capstone_second_opinions').select('id, participant_id, due_date, created_at, status').eq('expert_id', e.id).eq('status', 'open').order('created_at').limit(100);
   if (r.error) { if (!missingTable(r.error)) console.error('capstone second inbox:', r.error.message || r.error); return { success: true, items: [] }; }
-  return { success: true, items: await inboxItems((r.data || []) as Row[]) };
+  return { success: true, items: await inboxItems(e, (r.data || []) as Row[]) };
 }
-async function inboxItems(rows: Row[]) {
+async function inboxItems(e: any, rows: Row[]) {
   if (!rows.length) return [];
-  const { data: caps } = await db.from('capstones').select('participant_id, participants(full_name)').in('participant_id', rows.map((r) => r.participant_id));
-  const names = new Map(((caps || []) as Row[]).map((c) => [c.participant_id, c.participants?.full_name || null]));
-  return rows.map((r) => ({ id: r.id, participant_id: r.participant_id, name: names.get(r.participant_id) || null, due_date: r.due_date || null, at: r.created_at || null }));
+  const names = await secondNames(e.id);
+  return rows.map((r) => ({ id: r.id, name: names(r.participant_id), independent: true, due_date: r.due_date || null, at: r.created_at || null }));
 }
 async function requestFor(e: any, b: Body): Promise<Row> {
   const id = String(b.id || '');
@@ -268,8 +268,10 @@ export async function xpSecondGet(e: any, b: Body) {
   const { expertDoc } = await import('./capstone.ts');
   const { docTicket } = await import('./pdf-ticket.ts');
   await audit('system', e.email, 'expert.second-view', 'participants', row.participant_id, null, { request: row.id });
-  const doc = blindReviewDoc(await expertDoc(row.participant_id));
-  return { success: true, id: row.id, due_date: row.due_date || null, doc, pdf: await docTicket(`expert-${e.id}`, doc), rubric: await rubricOfRequest(row) };
+  const [raw, names] = await Promise.all([expertDoc(row.participant_id), secondNames(e.id)]);
+  const name = names(row.participant_id);
+  const doc = blindJudgeDoc(raw, name, { cohort: false });
+  return { success: true, id: row.id, name, due_date: row.due_date || null, doc, pdf: await docTicket(`expert-${e.id}`, doc), rubric: await rubricOfRequest(row) };
 }
 /** رأي الخبير الثاني: كل الأبعاد بالمعيار نفسه، صف second على النسخة التي قُيّمت. لا يغيّر الدرجة ولا الحالة */
 export async function xpSecondSubmit(e: any, b: Body) {

@@ -186,21 +186,24 @@ Deno.test('«ذكّره»: طلبان متزامنان: يمضي الأسبق و
   assertEquals(await code(() => SV.remindReviewer(fb, { expert_id: ADV })), [429, 'limited']);
 }));
 
-Deno.test('«ذكّره»: متنه من نظرة المراجع نفسه، بلا استشارة معروضة على غيره ولا ختامي ليس في لوحته', () => withMail(async (mail) => {
+Deno.test('«ذكّره»: متنه من نظرة المراجع نفسه: الختامي المنتظر له يُعدّ مرة كما في صندوقه، بلا استشارة معروضة على غيره', () => withMail(async (mail) => {
   const w = world();
   w.expert_requests = [{ id: id(61), participant_id: P2, role: 'coach', status: 'offered', expert_id: OK, created_at: ago(1) }];
   w.final_evaluations = [{ id: id(41), participant_id: P2, status: 'pending', score: 80, decision: 'pass', submitted_at: ago(1), created_at: ago(1) }];
   const t = setup(w);
   await SV.remindReviewer(fb, { expert_id: ADV });
   const own: any = await SV.overview(adv);
-  assertEquals([own.blocking, own.reading, own.fyi], [1, 1, 0]);
-  assert(mail[0].html.includes(EXPERT_DAILY_AR.header(1, 1, 0)));
+  assertEquals([own.blocking, own.reading, own.fyi], [2, 1, 0]);
+  assert(mail[0].html.includes(EXPERT_DAILY_AR.header(2, 1, 0)));
   assert(!mail[0].html.includes(EXPERT_DAILY_AR.consultation));
   // وما عُرض عليه هو يُذكر
   t.audit_log.length = 0;
   t.expert_requests.push({ id: id(62), participant_id: P2, role: 'coach', status: 'offered', expert_id: ADV, created_at: ago(1) });
   await SV.remindReviewer(fb, { expert_id: ADV });
-  assert(mail[1].html.includes(EXPERT_DAILY_AR.header(1, 1, 1)));
+  assert(mail[1].html.includes(EXPERT_DAILY_AR.header(2, 1, 1)));
+  // وما أعدّه هو لا ينتظره
+  t.final_evaluations[0].submitted_by = adv.email;
+  assertEquals(((await SV.overview(adv)) as any).blocking, 1);
 }));
 
 const CYC = id(21);
