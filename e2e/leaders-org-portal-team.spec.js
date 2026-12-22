@@ -30,13 +30,13 @@ for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 90
     await mount(page, { ...base, program_team: team });
     const sec = page.getByRole('region', { name: 'فريق البرنامج' });
     await expect(sec).toBeVisible();
-    await expect(sec).toContainText('المستشار الأساسي');
+    await expect(sec).toContainText('مستشار الدفعة');
     await expect(sec).toContainText('د. سارة العلي');
     await expect(sec).toContainText('خمس عشرة سنة في قيادة التحول المؤسسي.');
     await expect(sec.locator('.op-team-list li').first()).toContainText('أ. خالد ن. موجّه، مرشد · المجموعة 2');
     await expect(sec.locator('.op-team-list li').nth(1)).toContainText('مقيّم');
     await expect(sec).toContainText('المجموعات: 2 · 39 مشاركًا');
-    await expect(sec.getByText('المجموعة 1 (7) · يتبع المستشار الأساسي')).toBeVisible();
+    await expect(sec.getByText('المجموعة 1 (7) · يتبع مستشار الدفعة')).toBeVisible();
     await sec.getByText('المجموعة 1 (7)').click();
     await expect(sec).toContainText('منى ح.، سعد ك.');
     await expect(sec).toContainText('للتواصل مع الفريق: إدارة البرنامج.');

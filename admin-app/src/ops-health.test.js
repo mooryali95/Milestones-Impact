@@ -1,5 +1,5 @@
 // صحة البريد والتنبيه: العتبات التي تحكم بلون البطاقة والشريط (ops-health.js)، ومتى يُسأل الخادم (ops-watch.js)
-import { agoAr, attemptsAr, codeStreak, countAr, lostCodesAr, meterLevel, minutesAr, OPS, opsVerdict, slackHint, slackLabel, TITLE_AR } from '../../supabase/functions/leaders-api/ops-health.js';
+import { agoAr, attemptsAr, codeStreak, issuesAr, lostCodesAr, meterLevel, minutesAr, OPS, opsVerdict, slackHint, slackLabel, TITLE_AR } from '../../supabase/functions/leaders-api/ops-health.js';
 import { alertTestText } from './OpsHealth.jsx';
 import { dueIn, POLL_MS } from './ops-watch.js';
 
@@ -155,7 +155,7 @@ describe('الأدوات', () => {
     expect(slackHint('something_new')).toContain('سجل الدالة');
   });
   it('عدد الأمور بالعربية، وعنوان الكهرماني لا يناقض العدد', () => {
-    expect([1, 2, 3, 10, 11, 25].map(countAr)).toEqual(['أمر واحد', 'أمران', '3 أمور', '10 أمور', '11 أمرًا', '25 أمرًا']);
+    expect([1, 2, 3, 10, 11, 25].map(issuesAr)).toEqual(['أمر واحد', 'أمران', '3 أمور', '10 أمور', '11 أمرًا', '25 أمرًا']);
     expect(TITLE_AR.amber).toBe('البريد والتنبيه: يحتاج متابعتك');
   });
   it('أين ذهب التنبيه التجريبي: سلاك قناة وإن لم يُضبط الرابط ولا البريد', () => {

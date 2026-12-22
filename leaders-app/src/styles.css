@@ -2712,7 +2712,7 @@ html:has(.next-bar) { scroll-padding-bottom: var(--next-bar-h); }
 .xpp-today-line.bad { color: var(--brand-gold-light); }
 .xpp-today-line.is-done { color: var(--brand-gold-light); }
 .xpp-tiles-mark { height: 1px; }
-.xpp-tiles { position: sticky; top: var(--xq-top, 0px); z-index: 15; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--xq-1); margin-top: var(--xq-2); padding: var(--xq-1); background: var(--graphite); border-radius: var(--radius); border-bottom: var(--xq-hair) solid transparent; transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
+.xpp-tiles { position: sticky; top: var(--xq-top, 0px); z-index: 15; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--xq-1); margin-top: var(--xq-2); padding: var(--xq-1); background: var(--graphite); border-radius: var(--radius); border-bottom: var(--xq-hair) solid transparent; transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
 .xpp-tiles.is-stuck { border-bottom-color: var(--gold); border-radius: 0 0 var(--radius) var(--radius); box-shadow: var(--shadow); }
 /* رأس واحد أقصر (تقييم التجربة 2026-12-14): التحية والمربعات كتلة واحدة، وجملة اليوم زر يفتح أول بند */
 .hero.xpp-today { padding-block: var(--xq-4) var(--xq-3); gap: var(--xq-2); border-end-start-radius: 0; border-end-end-radius: 0; margin-bottom: 0; }
@@ -2794,7 +2794,7 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
 .xpp-ref-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--xq-4); padding-top: var(--xq-3); }
 .xpp-ref-body > .card + .card { margin-top: 0; }
 @media (max-width: 620px) {
-  .xpp-tiles { gap: 0; }
+  .xpp-tiles { gap: 0; position: static; }
   .xpp-tile { min-height: 52px; padding: var(--xq-1); }
   .xpp-tile b { font-size: var(--fs-lead); }
   .xpp-today-line { font-size: var(--fs-title); }
@@ -2831,6 +2831,7 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
 .chip.xpp-kind { background: rgba(var(--rgb-brand-gold), .12); color: var(--gold-text); }
 /* شارة الوثيقة بلون البناء غير شارة البطاقة (الاختيار، الذهبي أعلاه)، والتقييم الختامي محايد (تصور البطاقة والوثيقة، المرحلة 4) */
 .chip.xpp-kind.k-doc { background: var(--st-info-bg); color: var(--st-info); }
+.chip.xpp-kind.k-change { background: var(--st-warn-bg); color: var(--st-warn-text); }
 .chip.xpp-kind.k-final { background: rgba(var(--rgb-brand-slate), .12); color: var(--fg); }
 .xpp-qact { display: flex; align-items: center; gap: var(--xq-1); }
 .xpp-qact .btn, .xpp-focus-acts .btn, .xpp-group-acts button.link, .btn.xpp-more-btn { min-height: 44px; }
@@ -2841,6 +2842,9 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
 .xpp-more > div { position: absolute; inset-inline-end: 0; top: 100%; z-index: 5; display: grid; min-width: 210px; padding: var(--xq-1); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); }
 .xpp-more > div button { appearance: none; background: none; border: 0; min-height: 44px; padding-inline: var(--xq-3); text-align: start; color: var(--fg); font: inherit; font-size: var(--fs-sm); cursor: pointer; border-radius: var(--r-sm); }
 .xpp-more > div button:hover { background: rgba(var(--rgb-brand-gold), .1); }
+.xpp-qrow > .xpp-rowmsg { grid-column: 1 / -1; }
+.xpp-rowmsg { margin: 0; }
+.xpp-urgent { border-color: var(--copper); }
 .xpp-gone { display: flex; justify-content: space-between; align-items: center; gap: var(--xq-3); padding-block: var(--xq-3); border-bottom: 1px solid var(--line); color: var(--muted); }
 .xpp-focus { display: grid; gap: var(--xq-4); margin-block: var(--xq-2); padding: var(--xq-5); border: 1px solid rgba(var(--rgb-brand-gold), .45); border-inline-start: 3px solid var(--gold); border-radius: var(--r-md); background: var(--xpp-focus-bg); box-shadow: var(--shadow); }
 .xpp-focus-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--xq-2) var(--xq-3); }
@@ -2876,20 +2880,19 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
    صف الطابور سطران (الاسم، ثم النوع والعمر) والجهة والتاريخ مطويان لقارئ الشاشة؛ شرائح الصندوق لاصقة تحت «يومك» وتمرر أفقيًا داخلها؛
    لوحة القرار ورقة بملء الشاشة وأفعالها في شريط لاصق أسفلها في متناول الإبهام، وزر الرجوع يغلقها (xp-sheet.js) */
 @media (max-width: 620px) {
-  .xpp { --xq-tiles-h: 60px; }
   .xpp-q .xpp-qrow { grid-template-columns: minmax(0, 1fr) auto; gap: var(--xq-1) var(--xq-2); padding-block: var(--xq-2); }
   .xpp-q .xpp-qrow > .sh-avatar { display: none; }
   .xpp-q .xpp-qmain { grid-column: 1; grid-row: 1; }
   .xpp-q .xpp-qname { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
   .xpp-q .xpp-qsub { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .xpp-q .xpp-qmeta { grid-column: 1; grid-row: 2; flex-wrap: nowrap; justify-content: flex-start; min-width: 0; overflow: hidden; }
+  .xpp-q .xpp-qmeta { grid-column: 1; grid-row: 2; flex-wrap: wrap; justify-content: flex-start; min-width: 0; overflow: hidden; }
   .xpp-q .xpp-qmeta .chip { white-space: nowrap; }
   .xpp-q .xpp-qact { grid-column: 2; grid-row: 1 / span 2; }
-  .xpp-inbox { position: sticky; top: calc(var(--xq-top, 0px) + var(--xq-tiles-h)); z-index: 14; gap: var(--xq-1); padding-block: var(--xq-2) 0; }
+  .xpp-inbox { position: sticky; top: var(--xq-top, 0px); z-index: 14; gap: var(--xq-1); padding-block: var(--xq-2) 0; }
   .xpp-inbox > p { display: none; }
   .xpp-inbox .xpp-inbox-kinds { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
   .xpp-inbox .xpp-inbox-kinds [role="radio"] { flex: 0 0 auto; white-space: nowrap; }
-  .xpp :is(h2, h3)[id], .xpp-qrow { scroll-margin-top: calc(var(--xq-top, 0px) + var(--xq-tiles-h) + 120px); }
+  .xpp :is(h2, h3)[id], .xpp-qrow { scroll-margin-top: calc(var(--xq-top, 0px) + 120px); }
   :root:has(.xpp-q > .xpp-focus) body { overflow: hidden; }
   body.xp-sheet-open footer, body.xp-sheet-open header:not(.xpp-focus *) { visibility: hidden; }
   .xpp-q > .xpp-focus { animation-name: xpp-sheet-in; }
@@ -2913,7 +2916,7 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
 }
 @media (prefers-reduced-motion: no-preference) {
   .xpp-focus { animation: xpp-rise var(--dur-base) var(--ease-out) backwards; }
-  .xpp-gone { animation: xpp-fade var(--dur-reveal) var(--ease-soft) var(--dur-slow) forwards; }
+  .xpp-gone:not(.is-said) { animation: xpp-fade var(--dur-reveal) var(--ease-soft) var(--dur-slow) forwards; }
 }
 @keyframes xpp-rise { from { opacity: 0; transform: translateY(6px); } }
 /* ورقة الهاتف تنزلق ولا تبهت: لا يظهر ما خلفها في أي لحظة */

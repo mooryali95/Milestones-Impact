@@ -5,6 +5,8 @@
 // 68 متوسط الأنظمة عمومًا، و75 هدف بوابة م4 (خمسة مستخدمين لكل دور على الأقل).
 // الصياغة العربية ترجمة للأصل تحفظ قطبية كل عبارة، وتُعرض على لجنة المحتوى قبل اعتماد نتائجها.
 
+import { ROLE_AR } from './labels.js';
+
 export const SUS_ITEMS = [
   'أظن أنني سأستعمل هذه المنصة باستمرار.',
   'وجدت المنصة معقدة بلا داعٍ.',
@@ -19,7 +21,7 @@ export const SUS_ITEMS = [
 ];
 export const SUS_SCALE = ['لا أوافق بشدة', 'لا أوافق', 'محايد', 'أوافق', 'أوافق بشدة'];
 export const SUS_ROLES = ['participant', 'expert', 'coordinator'];
-export const SUS_ROLE_AR = { participant: 'المشاركون', expert: 'الخبراء', coordinator: 'منسقو الجهات' };
+export const SUS_ROLE_AR = { participant: 'المشاركون', expert: 'الخبراء', coordinator: ROLE_AR.orgs };
 export const SUS_AFTER_DAYS = 7;   // بعد أسبوع من أول استعمال: الانطباع بعد تجربة حقيقية لا بعد أول شاشة
 export const SUS_SNOOZE_DAYS = 3;  // «لاحقًا» تؤجل البطاقة ولا تلغيها
 export const SUS_TARGET = 75;

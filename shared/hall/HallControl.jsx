@@ -2,7 +2,8 @@
 // تحكم القاعة الحية: المكوّن المشترك بين لوحة الإدارة وبوابة الخبير (المرحلة 9)
 // ════════════════════════════════════════════════════════════════
 // يقود القاعة مرحلة مرحلة (الدخول، التدريب، التقسيم، الجولة، الكشف) أو يفتحها ذاتية، ويقسّم الفرق
-// ويسند القائد والشخصية ويغلقها. التحديث كل ثانيتين بسؤال خفيف عن رقم النسخة.
+// ويسند القائد والشخصية ويغلقها. التحديث كل ثانيتين بسؤال خفيف عن رقم النسخة ما دامت قاعة قائمة،
+// وكل 15 ثانية بلا قاعة (POLL_MS).
 // لا يعرف من ينادي: call(key, body) تربطه اللوحة بإجراءات admin.hall-* والبوابة بـxp.hall-*، والخادم
 // يقيّد الخبير بدفعاته. أصناف CSS تُمرَّر (ui) لأن للتطبيقين نظامي أنماط مختلفين.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -11,12 +12,15 @@ import { HALL_SPLIT_AR, HALL_STAGE_AR, hallWorkshopLabel, publicView } from '../
 import { useHallTimer, timerLabel } from './HallTimer.jsx';
 import { POLL_FAIL_LIMIT } from '../../leaders-app/src/hallPoll.js';
 
+export const POLL_MS = Object.freeze({ live: 2000, idle: 15000 });
+// ثابت لا يُنشأ مع كل رسم: toast في تبعيات التحميل
+const NOOP = () => {};
 const STEPS = ['enter', 'train', 'split', 'round', 'reveal'];
 export const HALL_UI_ADMIN = { card: 'la-card', row: 'la-row', muted: 'la-muted', chip: 'la-chip', link: 'la-link', btn: 'btn-sm primary', ghost: 'btn-sm ghost', fields: 'la-adj-row', ok: 'ok' };
 // أصناف تطبيق القادة في ملف صغير (hall-ui.js) فيستوردها من يحمّل المكوّن كسولًا دون حمله
 export { HALL_UI_APP } from './hall-ui.js';
 
-export default function HallControl({ cohortId, call, canWrite = true, toast = () => {}, prompt, confirm, ui = HALL_UI_ADMIN }) {
+export default function HallControl({ cohortId, call, canWrite = true, toast = NOOP, prompt, confirm, ui = HALL_UI_ADMIN }) {
   const [v, setV] = useState(null);
   const [busy, setBusy] = useState(false);
   const [sel, setSel] = useState(null);
@@ -42,7 +46,10 @@ export default function HallControl({ cohortId, call, canWrite = true, toast = (
     ver.current = r.session?.version || 0;
     setV(r);
   }, [cohortId, call, toast]);
-  useEffect(() => { ver.current = 0; setV(null); load(true); const t = setInterval(() => { if (!document.hidden) load(); }, 2000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { ver.current = 0; setV(null); load(true); }, [load]);
+  // الإيقاع من الحال: قاعة قائمة تُتبع كل ثانيتين، وبلا قاعة يكفي سؤال متباعد يكشف قاعة فُتحت من مكان آخر
+  const every = v?.session && v.session.stage !== 'closed' ? POLL_MS.live : POLL_MS.idle;
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) load(); }, every); return () => clearInterval(t); }, [load, every]);
 
   const act = async (key, body, ok) => {
     setBusy(true);

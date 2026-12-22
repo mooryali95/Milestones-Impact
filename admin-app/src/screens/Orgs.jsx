@@ -73,15 +73,15 @@ const ORG_PRESETS = [
   { key: 'full', label: 'اكتملت مقاعدها', test: (o) => o.seats && seatsUsedOf(o, o.stats.total) >= o.seats },
   { key: 'empty', label: 'بلا مشاركين', test: (o) => !o.stats.total },
   { key: 'off', label: 'موقوفة', test: (o) => o.status === 'inactive' },
-  { key: 'no-coord', label: 'منسقها لم يدخل بعد', test: (o) => o.status !== 'inactive' && ['none', 'contact', 'invited', 'lapsed'].includes(o.access?.state) },
+  { key: 'no-coord', label: 'مسؤولها لم يدخل بعد', test: (o) => o.status !== 'inactive' && ['none', 'contact', 'invited', 'lapsed'].includes(o.access?.state) },
 ];
 
 // حالة منسق الجهة على بطاقتها (orgAccessState في الخادم): ما لم يدخل المنسق، تظهر الحالة وما يُفعل
 const ACCESS = {
-  none: ['warn', 'بلا منسق'],
-  contact: ['warn', 'المنسق بلا حساب: لم تصله دعوة'],
-  invited: ['warn', 'دُعي المنسق ولم يدخل بعد'],
-  lapsed: ['', 'حساب المنسق موقوف أو منتهٍ'],
+  none: ['warn', 'بلا مسؤول'],
+  contact: ['warn', 'مسؤول الجهة بلا حساب: لم تصله دعوة'],
+  invited: ['warn', 'دُعي مسؤول الجهة ولم يدخل بعد'],
+  lapsed: ['', 'حساب مسؤول الجهة موقوف أو منتهٍ'],
 };
 function AccessLine({ o, canWrite, onEdit, toast }) {
   const a = o.access;
@@ -96,7 +96,7 @@ function AccessLine({ o, canWrite, onEdit, toast }) {
       <span className={`la-chip ${tone}`}>{label}{a.state === 'invited' && a.invited_at ? ` · ${date(a.invited_at)}` : ''}</span>
       {canWrite && (a.state === 'invited'
         ? <button className="la-link" onClick={resend}>أعد الدعوة</button>
-        : <button className="la-link" onClick={() => onEdit(o)}>{a.state === 'contact' ? 'فعّل الحساب وأرسل الدعوة' : 'أضف المنسق'}</button>)}
+        : <button className="la-link" onClick={() => onEdit(o)}>{a.state === 'contact' ? 'فعّل الحساب وأرسل الدعوة' : 'أضف مسؤول الجهة'}</button>)}
     </div>
   );
 }
@@ -196,7 +196,7 @@ function OrgCards({ data, canWrite, onOpen, onEdit, onAdd, reload }) {
         sorts={[['', 'الترتيب: الأحدث'], ['name', 'بالاسم'], ['-total', 'الأكثر مشاركين'], ['-pending', 'الأكثر انتظارًا لاعتمادك'], ['-active', 'الأنشط هذا الأسبوع']]} />
       {!shown.length && (list.length
         ? <NoMatch what="جهات" />
-        : <Empty title="لا جهات بعد" hint="الجهة ترعى مشاركيها: لها رابط دعوة ومقاعد ومنسق يتابعهم.">{canWrite && <button className="btn-sm primary" type="button" onClick={onAdd}>+ جهة جديدة</button>}</Empty>)}
+        : <Empty title="لا جهات بعد" hint="الجهة ترعى مشاركيها: لها رابط دعوة ومقاعد ومسؤول يتابعهم.">{canWrite && <button className="btn-sm primary" type="button" onClick={onAdd}>+ جهة جديدة</button>}</Empty>)}
       <div className="la-orgs">
         {shown.map((o) => (
           <article key={o.id} data-org={o.id} className={`la-org${o.status === 'inactive' ? ' off' : ''}`} style={{ '--org': orgColor(o) }}>
@@ -250,7 +250,7 @@ function Sources({ d, total }) {
 }
 
 // جاهزية الجهة في رأس صفحتها: سبعة بنود، لكل ناقص زر ضبطه (org-hub.js). الدفعة بند واحد يقود إلى ملفها
-const ORG_ACTION = { edit: 'تحرير الجهة', cohort: 'افتح ملف الدفعة', 'new-cohort': 'أنشئ دفعة لها', coordinator: 'قسم المنسق', approve: 'اعتمدهم' };
+const ORG_ACTION = { edit: 'تحرير الجهة', cohort: 'افتح ملف الدفعة', 'new-cohort': 'أنشئ دفعة لها', coordinator: 'قسم مسؤول الجهة', approve: 'اعتمدهم' };
 const WRITE_ONLY = new Set(['edit', 'new-cohort']);
 function OrgReadiness({ org, access, journey, members, seatsUsed, pending, canWrite, onEdit }) {
   const r = orgReadiness({ org, access, journey, members, seatsUsed, pending });

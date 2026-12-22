@@ -14,6 +14,7 @@ import { cohortKind, cohortReadiness, hubSummary } from './cohort-readiness.js';
 import { SESSION_WINDOW_MS, undatedFor, usesHandbook, workshopOf } from './cohort-setup.js';
 import { isRunning } from './cohort-running.js';
 import { lateAlertText } from './cohort-changes.js';
+import { countAr } from './labels.js';
 
 // نافذة «جلسة قادمة» للدفعة الجارية: نافذة الجلسات نفسها في cohort-setup.js (SESSION_WINDOW_MS، أربعة عشر يومًا)
 const DAY = 864e5;
@@ -60,7 +61,6 @@ export function nextSessionAt(cohort, { workshops = [], coaching = [], members =
   return dates.length ? dates.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a)) : null;
 }
 
-const countAr = (n, one, two, many, single) => (n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${many}` : `${n} ${single}`);
 
 /**
  * مكتب اليوم من مصادره. كل مصدر قيمته أو null حين تعذّر (ويُسمّى في skipped).

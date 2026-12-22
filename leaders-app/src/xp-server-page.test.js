@@ -160,6 +160,6 @@ describe('قائمة خفيفة، و«قرأتها كلها» بمعرّفات �
   });
   it('قرار الوثيقة وقرار البطاقة لا يعيدان قراءة القائمة كلها', () => {
     expect(src).toContain('setD((cur) => settleDoc(cur, r.pid)); dirty.current = true; sync();');
-    expect(src).toContain('const sync = () => { if (dirty.current) { dirty.current = false; if (onChanged) { skipRev.current = true; onChanged(); } } };');
+    expect(src).toContain('const sync = () => { if (dirty.current) { dirty.current = false; onSettled?.(); } };');
   });
 });

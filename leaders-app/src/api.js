@@ -8,6 +8,7 @@ import { lastJourney } from './last-journey.js';
 import { afterSuccess, failureOf, report } from './telemetry.js';
 import { appUpdate } from '../../shared/ui/app-update.js';
 import { updateRefusal } from './update-refusal.js';
+import { ROLE_AR } from '../../supabase/functions/leaders-api/labels.js';
 
 const TOKEN_KEY = 'mi_leaders_session';
 
@@ -159,7 +160,7 @@ export const bootPreload = {
 const ROLES = [
   { key: 'participant', label: 'مشارك', store: session, send: (a) => call(a), action: 'logout' },
   { key: 'expert', label: 'خبير', store: xpSession, send: (a) => xpCall(a), action: 'xp.logout' },
-  { key: 'org', label: 'منسق جهة', store: coordSession, send: (a) => coordCall(a), action: 'coord.logout' },
+  { key: 'org', label: ROLE_AR.orgAny, store: coordSession, send: (a) => coordCall(a), action: 'coord.logout' },
 ];
 export const otherRoleSessions = (here) => ROLES.filter((r) => r.key !== here && r.store.get()).map((r) => r.label);
 export const roleLabel = (key) => ROLES.find((r) => r.key === key)?.label || '';

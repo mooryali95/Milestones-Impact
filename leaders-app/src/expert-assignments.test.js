@@ -18,9 +18,9 @@ describe('صياغة التكليف: مصدر واحد للبريد والبوا
     expect(cohortPeriodAr(null)).toBe('لم تُحدَّد مدة الدفعة بعد');
   });
   it('ما يحمله في الدفعة', () => {
-    expect(assignmentScopeAr({ advisor: true, groups: [] })).toBe('المستشار الأساسي للدفعة');
+    expect(assignmentScopeAr({ advisor: true, groups: [] })).toBe('مستشار الدفعة');
     expect(assignmentScopeAr({ advisor: false, groups: [{ name: 'المجموعة 4' }] })).toBe('خبير المجموعة 4');
-    expect(assignmentScopeAr({ advisor: true, groups: [{ name: 'المجموعة 1' }] })).toBe('المستشار الأساسي للدفعة · خبير المجموعة 1');
+    expect(assignmentScopeAr({ advisor: true, groups: [{ name: 'المجموعة 1' }] })).toBe('مستشار الدفعة · خبير المجموعة 1');
     expect(assignmentScopeAr({})).toBe('عضو فريق الدفعة');
   });
 });

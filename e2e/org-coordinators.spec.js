@@ -48,7 +48,7 @@ test('جهة جديدة تعثّرت دعوة منسقها: إعادة الحف�
   await f.getByLabel('اسم الجهة *').fill('هيئة الاختبار');
   await f.getByLabel('البريد').fill('lead@hx.sa');
   await f.getByRole('button', { name: 'إنشاء الجهة' }).click();
-  await expect(f).toContainText('حُفظت الجهة، لكن حساب المنسق لم يُحفظ');
+  await expect(f).toContainText('حُفظت الجهة، لكن حساب مسؤول الجهة لم يُحفظ');
   await f.getByRole('button', { name: 'إنشاء الجهة' }).click();
   await expect(page.getByRole('status')).toContainText('أُرسلت الدعوة إلى lead@hx.sa');
   const saves = calls.filter((c) => c.action === 'admin.save');
@@ -121,7 +121,7 @@ test('مدير النظام لا يُطفئ حساب منسق قائم: الإل
   await page.getByRole('menuitem', { name: 'تحرير' }).click();
   const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
   await expect(f.locator('.of-switch', { hasText: 'يرى لوحة الجهة' }).getByRole('checkbox')).toBeDisabled();
-  await expect(f.getByText(/إلغاء الحساب للمدير العام وحده، ولقطع وصول المنسق الآن أوقف حسابه من «لوحة الجهة»/)).toBeVisible();
+  await expect(f.getByText(/إلغاء الحساب للمدير العام وحده، ولقطع وصول مسؤول الجهة الآن أوقف حسابه من «لوحة الجهة»/)).toBeVisible();
   await f.getByRole('button', { name: 'زيادة' }).click();
   await f.getByRole('button', { name: 'حفظ التعديلات' }).click();
   await expect(page.getByRole('status')).toHaveText('تم الحفظ');
@@ -144,12 +144,12 @@ test('إلغاء حساب المنسق لا يُعلن إلا بعد أن يؤك
   await expect(account).toBeEnabled();
   await account.uncheck();
   await f.getByRole('button', { name: 'حفظ التعديلات' }).click();
-  await expect(f.getByRole('alert')).toHaveText('حُفظت الجهة، لكن حساب المنسق لم يُلغَ: تعذّر تسجيل العملية، فلم تُنفّذ');
+  await expect(f.getByRole('alert')).toHaveText('حُفظت الجهة، لكن حساب مسؤول الجهة لم يُلغَ: تعذّر تسجيل العملية، فلم تُنفّذ');
   await expect(f).toBeVisible();
-  await expect(page.getByText('أُلغي حساب المنسق')).toHaveCount(0);
+  await expect(page.getByText('أُلغي حساب مسؤول الجهة')).toHaveCount(0);
   removed = { success: true };
   await f.getByRole('button', { name: 'حفظ التعديلات' }).click();
-  await expect(page.getByRole('status')).toHaveText('تم الحفظ، وأُلغي حساب المنسق');
+  await expect(page.getByRole('status')).toHaveText('تم الحفظ، وأُلغي حساب مسؤول الجهة');
   await expect(f).toBeHidden();
   await expect.poll(() => calls.filter((c) => c.action === 'admin.coordinator-remove').length).toBe(2);
 });
@@ -164,7 +164,7 @@ test('لوحة المنسق في الجهة: الصلاحيات والإيقاف
   await page.locator('.cp-perm', { hasText: 'التواصل' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.coordinator-save')?.permissions).toMatchObject({ contact: true, scores: false });
   await page.getByRole('button', { name: 'شاهد كما يراها' }).click();
-  await expect(page.getByRole('dialog', { name: 'معاينة بعين المنسق' }).getByText('سارة')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'معاينة بعين مسؤول الجهة' }).getByText('سارة')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'إيقاف الحساب' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'إيقاف' }).click();

@@ -82,7 +82,7 @@ function SignIn({ onIn, initialError, initialEmail = '' }) {
           <form className="stack" onSubmit={start}>
             <div>
               <p className="eyebrow">لوحة الجهة · برنامج القادة</p>
-              <h1>دخول منسق الجهة</h1>
+              <h1>دخول مسؤول الجهة</h1>
               <p className="muted">أدخل البريد المسجّل لدى Milestone Impact، ونرسل لك رمز دخول. لا كلمات مرور.</p>
             </div>
             <label className="field"><span>البريد الإلكتروني</span>
@@ -98,7 +98,7 @@ function SignIn({ onIn, initialError, initialEmail = '' }) {
             <div>
               <p className="eyebrow">تحقّق من بريدك</p>
               <h1>أدخل رمز الدخول</h1>
-              <p className="muted">إن كان <b className="ltr">{email}</b> مسجّلًا منسقًا لجهة، وصله رمز من 6 أرقام ورابط دخول.</p>
+              <p className="muted">إن كان <b className="ltr">{email}</b> مسجّلًا مسؤولًا لجهة، وصله رمز من 6 أرقام ورابط دخول.</p>
             </div>
             <input ref={ref} className="input code-input" inputMode="numeric" autoComplete="one-time-code" aria-label="رمز التحقق" placeholder="••••••"
               value={code} disabled={busy} onChange={(e) => { const d = codeDigits(e.target.value); setCode(d); if (d.length === 6) verify(d); }} />
@@ -350,9 +350,9 @@ function ProgramTeam({ team }) {
         <div key={t.cohort.name} className="op-team-cohort">
           {team.length > 1 && <h4>{t.cohort.name}</h4>}
           {t.advisor ? (
-            <div className="op-team-adv"><span className="small muted">المستشار الأساسي</span><b>{t.advisor.full_name}</b>
+            <div className="op-team-adv"><span className="small muted">مستشار الدفعة</span><b>{t.advisor.full_name}</b>
               {t.advisor.title && <small className="muted">{t.advisor.title}</small>}{t.advisor.bio && <p className="small">{t.advisor.bio}</p>}</div>
-          ) : <p className="small muted">لم يُعيَّن مستشار أساسي لهذه الدفعة بعد.</p>}
+          ) : <p className="small muted">لم يُعيَّن مستشار لهذه الدفعة بعد.</p>}
           {t.team.length > 0 && <ul className="op-team-list">{t.team.map((x, i) => (
             <li key={`${x.full_name}-${i}`}><b>{x.full_name}</b> <small className="muted">{[roles(x.roles), x.title, x.groups.length ? x.groups.join('، ') : null].filter(Boolean).join(' · ')}</small></li>
           ))}</ul>}
@@ -361,7 +361,7 @@ function ProgramTeam({ team }) {
               <span className="small muted">المجموعات: {t.groups.length} · {countAr(t.participants, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')}</span>
               {t.groups.map((g) => (
                 <details key={g.name} className="op-team-group">
-                  <summary>{g.name} ({g.count}) · {g.expert || (t.advisor ? 'يتبع المستشار الأساسي' : 'بلا خبير بعد')}</summary>
+                  <summary>{g.name} ({g.count}) · {g.expert || (t.advisor ? 'يتبع مستشار الدفعة' : 'بلا خبير بعد')}</summary>
                   {g.members ? (g.members.length ? <p className="small">{g.members.join('، ')}</p> : <p className="small muted">لا أعضاء بعد.</p>)
                     : <p className="small muted">أسماء الأعضاء لمن يرى قائمة المشاركين.</p>}
                 </details>
@@ -554,7 +554,7 @@ function Dashboard({ me, onLogout }) {
 
       <section className="card op-dl" aria-labelledby="op-dl-h" data-testid="org-downloads">
         <h3 id="op-dl-h" tabIndex={-1}>التنزيل والتقارير</h3>
-        {!perms.export ? <p className="small muted" data-testid="org-dl-grant">التنزيل يتيحه فريق البرنامج لمن يحتاجه من منسقي الجهة.</p> : <>
+        {!perms.export ? <p className="small muted" data-testid="org-dl-grant">التنزيل يتيحه فريق البرنامج لمن يحتاجه من مسؤولي الجهة.</p> : <>
           {perms.list !== false && <div className="op-dl-group">
             <h4>بيانات المشاركين</h4>
             <div className="op-dl-btns">

@@ -48,13 +48,13 @@ function Preview({ orgId, id, onClose }) {
   useEffect(() => { L('admin.coordinator-preview', { organization_id: orgId, id }).then(setD); }, [orgId, id]);
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="of cp-preview" role="dialog" aria-modal="true" aria-label="معاينة بعين المنسق">
-        <header className="of-head"><div><small>معاينة بعين المنسق</small><h3>{d?.org?.name || '…'}</h3></div>
+      <div className="of cp-preview" role="dialog" aria-modal="true" aria-label="معاينة بعين مسؤول الجهة">
+        <header className="of-head"><div><small>معاينة بعين مسؤول الجهة</small><h3>{d?.org?.name || '…'}</h3></div>
           <button className="modal-close" aria-label="إغلاق" onClick={onClose}>✕</button></header>
         <div className="of-body">
           {!d ? <Spinner /> : !d.success ? <div className="la-err">{d.message}</div> : (
             <>
-              <p className="la-muted">هذه البيانات نفسها التي يراها المنسق بصلاحياته الحالية، ولا شيء غيرها يصل إليه.</p>
+              <p className="la-muted">هذه البيانات نفسها التي يراها مسؤول الجهة بصلاحياته الحالية، ولا شيء غيرها يصل إليه.</p>
               <div className="cp-kpis">{[['المشاركون', d.kpis.total], ['انضموا هذا الأسبوع', d.kpis.joined_week], ['نشطون هذا الأسبوع', d.kpis.active_week], ['متوسط الإنجاز', `${d.kpis.avg_progress}%`]].map(([l, n]) => <span key={l}><b>{n}</b>{l}</span>)}</div>
               {d.permissions.list === false ? <p className="la-muted">بلا صلاحية «قائمة المشاركين»: لا يرى صفًا فرديًا ولا اسمًا، والمبادرات بلا أسماء أصحابها.</p> : <div className="table-wrap"><table className="data-table">
                 <thead><tr><th>الاسم</th><th>المسمى</th>{d.permissions.scores && <th>المسار</th>}<th>المرحلة</th><th>الإنجاز</th>{d.permissions.contact && <th>التواصل</th>}{d.permissions.scores && <th>المستويات</th>}</tr></thead>
@@ -89,12 +89,12 @@ function AddViewer({ orgId, onDone, onCancel }) {
     setBusy(true);
     const r = await L('admin.coordinator-save', { organization_id: orgId, new: true, ...v, expires_at: v.expires_at || null });
     setBusy(false);
-    toast(r.success ? (r.invited ? 'أُضيف المطّلع وأُرسلت دعوته' : 'أُضيف المطّلع') : r.message);
+    toast(r.success ? (r.invited ? 'أُضيف مسؤول الجهة وأُرسلت دعوته' : 'أُضيف مسؤول الجهة') : r.message);
     if (r.success) onDone(r.coordinator.id);
   };
   return (
     <form className="cp-add" onSubmit={save}>
-      <h4>مطّلع جديد</h4>
+      <h4>مسؤول جهة جديد</h4>
       <div className="cp-add-grid">
         <label className="of-field"><span className="of-label">الاسم</span><input value={v.full_name} onChange={(e) => setV({ ...v, full_name: e.target.value })} maxLength={120} /></label>
         <label className="of-field"><span className="of-label">البريد *</span><EmailInput dir="ltr" type="email" required value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} /></label>
@@ -124,12 +124,12 @@ export default function CoordinatorPanel({ org, canWrite, onEdit }) {
     if (r.success) load();
   };
   const head = (n) => (
-    <div className="la-row between"><h3>المطّلعون من الجهة {n ? <small className="la-muted">· {n}</small> : null}</h3>
-      {canWrite && !adding && <button className="btn-sm primary" onClick={() => setAdding(true)}>+ مطّلع</button>}</div>
+    <div className="la-row between"><h3>مسؤولو الجهة {n ? <small className="la-muted">· {n}</small> : null}</h3>
+      {canWrite && !adding && <button className="btn-sm primary" onClick={() => setAdding(true)}>+ مسؤول جهة</button>}</div>
   );
 
-  if (!d) return <section className="la-card"><h3>المطّلعون من الجهة</h3><Spinner /></section>;
-  if (!d.success) return <section className="la-card"><h3>المطّلعون من الجهة</h3><div className="la-err">{d.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div></section>;
+  if (!d) return <section className="la-card"><h3>مسؤولو الجهة</h3><Spinner /></section>;
+  if (!d.success) return <section className="la-card"><h3>مسؤولو الجهة</h3><div className="la-err">{d.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div></section>;
   const c = d.coordinator;
   const list = d.coordinators || [];
   const addForm = adding && <AddViewer orgId={org.id} onCancel={() => setAdding(false)} onDone={(id) => { setAdding(false); setPick(id); }} />;
@@ -152,7 +152,7 @@ export default function CoordinatorPanel({ org, canWrite, onEdit }) {
     <section className="la-card cp">
       {head(list.length)}
       {list.length > 1 && (
-        <div className="cp-viewers" role="tablist" aria-label="المطّلعون">
+        <div className="cp-viewers" role="tablist" aria-label="مسؤولو الجهة">
           {list.map((x) => (
             <button key={x.id} role="tab" aria-selected={x.id === c.id} className={`cp-viewer${x.id === c.id ? ' on' : ''}${x.live ? '' : ' off'}`} onClick={() => setPick(x.id)}>
               <b>{x.full_name || x.email}</b><small>{VIEWER_TEMPLATE_AR[x.template] || VIEWER_TEMPLATE_AR.custom}{x.live ? '' : ' · غير نافذ'}</small>
@@ -172,13 +172,13 @@ export default function CoordinatorPanel({ org, canWrite, onEdit }) {
           <div className="la-row cp-acts">
             <button className="btn-sm ghost" onClick={() => setPreview(true)}>شاهد كما يراها</button>
             {canWrite && <>
-              {c.id === list[0]?.id && <button className="btn-sm ghost" onClick={onEdit} title="أول مطّلع هو جهة التواصل في بطاقة الجهة">تعديل البيانات</button>}
-              {c.id !== list[0]?.id && <button className="btn-sm ghost" onClick={async () => { if (await confirm(`حذف المطّلع ${c.full_name || c.email}؟ تُنهى جلساته فورًا.`, { danger: true, ok: 'حذف' })) { await act('admin.coordinator-remove', {}, 'حُذف المطّلع'); setPick(null); } }}>حذف المطّلع</button>}
+              {c.id === list[0]?.id && <button className="btn-sm ghost" onClick={onEdit} title="أول مسؤول هو جهة التواصل في بطاقة الجهة">تعديل البيانات</button>}
+              {c.id !== list[0]?.id && <button className="btn-sm ghost" onClick={async () => { if (await confirm(`حذف مسؤول الجهة ${c.full_name || c.email}؟ تُنهى جلساته فورًا.`, { danger: true, ok: 'حذف' })) { await act('admin.coordinator-remove', {}, 'حُذف مسؤول الجهة'); setPick(null); } }}>حذف مسؤول الجهة</button>}
               {c.status !== 'suspended' && <button className="btn-sm ghost" onClick={() => act('admin.coordinator-invite', {}, 'أُرسلت الدعوة')}>إعادة إرسال الدعوة</button>}
-              {live.length > 0 && <button className="btn-sm ghost" onClick={async () => { if (await confirm(`إنهاء ${live.length} جلسة مفتوحة للمنسق؟ سيحتاج للدخول من جديد.`, { danger: true })) act('admin.coordinator-revoke', {}, 'أُنهيت الجلسات'); }}>إنهاء الجلسات</button>}
+              {live.length > 0 && <button className="btn-sm ghost" onClick={async () => { if (await confirm(`إنهاء ${live.length} جلسة مفتوحة لمسؤول الجهة؟ سيحتاج للدخول من جديد.`, { danger: true })) act('admin.coordinator-revoke', {}, 'أُنهيت الجلسات'); }}>إنهاء الجلسات</button>}
               {c.status === 'suspended'
                 ? <button className="btn-sm primary" onClick={() => act('admin.coordinator-status', { suspended: false }, 'أُعيد تفعيل الحساب')}>إعادة التفعيل</button>
-                : <button className="btn-sm danger" onClick={async () => { if (await confirm('إيقاف حساب المنسق؟ تُنهى جلساته فورًا ويتوقف ملخصه الأسبوعي.', { danger: true, ok: 'إيقاف' })) act('admin.coordinator-status', { suspended: true }, 'أُوقف الحساب'); }}>إيقاف الحساب</button>}
+                : <button className="btn-sm danger" onClick={async () => { if (await confirm('إيقاف حساب مسؤول الجهة؟ تُنهى جلساته فورًا ويتوقف ملخصه الأسبوعي.', { danger: true, ok: 'إيقاف' })) act('admin.coordinator-status', { suspended: true }, 'أُوقف الحساب'); }}>إيقاف الحساب</button>}
             </>}
           </div>
         </div>

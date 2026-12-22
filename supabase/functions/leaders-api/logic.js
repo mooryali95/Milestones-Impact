@@ -3320,7 +3320,7 @@ export function cohortPeriodAr(c) {
 /** @param {{ advisor?: boolean, groups?: { name: string }[] }} a */
 export function assignmentScopeAr(a) {
   const parts = [];
-  if (a?.advisor) parts.push('المستشار الأساسي للدفعة');
+  if (a?.advisor) parts.push('مستشار الدفعة');
   if (a?.groups?.length) parts.push(`خبير ${a.groups.map((g) => g.name).join('، ')}`);
   // التكليف الفردي (R5): طلب خدمة مقبول في دفعة لست في فريقها، كالموجّه في الدفعة المفتوحة
   for (const r of a?.individual || []) parts.push(r.role_ar || r.role);

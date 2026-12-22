@@ -7,8 +7,9 @@
 // لا يظهر في السجل بريد أحد ولا اسمه: الدور وحده (القائد، المستشار، الراعي).
 
 import { CHECKPOINT_STATUS_AR } from './tracking.js';
+import { ROLE_AR } from './labels.js';
 
-const ROLE = { participant: 'القائد', admin: 'المستشار', coordinator: 'منسق الجهة' };
+const ROLE = { participant: 'القائد', admin: 'المستشار', coordinator: ROLE_AR.org };
 
 // كل فعل في سجل التدقيق يخص البوابات: البوابة، ونص القرار، ومن اتخذه
 const GATES = {

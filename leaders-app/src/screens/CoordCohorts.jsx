@@ -6,7 +6,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { coordCall } from '../api.js';
 import { restoreFocus, useKeepFocus } from '../keep-focus.js';
-import { COORD_COHORTS_AR as T, SCORECARD_AR, STUCK_AR, STUCK_NEXT_AR, STUCK_OWNER_AR, STUCK_REASON_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { COORD_COHORTS_AR as T, fmtPct, SCORECARD_AR, STUCK_AR, STUCK_NEXT_AR, STUCK_OWNER_AR, STUCK_REASON_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 const C = SCORECARD_AR.cols;
 const Delta = ({ x }) => (x ? <><bdi dir="ltr">{SCORECARD_AR.points(x.delta)}</bdi> <small className="muted">{SCORECARD_AR.n(x.n)}</small></> : <span className="muted">{SCORECARD_AR.unmeasured}</span>);
@@ -14,11 +14,11 @@ const Delta = ({ x }) => (x ? <><bdi dir="ltr">{SCORECARD_AR.points(x.delta)}</b
 function CohortCard({ r, onStuck }) {
   const cells = [
     ['stage', <>{r.stage_ar || '·'} <small className="muted">{SCORECARD_AR.n(r.members)}</small></>],
-    ['completion', r.completion ? <bdi dir="ltr">{r.completion.pct}%</bdi> : <span className="muted">{SCORECARD_AR.noSnap}</span>],
+    ['completion', r.completion ? <bdi dir="ltr">{fmtPct(r.completion.pct)}</bdi> : <span className="muted">{SCORECARD_AR.noSnap}</span>],
     ['initiatives', SCORECARD_AR.initiatives(r.initiatives.submitted, r.initiatives.approved)],
     ['impact', <Delta x={r.impact} />],
     ['rater', <Delta x={r.rater} />],
-    ['attendance', r.attendance ? <bdi dir="ltr">{r.attendance.pct}%</bdi> : <span className="muted">{SCORECARD_AR.none}</span>],
+    ['attendance', r.attendance ? <bdi dir="ltr">{fmtPct(r.attendance.pct)}</bdi> : <span className="muted">{SCORECARD_AR.none}</span>],
   ];
   return (
     <li className="cc-card" data-cohort={r.cohort_id} data-testid="cc-cohort">

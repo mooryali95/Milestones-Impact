@@ -125,7 +125,7 @@ export function launchReadiness({ organizations = [], cohorts = [], sessions = [
     { key: 'cohort-per-org', check: 'm2.cohort-per-org', where: 'programs',
       ...judge(perOrg, 'لا جهة فعّالة بعد', 'جهات فعّالة بلا دفعة مفتوحة أو جارية', (n) => `${n} جهة فعّالة، ولكلٍّ دفعة`) },
     { key: 'advisor', check: 'm2.advisor', where: 'programs',
-      ...judge(advisor, noOrgCohort, 'دفعات جهات بلا مستشار أساسي', (n) => `${n} دفعة جهة، ولكلٍّ مستشار أساسي`) },
+      ...judge(advisor, noOrgCohort, 'دفعات جهات بلا مستشار', (n) => `${n} دفعة جهة، ولكلٍّ مستشار`) },
     { key: 'sessions', check: 'm2.sessions', where: 'activities',
       ...judge(dated, noOrgCohort, 'دفعات جهات بلا مواعيد قادمة ولا صيغة الكتاب', () => `لكل دفعة جهة مواعيد قادمة أو صيغة الكتاب${undated ? `، و${undatedAr(undated)}` : ''}`) },
     { key: 'final-eval', check: 'm2.final-eval', where: 'programs',

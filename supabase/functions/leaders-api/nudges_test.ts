@@ -6,6 +6,7 @@ import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 
 const { db, DEMO_MAIL_DOMAIN, CONFIG } = await import('./core.ts');
 const NU = await import('./nudges.ts');
+const { bannerFor } = await import('./nudge-banner.ts');
 const ADMIN = await import('./admin.ts');
 const { NUDGE_GAP_DAYS } = await import('./nudge.js');
 
@@ -217,6 +218,10 @@ Deno.test('المنسق: جهته وحدها، والإيقاف بيد الإد�
     assertEquals(s.sent, 2);
     assert(t.tables.nudges.every((n) => n.participant_id !== pid(9)));
     assertEquals(t.tables.nudges[0].sender, 'coordinator');
+    // المخزَّن على صيغته القديمة، والمعروض بمسرد الأدوار: السجل واللافتة سواء
+    assertEquals(t.tables.nudges[0].sender_label, 'منسق هيئة التطوير');
+    assertEquals((await NU.nudgeLedger(pid(1), 'admin')).rows[0].by, 'مسؤول هيئة التطوير');
+    assertEquals((await bannerFor(pid(1)))?.by, 'مسؤول هيئة التطوير');
     await assertRejects(() => NU.coordPreview(coord({ list: true, activity: false }), { group: 'stale' }), Error, 'آخر دخول');
     await assertRejects(() => NU.coordPreview(coord({ list: false }), { group: 'baseline' }), Error, 'قائمة المشاركين');
     t.tables.organizations[0].coord_nudges = false;

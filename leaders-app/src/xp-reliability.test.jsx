@@ -147,8 +147,8 @@ describe('N2: «مشاركوك» تبقى بآخر قراءة حين يتعذّ�
   it('القسم يعرض سطر التعذّر بنص labels.js، والصف المنقوص لا يقول «null٪» ولا «بلا قياس»', () => {
     const src = read('leaders-app/src/screens/ExpertPortal.jsx');
     expect(src).toMatch(/view\.stale && <RetryLine res=\{\{ \.\.\.view\.stale, message: XP_STALE_AR\.line/);
-    expect(src).toMatch(/x\.degraded \? \[x\.advisor \? 'مستشارها' : x\.role_ar, XP_STALE_AR\.row\]/);
-    expect(src).toMatch(/x\.progress != null \? `\$\{x\.progress\}٪` : null/);
+    expect(src).toMatch(/x\.degraded \? \[x\.advisor \? ROLE_AR\.advisorSelf : x\.role_ar, XP_STALE_AR\.row\]/);
+    expect(src).toMatch(/x\.progress != null \? fmtPct\(x\.progress\) : null/);
     expect(XP_STALE_AR.line).not.toMatch(/[–—]/);
     expect(NOT_WRITTEN_AR).toBe('لم يُكتب');
   });

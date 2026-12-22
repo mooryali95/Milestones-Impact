@@ -273,7 +273,7 @@ describe('إغلاق «ينتظرك» في كل موضع إنجاز', () => {
     expect([xpActionAnchor('offer:1'), xpActionAnchor('peer:1'), xpActionAnchor('f360:1'), xpActionAnchor('model:p:m'), xpActionAnchor('rater-confirm:1'), xpActionAnchor('x:1'), xpActionAnchor(null)])
       .toEqual(['xp-offers', 'xp-peer', 'a360-h', 'xp-reviews', 'xp-mine', null, null]);
     const xp = readFileSync(join(__dirname, 'screens/ExpertPortal.jsx'), 'utf8') + readFileSync(join(__dirname, 'screens/Advisor360.jsx'), 'utf8');
-    for (const id of Object.values(XP_ACTION_ANCHORS)) expect(xp).toMatch(new RegExp(`id="${id}"`));
+    for (const id of Object.values(XP_ACTION_ANCHORS)) expect(xp).toMatch(new RegExp(`id="${id}"|id: '${id}'`));
     expect(xp).toMatch(/actionAnchor=\{xpActionAnchor\}/);
   });
 });

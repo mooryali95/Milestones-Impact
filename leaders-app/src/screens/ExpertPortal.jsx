@@ -12,6 +12,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { CapstoneReviewForm, DocJourney, openInitiative, SecondOpinionInbox } from './CapstoneReview.jsx';
 import XpBulk from './XpBulk.jsx';
 import { lazyRetry } from '../../../shared/ui/lazy-retry.js';
+import { SectionBoundary } from '../ErrorBoundary.jsx';
 import SusCard from '../SusCard.jsx';
 import AccountSwitch from '../AccountSwitch.jsx';
 import { xpCall, xpSession } from '../api.js';
@@ -30,7 +31,7 @@ import PanelWork from './PanelWork.jsx';
 import { assignmentScopeAr, codeDigits, MIN_RATINGS, cohortPeriodAr, readExpertInvite } from '../../../supabase/functions/leaders-api/logic.js';
 import { chapterNoteOnly, isGateModel, readAllConfirm, readCapAr, readingByModel, readingList } from '../../../supabase/functions/leaders-api/model-review.js';
 import { AnswerVal } from './ModelAnswers.jsx';
-import { peerQueueView, queueCutAr, ROSTER_MAX, rosterLineAr } from '../../../supabase/functions/leaders-api/peer.js';
+import { peerQueueView, queueCutAr, rosterLineAr } from '../../../supabase/functions/leaders-api/peer.js';
 import { forgetRoster, rosterState } from '../roster-memory.js';
 import { readFullThenLite, readWithRetry, transientFail, triageBoard, waitAgeAr, waitingAction } from '../xp-triage.js';
 import ExpertApply from './ExpertApply.jsx';
@@ -59,16 +60,16 @@ import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { filterRoster, GROUP_BY_AR, groupRoster, rosterFacets } from '../roster-facets.js';
 import CohortMap from './CohortMap.jsx';
 import ParticipantsDownload from '../ParticipantsDownload.jsx';
-import { cohortAr, daysObjAr, DOC_EXPORT_FAILED_AR, EXPERT_HOURS_AR, latePeopleAr, participantsAr, XP_CARD_LINK_AR, XP_COUNTS_AR, XP_DEFS_AR, XP_RETURNED_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { cohortAr, daysObjAr, DOC_EXPORT_FAILED_AR, fmtPct, ITEM_KIND_AR, ROLE_AR, TERM_AR, EXPERT_HOURS_AR, latePeopleAr, participantsAr, XP_CARD_LINK_AR, XP_COUNTS_AR, XP_DEFS_AR, XP_RETURNED_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { COUNT_KINDS } from '../../../supabase/functions/leaders-api/expert-counts.js';
 import PrevNote from './PrevNote.jsx';
 import { hasBulk, roleBadgeAr, showReviews, teamCapNote, teamCounts } from '../xp-team.js';
-import { decisionQueue, filterQueue, mergeQueueMore, morePage, nextCard, prevCard, QUEUE_KINDS, QUEUE_ORDERS, QUEUE_PAGE, QUEUE_SEARCH_FROM, queueHasMore, queueNextOffset, queueTotalFor, settleDoc, settleItem, settleMany } from '../xp-queue.js';
+import { decisionQueue, filterQueue, mergeQueueMore, morePage, nextCard, prevCard, QUEUE_ORDERS, QUEUE_PAGE, QUEUE_SEARCH_FROM, queueHasMore, queueNextOffset, queueTotalFor, settleDoc, settleItem, settleMany } from '../xp-queue.js';
 import { radioKeys, rovingTab } from '../radio-keys.js';
 import { initialsOf } from '../initials.js';
 import { THEME_PREFS, useThemePref } from '../xp-theme.js';
 import { hallActive, reviewTally, sessionLive, sessionsActionable, todayLine } from '../xp-today.js';
-import { INBOX_TO_QUEUE, inboxChips, inboxShows, inboxTally, queueExtras, reviewParts } from '../xp-inbox.js';
+import { DECISION_SECTION, INBOX_TO_QUEUE, inboxChips, inboxShows, inboxTally, queueExtras, reviewParts, sectionCount, splitOffers } from '../xp-inbox.js';
 import { totalsReady } from '../../../supabase/functions/leaders-api/expert-counts.js';
 
 // الكتاب الأم لأعضاء لجنتي المحتوى والقياس: القارئ المشترك مع اللوحة، يُحمَّل عند فتحه فقط
@@ -121,7 +122,7 @@ function Onboarding({ expert, onOut, reload, reviewer = false }) {
 // التاريخ وحده يُقرأ بيومه (UTC)، والطابع الزمني بيومه في توقيت الرياض لا توقيت الجهاز (N12)
 const fmt = (d) => (d ? new Date(String(d).length === 10 ? `${d}T00:00:00Z` : d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric', timeZone: String(d).length === 10 ? 'UTC' : 'Asia/Riyadh' }) : '·');
 const when = (d) => new Date(d).toLocaleString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-const left = (iso) => { const h = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 36e5)); return h >= 1 ? `${h} ساعة` : 'أقل من ساعة'; };
+const left = (iso) => { const h = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 36e5)); return h >= 1 ? countAr(h, 'ساعة واحدة', 'ساعتان', 'ساعات', 'ساعة') : 'أقل من ساعة'; };
 
 function SignIn({ onIn, initialEmail = '' }) {
   const [email, setEmail] = useState(initialEmail);
@@ -213,6 +214,8 @@ function RateParticipant({ item, criteria, onDone }) {
 // «بوابتان، والباقي ملاحظات» (قرار المالك 2026-11-23): التسليم محتسب للمشارك، والمستشار يقرأ ويكتب ملاحظة أو يطلب تعديلًا.
 // «للقراءة» مجمّعة بالمشارك والأطول انتظارًا أولًا مع «علّمها كلها مقروءة»، وبطاقة المبادرة وحدها اعتماد أو إعادة (model-review.js)
 // H9: الزر المعطل لا يُظهر title في أغلب المتصفحات ولا يصله قارئ الشاشة، فالسبب على غلافه وسطر مرئي مربوط به
+// بقاء الصف المقضي بنتيجته في مكانه
+const GONE_MS = 6000;
 const RETURN_NEEDS_NOTE_AR = 'اكتب ملاحظة تشرح المطلوب تعديله أولًا';
 // H10: السطر محجوز المكان (text) ظاهرًا أو مخفيًا، فلا يتحرك صف الأزرار مع أول حرف يُكتب
 function DisabledWhy({ why, text = why, id, children }) {
@@ -231,6 +234,10 @@ function RetryLine({ res, onRetry }) {
     <p className="muted small" role="alert">{res.message}{canRetry(res) && <> <button type="button" className="btn ghost sm" disabled={busy} onClick={again}>{busy ? 'جارٍ المحاولة…' : 'أعد المحاولة'}</button></>}</p>
   );
 }
+// حاجز كل قسم وورقة كسولة: خطأ في رسمه يبقى في مكانه بعنوانه وزر إعادة، ولا يُسقط اللوحة (SectionBoundary، inline)
+const Guard = ({ title = '', onFail = null, children }) => <SectionBoundary inline title={title} message={XP_INBOX_AR.boundary} onFail={onFail}>{children}</SectionBoundary>;
+// نتيجة الفعل في صفه: { text, err }. الخطأ تنبيه والنجاح حالة تُقرأ
+const RowMsg = ({ m, testid = 'xp-row-msg' }) => (m?.text ? <p className={`alert ${m.err ? 'err' : 'ok'} small xpp-rowmsg`} role={m.err ? 'alert' : 'status'} data-testid={testid}>{m.text}</p> : null);
 function SectionRetry({ title, res, onRetry }) {
   return <section className="card stack" aria-label={title}><h2 className="as-h3">{title}</h2><RetryLine res={res} onRetry={onRetry} /></section>;
 }
@@ -253,8 +260,8 @@ function TriageCol({ k, title, list, empty, card, count = true }) {
 // «أعدتُها وتنتظر المشارك» (اعتمده المالك 2026-12-13): ما أعاده الخبير بطاقةً أو وثيقة ولم يُعد تسليمه، منذ متى وملاحظته.
 // للاطلاع وحده ومطوي: لا يدخل في أعداد الصندوق ولا الرأس، ولا يظهر إن فرغ. تعذّر قراءته يُسقط القسم وحده بصمت
 // initial: من الطلب المجمّع (preload.returned) فلا طلب ثانٍ عند فتح اللوحة؛ يُطلب وحده بعد كتابة (rev) أو إن أُرجئ
-function ReturnedMine({ initial, rev = 0, onFile }) {
-  const [d, setD] = useState(initial ?? null);
+function ReturnedMine({ initial, rev = 0, onFile, added = [] }) {
+  const [srv, setD] = useState(initial ?? null);
   const first = React.useRef(initial !== undefined);
   useEffect(() => {
     if (first.current) { first.current = false; return undefined; }
@@ -262,6 +269,9 @@ function ReturnedMine({ initial, rev = 0, onFile }) {
     readWithRetry(() => xpCall('xp.returned-mine')).then((r) => { if (on) setD(r || null); });
     return () => { on = false; };
   }, [rev]);
+  // ما أُعيد في هذه الزيارة يُضاف محليًا بلا طلب، ما لم تحمله قراءة الخادم
+  const fresh = srv?.success ? added.filter((x) => !(srv.items || []).some((y) => y.kind === x.kind && y.id === x.id)) : [];
+  const d = fresh.length ? { ...srv, items: [...(srv.items || []), ...fresh], total: (srv.total || 0) + fresh.length } : srv;
   if (!d?.success || !d.items?.length) return null;
   return (
     <section className="card stack" aria-labelledby="xp-returned" data-testid="xp-returned">
@@ -282,8 +292,8 @@ function ReturnedMine({ initial, rev = 0, onFile }) {
     </section>
   );
 }
-// بنود الصندوق الواحد التي لا مصدر لها إلا صندوق الخادم (queueExtras في xp-inbox.js): طلبات تعديل البطاقة المعتمدة وتحديثات الوثيقة
-// المعتمدة والتقييم الختامي المعاد، ومعالم منجزة بلا تقييم بالمعيار. قرار كلٍّ في ملف المشارك (waitingAction)، الأقدم أولًا
+// بنود الصندوق الواحد التي لا مصدر لها إلا صندوق الخادم (queueExtras في xp-inbox.js): معالم منجزة بلا تقييم بالمعيار، وطلبات التعديل
+// لمن لا طابور له (المستشار يراها صفوفًا في «قرارات تنتظرك»). قرار كلٍّ في ملف المشارك (waitingAction)، الأقدم أولًا
 function FileItems({ id, title, items, onOpen, queue }) {
   if (!items.length) return null;
   const list = triageBoard({ items }).waiting;
@@ -304,7 +314,7 @@ function FileItems({ id, title, items, onOpen, queue }) {
 
 // متابعة المشاركين في «مشاركوك»: «عالقون» بلا تقدم و«متأخرون فعليًا» عن معالمهم، ولكلٍّ «ذكّر» باسم المرشد و«افتح الملف»
 function FollowUp({ queue, onOpen }) {
-  const [note, say] = useNotice();
+  const [err, setErr] = useState({});
   const [sent, setSent] = useState({});
   const [nudging, setNudging] = useState(null);
   const b = triageBoard(queue);
@@ -312,24 +322,24 @@ function FollowUp({ queue, onOpen }) {
   const nudge = async (x) => {
     if (!(await askConfirm(`يصل ${x.name || 'المشارك'} تذكير باسمك بخطوته التالية. أرسله؟`, { ok: 'أرسل التذكير' }))) return;
     if (nudging) return;
-    setNudging(x.participant_id);
+    setNudging(x.participant_id); setErr({});
     const r = await xpCall('xp.nudge', { participant_ids: [x.participant_id] }).finally(() => setNudging(null));
-    if (r.success && r.sent) { setSent((m) => ({ ...m, [x.participant_id]: true })); say('أُرسل التذكير باسمك.'); }
-    else say(r.success ? 'لم يُرسل: لا تذكير يناسبه الآن أو ذُكّر مؤخرًا. تجد التفصيل في ملفه.' : r.message, true);
+    if (r.success && r.sent) { setSent((m) => ({ ...m, [x.participant_id]: true })); }
+    else setErr({ [x.participant_id]: { err: true, text: r.success ? 'لم يُرسل: لا تذكير يناسبه الآن أو ذُكّر مؤخرًا. تجد التفصيل في ملفه.' : r.message } });
   };
   const remind = (x) => x.mentor && (sent[x.participant_id]
-    ? <span className="chip ok">ذُكّر</span>
+    ? <span className="chip ok" role="status">ذُكّر</span>
     : <button type="button" className="btn ghost sm" disabled={!!nudging} onClick={() => nudge(x)}>{nudging === x.participant_id ? 'جارٍ الإرسال…' : 'ذكّر'}</button>);
   return (
     <section className="card stack" aria-labelledby="xp-follow">
       <h2 className="as-h3" id="xp-follow">{XP_REF_AR.follow}</h2>
-      <Notice note={note} onClose={() => say(null)} reveal />
       <div className="xpp-cols">
         <TriageCol k="idle" title="عالقون" list={b.idle} empty="لا أحد بلا تقدم منذ أسبوع." card={(x) => (
           <div key={x.participant_id} className="xpp-person">
             <div className="row between"><b>{x.name}</b>
               <span className="row">{remind(x)}<button type="button" className="btn ghost sm" onClick={() => onOpen(x.participant_id)}>افتح الملف</button></span></div>
             <small className="muted">بلا تقدم {waitAgeAr(x.days)}</small>
+            <RowMsg m={err[x.participant_id]} />
           </div>
         )} />
         <TriageCol k="late" title={latePeopleAr(b.late.length)} count={false} list={b.late} empty="لا معالم متأخرة عن موعدها." card={(x) => (
@@ -337,6 +347,7 @@ function FollowUp({ queue, onOpen }) {
             <div className="row between"><b>{x.name}</b>
               <span className="row">{remind(x)}<button type="button" className="btn ghost sm" onClick={() => onOpen(x.participant_id)}>افتح الملف</button></span></div>
             <small className="muted">«{x.title}» متأخر {countAr(x.days, 'يومًا واحدًا', 'يومين', 'أيام', 'يومًا')}</small>
+            <RowMsg m={err[x.participant_id]} />
           </div>
         )} />
       </div>
@@ -407,7 +418,7 @@ const RefBadge = ({ x }) => (x?.referred ? <span className="chip warn" title={OR
 
 // لوحة قرار البطاقة المركزة داخل الصفحة (قرار المالك: لوحة لا صفحة في المرحلة 1): نص البطاقة أولًا ثم المعيار، وزران منفصلان،
 // والتقدم «3 من 17» في الطابور. التركيز ينتقل إلى عنوانها حين تُفتح، وEscape يغلقها
-function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, onPrev = null, cache, sheet = false }) {
+function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, onPrev = null, cache, sheet = false, msg = null }) {
   const noteRef = React.useRef(null);
   const [help, setHelp] = useState(false);
   // الاختصارات في الحاسوب وحده (sheet = الهاتف): مستمع على النافذة ما دامت اللوحة مفتوحة، والكتابة في حقل لا تُقرأ اختصارًا
@@ -468,6 +479,7 @@ function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, onP
           <button type="button" className="link small" onClick={() => setHelp(false)}>{XP_KEYS_AR.close}</button>
         </div>
       )}
+      <RowMsg m={msg} />
       <div className="xpp-focus-acts">
         <DisabledWhy why={f.rating ? null : XP_QUEUE_AR.approveWhy} text={XP_QUEUE_AR.approveWhy} id={`awhy-${x.id}`}><button type="button" className="btn gold" data-testid="xp-q-approve" disabled={busy || !f.rating} onClick={() => onSend(x, 'reviewed')} aria-keyshortcuts={sheet ? undefined : 'A'}>{XP_QUEUE_AR.approve}</button></DisabledWhy>
         <DisabledWhy why={why} text={RETURN_NEEDS_NOTE_AR} id={`why-${x.id}`}><button type="button" className="btn ghost" disabled={busy || !!why} onClick={() => onSend(x, 'returned')}>{XP_QUEUE_AR.returnNote}</button></DisabledWhy>
@@ -534,18 +546,22 @@ function CardLink({ sid, onBack, onFile }) {
   );
 }
 
-// rev: عداد مراجعة اللوحة؛ كل كتابة في أي قسم تزيده (onChanged) فتعيد الأقسام الشقيقة جلب حالها
+// rev: عداد هذا القسم وحده (revs في اللوحة)؛ يزيد حين يُطلب تحديثه من خارجه (إعادة العدّ بعد تعذّر)
+// changes: طلبات التعديل من صندوق الخادم، صفوفًا في الطابور. count: عدد القرارات من عدّ الصندوق الواحد (sectionCount)
+// onSettled: بعد كتابة ناجحة أُخرجت محليًا، تُحدَّث أعداد «مشاركوك» والصندوق وحدها. onReturned: ما أُعيد يُضاف إلى «أعدتُها» محليًا
 // تصور لوحة الخبير، المرحلة 1: «راجع» قسم واحد بطبقتين حقيقيتين (h3): «قرارات تنتظرك» طابور واحد لما يحبس المشارك (البطاقة
 // والوثيقة والتقييم الختامي نائبًا) بالمتأخر أولًا، و«للقراءة» ما لا يحبس أحدًا. القرار يُخرج صفه محليًا بعد نجاحه ويفتح التالي،
-// واللوحة تُزامَن مرة حين يُغلق الخبير التدفق أو ينتهي الطابور، لا بعد كل قرار.
+// وأعداد «مشاركوك» تُزامَن مرة حين يُغلق الخبير التدفق أو ينتهي الطابور، لا بعد كل قرار.
 // reveal: { pid, type, n } من «ينتظرني»: يُظهر صف المشارك نفسه (يرفع التصفية ويكمل الصفحة ويفتح المجموعة) لا رأس القسم
 // onTally: عدّ القسم لرأس «يومك» (xp-today.js) كلما تغيرت حمولته، فالإخراج المحلي بعد القرار ينقص المربع فورًا
-function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile = null, reveal = null, onTally = null, onData = null, kind = '' }) {
+function AdvisorReviews({ initial, rev = 0, onSettled = null, onReturned = null, onDecide = null, onFile = null, reveal = null, onTally = null, onData = null, onFail = null, kind = '', changes = [], box = null, count = null }) {
   const [d, setD] = useState(initial ?? null);
   const [open, setOpen] = useState(null);
   const [f, setF] = useState({ rating: 0, feedback: '', keep: false });
   const [busy, setBusy] = useState(false);
-  const [note, say] = useNotice();
+  // نتيجة كل فعل في موضعه: مفتاح الصف (gate:… أو cap:…) أو المجموعة (group:…) أو «اعرض المزيد» (more) أو مبادرات الفريق (team)
+  const [msg, setMsg] = useState(null);
+  const tell = (key, text, err = false) => setMsg(text ? { key, text, err } : null);
   // H12: «حسب المشارك» (الافتراضي، مع «علّمها كلها مقروءة») أو «حسب النموذج»: تسليمات نموذج واحد متتالية والمعيار بجانبها و«التالي»
   const [by, setBy] = useState(() => (parseXpRoute(location.pathname, location.search).read === 'model' ? 'model' : 'participant'));
   // H10: مجموعة «علّمها كلها مقروءة» تبقى مكانها صفًّا «تم ✓» لحظة قبل التحديث، فلا تقفز القائمة تحت المؤشر
@@ -559,8 +575,6 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   const [moreBusy, setMoreBusy] = useState(false);
   // إجابات ما فُتح من القائمة الخفيفة (ItemAnswers)، ما دام القسم قائمًا
   const answers = React.useRef(new Map());
-  // مزامنة اللوحة بعد قرار أُخرج محليًا تعيد رأسها وأقسامها الشقيقة، لا هذا القسم (البند 7: لا تُعاد قراءة القائمة بعد قرار)
-  const skipRev = React.useRef(false);
   const [limit, setLimit] = useState(QUEUE_PAGE);
   const [focus, setFocus] = useState(null);
   const [gone, setGone] = useState(null);
@@ -570,25 +584,23 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   const [groupsOpen, setGroupsOpen] = useState({});
   const [scrollTo, setScrollTo] = useState(null);
   const dirty = React.useRef(false);
-  const load = () => {
-    // المزامنة بعد قرار محلي (sync) تزيد rev للأقسام الشقيقة: هذا القسم يتخطاها مرة، فلا تُعاد قراءة قائمته
-    if (skipRev.current) { skipRev.current = false; return Promise.resolve(); }
-    return readWithRetry(() => xpCall('xp.reviews', order === 'late' ? undefined : { order })).then((r) => { answers.current.clear(); setD(r); });
-  };
+  const load = () => readWithRetry(() => xpCall('xp.reviews', order === 'late' ? undefined : { order })).then((r) => { answers.current.clear(); setD(r); });
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
-  useEffect(() => { if (!gone) return undefined; const t = setTimeout(() => setGone(null), 1600); return () => clearTimeout(t); }, [gone]);
-  useEffect(() => { onTally?.(reviewTally(d, { finals: !!onFile })); onData?.(d); }, [d]);
+  useEffect(() => { if (!gone) return undefined; const t = setTimeout(() => setGone(null), GONE_MS); return () => clearTimeout(t); }, [gone]);
+  useEffect(() => { onTally?.(reviewTally(d, { finals: !!onFile })); onData?.(d); onFail?.(!!d && !d.success); }, [d]);
   // شريحة الصندوق الواحد (بطاقات أو وثائق أو تقييم ختامي) تضبط نوع الطابور، و«الكل» وغيرها ترفعه
   useEffect(() => { setQf((cur) => (cur.kind === (INBOX_TO_QUEUE[kind] || '') ? cur : { ...cur, kind: INBOX_TO_QUEUE[kind] || '' })); setLimit(QUEUE_PAGE); }, [kind]);
-  const changed = () => (onChanged ? onChanged() : load());
-  // مزامنة اللوحة بعد قرارات أُخرجت محليًا: مرة واحدة حين يُغلق التدفق، والقسم نفسه لا يُعاد جلبه (حاله محلية صادقة)
-  const sync = () => { if (dirty.current) { dirty.current = false; if (onChanged) { skipRev.current = true; onChanged(); } } };
+  // الإجراء الجماعي ومبادرات الفريق: ما تغيّر لا يُعرف محليًا، فيُعاد القسم وأعداد «مشاركوك» وحدهما
+  const changed = () => { onSettled?.(); return load(); };
+  // بعد قرارات أُخرجت محليًا: طلب واحد لأعداد «مشاركوك» حين يُغلق التدفق، والقسم نفسه لا يُعاد جلبه (حاله محلية صادقة)
+  const sync = () => { if (dirty.current) { dirty.current = false; onSettled?.(); } };
   // صفحة من طابور الخادم (part = 'queue'): بعد المحمّل لـ«اعرض المزيد»، أو أولى بترتيب جديد
   const fetchQueue = async ({ replace = false, by = order } = {}) => {
     setMoreBusy(true);
     const r = await readWithRetry(() => xpCall('xp.reviews', { part: 'queue', order: by, offset: replace ? 0 : queueNextOffset(d) }));
     setMoreBusy(false);
-    if (!r?.success) { say(r?.message || XP_QUEUE_AR.retry, true); return false; }
+    if (!r?.success) { tell('more', r?.message || XP_QUEUE_AR.retry, true); return false; }
+    setMsg(null);
     setD((cur) => mergeQueueMore(cur, r, { replace }));
     return true;
   };
@@ -598,7 +610,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   const { groups, gates } = readingList(items, undefined, 'oldest');
   const caps = ready ? (d.capstones || []).filter(keep) : [];
   const finalsIn = ready && onFile ? d.team_finals || [] : [];
-  const queue = decisionQueue({ gates, caps, finals: finalsIn }, Date.now(), order);
+  const queue = decisionQueue({ gates, caps, finals: finalsIn, changes: onlyRef || !onFile ? [] : changes }, Date.now(), order);
   const rows = filterQueue(queue, qf).filter((r) => r.key !== undoQ?.key);
   // «من ينتظرني» إلى الصف نفسه: يُرفع ما يخفيه (التصفية والصفحة والطيّ)، ثم يُمرَّر إليه بعد الرسم
   useEffect(() => {
@@ -634,8 +646,10 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
     return () => { off(); const q = pendingCard.current; if (q?.state === 'waiting') q.flush({ keepalive: true }); };
   }, []);
   useSheetHistory(phone && !!focus, () => closeSheet.current?.());
-  if (canRetry(d)) return <SectionRetry title={XP_QUEUE_AR.section} res={d} onRetry={load} />;
-  if (!showReviews(d)) return null;
+  // من لا طابور له (ليس مستشارًا، أو تعذّرت قراءته): طلبات التعديل قائمة وحدها فلا تختفي
+  const changesCard = onFile && (!kind || kind === 'change') ? <FileItems id="xp-changes" title={XP_INBOX_AR.changeTitle} items={changes} onOpen={onFile} queue={box} /> : null;
+  if (canRetry(d)) return <>{changesCard}<SectionRetry title={XP_QUEUE_AR.section} res={d} onRetry={load} /></>;
+  if (!showReviews(d) || (!d.advisor && kind === 'change')) return changesCard;
   // فرق الخبراء (المرحلة 1): «للاطلاع» عدد منفصل عن «بانتظار قراري»، ولا يدخل العدّ القائم ولا الصندوق
   const team = teamCounts(d);
   // شريحة الصندوق: «فريقي» مبادرات الفريق بقرارك وحدها، و«قراءة» المجموعات وحدها، والبطاقات والوثائق والختامي الطابور وحده
@@ -649,7 +663,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
       <li key={`t:${c.participant_id}`} className="xpp-ritem">
         <div className="xpp-ritem-head"><span><b><bdi>{c.participants?.full_name}</bdi>{c.participants?.is_test && <span className="chip"> حساب اختبار</span>}</b> · {XP_QUEUE_AR.kindLong.doc} <small className="muted">{fmt(c.submitted_at)}</small> <span className="chip">{c.can_decide ? roleBadgeAr({ my_role: 'deputy_approved' }) : XP_QUEUE_AR.view}</span></span>
           {open !== `team:${c.participant_id}` && <button type="button" className={`btn sm${c.can_decide ? ' gold' : ' ghost'}`} onClick={() => setOpen(`team:${c.participant_id}`)}>{c.can_decide ? XP_QUEUE_AR.review : XP_QUEUE_AR.view}</button>}</div>
-        {open === `team:${c.participant_id}` && <CapstoneReviewForm teamOnly pid={c.participant_id} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); say(m); changed(); }} />}
+        {open === `team:${c.participant_id}` && <CapstoneReviewForm teamOnly pid={c.participant_id} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); tell('team', m); changed(); }} />}
       </li>
     ))}</ul>
   );
@@ -664,15 +678,18 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
       ))}</ul>
     );
     return (
+      <>
+      {changesCard}
       <section className="card stack xpp-rv" aria-labelledby="xp-reviews">
         <h2 className="as-h3" id="xp-reviews">مبادرات فريقي</h2>
-        <Notice note={note} onClose={() => say(null)} reveal />
+        <RowMsg m={msg} />
         {team && parts.team && <p className="small muted" data-testid="xp-team-read">{team.line}</p>}
         {parts.team && teamErr}
         {teamList}
         {finals}
         {hasBulk(d) && <div className="xpp-bar"><XpBulk onChanged={changed} /></div>}
       </section>
+      </>
     );
   }
   const refCount = new Set([...(d.items || []), ...(d.capstones || [])].filter((x) => x.referred).map((x) => x.participant_id)).size;
@@ -681,21 +698,21 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   // العدّاد الصادق الواحد (المرحلة 3): من إجماليات الخادم بلا حساب الاختبار (reviewTally نفسها التي تعدّ مربعات «يومك»)، لا من المعروض
   const shownRead = groups.reduce((n, g) => n + g.items.length, 0);
   const all = reviewTally(d, { finals: !!onFile }) || { decisions: queue.length, reading: shownRead };
-  const waiting = all.decisions + all.reading;
   // «المحال إليّ» يقصر القائمتين على المحمّل منه، فعدّادا الطبقتين عدد ما يُعرض حينها
-  const tally = onlyRef ? { decisions: queue.length, reading: shownRead } : all;
+  // عدد القرارات من عدّ الصندوق الواحد (count، sectionCount): ما في شريحة الصندوق هو ما في عنوان القسم
+  const tally = onlyRef ? { decisions: queue.length, reading: shownRead } : { ...all, decisions: count ?? all.decisions };
   // سطرا القطع: لكل قائمة سقفها وعددها الدقيق، بأصله (مع حساب الاختبار المعروض بشارته) ومعه ما لا يُعدّ منه
   const allRead = readingList(ready ? d.items || [] : [], undefined, 'oldest').groups.reduce((n, g) => n + g.items.length, 0);
   const capRead = readCapAr(allRead, d.read_total ?? d.pending_total, 'read', Number.isFinite(d.read_counted) ? d.read_total - d.read_counted : 0);
-  const qTotal = queueTotalFor(d, { ...qf, ref: onlyRef }, finalsIn.length);
+  const changeRows = queue.filter((r) => r.kind === 'change');
+  const qTotal = queueTotalFor(d, { ...qf, ref: onlyRef }, finalsIn.length, { total: changeRows.length, late: changeRows.filter((r) => r.age.late > 0).length });
   const qShown = filterQueue(queue, { ...qf, q: '' }).length;
   const qTests = Number.isFinite(d.queue_counted) && !qf.kind && !qf.late ? d.queue_total - d.queue_counted : 0;
   const capGates = qTotal != null ? readCapAr(qShown, qTotal, 'gates', qTests) : null;
   const serverMore = queueHasMore(d);
-  const lateN = Number.isFinite(d.gates_late) && Number.isFinite(d.capstones_late) ? d.gates_late + d.capstones_late + queue.filter((r) => r.kind === 'final' && r.age.late > 0).length : queue.filter((r) => r.age.late > 0).length;
+  const lateN = Number.isFinite(d.gates_late) && Number.isFinite(d.capstones_late) ? d.gates_late + d.capstones_late + queue.filter((r) => (r.kind === 'final' || r.kind === 'change') && r.age.late > 0).length : queue.filter((r) => r.age.late > 0).length;
   const cohortName = new Map((d.cohorts || []).map((c) => [c.id, c.name]));
   const cohorts = (d.cohorts || []).filter((c) => queue.some((r) => r.cohort === c.id));
-  const kinds = QUEUE_KINDS.filter((k) => queue.some((r) => r.kind === k));
   const page = rows.slice(0, limit);
   // «اعرض 25 أخرى (بقي N)»: N من إجمالي الخادم حين يُعرف للشرائح المختارة، وإلا من المحمّل؛ وما بعد المحمّل يُطلب من الخادم
   const more = morePage(page.length, qTotal != null && !qf.q.trim() ? Math.max(qTotal, rows.length) : rows.length);
@@ -718,34 +735,36 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   closeSheet.current = () => openFocus(null);
   const done = (d.items || []).filter((x) => x.status !== 'submitted').slice(0, 8);
   const send = async (x, status) => {
-    const gate = isGateModel(x.learning_models?.key);
-    if (status === 'returned' && !f.feedback.trim()) { say(RETURN_NEEDS_NOTE_AR, true); return; }
-    setBusy(true); say(null);
+    const at = `read:${x.id}`;
+    if (status === 'returned' && !f.feedback.trim()) { tell(at, RETURN_NEEDS_NOTE_AR, true); return; }
+    setBusy(true); setMsg(null);
     // H9: في الإعادة يختار الخبير تعليق الاحتساب حتى يعيد التسليم (الافتراضي) أو إبقاءه محتسبًا
-    const r = await xpCall('xp.review', { id: x.id, status, rating: f.rating || null, feedback: f.feedback, ...(status === 'returned' && !gate ? { keep_counted: !!f.keep } : {}) });
+    const r = await xpCall('xp.review', { id: x.id, status, rating: f.rating || null, feedback: f.feedback, ...(status === 'returned' ? { keep_counted: !!f.keep } : {}) });
     setBusy(false);
     // الفشل يُبقي الصف مكانه برسالته (العلة 10): لا يُخرج شيء قبل نجاح الطلب
-    if (!r.success) { say(r.message, true); return; }
-    say(status === 'returned' ? (gate ? 'أُعيدت البطاقة للمشارك بملاحظتك.' : f.keep ? 'أُعيد للمشارك ليعدّله، ويبقى محتسبًا له.' : 'أُعيد للمشارك ليعدّله، ويُعلَّق احتسابه حتى يعيد تسليمه.') : (gate ? 'اعتُمدت البطاقة.' : 'حُفظت ملاحظتك.'));
+    if (!r.success) { tell(at, r.message, true); return; }
+    tell(`group:${x.participant_id}`, status === 'returned' ? (f.keep ? 'أُعيد للمشارك ليعدّله، ويبقى محتسبًا له.' : 'أُعيد للمشارك ليعدّله، ويُعلَّق احتسابه حتى يعيد تسليمه.') : 'حُفظت ملاحظتك.');
     dirty.current = true;
-    const key = `gate:${x.id}`;
-    const nextGate = gate ? nextCard(rows, key) : null;
-    const nextRead = !gate && by === 'model' ? nextOf(x) : null;
-    if (gate) setGone({ key, name: x.participants?.full_name || '', at: page.findIndex((y) => y.key === key) });
+    const nextRead = by === 'model' ? nextOf(x) : null;
     answers.current.delete(x.id);
     setD((cur) => settleItem(cur, x.id, { status, rating: f.rating || null, feedback_ar: f.feedback }));
-    if (gate) openFocus(nextGate);
-    else openItem(nextRead);
+    openItem(nextRead);
   };
   // قرار البطاقة بنافذة تراجع: لا طلب قبل انتهاء العدّ أو «أرسل الآن» أو المغادرة، والتراجع يعيد البطاقة بما كُتب فيها.
   // قرار جديد يرسل المعلّق قبله فورًا، فلا يتعلق إلا قرار واحد ولا يُرسل قرار مرتين (createUndoSend يحرس الإرسال بعلم)
-  const commitCard = async (x, status, fs, keepalive) => {
+  const commitCard = async (x, status, fs, keepalive, at) => {
     const key = `gate:${x.id}`;
     const r = await xpCall('xp.review', { id: x.id, status, rating: fs.rating || null, feedback: fs.feedback }, keepalive ? { keepalive: true } : null);
     if (pendingCard.current?.key === key) pendingCard.current = null;
     setUndoQ((u) => (u?.key === key ? null : u));
-    if (!r?.success) { say(r?.message || XP_QUEUE_AR.retry, true); return r; }
-    say(status === 'returned' ? 'أُعيدت البطاقة للمشارك بملاحظتك.' : 'اعتُمدت البطاقة.');
+    // الفشل يعيد البطاقة إلى صفها ورسالته تحتها، ويقولها كذلك لوحُ البطاقة المفتوحة بعدها إن كانت
+    if (!r?.success) {
+      setMsg({ key, err: true, text: r?.message || XP_QUEUE_AR.retry, name: x.participants?.full_name || '' });
+      setFocus((cur) => { if (cur == null) setTimeout(() => setScrollTo(`[data-xp-row="${key}"]`), 0); return cur; });
+      return r;
+    }
+    setGone({ key, name: x.participants?.full_name || '', at, text: status === 'returned' ? 'أُعيدت البطاقة للمشارك بملاحظتك.' : 'اعتُمدت البطاقة.' });
+    if (status === 'returned') onReturned?.({ kind: 'card', id: x.id, participant_id: x.participant_id, name: x.participants?.full_name || '', test: !!x.participants?.is_test, at: new Date().toISOString(), note: fs.feedback });
     dirty.current = true;
     answers.current.delete(x.id);
     setD((cur) => settleItem(cur, x.id, { status, rating: fs.rating || null, feedback_ar: fs.feedback }));
@@ -754,15 +773,16 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
     return r;
   };
   const decideCard = (x, status) => {
-    if (status === 'returned' && !f.feedback.trim()) { say(RETURN_NEEDS_NOTE_AR, true); return; }
+    if (status === 'returned' && !f.feedback.trim()) { tell(`gate:${x.id}`, RETURN_NEEDS_NOTE_AR, true); return; }
     pendingCard.current?.flush();
     const key = `gate:${x.id}`;
     const fs = { ...f };
     const nextGate = nextCard(rows, key);
-    say(null);
+    const at = Math.max(0, page.findIndex((y) => y.key === key));
+    setMsg(null);
     const p = createUndoSend({
       ms: UNDO_MS,
-      send: ({ keepalive }) => commitCard(x, status, fs, keepalive),
+      send: ({ keepalive }) => commitCard(x, status, fs, keepalive, at),
       onTick: (left) => setUndoQ((u) => (u?.key === key ? { ...u, left } : u)),
     });
     p.key = key;
@@ -777,18 +797,18 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
     pendingCard.current = null;
     setUndoQ(null);
     setFocus(u.key); setOpen(null); setF(u.fs);
-    say(UNDO_AR.undone);
+    tell(u.key, UNDO_AR.undone);
   };
   // H10: إجراء جماعي بلا تراجع، فيُؤكَّد بعدد ما سيُعلَّم مقروءًا. البطاقات (البوابات) خارجه.
   // المرحلة 3، البند 6: يُرسل معرّفات المعروض وحدها، فيُعلِّم الخادم ما رآه الخبير بالعدد الذي أكّده، لا كل المسلَّم للمشارك
   const readAll = async (g) => {
     if (!(await askConfirm(readAllConfirm(g), { ok: 'علّمها مقروءة' }))) return;
     const ids = g.items.map((x) => x.id);
-    setBusy(true); say(null);
+    setBusy(true); setMsg(null);
     const r = await xpCall('xp.review-bulk', { participant_id: g.id, ids });
     setBusy(false);
-    if (!r.success) { say(r.message, true); return; }
-    say(XP_QUEUE_AR.readMarked(Number.isFinite(r.marked) ? r.marked : ids.length, ids.length, g.name));
+    if (!r.success) { tell(`group:${g.id}`, r.message, true); return; }
+    tell(`group:${g.id}`, XP_QUEUE_AR.readMarked(Number.isFinite(r.marked) ? r.marked : ids.length, ids.length, g.name));
     setReadDone(g.id);
     setTimeout(() => { setReadDone(null); for (const id of ids) answers.current.delete(id); setD((cur) => settleMany(cur, ids, { status: 'reviewed' })); dirty.current = true; sync(); }, 1200);
   };
@@ -805,6 +825,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
             {!inModel && <ItemAnswers x={x} cache={answers} />}
             <RubricRadios value={f.rating} optional onChange={(n) => setF({ ...f, rating: n })} />
             <textarea className="input" rows={3} maxLength={4000} aria-label={XP_QUEUE_AR.readNotePh} placeholder={XP_QUEUE_AR.readNotePh} value={f.feedback} onChange={(e) => setF({ ...f, feedback: e.target.value })} />
+            {msg?.key === `read:${x.id}` && <RowMsg m={msg} />}
             <div className="row">
               <button type="button" className="btn sm" disabled={busy} onClick={() => send(x, 'reviewed')}>{f.feedback.trim() || f.rating ? XP_QUEUE_AR.sendNote : XP_QUEUE_AR.readOne}</button>
               {/* فصل في وثيقة المبادرة: ملاحظة لا إعادة («الوثيقة الحية»، chapterNoteOnly) */}
@@ -824,26 +845,32 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   };
   // صف الطابور: صورة أحرف، والاسم بوزن 600، والجهة وتاريخ التسليم، وشارة النوع وحبة العمر والإحالة، وفعل أساسي ذهبي واحد
   const queueRow = (r) => {
-    const act = r.kind === 'gate' ? () => openFocus(r) : r.kind === 'final' ? () => onFile(r.pid) : onDecide ? () => onDecide(r.pid) : () => setOpen(`cap:${r.pid}`);
+    const act = r.kind === 'gate' ? () => openFocus(r) : r.kind === 'final' || r.kind === 'change' ? () => onFile(r.pid) : onDecide ? () => onDecide(r.pid) : () => setOpen(`cap:${r.pid}`);
     const capOpen = r.kind === 'doc' && open === `cap:${r.pid}`;
     return (
-      <li key={r.key} className="xpp-qrow" data-xp-row={r.key}>
+      <li key={r.key} className="xpp-qrow" data-xp-row={r.key} data-inbox-key={r.kind === 'change' ? r.key : undefined}>
         <span className="sh-avatar" aria-hidden="true">{initialsOf(r.name)}</span>
         <span className="xpp-qmain"><b className="xpp-qname"><bdi>{r.name}</bdi>{r.test && <span className="chip"> {XP_QUEUE_AR.test}</span>}</b>
-          <span className="xpp-qsub">{[r.org, cohorts.length > 1 ? cohortName.get(r.cohort) : null, `${XP_QUEUE_AR.submitted} ${fmt(r.at)}`, r.revisions ? XP_QUEUE_AR.revised(r.revisions) : null].filter(Boolean).join(' · ')}</span></span>
+          <span className="xpp-qsub">{[r.org, cohorts.length > 1 ? cohortName.get(r.cohort) : null, r.text || null, r.at ? `${r.kind === 'change' ? XP_QUEUE_AR.asked : XP_QUEUE_AR.submitted} ${fmt(r.at)}` : null, r.revisions ? XP_QUEUE_AR.revised(r.revisions) : null].filter(Boolean).join(' · ')}</span></span>
         <span className="xpp-qmeta"><span className={`chip xpp-kind k-${r.kind}`} data-kind={r.kind} title={`${XP_QUEUE_AR.kindLong[r.kind]}: ${XP_QUEUE_AR.kindHint[r.kind]}`}>{XP_QUEUE_AR.kind[r.kind]}</span><span className={`chip xpp-age ${r.age.tone}`}>{r.age.text}</span><RefBadge x={r} /></span>
         <span className="xpp-qact">
           {!capOpen && <button type="button" className="btn gold sm" data-testid={r.kind === 'doc' && onDecide ? 'xp-open-decide' : 'xp-q-review'} onClick={act}>{XP_QUEUE_AR.review}</button>}
           {/* الوثيقة: صفحة القرار (المرحلة 3) هي الفعل الأساسي، والنافذة والقرار السريع في «⋯» */}
           {r.kind === 'doc' && <details className="xpp-more"><summary aria-label={`${XP_QUEUE_AR.moreActions}: ${r.name}`}>⋯</summary>
             <div>
-              <button type="button" onClick={async (e) => { e.currentTarget.closest('details').open = false; const m = await openInitiative(r.pid); if (m) say(m, true); }}>{XP_QUEUE_AR.openWindow}</button>
+              <button type="button" onClick={async (e) => { e.currentTarget.closest('details').open = false; const m = await openInitiative(r.pid); if (m) tell(r.key, m, true); }}>{XP_QUEUE_AR.openWindow}</button>
               {onDecide && !capOpen && <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; setOpen(`cap:${r.pid}`); }}>{XP_QUEUE_AR.quick}</button>}
             </div></details>}
         </span>
+        {msg?.key === r.key && <RowMsg m={msg} />}
         {capOpen && <div style={{ gridColumn: '1 / -1' }} className="stack">
           {/* القرار في الوثيقة يُخرج صفها محليًا (المرحلة 3، البند 7)، ثم تُزامَن اللوحة بلا إعادة قراءة القائمة */}
-          <CapstoneReviewForm pid={r.pid} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); say(m); setD((cur) => settleDoc(cur, r.pid)); dirty.current = true; sync(); }} />
+          <CapstoneReviewForm pid={r.pid} onClose={() => setOpen(null)} onDone={(m, o) => {
+            setOpen(null); setMsg(null);
+            setGone({ key: r.key, name: r.name, at: Math.max(0, page.findIndex((y) => y.key === r.key)), text: m });
+            if (o?.decision === 'return') onReturned?.({ kind: 'doc', id: r.pid, participant_id: r.pid, name: r.name, test: r.test, at: new Date().toISOString(), note: '' });
+            setD((cur) => settleDoc(cur, r.pid)); dirty.current = true; sync();
+          }} />
           {/* مسيرة الوثيقة بجانب القرار (المرحلة الأولى): خط الأساس مقابل المرسلة، مطوية حتى تُطلب */}
           <DocJourney pid={r.pid} />
         </div>}
@@ -851,39 +878,38 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
     );
   };
   const cards = rows.filter((r) => r.kind === 'gate');
+  // الصف المقضي: يبقى مكانه لحظات بنتيجته («اعتُمدت البطاقة.») ثم يزول، فالنتيجة حيث كان الفعل
+  const ghostRow = gone && <li key={`gone:${gone.key}`} className="xpp-gone is-said" data-testid="xp-gone"><bdi>{gone.name}</bdi><span className="chip ok" role="status">{gone.text || XP_QUEUE_AR.done}</span></li>;
   const listed = page.flatMap((r, i) => {
-    const ghost = gone && gone.at === i ? [<li key={`gone:${gone.key}`} className="xpp-gone" aria-hidden="true"><bdi>{gone.name}</bdi><span className="chip ok">{XP_QUEUE_AR.done}</span></li>] : [];
+    const ghost = gone && gone.at === i ? [ghostRow] : [];
     if (r.key !== focus) return [...ghost, queueRow(r)];
     const nx = nextCard(rows, r.key);
     const pv = prevCard(rows, r.key);
     return [...ghost, <FocusPanel key={r.key} sheet={phone} r={r} pos={cards.indexOf(r) + 1} total={cards.length} f={f} setF={setF} busy={busy} onSend={decideCard} cache={answers}
+      msg={msg?.key === r.key ? msg : msg?.err && msg.name ? { ...msg, text: `${msg.name}: ${msg.text}` } : null}
       onClose={() => { openFocus(null); setScrollTo(`[data-xp-row="${r.key}"]`); }} onNext={nx ? () => openFocus(nx) : null} onPrev={pv ? () => openFocus(pv) : null} />];
   });
-  if (gone && gone.at >= page.length && gone.at >= 0) listed.push(<li key={`gone:${gone.key}`} className="xpp-gone" aria-hidden="true"><bdi>{gone.name}</bdi><span className="chip ok">{XP_QUEUE_AR.done}</span></li>);
+  if (gone && gone.at >= page.length) listed.push(ghostRow);
   const nothing = !queue.length && !groups.length && !(d.team_items || []).length;
   return (
     <section className="card stack xpp-rv" aria-labelledby="xp-reviews">
-      <h2 className="as-h3" id="xp-reviews">{XP_QUEUE_AR.section} <span className={`xpp-count${waiting ? '' : ' quiet'}`}><bdi>{waiting}</bdi></span></h2>
-      <Notice note={note} onClose={() => say(null)} reveal />
+      <h2 className="as-h3" id="xp-reviews">{XP_QUEUE_AR.section} </h2>
       {undoQ && <div className="undo-float"><UndoToast kind={undoQ.kind} left={undoQ.left} onUndo={undoCard} onNow={() => pendingCard.current?.flush()} /></div>}
       {d.supervisor && refCount > 0 && <SegRadio label={REFERRED_AR.filter} testid="xp-referred-filter" value={onlyRef}
         options={[[false, REFERRED_AR.all], [true, `${REFERRED_AR.filter} · ${refCount}`]]} onChange={(k) => { setOnlyRef(k); setOpen(null); openFocus(null); }} />}
       {/* الإجراءات الجماعية على مبادرات مشاركيه (المرحلة 5): بعد البنود لا قبلها (تقييم التجربة 2026-12-14)، ويبقى ولو فرغ الطابور */}
       {nothing && !onlyRef
-        ? <><div className="xpp-clear" role="status"><b>{XP_QUEUE_AR.allDone}</b><p className="small muted">{XP_QUEUE_AR.allDoneHint}</p></div><div className="xpp-bar"><XpBulk onChanged={changed} /></div></>
+        ? <>{ghostRow && <ul className="xpp-q">{ghostRow}</ul>}{msg && <RowMsg m={msg} />}<div className="xpp-clear" role="status"><b>{XP_QUEUE_AR.allDone}</b><p className="small muted">{XP_QUEUE_AR.allDoneHint}</p></div><div className="xpp-bar"><XpBulk onChanged={changed} /></div></>
         : <>
           {/* «قرارات تنتظرك»: طابور واحد بالمتأخر أولًا، بحث وشرائح، و25 صفًّا ثم «اعرض المزيد» */}
           <div className="xpp-sub" aria-labelledby="xp-decisions" hidden={!parts.queue && !parts.team} style={parts.queue || parts.team ? undefined : { display: 'none' }} data-testid="xp-decisions-sub">
             <div className="xpp-sub-head">
               <h3 id="xp-decisions">{XP_QUEUE_AR.decisions} <span className={`xpp-count${tally.decisions ? '' : ' quiet'}`}><bdi>{tally.decisions}</bdi></span></h3>
-              {kinds.length > 1 && <SegRadio label={XP_QUEUE_AR.kinds} value={qf.kind} options={[['', XP_QUEUE_AR.all], ...kinds.map((k) => [k, XP_QUEUE_AR.kind[k]])]} onChange={(k) => { setQf({ ...qf, kind: k }); setLimit(QUEUE_PAGE); }} />}
               {/* الدفعة (المرحلة 3): من الخادم لكل صف، والشريحة حين يجمع الطابور أكثر من دفعة */}
               {cohorts.length > 1 && <SegRadio label={XP_QUEUE_AR.cohort} testid="xp-cohort-filter" value={qf.cohort} options={[['', XP_QUEUE_AR.all], ...cohorts.map((c) => [c.id, c.name])]} onChange={(k) => { setQf({ ...qf, cohort: k }); setLimit(QUEUE_PAGE); }} />}
             </div>
             <p className="small muted">{XP_QUEUE_AR.decisionsHint}</p>
-            {team && parts.team && <p className="small muted" data-testid="xp-team-read">مبادرات فريقي: بانتظار قراري <bdi>{(d.capstones_counted ?? caps.length) + team.toDecide}</bdi> · {team.line}</p>}
-            {parts.team && teamErr}
-            {teamList}
+            {team && parts.team && <p className="small muted" data-testid="xp-team-read">مبادرات فريقي: {team.line}</p>}
             {parts.queue && <>
             {queue.length >= QUEUE_SEARCH_FROM && <div className="xpp-tools">
               <input className="input" type="search" aria-label={XP_QUEUE_AR.search} placeholder={XP_QUEUE_AR.search} value={qf.q} onChange={(e) => { setQf({ ...qf, q: e.target.value }); setLimit(QUEUE_PAGE); }} />
@@ -892,11 +918,15 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
             </div>}
             {capGates && queue.length > 0 && <p className="small muted" role="note" data-testid="xp-queue-cap">{capGates}</p>}
             {qf.q.trim() && serverMore && <p className="small muted" role="note">{XP_QUEUE_AR.searchLoaded(queue.length)}</p>}
-            {!queue.length ? <p className="muted small">{XP_QUEUE_AR.emptyDecisions}</p>
-              : !rows.length ? <p className="muted small">{XP_QUEUE_AR.noMatch}</p>
+            {box?.truncated && changeRows.length > 0 && <p className="small muted" role="note">{queueCutAr(box)}</p>}
+            {!rows.length && !gone ? <p className="muted small">{queue.length && (qf.q.trim() || qf.late || qf.cohort) ? XP_QUEUE_AR.noMatch : XP_QUEUE_AR.emptyDecisions}</p>
               : <ul className="xpp-q" aria-labelledby="xp-decisions" data-testid="xp-queue">{listed}</ul>}
             {more.left > 0 && <button type="button" className="btn ghost sm xpp-more-btn" data-testid="xp-queue-more" disabled={moreBusy} aria-busy={moreBusy || undefined} onClick={showMore}>{moreBusy ? XP_QUEUE_AR.loading : XP_QUEUE_AR.more(more.page, more.left)}</button>}
+            {msg?.key === 'more' && <RowMsg m={msg} />}
             </>}
+            {parts.team && teamErr}
+            {parts.team && msg?.key === 'team' && <RowMsg m={msg} />}
+            {teamList}
           </div>
           <div className="xpp-bar"><XpBulk onChanged={changed} /></div>
           {/* «للقراءة»: لا تحبس أحدًا. المبدّل وسطر القطع في رأس القسم، والمجموعات مطوية إلا أطولها انتظارًا */}
@@ -908,6 +938,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
             </div>
             <p className="small muted">{XP_QUEUE_AR.readingHint}</p>
             {capRead && groups.length > 0 && <p className="small muted" role="note">{capRead}</p>}
+            {msg?.key?.startsWith('group:') && (by === 'model' || !groups.some((g) => `group:${g.id}` === msg.key) || readDone) && <RowMsg m={msg} />}
             {!groups.length && <p className="muted small">{XP_QUEUE_AR.emptyReading}</p>}
             {by === 'participant' && groups.map((g, gi) => (readDone === g.id
               ? <div key={g.id} className="row between xpp-gone" data-testid="read-done"><b><bdi>{g.name}</bdi></b><span className="chip ok">{XP_QUEUE_AR.done}</span></div>
@@ -916,6 +947,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
                   <span className="xpp-qmain"><b className="xpp-qname"><bdi>{g.name}</bdi>{g.test && <span className="chip"> {XP_QUEUE_AR.test}</span>}</b><span className="xpp-qsub">{[g.org, (d.cohorts || []).length > 1 ? cohortName.get(g.items[0]?.cohort_id) : null, `${XP_QUEUE_AR.lastAt} ${fmt(g.last)}`].filter(Boolean).join(' · ')}</span></span>
                   <span className="xpp-count quiet"><bdi>{g.items.length}</bdi></span></summary>
                 <div className="xpp-group-body">
+                  {msg?.key === `group:${g.id}` && <RowMsg m={msg} />}
                   <div className="xpp-group-acts"><button type="button" className="link small" disabled={busy || !!readDone} onClick={() => readAll(g)}>{XP_QUEUE_AR.readAll(g.items.length)}</button></div>
                   {g.items.map((x) => item(x))}
                 </div>
@@ -944,14 +976,18 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
 }
 
 // مشاركو الخبير (المرحلة 9): دفعاته بصفته مستشارها، ومن أُسند إليه بطلب خدمة؛ لكلٍّ موجز وملف
+// أقسام لا يغيّرها العمل في ملف مشارك (CARRIED) تُركَّب بعد الرجوع من آخر قراءة لها من الخادم ما دام عمر القراءة دون CARRY_MS.
+// الأقران خارجها لأن ملف المشارك يحسم إجاباتهم (PeerPending)، والورش لأن ورقتها ورمزها يتبدلان بالوقت
+const CARRY_MS = 5 * 60e3;
+const CARRIED = ['second', 'panel_calls', 'panel_items'];
 const MINE_PAGE = 12;
 // show360: مفتاح 360 من لوحة الخبير (features)؛ مطفأ فلا بطاقة 360 ولا طلب لها
 // onQueue: صندوق الخبير (expertQueue) يعود مع كل قراءة للقائمة، فيُحدَّث به عداد رأس اللوحة بعد الإجراء بلا طلب ثانٍ
 // آخر قائمة ناجحة تبقى معروضة بسطر وزر حين يتعذّر التحديث (rosterState، N2)
-function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQueue }) {
+function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQueue, onFail = null }) {
   const [view, setView] = useState(() => (initial ? rosterState(null, initial) : { d: null, stale: null }));
   const d = view.d;
-  const load = () => readWithRetry(() => xpCall('xp.participants')).then((r) => { setView((v) => rosterState(v.d, r)); if (r?.success && r.queue) onQueue?.(r.queue); });
+  const load = () => readWithRetry(() => xpCall('xp.participants')).then((r) => { setView((v) => rosterState(v.d, r)); if (r?.success && r.queue) onQueue?.(r.queue); onFail?.(canRetry(r)); });
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
   const decide = async (b) => { const r = await xpCall('xp.rater-confirm', b); if (r.success) load(); return r; };
   // خمسون مشاركًا في القائمة: من ينتظرك أولًا ثم المتأخر ثم بالاسم، وبحث وتصفية، وعرض مختصر يُوسَّع
@@ -987,7 +1023,7 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQue
       {d?.truncated && <p className="small muted" role="note">{rosterLineAr(d)}</p>}
       {view.stale && <RetryLine res={{ ...view.stale, message: XP_STALE_AR.line, code: 'busy' }} onRetry={load} />}
       {/* رد ناجح بلا items (خادم أقدم أو رد ناقص) يُعامل قائمة فارغة: لا يُسقط القسم كله ومعه ما فوقه (نتيجة الإجراء الجماعي بعد onChanged) */}
-      {!d ? <p className="muted small">جارٍ التحميل…</p> : !d.success ? <RetryLine res={d} onRetry={load} /> : !d.items?.length ? <p className="muted small">لا مشاركين مسندين إليك الآن. حين تصير مستشارًا أساسيًا لدفعة أو يُقبل طلب خدمة لك يظهرون هنا.</p>
+      {!d ? <p className="muted small">جارٍ التحميل…</p> : !d.success ? <RetryLine res={d} onRetry={load} /> : !d.items?.length ? <p className="muted small">لا مشاركين مسندين إليك الآن. حين تصير مستشارًا لدفعة أو يُقبل طلب خدمة لك يظهرون هنا.</p>
         : (
           <>
             {d.items.length > MINE_PAGE && (
@@ -1003,8 +1039,8 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQue
             <div className="row between"><b>{x.name}{x.is_test && <span className="chip"> حساب اختبار</span>}</b>
               <span className="row">{x.needs > 0 && <span className="chip warn">{countAr(x.needs, 'إجراء واحد', 'إجراءان', 'إجراءات', 'إجراءً')} بانتظارك</span>}{x.stuck_days > 0 && <span className="chip bad" title={x.stuck_title ? `عالق في «${x.stuck_title}»` : undefined}>عالق {daysObjAr(x.stuck_days)}</span>}
                 <button className="btn ghost sm" onClick={() => onOpen(x.id)}>افتح الملف</button></span></div>
-            <small className="muted">{x.degraded ? [x.advisor ? 'مستشارها' : x.role_ar, XP_STALE_AR.row].filter(Boolean).join(' · ')
-              : [x.cohort ? cohortAr(x.cohort) : null, x.advisor ? 'مستشارها' : x.role_ar, x.level_ar ? `${x.level_ar}${x.approved ? '' : ' (مبدئي)'}` : 'بلا قياس بعد', x.stage ? `المرحلة: ${x.stage}` : null, x.progress != null ? `${x.progress}٪` : null, x.continuous != null ? `المستمر ${x.continuous}٪` : null].filter(Boolean).join(' · ')}</small>
+            <small className="muted">{x.degraded ? [x.advisor ? ROLE_AR.advisorSelf : x.role_ar, XP_STALE_AR.row].filter(Boolean).join(' · ')
+              : [x.cohort ? cohortAr(x.cohort) : null, x.advisor ? ROLE_AR.advisorSelf : x.role_ar, x.level_ar ? `${x.level_ar}${x.approved ? '' : ' (مبدئي)'}` : 'بلا قياس بعد', x.stage ? `المرحلة: ${x.stage}` : null, x.progress != null ? fmtPct(x.progress) : null, x.continuous != null ? `${TERM_AR.continuous} ${fmtPct(x.continuous)}` : null].filter(Boolean).join(' · ')}</small>
           </div>
             ))}
             {shown.length < rows.length && <button className="btn ghost sm" onClick={() => setAll(true)}>اعرض الكل ({rows.length})</button>}
@@ -1032,23 +1068,26 @@ function RosterFacets({ facets, value, onChange }) {
 
 // طلبات الأقران في دفعات الخبير (المرحلة 8): يؤكّد أو يصحّح أو يخفي إجابات الزملاء، ويجيب بنفسه
 // onCount: ما ينتظر تأكيده لمربع «ردود» في رأس «يومك»
-function PeerQueue({ initial, rev = 0, onChanged, onCount = null }) {
+function PeerQueue({ initial, rev = 0, onChanged, onCount = null, onFail = null }) {
   const [d, setD] = useState(initial ?? null);
-  useEffect(() => { onCount?.(d?.success && d.advisor ? peerQueueView(d.items).pending : 0); }, [d]);
+  useEffect(() => { onCount?.(d?.success && d.advisor ? peerQueueView(d.items).pending : 0); onFail?.(canRetry(d)); }, [d]);
   const [note, setNote] = useState({});
   const [reply, setReply] = useState({});
   const [busy, setBusy] = useState(false);
-  const [result, say] = useNotice();
+  // نتيجة الفعل في بطاقة طلبها: { rid, at, text, err }، ومن خرج من القائمة تبقى نتيجته في مكانه
+  const [done, setDone] = useState(null);
   const load = () => readWithRetry(() => xpCall('xp.peer-list')).then(setD);
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
   if (canRetry(d)) return <SectionRetry title="طلبات الأقران" res={d} onRetry={load} />;
   if (!d?.success || !d.advisor) return null;
-  const act = async (action, body, ok) => {
-    setBusy(true);
+  const act = async (rid, action, body, ok) => {
+    const at = open.findIndex((x) => x.id === rid);
+    setBusy(true); setDone(null);
     const r = await xpCall(action, body);
     setBusy(false);
-    if (!r.success) return say(r.message, true);
-    say(ok); setD(r); onChanged?.();
+    // الفشل لا يحدّث شيئًا: الرسالة في بطاقته والقائمة كما هي
+    if (!r.success) { setDone({ rid, at, text: r.message, err: true }); return; }
+    setDone({ rid, at, text: ok }); setD(r); onChanged?.();
   };
   // القائمة والعدّاد من مصدر واحد (peerQueueView، N11): المؤكَّد الذي بقيت فيه إجابة تنتظرك يبقى معروضًا
   const { shown: open, pending } = peerQueueView(d.items);
@@ -1056,26 +1095,27 @@ function PeerQueue({ initial, rev = 0, onChanged, onCount = null }) {
     <section className="card stack" aria-labelledby="xp-peer">
       <h2 className="as-h3" id="xp-peer">طلبات الأقران {pending > 0 && <small className="muted" data-testid="xp-peer-pending">· {peerPendingAr(pending)}</small>}</h2>
       <p className="small muted">{d.cohorts.map((c) => `${c.name}: ${c.supervision_ar}`).join(' · ')}. ما تؤكّده يُحسب لصاحبه في التقييم المستمر، وما تصحّحه يُحسب جزئيًا بملاحظتك.</p>
-      <Notice note={result} onClose={() => say(null)} reveal />
       {!open.length && <p className="muted small">لا طلبات مفتوحة الآن.</p>}
+      {done && !open.some((x) => x.id === done.rid) && <RowMsg m={done} />}
       {open.map((r) => (
-        <div key={r.id} className="xpp-torate">
+        <div key={r.id} className="xpp-torate" data-inbox-key={`peer::${r.id}`}>
           <div><b>{r.author}</b> <small className="muted">· {r.cohort} · {r.source_ar} ← {r.target_team_ar} · {fmt(r.at)}</small><p className="small">«{r.text}»</p></div>
           {r.answers.filter((a) => a.status !== 'hidden').map((a) => (
             <div key={a.id} className="xf-answer"><span><b>{a.author}</b>: «{a.text}» <small className="muted">{a.status_ar}</small></span>
               {a.status === 'pending' && <span className="row">
                 <input className="input" aria-label="ملاحظة التصحيح" placeholder="ملاحظة (إلزامية للتصحيح)" value={note[a.id] || ''} onChange={(e) => setNote({ ...note, [a.id]: e.target.value })} />
-                <button className="btn sm" disabled={busy} onClick={() => act('xp.peer-review', { answer_id: a.id, status: 'confirmed', note: note[a.id] || '' }, 'أُكّدت الإجابة ونُسبت لصاحبها.')}>أكّد</button>
-                <button className="btn ghost sm" disabled={busy || (note[a.id] || '').trim().length < 10} onClick={() => act('xp.peer-review', { answer_id: a.id, status: 'corrected', note: note[a.id] }, 'صُحّحت الإجابة بملاحظتك.')}>صحّح</button>
-                <button className="link small" disabled={busy} onClick={() => act('xp.peer-review', { answer_id: a.id, status: 'hidden', note: note[a.id] || '' }, 'أُخفيت الإجابة.')}>أخفِ</button>
+                <button className="btn sm" disabled={busy} onClick={() => act(r.id, 'xp.peer-review', { answer_id: a.id, status: 'confirmed', note: note[a.id] || '' }, 'أُكّدت الإجابة ونُسبت لصاحبها.')}>أكّد</button>
+                <button className="btn ghost sm" disabled={busy || (note[a.id] || '').trim().length < 10} onClick={() => act(r.id, 'xp.peer-review', { answer_id: a.id, status: 'corrected', note: note[a.id] }, 'صُحّحت الإجابة بملاحظتك.')}>صحّح</button>
+                <button className="link small" disabled={busy} onClick={() => act(r.id, 'xp.peer-review', { answer_id: a.id, status: 'hidden', note: note[a.id] || '' }, 'أُخفيت الإجابة.')}>أخفِ</button>
               </span>}
             </div>
           ))}
           <div className="row">
             <textarea className="input" rows={2} maxLength={2000} aria-label="إجابتك" placeholder="إجابتك أنت (تُؤكَّد فورًا)" value={reply[r.id] || ''} onChange={(e) => setReply({ ...reply, [r.id]: e.target.value })} />
-            <button className="btn sm" disabled={busy || (reply[r.id] || '').trim().length < 10} onClick={() => act('xp.peer-answer', { request_id: r.id, text: reply[r.id] }, 'أُرسلت إجابتك وأُبلغ صاحب الطلب.')}>أجب</button>
-            <button className="link small" disabled={busy} onClick={() => act('xp.peer-close', { request_id: r.id }, 'أُغلق الطلب.')}>أغلق</button>
+            <button className="btn sm" disabled={busy || (reply[r.id] || '').trim().length < 10} onClick={() => act(r.id, 'xp.peer-answer', { request_id: r.id, text: reply[r.id] }, 'أُرسلت إجابتك وأُبلغ صاحب الطلب.')}>أجب</button>
+            <button className="link small" disabled={busy} onClick={() => act(r.id, 'xp.peer-close', { request_id: r.id }, 'أُغلق الطلب.')}>أغلق</button>
           </div>
+          {done?.rid === r.id && <RowMsg m={done} />}
         </div>
       ))}
     </section>
@@ -1112,8 +1152,9 @@ function MyAssignments({ list }) {
 
 // القاعة من البوابة (المرحلة 9): دفعات المستشار وحدها، بالمكوّن المشترك مع اللوحة
 // onLive: قاعة قائمة لدفعته (hallActive في xp-today.js)، فتفتح اللوحة مقطع «القاعة والحضور» المطوي، كما يفعل يوم الجلسة
-function ExpertHall({ cohorts, onLive = null }) {
-  const [cid, setCid] = useState(cohorts[0]?.id || '');
+// liveId: الدفعة التي فيها قاعة قائمة (hall_live من اللوحة)، فتُختار أولًا
+function ExpertHall({ cohorts, onLive = null, liveId = null }) {
+  const [cid, setCid] = useState(() => (cohorts.some((c) => c.id === liveId) ? liveId : cohorts[0]?.id || ''));
   // ما تقوله القاعة (toast(نص، خطأ؟)) يُعرض في بطاقتها. بلا reveal: السؤال الدوري قد يبلّغ إخفاقًا والخبير في قسم آخر
   const [note, say] = useNotice();
   const live = React.useRef(onLive);
@@ -1337,7 +1378,7 @@ export function jumpTo(id) {
   return true;
 }
 
-// شريط «يومك»: أربعة مربعات عمل، كل منها يقفز إلى قسمه. يلتصق تحت الترويسة مختصرًا بخط ذهبي سفلي حين يُمرَّر تحته
+// شريط «يومك»: ثلاثة مربعات عمل، كل منها يقفز إلى قسمه. يلتصق تحت الترويسة مختصرًا بخط ذهبي سفلي حين يُمرَّر تحته
 // تعريف رقم كل مربع من مصدر أعداد الخبير الواحد (XP_COUNTS_AR والمهل من COUNT_KINDS)
 const tileDef = (k) => (k === 'inbox' ? `${XP_DEFS_AR.inbox} ${XP_COUNTS_AR.blockingDef(COUNT_KINDS.model_gate.sla, COUNT_KINDS.capstone.sla)}`
   : k === 'reading' ? XP_COUNTS_AR.readingDef : k === 'dates' ? XP_DEFS_AR.dates : '');
@@ -1388,7 +1429,7 @@ function DashboardSkeleton() {
   return (
     <div className="page wide xpp" aria-busy="true" aria-label="جارٍ تحميل لوحتك">
       <div className="skel-hero"><Skel h={14} w="22%" /><Skel h={28} w="50%" /><Skel h={14} w="35%" /></div>
-      <div className="xpp-tiles">{[0, 1, 2, 3].map((i) => <div key={i} className="xpp-tile"><Skel h={22} w="40%" /><Skel h={12} w="70%" style={{ marginTop: 6 }} /></div>)}</div>
+      <div className="xpp-tiles">{[0, 1, 2].map((i) => <div key={i} className="xpp-tile"><Skel h={22} w="40%" /><Skel h={12} w="70%" style={{ marginTop: 6 }} /></div>)}</div>
       {[0, 1].map((i) => <div key={i} className="card"><Skel h={18} w="35%" /><Skel h={12} style={{ marginTop: 10 }} /><Skel h={12} w="75%" style={{ marginTop: 6 }} /></div>)}
     </div>
   );
@@ -1414,7 +1455,7 @@ function FirstSteps({ e }) {
       <ol className="xpp-steps">
         <li className={profile ? 'done' : ''}><b>{profile ? 'ملفك مكتمل' : 'أكمل ملفك'}</b>: نبذتك، والأبعاد والمستويات التي تخدمها، وساعاتك الأسبوعية المتاحة. منها يُرشَّح لك القادة.
           {!profile && <> ملفك معتمد فتعديله من الإدارة: <a className="link" href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('استكمال ملف خبير')}`}>راسلنا بما ينقصه</a>.</>}</li>
-        <li><b>انتظر أول طلب</b>: يصلك بالبريد ويظهر هنا تحت «طلبات بانتظار ردك»، ولك مهلة للقبول أو الاعتذار قبل أن يُعرض على خبير آخر.</li>
+        <li><b>انتظر أول طلب</b>: يصلك بالبريد ويظهر هنا تحت «{XP_INBOX_AR.offerTitle}»، ولك مهلة للقبول أو الاعتذار قبل أن يُعرض على خبير آخر.</li>
         <li><b>بعد القبول</b>: يظهر القائد في «مشاركوك» بملفه ومرحلته، وتظهر جلساتكما هنا، وتُحسب ساعاتك من الجلسات المنعقدة.</li>
       </ol>
     </section>
@@ -1486,10 +1527,15 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const [unread, setUnread] = useState(0);
   // عنصر «ينتظرك» يفتح قسم إنجازه في اللوحة (xp-anchors.js): يُمرَّر إليه بعد الخروج من الصندوق
   const [goTo, setGoTo] = useState(null);
+  // والقسم يُطلب من جديد بعد الرسائل، فقد يظهر عنصره بعد اللوحة: يُنتظر ظهوره ثواني معدودة
   useEffect(() => {
-    if (!goTo || msgs || !d) return;
-    const el = document.getElementById(goTo);
-    if (el) { el.scrollIntoView?.({ block: 'start' }); setGoTo(null); }
+    if (!goTo || msgs || !d) return undefined;
+    const go = () => { const el = document.getElementById(goTo); if (el) { el.scrollIntoView?.({ block: 'start' }); setGoTo(null); } return !!el; };
+    if (go()) return undefined;
+    const seen = new MutationObserver(() => { if (go()) seen.disconnect(); });
+    seen.observe(document.body, { childList: true, subtree: true });
+    const t = setTimeout(() => setGoTo(null), 8000);
+    return () => { seen.disconnect(); clearTimeout(t); };
   }, [goTo, msgs, d]);
   useEffect(() => { if (d?.messages_unread != null) setUnread(d.messages_unread); }, [d?.messages_unread]);
   useEffect(() => {
@@ -1503,8 +1549,25 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const [tally, setTally] = useState(undefined);
   const [peerN, setPeerN] = useState(0);
   // الرأي الثاني والتحكيم في الصندوق الواحد: كل قسم يبلّغ عدده من حمولته (onCount)، فلا عدّ ثانٍ هنا
-  const [secondN, setSecondN] = useState(0);
-  const [panelN, setPanelN] = useState(0);
+  // ولكلٍّ متأخره بموعده، فيدخل المتأخر الواحد في الرأس
+  const [secondN, setSecondN] = useState({ n: 0, late: 0 });
+  const [panelN, setPanelN] = useState({ n: 0, late: 0 });
+  const onSecond = useCallback((n, late) => setSecondN({ n, late }), []);
+  const onPanel = useCallback((n, late) => setPanelN({ n, late }), []);
+  // الأقسام التي تعذّرت قراءتها أو سقط رسمها: true أو 'crash'. ما دام أحد مصادر العدّ منها فلا رقم في الرأس بل «تعذّر العدّ»
+  const [fails, setFails] = useState({});
+  const mark = useCallback((k, v) => setFails((m) => ((m[k] || false) === (v || false) ? m : { ...m, [k]: v || false })), []);
+  // آخر حمولة لكل قسم من CARRIED بوقت قراءتها من الخادم { v, at }: تُحمل إلى التركيب التالي بعد الرجوع. fetched: قراءة جديدة،
+  // وبلاها تعديل محلي يُبقي وقت القراءة. وحمولة فارغة (تعذّر أو قراءة جزئية) تُسقط المحفوظ فيُطلب القسم
+  const latest = React.useRef({});
+  const keep = useCallback((k) => (v, fetched = false) => {
+    if (v) latest.current[k] = { v, at: fetched ? Date.now() : latest.current[k]?.at ?? 0 }; else delete latest.current[k];
+  }, []);
+  const awayRef = React.useRef(false);
+  const carriedNow = () => { const f = Object.entries(latest.current); return { ...Object.fromEntries(f.map(([k, x]) => [k, x.v])), carried: Object.fromEntries(f.map(([k, x]) => [k, x.at])) }; };
+  // ما أعاده في هذه الزيارة (بطاقة أو وثيقة): يُضاف إلى «أعدتُها وتنتظر المشارك» بلا طلب
+  const [returnedNow, setReturnedNow] = useState([]);
+  const addReturned = useCallback((x) => setReturnedNow((m) => [x, ...m.filter((y) => !(y.kind === x.kind && y.id === x.id))]), []);
   // الصندوق الواحد (قرار المالك 2026-12-13): حمولة «راجع» الحالية للعدّ الواحد، والشريحة المختارة من العنوان (?k=)
   const [reviewsD, setReviewsD] = useState(undefined);
   const [inboxK, setInboxK] = useState(() => parseXpRoute(location.pathname, location.search).k);
@@ -1519,6 +1582,16 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // ويوم الجلسة أو قيام القاعة تتقدم «القاعة والحضور» على «مشاركوك» في ترتيب الصفحة (عمل الساعة أولًا)، بترتيب المصدر لا بالـCSS
   const [hallNow, setHallNow] = useState(false);
   const hallLive = useCallback(() => { setHallNow(true); autoOpen('hall'); }, [autoOpen]);
+  // قاعة قائمة لدفعته: من اللوحة (hall_live، معرّف الدفعة أو null). وخادم لا يرسل الحقل: سؤال واحد عند الفتح لا سؤال دوري
+  const [hallOn, setHallOn] = useState(false);
+  const hallProbe = !!d?.success && d.hall_live === undefined && flagsOf(d).hall && !refs.has('hall') ? d.advisor_cohorts?.[0]?.id || '' : '';
+  useEffect(() => { if (d?.success && d.hall_live !== undefined) { setHallOn(!!d.hall_live); if (d.hall_live) hallLive(); } }, [d?.success, d?.hall_live, hallLive]);
+  useEffect(() => {
+    if (!hallProbe) return undefined;
+    let on = true;
+    xpCall(HALL_ACTION.state, { cohort_id: hallProbe }).then((r) => { if (on && hallActive(r)) { setHallOn(true); hallLive(); } });
+    return () => { on = false; };
+  }, [hallProbe, hallLive]);
   useEffect(() => { if (d?.success && sessionsActionable({ sessions: d.sessions, groups: d.groups })) autoOpen('sessions'); }, [d, autoOpen]);
   const toggleRef = (k, o) => {
     if (refs.has(k) === o) return;
@@ -1533,21 +1606,57 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // التحميل الأول يجمع أقسام اللوحة في رحلة واحدة (preload)، وإعادة التحميل بعد إجراء خفيفة (lite) فكل قسم يحدّث نفسه
   // الخفيفة بلا صندوق (queue): يبقى عداده السابق حتى تعيده قائمة «مشاركوك» (onQueue)
   // الأولى كاملة بمحاولة واحدة قصيرة (FULL_NET)، وتعذّرها يُسقطها إلى الخفيفة؛ وبعد إجراء أو رجوع فالخفيفة مباشرة
+  // الخفيفة تُبقي حمولات الأقسام (preload) كما هي: القسم القائم لا يعيد طلبه لأن اللوحة تجددت
   const load = (lite = false) => (lite ? readWithRetry(() => xpCall('xp.dashboard', { lite: true }))
-    : readFullThenLite(() => xpCall('xp.dashboard', {}, { net: FULL_NET }), () => xpCall('xp.dashboard', { lite: true }))).then((r) => { if (!r.success && r.code === 'session') onOut(); else setD((x) => {
+    : readFullThenLite(() => xpCall('xp.dashboard', {}, { net: FULL_NET }), () => xpCall('xp.dashboard', { lite: true }))).then((r) => { if (r.success && r.preload) for (const k of CARRIED) if (!(r.preload.deferred || []).includes(k)) latest.current[k] = { v: r.preload[k] ?? null, at: Date.now() };
+      if (!r.success && r.code === 'session') onOut(); else setD((x) => {
       if (!r.success) return r;
       // صفة المشرف من اللوحة نفسها في التحميلين؛ وما لم يحسمها الخادم (خادم أقدم أو تعذّر عابر) يبقى ما عُرف قبله
       const next = { ...r, supervisor: r.supervisor ?? r.preload?.reviews?.supervisor ?? x?.supervisor ?? false };
-      return lite && x?.queue && !r.queue ? { ...next, queue: x.queue } : next;
+      return lite ? { ...next, ...(x?.queue && !r.queue ? { queue: x.queue } : {}), ...(x?.preload && !r.preload ? { preload: x.preload } : {}) } : awayRef.current ? { ...next, preload: carriedNow() } : next;
     }); });
   useEffect(() => { load(); }, []);
-  // التحديث بعد الحفظ: عداد مراجعة يُمرَّر لكل قسم ويدخل تبعياته، فكل كتابة تعيد اللوحة والأقسام الشقيقة معًا
-  const [rev, setRev] = useState(0);
-  const refresh = () => { setRev((n) => n + 1); return load(true); };
+  // عداد لكل قسم: الكتابة في قسم تحدّث ما تغيّر به وحده (غالبًا أعداد «مشاركوك»، mine)، لا اللوحة وأقسامها كلها
+  const [revs, setRevs] = useState({});
+  const bump = useCallback((...ks) => setRevs((m) => ({ ...m, ...Object.fromEntries(ks.map((k) => [k, (m[k] || 0) + 1])) })), []);
+  const settled = useCallback(() => bump('mine'), [bump]);
+  // مفتاح تركيب القسم: يزيد حين يُعاد قسم سقط رسمه من زر الرأس
+  const [mounts, setMounts] = useState({});
+  // قسم سقط رسمه: حمولته المجمّعة لا تُستعمل ثانية، فإعادته تطلب حاله من الخادم
+  const crash = (k, pk) => (v) => {
+    mark(k, v ? 'crash' : false);
+    if (!v) return;
+    for (const p of pk) delete latest.current[p];
+    setD((x) => (x?.preload ? { ...x, preload: { ...Object.fromEntries(Object.entries(x.preload).filter(([p]) => !pk.includes(p))), deferred: [...(x.preload.deferred || []), ...pk] } } : x));
+  };
+  const retryCount = () => {
+    const bad = Object.keys(fails).filter((k) => fails[k]);
+    const fell = bad.filter((k) => fails[k] === 'crash');
+    if (fell.length) { setMounts((m) => ({ ...m, ...Object.fromEntries(fell.map((k) => [k, (m[k] || 0) + 1])) })); setFails((m) => ({ ...m, ...Object.fromEntries(fell.map((k) => [k, false])) })); }
+    bump(...bad.filter((k) => fails[k] !== 'crash'));
+  };
+  // الخروج من اللوحة (ملف أو صفحة قرار أو رسائل أو الكتاب) يفك أقسامها: ما يغيّره العمل هناك (راجع ومشاركوك والمعاد) يُطلب عند
+  // الرجوع، وما لا يغيّره يُركَّب من آخر قراءة له ما لم يمضِ عليها CARRY_MS. والرسائل قد تحمل بندًا وصل بعد القراءة، فلا يُحمل بعدها شيء
+  const reading0 = !!d?.book_access && (book ?? (linked || !!d?.content_only));
+  const away = !!(view || decide || card || msgs || reading0);
+  awayRef.current = away;
+  const loaded = !!d?.success;
+  useEffect(() => {
+    if (!away || !loaded) return;
+    setReturnedNow([]);
+    if (msgs) latest.current = {};
+    const preload = carriedNow();
+    setD((x) => ({ ...x, preload }));
+  }, [away, loaded, msgs]);
+  // في المحمول (carried: { القسم: وقت قراءته }) لا يبقى عند الرجوع إلا ما قراءته حديثة
+  const pre = React.useMemo(() => {
+    const p = d?.preload;
+    if (!p?.carried || away) return p || {};
+    return { carried: p.carried, ...Object.fromEntries(CARRIED.filter((k) => k in p && Date.now() - p.carried[k] <= CARRY_MS).map((k) => [k, p[k]])) };
+  }, [d?.preload, away]);
   // ما جاء مجمّعًا يُستعمل مرة: فتح ملف مشارك ثم الرجوع يعيد تركيب الأقسام، فتطلب حالها الحالية لا نسخة التحميل الأول
   // فتح ملف مدخل تاريخ جديد: موضع التمرير يُحفظ في مدخل اللوحة، والعنوان يحمل التصفية كما هي
   const openFile = (id) => {
-    setD((x) => (x ? { ...x, preload: undefined } : x));
     try {
       history.replaceState({ ...(history.state || {}), xpScroll: window.scrollY || 0 }, '');
       history.pushState({ xpFile: id, xpFromList: true }, '', xpPath(id) + location.search);
@@ -1564,7 +1673,6 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   };
   // صفحة القرار: من اللوحة مدخل تاريخ جديد يحفظ الموضع، ومن صفحة قرار إلى التالية استبدال فلا يتراكم الرجوع
   const openDecide = (id, m = null) => {
-    setD((x) => (x ? { ...x, preload: undefined } : x));
     try {
       if (decide) history.replaceState({ ...(history.state || {}), xpDecide: id }, '', xpDecidePath(id) + location.search);
       else {
@@ -1590,9 +1698,11 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     setDecide(null);
     try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ }
   };
-  // العودة من الملف (بالزر أو بزر المتصفح) تعيد اللوحة الخفيفة: الأقسام يُعاد تركيبها بلا نسخة مجمّعة فتطلب حالها مرة، فلا يُزاد rev فيُطلب مرتين
-  // ردّ الخبير على عرض: { busy, id, accept } أثناء الطلب، ثم { ok } أو { id, err }
+  // العودة من الملف (بالزر أو بزر المتصفح) تعيد اللوحة الخفيفة، والأقسام يُعاد تركيبها فتطلب ما قد تغيّر مرة واحدة، فلا يُزاد عدادها فيُطلب مرتين
+  // ردّ الخبير على عرض: { busy, id, accept } أثناء الطلب، ثم { id, err } إن تعذّر. وما رُدّ عليه يبقى مكانه بنتيجته (offerDone)
   const [offerAct, setOfferAct] = useState({});
+  const [offerDone, setOfferDone] = useState({});
+  const [rateDone, setRateDone] = useState({});
   const prevView = React.useRef(view || decide);
   useEffect(() => { const now = view || decide; if (prevView.current && !now) load(true); prevView.current = now; }, [view, decide]);
   if (!d) return <DashboardSkeleton />;
@@ -1611,7 +1721,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   if (d.consent_needed) return <PortalConsent role="expert" onAccept={async () => { const r = await xpCall('xp.consent'); if (r.success) await load(); return r; }} />;
   if (d.onboarding) return <Onboarding expert={{ ...d.expert, switch_to: d.switch_to }} reviewer={!!d.content_only} onOut={onOut} reload={() => { setD(null); load(); }} />;
   // ما كُتب في الملف (اعتماد معلم، تقييم ختامي، مراجعة) يظهر بعد العودة بالأثر أعلاه
-  if (view) return <React.Suspense fallback={<DashboardSkeleton />}><ExpertFile id={view} onBack={closeFile} onChanged={() => setRev((n) => n + 1)} /></React.Suspense>;
+  if (view) return <React.Suspense fallback={<DashboardSkeleton />}><ExpertFile id={view} onBack={closeFile} onChanged={() => {}} /></React.Suspense>;
   if (decide) {
     return (
       <React.Suspense fallback={<DashboardSkeleton />}>
@@ -1622,9 +1732,9 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   }
   if (card) return <CardLink sid={card} onBack={closeCard} onFile={(id) => { try { history.replaceState(null, '', xpPath(null) + location.search); } catch { /* عنوان بلا تغيير */ } setCard(null); openFile(id); }} />;
   if (msgs) return <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel="رجوع إلى لوحتك" onUnread={setUnread}
-    actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); setInboxK(''); replaceXpQuery({ tab: null, prefs: null, k: null }); refresh(); }}
-    onBack={() => { setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); refresh(); }} />;
-  const reading = !!d.book_access && (book ?? (linked || !!d.content_only));
+    actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); setInboxK(''); replaceXpQuery({ tab: null, prefs: null, k: null }); load(true); }}
+    onBack={() => { setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); load(true); }} />;
+  const reading = reading0;
   if (reading && d.pledge_needed) {
     return <BookPledge lines={d.pledge} onCancel={d.content_only ? null : () => setBook(false)}
       onAccept={async () => { const r = await xpCall('xp.pledge'); if (r.success) await load(); return r; }} />;
@@ -1632,28 +1742,32 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   if (reading) return <React.Suspense fallback={<DashboardSkeleton />}><MasterBook api={BOOK_API} place="expert" onClose={() => { setLinked(false); setBook(false); }} /></React.Suspense>;
   if (d.content_only || d.no_service) return <ReviewerHome d={d} onOut={onOut} openBook={() => setBook(true)} />;
   const e = d.expert;
-  const pre = d.preload || {};
-  // القسم المرجأ من الخادم (preload.deferred، مهلة القسم) يطلب نفسه كما في اللوحة الخفيفة، فلا يُفترض فارغًا
-  const bundled = (k) => !!d.preload && !(pre.deferred || []).includes(k);
+  // القسم المرجأ من الخادم (preload.deferred، مهلة القسم) يطلب نفسه كما في اللوحة الخفيفة، فلا يُفترض فارغًا. وفي المحمول بعد
+  // رجوع (carried) لا يُستغنى عن الطلب إلا لما حُمل
+  const bundled = (k) => (pre.carried ? k in pre : !!d.preload && pre === d.preload && !(pre.deferred || []).includes(k));
   const roles = (e.roles || []).map((r) => EXPERT_ROLE_AR[r]?.[0]).filter(Boolean);
   const isNew = !d.requests.length && !d.sessions.length && !(d.groups || []).length && !d.stats.participants && !(d.advisor_cohorts || []).length
     && !(Array.isArray(d.assignments) && d.assignments.some((a) => a.status !== 'closed'));
   const offered = d.requests.filter((x) => x.status === 'offered');
   const now = Date.now();
   const upcoming = d.sessions.filter((s) => s.status === 'booked' && Date.parse(s.starts_at) > now).reverse();
-  const toRate = [...d.sessions.filter((s) => s.to_rate).map((s) => ({ kind: 'session', id: s.id, who: s.participant, at: s.starts_at, what: 'جلسة توجيه' })),
-    ...d.requests.filter((x) => x.to_rate).map((x) => ({ kind: 'request', id: x.id, who: x.participant.name, at: x.accepted_at, what: x.role_ar }))];
+  const rateRows = [...d.sessions.filter((s) => s.to_rate || rateDone[`session${s.id}`]).map((s) => ({ kind: 'session', id: s.id, who: s.participant, at: s.starts_at, what: 'جلسة توجيه' })),
+    ...d.requests.filter((x) => x.to_rate || rateDone[`request${x.id}`]).map((x) => ({ kind: 'request', id: x.id, who: x.participant.name, at: x.accepted_at, what: x.role_ar }))];
+  const toRate = rateRows.filter((it) => !rateDone[it.kind + it.id]);
 
   const respond = async (x, accept) => {
     if (offerAct.busy) return;
     say(null);
     setOfferAct({ busy: true, id: x.id, accept });
     const r = await xpCall('xp.respond', { id: x.id, accept });
-    // النتيجة في موضعها: الخطأ في بطاقة العرض نفسها وتبقى، والنجاح سطر في القسم بعد أن تخرج البطاقة
-    setOfferAct(r.success ? { ok: accept ? XP_OFFER_AR.accepted(x.participant.name) : XP_OFFER_AR.declined } : { id: x.id, err: r.message });
+    // النتيجة في موضعها: الخطأ في بطاقة العرض نفسها وتبقى، والنجاح يحل محل البطاقة في مكانها. لا تحديث بعد فشل
+    setOfferAct(r.success ? {} : { id: x.id, err: r.message });
     if (!r.success) return;
+    setOfferDone((m) => ({ ...m, [x.id]: accept ? XP_OFFER_AR.accepted(x.participant.name) : XP_OFFER_AR.declined }));
+    setD((cur) => ({ ...cur, requests: cur.requests.map((q) => (q.id === x.id ? { ...q, status: accept ? 'accepted' : 'declined' } : q)) }));
     if (r.accepted && r.next === 'session' && r.participant_id) setSchedule({ pid: r.participant_id, requestId: r.request_id, name: r.participant_name || x.participant.name });
-    refresh();
+    // القبول يضيف مشاركًا إلى «مشاركوك»، والاعتذار لا يغيّر شيئًا سواه
+    if (accept) bump('mine');
   };
   const certificate = async () => {
     const win = window.open('', '_blank');
@@ -1684,40 +1798,60 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const preRev = totalsReady(pre.reviews) ? pre.reviews : null;
   const t = tally === undefined ? reviewTally(preRev, { finals: true }) : tally;
   const groupsAhead = (d.groups || []).filter((g) => Date.parse(g.starts_at) > now).length;
-  const inbox = inboxTally({ reviews: reviewsD === undefined ? preRev : reviewsD, queue: d.queue, peers: peerN, offers: offered.length, rate: toRate.length, second: secondN, panel: panelN, late: t?.late || 0, now });
+  const inbox = inboxTally({ reviews: reviewsD === undefined ? preRev : reviewsD, queue: d.queue, peers: peerN, offers: offered.length, rate: toRate.length, second: secondN.n, panel: panelN.n, late: t?.late || 0, extraLate: secondN.late + panelN.late, now });
+  // تعذّر مصدر من مصادر العدّ: لا رقم ناقص يُقال كأنه كامل، بل «تعذّر العدّ · أعد المحاولة»
+  const failed = ['reviews', 'second', 'panel', 'peers'].some((k) => fails[k]) || (!!fails.mine && !d.queue);
+  const counted = !!t && !failed;
   const extras = queueExtras(d.queue);
-  const line = todayLine({ ...(t || {}), decisions: t ? inbox.total : null, reading: inbox.by.reading, decisionsOnly: inbox.decisionsOnly });
+  const changes = extras.filter((x) => x.inbox === 'change');
+  const line = todayLine({ late: inbox.late, oldest: t && inbox.late === t.late ? t.oldest : null, decisions: t ? inbox.total : null, reading: inbox.by.reading, decisionsOnly: inbox.decisionsOnly, lateMixed: inbox.lateMixed, failed });
   const chips = inboxChips(inbox, XP_INBOX_AR, inboxK);
-  // أول بند: أول قرار في الطابور يُفتح بلوحته، وإلا يُقفز إلى أول بند ظاهر في الصندوق
+  // أول بند: أول صف في الطابور أيًا كان نوعه يُفتح بزره (البطاقة بلوحتها والوثيقة بصفحتها)، وإلا يُقفز إلى أول بند ظاهر في الصندوق
   const openFirst = () => {
     if (inboxK) pickInbox('');
     requestAnimationFrame(() => {
-      const go = document.querySelector('[data-testid="xp-queue"] [data-testid="xp-q-review"]');
+      const row = document.querySelector('[data-testid="xp-queue"] .xpp-qrow');
+      const go = row?.querySelector('[data-testid="xp-q-review"], [data-testid="xp-open-decide"]');
       if (go) { go.click(); return; }
+      if (row) { row.scrollIntoView({ block: 'center' }); return; }
       const first = document.querySelector('.xpp [data-inbox-key]:not([hidden] *)');
       if (first) { first.scrollIntoView({ block: 'center' }); first.querySelector('button, a')?.focus?.(); } else jumpTo('xp-inbox');
     });
   };
   const tiles = [
-    { k: 'inbox', n: t ? inbox.total : undefined, late: inbox.late, anchor: 'xp-inbox', pick: () => pickInbox('') },
-    { k: 'reading', n: t ? inbox.by.reading : undefined, anchor: 'xp-reading', pick: reviewParts(inboxK).reading ? null : () => pickInbox('reading') },
+    { k: 'inbox', n: counted ? inbox.total : undefined, late: counted ? inbox.late : 0, anchor: 'xp-inbox', pick: () => pickInbox('') },
+    { k: 'reading', n: t && !fails.reviews ? inbox.by.reading : undefined, anchor: 'xp-reading', pick: reviewParts(inboxK).reading ? null : () => pickInbox('reading') },
     { k: 'dates', n: upcoming.length + groupsAhead, anchor: upcoming.length ? 'xp-sessions' : 'xp-groups' },
   ];
   const shows = (part) => inboxShows(inboxK, part);
+  // العروض: ما رُدّ عليه يبقى مكانه بنتيجته، والعدد للمنتظر وحده
+  const offers = splitOffers(d.requests.filter((x) => x.status === 'offered' || offerDone[x.id]), now);
+  const offerSection = (list, { id, title, urgent = false }) => list.length > 0 && (
+    <section className={`card stack${urgent ? ' xpp-urgent' : ''}`} aria-labelledby={id} data-testid={urgent ? 'xp-offers-urgent' : 'xp-offers-later'} hidden={!shows('offer') && !list.some((x) => offerDone[x.id])}>
+      <h2 className="as-h3" id={id}>{title} <small className="muted">· <bdi>{list.filter((x) => !offerDone[x.id]).length}</bdi></small></h2>
+      {list.map((x) => (offerDone[x.id]
+        ? <p key={x.id} className="alert ok small" role="status" data-testid="xp-offer-done" tabIndex={-1} ref={focusOnce}>{offerDone[x.id]}</p>
+        : <div key={x.id} className="xpp-offer" data-inbox-key={`offer::${x.id}`}>
+            <div><b>{x.role_ar}</b> للقائد {x.participant.name}<small className="muted">{[x.dimension_ar, x.level_ar ? `مستوى ${x.level_ar}` : null, `يبقى ${left(x.expires_at)}`].filter(Boolean).join(' · ')}</small></div>
+            <div className="row">{[true, false].map((yes) => (
+              <button key={String(yes)} type="button" className={yes ? 'btn sm' : 'btn ghost sm'} disabled={!!offerAct.busy} onClick={() => respond(x, yes)}>{offerAct.busy && offerAct.id === x.id && offerAct.accept === yes ? XP_OFFER_AR.busy : yes ? XP_OFFER_AR.accept : XP_OFFER_AR.decline}</button>
+            ))}</div>
+            {offerAct.err && offerAct.id === x.id && <p className="alert err small" role="alert" data-testid="xp-offer-error">{offerAct.err}</p>}
+          </div>))}
+    </section>
+  );
   const kpis = (
     <div className="xpp-kpis">
       <div><b>{d.stats.hours}</b><span>ساعة قدّمتها</span></div>
       <div><b>{d.stats.participants}</b><span>قائد خدمته</span></div>
       <div><b>{d.stats.upcoming}</b><span>جلسة قادمة</span></div>
-      {/* الصندوق الواحد (inboxTally): العدد نفسه في «يومك» وشريحة «الكل»، والعالقون منفصلون عنه */}
-      {d.queue && <div data-testid="xp-queue-total"><b>{t ? inbox.total : '·'}</b><span>ينتظرك الآن{d.queue.stuck?.length ? ` · ${countAr(d.queue.stuck.length, 'مشارك عالق', 'مشاركان عالقان', 'مشاركين عالقين', 'مشاركًا عالقًا')}` : ''}{d.queue.truncated ? ` · بين ${ROSTER_MAX} من ${d.queue.roster_total} مشاركًا` : ''}</span></div>}
       <div><b>{d.rating.avg != null ? `${d.rating.avg} / 5` : 'لم يكتمل'}</b><span>{d.rating.avg != null ? `تقييمك من ${d.rating.count} · يتحدث كل شهر إذا اجتمعت ${MIN_RATINGS} تقييمات جديدة` : `يظهر تقييمك بعد ${d.rating.min} تقييمات (${d.rating.count} حتى الآن)`}</span></div>
     </div>
   );
 
   return (
     <div className="page wide xpp" style={topH ? { '--xq-top': `${topH}px` } : undefined}>
-      {/* رأس «يومك» (تصور لوحة الخبير، المرحلة 2): التحية والصفة، وجملة واحدة تلخص اليوم، ثم مربعات العمل الأربعة */}
+      {/* رأس «يومك» (تصور لوحة الخبير، المرحلة 2): التحية والصفة، وجملة واحدة تلخص اليوم، ثم مربعات العمل الثلاثة */}
       <section className="hero xpp-today" aria-labelledby="xp-hello">
         <div className="xpp-hello">
           <p className="eyebrow">بوابة الخبراء</p>
@@ -1727,7 +1861,9 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
           <p className="small" data-testid="xp-role-line">{d.supervisor ? PORTAL_ROLE_AR.supervisor : PORTAL_ROLE_AR.expert}</p>
         </div>
         {/* جملة اليوم زر يفتح أول بند في الصندوق (تقييم التجربة 2026-12-14)، وحين لا شيء ينتظر تبقى سطرًا */}
-        {line.done || !(t && inbox.total)
+        {line.failed
+          ? <p className="xpp-today-line bad" role="alert" data-testid="xp-today-line">{line.text} · <button type="button" className="link" data-testid="xp-count-retry" onClick={retryCount}>{XP_FAIL_AR.retry}</button></p>
+          : line.done || !(t && inbox.total)
           ? <p className={`xpp-today-line${line.tone ? ` ${line.tone}` : ''}${line.done ? ' is-done' : ''}`} data-testid="xp-today-line">{line.text}</p>
           : <button type="button" className={`xpp-today-line xpp-today-go${line.tone ? ` ${line.tone}` : ''}`} data-testid="xp-today-line" onClick={openFirst}>{line.text}<span className="xpp-today-go-hint">{XP_INBOX_AR.openFirst} <span aria-hidden="true">←</span></span></button>}
         <HeaderActions>
@@ -1755,10 +1891,13 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       {/* طبقة العمل: الصندوق الواحد (قرار المالك 2026-12-13). كل ما ينتظر الخبير مرة واحدة تحت شرائح نوع بعددها، وكل بند يفتح
           سطح قراره القائم. الأقسام أدناه أجزاء الصندوق، تُخفى بالشريحة ولا تُفك فيبقى عدّها حيًّا */}
       <section className="card stack xpp-inbox" aria-labelledby="xp-inbox" data-testid="xp-inbox">
-        <h2 className="as-h3" id="xp-inbox">{XP_INBOX_AR.section} <span className={`xpp-count${inbox.total ? '' : ' quiet'}`} data-testid="xp-inbox-total" title={tileDef('inbox')}><bdi>{t ? inbox.total : '·'}</bdi></span></h2>
+        <h2 className="as-h3" id="xp-inbox">{XP_INBOX_AR.section} <span className={`xpp-count${counted && inbox.total ? '' : ' quiet'}`} data-testid="xp-inbox-total" title={tileDef('inbox')}><bdi>{counted ? inbox.total : '·'}</bdi></span></h2>
         <p className="small muted">{XP_INBOX_AR.hint}</p>
         {chips.length > 1 && <SegRadio label={XP_INBOX_AR.kinds} testid="xp-inbox-kinds" className="xpp-seg xpp-inbox-kinds" value={inboxK} options={chips} onChange={pickInbox} />}
       </section>
+
+      {/* العروض التي تنتهي خلال ست ساعات شريط فوق القرارات (الأقرب انتهاءً أولًا)، والبقية تحتها */}
+      {offerSection(offers.urgent, { id: 'xp-offers', title: XP_INBOX_AR.offerSoonTitle, urgent: true })}
 
       {schedule && (
         <section className="card stack" aria-labelledby="xp-schedule" data-testid="xp-schedule-step">
@@ -1769,53 +1908,36 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
         </section>
       )}
 
-      <div hidden={!shows('change')}><FileItems id="xp-changes" title={XP_INBOX_AR.changeTitle} items={extras.filter((x) => x.inbox === 'change')} onOpen={openFile} queue={d.queue} /></div>
-
-      {(offered.length > 0 || offerAct.ok) && (
-        <section className="card stack" aria-labelledby="xp-offers" hidden={!shows('offer') && !offerAct.ok}>
-          <h2 className="as-h3" id="xp-offers">{XP_INBOX_AR.offerTitle} <small className="muted">· <bdi>{offered.length}</bdi></small></h2>
-          {offerAct.ok && <p className="alert ok small" role="status" data-testid="xp-offer-done" tabIndex={-1} ref={focusOnce}>{offerAct.ok}</p>}
-          {offered.map((x) => (
-            <div key={x.id} className="xpp-offer" data-inbox-key={`offer::${x.id}`}>
-              <div><b>{x.role_ar}</b> للقائد {x.participant.name}<small className="muted">{[x.dimension_ar, x.level_ar ? `مستوى ${x.level_ar}` : null].filter(Boolean).join(' · ')} · يبقى {left(x.expires_at)}</small></div>
-              <div className="row">{[true, false].map((yes) => (
-                <button key={String(yes)} type="button" className={yes ? 'btn sm' : 'btn ghost sm'} disabled={!!offerAct.busy} onClick={() => respond(x, yes)}>{offerAct.busy && offerAct.id === x.id && offerAct.accept === yes ? XP_OFFER_AR.busy : yes ? XP_OFFER_AR.accept : XP_OFFER_AR.decline}</button>
-              ))}</div>
-              {offerAct.err && offerAct.id === x.id && <p className="alert err small" role="alert" data-testid="xp-offer-error">{offerAct.err}</p>}
-            </div>
-          ))}
-        </section>
-      )}
-
-      <div hidden={!shows('reviews')}><AdvisorReviews initial={pre.reviews} rev={rev} onChanged={refresh} onDecide={openDecide} onFile={openFile} reveal={reveal} onTally={setTally} onData={setReviewsD} kind={inboxK} /></div>
+      <div hidden={!shows('reviews')}><Guard key={`reviews${mounts.reviews || 0}`} title={XP_QUEUE_AR.section} onFail={crash('reviews', ['reviews'])}><AdvisorReviews initial={pre.reviews} rev={revs.reviews} onSettled={settled} onReturned={addReturned} onDecide={openDecide} onFile={openFile} reveal={reveal} onTally={setTally} onData={setReviewsD} onFail={(v) => mark('reviews', v)} kind={inboxK} changes={changes} box={d.queue} count={sectionCount(inbox, inboxK)} /></Guard></div>
+      {offerSection(offers.later, { id: offers.urgent.length ? 'xp-offers-later' : 'xp-offers', title: XP_INBOX_AR.offerTitle })}
       {/* طلبات الرأي الثاني المسندة إليه (الوثيقة الحية، المرحلة الرابعة): مستقلة عن مشاركيه، ولا تظهر إلا حين تُسند */}
-      <div hidden={!shows('second')}><SecondOpinionInbox initial={pre.second} rev={rev} onCount={setSecondN} /></div>
+      <div hidden={!shows('second')}><Guard key={`second${mounts.second || 0}`} title={ITEM_KIND_AR.second.name} onFail={crash('second', ['second'])}><SecondOpinionInbox initial={pre.second} rev={revs.second} onCount={onSecond} onFail={(v) => mark('second', v)} onData={keep('second')} /></Guard></div>
       {/* «تحكيمي» (لجنة التحكيم، المرحلة الثالثة): لا يظهر إلا لمن له دعوة أو بنود، فاللجنة المطفأة لا تغيّر اللوحة.
           يبقى في طبقة العمل لا المرجع: دعوة التحكيم وبنوده عمل بمهلة، والقسم لا يظهر أصلًا لغير المدعو */}
-      <div id="xp-panel" hidden={!shows('panel')}><PanelWork rev={rev} onCount={setPanelN} onChanged={() => load(true)} initialCalls={pre.panel_calls || (bundled('panel_calls') ? { success: true, calls: [] } : undefined)} initialItems={pre.panel_items || (bundled('panel_items') ? { success: true, total: 0 } : undefined)} /></div>
-      <div hidden={!shows('peer')}><PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} onCount={setPeerN} /></div>
+      <div id="xp-panel" hidden={!shows('panel')}><Guard key={`panel${mounts.panel || 0}`} title={XP_INBOX_AR.kind.panel} onFail={crash('panel', ['panel_calls', 'panel_items'])}><PanelWork rev={revs.panel} onCount={onPanel} onFail={(v) => mark('panel', v)} onCalls={keep('panel_calls')} onItems={keep('panel_items')} initialCalls={pre.panel_calls || (bundled('panel_calls') ? { success: true, calls: [] } : undefined)} initialItems={pre.panel_items || (bundled('panel_items') ? { success: true, total: 0 } : undefined)} /></Guard></div>
+      <div hidden={!shows('peer')}><Guard key={`peers${mounts.peers || 0}`} title={XP_INBOX_AR.kind.peer} onFail={crash('peers', ['peers'])}><PeerQueue initial={pre.peers} rev={revs.peers} onChanged={settled} onCount={setPeerN} onFail={(v) => mark('peers', v)} /></Guard></div>
       {/* «أعدتُها وتنتظر المشارك»: للاطلاع وحده، خارج أعداد الصندوق (xp.returned-mine من الحالات القائمة) */}
-      <div hidden={!shows('reviews')}><ReturnedMine initial={pre.returned || (bundled('returned') ? { success: true, items: [], total: 0 } : undefined)} rev={rev} onFile={openFile} /></div>
+      <div hidden={!shows('reviews')}><Guard title={XP_RETURNED_AR.title}><ReturnedMine initial={pre.returned || (bundled('returned') ? { success: true, items: [], total: 0 } : undefined)} added={returnedNow} onFile={openFile} /></Guard></div>
 
-      {toRate.length > 0 && (
+      {rateRows.length > 0 && (
         <section className="card stack" aria-labelledby="xp-rate" hidden={!shows('rate')}>
           <h2 className="as-h3" id="xp-rate">{XP_INBOX_AR.rateTitle} <small className="muted">· <bdi>{toRate.length}</bdi></small></h2>
           <p className="small muted">تقييمك يساعد البرنامج في متابعة تقدّم القائد، ولا يدخل في درجته الرسمية ولا يراه.</p>
-          {toRate.map((it) => (
+          {rateRows.map((it) => (rateDone[it.kind + it.id] ? <p key={it.kind + it.id} className="alert ok small" role="status" data-testid="xp-rate-done" tabIndex={-1} ref={focusOnce}>{rateDone[it.kind + it.id]}</p> :
             <div key={it.kind + it.id} className="xpp-torate" data-inbox-key={`rate:${it.kind}:${it.id}`}>
               <div className="row between"><span><b>{it.who}</b> <small className="muted">{it.what} · {fmt(it.at)}</small></span>
                 {rating?.id !== it.id && <button className="btn ghost sm" onClick={() => setRating(it)}>قيّم</button>}</div>
-              {rating?.id === it.id && <RateParticipant item={it} criteria={d.criteria} onDone={() => { setRating(null); say('حُفظ تقييمك.'); refresh(); }} />}
+              {rating?.id === it.id && <RateParticipant item={it} criteria={d.criteria} onDone={() => { setRating(null); setRateDone((m) => ({ ...m, [it.kind + it.id]: XP_INBOX_AR.rated(it.who) })); }} />}
             </div>
           ))}
         </section>
       )}
 
-      <div hidden={!shows('rate')}><FileItems id="xp-rubric" title={XP_INBOX_AR.rubricTitle} items={extras.filter((x) => x.inbox === 'rate')} onOpen={openFile} queue={d.queue} /></div>
+      <div hidden={!shows('rate')}><Guard title={XP_INBOX_AR.rubricTitle}><FileItems id="xp-rubric" title={XP_INBOX_AR.rubricTitle} items={extras.filter((x) => x.inbox === 'rate')} onOpen={openFile} queue={d.queue} /></Guard></div>
 
       {isNew && <FirstSteps e={e} />}
       {/* استبيان سهولة الاستخدام: يظهر حين يُطلب وحده، فيبقى في طبقة العمل لا في المرجع المطوي (لا يُسأل ثم يُخفى) */}
-      <SusCard call={xpCall} stateAction="xp.sus-state" submitAction="xp.sus-submit" initial={pre.sus} />
+      <Guard><SusCard call={xpCall} stateAction="xp.sus-state" submitAction="xp.sus-submit" initial={pre.sus} /></Guard>
 
       {/* المرجع (المرحلة 2): مقاطع مطوية أسفل الصفحة تُفتح بطلبها، وحالتها في العنوان. «مشاركوك» مفتوح افتراضيًا وفيه متابعة
           العالقين والمتأخرين، والمقطع الفارغ لا يظهر. الأرقام والشهادة والكتاب في قائمة الحساب */}
@@ -1826,13 +1948,16 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
             التقديم نقلٌ لا إعادة تركيب، فلا تفقد القاعة حالها ولا تعيد طلبها */}
         {((hall, rest) => (hallNow ? [hall, ...rest] : [...rest, hall]))(
         <RefSection k="hall" open={refs.has('hall')} onToggle={toggleRef} key="hall">
-          {flagsOf(d).hall && <ExpertHall cohorts={d.advisor_cohorts || []} onLive={hallLive} />}
-          <ExpertAttendance initial={bundled('workshops') ? pre.workshops ?? null : undefined} onLive={hallLive} />
+          {/* القاعة لا تُركَّب ولا تسأل إلا ومقطعها مفتوح أو قاعة قائمة لدفعته (hall_live من اللوحة) */}
+          {flagsOf(d).hall && (refs.has('hall') || hallOn) && <Guard title="القاعة الحية"><ExpertHall cohorts={d.advisor_cohorts || []} onLive={hallLive} liveId={d.hall_live || null} /></Guard>}
+          {/* المقطع الفارغ يُخفى (CSS :empty): هذه العلامة تُبقيه ظاهرًا لمن له دفعة قبل أن تُركَّب قاعته */}
+          {flagsOf(d).hall && d.advisor_cohorts?.length > 0 && <span hidden data-hall-ready />}
+          <Guard title="الحضور"><ExpertAttendance initial={bundled('workshops') ? pre.workshops ?? null : undefined} onLive={hallLive} /></Guard>
         </RefSection>,
         [
         <RefSection k="mine" open={refs.has('mine')} onToggle={toggleRef} key="mine">
-          <FollowUp queue={d.queue} onOpen={openFile} />
-          <MyParticipants onOpen={openFile} initial={pre.participants} f360={bundled('f360') ? pre.f360 ?? null : undefined} show360={flagsOf(d).f360} rev={rev} onQueue={(q) => setD((x) => (x ? { ...x, queue: q } : x))} />
+          <Guard title={XP_REF_AR.follow}><FollowUp queue={d.queue} onOpen={openFile} /></Guard>
+          <Guard key={`mine${mounts.mine || 0}`} title={XP_REF_AR.mine} onFail={crash('mine', ['participants', 'f360'])}><MyParticipants onOpen={openFile} initial={pre.participants} f360={bundled('f360') ? pre.f360 ?? null : undefined} show360={flagsOf(d).f360} rev={revs.mine} onQueue={(q) => setD((x) => (x ? { ...x, queue: q } : x))} onFail={(v) => mark('mine', v)} /></Guard>
         </RefSection>,
         <RefSection k="sessions" open={refs.has('sessions')} onToggle={toggleRef} key="sessions">
           <section className="card stack" aria-labelledby="xp-sessions">
@@ -1841,15 +1966,15 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
               <div key={x.id} className="xpp-person"><b>{x.participant}</b><small className="muted">{when(x.starts_at)}</small>{x.join_url && <a className="link small" href={x.join_url} target="_blank" rel="noopener noreferrer">رابط الجلسة</a>}</div>
             )) : <p className="muted small">لا جلسات قادمة.</p>}
           </section>
-          <ExpertGroups groups={d.groups} onChanged={() => refresh()} />
+          <Guard title="جلساتك الجماعية"><ExpertGroups groups={d.groups} onChanged={() => load(true)} /></Guard>
         </RefSection>,
         ])}
         {/* «نظرة المشرف» (قرار المالك 2026-11-30): المشرف العام يرى الكل، والخبير نطاقه وحده */}
         <RefSection k="supervisor" open={refs.has('supervisor')} onToggle={toggleRef}>
-          <SupervisorOverview supervisor={!!d.supervisor} say={say} />
+          <Guard title={XP_REF_AR.supervisor}><SupervisorOverview supervisor={!!d.supervisor} /></Guard>
         </RefSection>
         <RefSection k="more" open={refs.has('more')} onToggle={toggleRef}>
-          <MyAssignments list={d.assignments} />
+          <Guard title={XP_REF_AR.more}><MyAssignments list={d.assignments} /></Guard>
         </RefSection>
       </section>
     </div>

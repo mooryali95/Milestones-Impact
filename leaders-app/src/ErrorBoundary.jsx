@@ -45,11 +45,21 @@ export class SectionBoundary extends React.Component {
     this.state = { error: null };
   }
   static getDerivedStateFromError(error) { return { error }; }
-  componentDidCatch(error, info) { console.error('leaders-app section:', error, info?.componentStack); reportRender(error); }
+  componentDidCatch(error, info) { console.error('leaders-app section:', error, info?.componentStack); reportRender(error); this.props.onFail?.(true); }
   render() {
     const { error } = this.state;
     if (!error) return this.props.children;
     const chunk = isChunkError(error);
+    // inline: حاجز قسم داخل صفحة (لوحة الخبير): بطاقة بعنوانه في مكانه، وبقية الأقسام تعمل. onFail يبلّغ الصفحة بالسقوط وبإعادة المحاولة
+    if (this.props.inline) {
+      return (
+        <section className="card stack" aria-label={this.props.title} data-testid="section-crash">
+          {this.props.title && <h2 className="as-h3">{this.props.title}</h2>}
+          <p className="small" role="alert">{chunk ? 'صدر تحديث للمنصة، فحدّث الصفحة لتفتح هذا القسم.' : this.props.message}</p>
+          <div className="row"><button type="button" className="btn sm ghost" onClick={() => { if (chunk) { reloadToSection(); return; } this.props.onFail?.(false); this.setState({ error: null }); }}>{chunk ? 'حدّث الصفحة' : 'أعد المحاولة'}</button></div>
+        </section>
+      );
+    }
     return (
       <div className="page narrow stack">
         <div className="alert err stack" role="alert">

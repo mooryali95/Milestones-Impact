@@ -74,7 +74,7 @@ describe('مركز الإشعارات', () => {
 describe('«تحكيمي» ونمط اللجنة', () => {
   const src = (p) => readFileSync(join(__dirname, p), 'utf8');
   it('القسم في لوحة الخبير، والإجراءات من xp.panel-*، ولا يقرأ من الزملاء شيئًا', () => {
-    expect(src('screens/ExpertPortal.jsx')).toMatch(/<div id="xp-panel"( hidden=\{[^}]*\})?><PanelWork/);
+    expect(src('screens/ExpertPortal.jsx')).toMatch(/<div id="xp-panel"( hidden=\{[^}]*\})?><Guard .*?><PanelWork/);
     const pw = src('screens/PanelWork.jsx');
     for (const a of ['xp.panel-calls', 'xp.panel-items', 'xp.panel-volunteer', 'xp.panel-brief-ack']) expect(pw).toContain(a);
     const cr = src('screens/CapstoneReview.jsx');

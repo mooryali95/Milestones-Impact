@@ -171,3 +171,18 @@ Deno.test('التصرف من النظرة: القرار في decision، والا
   const down = install(world(), (t) => t === 'app_settings');
   try { assertEquals(await isSupervisor({ id: FB, status: 'active', roles: ['advisor'] }), null, 'تعذّر القراءة مجهول لا «خبير»'); } finally { down.restore(); }
 });
+
+Deno.test('نظرة المشرف: الاستشارة على خبيرها لا على مستشار الدفعة، وبلا خبير مطابق على المشرف العام', async () => {
+  const w = world();
+  w.expert_requests.push({ id: 'r2', participant_id: 'p2', role: 'coach', status: 'unmatched', expert_id: null, created_at: NEW });
+  const f = install(w);
+  try {
+    const r: any = await overview({ id: FB, email: 'fb@example.test', status: 'active', roles: ['advisor'] });
+    const owner = Object.fromEntries(r.items.map((x: any) => [x.id, x.owner]));
+    assertEquals([owner.r1, owner.r2, owner.s2], ['reviewer', 'supervisor', 'reviewer']);
+  } finally { f.restore(); }
+  // خبيرها مالكها ولو كان المشارك بلا مستشار (يغطيه المشرف)
+  const people = [{ id: 'p', judge_id: FB, judge_fallback: true }];
+  const own = (reviewer_id: string | null) => overviewOf({ people, items: [{ kind: 'consultation', id: '1', participant_id: 'p', at: NEW, reviewer_id }] }).items[0].owner;
+  assertEquals([own(ADV), own(null)], ['reviewer', 'supervisor']);
+});

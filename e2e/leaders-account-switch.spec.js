@@ -51,7 +51,7 @@ async function fullyUsable(page, locator) {
   }
 }
 
-for (const [portal, here, target, action] of [['/org', 'منسق جهة', 'لوحة الخبير', 'coord.switch'], ['/x', 'خبير', 'لوحة الجهة', 'xp.switch']]) {
+for (const [portal, here, target, action] of [['/org', 'مسؤول جهة', 'لوحة الخبير', 'coord.switch'], ['/x', 'خبير', 'لوحة الجهة', 'xp.switch']]) {
   test.describe(`${portal} على الجوال`, () => {
     test.use(PHONE);
     test(`«${here} ⇄» يفتح لوحًا من أسفل الشاشة بخيارات كاملة، ويبدّل`, async ({ page }) => {

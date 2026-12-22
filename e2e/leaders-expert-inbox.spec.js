@@ -18,7 +18,7 @@ const dashboard = {
   queue: {
     items: [
       { type: 'card', key: 'card', n: 1, participant_id: 'p1', name: 'خالد العتيبي', since: ago(3), is_test: false, text: 'بطاقة المبادرة بانتظار اعتمادك' },
-      { type: 'card', key: 'card_reopen', n: 1, participant_id: 'p2', name: 'منى الزهراني', since: ago(4), is_test: false, text: 'طلب تعديل بطاقة معتمدة بانتظار قرارك في ملفه' },
+      { type: 'card', key: 'card_reopen', n: 1, participant_id: 'p2', name: 'منى الزهراني', since: ago(1), is_test: false, text: 'طلب تعديل بطاقة معتمدة بانتظار قرارك في ملفه' },
       { type: 'offer', key: 'offer', n: 1, request_id: 'r1', participant_id: null, is_test: false, text: 'عرض خدمة' },
     ],
     by_key: { card: 1, card_reopen: 1, offer: 1 }, by_type: { card: 2, offer: 1 }, total: 3, stuck: [], idle: [], per: { p1: 1, p2: 1 }, participants_waiting: 2,
@@ -63,10 +63,9 @@ test('كل بند مرة واحدة، والرأس و«يومك» و«الكل»
   await expect.poll(() => page.getByTestId('xp-inbox-total').innerText()).toBe('4');
   await expect.poll(() => page.locator('[data-tile="inbox"] b').innerText()).toBe('4');
   const kinds = page.getByRole('radiogroup', { name: 'نوع العمل' });
-  await expect(kinds.getByRole('radio')).toHaveText(['الكل 4', 'بطاقات 1', 'طلبات تعديل 1', 'عروض 1', 'تقديرات 1']);
-  await page.getByTestId('xp-account').locator('summary').click();
-  await expect.poll(() => page.getByTestId('xp-queue-total').locator('b').innerText()).toBe('4');
-  await page.keyboard.press('Escape');
+  await expect(kinds.getByRole('radio')).toHaveText(['الكل 4', 'بطاقات 1', 'طلبات تعديل 1', 'عروض 1', 'تقييمات 1']);
+  // عدد واحد لكل مفهوم: لا «ينتظرك الآن» ثانية في قائمة الحساب
+  await expect(page.getByTestId('xp-queue-total')).toHaveCount(0);
   // لا بند مكرر: البطاقة في «راجع» وحده، والعرض في قسمه وحده
   await expect.poll(() => page.getByText('خالد العتيبي').count()).toBe(1);
   for (const k of ['change:card_reopen:p2', 'offer::r1', 'rate:session:ss1']) await expect.poll(() => page.locator(`[data-inbox-key="${k}"]`).count(), k).toBe(1);
@@ -79,12 +78,13 @@ test('الشريحة تصفّي وتُكتب في العنوان وتبقى بع
   const kinds = page.getByRole('radiogroup', { name: 'نوع العمل' });
   await kinds.getByRole('radio', { name: /طلبات تعديل/ }).click();
   await expect(page).toHaveURL(/[?&]k=change/);
-  await expect(page.getByRole('heading', { name: /طلبات تعديل وبنود/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /^راجع/ })).toBeHidden();
+  // طلب التعديل صف في طابور القرارات نفسه، وتحت شريحته لا يظهر غيره
+  await expect(page.getByTestId('xp-queue').locator('[data-inbox-key="change:card_reopen:p2"]')).toBeVisible();
+  await expect(page.getByText('خالد العتيبي')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'أقبل' })).toBeHidden();
   await page.reload();
   await expect(page.getByRole('radiogroup', { name: 'نوع العمل' }).getByRole('radio', { name: /طلبات تعديل/ })).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByRole('heading', { name: /^راجع/ })).toBeHidden();
+  await expect(page.getByText('خالد العتيبي')).toHaveCount(0);
   // محطة Tab واحدة: المختار وحده قابل للتركيز، والسهم (RTL: الأيسر التالي) ينقل الاختيار
   await expect(kinds.locator('[role="radio"][tabindex="0"]')).toHaveCount(1);
   await kinds.getByRole('radio', { name: /طلبات تعديل/ }).focus();
@@ -100,17 +100,17 @@ test('الشريحة تصفّي وتُكتب في العنوان وتبقى بع
 
 test('الرأي الثاني والتحكيم في الصندوق بشريحتيهما وعددهما، والجملة «بنود» حين تختلط', async ({ page }) => {
   await mount(page, {
-    second: { success: true, items: [{ id: 'so1', name: 'هند الشهري', due_date: '2026-12-20' }] },
+    second: { success: true, items: [{ id: 'so1', name: 'هند الشهري', due_date: '2099-12-20' }] },
     panel_calls: { success: true, calls: [{ cohort_id: 'c1', cohort: 'الدفعة الأولى', state: 'open', line: 'بقي مقعدان', status: 'invited', can: { accept_invite: true, decline: true } }] },
     panel_items: { success: true, items: [], page: 1, pages: 1, total: 0, progress: { done: 0, total: 0, open: 0, soon: 0, late: 0, text: '' }, summaries: [] },
   });
   await page.goto(PORTAL);
   await expect.poll(() => page.getByTestId('xp-inbox-total').innerText()).toBe('6');
   const kinds = page.getByRole('radiogroup', { name: 'نوع العمل' });
-  await expect(kinds.getByRole('radio')).toHaveText(['الكل 6', 'بطاقات 1', 'طلبات تعديل 1', 'رأي ثانٍ 1', 'تحكيم 1', 'عروض 1', 'تقديرات 1']);
+  await expect(kinds.getByRole('radio')).toHaveText(['الكل 6', 'بطاقات 1', 'طلبات تعديل 1', 'آراء ثانية 1', 'بنود تحكيم 1', 'عروض 1', 'تقييمات 1']);
   await expect(page.getByTestId('xp-today-line')).toHaveText(/^6 بنود تنتظرك/);
   await expect.poll(() => page.getByTestId('second-inbox').count()).toBe(1);
-  await kinds.getByRole('radio', { name: /رأي ثانٍ/ }).click();
+  await kinds.getByRole('radio', { name: /آراء ثانية/ }).click();
   await expect(page).toHaveURL(/[?&]k=second/);
   await expect(page.getByTestId('second-inbox')).toBeVisible();
   await expect(page.getByTestId('panel-work')).toBeHidden();

@@ -73,12 +73,14 @@ function Act({ item, onDone }) {
   );
 }
 
-export default function SupervisorOverview({ supervisor: known = false, say }) {
+export default function SupervisorOverview({ supervisor: known = false }) {
   const [open, setOpen] = useState(false);
   const [d, setD] = useState(null);
   // صفته من رد النظرة نفسها حين يصل، وقبله من اللوحة
   const supervisor = typeof d?.supervisor === 'boolean' ? d.supervisor : known;
   const t = supervisor ? TEXT.supervisor : TEXT.expert;
+  // نتيجة القرار فوق القائمة نفسها، لا في رأس اللوحة: صفه خرج منها
+  const [done, setDone] = useState('');
   const [f, setF] = useState({ cohort: '', org: '', judge: '', kind: '' });
   const load = useCallback(async (filters) => { setD(null); setD(await xpCall('xp.overview', filters)); }, []);
   useEffect(() => { if (open) load(f); }, [open, f, load]);
@@ -122,6 +124,7 @@ export default function SupervisorOverview({ supervisor: known = false, say }) {
             <p className="small" data-testid="xp-ov-reading">{XP_COUNTS_AR.reading(d.reading ?? 0)} <span className="muted">{XP_COUNTS_AR.readingDef}</span></p>
             <p className="small" data-testid="xp-ov-fyi">{XP_COUNTS_AR.fyi(d.fyi ?? 0)} <span className="muted">{XP_COUNTS_AR.fyiDef}</span></p>
           </div>
+          {done && <p className="alert ok small" role="status" data-testid="xp-ov-done">{done}</p>}
           {d.items.length ? d.items.map((x) => (
             <div key={`${x.kind}:${x.id}`} className="xpp-person stack" data-testid="xp-ov-item">
               <div className="row between">
@@ -129,7 +132,7 @@ export default function SupervisorOverview({ supervisor: known = false, say }) {
                 {x.late > 0 && <span className="chip warn" data-testid="xp-ov-late">{x.late_ar}</span>}
               </div>
               <small className="muted">{[x.judge ? `المحكّم: ${x.judge}` : null, x.org || null, x.waiting_ar ? `ينتظر ${x.waiting_ar}` : null].filter(Boolean).join(' · ')}</small>
-              <Act item={x} onDone={(m) => { say?.(m); load(f); }} />
+              <Act item={x} onDone={(m) => { setDone(m); load(f); }} />
             </div>
           )) : <p className="muted small">لا شيء ينتظر قرارًا هنا.</p>}
         </>

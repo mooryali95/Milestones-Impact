@@ -11,7 +11,7 @@ import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, presetCounts, recallState, sortRows } from '../filters.js';
 import { attentionCount, RequestsBoard, requestView } from './ExpertMatch.jsx';
 import { readQuery } from '../route.js';
-import { COACH_STATUS_ADMIN as COACH_AR, COMMITTEE_STATE, COMMITTEE_STATE_TONE, DIM_AR, EXPERT_ROLE_AR, EXPERT_STATUS, EXPERT_STATUS_TONE, LEVEL_AR, RATE_TO_EXPERT } from '../../../supabase/functions/leaders-api/labels.js';
+import { COACH_STATUS_ADMIN as COACH_AR, COMMITTEE_STATE, COMMITTEE_STATE_TONE, countAr, DIM_AR, EXPERT_ROLE_AR, EXPERT_STATUS, EXPERT_STATUS_TONE, LEVEL_AR, RATE_TO_EXPERT } from '../../../supabase/functions/leaders-api/labels.js';
 import { COMMITTEE_AR, committeeApplication, committeeApplicationAr, CONTENT_TRACK_AR, contentOnly, expertService } from '../../../supabase/functions/leaders-api/committees.js';
 import { MIN_RATINGS } from '../../../supabase/functions/leaders-api/logic.js';
 import { cohortStateAr } from '../methodology.js';
@@ -296,7 +296,7 @@ function Committees({ list, canWrite, onAdd, onShow }) {
         <li key={c.key} className="la-card ex-committee">
           <div className="la-row between"><b>{c.title}</b><StatusChip status={c.ready ? 'ready' : 'gaps'} labels={COMMITTEE_STATE} tones={COMMITTEE_STATE_TONE} /></div>
           {c.members.length ? (
-            <button type="button" className="la-link" onClick={() => onShow(c.key)}>{countAr(c.members.length)}</button>
+            <button type="button" className="la-link" onClick={() => onShow(c.key)}>{countAr(c.members.length, 'عضو واحد', 'عضوان', 'أعضاء', 'عضوًا')}</button>
           ) : (
             <Empty compact title={c.gaps?.[0] || 'لا أعضاء بعد'}>{canWrite && <button type="button" className="btn-sm primary" onClick={() => onAdd(c.key)}>أضف عضوًا</button>}</Empty>
           )}
@@ -306,7 +306,6 @@ function Committees({ list, canWrite, onAdd, onShow }) {
     </section>
   );
 }
-const countAr = (n) => (n === 1 ? 'عضو واحد' : n === 2 ? 'عضوان' : n <= 10 ? `${n} أعضاء` : `${n} عضوًا`);
 
 export default function Experts({ canWrite, expertId, onOpen, onPerson }) {
   const [d, setD] = useState(null);

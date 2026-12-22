@@ -37,7 +37,7 @@ describe('بنود الإطلاق: حكم واحد للوحة والبوابات
   it('حالة التدقيق: دفعة جهة بلا مستشار ولا مواعيد ولا إعداد ختامي ولا إصدار، فاللوحة لا تقول «شبه جاهزة»', () => {
     const r = Object.fromEntries(launchReadiness({ organizations: [org], cohorts: [cohort, open], sessions: [], finalEval: null }, NOW).map((x) => [x.check, x]));
     expect(r['m2.cohort-per-org'].ok).toBe(true);
-    expect(r['m2.advisor']).toMatchObject({ ok: false, where: 'programs', label: 'دفعات جهات بلا مستشار أساسي: دفعة أ' });
+    expect(r['m2.advisor']).toMatchObject({ ok: false, where: 'programs', label: 'دفعات جهات بلا مستشار: دفعة أ' });
     expect(r['m2.sessions']).toMatchObject({ ok: false, where: 'activities' });
     expect(r['m2.final-eval'].ok).toBe(false);
     expect(r['m2.release-pinned']).toMatchObject({ ok: false, where: null });

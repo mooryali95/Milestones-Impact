@@ -30,7 +30,9 @@ import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
 import { FIELD_DIFF_AR } from '../../../supabase/functions/leaders-api/word-diff.js';
 import { SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
-import { PANEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { ITEM_KIND_AR, PANEL_AR, XP_INBOX_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { secondLate } from '../xp-inbox.js';
+import { transientFail } from '../xp-triage.js';
 import { canResetBaseline, journeyEmptyAr } from '../../../supabase/functions/leaders-api/detail-view.js';
 
 // ملاحق ما بعد الاعتماد للمستشار المسند (تصور تعديل الوثيقة، المرحلة 3): الخادم يرسلها له وحده، ولا تحتاج قرارًا
@@ -553,27 +555,36 @@ export function PanelSummaryForm({ versionId, onDone }) {
 }
 
 /** صندوق طلبات الرأي الثاني في لوحة الخبير: لا يظهر إلا حين يُسند إليه طلب. تعذّر القراءة لا يحجب اللوحة */
-export function SecondOpinionInbox({ initial, rev = 0, onCount = null }) {
+// onCount(العدد، المتأخر عن موعده)، وonFail: تعذّر عابر في قراءته، فلا يُقال «لا شيء». والفشل لا يُفرغ القائمة المعروضة
+export function SecondOpinionInbox({ initial, rev = 0, onCount = null, onFail = null, onData = null }) {
   // التحميل الأول من مجمّع اللوحة (preload.second) بلا طلب ثانٍ، وإعادة الجلب بعد إجراء أو حين يغيب المجمّع
   const [items, setItems] = useState(initial?.success ? initial.items || [] : null);
   const [open, setOpen] = useState(null);
-  const [msg, setMsg] = useState('');
-  const load = () => xpCall('xp.second-opinions').then((r) => setItems(r?.success ? r.items || [] : []), () => setItems([]));
+  // نتيجة ما أُرسل في مكان صفه: { at, text }
+  const [msg, setMsg] = useState(null);
+  const load = () => xpCall('xp.second-opinions').catch((e) => ({ success: false, code: 'network', message: e.message })).then((r) => {
+    const lost = transientFail(r);
+    onFail?.(lost);
+    onData?.(lost ? null : { success: true, items: r?.success ? r.items || [] : [] }, true);
+    if (!lost) setItems(r?.success ? r.items || [] : []);
+  });
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
   // العدد للصندوق الواحد في اللوحة (inboxTally، شريحة «رأي ثانٍ») من القائمة المعروضة نفسها
-  useEffect(() => { if (items) onCount?.(items.length); }, [items]);
+  useEffect(() => { if (items) { onCount?.(items.length, secondLate(items)); onData?.({ success: true, items }); } }, [items]);
   if (!items?.length && !msg) return null;
+  const said = msg && <p className="alert ok small" role="status" data-testid="second-done">{msg.text}</p>;
   return (
     <section className="card stack" aria-labelledby="xp-second" data-testid="second-inbox">
       <h2 className="as-h3" id="xp-second">{SECOND_AR.inbox} <small className="muted">· <bdi>{items?.length || 0}</bdi></small></h2>
-      {msg && <p className="alert ok small" role="status">{msg}</p>}
-      {(items || []).map((x) => (
-        <div key={x.id} className="xpp-torate">
-          <div className="row between"><span><b>{x.name || 'مشارك'}</b> · وثيقة المبادرة{x.due_date ? <small className="muted"> · {SECOND_AR.due} {dateAr(x.due_date)}</small> : null}</span>
-            {open !== x.id && <button type="button" className="btn ghost sm" onClick={() => { setOpen(x.id); setMsg(''); }}>{SECOND_AR.give}</button>}</div>
-          {open === x.id && <SecondOpinionForm id={x.id} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); setMsg(m); load(); }} />}
+      {(items || []).map((x, i) => (<React.Fragment key={x.id}>
+        {msg?.at === i && said}
+        <div className="xpp-torate" data-inbox-key={`second::${x.id}`}>
+          <div className="row between"><span><b>{x.name || 'مشارك'}</b> · {ITEM_KIND_AR.capstone.name}{x.due_date ? <small className="muted"> · {SECOND_AR.due} {dateAr(x.due_date)}</small> : null}{secondLate([x]) > 0 && <> <span className="chip xpp-age bad">{XP_INBOX_AR.overdue}</span></>}</span>
+            {open !== x.id && <button type="button" className="btn ghost sm" onClick={() => { setOpen(x.id); setMsg(null); }}>{SECOND_AR.give}</button>}</div>
+          {open === x.id && <SecondOpinionForm id={x.id} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); setMsg({ at: i, text: m }); setItems((cur) => (cur || []).filter((y) => y.id !== x.id)); }} />}
         </div>
-      ))}
+      </React.Fragment>))}
+      {msg && msg.at >= (items || []).length && said}
     </section>
   );
 }

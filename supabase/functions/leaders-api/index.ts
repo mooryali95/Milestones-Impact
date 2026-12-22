@@ -585,6 +585,9 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
     d.book_access = bookAccess(e);
     // صفة المشرف العام في التحميلين الكامل والخفيف، فلا تفقدها الواجهة بعد العودة من الرسائل أو ملف أو قرار
     d.supervisor = await SV.isSupervisor(e);
+    // القاعة القائمة في إحدى دفعاته (معرّف الدفعة أو null) في التحميلين: الواجهة لا تسأل xp.hall إلا لمقطع مفتوح أو قاعة قائمة.
+    // تعذّر القراءة يترك الحقل غائبًا فتسأل الواجهة مرة واحدة بنفسها، ولا يُسقط اللوحة
+    d.hall_live = d.features?.hall === false ? null : await H.liveCohort((d.advisor_cohorts || []).map((c: any) => c.id)).catch(() => undefined);
     if (b.lite === true) return d;
     // تقييم 360 (feedback360.ts): قوائم بانتظار اعتماد المستشار ودوراته، في الرحلة نفسها
     // وجلسات دفعاته التي يعرض رمز حضورها (W2)، وطلبات الرأي الثاني المسندة إليه (الوثيقة الحية، المرحلة الرابعة)

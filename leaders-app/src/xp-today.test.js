@@ -54,7 +54,7 @@ describe('جملة اليوم و«أنجزت ✓»', () => {
   });
 });
 
-describe('المربعات الأربعة تقفز إلى أقسامها، والرأس يلتصق تحت الترويسة', () => {
+describe('المربعات تقفز إلى أقسامها، والرأس يلتصق تحت الترويسة', () => {
   it('ثلاثة مربعات بنصوصها من labels.js (الصندوق الواحد: الردود داخل «في صندوقك»)، والصفر لا رابط له', () => {
     expect(Object.keys(XP_TODAY_AR.tiles)).toEqual(['inbox', 'reading', 'dates']);
     for (const k of ["k: 'inbox'", "k: 'reading'", "k: 'dates'"]) expect(src).toContain(k);
@@ -67,7 +67,8 @@ describe('المربعات الأربعة تقفز إلى أقسامها، وا�
     expect(repliesAnchor({ peers: 2, rate: 1 })).toBe('xp-peer');
     expect(repliesAnchor({ rate: 1 })).toBe('xp-rate');
     expect(repliesAnchor({})).toBeNull();
-    for (const id of ['id="xp-offers"', 'id="xp-peer"', 'id="xp-rate"', 'id="xp-sessions"', 'id="xp-groups"', 'id="xp-reading"']) expect(src, id).toContain(id);
+    expect(src).toContain("{ id: 'xp-offers', title: XP_INBOX_AR.offerSoonTitle, urgent: true }");
+    for (const id of ['id="xp-peer"', 'id="xp-rate"', 'id="xp-sessions"', 'id="xp-groups"', 'id="xp-reading"']) expect(src, id).toContain(id);
   });
   it('القفز يفتح المقطع المطوي ثم يمرّر وينقل التركيز', () => {
     expect(src).toMatch(/if \(p\.tagName === 'DETAILS' && !p\.open\) p\.open = true;/);
@@ -122,8 +123,8 @@ describe('المرجع: مقاطع مطوية وحالتها في العنوان
 });
 
 describe('الهاتف: لا تمرير أفقي، وأهداف لمس، والقائمة ورقة سفلية', () => {
-  it('المربعات أربعة أعمدة مرنة بلا عرض أدنى، والقائمة بعرض الشاشة على الجوال', () => {
-    expect(css).toMatch(/\.xpp-tiles \{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
+  it('المربعات ثلاثة أعمدة بعددها مرنة بلا عرض أدنى، والقائمة بعرض الشاشة على الجوال', () => {
+    expect(css).toMatch(/\.xpp-tiles \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
     expect(css).toMatch(/\.xpp-tile \{[^}]*min-width: 0;/);
     expect(css).toMatch(/@media \(max-width: 620px\) \{[^@]*\.xpp-acct-pop \{ position: fixed; inset-inline: var\(--xq-2\);/);
   });
@@ -181,7 +182,7 @@ describe('sessionsActionable وhallActive: يُفتح المقطع المطوي 
     const src = read('./screens/ExpertPortal.jsx');
     expect(src).toContain("sessionsActionable({ sessions: d.sessions, groups: d.groups })) autoOpen('sessions')");
     expect(src).toContain("if (!refsChosen.current) setRefs(");
-    expect(src).toContain('<ExpertHall cohorts={d.advisor_cohorts || []} onLive={hallLive} />');
+    expect(src).toContain(`(refs.has('hall') || hallOn) && <Guard title="القاعة الحية"><ExpertHall cohorts={d.advisor_cohorts || []} onLive={hallLive}`);
     expect(src).toContain('(hallNow ? [hall, ...rest] : [...rest, hall])');
   });
   it('المرجع لا يتجاوز عرض الشاشة عند التكبير: مسار الشبكة minmax(0, 1fr)', () => {

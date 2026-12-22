@@ -4,7 +4,7 @@
 // الملاحظة تُكتب في participant_observations وحده. الأعلام لا تُخزَّن: تُشتق عند العرض من مصادرها (مؤشر الجهد من
 // القياس، والتأخر من المعالم، والغياب من الجلسات…)، فلا تختلف عن شاشاتها. والخط الزمني يجمع سجل التدقيق والملاحظات
 // بتسمية عربية واحدة لكل فعل.
-import { COACH_STATUS_ADMIN, PARTICIPANT_STATUS } from './labels.js';
+import { COACH_STATUS_ADMIN, PARTICIPANT_STATUS, ROLE_AR } from './labels.js';
 import { countAr, daysCountAr } from './labels.js';
 
 export const OBS_KINDS = ['note', 'warning', 'commendation'];
@@ -115,7 +115,7 @@ export const auditAr = (action) => AUDIT_AR[action] || action;
 // في ملف المشارك لا يظهر رمز خام (P8): فعل لم يُسمَّ بعد يُعرض بوصف عام، ويسقط اختبار التسمية حين يُضاف فعل على المشارك بلا اسم
 export const auditLabel = (action) => AUDIT_AR[action] || 'إجراء في السجل';
 const statusAr = (s) => PARTICIPANT_STATUS[s] || 'حالة أخرى';
-const ACTOR_AR = { admin: 'الإدارة', participant: 'المشارك', system: 'النظام', coordinator: 'منسق الجهة', expert: 'خبير' };
+const ACTOR_AR = { admin: 'الإدارة', participant: 'المشارك', system: 'النظام', coordinator: ROLE_AR.org, expert: 'خبير' };
 
 /**
  * الخط الزمني: سجل التدقيق والملاحظات في ترتيب واحد، الأحدث أولًا.

@@ -8,7 +8,7 @@ import { L } from './leaders.js';
 import { navigate, parseRoute } from './route.js';
 import { refreshAfterTest, useOpsHealth } from './ops-watch.js';
 import { opsSummary } from './ops-summary.js';
-import { agoAr, countAr, meterLevel, minutesAr, OPS, slackLabel } from '../../supabase/functions/leaders-api/ops-health.js';
+import { agoAr, issuesAr, meterLevel, minutesAr, OPS, slackLabel } from '../../supabase/functions/leaders-api/ops-health.js';
 import { dateTime } from './dates.js';
 import './ops-health.css';
 
@@ -180,7 +180,7 @@ export function OpsHealthCard({ enabled, isSuper }) {
       </div>
       {!open && <OpsStrip s={opsSummary(data, verdict)} />}
       <div id={BODY_ID} className="ops-body" hidden={!open}>
-      <p className="ops-summary" role="status">{verdict.title}{verdict.issues.length ? ` (${countAr(verdict.issues.length)}).` : '. لا شيء يحتاج تدخلك.'}</p>
+      <p className="ops-summary" role="status">{verdict.title}{verdict.issues.length ? ` (${issuesAr(verdict.issues.length)}).` : '. لا شيء يحتاج تدخلك.'}</p>
       {verdict.issues.length > 0 && (
         <ul className="ops-issues">
           {verdict.issues.map((i) => (

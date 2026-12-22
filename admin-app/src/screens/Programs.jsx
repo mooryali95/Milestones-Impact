@@ -116,13 +116,13 @@ function CohortPage({ c, hub, canWrite, orgName, progName, version, onBack, on: 
     ['الأساسيات', 'الاسم والجهة والبرنامج والمدة والحالة، والرحلة بندًا بندًا (الظاهر والمخفي)، وصيغة كل نشاط، والنسخة والمستويات', on.edit, true],
     ['الرحلة', 'المراحل بتواريخها ومددها في هذه الدفعة، وتعديل المدة بمعاينة أثرها، والخط الزمني، ومن في كل مرحلة', () => openTab('journey', true), false],
     ['المتابعة', 'صف لكل عضو: مرحلته الحالية وسبب توقفه وعلى من الدور، ببحث بالاسم أو الجوال وتصدير', () => openTab('follow', true), false],
-    ['الفريق والمجموعات', 'المستشار الأساسي وفريق الخبراء ومجموعات المشاركين', on.team, true],
+    ['الفريق والمجموعات', 'مستشار الدفعة وفريق الخبراء ومجموعات المشاركين', on.team, true],
     ['الرؤية', 'ما يراه مستشار الدفعة والخبير المسند من مشاركيها', on.vis, true],
     ['رحلة البرنامج', `مراحل «${progName(c.program_id)}» ومتطلباته. ${c.program_version_id ? 'تعديلها مسودة لا يصل إلى هذه الدفعة حتى تُحفظ نسخة وتُرقّى إليها' : 'تعديلها يصل إلى هذه الدفعة فورًا لأنها غير مثبتة على نسخة'}`, on.journey, false],
     ['الشهادة', 'شهادة البرنامج، وتضيف الجهة شعارها فوقها', on.cert, true],
     ['التقييم الختامي', 'معايير الحكم على المشروع والاجتياز في البرنامج', on.final, true],
     ['وثيقة المبادرة', 'حد الجاهزية والتحسينات والراعي والفحوص المانعة والمهلة في البرنامج، والوقت المحسوب لكل مستوى', on.capstone, true],
-    ...(kind === 'org' ? [['الجهة', `بيانات «${orgName(c.organization_id)}» ورابطها ومنسقها وعقدها`, on.org, false]] : []),
+    ...(kind === 'org' ? [['الجهة', `بيانات «${orgName(c.organization_id)}» ورابطها ومسؤولها وعقدها`, on.org, false]] : []),
     ['الجلسات والحضور', 'الورش والجلسات المجدولة وإثبات الحضور', on.activities, false],
   ];
   return (
@@ -174,7 +174,7 @@ function CohortPage({ c, hub, canWrite, orgName, progName, version, onBack, on: 
         <div className="stats-grid">
           <div className="stat-card"><div className="stat-label">الأعضاء</div><div className="stat-value">{c.members ?? 0}{Number(c.capacity) > 0 && <small> / {c.capacity}</small>}</div><div className="stat-sub">{c.enrolled ? `${c.enrolled} بإلحاق يدوي، والباقي تلقائيًا` : kind === 'individuals' ? 'بالإلحاق اليدوي' : 'كلهم تلقائيًا'}</div></div>
           <div className="stat-card"><div className="stat-label">{STATUS.pending_approval}</div><div className={`stat-value ${c.pending_approval ? 's-new' : ''}`}>{c.pending_approval || 0}</div><div className="stat-sub">{c.pending_approval ? <a href={`${people}&status=pending_approval`}>اعتمدهم</a> : 'لا أحد'}</div></div>
-          <div className="stat-card"><div className="stat-label">فريق الخبراء</div><div className="stat-value">{teamCount(c)}</div><div className="stat-sub">{c.advisor_name || (c.advisor_expert_id ? 'بمستشار أساسي' : 'بلا مستشار أساسي')}{c.deputy_pending === true && <> <small className="la-chip warn" data-testid="deputy-pending-chip">{DEPUTY_PENDING_AR.chip}</small></>}</div></div>
+          <div className="stat-card"><div className="stat-label">فريق الخبراء</div><div className="stat-value">{teamCount(c)}</div><div className="stat-sub">{c.advisor_name || (c.advisor_expert_id ? 'بمستشار' : 'بلا مستشار')}{c.deputy_pending === true && <> <small className="la-chip warn" data-testid="deputy-pending-chip">{DEPUTY_PENDING_AR.chip}</small></>}</div></div>
           <div className="stat-card"><div className="stat-label">الجاهزية</div><div className={`stat-value ${missing ? 's-new' : 's-replied'}`}>{items.length - missing}<small> من {items.length}</small></div><div className="stat-sub">{hubSummary(hub)}</div></div>
         </div>
         {hub.deputyNote && <p className="la-note warn small" role="note" data-testid="deputy-pending-note">{hub.deputyNote} {on.team && <button type="button" className="la-link" onClick={on.team}>افتح الفريق</button>}</p>}

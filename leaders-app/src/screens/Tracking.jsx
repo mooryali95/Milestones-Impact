@@ -10,14 +10,14 @@ import { askConfirm } from '../ConfirmDialog.jsx';
 import { drafts, useUnsavedGuard } from '../unsaved.js';
 import ChooseExpert from './ChooseExpert.jsx';
 import { openConsult, trackingContext, useConsultReady } from '../consult.js';
-import { CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
+import { CONSULT_TEXT, fmtPct } from '../../../supabase/functions/leaders-api/labels.js';
 import { TRACKING_EMPTY } from '../labels.js';
 import { CHECKPOINT_STATUS_AR } from '../../../supabase/functions/leaders-api/tracking.js';
 import { PRACTICE_AR, PRACTICE_MAX } from '../../../supabase/functions/leaders-api/doc-loop.js';
 import { DEMO_FOR_SHOW_AR, DEMO_TRACKING_NOTE_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
 
 const HEALTH_CHIP = { green: 'ok', amber: 'warn', red: 'bad', stale: 'warn', pending: '', closed: 'ok' };
-const pct = (v) => (v == null ? '·' : `${v}%`);
+const pct = (v) => (v == null ? '·' : fmtPct(v));
 const monthName = (p) => (p ? new Date(`${p}-01T00:00:00Z`).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long', year: 'numeric' }) : '');
 
 function draftFrom(t, current) {

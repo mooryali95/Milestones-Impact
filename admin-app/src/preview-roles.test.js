@@ -57,7 +57,8 @@ describe('الشاشة طبقة فوق المعاينة القائمة', () => {
   const ui = read('admin-app/src/screens/CohortVisibility.jsx');
   const lib = read('supabase/functions/leaders-api/preview-roles.js');
   it('الأدوار الأربعة وقوالب المنسق، والفعل نفسه admin.preview-as', () => {
-    for (const t of ['مستشار الدفعة', 'خبير مسند بطلب', 'منسق الجهة', 'المشرف العام', 'قالب صلاحيات المنسق']) expect(ui).toContain(t);
+    expect(ui).toContain('ROLE_AR.advisor');
+    for (const t of ['خبير مسند بطلب', 'مسؤول الجهة', 'المشرف العام', 'قالب صلاحيات مسؤول الجهة']) expect(ui).toContain(t);
     expect(ui).toContain("L('admin.preview-as'");
     expect(ui).not.toMatch(/sessions?\.(create|login)|coord\.auth/);
   });
@@ -72,6 +73,6 @@ describe('معاينة المنسق تحترم قاعدة العدّ', () => {
     const { coordSees, coordPermsOf } = await import('../../supabase/functions/leaders-api/preview-roles.js');
     const r = coordSees({ perms: coordPermsOf('full'), row: null, hasOrg: true, counted: false });
     expect(r.sees).toEqual([]);
-    expect(r.note).toContain('لا يراه أي منسق');
+    expect(r.note).toContain('لا يراه أي مسؤول جهة');
   });
 });

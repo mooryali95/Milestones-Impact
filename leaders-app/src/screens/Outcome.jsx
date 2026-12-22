@@ -8,9 +8,9 @@ import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { linkToken } from '../link-token.js';
-import { LEGAL_PATH, SPONSOR_PRIVACY_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { fmtPct, LEGAL_PATH, SPONSOR_PRIVACY_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
-const pct = (r) => (r == null ? '·' : `${Math.round(r * 100)}%`);
+const pct = (r) => (r == null ? '·' : fmtPct(r * 100));
 
 export default function Outcome() {
   const [t] = useState(() => linkToken());
