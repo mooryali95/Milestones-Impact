@@ -82,12 +82,13 @@ test('الهاتف 390: ورقة القرار، وأفعالها في الشاش
   await expect.poll(() => page.url()).toBe(PORTAL);
 });
 
-test('الحاسوب 1280: لوحة القرار في مكانها لا ورقة، والصف بصورته', async ({ page }) => {
+test('الحاسوب 1280: لوحة القرار في مكانها لا ورقة، والصف باسمه بلا دائرة حروف', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mount(page);
   await page.goto(PORTAL);
   const row = page.locator('[data-testid="xp-queue"] .xpp-qrow').first();
-  await expect(row.locator('.sh-avatar')).toBeVisible();
+  await expect(row.locator('.xpp-qname')).toBeVisible();
+  await expect(row.locator('.sh-avatar')).toBeHidden();
   await expect(row.locator('.xpp-qsub')).toBeVisible();
   await expect.poll(() => page.getByTestId('xp-inbox').evaluate((el) => getComputedStyle(el).position)).toBe('static');
   await page.getByTestId('xp-q-review').first().click();

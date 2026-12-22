@@ -108,6 +108,30 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await shot(page, 'inbox');
     });
 
+    test('شاشة البداية: الجهات بعددها، واختيار جهة يقصر الصندوق عليها ويُكتب في العنوان ويبقى بعد التحديث، و«كل الجهات» يعيده، و«ابدأ» يفتح أول بند', async ({ page }) => {
+      await mount(page);
+      await page.goto(PORTAL);
+      const title = page.getByTestId('xp-stage-title');
+      await expect(title).toHaveText('عشرة بنود تنتظرك اليوم');
+      const orgs = page.getByTestId('xp-stage-orgs').getByRole('button');
+      await expect(orgs).toHaveCount(4);
+      const sum = await orgs.evaluateAll((l) => l.map((b) => { const s = b.querySelector('.sr-only').textContent; return /واحد/.test(s) ? 1 : /بندان/.test(s) ? 2 : Number(s.match(/\d+/)[0]); }).reduce((a, b) => a + b, 0));
+      expect(sum).toBe(10);
+      await orgs.first().click();
+      await expect(page).toHaveURL(/[?&]by_org=/);
+      await expect(orgs.first()).toHaveAttribute('aria-pressed', 'true');
+      await expect(title).toHaveText('هيئة الأفق للخدمات خمسة بنود تنتظرك اليوم');
+      const names = page.locator('[data-testid="xp-queue"] .xpp-qrow .xpp-qsub');
+      await expect.poll(() => names.evaluateAll((l) => l.length > 0 && l.every((x) => x.parentElement.textContent.includes('هيئة الأفق')))).toBe(true);
+      await page.reload();
+      await expect(title).toHaveText(/^هيئة الأفق للخدمات/);
+      await page.getByTestId('xp-stage-all').click();
+      await expect(page).not.toHaveURL(/by_org=/);
+      await expect(title).toHaveText('عشرة بنود تنتظرك اليوم');
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+      await page.getByTestId('xp-open-first').click();
+      await expect(page.locator('.xpp-focus')).toBeVisible();
+    });
     test('مرشح الدفعة: كل الأنواع وأعدادها، والاختيار في العنوان ويبقى بعد فتح ملف والرجوع وبعد التحديث', async ({ page }) => {
       const calls = await mount(page, panel);
       await page.goto(PORTAL);

@@ -16,7 +16,7 @@ const SKIN = Object.freeze({ nav: 'xw-bar', at: 'xw-at', row: 'xw-steps', btn: '
 export { Scope };
 
 /** الطابور من الخادم (xp.reviews part = 'queue')، ويُقرأ من جديد مع كل بند يُفتح. تعذّره لا يحجب القرار: لا قائمة وحسب.
- *  والدفعة أو الجهة المختارة في «صندوقك» (?cohort= و?org= في العنوان) تقصره عليها، فـ«التالي» من القائمة التي فُتح منها البند.
+ *  والدفعة أو الجهة المختارة في «صندوقك» (?cohort= و?by_org= في العنوان) تقصره عليها، فـ«التالي» من القائمة التي فُتح منها البند.
  *  settled: ما قُرّر في هذه الزيارة (createSettled)، فلا يعود منتظرًا ولو سبقت القراءةُ حفظَه. والمفتوح (current) يبقى في موضعه */
 export function useWorkQueue(dep, current, settled) {
   const [got, setGot] = useState({ rows: [], at: 0, all: false });

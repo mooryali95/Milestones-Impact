@@ -9,7 +9,7 @@
 //   ?item=<نوع>:<معرف>       بند «الإشراف» المفتوح للقرار فيها
 //   ?k=<نوع>                 شريحة «صندوقك» (INBOX_KINDS في xp-inbox.js)، وغيابه «الكل»
 //   ?cohort=<معرف الدفعة>    مرشح الدفعة في «صندوقك» (xp-scope.js)، وغيابه كل الدفعات. يبقى عند فتح ملف أو قرار والرجوع منه
-//   ?org=<معرف الجهة>       مرشح الجهة من شاشة البداية (xp-stage.js)، و'none' من لا جهة له. يحل محل ?cohort= ولا يجتمعان
+//   ?by_org=<معرف الجهة>    مرشح الجهة من شاشة البداية (xp-stage.js)، و'none' من لا جهة له. يحل محل ?cohort= ولا يجتمعان. (?org= محجوز لرمز الجهة في روابط الإحالة، attribution.js)
 //   ?read=model              «للقراءة» حسب النموذج (H12)، وغيابه «حسب المشارك»
 //   ?col=waiting|idle|late   عمود متابعة في «مشاركوك» معروض كله
 //   ?q=<بحث>&needs=1         بحث «مشاركوك» وتصفية «بانتظارك»
@@ -55,7 +55,7 @@ export function parseXpRoute(pathname = '/x', search = '') {
     needs: s.get('needs') === '1',
     k: INBOX_KINDS.includes(s.get('k')) ? s.get('k') : '',
     cohort: ID_RE.test(s.get('cohort') || '') ? s.get('cohort') : '',
-    org: ID_RE.test(s.get('org') || '') ? s.get('org') : '',
+    org: ID_RE.test(s.get('by_org') || '') ? s.get('by_org') : '',
     view,
     item: view === 'supervision' && ITEM_RE.test(s.get('item') || '') ? s.get('item') : null,
   };
@@ -75,7 +75,7 @@ export function mergeXpSearch(search, patch) {
 /** المرشح الواحد لعمل الصندوق من العنوان: الدفعة، أو الجهة 'org:<المعرف>' (inCohort)، أو '' */
 export const scopeOfRoute = ({ cohort = '', org = '' }) => (org ? `org:${org}` : cohort);
 /** ما يُكتب في العنوان لمرشح مختار */
-export const scopePatch = (sel) => (sel.startsWith('org:') ? { org: sel.slice(4), cohort: null } : { cohort: sel, org: null });
+export const scopePatch = (sel) => (sel.startsWith('org:') ? { by_org: sel.slice(4), cohort: null } : { cohort: sel, by_org: null });
 
 /** مسار شاشة: ملف مشارك أو اللوحة */
 export const xpPath = (file) => (file ? `${XP_BASE}/p/${encodeURIComponent(file)}` : XP_BASE);

@@ -105,7 +105,7 @@ describe('الرأي الثاني والتحكيم في الصندوق', () => {
     expect(inboxShows('second', 'reviews')).toBe(false);
     expect(inboxShows('panel', 'second')).toBe(false);
     expect(src).toMatch(/<div hidden=\{!shows\('second'\) \|\| !!cohort\}><Guard [^>]*?><SecondOpinionInbox [^>]*onCount=\{onSecond\}/s);
-    expect(src).toMatch(/hidden=\{!shows\('panel'\)\}><Guard [^>]*?><PanelWork [^>]*onCount=\{onPanel\}/s);
+    expect(src).toMatch(/hidden=\{!shows\('panel'\) \|\| orgOn\}><Guard [^>]*?><PanelWork [^>]*onCount=\{onPanel\}/s);
     expect(src.match(/<SecondOpinionInbox /g)).toHaveLength(1);
     expect(src.match(/<PanelWork /g)).toHaveLength(1);
   });

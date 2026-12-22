@@ -48,7 +48,7 @@ import { CONTACT_AR } from '../../../supabase/functions/leaders-api/contact.js';
 import { mergeXpSearch, parseXpRoute, replaceXpQuery, scopeOfRoute, scopePatch, viewPatch, xpCardPath, xpDecidePath, xpPath, xpUrl, XP_VIEWS } from '../xp-route.js';
 import { useTopbarHeight } from '../topbar-height.js';
 import PortalTabs from './PortalTabs.jsx';
-import XpStage from './XpStage.jsx';
+import XpStage, { BigGem } from './XpStage.jsx';
 import { stageOrgs, stageTitle } from '../xp-stage.js';
 import { Scope, useCardDrafts, useWorkQueue, WorkBar, WorkList } from './WorkQueue.jsx';
 import Advisor360 from './Advisor360.jsx';
@@ -490,6 +490,8 @@ function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, onP
         <div className="xpp-fields"><ItemAnswers x={x} cache={cache} /></div>
       </section>
       <div className="xpp-focus-rail">
+      {/* الماسة تكتسي بقدر التقدير (الحاسوب وحده)، والكلمة تحتها هي الاختيار نفسه */}
+      {!sheet && <BigGem part={f.rating ? f.rating / 4 : 0} />}
       <section className="stack" aria-label={XP_QUEUE_AR.rubric}>
         <h4>{XP_QUEUE_AR.rubric}</h4>
         <RubricRadios value={f.rating} onChange={(n) => setF({ ...f, rating: n })} />
@@ -1822,7 +1824,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   if (d.consent_needed) return <PortalConsent role="expert" onAccept={async () => { const r = await xpCall('xp.consent'); if (r.success) await load(); return r; }} />;
   if (d.onboarding) return <Onboarding expert={{ ...d.expert, switch_to: d.switch_to }} reviewer={!!d.content_only} onOut={onOut} reload={() => { setD(null); load(); }} />;
   const center = msgs && <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel={XP_VIEW_AR.backTo(view || decide || card ? null : at)} onUnread={setUnread}
-    actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); setInboxK(''); setCohortQ(''); replaceXpQuery({ k: null, cohort: null, org: null }); goView(anchorView(anchor), { replace: true }); }}
+    actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); setInboxK(''); setCohortQ(''); replaceXpQuery({ k: null, cohort: null, by_org: null }); goView(anchorView(anchor), { replace: true }); }}
     onBack={() => { if (history.state?.xpMsgs) { history.back(); return; } setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); }} />;
   const service = !(d.content_only || d.no_service);
   if (center && !service) return center;

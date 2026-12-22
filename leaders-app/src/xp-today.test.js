@@ -57,7 +57,7 @@ describe('الرأس: جملة واحدة وزر، وشريط العروض وح�
   it('لا مربعات: العدد في التبويب والشريحة، وتعريف الرقمين مطوي', () => {
     expect(Object.keys(XP_TODAY_AR.tiles)).toEqual(['inbox', 'reading']);
     expect(src).not.toMatch(/xpp-tile|TodayTiles/);
-    expect(src).toContain('data-testid="xp-open-first" onClick={openFirst}>{XP_INBOX_AR.openFirst}</button>');
+    expect(src).toContain('data-testid="xp-open-first" onClick={openFirst}>{XP_STAGE_AR.start}</button>');
     expect(src).toContain('line.done && isNew ? XP_TODAY_AR.newLine : line.text');
   });
   it('repliesAnchor باقٍ للتوافق: أول قسم فيه رد بترتيب الصفحة', () => {

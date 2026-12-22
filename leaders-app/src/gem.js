@@ -1,5 +1,5 @@
 // ماسة العلامة في بوابة الخبير: مجسم محدب من 32 وجهًا يُتتبع الضوء داخله، بلا مكتبة. تُحمَّل كسولًا من XpStage.jsx وحده.
-// draw({ a: زاوية الدوران، p: ما اكتسى ذهبًا من أوجهها (0 إلى 1.1)، g: الوهج، t: الميل }). بلا WebGL تعود null فيبقى الرسم الثابت.
+// draw({ a: زاوية الدوران، p: ما اكتسى ذهبًا من أوجهها (0 إلى 1.1)، g: الوهج، t: الميل }). بلا معالج رسومي تعود null فتبقى الصورة الثابتة (assets/gem-*.webp، الزاوية 0.32 نفسها).
 const GLSL = `precision highp float;
 uniform vec2 uR; uniform float uA, uP, uG, uT, uTilt;
 const float PI=3.14159265;
@@ -50,10 +50,13 @@ for(int i=0;i<2;i++)for(int j=0;j<2;j++){ vec2 p=(2.*(f+vec2(float(i),float(j))*
 c/=4.; gl_FragColor=vec4(c.rgb,c.a); }`;
 const VERT = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 
-/** @param {HTMLCanvasElement} cv @param {boolean} [keep] تُنسخ منه صورة بعد الرسم */
+/** @param {HTMLCanvasElement} cv @param {boolean} [keep] لتوليد الصورة الثابتة: يبقى الرسم للنسخ، ويُقبل بلا معالج رسومي */
 export function createGem(cv, keep = false) {
-  const gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: keep });
+  const gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: keep, failIfMajorPerformanceCaveat: !keep });
   if (!gl) return null;
+  // رسم برمجي بلا معالج رسومي يثقل الصفحة كلها: الصورة الثابتة أولى منه
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  if (!keep && /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))) return null;
   const p = gl.createProgram();
   for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, GLSL]]) {
     const s = gl.createShader(type);
@@ -82,13 +85,11 @@ export function createGem(cv, keep = false) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   // زمن الرسم الفعلي (readPixels ينتظر المعالج)، على مقاس صغير
-  const cost = (s) => {
-    const w = cv.width;
+  const cost = (s, w) => {
     const px = new Uint8Array(4);
     cv.width = cv.height = 200;
     let ms = 0;
     for (let k = 0; k < 2; k++) { const t = performance.now(); draw(s); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); ms = performance.now() - t; }
-    cv.width = cv.height = w;
     return ms * (w / 200) ** 2;
   };
   return { draw, cost, free: () => gl.getExtension('WEBGL_lose_context')?.loseContext() };
