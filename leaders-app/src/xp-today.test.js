@@ -57,7 +57,7 @@ describe('الرأس: جملة واحدة وزر، وشريط العروض وح�
   it('لا مربعات: العدد في التبويب والشريحة، وتعريف الرقمين مطوي', () => {
     expect(Object.keys(XP_TODAY_AR.tiles)).toEqual(['inbox', 'reading']);
     expect(src).not.toMatch(/xpp-tile|TodayTiles/);
-    expect(src).toContain('data-testid="xp-open-first" onClick={openFirst}>{XP_INBOX_AR.openFirst}</button>');
+    expect(src).toContain('data-testid="xp-open-first" onClick={openFirst}>{XP_STAGE_AR.start}</button>');
     expect(src).toContain('line.done && isNew ? XP_TODAY_AR.newLine : line.text');
   });
   it('repliesAnchor باقٍ للتوافق: أول قسم فيه رد بترتيب الصفحة', () => {
@@ -106,7 +106,7 @@ describe('عروض البوابة', () => {
     expect(people).toContain('<MyParticipants');
   });
   it('أزرار الترويسة في كل صفحة: الرسائل والملف والقرار وكل عرض', () => {
-    expect(src).toContain('if (center) return <>{headActions}{said}{center}</>;');
+    expect(src).toContain('if (center) return <>{headActions}{said}<div className="xpp xp-msgs">{center}</div></>;');
     const page = src.slice(src.indexOf('  if (view || decide || card) {\n    return ('));
     expect(page.indexOf('{headActions}')).toBeLessThan(page.indexOf('<ExpertFile id={view}'));
     expect(src.slice(src.indexOf('  const shell = (body)'))).toMatch(/^.*\n.*\n\s+\{headActions\}/);

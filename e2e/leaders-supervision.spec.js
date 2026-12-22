@@ -174,7 +174,9 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
 
 // تباين نص عنصر مع أقرب خلفية معتمة تحته، من الألوان المحسوبة
 const contrast = (loc) => loc.evaluate((el) => {
-  const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return { v: m.slice(0, 3), a: m[3] ?? 1 }; };
+  // اللون كما يُرسم: color-mix يعود oklab فلا تُقرأ أرقامه قنواتٍ
+  const cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgb = (c) => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const m = cx.getImageData(0, 0, 1, 1).data; return { v: [...m.slice(0, 3)], a: m[3] / 255 }; };
   const lum = (v) => { const [r, g, b] = v.map((x) => { const y = x / 255; return y <= 0.03928 ? y / 12.92 : ((y + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   let bg = el;
   while (bg && rgb(getComputedStyle(bg).backgroundColor).a < 1) bg = bg.parentElement;
@@ -187,6 +189,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     await open(page, { dark: true });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     expect(await contrast(page.locator('.xs-table td.bad').first())).toBeGreaterThan(4.5);
+    expect(await contrast(page.getByTestId('xs-late').first())).toBeGreaterThan(4.5);
     await shot(page, 'dark-view', true);
     await row(page, 'model_gate:g2').getByTestId('xs-open').click();
     const panel = page.getByTestId('xs-panel');

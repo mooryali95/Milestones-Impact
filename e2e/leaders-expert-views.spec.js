@@ -77,7 +77,9 @@ const noHScroll = (page) => expect.poll(() => page.evaluate(() => document.docum
 const names = (calls) => [...new Set(calls.map((c) => c.action))];
 // تباين النص مع أقرب خلفية معتمة تحته
 const contrast = (loc) => loc.evaluate((el) => {
-  const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return { v: m.slice(0, 3), a: m.length > 3 ? m[3] : 1 }; };
+  // اللون كما يُرسم: color-mix يعود oklab فلا تُقرأ أرقامه قنواتٍ
+  const cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgb = (c) => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const m = cx.getImageData(0, 0, 1, 1).data; return { v: [...m.slice(0, 3)], a: m[3] / 255 }; };
   const lum = (v) => { const [r, g, b] = v.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const layers = [];
   for (let n = el; n; n = n.parentElement) { const c = rgb(getComputedStyle(n).backgroundColor); if (c.a > 0) layers.push(c); if (c.a === 1) break; }
@@ -237,6 +239,7 @@ for (const [w, hgt] of [[1440, 900], [390, 844]]) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     const row = page.locator('.xpp-qrow').first();
     for (const l of [page.getByTestId('xs-tab-mine'), page.getByTestId('xs-tab-people'), page.getByTestId('xp-today-line'), row.locator('.xpp-qsub'), page.getByTestId('xp-open-first')]) expect(await contrast(l)).toBeGreaterThan(4.5);
+    for (const l of await page.locator('.xpp-qrow .chip:visible').all()) expect(await contrast(l), await l.textContent()).toBeGreaterThan(4.5);
     await shot(page, 'dark-inbox');
     await page.getByTestId(TAB.people).click();
     expect(await contrast(page.locator('.xpp-person small').first())).toBeGreaterThan(4.5);
@@ -248,6 +251,11 @@ for (const [w, hgt] of [[1440, 900], [390, 844]]) {
     const focus = page.locator('.xpp-focus');
     await expect(focus).toBeVisible();
     for (const l of [focus.locator('.xpp-focus-head h3'), focus.getByTestId('xp-q-approve'), focus.getByRole('radio').first(), focus.getByRole('radio').first().locator('small'), ...(w === 1440 ? [focus.locator('.xw-list .bad').first()] : [])]) expect(await contrast(l)).toBeGreaterThan(4.5);
+    expect(await contrast(focus.locator('.xpp-age'))).toBeGreaterThan(4.5);
+    // المعطّل خافت في الداكن أيضًا فلا يُظن فعلًا متاحًا
+    const off = focus.getByTestId('xp-q-approve');
+    await expect(off).toBeDisabled();
+    expect(await off.evaluate((b) => { const p = document.createElement('i'); p.style.background = 'var(--brand-copper)'; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return getComputedStyle(b).backgroundColor !== c; })).toBe(true);
     await shot(page, 'dark-card', false);
   });
 }
