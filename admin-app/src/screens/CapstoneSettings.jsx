@@ -312,6 +312,7 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
                 <select className="sd-sel" value={c.post_approval_edits} onChange={(e) => setC({ ...c, post_approval_edits: e.target.value })}>
                   {Object.entries(EDITS_AR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                 </select></Row>
+              {c.post_approval_edits === 'off' && <p className="la-chip warn sd-warn" role="note" data-testid="closing-blocked">{c.closing_for === 'all' ? 'لن يستطيع أي مشارك' : 'لن يستطيع مشارك المستوى التأسيسي'} كتابة تقرير الأثر وقصة التحول: يُفتحان بعد الاعتماد، وهذا الاختيار يغلقهما. اختر «{EDITS_AR.closing_only}» لتبقى الوثيقة كما هي ويُكتبا.</p>}
               {c.post_approval_edits === 'revision_request' && <Row label="تحديثات فصول الوثيقة المقبولة بعد الاعتماد" hint="من 0 إلى 5"><input className="sd-num" type="number" min="0" max="5" value={c.max_post_approval_revisions} onChange={(e) => setC({ ...c, max_post_approval_revisions: e.target.value })} /></Row>}
               <Row label="مهلة إعادة الإرسال بعد انتهاء الدفعة (أيام)" hint="من إعداد التقييم النهائي، من 0 إلى 180"><input className="sd-num" type="number" min="0" max="180" value={grace} onChange={(e) => setGrace(e.target.value)} /></Row>
             </section>

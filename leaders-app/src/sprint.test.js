@@ -1,6 +1,8 @@
 // السبرنتات: المحرك والعدد التلقائي والطي والقوالب، على البرنامج الافتراضي ومحتواه كما تبنيهما الترحيلات (sprint.fixture.json)
 import { describe, expect, it } from 'vitest';
 import fx from './sprint.fixture.json';
+import { effectiveRubric } from '../../supabase/functions/leaders-api/capstone.js';
+import { overdueSprint, whereNow } from '../../supabase/functions/leaders-api/now.js';
 import { formToStage, stageToForm } from '../../admin-app/src/methodology.js';
 import { autoCounts, cleanSprintRule, foldOffSprints, personalSprints, sharedStages, sprintIssues, sprintSettings, spreadSessions, TRACK_KEYS, tracksAt } from '../../supabase/functions/leaders-api/sprint.js';
 import { distribute, partition, sprintProgram, sprintRequirements } from '../../supabase/functions/leaders-api/sprint-template.js';
@@ -257,6 +259,42 @@ describe('ما كشفته المراجعة', () => {
   it('نموذج المرحلة لا يمحو إعداد السبرنت', () => {
     const saved = formToStage({ ...stageToForm(s5), title_ar: 'اسم جديد' });
     expect(saved.rules.sprint).toEqual(s5.rules.sprint);
+  });
+});
+
+describe('حكم الإدارة من موعد السبرنت', () => {
+  const d = make();
+  const opens = sprintOpens(d.stages, { starts_on: '2027-01-03', schedule: {} });
+  const [one] = sprints(d);
+  const to = '2027-01-16';
+  const at = (today, { ext = null, last = today } = {}) => whereNow({
+    participant: { status: 'enrolled', last_active_at: `${last}T06:00:00Z` }, cohort: { starts_on: '2027-01-03', ends_on: '2027-12-30' },
+    journey: journey(d, 'M1I1L1', { opens, today }).map((s) => (s.key === one.key ? { ...s, window: { from: '2027-01-03', to }, due_ext: ext } : s)),
+  }, Date.parse(`${today}T07:00:00Z`)).verdict;
+  it('انتهى موعده وبقي فيه عمل: متأخر باسمه وأيامه، ولو بقي على نهاية الدفعة أشهر', () => {
+    expect(at('2027-01-19')).toMatchObject({ state: 'late', tab: 'journey', text: `متأخر: لم يكمل «${one.title_ar}»، وانتهى موعده قبل 3 أيام` });
+  });
+  it('في موعده، أو بتمديد: على المسار', () => {
+    expect(at(to).state).toBe('on_track');
+    expect(at('2027-01-19', { ext: '2027-01-25' }).state).toBe('on_track');
+  });
+  it('متأخر وغائب: عالق، والسبب اسم السبرنت لا «لا عمل معلق»', () => {
+    expect(at('2027-02-10', { last: '2027-01-10' })).toMatchObject({ state: 'stuck', text: expect.stringContaining(one.title_ar) });
+  });
+  it('رحلة بلا سبرنتات لا يتغير حكمها', () => {
+    expect(overdueSprint([{ key: 'a', title_ar: 'أ', status: 'active', items: [], window: { to } }], Date.parse('2027-02-19T00:00:00Z'))).toBeNull();
+  });
+});
+
+describe('معيار القيادة حين تؤجَّل قصة التحول', () => {
+  const lead = (level, cfg) => effectiveRubric(cfg, { leadership: level }).find((r) => r.key === 'leadership').anchors.join(' ');
+  it('لكل المستويات: لا يُطلب قبل التنفيذ ما يُكتب بعده', () => {
+    for (const level of ['beginner', 'intermediate', 'advanced']) expect(lead(level, { closing_for: 'all' })).not.toContain('قصة تحول');
+  });
+  it('البرامج الأخرى والمعيار المخصص كما هما', () => {
+    for (const level of ['intermediate', 'advanced']) expect(lead(level, { closing_for: 'beginner' })).toContain('قصة تحول');
+    const custom = effectiveRubric(null).map(({ levels: _l, closing: _c, ...r }) => r);
+    expect(lead('advanced', { closing_for: 'all', rubric: custom })).toContain('قصة تحول');
   });
 });
 

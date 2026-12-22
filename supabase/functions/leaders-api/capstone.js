@@ -235,6 +235,11 @@ export const RUBRIC = [
       // «قصة التحول» فصل ختامي بعد الاعتماد (capstone-annexes.js) لا يغيّر الدرجة
       beginner: ['وصف للعمل لا للقائد', 'تأمل عام', 'تأمل صادق بأمثلة، وخطة تطوير بسلوك أسبوعي لأضعف جدارتين', 'خطة تطوير تُرى في العمل: سلوك أسبوعي لأضعف جدارتين، ومن يعطيك ملاحظات صادقة ومتى، ومن تبنيه ليقود بعدك وأي قرار تتركه له'],
       advanced: ['وصف للعمل لا للقائد', 'تأمل عام', 'قصة تحول بدليل وخطة تطوير مرتبطة', 'قصة تحول بدليل، ومن بنيته قائدًا في فريقك يقود بعدك'],
+    },
+    // برنامج يؤجل «قصة التحول» لكل المستويات (closing_for = all): المستويان 3 و4 على ما يُكتب قبل التنفيذ، كما في التأسيسي (قرار المالك 2026-12-22)
+    closing: {
+      intermediate: ['وصف للعمل لا للقائد', 'تأمل عام', 'تأمل صادق بأمثلة، وخطة تطوير مرتبطة بما تحتاجه المبادرة', 'خطة تطوير تُرى في العمل: سلوك محدد لكل جدارة، ومن يعطيك ملاحظات صادقة ومتى، ومن تبنيه ليقود بعدك وأي قرار تتركه له'],
+      advanced: ['وصف للعمل لا للقائد', 'تأمل عام', 'تأمل صادق بأمثلة، وخطة تطوير لك ولمن حولك', 'خطة تبني قادة: من يقود بعدك في فريقك، وأي قرار تنقله إليه ومتى، وكيف تعرف أنه صار جاهزًا'],
     } },
 ];
 // مراسي كل بعد بمستوى المشارك في إطاره: الدرجة 4 تعني إتقان المطلوب من
@@ -256,6 +261,7 @@ export const GENERAL_DIM = 'general';
 /**
  * المعيار النافذ: المصدر الواحد لكل من يقرأ المعيار (الدرجة، وحد المعيار، ومعيار الفصل، والرأي الآلي، والوثيقة، والإدارة والخبير).
  * src: إعداد الوثيقة النافذ (capstoneConfig أو capstoneSettingsFor، فيُقرأ منه rubric) أو قائمة المعيار المخصص نفسها أو null للأصل.
+ * والإعداد كاملًا لا معياره وحده حيث تُعرض المراسي: closing_for = all يبدّل مراسي القيادة إلى ما يُكتب قبل التنفيذ. والمعيار المخصص كما كتبه صاحبه.
  * levels: مستويات المشارك، فتُختار مراسي كل بعد بمستوى إطاره؛ بلا levels يعود المعيار كما هو.
  * ما قُيِّم قبلُ يُقرأ من معياره المحفوظ في التقييم (capstone_assessments.rubric) لا من هنا.
  * @param {any} [src] @param {Record<string, string>|null} [levels] */
@@ -265,7 +271,11 @@ export function effectiveRubric(src = null, levels = undefined) {
     ? def.map((r) => (RUBRIC_DIMS.includes(r?.dimension) ? r : { ...r, dimension: GENERAL_DIM }))
     : RUBRIC;
   if (levels === undefined) return base;
-  return base.map(({ levels: by, ...r }) => ({ ...r, level: levels?.[r.dimension] || null, anchors: by?.[levels?.[r.dimension]] || r.anchors }));
+  const closing = !!src && !Array.isArray(src) && src.closing_for === 'all';
+  return base.map(({ levels: by, closing: late, ...r }) => {
+    const level = levels?.[r.dimension] || null;
+    return { ...r, level, anchors: (closing && late?.[level]) || by?.[level] || r.anchors };
+  });
 }
 
 /**
@@ -474,7 +484,7 @@ export function levelsView(d, live = false) {
   });
   // معايير بلا إطار (محفوظة قبل اشتراطه) تظهر تحت «عام» مرة واحدة، من مصدر الفصول نفسه (general_criteria في البناء)،
   // ولا تُحسب من الإعداد الحالي إلا لحالة حية، فلا يخلط ملحق من لقطة معايير الفصول المحفوظة بمعيار عام حالي
-  const general = Array.isArray(d?.general_criteria) ? d.general_criteria : live ? levelCriteria(GENERAL_DIM, d?.levels || null, d?.cfg?.rubric || null) : [];
+  const general = Array.isArray(d?.general_criteria) ? d.general_criteria : live ? levelCriteria(GENERAL_DIM, d?.levels || null, d?.cfg || null) : [];
   if (general.length) frameworks.push({ dimension: GENERAL_DIM, level: null, criteria: general });
   return { level: overallLevel(d?.levels), live, frameworks, chapters };
 }
