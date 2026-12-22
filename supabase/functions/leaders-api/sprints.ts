@@ -10,9 +10,9 @@ import { audit, db, Fail, must } from './core.ts';
 import { sprintOpens, stageWindows } from './stage-windows.js';
 import { cleanConfig, cleanStageRules, DIMENSIONS, hardcodedFacts, LEVELS, stageRulesIssues, unknownTokens, VERIFIED_KINDS } from './logic.js';
 import { journeyFor } from './participant.ts';
-import { defaultProgramId, firstVersion, personalDefinition } from './programs.ts';
+import { defaultProgramId, firstVersion, journeyDefinition, personalDefinition } from './programs.ts';
 import { missingFunction } from './rpc-missing.ts';
-import { autoCounts, cleanSprintRule, isSprint, isSprintReading, relinkRules, SPRINT_MAX, sprintIssues, sprintLayout, sprintRule, sprintSettings, TRACK_KEYS, tracksAt } from './sprint.js';
+import { autoCounts, cleanSprintRule, isSprint, isSprintReading, relinkRules, SPRINT_MAX, sprintIssues, sprintLayout, sprintReviewOpen, sprintRule, sprintSettings, TRACK_KEYS, tracksAt } from './sprint.js';
 import { type Library, liveSprintLoads, type Loads, sprintLibrary } from './sprint-library.ts';
 import { SPRINT_TEMPLATES, sprintProgram } from './sprint-template.js';
 
@@ -376,7 +376,7 @@ export async function droppedSprints(p: any, def: any, clears: string[]): Promis
 
 /** زيادة سبرنت لمشارك (include) أو إنقاصه (exclude) أو إلغاء ذلك (null). def رحلة دفعته كاملة (journeyDefinition).
  * يعيد true إن كتب، وfalse إن كان التدخل من الأنواع الأخرى ولا مانع منه فيكتبه المستدعي */
-export async function sprintOverride(a: Admin, p: any, def: any, stage: any, action: string | null, rawNote: unknown): Promise<boolean> {
+export async function sprintOverride(a: Admin, p: any, def: any, stage: any, action: string | null, rawNote: unknown, dry = false): Promise<boolean> {
   const name = `«${stage.title_ar}»`;
   const own = action === 'include' || action === 'exclude';
   if (own && !isSprint(stage)) throw new Fail(`${name} تصل إلى الجميع، فلا تُضاف لمشارك ولا تُزال. استعمل الإعفاء`, 400);
@@ -410,6 +410,7 @@ export async function sprintOverride(a: Admin, p: any, def: any, stage: any, act
     if (to && new Date(Date.now() + RIYADH_MS).toISOString().slice(0, 10) > to) throw new Fail(`انتهى موعد ${name} في ${to}، فلا يُضاف إلى رحلته`, 409, 'sprint_ended');
   }
   if (!own) return false;
+  if (dry) return true;
   const { error } = await db.from('participant_stage_overrides').upsert({
     participant_id: p.id, program_id: def.program_id, stage_key: stage.key, action, note: note.slice(0, 1000), by_email: a.email, created_at: new Date().toISOString(),
   }, { onConflict: 'participant_id,program_id,stage_key' });
@@ -417,6 +418,68 @@ export async function sprintOverride(a: Admin, p: any, def: any, stage: any, act
   if ((error as any)?.code === '23514') throw new Fail('تعديل عدد سبرنتات المشارك غير مفعّل بعد: يلزم تطبيق ترحيل القاعدة', 409, 'not_migrated');
   must({ data: null, error });
   return true;
+}
+
+// ── مراجعة المستشار لعدد السبرنتات في نهاية الثاني (التصور 5.2) ──
+// ثلاثة خيارات: يبقى العدد، أو يزيد واحدًا، أو ينقص واحدًا، عن عدد مستواه لا عن آخر تعديل. والتعديل هو sprintOverride نفسه بكل ما يرفضه،
+// والمراجعة سطر واحد في السجل باسم المستشار، فلا جدول ولا عمود لها
+export const SPRINT_REVIEW_ACTION = 'sprint.review';
+const riyadhToday = () => new Date(Date.now() + RIYADH_MS).toISOString().slice(0, 10);
+/** آخر مراجعة لكل مشارك في برنامجه @returns {Promise<Map<string, any>>} */
+export async function sprintReviews(ids: string[]): Promise<Map<string, any>> {
+  if (!ids.length) return new Map();
+  const rows = (must(await db.from('audit_log').select('entity_id, actor, after, created_at').eq('action', SPRINT_REVIEW_ACTION).in('entity_id', ids).order('created_at')) || []) as any[];
+  return new Map(rows.map((r) => [`${r.entity_id}|${r.after?.program || ''}`, r]));
+}
+async function reviewChoices(p: any) {
+  const def: any = await journeyDefinition(p);
+  const all = [...(def.stages || [])].filter((s: any) => isSprint(s) && live(s)).sort(bySort);
+  const [placements, overrides] = await Promise.all([placementsOf(p), overridesOf(p, def.program_id)]);
+  const mine = await sprintsWith(p, def, overrides, placements);
+  // عدد مستواه وحده، بلا زيادة ولا إنقاص سابقين
+  const base = (await sprintsWith(p, def, overrides.filter((o) => o.action !== 'include' && o.action !== 'exclude'), placements)).length;
+  const approved = placements.length > 0 && placements.every((x) => x.approved_at);
+  const rest = all.filter((s: any) => !mine.includes(s.key));
+  const lastAt = all.findIndex((s: any) => s.key === mine[mine.length - 1]);
+  return { def, mine, base, approved, unit: sprintSettings(all).unit,
+    // ما يلي آخر سبرنت له، وإلا أول ما خرج من رحلته
+    more: mine.length < base + 1 ? rest.find((s: any) => all.indexOf(s) > lastAt) || rest[0] || null : null,
+    less: mine.length > base - 1 ? all.find((s: any) => s.key === mine[mine.length - 1]) || null : null };
+}
+/** بطاقة المراجعة في ملف المشارك عند مستشاره، أو null: ليس وقتها، أو لا سبرنتات، أو مساره لم يُعتمد */
+export async function sprintReviewCard(p: any, journey: any[]) {
+  if (!sprintReviewOpen(journey, riyadhToday())) return null;
+  const c = await reviewChoices(p);
+  if (!c.approved || !c.mine.length) return null;
+  const option = async (stage: any, action: 'include' | 'exclude') => {
+    if (!stage) return null;
+    const out = { title: stage.title_ar, ask: sprintRule(stage)?.ask || '' };
+    try { await sprintOverride({ email: '' } as Admin, p, c.def, stage, action, 'فحص قبل الاختيار', true); return { ...out, no: '' }; }
+    catch (e) { if (e instanceof Fail) return { ...out, no: e.message }; throw e; }
+  };
+  const [more, less, done] = await Promise.all([option(c.more, 'include'), option(c.less, 'exclude'), sprintReviews([p.id])]);
+  const last = done.get(`${p.id}|${c.def.program_id || ''}`);
+  return { unit: c.unit, count: c.mine.length, base: c.base, more, less, reviewed: last ? { at: last.created_at, choice: last.after?.choice || 'keep' } : null };
+}
+/** قرار المستشار: keep أو more أو less. الزيادة والإنقاص بسبب مكتوب */
+export async function sprintReviewSave(by: { email: string }, p: any, b: Body) {
+  const choice = ['keep', 'more', 'less'].includes(b.choice) ? String(b.choice) : null;
+  if (!choice) throw new Fail('اختر: يبقى العدد أو يزيد أو ينقص');
+  const j: any = await journeyFor(p, { lite: true });
+  if (!sprintReviewOpen(j.journey, riyadhToday())) throw new Fail('مراجعة العدد تُفتح في آخر أسبوع من الثاني، وتنتهي بانتهاء رحلته', 409, 'review_closed');
+  const c = await reviewChoices(p);
+  if (!c.approved || !c.mine.length) throw new Fail('لم يُعتمد مساره بعد', 409, 'review_closed');
+  // عدد ما رآه المستشار: طلب معاد أو تعديل من الإدارة بينهما لا يزيد مرتين
+  if (choice !== 'keep' && Number(b.count) !== c.mine.length) throw new Fail('تغيّر عدده بعد أن فتحت الملف. حدّث الملف ثم أعد الاختيار', 409, 'stale');
+  const stage = choice === 'more' ? c.more : choice === 'less' ? c.less : null;
+  if (choice !== 'keep') {
+    if (!stage) throw new Fail(choice === 'more' ? 'لا زيادة فوق واحد على عدد مستواه، أو لا مزيد في البرنامج' : 'لا إنقاص أكثر من واحد عن عدد مستواه', 409, 'review_limit');
+    await sprintOverride(by as Admin, p, c.def, stage, choice === 'more' ? 'include' : 'exclude', b.note);
+  }
+  const count = c.mine.length + (choice === 'more' ? 1 : choice === 'less' ? -1 : 0);
+  await audit('expert', by.email, SPRINT_REVIEW_ACTION, 'participants', p.id, { count: c.mine.length },
+    { program: c.def.program_id || null, choice, count, ...(stage ? { stage: stage.key, note: String(b.note || '').trim().slice(0, 1000) } : {}) });
+  return { success: true, choice, count };
 }
 
 /** تغيير مستوى معتمد يغيّر سبرنتات صاحبه: ما بدأه أو عمل فيه يبقى في رحلته (include) كما يمنع «أنقص» إخراجه. يُستدعى قبل كتابة المستوى.

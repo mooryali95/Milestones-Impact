@@ -153,13 +153,42 @@ export function SprintDiff({ diff, board, unit }) {
   return <ul className="la-diff">{rows.map(([t, l]) => <li key={t}>{l.length > 8 ? <details><summary><b>{t}:</b> {l.length}</summary>{countedAr(l)}</details> : <><b>{t}:</b> {countedAr(l)}</>}</li>)}</ul>;
 }
 
+/** ما يفعله النشر بكل دفعة قبل الضغط: من تنتقل إلى النسخة الجديدة، ومن تبقى على نسختها ولماذا */
+function PublishEffect({ fx }) {
+  if (!fx) return <section><h4>أثره على الدفعات</h4><Spinner /></section>;
+  if (!fx.success) return <section><h4>أثره على الدفعات</h4><p className="la-muted">تعذّر حساب الأثر الآن. لا يضيع تقدم أحد، وما فيه خلاف يبقى على نسخته حتى تراجعه.</p></section>;
+  const list = [...(fx.cohorts || [])].sort((a, b) => Number(a.upgrades) - Number(b.upgrades));
+  if (!list.length) return null;
+  return (
+    <section data-testid="sb-effect">
+      <h4>أثره على الدفعات</h4>
+      <ul className="sb-effect">
+        {list.map((c) => (
+          <li key={c.id} className={c.upgrades ? 'go' : 'stay'}>
+            <b>{c.name}</b><span>{c.upgrades ? 'تنتقل إلى النسخة الجديدة' : 'تبقى على نسختها'}</span>
+            {c.reason && <small>{c.reason}</small>}
+          </li>
+        ))}
+      </ul>
+      <p className="la-muted">لا يضيع تقدم أحد في الحالتين.</p>
+    </section>
+  );
+}
+
 /** «راجع وانشر»: الفرق عن آخر نسخة (admin.program) وعدد كل مسار، ثم النسخة نفسها (admin.program-version) */
 export function PublishSheet({ pid, board, d, an, onDone, onClose, onCohort }) {
   const [r, setR] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(null);
-  useEffect(() => { let on = true; L('admin.program', { id: pid }).then((x) => on && setR(x)); return () => { on = false; }; }, [pid]);
+  // أثر النشر على كل دفعة من حساب الترقية نفسه على الخادم. تعذّره يُقال ولا يمنع النشر، فقاعدة النشر هي نفسها
+  const [fx, setFx] = useState(null);
+  useEffect(() => {
+    let on = true;
+    L('admin.program', { id: pid }).then((x) => on && setR(x));
+    L('admin.program-publish-preview', { id: pid }).then((x) => on && setFx(x || { success: false }));
+    return () => { on = false; };
+  }, [pid]);
   const next = (r?.latest?.number || 0) + 1;
   const same = !!r?.latest && r.success && !!r.unsaved && !['added', 'removed', 'changed'].some((k) => r.unsaved[k]?.length || r.unsaved.stages?.[k]?.length) && !r.capstone_unsaved;
   const publish = async () => {
@@ -185,7 +214,7 @@ export function PublishSheet({ pid, board, d, an, onDone, onClose, onCohort }) {
               : <p>هذه النسخة الأولى من «{board.program.name}».</p>}
           <section><h4>كم يتلقى كل مسار</h4><Spread an={an} unit={d.settings.unit} /></section>
           {warns.length > 0 && <section><h4>للانتباه</h4><ul className="la-diff">{warns.map((x, i) => <li key={i}>{x.msg}</li>)}</ul></section>}
-          {running > 0 && !same && <p className="la-muted">{countAr(running, 'دفعة واحدة', 'دفعتان', 'دفعات', 'دفعة')} على هذا البرنامج: لا يضيع تقدم أحد، وما فيه خلاف يبقى على نسخته حتى تراجعه.</p>}
+          {running > 0 && !same && <PublishEffect fx={fx} />}
           {error && <div className="la-err" role="alert">{error}</div>}
         </>
       )}

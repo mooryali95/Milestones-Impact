@@ -275,7 +275,10 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
     if (r ? r.success && (r.stages || []).some((s) => s.active !== false && s.rules?.sprint) : p.sprints) onBoard(p.id); else onEditJourney(p.id);
   };
   const saveVersion = async (p) => {
-    const label = await prompt('اسم النسخة (مثل: بعد مراجعة أكتوبر)', `النسخة ${(p.versions[0]?.number || 0) + 1}`);
+    // أثر النشر على كل دفعة قبل الضغط، بحساب الترقية نفسه. تعذّره لا يمنع الحفظ
+    const fx = await L('admin.program-publish-preview', { id: p.id });
+    const lines = (fx?.success && fx.cohorts || []).map((c) => (c.upgrades ? `«${c.name}» تنتقل إلى النسخة الجديدة` : { text: `«${c.name}» تبقى على نسختها: ${c.reason}`, tone: 'warn' }));
+    const label = await prompt('اسم النسخة (مثل: بعد مراجعة أكتوبر)', `النسخة ${(p.versions[0]?.number || 0) + 1}`, lines.length ? { lines } : {});
     if (!label) return;
     const r = await act('admin.program-version', { id: p.id, label });
     // حفظ النسخة لا يمس الدفعات: كل منها على نسختها حتى تُرقّى بنفسها

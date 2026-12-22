@@ -568,13 +568,16 @@ async function snapshotVersion(a: Admin, programId: string, label: string, { reu
     const number = (last?.number || 0) + 1;
     const res = await db.from('program_versions').insert({
       program_id: programId, number, label: label.slice(0, 160) || `النسخة ${number}`,
-      data: await withMilestones(programId, await withCapstone(programId, programSnapshot(live.stages, live.requirements))), created_by: a.email,
+      data: await snapshotData(programId, live), created_by: a.email,
     }).select('id, number, label, created_at').single();
     if ((res.error as any)?.code === '23505') continue;
     return must(res);
   }
   throw new Fail('حُفظت نسخة أخرى لهذا البرنامج في اللحظة نفسها. أعد المحاولة.', 409, 'version_race');
 }
+
+/** لقطة النسخة كما ستُحفظ: مراحلها وبنودها وإعداد وثيقتها ومواضع معالمها. يقرؤها الحفظ ومعاينة النشر، فلا تختلفان */
+const snapshotData = async (programId: string, live: any) => withMilestones(programId, await withCapstone(programId, programSnapshot(live.stages, live.requirements)));
 
 // إعداد الوثيقة يُجمَّد في النسخة مع مراحلها (م5): يُضاف للقطة حين يختلف عن الافتراض وحده، فلقطة برنامج بلا إعداد كما كانت
 async function withCapstone(programId: string, snap: any) {
@@ -660,6 +663,40 @@ export async function capstoneSettingsMany(ps: any[], cohorts: Map<string, any> 
   return out;
 }
 
+const UNPINNED_HELD = 'غير مثبتة على نسخة: ثبّتها من ملفها بعد المعاينة';
+// الدفعات التي يبلغها النشر: كل دفعة غير مغلقة ليست على النسخة نفسها
+const publishCohorts = async (programId: string, versionId: string | null) =>
+  ((must(await db.from('cohorts').select('*').eq('program_id', programId).order('starts_on')) || []) as any[]).filter((c) => c.status !== 'closed' && (!versionId || c.program_version_id !== versionId));
+/** لماذا تبقى الدفعة على نسختها عند النشر، أو '' فتُرقّى تلقائيًا. قاعدة واحدة للنشر ومعاينته */
+export function publishHold(pre: any): string {
+  return pre.blocked || (pre.rubric_locked ? RUBRIC_ONE_AR.lockedHeld : '') || (pre.affected ? `${pre.affected} من أعضائها لهم تقدم فيما يُحذف` : '') || (Object.values(pre.dropped || {}).some((x: any) => x?.length) ? `يسقط من إعدادها: ${(Object.values(pre.dropped) as string[][]).flat().join('، ')}` : '')
+        || (pre.sprints_move ? 'بدأت، والتعديل يغيّر سبرنتاتها أو مواعيدها: راجع أثره ثم رقِّها من ملفها' : '');
+}
+
+/** أثر النشر على كل دفعة قبل الضغط: من سيُرقّى ومن يبقى ولماذا. قراءة وحدها، بحساب الترقية نفسه (upgradeView) على اللقطة التي ستُحفظ */
+export async function programPublishPreview(b: Body) {
+  const id = String(b.id || '');
+  if (!isUuid(id)) throw new Fail('اختر البرنامج');
+  const live = await liveRows(id);
+  const block = await versionBlock(live);
+  if (block) return { success: true, blocked: block.msg, cohorts: [] };
+  const last = await latestVersion(id);
+  const to = { id: null, number: (last?.number || 0) + 1, label: '', data: await snapshotData(id, live) };
+  const cohorts: any[] = [];
+  for (const c of await publishCohorts(id, null)) {
+    const row = { id: c.id, name: c.name, starts_on: c.starts_on || null };
+    if (!c.program_version_id) { cohorts.push({ ...row, upgrades: false, reason: UNPINNED_HELD }); continue; }
+    try {
+      const { out } = await upgradeView(c, to);
+      const reason = publishHold(out);
+      cohorts.push({ ...row, upgrades: !reason, reason });
+    } catch (e) {
+      cohorts.push({ ...row, upgrades: false, reason: (e as any)?.message || 'تعذّر حساب الأثر' });
+    }
+  }
+  return { success: true, number: to.number, cohorts };
+}
+
 // حفظ نسخة: لقطة ثابتة من البرنامج كما هو الآن
 export async function programPublish(a: Admin, b: Body) {
   const id = String(b.id || '');
@@ -671,19 +708,16 @@ export async function programPublish(a: Admin, b: Body) {
   // الترقية التلقائية (قرار المالك 2026-11-23): كل دفعة غير مغلقة مثبتة على نسخة أقدم تُرقّى إلى النسخة الجديدة إن كانت
   // آمنة: لا مانع، ولا أحد له تقدم فيما يُحذف، ولا إعداد للدفعة يسقط. غير ذلك يبقى للمدير بمعاينته وسببه. وغير المثبتة
   // (قبل ترحيل التثبيت) تُثبَّت يدويًا كما كانت، فلا تتغير رحلة أعضائها دون معاينة
-  const rows = ((must(await db.from('cohorts').select('id, name, status, program_version_id').eq('program_id', id)) || []) as any[])
-    .filter((c) => c.status !== 'closed' && c.program_version_id !== v.id);
   const upgraded: string[] = [];
   const held: { id: string; name: string; reason: string }[] = [];
-  for (const c of rows) {
-    if (!c.program_version_id) { held.push({ id: c.id, name: c.name, reason: 'غير مثبتة على نسخة: ثبّتها من ملفها بعد المعاينة' }); continue; }
+  for (const c of await publishCohorts(id, v.id)) {
+    if (!c.program_version_id) { held.push({ id: c.id, name: c.name, reason: UNPINNED_HELD }); continue; }
     try {
       // بلا version_id: الهدف أحدث نسخة، وهي التي حُفظت للتو
       const pre: any = await cohortUpgrade(a, { id: c.id });
       if (pre.unchanged) { upgraded.push(c.name); continue; }
       if (pre.to?.id !== v.id) { held.push({ id: c.id, name: c.name, reason: 'حُفظت نسخة أحدث في اللحظة نفسها: رقِّها من ملفها' }); continue; }
-      const reason = pre.blocked || (pre.rubric_locked ? RUBRIC_ONE_AR.lockedHeld : '') || (pre.affected ? `${pre.affected} من أعضائها لهم تقدم فيما يُحذف` : '') || (Object.values(pre.dropped || {}).some((x: any) => x?.length) ? `يسقط من إعدادها: ${(Object.values(pre.dropped) as string[][]).flat().join('، ')}` : '')
-        || (pre.sprints_move ? 'بدأت، والتعديل يغيّر سبرنتاتها أو مواعيدها: راجع أثره ثم رقِّها من ملفها' : '');
+      const reason = publishHold(pre);
       if (reason) { held.push({ id: c.id, name: c.name, reason }); continue; }
       await cohortUpgrade(a, { id: c.id, confirm: true, auto: true });
       upgraded.push(c.name);
@@ -1105,6 +1139,23 @@ export async function cohortUpgrade(a: Admin, b: Body) {
   const to = must(await db.from('program_versions').select('id, number, label, data').eq('id', toId).eq('program_id', c.program_id).maybeSingle());
   if (!to) throw new Fail('النسخة لا تخص برنامج الدفعة');
   if (to.id === c.program_version_id) return { success: true, unchanged: true };
+  const { out, plan, affected, rubricLocked, rubricBefore, rubricAfter } = await upgradeView(c, to);
+  if (b.confirm !== true) return { ...out, preview: true };
+  if (plan.blocked) throw new Fail(plan.blocked, 400, 'upgrade_blocked');
+  let lock: any = null;
+  if (rubricLocked) {
+    if (b.auto === true) throw new Fail(RUBRIC_ONE_AR.lockedHeld, 409, 'rubric_locked');
+    try { lock = rubricLockCheck({ locked: true, before: rubricBefore, after: rubricAfter, reason: b.rubric_reason }); }
+    catch (e) { throw new Fail((e as Error).message, 409, 'rubric_locked'); }
+  }
+  const fromN = c.program_version_id ? (await db.from('program_versions').select('number').eq('id', c.program_version_id).maybeSingle()).data?.number ?? null : null;
+  must(await db.from('cohorts').update({ program_version_id: to.id, ...plan.patch, updated_at: new Date().toISOString() }).eq('id', c.id));
+  await audit('admin', a.email, 'cohort.upgrade', 'cohorts', c.id, null, { from: fromN, to: to.number, affected, dropped: plan.dropped, ...(b.auto === true ? { auto: true } : {}) });
+  if (lock?.override) await audit('admin', a.email, 'rubric.lock-override', 'cohorts', c.id, { rubric_fingerprint: lock.before }, { rubric_fingerprint: lock.after, reason: lock.reason, upgrade_to: to.number });
+  return out;
+}
+/** ما تفعله الترقية إلى نسخة (محفوظة أو ستُحفظ) بدفعة: قراءة وحدها. تقرؤه الترقية ومعاينة النشر */
+async function upgradeView(c: any, to: { id: string | null; number: number; label: string; data: any }): Promise<any> {
   let from;
   if (c.program_version_id) from = (await db.from('program_versions').select('data').eq('id', c.program_version_id).single()).data?.data;
   else { const live = await liveRows(c.program_id); from = programSnapshot(live.stages, live.requirements); }
@@ -1124,19 +1175,7 @@ export async function cohortUpgrade(a: Admin, b: Body) {
   const rubricLocked = rubricMoves && (await R.cohortRubricLock(c.id)).locked;
   const begun = !!c.starts_on && String(c.starts_on) <= new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
   const out = { success: true, to: { id: to.id, number: to.number, label: to.label }, diff: plan.diff, dropped: plan.dropped, affected, blocked: plan.blocked || null, ...(begun && sprintsMove(from, to.data) ? { sprints_move: true } : {}), ...(rubricLocked ? { rubric_locked: true } : {}) };
-  if (b.confirm !== true) return { ...out, preview: true };
-  if (plan.blocked) throw new Fail(plan.blocked, 400, 'upgrade_blocked');
-  let lock: any = null;
-  if (rubricLocked) {
-    if (b.auto === true) throw new Fail(RUBRIC_ONE_AR.lockedHeld, 409, 'rubric_locked');
-    try { lock = rubricLockCheck({ locked: true, before: rubricBefore, after: rubricAfter, reason: b.rubric_reason }); }
-    catch (e) { throw new Fail((e as Error).message, 409, 'rubric_locked'); }
-  }
-  const fromN = c.program_version_id ? (await db.from('program_versions').select('number').eq('id', c.program_version_id).maybeSingle()).data?.number ?? null : null;
-  must(await db.from('cohorts').update({ program_version_id: to.id, ...plan.patch, updated_at: new Date().toISOString() }).eq('id', c.id));
-  await audit('admin', a.email, 'cohort.upgrade', 'cohorts', c.id, null, { from: fromN, to: to.number, affected, dropped: plan.dropped, ...(b.auto === true ? { auto: true } : {}) });
-  if (lock?.override) await audit('admin', a.email, 'rubric.lock-override', 'cohorts', c.id, { rubric_fingerprint: lock.before }, { rubric_fingerprint: lock.after, reason: lock.reason, upgrade_to: to.number });
-  return out;
+  return { out, plan, affected, rubricLocked, rubricBefore, rubricAfter };
 }
 
 // ── المسار الموجّه: ورشة في مرحلة بلا نشاط حضور (قرار المالك 2026-11-21، تصور تشغيل الدفعة القسم 4.3 البند 6) ──

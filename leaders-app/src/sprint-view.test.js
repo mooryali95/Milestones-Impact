@@ -9,7 +9,7 @@ import { TRACK_KEYS } from '../../supabase/functions/leaders-api/sprint.js';
 import { holdLine, opensLine } from './journey-copy.js';
 import { pathOf } from './screens/Paywall.jsx';
 import {
-  afterThis, completionMoment, COUNT_LATER_AR, handedIn, isSprintJourney, itemState, nextIn, shownItemId, sprintItems, sprintMap, sprintNext, sprintNo, sprintNow, sprintOf, sprintSteps,
+  afterThis, APPLY_DAYS_MIN, applyNow, applyWindow, completionMoment, COUNT_LATER_AR, handedIn, isSprintJourney, itemState, nextIn, shownItemId, sprintItems, sprintMap, sprintNext, sprintNo, sprintNow, sprintOf, sprintSteps,
   STEPS, stepAction, stepOf, unitOf, waitingOn, weekLine,
 } from './sprint-view.js';
 
@@ -265,5 +265,40 @@ describe('اليوم الحي في الشاشة', () => {
     const m = completionMoment(j, { now });
     expect(m.title).toBe('سلّمت ما عليك في «س1»');
     expect(m.note).toContain('لم يُسجَّل حضورك بعد');
+  });
+});
+
+describe('نافذة التطبيق: من تنتهي سبرنتاته قبل الختام بأسبوع فأكثر', () => {
+  const free = (t, day, done = (r, n) => gate(r) || n > 0) => scene({ track: t, today: day, done, def });
+  const w0 = (t) => applyWindow(M[t].first.journey);
+  it('مشتقة من تاريخي رحلته: الثلاثة تُرى لها أسابيع، والخمسة لا نافذة لها', () => {
+    const w = w0(TRACKS.three);
+    expect(w.days).toBeGreaterThanOrEqual(APPLY_DAYS_MIN);
+    expect(w.last.sprint.n).toBe(3);
+    expect(w.next.sprint).toBeFalsy();
+    expect(w.from > w.last.window.to && w.to < w.next.window.from).toBe(true);
+    expect(w0(TRACKS.five)).toBeNull();
+    expect(applyWindow([])).toBeNull();
+    const node = sprintMap(M[TRACKS.three].first.journey, { now: M[TRACKS.three].first.now }).find((n) => n.kind === 'apply');
+    expect(node).toMatchObject({ title: 'نافذة التطبيق', state: 'next', stage: null });
+    expect(sprintMap(M[TRACKS.five].first.journey, { now: M[TRACKS.five].first.now }).some((n) => n.kind === 'apply')).toBe(false);
+    expect(sprintMap(M[TRACKS.three].before.journey, { approved: false, now: M[TRACKS.three].before.now }).some((n) => n.kind === 'apply')).toBe(false);
+  });
+  it('يدخلها حين يسلّم ما عليه: هي «أنت هنا» وحدها، ومن بقي عليه عمل يبقى في سبرنته', () => {
+    const w = w0(TRACKS.three);
+    const sc = free(TRACKS.three, `${w.from}T07:00:00Z`);
+    const here = at(sc);
+    expect(here).toMatchObject({ kind: 'sprint', waiting: true });
+    expect(applyNow(sc.journey, here, sc.now)).toMatchObject({ from: w.from, to: w.to });
+    const map = sprintMap(sc.journey, { now: sc.now });
+    expect(map.filter((n) => n.state === 'current').map((n) => n.key)).toEqual(['apply']);
+    expect(completionMoment(sc.journey, { now: sc.now }).note).toContain('نافذة تطبيق حتى');
+    const late = free(TRACKS.three, `${w.from}T07:00:00Z`, (r, n) => gate(r) || (n > 0 && n < 3));
+    expect(applyNow(late.journey, at(late), late.now)).toBeNull();
+  });
+  it('يوم الختام يُغلقها', () => {
+    const c = M[TRACKS.three].closing;
+    expect(applyNow(c.journey, at(c), c.now)).toBeNull();
+    expect(sprintMap(c.journey, { now: c.now }).find((n) => n.kind === 'apply').state).toBe('done');
   });
 });

@@ -204,13 +204,35 @@ export function afterThis(journey, stage, now = new Date()) {
   return { stage: next, title: next.sprint ? `${sprintNo(next)}، ${next.title_ar}` : next.title_ar, when };
 }
 
+// ── نافذة التطبيق ──
+// من تنتهي سبرنتاته قبل يوم الختام بأسبوع فأكثر: يبدأ تنفيذ خطته ويلتقي مستشاره. مشتقة من تاريخين في رحلته هو، فلا مرحلة ولا بيان يُخزَّن
+export const APPLY_DAYS_MIN = 7;
+/** @returns {{ from: string, to: string, days: number, last: any, next: any }|null} */
+export function applyWindow(journey) {
+  const main = (journey || []).filter((s) => s.lane !== 'service' && s.lane !== 'track');
+  const at = main.findLastIndex((s) => !!s.sprint);
+  const last = main[at];
+  const next = at < 0 ? null : main[at + 1];
+  const end = last?.window?.to, opens = next && (next.window?.from || next.opens_on || next.lock?.date);
+  if (!end || !opens) return null;
+  const from = plusDays(end, 1), to = plusDays(opens, -1);
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / DAY) + 1;
+  return days >= APPLY_DAYS_MIN ? { from, to, days, last, next } : null;
+}
+/** النافذة وقد دخلها: سلّم ما عليه في آخر سبرنتاته ولم يحن ما بعده. من أنهى قبل موعده يدخلها مبكرًا */
+export function applyNow(journey, here, now = new Date()) {
+  const w = here?.kind === 'sprint' && here.waiting ? applyWindow(journey) : null;
+  return w && here.lead?.key === w.last.key && w.last.status !== 'locked' && riyadhDay(now) <= w.to ? w : null;
+}
+
 // ── الخريطة ──
 const phaseState = (list) => (list.every((s) => s.status === 'done') ? 'done' : list.some((s) => s.status === 'active') ? 'current' : 'next');
 /** عقد الرحلة: القبول عقدة واحدة، ثم كل سبرنت، ثم ما بعد السبرنتات في التأهيل (يوم الختام)، ثم الأثر عقدة واحدة.
  * state: done | current (أنت هنا) | open (مفتوح مع الحالي) | next (لم يُفتح)
- * @returns {{ key: string, kind: 'phase'|'sprint'|'stage'|'later', title: string, no: string, sub: string, state: string, stage: string|null }[]} */
+ * @returns {{ key: string, kind: 'phase'|'sprint'|'stage'|'apply'|'later', title: string, no: string, sub: string, state: string, stage: string|null }[]} */
 export function sprintMap(journey, { approved = true, now = new Date() } = {}) {
   const here = sprintNow(journey, { approved, now });
+  const apply = approved ? applyWindow(journey) : null, applying = applyNow(journey, here, now);
   const main = (journey || []).filter((s) => s.lane !== 'service' && s.lane !== 'track');
   const phase = (s) => s.phase || 'qualification';
   const out = [];
@@ -232,7 +254,11 @@ export function sprintMap(journey, { approved = true, now = new Date() } = {}) {
       : state === 'current' ? (here.waiting ? 'سلّمت ما عليك' : 'أنت هنا')
         : state === 'open' ? g(s.sprint?.unit, 'مفتوح لك الآن', 'مفتوحة لك الآن')
           : shortOpens(s, now) || (s.sprint ? s.sprint.ask || '' : '');
-    out.push({ key: s.key, kind: s.sprint ? 'sprint' : 'stage', title: s.title_ar, no: s.sprint && approved ? sprintNo(s) : '', state, sub, stage: s.key });
+    out.push({ key: s.key, kind: s.sprint ? 'sprint' : 'stage', title: s.title_ar, no: s.sprint && approved ? sprintNo(s) : '', state: applying && current ? 'done' : state, sub: applying && current ? s.sprint?.ask || '' : sub, stage: s.key });
+    if (apply?.last.key === s.key) {
+      const past = riyadhDay(now) > apply.to || apply.next.status !== 'locked';
+      out.push({ key: 'apply', kind: 'apply', title: 'نافذة التطبيق', no: '', state: past ? 'done' : applying ? 'current' : 'next', sub: `${dayAr(apply.from, now)} إلى ${dayAr(apply.to, now)}`, stage: null });
+    }
   }
   const imp = main.filter((s) => phase(s) === 'impact');
   if (imp.length) out.push({ key: 'impact', kind: 'phase', title: PHASE_AR.impact, no: '', state: phaseState(imp), sub: names(imp.map((s) => s.title_ar)), stage: (imp.find((s) => s.status !== 'done') || imp.at(-1)).key });
@@ -261,11 +287,12 @@ export function completionMoment(journey, { approved = true, now = new Date() } 
   const review = items.some((i) => itemState(i, now) === 'review' || (i.activity?.type === 'model' && i.activity.status === 'submitted'));
   const next = afterThis(journey, stage, now);
   const day = unseenDay(waitingOn(stage, now).day);
+  const apply = applyWindow(journey);
   return {
     stage, next,
     title: day ? `سلّمت ما عليك في «${stage.title_ar}»` : `أتممت «${stage.title_ar}»`,
     facts: [reads && `قرأت ${countAr(reads, 'بابًا واحدًا', 'بابين', 'أبواب', 'بابًا')}`, docs && `سلّمت ${countAr(docs, 'عملًا واحدًا', 'عملين', 'أعمال', 'عملًا')} من مبادرتك`, met && `حضرت ${countAr(met, 'جلسة واحدة', 'جلستين', 'جلسات', 'جلسة')}`].filter(Boolean),
-    note: [day, review ? `ملاحظات مستشارك تصلك هنا${next?.stage.sprint ? '، ولا تؤخر ما بعدها' : ''}.` : ''].filter(Boolean).join(' '),
+    note: [day, review ? `ملاحظات مستشارك تصلك هنا${next?.stage.sprint ? '، ولا تؤخر ما بعدها' : ''}.` : '', apply?.last.key === stage.key && apply.next.status === 'locked' ? `أمامك نافذة تطبيق حتى ${dayAr(apply.to, now)}: ابدأ تنفيذ خطتك في عملك.` : ''].filter(Boolean).join(' '),
     nextLine: !next ? '' : next.stage.status !== 'locked' ? next.when : next.stage.sprint ? opensLine(next.stage, now) : next.when ? `يوم ${next.when}` : '',
   };
 }

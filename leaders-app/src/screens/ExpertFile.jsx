@@ -21,6 +21,7 @@ import PrevNote from './PrevNote.jsx';
 import ContactActions from './ContactActions.jsx';
 import { AnnexTimeline, CapstoneReviewForm, CoreUpdateReview, DocJourney, openInitiative } from './CapstoneReview.jsx';
 import CardReopenReview from './CardReopenReview.jsx';
+import SprintReview from './SprintReview.jsx';
 import JourneyLedgerList from '../../../shared/ui/JourneyLedgerList.jsx';
 import { JOURNEY_SCOPE_AR as JS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { DisabledWhy, ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
@@ -500,6 +501,7 @@ export default function ExpertFile({ id, onBack, onChanged, backLabel = `→ ${X
         )}
         {/* طلب التحديث وملاحق ما بعد الاعتماد (المرحلتان 3 و4): للمراجع الفعلي وحده (advisorOf)، والخادم يحسم من يراهما */}
         {/* طلب تعديل البطاقة المعتمدة (المرحلة ب): الخادم يرسل العلم لمن يقرّر المبادرة وحده */}
+        {d.sprint_review && <SprintReview key={`${d.sprint_review.count}${d.sprint_review.reviewed?.at || ''}`} pid={p.id} r={d.sprint_review} onDone={changed} />}
         {d.card_reopen_pending && <CardReopenReview pid={p.id} onDone={changed} />}
         {d.capstone?.status === 'approved' && <CoreUpdateReview pid={p.id} />}
         {d.capstone?.status === 'approved' && <AnnexTimeline pid={p.id} />}

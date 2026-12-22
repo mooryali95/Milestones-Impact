@@ -1168,6 +1168,9 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
     else if (act.kind === 'item') goTo(next.stage.key, next.item.id); else if (act.kind === 'read') onHandbook();
   };
   const consultOn = useConsultReady();
+  // خدمة الاستشارة المتاحة الآن إن كانت في برنامجه: تُفتح بطاقتها حيث هي، ولا حجز ثانٍ في مكان آخر
+  const askService = (k) => { if (!expanded.has(k)) toggle(k); requestAnimationFrame(() => document.querySelector(`[data-service="${k}"] .timeline`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })); };
+  const consult = sp ? services.find((s) => s.status !== 'locked' && (s.items || []).some((i) => i.activity?.type === 'coaching' && !i.activity.at_max)) : null;
   const nextBarRef = useMeasuredVar('--next-bar-h');
   const showSprint = (key) => { panel.pick(key); setTimeout(() => { const h = document.getElementById('spr-steps-h'); h?.scrollIntoView({ behavior: 'smooth', block: 'start' }); h?.focus({ preventScroll: true }); }, 50); };
   const openStage = (key) => (journey.find((s) => s.key === key)?.sprint ? showSprint(key) : goTo(key));
@@ -1375,7 +1378,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
           )}
 
           {services.length > 0 && (
-            <Services list={services} onRead={approved ? onHandbook : null} onAsk={(k) => { if (!expanded.has(k)) toggle(k); requestAnimationFrame(() => document.querySelector(`[data-service="${k}"] .timeline`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }}>
+            <Services list={services} onRead={approved ? onHandbook : null} onAsk={askService}>
               {(s) => (
                 <Stage key={s.key} stage={s} n="+" level={4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo} group={approved ? me.group : null}
                   onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={approved ? onHandbook : null} onImpact={onImpact} onCapstone={approved ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
@@ -1462,6 +1465,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
           if (sp) return (
             <>
               {sp.kind === 'sprint' && <kit.SprintWeek journey={journey} here={sp} next={next?.stage.sprint ? next : null} now={nowAt} advisor={me.advisor?.full_name} onShow={showSprint}
+                onDoc={approved && onCapstone ? () => onCapstone() : null} onBook={consult ? () => askService(consult.key) : null}
                 session={upcoming && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />} />}
               {sp.kind === 'stage' && stagesBlock}
               {approved && panel.stage && <kit.SprintSteps panel={panel} lead={sp.lead} now={nowAt} advisor={me.advisor?.full_name} group={me.group}>{requirement}</kit.SprintSteps>}

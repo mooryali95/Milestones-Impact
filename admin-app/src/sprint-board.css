@@ -171,6 +171,11 @@
 .sb-sheet h4 { margin: var(--sb-b) 0 var(--sb-d); font-size: var(--fs-sm); font-weight: 600; }
 .sb-sheet small { font-size: var(--fs-sm); }
 .sb-sheet .la-diff { padding-inline-start: var(--sb-h); }
+.sb-effect { list-style: none; margin: 0; padding: 0; border-block-start: 1px solid var(--line); }
+.sb-effect li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--sb-e); padding-block: var(--sb-e); border-block-end: 1px solid var(--line); font-size: var(--fs-sm); }
+.sb-effect li.go span { color: var(--st-ok-text); }
+.sb-effect li.stay span { color: var(--st-warn-text); }
+.sb-effect small { flex-basis: 100%; color: var(--muted); }
 .sb-sheet h4 small { font-weight: 400; color: var(--ink-soft); }
 .sb-x { flex: none; width: 40px; height: 40px; font-size: var(--fs-title); line-height: 1; border-radius: var(--r-sm); }
 .sb-lead { padding-inline: var(--sb-h); color: var(--ink-soft); }

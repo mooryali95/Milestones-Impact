@@ -12,7 +12,7 @@ import {
 import { CLOSING_MODELS, distribute, partition, sessionSplit } from '../../supabase/functions/leaders-api/sprint-template.js';
 import { stagePhase, stageRules } from '../../supabase/functions/leaders-api/journey.js';
 import { SYSTEM_REQUIREMENT_CODES } from '../../supabase/functions/leaders-api/content-lock.js';
-import { LEVEL_AR, TRACK_COUNT } from '../../supabase/functions/leaders-api/labels.js';
+import { LEVEL_AR, TRACK_COUNT, unitCount, unitFem, unitPlural } from '../../supabase/functions/leaders-api/labels.js';
 
 const bySort = (a, b) => (a.sort ?? 0) - (b.sort ?? 0);
 const LEVELS = ['beginner', 'intermediate', 'advanced'];
@@ -40,17 +40,8 @@ export const PARTS = Object.freeze([
   { kind: 'meeting', title: 'لقاء مع المستشار', config: { minutes: 60 } },
 ]);
 
-// ── العدد والمعدود للوحدة بأي اسم ──
-// «سبرنت» و«دورة» وأي اسم يكتبه المدير: المفرد كما هو، والمؤنث بتاء مربوطة، فلا يُكتب جمع لا يُعرف
-export const unitFem = (u) => /ة$/.test(String(u || '').trim());
-const PLURAL = { 'سبرنت': 'سبرنتات', 'دورة': 'دورات', 'محطة': 'محطات', 'وحدة': 'وحدات', 'مرحلة': 'مراحل', 'جولة': 'جولات' };
-export const unitPlural = (u) => PLURAL[u] || (unitFem(u) ? u.replace(/ة$/, 'ات') : u);
-export function unitCount(n, u) {
-  const f = unitFem(u);
-  if (n === 1) return `${u} ${f ? 'واحدة' : 'واحد'}`;
-  if (n === 2) return f ? `${u.replace(/ة$/, 'ت')}ان` : `${u}ان`;
-  return n <= 10 ? `${n} ${unitPlural(u)}` : `${n} ${u}`;
-}
+// ── العدد والمعدود للوحدة بأي اسم: من labels.js، فتقرؤه اللوحة وبوابة الخبير بصيغة واحدة ──
+export { unitCount, unitFem, unitPlural };
 export const tracksAr = (n) => (n === 1 ? 'مسار واحد' : n === 2 ? 'مساران' : n <= 10 ? `${n} مسارات` : `${n} مسارًا`);
 /** المعدود مجرورًا: «عند مسارين»، «لـ7 مسارات» */
 export const ofTracksAr = (n) => (n === 2 ? 'مسارين' : tracksAr(n));

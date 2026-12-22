@@ -411,3 +411,17 @@ export function sprintIssues(sprints, { library = { modules: [], models: [] }, l
   if (left) add('warn', 'unplaced', null, `${left === 1 ? 'باب واحد' : left === 2 ? 'بابان' : left <= 10 ? `${left} أبواب` : `${left} بابًا`} من الكتاب خارج البرنامج`, 'place');
   return out;
 }
+
+// ── مراجعة المستشار للعدد (التصور 5.2) ──
+// تُفتح في آخر أسبوع من السبرنت الثاني، وبلا تواريخ حين يُفتح الثاني، وتنتهي بانتهاء آخر سبرنت في رحلته
+export const SPRINT_REVIEW_LEAD = 7;
+/** هل حان وقت مراجعة العدد؟ journey كما يراها المشارك، وtoday بتوقيت الرياض @param {any[]} journey @param {string} today */
+export function sprintReviewOpen(journey, today) {
+  const list = (journey || []).filter((s) => !!s?.sprint);
+  if (!list.length) return false;
+  const two = list[Math.min(1, list.length - 1)], last = list[list.length - 1];
+  if (last.status === 'done' || (last.window?.to && today > last.window.to)) return false;
+  if (!two.window?.to) return two.status !== 'locked';
+  const from = new Date(Date.parse(`${two.window.to}T00:00:00Z`) - (SPRINT_REVIEW_LEAD - 1) * 864e5).toISOString().slice(0, 10);
+  return today >= from;
+}

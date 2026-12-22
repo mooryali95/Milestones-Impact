@@ -12,6 +12,9 @@ const PG = await import('./programs.ts');
 const { resetSprintLoads } = await import('./sprint-library.ts');
 const { resetSettingsCache } = await import('./settings.ts');
 const { sprintLayout, isSprint, isSprintReading, sprintRule } = await import('./sprint.js');
+const { stageWindows } = await import('./stage-windows.js');
+const { journeyFor } = await import('./participant.ts');
+const FL = await import('./file.ts');
 
 type Row = Record<string, any>;
 const F = JSON.parse(await Deno.readTextFile(new URL('../../../leaders-app/src/sprint.fixture.json', import.meta.url)));
@@ -350,6 +353,54 @@ Deno.test('زيادة سبرنت لمشارك وإنقاصه: بسبب مكتو�
     await assertRejects(() => act(left[0], 'exclude', 'يكفيه ما أنجزه في جهته'), Error, 'وحده');
   } finally { w.restore(); }
 });
+Deno.test('مراجعة المستشار للعدد: تُفتح في آخر أسبوع من الثاني، بواحد عن عدد مستواه، بالرفض نفسه وباسمه', async () => {
+  const { w, id, mine } = await enrolled('2030-01-06');
+  const real = Date.now;
+  try {
+    const p = w.tables.participants[0], c = w.tables.cohorts.find((r) => r.id === U(901))!;
+    const by = { email: 'advisor@example.com' };
+    const def: any = await PG.journeyDefinition(p);
+    const win = stageWindows(def.stages, c) as Record<string, { from: string; to: string }>;
+    const base = await mine();
+    const extra = liveSprints(w, id).map((s) => s.key).find((k) => !base.includes(k))!;
+    const at = (d: string, n = 0) => { Date.now = () => Date.parse(`${d}T09:00:00Z`) + n * 864e5; };
+    const card = async () => S.sprintReviewCard(p, (await journeyFor(p, { lite: true })).journey) as any;
+    const save = (b: any) => S.sprintReviewSave(by, p, b);
+    // قبل آخر أسبوع من الثاني لا بطاقة ولا قرار
+    at(win[base[1]].to, -8);
+    assertEquals(await card(), null);
+    await refused(save({ choice: 'keep' }), 'review_closed');
+    at(win[base[1]].to, -3);
+    const a = await card();
+    assertEquals([a.count, a.base, a.reviewed, a.more.no, a.less.no], [base.length, base.length, null, '', '']);
+    await save({ choice: 'keep' });
+    assertEquals((await card()).reviewed.choice, 'keep');
+    assertEquals(w.tables.participant_stage_overrides.length, 0);
+    await refused(save({ choice: 'more', count: base.length, note: 'قصير' }), 'note');
+    await refused(save({ choice: 'more', count: base.length + 1, note: 'مبادرته أكبر من مستواه' }), 'stale');
+    await save({ choice: 'more', count: base.length, note: 'مبادرته أكبر من مستواه' });
+    assert((await mine()).includes(extra));
+    assertEquals(w.tables.participant_stage_overrides.map((o) => [o.stage_key, o.action, o.by_email]), [[extra, 'include', by.email]]);
+    const last = w.tables.audit_log.at(-1)!;
+    assertEquals([last.action, last.actor_type, last.actor, last.after.choice, last.after.count, last.after.stage], ['sprint.review', 'expert', by.email, 'more', base.length + 1, extra]);
+    // لا زيادة ثانية فوق عدد مستواه، والإنقاص يعيده
+    assertEquals((await card()).more, null);
+    await refused(save({ choice: 'more', count: base.length + 1, note: 'مبادرته أكبر من مستواه' }), 'review_limit');
+    await save({ choice: 'less', count: base.length + 1, note: 'رجع نطاق مبادرته كما كان' });
+    assertEquals(await mine(), base);
+    // بعد بداية آخر سبرنت يُقال سبب المنع قبل الضغط، ويرفضه الحفظ نفسه
+    at(win[base.at(-1)!].from, 1);
+    const b = await card();
+    assert(b.less.no.includes('بدأ'), b.less.no);
+    await refused(save({ choice: 'less', count: base.length, note: 'رجع نطاق مبادرته كما كان' }), 'sprint_started');
+    at(win[base.at(-1)!].to, 1);
+    assertEquals(await card(), null);
+  } finally { Date.now = real; w.restore(); }
+});
+Deno.test('مراجعة العدد لمستشار دفعته وحده', async () => {
+  const { w } = await enrolled('2030-01-06');
+  try { await assertRejects(() => FL.sprintReview({ id: U(77), email: 'x@example.com', status: 'approved', roles: ['advisor'] }, { participant_id: P, choice: 'keep' })); assertEquals(w.tables.audit_log.filter((a) => a.action === 'sprint.review').length, 0); } finally { w.restore(); }
+});
 Deno.test('الإنقاص يُرد بعد بداية السبرنت، وبعد عمل للمشارك فيه، والتدخل قبل الترحيل not_migrated', async () => {
   const a = await enrolled('2026-01-04');
   try { await refused(a.act((await a.mine())[0], 'exclude', 'يكفيه ما أنجزه في جهته'), 'sprint_started'); } finally { a.w.restore(); }
@@ -413,11 +464,18 @@ Deno.test('حفظ اللوحة لا يحرك معالم دفعة جارية، و
     await S.sprintSave(ADMIN, draft);
     assert(!w.tables.program_milestones.some((m) => m.program_id === id && m.stage_key === last));
     assertEquals(await at(), was);
+    // المعاينة قبل الضغط تقول ما سيفعله النشر بعينه، ولا تكتب شيئًا
+    const n = w.tables.program_versions.length;
+    const pre: any = await PG.programPublishPreview({ id });
+    assertEquals(w.tables.program_versions.length, n);
     const pub: any = await PG.programPublish(ADMIN, { id });
     assertEquals([pub.upgraded, pub.held.length], [[], 1]);
+    assertEquals(pre.cohorts.map((k: any) => [k.id, k.upgrades, k.reason]), [[pub.held[0].id, false, pub.held[0].reason]]);
+    assertEquals(pre.number, pub.version.number);
     assert(c.program_version_id !== pub.version.id);
     // دفعة لم تبدأ تُرقّى وحدها كما كانت
     c.starts_on = '2030-01-06';
+    assertEquals(((await PG.programPublishPreview({ id })) as any).cohorts.map((k: any) => [k.name, k.upgrades, k.reason]), [['دفعة', true, '']]);
     const again: any = await PG.programPublish(ADMIN, { id });
     assertEquals([again.upgraded, again.held], [['دفعة'], []]);
     assert(!(await at()).some(([, k]: any) => k === last));
