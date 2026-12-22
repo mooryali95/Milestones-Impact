@@ -115,6 +115,7 @@ import * as PJ from './panel-judge.ts';
 import * as AE from './account-emails.ts';
 import * as CI from './cohort-intake.ts';
 import * as PP from './public-profile.ts';
+import * as CF from './calendar-feed.ts';
 import { cleanBuild } from '../_shared/client-events.js';
 import { clientLevelOf, needsUpdate } from '../_shared/client-compat.js';
 import { contactForRole } from '../_shared/contact-mask.js';
@@ -793,6 +794,9 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.health': () => S.health(),
   'admin.platform-health': () => S.platformHealth(),
   // الإعدادات العامة: مخزن واحد لكل قيمة يضبطها المالك (settings.js)، والحفظ للمدير ذي الكتابة ويُسجَّل
+  // رابط التقويم لصاحب الجلسة وحده: حالته، وإنشاؤه وتبديله وإيقافه (calendar-feed.ts)
+  'admin.calendar-link': (a) => CF.state(a),
+  'admin.calendar-link-set': (a, b) => CF.change(a, b),
   'admin.settings': () => ST.adminGet(),
   'admin.settings-save': (a, b) => A.writer(a, ST.adminSave, b),
   // تقييم 360: حالة الدورات ونسب الاستجابة بلا نتيجة فرد، وإغلاق نافذة مبكرًا

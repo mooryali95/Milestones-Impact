@@ -1046,12 +1046,16 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
         await resetTotpStep(sb, String(tid));
         await sb.from("admin_passkeys").delete().eq("admin_id", tid);
         await revokeSessions(sb, tid);
+        // رابط تقويمه مفتاح دائم كالجلسة، فيتوقف معها (leaders-api/calendar-feed.ts). وغياب الجدول قبل ترحيله لا يمنع إعادة الوصول
+        const { error: calErr } = await sb.schema("leaders").from("admin_calendar_links").update({ active: false }).eq("admin_id", tid);
+        const linkKept = !!calErr && !["42P01", "PGRST205"].includes(String(calErr.code || ""));
         await audit("reset-access", { targetId: tid });
         await sendEmail(t[0].email, `أُعيد وصولك إلى لوحة الإدارة — ${APP}`, mailShell("أُعيد وصولك إلى لوحة الإدارة", `
 ${mailText(`أهلًا ${bdi(t[0].name)}، أعاد مالك اللوحة وصولك. ادخل الآن برمز يصل إلى بريدك، ثم اضبط مفتاح مرور أو تطبيق مصادقة جديدًا من الإعدادات.`)}
 ${mailButton(SITES.admin, "الدخول إلى اللوحة")}`, { family: "access", preheader: "ادخل برمز البريد ثم اضبط وسيلتك الجديدة" }));
         // كل ما سبق تم؛ إن تعذر مسح السر المحفوظ يُقال صراحة، وإعادة الوصول تُعاد بأمان فتمسحه
         if (!cleared) return json({ success: false, message: "أُعيد الوصول وتعذر مسح سر تطبيق المصادقة القديم، أعد المحاولة" }, 500);
+        if (linkKept) return json({ success: false, message: "أُعيد الوصول وتعذر إيقاف رابط تقويمه، أعد المحاولة" }, 500);
         return json({ success: true });
       }
       if (!["role_id", "is_active"].includes(field)) return json({ success: false, message: "حقل غير مسموح" }, 400);
