@@ -15,6 +15,7 @@ import { downloadErrorAr } from '../../../src/lib/brand/download-errors.js';
 import { dateAr, dateTimeAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { cardApprovedAr, RUBRIC_ONE_AR, XP_QUEUE_AR, XP_SUP_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
 import { xpCall } from '../api.js';
+import Scope from '../Scope.jsx';
 import { DisabledWhy, Skel } from '../ui.jsx';
 import { trapTab, usePhone } from '../xp-sheet.js';
 import { FrameworkCriteria, reviewContext, VersionChanges } from './CapstoneReview.jsx';
@@ -189,6 +190,7 @@ export default function SupervisorDecision({ item, onClose, onDecide, onDecision
         <header className="xs-head">
           <div>
             <h2 className="as-h3" id="xs-title" ref={head} tabIndex={-1}><bdi>{x.participant}</bdi></h2>
+            <Scope x={x} was={x.org} />
             <p className="small muted">{x.kind_ar}{x.sub && x.sub !== x.kind_ar ? ` · ${x.sub}` : ''}</p>
           </div>
           <button type="button" className="btn ghost sm" onClick={onClose} data-testid="xs-close">{T.close}</button>

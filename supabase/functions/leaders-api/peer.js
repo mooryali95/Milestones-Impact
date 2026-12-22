@@ -144,7 +144,7 @@ export function queueItemsFor({ submissions = [], milestones = [], final = null,
   const unrated = milestones.filter((m) => m.done && !Object.keys(m.scores || {}).length);
   if (unrated.length) add({ type: 'gate', key: 'rubric', n: unrated.length, text: `${unrated.length} مَعلم منجز بلا تقييم بالمعيار` }, unrated.map((m) => m.done_at));
   if (final?.status === 'pending' && finalAwaitsViewer(final, viewer)) add({ type: 'final_vote', key: 'final', n: 1, text: 'تقييم ختامي بانتظار اعتمادك' }, [final.submitted_at || final.updated_at]);
-  if (final?.status === 'returned') add({ type: 'final_vote', key: 'final_returned', n: 1, text: 'تقييم ختامي أُعيد للمراجعة' }, [final.updated_at]);
+  if (final?.status === 'returned' && !final.locked) add({ type: 'final_vote', key: 'final_returned', n: 1, text: 'تقييم ختامي أُعيد للمراجعة' }, [final.updated_at]);
   const pa = peerAnswers.filter((a) => a.status === 'pending');
   if (pa.length) add({ type: 'peer', key: 'peer', n: pa.length, text: `${pa.length} إجابة من زملائه بانتظار تأكيدك` }, pa.map((a) => a.updated_at || a.created_at));
   const toRate = sessions.filter((s) => s.to_rate);
@@ -167,7 +167,8 @@ export function idleDaysOf({ milestones = [], joined_at = null } = {}, now = Dat
  * people: مشاركوه بمصدر كل منهم (src كما يأخذه queueItemsFor) ومعالمه المحسوبة (milestones، لـdelayOf)
  * offers: عروض الخدمة المعلقة له. idle: الساكن بلا تقدم IDLE_DAYS فأكثر (idleDaysOf)، منفصل عن العالق المتأخر. العالق قائمة منفصلة (H2): دين على المشارك لا إجراء للخبير، فلا يدخل في total.
  * حساب الاختبار (is_test) يظهر بنوده في الصندوق بعلامته ولا يدخل في الأعداد ولا في العالقين (C4)
- * @param {{ people?: { id: string, name?: string | null, is_test?: boolean, src?: any, milestones?: any[], joined_at?: string | null, mentor?: boolean }[], offers?: { id: string, role?: string, role_ar?: string, participant_id?: string | null, expires_at?: string | null }[], viewer?: string | null, now?: number }} [input] */
+ * scope: موضع كل مشارك (جهته المسجلة ودفعته، person-scope.ts) على بنوده وصفوف متابعته. والعرض بند مستقل لا تُذكر له جهة
+ * @param {{ people?: { id: string, name?: string | null, is_test?: boolean, src?: any, milestones?: any[], joined_at?: string | null, mentor?: boolean, scope?: any }[], offers?: { id: string, role?: string, role_ar?: string, participant_id?: string | null, expires_at?: string | null }[], viewer?: string | null, now?: number }} [input] */
 export function expertQueue({ people = [], offers = [], viewer = null, now = Date.now() } = {}) {
   const items = [];
   const stuck = [];
@@ -177,13 +178,13 @@ export function expertQueue({ people = [], offers = [], viewer = null, now = Dat
   for (const p of people || []) {
     const its = queueItemsFor({ ...(p.src || {}), viewer: p.src?.viewer ?? viewer });
     per[p.id] = its.reduce((n, x) => n + x.n, 0);
-    for (const x of its) items.push({ ...x, participant_id: p.id, name: p.name || null, is_test: !!p.is_test });
+    for (const x of its) items.push({ ...x, participant_id: p.id, name: p.name || null, is_test: !!p.is_test, ...(p.scope || {}) });
     const d = p.is_test ? null : delayOf(p.milestones || []);
-    if (d) stuck.push({ participant_id: p.id, name: p.name || null, days: d.days, milestone_id: d.id, title: d.title, due: d.due, mentor: !!p.mentor });
+    if (d) stuck.push({ participant_id: p.id, name: p.name || null, days: d.days, milestone_id: d.id, title: d.title, due: d.due, mentor: !!p.mentor, ...(p.scope || {}) });
     const idleDays = p.is_test ? null : idleDaysOf({ milestones: p.milestones || [], joined_at: p.joined_at || null }, now);
-    if (idleDays != null && idleDays >= IDLE_DAYS) idle.push({ participant_id: p.id, name: p.name || null, days: idleDays, mentor: !!p.mentor });
+    if (idleDays != null && idleDays >= IDLE_DAYS) idle.push({ participant_id: p.id, name: p.name || null, days: idleDays, mentor: !!p.mentor, ...(p.scope || {}) });
   }
-  for (const o of offers || []) items.push({ type: 'offer', key: 'offer', n: 1, request_id: o.id, participant_id: o.participant_id || null, role: o.role || null, expires_at: o.expires_at || null, is_test: false, text: `عرض خدمة بدور ${o.role_ar || o.role || 'خبير'} بانتظار ردك` });
+  for (const o of offers || []) items.push({ type: 'offer', key: 'offer', n: 1, request_id: o.id, participant_id: o.participant_id || null, role: o.role || null, expires_at: o.expires_at || null, is_test: false, independent: true, text: `عرض خدمة بدور ${o.role_ar || o.role || 'خبير'} بانتظار ردك` });
   const rank = (t) => QUEUE_TYPES.indexOf(t);
   items.sort((a, b) => (a.is_test ? 1 : 0) - (b.is_test ? 1 : 0) || rank(a.type) - rank(b.type));
   stuck.sort((a, b) => b.days - a.days);
@@ -198,12 +199,15 @@ export function expertQueue({ people = [], offers = [], viewer = null, now = Dat
   return { items, stuck, idle, per, by_type, by_key, total: counted.reduce((n, x) => n + x.n, 0), participants_waiting: waiting.size };
 }
 
-/** هل التقييم الختامي المرفوع ينتظر هذا الناظر؟ لا لمن أعدّه أو عدّله، ولا لمن حُجب صوته. بلا ناظر معروف: نعم
+/** هل التقييم الختامي المرفوع ينتظر هذا الناظر؟ لا لمن أعدّه أو عدّله، ولا لمن صوّت (ينتظر توقيعًا ثانيًا من غيره)، ولا لمن حُجب
+ * صوته (vote_block) أو لا يقرّر الختامي (locked، كلاهما من gateFinals في final-await.ts). بلا ناظر معروف: نعم
  * @param {any} final @param {string | null | undefined} viewer */
 export function finalAwaitsViewer(final, viewer) {
-  if (final?.vote_block) return false;
+  if (final?.vote_block || final?.locked) return false;
   if (!viewer) return true;
-  return !finalEditors(final).includes(String(viewer).toLowerCase());
+  const me = String(viewer).toLowerCase();
+  if ((final?.votes || []).some((/** @type {any} */ v) => String(v?.by || '').toLowerCase() === me)) return false;
+  return !finalEditors(final).includes(me);
 }
 
 // قائمة مشاركي الخبير (تصور المرحلة 1، البند 4): حدها ستون، والترتيب قبل القطع: من ينتظره عمل أولًا ثم بالاسم، فلا يسقط
@@ -216,4 +220,4 @@ export function pickRoster(people, pending, max = ROSTER_MAX) {
 }
 export const rosterLineAr = (d) => (d?.truncated ? `تظهر ${ROSTER_MAX} من ${d.total}، من لديهم عمل ينتظرك أولًا` : '');
 // الصندوق يُحسب من القائمة المقطوعة نفسها (قراءة الرحلة لكل مشارك)، فيقال حيث يظهر عدده أنه يشمل المعروضين وحدهم
-export const queueCutAr = (q) => (q?.truncated ? `يشمل هذا ${ROSTER_MAX} من ${q.roster_total} مشاركًا، من لديهم عمل ينتظرك أولًا، فقد لا يظهر فيه عالق أو متأخر من الباقين` : '');
+export const queueCutAr = (q) => (q?.truncated ? `يشمل هذا ${q.covered ?? ROSTER_MAX} من ${q.roster_total} مشاركًا، من لديهم عمل ينتظرك أولًا، فقد لا يظهر فيه عالق أو متأخر من الباقين` : '');

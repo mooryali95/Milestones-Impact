@@ -6,10 +6,11 @@
 // إقرار عدم التضارب أولًا، ولا يرى المحكّم شيئًا من زملائه. النصوص من PANEL_AR في labels.js.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { xpCall } from '../api.js';
-import { PANEL_AR, XP_INBOX_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { BLIND_AR, PANEL_AR, XP_INBOX_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { PanelJudgeForm, PanelSummaryForm } from './CapstoneReview.jsx';
 import { panelCount, panelHas, panelLate, panelParts } from '../xp-inbox.js';
+import { panelCohorts } from '../xp-scope.js';
 import { transientFail } from '../xp-triage.js';
 
 const F = PANEL_AR.filters;
@@ -46,13 +47,15 @@ function CallCard({ c, brief, onOp, busy }) {
 // كل كتابة تحدّث ما تغيّر بها وحده: الدعوة قائمة الدعوات (والقبول والاعتذار البنود معها)، وتسليم بند أو ملخص قائمة البنود، ولا شيء بعد
 // فشل. onCount(العدد، المتأخر). onCalls وonItems: القراءة الكاملة للحمل بعد الرجوع، وnull حين لا تصلح (تعذّر أو قائمة مصفّاة)
 // focused: لا عمل له غير التحكيم، فالتصفية لا تظهر حتى تطول القائمة
-export default function PanelWork({ focused = false, rev = 0, initialCalls, initialItems, onCount = null, onFail = null, onCalls = null, onItems = null }) {
+// cohort: مرشح الدفعة الواحد في «صندوقك»؛ يقصر الدعوات والملخصات والبنود، ومرشح الدفعة هنا يغيب ما دام مختارًا
+export default function PanelWork({ focused = false, cohort = '', rev = 0, initialCalls, initialItems, onCount = null, onFail = null, onCalls = null, onItems = null }) {
   const preCalls = initialCalls?.success ? initialCalls : null;
   const preItems = initialItems?.success ? initialItems : null;
   const [calls, setCalls] = useState(preCalls ? preCalls.calls || [] : null);
   const [brief, setBrief] = useState(preCalls?.brief || null);
   const [d, setD] = useState(preItems);
-  const [f, setF] = useState({ cohort: '', org: '', status: '', due: '', sort: 'due', page: 1 });
+  const [own, setF] = useState({ cohort: '', status: '', due: '', sort: 'due', page: 1 });
+  const f = React.useMemo(() => (cohort ? { ...own, cohort } : own), [own, cohort]);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -61,10 +64,11 @@ export default function PanelWork({ focused = false, rev = 0, initialCalls, init
   const report = (k, v) => { lost.current[k] = v; onFail?.(lost.current.calls || lost.current.items); };
   const net = (e) => ({ success: false, code: 'network', message: e?.message });
   const loadCalls = useCallback(() => xpCall('xp.panel-calls').catch(net).then((r) => { const bad = transientFail(r); report('calls', bad); onCalls?.(!bad && r?.success ? r : null, true); if (bad) return; setCalls(r?.success ? r.calls || [] : []); if (r?.brief) setBrief(r.brief); }), []);
-  const loadItems = useCallback((q) => xpCall('xp.panel-items', q).catch(net).then((r) => { const bad = transientFail(r); report('items', bad); onItems?.(!bad && r?.success && !q.cohort && !q.org && !q.status && !q.due && q.page === 1 ? r : null, true); if (bad) return; setD(r?.success ? r : null); }), []);
+  const loadItems = useCallback((q) => xpCall('xp.panel-items', q).catch(net).then((r) => { const bad = transientFail(r); report('items', bad); onItems?.(!bad && r?.success && !q.cohort && !q.status && !q.due && q.page === 1 ? r : null, true); if (bad) return; setD(r?.success ? r : null); }), []);
   const first = useRef(true);
   useEffect(() => { if (first.current && preCalls) return; loadCalls(); }, [rev]);
   useEffect(() => { if (first.current && preItems) { first.current = false; return; } first.current = false; loadItems(f); }, [f, rev]);
+  useEffect(() => { setF((x) => (x.page === 1 ? x : { ...x, page: 1 })); }, [cohort]);
   const op = async (cohortId, k) => {
     setBusy(true); setMsg(null);
     const r = k === 'ack' ? await xpCall('xp.panel-brief-ack', { cohort_id: cohortId }) : await xpCall('xp.panel-volunteer', { cohort_id: cohortId, op: k });
@@ -75,36 +79,36 @@ export default function PanelWork({ focused = false, rev = 0, initialCalls, init
     if (k === 'decline' || k === 'accept_invite') loadItems(f);
   };
   // العدد للصندوق الواحد في اللوحة (شريحة «تحكيم»): الدعوات والملخصات والبنود المفتوحة (panelCount)
-  useEffect(() => { if (calls || d) onCount?.(panelCount(calls, d), panelLate(d), { has: panelHas(calls, d), parts: panelParts(calls, d), due: (d?.items || []).filter((x) => x.state === 'open' && x.due_date).map((x) => x.due_date).sort()[0] || null }); }, [calls, d]);
+  useEffect(() => { if (calls || d) onCount?.(panelCount(calls, d), panelLate(d), { has: panelHas(calls, d), parts: panelParts(calls, d), cohorts: panelCohorts(calls, d), due: (d?.items || []).filter((x) => x.state === 'open' && x.due_date).map((x) => x.due_date).sort()[0] || null }); }, [calls, d]);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v, page: k === 'page' ? v : 1 }));
   const hasItems = (d?.total || 0) > 0 || (d?.progress?.total || 0) > 0 || (d?.summaries || []).length > 0;
   if (!calls?.length && !hasItems && !msg) return null;
-  const shownKeys = [...(calls || []).map((c) => `call:${c.cohort_id}`), ...(d?.summaries || []).map((s) => `sum:${s.version_id}`), ...(d?.items || []).map((x) => `item:${x.id}`)];
+  const callsIn = (calls || []).filter((c) => !cohort || c.cohort_id === cohort);
+  const sums = (d?.summaries || []).filter((s) => !cohort || s.cohort_id === cohort);
+  if (cohort && !callsIn.length && !sums.length && !(d?.cohorts || []).some((c) => c.id === cohort) && !msg) return null;
+  const shownKeys = [...callsIn.map((c) => `call:${c.cohort_id}`), ...sums.map((s) => `sum:${s.version_id}`), ...(d?.items || []).map((x) => `item:${x.id}`)];
   const said = (key) => (msg?.key === key ? <p className={`alert ${msg.err ? 'err' : 'ok'} small`} role={msg.err ? 'alert' : 'status'} data-testid="panel-msg">{msg.err || msg.ok}</p> : null);
   return (
     <section className="card stack" aria-labelledby="xp-panel-h" data-testid="panel-work">
       <h2 className="as-h3" id="xp-panel-h">{PANEL_AR.tab} <small className="muted">· {PANEL_AR.title}</small></h2>
-      {d?.progress?.total > 0 && <p className="small" data-testid="panel-progress"><b>{d.progress.text}</b></p>}
+      {!cohort && d?.progress?.total > 0 && <p className="small" data-testid="panel-progress"><b>{d.progress.text}</b></p>}
       {/* النتيجة في صفها، وما خرج صفه من القائمة (ملخص أُرسل أو بند خرج بالتصفية) نتيجته هنا */}
       {msg && !shownKeys.includes(msg.key) && said(msg.key)}
-      {(calls || []).map((c) => <React.Fragment key={c.cohort_id}><CallCard c={c} brief={brief} onOp={op} busy={busy} />{said(`call:${c.cohort_id}`)}</React.Fragment>)}
-      {(d?.summaries || []).map((s) => (
+      {callsIn.map((c) => <React.Fragment key={c.cohort_id}><CallCard c={c} brief={brief} onOp={op} busy={busy} />{said(`call:${c.cohort_id}`)}</React.Fragment>)}
+      {sums.map((s) => (
         <div key={s.version_id} className="xpp-torate stack" style={{ gap: 4 }}>
-          <span><b>{PANEL_AR.summary}</b> · {s.name || 'مشارك'}{s.cohort ? <small className="muted"> · {s.cohort}</small> : null}</span>
+          <span><b>{PANEL_AR.summary}</b> · {s.name || BLIND_AR.unknown}{s.cohort ? <small className="muted"> · {s.cohort}</small> : null}</span>
           <PanelSummaryForm versionId={s.version_id} onDone={(m) => { setMsg({ key: `sum:${s.version_id}`, ok: m }); loadItems(f); }} />
         </div>
       ))}
       {hasItems && (
         <>
           <p className="small muted">{PANEL_AR.lead}</p>
-          {(!focused || (d?.progress?.total || d?.total || 0) > 5 || f.cohort || f.org || f.status || f.due) && <div className="row wrap" role="group" aria-label="تصفية">
-            {(d?.cohorts || []).length > 1 && (
+          <p className="small muted" data-testid="panel-blind">{BLIND_AR.note}</p>
+          {(!focused || (d?.progress?.total || d?.total || 0) > 5 || f.cohort || f.status || f.due) && <div className="row wrap" role="group" aria-label="تصفية">
+            {!cohort && (d?.cohorts || []).length > 1 && (
               <label className="small row">{F.cohort}
                 <select value={f.cohort} onChange={(e) => set('cohort', e.target.value)}><option value="">{F.all}</option>{d.cohorts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-            )}
-            {(d?.orgs || []).length > 1 && (
-              <label className="small row">{F.org}
-                <select value={f.org} onChange={(e) => set('org', e.target.value)}><option value="">{F.all}</option>{d.orgs.map((o) => <option key={o} value={o}>{o}</option>)}</select></label>
             )}
             <label className="small row">{F.status}
               <select value={f.status} onChange={(e) => set('status', e.target.value)}><option value="">{F.all}</option>{Object.entries(PANEL_AR.states).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
@@ -116,7 +120,7 @@ export default function PanelWork({ focused = false, rev = 0, initialCalls, init
           {!d?.items?.length ? <p className="small muted">{PANEL_AR.empty}</p> : d.items.map((x) => (
             <div key={x.id} className="xpp-torate" data-inbox-key={`panel::${x.id}`} data-testid="panel-item">
               <div className="row between wrap">
-                <span><b>{x.name || 'مشارك'}</b>{(x.cohort || x.org) && <small className="muted"> · {[x.cohort, x.org].filter(Boolean).join(' · ')}</small>}
+                <span><b>{x.name || BLIND_AR.unknown}</b>{x.cohort && <small className="muted"> · {x.cohort}</small>}
                   <small className={x.overdue ? ' bad' : ' muted'}> · {PANEL_AR.states[x.state]}{x.due_date && x.state === 'open' ? ` · ${dateAr(x.due_date)}` : ''}</small>{x.overdue && <> <span className="chip xpp-age bad">{XP_INBOX_AR.overdue}</span></>}</span>
                 {open !== x.id && (x.state === 'open' || x.state === 'submitted') && (
                   <button type="button" className={`btn sm${x.state === 'submitted' ? ' ghost' : ''}`} onClick={() => { setOpen(x.id); setMsg(null); }}>{x.state === 'submitted' ? PANEL_AR.view : PANEL_AR.open}</button>

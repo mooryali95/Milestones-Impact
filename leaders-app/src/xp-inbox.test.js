@@ -104,7 +104,7 @@ describe('الرأي الثاني والتحكيم في الصندوق', () => {
     expect(inboxShows('second', 'second')).toBe(true);
     expect(inboxShows('second', 'reviews')).toBe(false);
     expect(inboxShows('panel', 'second')).toBe(false);
-    expect(src).toMatch(/<div hidden=\{!shows\('second'\)\}><Guard [^>]*?><SecondOpinionInbox [^>]*onCount=\{onSecond\}/s);
+    expect(src).toMatch(/<div hidden=\{!shows\('second'\) \|\| !!cohort\}><Guard [^>]*?><SecondOpinionInbox [^>]*onCount=\{onSecond\}/s);
     expect(src).toMatch(/hidden=\{!shows\('panel'\)\}><Guard [^>]*?><PanelWork [^>]*onCount=\{onPanel\}/s);
     expect(src.match(/<SecondOpinionInbox /g)).toHaveLength(1);
     expect(src.match(/<PanelWork /g)).toHaveLength(1);
@@ -175,7 +175,7 @@ describe('البوابة تعرض الصندوق الواحد', () => {
 
 describe('الختامي المرفوع لغير المستشار', () => {
   it('صف في الطابور الواحد نفسه، للمستشار ولغيره', () => {
-    expect(src).toContain('const finalsIn = shownAny && onFile ? d.team_finals || [] : [];');
+    expect(src).toContain('const finalsIn = shownAny && onFile ? (d.team_finals || []).filter((x) => !onlyRef || !!x.referred) : [];');
     expect(src).not.toContain('team-reviews');
   });
 });

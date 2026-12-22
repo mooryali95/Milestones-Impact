@@ -4,6 +4,7 @@
 // المشارك يرفع طلب توجيه فيراه فريقه في دفعته فيجيب، ويؤكّد مستشار الدفعة الإجابة أو يصحّحها أو
 // يخفيها من بوابته. نمط الإشراف من الدفعة (cohorts.supervision). المنطق النقي في peer.js.
 // الخبير يُسجَّل في audit_log فاعلًا system ببريده (لا admin)، حفاظًا على فصل الأدوار.
+import { personScopes } from './person-scope.ts';
 import { actionDeadline, audit, db, Fail, must, notify, resolveNotes, sendMail } from './core.ts';
 import * as OB from './observations.ts';
 import { RULES } from './notice-rules.js';
@@ -13,7 +14,7 @@ import { answerBlock, authorNameFor, pendingFor, peerQueueView, cleanPeerRequest
 import { firstName, HALL_TEAM_AR } from './hall.js';
 import { journeyApproved } from './logic.js';
 import { cohortOf } from './programs.ts';
-import { advisorCohorts, advisorOf } from './advisor.ts';
+import { advisorCohorts, advisorOf, myParticipantIds } from './advisor.ts';
 import { features } from './features.ts';
 import { listed } from './counting.ts';
 
@@ -164,14 +165,24 @@ async function requestFor(e: any, requestId: unknown) {
   return r;
 }
 
+// journey-guard: قائمة الخبير لنفسه، ودخول بوابته يفحص اعتماده في الرحلة قبلها، لا اختيار خبير فيها
 export async function expertList(e: any) {
   const { cohorts, ids } = await cohortsOf(e);
   if (!ids.size) return { success: true, advisor: false, cohorts: [], items: [] };
   const { data: reqs } = await listed(db.from('peer_requests').select(REQ_COLS).in('cohort_id', [...ids]), 'participants').neq('status', 'closed').order('created_at', { ascending: false }).limit(200);
   const [answers, teams] = await Promise.all([answersFor((reqs || []).map((r: any) => r.id)), hallTeams()]);
+  // الدفعة دفعة الطلب نفسه، اسمًا ومرشحًا معًا: هي التي جعلته عند هذا الخبير ولو انتقل صاحبه بعدها. والجهة من المصدر المشترك لمن
+  // بقي من مشاركيه وحده، فلا تُذكر جهة من خرج من نطاقه
+  const [scopes, mine] = await Promise.all([personScopes((reqs || []).map((r: any) => r.participant_id)), myParticipantIds(e.id).then((x) => new Set(x), () => new Set<string>())]);
+  const nameOf = new Map<string, string>(cohorts.map((c: any) => [c.id, c.name || '']));
+  const placeOf = (r: any) => {
+    const x = mine.has(r.participant_id) ? scopes.of.get(r.participant_id) : null;
+    return { cohort_id: r.cohort_id || null, cohort_name: nameOf.get(r.cohort_id) || null, ...(x ? { org_id: x.org_id, org_name: x.org_name } : {}) };
+  };
   const items = (reqs || []).map((r: any) => ({
+    ...placeOf(r),
     ...requestView(r, answers.filter((a: any) => a.request_id === r.id), null, teams),
-    cohort: cohorts.find((c: any) => c.id === r.cohort_id)?.name || '',
+    cohort: nameOf.get(r.cohort_id) || '',
     pending: pendingFor(r, answers.filter((a: any) => a.request_id === r.id)),
   }));
   // العدّاد من القائمة المعروضة نفسها (peerQueueView، N11)

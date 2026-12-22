@@ -17,7 +17,7 @@ import { BUDGET_PLAIN_AR, BUDGET_TOTAL_AR, DOC_DOORS_AR, budgetTotalPctAr, decis
 import { formOfDoc } from '../../../supabase/functions/leaders-api/doc-form.js';
 import { FORMS } from '../../../supabase/functions/leaders-api/document-forms.js';
 import { termsAt, trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
-import { capstoneReport, EMPTY_FIELD, emptyShown, heatmap, levelAnnex, levelAnnexEmpty, pdfFileName, paras, STYLE, tableOf, withoutReadiness } from './capstone.js';
+import { capstoneReport, docIdOf, EMPTY_FIELD, emptyShown, heatmap, levelAnnex, levelAnnexEmpty, pdfFileName, paras, STYLE, tableOf, withoutReadiness } from './capstone.js';
 import { dateAr, parseNumber, RISK_HIGH, RISK_MID } from '../../../supabase/functions/leaders-api/capstone.js';
 import { BOARDS, costBarsSvg, ganttLegend, ganttSvg, scheduleModel } from './visuals.js';
 import { SITES } from '../../../supabase/functions/_shared/sites.js';
@@ -580,7 +580,7 @@ function institutionalBody(input, options, opt, send) {
     : signs.map(([k, v, d]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b>${d ? `<small>${esc(d)}</small>` : ''}</div>`).join('');
   add('Approval', 'الاعتماد', `<div class="in-approve${send && !approved ? ' send' : ''}"><div class="in-lock">${bare ? bareLockup(identityOf(m).brand) : lockup(identityOf(m).brand)}</div>${approved ? `<span class="st">${esc(DOC_APPROVED_AR)} · ${esc(fmt(m.approved_at) || '')}</span>` : send ? `<h3 class="in-approve-h">${esc(S.approveTitle)}</h3>` : `<span class="st live">${esc(DOC_LIVE_AR)} · بُنيت ${esc(built)}</span>`}
     <div class="in-sign">${signHtml}</div>
-    ${bare ? '' : `<p class="in-fp"><span>${send ? esc(DOC_TEXT.send.docNo) : 'DOCUMENT'} <b>${send ? `<bdi dir="ltr">${esc(`${m.ref || 'MI-CP'}`)}</bdi>` : esc(`${m.ref || 'MI-CP'}-V${m.version || 1}`)}</b></span>${shownFp ? `<span>${send ? esc(DOC_TEXT.send.fingerprint) : 'FINGERPRINT'} <b>${send ? `<bdi dir="ltr">${esc(shownFp)}</bdi>` : esc(shownFp)}</b></span>` : ''}</p>
+    ${bare ? '' : `<p class="in-fp"><span>${send ? esc(DOC_TEXT.send.docNo) : 'DOCUMENT'} <b>${send ? `<bdi dir="ltr">${esc(`${m.ref || 'MI-CP'}`)}</bdi>` : esc(docIdOf(m))}</b></span>${shownFp ? `<span>${send ? esc(DOC_TEXT.send.fingerprint) : 'FINGERPRINT'} <b>${send ? `<bdi dir="ltr">${esc(shownFp)}</bdi>` : esc(shownFp)}</b></span>` : ''}</p>
     ${mark ? mark.html : send ? '' : `<div class="in-verify"><p>${esc(DOC_VERIFY_AR.draft)}</p>${LIVE_RING()}</div>`}`}</div>`,
   url && !bare ? DOC_VERIFY_AR.lead : null);
 
@@ -616,9 +616,9 @@ function institutionalBody(input, options, opt, send) {
     form,
     meta: {
       // نسخة الإرسال: رقم الوثيقة وحده بلا -V في التذييل وسطر الحقوق
-      id: send ? `${m.ref || 'MI-CP'}` : `${m.ref || 'MI-CP'}-V${m.version || 1}`, kind: 'CP', kindLabel: form.en,
+      id: send ? `${m.ref || 'MI-CP'}` : docIdOf(m), kind: 'CP', kindLabel: form.en,
       // التذييل: الرقم المرجعي والبصمة المجمّدة في كل صفحة بلا رمز (المرحلة 32)
-      footer: footerLine(send ? `${m.ref || 'MI-CP'}` : `${m.ref || 'MI-CP'}-V${m.version || 1}`, mark?.fingerprint), pageAr: true, selfFonts: true,
+      footer: footerLine(send ? `${m.ref || 'MI-CP'}` : docIdOf(m), mark?.fingerprint), pageAr: true, selfFonts: true,
       pdfName: pdfFileName({ ...m, initiative: m.initiative }, 'institutional', approved && m.approved_at ? new Date(m.approved_at) : new Date(m.generated_at || Date.now()), { send }).replace(/^وثيقة-المبادرة/, form.name.replace(/\s+/g, '-')),
       brand,
       eyebrow: brand.program || 'برنامج القادة', title, subtitle,
@@ -626,14 +626,14 @@ function institutionalBody(input, options, opt, send) {
       rows: [['الجهة', org?.name || m.host], ['الراعي', m.sponsor ? String(m.sponsor).split(/[:：]/)[0].trim() : null], ['قائد المبادرة', m.participant?.name]].filter(([, v]) => v),
       // نسخة الإرسال: رقم الوثيقة وحده في شريطه اللاتيني، والتاريخ بالصيغة العربية نفسها في بقية الوثيقة بجانبه (لا ISO ولا رمز إصدار)
       // المرحلة 5: لا تاريخ ISO في شريط الضبط؛ التاريخ البشري في الختم والختام، وISO في البصمة وحدها
-      control: send ? controlStrip([`${m.ref || 'MI-CP'}`]) : controlStrip([`${m.ref || 'MI-CP'}`, `V${m.version || 1}`, approved ? 'APPROVED' : null]),
+      control: send ? controlStrip([`${m.ref || 'MI-CP'}`]) : controlStrip([`${m.ref || 'MI-CP'}`, m.version === null ? null : `V${m.version || 1}`, approved ? 'APPROVED' : null]),
       ...(send ? { controlDate: fmt(approved ? m.approved_at : (m.generated_at || new Date())) } : {}),
       // المعتمدة برمز تحقق: رمز صغير ورابطه على الغلاف أيضًا
       ...(send && url ? { coverMark: `<div class="vm cover" data-verify="cover">${qrSvg(url)}<div class="vm-l"><span>${esc(DOC_VERIFY_AR.scan)}</span><a href="${esc(url)}">${esc(url.replace(/^https?:\/\//, ''))}</a></div></div>` } : {}),
       stamp: approved ? DOC_APPROVED_AR : DOC_LIVE_AR,
       // المرحلة 28: الحية بعلامة مائية في كل صفحة وترويسة DOC_LIVE_HEAD_AR، والختم الذهبي في إغلاق المعتمدة وحدها
       live: !approved,
-      controlLabel: `رمز الوثيقة ${m.ref || 'MI-CP'}، الإصدار ${m.version || 1}، التاريخ ${fmt(approved ? m.approved_at : (m.generated_at || new Date()))}، الحالة ${approved ? DOC_APPROVED_AR : send ? DOC_SEND_STAMP_AR : DOC_LIVE_AR}`,
+      controlLabel: `رمز الوثيقة ${m.ref || 'MI-CP'}، ${m.version === null ? '' : `الإصدار ${m.version || 1}، `}التاريخ ${fmt(approved ? m.approved_at : (m.generated_at || new Date()))}، الحالة ${approved ? DOC_APPROVED_AR : send ? DOC_SEND_STAMP_AR : DOC_LIVE_AR}`,
       confidential: send ? DOC_TEXT.send.confidential : CONFIDENTIAL_AR, rights: DOC_RIGHTS_AR,
       closing: approved ? docClosingApprovedAr(fmt(m.approved_at) || '', shownFp) : send ? DOC_TEXT.sendClosing : docClosingLiveAr(built),
     },

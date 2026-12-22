@@ -108,7 +108,8 @@ Deno.test('xp.returned-mine: ما أعاده الخبير من بطاقة ووث
       ['doc', 'p1', 'الأثر غير مقيس', '2026-12-05T08:00:00Z'],
       ['card', 'p0', 'أعد صياغة الهدف', '2026-12-09T08:00:00Z'],
     ]);
-    assertEquals(((await V.returnedMine(w.ex(XB))) as any).items.map((x: any) => x.participant_id), ['p1']);
+    // من ليس في نطاقه الآن لا يُعرض اسمه ولا جهته ولو كان هو من أعاده
+    assertEquals(((await V.returnedMine(w.ex(XB))) as any).items, []);
   } finally { w.fake.restore(); }
 });
 

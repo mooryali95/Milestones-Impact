@@ -13,6 +13,8 @@
 // (resend)، وملف إلغاء تقويم عند الإلغاء والإزالة. رقم تسلسل ملف التقويم من وقت آخر تعديل للجلسة أو لصف المدعو (updated_at): يكبر
 // مع كل تغيير، ويبقى كما هو في إعادة الإرسال. وحالة بريد الدعوة تُقرأ من سجل البريد وطابوره القائمين (mail_events وmail_queue)
 // قبل الترحيل: groupsReady يعيد false، فتقول اللوحة «غير مفعّل بعد»، وتُرفض الكتابة بـnot_migrated، ولا يُقرأ عمود جديد.
+import { personScopes } from './person-scope.ts';
+import { orgLabel } from './person-scope.js';
 import { daysReady } from './nadwa-days.ts';
 import { auditMany, type AuditRow, db, Fail, GROUP_EXPERT_MAIL, GROUP_SESSION_MAIL, groupExpertMail, groupSessionMail, must, sendMail } from './core.ts';
 import { missingTable } from './missing-column.ts';
@@ -715,10 +717,14 @@ export async function expertList(e: any) {
   const cohorts = (must(await db.from('cohorts').select('id, name').in('id', [...new Set(groups.map((g) => g.cohort_id).filter(Boolean))])) ?? []) as Row[];
   const cOf = new Map(cohorts.map((c) => [c.id, c.name]));
   const now = Date.now();
+  // جهات مدعوي الجلسة القائمة (الاسم وحده، ومن لا جهة له «أفراد»): ما انتهى وأُغلقت ورقته لا تُذكر جهاته
+  const live = new Set(groups.filter((g) => Date.parse(g.ends_at) > now || expertSheetOpen(g, now)).map((g) => g.id));
+  const scopes = await personScopes(rows.filter((r) => live.has(r.group_id)).map((r) => r.participant_id));
+  const orgsOf = (id: string) => [...new Set(rows.filter((r) => r.group_id === id && scopes.of.has(r.participant_id)).map((r) => orgLabel(scopes.of.get(r.participant_id))))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'ar'));
   return groups.map((g) => {
     const s = summary(g, rows.filter((r) => r.group_id === g.id), now);
     return { id: g.id, title: g.title_ar, starts_at: g.starts_at, ends_at: g.ends_at, mode: g.mode, location: g.mode === 'in_person' ? g.location_ar : null, join_url: g.mode === 'online' && !s.ended ? g.join_url : null,
-      cohort: cOf.get(g.cohort_id) || '', ended: s.ended, count: s.count, attended: s.attended, no_show: s.no_show, excused: s.excused, pending: s.pending, awaiting: s.awaiting, sheet: expertSheetOpen(g, now) };
+      cohort: cOf.get(g.cohort_id) || '', cohort_id: g.cohort_id || null, ...(live.has(g.id) ? { orgs: orgsOf(g.id) } : {}), ended: s.ended, count: s.count, attended: s.attended, no_show: s.no_show, excused: s.excused, pending: s.pending, awaiting: s.awaiting, sheet: expertSheetOpen(g, now) };
   });
 }
 /** ورقة جلسته (xp.coaching-group): الاسم والحالة وحدهما. locked: أكّده غيره فلا يغيّره */

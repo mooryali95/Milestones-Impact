@@ -30,7 +30,7 @@ import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
 import { FIELD_DIFF_AR } from '../../../supabase/functions/leaders-api/word-diff.js';
 import { SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
-import { ITEM_KIND_AR, PANEL_AR, XP_INBOX_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { BLIND_AR, ITEM_KIND_AR, PANEL_AR, XP_INBOX_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { secondLate } from '../xp-inbox.js';
 import { transientFail } from '../xp-triage.js';
 import { canResetBaseline, journeyEmptyAr } from '../../../supabase/functions/leaders-api/detail-view.js';
@@ -432,6 +432,7 @@ export function SecondOpinionForm({ id, onDone, onClose }) {
   return <BlindDocSplit doc={d.doc} label={SECOND_AR.title}>{(jump) => (
     <div className="stack" style={{ gap: 8 }} aria-label={SECOND_AR.title} data-testid="second-opinion-form">
       <p className="small muted">{SECOND_AR.inboxNote}</p>
+      <p className="small"><b data-testid="blind-name">{d.name || BLIND_AR.unknown}</b> <span className="muted">· {BLIND_AR.note}</span></p>
       <div className="row"><button type="button" className="link small" onClick={read}>اقرأ الوثيقة ↗</button>{d.due_date && <small className="muted">{SECOND_AR.due} {dateAr(d.due_date)}</small>}</div>
       {/* وصف المستويات ظاهر بالمكوّن نفسه الذي يقرر به المراجع (المرحلة 3 من تقرير خبراء الوثيقة)، لا في تلميح */}
       {/* لوحة الفجوات بدور المستقل: البنية وتقييمه الجاري وحدهما، بلا درجات ولا رأي آلي */}
@@ -579,7 +580,7 @@ export function SecondOpinionInbox({ initial, rev = 0, onCount = null, onFail = 
       {(items || []).map((x, i) => (<React.Fragment key={x.id}>
         {msg?.at === i && said}
         <div className="xpp-torate" data-inbox-key={`second::${x.id}`}>
-          <div className="row between"><span><b>{x.name || 'مشارك'}</b> · {ITEM_KIND_AR.capstone.name}{x.due_date ? <small className="muted"> · {SECOND_AR.due} {dateAr(x.due_date)}</small> : null}{secondLate([x]) > 0 && <> <span className="chip xpp-age bad">{XP_INBOX_AR.overdue}</span></>}</span>
+          <div className="row between"><span><b>{x.name || BLIND_AR.unknown}</b> · {ITEM_KIND_AR.capstone.name}{x.due_date ? <small className="muted"> · {SECOND_AR.due} {dateAr(x.due_date)}</small> : null}{secondLate([x]) > 0 && <> <span className="chip xpp-age bad">{XP_INBOX_AR.overdue}</span></>}</span>
             {open !== x.id && <button type="button" className="btn ghost sm" onClick={() => { setOpen(x.id); setMsg(null); }}>{SECOND_AR.give}</button>}</div>
           {open === x.id && <SecondOpinionForm id={x.id} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); setMsg({ at: i, text: m }); setItems((cur) => (cur || []).filter((y) => y.id !== x.id)); }} />}
         </div>

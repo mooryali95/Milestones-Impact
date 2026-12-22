@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { xpCall } from '../api.js';
 import { CYCLE_STATUS_AR } from '../../../supabase/functions/leaders-api/feedback360.js';
+import Scope from '../Scope.jsx';
 import { DisabledWhy } from '../ui.jsx';
 import { FEEDBACK_GROUP_AR, XP_WHY_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { Report360Panel } from '../../../src/lib/Report360.jsx';
@@ -78,6 +79,7 @@ export default function Advisor360({ initial }) {
       {approvals.map((c) => (
         <div key={c.id} className="xpp-person">
           <div className="row between"><b>{c.participant}</b><small className="muted">{c.nominees.length} مرشحين</small></div>
+          <Scope x={c} />
           <ul className="small">
             {c.nominees.map((n) => <li key={n.id}>{n.relation_ar}: {n.full_name ? `${n.full_name} · ` : ''}<span className="ltr">{n.email}</span>{n.flags_ar.length ? <span className="muted"> · {n.flags_ar.join('، ')}</span> : null}</li>)}
           </ul>
@@ -96,6 +98,7 @@ export default function Advisor360({ initial }) {
           {reports.map((c) => (
             <li key={c.id} className="xpp-person">
               <div className="row between"><b>{c.participant}</b><span className="chip">{CYCLE_STATUS_AR[c.status]}</span></div>
+              <Scope x={c} />
               <small className="muted">{countsAr(c.counts)}</small>
               {['closed', 'released'].includes(c.status) && <div className="row"><button className="btn sm" onClick={() => setView(c)}>{c.status === 'closed' ? 'اقرأ التقرير قبل الجلسة' : 'اقرأ التقرير'}</button></div>}
             </li>

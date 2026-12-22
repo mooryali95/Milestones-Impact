@@ -12,6 +12,7 @@ import { dateTimeAr } from '../../../supabase/functions/leaders-api/capstone.js'
 import { COUNT_KINDS } from '../../../supabase/functions/leaders-api/expert-counts.js';
 import { ITEM_KIND_AR, XP_COUNTS_AR, XP_SUP_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
 import { OVERVIEW_KINDS, overviewRefine, remindOpen, waitingAr } from '../../../supabase/functions/leaders-api/supervisor-view.js';
+import Scope from '../Scope.jsx';
 import { Skel } from '../ui.jsx';
 import { RowMsg, SegRadio } from './ExpertPortal.jsx';
 import SupervisorDecision, { holderText } from './SupervisorDecision.jsx';
@@ -32,7 +33,8 @@ function Row({ x, st, me, onOpen, onUndo, onNow }) {
     <li className="xs-row" data-xs-row={key} data-testid="xs-row">
       <div className="xs-main">
         <span><b><bdi>{x.participant}</bdi></b> <small className="muted">{x.kind_ar}{x.sub && x.sub !== x.kind_ar ? ` · ${x.sub}` : ''}</small></span>
-        <small className="muted">{[holderText(x, me), x.org || null, x.waiting_ar ? T.waits(x.waiting_ar) : null].filter(Boolean).join(' · ')}</small>
+        <Scope x={x} was={x.org} />
+        <small className="muted">{[holderText(x, me), x.waiting_ar ? T.waits(x.waiting_ar) : null].filter(Boolean).join(' · ')}</small>
       </div>
       {x.late > 0 && <span className="chip warn" data-testid="xs-late">{x.late_ar}</span>}
       <button type="button" className="btn ghost sm" aria-label={T.openFor(x.kind_ar, x.participant)} onClick={() => onOpen(key)} data-testid="xs-open">{T.open}</button>

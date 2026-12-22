@@ -13,7 +13,8 @@ import { aggregate, PANEL_ROLE, resolveChair } from './panel.js';
 import { callCard, cleanSummary, judgeItem, pageItems, PANEL_JUDGE_RELEASE, PANEL_VOLUNTEER_OPS, panelRef, progressLine, volunteerMove } from './panel-judge.js';
 import { PANEL_AR } from './labels.js';
 import * as PN from './panel.ts';
-import { blindReviewDoc } from './blind-doc.js';
+import { blindJudgeDoc } from './blind-doc.js';
+import { panelNameOf, panelNames } from './blind-name.ts';
 
 type Body = Record<string, any>;
 type Row = Record<string, any>;
@@ -139,10 +140,43 @@ export async function independentPids(expertId: string, pid: string | null = nul
   return new Set([...list.filter((a) => !closed.has(a.version_id)), ...rows(so)].map((x) => x.participant_id as string));
 }
 
-/** xp.panel-items {page, cohort, org, status, due, sort}: بنوده هو بصفحات بلا سقف، ورأس التقدم، وما ينتظر ملخصه إن كان رئيسًا */
+/**
+ * بنود لجانه التي يرأسها ولم يُكتب ملخصها بعد: يكتب الرئيس ما يقرؤه المشارك، فيبقى لا يعرف صاحبها حتى يكتبه. للهوية وحدها:
+ * المسيرة وتقييمات غيره تُفتح لسائر المحكّمين بالإغلاق كما كانت (independentPids). تعذّر القراءة يرمي 503
+ */
+export async function chairPids(expertId: string, pid: string | null = null): Promise<Set<string>> {
+  const strict = (r: any): Row[] => { if (r.error) { if (absent(r.error)) return []; throw busy(); } return (r.data || []) as Row[]; };
+  const mine = strict(await db.from('panel_members').select('cohort_id').eq('expert_id', expertId).eq('status', 'accepted'));
+  const ids = [...new Set(mine.map((x) => x.cohort_id as string))];
+  if (!ids.length) return new Set();
+  const [settings, members, cohorts] = (await Promise.all([
+    db.from('cohort_panels').select('*').in('cohort_id', ids), db.from('panel_members').select('*').in('cohort_id', ids), db.from('cohorts').select('id, advisor_expert_id').in('id', ids)])).map(strict);
+  const chaired = ids.filter((id) => resolveChair(settings.find((s) => s.cohort_id === id) || null, members.filter((m) => m.cohort_id === id), cohorts.find((c) => c.id === id) || null) === expertId);
+  if (!chaired.length) return new Set();
+  const q = db.from('panel_assignments').select('participant_id, version_id').in('cohort_id', chaired).neq('status', 'released');
+  const list = strict(await (pid ? q.eq('participant_id', pid) : q));
+  const { summarized } = await closedSet([...new Set(list.map((a) => a.version_id as string))]);
+  return new Set(list.filter((a) => !summarized.has(a.version_id)).map((a) => a.participant_id as string));
+}
+
+/**
+ * حدّا الحجب عند هذا الخبير في مسارات الفريق، مصدر واحد للقائمة والتنزيل والوثيقة والإجراءات الجماعية وصندوقه:
+ * independent: لا يصله تقييم غيره. nameless: ولا هوية صاحب العمل، إلا من يعرفه بصفة إرشاد (guidedScope) فاسمه عنده كما كان.
+ * من يقرّر المبادرة خارج الحدّين، ويستثنيه المستدعي. تعذّر القراءة يرمي، فلا يُفترض أنه غير محجوب
+ */
+export async function blindScope(expertId: string, pid: string | null = null): Promise<{ independent: Set<string>; nameless: Set<string> }> {
+  const [independent, chair] = await Promise.all([independentPids(expertId, pid), chairPids(expertId, pid)]);
+  const all = [...new Set([...independent, ...chair])];
+  if (!all.length) return { independent, nameless: new Set() };
+  const { guidedScope } = await import('./advisor.ts');
+  const g = await guidedScope(expertId);
+  return { independent, nameless: new Set(all.filter((id) => !g.advisor.has(id) && !g.assigned.has(id))) };
+}
+
+/** xp.panel-items {page, cohort, status, due, sort}: بنوده هو بصفحات بلا سقف، ورأس التقدم، وما ينتظر ملخصه إن كان رئيسًا */
 export async function xpPanelItems(e: any, b: Body = {}) {
   const r: any = await db.from('panel_assignments').select('*').eq('expert_id', e.id).order('due_date');
-  if (r.error) { if (absent(r.error)) return { success: true, items: [], page: 1, pages: 1, total: 0, progress: progressLine([]), cohorts: [], orgs: [], summaries: [] }; throw busy(); }
+  if (r.error) { if (absent(r.error)) return { success: true, items: [], page: 1, pages: 1, total: 0, progress: progressLine([]), cohorts: [], summaries: [] }; throw busy(); }
   const as = rows(r);
   const now = Date.now();
   const cohortsMine = await myCohorts(e);
@@ -157,35 +191,26 @@ export async function xpPanelItems(e: any, b: Body = {}) {
   const chairVersions: Row[] = chairOf.size ? rows(await db.from('panel_assignments').select('participant_id, version_id, cohort_id').in('cohort_id', [...chairOf])) : [];
   const versions = [...new Set([...as.map((a) => a.version_id), ...chairVersions.map((a) => a.version_id)])] as string[];
   const { closed, summarized, closedAt } = await closedSet(versions);
-  const pids = [...new Set([...as.map((a) => a.participant_id), ...chairVersions.map((a) => a.participant_id)])] as string[];
   const ownIds = as.map((a) => a.assessment_id).filter(Boolean);
-  const [people, own]: any[] = await Promise.all([
-    // journey-guard: أسماء مشاركي البنود المسندة إليه وحده للعرض، والإسناد هو الصلاحية
-    // counting-exempt: أسماء وجهات بمعرّفات بنوده المسندة للعرض، لا عدّ ولا قائمة مشاركين
-    pids.length ? db.from('participants').select('id, full_name, organization_id').in('id', pids) : { data: [] },
+  // الاسم المحايد وحده: اسم المشارك وجهته لا يُقرآن أصلًا في مسار التحكيم
+  const [names, own]: any[] = await Promise.all([
+    panelNames([...as, ...chairVersions].map((a) => a.cohort_id)),
     ownIds.length ? db.from('capstone_assessments').select('id, score').in('id', ownIds).eq('author', email(e)) : { data: [] },
   ]);
-  const byP = new Map(rows(people).map((p) => [p.id, p]));
-  const orgIds = [...new Set(rows(people).map((p) => p.organization_id).filter(Boolean))];
-  const orgs = orgIds.length ? rows(await db.from('organizations').select('id, name').in('id', orgIds)) : [];
-  const orgName = new Map(orgs.map((o) => [o.id, o.name]));
   const cohortName = new Map(cohortsMine.map((c) => [c.id, c.name]));
   const ownBy = new Map(rows(own).map((x) => [x.id, x]));
-  const all = as.map((a) => {
-    const p = byP.get(a.participant_id);
-    return judgeItem(a, {
-      name: p?.full_name || '', org: orgName.get(p?.organization_id) || '', cohort: cohortName.get(a.cohort_id) || '',
-      closed: closed.has(a.version_id), own: ownBy.get(a.assessment_id), chair: chairOf.has(a.cohort_id), summary: summarized.has(a.version_id), now,
-    });
-  });
+  const all = as.map((a) => judgeItem(a, {
+    name: names(a.cohort_id, a.participant_id), cohort: cohortName.get(a.cohort_id) || '',
+    closed: closed.has(a.version_id), own: ownBy.get(a.assessment_id), chair: chairOf.has(a.cohort_id), summary: summarized.has(a.version_id), now,
+  }));
   const seen = new Set<string>();
   const summaries = chairVersions.filter((v) => closed.has(v.version_id) && !summarized.has(v.version_id) && !seen.has(v.version_id) && seen.add(v.version_id))
-    .map((v) => ({ version_id: v.version_id, participant_id: v.participant_id, name: byP.get(v.participant_id)?.full_name || '', cohort: cohortName.get(v.cohort_id) || '', closed_at: closedAt.get(v.version_id) || null }));
-  const page = pageItems(all, { cohort: b.cohort ? String(b.cohort) : '', org: b.org ? String(b.org) : '', status: b.status ? String(b.status) : '', due: b.due ? String(b.due) : '', sort: b.sort ? String(b.sort) : '', page: Number(b.page) || 1, size: Number(b.size) || undefined });
+    .map((v) => ({ version_id: v.version_id, name: names(v.cohort_id, v.participant_id), cohort_id: v.cohort_id || null, cohort: cohortName.get(v.cohort_id) || '', closed_at: closedAt.get(v.version_id) || null }));
+  const page = pageItems(all, { cohort: b.cohort ? String(b.cohort) : '', status: b.status ? String(b.status) : '', due: b.due ? String(b.due) : '', sort: b.sort ? String(b.sort) : '', page: Number(b.page) || 1, size: Number(b.size) || undefined });
   return {
     success: true, ...page, progress: progressLine(all), summaries,
-    cohorts: [...new Set(all.map((i) => i.cohort_id).filter(Boolean))].map((id) => ({ id, name: cohortName.get(id as string) || '' })),
-    orgs: [...new Set(all.map((i) => i.org).filter(Boolean))],
+    // لكل دفعة ما لم يسلّمه فيها ومتأخره (من رأس التقدم نفسه)، فمرشح الدفعة في الصندوق يغيّر العدد معه
+    cohorts: [...new Set(all.map((i) => i.cohort_id).filter(Boolean))].map((id) => { const p = progressLine(all.filter((i) => i.cohort_id === id)); return { id, name: cohortName.get(id as string) || '', open: p.open, late: p.late }; }),
   };
 }
 
@@ -201,12 +226,13 @@ export async function xpPanelOpen(e: any, b: Body) {
   await PN.markOpened(a.id, e.id);
   const { expertDoc, reviewRubricFor } = await import('./capstone.ts');
   const { docTicket } = await import('./pdf-ticket.ts');
-  // الوثيقة وتذكرة ملفها بعد إسقاط ما يخص تقييم غيره (blindReviewDoc)، فلا يصله في الرد ولا في الملف
-  const [doc, rubric] = await Promise.all([expertDoc(a.participant_id).then(blindReviewDoc), reviewRubricFor(a.participant_id)]);
+  // الوثيقة وتذكرة ملفها بعد إسقاط ما يخص تقييم غيره وهوية صاحبها (blindJudgeDoc)، فلا يصلان في الرد ولا في الملف
+  const [raw, name, rubric] = await Promise.all([expertDoc(a.participant_id), panelNameOf(a.participant_id, a.cohort_id || null), reviewRubricFor(a.participant_id)]);
+  const doc = blindJudgeDoc(raw, name);
   // تقييمه هو إن سلّم من قبل (للتعديل قبل الإغلاق)، لا تقييم غيره
   const own: any = a.assessment_id ? await db.from('capstone_assessments').select('scores, notes, note').eq('id', a.assessment_id).eq('author', email(e)).maybeSingle() : { data: null };
   return {
-    success: true, id: a.id, state: a.status === 'submitted' ? 'submitted' : 'open', due_date: a.due_date, doc, pdf: await docTicket(`expert-${e.id}`, doc), rubric,
+    success: true, id: a.id, name, state: a.status === 'submitted' ? 'submitted' : 'open', due_date: a.due_date, doc, pdf: await docTicket(`expert-${e.id}`, doc), rubric,
     mine: own?.data ? { scores: own.data.scores || {}, notes: own.data.notes || {}, note: own.data.note || '' } : null,
   };
 }
@@ -265,7 +291,7 @@ export async function xpPanelSummary(e: any, b: Body) {
   const ins: any = await db.from('capstone_assessments').insert(row);
   if (ins.error) throw new Fail('تعذّر حفظ الملخص الآن، حاول بعد قليل', 503, 'busy');
   await audit('expert', email(e), 'panel.summary', 'capstone_versions', versionId, null, { length: t.text!.length });
-  const { panelNote, nameOf } = await import('./panel-notes.ts');
-  await panelNote(e.id, panelRef.summary(versionId), 'summary_done', { name: await nameOf(a.participant_id) });
+  const { panelNote } = await import('./panel-notes.ts');
+  await panelNote(e.id, panelRef.summary(versionId), 'summary_done', { name: await panelNameOf(a.participant_id, a.cohort_id) });
   return { success: true, message: PANEL_AR.summarySaved };
 }

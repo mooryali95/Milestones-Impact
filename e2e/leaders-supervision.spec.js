@@ -18,7 +18,7 @@ const DOC = { ...FULL, checks: [], sections: FULL.sections.map((s) => (s.key ===
   review_levels: { frameworks: FW, chapters: FULL.sections.map((s) => ({ key: s.key, title: s.title, dimension: s.dimension })) } };
 
 const J = [['fb', 'المشرف العام'], ['j1', 'د. منى السالم'], ['j2', 'م. راكان الفهد']];
-const person = (id, name, j, org) => ({ id, name, cohort_id: 'c1', org_id: org ? 'o1' : null, org: org ? 'جهة أ' : '', judge_id: J[j][0], judge: J[j][1], ...(j === 0 ? { judge_fallback: true } : {}) });
+const person = (id, name, j, org) => ({ id, name, cohort_id: 'c1', cohort_name: 'دفعة الخريف', org_id: org ? 'o1' : null, org_name: org ? 'جهة أ' : null, org: org ? 'جهة أ' : '', judge_id: J[j][0], judge: J[j][1], ...(j === 0 ? { judge_fallback: true } : {}) });
 const PEOPLE = [person('p1', 'سالم الحربي', 0), person('p2', 'نورة القحطاني', 1, true), person('p3', 'خالد العتيبي', 1), person('p4', 'هند الشمري', 2, true)];
 const ITEMS = [
   { kind: 'model_gate', id: 'g1', participant_id: 'p1', at: ago(2) }, { kind: 'model_gate', id: 'g2', participant_id: 'p2', at: ago(9) },
@@ -85,8 +85,12 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     await expect(page.getByTestId('xs-row')).toHaveCount(6);
     expect(n(calls, 'xp.overview')).toBe(before);
 
+    // الجهة والدفعة في الصف وفي رأس البند، بالسطر نفسه في صندوق الخبير
+    await expect(row(page, 'model_gate:g2').getByTestId('xp-scope')).toHaveText('جهة أ · دفعة الخريف');
+    await expect(row(page, 'model_gate:g1').getByTestId('xp-scope')).toHaveText('أفراد · دفعة الخريف');
     await row(page, 'model_gate:g2').getByTestId('xs-open').click();
     const panel = page.getByTestId('xs-panel');
+    await expect(panel.locator('.xs-head').getByTestId('xp-scope')).toHaveText('جهة أ · دفعة الخريف');
     await expect(panel).toContainText(ANSWERS.problem);
     await expect(panel.getByTestId('xs-facts')).toContainText('د. منى السالم');
     await expect(panel.getByTestId('xs-facts')).toContainText(/تنتهي \d+ [^\d]+ 20\d\d/);

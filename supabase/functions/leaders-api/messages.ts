@@ -7,6 +7,7 @@
 import { db, Fail, OWNER_COLUMN } from './core.ts';
 import { categoriesFor, mutableFor } from './labels.js';
 import { cleanMuted } from './mail-prefs.js';
+import { blindNoteTitles } from './blind-name.ts';
 import { weeklyDigest } from './journey-digest.js';
 import { waitingRefs } from './participant-waiting.js';
 
@@ -53,6 +54,8 @@ export async function list(x: P, _b: Body = {}) {
   if (items.error || pref.error || open?.error) throw unavailable();
   let recent = (items.data || []) as P[];
   let openRows = (open?.data || []) as P[];
+  // رسائل التحكيم المحفوظة قبل حجب الاسم تُعرض للمحكّم باسمها المحايد (blind-name.ts)
+  if (o.kind === 'expert') [recent, openRows] = await Promise.all([blindNoteTitles(recent), blindNoteTitles(openRows)]);
   // «ينتظرك» الوثيقة والبطاقة للمشارك: إن أُغلقت وثيقته لم يعد العمل ممكنًا، فيُغلق العنصر ولا يُعرض (closeWaitingIfCapstoneClosed)
   if (!staff) {
     const mine = new Set(waitingRefs(o.id));

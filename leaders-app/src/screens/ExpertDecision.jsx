@@ -11,7 +11,7 @@ import DocInspect from '../../../shared/ui/DocInspect.jsx';
 import { capstoneEmbedHtml } from '../capstone-render.js';
 import { postDocScroll } from '../../../shared/ui/doc-scroll.js';
 import { CapstoneReviewForm, DocJourney, FrameworkCriteria, openInitiative, reviewContext, VersionChanges } from './CapstoneReview.jsx';
-import { useWorkQueue, WorkBar, WorkList } from './WorkQueue.jsx';
+import { Scope, useWorkQueue, WorkBar, WorkList } from './WorkQueue.jsx';
 import { arrowStep, nextInQueue } from '../../../supabase/functions/leaders-api/decision-form.js';
 import { dateAr, dateTimeAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { cardApprovedAr, XP_QUEUE_AR, XP_SUP_AR, XP_WORK_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
@@ -128,6 +128,7 @@ export default function ExpertDecision({ pid, onBack, onOpen, onFile, backLabel 
         <WorkBar rows={rows} current={key} onOpen={onOpen} onBack={onBack} backLabel={backLabel} />
         <div className="xd-title">
           <h1 className="as-h3" ref={title} tabIndex={-1}>{T.title}{name ? <>: <bdi>{name}</bdi></> : null}</h1>
+          {r?.success && <Scope x={r} />}
           {r?.doc?.meta?.submitted_at && <small className="muted">{T.submitted(dateTimeAr(r.doc.meta.submitted_at))}</small>}
           {/* البطاقة معتمدة ومتى ومن بصفته (تصور البطاقة والوثيقة، المرحلة 4): من خطوة البطاقة في capstonePath عبر file.ts */}
           {r?.card_approval && <small className="muted" data-testid="xd-card-approved">{cardApprovedAr({ date: r.card_approval.at ? dateAr(r.card_approval.at) : '', role: r.card_approval.by_role })}</small>}

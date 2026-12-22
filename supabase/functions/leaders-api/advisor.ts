@@ -7,7 +7,10 @@
 import { draftHidden } from './chapter-phase.js';
 import { capstoneRowOf } from './capstone-row.ts';
 import { all, allFor, db, Fail } from './core.ts';
-import { cohortOf } from './programs.ts';
+import { cohortOf, defaultProgramId } from './programs.ts';
+import { FINAL_GATE_COLS, finalsAwaiting } from './final-await.ts';
+import { personScopes, scopeFlag, stampScope } from './person-scope.ts';
+import { cohortsIn, scopeCounts } from './person-scope.js';
 import { reviewBulkBy, reviewSubmissionBy } from './admin.ts';
 import { advisedParticipantIds, currentGroupLinks, advisorCohortParticipantIds, advisorSource, canDecide, journeyApproved, pickCohort, referralReason, roleFor } from './logic.js';
 import { NOT_DECIDER_AR } from './labels.js';
@@ -18,7 +21,7 @@ import { isCounted, listed } from './counting.ts';
 import { chapterNoteOnly, isGateModel, READ_CAP } from './model-review.js';
 import { lateCutoff, mergeQueuePage, QUEUE_SLA, queueOrder, XP_QUEUE_FETCH, XP_QUEUE_MAX_OFFSET } from './queue-order.js';
 import { CHARTER_KEY } from './capstone.js';
-import { kindTotals } from './expert-counts.js';
+import { kindTotals, lateDays } from './expert-counts.js';
 import { cardChangesOf, withPrevious } from './card-previous.ts';
 export { cardChangesOf, withPrevious };
 
@@ -154,9 +157,8 @@ export async function referralsFor(ids: string[]): Promise<Map<string, string>> 
   const out = new Map<string, string>();
   if (!ids.length) return out;
   // counting-exempt: جهة المشارك ووسمه التجريبي لتحديد مستواه، لا عدّ
-  const { data, error } = await db.from('participants').select('id, organization_id, is_demo').in('id', ids);
-  if (error) throw new Fail(BUSY, 503, 'busy');
-  for (const [pid, x] of await resolveAdvisors((data || []) as any[])) if (x.reason) out.set(pid, x.reason);
+  const people = await allFor(ids, () => db.from('participants').select('id, organization_id, is_demo').order('id'), 'id').catch(() => { throw new Fail(BUSY, 503, 'busy'); });
+  for (const [pid, x] of await resolveAdvisors(people as any[])) if (x.reason) out.set(pid, x.reason);
   return out;
 }
 
@@ -177,6 +179,17 @@ export async function advisorCohorts(expertId: string) {
   // كل الأعمدة (لا قائمة صريحة) حتى لا يُفشل عمود لم يُرحَّل بعد القراءة
   const { data } = await db.from('cohorts').select('*').eq('advisor_expert_id', expertId);
   return data || [];
+}
+
+/** من يعرفهم الخبير بصفة إرشاد: مشاركوه، ومن أُسند إليه بطلب خدمة مقبول (بدوره). مصدر واحد لنطاق البوابة (expertScope) وللحجب في
+ *  التحكيم (blindScope) */
+// journey-guard: النطاق بمعرّف الخبير، وexpertScope يمر بـrequireJourney قبله، وblindScope يضيّق به ولا يفتح شيئًا
+export async function guidedScope(expertId: string): Promise<{ advisor: Set<string>; assigned: Map<string, string> }> {
+  const [adv, { data: reqs }] = await Promise.all([
+    myParticipantIds(expertId),
+    db.from('expert_requests').select('participant_id, role').eq('expert_id', expertId).eq('status', 'accepted'),
+  ]);
+  return { advisor: new Set<string>(adv), assigned: new Map<string, string>((reqs || []).map((r: any) => [r.participant_id, r.role])) };
 }
 
 // مشاركو الدفعات التي هو مستشارها
@@ -246,7 +259,8 @@ async function groupScoped(expertId: string, cohortIds: string[], myCohorts: str
 //    capstones_total)، وما للقراءة بسقفه READ_CAP وحده (read_total). البطاقة المنتظرة لا تسقط تحت سقف القراءة أبدًا: إما في
 //    الصفحة المحمّلة، أو بعدها بعدد صادق يُطلب بـ«اعرض المزيد» (offset).
 // 2. الترتيب order: late (الافتراضي) أو due أو oldest، بالمقارن نفسه في الواجهة (queue-order.js)، والصفحة offset/limit.
-// 3. دفعة كل مشارك في الصفحة (cohort_id، وcohorts بأسمائها) للتجميع والتصفية، وis_test في كل صف: حساب الاختبار يُعرض بشارته
+// 3. جهة كل مشارك ودفعته في كل بند (person-scope.ts)، وcohorts بأسمائها للتصفية، وscopes أعداد كل نوع موزعة على الجهات والدفعات من
+//    الصفوف نفسها التي تعدّها الإجماليات، فمجموعها هو الإجمالي. وis_test في كل صف: حساب الاختبار يُعرض بشارته
 //    ولا يُعدّ، وكل عدد يُرجَع بأصله (total) وبما يُعدّ (counted) فيتفق رأس القسم وسطر القطع.
 // 4. ما أسنده الفريق لنفسه (review_owner = team، cardAction) يخرج داخل الاستعلام نفسه قبل السقف والعدّ، لا بعدهما.
 // 5. الوثائق جزء من صفحات الطابور بعددها الدقيق، فلا قطع صامت عند المئتين.
@@ -265,8 +279,11 @@ export async function reviews(e: any, b: Body = {}) {
   const ids = await myParticipantIds(e.id);
   // عضو فريق بلا مشاركين يقرّر لهم: «للاطلاع» وحده
   if (!ids.length) {
-    const [t, cu] = await Promise.all([toReadCount(e, []), coreUpdatesFor(e, [])]);
-    return { success: true, items: [], advisor: false, ...t, core_updates_counted: cu.counted, core_updates_late_counted: cu.late, card_reopens_counted: cu.reopen_counted, card_reopens_late_counted: cu.reopen_late, f360_counted: 0, f360_late_counted: 0 };
+    const [{ decided = [], ...t }, { rows: cuRows, ...cu }] = await Promise.all([toReadCount(e, []), coreUpdateRows(e, [])]);
+    const sc = await personScopes([...t.team_items, ...(t.team_finals || []), ...decided, ...cuRows].map((x: any) => x.participant_id));
+    const at = { team_items: stampScope(t.team_items, sc), team_finals: stampScope(t.team_finals, sc) };
+    return { success: true, items: [], advisor: false, ...t, ...at, cohorts: cohortsIn(at.team_items, at.team_finals, stampScope(cuRows, sc)),
+      ...scopeFlag(sc), ...(sc.error ? {} : { scopes: scopeCounts(stampScope([...finalRows(t.team_finals), ...decided, ...cuRows], sc)) }), core_updates_counted: cu.counted, core_updates_late_counted: cu.late, card_reopens_counted: cu.reopen_counted, card_reopens_late_counted: cu.reopen_late, f360_counted: 0, f360_late_counted: 0 };
   }
   const order = queueOrder(b?.order);
   const offset = intIn(b?.offset, 0, XP_QUEUE_MAX_OFFSET, 0);
@@ -274,8 +291,9 @@ export async function reviews(e: any, b: Body = {}) {
   const queueOnly = b?.part === 'queue';
   // للاطلاع وللقرار بالتوازي مع قراءات الطابور، لا بعدها (لا يرمي: تعذّره null)
   const team = queueOnly ? null : toReadCount(e, ids);
-  const coreUpd = queueOnly ? null : coreUpdatesFor(e, ids);
-  const f360Upd = queueOnly ? null : f360For(ids);
+  const coreUpd = queueOnly ? null : coreUpdateRows(e, ids);
+  const f360Upd = queueOnly ? null : f360Rows(ids);
+  const finUpd = queueOnly ? null : ownFinals(e, ids);
   const busy = () => new Fail(REVIEWS_BUSY, 503, 'busy');
   const now = Date.now();
   // معرّفات نموذج البطاقة، ووسم الاختبار لمشاركيه (isCounted، C4)، والمشرف العام، معًا
@@ -291,9 +309,14 @@ export async function reviews(e: any, b: Body = {}) {
   // بوابة المشرف العام (م3): كل منتظر يحمل سبب إحالته إن وصله بالمستوى الثالث، ومن يحكّمه صراحة بلا وسم
   const supervisor = fbId === e.id;
   const waiting = [...q.gates, ...q.read, ...q.docs];
-  const pids = [...new Set(waiting.map((x: any) => x.participant_id))];
-  const [ref, coh] = await Promise.all([supervisor ? referralsFor(pids) : Promise.resolve(new Map<string, string>()), cohortsOfPeople(pids)]);
-  const tag = (x: any) => ({ ...x, cohort_id: coh.of.get(x.participant_id) ?? null, ...(ref.has(x.participant_id) ? { referred: ref.get(x.participant_id) } : {}) });
+  // كل ما يُعدّ في الصندوق: المواضع للجميع لا للصفحة وحدها، فالأعداد الموزعة تشمل ما لم يُحمَّل بعد
+  const [t, cu, f3, own] = queueOnly ? [null, null, null, null] : await Promise.all([team!, coreUpd!, f360Upd!, finUpd!]);
+  const everyRow = [...waiting, ...q.recent, ...(q.ledger || []), ...(t?.team_items || []), ...(t?.decided || []), ...(t?.team_finals || []), ...(cu?.rows || []), ...(f3?.rows || []), ...(own || [])];
+  // والختامي المنتظر له يحمل سبب إحالته كسائر ما ينتظره، فيتبع «المحال إليّ» ويُعدّ فيه
+  const pids = [...new Set([...waiting, ...(own || []), ...(t?.team_finals || [])].map((x: any) => x.participant_id))];
+  const [ref, sc] = await Promise.all([supervisor ? referralsFor(pids) : Promise.resolve(new Map<string, string>()), personScopes(everyRow.map((x: any) => x.participant_id))]);
+  // cohort_id دائمًا في صف الطابور (null حين لا تُعرف)
+  const tag = (x: any) => ({ ...x, cohort_id: null, ...(sc.of.get(x.participant_id) || {}), ...(ref.has(x.participant_id) ? { referred: ref.get(x.participant_id) } : {}) });
   const gates = q.gates.map(tag), docs = q.docs.map(tag);
   const shown = q.picked;
   const queue = {
@@ -301,16 +324,21 @@ export async function reviews(e: any, b: Body = {}) {
     queue_counted: q.gate.counted + q.doc.counted, queue_next: offset + shown < q.gate.total + q.doc.total ? offset + shown : null,
     gates_total: q.gate.total, gates_counted: q.gate.counted, gates_late: q.gate.late, gates_late_counted: q.gate.lateCounted,
     capstones_total: q.doc.total, capstones_counted: q.doc.counted, capstones_late: q.doc.late, capstones_late_counted: q.doc.lateCounted,
-    cohorts: coh.list,
+    cohorts: cohortsIn(stampScope(everyRow, sc)), ...scopeFlag(sc),
   };
   if (queueOnly) return { success: true, advisor: true, supervisor, part: 'queue', items: gates, capstones: docs, ...queue };
   const read = q.read.map(tag);
-  const { to_read, to_decide, team_items, team_finals, team_error } = await team!;
-  const cu = await coreUpd!;
-  const f3 = await f360Upd!;
-  return { success: true, advisor: true, supervisor, items: [...read, ...gates, ...q.recent], capstones: docs, to_read, to_decide, team_items, team_finals, ...(team_error ? { team_error } : {}),
-    ...queue, core_updates_counted: cu.counted, core_updates_late_counted: cu.late, card_reopens_counted: cu.reopen_counted, card_reopens_late_counted: cu.reopen_late,
-    f360_counted: f3.counted, f360_late_counted: f3.late, read_total: q.readTotal, read_shown: read.length, read_counted: q.readCounted,
+  const { to_read, to_decide, team_error } = t!;
+  // الختامي المنتظر له مستشارًا مع ما يقرّره نائبًا في قائمة واحدة، ومشارك واحد مرة واحدة: يُعرض ويُعدّ منها وحدها
+  const defaultProgram = (own?.length ? await defaultProgramId().catch(() => null) : null) as string | null;
+  const current = (own || []).filter((x: any) => { const pr = sc.program.has(x.participant_id) ? sc.program.get(x.participant_id) || defaultProgram : null; return !pr || !x.program_id || x.program_id === pr; });
+  const finals = [...new Map([...current, ...(t!.team_finals || [])].map((x: any) => [x.participant_id, x])).values()]
+    .sort((a: any, b: any) => String(a.submitted_at || '').localeCompare(String(b.submitted_at || '')));
+  const team_items = stampScope(t!.team_items, sc), team_finals = finals.map(tag);
+  const scopes = q.ledger && !sc.error ? { scopes: scopeCounts(stampScope([...q.ledger, ...finalRows(finals), ...(t!.decided || []), ...cu!.rows, ...f3!.rows], sc)) } : {};
+  return { success: true, advisor: true, supervisor, items: [...read, ...gates, ...stampScope(q.recent, sc)], capstones: docs, to_read, to_decide, team_items, team_finals, ...(team_error ? { team_error } : {}), ...scopes,
+    ...queue, core_updates_counted: cu!.counted, core_updates_late_counted: cu!.late, card_reopens_counted: cu!.reopen_counted, card_reopens_late_counted: cu!.reopen_late,
+    f360_counted: f3!.counted, f360_late_counted: f3!.late, read_total: q.readTotal, read_shown: read.length, read_counted: q.readCounted,
     // الأسماء القديمة لمستهلكيها (البطاقات وما للقراءة معًا)، من الأعداد نفسها
     pending_total: q.gate.total + q.readTotal, pending_shown: gates.length + read.length, pending_counted: q.gate.counted + q.readCounted };
 }
@@ -319,36 +347,63 @@ export async function reviews(e: any, b: Body = {}) {
 // النطاق نفسه الذي يبني منه الصندوق بندها (file.ts capScope). تدخل أعداد «يومك» فلا يقول «أنجزت كل شيء» و«ينتظرني» فيه قرار.
 // بلا الاختبار (isCounted)، والمتأخر بمهلة الوثيقة نفسها (QUEUE_SLA.doc). تعذّرها صفر لا يحجب القائمة (المرحلة أ من إعادة الفتح)
 export async function coreUpdatesFor(e: any, own: string[], now = Date.now()): Promise<{ counted: number; late: number; reopen_counted: number; reopen_late: number }> {
+  const { rows: _r, ...totals } = await coreUpdateRows(e, own, now);
+  return totals;
+}
+// صفوف التوزيع على الجهات والدفعات (scopeCounts) بالقاعدتين نفسيهما: isCounted ومهلة النوع (lateDays)
+const kindRows = (kind: string, rows: any[], now: number) => rows.map((r) => ({ kind, participant_id: r.participant_id, test: !isCounted(r.participants || {}), late: lateDays(kind, r.at, now) > 0 }));
+const finalRows = (rows: any[] | null | undefined) => (rows || []).map((x: any) => ({ kind: 'final', participant_id: x.participant_id, test: !!x.participants?.is_test, late: false }));
+async function coreUpdateRows(e: any, own: string[], now = Date.now()): Promise<{ counted: number; late: number; reopen_counted: number; reopen_late: number; rows: any[] }> {
   try {
     const { decide } = await teamScope(e, own);
     const scope = [...new Set([...own, ...decide])];
-    if (!scope.length) return { counted: 0, late: 0, reopen_counted: 0, reopen_late: 0 };
+    if (!scope.length) return { counted: 0, late: 0, reopen_counted: 0, reopen_late: 0, rows: [] };
     const rows: any[] = await allFor(scope, () => db.from('capstones').select('participant_id, pending_update, participants(is_test, is_demo)').eq('status', 'approved').not('pending_update', 'is', null).order('participant_id'));
-    const sent = rows.filter((r) => r.pending_update?.sent_at).map((r) => ({ at: r.pending_update.sent_at, participants: r.participants }));
+    const sent = rows.filter((r) => r.pending_update?.sent_at).map((r) => ({ participant_id: r.participant_id, at: r.pending_update.sent_at, participants: r.participants }));
     // وطلبات تعديل البطاقة المعتمدة المعلّقة (المرحلة ب) بالنطاق نفسه وبمهلة البطاقة: البند نفسه في «ينتظرني». قبل الترحيل لا جدول فصفر.
     // إجماليها منفصل عن التحديث (card_reopens_counted ومتأخرها)، فيدخل الرأس بمهلته كما في نظرة المشرف (المرحلة 2، الفرق الثالث)
     const reo: any[] = await allFor(scope, () => db.from('card_reopen_requests').select('participant_id, created_at, participants(is_test, is_demo)').eq('status', 'pending').order('participant_id')).catch(() => []);
     const cu = kindTotals('core_update', sent, now);
-    const ro = kindTotals('card_reopen', reo.map((r) => ({ at: r.created_at, participants: r.participants })), now);
-    return { counted: cu.counted, late: cu.late, reopen_counted: ro.counted, reopen_late: ro.late };
+    const reopen = reo.map((r) => ({ participant_id: r.participant_id, at: r.created_at, participants: r.participants }));
+    const ro = kindTotals('card_reopen', reopen, now);
+    return { counted: cu.counted, late: cu.late, reopen_counted: ro.counted, reopen_late: ro.late, rows: [...kindRows('core_update', sent, now), ...kindRows('card_reopen', reopen, now)] };
   } catch (err) {
     console.error('core updates count:', (err as Error)?.message || err);
-    return { counted: 0, late: 0, reopen_counted: 0, reopen_late: 0 };
+    return { counted: 0, late: 0, reopen_counted: 0, reopen_late: 0, rows: [] };
   }
 }
 
 // قوائم مقيّمي 360 بانتظار اعتماد المستشار في نطاقه (مشاركوه)، بمهلتها من COUNT_KINDS: النطاق والحالة نفساهما في نظرة المشرف
 // (supervisor.ts collect)، فيحبس الرأس ما تحبسه النظرة (المرحلة 2، الفرق الأول). تعذّرها صفر لا يحجب القائمة
 export async function f360For(own: string[], now = Date.now()): Promise<{ counted: number; late: number }> {
-  if (!own.length) return { counted: 0, late: 0 };
+  const { counted, late } = await f360Rows(own, now);
+  return { counted, late };
+}
+async function f360Rows(own: string[], now = Date.now()): Promise<{ counted: number; late: number; rows: any[] }> {
+  if (!own.length) return { counted: 0, late: 0, rows: [] };
   try {
     // الميزة مطفأة: القوائم مجمدة لا تنتظر أحدًا، كما في صندوق الإدارة ونظرة المشرف
-    if (!(await features()).f360) return { counted: 0, late: 0 };
+    if (!(await features()).f360) return { counted: 0, late: 0, rows: [] };
     const rows: any[] = await allFor(own, () => db.from('feedback_cycles').select('participant_id, submitted_at, participants(is_test, is_demo)').eq('status', 'approval').order('participant_id'));
-    return kindTotals('f360', rows.map((r) => ({ at: r.submitted_at, participants: r.participants })), now);
+    const lists = rows.map((r) => ({ participant_id: r.participant_id, at: r.submitted_at, participants: r.participants }));
+    return { ...kindTotals('f360', lists, now), rows: kindRows('f360', lists, now) };
   } catch (err) {
     console.error('f360 count:', (err as Error)?.message || err);
-    return { counted: 0, late: 0 };
+    return { counted: 0, late: 0, rows: [] };
+  }
+}
+
+// التقييم الختامي المنتظر للمستشار الرئيسي (تصور صفحة الخبير، المرحلة 1): كان في ملف المشارك وحده فيغيب عن الصندوق وعدده. ما لا يقبل
+// الخادم صوته فيه لا يُعدّ له (final-await.ts)، والحمولة هوية وتاريخ بلا درجة ولا صوت ولا تعديل. تعذّره لا يحجب القائمة
+const finalFace = (x: any) => ({ participant_id: x.participant_id, program_id: x.program_id || null, submitted_at: x.submitted_at, participants: x.participants });
+async function ownFinals(e: any, own: string[]): Promise<any[]> {
+  if (!own.length) return [];
+  try {
+    const rows: any[] = await allFor(own, () => db.from('final_evaluations').select(`${FINAL_GATE_COLS}, participants(full_name, organization_name, is_test)`).eq('status', 'pending').order('participant_id'));
+    return (await finalsAwaiting(e, rows, () => 'lead')).map(finalFace);
+  } catch (err) {
+    console.error('own finals:', (err as Error)?.message || err);
+    return [];
   }
 }
 
@@ -407,36 +462,22 @@ async function reviewReads(x: ReviewReadsIn, owner: boolean): Promise<any> {
     rows('gate', [...(gF.data || []), ...(gL.data || [])], (r) => r.id),
     rows('doc', [...(dF.data || []), ...(dL.data || [])], (r) => r.participant_id),
   ], { order: x.order, offset: x.offset, limit: x.limit, now });
+  // صفوف كل ما ينتظر (بلا نص) للتوزيع على الجهات والدفعات: المحمّل نفسه حين يكفي، وإلا قراءة خفيفة بالاستعلام نفسه. تعذّرها لا
+  // يُسقط القائمة: يغيب التوزيع وحده
+  const testSet = new Set(testIds);
+  const whole = async (r: any, mk: () => any): Promise<any[]> => (c(r) <= (r.data || []).length ? r.data || [] : await all((f, t) => mk().range(f, t)));
+  const light = (kind: string, rows: any[], late: boolean) => rows.map((r) => ({ kind, participant_id: r.participant_id, test: testSet.has(r.participant_id), late }));
+  const ledger = x.queueOnly ? null : await Promise.all([
+    whole(gF, () => gateQ('id, participant_id', undefined, false).order('id')), whole(gL, () => gateQ('id, participant_id', undefined, true).order('id')),
+    whole(dF, () => docQ('participant_id', undefined, false).order('participant_id')), whole(dL, () => docQ('participant_id', undefined, true).order('participant_id')),
+    whole(rd, () => nonGate(subs('id, participant_id')).order('id')),
+  ]).then(([a, b, d, f, r]) => [...light('card', a, false), ...light('card', b, true), ...light('doc', d, false), ...light('doc', f, true), ...light('reading', r, false)],
+    (err) => { console.error('xp scopes ledger:', (err as Error)?.message || err); return null; });
   return {
-    gate: sums(gF, gL, tGF, tGL), doc: sums(dF, dL, tDF, tDL), picked: picked.length,
+    ledger, gate: sums(gF, gL, tGF, tGL), doc: sums(dF, dL, tDF, tDL), picked: picked.length,
     gates: picked.filter((r) => r.kind === 'gate').map((r) => r.src), docs: picked.filter((r) => r.kind === 'doc').map((r) => r.src),
     read: rd.data || [], readTotal: c(rd), readCounted: Math.max(0, c(rd) - c(tRd)), recent: recent.data || [],
   };
-}
-
-// دفعة كل مشارك في الصفحة (pickCohort، المصدر نفسه لـcohortOf): الإلحاق الصريح القائم، وإلا المفتوحة احتياطًا. للتجميع والعرض
-// وحدهما، فتعذّرها لا يُسقط القائمة: يغيب التجميع ويبقى كل شيء آخر
-async function cohortsOfPeople(pids: string[]): Promise<{ of: Map<string, string | null>; list: { id: string; name: string }[] }> {
-  const of = new Map<string, string | null>();
-  if (!pids.length) return { of, list: [] };
-  try {
-    const [cohorts, enr] = await Promise.all([
-      all((f, t) => db.from('cohorts').select('id, name, is_default').order('id').range(f, t)),
-      allFor(pids, () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id')),
-    ]);
-    const byP = new Map<string, any[]>();
-    for (const r of enr as any[]) (byP.get(r.participant_id) || byP.set(r.participant_id, []).get(r.participant_id)!).push(r);
-    const used = new Map<string, string>();
-    for (const pid of pids) {
-      const c = pickCohort({ enrollments: byP.get(pid) || [], cohorts: cohorts as any[] }).cohort;
-      of.set(pid, c?.id || null);
-      if (c) used.set(c.id, c.name || '');
-    }
-    return { of, list: [...used].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ar')) };
-  } catch (err) {
-    console.error('xp reviews cohorts:', (err as Error)?.message || err);
-    return { of: new Map(), list: [] };
-  }
 }
 
 // قراءة تسليم واحد عند فتحه (المرحلة 3، البند 7): إجاباته وأسئلة نموذجه، بتفويض التقييم نفسه (review): المقرِّر الفعلي للمشارك
@@ -513,8 +554,9 @@ export async function cardLink(e: any, b: Body) {
   const p = (s as any).participants || {};
   const fields = await fieldsAsAsked((s as any).participant_id, (s as any).learning_models, answers);
   const prev = prevNoteOf(s, e, fields);
+  const scope = (await personScopes([(s as any).participant_id])).of.get((s as any).participant_id) || {};
   return { success: true, state: 'open', item: {
-    id: (s as any).id, participant_id: (s as any).participant_id, status: 'submitted', submitted_at: (s as any).submitted_at,
+    ...scope, id: (s as any).id, participant_id: (s as any).participant_id, status: 'submitted', submitted_at: (s as any).submitted_at,
     participants: { full_name: p.full_name || '', organization_name: p.organization_name || '', is_test: !!p.is_test },
     learning_models: { key: (s as any).learning_models?.key, title_ar: (s as any).learning_models?.title_ar || '' },
     answers, fields,
@@ -537,12 +579,17 @@ export async function returnedMine(e: any) {
   ]);
   if (subs.error || caps.error) throw new Fail(REVIEWS_BUSY, 503, 'busy');
   const live = (p: any) => !!p && !p.is_demo;
-  const items = [
+  const items0 = [
     ...((subs.data || []) as any[]).filter((s) => isGateModel(s.learning_models?.key) && live(s.participants))
       .map((s) => ({ kind: 'card', id: s.id, participant_id: s.participant_id, name: s.participants.full_name || '', test: !!s.participants.is_test, at: s.reviewed_at || null, note: s.feedback_ar || '' })),
     ...((caps.data || []) as any[]).filter((c) => live(c.participants))
       .map((c) => ({ kind: 'doc', id: c.participant_id, participant_id: c.participant_id, name: c.participants.full_name || '', test: !!c.participants.is_test, at: c.reviewed_at || null, note: c.review_note || '' })),
   ].sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+  // القائمة لمن بقي في نطاقه وحده: من انتقل إلى غيره لا يُعرض اسمه ولا جهته. النطاق مشاركوه وما يقرّره في فريق. تعذّر قراءته خطأ لا قائمة أوسع
+  const own = items0.length && journeyApproved(e) ? await myParticipantIds(e.id) : [];
+  const scope = new Set([...own, ...(items0.length && journeyApproved(e) ? (await teamScope(e, own)).decide : [])]);
+  const inScope = items0.filter((x) => scope.has(x.participant_id));
+  const items = stampScope(inScope, await personScopes(inScope.map((x) => x.participant_id)));
   // optional-exempt: قائمة ما أعاده الخبير للاطلاع، لا عدّ نشاط ولا ورشة
   return { success: true, items: items.slice(0, RETURNED_MAX), total: items.length };
 }
@@ -793,10 +840,13 @@ export async function teamScope(e: any, own: string[]): Promise<{ decide: string
   return { decide, read: seeOnly.filter((_, i) => open[i]), people };
 }
 
-async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | null; to_decide: number | null; team_items: TeamItem[]; team_finals?: any[]; team_error?: boolean }> {
+async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | null; to_decide: number | null; team_items: TeamItem[]; team_finals?: any[]; decided?: any[]; team_error?: boolean }> {
   try {
-    const { decide, read, people } = await teamScope(e, own);
-    if (!people.length) return { to_read: 0, to_decide: 0, team_items: [], team_finals: [] };
+    const { decide, read: sees, people } = await teamScope(e, own);
+    // من يحكم على العمل مستقلًا لا يصله صاحبه في «للاطلاع»: بنده عنده في «تحكيمي» باسم محايد. تعذّر معرفته يُسقط القائمة كلها (team_error)
+    const { independent, nameless } = sees.length ? await import('./panel-judge.ts').then((J) => J.blindScope(e.id)) : { independent: new Set<string>(), nameless: new Set<string>() };
+    const read = sees.filter((id) => !nameless.has(id));
+    if (!people.length) return { to_read: 0, to_decide: 0, team_items: [], team_finals: [], decided: [] };
     // العددان بقاعدة الأرقام نفسها (isCounted): حساب الاختبار يُعرض في القائمة ولا يُعدّ، كـcapstones_counted
     const counted = new Set(people.filter((p: any) => isCounted(p)).map((p: any) => p.id));
     const submitted = async (ids: string[]) => {
@@ -816,7 +866,7 @@ async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | n
       const parts: string[][] = [];
       for (let i = 0; i < ids.length; i += 150) parts.push(ids.slice(i, i + 150));
       const rows = await Promise.all(parts.map(async (part) => {
-        const { data, error } = await db.from('capstones').select('participant_id, submitted_at, revisions, participants(full_name)')
+        const { data, error } = await db.from('capstones').select('participant_id, submitted_at, revisions, participants(full_name, organization_name, is_test)')
           .in('participant_id', part).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP);
         if (error) throw error;
         return data || [];
@@ -825,24 +875,20 @@ async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | n
     };
     const dec = new Set(decide);
     // التقييم الختامي المرفوع لمن يقرّره نائبًا (قرار الشهادة 2ب): صف يفتح ملف المشارك، والملف يعيد التحقق بـfinalDeciderOf
+    // القاعدة قبل السقف، فلا يزاحم ما صوّت فيه ما ينتظره
     const finals = async (ids: string[]) => {
       if (!ids.length) return [] as any[];
-      const parts: string[][] = [];
-      for (let i = 0; i < ids.length; i += 150) parts.push(ids.slice(i, i + 150));
-      const rows = await Promise.all(parts.map(async (part) => {
-        const { data, error } = await db.from('final_evaluations').select('participant_id, submitted_at, participants(full_name)')
-          .in('participant_id', part).eq('status', 'pending').order('submitted_at', { ascending: true }).limit(READ_CAP);
-        if (error) throw error;
-        return data || [];
-      }));
-      return rows.flat().sort((a: any, b: any) => String(a.submitted_at || '').localeCompare(String(b.submitted_at || ''))).slice(0, READ_CAP);
+      const rows: any[] = await allFor(ids, () => db.from('final_evaluations').select(`${FINAL_GATE_COLS}, participants(full_name, organization_name, is_test)`).eq('status', 'pending').order('participant_id'));
+      return (await finalsAwaiting(e, rows, () => 'deputy_approved')).map(finalFace).sort((a: any, b: any) => String(a.submitted_at || '').localeCompare(String(b.submitted_at || ''))).slice(0, READ_CAP);
     };
-    const [to_read, to_decide, items, team_finals] = await Promise.all([submitted(read.filter((id) => counted.has(id))), submitted(decide.filter((id) => counted.has(id))), listed([...decide, ...read]), finals(decide)]);
-    const team_items = items.map((x: any) => ({ ...x, can_decide: dec.has(x.participant_id) }))
+    // ما يقرّره بصفوفه لا بعدد وحده: العدد طولها، ومنها توزيعه على الجهات والدفعات
+    const mineToDecide = async (ids: string[]) => (ids.length ? await allFor(ids, () => db.from('capstones').select('participant_id').eq('status', 'submitted').order('participant_id')) : []) as any[];
+    const [to_read, mine, items, team_finals] = await Promise.all([submitted(read.filter((id) => counted.has(id))), mineToDecide(decide.filter((id) => counted.has(id))), listed([...decide, ...read]), finals(decide)]);
+    const team_items = items.map((x: any) => ({ ...x, can_decide: dec.has(x.participant_id), ...(independent.has(x.participant_id) && !dec.has(x.participant_id) ? { revisions: null } : {}) }))
       .sort((a: any, b: any) => (Number(b.can_decide) - Number(a.can_decide)) || String(a.submitted_at || '').localeCompare(String(b.submitted_at || ''))).slice(0, READ_CAP);
-    return { to_read, to_decide, team_items, team_finals };
+    return { to_read, to_decide: mine.length, team_items, team_finals, decided: mine.map((x) => ({ kind: 'team', participant_id: x.participant_id, test: false, late: false })) };
   } catch (err) {
     console.error('xp to_read:', (err as Error)?.message || err);
-    return { to_read: null, to_decide: null, team_items: [], team_finals: [], team_error: true };
+    return { to_read: null, to_decide: null, team_items: [], team_finals: [], decided: [], team_error: true };
   }
 }
