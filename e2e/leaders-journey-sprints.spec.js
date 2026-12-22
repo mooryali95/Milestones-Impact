@@ -120,7 +120,10 @@ test('لحظة الإتمام تُغلق مرة ولا تعود', async ({ page 
   await open(page, M[TRACKS.four].done);
   await page.getByRole('button', { name: 'عد إلى رحلتي' }).click();
   await expect(page.getByTestId('sprint-moment')).toHaveCount(0);
-  await expect(page.getByTestId('sprint-no')).toHaveText('سبرنت 2 من 4');
+  // الثاني يُفتح بموعده لا بإتمام الأول: يبقى في الأول، ويرى ما بعده وموعده
+  await expect(page.getByTestId('sprint-no')).toHaveText('سبرنت 1 من 4');
+  await expect(page.getByTestId('sprint-week')).toContainText('سلّمت ما عليك');
+  await expect(page.getByTestId('sprint-after')).toContainText(/سبرنت 2، البناء، .*17 يناير/);
   await page.reload();
   await expect(page.getByTestId('sprint-no')).toBeVisible();
   await expect(page.getByTestId('sprint-moment')).toHaveCount(0);
