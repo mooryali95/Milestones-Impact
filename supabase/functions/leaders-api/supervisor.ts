@@ -10,10 +10,13 @@
 import { all, allFor, audit, db, Fail, resolveNotes } from './core.ts';
 import { myParticipantIds, resolveAdvisors, review as advisorReview, reviewBulk as advisorBulk, capstoneReview, submissionForScope, teamScope } from './advisor.ts';
 import { reviewBulkBy, reviewSubmissionBy } from './admin.ts';
-import { fallbackAdvisorId } from './fallback-advisor.ts';
+import { fallbackAdvisorId, fallbackExpert } from './fallback-advisor.ts';
 import { isCounted, listed } from './counting.ts';
 import { journeyApproved } from './logic.js';
 import { blindContent, blindReviewDoc } from './blind-doc.js';
+import { features } from './features.ts';
+import { finalEditors } from './final.js';
+import { editedBy } from './ownership.js';
 import { isGateModel } from './model-review.js';
 import { claimOpen, claimRows, withClaim } from './audit-claim.ts';
 import { OVERVIEW_ACTION_AR, OVERVIEW_KINDS, overviewItems, overviewOf, REMIND_ACTION, REMIND_FAILED_ACTION, REMIND_LIMIT, REMIND_WINDOW_MS, remindable, slimPeople, SUPERVISOR_ROLE_AR } from './supervisor-view.js';
@@ -52,7 +55,9 @@ export async function overview(e: any, b: Body = {}) {
   if (!people.length) return { success: true, supervisor, ...overviewOf({}) };
   const { items, rows, cohorts } = await collect(people, supervisor, e.id, capOnly);
   const filters = { cohort: str(b.cohort), org: str(b.org), judge: str(b.judge), kind: OVERVIEW_KINDS[b.kind as keyof typeof OVERVIEW_KINDS] ? b.kind : '' };
-  const out = overviewOf({ items, people: rows, cohorts, filters });
+  // صاحب البند في سلّم الملكية كما يراه صندوق الإدارة: بلا مشرف معتمد يصعد إليها لا إلى أحد غائب (review-owners.ts)
+  const covered = supervisor || !!(await fallbackExpert().catch(() => null));
+  const out = overviewOf({ items, people: rows, cohorts, filters, supervisor: covered });
   // إعادة الإسناد للمشرف العام وحده، فلا يُعرض زرها لغيره (والخادم يرفضها في overviewAct)
   if (!supervisor) for (const x of out.items) x.actions = x.actions.filter((a: string) => a !== 'reassign');
   if (!supervisor) return { success: true, supervisor, ...out };
@@ -70,11 +75,12 @@ async function collect(people: any[], supervisor: boolean, expertId: string | nu
   // التقييم الختامي المرفوع: للمشرف العام في نطاقه كله، وللخبير العادي ما يقرّره نائبًا (capOnly) وحده، وهو ما يعدّه رأس لوحته
   // (team_finals في xp.reviews)، فيحبس الرأس والنظرة الشيء نفسه (المرحلة 2، الفرق الثاني). قبل الجدول أو تعذّره: لا شيء ولا تسقط النظرة
   const finIds = supervisor ? ids : ids.filter((id) => capOnly.has(id));
-  const [adv, subs, caps, cycles, peers, consults, cohorts, updates, reopens, finals] = await Promise.all([
+  const [adv, subs, caps, cycles, peers, consults, cohorts, updates, reopens, finals, sup] = await Promise.all([
     resolveAdvisors(people),
     sel('model_submissions', 'id, participant_id, submitted_at, review_owner, learning_models(key, title_ar)', ['submitted']),
     sel('capstones', 'participant_id, submitted_at', ['submitted']),
-    sel('feedback_cycles', 'id, participant_id, submitted_at', ['approval']),
+    // قوائم 360 مجمدة ما دامت ميزتها مطفأة، فلا تنتظر أحدًا (القاعدة نفسها في admin.inbox وf360For)
+    features().then((f) => (f.f360 ? sel('feedback_cycles', 'id, participant_id, submitted_at', ['approval']) : [])),
     sel('peer_requests', 'id, participant_id, status, created_at, updated_at', ['open', 'answered']),
     sel('expert_requests', 'id, participant_id, role, status, expert_id, created_at', ['open', 'offered', 'unmatched']),
     db.from('cohorts').select('id, name').then((r: any) => (r.error ? busy() : r.data || [])),
@@ -83,14 +89,21 @@ async function collect(people: any[], supervisor: boolean, expertId: string | nu
     allFor(ids, () => db.from('capstones').select('participant_id, pending_update').eq('status', 'approved').not('pending_update', 'is', null).order('participant_id')).catch(() => []),
     // طلب تعديل البطاقة المعتمدة المعلّق (طلبات إعادة الفتح، المرحلة ب). قبل الترحيل لا جدول، فلا تسقط النظرة
     allFor(ids, () => db.from('card_reopen_requests').select('participant_id, created_at').eq('status', 'pending').order('participant_id')).catch(() => []),
-    finIds.length ? allFor(finIds, () => db.from('final_evaluations').select('participant_id, submitted_at').eq('status', 'pending').order('participant_id')).catch(() => []) : Promise.resolve([]),
+    finIds.length ? allFor(finIds, () => db.from('final_evaluations').select('participant_id, submitted_at, submitted_by, adjust').eq('status', 'pending').order('participant_id')).catch(() => []) : Promise.resolve([]),
+    finIds.length ? fallbackExpert().catch(() => null) : null,
   ]);
+  // من أعدّ الختامي أو عدّله لا يعتمده: مراجع أو مشرف منهم لا يُسمّى صاحبه (editedBy، كصندوق الإدارة)
+  const finalHolder = (r: any) => {
+    const x = (adv as Map<string, any>).get(r.participant_id)?.expert;
+    const by = editedBy(finalEditors(r), { reviewer: x?.email, supervisor: (sup as any)?.email });
+    return { ...(by.reviewer ? { reviewer_id: null } : {}), ...(by.supervisor ? { supervisor: false } : {}) };
+  };
   const items0 = [
     ...subs.map((s: any) => ({ kind: isGateModel(s.learning_models?.key) ? 'model_gate' : 'model', id: s.id, participant_id: s.participant_id, at: s.submitted_at, sub: s.learning_models?.title_ar || '', review_owner: s.review_owner || null })),
     ...caps.map((c: any) => ({ kind: 'capstone', id: c.participant_id, participant_id: c.participant_id, at: c.submitted_at })),
     ...(updates as any[]).filter((c: any) => c.pending_update?.sent_at).map((c: any) => ({ kind: 'core_update', id: c.participant_id, participant_id: c.participant_id, at: c.pending_update.sent_at })),
     ...(reopens as any[]).map((r: any) => ({ kind: 'card_reopen', id: r.participant_id, participant_id: r.participant_id, at: r.created_at })),
-    ...(finals as any[]).map((r: any) => ({ kind: 'final', id: r.participant_id, participant_id: r.participant_id, at: r.submitted_at })),
+    ...(finals as any[]).map((r: any) => ({ kind: 'final', id: r.participant_id, participant_id: r.participant_id, at: r.submitted_at, ...finalHolder(r) })),
     ...cycles.map((c: any) => ({ kind: 'f360', id: c.id, participant_id: c.participant_id, at: c.submitted_at })),
     ...peers.map((r: any) => ({ kind: 'guidance', id: r.id, participant_id: r.participant_id, at: r.status === 'answered' ? r.updated_at : r.created_at, sub: r.status === 'answered' ? 'إجابة تنتظر التأكيد' : 'بلا إجابة بعد' })),
     // الاستشارة شأن بين المشارك وخبيرها: الخبير العادي يرى ما عُرض عليه هو وحده

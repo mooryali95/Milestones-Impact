@@ -16,9 +16,10 @@ import { route } from '../_shared/notify-routing.js';
 import { notifySettings } from '../_shared/notify-settings.ts';
 import { cohortRoster } from './coordinator.ts';
 import { isRunning } from './cohort-running.js';
+import { heldElsewhere } from './review-owners.ts';
 import { sessionCols } from './workshop-optional.ts';
 import { nextSessionAt } from './today-desk.js';
-import { digestLine, snapshotOf, weeklyBudgetOk, weeklyDue } from './cohort-changes.js';
+import { digestLine, heldTurns, snapshotOf, weeklyBudgetOk, weeklyDue } from './cohort-changes.js';
 
 const DAY = 864e5;
 // حد الدفعة التي تُلتقط: الحد الذي يُرسم به تبويب «المتابعة» تلقائيًا (JOURNEY_AUTO_MAX في اللوحة). الأكبر (الدفعة المفتوحة غالبًا) بلا لقطة
@@ -44,6 +45,8 @@ export async function cohortSnapshots(now = Date.now(), budgetMs = SNAPSHOT_BUDG
   const rows = (have.data || []) as any[];
   const done = new Set(rows.filter((r) => String(r.day).slice(0, 10) === day).map((r) => r.cohort_id));
   const todo = (await runningCohorts(now)).filter((c) => !done.has(c.id));
+  // «ينتظرون قرارك» بصندوق الإدارة نفسه وبقاعدة صفوف «المتابعة» نفسها (heldTurns)
+  const held = todo.length ? await heldElsewhere() : null;
   const started = Date.now();
   let taken = 0, skipped = 0, left = 0;
   for (const c of todo) {
@@ -54,7 +57,7 @@ export async function cohortSnapshots(now = Date.now(), budgetMs = SNAPSHOT_BUDG
       // منذ اللقطة السابقة لهذه الدفعة (أمس في العادة)، وبلاها أربع وعشرون ساعة، وأسبوع على الأكثر
       const prev = rows.find((x) => x.cohort_id === c.id);
       const since = new Date(Math.max(prev?.taken_at ? Date.parse(prev.taken_at) : now - DAY, now - 7 * DAY)).toISOString();
-      const snap = snapshotOf(r.roster, r.journey_map, { since, now });
+      const snap = snapshotOf(heldTurns(r.roster, held), r.journey_map, { since, now });
       const ins = await db.from('cohort_snapshots').insert({ cohort_id: c.id, day, taken_at: new Date(now).toISOString(), since_at: since, ...snap });
       // 23505: تشغيلة أخرى سبقت إلى لقطة اليوم نفسها
       if (ins.error && ins.error.code !== '23505') throw new Error(ins.error.message || String(ins.error));

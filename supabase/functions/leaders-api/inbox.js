@@ -12,10 +12,17 @@ export const INBOX_KINDS = {
   approval: { label: pendingKindAr('approval'), tab: 'participants', sla: 2 },
   requirement: { label: pendingKindAr('requirement'), tab: 'participants', sla: 5 },
   // النماذج: ما ينتظر القراءة (ملاحظات لا اعتماد)، وبطاقة المبادرة وحدها بوابة تنتظر الاعتماد («بوابتان، والباقي ملاحظات»،
-  // model-review.js readingList)، فتُعدّ كل منهما وحدها كقائمة «للقراءة» في الكتيب
-  model: { label: pendingKindAr('model'), tab: 'handbook', sla: 5 },
+  // model-review.js readingList)، فتُعدّ كل منهما وحدها كقائمة «للقراءة» في الكتيب. والقراءة
+  // محتسبة عند التسليم فلا مهلة لها ولا تأخر (expert-counts.js)
+  model: { label: pendingKindAr('model'), tab: 'handbook', sla: null },
   model_gate: { label: pendingKindAr('model_gate'), tab: 'handbook', sla: 3 },
   capstone: { label: pendingKindAr('capstone'), tab: 'capstones', sla: 7 },
+  // بقية ما يُراجَع (سلّم الملكية، ownership.js): يظهر في «ينتظرني» حين يصل الإدارة، وقبلها في «عند غيرك» (inbox-ladder.js).
+  // مهلها مهل expert-counts.js (null بلا مهلة). page: وجهته صفحة تبويبه حيث يُقرَّر، لا ملف المشارك
+  final: { label: pendingKindAr('final'), tab: 'participants', sla: null },
+  core_update: { label: pendingKindAr('core_update'), tab: 'capstones', sla: 7, page: true },
+  card_reopen: { label: pendingKindAr('card_reopen'), tab: 'capstones', sla: 3, page: true },
+  f360: { label: pendingKindAr('f360'), tab: 'f360', sla: 2, page: true },
   expert_application: { label: pendingKindAr('expert_application'), tab: 'experts', sla: 7 },
   // query: عرض مصفّى في شاشة الوجهة. الطلب بلا خبير يُرى ويُعالج في طلبات الإسناد بعرض «يحتاج تدخلًا»، لا في ملف المشارك
   expert_unmatched: { label: pendingKindAr('expert_unmatched'), tab: 'experts', sla: 3, query: 'view=attention' },
@@ -46,7 +53,7 @@ const DAY = 864e5;
 // late: تجاوز مهلة نوعه. soon: للنوع الذي له مهلة نظامية (urgency) وحده
 function toneOf(def, at, days, now) {
   if (def.urgency && at) { const u = def.urgency(at, now); return { late: u === 'late', soon: u === 'soon' }; }
-  return { late: days != null && days > def.sla, soon: false };
+  return { late: days != null && def.sla != null && days > def.sla, soon: false };
 }
 const daysSince = (iso, now) => (iso ? Math.max(0, Math.floor((now - Date.parse(iso)) / DAY)) : null);
 
@@ -66,9 +73,11 @@ export function inboxOf(src, now = Date.now()) {
         ...toneOf(def, r.at, days, now),
         // promoted: متطوع رُقّي من قائمة الانتظار لشغور مقعد، يتقدم الصندوق كله حتى يُقرَّر فيه (panelInboxSrc)
         ...(r.promoted ? { top: true } : {}),
+        // لماذا وصل البند الإدارة في سلّم الملكية (inbox-ladder.js)
+        ...(r.why_ar ? { why_ar: r.why_ar } : {}),
         // الوجهة: عرض نوعها المصفّى إن كان له عرض، وإلا ملف المشارك حين يكون البند عن مشارك، وإلا تبويب نوعه بمعرّفه إن كان له صفحة
         to: def.query ? { tab: def.tab, id: null, query: def.query }
-          : r.participant_id ? { tab: 'participants', id: r.participant_id } : { tab: def.tab, id: ['capstones', 'experts'].includes(def.tab) ? r.id : null },
+          : r.participant_id && !def.page ? { tab: 'participants', id: r.participant_id } : { tab: def.tab, id: ['capstones', 'experts'].includes(def.tab) ? r.id : null },
       });
     }
   }

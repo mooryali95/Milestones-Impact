@@ -53,10 +53,10 @@ export const waitingAr = (days) => (days == null ? '' : waitWord(days));
 
 /**
  * البنود بصورتها المعروضة من بنود معلقة ومشاركين بمحكّميهم.
- * @param {{ items?: { kind: string, id: string, participant_id: string, at?: string | null, sub?: string, review_owner?: string | null, reviewer_id?: string | null }[],
- *   people?: { id: string, name?: string | null, cohort_id?: string | null, org_id?: string | null, org?: string | null, judge_id?: string | null, judge?: string | null, judge_fallback?: boolean }[], now?: number }} input
+ * @param {{ items?: { kind: string, id: string, participant_id: string, at?: string | null, sub?: string, review_owner?: string | null, reviewer_id?: string | null, supervisor?: boolean }[],
+ *   people?: { id: string, name?: string | null, cohort_id?: string | null, org_id?: string | null, org?: string | null, judge_id?: string | null, judge?: string | null, judge_fallback?: boolean }[], supervisor?: boolean, now?: number }} input supervisor: هل للمنصة مشرف عام يغطي البنود (ownership.js)
  */
-export function overviewItems({ items = [], people = [], now = Date.now() } = {}) {
+export function overviewItems({ items = [], people = [], supervisor = true, now = Date.now() } = {}) {
   const byId = new Map(people.map((p) => [p.id, p]));
   const all = [];
   for (const r of items) {
@@ -73,8 +73,8 @@ export function overviewItems({ items = [], people = [], now = Date.now() } = {}
       // بلا محكّم (يغطيه المشرف العام)، وما أُحيل إلى مراجعة الفريق صراحة
       unreviewed: !p.judge_id || !!p.judge_fallback, team: r.review_owner === 'team',
       // من عليه الخطوة الآن (ownership.js). مغطى المشرف (judge_fallback) بلا مراجع. وما يحمل reviewer_id
-      // (الاستشارة: خبيرها هو لا مستشار الدفعة) يُؤخذ به ولو فارغًا
-      owner: ownerOf({ kind: r.kind, at: r.at, reviewer_id: 'reviewer_id' in r ? r.reviewer_id : p.judge_fallback ? null : p.judge_id, review_owner: r.review_owner }, now),
+      // (الاستشارة: خبيرها هو لا مستشار الدفعة) يُؤخذ به ولو فارغًا. وsupervisor: false على البند: لا يأخذه المشرف (أعدّه هو)
+      owner: ownerOf({ kind: r.kind, at: r.at, reviewer_id: 'reviewer_id' in r ? r.reviewer_id : p.judge_fallback ? null : p.judge_id, review_owner: r.review_owner, supervisor: supervisor && r.supervisor !== false }, now),
     });
   }
   return all;
@@ -129,9 +129,9 @@ export function overviewView({ all = [], people = [], cohorts = [], filters = {}
   };
 }
 
-/** النظرة كاملة: بنودها ثم عرضها بالتصفية @param {{ items?: any[], people?: any[], cohorts?: any[], filters?: any, now?: number }} input */
-export function overviewOf({ items = [], people = [], cohorts = [], filters = {}, now = Date.now() } = {}) {
-  return overviewView({ all: overviewItems({ items, people, now }), people, cohorts, filters, now });
+/** النظرة كاملة: بنودها ثم عرضها بالتصفية @param {{ items?: any[], people?: any[], cohorts?: any[], filters?: any, supervisor?: boolean, now?: number }} input */
+export function overviewOf({ items = [], people = [], cohorts = [], filters = {}, supervisor = true, now = Date.now() } = {}) {
+  return overviewView({ all: overviewItems({ items, people, supervisor, now }), people, cohorts, filters, now });
 }
 
 /** صفوف المشاركين للواجهة: معرّفات الدفعة والجهة والمحكّم وحدها، بلا أسماء المشاركين */

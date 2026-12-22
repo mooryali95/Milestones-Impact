@@ -203,7 +203,22 @@ export function visitAdvance(row, at, now = Date.now()) {
 export const visitRead = (row, at, now = Date.now()) => ({ since_at: maxIso(row?.seen_at, at), seen_at: maxIso(row?.seen_at, at), touched_at: new Date(now).toISOString() });
 
 // ── اللقطة اليومية للدفعة: أعداد وحدها، بلا اسم ولا معرّف مشارك ──
-/** @param {any[]} rows صفوف roster @param {any} map خريطة الرحلة @param {{ since?: any, now?: any }} [o] */
+/** سبب دور ما سلّمه المشارك وينتظر المراجعة (journey-map.js itemTurn) */
+export const REVIEW_WHY = 'تسليم ينتظر المراجعة';
+/**
+ * الدور في الصفوف بسلّم الملكية: من كل ما سلّمه للمراجعة عند مراجعه أو المشرف (held، من صندوق الإدارة: heldElsewhere) دوره «على
+ * الخبير» لا «عليك» حتى يصل الإدارة. قاعدة واحدة لصفوف «المتابعة» (الرقاقة والفلتر والعمود) وللقطة التي يقرأ منها الملخص الأسبوعي
+ * @param {any[]} rows صفوف roster @param {Set<string>|null} held
+ */
+export function heldTurns(rows, held) {
+  const turn = (x) => (x.turn === 'admin' && x.why === REVIEW_WHY ? { ...x, turn: 'expert' } : x);
+  return (rows || []).map((m) => {
+    if (!held?.has(m.id) || !m.stuck?.length) return m;
+    const stuck = m.stuck.map(turn);
+    return { ...turn(m), stuck, turns: [...new Set(stuck.map((x) => x.turn))] };
+  });
+}
+/** @param {any[]} rows صفوف roster (بعد heldTurns) @param {any} map خريطة الرحلة @param {{ since?: any, now?: any }} [o] */
 export function snapshotOf(rows, map, { since, now = Date.now() } = {}) {
   const inside = (rows || []).filter((m) => m.state !== 'out');
   const t = new Date(now).getTime();

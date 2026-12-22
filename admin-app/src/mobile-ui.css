@@ -14,6 +14,10 @@
   :root[data-mobile-ui="on"] .sc-stuck-bar label { display: flex; flex-direction: column; align-items: stretch; gap: var(--adm-gap-xs); }
   :root[data-mobile-ui="on"] .sc-stuck-bar .btn-sm { min-height: var(--adm-tap); }
   :root[data-mobile-ui="on"] .sc-stuck-table input[type=checkbox] { inline-size: var(--adm-tap); block-size: var(--adm-tap); margin: 0; }
+  /* «عند غيرك» في صندوق «ينتظرني»: الاسم والرقاقة وزر العرض أهداف لمس */
+  :root[data-mobile-ui="on"] .inbox-away .la-link,
+  :root[data-mobile-ui="on"] .inbox-away .la-pill,
+  :root[data-mobile-ui="on"] .inbox-away .btn-sm { min-height: var(--adm-tap); }
   /* «تعريفات الأرقام» على الهاتف: الملخص هدف لمس كامل */
   :root[data-mobile-ui="on"] .metric-info { margin-inline-start: var(--adm-gap-xs); }
   :root[data-mobile-ui="on"] .metrics-glossary > summary { min-height: var(--adm-tap); display: flex; align-items: center; }
