@@ -1122,15 +1122,15 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQue
             )}
             {(facets.countries.length > 0 || facets.employers.length > 0) && <RosterFacets facets={facets} value={facet} onChange={setFacet} />}
             {!rows.length && <p className="muted small">لا أحد بهذا البحث.</p>}
-            {groupRoster(shown, facet.by).map((x) => x.head ? <p key={`g:${x.key}`} className="xpp-group" role="heading" aria-level={3}><b>{x.label}</b> <small className="muted">· {x.n}</small></p> : (
-          <div key={x.id} className="xpp-person">
-            <div className="row between"><b>{x.name}{x.is_test && <span className="chip"> حساب اختبار</span>}</b>
+            <div className="xpp-wall">{groupRoster(shown, facet.by).map((x) => x.head ? <p key={`g:${x.key}`} className="xpp-group" role="heading" aria-level={3}><b>{x.label}</b> <small className="muted">· {x.n}</small></p> : (
+          <div key={x.id} className={`xpp-person${x.stuck_days > 0 ? ' is-late' : x.needs > 0 ? ' is-needs' : ''}`}>
+            <div className="row between"><b className="xpp-who">{x.name}{x.is_test && <span className="chip"> حساب اختبار</span>}</b>
               <span className="row">{x.needs > 0 && <span className="chip warn">{countAr(x.needs, 'إجراء واحد', 'إجراءان', 'إجراءات', 'إجراءً')} بانتظارك</span>}{x.stuck_days > 0 && <span className="chip bad" title={x.stuck_title ? `عالق في «${x.stuck_title}»` : undefined}>عالق {daysObjAr(x.stuck_days)}</span>}
                 <button className="btn ghost sm" onClick={() => onOpen(x.id)}>افتح الملف</button></span></div>
             <small className="muted">{x.degraded ? [x.advisor ? ROLE_AR.advisorSelf : x.role_ar, XP_STALE_AR.row].filter(Boolean).join(' · ')
               : [orgLabel(x), x.cohort ? cohortAr(x.cohort) : null, x.advisor ? ROLE_AR.advisorSelf : x.role_ar, x.level_ar ? `${x.level_ar}${x.approved ? '' : ' (مبدئي)'}` : 'بلا قياس بعد', x.stage ? `المرحلة: ${x.stage}` : null, x.progress != null ? fmtPct(x.progress) : null, x.continuous != null ? `${TERM_AR.continuous} ${fmtPct(x.continuous)}` : null].filter(Boolean).join(' · ')}</small>
           </div>
-            ))}
+            ))}</div>
             {shown.length < rows.length && <button className="btn ghost sm" onClick={() => setAll(true)}>اعرض الكل ({rows.length})</button>}
           </>
         )}
@@ -1492,9 +1492,7 @@ export const FULL_NET = Object.freeze({ timeout: 9_000, budget: 0 });
 function DashboardSkeleton() {
   return (
     <div className="page wide xpp" aria-busy="true" aria-label="جارٍ تحميل بوابتك">
-      <div className="xs-tabs" aria-hidden="true">{[0, 1, 2].map((i) => <Skel key={i} h={14} w="6em" />)}</div>
-      <div className="skel-hero"><Skel h={28} w="50%" /><Skel h={14} w="35%" /></div>
-      {[0, 1].map((i) => <div key={i} className="card"><Skel h={18} w="35%" /><Skel h={12} style={{ marginTop: 10 }} /><Skel h={12} w="75%" style={{ marginTop: 6 }} /></div>)}
+      <section className="xg" aria-hidden="true"><BigGem part={0} /><div className="xg-say"><Skel h={16} w="30%" /><Skel h={64} w="70%" style={{ marginTop: 24 }} /><Skel h={64} w="85%" style={{ marginTop: 24 }} /></div></section>
     </div>
   );
 }
@@ -1811,14 +1809,14 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   if (!d) return <DashboardSkeleton />;
   // لا طريق مسدود: إعادة المحاولة والخروج ومراسلة الإدارة مع كل تعذّر، ولو كان إيقافًا أو رفضًا
   if (!d.success) return (
-    <div className="page narrow stack" data-testid="xp-dash-failed">
-      <div className="alert err" role="alert">{d.message}</div>
-      <div className="row wrap">
-        <button type="button" className="btn sm" onClick={() => { setD(null); load(); }}>{XP_FAIL_AR.retry}</button>
-        <a className="btn ghost sm" href={`mailto:${CONTACT_EMAIL}`}>{XP_FAIL_AR.contact}</a>
-        <button type="button" className="link small logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>{XP_FAIL_AR.out}</button>
+    <div className="page wide xpp" data-testid="xp-dash-failed"><section className="xg"><BigGem part={0} /><div className="xg-say">
+      <p className="xg-big is-text" role="alert"><b>{d.message}</b></p>
+      <div className="xg-acts">
+        <button type="button" className="xg-go" onClick={() => { setD(null); load(); }}>{XP_FAIL_AR.retry}</button>
+        <a className="xg-link" href={`mailto:${CONTACT_EMAIL}`}>{XP_FAIL_AR.contact}</a>
+        <button type="button" className="xg-link logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>{XP_FAIL_AR.out}</button>
       </div>
-    </div>
+    </div></section></div>
   );
   // بعد الموافقة أو التعهد تُعاد اللوحة كاملة من xp.dashboard (التكليفات وبطاقة الكتاب والأقسام المجمّعة)، لا ردّ الفعل وحده
   if (d.consent_needed) return <PortalConsent role="expert" onAccept={async () => { const r = await xpCall('xp.consent'); if (r.success) await load(); return r; }} />;
@@ -1992,7 +1990,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     </HeaderActions>
   );
   const said = note && <div className="page"><Notice note={note} onClose={() => say(null)} /></div>;
-  if (center) return <>{headActions}{said}{center}</>;
+  if (center) return <>{headActions}{said}<div className="xpp xp-msgs">{center}</div></>;
   if (view || decide || card) {
     return (
       <React.Suspense fallback={<DashboardSkeleton />}>
@@ -2039,7 +2037,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
         <section key="up" className="card stack" aria-labelledby="xp-sessions">
           <h2 className="as-h3" id="xp-sessions">{XP_VIEW_AR.upcoming}</h2>
           {upcoming.length ? upcoming.map((x) => (
-            <div key={x.id} className="xpp-person row between wrap"><span className="xpp-qmain"><b>{x.participant}</b><Scope x={x} /></span><small className="muted">{when(x.starts_at)}</small>{x.join_url && <a className="btn ghost sm" href={x.join_url} target="_blank" rel="noopener noreferrer">{XP_VIEW_AR.join}</a>}</div>
+            <div key={x.id} className="xpp-person xpp-sess row between wrap"><span className="xpp-qmain"><b className="xpp-who">{x.participant}</b><Scope x={x} /></span><small className="muted">{when(x.starts_at)}</small>{x.join_url && <a className="btn ghost sm" href={x.join_url} target="_blank" rel="noopener noreferrer">{XP_VIEW_AR.join}</a>}</div>
           )) : <p className="muted small">{XP_VIEW_AR.noUpcoming}</p>}
         </section>,
         <Guard key="groups" title="جلساتك الجماعية"><ExpertGroups groups={d.groups} onChanged={() => load(true)} /></Guard>,

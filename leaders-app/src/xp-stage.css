@@ -73,8 +73,8 @@
 .xpp[data-view] .xpp-qrow { grid-template-columns: minmax(0, 1fr) auto auto; padding-block: var(--xq-4); }
 .xpp[data-view] .xpp-group > summary { grid-template-columns: minmax(0, 1fr) auto auto; }
 .xpp[data-view] .xpp-group-body { padding-inline-start: 0; }
-.xpp[data-view] :is(.xpp-qrow, .xpp-group) .chip { padding: 0; border: 0; background: none; box-shadow: none; font-weight: 400; }
-.xpp[data-view] .xpp-qact .btn.gold, .xpp[data-view] .xpp-qact .btn:not(.ghost) { background: none; color: var(--fg); box-shadow: inset 0 -1px 0 var(--gold); padding-inline: var(--xq-2); font-weight: 600; }
+:root .page.xpp[data-view] :is(.xpp-qrow, .xpp-group, .xpp-person, .xpp-torate) .chip.chip { padding: 0; border: 0; background: none; box-shadow: none; font-weight: 400; }
+:root .page.xpp[data-view] :is(.xpp-qact, .xpp-torate) .btn.btn:not(.ghost) { background: none; color: var(--fg); box-shadow: inset 0 -1px 0 var(--gold); padding-inline: var(--xq-2); font-weight: 600; }
 .xpp[data-view] .xpp-qact .btn:not(.ghost):hover { color: var(--gold-text); box-shadow: inset 0 -2px 0 var(--gold); }
 .xpp[data-view] :is(.xpp-pointer, .xpp-fields) { border: 0; background: none; padding-inline: 0; }
 .xpp[data-view] .xpp-seg { box-shadow: none; }
@@ -90,17 +90,17 @@
 .xpp-focus-rail { --fg: var(--brand-mist); --muted: rgba(var(--rgb-brand-mist), .72); --line: rgba(var(--rgb-brand-mist), .26); --gold-text: var(--brand-gold-light);
   color: var(--brand-mist); background: radial-gradient(90% 46% at 50% 24%, color-mix(in oklab, var(--brand-graphite) 84%, var(--brand-mist-dark)), var(--brand-graphite) 70%, var(--brand-ink)); }
 .xpp-focus-rail h4 { text-align: center; font-size: var(--fs-lead); font-weight: 300; color: var(--brand-mist); }
-.xpp-focus-rail .rx-scale { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding-bottom: 5.4em; }
-.xpp-focus-rail .rx-scale::before { content: ""; position: absolute; inset: 27px 12.5% auto; height: 1px; background: var(--line); }
-.xpp-focus-rail .rx-scale button { display: grid; justify-items: center; align-content: start; min-height: 84px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--muted); text-align: center; font: inherit; cursor: pointer; }
-.xpp-focus-rail .rx-scale button::before { content: ""; width: 20px; height: 20px; margin: 17px; rotate: 45deg; border: 1px solid var(--brand-mist); background: var(--brand-graphite); transition: background-color .3s, scale .35s var(--ease-out), box-shadow .3s; }
-.xpp-focus-rail .rx-scale:has(.on) button:not(.on ~ button)::before { background: var(--brand-copper); border-color: var(--brand-copper); }
-.xpp-focus-rail .rx-scale .on::before { scale: 1.4; box-shadow: 0 0 34px 4px rgba(var(--rgb-brand-gold-light), .5); }
-.xpp-focus-rail .rx-scale b { font-size: var(--fs-sm); font-weight: 400; }
-.xpp-focus-rail .rx-scale .on { color: var(--brand-mist); } .xpp-focus-rail .rx-scale .on b { font-weight: 600; }
-.xpp-focus-rail .rx-scale small { position: absolute; inset: auto 0 0; height: 5em; display: grid; place-content: center; font-size: var(--fs-sm); line-height: 1.65; color: var(--muted); opacity: 0; transition: opacity .25s; pointer-events: none; }
-.xpp-focus-rail .rx-scale .on small, .xpp-focus-rail .rx-scale:not(:has(.on)) :focus-visible small { opacity: 1; }
-.xpp-focus-rail .rx-scale button:focus-visible { outline: 2px solid var(--brand-copper); outline-offset: -2px; }
+:is(.xpp-focus-rail, .xs-bar) .rx-scale { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding-bottom: 5.4em; }
+:is(.xpp-focus-rail, .xs-bar) .rx-scale::before { content: ""; position: absolute; inset: 27px 12.5% auto; height: 1px; background: var(--line); }
+:is(.xpp-focus-rail, .xs-bar) .rx-scale button { display: grid; justify-items: center; align-content: start; min-height: 84px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--muted); text-align: center; font: inherit; cursor: pointer; }
+:is(.xpp-focus-rail, .xs-bar) .rx-scale button::before { content: ""; width: 20px; height: 20px; margin: 17px; rotate: 45deg; border: 1px solid var(--brand-mist); background: var(--brand-graphite); transition: background-color .3s, scale .35s var(--ease-out), box-shadow .3s; }
+:is(.xpp-focus-rail, .xs-bar) .rx-scale:has(.on) button:not(.on ~ button)::before { background: var(--brand-copper); border-color: var(--brand-copper); }
+:is(.xpp-focus-rail, .xs-bar) .rx-scale .on::before { scale: 1.4; box-shadow: 0 0 34px 4px rgba(var(--rgb-brand-gold-light), .5); }
+:is(.xpp-focus-rail, .xs-bar) .rx-scale b { font-size: var(--fs-sm); font-weight: 400; }
+:is(.xpp-focus-rail, .xs-bar) .rx-scale .on { color: var(--brand-mist); } :is(.xpp-focus-rail, .xs-bar) .rx-scale .on b { font-weight: 600; }
+:is(.xpp-focus-rail, .xs-bar) .rx-scale small { position: absolute; inset: auto 0 0; height: 5em; display: grid; place-content: center; font-size: var(--fs-sm); line-height: 1.65; color: var(--muted); opacity: 0; transition: opacity .25s; pointer-events: none; }
+:is(.xpp-focus-rail, .xs-bar) .rx-scale .on small, :is(.xpp-focus-rail, .xs-bar) .rx-scale:not(:has(.on)) :focus-visible small { opacity: 1; }
+:is(.xpp-focus-rail, .xs-bar) .rx-scale button:focus-visible { outline: 2px solid var(--brand-copper); outline-offset: -2px; }
 .xpp-focus-rail textarea.input { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--brand-mist); caret-color: var(--brand-copper); }
 .xpp-focus-rail textarea.input::placeholder { color: var(--muted); }
 .xpp-focus-rail textarea.input:focus { outline: none; border-bottom-color: var(--brand-copper); }
@@ -128,37 +128,142 @@
 
 /* ── قرار وثيقة المبادرة: الوثيقة في جانبها، والقرار في لوح داكن بلا صناديق: كلمات كبيرة على خطوط ── */
 .xd .xd-title h1 { font-size: clamp(1.6rem, 2.6vw, 2.4rem); font-weight: 300; }
-.page.xd .xd-rail { --fg: var(--brand-mist); --muted: rgba(var(--rgb-brand-mist), .74); --line: rgba(var(--rgb-brand-mist), .24); --gold-text: var(--brand-gold-light); --slate: rgba(var(--rgb-brand-mist), .82); --accent: var(--brand-gold-light);
+:is(.page.xd .xd-rail, .xpp .so-form) { --fg: var(--brand-mist); --muted: rgba(var(--rgb-brand-mist), .74); --line: rgba(var(--rgb-brand-mist), .24); --gold-text: var(--brand-gold-light); --slate: rgba(var(--rgb-brand-mist), .82); --accent: var(--brand-gold-light);
   --brand-line: var(--line); --brand-line-strong: rgba(var(--rgb-brand-mist), .4); --brand-white: transparent; --brand-muted: var(--muted); --brand-ink-text: var(--brand-mist); --brand-slate: var(--slate);
   color: var(--brand-mist); padding: var(--xq-5); background: radial-gradient(90% 40% at 50% 0, color-mix(in oklab, var(--brand-graphite) 86%, var(--brand-mist-dark)), var(--brand-graphite) 70%, var(--brand-ink)); scrollbar-color: var(--line) transparent; }
-.page.xd .xd-rail .card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; }
-.page.xd .xd-rail .card:is(h2, h3), .page.xd .xd-rail .card > :is(h2, h3, h4) { font-size: var(--fs-lead); font-weight: 300; color: var(--brand-mist); }
-.page.xd .xd-rail :is(.link, summary) { color: rgba(var(--rgb-brand-mist), .82); }
-.page.xd .xd-rail .dz-decisions { display: grid; gap: 0; }
-.page.xd .xd-rail .dz .dz-choice, .page.xd .xd-rail .dz .dz-choice.on { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; color: var(--muted); padding: var(--xq-3) 0; min-height: 44px; }
-.page.xd .xd-rail .dz .dz-choice b { font-size: var(--fs-lead); font-weight: 300; }
-.page.xd .xd-rail .dz .dz-choice.on { color: var(--brand-gold-light); border-bottom-color: var(--brand-copper); }
-.page.xd .xd-rail .dz .dz-choice.on b { font-weight: 600; }
-.page.xd .xd-rail .dz .dz-choice small { color: var(--muted); }
-.page.xd .xd-rail .dz-levels button { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--muted); padding-inline: 0; }
-.page.xd .xd-rail .dz-levels button.on { box-shadow: none; background: none; border-bottom: 2px solid var(--brand-copper); color: var(--brand-mist); }
-.page.xd .xd-rail .dz-levels button.on b { color: var(--brand-gold-light); }
-.page.xd .xd-rail .dz-crit.cur { border-inline-start: 0; padding-inline-start: 0; }
-.page.xd .xd-rail .dz-round { background: none; border-inline-start: 0; padding-inline: 0; color: var(--brand-gold-light); }
-.page.xd .xd-rail :is(textarea, input:not([type="checkbox"], [type="radio"])) { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--brand-mist); caret-color: var(--brand-copper); }
-.page.xd .xd-rail :is(textarea, input)::placeholder { color: var(--muted); }
-.page.xd .xd-rail .dz-actions { background: transparent; }
-.page.xd .xd-rail .btn:not(.ghost) { background: var(--brand-copper); color: var(--brand-ink); font-weight: 600; min-height: 52px; }
-.page.xd .xd-rail .btn:not(.ghost):disabled { opacity: 1; background: rgba(var(--rgb-brand-gold-light), .18); color: rgba(var(--rgb-brand-mist), .72); }
-.page.xd .xd-rail .btn.ghost { color: var(--brand-mist); }
-.page.xd .xd-rail :focus-visible { outline: 2px solid var(--brand-copper); outline-offset: 2px; }
+:is(.page.xd .xd-rail, .xpp .so-form) .card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; }
+:is(.page.xd .xd-rail, .xpp .so-form) .card:is(h2, h3), :is(.page.xd .xd-rail, .xpp .so-form) .card > :is(h2, h3, h4) { font-size: var(--fs-lead); font-weight: 300; color: var(--brand-mist); }
+:is(.page.xd .xd-rail, .xpp .so-form) :is(.link, summary) { color: rgba(var(--rgb-brand-mist), .82); }
+:is(.page.xd .xd-rail, .xpp .so-form) .dz-decisions { display: grid; gap: 0; }
+:is(.page.xd .xd-rail, .xpp .so-form) .dz .dz-choice, :is(.page.xd .xd-rail, .xpp .so-form) .dz .dz-choice.on { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; color: var(--muted); padding: var(--xq-3) 0; min-height: 44px; }
+:is(.page.xd .xd-rail, .xpp .so-form) .dz .dz-choice b { font-size: var(--fs-lead); font-weight: 300; }
+:is(.page.xd .xd-rail, .xpp .so-form) .dz .dz-choice.on { color: var(--brand-gold-light); border-bottom-color: var(--brand-copper); }
+:is(.page.xd .xd-rail, .xpp .so-form) .dz .dz-choice.on b { font-weight: 600; }
+:is(.page.xd .xd-rail, .xpp .so-form) .dz .dz-choice small { color: var(--muted); }
+:is(.page.xd .xd-rail, .xpp .so-form) .dz-levels button { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--muted); padding-inline: 0; }
+:is(.page.xd .xd-rail, .xpp .so-form) .dz-levels button.on { box-shadow: none; background: none; border-bottom: 2px solid var(--brand-copper); color: var(--brand-mist); }
+:is(.page.xd .xd-rail, .xpp .so-form) .dz-levels button.on b { color: var(--brand-gold-light); }
+:is(.page.xd .xd-rail, .xpp .so-form) .dz-crit.cur { border-inline-start: 0; padding-inline-start: 0; }
+:is(.page.xd .xd-rail, .xpp .so-form) .dz-round { background: none; border-inline-start: 0; padding-inline: 0; color: var(--brand-gold-light); }
+:is(.page.xd .xd-rail, .xpp .so-form) :is(textarea, input:not([type="checkbox"], [type="radio"])) { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--brand-mist); caret-color: var(--brand-copper); }
+:is(.page.xd .xd-rail, .xpp .so-form) :is(textarea, input)::placeholder { color: var(--muted); }
+:is(.page.xd .xd-rail, .xpp .so-form) .dz-actions { background: transparent; }
+:is(.page.xd .xd-rail, .xpp .so-form) .btn:not(.ghost) { background: var(--brand-copper); color: var(--brand-ink); font-weight: 600; min-height: 52px; }
+:is(.page.xd .xd-rail, .xpp .so-form) .btn:not(.ghost):disabled { opacity: 1; background: rgba(var(--rgb-brand-gold-light), .18); color: rgba(var(--rgb-brand-mist), .72); }
+:is(.page.xd .xd-rail, .xpp .so-form) .btn.ghost { color: var(--brand-mist); }
+:is(.page.xd .xd-rail, .xpp .so-form) :focus-visible { outline: 2px solid var(--brand-copper); outline-offset: 2px; }
 .xd .xd-tabs { background: var(--bg); } .xd .xd-tabs button { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
-@media (max-width: 900px) { .page.xd .xd-rail { margin-inline: calc(-1 * var(--xq-4)); padding: var(--xq-4); } .page.xd .xd-rail .dz-actions { background: var(--brand-ink); border-top: 0; } }
-@media (min-width: 901px) { .page.xd .xd-rail { min-height: calc(100vh - var(--topbar-h, 64px) - 24px); align-content: start; } }
+@media (max-width: 900px) { .page.xd .xd-rail, .xpp .so-form { margin-inline: calc(-1 * var(--xq-4)); padding: var(--xq-4); } :is(.page.xd .xd-rail, .xpp .so-form) .dz-actions { background: var(--brand-ink); border-top: 0; } }
+@media (min-width: 901px) { :is(.page.xd .xd-rail, .xpp .so-form) { min-height: calc(100vh - var(--topbar-h, 64px) - 24px); align-content: start; } }
 /* ما داخل اللوح الداكن من شارات وأزرار صغيرة: نص بلونه بلا لوح فاتح */
-.page.xd .xd-rail .chip, .page.xd .xd-rail :is(button, a):not(.btn, .link, .dz-choice, .dz-levels button) { background: none; box-shadow: none; }
-.page.xd .xd-rail .chip { padding: 0; border: 0; color: var(--brand-gold-light); font-weight: 400; }
-.page.xd .xd-rail .gap-chip { padding: 0; border: 0; background: none; color: rgba(var(--rgb-brand-mist), .8); }
-.page.xd .xd-rail .gap-chip:is(.gap-partial, .gap-gap) { color: var(--brand-gold-light); }
-.page.xd .xd-rail .gap-filter { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding-inline: 0; }
-.page.xd .xd-rail .gap-panel ul { list-style: none; padding-inline-start: 0; }
+:is(.page.xd .xd-rail, .xpp .so-form) .chip, :is(.page.xd .xd-rail, .xpp .so-form) :is(button, a):not(.btn, .link, .dz-choice, .dz-levels button) { background: none; box-shadow: none; }
+:is(.page.xd .xd-rail, .xpp .so-form) .chip { padding: 0; border: 0; color: var(--brand-gold-light); font-weight: 400; }
+:is(.page.xd .xd-rail, .xpp .so-form) .gap-chip { padding: 0; border: 0; background: none; color: rgba(var(--rgb-brand-mist), .8); }
+:is(.page.xd .xd-rail, .xpp .so-form) .gap-chip:is(.gap-partial, .gap-gap) { color: var(--brand-gold-light); }
+:is(.page.xd .xd-rail, .xpp .so-form) .gap-filter { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding-inline: 0; }
+:is(.page.xd .xd-rail, .xpp .so-form) .gap-panel ul { list-style: none; padding-inline-start: 0; }
+
+/* مقاسات العناوين الخفيفة، واحدة في كل عرض من البوابة */
+:root { --xh-1: clamp(2.2rem, 4.6vw, 4rem); --xh-2: clamp(1.5rem, 2.4vw, 2.1rem); --xh-3: clamp(1.35rem, 2vw, 1.9rem); }
+
+/* ── «مشاركوك»: جدار أسماء كبيرة، والحال لون الاسم وسطر تحته. الصف كله يفتح الملف ── */
+.xpp-wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--xq-6); }
+.xpp-wall > .xpp-group { grid-column: 1 / -1; }
+.xpp[data-view] .xpp-person { padding-block: var(--xq-4); border-bottom: 1px solid var(--line); }
+.xpp-wall .xpp-person { position: relative; align-content: start; transition: background-color var(--dur-fast); }
+.xpp-who { font-size: var(--xh-3); font-weight: 300; line-height: 1.6; }
+.xpp-wall .xpp-who { color: var(--muted); } .xpp-wall .is-needs .xpp-who { color: var(--fg); } .xpp-wall .is-late .xpp-who { color: var(--gold-text); }
+.xpp-wall .xpp-person .btn::after { content: ""; position: absolute; inset: 0; }
+.xpp-wall .xpp-person small { line-height: 1.8; }
+.xpp-sess small { font-size: var(--fs-lead); font-weight: 300; }
+.xpp[data-view] .xpp-torate { padding-block: var(--xq-4); }
+@media (hover: hover) { .xpp-wall .xpp-person:hover .xpp-who { color: var(--fg); } .xpp-wall .xpp-person:hover .btn { color: var(--gold-text); } }
+@media (max-width: 820px) { .xpp-wall { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── الأزرار الهادئة والحقول في البوابة وملف المشارك: خط تحت الكلمة لا إطار حولها ── */
+:root .page:is(.xpp[data-view], .xf) .btn.ghost.sm { border: 0; border-radius: 0; background: none; padding-inline: 0; min-height: 44px; font-weight: 600; box-shadow: inset 0 -1px 0 var(--gold); }
+:root .page:is(.xpp[data-view], .xf) .btn.ghost.sm:hover { color: var(--gold-text); box-shadow: inset 0 -2px 0 var(--gold); }
+:root .page:is(.xpp[data-view], .xf) :is(.input, select) { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background-color: transparent; }
+.xpp-find .input { font-size: var(--fs-lead); }
+
+/* ── ملف المشارك: الاسم كبيرًا في لوح داكن بعرض النافذة، وما تحته أقسام يفصلها الفراغ ── */
+:root:has(.xf) { overflow-x: clip; }
+.xf { --xq-3: 12px; --xq-4: 16px; --xq-5: 24px; --xq-6: 40px; gap: var(--xq-6); }
+.page.xf .card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.page.xf .card > h3, .page.xf .card > .row > h3 { font-size: var(--xh-2); font-weight: 300; line-height: 1.6; }
+.page.xf > .card:first-of-type { --fg: var(--brand-mist); --muted: rgba(var(--rgb-brand-mist), .74); margin-inline: calc(50% - 50vw); padding: var(--xq-6) max(calc(50vw - 50%), var(--xq-4)); color: var(--brand-mist);
+  background: radial-gradient(60vmax 40vmax at 20% 30%, color-mix(in oklab, var(--brand-graphite) 82%, var(--brand-mist-dark)), var(--brand-graphite) 55%, var(--brand-ink)); }
+.page.xf > .card:first-of-type h1 { font-size: var(--xh-1); font-weight: 300; line-height: 1.45; color: var(--brand-mist); }
+.page.xf > .card:first-of-type .eyebrow { color: var(--brand-gold-light); }
+:root .page.xf .chip.chip { padding: 0; border: 0; background: none; font-weight: 600; }
+:root .page.xf > .card:first-of-type .chip.chip { color: var(--brand-gold-light); }
+
+/* ── الرسائل ── */
+.xp-msgs .card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; margin-block: var(--xq-5); }
+.xp-msgs h1 { font-size: var(--xh-1); font-weight: 300; line-height: 1.5; }
+.xp-msgs h2 { font-size: var(--xh-2); font-weight: 300; }
+.xp-msgs .msgs-item { padding-block: var(--xq-4); border-bottom: 1px solid var(--line); }
+
+/* ── «حسابي»: لوح داكن واحد، أرقامه كبيرة بلا مربعات ── */
+.xpp-acct :is(.xpp-acct-pop), .xpp-acct-flat { --fg: var(--brand-mist); --muted: rgba(var(--rgb-brand-mist), .74); --line: rgba(var(--rgb-brand-mist), .24); --surface: transparent; --gold-text: var(--brand-gold-light); color: var(--brand-mist); border: 0; }
+.xpp-acct .xpp-acct-pop { padding: var(--xq-5); border-radius: 0; background: linear-gradient(160deg, color-mix(in oklab, var(--brand-graphite) 88%, var(--brand-mist-dark)), var(--brand-graphite) 45%, var(--brand-ink)); box-shadow: var(--shadow); }
+.xpp-acct-flat { background: none; padding-inline: var(--xq-2); }
+.xpp-acct .xpp-kpis, .xpp-acct-flat .xpp-kpis { gap: var(--xq-4); }
+.xpp-acct .xpp-kpis > div, .xpp-acct-flat .xpp-kpis > div { padding: 0; border: 0; }
+.xpp-acct .xpp-kpis b, .xpp-acct-flat .xpp-kpis b { font-size: var(--xh-2); font-weight: 300; line-height: 1.4; color: var(--brand-mist); }
+.xpp-acct .xpp-acct-item { padding-inline: 0; border-radius: 0; box-shadow: inset 0 -1px 0 var(--line); color: var(--brand-mist); }
+
+/* ── التحميل والتعذّر: المشهد نفسه، فلا تقفز الصفحة حين يصل ما فيها ── */
+.xg .skel { background: rgba(var(--rgb-brand-mist), .1); }
+.xg-big.is-text { font-size: var(--xh-1); }
+.xg .xg-link { text-decoration: none; display: inline-flex; align-items: center; }
+@media (max-width: 820px) { .xg:not(:has(.xg-orgs)) { min-height: 0; } .xg:not(:has(.xg-orgs)) .xg-say { padding-bottom: var(--xq-6); } .xg-say > .skel { margin-inline: auto; } .xg-acts:has(.xg-link) .xg-link { min-height: 44px; } }
+.xpp:has(> .xg:first-child) { padding-top: 0; }
+.xpp[data-view] .xpp-attend { padding-inline: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+.xpp[data-view] .xpp-attend b { font-size: var(--fs-lead); font-weight: 400; }
+.page.xf .xf-needs { padding: 0; border: 0; background: none; }
+.page.xf > .card:first-of-type .xf-needs { color: var(--brand-mist); font-size: var(--fs-lead); }
+.page.xf > .card:first-of-type .xf-needs :is(b, strong) { font-weight: 300; color: var(--brand-gold-light); }
+.page.xf > .card:first-of-type .xf-needs ul { font-size: var(--fs-body); }
+.page.xf .xf-grid { column-gap: calc(var(--xq-6) * 1.4); }
+.page.xf :is(.xf-main, .xf-aside) > * + * { margin-top: var(--xq-6); }
+.page.xf .kt-big { font-size: var(--xh-2); font-weight: 300; }
+.page.xf :is(.xf-peer > li, .xf-answer, .xf-journey li.xf-together, .xf-nudge-text) { padding-inline: 0; border: 0; border-radius: 0; background: none; }
+.page.xf .xf-peer > li { border-bottom: 1px solid var(--line); }
+.page.xf .xf-answer .input { padding-inline: 0; }
+.page.xf .xf-model-head { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding-inline: 0; min-height: 44px; }
+.page.xf ul:has(> li > .xf-model-head) { list-style: none; padding: 0; }
+.page.xf textarea { width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding-inline: 0; font: inherit; color: inherit; }
+:root .page:is(.xpp[data-view], .xf) .btn.sm:not(.ghost) { border-radius: 0; }
+:root .page:is(.xpp[data-view], .xf) .btn.ghost.sm + :is(small, .xpp-why-text) { margin-inline-start: var(--xq-2); }
+
+/* ── «الإشراف»: الصفوف والجدول على خطوط، ولوح القرار داكن كلوح القرار في غيره ── */
+.xs h1 { font-size: var(--xh-1); font-weight: 300; line-height: 1.5; }
+.xs .xs-row { padding-inline: 0; border-width: 0 0 1px; border-radius: 0; background: none; }
+.xs .xs-row b { font-size: var(--fs-lead); font-weight: 400; }
+.page.xf .xpp-why { gap: var(--xq-2) var(--xq-3); }
+.xs .xs-table tr { border-inline: 0; border-radius: 0; }
+.xs-panel :is(.input, textarea, select) { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding-inline: 0; }
+.xs-panel .btn { border-radius: 0; }
+
+/* ── الوضع الداكن: المتأخر والذهبي بدرجة تُقرأ على الداكن، ومفتاح الخريطة كلمات لا أقراص فاتحة ── */
+:root[data-theme="dark"] .page:is(.xpp[data-view], .xf) { --gold-text: var(--brand-gold-light); }
+:root[data-theme="dark"] .page:is(.xpp[data-view], .xf) :is(.chip.bad, .bad, .late) { color: color-mix(in oklab, var(--bad) 55%, var(--brand-white)); }
+:root[data-theme="dark"] .page:is(.xpp[data-view], .xf) .chip.warn { color: var(--brand-gold-light); }
+:root[data-theme="dark"] .page:is(.xpp[data-view], .xf) .chip.ok { color: color-mix(in oklab, var(--ok) 55%, var(--brand-white)); }
+
+/* خريطة الدفعة: جدول على خطوط رفيعة، ومفتاحه كلمات */
+.xpp[data-view] .mtable :is(th, td) { background: none; color: var(--fg); border: 0; border-bottom: 1px solid var(--line); }
+.xpp[data-view] .mtable :is(.sticky, th:first-child) { background: var(--bg); }
+:root .page.xpp[data-view] .card > p .chip.chip { padding: 0; border: 0; background: none; margin-inline-end: var(--xq-3); }
+.xpp[data-view] .xpp-sess { display: flex; }
+.xs-panel > .xs-bar { --fg: var(--brand-mist); --muted: rgba(var(--rgb-brand-mist), .74); --line: rgba(var(--rgb-brand-mist), .26); --gold-text: var(--brand-gold-light); color: var(--brand-mist); background: linear-gradient(200deg, var(--brand-graphite), var(--brand-ink)); }
+.xs-panel > .xs-bar :is(textarea, select, .btn.ghost) { color: var(--brand-mist); }
+.xs-panel .xpp-fields { padding: 0; border: 0; background: none; }
+.xpp[data-view] .xpp-clear { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: start; }
+
+/* أزرار الترويسة ومرشّحات الرسائل كلمات بخط لا مربعات */
+:root .btn.btn.xpp-head-btn, .xpp-acct > summary.xpp-acct-btn { border: 0; background: none; box-shadow: none; }
+@media (hover: hover) { :root .btn.btn.xpp-head-btn:hover, .xpp-acct > summary.xpp-acct-btn:hover { background: none; color: var(--brand-gold-light); } }
+.xp-msgs .btn.sm[aria-pressed], .xp-msgs [role="tablist"] button, .xp-msgs [role="radiogroup"] button { border: 0; border-radius: 0; background: none; color: var(--muted); box-shadow: none; }
+.xp-msgs :is(.btn.sm[aria-pressed="true"], [role="tablist"] [aria-selected="true"], [role="radiogroup"] [aria-checked="true"]) { color: var(--fg); box-shadow: inset 0 -2px 0 var(--gold); }

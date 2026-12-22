@@ -77,7 +77,9 @@ const noHScroll = (page) => expect.poll(() => page.evaluate(() => document.docum
 const names = (calls) => [...new Set(calls.map((c) => c.action))];
 // تباين النص مع أقرب خلفية معتمة تحته
 const contrast = (loc) => loc.evaluate((el) => {
-  const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return { v: m.slice(0, 3), a: m.length > 3 ? m[3] : 1 }; };
+  // اللون كما يُرسم: color-mix يعود oklab فلا تُقرأ أرقامه قنواتٍ
+  const cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgb = (c) => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const m = cx.getImageData(0, 0, 1, 1).data; return { v: [...m.slice(0, 3)], a: m[3] / 255 }; };
   const lum = (v) => { const [r, g, b] = v.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const layers = [];
   for (let n = el; n; n = n.parentElement) { const c = rgb(getComputedStyle(n).backgroundColor); if (c.a > 0) layers.push(c); if (c.a === 1) break; }

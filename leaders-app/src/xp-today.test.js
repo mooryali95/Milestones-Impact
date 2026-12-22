@@ -106,7 +106,7 @@ describe('عروض البوابة', () => {
     expect(people).toContain('<MyParticipants');
   });
   it('أزرار الترويسة في كل صفحة: الرسائل والملف والقرار وكل عرض', () => {
-    expect(src).toContain('if (center) return <>{headActions}{said}{center}</>;');
+    expect(src).toContain('if (center) return <>{headActions}{said}<div className="xpp xp-msgs">{center}</div></>;');
     const page = src.slice(src.indexOf('  if (view || decide || card) {\n    return ('));
     expect(page.indexOf('{headActions}')).toBeLessThan(page.indexOf('<ExpertFile id={view}'));
     expect(src.slice(src.indexOf('  const shell = (body)'))).toMatch(/^.*\n.*\n\s+\{headActions\}/);
