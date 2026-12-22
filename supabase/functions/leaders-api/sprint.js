@@ -87,6 +87,8 @@ export function sprintSettings(stages) {
 
 // ── الطي ──
 // ما يخص من يتلقى السبرنت وحده، ولا ينطوي في غيره. وما سواه (قراءة ووثائق وأدلة وبنود يحسمها النظام) ينطوي فلا يضيع
+// استبانة رضا المشاركين: نوعها لا ينطوي، ويقرؤها تقرير الأثر، فلا توضع حيث لا يصل الجميع
+export const SPRINT_EVERYONE_CODE = 'T-REACT';
 export const SPRINT_LIVE_KINDS = Object.freeze(['workshop', 'lab', 'meeting', 'survey', 'video']);
 
 // إلى أين ينطوي سبرنت لا يُتلقى: آخر سبرنت قبله يُتلقى، وإلا أول سبرنت بعده
@@ -99,6 +101,48 @@ function foldTargets(sprints, kept) {
     if (to) map.set(s.key, to.key);
   });
   return map;
+}
+
+// مراجع المراحل لسبرنت خرج من التوزيع تنتقل إلى أقرب سبرنت باقٍ. ما صار مرجعًا للمرحلة نفسها يسقط فتعود لترتيبها
+/** @param {any} stage @param {(k: string) => string} ref @param {any[]} stages */
+export function relinkRules(stage, ref, stages) {
+  const r = { ...(stage.rules || {}) };
+  if (Array.isArray(r.after)) {
+    r.after = [...new Set(r.after.map(ref))].filter((k) => k !== stage.key);
+    if (!r.after.length && r.unlock === 'stages') { delete r.unlock; delete r.after; }
+  }
+  if (r.with) {
+    const to = ref(String(r.with));
+    if (to === stage.key) { delete r.unlock; delete r.with; delete r.offset; }
+    else if (to !== r.with) {
+      r.with = to;
+      // الإزاحة لا تتجاوز مدة المرجع الجديد (إلا للمسار المستمر)
+      const days = Number(stages.find((s) => s.key === to)?.duration_days) || 0;
+      if (r.offset > days && r.lane !== 'track') r.offset = days;
+    }
+  }
+  if (Array.isArray(r.any)) {
+    const any = r.any.map((c) => (c?.type === 'stage_done' ? { ...c, stage: ref(c.stage) } : c));
+    r.any = any.filter((c, i) => any.findIndex((x) => x?.type === c?.type && x?.stage === c?.stage) === i);
+  }
+  if (typeof r.until === 'string' && r.until.startsWith('stage:')) r.until = `stage:${ref(r.until.slice(6))}`;
+  if (r.due_before) r.due_before = ref(String(r.due_before));
+  return r;
+}
+/** مراحل رحلة خرجت منها سبرنتات: من تنتظر سبرنتًا لا يصل صاحبها تنتظر ما انطوى فيه، فلا تبقى مقفلة عليه أبدًا
+ * @param {any[]} stages المراحل كلها @param {Map<string, string>} target */
+function withoutSprints(stages, target) {
+  const left = stages.filter((s) => !target.has(s.key));
+  const ref = (k) => target.get(k) || k;
+  const hit = (r) => [...(Array.isArray(r?.after) ? r.after : []), r?.with, r?.due_before, ...(Array.isArray(r?.any) ? r.any.map((c) => c?.stage) : []), String(r?.until || '').replace(/^stage:/, '')].some((k) => target.has(k));
+  return left.map((s) => (hit(s.rules) ? { ...s, rules: relinkRules(s, ref, left) } : s));
+}
+/** سبرنت لا بند فيه يخص المشارك يخرج من رحلته كأنه لم يتلقَّه @param {any[]} journey @param {(s: any) => boolean} empty */
+export function dropEmptySprints(journey, empty) {
+  const list = journey.filter(isSprint).sort(bySort);
+  const kept = new Set(list.filter((s) => !empty(s)).map((s) => s.key));
+  if (!list.length || kept.size === list.length) return journey;
+  return kept.size ? withoutSprints(journey, foldTargets(list, kept)) : journey.filter((s) => !isSprint(s));
 }
 
 const sessionsOf = (r) => Math.max(1, Math.round(Number(r?.config?.sessions_required) || 1));
@@ -120,8 +164,11 @@ export function foldSprints(requirements, sprints, kept) {
   if (!target.size) return requirements;
   const order = new Map(sprints.map((s, i) => [s.key, i]));
   const coach = (r) => r.kind === 'coaching' && r.active !== false;
-  // بند التوجيه الأول في كل سبرنت باقٍ يستقبل الجلسات. سبرنتات بلا توجيه لا تُعطى بندًا لم يضعه أحد
-  const hosts = sprints.filter((s) => kept.has(s.key)).map((s) => requirements.filter((r) => r.stage_key === s.key && coach(r)).sort(bySort)[0]).filter(Boolean);
+  // بند التوجيه الأول في كل سبرنت باقٍ يستقبل الجلسات، إن كان إلزاميًا وللجميع: جلسات تُضاف إلى بند اختياري أو لمستوى بعينه تضيع.
+  // وبند موجه لمستوى بعينه لا يوزَّع على الجميع: ينطوي كغيره بشرطه. سبرنتات بلا توجيه لا تُعطى بندًا لم يضعه أحد
+  // optional-exempt: توزيع الجلسات المطلوبة عند الطي لا عدّ إنجاز، والاختياري لا يزيد عدد المطلوب
+  const open = (r) => coach(r) && r.required !== false && !r.dimension && !r.level;
+  const hosts = sprints.filter((s) => kept.has(s.key)).map((s) => requirements.filter((r) => r.stage_key === s.key && open(r)).sort(bySort)[0]).filter(Boolean);
   let extra = 0;
   const moved = [];
   const stay = [];
@@ -129,8 +176,7 @@ export function foldSprints(requirements, sprints, kept) {
     const to = target.get(r.stage_key);
     if (!to) { stay.push(r); continue; }
     if (SPRINT_LIVE_KINDS.includes(r.kind)) continue;
-    // optional-exempt: توزيع الجلسات المطلوبة عند الطي لا عدّ إنجاز، والاختياري لا يزيد عدد المطلوب
-    if (coach(r) && hosts.length) { if (r.required !== false) extra += sessionsOf(r); continue; }
+    if (open(r) && hosts.length) { extra += sessionsOf(r); continue; }
     // الترتيب بعد بنود السبرنت الذي ينطوي فيه، بترتيب سبرنته الأصلي ثم ترتيبه فيه
     moved.push({ ...r, stage_key: to, folded_from: r.stage_key, sort: 1000 * (1 + (order.get(r.stage_key) ?? 0)) + (Number(r.sort) || 0) });
   }
@@ -162,6 +208,10 @@ export function receivedSprints(sprints, key, overrides = {}) {
   return out;
 }
 
+/** ما تراه الجهة من رحلة موظف باسمه: السبرنتات المشتركة وحدها، فموضعه في سبرنت لا يصل الجميع يكشف مستواه، وهو لا يخرج إلا بصلاحيته
+ * @template T @param {T[]} stages @returns {T[]} */
+export const sharedStages = (stages) => (stages || []).filter((s) => !sprintRule(/** @type {any} */ (s))?.for);
+
 /** تعريف الرحلة كما يسري على مشارك: سبرنتاته هو، ومحتوى غيرها مطوي فيها. بلا سبرنتات يعود المدخل نفسه بلا نسخ
  * @template {{ stages: any[], requirements: any[] }} D @param {D} def @param {string | null} key
  * @param {{ overrides?: Record<string, string> }} [o] @returns {D & { sprints_out?: string[] }} */
@@ -171,8 +221,7 @@ export function personalSprints(def, key, { overrides = {} } = {}) {
   const kept = receivedSprints(sprints, key, overrides);
   const out = sprints.filter((s) => !kept.has(s.key)).map((s) => s.key);
   if (!out.length) return def;
-  const gone = new Set(out);
-  return { ...def, stages: def.stages.filter((s) => !gone.has(s.key)), requirements: foldSprints(def.requirements || [], sprints, kept), sprints_out: out };
+  return { ...def, stages: withoutSprints(def.stages, foldTargets(sprints, kept)), requirements: foldSprints(def.requirements || [], sprints, kept), sprints_out: out };
 }
 
 /** محتوى سبرنتات أوقفتها دفعة ينطوي في جاراتها بدل أن يسقط @param {any[]} stages @param {any[]} requirements @param {Set<string>} off */
@@ -313,6 +362,11 @@ export function sprintIssues(sprints, { library = { modules: [], models: [] }, l
     }
   });
   // كل مسار يتلقى سبرنتًا واحدًا على الأقل، ولا يتجاوز أحدها الحد
+  // بند يحسمه النظام ولا ينطوي (استبانة أيام التدريب) في سبرنت لا يصل الجميع يضيع على بقيتهم
+  list.forEach((s, i) => {
+    const lost = Array.isArray(s.for) && (s.others || []).find((r) => r.code === SPRINT_EVERYONE_CODE);
+    if (lost) add('error', 'system_partial', i, `«${lost.title_ar}» يخص الجميع، و${name(i)} لا يصل إليهم كلهم: انقله إلى ما يصل الجميع`);
+  });
   const none = TRACK_KEYS.filter((k) => list.length && !list.some((s) => !s.for || s.for.includes(k)));
   if (none.length) add('error', 'track_none', null, `${none.length === TRACK_COUNT ? 'لا مسار يتلقى أي سبرنت' : `${none.length} من ${TRACK_COUNT} مسارًا بلا أي ${unit}`}`, 'all');
   const heavy = new Map();

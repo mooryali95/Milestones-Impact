@@ -677,8 +677,8 @@ export function resolveStages(stages, { overrides = {}, cohortStart = null, toda
     const before = stages.slice(0, i).filter((x) => stageRules(x).mode === 'required' && (!tracks.length || laneKey(x) !== 'track'));
     const dueWaits = tracks.length ? tracks.filter((t) => t.key !== s.key && stageRules(t).due_before === s.key && !trackReady(t)).map((t) => t.key) : [];
     let unlocked, waits = [];
-    // السبرنت ويوم الختام بعده يُفتحان بتاريخهما بعد اكتمال ما ليس سبرنتًا قبلهما، ولو لم يكتمل سبرنت سابق: من تأخر في قراءة لا يفوته
-    // اليوم. وبلا تاريخ (دفعة مفتوحة) باكتمال السابق. التاريخ (opens_on) من خطة الدفعة (sprintOpens)، يضعه المستدعي على المرحلة
+    // السبرنت ويوم الختام بعده يُفتحان بتاريخهما لا باكتمال ما قبلهما (التصور المعتمد 5.5): من تأخر في قراءة لا يفوته اليوم، ومن أسرع
+    // لا يسبق دفعته. وما ليس سبرنتًا قبلهما (اعتماد المسار) يبقى شرطًا. وبلا تاريخ (دفعة مفتوحة) باكتمال السابق. التاريخ (opens_on) من خطة الدفعة (sprintOpens)، يضعه المستدعي على المرحلة
     const sprint = r.unlock === 'previous' && (isSprint(s) || !!s.opens_on);
     const opened = sprint && !!s.opens_on && new Date(now + RIYADH_MS).toISOString().slice(0, 10) >= s.opens_on;
     if (ov === 'open') unlocked = true;
@@ -690,7 +690,11 @@ export function resolveStages(stages, { overrides = {}, cohortStart = null, toda
     else if (r.unlock === 'stages') { waits = r.after.filter((k) => !done.get(k)); unlocked = !waits.length; }
     else if (r.unlock === 'day' && start != null && r.day != null) unlocked = now >= start + r.day * DAY_MS;
     else if (r.unlock === 'any') unlocked = anyMet(s.key, r.any, done, signals);
-    else { waits = before.filter((x) => !done.get(x.key) && !(opened && isSprint(x))).map((x) => x.key); unlocked = !waits.length; }
+    else {
+      const dated = sprint && !!s.opens_on;
+      waits = before.filter((x) => !done.get(x.key) && !(dated && (isSprint(x) || !!x.opens_on))).map((x) => x.key);
+      unlocked = !waits.length && (!dated || opened);
+    }
     // due_before: مع شرط فتحها، تنتظر المرحلة المسماة بنود المسار الإلزامية (إلا بفتح الأدمن)
     if (dueWaits.length && ov !== 'open' && r.unlock !== 'approval') { waits = [...new Set([...waits, ...dueWaits])]; unlocked = false; }
     let status;
@@ -708,7 +712,7 @@ export function resolveStages(stages, { overrides = {}, cohortStart = null, toda
       else if (r.unlock === 'any') lock_reason = `تُتاح ${anyAr(r.any, title)}`;
       else if (r.unlock === 'day' && start != null && r.day != null) lock_reason = `تُفتح في ${new Date(start + r.day * DAY_MS).toISOString().slice(0, 10)}`;
       // لا ينتظر إلا سبرنتًا قبله وله تاريخ: تاريخه هو الجواب
-      else if (sprint && s.opens_on && waits.every((k) => isSprint(stages.find((x) => x.key === k)))) lock_reason = `تُفتح في ${s.opens_on}`;
+      else if (sprint && s.opens_on && !waits.length) lock_reason = `تُفتح في ${s.opens_on}`;
       else if (waits.length) lock_reason = `تُفتح بعد اكتمال: ${waits.map(title).join('، ')}`;
       if (dueWaits.length && r.unlock !== 'stages' && r.unlock !== 'previous' && r.unlock !== 'approval') lock_reason = `تُفتح بعد اكتمال بنود: ${dueWaits.map(title).join('، ')}`;
     }

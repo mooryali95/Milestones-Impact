@@ -17,7 +17,7 @@ import { dayCount, trainingDays } from './nadwa-days.js';
 import { finalPasses } from './pass.js';
 import { countsItem, countedDef, countedProgress, countedSessions, eachWorkshop, itemOptional, optionalSession } from './optional.js';
 import { cleanExamplesByType } from './initiative-type.js';
-import { foldOffSprints, isSprint, numberSprints } from './sprint.js';
+import { dropEmptySprints, foldOffSprints, isSprint, numberSprints } from './sprint.js';
 
 export const DIMENSIONS = ['milestone', 'impact', 'leadership'];
 export const LEVELS = ['beginner', 'intermediate', 'advanced'];
@@ -533,9 +533,9 @@ export function buildJourney({ stages, requirements, progress, levels, state, ac
     const n = countedProgress(list);
     return { ...stage, items: gateSurveys(list), done: n.done, total: n.total };
   // سبرنت لا بند فيه يخصه لا يظهر ولا يقفل ما بعده
+  });
   // optional-exempt: هل فيه ما يُعرض له أصلًا، إلزاميًا كان أو اختياريًا، لا عدّ إنجاز
-  }).filter((s) => !isSprint(s) || s.items.length);
-  return numberSprints(resolveStages(withItems, { overrides, cohortStart, today, detail, ...(signals ? { signals } : {}) }));
+  return numberSprints(resolveStages(dropEmptySprints(withItems, (s) => !s.items.length), { overrides, cohortStart, today, detail, ...(signals ? { signals } : {}) }));
 }
 
 // نسبة التقدم الكلية: المراحل المكتملة مع جزء الحالية. المرحلة عند الطلب أو

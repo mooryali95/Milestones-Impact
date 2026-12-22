@@ -12,7 +12,7 @@ import { cleanConfig, cleanStageRules, DIMENSIONS, hardcodedFacts, LEVELS, stage
 import { journeyFor } from './participant.ts';
 import { defaultProgramId, firstVersion, personalDefinition } from './programs.ts';
 import { missingFunction } from './rpc-missing.ts';
-import { autoCounts, cleanSprintRule, isSprint, isSprintReading, SPRINT_MAX, sprintIssues, sprintLayout, sprintRule, sprintSettings, TRACK_KEYS, tracksAt } from './sprint.js';
+import { autoCounts, cleanSprintRule, isSprint, isSprintReading, relinkRules, SPRINT_MAX, sprintIssues, sprintLayout, sprintRule, sprintSettings, TRACK_KEYS, tracksAt } from './sprint.js';
 import { type Library, liveSprintLoads, type Loads, sprintLibrary } from './sprint-library.ts';
 import { SPRINT_TEMPLATES, sprintProgram } from './sprint-template.js';
 
@@ -84,31 +84,6 @@ const codeMaker = (used: Set<string>) => (base: string) => { let c = base, i = 2
 const CODE: Record<string, string> = { reading: 'READ', workshop: 'DAY', coaching: 'COACH' };
 const codeBase = (n: number, kind: string, config: any) => `S${n}-${kind === 'model' && config?.model_key ? `DOC-${config.model_key}` : kind === 'lab' && config?.lab_key ? `LAB-${config.lab_key}` : CODE[kind] || kind.toUpperCase()}`;
 
-// مراجع المراحل لسبرنت خرج من التوزيع تنتقل إلى أقرب سبرنت باقٍ. ما صار مرجعًا للمرحلة نفسها يسقط فتعود لترتيبها
-export function relinkRules(stage: any, ref: (k: string) => string, stages: any[]) {
-  const r = { ...(stage.rules || {}) };
-  if (Array.isArray(r.after)) {
-    r.after = [...new Set(r.after.map(ref))].filter((k) => k !== stage.key);
-    if (!r.after.length && r.unlock === 'stages') { delete r.unlock; delete r.after; }
-  }
-  if (r.with) {
-    const to = ref(String(r.with));
-    if (to === stage.key) { delete r.unlock; delete r.with; delete r.offset; }
-    else if (to !== r.with) {
-      r.with = to;
-      // الإزاحة لا تتجاوز مدة المرجع الجديد (إلا للمسار المستمر)
-      const days = Number(stages.find((s) => s.key === to)?.duration_days) || 0;
-      if (r.offset > days && r.lane !== 'track') r.offset = days;
-    }
-  }
-  if (Array.isArray(r.any)) {
-    const any = r.any.map((c: any) => (c?.type === 'stage_done' ? { ...c, stage: ref(c.stage) } : c));
-    r.any = any.filter((c: any, i: number) => any.findIndex((x: any) => x?.type === c?.type && x?.stage === c?.stage) === i);
-  }
-  if (typeof r.until === 'string' && r.until.startsWith('stage:')) r.until = `stage:${ref(r.until.slice(6))}`;
-  if (r.due_before) r.due_before = ref(String(r.due_before));
-  return r;
-}
 
 /** الصفوف كما ستكون بعد الحفظ، بلا كتابة: نقية على ما قُرئ. issues فيها كل ما يمنع الحفظ وما ينبه إليه */
 export function planLayout(b: Body, now: Live, milestones: any[], library: Library, loads: Loads, stampKey: string) {

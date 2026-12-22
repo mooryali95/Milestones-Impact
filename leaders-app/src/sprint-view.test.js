@@ -169,7 +169,7 @@ describe('القفل: يُفتح بتاريخه أو حين يكمل ما قبل
     const sc = M[TRACKS.four].first;
     const locked = sprints(sc)[1];
     expect(locked.lock).toMatchObject({ sprint: true, date: '2027-01-17' });
-    expect(opensLine(locked, sc.now)).toBe('يُفتح يوم الأحد 17 يناير أو حين تكمل ما قبله');
+    expect(opensLine(locked, sc.now)).toBe('يُفتح يوم الأحد 17 يناير');
     expect(JSON.stringify(holdLine(locked, sc.journey, sc.now))).toContain('الأحد 17 يناير');
   });
 });

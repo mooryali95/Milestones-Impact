@@ -86,7 +86,8 @@ export function formToStage(v) {
     if (unlock === 'any') rules.any = rule_any?.length ? anyFromForm(rule_any) : CONSULT_ANY_DEFAULT.map((c) => ({ ...c }));
     return { ...rest, rules };
   }
-  const rules = { mode: rule_mode, unlock: rule_unlock, complete: rule_complete };
+  // السبرنت لا حقل له في هذا النموذج: إعداده من لوحته، ويُحفظ كما هو
+  const rules = { mode: rule_mode, unlock: rule_unlock, complete: rule_complete, ...(v.rules?.sprint ? { sprint: v.rules.sprint } : {}) };
   if (rule_unlock === 'stages') rules.after = rule_after || [];
   if (rule_unlock === 'with') {
     rules.with = rule_with || null;

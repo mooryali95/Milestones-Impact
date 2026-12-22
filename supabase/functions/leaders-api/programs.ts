@@ -28,7 +28,7 @@ import { demoCohortOf, refuseDemo, removeCohortDemo } from './demo-cohort.ts';
 import { eachWorkshop } from './optional.js';
 import { sessionCols } from './workshop-optional.ts';
 import { cleanCardGate, cleanConfig, trackKey } from './logic.js';
-import { isSprint, personalSprints, sprintIssues, sprintLayout, sprintSettings } from './sprint.js';
+import { isSprint, personalSprints, receivedSprints, sprintIssues, sprintLayout, sprintRule, sprintSettings } from './sprint.js';
 import { gradingEnds } from './stage-windows.js';
 import { liveSprintLoads, sprintLibrary } from './sprint-library.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
@@ -224,6 +224,29 @@ export async function personalDefinition<T extends { stages: any[]; requirements
   const { levels, approved } = approvalOf(pl as any[]);
   const mine = Object.fromEntries((ov as any[]).filter((o) => o.program_id === def.program_id).map((o) => [o.stage_key, o.action]));
   return personalSprints(def, approved ? trackKey(contentLevels(levels, def.cohort)) : null, { overrides: mine }) as any;
+}
+
+/** من لا يتلقى سبرنت هذا النشاط من هؤلاء: لا يُدعى إلى يومه ولا يُعد غائبًا عنه. نشاط خارج السبرنتات أو في سبرنت للجميع: مجموعة فارغة */
+export async function sprintAbsent(requirementId: unknown, cohort: any, ids: string[]): Promise<Set<string>> {
+  if (!requirementId || !ids.length) return new Set();
+  const r = (await db.from('stage_requirements').select('id, stage_key, program_id').eq('id', String(requirementId)).maybeSingle()).data as any;
+  if (!r?.program_id) return new Set();
+  const live = (await db.from('journey_stages').select('key, sort, active, rules').eq('program_id', r.program_id)).data as any[] || [];
+  if (!live.some(isSprint)) return new Set();
+  // الدفعة على نسختها المثبتة، والجلسة العامة على البرنامج الحي
+  const def: any = cohort ? await journeyDefinition({}, cohort) : { stages: live, requirements: [r] };
+  const key = def.requirements.find((x: any) => x.id === r.id)?.stage_key || r.stage_key;
+  const sprints = def.stages.filter((s: any) => s.active !== false && isSprint(s)).sort((a: any, b: any) => (a.sort ?? 0) - (b.sort ?? 0));
+  if (!sprints.some((s: any) => s.key === key && sprintRule(s)?.for)) return new Set();
+  const [pl, ov] = await Promise.all([
+    db.from('placements').select('participant_id, dimension, level, approved_at').in('participant_id', ids).then((x: any) => (must(x) || []) as any[]),
+    db.from('participant_stage_overrides').select('participant_id, program_id, stage_key, action').in('participant_id', ids).then((x: any) => (must(x) || []) as any[]),
+  ]);
+  return new Set(ids.filter((id) => {
+    const { levels, approved } = approvalOf(pl.filter((x) => x.participant_id === id));
+    const mine = Object.fromEntries(ov.filter((o) => o.participant_id === id && o.program_id === r.program_id).map((o) => [o.stage_key, o.action]));
+    return !receivedSprints(sprints, approved ? trackKey(contentLevels(levels, cohort)) : null, mine).has(key);
+  }));
 }
 
 // متطلب من رحلة المشارك نفسها، بإعداد دفعته

@@ -103,7 +103,7 @@ test('الخطوات تُفتح بلوحة المفاتيح، والخريطة �
   await node.focus();
   await page.keyboard.press('Enter');
   await expect(node).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('sprint-opens')).toHaveText('يُفتح يوم الأحد 17 يناير أو حين تكمل ما قبله.');
+  await expect(page.getByTestId('sprint-opens')).toHaveText('يُفتح يوم الأحد 17 يناير.');
   await page.getByRole('button', { name: 'عد إلى «الجدوى»' }).click();
   await expect(page.locator('#spr-steps-h')).toContainText('خطواتك في «الجدوى»');
 });

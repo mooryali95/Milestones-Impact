@@ -22,9 +22,11 @@ const PIECES = Object.freeze([
   { ch: ['ch6'], docs: ['stage-gate', 'value-for-money'], labs: ['red-gate'], base: 4 },
   { ch: [], docs: ['development-plan', 'portfolio-review'], labs: [], base: 4 },
 ]);
+// والثالث معلم إتمامه: بما أُنجز لا باسم السبرنت، فلا يكذب بعد إعادة التسمية. بلا معالم لا تكتمل أدلة التقييم الختامي
 const NAMES = Object.freeze([
-  ['الجدوى', 'لماذا هذه المبادرة، ولمن؟'], ['البناء', 'ماذا نبني، وما قيمته؟'], ['الضبط', 'متى، وكيف نثبت، ومن يقرر؟'],
-  ['الصمود', 'بكم، وما الذي قد يعيقنا؟'], ['الدفاع', 'هل تستحق القرار؟'],
+  ['الجدوى', 'لماذا هذه المبادرة، ولمن؟', 'سبب المبادرة وأصحابها مكتوبان'], ['البناء', 'ماذا نبني، وما قيمته؟', 'المعالم والمنافع مسجلة'],
+  ['الضبط', 'متى، وكيف نثبت، ومن يقرر؟', 'الجدول وخطة الأدلة والحوكمة جاهزة'], ['الصمود', 'بكم، وما الذي قد يعيقنا؟', 'المخاطر والتكلفة محسوبة'],
+  ['الدفاع', 'هل تستحق القرار؟', 'المبادرة جاهزة لقرار الاعتماد'],
 ]);
 // جلسات التوجيه سبع في المجموع أيًا كان العدد
 const SESSIONS = 7;
@@ -54,11 +56,17 @@ export function distribute(n, library, loads = {}, unit = SPRINT_UNIT_DEFAULT) {
   const count = Math.max(1, Math.min(SPRINT_MAX, Math.round(Number(n) || 1)));
   const has = new Set((library.models || []).filter((m) => m.active !== false).map((m) => m.key));
   const lab = new Set((library.labs || []).filter((x) => x.active !== false).map((x) => x.key));
-  const pieces = PIECES.map((p) => ({
+  let pieces = PIECES.map((p) => ({
     ...p, reads: p.ch.flatMap((c) => (library.modules || []).filter((m) => m.chapter_key === c).map((m) => m.id)),
     docs: p.docs.filter((k) => has.has(k)), labs: p.labs.filter((k) => lab.has(k)),
   }));
   const weight = (p) => TRACK_KEYS.reduce((a, k) => a + sprintHours([p], loads[k], 1)[0], 0) || 1;
+  // عدد أكبر من القطع: تُقسم القطعة الأكثر فصولًا، فلا يخرج سبرنت فارغ
+  while (pieces.length < count) {
+    const i = pieces.reduce((a, p, x) => (p.docs.length > pieces[a].docs.length ? x : a), 0);
+    if (pieces[i].docs.length < 2) break;
+    pieces = [...pieces.slice(0, i), { ...pieces[i], docs: pieces[i].docs.slice(0, -1) }, { ...pieces[i], ch: [], reads: [], labs: [], docs: pieces[i].docs.slice(-1) }, ...pieces.slice(i + 1)];
+  }
   const groups = count === 5 ? [0, 1, 2, 3, 4].map((b) => pieces.map((p, i) => (p.base === b ? i : -1)).filter((i) => i >= 0)) : partition(pieces.map(weight), count);
   const used = new Set();
   return groups.map((g, i) => {
@@ -67,7 +75,7 @@ export function distribute(n, library, loads = {}, unit = SPRINT_UNIT_DEFAULT) {
     const at = (count === 1 ? [] : [prefer, ...g.map((x) => pieces[x].base)]).find((b) => b >= 0 && !used.has(b));
     if (at != null) used.add(at);
     return {
-      title_ar: at != null ? NAMES[at][0] : `${unit} ${i + 1}`, ask: at != null ? NAMES[at][1] : '',
+      title_ar: at != null ? NAMES[at][0] : `${unit} ${i + 1}`, ask: at != null ? NAMES[at][1] : '', mark: at != null ? NAMES[at][2] : '',
       reads: g.flatMap((x) => pieces[x].reads), docs: g.flatMap((x) => pieces[x].docs), labs: g.flatMap((x) => pieces[x].labs),
     };
   });
@@ -144,7 +152,8 @@ export function sprintProgram({ template = 'leader', count, source, library, loa
     ...liveReqs.filter((r) => CARRY[r.code] && !kept.has(r.stage_key) && !(blank && CARRY[r.code] !== 'closing')).map((r) => {
       used.add(r.code);
       const to = { first: keys[0], last: keys[n - 1], closing }[CARRY[r.code]];
-      return { ...noId(r), stage_key: to, sort: 500 + (Number(r.sort) || 0) };
+      // الإتمام بتسليم المشارك لا باعتماد غيره (التصور 5.5)
+      return { ...noId(r), ...(r.kind === 'model' && r.config?.accept === 'reviewed' ? { config: { ...r.config, accept: 'submitted' } } : {}), stage_key: to, sort: 500 + (Number(r.sort) || 0) };
     }),
     { stage_key: closing, code: code('CLOSE-DAY'), kind: 'workshop', title_ar: 'حضور يوم الختام وعرض مبادرتك', config: { sessions_required: 1, verify: 'qr', minutes: 360 }, required: true, needs_review: false, active: true, dimension: null, level: null, help_ar: null, sort: 10 },
   ];
@@ -154,6 +163,8 @@ export function sprintProgram({ template = 'leader', count, source, library, loa
   if (last) CLOSING_MODELS.filter((k) => models.has(k)).forEach((k, i) => requirements.push({
     stage_key: last, code: code(`I-${k}`), kind: 'model', title_ar: models.get(k).title_ar, config: { model_key: k, accept: 'submitted' }, required: true, needs_review: false, active: true, dimension: null, level: null, help_ar: null, sort: 200 + i,
   }));
-  const milestones = (source.milestones || []).filter((m) => m.active !== false && (!m.stage_key || kept.has(m.stage_key))).map(noId);
+  const mark = (stage_key, title_ar, i) => ({ stage_key, title_ar, description_ar: null, anchor: 'stage_end', offset_days: 0, complete: 'stage', active: true, sort: 100 + i });
+  const milestones = [...(source.milestones || []).filter((m) => m.active !== false && (!m.stage_key || kept.has(m.stage_key))).map(noId),
+    ...parts.flatMap((p, i) => (p.mark ? [mark(keys[i], p.mark, i)] : [])), mark(closing, 'عرض المبادرة في يوم الختام', n)];
   return { stages, requirements, milestones, capstone_settings: { closing_for: 'all' } };
 }

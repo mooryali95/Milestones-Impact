@@ -427,3 +427,30 @@ Deno.test('النشر يُرد إن عطب محرر الرحلة توزيع ال
   try { await PG.programPublish(ADMIN, { id: SRC }); } finally { (db as any).from = from; }
   assertEquals(touched, 0);
 }));
+
+// ── ما كشفته المراجعة ──
+Deno.test('يوم في سبرنت لا يصل الجميع: من لا يتلقاه ليس من متوقعيه، ويومٌ للجميع كما كان', async () => {
+  const { w, id, mine } = await enrolled('2030-01-06');
+  try {
+    const got = await mine();
+    const partial = liveSprints(w, id).find((s) => !got.includes(s.key))!;
+    const cohort = w.tables.cohorts[0];
+    w.tables.stage_requirements.push({ id: U(950), program_id: id, stage_key: partial.key, code: 'S9-DAY', kind: 'workshop', title_ar: 'يوم', required: true, active: true, sort: 99, config: {} });
+    const everyone = w.tables.stage_requirements.find((r) => r.program_id === id && r.stage_key === got[0] && r.kind === 'workshop')!;
+    assertEquals([...await PG.sprintAbsent(U(950), cohort, [P])], [P]);
+    assertEquals([...await PG.sprintAbsent(everyone.id, cohort, [P])], []);
+    // من أُضيف له السبرنت يصير من متوقعيه
+    await A.stageOverride(ADMIN, { participant_id: P, stage_key: partial.key, stage_action: 'include', note: 'طلب جهته سبرنتًا إضافيًا' });
+    assertEquals([...await PG.sprintAbsent(U(950), cohort, [P])], []);
+  } finally { w.restore(); }
+});
+Deno.test('حفظ سبرنت من نموذج المرحلة لا يمحو إعداده', async () => {
+  const { w, id } = await program();
+  try {
+    const s = liveSprints(w, id).find((x) => x.rules.sprint.for)!;
+    const before = clone(s.rules.sprint);
+    await A.save(ADMIN, { entity: 'journey_stages', row: { key: s.key, program_id: id, title_ar: 'اسم من النموذج', rules: { mode: 'required', unlock: 'previous' } } });
+    const after = w.tables.journey_stages.find((x) => x.program_id === id && x.key === s.key)!;
+    assertEquals([after.title_ar, after.rules.sprint], ['اسم من النموذج', before]);
+  } finally { w.restore(); }
+});

@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // الدليل يجمعه الخادم: نبضات القراءة والمشاهدة بسقف زمني، ورمز QR متغير
 // للحضور، وwebhook موقّع من منصة الحجز. الإكمال يُحسب في logic.js.
+import { sprintRule } from './sprint.js';
 import { features } from './features.ts';
 import { attendNoteMethod } from './features.js';
 import { alertOps, allFor, audit, auditMany, type AuditRow, CONFIG, db, Fail, hash, isDemoMail, mailButton, must, randomToken, mailLater, sendMail, sessionReminderMail, WORKSHOP_CANCEL_MAIL, WORKSHOP_CHANGE_MAIL, WORKSHOP_MAIL, WORKSHOP_TRAINER_MAIL, WORKSHOP_UNDATE_MAIL, workshopCancelMail, workshopChangeMail, workshopMail, workshopTrainerMail, workshopUndateMail } from './core.ts';
@@ -10,7 +11,7 @@ import { missingColumn, missingTable } from './missing-column.ts';
 import { counted, listed, simulated } from './counting.ts';
 import * as OB from './observations.ts';
 import { RULES } from './notice-rules.js';
-import { cohortMemberIds, cohortMembers, contentLevelsFor, defOf, extraWorkshopReq, journeyDefinition, releaseOf, requirementFor } from './programs.ts';
+import { cohortMemberIds, cohortMembers, contentLevelsFor, defOf, extraWorkshopReq, journeyDefinition, releaseOf, requirementFor, sprintAbsent } from './programs.ts';
 import { journeyFor, participantPriority } from './participant.ts';
 import { bdi, icsEvent, mailShell, mailText } from '../_shared/mail.ts';
 import {
@@ -605,8 +606,14 @@ export async function overview() {
   // المتوقع لكل جلسة (المرحلة 12، «سجّل الحضور (0 من n)»): بـattendancePeople نفسها التي تعدّ بها ورقة الحضور. تعذّرها لا يسقط الشاشة: الزر بالعدد وحده
   const attOf: Record<string, any[]> = {};
   for (const a of att.data || []) (attOf[a.session_id] ||= []).push(a);
-  const expectedOf: Record<string, number> = await attendanceWorld(true).then((w) => Object.fromEntries((ws.data || []).filter((s: any) => reqOf[s.requirement_id])
-    .map((s: any) => [s.id, attendancePeople(reqOf[s.requirement_id], w, s.cohort_id || null, attOf[s.id] || []).length]))).catch((e) => { console.error('activities expected', e); return {}; });
+  // السبرنتات التي لا تصل الجميع: يومها لا يُنتظر فيه من لا يتلقاها
+  const sprintful = new Set((((await db.from('journey_stages').select('key, rules')).data || []) as any[]).filter((s) => sprintRule(s)?.for).map((s) => s.key));
+  const expectedOf: Record<string, number> = await attendanceWorld(true).then(async (w) => {
+    const memo = new Map<string, Promise<Set<string>>>();
+    const out = (r: any, cid: string | null) => { const k = `${r.id}|${cid || ''}`; if (!memo.has(k)) memo.set(k, sprintful.has(r.stage_key) ? absentees(r, w, cid) : Promise.resolve(NOBODY)); return memo.get(k)!; };
+    return Object.fromEntries(await Promise.all((ws.data || []).filter((s: any) => reqOf[s.requirement_id])
+      .map(async (s: any) => [s.id, attendancePeople(reqOf[s.requirement_id], w, s.cohort_id || null, attOf[s.id] || [], false, await out(reqOf[s.requirement_id], s.cohort_id || null)).length])));
+  }).catch((e) => { console.error('activities expected', e); return {}; });
   const verifyOf = (s: any) => sessionVerify(reqOf[s.requirement_id], deliveryOf[s.cohort_id]);
   return {
     success: true,
@@ -1278,12 +1285,15 @@ async function attendanceWorld(withCohorts: boolean) {
   };
   return { people: Object.values(by), cohortOf };
 }
+// من لا يتلقى سبرنت الجلسة خارج متوقعيها (sprintAbsent)، ومن حضرها منهم يبقى ظاهرًا
+const NOBODY: Set<string> = new Set();
+const absentees = async (r: any, w: { people: any[] }, cohortId: string | null) => await sprintAbsent(r?.id, cohortId ? (await db.from('cohorts').select('*').eq('id', cohortId).maybeSingle()).data : null, w.people.map((e: any) => e.id));
 // cohortId: جلسة دفعة بعينها، فالمتوقع مشاركو تلك الدفعة فقط. strict: الحاضر يُعد أيضًا من الدفعة وحدها (جلسة عامة في بطاقة دفعة)
-function attendancePeople(r: any, w: Awaited<ReturnType<typeof attendanceWorld>>, cohortId: string | null, att: any[], strict = false) {
+function attendancePeople(r: any, w: Awaited<ReturnType<typeof attendanceWorld>>, cohortId: string | null, att: any[], strict = false, absent: Set<string> = NOBODY) {
   const inCohort = (e: any) => !cohortId || w.cohortOf(e) === cohortId;
   const present = Object.fromEntries((att || []).map((a: any) => [a.participant_id, a]));
   return w.people
-    .filter((e: any) => (e.approved === 3 && inProgram(e.status) && requirementApplies(r, e.levels) && inCohort(e)) || (present[e.id] && (!strict || inCohort(e))))
+    .filter((e: any) => (e.approved === 3 && inProgram(e.status) && requirementApplies(r, e.levels) && inCohort(e) && !absent.has(e.id)) || (present[e.id] && (!strict || inCohort(e))))
     .map((e: any) => ({ id: e.id, full_name: e.full_name, email: e.email, organization_name: e.organization_name, attendance: present[e.id] || null }))
     .sort((x: any, y: any) => String(x.full_name).localeCompare(String(y.full_name), 'ar'));
 }
@@ -1306,7 +1316,7 @@ export async function workshopAttendance(b: Body) {
     attendanceRows(s.id),
     attendanceWorld(!!(s.cohort_id || view)),
   ]);
-  const people = attendancePeople(r, w, s.cohort_id || view, att, !s.cohort_id && !!view);
+  const people = attendancePeople(r, w, s.cohort_id || view, att, !s.cohort_id && !!view, await absentees(r, w, s.cohort_id || view));
   return { success: true, session: s, requirement: { id: r.id, title_ar: r.title_ar }, people };
 }
 
@@ -1338,8 +1348,9 @@ export async function cohortWorkshops(b: Body) {
   for (const a of (att as any).data || []) (attOf[a.session_id] ||= []).push(a);
   const trainerOf = await trainerNames(rows.map((s: any) => s.expert_id));
   // المتوقع لهذه الدفعة: جلستها كما تعدّها شاشة الرمز، والعامة بأعضاء هذه الدفعة وحاضريها وحدهم
+  const absentBy = Object.fromEntries(await Promise.all([...new Set(rows.map((s: any) => s.requirement_id))].map(async (id) => [id, await absentees(reqOf[id], w, c.id)])));
   const sessions = rows.map((s: any) => {
-    const people = attendancePeople(reqOf[s.requirement_id], w, c.id, attOf[s.id] || [], !s.cohort_id);
+    const people = attendancePeople(reqOf[s.requirement_id], w, c.id, attOf[s.id] || [], !s.cohort_id, absentBy[s.requirement_id]);
     const row: Body = { ...s, verify: sessionVerify(reqOf[s.requirement_id], s.cohort_id ? c.delivery : null), expected: people.length, attended: people.filter((p: any) => p.attendance).length,
       trainer: (s.expert_id && trainerOf[s.expert_id]) || null };
     delete row.secret;
@@ -1397,7 +1408,7 @@ async function markBatch(by: Marker, sid: string, input: { present: string[]; ab
       attendanceWorld(!!s.cohort_id),
     ]);
     const demos = new Set(((must(demo as any) ?? []) as any[]).map((x) => x.id));
-    const expected = new Set(r ? attendancePeople(r, w, s.cohort_id || null, []).map((e: any) => e.id) : []);
+    const expected = new Set(r ? attendancePeople(r, w, s.cohort_id || null, [], false, await absentees(r, w, s.cohort_id || null)).map((e: any) => e.id) : []);
     const ok: string[] = [];
     for (const id of want) {
       // للمدرب لا يُميَّز حساب العرض عن غيره ممن ليسوا في قائمته: لا يُعرف معرّفه بتجربة المعرّفات
@@ -1597,6 +1608,9 @@ async function workshopRecipients(s: any, realOnly = false) {
     const inGroup = new Set(((must(await db.from('cohort_group_members').select('participant_id').eq('cohort_id', s.cohort_id).eq('group_id', s.group_id)) ?? []) as any[]).map((r) => r.participant_id));
     people = people.filter((m) => inGroup.has(m.id));
   }
+  // يوم في سبرنت لا يصل الجميع: من لا يتلقاه لا يُدعى ولا يُذكَّر
+  const absent = await sprintAbsent(s.requirement_id, cohort, people.map((m) => m.id));
+  if (absent.size) people = people.filter((m) => !absent.has(m.id));
   if (!realOnly || !people.length) return people;
   const real = new Set((((must(await counted(db.from('participants').select('id').in('id', people.map((m) => m.id)))) ?? []) as any[])).map((x) => x.id));
   return people.filter((m) => real.has(m.id));

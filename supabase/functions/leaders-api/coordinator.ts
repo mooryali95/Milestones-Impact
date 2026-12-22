@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // المنسق يرى جهته فقط: الجهة تُشتق من جلسته على الخادم ولا تُقبل من
 // الطلب أبدًا، والحقول تمر عبر coordParticipant حسب صلاحياته.
+import { sharedStages } from './sprint.js';
 import { seatsUsed as seatsUsedOf } from './entitlements.ts';
 import { withBatchedReads } from './batch-reads.ts';
 import { journeyFor, passTallyMany } from './participant.ts';
@@ -205,7 +206,10 @@ export async function dashboardFor(c: any) {
       // المرحلة الجارية من الرحلة نفسها التي يراها المشارك (التدقيق 2026-11-10، البند 8.2): كانت الجهة ترى «معتمد المستوى»
       // والمشارك نفسه في «التدريب»
       // ومن يسير في مرحلتين معًا تُسميان معًا (currentStages، التوازي 2)، والمسار المستمر بجانبهما لا مكانهما
-      const now = stageNow(j.journey || []);
+      // والسبرنت الذي لا يصل الجميع لا يُسمى للجهة: يكشف المستوى (sharedStages)
+      j.journey = sharedStages(j.journey || []);
+      j.milestones = (j.milestones || []).filter((m: any) => !m.stage_key || j.journey.some((s: any) => s.key === m.stage_key));
+      const now = stageNow(j.journey);
       nowBy[r.id] = now;
       stageBy[r.id] = now.stage;
     }
@@ -277,7 +281,7 @@ export async function dashboardFor(c: any) {
   for (const g of mapped) {
     const def: any = await journeyDefinition({}, g.cohort);
     const program = def.program_id ? (await db.from('programs').select('name').eq('id', def.program_id).maybeSingle()).data : null;
-    const mapStages = (def.stages || []).filter((s: any) => s.active !== false).sort((a: any, b: any) => a.sort - b.sort);
+    const mapStages = sharedStages((def.stages || []) as any[]).filter((s: any) => s.active !== false).sort((a: any, b: any) => a.sort - b.sort);
     const inIt = g.ids ? new Set(g.ids) : null;
     const map: any = journeyMap({
       stages: mapStages,

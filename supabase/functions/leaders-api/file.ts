@@ -5,6 +5,7 @@
 // الدفعة والفريق، الجلسات والطلبات، طلبات الأقران، التقييم الختامي، وسطر «المطلوب منك الآن».
 // الخبير يرى مشاركي الدفعات التي هو مستشارها (كامل الصلاحية: الختامي والمعالم والقاعة)، ومن أُسند
 // إليه بطلب خدمة مقبول (قراءة الملف فقط). ما لا يحق له لا يُرسل أصلًا.
+import { sharedStages } from './sprint.js';
 import { draftHidden } from './chapter-phase.js';
 import { blindReviewDoc, blindSubmission } from './blind-doc.js';
 import { independentPids } from './panel-judge.ts';
@@ -134,7 +135,7 @@ async function previewRole(a: { email: string }, id: string, b: Body) {
         visibilityOfOrg(p.organization_id),
       ]);
       vis = v;
-      const now = stageNow(j.journey || []);
+      const now = stageNow(sharedStages(j.journey || []));
       const levels = lv.length ? Object.fromEntries(lv.map((l: any) => [l.dimension, l.level])) : null;
       row = coordParticipant({ ...p, progress: j.progress, stage: now.stage, stages: now.stages || [], tracks: now.tracks || [], levels }, perms);
     }

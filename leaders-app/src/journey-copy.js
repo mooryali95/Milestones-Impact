@@ -112,7 +112,7 @@ export function stageDates(stage, today = new Date()) {
 // المقفلة: من تفصيل قفلها (stage.lock من resolveStages على الخادم: القاعدة، وما تنتظره، وتاريخ الفتح)، فهو الحساب نفسه الذي
 // قفلها. والجارية التي لا شيء فيها على المشارك: ما سلّمه عند مستشاره، أو أنجز بنودها واكتمالها باعتماد الفريق.
 // بلا تفصيل (خادم أقدم) يبقى نص الخادم lock_reason كما كان، ولا يُخترع سبب
-// السبرنت (stage.sprint): يُفتح بتاريخه في خطة الدفعة أو باكتمال ما قبله، أيهما أسبق. الصيغة تتبع اسم الوحدة التي سمّاها البرنامج:
+// السبرنت (stage.sprint): يُفتح بتاريخه في خطة الدفعة، وبلا تاريخ باكتمال ما قبله. الصيغة تتبع اسم الوحدة التي سمّاها البرنامج:
 // «دورة» و«محطة» مؤنثتان، و«سبرنت» مذكر. واليوم يوم الرياض كما يحسبه الخادم (journey.js)
 const RIYADH_MS = 3 * 36e5;
 export const riyadhDay = (now = new Date()) => new Date(new Date(now).getTime() + RIYADH_MS).toISOString().slice(0, 10);
@@ -123,7 +123,7 @@ export function opensLine(stage, now = new Date()) {
   const f = feminine(stage.sprint?.unit);
   const date = stage.lock?.sprint ? stage.lock.date : stage.opens_on || null;
   const tail = `حين تكمل ما ${f ? 'قبلها' : 'قبله'}`;
-  return `${f ? 'تُفتح' : 'يُفتح'} ${date && date > riyadhDay(now) ? `يوم ${dayAr(date, now)} أو ${tail}` : tail}`;
+  return `${f ? 'تُفتح' : 'يُفتح'} ${date && date > riyadhDay(now) ? `يوم ${dayAr(date, now)}` : tail}`;
 }
 const quote = (titles) => titles.map((t) => `«${t}»`).join(titles.length === 2 ? ' و' : '، ');
 const counted = (s) => (s?.items || []).filter((i) => i.required);

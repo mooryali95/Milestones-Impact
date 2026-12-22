@@ -2030,6 +2030,9 @@ export async function save(a: Admin, b: Body) {
     const list = siblings || [];
     // المراحل نفسها لا مفاتيحها: مرجع «تبدأ مع» يُفحص بترتيبه وظهوره كما ستكون بعد الحفظ
     const shaped = list.map((s: any) => (s.key === b.row.key ? { ...s, ...('sort' in row ? { sort: row.sort } : {}), ...('active' in row ? { active: row.active } : {}) } : s));
+    // إعداد السبرنت من لوحته وحدها: نموذج مرحلة (أو عميل أقدم) لا يرسله لا يمحوه
+    const own = list.find((s: any) => s.key === b.row.key)?.rules?.sprint;
+    if (own && row.rules && typeof row.rules === 'object' && !('sprint' in row.rules)) row.rules = { ...row.rules, sprint: own };
     try { row.rules = cleanStageRules(row.rules, shaped, String(b.row.key)); }
     catch (err) { throw new Fail((err as Error).message, 400, 'rules'); }
     // المسار المستمر (T1، ب5.1 الحراس): مرحلة فيها القياس البعدي (E-POST) لا تصير مسارًا، فعليه يُبنى التقييم والتقرير

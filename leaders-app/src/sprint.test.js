@@ -1,7 +1,8 @@
 // السبرنتات: المحرك والعدد التلقائي والطي والقوالب، على البرنامج الافتراضي ومحتواه كما تبنيهما الترحيلات (sprint.fixture.json)
 import { describe, expect, it } from 'vitest';
 import fx from './sprint.fixture.json';
-import { autoCounts, cleanSprintRule, foldOffSprints, personalSprints, sprintIssues, sprintSettings, spreadSessions, TRACK_KEYS, tracksAt } from '../../supabase/functions/leaders-api/sprint.js';
+import { formToStage, stageToForm } from '../../admin-app/src/methodology.js';
+import { autoCounts, cleanSprintRule, foldOffSprints, personalSprints, sharedStages, sprintIssues, sprintSettings, spreadSessions, TRACK_KEYS, tracksAt } from '../../supabase/functions/leaders-api/sprint.js';
 import { distribute, partition, sprintProgram, sprintRequirements } from '../../supabase/functions/leaders-api/sprint-template.js';
 import { cleanStageRules, stageRules } from '../../supabase/functions/leaders-api/journey.js';
 import { cohortPlan, gradingEnds, participantWindows, sprintOpens, stageWindows } from '../../supabase/functions/leaders-api/stage-windows.js';
@@ -97,13 +98,14 @@ describe('الفتح والاكتمال', () => {
   const d = make();
   const [s1, s2] = sprints(d);
   const st = (j, k) => j.find((s) => s.key === k);
-  it('يُفتح بتاريخه ولو لم يكتمل السابق، وقبله باكتمال السابق', () => {
+  it('يُفتح بتاريخه ولو لم يكتمل السابق، ولا يُفتح قبله ولو اكتمل السابق، وبلا تاريخ باكتمال السابق', () => {
     const opens = { [s1.key]: '2027-01-03', [s2.key]: '2027-01-17' };
     const before = journey(d, 'M1I1L1', { opens, today: '2027-01-10' });
     expect(st(before, s2.key).status).toBe('locked');
     expect(st(before, s2.key).lock_reason).toContain('2027-01-17');
     expect(st(journey(d, 'M1I1L1', { opens, today: '2027-01-16T22:00:00Z' }), s2.key).status).toBe('active');
-    expect(st(journey(d, 'M1I1L1', { opens, today: '2027-01-10', done: (r) => r.stage_key === s1.key, progress: Object.fromEntries(d.requirements.filter((r) => r.stage_key === s1.key).map((r) => [r.id, { status: 'done' }])), state: { ...STATE, preRated: true } }), s2.key).status).toBe('active');
+    expect(st(journey(d, 'M1I1L1', { opens, today: '2027-01-10', done: (r) => r.stage_key === s1.key, progress: Object.fromEntries(d.requirements.filter((r) => r.stage_key === s1.key).map((r) => [r.id, { status: 'done' }])), state: { ...STATE, preRated: true } }), s2.key).status).toBe('locked');
+    expect(st(journey(d, 'M1I1L1', { done: (r) => r.stage_key === s1.key, progress: Object.fromEntries(d.requirements.filter((r) => r.stage_key === s1.key).map((r) => [r.id, { status: 'done' }])), state: { ...STATE, preRated: true } }), s2.key).status).toBe('active');
   });
   it('يوم الختام يُفتح في يومه لمن تأخر في سبرنت، ومراحل الأثر لا', () => {
     const opens = sprintOpens(d.stages, { starts_on: '2027-01-03', schedule: {} });
@@ -209,6 +211,52 @@ describe('آخر يوم للتقييم', () => {
     expect(gradingEnds(d.stages, { starts_on: '2027-01-03', ends_on: '2029-01-01', schedule: {} })).toBe('2029-01-01');
     expect(gradingEnds(d.stages, { starts_on: '2027-01-03', schedule: {} })).toBe(null);
     expect(gradingEnds(fx.stages, { starts_on: '2027-01-03', ends_on: '2027-01-20', schedule: {} })).toBe('2027-01-20');
+  });
+});
+
+describe('ما كشفته المراجعة', () => {
+  const d = make();
+  const [s1, , s3, , s5] = sprints(d);
+  it('مرحلة تنتظر سبرنتًا لا يصله تنتظر ما انطوى فيه، ولا تبقى مقفلة', () => {
+    const stages = d.stages.map((s) => (s.key === 'support' ? { ...s, rules: { unlock: 'stages', after: [s5.key] } } : s));
+    const me = personalSprints({ ...d, stages }, 'M1I1L1');
+    expect(me.stages.find((s) => s.key === 'support').rules.after).toEqual([s3.key]);
+    expect(personalSprints({ ...d, stages }, 'M3I3L3').stages.find((s) => s.key === 'support').rules.after).toEqual([s5.key]);
+  });
+  it('الجلسات المطوية لا تذهب إلى بند اختياري ولا إلى بند لمستوى بعينه', () => {
+    const st1 = [{ key: 'a', sort: 1, rules: { sprint: {} } }, { key: 'b', sort: 2, rules: { sprint: { for: ['M3I3L3'] } } }];
+    const c = (stage_key, n, o = {}) => ({ id: stage_key + n, stage_key, kind: 'coaching', required: true, active: true, sort: 1, config: { sessions_required: n }, ...o });
+    const go = (host, gone) => personalSprints({ stages: st1, requirements: [host, gone] }, 'M1I1L1').requirements.map((r) => [r.config.sessions_required, r.required, r.dimension || null]);
+    expect(go(c('a', 2), c('b', 3))).toEqual([[5, true, null]]);
+    expect(go(c('a', 2, { required: false }), c('b', 3))).toEqual([[2, false, null], [3, true, null]]);
+    expect(go(c('a', 2, { dimension: 'leadership', level: 'advanced' }), c('b', 3))).toEqual([[2, true, 'leadership'], [3, true, null]]);
+    expect(go(c('a', 2), c('b', 3, { dimension: 'leadership', level: 'advanced' }))).toEqual([[2, true, null], [3, true, 'leadership']]);
+  });
+  it('من أسرع لا يسبق دفعته: بتاريخ يُفتح السبرنت ويوم الختام في يومهما', () => {
+    const opens = sprintOpens(d.stages, { starts_on: '2027-01-03', schedule: {} });
+    const all = Object.fromEntries(d.requirements.filter((r) => r.stage_key.startsWith('sp-t-') && r.stage_key !== 'sp-t-end').map((r) => [r.id, { status: 'done' }]));
+    const j = journey(d, 'M1I1L1', { opens, today: '2027-01-04', progress: all, state: { ...STATE, preRated: true } });
+    const end = j.find((s) => s.key === 'sp-t-end');
+    expect(end).toMatchObject({ status: 'locked', lock: { waits: [], date: opens['sp-t-end'] } });
+    expect(end.lock_reason).toContain(opens['sp-t-end']);
+    expect(journey(d, 'M1I1L1', { opens, today: '2027-01-02' }).find((s) => s.key === s1.key).status).toBe('locked');
+  });
+  it('استبانة التدريب في سبرنت لا يصل الجميع تُرد', () => {
+    const is = sprintIssues([{ title_ar: 'أ', for: ['M1I1L1'], reads: [], docs: [], others: [{ code: 'T-REACT', kind: 'survey', title_ar: 'رأيك' }] }], { library, loads: fx.loads });
+    expect(is.map((x) => x.code)).toContain('system_partial');
+  });
+  it('الجهة لا ترى سبرنتًا لا يصل الجميع: الموضع لا يكشف المستوى', () => {
+    const opens = sprintOpens(d.stages, { starts_on: '2027-01-03', schedule: {} });
+    const at = (key) => sharedStages(journey(d, key, { opens, today: '2027-02-20' })).map((s) => [s.key, s.status]);
+    expect(at('M3I3L3')).toEqual(at('M1I1L1'));
+  });
+  it('البرنامج الجديد بمعالمه، و12 سبرنتًا بلا فارغ', () => {
+    expect(d.milestones.map((m) => m.stage_key)).toEqual([...sprints(d).map((s) => s.key), 'sp-t-end']);
+    for (const n of [11, 12]) expect(distribute(n, library, fx.loads).every((s) => s.reads.length + s.docs.length > 0)).toBe(true);
+  });
+  it('نموذج المرحلة لا يمحو إعداد السبرنت', () => {
+    const saved = formToStage({ ...stageToForm(s5), title_ar: 'اسم جديد' });
+    expect(saved.rules.sprint).toEqual(s5.rules.sprint);
   });
 });
 
