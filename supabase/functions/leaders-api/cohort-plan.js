@@ -694,7 +694,12 @@ export function planImpact({ stages = [], before = {}, after = {}, cohort = {}, 
   // السبرنت الموقوف: محتواه ينطوي في جاره. إلى أين، من قاعدة الطي نفسها
   const folds = foldsOf(stages, stopped, after, titleOf);
   const bookedRows = stopped.map((k) => ({ key: k, title: titleOf.get(k), sessions: Number(booked?.[k]) || 0 })).filter((x) => x.sessions > 0);
+  // سبرنت فُتح بتاريخه ويتأخر موعده: يُقفل على من فُتح له حتى الموعد الجديد، فيُقال قبل الحفظ
+  const day = today ? new Date(today).toISOString().slice(0, 10) : null;
+  const relock = !day || cohort.is_default ? [] : changes.filter((x) => !x.off && !x.track && x.before.from && x.before.from <= day && x.after.from > day && isSprint(stages.find((s) => s.key === x.key)))
+    .map((x) => ({ key: x.key, title: x.title, until: x.after.from }));
   return {
+    ...(relock.length ? { relock } : {}),
     changes, stopped, started, end: { before: p0.end, after: p1.end, shift }, ...(ends ? { ends } : {}), total: { before: p0.total_days, after: p1.total_days },
     day_rules: dayRules, rewrites, milestones: moved, excluded, restored, people: who, moving, reenabled, booked: bookedRows, late, mail, notify, issues: p1.issues,
     open: cohort.is_default ? { members: Array.isArray(people) ? people.length : null } : null,
@@ -742,6 +747,7 @@ export function impactLines(impact, fmt = (d) => d, { notify = false } = {}) {
     const pin = x.after.source === 'pinned' && x.before.source !== 'pinned' ? '، مثبتة بتاريخها فلا تتبع ما قبلها' : x.before.source === 'pinned' && x.after.source !== 'pinned' ? '، وتتبع المدد بعد أن كانت مثبتة بتاريخ' : '';
     out.push({ key: `c-${x.key}`, kind: 'change', text: `${x.title}: ${lead}${when}${pin}` });
   }
+  for (const x of impact.relock || []) out.push({ key: `relock-${x.key}`, kind: 'warn', text: `«${x.title}» مفتوح الآن، وبهذا التعديل يُقفل على المشاركين حتى ${fmt(x.until)}` });
   for (const f of impact.folds || []) {
     out.push({ key: `fold-${f.key}`, kind: 'note', text: `محتوى «${f.title}» لا يسقط: قراءته ووثائقه وأدلته تنتقل إلى «${f.to_title}»، وجلسات توجيهه تُوزع على ما بقي. ويتوقف ما فيه من يوم حي ومختبر ولقاء واستبانة وفيديو` });
   }

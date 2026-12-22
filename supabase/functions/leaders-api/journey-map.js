@@ -35,7 +35,12 @@ export function itemState(item, now = new Date()) {
     if (list.some((s) => s.open)) return 'todo';
     return !list.length || list.some((s) => !s.ends_at || new Date(s.ends_at).getTime() > new Date(now).getTime()) ? 'event' : 'wait';
   }
-  if (a?.type === 'coaching') return a.can_book ? 'todo' : 'event';
+  if (a?.type === 'coaching') {
+    if (a.can_book) return 'todo';
+    // جلسة انتهت ولم يُؤكَّد حضورها بعد: تكتمل من غيره كالورشة، فلا يُحسب متأخرًا بها
+    const left = (a.sessions || []).filter((s) => !['attended', 'no_show', 'cancelled'].includes(s.status));
+    return left.length && left.every((s) => s.awaiting) ? 'wait' : 'event';
+  }
   if (item.auto || item.kind === 'meeting') return 'wait';
   return 'todo';
 }

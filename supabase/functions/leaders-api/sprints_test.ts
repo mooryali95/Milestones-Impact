@@ -372,6 +372,58 @@ Deno.test('الإنقاص يُرد بعد بداية السبرنت، وبعد �
   } finally { c.w.restore(); }
 });
 
+Deno.test('لا يُضاف سبرنت انتهى موعده، وتغيير المستوى لا يُخرج سبرنتًا بدأه', async () => {
+  const a = await enrolled('2026-01-04');
+  try {
+    const base = await a.mine();
+    const extra = liveSprints(a.w, a.id).map((s) => s.key).find((k) => !base.includes(k))!;
+    await refused(a.act(extra, 'include', 'طلب جهته سبرنتًا إضافيًا'), 'sprint_ended');
+  } finally { a.w.restore(); }
+  const levels = (l: string) => ({ milestone: l, impact: l, leadership: l });
+  const why = 'اتفقنا في مقابلة التحقق على هذا المستوى';
+  const notes = { milestone: why, impact: why, leadership: why };
+  for (const [starts, stays] of [['2026-01-04', true], ['2030-01-06', false]] as const) {
+    const b = await enrolled(starts);
+    try {
+      b.w.tables.placements.forEach((p) => { p.level = 'advanced'; });
+      const full = await b.mine();
+      await A.approve(ADMIN, { participant_id: P, levels: levels('beginner'), notes });
+      const now = await b.mine();
+      assertEquals(now.length === full.length, stays, `${starts}: ${now.length} من ${full.length}`);
+      assertEquals(b.w.tables.participant_stage_overrides.length > 0, stays);
+      assertEquals(b.w.tables.audit_log.some((x) => x.action === 'sprint.keep'), stays);
+    } finally { b.w.restore(); }
+  }
+});
+Deno.test('حفظ اللوحة لا يحرك معالم دفعة جارية، والنشر يُبقي الدفعة التي بدأت على نسختها إن تغيّرت سبرنتاتها', async () => {
+  const x = await enrolled('2026-12-01');
+  try {
+    const { w, id, draft } = x;
+    const c = w.tables.cohorts.find((r) => r.id === U(901))!;
+    c.program_version_id = w.tables.program_versions.find((v) => v.program_id === id)!.id;
+    const p = w.tables.participants[0];
+    const at = async () => (await PG.journeyDefinition(p)).milestones.map((m: any) => [m.id, m.stage_key]);
+    const was = await at();
+    const last = draft.sprints.at(-1)!.key;
+    assert(was.some(([, k]: any) => k === last));
+    // السبرنت الأخير يخرج من التوزيع وينطوي محتواه في الذي قبله
+    const [cut] = draft.sprints.splice(-1);
+    const to = draft.sprints.at(-1)!;
+    to.reads.push(...cut.reads); to.items.push(...cut.items);
+    await S.sprintSave(ADMIN, draft);
+    assert(!w.tables.program_milestones.some((m) => m.program_id === id && m.stage_key === last));
+    assertEquals(await at(), was);
+    const pub: any = await PG.programPublish(ADMIN, { id });
+    assertEquals([pub.upgraded, pub.held.length], [[], 1]);
+    assert(c.program_version_id !== pub.version.id);
+    // دفعة لم تبدأ تُرقّى وحدها كما كانت
+    c.starts_on = '2030-01-06';
+    const again: any = await PG.programPublish(ADMIN, { id });
+    assertEquals([again.upgraded, again.held], [['دفعة'], []]);
+    assert(!(await at()).some(([, k]: any) => k === last));
+  } finally { x.w.restore(); }
+});
+
 // ── المرحلة صفر ──
 Deno.test('نسخ برنامج ينقل معالمه وتقييمه الختامي ونقاطه وإعداد وثيقته، ومن نسخة محفوظة ما جُمّد فيها', async () => {
   const w = world();

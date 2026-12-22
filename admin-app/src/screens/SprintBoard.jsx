@@ -17,7 +17,7 @@ import { SPRINT_ASK_MAX, SPRINT_DIM_AR, SPRINT_UNIT_MAX, SPRINT_UNITS } from '..
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import {
   addRefusal, addSprint, afterSave, analyse, around, autoTitle, boardContext, daysAr, draftFrom, duplicateSprint, emptySprint, FIX_AR, FIXED_AR, fixIssue, fixOf, homeOf, hoursAr, isSystemItem, itemBy, levelAr, libraryCount, libraryOf, lighten,
-  minutesOf, moveSprint, nearOf, nudge, ofTracksAr, PARTS, patchItem, patchSprint, payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, sessions, setCount, setFor, setSessions, setSettings, signature,
+  minutesOf, moveSprint, nearOf, nudge, ofTracksAr, othersChanges, PARTS, patchItem, patchSprint, payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, sessions, setCount, setFor, setSessions, setSettings, signature,
   SPRINT_CAP_SLACK, SPRINT_MAX, sprintName, startHistory, titleOf, TRACK_KEYS, trackOf, toTracksAr, trackView, tracksAr, undo, unitCount, unitPlural, verbOf, VERBS,
 } from '../sprint-board.js';
 import '../sprint-board.css';
@@ -161,15 +161,17 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
     if (el) { el.focus({ preventScroll: true }); el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }
   });
 
-  const back1 = useCallback(() => setH((x) => undo(x)), []);
-  const fwd1 = useCallback(() => setH((x) => redo(x)), []);
+  // الرسالة عن الخطوة الأخيرة وحدها: تُغلق مع كل تراجع أو تعديل بعدها، فلا يلغي زرها خطوة غير المكتوبة فيها
+  const back1 = useCallback(() => { setMsg(null); setH((x) => undo(x)); }, []);
+  const fwd1 = useCallback(() => { setMsg(null); setH((x) => redo(x)); }, []);
   const commit = useCallback((next, text = '', more = []) => {
     const { d: was, ctx: c, an: a } = cur.current;
     if (!next || next === was) return false;
     const b = analyse(next, c);
     const moved = TRACK_KEYS.filter((k) => a.counts[k] !== b.counts[k]).length;
     setH((x) => pushHistory(x, next));
-    if (text) say(`${text}${moved && next.sprints.length === was.sprints.length ? ` وتغيّر العدد عند ${ofTracksAr(moved)}.` : ''}`, [{ label: 'تراجع', run: back1 }, ...more]);
+    if (!text) setMsg(null);
+    else say(`${text}${moved && next.sprints.length === was.sprints.length ? ` وتغيّر العدد عند ${ofTracksAr(moved)}.` : ''}`, [{ label: 'تراجع', run: back1 }, ...more]);
     return true;
   }, [say, back1]);
 
@@ -236,10 +238,10 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
   const editItem = (uid) => setSheet({ kind: 'edit', uid });
 
   // ── الحفظ والنشر ──
-  const save = async () => {
+  const save = async (stamp = board.stamp) => {
     if (an.errors.length) { setAllIssues(true); say(`لا يُحفظ قبل إصلاح ${countAr(an.errors.length, 'ملاحظة واحدة', 'ملاحظتين', 'ملاحظات', 'ملاحظة')}: ${an.errors[0].msg}.`, fixOf(an.errors[0]) ? [{ label: FIX_AR[fixOf(an.errors[0])], run: () => fix(an.errors[0]) }] : [], 'no'); return false; }
     setBusy(true);
-    const r = await L('admin.sprint-save', { program_id: programId, stamp: board.stamp, ...payloadOf(d, ctx) });
+    const r = await L('admin.sprint-save', { program_id: programId, stamp, ...payloadOf(d, ctx) });
     setBusy(false);
     if (!r.success) {
       if (r.code === 'conflict') { setConflict(true); return false; }
@@ -250,6 +252,14 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
     const nd = draftFrom(next);
     setBoard(next); setH(startHistory(nd)); setSaved(signature(nd, boardContext(next))); setSel(null); setConflict(false);
     return true;
+  };
+  // التعارض: نسختي تُحفظ فوق الأحدث بعد أن أرى ما غيّره غيري، ببصمة ما قُرئ الآن
+  const saveOver = async () => {
+    const r = await L('admin.sprint-board', { program_id: programId });
+    if (!r.success) { say(r.message || 'تعذّرت قراءة النسخة الأحدث، ولم يتغير شيء.', [], 'no'); return; }
+    const list = othersChanges(board, r);
+    if (!(await confirm(`${list.length ? `غيرك ${list.join('، و')}.` : 'لم يغيّر غيرك محتوى السبرنتات.'} تُعتمد نسختك مكانها، وما أضافه غيرك يخرج من البرنامج.`, { danger: true, ok: 'اعتمد نسختي' }))) return;
+    if (await save(r.stamp)) say('حُفظت نسختك. تصل المشاركين حين تنشرها.');
   };
   const saveOnly = async () => { if (await save()) say('حُفظ. يصل المشاركين حين تنشره.'); };
   const publish = async () => { if (dirty && !(await save())) return; if (an.errors.length) { save(); return; } setMsg(null); setSheet({ kind: 'publish' }); };
@@ -514,7 +524,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
         <div className="la-err sb-conflict" role="alert" data-testid="sb-conflict">
           <span>عدّل غيرك هذا البرنامج بعد أن فتحته. تعديلاتك باقية هنا ولم تُحفظ.</span>
           <button type="button" className="btn-sm primary" onClick={async () => { if (await confirm('تُحمَّل النسخة الأحدث وتضيع تعديلاتك هنا؟', { danger: true, ok: 'حمّل الأحدث' })) { setSaved(signature(d, ctx)); load(); } }}>حمّل الأحدث</button>
-          <button type="button" className="btn-sm ghost" onClick={() => setConflict(false)}>ابقَ على تعديلاتي</button>
+          <button type="button" className="btn-sm ghost" onClick={saveOver}>اعتمد نسختي فوقها</button>
         </div>
       )}
 

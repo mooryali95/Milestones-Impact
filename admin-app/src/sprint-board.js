@@ -604,6 +604,16 @@ export function signature(d, ctx) {
 /** اللوحة بعد حفظها: الصفوف وبصمتها من الخادم، وإعداداتها من الصفوف نفسها، فلا يعود اسم وحدة أو سقف قديم مع الحفظ التالي */
 export const afterSave = (board, r) => ({ ...board, stamp: r.stamp, stages: r.stages, requirements: r.requirements, settings: sprintSettings(r.stages) });
 
+/** ما غيّره غيرك بين لوحة فتحتها ولوحة الآن: أسماء السبرنتات التي أضيفت أو حُذفت أو تغيّر فيها شيء */
+export function othersChanges(was, now) {
+  const of = (b) => new Map(draftFrom(b).sprints.map((s) => [s.key, s]));
+  const [a, b] = [of(was), of(now)];
+  const out = [];
+  for (const [k, s] of b) if (!a.has(k)) out.push(`أضاف «${s.title_ar}»`); else if (JSON.stringify(a.get(k)) !== JSON.stringify(s)) out.push(`عدّل «${s.title_ar}»`);
+  for (const [k, s] of a) if (!b.has(k)) out.push(`حذف «${s.title_ar}»`);
+  return out;
+}
+
 // ── ما حول التأهيل: للعرض وحده ──
 export function around(stages) {
   const rest = (stages || []).filter((s) => !isSprint(s));

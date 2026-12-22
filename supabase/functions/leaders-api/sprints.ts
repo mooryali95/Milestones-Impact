@@ -7,7 +7,7 @@
 import type { Admin } from './admin.ts';
 import { SYSTEM_REQUIREMENT_CODES } from './content-lock.js';
 import { audit, db, Fail, must } from './core.ts';
-import { sprintOpens } from './stage-windows.js';
+import { sprintOpens, stageWindows } from './stage-windows.js';
 import { cleanConfig, cleanStageRules, DIMENSIONS, hardcodedFacts, LEVELS, stageRulesIssues, unknownTokens, VERIFIED_KINDS } from './logic.js';
 import { journeyFor } from './participant.ts';
 import { defaultProgramId, firstVersion, personalDefinition } from './programs.ts';
@@ -126,7 +126,7 @@ export function planLayout(b: Body, now: Live, milestones: any[], library: Libra
     const t = String(value ?? '').trim();
     if (t === String(before ?? '').trim()) return t;
     const why = hardcodedFacts(t);
-    if (why) bad(at, 'hardcoded', `${where}: ${why}`);
+    if (why) bad(at, 'hardcoded', `${where}: احذف العدد أو المدة من النص، فالمنصة تعرضهما من إعداد البند والسبرنت`);
     const unknown = unknownTokens(t, codes.map((c) => ({ code: c })));
     if (unknown.length) bad(at, 'token', `${where}: الرمز يشير إلى نشاط غير موجود: ${[...new Set(unknown)].join('، ')}`);
     return t;
@@ -404,6 +404,11 @@ export async function sprintOverride(a: Admin, p: any, def: any, stage: any, act
     const j: any = await journeyFor(p, { lite: true });
     if ((j.journey.find((s: any) => s.key === stage.key)?.items || []).some(touchedItem)) throw new Fail(`له عمل في ${name}، فلا يُزال من رحلته`, 409, 'sprint_progress');
   }
+  // وما انتهى موعده لا يُضاف: يصير صاحبه متأخرًا لحظة الإضافة
+  if (action === 'include' && def.cohort?.starts_on && !def.cohort.is_default) {
+    const to = (stageWindows(def.stages, def.cohort) as Record<string, any>)[stage.key]?.to;
+    if (to && new Date(Date.now() + RIYADH_MS).toISOString().slice(0, 10) > to) throw new Fail(`انتهى موعد ${name} في ${to}، فلا يُضاف إلى رحلته`, 409, 'sprint_ended');
+  }
   if (!own) return false;
   const { error } = await db.from('participant_stage_overrides').upsert({
     participant_id: p.id, program_id: def.program_id, stage_key: stage.key, action, note: note.slice(0, 1000), by_email: a.email, created_at: new Date().toISOString(),
@@ -412,4 +417,25 @@ export async function sprintOverride(a: Admin, p: any, def: any, stage: any, act
   if ((error as any)?.code === '23514') throw new Fail('تعديل عدد سبرنتات المشارك غير مفعّل بعد: يلزم تطبيق ترحيل القاعدة', 409, 'not_migrated');
   must({ data: null, error });
   return true;
+}
+
+/** تغيير مستوى معتمد يغيّر سبرنتات صاحبه: ما بدأه أو عمل فيه يبقى في رحلته (include) كما يمنع «أنقص» إخراجه. يُستدعى قبل كتابة المستوى.
+ * يعيد كاتب الإبقاء ليعمل بعد نجاح الاعتماد، أو null إن لم يخرج شيء بدأه */
+export async function keepBegun(a: Admin, p: any, def: any, before: any[], after: any[]): Promise<null | (() => Promise<string[]>)> {
+  if (!(def.stages || []).some(isSprint)) return null;
+  const overrides = await overridesOf(p, def.program_id);
+  const next = await sprintsWith(p, def, overrides, after);
+  const lost = (await sprintsWith(p, def, overrides, before)).filter((k) => !next.includes(k));
+  if (!lost.length) return null;
+  const today = new Date(Date.now() + RIYADH_MS).toISOString().slice(0, 10);
+  const opens = sprintOpens(def.stages, def.cohort) as Record<string, string>;
+  const j: any = await journeyFor(p, { lite: true });
+  const keep = lost.filter((k) => (opens[k] && today >= opens[k]) || (j.journey.find((s: any) => s.key === k)?.items || []).some(touchedItem));
+  if (!keep.length) return null;
+  return async () => {
+    must(await db.from('participant_stage_overrides').upsert(keep.map((k) => ({
+      participant_id: p.id, program_id: def.program_id, stage_key: k, action: 'include', note: 'بقي في رحلته بعد تغيير مستواه لأنه بدأه', by_email: a.email, created_at: new Date().toISOString(),
+    })), { onConflict: 'participant_id,program_id,stage_key' }));
+    return keep.map((k) => def.stages.find((s: any) => s.key === k)?.title_ar || k);
+  };
 }

@@ -312,6 +312,10 @@ test('التعارض يبقي المسودة ويعرض الأحدث، والخ�
   await page.getByRole('alertdialog').getByRole('button', { name: 'إلغاء' }).click();
   await expect(page).toHaveURL(/board/);
   await expect.poll(async () => (await titles(page))[0]).toBe('الانطلاق');
+  // «اعتمد نسختي فوقها» يسأل أولًا، والإلغاء يبقي المسودة
+  await page.getByTestId('sb-conflict').getByRole('button', { name: 'اعتمد نسختي فوقها' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('تُعتمد نسختك مكانها');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'إلغاء' }).click();
   st.conflict = false;
   await page.getByTestId('sb-conflict').getByRole('button', { name: 'حمّل الأحدث' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'حمّل الأحدث' }).click();

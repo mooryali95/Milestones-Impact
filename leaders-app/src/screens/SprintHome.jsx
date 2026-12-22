@@ -5,7 +5,7 @@
 // الفعل الأساسي في شريط الخطوة التالية وحده. الذهبي لمعنى واحد: «أنت هنا».
 import React, { useEffect, useRef, useState } from 'react';
 import { stageDates } from '../journey-copy.js';
-import { shownItemId, sprintItems, stepOf, unitOf, COUNT_LATER_AR, afterThis, completionMoment, momentId, opensLine, sprintMap, nextIn, sprintNo, sprintNow, sprintOf, sprintSteps, stepAction, waitingOn, weekLine } from '../sprint-view.js';
+import { shownItemId, sprintItems, stepOf, unitOf, COUNT_LATER_AR, afterThis, completionMoment, momentId, opensLine, sprintMap, nextIn, sprintNo, sprintNow, sprintOf, sprintSteps, stepAction, unseenDay, waitingOn, weekLine } from '../sprint-view.js';
 
 const STATE_AR = { done: 'تم', now: 'الآن', review: 'ينتظر غيرك', optional: 'اختياري', next: '' };
 const NODE_AR = { done: 'مكتمل', current: 'أنت هنا', open: 'مفتوح', next: 'لم يُفتح بعد' };
@@ -76,7 +76,8 @@ export function SprintWeek({ journey, here, next, now, advisor, session, onShow 
         <div className="spr-next" data-testid="sprint-waiting">
           {wait.review.length > 0 && <p>عند مستشارك: {wait.review.join('، ')}. ملاحظاته تصلك هنا.</p>}
           {wait.wait.length > 0 && <p>يكتمل من غيرك: {wait.wait.join('، ')}.</p>}
-          {!wait.review.length && !wait.wait.length && <p>{locked ? `${opensLine(lead, now)}.` : 'لا شيء مطلوب منك الآن.'}</p>}
+          {wait.day.length > 0 && <p data-testid="sprint-unseen">{unseenDay(wait.day)}</p>}
+          {!wait.review.length && !wait.wait.length && !wait.day.length && <p>{locked ? `${opensLine(lead, now)}.` : 'لا شيء مطلوب منك الآن.'}</p>}
         </div>
       ) : <div className="spr-next"><b>موعدك القادم</b><p>لا شيء تكتبه أو تقرؤه حتى ذلك اليوم.</p></div>}
       {session}

@@ -4,7 +4,7 @@ import fx from './sprint.fixture.json';
 import { effectiveRubric } from '../../supabase/functions/leaders-api/capstone.js';
 import { overdueSprint, whereNow } from '../../supabase/functions/leaders-api/now.js';
 import { formToStage, stageToForm } from '../../admin-app/src/methodology.js';
-import { autoCounts, cleanSprintRule, foldOffSprints, personalSprints, sharedStages, sprintIssues, sprintSettings, spreadSessions, TRACK_KEYS, tracksAt } from '../../supabase/functions/leaders-api/sprint.js';
+import { autoCounts, cleanSprintRule, foldOffSprints, personalSprints, pinnedMilestones, sharedStages, sprintsMove, sprintIssues, sprintSettings, spreadSessions, TRACK_KEYS, tracksAt } from '../../supabase/functions/leaders-api/sprint.js';
 import { distribute, partition, sprintProgram, sprintRequirements } from '../../supabase/functions/leaders-api/sprint-template.js';
 import { cleanStageRules, stageRules } from '../../supabase/functions/leaders-api/journey.js';
 import { cohortPlan, gradingEnds, participantWindows, sprintOpens, stageWindows } from '../../supabase/functions/leaders-api/stage-windows.js';
@@ -272,7 +272,9 @@ describe('حكم الإدارة من موعد السبرنت', () => {
     journey: journey(d, 'M1I1L1', { opens, today }).map((s) => (s.key === one.key ? { ...s, window: { from: '2027-01-03', to }, due_ext: ext } : s)),
   }, Date.parse(`${today}T07:00:00Z`)).verdict;
   it('انتهى موعده وبقي فيه عمل: متأخر باسمه وأيامه، ولو بقي على نهاية الدفعة أشهر', () => {
-    expect(at('2027-01-19')).toMatchObject({ state: 'late', tab: 'journey', text: `متأخر: لم يكمل «${one.title_ar}»، وانتهى موعده قبل 3 أيام` });
+    expect(at('2027-01-20')).toMatchObject({ state: 'late', tab: 'journey', text: `متأخر: لم يكمل «${one.title_ar}»، وانتهى موعده قبل 4 أيام` });
+    // المهلة نفسها التي في متابعة الدفعة والبريد (STAGE_GRACE_DAYS)
+    expect(at('2027-01-19').state).toBe('on_track');
   });
   it('في موعده، أو بتمديد: على المسار', () => {
     expect(at(to).state).toBe('on_track');
@@ -315,5 +317,48 @@ describe('القاعدة المحفوظة', () => {
     expect(personalSprints(d, 'M1I1L1')).toBe(d);
     expect(stageRules(fx.stages[0])).not.toHaveProperty('sprint');
     expect(cohortDefinition({ live: d, version: null, cohort: null }).requirements).toHaveLength(fx.requirements.filter((r) => r.active !== false).length);
+  });
+});
+
+describe('ما كشفه حكم الخبراء (2026-12-22)', () => {
+  const D = (n) => `2027-01-${String(n).padStart(2, '0')}`;
+  it('إنقاص سبرنت في أثناء الرحلة لا يزيد جلسات سبرنت مضى: جلساته إلى جاره', () => {
+    const d = make();
+    const full = TRACK_KEYS.find((k) => sprints(personalSprints(d, k)).length === 5);
+    const need = (o) => Object.fromEntries(personalSprints(d, full, o).requirements.filter((r) => r.kind === 'coaching').map((r) => [r.stage_key, r.config.sessions_required]));
+    const keys = sprints(d).map((s) => s.key);
+    const was = need({}), now = need({ overrides: { [keys[4]]: 'exclude' } });
+    for (const k of keys.slice(0, 3)) expect(now[k], k).toBe(was[k]);
+    expect(now[keys[3]]).toBe(was[keys[3]] + (was[keys[4]] || 0));
+  });
+  it('جلسة انتهت ولم يؤكَّد حضورها ليست تأخرًا على المشارك', () => {
+    const s = (over) => ({ key: 'a', title_ar: 'أ', sprint: { n: 1 }, status: 'active', window: { from: D(1), to: D(10) }, items: [{ id: 'c', kind: 'coaching', status: 'pending', required: true, activity: { type: 'coaching', can_book: false, sessions: [{ status: 'booked', awaiting: true }], ...over } }] });
+    expect(overdueSprint([s({})], Date.parse('2027-01-25T09:00:00Z'))).toBeNull();
+    expect(overdueSprint([s({ can_book: true })], Date.parse('2027-01-25T09:00:00Z'))).toMatchObject({ days: 15 });
+    expect(overdueSprint([s({ sessions: [] })], Date.parse('2027-01-25T09:00:00Z'))).toMatchObject({ days: 15 });
+  });
+  it('معالم الدفعة المثبتة تبقى حيث كانت في نسختها، والنسخة القديمة تقرأ الحي', () => {
+    const live = [{ id: 'm1', stage_key: 's1' }, { id: 'm2', stage_key: 's1' }, { id: 'm3', stage_key: 's9' }, { id: 'm4', stage_key: null }];
+    expect(pinnedMilestones(live, { stages: [] })).toBe(live);
+    expect(pinnedMilestones(live, { stages: [{ key: 's1' }, { key: 's2' }], milestone_stages: { m1: 's1', m2: 's2' } }).map((m) => [m.id, m.stage_key])).toEqual([['m1', 's1'], ['m2', 's2'], ['m4', null]]);
+  });
+  it('sprintsMove: التوزيع والمتلقون والمدة تُراجع، والاسم والبند الجديد لا', () => {
+    const d = make();
+    const [a, b] = sprints(d);
+    const edit = (key, x) => ({ ...d, stages: d.stages.map((s) => (s.key === key ? { ...s, ...x } : s)) });
+    expect(sprintsMove(d, edit(a.key, { title_ar: 'اسم آخر' }))).toBe(false);
+    expect(sprintsMove(d, { ...d, requirements: [...d.requirements, { id: 'جديد', stage_key: a.key, kind: 'check' }] })).toBe(false);
+    expect(sprintsMove(d, edit(a.key, { duration_days: 21 }))).toBe(true);
+    expect(sprintsMove(d, edit(b.key, { rules: { ...b.rules, sprint: { ...b.rules.sprint, for: ['M1I1L1'] } } }))).toBe(true);
+    const own = d.requirements.map((r, i) => ({ ...r, id: `r${i}` }));
+    const moved = own.map((r) => (r.stage_key === a.key ? { ...r, stage_key: b.key } : r));
+    expect(sprintsMove({ ...d, requirements: own }, { ...d, requirements: moved })).toBe(true);
+    expect(sprintsMove({ stages: [{ key: 'x', duration_days: 1 }] }, { stages: [{ key: 'x', duration_days: 9 }] })).toBe(false);
+  });
+  it('اليوم الحي في سبرنت لا يصل الجميع يُنبَّه إليه', () => {
+    const day = { kind: 'workshop', title_ar: 'اليوم الحي', required: true };
+    const codes = (x) => sprintIssues([{ title_ar: 'أ', for: ['M1I1L1'], reads: [], docs: [], others: [x] }]).map((i) => i.code);
+    expect(codes(day)).toContain('live_partial');
+    expect(codes({ ...day, required: false })).not.toContain('live_partial');
   });
 });

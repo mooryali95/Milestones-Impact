@@ -21,6 +21,7 @@ import { cleanScheduleReport, cutoffFrom } from './milestones.js';
 import { cohortMemberIds, defOf } from './programs.ts';
 import { journeyFor } from './participant.ts';
 import { currentStages } from './journey-map.js';
+import { pinnedMilestones } from './sprint.js';
 import { cohortPlan, planOffKeys } from './stage-windows.js';
 import { generateJourney, identityWithTemplate } from './journey-gen.js';
 import { impactSummary, PLAN_ACTIONS, planEdit, planEndsIssue, planImpact, planLock, planNotice, planRestartBlock, planWithIssues, sameSchedule } from './cohort-plan.js';
@@ -47,7 +48,7 @@ async function baseOf(c: any) {
   const titles = Object.fromEntries((raw.stages || []).map((s: any) => [s.key, s.title_ar]));
   const ms = must(await db.from('program_milestones').select('*').eq('program_id', c.program_id).eq('active', true)) || [];
   // البنود تعرّف المراحل المحمية من الإيقاف (planOffBlock) وجلسات التوجيه في المرحلة الموقوفة
-  return { stages, keys, titles, milestones: ms as any[], requirements: (def.requirements || []) as any[] };
+  return { stages, keys, titles, milestones: pinnedMilestones(ms as any[], raw), requirements: (def.requirements || []) as any[] };
 }
 
 // رحلة كل عضو كما يراها: موضعه الآن، وما أكمل من مراحل، وسجل معالمه (الإنجاز والتمديد)، فيُعاد حساب حالتها بالخطة الجديدة.

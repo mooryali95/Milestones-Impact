@@ -61,6 +61,7 @@ import { reviewerKind } from './model-review.js';
 import { visibilityOfCohort, visibilityOfParticipant } from './visibility.ts';
 import { examplesView, resolveVisibility } from './visibility.js';
 import { features } from './features.ts';
+import { handedIn } from './journey-map.js';
 import { participantWindows, stageWindows, personalCohort, sprintOpens, trackWindows } from './stage-windows.js';
 import { isSprint } from './sprint.js';
 import { AGREEMENT_KEY, agreementIntroAr, pastDueFields, RATER_SHARE_AR } from './learning-agreement.js';
@@ -732,7 +733,8 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
     // ما لم يُكتب له جدول يُؤرَّخ بنافذة مرحلته المحسوبة من بداية الدفعة (R0): المصدر نفسه الذي تعرضه الخريطة
     stages: whole.stages,
     // البطاقة بانتظار المراجع: معلم الوثيقة ومرحلة البطاقة لا يُحسبان متأخرين (cardWaitStages)
-    waiting: cardWaitStages(def.requirements, charterAct?.status || null, docWaits),
+    // وسبرنت سلّم المشارك ما عليه فيه: معلمه بانتظار غيره لا متأخر، بالقاعدة التي يحكم بها ملفه في الإدارة (handedIn)
+    waiting: new Set([...cardWaitStages(def.requirements, charterAct?.status || null, docWaits), ...journey.filter((s: any) => s.sprint && s.status === 'active' && handedIn(s)).map((s: any) => s.key)]),
     // وبعد القرار: أيام الانتظار تُضاف إلى موعد تلك المعالم (cardReviewGrace) فلا تُحسب تأخرًا على المشارك
     grace: cardReviewGrace(def.requirements, charterAct, docWaits),
     // تمديد مراحله (participant_due_extensions): نهاية المرحلة الممددة تؤرخ معالمها، فلا يُعد متأخرًا ولا عالقًا ولا يصله بريد التأخر

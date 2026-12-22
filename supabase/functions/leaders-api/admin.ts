@@ -520,7 +520,8 @@ export async function participants(b: Body, a: Admin | null = null) {
   ]);
   const [cardBy, docBy] = [by(iCards as any[]), by(iDocs as any[])];
   const cohortOf = new Map((cohorts || []).map((c: any) => [c.id, c]));
-  const journeys = await sprintJourneys(rows, (r) => cohortOf.get(cohortId(r)) || null);
+  // brief: البحث السريع واختيار الأسماء لا يعرضان الحكم، فلا تُبنى له رحلة كل مشارك
+  const journeys = b?.brief ? new Map<string, any[]>() : await sprintJourneys(rows, (r) => cohortOf.get(cohortId(r)) || null);
   const waitingOf = (r: any) => {
     const w = whereNow({ journey: journeys.get(r.id) || [], participant: { ...r, last_active_at: active[r.id] ?? r.last_login_at ?? null }, cohort: cohortOf.get(cohortId(r)) || null, waiting: waitingCounts({ status: r.status, requirements: reqBy.get(r.id) || [], models: modBy.get(r.id) || [], capstone: capBy.get(r.id)?.[0] || null }), initiative: initiativeOf(cardBy.get(r.id) || [], docBy.get(r.id)?.[0] || null) });
     return { ...w.waiting_on, verdict: w.verdict };
@@ -548,7 +549,10 @@ async function sprintJourneys(rows: any[], cohortFor: (r: any) => any): Promise<
     const full = await allFor(ids, () => db.from('participants').select('*').order('id'), 'id') as any[];
     const defs = new Map();
     await withBatchedReads(ids, () => Promise.all(Array.from({ length: 8 }, async () => {
-      for (let p = full.shift(); p; p = full.shift()) out.set(p.id, ((await journeyFor(p, { lite: true, defs })) as any).journey || []);
+      for (let p = full.shift(); p; p = full.shift()) {
+        // رحلة تعذّرت لا تُسقط حكم غيرها
+        try { out.set(p.id, ((await journeyFor(p, { lite: true, defs })) as any).journey || []); } catch (e) { console.error('participants sprints', p.id, e); }
+      }
     })));
   } catch (e) { console.error('participants sprints', e); }
   return out;
@@ -1141,7 +1145,11 @@ async function approveOne(a: Admin, p: any, levels: Record<string, string>, note
       admin_note: notes?.[d] ? String(notes[d]).slice(0, 500) : old?.admin_note || null,
     };
   });
+  // مستوى معتمد تغيّر في أثناء الرحلة: سبرنت بدأه لا يختفي منه (keepBegun في sprints.ts)
+  const keep = before.some((x: any) => x.approved_at) && rows.some((r) => before.find((x: any) => x.dimension === r.dimension)?.level !== r.level)
+    ? await (await import('./sprints.ts')).keepBegun(a, p, await journeyDefinition(p), before, rows) : null;
   must(await db.from('placements').upsert(rows));
+  if (keep) await audit('admin', a.email, 'sprint.keep', 'participants', id, null, { kept: await keep() });
   // سجل المسار و«جديد في مستواك» (بطاقة المسار): من المسار المعتمد قبله إن كان، إلى المعتمد الآن. لا يُسقط الاعتماد إن تعذّر
   const lvOf = (list: any[]) => Object.fromEntries(list.map((x: any) => [x.dimension, x.level]));
   const fromLv = before.length === DIMENSIONS.length && before.every((x: any) => x.approved_at) ? lvOf(before) : null;

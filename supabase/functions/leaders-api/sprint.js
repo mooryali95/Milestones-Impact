@@ -158,8 +158,9 @@ export function spreadSessions(counts, extra) {
 }
 
 /** بنود البرنامج بعد طي ما لا يُتلقى من السبرنتات. sprints مرتبة، وkept مفاتيح ما يُتلقى
- * @param {any[]} requirements @param {any[]} sprints @param {Set<string>} kept */
-export function foldSprints(requirements, sprints, kept) {
+ * near: جلسات ما خرج تذهب إلى السبرنت الذي ينطوي فيه وحده، فلا تزيد على سبرنت مضى
+ * @param {any[]} requirements @param {any[]} sprints @param {Set<string>} kept @param {{ near?: boolean }} [o] */
+export function foldSprints(requirements, sprints, kept, { near = false } = {}) {
   const target = foldTargets(sprints, kept);
   if (!target.size) return requirements;
   const order = new Map(sprints.map((s, i) => [s.key, i]));
@@ -170,19 +171,22 @@ export function foldSprints(requirements, sprints, kept) {
   const open = (r) => coach(r) && r.required !== false && !r.dimension && !r.level;
   const hosts = sprints.filter((s) => kept.has(s.key)).map((s) => requirements.filter((r) => r.stage_key === s.key && open(r)).sort(bySort)[0]).filter(Boolean);
   let extra = 0;
+  const direct = new Map();
   const moved = [];
   const stay = [];
   for (const r of requirements) {
     const to = target.get(r.stage_key);
     if (!to) { stay.push(r); continue; }
     if (SPRINT_LIVE_KINDS.includes(r.kind)) continue;
+    const host = near && open(r) ? hosts.find((h) => h.stage_key === to) : null;
+    if (host) { direct.set(host, (direct.get(host) || 0) + sessionsOf(r)); continue; }
     if (open(r) && hosts.length) { extra += sessionsOf(r); continue; }
     // الترتيب بعد بنود السبرنت الذي ينطوي فيه، بترتيب سبرنته الأصلي ثم ترتيبه فيه
-    moved.push({ ...r, stage_key: to, folded_from: r.stage_key, sort: 1000 * (1 + (order.get(r.stage_key) ?? 0)) + (Number(r.sort) || 0) });
+    moved.push(r.folded_from ? { ...r, stage_key: to } : { ...r, stage_key: to, folded_from: r.stage_key, sort: 1000 * (1 + (order.get(r.stage_key) ?? 0)) + (Number(r.sort) || 0) });
   }
-  if (!extra) return [...stay, ...moved];
+  if (!extra && !direct.size) return [...stay, ...moved];
   const next = spreadSessions(hosts.map(sessionsOf), extra);
-  const add = new Map(hosts.map((h, i) => [h, next[i] - sessionsOf(h)]));
+  const add = new Map(hosts.map((h, i) => [h, next[i] - sessionsOf(h) + (direct.get(h) || 0)]));
   return [...stay.map((r) => {
     const n = add.get(r) || 0;
     if (!n) return r;
@@ -221,7 +225,32 @@ export function personalSprints(def, key, { overrides = {} } = {}) {
   const kept = receivedSprints(sprints, key, overrides);
   const out = sprints.filter((s) => !kept.has(s.key)).map((s) => s.key);
   if (!out.length) return def;
-  return { ...def, stages: withoutSprints(def.stages, foldTargets(sprints, kept)), requirements: foldSprints(def.requirements || [], sprints, kept), sprints_out: out };
+  // ما أنقصه المستشار في أثناء الرحلة يُطوى فوق توزيع المسار نفسه: جلساته إلى جاره وحده، فلا يُعاد فتح سبرنت اكتمل بعدد جلساته
+  const own = receivedSprints(sprints, key, Object.fromEntries(Object.entries(overrides || {}).filter(([, v]) => v !== 'exclude')));
+  const base = foldSprints(def.requirements || [], sprints, own);
+  const cut = [...own].some((k) => !kept.has(k));
+  const requirements = cut ? foldSprints(base, sprints.filter((s) => own.has(s.key)), kept, { near: true }) : base;
+  return { ...def, stages: withoutSprints(def.stages, foldTargets(sprints, kept)), requirements, sprints_out: out };
+}
+
+// ── النسخة والدفعات ──
+/** المعالم كما كانت مواضعها في نسخة الدفعة: حفظ اللوحة ينقل معلمًا إلى سبرنت آخر، ولا يصل دفعة جارية قبل النشر.
+ * نسخة بلا milestone_stages (قبل السبرنتات) تقرأ البرنامج الحي كما كانت @template {{ id: string, stage_key?: string|null }} M @param {M[]} list @param {any} data @returns {M[]} */
+export function pinnedMilestones(list, data) {
+  const pin = data?.milestone_stages;
+  if (!pin) return list;
+  const keys = new Set((data.stages || []).map((s) => s.key));
+  return list.map((m) => (m.id in pin ? { ...m, stage_key: pin[m.id] } : m)).filter((m) => !m.stage_key || keys.has(m.stage_key));
+}
+/** هل تغيّر النسخة سبرنتات دفعة بدأت: من يتلقاها، أو مددها وترتيبها، أو موضع بند قائم؟ عندها يراجعها المدير ولا تُرقّى وحدها.
+ * الأسماء والنصوص والبنود الجديدة لا تُعد @param {any} from @param {any} to */
+export function sprintsMove(from, to) {
+  const list = (v) => (v?.stages || []).filter((s) => s.active !== false && isSprint(s)).sort(bySort);
+  const sig = (v) => JSON.stringify(list(v).map((s) => [s.key, sprintRule(s)?.for || null, Number(s.duration_days) || 0]));
+  if (!list(from).length && !list(to).length) return false;
+  if (sig(from) !== sig(to)) return true;
+  const was = new Map((from?.requirements || []).filter((r) => r.active !== false).map((r) => [r.id, r.stage_key]));
+  return (to?.requirements || []).some((r) => r.active !== false && was.has(r.id) && was.get(r.id) !== r.stage_key);
 }
 
 /** محتوى سبرنتات أوقفتها دفعة ينطوي في جاراتها بدل أن يسقط @param {any[]} stages @param {any[]} requirements @param {Set<string>} off */
@@ -365,6 +394,9 @@ export function sprintIssues(sprints, { library = { modules: [], models: [] }, l
   // بند يحسمه النظام ولا ينطوي (استبانة أيام التدريب) في سبرنت لا يصل الجميع يضيع على بقيتهم
   list.forEach((s, i) => {
     const lost = Array.isArray(s.for) && (s.others || []).find((r) => r.code === SPRINT_EVERYONE_CODE);
+    // optional-exempt: تنبيه للمدير في اللوحة لا عدّ إنجاز، واليوم الاختياري لا يستحقه
+    const day = Array.isArray(s.for) && s.for.length && (s.others || []).find((r) => ['workshop', 'meeting'].includes(r.kind) && r.required !== false);
+    if (day) add('warn', 'live_partial', i, `«${day.title_ar}» في ${name(i)} لا يصل ${tracksAr(TRACK_COUNT - s.for.length)}: انقله إلى ما يصل الجميع، أو أبقه لمن يتلقاه`);
     if (lost) add('error', 'system_partial', i, `«${lost.title_ar}» يخص الجميع، و${name(i)} لا يصل إليهم كلهم: انقله إلى ما يصل الجميع`);
   });
   const none = TRACK_KEYS.filter((k) => list.length && !list.some((s) => !s.for || s.for.includes(k)));

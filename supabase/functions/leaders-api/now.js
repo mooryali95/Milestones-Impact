@@ -5,7 +5,7 @@
 // المرحلة من currentStages (ما يراه المشارك في رحلته)، والانتظار من حالات التسليم في جداولها، وآخر نشاط من
 // last_active_at، والتالي من أقرب جلسة توجيه محجوزة وإلا أقرب معلم مستحق. لا يُخزَّن شيء.
 import { effectiveDue } from './due-extensions.js';
-import { currentStages, handedIn } from './journey-map.js';
+import { currentStages, handedIn, STAGE_GRACE_DAYS } from './journey-map.js';
 import { countAr } from './labels.js';
 
 const DAY = 864e5;
@@ -124,7 +124,8 @@ export function overdueSprint(journey, now = Date.now()) {
   for (const s of journey || []) {
     if (!s?.sprint || s.status !== 'active' || !s.window?.to || handedIn(s, new Date(now))) continue;
     const days = today - Math.floor(Date.parse(`${effectiveDue(s.window.to, s.due_ext)}T00:00:00Z`) / DAY);
-    if (days > 0) return { title: s.title_ar, days };
+    // المهلة نفسها التي تحسب بها متابعة الدفعة والبريد، فلا يكون متأخرًا في شاشة وفي موعده في أخرى
+    if (days > STAGE_GRACE_DAYS) return { title: s.title_ar, days };
   }
   return null;
 }

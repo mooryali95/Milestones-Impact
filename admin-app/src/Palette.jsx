@@ -30,7 +30,7 @@ const ownerOnly = (x) => x.kind === 'tab' && OWNER_TABS.has(String(x.id).split('
 async function loadIndex() {
   // الخبراء والدفعات والمبادرات كانت خارج البحث (تحليل لوحة الإدارة 2026-11-13). تعذّر مصدر لا يُسقط الفهرس
   const safe = (x) => x.catch(() => ({}));
-  const [p, o, c, e, g, k] = await Promise.all([L('admin.participants', {}), L('admin.orgs'), L('admin.catalog'),
+  const [p, o, c, e, g, k] = await Promise.all([L('admin.participants', { brief: true }), L('admin.orgs'), L('admin.catalog'),
     safe(L('admin.experts')), safe(L('admin.programs', {})), safe(L('admin.capstones', {}))]);
   // مجموعة القسم من مفاتيح الميزات نفسها التي يقرؤها الشريط (groupOf)، فلا يظهر قسم في «تجريبي» هناك وفي غيرها هنا
   const st = await L('admin.settings').catch(() => null);

@@ -246,3 +246,24 @@ describe('الأنماط لا تصطدم بغيرها', () => {
     for (const x of selectors) if (!/^:root(\[data-theme="dark"\])?$/.test(x)) expect(x).toContain('.spr-');
   });
 });
+
+describe('اليوم الحي في الشاشة', () => {
+  const now = new Date('2027-01-20T09:00:00Z');
+  const day = (over) => ({ id: 'w', kind: 'workshop', title_ar: 'اليوم الحي', status: 'pending', required: true, activity: { type: 'workshop', sessions: [{ starts_at: '2027-01-20T08:00:00Z', ends_at: '2027-01-20T12:00:00Z', attended: false, ...over }] } });
+  const doc = { id: 'm', kind: 'model', title_ar: 'بطاقة', status: 'pending', required: true, activity: { type: 'model', model_key: 'x' } };
+  const sp = (n, items, x = {}) => ({ key: `s${n}`, title_ar: `س${n}`, status: 'active', phase: 'qualification', sprint: { n, of: 2, unit: 'سبرنت' }, items, ...x });
+  it('الجلسة المفتوحة الآن تقود قبل عمل سبرنت أقدم، ويوم الختام كذلك', () => {
+    const j = [sp(1, [doc]), sp(2, [day({ open: true })])];
+    expect(nextIn(sprintNow(j, { now }), now).item.id).toBe('w');
+    const c = [sp(1, [doc]), { key: 'closing', title_ar: 'الختام', status: 'active', phase: 'qualification', items: [day({ open: true })] }];
+    expect(sprintNow(c, { now })).toMatchObject({ kind: 'stage', lead: { key: 'closing' } });
+    expect(nextIn(sprintNow([sp(1, [doc]), sp(2, [day({})])], { now }), now).item.id).toBe('m');
+  });
+  it('يوم انقضى بلا حضور مسجَّل: لا يُقال «أتممت» ولا «يكتمل من غيرك»', () => {
+    const j = [sp(1, [{ ...doc, status: 'done' }, day({ starts_at: '2027-01-10T08:00:00Z', ends_at: '2027-01-10T12:00:00Z' })])];
+    expect(waitingOn(j[0], now)).toEqual({ review: [], wait: [], day: ['اليوم الحي'] });
+    const m = completionMoment(j, { now });
+    expect(m.title).toBe('سلّمت ما عليك في «س1»');
+    expect(m.note).toContain('لم يُسجَّل حضورك بعد');
+  });
+});

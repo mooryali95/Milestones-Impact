@@ -28,7 +28,7 @@ import { demoCohortOf, refuseDemo, removeCohortDemo } from './demo-cohort.ts';
 import { eachWorkshop } from './optional.js';
 import { sessionCols } from './workshop-optional.ts';
 import { cleanCardGate, cleanConfig, trackKey } from './logic.js';
-import { isSprint, personalSprints, receivedSprints, sprintIssues, sprintLayout, sprintRule, sprintSettings } from './sprint.js';
+import { isSprint, personalSprints, pinnedMilestones, receivedSprints, sprintIssues, sprintLayout, sprintRule, sprintSettings, sprintsMove } from './sprint.js';
 import { gradingEnds } from './stage-windows.js';
 import { liveSprintLoads, sprintLibrary } from './sprint-library.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
@@ -208,7 +208,7 @@ export async function journeyDefinition(p: { id?: string | null; organization_id
       focus: cohort.focus || null,
       // بوابة البطاقة (cardGateOf في logic.js): غيابها قبل الترحيل يعني provisional
       card_gate: cohort.card_gate || null } : null,
-    milestones: ((await db.from('program_milestones').select('*').eq('program_id', programId).eq('active', true).order('sort')).data || []),
+    milestones: pinnedMilestones(((await db.from('program_milestones').select('*').eq('program_id', programId).eq('active', true).order('sort')).data || []) as any[], (version as any)?.data),
     version: version ? { id: version.id, number: version.number, label: version.label } : null,
   };
 }
@@ -568,7 +568,7 @@ async function snapshotVersion(a: Admin, programId: string, label: string, { reu
     const number = (last?.number || 0) + 1;
     const res = await db.from('program_versions').insert({
       program_id: programId, number, label: label.slice(0, 160) || `النسخة ${number}`,
-      data: await withCapstone(programId, programSnapshot(live.stages, live.requirements)), created_by: a.email,
+      data: await withMilestones(programId, await withCapstone(programId, programSnapshot(live.stages, live.requirements))), created_by: a.email,
     }).select('id, number, label, created_at').single();
     if ((res.error as any)?.code === '23505') continue;
     return must(res);
@@ -581,6 +581,13 @@ async function withCapstone(programId: string, snap: any) {
   const pr = must(await db.from('programs').select('*').eq('id', programId).maybeSingle()) as any;
   const cs = capstoneSettingsDiff(pr?.capstone_settings);
   return Object.keys(cs).length ? { ...snap, capstone_settings: cs } : snap;
+}
+
+// مواضع المعالم تُجمَّد مع نسخة فيها سبرنتات (pinnedMilestones)، لأن اللوحة تنقلها مع المحتوى قبل النشر. وغيرها كما كان
+async function withMilestones(programId: string, snap: any) {
+  if (!(snap.stages || []).some(isSprint)) return snap;
+  const rows = (must(await db.from('program_milestones').select('id, stage_key').eq('program_id', programId)) || []) as any[];
+  return { ...snap, milestone_stages: Object.fromEntries(rows.map((m) => [m.id, m.stage_key || null])) };
 }
 
 /** إعداد وثيقة المبادرة كما يسري على المشارك: من نسخة دفعته المجمدة، وإلا البرنامج الحي، والافتراض لما غاب (capstoneConfig) */
@@ -675,7 +682,8 @@ export async function programPublish(a: Admin, b: Body) {
       const pre: any = await cohortUpgrade(a, { id: c.id });
       if (pre.unchanged) { upgraded.push(c.name); continue; }
       if (pre.to?.id !== v.id) { held.push({ id: c.id, name: c.name, reason: 'حُفظت نسخة أحدث في اللحظة نفسها: رقِّها من ملفها' }); continue; }
-      const reason = pre.blocked || (pre.rubric_locked ? RUBRIC_ONE_AR.lockedHeld : '') || (pre.affected ? `${pre.affected} من أعضائها لهم تقدم فيما يُحذف` : '') || (pre.dropped?.length ? 'يسقط من إعدادها ما يحتاج مراجعتك' : '');
+      const reason = pre.blocked || (pre.rubric_locked ? RUBRIC_ONE_AR.lockedHeld : '') || (pre.affected ? `${pre.affected} من أعضائها لهم تقدم فيما يُحذف` : '') || (Object.values(pre.dropped || {}).some((x: any) => x?.length) ? `يسقط من إعدادها: ${(Object.values(pre.dropped) as string[][]).flat().join('، ')}` : '')
+        || (pre.sprints_move ? 'بدأت، والتعديل يغيّر سبرنتاتها أو مواعيدها: راجع أثره ثم رقِّها من ملفها' : '');
       if (reason) { held.push({ id: c.id, name: c.name, reason }); continue; }
       await cohortUpgrade(a, { id: c.id, confirm: true, auto: true });
       upgraded.push(c.name);
@@ -704,6 +712,8 @@ export async function programRestore(a: Admin, b: Body) {
   if (plan.disableStages.length) must(await db.from('journey_stages').update({ active: false }).eq('program_id', v.program_id).in('key', plan.disableStages));
   if (plan.requirements.length) must(await db.from('stage_requirements').upsert(plan.requirements.map((r: any) => ({ ...r, program_id: v.program_id }))));
   if (plan.disableRequirements.length) must(await db.from('stage_requirements').update({ active: false }).in('id', plan.disableRequirements));
+  // ومواضع المعالم معها، فلا يبقى معلم في سبرنت لم يعد فيه محتواه
+  for (const [mid, key] of Object.entries(v.data?.milestone_stages || {})) must(await db.from('program_milestones').update({ stage_key: key }).eq('id', mid).eq('program_id', v.program_id));
   // إعداد الوثيقة يعود كما كان في النسخة، وغيابه فيها يعني الافتراض
   if (JSON.stringify(capstoneSettingsDiff(v.data?.capstone_settings)) !== JSON.stringify(capstoneSettingsDiff(((await db.from('programs').select('*').eq('id', v.program_id).maybeSingle()).data as any)?.capstone_settings))) {
     must(await db.from('programs').update({ capstone_settings: capstoneSettingsDiff(v.data?.capstone_settings) }).eq('id', v.program_id));
@@ -1112,7 +1122,8 @@ export async function cohortUpgrade(a: Admin, b: Body) {
   const rubricAfter = capstoneSettingsFor(c, to.data?.capstone_settings || null).rubric;
   const rubricMoves = rubricDefFingerprint(rubricBefore) !== rubricDefFingerprint(rubricAfter);
   const rubricLocked = rubricMoves && (await R.cohortRubricLock(c.id)).locked;
-  const out = { success: true, to: { id: to.id, number: to.number, label: to.label }, diff: plan.diff, dropped: plan.dropped, affected, blocked: plan.blocked || null, ...(rubricLocked ? { rubric_locked: true } : {}) };
+  const begun = !!c.starts_on && String(c.starts_on) <= new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
+  const out = { success: true, to: { id: to.id, number: to.number, label: to.label }, diff: plan.diff, dropped: plan.dropped, affected, blocked: plan.blocked || null, ...(begun && sprintsMove(from, to.data) ? { sprints_move: true } : {}), ...(rubricLocked ? { rubric_locked: true } : {}) };
   if (b.confirm !== true) return { ...out, preview: true };
   if (plan.blocked) throw new Fail(plan.blocked, 400, 'upgrade_blocked');
   let lock: any = null;

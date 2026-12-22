@@ -135,8 +135,15 @@ export function stepAction(item) {
   return { label: `ابدأ «${t}»`, target: 'item' };
 }
 
+/** جلسة مفتوحة الآن لم يُسجَّل حضورها (itemState يعيد todo للورشة المفتوحة وحدها) */
+const inSession = (stage, now) => (stage.items || []).find((i) => i.required !== false && i.activity?.type === 'workshop' && itemState(i, now) === 'todo') || null;
 /** الخطوة التالية للشاشة كلها: من السبرنت الذي يقود، فإن لم يبق فيه إلا موعد قادم فمما فُتح معه */
 export function nextIn(here, now = new Date()) {
+  // من في القاعة الآن يسجل حضوره أولًا، ولو بقي عليه عمل من سبرنت أقدم
+  for (const stage of [here.lead, ...here.others]) {
+    const item = stage?.sprint && stage.status === 'active' ? inSession(stage, now) : null;
+    if (item) return { stage, item };
+  }
   for (const stage of [here.lead, ...here.others]) {
     const item = stage?.sprint && stage.status === 'active' ? sprintNext(stage, now) : null;
     if (item) return { stage, item };
@@ -145,9 +152,13 @@ export function nextIn(here, now = new Date()) {
 }
 /** ما ينتظر غير المشارك في السبرنت: عند مستشاره، أو يكتمل من مديره أو من سجل الحضور */
 export const waitingOn = (stage, now = new Date()) => {
-  const req = required(sprintItems(stage)).map((i) => [itemState(i, now), i.title_ar]);
-  return { review: req.filter(([s]) => s === 'review').map(([, t]) => t), wait: req.filter(([s]) => s === 'wait').map(([, t]) => t) };
+  const req = required(sprintItems(stage)).map((i) => [itemState(i, now), i.title_ar, i.activity?.type === 'workshop']);
+  // يوم حي انقضى بلا حضور مسجَّل: قد يكون غاب، فلا يُقال إن غيره يكمله
+  return { review: req.filter(([s]) => s === 'review').map(([, t]) => t), wait: req.filter(([s, , day]) => s === 'wait' && !day).map(([, t]) => t), day: req.filter(([s, , day]) => s === 'wait' && day).map(([, t]) => t) };
 };
+
+/** @param {string[]} days */
+export const unseenDay = (days) => (days.length ? `لم يُسجَّل حضورك بعد في: ${days.join('، ')}. إن لم تحضر فتواصل مع منسقك لترتيب البديل.` : '');
 
 // ── أين المشارك من رحلته؟ ──
 /** kind: before قبل الاعتماد، sprint في سبرنت، stage في مرحلة بعد السبرنتات (الختام، الأثر)، end لا شيء جارٍ
@@ -157,6 +168,8 @@ export function sprintNow(journey, { approved = true, now = new Date() } = {}) {
   if (!approved) return { kind: 'before', lead: null, others: [], waiting: false };
   const active = list.filter((s) => s.status === 'active');
   const lead = active.find((s) => !handedIn(s, now)) || null;
+  const hall = (journey || []).find((s) => !s.sprint && s.status === 'active' && s.lane !== 'service' && s.lane !== 'track' && inSession(s, now));
+  if (hall) return { kind: 'stage', lead: hall, others: [], waiting: false };
   if (lead) return { kind: 'sprint', lead, others: active.filter((s) => s !== lead && !handedIn(s, now)), waiting: false };
   const after = (journey || []).find((s) => !s.sprint && s.status === 'active' && s.lane !== 'service' && s.lane !== 'track' && (s.stage_mode || 'required') === 'required');
   if (after) return { kind: 'stage', lead: after, others: [], waiting: false };
@@ -247,11 +260,12 @@ export function completionMoment(journey, { approved = true, now = new Date() } 
   // ما سُلّم ولم يُراجع بعد، ولو اكتمل البند بتسليمه (accept: submitted)
   const review = items.some((i) => itemState(i, now) === 'review' || (i.activity?.type === 'model' && i.activity.status === 'submitted'));
   const next = afterThis(journey, stage, now);
+  const day = unseenDay(waitingOn(stage, now).day);
   return {
     stage, next,
-    title: `أتممت «${stage.title_ar}»`,
+    title: day ? `سلّمت ما عليك في «${stage.title_ar}»` : `أتممت «${stage.title_ar}»`,
     facts: [reads && `قرأت ${countAr(reads, 'بابًا واحدًا', 'بابين', 'أبواب', 'بابًا')}`, docs && `سلّمت ${countAr(docs, 'عملًا واحدًا', 'عملين', 'أعمال', 'عملًا')} من مبادرتك`, met && `حضرت ${countAr(met, 'جلسة واحدة', 'جلستين', 'جلسات', 'جلسة')}`].filter(Boolean),
-    note: review ? `ملاحظات مستشارك تصلك هنا${next?.stage.sprint ? '، ولا تؤخر ما بعدها' : ''}.` : '',
+    note: [day, review ? `ملاحظات مستشارك تصلك هنا${next?.stage.sprint ? '، ولا تؤخر ما بعدها' : ''}.` : ''].filter(Boolean).join(' '),
     nextLine: !next ? '' : next.stage.status !== 'locked' ? next.when : next.stage.sprint ? opensLine(next.stage, now) : next.when ? `يوم ${next.when}` : '',
   };
 }
