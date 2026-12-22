@@ -14,6 +14,7 @@
 // (index.ts يلفهما بـA.writer كما admin.cohort-save)، والمعاينة والسجل لكل مدير. لا ترحيل: الخطة في cohorts.schedule،
 // والسجل في leaders.audit_log القائم.
 import { audit, db, Fail, must } from './core.ts';
+import { appSettings } from './settings.ts';
 import * as OB from './observations.ts';
 import type { Admin } from './admin.ts';
 import { cohortDefinition, inProgram } from './logic.js';
@@ -21,6 +22,7 @@ import { cleanScheduleReport, cutoffFrom } from './milestones.js';
 import { cohortMemberIds, defOf } from './programs.ts';
 import { journeyFor } from './participant.ts';
 import { currentStages } from './journey-map.js';
+import { pinnedMilestones } from './sprint.js';
 import { cohortPlan, planOffKeys } from './stage-windows.js';
 import { generateJourney, identityWithTemplate } from './journey-gen.js';
 import { impactSummary, PLAN_ACTIONS, planEdit, planEndsIssue, planImpact, planLock, planNotice, planRestartBlock, planWithIssues, sameSchedule } from './cohort-plan.js';
@@ -47,7 +49,7 @@ async function baseOf(c: any) {
   const titles = Object.fromEntries((raw.stages || []).map((s: any) => [s.key, s.title_ar]));
   const ms = must(await db.from('program_milestones').select('*').eq('program_id', c.program_id).eq('active', true)) || [];
   // البنود تعرّف المراحل المحمية من الإيقاف (planOffBlock) وجلسات التوجيه في المرحلة الموقوفة
-  return { stages, keys, titles, milestones: ms as any[], requirements: (def.requirements || []) as any[] };
+  return { stages, keys, titles, milestones: pinnedMilestones(ms as any[], raw), requirements: (def.requirements || []) as any[] };
 }
 
 // رحلة كل عضو كما يراها: موضعه الآن، وما أكمل من مراحل، وسجل معالمه (الإنجاز والتمديد)، فيُعاد حساب حالتها بالخطة الجديدة.
@@ -297,7 +299,7 @@ export async function cohortPlanAction(a: Admin, b: Body) {
   // مولد الرحلة (journey-gen.js): المعاينة بلا حفظ، والحفظ بـsave: true بحراس الحفظ نفسها
   let gen: any = null, genAfter: any = null;
   if (op === 'generate') {
-    gen = generateJourney(b.inputs || {}, { stages: base.stages, requirements: base.requirements, cohort: c, today: new Date() });
+    gen = generateJourney(b.inputs || {}, { stages: base.stages, requirements: base.requirements, cohort: c, today: new Date(), blocked: (await appSettings()).blackout.ranges });
     if (!gen.ok) throw new Fail(gen.error.msg, 400, gen.error.code, gen.error.split ? { split: gen.error.split } : {});
     try { genAfter = cleanScheduleReport(gen.schedule, base.keys, base.titles).schedule; }
     catch (err) { throw new Fail((err as Error).message, 400, 'plan_invalid'); }

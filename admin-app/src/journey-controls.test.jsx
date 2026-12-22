@@ -150,4 +150,37 @@ describe('JourneyControls', () => {
     await flush();
     expect(host.textContent).toContain('نقل إلى مرحلة');
   });
+
+  const JOURNEY = [{ key: 'a', title_ar: 'القبول' }, { key: 's0', title_ar: 'الجدوى', sprint: { n: 1, of: 2, unit: 'دورة' } }, { key: 's1', title_ar: 'البناء', sprint: { n: 2, of: 2, unit: 'دورة' } }];
+  // السبرنتات من نسخة برنامجه المثبتة لدفعته، في رد الخادم نفسه
+  const PINNED = ['الجدوى', 'البناء', 'الدفاع'].map((t, i) => ({ key: `s${i}`, title_ar: t }));
+  const draw = async (props) => { act(() => root.render(<JourneyControls pid="p1" onDone={() => {}} {...props} />)); await flush(); };
+  it('سبرنتات المشارك: ما في رحلته وما ليس فيها، و«أضف» و«أنقص» بسبب، عبر admin.stage-override', async () => {
+    state = { advisors: [], card: null, judges: [], dues: [], sprints: PINNED };
+    await draw({ journey: JOURNEY });
+    expect(q('[data-testid="jc-sprints"] h4').textContent).toBe('الدورات في رحلته: 2 من 3');
+    expect([...host.querySelectorAll('[data-testid="jc-sprint-out"]')].map((x) => x.querySelector('span').textContent)).toEqual(['الدفاع ليس في رحلته']);
+    act(() => q('[data-testid="jc-sprint-on"]').click());
+    const form = q('[data-testid="jc-sprint-on-form"]');
+    act(() => setVal(form.querySelector('textarea'), 'قصير'));
+    expect(form.querySelector('button.primary').disabled).toBe(true);
+    act(() => setVal(form.querySelector('textarea'), 'يحتاج تدريبًا على الدفاع'));
+    await submit(form); await flush();
+    // ولا تُقرأ لوحة البناء: مسودتها قد تسبق نسخة دفعته
+    expect(calls.some(([a]) => a === 'admin.sprint-board')).toBe(false);
+    expect(calls.find(([a]) => a === 'admin.stage-override')[1]).toEqual({ participant_id: 'p1', stage_key: 's2', stage_action: 'include', note: 'يحتاج تدريبًا على الدفاع' });
+    act(() => host.querySelectorAll('[data-testid="jc-sprint-off"]')[1].click());
+    act(() => setVal(q('[data-testid="jc-sprint-off-form"] textarea'), 'أنجز ما يعادله سابقًا'));
+    await submit(q('[data-testid="jc-sprint-off-form"]')); await flush();
+    expect(calls.filter(([a]) => a === 'admin.stage-override').at(-1)[1]).toMatchObject({ stage_key: 's1', stage_action: 'exclude' });
+  });
+  it('الأخير لا يُنقص، والبرنامج بلا سبرنتات لا قسم له ولا طلب', async () => {
+    state = { advisors: [], card: null, judges: [], dues: [], sprints: PINNED };
+    await draw({ journey: JOURNEY.slice(0, 2) });
+    expect(q('[data-testid="jc-sprint-off"]')).toBeNull();
+    act(() => root.unmount()); root = createRoot(host); calls.length = 0;
+    await draw({ journey: JOURNEY.slice(0, 1) });
+    expect(q('[data-testid="jc-sprints"]')).toBeNull();
+    expect(calls.some(([a]) => a === 'admin.sprint-board')).toBe(false);
+  });
 });

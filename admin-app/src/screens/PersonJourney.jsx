@@ -310,7 +310,7 @@ export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, 
         </section>
       )}
 
-      {canWrite && p?.id && <JourneyControls pid={p.id} onDone={onDone} />}
+      {canWrite && p?.id && <JourneyControls pid={p.id} onDone={onDone} journey={journey} />}
       {general.length > 0 && <ParticipantMilestones p={p} list={general} title="معالم عامة" summary={null} canWrite={canWrite} onDone={onDone} />}
       <JourneyLedger list={r.journey_ledger} participantId={p.id} onTab={onTab} />
       <ContinuousCard c={r.continuous} />

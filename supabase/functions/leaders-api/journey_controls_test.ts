@@ -110,6 +110,19 @@ Deno.test('admin.journey-controls: يقرأ المواعيد والمحكّمي�
   } finally { J.stageSource.journey = prev; w.restore(); }
 });
 
+Deno.test('admin.journey-controls: السبرنتات من تعريف دفعته، وتعذّرها لا يُسقط بقية التحكم', async () => {
+  const w = installFake(seed());
+  const prev = J.stageSource.journey, list = J.sprintSource.list;
+  J.stageSource.journey = async () => ({ p: null, j: null });
+  try {
+    J.sprintSource.list = async (pid: string) => [{ key: 'sp-1', title_ar: pid === P ? 'الجدوى' : '' }];
+    assertEquals((await J.controls({ participant_id: P }) as any).sprints, [{ key: 'sp-1', title_ar: 'الجدوى' }]);
+    J.sprintSource.list = async () => { throw new Error('تعذّر'); };
+    const c: any = await J.controls({ participant_id: P });
+    assertEquals([c.sprints, c.dues.length], [[], 3]);
+  } finally { J.stageSource.journey = prev; J.sprintSource.list = list; w.restore(); }
+});
+
 Deno.test('الأفعال الجديدة مسماة في السجل وفي سجل الرحلة', () => {
   for (const a of ['due.extend', 'panel.judge-change']) {
     assert(AUDIT_AR[a as keyof typeof AUDIT_AR], `${a} مسمّى في AUDIT_AR`);

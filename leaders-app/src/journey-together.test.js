@@ -194,7 +194,7 @@ describe('مدة الرحلة من خطتها (planSpanDays)', () => {
     expect(pay).not.toMatch(/reduce\([^)]*duration_days/);
     expect(read('leaders-app/src/screens/Journey.jsx')).toContain('currentStages(journey)');
     expect(read('supabase/functions/leaders-api/nudge.js')).toContain('currentStages(journey)');
-    expect(read('supabase/functions/leaders-api/journey-map.js')).toContain('const cur = currentStages(j);');
+    expect(read('supabase/functions/leaders-api/journey-map.js')).toContain('const cur = currentStages(j, new Date(today));');
     expect(read('supabase/functions/leaders-api/cohort-plan.ts')).toContain('currentStages(j.journey || [])');
     expect(read('supabase/functions/leaders-api/guide.ts')).toContain('currentStages(j.journey || [])');
   });

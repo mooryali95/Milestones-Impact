@@ -19,6 +19,7 @@
 import { addDays, daysBetween } from './milestones.js';
 import { daysAr, stagePhase, stageRules, untilOf } from './journey.js';
 import { PHASE_AR } from './labels.js';
+import { isSprint } from './sprint.js';
 
 const isoDay = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -410,6 +411,36 @@ export function personalCohort(cohort, joinedAt) {
 // نافذة كل مرحلة { from, to } من خطة الدفعة (cohortPlan)، بالاسم القديم والشكل القديم لكل من يستورده
 export function stageWindows(stages, cohort = {}) {
   return cohortPlan(stages, cohort).windows;
+}
+/** تاريخ فتح كل سبرنت، وما يليه من التأهيل (يوم الختام)، من خطة الدفعة المؤرخة. بلا سبرنتات أو بلا تواريخ: {} @returns {Record<string, string>} */
+export function sprintOpens(stages, cohort = {}) {
+  const live = (stages || []).filter((s) => s.active !== false).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+  const first = live.findIndex((s) => isSprint(s));
+  const list = first < 0 ? [] : live.slice(first).filter((s) => isSprint(s) || (stagePhase(s) === 'qualification' && !stageRules(s).lane && stageRules(s).unlock === 'previous'));
+  if (!list.length || !cohort?.starts_on || cohort?.is_default) return {};
+  const w = stageWindows(stages, cohort);
+  return Object.fromEntries(list.filter((s) => w[s.key]?.from).map((s) => [s.key, w[s.key].from]));
+}
+/** نوافذ المراحل كما يعيشها مشارك: من خطة الدفعة كلها لا من سبرنتاته وحدها، فلا يقصر سبرنت لا يتلقاه موعد الختام وما بعده.
+ * mine: دفعته من يوم انضمامه (personalCohort). السبرنت ويوم الختام يبدآن في موعدهما المشترك، ومن انضم متأخرًا تتأخر نهاية سبرنتاته
+ * وحدها، ويوم الختام يومه للجميع. برنامج بلا سبرنتات: نوافذ الدفعة كما كانت
+ * @param {any[]} stages مراحل البرنامج كلها @param {any} cohort @param {any} mine @returns {Record<string, any>} */
+export function participantWindows(stages, cohort, mine) {
+  const w = stageWindows(stages, mine);
+  const opens = sprintOpens(stages, cohort);
+  if (!Object.keys(opens).length || mine?.starts_on === cohort?.starts_on) return w;
+  const plan = stageWindows(stages, cohort);
+  const sprint = new Set(stages.filter(isSprint).map((s) => s.key));
+  return { ...w, ...Object.fromEntries(Object.keys(opens).map((k) => [k, sprint.has(k) ? { ...plan[k], to: later(w[k]?.to, plan[k].to) } : plan[k]])) };
+}
+
+/** آخر يوم للتقييم (الوثيقة والتقييم الختامي): نهاية الدفعة، وفي رحلة سبرنتات يمتد أثرها بعد نهاية الدفعة (impact_after في
+ * journey-gen.js) نهاية خطتها، وإلا أُقفل تسليم الوثيقة قبل أن تُفتح مرحلته. برنامج بلا سبرنتات كما كان
+ * @param {any[]} stages @param {any} cohort @returns {string | null} */
+export function gradingEnds(stages, cohort) {
+  const ends = cohort?.ends_on ? String(cohort.ends_on).slice(0, 10) : null;
+  if (!ends || cohort.is_default || !(stages || []).some((s) => s.active !== false && isSprint(s))) return ends;
+  return later(cohortPlan(stages, cohort).end, ends);
 }
 
 // أين يقول الجدول إن الدفعة اليوم: المراحل التي تحوي نافذتها اليوم بترتيبها (أكثر من واحدة حين تسير معًا)، وإلا آخر مرحلة

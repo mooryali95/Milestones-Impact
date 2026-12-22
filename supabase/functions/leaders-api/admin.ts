@@ -60,6 +60,8 @@ import { canRequestRetake, openRetake, RETAKE_MAIL_SUBJECT, retakeReason, retake
 import { onboardingOf, servedTotal } from './onboarding.js';
 import { appSettings } from './settings.ts';
 import { renderJourneyText } from './journey.js';
+import { isSprint } from './sprint.js';
+import { withBatchedReads } from './batch-reads.ts';
 import { CARD_KEY, initiativeOf, waitingCounts, whereNow } from './now.js';
 import { MOVE_REASON_MIN, planMove } from './stage-move.js';
 import { BULK_APPROVE_MAX, mailForecast, notesFor, pickSample, planUniform, splitForApproval } from './approval.js';
@@ -495,7 +497,7 @@ export async function participants(b: Body, a: Admin | null = null) {
   const [progress, active, shownTitles] = await Promise.all([baselineProgress(rows.map((r) => r.id)), lastActiveFor(rows), displayTitles().catch(() => ({} as Record<string, { ar: string | null }>))]);
   // دفعة كل مشارك بالقاعدة نفسها التي تحكم رحلته (pickCohort): تسجيله الصريح، ثم دفعة جهته، ثم الافتراضية. لفلتر «الدفعات» في القائمة
   const [cohorts, enr] = await Promise.all([
-    db.from('cohorts').select('id, name, status, is_default, organization_id, starts_on, ends_on, created_at').then((r) => (r.data || []) as any[]),
+    db.from('cohorts').select('id, name, status, is_default, organization_id, program_id, starts_on, ends_on, created_at').then((r) => (r.data || []) as any[]),
     allFor(rows.map((r) => r.id), () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id').order('cohort_id')).catch(() => [] as any[]),
   ]);
   const enrBy = new Map<string, any[]>();
@@ -518,8 +520,10 @@ export async function participants(b: Body, a: Admin | null = null) {
   ]);
   const [cardBy, docBy] = [by(iCards as any[]), by(iDocs as any[])];
   const cohortOf = new Map((cohorts || []).map((c: any) => [c.id, c]));
+  // brief: البحث السريع واختيار الأسماء لا يعرضان الحكم، فلا تُبنى له رحلة كل مشارك
+  const journeys = b?.brief ? new Map<string, any[]>() : await sprintJourneys(rows, (r) => cohortOf.get(cohortId(r)) || null);
   const waitingOf = (r: any) => {
-    const w = whereNow({ participant: { ...r, last_active_at: active[r.id] ?? r.last_login_at ?? null }, cohort: cohortOf.get(cohortId(r)) || null, waiting: waitingCounts({ status: r.status, requirements: reqBy.get(r.id) || [], models: modBy.get(r.id) || [], capstone: capBy.get(r.id)?.[0] || null }), initiative: initiativeOf(cardBy.get(r.id) || [], docBy.get(r.id)?.[0] || null) });
+    const w = whereNow({ journey: journeys.get(r.id) || [], participant: { ...r, last_active_at: active[r.id] ?? r.last_login_at ?? null }, cohort: cohortOf.get(cohortId(r)) || null, waiting: waitingCounts({ status: r.status, requirements: reqBy.get(r.id) || [], models: modBy.get(r.id) || [], capstone: capBy.get(r.id)?.[0] || null }), initiative: initiativeOf(cardBy.get(r.id) || [], docBy.get(r.id)?.[0] || null) });
     return { ...w.waiting_on, verdict: w.verdict };
   };
   // effort وretake من سجل القياس نفسه (المصدر الواحد): وسم المستعجل وفلتره، وطلب الإعادة القائم
@@ -530,6 +534,28 @@ export async function participants(b: Body, a: Admin | null = null) {
     const g = progress[r.id] || null;
     return { ...r, initiative_stage: init[r.id]?.stage ?? null, employer_name: emp.get(r.id)?.employer_name ?? null, country: emp.get(r.id)?.country ?? null, last_active_at: active[r.id] ?? r.last_login_at ?? null, cohort_id: cohortId(r), waiting: waitingOf(r), onboarding: onboardingOf(r, g?.id ? g : null), effort: g?.status === 'submitted' ? g.effort || null : null, retake: g?.retake || null, can_retake: canRequestRetake(r, g?.id ? g : null), maybe_duplicate_of: dups.get(r.id) || [] };
   }), cohorts: cohorts.map((c) => ({ id: c.id, name: c.name })), track_titles: Object.fromEntries(Object.entries(shownTitles).filter(([, v]) => v?.ar).map(([k, v]) => [k, v.ar])), ...capInfo(fetched) };
+}
+
+// رحلات من هم في برنامج سبرنتات وحدهم، لحكم «متأخر» في القائمة كما في الملف (overdueSprint في now.js). بلا برنامج سبرنتات لا يُقرأ إلا
+// استعلام واحد، وتعذّرها يعيد الحكم إلى ما كان عليه ولا يُسقط القائمة
+async function sprintJourneys(rows: any[], cohortFor: (r: any) => any): Promise<Map<string, any[]>> {
+  const out = new Map<string, any[]>();
+  try {
+    const programs = new Set(((must(await db.from('journey_stages').select('program_id, rules').not('rules->sprint', 'is', null)) || []) as any[]).filter(isSprint).map((s) => s.program_id));
+    if (!programs.size) return out;
+    const ids = rows.filter((r) => ['placed', 'enrolled'].includes(r.status)).filter((r) => { const c = cohortFor(r); return c?.starts_on && !c.is_default && programs.has(c.program_id); }).map((r) => r.id);
+    if (!ids.length) return out;
+    // counting-exempt: صفوف معرّفات من القائمة المصفاة نفسها (listFilter)، لا عدّ
+    const full = await allFor(ids, () => db.from('participants').select('*').order('id'), 'id') as any[];
+    const defs = new Map();
+    await withBatchedReads(ids, () => Promise.all(Array.from({ length: 8 }, async () => {
+      for (let p = full.shift(); p; p = full.shift()) {
+        // رحلة تعذّرت لا تُسقط حكم غيرها
+        try { out.set(p.id, ((await journeyFor(p, { lite: true, defs })) as any).journey || []); } catch (e) { console.error('participants sprints', p.id, e); }
+      }
+    })));
+  } catch (e) { console.error('participants sprints', e); }
+  return out;
 }
 
 // جهة العمل والدولة لمعرّفات (الترحيل 20261130300000). تعذّر القراءة (العمود غائب) يعيد خريطة فارغة
@@ -1119,7 +1145,11 @@ async function approveOne(a: Admin, p: any, levels: Record<string, string>, note
       admin_note: notes?.[d] ? String(notes[d]).slice(0, 500) : old?.admin_note || null,
     };
   });
+  // مستوى معتمد تغيّر في أثناء الرحلة: سبرنت بدأه لا يختفي منه (keepBegun في sprints.ts)
+  const keep = before.some((x: any) => x.approved_at) && rows.some((r) => before.find((x: any) => x.dimension === r.dimension)?.level !== r.level)
+    ? await (await import('./sprints.ts')).keepBegun(a, p, await journeyDefinition(p), before, rows) : null;
   must(await db.from('placements').upsert(rows));
+  if (keep) await audit('admin', a.email, 'sprint.keep', 'participants', id, null, { kept: await keep() });
   // سجل المسار و«جديد في مستواك» (بطاقة المسار): من المسار المعتمد قبله إن كان، إلى المعتمد الآن. لا يُسقط الاعتماد إن تعذّر
   const lvOf = (list: any[]) => Object.fromEntries(list.map((x: any) => [x.dimension, x.level]));
   const fromLv = before.length === DIMENSIONS.length && before.every((x: any) => x.approved_at) ? lvOf(before) : null;
@@ -1401,8 +1431,10 @@ export async function stageOverride(a: Admin, b: Body) {
   const stage = def.stages.find((s: any) => s.key === String(b.stage_key || ''));
   if (!stage) throw new Fail('المرحلة ليست في رحلة هذا المشارك', 404);
   const action = b.stage_action == null || b.stage_action === '' ? null : String(b.stage_action);
-  if (action && !['open', 'complete', 'skip'].includes(action)) throw new Fail('إجراء غير معروف');
-  await writeOverride(a, p.id, def.program_id, stage.key, action, b.note);
+  if (action && !['open', 'complete', 'skip', 'include', 'exclude'].includes(action)) throw new Fail('إجراء غير معروف');
+  // السبرنت (sprints.ts): include وexclude يزيدان سبرنتات هذا المشارك أو ينقصانها بسبب مكتوب، وما يمنع التدخل يُفحص هناك
+  const sprinted = await (await import('./sprints.ts')).sprintOverride(a, p, def, stage, action, b.note);
+  if (!sprinted) await writeOverride(a, p.id, def.program_id, stage.key, action, b.note);
   await audit('admin', a.email, action ? `stage.${action}` : 'stage.reset', 'participants', p.id, null, { stage: stage.key, program: def.program_id, note: b.note || null });
   return { success: true };
 }
@@ -1435,6 +1467,12 @@ export async function stageMove(a: Admin, b: Body) {
   const plan = planMove(j.journey, String(b.stage_key || ''), b.choices && typeof b.choices === 'object' ? b.choices : {});
   if (!plan.ok) throw new Fail(plan.error, 400, 'stage_move');
   const program = j.def.program_id;
+  // سبرنت أُضيف لهذا المشارك وحده لا يُحذف تدخله فيخرج من رحلته (sprints.ts)
+  if (j.journey.some((s: any) => s.sprint && plan.clears.some((c) => c.key === s.key))) {
+    const out = await (await import('./sprints.ts')).droppedSprints(p, await journeyDefinition(p), plan.clears.map((c) => c.key));
+    const name = j.journey.find((s: any) => out.includes(s.key))?.title_ar;
+    if (name) throw new Fail(`«${name}» أُضيف لهذا المشارك وحده، ونقله يُخرجه من رحلته. ألغِ الإضافة أولًا أو دعه يكمله`, 409, 'sprint');
+  }
   // الكتابة كلها في معاملة واحدة (leaders.apply_stage_move، ترحيل 20261128100000): تُحذف التدخلات وتُكتب معًا أو لا يتغير شيء،
   // فلا يبقى مشارك في منتصف نقل. الصفوف بقاعدة writeOverride نفسها (الملاحظة مقصوصة، والكاتب، والوقت). قبل الترحيل يُرد النقل
   // بـnot_migrated صراحةً بدل كتابة غير ذرية (التدخل في مرحلة الواحدة يعمل كما كان)
@@ -1482,21 +1520,18 @@ export async function stageCreate(a: Admin, b: Body) {
   const phase = PHASE_ORDER.includes(b.phase) ? b.phase : 'qualification';
   const mode = STAGE_CREATE_MODES.includes(b.mode) ? b.mode : 'required';
   const days = Math.max(0, Math.min(365, Math.round(Number(b.duration_days) || 0)));
-  const { data: rows } = await db.from('journey_stages').select('key, sort, phase').eq('program_id', pid);
+  const rows = must(await db.from('journey_stages').select('*').eq('program_id', pid), 'تعذّرت قراءة المراحل') as any[];
   const { sort, shifted, next } = stageInsertAt(rows || [], phase);
-  const key = `s-${Date.now().toString(36)}`;
+  // المفتاح جديد حتمًا: الكتابة أدناه upsert، ومفتاح قائم يُكتب فوقه بدل أن يُرفض
+  let key = `s-${Date.now().toString(36)}`;
+  while (rows.some((s) => s.key === key)) key += 'x';
   const rules = mode === 'required' ? {} : { mode };
   const fresh = { key, title_ar: title, phase, sort, active: true, rules, duration_days: days };
   const moved = new Set(shifted.map((s: any) => s.key));
   await withGuard(pid, (list) => [...list.map((s: any) => (moved.has(s.key) ? { ...s, sort: Number(s.sort ?? 0) + 1 } : s)), fresh]);
-  // الإزاحة من الأكبر إلى الأصغر واحدة واحدة: لا تتكرر قيمة sort في أي لحظة، وإن انقطعت بقي الترتيب كما هو وفجوة لا أكثر
-  const stamp = { updated_at: new Date().toISOString(), updated_by: a.email };
-  for (const s of [...shifted].sort((x: any, y: any) => Number(y.sort) - Number(x.sort))) {
-    must(await db.from('journey_stages').update({ sort: Number(s.sort) + 1, ...stamp }).eq('program_id', pid).eq('key', s.key), 'تعذّر ترتيب المراحل');
-  }
-  const row = must(await db.from('journey_stages').insert({
-    program_id: pid, ...fresh, duration_label: '', ...stamp,
-  }).select('*').single(), 'تعذّر إنشاء المرحلة');
+  // الإزاحة والمرحلة الجديدة في عبارة كتابة واحدة: تُنشأ في موضعها ويُزاح ما بعدها معًا، أو لا يتغير شيء
+  const saved = await writeStages(a, shifted, [...shifted.map((s: any) => ({ ...s, sort: Number(s.sort ?? 0) + 1 })), { program_id: pid, ...fresh, duration_label: '' }], 'تعذّر إنشاء المرحلة، ولم يتغير شيء');
+  const row = saved.find((s: any) => s.key === key);
   await audit('admin', a.email, 'journey_stages.create', 'journey_stages', `${pid}:${key}`, null,
     { title_ar: title, phase, mode, duration_days: days, sort, shifted: shifted.map((s: any) => s.key), after_new: next?.key || null });
   return { success: true, row, shifted: shifted.map((s: any) => s.key), next: next?.key || null };
@@ -2025,6 +2060,9 @@ export async function save(a: Admin, b: Body) {
     const list = siblings || [];
     // المراحل نفسها لا مفاتيحها: مرجع «تبدأ مع» يُفحص بترتيبه وظهوره كما ستكون بعد الحفظ
     const shaped = list.map((s: any) => (s.key === b.row.key ? { ...s, ...('sort' in row ? { sort: row.sort } : {}), ...('active' in row ? { active: row.active } : {}) } : s));
+    // إعداد السبرنت من لوحته وحدها: نموذج مرحلة (أو عميل أقدم) لا يرسله لا يمحوه
+    const own = list.find((s: any) => s.key === b.row.key)?.rules?.sprint;
+    if (own && row.rules && typeof row.rules === 'object' && !('sprint' in row.rules)) row.rules = { ...row.rules, sprint: own };
     try { row.rules = cleanStageRules(row.rules, shaped, String(b.row.key)); }
     catch (err) { throw new Fail((err as Error).message, 400, 'rules'); }
     // المسار المستمر (T1، ب5.1 الحراس): مرحلة فيها القياس البعدي (E-POST) لا تصير مسارًا، فعليه يُبنى التقييم والتقرير
@@ -2258,6 +2296,19 @@ async function withGuard(pid: string, change: (list: any[]) => any[]) {
   if (bad) throw new Fail(bad.msg, 409, 'rules');
 }
 
+// كتابة مراحل كاملة في عبارة واحدة (upsert)، بعد حارس التحديث المفقود نفسه الذي للأنشطة: أي حفظ آخر لصف منها منذ قراءته يُرفض
+// 409 فلا يُكتب فوقه بقيم قديمة. read ما قُرئ من القائم، وrows ما يُكتب (ومعه الجديد إن وُجد)
+async function writeStages(a: Admin, read: any[], rows: any[], failed: string): Promise<any[]> {
+  if (read.length) {
+    const now = must(await db.from('journey_stages').select('key, updated_at, sort').eq('program_id', read[0].program_id).in('key', read.map((s) => s.key)), 'تعذّرت قراءة المراحل') as any[];
+    const m = new Map(now.map((s) => [s.key, s]));
+    if (read.some((s) => { const n = m.get(s.key); return !n || String(n.updated_at ?? '') !== String(s.updated_at ?? '') || Number(n.sort) !== Number(s.sort); }))
+      throw new Fail('عدّل مدير آخر هذه المراحل للتو، فلم يتغير شيء. حدّث الصفحة وأعد المحاولة', 409, 'conflict');
+  }
+  const stamp = { updated_at: new Date().toISOString(), updated_by: a.email };
+  return must(await db.from('journey_stages').upsert(rows.map((s) => ({ ...s, ...stamp })), { onConflict: 'program_id,key' }).select('*'), failed) as any[];
+}
+
 export async function reorder(a: Admin, b: Body) {
   requireWrite(a);
   const e = ENTITIES[b.entity];
@@ -2268,12 +2319,13 @@ export async function reorder(a: Admin, b: Body) {
   // المراحل تتكرر مفاتيحها بين البرامج، فيُرتَّب داخل برنامج واحد، وكل مفتاح في الطلب يجب أن يكون من مراحله
   if (b.entity === 'journey_stages') {
     const programId = /^[0-9a-f-]{36}$/.test(String(b.program_id || '')) ? String(b.program_id) : await defaultProgramId();
-    const { data } = await db.from('journey_stages').select('key').eq('program_id', programId);
-    const known = new Set((data || []).map((s: any) => s.key));
+    const rows = must(await db.from('journey_stages').select('*').eq('program_id', programId), 'تعذّرت قراءة المراحل') as any[];
+    const known = new Map(rows.map((s) => [s.key, s]));
     if (ids.some((k: string) => !known.has(k))) throw new Fail('في الترتيب مرحلة ليست من هذا البرنامج', 400, 'scope');
     const order = new Map(ids.map((id: string, i: number) => [id, i + 1]));
     await withGuard(programId, (list) => list.map((s: any) => (order.has(s.key) ? { ...s, sort: order.get(s.key) } : s)));
-    for (const [i, id] of ids.entries()) must(await db.from(e.table).update({ sort: i + 1, ...stamp }).eq('key', id).eq('program_id', programId), 'تعذّر الترتيب');
+    // في عبارة واحدة كترتيب الأنشطة أدناه: كان كل صف يُكتب وحده، فانقطاع في المنتصف يترك الرحلة بترتيب لم يختره أحد
+    await writeStages(a, ids.map((k: string) => known.get(k)), ids.map((k: string, i: number) => ({ ...known.get(k), sort: i + 1 })), 'تعذّر الترتيب، ولم يتغير شيء');
     await audit('admin', a.email, `${b.entity}.reorder`, b.entity, programId, null, ids);
     return { success: true };
   }

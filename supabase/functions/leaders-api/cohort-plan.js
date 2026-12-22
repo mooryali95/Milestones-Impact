@@ -14,6 +14,9 @@ import { addDays, cohortMilestones, daysBetween, distributeSchedule, lateNoticeA
 import { stageRules, daysAr, durationAr, GATE_STAGE_KEYS, untilAr, untilOf, withPlacementIssue } from './journey.js';
 import { latinDigits, plainInt } from './digits.js';
 import { SYSTEM_REQUIREMENT_CODES } from './content-lock.js';
+import { foldOffSprints, isSprint, SPRINT_LIVE_KINDS, sprintSettings } from './sprint.js';
+import { blockedAt, freeBetween, freeEnd, rangesIn } from './blackout.js';
+import { daysInWindow, sprintDayItems, SPRINT_WEEKDAYS } from './nadwa-days.js';
 
 // الوحدات (القرار 9): أيام وأسابيع، والأسبوع 7 أيام. «أيام العمل» في R5
 export const PLAN_UNITS = Object.freeze({ days: 1, weeks: 7 });
@@ -35,6 +38,8 @@ const SYSTEM_CODES = new Set(SYSTEM_REQUIREMENT_CODES);
 /** لماذا لا تُوقف هذه المرحلة في الدفعة، أو null. المحمية: بوابات القبول، وكل مرحلة فيها بند يحسمه النظام (قياس أو 360 أو
  * مشروع أو تقرير أو حالة أو رضا). ومرجع «تبدأ مع» لمرحلة تعمل: «أوقف أولًا ما يسير معها أو انقله» (القرار 22).
  * أما مرحلة مذكورة في «بعد مراحل» لغيرها فلا تُمنع: تُعاد كتابة القاعدة (planRules) وتسميها نافذة الأثر
+ * والسبرنت يُوقف ولو كان فيه بند يحسمه النظام: محتواه ينطوي في جاره (foldOffSprints) فلا يسقط قفله، إلا ما لا ينطوي (استبانة أو
+ * لقاء). ولا يُوقف آخر سبرنت يعمل، فلا يبقى للمحتوى مكان
  * @param {any} stage @param {{ stages?: any[], requirements?: any[], schedule?: any }} o
  * schedule: الخطة كما ستُحفظ، فما يُوقف معها في التعديل نفسه لا يمنعها */
 export function planOffBlock(stage, { stages = [], requirements = [], schedule = {} } = {}) {
@@ -43,11 +48,15 @@ export function planOffBlock(stage, { stages = [], requirements = [], schedule =
   if (PLAN_GATE_STAGES.includes(stage.key)) {
     return { code: 'protected', msg: `«${name}» من بوابات القبول، فلا تُوقف في دفعة: عليها يُبنى المسار وفتح ما بعدها` };
   }
-  const sys = (requirements || []).filter((r) => r.active !== false && r.stage_key === stage.key && SYSTEM_CODES.has(r.code));
+  const sprint = isSprint(stage);
+  const sys = (requirements || []).filter((r) => r.active !== false && r.stage_key === stage.key && SYSTEM_CODES.has(r.code) && (!sprint || SPRINT_LIVE_KINDS.includes(r.kind)));
   if (sys.length) {
     return { code: 'protected', msg: `«${name}» فيها ${sys.map((r) => `«${r.title_ar || r.code}»`).join(' و')} يحسمه النظام (قياس أو تقرير أو 360 أو مشروع)، فإيقافها يفتح ما بعدها بلا قفله أو يكسر التقرير` };
   }
   const off = planOffKeys(schedule);
+  if (sprint && !(stages || []).some((s) => s.active !== false && isSprint(s) && s.key !== stage.key && !off.has(s.key))) {
+    return { code: 'last_sprint', msg: `إيقاف «${name}» لا يبقي لهذه الدفعة أي ${sprintSettings(stages).unit}، فلا يكون لمحتواها مكان. أعد غيره أولًا` };
+  }
   // «تسير مع» الفعلية في الدفعة (R3a): من خطتها فوق قاعدة النسخة
   const eff = planWithRules((stages || []).filter((s) => !off.has(s.key) || s.key === stage.key), schedule);
   const riders = eff.filter((s) => s.key !== stage.key && s.active !== false && !off.has(s.key) && stageRules(s).unlock === 'with' && stageRules(s).with === stage.key);
@@ -75,8 +84,10 @@ export function planRestartBlock(stage, { stages = [], schedule = {} } = {}) {
  * @param {{ stages?: any[], requirements?: any[], schedule?: any }} o @returns {string} نص المنع أو '' */
 export function planUpgradeBlock({ stages = [], requirements = [], schedule = {} } = {}) {
   const off = planOffKeys(schedule);
-  const msgs = (stages || []).filter((s) => s.active !== false && off.has(s.key)).map((s) => planOffBlock(s, { stages, requirements, schedule }))
-    .filter((b) => b && b.code === 'protected').map((b) => b.msg);
+  const blocks = (stages || []).filter((s) => s.active !== false && off.has(s.key)).map((s) => planOffBlock(s, { stages, requirements, schedule }));
+  // نسخة لا يبقى فيها سبرنت يعمل لهذه الدفعة: تُذكر مرة واحدة ولو أُوقف فيها أكثر من سبرنت
+  const last = blocks.find((b) => b?.code === 'last_sprint');
+  const msgs = blocks.filter((b) => b && (b.code === 'protected' || b === last)).map((b) => b.msg);
   return msgs.length ? `${msgs.join('، و')}. وهي موقوفة لهذه الدفعة: أعدها من تبويب «الرحلة» ثم رقِّ النسخة` : '';
 }
 
@@ -417,7 +428,9 @@ export function planDatesResolve({ stage, plan, cohort = {}, entry = null, start
 // فتبقى الخطة نسبية ويتبع ما بعد كل مرحلة مدتها. يقترح للإلزامية وحدها، والاختيارية وعند الطلب تبقى بمدتها. وcohortPlan
 // يضع كل مجموعة بعد سابقتها، الاختيارية منها أيضًا، فما تأخذه غير الإلزامية من المسار يُطرح من مدة الدفعة قبل التوزيع،
 // ويُتحقق بcohortPlan نفسه أن الرحلة تنتهي يوم نهاية الدفعة. schedule: خطة الدفعة الحالية (مددها وحدها تُقرأ هنا)
-export function suggestDays(stages, startsOn, endsOn, schedule = {}) {
+export function suggestDays(stages, startsOn, endsOn, schedule = {}, blocked = []) {
+  // برنامج السبرنتات له توزيعه: المدة على سبرنتاته هي، لا على يوم الختام
+  if ((stages || []).some((s) => s.active !== false && isSprint(s) && !planOff(schedule?.[s.key]))) return sprintSpread(stages, startsOn, endsOn, { schedule, blocked }).days;
   // الموقوفة لهذه الدفعة لا تأخذ من مدتها شيئًا (R2b)
   const off = planOffKeys(schedule);
   // والتوازي الخاص بالدفعة (R3a): المجموعات وإزاحاتها من خطتها، فيقترح التوزيع ما ترسمه الخطة
@@ -450,6 +463,166 @@ export function suggestDays(stages, startsOn, endsOn, schedule = {}) {
     out = daysFor(addDays(endsOn, -reserve));
   }
   return best ? best.out : out;
+}
+
+// ══ توزيع مدة الدفعة على سبرنتاتها ══
+// أقل سبرنت ثلاثة أيام، وفيها يوم عمل واحد على الأقل أيًا كان يوم بدايته
+export const SPRINT_DAYS_MIN = 3;
+// المتابعة بعد الختام تبقى داخل مدة الدفعة ما دام للسبرنتات هذه النسبة من مدتها في البرنامج على الأقل
+const SPRINT_SHRINK = 0.6;
+/** يوزع مجموعًا على أوزان، لكل منها حد أدنى، والباقي لأكبر الكسور ثم للأسبق @param {number} total @param {number[]} weights @param {number} min */
+function shareDays(total, weights, min) {
+  const out = weights.map(() => min);
+  const rest = total - min * weights.length;
+  if (rest <= 0) return out;
+  // ما فوق الحد الأدنى يُوزع بما ينقص كلًا عن نصيبه النسبي
+  const sum = weights.reduce((a, b) => a + b, 0) || 1;
+  const need = weights.map((w) => Math.max(0, (total * w) / sum - min));
+  const all = need.reduce((a, b) => a + b, 0) || 1;
+  const raw = need.map((x) => (rest * x) / all);
+  raw.forEach((x, i) => { out[i] += Math.floor(x); });
+  let left = total - out.reduce((a, b) => a + b, 0);
+  for (const i of raw.map((x, k) => k).sort((a, b) => (raw[b] % 1) - (raw[a] % 1) || a - b)) { if (left <= 0) break; out[i] += 1; left -= 1; }
+  return out;
+}
+/** مدد مراحل برنامج السبرنتات في دفعة: المدة على السبرنتات العاملة أيًا كان عددها، ثم يوم الختام بعد آخرها، ثم الأثر بعده.
+ * ما يسع الأثر داخل المدة يبقى داخلها ويُمد معه، وما لا يسعه تأخذه السبرنتات كله ويمتد الأثر بعد نهاية الدفعة (impact_after).
+ * المثبت بتاريخ وما في kept لا يُمس: السبرنتات قبل المثبت تنتهي قبله بيوم.
+ * blocked: الأيام المحجوبة (blackout.js): لا ينتهي فيها سبرنت ولا يقع فيها ختام، ويُمد ما وقعت داخله بقدرها. بلا تقاطع لا تغيّر شيئًا
+ * prep: أيام التهيئة قبل أول سبرنت (null: تبقى مراحل القبول كما هي). weekdays وrequirements: ليقع يوم الختام في يوم مسموح
+ * @param {any[]} stages @param {string} start @param {string} end
+ * @param {{ schedule?: any, kept?: Set<string>, prep?: number | null, weekdays?: number[], requirements?: any[], cohort?: any, blocked?: any[] }} [o]
+ * @returns {{ days: Record<string, number>, impact_after: string | null, min_days: number | null, anchor?: string | null }} min_days: أقصر مدة
+ *  تسع الرحلة إن ضاقت عنها، وanchor: المرحلة المثبتة التي ضاق ما قبلها */
+export function sprintSpread(stages, start, end, { schedule = {}, kept = new Set(), prep = null, weekdays = [...SPRINT_WEEKDAYS], requirements = [], cohort = {}, blocked = [] } = {}) {
+  const shut = rangesIn(blocked, start, end);
+  const sched = schedule && typeof schedule === 'object' ? schedule : {};
+  const live = (stages || []).filter((s) => s.active !== false && !planOff(sched[s.key])).sort(sortOf);
+  const chain = live.filter((s) => !planTrack(s) && !planService(s));
+  const free = (s) => !kept.has(s.key) && !planPinned(sched[s.key]);
+  const required = (s) => stageRules(s).mode === 'required';
+  const program = (s) => Math.max(0, Math.round(Number(s.duration_days) || 0));
+  const first = chain.findIndex(isSprint);
+  const last = chain.reduce((m, s, i) => (isSprint(s) ? i : m), -1);
+  /** @type {Record<string, number>} */
+  const days = {};
+  const planOf = () => cohortPlan(live, { ...cohort, starts_on: start, ends_on: end, is_default: false,
+    schedule: { ...sched, ...Object.fromEntries(Object.entries(days).map(([k, n]) => [k, { ...(sched[k] || {}), days: n }])) } });
+  const endOf = (keys, p = planOf()) => keys.map((k) => p.byKey[k]?.to).filter(Boolean).sort().pop() || null;
+  const out = (min_days = null, impact_after = null) => ({ days, impact_after, min_days });
+  const mine = chain.filter((s) => isSprint(s) && free(s));
+  if (first < 0 || !mine.length) return out();
+
+  // التهيئة: أيامها على مراحل القبول الإلزامية بنسبة مددها. وما بعد السبرنتات بمدد برنامجه
+  const before = chain.slice(0, first).filter((s) => free(s) && required(s));
+  if (prep != null && before.length && before.length === chain.slice(0, first).filter(required).length) {
+    const d = distributeSchedule(before, start, addDays(start, Math.max(prep, before.length) - 1));
+    for (const s of before) if (d[s.key]) days[s.key] = daysBetween(d[s.key].start, d[s.key].end) + 1;
+  }
+  const tail = chain.slice(last + 1);
+  const cut = tail.findIndex((s) => s.phase === 'impact');
+  const closing = cut < 0 ? tail : tail.slice(0, cut);
+  const impact = cut < 0 ? [] : tail.slice(cut);
+  for (const s of tail) if (free(s)) days[s.key] = Math.max(planDaysMin(s), program(s));
+  const avg = (() => { const k = mine.map(program).filter(Boolean); return k.length ? k.reduce((a, b) => a + b, 0) / k.length : 14; })();
+  const weight = new Map([...mine, ...impact].map((s) => [s.key, program(s) || (isSprint(s) ? avg : 1)]));
+  for (const s of mine) days[s.key] = Math.max(SPRINT_DAYS_MIN, Math.round(/** @type {number} */ (weight.get(s.key))));
+
+  // الأيام المحجوبة: net مدة العمل، وdays مدتها على التقويم. السبرنت يُمد حتى يحوي أيام عمله ولا ينتهي في محجوب، ومثله الختام،
+  // والسبرنت الذي يليه ختام يقع في محجوب يُمد إلى أول يوم بعده
+  const net = { ...days };
+  const flex = shut.length ? chain.filter((s) => free(s) && (isSprint(s) || closing.includes(s))) : [];
+  const fit = () => {
+    for (const s of flex) days[s.key] = net[s.key];
+    flex.forEach((s, i) => {
+      const w = planOf().byKey[s.key];
+      if (!w?.from || !w.to) return;
+      let to = freeEnd(w.from, net[s.key], shut);
+      const next = flex[i + 1];
+      // ولا هو نفسه في محجوب، ولو تجاورت فترتان
+      const hit = () => blockedAt(addDays(to, 1), shut) || blockedAt(to, shut);
+      if (next && closing.includes(next)) for (let r = hit(); r; r = hit()) to = addDays(r.to, 1);
+      days[s.key] = Math.min(PLAN_DAYS_MAX, daysBetween(w.from, to) + 1);
+    });
+  };
+  // ما بقي قبل النهاية بأيام العمل، وما تجاوزها بأيام التقويم: التجاوز داخل محجوب تجاوز
+  const gap = (a, b) => (shut.length && a <= b ? freeBetween(a, b, shut) : daysBetween(a, b));
+  fit();
+
+  // المثبت بين السبرنتات أو بعدها يقطع التوزيع: ما قبله ينتهي قبله بيوم
+  const segments = [];
+  let seg = [];
+  for (const s of chain.slice(first)) {
+    if (seg.length && planPinned(sched[s.key]) && sched[s.key].start) { segments.push({ list: seg, until: addDays(sched[s.key].start, -1), anchor: s }); seg = []; }
+    else if (isSprint(s) && free(s)) seg.push(s);
+    else if (seg.length && !impact.includes(s)) seg.push(s);
+  }
+  if (seg.length) segments.push({ list: seg, until: null, anchor: null });
+
+  let short = 0, after = null, anchored = null;
+  for (const { list, until, anchor } of segments) {
+    const spr = list.filter((s) => isSprint(s) && free(s));
+    const core = list.map((s) => s.key);
+    let grow = spr, keys = core, target = until && until < end ? until : end;
+    if (!until) {
+      const whole = [...core, ...impact.map((s) => s.key)];
+      const spare = gap(/** @type {string} */ (endOf(whole)), end);
+      const base = spr.reduce((a, s) => a + net[s.key], 0);
+      if (impact.length && spare >= 0) { keys = whole; grow = [...spr, ...impact.filter((s) => free(s) && required(s))]; }
+      else if (impact.length && base + spare >= Math.max(SPRINT_DAYS_MIN * spr.length, SPRINT_SHRINK * base)) keys = whole;
+    }
+    const w = grow.map((s) => /** @type {number} */ (weight.get(s.key)));
+    let total = grow.reduce((a, s) => a + net[s.key], 0);
+    let best = null, fits = 0, over = Infinity;
+    const least = SPRINT_DAYS_MIN * grow.length;
+    // المجموعة «تسير معًا» تجعل مجموع المدد أطول من مداها، فيُصحح بالفرق نفسه الذي تقوله الخطة
+    for (let i = 0; i < (shut.length ? 24 : 8); i++) {
+      const got = gap(/** @type {string} */ (endOf(keys)), target);
+      const score = got < 0 ? 1e4 - got : got;
+      if (!best || score < best.score) best = { score, got, days: { ...days }, net: { ...net } };
+      if (!got) break;
+      const had = total;
+      total += got;
+      // مع المحجوب يقفز اليوم الواحد فترة كاملة، فيُحصر المجموع بين ما وسعته المدة وما تجاوزها
+      if (shut.length) {
+        if (got > 0) fits = Math.max(fits, had); else over = Math.min(over, had);
+        if (total <= fits || total >= over) total = Math.floor((fits + over) / 2);
+        if (total < least && had > least) total = least;
+        if (total === had || total === fits) break;
+      }
+      if (total < SPRINT_DAYS_MIN * grow.length) { short = Math.max(short, SPRINT_DAYS_MIN * grow.length - total); anchored = anchored || anchor; break; }
+      shareDays(total, w, SPRINT_DAYS_MIN).forEach((n, k) => { net[grow[k].key] = days[grow[k].key] = Math.min(PLAN_DAYS_MAX, n); });
+      fit();
+    }
+    if (best && !short) { Object.assign(days, best.days); Object.assign(net, best.net); }
+  }
+  if (short) return { ...out(daysBetween(start, addDays(end, short)) + 1), anchor: anchored ? anchored.title_ar || anchored.key : null };
+
+  // يوم الختام في يوم مسموح: يُقصّر آخر سبرنت يومًا بعد يوم حتى يقع فيه، فلا يُفتح يوم حضوره في عطلة
+  const closers = closing.filter(free);
+  const tight = () => sprintDayItems({ stages: closers, requirements, windows: planOf().windows, off: planOffKeys(sched), cohort, any: true })
+    .some((x) => x.from && daysInWindow(x.from, x.to, weekdays, shut).length < Math.min(x.count, daysBetween(x.from, x.to) + 1));
+  if (closers.length && tight()) {
+    const keep = { ...days };
+    const inShut = (s) => shut.length > 0 && !!blockedAt(planOf().byKey[s.key]?.to, shut);
+    let moved = null;
+    for (let i = 0; i < 6; i++) {
+      moved = [...mine].reverse().find((x) => days[x.key] > SPRINT_DAYS_MIN) || null;
+      if (!moved) break;
+      days[moved.key] -= 1;
+      if (!tight() && !inShut(moved)) break;
+    }
+    if (tight() || (moved && inShut(moved))) {
+      Object.assign(days, keep);
+      // قبله أيام محجوبة فلا يُقصّر إليها: يُمد آخر سبرنت يومًا بعد يوم ما دام الختام داخل المدة
+      const s = shut.length ? mine[mine.length - 1] : null;
+      for (let i = 0; s && i < 6 && tight(); i++) days[s.key] += 1;
+      if (s && (tight() || (endOf(closers.map((x) => x.key)) || '') > end)) Object.assign(days, keep);
+    }
+  }
+  const fin = endOf(impact.map((s) => s.key));
+  if (fin && fin > end) after = fin;
+  return out(null, after);
 }
 
 // لماذا لا تُحفظ خطة هذه الدفعة، أو '' (البند 4.5 والقرار 21)
@@ -560,13 +733,27 @@ export function planImpact({ stages = [], before = {}, after = {}, cohort = {}, 
     // «أبلغ المشاركين» (القرار 13): من في الرحلة ولم ينهها
     notify = { members: people.filter((p) => p.at).length };
   }
+  // السبرنت الموقوف: محتواه ينطوي في جاره. إلى أين، من قاعدة الطي نفسها
+  const folds = foldsOf(stages, stopped, after, titleOf);
   const bookedRows = stopped.map((k) => ({ key: k, title: titleOf.get(k), sessions: Number(booked?.[k]) || 0 })).filter((x) => x.sessions > 0);
+  // سبرنت فُتح بتاريخه ويتأخر موعده: يُقفل على من فُتح له حتى الموعد الجديد، فيُقال قبل الحفظ
+  const day = today ? new Date(today).toISOString().slice(0, 10) : null;
+  const relock = !day || cohort.is_default ? [] : changes.filter((x) => !x.off && !x.track && x.before.from && x.before.from <= day && x.after.from > day && isSprint(stages.find((s) => s.key === x.key)))
+    .map((x) => ({ key: x.key, title: x.title, until: x.after.from }));
   return {
+    ...(relock.length ? { relock } : {}),
     changes, stopped, started, end: { before: p0.end, after: p1.end, shift }, ...(ends ? { ends } : {}), total: { before: p0.total_days, after: p1.total_days },
     day_rules: dayRules, rewrites, milestones: moved, excluded, restored, people: who, moving, reenabled, booked: bookedRows, late, mail, notify, issues: p1.issues,
     open: cohort.is_default ? { members: Array.isArray(people) ? people.length : null } : null,
-    ...(p1.tracks ? { titles: Object.fromEntries(titleOf) } : {}),
+    ...(p1.tracks ? { titles: Object.fromEntries(titleOf) } : {}), ...(folds.length ? { folds } : {}),
   };
+}
+
+function foldsOf(stages, stopped, after, titleOf) {
+  const keys = (stages || []).filter((s) => isSprint(s) && stopped.includes(s.key)).map((s) => s.key);
+  if (!keys.length) return [];
+  return foldOffSprints(stages, keys.map((k) => ({ id: k, kind: 'reading', stage_key: k })), planOffKeys(after)).filter((r) => r.folded_from)
+    .map((r) => ({ key: r.folded_from, title: titleOf.get(r.folded_from), to: r.stage_key, to_title: titleOf.get(r.stage_key) }));
 }
 
 // سطور نافذة الأثر بالعربية، من planImpact وحده، فتقول اللوحة ما يقوله الخادم بالكلمات نفسها
@@ -601,6 +788,10 @@ export function impactLines(impact, fmt = (d) => d, { notify = false } = {}) {
     // التثبيت بتاريخ (التواريخ المباشرة) وتحريره: يُقال صراحة، لأن المثبتة لا تتحرك بعدها بتغيير ما قبلها
     const pin = x.after.source === 'pinned' && x.before.source !== 'pinned' ? '، مثبتة بتاريخها فلا تتبع ما قبلها' : x.before.source === 'pinned' && x.after.source !== 'pinned' ? '، وتتبع المدد بعد أن كانت مثبتة بتاريخ' : '';
     out.push({ key: `c-${x.key}`, kind: 'change', text: `${x.title}: ${lead}${when}${pin}` });
+  }
+  for (const x of impact.relock || []) out.push({ key: `relock-${x.key}`, kind: 'warn', text: `«${x.title}» مفتوح الآن، وبهذا التعديل يُقفل على المشاركين حتى ${fmt(x.until)}` });
+  for (const f of impact.folds || []) {
+    out.push({ key: `fold-${f.key}`, kind: 'note', text: `محتوى «${f.title}» لا يسقط: قراءته ووثائقه وأدلته تنتقل إلى «${f.to_title}»، وجلسات توجيهه تُوزع على ما بقي. ويتوقف ما فيه من يوم حي ومختبر ولقاء واستبانة وفيديو` });
   }
   // التوازي (R3a والقرار 6): متى تُفتح لأصحابها، والإزاحة تخطيط للتواريخ وحدها لا تقفل حتى موعدها
   for (const x of impact.changes.filter((c) => c.with_changed && !c.off && !c.track)) {
@@ -685,6 +876,7 @@ export function planNotice(impact, fmt = dayLongAr) {
   const list = (ks) => ks.map(name).join(' و');
   const parts = [];
   if (impact.stopped?.length) parts.push(`لم تعد ${list(impact.stopped)} ضمن رحلة دفعتك، وما أنجزته فيها محفوظ.`);
+  for (const f of impact.folds || []) parts.push(`محتوى «${f.title}» صار ضمن «${f.to_title}».`);
   if (impact.started?.length) parts.push(`عادت ${list(impact.started)} إلى رحلة دفعتك.`);
   const dur = impact.changes.filter((x) => !x.off && x.days_changed).map((x) => x.key);
   if (dur.length) parts.push(`تغيّرت مدة ${list(dur)}.`);

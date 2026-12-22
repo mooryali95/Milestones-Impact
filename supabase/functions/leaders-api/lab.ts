@@ -8,7 +8,7 @@
 // المختبر قسم مستقل: يراه من فتحته له الإدارة أو لجهته (lab_grants)، ومن
 // اعتُمد مستواه إن كانت الأداة مفتوحة للجميع (labVisible في lab.js).
 import { all, audit, db, Fail, must } from './core.ts';
-import { journeyDefinition, releaseOf } from './programs.ts';
+import { journeyDefinition, personalDefinition, releaseOf } from './programs.ts';
 import { approvedLevels, award, participantPriority, pointsOf } from './participant.ts';
 import { requirementApplies, seededShuffle } from './logic.js';
 import type { Admin } from './admin.ts';
@@ -29,7 +29,7 @@ const ITEM_COLS = 'id, key, kind, dimension, chapter_key, min_level, sort, title
 // أدوات المختبر التي يراها المشارك الآن
 // أدوات المختبر المطلوبة في رحلة المشارك (متطلب «أداة من المختبر» يخصه): تُفتح له بلا منح
 async function requiredLabKeys(p: any, levels: Record<string, string> | null) {
-  const def = await journeyDefinition(p).catch(() => null);
+  const def = await journeyDefinition(p).then((d) => personalDefinition(p, d)).catch(() => null);
   return (def?.requirements || []).filter((r: any) => r.kind === 'lab' && requirementApplies(r, levels || {}))
     .map((r: any) => String(r.config?.lab_key || '')).filter(Boolean);
 }

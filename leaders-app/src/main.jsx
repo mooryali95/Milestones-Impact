@@ -33,6 +33,7 @@ import '../../shared/css/update-bar.css';
 import '../../shared/css/motion-tokens.css';
 import '../../shared/css/master-glint.css';
 import './styles.css';
+import './sprint.css';
 import '../../shared/css/app-motion.css';
 
 // طلب العبور من أداة في المنظومة (#eco-ask=) يُلتقط ويُمسح من العنوان هنا قبل أي شيء وقبل أول رسم، ويُرسم إطار العبور

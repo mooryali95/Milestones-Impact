@@ -4,7 +4,8 @@
 // دالة نقية واحدة (المرحلة 2 من تصور ملف المشارك، 2026-11-24): الخادم يمرر ما قرأه، والواجهة تعرض ولا تحسب.
 // المرحلة من currentStages (ما يراه المشارك في رحلته)، والانتظار من حالات التسليم في جداولها، وآخر نشاط من
 // last_active_at، والتالي من أقرب جلسة توجيه محجوزة وإلا أقرب معلم مستحق. لا يُخزَّن شيء.
-import { currentStages } from './journey-map.js';
+import { effectiveDue } from './due-extensions.js';
+import { currentStages, handedIn, STAGE_GRACE_DAYS } from './journey-map.js';
 import { countAr } from './labels.js';
 
 const DAY = 864e5;
@@ -113,26 +114,41 @@ export function whereNow({ participant: p = {}, journey = [], cohort = null, wai
     : m ? { text: `${String(m.due) < iso.slice(0, 10) ? 'متأخر: ' : ''}${m.title_ar || m.title || 'مَعلم'}`, at: m.due, tab: 'journey' }
     : { text: 'لا موعد قادم', at: null, tab: null };
 
-  return { stage, waiting_on, last_activity, next, verdict: verdictOf({ waiting_on, last_activity, cohort, live, now }) };
+  return { stage, waiting_on, last_activity, next, verdict: verdictOf({ waiting_on, last_activity, cohort, live, now, sprint: overdueSprint(journey, now) }) };
+}
+
+/** أقدم سبرنت انتهى موعده وبقي فيه عمل بيد المشارك: { title, days } أو null. ما سلّمه وينتظر غيره ليس تأخرًا، والتمديد (due_ext) يُحترم.
+ * رحلة بلا سبرنتات: null دائمًا، فحكمها كما كان @param {any[]} journey @returns {{ title: string, days: number }|null} */
+export function overdueSprint(journey, now = Date.now()) {
+  const today = Math.floor((now + 3 * 36e5) / DAY); // يوم الرياض
+  for (const s of journey || []) {
+    if (!s?.sprint || s.status !== 'active' || !s.window?.to || handedIn(s, new Date(now))) continue;
+    const days = today - Math.floor(Date.parse(`${effectiveDue(s.window.to, s.due_ext)}T00:00:00Z`) / DAY);
+    // المهلة نفسها التي تحسب بها متابعة الدفعة والبريد، فلا يكون متأخرًا في شاشة وفي موعده في أخرى
+    if (days > STAGE_GRACE_DAYS) return { title: s.title_ar, days };
+  }
+  return null;
 }
 
 /** الحكم الواحد فوق الحقائق الأربع: على المسار، أو متأخر، أو عالق، وعند من (تصور 2026-12-13، المرحلة 1).
  * عالق: عمل معلق عند المشارك بلا نشاط منذ IDLE_WARN_DAYS. متأخر: عمل معلق عنده وبقي على نهاية الدفعة LATE_DAYS أو أقل.
+ * وفي رحلة السبرنتات: متأخر من انتهى موعد سبرنته وبقي فيه عمل بيده (sprint من overdueSprint)، فلا يُنتظر قرب نهاية الدفعة ليُرى.
  * ما ينتظر الإدارة حكمه «بانتظار قرارك» فالكرة عندها لا عند المشارك */
 export const LATE_DAYS = 14;
-export function verdictOf({ waiting_on, last_activity, cohort = null, live = true, now = Date.now() }) {
+export function verdictOf({ waiting_on, last_activity, cohort = null, live = true, now = Date.now(), sprint = /** @type {{ title: string, days: number }|null} */ (null) }) {
   const end = cohort?.ends_on && !cohort.is_default ? Date.parse(cohort.ends_on) : NaN;
   const left = Number.isFinite(end) ? Math.ceil((end + DAY - now) / DAY) : null;
   const idle = last_activity.days == null || last_activity.days > IDLE_WARN_DAYS;
   const idleText = last_activity.days == null ? 'ولم يدخل بعد' : `ولا نشاط منذ ${last_activity.text.replace(/^قبل /, '')}`;
   if (waiting_on.who === 'admin') return { state: 'admin', who: 'admin', text: `بانتظار قرارك: ${waiting_on.text.replace(/^(قرارك|مراجعتك): /, '')}`, tab: waiting_on.tab };
   if (!live) return { state: 'none', text: '' };
+  if (sprint && !idle) return { state: 'late', who: 'participant', text: `متأخر: لم يكمل «${sprint.title}»، وانتهى موعده قبل ${countAr(sprint.days, 'يوم', 'يومين', 'أيام', 'يومًا')}`, tab: 'journey' };
   if (waiting_on.who === 'participant') {
     const what = waiting_on.text.replace(/^المشارك: /, '');
     if (idle) return { state: 'stuck', who: 'participant', text: `عالق عند المشارك: ${what} ${idleText}`, tab: waiting_on.tab };
     if (left != null && left <= LATE_DAYS) return { state: 'late', who: 'participant', text: `متأخر: ${what}، و${left <= 0 ? 'انتهت الدفعة' : `بقي ${countAr(left, 'يوم', 'يومان', 'أيام', 'يومًا')} على نهاية الدفعة`}`, tab: waiting_on.tab };
     return { state: 'on_track', who: 'participant', text: `على المسار: ${what}`, tab: waiting_on.tab };
   }
-  if (idle) return { state: 'stuck', who: 'participant', text: `عالق: لا عمل معلق ${idleText}`, tab: 'log' };
+  if (idle) return { state: 'stuck', who: 'participant', text: sprint ? `عالق عند المشارك: «${sprint.title}» لم يكتمل ${idleText}` : `عالق: لا عمل معلق ${idleText}`, tab: sprint ? 'journey' : 'log' };
   return { state: 'on_track', who: null, text: 'على المسار', tab: null };
 }

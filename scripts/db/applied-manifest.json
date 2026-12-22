@@ -293,6 +293,7 @@
     "20261216100000_leaders_chapter_threads": "283f3e0a0d8aac3c4d98028063be65b3051c4f2d2cc54222dc95a8354e4535b9",
     "20261217100000_leaders_riyadh_day_and_due_guard": "36fcfd03dba2303bb15371dfaf2447b823a332d1ed5705e285fb0ceb861e4e76",
     "20261220100000_leaders_action_timings_cron_runs": "bd9c131debc385a8b1ec259a61a833fc9b1c396de729c1445d00f1070cda1a6a",
-    "20261221100000_function_search_path_pinned": "9812ac45fad513d2de6f64c70bcaa62ff3928812052a8ea6de902be59335bbce"
+    "20261221100000_function_search_path_pinned": "9812ac45fad513d2de6f64c70bcaa62ff3928812052a8ea6de902be59335bbce",
+    "20261222120000_leaders_action_timings_db": "2fa55014c2a7dd9ae21d60b0b027d0243674533bfbded6e3db46da41a17d6639"
   }
 }

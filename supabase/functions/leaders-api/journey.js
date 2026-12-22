@@ -6,6 +6,7 @@ import { requirementApplies, SESSION_DEFAULTS } from './logic.js';
 import { PARALLEL_SERVICE_AR, PHASE_AR, STAGE_MODE_AR } from './labels.js';
 import { plainInt } from './digits.js';
 import { countedDef, countedItems } from './optional.js';
+import { cleanSprintRule, isSprint, sprintRule } from './sprint.js';
 
 // ════════════════════════════════════════════════════════════════
 // نصوص الرحلة من الإعدادات: لا رقم جلسات أو مدة يُكتب في وصف
@@ -278,6 +279,8 @@ export function stageRules(stage) {
     offset: r.unlock === 'with' && Number.isInteger(Number(r.offset)) && Number(r.offset) > 0 && r.offset !== true ? Number(r.offset) : 0,
     complete: COMPLETES.includes(r.complete) ? r.complete : 'required',
     ...laneOf(r),
+    // السبرنت (sprint.js): يظهر في القواعد المقروءة لمن يحمله وحده، فشكل القواعد لما سواه لا يتغير حرفًا
+    ...(isSprint(stage) ? { sprint: sprintRule(stage) } : {}),
     // شروط 'any' تظهر في القواعد المقروءة معها وحدها، فشكل القواعد لكل نسخة قديمة لا يتغير حرفًا
     ...(r.unlock === 'any' ? { any: anyOf(r.any) } : {}),
   };
@@ -462,6 +465,13 @@ export function cleanStageRules(raw, stageKeys, selfKey) {
     }
   }
   if (service) out.lane = 'service';
+  // السبرنت مرحلة متتابعة أساسية: ليس مسارًا ولا خدمة ولا بوابة قبول
+  if (r.sprint != null && r.sprint !== false) {
+    if (selfKey && GATE_STAGE_KEYS.includes(selfKey)) throw new Error('بوابات القبول (الملف وتحديد المستوى واعتماده) لا تصير سبرنتًا');
+    if (lane !== 'stage') throw new Error('السبرنت مرحلة متتابعة، فلا يكون مسارًا مستمرًا ولا خدمة');
+    if (out.mode) throw new Error('السبرنت مرحلة أساسية؛ اجعل ما فيه اختياريًا بندًا بندًا');
+    out.sprint = cleanSprintRule(r.sprint);
+  }
   return out;
 }
 
@@ -637,6 +647,7 @@ export function untilOptions(stages = [], selfKey = null) {
 }
 
 const DAY_MS = 86400000;
+const RIYADH_MS = 3 * 36e5;
 // حالة كل مرحلة بعد حساب متطلباتها. stages مرتبة، ولكل منها items محسوبة.
 // ctx: { overrides: { [stage_key]: 'open'|'complete'|'skip' }, cohortStart: 'YYYY-MM-DD'|null, today: Date|string }
 // detail: مع كل مرحلة مقفلة سبب قفلها مفصّلًا (lock) لسطر «لماذا هي مقفلة وما الذي يفتحها» في رحلة المشارك (holdLine في
@@ -666,6 +677,10 @@ export function resolveStages(stages, { overrides = {}, cohortStart = null, toda
     const before = stages.slice(0, i).filter((x) => stageRules(x).mode === 'required' && (!tracks.length || laneKey(x) !== 'track'));
     const dueWaits = tracks.length ? tracks.filter((t) => t.key !== s.key && stageRules(t).due_before === s.key && !trackReady(t)).map((t) => t.key) : [];
     let unlocked, waits = [];
+    // السبرنت ويوم الختام بعده يُفتحان بتاريخهما لا باكتمال ما قبلهما (التصور المعتمد 5.5): من تأخر في قراءة لا يفوته اليوم، ومن أسرع
+    // لا يسبق دفعته. وما ليس سبرنتًا قبلهما (اعتماد المسار) يبقى شرطًا. وبلا تاريخ (دفعة مفتوحة) باكتمال السابق. التاريخ (opens_on) من خطة الدفعة (sprintOpens)، يضعه المستدعي على المرحلة
+    const sprint = r.unlock === 'previous' && (isSprint(s) || !!s.opens_on);
+    const opened = sprint && !!s.opens_on && new Date(now + RIYADH_MS).toISOString().slice(0, 10) >= s.opens_on;
     if (ov === 'open') unlocked = true;
     else if (r.unlock === 'always') unlocked = true;
     else if (r.unlock === 'approval') unlocked = false;
@@ -675,7 +690,11 @@ export function resolveStages(stages, { overrides = {}, cohortStart = null, toda
     else if (r.unlock === 'stages') { waits = r.after.filter((k) => !done.get(k)); unlocked = !waits.length; }
     else if (r.unlock === 'day' && start != null && r.day != null) unlocked = now >= start + r.day * DAY_MS;
     else if (r.unlock === 'any') unlocked = anyMet(s.key, r.any, done, signals);
-    else { waits = before.filter((x) => !done.get(x.key)).map((x) => x.key); unlocked = !waits.length; }
+    else {
+      const dated = sprint && !!s.opens_on;
+      waits = before.filter((x) => !done.get(x.key) && !(dated && (isSprint(x) || !!x.opens_on))).map((x) => x.key);
+      unlocked = !waits.length && (!dated || opened);
+    }
     // due_before: مع شرط فتحها، تنتظر المرحلة المسماة بنود المسار الإلزامية (إلا بفتح الأدمن)
     if (dueWaits.length && ov !== 'open' && r.unlock !== 'approval') { waits = [...new Set([...waits, ...dueWaits])]; unlocked = false; }
     let status;
@@ -692,6 +711,8 @@ export function resolveStages(stages, { overrides = {}, cohortStart = null, toda
       else if (r.unlock === 'approval') lock_reason = 'تُفتح حين يفتحها لك فريق البرنامج';
       else if (r.unlock === 'any') lock_reason = `تُتاح ${anyAr(r.any, title)}`;
       else if (r.unlock === 'day' && start != null && r.day != null) lock_reason = `تُفتح في ${new Date(start + r.day * DAY_MS).toISOString().slice(0, 10)}`;
+      // لا ينتظر إلا سبرنتًا قبله وله تاريخ: تاريخه هو الجواب
+      else if (sprint && s.opens_on && !waits.length) lock_reason = `تُفتح في ${s.opens_on}`;
       else if (waits.length) lock_reason = `تُفتح بعد اكتمال: ${waits.map(title).join('، ')}`;
       if (dueWaits.length && r.unlock !== 'stages' && r.unlock !== 'previous' && r.unlock !== 'approval') lock_reason = `تُفتح بعد اكتمال بنود: ${dueWaits.map(title).join('، ')}`;
     }
@@ -700,6 +721,7 @@ export function resolveStages(stages, { overrides = {}, cohortStart = null, toda
       unlock: r.unlock, waits: waits.filter((k) => !dueWaits.includes(k)), due: dueWaits,
       ...(r.unlock === 'with' && r.with ? { with: r.with } : {}),
       ...(r.unlock === 'any' ? { any: r.any } : {}),
+      ...(sprint && s.opens_on ? { date: s.opens_on, sprint: true } : {}),
       ...(r.unlock === 'day' && start != null && r.day != null ? { date: new Date(start + r.day * DAY_MS).toISOString().slice(0, 10) } : {}),
     } : null;
     out.push({ ...s, status, mode: s.mode, stage_mode: r.mode, lock_reason, override: ov, skipped: ov === 'skip', ...(r.lane ? { lane: r.lane } : {}), ...(lock ? { lock } : {}) });

@@ -236,7 +236,7 @@ function Coaching({ data, reload, canWrite }) {
     if (!res.success) toast(res.message); else { toast(minutes ? `متاح للاتصال الفوري ${minutes} دقيقة` : 'أُغلق الاتصال الفوري'); reload(); }
   };
   const addManual = async (r) => {
-    const [list, ex] = await Promise.all([people || L('admin.participants', {}).then((x) => x.participants || []), L('admin.experts')]);
+    const [list, ex] = await Promise.all([people || L('admin.participants', { brief: true }).then((x) => x.participants || []), L('admin.experts')]);
     setPeople(list);
     // الخبراء النشطون بدور الموجّه: الجلسة تُنسب للمختار، وفارغ = حسابك إن كان لك ملف خبير بالبريد نفسه
     const coaches = (ex.experts || []).filter((e) => e.status === 'active' && e.roles.includes('coach'));

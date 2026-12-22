@@ -24,6 +24,7 @@ const Activities = lazyRetry(() => import('./Activities.jsx'));
 const Impact = lazyRetry(() => import('./Impact.jsx'));
 const Capstones = lazyRetry(() => import('./Capstones.jsx'));
 const Programs = lazyRetry(() => import('./Programs.jsx'));
+const SprintBoard = lazyRetry(() => import('./SprintBoard.jsx'));
 const KatonBank = lazyRetry(() => import('./Katon.jsx'));
 const Payments = lazyRetry(() => import('./Payments.jsx'));
 const HallScreen = lazyRetry(() => import('./Hall.jsx'));
@@ -86,7 +87,9 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   const track = tab === 'tracks' ? route.id : null;
   const capId = tab === 'capstones' ? route.id : null;
   const expertId = tab === 'experts' ? route.id : null;
-  const cohortId = tab === 'programs' ? route.id : null;
+  // لوحة السبرنتات لبرنامج (‎#/leaders/programs/board/<البرنامج>‎): الشاشة كلها لها، وما عداها ملف دفعة بمعرّفها
+  const boardPid = tab === 'programs' && route.id?.startsWith('board/') ? route.id.slice(6) : null;
+  const cohortId = tab === 'programs' && !boardPid ? route.id : null;
   const payId = tab === 'payments' ? route.id : null;
   const [orgData, setOrgData] = useState(null);
   // على الشاشات الضيقة التبويبات شريط يُسحب: التبويب المفتوح يبقى ظاهرًا
@@ -198,7 +201,8 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   else if (tab === 'certs') body = <Certificates canWrite={canWrite} onPerson={openPerson} orgs={orgData?.orgs || []} />;
   else if (tab === 'tracks') body = <Tracks {...meth} trackKey={track} onOpen={(k) => (k ? openTrack(k) : at('tracks'))} onPerson={openPerson} />;
   else if (tab === 'journey') body = <Journey {...meth} onProgram={pickProgram} onPatch={(fn) => setCatalog((c) => (c?.success ? fn(c) : c))} />;
-  else if (tab === 'programs') body = <Programs canWrite={canWrite} cohortId={cohortId} onCohort={(id) => { at('programs', id); window.scrollTo({ top: 0 }); }} onEditJourney={pickProgram} onPerson={openPerson} />;
+  else if (boardPid) body = <SprintBoard key={boardPid} programId={boardPid} canWrite={canWrite} onBack={() => at('programs')} onCohort={() => navigate({ ctx: 'leaders', tab: 'programs', query: `program=${encodeURIComponent(boardPid)}` })} />;
+  else if (tab === 'programs') body = <Programs canWrite={canWrite} cohortId={cohortId} onCohort={(id) => { at('programs', id); window.scrollTo({ top: 0 }); }} onEditJourney={pickProgram} onBoard={(id) => { at('programs', `board/${id}`); window.scrollTo({ top: 0 }); }} onPerson={openPerson} />;
   else if (tab === 'content') body = <ContentBank {...meth} />;
   else if (tab === 'activities') body = <Activities canWrite={canWrite} />;
   else if (tab === 'handbook') body = <Handbook {...meth} />;
@@ -215,13 +219,15 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   const wide = wideBody(tab, rId);
   return (
     <SectionTitle.Provider value={sectionTitle(tab)}>
-    <div className={`dash-body${wide ? ' wide' : ''}`}>
+    <div className={`dash-body${wide ? ' wide' : ''}${boardPid ? ' sb-focus' : ''}`}>
       {/* عنوان الترويسة وعنوان المستند اسم القسم المفتوح (المرحلة 7)، واسم التطبيق فوقه سطرًا صغيرًا */}
       {/* الترويسة: العنوان وحده، والنطاق في عنوان المستند (تصور 2026-11-26، القسم العام البند 3) */}
       {/* مفتاحها القسم: التبديل بين الأقسام يعيد تركيبها فينتقل التركيز إلى h1 (PageHeader)، ولا يُسحب عند أول تحميل */}
       <PageHeader key={tab} eyebrow="تطبيق القادة" title={sectionTitle(tab)} domain="leaders.sunkvalue.com" status={!canWrite ? 'عرض فقط' : null} />
       {/* على الشاشات العريضة الأقسام عمود جانبي ثابت بجوار المحتوى، فلا تأخذ من ارتفاع الشاشة شيئًا (الأنماط في leaders-admin.css) */}
       <div className="la-shell">
+      {/* لوحة السبرنتات تأخذ عرض الشاشة، والعودة منها برابطها */}
+      {!boardPid && <>
       {phoneUi && <button type="button" ref={navBtn} className="la-nav-toggle" aria-expanded={navOpen} aria-controls="la-nav" onClick={() => setNavOpen((o) => !o)}>
         <span className="la-nav-toggle-k">الأقسام</span><span className="la-nav-toggle-v">{sectionTitle(tab)}</span>
       </button>}
@@ -245,6 +251,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
           );
         })}
       </nav>
+      </>}
       <div className="la-body">
         {hiddenOf(tab) && (
           <div className="ft-banner" role="status" data-testid="feature-hidden-banner">
@@ -252,7 +259,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
             <button type="button" className="btn-sm ghost" onClick={() => go('settings')}>أظهره من «الميزات قيد البناء»</button>
           </div>
         )}
-        <ScreenBoundary key={tab}><Suspense fallback={<Spinner />}>{body}</Suspense></ScreenBoundary></div>
+        <ScreenBoundary key={boardPid || tab}><Suspense fallback={<Spinner />}>{body}</Suspense></ScreenBoundary></div>
       </div>
     </div>
     </SectionTitle.Provider>

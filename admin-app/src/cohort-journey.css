@@ -422,4 +422,19 @@ fieldset.cj-dates { margin: 0; min-inline-size: 0; }
 .cj-gen-tl li.k-training, .cj-gen-tl li.k-workshop { border-color: var(--gold); }
 .cj-gen-tl li.k-coaching, .cj-gen-tl li.k-submit, .cj-gen-tl li.k-milestone { border-color: var(--ink-mid-edge); }
 .cj-gen-kind { font-weight: 600; }
+/* برنامج السبرنتات: جدول طويل بجانب الأسئلة، فتُفصل بينهما مسافة تُقرأ */
+.cj-gen.sp { --g1: 8px; --g2: 12px; --g3: 16px; --g4: 24px; }
+.cj-gen.sp .cj-gen-grid { gap: var(--g4); }
+.cj-gen.sp .cj-gen-q { gap: var(--g3); }
+.cj-gen.sp .cj-gen-q > * { min-width: 0; }
+.cj-gen.sp fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.cj-gen.sp legend { padding: 0; margin-bottom: var(--g1); }
+.cj-gen.sp fieldset .la-row { flex-wrap: wrap; gap: var(--g1); justify-content: flex-start; }
+.cj-gen.sp fieldset label.cj-gen-inline { display: flex; flex-direction: row; align-items: center; margin-top: var(--g1); gap: var(--g1); justify-content: flex-start; }
+.cj-gen.sp .cj-gen-q > .la-link { align-self: flex-start; }
+.cj-gen.sp .cj-gen-preview { display: grid; gap: var(--g2); align-content: start; min-width: 0; }
+.cj-gen.sp ul { padding-inline-start: var(--g4); }
+.cj-gen.sp .cj-gen-preview p { margin: 0; }
+.cj-gen-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1) var(--g2); padding: var(--g2); border: 1px solid var(--gold); border-radius: var(--radius); }
+.cj-gen-group span { flex: 1 1 200px; }
 .cj-gen-inline input { width: 90px; }

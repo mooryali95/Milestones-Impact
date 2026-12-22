@@ -72,9 +72,9 @@ export function planMove(journey, target, choices = {}) {
     if (t.status === 'locked' && needsOpen(t)) writes.push({ key: t.key, title: t.title_ar, action: 'open' });
     return { ok: true, direction: 'forward', target: t, writes, clears: [], keepsDone: [], summary: moveSummary(t.title_ar, writes) };
   }
-  // إلى الخلف: الهدف قبل الموضع
+  // إلى الخلف: الهدف قبل الموضع. إضافة سبرنت لرحلته (include) ليست تدخلًا في حاله، فلا يلغيها النقل ويُخرجه منها
   const later = seq.slice(ti);
-  const clears = later.filter((s) => s.override && !(s === t && s.override === 'open')).map((s) => ({ key: s.key, title: s.title_ar, was: s.override }));
+  const clears = later.filter((s) => s.override && s.override !== 'include' && !(s === t && s.override === 'open')).map((s) => ({ key: s.key, title: s.title_ar, was: s.override }));
   const writes = needsOpen(t) ? [{ key: t.key, title: t.title_ar, action: 'open' }] : [];
   // ما اكتمل ببنوده (لا بتدخل) يبقى مكتملًا: النقل لا يمحو إنجازًا
   const keepsDone = t.status === 'done' && !['complete', 'skip'].includes(t.override) ? [t.title_ar] : [];

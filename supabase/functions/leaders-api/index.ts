@@ -698,6 +698,7 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   // تذكير مشاركيه واعتماد مقبولاتهم جماعيًا (قرار المالك 4): نطاقه myParticipantIds، وadvisorOf لكل بند. كتابة، فليس في QUEUE_READS
   'xp.capstones-bulk': (e, b) => CBK.xpBulk(e, b),
   'xp.assessment-answers': (e, b) => FL.assessmentAnswers(e, b),
+  'xp.sprint-review': (e, b) => FL.sprintReview(e, b),
   'xp.observation-add': (e, b) => FL.observationAdd(e, b),
   'xp.observation-edit': (e, b) => FL.observationEdit(e, b),
   'xp.observation-remove': (e, b) => FL.observationRemove(e, b),
@@ -1024,6 +1025,10 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   // تعريف الدفعة لنوافذها (P5): المحرر والجدول يقرآن المراحل والمتطلبات من نسختها المثبتة أو برنامجها الحي
   'admin.cohort-definition': (_a, b) => G.cohortDefinitionFor(b),
   'admin.program-save': (a, b) => A.writer(a, G.programSave, b),
+  // لوحة السبرنتات (sprints.ts): القراءة لكل مدير، والحفظ والإنشاء من قالب للكاتب
+  'admin.sprint-board': async (_a, b) => (await import('./sprints.ts')).sprintBoard(b),
+  'admin.sprint-save': async (a, b) => A.writer(a, (await import('./sprints.ts')).sprintSave, b),
+  'admin.sprint-create': async (a, b) => A.writer(a, (await import('./sprints.ts')).sprintCreate, b),
   'admin.program-archive': (a, b) => A.writer(a, G.programArchive, b),
   // إعداد وثيقة المبادرة للبرنامج (م5): يقرؤه كل حساب إدارة، ويحفظه الأدمن والمدير الأعلى
   'admin.capstone-settings': (_a, b) => CS.get(b),
@@ -1032,6 +1037,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.cohort-pass': (_a, b) => CS.cohortPassGet(b),
   'admin.cohort-pass-save': (a, b) => A.writer(a, CS.cohortPassSave, b),
   'admin.program-version': (a, b) => A.writer(a, G.programPublish, b),
+  'admin.program-effect': (_a, b) => G.programPublishPreview(b),
   'admin.program-restore': (a, b) => A.superWriter(a, G.programRestore, b),
   'admin.program-compare': (_a, b) => G.programCompare(b),
   'admin.cohort-save': (a, b) => A.writer(a, G.cohortSave, b),

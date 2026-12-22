@@ -14,7 +14,9 @@ describe('لوحة الجهة', () => {
   it('8.2 المرحلة الجارية من رحلة المشارك نفسها', () => {
     const c = read('supabase/functions/leaders-api/coordinator.ts');
     // ومن يسير في مرحلتين معًا تُسميان معًا من currentStages نفسها (stageNow، التوازي 2)
-    expect(c).toContain('const now = stageNow(j.journey || []);');
+    // بعد إخراج السبرنت الذي لا يصل الجميع، فاسمه يكشف المستوى (sharedStages)
+    expect(c).toContain('j.journey = sharedStages(j.journey || []);');
+    expect(c).toContain('const now = stageNow(j.journey);');
     expect(c).toContain('stageBy[r.id] = now.stage;');
     expect(coordParticipant({ id: 'p', full_name: 'س', status: 'approved', stage: 'التدريب' }, coordPermissions({})).stage).toBe('التدريب');
     // stageOf مصدر واحد للعمود وملف Excel والتقرير المطبوع ومرشّح «المرحلة» (org-2، participant-stage.js)

@@ -182,6 +182,29 @@ test.describe('المرحلة 3', () => {
     await shot(page, 'settings-index');
   });
 
+  for (const width of [1280, 390]) {
+    test(`الأيام المحجوبة (${width}): اقتراح رمضان والعيدين يُعدَّل ثم يُحفظ، ولا يُحفظ ما لم يكتمل`, async ({ page }) => {
+      const calls = await setup(page, '#/leaders/settings', { size: { width, height: 900 } });
+      const g = page.locator('[data-group="blackout"]');
+      await expect(g).toContainText('لا فترة محجوبة بعد');
+      await g.getByRole('button', { name: 'اقترح رمضان والعيدين' }).click();
+      const rows = g.locator('.st-range');
+      const n = await rows.count();
+      expect(n).toBeGreaterThanOrEqual(6);
+      await expect(rows.first().getByLabel('اسم الفترة')).toHaveValue(/رمضان|عيد/);
+      await expect(g.getByRole('button', { name: 'اقترح رمضان والعيدين' })).toHaveCount(0);
+      await noOverflow(page);
+      if (SHOTS) await g.screenshot({ path: `${SHOTS}/blackout-${width}.png` });
+      await g.getByRole('button', { name: 'أضف فترة' }).click();
+      await g.getByRole('button', { name: 'حفظ' }).click();
+      await expect(g.getByRole('alert')).toContainText('اكتب اسم كل فترة');
+      expect(calls.some((c) => c.action === 'admin.settings-save')).toBe(false);
+      await rows.last().getByRole('button', { name: /احذف/ }).click();
+      await g.getByRole('button', { name: 'حفظ' }).click();
+      await expect.poll(() => calls.filter((c) => c.action === 'admin.settings-save').at(-1)?.values?.ranges?.length).toBe(n);
+    });
+  }
+
   test('الإعدادات على 390: الفهرس فوق المجموعات بلا تمرير أفقي', async ({ page }) => {
     await setup(page, '#/leaders/settings', { size: { width: 390, height: 844 } });
     await expect(page.getByRole('searchbox', { name: 'ابحث في الإعدادات' })).toBeVisible();
