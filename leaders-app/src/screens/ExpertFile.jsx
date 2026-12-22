@@ -216,7 +216,7 @@ function AdvisorNotes({ pid, flags, list, reload, canAdd = true }) {
           <label className="small"><input type="checkbox" checked={v.visible} onChange={(e) => setV({ ...v, visible: e.target.checked })} /> يراها المشارك</label>
         </div>
         <textarea aria-label="نص الملاحظة" rows={3} required minLength={3} maxLength={2000} placeholder="الواقعة وتاريخها وما يُنتظر بعدها" value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} />
-        <div className="row"><button className="btn sm" disabled={busy}>{busy ? 'لحظة…' : 'أضف إلى ملفه'}</button>{msg && <span className="small muted" role="status">{msg}</span>}</div>
+        <div className="row"><button className="btn ghost sm" disabled={busy}>{busy ? 'لحظة…' : 'أضف إلى ملفه'}</button>{msg && <span className="small muted" role="status">{msg}</span>}</div>
       </form>}
       {list?.length > 0 && (
         <>

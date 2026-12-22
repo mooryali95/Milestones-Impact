@@ -1257,11 +1257,17 @@ html:has(.ws-bar) { scroll-padding-bottom: calc(var(--ws-bar-h, 120px) + 16px); 
   .card { padding: 18px; }
 }
 
+/* القراءة على الهاتف: الكتاب ولوحة المختبر لا ينزل نصهما عن 14px؛ الحاسوب والطباعة على حجمهما */
+@media screen and (max-width: 760px) { :root { --read-min: 14px; } .gap-filter, .gap-chip, .chapter-criteria h5 { font-size: var(--fs-sm); } }
+
 /* اللمس: لا أهداف أصغر من 44px، ولا وميض عند النقر */
 @media (pointer: coarse) {
   .btn.sm { min-height: 44px; padding-inline: 16px; }
   button.link.small, a.link.small { min-height: 44px; display: inline-flex; align-items: center; }
-  .hall-admin select.input, .hall-stage-bar .step { min-height: 44px; }
+  /* رابط داخل نص يبقى بارتفاع سطره، ومساحة لمسه أوسع منه */
+  :where(button.link, a.link):where(:not(.small)) { position: relative; }
+  :where(button.link, a.link):where(:not(.small))::after { content: ""; position: absolute; inset: -10px 0; }
+  .hall-admin select.input, .hall-stage-bar .step, .gap-filter { min-height: 44px; }
   .hall-stage-bar .step { box-sizing: border-box; align-items: center; }
   * { -webkit-tap-highlight-color: transparent; }
 }

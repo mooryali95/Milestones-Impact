@@ -70,6 +70,7 @@ export default function Rater() {
           <div className="badge"><span>✓</span></div>
           <h1 className="as-h2">شكرًا لك</h1>
           <p className="muted">{f360 ? 'وصل تقديرك، ويدخل مجمّعًا في تقرير تطويري يناقشه مع مستشاره في جلسة توجيه.' : 'وصل تقديرك، ويدخل مجمّعًا في تقرير أثر البرنامج.'}</p>
+          <p className="small" data-next>لا مطلوب منك الآن، ويمكنك إغلاق هذه الصفحة.</p>
         </div>
       </div>
     );
