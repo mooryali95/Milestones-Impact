@@ -61,7 +61,7 @@ test('المنسق: سطر الموافقة أولًا، ثم لا يعتمد م
   await page.goto(APP + 'org');
   await expect(page.getByRole('heading', { name: 'بيانات المشاركين أمانة' })).toBeVisible();
   await page.getByRole('button', { name: 'أوافق وأتابع' }).click();
-  await expect(page.getByRole('heading', { name: 'وزارة التجربة' })).toBeVisible();
+  await expect(page.locator('.os-org', { hasText: 'وزارة التجربة' })).toBeVisible();
   const box = page.getByRole('region', { name: /مقيّمون بانتظار تأكيدك/ });
   await box.getByRole('button', { name: 'لا أعتمده' }).click();
   await expect(box.getByRole('button', { name: 'لا أعتمده' })).toBeDisabled();
