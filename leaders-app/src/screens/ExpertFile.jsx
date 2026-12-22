@@ -23,7 +23,8 @@ import { AnnexTimeline, CapstoneReviewForm, CoreUpdateReview, DocJourney, openIn
 import CardReopenReview from './CardReopenReview.jsx';
 import JourneyLedgerList from '../../../shared/ui/JourneyLedgerList.jsx';
 import { JOURNEY_SCOPE_AR as JS_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
+import { DisabledWhy, ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
+import { XP_VIEW_AR, XP_WHY_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { journeyBlocks, stageNow } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { DIM_AR, LEVEL_AR, METRIC_TIP_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { planBasisAr, stageLineAr } from '../../../supabase/functions/leaders-api/stage-state.js';
@@ -304,7 +305,7 @@ function FinalEval({ pid, f, advisor, reload }) {
         {status === 'pending' && !f.vote_block && <>
           <button className="btn sm" disabled={busy} onClick={async () => { if (await askConfirm(finalApproveConfirm(live, f.approval), { ok: 'اعتمد التقييم' })) run('xp.final-eval-vote', { vote: 'approve' }, 'سُجل اعتمادك'); }}>اعتمد</button>
           <input className="input" aria-label="سبب الإعادة" placeholder="سبب الإعادة (يصل لمن رفعه)" value={ret} onChange={(e) => setRet(e.target.value)} />
-          <button className="btn ghost sm" disabled={busy || ret.trim().length < 10} onClick={() => run('xp.final-eval-vote', { vote: 'return', note: ret }, 'أُعيد للمراجعة')}>أعِد للمراجعة</button>
+          <DisabledWhy why={ret.trim().length < 10 ? XP_WHY_AR.returned : null} text={XP_WHY_AR.returned} id="xf-ret-why"><button className="btn ghost sm" disabled={busy || ret.trim().length < 10} onClick={() => run('xp.final-eval-vote', { vote: 'return', note: ret }, 'أُعيد للمراجعة')}>أعِد للمراجعة</button></DisabledWhy>
           <small className="muted">{FINAL_APPROVAL_AR[live.config?.approval]}: {f.approval?.yes} من {f.approval?.need}</small>
         </>}
       </div>
@@ -339,7 +340,7 @@ function PeerPending({ peer, advisor, reload }) {
                 <span className="row">
                   <input className="input" aria-label="ملاحظة التصحيح" placeholder="ملاحظة (إلزامية للتصحيح)" value={note[a.id] || ''} onChange={(e) => setNote({ ...note, [a.id]: e.target.value })} />
                   <button className="btn sm" disabled={busy} onClick={() => review(a, 'confirmed')}>أكّد</button>
-                  <button className="btn ghost sm" disabled={busy || (note[a.id] || '').trim().length < 10} onClick={() => review(a, 'corrected')}>صحّح</button>
+                  <DisabledWhy why={(note[a.id] || '').trim().length < 10 ? XP_WHY_AR.fix : null} text={XP_WHY_AR.fix} id={`fwhy-${a.id}`}><button className="btn ghost sm" disabled={busy || (note[a.id] || '').trim().length < 10} onClick={() => review(a, 'corrected')}>صحّح</button></DisabledWhy>
                   <button className="link small" disabled={busy} onClick={() => review(a, 'hidden')}>أخفِ</button>
                 </span>
               )}
@@ -428,7 +429,8 @@ function JourneyShape({ shape }) {
 }
 
 // onChanged: يُبلغ اللوحة بكل كتابة هنا (اعتماد معلم، تقييم ختامي، مراجعة)، والعودة (onBack) تعيد تحميلها أيضًا
-export default function ExpertFile({ id, onBack, onChanged }) {
+// onLost: قرار وثيقة أُرسل بعد مغادرة الملف ولم يُحفظ، تقوله اللوحة باسم صاحبه
+export default function ExpertFile({ id, onBack, onChanged, backLabel = `→ ${XP_VIEW_AR.tab.people}`, onLost = null }) {
   const [d, setD] = useState(null);
   const [msNote, sayMs] = useNotice();
   const [rub, setRub] = useState(null);
@@ -440,12 +442,12 @@ export default function ExpertFile({ id, onBack, onChanged }) {
   const changed = useCallback(() => { onChanged?.(); return load(); }, [load, onChanged]);
   if (!d) return <FileSkeleton />;
   // رد بلا ملف مشارك (مشوّه أو ناقص) خطأ قابل لإعادة المحاولة، لا انهيار للقسم
-  if (!d.success || !d.participant) return <div className="page narrow"><ErrorBox message={d.message || FILE_MISSING_AR} onRetry={load} /><button className="link small" onClick={onBack}>→ مشاركوك</button></div>;
+  if (!d.success || !d.participant) return <div className="page narrow"><ErrorBox message={d.message || FILE_MISSING_AR} onRetry={load} /><button className="link small" onClick={onBack}>{backLabel}</button></div>;
   const p = d.participant, advisor = d.scope === 'advisor';
   // النائب المعتمد ببوابة الختامي وحدها: هويته العامة والتقييم الختامي، والخادم لا يرسل غيرهما
   if (d.scope === 'team') return (
     <div className="page narrow stack xf">
-      <button className="link small" onClick={onBack}>→ مشاركوك</button>
+      <button className="link small" onClick={onBack}>{backLabel}</button>
       <section className="card stack">
         <p className="eyebrow">ملف المشارك</p><h1>{p.full_name}{p.is_test && <span className="chip"> حساب اختبار</span>}</h1>
         <p className="muted small">{[p.job_title, p.organization_name, d.cohort?.name ? cohortAr(d.cohort.name) : null].filter(Boolean).join(' · ')}</p>
@@ -469,7 +471,7 @@ export default function ExpertFile({ id, onBack, onChanged }) {
   };
   return (
     <div className="page wide stack xf">
-      <button className="link small" onClick={onBack}>→ مشاركوك</button>
+      <button className="link small" onClick={onBack}>{backLabel}</button>
       <section className="card stack">
         <div className="row between">
           <div><p className="eyebrow">ملف المشارك</p><h1>{p.full_name}{p.is_test && <span className="chip"> حساب اختبار</span>}</h1>
@@ -489,7 +491,7 @@ export default function ExpertFile({ id, onBack, onChanged }) {
             <div className="row between"><b>وثيقة المبادرة بانتظار مراجعتك{d.capstone.revisions ? ` · بعد تحسين ${d.capstone.revisions}` : ''}</b>
               <span className="row"><button type="button" className="link small" onClick={async () => setDocMsg(await openInitiative(p.id))}>اقرأ الوثيقة ↗</button>
                 {!capOpen && <button type="button" className="btn ghost sm" onClick={() => setCapOpen(true)}>راجعها</button>}</span></div>
-            {capOpen && <CapstoneReviewForm pid={p.id} onClose={() => setCapOpen(false)} onDone={(m) => { setCapOpen(false); setDocMsg(m); changed(); }} />}
+            {capOpen && <CapstoneReviewForm pid={p.id} onClose={() => setCapOpen(false)} onLost={(x) => onLost?.(p.full_name, x?.message)} onDone={(m) => { setCapOpen(false); setDocMsg(m); changed(); }} />}
           </div>
         )}
         {/* طلب التحديث وملاحق ما بعد الاعتماد (المرحلتان 3 و4): للمراجع الفعلي وحده (advisorOf)، والخادم يحسم من يراهما */}

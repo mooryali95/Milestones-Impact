@@ -53,7 +53,7 @@ test('المشرف: التصرف يصل xp.overview-act بحقل decision، وص
   expect('idem' in calls.find((c) => c.action === 'xp.overview')).toBe(false);
   await page.getByTestId('xs-tab-mine').click();
   await page.locator('.xp-msgs-btn').click();
-  await page.getByRole('button', { name: 'رجوع إلى لوحتك' }).click();
+  await page.getByRole('button', { name: '→ صندوقك' }).click();
   await expect.poll(() => calls.filter((c) => c.action === 'xp.dashboard' && c.lite).length).toBeGreaterThan(0);
   await expect(page.getByTestId('xp-role-line')).toContainText('المشرف العام');
   await page.getByTestId('xs-tab-sup').click();

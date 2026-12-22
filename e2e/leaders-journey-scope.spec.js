@@ -31,8 +31,8 @@ for (const size of SIZES) {
     });
     await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), 'x'.repeat(40));
     await page.setViewportSize({ width: size.width, height: size.height });
-    await page.goto('http://localhost:4304/x');
-    await page.getByRole('region', { name: /مشاركوك/ }).getByRole('button', { name: 'افتح الملف' }).click();
+    await page.goto('http://localhost:4304/x?view=people');
+    await page.getByRole('region', { name: /كل المشاركين/ }).getByRole('button', { name: 'افتح الملف' }).click();
     const where = page.getByRole('region', { name: 'أين هو' });
     await where.getByTestId('xf-ledger-open').click();
     const box = page.getByTestId('xf-ledger');

@@ -60,7 +60,7 @@ test('رابط البطاقة قبل الدخول: يبقى الهدف عبر ا
   await page.getByLabel('رمز التحقق').fill('123456');
   await page.getByRole('button', { name: 'دخول' }).click();
   const panel = page.locator('.xpp-focus');
-  await expect(panel.locator('h4')).toContainText('خالد العتيبي');
+  await expect(panel.locator('.xpp-focus-head h3')).toContainText('خالد العتيبي');
   await expect(page).toHaveURL(/\/x\/g\/g1$/);
   await expect(panel.getByTestId('xp-prev-note')).toContainText('وضّح المؤشر وقيمته الحالية');
   await expect(panel.getByTestId('xp-prev-note')).toContainText('ملاحظتك عند الإعادة');
@@ -68,6 +68,12 @@ test('رابط البطاقة قبل الدخول: يبقى الهدف عبر ا
   await shot(page, 'card-link');
   await panel.getByRole('radiogroup').getByRole('radio').nth(2).click();
   await panel.getByTestId('xp-q-approve').click();
+  // نافذة التراجع نفسها: التراجع يعيد البطاقة بتقديرها ولا يُرسل شيئًا
+  await page.getByTestId('undo-btn').click();
+  await expect(panel.getByRole('radio', { checked: true })).toHaveCount(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'xp.review').length).toBe(0);
+  await panel.getByTestId('xp-q-approve').click();
+  await page.getByTestId('undo-now').click();
   await expect(page.getByTestId('xp-card-state')).toHaveAttribute('data-state', 'decided');
   await expect(page.getByTestId('xp-card-state')).toContainText('اعتُمدت البطاقة.');
   await expect.poll(() => calls.filter((c) => c.action === 'xp.review' && c.id === 'g1' && c.status === 'reviewed').length).toBe(1);
@@ -99,7 +105,7 @@ test('رابط البطاقة على الهاتف: ورقة القرار ناف�
   await page.goto(`${BASE}/x/g/g1`);
   const panel = page.locator('.xpp-focus');
   await expect(panel).toHaveAttribute('role', 'dialog');
-  await expect(panel.locator('h4')).toContainText('خالد العتيبي');
+  await expect(panel.locator('.xpp-focus-head h3')).toContainText('خالد العتيبي');
   await shot(page, 'card-link-phone');
 });
 
@@ -124,6 +130,7 @@ test('الصندوق: «أعدتُها وتنتظر المشارك» خارج ا
   await page.getByTestId('xp-q-review').first().click();
   await expect(page.locator('.xpp-focus').getByTestId('xp-prev-note')).toContainText('وضّح المؤشر');
   await page.locator('.xpp-focus').getByRole('button', { name: 'أغلق', exact: true }).click();
+  await page.getByTestId('xs-tab-people').click();
   await expect(page.getByTestId('triage-late')).toContainText('مشاركان تجاوزا موعد مَعلم في مسارهما');
   await page.getByTestId('triage-late').scrollIntoViewIfNeeded();
   await shot(page, 'late-people');

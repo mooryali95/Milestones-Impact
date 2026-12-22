@@ -79,10 +79,10 @@ export default function TopBar({ logo = null, tag, tagHref, onTagClick, tagLabel
     sheet.current?.querySelector('a[href], button:not([disabled])')?.focus();
     return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key); };
   }, [open, close]);
-  // الضغط على فعل داخل اللوح يغلقه، إلا ما يفتح قائمته الخاصة (تبديل الحساب، وحساب الخبير)
+  // الضغط على فعل داخل اللوح يغلقه، إلا ما يفتح قائمته الخاصة (تبديل الحساب) أو يبدّل خيارًا فيه (المظهر)
   const onSheetClick = (e) => {
     const t = e.target.closest?.('a, button');
-    if (t && !t.matches('[aria-haspopup], [aria-expanded], summary')) setOpen(false);
+    if (t && !t.matches('[aria-haspopup], [aria-expanded], [role="radio"], summary')) setOpen(false);
   };
   const menu = phone ? { role: 'menu', 'aria-label': MENU_LABEL, id: 'topbar-menu' } : {};
   return (

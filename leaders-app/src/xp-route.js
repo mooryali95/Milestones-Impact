@@ -5,12 +5,13 @@
 //   /x/p/<معرف المشارك>      ملف مشارك (ExpertFile)
 //   /x/c/<معرف المشارك>      صفحة قرار وثيقة المبادرة (ExpertDecision): رابط بريد «بانتظار مراجعتك»
 //   /x/g/<معرف التسليم>      قرار بطاقة المبادرة (CardLink): رابط بريد البطاقة والبريد اليومي، يفتح لوحة قرارها نفسها
+//   ?view=people|sessions|supervision  العرض المفتوح في /x نفسها (XP_VIEWS)، وغيابه «صندوقك». «الإشراف» للمشرف العام وحده
+//   ?item=<نوع>:<معرف>       بند «الإشراف» المفتوح للقرار فيها
+//   ?k=<نوع>                 شريحة «صندوقك» (INBOX_KINDS في xp-inbox.js)، وغيابه «الكل»
 //   ?read=model              «للقراءة» حسب النموذج (H12)، وغيابه «حسب المشارك»
-//   ?col=waiting|idle|late   عمود لوحة الفرز معروض كله
+//   ?col=waiting|idle|late   عمود متابعة في «مشاركوك» معروض كله
 //   ?q=<بحث>&needs=1         بحث «مشاركوك» وتصفية «بانتظارك»
-//   ?k=<نوع>                 شريحة الصندوق الواحد (INBOX_KINDS في xp-inbox.js)، وغيابه «الكل»
-//   ?view=supervision&item=<نوع>:<معرف>  «الإشراف» للمشرف العام وحده (SupervisorOverview)، والبند المفتوح للقرار فيها
-//   ?ref=mine,hall | ?ref=-  مقاطع المرجع المفتوحة (تصور لوحة الخبير، المرحلة 2)، و«-» كلها مطوية، وغيابه الافتراضي (XP_REF_OPEN)
+//   ?ref=mine,hall           رابط قديم (مقاطع أسفل الصفحة الواحدة): يُقرأ إلى عرضه ويُمحى من العنوان (legacyView وxpUrl)
 // بقية معاملات العنوان (tab=messages وprefs من ذيل البريد) تبقى كما هي. المسار المجهول تحت /x يقع على اللوحة.
 // العنوان مصدر الحالة عند الإقلاع والرجوع، والواجهة تكتبه بـreplaceState عند تغيّر التصفية وبـpushState عند فتح ملف.
 
@@ -19,20 +20,29 @@ import { INBOX_KINDS } from './xp-inbox.js';
 
 export const XP_BASE = '/x';
 export const XP_COLS = ['waiting', 'idle', 'late'];
-// مقاطع المرجع بترتيبها، وما يُفتح منها افتراضيًا: «مشاركوك» وفيه متابعة العالقين والمتأخرين، والباقي مطوي حتى يُطلب
-export const XP_REFS = Object.freeze(['mine', 'sessions', 'hall', 'more']);
-export const XP_REF_OPEN = Object.freeze(['mine']);
+// عروض البوابة بترتيب شريطها، و'' «صندوقك»
+export const XP_VIEWS = Object.freeze(['', 'people', 'sessions', 'supervision']);
 const ITEM_RE = /^[a-z0-9_]{1,24}:[A-Za-z0-9-]{1,64}$/;
 const ID_RE = /^[A-Za-z0-9-]{1,64}$/;
 
-/** @returns {{ file: string|null, decide: string|null, card: string|null, read: 'model'|null, col: string|null, q: string, needs: boolean, ref: string[]|null, k: string, sup: boolean, item: string|null }} */
+// رابط قديم بلا ?view=: مقطع القاعة أو الجلسات أو التكليفات إلى «الجلسات والحضور»، و«مشاركوك» وبحثه وتصفيته وأعمدة متابعته إلى
+// «مشاركوك»، وما يخص الصندوق (?k= أو ?read=) يبقى فيه
+function legacyView(s) {
+  if (s.has('k') || s.has('read')) return '';
+  const ref = (s.get('ref') || '').split(',');
+  if (['hall', 'sessions', 'more'].some((k) => ref.includes(k))) return 'sessions';
+  return ref.includes('mine') || s.has('q') || s.has('needs') || s.has('col') ? 'people' : '';
+}
+
+/** @returns {{ file: string|null, decide: string|null, card: string|null, read: 'model'|null, col: string|null, q: string, needs: boolean, k: string, view: string, item: string|null }} */
 export function parseXpRoute(pathname = '/x', search = '') {
   const m = /^\/x\/([pcg])\/([^/]+)\/?$/.exec(pathname || '');
   let file = null, decide = null, card = null;
   if (m) { try { const id = decodeURIComponent(m[2]); if (ID_RE.test(id)) { if (m[1] === 'p') file = id; else if (m[1] === 'g') card = id; else decide = id; } } catch { /* معرف مشوه: اللوحة */ } }
   const s = new URLSearchParams(search || '');
   const col = s.get('col');
-  const sup = s.get('view') === 'supervision';
+  const asked = s.get('view');
+  const view = asked != null ? (XP_VIEWS.includes(asked) ? asked : '') : legacyView(s);
   return {
     file,
     decide,
@@ -42,9 +52,8 @@ export function parseXpRoute(pathname = '/x', search = '') {
     q: (s.get('q') || '').slice(0, 80),
     needs: s.get('needs') === '1',
     k: INBOX_KINDS.includes(s.get('k')) ? s.get('k') : '',
-    ref: s.has('ref') ? (s.get('ref') || '').split(',').filter((k) => XP_REFS.includes(k)) : null,
-    sup,
-    item: sup && ITEM_RE.test(s.get('item') || '') ? s.get('item') : null,
+    view,
+    item: view === 'supervision' && ITEM_RE.test(s.get('item') || '') ? s.get('item') : null,
   };
 }
 
@@ -74,11 +83,12 @@ export function replaceXpQuery(patch) {
   } catch { /* عنوان بلا تغيير */ }
 }
 
-/** المقاطع المفتوحة من العنوان (null: الافتراضي) */
-export const refOpen = (ref) => new Set(ref ?? XP_REF_OPEN);
-/** قيمة ?ref= لمجموعة مفتوحة: تُحذف إن طابقت الافتراضي، و«-» إن طُويت كلها، وإلا بترتيب المقاطع */
-export function refParam(open) {
-  const list = XP_REFS.filter((k) => open.has(k));
-  if (list.length === XP_REF_OPEN.length && XP_REF_OPEN.every((k) => open.has(k))) return null;
-  return list.length ? list.join(',') : '-';
+/** ما يُكتب في العنوان عند فتح عرض: «صندوقك» بلا view، وبحث «مشاركوك» وأعمدته لا تبقى في غيره */
+export const viewPatch = (view, item = null) => ({ view: view || null, item, ref: null, ...(view === 'people' ? {} : { q: null, needs: null, col: null }) });
+
+/** عنوان القائمة بصيغته الحالية: الرابط القديم (?ref=، أو بحث بلا view) يُكتب بعرضه، وغيره يعود كما هو */
+export function xpUrl(pathname, search) {
+  const s = new URLSearchParams(search || '');
+  const { view } = parseXpRoute(pathname, search);
+  return pathname + (s.has('ref') || (view && !s.has('view')) ? mergeXpSearch(search, { view, ref: null }) : search || '');
 }

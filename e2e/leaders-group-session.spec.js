@@ -52,7 +52,7 @@ async function expert(page, width) {
     await route.fulfill({ json: b.action === 'xp.dashboard' ? dash() : b.action === 'xp.workshops' ? { success: true, sessions: [] } : { success: true, items: [] } });
   });
   await page.addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
-  await page.goto(`${APP}x`);
+  await page.goto(`${APP}x?view=sessions`);
   return calls;
 }
 

@@ -64,7 +64,7 @@ function expertServer({ mentor = true, allowed = true, guidance = null } = {}) {
 async function openFile(page, s) {
   await page.route(/functions\/v1\/leaders-api/, s.route);
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), 'x'.repeat(40));
-  await page.goto('http://localhost:4304/x');
+  await page.goto('http://localhost:4304/x?view=people');
   await page.getByRole('button', { name: 'افتح الملف' }).first().click();
   await expect(page.getByRole('heading', { name: 'سارة الأحمد' })).toBeVisible();
 }

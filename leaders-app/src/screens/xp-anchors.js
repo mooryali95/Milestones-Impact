@@ -11,3 +11,6 @@ export const XP_ACTION_ANCHORS = Object.freeze({
   panel: 'xp-panel',
 });
 export const xpActionAnchor = (ref) => (ref ? XP_ACTION_ANCHORS[String(ref).split(':')[0]] || null : null);
+// العرض الذي فيه الموضع: قوائم 360 والمقيّمون و«مشاركوك» في عرضها، والباقي في «صندوقك»
+const PEOPLE = Object.freeze(['a360-h', 'xp-mine']);
+export const anchorView = (anchor) => (PEOPLE.includes(anchor) ? 'people' : '');

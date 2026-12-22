@@ -23,7 +23,7 @@ function server({ review = [], participants = [], peers = null } = {}) {
   const next = (list, fallback) => (list.length ? list.shift() : fallback);
   const reply = (b) => {
     switch (b.action) {
-      case 'xp.dashboard': return { success: true, features: { hall: false, katon: false, f360: false }, expert: { full_name: 'د. سارة الحربي', title: 'مستشارة', roles: ['advisor'] }, stats: { hours: 1, participants: 1, attended: 0, upcoming: 0, no_show: 0 }, rating: { count: 0, min: 5 }, requests: [], sessions: [], criteria: {}, advisor_cohorts: [{ id: 'c1', name: 'دفعة ديسمبر', supervision: 'peers_expert' }] };
+      case 'xp.dashboard': return { success: true, features: { hall: false, katon: false, f360: false }, expert: { full_name: 'د. سارة الحربي', title: 'مستشارة', roles: ['advisor'] }, stats: { hours: 1, participants: 1, attended: 0, upcoming: 0, no_show: 0 }, rating: { count: 0, min: 5 }, requests: [], sessions: [], criteria: {}, advisor_cohorts: [{ id: 'c1', name: 'دفعة ديسمبر', supervision: 'peers_expert' }], queue: { total: 0, items: [], idle: [], stuck: [] }, preload: {} };
       case 'xp.participants': return next(participants, { success: true, items: [PERSON], cohorts: [] });
       case 'xp.peer-list': return peers || { success: true, advisor: true, cohorts: [], items: [], pending: 0 };
       case 'xp.reviews': return { success: true, advisor: true, items: [], capstones: [] };
@@ -89,7 +89,8 @@ test('N2: «مشاركوك» تبقى بآخر قراءة وسطر «تعذّر 
   const s = server({ participants: [{ success: true, items: [PERSON], cohorts: [] }, busy, busy, busy, busy, busy, busy] });
   await open(page, s);
   test.info().annotations.push({ type: 'xp-calls', get description() { return s.calls.map((c) => c.action).join(','); } });
-  const mine = page.getByRole('region', { name: /مشاركوك/ });
+  await page.getByTestId('xs-tab-people').click();
+  const mine = page.getByRole('region', { name: /كل المشاركين/ });
   await expect(mine).toContainText('سارة الأحمد');
   await mine.getByRole('button', { name: 'افتح الملف' }).click();
   await page.goBack();

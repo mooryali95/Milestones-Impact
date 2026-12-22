@@ -15,10 +15,10 @@ import { downloadErrorAr } from '../../../src/lib/brand/download-errors.js';
 import { dateAr, dateTimeAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { cardApprovedAr, RUBRIC_ONE_AR, XP_QUEUE_AR, XP_SUP_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
 import { xpCall } from '../api.js';
-import { Skel } from '../ui.jsx';
+import { DisabledWhy, Skel } from '../ui.jsx';
 import { trapTab, usePhone } from '../xp-sheet.js';
 import { FrameworkCriteria, reviewContext, VersionChanges } from './CapstoneReview.jsx';
-import { DisabledWhy, ItemAnswers, RubricRadios, SegRadio } from './ExpertPortal.jsx';
+import { ItemAnswers, RubricRadios, SegRadio } from './ExpertPortal.jsx';
 
 const DAY = 864e5;
 const NARROW_Q = '(max-width: 900px)';

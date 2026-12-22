@@ -1,7 +1,7 @@
 // التواصل من ملف المشارك (المرحلة 3، H13/H11): الأزرار الثلاثة، وخطوة الجدولة بعد القبول، والمصدر الواحد للنصوص
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { CONTACT_AR, CONTACT_LIMITS, cleanMessage, cleanSession, overLimit, sessionWhenAr } from '../../supabase/functions/leaders-api/contact.js';
+import { CONTACT_AR, cleanMessage, cleanSession, sessionWhenAr } from '../../supabase/functions/leaders-api/contact.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
@@ -13,7 +13,6 @@ describe('H13/H11 التواصل من الملف', () => {
     expect(cleanSession({}, now).error).toBe(CONTACT_AR.sessionNeed);
     expect(cleanSession({ link: 'javascript:alert(1)' }, now).ok).toBe(false);
     expect(cleanSession({ starts_at: '2026-12-02T09:00:00Z' }, now).starts_at).toBe('2026-12-02T09:00:00.000Z');
-    expect(overLimit('session', CONTACT_LIMITS.session - 1)).toBe(false);
     expect(sessionWhenAr('2026-12-02T09:00:00Z')).toMatch(/بتوقيت الرياض$/);
   });
 

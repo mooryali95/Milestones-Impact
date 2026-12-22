@@ -149,7 +149,7 @@ test('المستشار: يعتمد قائمة المقيّمين فتُرسل ا
     await route.fulfill({ json: r ?? { success: true } });
   });
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), 'x'.repeat(40));
-  await page.goto(APP + 'x');
+  await page.goto(APP + 'x?view=people');
   const box = page.getByRole('region', { name: 'تقييم 360 لمشاركيك' });
   await expect(box).toContainText('سارة الأحمد');
   await expect(box).toContainText('boss@gmail.com');
@@ -230,7 +230,7 @@ test('المستشار: يقرأ التقرير قبل الجلسة في ناف�
     await route.fulfill({ json: r ?? { success: true } });
   });
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), 'x'.repeat(40));
-  await page.goto(APP + 'x');
+  await page.goto(APP + 'x?view=people');
   const open = page.getByRole('button', { name: 'اقرأ التقرير قبل الجلسة' });
   await open.focus();
   await page.keyboard.press('Enter');

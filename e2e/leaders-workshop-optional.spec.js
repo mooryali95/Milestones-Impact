@@ -162,7 +162,7 @@ for (const width of [1440, 390]) {
       await route.fulfill({ json: b.action === 'xp.dashboard' ? dash : b.action === 'xp.workshops' ? { success: true, sessions } : { success: true, items: [] } });
     });
     await page.addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
-    await page.goto(`${APP}x`);
+    await page.goto(`${APP}x?view=sessions`);
     const row = (t) => page.locator('.xpp-attend', { hasText: t });
     await expect(row('لقاء مع خبير زائر').getByTestId('session-optional')).toHaveText('اختيارية');
     await expect(row('اليوم الثالث').getByTestId('session-optional')).toHaveCount(0);

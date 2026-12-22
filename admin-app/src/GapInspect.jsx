@@ -5,8 +5,8 @@
 // بدور الإدارة (كل الإشارات). «فحص»: ملء الشاشة، الوثيقة في جانب واللوحة في الآخر، والنقر على فجوة يقفز إلى موضعها.
 // كلاهما داخل الصفحة فلا نافذة منبثقة يحجبها المتصفح. المكوّنات من مصدرها الواحد (shared/ui)
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import DocFrame from '../../shared/ui/DocFrame.jsx';
+import DocInspect from '../../shared/ui/DocInspect.jsx';
 import GapPanel from '../../shared/ui/GapPanel.jsx';
 import { gapSignals, sectionTitles } from '../../shared/ui/gap-panel.js';
 import { docScrollTo, listenDocOpen } from '../../shared/ui/doc-scroll.js';
@@ -30,12 +30,9 @@ export function useDocHtml(doc, on) {
   return st.doc === doc ? { html: st.html, err: st.err } : { html: '', err: '' };
 }
 
-// قناتا القفز: إطار «الوثيقة» وإطار «فحص» قد يُفتحان معًا، وكل لوحة تقفز في إطارها وحده
+// قناة القفز: إطار «الوثيقة» وإطار «فحص» (DocInspect) قد يُفتحان معًا، وكل لوحة تقفز في إطارها وحده
 const VIEW_CH = 'gap-view';
-const INSPECT_CH = 'gap-inspect';
 const jumpView = docScrollTo(VIEW_CH);
-const jumpInspect = docScrollTo(INSPECT_CH);
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])';
 
 /** لوحة الإدارة: دور admin بكل الإشارات @param {{ d: any, onJump?: any, gapsFirst?: boolean }} p */
 export function AdminGapPanel({ d, onJump = null, gapsFirst = false }) {
@@ -47,48 +44,10 @@ export function AdminGapPanel({ d, onJump = null, gapsFirst = false }) {
     scores={d.review?.scores || d.doc?.review?.scores || null} assessed={Array.isArray(d.doc?.rubric) ? d.doc.rubric : null} />;
 }
 
-/** وضع الفحص ملء الشاشة: Esc يغلقه ويعيد التركيز إلى زره */
+/** وضع الفحص ملء الشاشة: الحوار المشترك (shared/ui/DocInspect.jsx) بلوحة الإدارة */
 function Inspect({ d, onClose }) {
   const { html, err } = useDocHtml(d.doc, true);
-  const closeRef = useRef(null);
-  const box = useRef(null);
-  useEffect(() => {
-    closeRef.current?.focus();
-    // حوار مشروط: Tab يدور داخله، والصفحة خلفه خاملة (inert) فلا يصلها التركيز ولا قارئ الشاشة
-    const key = (e) => {
-      if (e.key === 'Escape') { onClose(); return; }
-      if (e.key !== 'Tab' || !box.current) return;
-      const els = [...box.current.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest('[hidden]'));
-      if (!els.length) return;
-      const first = els[0];
-      const last = els[els.length - 1];
-      const inside = box.current.contains(document.activeElement);
-      if (e.shiftKey && (document.activeElement === first || !inside)) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && (document.activeElement === last || !inside)) { e.preventDefault(); first.focus(); }
-    };
-    document.addEventListener('keydown', key);
-    const was = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const app = document.getElementById('root');
-    const wasInert = app?.inert;
-    if (app) app.inert = true;
-    return () => { document.removeEventListener('keydown', key); document.body.style.overflow = was; if (app) app.inert = !!wasInert; };
-  }, []);
-  return createPortal(
-    <div ref={box} className="gap-inspect" role="dialog" aria-modal="true" aria-labelledby="gap-inspect-h" data-testid="gap-inspect">
-      <header className="gap-inspect-head">
-        <h2 id="gap-inspect-h">{GAP_PANEL_AR.inspectTitle}{d.doc?.meta?.initiative ? `: ${d.doc.meta.initiative}` : ''}</h2>
-        <button ref={closeRef} type="button" className="btn-sm ghost" onClick={onClose} data-testid="gap-inspect-close">{GAP_PANEL_AR.inspectClose}</button>
-      </header>
-      <div className="gap-inspect-body">
-        <section className="gap-inspect-doc" aria-label={GAP_PANEL_AR.docView}>
-          {html ? <DocFrame html={html} className="gap-inspect-frame" fit={false} channel={INSPECT_CH} /> : <p className="la-muted" role="status">{err || GAP_PANEL_AR.rendering}</p>}
-        </section>
-        <aside className="gap-inspect-side" aria-label={GAP_PANEL_AR.title}>
-          <AdminGapPanel d={d} onJump={html ? jumpInspect : null} gapsFirst />
-        </aside>
-      </div>
-    </div>, document.body);
+  return <DocInspect html={html} err={err} name={d.doc?.meta?.initiative || ''} onClose={onClose} side={(jump) => <AdminGapPanel d={d} onJump={jump} gapsFirst />} />;
 }
 
 /** زرا «الوثيقة» و«فحص» ولوح الوثيقة تحت رأس المبادرة */

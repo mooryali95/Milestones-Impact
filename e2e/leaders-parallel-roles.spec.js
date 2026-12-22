@@ -92,8 +92,8 @@ for (const width of [1440, 390]) {
     await page.route(/functions\/v1\/leaders-api/, s.route);
     await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
     await page.setViewportSize({ width, height: width > 500 ? 1000 : 844 });
-    await page.goto(PORTAL);
-    const mine = page.getByRole('region', { name: /مشاركوك/ });
+    await page.goto(`${PORTAL}?view=people`);
+    const mine = page.getByRole('region', { name: /كل المشاركين/ });
     await expect(mine).toContainText('المرحلة: التدريب والتوجيه على رأس العمل معًا');
     await mine.getByRole('button', { name: 'افتح الملف' }).click();
     const where = page.getByRole('region', { name: 'أين هو' });

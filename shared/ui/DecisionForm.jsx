@@ -105,12 +105,14 @@ function AiPanel({ panel, rubric, scores, first, reasons, onReason, notes, onIns
  * @param {(body: any) => Promise<any>} p.submit
  * @param {(ask: string, o: any) => Promise<boolean>} p.confirm
  * @param {(r: any, o: { decision: string, andNext: boolean }) => void} p.onDone
+ * @param {((r: any) => void)|null} [p.onLost] أُرسل المعلّق بعد مغادرة النموذج ولم يُحفظ: لا مكان هنا يقوله، فتقوله الصفحة باسم صاحبه
+ * @param {((state: 'wait'|'undone'|'saved'|'failed', o: { left: boolean }) => void)|null} [p.onTrack] حال القرار لمن يعرض الطابور حوله (left: بعد المغادرة)
  */
 export default function DecisionForm({
   role, pid, rubric = [], priority = null, ai = null, round = null, changeRequest = null, submit, confirm, onDone, onStale = null, onFailed = null,
   hasNext = false, disabled = false, ui = DECISION_UI_APP, initial = null, top = null, onClose = null, globalKeys = false, onNextDoc = null,
   inlineErrors = true, endorse = false, acceptAsk = null, acceptLabel = null, acceptExtra = null, acceptBody = null, acceptBlocked = null, weightNote = null,
-  selfScores = null, undoMs = 0, keys = true, templates = false, onScores = null,
+  selfScores = null, undoMs = 0, keys = true, templates = false, onScores = null, onLost = null, onTrack = null,
 }) {
   const key = draftKey(role, pid);
   const saved = useMemo(() => unpackDraft(store()?.getItem(key) ?? null, rubric), [key, rubric.map((r) => r.key).join(',')]);
@@ -214,17 +216,19 @@ export default function DecisionForm({
     pendingRef.current = p;
     setPending({ kind: decision, left: Math.ceil(undoMs / 1000) });
     p.start();
+    onTrack?.('wait', { left: false });
   };
   const undo = () => {
     if (!pendingRef.current?.cancel()) return;
-    pendingRef.current = null; setPending(null); setSay(UNDO_AR.undone);
+    pendingRef.current = null; setPending(null); setSay(UNDO_AR.undone); onTrack?.('undone', { left: false });
   };
   const sendNow = () => { pendingRef.current?.flush(); };
   const deliver = async (body, decision, andNext, keepalive) => {
     if (live.current) { setPending(null); setBusy(andNext ? 'next' : decision); setErr(''); }
     const r = await Promise.resolve().then(() => submit(body, { progress: (m) => { if (live.current) setProgress(m); }, ...(keepalive && { keepalive: true }) })).catch((e) => ({ success: false, message: e?.message || String(e) }));
     pendingRef.current = null;
-    if (!live.current) { if (r?.success) clearDraft(); return r; }
+    onTrack?.(r?.success ? 'saved' : 'failed', { left: !live.current });
+    if (!live.current) { if (r?.success || r?.code === 'stale') clearDraft(); if (!r?.success) onLost?.(r); return r; }
     setBusy(''); setProgress('');
     // قرر غيرك للتو (409 stale): المسودة لا تُستعاد على قرار قائم، ويُعرض القرار القائم
     if (!r?.success && r?.code === 'stale') { clearDraft(); onStale?.(r.message); return r; }

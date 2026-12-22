@@ -24,16 +24,6 @@ const UNDO_KIND = { approve: 'accept', return: 'return', read: 'read', reassign:
 export const itemKey = (x) => `${x.kind}:${x.id}`;
 const DEFS = { blocking: () => XP_COUNTS_AR.blockingDef(COUNT_KINDS.model_gate.sla, COUNT_KINDS.capstone.sla), reading: () => XP_COUNTS_AR.readingDef, fyi: () => XP_COUNTS_AR.fyiDef };
 
-/** مفتاح تبديل بوابة المشرف: «صندوقك» و«الإشراف». لا يُعرض إلا له */
-export function SupervisionTabs({ on, onMine, onSup }) {
-  return (
-    <nav className="xs-tabs" aria-label={T.tabs} data-testid="xs-tabs">
-      <button type="button" className={on ? '' : 'on'} aria-current={on ? undefined : 'page'} onClick={onMine} data-testid="xs-tab-mine">{T.mine}</button>
-      <button type="button" className={on ? 'on' : ''} aria-current={on ? 'page' : undefined} onClick={onSup} data-testid="xs-tab-sup">{T.title}</button>
-    </nav>
-  );
-}
-
 function Row({ x, st, me, onOpen, onUndo, onNow }) {
   const key = itemKey(x);
   if (st?.state === 'done' || st?.state === 'sending') return <li className="xs-row is-said" data-xs-row={key} data-testid="xs-row"><p className="small" role="status" data-testid="xs-result"><b><bdi>{x.participant}</bdi></b> · {st.state === 'done' ? T.done[st.action] : T.sending}</p></li>;
@@ -102,7 +92,7 @@ function Judges({ list, me, picked, onPick, reminds, onRemind }) {
   );
 }
 
-export default function SupervisorOverview({ openKey = null, onOpen, onClose, onMine, onDecision, onFile, onLost }) {
+export default function SupervisorOverview({ openKey = null, onOpen, onClose, onDecision, onFile, onLost }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
   const [f, setF] = useState(BLANK);
@@ -190,8 +180,7 @@ export default function SupervisorOverview({ openKey = null, onOpen, onClose, on
   );
   const part = (items, label) => <List items={items} label={label} {...on} />;
   return (
-    <div className="page wide xpp xs" data-testid="xp-supervision">
-      <SupervisionTabs on onMine={onMine} onSup={() => {}} />
+    <div className="xs" data-testid="xp-supervision">
       <header>
         <h1 className="as-h2" ref={head} tabIndex={-1}>{T.title}</h1>
         <p className="muted">{T.hint}</p>

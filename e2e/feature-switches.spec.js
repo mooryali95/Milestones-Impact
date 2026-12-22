@@ -101,16 +101,21 @@ for (const [label, size] of SIZES) {
       await expert(page, OFF);
       await page.goto(`${APP}x`);
       await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toBeVisible();
+      await page.getByTestId('xs-tab-sessions').click();
+      await expect(page.getByRole('heading', { name: 'جلساتك القادمة' })).toBeVisible();
       await expect(page.getByRole('region', { name: 'القاعة الحية' })).toHaveCount(0);
+      await page.getByTestId('xs-tab-people').click();
+      await expect(page.getByRole('region', { name: /كل المشاركين/ })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'تقييم 360 لمشاركيك' })).toHaveCount(0);
     });
 
     test('الخبير والميزات ظاهرة: القاعة و360 في بوابته', async ({ page }) => {
       await expert(page, ON);
       await page.goto(`${APP}x`);
-      // القاعة بلا جلسة نشطة في «المرجع» المطوي (تصور لوحة الخبير المعتمد 2026-12-09)، وتُفتح وحدها حين تنشط؛ فالميزة ظاهرة بقسمها
-      await page.locator('details[data-xp-ref="hall"] > summary').click();
+      // القاعة في «الجلسات والحضور»، و360 في «مشاركوك»
+      await page.getByTestId('xs-tab-sessions').click();
       await expect(page.getByRole('region', { name: 'القاعة الحية' })).toBeVisible();
+      await page.getByTestId('xs-tab-people').click();
       await expect(page.getByRole('heading', { name: 'تقييم 360 لمشاركيك' })).toBeVisible();
     });
 

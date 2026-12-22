@@ -35,15 +35,10 @@ export const OVERVIEW_ACTION_AR = { approve: 'اعتماد', return: 'إعادة
 
 // «ذكّره» (S3): تذكير واحد لكل مراجع في اليوم من المشرف العام، يُعدّ من سجل التدقيق نفسه (قاعدة contact.js)، فلا جدول ولا ترحيل
 export const REMIND_ACTION = 'supervisor.remind';
-// سجل التدقيق لا يُعدَّل ولا يُحذف منه: ما لم يُرسل يُلغيه سطر ثانٍ يحمل معرّف سطره (after.claim)
+// سجل التدقيق لا يُعدَّل ولا يُحذف منه: ما لم يُرسل يُلغيه سطر ثانٍ يحمل معرّف سطره (audit-claim.ts)
 export const REMIND_FAILED_ACTION = 'supervisor.remind-failed';
 export const REMIND_LIMIT = 1;
 export const REMIND_WINDOW_MS = 24 * 3600e3;
-/** أسطر التذكير القائمة من سجل التدقيق، بلا ما ألغاه سطر لاحق @param {any[]} rows */
-export const liveReminds = (rows = []) => {
-  const failed = new Set(rows.filter((r) => r.action === REMIND_FAILED_ACTION).map((r) => String(r.after?.claim ?? '')));
-  return rows.filter((r) => r.action === REMIND_ACTION && !failed.has(String(r.id)));
-};
 /** أيُذكَّر الآن؟ آخر تذكير داخل النافذة يمنعه */
 export const remindOpen = (at, now = Date.now()) => { const t = Date.parse(at || ''); return Number.isNaN(t) || now - t >= REMIND_WINDOW_MS; };
 /** ما يُذكَّر به المراجع: ما يحبس مشاركًا وتجاوز مهلته عنده، لا ما أُحيل إلى الفريق */

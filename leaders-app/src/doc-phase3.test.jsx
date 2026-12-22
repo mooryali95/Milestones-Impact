@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
+import { XP_WORK_AR } from '../../supabase/functions/leaders-api/labels.js';
 import DecisionForm from '../../shared/ui/DecisionForm.jsx';
 import {
   arrowStep, cleanCritNotes, decisionBody, decisionCheck, decisionKey, decisionLinesAr, decisionPath, draftKey, DRAFT_TTL_MS,
@@ -239,7 +240,7 @@ describe('الشاشتان والصفحة والبريد والحزمة', () => 
   });
   it('صفحة القرار: الوثيقة في عمودها والقرار لاصق بجوارها، وتبويبات الجوال الثلاثة', () => {
     const page = read('leaders-app/src/screens/ExpertDecision.jsx');
-    expect(page).toMatch(/\['doc', 'الوثيقة'\], \['changes', 'ما تغيّر'\], \['decide', 'القرار'\]/);
+    expect(XP_WORK_AR.tabs).toEqual([['doc', 'الوثيقة'], ['changes', 'ما تغيّر'], ['decide', 'القرار']]);
     expect(page).toMatch(/<CapstoneReviewForm pid=\{pid\} loaded=\{r\} showChanges=\{false\} (onJump=\{html \? jump : null\} )?globalKeys/);
     const css = read('shared/css/decision-form.css');
     expect(css).toMatch(/\.xd-rail \{ position: sticky;/);

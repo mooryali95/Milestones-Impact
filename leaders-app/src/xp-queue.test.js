@@ -171,11 +171,11 @@ describe('نصوص الأفعال مصدرها labels.js', () => {
     for (const t of ['اعتمد أو أعد', 'اقبل أو أعد', 'قرأتها كلها', "'راجع وقرر'", '>اعتمد<', '>أعده بملاحظة<']) expect(src, t).not.toContain(t);
     for (const k of ['XP_QUEUE_AR.review', 'XP_QUEUE_AR.approve', 'XP_QUEUE_AR.returnNote', 'XP_QUEUE_AR.readAll(', 'XP_QUEUE_AR.decisions', 'XP_QUEUE_AR.reading']) expect(src, k).toContain(k);
   });
-  it('فعلان منفصلان للبطاقة، وعنوانان حقيقيان h3 للطبقتين', () => {
+  it('فعلان منفصلان للبطاقة، وعنوانان حقيقيان h2 للطبقتين', () => {
     expect(XP_QUEUE_AR.approve).toBe('اعتمد');
     expect(XP_QUEUE_AR.returnNote).toBe('أعد بملاحظة');
-    expect(src).toContain('<h3 id="xp-decisions">');
-    expect(src).toContain('<h3 id="xp-reading">');
+    expect(src).toContain('<h2 className="as-h3" id="xp-decisions">');
+    expect(src).toContain('<h2 className="as-h3" id="xp-reading">');
   });
   it('شارة الإحالة تقول لماذا وصله، والسبب الطويل في title', () => {
     expect(referredBadgeAr('no_judge')).toBe('وصلك: دفعته بلا محكّم');

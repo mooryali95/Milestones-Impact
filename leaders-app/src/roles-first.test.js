@@ -18,24 +18,23 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
 const tok = (name) => st.match(new RegExp(`--${name}:\\s*(#[0-9A-Fa-f]{6})`))[1];
 
 describe('بوابة الخبير: المطلوب أولًا', () => {
-  const body = xp.slice(xp.lastIndexOf('<div className="page wide xpp" style='));
-  it('«صندوقك» و«راجع» عنوانا القسمين، و«مطلوب منك الآن» لم يعد يكرر الصندوق', () => {
-    expect(xp).toContain('id="xp-inbox">{XP_INBOX_AR.section} ');
+  const body = xp.slice(xp.indexOf('<QueueSource ready='));
+  it('«صندوقك» عنوان الصندوق وتبويبه، والقرارات قسم فيه بلا عنوان ثانٍ، و«مطلوب منك الآن» لم يعد يكرره', () => {
+    expect(xp).toContain('id="xp-inbox">{XP_INBOX_AR.section}<');
     expect(xp).not.toContain('id="xp-triage"');
-    // النص من labels.js (XP_QUEUE_AR.section = «راجع»، تصور لوحة الخبير المرحلة 1)
-    expect(xp).toContain('id="xp-reviews">{XP_QUEUE_AR.section} ');
-    expect(xp).toContain('<SectionRetry title={XP_QUEUE_AR.section}');
+    expect(xp).toContain('id="xp-reviews" aria-label={XP_QUEUE_AR.decisions}');
+    expect(xp).toContain('<SectionRetry title={XP_QUEUE_AR.decisions}');
   });
-  it('الترتيب: «يومك» ثم الصندوق ثم الطلبات ثم «راجع» ثم المرجع، والأرقام والشهادة والكتاب في قائمة الحساب', () => {
+  it('الترتيب: الرأس ثم الصندوق ثم العروض العاجلة ثم القرارات ثم بقية العروض، والأرقام والشهادة والكتاب في قائمة الحساب', () => {
     const at = (s) => { const i = body.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i; };
-    expect(at('<TodayTiles')).toBeLessThan(at('data-testid="xp-inbox"'));
+    expect(at('data-testid="xp-today-line"')).toBeLessThan(at('data-testid="xp-inbox"'));
     expect(at('data-testid="xp-inbox"')).toBeLessThan(at('{offerSection(offers.urgent'));
     expect(at('{offerSection(offers.urgent')).toBeLessThan(at('<AdvisorReviews'));
     // ما لا يستعجل من العروض تحت القرارات (6 ساعات، splitOffers)
     expect(at('<AdvisorReviews')).toBeLessThan(at('{offerSection(offers.later'));
-    expect(at('{offerSection(offers.later')).toBeLessThan(at('className="xpp-refs"'));
+    // «مشاركوك» والجلسات في عرضيهما، لا أسفل الصندوق
+    for (const s of ['<MyParticipants', '<ExpertHall', '<ExpertAttendance', '<MyAssignments']) expect(body, s).not.toContain(s);
     // المرحلة 2 من تصور لوحة الخبير: الأرقام والشهادة والكتاب في قائمة الحساب بالترويسة لا في جسم اللوحة
-    expect(at('{headActions}')).toBeLessThan(at('<TodayTiles'));
     const menu = xp.slice(xp.indexOf('<AccountMenu theme'), xp.indexOf('</AccountMenu>'));
     for (const s of ['{kpis}', 'onClick={certificate}', 'XP_ACCOUNT_AR.book']) expect(menu, s).toContain(s);
     expect(xp).toContain('<div className="xpp-kpis">');

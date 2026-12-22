@@ -18,7 +18,7 @@ export const DECISION_KINDS = INBOX_BLOCKING;
 // بنود صندوق الخادم التي لا مصدر لها غيره، ونوعها في الصندوق الواحد. غيرها له مصدره (xp.reviews أو الأقران أو العروض)
 export const INBOX_FROM_QUEUE = Object.freeze({ card_reopen: 'change', core_update: 'change', final_returned: 'change', rubric: 'rate' });
 // شريحة الصندوق إلى نوع طابور «راجع» (QUEUE_KINDS)
-export const INBOX_TO_QUEUE = Object.freeze({ card: 'gate', doc: 'doc', final: 'final', change: 'change' });
+export const INBOX_TO_QUEUE = Object.freeze({ card: 'gate', doc: 'doc', final: 'final', change: 'change', team: 'team' });
 // الشرائح التي يعرضها قسم «راجع» داخل الصندوق
 export const REVIEW_KINDS = Object.freeze(['card', 'doc', 'final', 'team', 'change', 'reading']);
 // الأنواع التي يسردها قسم «قرارات تنتظرك»: عدد عنوانه مجموعها، وتحت شريحة نوع عددُ ذلك النوع وحده
@@ -119,13 +119,13 @@ export function inboxShows(kind, part) {
 }
 
 /**
- * ما يعرضه قسم «راجع» تحت الشريحة: الطابور للبطاقات والوثائق والختامي، ومبادرات الفريق بقرارك وحدها لـ«فريقي»،
- * والمجموعات للقراءة وحدها لـ«قراءة». «الكل» يعرض الأقسام كلها والفريق كله (بقرارك وللاطلاع)
- * @returns {{ queue: boolean, team: boolean, teamDecideOnly: boolean, reading: boolean }}
+ * ما يعرضه قسم القرارات تحت الشريحة: الطابور للبطاقات والوثائق والختامي وطلبات التعديل ومبادرات الفريق، والمجموعات لـ«قراءة».
+ * شريحة «فريقي» بقرارك وحده (عددها عدده)، و«الكل» يعرض معها ما هو للاطلاع آخر القائمة
+ * @returns {{ queue: boolean, teamDecideOnly: boolean, reading: boolean }}
  */
 export function reviewParts(kind = '') {
-  if (!kind) return { queue: true, team: true, teamDecideOnly: false, reading: true };
-  return { queue: !!INBOX_TO_QUEUE[kind], team: kind === 'team', teamDecideOnly: kind === 'team', reading: kind === 'reading' };
+  if (!kind) return { queue: true, teamDecideOnly: false, reading: true };
+  return { queue: !!INBOX_TO_QUEUE[kind], teamDecideOnly: kind === 'team', reading: kind === 'reading' };
 }
 
 /**
@@ -133,12 +133,29 @@ export function reviewParts(kind = '') {
  * المفتوح من رأس التقدم في الخادم (progress.open، على كل البنود لا الصفحة)، وبلا الحقل يُعدّ ما لم يُسلَّم
  * @param {any[]|null} calls رد xp.panel-calls @param {any} items رد xp.panel-items
  */
-export function panelCount(calls, items) {
-  const c = (calls || []).filter((x) => x?.can?.accept_invite || x?.can?.ack).length;
+export const panelCount = (calls, items) => Object.values(panelParts(calls, items)).reduce((n, x) => n + x, 0);
+
+/** أجزاء العدد نفسه: مبادرات لم يسلّم تقييمها، وترشيح ينتظر رده، وموجز ينتظر إقراره، وملخص على الرئيس (سطر المحكّم) */
+export function panelParts(calls, items) {
+  const list = calls || [];
   const p = items?.progress;
-  const open = p ? (Number.isFinite(p.open) ? p.open : Math.max(0, (p.total || 0) - (p.done || 0))) : 0;
-  return c + (items?.summaries || []).length + open;
+  return {
+    open: p ? (Number.isFinite(p.open) ? p.open : Math.max(0, (p.total || 0) - (p.done || 0))) : 0,
+    invites: list.filter((x) => x?.can?.accept_invite).length,
+    acks: list.filter((x) => x?.can?.ack && !x.can.accept_invite).length,
+    summaries: (items?.summaries || []).length,
+  };
 }
+
+/** هل له عمل في لجنة التحكيم أصلًا (بنود أو ملخص أو عضوية أو ترشيح)، ولو أنجزه كله؟ دعوة مفتوحة للجميع ليست عملًا */
+export const panelHas = (calls, items) => (items?.total || 0) > 0 || (items?.progress?.total || 0) > 0 || (items?.summaries || []).length > 0
+  || (calls || []).some((x) => ['invited', 'accepted'].includes(x?.status));
+
+/** هل قُرئت تكليفاته وجلسات دفعاته كلها ولا جلسة فيها؟ ما تعذّرت قراءته ليس فراغًا، وورقة الحضور تبقى أسبوعًا ولو أُغلقت الدفعة */
+export const noDuties = ({ assignments, workshops }) => Array.isArray(assignments) && !!workshops?.success && Array.isArray(workshops.sessions) && !workshops.sessions.length;
+
+/** محكّم فقط: لا خدمة له في الرحلة (idle من اللوحة، وfree من noDuties) ولا ينتظره شيء غير التحكيم، فصفحته بنوده وحدها بلا أقسام فارغة */
+export const judgeOnly = ({ idle, free, supervisor, has, tally }) => !!idle && !!free && !supervisor && !!has && tally.total === tally.by.panel && !tally.by.reading;
 
 /** بنود التحكيم التي تجاوزت موعدها، من رأس التقدم نفسه (progress.late، على كل البنود لا الصفحة) */
 export const panelLate = (items) => Math.max(0, Number(items?.progress?.late) || 0);

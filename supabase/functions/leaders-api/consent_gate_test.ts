@@ -101,6 +101,19 @@ Deno.test('خبير الرحلة لم يوافق: أفعال المشاركين 
     assertEquals(ok.body.consent_needed, false);
     const after = await call(XTOKEN, 'xp.participants');
     assert(!refused(after), JSON.stringify(after.body).slice(0, 200));
+    // كل عرض في البوابة يأخذ أقسامه وحدها والباقي مُرجأ، وبلا view (واجهة أقدم) الكل كما كان
+    const held = async (view?: string) => (await call(XTOKEN, 'xp.dashboard', view ? { view } : {})).body.preload || {};
+    const people = await held('people');
+    for (const k of ['reviews', 'workshops', 'second', 'panel_items']) assert(people.deferred?.includes(k) && !(k in people), `people: ${k}`);
+    assert(!people.deferred.includes('f360'));
+    const sessions = await held('sessions');
+    assert(!sessions.deferred.includes('workshops') && sessions.deferred.includes('participants'));
+    const box = await held('inbox');
+    assert(box.deferred.includes('participants') && box.deferred.includes('f360') && !box.deferred.includes('reviews'));
+    assert(!((await held()).deferred || []).includes('participants'));
+    // صندوقه وحده بلا صفوف المشاركين
+    const part = await call(XTOKEN, 'xp.participants', { part: 'queue' });
+    assertEquals([part.body.success, !!part.body.queue, 'items' in part.body], [true, true, false]);
     const inbox = await call(XTOKEN, 'xp.messages');
     assertEquals([inbox.status, inbox.body.success, inbox.body.items?.length], [200, true, 1], JSON.stringify(inbox.body).slice(0, 200));
   } finally { f.restore(); }

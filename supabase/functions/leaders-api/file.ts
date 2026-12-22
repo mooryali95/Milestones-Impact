@@ -352,7 +352,9 @@ const queueCache = new Map<string, { at: number; r: any }>();
 export function invalidateQueue(expertId?: string) { if (expertId) queueCache.delete(expertId); else queueCache.clear(); }
 
 // قائمة مشاركي الخبير بموجز يُقرأ في لمحة؛ مصدره رحلة المشارك (rosterPayload من journeyFor، المصدر نفسه لـmePayload) بتزامن محدود (N2)
-export async function participants(e: any) {
+// part = 'queue': صندوقه وحده بلا صفوف المشاركين («صندوقك» يحدّث به أعداده بعد القرار)
+export async function participants(e: any, b: Body = {}): Promise<any> {
+  if (b.part === 'queue') { const r = await participants(e); return r.success ? { success: true, queue: r.queue } : r; }
   const hit = e?.id ? queueCache.get(e.id) : null;
   if (hit && Date.now() - hit.at < QUEUE_TTL_MS) return hit.r;
   const r = await participantsFresh(e);
@@ -486,10 +488,13 @@ async function participantsFresh(e: any) {
   const tests = people.filter((x: any) => !isCounted(x)).length;
   // الصندوق من المعروضين وحدهم: يحمل علامة القطع حيث يُعرض عدده (queueCutAr)
   Object.assign(queue, { truncated: roster.truncated, roster_total: roster.total - tests });
+  // المقيّمون بانتظار تأكيده يُقرَّرون في «مشاركوك»، وعددهم مع الصندوق فيشير إليهم «صندوقك»
+  const waiting = await awaitingFor([...scope.advisor]);
+  Object.assign(queue, { raters: waiting.length });
   return { success: true, items, queue, total: roster.total - tests, tests, truncated: roster.truncated, cohorts: await Promise.all((await advisorCohorts(e.id)).map(async (c: any) => ({ id: c.id, name: c.name, supervision: c.supervision,
       // إذن «المبادرات» للتصدير (advisorSeesInitiatives)؛ تلميح عرض، والخادم يحسمه عند التنزيل
       initiatives: advisorSeesInitiatives(await visOf(c.id).catch(() => ({}))) }))),
-    raters_pending: await awaitingFor([...scope.advisor]) };
+    raters_pending: waiting };
 }
 
 // صف مشارك تعذّرت رحلته (N2): اسمه وجهته وصلته بالخبير، والمرحلة والتقدم غائبان (null) لا صفر يوهم

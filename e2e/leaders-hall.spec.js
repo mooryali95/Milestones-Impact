@@ -70,7 +70,7 @@ test('الخبير: شاشة العرض آمنة قبل الكشف، وإعاد�
   });
   await page.addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${APP}x`);
+  await page.goto(`${APP}x?view=sessions`);
   const region = page.getByRole('region', { name: 'القاعة الحية' });
   await expect(region).toContainText('رمز الدخول');
   // شاشة العرض: خمسون مرسومون، ولا حكم لأحد في تسميته ولا شريط توزيع، والخبير يقرأ العدّ في سطر له وحده
@@ -78,8 +78,9 @@ test('الخبير: شاشة العرض آمنة قبل الكشف، وإعاد�
   await expect(region.locator('.hall-screen [aria-label*="حكمه"]')).toHaveCount(0);
   await expect(region.locator('.hall-screen')).not.toContainText('✓ 17');
   await expect(region).toContainText('لك وحدك قبل الكشف: أجاب 33 من 50 · صحيحة 17 · خاطئة 16');
-  // القاعة قبل قائمة المشاركين في الصفحة: يوم القاعة تتقدم «القاعة والحضور» على «مشاركوك» في المرجع (المرحلة 2 نقلت «مشاركوك» من .xpp-cols إلى مقطعه)
-  await expect.poll(async () => await page.evaluate(() => document.querySelector('#xp-hall').getBoundingClientRect().top < document.querySelector('#xp-mine').getBoundingClientRect().top)).toBe(true);
+  // يوم القاعة تتقدم القاعة على الجلسات القادمة في عرضها، ولا قائمة مشاركين فيه
+  await expect.poll(async () => await page.evaluate(() => document.querySelector('#xp-hall').getBoundingClientRect().top < document.querySelector('#xp-sessions').getBoundingClientRect().top)).toBe(true);
+  await expect(page.locator('#xp-mine')).toHaveCount(0);
 
   // إعادة التقسيم: رفض التأكيد لا يرسل شيئًا، وقبوله يرسل
   // التأكيد لوح التطبيق لا نافذة المتصفح (تصور سهولة الاستخدام 0أ)، وزره يحمل الفعل
@@ -210,8 +211,8 @@ test('الخبير: خمسون مشاركًا في قائمته بمن ينتظ�
   });
   await page.addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${APP}x`);
-  const mine = page.getByRole('region', { name: /مشاركوك/ });
+  await page.goto(`${APP}x?view=people`);
+  const mine = page.getByRole('region', { name: /كل المشاركين/ });
   const people = mine.locator('.xpp-person');
   // عرض مختصر، ومن ينتظر الخبير في أوله بالأكثر انتظارًا
   await expect(people).toHaveCount(12);
@@ -225,7 +226,8 @@ test('الخبير: خمسون مشاركًا في قائمته بمن ينتظ�
   await mine.getByLabel('ابحث في مشاركيك').fill('');
   await mine.getByRole('button', { name: 'اعرض الكل (50)' }).click();
   await expect(people).toHaveCount(50);
-  // قائمة الجملة تحمل نصها
+  // قائمة الجملة تحمل نصها، والقاعة في عرضها
+  await page.getByTestId('xs-tab-sessions').click();
   await expect(page.getByRole('region', { name: 'القاعة الحية' }).getByLabel('الجملة المعروضة').locator('option').nth(1)).toContainText('المشروع الذي سلّم مخرجاته');
 });
 
@@ -282,7 +284,7 @@ test('الخبير: سؤال دوري متزامن مع الإغلاق لا يع
   });
   await page.addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(`${APP}x`);
+  await page.goto(`${APP}x?view=sessions`);
   const region = page.getByRole('region', { name: 'القاعة الحية' });
   await expect(region).toContainText('رمز الدخول', { timeout: 10_000 });
   // أغلق والسؤال الدوري التالي في الطريق

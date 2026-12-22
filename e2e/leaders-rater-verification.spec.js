@@ -29,6 +29,7 @@ test('الخبير: سطر الموافقة أولًا، ثم يؤكد مقيّ�
   await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toHaveCount(0);
   await page.getByRole('button', { name: 'أوافق وأتابع' }).click();
   await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toBeVisible();
+  await page.getByTestId('xs-tab-people').click();
   const box = page.getByRole('region', { name: /مقيّمون بانتظار تأكيدك/ });
   await expect(box).toContainText('boss@gmail.com');
   await expect(box).toContainText('بريد عام');
