@@ -5,7 +5,7 @@
 // وحِمل الخبير بالعدّ نفسه الذي يرتّب به الترشيح (طلبات قائمة + جلسات قادمة)، ونص الحدث من auditAr (observations.js).
 import { ONBOARDING_AR } from './onboarding.js';
 import { auditAr } from './observations.js';
-import { PARTICIPANT_STATUS } from './labels.js';
+import { PARTICIPANT_STATUS, ROLE_AR } from './labels.js';
 
 // ── مراحل الخط كله بترتيبها: أربع قبل الاعتماد (من onboarding.js) ثم حالات البرنامج ──
 export const PIPELINE = ['profile', 'assessment_todo', 'assessment_doing', 'approval', 'placed', 'enrolled', 'completed', 'out'];
@@ -88,7 +88,7 @@ export function expertLoad(experts, { requests = {}, upcoming = {}, people = {} 
 }
 
 // ── ماذا تغيّر: سجل التدقيق كله بنص يُقرأ ──
-export const ACTOR_AR = { admin: 'الإدارة', participant: 'مشارك', system: 'النظام', coordinator: 'منسق جهة', expert: 'خبير' };
+export const ACTOR_AR = { admin: 'الإدارة', participant: 'مشارك', system: 'النظام', coordinator: ROLE_AR.orgAny, expert: 'خبير' };
 export const CHANGE_AREAS = {
   participant: 'المشاركون', placement: 'المستويات', assessment: 'القياس', requirement: 'المتطلبات', submission: 'الأعمال', capstone: 'المبادرات',
   cohort: 'الدفعات', workshop: 'الحضور والجلسات', program: 'البرامج', expert: 'الخبراء', certificate: 'الشهادات', payment: 'الدفع', sponsor: 'الرعاية', settings: 'الإعدادات', system: 'النظام',

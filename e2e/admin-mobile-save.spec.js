@@ -254,7 +254,7 @@ test.describe('هاتف 390×844: الكثافة', () => {
     await openOrg(page, { flag: true });
     const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
     // allTextContents لا ينتظر: قبل أن يرسم النموذج تعود قائمة فارغة، فالقراءة بالاستطلاع
-    await expect.poll(async () => (await f.locator('.of-body > .of-sec h4').allTextContents()).slice(0, 3)).toEqual(['بيانات الجهة', 'منسق الجهة', 'الدعوة والانتساب']);
+    await expect.poll(async () => (await f.locator('.of-body > .of-sec h4').allTextContents()).slice(0, 3)).toEqual(['بيانات الجهة', 'مسؤول الجهة', 'الدعوة والانتساب']);
     const contract = f.locator('.of-fold', { hasText: 'العقد والقيمة' });
     await expect(contract).not.toHaveAttribute('open', '');
     await expect(contract.locator(':scope > summary')).toContainText('السعر المعلن');

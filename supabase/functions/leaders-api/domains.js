@@ -102,7 +102,7 @@ export function raterVerification(email, { participantEmails = [], orgDomains = 
   return { verdict: 'pending', flags };
 }
 export const RATER_FLAG_AR = { self: 'بريد المشارك نفسه', public_mail: 'بريد عام', other_domain: 'نطاق غير نطاق جهته', individual: 'مشارك فردي بلا جهة' };
-export const RATER_VERIFICATION_AR = { org_domain: 'محقق بنطاق الجهة', confirmed: 'أكده المستشار أو المنسق', pending: 'بانتظار التأكيد', rejected: 'لم يُعتمد' };
+export const RATER_VERIFICATION_AR = { org_domain: 'محقق بنطاق الجهة', confirmed: 'أكده المستشار أو مسؤول الجهة', pending: 'بانتظار التأكيد', rejected: 'لم يُعتمد' };
 
 // رمز رابط دعوة الجهة (/j/<الرمز>) حين يُكتب أو يُغيَّر: من 10 إلى 40 حرفًا فلا يُخمَّن. المصدر الواحد لنموذج الجهة
 // في اللوحة وللخادم (admin.ts). الرموز الأقصر القائمة قبل هذا الشرط تبقى صالحة ما لم تُغيَّر

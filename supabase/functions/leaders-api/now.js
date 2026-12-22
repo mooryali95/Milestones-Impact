@@ -5,6 +5,7 @@
 // المرحلة من currentStages (ما يراه المشارك في رحلته)، والانتظار من حالات التسليم في جداولها، وآخر نشاط من
 // last_active_at، والتالي من أقرب جلسة توجيه محجوزة وإلا أقرب معلم مستحق. لا يُخزَّن شيء.
 import { currentStages } from './journey-map.js';
+import { countAr } from './labels.js';
 
 const DAY = 864e5;
 export const IDLE_WARN_DAYS = 10;
@@ -13,7 +14,6 @@ const BEFORE_APPROVAL = ['registered', 'profiled', 'assessing'];
 
 const n = (xs, st, pick = () => true) => (xs || []).filter((x) => x?.status === st && pick(x)).length;
 const chapter = (m) => m?.learning_models?.capstone_sort != null || m?.chapter === true;
-const plural = (k, one, two, many) => (k === 1 ? one : k === 2 ? two : `${k} ${many}`);
 
 /** ما ينتظر من، من حالات التسليم في جداولها. المصدر نفسه للملف وللقائمة
  * @param {{ status?: string, requirements?: {status:string}[], models?: any[], capstone?: {status?:string}|null }} x */
@@ -87,8 +87,8 @@ export function whereNow({ participant: p = {}, journey = [], cohort = null, wai
   // بانتظار من: الإدارة أولًا (ما ينتظر قرارها يوقفه)، ثم المشارك (ما أُعيد له)
   const wa = waiting || waitingCounts({});
   const na = sum(wa.admin), np = sum(wa.participant);
-  const waiting_on0 = na ? { who: 'admin', n: na, text: wa.admin.decision ? 'قرارك: اعتماد المسار' : `مراجعتك: ${plural(na, 'بند واحد', 'بندان', 'بنود')}`, tab: firstTab(wa.admin) }
-    : np ? { who: 'participant', n: np, text: `المشارك: ${plural(np, 'بند أُعيد له', 'بندان أُعيدا له', 'بنود أُعيدت له')}`, tab: firstTab(wa.participant) }
+  const waiting_on0 = na ? { who: 'admin', n: na, text: wa.admin.decision ? 'قرارك: اعتماد المسار' : `مراجعتك: ${countAr(na, 'بند واحد', 'بندان', 'بنود', 'بندًا')}`, tab: firstTab(wa.admin) }
+    : np ? { who: 'participant', n: np, text: `المشارك: ${countAr(np, 'بند أُعيد له', 'بندان أُعيدا له', 'بنود أُعيدت له', 'بندًا أُعيد له')}`, tab: firstTab(wa.participant) }
     : null;
   const live = !['withdrawn', 'suspended', 'completed', 'graduated', 'pending_approval', ...BEFORE_APPROVAL].includes(p.status);
   const ip = !waiting_on0 && live ? initiativePending(initiative) : null;
@@ -102,7 +102,7 @@ export function whereNow({ participant: p = {}, journey = [], cohort = null, wai
   const last_activity = {
     at, days, tab: 'log',
     tone: active && (days == null || days > IDLE_WARN_DAYS) ? 'warn' : null,
-    text: days == null ? 'لم يدخل بعد' : days === 0 ? 'اليوم' : days === 1 ? 'أمس' : `قبل ${plural(days, 'يوم', 'يومين', days <= 10 ? 'أيام' : 'يومًا')}`,
+    text: days == null ? 'لم يدخل بعد' : days === 0 ? 'اليوم' : days === 1 ? 'أمس' : `قبل ${countAr(days, 'يوم', 'يومين', 'أيام', 'يومًا')}`,
   };
 
   // التالي: أقرب جلسة محجوزة لم تبدأ، وإلا أقرب معلم لم يتم
@@ -130,7 +130,7 @@ export function verdictOf({ waiting_on, last_activity, cohort = null, live = tru
   if (waiting_on.who === 'participant') {
     const what = waiting_on.text.replace(/^المشارك: /, '');
     if (idle) return { state: 'stuck', who: 'participant', text: `عالق عند المشارك: ${what} ${idleText}`, tab: waiting_on.tab };
-    if (left != null && left <= LATE_DAYS) return { state: 'late', who: 'participant', text: `متأخر: ${what}، و${left <= 0 ? 'انتهت الدفعة' : `بقي ${plural(left, 'يوم', 'يومان', left <= 10 ? 'أيام' : 'يومًا')} على نهاية الدفعة`}`, tab: waiting_on.tab };
+    if (left != null && left <= LATE_DAYS) return { state: 'late', who: 'participant', text: `متأخر: ${what}، و${left <= 0 ? 'انتهت الدفعة' : `بقي ${countAr(left, 'يوم', 'يومان', 'أيام', 'يومًا')} على نهاية الدفعة`}`, tab: waiting_on.tab };
     return { state: 'on_track', who: 'participant', text: `على المسار: ${what}`, tab: waiting_on.tab };
   }
   if (idle) return { state: 'stuck', who: 'participant', text: `عالق: لا عمل معلق ${idleText}`, tab: 'log' };

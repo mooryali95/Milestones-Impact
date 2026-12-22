@@ -6,8 +6,10 @@
 // نفسه، والمنسق من orgAccessState (قائمة الجهات)، والدفعة وجاهزيتها من orgCohortSetups (pickCohort وcohortSetup
 // نفسيهما)، والاعتماد من قمع الجهة. المستوى الثاني من ثلاثة: المنظومة ← الجهة ← الدفعة.
 
+import { countAr, ROLE_AR } from './labels.js';
+
 const today = () => new Date().toISOString().slice(0, 10);
-const plural = (n) => (n === 1 ? 'بند واحد' : n === 2 ? 'بندان' : `${n} بنود`);
+const itemsAr = (n) => countAr(n, 'بند واحد', 'بندان', 'بنود', 'بندًا');
 
 // اكتمال المقاعد: المستهلك (seats_used من seatsUsed في entitlements.ts، وبلاه عدد الأعضاء) بلغ مقاعد العقد.
 // قاعدة واحدة لبند «العقد والمقاعد» وتنبيه «المقاعد ممتلئة»
@@ -29,7 +31,7 @@ export function orgReadiness({ org: o, access = null, journey = null, members = 
   const items = [
     {
       key: 'status', title: 'حالة الجهة', ok: active, action: active ? null : 'edit',
-      detail: active ? 'فعّالة: رابطها يعمل ولوحة منسقها مفتوحة' : 'غير فعّالة: رابط تسجيلها متوقف حتى تُفعَّل',
+      detail: active ? 'فعّالة: رابطها يعمل ولوحة مسؤولها مفتوحة' : 'غير فعّالة: رابط تسجيلها متوقف حتى تُفعَّل',
     },
     {
       key: 'link', title: 'رابط التسجيل', ok: !!o.invite_code && active, action: o.invite_code && active ? null : 'edit',
@@ -39,11 +41,11 @@ export function orgReadiness({ org: o, access = null, journey = null, members = 
       ? { key: 'cohort', title: 'الدفعة', ok: false, action: 'new-cohort', detail: 'لا دفعة مفتوحة أو جارية: مشاركوها يدخلون الدفعة المفتوحة العامة، بلا جدول ولا مستشار خاص بهم' }
       : { key: 'cohort', title: 'الدفعة', ok: !left, action: 'cohort', other: cohort.id,
           // برنامج الجهة للقراءة (P4): يُشتق من دفعتها (orgProgram في الخادم)، ويُحرَّر من ملف الدفعة وحده
-          detail: `${left ? `«${cohort.name}»: بقي فيها ${plural(left)}${gaps.length ? ` (${gaps.join('، ')})` : ''}` : `«${cohort.name}» مكتملة الإعداد`}${journey.program?.name ? ` · برنامج الجهة «${journey.program.name}»` : ''}` },
+          detail: `${left ? `«${cohort.name}»: بقي فيها ${itemsAr(left)}${gaps.length ? ` (${gaps.join('، ')})` : ''}` : `«${cohort.name}» مكتملة الإعداد`}${journey.program?.name ? ` · برنامج الجهة «${journey.program.name}»` : ''}` },
     !access ? null : access.state === 'active'
-      ? { key: 'coordinator', title: 'منسق الجهة', ok: true, action: null, detail: `${access.n === 1 ? 'منسق واحد يتابع' : `${access.n} يتابعون`} لوحة الجهة` }
-      : { key: 'coordinator', title: 'منسق الجهة', ok: false, action: 'coordinator',
-          detail: access.state === 'invited' ? `دُعي (${access.email || ''}) ولم يدخل بعد` : access.state === 'lapsed' ? 'انتهت صلاحية المنسقين: لا أحد يتابع لوحة الجهة' : 'لا منسق: لا أحد من الجهة يتابع تقدم مشاركيها' },
+      ? { key: 'coordinator', title: ROLE_AR.org, ok: true, action: null, detail: `${access.n === 1 ? 'مسؤول واحد يتابع' : `${access.n} يتابعون`} لوحة الجهة` }
+      : { key: 'coordinator', title: ROLE_AR.org, ok: false, action: 'coordinator',
+          detail: access.state === 'invited' ? `دُعي (${access.email || ''}) ولم يدخل بعد` : access.state === 'lapsed' ? 'انتهت صلاحية مسؤولي الجهة: لا أحد يتابع لوحة الجهة' : 'لا مسؤول للجهة: لا أحد من الجهة يتابع تقدم مشاركيها' },
     {
       key: 'contract', title: 'العقد والمقاعد', action: 'edit',
       ok: !!(o.seats && o.contract_ends) && !expired && !full,
@@ -64,7 +66,7 @@ export function orgReadiness({ org: o, access = null, journey = null, members = 
   return { items, missing: items.filter((x) => !x.ok).length };
 }
 
-export const readinessSummary = (r) => (r.missing ? `بقي ${plural(r.missing)} من ${r.items.length}` : 'جاهزة');
+export const readinessSummary = (r) => (r.missing ? `بقي ${itemsAr(r.missing)} من ${r.items.length}` : 'جاهزة');
 
 // جاهزية جهة من صفها في admin.orgs (الوصول، وحال دفعتها، والأعضاء، والمستهلك من المقاعد، ومن ينتظر الاعتماد):
 // القراءة الواحدة لسطر الجهة في شارة الصحة وتنبيهات المكتب، فلا تختلفان في حكم جهة

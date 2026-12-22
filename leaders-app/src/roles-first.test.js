@@ -29,9 +29,11 @@ describe('بوابة الخبير: المطلوب أولًا', () => {
   it('الترتيب: «يومك» ثم الصندوق ثم الطلبات ثم «راجع» ثم المرجع، والأرقام والشهادة والكتاب في قائمة الحساب', () => {
     const at = (s) => { const i = body.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i; };
     expect(at('<TodayTiles')).toBeLessThan(at('data-testid="xp-inbox"'));
-    expect(at('data-testid="xp-inbox"')).toBeLessThan(at('offered.length > 0'));
-    expect(at('offered.length > 0')).toBeLessThan(at('<AdvisorReviews'));
-    expect(at('<AdvisorReviews')).toBeLessThan(at('className="xpp-refs"'));
+    expect(at('data-testid="xp-inbox"')).toBeLessThan(at('{offerSection(offers.urgent'));
+    expect(at('{offerSection(offers.urgent')).toBeLessThan(at('<AdvisorReviews'));
+    // ما لا يستعجل من العروض تحت القرارات (6 ساعات، splitOffers)
+    expect(at('<AdvisorReviews')).toBeLessThan(at('{offerSection(offers.later'));
+    expect(at('{offerSection(offers.later')).toBeLessThan(at('className="xpp-refs"'));
     // المرحلة 2 من تصور لوحة الخبير: الأرقام والشهادة والكتاب في قائمة الحساب بالترويسة لا في جسم اللوحة
     const menu = body.slice(at('<AccountMenu'), at('</AccountMenu>'));
     for (const s of ['{kpis}', 'onClick={certificate}', 'XP_ACCOUNT_AR.book']) expect(menu, s).toContain(s);

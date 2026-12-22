@@ -60,7 +60,8 @@ describe('العدّ الواحد: الرأس = «يومك» = «الكل» = م
     expect(t.by).toEqual({ card: 30, doc: 4, final: 1, team: 1, change: 2, f360: 0, second: 2, panel: 3, peer: 1, offer: 1, rate: 3, reading: 7 });
     expect(t.total).toBe(30 + 4 + 1 + 1 + 2 + 2 + 3 + 1 + 1 + 3);
     expect(t.decisionsOnly).toBe(false);
-    expect(t.late).toBe(3);
+    // ثلاثة من «راجع»، وطلب تعديل بطاقة متأخر لا تحمله حمولته فيؤخذ من بنود الصندوق (changeLate)
+    expect(t.late).toBe(4);
   });
   it('مجموع الشرائح بلا القراءة هو الإجمالي، والقرارات تشمل عدّ «راجع» كله', () => {
     expect(INBOX_KINDS.filter((k) => k !== 'reading').reduce((n, k) => n + t.by[k], 0)).toBe(t.total);
@@ -99,12 +100,12 @@ describe('الرأي الثاني والتحكيم في الصندوق', () => {
   it('لكل منهما شريحة وقسمه وحده، ولا يدخلان «راجع»', () => {
     const t = inboxTally({ second: 1, panel: 2 });
     expect(inboxChips(t, XP_INBOX_AR).map(([k]) => k)).toEqual(['', 'second', 'panel']);
-    expect(inboxChips(t, XP_INBOX_AR)[1]).toEqual(['second', 'رأي ثانٍ 1']);
+    expect(inboxChips(t, XP_INBOX_AR)[1]).toEqual(['second', 'آراء ثانية 1']);
     expect(inboxShows('second', 'second')).toBe(true);
     expect(inboxShows('second', 'reviews')).toBe(false);
     expect(inboxShows('panel', 'second')).toBe(false);
-    expect(src).toMatch(/<div hidden=\{!shows\('second'\)\}><SecondOpinionInbox [^>]*onCount=\{setSecondN\}/);
-    expect(src).toMatch(/hidden=\{!shows\('panel'\)\}><PanelWork [^>]*onCount=\{setPanelN\}/);
+    expect(src).toMatch(/<div hidden=\{!shows\('second'\)\}><Guard [^>]*?><SecondOpinionInbox [^>]*onCount=\{onSecond\}/s);
+    expect(src).toMatch(/hidden=\{!shows\('panel'\)\}><Guard [^>]*?><PanelWork [^>]*onCount=\{onPanel\}/s);
     expect(src.match(/<SecondOpinionInbox /g)).toHaveLength(1);
     expect(src.match(/<PanelWork /g)).toHaveLength(1);
   });
@@ -115,11 +116,11 @@ describe('شرائح «راجع» تصفّي نوعها وحده', () => {
     expect(reviewParts('')).toEqual({ queue: true, team: true, teamDecideOnly: false, reading: true });
     expect(reviewParts('team')).toEqual({ queue: false, team: true, teamDecideOnly: true, reading: false });
     expect(reviewParts('reading')).toEqual({ queue: false, team: false, teamDecideOnly: false, reading: true });
-    for (const k of ['card', 'doc', 'final']) expect(reviewParts(k)).toEqual({ queue: true, team: false, teamDecideOnly: false, reading: false });
+    for (const k of ['card', 'doc', 'final', 'change']) expect(reviewParts(k)).toEqual({ queue: true, team: false, teamDecideOnly: false, reading: false });
   });
   it('كل نوع في قسم واحد: لا شريحة تعرض نوعًا في قسمين', () => {
     for (const k of INBOX_KINDS.filter((x) => !INBOX_NO_CHIP.includes(x))) {
-      const parts = ['reviews', 'change', 'second', 'panel', 'peer', 'offer', 'rate'].filter((p) => inboxShows(k, p));
+      const parts = ['reviews', 'second', 'panel', 'peer', 'offer', 'rate'].filter((p) => inboxShows(k, p));
       // rate يجمع التقديرات وتقييم المعيار تحت شريحته، وكلاهما من مصدر مختلف
       expect(parts.length, k).toBe(1);
     }
@@ -156,15 +157,16 @@ describe('البوابة تعرض الصندوق الواحد', () => {
   it('لا «مطلوب منك الآن» ولا عدّ ثانٍ: الرأس و«يومك» وشريحة «الكل» من inboxTally نفسه', () => {
     expect(src).not.toMatch(/<TriageBoard/);
     expect(src).not.toContain('d.queue.total');
-    expect(src).toMatch(/data-testid="xp-queue-total"><b>\{t \? inbox\.total/);
-    expect(src).toMatch(/k: 'inbox', n: t \? inbox\.total/);
+    // عدد واحد لكل مفهوم: لا «ينتظرك الآن» ثانية في قائمة الحساب ولا «راجع N» في عنوان القسم
+    expect(src).not.toContain('xp-queue-total');
+    expect(src).toMatch(/k: 'inbox', n: counted \? inbox\.total/);
     expect(src).toContain('const chips = inboxChips(inbox, XP_INBOX_AR, inboxK);');
     expect(XP_TODAY_AR.tiles.inbox).toBe('في صندوقك');
   });
   it('مبادرات الفريق داخل الصندوق تحت شريحتها، والشريحة في العنوان', () => {
     expect(inboxShows('team', 'reviews')).toBe(true);
     expect(src).toContain("replaceXpQuery({ k })");
-    expect(src).toMatch(/<div hidden=\{!shows\('reviews'\)\}><AdvisorReviews [^>]*kind=\{inboxK\}/);
+    expect(src).toMatch(/<div hidden=\{!shows\('reviews'\)\}><Guard [^>]*?><AdvisorReviews .*kind=\{inboxK\}/);
   });
   it('النص بلا شرطات', () => {
     for (const v of Object.values(XP_INBOX_AR)) for (const s of typeof v === 'object' ? Object.values(v) : typeof v === 'string' ? [v] : [v(3)]) expect(s).not.toMatch(/[-–—]/);

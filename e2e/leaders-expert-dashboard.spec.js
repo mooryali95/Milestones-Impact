@@ -102,8 +102,9 @@ test('الرد على طلب يُعلَن لقارئ الشاشة، وإعادة
   await page.goto(PORTAL);
   await page.getByRole('button', { name: 'أقبل' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'قبلت طلب نورة السالم' })).toBeVisible();
-  // إعادة التحميل الخفيفة تلي الإعلان، فتُنتظر ولا تُقرأ لحظة ظهوره
-  await expect.poll(() => calls.filter((c) => c.action === 'xp.dashboard').map((c) => !!c.lite)).toEqual([false, true]);
+  // القبول يضيف مشاركًا: يُحدَّث «مشاركوك» وحده، ولا تُعاد اللوحة
+  await expect.poll(() => calls.filter((c) => c.action === 'xp.participants').length).toBe(1);
+  expect(calls.filter((c) => c.action === 'xp.dashboard').map((c) => !!c.lite)).toEqual([false]);
 });
 
 test('فتح ملف مشارك ثم الرجوع: الأقسام تطلب حالها الحالية لا نسخة التحميل الأول', async ({ page }) => {

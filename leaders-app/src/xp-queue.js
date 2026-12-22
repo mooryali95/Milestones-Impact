@@ -9,12 +9,14 @@
 //   و«اعرض المزيد» يكمل من الخادم بعد المحمّل (mergeQueueMore)، والأعداد من إجماليات الخادم الدقيقة لا من المحمّل.
 import { isGateModel } from '../../supabase/functions/leaders-api/model-review.js';
 import { overdueAr, waitingAr } from '../../supabase/functions/leaders-api/supervisor-view.js';
+import { slaOf } from '../../supabase/functions/leaders-api/expert-counts.js';
 import { compareQueue, QUEUE_ORDERS, QUEUE_SLA, queueAge } from '../../supabase/functions/leaders-api/queue-order.js';
 import { waitDays } from './xp-triage.js';
 
 // صفوف الدفعة الواحدة في الطابور، ثم «اعرض المزيد»
 export const QUEUE_PAGE = 25;
-export const QUEUE_KINDS = ['gate', 'doc', 'final'];
+// change: طلب تعديل ما اعتُمد (بطاقة أو وثيقة أو ختامي معاد) من صندوق الخادم، وقراره في ملف المشارك
+export const QUEUE_KINDS = ['gate', 'doc', 'final', 'change'];
 // مهلة كل نوع بالأيام من INBOX_KINDS (عبر queue-order.js)، وnull لما لا مهلة له هناك
 export { QUEUE_ORDERS, QUEUE_SLA };
 
@@ -38,6 +40,13 @@ const row = (kind, x, id, now, extra = {}) => ({
   at: x.submitted_at || null, referred: x.referred || null, age: ageOf(x.submitted_at, QUEUE_SLA[kind], now), src: x, ...extra,
 });
 
+// صف طلب التعديل: مصدره بند صندوق الخادم ({ key, participant_id, name, org, text, since })، ومفتاحه من نوعه ومشاركه
+const changeRow = (x, now) => ({
+  key: `change:${x.key}:${x.participant_id}`, kind: 'change', id: `${x.key}:${x.participant_id}`, pid: x.participant_id,
+  name: x.name || '', org: x.org || '', test: !!x.is_test, cohort: x.cohort_id || null, text: x.text || '',
+  at: x.since || null, referred: null, age: ageOf(x.since, slaOf(x.key), now), src: x,
+});
+
 /** ترتيب الطابور (queue-order.js، مقارن الخادم نفسه): late المتأخر أولًا ثم الأقرب إلى مهلته ثم الأقدم (الافتراضي)،
  *  وdue ما لم يتأخر بعد بالأقرب إلى مهلته ثم المتأخر، وoldest الأقدم تسليمًا */
 export function sortQueue(rows, order = 'late') {
@@ -46,13 +55,15 @@ export function sortQueue(rows, order = 'late') {
 
 /**
  * الطابور من حمولة xp.reviews كما هي: البطاقات (gates من readingList)، والوثائق (capstones)، والتقييمات الختامية نائبًا (team_finals).
- * @param {{ gates?: any[], caps?: any[], finals?: any[] }} src
+ * changes: طلبات التعديل من صندوق الخادم (queueExtras في xp-inbox.js)، صفوفًا في الطابور نفسه بمهلة نوعها من COUNT_KINDS.
+ * @param {{ gates?: any[], caps?: any[], finals?: any[], changes?: any[] }} src
  */
-export function decisionQueue({ gates = [], caps = [], finals = [] } = {}, now = Date.now(), order = 'late') {
+export function decisionQueue({ gates = [], caps = [], finals = [], changes = [] } = {}, now = Date.now(), order = 'late') {
   return sortQueue([
     ...gates.map((x) => row('gate', x, x.id, now)),
     ...caps.map((x) => row('doc', x, x.participant_id, now, { revisions: x.revisions || 0 })),
     ...finals.map((x) => row('final', x, x.participant_id, now)),
+    ...changes.map((x) => changeRow(x, now)),
   ], order);
 }
 
@@ -66,15 +77,16 @@ export function filterQueue(rows, { q = '', kind = '', ref = false, late = false
 /**
  * الإجمالي الصادق لما يطابق الشرائح من أعداد الخادم (المرحلة 3)، أو null إن لم يُعرف (بحث بالاسم أو دفعة أو «المحال إليّ»:
  * لا عدد لها في الخادم، فيُقال المحمّل وحده). الأعداد بأصلها (مع حساب الاختبار) لأن الصفوف المعروضة تشمله بشارته.
- * finals: التقييمات الختامية نائبًا، محمّلة كلها.
+ * finals: التقييمات الختامية نائبًا، وchanges: طلبات التعديل { total, late }، محمّلة كلها.
  */
-export function queueTotalFor(d, { q = '', kind = '', ref = false, late = false, cohort = '' } = {}, finals = 0) {
+export function queueTotalFor(d, { q = '', kind = '', ref = false, late = false, cohort = '' } = {}, finals = 0, changes = { total: 0, late: 0 }) {
   if (!d || !Number.isFinite(d.gates_total) || !Number.isFinite(d.capstones_total) || String(q || '').trim() || ref || cohort) return null;
   const g = late ? d.gates_late : d.gates_total;
   const c = late ? d.capstones_late : d.capstones_total;
   if (!Number.isFinite(g) || !Number.isFinite(c)) return null;
   const f = late ? 0 : finals;
-  return kind === 'gate' ? g : kind === 'doc' ? c : kind === 'final' ? f : g + c + f;
+  const ch = late ? changes.late : changes.total;
+  return kind === 'gate' ? g : kind === 'doc' ? c : kind === 'final' ? f : kind === 'change' ? ch : g + c + f + ch;
 }
 
 /** إزاحة الصفحة التالية في الخادم: ما حُمِّل وما زال منتظرًا (المقضيّ خرج من طابور الخادم أيضًا) */

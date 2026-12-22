@@ -48,7 +48,7 @@ for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 90
     await expect(cards.nth(0)).toContainText('دفعة هيئة المثال 2026 · خبير المجموعة 4');
     await expect(cards.nth(0)).toContainText('1 مارس 2026 إلى 30 يونيو 2026');
     await expect(cards.nth(0)).toContainText('تخدم 7 مشاركين بصفتك مستشارهم · في الدفعة 42 مشاركًا · المجموعة 4: 7');
-    await expect(cards.nth(1)).toContainText('المستشار الأساسي للدفعة');
+    await expect(cards.nth(1)).toContainText('مستشار الدفعة');
     await expect(cards.nth(1)).toContainText('من 1 سبتمبر 2026');
     await expect(cards.nth(2)).toContainText('دفعة أفراد');
     await expect(cards.nth(2)).toContainText('عضو فريق الدفعة');

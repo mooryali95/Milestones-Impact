@@ -113,7 +113,7 @@ test('ادعُ شخصًا جديدًا وأضفه في خطوة واحدة: دو
   await add.getByLabel('البريد *').fill('hind@example.com');
   await add.getByRole('radio', { name: /^مقيّم/ }).check();
   await expect(add.getByRole('radio', { name: /خبير مجموعة/ })).toBeDisabled();
-  await expect(add.getByRole('radio', { name: /المستشار الأساسي/ })).toBeDisabled();
+  await expect(add.getByRole('radio', { name: /مستشار الدفعة/ })).toBeDisabled();
   await add.getByRole('button', { name: 'ادعُ وأضف' }).click();
   await expect(page.getByText('أُرسلت الدعوة إلى hind@example.com، وأُضيف م. هند ر. إلى الفريق')).toBeVisible();
   const b = sent(calls, 'admin.team-add');
@@ -127,18 +127,18 @@ test('الإزالة تقول ما يُزال معها، وتغيير المست
   const dlg = page.getByRole('dialog', { name: /الفريق والمجموعات:/ });
   await dlg.getByRole('button', { name: 'إزالة د. سارة العلي من الفريق' }).click();
   const ask = page.getByRole('alertdialog');
-  await expect(ask).toContainText('يُزال معه بصفته مستشارًا أساسيًا');
+  await expect(ask).toContainText('يُزال معه بصفته مستشار الدفعة');
   await ask.getByRole('button', { name: 'إزالة' }).click();
   await expect.poll(() => sent(calls, 'admin.team-remove')).toMatchObject({ cohort_id: 'c1', expert_id: 'adv' });
 
   await dlg.getByRole('button', { name: 'تغيير' }).click();
   const add = page.getByRole('dialog', { name: /أضف إلى فريق/ });
-  await expect(add.getByRole('radio', { name: /المستشار الأساسي/ })).toBeChecked();
+  await expect(add.getByRole('radio', { name: /مستشار الدفعة/ })).toBeChecked();
   await add.getByRole('radio', { name: /أ\. خالد ن\./ }).check();
-  await expect(add.getByRole('radio', { name: /^مستشار/ })).toHaveCount(0);
+  await expect(add.getByRole('radio', { name: /^مستشار(?! الدفعة)/ })).toHaveCount(0);
   await add.getByRole('radio', { name: /^مرشد/ }).check();
   await add.getByRole('button', { name: 'أضف' }).click();
-  await expect(page.getByRole('alertdialog')).toContainText('يحل أ. خالد ن. محل د. سارة العلي مستشارًا أساسيًا، وتنتقل إليه المراجعات المعلّقة');
+  await expect(page.getByRole('alertdialog')).toContainText('يحل أ. خالد ن. محل د. سارة العلي مستشارًا للدفعة، وتنتقل إليه المراجعات المعلّقة');
   await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
   await expect.poll(() => sent(calls, 'admin.team-add')).toMatchObject({ expert_id: 'g1', role: 'mentor', scope: 'advisor' });
 });
@@ -212,7 +212,7 @@ test('جاهزية الجهة في رأس صفحتها: ما ينقص بجملة
   const card = page.locator('.org-ready');
   await expect(card.getByRole('heading', { name: 'جاهزية الجهة' })).toBeVisible();
   // بلا مقاعد ولا عقد ولا شعار في بيانات الجهة، والمنسق مدعو لم يدخل، والدفعة بقي فيها بندان
-  await expect(card.locator('li.no', { hasText: 'منسق الجهة' })).toContainText('دُعي (k@x.sa) ولم يدخل بعد');
+  await expect(card.locator('li.no', { hasText: 'مسؤول الجهة' })).toContainText('دُعي (k@x.sa) ولم يدخل بعد');
   await expect(card.locator('li.no', { hasText: 'العقد والمقاعد' })).toContainText('عدد المقاعد');
   await expect(card.locator('li.ok', { hasText: 'رابط التسجيل' })).toHaveCount(1);
   // الرحلة تُقرأ مرة واحدة لقسمها وللجاهزية معًا

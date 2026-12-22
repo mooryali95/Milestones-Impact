@@ -2,6 +2,7 @@
 // المنظومة: منطق تبويبي «المخطِّط» و«SSPDF» (محض، بلا واجهة)
 // ════════════════════════════════════════════════════════════════
 // الصفوف من public.eco_admin_tool (admin-api: eco-tool): أعداد وحالات من جداول الأداة نفسها. لا اسم مشروع ولا محتوى خطة.
+import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 import { PLANNER_AR } from './ecosystem.js';
 
 export const TOOLS = {
@@ -11,9 +12,8 @@ export const TOOLS = {
 export const PLANNER_ROLE_AR = { owner: 'مالك', admin: 'مدير', member: 'عضو' };
 export const SSPDF_STATUS_AR = { draft: 'مسودة', evaluating: 'قيد التقييم', decided: 'حُسم', archived: 'مؤرشف' };
 
-export const countAr = (n, one, two, many) => (n === 0 ? `لا ${many}` : n === 1 ? one : n === 2 ? two : `${n} ${many}`);
-export const projectsAr = (n) => countAr(Number(n) || 0, 'مشروع واحد', 'مشروعان', 'مشاريع');
-export const membersAr = (n) => countAr(Number(n) || 0, 'عضو واحد', 'عضوان', 'أعضاء');
+export const projectsAr = (n) => (Number(n) ? countAr(Number(n), 'مشروع واحد', 'مشروعان', 'مشاريع', 'مشروعًا') : 'لا مشاريع');
+export const membersAr = (n) => (Number(n) ? countAr(Number(n), 'عضو واحد', 'عضوان', 'أعضاء', 'عضوًا') : 'لا أعضاء');
 
 // أرقام الرأس لكل أداة، من مجاميع الدالة
 export function facts(app, totals) {

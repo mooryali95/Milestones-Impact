@@ -88,8 +88,8 @@ describe('القرار: إخراج محلي بعد النجاح، و«التال
   it('ما ليس منتظرًا أو غير موجود لا يغيّر شيئًا (والفشل لا يصل إليه أصلًا)', () => {
     expect(settleItem(d, 'old', { status: 'reviewed' })).toBe(d);
     expect(settleItem(d, 'none', { status: 'reviewed' })).toBe(d);
-    expect(src).toContain("if (!r.success) { say(r.message, true); return; }");
-    expect(src.indexOf("if (!r.success) { say(r.message, true); return; }")).toBeLessThan(src.indexOf('setD((cur) => settleItem(cur'));
+    expect(src).toContain("if (!r.success) { tell(at, r.message, true); return; }");
+    expect(src.indexOf("if (!r.success) { tell(at, r.message, true); return; }")).toBeLessThan(src.indexOf('setD((cur) => settleItem(cur'));
   });
   it('«التالي» البطاقة التي تليها في الطابور، ثم ما قبلها إن كانت الأخيرة، ولا وثيقة', () => {
     const q = decisionQueue({ gates: [card('1', 'a', 6), card('2', 'b', 5), card('3', 'c', 1)], caps: [cap('d', 4)] }, NOW);
@@ -100,10 +100,10 @@ describe('القرار: إخراج محلي بعد النجاح، و«التال
     expect(nextCard(decisionQueue({ gates: [card('1', 'a', 1)] }, NOW), 'gate:1')).toBeNull();
   });
   it('بعد القرار تُفتح البطاقة التالية، ولا يُعاد جلب اللوحة إلا حين يُغلق التدفق', () => {
-    expect(src).toContain('if (gate) openFocus(nextGate);');
-    // المرحلة 3، البند 7: المزامنة تعيد رأس اللوحة وأقسامها الشقيقة، والقسم نفسه يتخطى إعادة قراءة قائمته مرة
-    expect(src).toContain('const sync = () => { if (dirty.current) { dirty.current = false; if (onChanged) { skipRev.current = true; onChanged(); } } };');
-    expect(src).toContain('if (skipRev.current) { skipRev.current = false; return Promise.resolve(); }');
+    expect(src).toContain('openFocus(nextGate && nextGate.key !== key ? nextGate : null);');
+    // المزامنة طلب واحد لأعداد «مشاركوك» (mine)، لا اللوحة ولا قائمة القسم
+    expect(src).toContain('const sync = () => { if (dirty.current) { dirty.current = false; onSettled?.(); } };');
+    expect(src).toContain("const settled = useCallback(() => bump('mine'), [bump]);");
   });
 });
 

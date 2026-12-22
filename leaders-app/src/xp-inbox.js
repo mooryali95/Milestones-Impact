@@ -1,12 +1,12 @@
 // الصندوق الواحد في بوابة الخبير (قرار المالك 2026-12-13، «الصندوق الواحد بلا تكرار»): منطق خالص بلا واجهة ولا خادم.
 // كل عمل ينتظر الخبير يظهر مرة واحدة ويُعدّ مرة واحدة، وكل نوع يؤخذ من مصدره الوحيد:
 //   card/doc/final/team/reading  من xp.reviews (إجماليات الخادم counted من المرحلة 3، لا من المحمّل)
-//   change                       طلبات تعديل البطاقة المعتمدة وتحديثات الوثيقة المعتمدة والتقييم الختامي المعاد، من صندوق الخادم (expertQueue)
+//   change                       (صفوفًا في طابور القرارات) طلبات تعديل البطاقة المعتمدة وتحديثات الوثيقة المعتمدة والتقييم الختامي المعاد، من صندوق الخادم (expertQueue)
 //   rate                         التقديرات المنتظرة (toRate) ومعالم منجزة بلا تقييم بالمعيار (by_key.rubric)
 //   peer                         xp.peer-list (peerQueueView)، وoffer العروض المعروضة (d.requests)
 //   second                       طلبات الرأي الثاني المسندة (xp.second-opinions)، وpanel عمل التحكيم (xp.panel-calls وxp.panel-items، panelCount)
 // صندوق الخادم لا يساهم إلا بما لا تحمله الحمولات الأخرى (INBOX_FROM_QUEUE)، فلا يُعدّ بند في مكانين.
-import { INBOX_BLOCKING } from '../../supabase/functions/leaders-api/expert-counts.js';
+import { INBOX_BLOCKING, itemLate } from '../../supabase/functions/leaders-api/expert-counts.js';
 import { readingList } from '../../supabase/functions/leaders-api/model-review.js';
 import { decisionQueue } from './xp-queue.js';
 import { teamCounts } from './xp-team.js';
@@ -18,9 +18,11 @@ export const DECISION_KINDS = INBOX_BLOCKING;
 // بنود صندوق الخادم التي لا مصدر لها غيره، ونوعها في الصندوق الواحد. غيرها له مصدره (xp.reviews أو الأقران أو العروض)
 export const INBOX_FROM_QUEUE = Object.freeze({ card_reopen: 'change', core_update: 'change', final_returned: 'change', rubric: 'rate' });
 // شريحة الصندوق إلى نوع طابور «راجع» (QUEUE_KINDS)
-export const INBOX_TO_QUEUE = Object.freeze({ card: 'gate', doc: 'doc', final: 'final' });
+export const INBOX_TO_QUEUE = Object.freeze({ card: 'gate', doc: 'doc', final: 'final', change: 'change' });
 // الشرائح التي يعرضها قسم «راجع» داخل الصندوق
-export const REVIEW_KINDS = Object.freeze(['card', 'doc', 'final', 'team', 'reading']);
+export const REVIEW_KINDS = Object.freeze(['card', 'doc', 'final', 'team', 'change', 'reading']);
+// الأنواع التي يسردها قسم «قرارات تنتظرك»: عدد عنوانه مجموعها، وتحت شريحة نوع عددُ ذلك النوع وحده
+export const DECISION_SECTION = Object.freeze(['card', 'doc', 'final', 'team', 'change']);
 
 const num = (v) => (Number.isFinite(v) ? v : null);
 
@@ -50,13 +52,35 @@ export function reviewKinds(d, now = Date.now()) {
   };
 }
 
+/** متأخر طلبات التعديل التي لا تحمل حمولة xp.reviews متأخرها (خادم أقدم أو من ليس مستشارًا): من بنود الصندوق بمهلة نوعها، فلا يُعدّ مرتين */
+export function changeLate(reviews, queue, now = Date.now()) {
+  const known = { core_update: num(reviews?.core_updates_late_counted), card_reopen: num(reviews?.card_reopens_late_counted) };
+  return queueExtras(queue).filter((x) => x.inbox === 'change' && known[x.key] == null && itemLate(x.key, x.since, now) > 0).length;
+}
+
+/** عدد ما يعرضه قسم القرارات تحت الشريحة: مجموع أنواعه، أو النوع المختار وحده */
+export const sectionCount = (t, kind = '') => (DECISION_SECTION.includes(kind) ? t.by[kind] : DECISION_SECTION.reduce((n, k) => n + t.by[k], 0));
+
+/** الرأي الثاني المتأخر: موعده قبل اليوم بتوقيت الرياض (كما يحسب الخادم متأخر التحكيم) */
+export const riyadhToday = (now = Date.now()) => new Date(now + 3 * 36e5).toISOString().slice(0, 10);
+export const secondLate = (items, now = Date.now()) => (items || []).filter((x) => x.due_date && String(x.due_date).slice(0, 10) < riyadhToday(now)).length;
+
+/** العروض التي تنتهي خلال ست ساعات (الأقرب انتهاءً أولًا) وما بعدها: الأولى شريط فوق القرارات، والبقية تحتها */
+export const OFFER_URGENT_MS = 6 * 36e5;
+export function splitOffers(offers, now = Date.now()) {
+  const end = (x) => { const t = Date.parse(x.expires_at || ''); return Number.isNaN(t) ? Infinity : t; };
+  const sorted = [...(offers || [])].sort((a, b) => end(a) - end(b));
+  return { urgent: sorted.filter((x) => end(x) - now <= OFFER_URGENT_MS), later: sorted.filter((x) => end(x) - now > OFFER_URGENT_MS) };
+}
+
 /**
  * العدّ الواحد للصندوق: الرأس و«يومك» وشرائح النوع تقرأ منه كلها.
- * @param {{ reviews?: any, queue?: any, peers?: number, offers?: number, rate?: number, second?: number, panel?: number, late?: number, now?: number }} src
+ * @param {{ reviews?: any, queue?: any, peers?: number, offers?: number, rate?: number, second?: number, panel?: number, late?: number, extraLate?: number, now?: number }} src
+ * late: متأخر «راجع» (reviewTally)، وextraLate: متأخر الرأي الثاني والتحكيم بموعدهما. المتأخر في الرأس مجموعهما، فلا يقول «لا شيء متأخر» ومحكّم متأخر
  * blocking: ما يحبس مشاركًا وحده (INBOX_BLOCKING من expert-counts.js)، وهو ما تعدّه نظرة المشرف «يحبس مشاركًا» للنطاق نفسه
  * @returns {{ by: Record<string, number>, total: number, blocking: number, late: number, ready: boolean, decisionsOnly: boolean }}
  */
-export function inboxTally({ reviews = null, queue = null, peers = 0, offers = 0, rate = 0, second = 0, panel = 0, late = 0, now = Date.now() } = {}) {
+export function inboxTally({ reviews = null, queue = null, peers = 0, offers = 0, rate = 0, second = 0, panel = 0, late = 0, extraLate = 0, now = Date.now() } = {}) {
   const rk = reviewKinds(reviews, now);
   const bk = queue?.by_key || {};
   const by = Object.fromEntries(INBOX_KINDS.map((k) => [k, 0]));
@@ -76,7 +100,7 @@ export function inboxTally({ reviews = null, queue = null, peers = 0, offers = 0
   const total = counted.reduce((n, k) => n + by[k], 0);
   const decisionsOnly = counted.every((k) => DECISION_KINDS.includes(k) || !by[k]);
   const blocking = INBOX_BLOCKING.reduce((n, k) => n + by[k], 0);
-  return { by, total, blocking, late: late || 0, ready: !!rk, decisionsOnly };
+  return { by, total, blocking, late: (late || 0) + (extraLate || 0) + changeLate(reviews, queue, now), ready: !!rk, decisionsOnly, lateMixed: extraLate > 0 };
 }
 
 /** شرائح النوع: «الكل» بالإجمالي ثم كل نوع فيه عمل بعدده. المختار يبقى ولو صار صفرًا فلا تختفي شريحة تحت المؤشر */
@@ -115,6 +139,9 @@ export function panelCount(calls, items) {
   const open = p ? (Number.isFinite(p.open) ? p.open : Math.max(0, (p.total || 0) - (p.done || 0))) : 0;
   return c + (items?.summaries || []).length + open;
 }
+
+/** بنود التحكيم التي تجاوزت موعدها، من رأس التقدم نفسه (progress.late، على كل البنود لا الصفحة) */
+export const panelLate = (items) => Math.max(0, Number(items?.progress?.late) || 0);
 
 /** مفتاح ثابت لكل بند، والحارس: لا يتكرر (مشارك، نوع) بين المصادر */
 export function inboxKeys(list) {

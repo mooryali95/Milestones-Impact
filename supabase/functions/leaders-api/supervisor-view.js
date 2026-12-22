@@ -5,28 +5,30 @@
 // الخبير العادي يرى الصورة نفسها في نطاقه وحده (يقصّها الخادم قبل أن تصل هنا).
 // القسم والمهلة من جدول أعداد الخبير الواحد (expert-counts.js): الحابس ومتأخره، والقراءة بلا تأخر، وللعلم.
 import { backlogOf, bucketOf, COUNT_KINDS, countsOf, itemLate } from './expert-counts.js';
+import { ITEM_KIND_AR, ROLE_AR } from './labels.js';
+import { ownerOf } from './ownership.js';
 
-export const SUPERVISOR_ROLE_AR = 'المشرف العام';
+export const SUPERVISOR_ROLE_AR = ROLE_AR.supervisor;
 const DAY = 864e5;
 
 // الأنواع بترتيب عرضها. actions: ما يتاح فيه تصرف مباشر من الشاشة (والخادم يفحص الصلاحية من جديد)
 export const OVERVIEW_KINDS = {
-  model_gate: { label: 'بطاقة المبادرة', sla: COUNT_KINDS.model_gate.sla, actions: ['approve', 'return', 'reassign'] },
-  model: { label: 'نموذج للقراءة', sla: COUNT_KINDS.model.sla, actions: ['approve', 'return'] },
+  model_gate: { label: ITEM_KIND_AR.model_gate.name, sla: COUNT_KINDS.model_gate.sla, actions: ['approve', 'return', 'reassign'] },
+  model: { label: ITEM_KIND_AR.model.name, sla: COUNT_KINDS.model.sla, actions: ['approve', 'return'] },
   // قبول الوثيقة بالمعيار يحتاج درجات كل بعد، فيبقى في شاشتها. الإعادة بملاحظة مباشرة
-  capstone: { label: 'وثيقة المبادرة', sla: COUNT_KINDS.capstone.sla, actions: ['return'] },
+  capstone: { label: ITEM_KIND_AR.capstone.name, sla: COUNT_KINDS.capstone.sla, actions: ['return'] },
   // التقييم الختامي المرفوع (المرحلة 2، الفرق الثاني): القرار والتوقيع في ملف المشارك، بلا مهلة كطابور الخبير
-  final: { label: 'التقييم الختامي', sla: COUNT_KINDS.final.sla, actions: [] },
+  final: { label: ITEM_KIND_AR.final.name, sla: COUNT_KINDS.final.sla, actions: [] },
   // تحديث وثيقة معتمدة أُرسل للقرار («اقترح تحديثًا»، المرحلة أ من طلبات إعادة الفتح): القرار في شاشته بالإبقاء أو القبول
-  core_update: { label: 'تحديث وثيقة معتمدة', sla: COUNT_KINDS.core_update.sla, actions: [] },
+  core_update: { label: ITEM_KIND_AR.core_update.name, sla: COUNT_KINDS.core_update.sla, actions: [] },
   // طلب تعديل بطاقة معتمدة (طلبات إعادة الفتح، المرحلة ب): القرار في ملف المشارك بالفتح أو الإبقاء، بمهلة بطاقة المبادرة
-  card_reopen: { label: 'طلب تعديل بطاقة معتمدة', sla: COUNT_KINDS.card_reopen.sla, actions: [] },
+  card_reopen: { label: ITEM_KIND_AR.card_reopen.name, sla: COUNT_KINDS.card_reopen.sla, actions: [] },
   // عرض الاستشارة على الخبير مهلته ساعات (OFFER_HOURS)، فاليومان حد ما بعد انقضاء العروض المتتالية
-  consultation: { label: 'طلب استشارة', sla: COUNT_KINDS.consultation.sla, actions: ['reassign'] },
+  consultation: { label: ITEM_KIND_AR.consultation.name, sla: COUNT_KINDS.consultation.sla, actions: ['reassign'] },
   // توجيه الزملاء: الإجابة والتأكيد في قسمه، والنظرة تبيّن انتظاره
-  guidance: { label: 'توجيه الزملاء', sla: COUNT_KINDS.guidance.sla, actions: [] },
+  guidance: { label: ITEM_KIND_AR.guidance.name, sla: COUNT_KINDS.guidance.sla, actions: [] },
   // قائمة مقيّمي 360 تنتظر الاعتماد: يوما عمل كاعتماد المسار (APPROVAL_SLA_AR)
-  f360: { label: 'قائمة مقيّمي 360', sla: COUNT_KINDS.f360.sla, actions: ['approve', 'return'] },
+  f360: { label: ITEM_KIND_AR.f360.name, sla: COUNT_KINDS.f360.sla, actions: ['approve', 'return'] },
 };
 export const OVERVIEW_ACTION_AR = { approve: 'اعتماد', return: 'إعادة', reassign: 'إعادة إسناد' };
 
@@ -39,7 +41,7 @@ export const waitingAr = (days) => (days == null ? '' : waitWord(days));
 
 /**
  * يبني النظرة من بنود معلقة ومشاركين بمحكّميهم.
- * @param {{ items?: { kind: string, id: string, participant_id: string, at?: string | null, sub?: string }[],
+ * @param {{ items?: { kind: string, id: string, participant_id: string, at?: string | null, sub?: string, review_owner?: string | null, reviewer_id?: string | null }[],
  *   people?: { id: string, name?: string | null, cohort_id?: string | null, org_id?: string | null, org?: string | null, judge_id?: string | null, judge?: string | null }[],
  *   cohorts?: { id: string, name?: string | null }[], filters?: { cohort?: string, org?: string, judge?: string, kind?: string }, now?: number }} input
  */
@@ -57,6 +59,9 @@ export function overviewOf({ items = [], people = [], cohorts = [], filters = {}
       kind: r.kind, kind_ar: def.label, id: r.id, participant_id: p.id, participant: p.name || '', sub: r.sub || '',
       cohort_id: p.cohort_id || null, org_id: p.org_id || null, org: p.org || '', judge_id: p.judge_id || null, judge: p.judge || '',
       bucket: bucketOf(r.kind), at: r.at || null, days, waiting_ar: waitingAr(days), late, late_ar: late ? overdueAr(late) : '', actions: def.actions,
+      // من عليه الخطوة الآن (ownership.js). مغطى المشرف (judge_fallback) بلا مراجع. وما يحمل reviewer_id
+      // (الاستشارة: خبيرها هو لا مستشار الدفعة) يُؤخذ به ولو فارغًا. لا يصفّي شيئًا بعد
+      owner: ownerOf({ kind: r.kind, at: r.at, reviewer_id: 'reviewer_id' in r ? r.reviewer_id : p.judge_fallback ? null : p.judge_id, review_owner: r.review_owner }, now),
     });
   }
   const f = filters || {};

@@ -106,7 +106,7 @@ test('تبويبا المخطِّط وSSPDF: أعداد وحالات من بيا
   await expect(page.locator('.eco-facts li', { hasText: 'مشاريع' }).locator('b')).toHaveText('15');
   const sara = page.getByRole('row', { name: /sara@x\.sa/ });
   await expect(sara).toContainText('معتمد · مالك');
-  await expect(sara).toContainText('15 مشاريع');
+  await expect(sara).toContainText('15 مشروعًا');
   await expect(sara.locator('.la-chip.ok')).toHaveText('عضو');
   await expect(page.getByRole('row', { name: /omar@x\.sa/ })).toContainText('لا مشاريع');
   await page.locator('.ctx-tab[data-ctx="sspdf"]').click();

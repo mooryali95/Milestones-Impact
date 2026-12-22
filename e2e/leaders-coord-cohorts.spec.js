@@ -36,7 +36,7 @@ test('المنسق: صف لكل دفعة بأرقام الخادم، ثم تذك
   await expect.poll(() => sec.getByTestId('cc-cohort').count()).toBe(2);
   await expect.poll(() => sec.getByTestId('cc-stuck-n').allTextContents()).toEqual(['2', '1']);
   await expect(sec.getByTestId('cc-stuck-total')).toHaveText('3');
-  await expect(sec.locator('[data-cohort="c1"] [data-k="completion"]')).toContainText('71%');
+  await expect(sec.locator('[data-cohort="c1"] [data-k="completion"]')).toContainText('71٪');
   await sec.locator('[data-cohort="c1"]').getByRole('button', { name: /المتعثرون/ }).click();
   await expect(sec.getByTestId('cc-cohort-pick')).toHaveValue('c1');
   await sec.getByTestId('cc-reason-pick').selectOption('profile');

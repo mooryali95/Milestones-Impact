@@ -352,10 +352,10 @@ test('عاين بعين منسق الجهة بقالبه ثم المشرف ال�
   });
   await page.locator('.data-table tbody tr').filter({ hasText: 'سارة الأحمد' }).click();
   await more(page, 'عاين بعين الخبير');
-  await page.getByRole('dialog', { name: 'معاينة بعين الخبير' }).getByRole('button', { name: 'منسق الجهة' }).click();
-  const coord = page.getByRole('dialog', { name: 'معاينة بعين منسق الجهة' });
+  await page.getByRole('dialog', { name: 'معاينة بعين الخبير' }).getByRole('button', { name: 'مسؤول الجهة' }).click();
+  const coord = page.getByRole('dialog', { name: 'معاينة بعين مسؤول الجهة' });
   await expect(coord.locator('.cv-sees li.ok')).toHaveCount(1);
-  await coord.getByLabel('قالب صلاحيات المنسق').selectOption('executive');
+  await coord.getByLabel('قالب صلاحيات مسؤول الجهة').selectOption('executive');
   await expect(coord.locator('.cv-sees li.off')).toHaveCount(1);
   await coord.getByRole('button', { name: 'المشرف العام' }).click();
   const sup = page.getByRole('dialog', { name: 'معاينة بعين المشرف العام' });

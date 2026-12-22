@@ -5,7 +5,7 @@
 // يضغط «حسنًا» فيُكتب seen_at، فيظهر في ملفه عند الإدارة «رآه في الموقع». وحدة صغيرة بلا رحلة ولا محرك
 // فيستدعيها mePayload دون حلقة استيراد مع nudges.ts.
 import { audit, db } from './core.ts';
-import { NUDGE_BANNER_DAYS, NUDGE_SENDER_AR } from './nudge.js';
+import { NUDGE_BANNER_DAYS, senderAr } from './nudge.js';
 
 /** آخر تذكير لم يره، أو null. تعذّر القراءة (قبل الترحيل) لا يُفشل الرحلة */
 export async function bannerFor(participantId: string) {
@@ -15,7 +15,7 @@ export async function bannerFor(participantId: string) {
   if (error || !data?.length) return null;
   const n: any = data[0];
   // الإدارة تظهر للمشارك «فريق البرنامج» لا ببداية بريد المدير (تلك للزملاء في اللوحة)
-  const by = n.sender === 'admin' ? 'فريق البرنامج' : n.sender === 'auto' ? null : n.sender_label || (NUDGE_SENDER_AR as Record<string, string>)[n.sender];
+  const by = n.sender === 'admin' ? 'فريق البرنامج' : n.sender === 'auto' ? null : senderAr(n);
   return { id: n.id, stage: n.stage_title, body: n.body, by, at: n.created_at };
 }
 

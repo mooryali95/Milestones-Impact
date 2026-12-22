@@ -132,7 +132,7 @@ describe('الإدارة: الميزات قيد البناء', () => {
 describe('الخبير والمقيّم', () => {
   it('بطاقتا القاعة و360 في بوابة الخبير بمفتاحيهما من لوحته', () => {
     const src = read('leaders-app/src/screens/ExpertPortal.jsx');
-    expect(src).toContain('{flagsOf(d).hall && <ExpertHall');
+    expect(src).toContain(`{flagsOf(d).hall && (refs.has('hall') || hallOn) && <Guard title="القاعة الحية"><ExpertHall`);
     expect(src).toContain('{show360 && <Advisor360');
   });
   it('مقيّم 360 المتوقف يرى صفحة صادقة لا نموذجًا', () => {

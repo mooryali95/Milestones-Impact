@@ -72,7 +72,7 @@ export async function request(p: any, b: Body) {
   const typed = String(b.typed_name || '').trim().slice(0, 200);
   if (typed.length < 2) throw new Fail('اكتب اسم الجهة التي رشّحتك');
   const contact = b.contact_email ? normalizeEmail(b.contact_email) : null;
-  if (contact && !isEmail(contact)) throw new Fail('بريد منسق الجهة غير صحيح');
+  if (contact && !isEmail(contact)) throw new Fail('بريد مسؤول الجهة غير صحيح');
   const { count } = await db.from('sponsor_requests').select('id', { count: 'exact', head: true })
     .eq('participant_id', p.id).eq('kind', 'claim').gte('created_at', new Date(Date.now() - 864e5).toISOString());
   if ((count ?? 0) >= SPONSOR_REQUESTS_PER_DAY) throw new Fail('أرسلت طلبات رعاية كثيرة اليوم، حاول غدًا', 429, 'rate');

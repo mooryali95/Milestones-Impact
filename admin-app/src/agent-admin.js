@@ -2,6 +2,7 @@
 // شاشة المساعد الآلي: منطق بلا شبكة ولا واجهة (صياغة المال والنسب، وحكم الحلقة، وخلاصة كل قسم، وحلقة التقييم)
 // ════════════════════════════════════════════════════════════════
 // الحقائق من admin.agent-*، والحكم هنا وحده فيُختبر بلا متصفح (agent-admin.test.js).
+import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 
 // المال بالميكرو دولار (جزء من مليون): بأربعة أرقام دون الدولار الواحد، وبرقمين فوقه
 export function usd(micros) {
@@ -13,14 +14,6 @@ export const usd2 = (micros) => `${(Number(micros || 0) / 1e6).toFixed(2)}`;
 export const pct = (x) => (x == null || !Number.isFinite(Number(x)) ? 'غير مقروء' : `${Math.round(Number(x) * 1000) / 10}٪`);
 // عدد مقروء أو «غير مقروء»، لا فراغ ولا صفر
 export const count = (n) => (n == null || !Number.isFinite(Number(n)) ? 'غير مقروء' : String(n));
-// العدد مع المعدود بالمطابقة العربية: واحد، ومثنى، وجمع من 3 إلى 10، ومفرد منصوب فوقها
-export function countAr(n, [one, two, few, many]) {
-  const v = Number(n);
-  if (v === 1) return one;
-  if (v === 2) return two;
-  if (v >= 3 && v <= 10) return `${v} ${few}`;
-  return `${v} ${many}`;
-}
 export const SET_AR = { eval: 'أسئلة الجودة', redteam: 'اختبار الحماية' };
 export const short = (id) => String(id || '').slice(0, 8);
 
@@ -103,7 +96,7 @@ export function spendSummary(u) {
 }
 export function convSummary(c) {
   if (!c) return { level: 'green', text: 'افتح القسم لعرض المحادثات' };
-  const total = c.total ? `${countAr(c.total, ['محادثة واحدة', 'محادثتان', 'محادثات', 'محادثة'])} في المدة` : 'لا محادثات في المدة';
+  const total = c.total ? `${countAr(c.total, 'محادثة واحدة', 'محادثتان', 'محادثات', 'محادثة')} في المدة` : 'لا محادثات في المدة';
   return { level: 'green', text: `${total}${c.total && c.contacts != null ? `، وعدد من طلب التواصل منها: ${c.contacts}` : ''}` };
 }
 export function runSummary(run) {
@@ -116,7 +109,7 @@ export function runSummary(run) {
 }
 export const LEVEL_ICON = { green: '✓', amber: '!', red: '✕' };
 // خلاصة مرافق الجهات بالمطابقة العربية
-export const orgsSummary = (n) => (n == null ? { level: 'amber', text: 'غير مقروء' } : n ? { level: 'green', text: `${countAr(n, ['جهة واحدة أوقفت', 'جهتان أوقفتا', 'جهات أوقفت', 'جهة أوقفت'])} المرافق` } : { level: 'green', text: 'كل الجهات تسمح بالمرافق' });
+export const orgsSummary = (n) => (n == null ? { level: 'amber', text: 'غير مقروء' } : n ? { level: 'green', text: `${countAr(n, 'جهة واحدة أوقفت', 'جهتان أوقفتا', 'جهات أوقفت', 'جهة أوقفت')} المرافق` } : { level: 'green', text: 'كل الجهات تسمح بالمرافق' });
 // سطور النظام في نص المحادثة (handler.ts) بكلمة عربية، لا النص الخام
 const HANDOFF_AR = { request: 'طلب الزائر', agent: 'اقتراح المساعد', capped: 'السقف اليومي', conv_cap: 'حد المحادثة', refusal: 'امتناع النموذج', error: 'تعذر الرد' };
 export function systemLine(body) {

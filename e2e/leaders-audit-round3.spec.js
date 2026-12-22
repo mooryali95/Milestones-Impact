@@ -52,7 +52,7 @@ test('«اخرج من حساب منسق جهة وحده» يبقي جلسة ال
   await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('mi_leaders_coord_session', 'c'.repeat(40)); localStorage.setItem('mi_leaders_session', 'p'.repeat(40)); } });
   await page.goto('http://localhost:4304/org');
   await page.getByRole('button', { name: 'خروج' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'اخرج من حساب منسق جهة وحده' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'اخرج من حساب مسؤول جهة وحده' }).click();
   await expect.poll(() => calls.filter((c) => c.action.endsWith('logout')).map((c) => c.action)).toEqual(['coord.logout']);
   await expect.poll(() => page.evaluate(() => [localStorage.getItem('mi_leaders_coord_session'), localStorage.getItem('mi_leaders_session')])).toEqual([null, 'p'.repeat(40)]);
 });

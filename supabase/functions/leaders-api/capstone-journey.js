@@ -9,7 +9,7 @@
 // وخلاصته بعدد الأبعاد في كل اتجاه، بلا نسب (تقرير النمو، المرحلة الرابعة).
 // المستشار المسند والإدارة يرون الأرقام والوسوم ويقارنون أي نسختين.
 import { chapterDiff } from './capstone-versions.js';
-import { CARD_STATE_AR, RUBRIC_SCALE, TERMS } from './labels.js';
+import { CARD_STATE_AR, ROLE_AR, RUBRIC_SCALE, TERMS } from './labels.js';
 import { dateAr } from './capstone.js';
 
 export const BASELINE_ORIGINS = Object.freeze(['auto', 'reset', 'rebuilt']);
@@ -151,7 +151,7 @@ export const CARD_ITEM_AR = Object.freeze({
   on_behalf: 'نيابةً عن المستشار',
 });
 export const CARD_AUDIT_ACTIONS = Object.freeze(['submission.review', 'card.approve-on-behalf', 'card.reassign']);
-export const ACTOR_AR = Object.freeze({ admin: 'الإدارة', expert: 'المستشار', system: 'النظام', coordinator: 'المنسق' });
+export const ACTOR_AR = Object.freeze({ admin: 'الإدارة', expert: 'المستشار', system: 'النظام', coordinator: ROLE_AR.org });
 const daysBetween = (a, b) => {
   const x = Date.parse(a || ''), y = Date.parse(b || '');
   return Number.isFinite(x) && Number.isFinite(y) && y >= x ? Math.floor((y - x) / 864e5) : null;

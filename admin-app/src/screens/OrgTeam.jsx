@@ -85,7 +85,7 @@ export default function OrgTeam({ orgId, canWrite }) {
       <div key={c.id} className="ot-cohort">
         <div className="la-row between"><b>{c.name}</b><small className="la-muted">{cohortStateAr(c)} · {peopleAr(c.coverage.members)} · {periodAr(c)}</small></div>
         <dl className="ot-dl">
-          <dt>المستشار الأساسي</dt>
+          <dt>مستشار الدفعة</dt>
           <dd>{c.advisor ? <>{c.advisor.full_name} {c.advisor.status !== 'active' && <span className={`la-chip ${statusChip(c.advisor.status)[1]}`}>{statusChip(c.advisor.status)[0]}</span>}</> : <span className="la-muted">بلا مستشار</span>}</dd>
           <dt>الفريق</dt>
           <dd>{c.team ? `${expertsAr(c.team)}${roles ? ` (${roles})` : ''}${c.not_approved ? ` · ${c.not_approved} لم يُعتمد بعد` : ''}` : <span className="la-muted">لا فريق بعد</span>}</dd>
@@ -104,7 +104,7 @@ export default function OrgTeam({ orgId, canWrite }) {
   return (
     <section className="la-card ot" aria-labelledby="ot-h">
       {head}
-      <p className="la-muted small">الفريق يُربط بالجهة عبر دفعاتها: لكل دفعة مستشارها وفريقها ومجموعاتها. يرى منسق الجهة أسماء الفريق وأدواره بلا وسائل تواصل إن مُنح «فريق البرنامج».</p>
+      <p className="la-muted small">الفريق يُربط بالجهة عبر دفعاتها: لكل دفعة مستشارها وفريقها ومجموعاتها. يرى مسؤول الجهة أسماء الفريق وأدواره بلا وسائل تواصل إن مُنح «فريق البرنامج».</p>
       {canWrite && <OrgAssign orgId={orgId} d={d} onDone={load} />}
       {!all.length ? (
         <Empty compact title="لا دفعة للجهة بعد" hint="مشاركو الجهة في الدفعة المفتوحة الآن. أنشئ دفعتها من «البرامج والدفعات» ثم كوّن فريقها هنا." />

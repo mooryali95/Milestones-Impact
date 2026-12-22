@@ -159,7 +159,7 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
         </label>
       )}
       <div className="role-note small">
-        <b>خبير أو منسق جهة؟</b> لا تحتاج حساب مشارك. ادخل من <a className="link" href="/x">لوحة الخبير</a> أو <a className="link" href="/org">لوحة الجهة</a>.
+        <b>خبير أو مسؤول جهة؟</b> لا تحتاج حساب مشارك. ادخل من <a className="link" href="/x">لوحة الخبير</a> أو <a className="link" href="/org">لوحة الجهة</a>.
       </div>
     </>
   );
@@ -190,7 +190,7 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
           </div>
         )}
         {org?.invalid && (
-          <div className="alert info" role="alert">{org.message || 'رابط الجهة غير صالح أو منتهٍ'}. يمكنك المتابعة، ويربطك منسق جهتك أو الإدارة بها لاحقًا، أو تكتب رمزها في ملفك.</div>
+          <div className="alert info" role="alert">{org.message || 'رابط الجهة غير صالح أو منتهٍ'}. يمكنك المتابعة، ويربطك مسؤول جهتك أو الإدارة بها لاحقًا، أو تكتب رمزها في ملفك.</div>
         )}
         {step === 'email' && (
           <form className="stack" data-tour="doors" onSubmit={start}>

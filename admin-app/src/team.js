@@ -126,7 +126,7 @@ export function teamNotice(cohort) {
 export const teamCount = (c) => new Set([...(c?.team_expert_ids || []), ...(c?.advisor_expert_id ? [c.advisor_expert_id] : [])]).size;
 /** تأكيد تغيير القائد: القائد السابق يبقى عضو اطلاع، واعتماد النائب يسقط */
 export function leadChangeAr(prev, next, deputy) {
-  const base = `يحل ${next} محل ${prev} مستشارًا أساسيًا، وتنتقل إليه المراجعات المعلّقة. يبقى ${prev} في الفريق عضو اطلاع.`;
+  const base = `يحل ${next} محل ${prev} مستشارًا للدفعة، وتنتقل إليه المراجعات المعلّقة. يبقى ${prev} في الفريق عضو اطلاع.`;
   return deputy?.approved ? `${base} ويسقط اعتماد النائب فيُعاد طلبه. متابعة؟` : `${base} متابعة؟`;
 }
 

@@ -9,6 +9,7 @@
 import { countedItems, countedProgress } from './optional.js';
 import { ONBOARDING_AR, REMIND_GAP_DAYS, STUCK_MAIL_SUBJECT, STUCK_STEPS, stuckMailText } from './onboarding.js';
 import { currentStages, needsOf, stageEntry } from './journey-map.js';
+import { ROLE_AR } from './labels.js';
 
 // الحد المشترك بين كل المرسلين: لا يُذكَّر الشخص نفسه مرتين في أقل منه، أيًا كان المرسل
 export const NUDGE_GAP_DAYS = REMIND_GAP_DAYS;
@@ -20,7 +21,7 @@ export const NUDGE_BANNER_DAYS = 14;
 export const NUDGE_REPORT_WINDOWS = [7, 30, 90];
 export const NUDGE_SENDERS = ['admin', 'mentor', 'assistant', 'coordinator', 'auto', 'expert'];
 export const NUDGE_SENDER_AR = {
-  admin: 'الإدارة', mentor: 'المرشد', assistant: 'المساعد نيابة عن المرشد', coordinator: 'منسق الجهة', auto: 'التذكير الآلي', expert: 'الخبير',
+  admin: 'الإدارة', mentor: 'المرشد', assistant: 'المساعد نيابة عن المرشد', coordinator: ROLE_AR.org, auto: 'التذكير الآلي', expert: 'الخبير',
 };
 export const NUDGE_OUTCOME_AR = { progressed: 'تقدّم بعده', waiting: 'لم يتقدم بعد', none: 'بلا أثر بعد' };
 // لماذا لا يُذكَّر: يُعرض في المعاينة قبل الإرسال
@@ -118,7 +119,12 @@ export function gate(last, now = Date.now(), gapDays = NUDGE_GAP_DAYS) {
 export const nextAllowedAt = (last, gapDays = NUDGE_GAP_DAYS) => (last?.at ? new Date(Date.parse(last.at) + gapDays * DAY).toISOString() : null);
 // التذكير الآلي والمساعد لا يحجبان تذكير الإدارة (قرار المالك 2026-12-21): حدّ الإدارة بين تذكيرين بيد إنسان
 export const NUDGE_AUTO_SENDERS = ['auto', 'assistant'];
-const lastView = (l, days) => ({ by: l.sender_label || NUDGE_SENDER_AR[l.sender] || l.sender, sender: l.sender, at: l.created_at, days });
+/** المرسل كما يُعرض، من السجل أيًا كان تاريخه: المخزَّن للجهة «منسق X» ويُعرض «مسؤول X» (مسرد الأدوار)، وغيره كما هو */
+export const senderAr = (n) => {
+  const label = n.sender_label || NUDGE_SENDER_AR[n.sender] || n.sender;
+  return n.sender === 'coordinator' ? label.replace(/^منسق /, 'مسؤول ') : label;
+};
+const lastView = (l, days) => ({ by: senderAr(l), sender: l.sender, at: l.created_at, days });
 
 /** «ذكّره المرشد قبل يومين»: سطر واحد يراه كل مرسل قبل أن يرسل */
 export function lastLine(last) {
@@ -139,7 +145,7 @@ export function outcomeOf(n, current, now = Date.now()) {
 
 /** ملخص سجل التذكير لملف المشارك: كم، ومن، وكم منها تلاه تقدم */
 export function ledgerSummary(rows, current, now = Date.now()) {
-  const list = (rows || []).map((n) => ({ ...n, by: n.sender_label || NUDGE_SENDER_AR[n.sender] || n.sender, outcome: outcomeOf(n, current, now) }));
+  const list = (rows || []).map((n) => ({ ...n, by: senderAr(n), outcome: outcomeOf(n, current, now) }));
   // الأثر الحقيقي للأحدث وحده؛ ما قبله يُقاس بما تلاه مباشرة: تقدّم إن تغير موضعه قبل التذكير التالي
   for (let i = 1; i < list.length; i++) {
     const newer = list[i - 1];
@@ -168,7 +174,7 @@ export function groupPreview(items) {
 export const WEEKLY_SEND_MAX = 200; // رسائل في التشغيلة، كما كان
 export const WEEKLY_CANDIDATES = 400; // من يمر بالمحرك في التشغيلة: ضعف حد الإرسال، فمن يتخطاه المحرك لا يأكل الحد
 export const NEVER_LOGGED_SHARE = 100; // نصيب من لم يدخل قط مقدَّمًا، والباقي لمن غاب ثم يُكمل كل فريق ما فضل عن الآخر
-export const NEVER_LOGGED_MAX = 2; // من لم يدخل قط يذكّره الأسبوعي مرتين في جملته ثم يُترك لتدخل الإدارة أو المنسق
+export const NEVER_LOGGED_MAX = 2; // من لم يدخل قط يذكّره الأسبوعي مرتين في جملته ثم يُترك لتدخل الإدارة أو مسؤول الجهة
 // حالات لا يُذكَّر صاحبها أبدًا (nudgeFor): تُستبعد في الاستعلام فلا تملأ نافذة القراءة كل أسبوع
 export const WEEKLY_OUT_STATUSES = ['suspended', 'withdrawn', 'completed', 'pending_approval'];
 

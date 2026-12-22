@@ -48,7 +48,7 @@ describe('الربط', () => {
   });
   it('الواجهة لا تفترض القسم المرجأ فارغًا', () => {
     const src = readFileSync(join(__dirname, 'screens/ExpertPortal.jsx'), 'utf8');
-    expect(src).toMatch(/const bundled = \(k\) => !!d\.preload && !\(pre\.deferred \|\| \[\]\)\.includes\(k\);/);
+    expect(src).toMatch(/const bundled = \(k\) => \(pre\.carried \? k in pre : .*!\(pre\.deferred \|\| \[\]\)\.includes\(k\)\);/);
     for (const k of ['panel_calls', 'panel_items', 'f360', 'workshops']) expect(src).toContain(`bundled('${k}')`);
     expect(src).not.toMatch(/d\.preload \? \{ success: true/);
   });

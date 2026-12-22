@@ -12,13 +12,14 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { coordSession, session, xpSession } from './api.js';
+import { ROLE_AR } from '../../supabase/functions/leaders-api/labels.js';
 
 const DOOR = {
   participant: { label: 'رحلتي مشاركًا', path: '/', store: session },
   expert: { label: 'لوحة الخبير', path: '/x', store: xpSession },
   org: { label: 'لوحة الجهة', path: '/org', store: coordSession },
 };
-const HERE = { participant: 'مشارك', expert: 'خبير', org: 'منسق جهة' };
+const HERE = { participant: 'مشارك', expert: 'خبير', org: ROLE_AR.orgAny };
 export const SHEET_QUERY = '(max-width: 640px)';
 const GAP = 6;
 const EDGE = 8;

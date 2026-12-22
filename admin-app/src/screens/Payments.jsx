@@ -410,7 +410,7 @@ export function SponsorRequests({ canWrite, onPerson, onChange, startOrg = '' })
           <tbody>{list.map((x) => (
             <tr key={x.id}>
               <td><button className="la-link" onClick={() => onPerson?.(x.participant_id)}>{x.participants?.full_name}</button><br /><small className="la-muted" dir="ltr">{x.participants?.email}</small></td>
-              <td><b>{x.typed_name}</b>{x.contact_email && <><br /><small className="la-muted" dir="ltr">منسق: {x.contact_email}</small></>}<br /><small className="la-muted">{when(x.created_at)}</small></td>
+              <td><b>{x.typed_name}</b>{x.contact_email && <><br /><small className="la-muted" dir="ltr">مسؤول الجهة: {x.contact_email}</small></>}<br /><small className="la-muted">{when(x.created_at)}</small></td>
               <td>{x.kind === 'seats' || x.kind === 'contract' ? <span className="la-chip warn">{x.status === 'pending' ? (heldWhy(x)?.chip || '') : x.kind === 'seats' ? 'اكتملت مقاعد العقد' : 'خارج مدة العقد'}</span> : x.status === 'pending' ? (
                 <select value={pick[x.id] || x.suggestions[0]?.id || ''} disabled={!canWrite} onChange={(e) => setPick({ ...pick, [x.id]: e.target.value })}>
                   <option value="">اختر جهة…</option>

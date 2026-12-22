@@ -7,7 +7,7 @@
 //   كهرماني: ما يستحق المتابعة ولا يوقف الدخول (اقتراب السقف، رسائل تعذّرت، نصيب المصفوفة، طابور متأخر، سلاك متعثر، لا قناة تنبيه).
 //   أخضر: ما سواهما.
 import { ALERT_AT } from '../_shared/mail-budget.js';
-import { countAr as countWordAr, FALLBACK_ALARM_AR } from './labels.js';
+import { countAr, FALLBACK_ALARM_AR } from './labels.js';
 
 export const OPS = {
   // رموز متتالية لم تصل (تعذّرت أو حُجبت) من آخرها: من هذا العدد فأكثر عطل لا عنوان خاطئ
@@ -75,9 +75,9 @@ export const slackLabel = (code) => SLACK_LABEL[code] || 'رفض سلاك الن
 export const slackHint = (code) => SLACK_HINTS[code] || 'راجع سجل الدالة leaders-api في Supabase لمعرفة السبب';
 
 // عدد الأمور بالعربية: أمر واحد، أمران، 3 إلى 10 أمور، 11 فأكثر أمرًا
-export const countAr = (n) => (n === 1 ? 'أمر واحد' : n === 2 ? 'أمران' : n >= 3 && n <= 10 ? `${n} أمور` : `${n} أمرًا`);
+export const issuesAr = (n) => countAr(n, 'أمر واحد', 'أمران', 'أمور', 'أمرًا');
 // عدد المحاولات: محاولة واحدة، محاولتان، 3 إلى 10 محاولات، 11 فأكثر محاولة
-export const attemptsAr = (n) => (n === 1 ? 'محاولة واحدة' : n === 2 ? 'محاولتان' : n >= 3 && n <= 10 ? `${n} محاولات` : `${n} محاولة`);
+export const attemptsAr = (n) => countAr(n, 'محاولة واحدة', 'محاولتان', 'محاولات', 'محاولة');
 // آخر رموز دخول لم تصل: المفرد والمثنى بأفعالهما، ثم الجمع (3 إلى 10) والتمييز المفرد (11 فأكثر)
 export const lostCodesAr = (n) => (n === 1 ? 'آخر رمز دخول لم يصل (تعذّر أو حُجب)'
   : n === 2 ? 'آخر رمزي دخول لم يصلا (تعذّرا أو حُجبا)'
@@ -126,7 +126,7 @@ export function opsVerdict(f, now = Date.now()) {
   // رموز مصفوفة التأثير المحجوبة: لا تمس دخول القادة والمنسقين والخبراء، فمتابعة لا عطل. السجل لا يفرق بين حجب
   // نصيبها (خُمس السقف) وحجب السقف الكلي، وما حُجب بالسقف قبل ساعات يبقى في نافذة 24 ساعة بعد أن تخف، فالنص يذكر السببين
   const matrix = mail.codes?.matrix_blocked ?? 0;
-  if (matrix > 0 && !(sent != null && cap && sent >= cap)) add('amber', 'matrix_share', `حُجب ${matrix} من رموز دخول مصفوفة التأثير في آخر 24 ساعة (لبلوغ نصيبها أو السقف اليومي)`, 'لا يمس دخول القادة ولا المنسقين ولا الخبراء. نصيب المصفوفة خُمس السقف اليومي، وإن امتلأ السقف كله حُجبت معه. إن تكرر فارفع LEADERS_MAIL_DAILY_CAP بعد التأكد من خطة Resend');
+  if (matrix > 0 && !(sent != null && cap && sent >= cap)) add('amber', 'matrix_share', `حُجب ${matrix} من رموز دخول مصفوفة التأثير في آخر 24 ساعة (لبلوغ نصيبها أو السقف اليومي)`, 'لا يمس دخول القادة ولا مسؤولي الجهات ولا الخبراء. نصيب المصفوفة خُمس السقف اليومي، وإن امتلأ السقف كله حُجبت معه. إن تكرر فارفع LEADERS_MAIL_DAILY_CAP بعد التأكد من خطة Resend');
 
   const q = mail.queue || {};
   if (q.waiting == null) add('amber', 'queue_unread', 'تعذّرت قراءة طابور البريد');
@@ -150,18 +150,18 @@ export function opsVerdict(f, now = Date.now()) {
   const nobodyN = cov && Number(cov.affected ?? cov.nobody) > 0 ? Number(cov.affected ?? cov.nobody) : 0;
   if (cov && cov.fallback && cov.fallback !== 'ok') add('red', 'fallback_advisor', `${FALLBACK_STATE_AR[cov.fallback] || 'المشرف الافتراضي غير صالح'}${nobodyN ? FALLBACK_ALARM_AR.affects(nobodyN) : ''}`, 'اختر مشرفًا افتراضيًا معتمدًا من الإعدادات العامة («المشرف الافتراضي»)', null, null, null, [fixFallback]);
   // العدد نفسه الذي في إنذار المشرف الافتراضي (affected، بلا حسابات الاختبار)، والخادم الأقدم بلا affected يعدّ nobody
-  if (nobodyN > 0) add('red', 'uncovered', `${countWordAr(nobodyN, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')} بلا أحد: لا محكّم لهم ولا مشرف افتراضي`, 'عيّن محكّمًا لدفعاتهم، أو اضبط المشرف الافتراضي من الإعدادات', null, null, null,
+  if (nobodyN > 0) add('red', 'uncovered', `${countAr(nobodyN, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')} بلا أحد: لا محكّم لهم ولا مشرف افتراضي`, 'عيّن محكّمًا لدفعاتهم، أو اضبط المشرف الافتراضي من الإعدادات', null, null, null,
     [...uncoveredActions(cov.nobody_cohorts), ...(cov.fallback && cov.fallback !== 'ok' ? [] : [fixFallback])]);
   // بطاقات مبادرة مسلّمة وصاحبها بلا أحد (المرحلة ج2): المشارك ينتظر اعتمادًا لا يملكه أحد. روابطها دفعات هذه البطاقات
   // وحدها حيث يُعيَّن المستشار، وبتعيينه يصله بريدها مرة ويزول السطر. للإدارة وحدها، ولا يُقال للمشارك شيء منها
-  if (cov && Number(cov.cards_no_reviewer) > 0) add('red', CARDS_NO_REVIEWER_KEY, `${countWordAr(Number(cov.cards_no_reviewer), 'بطاقة مبادرة واحدة مسلّمة', 'بطاقتا مبادرة مسلّمتان', 'بطاقات مبادرة مسلّمة', 'بطاقة مبادرة مسلّمة')} بلا مراجع: لا مستشار لأصحابها ولا مشرف افتراضي`, 'عيّن مستشارًا للدفعة من ملفها، فيصله بريد كل بطاقة تنتظره', null, null, null,
+  if (cov && Number(cov.cards_no_reviewer) > 0) add('red', CARDS_NO_REVIEWER_KEY, `${countAr(Number(cov.cards_no_reviewer), 'بطاقة مبادرة واحدة مسلّمة', 'بطاقتا مبادرة مسلّمتان', 'بطاقات مبادرة مسلّمة', 'بطاقة مبادرة مسلّمة')} بلا مراجع: لا مستشار لأصحابها ولا مشرف افتراضي`, 'عيّن مستشارًا للدفعة من ملفها، فيصله بريد كل بطاقة تنتظره', null, null, null,
     [...uncoveredActions(cov.cards_no_reviewer_cohorts), ...(cov.fallback && cov.fallback !== 'ok' ? [] : [fixFallback])]);
   // ردود مشاركين على ملاحظات الفصول لم تصل أحدًا في آخر 30 يومًا (chapter-notes.ts يسجلها حين لا مستشار): أصفر، وطريقه ضبط المشرف
   if (cov && Number(cov.unrouted_replies_30d) > 0) add('amber', UNROUTED_REPLIES_KEY, FALLBACK_ALARM_AR.unrouted(Number(cov.unrouted_replies_30d)), FALLBACK_ALARM_AR.unroutedHint, null, null, null, [fixFallback]);
   // تغطية المشرف العام: فوق الحد، أو دفعة كاملة بلا محكّم. للإدارة وحدها، ولا يُقال للمشارك شيء منها
-  if (cov && Number(cov.covered) > OPS.supervisorLoadMax) add('amber', 'supervisor_load', `المشرف العام يغطي ${countWordAr(Number(cov.covered), 'مشاركًا واحدًا', 'مشاركَين', 'مشاركين', 'مشاركًا')} بلا محكّم صريح (الحد ${OPS.supervisorLoadMax})`, 'عيّن محكّمًا لدفعاتهم أو مجموعاتهم من فريق الدفعة');
+  if (cov && Number(cov.covered) > OPS.supervisorLoadMax) add('amber', 'supervisor_load', `المشرف العام يغطي ${countAr(Number(cov.covered), 'مشاركًا واحدًا', 'مشاركَين', 'مشاركين', 'مشاركًا')} بلا محكّم صريح (الحد ${OPS.supervisorLoadMax})`, 'عيّن محكّمًا لدفعاتهم أو مجموعاتهم من فريق الدفعة');
   const bare = cov?.cohorts_without_judge || [];
-  if (bare.length) add('amber', 'cohort_no_judge', `${countWordAr(bare.length, 'دفعة واحدة', 'دفعتان', 'دفعات', 'دفعة')} بلا محكّم: ${bare.slice(0, 3).join('، ')}${bare.length > 3 ? '…' : ''}`, 'عيّن محكّمًا للدفعة أو لمجموعاتها من فريق الدفعة، فلا يحمل المشرف العام دفعة كاملة');
+  if (bare.length) add('amber', 'cohort_no_judge', `${countAr(bare.length, 'دفعة واحدة', 'دفعتان', 'دفعات', 'دفعة')} بلا محكّم: ${bare.slice(0, 3).join('، ')}${bare.length > 3 ? '…' : ''}`, 'عيّن محكّمًا للدفعة أو لمجموعاتها من فريق الدفعة، فلا يحمل المشرف العام دفعة كاملة');
   issues.sort((a, b) => (a.level === b.level ? 0 : a.level === 'red' ? -1 : 1));
   const level = issues.some((i) => i.level === 'red') ? 'red' : issues.length ? 'amber' : 'green';
   const top = level === 'red' ? issues[0] : null;

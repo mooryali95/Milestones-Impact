@@ -166,7 +166,7 @@ function Danger({ org, onDone, onSuspend }) {
   return (
     <section className="of-danger">
       <div className="of-danger-head">
-        <div><b>منطقة الخطر</b><small>الإيقاف يعطّل الرابط وحساب المنسق ويحفظ البيانات. الحذف نهائي.</small></div>
+        <div><b>منطقة الخطر</b><small>الإيقاف يعطّل الرابط وحساب مسؤول الجهة ويحفظ البيانات. الحذف نهائي.</small></div>
         <div className="la-row">
           {org.status !== 'inactive' && <button type="button" className="btn-sm ghost" onClick={onSuspend}>إيقاف الجهة</button>}
           <button type="button" className="btn-sm danger" aria-expanded={open} onClick={() => setOpen(!open)}>حذف الجهة…</button>
@@ -178,7 +178,7 @@ function Danger({ org, onDone, onSuspend }) {
             <p className="of-err">لا يمكن حذفها الآن: لها <b>{impact.participants}</b> مشارك و<b>{impact.reports}</b> تقرير. انقل المشاركين من لوحة الجهة إلى جهة أخرى، أو أوقف الجهة بدل حذفها.</p>
           ) : (
             <>
-              <p>لا مشاركين ولا تقارير مرتبطة.{impact.coordinator ? ' سيُحذف حساب المنسق وجلساته.' : ''} اكتب اسم الجهة للتأكيد:</p>
+              <p>لا مشاركين ولا تقارير مرتبطة.{impact.coordinator ? ' سيُحذف حساب مسؤول الجهة وجلساته.' : ''} اكتب اسم الجهة للتأكيد:</p>
               <input aria-label="اكتب اسم الجهة للتأكيد" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={org.name} />
               <button type="button" className="btn-sm danger" disabled={typed.trim() !== org.name.trim()} onClick={remove}>حذف نهائي</button>
             </>
@@ -328,20 +328,20 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
     }
     if (orgId && coordNeedsSave(coord, initialCoord, coordinator)) {
       const c = await L('admin.coordinator-save', { organization_id: orgId, email: coord.email, full_name: coord.full_name, phone: coord.phone });
-      if (!c.success) { setBusy(false); return setServerErr(`حُفظت الجهة، لكن حساب المنسق لم يُحفظ: ${c.message}`); }
+      if (!c.success) { setBusy(false); return setServerErr(`حُفظت الجهة، لكن حساب مسؤول الجهة لم يُحفظ: ${c.message}`); }
       if (c.invited) note = `تم الحفظ، وأُرسلت الدعوة إلى ${coord.email}`;
     } else if (!coord.enabled && coordinator && orgId) {
       // لا يُعلن الإلغاء إلا بعد أن يؤكده الخادم: كان يُعلن ولو رفضه، فيبقى المنسق مطّلعًا على بيانات المشاركين
       const c = await L('admin.coordinator-remove', { organization_id: orgId });
-      if (!c.success) { setBusy(false); return setServerErr(`حُفظت الجهة، لكن حساب المنسق لم يُلغَ: ${c.message}`); }
-      note = 'تم الحفظ، وأُلغي حساب المنسق';
+      if (!c.success) { setBusy(false); return setServerErr(`حُفظت الجهة، لكن حساب مسؤول الجهة لم يُلغَ: ${c.message}`); }
+      note = 'تم الحفظ، وأُلغي حساب مسؤول الجهة';
     }
     setBusy(false);
     toast(note);
     onClose(true);
   };
   const suspend = async () => {
-    if (!(await confirm(`إيقاف ${org.name}؟ يتعطل رابط الدعوة وحساب المنسق، وتبقى البيانات كما هي.`, { ok: 'إيقاف' }))) return;
+    if (!(await confirm(`إيقاف ${org.name}؟ يتعطل رابط الدعوة وحساب مسؤول الجهة، وتبقى البيانات كما هي.`, { ok: 'إيقاف' }))) return;
     await save(null, { status: 'inactive' });
   };
 
@@ -355,15 +355,15 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
   // ترتيب الأقسام وطيّ النادرة منها في طبقة الهاتف التجريبية وحدها (العلم مشغّل وعرض الهاتف)؛ ما سواها ترتيب الحاسوب كما هو
   const secCoord = (
           <section className="of-sec">
-            <h4>منسق الجهة</h4>
+            <h4>مسؤول الجهة</h4>
             <div className="of-grid">
               <Field label="الاسم"><input value={coord.full_name} onChange={setC('full_name')} /></Field>
               <Field label="البريد" error={err('coord_email')} hint={domainHint(coord.email, v.domains)}><EmailInput type="email" dir="ltr" value={coord.email} onChange={setC('email')} aria-invalid={!!err('coord_email')} /></Field>
               <Field label="الجوال"><input dir="ltr" inputMode="tel" value={coord.phone} onChange={setC('phone')} /></Field>
               <Field group label="حساب الاطلاع" wide hint={`${coord.enabled
-                ? (coordinator && coordinator.email === coord.email.trim().toLowerCase() ? 'الحساب قائم. تغيير البريد ينقل الوصول وينهي جلسات البريد القديم.' : 'عند الحفظ يُنشأ الحساب، ويصل المنسق بريد ترحيب فيه رابط تسجيل الموظفين ولوحة الجهة.')
-                : contactOnly ? '⚠ لم يصل هذا البريد شيء: المنسق جهة اتصال فقط. فعّل الحساب لتُرسل له الدعوة ورابط التسجيل.' : 'بلا حساب: المنسق جهة اتصال فقط.'}${keepAccount
-                ? ' إلغاء الحساب للمدير العام وحده، ولقطع وصول المنسق الآن أوقف حسابه من «لوحة الجهة».' : ''}`}>
+                ? (coordinator && coordinator.email === coord.email.trim().toLowerCase() ? 'الحساب قائم. تغيير البريد ينقل الوصول وينهي جلسات البريد القديم.' : 'عند الحفظ يُنشأ الحساب، ويصل مسؤول الجهة بريد ترحيب فيه رابط تسجيل الموظفين ولوحة الجهة.')
+                : contactOnly ? '⚠ لم يصل هذا البريد شيء: المسؤول جهة اتصال فقط. فعّل الحساب لتُرسل له الدعوة ورابط التسجيل.' : 'بلا حساب: المسؤول جهة اتصال فقط.'}${keepAccount
+                ? ' إلغاء الحساب للمدير العام وحده، ولقطع وصول مسؤول الجهة الآن أوقف حسابه من «لوحة الجهة».' : ''}`}>
                 <label className="of-switch"><input type="checkbox" checked={coord.enabled} disabled={keepAccount} onChange={(e) => { setAccountTouched(true); setCoord({ ...coord, enabled: e.target.checked }); }} />
                   <span>يرى لوحة الجهة وتقاريرها ويصله ملخص أسبوعي</span></label>
               </Field>
@@ -472,8 +472,8 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
           </Fold>
   );
   const secNudges = coordNudgesKnown(org) && (
-            <Fold fold={phoneUi} title="تذكير المنسق لمشاركي الجهة" summary={v.coord_nudges ? 'مسموح' : 'موقوف'} force={false}>
-              <Field group label="السماح لمنسق الجهة بتذكير مشاركيها" hint={v.coord_nudges ? 'يظهر «ذكّرهم» في «يحتاج تدخلك» ببوابة الجهة، بتوقيع الجهة وحد يومي' : 'لا يذكّر منسق هذه الجهة أحدًا، ويبقى تذكير الإدارة والمرشد'}>
+            <Fold fold={phoneUi} title="تذكير مسؤول الجهة لمشاركيها" summary={v.coord_nudges ? 'مسموح' : 'موقوف'} force={false}>
+              <Field group label="السماح لمسؤول الجهة بتذكير مشاركيها" hint={v.coord_nudges ? 'يظهر «ذكّرهم» في «يحتاج تدخلك» ببوابة الجهة، بتوقيع الجهة وحد يومي' : 'لا يذكّر مسؤول هذه الجهة أحدًا، ويبقى تذكير الإدارة والمرشد'}>
                 <label className="of-switch"><input type="checkbox" checked={v.coord_nudges} onChange={(e) => setV({ ...v, coord_nudges: e.target.checked })} />
                   <span>{v.coord_nudges ? 'مسموح' : 'موقوف'}</span></label>
               </Field>
@@ -503,7 +503,7 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
               <Field label="الاسم بالإنجليزية" hint="للسطر الإنجليزي في الشهادة" wide><input dir="ltr" value={v.name_en} onChange={set('name_en')} maxLength={200} /></Field>
               <Field label="اسم مختصر" hint="يظهر في الشارات والجداول" error={err('short_name')}><input value={v.short_name} onChange={set('short_name')} maxLength={40} /></Field>
               <Field label="القطاع"><input value={v.sector} onChange={set('sector')} placeholder="حكومي، خاص، غير ربحي…" /></Field>
-              <Field group label="الحالة" hint={v.status === 'active' ? 'رابط الدعوة وحساب المنسق يعملان' : 'الرابط والحساب معطّلان، والبيانات محفوظة'} wide>
+              <Field group label="الحالة" hint={v.status === 'active' ? 'رابط الدعوة وحساب مسؤول الجهة يعملان' : 'الرابط والحساب معطّلان، والبيانات محفوظة'} wide>
                 <label className="of-switch"><input type="checkbox" checked={v.status === 'active'} onChange={(e) => setV({ ...v, status: e.target.checked ? 'active' : 'inactive' })} />
                   <span>{v.status === 'active' ? 'نشطة' : 'موقوفة'}</span></label>
               </Field>
@@ -516,7 +516,7 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
 
           <section className="of-sec">
             {showNotes ? (
-              <Field label="ملاحظات داخلية" hint="لا تظهر للمنسق" wide><textarea rows={3} value={v.notes} onChange={set('notes')} /></Field>
+              <Field label="ملاحظات داخلية" hint="لا تظهر لمسؤول الجهة" wide><textarea rows={3} value={v.notes} onChange={set('notes')} /></Field>
             ) : <button type="button" className="la-link" onClick={() => setShowNotes(true)}>+ ملاحظات داخلية</button>}
           </section>
 

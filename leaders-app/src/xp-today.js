@@ -1,5 +1,5 @@
 // رأس «يومك» في لوحة الخبير (تصور لوحة الخبير، المرحلة 2): منطق خالص بلا واجهة ولا خادم.
-// أربعة مربعات عمل (قرارات حابسة ومتأخرها، وللقراءة، وردود، ومواعيد) وجملة واحدة تلخص اليوم.
+// ثلاثة مربعات عمل (في صندوقك ومتأخره، وللقراءة، ومواعيد) وجملة واحدة تلخص اليوم.
 // • القرارات والمتأخر من الطابور نفسه (decisionQueue في xp-queue.js، والمهلة من INBOX_KINDS): المصدر الواحد، لا عتبات هنا.
 // • «للقراءة» من readingList نفسها التي يعرضها القسم. الأعداد أعداد ما حُمِّل (سقف الخادم يقوله سطر القطع في القسم).
 import { readingList } from '../../supabase/functions/leaders-api/model-review.js';
@@ -50,9 +50,11 @@ export function reviewTally(d, { finals = true } = {}, now = Date.now()) {
 
 /** جملة اليوم: المتأخر أولًا بعدده وعمر أقدمه، ثم ما ينتظر، ثم ما لا يستعجل، ثم «أنجزت» */
 // decisionsOnly: كل ما في decisions قرارات (inboxTally)، وإلا تقول الجملة «بنود» لا «قرارات»
-export function todayLine({ decisions = null, late = 0, oldest = null, reading = 0, replies = 0, decisionsOnly = true } = {}) {
+// failed: تعذّرت قراءة عدد (لا «جارٍ العدّ» إلى الأبد)، وlateMixed: في المتأخر رأي ثانٍ أو تحكيم فيُقال «بند» لا «قرار»
+export function todayLine({ decisions = null, late = 0, oldest = null, reading = 0, replies = 0, decisionsOnly = true, lateMixed = false, failed = false } = {}) {
+  if (failed) return { text: XP_TODAY_AR.failed, done: false, tone: 'bad', failed: true };
   if (decisions == null) return { text: XP_TODAY_AR.unknown, done: false, tone: '' };
-  if (late > 0) return { text: XP_TODAY_AR.lateLine(late, oldest != null ? waitAgeAr(oldest) : ''), done: false, tone: 'bad' };
+  if (late > 0) return { text: (lateMixed ? XP_TODAY_AR.lateItemsLine : XP_TODAY_AR.lateLine)(late, oldest != null ? waitAgeAr(oldest) : ''), done: false, tone: 'bad' };
   if (decisions > 0) return { text: (decisionsOnly ? XP_TODAY_AR.dueLine : XP_TODAY_AR.dueItemsLine)(decisions), done: false, tone: '' };
   if (reading + replies > 0) return { text: XP_TODAY_AR.lightLine, done: false, tone: '' };
   return { text: XP_QUEUE_AR.allDone, done: true, tone: 'ok' };

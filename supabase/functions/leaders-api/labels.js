@@ -5,6 +5,48 @@
 // من هذه الأسماء في ملف آخر؛ فحص tests/single-source يمنع النسخ.
 // المفاتيح تطابق قيود قاعدة البيانات (leaders.dimensions وleaders.levels وقيود الحالة).
 
+// ════ قاموس بوابات الفريق (بوابات الخبير والمشرف والجهة، 2026-12-21): المصدر الواحد لأسماء الأدوار والمصطلحات وأنواع البنود ════
+// الأدوار: اسم واحد لكل دور في التطبيقين والخادم. advisorSelf ما يقرؤه المستشار عن نفسه في قائمته
+export const ROLE_AR = Object.freeze({ advisor: 'مستشار الدفعة', advisorSelf: 'أنت مستشار الدفعة', supervisor: 'المشرف العام', org: 'مسؤول الجهة', orgAny: 'مسؤول جهة', orgs: 'مسؤولو الجهات', admin: 'الإدارة', expert: 'الخبير', participant: 'المشارك' });
+// المصطلحات الثلاثة: «قرار» لما يحبس مشاركًا حتى يُحسم، و«تقدير» لمستوى المعيار، و«تقييم» للنجوم
+export const TERM_AR = Object.freeze({ decision: 'قرار', score: 'تقدير', rating: 'تقييم', continuous: 'التقييم المستمر' });
+// أنواع البنود: name في القوائم والشاشات، وshort شارة الصف، وmany شريحة الصندوق بعددها، وpending بند «ينتظرني» في الإدارة
+// (وبلا pending يُقال name). مفاتيحها أنواع INBOX_KINDS وOVERVIEW_KINDS وما ينفرد به صندوق الخبير
+export const ITEM_KIND_AR = Object.freeze({
+  model_gate: Object.freeze({ name: 'بطاقة المبادرة', short: 'بطاقة', many: 'بطاقات', pending: 'بطاقة مبادرة للاعتماد' }),
+  capstone: Object.freeze({ name: 'وثيقة المبادرة', short: 'وثيقة', many: 'وثائق', pending: 'وثيقة مبادرة' }),
+  final: Object.freeze({ name: 'التقييم الختامي', short: 'تقييم ختامي', many: 'تقييمات ختامية' }),
+  model: Object.freeze({ name: 'نموذج للقراءة', short: 'نموذج', many: 'قراءة' }),
+  core_update: Object.freeze({ name: 'تحديث وثيقة معتمدة', short: 'طلب تعديل', many: 'طلبات تعديل' }),
+  card_reopen: Object.freeze({ name: 'طلب تعديل بطاقة معتمدة', short: 'طلب تعديل', many: 'طلبات تعديل' }),
+  final_returned: Object.freeze({ name: 'تقييم ختامي معاد', short: 'طلب تعديل', many: 'طلبات تعديل' }),
+  team: Object.freeze({ name: 'مبادرة من فريقي', short: 'فريقي', many: 'مبادرات فريقي' }),
+  consultation: Object.freeze({ name: 'طلب استشارة', short: 'استشارة', many: 'استشارات' }),
+  guidance: Object.freeze({ name: 'توجيه الزملاء', short: 'توجيه', many: 'طلبات الأقران' }),
+  f360: Object.freeze({ name: 'قائمة مقيّمي 360', short: 'قائمة 360', many: 'قوائم 360' }),
+  second: Object.freeze({ name: 'رأي ثانٍ', short: 'رأي ثانٍ', many: 'آراء ثانية' }),
+  panel: Object.freeze({ name: 'بند تحكيم', short: 'تحكيم', many: 'بنود تحكيم' }),
+  offer: Object.freeze({ name: 'عرض خدمة', short: 'عرض', many: 'عروض' }),
+  rate: Object.freeze({ name: 'تقييم مشارك', short: 'تقييم', many: 'تقييمات' }),
+  approval: Object.freeze({ name: 'اعتماد مسار' }),
+  requirement: Object.freeze({ name: 'متطلب للمراجعة' }),
+  expert_application: Object.freeze({ name: 'طلب انضمام خبير' }),
+  expert_unmatched: Object.freeze({ name: 'طلب خبير بلا مطابق' }),
+  expert_unoffered: Object.freeze({ name: 'طلب خبير لم يُعرض على أحد' }),
+  sponsor: Object.freeze({ name: 'طلب رعاية' }),
+  erasure: Object.freeze({ name: 'طلب حذف بيانات' }),
+  coaching_confirm: Object.freeze({ name: 'جلسة تنتظر التأكيد' }),
+  coaching_group_confirm: Object.freeze({ name: 'جلسة جماعية تنتظر تأكيد الحضور' }),
+  rater_confirm: Object.freeze({ name: 'مقيّم ينتظر التأكيد' }),
+  panel_volunteers_pending: Object.freeze({ name: 'متطوع للجنة التحكيم ينتظر القبول' }),
+  panel_overdue: Object.freeze({ name: 'تحكيم متأخر عن موعده' }),
+  panel_stuck: Object.freeze({ name: 'نتيجة لجنة لم يُقرَّر بعدها' }),
+  panel_below_quorum: Object.freeze({ name: 'نتيجة لجنة مؤقتة دون المطلوب' }),
+  panel_no_summary: Object.freeze({ name: 'نتيجة لجنة بلا ملخص' }),
+});
+/** اسم النوع في صندوق الإدارة: صيغة «ينتظر» إن كانت له، وإلا اسمه */
+export const pendingKindAr = (kind) => ITEM_KIND_AR[kind]?.pending || ITEM_KIND_AR[kind]?.name || kind;
+
 export const DIMENSIONS = [
   { key: 'milestone', short: 'Milestone', en: 'Milestone · Execution', title: 'إدارة المشروعات' },
   { key: 'impact', short: 'Impact', en: 'Impact · Value', title: 'تحويل المشروع إلى أثر' },
@@ -153,8 +195,8 @@ export const REVIEWER_AR = Object.freeze({ advisor: 'المستشار', team: '�
 // deputy: نائب قائد فريق الدفعة المعتمد (فرق الخبراء، المرحلة 1). المشارك والراعي يرونه «المستشار» دائمًا، ولا تظهر
 // كلمة «نائب» إلا في السجل والإدارة (DECIDER_AR)
 export const DOER_KINDS = Object.freeze(['advisor', 'supervisor', 'admin', 'deputy']);
-export const DOER_AR = Object.freeze({ advisor: REVIEWER_AR.advisor, supervisor: 'المشرف العام', admin: REVIEWER_AR.team, deputy: REVIEWER_AR.advisor });
-export const DECIDER_AR = Object.freeze({ advisor: 'المستشار', supervisor: 'المشرف العام', admin: 'الإدارة', deputy: 'نائب قائد الفريق' });
+export const DOER_AR = Object.freeze({ advisor: REVIEWER_AR.advisor, supervisor: ROLE_AR.supervisor, admin: REVIEWER_AR.team, deputy: REVIEWER_AR.advisor });
+export const DECIDER_AR = Object.freeze({ advisor: 'المستشار', supervisor: ROLE_AR.supervisor, admin: 'الإدارة', deputy: 'نائب قائد الفريق' });
 /** من يُخاطَب المشارك عنه بصفة المستشار: المستشار ونائب قائد الفريق المعتمد */
 export const isAdvisorKind = (v) => v === 'advisor' || v === 'deputy';
 // فريق الدفعة (المرحلة 1): الدور الظاهر في الإدارة، وأسباب منع القرار في بوابة الخبير. المصدر الواحد للنص في الخادم والتطبيقين
@@ -699,10 +741,10 @@ export const XP_QUEUE_AR = Object.freeze({
   reading: 'للقراءة',
   readingHint: 'لا تحبس أحدًا: محتسبة لأصحابها فور تسليمها، فاقرأها واكتب ملاحظتك حين يتسع وقتك.',
   kinds: 'نوع القرار',
-  kind: { gate: 'بطاقة', doc: 'وثيقة', final: 'تقييم ختامي' },
-  kindLong: { gate: 'بطاقة المبادرة', doc: 'وثيقة المبادرة', final: 'التقييم الختامي' },
+  kind: { gate: ITEM_KIND_AR.model_gate.short, doc: ITEM_KIND_AR.capstone.short, final: ITEM_KIND_AR.final.short, change: ITEM_KIND_AR.card_reopen.short },
+  kindLong: { gate: ITEM_KIND_AR.model_gate.name, doc: ITEM_KIND_AR.capstone.name, final: ITEM_KIND_AR.final.name, change: ITEM_KIND_AR.card_reopen.short },
   // معنى كل نوع في تلميح شارته (تصور البطاقة والوثيقة، المرحلة 4): البطاقة للاختيار والوثيقة للبناء، وشارتاهما بلونين
-  kindHint: { gate: 'اختيار المبادرة واعتمادها', doc: 'بناء المبادرة وتقييمها', final: 'القرار الختامي على المشارك' },
+  kindHint: { gate: 'اختيار المبادرة واعتمادها', doc: 'بناء المبادرة وتقييمها', final: 'القرار الختامي على المشارك', change: 'ما اعتُمد ويُطلب تعديله، وقراره في ملف المشارك' },
   all: 'الكل',
   sort: 'الترتيب',
   presetsAria: 'عروض جاهزة',
@@ -725,7 +767,7 @@ export const XP_QUEUE_AR = Object.freeze({
   openWindow: 'اقرأ في نافذة ↗',
   quick: 'قرار سريع هنا',
   cardText: 'نص البطاقة',
-  rubric: 'التقدير',
+  rubric: `ال${TERM_AR.score}`,
   notePh: 'ملاحظاتك المكتوبة للمشارك',
   readNotePh: 'ملاحظتك للمشارك (تلزم لطلب التعديل، ويكفي «قرأته» بدونها)',
   emptyDecisions: 'لا قرار ينتظرك الآن.',
@@ -740,6 +782,7 @@ export const XP_QUEUE_AR = Object.freeze({
   lastAt: 'آخر تسليم',
   bulk: 'إجراءات جماعية على مبادرات مشاركيك',
   submitted: 'سُلّمت',
+  asked: 'طُلب',
   revised: (n) => `بعد تحسين ${n}`,
   more: (page, left) => `اعرض ${page} أخرى (بقي ${left})`,
   readAll: (n) => `علّمها كلها مقروءة (${n})`,
@@ -771,7 +814,10 @@ export const XP_TODAY_AR = Object.freeze({
   // الإجمالي حين يختلط بالقرارات رأي ثانٍ أو تحكيم أو رد أو تقدير: «بند» لا «قرار» (dueLine للقرارات وحدها)
   dueItemsLine: (n) => `${countAr(n, 'بند واحد ينتظرك', 'بندان ينتظرانك', 'بنود تنتظرك', 'بندًا ينتظرك')}، ولا شيء متأخر عن مهلته.`,
   lightLine: 'لا قرار يحبس أحدًا الآن. ما بقي للقراءة والرد لا يستعجلك.',
+  // المتأخر حين يكون فيه رأي ثانٍ أو تحكيم: «بند» لا «قرار»
+  lateItemsLine: (late, oldest) => `${countAr(late, 'بند واحد تجاوز مهلته', 'بندان تجاوزا مهلتهما', 'بنود تجاوزت مهلتها', 'بندًا تجاوز مهلته')}${oldest ? `، أقدمها ${oldest}` : ''}.`,
   unknown: 'جارٍ العدّ',
+  failed: 'تعذّر العدّ',
 });
 // أعداد الخبير وتعريف كل رقم بجانبه (تصور بريد الخبير وأرقامه، المرحلة 1): الأقسام من expert-counts.js، والمهل من جدوله
 export const XP_COUNTS_AR = Object.freeze({
@@ -806,7 +852,7 @@ export const XP_CARD_LINK_AR = Object.freeze({
 export const XP_RETURNED_AR = Object.freeze({
   title: 'أعدتُها وتنتظر المشارك',
   hint: 'ما أعدته بملاحظة ولم يُعد تسليمه بعد. للاطلاع وحده، ولا يدخل في أعداد ما ينتظرك.',
-  kind: Object.freeze({ card: 'بطاقة المبادرة', doc: 'وثيقة المبادرة' }),
+  kind: Object.freeze({ card: ITEM_KIND_AR.model_gate.name, doc: ITEM_KIND_AR.capstone.name }),
   since: (d) => `أعدتها ${d}`,
   note: 'ملاحظتك',
   empty: 'لا شيء أعدته ينتظر المشارك الآن.',
@@ -863,10 +909,14 @@ export const XP_INBOX_AR = Object.freeze({
   all: 'الكل',
   sort: 'الترتيب',
   presetsAria: 'عروض جاهزة',
-  kind: Object.freeze({ card: 'بطاقات', doc: 'وثائق', final: 'تقييم ختامي', team: 'فريقي', reading: 'قراءة', change: 'طلبات تعديل', f360: 'قوائم 360', second: 'رأي ثانٍ', panel: 'تحكيم', peer: 'أقران', offer: 'عروض', rate: 'تقديرات' }),
+  kind: Object.freeze({ card: ITEM_KIND_AR.model_gate.many, doc: ITEM_KIND_AR.capstone.many, final: ITEM_KIND_AR.final.many, team: ITEM_KIND_AR.team.many, reading: ITEM_KIND_AR.model.many, change: ITEM_KIND_AR.card_reopen.many, f360: ITEM_KIND_AR.f360.many, second: ITEM_KIND_AR.second.many, panel: ITEM_KIND_AR.panel.many, peer: ITEM_KIND_AR.guidance.many, offer: ITEM_KIND_AR.offer.many, rate: ITEM_KIND_AR.rate.many }),
   changeTitle: 'طلبات تعديل وبنود في ملفات المشاركين',
   offerTitle: 'عروض الخدمة',
+  offerSoonTitle: 'عروض تنتهي خلال 6 ساعات',
+  overdue: 'متأخر',
+  boundary: 'تعذّر عرض هذا القسم. بقية لوحتك تعمل.',
   rateTitle: 'قيّم مشاركيك',
+  rated: (name) => `حُفظ ${TERM_AR.rating}ك لـ${name}.`,
   rubricTitle: 'معالم منجزة بلا تقييم بالمعيار',
   open: 'افتح الملف',
   inInbox: (n) => `في صندوقك ${n}`,
@@ -1759,7 +1809,7 @@ export const STUCK_NEXT_AR = Object.freeze({
   approval: 'اعتماد مستواه من قرارات اليوم',
   capstone: 'رد المراجع على المبادرة',
 });
-export const STUCK_OWNER_AR = Object.freeze({ participant: 'المشارك', admin: 'الإدارة', expert: 'الخبير' });
+export const STUCK_OWNER_AR = Object.freeze({ participant: ROLE_AR.participant, admin: ROLE_AR.admin, expert: ROLE_AR.expert });
 export const STUCK_AR = Object.freeze({
   title: 'قائمة التعثر',
   cols: Object.freeze({ who: 'المشارك', cohort: 'الدفعة', reason: 'السبب', since: 'منذ', owner: 'عليه الخطوة', next: 'الخطوة التالية' }),
@@ -1801,10 +1851,10 @@ export const COORD_COHORTS_AR = Object.freeze({
 });
 export const BACKLOG_AR = Object.freeze({
   title: 'طابور الخبراء',
-  cols: Object.freeze({ expert: 'الخبير', open: 'ينتظر قراره', oldest: 'أقدم بند', overdue: 'تجاوز المهلة' }),
+  cols: Object.freeze({ expert: ROLE_AR.expert, open: `ينتظر ${TERM_AR.decision}ه`, oldest: 'أقدم بند', overdue: 'تجاوز المهلة' }),
   empty: 'لا شيء ينتظر الخبراء الآن.',
   failed: 'تعذّرت قراءة طابور الخبراء',
-  def: 'البنود التي تحبس مشاركًا وتنتظر قرار الخبير (البطاقة والوثيقة والختامي وغيرها)، بعدّ نظرة المشرف نفسها، الأقدم أولًا.',
+  def: `البنود التي تحبس مشاركًا وتنتظر قرار الخبير (${ITEM_KIND_AR.model_gate.name} و${ITEM_KIND_AR.capstone.name} و${ITEM_KIND_AR.final.name} وغيرها)، بعدّ نظرة المشرف نفسها، الأقدم أولًا.`,
 });
 
 // مقاعد الجهة ورعايتها في لوحة الإدارة (admin-app org-sponsor-view.js وOrgs.jsx): العقد المنتهي، والمقعد بالإلحاق ورعايته معلقة،

@@ -133,7 +133,7 @@ function AddMember({ d, preset, onDone, onCancel }) {
               </select>
               <small className="la-muted">{d.groups.length ? 'يصله تسليم أعضائها ويقيّمهم بدل مستشار الدفعة' : 'لا مجموعات في الدفعة بعد'}</small>
             </div>
-            <label><input type="radio" name="ct-scope" checked={scope === 'advisor'} disabled={mode === 'invite'} onChange={() => setScope('advisor')} /> المستشار الأساسي <small className="la-muted">يصله كل تسليم في الدفعة إلا أعضاء المجموعات التي لها خبير</small></label>
+            <label><input type="radio" name="ct-scope" checked={scope === 'advisor'} disabled={mode === 'invite'} onChange={() => setScope('advisor')} /> مستشار الدفعة <small className="la-muted">يصله كل تسليم في الدفعة إلا أعضاء المجموعات التي لها خبير</small></label>
           </div>
         </fieldset>
         {scope === 'cohort' && rolesReady && mode === 'pick' && (
@@ -141,7 +141,7 @@ function AddMember({ d, preset, onDone, onCancel }) {
             <legend>الدور في الفريق</legend>
             <div className="ct-radios">
               <label><input type="radio" name="ct-team-role" checked={teamRole === 'reviewer'} onChange={() => setTeamRole('reviewer')} /> {TEAM_ROLE_AR.reviewer} <small className="la-muted">يطّلع على مبادرات الدفعة حين يُفعَّل اطلاع الفريق، ولا يقرّر</small></label>
-              <label><input type="radio" name="ct-team-role" checked={teamRole === 'deputy'} onChange={() => setTeamRole('deputy')} /> {TEAM_ROLE_AR.deputy} <small className="la-muted">يقرّر حيث يقرّر المستشار الأساسي، بعد اعتماد دوره من مدير آخر</small></label>
+              <label><input type="radio" name="ct-team-role" checked={teamRole === 'deputy'} onChange={() => setTeamRole('deputy')} /> {TEAM_ROLE_AR.deputy} <small className="la-muted">يقرّر حيث يقرّر مستشار الدفعة، بعد اعتماد دوره من مدير آخر</small></label>
             </div>
           </fieldset>
         )}
@@ -255,7 +255,7 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
   const badge = coverageBadge(d.coverage);
   const done = () => { setAdding(null); onChanged(); load(); };
   const remove = async (r) => {
-    const also = [r.advisor && 'مستشارًا أساسيًا', r.groups.length && `خبيرًا لـ${r.groups.map((g) => g.name).join('، ')}`].filter(Boolean);
+    const also = [r.advisor && 'مستشار الدفعة', r.groups.length && `خبيرًا لـ${r.groups.map((g) => g.name).join('، ')}`].filter(Boolean);
     // سؤال واحد: المعاينة من الخادم أولًا (كم يفقد مستشاره وإلى أين ينتقل)، ثم تأكيد واحد بالعدد
     const pv = also.length ? await L('admin.team-remove', { cohort_id: cohortId, expert_id: r.expert_id, preview: true }) : { success: true, moving: 0 };
     if (!pv.success) { toast(pv.message); return; }
@@ -298,7 +298,7 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
     after(x, to === 'deputy' ? `صار ${r.expert.full_name} نائبًا بانتظار الاعتماد` : `صار ${r.expert.full_name} ${TEAM_ROLE_AR.reviewer}`);
   };
   const approveDeputy = async (r, on) => {
-    const reason = await prompt(on ? `اعتماد ${r.expert.full_name} نائبًا لقائد الفريق: يقرّر حيث يقرّر المستشار الأساسي. السبب (اختياري):` : `سحب اعتماد ${r.expert.full_name} نائبًا. السبب (اختياري):`, '', { ok: on ? 'اعتمد' : 'اسحب الاعتماد', danger: !on });
+    const reason = await prompt(on ? `اعتماد ${r.expert.full_name} نائبًا لقائد الفريق: يقرّر حيث يقرّر مستشار الدفعة. السبب (اختياري):` : `سحب اعتماد ${r.expert.full_name} نائبًا. السبب (اختياري):`, '', { ok: on ? 'اعتمد' : 'اسحب الاعتماد', danger: !on });
     if (reason === null) return;
     setRoleBusy(true);
     const x = await L('admin.team-deputy-approve', { cohort_id: cohortId, expert_id: r.expert_id, approve: on, ...(String(reason).trim() ? { reason: String(reason).trim().slice(0, 300) } : {}) });
@@ -307,9 +307,9 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
   const noAdvisor = async () => {
     const pv = await L('admin.team-remove', { cohort_id: cohortId, expert_id: advisor.expert_id, preview: true, advisor_only: true });
     if (!pv.success) { toast(pv.message); return; }
-    if (!(await confirm(`ترك الدفعة بلا مستشار أساسي؟ ${pv.moving ? `${pv.warning}.` : 'لا يتغير مستشار أحد من مشاركيها.'} يبقى ${advisor.expert.full_name} في الفريق.`, { danger: true }))) return;
+    if (!(await confirm(`ترك الدفعة بلا مستشار؟ ${pv.moving ? `${pv.warning}.` : 'لا يتغير مستشار أحد من مشاركيها.'} يبقى ${advisor.expert.full_name} في الفريق.`, { danger: true }))) return;
     const x = await L('admin.cohort-save', { id: cohortId, advisor_expert_id: null, confirm_clear: true });
-    toast(x.success ? 'الدفعة بلا مستشار أساسي الآن' : x.message);
+    toast(x.success ? 'الدفعة بلا مستشار الآن' : x.message);
     if (x.success) { onChanged(); load(); }
   };
 
@@ -330,7 +330,7 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
       </div>}
       {notes.length > 0 && <ul className="ct-notes" role="status">{notes.map((n) => <li key={n}>⚠ {n}</li>)}</ul>}
       <section className="stack ct-sec" aria-labelledby="ct-adv">
-        <div className="la-row between"><h4 id="ct-adv">المستشار الأساسي</h4>
+        <div className="la-row between"><h4 id="ct-adv">مستشار الدفعة</h4>
           {canWrite && !d.cohort.is_default && <span className="la-row">
             <button className="btn-sm ghost" onClick={() => setAdding({ scope: 'advisor' })}>{advisor ? 'تغيير' : 'عيّن مستشارًا'}</button>
             {advisor && <button className="la-link" onClick={noAdvisor}>بلا مستشار</button>}</span>}</div>
@@ -341,7 +341,7 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
             {advisor.expert.load?.full && <span className="la-chip warn" title={OVER_AR}>▲ بلغ سعته</span>}
             <small className="la-muted">{[advisor.expert.title, `يخدم هنا ${peopleAr(advisor.serves_here)}`, loadText(advisor.expert.load)].filter(Boolean).join(' · ')}</small>
           </div>
-        ) : <p className="la-muted">بلا مستشار أساسي: يتولى المشرف الافتراضي من ليس لمجموعته خبير.</p>}
+        ) : <p className="la-muted">بلا مستشار: يتولى المشرف الافتراضي من ليس لمجموعته خبير.</p>}
       </section>
       <ApprovalPolicy d={d} cohortId={cohortId} canWrite={canWrite} onSaved={() => { onChanged(); load(); }} />
       <section className="stack ct-sec" aria-labelledby="ct-team">

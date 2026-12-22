@@ -732,7 +732,7 @@ export function PreManager({ inSettings = false }) {
         <div className="row between"><b>{data.no_manager === 'senior' ? 'ادعُ زميلًا أعلى يعرف عملك ليقدّر ممارستك الآن، قبل البرنامج' : 'ادعُ مديرك المباشر ليقدّر ممارستك الآن، قبل البرنامج'}</b>
           {!inSettings && <button type="button" className="link small" aria-label="لاحقًا" onClick={() => { try { localStorage.setItem(PRE_HIDE, String(Date.now())); } catch { /* خاص */ } setHidden(true); }}>لاحقًا · تجدها في «ملفي»</button>}</div>
         {pre?.status === 'awaiting'
-          ? <p className="small">دعوة {pre.full_name || pre.email} بانتظار تأكيد مستشارك أو منسق جهتك ({pre.flags_ar?.join('، ') || 'بريد من غير نطاق جهتك'})، وتصله فور التأكيد. بريد جهتك يصل فورًا.</p>
+          ? <p className="small">دعوة {pre.full_name || pre.email} بانتظار تأكيد مستشارك أو مسؤول جهتك ({pre.flags_ar?.join('، ') || 'بريد من غير نطاق جهتك'})، وتصله فور التأكيد. بريد جهتك يصل فورًا.</p>
           : pre
           ? <p className="small">أُرسلت الدعوة إلى {pre.full_name || pre.email}. ننتظر تقديره، وسنطلب منه التقدير نفسه بعد البرنامج.</p>
           : (

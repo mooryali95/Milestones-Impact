@@ -401,17 +401,17 @@ export async function adminSave(a: Admin, b: Body) {
   const o = must(await db.from('organizations').select('id, name').eq('id', orgId).maybeSingle());
   if (!o) throw new Fail('الجهة غير موجودة', 404);
   const email = normalizeEmail(b.email);
-  if (!isEmail(email)) throw new Fail('بريد المنسق غير صحيح');
+  if (!isEmail(email)) throw new Fail('بريد مسؤول الجهة غير صحيح');
   const phone = b.phone ? normalizePhone(b.phone) : null;
-  if (b.phone && !phone) throw new Fail('جوال المنسق غير صحيح');
+  if (b.phone && !phone) throw new Fail('جوال مسؤول الجهة غير صحيح');
   // جديد صراحة (new)، أو مطّلع بعينه (id)، أو الأول في الجهة (توافق مع بطاقة الجهة)
   const before = b.new ? null : await coordinatorOf(orgId, b.id);
   const seenBefore = orgVisibility(await viewersOf(orgId));
-  if (b.id && !before) throw new Fail('المطّلع غير موجود في هذه الجهة', 404);
+  if (b.id && !before) throw new Fail('مسؤول الجهة غير موجود في هذه الجهة', 404);
   // البريد لمطّلع واحد: الدخول برمز البريد يحدد صاحبه
   const { data: others } = await db.from('org_coordinators').select('id, organization_id, organizations(name)').eq('email', email);
   const other = (others || []).find((x: any) => x.id !== before?.id);
-  if (other) throw new Fail(other.organization_id === orgId ? 'هذا البريد مطّلع في هذه الجهة بالفعل' : `هذا البريد مطّلع لجهة ${(other.organizations as any)?.name || 'أخرى'}`, 409);
+  if (other) throw new Fail(other.organization_id === orgId ? 'هذا البريد لمسؤول في هذه الجهة بالفعل' : `هذا البريد لمسؤول جهة ${(other.organizations as any)?.name || 'أخرى'}`, 409);
 
   const template = ['executive', 'program', 'hr'].includes(b.template) ? b.template : null;
   // القالب يحسم افتراض صلاحية لم تُحفظ بعد («فريق البرنامج»): حفظ بيانات منسق موارد بشرية قائم لا يفتح له الفريق
@@ -475,7 +475,7 @@ async function sendInvite(c: any, orgName: string) {
 export async function adminInvite(a: Admin, b: Body) {
   requireWrite(a);
   const c = await coordinatorOf(String(b.organization_id || ''), b.id);
-  if (!c) throw new Fail('لا يوجد مطّلع بهذا التحديد في الجهة', 404);
+  if (!c) throw new Fail('لا يوجد مسؤول بهذا التحديد في الجهة', 404);
   if (c.status === 'suspended') throw new Fail('فعّل الحساب أولًا ثم أعد إرسال الدعوة');
   const { data: o } = await db.from('organizations').select('name').eq('id', c.organization_id).single();
   await sendInvite(c, o?.name || '');
@@ -490,7 +490,7 @@ async function revokeAll(coordinatorId: string) {
 export async function adminSetStatus(a: Admin, b: Body) {
   requireWrite(a);
   const c = await coordinatorOf(String(b.organization_id || ''), b.id);
-  if (!c) throw new Fail('لا يوجد مطّلع بهذا التحديد في الجهة', 404);
+  if (!c) throw new Fail('لا يوجد مسؤول بهذا التحديد في الجهة', 404);
   const suspend = b.suspended === true;
   await db.from('org_coordinators').update({
     status: suspend ? 'suspended' : (c.last_login_at ? 'active' : 'invited'), updated_at: new Date().toISOString(),
@@ -503,7 +503,7 @@ export async function adminSetStatus(a: Admin, b: Body) {
 export async function adminRevokeSessions(a: Admin, b: Body) {
   requireWrite(a);
   const c = await coordinatorOf(String(b.organization_id || ''), b.id);
-  if (!c) throw new Fail('لا يوجد مطّلع بهذا التحديد في الجهة', 404);
+  if (!c) throw new Fail('لا يوجد مسؤول بهذا التحديد في الجهة', 404);
   await revokeAll(c.id);
   await audit('admin', a.email, 'coordinator.revoke-sessions', 'org_coordinators', c.id);
   return { success: true };
@@ -521,7 +521,7 @@ export async function adminRemove(a: Admin, b: Body) {
 // المعاينة بعين المنسق: نفس البيانات التي يراها تمامًا، بصلاحياته الحالية
 export async function adminPreview(_a: Admin, b: Body) {
   const c = await coordinatorOf(String(b.organization_id || ''), b.id);
-  if (!c) throw new Fail('لا يوجد مطّلع بهذا التحديد في الجهة', 404);
+  if (!c) throw new Fail('لا يوجد مسؤول بهذا التحديد في الجهة', 404);
   // وسطر إحصائيات المبادرات حين يكون مفعّلًا، فيرى المدير ما سيراه المشرف (initiativeStatsFor نفسها)
   const [d, stats]: any[] = await Promise.all([dashboardFor(c), initiativeStatsFor(c)]);
   return stats ? { ...d, initiative_stats: stats } : d;

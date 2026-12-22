@@ -22,7 +22,7 @@ describe('فريق الدفعة من مصادره الثلاثة', () => {
     expect(rows[0]).toMatchObject({ advisor: true, member: false, groups: [] });
     expect(rows[1]).toMatchObject({ advisor: false, member: true, groups: [{ id: 'G1', name: 'المجموعة 1' }] });
     expect(rows[2]).toMatchObject({ member: true, added_by: 'a@x' });
-    expect(scopeText(rows[0])).toBe('المستشار الأساسي للدفعة');
+    expect(scopeText(rows[0])).toBe('مستشار الدفعة');
     expect(scopeText(rows[1])).toBe('خبير المجموعة 1');
     expect(scopeText(rows[2])).toBe('عضو فريق الدفعة');
     // مصدر واحد: سطر اللوحة هو سطر بريد التكليف وبوابة الخبير

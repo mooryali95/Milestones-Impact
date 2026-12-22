@@ -77,7 +77,7 @@ Deno.test('الملخص الأسبوعي: تعطّل استعلام المنتظ
     assert(!html.includes('مقيّمون ينتظرون تأكيدك'));
     assert(!html.includes('سارة المنتظرة'));
     const c = t.org_coordinators.find((r) => r.id === C1)!;
-    assert(Date.now() - new Date(c.last_report_at).getTime() < 60_000, 'لم يُوسم أسبوع المنسق');
+    assert(Date.now() - new Date(c.last_report_at).getTime() < 60_000, 'لم يُوسم أسبوع مسؤول الجهة');
     assert(errs.length >= 1, 'تعطّل المنتظرين لم يُسجَّل');
   } finally { console.error = orig; w.restore(); }
 });

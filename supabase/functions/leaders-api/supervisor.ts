@@ -60,7 +60,7 @@ async function collect(people: any[], supervisor: boolean, expertId: string | nu
   const finIds = supervisor ? ids : ids.filter((id) => capOnly.has(id));
   const [adv, subs, caps, cycles, peers, consults, cohorts, updates, reopens, finals] = await Promise.all([
     resolveAdvisors(people),
-    sel('model_submissions', 'id, participant_id, submitted_at, learning_models(key, title_ar)', ['submitted']),
+    sel('model_submissions', 'id, participant_id, submitted_at, review_owner, learning_models(key, title_ar)', ['submitted']),
     sel('capstones', 'participant_id, submitted_at', ['submitted']),
     sel('feedback_cycles', 'id, participant_id, submitted_at', ['approval']),
     sel('peer_requests', 'id, participant_id, status, created_at, updated_at', ['open', 'answered']),
@@ -74,7 +74,7 @@ async function collect(people: any[], supervisor: boolean, expertId: string | nu
     finIds.length ? allFor(finIds, () => db.from('final_evaluations').select('participant_id, submitted_at').eq('status', 'pending').order('participant_id')).catch(() => []) : Promise.resolve([]),
   ]);
   const items0 = [
-    ...subs.map((s: any) => ({ kind: isGateModel(s.learning_models?.key) ? 'model_gate' : 'model', id: s.id, participant_id: s.participant_id, at: s.submitted_at, sub: s.learning_models?.title_ar || '' })),
+    ...subs.map((s: any) => ({ kind: isGateModel(s.learning_models?.key) ? 'model_gate' : 'model', id: s.id, participant_id: s.participant_id, at: s.submitted_at, sub: s.learning_models?.title_ar || '', review_owner: s.review_owner || null })),
     ...caps.map((c: any) => ({ kind: 'capstone', id: c.participant_id, participant_id: c.participant_id, at: c.submitted_at })),
     ...(updates as any[]).filter((c: any) => c.pending_update?.sent_at).map((c: any) => ({ kind: 'core_update', id: c.participant_id, participant_id: c.participant_id, at: c.pending_update.sent_at })),
     ...(reopens as any[]).map((r: any) => ({ kind: 'card_reopen', id: r.participant_id, participant_id: r.participant_id, at: r.created_at })),
@@ -82,7 +82,7 @@ async function collect(people: any[], supervisor: boolean, expertId: string | nu
     ...cycles.map((c: any) => ({ kind: 'f360', id: c.id, participant_id: c.participant_id, at: c.submitted_at })),
     ...peers.map((r: any) => ({ kind: 'guidance', id: r.id, participant_id: r.participant_id, at: r.status === 'answered' ? r.updated_at : r.created_at, sub: r.status === 'answered' ? 'إجابة تنتظر التأكيد' : 'بلا إجابة بعد' })),
     // الاستشارة شأن بين المشارك وخبيرها: الخبير العادي يرى ما عُرض عليه هو وحده
-    ...consults.filter((r: any) => supervisor || r.expert_id === expertId).map((r: any) => ({ kind: 'consultation', id: r.id, participant_id: r.participant_id, at: r.created_at, sub: r.status === 'unmatched' ? 'بلا خبير مطابق' : r.status === 'offered' ? 'معروض على خبير' : 'يبحث عن خبير' })),
+    ...consults.filter((r: any) => supervisor || r.expert_id === expertId).map((r: any) => ({ kind: 'consultation', id: r.id, participant_id: r.participant_id, at: r.created_at, reviewer_id: r.status === 'unmatched' ? null : r.expert_id || null, sub: r.status === 'unmatched' ? 'بلا خبير مطابق' : r.status === 'offered' ? 'معروض على خبير' : 'يبحث عن خبير' })),
   ];
   const items = capOnly.size ? items0.filter((x: any) => x.kind === 'capstone' || x.kind === 'core_update' || x.kind === 'card_reopen' || x.kind === 'final' || !capOnly.has(x.participant_id)) : items0;
   const rows = people.map((p: any) => {

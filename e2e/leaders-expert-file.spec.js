@@ -7,7 +7,7 @@ const PORTAL = 'http://localhost:4304/x';
 const XP_TOKEN = 'x'.repeat(40);
 
 // fail: أفعال يرفضها الخادم برسالته (التحقق من التعليل، تعذّر الحفظ) لاختبار عرض الرفض
-function server({ finalStatus = 'pending', fail = {}, observations = [], queue = undefined, reviewItems = [] } = {}) {
+function server({ finalStatus = 'pending', fail = {}, observations = [], queue = undefined, reviewItems = [], bundle = false } = {}) {
   const calls = [];
   const state = { final: finalStatus, answers: { a1: 'pending', a2: 'pending' }, rated: false };
   const answer = (id, author, text) => ({ id, text, status: state.answers[id], status_ar: { pending: 'بانتظار تأكيد الخبير', confirmed: 'أكّده الخبير', corrected: 'صحّحه الخبير', hidden: 'أخفاه الخبير' }[state.answers[id]], expert_note: null, at: '2026-11-03T10:00:00Z', author, by_expert: false, mine: false });
@@ -50,7 +50,7 @@ function server({ finalStatus = 'pending', fail = {}, observations = [], queue =
   const reply = (b) => {
     if (fail[b.action]) return { success: false, message: fail[b.action] };
     switch (b.action) {
-      case 'xp.dashboard': return { success: true, features: { hall: true, katon: false, f360: true }, expert: { full_name: 'د. سارة الحربي', title: 'مستشارة محافظ', roles: ['advisor'] }, stats: { hours: 7.5, participants: 1, attended: 2, upcoming: 0, no_show: 0 }, rating: { count: 1, min: 5 }, requests: [], sessions: [], criteria: {}, advisor_cohorts: [{ id: 'c1', name: 'دفعة نوفمبر', supervision: 'peers_expert' }], ...(queue ? { queue } : {}) };
+      case 'xp.dashboard': return { success: true, features: { hall: true, katon: false, f360: true }, expert: { full_name: 'د. سارة الحربي', title: 'مستشارة محافظ', roles: ['advisor'] }, stats: { hours: 7.5, participants: 1, attended: 2, upcoming: 0, no_show: 0 }, rating: { count: 1, min: 5 }, requests: [], sessions: [], criteria: {}, advisor_cohorts: [{ id: 'c1', name: 'دفعة نوفمبر', supervision: 'peers_expert' }], ...(queue ? { queue } : {}), ...(bundle && !b.lite ? { preload: { peers: peerList(), reviews: { success: true, advisor: true, items: [], gates_counted: 0, capstones_counted: 0, read_counted: 0 } } } : {}) };
       case 'xp.participants': return { success: true, items: [{ id: 'p1', name: 'سارة الأحمد', first: 'سارة', title: 'مديرة مشاريع', org: 'جهة الاختبار', status: 'enrolled', cohort: 'دفعة نوفمبر', advisor: true, role_ar: null, level: 'intermediate', level_ar: 'متوسط', approved: true, stage: 'التوجيه على رأس العمل', progress: 55, late: 1, stuck_days: 4, stuck_title: 'تسليم هيكل المشروع', continuous: 72, needs: 4 }], cohorts: [] };
       case 'xp.participant': return file();
       case 'xp.reviews': return { success: true, advisor: true, items: reviewItems };
@@ -257,4 +257,25 @@ test('ملف المشارك: حذف ملاحظة الخبير بلوح تأكي�
   const rm = await confirmSheet(page, { calls: s.calls, action: 'xp.observation-remove', verb: 'احذف الملاحظة', text: 'تُحذف الملاحظة من ملفه',
     open: () => notes.getByRole('button', { name: 'احذف', exact: true }).click() });
   expect(rm.id).toBe('o1');
+});
+
+test('إجابة حُسمت في ملف المشارك تخرج من طلبات الأقران ومن عددها عند الرجوع', async ({ page }) => {
+  const s = server({ bundle: true });
+  await page.route(/functions\/v1\/leaders-api/, s.route);
+  await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
+  await page.goto(PORTAL);
+  const queue = page.locator('section[aria-labelledby="xp-peer"]');
+  await expect(queue.getByRole('button', { name: 'أكّد' })).toHaveCount(2);
+  await expect(page.getByTestId('xp-inbox-total')).toHaveText('2');
+  await page.getByRole('region', { name: /مشاركوك/ }).getByRole('button', { name: 'افتح الملف' }).click();
+  const peer = page.getByRole('region', { name: 'طلبات التوجيه' });
+  for (const n of [1, 0]) {
+    await peer.locator('.xf-answer').getByRole('button', { name: 'أكّد' }).first().click();
+    await expect(peer.getByRole('button', { name: 'أكّد' })).toHaveCount(n);
+  }
+  await page.goBack();
+  await expect(queue).toBeVisible();
+  await expect(queue.getByRole('button', { name: 'أكّد' })).toHaveCount(0);
+  await expect(page.getByTestId('xp-peer-pending')).toHaveCount(0);
+  await expect(page.getByTestId('xp-inbox-total')).toHaveText('0');
 });

@@ -46,7 +46,7 @@ test('org-3: تعطل الخادم عند الفتح يعرض الخطأ بمر�
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
   await page.goto(APP + 'org');
   await expect(page.getByRole('alert')).toContainText('ab12cd34');
-  await expect(page.getByRole('heading', { name: 'دخول منسق الجهة' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'دخول مسؤول الجهة' })).toHaveCount(0);
   await expect.poll(async () => await page.evaluate((k) => localStorage.getItem(k), SESSION)).toBeTruthy();
   down = false;
   await page.getByRole('button', { name: 'حاول مرة أخرى' }).click();
@@ -62,13 +62,13 @@ test('org-4: رابط بريد مستعمل وفي المتصفح جلسة نا�
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
   await page.goto(APP + 'org/verify?e=coord%40org.sa&t=used');
   await expect(page.getByRole('heading', { name: 'وزارة التجربة' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'دخول منسق الجهة' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'دخول مسؤول الجهة' })).toHaveCount(0);
 });
 
 test('org-4: رابط بريد مستعمل بلا جلسة: الخطأ وبريد الرابط معبأ لطلب رمز جديد', async ({ page }) => {
   await mock(page, { 'coord.auth-verify': { success: false, message: 'الرابط أو الرمز مستخدم من قبل', code: 'invalid' } });
   await page.goto(APP + 'org/verify?e=coord%40org.sa&t=used');
-  await expect(page.getByRole('heading', { name: 'دخول منسق الجهة' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'دخول مسؤول الجهة' })).toBeVisible();
   await expect(page.getByText('الرابط أو الرمز مستخدم من قبل')).toBeVisible();
   await expect(page.getByLabel('البريد الإلكتروني')).toHaveValue('coord@org.sa');
 });

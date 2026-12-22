@@ -29,7 +29,7 @@ import { DIM_AR, LEVEL_AR, METRIC_TIP_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rub
 import { planBasisAr, stageLineAr } from '../../../supabase/functions/leaders-api/stage-state.js';
 import { FINAL_APPROVAL_AR, FINAL_DECISION_AR, FINAL_STATUS_AR, finalApproveConfirm, finalWaitingAr, MILESTONE_STATUS_AR, finalFlowAr, NOTES_REQUIRED, scoreRangeError, SUPERVISION_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { RUBRIC_NA, RUBRIC_NA_AR, rubricScaleAr, rubricScoresAr } from '../../../supabase/functions/leaders-api/labels.js';
-import { cardApprovedAr, cardStateLineAr, cohortAr, countAr, peerPendingAr, daysObjAr, lastDaysAr, timesObjAr, yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { cardApprovedAr, cardStateLineAr, cohortAr, countAr, fmtPct, peerPendingAr, daysObjAr, lastDaysAr, timesObjAr, yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
 const FILE_MISSING_AR = 'تعذّر عرض ملف المشارك. أعد المحاولة.';
 
 const MS_CHIP = { done: 'ok', late: 'bad', due_soon: 'gold', on_time: '', unscheduled: '', not_open: '', awaiting_reviewer: 'gold' };
@@ -259,21 +259,21 @@ function FinalEval({ pid, f, advisor, reload }) {
         <span className="row"><span className={`chip ${status === 'approved' ? 'ok' : status === 'pending' ? 'warn' : status === 'returned' ? 'bad' : ''}`}>{FINAL_STATUS_AR[status]}</span>
           {live.partial && <span className="chip warn" title={live.partial_note || undefined} data-testid="final-partial">{METRIC_TIP_AR.partial}</span>}
           {live.project_pending ? <span className="chip warn" title={live.project_pending.reason}>معلّقة: وثيقة المبادرة {live.project_pending.state === 'review' ? 'بانتظار تقييمك' : `في مهلة إعادة الإرسال${live.project_pending.until_ar ? ` حتى ${live.project_pending.until_ar}` : ''}`}</span>
-            : <b className="kt-big">{live.score != null ? `${live.score}٪` : '—'}</b>}
+            : <b className="kt-big">{live.score != null ? fmtPct(live.score) : '—'}</b>}
           {live.decision && <span className={`chip ${DEC_CHIP[live.decision]}`}>{FINAL_DECISION_AR[live.decision]}</span>}
           {live.large_adjust && <span className="chip warn">تعديل كبير: توقيعان</span>}
           {live.near_cut && <span className="chip warn" title={`الدرجة على بعد ${live.near_cut.gap} من حد «${FINAL_DECISION_AR[live.near_cut.key]}» (${live.near_cut.cut}). الفرق داخل هامش الخطأ، فراجع الأدلة قبل القرار`}>قريب من الحد</span>}</span>
       </div>
-      <p className="small muted">الدرجة الآلية {live.auto_score != null ? `${live.auto_score}٪` : '—'} من مكوّنات تغطي {live.coverage}٪ من الأوزان{live.missing?.length ? ` (لم يكتمل: ${live.missing.join('، ')})` : ''}{live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}٪` : ''}. القرار المقترح: <b>{live.suggested ? FINAL_DECISION_AR[live.suggested] : live.project_pending ? 'لا يُقترح والوثيقة معلّقة' : 'لا يُقترح قبل اكتمال الأدلة'}</b>{live.project_pending ? `؛ ${live.project_pending.reason}` : ''}.{f.frozen ? ` لقطة الرفع بإصدار المعادلة ${live.config_version}.` : ''}</p>
+      <p className="small muted">الدرجة الآلية {live.auto_score != null ? fmtPct(live.auto_score) : '—'} من مكوّنات تغطي {live.coverage}٪ من الأوزان{live.missing?.length ? ` (لم يكتمل: ${live.missing.join('، ')})` : ''}{live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}٪` : ''}. القرار المقترح: <b>{live.suggested ? FINAL_DECISION_AR[live.suggested] : live.project_pending ? 'لا يُقترح والوثيقة معلّقة' : 'لا يُقترح قبل اكتمال الأدلة'}</b>{live.project_pending ? `؛ ${live.project_pending.reason}` : ''}.{f.frozen ? ` لقطة الرفع بإصدار المعادلة ${live.config_version}.` : ''}</p>
       <p className="small muted" role="note">{finalFlowAr()}</p>
       {/* C2: ثلاثة أرقام بأسمائها، وموانع القرار من computeFinal نفسها التي يرفض بها الخادم الرفع */}
-      <p className="small">الدرجة الحالية <b>{live.score != null ? `${live.score}٪` : '—'}</b> · الحد الأدنى إن احتُسب الغائب صفرًا <b>{live.floor_score != null ? `${live.floor_score}٪` : '—'}</b> · تغطية الأوزان <b>{live.coverage}٪</b>{live.config?.min_coverage ? <small className="muted"> (حد الأدلة {live.config.min_coverage}٪)</small> : null}</p>
+      <p className="small">الدرجة الحالية <b>{live.score != null ? fmtPct(live.score) : '—'}</b> · الحد الأدنى إن احتُسب الغائب صفرًا <b>{live.floor_score != null ? fmtPct(live.floor_score) : '—'}</b> · تغطية الأوزان <b>{live.coverage}٪</b>{live.config?.min_coverage ? <small className="muted"> (حد الأدلة {live.config.min_coverage}٪)</small> : null}</p>
       {blockers.length > 0 && <div className="banner"><div className="grow small"><b>أدلة غير كافية لقرار نهائي.</b> {blockers.join('؛ ')}. لا يُقترح قرار ولا يُرفع التقييم حتى تكتمل.</div></div>}
       <ul className="ca-list">{live.components.map((c) => {
         const a = adj.components?.[c.key];
         return (
           <li key={c.key}><span>{c.label} <small className="muted">· وزن {c.weight}</small></span>
-            <small className="muted">الآلي {c.auto != null ? `${c.auto}٪` : '—'} · {c.reason}{c.adjusted ? ` · عُدّل إلى ${c.value}٪ («${c.adjust_reason}»)` : ''}</small>
+            <small className="muted">الآلي {c.auto != null ? fmtPct(c.auto) : '—'} · {c.reason}{c.adjusted ? ` · عُدّل إلى ${c.value}٪ («${c.adjust_reason}»)` : ''}</small>
             {!locked && <span className="row xf-adj">
               <input className="input" type="number" min="0" max="100" aria-label={`قيمة معدلة لـ${c.label}`} value={a?.value ?? ''} placeholder="بلا تعديل" onChange={(e) => (e.target.value === '' ? clearComp(c.key) : setComp(c.key, 'value', e.target.value))} />
               {scoreRangeError(a?.value, `«${c.label}»`) && <small className="alert err small" role="alert">{scoreRangeError(a?.value, `«${c.label}»`)}</small>}
@@ -574,7 +574,7 @@ export default function ExpertFile({ id, onBack, onChanged }) {
       )}
       {c && (
         <section className="card stack" aria-label="التقييم المستمر">
-          <div className="row between"><h3>التقييم المستمر</h3><b className="ca-index">{c.index != null ? `${c.index}٪` : '—'}</b></div>
+          <div className="row between"><h3>التقييم المستمر</h3><b className="ca-index">{c.index != null ? fmtPct(c.index) : '—'}</b></div>
           {c.trend && <p className="small muted">{c.trend.dir === 'up' ? '↑ يتحسن' : c.trend.dir === 'down' ? '↓ يتراجع' : '→ مستقر'} ({c.trend.delta > 0 ? '+' : ''}{c.trend.delta})</p>}
           <ul className="ca-list">{c.components.map((x) => <li key={x.key}><span>{x.label}</span><small className="muted">{x.value != null ? `${x.value}٪ · ${x.reason}` : x.reason}</small></li>)}
             {c.engagement?.value != null && <li><span>{c.engagement.label}</span><small className="muted">{c.engagement.value}٪ · لا يدخل المؤشر</small></li>}</ul>

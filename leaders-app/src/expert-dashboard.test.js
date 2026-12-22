@@ -47,7 +47,8 @@ describe('لوحة الخبير في رحلة واحدة (6.2)', () => {
     for (const c of ['AdvisorReviews initial={pre.reviews}', 'PeerQueue initial={pre.peers}', 'MyParticipants onOpen={openFile} initial={pre.participants}', 'initial={pre.sus}']) expect(ui, c).toContain(c);
     // rev: عداد المراجعة بعد الحفظ يعيد الجلب، والتحميل الأول من المجمّع بلا طلب ثانٍ
     expect(ui.match(/useEffect\(\(\) => \{ if \(!initial \|\| rev\) load\(\); \}, \[rev\]\);/g)).toHaveLength(3);
-    expect(ui).toContain('preload: undefined');
+    // بعد الخروج إلى ملف: لا تُستعمل حمولة التحميل الأول ثانية، بل ما لا يغيّره الملف وحده (carried)
+    expect(ui).toContain("const CARRIED = ['second', 'panel_calls', 'panel_items'];");
     expect(read('leaders-app/src/SusCard.jsx')).toContain('if (initial) return undefined;');
   });
 });

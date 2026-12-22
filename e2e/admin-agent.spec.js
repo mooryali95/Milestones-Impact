@@ -234,11 +234,11 @@ test('نموذج الجهة: مفتاح «تذكير المنسق» لجهة ق�
   // أفعال الجهة الثانوية في قائمة ⋯ (تدقيق اللوحة، المرحلة 2)
   await page.getByRole('button', { name: 'إجراءات: جهة «هيئة المثال»' }).click();
   await page.getByRole('menuitem', { name: 'تحرير' }).click();
-  const form = page.getByRole('dialog').filter({ hasText: 'تذكير المنسق لمشاركي الجهة' });
+  const form = page.getByRole('dialog').filter({ hasText: 'تذكير مسؤول الجهة لمشاركيها' });
   await expect(form).toContainText('يظهر «ذكّرهم» في «يحتاج تدخلك» ببوابة الجهة');
-  const sec = form.locator('.of-sec').filter({ hasText: 'تذكير المنسق لمشاركي الجهة' });
+  const sec = form.locator('.of-sec').filter({ hasText: 'تذكير مسؤول الجهة لمشاركيها' });
   await sec.getByRole('checkbox').uncheck();
-  await expect(sec).toContainText('لا يذكّر منسق هذه الجهة أحدًا');
+  await expect(sec).toContainText('لا يذكّر مسؤول هذه الجهة أحدًا');
   await form.getByRole('button', { name: /حفظ/ }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.save')?.body.row.coord_nudges).toBe(false);
 });

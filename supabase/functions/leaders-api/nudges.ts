@@ -270,6 +270,7 @@ export async function coordLeft(orgId: string) {
   const { count } = await db.from('nudges').select('id', { count: 'exact', head: true }).eq('sender', 'coordinator').eq('sender_ref', orgId).gte('created_at', since);
   return Math.max(0, COORD_NUDGE_DAILY - (count || 0));
 }
+// label يُخزَّن في السجل كما كان دائمًا («منسق X»)، والدور المعروض يشتقه senderAr عند القراءة، فلا يختلف قديم عن جديد
 const coordSender = (c: any, org: any): Sender => ({ kind: 'coordinator', label: `منسق ${org.short_name || org.name}`, by: c.email, ref: org.id, signature: `— ${org.name}` });
 async function previewAll(ids: string[]) {
   const parts = [];

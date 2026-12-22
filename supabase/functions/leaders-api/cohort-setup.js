@@ -45,7 +45,7 @@ export function cohortSetup({ cohort, advisorName = null, advisorServes = true, 
       where: null,
     },
     {
-      key: 'advisor', title: 'المستشار الأساسي', ok: !!cohort.advisor_expert_id && advisorServes,
+      key: 'advisor', title: 'مستشار الدفعة', ok: !!cohort.advisor_expert_id && advisorServes,
       detail: cohort.advisor_expert_id && !advisorServes ? `${advisorName || 'المعيَّن'} لا يخدم في الرحلة الآن: لا يراه المشاركون مستشارًا. عيّن غيره`
         : cohort.advisor_expert_id ? `${advisorName || 'معيَّن'}${teamCount ? `، ومعه ${teamCount} في الفريق` : ''}` : 'غير معيَّن: لا خبير يرى ملفات المشاركين ولا إجاباتهم',
       where: 'team',

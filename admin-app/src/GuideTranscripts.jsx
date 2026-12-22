@@ -7,7 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { dateTime as date, L } from './leaders.js';
 import { Spinner, useUI } from './ui.jsx';
 import { dollars, Switch } from './ai-ui.jsx';
-import { countAr } from '../../supabase/functions/leaders-api/labels.js';
+import { countAr, fmtPct } from '../../supabase/functions/leaders-api/labels.js';
 import './agent-admin.css';
 import { lastDaysAr, messagesAr } from '../../supabase/functions/leaders-api/labels.js';
 
@@ -190,7 +190,7 @@ export function TranscriptGrants() {
 // المرحلة د: مراجعة الأسبوع للتعلم. ما لم يتأكد منه المساعد أو اعتذر عنه أو أوقفه الحارس أو طلب فيه المشارك خبيرًا،
 // مجمّعًا بالموضع، ولكل حالة «رد غير دقيق» نفسه فتصير حالة تقييم بقرار المراجع. لا يتغير شيء آليًا
 const REVIEW_REASON_AR = { guard: 'أوقفه الحارس', unsure: 'لم يتأكد', refused: 'اعتذر', confirmed: 'طلب خبيرًا' };
-const pctAr = (x) => (x == null ? '—' : `${x}٪`);
+const pctAr = (x) => (x == null ? '—' : fmtPct(x));
 function Delta({ now, prev, good = 'up' }) {
   if (now == null || prev == null || now === prev) return null;
   const up = now > prev;

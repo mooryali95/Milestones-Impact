@@ -31,7 +31,7 @@ export default function RoleChoice({ roles, onParticipant, busy, proof }) {
       <div>
         <p className="eyebrow">أين تريد الدخول؟</p>
         <h1>بريدك مسجل في دور آخر</h1>
-        <p className="muted">هذا البريد مسجل {roles.includes('expert') ? 'خبيرًا في شبكة البرنامج' : 'منسقًا لجهة'}. لوحتك هناك، ولا تحتاج حساب مشارك إلا إن كنت ستشارك في البرنامج نفسه.</p>
+        <p className="muted">هذا البريد مسجل {roles.includes('expert') ? 'خبيرًا في شبكة البرنامج' : 'مسؤولًا لجهة'}. لوحتك هناك، ولا تحتاج حساب مشارك إلا إن كنت ستشارك في البرنامج نفسه.</p>
       </div>
       {roles.map((r) => DOORS[r] && (
         <a key={r} className="btn block" href={DOORS[r].href} data-door={r} aria-busy={going === r || undefined} onClick={(ev) => open(r, ev)}>{going === r ? ROLE_HANDOFF.opening : DOORS[r].title}<small style={{ display: 'block', fontWeight: 400, opacity: 0.8 }}>{DOORS[r].hint}</small></a>

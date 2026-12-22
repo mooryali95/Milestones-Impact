@@ -21,15 +21,19 @@ describe('جاهزية الجهة', () => {
     expect(item(r(), 'cohort').detail).toBe('«دفعة سفراء» مكتملة الإعداد');
   });
 
+  it('انتهاء وصول مسؤولي الجهة يُقال عن هذه الجهة وحدها', () => {
+    expect(item(r({ access: { state: 'lapsed' } }), 'coordinator').detail).toBe('انتهت صلاحية مسؤولي الجهة: لا أحد يتابع لوحة الجهة');
+  });
+
   it('صفحة «بدون جهة» بلا جاهزية', () => {
     expect(orgReadiness({ org: { id: 'none' } }).items).toEqual([]);
   });
 
   it('بلا دفعة: البند يقترح إنشاءها، وبدفعة ناقصة يقود إلى ملفها', () => {
     expect(item(r({ journey: { cohort: null } }), 'cohort')).toMatchObject({ ok: false, action: 'new-cohort' });
-    const half = item(r({ journey: { ...journey, setup_missing: 2, setup: [{ title: 'المستشار الأساسي', ok: false }, { title: 'جدول المراحل', ok: false }, { title: 'الأعضاء', ok: true }] } }), 'cohort');
+    const half = item(r({ journey: { ...journey, setup_missing: 2, setup: [{ title: 'مستشار الدفعة', ok: false }, { title: 'جدول المراحل', ok: false }, { title: 'الأعضاء', ok: true }] } }), 'cohort');
     expect(half).toMatchObject({ ok: false, action: 'cohort', other: 'c1' });
-    expect(half.detail).toBe('«دفعة سفراء»: بقي فيها بندان (المستشار الأساسي، جدول المراحل)');
+    expect(half.detail).toBe('«دفعة سفراء»: بقي فيها بندان (مستشار الدفعة، جدول المراحل)');
   });
 
   it('ما لم يُقرأ (الدفعة أو المنسق) لا يُعرض بندًا ناقصًا', () => {
@@ -40,7 +44,7 @@ describe('جاهزية الجهة', () => {
 
   it('المنسق المدعو الذي لم يدخل ناقص، ويقود إلى قسم المنسق', () => {
     expect(item(r({ access: { state: 'invited', email: 'k@x' } }), 'coordinator')).toMatchObject({ ok: false, action: 'coordinator' });
-    expect(item(r({ access: { state: 'none' } }), 'coordinator').detail).toContain('لا منسق');
+    expect(item(r({ access: { state: 'none' } }), 'coordinator').detail).toContain('لا مسؤول للجهة');
   });
 
   it('العقد: المنتهي، والمقاعد المكتملة، والناقص كلها تفتح التحرير', () => {

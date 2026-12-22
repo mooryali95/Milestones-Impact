@@ -50,8 +50,10 @@ describe('رفض الخادم في أقسام الخبير يُعرض خطأً �
   it('كل رفض يُقال بعلم الخطأ، والقاعة المشتركة تمرّره', () => {
     for (const src of [file, portal]) {
       expect(src).not.toMatch(/return say\(r\.message\);/);
-      expect(src).toMatch(/return say\(r\.message, true\);/);
     }
+    // الملف برسالة القسم، والبوابة برسالة الصف نفسه (RowMsg بعلم err)
+    expect(file).toMatch(/return say\(r\.message, true\);/);
+    expect(portal).toContain('if (!r.success) { setDone({ rid, at, text: r.message, err: true }); return; }');
     const hall = read('shared/hall/HallControl.jsx');
     expect(hall).toContain('if (!r.success) return toast(r.message, true);');
     expect(hall).not.toMatch(/toast\(r\.message\)/);

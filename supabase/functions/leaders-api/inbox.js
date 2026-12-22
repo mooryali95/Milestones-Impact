@@ -6,40 +6,41 @@
 // لا يخزّن شيئًا: كل بند من جدوله، والعمر من تاريخه هو. الأقدم أولًا، فما طال انتظاره يُرى أولًا.
 import { daysLeft, urgency } from './erasure.js';
 import { OPEN_UNOFFERED_HOURS } from './logic.js';
+import { pendingKindAr } from './labels.js';
 
 export const INBOX_KINDS = {
-  approval: { label: 'اعتماد مسار', tab: 'participants', sla: 2 },
-  requirement: { label: 'متطلب للمراجعة', tab: 'participants', sla: 5 },
+  approval: { label: pendingKindAr('approval'), tab: 'participants', sla: 2 },
+  requirement: { label: pendingKindAr('requirement'), tab: 'participants', sla: 5 },
   // النماذج: ما ينتظر القراءة (ملاحظات لا اعتماد)، وبطاقة المبادرة وحدها بوابة تنتظر الاعتماد («بوابتان، والباقي ملاحظات»،
   // model-review.js readingList)، فتُعدّ كل منهما وحدها كقائمة «للقراءة» في الكتيب
-  model: { label: 'نموذج للقراءة', tab: 'handbook', sla: 5 },
-  model_gate: { label: 'بطاقة مبادرة للاعتماد', tab: 'handbook', sla: 3 },
-  capstone: { label: 'وثيقة مبادرة', tab: 'capstones', sla: 7 },
-  expert_application: { label: 'طلب انضمام خبير', tab: 'experts', sla: 7 },
+  model: { label: pendingKindAr('model'), tab: 'handbook', sla: 5 },
+  model_gate: { label: pendingKindAr('model_gate'), tab: 'handbook', sla: 3 },
+  capstone: { label: pendingKindAr('capstone'), tab: 'capstones', sla: 7 },
+  expert_application: { label: pendingKindAr('expert_application'), tab: 'experts', sla: 7 },
   // query: عرض مصفّى في شاشة الوجهة. الطلب بلا خبير يُرى ويُعالج في طلبات الإسناد بعرض «يحتاج تدخلًا»، لا في ملف المشارك
-  expert_unmatched: { label: 'طلب خبير بلا مطابق', tab: 'experts', sla: 3, query: 'view=attention' },
+  expert_unmatched: { label: pendingKindAr('expert_unmatched'), tab: 'experts', sla: 3, query: 'view=attention' },
   // طلب خبير بقي مفتوحًا بلا عرض بعد OPEN_UNOFFERED_HOURS: مر عليه المرور الدوري ولم يفلح في عرضه (المرحلة ج1). وقته
   // منذ توقف (updated_at)، ووجهته العرض نفسه «يحتاج تدخلًا» حيث يُسند بـ«غيّر الخبير». sla صفر: متأخر متى مضى عليه يوم
-  expert_unoffered: { label: 'طلب خبير لم يُعرض على أحد', tab: 'experts', sla: 0, query: 'view=attention' },
+  expert_unoffered: { label: pendingKindAr('expert_unoffered'), tab: 'experts', sla: 0, query: 'view=attention' },
   // badge: تبويب العدّاد حين يختلف عن وجهة البند. طلب الرعاية يُقرَّر في «المدفوعات» (طلبات الرعاية)، وهي في مجموعة «الإعداد»
   // المطوية فلا يُرى عدّادها، والطلب شأن جهة: عدّاده على «الجهات» (ملاحظة المالك 2026-11-24)، من البند نفسه لا عدّ ثانٍ
-  sponsor: { label: 'طلب رعاية', tab: 'payments', badge: 'orgs', sla: 3 },
+  sponsor: { label: pendingKindAr('sponsor'), tab: 'payments', badge: 'orgs', sla: 3 },
   // urgency: «قريب» و«متأخر» بأيام المهلة على تقويم الرياض (erasure.js)، كالشريط والبطاقة وسطر البند نفسه، لا بأيام UTC
   // منذ الطلب: قرب منتصف ليل الرياض كانا يختلفان يومًا (تصور طلب الحذف 4.7)
-  erasure: { label: 'طلب حذف بيانات', tab: 'participants', sla: 30, urgency: (at, now) => urgency(daysLeft(at, now)) },
-  coaching_confirm: { label: 'جلسة تنتظر التأكيد', tab: 'activities', sla: 2 },
+  erasure: { label: pendingKindAr('erasure'), tab: 'participants', sla: 30, urgency: (at, now) => urgency(daysLeft(at, now)) },
+  coaching_confirm: { label: pendingKindAr('coaching_confirm'), tab: 'activities', sla: 2 },
   // الجلسة الجماعية مع المستشار (المرحلة 5، القرار 9): بند واحد للجلسة لا لكل مدعو، يظهر بعد يومين من نهايتها بلا تأكيد.
   // وقته نهاية الجلسة، فهو متأخر من ظهوره (sla = يوما المهلة)
-  coaching_group_confirm: { label: 'جلسة جماعية تنتظر تأكيد الحضور', tab: 'activities', sla: 2, query: 'sub=groups' },
+  coaching_group_confirm: { label: pendingKindAr('coaching_group_confirm'), tab: 'activities', sla: 2, query: 'sub=groups' },
   // مقيّم بلا مؤكِّد (لا مستشار ولا منسق) أو تجاوز مهلة مؤكِّده: يُؤكَّد من طابور «قياس الأثر» (adminAwaitingRaters)
-  rater_confirm: { label: 'مقيّم ينتظر التأكيد', tab: 'impact', sla: 2, query: 'view=raters' },
+  rater_confirm: { label: pendingKindAr('rater_confirm'), tab: 'impact', sla: 2, query: 'view=raters' },
   // لجنة التحكيم (التصور 2026-12-06، المرحلة الثانية): ما ينتظر الإدارة فيها. قبل الترحيل أو بلا لجنة مفعّلة: لا بنود.
   // المتطوع يُقبل من «لجنة التحكيم» في نافذة الدفعة؛ عدّاده على «المبادرات» مع بقية بنود اللجنة. والباقي عن مبادرة فوجهته صفحتها
-  panel_volunteers_pending: { label: 'متطوع للجنة التحكيم ينتظر القبول', tab: 'capstones', sla: 3, query: 'view=submitted' },
-  panel_overdue: { label: 'تحكيم متأخر عن موعده', tab: 'capstones', sla: 0 },
-  panel_stuck: { label: 'نتيجة لجنة لم يُقرَّر بعدها', tab: 'capstones', sla: 2 },
-  panel_below_quorum: { label: 'نتيجة لجنة مؤقتة دون المطلوب', tab: 'capstones', sla: 3 },
-  panel_no_summary: { label: 'نتيجة لجنة بلا ملخص', tab: 'capstones', sla: 2 },
+  panel_volunteers_pending: { label: pendingKindAr('panel_volunteers_pending'), tab: 'capstones', sla: 3, query: 'view=submitted' },
+  panel_overdue: { label: pendingKindAr('panel_overdue'), tab: 'capstones', sla: 0 },
+  panel_stuck: { label: pendingKindAr('panel_stuck'), tab: 'capstones', sla: 2 },
+  panel_below_quorum: { label: pendingKindAr('panel_below_quorum'), tab: 'capstones', sla: 3 },
+  panel_no_summary: { label: pendingKindAr('panel_no_summary'), tab: 'capstones', sla: 2 },
 };
 const DAY = 864e5;
 // late: تجاوز مهلة نوعه. soon: للنوع الذي له مهلة نظامية (urgency) وحده

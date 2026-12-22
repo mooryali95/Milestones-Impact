@@ -5,6 +5,7 @@
 // الدفعة إن وُجد، والنافذ. «كالإعداد العام» يزيل الاستثناء. الحفظ يُسجَّل، وما وُسّع يُسمّى في الرد.
 import React, { useEffect, useState } from 'react';
 import { L } from '../leaders.js';
+import { ROLE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { Spinner, useEscape, useUI } from '../ui.jsx';
 
 const stateAr = (on) => (on ? 'مرئي' : 'محجوب');
@@ -92,11 +93,11 @@ export default function CohortVisibility({ cohort, canWrite, onClose }) {
 
 // «عاين بعين…»: ما يصل المستشار أو الخبير المسند أو منسق الجهة بقالبه أو المشرف العام عن هذا المشارك (admin.preview-as).
 // لا حساب ولا جلسة: الخادم يبني الحمولة بدوال الدور نفسها ويسجّل الفتح باسم المدير
-const ROLES = [['advisor', 'مستشار الدفعة'], ['assigned', 'خبير مسند بطلب'], ['coordinator', 'منسق الجهة'], ['supervisor', 'المشرف العام']];
+const ROLES = [['advisor', ROLE_AR.advisor], ['assigned', 'خبير مسند بطلب'], ['coordinator', ROLE_AR.org], ['supervisor', ROLE_AR.supervisor]];
 const TEMPLATES = [['program', 'مدير البرنامج في الجهة'], ['hr', 'الموارد البشرية'], ['executive', 'راعٍ تنفيذي']];
 const EXPERT_INTRO = 'من الحمولة الحقيقية التي تصله الآن، بمفاتيح الرؤية النافذة لدفعة المشارك. «محجوب» قد يعني أيضًا أن لا بيانات بعد.';
 const ROLE_INTRO = {
-  coordinator: 'بصلاحيات القالب المختار ومفاتيح رؤية الجهة، بالدالة نفسها التي تبني لوحة المنسق.',
+  coordinator: 'بصلاحيات القالب المختار ومفاتيح رؤية الجهة، بالدالة نفسها التي تبني لوحة مسؤول الجهة.',
   supervisor: 'من نظرة المشرف نفسها: محكّمه وما ينتظر قرارًا من بنوده.',
 };
 const expertCan = (c) => [c.answers && 'فتح الإجابات', c.observe && 'إضافة ملاحظة', c.final_edit && 'تعديل الختامي', c.hall && 'إدارة القاعة'].filter(Boolean);
@@ -124,7 +125,7 @@ export function PreviewAs({ participantId, onClose }) {
         {as === 'coordinator' && (
           <label className="la-row">
             <span>قالب الصلاحيات</span>
-            <select aria-label="قالب صلاحيات المنسق" value={template} onChange={(e) => setTemplate(e.target.value)}>
+            <select aria-label="قالب صلاحيات مسؤول الجهة" value={template} onChange={(e) => setTemplate(e.target.value)}>
               {TEMPLATES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </label>

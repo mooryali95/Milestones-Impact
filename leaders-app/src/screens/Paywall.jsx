@@ -150,7 +150,7 @@ export default function Paywall({ item, me, onUpdate }) {
           <form className="pay-sponsor" onSubmit={sendClaim}>
             <span className="small">اكتب اسم الجهة التي رشّحتك، ونتحقق من رعايتها لك.</span>
             <input className="input" required minLength={2} maxLength={200} value={claim.typed_name} onChange={(e) => setClaim({ ...claim, typed_name: e.target.value })} placeholder="اسم الجهة الراعية" aria-label="اسم الجهة الراعية" />
-            <EmailInput className="input ltr" type="email" maxLength={254} value={claim.contact_email} onChange={(e) => setClaim({ ...claim, contact_email: e.target.value })} placeholder="بريد منسق الجهة (اختياري)" aria-label="بريد منسق الجهة" />
+            <EmailInput className="input ltr" type="email" maxLength={254} value={claim.contact_email} onChange={(e) => setClaim({ ...claim, contact_email: e.target.value })} placeholder="بريد مسؤول الجهة (اختياري)" aria-label="بريد مسؤول الجهة" />
             {claimErr && <div className="alert err small" role="alert">{claimErr}</div>}
             <div className="row"><button className="btn ghost sm" disabled={claimBusy || claim.typed_name.trim().length < 2}>{claimBusy ? 'نرسل…' : 'أرسل طلب التحقق'}</button>
               <button type="button" className="link small" onClick={() => setClaim(null)}>إلغاء</button></div>
@@ -243,7 +243,7 @@ export function SponsorshipPending({ onProfile, onMessages } = {}) {
       <div className="card stack pay-card" role="status">
         <p className="eyebrow">الرعاية</p>
         <h1>رعايتك بانتظار الاعتماد</h1>
-        <p className="muted">سجّلت برعاية جهتك، ونستكمل اعتماد رعايتك مع منسقها خلال يومي عمل، ونراسلك بالنتيجة. ملفك وقياسك محفوظان، ولا يُطلب منك دفع في هذه الأثناء.</p>
+        <p className="muted">سجّلت برعاية جهتك، ونستكمل اعتماد رعايتك مع مسؤولها خلال يومي عمل، ونراسلك بالنتيجة. ملفك وقياسك محفوظان، ولا يُطلب منك دفع في هذه الأثناء.</p>
         <WaitLinks onProfile={onProfile} onMessages={onMessages} />
       </div>
     </div>

@@ -18,6 +18,12 @@ const SESSION_COLS = '*';
 async function openSession(cohortId: string) {
   return (await db.from('hall_sessions').select(SESSION_COLS).eq('cohort_id', cohortId).neq('stage', 'closed').maybeSingle()).data as any;
 }
+// دفعة من هذه الدفعات فيها قاعة قائمة الآن، أو null: لوحة الخبير تعرف بها فلا تسأل عن القاعة ما دام مقطعها مطويًا ولا قاعة
+export async function liveCohort(cohortIds: string[]): Promise<string | null> {
+  if (!cohortIds.length) return null;
+  const rows = must(await db.from('hall_sessions').select('cohort_id').in('cohort_id', cohortIds).neq('stage', 'closed').limit(1)) as any[];
+  return rows?.[0]?.cohort_id || null;
+}
 // رفع الإصدار ذري: الكتابة مشروطة بالرقم المقروء، فتغييران متزامنان لا يأخذان الرقم نفسه (كان الثاني يكتب الرقم
 // نفسه فيبقى جهاز سأل بينهما على حالة قديمة يظنها الأحدث). من سُبق يعيد القراءة ويحاول، كما يكشفه hall-load.mjs
 const BUMP_TRIES = 12;

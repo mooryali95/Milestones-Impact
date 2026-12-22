@@ -16,8 +16,8 @@ export const coordPermsOf = (t) => coordPermissions(COORD_TEMPLATES[coordTemplat
  */
 export function coordSees({ perms, row, vis = {}, consent = false, hasOrg = true, counted = true }) {
   // حساب العرض والاختبار خارج لوحة المنسق الحقيقية (orgFilter)، فلا يراه منسق ولو كانت له جهة
-  if (hasOrg && !counted) return { sees: [], can: [], note: 'حساب تجريبي أو اختبار، فلا يراه أي منسق.' };
-  if (!hasOrg) return { sees: [], can: [], note: 'لا جهة لهذا المشارك، فلا يراه أي منسق.' };
+  if (hasOrg && !counted) return { sees: [], can: [], note: 'حساب تجريبي أو اختبار، فلا يراه أي مسؤول جهة.' };
+  if (!hasOrg) return { sees: [], can: [], note: 'لا جهة لهذا المشارك، فلا يراه أي مسؤول جهة.' };
   const on = (k) => vis[k] !== false;
   const named = !!row;
   const sees = [

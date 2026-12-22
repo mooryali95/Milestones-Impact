@@ -132,7 +132,7 @@ test('جاهزية الإطلاق: بنود الإطلاق التجريبي من
   const card = page.getByRole('region', { name: 'جاهزية الإطلاق' });
   await expect(card).toContainText('1 من 3');
   await expect(card.locator('li').filter({ hasText: 'إصدار محتوى' }).getByRole('link')).toHaveCount(0);
-  await card.locator('li').filter({ hasText: 'مستشار أساسي' }).getByRole('link', { name: /اضبطه/ }).click();
+  await card.locator('li').filter({ hasText: 'مستشار' }).getByRole('link', { name: /اضبطه/ }).click();
   await expect(page).toHaveURL(/#\/leaders\/programs/);
 });
 
@@ -219,7 +219,7 @@ test('من المنظومة إلى الجهة إلى الدفعة: الناقص 
   await expect(orgs.locator('li')).toHaveCount(2);
   await expect(orgs.locator('li').first()).toContainText('سفراء');
   // بند الدفعة من الخادم (orgCohortSetups) كما في صفحة الجهة، فلا يقول السطر «جاهزة» وصفحتها غير ذلك
-  await expect(orgs.locator('li').first()).toContainText('الدفعة، منسق الجهة، الاعتماد');
+  await expect(orgs.locator('li').first()).toContainText('الدفعة، مسؤول الجهة، الاعتماد');
   await expect(orgs).not.toContainText('جهة موقوفة');
   await orgs.getByRole('link', { name: 'سفراء' }).click();
   await expect(page).toHaveURL(/#\/leaders\/orgs\/o1$/);
