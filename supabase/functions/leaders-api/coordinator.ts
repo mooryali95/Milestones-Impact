@@ -31,7 +31,8 @@ import { coordFeedbackShown } from './features.js';
 import { listed, orgVisible } from './counting.ts';
 import { completionTimes } from './cohort-times.ts';
 import { visitFor } from './cohort-visits.ts';
-import { annotateJourney } from './cohort-changes.js';
+import { annotateJourney, heldTurns } from './cohort-changes.js';
+import { heldElsewhere } from './review-owners.ts';
 import { ORG_SHARE_CONSENT_REQUIRED, orgShared } from './org-share.js';
 
 type Ctx = { ip: string | null; ua: string | null };
@@ -682,7 +683,7 @@ export async function cohortRoster(cohortId: string, { max = COHORT_JOURNEY_MAX,
 export async function adminCohortJourney(a: Admin, b: Body) {
   const cohortId = String(b.cohort_id || '');
   if (!cohortId) throw new Fail('حدد الدفعة', 400);
-  const r = await cohortRoster(cohortId);
+  const [r, held] = await Promise.all([cohortRoster(cohortId), heldElsewhere()]);
   if (!r) throw new Fail('الدفعة غير موجودة', 404);
   // رحلة كل عضو تُحسب هنا، فلدفعة أكبر من السقف (الدفعة المفتوحة غالبًا) رسالة صريحة بدل مهلة الدالة
   if ('over' in r) throw new Fail(`الدفعة أكبر من أن تُرسم خريطتها هنا (${r.over} عضوًا، والحد ${COHORT_JOURNEY_MAX}). اعرضها من «أين توقفوا» أو من صفحة كل جهة`, 413);
@@ -690,7 +691,8 @@ export async function adminCohortJourney(a: Admin, b: Body) {
   const visit = await visitFor(a, cohortId);
   await audit('admin', a.email, 'admin.cohort-journey', 'cohorts', cohortId);
   // البريد والجوال للكاتب وحده، ويُفرَّغان هنا لا في cohortRoster لأن نبض الدفعة يقرؤه أيضًا
-  return { success: true, journey_map: r.journey_map, roster: contactFor(a, r.roster), at: r.at, visit };
+  // «ينتظرونني» وفلتر الدور بما عند الإدارة فعلًا (سلّم الملكية)، كعدد الملخص الأسبوعي الذي يفتح هذا التبويب
+  return { success: true, journey_map: r.journey_map, roster: contactFor(a, heldTurns(r.roster, held)), at: r.at, visit };
 }
 
 // صفوف «المتابعة»: ما حسبته الخريطة لكل عضو (المرحلة وسبب التوقف والدور والحضور)، ومعه ما يُعرض ويُبحث به من صفه نفسه

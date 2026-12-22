@@ -324,3 +324,19 @@ test('نتائج الدفعات: صف لكل دفعة بروابط مصادره�
   await expect.poll(() => backlog.locator('tbody tr').count()).toBe(1);
   await expect(backlog.locator('tr[data-expert="e1"]')).toContainText('11 يومًا');
 });
+
+// سلّم الملكية (inbox-ladder.js): ما عند المراجع أو المشرف في «عند غيرك» تحت الصندوق، خارج كل عدد، ويُفتح إلى وجهته
+test('«عند غيرك»: ظاهر بصاحبه وموعد وصوله، خارج الأعداد والعدّادات، ويُفتح كبنود الصندوق', async ({ page }) => {
+  const away = (id, days, owner, holder_ar, left, kind = 'model_gate', tab = 'participants') => ({ kind, kind_ar: 'x', id, title: `قائد ${id}`, sub: '', at: ago(days * 1440), days, owner, holder_ar, overdue: owner === 'supervisor', reaches_at: left == null ? null : ago(-left * 1440 + 60), to: { tab, id } });
+  const items = [away('s1', 5, 'supervisor', 'عند المشرف العام', 2), away('r1', 1, 'reviewer', 'عند خالد العتيبي', 6), ...['r2', 'r3', 'r4', 'r5'].map((k) => away(k, 12, 'reviewer', 'عند خالد العتيبي', null, 'model'))];
+  await setup(page, { replies: { 'admin.inbox': { ...inbox, by_tab: { participants: { n: 2, late: 1 }, orgs: { n: 1, late: 0 } }, elsewhere: { items, total: 6, counts: { model_gate: 2, model: 4 }, by_owner: { reviewer: 5, supervisor: 1 } } } } });
+  await expect(page.locator('#inbox-h')).toHaveText('ينتظرني · 3، منها 1 تجاوزت مهلتها');
+  await expect(page.getByRole('button', { name: /تطبيق القادة/ }).locator('.ctx-badge')).toHaveText('3');
+  const g = page.getByRole('region', { name: /^عند غيرك/ });
+  await expect(g.getByRole('listitem')).toHaveCount(5);
+  await expect(g.getByRole('listitem').first()).toContainText('عند المشرف العام · تجاوز مهلته · يصل الإدارة بعد يومين');
+  await g.getByRole('button', { name: 'اعرض الكل (6)' }).click();
+  await expect(g.getByRole('listitem')).toHaveCount(6);
+  await g.getByRole('button', { name: 'قائد r1' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/participants\/r1$/);
+});

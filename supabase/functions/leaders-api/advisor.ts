@@ -11,6 +11,7 @@ import { cohortOf } from './programs.ts';
 import { reviewBulkBy, reviewSubmissionBy } from './admin.ts';
 import { advisedParticipantIds, currentGroupLinks, advisorCohortParticipantIds, advisorSource, canDecide, journeyApproved, pickCohort, referralReason, roleFor } from './logic.js';
 import { NOT_DECIDER_AR } from './labels.js';
+import { features } from './features.ts';
 import { fallbackAdvisorId, fallbackExpert } from './fallback-advisor.ts';
 import { missingColumn } from './missing-column.ts';
 import { isCounted, listed } from './counting.ts';
@@ -341,6 +342,8 @@ export async function coreUpdatesFor(e: any, own: string[], now = Date.now()): P
 export async function f360For(own: string[], now = Date.now()): Promise<{ counted: number; late: number }> {
   if (!own.length) return { counted: 0, late: 0 };
   try {
+    // الميزة مطفأة: القوائم مجمدة لا تنتظر أحدًا، كما في صندوق الإدارة ونظرة المشرف
+    if (!(await features()).f360) return { counted: 0, late: 0 };
     const rows: any[] = await allFor(own, () => db.from('feedback_cycles').select('participant_id, submitted_at, participants(is_test, is_demo)').eq('status', 'approval').order('participant_id'));
     return kindTotals('f360', rows.map((r) => ({ at: r.submitted_at, participants: r.participants })), now);
   } catch (err) {

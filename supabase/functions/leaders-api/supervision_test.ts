@@ -22,7 +22,7 @@ const reading = { key: 'm2', title_ar: 'نموذج قراءة', kind: 'form', fi
 const sub = (i: string, pid: string, m: any, at: string, extra = {}) => ({ id: i, participant_id: pid, model_id: m.key, status: 'submitted', submitted_at: at, answers: { title: 'مبادرة', a: 'جواب' }, learning_models: m, revision: 1, review_owner: null, return_count: 0, ...extra });
 function world(): any {
   return {
-    app_settings: [{ key: 'fallback_advisor', value: { expert_id: FB } }], experts: [{ ...fb }, { ...adv }, { ...ok }],
+    app_settings: [{ key: 'fallback_advisor', value: { expert_id: FB } }, { key: 'feedback360', value: { enabled: true } }], experts: [{ ...fb }, { ...adv }, { ...ok }],
     cohorts: [{ id: 'open', name: 'المفتوحة', is_default: true, status: 'running', advisor_expert_id: null, created_at: '2026-10-01' },
       { id: CA, name: 'دفعة أ', is_default: false, organization_id: ORG, status: 'running', advisor_expert_id: ADV, starts_on: '2026-11-01' },
       { id: CB, name: 'دفعة ب', is_default: false, organization_id: ORG, status: 'running', advisor_expert_id: OK, starts_on: '2026-11-01' }],

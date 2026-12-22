@@ -16,6 +16,8 @@ export const setLeadersExpired = (fn) => { onExpired = fn; };
 export const CHANGES_PENDING = new Set([
   'admin.approve', 'admin.approve-bulk', 'admin.review', 'admin.review-submission', 'admin.card-action', 'admin.review-bulk', 'admin.status', 'admin.reset-assessment',
   'admin.capstone-review',
+  // بقية ما يشمله سلّم الملكية (inbox-ladder.js): تحديث وثيقة معتمدة، وطلب تعديل البطاقة، والتقييم الختامي، وقائمة 360
+  'admin.capstone-update', 'admin.card-reopen', 'admin.final-eval-vote', 'admin.final-eval-save', 'admin.f360-decide',
   'admin.expert-set-status', 'admin.expert-invite', 'admin.expert-match', 'admin.expert-assign',
   'admin.expert-request-cancel', 'admin.expert-request-retry', 'admin.expert-request-complete',
   // «غيّر الخبير» قرار الطلب المفتوح بلا عرض (expert_unoffered) وبلا مطابق: يعرضه فورًا فيخرج من الصندوق

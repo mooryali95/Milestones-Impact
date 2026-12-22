@@ -56,17 +56,22 @@ async function cohortRow(since: string, until: string, errors: string[]): Promis
 }
 
 // البطاقات المسلّمة التي تنتظر قرار المستشار أكثر من يومي عمل (staleCards): حالها الآن لا أحداث النافذة، فيتكرر السطر كل يوم
-// ما دامت تنتظر. بلا حساب العرض. تعذّر القراءة خطأ يعيد الملخص في الساعة التالية
+// ما دامت تنتظر. بلا حساب العرض. وما صعد منها إلى الإدارة بسلّم الملكية يُذكر بعدده من صندوقها نفسه (admin.inbox). تعذّر القراءة خطأ يعيد الملخص في الساعة التالية
 export const STALE_EVENT = 'stale_cards';
 async function staleRow(until: string, errors: string[]): Promise<DigestRow[]> {
   // review_owner (ترحيل 20261130160000): ما أُسند إلى الفريق لا يُعد تأخرًا عند المستشار. قبل الترحيل يُقرأ بلاه
   const q = (cols: string) => listed(db.from('model_submissions').select(cols)
     .eq('status', 'submitted').eq('learning_models.key', 'initiative-charter'), 'participants').limit(READ_LIMIT);
-  let { data, error } = await q('status, submitted_at, review_owner, learning_models!inner(key), participants!inner(is_demo)');
+  let { data, error } = await q('id, status, submitted_at, review_owner, learning_models!inner(key), participants!inner(is_demo)');
   if (error && missingColumn(error)) ({ data, error } = await q('status, submitted_at, learning_models!inner(key), participants!inner(is_demo)'));
   if (error) { errors.push(`stale: ${error.message || error}`); return []; }
-  const n = staleCards((data || []) as any[], Date.parse(until));
-  return n ? [{ key: STALE_EVENT, label: eventOf(STALE_EVENT).label, count: n }] : [];
+  const now = Date.parse(until);
+  const stale = ((data || []) as any[]).filter((r) => staleCards([r], now) === 1);
+  const n = stale.length;
+  if (!n) return [];
+  const mine = await (await import('./admin.ts')).inbox().then((b: any) => new Set(b.items.filter((i: any) => i.kind === 'model_gate').map((i: any) => i.id)), () => new Set());
+  const up = stale.filter((r) => r.id && mine.has(r.id)).length;
+  return [{ key: STALE_EVENT, label: eventOf(STALE_EVENT).label, count: n, ...(up ? { text: `${n}، منها ${up} وصل الإدارة` } : {}) }];
 }
 
 export async function digestRows(since: string, allowed: Set<string>, until = new Date().toISOString()): Promise<{ rows: DigestRow[]; errors: string[] }> {
