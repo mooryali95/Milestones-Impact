@@ -1702,3 +1702,8 @@ a.mx-stat:focus-visible, .mx-track:focus-visible, .mx-row-link:focus-visible { o
 .cps-navbar { position: fixed; inset-inline: 0; top: 0; height: 3px; z-index: 50; background: linear-gradient(90deg, transparent, var(--petrol-mid-fill), transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: cps-navbar 1s linear infinite; }
 @keyframes cps-navbar { from { background-position: -50% 0; } to { background-position: 150% 0; } }
 @media (prefers-reduced-motion: reduce) { .cps-navbar { animation: none; background: var(--petrol-mid-fill); opacity: .6; } }
+/* القرار الواحد لعدة طلبات رعاية (SponsorBulk.jsx): بلا إطار، بين خطين رفيعين */
+.sp-bulk { display: grid; gap: 10px; padding-block: 14px; margin-block: 12px; border-block: 1px solid var(--line-strong); }
+.sp-bulk p, .sp-bulk ul { margin: 0; }
+.sp-bulk label { display: grid; gap: 8px; }
+.sp-bulk textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line-strong); font: inherit; }
