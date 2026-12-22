@@ -7,7 +7,7 @@ import { bdi, mailButton, mailCode, mailNote, mailShell, mailText } from '../_sh
 import { GOOGLE_CLIENT_ID, SITES } from '../_shared/sites.js';
 import { verifyGoogleToken } from './google.ts';
 import { type AssignmentMail, assignmentNote, audit, CONFIG, consentNeeded, db, Fail, hash, logConsent, mailGuard, mailLater, must, randomCode, randomToken, requireHuman, reserveCodeAttempt, resolveNotes, secretEquals, sendMail, sendOrDiscard } from './core.ts';
-import { visibilityOfParticipant } from './visibility.ts';
+import { visibilityOfMany } from './visibility.ts';
 import { requireWrite } from './admin.ts';
 import { ownerNoticeLater } from './notify.ts';
 import { appSettings } from './settings.ts';
@@ -932,7 +932,7 @@ export async function portalDashboard(e: any) {
   if (!portalWorking(e)) return { success: true, onboarding: true, switch_to, consent_needed, expert: pub };
   if (consent_needed) return { success: true, switch_to, consent_needed, expert: pub };
   const [{ data: reqs }, { data: sessions }, { data: rated }, ratings] = await Promise.all([
-    db.from('expert_requests').select('id, participant_id, role, dimension, status, expires_at, accepted_at, updated_at, participants(full_name, email, phone, job_title, organization_name, placements(dimension, level))')
+    db.from('expert_requests').select('id, participant_id, role, dimension, status, expires_at, accepted_at, updated_at, participants(id, organization_id, is_demo, full_name, email, phone, job_title, organization_name, placements(dimension, level))')
       .eq('expert_id', e.id).in('status', ['offered', 'accepted', 'completed']).order('updated_at', { ascending: false }).limit(200),
     // group-once: expertStats
     db.from('coaching_sessions').select(await groupCols('id, participant_id, status, starts_at, ends_at, join_url, participants(full_name)')).eq('expert_id', e.id).order('starts_at', { ascending: false }).limit(500),
@@ -943,10 +943,11 @@ export async function portalDashboard(e: any) {
   const now = Date.now();
   // قبل القبول: الاسم الأول والبُعد والمستوى؛ بعده: التواصل لأداء الخدمة. المستوى ووسائل التواصل بمفتاحَي الرؤية
   // asg_levels وasg_contact (الإعداد العام ثم استثناء دفعة المشارك)، كما في ملف المشارك (N6)
-  const pids = [...new Set((reqs || []).map((x: any) => x.participant_id).filter(Boolean))].slice(0, 60) as string[];
-  const visOf = Object.fromEntries(await Promise.all(pids.map(async (id) => [id, await visibilityOfParticipant(id)])));
+  // لكل من في طلباته بلا سقف، ومن لم تُقرأ رؤيته (تعذّر القراءة أو صف غائب) يُعد محجوبًا لا مفتوحًا
+  const people = [...new Map((reqs || []).map((x: any) => x.participants).filter((p: any) => p?.id).map((p: any) => [p.id, p])).values()];
+  const visOf = await visibilityOfMany(people).catch((err) => { console.error('expert requests visibility', err); return new Map(); });
   const req = (x: any) => {
-    const vis = visOf[x.participant_id] || {};
+    const vis = visOf.get(x.participant_id) || { asg_levels: false, asg_contact: false };
     const lvl = x.dimension && vis.asg_levels !== false ? (x.participants?.placements || []).find((y: any) => y.dimension === x.dimension)?.level : null;
     const open = x.status !== 'offered';
     return {
