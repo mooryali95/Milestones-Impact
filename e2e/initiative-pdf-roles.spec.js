@@ -118,8 +118,8 @@ test('الخبير (مستشار الدفعة): وثيقة القارئ من م�
     'xp.nudge-ledger': { success: true, items: [] },
   }[b.action] ?? { success: true }));
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), T);
-  await page.goto(`${LEADERS}x`);
-  await page.getByRole('region', { name: /مشاركوك/ }).getByRole('button', { name: 'افتح الملف' }).click();
+  await page.goto(`${LEADERS}x?view=people`);
+  await page.getByRole('region', { name: /كل المشاركين/ }).getByRole('button', { name: 'افتح الملف' }).click();
   await check(await fromWindow(page, () => page.getByRole('button', { name: 'اقرأ وثيقة المبادرة ↗' }).click()), 'expert', { kind: 'institutional', min: 6, max: 36 });
 });
 

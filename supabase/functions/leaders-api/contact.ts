@@ -8,7 +8,8 @@ import { expertScope } from './file.ts';
 import { requireVisible, visibilityOfParticipant } from './visibility.ts';
 import { sendNudges, type Sender } from './nudges.ts';
 import { firstName } from './hall.js';
-import { CONTACT_ACTIONS, CONTACT_AR, CONTACT_LIMITS, CONTACT_WINDOW_MS, cleanMessage, cleanSession, linkHost, messageSubject, overLimit, sessionSubject, sessionWhenAr } from './contact.js';
+import { withClaim } from './audit-claim.ts';
+import { CONTACT_ACTIONS, CONTACT_AR, CONTACT_FAILED_ACTIONS, CONTACT_LIMITS, CONTACT_WINDOW_MS, cleanMessage, cleanSession, linkHost, messageSubject, sessionSubject, sessionWhenAr } from './contact.js';
 
 type Body = Record<string, any>;
 const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
@@ -26,27 +27,13 @@ async function inScope(e: any, pid: string) {
   return { p, role: advisor ? 'advisor' : scope.assigned.get(pid) };
 }
 
-async function countSince(kind: 'message' | 'session', e: any, pid: string) {
-  const since = new Date(Date.now() - CONTACT_WINDOW_MS).toISOString();
-  const { count, error } = await db.from('audit_log').select('id', { count: 'exact', head: true })
-    .eq('action', CONTACT_ACTIONS[kind]).eq('actor', e.email).eq('entity_id', pid).gte('created_at', since);
-  if (error) throw new Fail('تعذّر التحقق الآن، حاول بعد قليل', 503, 'busy');
-  return count ?? 0;
-}
-
-const auditFail = () => new Fail('تعذّر تسجيل العملية في السجل، فلم تكتمل. حاول بعد قليل.', 500, 'audit_failed');
-const unclaim = async (id: string) => { await db.from('audit_log').delete().eq('id', id); };
-
-/** الحد صارم: سطر التدقيق يُكتب قبل الإرسال ثم يُعاد العد، فطلبان متزامنان لا يتجاوزانه معًا،
- *  وإن تعذّر الإرسال حُذف السطر فلا يُحسب ما لم يُرسل */
-async function claimed(kind: 'message' | 'session', e: any, pid: string, after: Record<string, unknown>, send: () => Promise<unknown>) {
-  if (overLimit(kind, await countSince(kind, e, pid))) throw new Fail(CONTACT_AR.limited, 429, 'limited');
-  const { data, error } = await db.from('audit_log').insert({ actor_type: 'system', actor: e.email, action: CONTACT_ACTIONS[kind], entity: 'participants', entity_id: pid, before: null, after }).select('id').single();
-  if (error || !data?.id) throw auditFail();
-  const id = String(data.id);
-  if ((await countSince(kind, e, pid)) > CONTACT_LIMITS[kind]) { await unclaim(id); throw new Fail(CONTACT_AR.limited, 429, 'limited'); }
-  try { await send(); } catch (err) { await unclaim(id); throw err; }
-}
+/** الحد صارم ولكل خبير على المشارك (audit-claim.ts): سطر التدقيق قبل الإرسال، والأسبق يمضي، وما تعذّر إرساله يُلغى بسطر فلا يُحسب */
+const claimed = (kind: 'message' | 'session', e: any, pid: string, after: Record<string, unknown>, send: () => Promise<unknown>) => withClaim({
+  action: CONTACT_ACTIONS[kind], released: CONTACT_FAILED_ACTIONS[kind], actor: e.email, entity: 'participants', entityId: pid, after, limit: CONTACT_LIMITS[kind], windowMs: CONTACT_WINDOW_MS, perActor: true,
+  limited: () => new Fail(CONTACT_AR.limited, 429, 'limited'),
+  busy: () => new Fail('تعذّر التحقق الآن، حاول بعد قليل', 503, 'busy'),
+  unlogged: () => new Fail('تعذّر تسجيل العملية في السجل، فلم تكتمل. حاول بعد قليل.', 500, 'audit_failed'),
+}, send);
 
 const contactLine = (e: any) => mailNote(`للرد راسل ${bdi(e.full_name)} على ${bdi(e.email)}`);
 

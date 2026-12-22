@@ -735,16 +735,15 @@ export const referredBadgeAr = (reason) => (REFERRED_WHY_AR[reason] ? `وصلك:
 // لوحة الخبير: طابور «قرارات تنتظرك» وقسم «للقراءة» (تصور لوحة الخبير، المرحلة 1). نصوص الأفعال والعناوين من هنا وحدها،
 // فلا يُكتب في الشاشة «اعتمد أو أعد» ولا غيره حرفيًا. المهل والأعمار من INBOX_KINDS وwaitingAr لا من هنا
 export const XP_QUEUE_AR = Object.freeze({
-  section: 'راجع',
   decisions: 'قرارات تنتظرك',
   decisionsHint: 'ما يحبس مشاركيك حتى تقرر فيه. المتأخر عن مهلته أولًا، ثم الأقرب إلى مهلته.',
   reading: 'للقراءة',
   readingHint: 'لا تحبس أحدًا: محتسبة لأصحابها فور تسليمها، فاقرأها واكتب ملاحظتك حين يتسع وقتك.',
   kinds: 'نوع القرار',
-  kind: { gate: ITEM_KIND_AR.model_gate.short, doc: ITEM_KIND_AR.capstone.short, final: ITEM_KIND_AR.final.short, change: ITEM_KIND_AR.card_reopen.short },
-  kindLong: { gate: ITEM_KIND_AR.model_gate.name, doc: ITEM_KIND_AR.capstone.name, final: ITEM_KIND_AR.final.name, change: ITEM_KIND_AR.card_reopen.short },
+  kind: { gate: ITEM_KIND_AR.model_gate.short, doc: ITEM_KIND_AR.capstone.short, final: ITEM_KIND_AR.final.short, change: ITEM_KIND_AR.card_reopen.short, team: ITEM_KIND_AR.team.short },
+  kindLong: { gate: ITEM_KIND_AR.model_gate.name, doc: ITEM_KIND_AR.capstone.name, final: ITEM_KIND_AR.final.name, change: ITEM_KIND_AR.card_reopen.short, team: ITEM_KIND_AR.team.name },
   // معنى كل نوع في تلميح شارته (تصور البطاقة والوثيقة، المرحلة 4): البطاقة للاختيار والوثيقة للبناء، وشارتاهما بلونين
-  kindHint: { gate: 'اختيار المبادرة واعتمادها', doc: 'بناء المبادرة وتقييمها', final: 'القرار الختامي على المشارك', change: 'ما اعتُمد ويُطلب تعديله، وقراره في ملف المشارك' },
+  kindHint: { gate: 'اختيار المبادرة واعتمادها', doc: 'بناء المبادرة وتقييمها', final: 'القرار الختامي على المشارك', change: 'ما اعتُمد ويُطلب تعديله، وقراره في ملف المشارك', team: 'مبادرة من فريق دفعتك' },
   all: 'الكل',
   sort: 'الترتيب',
   presetsAria: 'عروض جاهزة',
@@ -793,6 +792,7 @@ export const XP_QUEUE_AR = Object.freeze({
   orders: { late: 'المتأخر أولًا', due: 'الأقرب مهلة', oldest: 'الأقدم تسليمًا' },
   cohort: 'الدفعة',
   test: 'حساب اختبار',
+  teamFailed: 'تعذّر تحميل مبادرات الفريق.',
   loading: 'جارٍ التحميل…',
   retry: 'أعد المحاولة',
   itemFailed: 'تعذّر عرض إجابات هذا التسليم.',
@@ -805,9 +805,8 @@ export const XP_THEME_AR = Object.freeze({ label: 'المظهر', light: 'فات
 // رأس «يومك» في لوحة الخبير (تصور لوحة الخبير، المرحلة 2؛ الصندوق الواحد 2026-12-13): ثلاثة مربعات عمل، «في صندوقك» يجمع القرارات والردود لا إحصاءات، وجملة واحدة تلخص اليوم.
 // العدد والمهلة من الطابور نفسه (xp-queue.js من INBOX_KINDS)، والعمر من waitAgeAr، فلا رقم أيام هنا
 export const XP_TODAY_AR = Object.freeze({
-  label: 'يومك',
-  tiles: { inbox: 'في صندوقك', reading: 'للقراءة', dates: 'مواعيد' },
-  late: (n) => `${n} متأخر`,
+  // تعريفا الرقمين اللذين يظهران في «صندوقك» (ما معنى الأرقام؟)
+  tiles: { inbox: 'في صندوقك', reading: 'للقراءة' },
   // late: عدد ما تجاوز مهلته، oldest: عمر أقدمه بالعربية («منذ 6 أيام»)
   lateLine: (late, oldest) => `${late === 1 ? 'قرار واحد تجاوز مهلته' : late === 2 ? 'قراران تجاوزا مهلتهما' : late <= 10 ? `${late} قرارات تجاوزت مهلتها` : `${late} قرارًا تجاوز مهلته`}${oldest ? `، ${late === 1 ? 'ينتظرك' : late === 2 ? 'أقدمهما' : 'أقدمها'} ${oldest}` : ''}.`,
   dueLine: (n) => `${n === 1 ? 'قرار واحد ينتظرك' : n === 2 ? 'قراران ينتظرانك' : n <= 10 ? `${n} قرارات تنتظرك` : `${n} قرارًا ينتظرك`}، ولا شيء متأخر عن مهلته.`,
@@ -816,6 +815,8 @@ export const XP_TODAY_AR = Object.freeze({
   lightLine: 'لا قرار يحبس أحدًا الآن. ما بقي للقراءة والرد لا يستعجلك.',
   // المتأخر حين يكون فيه رأي ثانٍ أو تحكيم: «بند» لا «قرار»
   lateItemsLine: (late, oldest) => `${countAr(late, 'بند واحد تجاوز مهلته', 'بندان تجاوزا مهلتهما', 'بنود تجاوزت مهلتها', 'بندًا تجاوز مهلته')}${oldest ? `، أقدمها ${oldest}` : ''}.`,
+  // خبير جديد بلا طلب ولا جلسة: لا يُقال له «أنجزت» ولم يبدأ
+  newLine: 'لا عمل ينتظرك بعد. يبدأ عملك بأول طلب يصلك.',
   unknown: 'جارٍ العدّ',
   failed: 'تعذّر العدّ',
 });
@@ -844,7 +845,7 @@ export const XP_CARD_LINK_AR = Object.freeze({
   forbiddenHint: 'قرارها لمستشار المشارك أو للفريق. إن وصلك رابطها خطأً فراسل فريق البرنامج.',
   missing: 'لم نجد هذه البطاقة',
   missingHint: 'قد يكون الرابط ناقصًا أو قديمًا.',
-  back: 'إلى صندوقك',
+  backTo: (from) => (from == null ? 'رجوع' : `إلى ${XP_VIEW_AR.tab[from]}`),
   file: 'افتح ملف المشارك',
   mailOpen: 'افتح قرار البطاقة',
   dailyOpen: 'افتح القرار',
@@ -870,7 +871,6 @@ export const XP_PREV_NOTE_AR = Object.freeze({
 export const XP_DEFS_AR = Object.freeze({
   open: 'ما معنى الأرقام؟',
   inbox: 'في صندوقك: كل ما ينتظر قرارك أو ردك، والمتأخر ما تجاوز مهلة نوعه.',
-  dates: 'مواعيد: جلساتك ولقاءات مجموعاتك القادمة.',
 });
 export const latePeopleAr = (n) => countAr(n, 'مشارك واحد تجاوز موعد مَعلم في مساره', 'مشاركان تجاوزا موعد مَعلم في مسارهما', 'مشاركين تجاوزوا موعد مَعلم في مسارهم', 'مشاركًا تجاوزوا موعد مَعلم في مسارهم');
 // البريد اليومي الواحد للخبير (تصور بريد الخبير وأرقامه، المرحلة 2، 2026-12-13): رأس بأعداد الأقسام الثلاثة من expert-counts،
@@ -991,8 +991,6 @@ export const XP_STALE_AR = Object.freeze({
 });
 // «الإشراف» في بوابة الخبير (المراحل S1 إلى S3، قرار المالك 2026-12-21): صفحة المشرف العام ولوحة قراره وتذكير المراجع
 export const XP_SUP_AR = Object.freeze({
-  tabs: 'أقسام بوابتك',
-  mine: 'صندوقك',
   title: 'الإشراف',
   hint: `ما ينتظر قرارًا عند كل مراجع. ما تتخذه هنا يُسجَّل باسم «${ROLE_AR.supervisor}».`,
   loading: 'جارٍ تحميل ما ينتظر في نطاقك',
@@ -1103,12 +1101,63 @@ export const XP_SUP_AR = Object.freeze({
     'expert-request.offered': 'عُرض على خبير', 'expert-request.declined': 'اعتذر الخبير', 'expert-request.expired': 'انقضت مهلة العرض', 'expert-request.unmatched': 'لا خبير مطابق', 'expert-request.reassign': 'أُعيد الإسناد',
   }),
 });
-export const XP_REF_AR = Object.freeze({
-  label: 'المرجع',
-  hint: 'ما تحتاجه عند الطلب. افتح ما تريد، ويبقى مفتوحًا إن نسخت الرابط أو رجعت إليه.',
-  mine: 'مشاركوك ومتابعتهم', sessions: 'الجلسات', hall: 'القاعة والحضور', more: 'تكليفاتك', follow: 'متابعة مشاركيك',
+// عروض بوابة الخبير في شريط واحد (?view= في xp-route.js)، ومفاتيحها XP_VIEWS. «الإشراف» للمشرف العام وحده
+export const XP_VIEW_AR = Object.freeze({
+  nav: 'أقسام بوابتك',
+  tab: Object.freeze({ '': 'صندوقك', people: 'مشاركوك', sessions: 'الجلسات والحضور', supervision: 'الإشراف' }),
+  waiting: (n) => `${countAr(n, 'بند واحد ينتظرك', 'بندان ينتظرانك', 'بنود تنتظرك', 'بندًا ينتظرك')}`,
+  live: 'فيه عمل اليوم',
+  today: 'عندك جلسة أو حضور اليوم.',
+  todayOpen: 'افتح الجلسات والحضور',
+  // ما يُقرَّر في «مشاركوك» ويُعدّ هنا: قوائم 360، والمقيّمون بانتظار تأكيد بريدهم
+  f360: (n) => `${countAr(n, 'قائمة مقيّمين واحدة تنتظر', 'قائمتا مقيّمين تنتظران', 'قوائم مقيّمين تنتظر', 'قائمة مقيّمين تنتظر')} اعتمادك.`,
+  raters: (n) => `${countAr(n, 'مقيّم واحد ينتظر', 'مقيّمان ينتظران', 'مقيّمين ينتظرون', 'مقيّمًا ينتظر')} تأكيد بريده.`,
+  peopleOpen: 'افتح مشاركوك',
+  follow: 'متابعة مشاركيك',
+  lateNone: 'متأخرون عن موعد مَعلم',
+  roster: 'كل المشاركين',
+  upcoming: 'جلساتك القادمة',
+  noUpcoming: 'لا جلسات قادمة.',
+  join: 'رابط الجلسة',
+  assignments: 'تكليفاتك',
+  back: '→ صندوقك',
+  // from: العرض الذي يعود إليه الرجوع فعلًا، وnull حين يعود إلى صفحة لا إلى عرض (ملف أو قرار)
+  backTo: (from) => (from == null ? '→ رجوع' : `→ ${XP_VIEW_AR.tab[from]}`),
+});
+// مساحة القرار في بوابة الخبير: وثيقة المبادرة (/x/c) وبطاقتها (/x/g)، وما يليهما في الطابور
+export const XP_WORK_AR = Object.freeze({
+  tabs: Object.freeze([['doc', 'الوثيقة'], ['changes', 'ما تغيّر'], ['decide', 'القرار']]),
+  tabsAria: 'أقسام صفحة القرار',
+  title: 'قرار وثيقة المبادرة',
+  queue: 'الطابور',
+  queueWork: 'بطاقات ووثائق',
+  queueAria: 'ما ينتظر قرارك',
+  navAria: 'التنقل بين ما ينتظر قرارك',
+  popup: 'افتحها في نافذة للطباعة ↗',
+  notWaiting: 'هذه الوثيقة ليست بانتظار قرارك الآن، فلا قرار عليها هنا.',
+  file: 'ملف المشارك',
+  noChanges: 'لا نسخة سابقة تُقارن بها، فهذا أول تقديم لها.',
+  submitted: (d) => `قُدّمت ${d}`,
+  loading: 'لحظة…',
+  rendering: 'تُجهَّز الوثيقة…',
+  download: 'تحميل PDF',
+  clean: 'تحميل نسخة نظيفة',
+  downloadFailed: 'تعذّر التحميل',
+  inspect: 'فحص ملء الشاشة',
+  decision: 'القرار',
+  next: 'التالي في الطابور ←',
+  nextTitle: 'التالي في الطابور (])',
+  prevKey: 'السابق (K)',
+  nextKey: 'التالي (J)',
 });
 // قائمة الحساب في الترويسة: المظهر والأرقام والشهادة والكتاب
+// لماذا الزر معطل: سطر مرئي مربوط بزره (DisabledWhy)، والحد نفسه يفرضه الخادم
+export const XP_WHY_AR = Object.freeze({
+  fix: 'التصحيح يحتاج ملاحظة (عشرة أحرف على الأقل)',
+  reply: 'اكتب إجابتك (عشرة أحرف على الأقل)',
+  back: 'اكتب ملاحظتك للمشارك أولًا',
+  returned: 'الإعادة تحتاج سببًا (عشرة أحرف على الأقل)',
+});
 export const XP_ACCOUNT_AR = Object.freeze({ menu: 'حسابي', numbers: 'أرقامك', certificate: 'شهادة ساعات الخبرة', certWhy: 'تُتاح بعد أول جلسة منعقدة', book: 'الكتاب الأم' });
 export const PORTAL_ROLE_AR = { expert: 'تعمل هنا بصفتك خبيرًا، وما تعتمده يُنسب إليك.', supervisor: 'تعمل هنا بصفتك المشرف العام: يصلك من بلا محكّم، وما تعتمده يُنسب إليك.' };
 // نبرة شارتي حالة الخبير وطلب الإسناد (المرحلة 16): تُقرأ عبر StatusChip وحده، فلا تحدد الشاشة النبرة في سطرها
@@ -1743,6 +1792,17 @@ export const PANEL_AR = Object.freeze({
   summarySave: 'احفظ الملخص',
   summarySaved: 'حُفظ ملخص اللجنة',
   summaryShort: 'الملخص قصير: 20 حرفًا على الأقل',
+  // محكّم فقط: رأس صفحته بما بقي عليه، وحين يسلّم كل بنوده
+  left: (/** @type {number} */ n, /** @type {string} */ due) => `${countAr(n, 'بقيت لك مبادرة واحدة', 'بقيت لك مبادرتان', 'مبادرات بقيت لك', 'مبادرة بقيت لك')}${due ? `، وأقرب موعد ${due}` : ''}.`,
+  // سطر المحكّم: «مبادرات» لما لم يسلّم تقييمه وحده، ولكل ما عداه جملته (panelParts في xp-inbox.js)
+  leftAll: (/** @type {{ open?: number, invites?: number, acks?: number, summaries?: number }} */ p, /** @type {string} */ due) => [
+    p.open ? PANEL_AR.left(p.open, due) : '',
+    p.invites ? `${countAr(p.invites, 'ترشيح واحد ينتظر', 'ترشيحان ينتظران', 'ترشيحات تنتظر', 'ترشيحًا ينتظر')} ردك.` : '',
+    p.acks ? 'اقرأ موجز مهام المحكّم وأقر به.' : '',
+    p.summaries ? `${countAr(p.summaries, 'ملخص واحد مطلوب', 'ملخصان مطلوبان', 'ملخصات مطلوبة', 'ملخصًا مطلوبًا')} منك رئيسًا للجنة.` : '',
+  ].filter(Boolean).join(' '),
+  allDone: 'سلّمت كل ما أُسند إليك. شكرًا لك.',
+  scoresNeeded: 'قدّر كل المعايير أولًا',
   notChair: 'الملخص لرئيس اللجنة وحده',
   notClosed: 'يُكتب الملخص بعد إغلاق التحكيم',
   notYours: 'هذا البند ليس مسندًا إليك',

@@ -33,8 +33,8 @@ describe('readFullThenLite', () => {
 describe('ExpertPortal يربطها', () => {
   const src = readFileSync(join(__dirname, 'screens/ExpertPortal.jsx'), 'utf8');
   it('التحميل الأول كامل بمهلة قصيرة ثم خفيف، وبعد الإجراء خفيف مباشرة', () => {
-    expect(src).toMatch(/readFullThenLite\(\(\) => xpCall\('xp\.dashboard', \{\}, \{ net: FULL_NET \}\), \(\) => xpCall\('xp\.dashboard', \{ lite: true \}\)\)/);
-    expect(src).toMatch(/lite \? readWithRetry\(\(\) => xpCall\('xp\.dashboard', \{ lite: true \}\)\)/);
+    expect(src).toContain("const light = () => xpCall('xp.dashboard', { lite: true });");
+    expect(src).toContain("(lite || !LIST_VIEWS.includes(at) ? readWithRetry(light) : readFullThenLite(() => xpCall('xp.dashboard', { view: at }, { net: FULL_NET }), light))");
     expect(src).toMatch(/FULL_NET = Object\.freeze\(\{ timeout: 9_000, budget: 0 \}\)/);
   });
   it('xpCall يمرر خيارات الشبكة إلى send', () => {

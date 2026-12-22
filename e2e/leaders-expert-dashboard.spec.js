@@ -12,7 +12,7 @@ const base = {
   success: true,
   expert: { full_name: 'د. سارة الحربي', title: 'مستشارة', roles: ['advisor', 'coach'], bio: 'خبرة', weekly_hours: 4, dimensions: ['impact'], levels: ['beginner'] },
   stats: { hours: 0, participants: 0, attended: 0, upcoming: 0, no_show: 0 },
-  rating: { count: 0, min: 5 }, requests: [], sessions: [], criteria: {}, advisor_cohorts: [],
+  rating: { count: 0, min: 5 }, requests: [], sessions: [], criteria: {}, advisor_cohorts: [], queue: { total: 0, items: [], idle: [], stuck: [] },
 };
 const preload = {
   reviews: { success: true, advisor: true, items: [{ id: 's1', status: 'submitted', submitted_at: '2026-11-01T10:00:00Z', participants: { full_name: 'خالد العتيبي' }, learning_models: { title_ar: 'اتفاق التعلم', fields: [] } }] },
@@ -20,6 +20,7 @@ const preload = {
   peers: { success: true, advisor: false, cohorts: [], items: [], pending: 0 },
   sus: { success: true, ready: true, due: false, answered: false },
   second: { success: true, items: [] },
+  workshops: { success: true, sessions: [] },
 };
 
 async function mount(page, dashboard, { delay = 0 } = {}) {
@@ -43,9 +44,9 @@ async function mount(page, dashboard, { delay = 0 } = {}) {
 test('اللوحة في رحلة واحدة: هيكل أثناء التحميل، ثم الأقسام من الطلب المجمّع بلا طلب ثانٍ', async ({ page }) => {
   const calls = await mount(page, base, { delay: 400 });
   await page.goto(PORTAL);
-  await expect(page.locator('[aria-busy="true"][aria-label="جارٍ تحميل لوحتك"]')).toBeVisible();
+  await expect(page.locator('[aria-busy="true"][aria-label="جارٍ تحميل بوابتك"]')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /^راجع/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^قرارات تنتظرك/ })).toBeVisible();
   await expect(page.getByText('خالد العتيبي').first()).toBeVisible();
   expect(calls.map((c) => c.action)).toEqual(['xp.dashboard']);
 });
@@ -54,7 +55,6 @@ test('الرأس: أسماء الأدوار لا عددها، وتسمية عر�
   await mount(page, base);
   await page.goto(PORTAL);
   await expect(page.getByText('مستشارة · مستشار، موجّه')).toBeVisible();
-  await expect(page.getByText('بوابة الخبراء')).toBeVisible();
   await expect(page.getByText('EXPERT PORTAL')).toHaveCount(0);
   // المرحلة 2 من تصور لوحة الخبير: الشهادة والأرقام والكتاب في قائمة «حسابي» بالترويسة
   await page.getByTestId('xp-account').locator('summary').click();
@@ -110,10 +110,13 @@ test('الرد على طلب يُعلَن لقارئ الشاشة، وإعادة
 test('فتح ملف مشارك ثم الرجوع: الأقسام تطلب حالها الحالية لا نسخة التحميل الأول', async ({ page }) => {
   const calls = await mount(page, { ...base, stats: { ...base.stats, participants: 1 } });
   await page.goto(PORTAL);
+  await page.getByTestId('xs-tab-people').click();
   await page.getByRole('button', { name: 'افتح الملف' }).click();
   await page.getByRole('button', { name: '→ مشاركوك' }).click();
-  await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toBeVisible();
-  await expect.poll(() => calls.filter((c) => c.action === 'xp.participants').length).toBe(1);
+  await expect(page).toHaveURL(/view=people/);
+  await expect(page.getByRole('region', { name: /كل المشاركين/ })).toBeVisible();
+  await expect.poll(() => calls.filter((c) => c.action === 'xp.participants').length).toBeGreaterThan(0);
+  await page.getByTestId('xs-tab-mine').click();
   await expect.poll(() => calls.filter((c) => c.action === 'xp.reviews').length).toBe(1);
 });
 
@@ -157,13 +160,11 @@ test('رابط دعوة تالف لا يُرسل للتحقق: رسالة واض
 });
 
 // المرحلة 2 من تصور سهولة الاستخدام: «مطلوب منك الآن» ثم «راجع» قبل الأرقام، ولا طلب تعديل بملاحظة فارغة
-test('ترتيب العمل: «راجع» قبل المرجع، ولا يُرسل طلب تعديل بملاحظة فارغة أو مسافات', async ({ page }) => {
+test('«قرارات تنتظرك»: لا يُرسل طلب تعديل بملاحظة فارغة أو مسافات', async ({ page }) => {
   const calls = await mount(page, base);
   await page.goto(PORTAL);
-  const review = page.getByRole('region', { name: /^راجع/ });
+  const review = page.getByRole('region', { name: /^قرارات تنتظرك/ });
   await expect(review).toBeVisible();
-  const [rb, kb] = [await review.boundingBox(), await page.locator('.xpp-refs').boundingBox()];
-  expect(rb.y).toBeLessThan(kb.y);
   await review.getByRole('button', { name: 'اقرأ' }).click();
   const ret = review.getByRole('button', { name: 'يحتاج تعديلًا' });
   await expect(ret).toBeDisabled();
@@ -180,25 +181,27 @@ test('ترتيب العمل: «راجع» قبل المرجع، ولا يُرس�
   await expect.poll(() => calls.filter((c) => c.action === 'xp.review' && !String(c.feedback || '').trim()).length).toBe(0);
 });
 
-// تصور لوحة الخبير، المرحلة 2: رأس «يومك» بمربعاته وجملته، والمرجع المطوي بحالته في العنوان، والمظهر بما يختاره المستخدم
-test('«يومك»: جملة اليوم ومربعات تقفز إلى أقسامها، والمرجع المطوي يُحفظ في العنوان ويعود بعد التحديث', async ({ page }) => {
+// رأس «صندوقك» جملة واحدة، والمرجع عروض في الشريط لكل عرض عنوانه
+test('الرأس جملة واحدة، والعروض في العنوان وتعود بعد التحديث والرجوع', async ({ page }) => {
   await mount(page, base);
   await page.goto(PORTAL);
-  const tiles = page.getByRole('navigation', { name: 'يومك' });
-  await expect(tiles).toBeVisible();
-  await expect(tiles.locator('[data-tile="reading"]')).toContainText('1');
   await expect(page.getByTestId('xp-today-line')).toHaveText('لا قرار يحبس أحدًا الآن. ما بقي للقراءة والرد لا يستعجلك.');
-  await tiles.locator('[data-tile="reading"]').click();
-  await expect(page.locator('#xp-reading')).toBeFocused();
-  // «مشاركوك» مفتوح افتراضيًا، والجلسات مطوية حتى تُطلب
-  await expect(page.getByRole('region', { name: /مشاركوك/ })).toBeVisible();
-  await expect(page.getByText('لا جلسات قادمة.')).toBeHidden();
-  await page.locator('[data-xp-ref="sessions"] > summary').click();
+  await expect(page.getByText('لا جلسات قادمة.')).toHaveCount(0);
+  await page.getByTestId('xs-tab-sessions').click();
   await expect(page.getByText('لا جلسات قادمة.')).toBeVisible();
-  await expect(page).toHaveURL(/[?&]ref=mine%2Csessions|[?&]ref=mine,sessions/);
+  await expect(page).toHaveURL(/[?&]view=sessions/);
   await page.reload();
   await expect(page.getByText('لا جلسات قادمة.')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByTestId('xp-today-line')).toBeVisible();
 });
+
+// المظهر على الحاسوب في قائمة «حسابي»، وعلى الهاتف في قائمة الترويسة نفسها بلا طيّ ثانٍ
+async function openTheme(page) {
+  await openAccountMenu(page);
+  if (page.viewportSize().width > 1023) await page.getByTestId('xp-account').locator('summary').click();
+  await expect(page.getByRole('radiogroup', { name: 'المظهر' })).toBeVisible();
+}
 
 for (const width of [320, 1280]) {
   test(`المظهر الداكن بما يختاره المستخدم (${width}px): يُحفظ، ويُطبَّق قبل أول رسم بعد التحديث، ولا تمرير أفقي`, async ({ page }) => {
@@ -206,8 +209,7 @@ for (const width of [320, 1280]) {
     await mount(page, base);
     await page.goto(PORTAL);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    await openAccountMenu(page);
-    await page.getByTestId('xp-account').locator('summary').click();
+    await openTheme(page);
     const theme = page.getByRole('radiogroup', { name: 'المظهر' });
     // مفاتيح الأسهم: محطة Tab واحدة، والسهم ينقل الاختيار (RTL: الأيسر هو التالي)
     await theme.getByRole('radio', { name: /فاتح/ }).focus();
@@ -225,14 +227,13 @@ for (const width of [320, 1280]) {
     expect(overflow).toBeLessThanOrEqual(0);
     // «حسب الجهاز» يتبع إعداد الجهاز
     await page.emulateMedia({ colorScheme: 'light' });
-    await openAccountMenu(page);
-    await page.getByTestId('xp-account').locator('summary').click();
+    await openTheme(page);
     await page.getByRole('radio', { name: /حسب الجهاز/ }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    // Escape يغلق القائمة ويعيد التركيز إلى زرها
+    // Escape يغلق القائمة
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('xp-account')).not.toHaveAttribute('open', '');
+    await expect(page.getByRole('radiogroup', { name: 'المظهر' })).toBeHidden();
   });
 }

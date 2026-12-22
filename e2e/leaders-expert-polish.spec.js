@@ -57,7 +57,7 @@ test('الهاتف 390: ورقة البطاقة معتمة، والصفحة خل
   await expect.poll(() => page.evaluate(() => document.body.classList.contains('xp-sheet-open'))).toBe(false);
 });
 
-test('الحاسوب 1280x900: أول بنود الصندوق ظاهرة بلا تمرير، وتعريف الأرقام مطوي، وجملة اليوم تفتح أول بند', async ({ page }) => {
+test('الحاسوب 1280x900: أول بنود الصندوق ظاهرة بلا تمرير، وتعريف الأرقام مطوي، وزر «أول بند» يفتحه', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mount(page);
   await page.goto(PORTAL);
@@ -67,7 +67,7 @@ test('الحاسوب 1280x900: أول بنود الصندوق ظاهرة بلا 
   await expect.poll(() => first.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(900);
   await expect(page.getByTestId('xp-defs')).not.toHaveAttribute('open', '');
   await expect(page.getByTestId('xp-inbox-def')).toHaveCount(0);
-  const go = page.getByTestId('xp-today-line');
+  const go = page.getByTestId('xp-open-first');
   await expect(go).toHaveRole('button');
   await go.click();
   const panel = page.locator('.xpp-focus');

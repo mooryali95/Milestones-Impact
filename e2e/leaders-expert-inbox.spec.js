@@ -53,7 +53,7 @@ async function mount(page, over = {}) {
   return calls;
 }
 
-test('كل بند مرة واحدة، والرأس و«يومك» و«الكل» عدد واحد', async ({ page }) => {
+test('كل بند مرة واحدة، والشريط و«الكل» عدد واحد', async ({ page }) => {
   await mount(page);
   await page.goto(PORTAL);
   const inbox = page.getByRole('region', { name: /^صندوقك/ });
@@ -61,7 +61,6 @@ test('كل بند مرة واحدة، والرأس و«يومك» و«الكل»
   await expect(page.getByText('مطلوب منك الآن')).toHaveCount(0);
   // بطاقة واحدة، وطلب تعديل، وعرض، وتقدير جلسة: أربعة
   await expect.poll(() => page.getByTestId('xp-inbox-total').innerText()).toBe('4');
-  await expect.poll(() => page.locator('[data-tile="inbox"] b').innerText()).toBe('4');
   const kinds = page.getByRole('radiogroup', { name: 'نوع العمل' });
   await expect(kinds.getByRole('radio')).toHaveText(['الكل 4', 'بطاقات 1', 'طلبات تعديل 1', 'عروض 1', 'تقييمات 1']);
   // عدد واحد لكل مفهوم: لا «ينتظرك الآن» ثانية في قائمة الحساب
@@ -92,8 +91,7 @@ test('الشريحة تصفّي وتُكتب في العنوان وتبقى بع
   await expect(kinds.getByRole('radio', { name: /عروض/ })).toHaveAttribute('aria-checked', 'true');
   await expect(page).toHaveURL(/[?&]k=offer/);
   await expect(page.getByRole('button', { name: 'أقبل' })).toBeVisible();
-  // مربع «في صندوقك» يرفع التصفية
-  await page.locator('[data-tile="inbox"]').click();
+  await kinds.getByRole('radio', { name: /^الكل/ }).click();
   await expect(kinds.getByRole('radio', { name: /^الكل/ })).toHaveAttribute('aria-checked', 'true');
   await expect(page).not.toHaveURL(/[?&]k=/);
 });
@@ -114,13 +112,13 @@ test('الرأي الثاني والتحكيم في الصندوق بشريحت�
   await expect(page).toHaveURL(/[?&]k=second/);
   await expect(page.getByTestId('second-inbox')).toBeVisible();
   await expect(page.getByTestId('panel-work')).toBeHidden();
-  await expect(page.getByRole('heading', { name: /^راجع/ })).toBeHidden();
+  await expect(page.getByRole('heading', { name: /^قرارات تنتظرك/ })).toBeHidden();
   await kinds.getByRole('radio', { name: /تحكيم/ }).click();
   await expect(page.getByTestId('panel-work')).toBeVisible();
   await expect(page.getByTestId('second-inbox')).toBeHidden();
 });
 
-test('«فريقي» تعرض مبادرات الفريق بقرارك وحدها، و«قراءة» المجموعات وحدها', async ({ page }) => {
+test('مبادرات الفريق صفوف في الطابور نفسه: «فريقي» تعرض ما بقرارك وحده، و«قراءة» المجموعات وحدها', async ({ page }) => {
   const rv = {
     ...reviews,
     items: [...reviews.items, { id: 'n1', participant_id: 'p5', status: 'submitted', submitted_at: ago(1), participants: { full_name: 'ريم الدوسري' }, learning_models: { key: 'reflection', title_ar: 'تأمل', fields: [] } }],
@@ -134,18 +132,18 @@ test('«فريقي» تعرض مبادرات الفريق بقرارك وحده�
   await page.goto(PORTAL);
   const kinds = page.getByRole('radiogroup', { name: 'نوع العمل' });
   await kinds.getByRole('radio', { name: /فريقي/ }).click();
-  await expect(page.getByTestId('xp-team-items')).toBeVisible();
+  await expect(page.getByTestId('xp-team-items')).toHaveCount(0);
   await expect(page.getByText('سعد المطيري')).toBeVisible();
   await expect(page.getByText('فهد الغامدي')).toHaveCount(0);
   await expect(page.getByTestId('xp-reading-sub')).toBeHidden();
-  await expect(page.getByTestId('xp-queue')).toHaveCount(0);
+  await expect(page.getByTestId('xp-queue').locator('.xpp-qrow')).toHaveCount(1);
   await kinds.getByRole('radio', { name: /قراءة/ }).click();
   await expect(page.getByTestId('xp-reading-sub')).toBeVisible();
   await expect(page.getByTestId('xp-decisions-sub')).toBeHidden();
   await kinds.getByRole('radio', { name: /بطاقات/ }).click();
   await expect(page.getByTestId('xp-queue')).toBeVisible();
   await expect(page.getByTestId('xp-reading-sub')).toBeHidden();
-  await expect(page.getByTestId('xp-team-items')).toHaveCount(0);
+  await expect(page.getByText('سعد المطيري')).toHaveCount(0);
   await kinds.getByRole('radio', { name: /^الكل/ }).click();
   await expect(page.getByText('فهد الغامدي')).toBeVisible();
 });

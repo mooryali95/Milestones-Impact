@@ -5,7 +5,7 @@
 // ويحسم نوع الإعادة المتاحة، ودرجة القبول تغذي مكون المشروع. عضو فريق الدفعة يطّلع ولا يقرّر (فرق الخبراء، المرحلة 1).
 import React, { useEffect, useState } from 'react';
 import { xpCall } from '../api.js';
-import { POPUP_BLOCKED } from '../ui.jsx';
+import { DisabledWhy, POPUP_BLOCKED } from '../ui.jsx';
 import { effectiveRubric, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import GapPanel from '../../../shared/ui/GapPanel.jsx';
 import { expertRole, gapSignals, sectionTitles } from '../../../shared/ui/gap-panel.js';
@@ -319,7 +319,7 @@ export function reviewContext(r) {
 // فهي تعرضه في عمودها). hasNext وonNext: «قرر ثم التالي» وزر ] في قائمة المستشار. globalKeys: الاختصارات في الصفحة كلها
 // teamOnly: فُتح من «مبادرات فريقي» فلا يُعرض القرار قبل معرفة الدور، وتعذّر القراءة يحجبه. غيره (المستشار في طابوره) يبقى على
 // سلوكه، والخادم يرفض من لا يقرّر على كل حال
-export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null, showChanges = true, hasNext = false, onNext = null, globalKeys = false, onReload = null, teamOnly = false, onJump = null }) {
+export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null, showChanges = true, hasNext = false, onNext = null, globalKeys = false, onReload = null, teamOnly = false, onJump = null, onLost = null, onTrack = null }) {
   const [x, setX] = useState(() => reviewContext(loaded));
   const [failed, setFailed] = useState(false);
   const [openErr, setOpenErr] = useState(null);
@@ -355,7 +355,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
       // سرعة القرار: يُرسل بعد عشر ثوانٍ تراجع (UNDO_MS)، أو فور المغادرة بطلب keepalive يكمل بعد إغلاق الصفحة
       confirm={askConfirm} submit={(body, { progress, keepalive } = {}) => decideWithCheck((opts) => xpCall('xp.capstone-review', { participant_id: pid, ...body }, { ...opts, ...(keepalive && { keepalive: true }) }), { progress })}
       hasNext={hasNext} onNextDoc={onNext} globalKeys={globalKeys} onClose={onClose} undoMs={UNDO_MS} templates keys={!phone}
-      onScores={setOwn}
+      onScores={setOwn} onLost={onLost} onTrack={onTrack}
       onStale={(m) => onDone?.(m, { stale: true })}
       onFailed={(r) => { if (r?.code === 'ai_reason') (onReload ? onReload() : load()); }}
       onDone={(r, o) => onDone?.(decisionDoneAr(r, o.decision, { accept: DECISION_FORM_AR.doneAccept, request: CHANGE_REQUEST_AR.sent }), o)}
@@ -445,7 +445,7 @@ export function SecondOpinionForm({ id, onDone, onClose }) {
       </label>
       {err && <p className="alert err small" role="alert">{err}</p>}
       <div className="row">
-        <button type="button" className="btn sm" disabled={!!busy || rubric.some((r) => !scores[r.key])} onClick={send} data-testid="second-send">{busy ? 'لحظة…' : SECOND_AR.send}</button>
+        <DisabledWhy why={rubric.some((r) => !scores[r.key]) ? PANEL_AR.scoresNeeded : null} text={PANEL_AR.scoresNeeded} id="second-why"><button type="button" className="btn sm" disabled={!!busy || rubric.some((r) => !scores[r.key])} onClick={send} data-testid="second-send">{busy ? 'لحظة…' : SECOND_AR.send}</button></DisabledWhy>
         <button type="button" className="link small" onClick={onClose}>إلغاء</button>
       </div>
     </div>
@@ -501,7 +501,7 @@ export function PanelJudgeForm({ item, onDone, onClose }) {
         <label className="row small"><input type="checkbox" checked={coi} onChange={(e) => setCoi(e.target.checked)} /> {PANEL_AR.coi}</label>
         {err && <p className="alert err small" role="alert">{err}</p>}
         <div className="row wrap">
-          <button type="button" className="btn sm" disabled={!coi || !!busy} onClick={open}>{busy === 'open' ? 'لحظة…' : PANEL_AR.open}</button>
+          <DisabledWhy why={coi ? null : PANEL_AR.coiNeeded} text={PANEL_AR.coiNeeded} id="panel-coi-why"><button type="button" className="btn sm" disabled={!coi || !!busy} onClick={open}>{busy === 'open' ? 'لحظة…' : PANEL_AR.open}</button></DisabledWhy>
           <span className="small muted">{PANEL_AR.releaseLead}</span>
           <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => giveBack('conflict')}>{PANEL_AR.release.conflict}</button>
           <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => giveBack('cannot')}>{PANEL_AR.release.cannot}</button>
@@ -524,7 +524,7 @@ export function PanelJudgeForm({ item, onDone, onClose }) {
       </label>
       {err && <p className="alert err small" role="alert">{err}</p>}
       <div className="row wrap">
-        <button type="button" className="btn sm" disabled={!!busy || !rubric.length || rubric.some((r) => !scores[r.key])} onClick={send} data-testid="panel-send">{busy === 'send' ? 'لحظة…' : PANEL_AR.submit}</button>
+        <DisabledWhy why={!rubric.length || rubric.some((r) => !scores[r.key]) ? PANEL_AR.scoresNeeded : null} text={PANEL_AR.scoresNeeded} id="panel-why"><button type="button" className="btn sm" disabled={!!busy || !rubric.length || rubric.some((r) => !scores[r.key])} onClick={send} data-testid="panel-send">{busy === 'send' ? 'لحظة…' : PANEL_AR.submit}</button></DisabledWhy>
         {d.state !== 'submitted' && <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => giveBack('cannot')}>{PANEL_AR.release.cannot}</button>}
         <button type="button" className="link small" onClick={onClose}>إغلاق</button>
       </div>
@@ -549,7 +549,7 @@ export function PanelSummaryForm({ versionId, onDone }) {
       <p className="small muted">{PANEL_AR.summaryLead}</p>
       <textarea className="input" rows={3} maxLength={1500} value={text} onChange={(e) => setText(e.target.value)} aria-label={PANEL_AR.summary} />
       {err && <p className="alert err small" role="alert">{err}</p>}
-      <div className="row"><button type="button" className="btn sm" disabled={busy || text.trim().length < 20} onClick={save}>{busy ? 'لحظة…' : PANEL_AR.summarySave}</button></div>
+      <div className="row"><DisabledWhy why={text.trim().length < 20 ? PANEL_AR.summaryShort : null} text={PANEL_AR.summaryShort} id={`sumwhy-${versionId}`}><button type="button" className="btn sm" disabled={busy || text.trim().length < 20} onClick={save}>{busy ? 'لحظة…' : PANEL_AR.summarySave}</button></DisabledWhy></div>
     </div>
   );
 }

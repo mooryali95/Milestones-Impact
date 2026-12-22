@@ -77,15 +77,15 @@ test('مشاركو الخبير وملف المشارك: المطلوب الآن
   await page.setViewportSize({ width: 1200, height: 1400 });
   await page.goto(PORTAL);
   await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toBeVisible();
-  const mine = page.getByRole('region', { name: /مشاركوك/ });
+  // القاعة في «الجلسات والحضور»، والملف من «مشاركوك»
+  await page.getByTestId('xs-tab-sessions').click();
+  await expect(page.getByRole('region', { name: 'القاعة الحية' })).toContainText('لا قاعة مفتوحة لهذه الدفعة');
+  await page.getByTestId('xs-tab-people').click();
+  const mine = page.getByRole('region', { name: /كل المشاركين/ });
   await expect(mine).toContainText('سارة الأحمد');
   await expect(mine).toContainText('4 إجراءات بانتظارك');
   // التأخير يُعرض على المعلم العالق وحده (المرحلة 1: «عالق N يومًا» بدل عدّ المعالم المتأخرة)
   await expect(mine).toContainText('عالق 4 أيام');
-  // القاعة من البوابة لدفعات المستشار
-  // المرحلة 2 من تصور لوحة الخبير: القاعة والحضور مقطع مطوي في المرجع يُفتح بطلبه
-  await page.locator('[data-xp-ref="hall"] > summary').click();
-  await expect(page.getByRole('region', { name: 'القاعة الحية' })).toContainText('لا قاعة مفتوحة لهذه الدفعة');
   await mine.getByRole('button', { name: 'افتح الملف' }).click();
 
   await expect(page.getByRole('heading', { name: 'سارة الأحمد' })).toBeVisible();
@@ -165,7 +165,8 @@ test('رفض الخادم في ملف المشارك يُعرض خطأً في ق
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(PORTAL);
-  await page.getByRole('region', { name: /مشاركوك/ }).getByRole('button', { name: 'افتح الملف' }).click();
+  await page.getByTestId('xs-tab-people').click();
+  await page.getByRole('region', { name: /كل المشاركين/ }).getByRole('button', { name: 'افتح الملف' }).click();
   await expect(page.getByRole('heading', { name: 'سارة الأحمد' })).toBeVisible();
 
   const fin = page.getByRole('region', { name: 'التقييم الختامي' });
@@ -208,8 +209,7 @@ test('رفض الخادم في لوحة الخبير: طابور الأقران 
   await expect(qErr).toBeInViewport();
   await noSuccessWith(page, 'تعذّر الحفظ');
 
-  // المرحلة 2 من تصور لوحة الخبير: القاعة والحضور مقطع مطوي في المرجع يُفتح بطلبه
-  await page.locator('[data-xp-ref="hall"] > summary').click();
+  await page.getByTestId('xs-tab-sessions').click();
   const hall = page.getByRole('region', { name: 'القاعة الحية' });
   await hall.getByRole('button', { name: 'افتح القاعة' }).click();
   await expect(hall.getByRole('alert')).toContainText('لا تملك فتح قاعة لهذه الدفعة');
@@ -237,10 +237,12 @@ test('لوحة الخبير: «ذكّر» العالق و«علّمها كلها
   await page.route(/functions\/v1\/leaders-api/, s.route);
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
   await page.goto(PORTAL);
+  await page.getByTestId('xs-tab-people').click();
   const idle = page.getByTestId('triage-idle');
   const nudge = await confirmSheet(page, { calls: s.calls, action: 'xp.nudge', verb: 'أرسل التذكير', text: 'يصل سارة الأحمد تذكير باسمك',
     open: () => idle.getByRole('button', { name: 'ذكّر' }).click() });
   expect(nudge.participant_ids).toEqual(['p1']);
+  await page.getByTestId('xs-tab-mine').click();
   const bulk = await confirmSheet(page, { calls: s.calls, action: 'xp.review-bulk', verb: 'علّمها مقروءة', text: 'ستُعلِّم تسليمين من سارة الأحمد مقروءًا',
     open: () => page.getByRole('button', { name: /علّمها كلها مقروءة/ }).click() });
   expect(bulk.participant_id).toBe('p1');
@@ -251,7 +253,8 @@ test('ملف المشارك: حذف ملاحظة الخبير بلوح تأكي�
   await page.route(/functions\/v1\/leaders-api/, s.route);
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
   await page.goto(PORTAL);
-  await page.getByRole('region', { name: /مشاركوك/ }).getByRole('button', { name: 'افتح الملف' }).click();
+  await page.getByTestId('xs-tab-people').click();
+  await page.getByRole('region', { name: /كل المشاركين/ }).getByRole('button', { name: 'افتح الملف' }).click();
   const notes = page.getByRole('region', { name: 'ملاحظات الملف' });
   await expect(notes).toContainText('يحتاج دعمًا في هيكلة المشروع.');
   const rm = await confirmSheet(page, { calls: s.calls, action: 'xp.observation-remove', verb: 'احذف الملاحظة', text: 'تُحذف الملاحظة من ملفه',
@@ -267,13 +270,15 @@ test('إجابة حُسمت في ملف المشارك تخرج من طلبات 
   const queue = page.locator('section[aria-labelledby="xp-peer"]');
   await expect(queue.getByRole('button', { name: 'أكّد' })).toHaveCount(2);
   await expect(page.getByTestId('xp-inbox-total')).toHaveText('2');
-  await page.getByRole('region', { name: /مشاركوك/ }).getByRole('button', { name: 'افتح الملف' }).click();
+  await page.getByTestId('xs-tab-people').click();
+  await page.getByRole('region', { name: /كل المشاركين/ }).getByRole('button', { name: 'افتح الملف' }).click();
   const peer = page.getByRole('region', { name: 'طلبات التوجيه' });
   for (const n of [1, 0]) {
     await peer.locator('.xf-answer').getByRole('button', { name: 'أكّد' }).first().click();
     await expect(peer.getByRole('button', { name: 'أكّد' })).toHaveCount(n);
   }
   await page.goBack();
+  await page.getByTestId('xs-tab-mine').click();
   await expect(queue).toBeVisible();
   await expect(queue.getByRole('button', { name: 'أكّد' })).toHaveCount(0);
   await expect(page.getByTestId('xp-peer-pending')).toHaveCount(0);

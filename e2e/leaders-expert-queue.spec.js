@@ -57,7 +57,7 @@ async function mount(page, o) {
 }
 const settle = (page, ms = 1200) => page.waitForTimeout(ms);
 
-test('طابور واحد: المتأخر أولًا أيًا كان نوعه، وطلب التعديل صف فيه، والعدد نفسه في الرأس و«يومك» و«الكل» والقسم', async ({ page }) => {
+test('طابور واحد: المتأخر أولًا أيًا كان نوعه، وطلب التعديل صف فيه، والعدد نفسه في الشريط و«الكل» والقسم', async ({ page }) => {
   await mount(page, { hall: null });
   const rows = page.getByTestId('xp-queue').locator('.xpp-qrow');
   await expect(rows).toHaveCount(4);
@@ -66,7 +66,6 @@ test('طابور واحد: المتأخر أولًا أيًا كان نوعه، 
   await expect(rows.nth(3)).toContainText('سالم بلا تأخر');
   for (const i of [0, 1, 2]) await expect(rows.nth(i)).toContainText('تجاوز المهلة');
   await expect(page.getByTestId('xp-inbox-total')).toHaveText('4');
-  await expect(page.locator('[data-tile="inbox"] b').first()).toHaveText('4');
   await expect(page.getByRole('radiogroup', { name: 'نوع العمل' }).getByRole('radio').first()).toHaveText('الكل 4');
   await expect(page.getByTestId('xp-decisions-sub')).toContainText('4');
   await expect(page.getByTestId('xp-today-line')).toContainText('3 قرارات تجاوزت مهلتها');
@@ -134,17 +133,20 @@ test('العرض الذي ينتهي خلال ست ساعات شريط فوق ا
   expect(await y('xp-queue')).toBeLessThan(await y('xp-offers-later'));
 });
 
-test('القاعة: لا سؤال ومقطعها مطوي، وبفتحه سؤال واحد لا سيل، وقاعة قائمة تفتح مقطعها', async ({ page }) => {
+test('القاعة: لا سؤال ما دام عرضها مغلقًا، وبفتحه سؤال واحد لا سيل', async ({ page }) => {
   const calls = await mount(page, { hall: null });
   await settle(page, 2500);
   expect(calls).not.toContain('xp.hall');
-  await page.locator('[data-xp-ref="hall"] > summary').click();
+  await page.getByTestId('xs-tab-sessions').click();
   await expect(page.getByRole('heading', { name: 'القاعة الحية' })).toBeVisible();
   await settle(page, 6000);
   await expect.poll(() => calls.filter((a) => a === 'xp.hall').length).toBe(1);
 });
-test('القاعة: قائمة لدفعته، فالمقطع يُفتح وحده', async ({ page }) => {
+test('القاعة: قائمة لدفعته، فسطر في «صندوقك» وشارة على عرضها يوصلان إليها', async ({ page }) => {
   await mount(page, { hall: 'k1' });
+  await expect(page.getByTestId('xs-tab-sessions')).toContainText('فيه عمل اليوم');
+  await page.getByTestId('xp-point-day').getByRole('button').click();
+  await expect(page).toHaveURL(/view=sessions/);
   await expect(page.getByRole('heading', { name: 'القاعة الحية' })).toBeVisible();
 });
 
@@ -194,7 +196,7 @@ const NO_FILE = { 'xp.participant': () => ({ success: false, message: 'ملف غ
 const toFile = async (page) => { await page.locator('.xpp-qrow', { hasText: 'منى التعديل' }).getByTestId('xp-q-review').click(); await expect(page.getByText('ملف غير متاح في المحاكاة')).toBeVisible(); };
 const SECOND = [{ id: 'so1', name: 'هند الشهري', due_date: '2099-01-01' }];
 
-test('الحمل بعد الرجوع بعمر القراءة لا بمدة الغياب، والورش تُطلب كل مرة', async ({ page }) => {
+test('الحمل بعد الرجوع بعمر القراءة لا بمدة الغياب، والورش تُطلب بفتح عرضها وحده', async ({ page }) => {
   await page.clock.install();
   const calls = await mount(page, { hall: null, second: SECOND, handlers: NO_FILE });
   const trip = async () => { const at = calls.length; await toFile(page); await page.goBack(); await expect(page.getByTestId('second-inbox')).toBeVisible(); await settle(page); return calls.slice(at); };
@@ -202,14 +204,17 @@ test('الحمل بعد الرجوع بعمر القراءة لا بمدة ال�
   const first = await trip();
   expect(first, 'القراءة عمرها ثلاث دقائق').not.toContain('xp.second-opinions');
   expect(first).not.toContain('xp.panel-items');
-  expect(first).toContain('xp.workshops');
+  expect(first).not.toContain('xp.workshops');
   expect(first).toContain('xp.peer-list');
   await page.clock.fastForward(3 * 60e3);
   const next = await trip();
-  for (const a of ['xp.second-opinions', 'xp.panel-calls', 'xp.panel-items', 'xp.workshops']) expect(next.filter((x) => x === a), a).toHaveLength(1);
+  for (const a of ['xp.second-opinions', 'xp.panel-calls', 'xp.panel-items']) expect(next.filter((x) => x === a), a).toHaveLength(1);
+  const at = calls.length;
+  await page.getByTestId('xs-tab-sessions').click();
+  await expect.poll(() => calls.slice(at).filter((x) => x === 'xp.workshops').length).toBe(1);
 });
 
-for (const [name, leave] of [['بزر العنصر', (page) => page.getByTestId('notify-item').locator('a.btn').click()], ['بزر الرجوع', (page) => page.getByRole('button', { name: /رجوع إلى لوحتك/ }).click()]]) {
+for (const [name, leave] of [['بزر العنصر', (page) => page.getByTestId('notify-item').locator('a.btn').click()], ['بزر الرجوع', (page) => page.getByRole('button', { name: '→ صندوقك' }).click()]]) {
   test(`الرسائل ثم اللوحة ${name}: البند الذي وصل بعد فتحها ظاهر ومعدود`, async ({ page }) => {
     let panel = EMPTY_PANEL, second = [];
     await mount(page, { hall: null, handlers: {
@@ -229,14 +234,13 @@ for (const [name, leave] of [['بزر العنصر', (page) => page.getByTestId(
 }
 
 test('قسم محمول سقط رسمه: الإعادة تطلبه من الخادم ولا تعيده فارغًا', async ({ page }) => {
-  // الدخول برابط ملف: الأقسام تُركَّب أول مرة من المحمول، وحمولة الدعوات بشكل غير متوقع تُسقط قسمها
+  // حمولة الدعوات بشكل غير متوقع تُسقط قسمها
   const good = { cohort_id: 'k1', cohort: 'دفعة الربيع', state: 'open', line: 'التحكيم مفتوح', can: {} };
   const calls = [];
   const h = world({ hall: null, preload: { panel_calls: { success: true, calls: [{ ...good, line: { bad: 1 } }] } }, handlers: { ...NO_FILE, 'xp.panel-calls': () => ({ success: true, calls: [good] }) } });
   await page.route(/functions\/v1\/leaders-api/, async (route) => { const b = JSON.parse(route.request().postData() || '{}'); calls.push(b.action); await route.fulfill({ json: h[b.action]?.(b) ?? { success: true } }); });
   await page.addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
-  await page.goto(`${PORTAL}/p/c1`);
-  await page.getByRole('button', { name: /مشاركوك/ }).click();
+  await page.goto(PORTAL);
   await expect(page.getByTestId('section-crash')).toHaveCount(1);
   expect(calls).not.toContain('xp.panel-calls');
   await page.getByTestId('xp-count-retry').click();
@@ -247,7 +251,7 @@ test('قسم محمول سقط رسمه: الإعادة تطلبه من الخا
 test('«افتح أول بند» يفتح الصف الأول ولو كان وثيقة، لا أول بطاقة بعده', async ({ page }) => {
   await mount(page, { hall: null, change: [] });
   await expect(page.getByTestId('xp-queue').locator('.xpp-qrow').first()).toContainText('ماهر الوثيقة');
-  await page.getByTestId('xp-today-line').click();
+  await page.getByTestId('xp-open-first').click();
   await expect(page).toHaveURL(/d1/);
   await expect(page.locator('.xpp-focus')).toHaveCount(0);
 });

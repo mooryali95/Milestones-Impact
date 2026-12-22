@@ -19,7 +19,7 @@
 //             tracking.get · tracking.save (متابعة تنفيذ المبادرة وأثرها بعد اعتمادها)
 //   للمنسق:   coord.me · coord.dashboard · coord.capstone · coord.logout (والدخول: coord.auth-start · coord.auth-verify)
 //   للإدارة:  admin.* بتوكن جلسة لوحة الإدارة نفسها (admin-api)
-import { preloadOf, withDeadline } from './preload-deadline.js';
+import { DEFERRED, preloadOf, withDeadline } from './preload-deadline.js';
 import { alertOps, carryoverAlert, clientIp, CONFIG, db, drainMailQueue, Fail, must, preflight, reply, requireConsent, secretEquals, stuckQueueAlert, unsubscribeRequest } from './core.ts';
 import { slackHello } from '../_shared/slack.ts';
 import { CONSENT_GATED, consentState, CONTACT_EMAIL } from './labels.js';
@@ -566,6 +566,12 @@ function logRefusal(action: string, status: number, code?: string, build: string
 }
 
 // منسق الجهة: جلسة مستقلة عن المشاركين، والجهة تُشتق منها لا من الطلب
+// أقسام كل عرض في بوابة الخبير. «صندوقك» معه الورش لأن شريطه يقول إن في اليوم جلسة، وصندوق المشاركين لأن طلبات التعديل منه
+const PRELOAD_OF: Record<string, string[]> = {
+  inbox: ['reviews', 'participants', 'peers', 'sus', 'workshops', 'second', 'panel_calls', 'panel_items', 'returned'],
+  people: ['participants', 'f360'],
+  sessions: ['workshops'],
+};
 // لوحة الخبير: الجلسة من expert_sessions، والخبير يُشتق منها على الخادم
 const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => Promise<unknown>> = {
   // لوحة الخبير في رحلة واحدة (البند 6.2 من تدقيق الإنتاج): كانت اللوحة تطلب الملخص ثم أربعة طلبات بعده، فتُدفع
@@ -593,18 +599,21 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
     // وجلسات دفعاته التي يعرض رمز حضورها (W2)، وطلبات الرأي الثاني المسندة إليه (الوثيقة الحية، المرحلة الرابعة)
     // لجنة التحكيم (PanelWork): الدعوة وبنود المحكّم في الرحلة نفسها، فلا طلب ثانٍ عند فتح اللوحة
     // كل قسم بمهلته (preload-deadline.js): المتأخر يُرجأ فيطلبه قسمه وحده، ويُسجَّل البطيء باسمه
-    const W = (name: string, action: string, p: Promise<unknown>) => withDeadline(name, settle(action, p));
+    // العرض المفتوح في البوابة (view، xp-route.js) يأخذ أقسامه وحدها، والباقي مُرجأ يطلبه عرضه حين يُفتح. بلا view (واجهة أقدم): الكل
+    const only = PRELOAD_OF[String(b.view ?? '')];
+    const W = (name: string, action: string, run: () => Promise<unknown>) => (only && !only.includes(name) ? DEFERRED : withDeadline(name, settle(action, run())));
     // «أعدتُها وتنتظر المشارك» (returnedMine): للاطلاع، في الرحلة نفسها فلا طلب ثانٍ عند فتح اللوحة
     const [reviews, participants, peers, sus, f360, workshops, second, panelCalls, panelItems, returned] = await Promise.all([
-      W('reviews', 'xp.reviews', V2.reviews(e)), W('participants', 'xp.participants', FL.participants(e)),
-      W('peers', 'xp.peer-list', PR.expertList(e)), W('sus', 'xp.sus-state', SU.state('expert', e)), W('f360', 'xp.f360', FT.gate('xp.f360').then((soft) => soft || FB.advisorList(e))),
-      W('workshops', 'xp.workshops', V.expertWorkshops(e)), W('second', 'xp.second-opinions', SO.xpSecondInbox(e)),
-      W('panel_calls', 'xp.panel-calls', PJ.xpPanelCalls(e)), W('panel_items', 'xp.panel-items', PJ.xpPanelItems(e, { sort: 'due', page: 1 })),
-      W('returned', 'xp.returned-mine', V2.returnedMine(e)),
+      W('reviews', 'xp.reviews', () => V2.reviews(e)), W('participants', 'xp.participants', () => FL.participants(e)),
+      W('peers', 'xp.peer-list', () => PR.expertList(e)), W('sus', 'xp.sus-state', () => SU.state('expert', e)), W('f360', 'xp.f360', () => FT.gate('xp.f360').then((soft) => soft || FB.advisorList(e))),
+      W('workshops', 'xp.workshops', () => V.expertWorkshops(e)), W('second', 'xp.second-opinions', () => SO.xpSecondInbox(e)),
+      W('panel_calls', 'xp.panel-calls', () => PJ.xpPanelCalls(e)), W('panel_items', 'xp.panel-items', () => PJ.xpPanelItems(e, { sort: 'due', page: 1 })),
+      W('returned', 'xp.returned-mine', () => V2.returnedMine(e)),
     ]);
     // صندوق الخبير الموحد (expertQueue): رأس اللوحة يقرأ عداده من قائمة «مشاركوك» نفسها، فلا يختلف رقمان
     const queue = (participants as any)?.success ? (participants as any).queue : null;
-    return { ...d, queue, preload: preloadOf({ reviews, participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems, returned }) };
+    // «صندوقك» يحتاج الصندوق وحده لا قائمة المشاركين: صفوفها لعرض «مشاركوك» فتُطلب هناك
+    return { ...d, queue, preload: preloadOf({ reviews, participants: only && b.view === 'inbox' ? DEFERRED : participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems, returned }) };
   },
   'xp.consent': (e) => E.portalConsent(e),
   // مركز رسائل الخبير وتفضيلات بريده (messages.ts، 20261129130000): صاحبه من جلسته وحدها
@@ -668,7 +677,7 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.sus-state': (e) => SU.state('expert', e),
   'xp.sus-submit': (e, b) => SU.submit('expert', e, b),
   // المرحلة 9: مشاركوه وملف كل منهم، والختامي والمعالم والقاعة لمستشار الدفعة
-  'xp.participants': (e) => FL.participants(e),
+  'xp.participants': (e, b) => FL.participants(e, b),
   // صندوق الخبير وحده (المرحلة 2): بنود مطبوعة بنوعها وقائمة العالقين، من مصدر «مشاركوك» نفسه
   'xp.queue': (e) => FL.queue(e),
   'xp.participant': (e, b) => FL.participant(e, b),

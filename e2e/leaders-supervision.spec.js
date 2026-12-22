@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { OVERVIEW_KINDS, overviewOf, slimPeople } from '../supabase/functions/leaders-api/supervisor-view.js';
-import { XP_COUNTS_AR, XP_SUP_AR as T } from '../supabase/functions/leaders-api/labels.js';
+import { XP_COUNTS_AR, XP_SUP_AR as T, XP_VIEW_AR } from '../supabase/functions/leaders-api/labels.js';
 
 const PORTAL = 'http://localhost:4304/x';
 const SUP = `${PORTAL}?view=supervision`;
@@ -208,6 +208,15 @@ test('مغادرة «الإشراف» في نافذة التراجع: القرا
   expect(n(calls, 'xp.overview-act')).toBe(1);
 });
 
+test('وثيقة فُتحت من «الإشراف»: زر الرجوع يسمي «الإشراف» ويعود إليه', async ({ page }) => {
+  await open(page, { url: `${SUP}&item=capstone:p3`, item: (b) => ({ success: true, mine: true, item: { kind: b.kind, id: b.id, participant_id: 'p3', participant: 'خالد العتيبي', kind_ar: 'وثيقة المبادرة', bucket: 'blocking', actions: [] }, content: contentOf(b.kind, b.id), history: [] }) });
+  await page.getByTestId('xs-open-decision').click();
+  await expect(page).toHaveURL(/\/x\/c\/p3/);
+  await page.getByRole('button', { name: XP_VIEW_AR.backTo('supervision') }).click();
+  await expect(page).toHaveURL(/view=supervision/);
+  await expect(page.getByTestId('xs-tab-sup')).toHaveAttribute('aria-current', 'page');
+});
+
 test('محكّم مستقل على مبادرة المشارك: يقرأ بلا قرار ولا تاريخ، والسبب في الشريط', async ({ page }) => {
   await open(page, { item: (b) => (b.kind === 'capstone' ? { success: true, mine: false, blind: true, history: [], item: { ...overviewOf({ items: ITEMS, people: PEOPLE }).items.find((x) => x.kind === 'capstone'), actions: [] }, content: { type: 'document', blind: true, doc: DOC } } : null) });
   await row(page, 'capstone:p3').getByTestId('xs-open').click();
@@ -238,7 +247,7 @@ test('العنوان: التحديث يبقي «الإشراف» والبند، 
   await expect(row(page, 'model_gate:g1').getByTestId('xs-open')).toBeFocused();
   await page.goBack();
   await expect(page.getByTestId('xp-supervision')).toHaveCount(0);
-  await expect(page.getByTestId('xs-tab-mine').or(page.getByTestId('xs-tab-sup'))).toBeVisible();
+  await expect(page.getByTestId('xs-tab-mine')).toHaveAttribute('aria-current', 'page');
   await expect(page).not.toHaveURL(/view=/);
 });
 
@@ -256,8 +265,7 @@ test('ما يرفضه الخادم: رسالته على الصف والبند ب
 
 test('الخبير العادي لا يرى شيئًا من «الإشراف»، ولو كتب عنوانه', async ({ page }) => {
   const calls = await open(page, { supervisor: false });
-  await expect(page.locator('.xpp-refs')).toBeVisible();
-  await expect(page.getByTestId('xs-tabs')).toHaveCount(0);
+  await expect(page.getByTestId('xs-tabs').getByRole('link')).toHaveText([/^صندوقك/, 'مشاركوك', 'الجلسات والحضور']);
   await expect(page.getByTestId('xp-supervision')).toHaveCount(0);
   await expect(page.getByText(T.title, { exact: true })).toHaveCount(0);
   await expect(page.getByText('نظرة المشرف')).toHaveCount(0);
@@ -273,7 +281,7 @@ test('ترويسة «الإشراف»: الرسائل والحساب والخر�
   await expect(page.locator('.xpp-head-btn.logout')).toBeVisible();
   await shot(page, 'view', true);
   await page.locator('.xp-msgs-btn').click();
-  await page.getByRole('button', { name: /رجوع إلى لوحتك/ }).click();
+  await page.getByRole('button', { name: '→ الإشراف' }).click();
   await expect(row(page, 'capstone:p3')).toBeVisible();
   await page.locator('.xpp-head-btn.logout').click();
   await expect.poll(() => n(calls, 'xp.logout')).toBe(1);

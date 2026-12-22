@@ -36,6 +36,16 @@ test('لوحة الخبير: لا تمرير أفقي', async ({ page }) => {
   await open(page, 'x', { 'xp.dashboard': XP });
   await expect(page.getByRole('heading', { name: /أهلًا د. سارة الحربي/ })).toBeVisible();
   await noHScroll(page);
+  // وكل عرض، وتبويباته كلها داخل الشاشة
+  for (const view of ['people', 'sessions']) {
+    const tab = page.getByTestId(`xs-tab-${view}`);
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-current', 'page');
+    const box = await tab.boundingBox();
+    expect(box.x, view).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, view).toBeLessThanOrEqual(195);
+    await noHScroll(page);
+  }
 });
 
 test('شريط التبويب السفلي: كل عناصره قابلة للوصول داخل الشاشة', async ({ page }) => {

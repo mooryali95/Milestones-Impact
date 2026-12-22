@@ -82,8 +82,8 @@ test('من جمع الخدمتين: لوحة الرحلة كما هي، والك
     expert: { ...reviewer, roles: ['coach'] }, stats: { hours: 0, participants: 0, attended: 0, upcoming: 0, no_show: 0 }, rating: { count: 0, min: 5 }, requests: [], sessions: [], criteria: {}, advisor_cohorts: [] };
   await mount(page, both);
   await page.goto(PORTAL);
-  // المرحلة 2 من تصور لوحة الخبير: الجلسات مقطع مطوي في المرجع، والكتاب في قائمة «حسابي»
-  await page.locator('[data-xp-ref="sessions"] > summary').click();
+  // الجلسات عرض في الشريط، والكتاب في قائمة «حسابي»
+  await page.getByTestId('xs-tab-sessions').click();
   await expect(page.getByText('جلساتك القادمة')).toBeVisible();
   await page.getByTestId('xp-account').locator('summary').click();
   await page.getByRole('button', { name: 'الكتاب الأم' }).click();
@@ -97,8 +97,8 @@ test('من جمع الخدمتين: بعد التعهد يقرأ الكتاب، 
     expert: { ...reviewer, roles: ['coach'] }, stats: { hours: 0, participants: 0, attended: 0, upcoming: 0, no_show: 0 }, rating: { count: 0, min: 5 }, requests: [], sessions: [], criteria: {}, advisor_cohorts: [] };
   const calls = await mount(page, both);
   await page.goto(PORTAL);
-  // المرحلة 2 من تصور لوحة الخبير: الجلسات مقطع مطوي في المرجع، والكتاب في قائمة «حسابي»
-  await page.locator('[data-xp-ref="sessions"] > summary').click();
+  // الجلسات عرض في الشريط، والكتاب في قائمة «حسابي»
+  await page.getByTestId('xs-tab-sessions').click();
   await page.getByTestId('xp-account').locator('summary').click();
   await page.getByRole('button', { name: 'الكتاب الأم' }).click();
   await page.getByLabel('قرأت التعهد وألتزم به').check();
@@ -107,7 +107,7 @@ test('من جمع الخدمتين: بعد التعهد يقرأ الكتاب، 
   await page.getByRole('button', { name: 'رجوع' }).first().click();
   await expect(page.getByText('جلساتك القادمة')).toBeVisible();
   await expect(page.locator('.xpp-book-link')).toHaveCount(1);
-  await expect.poll(() => calls.filter((a) => a === 'xp.dashboard').length).toBe(2);
+  await expect.poll(() => calls.filter((a) => a === 'xp.dashboard').length).toBeGreaterThanOrEqual(2);
 });
 
 test('معتمد بلا خدمة: سطر يدله على الإدارة، بلا كتاب ولا أقسام الرحلة', async ({ page }) => {

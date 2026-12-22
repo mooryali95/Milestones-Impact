@@ -182,8 +182,8 @@ describe('إمكانية الوصول (العيوب 6 و7 و8 و11 و12)', () =>
     const src = read('leaders-app/src/screens/ExpertPortal.jsx');
     expect(src).toContain('<h1 className="as-h2">لوحة الخبير</h1>');
     expect(src).toContain('<h1 className="as-h2">ملفك بانتظار الاعتماد</h1>');
-    // المستوى 3 لطبقتي «راجع» وحدهما (تصور لوحة الخبير، المرحلة 1): «قرارات تنتظرك» و«للقراءة» تحت عنوان القسم h2، فلا قفز في المستويات
-    expect(src.match(/<h3[^>]*>/g)).toEqual(['<h3 id="xp-decisions">', '<h3 id="xp-reading">']);
-    expect(src.indexOf('<h2 className="as-h3" id="xp-reviews">')).toBeLessThan(src.indexOf('<h3 id="xp-decisions">'));
+    // «قرارات تنتظرك» و«للقراءة» عنوانا قسمين h2، وh3 لما تحتهما (لوحة البطاقة ومجموعة النموذج)، فلا قفز في المستويات
+    for (const id of ['xp-decisions', 'xp-reading']) expect(src).toContain(`<h2 className="as-h3" id="${id}">`);
+    expect(src).not.toMatch(/<h5/);
   });
 });

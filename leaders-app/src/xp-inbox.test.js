@@ -112,11 +112,11 @@ describe('الرأي الثاني والتحكيم في الصندوق', () => {
 });
 
 describe('شرائح «راجع» تصفّي نوعها وحده', () => {
-  it('«فريقي» الفريق بقرارك وحده، و«قراءة» المجموعات وحدها، والبطاقات والوثائق والختامي الطابور وحده', () => {
-    expect(reviewParts('')).toEqual({ queue: true, team: true, teamDecideOnly: false, reading: true });
-    expect(reviewParts('team')).toEqual({ queue: false, team: true, teamDecideOnly: true, reading: false });
-    expect(reviewParts('reading')).toEqual({ queue: false, team: false, teamDecideOnly: false, reading: true });
-    for (const k of ['card', 'doc', 'final', 'change']) expect(reviewParts(k)).toEqual({ queue: true, team: false, teamDecideOnly: false, reading: false });
+  it('«فريقي» ما يقرّره وحده في الطابور، و«قراءة» المجموعات وحدها، والباقي الطابور وحده', () => {
+    expect(reviewParts('')).toEqual({ queue: true, teamDecideOnly: false, reading: true });
+    expect(reviewParts('team')).toEqual({ queue: true, teamDecideOnly: true, reading: false });
+    expect(reviewParts('reading')).toEqual({ queue: false, teamDecideOnly: false, reading: true });
+    for (const k of ['card', 'doc', 'final', 'change']) expect(reviewParts(k)).toEqual({ queue: true, teamDecideOnly: false, reading: false });
   });
   it('كل نوع في قسم واحد: لا شريحة تعرض نوعًا في قسمين', () => {
     for (const k of INBOX_KINDS.filter((x) => !INBOX_NO_CHIP.includes(x))) {
@@ -154,12 +154,12 @@ describe('جملة اليوم: «قرار» للقرارات وحدها و«بن
 });
 
 describe('البوابة تعرض الصندوق الواحد', () => {
-  it('لا «مطلوب منك الآن» ولا عدّ ثانٍ: الرأس و«يومك» وشريحة «الكل» من inboxTally نفسه', () => {
+  it('لا «مطلوب منك الآن» ولا عدّ ثانٍ: الرأس وعدد التبويب وشريحة «الكل» من inboxTally نفسه', () => {
     expect(src).not.toMatch(/<TriageBoard/);
     expect(src).not.toContain('d.queue.total');
     // عدد واحد لكل مفهوم: لا «ينتظرك الآن» ثانية في قائمة الحساب ولا «راجع N» في عنوان القسم
     expect(src).not.toContain('xp-queue-total');
-    expect(src).toMatch(/k: 'inbox', n: counted \? inbox\.total/);
+    expect(src).toContain('total={at ? undefined : counted ? inbox.total : null}');
     expect(src).toContain('const chips = inboxChips(inbox, XP_INBOX_AR, inboxK);');
     expect(XP_TODAY_AR.tiles.inbox).toBe('في صندوقك');
   });
@@ -174,7 +174,8 @@ describe('البوابة تعرض الصندوق الواحد', () => {
 });
 
 describe('الختامي المرفوع لغير المستشار', () => {
-  it('يظهر تحت «تقييم ختامي» و«الكل» وحدهما، لا تحت البطاقات والوثائق', () => {
-    expect(src).toMatch(/const finals = \(d\.team_finals \|\| \[\]\)\.length > 0 && onFile && \(!kind \|\| kind === 'final'\)/);
+  it('صف في الطابور الواحد نفسه، للمستشار ولغيره', () => {
+    expect(src).toContain('const finalsIn = shownAny && onFile ? d.team_finals || [] : [];');
+    expect(src).not.toContain('team-reviews');
   });
 });

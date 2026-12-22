@@ -7,6 +7,8 @@
 export const CONTACT_LIMITS = { message: 3, session: 3 };
 export const CONTACT_WINDOW_MS = 24 * 3600e3;
 export const CONTACT_ACTIONS = { message: 'expert.contact-message', session: 'expert.contact-session' };
+// ما لم يُرسل يُلغى بسطر ثانٍ في السجل (audit-claim.ts)، فلا يُحسب من الحد
+export const CONTACT_FAILED_ACTIONS = { message: 'expert.contact-message-failed', session: 'expert.contact-session-failed' };
 export const MESSAGE_MIN = 10, MESSAGE_MAX = 1500, NOTE_MAX = 500;
 export const SESSION_MAX_DAYS = 90;
 
@@ -58,7 +60,5 @@ export function sessionWhenAr(iso) {
 export const messageSubject = (expertName) => `رسالة من ${expertName} في برنامج القادة`;
 export const sessionSubject = (expertName) => `${expertName} يقترح عليك جلسة`;
 
-/** هل بلغ الحد: count ما سُجل في النافذة */
 /** نطاق رابط الحجز يُعرض نصًا في البريد */
 export const linkHost = (url) => { try { return new URL(url).host; } catch { return ''; } };
-export const overLimit = (kind, count) => (count ?? 0) >= CONTACT_LIMITS[kind];

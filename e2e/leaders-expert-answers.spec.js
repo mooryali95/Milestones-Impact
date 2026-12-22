@@ -33,8 +33,8 @@ async function openFile(page, scope) {
   const s = server(scope);
   await page.route(/functions\/v1\/leaders-api/, s.route);
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
-  await page.goto(PORTAL);
-  await page.getByRole('region', { name: /مشاركوك/ }).getByRole('button', { name: 'افتح الملف' }).click();
+  await page.goto(`${PORTAL}?view=people`);
+  await page.getByRole('region', { name: /كل المشاركين/ }).getByRole('button', { name: 'افتح الملف' }).click();
   await expect(page.getByRole('heading', { name: 'سارة الأحمد' })).toBeVisible();
   return s;
 }

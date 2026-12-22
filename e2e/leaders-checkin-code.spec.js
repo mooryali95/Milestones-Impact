@@ -160,7 +160,7 @@ test('بوابة الخبير: شاشة جلسة لم يُفتح رمزها تن
     calls.push(b);
     return route.fulfill({ json: { ...QR, open, refresh_in: 5, session: { ...QR.session, id: 'w4', title: 'اليوم الرابع' } } });
   });
-  await page.goto(`${APP}x`);
+  await page.goto(`${APP}x?view=sessions`);
   const card = page.getByRole('region', { name: 'رمز الحضور' });
   await expect(card.getByText('اليوم الرابع')).toBeVisible();
   if (SHOTS) await card.screenshot({ path: `${SHOTS}/w2-expert-list-390.png` });
@@ -262,7 +262,7 @@ const QR = { success: true, url: `https://leaders.sunkvalue.com/?checkin=${TOKEN
 test('بوابة الخبير: المكلف يعرض الرمز والأرقام الستة و«X من Y حضروا» على الجوال', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const calls = await expert(page, QR);
-  await page.goto(`${APP}x`);
+  await page.goto(`${APP}x?view=sessions`);
   const card = page.getByRole('region', { name: 'رمز الحضور' });
   await expect(card.getByText('اليوم الثالث')).toBeVisible();
   // الزر للجلستين: الجلسة التي لم يُفتح رمزها بعد تُفتح شاشتها الآن وتنتقل إلى الرمز وحدها
@@ -287,7 +287,7 @@ test('بوابة الخبير: المكلف يعرض الرمز والأرقام
 test('بوابة الخبير: غير المكلف بدفعة الجلسة يُرد برسالة الخادم ولا رمز', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await expert(page, { success: false, code: 'not_assigned', message: 'هذه الجلسة ليست من دفعاتك' });
-  await page.goto(`${APP}x`);
+  await page.goto(`${APP}x?view=sessions`);
   await page.getByRole('region', { name: 'رمز الحضور' }).getByRole('button', { name: 'اعرض رمز الحضور' }).first().click();
   const screen = page.getByRole('dialog', { name: 'رمز الحضور' });
   await expect(screen.getByRole('alert')).toHaveText('هذه الجلسة ليست من دفعاتك');

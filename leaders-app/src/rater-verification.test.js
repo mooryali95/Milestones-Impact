@@ -61,7 +61,7 @@ describe('الخادم', () => {
   });
   it('المستشار لمشاركي دفعاته، والمنسق لمشاركي جهته بصلاحية القائمة', () => {
     expect(api('file.ts')).toMatch(/confirmRater\(\{ kind: 'expert', email: e\.email \}, b, async \(pid\) => \(await expertScope\(e\)\)\.advisor\.has\(pid\)\)/);
-    expect(api('file.ts')).toMatch(/raters_pending: await awaitingFor\(\[\.\.\.scope\.advisor\]\)/);
+    expect(api('file.ts')).toMatch(/const waiting = await awaitingFor\(\[\.\.\.scope\.advisor\]\);[\s\S]*raters_pending: waiting \}/);
     const k = api('coordinator.ts');
     expect(k).toMatch(/if \(!coordPermissions\(c\.permissions\)\.list\) throw new Fail/);
     expect(k).toMatch(/\.eq\('organization_id', c\.organization_id\)\.maybeSingle\(\);\n\s+return !!data;/);

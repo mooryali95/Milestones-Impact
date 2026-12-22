@@ -16,7 +16,8 @@ import { waitDays } from './xp-triage.js';
 // صفوف الدفعة الواحدة في الطابور، ثم «اعرض المزيد»
 export const QUEUE_PAGE = 25;
 // change: طلب تعديل ما اعتُمد (بطاقة أو وثيقة أو ختامي معاد) من صندوق الخادم، وقراره في ملف المشارك
-export const QUEUE_KINDS = ['gate', 'doc', 'final', 'change'];
+// team: مبادرة من فريق دفعته (xp-team.js)، يقرّرها نائبًا أو يطّلع عليها
+export const QUEUE_KINDS = ['gate', 'doc', 'final', 'change', 'team'];
 // مهلة كل نوع بالأيام من INBOX_KINDS (عبر queue-order.js)، وnull لما لا مهلة له هناك
 export { QUEUE_ORDERS, QUEUE_SLA };
 
@@ -56,15 +57,18 @@ export function sortQueue(rows, order = 'late') {
 /**
  * الطابور من حمولة xp.reviews كما هي: البطاقات (gates من readingList)، والوثائق (capstones)، والتقييمات الختامية نائبًا (team_finals).
  * changes: طلبات التعديل من صندوق الخادم (queueExtras في xp-inbox.js)، صفوفًا في الطابور نفسه بمهلة نوعها من COUNT_KINDS.
- * @param {{ gates?: any[], caps?: any[], finals?: any[], changes?: any[] }} src
+ * team: مبادرات فريقه: ما يقرّره بين القرارات بعمره (بلا مهلة عليه)، وما يطّلع عليه آخر القائمة وخارج العدد.
+ * @param {{ gates?: any[], caps?: any[], finals?: any[], changes?: any[], team?: any[] }} src
  */
-export function decisionQueue({ gates = [], caps = [], finals = [], changes = [] } = {}, now = Date.now(), order = 'late') {
-  return sortQueue([
+export function decisionQueue({ gates = [], caps = [], finals = [], changes = [], team = [] } = {}, now = Date.now(), order = 'late') {
+  const teamRow = (x) => row('team', x, x.participant_id, now, { viewOnly: !x.can_decide });
+  return [...sortQueue([
     ...gates.map((x) => row('gate', x, x.id, now)),
     ...caps.map((x) => row('doc', x, x.participant_id, now, { revisions: x.revisions || 0 })),
     ...finals.map((x) => row('final', x, x.participant_id, now)),
     ...changes.map((x) => changeRow(x, now)),
-  ], order);
+    ...team.filter((x) => x.can_decide).map(teamRow),
+  ], order), ...sortQueue(team.filter((x) => !x.can_decide).map(teamRow), 'oldest')];
 }
 
 /** البحث بالاسم أو الجهة، وشرائح النوع والدفعة و«المحال إليّ» و«متأخر» */
@@ -77,16 +81,17 @@ export function filterQueue(rows, { q = '', kind = '', ref = false, late = false
 /**
  * الإجمالي الصادق لما يطابق الشرائح من أعداد الخادم (المرحلة 3)، أو null إن لم يُعرف (بحث بالاسم أو دفعة أو «المحال إليّ»:
  * لا عدد لها في الخادم، فيُقال المحمّل وحده). الأعداد بأصلها (مع حساب الاختبار) لأن الصفوف المعروضة تشمله بشارته.
- * finals: التقييمات الختامية نائبًا، وchanges: طلبات التعديل { total, late }، محمّلة كلها.
+ * finals: التقييمات الختامية نائبًا، وchanges: طلبات التعديل { total, late }، وteam: مبادرات الفريق، محمّلة كلها.
  */
-export function queueTotalFor(d, { q = '', kind = '', ref = false, late = false, cohort = '' } = {}, finals = 0, changes = { total: 0, late: 0 }) {
+export function queueTotalFor(d, { q = '', kind = '', ref = false, late = false, cohort = '' } = {}, finals = 0, changes = { total: 0, late: 0 }, team = 0) {
   if (!d || !Number.isFinite(d.gates_total) || !Number.isFinite(d.capstones_total) || String(q || '').trim() || ref || cohort) return null;
   const g = late ? d.gates_late : d.gates_total;
   const c = late ? d.capstones_late : d.capstones_total;
   if (!Number.isFinite(g) || !Number.isFinite(c)) return null;
   const f = late ? 0 : finals;
   const ch = late ? changes.late : changes.total;
-  return kind === 'gate' ? g : kind === 'doc' ? c : kind === 'final' ? f : kind === 'change' ? ch : g + c + f + ch;
+  const t = late ? 0 : team;
+  return kind === 'gate' ? g : kind === 'doc' ? c : kind === 'final' ? f : kind === 'change' ? ch : kind === 'team' ? t : g + c + f + ch + t;
 }
 
 /** إزاحة الصفحة التالية في الخادم: ما حُمِّل وما زال منتظرًا (المقضيّ خرج من طابور الخادم أيضًا) */
@@ -197,3 +202,29 @@ export function settleDoc(d, pid, now = Date.now()) {
 
 // البحث والشرائح تظهر متى زاد الطابور عن شاشة واحدة تقريبًا: دونها ضجيج بلا فائدة
 export const QUEUE_SEARCH_FROM = 6;
+
+/** «مساحة القرار»: ما له صفحة قرار من طابور الخادم (xp.reviews part = 'queue')، البطاقات والوثائق بترتيب «صندوقك» نفسه */
+export function workRows(d, now = Date.now()) {
+  if (!d?.success) return [];
+  return decisionQueue({ gates: (d.items || []).filter((x) => x.status === 'submitted' && isGateModel(x.learning_models?.key)), caps: d.capstones || [] }, now);
+}
+
+/** موضع بند في قائمة التنقل: رقمه وعددها والسابق والتالي (بلا دوران)، أو null لما ليس فيها */
+export function workPos(rows, key) {
+  const i = rows.findIndex((r) => r.key === key);
+  return i < 0 ? null : { index: i + 1, total: rows.length, prev: rows[i - 1] || null, next: rows[i + 1] || null };
+}
+
+/**
+ * ما قُرّر في هذه الزيارة، بمفتاح صفه: hold عند القرار (ونافذة التراجع)، وdone بعد حفظه، وdrop بالتراجع أو التعذّر.
+ * hides: يُخفى من قراءة بدأت قبل الحفظ. وما بدأ بعده يحمل حال الخادم، فالمعاد الذي سُلّم ثانية يظهر
+ */
+export function createSettled() {
+  const at = new Map();
+  return {
+    hold: (key) => { at.set(key, Infinity); },
+    done: (key, now = Date.now()) => { at.set(key, now); },
+    drop: (key) => { at.delete(key); },
+    hides: (key, readAt) => at.has(key) && readAt <= at.get(key),
+  };
+}

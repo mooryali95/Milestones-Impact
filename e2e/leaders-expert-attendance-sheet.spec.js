@@ -46,7 +46,7 @@ async function expert(page, width, { attendance = {}, sessions = SESSIONS } = {}
     await route.fulfill({ json: replies[b.action] ?? { success: true, items: [] } });
   });
   await page.addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
-  await page.goto(`${APP}x`);
+  await page.goto(`${APP}x?view=sessions`);
   return calls;
 }
 const shot = async (page, name) => { if (SHOTS) { await page.mouse.move(2, 2); await page.waitForTimeout(200); await page.screenshot({ path: `${SHOTS}/${name}-${page.viewportSize().width}.png` }); } };

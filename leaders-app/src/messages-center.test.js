@@ -269,11 +269,13 @@ describe('إغلاق «ينتظرك» في كل موضع إنجاز', () => {
     const mc = readFileSync(join(__dirname, 'screens/MessageCenter.jsx'), 'utf8');
     expect(mc).toMatch(/actionAnchor\?\.\(m\.ref\)/);
     expect(mc).toMatch(/T\.waitingGo/);
-    const { XP_ACTION_ANCHORS, xpActionAnchor } = await import('./screens/xp-anchors.js');
+    const { anchorView, XP_ACTION_ANCHORS, xpActionAnchor } = await import('./screens/xp-anchors.js');
     expect([xpActionAnchor('offer:1'), xpActionAnchor('peer:1'), xpActionAnchor('f360:1'), xpActionAnchor('model:p:m'), xpActionAnchor('rater-confirm:1'), xpActionAnchor('x:1'), xpActionAnchor(null)])
       .toEqual(['xp-offers', 'xp-peer', 'a360-h', 'xp-reviews', 'xp-mine', null, null]);
     const xp = readFileSync(join(__dirname, 'screens/ExpertPortal.jsx'), 'utf8') + readFileSync(join(__dirname, 'screens/Advisor360.jsx'), 'utf8');
     for (const id of Object.values(XP_ACTION_ANCHORS)) expect(xp).toMatch(new RegExp(`id="${id}"|id: '${id}'`));
+    // والعرض الذي فيه الموضع: 360 و«مشاركوك» في عرضهما، والباقي في «صندوقك»
+    expect(['a360-h', 'xp-mine', 'xp-panel', 'xp-offers'].map(anchorView)).toEqual(['people', 'people', '', '']);
     expect(xp).toMatch(/actionAnchor=\{xpActionAnchor\}/);
   });
 });

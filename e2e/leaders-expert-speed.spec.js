@@ -47,7 +47,7 @@ test('لوحة البطاقة في الحاسوب: ? وEsc وJ وK وR، وال�
   await page.goto(PORTAL);
   await page.getByTestId('xp-q-review').first().click();
   const panel = page.locator('.xpp-focus');
-  await expect(panel.locator('h4')).toContainText(order[0]);
+  await expect(panel.locator('.xpp-focus-head h3')).toContainText(order[0]);
   await expect(panel.getByTestId('xp-q-approve')).toHaveAttribute('aria-keyshortcuts', 'A');
   // ? يفتح قائمة الاختصارات وEsc يغلقها دون أن يغلق اللوحة
   await page.keyboard.press('Shift+Slash');
@@ -58,9 +58,9 @@ test('لوحة البطاقة في الحاسوب: ? وEsc وJ وK وR، وال�
   await expect(panel).toBeVisible();
   // J التالية وK السابقة
   await page.keyboard.press('j');
-  await expect(panel.locator('h4')).toContainText(order[1]);
+  await expect(panel.locator('.xpp-focus-head h3')).toContainText(order[1]);
   await page.keyboard.press('k');
-  await expect(panel.locator('h4')).toContainText(order[0]);
+  await expect(panel.locator('.xpp-focus-head h3')).toContainText(order[0]);
   // R إلى الملاحظة، والكتابة فيها لا تعتمد
   await page.keyboard.press('r');
   await expect(panel.getByTestId('xp-q-note')).toBeFocused();
@@ -79,11 +79,11 @@ test('لوحة البطاقة في الحاسوب: ? وEsc وJ وK وR، وال�
   await expect(toast).toContainText('تم الاعتماد');
   await expect(toast).toContainText('تراجع (10)');
   // البطاقة التالية مفتوحة فورًا
-  await expect(panel.locator('h4')).toContainText(order[1]);
+  await expect(panel.locator('.xpp-focus-head h3')).toContainText(order[1]);
   await shot(page, 'card-undo');
   await page.getByTestId('undo-btn').click();
   await expect(toast).toHaveCount(0);
-  await expect(panel.locator('h4')).toContainText(order[0]);
+  await expect(panel.locator('.xpp-focus-head h3')).toContainText(order[0]);
   await expect(panel.getByTestId('xp-q-note')).toHaveValue(/معايير القبول/);
   await page.clock.runFor(12_000);
   await expect.poll(() => sent(calls, 'xp.review')).toBe(0);

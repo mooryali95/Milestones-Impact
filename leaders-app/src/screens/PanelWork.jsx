@@ -9,7 +9,7 @@ import { xpCall } from '../api.js';
 import { PANEL_AR, XP_INBOX_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { PanelJudgeForm, PanelSummaryForm } from './CapstoneReview.jsx';
-import { panelCount, panelLate } from '../xp-inbox.js';
+import { panelCount, panelHas, panelLate, panelParts } from '../xp-inbox.js';
 import { transientFail } from '../xp-triage.js';
 
 const F = PANEL_AR.filters;
@@ -45,7 +45,8 @@ function CallCard({ c, brief, onOp, busy }) {
 // initial: من طلب اللوحة المجمّع (preload.panel_calls وpanel_items)، فلا طلب ثانٍ عند التحميل الأول
 // كل كتابة تحدّث ما تغيّر بها وحده: الدعوة قائمة الدعوات (والقبول والاعتذار البنود معها)، وتسليم بند أو ملخص قائمة البنود، ولا شيء بعد
 // فشل. onCount(العدد، المتأخر). onCalls وonItems: القراءة الكاملة للحمل بعد الرجوع، وnull حين لا تصلح (تعذّر أو قائمة مصفّاة)
-export default function PanelWork({ rev = 0, initialCalls, initialItems, onCount = null, onFail = null, onCalls = null, onItems = null }) {
+// focused: لا عمل له غير التحكيم، فالتصفية لا تظهر حتى تطول القائمة
+export default function PanelWork({ focused = false, rev = 0, initialCalls, initialItems, onCount = null, onFail = null, onCalls = null, onItems = null }) {
   const preCalls = initialCalls?.success ? initialCalls : null;
   const preItems = initialItems?.success ? initialItems : null;
   const [calls, setCalls] = useState(preCalls ? preCalls.calls || [] : null);
@@ -74,7 +75,7 @@ export default function PanelWork({ rev = 0, initialCalls, initialItems, onCount
     if (k === 'decline' || k === 'accept_invite') loadItems(f);
   };
   // العدد للصندوق الواحد في اللوحة (شريحة «تحكيم»): الدعوات والملخصات والبنود المفتوحة (panelCount)
-  useEffect(() => { if (calls || d) onCount?.(panelCount(calls, d), panelLate(d)); }, [calls, d]);
+  useEffect(() => { if (calls || d) onCount?.(panelCount(calls, d), panelLate(d), { has: panelHas(calls, d), parts: panelParts(calls, d), due: (d?.items || []).filter((x) => x.state === 'open' && x.due_date).map((x) => x.due_date).sort()[0] || null }); }, [calls, d]);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v, page: k === 'page' ? v : 1 }));
   const hasItems = (d?.total || 0) > 0 || (d?.progress?.total || 0) > 0 || (d?.summaries || []).length > 0;
   if (!calls?.length && !hasItems && !msg) return null;
@@ -96,7 +97,7 @@ export default function PanelWork({ rev = 0, initialCalls, initialItems, onCount
       {hasItems && (
         <>
           <p className="small muted">{PANEL_AR.lead}</p>
-          <div className="row wrap" role="group" aria-label="تصفية">
+          {(!focused || (d?.progress?.total || d?.total || 0) > 5 || f.cohort || f.org || f.status || f.due) && <div className="row wrap" role="group" aria-label="تصفية">
             {(d?.cohorts || []).length > 1 && (
               <label className="small row">{F.cohort}
                 <select value={f.cohort} onChange={(e) => set('cohort', e.target.value)}><option value="">{F.all}</option>{d.cohorts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
@@ -111,7 +112,7 @@ export default function PanelWork({ rev = 0, initialCalls, initialItems, onCount
               <select value={f.due} onChange={(e) => set('due', e.target.value)}><option value="">{F.all}</option><option value="soon">{F.soon}</option><option value="late">{F.late}</option></select></label>
             <label className="small row"><span className="sr-only">الترتيب</span>
               <select value={f.sort} onChange={(e) => set('sort', e.target.value)}><option value="due">{F.sortDue}</option><option value="name">{F.sortName}</option></select></label>
-          </div>
+          </div>}
           {!d?.items?.length ? <p className="small muted">{PANEL_AR.empty}</p> : d.items.map((x) => (
             <div key={x.id} className="xpp-torate" data-inbox-key={`panel::${x.id}`} data-testid="panel-item">
               <div className="row between wrap">

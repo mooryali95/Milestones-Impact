@@ -6,7 +6,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { xpCall } from '../api.js';
 import { CYCLE_STATUS_AR } from '../../../supabase/functions/leaders-api/feedback360.js';
-import { FEEDBACK_GROUP_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { DisabledWhy } from '../ui.jsx';
+import { FEEDBACK_GROUP_AR, XP_WHY_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { Report360Panel } from '../../../src/lib/Report360.jsx';
 import { useDialog } from '../../../src/lib/a11y.js';
 
@@ -83,7 +84,7 @@ export default function Advisor360({ initial }) {
           {open === c.id ? (
             <div className="stack" style={{ gap: 6 }}>
               <label className="field"><span>ملاحظتك للمشارك (تصله)</span><textarea className="input" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-              <div className="row"><button className="btn sm" disabled={busy || note.trim().length < 5} onClick={() => decide(c, 'return')}>أعدها بملاحظة</button><button className="link small" onClick={() => setOpen(null)}>إلغاء</button></div>
+              <div className="row"><DisabledWhy why={note.trim().length < 5 ? XP_WHY_AR.back : null} text={XP_WHY_AR.back} id={`a360why-${c.id}`}><button className="btn sm" disabled={busy || note.trim().length < 5} onClick={() => decide(c, 'return')}>أعدها بملاحظة</button></DisabledWhy><button className="link small" onClick={() => setOpen(null)}>إلغاء</button></div>
             </div>
           ) : (
             <div className="row"><button className="btn sm gold" disabled={busy} onClick={() => decide(c, 'approve')}>اعتمد القائمة وأرسل الدعوات</button><button className="link small" disabled={busy} onClick={() => { setOpen(c.id); setNote(''); }}>أعدها بملاحظة</button></div>

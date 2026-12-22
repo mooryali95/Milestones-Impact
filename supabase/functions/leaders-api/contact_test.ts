@@ -74,20 +74,72 @@ Deno.test('H13: حجب وسائل التواصل بإعداد البرنامج �
   } finally { resetSettingsCache(); }
 }));
 
-Deno.test('الحد الصارم: سطر التدقيق قبل الإرسال، ويُحذف إن تعذّر الإرسال فلا يُحسب', async () => {
-  const w: any = world();
-  const t: any = installFake(w);
-  const tables = t?.tables || w;
-  resetSettingsCache();
-  const real = globalThis.fetch, saved = CONFIG.resendKey;
-  CONFIG.resendKey = 're_key';
-  globalThis.fetch = (async () => new Response('down', { status: 500 })) as typeof fetch;
-  try { await CT.message(e, { participant_id: P, text: 'رسالة كافية الطول' }).catch(() => null); }
-  finally { globalThis.fetch = real; CONFIG.resendKey = saved; }
-  const rows = tables.audit_log.filter((a: any) => a.action === L.CONTACT_ACTIONS.message);
-  // إن رمى الإرسال حُذف السطر؛ وإن وضعه في الطابور (لا يرمي) بقي محسوبًا. في الحالين لا سطر بلا محاولة إرسال
-  assert(rows.length <= 1);
+// سجل التدقيق كما في الإنتاج: كل تعديل أو حذف فيه مرفوض
+const frozen = (w: any) => { const f: any = installFake(w, { fail: (table: string, op: any) => (table === 'audit_log' && ['update', 'delete'].includes(op.kind) ? { code: '42501', message: 'frozen' } : null) }); resetSettingsCache(); return f?.tables || w; };
+const send = () => CT.message(e, { participant_id: P, text: 'رسالة كافية الطول' });
+const book = () => CT.proposeSession(e, { participant_id: P, link: 'https://cal.example.com/me' });
+
+Deno.test('الحد الصارم: ما تعذّر إرساله يُلغى بسطر ثانٍ والسجل لا يُحذف منه، ولا يُحسب من الحد', async () => {
+  for (const [kind, go] of [['message', send], ['session', book]] as const) {
+    const t = frozen(world());
+    const of = (a: string) => t.audit_log.filter((x: any) => x.action === a);
+    const real = globalThis.fetch, saved = CONFIG.resendKey, err = console.error;
+    CONFIG.resendKey = 're_key'; console.error = () => {};
+    globalThis.fetch = (async () => new Response('{}', { status: 422 })) as typeof fetch;
+    try { for (let i = 0; i < L.CONTACT_LIMITS[kind] + 1; i++) assertEquals((await assertRejects(go) as any).code, 'mail_failed'); }
+    finally { globalThis.fetch = real; CONFIG.resendKey = saved; console.error = err; }
+    const rows = of(L.CONTACT_ACTIONS[kind]), gone = of(L.CONTACT_FAILED_ACTIONS[kind]);
+    assertEquals([rows.length, gone.length], [L.CONTACT_LIMITS[kind] + 1, L.CONTACT_LIMITS[kind] + 1]);
+    assertEquals(gone.map((x: any) => x.after.claim).sort(), rows.map((x: any) => String(x.id)).sort());
+    // بعد الأعطال يبقى الحد كاملًا لما يُرسل فعلًا
+    await withMail(async (mail) => {
+      for (let i = 0; i < L.CONTACT_LIMITS[kind]; i++) assert((await go()).success);
+      assertEquals((await assertRejects(go) as any).code, 'limited');
+      assertEquals(mail.length, L.CONTACT_LIMITS[kind]);
+    });
+  }
 });
+
+Deno.test('الحد الصارم: طلبات متزامنة: يمضي الأسبق بقدر الحد وحده ويُرفض ما بعده بلا بريد', () => withMail(async (mail) => {
+  const t = frozen(world());
+  const n = L.CONTACT_LIMITS.message;
+  const r = await Promise.allSettled(Array.from({ length: n + 2 }, send));
+  assertEquals(r.filter((x) => x.status === 'fulfilled').length, n);
+  assert(r.filter((x) => x.status === 'rejected').every((x: any) => x.reason.code === 'limited'));
+  assertEquals(mail.length, n);
+  assertEquals(t.audit_log.filter((a: any) => a.action === L.CONTACT_FAILED_ACTIONS.message).length, 2);
+  assertEquals((await assertRejects(send) as any).code, 'limited');
+}));
+
+// created_at وقت بدء المعاملة لا إتمامها: لاحقٌ قرأ قبل أن يُتم الأسبق ومضى، فالأسبق حين يقرأ يرى الزيادة ولا يرسل
+Deno.test('الحد الصارم: الأسبق الذي أتم كتابته بعد أن مضى اللاحق يُرفض، ومن ألغى اللاحقُ سطره له يمضي', async () => {
+  for (const released of [false, true]) await withMail(async (mail) => {
+    const w: any = world();
+    const row = (id: string, at: number, action = L.CONTACT_ACTIONS.message, after = {}) => ({ id, actor: e.email, action, entity: 'participants', entity_id: P, after, created_at: new Date(at).toISOString() });
+    w.audit_log = Array.from({ length: L.CONTACT_LIMITS.message - 1 }, (_, i) => row(`z${i}`, Date.now() - 6e4));
+    let t: any = null, came = false;
+    t = installFake(w, { fail: (table: string, op: any) => {
+      // إدراج سطرنا: معه يظهر سطر لاحق في الترتيب كان قد قرأ قبله
+      if (table === 'audit_log' && op.kind === 'insert' && !came) {
+        came = true;
+        (t?.tables || w).audit_log.push(row('late', Date.now() + 1000));
+        if (released) setTimeout(() => (t?.tables || w).audit_log.push(row('gone', Date.now(), L.CONTACT_FAILED_ACTIONS.message, { claim: 'late' })), 50);
+      }
+      return null;
+    } }) as any;
+    resetSettingsCache();
+    if (released) assert((await send()).success); else assertEquals((await assertRejects(send) as any).code, 'limited');
+    assert(came);
+    assertEquals(mail.length, released ? 1 : 0);
+  });
+});
+
+Deno.test('الحد لكل خبير على المشارك: ما أرسله غيره لا يُحسب عليه', () => withMail(async () => {
+  const w: any = world();
+  w.audit_log = Array.from({ length: L.CONTACT_LIMITS.message }, (_, i) => ({ id: `z${i}`, actor: 'other@example.com', action: L.CONTACT_ACTIONS.message, entity: 'participants', entity_id: P, created_at: new Date().toISOString() }));
+  frozen(w);
+  assert((await send()).success);
+}));
 
 Deno.test('contact.js: تنظيف الجلسة والرسالة', () => {
   const now = Date.parse('2026-11-30T10:00:00Z');
@@ -95,5 +147,4 @@ Deno.test('contact.js: تنظيف الجلسة والرسالة', () => {
   assertEquals(L.cleanSession({ starts_at: '2026-11-30T10:05:00Z' }, now).error, L.CONTACT_AR.sessionPast);
   assertEquals(L.cleanSession({ starts_at: '2027-06-01T10:00:00Z' }, now).error, L.CONTACT_AR.sessionFar);
   assertEquals(L.cleanSession({ link: 'https://cal.example.com/me' }, now).link, 'https://cal.example.com/me');
-  assertEquals(L.overLimit('message', 3), true);
 });

@@ -15,7 +15,8 @@ import { isCounted, listed } from './counting.ts';
 import { journeyApproved } from './logic.js';
 import { blindContent, blindReviewDoc } from './blind-doc.js';
 import { isGateModel } from './model-review.js';
-import { OVERVIEW_ACTION_AR, OVERVIEW_KINDS, overviewItems, overviewOf, liveReminds, REMIND_ACTION, REMIND_FAILED_ACTION, REMIND_LIMIT, REMIND_WINDOW_MS, remindable, slimPeople, SUPERVISOR_ROLE_AR } from './supervisor-view.js';
+import { claimOpen, claimRows, withClaim } from './audit-claim.ts';
+import { OVERVIEW_ACTION_AR, OVERVIEW_KINDS, overviewItems, overviewOf, REMIND_ACTION, REMIND_FAILED_ACTION, REMIND_LIMIT, REMIND_WINDOW_MS, remindable, slimPeople, SUPERVISOR_ROLE_AR } from './supervisor-view.js';
 import { expertRoleAr, XP_SUP_AR } from './labels.js';
 
 type Body = Record<string, any>;
@@ -220,25 +221,15 @@ async function historyOf(kind: string, id: string) {
 }
 
 // ── «ذكّره» (المرحلة S3): تذكير المراجع بما تجاوز مهلته عنده، بقالب بريده اليومي (expertDailyMail) ──
-// الحد: REMIND_LIMIT لكل مراجع في REMIND_WINDOW_MS أيًا كان المرسل، من سجل التدقيق نفسه بقاعدة contact.ts: السطر يُكتب قبل الإرسال
-// ثم تُعاد القراءة، فمن طلبين متزامنين يمضي الأسبق وحده. والسجل لا يُحذف منه: ما لم يُرسل يُلغى بسطر REMIND_FAILED_ACTION فلا يُحسب ولا يُعرض
-async function reminds(ids: string[], since: string | null = null): Promise<any[]> {
-  let q = db.from('audit_log').select('id, action, entity_id, after, created_at').in('action', [REMIND_ACTION, REMIND_FAILED_ACTION]).in('entity_id', ids);
-  if (since) q = q.gte('created_at', since);
-  // الأحدث أولًا: سطر الإلغاء أحدث من سطره، فلا يُقطع عنه بالسقف
-  const { data, error } = await q.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1000);
-  if (error) throw new Fail(XP_SUP_AR.busy, 503, 'busy');
-  return liveReminds((data || []) as any[]);
-}
+// الحد: REMIND_LIMIT لكل مراجع في REMIND_WINDOW_MS أيًا كان المرسل، من سجل التدقيق نفسه (audit-claim.ts، ومعه التواصل من ملف المشارك)
+const remindBusy = () => new Fail(XP_SUP_AR.busy, 503, 'busy');
 async function lastReminds(ids: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (!ids.length) return out;
-  const list = await reminds(ids).catch((err) => { console.error('supervisor reminds:', err?.message || err); return [] as any[]; });
+  const list = await claimRows({ action: REMIND_ACTION, released: REMIND_FAILED_ACTION, ids }, remindBusy).catch((err) => { console.error('supervisor reminds:', err?.message || err); return [] as any[]; });
   for (const r of list) if (!out.has(r.entity_id)) out.set(r.entity_id, r.created_at);
   return out;
 }
-// تذكيرات المراجع في النافذة، الأسبق أولًا
-const remindsInWindow = async (expertId: string) => (await reminds([expertId], new Date(Date.now() - REMIND_WINDOW_MS).toISOString())).reverse();
 export async function remindReviewer(e: any, b: Body) {
   await onlySupervisor(e);
   const id = String(b.expert_id || '');
@@ -251,24 +242,17 @@ export async function remindReviewer(e: any, b: Body) {
   const { data: x, error } = await db.from('experts').select('id, full_name, email, status, roles').eq('id', id).maybeSingle();
   if (error) throw new Fail(XP_SUP_AR.busy, 503, 'busy');
   if (!(x as any)?.email || !journeyApproved(x as any)) throw new Fail(XP_SUP_AR.remindNoMail, 409, 'no_mail');
-  const limited = () => new Fail(XP_SUP_AR.remindLimited, 429, 'limited');
-  if ((await remindsInWindow(id)).length >= REMIND_LIMIT) throw limited();
+  const claim = { action: REMIND_ACTION, released: REMIND_FAILED_ACTION, actor: `expert:${e.email}`, entityId: id, limit: REMIND_LIMIT, windowMs: REMIND_WINDOW_MS,
+    limited: () => new Fail(XP_SUP_AR.remindLimited, 429, 'limited'), busy: remindBusy };
+  await claimOpen(claim);
   // متن البريد من نظرة المراجع نفسه (مصدر بريده اليومي، loadDaily)، لا من نطاق المشرف: لا يُذكر له ما ليس عنده
   const [{ expertDailyMail }, { countsOf }, { sendMail }, own] = await Promise.all([import('./expert-daily.ts'), import('./expert-counts.js'), import('./core.ts'), overview(x, {}) as Promise<any>]);
   const supervised = own.fyi_by?.supervised || 0;
   const html = expertDailyMail({ expert: x as any, items: own.items, supervised }, countsOf(own.items, { supervised }), null, { footnote: XP_SUP_AR.remindFootnote });
-  const claim: any = await db.from('audit_log').insert({ actor_type: 'system', actor: `expert:${e.email}`, action: REMIND_ACTION, entity: 'experts', entity_id: id, before: null, after: { as: SUPERVISOR_ROLE_AR, late } }).select('id, created_at').single();
-  if (claim.error || !claim.data?.id) throw new Fail(XP_SUP_AR.busy, 500, 'audit_failed');
-  try {
-    if (!(await remindsInWindow(id)).slice(0, REMIND_LIMIT).some((r) => String(r.id) === String(claim.data.id))) throw limited();
-    await sendMail((x as any).email, XP_SUP_AR.remindSubject(late), html, [],
-      { category: 'expert_work', kind: 'notify', ref: `supervisor-remind:${claim.data.id}`, recipient: { kind: 'expert', id } });
-  } catch (err) {
-    await audit('system', `expert:${e.email}`, REMIND_FAILED_ACTION, 'experts', id, null, { claim: String(claim.data.id), reason: (err as any)?.code || 'error' })
-      .catch((x) => console.error('supervisor remind release:', x?.message || x));
-    throw err;
-  }
-  return { success: true, reminded_at: claim.data.created_at || new Date().toISOString(), message: XP_SUP_AR.reminded };
+  const row = await withClaim({ ...claim, entity: 'experts', after: { as: SUPERVISOR_ROLE_AR, late }, unlogged: () => new Fail(XP_SUP_AR.busy, 500, 'audit_failed') },
+    (c) => sendMail((x as any).email, XP_SUP_AR.remindSubject(late), html, [],
+      { category: 'expert_work', kind: 'notify', ref: `supervisor-remind:${c.id}`, recipient: { kind: 'expert', id } }));
+  return { success: true, reminded_at: row.created_at || new Date().toISOString(), message: XP_SUP_AR.reminded };
 }
 
 const decisionWord = (b: Body) => {
