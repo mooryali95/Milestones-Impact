@@ -88,7 +88,7 @@ test('المقيّم: تقديران لكل عبارة من رابط البري�
   await page.goto('http://localhost:4304/rate?t=abcdefghijklmnopqrstuvwxyz');
   // تقييم 360، المرحلة 1: دليل قصير قبل البدء، ثم سؤال الصلة، ثم العبارات، ثم ثلاثة أسئلة مفتوحة اختيارية
   await expect(page.getByRole('heading', { name: 'قبل أن تبدأ' })).toBeVisible();
-  await expect(page.getByText('لا يظهر تقديرك له منفردًا.')).toBeVisible();
+  await expect(page.getByText('يرى المشارك متوسط تقديرك لكل إطار، ولا يرى إجاباتك.')).toBeVisible();
   await page.getByRole('button', { name: 'ابدأ' }).click();
   await expect(page.getByRole('heading', { name: /سارة الأحمد/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'بقي 2' })).toBeDisabled();

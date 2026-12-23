@@ -77,6 +77,30 @@ Deno.test('الحذف: الصف قبل الملفات، والطلب يُغلق 
   } finally { unstore(); w.restore(); }
 });
 
+Deno.test('الحذف: بريد جلساته في الطابور يُحذف (له ولخبيرها باسمه)، وتعذّر قراءة جلساته يوقف التنفيذ قبل أن يُمس شيء', async () => {
+  for (const down of [false, true]) {
+    const t = seed();
+    t.coaching_sessions = [{ id: 's1', participant_id: PID }, { id: 's2', participant_id: 'other' }];
+    t.mail_queue.push(
+      { id: 'q6', to_email: 'sara@x.sa', ref: 's1', sent_at: null, gave_up_at: null, subject: 'موعد جلسة التوجيه' },
+      { id: 'q7', to_email: 'expert@x.sa', ref: 's1', sent_at: '2026-11-11T00:00:00Z', gave_up_at: null, subject: 'موعد جلسة توجيه مع مشاركك' },
+      { id: 'q8', to_email: 'expert@x.sa', ref: 's2', sent_at: null, gave_up_at: null, subject: 'موعد جلسة توجيه مع مشاركك' });
+    const w = installFake(t, { onDelete: setNull, fail: (table) => (down && table === 'coaching_sessions' ? { code: '57014', message: 'down' } : null) });
+    const unstore = fakeStorage([]);
+    try {
+      await withMail(() => withNet(async () => {
+        if (down) {
+          assertEquals((await assertRejects(exec, Fail) as InstanceType<typeof Fail>).status, 503);
+          assertEquals([w.tables.participants.length, w.tables.mail_queue.length], [1, 8]);
+        } else {
+          assertEquals((await exec() as any).success, true);
+          assertEquals(w.tables.mail_queue.map((m) => m.id), ['q3', 'q5', 'q8']);
+        }
+      }));
+    } finally { unstore(); w.restore(); }
+  }
+});
+
 Deno.test('الحذف الإداري بلا طلب: شهادة ملغاة تمنعه بقيدها فلا يُمس شيء: لا ملف، والطابور كما هو، ولا بريد', async () => {
   const log: string[] = [];
   const t = seed();

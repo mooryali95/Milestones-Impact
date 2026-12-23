@@ -336,11 +336,14 @@ export async function orgCohortSetups(orgIds: string[]) {
   const advs = advIds.length ? must(await db.from('experts').select('id, full_name, status, roles').in('id', advIds)) as any[] : [];
   const advName = new Map(advs.map((x: any) => [x.id, x.full_name]));
   const serving = new Set(advs.filter(journeyApproved).map((x: any) => x.id));
+  // خطة مواعيد رحلة السبرنتات (cohort-sessions.ts) على صف الدفعة، فيقرؤها cohortSetup كما في ملف الدفعة
+  const { withSessionPlans } = await import('./cohort-sessions.ts');
+  const plans = new Map((await withSessionPlans(Object.values(own).filter(Boolean) as any[])).map((c: any) => [c.id, c]));
   for (const id of orgIds) {
     const c = own[id];
     if (!c) { out[id] = null; continue; }
     const setup = cohortSetup({
-      cohort: c, advisorName: advName.get(c.advisor_expert_id) || null, advisorServes: serving.has(c.advisor_expert_id),
+      cohort: plans.get(c.id) || c, advisorName: advName.get(c.advisor_expert_id) || null, advisorServes: serving.has(c.advisor_expert_id),
       teamCount: (team.data || []).filter((t: any) => t.cohort_id === c.id).length,
       members: members[c.id] || 0, upcomingSessions: sessionsFor(c, (sess.data || []) as any[]), undatedSessions: undatedFor(c, (sess.data || []) as any[]),
     });
@@ -426,6 +429,8 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
   // المقام بالقاعدة نفسها بلا حساب الاختبار، فيبلغ العدّاد التمام («سلّمه 20 من 20» لا «من 21»)
   const agreeOf = agree ? memberCounts(people, enr.data || [], cohorts.data || [], (p) => !p.is_test) : null;
   const drafts = await draftChanges((programs.data || []).filter((p: any) => !p.archived_at).map((p: any) => p.id), versions.data || []);
+  const { withSessionPlans } = await import('./cohort-sessions.ts');
+  const planned = await withSessionPlans((cohorts.data || []) as any[]);
   return {
     success: true,
     programs: (programs.data || []).map((pr: any) => {
@@ -442,7 +447,7 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
         unpinned_cohorts: (cohorts.data || []).filter((c: any) => c.program_id === pr.id && !c.program_version_id).length,
       };
     }),
-    cohorts: (cohorts.data || []).map((c: any) => ({
+    cohorts: planned.map((c: any) => ({
       ...c, enrolled: enrolled[c.id] || 0, members: members[c.id] || 0, team_expert_ids: teams[c.id] || [], team_ready: true,
       deputy_pending: deputyPending ? deputyPending.has(c.id) : null,
       // قراءة لم تنجح تترك الحقل فارغًا، فلا يظهر في الملف بند خاطئ

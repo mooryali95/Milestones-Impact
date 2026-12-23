@@ -1,22 +1,24 @@
 -- قراءة فقط: حسابات يُرجَّح أنها للشخص نفسه (تحليل التكرار، بلاغ المالك 2026-11-25). لا يكتب شيئًا.
 -- البريد فريد أصلًا (participants_email_uniq على lower(email))، فالتكرار يأتي من بريدين مختلفين للشخص نفسه.
--- الاسم يُطبَّع: حذف التشكيل والمسافات والهمزات، فـ«خضر إدريس درسا» و«خضرإدريس درسا» اسم واحد.
+-- الاسم يُطبَّع: حذف التشكيل والمسافات والهمزات، فـ«عبد الله أحمد» و«عبدالله احمد» اسم واحد.
 -- البريد يُطبَّع على طريقة Gmail: حذف النقاط وما بعد + في الجزء المحلي.
+-- الاسم والبريد والهاتف للمطابقة وحدها ولا يُطبع منها شيء (السجل علني): الناتج معرّفات مختصرة تُفتح من لوحة الإدارة.
 
--- 1) مجموعات الاسم المطبَّع المتكرر بين الحسابات الحقيقية: الاسم، والبريد مقنَّعًا، والهاتف، والجهة، والإنشاء، والنشاط
+-- 1) مجموعات الاسم المطبَّع المتكرر بين الحسابات الحقيقية: لكل حساب مجموعته ومعرّفه المختصر، وهل هاتفه هاتف آخر في مجموعته، والإنشاء، وهل دخل، والنشاط
 with p as (
-  select id, full_name, email, phone, organization_id, created_at, last_login_at, source,
+  select id, organization_id, created_at, last_login_at is not null as logged_in, source,
+         right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 9) as ph,
          regexp_replace(translate(lower(full_name), 'أإآىةًٌٍَُِّْـ', 'اااه'), '\s+', '', 'g') as nkey
     from leaders.participants where coalesce(is_demo, false) = false),
-g as (select nkey from p group by nkey having count(*) > 1)
+g as (select nkey, row_number() over (order by min(created_at), nkey) as no from p group by nkey having count(*) > 1)
 select true as ok, coalesce(string_agg(
-         p.full_name || ' · ' || left(split_part(p.email, '@', 1), 3) || '…@' || split_part(p.email, '@', 2)
-         || ' · هاتف=' || coalesce(right(p.phone, 4), '-')
-         || ' · أُنشئ=' || to_char(p.created_at, 'MM-DD HH24:MI')
-         || ' · آخر دخول=' || coalesce(to_char(p.last_login_at, 'MM-DD'), 'لا')
+         'مجموعة ' || g.no || ' · ' || left(p.id::text, 8)
+         || ' · هاتف مشترك=' || case when length(p.ph) >= 8 and exists (select 1 from p o where o.nkey = p.nkey and o.id <> p.id and o.ph = p.ph) then 'نعم' else 'لا' end
+         || ' · أُنشئ=' || to_char(p.created_at, 'MM-DD')
+         || ' · دخل=' || case when p.logged_in then 'نعم' else 'لا' end
          || ' · مصدر=' || coalesce(p.source, '-') || ' · تقدم=' || (select count(*) from leaders.participant_requirements r where r.participant_id = p.id)
          || ' · وثيقة=' || (select count(*) from leaders.capstones c where c.participant_id = p.id),
-       ' | ' order by p.nkey, p.created_at), 'لا تكرار بالاسم') as detail
+       ' | ' order by g.no, p.created_at), 'لا تكرار بالاسم') as detail
   from p join g using (nkey);
 
 -- 2) بريد يتكرر بعد تطبيع Gmail (نقاط أو +وسم) لحسابات مختلفة

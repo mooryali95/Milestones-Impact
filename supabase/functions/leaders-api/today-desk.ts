@@ -44,7 +44,8 @@ export async function today(_b: Body = {}, loaders: Record<string, () => Promise
   });
   // الجهات: الصفوف، وتعذّر جاهزية دفعاتها مصدر فرعي يُسمّى وحده (لا «جاهزية مكتملة» وهي لم تُقرأ)
   if (src.orgs && !Array.isArray(src.orgs)) {
-    if (src.orgs.setups_failed) skipped.push('org_setups');
+    // ودفعة جهة تعذّرت خطة مواعيدها وحدها (بند unchecked) كذلك: بند الدفعة لم يُفحص، فلا يُقال «لا تنبيه»
+    if (src.orgs.setups_failed || (src.orgs.rows || []).some((o: any) => (o.cohort_setup?.setup || []).some((x: any) => x.unchecked))) skipped.push('org_setups');
     src.orgs = src.orgs.rows;
   }
   // العضوية والورش من رد الدفعات نفسه، وجلسات التوجيه من قراءتها. تعذّر الدفعات كلها يكفي اسمه وحده

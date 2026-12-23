@@ -169,7 +169,10 @@ async function readiness() {
   const ids = [...new Set((cohorts.data || []).map((c: any) => c.advisor_expert_id).filter(Boolean))] as string[];
   const ex = ids.length ? await db.from('experts').select('id, status, roles').in('id', ids) : { data: [] as any[], error: null };
   const advisors = ex.error ? null : (ex.data || []).filter(journeyApproved).map((e: any) => e.id);
-  return [...setup, ...launchReadiness({ organizations: orgs.data || [], cohorts: cohorts.data || [], sessions: sessions.data || [], finalEval: (prog.data as any)?.final_eval ?? null, advisors })];
+  // خطة مواعيد رحلة السبرنتات على صف الدفعة، كما في ملفها وصفحة جهتها (cohort-sessions.ts)
+  const { withSessionPlans } = await import('./cohort-sessions.ts');
+  const planned = await withSessionPlans((cohorts.data || []) as any[]);
+  return [...setup, ...launchReadiness({ organizations: orgs.data || [], cohorts: planned, sessions: sessions.data || [], finalEval: (prog.data as any)?.final_eval ?? null, advisors })];
 }
 
 // زيارات الموقع بالمرشحات (قرار المالك «العمود الأوسط» 2026-11-29): analytics_report للفترة والسابقة، وكل مرشح يمر بـ visitFilters،

@@ -17,6 +17,9 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 // الأحكام المشتركة مع حالة النظام في اللوحة (system.ts): الأسرار، والترحيلات بوسم بوابة النشر، وبنود م2 الآلية
 import { launchReadiness, migrationsSummary, missingRequiredSecrets, pendingMigrations, REQUIRED_SECRETS } from '../../supabase/functions/leaders-api/readiness.js';
+import { usesHandbook } from '../../supabase/functions/leaders-api/cohort-setup.js';
+import { LIVE } from '../../supabase/functions/leaders-api/cohort-running.js';
+import { plannedItems, sessionPlans } from '../../supabase/functions/leaders-api/session-plan.js';
 import { MIGRATION_GATES, MIGRATIONS } from '../../supabase/functions/leaders-api/migrations.js';
 
 export const BASE_SCORE = 7.5;
@@ -197,6 +200,45 @@ async function safe(fn) {
   try { return await fn(); } catch (e) { return { status: 'unknown', reason: `تعذّر الفحص: ${e.message}` }; }
 }
 
+// خطة مواعيد دفعات الجهات التي رحلتها سبرنتات (m2.sessions): الحكم في session-plan.js نفسه الذي يقرؤه ملف الدفعة، والقراءة هنا
+// بالاستعلام المباشر. تحمل الدفعة session_plan، أو session_plan_failed إن تعذّرت قراءة فتصير النقطة «تعذّر الفحص» لا ناجحة.
+// المعرّفات والمستويات تُقرأ للعد في الذاكرة وحدها: لا تُكتب في التقرير ولا في السجل
+const jsonOf = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
+const LIVE_ORG = `select id from leaders.cohorts where organization_id is not null and program_version_id is not null and status in ('open', 'running')`;
+export async function gateCohorts(cohorts, query = sql) {
+  let asked = cohorts.filter((c) => c.organization_id && c.program_version_id && LIVE.has(c.status) && !usesHandbook(c)).map((c) => c.id);
+  if (!asked.length) return cohorts;
+  try {
+    const [rows, vers] = await Promise.all([
+      query(`select id, program_id, program_version_id, delivery, schedule, to_jsonb(hidden_requirements) as hidden_requirements, level_mode, content_level from leaders.cohorts where id in (${LIVE_ORG})`),
+      query(`select id, program_id, data from leaders.program_versions where id in (select program_version_id from leaders.cohorts where id in (${LIVE_ORG}))`),
+    ]);
+    const versions = vers.map((v) => ({ ...v, data: jsonOf(v.data) }));
+    const planned = rows.map((c) => ({ ...c, delivery: jsonOf(c.delivery), schedule: jsonOf(c.schedule), hidden_requirements: jsonOf(c.hidden_requirements) }))
+      .filter((c) => asked.includes(c.id) && plannedItems(c, versions.find((v) => v.id === c.program_version_id))?.length);
+    asked = planned.map((c) => c.id);
+    if (!asked.length) return cohorts;
+    const members = `select participant_id from leaders.enrollments where status <> 'withdrawn' and cohort_id in (${LIVE_ORG})`;
+    const [workshops, coaching, enrollments, participants, placements, overrides, groups, groupMembers] = await Promise.all([
+      query(`select id, requirement_id, cohort_id, active, starts_at, (to_jsonb(w)->>'optional')::boolean as optional, to_jsonb(w)->>'group_id' as group_id from leaders.workshop_sessions w where active`),
+      query(`select participant_id, requirement_id, status from leaders.coaching_sessions where status <> 'cancelled' and participant_id in (${members})`),
+      query(`select participant_id, cohort_id, status from leaders.enrollments where status <> 'withdrawn' and cohort_id in (${LIVE_ORG})`),
+      query(`select id, status from leaders.participants where not is_demo and not is_test and id in (${members})`),
+      query(`select participant_id, dimension, level, approved_at from leaders.placements where participant_id in (${members})`),
+      query(`select participant_id, program_id, stage_key, action from leaders.participant_stage_overrides where participant_id in (${members})`),
+      query(`select id, cohort_id from leaders.cohort_groups where cohort_id in (${LIVE_ORG})`),
+      query(`select group_id, participant_id from leaders.cohort_group_members where cohort_id in (${LIVE_ORG})`),
+    ]);
+    const plans = sessionPlans({ cohorts: planned, versions, workshops, coaching, enrollments, participants, placements, overrides, groups, groupMembers });
+    return cohorts.map((c) => (plans.has(c.id) ? { ...c, session_plan: plans.get(c.id) } : c));
+  } catch (e) {
+    console.error(`خطة المواعيد: ${e.message}`);
+    return cohorts.map((c) => (asked.includes(c.id) ? { ...c, session_plan_failed: true } : c));
+  }
+}
+/** نقطة من بند الجاهزية: ما تعذّرت قراءته «تعذّر الفحص» لا فشل ولا نجاح */
+export const gateOfItem = (item) => (item.unchecked ? { status: 'unknown', reason: item.label } : { ok: item.ok, reason: item.label });
+
 export async function collect() {
   const f = {};
   // القائمة والوسم من migrations.js (يطابق المجلد بحارس CI)، كما تقرؤهما حالة النظام. حكم النقطة كما كان: أي ترحيل غير
@@ -237,18 +279,19 @@ export async function collect() {
   // بنود م2 الآلية بأحكام readiness.js على الصفوف نفسها التي تقرؤها حالة النظام (لا عبور بالفراغ: بلا جهة فعّالة أو
   // دفعة جهة مفتوحة أو جارية تبقى النقطة مفتوحة). تعذّر أي قراءة يجعل النقاط الست «تعذّر الفحص»
   const m2 = await safe(async () => {
-    const [organizations, cohorts, sessions, prog] = await Promise.all([
+    const [organizations, listed, sessions, prog] = await Promise.all([
       sql(`select id, name, status from leaders.organizations where status = 'active'`),
-      sql(`select id, name, organization_id, status, is_default, advisor_expert_id, content_release, program_version_id, delivery from leaders.cohorts`),
+      sql(`select id, name, organization_id, status, is_default, advisor_expert_id, content_release, program_version_id, delivery, starts_on, ends_on from leaders.cohorts`),
       // optional من to_jsonb: يُقرأ قبل ترحيل عموده (20261122100000) فارغًا وبعده بقيمته، والورشة الاختيارية لا تُعد جلسة (optional.js)
       sql(`select cohort_id, active, starts_at, ends_at, (to_jsonb(w)->>'optional')::boolean as optional from leaders.workshop_sessions w where active`),
       sql(`select final_eval from leaders.programs where is_default`),
     ]);
+    const cohorts = await gateCohorts(listed);
     return { items: launchReadiness({ organizations, cohorts, sessions, finalEval: prog[0]?.final_eval ?? null }) };
   });
   for (const id of ['m2.cohort-per-org', 'm2.advisor', 'm2.sessions', 'm2.final-eval', 'm2.release-pinned', 'm2.version-pinned']) {
     const item = m2.items?.find((x) => x.check === id);
-    f[id] = item ? { ok: item.ok, reason: item.label } : { status: 'unknown', reason: m2.reason || 'تعذّر الفحص' };
+    f[id] = item ? gateOfItem(item) : { status: 'unknown', reason: m2.reason || 'تعذّر الفحص' };
   }
   await q('m3.labs-coverage', `select count(*) total, count(*) filter (where exists (select 1 from leaders.lab_items l where l.active and l.dimension = m.dimension and l.chapter_key = m.chapter_key)) covered
       from (select distinct dimension, chapter_key from leaders.handbook_modules where chapter_key ~ '^ch[0-9]+$') m`,

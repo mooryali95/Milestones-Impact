@@ -38,9 +38,11 @@ select bool_and(val is distinct from old and val is not null) as ok,
        string_agg(mkey || '.' || fkey || '.' || prop || ': ' || case when val = new then 'جديد' when val = old then 'قديم' when val is null then 'غائب' else 'محرَّر' end, ' · ') as detail
   from cur;
 
--- 5) لا إجابة واقعية بالنص القديم، وكل إجابة واقعية من الخيارين الجديدين
+-- 5) لا إجابة واقعية بالنص القديم. الإجابات أعداد لا نصوص (السجل علني): القديم، وما هو من خيارات الحقل الآن، وما سواه
 select count(*) filter (where s.answers->>'reality' = 'افتراضية لكنها واقعية في سياق جهتي') = 0 as ok,
-       'إجابات الواقعية: ' || coalesce(string_agg(distinct s.answers->>'reality', ' | '), 'لا إجابات') || ' · العدد ' || count(*) filter (where s.answers ? 'reality') as detail
+       'إجابات الواقعية: العدد ' || count(*) filter (where s.answers ? 'reality')
+       || ' · بالنص القديم ' || count(*) filter (where s.answers->>'reality' = 'افتراضية لكنها واقعية في سياق جهتي')
+       || ' · من خيارات الحقل ' || count(*) filter (where exists (select 1 from jsonb_array_elements(m.fields) f where f->>'key' = 'reality' and f->'options' ? (s.answers->>'reality'))) as detail
   from leaders.model_submissions s join leaders.learning_models m on m.id = s.model_id where m.key = 'initiative-charter';
 
 -- 6) خطوات البطاقة بلا «جهتك»، ومساعدة متطلب CP-CARD في كل برنامج: لا يبقى النص القديم (المحرَّر من الإدارة لم يُمس، ويُعدّ)

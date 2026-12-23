@@ -6,7 +6,8 @@
 -- وما بعدها في اليوم التالي لأطولها، والنافذة شاملة الطرفين. «الآن»: التوجيه مرحلة متتابعة كما هو. «بعد»: يخرج من السلسلة
 -- ويبدأ بعد بداية التدريب بيوم وينتهي بنهاية الدفعة (ends_on). دفعة فيها تاريخ مثبت (start أو end) تُعلَّم «تقريبي».
 -- الدفعة المفتوحة (is_default) بلا تواريخ: لا تتغير لها مواعيد، ويتغير لأعضائها الفتح وحده (الفحص 4).
--- لتقصر الفحوص على دفعة واحدة: ضع اسمها مكان null في سطر «pick» من كل فحص.
+-- الدفعة في الناتج معرّفها المختصر لا اسمها: السجل علني.
+-- لتقصر الفحوص على دفعة واحدة: ضع أول معرّفها (8 أحرف) مكان null في سطر «pick» من كل فحص.
 
 -- 0) المرحلة كما هي اليوم في كل برنامج ونسخة: قاعدتها ومدتها، وما يمنع البذرة (القياس البعدي فيها، أو لا تدريب)، وهل «التقرير النهائي» موجود
 with src as (
@@ -37,10 +38,10 @@ select not exists (select 1 from per where ojt_rules is not null and (not has_tr
   from per;
 
 -- 1) لكل دفعة مؤرخة: نافذة التوجيه الآن وبعد البذرة، ونهاية المراحل المتتابعة الآن وبعدها، والفرق عن نهاية الدفعة (chain_end_mismatch)
-with recursive pick as (select null::text as name), c as (
-  select id, name, program_id, program_version_id, starts_on, ends_on, coalesce(schedule, '{}'::jsonb) as sch
+with recursive pick as (select null::text as part), c as (
+  select id, left(id::text, 8) as label, program_id, program_version_id, starts_on, ends_on, coalesce(schedule, '{}'::jsonb) as sch
     from leaders.cohorts where starts_on is not null and not coalesce(is_default, false) and coalesce(status, '') <> 'closed'
-     and ((select name from pick) is null or name = (select name from pick))
+     and ((select part from pick) is null or id::text like (select part from pick) || '%')
 ), st as (
   select c.id as cid, s->>'key' as k, coalesce((s->>'sort')::numeric, 0) as srt, round(coalesce((s->>'duration_days')::numeric, 0)) as d0, coalesce(s->'rules', '{}'::jsonb) as rules
     from c join leaders.program_versions v on v.id = c.program_version_id
@@ -82,7 +83,7 @@ with recursive pick as (select null::text as name), c as (
   select w.cid, w.wfrom + coalesce(nullif(c.sch->'ojt_coaching'->>'offset', '')::int, 1) as tfrom, coalesce(c.ends_on, (select max(x.wto) from win x where x.sc = 'after' and x.cid = w.cid)) as tto
     from win w join c on c.id = w.cid where w.sc = 'after' and w.k = 'training'
 ), per as (
-  select c.name, c.ends_on,
+  select c.label, c.ends_on,
          exists (select 1 from jsonb_each(c.sch) e where e.value ? 'start' or e.value ? 'end') as approx,
          (select wfrom || ' إلى ' || wto from win where sc = 'now' and cid = c.id and k = 'ojt_coaching') as ojt_now,
          (select tfrom || ' إلى ' || tto from track where cid = c.id) as ojt_after,
@@ -91,17 +92,17 @@ with recursive pick as (select null::text as name), c as (
     from c where exists (select 1 from st where st.cid = c.id and st.k = 'ojt_coaching')
 )
 select true as ok,
-       coalesce(string_agg(name || (case when approx then ' (تقريبي: تاريخ مثبت)' else '' end) || ': التوجيه الآن ' || coalesce(ojt_now, 'موقوف') || '، وبعد البذرة ' || coalesce(ojt_after, 'بلا تدريب')
+       coalesce(string_agg(label || (case when approx then ' (تقريبي: تاريخ مثبت)' else '' end) || ': التوجيه الآن ' || coalesce(ojt_now, 'موقوف') || '، وبعد البذرة ' || coalesce(ojt_after, 'بلا تدريب')
          || '. نهاية المراحل المتتابعة ' || end_now || ' ثم ' || end_after
          || (case when ends_on is null then '' when end_after < ends_on then '، قبل نهاية الدفعة (' || ends_on || ') بـ' || (ends_on - end_after) || ' يومًا: يظهر تنبيه واحد و«اقترح مددًا»'
-                  when end_after > ends_on then '، بعد نهاية الدفعة (' || ends_on || ') بـ' || (end_after - ends_on) || ' يومًا' else '، مع نهاية الدفعة' end), ' | ' order by name), 'لا دفعة مؤرخة فيها التوجيه') as detail
+                  when end_after > ends_on then '، بعد نهاية الدفعة (' || ends_on || ') بـ' || (end_after - ends_on) || ' يومًا' else '، مع نهاية الدفعة' end), ' | ' order by label), 'لا دفعة مؤرخة فيها التوجيه') as detail
   from per;
 
 -- 2) لكل دفعة مؤرخة: المراحل التي تتحرك نافذتها بالبذرة (ما بعد التوجيه يتقدم بقدر مدته إن كان متتابعًا)
-with recursive pick as (select null::text as name), c as (
-  select id, name, program_id, program_version_id, starts_on, ends_on, coalesce(schedule, '{}'::jsonb) as sch
+with recursive pick as (select null::text as part), c as (
+  select id, left(id::text, 8) as label, program_id, program_version_id, starts_on, ends_on, coalesce(schedule, '{}'::jsonb) as sch
     from leaders.cohorts where starts_on is not null and not coalesce(is_default, false) and coalesce(status, '') <> 'closed'
-     and ((select name from pick) is null or name = (select name from pick))
+     and ((select part from pick) is null or id::text like (select part from pick) || '%')
 ), st as (
   select c.id as cid, s->>'key' as k, coalesce((s->>'sort')::numeric, 0) as srt, round(coalesce((s->>'duration_days')::numeric, 0)) as d0, coalesce(s->'rules', '{}'::jsonb) as rules
     from c join leaders.program_versions v on v.id = c.program_version_id
@@ -144,15 +145,15 @@ with recursive pick as (select null::text as name), c as (
    where a.sc = 'now' and (a.wfrom <> b.wfrom or a.wto <> b.wto) group by a.cid
 )
 select true as ok,
-       coalesce(string_agg(c.name || ': المراحل التي تتحرك (' || m.n || '): ' || m.list, ' | ' order by c.name), 'لا مرحلة تتحرك نافذتها') as detail
+       coalesce(string_agg(c.label || ': المراحل التي تتحرك (' || m.n || '): ' || m.list, ' | ' order by c.label), 'لا مرحلة تتحرك نافذتها') as detail
   from moved m join c on c.id = m.cid;
 
 -- 3) لكل دفعة مؤرخة: المعالم المرتبطة بالمراحل التي يتغير موعدها، وكم منها يصير متأخرًا الآن، وكم يبقى للبريد بعد حارس R0
 -- (موعده من يوم الحارس فما بعد). ضبط MILESTONE_R0_CUTOFF على يوم ضبط البذرة قبلها يحجب بريد ما صار متأخرًا بها
-with recursive pick as (select null::text as name), cut as (select date '2026-11-17' as d), c as (
-  select id, name, program_id, program_version_id, starts_on, ends_on, coalesce(schedule, '{}'::jsonb) as sch
+with recursive pick as (select null::text as part), cut as (select date '2026-11-17' as d), c as (
+  select id, left(id::text, 8) as label, program_id, program_version_id, starts_on, ends_on, coalesce(schedule, '{}'::jsonb) as sch
     from leaders.cohorts where starts_on is not null and not coalesce(is_default, false) and coalesce(status, '') <> 'closed'
-     and ((select name from pick) is null or name = (select name from pick))
+     and ((select part from pick) is null or id::text like (select part from pick) || '%')
 ), st as (
   select c.id as cid, s->>'key' as k, coalesce((s->>'sort')::numeric, 0) as srt, round(coalesce((s->>'duration_days')::numeric, 0)) as d0, coalesce(s->'rules', '{}'::jsonb) as rules
     from c join leaders.program_versions v on v.id = c.program_version_id
@@ -209,14 +210,14 @@ with recursive pick as (select null::text as name), cut as (select date '2026-11
     from pair group by cid
 )
 select true as ok,
-       coalesce(string_agg(c.name || ': المعالم التي يتغير موعدها (' || p.moved || '): ' || p.list || '. يصير منها متأخرًا بعد المهلة ' || p.late || '، وللبريد بعد الحارس ' || p.mailable, ' | ' order by c.name), 'لا معلم يتغير موعده') as detail
+       coalesce(string_agg(c.label || ': المعالم التي يتغير موعدها (' || p.moved || '): ' || p.list || '. يصير منها متأخرًا بعد المهلة ' || p.late || '، وللبريد بعد الحارس ' || p.mailable, ' | ' order by c.label), 'لا معلم يتغير موعده') as detail
   from per p join c on c.id = p.cid;
 
 -- 4) لكل دفعة (والمفتوحة منها): كم عضوًا لم يكمل بنود التوجيه الإلزامية. بعد البذرة لا ينتظره الدعم ولا التقييم ولا ما بعدهما،
 -- ويبقى «التقرير النهائي» وحده ينتظره. العضوية تقريبية كما في verify-r0-journey-dates.sql (إلحاق غير منسحب، أو جهة الدفعة)
-with pick as (select null::text as name), c as (
-  select id, name, program_id, organization_id, coalesce(is_default, false) as open from leaders.cohorts where coalesce(status, '') <> 'closed'
-     and ((select name from pick) is null or name = (select name from pick))
+with pick as (select null::text as part), c as (
+  select id, left(id::text, 8) as label, program_id, organization_id, coalesce(is_default, false) as open from leaders.cohorts where coalesce(status, '') <> 'closed'
+     and ((select part from pick) is null or id::text like (select part from pick) || '%')
 ), req as (
   select r.program_id, r.id from leaders.stage_requirements r where r.stage_key = 'ojt_coaching' and r.required is not false and r.active is not false
 ), mem as (
@@ -230,9 +231,9 @@ with pick as (select null::text as name), c as (
     left join leaders.participant_requirements pr on pr.participant_id = mem.pid and pr.requirement_id = req.id
    where coalesce(pr.status, 'pending') <> 'done' group by mem.cid, mem.pid
 ), per as (
-  select c.name, c.open, (select count(*) from mem where mem.cid = c.id) as members, (select count(*) from open_items o where o.cid = c.id) as waiting
+  select c.label, c.open, (select count(*) from mem where mem.cid = c.id) as members, (select count(*) from open_items o where o.cid = c.id) as waiting
     from c where exists (select 1 from req where req.program_id = c.program_id)
 )
 select true as ok,
-       coalesce(string_agg(name || (case when open then ' (المفتوحة)' else '' end) || ': ' || 'لم يكمل بنود التوجيه الإلزامية ' || waiting || ' من ' || members, ' | ' order by name), 'لا دفعة فيها بنود التوجيه') as detail
+       coalesce(string_agg(label || (case when open then ' (المفتوحة)' else '' end) || ': ' || 'لم يكمل بنود التوجيه الإلزامية ' || waiting || ' من ' || members, ' | ' order by label), 'لا دفعة فيها بنود التوجيه') as detail
   from per;

@@ -5,7 +5,8 @@
 -- الحساب يحاكي cohortPlan (stage-windows.js) كما في verify-t1-track-seed.sql: «الآن» الاستشارة مرحلة بنافذة متتابعة، و«بعد» تخرج من
 -- السلسلة كلها فلا نافذة لها ولا أيام، فيتقدم ما بعدها بقدر مدتها. دفعة فيها تاريخ مثبت (start أو end) تُعلَّم «تقريبي».
 -- الدفعة المفتوحة (is_default) بلا تواريخ: لا تتغير لها مواعيد، ويتغير لأعضائها الفتح والعد وحدهما (الفحص 3).
--- لتقصر الفحوص على دفعة واحدة: ضع اسمها مكان null في سطر «pick» من كل فحص.
+-- الدفعة في الناتج معرّفها المختصر لا اسمها: السجل علني.
+-- لتقصر الفحوص على دفعة واحدة: ضع أول معرّفها (8 أحرف) مكان null في سطر «pick» من كل فحص.
 
 -- 0) C-MEET كما هو اليوم في كل برنامج ونسخة: نوعه وإلزاميته وإعداده (الترحيل 20261024150000 حوّله إلى coaching بـ{sessions_required:1,
 -- minutes:90})، ومرحلته وقاعدتها ومدتها، وما يمنع التحويل: القياس البعدي فيها، أو أنها بوابة قبول، أو مرحلة تُفتح بعدها أو تسير معها
@@ -38,10 +39,10 @@ select not exists (select 1 from per where which = 'البرنامج الحي' a
   from per;
 
 -- 1) لكل دفعة مؤرخة: نافذة الاستشارة الآن (وبعد التحويل لا نافذة)، والمراحل التي تتقدم بخروجها من السلسلة، ونهاية المراحل الآن وبعده
-with recursive pick as (select null::text as name), c as (
-  select id, name, program_id, program_version_id, starts_on, ends_on, coalesce(schedule, '{}'::jsonb) as sch
+with recursive pick as (select null::text as part), c as (
+  select id, left(id::text, 8) as label, program_id, program_version_id, starts_on, ends_on, coalesce(schedule, '{}'::jsonb) as sch
     from leaders.cohorts where starts_on is not null and not coalesce(is_default, false) and coalesce(status, '') <> 'closed'
-     and ((select name from pick) is null or name = (select name from pick))
+     and ((select part from pick) is null or id::text like (select part from pick) || '%')
 ), svc as (
   -- مرحلة الاستشارة في كل برنامج: مرحلة البند C-MEET في البرنامج الحي
   select distinct on (r.program_id) r.program_id, r.stage_key as k from leaders.stage_requirements r where r.code = 'C-MEET' order by r.program_id, r.active desc nulls last
@@ -86,7 +87,7 @@ with recursive pick as (select null::text as name), c as (
     from win a join win b on b.cid = a.cid and b.k = a.k and b.sc = 'after'
    where a.sc = 'now' and (a.wfrom <> b.wfrom or a.wto <> b.wto) group by a.cid
 ), per as (
-  select c.id, c.name, c.ends_on,
+  select c.id, c.label, c.ends_on,
          exists (select 1 from jsonb_each(c.sch) e where e.value ? 'start' or e.value ? 'end') as approx,
          (select w.wfrom || ' إلى ' || w.wto from win w join svc on svc.program_id = c.program_id where w.sc = 'now' and w.cid = c.id and w.k = svc.k) as svc_now,
          (select max(wto) from win where sc = 'now' and cid = c.id) as end_now,
@@ -94,19 +95,19 @@ with recursive pick as (select null::text as name), c as (
     from c where exists (select 1 from svc where svc.program_id = c.program_id)
 )
 select true as ok,
-       coalesce(string_agg(per.name || (case when approx then ' (تقريبي: تاريخ مثبت)' else '' end) || ': الاستشارة الآن ' || coalesce(svc_now, 'موقوفة') || '، وبعد التحويل بلا نافذة'
+       coalesce(string_agg(per.label || (case when approx then ' (تقريبي: تاريخ مثبت)' else '' end) || ': الاستشارة الآن ' || coalesce(svc_now, 'موقوفة') || '، وبعد التحويل بلا نافذة'
          || '. نهاية المراحل ' || end_now || ' ثم ' || end_after
          || (case when per.ends_on is null then '' when end_after < per.ends_on then '، قبل نهاية الدفعة (' || per.ends_on || ') بـ' || (per.ends_on - end_after) || ' يومًا: «اقترح مددًا» إن أردت أن تنتهي معها'
                   when end_after > per.ends_on then '، بعد نهاية الدفعة (' || per.ends_on || ') بـ' || (end_after - per.ends_on) || ' يومًا' else '، مع نهاية الدفعة' end)
-         || coalesce('. تتقدم (' || m.n || '): ' || m.list, '. لا مرحلة تتحرك'), ' | ' order by per.name), 'لا دفعة مؤرخة فيها C-MEET') as detail
+         || coalesce('. تتقدم (' || m.n || '): ' || m.list, '. لا مرحلة تتحرك'), ' | ' order by per.label), 'لا دفعة مؤرخة فيها C-MEET') as detail
   from per left join moved m on m.cid = per.id;
 
 -- 2) لكل دفعة مؤرخة: المعالم المرتبطة بالمراحل التي يتغير موعدها، ومعالم الاستشارة نفسها (تصير بلا موعد: لا نافذة للخدمة)،
 -- وكم يصير متأخرًا بعد المهلة، وكم يبقى للبريد بعد حارس R0 (موعده من يوم الحارس فما بعد)
-with recursive pick as (select null::text as name), cut as (select date '2026-11-18' as d), c as (
-  select id, name, program_id, program_version_id, starts_on, ends_on, coalesce(schedule, '{}'::jsonb) as sch
+with recursive pick as (select null::text as part), cut as (select date '2026-11-18' as d), c as (
+  select id, left(id::text, 8) as label, program_id, program_version_id, starts_on, ends_on, coalesce(schedule, '{}'::jsonb) as sch
     from leaders.cohorts where starts_on is not null and not coalesce(is_default, false) and coalesce(status, '') <> 'closed'
-     and ((select name from pick) is null or name = (select name from pick))
+     and ((select part from pick) is null or id::text like (select part from pick) || '%')
 ), svc as (
   -- مرحلة الاستشارة في كل برنامج: مرحلة البند C-MEET في البرنامج الحي
   select distinct on (r.program_id) r.program_id, r.stage_key as k from leaders.stage_requirements r where r.code = 'C-MEET' order by r.program_id, r.active desc nulls last
@@ -164,17 +165,17 @@ with recursive pick as (select null::text as name), cut as (select date '2026-11
     from pair group by cid
 )
 select true as ok,
-       coalesce(string_agg(c.name || ': ' || coalesce('المعالم التي يتغير موعدها (' || p.moved || '): ' || p.list || '. يصير منها متأخرًا بعد المهلة ' || p.late || '، وللبريد بعد الحارس ' || p.mailable, 'لا معلم يتغير موعده')
-         || coalesce('. معالم الاستشارة تصير بلا موعد (' || l.n || '): ' || l.list, ''), ' | ' order by c.name)
+       coalesce(string_agg(c.label || ': ' || coalesce('المعالم التي يتغير موعدها (' || p.moved || '): ' || p.list || '. يصير منها متأخرًا بعد المهلة ' || p.late || '، وللبريد بعد الحارس ' || p.mailable, 'لا معلم يتغير موعده')
+         || coalesce('. معالم الاستشارة تصير بلا موعد (' || l.n || '): ' || l.list, ''), ' | ' order by c.label)
          filter (where p.cid is not null or l.cid is not null), 'لا معلم يتغير موعده') as detail
   from c left join per p on p.cid = c.id left join lost l on l.cid = c.id;
 
 -- 3) لكل دفعة (والمفتوحة منها): من في منتصف الاستشارة (جلسة محجوزة أو مطلوبة لم تنعقد بعد)، ومن حضرها، ومن لم يحجزها بعد
 -- (اليوم ينتظرها ما بعدها إن كانت إلزامية، وبعد التحويل لا ينتظرها شيء)، وكم عضوًا. وحد الجلسات المقترح 2 (أ7.3): من تجاوزه اليوم
 -- العضوية تقريبية كما في verify-t1-track-seed.sql (إلحاق غير منسحب، أو جهة الدفعة)
-with pick as (select null::text as name), c as (
-  select id, name, program_id, organization_id, coalesce(is_default, false) as open from leaders.cohorts where coalesce(status, '') <> 'closed'
-     and ((select name from pick) is null or name = (select name from pick))
+with pick as (select null::text as part), c as (
+  select id, left(id::text, 8) as label, program_id, organization_id, coalesce(is_default, false) as open from leaders.cohorts where coalesce(status, '') <> 'closed'
+     and ((select part from pick) is null or id::text like (select part from pick) || '%')
 ), req as (
   select r.program_id, r.id, r.stage_key, r.required from leaders.stage_requirements r where r.code = 'C-MEET'
 ), mem as (
@@ -195,7 +196,7 @@ with pick as (select null::text as name), c as (
   select mem.cid, mem.pid from mem join req on req.program_id = mem.program_id
     join leaders.participant_requirements pr on pr.participant_id = mem.pid and pr.requirement_id = req.id and pr.status = 'done'
 ), per as (
-  select c.name, c.open, (select bool_or(required) from req where req.program_id = c.program_id) as required,
+  select c.label, c.open, (select bool_or(required) from req where req.program_id = c.program_id) as required,
          (select count(*) from mem where mem.cid = c.id) as members,
          (select count(*) from ses where ses.cid = c.id and open_n > 0) as mid,
          (select count(*) from ses where ses.cid = c.id and (attended_n > 0 or exists (select 1 from done d where d.cid = ses.cid and d.pid = ses.pid))) as used,
@@ -204,8 +205,8 @@ with pick as (select null::text as name), c as (
     from c where exists (select 1 from req where req.program_id = c.program_id)
 )
 select true as ok,
-       coalesce(string_agg(name || (case when open then ' (المفتوحة)' else '' end) || ': الأعضاء ' || members || '. في منتصف الاستشارة (جلسة محجوزة لم تنعقد) ' || mid
+       coalesce(string_agg(label || (case when open then ' (المفتوحة)' else '' end) || ': الأعضاء ' || members || '. في منتصف الاستشارة (جلسة محجوزة لم تنعقد) ' || mid
          || '، استفاد منها ' || used || '، لم يحجزها ' || never
          || (case when required then ' (اليوم ينتظرها ما بعدها، وبعد التحويل لا ينتظرها شيء)' else '' end)
-         || (case when over2 > 0 then '، وتجاوز جلستين ' || over2 || ' (يبقى ما حجزه، ويُخفى زره)' else '' end), ' | ' order by name), 'لا دفعة فيها C-MEET') as detail
+         || (case when over2 > 0 then '، وتجاوز جلستين ' || over2 || ' (يبقى ما حجزه، ويُخفى زره)' else '' end), ' | ' order by label), 'لا دفعة فيها C-MEET') as detail
   from per;

@@ -266,7 +266,7 @@ function OrgReadiness({ org, access, journey, members, seatsUsed, pending, canWr
     <section className="la-card org-ready" aria-labelledby="org-ready-h">
       <div className="la-row between">
         <h3 id="org-ready-h">جاهزية الجهة</h3>
-        <span className={`la-chip ${r.missing ? 'warn' : 'ok'}`}>{readinessSummary(r)}</span>
+        <span className={`la-chip ${r.missing || r.unchecked ? 'warn' : 'ok'}`}>{readinessSummary(r)}</span>
       </div>
       <ol className="cohort-setup">
         {r.items.map((x, i) => (

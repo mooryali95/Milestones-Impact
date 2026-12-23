@@ -26,7 +26,7 @@ export default function OrgJourney({ orgId, canWrite = false, data = undefined }
       ) : (
         <>
           <div className="la-row between">
-            <p className="la-muted">{d.setup_missing ? `بقي ${d.setup_missing === 1 ? 'بند واحد' : d.setup_missing === 2 ? 'بندان' : `${d.setup_missing} بنود`} لتكتمل جاهزية الدفعة.` : 'الدفعة مكتملة الإعداد.'} كل إعداداتها في ملفها.</p>
+            <p className="la-muted">{d.setup_missing ? `بقي ${d.setup_missing === 1 ? 'بند واحد' : d.setup_missing === 2 ? 'بندان' : `${d.setup_missing} بنود`} لتكتمل جاهزية الدفعة.` : d.setup.some((s) => s.unchecked) ? 'لم تُفحص جلسات الدفعة الآن.' : 'الدفعة مكتملة الإعداد.'} كل إعداداتها في ملفها.</p>
             <span className="la-row">
               <a className="btn-sm primary" href={`#/leaders/programs/${encodeURIComponent(d.cohort.id)}`}>افتح ملف الدفعة</a>
               {canWrite && <a className="btn-sm ghost" href={`#/leaders/programs?new=${encodeURIComponent(orgId)}`}>دفعة جديدة لهذه الجهة</a>}

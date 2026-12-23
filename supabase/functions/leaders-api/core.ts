@@ -7,6 +7,7 @@ import { batchActive, batchedFrom, batchedRpc } from './batch-reads.ts';
 import { STUCK_MAIL_SUBJECT, stuckMailText } from './onboarding.js';
 import { askLine, ORG_ASK_AR } from './org-ask.js';
 import { stageText } from './nudge.js';
+import { ORG_SEES_AR, ORG_SEES_COORD_AR, RATER_SEES_AR } from './confidentiality-copy.js';
 import { RETAKE_BUTTON, RETAKE_MAIL_SUBJECT, RETAKE_TITLE, retakeText } from './retake.js';
 import { alertWebhook, slackAlertDelivered, bdi, esc, MAIL_FROM_DEFAULT, type MailAttachment, mailButton, mailCode, mailCounts, type MailKind, mailNote, mailRows, mailShell, mailText, type MailFamily, type MailTitle, mailTitle, sendCounted } from '../_shared/mail.ts';
 import { SITES } from '../_shared/sites.js';
@@ -511,7 +512,7 @@ export const MAIL_TOPIC_POLICY: Record<string, 'off' | 'platform'> = Object.free
 export const mailTopicPolicy = (topic: string | null | undefined): 'off' | 'platform' | 'send' =>
   !topic ? 'send' : MAIL_SEND_TOPICS.includes(topic) ? 'send' : (MAIL_TOPIC_POLICY[topic] || 'platform');
 export const ACTION_NEEDS_REF = 'actionUntil يلزمه noteRef يُغلق به الإشعار عند إنجاز العمل';
-export async function sendMail(to: string, subject: string, html: string, attachments: MailAttachment[] = [], { kind = 'notify', category = null, ref = null, purpose = null, expiresAt = null, force = false, queue = true, recipient = null, about = null, noteRef = null, actionUntil = null, topic = null, type = null }: { topic?: string | null; type?: string | null; kind?: MailKind; category?: MailCategory | null; ref?: string | null; purpose?: string | null; expiresAt?: string | null; force?: boolean; queue?: boolean; recipient?: MailRecipient | null; about?: string | null; noteRef?: string | null; actionUntil?: string | null } = {}): Promise<void | 'queued' | 'held'> {
+export async function sendMail(to: string, subject: string, html: string, attachments: MailAttachment[] = [], { kind = 'notify', category = null, ref = null, purpose = null, expiresAt = null, force = false, queue = true, recipient = null, about = null, noteRef = null, actionUntil = null, topic = null, type = null }: { topic?: string | null; type?: string | null; kind?: MailKind; category?: MailCategory | null; ref?: string | null; purpose?: string | null; expiresAt?: string | null; force?: boolean; queue?: boolean; recipient?: MailRecipient | null; about?: string | null; noteRef?: string | null; actionUntil?: string | null } = {}): Promise<void | 'queued' | 'held' | 'muted'> {
   if (isDemoMail(to)) { console.info('leaders-api: mail to the demo account skipped:', subject); return; }
   if (actionUntil && !noteRef) throw new Error(ACTION_NEEDS_REF);
   const policy = mailTopicPolicy(topic);
@@ -524,8 +525,9 @@ export async function sendMail(to: string, subject: string, html: string, attach
   let mailed: string | null = null;
   if (kind !== 'code' && kind !== 'alert') {
     const prep = await notify({ to, subject, html, category, ref: noteRef ?? ref, recipient, about, actionUntil });
-    // كتمها صاحبها: في مركز رسائله وحده. أو أُمسكت لطابور القرار: تخرج في البريد المجمّع ('held' لمن يجمع الإمساك، renotifyOrphans)
-    if (!prep.send) return (prep as { held?: boolean }).held ? 'held' : undefined;
+    // كتمها صاحبها: في مركز رسائله وحده ('muted' لمن يقول للمرسل ما خرج فعلًا). أو أُمسكت لطابور القرار: تخرج في البريد
+    // المجمّع ('held' لمن يجمع الإمساك، renotifyOrphans). وما حدّث إشعارًا قائمًا بلا بريد (coalesced) كما كان
+    if (!prep.send) { const q = prep as { held?: boolean; coalesced?: boolean }; return q.held ? 'held' : q.coalesced ? undefined : 'muted'; }
     html = prep.html; headers = prep.headers; mailed = (prep as { mailed?: string | null }).mailed ?? null;
   }
   if (!CONFIG.resendKey) {
@@ -946,8 +948,8 @@ export function raterMail(rater: string | null, who: string, link: string, phase
   return shell('journey', mailTitle`طلب تقدير من ${who}`,
     mailText(`${hello(rater)} يشارك ${bdi(who)} في برنامج القادة من Milestone Impact، ${pre ? 'ويطلب تقديرك لممارسته الحالية في العمل قبل أن يبدأ البرنامج.' : 'ويطلب تقديرك لتغير ممارسته في العمل خلال البرنامج.'}`)
     + mailText(pre
-      ? 'عبارات قصيرة تقدّر كلًّا منها مرة واحدة كما رأيته في الأشهر الثلاثة الأخيرة، وسنطلب منك التقدير نفسه بعد البرنامج لنقارن. يستغرق ذلك نحو ثلاث دقائق، ولا يظهر تقديرك له منفردًا.'
-      : 'عبارات قصيرة، لكل منها تقديران: كيف يمارسها الآن، وكيف كان قبل البرنامج. يستغرق ذلك نحو خمس دقائق، ولا يظهر تقديرك له منفردًا.')
+      ? `عبارات قصيرة تقدّر كلًّا منها مرة واحدة كما رأيته في الأشهر الثلاثة الأخيرة، وسنطلب منك التقدير نفسه بعد البرنامج لنقارن. يستغرق ذلك نحو ثلاث دقائق. ${RATER_SEES_AR}`
+      : `عبارات قصيرة، لكل منها تقديران: كيف يمارسها الآن، وكيف كان قبل البرنامج. يستغرق ذلك نحو خمس دقائق. ${RATER_SEES_AR}`)
     + (behaviors.length ? mailText(raterBehaviorsLeadAr(who, pre)) + behaviors.map((l) => mailText(bdi(l))).join('') : '')
     + mailButton(link, 'ابدأ التقدير')
     + mailNote(`الرابط خاص بك وصالح 30 يومًا. نحفظ اسمك وبريدك وصلتك به وتقديرك لقياس أثر البرنامج وحده، وتجد إشعار الخصوصية كاملًا في <a href="${CONFIG.appUrl}/legal/privacy">سياسة الخصوصية</a>.`),
@@ -1148,6 +1150,30 @@ export function groupExpertMail(kind: keyof typeof GROUP_EXPERT_MAIL, name: stri
     `${g.title} · ${g.when}`, '');
 }
 
+// جلسة التوجيه الفردية (session-mails.ts): موعدها وإلغاؤها للطرفين، وتذكير خبيرها
+export const COACH_SESSION_MAIL = {
+  invite: { subject: 'موعد جلسة التوجيه', lead: 'حُدّد موعد جلسة التوجيه', note: 'أضف الموعد إلى تقويمك من المرفق. إن لم يناسبك فرد على هذه الرسالة.' },
+  cancel: { subject: 'أُلغيت جلسة التوجيه', lead: 'أُلغيت جلسة التوجيه', note: 'الملف المرفق يزيل موعدها من تقويمك، وإن بقي فاحذفه.' },
+} as const;
+export const COACH_EXPERT_MAIL = {
+  invite: { subject: 'موعد جلسة توجيه مع مشاركك', lead: 'حُدّد موعد جلسة توجيه تقدّمها', note: 'أضف الموعد إلى تقويمك من المرفق. إن لم يناسبك فرد على هذه الرسالة. وبعد الجلسة أكّد حضورها من بوابتك.' },
+  cancel: { subject: 'أُلغيت جلسة توجيه مع مشاركك', lead: 'أُلغيت جلسة التوجيه', note: 'الملف المرفق يزيل موعدها من تقويمك، وإن بقي فاحذفه.' },
+  reminder: { subject: 'جلستك غدًا مع مشاركك', lead: 'نذكّرك بجلسة التوجيه غدًا', note: 'بعد الجلسة أكّد حضورها من بوابتك.' },
+} as const;
+export type CoachMailView = { when: string; who: string | null; place?: string | null; joinUrl?: string | null };
+const coachRows = (v: CoachMailView, whoAr: string, live: boolean) => mailRows([['الموعد', v.when], ...(v.who ? [[whoAr, v.who] as [string, string]] : []),
+  ...(live && v.place ? [['المكان', v.place] as [string, string]] : []), ...(live && v.joinUrl ? [['الرابط', v.joinUrl, true] as [string, string, boolean]] : [])]);
+export function coachSessionMail(kind: keyof typeof COACH_SESSION_MAIL, name: string, v: CoachMailView) {
+  const m = COACH_SESSION_MAIL[kind], live = kind !== 'cancel';
+  return mailShell(m.subject, mailText(`${hello(name)} ${m.lead}${v.who ? ` مع ${bdi(v.who)}` : ''}.`) + coachRows(v, 'الخبير', live)
+    + mailButton(live && v.joinUrl ? v.joinUrl : CONFIG.appUrl, live && v.joinUrl ? 'رابط الجلسة' : 'افتح رحلتي') + mailNote(m.note), { family: 'sessions', preheader: `${v.when}${v.who ? ` · مع ${v.who}` : ''}`, footnote: '' });
+}
+export function coachExpertMail(kind: keyof typeof COACH_EXPERT_MAIL, name: string, v: CoachMailView) {
+  const m = COACH_EXPERT_MAIL[kind], live = kind !== 'cancel';
+  return mailShell(m.subject, mailText(`${hello(name)} ${m.lead}${v.who ? ` مع ${bdi(v.who)}` : ''}.`) + coachRows(v, 'المشارك', live)
+    + mailButton(CONFIG.appUrl, 'افتح بوابتي') + mailNote(m.note), { family: 'sessions', preheader: `${v.when}${v.who ? ` · مع ${v.who}` : ''}`, footnote: '' });
+}
+
 // طلب حذف البيانات: تأكيد لصاحب الحساب بالمهلة وطريقة السحب (privacy.ts)
 export const ERASE_MAIL_SUBJECT = 'استلمنا طلب حذف بياناتك';
 export function eraseRequestMail(name: string, days: number) {
@@ -1268,7 +1294,7 @@ export function coordinatorInviteMail(name: string | null, org: string, info: Or
     + mailText('<b>خطواتك الأولى</b>')
     + mailText(steps.map((t, i) => `${i + 1}. ${esc(t)}`).join('<br>'))
     + mailButton(`${CONFIG.appUrl}/org`, 'افتح لوحة الجهة')
-    + mailNote('لا ترى الجهة أبدًا: إجابات القياس، ونماذج المشارك وتأملاته، وملاحظات المستشار، ومسودة مبادرته قبل اعتمادها.'),
+    + mailNote(ORG_SEES_COORD_AR),
     join ? `رابط تسجيل موظفيكم ولوحة ${org}` : `حساب منسق لجهة ${org}`, '');
 }
 
@@ -1315,7 +1341,7 @@ export function coordinatorWeeklyMail(name: string | null, org: string, k: Recor
 export function orgAccessMail(name: string, org: string, items: string[]) {
   return shell('organization', mailTitle`${org} تطّلع على رحلتك`,
     mailText(`${hello(name)} فُتح لجهتك ${bdi(org)} الاطلاع على: <b>${items.map(esc).join('، ')}</b>.`)
-    + mailNote('لا ترى جهتك أبدًا: إجابات القياس، ونماذجك وتأملاتك، وملاحظات المستشار، ومسودة مبادرتك قبل اعتمادها.')
+    + mailNote(ORG_SEES_AR)
     + mailButton(`${CONFIG.appUrl}/?tab=profile`, 'ماذا ترى جهتك'),
     `فُتح لجهتك: ${items.join('، ')}`, '');
 }
@@ -1539,7 +1565,7 @@ export const MAIL_GALLERY: { key: string; family: MailFamily; label: string; sub
   { key: 'stuck', family: 'journey', label: 'تذكير: إكمال التسجيل والقياس (كل المرسلين)', subject: STUCK_MAIL_SUBJECT,
     html: () => nudgeMail('سارة', STUCK_MAIL_SUBJECT, stuckMailText({ step: 'assessment_doing', answered: 42, total: 63 })!, '— فريق برنامج القادة') },
   { key: 'retake', family: 'journey', label: 'طلب إعادة قياس تحديد المستوى', subject: RETAKE_MAIL_SUBJECT, html: () => retakeMail('سارة', retakeText('effort', 35)) },
-  { key: 'observation', family: 'journey', label: 'تنبيه أو ملاحظة مرئية للمشارك', subject: 'تنبيه في رحلتك: غياب عن جلسة توجيه', html: () => observationMail('سارة', 'غياب عن جلسة توجيه', 'سُجّل غيابك عن جلسة التوجيه يوم الأحد 15 نوفمبر. إن كان لديك عذر فأخبر مستشارك، واحجز موعدًا بديلًا من صفحة الأنشطة.') },
+  { key: 'observation', family: 'journey', label: 'تنبيه أو ملاحظة مرئية للمشارك', subject: 'تنبيه في رحلتك: غياب عن جلسة توجيه', html: () => observationMail('سارة', 'غياب عن جلسة توجيه', 'سُجّل غيابك عن جلسة التوجيه يوم الأحد 15 نوفمبر. إن كان لديك عذر فأخبر مستشارك. ويحدد فريق البرنامج موعدًا بديلًا، أو تحجزه من رحلتك إن ظهر لك زر الحجز.') },
   { key: 'certificate', family: 'journey', label: 'صدور شهادة الإتمام بنجاح', subject: 'شهادة إتمامك بنجاح برنامج القادة', html: () => certificateMail('سارة', `${CONFIG.appUrl}/v/MI-LDR-2026-SAMPLE`) },
   { key: 'final-extend', family: 'journey', label: 'قرار ختامي: يُمدَّد', subject: FINAL_MAIL_SUBJECT.extend, html: () => finalDecisionMail('سارة', 'extend', 'أكمل فصل المخاطر في وثيقة المبادرة.') },
   { key: 'final-fail', family: 'journey', label: 'قرار ختامي: لم يجتز', subject: FINAL_MAIL_SUBJECT.fail, html: () => finalDecisionMail('سارة', 'fail', null) },
@@ -1569,6 +1595,11 @@ export const MAIL_GALLERY: { key: string; family: MailFamily; label: string; sub
   { key: 'group-session-expert', family: 'sessions', label: 'الجلسة الجماعية مع المستشار: تكليف المستشار', subject: GROUP_EXPERT_MAIL.assign.subject, html: () => groupExpertMail('assign', 'د. منى', { title: 'جلسة جماعية: الاستشارة', when: 'الأحد 6 ديسمبر، 10:00 ص', cohort: 'دفعة الخريف', count: 6, joinUrl: 'https://meet.example.com/group' }) },
   { key: 'workshop-day', family: 'sessions', label: 'تذكير الجلسة التدريبية: قبل يوم', subject: WORKSHOP_MAIL.day.subject, html: () => workshopMail('day', 'سارة', 'اليوم التدريبي الأول', 'الأحد 15 نوفمبر · 09:00', 'قاعة التدريب، الدور الثالث', null) },
   { key: 'workshop-hour', family: 'sessions', label: 'تذكير الجلسة التدريبية: قبل ساعة', subject: WORKSHOP_MAIL.hour.subject, html: () => workshopMail('hour', 'سارة', 'اليوم التدريبي الأول', 'الأحد 15 نوفمبر · 09:00', 'قاعة التدريب، الدور الثالث', null) },
+  { key: 'session-invite', family: 'sessions', label: 'جلسة التوجيه: موعدها للمشارك', subject: COACH_SESSION_MAIL.invite.subject, html: () => coachSessionMail('invite', 'سارة', { when: 'الأحد 2 نوفمبر · 10:00', who: 'د. منى القحطاني', joinUrl: 'https://example.com/meet' }) },
+  { key: 'session-cancel', family: 'sessions', label: 'جلسة التوجيه: إلغاؤها للمشارك', subject: COACH_SESSION_MAIL.cancel.subject, html: () => coachSessionMail('cancel', 'سارة', { when: 'الأحد 2 نوفمبر · 10:00', who: 'د. منى القحطاني', joinUrl: 'https://example.com/meet' }) },
+  { key: 'session-invite-expert', family: 'sessions', label: 'جلسة التوجيه: موعدها للخبير', subject: COACH_EXPERT_MAIL.invite.subject, html: () => coachExpertMail('invite', 'د. منى', { when: 'الأحد 2 نوفمبر · 10:00', who: 'سارة الأحمد', joinUrl: 'https://example.com/meet' }) },
+  { key: 'session-cancel-expert', family: 'sessions', label: 'جلسة التوجيه: إلغاؤها للخبير', subject: COACH_EXPERT_MAIL.cancel.subject, html: () => coachExpertMail('cancel', 'د. منى', { when: 'الأحد 2 نوفمبر · 10:00', who: 'سارة الأحمد', joinUrl: 'https://example.com/meet' }) },
+  { key: 'session-reminder-expert', family: 'sessions', label: 'تذكير جلسة التوجيه: للخبير', subject: COACH_EXPERT_MAIL.reminder.subject, html: () => coachExpertMail('reminder', 'د. منى', { when: 'الأحد 2 نوفمبر · 10:00', who: 'سارة الأحمد', joinUrl: 'https://example.com/meet' }) },
   { key: 'session-reminder', family: 'sessions', label: 'تذكير الجلسة', subject: 'جلستك غدًا', html: () => sessionReminderMail('سارة', 'الأحد 2 نوفمبر · 10:00', 'د. منى القحطاني', 'https://meet.google.com/abc-defg-hij') },
   { key: 'erase-request', family: 'access', label: 'تأكيد طلب حذف البيانات', subject: ERASE_MAIL_SUBJECT, html: () => eraseRequestMail('سارة', 30) },
   { key: 'erase-done', family: 'access', label: 'تأكيد تنفيذ حذف البيانات', subject: ERASE_DONE_SUBJECT, html: () => eraseDoneMail('سارة', '2026-11-16T09:00:00Z') },

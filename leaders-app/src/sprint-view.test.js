@@ -305,10 +305,50 @@ describe('اليوم الحي في الشاشة', () => {
   });
   it('يوم انقضى بلا حضور مسجَّل: لا يُقال «أتممت» ولا «يكتمل من غيرك»', () => {
     const j = [sp(1, [{ ...doc, status: 'done' }, day({ starts_at: '2027-01-10T08:00:00Z', ends_at: '2027-01-10T12:00:00Z' })])];
-    expect(waitingOn(j[0], now)).toEqual({ review: [], wait: [], day: ['اليوم الحي'] });
+    expect(waitingOn(j[0], now)).toEqual({ booked: [], review: [], wait: [], day: ['اليوم الحي'] });
     const m = completionMoment(j, { now });
     expect(m.title).toBe('سلّمت ما عليك في «س1»');
     expect(m.note).toContain('لم يُسجَّل حضورك بعد');
+  });
+});
+
+describe('جلسة توجيه بلا رابط حجز ولا موعد: ينتظرها المشارك ولا تحبس ما بعدها', () => {
+  const now = new Date('2027-01-20T09:00:00Z');
+  const coach = (activity = {}, x = {}) => ({ id: 'c', kind: 'coaching', title_ar: 'جلسة مع مستشارك', status: 'pending', required: true, activity: { type: 'coaching', can_book: true, book_url: null, instant: false, sessions: [], count: 0, total: 1, ...activity }, ...x });
+  const doc = (o = {}) => ({ id: 'm', kind: 'model', title_ar: 'بطاقة', status: 'pending', required: true, activity: { type: 'model', model_key: 'x' }, ...o });
+  const sp = (n, items, x = {}) => ({ key: `s${n}`, title_ar: `س${n}`, status: 'active', phase: 'qualification', sprint: { n, of: 2, unit: 'سبرنت' }, items, ...x });
+  it('حالة البند من طريق الحجز: الرابط والغرفة والموعد القائم، في رحلة المشارك وقراءة الخادم معًا', () => {
+    expect(itemState(coach(), now)).toBe('wait');
+    expect(itemState(coach({ book_url: 'https://cal.com/x' }), now)).toBe('todo');
+    expect(itemState(coach({ instant: true }), now)).toBe('todo');
+    expect(itemState(coach({ sessions: [{ status: 'booked', awaiting: false }] }), now)).toBe('event');
+    expect(itemState(coach({ sessions: [{ status: 'booked', awaiting: true }] }), now)).toBe('wait');
+    expect(itemState(coach({ sessions: [{ status: 'cancelled' }] }), now)).toBe('wait');
+    const server = (config) => { const i = coach({}, { config }); delete i.activity.book_url; delete i.activity.instant; return i; };
+    expect(itemState(server({}), now)).toBe('wait');
+    expect(itemState(server({ booking_url: 'https://cal.com/x' }), now)).toBe('todo');
+    expect(itemState(server({ instant_url: 'https://meet/x', instant_until: '2999-01-01T00:00:00Z' }), now)).toBe('todo');
+    // بلا إعداد مقروء لا دليل، فيبقى على حاله
+    expect(itemState(server(undefined), now)).toBe('todo');
+  });
+  it('الخطوة التالية تنتقل إلى عمل السبرنت التالي، وما سبق يُحسب مسلَّمًا', () => {
+    const j = [sp(1, [doc({ status: 'done' }), coach()]), sp(2, [doc()])];
+    expect(handedIn(j[0], now)).toBe(true);
+    const here = sprintNow(j, { now });
+    expect([here.lead.key, here.waiting]).toEqual(['s2', false]);
+    expect(nextIn(here, now)).toMatchObject({ stage: { key: 's2' }, item: { id: 'm' } });
+    expect(currentStages(j, now).stage.key).toBe('s2');
+    // وفي السبرنت نفسه: عمله قبل جلسة لا يملك حجزها
+    expect(sprintNext(sp(1, [coach(), doc()]), now).id).toBe('m');
+    // وبرابط حجز تبقى خطوته كما كانت
+    expect(nextIn(sprintNow([sp(1, [doc({ status: 'done' }), coach({ book_url: 'https://cal.com/x' })]), sp(2, [doc()])], { now }), now).item.id).toBe('c');
+  });
+  it('لم يبق إلا الانتظار: يُقال ما ينتظره ومن يحدده، ولا يُقال «أتممت»', () => {
+    const j = [sp(1, [doc({ status: 'done' }), coach()], { sprint: { n: 1, of: 1, unit: 'سبرنت' } })];
+    const here = sprintNow(j, { now });
+    expect([here.lead.key, here.waiting, nextIn(here, now)]).toEqual(['s1', true, null]);
+    expect(waitingOn(here.lead, now)).toEqual({ booked: [], review: [], wait: ['جلسة مع مستشارك (يحدد فريق البرنامج موعدها ويصلك)'], day: [] });
+    expect(completionMoment(j, { now }).title).toBe('سلّمت ما عليك في «س1»');
   });
 });
 

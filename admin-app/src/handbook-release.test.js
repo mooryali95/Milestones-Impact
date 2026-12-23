@@ -93,6 +93,12 @@ describe('إصدار الكتاب من المقترحات المعتمدة', () 
     const r = applyProposals(CH, [P(1, 'أولًا', '## أولًا\nأ'), P(2, 'أولًا', '## أولًا\nب')], REG);
     const doc = renderProposals({ from: 'v3.1', to: 'v3.2', ...r });
     expect(doc).toMatch(/\*\*دخل الإصدار:\*\* 1 · \*\*تُخطّي:\*\* 1/);
+    // PROPOSALS.md يُودع في مستودع علني: معرّف المقترح وحده، بلا كاتب ولا معتمد ولا سبب، ولا يُقرآن من الإنتاج أصلًا
+    expect(doc).toContain(`| أولًا | ${id(1).slice(0, 8)} |`);
+    expect(doc).toContain(`(${id(2).slice(0, 8)}):`);
+    expect(doc).not.toMatch(/عمر|سبب|s@x/);
+    expect(readFileSync(join(process.cwd(), 'scripts/handbook/release.mjs'), 'utf8')).not.toMatch(/author_name|decided_by|p\.reason/);
+    expect(readFileSync(join(process.cwd(), '.github/workflows/handbook-release.yml'), 'utf8')).not.toMatch(/من كتبه/);
   });
   it('تقارير الإصدار ليست أبوابًا، وكل باب في الإصدار الحالي يُعاد كتابة متنه فيبقى ملفه حرفًا بحرف', () => {
     expect(REPORTS).toEqual(['IMPACT.md', 'PROPOSALS.md']);

@@ -5,7 +5,7 @@
 -- 1) لا دفعة بلا نسخة لبرنامج له متطلب فعّال (استعلام التحقق في وصف #389)
 select count(*) = 0 as ok,
        case when count(*) = 0 then 'صفر: كل دفعة لبرنامج فيه متطلب فعّال مثبتة على نسخة'
-            else count(*) || ' دفعة بلا نسخة: ' || string_agg(c.name, '، ' order by c.name) end as detail
+            else count(*) || ' دفعة بلا نسخة: ' || string_agg(left(c.id::text, 8), '، ' order by c.id) end as detail
   from leaders.cohorts c
  where c.program_version_id is null
    and exists (select 1 from leaders.stage_requirements r where r.program_id = c.program_id and r.active);
@@ -14,7 +14,7 @@ select count(*) = 0 as ok,
 select count(*) filter (where v.id is null) = 0 as ok,
        count(*) || ' دفعة؛ ' || count(*) filter (where v.id is not null) || ' تعرض «النسخة N»، و'
          || count(*) filter (where v.id is null) || ' تعرض «غير مثبتة»'
-         || coalesce(' (' || string_agg(c.name, '، ' order by c.name) filter (where v.id is null) || ')', '') as detail
+         || coalesce(' (' || string_agg(left(c.id::text, 8), '، ' order by c.id) filter (where v.id is null) || ')', '') as detail
   from leaders.cohorts c
   left join leaders.program_versions v on v.id = c.program_version_id;
 
@@ -24,9 +24,9 @@ select count(*) = 0 as ok,
   from leaders.cohorts c join leaders.program_versions v on v.id = c.program_version_id
  where v.program_id <> c.program_id;
 
--- 4) القائمة كما في الشاشة: الدفعة وبرنامجها ورقم نسختها
+-- 4) القائمة كما في الشاشة: الدفعة (معرّفها المختصر) وبرنامجها ورقم نسختها
 select true as ok,
-       coalesce(string_agg(c.name || ' ← ' || coalesce(p.name, '؟') || ' · ' || coalesce('النسخة ' || v.number, 'غير مثبتة'), ' | ' order by p.name, c.name), 'لا دفعات') as detail
+       coalesce(string_agg(left(c.id::text, 8) || ' ← ' || coalesce(p.name, '؟') || ' · ' || coalesce('النسخة ' || v.number, 'غير مثبتة'), ' | ' order by p.name, c.id), 'لا دفعات') as detail
   from leaders.cohorts c
   left join leaders.programs p on p.id = c.program_id
   left join leaders.program_versions v on v.id = c.program_version_id;

@@ -60,6 +60,9 @@ describe('verify-t1-track-seed.sql', () => {
     const [d0, d1] = [due(STAGES), due(TRACK)];
     for (const k of Object.keys(d0).filter((k) => d0[k] !== d1[k])) expect(out[3].detail).toContain(`${k} ${d0[k]}→${d1[k]}`);
     expect(out[4].ok).toBe(true);
+    // السجل علني: معرّف الدفعة لا اسمها
+    expect(out.map((x) => x.detail).join()).not.toContain('دفعة نوفمبر');
+    expect(out[1].detail).toContain(`${CID.slice(0, 8)}: `);
     if (process.env.T1_SQL_PRINT) console.log(out.map((x) => x.detail).join("\n"));
   }, 60000);
 });

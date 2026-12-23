@@ -1522,7 +1522,7 @@ function FirstSteps({ e }) {
         <li className={profile ? 'done' : ''}><b>{profile ? 'ملفك مكتمل' : 'أكمل ملفك'}</b>: نبذتك، والأبعاد والمستويات التي تخدمها، وساعاتك الأسبوعية المتاحة. منها يُرشَّح لك القادة.
           {!profile && <> ملفك معتمد فتعديله من الإدارة: <a className="link" href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('استكمال ملف خبير')}`}>راسلنا بما ينقصه</a>.</>}</li>
         <li><b>انتظر أول طلب</b>: يصلك بالبريد ويظهر هنا تحت «{XP_INBOX_AR.offerTitle}»، ولك مهلة للقبول أو الاعتذار قبل أن يُعرض على خبير آخر.</li>
-        <li><b>بعد القبول</b>: يظهر القائد في «مشاركوك» بملفه ومرحلته، وتظهر جلساتكما في «الجلسات والحضور»، وتُحسب ساعاتك من الجلسات المنعقدة.</li>
+        <li><b>بعد القبول</b>: يظهر القائد في «مشاركوك» بملفه ومرحلته. اقترح عليه موعد الجلسة من ملفه، فتُسجَّل في «الجلسات والحضور» حين تكون له جلسة توجيه مطلوبة مفتوحة. وتُحسب ساعاتك من الجلسات التي تؤكد انعقادها.</li>
       </ol>
     </section>
   );
@@ -2086,7 +2086,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
         <section className="card stack" aria-labelledby="xp-schedule" data-testid="xp-schedule-step">
           <h2 className="as-h3" id="xp-schedule">{CONTACT_AR.session}: {schedule.name}</h2>
           <p className="small muted">{CONTACT_AR.afterAccept}</p>
-          <SessionForm pid={schedule.pid} requestId={schedule.requestId} autoFocus onDone={() => { say(`أُرسل اقتراح الجلسة إلى ${schedule.name}.`); setSchedule(null); }} />
+          <SessionForm pid={schedule.pid} requestId={schedule.requestId} autoFocus onDone={(r) => { say(`${schedule.name}: ${r?.message || CONTACT_AR.sent}`); setSchedule(null); if (r?.recorded) load(true); }} />
           <div className="row"><button type="button" className="btn ghost sm" onClick={() => setSchedule(null)}>لاحقًا</button></div>
         </section>
       )}

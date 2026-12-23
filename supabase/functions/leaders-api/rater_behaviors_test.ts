@@ -85,3 +85,16 @@ Deno.test('عدّاد الدفعة: المسلَّم غير المسودة، و�
   await setup('draft');
   assertEquals((await AC.agreementSets()).submitted.size, 0);
 });
+
+// صدق السرية (2026-12-23): المشارك يرى متوسط المقيّم لكل إطار (managerView)، فالدعوة تقوله. ووعد 360 يأتي من الخادم وحده
+Deno.test('دعوة المقيّم تقول إن المشارك يرى المتوسط لا الإجابات، ودعوة 360 بوعد مجموعته وحده', () => {
+  const sees = 'يرى المشارك متوسط تقديرك لكل إطار، ولا يرى إجاباتك.';
+  for (const phase of ['pre', 'post'] as const) {
+    const h = raterMail('أحمد', 'سارة', 'https://x/rate?t=1', phase);
+    assert(h.includes(sees));
+    assert(!h.includes('منفردًا'));
+  }
+  const f = raterMail('أحمد', 'سارة', 'https://x/rate?t=1', 'f360', { promise: 'تقديرك يظهر للمشارك باسم دورك (المدير المباشر)، ولا يظهر اسمك.', closes: 'الأحد' });
+  assert(f.includes('باسم دورك'));
+  assert(!f.includes(sees));
+});

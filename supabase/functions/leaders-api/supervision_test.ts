@@ -281,7 +281,9 @@ Deno.test('محكّم مستقل ليس مراجعه: لا تقييم غيره �
     const r: any = await SV.overviewItem(fb, { kind, id: i });
     assertEquals([r.success, r.blind, r.mine, r.history, r.item.actions], [true, true, false, [], []]);
     const text = JSON.stringify(r);
-    for (const x of [secret, '83', 'decision_ar', '"prev"', '"thread"']) assert(!text.includes(x), `${kind}: ${x}`);
+    for (const x of [secret, 'decision_ar', '"prev"', '"thread"']) assert(!text.includes(x), `${kind}: ${x}`);
+    // الدرجة قيمةً مستقلة: أجزاء الثانية في وقت التسليم قد تحمل الرقمين نفسيهما
+    assert(!/(?<![\w.])83(?!\w)/.test(text), `${kind}: 83`);
   }
   const act = (kind: string, i: string, decision: string) => code(() => SV.overviewAct(fb, { kind, id: i, decision, note: 'ملاحظة كافية', rating: 3 }));
   for (const [kind, i, decision] of [['capstone', P2, 'return'], ['model_gate', CARD, 'approve'], ['model_gate', CARD, 'return'], ['model', MODEL, 'read']]) assertEquals(await act(kind, i, decision), [403, 'independent']);

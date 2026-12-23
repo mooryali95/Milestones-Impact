@@ -68,7 +68,9 @@ describe('verify-t2-service-seed.sql', () => {
     for (const m of moved) expect(out[1].detail).toContain(m);
     expect(out[2].detail).toContain(`m-sup ${now.byKey.support.to}→${after.byKey.support.to}`);
     expect(out[2].detail).toContain(`معالم الاستشارة تصير بلا موعد (1): m-cons ${now.byKey.consulting.to}`);
-    expect(out[3].detail).toContain('دفعة نوفمبر: الأعضاء 3. في منتصف الاستشارة (جلسة محجوزة لم تنعقد) 1، استفاد منها 1، لم يحجزها 1 (اليوم ينتظرها ما بعدها');
+    expect(out[3].detail).toContain(`${CID.slice(0, 8)}: الأعضاء 3. في منتصف الاستشارة (جلسة محجوزة لم تنعقد) 1، استفاد منها 1، لم يحجزها 1 (اليوم ينتظرها ما بعدها`);
+    // السجل علني: معرّف الدفعة لا اسمها
+    expect(out.map((x) => x.detail).join()).not.toContain('دفعة نوفمبر');
     // والبرنامج الذي تشير فيه مرحلة إلى الاستشارة («بعد مراحل») يُعلَّم ok=false مع اسمها
     await q("update leaders.journey_stages set rules = '{\"unlock\":\"stages\",\"after\":[\"consulting\"]}' where key = 'support'");
     const r0 = (await q(CHECKS[0])).rows[0];
