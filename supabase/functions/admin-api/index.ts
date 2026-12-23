@@ -836,7 +836,9 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
     }
 
     if (action === "list-contacts") {
-      const { data } = await sb.from("contact_requests").select("*").order("created_at", { ascending: false }).limit(500);
+      // خطأ القراءة يُرمى: القائمة الفارغة كانت تُقرأ «لم يتواصل أحد»
+      const { data, error } = await sb.from("contact_requests").select("*").order("created_at", { ascending: false }).limit(500);
+      if (error) throw error;
       return json({ success: true, contacts: contactForRole(role, data || []) });
     }
 

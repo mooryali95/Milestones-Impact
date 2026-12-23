@@ -50,7 +50,7 @@ import { finalEditors } from './final.js';
 import { reviewOwners } from './review-owners.ts';
 import { features } from './features.ts';
 import { daysLeft, leftAr } from './erasure.js';
-import { phoneNeedle } from './search-text.js';
+import { foldWords, likeWord, phoneNeedle, searchMatcher } from './search-text.js';
 import { suspectedDuplicates } from './duplicates.ts';
 import { lastActive } from './last-active.js';
 import * as OB from './observations.ts';
@@ -479,16 +479,23 @@ export async function participants(b: Body, a: Admin | null = null) {
     .order('created_at', { ascending: false }).limit(LIST_LIMIT);
   q = listFilter(q, b.org);
   if (b.status) q = q.eq('status', String(b.status));
+  let keep: (r: any) => boolean = () => true;
   if (b.search) {
-    const s = String(b.search).replace(/[%,()]/g, ' ').trim();
     // الجوال بأي صيغة يُكتب بها (phoneNeedle، المصدر نفسه لبحث المتصفح): أرقام وحدها تُطابق الرقم المحفوظ دوليًا
     const phone = phoneNeedle(b.search);
     // القارئ لا يبحث بالبريد ولا الجوال: تطابق النتيجة يكشفهما
     const contact = !a || canWrite(a);
-    if (s) q = q.or(`full_name.ilike.%${s}%,${contact ? `email.ilike.%${s}%,` : ''}organization_name.ilike.%${s}%${contact && phone ? `,phone.ilike.%${phone}%` : ''}`);
+    if (phone) q = q.or(`full_name.ilike.%${phone}%,organization_name.ilike.%${phone}%${contact ? `,email.ilike.%${phone}%,phone.ilike.%${phone}%` : ''}`);
+    // كل كلمة شرط وحدها («أحمد القحطاني» يجد «أحمد محمد القحطاني»)، والهمزات والتاء المربوطة بأي شكل (likeWord)
+    else for (const w of foldWords(b.search).slice(0, 6).map(likeWord).filter(Boolean)) q = q.or(`full_name.ilike.%${w}%,${contact ? `email.ilike.%${w}%,` : ''}organization_name.ilike.%${w}%`);
+    // likeWord أوسع من المطلوب: الحسم بالمطابق نفسه الذي تستعمله القائمة في المتصفح
+    if (!phone) {
+      const hit = searchMatcher(b.search);
+      keep = (r) => hit([r.full_name, contact ? r.email : '', r.organization_name].filter(Boolean).join(' '));
+    }
   }
   const fetched = (must(await q) ?? []) as any[];
-  let rows = fetched;
+  let rows = fetched.filter(keep);
   // مرحلة المبادرة لكل مشارك (initiativeStageKey عبر initiativeStatusFor، المصدر نفسه لقائمة المبادرات)، بلا بناء حي ولا بناء للاكتمال: المفتاح لا يحتاجهما.
   // b.stage يصفّي بها (تصور صفحة المبادرات، المرحلة 1أ)
   const { initiativeStatusFor } = await import('./capstone.ts');

@@ -5,7 +5,7 @@
 // وحذف التشكيل، فـ«اسامه» تجد «أسامة». الأولوية: تطابق تام ثم بداية ثم احتواء.
 
 // التوحيد من search-text.js: المصدر نفسه لبحث قائمة المشاركين وبحث الخادم
-import { foldText, phoneMatches, phoneNeedle } from '../../supabase/functions/leaders-api/search-text.js';
+import { foldText, foldWords, hasWords, phoneMatches, phoneNeedle } from '../../supabase/functions/leaders-api/search-text.js';
 
 export const norm = foldText;
 
@@ -18,15 +18,25 @@ export function scoreText(q, text) {
   return t.includes(q) ? 1 : 0;
 }
 
+// كلمات متفرقة («أحمد القحطاني» لـ«أحمد محمد القحطاني»، أو اسم مع جهته). من يبدأ اسمه بأول كلمة مكتوبة يسبق من هي اسم أبيه
+const spread = (words, it) => {
+  if (words.length < 2 || !hasWords(words, norm([it.title, ...(it.keys || [])].join(' ')))) return 0;
+  const t = norm(it.title);
+  return hasWords(words, t) ? (t.startsWith(words[0]) ? 3.75 : 0.75) : 0.5;
+};
+const START = 0.5;
+
 // items: [{ kind, id, title, sub?, keys?: [نصوص إضافية], phone? }] → أفضل النتائج مرتبة، بحد لكل نوع.
 // phone: جوال المشارك، يُطابَق بأي صيغة يُكتب بها (05 و5 و9665 و+9665) ولا يدخل في النصوص
 export function rank(query, items, { perKind = 6 } = {}) {
   const q = norm(query);
   if (q.length < 2) return [];
+  const words = foldWords(query);
   const byPhone = !!phoneNeedle(query);
   const scored = items
-    .map((it) => ({ it, s: Math.max(scoreText(q, it.title) * 2, ...(it.keys || []).map((k) => scoreText(q, k)), byPhone && phoneMatches(query, it.phone) ? 2 : 0) }))
+    .map((it) => ({ it, s: Math.max(scoreText(q, it.title) * 2, ...(it.keys || []).map((k) => scoreText(q, k)), byPhone && phoneMatches(query, it.phone) ? 2 : 0, spread(words, it)) }))
     .filter((x) => x.s > 0)
+    .map((x) => (words.length > 1 && norm(x.it.title).startsWith(words[0]) ? { ...x, s: x.s + START } : x))
     .sort((a, b) => b.s - a.s || String(a.it.title).localeCompare(String(b.it.title), 'ar'));
   const per = {};
   return scored.filter(({ it }) => (per[it.kind] = (per[it.kind] || 0) + 1) <= perKind).map(({ it }) => it);

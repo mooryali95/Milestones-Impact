@@ -509,7 +509,10 @@ export async function participantEntitlements(participantId: string) {
   if (!participantId) throw new Fail('لم يُحدَّد المشارك');
   const ents = must(await db.from('entitlements').select('id, participant_id, item, source, organization_id, created_at, revoked_at')
     .eq('participant_id', participantId).is('revoked_at', null)) ?? [];
-  return { success: true, entitlements: ents };
+  // ما دفعه: المبلغ والحال والتاريخ، ورقم العملية يفتح ملفها. بلا بريد ولا رقم طلب
+  const pays = must(await db.from('payments').select('id, item, amount_cents, currency, status, mode, paid_at, created_at')
+    .eq('participant_id', participantId).order('created_at', { ascending: false }).limit(20)) ?? [];
+  return { success: true, entitlements: ents, payments: pays };
 }
 
 async function funnel() {

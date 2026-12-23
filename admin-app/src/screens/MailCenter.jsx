@@ -12,6 +12,7 @@ import NotifyRouting from './NotifyRouting.jsx';
 import MailJourney from './MailJourney.jsx';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { OpsHealthCard } from '../OpsHealth.jsx';
+import { readQuery } from '../route.js';
 
 const QUEUE_ST = { waiting: ['ينتظر الحصة', 'warn'], gave_up: ['تعذّر بعد محاولات', 'bad'], stale: ['فات أوانه', ''], cancelled: ['أُغلق يدويًّا', ''] };
 // «يُتوقع إرساله» للمنتظر: الممسَك بميزة مخفية لا موعد له، والمؤرخ الذي يمضي موعده قبل دوره يُترك
@@ -48,19 +49,24 @@ function Series({ rows }) {
 }
 
 // «لماذا لم يصل البريد؟»: عنوان واحد، ما جرى له، وما العمل
+// من ملف المشارك (?who=المعرّف) يُبحث عنه فور الفتح
 function Trace({ canWrite, isSuper, onPerson }) {
   const { toast, confirm } = useUI();
   const [email, setEmail] = useState('');
   const [r, setR] = useState(null);
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState(null);
-  const run = async (e) => {
-    e.preventDefault();
-    if (!email.trim()) return;
+  const look = async (q) => {
     setBusy(true); setLink(null);
-    setR(await L('admin.mail-trace', { email: email.trim() }));
-    setBusy(false);
+    const x = await L('admin.mail-trace', q);
+    setR(x); setBusy(false);
+    if (x.success && x.email) setEmail(x.email);
   };
+  const run = (e) => { e.preventDefault(); if (email.trim()) look({ email: email.trim() }); };
+  useEffect(() => {
+    const who = new URLSearchParams(readQuery()).get('who');
+    if (who) look({ participant_id: who });
+  }, []); // eslint-disable-line
   const who = r?.success ? r.account.participant : null;
   const makeLink = async () => {
     if (!(await confirm(`إنشاء رابط دخول إلى حساب ${who.full_name}؟ يصلح مرة واحدة ولدقائق، ويُسجَّل باسمك في سجل التدقيق. أرسله لصاحب الحساب وحده.`))) return;
@@ -215,6 +221,8 @@ function MailStatus({ canWrite, isSuper, onPerson, tabs }) {
     <div className="mc">
       {tabs}
       <div role="tabpanel" id="mc-panel-status" aria-labelledby="mc-tab-status" className="mc-panel">
+      {/* السؤال الأكثر أولًا: «لماذا لم يصل البريد؟» كان بعد شاشة كاملة من الأرقام (تحليل الإدارة 2026-12-23) */}
+      {canWrite && <Trace canWrite={canWrite} isSuper={isSuper} onPerson={onPerson} />}
       {card}
       <div className={`pay-hero mc-hero ${b.state}`}>
         <div>
@@ -236,8 +244,7 @@ function MailStatus({ canWrite, isSuper, onPerson, tabs }) {
         <span><b>{d.failed_24h}</b>رفضها المزوّد اليوم</span>
       </div>
 
-      {canWrite ? <Trace canWrite={canWrite} isSuper={isSuper} onPerson={onPerson} />
-        : <section className="la-card"><h3>لماذا لم يصل البريد؟</h3><p className="la-muted">البحث بعنوان ونصوص الرسائل المنتظرة لمن له صلاحية التعديل، لأنها قد تحمل روابط دخول.</p></section>}
+      {!canWrite && <section className="la-card"><h3>لماذا لم يصل البريد؟</h3><p className="la-muted">البحث بعنوان ونصوص الرسائل المنتظرة لمن له صلاحية التعديل، لأنها قد تحمل روابط دخول.</p></section>}
 
       <section className="la-card">
         <div className="la-row between"><h3>لم يُرسل <small className="la-muted">· كل ما ينتظر، وما تُرك في آخر 7 أيام</small></h3><button className="btn-sm ghost" onClick={load}>حدّث</button></div>

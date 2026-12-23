@@ -1257,7 +1257,10 @@ button.la-cell:hover { border-color: var(--gold, var(--brand-gold)); }
 .pal-list li small { color: var(--brand-muted-pale); margin-inline-start: auto; font-size: 12px; }
 .pal-kind { flex: none; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--brand-graphite); color: var(--brand-gold-light); }
 .pal-empty { color: var(--brand-muted-pale); justify-content: center; cursor: default !important; }
-.pal-foot { border-top: 1px solid var(--brand-line-cool); padding: 8px 14px; font-size: 12px; color: var(--brand-muted-pale); display: flex; gap: 6px; align-items: center; }
+.pal-list:empty { display: none; }
+.pal-miss { margin: 0; font-size: var(--fs-sm); }
+.pal-miss, .pal-foot { border-top: 1px solid var(--brand-line-cool); padding: 8px 14px; }
+.pal-foot { font-size: 12px; color: var(--brand-muted-pale); display: flex; gap: 6px; align-items: center; }
 @media (max-width: 640px) { .pal-ov { padding-top: 4vh; } }
 
 /* ── الجوال: لا تمرير أفقي للصفحة، والتبويبات شريط يُسحب ── */

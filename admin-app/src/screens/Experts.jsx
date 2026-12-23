@@ -146,7 +146,7 @@ function Service({ s, rate }) {
         <span className="ex-cost"><b>{s.cost != null ? money(s.cost) : <Missing reason={rate == null ? 'لم يُحدَّد سعر الساعة' : 'لم تُحسب التكلفة'} />}</b>التكلفة المحسوبة{rate == null ? <small> · حدّد سعر الساعة</small> : <small> · {money(rate)}/ساعة</small>}</span>
       </div>
       {s.recent?.length ? (
-        <ul className="la-log">{s.recent.map((x) => <li key={x.id}><small>{date(x.starts_at)}</small> {x.participants?.full_name || 'مشارك'} <span className="la-chip">{COACH_AR[x.status] || x.status}</span></li>)}</ul>
+        <ul className="la-log">{s.recent.map((x) => <li key={x.id}><small>{date(x.starts_at)}</small> {x.group ? `جلسة جماعية · ${x.count} مدعو` : x.participant_id ? <a className="la-link" href={`#/leaders/participants/${encodeURIComponent(x.participant_id)}`}>{x.participants?.full_name || 'مشارك'}</a> : (x.participants?.full_name || 'مشارك')} <span className="la-chip">{COACH_AR[x.status] || x.status}</span></li>)}</ul>
       ) : <p className="la-muted">لا جلسات مرتبطة به بعد. تُربط تلقائيًا حين يطابق اسم المدرب في الحجز بريده أو اسمه، أو حين تختاره عند تسجيل جلسة يدوية.</p>}
     </section>
   );

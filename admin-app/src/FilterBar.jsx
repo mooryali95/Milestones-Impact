@@ -10,8 +10,9 @@ import { pathOf, readQuery, writeQuery } from './route.js';
 // autoView: { presets, counts } (المرحلة 15): إن لم يأت العرض من الرابط ولا من التنقل ولا مما تُرك ولا من اختيار صريح،
 // اختارت firstNonEmpty أول عرض غير فارغ بدل الافتراضي الفارغ، مرة واحدة بعد تحميل العدادات. العرض الآلي لا يُكتب
 // في الرابط ولا يُحفظ للعودة، فيبقى أي رابط صريح ثابتًا. العنصر الخامس auto = { from, to } حين اختير غير الافتراضي.
+// safe: ما يعيده «امسح الكل» إلى قيمته لا إلى الفراغ (المدفوعات: الحقيقية وحدها، فلا تختلط بها التجريبية)
 // hold: الشاشة تعرض صفحة واحدة الآن (صفحة المبادرة وسياق قائمتها في الرابط)، فلا تكتب الفلاتر فوق سؤال الرابط ولا تقرؤه
-export function useFilters(keys, initial = {}, { scope = '', defaults = {}, url = true, autoView = null, hold = false } = {}) {
+export function useFilters(keys, initial = {}, { scope = '', defaults = {}, url = true, autoView = null, hold = false, safe = null } = {}) {
   const [start] = useState(() => startWith(keys, { fromUrl: url && !hold ? readQuery() : '', initial, kept: scope ? recallState(scope) : null, defaults }));
   const [state, setState] = useState(start.state);
   const [auto, setAuto] = useState(() => (autoView && start.viewIsAuto ? { from: start.state.view || '', to: null } : null));
@@ -33,7 +34,7 @@ export function useFilters(keys, initial = {}, { scope = '', defaults = {}, url 
   }, [pick]);
   // أي اختيار صريح للعرض (أو مسح أو عرض محفوظ) ينهي الاختيار الآلي
   const set = (patch) => { if ('view' in patch) setAuto(null); setState((s) => ({ ...s, ...patch })); };
-  const clear = () => { setAuto(null); setState((s) => ({ ...decodeState('', keys), ...(s.sort ? { sort: s.sort } : {}) })); };   // المسح للفلاتر، والفرز يبقى
+  const clear = () => { setAuto(null); setState((s) => ({ ...decodeState('', keys), ...(safe || {}), ...(s.sort ? { sort: s.sort } : {}) })); };   // المسح للفلاتر، والفرز يبقى
   const replace = (next) => { setAuto(null); setState(next); };
   const picked = isAuto && auto.to !== null && auto.to !== auto.from ? { from: auto.from, to: auto.to } : null;
   return [state, set, clear, replace, picked];

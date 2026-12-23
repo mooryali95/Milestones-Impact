@@ -1,6 +1,6 @@
 // هيكل ملف المشارك (P2): التبويب الافتتاحي، وأرقام ما ينتظر في كل تبويب، والإجراء الأهم، واللمحة
 import { describe, expect, it } from 'vitest';
-import { glance, primaryAction, seenAt, startTab, tabBadges, TABS } from './screens/PersonShell.jsx';
+import { glance, primaryAction, seenAt, startTab, tabBadges, TABS, urlTab } from './screens/PersonShell.jsx';
 
 const file = (o = {}) => ({ participant: { status: 'enrolled', created_at: '2026-10-01', ...o.p }, journey: [], models: [], observations: [], sessions: [], book: [], ...o });
 
@@ -69,5 +69,14 @@ describe('اللمحة', () => {
   it('من أتم الرحلة كلها', () => {
     const g = Object.fromEntries(glance(file({ journey: [{ status: 'done' }] })).map(([k, v]) => [k, v]));
     expect(g['المرحلة الحالية']).toBe('أتم الرحلة');
+  });
+});
+
+describe('التبويب من رابط الملف', () => {
+  it('المعروف وحده يُفتح', () => {
+    expect(urlTab('tab=log')).toBe('log');
+    expect(urlTab('answers=all&tab=profile')).toBe('profile');
+    expect(urlTab('tab=zzz')).toBeNull();
+    expect(urlTab('')).toBeNull();
   });
 });

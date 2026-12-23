@@ -114,3 +114,17 @@ test('المسار المرئي في «الرحلة»: عقدة لكل مرحل�
   await path.getByRole('button', { name: /التهيئة/ }).click();
   await expect(page.locator('#pj-st-s1')).toBeInViewport();
 });
+
+// رابط الملف يحمل تبويبه (تحليل الإدارة 2026-12-23): التحديث والرابط المشارَك يفتحانه، وقيمة غير معروفة تُهمل
+test('التبويب المفتوح في رابط الملف: يبقى بعد التحديث، ويُفتح من الرابط، ولا يمحوه غيره', async ({ page }) => {
+  await setup(page, '#/leaders/participants/p1');
+  await tab(page, 'الملف').click();
+  await expect(page).toHaveURL(/participants\/p1\?tab=profile$/);
+  await page.evaluate(() => sessionStorage.removeItem('mi_admin_pf_tab'));
+  await page.reload();
+  await expect(tab(page, 'الملف')).toHaveAttribute('aria-selected', 'true');
+  await page.goto(`${BASE}#/leaders/participants/p2?tab=log`);
+  await expect(tab(page, 'السجل')).toHaveAttribute('aria-selected', 'true');
+  await page.goto(`${BASE}#/leaders/participants/p3?tab=zzz`);
+  await expect(page.getByRole('tab', { selected: true })).toHaveCount(1);
+});

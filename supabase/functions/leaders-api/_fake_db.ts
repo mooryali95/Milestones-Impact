@@ -79,8 +79,8 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
     };
     // قيم in بين علامتي اقتباس (بريد فيه نقطة) تُقرأ بلا العلامتين كما يقرؤها PostgREST
     const inList = (v: unknown) => String(v).replace(/^\(|\)$/g, '').split(',').map((x) => x.replace(/^"(.*)"$/, '$1').replace(/\\(.)/g, '$1'));
-    // like وilike: % لأي نص، كما في PostgreSQL
-    const likeRe = (pattern: string, flags: string) => new RegExp(`^${pattern.split('%').map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, flags);
+    // like وilike: % لأي نص و_ لمحرف واحد، كما في PostgreSQL
+    const likeRe = (pattern: string, flags: string) => new RegExp(`^${pattern.split('%').map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/_/g, '.')).join('.*')}$`, flags);
     // عمود مضمَّن (participants.is_demo) يُقرأ من الصف المضمَّن نفسه، والعمود المسطح كما كان
     // after->>day: حقل نصي من عمود jsonb كما يقرؤه PostgREST (نص أو null)
     const json = (r: Row, c: string) => { const [a, k] = c.split('->>'); const x = r[a]?.[k]; return x == null ? null : typeof x === 'object' ? JSON.stringify(x) : String(x); };

@@ -37,7 +37,7 @@ import { STATUS_REASON_MIN, statusNeedsReason } from '../../../supabase/function
 // حد الإجراء الجماعي وإجراءا الحالة والدفعة من BulkPeople.jsx: يستدعيهما تبويب «المتابعة» في ملف الدفعة أيضًا
 import { BULK_MAX, BulkEnroll, BulkStatus, useBulkCohorts } from '../BulkPeople.jsx';
 import { AccountEmails, FileExtras, FullTimeline, InitiativePanel, Observations, PreviousInitiatives } from './PersonFile.jsx';
-import { Glance, isChapter, NowStrip, keepTab, keptTab, MENU_TEXT, MoreMenu, PersonHeader, primaryAction, seenAt, startTab } from './PersonShell.jsx';
+import { Glance, isChapter, NowStrip, keepTab, keptTab, MENU_TEXT, MoreMenu, PersonHeader, primaryAction, seenAt, startTab, urlTab } from './PersonShell.jsx';
 import AssessmentAnswers from './AssessmentAnswers.jsx';
 import { NudgeLog, NudgeReport, NudgeSheet } from './Nudges.jsx';
 import BulkApprove from './BulkApprove.jsx';
@@ -505,7 +505,9 @@ const EDIT_FIELDS = [
 
 function Person({ id, orgs, canWrite, onBack, onNav }) {
   const { toast, confirm, prompt } = useUI();
-  const [picked, setTab] = useState(null); // التبويب الذي اختاره المدير في هذا الملف
+  const [picked, setTab] = useState(() => urlTab(readQuery())); // التبويب الذي اختاره المدير في هذا الملف، أو في رابطه
+  // كل جزء يكتب ما يخصه في سؤال الرابط ويُبقي غيره: التبويب، والإجابات المفتوحة، وطلب الحذف
+  const setQs = (k, v) => { const p = new URLSearchParams(readQuery()); if (v) p.set(k, v); else p.delete(k); writeQuery(p.toString()); };
   // موضعه في القائمة التي فُتح منها (لقطة الجلسة)، وإلا فلا شريط تنقل
   // الطابور الموحد (openFromList): القائمة التي فُتح منها ورابطها، فـ«→ القائمة» يرجع إليها لا إلى المشاركين دائمًا
   // الطابور لهذا الملف وحده: فُتح منه أو وُصل إليه بالتنقل فيه (personQueueFor)، فلا يتسرب طابور قائمة سابقة إلى بحث أو رابط مباشر
@@ -521,7 +523,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const [erasureOpen, setErasureOpen] = useState(() => takeOpen(id) || /(^|&)erasure=open(&|$)/.test(readQuery()));
   const loadErasure = useCallback(() => L('admin.erasure-get', { participant_id: id }).then((x) => setErasure(x.success ? x : null)), [id]);
   useEffect(() => { loadErasure(); }, [loadErasure]);
-  const closeErasure = () => { setErasureOpen(false); if (/erasure=open/.test(readQuery())) writeQuery(''); };
+  const closeErasure = () => { setErasureOpen(false); setQs('erasure', null); };
   const [r, setR] = useState(null);
   const [status, setStatus] = useState('');
   const [levels, setLevels] = useState({});
@@ -533,8 +535,8 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const [cohortTo, setCohortTo] = useState('');
   // «إجابات القياس»: لوحة جانبية للمدير ذي الكتابة، وعنوانها قابل للنسخ (?answers=<البُعد> أو all)
   const [answers, setAnswers] = useState(() => (canWrite ? new URLSearchParams(readQuery()).get('answers') : null));
-  const openAnswers = (d) => { const v = d || 'all'; setAnswers(v); writeQuery(`answers=${encodeURIComponent(v)}`); };
-  const closeAnswers = () => { setAnswers(null); writeQuery(''); };
+  const openAnswers = (d) => { const v = d || 'all'; setAnswers(v); setQs('answers', v); };
+  const closeAnswers = () => { setAnswers(null); setQs('answers', null); };
   useEffect(() => {
     if (!canWrite) return;
     L('admin.programs', {}).then((x) => setCohorts(x.success ? (x.cohorts || []).filter((c) => !c.is_default && c.status !== 'closed') : []));
@@ -654,7 +656,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const orgOf = (orgs || []).find((o) => o.id === p.organization_id);
   // التبويب الظاهر: المنتظر اعتماده يفتح على القرار، وغيره على آخر تبويب في الجلسة (PersonShell.jsx)
   const show = (t, focus) => {
-    setTab(t); keepTab(t);
+    setTab(t); keepTab(t); setQs('tab', t);
     if (focus) setTimeout(() => { const el = document.getElementById(focus); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); } }, 0);
   };
   const primary = primaryAction(r, canWrite);

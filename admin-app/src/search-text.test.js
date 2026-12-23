@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { digitQuery, foldText, phoneMatches, phoneNeedle, searchMatcher } from '../../supabase/functions/leaders-api/search-text.js';
+import { digitQuery, foldText, foldWords, likeWord, phoneMatches, phoneNeedle, searchMatcher } from '../../supabase/functions/leaders-api/search-text.js';
 import { lastActive } from '../../supabase/functions/leaders-api/last-active.js';
 import { normalizePhone } from '../../supabase/functions/leaders-api/logic.js';
 
@@ -100,12 +100,26 @@ describe('آخر نشاط', () => {
   });
 });
 
+// تحليل الإدارة 2026-12-23: الاسم الأول واسم العائلة وحدهما كانا لا يجدان صاحب الاسم الثلاثي
+describe('كلمات البحث: كل كلمة وحدها وبأي ترتيب', () => {
+  const hit = (q, t) => searchMatcher(q)(t);
+  it('الأول والعائلة، والمعكوس، وبداية الكلمة، وكلمة من الجهة', () => {
+    for (const q of ['أحمد القحطاني', 'القحطاني احمد', 'احم قحط', 'أحمد  الصحة']) expect(hit(q, 'أحمد محمد القحطاني وزارة الصحة'), q).toBe(true);
+    expect(hit('أحمد العتيبي', 'أحمد محمد القحطاني وزارة الصحة')).toBe(false);
+  });
+  it('likeWord: ما تختلف كتابته محرف واحد أيًّا كان، ولا علامة تكسر شرط الخادم', () => {
+    expect(likeWord('احمد')).toBe('_حمد');
+    expect(likeWord('a%b,c(d)*"')).toBe('abcd');
+    expect(foldWords('  أحمد   القحطاني ')).toEqual(['احمد', 'القحطاني']);
+  });
+});
+
 describe('مصدر واحد', () => {
   it('لا توحيد ثانٍ للحروف ولا مطابقة ثانية للجوال: البحث الشامل والقائمة وبحث الخادم تستورد search-text.js', () => {
     const read = (p) => readFileSync(join(process.cwd(), p), 'utf8');
     expect(read('admin-app/src/search.js')).toContain('export const norm = foldText;');
     expect(read('admin-app/src/filters.js')).toMatch(/import \{ digitQuery, searchMatcher \} from '.*search-text\.js'/);
-    expect(read('supabase/functions/leaders-api/admin.ts')).toMatch(/import \{ phoneNeedle \} from '\.\/search-text\.js'/);
+    expect(read('supabase/functions/leaders-api/admin.ts')).toMatch(/import \{ foldWords, likeWord, phoneNeedle, searchMatcher \} from '\.\/search-text\.js'/);
   });
   it('البحث بالجوال للإدارة وحدها: لا يستورده بحث المنسق ولا الخبير ولا تطبيق المشارك', () => {
     const read = (p) => readFileSync(join(process.cwd(), p), 'utf8');
