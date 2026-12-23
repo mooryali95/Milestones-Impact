@@ -15,9 +15,10 @@ import { AddSheet, MoveSheet, PublishSheet, WhoSheet } from './SprintBoardSheets
 import { cleanConfig } from '../../../supabase/functions/leaders-api/logic.js';
 import { SPRINT_ASK_MAX, SPRINT_DIM_AR, SPRINT_UNIT_MAX, SPRINT_UNITS } from '../../../supabase/functions/leaders-api/sprint.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { pulseLine } from '../../../supabase/functions/leaders-api/sprint-pulse.js';
 import {
-  addRefusal, addSprint, afterSave, analyse, around, autoTitle, boardContext, daysAr, draftFrom, duplicateSprint, emptySprint, FIX_AR, FIXED_AR, fixIssue, fixOf, homeOf, hoursAr, isSystemItem, itemBy, levelAr, libraryCount, libraryOf, lighten,
-  minutesOf, moveSprint, nearOf, nudge, ofTracksAr, othersChanges, PARTS, patchItem, patchSprint, payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, sessions, setCount, setFor, setSessions, setSettings, signature,
+  addRefusal, addSprint, afterSave, analyse, around, arranged, marksAt, spanOf, autoTitle, boardContext, daysAr, draftFrom, duplicateSprint, emptySprint, FIX_AR, FIXED_AR, fixIssue, fixOf, homeOf, hoursAr, isSystemItem, itemBy, levelAr, libraryCount, libraryOf, lighten,
+  minutesOf, moveSprint, nearOf, nudge, ofTracksAr, othersChanges, PARTS, patchItem, patchSprint, payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, sameContent, sessions, setCount, setFor, setSessions, setSettings, signature,
   SPRINT_CAP_SLACK, SPRINT_MAX, sprintName, startHistory, titleOf, TRACK_KEYS, trackOf, toTracksAr, trackView, tracksAr, undo, unitCount, unitPlural, verbOf, VERBS,
 } from '../sprint-board.js';
 import '../sprint-board.css';
@@ -133,6 +134,8 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
   const an = useMemo(() => (d && ctx ? analyse(d, ctx) : null), [d, ctx]);
   const lib = useMemo(() => (d && ctx ? libraryOf(d, ctx) : null), [d, ctx]);
   const tv = useMemo(() => (view && an ? trackView(d, ctx, an, trackOf(view)) : null), [view, an, d, ctx]);
+  // رأي السابقين عن محتوى السبرنت المحفوظ: يختفي حين يتغيّر محتواه في المسودة
+  const savedDraft = useMemo(() => (board?.success && board.pulse ? draftFrom(board) : null), [board]);
   const dirty = useMemo(() => !!d && !!ctx && signature(d, ctx) !== saved, [d, ctx, saved]);
   const ro = !canWrite || !board?.ready || !!board?.program?.archived_at;
   useLeaveGuard((dirty || typing) && !ro, confirm);
@@ -212,18 +215,22 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
   };
   const nameIt = (uid) => { const el = root.current?.querySelector(`[data-ukey="t:${uid}"]`); el?.focus(); el?.select?.(); };
   // تغيير العدد يوزع المحتوى، وما لا اسم له في القوالب يُسمّى من الرسالة نفسها
-  const count = (n, text) => {
+  const mayDeal = async (why) => !arranged(cur.current.d, ctx) || await confirm(`رتّبت محتوى ال${unitPlural(unit)} بيدك، ${why}`, { ok: 'وزّع من جديد' });
+  const count = async (n, text) => {
+    if (!(await mayDeal(`وتغيير العدد إلى ${n} يوزعه كله من جديد. لتبقي ترتيبك استعمل «أضف بعده» أو «احذفه» من قائمة ال${unit}.`))) return;
     const next = setCount(cur.current.d, ctx, n);
     const bare = next.sprints.find((s) => autoTitle(s.title_ar, unit));
     commit(next, text || `صار العدد ${n}، ووُزّع المحتوى كله.`, bare ? [{ label: `سمِّ «${bare.title_ar}»`, run: () => nameIt(bare.uid) }] : []);
   };
-  const fix = (x) => {
+  const fix = async (x) => {
     const uid = x.at != null ? d.sprints[x.at]?.uid : null;
     const kind = fixOf(x);
     if (kind === 'title' || kind === 'same_title') { nameIt(uid); return; }
     if (kind === 'heavy') {
       const to = lighten(d, ctx);
-      if (to.again) commit(setCount(d, ctx, d.sprints.length), 'وُزّع المحتوى من جديد على العدد نفسه.');
+      if (to.again) {
+        if (await mayDeal('وموازنة التوزيع تعيده كله من جديد. لتبقي ترتيبك انقل ما يزيد إلى عمود آخر.')) commit(setCount(cur.current.d, ctx, cur.current.d.sprints.length), 'وُزّع المحتوى من جديد على العدد نفسه.');
+      }
       else if (to.count) say(`المحتوى أكثر من أن يسعه ${unitCount(d.sprints.length, unit)}. أقل عدد يبقى ضمن السقف ${to.count}.`, [{ label: `اجعلها ${to.count}`, run: () => count(to.count) }], 'no');
       else say(`لا يخف بزيادة العدد. ارفع السقف، أو أخرج من «${sprintName(d, x.at)}» ما يزيد.`, [{ label: `اجعل السقف ${hoursAr(to.cap)}`, run: () => commit(setSettings(cur.current.d, { cap: to.cap }), `صار السقف ${hoursAr(to.cap)} لكل ${unit}.`) }], 'no');
       return;
@@ -452,6 +459,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
               d.sprints.length > 1 && (s.reads.length > 0 || s.items.length > 0) && { label: 'احذفه وأفرغه', sub: 'ومحتواه إلى المكتبة', danger: true, run: () => remove(s.uid, 'library') },
             ]} />}
           </div>
+          {marksAt(board, s.key).map((t) => <p key={t} className="sb-mark">مَعلمه: {t}</p>)}
           <Inline area className="sb-ask" value={s.ask} ro={ro} max={SPRINT_ASK_MAX} label={`سؤال «${name}»`} placeholder="ما سؤاله؟" onSave={(t) => commit(patchSprint(cur.current.d, s.uid, { ask: t }))} />
           <div className="sb-facts">
             {ro ? <span className={f ? '' : 'all'}>{who}</span> : <button type="button" className={`sb-who${f ? '' : ' all'}`} aria-label={`من يتلقى «${name}»: ${who}`} onClick={() => setSheet({ kind: 'who', uid: s.uid })}>{who}</button>}
@@ -467,6 +475,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
             <span className={over ? 'over' : ''}>{mine ? (off ? '' : hoursAr(hrs)) : r.hi - r.lo > 0.15 ? `من ${Math.round(r.lo * 10) / 10} إلى ${hoursAr(r.hi)}` : hoursAr(r.hi)}</span>
             <i><b className={over ? 'over' : ''} style={{ inlineSize: `${Math.min(100, (hrs / cap) * 100)}%` }} /></i>
           </div>
+          {!tv && board.pulse?.[s.key] && sameContent(savedDraft, s) && <p className="sb-mark" data-testid="sb-pulse">{pulseLine(board.pulse[s.key])}</p>}
         </header>
         {off ? <p className="sb-out">خارج رحلة هذا المسار، ومحتواه المشترك ينضم إلى ما قبله.</p> : (
           <div className="sb-body">
@@ -483,6 +492,10 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
     );
   };
 
+  // ثلاث حالات: لم يُحفظ، ومحفوظ ولم يُنشر، ومنشور. وخادم قبل هذه الدفعة لا يرسل published فيبقى «محفوظ»
+  const pub = board.published;
+  const state = dirty || typing ? { text: 'تعديلات لم تُحفظ', tone: ' warn' } : ro ? { text: 'للعرض', tone: ' ok' } : !pub ? { text: 'محفوظ', tone: ' ok' }
+    : pub.same ? { text: `منشور، النسخة ${pub.number}`, tone: ' ok' } : { text: 'محفوظ ولم يُنشر', tone: '' };
   // البرنامج الفارغ كله يبدأ بزر يضع محتواه، قبل «احذفه» لكل عمود
   const places = (x) => Number(String(fixOf(x) || '').startsWith('place'));
   const issues = d.sprints.every((s) => !s.reads.length && !s.items.length) ? [...an.issues].sort((a, b) => places(b) - places(a)) : an.issues;
@@ -506,7 +519,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
         <div className="sb-name">
           <button type="button" className="la-link" onClick={onBack}>→ البرامج</button>
           <h2>{board.program.name}</h2>
-          <span className={`la-chip${dirty || typing ? ' warn' : ' ok'}`} role="status" data-testid="sb-state">{ro ? 'للعرض' : dirty || typing ? 'تعديلات لم تُحفظ' : 'محفوظ'}</span>
+          <span className={`la-chip${state.tone}`} role="status" data-testid="sb-state">{state.text}</span>
         </div>
         {!ro && (
           <div className="sb-actions">
@@ -530,6 +543,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
 
       <div className="sb-set">
         <Stepper testid="sb-count" label={`عدد ال${unitPlural(unit)}`} value={d.sprints.length} min={1} max={SPRINT_MAX} ro={ro} onChange={(n) => count(n)} />
+        <span className="sb-step" data-testid="sb-span"><span className="sb-k">{tv ? 'مدة هذا المسار' : 'المدة كلها'}</span><b>{spanOf(d, an, view ? trackOf(view) : null)}</b></span>
         <label className="sb-step"><span className="sb-k">اسم الوحدة</span>
           {ro ? <b>{unit}</b> : <select value={unit} onChange={(e) => pickUnit(e.target.value)}>{[...new Set([...SPRINT_UNITS, unit])].map((u) => <option key={u} value={u}>{u}</option>)}<option value="…">اسم آخر…</option></select>}
         </label>
@@ -593,7 +607,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
       {sheet?.kind === 'move' && <MoveSheet d={d} ctx={ctx} an={an} what={sheet.what} onMove={(w, to) => drop(w, to)} onNudge={shift} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'add' && <AddSheet d={d} ctx={ctx} uid={sheet.uid} onClose={() => setSheet(null)} onAdd={(x, to) => { if (refusal(d, ctx, an, x, to).no || PARTS.find((p) => p.kind === x.key && x.type === 'part')?.form) setSheet(null); drop(x, to); }} />}
       {sheet?.kind === 'who' && <WhoSheet d={d} an={an} uid={sheet.uid} onSet={(uid, w) => commit(setFor(d, ctx, uid, w), w === 'auto' ? 'المتلقون بالحساب التلقائي في البرنامج كله.' : `«${sprintName(d, uid)}» ${w ? toTracksAr(w.length) : 'للجميع'} الآن.`)} onClose={() => setSheet(null)} />}
-      {sheet?.kind === 'publish' && <PublishSheet pid={programId} board={board} d={d} an={an} onDone={() => {}} onClose={() => setSheet(null)} onCohort={() => { setSheet(null); onCohort(); }} />}
+      {sheet?.kind === 'publish' && <PublishSheet pid={programId} board={board} d={d} an={an} onDone={(x) => setBoard((b) => ({ ...b, published: { number: x.version?.number ?? (b.published?.number || 0) + 1, same: true } }))} onClose={() => setSheet(null)} onCohort={() => { setSheet(null); onCohort(); }} />}
       {(editing || sheet?.kind === 'new') && <ItemForm key={editing?.uid || sheet.what.key} item={editing} part={sheet?.kind === 'new' ? PARTS.find((p) => p.kind === sheet.what.key) : null} ctx={ctx} board={board}
         onClose={() => setSheet(null)} onSave={(v) => { if (editing) commit(patchItem(d, editing.uid, v), `حُدّث «${v.title_ar}».`); else drop({ ...sheet.what, init: v }, sheet.to, null, true); }} />}
     </div>

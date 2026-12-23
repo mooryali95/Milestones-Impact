@@ -16,6 +16,7 @@ import { cleanExpert, cleanRating, expertFieldError, expertPublic, journeyApprov
 import { cohortOf } from './programs.ts';
 import { fallbackExpert } from './fallback-advisor.ts';
 import { expertList as expertGroups, groupCols } from './coaching-groups.ts';
+import { markState } from './coach-thread.js';
 import { personScopes, scopeFlag } from './person-scope.ts';
 import { CONSULT_CONTEXT, CONSULT_ROLES, DIM_AR, EXPERT_ROLE_AR, EXPERT_STATUS, expertRoleAr, LEVEL_AR, RATE_TO_EXPERT, RATE_TO_PARTICIPANT } from './labels.js';
 import { applyTrack, approvalBlock, cleanCommittees, COMMITTEE_AR, committeeApplicationAr, committeeCoverage, contentApplyError, contentOnly, workUrl } from './committees.js';
@@ -936,7 +937,7 @@ export async function portalDashboard(e: any) {
     db.from('expert_requests').select('id, participant_id, role, dimension, status, expires_at, accepted_at, updated_at, participants(id, organization_id, is_demo, full_name, email, phone, job_title, organization_name, placements(dimension, level))')
       .eq('expert_id', e.id).in('status', ['offered', 'accepted', 'completed']).order('updated_at', { ascending: false }).limit(200),
     // group-once: expertStats
-    db.from('coaching_sessions').select(await groupCols('id, participant_id, status, starts_at, ends_at, join_url, participants(full_name)')).eq('expert_id', e.id).order('starts_at', { ascending: false }).limit(500),
+    db.from('coaching_sessions').select(await groupCols('id, participant_id, status, starts_at, ends_at, join_url, commitment, confirmed_by, participants(full_name)')).eq('expert_id', e.id).order('starts_at', { ascending: false }).limit(500),
     db.from('expert_ratings').select('session_id, request_id').eq('expert_id', e.id).eq('direction', 'to_participant'),
     expertRatings(e.id),
   ]);
@@ -964,7 +965,7 @@ export async function portalDashboard(e: any) {
   // جهة المشارك ودفعته لما عليه عمل الآن وحده: جلسة قادمة، أو تنتظر تقديرًا، أو طلب مقبول. والعرض قبل قبوله بند مستقل لا يسمي جهة،
   // وما مضى من جلسات لا تُذكر جهة صاحبه
   const single = ((sessions || []) as any[]).filter((x) => !x.group_id);
-  const liveSession = (x: any) => (x.status === 'attended' && !done.has(x.id)) || (x.status === 'booked' && Date.parse(x.ends_at) > now);
+  const liveSession = (x: any) => (x.status === 'attended' && !done.has(x.id)) || (x.status === 'booked' && Date.parse(x.ends_at) > now) || !!markState(x, e.email, now);
   const scopes = await personScopes([...single.filter(liveSession), ...(reqs || []).filter((x: any) => x.status !== 'offered')].map((x: any) => x.participant_id));
   const advisorCohorts = ((await db.from('cohorts').select('*').eq('advisor_expert_id', e.id).neq('status', 'closed')).data || []).map((c: any) => ({ id: c.id, name: c.name, supervision: c.supervision || 'peers_expert' }));
   return {
@@ -982,7 +983,9 @@ export async function portalDashboard(e: any) {
     // جلساته الفردية صفًّا صفًّا، والجماعية صف واحد لكل جلسة في groups (أسماء مدعويها في ورقتها وحدها)
     groups: await expertGroups(e).catch((err) => { console.error('expert groups', err); return []; }),
     sessions: single.map((x: any) => ({ id: x.id, status: x.status, starts_at: x.starts_at, ends_at: x.ends_at, join_url: x.status === 'booked' && Date.parse(x.ends_at) > now ? x.join_url : null,
-      participant: x.participants?.full_name, to_rate: x.status === 'attended' && !done.has(x.id), ...(liveSession(x) ? { participant_id: x.participant_id, ...(scopes.of.get(x.participant_id) || {}) } : {}) })),
+      participant: x.participants?.full_name, to_rate: x.status === 'attended' && !done.has(x.id),
+      // ما ينتظر تأكيده هو، وما يعدّله في أسبوعه (coach-thread.js)
+      ...((mark) => (mark ? { mark, step: x.commitment || null } : {}))(markState(x, e.email, now)), ...(liveSession(x) ? { participant_id: x.participant_id, ...(scopes.of.get(x.participant_id) || {}) } : {}) })),
     criteria: RATE_TO_PARTICIPANT,
   };
 }

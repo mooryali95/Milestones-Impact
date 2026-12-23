@@ -89,4 +89,4 @@ export function inboxScopes({ reviews = null, queue = null, peers = [], rate = [
   return [...only, ...scopeCounts(rows)];
 }
 /** حقول التوزيع التي يجمعها الإجمالي (بلا «للقراءة»، كما في inboxTally) */
-export const INBOX_SCOPE_FIELDS = Object.freeze(['card', 'doc', 'final', 'team', 'core_update', 'card_reopen', 'f360', 'final_returned', 'rubric', 'peer', 'rate', 'offer', 'second', 'panel']);
+export const INBOX_SCOPE_FIELDS = Object.freeze(['card', 'doc', 'final', 'team', 'core_update', 'card_reopen', 'f360', 'final_returned', 'rubric', 'sprint_review', 'peer', 'rate', 'offer', 'second', 'panel']);

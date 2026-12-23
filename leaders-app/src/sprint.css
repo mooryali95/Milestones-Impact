@@ -35,6 +35,8 @@
 .spr-next { padding: var(--spr-4) 0; display: grid; gap: var(--spr-1); }
 .spr-next b { font-size: var(--fs-h2); font-weight: 600; line-height: 1.5; }
 .spr-next p { font-size: var(--fs-body); color: var(--muted); line-height: 1.8; }
+.spr-next .checkin-help { display: contents; }
+.spr-next .spr-time { font-size: var(--fs-md); }
 .spr-next .spr-note { color: var(--st-warn-text); }
 :root[data-theme="dark"] .spr-next .spr-note { color: var(--st-warn-dark); }
 .spr-week .next-card { margin: 0; padding: var(--spr-4) 0; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
@@ -42,6 +44,19 @@
 .spr-week .next-card.live .k { color: var(--gold-text); font-weight: 600; }
 .spr-after { font-size: var(--fs-md); color: var(--muted); padding-top: var(--spr-3); border-top: 1px solid var(--line); line-height: 2; }
 .spr-after .link { min-height: 44px; }
+
+/* سؤالا ما بعد السبرنت، وسطر التقويم */
+.spr-pulse { display: grid; gap: var(--spr-3); padding: var(--spr-5) 0; border-top: 1px solid var(--line); }
+.spr-pulse h2 { font-size: var(--fs-body); font-weight: 600; }
+.spr-pulse p { font-size: var(--fs-md); line-height: 1.8; }
+.spr-pulse .row { flex-wrap: wrap; gap: var(--spr-2); padding-top: var(--spr-1); }
+.spr-pulse .btn { min-height: 44px; }
+.spr-pulse .btn[aria-pressed="true"] { border-color: currentColor; font-weight: 600; box-shadow: inset 0 0 0 1px currentColor; }
+.spr-pulse > .link { justify-self: start; min-height: 44px; }
+.spr-cal { padding-top: var(--spr-3); border-top: 1px solid var(--line); }
+.spr-cal > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: var(--fs-md); }
+.spr-cal .row { flex-wrap: wrap; }
+.spr-cal .link, .spr-cal .btn { min-height: 44px; }
 
 /* الخطوات */
 .spr-steps { padding-top: var(--spr-6); scroll-margin-top: 84px; }

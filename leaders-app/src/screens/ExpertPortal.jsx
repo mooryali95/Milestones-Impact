@@ -61,6 +61,8 @@ const HallControl = lazyRetry(() => import('../../../shared/hall/HallControl.jsx
 const PresenterQr = lazyRetry(() => import('../../../shared/ui/PresenterQr.jsx'));
 const AttendanceSheet = lazyRetry(() => import('../../../shared/ui/AttendanceSheet.jsx'));
 const GroupSessionSheet = lazyRetry(() => import('../../../shared/ui/GroupSessionSheet.jsx'));
+const ConfirmSessions = lazyRetry(() => import('./CoachThread.jsx').then((m) => ({ default: m.ConfirmSessions })));
+const SessionBrief = lazyRetry(() => import('./CoachThread.jsx').then((m) => ({ default: m.SessionBrief })));
 import { COMMITTEE_AR } from '../../../supabase/functions/leaders-api/committees.js';
 import { hashRef } from '../../../shared/master-book/reader.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
@@ -1130,7 +1132,7 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQue
               <span className="row">{x.needs > 0 && <span className="chip warn">{countAr(x.needs, 'إجراء واحد', 'إجراءان', 'إجراءات', 'إجراءً')} بانتظارك</span>}{x.sprint_review && <span className="chip">راجع عدد رحلته</span>}{x.stuck_days > 0 && <span className="chip bad" title={x.stuck_title ? `عالق في «${x.stuck_title}»` : undefined}>عالق {daysObjAr(x.stuck_days)}</span>}
                 <button className="btn ghost sm" onClick={() => onOpen(x.id)}>افتح الملف</button></span></div>
             <small className="muted">{x.degraded ? [x.advisor ? ROLE_AR.advisorSelf : x.role_ar, XP_STALE_AR.row].filter(Boolean).join(' · ')
-              : [orgLabel(x), x.cohort ? cohortAr(x.cohort) : null, x.advisor ? ROLE_AR.advisorSelf : x.role_ar, x.level_ar ? `${x.level_ar}${x.approved ? '' : ' (مبدئي)'}` : 'بلا قياس بعد', x.stage ? `المرحلة: ${x.stage}` : null, x.progress != null ? fmtPct(x.progress) : null, x.continuous != null ? `${TERM_AR.continuous} ${fmtPct(x.continuous)}` : null].filter(Boolean).join(' · ')}</small>
+              : [orgLabel(x), x.cohort ? cohortAr(x.cohort) : null, x.advisor ? ROLE_AR.advisorSelf : x.role_ar, x.level_ar ? `${x.level_ar}${x.approved ? '' : ' (مبدئي)'}` : 'بلا قياس بعد', x.stage ? (x.sprint ? `${x.sprint.unit} ${x.sprint.n} من ${x.sprint.of}: ${x.stage}` : `المرحلة: ${x.stage}`) : null, x.progress != null ? fmtPct(x.progress) : null, x.continuous != null ? `${TERM_AR.continuous} ${fmtPct(x.continuous)}` : null].filter(Boolean).join(' · ')}</small>
           </div>
             ))}</div>
             {shown.length < rows.length && <button className="btn ghost sm" onClick={() => setAll(true)}>اعرض الكل ({rows.length})</button>}
@@ -1844,6 +1846,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const offered = d.requests.filter((x) => x.status === 'offered');
   const now = Date.now();
   const upcoming = d.sessions.filter((s) => s.status === 'booked' && Date.parse(s.starts_at) > now).reverse();
+  const toConfirm = d.sessions.filter((s) => s.mark === 'confirm' && !(Date.parse(s.ends_at) > now)).length;
   const rateRows = [...d.sessions.filter((s) => s.to_rate || rateDone[`session${s.id}`]).map((s) => ({ ...scopeOf(s), kind: 'session', id: s.id, who: s.participant, at: s.starts_at, what: 'جلسة توجيه' })),
     ...d.requests.filter((x) => x.to_rate || rateDone[`request${x.id}`]).map((x) => ({ ...scopeOf(x), kind: 'request', id: x.id, who: x.participant.name, at: x.accepted_at, what: x.role_ar }))];
   const toRateAll = rateRows.filter((it) => !rateDone[it.kind + it.id]);
@@ -2037,10 +2040,11 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       {/* التقديم بترتيب المصدر لا بالـCSS، والمفاتيح ثابتة: نقلٌ لا إعادة تركيب فلا تفقد القاعة حالها */}
       {[hallOn && hall,
         <Guard key="attend" title="الحضور"><ExpertAttendance initial={bundled('workshops') ? pre.workshops ?? null : undefined} onLive={hallLive} /></Guard>,
+        <Guard key="confirm" title="تأكيد جلساتك"><React.Suspense fallback={null}><ConfirmSessions sessions={d.sessions} onSaved={(t) => { say(t); load(true); }} /></React.Suspense></Guard>,
         <section key="up" className="card stack" aria-labelledby="xp-sessions">
           <h2 className="as-h3" id="xp-sessions">{XP_VIEW_AR.upcoming}</h2>
           {upcoming.length ? upcoming.map((x) => (
-            <div key={x.id} className="xpp-person xpp-sess row between wrap"><span className="xpp-qmain"><b className="xpp-who">{x.participant}</b><Scope x={x} /></span><small className="muted">{when(x.starts_at)}</small>{x.join_url && <a className="btn ghost sm" href={x.join_url} target="_blank" rel="noopener noreferrer">{XP_VIEW_AR.join}</a>}</div>
+            <div key={x.id} className="xpp-person xpp-sess row between wrap"><span className="xpp-qmain"><b className="xpp-who">{x.participant}</b><Scope x={x} /></span><small className="muted">{when(x.starts_at)}</small>{x.join_url && <a className="btn ghost sm" href={x.join_url} target="_blank" rel="noopener noreferrer">{XP_VIEW_AR.join}</a>}<React.Suspense fallback={null}><SessionBrief s={x} onFile={openFile} /></React.Suspense></div>
           )) : <p className="muted small">{XP_VIEW_AR.noUpcoming}</p>}
         </section>,
         <Guard key="groups" title="جلساتك الجماعية"><ExpertGroups groups={d.groups} onChanged={() => load(true)} /></Guard>,
@@ -2058,6 +2062,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
         total={whole.total} orgs={judge || !counted || noScope ? [] : orgs} sel={orgOn ? cohort : ''} onOrg={pickOrg} onAll={() => pickCohort('')}
         line={<p className={`xpp-today-line${line.tone && !judge ? ` ${line.tone}` : ''}${line.done ? ' is-done' : ''}`} role={line.failed ? 'alert' : undefined} data-testid="xp-today-line">{lineText}{line.failed && <> · <button type="button" className="link" data-testid="xp-count-retry" onClick={retryCount}>{XP_FAIL_AR.retry}</button></>}</p>}
         action={!line.failed && !line.done && !!t && inbox.total > 0 && <button type="button" className="xg-go" data-testid="xp-open-first" onClick={openFirst}>{XP_STAGE_AR.start}</button>} />
+      {toConfirm > 0 && <div className="xpp-pointer row between wrap" data-testid="xp-point-confirm"><span>{`${countAr(toConfirm, 'جلسة واحدة انتهت وتنتظر', 'جلستان انتهتا وتنتظران', 'جلسات انتهت وتنتظر', 'جلسة انتهت وتنتظر')} تأكيدك.`}</span><button type="button" className="btn ghost sm" onClick={() => goView('sessions')}>أكّد الحضور</button></div>}
       {dayLive && <div className="xpp-pointer row between wrap" data-testid="xp-point-day"><span>{XP_VIEW_AR.today}</span><button type="button" className="btn sm" onClick={() => goView('sessions')}>{XP_VIEW_AR.todayOpen}</button></div>}
 
       {/* الصندوق الواحد (قرار المالك 2026-12-13): كل ما ينتظر الخبير مرة واحدة تحت شرائح نوع بعددها، وكل بند يفتح سطح قراره القائم.
@@ -2111,7 +2116,8 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
         </section>
       )}
 
-      <div hidden={!shows('rate')}><Guard title={XP_INBOX_AR.rubricTitle}><FileItems id="xp-rubric" title={XP_INBOX_AR.rubricTitle} items={extras.filter((x) => x.inbox === 'rate')} onOpen={openFile} queue={d.queue} /></Guard></div>
+      <div hidden={!shows('rate')}><Guard title={XP_INBOX_AR.rubricTitle}><FileItems id="xp-rubric" title={XP_INBOX_AR.rubricTitle} items={extras.filter((x) => x.inbox === 'rate' && x.key !== 'sprint_review')} onOpen={openFile} queue={d.queue} /></Guard>
+        <Guard title={XP_INBOX_AR.sprintTitle}><FileItems id="xp-sprints" title={XP_INBOX_AR.sprintTitle} items={extras.filter((x) => x.key === 'sprint_review')} onOpen={openFile} queue={d.queue} /></Guard></div>
 
       {isNew && !judge && <FirstSteps e={e} />}
       {/* استبيان سهولة الاستخدام: يظهر حين يُطلب وحده، فمكانه «صندوقك» */}

@@ -106,6 +106,7 @@ import * as CU from './cohort-pulse.ts';
 import * as CX from './cohort-export.ts';
 import * as PX from './participants-export.ts';
 import * as CM from './commitments.ts';
+import * as CTH from './coach-thread.ts';
 import * as GT from './guide-transcripts.ts';
 import { bookAccess } from './master-book.js';
 import * as IK from './idempotency.ts';
@@ -117,6 +118,7 @@ import * as AE from './account-emails.ts';
 import * as CI from './cohort-intake.ts';
 import * as PP from './public-profile.ts';
 import * as CF from './calendar-feed.ts';
+import * as PU from './sprint-pulse.ts';
 import { cleanBuild } from '../_shared/client-events.js';
 import { clientLevelOf, needsUpdate } from '../_shared/client-compat.js';
 import { contactForRole } from '../_shared/contact-mask.js';
@@ -276,7 +278,7 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
 };
 
 // ما لا يحتاج حقًا: الحساب والملف والدفع نفسه. القياس المبدئي بحقه، وكل ما سواه بحق البرنامج
-const PAY_FREE = new Set(['me', 'org.logo', 'me.sponsor-code', 'org.visibility', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name',
+const PAY_FREE = new Set(['me', 'me.calendar-link', 'me.calendar-link-set', 'org.logo', 'me.sponsor-code', 'org.visibility', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name',
   'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'me.erase-request', 'upload.url', 'cv.attach', 'passkey.register-options', 'passkey.register-verify', 'passkey.list', 'passkey.remove', 'passkey.dismiss', 'pay.access', 'pay.checkout', 'sponsor.request', 'sponsor.cancel', 'me.switch',
   'sus.state', 'sus.submit', 'eco.state', 'eco.plan.state', 'eco.join', 'eco.leave', 'eco.ticket', 'eco.from.me', 'public.state', 'public.set', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'demo.set-level', 'ratings.pending', 'consent.accept', 'org.share-consent',
   // الحضور في القاعة لا تمنعه بوابة الدفع (W1): من حضر حضر، وحقه في البرنامج يُسوّى في مكانه. وworkshop.scan مفتوح أصلًا
@@ -284,11 +286,11 @@ const PAY_FREE = new Set(['me', 'org.logo', 'me.sponsor-code', 'org.visibility',
 // حساب العرض لا يُرسل بريدًا لأحد ولا يشغل خبيرًا حقيقيًا ولا يفتح دفعًا: هذه الإجراءات له مغلقة
 // ورابطه يُعرض على شاشة: لا يدخل القاعة الحية الحقيقية، ولا يرفع ملفات، ولا يسجّل مفتاح مرور، ولا يبدّل إلى دور آخر (M5)
 // ورابط الجلسة عن بعد يُعرض على شاشة الورشة، ورمز الجهة يربطه بجهة حقيقية، وتقييم 360 يفتح دورة ترشيح (P1-04)
-const DEMO_BLOCKED = new Set(['guide.ask', 'experts.choose', 'rater.invite', 'f360.nominate', 'f360.submit', 'coaching.instant', 'sponsor.request', 'pay.checkout',
+const DEMO_BLOCKED = new Set(['me.calendar-link-set', 'sprint.pulse-save', 'guide.ask', 'experts.choose', 'rater.invite', 'f360.nominate', 'f360.submit', 'coaching.instant', 'sponsor.request', 'pay.checkout',
   'hall.join', 'hall.hand', 'hall.pick', 'upload.url', 'cv.attach', 'passkey.register-options', 'passkey.register-verify', 'passkey.remove', 'me.switch', 'me.erase-request',
   'workshop.join', 'me.sponsor-code', 'f360.start', 'capstone.share-create', 'public.set', 'eco.join', 'eco.leave', 'eco.ticket', 'agreement.invite']);
 // وما سواه مفتوح لحساب العرض بقرار لا بسهو: كل فعل في DEMO_BLOCKED أو هنا (program_gate_test.ts)
-const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.confirm', 'me', 'sus.state', 'sus.submit', 'eco.state', 'eco.plan.state', 'eco.from.me', 'org.logo', 'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'pay.access', 'sponsor.cancel', 'org.visibility',
+const DEMO_OPEN = new Set(['me.calendar-link', 'sprint.pulse', 'track.seen', 'sprint.time', 'guide.state', 'guide.clear', 'guide.confirm', 'me', 'sus.state', 'sus.submit', 'eco.state', 'eco.plan.state', 'eco.from.me', 'org.logo', 'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'pay.access', 'sponsor.cancel', 'org.visibility',
   'consent.accept', 'org.share-consent', 'ratings.pending', 'experts.suggest', 'ratings.submit', 'katon.mine', 'katon.answer', 'hall.state', 'peer.list', 'peer.ask',
   'peer.answer', 'peer.close', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'demo.set-level', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name',
   'assessment.get', 'assessment.answer', 'assessment.submit', 'requirement.update', 'passkey.list', 'passkey.dismiss', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.preview',
@@ -302,7 +304,7 @@ const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.co
 // المعتمد مساره: approvalOf (ثلاثة تسكينات معتمدة، القاعدة نفسها في الكتاب وكاتون والمبادرة). وداخل البرنامج: inProgram
 // (المنسحب والموقوف خارجه، والموقوف يُرد قبل هذا في participantFromToken). الاعتماد لا يُسحب بعد منحه، فيُحفظ في العامل
 // فلا يُقرأ مع كل سؤال من أسئلة القاعة. الأولى: يبقى لكل من يدخل ومنهم المنسحب (الحساب وبياناته وملفه وشهادته)
-const GATE_ACCOUNT = new Set(['me', 'org.logo', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name', 'certificate',
+const GATE_ACCOUNT = new Set(['me', 'me.calendar-link', 'me.calendar-link-set', 'org.logo', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name', 'certificate',
   'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'me.erase-request', 'passkey.register-options', 'passkey.register-verify', 'passkey.list', 'passkey.remove', 'passkey.dismiss',
   'consent.accept', 'org.share-consent', 'org.visibility', 'me.switch', 'pay.access', 'sponsor.cancel', 'sus.state', 'sus.submit',
   // المنظومة للحساب: يدخلها ويخرج منها متى شاء، واستحقاق أدواتها يُشتق من حالته في البرنامج (eco.ts)
@@ -321,7 +323,7 @@ const GATE_PRE = new Set(['me.sponsor-code', 'pay.checkout', 'sponsor.request', 
   // الفصل الأول قراءة فقط أثناء انتظار الاعتماد (تصور المرحلة 2، 2.5)
   'handbook.preview']);
 // البرنامج نفسه: مسار معتمد وحالة داخل البرنامج. ما يكشف الدفعة (القاعة والأقران) أو يراسل خبيرًا
-const GATE_PROGRAM = new Set(['track.seen', 'guide.state', 'guide.ask', 'guide.clear', 'guide.confirm', 'experts.suggest', 'experts.choose', 'katon.mine', 'katon.answer', 'hall.state', 'hall.join', 'hall.hand', 'hall.pick',
+const GATE_PROGRAM = new Set(['track.seen', 'sprint.time', 'sprint.pulse', 'sprint.pulse-save', 'guide.state', 'guide.ask', 'guide.clear', 'guide.confirm', 'experts.suggest', 'experts.choose', 'katon.mine', 'katon.answer', 'hall.state', 'hall.join', 'hall.hand', 'hall.pick',
   'peer.list', 'peer.ask', 'peer.answer', 'peer.close', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.export', 'handbook.ping', 'tools.get', 'tools.index',
   'models.list', 'models.get', 'models.save', 'agreement.invite', 'achievements', 'content.ping', 'content.open',
   'f360.mine', 'f360.start', 'f360.self', 'f360.nominate', 'f360.remove', 'f360.submit', 'f360.report', 'f360.plan',
@@ -404,6 +406,9 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'me.messages': (p, b) => MS.list(p, b),
   'me.messages-read': (p, b) => MS.markRead(p, b),
   'me.mail-prefs': (p, b) => MS.savePrefs(p, b),
+  // تقويم رحلتي (calendar-feed.ts): رابطه مفتاح دائم، فلا يُحفظ رده (NO_REPLAY)
+  'me.calendar-link': (p) => CF.myState(p),
+  'me.calendar-link-set': (p, b) => CF.myChange(p, b),
   // «جديد في مستواك» (track-history.ts): المشارك فتح بابًا أو فصلًا أضافه مساره الجديد
   'track.seen': (p, b) => TH.markSeen(p, b),
   // «التوجيه والإرشاد» (guide.ts): المشارك من جلسته وحدها، ولا معرّف من جسم الطلب
@@ -472,6 +477,10 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'passkey.remove': (p, b, sid) => K.remove(p, b, sid),
   'passkey.dismiss': (p) => P.passkeyDismiss(p),
   'handbook.toc': (p) => P.handbookToc(p),
+  'sprint.time': (p) => P.sprintTime(p),
+  // رأيه الاختياري بعد السبرنت (sprint-pulse.ts)
+  'sprint.pulse': (p, b) => PU.mine(p, b),
+  'sprint.pulse-save': (p, b) => PU.save(p, b),
   'handbook.chapter': (p, b, _s, ctx) => P.handbookChapter(p, b, ctx),
   'handbook.preview': (p) => P.handbookPreview(p),
   'handbook.complete': (p, b) => P.handbookComplete(p, b),
@@ -733,6 +742,9 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   // ورقة حضور جلسته الجماعية: للمستشار صاحبها وحده، والتحقق على الخادم (coaching-groups.ts: expertGroup)
   'xp.coaching-group': (e, b) => CG.expertSheet(e, b),
   'xp.coaching-group-mark': (e, b) => CG.expertMark(e, b),
+  // جلسته الفردية: موجزها قبلها، وتأكيدها والخطوة المتفق عليها بعدها، لصاحبها وحده (coach-thread.ts)
+  'xp.session-brief': (e, b) => CTH.brief(e, b),
+  'xp.coaching-mark': (e, b) => CTH.expertMark(e, b),
   // المرحلة 8: طلبات الأقران في دفعاته
   // تنزيل كشف دفعاته لمستشار الدفعة (مسؤولها، تصور 2026-12-01): المستوى والحالة وحدهما، وسطر participants_export
   'xp.participants-export': (e, b) => PX.advisorParticipantsExport(e, b),

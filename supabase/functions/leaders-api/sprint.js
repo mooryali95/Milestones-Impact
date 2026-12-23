@@ -425,3 +425,11 @@ export function sprintReviewOpen(journey, today) {
   const from = new Date(Date.parse(`${two.window.to}T00:00:00Z`) - (SPRINT_REVIEW_LEAD - 1) * 864e5).toISOString().slice(0, 10);
   return today >= from;
 }
+/** بند المراجعة في «المطلوب منك الآن» بموعده: نهاية الثاني، وبعدها ما بقي مفتوحًا منها @param {any[]} journey @param {string} today */
+export function sprintReviewNeed(journey, today) {
+  if (!sprintReviewOpen(journey, today)) return null;
+  const list = (journey || []).filter((s) => !!s?.sprint);
+  const due = list[Math.min(1, list.length - 1)].window?.to || null;
+  const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return { due, text: !due ? 'راجع عدد رحلته' : today <= due ? `راجع عدد رحلته قبل نهاية ${day(due)}` : `راجع عدد رحلته: مضى موعدها في ${day(due)} وما زالت مفتوحة` };
+}

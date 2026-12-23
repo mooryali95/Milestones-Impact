@@ -640,7 +640,7 @@ export async function journeyWho(participantId: string, journey: any, programId:
 // سجل الرحلة (المرحلة 3) مع «من اعتمد» في قراءة واحدة: المصادر نفسها، ودليل فريق واحد لكل البُرُد، واستعلام واحد لقرارات
 // كتاب القائد (submission.review بمعرّفات تسليماته). للإدارة وحدها كما journeyWho، ولا يمس ملف الخبير ولا المنسق
 // scope: الجمهور وسياقه (journey-scope.js)، والناتج بنطاقه دائمًا فلا يخرج الفاعل الخام لأحد. الإدارة افتراضًا كما كانت
-export async function journeyFile(participantId: string, base: any, capItems: any[] = [], scope: { audience: 'admin' | 'expert' | 'coord'; ctx?: any; ledgerOnly?: boolean } = { audience: 'admin' }) {
+export async function journeyFile(participantId: string, base: any, capItems: any[] = [], scope: { audience: 'admin' | 'expert' | 'coord'; ctx?: any; ledgerOnly?: boolean; mute?: { req: (r: any) => boolean; stage: (key: any) => boolean } } = { audience: 'admin' }) {
   const journey = base?.journey;
   const programId = base?.program?.id || null;
   const safe = (q: any) => q.then((r: any) => r.data || [], () => []);
@@ -649,7 +649,7 @@ export async function journeyFile(participantId: string, base: any, capItems: an
   // تغيير الخبير وإسناد البطاقة إلى الفريق يُسجَّلان على الطلب والتسليم لا على المشارك: تُقرأ بمعرّفاتهما (المرحلة 6)
   const reqIds = ledgerOn ? ((await safe(db.from('expert_requests').select('id').eq('participant_id', participantId))) as any[]).map((x) => String(x.id)) : [];
   const ctlIds = [...subIds, ...reqIds];
-  const [reqs, ovr, reviews, history0, returned, ctlHist] = await Promise.all([
+  const [reqs0, ovr, reviews, history0, returned, ctlHist] = await Promise.all([
     safe(db.from('participant_requirements').select('requirement_id, status, note, reviewed_by, reviewed_at, completed_at').eq('participant_id', participantId)),
     safe(db.from('participant_stage_overrides').select('program_id, stage_key, action, note, by_email, created_at').eq('participant_id', participantId)),
     subIds.length ? safe(db.from('audit_log').select('entity_id, action, actor_type, actor, after, created_at').eq('entity', 'model_submissions').eq('action', 'submission.review').in('entity_id', subIds).limit(500)) : Promise.resolve([]),
@@ -659,10 +659,15 @@ export async function journeyFile(participantId: string, base: any, capItems: an
     subIds.length ? safe(db.from('model_submissions').select('id, feedback_ar').in('id', subIds).eq('status', 'returned')) : Promise.resolve([]),
     ledgerOn && ctlIds.length ? safe(db.from('audit_log').select('action, actor_type, actor, after, created_at').in('entity_id', ctlIds).in('action', [...LEDGER_ENTITY_ACTIONS]).limit(200)) : Promise.resolve([]),
   ]);
-  const history = [...(history0 as any[]), ...(ctlHist as any[])];
+  // mute (جهة المشارك في برنامج السبرنتات، orgMute): ما يخص سبرنتاته لا يدخل السجل أصلًا
+  const mute = scope.mute || null;
+  const reqs = mute ? (reqs0 as any[]).filter((r) => !mute.req(r)) : reqs0;
+  const history = [...(history0 as any[]), ...(ctlHist as any[])].filter((h) => !(mute && h?.action === 'due.extend' && mute.stage(h.after?.stage_key))
+    // والجهة لا ترى تمديد مرحلة ليست في رحلته الآن (برنامج سابق): اسمها قد يكون سبرنتًا خاصًا
+    && !(scope.audience === 'coord' && h?.action === 'due.extend' && h.after?.stage_key && Array.isArray(journey) && !journey.some((s: any) => s.key === h.after.stage_key)));
   const returnNotes = new Map((returned as any[]).filter((x) => x?.feedback_ar).map((x) => [String(x.id), String(x.feedback_ar)]));
   const participantEmail = base?.participant?.email || null;
-  const overrides = (ovr as any[]).filter((o) => !programId || o.program_id === programId);
+  const overrides = (ovr as any[]).filter((o) => (!programId || o.program_id === programId) && !mute?.stage(o.stage_key));
   const emails = [...new Set([...whoEmails(reqs as any[], overrides), ...ledgerEmails({ capItems, reviews: reviews as any[], history: history as any[], participantEmail })])];
   const people = await journeyPeople(emails);
   // ledgerOnly (المنسق): السجل وحده، بلا «من اعتمد» على المراحل
@@ -1433,9 +1438,12 @@ export async function stageOverride(a: Admin, b: Body) {
   const action = b.stage_action == null || b.stage_action === '' ? null : String(b.stage_action);
   if (action && !['open', 'complete', 'skip', 'include', 'exclude'].includes(action)) throw new Fail('إجراء غير معروف');
   // السبرنت (sprints.ts): include وexclude يزيدان سبرنتات هذا المشارك أو ينقصانها بسبب مكتوب، وما يمنع التدخل يُفحص هناك
-  const sprinted = await (await import('./sprints.ts')).sprintOverride(a, p, def, stage, action, b.note);
+  const SP = await import('./sprints.ts');
+  const before = stage.rules?.sprint ? await SP.sprintsNow(p, def) : null;
+  const sprinted = await SP.sprintOverride(a, p, def, stage, action, b.note);
   if (!sprinted) await writeOverride(a, p.id, def.program_id, stage.key, action, b.note);
   await audit('admin', a.email, action ? `stage.${action}` : 'stage.reset', 'participants', p.id, null, { stage: stage.key, program: def.program_id, note: b.note || null });
+  if (before != null && (await SP.sprintsNow(p, def)) !== before) await SP.noticeChange(p.id, 'team');
   return { success: true };
 }
 

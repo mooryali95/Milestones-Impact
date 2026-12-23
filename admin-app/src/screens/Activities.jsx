@@ -226,7 +226,7 @@ function Coaching({ data, reload, canWrite }) {
     title: 'الهدف والالتزام',
     fields: [
       { name: 'goal', label: 'الهدف', type: 'textarea', rows: 2 },
-      { name: 'commitment', label: 'الالتزام', type: 'textarea', rows: 2 },
+      { name: 'commitment', label: 'الالتزام (يراه المشارك في رحلته)', type: 'textarea', rows: 2 },
     ],
     values: { goal: s.goal || '', commitment: s.commitment || '' },
     onSave: (v) => L('admin.coaching-mark', { id: s.id, status: 'attended', note: s.note || null, goal: v.goal, commitment: v.commitment }),

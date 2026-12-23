@@ -94,6 +94,7 @@
 /* الاسم يظهر كله مهما طال، ولو ضاق العمود */
 .sb .sb-title-in { display: block; resize: none; overflow: hidden; field-sizing: content; min-height: 32px; font-weight: 600; font-size: var(--fs-md); line-height: 1.6; }
 .sb .sb-ask { display: block; resize: none; overflow: hidden; field-sizing: content; min-height: 28px; font-size: var(--fs-sm); line-height: 1.7; }
+.sb-mark { margin: 0; padding-inline: var(--sb-c); font-size: var(--fs-sm); line-height: 1.7; color: var(--ink-soft); overflow-wrap: anywhere; }
 .sb-in::placeholder { color: var(--ink-light); }
 .sb-in:focus { border-color: var(--gold); background: var(--sand-paper); outline: none; }
 @media (hover: hover) { .sb .sb-in:not(:focus):hover { border-color: var(--line-strong); } }

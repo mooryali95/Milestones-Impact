@@ -257,3 +257,6 @@ button.ob-p { cursor: pointer; } button.ob-p:hover .od { transform: rotate(45deg
 }
 @media (prefers-reduced-motion: reduce) { .op .op-panel { animation: none; } .ob-p .od { transition: none; } }
 @media print { .op .op-panel { position: static; box-shadow: none; } }
+.op .ob-ask > div + div { margin-top: var(--o-16); padding-top: var(--o-16); border-top: 1px solid var(--line); }
+.op .ob-ask p { margin: 0; line-height: 1.8; }
+.op .ob-ask-need { font-size: var(--fs-lead); }

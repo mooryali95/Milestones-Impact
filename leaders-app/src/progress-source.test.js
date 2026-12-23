@@ -31,7 +31,7 @@ describe('مصدر واحد لنسبة الرحلة', () => {
     expect(j).toMatch(/<Ring value=\{ringPercent\(me\)\} \/>/);
     expect(j).not.toMatch(/stagePercent\(/);
     expect(j).toMatch(/<InitiativeNow progress=\{me\.progress\}/);
-    expect(src('../../supabase/functions/leaders-api/coordinator.ts')).toMatch(/progressBy\[r\.id\] = j\.progress/);
+    expect(src('../../supabase/functions/leaders-api/coordinator.ts')).toMatch(/progressBy\[r\.id\] = v \? v\.progress : j\.progress/);
     expect(src('../../supabase/functions/leaders-api/participant.ts')).toMatch(/progress: journeyProgress\(journey\)/);
   });
 });

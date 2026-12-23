@@ -12,7 +12,7 @@ const SOURCES = {
 
 // علامات وأسماء خدمات ومعايير وصيغ ملفات واختصارات تقنية تُكتب بحروفها حيث تُذكر
 const ALLOWED = new Set([
-  'Milestone', 'Impact', 'Google', 'LinkedIn', 'PDF', 'CSV', 'Excel', 'ZIP', 'Word', 'PNG', 'SVG', 'Creem', 'Apple', 'Pay',
+  'Milestone', 'Impact', 'Google', 'LinkedIn', 'PDF', 'CSV', 'Excel', 'ZIP', 'Word', 'PNG', 'SVG', 'Creem', 'Apple', 'iPhone', 'Outlook', 'Pay',
   'Supabase', 'Cloudflare', 'R2', 'Resend', 'Cal.com', 'Calendly', 'Slack', 'Anthropic', 'Brier', 'PMBOK', 'PRINCE2',
   'leaders.sunkvalue.com', 'sunkvalue.com', 'matrix.sunkvalue.com', 'MI-LDR-2026-XXXXXX', 'Ctrl', 'Enter', 'Esc',
   'ANTHROPIC_API_KEY', 'Vault', 'Jacobson', 'Truax', 'Kirkpatrick', 'RCI', 'dz', 'TOTP', 'OTP', 'Authenticator', 'Authy',

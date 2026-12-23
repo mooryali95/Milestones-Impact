@@ -197,7 +197,8 @@ jobs:
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
     # 35 لا 25: الطلب الذي يمس التطبيقين يشغّل المجموعات الثلاث (نحو 24 دقيقة في 2026-12-02)، فقُطع بلا إخفاق
-    timeout-minutes: 35
+    # 50 لا 35 (2026-12-23): أربع مجموعات بنحو 1755 رحلة، 24 دقيقة على مشغّل عادي و36 على بطيء، فقُطعت والناجح 100%؛ لا إسقاط لاختبار
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/node-deps

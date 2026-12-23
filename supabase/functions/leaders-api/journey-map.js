@@ -7,7 +7,7 @@
 // صلاحية «النشاط» (activity). لا درجات ولا مستويات هنا أبدًا.
 import { addDays, daysBetween, MILESTONE_GRACE_DAYS } from './milestones.js';
 import { renderJourneyText } from './journey.js';
-import { cohortPlan, personalCohort, planService, planTrack, stageWindows, todayStage, todayStages, withGroups } from './stage-windows.js';
+import { cohortPlan, participantWindows, personalCohort, planService, planTrack, stageWindows, todayStage, todayStages, withGroups } from './stage-windows.js';
 import { inProgram, instantAvailable, orgCohorts } from './logic.js';
 import { ownerOf } from './journey-timeline.js';
 import { stageRules } from './journey.js';
@@ -50,6 +50,18 @@ export function handedIn(stage, now = new Date()) {
   if (stage.status !== 'active') return false;
   const req = countedItems(stage.items);
   return req.length > 0 && req.every((i) => ['done', 'review', 'wait'].includes(itemState(i, now)));
+}
+
+// البنود الآلية التي يُعرف صاحبها من رمزها. T-360 وE-360 (تقدير المدير والزملاء) والتقرير النهائي R-ISSUE (خبير أو لجنة أو
+// إدارة) وأي رمز آلي آخر: غير محدد
+const AUTO_TURN = Object.freeze({ 'P-INFO': 'participant', 'P-CV': 'participant', 'A-DONE': 'participant', 'E-POST': 'participant', 'P-PROJECT': 'participant', 'AP-OK': 'admin' });
+/** بيد المشارك الآن: ما يعمله هو، ومنه بند آلي لا يكتمل إلا منه (ملفه وقياسه). handedIn لا يقرأ هذا: موضعه ونسبته كما كانا */
+export const inHand = (item, now = new Date()) => { const s = itemState(item, now); return s === 'todo' || (s === 'wait' && !!item.auto && !item.activity?.locked && AUTO_TURN[item.code] === 'participant'); };
+
+/** لا شيء بيده الآن في رحلة السبرنتات: كل ما فُتح له سُلّم أو ينتظر موعدًا أو مراجعًا. لغيرها false (تبقى قاعدة المعالم) @param {any[]} journey */
+export function nothingAtHand(journey, now = new Date()) {
+  const list = journey || [];
+  return list.some((s) => s.sprint) && !list.some((s) => s.status === 'active' && countedItems(s.items).some((i) => inHand(i, now)));
 }
 
 // موضع المشارك: المرحلة النشطة، وإلا أول مرحلة إلزامية لم تكتمل (مقفلة بانتظار اعتماد مثلًا). -1: أنهى الرحلة
@@ -141,6 +153,15 @@ export function stageEntry(journey, idx, dates = [], at = (it) => it.completed_a
   return best;
 }
 
+const datedStage = (cohort, w, plan, days) => !!w && !cohort?.is_default && (days > 0 || plan?.source === 'pinned');
+/** آخر يوم في موعد مرحلة: نهاية نافذتها (أو دخوله ومدتها بلا تاريخ)، والتمديد له بدلها إن كان أبعد (effectiveDue)، ثم المهلة. null بلا موعد.
+ * تقرؤه الخريطة وصفحة الموظف عند جهته، فلا يتأخر في واحدة دون الأخرى
+ * @param {{ cohort: any, window?: any, plan?: any, days?: number, entry: any, ext?: any }} o */
+export function lastDayOf({ cohort, window: w, plan, days = Number(plan?.days) || 0, entry, ext = null }) {
+  if (datedStage(cohort, w, plan, days)) return addDays(effectiveDue(w.to, ext), STAGE_GRACE_DAYS);
+  return days > 0 ? addDays(effectiveDue(addDays(isoDay(entry), days), ext), STAGE_GRACE_DAYS) : null;
+}
+
 // البند الذي يقف عنده في مرحلته: أول بند يُعد لم يكتمل. الاختياري لا يوقف أحدًا فلا يُسمى «ما ينقصه» ولا يُنسب إليه دور
 // (optional.js). يقرؤه «ما ينقصه» و«على من الدور» معًا
 // وفي السبرنت ما بيده الآن قبل ما سلّمه وينتظر مراجعته، فلا يُذكَّر بما سلّمه وبعده عمل
@@ -167,9 +188,6 @@ export function needsOf(stage) {
 //   none         غير محدد
 export const TURNS = Object.freeze(['participant', 'admin', 'expert', 'schedule', 'none']);
 export const TURN_AR = Object.freeze({ participant: 'عليه', admin: 'عليك', expert: 'على الخبير', schedule: 'على موعد', none: 'غير محدد' });
-// البنود الآلية التي يُعرف صاحبها من رمزها. T-360 وE-360 (تقدير المدير والزملاء) والتقرير النهائي R-ISSUE (خبير أو لجنة أو
-// إدارة) وأي رمز آلي آخر: غير محدد
-const AUTO_TURN = Object.freeze({ 'P-INFO': 'participant', 'P-CV': 'participant', 'A-DONE': 'participant', 'E-POST': 'participant', 'P-PROJECT': 'participant', 'AP-OK': 'admin' });
 const turn = (t, why = null) => ({ turn: t, why });
 const timeOf = (d) => (d ? new Date(d).getTime() : NaN);
 function itemTurn(it, stage, now) {
@@ -242,12 +260,15 @@ export function mapLanes(stages) {
 // off: مراحل موقوفة لهذه الدفعة (R2b، stages_off من تعريفها): خارج الحساب، وتُرجع في مكانها بعلامة off وأعداد صفرية
 // roster (تبويب «المتابعة» في ملف الدفعة، تصور تشغيل الدفعة 2026-11-19): صف لكل عضو في members من الحلقة نفسها التي
 // تعدّ الخريطة، فعدد «هنا» في كل مرحلة هو عدد الصفوف التي فيها مفتاحها دائمًا (rosterAgrees). بدونه لا يتغير المخرج حرفًا
-/** @param {{ stages: any[], people: any[], cohort?: any, program?: any, today?: any, list?: boolean, activity?: boolean, off?: any[], roster?: boolean }} o */
-export function journeyMap({ stages, people: all, cohort = null, program = null, today = new Date(), list = false, activity = false, off = [], roster = false }) {
+/** @param {{ stages: any[], people: any[], cohort?: any, program?: any, today?: any, list?: boolean, activity?: boolean, off?: any[], roster?: boolean, planner?: ((stages: any[], cohort: any) => any) | null }} o
+ * planner: مخطط تواريخ بديل لمراحل لا تحمل خطتها وحدها (محطات الجهة في org-journey.js)، وإلا خطة الدفعة */
+export function journeyMap({ stages, people: all, cohort = null, program = null, today = new Date(), list = false, activity = false, off = [], roster = false, planner = null }) {
   const people = all.filter((p) => inProgram(p.status));
   const keys = stages.map((s) => s.key);
   // خطة الدفعة (cohortPlan): النوافذ والمدة الفعلية لكل مرحلة (مدة الدفعة الخاصة أو مدة النسخة)، فلا تُقرأ duration_days خامًا
-  const cohortPlanned = cohortPlan(stages, cohort || {});
+  // ومن انضم متأخرًا نوافذه كما يراها في رحلته (participantWindows): السبرنت ويوم الختام في موعدهما المشترك
+  const planFor = planner || ((list, c) => (c === cohort ? cohortPlan(list, c) : { ...cohortPlan(list, c), windows: participantWindows(list, cohort || {}, c) }));
+  const cohortPlanned = planFor(stages, cohort || {});
   // خطة كل مشارك من يوم انضمامه إن انضم بعد بداية الدفعة (personalCohort)، فتأخره من موعده هو. تُحسب مرة لكل يوم انضمام.
   // صفوف الخريطة (out) ونوافذها بعد الحلقة على خطة الدفعة نفسها
   const plans = new Map();
@@ -255,7 +276,7 @@ export function journeyMap({ stages, people: all, cohort = null, program = null,
     const c = personalCohort(cohort || {}, p.joined_at || p.created_at || null);
     const k = c?.starts_on || '';
     if (c === cohort || !k) return cohortPlanned;
-    if (!plans.has(k)) plans.set(k, cohortPlan(stages, c));
+    if (!plans.has(k)) plans.set(k, planFor(stages, c));
     return plans.get(k);
   };
   let plan = cohortPlanned;
@@ -331,11 +352,9 @@ export function journeyMap({ stages, people: all, cohort = null, program = null,
         const d = daysOf(s);
         // «متأخر» من نافذة الدفعة (R0 «تاريخ واحد»): من تجاوز اليوم نهاية نافذة مرحلته بعد مهلة السماح، أيًا كان يوم دخوله.
         // نافذة بلا مدة ولا جدول مكتوب لا تُعدّ موعدًا. وبلا بداية للدفعة (الدفعة المفتوحة) يبقى الحساب من دخوله بالمدة
-        const w = windows[s.key];
         // والدفعة المفتوحة (is_default) مددها نسبية من الدخول ولو كان لها starts_on (القرار 21)، فتبقى على الحساب بالمدة
-        const dated = w && !cohort?.is_default && (d > 0 || plan.byKey[s.key]?.source === 'pinned');
-        // آخر يوم في الموعد: نهاية النافذة (أو دخوله ومدته)، والتمديد لهذا المشارك بدلها إن كان أبعد (effectiveDue)، ثم المهلة
-        const lastDay = dated ? addDays(effectiveDue(w.to, st.due_ext), STAGE_GRACE_DAYS) : d > 0 ? addDays(effectiveDue(addDays(isoDay(entry || t), d), st.due_ext), STAGE_GRACE_DAYS) : null;
+        const dated = datedStage(cohort, windows[s.key], plan.byKey[s.key], d);
+        const lastDay = lastDayOf({ cohort, window: windows[s.key], plan: plan.byKey[s.key], days: d, entry: entry || t, ext: st.due_ext });
         const late = lastDay ? t > lastDay : false;
         if (late) { a.late += 1; latePeople.add(p.id); lateHere.add(st.key); }
         // متى بدأ تأخره في هذه المرحلة: غداة انقضاء المهلة (بيوم UTC كما يُحسب التأخر)، أو لحظة دخوله إن دخلها وموعدها منقضٍ

@@ -553,8 +553,11 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
     const r = await call('handbook.toc');
     if (!r.success) return setError(r.message);
     setToc(r);
+    // من خطوة السبرنت: الباب الذي حددته الرحلة بين أبواب ذلك السبرنت، لا آخر ما فُتح في الكتاب
+    const mine = first && target?.via === 'sprint' ? r.chapters.find((c) => String(c.id) === target.start) : null;
+    if (mine) { setTab('read'); setCurrent(mine.id); return; }
     const hit = first && target && !target.model_key ? r.chapters.find((c) => c.dimension === target.dimension && c.chapter_key === target.chapter_key) : null;
-    if (first && target && !target.model_key) setSeek({ ...target, found: !!hit, title: hit?.title || null });
+    if (first && target && !target.model_key && target.via !== 'sprint') setSeek({ ...target, found: !!hit, title: hit?.title || null });
     if (hit) { setTab('read'); setCurrent(hit.id); return; }
     if (first && r.chapters.length) {
       const last = lastRead.get();
@@ -647,6 +650,12 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const idx = list.findIndex((c) => c.id === current);
   const doneN = list.filter(complete).length;
   const go = (d) => { const n = list[idx + d]; if (n) setCurrent(n.id); };
+  // أبواب السبرنت الذي جاء منه: التالي منها ما لم يتمه، وبعد آخرها العودة إلى الرحلة
+  const ofSprint = target?.via === 'sprint' ? list.filter((c) => target.ids.includes(String(c.id))) : [];
+  const inSprint = ofSprint.some((c) => c.id === current);
+  // إلى الأمام من موضعه ثم من أولها: من أجّل اختبار باب لا يعود إليه قبل أن يمر بالبقية
+  const at = ofSprint.findIndex((c) => c.id === current);
+  const nextMine = inSprint ? [...ofSprint.slice(at + 1), ...ofSprint.slice(0, at)].find((c) => !complete(c)) : null;
   const pts = toc.points || { total: 0, rank: { title: 'مستكشف', next: null } };
   const nextPct = pts.rank.next ? Math.min(100, (1 - pts.rank.next.left / Math.max(1, pts.rank.next.at)) * 100) : 100;
   // الأبواب المطلوبة في رحلتك من نشاط القراءة نفسه (readingStatus على الخادم، يصل في me.journey)، فتُعلَّم في القائمة
@@ -804,7 +813,8 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
             {current !== COVER && data && !loading && <TermsBlock card={toc.card} dimension={data.chapter.dimension} />}
             <div className="row between book-nav">
               <button className="btn ghost sm" disabled={current === COVER} onClick={() => (idx <= 0 ? setCurrent(COVER) : go(-1))}>{idx === 0 ? 'الغلاف' : 'الباب السابق'}</button>
-              <button className="btn sm" disabled={idx >= list.length - 1} onClick={() => (current === COVER ? setCurrent(list[0].id) : go(1))}>{current === COVER ? 'ابدأ القراءة' : 'الباب التالي'}</button>
+              {inSprint && <button className="btn sm" data-testid="sprint-next-chapter" onClick={() => (nextMine ? setCurrent(nextMine.id) : onBack())}>{nextMine ? `التالي في «${target.from}»` : 'عد إلى رحلتي'}</button>}
+              {!inSprint && <button className="btn sm" disabled={idx >= list.length - 1} onClick={() => (current === COVER ? setCurrent(list[0].id) : go(1))}>{current === COVER ? 'ابدأ القراءة' : 'الباب التالي'}</button>}
             </div>
           </div>
         </div>
