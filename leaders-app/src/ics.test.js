@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { icsEvent } from '../../supabase/functions/_shared/mail.ts';
 import { icsFor } from './ics.js';
 
 describe('icsFor', () => {
@@ -8,7 +9,7 @@ describe('icsFor', () => {
     expect(ics).toContain('DTEND:20261102T170000Z');
     expect(ics.match(/BEGIN:VALARM/g)).toHaveLength(2);
     expect(ics).toContain('TRIGGER:-P1D');
-    expect(ics).toContain('UID:s1@leaders.sunkvalue.com');
+    expect(ics).toContain('UID:s1@sunkvalue.com');
   });
   it('يهرّب الفواصل والسطور ويستعمل CRLF', () => {
     expect(ics).toContain('SUMMARY:ورشة المعالم، الجلسة 1');
@@ -34,15 +35,19 @@ describe('icsFor للنقل والإلغاء', () => {
     expect(t).toContain('METHOD:CANCEL');
     expect(t).toContain('STATUS:CANCELLED');
     expect(t).toMatch(/SEQUENCE:\d+/);
-    expect(t).toContain('UID:s1@leaders.sunkvalue.com');
     expect(t).not.toContain('VALARM');
+    // ملف الإلغاء بحدث واحد ومعرّف واحد (RFC 5546، 3.2.5)
+    expect(t.match(/UID:.*/g).map((x) => x.trim())).toEqual(['UID:s1@sunkvalue.com']);
   });
 });
 
-describe('icsFor uidDomain', () => {
-  it('يأخذ نطاق المعرّف من المستدعي ويبقي الافتراضي', () => {
-    const base = { uid: 's2', title: 't', start: '2026-11-02T15:00:00Z' };
-    expect(icsFor({ ...base, uidDomain: 'sunkvalue.com' })).toContain('UID:s2@sunkvalue.com');
-    expect(icsFor(base)).toContain('UID:s2@leaders.sunkvalue.com');
+// كان زر «جلساتي» يكتب المعرّف بنطاق آخر، فتظهر الجلسة مرتين لمن أضافها من البريد ثم من التطبيق
+describe('معرّف الجلسة واحد في كل ملف', () => {
+  it('ملف التطبيق وملف البريد بالمعرّف نفسه', () => {
+    const at = { uid: 's2', title: 't', start: '2026-11-02T15:00:00Z', end: '2026-11-02T16:00:00Z' };
+    const mail = new TextDecoder().decode(Uint8Array.from(atob(icsEvent(at).content), (c) => c.charCodeAt(0)));
+    const uid = (x) => x.match(/UID:(.*)\r/)[1];
+    expect(uid(icsFor(at))).toBe('s2@sunkvalue.com');
+    expect(uid(mail)).toBe(uid(icsFor(at)));
   });
 });

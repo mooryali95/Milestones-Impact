@@ -33,6 +33,9 @@ async function readRows(): Promise<any[] | null> {
 // ظاهرة عن الجميع دقيقة كاملة (مفاتيح الميزات مطفأة افتراضيًا). وبلا قراءة سابقة في هذه النسخة: الافتراضي لثوانٍ فقط
 const RETRY = 5e3;
 
+/** القيم من القاعدة مباشرة، وتعذّر قراءتها يرمي: لمن يحذف قارئُه ما غاب من الرد (رابط التقويم)، فلا يكفيه الافتراضي */
+export const freshSettings = async (): Promise<Settings> => resolveSettings((await readRows()) || []) as Settings;
+
 // كل القيم بعد دمج المحرَّر فوق الافتراضي. المصدر الواحد لكل وحدة على الخادم
 export async function appSettings(): Promise<Settings> {
   if (cache && Date.now() - cache.at < TTL) return cache.value;
