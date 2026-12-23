@@ -4,7 +4,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { UIProvider } from './ui.jsx';
-import { OrgAlert, RegisterLine, REGISTER_COLS, SponsorRegister, ORG_TABS } from './screens/Orgs.jsx';
+import { orgStartTab, OrgAlert, RegisterLine, REGISTER_COLS, SponsorRegister, ORG_TABS } from './screens/Orgs.jsx';
 import { reqStatus } from './screens/Payments.jsx';
 import { breakdownAddsUp, contractNote, orgAlert, pendingReqText, registerChips, registerParts, seatsClosed, waitingOf } from './org-sponsor-view.js';
 import { orgSponsorBreakdown } from '../../supabase/functions/leaders-api/org-sponsor.js';
@@ -67,8 +67,10 @@ describe('صفحة الجهة', () => {
     expect(orgAlert({ ...summary, pending: { approvals: 0, sponsorship: 0 }, contract: { ...summary.contract, state: 'in_term', seats_used: 10 } })).toBeNull();
     expect(orgAlert({ ...summary, pending: { approvals: 0, sponsorship: 0 }, contract: { ...summary.contract, state: 'in_term', seats_used: 60 } }).text).toBe('المقاعد ممتلئة (60 من 60)');
   });
-  it('تبويب «سجل الرعاية» في تبويبات الجهة', () => {
+  it('تبويب «الرعاية» في تبويبات الجهة، ومعه روابط الرموز والمالية القديمة', () => {
     expect(ORG_TABS.map(([k]) => k)).toContain('sponsor');
+    expect(['codes', 'finance', 'sponsor'].map((t) => orgStartTab(t, 'team'))).toEqual(['sponsor', 'sponsor', 'sponsor']);
+    expect(orgStartTab(null, 'codes')).toBe('ready');
   });
   it('التبويب: ملخصه من المصدر نفسه، وجدوله بعلامة «محسوب»، والتصفية بالفئة من الرابط، وصفوف التصدير', () => {
     const o = { id: 'o1', seats: 2, contract_starts: '2026-01-01', contract_ends: '2026-11-30' };

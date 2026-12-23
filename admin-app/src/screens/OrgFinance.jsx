@@ -32,7 +32,7 @@ export default function OrgFinance({ id, onPerson }) {
   return (
     <section className="la-card org-fin">
       <div className="la-row between">
-        <h3>الرعاية والتكلفة</h3>
+        <h3>العقد والقيمة</h3>
         <ExportButton scope="org-statement" className="btn-sm ghost" label="كشف حساب Excel" meta={{ kind: 'FIN', title: `كشف حساب ${o.name}`, for: o.name, sheet: 'كشف الحساب', file: 'Statement', code: o.invite_code }} columns={statementCols} all={rows} noun="مشارك" />
       </div>
       <p className="la-muted small">
@@ -53,6 +53,7 @@ export default function OrgFinance({ id, onPerson }) {
         ))}
       </div>
       {rows.length > 0 && (
+        <details className="org-fin-rows"><summary>القيمة لكل مشارك ({rows.length})</summary>
         <TableWrap><table className="la-table">
           <thead><tr><th>المشارك</th><th>انضم</th><th>الربط</th><th>القيمة</th><th>الحالة</th></tr></thead>
           <tbody>{rows.map((r) => (
@@ -62,7 +63,7 @@ export default function OrgFinance({ id, onPerson }) {
               <td>{STATUS[r.status] || r.status}{r.certified && <span className="la-chip ok">شهادة</span>}</td>
             </tr>
           ))}</tbody>
-        </table></TableWrap>
+        </table></TableWrap></details>
       )}
     </section>
   );

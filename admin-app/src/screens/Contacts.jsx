@@ -229,7 +229,7 @@ export default function Contacts({ canWrite = true }) {
 
   const firstLoad = !rows;
   return (
-    <div className="dash-body">
+    <div className="dash-body calm">
       <PageHeader eyebrow="الوارد من الموقع" title="طلبات التواصل" desc="جميع الطلبات الواردة من المنظومة"
         actions={<div className="last-updated">{updated ? `آخر تحديث: ${timeOnly(updated)}` : '—'}</div>} />
 

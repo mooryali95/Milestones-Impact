@@ -477,20 +477,18 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
       {pendingDeputies > 0 && <p className="la-note warn small" role="status" data-testid="deputy-pending-count">{DEPUTY_PENDING_AR.count(pendingDeputies)} <button type="button" className="la-link" aria-pressed={onlyPending} onClick={() => setOnlyPending((x) => !x)}>{onlyPending ? 'اعرض الكل' : 'اعرضها وحدها'}</button></p>}
       <div className="table-wrap prog-cohorts">
         <table className="data-table">
-          <thead><tr><th>الدفعة</th><th>الجهة</th><th>البرنامج</th><th>النسخة</th><th>المدة</th><th>الحالة</th><th>الأعضاء</th><th>الجاهزية</th><th /></tr></thead>
+          <thead><tr><th>الدفعة</th><th>المدة</th><th>النسخة</th><th>الأعضاء</th><th>الجاهزية</th><th /></tr></thead>
           <tbody>
-            {!d.cohorts.length && <tr><td colSpan={9}><Empty compact title="لا دفعات بعد" hint="الدفعة تجمع مشاركي جهة في برنامج بمواعيده ومستشاره. بلا دفعة لا قاعة حية ولا جلسات.">{canWrite && <button className="btn-sm primary" type="button" onClick={() => onWizard({})}>+ دفعة جديدة</button>}</Empty></td></tr>}
+            {!d.cohorts.length && <tr><td colSpan={6}><Empty compact title="لا دفعات بعد" hint="الدفعة تجمع مشاركي جهة في برنامج بمواعيده ومستشاره. بلا دفعة لا قاعة حية ولا جلسات.">{canWrite && <button className="btn-sm primary" type="button" onClick={() => onWizard({})}>+ دفعة جديدة</button>}</Empty></td></tr>}
             {d.cohorts.filter((c) => !onlyPending || c.deputy_pending === true).map((c) => {
               const v = versionOf(c), latest = latestOf(c.program_id);
               return (
                 <tr key={c.id}>
-                  <td><button className="la-link" onClick={() => onCohort(c.id)}><b>{c.name}</b></button>{c.is_default && <> <small className="la-chip">المفتوحة</small></>}{c.level_mode === 'uniform' && <> <small className="la-chip">متجانس · {LVL[c.content_level]}</small></>}{c.project_mode === 'group' && <> <small className="la-chip">مشروع جماعي</small></>}{c.deputy_pending === true && <> <small className="la-chip warn">{DEPUTY_PENDING_AR.chip}</small></>}</td>
-                  <td>{c.is_default ? 'من ليس له جهة' : orgName(c.organization_id) || 'أفراد'}</td>
-                  <td>{progName(c.program_id)}</td>
+                  <td><button className="la-link" onClick={() => onCohort(c.id)}><b>{c.name}</b></button>{c.is_default && <> <small className="la-chip">المفتوحة</small></>}{c.level_mode === 'uniform' && <> <small className="la-chip">متجانس · {LVL[c.content_level]}</small></>}{c.project_mode === 'group' && <> <small className="la-chip">مشروع جماعي</small></>}{c.deputy_pending === true && <> <small className="la-chip warn">{DEPUTY_PENDING_AR.chip}</small></>}
+                    <small className="la-muted cj-of">{c.is_default ? 'من ليس له جهة' : orgName(c.organization_id) || 'أفراد'} · {progName(c.program_id)}</small></td>
+                  <td>{cohortStateAr(c)}{(c.starts_on || c.ends_on) && <small className="la-muted cj-dur">{[dateOnly(c.starts_on), dateOnly(c.ends_on)].filter(Boolean).join(' إلى ')}</small>}</td>
                   <td>{v ? `النسخة ${v.number}` : <small className="la-chip warn" title="تتبع البرنامج كما هو: كل تعديل على رحلته يصل إلى أعضائها فورًا">غير مثبتة</small>}
                     {latest && (!v || latest.id !== v.id) && canWrite && <> <button className="la-link" onClick={() => upgrade(c)}>{v ? 'رقِّ إلى' : 'ثبّت على'} {latest.number}</button></>}</td>
-                  <td>{[dateOnly(c.starts_on), dateOnly(c.ends_on)].filter(Boolean).join(' إلى ')}</td>
-                  <td>{cohortStateAr(c)}</td>
                   <td title="من يتبع الدفعة فعلًا: المسجّل فيها صراحة ومن انضم بجهتها. هو العدد نفسه في المجموعات والقاعة.">{c.members ?? c.enrolled ?? 0}{c.enrolled > 0 && c.enrolled !== c.members && <> <small className="la-muted">({c.enrolled} بتسجيل صريح)</small></>}</td>
                   <td>{(() => { const h = cohortHub({ cohort: c, cohorts: d.cohorts, orgs: d.organizations, programs }); return <span className={`la-chip ${h.missing || h.unchecked ? 'warn' : 'ok'}`}>{hubSummary(h)}</span>; })()}</td>
                   {/* فعل أساسي واحد لكل صف (تدقيق 2026-11-23): «افتح ملف الدفعة»، والبقية في قائمة ⋯ */}

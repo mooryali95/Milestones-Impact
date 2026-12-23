@@ -97,7 +97,7 @@ export default function Visits() {
   );
 
   return (
-    <div className="dash-body">
+    <div className="dash-body calm">
       <PageHeader eyebrow="تحليلات الموقع" title="زيارات الموقع" desc={VISITS_SLOGAN} />
       <section className="vs-report" aria-labelledby="vs-range" aria-busy={busy}>
         <div className="vs-head">
