@@ -1,8 +1,8 @@
 // المراقب الخارجي كل 5 دقائق (المرحلة 0، OPS-01): workers/backup-monitor/uptime.js
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { check, FAILS_TO_ALERT, REALERT_MS, step, targets, UPTIME_CRON, uptimeText } from '../../workers/backup-monitor/uptime.js';
+import { describe, expect, it, vi } from 'vitest';
+import { check, FAILS_TO_ALERT, REALERT_MS, step, targets, TICK_MS, uptimeText } from '../../workers/backup-monitor/uptime.js';
 
 const read = (p) => readFileSync(join(__dirname, '../..', p), 'utf8');
 const NOW = Date.parse('2026-12-20T12:00:00Z');
@@ -21,7 +21,6 @@ describe('الأهداف', () => {
       'https://leaders.sunkvalue.com/', 'https://mi.sunkvalue.com/', 'https://admin.sunkvalue.com/']) expect(probe).toContain(line);
     const toml = read('workers/backup-monitor/wrangler.toml');
     expect(toml).toContain(`SUPABASE_ANON = "${probe.match(/SUPABASE_ANON: (\S+)/)[1]}"`);
-    expect(toml).toContain(`"${UPTIME_CRON}"`);
   });
 });
 
@@ -100,10 +99,10 @@ describe('العامل: الجدولة والحالة', () => {
   };
   const E = (b) => ({ ...env, BACKUPS: b, SLACK_BOT_TOKEN: 't', SLACK_CHANNEL: 'C1' });
   const downFor = (name) => (url) => (url.includes('slack.com') ? new Response('{"ok":true}') : url.includes(name) ? new Response('', { status: 503 }) : new Response('{"success":true}'));
-  it('جدولة الخمس دقائق تفحص الأهداف ولا تمس فحص النسخ، وينبَّه في سلاك عند الفشل الثاني', async () => {
-    const { default: w } = await import('../../workers/backup-monitor/index.js');
+  it('الفحص يمر بالأهداف كلها، وينبَّه في سلاك عند الفشل الثاني', async () => {
+    const { default: w, uptime } = await import('../../workers/backup-monitor/index.js');
     const b = bucket();
-    const tick = async () => { const waits = []; await w.scheduled({ cron: UPTIME_CRON }, E(b), { waitUntil: (p) => waits.push(p) }); await Promise.all(waits); };
+    const tick = () => uptime(E(b));
     const first = await withFetch(downFor('admin-api'), tick);
     expect(first.filter((u) => u.includes('slack.com'))).toEqual([]);
     expect(first).toHaveLength(9);
@@ -194,20 +193,108 @@ describe('العامل: الجدولة والحالة', () => {
   });
 });
 
+describe('الموعد من منبّه لا من cron: حد الحساب المجاني خمسة cron لكل المشاريع', () => {
+  const T0 = Date.parse('2026-12-24T10:02:00Z');
+  const clock = async (E, { brokenStore = false } = {}) => {
+    const { Clock } = await import('../../workers/backup-monitor/index.js');
+    const kv = {}; let at = null;
+    const storage = { getAlarm: async () => at, setAlarm: async (t) => { at = t; },
+      get: async (k) => { if (brokenStore) throw new Error('storage'); return kv[k]; }, put: async (k, v) => { kv[k] = v; } };
+    return { c: new Clock({ storage }, E), next: () => at, fire: async (c) => { at = null; await c.alarm(); } };
+  };
+  const at = async (t, fn) => { vi.useFakeTimers({ now: t, toFake: ['Date'] }); try { return await fn(); } finally { vi.useRealTimers(); } };
+  const net = async (fn) => {
+    const urls = []; const orig = globalThis.fetch;
+    globalThis.fetch = async (u) => { urls.push(String(u)); return new Response('{"success":true,"ok":true}'); };
+    try { await fn(); } finally { globalThis.fetch = orig; }
+    return urls;
+  };
+  const store = () => { const s = { 'latest.json': JSON.stringify({ at: '2026-12-01T00:00:00Z' }) }; return { s, get: async (k) => (s[k] ? { text: async () => s[k] } : null), put: async (k, v) => { s[k] = v; } }; };
+  it('لا cron في الإعداد، والمنبّه كائن SQLite (المتاح في الخطة المجانية) مربوط باسمه', () => {
+    const toml = read('workers/backup-monitor/wrangler.toml').replace(/^#.*$/gm, '');
+    expect(toml).not.toMatch(/crons|\[triggers\]/);
+    expect(toml).toMatch(/name = "CLOCK"\s+class_name = "Clock"/);
+    expect(toml).toMatch(/new_sqlite_classes = \["Clock"\]/);
+  });
+  it('ملف الدخول لا يصدّر إلا دوال وأصنافًا: ثابت مُصدَّر منه يمنع المشغّل من البدء', async () => {
+    const { default: w, ...named } = await import('../../workers/backup-monitor/index.js');
+    expect(typeof w.fetch).toBe('function');
+    for (const [k, v] of Object.entries(named)) expect(typeof v, k).toBe('function');
+  });
+  it('كل 5 دقائق فحص الخدمة، والعمل الساعي مرة كل 12 فحصًا، والموعد التالي مضبوط بعد كل تشغيل', async () => {
+    const b = store();
+    const k = await clock({ ...env, BACKUPS: b, SLACK_BOT_TOKEN: 't', SLACK_CHANNEL: 'C1' });
+    const slack = [];
+    for (let i = 0; i < 25; i++) {
+      // يسبق المنبّه موعده أو يتأخر ثانية
+      const t = i ? k.next() + (i % 2 ? 1000 : -1000) : T0;
+      const urls = await at(t, () => net(() => k.fire(k.c)));
+      expect(urls.filter((u) => !u.includes('slack.com')), String(i)).toHaveLength(9);
+      if (urls.some((u) => u.includes('slack.com'))) slack.push(i);
+      expect(k.next() % TICK_MS).toBe(0);
+      expect(k.next()).toBeGreaterThan(t);
+    }
+    // الأولى رسالة التحقق وتنبيه النسخة معًا، ثم مهلة 12 ساعة
+    expect(slack).toEqual([0]);
+    expect(Object.keys(b.s)).toEqual(expect.arrayContaining(['monitor/channels.json', 'monitor/last-alert.json', 'monitor/uptime.json']));
+  });
+  it('العمل الساعي يعود في الساعة التالية: قناة ضُبطت بعد أول تشغيل تصلها رسالة التحقق خلال ساعة', async () => {
+    const E = { ...env, BACKUPS: store() };
+    const k = await clock(E);
+    await at(T0, () => net(() => k.fire(k.c)));
+    Object.assign(E, { SLACK_BOT_TOKEN: 't', SLACK_CHANNEL: 'C1' });
+    let runs = 0, hit = false;
+    while (!hit && runs < 20) { runs++; hit = (await at(k.next(), () => net(() => k.fire(k.c)))).some((u) => u.includes('slack.com')); }
+    expect(hit).toBe(true);
+    expect(runs).toBeLessThanOrEqual(13);
+  });
+  it('خطأ في الدلو أو في التخزين لا يخرج من المنبّه ولا يوقف الموعد التالي', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const down = { get: async () => { throw new Error('r2'); }, put: async () => { throw new Error('r2'); } };
+    for (const o of [{}, { brokenStore: true }]) {
+      const k = await clock({ ...env, BACKUPS: down }, o);
+      await net(() => k.fire(k.c));
+      expect(k.next()).toBeGreaterThan(Date.now());
+    }
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+  it('قراءة /health أو /uptime تضبطه إن غاب، ولا تؤخر المضبوط، وغيرهما لا يلمسه، وتعذّره لا يُسقط الرد', async () => {
+    const { default: w } = await import('../../workers/backup-monitor/index.js');
+    const k = await clock({});
+    const b = store(); let calls = 0;
+    const E = { BACKUPS: b, CLOCK: { idFromName: (n) => n, get: (id) => { expect(id).toBe('monitor'); return { fetch: () => { calls++; return k.c.fetch(); } }; } } };
+    const get = async (p, e = E) => { const waits = []; const r = await w.fetch(new Request(`https://x${p}`), e, { waitUntil: (x) => waits.push(x) }); await Promise.all(waits); return r; };
+    expect((await get('/other')).status).toBe(404);
+    expect(calls).toBe(0);
+    await get('/health');
+    const first = k.next();
+    expect(first).toBeGreaterThan(0);
+    await new Promise((r) => setTimeout(r, 5));
+    await get('/uptime');
+    expect(calls).toBe(2);
+    expect(k.next()).toBe(first);
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const broken = { BACKUPS: b, CLOCK: { idFromName: () => { throw new Error('limit'); } } };
+    expect((await get('/uptime', broken)).status).toBe(503);
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+});
+
 describe('قنوات التنبيه: مضبوطة وواصلة، بلا قيم', () => {
   const store = {};
   const b = { get: async (k) => (store[k] ? { text: async () => store[k] } : null), put: async (k, v) => { store[k] = v; } };
   const sent = async (E, ok = true) => {
-    const { default: w, HOURLY_CRON } = await import('../../workers/backup-monitor/index.js');
+    const { hourly } = await import('../../workers/backup-monitor/index.js');
     store['latest.json'] = JSON.stringify({ at: new Date().toISOString(), files: [] });
-    const calls = []; const orig = globalThis.fetch; const waits = [];
+    const calls = []; const orig = globalThis.fetch;
     globalThis.fetch = async (url) => { calls.push(new URL(url).host); return new Response(JSON.stringify({ ok }), { status: ok ? 200 : 500 }); };
-    try { await w.scheduled({ cron: HOURLY_CRON }, E, { waitUntil: (p) => waits.push(p) }); await Promise.all(waits); } finally { globalThis.fetch = orig; }
+    try { await hourly(E); } finally { globalThis.fetch = orig; }
     return calls;
   };
   const health = async (E) => { const { default: w } = await import('../../workers/backup-monitor/index.js'); return (await w.fetch(new Request('https://x/health'), E)).text(); };
   it('/health صح أو خطأ لكل قناة، ونصف الزوج ليس قناة، ولا قيمة سر في الرد', async () => {
-    expect(read('workers/backup-monitor/wrangler.toml')).toContain('"17 * * * *"');
     expect(JSON.parse(await health({ BACKUPS: b, SLACK_BOT_TOKEN: 'xoxb-secret' })).alerts).toEqual({ slack: false, mail: false, delivered: { slack: false, mail: false } });
     const text = await health({ BACKUPS: b, SLACK_BOT_TOKEN: 'xoxb-secret', SLACK_CHANNEL: 'C777', RESEND_API_KEY: 're_secret', ALERT_TO: 'ops@example.com' });
     expect(JSON.parse(text).alerts).toEqual({ slack: true, mail: true, delivered: { slack: false, mail: false } });
@@ -226,9 +313,9 @@ describe('قنوات التنبيه: مضبوطة وواصلة، بلا قيم',
     expect(await sent(both)).toEqual(['slack.com']);
     expect(await delivered()).toEqual({ slack: true, mail: true });
     // والتنبيه بتأخر النسخة كذلك
-    const { default: w, HOURLY_CRON } = await import('../../workers/backup-monitor/index.js');
+    const { hourly } = await import('../../workers/backup-monitor/index.js');
     store['latest.json'] = JSON.stringify({ at: '2026-11-01T00:00:00Z', files: [] });
-    await during(revoked, async () => { const waits = []; await w.scheduled({ cron: HOURLY_CRON }, both, { waitUntil: (p) => waits.push(p) }); await Promise.all(waits); });
+    await during(revoked, () => hourly(both));
     expect(await delivered()).toEqual({ slack: false, mail: true });
     for (const k of Object.keys(store)) delete store[k];
   });
