@@ -7,14 +7,16 @@
 -- والدفعة المفتوحة (is_default) لا تُؤرَّخ معالمها بالنافذة ولو كان لها starts_on (القرار 21)، فهي خارج الحساب ويسردها الفحص 0.
 -- والمرحلة ببداية مكتوبة بلا نهاية: نهايتها البداية بمدتها (stageWindows بعد مراجعة R0)، وتدخل الدفعة في «تقريبي».
 
+-- الدفعة في الناتج معرّفها المختصر لا اسمها: السجل علني.
+
 -- 0) الدفعة المفتوحة ولها starts_on: لا يتغير لها شيء بعد R0، ويُسرد للعلم وحده
 select true as ok,
-       coalesce(string_agg(name || ' (starts_on ' || starts_on || ')', ' | ' order by name), 'لا دفعة مفتوحة لها starts_on') as detail
+       coalesce(string_agg(left(id::text, 8) || ' (starts_on ' || starts_on || ')', ' | ' order by id), 'لا دفعة مفتوحة لها starts_on') as detail
   from leaders.cohorts where coalesce(is_default, false) and starts_on is not null;
 
 -- 1) لكل دفعة: كم معلمًا يصير مؤرخًا، وكم منها يظهر متأخرًا الآن، وكم بعد مهلة الأيام الثلاثة، وكم يبقى للبريد (موعده من 2026-11-17)
 with recursive c as (
-  select id, name, program_id, program_version_id, starts_on, coalesce(schedule, '{}'::jsonb) as sch
+  select id, program_id, program_version_id, starts_on, coalesce(schedule, '{}'::jsonb) as sch
     from leaders.cohorts where starts_on is not null and not coalesce(is_default, false)
 ), st as (
   select c.id as cid, s->>'key' as k, coalesce((s->>'sort')::numeric, 0) as srt, round(coalesce((s->>'duration_days')::numeric, 0)) as d, coalesce(s->'rules', '{}'::jsonb) as rules
@@ -48,15 +50,15 @@ with recursive c as (
   select ms.cid, (case when ms.anchor = 'stage_end' then w.wto else w.wfrom end) + ms.offset_days as due
     from ms join win w on w.cid = ms.cid and w.k = ms.stage_key
 ), per as (
-  select c.name, c.sch <> '{}'::jsonb as partial, count(d.due) as dated,
+  select left(c.id::text, 8) as cohort, c.sch <> '{}'::jsonb as partial, count(d.due) as dated,
          count(d.due) filter (where d.due < current_date) as late,
          count(d.due) filter (where d.due < current_date - 3) as late_grace,
          count(d.due) filter (where d.due >= date '2026-11-17') as mailable
-    from c left join dated d on d.cid = c.id group by c.id, c.name, c.sch
+    from c left join dated d on d.cid = c.id group by c.id, c.sch
 )
 select true as ok,
-       coalesce(string_agg(name || (case when partial then ' (تقريبي: جدول جزئي)' else '' end) || ': يُؤرَّخ ' || dated || '، متأخر الآن ' || late
-         || '، بعد المهلة ' || late_grace || '، يبقى للبريد ' || mailable, ' | ' order by name) filter (where dated > 0), 'لا معلم يصير مؤرخًا') as detail
+       coalesce(string_agg(cohort || (case when partial then ' (تقريبي: جدول جزئي)' else '' end) || ': يُؤرَّخ ' || dated || '، متأخر الآن ' || late
+         || '، بعد المهلة ' || late_grace || '، يبقى للبريد ' || mailable, ' | ' order by cohort) filter (where dated > 0), 'لا معلم يصير مؤرخًا') as detail
   from per;
 
 -- 2) القرار 8: مراحل البرنامج الافتراضي كما هي (المدة ونص المدة وقاعدة الفتح)، لحسم «التدريب كم يوم» و«تبدأ مع»
@@ -70,7 +72,7 @@ select true as ok,
 -- العضوية تقريبية: إلحاق غير منسحب بالدفعة، أو جهة الدفعة لمن لا إلحاق له. والمعلم المكتمل بإتمام مرحلته (complete = 'stage')
 -- لا يُعرف إتمامه من هنا، فيُعد متأخرًا إن لم يكن له done_at: الرقم حد أعلى
 with recursive c as (
-  select id, name, program_id, program_version_id, organization_id, starts_on, coalesce(schedule, '{}'::jsonb) as sch
+  select id, program_id, program_version_id, organization_id, starts_on, coalesce(schedule, '{}'::jsonb) as sch
     from leaders.cohorts where starts_on is not null and not coalesce(is_default, false)
 ), st as (
   select c.id as cid, s->>'key' as k, coalesce((s->>'sort')::numeric, 0) as srt, round(coalesce((s->>'duration_days')::numeric, 0)) as d, coalesce(s->'rules', '{}'::jsonb) as rules
@@ -117,5 +119,5 @@ with recursive c as (
    group by mem.cid, mem.pid
 )
 select true as ok,
-       coalesce(string_agg(c.name || ': ' || x.people || ' مشاركًا تقييمهم لم يُرفع يزيد متأخرهم، أقصاه ' || x.most || ' معالم (نصف معلم من مكوّن المعالم لكل واحد)', ' | ' order by c.name), 'لا مشارك يتغير تقييمه الختامي الحي') as detail
+       coalesce(string_agg(left(c.id::text, 8) || ': ' || x.people || ' مشاركًا تقييمهم لم يُرفع يزيد متأخرهم، أقصاه ' || x.most || ' معالم (نصف معلم من مكوّن المعالم لكل واحد)', ' | ' order by c.id), 'لا مشارك يتغير تقييمه الختامي الحي') as detail
   from (select cid, count(*) as people, max(added) as most from hit group by cid) x join c on c.id = x.cid;

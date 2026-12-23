@@ -62,7 +62,9 @@ describe('rls-audit', () => {
     const tables = loadAllow('scripts/db/rls-audit-allow.json').tables;
     expect(Object.entries(tables).filter(([, e]) => e.needs_decision).map(([k]) => k)).toEqual([]);
     for (const fn of ['planner_hook_secret()', 'planner_log_otp_attempt(log_email text, was_success boolean)', 'planner_check_otp_rate(check_email text)'])
-      expect(tables[`public.${fn}`]).toBeUndefined();
+      expect(tables[`public.${fn}`]?.rules || []).not.toEqual(expect.arrayContaining([expect.stringMatching(/^(definer-exposed|planner-anon-exec)$/)]));
+    // ما لها إلا وجهة واحدة باسمها: سر الخطاف نفسه (planner-definer-reach)، لا إذن تنفيذ
+    expect(tables['public.planner_hook_secret()']).toMatchObject({ rules: ['planner-definer-reach'], reaches: ['vault.decrypted_secrets'] });
   });
   it('اللقطة تحمل ACL الدوال: سر الخطاف وتسجيل محاولة الرمز للخادم وحده، والمساعدات بلا anon', () => {
     const base = readFileSync('supabase/schema/baseline.sql', 'utf8');

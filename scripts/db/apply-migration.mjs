@@ -10,8 +10,12 @@
 // يخرج برمز 1 إن غابت مهمة متوقعة أو سرّ الجدولة أو امتداد.
 // الوضع --verify <ملف> قراءة فقط: يشغّل فحوص ملف في scripts/db (verify-*.sql) كلًا في معاملة للقراءة فقط،
 // ويطبع لكل فحص صفه (ok، detail)، ويخرج برمز 1 إن كان أي ok = false.
+// المستودع علني وهذا الناتج في سجل يقرؤه أي أحد: فحص يصل ناتجه عمود شخصي لا يُشغَّل (verify-exposure.mjs)، وما يشبه بيانات شخص
+// في الناتج أو في خطأ القاعدة يُحجب قبل الطباعة ويُسمّى عموده (public-log.mjs)، في كل الأوضاع.
 import { existsSync, readFileSync } from 'node:fs';
 import { applyPlan, applyWithRetry, inLedger as ledgerHas } from './migration-tx.mjs';
+import { redactDetail, redactError } from './public-log.mjs';
+import { checksOf, exposures, outputColumns, PERSONAL } from './verify-exposure.mjs';
 
 const REF = process.env.SUPABASE_PROJECT_REF || 'eormhcupwgwpllhrfxxg';
 const TOKEN = process.env.SUPABASE_ACCESS_TOKEN;
@@ -30,7 +34,8 @@ async function query(sql) {
     method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: sql }),
   });
   const text = await r.text();
-  if (!r.ok) throw new Error(`${r.status} ${text.slice(0, 1200)}`);
+  // الحجب قبل القص: خطأ Postgres يحمل قيم الصف (Key (email)=(...))
+  if (!r.ok) throw new Error(`${r.status} ${redactError(text, sql).slice(0, 1200)}`);
   try { return text ? JSON.parse(text) : []; } catch { return []; }
 }
 // السجل غير موجود (قبل 20261105110000) يعني غير مطبّق، وأي خطأ آخر يرمي فيوقف السلسلة (migration-tx.mjs)
@@ -40,19 +45,26 @@ const inLedger = (name) => ledgerHas(query, name);
 if (VERIFY) {
   if (!/^scripts\/db\/verify-[a-z0-9-]+\.sql$/.test(VERIFY) || !existsSync(VERIFY)) { console.error(`ملف تحقق غير صالح: ${VERIFY}`); process.exit(2); }
   // الفحوص مفصولة بسطر تعليق «-- n) العنوان»، وكل فحص استعلام select واحد
-  const checks = readFileSync(VERIFY, 'utf8').split(/^(?=-- \d+\) )/m).filter((c) => /^-- \d+\) /.test(c))
-    .map((c) => ({ title: c.split('\n')[0].slice(3).trim(), sql: c.split('\n').filter((l) => !l.startsWith('--')).join('\n').trim().replace(/;\s*$/, '') }));
-  let bad = 0;
+  const checks = checksOf(readFileSync(VERIFY, 'utf8'));
+  if (!checks.length) { console.error(`لا فحص في ${VERIFY}: كل فحص يبدأ بسطر «-- n) العنوان»`); process.exit(2); }
+  let bad = 0, hidden = 0;
   for (const c of checks) {
     if (!/^(select|with)\b/i.test(c.sql) || /\b(insert|update|delete|drop|alter|create|truncate|grant|revoke)\b/i.test(c.sql)) { console.error(`✗ ${c.title}: ليس استعلام قراءة`); bad++; continue; }
+    const exposed = exposures(c.sql);
+    if (exposed.length) { console.error(`✗ ${c.title}: لم يُشغَّل. ${exposed.join('؛ ')}`); bad++; continue; }
     try {
       // المعاملة للقراءة فقط: أي كتابة تُرفض من القاعدة نفسها
       const rows = await query(`set transaction read only; ${c.sql}`);
       const r = rows[0] || {};
-      console.log(`${r.ok ? '✓' : '✗'} ${c.title}\n    ${r.detail ?? '(لا تفاصيل)'}`);
+      const detail = redactDetail(r.detail ?? '(لا تفاصيل)', c.sql, { content: outputColumns(c.sql).some((x) => x.name === 'detail' && x.text) });
+      console.log(`${r.ok ? '✓' : '✗'} ${c.title}\n    ${detail.text}`);
+      // الحجب تنبيه لا فشل: حكم الفحص (ok) من القاعدة ولا يتغير، والقيمة لم تُطبع
+      const columns = [...(detail.hidden ? [`detail (${detail.hidden} موضعًا)`] : []), ...Object.keys(r).filter((k) => k === 'name' || PERSONAL.test(k))];
+      if (columns.length) { hidden++; console.log(`::warning::${c.title}: حُجب من الناتج ما يشبه بيانات شخص في: ${columns.join('، ')}. عدّل الفحص ليطبع عددًا أو معرّفًا`); }
       if (!r.ok) bad++;
     } catch (e) { console.error(`✗ ${c.title}: ${e.message}`); bad++; }
   }
+  if (hidden) console.log(`حُجبت قيم في ${hidden} من ${checks.length} فحوص`);
   console.log(bad ? `${bad} من ${checks.length} فحوص لم تجتز` : `اجتازت الفحوص ${checks.length} كلها`);
   process.exit(bad ? 1 : 0);
 }
@@ -79,7 +91,7 @@ if (CHECK) {
     from cron.job_run_details r left join cron.job j on j.jobid = r.jobid order by r.start_time desc limit 10`).catch(() => []);
   console.log(runs.length ? 'آخر 10 تشغيلات:' : 'لا تشغيلات مسجّلة بعد (cron.job_run_details فارغ)');
   for (const r of runs) {
-    const line = `  ${r.status === 'succeeded' ? '✓' : '✗'} ${r.jobname || '?'} ${r.start_time} (${r.secs ?? '?'}ث) ${r.msg}`;
+    const line = `  ${r.status === 'succeeded' ? '✓' : '✗'} ${r.jobname || '?'} ${r.start_time} (${r.secs ?? '?'}ث) ${redactError(r.msg)}`;
     r.status === 'succeeded' ? console.log(line) : console.log(`::warning::${line}`);
   }
   // الأسماء فقط من vault.secrets؛ لا تُقرأ القيم المفكوكة ولا أي قيمة

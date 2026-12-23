@@ -33,7 +33,7 @@ import { CommitmentCard } from './Commitments.jsx';
 import { GuidancePanel } from './Guidance.jsx';
 import { openConsult, useConsultReady } from '../consult.js';
 import { CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
-import { currentStages } from '../../../supabase/functions/leaders-api/journey-map.js';
+import { currentStages, itemState } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { FINAL_ASK_DETAIL_AR, FINAL_NO_DETAIL_AR, finalDetailView, finalView, fmtDate, fmtTime, fmtWhen, holdLine, lateBannerAr, lateByAr, MILESTONE_DEF_AR, lateShortAr, stageDates, stageOffAr, stageTally, stagesOfAr } from '../journey-copy.js';
 import { foldStore, stageFoldId } from '../journey-folds.js';
 import { canReplaceFile } from '../../../supabase/functions/leaders-api/upload-file.js';
@@ -545,11 +545,12 @@ export function NextSession({ session, onHall, onCheckedIn }) {
   );
 }
 
+// وتوجيه لا طريق لحجزه بعد دوره على الفريق (itemState = wait)، فلا يُدعى المشارك إليه
 // المرحلة الاختيارية أو «عند الحاجة» لا تكون «خطوتك التالية» (تقييم سفراء H2): لا يُدعى المشارك إلى ما لا يُحسب عليه ولا يملك بدءه
 function nextStep(journey) {
   for (const st of journey.filter((s) => s.status === 'active' && (s.stage_mode || 'required') === 'required')) {
     const it = st.items.find((i) => i.status === 'returned')
-      || st.items.find((i) => i.status === 'pending' && !i.auto && i.kind !== 'meeting' && i.activity?.type !== 'workshop');
+      || st.items.find((i) => i.status === 'pending' && !i.auto && i.kind !== 'meeting' && i.activity?.type !== 'workshop' && !(i.activity?.type === 'coaching' && itemState(i) === 'wait'));
     if (it) return { stage: st, item: it };
   }
   return null;

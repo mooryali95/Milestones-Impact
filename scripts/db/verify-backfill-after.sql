@@ -18,16 +18,16 @@ select count(*) filter (where why = 'remaining') = 0 as ok,
        || ' · موقوف أو منسحب=' || count(*) filter (where why = 'out') || ' · باقٍ بلا دفعة=' || count(*) filter (where why = 'remaining') as detail
   from r;
 
--- 2) إلحاقات الترحيل بالدفعة المستهدفة ونتيجتها (معلومة)
-select true as ok, coalesce(string_agg(x.name || ' (' || x.outcome || ')=' || x.n, ' | ' order by x.n desc, x.name), 'لا إلحاق من الترحيل') || ' · المجموع=' || coalesce(sum(x.n), 0) as detail
-  from (select coalesce(c.name, 'بلا دفعة') as name, cp.outcome, count(*) as n
-          from leaders.cohort_placements cp left join leaders.cohorts c on c.id = cp.cohort_id
+-- 2) إلحاقات الترحيل بالدفعة المستهدفة (معرّفها المختصر) ونتيجتها (معلومة)
+select true as ok, coalesce(string_agg(x.cohort || ' (' || x.outcome || ')=' || x.n, ' | ' order by x.n desc, x.cohort), 'لا إلحاق من الترحيل') || ' · المجموع=' || coalesce(sum(x.n), 0) as detail
+  from (select coalesce(left(cp.cohort_id::text, 8), 'بلا دفعة') as cohort, cp.outcome, count(*) as n
+          from leaders.cohort_placements cp
          where cp.actor = 'migration:20261128170000' group by 1, 2) x;
 
--- 3) الأزواج المؤرشفة: المكرر موقوف والباقي قائم، ولا هاتف مكرر بين القائمين بعد. البريد مقنَّع
+-- 3) الأزواج المؤرشفة: المكرر موقوف والباقي قائم، ولا هاتف مكرر بين القائمين بعد. معرّفات مختصرة وحالات، بلا بريد
 with a as (
   select l.entity_id::uuid as dup_id, (l.after->>'kept_id')::uuid as kept_id from leaders.audit_log l where l.action = 'participant.duplicate_archived'),
-mask as (select id, status, left(split_part(email, '@', 1), 3) || '…@' || split_part(email, '@', 2) as m from leaders.participants),
+acc as (select id, status, left(id::text, 8) as m from leaders.participants),
 left_dups as (
   select count(*) as n from (
     select regexp_replace(regexp_replace(translate(coalesce(phone, ''), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'), '[^0-9]', '', 'g'), '^00', '') as d
@@ -37,7 +37,7 @@ left_dups as (
 select coalesce(bool_and(d.status = 'suspended' and k.status not in ('suspended', 'withdrawn')), true) and (select count(*) from left_dups) = 0 as ok,
        coalesce(string_agg(d.m || ' (' || d.status || ') ← بقي ' || k.m || ' (' || k.status || ')', ' | '), 'لا زوج مؤرشف')
        || ' · هواتف مكررة بين القائمين=' || (select count(*) from left_dups) as detail
-  from a join mask d on d.id = a.dup_id join mask k on k.id = a.kept_id;
+  from a join acc d on d.id = a.dup_id join acc k on k.id = a.kept_id;
 
 -- 4) لا مشارك في دفعتين. ok = صفر
 select count(*) = 0 as ok, 'مشاركون بأكثر من إلحاق قائم=' || count(*) as detail

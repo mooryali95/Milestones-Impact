@@ -6,7 +6,7 @@
 import { sprintRule } from './sprint.js';
 import { features } from './features.ts';
 import { attendNoteMethod } from './features.js';
-import { alertOps, allFor, audit, auditMany, type AuditRow, CONFIG, db, Fail, hash, isDemoMail, mailButton, must, randomToken, mailLater, sendMail, sessionReminderMail, WORKSHOP_CANCEL_MAIL, WORKSHOP_CHANGE_MAIL, WORKSHOP_MAIL, WORKSHOP_TRAINER_MAIL, WORKSHOP_UNDATE_MAIL, workshopCancelMail, workshopChangeMail, workshopMail, workshopTrainerMail, workshopUndateMail } from './core.ts';
+import { alertOps, allFor, audit, auditMany, type AuditRow, CONFIG, db, Fail, hash, mailButton, must, randomToken, mailLater, sendMail, sessionReminderMail, WORKSHOP_CANCEL_MAIL, WORKSHOP_CHANGE_MAIL, WORKSHOP_MAIL, WORKSHOP_TRAINER_MAIL, WORKSHOP_UNDATE_MAIL, workshopCancelMail, workshopChangeMail, workshopMail, workshopTrainerMail, workshopUndateMail } from './core.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
 import { counted, listed, simulated } from './counting.ts';
 import * as OB from './observations.ts';
@@ -28,6 +28,7 @@ import { optionalReady, sessionCols } from './workshop-optional.ts';
 import { DAY_COLS, dayDeleteGuard, dayEditGuard, dayGroupFor, daysReady, dayGuard, movedReady } from './nadwa-days.ts';
 import { journeyProgress } from './logic.js';
 import { withBridges } from './track-manifest.js';
+import { dropQueued, expertReminder, externalSession, mailSession, sessionIcs, sessionWhen, staffContact as trainerContact, upcomingSession } from './session-mails.ts';
 import { adminList as coachingGroupsList, decorateGroupRows, groupCols } from './coaching-groups.ts';
 
 type Body = Record<string, any>;
@@ -1076,20 +1077,6 @@ const cancelSkip = (s: any, told: Told | null): CancelSkip | null => (!s.cohort_
 // إعادة يثبت ولو تتابعت في ثانية واحدة
 const nextSeq = (last: unknown) => Math.max(Math.floor(Date.now() / 1000), (Math.floor(Date.parse(String(last || '')) / 1000) || 0) + 1);
 const seqIso = (seq: number) => new Date(seq * 1000).toISOString();
-// journey-guard: بريد مدرب الجلسة بمعرّفه ليُبلَّغ بدعوتها وتغيّرها وإلغائها وعودتها، ولو أُوقف بعد تسميته (الأهلية تُفحص عند التسمية: cohortTrainers)
-// ولا يصل هوية عرض أو اختبار: مدرب بريده بريد حساب عرض أو حساب اختبار بين المشاركين لا يُراسَل، وكذلك بريد على نطاق حساب العرض
-async function trainerContact(id: unknown): Promise<{ full_name: string; email: string } | null> {
-  if (!id) return null;
-  const e = (await db.from('experts').select('id, full_name, email').eq('id', String(id)).maybeSingle()).data as any;
-  if (!e?.email || isDemoMail(e.email)) return null;
-  const twins = ((await db.from('participants').select('id, is_demo, is_test').eq('email', String(e.email).trim().toLowerCase())).data || []) as any[];
-  return twins.some((p) => p.is_demo || p.is_test) ? null : e;
-}
-/** ما ينتظر في طابور البريد لهذه الجلسة بهذه العناوين يُترك: دعوة لم تخرج بعد لا تصل بعد إلغاء جلستها، ولا إلغاء بعد إعادتها */
-async function dropQueued(sessionId: string, subjects: string[]) {
-  const { error } = await db.from('mail_queue').update({ gave_up_at: new Date().toISOString(), last_error: 'superseded' }).eq('ref', sessionId).in('subject', subjects).is('sent_at', null).is('gave_up_at', null);
-  if (error) console.error('workshop queue drop', sessionId, error.message);
-}
 // ما يحمل موعدًا قائمًا للمدرب (دعوته وتحديثه وعودة جلسته): يُترك من الطابور حين يُستبدل، ومع دعوة المدعوين حين تُلغى الجلسة
 const TRAINER_LIVE_SUBJECTS = [WORKSHOP_TRAINER_MAIL.invite.subject, WORKSHOP_TRAINER_MAIL.change.subject, WORKSHOP_TRAINER_MAIL.restore.subject];
 const INVITE_SUBJECTS = [WORKSHOP_MAIL.invite.subject, WORKSHOP_MAIL.day.subject, WORKSHOP_MAIL.hour.subject, WORKSHOP_CHANGE_MAIL.subject, ...TRAINER_LIVE_SUBJECTS];
@@ -1511,19 +1498,39 @@ export async function coachingMark(a: any, b: Body) {
   };
   // «الهدف» و«الالتزام» (المرحلة هـ، ترحيل 20261201700000): يُكتبان حين يُرسلان وحدهما، وقبل الترحيل تُحفظ الجلسة بدونهما
   const extra = coachingGoalFields(b);
-  let res = await db.from('coaching_sessions').update({ ...row, ...extra }).eq('id', String(b.id || ''));
-  if (res.error && Object.keys(extra).length && missingColumn(res.error)) res = await db.from('coaching_sessions').update(row).eq('id', String(b.id || ''));
-  must(res);
+  // إلغاء موعد قادم يُبلَّغ به طرفاه، وإعادته بعد إلغائه دعوة من جديد. والكتابة على الحالة المقروءة، فلا تُبلّغ به نقرتان
+  const tell = cur && upcomingSession(cur) ? (status === 'cancelled' && ['booked', 'requested'].includes(cur.status) ? 'cancel' as const : status === 'booked' && cur.status === 'cancelled' ? 'invite' as const : null) : null;
+  const write = (v: Record<string, unknown>) => {
+    const q = db.from('coaching_sessions').update(v).eq('id', String(b.id || ''));
+    return tell ? q.eq('status', cur.status).select('*') : q;
+  };
+  let res: any = await write({ ...row, ...extra });
+  if (res.error && Object.keys(extra).length && missingColumn(res.error)) res = await write(row);
+  const saved = must(res) as any;
+  if (tell && !saved?.length) throw new Fail('تغيّرت حالة هذه الجلسة للتو. حدّث الصفحة وأعد المحاولة', 409, 'changed');
   await audit('admin', a.email, `coaching.${status}`, 'coaching_sessions', String(b.id));
   // الغياب يُكتب في ملف المشارك ويُبلَّغ به مرة واحدة للجلسة (notice-rules.js)
   if (status === 'no_show') {
     const { data: s } = await db.from('coaching_sessions').select('id, participant_id, starts_at').eq('id', String(b.id || '')).maybeSingle();
     if (s?.participant_id) await OB.record(s.participant_id, { code: 'coaching_no_show', ref: s.id, ...RULES.coaching_no_show(s) });
   } else if (cur?.status === 'no_show') await OB.withdraw(cur.participant_id, 'coaching_no_show', cur.id);
+  // تعذّر البريد لا يُسقط الحالة المحفوظة. وحجز منصة المواعيد لا يُبلَّغ من هنا: تقول اللوحة إن إلغاءه هناك أيضًا (external)
+  if (tell) return { success: true, mail: await sessionMailed(tell, saved[0]), ...(externalSession(cur) ? { external: true } : {}) };
   return { success: true };
 }
 
-// جلسة يسجلها المستشار يدويًا (موعد رُتّب خارج المنصة)
+/** بريد الجلسة الفردية بإعداد بندها كما يسري على صاحبها (مكانها الحضوري). تعذّره سطر في السجل، ولا يُسقط جلسة حُفظت */
+async function sessionMailed(kind: 'invite' | 'cancel', s: any) {
+  try {
+    if (!upcomingSession(s) || externalSession(s)) return null;
+    // counting-exempt: صاحب الجلسة بمعرّفه، والاستبعاد في mailSession
+    const p = (await db.from('participants').select('*').eq('id', s.participant_id).maybeSingle()).data as any;
+    const config = p ? await requirementFor(p, s.requirement_id, 'coaching').then((x: any) => x.r?.config, () => null) : null;
+    return await mailSession(kind, s, config || (await db.from('stage_requirements').select('config').eq('id', s.requirement_id).maybeSingle()).data?.config || null);
+  } catch (e) { console.error('session mail', kind, s.id, (e as Error).message); return { participant: 'failed' as const, expert: s.expert_id ? 'failed' as const : 'none' as const }; }
+}
+
+// جلسة يسجلها المستشار يدويًا (موعد رُتّب خارج المنصة). المحجوزة القادمة تُبلَّغ إلى المشارك وخبيرها بملف التقويم
 export async function coachingAdd(a: any, b: Body) {
   const r = must(await db.from('stage_requirements').select('id, kind').eq('id', String(b.requirement_id || '')).maybeSingle());
   if (!r || r.kind !== 'coaching') throw new Fail('اختر متطلب توجيه');
@@ -1531,14 +1538,15 @@ export async function coachingAdd(a: any, b: Body) {
   if (isNaN(starts.getTime())) throw new Fail('الموعد غير صحيح');
   const status = b.status === 'booked' ? 'booked' : 'attended';
   const now = new Date().toISOString();
-  must(await db.from('coaching_sessions').insert({
+  const row = must(await db.from('coaching_sessions').insert({
     participant_id: String(b.participant_id), requirement_id: r.id, kind: 'manual', provider: 'manual', status,
     starts_at: starts.toISOString(), ends_at: new Date(starts.getTime() + (Number(b.minutes) || 60) * 6e4).toISOString(),
     join_url: b.join_url ? String(b.join_url).slice(0, 500) : null, note: b.note ? String(b.note).slice(0, 2000) : null,
-    coach: a.email, expert_id: await expertFor(b.expert_id, a.email, String(b.participant_id)), confirmed_by: status === 'attended' ? a.email : null, confirmed_at: status === 'attended' ? now : null,
-  }));
+    coach: a.email, expert_id: await expertFor(b.expert_id, a.email, String(b.participant_id)), confirmed_by: status === 'attended' ? a.email : null, confirmed_at: status === 'attended' ? now : null, updated_at: now,
+  }).select('*').single()) as any;
   await audit('admin', a.email, 'coaching.add', 'participants', String(b.participant_id), null, { requirement_id: r.id, status });
-  return { success: true };
+  if (status !== 'booked') return { success: true };
+  return { success: true, mail: await sessionMailed('invite', row), past: !upcomingSession(row) };
 }
 
 // الموجّه يعلن توفره للاتصال الفوري لعدد من الدقائق، أو يغلقه (0)
@@ -1559,7 +1567,7 @@ export const GROUP_PLACE_TBD_AR = 'حضورية، ويصلك مكانها من �
 export async function sessionReminders() {
   const now = Date.now();
   // group-once-exempt: تذكير لكل مشارك بصفه، لا جمع لخبير
-  const { data } = await db.from('coaching_sessions').select(await groupCols('id, starts_at, ends_at, join_url, participants(full_name, email, is_test), experts(full_name)'))
+  const { data } = await db.from('coaching_sessions').select(await groupCols('id, starts_at, ends_at, join_url, provider, expert_id, updated_at, participants(full_name, email, status, is_demo, is_test), experts(full_name)'))
     .eq('status', 'booked').is('reminded_at', null)
     .gte('starts_at', new Date(now + 23 * 36e5).toISOString()).lte('starts_at', new Date(now + 25 * 36e5).toISOString()).limit(200);
   let sent = 0;
@@ -1570,21 +1578,26 @@ export async function sessionReminders() {
     if (!mark?.length || !s.participants?.email) continue;
     // مدعو الجلسة الجماعية من حسابات الاختبار لا يصله بريدها (كدعوتها)، والفردية كما كانت
     if (s.group_id && s.participants.is_test) continue;
-    const when = new Date(s.starts_at).toLocaleString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Riyadh' });
+    // المنسحب والموقوف خارج البرنامج: لا يُذكَّر بجلسة لا تُعقد، ولا خبيرها
+    if (s.participants.status && !inProgram(s.participants.status)) continue;
+    const when = sessionWhen(s.starts_at);
     // ومعه دعوة تقويم تُضاف بنقرة، بتنبيه قبل الجلسة بنصف ساعة
     // الجلسة الجماعية الحضورية (المرحلة 5): التذكير يذكر مكانها، ولا رابط لها. مكان لم يُكتب بعد يُقال بصراحته
     const place = s.group?.mode === 'in_person' ? s.group.location || GROUP_PLACE_TBD_AR : null;
     const joinUrl = place ? null : s.join_url || null;
-    const ics = icsEvent({ uid: s.id, start: s.starts_at, end: s.ends_at || new Date(Date.parse(s.starts_at) + 36e5).toISOString(),
-      title: `جلسة توجيه${s.experts?.full_name ? ` مع ${s.experts.full_name}` : ''} · برنامج القادة`, description: place && s.group?.location ? s.group.location : 'Milestone Impact · Leaders Program', url: joinUrl || '' });
+    // بمعرّف الدعوة ورقم تسلسلها (updated_at)، فيحدّث الموعد نفسه في تقويمه ولا يضيف ثانيًا
+    const ics = sessionIcs(s, { who: s.experts?.full_name || null, place: place && s.group?.location ? s.group.location : null, joinUrl });
     // الوسم مطالبة تمنع تذكيرين من تشغيلتين، ويُرفع إن لم يُرسل البريد ولم يدخل الطابور، فتعيده الساعة التالية ما دام في نافذته
     try {
-      await sendMail(s.participants.email, 'جلستك غدًا', sessionReminderMail(s.participants.full_name, when, s.experts?.full_name || null, joinUrl, place), [ics], { category: 'sessions', expiresAt: s.starts_at });
+      await sendMail(s.participants.email, 'جلستك غدًا', sessionReminderMail(s.participants.full_name, when, s.experts?.full_name || null, joinUrl, place), [ics], { category: 'sessions', ref: s.id, expiresAt: s.starts_at });
       sent += 1;
     } catch (e) {
       console.error('session reminder', s.id, (e as Error)?.message || e);
       await db.from('coaching_sessions').update({ reminded_at: null }).eq('id', s.id);
+      continue;
     }
+    // والخبير بعده بالوسم نفسه: تذكير واحد له، وتعذّره لا يعيد تذكير المشارك
+    await expertReminder(s, s.participants).catch((e) => console.error('expert reminder', s.id, (e as Error)?.message || e));
   }
   return sent;
 }

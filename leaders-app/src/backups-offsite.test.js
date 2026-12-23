@@ -116,10 +116,10 @@ describe('تنبيه المراقب إلى سلاك والبريد، ونشره 
     await run({ BACKUPS: b, SLACK_BOT_TOKEN: 't', SLACK_CHANNEL: 'C1' }, () => new Response(JSON.stringify({ ok: false, error: 'not_in_channel' }), { status: 200 }));
     expect(b.store['monitor/last-alert.json']).toBeUndefined();
   });
-  it('سير النشر يتخطى بتحذير بلا رمز Cloudflare، وwrangler بإصدار مثبّت، ولا يمر به سر تنبيه', () => {
+  it('سير النشر يفشل بلا رمز Cloudflare ولا يتخطى، وwrangler بإصدار مثبّت، ولا يمر به سر تنبيه', () => {
     const t = read('.github/workflows/deploy-backup-monitor.yml');
-    expect(t).toMatch(/if \[ -z "\$CLOUDFLARE_API_TOKEN" \]; then\n\s+echo "::warning::/);
-    expect(t).toContain('echo "skip=true" >> "$GITHUB_OUTPUT"');
+    expect(t).toMatch(/if \[ -z "\$CLOUDFLARE_API_TOKEN" \]; then\n\s+echo "::error::/);
+    expect(t).not.toMatch(/skip=true|outputs\.skip/);
     expect(t).toMatch(/npx --yes wrangler@\d+\.\d+\.\d+ deploy/);
     expect(t).toContain("secrets.CLOUDFLARE_ACCOUNT_ID || secrets.R2_ACCOUNT_ID");
     expect(t).toContain("- 'workers/backup-monitor/**'");

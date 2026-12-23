@@ -1,6 +1,7 @@
 // لقطة بنية قاعدة البيانات إلى supabase/schema/baseline.sql (قراءة فقط للقاعدة)
 //   SUPABASE_ACCESS_TOKEN=... node scripts/db/snapshot.mjs                   يكتب اللقطة من القاعدة الحية
-//   SUPABASE_ACCESS_TOKEN=... node scripts/db/snapshot.mjs --check           يفشل إن اختلفت الحية عن المودَعة
+//   SUPABASE_ACCESS_TOKEN=... node scripts/db/snapshot.mjs --check           يفشل إن اختلفت الحية عن المودَعة، عدا ما يملكه
+//                                                                             المخطِّط فيُعرض في قسمه ولا يُفشل (planner-owned.mjs)
 //   node scripts/db/snapshot.mjs --from-migrations                           يبني اللقطة محليًا (PGlite): اللقطة
 //                                                                             المودعة + الترحيلات الأحدث من نقطتها
 //   node scripts/db/snapshot.mjs --from-migrations --check                   يفشل إن لم تكن المودعة = مودعة + ترحيلاتها
@@ -13,8 +14,8 @@
 // الحي (ليليًا في schema-check.yml) يكشف انحراف الإنتاج عن المستودع.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { diffSnapshots, formatDiff } from './snapshot-diff.mjs';
-import { BASELINE as OUT, AS_OF_RE, committed, migrationNames, localQuery as buildLocal, liveQuery } from './local-db.mjs';
+import { liveVerdict, strictVerdict } from './snapshot-diff.mjs';
+import { BASELINE as OUT, committed, migrationNames, localQuery as buildLocal, liveQuery } from './local-db.mjs';
 
 const args = process.argv.slice(2);
 const flag = (k) => args.includes(k);
@@ -75,15 +76,12 @@ if (flag('--from-migrations')) {
 const sql = await render(query, asOf);
 
 if (flag('--check')) {
-  // المقارنة بلا سطر as-of: نقطة الحية مفترضة، ونقطة المحلي محسوبة
-  const strip = (s) => s.replace(AS_OF_RE, '');
-  const same = strip(committed()) === strip(sql);
-  console.log(same
-    ? (flag('--from-migrations') ? 'اللقطة المودعة تساوي اللقطة + ترحيلاتها' : 'اللقطة مطابقة للقاعدة الحية')
-    : (flag('--from-migrations') ? 'اللقطة المودعة لا تساوي اللقطة + ترحيلاتها: شغّل node scripts/db/snapshot.mjs --from-migrations وأودع الناتج' : 'القاعدة الحية تختلف عن اللقطة المودعة: شغّل السكربت دون --check وراجع الفرق'));
-  // الكتل المختلفة بعينها، فيُقرأ سبب الأحمر من سجل الوظيفة دون إعادة تشغيل بالرمز
-  if (!same) console.log(formatDiff(diffSnapshots(committed(), sql), { live: flag('--from-migrations') ? 'البناء المحلي' : 'الحية' }));
-  process.exit(same ? 0 : 1);
+  // البناء المحلي (CI) حرفي على الكل، ومنه كتل المخطِّط. والحية يحكم فيها ما نملكه وحده، وفرق المخطِّط في قسم باسمه.
+  // الكتل المختلفة تُطبع بعينها، فيُقرأ سبب الأحمر من سجل الوظيفة دون إعادة تشغيل بالرمز
+  const v = flag('--from-migrations') ? strictVerdict(committed(), sql) : liveVerdict(committed(), sql);
+  console.log(v.text);
+  if (v.planner) console.log(`::notice::المخطِّط غيّر بنيته في القاعدة المشتركة: ${v.planner} كتلة، للعلم ولا تُفشل الفحص`);
+  process.exit(v.ok ? 0 : 1);
 }
 writeFileSync(fileURLToPath(OUT), sql);
 console.log(`كُتبت اللقطة (as-of ${asOf})`);

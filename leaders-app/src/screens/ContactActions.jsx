@@ -18,14 +18,16 @@ export function SessionForm({ pid, requestId = null, onDone, autoFocus = false }
     setBusy(true);
     const r = await xpCall('xp.contact-session', { participant_id: pid, request_id: requestId, starts_at: localToIso(v.when), link: v.link.trim(), note: v.note });
     setBusy(false);
-    setMsg(r.success ? CONTACT_AR.sent : r.message);
-    if (r.success) { setV({ when: '', link: '', note: '' }); onDone?.(); }
+    // الرد يقول ما حدث: سُجّلت الجلسة أو أُرسلت بالبريد وحده وما يفعله بعدها
+    setMsg(r.message || (r.success ? CONTACT_AR.sent : ''));
+    if (r.success) { setV({ when: '', link: '', note: '' }); onDone?.(r); }
   };
   return (
     <form className="stack" onSubmit={send} aria-label={CONTACT_AR.session} data-testid="xp-session-form">
       <label className="small">الموعد<input type="datetime-local" autoFocus={autoFocus} value={v.when} onChange={(e) => setV({ ...v, when: e.target.value })} /></label>
       <label className="small">أو رابط الحجز<input type="url" className="ltr" placeholder="https://" value={v.link} onChange={(e) => setV({ ...v, link: e.target.value })} /></label>
       <textarea aria-label="ملاحظة للمشارك" rows={2} maxLength={NOTE_MAX} placeholder="ما تقترح أن تتناوله الجلسة (اختياري)" value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} />
+      <p className="small muted">{CONTACT_AR.sessionHint}</p>
       <div className="row"><button className="btn sm" disabled={busy}>{busy ? 'لحظة…' : 'أرسل الاقتراح'}</button>{msg && <span className="small muted" role="status">{msg}</span>}</div>
     </form>
   );

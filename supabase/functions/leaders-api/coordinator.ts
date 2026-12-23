@@ -552,7 +552,7 @@ export async function adminSave(a: Admin, b: Body) {
 }
 
 // الشفافية: حين يتسع ما تراه الجهة عن مشاركيها (حقل لم يكن يراه أي مطّلع نافذ)، يُبلَّغ كل مشارك بما فُتح
-const SENSITIVE: Record<string, string> = { list: 'اسمك وتقدّمك في الرحلة', activity: 'آخر دخول لك', contact: 'بريدك وجوالك', scores: 'مسارك ومستوياتك في الأبعاد الثلاثة إن وافقت' };
+const SENSITIVE: Record<string, string> = { list: 'اسمك وتقدّمك في الرحلة', activity: 'آخر دخول لك', contact: 'بريدك وجوالك', scores: 'مسارك ومستوياتك في الأبعاد الثلاثة' };
 async function notifyNewAccess(orgId: string, orgName: string, before: Record<string, any>) {
   const after: Record<string, any> = orgVisibility(await viewersOf(orgId));
   const opened = Object.keys(SENSITIVE).filter((k) => after[k] && !before[k]).map((k) => SENSITIVE[k]);

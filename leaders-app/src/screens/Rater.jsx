@@ -12,6 +12,7 @@ import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
 import { dimOf } from '../labels.js';
 import { CONTACT_FREQ_AR, FEEDBACK_OPEN_AR, FEEDBACK_OPEN_MAX, LEGAL_PATH } from '../../../supabase/functions/leaders-api/labels.js';
+import { RATER_SEES_AR } from '../../../supabase/functions/leaders-api/confidentiality-copy.js';
 import { linkToken } from '../link-token.js';
 import { clearDraft, firstMissing, jumpTo, leftHintAr, loadDraft, onlyKnown, saveDraft } from '../form-guide.js';
 
@@ -69,7 +70,7 @@ export default function Rater() {
         <div className="card milestone-card stack">
           <div className="badge"><span>✓</span></div>
           <h1 className="as-h2">شكرًا لك</h1>
-          <p className="muted">{f360 ? 'وصل تقديرك، ويدخل مجمّعًا في تقرير تطويري يناقشه مع مستشاره في جلسة توجيه.' : 'وصل تقديرك، ويدخل مجمّعًا في تقرير أثر البرنامج.'}</p>
+          <p className="muted">{f360 ? 'وصل تقديرك، ويدخل في تقرير تطويري يناقشه مع مستشاره في جلسة توجيه.' : `وصل تقديرك، ويدخل في قياس أثر البرنامج. ${RATER_SEES_AR}`}</p>
           <p className="small" data-next>لا مطلوب منك الآن، ويمكنك إغلاق هذه الصفحة.</p>
         </div>
       </div>
@@ -90,7 +91,7 @@ export default function Rater() {
           <ul className="stack small">
             <li>قدّر ما رأيته فعلًا في الأشهر الثلاثة الأخيرة{pre ? '' : '، ثم كما كان قبل البرنامج'}، لا انطباعك العام عنه.</li>
             <li>اختر «لا أستطيع الحكم» إن لم تشهد الموقف، فهو أصدق من تقدير بالتخمين.</li>
-            <li>{data.promise || 'لا يظهر تقديرك له منفردًا.'}</li>
+            <li>{data.promise || RATER_SEES_AR}</li>
           </ul>
           <p className="small muted">وفي الأسئلة المكتوبة اذكر موقفًا محددًا: «في اجتماع المراجعة يوم الأحد لخّص المواقف فهدأ النقاش» أنفع له من «ممتاز».</p>
           <div className="row"><button className="btn gold" onClick={() => setStarted(true)}>ابدأ</button></div>
@@ -137,8 +138,8 @@ export default function Rater() {
         <p className="muted">{f360
           ? `بصفتك ${data.relation || 'مقيّمًا'}، قدّر كل عبارة كما رأيتها فعلًا. ${data.promise || ''}`
           : pre
-          ? `بصفتك ${data.relation || 'مقيّمًا'}، قدّر كل عبارة كما رأيتها فعلًا. سنطلب التقدير نفسه بعد البرنامج للمقارنة، ولا يظهر تقديرك له منفردًا.`
-          : `بصفتك ${data.relation || 'مقيّمًا'}، قدّر لكل عبارة مرتين: كيف يمارسها الآن، وكيف كان يمارسها قبل البرنامج. اعتمد على ما رأيته فعلًا، ولا يظهر تقديرك له منفردًا.`}</p>
+          ? `بصفتك ${data.relation || 'مقيّمًا'}، قدّر كل عبارة كما رأيتها فعلًا. سنطلب التقدير نفسه بعد البرنامج للمقارنة. ${RATER_SEES_AR}`
+          : `بصفتك ${data.relation || 'مقيّمًا'}، قدّر لكل عبارة مرتين: كيف يمارسها الآن، وكيف كان يمارسها قبل البرنامج. اعتمد على ما رأيته فعلًا. ${RATER_SEES_AR}`}</p>
       </div>
       <Behaviors data={data} pre={pre} />
       {/* سؤال الصلة: وزن لجودة التقدير لا للحساب */}
@@ -170,7 +171,7 @@ export default function Rater() {
         {error && <div className="alert err" role="alert">{error}</div>}
         {hint && left > 0 && <p className="small muted" role="status" data-testid="rater-left-hint">{leftHintAr(left)}</p>}
         {/* D18 وD19: إشعار خصوصية المقيّم وسطر موافقته، ويُسجَّل قبوله بإرسال التقدير */}
-        <p className="small muted rater-privacy">نحفظ اسمك وبريدك وصلتك بالمشارك وتقديرك {f360 ? 'لتقرير تطويري له يسلّمه مستشاره في جلسة توجيه، ولا يدخل أي تقييم أو شهادة' : 'لقياس أثر البرنامج وحده'}، {f360 ? '' : 'ولا يظهر تقديرك للمشارك منفردًا. '}يُحذف مع بيانات البرنامج عند طلبك، وتراسلنا لذلك من بريدك. بإرسالك التقدير توافق على ذلك وفق <a className="link" href={LEGAL_PATH.privacy} target="_blank" rel="noopener noreferrer">سياسة الخصوصية</a>.</p>
+        <p className="small muted rater-privacy">نحفظ اسمك وبريدك وصلتك بالمشارك وتقديرك {f360 ? 'لتقرير تطويري له يسلّمه مستشاره في جلسة توجيه، ولا يدخل أي تقييم أو شهادة' : 'لقياس أثر البرنامج وحده'}. {f360 ? '' : `${RATER_SEES_AR} `}يُحذف مع بيانات البرنامج عند طلبك، وتراسلنا لذلك من بريدك. بإرسالك التقدير توافق على ذلك وفق <a className="link" href={LEGAL_PATH.privacy} target="_blank" rel="noopener noreferrer">سياسة الخصوصية</a>.</p>
         <div className="row">
           <button className="btn gold" disabled={busy} aria-disabled={left > 0} onClick={submit}>{busy ? 'جارٍ الإرسال…' : left ? `بقي ${left}` : 'أرسل التقدير'}</button>
         </div>

@@ -10,7 +10,7 @@ import { evaluate, inWindow, parseCalendar, parseWindow, riyadh } from './deploy
 import { FUNCTIONS, MODES, judge, probeRequest, probesFor, runSmoke, verdict } from './smoke.mjs';
 import { PREFIX, clear, github, pending, trustedMarker } from './deferred-deploy.mjs';
 import { rollbackSafety } from './rollback-guard.mjs';
-import { watch } from './nightly-watch.mjs';
+import { MAX_HOURS, NIGHTLY, watch } from './nightly-watch.mjs';
 import { diffContent, katonVersions, repoContent } from '../content/live.mjs';
 
 const root = join(__dirname, '../..');
@@ -236,7 +236,7 @@ describe('ملفات السير تطابق القواعد', () => {
     expect(s.find((x) => x.name === 'Verify the live functions answer real requests').if).toMatch(/steps\.move\.outcome == 'success'/);
     expect(runOf(manual, 'deploy', 'Pending migrations')).toMatch(/--dir=/);
   });
-  it('الفحص الليلي وظيفتان باسمين، والمسبار يسأل send-otp والخطافين ويحرس الليلي', () => {
+  it('الفحص الليلي وظيفتان باسمين، والمسبار يسأل send-otp والخطافين، وحارس الليلي في سير مستقل يومي', () => {
     const sc = yaml.load(read('.github/workflows/schema-check.yml'));
     expect(Object.keys(sc.jobs)).toEqual(['schema', 'content']);
     expect(JSON.stringify(sc.jobs.schema)).toMatch(/snapshot\.mjs --check/);
@@ -245,7 +245,18 @@ describe('ملفات السير تطابق القواعد', () => {
     const probe = read('.github/workflows/probe.yml');
     expect(probe).toMatch(/ping send-otp ping/);
     expect(probe).toMatch(/health creem-webhook\n\s+health leaders-hooks/);
-    expect(probe).toMatch(/node scripts\/ops\/nightly-watch\.mjs/);
+    // الأحمر في المسبار تعطل حقيقي وحده: حارس الـ36 ساعة لا يعمل فيه، ويعمل بقاعدته نفسها في سيره كل يوم بلا تخطٍّ
+    expect(JSON.stringify(yaml.load(probe))).not.toMatch(/nightly-watch|36 hours/);
+    const guard = yaml.load(read('.github/workflows/nightly-watch.yml'));
+    expect(guard.name).not.toBe(yaml.load(probe).name);
+    expect(guard.on.schedule).toHaveLength(1);
+    expect(guard.on.schedule[0].cron).toMatch(/^\d+ \d+ \* \* \*$/);
+    expect(guard.permissions).toEqual({ contents: 'read', actions: 'read' });
+    const steps = guard.jobs.nightly.steps;
+    expect(steps.at(-1).run).toBe('node scripts/ops/nightly-watch.mjs');
+    for (const s of steps) expect([s.if, s['continue-on-error']]).toEqual([undefined, undefined]);
+    expect(MAX_HOURS).toBe(36);
+    expect(NIGHTLY).toEqual(['schema-check.yml', 'backup.yml', 'restore-drill.yml']);
   });
   it('مسبار send-otp قبل أي إجراء، بلا كتابة ولا بريد، والخطافان بفحص GET قبل رفض غير POST', () => {
     const otp = read('supabase/functions/send-otp/index.ts');

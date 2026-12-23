@@ -69,7 +69,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const chapters = loadChapters(from);
   const registry = JSON.parse(readFileSync(REG, 'utf8'));
   const r = applyProposals(chapters, rows, registry);
-  console.log(renderProposals({ from, to, ...r }));
+  // السجل علني: بلا اسم الكاتب ولا المعتمد ولا نص السبب
+  const bare = (l) => l.map((p) => ({ ...p, author_name: '', decided_by: '', reason: '' }));
+  console.log(renderProposals({ from, to, ...r, applied: bare(r.applied), skipped: bare(r.skipped) }));
   if (!r.applied.length) { console.error('لا مقترح ينطبق على الإصدار الحالي، فلم يُبنَ إصدار.'); summary({ from, to, applied: 0, skipped: r.skipped.length }); process.exit(1); }
   if (dry) process.exit(0);
 

@@ -185,7 +185,7 @@ export default function CoordinatorPanel({ org, canWrite, onEdit }) {
 
         <div className="cp-perms">
           <h4>ما يراه</h4>
-          <p className="la-muted">دائمًا: الأرقام المجمّعة لجهته فقط (والمقارنة لخمسة مشاركين فأكثر)، والمبادرات المعتمدة. ما يزيد على ذلك بالصلاحيات أدناه، ويراه المشارك في ملفه.</p>
+          <p className="la-muted">دائمًا: الأرقام المجمّعة لجهته فقط (والمقارنة لخمسة مشاركين فأكثر)، والمبادرات المعتمدة. ما يزيد على ذلك بالصلاحيات أدناه.</p>
           {canWrite && (
             <div className="cp-tpl">
               <label className="of-field"><span className="of-label">القالب</span>

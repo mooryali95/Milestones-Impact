@@ -1,0 +1,33 @@
+name: Nightly checks guard (حارس الفحوص الليلية)
+
+# مرة كل يوم: يحمرّ إن مرت 36 ساعة على أي فحص ليلي (schema-check.yml أو backup.yml أو restore-drill.yml) بلا نجاح، وكل فحص يُحكم
+# عليه وحده (scripts/ops/nightly-watch.mjs). الأحمر هنا فحص ليلي أحمر أو متوقف (ومنه فشل فوترة Actions، ش11)، لا تعطل في المنصة:
+# التعطل في probe.yml والمراقب الخارجي. كان خطوة في probe.yml حتى 2026-12-23.
+# الموعد بعد آخر الفحوص الثلاثة (06:47 UTC) بساعات، لأن جدولة GitHub تتأخر. يقرأ سجل Actions وحده، لا الإنتاج.
+
+on:
+  schedule:
+    - cron: '41 17 * * *'   # 20:41 الرياض
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  nightly:
+    name: Nightly checks succeeded within 36 hours
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ops
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+      - name: Nightly checks succeeded within 36 hours
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ops/nightly-watch.mjs

@@ -6,13 +6,14 @@
 -- المصدر كما تقرؤه الرحلة: متطلبات نسخة البرنامج المثبتة لكل دفعة غير مغلقة، بلا ما أخفته الدفعة. وعضو الدفعة بقاعدة
 -- pickCohort (إلحاقه الأحدث غير المنسحب، ثم أحدث دفعة مفتوحة أو جارية لجهته، ثم الدفعة الافتراضية)، بلا حساب العرض ولا
 -- حساب الاختبار ولا المنسحب والموقوف.
+-- الدفعة في الناتج معرّفها المختصر لا اسمها: السجل علني.
 -- حدود معروفة: اكتمال الأنشطة الموثقة (قراءة، مشاهدة، حضور، توجيه، منهج، نموذج) يُحسب من دليلها لا من صف تقدم، فالفحص 3
 -- يعدّ ما اكتمل بصف تقدم وحده ويسمي ما يحتاج مراجعة باليد. والمرحلة الموقوفة في خطة دفعة تُعد هنا كغيرها.
 -- ✓ = لا يحتاج قرارًا. ✗ في الفحص 3 أو 6 = مشاركون تتغير مرحلتهم بنشر القاعدة: يُراجعون قبل النشر.
 
 -- 1) الأنشطة الاختيارية في رحلات الدفعات غير المغلقة
 with defs as (
-  select c.id as cohort_id, c.name as cohort, r->>'id' as req_id, r->>'kind' as kind
+  select c.id as cohort_id, left(c.id::text, 8) as cohort, r->>'id' as req_id, r->>'kind' as kind
     from leaders.cohorts c join leaders.program_versions v on v.id = c.program_version_id
     cross join lateral jsonb_array_elements(v.data->'requirements') r
    where c.status <> 'closed' and coalesce((r->>'active')::boolean, true) and coalesce((r->>'required')::boolean, true) = false
@@ -28,7 +29,7 @@ select true as ok,
 
 -- 2) نسبة التقدم: من ترتفع نسبته لأن الاختياري خرج من المقام
 with defs as (
-  select c.id as cohort_id, c.name as cohort, r->>'stage_key' as stage_key, coalesce((r->>'required')::boolean, true) as required
+  select c.id as cohort_id, left(c.id::text, 8) as cohort, r->>'stage_key' as stage_key, coalesce((r->>'required')::boolean, true) as required
     from leaders.cohorts c join leaders.program_versions v on v.id = c.program_version_id
     cross join lateral jsonb_array_elements(v.data->'requirements') r
    where c.status <> 'closed' and coalesce((r->>'active')::boolean, true) and not (r->>'code' = any (c.hidden_requirements))
@@ -47,11 +48,11 @@ with defs as (
 select true as ok,
        (select count(*) from stages) || ' مرحلة فيها نشاط اختياري، في دفعات فيها '
          || (select count(*) from members m where m.cohort_id in (select cohort_id from stages)) || ' مشاركًا. من يقف منهم في مرحلة منها ترتفع نسبته (المقام يصير بنودها الإلزامية وحدها)، ومن أتمها أو لم يبلغها لا تتغير نسبته'
-         || coalesce('. المراحل: ' || (select string_agg(cohort || ' ← ' || stage_key || ' (' || req || ' إلزامي و' || opt || ' اختياري)', ' | ' order by cohort, stage_key) from stages), '') as detail;
+         || coalesce('. المراحل: ' || (select string_agg('دفعة ' || cohort || ' ← ' || stage_key || ' (' || req || ' إلزامي و' || opt || ' اختياري)', ' | ' order by cohort, stage_key) from stages), '') as detail;
 
 -- 3) اكتمال «بأي متطلب»: من اكتملت مرحلته ببند اختياري وحده، فتعود غير مكتملة
 with st as (
-  select c.id as cohort_id, c.name as cohort, c.hidden_requirements, v.data, s->>'key' as stage_key, coalesce(s->>'title_ar', s->>'key') as title
+  select c.id as cohort_id, left(c.id::text, 8) as cohort, c.hidden_requirements, v.data, s->>'key' as stage_key, coalesce(s->>'title_ar', s->>'key') as title
     from leaders.cohorts c join leaders.program_versions v on v.id = c.program_version_id
     cross join lateral jsonb_array_elements(v.data->'stages') s
    where c.status <> 'closed' and coalesce((s->>'active')::boolean, true) and s->'rules'->>'complete' = 'any'
@@ -80,12 +81,12 @@ with st as (
 select (select count(*) from hit) = 0 as ok,
        (select count(distinct (cohort_id, stage_key)) from items where not required) || ' مرحلة تكتمل «بأي متطلب» وفيها نشاط اختياري. '
          || (select count(*) from hit) || ' مشاركًا اكتملت مرحلته ببند اختياري وحده (بصف تقدم)، فتعود غير مكتملة بالقاعدة'
-         || coalesce(': ' || (select string_agg(n || ' في ' || cohort || ' ← ' || title, '، ') from (select count(*) as n, i.cohort, i.title from hit h join (select distinct cohort_id, cohort, stage_key, title from items) i using (cohort_id, stage_key) group by 2, 3) x), '')
+         || coalesce(': ' || (select string_agg(n || ' في دفعة ' || cohort || ' ← ' || title, '، ') from (select count(*) as n, i.cohort, i.title from hit h join (select distinct cohort_id, cohort, stage_key, title from items) i using (cohort_id, stage_key) group by 2, 3) x), '')
          || '. ومراحل منها نشاطها الاختياري موثق بدليل (يُراجع باليد): ' || (select n from manual) as detail;
 
 -- 4) بوابة الاستبانة: مراحل كانت استبانتها تنتظر حضور نشاط ورشة اختياري، فتُفتح بلا انتظار
 with defs as (
-  select c.id as cohort_id, c.name as cohort, r->>'stage_key' as stage_key, r->>'kind' as kind, coalesce((r->>'required')::boolean, true) as required
+  select c.id as cohort_id, left(c.id::text, 8) as cohort, r->>'stage_key' as stage_key, r->>'kind' as kind, coalesce((r->>'required')::boolean, true) as required
     from leaders.cohorts c join leaders.program_versions v on v.id = c.program_version_id
     cross join lateral jsonb_array_elements(v.data->'requirements') r
    where c.status <> 'closed' and coalesce((r->>'active')::boolean, true) and not (r->>'code' = any (c.hidden_requirements))
@@ -95,7 +96,7 @@ with defs as (
 )
 select true as ok,
        (select count(*) from gated) || ' مرحلة استبانتها كانت تنتظر حضور ورشة اختيارية وحدها، فتُفتح لأعضائها بلا انتظار'
-         || coalesce(': ' || (select string_agg(cohort || ' ← ' || stage_key, ' | ' order by cohort, stage_key) from gated), '') as detail;
+         || coalesce(': ' || (select string_agg('دفعة ' || cohort || ' ← ' || stage_key, ' | ' order by cohort, stage_key) from gated), '') as detail;
 
 -- 5) «ماذا تغيّر» والملخص الأسبوعي والتذكير: ما أُنجز من أنشطة اختيارية في 30 يومًا لا يُعد بعد القاعدة
 with opt as (

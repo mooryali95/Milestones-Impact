@@ -66,10 +66,13 @@ Deno.test('ملخص الأسبوع: من رسائل المنصة وحدها في
 // الأرقام تنقص فقط: ما يُوسم بموضوع يُنقص عدّه من هنا.
 const UNTAGGED: Record<string, number> = {
   'activities.ts': 5, 'admin.ts': 3, 'capstone.ts': 10, 'capstone-second.ts': 1, 'certificates.ts': 2, 'coaching-groups.ts': 2, 'cohort-pulse.ts': 1,
-  'contact.ts': 2, 'coordinator.ts': 2, 'decision-queue.ts': 2, 'digest.ts': 1, 'doors.ts': 1, 'entitlements.ts': 1, 'erasure.ts': 1, 'expert-daily.ts': 1, 'experts.ts': 8,
+  // contact.ts: رسالة الخبير، واقتراح جلسة بالبريد وحده، وموعد جلسة سُجّلت (مع ملف التقويم)
+  'contact.ts': 3, 'coordinator.ts': 2, 'decision-queue.ts': 2, 'digest.ts': 1, 'doors.ts': 1, 'entitlements.ts': 1, 'erasure.ts': 1, 'expert-daily.ts': 1, 'experts.ts': 8,
   'feedback360.ts': 6, 'final.ts': 2, 'impact.ts': 4, 'model-digest.ts': 3, 'notify.ts': 1, 'participant.ts': 1, 'passkeys.ts': 1,
   // supervisor.ts: «ذكّره» إلى مراجع لا إلى مشارك، مرة في اليوم لكل مراجع (REMIND_LIMIT)
-  'payments.ts': 4, 'peer.ts': 2, 'privacy.ts': 1, 'supervisor.ts': 1, 'system.ts': 2, 'team.ts': 2, 'tracking.ts': 3,
+  'payments.ts': 4, 'peer.ts': 2, 'privacy.ts': 1,
+  // session-mails.ts: موعد جلسة التوجيه الفردية وإلغاؤها للمشارك، ومعهما تذكير الخبير
+  'session-mails.ts': 2, 'supervisor.ts': 1, 'system.ts': 2, 'team.ts': 2, 'tracking.ts': 3,
 };
 Deno.test('لا بريد جديد بلا موضوع: كل إرسال بلا topic مسجل ومراجَع', async () => {
   const found: Record<string, number> = {};

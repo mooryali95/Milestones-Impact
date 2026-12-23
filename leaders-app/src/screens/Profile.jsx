@@ -10,6 +10,7 @@ import { LeaderPageEditor } from './LeaderPage.jsx';
 import { call, uploadFile } from '../api.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { countAr, PASSKEY_ADDED_AR, VIEWER_PERM_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { ORG_SEES_AR } from '../../../supabase/functions/leaders-api/confidentiality-copy.js';
 import { certNameOk, latinDigits } from '../../../supabase/functions/leaders-api/logic.js';
 import { countryOptions, employerOf } from '../../../supabase/functions/leaders-api/countries.js';
 
@@ -47,7 +48,7 @@ function OrgVisibility() {
         <input type="checkbox" checked={!!d.share_consented} disabled={busy} onChange={(e) => share(e.target.checked)} />
         <span>أوافق على اطلاع {d.org} على مساري ومستوياتي في الأبعاد الثلاثة (تأسيسي أو متوسط أو احترافي)، وعلى ظهور مساري ومستواي العام في وثيقة مبادرتي لجهتي ولراعي مبادرتي. أستطيع سحب الموافقة في أي وقت.</span>
       </label>}
-      <p className="small muted">لا ترى جهتك أبدًا: إجابات القياس، ونماذجك وتأملاتك، وملاحظات المستشار، ومسودة مبادرتك قبل اعتمادها.</p>
+      <p className="small muted">{ORG_SEES_AR}</p>
     </section>
   );
 }

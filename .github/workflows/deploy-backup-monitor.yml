@@ -1,10 +1,13 @@
 name: Deploy backup monitor
 
-# ينشر workers/backup-monitor (مراقب حداثة النسخ، D09) إلى Cloudflare بـ wrangler، عند كل تغيير فيه على main أو يدويًا.
-# يعمل فقط إن وُجد السر CLOUDFLARE_API_TOKEN، وإلا يتخطى بتحذير ظاهر في ملخص التشغيل ولا يُفشل شيئًا.
+# ينشر workers/backup-monitor (مراقب حداثة النسخ D09، والمراقب الخارجي للخدمة كل 5 دقائق) إلى Cloudflare بـ wrangler، عند كل
+# تغيير فيه على main أو يدويًا من main.
+# بيئة collect-deploy: مقصورة على main وفيها CLOUDFLARE_API_TOKEN الذي نُشر به workers/collect. لا يُقرأ منها هنا إلا رمز
+# Cloudflare ورقم الحساب، لا مفتاح الخدمة (حارسه scripts/ops/deploy-backup-monitor.test.js).
+# نشر لم يحدث يُفشل السير: كان يتخطى بتحذير ويخضرّ، فبقي المراقب غير منشور أسابيع ولم يُر (2026-11-16 إلى 2026-12-23).
 # معرّف الحساب: CLOUDFLARE_ACCOUNT_ID إن ضُبط، وإلا R2_ACCOUNT_ID المضبوط للنسخ (الحساب نفسه).
-# أسرار التنبيه (ALERT_TO وRESEND_API_KEY، وSLACK_BOT_TOKEN وSLACK_CHANNEL) أسرار Worker تُضبط مرة في Cloudflare
-# ولا يمسها النشر ولا تمر بهذا السير (RUNBOOK.md §4).
+# أسرار التنبيه أسرار Worker تُضبط مرة في Cloudflare ولا يمسها النشر ولا تمر بهذا السير (RUNBOOK.md §4)؛ والسير يقرأ من
+# /health هل ضُبطت قناة واحدة على الأقل، بلا قيمها.
 
 on:
   push:
@@ -25,50 +28,39 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: collect-deploy
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || secrets.R2_ACCOUNT_ID }}
     steps:
-      - name: Skip without a Cloudflare token
-        id: gate
+      - name: From main only, with a Cloudflare token
         run: |
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::نشر المراقب من main وحده. الآن: $GITHUB_REF"; exit 2; }
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::warning::CLOUDFLARE_API_TOKEN is not set; the backup monitor was NOT deployed (RUNBOOK.md §4)."
-            echo "### Backup monitor not deployed: set the CLOUDFLARE_API_TOKEN secret (RUNBOOK.md §4)" >> "$GITHUB_STEP_SUMMARY"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          elif [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::warning::Neither CLOUDFLARE_ACCOUNT_ID nor R2_ACCOUNT_ID is set; wrangler will pick the account from the token."
+            echo "::error::CLOUDFLARE_API_TOKEN is not set in the collect-deploy environment; the backup monitor was NOT deployed (RUNBOOK.md §4)."
+            echo "### Backup monitor NOT deployed: set CLOUDFLARE_API_TOKEN in GitHub, Settings, Environments, collect-deploy (RUNBOOK.md §4)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || echo "::warning::Neither CLOUDFLARE_ACCOUNT_ID nor R2_ACCOUNT_ID is set; wrangler will pick the account from the token."
       - uses: actions/checkout@v7
-        if: steps.gate.outputs.skip != 'true'
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
-        if: steps.gate.outputs.skip != 'true'
         with:
           node-version: '22'
       - name: Unit check before deploy
-        if: steps.gate.outputs.skip != 'true'
-        run: node --check workers/backup-monitor/index.js
+        run: node --check workers/backup-monitor/index.js && node --check workers/backup-monitor/uptime.js
       - name: Deploy with wrangler
-        if: steps.gate.outputs.skip != 'true'
         id: deploy
         working-directory: workers/backup-monitor
         run: |
+          # بلا pipefail يخفي tee فشل wrangler فيخضرّ نشر لم يحدث
+          set -o pipefail
           npx --yes wrangler@4.152.0 deploy 2>&1 | tee "$RUNNER_TEMP/deploy.log"
           url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -1 || true)
+          [ -n "$url" ] || { echo "::error::wrangler deployed but printed no workers.dev address, so /health could not be read."; exit 1; }
           echo "url=$url" >> "$GITHUB_OUTPUT"
       # النشر نجح؛ هذه الخطوة تقرأ /health وتعرض حاله. 503 معناه نسخة متأخرة أو غائبة، وهذا ما يراقبه الـWorker
-      # نفسه، فيُعرض تحذيرًا لا فشلًا للنشر
-      - name: The monitor answers /health
-        if: steps.gate.outputs.skip != 'true' && steps.deploy.outputs.url != ''
-        env:
-          URL: ${{ steps.deploy.outputs.url }}
-        run: |
-          sleep 5
-          code=$(curl -s -o "$RUNNER_TEMP/health.json" -w '%{http_code}' --max-time 20 "$URL/health" || true)
-          echo "/health: $code $(cat "$RUNNER_TEMP/health.json" 2>/dev/null)"
-          echo "### Backup monitor deployed: $URL/health answered $code" >> "$GITHUB_STEP_SUMMARY"
-          case "$code" in
-            200) ;;
-            503) echo "::warning::The monitor is live but reports the latest backup as stale or missing (see the body above)." ;;
-            *) echo "::error::The monitor did not answer /health (HTTP $code)."; exit 1 ;;
-          esac
+      # نفسه، فيُعرض تحذيرًا لا فشلًا للنشر. وبلا قناة تنبيه مضبوطة تحذير يسمّي ما يضبطه المالك وأين
+      - name: The monitor answers /health and has an alert channel
+        run: node scripts/ops/monitor-health.mjs "${{ steps.deploy.outputs.url }}"

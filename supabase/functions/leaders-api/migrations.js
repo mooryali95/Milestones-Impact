@@ -298,6 +298,7 @@ export const MIGRATIONS = [
   '20261222120000_leaders_action_timings_db',
   '20261222130000_leaders_admin_calendar',
   '20261223100000_leaders_my_calendar_sprint_pulse',
+  '20261223110000_leaders_truthful_intro_texts',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -500,4 +501,5 @@ export const MIGRATION_GATES = {
   '20261222120000_leaders_action_timings_db': ["tolerant", "قبله تعمل الدوال كما كانت: الدالة القديمة تتجاهل حقول العدّ الزائدة، فيُسجَّل الزمن بلا عدد الاستعلامات"],
   '20261222130000_leaders_admin_calendar': ["tolerant", "قبله تقول بطاقة «تقويمي» في إعدادات الحساب إنها غير مفعّلة بعد، ولا رابط يُصدر، وكل ما عداها يعمل كما كان"],
   '20261223100000_leaders_my_calendar_sprint_pulse': ["tolerant", "قبله لا تظهر بطاقة «تقويم رحلتي» ولا سؤالا ما بعد السبرنت، ولا خلاصتهما على اللوحة، وكل ما عداها يعمل كما كان"],
+  '20261223110000_leaders_truthful_intro_texts': ["tolerant", "نص عرض وحده: مقدمة القياس تُقرأ كما هي قبل الترحيل وبعده، ولا سؤال ولا درجة ولا تفعيل يتغير."],
 };

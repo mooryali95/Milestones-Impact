@@ -9,7 +9,7 @@
 //   • الأقدم الذي بقي فيه عمل يقود، ولو فُتح ما بعده بتاريخه. وما بعده يُعرض مفتوحًا بلا لوم.
 //   • الإتمام عند تسليم المشارك لا عند اعتماد غيره: ما ينتظر مستشاره لا يُطلب منه.
 import { countAr, PHASE_AR } from '../../supabase/functions/leaders-api/labels.js';
-import { handedIn, itemState } from '../../supabase/functions/leaders-api/journey-map.js';
+import { handedIn, itemState, unscheduledCoaching } from '../../supabase/functions/leaders-api/journey-map.js';
 import { dayAr, feminine, opensLine, riyadhDay } from './journey-copy.js';
 
 const DAY = 864e5;
@@ -178,9 +178,11 @@ export function nextIn(here, now = new Date()) {
   }
   return null;
 }
+export const COACH_UNSET_AR = 'يحدد فريق البرنامج موعدها ويصلك';
 /** ما ينتظر غير المشارك في السبرنت: عند مستشاره، أو يكتمل من مديره أو من سجل الحضور */
 export const waitingOn = (stage, now = new Date()) => {
-  const req = required(sprintItems(stage)).map((i) => [itemState(i, now), i.title_ar, i.activity?.type === 'workshop']);
+  // جلسة توجيه بلا موعد ولا رابط: يُقال من يحدد موعدها، فالمشارك لا يملك حجزها
+  const req = required(sprintItems(stage)).map((i) => [itemState(i, now), unscheduledCoaching(i, now) ? `${i.title_ar} (${COACH_UNSET_AR})` : i.title_ar, i.activity?.type === 'workshop']);
   // يوم حي انقضى بلا حضور مسجَّل: قد يكون غاب، فلا يُقال إن غيره يكمله
   return { review: req.filter(([s]) => s === 'review').map(([, t]) => t), wait: req.filter(([s, , day]) => s === 'wait' && !day).map(([, t]) => t), day: req.filter(([s, , day]) => s === 'wait' && day).map(([, t]) => t) };
 };
@@ -341,7 +343,8 @@ export function completionMoment(journey, { approved = true, now = new Date() } 
   const apply = applyWindow(journey);
   return {
     stage, next,
-    title: day ? `سلّمت ما عليك في «${stage.title_ar}»` : `أتممت «${stage.title_ar}»`,
+    // جلسة لم يُحدد موعدها بعد: سلّم ما عليه، ولم يتم السبرنت
+    title: day || items.some((i) => i.required !== false && unscheduledCoaching(i, now)) ? `سلّمت ما عليك في «${stage.title_ar}»` : `أتممت «${stage.title_ar}»`,
     facts: [reads && `قرأت ${countAr(reads, 'بابًا واحدًا', 'بابين', 'أبواب', 'بابًا')}`, docs && `سلّمت ${countAr(docs, 'عملًا واحدًا', 'عملين', 'أعمال', 'عملًا')} من مبادرتك`, met && `حضرت ${countAr(met, 'جلسة واحدة', 'جلستين', 'جلسات', 'جلسة')}`].filter(Boolean),
     note: [day, review ? `ملاحظات مستشارك تصلك هنا${next?.stage.sprint ? '، ولا تؤخر ما بعدها' : ''}.` : '', apply?.last.key === stage.key && apply.next.status === 'locked' ? `أمامك نافذة تطبيق حتى ${dayAr(apply.to, now)}: ابدأ تنفيذ خطتك في عملك.` : ''].filter(Boolean).join(' '),
     nextLine: !next ? '' : next.stage.status !== 'locked' ? next.when : next.stage.sprint ? opensLine(next.stage, now) : next.when ? `يوم ${next.when}` : '',

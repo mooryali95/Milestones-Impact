@@ -22,6 +22,20 @@ const isoDay = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 // النوافذ من الملف المشترك (stage-windows.js) يقرؤه الخط الزمني أيضًا، فلا تُحسب مرتين. تُصدَّر من هنا كما كانت
 export { stageWindows, todayStage, todayStages };
 
+// ── جلسة التوجيه: هل يملك المشارك طريقًا إلى الحجز الآن؟ ──
+// رابط حجز أو غرفة فورية متاحة الآن. من رحلة المشارك (book_url وinstant محسوبان على الخادم، وconfig لا يصله)، أو من إعداد البند في
+// قراءات الخادم. وبلا أيٍّ منهما لا دليل، فيبقى على حاله القديم. المصدر الواحد لحالة البند (itemState) ولصاحب الدور (itemTurn)
+const coachPath = (item, now) => {
+  const a = item.activity || {};
+  if (a.book_url || a.instant) return true;
+  if ('book_url' in a) return false;
+  return !item.config || !!(item.config.booking_url || instantAvailable(item.config, new Date(now).getTime()));
+};
+const liveSessions = (item) => (item.activity?.sessions || []).filter((s) => !['attended', 'no_show', 'cancelled'].includes(s.status));
+/** جلسة توجيه لا طريق إلى حجزها ولا موعد قائم لها: يحدد فريق البرنامج موعدها، فلا يُطلب من المشارك حجزها @param {any} item */
+export const unscheduledCoaching = (item, now = new Date()) => item?.activity?.type === 'coaching' && item.status !== 'done' && !!item.activity.can_book
+  && !liveSessions(item).length && !coachPath(item, now);
+
 // ── ما المطلوب من المشارك في البند الآن؟ (السبرنتات) ──
 // done أنجزه، review سلّمه وينتظر مستشاره، wait يكتمل من غيره (تقدير المدير، تسجيل الحضور)، event موعد قادم، todo بيده الآن
 /** @returns {'done'|'review'|'wait'|'event'|'todo'} */
@@ -36,9 +50,11 @@ export function itemState(item, now = new Date()) {
     return !list.length || list.some((s) => !s.ends_at || new Date(s.ends_at).getTime() > new Date(now).getTime()) ? 'event' : 'wait';
   }
   if (a?.type === 'coaching') {
-    if (a.can_book) return 'todo';
+    if (a.can_book && coachPath(item, now)) return 'todo';
+    // بلا رابط حجز ولا غرفة فورية ولا موعد: الدور على الفريق (كما تقول turnOf)، فلا تُحبس خطوته التالية عليها
+    if (unscheduledCoaching(item, now)) return 'wait';
     // جلسة انتهت ولم يُؤكَّد حضورها بعد: تكتمل من غيره كالورشة، فلا يُحسب متأخرًا بها
-    const left = (a.sessions || []).filter((s) => !['attended', 'no_show', 'cancelled'].includes(s.status));
+    const left = liveSessions(item);
     return left.length && left.every((s) => s.awaiting) ? 'wait' : 'event';
   }
   if (item.auto || item.kind === 'meeting') return 'wait';
@@ -208,13 +224,12 @@ function itemTurn(it, stage, now) {
   }
   if (it.kind === 'coaching') {
     if (!act) return turn('none');
-    const live = (act.sessions || []).filter((x) => x.status !== 'attended' && x.status !== 'no_show' && x.status !== 'cancelled');
+    const live = liveSessions(it);
     if (live.some((x) => x.awaiting)) return turn('admin', 'جلسة تنتظر تأكيد الحضور');
     if (live.length) return turn('schedule', 'جلسة محجوزة');
     if (!act.can_book) return turn('none');
     // بلا رابط حجز ولا اتصال فوري لا يملك المشارك ما يفعله: الدور على الفريق ليحدد الموعد، ومهلته مهلة البند (sla في الطابور)
-    // config غائب (بند بلا إعداد مقروء) يبقى على حاله القديم، فلا يُنقل دور بلا دليل
-    if (it.config && !it.config.booking_url && !instantAvailable(it.config, now)) return turn('admin', 'جلسة بلا رابط حجز تنتظر موعدًا');
+    if (!coachPath(it, now)) return turn('admin', 'جلسة بلا رابط حجز تنتظر موعدًا');
     return turn('participant', 'لم يحجز جلسته');
   }
   if (owner === 'expert') return turn('expert', 'لقاء يسجله المستشار');

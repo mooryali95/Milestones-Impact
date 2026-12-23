@@ -2,6 +2,8 @@
 name = "mi-backup-monitor"
 main = "index.js"
 compatibility_date = "2025-01-01"
+# عنوان /health و/uptime على workers.dev، ولا مسار للعامل على نطاقات المنصة
+workers_dev = true
 
 [triggers]
 # الدقيقة 17: حداثة النسخ. كل 5 دقائق: المراقب الخارجي (uptime.js)

@@ -1,14 +1,17 @@
 // مراقب حداثة النسخ الاحتياطية (D09): Cloudflare Worker مربوط بدلو R2، مستقل عن GitHub وSupabase.
 // كل ساعة يقرأ latest.json الذي يكتبه scripts/ops/backup.sh، ويعدّ النسخة متأخرة إن تجاوز عمرها 26 ساعة.
 //   GET /health   200 {"ok":true,...} أو 503 {"ok":false,...}: يراقبه مراقب خارجي (UptimeRobot) بكلمة "ok":true
+//                 ومعه alerts: هل ضُبطت كل قناة تنبيه وهل وصلتها رسالة التحقق، صح أو خطأ بلا قيمة ولا عنوان
 //   cron          تنبيه ببريد Resend و/أو سلاك إن ضُبطت أسرارهما، مرة كل 12 ساعة على الأكثر
 //   cron */5     المراقب الخارجي (uptime.js): الدوال والخطافان والمواقع، وتنبيه عند فشلين متتاليين وعند العودة
-//   GET /uptime  آخر حالة للمراقب الخارجي: ما لا يجيب الآن ومنذ متى
+//   GET /uptime  آخر حالة للمراقب الخارجي: ما لا يجيب الآن ومنذ متى. 503 كذلك إن لم يجر فحص منذ ساعتين
 // لا يقرأ محتوى النسخ ولا يملك ما يفك تشفيرها. النشر: .github/workflows/deploy-backup-monitor.yml وREADME.md في هذا المجلد.
-import { check, step, targets, UPTIME_CRON, uptimeText } from './uptime.js';
+import { check, downNow, HEARTBEAT_MS, STALE_MS, step, targets, UPTIME_CRON, uptimeText } from './uptime.js';
 
 export const MAX_HOURS = 26;
+export const HOURLY_CRON = '17 * * * *';
 const ALERT_EVERY_MS = 12 * 36e5;
+const SEND_TIMEOUT_MS = 15000;
 
 export function evaluate(latest, now = Date.now(), maxHours = MAX_HOURS) {
   if (!latest) return { ok: false, reason: 'لا latest.json في الدلو: لم تُرفع نسخة بعد' };
@@ -32,23 +35,28 @@ export function alertText(state) {
   return `⚠️ النسخ الاحتياطي متأخر: ${state.reason}. الدليل: RUNBOOK.md §4`;
 }
 
-// الإرسال إلى القناتين المضبوطتين، ويعيد ما وصل منهما
-async function send(env, subject, text, slackText = text) {
+/** القنوات المضبوطة: صح أو خطأ لكل منها */
+export const channels = (env) => ({ slack: !!(env.SLACK_BOT_TOKEN && env.SLACK_CHANNEL), mail: !!(env.RESEND_API_KEY && env.ALERT_TO) });
+
+// الإرسال إلى القنوات المضبوطة (أو only منها)، ويعيد ما وصل. بمهلة: قناة معلّقة لا توقف حفظ الحالة بعدها
+async function send(env, subject, text, slackText = text, only = channels(env)) {
   const sent = [];
-  if (env.RESEND_API_KEY && env.ALERT_TO) {
+  if (only.mail) {
     try {
       const r = await fetch('https://api.resend.com/emails', {
         method: 'POST',
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
         headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ from: env.ALERT_FROM || 'Milestone Impact <alerts@sunkvalue.com>', to: env.ALERT_TO, subject, text }),
       });
       if (r.ok) sent.push('mail'); else console.error('backup-monitor mail:', r.status);
     } catch (e) { console.error('backup-monitor mail:', String(e)); }
   }
-  if (env.SLACK_BOT_TOKEN && env.SLACK_CHANNEL) {
+  if (only.slack) {
     try {
       const r = await fetch('https://slack.com/api/chat.postMessage', {
         method: 'POST',
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
         headers: { Authorization: `Bearer ${env.SLACK_BOT_TOKEN}`, 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify({ channel: env.SLACK_CHANNEL, text: slackText, unfurl_links: false }),
       });
@@ -60,9 +68,8 @@ async function send(env, subject, text, slackText = text) {
 }
 
 async function alert(env, state) {
-  const mail = !!(env.RESEND_API_KEY && env.ALERT_TO);
-  const slack = !!(env.SLACK_BOT_TOKEN && env.SLACK_CHANNEL);
-  if (!mail && !slack) return;
+  const on = channels(env);
+  if (!on.mail && !on.slack) return;
   const last = await read(env, 'monitor/last-alert.json');
   if (last && Date.now() - Date.parse(last.at) < ALERT_EVERY_MS) return;
   const sent = await send(env, 'النسخ الاحتياطي متأخر', `${state.reason}\nالدليل: RUNBOOK.md §4`, alertText(state));
@@ -70,35 +77,62 @@ async function alert(env, state) {
   if (sent.length) await env.BACKUPS.put('monitor/last-alert.json', JSON.stringify({ at: new Date().toISOString(), reason: state.reason, sent }));
 }
 
-// المراقب الخارجي: يفحص الأهداف معًا، ويحفظ الحالة في الدلو حين تتغير وحده، وينبّه بما استحق
+// رسالة تحقق واحدة لكل قناة حين تُضبط، من الجدولة وحدها: لا مسار عام يرسلها، فلا يستغلها أحد. ما لم يصل يُعاد في الساعة التالية،
+// وقناة أُزيلت يُنسى إثباتها، فإعادة ضبطها تعيد الرسالة
+export async function proveChannels(env, now = Date.now()) {
+  const on = channels(env);
+  const saved = (await read(env, 'monitor/channels.json')) || {};
+  const next = Object.fromEntries(Object.entries(saved).filter(([c]) => on[c]));
+  const due = { slack: on.slack && !next.slack, mail: on.mail && !next.mail };
+  const sent = due.slack || due.mail
+    ? await send(env, 'مراقب المنصة: رسالة تحقق', 'مراقب المنصة: هذه القناة مربوطة، وتصلها تنبيهات الأعطال. رسالة تحقق واحدة وليست تنبيهًا.', undefined, due) : [];
+  for (const c of sent) next[c] = new Date(now).toISOString();
+  if (sent.length || Object.keys(next).length !== Object.keys(saved).length) await env.BACKUPS.put('monitor/channels.json', JSON.stringify(next));
+  return next;
+}
+
+// المراقب الخارجي: يفحص الأهداف معًا، ويحفظ الحالة في الدلو حين تتغير ومرة كل ساعة، وينبّه بما استحق
 export async function uptime(env, now = Date.now()) {
   const results = await Promise.all(targets(env).map((t) => check(t, env)));
-  const prev = (await read(env, 'monitor/uptime.json'))?.state || {};
+  const saved = await read(env, 'monitor/uptime.json');
+  const prev = saved?.state || {};
   const next = step(prev, results, now);
   if (next.down.length || next.up.length) {
     const text = uptimeText(next);
     const sent = await send(env, next.down.length ? 'المنصة: خدمة لا تجيب' : 'المنصة: عادت الخدمة', text);
-    // تنبيه لم يصل من أي قناة لا يُحسب: يُعاد في الفحص التالي
-    if (!sent.length) for (const d of next.down) next.state[d.name].alerted_at = prev[d.name]?.alerted_at || null;
+    // تنبيه لم يصل من أي قناة لا يُحسب: يُعاد في الفحص التالي، تعطلًا كان أو عودة
+    if (!sent.length) {
+      for (const d of next.down) next.state[d.name].alerted_at = prev[d.name]?.alerted_at || null;
+      for (const u of next.up) next.state[u.name] = { ...prev[u.name], up_at: prev[u.name].up_at || new Date(now).toISOString() };
+    }
   }
-  if (next.changed) await env.BACKUPS.put('monitor/uptime.json', JSON.stringify({ at: new Date(now).toISOString(), state: next.state }));
+  const beat = !(now - Date.parse(saved?.at) < HEARTBEAT_MS);
+  if (next.changed || beat) await env.BACKUPS.put('monitor/uptime.json', JSON.stringify({ at: new Date(now).toISOString(), state: next.state }));
   return { results, ...next };
 }
+
+const json = (body, init) => new Response(JSON.stringify(body), { ...init, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
 export default {
   async fetch(req, env) {
     const path = new URL(req.url).pathname;
     if (path === '/uptime') {
       const u = await read(env, 'monitor/uptime.json');
-      const down = Object.keys(u?.state || {});
-      return new Response(JSON.stringify({ ok: !down.length, down, state: u?.state || {}, at: u?.at || null }), { status: down.length ? 503 : 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+      const down = downNow(u?.state);
+      // بلا فحص حديث لا يُقال «سليم»: جدولة توقفت أو لم تبدأ بعد أول نشر
+      const fresh = Date.now() - Date.parse(u?.at) < STALE_MS;
+      const ok = fresh && !down.length;
+      return json({ ok, down, state: u?.state || {}, at: u?.at || null, ...(fresh ? {} : { reason: u ? 'لم يجر فحص منذ ساعتين' : 'لم يجر فحص بعد' }) }, { status: ok ? 200 : 503 });
     }
     if (path !== '/health') return new Response('not found', { status: 404 });
     const state = evaluate(await read(env, 'latest.json'));
-    return new Response(JSON.stringify(state), { status: state.ok ? 200 : 503, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+    const proven = (await read(env, 'monitor/channels.json')) || {};
+    const on = channels(env);
+    return json({ ...state, alerts: { ...on, delivered: { slack: on.slack && !!proven.slack, mail: on.mail && !!proven.mail } } }, { status: state.ok ? 200 : 503 });
   },
   async scheduled(event, env, ctx) {
     if (event?.cron === UPTIME_CRON) { ctx.waitUntil(uptime(env).catch((e) => console.error('uptime:', String(e)))); return; }
+    if (event?.cron === HOURLY_CRON) ctx.waitUntil(proveChannels(env).catch((e) => console.error('channels:', String(e))));
     const state = evaluate(await read(env, 'latest.json'));
     if (!state.ok) ctx.waitUntil(alert(env, state));
   },

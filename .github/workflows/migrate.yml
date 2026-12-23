@@ -7,6 +7,7 @@ name: Apply migrations (production)
 # وسجل الترحيلات وأسماء أسرار الدوال (ومنها مفتاحا Turnstile)، ولا يغيّر شيئًا (RUNBOOK.md §3).
 # الوضع privileges قراءة فقط: يطبع صلاحية EXECUTE الحية لـ PUBLIC وanon وauthenticated وservice_role على كل دالة SECURITY DEFINER
 # (scripts/db/definer-privileges.mjs)، ويفشل إن كُشفت دالة لـ anon أو authenticated بلا استثناء في rls-audit-allow.json.
+# دوال المخطِّط (public.planner_*) التي ينفذها authenticated وحده في قسم باسمها ولا تُفشل؛ وما ينفذه anon منها يُفشل.
 # الوضع verify قراءة فقط: يشغّل فحوص ملف scripts/db/verify-*.sql (يُسمّى في migrations)، كل فحص في معاملة للقراءة فقط.
 #
 # التطبيق (تصور تحديث المنصة بلا أثر، المرحلة 6):

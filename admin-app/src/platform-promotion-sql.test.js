@@ -10,7 +10,8 @@ const read = (n) => readFileSync(join(root, `supabase/migrations/${n}.sql`), 'ut
 const INTAKE = read('20261128160000_leaders_cohort_intake');
 const NAME = '20261212160000_leaders_platform_promotion';
 const MIG = read(NAME);
-const VERIFY = readFileSync(join(root, 'scripts/db/verify-platform-promotion.sql'), 'utf8');
+// الناتج معرّفات مختصرة (السجل علني)، ومعرّفات العينة هنا تتفق في أولها: يُقرأ المعرّف كاملًا فيُعرف من بعضه
+const VERIFY = readFileSync(join(root, 'scripts/db/verify-platform-promotion.sql'), 'utf8').replace(/left\(([\w.]+)::text, 8\)/g, '$1::text');
 const U = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const PROG = U(1), ORG = U(2), ORG2 = U(3), V1 = U(11), V2 = U(12);
 const P = (n) => U(100 + n);
@@ -218,7 +219,7 @@ describe('scripts/db/verify-platform-promotion.sql', { timeout: 60000 }, () => {
     expect(mig.detail).toBe('promote_from_platform=false · from_cohort_id=false · 20261212160000=false');
     expect(count.ok).toBe(false);
     expect(count.detail).toBe('مرشحون=4 · سيُنقلون (حد أعلى قبل السعة الكلية)=4 · دفعتهم ممتلئة=0 · مغلقة=0 · برنامج مختلف=0 · بلا دفعة=0 · مستثنون: اختبار=0 · إلحاق مكتمل=0 · وضعته الإدارة=0 · قرار رعاية=0');
-    expect(preview.detail).toContain('أ → دفعة منظومة (مسجلون 0 · مقاعد الجهة 0/2)');
+    expect(preview.detail).toContain(`${P(1)} → دفعة ${C_ORG} (مسجلون 0 · مقاعد الجهة 0/2)`);
     expect(preview.detail).not.toContain('يبقى');
     expect(dbl.ok).toBe(true);
     await d.exec(MIG);
@@ -226,7 +227,7 @@ describe('scripts/db/verify-platform-promotion.sql', { timeout: 60000 }, () => {
     expect(mig2.detail).toBe('promote_from_platform=true · from_cohort_id=true · 20261212160000=true');
     expect(count2.ok).toBe(true);
     expect(count2.detail).toContain('دفعتهم ممتلئة=1');
-    expect((await verify(d))[2].detail).toContain('ج → دفعة منظومة (مسجلون 2 · مقاعد الجهة 2/2) · يبقى: مقاعد الجهة ممتلئة');
+    expect((await verify(d))[2].detail).toContain(`${P(3)} → دفعة ${C_ORG} (مسجلون 2 · مقاعد الجهة 2/2) · يبقى: مقاعد الجهة ممتلئة`);
   });
 });
 
@@ -283,7 +284,7 @@ describe(`ترحيل ${NAME}: ملاحظات المراجعة`, { timeout: 60000
     expect(await rows(d, `select participant_id, requirement_id, status from leaders.participant_requirements`)).toEqual([{ participant_id: P(1), requirement_id: REQ, status: 'done' }]);
     expect(await place(d, P(2), 'code')).toEqual({ cohort_id: C_ORG, outcome: 'moved' });
     const d2 = await db({ extra });
-    expect((await verify(d2))[2].detail).toContain('أ → دفعة منظومة (مسجلون 0 · مقاعد الجهة 0/2) · يبقى: برنامج مختلف');
+    expect((await verify(d2))[2].detail).toContain(`${P(1)} → دفعة ${C_ORG} (مسجلون 0 · مقاعد الجهة 0/2) · يبقى: برنامج مختلف`);
     await d2.exec(MIG);
     expect(await active(d2, P(1))).toEqual([C_PLAT]);
     const [, after] = await verify(d2);

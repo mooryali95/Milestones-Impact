@@ -16,6 +16,7 @@ import { withRubricReason } from '../rubric-reason.js';
 import { attendanceButton } from '../attendance-button.js';
 import { readQuery } from '../route.js';
 import { GroupSessions } from './GroupSession.jsx';
+import { cancelAskAr, manualNotes, manualSavedAr, markedAr } from '../coaching-session.js';
 import { groupWorkshopReqs, journeyHref } from '../attendance-groups.js';
 import { cancelResultAr, countingChip, countingConfirm, countingField, countingValue, deleteConfirm, leaveConfirm, leaveKind, mailConfirm, needsCountingPreview, queuedAr, saveBody, savedAr, sessionExtras, trainerAr, VERIFY_AR, withCapacity } from '../workshop-days.js';
 
@@ -211,17 +212,24 @@ function Workshops({ data, reload, canWrite }) {
 }
 
 function Coaching({ data, reload, canWrite }) {
-  const { toast, prompt } = useUI();
+  const { toast, prompt, confirm } = useUI();
   const [form, setForm] = useState(null);
+  // نتيجة حفظ الجلسة اليدوية كما أعادها الخادم: يقول الإشعار من أُبلغ بالبريد فعلًا
+  const added = useRef(null);
   const [people, setPeople] = useState(null);
   const reqs = data.requirements.filter((r) => r.kind === 'coaching');
   const now = Date.now();
   const mark = async (s, status) => {
-    let note = null;
-    if (status === 'no_show') { note = await prompt('ملاحظة (اختيارية)', ''); if (note === null) return; }
+    // ملاحظة الجلسة المحفوظة تبقى ما لم تُكتب غيرها
+    let note = s.note || null;
+    if (status === 'no_show') { note = await prompt('ملاحظة (اختيارية)', s.note || ''); if (note === null) return; }
     const r = await L('admin.coaching-mark', { id: s.id, status, note });
-    if (!r.success) toast(r.message); else reload();
+    if (!r.success) return toast(r.message);
+    const said = markedAr(r, status);
+    if (said) toast(said);
+    reload();
   };
+  const cancel = async (s) => { if (await confirm(cancelAskAr(s), { ok: 'ألغِ الجلسة', danger: true })) mark(s, 'cancelled'); };
   const goalForm = (s) => setForm({
     title: 'الهدف والالتزام',
     fields: [
@@ -251,7 +259,8 @@ function Coaching({ data, reload, canWrite }) {
         { name: 'note', label: 'ملاحظة', type: 'textarea', rows: 2 },
       ],
       values: { status: 'attended', starts_at: new Date().toISOString() },
-      onSave: (v) => L('admin.coaching-add', { ...v, requirement_id: r.id, minutes: r.config?.minutes }),
+      notes: manualNotes,
+      onSave: async (v) => { const res = await L('admin.coaching-add', { ...v, requirement_id: r.id, minutes: r.config?.minutes }); added.current = res.success ? res : null; return res; },
     });
   };
   if (!reqs.length) return <p className="la-muted">لا متطلب من نوع «جلسات فردية بحجز». أضفه في أي مرحلة من «الرحلة والمتطلبات».</p>;
@@ -298,6 +307,7 @@ function Coaching({ data, reload, canWrite }) {
                   <b>{s.participants?.full_name}</b>{s.experts?.full_name && <small> · مع {s.experts.full_name}</small>}
                   {s.join_url && <a className="la-link" href={s.join_url} target="_blank" rel="noopener noreferrer">رابط الجلسة</a>}
                   <small>{when(s.starts_at)}</small>
+                  {canWrite && <button className="la-link" onClick={() => cancel(s)}>ألغِ الجلسة</button>}
                 </li>
               ))}</ul>
             </>}
@@ -318,7 +328,7 @@ function Coaching({ data, reload, canWrite }) {
           </section>
         );
       })}
-      {form && <Form {...form} onClose={(saved) => { setForm(null); if (saved) { toast('تم الحفظ'); reload(); } }} />}
+      {form && <Form {...form} onClose={(saved) => { setForm(null); if (saved) { toast(manualSavedAr(added.current) || 'تم الحفظ'); reload(); } added.current = null; }} />}
     </>
   );
 }

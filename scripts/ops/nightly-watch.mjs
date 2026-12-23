@@ -2,8 +2,8 @@
 // حارس الفحوص الليلية (ش11، تصور تحديث المنصة، المرحلة 0 البند 3): يحمرّ إن مرت 36 ساعة على أي فحص ليلي واحد بلا نجاح.
 // كل فحص يُحكم عليه وحده (2026-12-05): كان يكفي نجاح واحد فيخضرّ الحارس وفحص المخطط أحمر منذ أيام، فيُخفى الأحمر.
 // فشل الفوترة في GitHub أوقف الفحوص الليلية من 2026-11-07 إلى 2026-11-10 («The job was not started because recent
-// account payments have failed»)، فضاع وسط إنذار المحتوى الكاذب. يشغّله probe.yml كل ثلاث ساعات بـ GITHUB_TOKEN
-// (قراءة سجل Actions وحده، لا الإنتاج). منطق القرار نقي يختبره scripts/ops/release-safety.test.js.
+// account payments have failed»)، فضاع وسط إنذار المحتوى الكاذب. يشغّله nightly-watch.yml يوميًا بـ GITHUB_TOKEN
+// (قراءة سجل Actions وحده، لا الإنتاج). كان في probe.yml حتى 2026-12-23. منطق القرار نقي يختبره scripts/ops/release-safety.test.js.
 //
 //   GH_TOKEN=... GITHUB_REPOSITORY=owner/repo node scripts/ops/nightly-watch.mjs
 import { appendFileSync } from 'node:fs';

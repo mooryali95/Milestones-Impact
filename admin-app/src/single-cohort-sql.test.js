@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
 const root = join(__dirname, '../..');
 const read = (n) => readFileSync(join(root, `supabase/migrations/${n}.sql`), 'utf8');
 const INTAKE = read('20261128160000_leaders_cohort_intake');
-const VERIFY = readFileSync(join(root, 'scripts/db/verify-single-cohort.sql'), 'utf8');
+// الناتج معرّفات مختصرة (السجل علني)، ومعرّفات العينة هنا تتفق في أولها: يُقرأ المعرّف كاملًا فيُعرف من بعضه
+const VERIFY = readFileSync(join(root, 'scripts/db/verify-single-cohort.sql'), 'utf8').replace(/left\(([\w.]+)::text, 8\)/g, '$1::text');
 const U = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const PROG = U(1), ORG = U(2), ORG2 = U(3), V1 = U(11);
 const P = (n) => U(100 + n);
@@ -89,10 +90,11 @@ describe('scripts/db/verify-single-cohort.sql (م1: القياس قبل الكت
     expect(dbl).toEqual({ ok: false, detail: 'مشاركون بأكثر من إلحاق قائم=1' });
     expect(foreign.ok).toBe(false);
     expect(foreign.detail).toMatch(/^ملحقون بدفعة جهة أخرى=2/);
+    expect(foreign.detail).toContain(`جهة ${ORG} ← دفعة ${C_ORG2}`);
     expect(inferred.ok).toBe(false);
     expect(inferred.detail).toBe('يحكمهم الاستنتاج بالجهة=3 · منهم قائمون غير موقوفين=2');
     expect(unpinned.ok).toBe(false);
-    expect(unpinned.detail).toContain('دفعة بلا نسخة');
+    expect(unpinned.detail).toBe(`دفعات حية بلا نسخة=1 · ${C_NEW} (open)`);
     expect(mig.detail).toBe('enrollments_one_active=false · transfer_participant=false · 20261129230000=false');
   });
 });
