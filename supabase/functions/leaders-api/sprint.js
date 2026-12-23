@@ -237,6 +237,11 @@ export function personalSprints(def, key, { overrides = {} } = {}) {
 /** المعالم كما كانت مواضعها في نسخة الدفعة: حفظ اللوحة ينقل معلمًا إلى سبرنت آخر، ولا يصل دفعة جارية قبل النشر.
  * نسخة بلا milestone_stages (قبل السبرنتات) تقرأ البرنامج الحي كما كانت @template {{ id: string, stage_key?: string|null }} M @param {M[]} list @param {any} data @returns {M[]} */
 export function pinnedMilestones(list, data) {
+  // نسخة تحمل معالمها كاملة (version-rules.js): مواعيدها وأوزانها كما نُشرت، فلا يصل تعديل البرنامج إلى الدفعة قبل نشره
+  if (Array.isArray(data?.milestones)) {
+    const on = new Set((data.stages || []).map((s) => s.key));
+    return data.milestones.filter((m) => m.active !== false && (!m.stage_key || on.has(m.stage_key))).sort(bySort);
+  }
   const pin = data?.milestone_stages;
   if (!pin) return list;
   const keys = new Set((data.stages || []).map((s) => s.key));

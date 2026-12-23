@@ -4,6 +4,7 @@
 // المصدر الواحد لـ«من يتبع البرنامج الآن» هو عدد أعضاء كل دفعة كما يحسبه الخادم بقاعدة الالتحاق (members في
 // admin.programs، memberCounts وpickCohort): المسجّل صراحة ومن يتبع الدفعة بجهته. فلا يُعد هنا شيء من جديد، ولا يُقال
 // «يسري على» دفعة لا عضو فيها.
+import { VERSION_FLOW_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { peopleAr, peopleGenAr } from './team.js';
 
 const membersOf = (c) => Number(c?.members ?? c?.enrolled ?? 0) || 0;
@@ -27,7 +28,7 @@ export function programReach(p, cohorts, orgName = () => '') {
 
 /**
  * من يصله تعديل رحلة البرنامج: كل دفعة غير مغلقة باسمها ونسختها وأعضائها. المثبتة على نسخة لا يصلها التعديل حتى
- * تُحفظ نسخة وتُرقّى إليها، وغير المثبتة (إن بقيت) يصلها فورًا فتُسمّى أولًا.
+ * تُنشر نسخة (وتنتقل إليها تلقائيًا إن كان آمنًا)، وغير المثبتة (إن بقيت) يصلها فورًا فتُسمّى أولًا.
  * @param {string} pid @param {any[]} programs @param {any[]} cohorts
  */
 export function journeyAudience(pid, programs, cohorts) {
@@ -48,7 +49,7 @@ export function journeyAudienceAr(a) {
   const out = [];
   if (a.immediate.length) out.push({ tone: 'warn', text: `يصل ما تحرره هنا فورًا إلى ${a.immediate.length === 1 ? 'الدفعة غير المثبتة' : 'الدفعات غير المثبتة'}: ${a.immediate.map(cohortLine).join('، ')}. ثبّتها على نسخة من «البرامج والدفعات» لتحميها.` });
   out.push({ tone: 'info', text: a.pinned.length
-    ? `ما تحرره هنا مسودة البرنامج، ولا يصل إلى ${a.pinned.length === 1 ? 'الدفعة المثبتة' : 'الدفعات المثبتة'} حتى تحفظه نسخة من «البرامج والدفعات» وترقّي إليها كل دفعة بنفسك بعد مراجعة الفرق: ${a.pinned.map(cohortLine).join('، ')}.`
+    ? `${VERSION_FLOW_AR.draft} ${a.pinned.length === 1 ? 'الدفعة القائمة' : 'الدفعات القائمة'}: ${a.pinned.map(cohortLine).join('، ')}.`
     : 'ما تحرره هنا مسودة البرنامج، ولا دفعة عليه الآن. الدفعة الجديدة تُثبَّت على آخر نسخة محفوظة منه، فاحفظ نسخة بعد التعديل.' });
   return out;
 }

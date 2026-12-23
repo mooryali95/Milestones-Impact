@@ -9,7 +9,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { date, dateOnly as day, L } from '../leaders.js';
 import Form from '../Form.jsx';
 import { Spinner, useUI } from '../ui.jsx';
-import { MILESTONE_RUBRIC, milestonesFoldedAr, RUBRIC_LEVEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { VERSION_FLOW_AR, MILESTONE_RUBRIC, milestonesFoldedAr, RUBRIC_LEVEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { foldMilestones } from '../methodology.js';
 import { countAr, daysCountAr, daysGenAr, daysObjAr, RUBRIC_NA, RUBRIC_NA_AR, rubricScoresAr } from '../../../supabase/functions/leaders-api/labels.js';
 import {
@@ -70,7 +70,7 @@ export function ProgramMilestones({ pid, stages, canWrite, onList }) {
         <h3>المعالم <small className="la-muted">· {list.filter((m) => m.active).length}</small></h3>
         {canWrite && <div className="la-row"><button className="la-link" onClick={seed}>مَعلم لنهاية كل مرحلة</button><button className="btn-sm ghost" onClick={() => edit()}>+ مَعلم</button></div>}
       </div>
-      <p className="la-muted">المَعلم نقطة يُقاس عندها موقع المشارك وتأخره. موعده يُحسب من جدول دفعته، فالبرنامج نفسه يصلح لشهر أو لسنة.</p>
+      <p className="la-muted">المَعلم نقطة يُقاس عندها موقع المشارك وتأخره. موعده يُحسب من جدول دفعته، فالبرنامج نفسه يصلح لشهر أو لسنة. {VERSION_FLOW_AR.marks}</p>
       {(() => {
         // المعالم المطابقة للافتراض تُطوى في سطر واحد ورابط «عرضها»، ولا يظهر صف إلا لمخالف (foldMilestones)
         const { folded, shown } = foldMilestones(list, stages);

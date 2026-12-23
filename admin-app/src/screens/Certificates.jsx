@@ -61,7 +61,7 @@ function SettingsCard({ canWrite, onPerson }) {
         <div className="la-note" role="note" aria-label="لم تصدر شهاداتهم">
           <b>اعتُمد تقييمهم الختامي بنجاح ولم تصدر شهاداتهم ({held.length})</b>
           <ul>{held.map((h) => (
-            <li key={h.participant_id}><button className="link" onClick={() => onPerson?.(h.participant_id)}>{h.full_name}</button> · {h.awaiting_name ? 'ينتظر تأكيد اسمه' : 'لم تصدر شهادته'}</li>
+            <li key={`${h.participant_id}|${h.program || ''}`}><button className="link" onClick={() => onPerson?.(h.participant_id)}>{h.full_name}</button>{h.program && ` · ${h.program}`} · {h.awaiting_name ? 'ينتظر تأكيد اسمه' : 'لم تصدر شهادته'}</li>
           ))}</ul>
           <small>تصدر لمن ينتظر تأكيد اسمه حين يؤكده والإصدار مفعّل، ولغيره بإعادة فتح تقييمه الختامي من ملفه واعتماده والإصدار مفعّل.</small>
         </div>

@@ -18,7 +18,7 @@ import { InitiativeNow } from './InitiativeNow.jsx';
 import { docHoursAr } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { ErrorBox, JourneySkeleton, POPUP_BLOCKED } from '../ui.jsx';
 import { ADD_TO_CALENDAR_AR, downloadIcs, icsFileName, icsFor, sessionEvent } from '../ics.js';
-import { CERT_KIND_AR, certKindAr, countAr, DOC_EXPORT_FAILED_AR, sessionsBookedAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { CERT_KIND_AR, certKindAr, CERTS_AR, countAr, DOC_EXPORT_FAILED_AR, sessionsBookedAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { sessionsAr } from '../../../supabase/functions/leaders-api/journey.js';
 import { countsItem, OPTIONAL_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/optional.js';
 import { FOCUS_ALSO_AR } from '../../../supabase/functions/leaders-api/focus.js';
@@ -621,12 +621,14 @@ function NameConfirm({ participant, onConfirmed }) {
 // شهادة المشاركة: تظهر لمن أنهى البرنامج أو اعتُمد تقييمه الختامي بنجاح، وتُفتح في نافذة جاهزة للطباعة
 export function CertificateCard({ participant }) {
   const [cert, setCert] = useState(undefined);
+  // شهادة لكل برنامج: الأحدث في البطاقة، وما قبلها أسطر تحتها
+  const [others, setOthers] = useState([]);
   const [msg, setMsg] = useState('');
   const [confirmed, setConfirmed] = useState(participant.name_confirmed);
   // تعذّر السؤال (شبكة أو خادم) غير «لم تصدر بعد»: لا يُقال للمشارك «قيد الإصدار» وقد تكون صدرت، بل يُعرض الخطأ بإعادة محاولة
   const [loadErr, setLoadErr] = useState('');
   const load = () => call('certificate').then((r) => {
-    if (r?.success) { setLoadErr(''); setCert(r.certificate || null); } else setLoadErr(r?.message || 'تعذّر التحقق من شهادتك الآن.');
+    if (r?.success) { setLoadErr(''); setCert(r.certificate || null); setOthers((r.certificates || []).slice(1)); } else setLoadErr(r?.message || 'تعذّر التحقق من شهادتك الآن.');
   }, () => setLoadErr('تعذّر التحقق من شهادتك الآن.'));
   useEffect(() => { load(); }, []);
   if (cert === undefined && !loadErr) return null;
@@ -642,12 +644,12 @@ export function CertificateCard({ participant }) {
     );
   }
   const awaitingName = !cert && confirmed === false && !participant.name_locked;
-  const open = async () => {
+  const open = async (which = cert) => {
     const win = window.open('', '_blank');   // متزامنة مع النقرة حتى لا يحجبها المتصفح
     if (!win) { setMsg(POPUP_BLOCKED); return; }
     try {
       const { writeCertificate } = await import('../../../src/lib/brand/certificate.js');
-      const ok = await writeCertificate(win, cert);
+      const ok = await writeCertificate(win, which);
       // على الهاتف: بعرض الشاشة وأزرار واضحة وتلميح التكبير (cert-mobile.js)
       if (ok) fitCertificate(win, { narrow: isPhone() });
       else win.close();
@@ -676,10 +678,17 @@ export function CertificateCard({ participant }) {
           <h2>شهادتك قيد الإصدار</h2>
           <p className="small muted">تصدر شهادتك آليًا حين يُعتمد تقييمك الختامي بقرار «اجتاز» أو «اجتاز بملاحظات»، وتظهر هنا.</p>
         </>}
+        {others.length > 0 && <div className="stack" data-testid="other-certs">
+          <b className="small">{CERTS_AR.others}</b>
+          {others.map((c) => (
+            <p key={c.serial} className="small muted">{[c.program_ar, c.cohort_ar].filter(Boolean).join(' · ')} <span className="ltr">{c.serial}</span>{' '}
+              <button type="button" className="link" aria-label={`${CERTS_AR.show}: ${c.program_ar || c.serial}`} onClick={() => open(c)}>{CERTS_AR.show}</button></p>
+          ))}
+        </div>}
         {msg && <div className="alert err small" role="alert">{msg}</div>}
       </div>
       {cert && <div className="row">
-        <button className="btn sm" onClick={open}>اعرض الشهادة</button>
+        <button className="btn sm" onClick={() => open()}>اعرض الشهادة</button>
         <button className="btn sm ghost" onClick={share}>أضفها إلى LinkedIn</button>
       </div>}
     </section>

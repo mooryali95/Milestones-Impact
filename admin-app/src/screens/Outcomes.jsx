@@ -8,6 +8,7 @@ import React, { useEffect, useState } from 'react';
 import { L, date } from '../leaders.js';
 import { Spinner } from '../ui.jsx';
 import { CHECKPOINT_STATUS_AR } from '../../../supabase/functions/leaders-api/tracking.js';
+import { INITIATIVE_MOVE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import TableWrap from '../TableWrap.jsx';
 
 export const HEALTH_CHIP = { green: 'ok', amber: 'warn', red: 'bad', stale: 'warn', pending: '', closed: 'ok' };
@@ -67,8 +68,8 @@ export default function Outcomes({ org, onOpen }) {
           <TableWrap><table className="la-table">
             <thead><tr><th>المبادرة</th><th>القائد</th><th>الجهة</th><th>الحالة</th><th>في موعدها</th><th>تحقق المنافع</th><th>اليوم</th></tr></thead>
             <tbody>{r.initiatives.map((x) => (
-              <tr key={x.participant_id}>
-                <td><button className="la-link" onClick={() => onOpen(x.participant_id)}>{x.initiative || 'بلا اسم'}</button></td>
+              <tr key={x.archive_id || x.participant_id}>
+                <td><button className="la-link" onClick={() => onOpen(x.participant_id)}>{x.initiative || 'بلا اسم'}</button>{x.archive_id && <> <span className="la-chip">{INITIATIVE_MOVE_AR.previousTag}</span></>}</td>
                 <td>{x.full_name}</td><td>{x.organization || '·'}</td>
                 <td>{x.summary ? <span className={`la-chip ${HEALTH_CHIP[x.summary.health] || ''}`}>{x.summary.health_title}</span> : '·'}</td>
                 <td>{pct(x.summary?.milestones.on_time)}</td><td>{pct(x.summary?.benefits.realization)}</td><td>{x.summary?.day ?? '·'}</td>

@@ -9,6 +9,7 @@ import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.t
 import { award } from './participant.ts';
 import { simulated } from './counting.ts';
 import { missingColumn } from './missing-column.ts';
+import { approvedArchives } from './initiative-archive.ts';
 import { isEmail, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail } from './logic.js';
 import {
   BENEFIT_PLAN_V, benefitPlanDiff, benefitsFromVersion, benefitsOf, CHECKPOINTS, cleanUpdate, HEALTH, latestState, M_STATUS, periodOf, portfolioOutcomes, saveTarget, trackingPlan, trackingSummary,
@@ -208,11 +209,14 @@ export async function verifySubmit(b: Body) {
 // ── الإدارة والجهة: الأثر على مستوى المحفظة ──
 async function outcomeRows(filter: (q: any) => any) {
   const caps = must(await filter(db.from('capstones').select('participant_id, status, approved_at, snapshot, participants!inner(full_name, organization_id, organization_name, work_scope)').eq('status', 'approved'))) as any[] ?? [];
+  // ومن أنهى برنامجًا وبدأ آخر بمبادرة جديدة: مبادرته السابقة المعتمدة في الأرشيف بتحديثاتها، فلا تختفي من أثر جهته
+  const archived = (await approvedArchives(filter, 'participants!inner(full_name, organization_id, organization_name, work_scope)')).filter((r) => r.capstone?.snapshot)
+    .map((r) => ({ ...r.capstone, participants: r.participants, archive_id: r.id, summary: trackingSummary(trackingPlan(r.capstone.snapshot, r.capstone.approved_at), r.updates || [], r.capstone.approved_at) }));
   const tr = await trackingFor(caps);
-  return caps.map((c) => ({
-    participant_id: c.participant_id, full_name: c.participants?.full_name, organization: c.participants?.organization_name || null,
+  return [...caps, ...archived].map((c) => ({
+    participant_id: c.participant_id, archive_id: c.archive_id || null, full_name: c.participants?.full_name, organization: c.participants?.organization_name || null,
     scope: c.participants?.work_scope || null, initiative: c.snapshot?.meta?.initiative || null, approved_at: c.approved_at,
-    cost: c.snapshot?.cost?.withContingency ?? null, summary: tr[c.participant_id] || null, title: c.snapshot?.meta?.initiative || null,
+    cost: c.snapshot?.cost?.withContingency ?? null, summary: (c.archive_id ? c.summary : tr[c.participant_id]) || null, title: c.snapshot?.meta?.initiative || null,
   }));
 }
 
@@ -223,7 +227,8 @@ export async function adminOutcomes(b: Body) {
 
 export async function orgOutcomes(orgId: string) {
   const rows = await outcomeRows((q) => q.eq('participants.organization_id', orgId));
-  return { totals: portfolioOutcomes(rows), by: Object.fromEntries(rows.map((r) => [r.participant_id, r.summary])) };
+  // by حال المبادرة الجارية لكل مشارك، والمجموع يشمل السابقة
+  return { totals: portfolioOutcomes(rows), by: Object.fromEntries(rows.filter((r) => !r.archive_id).map((r) => [r.participant_id, r.summary])) };
 }
 
 // ── التذكير الشهري: من cron.reminders، مرة لكل شهر ──

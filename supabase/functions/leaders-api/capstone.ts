@@ -15,7 +15,7 @@ import { bdi, mailHello, mailNote, mailShell, mailText, mailTitle } from '../_sh
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, openChangeRequestOf, participantPriority } from './participant.ts';
 import { CHANGE_REQUEST_AR, changeRequestView, chapterOpen, cleanChangeRequest, dueLineAr, SUMMARY_CHAPTER } from './capstone-change-request.js';
 import { decisionPath } from './decision-form.js';
-import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, cohortsMany, contentLevelsFor, defaultProgramId, gradingEndOf, programEndOf } from './programs.ts';
+import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, cohortsMany, contentLevelsFor, defaultProgramId, finalEvalOfCohort, gradingEndOf, programEndOf } from './programs.ts';
 import { capstoneEndState, finalConfig, projectShare, todayUtc } from './final.js';
 import { emailsOf } from './account-emails.ts';
 import { answeredModels, approvalOf, cardGateOf, viewTable, workMinutes, coordPermissions, coordSeesAllStates, isEmail, MIN_COHORT, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
@@ -45,6 +45,7 @@ import { docTicket, pdfTicket } from './pdf-ticket.ts';
 import { RUBRIC_LOCK_KINDS, RUBRIC_LOCK_SKIP } from './pass-settings.js';
 import type { Admin } from './admin.ts';
 import { trackingFor, trackingOf } from './tracking.ts';
+import { approvedArchives } from './initiative-archive.ts';
 import { get as finalGet } from './final.ts';
 import { profileFor } from './profiles.ts';
 import { counted, orgVisible, simulated } from './counting.ts';
@@ -79,9 +80,7 @@ async function levelsOf(participantId: string) {
 // ومعها آخر يوم لإعادة إرسال الوثيقة المعادة بعد انتهاء الدفعة (capstoneEndState في final.js)، وnull في غير المهلة
 async function endStateOf(p: any, status: string | null) {
   const { cohort } = await cohortOf(p);
-  const id = (cohort as any)?.program_id || await defaultProgramId();
-  const { data } = await db.from('programs').select('final_eval').eq('id', id).maybeSingle();
-  const cfg = (data as any)?.final_eval;
+  const cfg = await finalEvalOfCohort(cohort).catch(() => null);
   return { cfg, st: capstoneEndState(status, { ends: await gradingEndOf(p), config: cfg }) };
 }
 // الوثيقة مغلقة (انتهت مهلة إعادة التقديم بعد الدفعة، endStateOf «zero»): submit يرفضها، فلا يبقى «ينتظرك» بعمل لا يُستطاع.
@@ -1550,7 +1549,12 @@ export async function verifyDoc(b: Body, ctx: { ip: string | null; ua: string | 
   const lookup = (cols: string) => db.from('capstones').select(cols).eq('status', 'approved').eq('snapshot->issued->>fingerprint', fp).limit(1);
   let { data: rows, error: lookErr } = valid ? await lookup('status, approved_at, snapshot, doc_options, participants(is_demo)') : { data: [] as any[], error: null };
   if (valid && lookErr && missingColumn(lookErr)) ({ data: rows } = await lookup('status, approved_at, snapshot, participants(is_demo)'));
-  const row = ((rows || []) as any[]).find((r) => r?.participants && !r.participants.is_demo) || null;
+  let row = ((rows || []) as any[]).find((r) => r?.participants && !r.participants.is_demo) || null;
+  // وثيقة برنامج سابق أُرشفت ببدء برنامج جديد: بصمتها المطبوعة تبقى قابلة للتحقق
+  if (!row && valid) {
+    const old = (await approvedArchives((q) => q.eq('archived->capstone->snapshot->issued->>fingerprint', fp), 'participants(is_demo)')).find((r) => r.participants && !r.participants.is_demo);
+    if (old) row = { ...old.capstone, participants: old.participants };
+  }
   // السجل اختياري: قبل ترحيله يعمل التحقق ولا يُسجَّل
   await db.from('document_checks').insert({ fingerprint: valid ? fp : null, found: !!row, ip: ctx.ip, user_agent: ctx.ua }).then(() => null, () => null);
   if (!row) {

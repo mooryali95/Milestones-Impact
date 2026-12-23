@@ -68,6 +68,21 @@ describe('شهادة الإتمام: الخطأ غير «قيد الإصدار»
     expect(host.textContent).toContain('صدرت شهادتك');
     expect(calls.filter((a) => a === 'certificate')).toHaveLength(2);
   });
+  it('شهادة واحدة: لا قائمة. وشهادتان: الأحدث في البطاقة والسابقة تحتها ببرنامجها ورقمها', async () => {
+    const one = { serial: 'MI-2', program_ar: 'برنامج ب' }, old = { serial: 'MI-1', program_ar: 'برنامج أ', cohort_ar: 'دفعة الربيع' };
+    reply = () => Promise.resolve({ success: true, certificate: one, certificates: [one] });
+    await mount(<CertificateCard participant={participant} />);
+    await flush();
+    expect(host.querySelector('[data-testid="other-certs"]')).toBeNull();
+    reply = () => Promise.resolve({ success: true, certificate: one, certificates: [one, old] });
+    await mount(<CertificateCard key="two" participant={participant} />);
+    await flush();
+    expect(host.querySelector('h2').parentElement.textContent).toContain('MI-2');
+    const others = host.querySelector('[data-testid="other-certs"]');
+    expect(others.textContent).toContain('برنامج أ · دفعة الربيع');
+    expect(others.textContent).toContain('MI-1');
+    expect(others.querySelectorAll('button')).toHaveLength(1);
+  });
   it('لم تصدر بعد (نجاح بلا شهادة): «قيد الإصدار» كما كان', async () => {
     reply = () => Promise.resolve({ success: true, certificate: null });
     await mount(<CertificateCard participant={participant} />);

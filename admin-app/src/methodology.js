@@ -5,7 +5,7 @@
 // لتُختبر وحدها. الاحتساب الرسمي للتسكين على الخادم؛ هنا نسخة العرض.
 import { DIM, DIMS, LVL } from './leaders.js';
 import { CONTENT_LOCK, REPO_EDIT_AR } from '../../supabase/functions/leaders-api/content-lock.js';
-import { ACTIVITY_CUSTOM_AR, ACTIVITY_KIND_AR, countAr, MODE_AR, PHASE_AR, SESSION_MODE_AR, STAGE_COMPLETE_AR, STAGE_MODE_AR, STAGE_UNLOCK_AR, TIER_AR, VERIFY_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { VERSION_FLOW_AR, ACTIVITY_CUSTOM_AR, ACTIVITY_KIND_AR, countAr, MODE_AR, PHASE_AR, SESSION_MODE_AR, STAGE_COMPLETE_AR, STAGE_MODE_AR, STAGE_UNLOCK_AR, TIER_AR, VERIFY_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { AUTO_CHECKS, CARD_GATES, CARD_GATE_AR, evaluatePlacement, CODE_FEATURES, DEFAULT_MODEL, hideBreaksMessage, hideBreaksStage, newlyBroken, journeyCtx, renderJourneyText, stageRules, withCandidates, SESSIONS_MAX_LIMIT, LEVEL_MODE_AR, PROJECT_MODE_AR, SUPERVISION_AR, trackKey as trackKeyOf, trackLevels as trackLevelsOf, VERIFIED_KINDS, LAB_ACCEPT_AR } from '../../supabase/functions/leaders-api/logic.js';
 import { READY_MIN } from '../../supabase/functions/leaders-api/capstone.js';
 import { CONSULT_ANY_DEFAULT, GATE_STAGE_KEYS, SERVICE_NOTE_AR, SERVICE_UNLOCK_DEFAULT, TRACK_UNTIL_DEFAULT, untilOptions } from '../../supabase/functions/leaders-api/journey.js';
@@ -487,7 +487,7 @@ export function cohortFields({ orgs = [], programs = [], versions = [], reqs = [
       help: (v) => hiddenHelp(v, reqs, defVersion), section: 'journey' },
     {
       name: 'program_version_id', label: 'نسخة البرنامج', type: 'select', empty: typeof versionEmpty === 'string' ? versionEmpty : versionEmpty || !versions.length ? VERSION_ON_SAVE : undefined, options: verN,
-      help: 'الدفعة تبقى على نسختها حتى ترقيها بنفسك، فلا يصل إليها أي تعديل لاحق على البرنامج.', section: 'advanced',
+      help: VERSION_FLOW_AR.cohort, section: 'advanced',
     },
     { name: 'level_mode', label: 'مستويات المشاركين', type: 'select', options: LEVEL_MODE_AR, section: 'advanced',
       help: 'المتجانس يوحّد المحتوى (الرحلة والكتاب والنماذج) للجميع، ويبقى قياس كل مشارك ومساره من نتيجته.' },

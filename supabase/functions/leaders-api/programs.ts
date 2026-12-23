@@ -33,7 +33,9 @@ import { isSprint, personalSprints, pinnedMilestones, receivedSprints, sprintIss
 import { gradingEnds } from './stage-windows.js';
 import { liveSprintLoads, sprintLibrary } from './sprint-library.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
-import { RUBRIC_ONE_AR, SUPERVISOR_ALSO_JUDGE_AR } from './labels.js';
+import { finishedMovers, moveArchiver, needsInitiativeChoice } from './initiative-archive.ts';
+import { INITIATIVE_MOVE_AR, RUBRIC_ONE_AR, SUPERVISOR_ALSO_JUDGE_AR, VERSION_HOLD_AR, VERSION_LOCK_AR } from './labels.js';
+import { diffTouched, finalEvalFrom, milestonesSnapshot, rulesDiff, rulesSnapshot, versionDiff } from './version-rules.js';
 
 type Body = Record<string, any>;
 
@@ -197,6 +199,10 @@ export async function journeyDefinition(p: { id?: string | null; organization_id
     }
   }
   // نصوص المراحل تُملأ رموزها من إعدادات المتطلبات، فلا يُكتب رقم في وصف
+  const [marks, rules]: any[] = await Promise.all([
+    Array.isArray(version?.data?.milestones) ? { data: [] } : db.from('program_milestones').select('*').eq('program_id', programId).eq('active', true).order('sort'),
+    db.from('programs').select('final_eval').eq('id', programId).maybeSingle(),
+  ]);
   const rendered = renderJourney(def, { readyMin: READY_MIN, assessmentMinutes: await baselineMinutes() });
   return {
     ...rendered, via, program_id: programId, program_version_id: (version?.id ?? null) as string | null, feature_hidden: fh.hidden,
@@ -209,7 +215,9 @@ export async function journeyDefinition(p: { id?: string | null; organization_id
       focus: cohort.focus || null,
       // بوابة البطاقة (cardGateOf في logic.js): غيابها قبل الترحيل يعني provisional
       card_gate: cohort.card_gate || null } : null,
-    milestones: pinnedMilestones(((await db.from('program_milestones').select('*').eq('program_id', programId).eq('active', true).order('sort')).data || []) as any[], (version as any)?.data),
+    milestones: pinnedMilestones(marks.data || [], version?.data),
+    // قواعد التقييم السارية (finalEvalFrom): كل من يعرض وزنًا أو حدًا يقرؤها من هنا، لا من مسودة البرنامج
+    final_eval: finalEvalFrom(version?.data, rules.data?.final_eval ?? null),
     version: version ? { id: version.id, number: version.number, label: version.label } : null,
   };
 }
@@ -364,15 +372,18 @@ async function draftChanges(programIds: string[], versions: any[]): Promise<Reco
   if (!latest.size) return {};
   try {
     const ids = [...latest.keys()];
-    const [st, rq, data] = await Promise.all([
+    const [st, rq, data, ms, pr] = await Promise.all([
       allFor(ids, () => db.from('journey_stages').select('*').order('program_id').order('key'), 'program_id'),
       allFor(ids, () => db.from('stage_requirements').select('*').order('id'), 'program_id'),
       allFor([...latest.values()].map((v) => v.id), () => db.from('program_versions').select('id, program_id, data').order('id'), 'id'),
+      allFor(ids, () => db.from('program_milestones').select('*').order('id'), 'program_id'),
+      allFor(ids, () => db.from('programs').select('id, final_eval').order('id'), 'id'),
     ]);
+    const of = (rows: any[], id: string) => rows.filter((x: any) => x.program_id === id);
     const out: Record<string, boolean> = {};
     for (const v of data) {
-      const d = programDiff(v.data, programSnapshot(st.filter((x: any) => x.program_id === v.program_id), rq.filter((x: any) => x.program_id === v.program_id)));
-      out[v.program_id] = !!(d.added.length || d.removed.length || d.changed.length || d.stages.added.length || d.stages.removed.length || d.stages.changed.length);
+      const now = { ...programSnapshot(of(st, v.program_id), of(rq, v.program_id)), milestones: milestonesSnapshot(of(ms, v.program_id)), final_eval: rulesSnapshot(pr.find((x: any) => x.id === v.program_id)?.final_eval) };
+      out[v.program_id] = diffTouched(versionDiff(v.data, now));
     }
     return out;
   } catch (e) { console.error('draftChanges:', (e as Error).message); return {}; }
@@ -487,7 +498,7 @@ export async function program(b: Body) {
     success: true, program: pr, ...live, requirements,
     latest: latest ? { id: latest.id, number: latest.number, label: latest.label } : null,
     // ما تغيّر في المسودة منذ آخر نسخة محفوظة
-    unsaved: latest ? programDiff(latest.data, await withMilestones(id, programSnapshot(live.stages, live.requirements))) : null,
+    unsaved: latest ? versionDiff(latest.data, await withRules(id, programSnapshot(live.stages, live.requirements), pr)) : null,
     // إعداد الوثيقة تغيّر منذ آخر نسخة: لا يصل الدفعات حتى تُحفظ نسخة
     capstone_unsaved: latest ? JSON.stringify(capstoneSettingsDiff(latest.data?.capstone_settings)) !== JSON.stringify(capstoneSettingsDiff(pr.capstone_settings)) : false,
   };
@@ -497,8 +508,7 @@ export async function program(b: Body) {
 export async function publishedState(pr: any, rows: { stages: any[]; requirements: any[] }): Promise<{ number: number; same: boolean }> {
   const last = (must(await db.from('program_versions').select('number, data').eq('program_id', pr.id).order('number', { ascending: false }).limit(1)) || []) as any[];
   if (!last[0]) return { number: 0, same: false };
-  const d: any = programDiff(last[0].data, await withMilestones(pr.id, programSnapshot(rows.stages, rows.requirements)));
-  const moved = ['added', 'removed', 'changed'].some((k) => d[k]?.length || d.stages?.[k]?.length)
+  const moved = diffTouched(versionDiff(last[0].data, await withRules(pr.id, programSnapshot(rows.stages, rows.requirements), pr)))
     || JSON.stringify(capstoneSettingsDiff(last[0].data?.capstone_settings)) !== JSON.stringify(capstoneSettingsDiff(pr.capstone_settings));
   return { number: last[0].number, same: !moved };
 }
@@ -518,7 +528,7 @@ export async function programSave(a: Admin, b: Body) {
     return { success: true, program: row };
   }
   if (!name) throw new Fail('اسم البرنامج مطلوب');
-  let source: { stages: any[]; requirements: any[]; capstone_settings?: any };
+  let source: { stages: any[]; requirements: any[]; capstone_settings?: any; milestones?: any[]; final_eval?: any };
   let from: string;
   if (isUuid(b.from_version)) {
     const v = must(await db.from('program_versions').select('program_id, data').eq('id', b.from_version).maybeSingle());
@@ -531,13 +541,15 @@ export async function programSave(a: Admin, b: Body) {
   }
   // مع المراحل والبنود تُنقل معالم المصدر وإعداد تقييمه الختامي ونقاط كاتون وإعداد وثيقته، فلا تولد النسخة ببرنامج يخالف أصله بصمت.
   // من نسخة محفوظة: إعداد الوثيقة منها كما جُمِّد، وما لا تحمله النسخة من برنامجها. والشهادة لمن اختار برنامجًا بعينه كما كانت
-  const [base, marks] = await Promise.all([
+  const [base, liveMarks] = await Promise.all([
     db.from('programs').select('*').eq('id', from).maybeSingle().then((r: any) => must(r) as any),
     db.from('program_milestones').select('*').eq('program_id', from).order('sort').then((r: any) => (must(r) || []) as any[]),
   ]);
   const capstone = isUuid(b.from_version) ? source.capstone_settings : base?.capstone_settings;
+  const marks: any[] = isUuid(b.from_version) && Array.isArray(source.milestones) ? source.milestones : liveMarks;
+  const rules = isUuid(b.from_version) ? finalEvalFrom(source, base?.final_eval) : base?.final_eval;
   const pr = must(await db.from('programs').insert({
-    name, description_ar: description_ar ?? null, cert: (isUuid(b.from) && base?.cert) || {}, final_eval: base?.final_eval || {}, katon_points: base?.katon_points || {},
+    name, description_ar: description_ar ?? null, cert: (isUuid(b.from) && base?.cert) || {}, final_eval: rules || {}, katon_points: base?.katon_points || {},
     capstone_settings: capstone || {}, created_by: a.email,
   }).select('*').single());
   const strip = ({ program_id: _p, created_at: _c, updated_at: _u, ...r }: any) => r;
@@ -592,8 +604,8 @@ async function snapshotVersion(a: Admin, programId: string, label: string, { reu
   throw new Fail('حُفظت نسخة أخرى لهذا البرنامج في اللحظة نفسها. أعد المحاولة.', 409, 'version_race');
 }
 
-/** لقطة النسخة كما ستُحفظ: مراحلها وبنودها وإعداد وثيقتها ومواضع معالمها. يقرؤها الحفظ ومعاينة النشر، فلا تختلفان */
-const snapshotData = async (programId: string, live: any) => withMilestones(programId, await withCapstone(programId, programSnapshot(live.stages, live.requirements)));
+/** لقطة النسخة كما ستُحفظ: مراحلها وبنودها وإعداد وثيقتها ومعالمها وقواعد تقييمها. يقرؤها الحفظ ومعاينة النشر، فلا تختلفان */
+const snapshotData = async (programId: string, live: any) => withRules(programId, await withCapstone(programId, programSnapshot(live.stages, live.requirements)));
 
 // إعداد الوثيقة يُجمَّد في النسخة مع مراحلها (م5): يُضاف للقطة حين يختلف عن الافتراض وحده، فلقطة برنامج بلا إعداد كما كانت
 async function withCapstone(programId: string, snap: any) {
@@ -602,12 +614,54 @@ async function withCapstone(programId: string, snap: any) {
   return Object.keys(cs).length ? { ...snap, capstone_settings: cs } : snap;
 }
 
-// مواضع المعالم تُجمَّد مع نسخة فيها سبرنتات (pinnedMilestones)، لأن اللوحة تنقلها مع المحتوى قبل النشر. وغيرها كما كان
-async function withMilestones(programId: string, snap: any) {
-  if (!(snap.stages || []).some(isSprint)) return snap;
-  const rows = (must(await db.from('program_milestones').select('id, stage_key').eq('program_id', programId)) || []) as any[];
-  return { ...snap, milestone_stages: Object.fromEntries(rows.map((m) => [m.id, m.stage_key || null])) };
+// المعالم وقواعد التقييم تُجمَّد مع كل نسخة (version-rules.js)، فلا يتغير موعد ولا وزن على دفعة قبل النشر. ومواضع المعالم
+// (milestone_stages) تبقى لنسخ السبرنتات كما كانت، فتقرؤها الدالة الأقدم أثناء النشر
+async function withRules(programId: string, snap: any, program: any = null) {
+  const [rows, pr] = await Promise.all([
+    db.from('program_milestones').select('*').eq('program_id', programId).then((r: any) => (must(r) || []) as any[]),
+    program ?? db.from('programs').select('final_eval').eq('id', programId).maybeSingle().then((r: any) => must(r) as any),
+  ]);
+  return {
+    ...snap, milestones: milestonesSnapshot(rows), final_eval: rulesSnapshot(pr?.final_eval),
+    ...((snap.stages || []).some(isSprint) ? { milestone_stages: Object.fromEntries(rows.map((m) => [m.id, m.stage_key || null])) } : {}),
+  };
 }
+
+/** إعداد التقييم الختامي الساري على دفعة (finalEvalFrom): قواعد نسختها ومن يعتمد من البرنامج الحي. programId: برنامج
+ *  التقييم، فإن خالف برنامج الدفعة (تقييم برنامج سابق) قُرئ ذلك البرنامج. خطأ القراءة يرمي: لا يُحسب قرار بأوزان غير مؤكدة */
+export async function finalEvalOfCohort(cohort: any, programId: string | null = null): Promise<any> {
+  const pid = programId || cohort?.program_id || await defaultProgramId();
+  const vid = cohort?.program_id === pid ? cohort?.program_version_id || null : null;
+  const [live, v] = await Promise.all([
+    db.from('programs').select('final_eval').eq('id', pid).maybeSingle().then((r: any) => (must(r) as any)?.final_eval ?? null),
+    vid ? db.from('program_versions').select('data').eq('id', vid).maybeSingle().then((r: any) => must(r) as any) : null,
+  ]);
+  return finalEvalFrom(v?.data, live);
+}
+/** والإعداد نفسه لمشارك بدفعته */
+export const finalEvalOf = async (p: any, programId: string | null = null) => finalEvalOfCohort((await cohortOf(p)).cohort, programId);
+/** ولعدة مشاركين بقراءات لا تكبر بعددهم: يرد دالة (المشارك، برنامج التقييم) */
+export async function finalEvalMany(ps: any[]): Promise<(participantId: string, programId: string | null) => any> {
+  const [picked, programs] = await Promise.all([cohortsMany(ps), db.from('programs').select('id, final_eval').then((r: any) => (must(r) || []) as any[])]);
+  const vIds = [...new Set([...picked.values()].map((c) => c?.program_version_id).filter(Boolean))];
+  const versions = vIds.length ? (must(await db.from('program_versions').select('id, data').in('id', vIds)) || []) as any[] : [];
+  const live = new Map(programs.map((x: any) => [x.id, x.final_eval ?? null])), data = new Map(versions.map((v: any) => [v.id, v.data]));
+  return (participantId, programId) => {
+    const c = picked.get(participantId);
+    const pid = programId || c?.program_id || '';
+    return finalEvalFrom(c?.program_id === pid ? data.get(c?.program_version_id) : null, live.get(pid) ?? null);
+  };
+}
+
+// قواعد التقييم على دفعة بدأت (D06): لا تتغير أثناءها إلا بقرار المدير الأعلى وسبب مكتوب، أيًّا كان الباب
+export const RULES_REASON_MIN = 10;
+export function rulesLock(a: { role?: string }, reason: unknown, name = '') {
+  const why = String(reason || '').trim();
+  if ((a as any)?.role !== 'super_admin') throw new Fail(VERSION_HOLD_AR.rulesSuper(name), 409, 'cohort_running');
+  if (why.length < RULES_REASON_MIN) throw new Fail(VERSION_HOLD_AR.rulesReason(RULES_REASON_MIN), 409, 'rules_locked');
+  return why.slice(0, 500);
+}
+const startedCohort = (c: any) => !!c?.starts_on && String(c.starts_on).slice(0, 10) <= new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
 
 /** إعداد وثيقة المبادرة كما يسري على المشارك: من نسخة دفعته المجمدة، وإلا البرنامج الحي، والافتراض لما غاب (capstoneConfig) */
 // خطأ القراءة يعيد الافتراض (capstoneConfig(null)) فلا تسقط صفحة المبادرة كلها بسبب الإعداد
@@ -685,8 +739,9 @@ const publishCohorts = async (programId: string, versionId: string | null) =>
   ((must(await db.from('cohorts').select('*').eq('program_id', programId).order('starts_on')) || []) as any[]).filter((c) => c.status !== 'closed' && (!versionId || c.program_version_id !== versionId));
 /** لماذا تبقى الدفعة على نسختها عند النشر، أو '' فتُرقّى تلقائيًا. قاعدة واحدة للنشر ومعاينته */
 export function publishHold(pre: any): string {
-  return pre.blocked || (pre.rubric_locked ? RUBRIC_ONE_AR.lockedHeld : '') || (pre.affected ? `${pre.affected} من أعضائها لهم تقدم فيما يُحذف` : '') || (Object.values(pre.dropped || {}).some((x: any) => x?.length) ? `يسقط من إعدادها: ${(Object.values(pre.dropped) as string[][]).flat().join('، ')}` : '')
-        || (pre.sprints_move ? 'بدأت، والتعديل يغيّر سبرنتاتها أو مواعيدها: راجع أثره ثم رقِّها من ملفها' : '');
+  return (pre.version_locked ? VERSION_HOLD_AR.locked : '') || pre.blocked || (pre.rubric_locked ? RUBRIC_ONE_AR.lockedHeld : '') || (pre.affected ? `${pre.affected} من أعضائها لهم تقدم فيما يُحذف` : '') || (Object.values(pre.dropped || {}).some((x: any) => x?.length) ? `يسقط من إعدادها: ${(Object.values(pre.dropped) as string[][]).flat().join('، ')}` : '')
+        || (pre.sprints_move ? 'بدأت، والتعديل يغيّر سبرنتاتها أو مواعيدها: راجع أثره ثم رقِّها من ملفها' : '')
+        || (pre.rules_locked ? VERSION_HOLD_AR.rules : '') || (pre.marks_move ? VERSION_HOLD_AR.marks : '');
 }
 
 /** أثر النشر على كل دفعة قبل الضغط: من سيُرقّى ومن يبقى ولماذا. قراءة وحدها، بحساب الترقية نفسه (upgradeView) على اللقطة التي ستُحفظ */
@@ -755,6 +810,12 @@ export async function programRestore(a: Admin, b: Body) {
   let lock: any;
   try { lock = rubricLockCheck({ locked: (await R.programRubricLock(v.program_id)).locked, before: capstoneConfig(curSettings).rubric, after: capstoneConfig(v.data?.capstone_settings || null).rubric, reason: b.rubric_reason }); }
   catch (e) { throw new Fail((e as Error).message, 409, 'rubric_locked'); }
+  // وقواعد التقييم: ما يُسترجع منها يصل فورًا إلى دفعة جارية تقرأ البرنامج الحي، فيمر بقفلها نفسه
+  const curRules = (must(await db.from('programs').select('final_eval').eq('id', v.program_id).maybeSingle()) as any)?.final_eval ?? null;
+  const nextRules = finalEvalFrom(v.data, curRules);
+  const rulesMove = rulesDiff(curRules, nextRules).length > 0;
+  const running = rulesMove ? await runningCohort(v.program_id, { live: true }) : null;
+  const rulesWhy = running ? rulesLock(a, b.rules_reason, running) : null;
   const backup = await snapshotVersion(a, v.program_id, `قبل استرجاع النسخة ${v.number}`);
   const live = await liveRows(v.program_id);
   const plan = restorePlan(v.data, live);
@@ -762,19 +823,26 @@ export async function programRestore(a: Admin, b: Body) {
   if (plan.disableStages.length) must(await db.from('journey_stages').update({ active: false }).eq('program_id', v.program_id).in('key', plan.disableStages));
   if (plan.requirements.length) must(await db.from('stage_requirements').upsert(plan.requirements.map((r: any) => ({ ...r, program_id: v.program_id }))));
   if (plan.disableRequirements.length) must(await db.from('stage_requirements').update({ active: false }).in('id', plan.disableRequirements));
-  // ومواضع المعالم معها، فلا يبقى معلم في سبرنت لم يعد فيه محتواه
-  for (const [mid, key] of Object.entries(v.data?.milestone_stages || {})) must(await db.from('program_milestones').update({ stage_key: key }).eq('id', mid).eq('program_id', v.program_id));
+  // والمعالم كما كانت في النسخة: ما فيها يُكتب، وما ليس فيها يُعطَّل ولا يُحذف. ونسخة أقدم تعيد مواضعها وحدها
+  if (Array.isArray(v.data?.milestones)) {
+    const back = (v.data.milestones as any[]).map((m) => ({ ...m, program_id: v.program_id, updated_at: new Date().toISOString() }));
+    if (back.length) must(await db.from('program_milestones').upsert(back, { onConflict: 'id' }));
+    const keep = new Set(back.map((m) => m.id));
+    const extra = ((must(await db.from('program_milestones').select('id, active').eq('program_id', v.program_id)) || []) as any[]).filter((m) => m.active !== false && !keep.has(m.id)).map((m) => m.id);
+    if (extra.length) must(await db.from('program_milestones').update({ active: false }).in('id', extra));
+  } else for (const [mid, key] of Object.entries(v.data?.milestone_stages || {})) must(await db.from('program_milestones').update({ stage_key: key }).eq('id', mid).eq('program_id', v.program_id));
   // إعداد الوثيقة يعود كما كان في النسخة، وغيابه فيها يعني الافتراض
   if (JSON.stringify(capstoneSettingsDiff(v.data?.capstone_settings)) !== JSON.stringify(capstoneSettingsDiff(((await db.from('programs').select('*').eq('id', v.program_id).maybeSingle()).data as any)?.capstone_settings))) {
     must(await db.from('programs').update({ capstone_settings: capstoneSettingsDiff(v.data?.capstone_settings) }).eq('id', v.program_id));
   }
+  if (rulesMove) must(await db.from('programs').update({ final_eval: { ...nextRules, version: (Number(curRules?.version) || 0) + 1, effective_from: new Date().toISOString() } }).eq('id', v.program_id));
   // المسترجع يُحفظ نسخةً أحدث من النسخة الاحتياطية: «أحدث نسخة» (الدفعة الجديدة، وتغيير البرنامج، وزر الترقية) تقرأ
   // ما اختار المدير الرجوع إليه، لا ما تراجع عنه. نسخة مسترجعة لا تُحفظ (فارغة أو بقاعدة كاسرة) تُترك للمسودة ويُقال ذلك
   const after = await liveRows(v.program_id);
   const block = await versionBlock(after);
   const restoredAs = block ? null : await snapshotVersion(a, v.program_id, `استرجاع النسخة ${v.number}`);
   if (restoredAs) await audit('admin', a.email, 'program.version', 'program_versions', restoredAs.id, null, { number: restoredAs.number, label: restoredAs.label, auto: 'program.restore' });
-  await audit('admin', a.email, 'program.restore', 'program_versions', v.id, null, { number: v.number, backup: backup.number, restored_as: restoredAs?.number ?? null });
+  await audit('admin', a.email, 'program.restore', 'program_versions', v.id, null, { number: v.number, backup: backup.number, restored_as: restoredAs?.number ?? null, ...(rulesWhy ? { rules_reason: rulesWhy, cohort: running } : {}) });
   if (lock.override) await audit('admin', a.email, 'rubric.lock-override', 'programs', v.program_id, { rubric_fingerprint: lock.before }, { rubric_fingerprint: lock.after, reason: lock.reason, restored: v.number });
   // الدفعات مثبتة على نسخها: الاسترجاع لا يصل إلى دفعة قائمة حتى تُرقّى إلى النسخة المسترجعة
   return { success: true, restored: v.number, backup, restored_as: restoredAs, ...(block ? { restored_note: block.msg } : {}) };
@@ -785,7 +853,7 @@ export async function programCompare(b: Body) {
   const v = must(await db.from('program_versions').select('program_id, number, label, data').eq('id', String(b.version_id || '')).maybeSingle());
   if (!v) throw new Fail('النسخة غير موجودة', 404);
   const live = await liveRows(v.program_id);
-  return { success: true, version: { number: v.number, label: v.label }, diff: programDiff(v.data, await withMilestones(v.program_id, programSnapshot(live.stages, live.requirements))) };
+  return { success: true, version: { number: v.number, label: v.label }, diff: versionDiff(v.data, await withRules(v.program_id, programSnapshot(live.stages, live.requirements))) };
 }
 
 // ── الدفعات ──
@@ -949,6 +1017,11 @@ export async function cohortSave(a: Admin, b: Body) {
       const { data: e } = await db.from('experts').select('id, status, roles').eq('id', id).maybeSingle();
       if (canAdvise(e)) { row.advisor_expert_id = id; inherited = id; }
     }
+  }
+  // «ثبّت هذه الدفعة»: لا تنتقل إلى نسخة أحدث عند النشر، والترقية من ملفها باقية (publishHold). قبل الترحيل لا عمود فلا يُحفظ
+  if ('version_locked' in b) {
+    if (prev && !('version_locked' in prev)) throw new Fail(VERSION_LOCK_AR.notReady, 409, 'not_migrated');
+    if (prev) row.version_locked = b.version_locked === true;
   }
   // نمط الإشراف في طلبات الأقران (المرحلة 8): الأقران ويؤكّد الخبير، أو الخبير وحده، أو معًا
   if ('supervision' in b) row.supervision = cleanSupervision(b.supervision);
@@ -1166,9 +1239,15 @@ export async function cohortUpgrade(a: Admin, b: Body) {
     try { lock = rubricLockCheck({ locked: true, before: rubricBefore, after: rubricAfter, reason: b.rubric_reason }); }
     catch (e) { throw new Fail((e as Error).message, 409, 'rubric_locked'); }
   }
+  // قواعد التقييم تتغير على دفعة بدأت: قرار المدير الأعلى بسبب مكتوب، ولا تنتقل وحدها
+  let rulesWhy: string | null = null;
+  if (out.rules_locked) {
+    if (b.auto === true) throw new Fail(VERSION_HOLD_AR.rules, 409, 'rules_locked');
+    rulesWhy = rulesLock(a, b.rules_reason, c.name);
+  }
   const fromN = c.program_version_id ? (await db.from('program_versions').select('number').eq('id', c.program_version_id).maybeSingle()).data?.number ?? null : null;
   must(await db.from('cohorts').update({ program_version_id: to.id, ...plan.patch, updated_at: new Date().toISOString() }).eq('id', c.id));
-  await audit('admin', a.email, 'cohort.upgrade', 'cohorts', c.id, null, { from: fromN, to: to.number, affected, dropped: plan.dropped, ...(b.auto === true ? { auto: true } : {}) });
+  await audit('admin', a.email, 'cohort.upgrade', 'cohorts', c.id, null, { from: fromN, to: to.number, affected, dropped: plan.dropped, ...(rulesWhy ? { rules_reason: rulesWhy, rules: out.diff.rules } : {}), ...(b.auto === true ? { auto: true } : {}) });
   if (lock?.override) await audit('admin', a.email, 'rubric.lock-override', 'cohorts', c.id, { rubric_fingerprint: lock.before }, { rubric_fingerprint: lock.after, reason: lock.reason, upgrade_to: to.number });
   return out;
 }
@@ -1176,8 +1255,11 @@ export async function cohortUpgrade(a: Admin, b: Body) {
 async function upgradeView(c: any, to: { id: string | null; number: number; label: string; data: any }): Promise<any> {
   let from;
   if (c.program_version_id) from = (await db.from('program_versions').select('data').eq('id', c.program_version_id).single()).data?.data;
-  else { const live = await liveRows(c.program_id); from = programSnapshot(live.stages, live.requirements); }
+  else from = await snapshotData(c.program_id, await liveRows(c.program_id));
+  // نسخة أقدم من ترحيل المعالم لا تحملها، فأعضاؤها على ما في البرنامج الحي: يُقارن به
+  if (!Array.isArray(from?.milestones) || !from?.final_eval) from = { ...(await withRules(c.program_id, {})), ...from };
   const plan = upgradePlan({ cohort: c, from, to: to.data });
+  plan.diff = versionDiff(from, to.data);
   // مرحلة موقوفة لهذه الدفعة تصير محمية في النسخة الهدف (بند يحسمه النظام أو بوابة): الإيقاف يُسقط بندها من رحلة كل عضو،
   // فلا تُرقّى قبل أن يعيدها المدير من تبويب «الرحلة» بأثرها (الإعفاء أو الإعادة، القرار 12)
   const offBlocked = planUpgradeBlock({ stages: to.data?.stages || [], requirements: to.data?.requirements || [], schedule: plan.patch.schedule });
@@ -1191,8 +1273,9 @@ async function upgradeView(c: any, to: { id: string | null; number: number; labe
   const rubricAfter = capstoneSettingsFor(c, to.data?.capstone_settings || null).rubric;
   const rubricMoves = rubricDefFingerprint(rubricBefore) !== rubricDefFingerprint(rubricAfter);
   const rubricLocked = rubricMoves && (await R.cohortRubricLock(c.id)).locked;
-  const begun = !!c.starts_on && String(c.starts_on) <= new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
-  const out = { success: true, to: { id: to.id, number: to.number, label: to.label }, diff: plan.diff, dropped: plan.dropped, affected, blocked: plan.blocked || null, ...(begun && sprintsMove(from, to.data) ? { sprints_move: true } : {}), ...(rubricLocked ? { rubric_locked: true } : {}) };
+  const begun = startedCohort(c);
+  const out = { success: true, to: { id: to.id, number: to.number, label: to.label }, diff: plan.diff, dropped: plan.dropped, affected, blocked: plan.blocked || null, ...(c.version_locked === true ? { version_locked: true } : {}),
+    ...(begun && sprintsMove(from, to.data) ? { sprints_move: true } : {}), ...(begun && (plan.diff as any).milestones?.moves ? { marks_move: true } : {}), ...(begun && (plan.diff as any).rules?.length ? { rules_locked: true } : {}), ...(rubricLocked ? { rubric_locked: true } : {}) };
   return { out, plan, affected, rubricLocked, rubricBefore, rubricAfter };
 }
 
@@ -1224,9 +1307,9 @@ export async function extraWorkshopReq(a: Admin, cohortId: string, stageKey: str
   const live = await liveRows(c.program_id);
   let req = active(live.requirements).find((r: any) => r.stage_key === stageKey && eachWorkshop(r)) || null;
   // مسودة البرنامج تطابق نسخة الدفعة، إلا نشاط الورش الإضافية نفسه إن بقي من طلب انقطع قبل حفظ نسخته
-  const d = programDiff(version.data, programSnapshot(live.stages, live.requirements));
+  const d = versionDiff(version.data, await withRules(c.program_id, programSnapshot(live.stages, live.requirements)));
   const extra = d.added.filter((x: any) => x.code !== req?.code);
-  if (extra.length || d.removed.length || d.changed.length || d.stages.added.length || d.stages.removed.length || d.stages.changed.length) {
+  if (diffTouched({ ...d, added: extra })) {
     throw new Fail('في رحلة البرنامج تعديلات لم تُحفظ نسخةً بعد. احفظها نسخة ورقِّ الدفعة إليها (أو تراجع عنها) من «البرامج»، ثم أضف الورشة', 409, 'program_draft');
   }
   // قفل المعيار: النسخة الجديدة تحمل إعداد الوثيقة الحي، فإن غيّر معيار الدفعة النافذ وهي مقفلة لزم سبب مكتوب ويُسجَّل التجاوز،
@@ -1283,6 +1366,7 @@ async function progressOn(c: any, requirementIds: string[]) {
 
 // تسجيل مشاركين في دفعة. تسجيلاتهم السابقة تُعلَّم منسحبة. التقدم يبقى داخل البرنامج نفسه (معرفات متطلباته ثابتة)،
 // ويضيع بالنقل إلى دفعة على برنامج آخر، فذلك لا يمر إلا بتأكيد صريح (enrollImpact وconfirm_move).
+// ومن أنهى برنامجه السابق وله مبادرة لا يُنقل بلا اختيار لها (initiative: new أو keep، initiative-archive.ts)، ولا يُعد فاقدًا لرحلته.
 // والنقل اليدوي يتجاوز سعة الدفعة (capacity) عمدًا: السعة تحكم الإلحاق الآلي وحده (place_participant)، وتنبّه واجهة النقل حين تمتلئ.
 export async function cohortEnroll(a: Admin, b: Body) {
   const c = must(await db.from('cohorts').select('id, name, program_id, organization_id').eq('id', String(b.cohort_id || '')).maybeSingle());
@@ -1290,8 +1374,10 @@ export async function cohortEnroll(a: Admin, b: Body) {
   const ids = [...new Set((Array.isArray(b.participant_ids) ? b.participant_ids : []).filter(isUuid))].slice(0, 500) as string[];
   if (!ids.length) throw new Fail('اختر مشاركًا واحدًا على الأقل');
   await refuseDemo(ids);
+  const finished = await finishedMovers(ids, c as any);
+  const choose = needsInitiativeChoice(finished, b.initiative);
   // حارس النقل كما في حفظ الدفعة (P1): من له تقدم وتنقله الإلحاقة إلى دفعة على برنامج آخر يفقد رحلته، فلا يُنقل بصمت
-  if (b.confirm_move !== true) {
+  if (b.confirm_move !== true || choose) {
     const [cohorts, participants, enrollments, progress] = await Promise.all([
       all((f, t) => db.from('cohorts').select(COHORT_COLS).order('id').range(f, t)),
       // counting-exempt: جهات معرّفات اختارها المدير من قائمته (listFilter) لحارس النقل، لا عدّ
@@ -1299,12 +1385,14 @@ export async function cohortEnroll(a: Admin, b: Body) {
       allFor(ids, () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('id')),
       allFor(ids, () => db.from('participant_requirements').select('participant_id').order('participant_id').order('requirement_id')),
     ]);
-    const impact = enrollImpact({ participants, enrollments, progress, cohorts }, cohorts.find((x: any) => x.id === c.id) || c);
-    if (impact.moved) {
-      const extra = { affected: impact.moved, from: impact.from, to: impact.to };
-      throw new Fail(`${moveConfirmText(extra)} أكّد النقل إن كان مقصودًا.`, 409, 'confirm_move', extra);
+    const impact = enrollImpact({ participants: participants.filter((p: any) => !finished.has(p.id)), enrollments, progress, cohorts }, cohorts.find((x: any) => x.id === c.id) || c);
+    if (impact.moved || choose) {
+      const extra = { affected: impact.moved, from: impact.from, to: impact.to, ...(choose ? { finished: finished.size } : {}) };
+      const text = [impact.moved ? moveConfirmText(extra) : '', choose ? `${INITIATIVE_MOVE_AR.finished(finished.size)} ${INITIATIVE_MOVE_AR.choose}` : 'أكّد النقل إن كان مقصودًا.'];
+      throw new Fail(text.filter(Boolean).join(' '), 409, 'confirm_move', extra);
     }
   }
+  const initiatives = moveArchiver(a.email, finished, b.initiative);
   // من ينتقل فعلًا (إلحاق قائم في دفعة غير الهدف): تمديد مواعيد مراحله مُنح لنافذة دفعته السابقة، فيُلغى بعد النقل
   const movedIds = await movingFrom(ids, c.id);
   // النقل الذري (تصور المرحلة 4، م4، ترحيل 20261129240000): لكل مشارك في معاملة واحدة سحب إلحاقاته وإلحاقه بالهدف وحذف
@@ -1317,12 +1405,13 @@ export async function cohortEnroll(a: Admin, b: Body) {
       throw r.error;
     }
     atomic++;
+    await initiatives.moved(pid);
   }
   if (atomic) {
     await audit('admin', a.email, 'cohort.enroll', 'cohorts', c.id, null, { participants: ids.length });
     await clearStageExtensions(a, movedIds, c);
     for (const pid of movedIds) await closeParticipantWaiting(pid);
-    return { success: true, enrolled: ids.length };
+    return { success: true, enrolled: ids.length, ...initiatives.result() };
   }
   const now = new Date().toISOString();
   must(await db.from('enrollments').update({ status: 'withdrawn', updated_at: now }).in('participant_id', ids).neq('cohort_id', c.id).neq('status', 'withdrawn'));
@@ -1338,7 +1427,8 @@ export async function cohortEnroll(a: Admin, b: Body) {
   await clearStageExtensions(a, movedIds, c);
   // المنقول فعلًا: «ينتظرك» الوثيقة والبطاقة كانا لمهلة دفعته السابقة، فيُغلقان
   for (const pid of movedIds) await closeParticipantWaiting(pid);
-  return { success: true, enrolled: ids.length };
+  for (const pid of ids) await initiatives.moved(pid);
+  return { success: true, enrolled: ids.length, ...initiatives.result() };
 }
 
 // من بين ids من له إلحاق قائم في دفعة غير الهدف (ينتقل فعلًا). تعذّر القراءة يعيد الجميع، فلا يبقى تمديد قديم بصمت
@@ -1374,7 +1464,10 @@ async function clearStageExtensions(a: Admin, ids: string[], c: any) {
 export async function milestones(b: Body) {
   const pid = isUuid(b.program_id) ? String(b.program_id) : await defaultProgramId();
   const { data } = await db.from('program_milestones').select('*').eq('program_id', pid).order('sort');
-  return { success: true, program_id: pid, milestones: data || [] };
+  // cohort_id: معالم الدفعة كما يراها أعضاؤها (من نسختها)، لا مسودة البرنامج
+  const c = isUuid(b.cohort_id) ? must(await db.from('cohorts').select('program_id, program_version_id').eq('id', b.cohort_id).maybeSingle()) as any : null;
+  const v = c?.program_id === pid && c.program_version_id ? must(await db.from('program_versions').select('data').eq('id', c.program_version_id).maybeSingle()) as any : null;
+  return { success: true, program_id: pid, milestones: v ? pinnedMilestones(data || [], v.data) : data || [] };
 }
 
 export async function milestoneSave(a: Admin, b: Body) {
@@ -1399,7 +1492,11 @@ export async function milestoneSave(a: Admin, b: Body) {
 export async function milestoneDelete(a: Admin, b: Body) {
   const id = String(b.id || '');
   const { count } = await db.from('participant_milestones').select('milestone_id', { count: 'exact', head: true }).eq('milestone_id', id);
-  if (count) {
+  // ومعلم في نسخة محفوظة يعمل به أعضاؤها: حذف صفه يمنع تسجيل إنجازه، فيُعطَّل في المسودة وحدها
+  const own = count ? null : must(await db.from('program_milestones').select('program_id').eq('id', id).maybeSingle()) as any;
+  const pinned = own && ((must(await db.from('program_versions').select('data').eq('program_id', own.program_id)) || []) as any[])
+    .some((v) => (v.data?.milestones || []).some((m: any) => m.id === id) || (v.data?.milestone_stages && id in v.data.milestone_stages));
+  if (count || pinned) {
     must(await db.from('program_milestones').update({ active: false, updated_at: new Date().toISOString() }).eq('id', id));
     await audit('admin', a.email, 'milestone.disable', 'program_milestones', id);
     return { success: true, disabled: true };
@@ -1624,10 +1721,16 @@ export async function groupOf(participantId: string, cohortId: string | null) {
 
 // دفعة جارية في البرنامج: بدأت ولم تنتهِ (يُقفل أثناءها ما يُقاس به)
 // «جارية» بالتعريف الواحد (cohort-running.js، P10): الاستعلام يضيّق بالتاريخ، والحكم لـisRunning نفسه
-export async function runningCohort(programId: string | null) {
+// live: الجارية التي تقرأ قواعد التقييم من البرنامج الحي (بلا نسخة، أو نسختها أقدم من أن تحملها)، فتعديله يصلها فورًا
+export async function runningCohort(programId: string | null, { live = false } = {}) {
   const today = new Date().toISOString().slice(0, 10);
-  let q = db.from('cohorts').select('name, status, starts_on, ends_on').lte('starts_on', today).or(`ends_on.is.null,ends_on.gte.${today}`).in('status', [...LIVE]).limit(50);
+  let q = db.from('cohorts').select('name, status, starts_on, ends_on, program_version_id').lte('starts_on', today).or(`ends_on.is.null,ends_on.gte.${today}`).in('status', [...LIVE]).limit(50);
   if (programId) q = q.eq('program_id', programId);
   const { data } = await q;
-  return (data || []).find((c: any) => isRunning(c, today))?.name || null;
+  const near = (data || []) as any[];
+  if (!live) return near.find((c: any) => isRunning(c, today))?.name || null;
+  const on = near.filter((c) => isRunning(c, today));
+  const vIds = [...new Set(on.map((c) => c.program_version_id).filter(Boolean))];
+  const held = new Set(vIds.length ? ((must(await db.from('program_versions').select('id, data').in('id', vIds)) || []) as any[]).filter((v) => v.data?.final_eval).map((v) => v.id) : []);
+  return on.find((c) => !held.has(c.program_version_id))?.name || null;
 }

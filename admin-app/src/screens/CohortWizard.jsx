@@ -12,6 +12,7 @@ import { WIZARD_STEPS, wizardBlock, wizardBody, wizardNotes } from '../cohort-hu
 import { newCohortAdvisorAr } from '../team.js';
 import { orgProgram, orgProgramLine } from '../../../supabase/functions/leaders-api/logic.js';
 import '../cohort-editor.css';
+import { VERSION_FLOW_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 const defaultName = (v, orgs) => {
   const o = orgs.find((x) => x.id === v.organization_id);
@@ -21,7 +22,7 @@ const defaultName = (v, orgs) => {
 // كل دفعة تُثبَّت على أحدث نسخة من برنامجها (ترحيل 20261116110000)، فلا خيار هنا: سطر يقول على أي نسخة ولماذا
 // والبرنامج بلا متطلبات لا يُعد بنسخة: لا تُنشأ عليه دفعة، ويقف المعالج عنده (wizardBlock)
 const versionLine = (p) => (p.versions?.length
-  ? `تُثبَّت الدفعة على أحدث نسخة محفوظة (النسخة ${p.versions[0].number}: ${p.versions[0].label}). تحميها من أي تعديل لاحق على البرنامج حتى ترقّيها بنفسك.`
+  ? `تُثبَّت الدفعة على أحدث نسخة محفوظة (النسخة ${p.versions[0].number}: ${p.versions[0].label}). ${VERSION_FLOW_AR.cohort}`
   : !p.requirements ? 'البرنامج بلا متطلبات بعد، فلا نسخة تُثبَّت عليها الدفعة. ابنِ رحلته أولًا أو اختر برنامجًا آخر.'
     : 'لا نسخة محفوظة لهذا البرنامج بعد: تُحفظ نسخته الأولى من حاله الآن عند الإنشاء، وتُثبَّت الدفعة عليها.');
 

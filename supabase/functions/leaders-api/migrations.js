@@ -299,6 +299,8 @@ export const MIGRATIONS = [
   '20261222130000_leaders_admin_calendar',
   '20261223100000_leaders_my_calendar_sprint_pulse',
   '20261223110000_leaders_truthful_intro_texts',
+  '20261223120000_leaders_certificate_per_program',
+  '20261223130000_leaders_version_rules_and_lock',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -502,4 +504,6 @@ export const MIGRATION_GATES = {
   '20261222130000_leaders_admin_calendar': ["tolerant", "قبله تقول بطاقة «تقويمي» في إعدادات الحساب إنها غير مفعّلة بعد، ولا رابط يُصدر، وكل ما عداها يعمل كما كان"],
   '20261223100000_leaders_my_calendar_sprint_pulse': ["tolerant", "قبله لا تظهر بطاقة «تقويم رحلتي» ولا سؤالا ما بعد السبرنت، ولا خلاصتهما على اللوحة، وكل ما عداها يعمل كما كان"],
   '20261223110000_leaders_truthful_intro_texts': ["tolerant", "نص عرض وحده: مقدمة القياس تُقرأ كما هي قبل الترحيل وبعده، ولا سؤال ولا درجة ولا تفعيل يتغير."],
+  '20261223120000_leaders_certificate_per_program': ["tolerant", "قبله يرفض الفهرس القديم شهادة برنامج ثانٍ وحدها: يُقرأ تعذّرًا بتنبيه تشغيل ولا يَعِد البريد بها، وكل شهادة قائمة تعمل كما كانت"],
+  '20261223130000_leaders_version_rules_and_lock': ["tolerant", "الدالة الأقدم لا تقرأ الحقلين ولا العمود. والدالة الجديدة قبله تقرأ المعالم والقواعد من البرنامج الحي لنسخة"],
 };
