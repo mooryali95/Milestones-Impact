@@ -164,6 +164,7 @@ test('الجهات: البطاقات ولوحة الجهة ورابط الحمل
   await expect(page.getByText('مسارات بانتظار اعتمادك: 1')).toBeVisible();
   await page.getByRole('button', { name: 'لوحة الجهة' }).click();
   await expect(page.getByText('https://leaders.sunkvalue.com/j/wt01')).toBeVisible();
+  await page.getByText('رابط الدعوة والحملات').click();
   await page.getByLabel('اسم الحملة').fill('واتساب');
   await page.getByRole('button', { name: 'نسخ رابط الحملة' }).click();
   await expect(page.getByRole('status')).toContainText('اسم الحملة');

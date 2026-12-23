@@ -502,7 +502,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
           </div>
         </div>
         {!isNone && (
-          <div className="la-linkbar">
+          <details className="org-link"><summary>رابط الدعوة والحملات</summary><div className="la-linkbar">
             <code className="la-invite" dir="ltr">{inviteUrl(o)}</code>
             {domainsOf(o).length ? <span className="la-domains">{domainsOf(o).map((x) => <span key={x} dir="ltr">{x}</span>)}</span>
               : <small>لا مواقع مرتبطة{canWrite ? '؛ أضف موقع الجهة من «تحرير» ليُنسب زوارها تلقائيًا' : ''}</small>}
@@ -510,7 +510,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
               <input dir="ltr" aria-label="اسم الحملة" placeholder="اسم الحملة: whatsapp, email…" maxLength={40} value={campaign} onChange={(e) => setCampaign(e.target.value)} />
               <button className="btn-sm ghost" onClick={copyCampaign}>نسخ رابط الحملة</button>
             </span>
-          </div>
+          </div></details>
         )}
         <OrgAlert o={o} s={d.sponsor?.summary} />
         <div className="la-org-hero-grid">
