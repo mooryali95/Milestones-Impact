@@ -16,7 +16,7 @@ select true as ok,
 -- 2) العدد: المرشحون ومن سيُنقل ومن يبقى بسببه، والمستثنون بأسبابهم. ok = لا أحد سيُنقل (صحيح بعد الترحيل)
 with pool as (
   -- في المنصة العامة بجهة، غير تجريبي ولا موقوف ولا منسحب، وجهته لها دفعة مفتوحة أو جارية غير المنصة: من يمكن أن يرشَّح
-  select pa.id, pa.full_name, pa.organization_id, pa.is_test, e.status as enr_status, c.program_id as platform_program,
+  select pa.id, pa.organization_id, pa.is_test, e.status as enr_status, c.program_id as platform_program,
          md5(regexp_replace(coalesce(pa.full_name, ''), '^[\s ]+|[\s ]+$', '', 'g')) in ('fabd495fc8a7654531ea1b20e4260a4a', '95f8958a8fbcda02de1a8a5cf8f4f3a9', '34bba4869d4a4a9b23ca3d3b021ffa9b', '406c5913519e5427b9a6717e29cf2f12', 'a3b0d8be3bc69a1c348a6f2ec974a3eb') as named_test
     from leaders.participants pa
     join leaders.enrollments e on e.participant_id = pa.id and e.status <> 'withdrawn'
@@ -56,7 +56,7 @@ holders as (
   where not pa.is_demo and not pa.is_test and pa.merged_into is null),
 judged as (
   -- الدفعة الهدف كما في org_target_cohort: أحدث مفتوحة أو جارية غير الاستقبال، وإلا الاستقبال بأي حال
-  select k.id, k.full_name, t.id as target_id, t.name as target_name, t.status, o.seats,
+  select k.id, t.id as target_id, t.status, o.seats,
          (select count(*) from leaders.enrollments e where e.cohort_id = t.id and e.status <> 'withdrawn') as members,
          (select count(*) from holders h where h.org = k.organization_id) as used,
          exists (select 1 from holders h where h.org = k.organization_id and h.pid = k.id) as holds,
@@ -84,10 +84,10 @@ select count(*) filter (where why is null) = 0 as ok,
        || ' · قرار رعاية=' || (select count(*) from flagged where decided is not null) as detail
   from verdict;
 
--- 3) المعاينة: كل مرشح ودفعته الهدف ومتسعها، أو سبب بقائه
+-- 3) المعاينة: كل مرشح ودفعته الهدف (بمعرّفيهما المختصرين) ومتسعها، أو سبب بقائه
 with pool as (
   -- في المنصة العامة بجهة، غير تجريبي ولا موقوف ولا منسحب، وجهته لها دفعة مفتوحة أو جارية غير المنصة: من يمكن أن يرشَّح
-  select pa.id, pa.full_name, pa.organization_id, pa.is_test, e.status as enr_status, c.program_id as platform_program,
+  select pa.id, pa.organization_id, pa.is_test, e.status as enr_status, c.program_id as platform_program,
          md5(regexp_replace(coalesce(pa.full_name, ''), '^[\s ]+|[\s ]+$', '', 'g')) in ('fabd495fc8a7654531ea1b20e4260a4a', '95f8958a8fbcda02de1a8a5cf8f4f3a9', '34bba4869d4a4a9b23ca3d3b021ffa9b', '406c5913519e5427b9a6717e29cf2f12', 'a3b0d8be3bc69a1c348a6f2ec974a3eb') as named_test
     from leaders.participants pa
     join leaders.enrollments e on e.participant_id = pa.id and e.status <> 'withdrawn'
@@ -127,7 +127,7 @@ holders as (
   where not pa.is_demo and not pa.is_test and pa.merged_into is null),
 judged as (
   -- الدفعة الهدف كما في org_target_cohort: أحدث مفتوحة أو جارية غير الاستقبال، وإلا الاستقبال بأي حال
-  select k.id, k.full_name, t.id as target_id, t.name as target_name, t.status, o.seats,
+  select k.id, t.id as target_id, t.status, o.seats,
          (select count(*) from leaders.enrollments e where e.cohort_id = t.id and e.status <> 'withdrawn') as members,
          (select count(*) from holders h where h.org = k.organization_id) as used,
          exists (select 1 from holders h where h.org = k.organization_id and h.pid = k.id) as holds,
@@ -146,10 +146,10 @@ verdict as (
                    when seats is not null and not holds and used >= seats then 'full' when program_differs then 'program_differs' end as why
     from judged j)
 select true as ok, coalesce(string_agg(
-         coalesce(full_name, '') || ' → ' || coalesce(target_name || ' (مسجلون ' || members || ' · مقاعد الجهة ' || used || '/' || coalesce(seats::text, '∞')
+         left(id::text, 8) || ' → ' || coalesce('دفعة ' || left(target_id::text, 8) || ' (مسجلون ' || members || ' · مقاعد الجهة ' || used || '/' || coalesce(seats::text, '∞')
            || case when holds then ' · يشغل مقعدًا' else '' end || ')', 'لا دفعة')
          || case why when 'full' then ' · يبقى: مقاعد الجهة ممتلئة' when 'closed' then ' · يبقى: مغلقة' when 'program_differs' then ' · يبقى: برنامج مختلف' when 'no_intake' then ' · يبقى' else '' end,
-         ' · ' order by full_name), 'لا مرشحين') as detail
+         ' · ' order by id), 'لا مرشحين') as detail
   from verdict;
 
 -- 4) بعد الترحيل: لا إلحاق مزدوج

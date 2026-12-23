@@ -62,18 +62,20 @@ export function applyProposals(chapters, proposals, registry) {
 }
 
 const md = (s) => String(s || '').replace(/\|/g, '\\|').replace(/\n+/g, ' ');
+// الناتج يُطبع في سجل علني ويُودع في مستودع علني: المقترح بمعرّفه المختصر، بلا اسم كاتبه ولا معتمده ولا سببه. تفصيله في لوحة الإدارة
+const short = (id) => String(id || '').slice(0, 8);
 export function renderProposals({ from, to, applied, skipped }) {
   const out = [`# المقترحات المعتمدة في كتاب القائد ${to} (من ${from})`, '',
     '> مولَّد بـ `scripts/handbook/release.mjs` من مقترحات الكتاب الأم المعتمدة. لا يُحرَّر يدويًا. تقرير الأثر في IMPACT.md بجانبه.', '',
     `**دخل الإصدار:** ${applied.length} · **تُخطّي:** ${skipped.length}`, ''];
   if (applied.length) {
-    out.push('## ما دخل', '', '| الباب | القسم | السبب | كتبه | اعتمده |', '|---|---|---|---|---|');
-    for (const p of applied) out.push(`| ${p.dimension}/${p.chapter_key} | ${md(targetLabel(p.section))}${p.new_section && p.new_section !== p.section ? ` ← ${md(p.new_section)}` : ''} | ${md(p.reason)} | ${md(p.author_name)} | ${md(String(p.decided_by || '').split('@')[0])} |`);
+    out.push('## ما دخل', '', '| الباب | القسم | المقترح |', '|---|---|---|');
+    for (const p of applied) out.push(`| ${p.dimension}/${p.chapter_key} | ${md(targetLabel(p.section))}${p.new_section && p.new_section !== p.section ? ` ← ${md(p.new_section)}` : ''} | ${short(p.id)} |`);
     out.push('');
   }
   if (skipped.length) {
     out.push('## ما تُخطّي (يبقى معتمدًا، ويحدّثه كاتبه ليدخل إصدارًا لاحقًا)', '');
-    for (const p of skipped) out.push(`- ${p.dimension || '?'}/${p.chapter_key || '?'} «${targetLabel(p.section)}» (${p.author_name || ''}): ${p.why}`);
+    for (const p of skipped) out.push(`- ${p.dimension || '?'}/${p.chapter_key || '?'} «${targetLabel(p.section)}» (${short(p.id)}): ${p.why}`);
     out.push('');
   }
   return `${out.join('\n').trim()}\n`;

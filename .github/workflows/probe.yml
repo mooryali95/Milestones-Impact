@@ -2,7 +2,9 @@ name: Production probe
 
 # مسبار احتياطي كل ثلاث ساعات (كان كل ساعة حتى 2026-11-11؛ خُفّض لترشيد دقائق Actions، فكل تشغيل يُحتسب دقيقة كاملة): طلب حقيقي إلى كل دالة تخدم واجهة (leaders-api وadmin-api وuser-api،
 # وsend-otp لنموذج التواصل منذ 2026-11-18) يمر بالقاعدة، وفحص صحة GET بلا أثر للخطافين (creem-webhook وleaders-hooks)، وصفحات المنصات الثلاث،
-# وحارس الفحوص الليلية (يحمرّ إن مرت 36 ساعة على أي منها بلا نجاح). فشل أي منها يُفشل السير، فيصل المالك بريد GitHub عن فشل سير العمل.
+# واتساق المنصات الثلاث الأخرى. فشل أي منها يُفشل السير، فيصل المالك بريد GitHub عن فشل سير العمل، والأحمر هنا تعطل حقيقي وحده:
+# حارس الفحوص الليلية (36 ساعة) في سير مستقل باسمه، nightly-watch.yml، منذ 2026-12-23. كان خطوة هنا فأبقى المسبار أحمر 18 يومًا
+# والخدمة سليمة، فلم يكن تعطل حقيقي ليظهر.
 # جدولة GitHub قد تتأخر ساعات، فالمراقب الخارجي كل 5 دقائق (RUNBOOK.md) هو الأساس
 # وهذا شبكة أمان له.
 
@@ -13,8 +15,6 @@ on:
 
 permissions:
   contents: read
-  # حارس الفحوص الليلية يقرأ سجل Actions وحده
-  actions: read
 
 jobs:
   probe:
@@ -69,16 +69,10 @@ jobs:
           probe https://leaders.sunkvalue.com/ https://mi-leaders.pages.dev/
           probe https://mi.sunkvalue.com/
           probe https://admin.sunkvalue.com/ https://mi-admin.pages.dev/
-      # ش11: فشل الفوترة أوقف الفحوص الليلية أيامًا بلا إشارة تخصه. يقرأ سجل Actions وحده
       - uses: actions/checkout@v7
         if: always()
         with:
           sparse-checkout: scripts/ops
-      - name: Nightly checks succeeded within 36 hours
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/ops/nightly-watch.mjs
       # المنصات التي لا تمر بوظيفة النشر (SSPDF والمخطِّط والمصفوفة): صفحتها الحية وكل ملف JS وCSS تشير إليه يُخدم بنوعه.
       # أُضيف في 2026-12-07 بعد أن خُزّنت صفحة HTML تحت اسم حزمة SSPDF في الحافة ولم يرها فحص
       - name: Platforms serve what their pages reference

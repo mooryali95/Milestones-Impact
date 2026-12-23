@@ -1,5 +1,5 @@
 {
-  "note": "استثناءات فحص RLS (scripts/db/rls-audit.mjs) باسم الجدول الكامل (مخطط.جدول، وللدالة مخطط.اسم(معاملاتها))، ولكل منها قواعده (no-rls، rls-bypass-grant، grant-no-policy، view-grant، foreign-grant، sequence-grant، definer-exposed) وسببه في reason. استثناء بلا سبب أو لا يطابق مخالفة قائمة يُفشل الفحص. دوال SECURITY DEFINER تُقرأ صلاحيتها من اللقطة (قسم ACL في introspect.sql)، والحية تُفحص بـ scripts/db/definer-privileges.mjs (migrate.yml، الوضع privileges).",
+  "note": "استثناءات فحص RLS (scripts/db/rls-audit.mjs) باسم الجدول الكامل (مخطط.جدول، وللدالة مخطط.اسم(معاملاتها))، ولكل منها قواعده (no-rls، rls-bypass-grant، grant-no-policy، view-grant، foreign-grant، sequence-grant، definer-exposed، وقواعد حدود المخطِّط planner-* الموصوفة في السكربت) وسببه في reason. planner-definer-reach يحمل وجهاته بأسمائها في reaches. وlive_only: true لكائن للمخطِّط قائم في الحية وحدها. استثناء بلا سبب أو لا يطابق مخالفة قائمة يُفشل الفحص. دوال SECURITY DEFINER تُقرأ صلاحيتها من اللقطة (قسم ACL في introspect.sql)، والحية تُفحص بـ scripts/db/definer-privileges.mjs (migrate.yml، الوضع privileges).",
   "tables": {
     "public.eco_my_quota(p_app text)": {
       "rules": [
@@ -18,6 +18,15 @@
         "definer-exposed"
       ],
       "reason": "ممنوحة لـ authenticated عمدًا (20261130060000 سحبها من public وanon): تستدعيها سياسات RLS على جداول planner_* بصلاحية المستخدم المسجَّل، وتقرأ قيمة منطقية عن المعرّف المُمرَّر وحده، فلا تكشف صفوفًا"
+    },
+    "public.planner_hook_secret()": {
+      "rules": [
+        "planner-definer-reach"
+      ],
+      "reaches": [
+        "vault.decrypted_secrets"
+      ],
+      "reason": "تقرأ بصلاحية مالكها سرًا واحدًا باسمه (planner_hook_secret) من مخزن الأسرار، وهو سر خطاف المخطِّط نفسه، ولا ينفذها إلا service_role"
     },
     "public.planner_is_approved(uid uuid)": {
       "rules": [
@@ -39,7 +48,8 @@
     },
     "public.planner_keepalive_ping()": {
       "rules": [
-        "definer-exposed"
+        "definer-exposed",
+        "planner-anon-exec"
       ],
       "reason": "تبقى ممنوحة لـ anon عمدًا: مستدعيها نبضة خارجية تبقي المشروع نشطًا وقد تنادي بمفتاح anon، وأثرها تحديث صف واحد في planner_heartbeat (id = 1) وإرجاع وقت النبضة السابقة، فلا بيانات شخصية ولا تضخم"
     },
@@ -48,6 +58,15 @@
         "definer-exposed"
       ],
       "reason": "منح authenticated مقصود في 20261021130000: تعيد معرّف مستخدم معتمد لبريد بعينه للمشاركة، ولا تعمل إلا لمستدعٍ معتمد (planner_is_approved(auth.uid()))"
+    },
+    "public.planner_notify_workbench()": {
+      "rules": [
+        "planner-definer-reach"
+      ],
+      "reaches": [
+        "vault.decrypted_secrets"
+      ],
+      "reason": "دالة محفز تقرأ بصلاحية مالكها سرًا واحدًا باسمه (planner_hook_secret) من مخزن الأسرار، وهو سر خطاف المخطِّط نفسه، ولا ينفذها إلا service_role"
     },
     "public.planner_owns_project(pid text, uid uuid)": {
       "rules": [

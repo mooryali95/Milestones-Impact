@@ -91,7 +91,7 @@ jobs:
           {
             echo "## كتاب القائد ${VER} من مقترحات الكتاب الأم المعتمدة"
             echo
-            echo "مولَّد بسير «Handbook release» (\`scripts/handbook/release.mjs\`). راجع \`supabase/content/handbook/${VER}/PROPOSALS.md\` (ما دخل ولماذا ومن كتبه واعتمده، وما تُخطّي) و\`IMPACT.md\` (الأثر)."
+            echo "مولَّد بسير «Handbook release» (\`scripts/handbook/release.mjs\`). راجع \`supabase/content/handbook/${VER}/PROPOSALS.md\` (ما دخل وما تُخطّي بمعرّف كل مقترح، وتفصيله في لوحة الإدارة) و\`IMPACT.md\` (الأثر)."
             echo
             echo "### يمس"
             echo "- \`supabase/content/handbook/${VER}/\` (إصدار جديد)، و\`sections.json\` و\`sections.lock\` و\`handbook-section-ids.js\`"

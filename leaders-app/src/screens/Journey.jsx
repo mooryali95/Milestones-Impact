@@ -20,7 +20,7 @@ import { ErrorBox, JourneySkeleton, POPUP_BLOCKED } from '../ui.jsx';
 import { ADD_TO_CALENDAR_AR, downloadIcs, icsFileName, icsFor, sessionEvent } from '../ics.js';
 import { CERT_KIND_AR, certKindAr, countAr, DOC_EXPORT_FAILED_AR, sessionsBookedAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { sessionsAr } from '../../../supabase/functions/leaders-api/journey.js';
-import { OPTIONAL_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/optional.js';
+import { countsItem, OPTIONAL_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/optional.js';
 import { FOCUS_ALSO_AR } from '../../../supabase/functions/leaders-api/focus.js';
 import { linkPending, SESSION_LINK_LATER_AR, SESSION_TBD_AR, surveyQuestions } from '../../../supabase/functions/leaders-api/logic.js';
 import Activity, { CheckinHelp } from './Activities.jsx';
@@ -33,7 +33,7 @@ import { CommitmentCard } from './Commitments.jsx';
 import { GuidancePanel } from './Guidance.jsx';
 import { openConsult, useConsultReady } from '../consult.js';
 import { CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
-import { currentStages } from '../../../supabase/functions/leaders-api/journey-map.js';
+import { COACH_UNSET_AR, coachingHeld, currentStages, unscheduledCoaching } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { FINAL_ASK_DETAIL_AR, FINAL_NO_DETAIL_AR, finalDetailView, finalView, fmtDate, fmtTime, fmtWhen, holdLine, lateBannerAr, lateByAr, MILESTONE_DEF_AR, lateShortAr, stageDates, stageOffAr, stageTally, stagesOfAr } from '../journey-copy.js';
 import { foldStore, stageFoldId } from '../journey-folds.js';
 import { canReplaceFile } from '../../../supabase/functions/leaders-api/upload-file.js';
@@ -511,11 +511,14 @@ function Stage({ stage, n, expanded, onToggle, level = 4, journey = [], narrow =
 
 // الخطوة التالية: أول متطلب يستطيع المشارك إنجازه بنفسه في المرحلة الحالية
 // جلستك القادمة: أقرب جلسة ورشة لم تنتهِ، من بنود الرحلة نفسها (مصدرها workshop_sessions). في نافذتها تفتح القاعة.
+// ومعها جلسات التوجيه المحجوزة: لها زر انضمامها لا القاعة، وعنوان الجماعية ومستشارها ومكانها كما في الأنشطة.
 // وبلا جلسة مؤرخة قادمة: أول جلسة لم يُحدد موعدها بعد (J1)، فيظهر «لك جلسة سيُعلن موعدها» لا تاريخ 1970
 export function nextSession(journey, now = Date.now()) {
   // وطريقة توثيق بندها مع كل جلسة، فيظهر «سجّل حضوري» للجلسة الحضورية الجارية التي تُوثَّق بالرمز (CheckinHelp)
   const all = (journey || []).flatMap((st) => (st.items || []).filter((i) => i.activity?.type === 'workshop').flatMap((i) => (i.activity.sessions || []).map((x) => ({ ...x, verify: i.activity.verify }))));
-  const dated = all.filter((x) => x.starts_at && x.ends_at && new Date(x.ends_at).getTime() > now).sort((x, y) => String(x.starts_at).localeCompare(String(y.starts_at)));
+  const coach = (journey || []).flatMap((st) => (st.items || []).filter((i) => i.activity?.type === 'coaching').flatMap((i) => (i.activity.sessions || []).filter((x) => x.status === 'booked')
+    .map((x) => ({ id: x.id, coaching: true, title: (x.group && x.title) || i.title_ar, starts_at: x.starts_at, ends_at: x.ends_at, join_url: x.join_url || null, mode: (x.group && x.mode) || i.activity.mode, location: x.group ? x.location : i.activity.location, trainer: x.with || '' }))));
+  const dated = [...all, ...coach].filter((x) => x.starts_at && x.ends_at && new Date(x.ends_at).getTime() > now).sort((x, y) => String(x.starts_at).localeCompare(String(y.starts_at)));
   return dated[0] || all.find((x) => (!x.starts_at || !x.ends_at) && !x.attended) || null;
 }
 // ملف تقويم يُنزَّل من الجهاز: من ics.js المشترك مع شاشة الأنشطة (المعرّف والتذكيران والطي نفسها)، فلا يتكرر الحدث
@@ -528,7 +531,9 @@ export function NextSession({ session, onHall, onCheckedIn }) {
   // العنوان «لك جلسة سيُعلن موعدها» يقول ذلك، فلا يُكرر في السطر
   // الصيغة نفسها التي في قائمة الجلسات داخل المرحلة (journey-copy.js)
   const when = undated ? '' : fmtWhen(session.starts_at);
-  const download = () => downloadIcs(sessionEvent(session), icsFileName(session.title, session.starts_at));
+  const download = () => downloadIcs({ ...sessionEvent(session), ...(session.join_url ? { url: session.join_url } : {}) }, icsFileName(session.title, session.starts_at));
+  // جلسة التوجيه: زر انضمامها يظهر قبلها بربع ساعة كما في الأنشطة
+  const coachNow = session.coaching && !undated && Date.now() > new Date(session.starts_at).getTime() - 15 * 6e4 && Date.now() < new Date(session.ends_at).getTime();
   return (
     <div className={`next-card j-session${session.open ? ' live' : ''}`} data-tour="next-session">
       <span className="k">{session.open ? 'جلستك الآن' : undated ? 'لك جلسة سيُعلن موعدها' : 'جلستك القادمة'}</span>
@@ -539,6 +544,7 @@ export function NextSession({ session, onHall, onCheckedIn }) {
       <CheckinHelp session={session} onDone={onCheckedIn} />
       <div className="row">
         {session.open && onHall && <button className="btn sm" onClick={onHall}>ادخل القاعة</button>}
+        {coachNow && session.join_url && <a className="btn sm" href={session.join_url} target="_blank" rel="noopener noreferrer">انضم الآن</a>}
         {!undated && <button className="btn ghost sm" aria-label={PHONE_UI.addToCal(session.title)} onClick={download}>{ADD_TO_CALENDAR_AR}</button>}
       </div>
     </div>
@@ -546,13 +552,27 @@ export function NextSession({ session, onHall, onCheckedIn }) {
 }
 
 // المرحلة الاختيارية أو «عند الحاجة» لا تكون «خطوتك التالية» (تقييم سفراء H2): لا يُدعى المشارك إلى ما لا يُحسب عليه ولا يملك بدءه
-function nextStep(journey) {
+// وجلسة التوجيه خطوة ما دام يحجزها بنفسه: ما ينتظر موعدًا أو يومها أو تأكيد حضورها لا يحجب عملًا يستطيعه (coachingHeld، ويقرؤه التذكير)
+export function nextStep(journey) {
   for (const st of journey.filter((s) => s.status === 'active' && (s.stage_mode || 'required') === 'required')) {
     const it = st.items.find((i) => i.status === 'returned')
-      || st.items.find((i) => i.status === 'pending' && !i.auto && i.kind !== 'meeting' && i.activity?.type !== 'workshop');
+      || st.items.find((i) => i.status === 'pending' && !i.auto && i.kind !== 'meeting' && i.activity?.type !== 'workshop' && !coachingHeld(i));
     if (it) return { stage: st, item: it };
   }
   return null;
+}
+
+/** لا خطوة بيده وبقيت جلسة توجيه لم يُحدد موعدها في مرحلة جارية: يُقال من يحدده بدل شاشة بلا خطوة ولا سبب @param {any[]} journey */
+export const sessionUnset = (journey) => journey.filter((s) => s.status === 'active' && s.lane !== 'service' && (s.stage_mode || 'required') === 'required')
+  .flatMap((s) => (s.items || []).filter((i) => countsItem(i) && unscheduledCoaching(i)).map((item) => ({ stage: s, item })))[0] || null;
+export function SessionUnset({ wait }) {
+  return (
+    <div className="next-card" data-testid="session-unset" role="status">
+      <span className="k">بانتظار موعد</span>
+      <b>{wait.item.title_ar}</b>
+      <span className="small muted">{COACH_UNSET_AR}. {wait.stage.title_ar}</span>
+    </div>
+  );
 }
 
 // unit: اسم وحدة الرحلة إن كانت سبرنتات، فتُقال خطواتها الخمس بدل «كل مرحلة قائمة تحقق»
@@ -1163,6 +1183,8 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   const upcoming = approved ? nextSession(journey) : null;
   // سطر العودة وشريط الخطوة التالية (المرحلة 1 من تصور سهولة الاستخدام): من المراحل نفسها، وزر أساسي واحد ثابت أسفل الشاشة
   const returnLine = returnStateAr(journey);
+  // وفي رحلة السبرنتات تقوله بطاقة الأسبوع، وهذا لما بعد السبرنتات
+  const unset = approved && !next && !inHall && sp?.kind !== 'sprint' && participant.status !== 'completed' ? sessionUnset(journey) : null;
   const step = next?.stage.sprint ? kit.stepAction(next.item) : null;
   const act0 = participant.status === 'completed' || inHall ? null : nextAction({ next, reading: closing ? null : reading, approved });
   const act = act0?.kind === 'item' && step ? { ...act0, label: step.label } : act0;
@@ -1303,7 +1325,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
         <aside className="j-side" aria-label="ما تفعله الآن">
           {/* دفعة المحور («ركّز على المبادرة»، focus.js): الوثيقة في الصدارة دائمًا بنسبتيها، وبقية الرحلة «متاح لك أيضًا» */}
           {approved && me.focus && <InitiativeNow progress={me.progress} focus={me.focus} onOpen={onCapstone} />}
-          {sp?.kind !== 'sprint' && (next || (!closing && (reading || upcoming))) && (
+          {sp?.kind !== 'sprint' && (next || unset || (!closing && (reading || upcoming))) && (
             <div className="next-grid j-next" data-tour="next-step">
               {!closing && upcoming && upcoming.open && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />}
               {next && (
@@ -1316,6 +1338,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
                   {!(act && act.kind === 'item' && !act.disabled) && <div className="row"><button className="btn ghost sm" onClick={() => goTo(next.stage.key, next.item.id)}>اذهب إليها</button></div>}
                 </div>
               )}
+              {unset && <SessionUnset wait={unset} />}
               {!closing && upcoming && !upcoming.open && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />}
               {!closing && reading && (
                 <div className="next-card">

@@ -59,7 +59,7 @@ function Readiness({ items }) {
               <span>{x.label}
                 {x.refs?.length > 0 && <span className="la-ready-refs">{x.refs.map((r) => <a key={r.id} className="la-chip warn" href={refHref(r)}>{r.name}</a>)}</span>}
               </span>
-              {x.where && !x.refs?.length && <a className="la-link" href={`#/leaders/${x.where}`}>اضبطه ←</a>}
+              {x.where && !x.unchecked && !x.refs?.length && <a className="la-link" href={`#/leaders/${x.where}`}>اضبطه ←</a>}
             </li>
           ))}
         </ul>
@@ -78,17 +78,17 @@ function Readiness({ items }) {
 function OrgsReadiness({ orgs }) {
   const rows = orgsReadinessRows(orgs);
   if (!rows.length) return null;
-  const ready = rows.filter((x) => !x.r.missing).length;
+  const ready = rows.filter((x) => !x.r.missing && !x.r.unchecked).length;
   return (
     <section id="ph-orgs" tabIndex={-1} className="la-card la-ready" aria-label="جاهزية الجهات">
       <div className="la-row between"><h3>جاهزية الجهات</h3><span className="la-muted">{ready} من {rows.length} جاهزة</span></div>
       <ul>
         {rows.map(({ o, r }) => (
-          <li key={o.id} className={r.missing ? '' : 'ok'}>
-            <span aria-hidden="true">{r.missing ? '○' : '✓'}</span>
+          <li key={o.id} className={r.missing || r.unchecked ? '' : 'ok'}>
+            <span aria-hidden="true">{r.missing || r.unchecked ? '○' : '✓'}</span>
             <span><a className="la-link" href={`#/leaders/orgs/${encodeURIComponent(o.id)}`}><b>{o.name}</b></a>
-              {r.missing > 0 && <small className="la-muted"> · {r.items.filter((x) => !x.ok).map((x) => x.title).join('، ')}</small>}</span>
-            <span className={`la-chip ${r.missing ? 'warn' : 'ok'}`}>{readinessSummary(r)}</span>
+              {r.missing > 0 && <small className="la-muted"> · {r.items.filter((x) => !x.ok && !x.unchecked).map((x) => x.title).join('، ')}</small>}</span>
+            <span className={`la-chip ${r.missing || r.unchecked ? 'warn' : 'ok'}`}>{readinessSummary(r)}</span>
           </li>
         ))}
       </ul>

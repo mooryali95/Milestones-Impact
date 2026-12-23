@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
 
 const root = join(__dirname, '../..');
 const BASE = readFileSync(join(root, 'supabase/schema/baseline.sql'), 'utf8');
-const FILE = readFileSync(join(root, 'scripts/db/verify-optional-impact.sql'), 'utf8');
+// الناتج معرّفات مختصرة (السجل علني)، ومعرّفات العينة هنا تتفق في أولها: يُقرأ المعرّف كاملًا فيُعرف من بعضه
+const FILE = readFileSync(join(root, 'scripts/db/verify-optional-impact.sql'), 'utf8').replace(/left\(([\w.]+)::text, 8\)/g, '$1::text');
 const SUPABASE = `create role anon; create role authenticated; create role service_role; create schema auth; create schema extensions;
   create table auth.users (id uuid primary key, email text);
   create function auth.uid() returns uuid language sql as 'select null::uuid';
@@ -99,15 +100,15 @@ describe('scripts/db/verify-optional-impact.sql', () => {
     expect(r[0].detail).toMatch(/^3 نشاطًا اختياريًا في 1 دفعة غير مغلقة \(بالنوع: manual 2، workshop 1\)\. ودفعات غير مغلقة بلا نسخة مثبتة \(خارج هذه الفحوص\): 1$/);
     // 2) ثلاث مراحل فيها اختياري، وأعضاء الدفعة ثلاثة
     expect(r[1].detail).toMatch(/^3 مرحلة فيها نشاط اختياري، في دفعات فيها 3 مشاركًا/);
-    expect(r[1].detail).toContain('دفعة أ ← enrich (1 إلزامي و1 اختياري)');
-    expect(r[1].detail).toContain('دفعة أ ← meet (1 إلزامي و1 اختياري)');
+    expect(r[1].detail).toContain(`دفعة ${U(910)} ← enrich (1 إلزامي و1 اختياري)`);
+    expect(r[1].detail).toContain(`دفعة ${U(910)} ← meet (1 إلزامي و1 اختياري)`);
     // 3) سارة اكتملت مرحلتها بالاختياري وحده: تعود غير مكتملة. فهد أنجز الإلزامي فلا يتأثر. حساب العرض لا يُعد
     expect(r[2].ok).toBe(false);
     expect(r[2].detail).toMatch(/^1 مرحلة تكتمل «بأي متطلب» وفيها نشاط اختياري\. 1 مشاركًا اكتملت مرحلته ببند اختياري وحده/);
-    expect(r[2].detail).toContain('1 في دفعة أ ← الإثراء');
+    expect(r[2].detail).toContain(`1 في دفعة ${U(910)} ← الإثراء`);
     expect(r[2].detail).toMatch(/\(يُراجع باليد\): 0$/);
     // 4) استبانة «اللقاء» كانت تنتظر ورشة اختيارية وحدها
-    expect(r[3].detail).toMatch(/^1 مرحلة استبانتها كانت تنتظر حضور ورشة اختيارية وحدها.*: دفعة أ ← meet$/);
+    expect(r[3].detail).toMatch(new RegExp(`^1 مرحلة استبانتها كانت تنتظر حضور ورشة اختيارية وحدها.*: دفعة ${U(910)} ← meet$`));
     // 5) إنجازان لنشاط اختياري في 30 يومًا من مشاركين اثنين (ما قبل 30 يومًا وحساب العرض خارجه)
     expect(r[4].detail).toMatch(/^2 إنجازًا لنشاط اختياري من 2 مشاركًا في 30 يومًا/);
     // 6) جلسة واحدة في نشاط حضور اختياري، وحضوران فيها (بلا حساب العرض)، ولا ورشة موسومة اختيارية

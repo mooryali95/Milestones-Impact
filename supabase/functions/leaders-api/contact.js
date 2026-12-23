@@ -3,6 +3,8 @@
 // فيأخذ حده المشترك وسجله. هنا المنطق الخالص وحده: النصوص والحدود والتحقق، ليُختبر بلا قاعدة
 // ════════════════════════════════════════════════════════════════
 
+import { countedItems } from './optional.js';
+
 /** الحد لكل خبير ولكل مشارك في يوم: ثلاث رسائل وثلاثة اقتراحات جلسة. يُعد من سجل التدقيق نفسه، فلا جدول جديد */
 export const CONTACT_LIMITS = { message: 3, session: 3 };
 export const CONTACT_WINDOW_MS = 24 * 3600e3;
@@ -23,6 +25,19 @@ export const CONTACT_AR = {
   sessionFar: `اختر موعدًا خلال ${SESSION_MAX_DAYS} يومًا`,
   badLink: 'رابط الحجز يبدأ بـ https://',
   sent: 'أُرسلت إلى بريده',
+  // أوقف المشارك بريد «الخبراء» من تفضيلاته: لا يُقال «أُرسل إلى بريده»
+  muted: 'أوقف المشارك هذا البريد، فوصله إشعار في المنصة وحده. أبلغه بنفسك.',
+  // بعد اقتراح الجلسة: ما حدث فعلًا، أسُجّلت في «الجلسات والحضور» أم أُرسلت بالبريد وحده
+  sessionHint: 'بالموعد تُسجَّل الجلسة في «الجلسات والحضور» إن كنت توجّهه وكانت له جلسة توجيه مطلوبة مفتوحة، واقتراح موعد آخر ينقلها إليه. ولإلغائها راسل فريق البرنامج. وبالرابط وحده لا تُسجَّل.',
+  linkOnly: 'أُرسل الرابط إلى بريده، ولم تُسجَّل جلسة في «الجلسات والحضور». حين تتفقان على الموعد أرسله من «اقترح جلسة» لتُسجَّل وتُحسب ساعاتها.',
+  noItem: 'أُرسل الموعد إلى بريده، ولم تُسجَّل الجلسة في «الجلسات والحضور» لأنه لا جلسة توجيه مطلوبة مفتوحة له الآن. راسل فريق البرنامج إن أردت أن تُسجَّل وتُحسب ساعاتها.',
+  role: 'أُرسل الموعد إلى بريده، ولم تُسجَّل الجلسة في «الجلسات والحضور» لأن دورك معه التقييم لا التوجيه.',
+  outside: 'أُرسل الموعد إلى بريده، ولم تُسجَّل الجلسة في «الجلسات والحضور» لأن المشارك خارج البرنامج الآن.',
+  demo: 'لم تُسجَّل الجلسة لأنه حساب عرض.',
+  busy: 'أُرسل الموعد إلى بريده، ولم تُسجَّل الجلسة في «الجلسات والحضور» لأن له جلسة محجوزة لم تُعقد بعد. راسل فريق البرنامج إن أردت تغيير موعدها.',
+  full: 'أُرسل الموعد إلى بريده، ولم تُسجَّل الجلسة في «الجلسات والحضور» لأن كل جلساته في هذا البند محجوزة أو منعقدة. أكّد حضور ما انعقد منها، أو راسل فريق البرنامج لإضافة جلسة.',
+  unread: 'أُرسل الموعد إلى بريده، ولم تُسجَّل الجلسة في «الجلسات والحضور» لتعذّر قراءة رحلته الآن. أعد إرسال الموعد بعد قليل لتُسجَّل.',
+  raced: 'تغيّرت جلسات هذا المشارك للتو. حدّث الصفحة وأعد المحاولة',
   afterAccept: 'قبلت الخدمة. الخطوة التالية: اقترح عليه موعد الجلسة الأولى',
 };
 
@@ -57,8 +72,41 @@ export function sessionWhenAr(iso) {
     .format(new Date(iso)) + ' بتوقيت الرياض';
 }
 
+/** رابط غرفة عند مزود اجتماعات معروف @param {string|null|undefined} url */
+export const isMeetingLink = (url) => /(^|\.)(zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com)$/i.test(linkHost(url));
+const BOOKING_HOST = /(^|\.)(cal\.com|cal\.eu|calendly\.com|calendar\.app\.google|calendar\.google\.com|outlook\.office\.com|outlook\.office365\.com|bookings\.cloud\.microsoft|tidycal\.com|savvycal\.com|zcal\.co|meetings\.hubspot\.com)$/i;
+/** رابط أُرسل مع موعد: رابط الجلسة نفسها، إلا رابط منصة حجز معروفة أو نطاق حجز البند في البرنامج (bookingUrl)
+ * @param {string|null|undefined} url @param {string|null} [bookingUrl] */
+export const isRoomLink = (url, bookingUrl = null) => {
+  const host = linkHost(url);
+  return !!host && (isMeetingLink(url) || (!BOOKING_HOST.test(host) && host !== linkHost(bookingUrl)));
+};
+
+/** أين تُسجَّل الجلسة المقترحة: أول بند توجيه إلزامي مفتوح في رحلته فيه متسع ولا جلسة قادمة له، والخدمة بعد المراحل.
+ * وإلا فالسبب: none لا بند مفتوح، وbusy له جلسة قادمة، وfull لا متسع @param {any[]} journey
+ * @returns {{ item: any, why: null } | { item: null, why: 'none'|'busy'|'full' }} */
+export function sessionSlot(journey) {
+  const open = (journey || []).filter((s) => s.status === 'active').sort((a, b) => Number(a.lane === 'service') - Number(b.lane === 'service'));
+  const items = open.flatMap((s) => countedItems(s.items).filter((i) => i.kind === 'coaching' && i.status !== 'done' && i.activity?.type === 'coaching'));
+  // optional-exempt: البنود بعد countedItems، والسؤال أيها يستقبل الجلسة لا عدّ تقدم
+  if (!items.length) return { item: null, why: 'none' };
+  const ahead = (i) => (i.activity.sessions || []).some((x) => ['booked', 'requested'].includes(x.status) && !x.awaiting);
+  const item = items.find((i) => i.activity.can_book && !ahead(i));
+  return item ? { item, why: null } : { item: null, why: items.some(ahead) ? 'busy' : 'full' };
+}
+
+const SAVED_AR = { created: 'سُجّلت الجلسة في «الجلسات والحضور»', moved: 'نُقلت جلستكما إلى الموعد الجديد في «الجلسات والحضور»', same: 'جلستكما مسجلة في هذا الموعد' };
+const MAILED_AR = { sent: 'وأُرسل موعدها وملف التقويم إلى بريده.', queued: 'وبريد موعدها ينتظر في طابور الإرسال.', failed: 'وتعذّر إرسال البريد، فراسله بموعدها.', muted: 'وأوقف المشارك هذا البريد، فوصله إشعار في المنصة وحده. أبلغه بموعدها بنفسك.' };
+/** ما يُقال حين لا تُسجَّل الجلسة: السبب كما هو، ولا يُقال «أُرسل إلى بريده» لمن أوقف البريد
+ * @param {'linkOnly'|'noItem'|'role'|'outside'|'demo'|'busy'|'full'|'unread'} why @param {boolean} [muted] */
+export const unsavedAr = (why, muted = false) => (muted ? CONTACT_AR[why].replace(/^أُرسل (الموعد|الرابط) إلى بريده، و(.*)$/s, `$2 ${CONTACT_AR.muted}`) : CONTACT_AR[why]);
+/** ما يُقال للخبير بعد تسجيل الجلسة @param {'created'|'moved'|'same'} did @param {'sent'|'queued'|'failed'|'muted'} mail */
+export const recordedAr = (did, mail) => `${SAVED_AR[did]}، ${MAILED_AR[mail]}`;
+
 export const messageSubject = (expertName) => `رسالة من ${expertName} في برنامج القادة`;
 export const sessionSubject = (expertName) => `${expertName} يقترح عليك جلسة`;
+
+export const sessionMovedSubject = (expertName) => `تغيّر موعد جلستك مع ${expertName}`;
 
 /** نطاق رابط الحجز يُعرض نصًا في البريد */
 export const linkHost = (url) => { try { return new URL(url).host; } catch { return ''; } };

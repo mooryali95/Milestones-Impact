@@ -164,7 +164,7 @@ function CohortPage({ c, hub, canWrite, orgName, progName, version, onBack, on: 
           <div className="stat-card"><div className="stat-label">الأعضاء</div><div className="stat-value">{c.members ?? 0}{Number(c.capacity) > 0 && <small> / {c.capacity}</small>}</div><div className="stat-sub">{c.enrolled ? `${c.enrolled} بإلحاق يدوي، والباقي تلقائيًا` : kind === 'individuals' ? 'بالإلحاق اليدوي' : 'كلهم تلقائيًا'}</div></div>
           <div className="stat-card"><div className="stat-label">{STATUS.pending_approval}</div><div className={`stat-value ${c.pending_approval ? 's-new' : ''}`}>{c.pending_approval || 0}</div><div className="stat-sub">{c.pending_approval ? <a href={`${people}&status=pending_approval`}>اعتمدهم</a> : 'لا أحد'}</div></div>
           <div className="stat-card"><div className="stat-label">فريق الخبراء</div><div className="stat-value">{teamCount(c)}</div><div className="stat-sub">{c.advisor_name || (c.advisor_expert_id ? 'بمستشار' : 'بلا مستشار')}{c.deputy_pending === true && <> <small className="la-chip warn" data-testid="deputy-pending-chip">{DEPUTY_PENDING_AR.chip}</small></>}</div></div>
-          <div className="stat-card"><div className="stat-label">الجاهزية</div><div className={`stat-value ${missing ? 's-new' : 's-replied'}`}>{items.length - missing}<small> من {items.length}</small></div><div className="stat-sub">{hubSummary(hub)}</div></div>
+          <div className="stat-card"><div className="stat-label">الجاهزية</div><div className={`stat-value ${missing || hub.unchecked ? 's-new' : 's-replied'}`}>{items.filter((x) => x.ok).length}<small> من {items.length}</small></div><div className="stat-sub">{hubSummary(hub)}</div></div>
         </div>
         {hub.deputyNote && <p className="la-note warn small" role="note" data-testid="deputy-pending-note">{hub.deputyNote} {on.team && <button type="button" className="la-link" onClick={on.team}>افتح الفريق</button>}</p>}
         {/* اتفاق التعلم مع المدير (المرحلة 3): أعداد الدفعة من admin.programs، بلا نص من الاتفاق. تعذّر العد يخفي السطر */}
@@ -492,7 +492,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
                   <td>{[dateOnly(c.starts_on), dateOnly(c.ends_on)].filter(Boolean).join(' إلى ')}</td>
                   <td>{cohortStateAr(c)}</td>
                   <td title="من يتبع الدفعة فعلًا: المسجّل فيها صراحة ومن انضم بجهتها. هو العدد نفسه في المجموعات والقاعة.">{c.members ?? c.enrolled ?? 0}{c.enrolled > 0 && c.enrolled !== c.members && <> <small className="la-muted">({c.enrolled} بتسجيل صريح)</small></>}</td>
-                  <td>{(() => { const h = cohortHub({ cohort: c, cohorts: d.cohorts, orgs: d.organizations, programs }); return <span className={`la-chip ${h.missing ? 'warn' : 'ok'}`}>{hubSummary(h)}</span>; })()}</td>
+                  <td>{(() => { const h = cohortHub({ cohort: c, cohorts: d.cohorts, orgs: d.organizations, programs }); return <span className={`la-chip ${h.missing || h.unchecked ? 'warn' : 'ok'}`}>{hubSummary(h)}</span>; })()}</td>
                   {/* فعل أساسي واحد لكل صف (تدقيق 2026-11-23): «افتح ملف الدفعة»، والبقية في قائمة ⋯ */}
                   <td className="la-row-acts"><button className="btn-sm primary" onClick={() => onCohort(c.id)}>افتح ملف الدفعة</button> <button type="button" className="btn-sm ghost" aria-label={`تصدير مبادرات الدفعة «${c.name}»`} onClick={() => setUx(c)}>تصدير المبادرات</button> <MoreMenu layer label={`إجراءات أخرى للدفعة «${c.name}»`} items={[
                     ...(canWrite ? [

@@ -14,7 +14,7 @@ export const STATUS_REASON_MIN = 5;    // الإيقاف والانسحاب بس
 export const RULES = {
   coaching_no_show: (s) => ({
     kind: 'warning', visible: true, title: 'غياب عن جلسة توجيه',
-    body: `سُجّل غيابك عن جلسة التوجيه${s?.starts_at ? ` يوم ${dayAr(s.starts_at)}` : ''}. إن كان لديك عذر فأخبر مستشارك، واحجز موعدًا بديلًا من صفحة الأنشطة.`,
+    body: `سُجّل غيابك عن جلسة التوجيه${s?.starts_at ? ` يوم ${dayAr(s.starts_at)}` : ''}. إن كان لديك عذر فأخبر مستشارك. ويحدد فريق البرنامج موعدًا بديلًا، أو تحجزه من رحلتك إن ظهر لك زر الحجز.`,
   }),
   milestone_late: (m) => ({
     kind: 'warning', visible: true, title: 'مَعلم متأخر في رحلتك',

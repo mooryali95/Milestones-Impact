@@ -1,7 +1,7 @@
 -- «مصدر واحد للدفعة الحاكمة» (تصور المرحلة 4، م1): القياس قبل الكتابة. قراءة فقط: لا يكتب شيئًا. يُشغَّل بسير migrate.yml في الوضع verify
 -- قبل تطبيق 20261129230000_leaders_single_cohort وبعده. كل فحص يرجع صفًا واحدًا (ok، detail) كما يقرؤه scripts/db/apply-migration.mjs --verify.
 -- «بلا دفعة» = لا إلحاق قائم (غير منسحب) في enrollments. حساب العرض (is_demo) دفعته من عموده فلا يُعد في أي فحص.
--- الأسماء الخمسة التي استثناها المالك تُطابق ببصمة الاسم كما في 20261128170000، فلا تُكتب أسماؤها هنا.
+-- الأسماء الخمسة التي استثناها المالك تُطابق ببصمة الاسم كما في 20261128170000، فلا تُكتب أسماؤها هنا. والجهة والدفعة في الناتج بمعرّفيهما المختصرين: السجل علني.
 
 -- 1) من لا إلحاق نشط له، بالحالة. ok = لا أحد في «حقيقي قائم» (هم من تلحقهم التعبئة؛ بعد الترحيل يجب أن يكونوا صفرًا)
 with lone as (
@@ -27,11 +27,10 @@ select count(*) = 0 as ok, 'مشاركون بأكثر من إلحاق قائم='
 
 -- 3) من إلحاقه النشط في دفعة جهة غير جهته (الدفعة العامة لا تُعد تعارضًا). ok = صفر؛ نقل الجهة بعد م4 ينقل الدفعة معها
 select count(*) = 0 as ok, 'ملحقون بدفعة جهة أخرى=' || count(*)
-       || coalesce(' · ' || string_agg(distinct o.name || ' ← ' || c.name, ' | '), '') as detail
+       || coalesce(' · ' || string_agg(distinct 'جهة ' || coalesce(left(pa.organization_id::text, 8), '-') || ' ← دفعة ' || left(c.id::text, 8), ' | '), '') as detail
   from leaders.enrollments e
   join leaders.participants pa on pa.id = e.participant_id and not pa.is_demo
   join leaders.cohorts c on c.id = e.cohort_id and c.organization_id is not null and not c.is_default
-  left join leaders.organizations o on o.id = pa.organization_id
  where e.status <> 'withdrawn' and c.organization_id is distinct from pa.organization_id;
 
 -- 4) من يحكمه اليوم الاستنتاج بالجهة: بلا إلحاق، ولجهته دفعة مفتوحة أو جارية (غير العامة والاستقبال).
@@ -44,13 +43,12 @@ select count(*) filter (where pa.status not in ('suspended', 'withdrawn')) = 0 a
                  and not coalesce((to_jsonb(c)->>'is_intake')::boolean, false) and c.status in ('open', 'running'));
 
 -- 5) الجهات بأكثر من دفعة حالية (مفتوحة أو جارية، ومعها الاستقبال): لها خريطة منسق لكل دفعة بعد م5 (معلومة)
-select true as ok, coalesce(string_agg(o.name || '=' || x.n, ' | ' order by o.name), 'لا جهة بأكثر من دفعة حالية') as detail
+select true as ok, coalesce(string_agg(left(x.organization_id::text, 8) || '=' || x.n, ' | ' order by x.organization_id), 'لا جهة بأكثر من دفعة حالية') as detail
   from (select organization_id, count(*) n from leaders.cohorts
-         where organization_id is not null and not is_default and status in ('open', 'running') group by 1 having count(*) > 1) x
-  join leaders.organizations o on o.id = x.organization_id;
+         where organization_id is not null and not is_default and status in ('open', 'running') group by 1 having count(*) > 1) x;
 
 -- 6) الدفعات المفتوحة أو الجارية بلا نسخة برنامج: تُثبَّت قبل نشر م6 (الحفظ يمنع فتح دفعة بلا نسخة). ok = صفر
-select count(*) = 0 as ok, 'دفعات حية بلا نسخة=' || count(*) || coalesce(' · ' || string_agg(name || ' (' || status || ')', ' | '), '') as detail
+select count(*) = 0 as ok, 'دفعات حية بلا نسخة=' || count(*) || coalesce(' · ' || string_agg(left(id::text, 8) || ' (' || status || ')', ' | '), '') as detail
   from leaders.cohorts where status in ('open', 'running') and program_version_id is null;
 
 -- 7) الترحيل: الفهرس الفريد الجزئي ودالة النقل (معلومة؛ قبل الترحيل كلاهما false)

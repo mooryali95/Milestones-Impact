@@ -7,6 +7,7 @@
 // نفسيهما)، والاعتماد من قمع الجهة. المستوى الثاني من ثلاثة: المنظومة ← الجهة ← الدفعة.
 
 import { countAr, ROLE_AR } from './labels.js';
+import { itemMissing } from './cohort-setup.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const itemsAr = (n) => countAr(n, 'بند واحد', 'بندان', 'بنود', 'بندًا');
@@ -18,11 +19,13 @@ export const seatsFull = (o, used) => !!(o?.seats && used >= o.seats);
 /** @param {{ org: any, access?: any, journey?: any, members?: number, seatsUsed?: number|null, pending?: number, now?: string }} d
  *  seatsUsed: المقاعد المستهلكة من العقد (admin.orgs ← seatsUsed: إعفاء حي من الجهة)، وبلاها عدد الأعضاء */
 export function orgReadiness({ org: o, access = null, journey = null, members = 0, seatsUsed = null, pending = 0, now = today() }) {
-  if (!o || o.id === 'none') return { items: [], missing: 0 };
+  if (!o || o.id === 'none') return { items: [], missing: 0, unchecked: 0 };
   const active = !o.status || o.status === 'active';
   const cohort = journey?.cohort || null;
   const left = journey?.setup_missing || 0;
-  const gaps = (journey?.setup || []).filter((x) => !x.ok).map((x) => x.title);   // أسماء ما بقي كما في ملف الدفعة
+  const gaps = (journey?.setup || []).filter(itemMissing).map((x) => x.title);   // أسماء ما بقي كما في ملف الدفعة
+  // بند في الدفعة تعذّرت قراءته، ولا نقص غيره: لا يُقال إنها مكتملة ولا إنها ناقصة
+  const unread = !left && (journey?.setup || []).some((x) => x.unchecked);
   // المقعد يُستهلك بإعفاء الرعاية لا بالتسجيل: المنسحب قبل أول باب يُرد مقعده، والمسجّل قبل الرعاية لا يستهلك
   const used = seatsUsed ?? members;
   const full = seatsFull(o, used);
@@ -39,9 +42,9 @@ export function orgReadiness({ org: o, access = null, journey = null, members = 
     },
     !journey ? null : !cohort
       ? { key: 'cohort', title: 'الدفعة', ok: false, action: 'new-cohort', detail: 'لا دفعة مفتوحة أو جارية: مشاركوها يدخلون الدفعة المفتوحة العامة، بلا جدول ولا مستشار خاص بهم' }
-      : { key: 'cohort', title: 'الدفعة', ok: !left, action: 'cohort', other: cohort.id,
+      : { key: 'cohort', title: 'الدفعة', ok: !left && !unread, ...(unread ? { unchecked: true } : {}), action: 'cohort', other: cohort.id,
           // برنامج الجهة للقراءة (P4): يُشتق من دفعتها (orgProgram في الخادم)، ويُحرَّر من ملف الدفعة وحده
-          detail: `${left ? `«${cohort.name}»: بقي فيها ${itemsAr(left)}${gaps.length ? ` (${gaps.join('، ')})` : ''}` : `«${cohort.name}» مكتملة الإعداد`}${journey.program?.name ? ` · برنامج الجهة «${journey.program.name}»` : ''}` },
+          detail: `${left ? `«${cohort.name}»: بقي فيها ${itemsAr(left)}${gaps.length ? ` (${gaps.join('، ')})` : ''}` : unread ? `«${cohort.name}»: تعذّرت قراءة مواعيدها الآن، فلم تُفحص جلساتها` : `«${cohort.name}» مكتملة الإعداد`}${journey.program?.name ? ` · برنامج الجهة «${journey.program.name}»` : ''}` },
     !access ? null : access.state === 'active'
       ? { key: 'coordinator', title: ROLE_AR.org, ok: true, action: null, detail: `${access.n === 1 ? 'مسؤول واحد يتابع' : `${access.n} يتابعون`} لوحة الجهة` }
       : { key: 'coordinator', title: ROLE_AR.org, ok: false, action: 'coordinator',
@@ -63,10 +66,10 @@ export function orgReadiness({ org: o, access = null, journey = null, members = 
       detail: pending ? `${pending} بانتظار اعتمادك: لا يرون رحلتهم قبله` : 'لا أحد ينتظر الاعتماد',
     },
   ].filter(Boolean);
-  return { items, missing: items.filter((x) => !x.ok).length };
+  return { items, missing: items.filter(itemMissing).length, unchecked: items.filter((x) => x.unchecked).length };
 }
 
-export const readinessSummary = (r) => (r.missing ? `بقي ${itemsAr(r.missing)} من ${r.items.length}` : 'جاهزة');
+export const readinessSummary = (r) => (r.missing ? `بقي ${itemsAr(r.missing)} من ${r.items.length}` : r.unchecked ? 'لم تُفحص جلسات الدفعة' : 'جاهزة');
 
 // جاهزية جهة من صفها في admin.orgs (الوصول، وحال دفعتها، والأعضاء، والمستهلك من المقاعد، ومن ينتظر الاعتماد):
 // القراءة الواحدة لسطر الجهة في شارة الصحة وتنبيهات المكتب، فلا تختلفان في حكم جهة

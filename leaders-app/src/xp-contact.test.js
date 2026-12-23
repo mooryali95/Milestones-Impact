@@ -60,3 +60,42 @@ dR('مراجعة التواصل', () => {
     eR(file).toMatch(/<h3>التواصل<\/h3><p className="small muted">وسائل التواصل محجوبة/);
   });
 });
+
+// ── اقتراح الموعد يُسجَّل جلسة، والرد يقول ما حدث فعلًا ──
+import { recordedAr, sessionSlot, unsavedAr } from '../../supabase/functions/leaders-api/contact.js';
+dR('اقتراح الجلسة: أين تُسجَّل وماذا يُقال', () => {
+  const item = (o = {}, a = {}) => ({ id: 'c1', kind: 'coaching', required: true, status: 'todo', ...o, activity: { type: 'coaching', can_book: true, sessions: [], ...a } });
+  const j = (...items) => [{ key: 's', status: 'active', items }];
+  iR('أول بند توجيه إلزامي مفتوح فيه متسع، وإلا فالسبب بعينه', () => {
+    eR(sessionSlot(j(item())).item.id).toBe('c1');
+    eR(sessionSlot(j(item({ required: false }))).why).toBe('none');
+    eR(sessionSlot([{ key: 's', status: 'locked', items: [item()] }]).why).toBe('none');
+    eR(sessionSlot(j(item({}, { can_book: false, sessions: [{ status: 'booked' }] }))).why).toBe('busy');
+    eR(sessionSlot(j(item({}, { can_book: false, sessions: [{ status: 'completed' }] }))).why).toBe('full');
+  });
+  iR('الرد لا يقول «سُجّلت» لما أُرسل بالبريد وحده، ولا «أُرسل» لما تعذّر بريده', () => {
+    for (const k of ['linkOnly', 'noItem', 'busy', 'full', 'unread']) eR(CONTACT_AR[k]).toMatch(/لم تُسجَّل/);
+    eR(recordedAr('created', 'sent')).toMatch(/سُجّلت الجلسة.*وملف التقويم/);
+    eR(recordedAr('moved', 'failed')).toMatch(/نُقلت.*تعذّر إرسال البريد/);
+  });
+  iR('من أوقف البريد: كل رد يقول ذلك، ولا يقول «أُرسل»', () => {
+    for (const k of ['linkOnly', 'noItem', 'role', 'outside', 'busy', 'full', 'unread']) {
+      eR(unsavedAr(k)).toBe(CONTACT_AR[k]);
+      eR(unsavedAr(k, true), k).toMatch(/^لم تُسجَّل.*أوقف المشارك هذا البريد/);
+      eR(unsavedAr(k, true), k).not.toMatch(/أُرسل (الموعد|الرابط) إلى بريده/);
+    }
+    eR(recordedAr('created', 'muted')).not.toMatch(/أُرسل/);
+  });
+  iR('الخبير يعرف قبل الاقتراح أن الإلغاء عند فريق البرنامج، والرسالة تعرض رد الخادم', () => {
+    eR(CONTACT_AR.sessionHint).toMatch(/ولإلغائها راسل فريق البرنامج/);
+    eR(read('./screens/ContactActions.jsx')).not.toMatch(/setMsg\(r\.success \? CONTACT_AR\.sent : r\.message\)/);
+  });
+  iR('الشاشة تعرض رسالة الخادم لا نجاحًا عامًا، وخطوات الخبير تصف ما يحدث', () => {
+    const ca = read('./screens/ContactActions.jsx');
+    eR(ca).toMatch(/setMsg\(r\.message \|\|/);
+    eR(ca).toMatch(/CONTACT_AR\.sessionHint/);
+    const xp = read('./screens/ExpertPortal.jsx');
+    eR(xp).not.toMatch(/وتظهر جلساتكما في «الجلسات والحضور»، وتُحسب ساعاتك من الجلسات المنعقدة/);
+    eR(xp).toMatch(/حين تكون له جلسة توجيه مطلوبة مفتوحة/);
+  });
+});

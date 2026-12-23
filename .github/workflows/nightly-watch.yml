@@ -1,0 +1,59 @@
+name: Nightly checks guard (حارس الفحوص الليلية)
+
+# مرة كل يوم: يحمرّ إن مرت 36 ساعة على أي فحص ليلي (schema-check.yml أو backup.yml أو restore-drill.yml) بلا نجاح، وكل فحص يُحكم
+# عليه وحده (scripts/ops/nightly-watch.mjs). الأحمر هنا فحص ليلي أحمر أو متوقف (ومنه فشل فوترة Actions، ش11)، لا تعطل في المنصة:
+# التعطل في probe.yml والمراقب الخارجي. كان خطوة في probe.yml حتى 2026-12-23.
+# ووظيفة ثانية تحمرّ ما دام المراقب الخارجي لا يصل تنبيهه أحدًا (scripts/ops/monitor-health.mjs --guard)، فلا يبقى صامتًا بلا علم أحد.
+# الموعد بعد آخر الفحوص الثلاثة (06:47 UTC) بساعات، لأن جدولة GitHub تتأخر. يقرأ سجل Actions ورد المراقب، لا الإنتاج.
+
+on:
+  schedule:
+    - cron: '41 17 * * *'   # 20:41 الرياض
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  # وظيفة لكل فحص، فيقول اسم الوظيفة الحمراء أيها متأخر، ولا يخفي أحمر قائم عطلًا جديدًا في غيره
+  nightly:
+    name: ${{ matrix.check }} succeeded within 36 hours
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [schema-check.yml, backup.yml, restore-drill.yml]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ops
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+      - name: Nightly check succeeded within 36 hours
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK: ${{ matrix.check }}
+        run: node scripts/ops/nightly-watch.mjs
+
+  # المراقب الخارجي نفسه (workers/backup-monitor): هل يصل تنبيهه أحدًا، وهل ما زالت جدولته تعمل. العنوان علني لا سر، يضعه المالك مرة
+  # في متغير المستودع BACKUP_MONITOR_URL (يطبعه سير النشر في ملخصه)
+  monitor:
+    name: Outage monitor can reach the owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ops
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+      - name: An alert was delivered and the schedule is running
+        env:
+          BACKUP_MONITOR_URL: ${{ vars.BACKUP_MONITOR_URL }}
+        run: node scripts/ops/monitor-health.mjs --guard "$BACKUP_MONITOR_URL"

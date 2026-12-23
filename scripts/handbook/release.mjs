@@ -9,7 +9,7 @@
 //      لا يُكتب مقترح فوق نص تغيّر بعده، ولا مقترحان على القسم نفسه في إصدار واحد.
 //   2. يحدّث سجل هويات الأقسام: العنوان المغيّر يبقى بهويته (aliases)، والعنوان الجديد يأخذ هوية، والمزال يُلغى.
 //   3. build-version.mjs: الترحيل وVERSION.json وتقرير الأثر IMPACT.md، ويرفض ما يكسر إحالة.
-//   4. PROPOSALS.md بجانب الإصدار: ما دخله ولماذا ومن كتبه واعتمده، وما تُخطّي.
+//   4. PROPOSALS.md بجانب الإصدار: ما دخله وما تُخطّي بمعرّف كل مقترح، بلا أسماء ولا أسباب (المستودع علني).
 //   5. ترحيل صغير يعلّم المقترحات الداخلة released بإصدارها، بحارس status = 'approved'.
 // لا يكتب في القاعدة شيئًا: الترحيلان يطبقهما المالك بسير migrate بعد دمج طلب الإصدار.
 import { execFileSync } from 'node:child_process';
@@ -38,7 +38,7 @@ export function rewriteReflection(text, oldR, newR) {
   return head + tail.replace(oldR, () => newR);
 }
 
-const SQL = `select p.id, p.module_id, p.section, p.section_id, p.base_md, p.proposed_md, p.reason, p.author_name, p.decided_by, p.decided_at,
+const SQL = `select p.id, p.module_id, p.section, p.section_id, p.base_md, p.proposed_md, p.decided_at,
   m.dimension, m.chapter_key from leaders.book_proposals p join leaders.handbook_modules m on m.id = p.module_id
   where p.status = 'approved' order by p.decided_at, p.id`;
 async function live() {

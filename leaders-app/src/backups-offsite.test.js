@@ -58,10 +58,14 @@ describe('فحص النسخة في R2 بلا فك تشفير', () => {
 
 describe('مراقب الحداثة (Worker)', () => {
   const now = Date.parse('2026-11-07T12:00:00Z');
-  it('حديثة حتى 26 ساعة، ومتأخرة بعدها، وغيابها متأخر', () => {
-    expect(MAX_HOURS).toBe(26);
+  it('حديثة حتى 36 ساعة كحد فحص R2 اليومي، ومتأخرة بعدها، وغيابها متأخر', () => {
+    expect(MAX_HOURS).toBe(36);
+    expect(read('.github/workflows/restore-drill.yml')).toContain(`--max-hours=${MAX_HOURS}`);
+    // أطول فرق بين ليلتين ناجحتين منذ 2026-12-01 كان 31.6 ساعة، وليلة فائتة نحو 48
+    expect(evaluate({ at: new Date(now - 31.6 * 36e5).toISOString() }, now).ok).toBe(true);
+    expect(evaluate({ at: new Date(now - 48 * 36e5).toISOString() }, now).ok).toBe(false);
     expect(evaluate({ at: '2026-11-06T11:00:00Z', files: [1, 2] }, now)).toEqual({ ok: true, age_hours: 25, at: '2026-11-06T11:00:00Z', files: 2 });
-    expect(evaluate({ at: '2026-11-06T09:00:00Z' }, now)).toMatchObject({ ok: false, age_hours: 27 });
+    expect(evaluate({ at: '2026-11-05T23:00:00Z' }, now)).toMatchObject({ ok: false, age_hours: 37 });
     expect(evaluate(null, now).ok).toBe(false);
     expect(evaluate({ at: 'x' }, now).ok).toBe(false);
   });
@@ -104,7 +108,7 @@ describe('تنبيه المراقب إلى سلاك والبريد، ونشره 
     const calls = await run({ BACKUPS: b, SLACK_BOT_TOKEN: 'test-token', SLACK_CHANNEL: 'C123' }, okAll);
     expect(calls.map((c) => c.url)).toEqual(['https://slack.com/api/chat.postMessage']);
     expect(calls[0].body.channel).toBe('C123');
-    expect(calls[0].body.text).toMatch(/^⚠️ النسخ الاحتياطي متأخر: آخر نسخة عمرها \d+ ساعة، فوق 26\. الدليل: RUNBOOK\.md §4$/);
+    expect(calls[0].body.text).toMatch(/^⚠️ النسخ الاحتياطي متأخر: آخر نسخة عمرها \d+ ساعة، فوق 36\. الدليل: RUNBOOK\.md §4$/);
     expect(JSON.parse(b.store['monitor/last-alert.json']).sent).toEqual(['slack']);
     expect(await run({ BACKUPS: b, SLACK_BOT_TOKEN: 'test-token', SLACK_CHANNEL: 'C123' }, okAll)).toEqual([]);
   });
@@ -116,10 +120,10 @@ describe('تنبيه المراقب إلى سلاك والبريد، ونشره 
     await run({ BACKUPS: b, SLACK_BOT_TOKEN: 't', SLACK_CHANNEL: 'C1' }, () => new Response(JSON.stringify({ ok: false, error: 'not_in_channel' }), { status: 200 }));
     expect(b.store['monitor/last-alert.json']).toBeUndefined();
   });
-  it('سير النشر يتخطى بتحذير بلا رمز Cloudflare، وwrangler بإصدار مثبّت، ولا يمر به سر تنبيه', () => {
+  it('سير النشر يفشل بلا رمز Cloudflare ولا يتخطى، وwrangler بإصدار مثبّت، ولا يمر به سر تنبيه', () => {
     const t = read('.github/workflows/deploy-backup-monitor.yml');
-    expect(t).toMatch(/if \[ -z "\$CLOUDFLARE_API_TOKEN" \]; then\n\s+echo "::warning::/);
-    expect(t).toContain('echo "skip=true" >> "$GITHUB_OUTPUT"');
+    expect(t).toMatch(/if \[ -z "\$CLOUDFLARE_API_TOKEN" \]; then\n\s+echo "::error::/);
+    expect(t).not.toMatch(/skip=true|outputs\.skip/);
     expect(t).toMatch(/npx --yes wrangler@\d+\.\d+\.\d+ deploy/);
     expect(t).toContain("secrets.CLOUDFLARE_ACCOUNT_ID || secrets.R2_ACCOUNT_ID");
     expect(t).toContain("- 'workers/backup-monitor/**'");

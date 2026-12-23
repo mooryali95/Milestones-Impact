@@ -504,7 +504,8 @@ Deno.test('قبل الترحيل: الميزة «غير مفعّلة بعد»، 
     assertEquals((await expertLoadNow() as any) != null, true);
     assertEquals((await mine(w, 2)).used, 2);
     w.tables.coaching_sessions.push({ id: U(880601), participant_id: w.ps[0].id, requirement_id: REQ_C, kind: 'booked', status: 'booked', expert_id: TEAM, starts_at: iso(DAY), ends_at: iso(DAY + HOUR), reminded_at: null });
-    await withMail(async (calls) => { assertEquals([await V.sessionReminders(), to(calls)], [1, [w.ps[0].email]]); });
+    // المشارك يُذكَّر ويُعدّ وحده، ومعه خبير الجلسة الفردية مرة واحدة (session-mails.ts)
+    await withMail(async (calls) => { assertEquals([await V.sessionReminders(), to(calls)], [1, [w.tables.experts.find((e: Row) => e.id === TEAM)!.email, w.ps[0].email].sort()]); });
     assertEquals(await V.coachingMark(ADMIN, { id: U(880601), status: 'attended' }), { success: true });
     assertEquals(await V.coachingAdd(ADMIN, { requirement_id: REQ_C, participant_id: w.ps[1].id, status: 'attended' }), { success: true });
     // بعد تطبيق الترحيل والعامل حي: يُعاد الفحص (هنا بإعادة ضبطه) فتعمل

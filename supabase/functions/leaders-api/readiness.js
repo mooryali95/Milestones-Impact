@@ -8,7 +8,7 @@
 
 // أسرار الدالة التي لا قيمة افتراضية آمنة لها: بلا مفتاح التوقيع لا تصدر شهادة، وبلا قناة التنبيه (ALERT_CHANNELS) لا إنذار بغير البريد.
 // البقية لها افتراضي آمن في docs/SECRETS.md. البوابة تشترطها بأسمائها، وحالة النظام تفحص قيمها
-import { sessionsFor, undatedAr, usesHandbook } from './cohort-setup.js';
+import { sessionsFor, sessionsReady, undatedAr } from './cohort-setup.js';
 import { isRunning, LIVE } from './cohort-running.js';
 
 export const REQUIRED_SECRETS = ['LEADERS_CERT_SIGNING_KEY'];
@@ -87,24 +87,26 @@ function programVersions(programs) {
 
 // ── الإطلاق التجريبي (م2): الجهات ودفعاتها ──
 // موعد قادم أو حديث (آخر 14 يومًا)، والجلسة بلا دفعة تعمّ الدفعات
-const missingIn = (rows) => rows.filter((r) => !r.has).map((r) => r.name);
+const missingIn = (rows) => rows.filter((r) => !r.has).map((r) => (r.note ? `${r.name} (${r.note})` : r.name));
 // ما ينقص بمعرّفه ونوعه (جهة أو دفعة): تفتح اللوحة ملف كلٍّ منها مباشرة. لا يدخل الحكم ولا النص، فالبوابات لا تتأثر
 const refsIn = (rows) => rows.filter((r) => !r.has && r.id).map((r) => ({ kind: r.kind, id: r.id, name: r.name }));
 // jsonb يصل كائنًا من العميل، وقد يصل نصًا من الاستعلام المباشر للبوابات
 const asJson = (v) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return v; } };
-// «هل للدفعة جلسات؟» من cohort-setup.js وحده: الحكم نفسه في ملف الدفعة وصفحة الجهة وهنا
+// «هل رُتبت جلسات الدفعة؟» من sessionsReady في cohort-setup.js وحده: الحكم نفسه في ملف الدفعة وصفحة الجهة وهنا. ورحلة السبرنتات
+// تصل بخطتها على صف الدفعة (session_plan)، يقرؤها النظام بـwithSessionPlans والبوابات بـsessionPlans على الصفوف نفسها
 
 /** بنود م2 الآلية من صفوف القاعدة. check معرّف نقطة البوابة، وwhere تبويب ضبطه في اللوحة (null: يُضبط خارجها)
  * @param {{ organizations?: any[], cohorts?: any[], sessions?: any[], finalEval?: unknown, advisors?: string[] | null }} rows
  *   organizations: id, name, status · cohorts: id, name, organization_id, status, is_default, advisor_expert_id, content_release, program_version_id, delivery
- *   sessions: cohort_id, active, starts_at, ends_at · finalEval: programs.final_eval للبرنامج الافتراضي
+ *   (ومعها session_plan أو session_plan_failed) · sessions: cohort_id, active, starts_at, ends_at · finalEval: programs.final_eval للبرنامج الافتراضي
  *   advisors: معرّفات المستشارين الذين يخدمون في الرحلة فعلًا (journeyApproved)؛ غيابها يكتفي بوجود الإسناد */
 export function launchReadiness({ organizations = [], cohorts = [], sessions = [], finalEval = null, advisors = null } = {}, now = Date.now()) {
   const orgCohorts = cohorts.filter((c) => c.organization_id && LIVE.has(c.status));
   const perOrg = organizations.filter((o) => o.status === 'active')
     .map((o) => ({ kind: 'org', id: o.id, name: o.name, has: cohorts.some((c) => c.organization_id === o.id && LIVE.has(c.status)) }));
   const advisor = orgCohorts.map((c) => ({ kind: 'cohort', id: c.id, name: c.name, has: !!c.advisor_expert_id && (!advisors || advisors.includes(c.advisor_expert_id)) }));
-  const dated = orgCohorts.map((c) => ({ kind: 'cohort', id: c.id, name: c.name, has: sessionsFor(c, sessions, now) > 0 || usesHandbook(c) }));
+  const dated = orgCohorts.map((c) => ({ kind: 'cohort', id: c.id, name: c.name, has: sessionsReady(c, sessionsFor(c, sessions, now)), unread: !!c.session_plan_failed,
+    planned: !!c.session_plan, note: c.session_plan ? `${c.session_plan.total - c.session_plan.missing.length} من ${c.session_plan.total}` : '' }));
   // الجلسة غير المؤرخة تُعد (قرار المالك: «يُحدد لاحقًا» لا يمنع الإطلاق) ويظهر عددها في السطر
   // كل جلسة مرة واحدة: الجلسة بلا دفعة تعم الدفعات، وجمع undatedFor لكل دفعة كان يعدها مرة لكل دفعة
   const undated = sessions.filter((w) => w.active !== false && !w.starts_at
@@ -121,13 +123,20 @@ export function launchReadiness({ organizations = [], cohorts = [], sessions = [
     const miss = missingIn(rows);
     return { ok: !miss.length, label: miss.length ? `${bad}: ${miss.join('، ')}` : good(rows.length), ...(miss.length ? { refs: refsIn(rows) } : {}) };
   };
+  // دفعة تعذّرت قراءة خطة مواعيدها: لا تُعد ناقصة ولا مرتبة. إن لم ينقص غيرها فالبند «لم يُفحص» (unchecked)، وبوابته «تعذّر الفحص»
+  const read = dated.filter((r) => !r.unread), unread = dated.filter((r) => r.unread).map((r) => r.name).join('، ');
+  const plans = read.some((r) => r.planned);
+  const datedJudge = unread && read.every((r) => r.has)
+    ? { ok: false, unchecked: true, label: `تعذّرت قراءة مواعيد هذه الدفعات، فلم يُفحص البند: ${unread}` }
+    : judge(read, noOrgCohort, plans ? 'دفعات جهات لم تكتمل مواعيدها' : 'دفعات جهات بلا مواعيد قادمة ولا صيغة الكتاب',
+      () => `${plans ? 'لكل دفعة جهة مواعيدها المطلوبة' : 'لكل دفعة جهة مواعيد قادمة'} أو صيغة الكتاب${undated ? `، و${undatedAr(undated)}` : ''}`);
   return [
     { key: 'cohort-per-org', check: 'm2.cohort-per-org', where: 'programs',
       ...judge(perOrg, 'لا جهة فعّالة بعد', 'جهات فعّالة بلا دفعة مفتوحة أو جارية', (n) => `${n} جهة فعّالة، ولكلٍّ دفعة`) },
     { key: 'advisor', check: 'm2.advisor', where: 'programs',
       ...judge(advisor, noOrgCohort, 'دفعات جهات بلا مستشار', (n) => `${n} دفعة جهة، ولكلٍّ مستشار`) },
     { key: 'sessions', check: 'm2.sessions', where: 'activities',
-      ...judge(dated, noOrgCohort, 'دفعات جهات بلا مواعيد قادمة ولا صيغة الكتاب', () => `لكل دفعة جهة مواعيد قادمة أو صيغة الكتاب${undated ? `، و${undatedAr(undated)}` : ''}`) },
+      ...datedJudge },
     { key: 'final-eval', check: 'm2.final-eval', where: 'programs',
       ok: finalSaved, label: finalSaved ? 'إعداد التقييم الختامي محفوظ للبرنامج الافتراضي' : 'إعداد التقييم الختامي لم يُحفظ بعد للبرنامج الافتراضي' },
     // الإصدار يُقطع ويُثبَّت بترحيل من أداة إصدار المحتوى، لا من اللوحة

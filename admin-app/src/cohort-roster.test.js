@@ -63,6 +63,9 @@ describe('على من الدور: يُستنتج من حالة البند نفس
     expect(cfg({})).toEqual({ turn: 'admin', why: 'جلسة بلا رابط حجز تنتظر موعدًا' });
     expect(cfg({ booking_url: 'https://cal.com/x' })).toEqual({ turn: 'participant', why: 'لم يحجز جلسته' });
     expect(cfg({ instant_url: 'https://meet/x', instant_until: '2999-01-01T00:00:00Z' })).toEqual({ turn: 'participant', why: 'لم يحجز جلسته' });
+    // والرحلة كما يراها المشارك (بلا config): book_url وinstant من الخادم يقولان الشيء نفسه
+    const seen = (activity) => T({ kind: 'coaching', activity: { type: 'coaching', sessions: [], can_book: true, book_url: null, instant: false, ...activity } }).turn;
+    expect([seen({}), seen({ book_url: 'https://cal.com/x' }), seen({ instant: true })]).toEqual(['admin', 'participant', 'participant']);
     expect(c([{ status: 'no_show', awaiting: false }]).turn).toBe('participant');
     expect(c([{ status: 'attended' }], false).turn).toBe('none');
   });

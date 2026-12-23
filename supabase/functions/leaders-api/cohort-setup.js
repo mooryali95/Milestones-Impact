@@ -30,6 +30,21 @@ export function undatedFor(cohort, sessions = []) {
   return (sessions || []).filter((w) => workshopOf(cohort, w) && !w.starts_at).length;
 }
 
+// ── رحلة السبرنتات: لكل يوم حي وجلسة توجيه مطلوبة موعد أو طريق حجز (session-plan.js) ──
+// الخطة على صف الدفعة نفسه (session_plan) إن قرأها الخادم، وبلا خطة تبقى القاعدة كما كانت: جلسة واحدة أو صيغة الكتاب
+// وما تعذّرت قراءة خطته (session_plan_failed) لا يُحكم عليه بالقاعدة القديمة: ليس جاهزًا، ويُعرض «لم يُفحص» لا نقصًا
+/** هل رُتبت جلسات الدفعة؟ يقرؤها ملفها وصفحة جهتها ومكتب اليوم وجاهزية الإطلاق وبوابات المراحل @param {any} cohort @param {number} upcoming عدد sessionsFor */
+export const sessionsReady = (cohort, upcoming = 0) => (cohort?.session_plan_failed ? false : cohort?.session_plan ? !cohort.session_plan.missing.length : upcoming > 0 || usesHandbook(cohort));
+export const SESSIONS_UNCHECKED_AR = 'تعذّرت قراءة المواعيد الآن، فلم يُفحص هذا البند. حدّث الصفحة بعد قليل';
+const NAMED_MAX = 4;
+const namesAr = (list) => `${list.slice(0, NAMED_MAX).join('، ')}${list.length > NAMED_MAX ? `، و${countAr(list.length - NAMED_MAX, 'جلسة أخرى', 'جلستان أخريان', 'جلسات أخرى', 'جلسة أخرى')}` : ''}`;
+/** «5 من 9 من الورش وجلسات التوجيه المطلوبة لها موعد أو طريق حجز. ينقصها: …» @param {{ total: number, set: number, later: string[], missing: string[] }} p */
+export function sessionPlanAr(p) {
+  if (!p.total) return 'لا ورشة ولا جلسة توجيه مطلوبة لأعضاء هذه الدفعة';
+  return [`${p.set} من ${p.total} من الورش وجلسات التوجيه المطلوبة لها موعد أو طريق حجز`,
+    p.missing.length ? `ينقصها: ${namesAr(p.missing)}` : '', p.later.length ? `وموعدها يُحدد لاحقًا: ${namesAr(p.later)}` : ''].filter(Boolean).join('. ');
+}
+
 /** @param {{ cohort: any, advisorName?: string|null, advisorServes?: boolean, teamCount?: number, members?: number, upcomingSessions?: number, undatedSessions?: number }} d
  *  upcomingSessions: عدد sessionsFor للدفعة، وundatedSessions: منها ما يُحدد موعده لاحقًا (undatedFor). advisorServes: المستشار المعيَّن يخدم في الرحلة (journeyApproved)، فإسناد بقي
  *  على عضو لجنة بلا دور أو معتمد بلا خدمة لا يُحتسب مستشارًا، لأن advisorOf لا يعيده */
@@ -66,8 +81,9 @@ export function cohortSetup({ cohort, advisorName = null, advisorServes = true, 
       where: 'journey', pinned,
     },
     {
-      key: 'sessions', title: 'الجلسات', ok: upcomingSessions > 0 || usesHandbook(cohort),
-      detail: upcomingSessions > 0 ? sessionsDetail(upcomingSessions, undatedSessions) : usesHandbook(cohort) ? 'صيغة الكتاب: يكتمل التدريب بالقراءة، فلا تلزم جلسات'
+      key: 'sessions', title: 'الجلسات', ok: sessionsReady(cohort, upcomingSessions),
+      ...(cohort.session_plan_failed ? { unchecked: true } : {}),
+      detail: cohort.session_plan_failed ? SESSIONS_UNCHECKED_AR : cohort.session_plan ? sessionPlanAr(cohort.session_plan) : upcomingSessions > 0 ? sessionsDetail(upcomingSessions, undatedSessions) : usesHandbook(cohort) ? 'صيغة الكتاب: يكتمل التدريب بالقراءة، فلا تلزم جلسات'
         : 'لا جلسة قادمة ولا حديثة: تُضاف من «الحضور والجلسات»',
       where: 'activities',
     },
@@ -82,4 +98,6 @@ function sessionsDetail(all, undated) {
   if (u === all) return undatedAr(u);
   return `${all} جلسة قادمة أو حديثة، منها ${undatedAr(u)}`;
 }
-export const setupMissing = (items) => (items || []).filter((x) => !x.ok).length;
+// البند الذي تعذّر فحصه (unchecked) ليس مكتملًا وليس ناقصًا: لا يدخل عدّ ما بقي، ويُقال إنه لم يُفحص
+export const itemMissing = (x) => !x.ok && !x.unchecked;
+export const setupMissing = (items) => (items || []).filter(itemMissing).length;

@@ -836,7 +836,7 @@ export async function participantDelete(a: Admin, b: Body) {
   return removeParticipant(a, impact, null);
 }
 // القلب المشترك بين الحذف الإداري وتنفيذ الطلب. الترتيب (المرحلة 0 من تصور طلب الحذف): يُلتقط البريد والاسم ورقم الطلب وقائمة
-// الملفات ومراجع مقيّميه أولًا، وأي تعذّر في قراءتها يوقف التنفيذ قبل أن يُمس شيء. ثم يُحذف صف المشارك، فإن فشل أو لم يجد صفًّا
+// الملفات ومراجع مقيّميه وجلساته أولًا، وأي تعذّر في قراءتها يوقف التنفيذ قبل أن يُمس شيء. ثم يُحذف صف المشارك، فإن فشل أو لم يجد صفًّا
 // (حذف متزامن) لا يُمس شيء آخر. في تنفيذ الطلب تُحذف شهاداته وصفه معًا في معاملة واحدة (erasure_purge، قرار المالك 1).
 // ثم يُغلق الطلب برقمه، وتُحذف الملفات وما ينتظر في طابور البريد له، ثم يصله تأكيد التنفيذ.
 // ملف تعذّر حذفه: الطلب يُغلق بملاحظة تسمي مجلده، والتنبيه يحمل مساراته، والتأكيد لا يُرسل (لا يُقال له «حُذفت ملفاتك»
@@ -847,7 +847,11 @@ export async function removeParticipant(a: Admin, impact: Awaited<ReturnType<typ
   // مقيّموه يُحذفون معه (on delete cascade)، ودعواتهم في الطابور بمرجعهم وتحمل اسمه: تُلتقط مراجعهم قبل الحذف
   const raters = await db.from('raters').select('id').eq('participant_id', id);
   if (raters.error) throw new Fail('تعذّرت قراءة مقيّميه. لم يُحذف شيء، والطلب قائم', 503, 'busy');
-  const refs = [`participant:${id}`, ...((raters.data || []) as any[]).map((r) => `rater:${r.id}`)];
+  // وبريد جلساته (دعوتها وتذكيرها وإلغاؤها، له ولخبيرها باسمه) في الطابور بمرجع الجلسة، وتُحذف معه كذلك (session-mails.ts)
+  // group-once-exempt: معرّفات جلساته لتنظيف الطابور، لا جمع لساعات
+  const sessions = await db.from('coaching_sessions').select('id').eq('participant_id', id);
+  if (sessions.error) throw new Fail('تعذّرت قراءة جلساته. لم يُحذف شيء، والطلب قائم', 503, 'busy');
+  const refs = [`participant:${id}`, ...((raters.data || []) as any[]).map((r) => `rater:${r.id}`), ...((sessions.data || []) as any[]).map((s) => String(s.id))];
   const email_hash = await hash(email);
   if (purgeCertificates) {
     // في معاملة واحدة: يُحجز الطلب بشرط أنه قائم ويُغلق، ثم سجل الدفع والشهادات والصف (20261116160000). سحب المشارك أو
