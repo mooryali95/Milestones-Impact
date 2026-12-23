@@ -51,8 +51,9 @@ export async function verifyUnsubToken(secret, token) {
   return null;
 }
 
-// رابط الإلغاء بنقرة على الدالة نفسها، ورابط التفضيلات في التطبيق (deeplink.js: tab=messages)
-export const unsubUrl = (apiBase, token) => `${apiBase}/functions/v1/leaders-api?unsubscribe=${encodeURIComponent(token)}`;
+// رابط الإلغاء بنقرة على leaders-hooks لأنها المنشورة بلا تحقق JWT: برنامج البريد لا يرسل توكن Supabase، فكانت البوابة
+// ترد 401 على leaders-api قبل أن يصلها الطلب. ورابط التفضيلات في التطبيق (deeplink.js: tab=messages)
+export const unsubUrl = (apiBase, token) => `${apiBase}/functions/v1/leaders-hooks?unsubscribe=${encodeURIComponent(token)}`;
 // المشارك في جذر التطبيق، والخبير في /x، والمنسق في /org
 const HOME = { participant: '/', expert: '/x', coordinator: '/org' };
 export const prefsUrl = (appUrl, category = '', audience = 'participant') => `${appUrl}${HOME[audience] ?? '/'}?tab=messages${category ? `&prefs=${encodeURIComponent(category)}` : ''}`;
