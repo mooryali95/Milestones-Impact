@@ -22,7 +22,7 @@ async function setup(page, items, extra = {}, { hash = '#/leaders/review?kind=re
     const b = JSON.parse(route.request().postData() || '{}');
     const x = extra[b.action];
     const reply = typeof x === 'function' ? x(b, state) : x;
-    if (/review$|card-action|review-submission|expert-set-status/.test(b.action)) { const { token: _t, idem: _i, queue, ...body } = b; queues.push(queue); sent.push(body); }
+    if (/review$|card-action|review-submission|expert-set-status/.test(b.action)) { const { token: _t, idem: _i, queue, ...body } = b; queues.push(queue && { kind: queue.kind, id: queue.id }); sent.push(body); }
     await route.fulfill({ json: reply ?? { 'admin.inbox': box(), 'admin.reviews': { success: true, submitted: [row('p1'), row('p2')] }, 'admin.review': { success: true }, 'admin.submission': { success: true, submission },
       'admin.overview': { success: true, total: 0, by_status: {}, matrix: { milestone: {}, impact: {}, leadership: {} } }, 'admin.participants': { success: true, participants: [] }, 'admin.orgs': { success: true, orgs: [] } }[b.action] ?? { success: false, message: 'غير متوقع' } });
   });
@@ -76,11 +76,30 @@ test('الإعادة تحتاج ملاحظة، والمتعذر يعود باس�
 });
 
 test('قرره غيرك أثناء مهلة التراجع: يُرسل القرار ببند الصندوق ليرفضه الخادم، والرفض يسمّي صاحبه', async ({ page }) => {
-  const { queues } = await setup(page, REQ, { 'admin.review': { success: false, code: 'decided', message: 'قُرّر فيه من مكان آخر، فلم يُحفظ قرارك' } });
+  const { queues } = await setup(page, REQ, { 'admin.review': (b, state) => { state.items = [REQ[1]]; return { success: false, code: 'decided', message: 'قُرّر فيه من مكان آخر، فلم يُحفظ قرارك' }; } });
   await page.getByRole('button', { name: 'اعتمد', exact: true }).click();
   await page.getByTestId('undo-now').click();
   await expect(page.getByRole('alert')).toContainText('لم يُحفظ قرار سارة الأحمد: قُرّر فيه من مكان آخر');
   expect(queues).toEqual([{ kind: 'requirement', id: 'p1:r1' }]);
+  // لم يعد له بند يُرجع إليه، فلا يفتح الزر شخصًا آخر
+  await page.getByRole('button', { name: 'حسنًا' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(who(page)).toContainText('عمر علي');
+});
+
+test('إعادة الدخول من نافذة أخرى والقرار في مهلته: الشاشة وشريط التراجع باقيان', async ({ page }) => {
+  await setup(page, REQ);
+  await page.getByRole('button', { name: 'اعتمد', exact: true }).click();
+  await expect(page.getByTestId('undo-toast')).toBeVisible();
+  const again = page.waitForResponse((r) => /admin\.inbox/.test(r.request().postData() || ''));
+  await page.evaluate(() => {
+    const old = sessionStorage.getItem('mi_admin_v3') || localStorage.getItem('mi_admin_v3'), d = JSON.parse(old);
+    const next = JSON.stringify({ ...d, token: 't2', ts: Date.now() });
+    window.dispatchEvent(new StorageEvent('storage', { key: 'mi_admin_v3', oldValue: old, newValue: next }));
+  });
+  await again;
+  await expect(page.getByTestId('undo-btn')).toBeVisible();
+  await expect(who(page)).toContainText('عمر علي');
 });
 
 test('خرج البند المفتوح من الصندوق وأنت تقرؤه: لا يحل محله شخص آخر تحت الأزرار نفسها', async ({ page }) => {

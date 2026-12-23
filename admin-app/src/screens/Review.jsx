@@ -14,8 +14,8 @@ import { docTitle } from '../PageHeader.jsx';
 import { openInboxItem } from '../inbox-open.js';
 import { session } from '../api.js';
 import { L } from '../leaders.js';
-import { refreshPending, useInbox } from '../pending.js';
-import { around, draftsOf, fieldBlock, formTouched, keyOf, mergeQueue, nextOpen, OPEN_ONLY, readReview, reviewQuery, saveDraft, valuesOf } from '../review-flow.js';
+import { loadInbox, refreshPending, useInbox } from '../pending.js';
+import { around, draftsOf, fieldBlock, formTouched, keyOf, mergeQueue, nextOpen, OPEN_ONLY, readReview, reopened, reviewQuery, saveDraft, valuesOf } from '../review-flow.js';
 import { REVIEW_KINDS } from '../review-kinds.jsx';
 import { readQuery, useRoute, writeQuery } from '../route.js';
 import { Spinner, useUI, useUnsavedGuard } from '../ui.jsx';
@@ -30,12 +30,17 @@ export default function Review({ canWrite }) {
   // تحديث تعذّر لا يمحو الشاشة وما عليها: يبقى آخر صندوق صالح
   const good = useRef(null);
   if (now?.success) good.current = now;
-  const box = now && !now.success && good.current ? good.current : now;
+  const box = now?.success ? now : good.current || now;
+  // دخول جديد يفرغ المخزن المشترك: يُطلب من جديد، والشاشة وشريط التراجع باقيان
+  useEffect(() => { if (!now) loadInbox(); }, [now]);
   const route = useRoute();
   const [at, setAt] = useState(() => readReview(readQuery()));
   const [curKey, setCurKey] = useState(null);
   // رابط آخر وصل الشاشة وهي مفتوحة (البحث، زر الرجوع): يفتح بنده
-  useEffect(() => { const q = readReview(readQuery()); setAt((o) => (o.kind === q.kind && o.item === q.item ? o : q)); }, [route]);
+  useEffect(() => {
+    const q = readReview(readQuery());
+    if (q.kind !== at.kind || q.item !== at.item) { setAt(q); setCurKey(null); }
+  }, [route]); // eslint-disable-line
   // log: ما قُرر هنا، بمفتاحه: { state: waiting | sending | done, text }. forms: ما كُتب لكل بند، يبقى بالتنقل ويعود بالتراجع
   const [log, setLog] = useState({});
   const [forms, setForms] = useState(() => draftsOf(whoami()));
@@ -57,6 +62,8 @@ export default function Review({ canWrite }) {
   useEffect(() => { if (cur) writeQuery(reviewQuery(cur)); }, [key]); // eslint-disable-line
   const go = (i) => { setCurKey(keyOf(i)); setAt({ kind: i.kind, item: String(i.id) }); window.scrollTo({ top: 0 }); };
 
+  // قُرّر هنا ثم عاد ينتظر بتسليم أحدث (أُعيد فسُلِّم والشاشة مفتوحة): بند جديد لا «تم»
+  useEffect(() => { setLog((o) => reopened(o, items)); }, [items]); // eslint-disable-line
   const live = useRef(true);
   const setForm = (k, x) => { const n = saveDraft(k, x); if (live.current) setForms(n); };
   const mark = (k, v) => setLog((o) => { const n = { ...o }; if (v) n[k] = v; else delete n[k]; return n; });
@@ -84,11 +91,11 @@ export default function Review({ canWrite }) {
     const send = async ({ keepalive }) => {
       if (live.current) { setWait((w) => (w?.k === k ? null : w)); mark(k, { state: 'sending', text: dec.done }); }
       // دخل حساب آخر من نافذة أخرى: القرار لصاحبه وحده
-      if (whoami() !== by) { back('تغيّر حساب الدخول، فلم يُرسل'); return { success: false }; }
-      const r = await L(action, { ...body, queue: { kind: i.kind, id: i.id } }, { keepalive }).catch(() => null);
+      if (whoami() !== by) { back(whoami() ? 'تغيّر حساب الدخول، فلم يُرسل' : 'انتهت الجلسة قبل إرساله'); return { success: false }; }
+      const r = await L(action, { ...body, queue: { kind: i.kind, id: i.id, at: i.at } }, { keepalive }).catch(() => null);
       const bad = !r?.success ? r?.message || 'تعذّر الاتصال، فلم يُؤكد الحفظ' : dec.fixed?.(r);
       if (bad) back(bad);
-      else { dec.after?.(r); setForm(k, null); if (live.current) mark(k, { state: 'done', text: dec.done }); }
+      else { dec.after?.(r); setForm(k, null); if (live.current) mark(k, { state: 'done', text: dec.done, at: i.at }); }
       refreshPending();
       return bad ? { success: false } : r;
     };
@@ -103,7 +110,7 @@ export default function Review({ canWrite }) {
   const undo = () => { if (pend.current?.cancel()) { const { k, i } = wait; mark(k, null); setWait(null); go(i); } };
 
   // ما كُتب ولم يُرسل يبقى بالتنقل داخل اللوحة، ويُنبَّه المتصفح قبل إعادة التحميل وحدها
-  useUnsavedGuard(Object.entries(forms).some(([k, f]) => !log[k] && formTouched(f)), () => {}, { back: false });
+  useUnsavedGuard(Object.entries(forms).some(([k, f]) => !log[k] && formTouched(f) && items.some((i) => keyOf(i) === k)), () => {}, { back: false });
   const leave = () => { window.location.hash = HOME; };
 
   const label = INBOX_KINDS[kind]?.label || 'المراجعة';
@@ -113,7 +120,7 @@ export default function Review({ canWrite }) {
   if (!box.success) return <Solo title="تعذّر تحميل ما ينتظرك" text={box.message} action="أعد المحاولة" onAction={reload} onBack={leave} />;
 
   const pos = cur ? queue.findIndex((i) => keyOf(i) === key) + 1 : 0;
-  const status = <Status wait={wait} failed={failed} onUndo={undo} onNow={() => pend.current?.flush()} onBack={(f) => { go(f.i); setFailed((l) => l.filter((x) => x !== f)); }} />;
+  const status = <Status waits={(i) => items.some((x) => keyOf(x) === keyOf(i))} wait={wait} failed={failed} onUndo={undo} onNow={() => pend.current?.flush()} onBack={(f) => { if (items.some((i) => keyOf(i) === keyOf(f.i))) go(f.i); setFailed((l) => l.filter((x) => x !== f)); }} />;
   const other = Object.keys(INBOX_KINDS).find((k) => k !== kind && counts[k] > 0);
   const list = around(queue, key);
   return (
@@ -161,11 +168,11 @@ function Solo({ title, text, action, onAction, onBack }) {
 }
 
 // مكان واحد لحال آخر قرار: التراجع ما دام معلّقًا، أو تعذّره باسم صاحبه
-function Status({ wait, failed, onUndo, onNow, onBack }) {
+function Status({ waits, wait, failed, onUndo, onNow, onBack }) {
   return <>
     {failed.map((f) => (
       <div className="rvw-status bad" role="alert" key={keyOf(f.i)}><span>لم يُحفظ قرار {f.name}: {f.message}</span>
-        <button type="button" className="rvw-text" onClick={() => onBack(f)}>ارجع إليه</button></div>
+        <button type="button" className="rvw-text" onClick={() => onBack(f)}>{waits(f.i) ? 'ارجع إليه' : 'حسنًا'}</button></div>
     ))}
     {wait && (
       <div className="rvw-status" role="status" data-testid="undo-toast"><span>{wait.text}: {wait.name}</span>

@@ -25,6 +25,15 @@ export function mergeQueue(before, items, log, open = null) {
   return [...kept, ...items.filter((i) => !have.has(keyOf(i)))];
 }
 
+/** سجل ما قُرّر هنا بعد تحديث الصندوق: يسقط منه ما عاد ينتظر بوقت غير الذي قُرّر فيه. لا تغيّر: السجل نفسه */
+export function reopened(log, items) {
+  const back = items.filter((i) => { const l = log[keyOf(i)]; return l?.state === 'done' && l.at !== undefined && l.at !== i.at; });
+  if (!back.length) return log;
+  const n = { ...log };
+  for (const i of back) delete n[keyOf(i)];
+  return n;
+}
+
 /** البند المفتوح التالي بعد key، ثم من أول القائمة. لا شيء بقي: null */
 export function nextOpen(queue, key, log) {
   const at = Math.max(0, queue.findIndex((i) => keyOf(i) === key));

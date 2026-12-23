@@ -1,7 +1,7 @@
 // شاشة المراجعة: كل نوع في الصندوق له قرار هنا أو وجهة، والطابور لا يفقد بندًا، وجسم كل قرار جسم الفعل القائم
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { INBOX_KINDS } from '../../supabase/functions/leaders-api/inbox.js';
-import { around, draftsOf, fieldBlock, formTouched, isNative, keyOf, mergeQueue, nextOpen, OPEN_ONLY, readReview, reviewQuery, saveDraft, valuesOf } from './review-flow.js';
+import { around, draftsOf, fieldBlock, formTouched, isNative, keyOf, mergeQueue, nextOpen, OPEN_ONLY, readReview, reopened, reviewQuery, saveDraft, valuesOf } from './review-flow.js';
 
 let reply = {};
 vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: vi.fn((a) => Promise.resolve(reply[a] ?? { success: false, message: 'x' })) }));
@@ -25,6 +25,12 @@ describe('الطابور', () => {
     const v = { kind: 'panel_volunteers_pending', id: 'c:e' };
     expect(keyOf({ ...v, sub: 'الدفعة' })).toBe(keyOf({ ...v, sub: 'شغر مقعد' }));
     expect(keyOf({ kind: 'panel_overdue', id: 'x', sub: '1' })).not.toBe(keyOf({ kind: 'panel_overdue', id: 'x', sub: '2' }));
+  });
+  it('أُعيد فسُلِّم ثانية والشاشة مفتوحة: يعود منتظرًا، والرد القديم بالوقت نفسه لا يعيده', () => {
+    const x = { ...i('a'), at: '1' }, k = keyOf(x), log = { [k]: { state: 'done', at: '1' } };
+    expect(reopened(log, [x])).toBe(log);
+    expect(reopened(log, [{ ...x, at: '2' }])).toEqual({});
+    expect(reopened({ [k]: { state: 'sending' } }, [{ ...x, at: '2' }])).toHaveProperty([k]);
   });
   it('ما كُتب لصاحب الجلسة وحده', () => {
     draftsOf('a@x'); saveDraft('k', { typed: { return: { note: 'س' } } });

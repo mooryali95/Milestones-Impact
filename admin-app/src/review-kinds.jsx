@@ -184,8 +184,8 @@ export const REVIEW_KINDS = {
     },
   },
   core_update: {
-    load: (i) => L('admin.capstone', { participant_id: i.id }).then((r) => (r?.success && !r.core_update ? { success: true, gone: true } : r)),
-    view: (d) => ({ title: d.doc?.meta?.initiative || 'تحديث وثيقة معتمدة', who: [d.doc?.meta?.org?.name], notes: d.core_update.sent ? [] : ['لم يرسله المشارك للمراجعة بعد، وما زال يعدّل'], blocks: [{ h: 'سبب التحديث', text: d.core_update.reason }] }),
+    load: (i) => L('admin.capstone', { participant_id: i.id }).then((r) => (r?.success && !r.core_update?.sent ? { success: true, gone: true } : r)),
+    view: (d) => ({ title: d.doc?.meta?.initiative || 'تحديث وثيقة معتمدة', who: [d.doc?.meta?.org?.name], notes: [], blocks: [{ h: 'سبب التحديث', text: d.core_update.reason }] }),
     Body: UpdateBody,
     decisions: (d, i) => {
       const fields = [{ name: 'reason', label: 'سبب القرار', hint: TO_LOG, min: 10, max: 500 }, { name: 'note', label: 'ملاحظة للمشارك', hint: `اختيارية، ${TO_PERSON}`, optional: true, max: 1500 }];
