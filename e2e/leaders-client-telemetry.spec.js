@@ -9,12 +9,14 @@ import { openAccountMenu } from './support/phone-menu.js';
 
 const APP = 'http://localhost:4304/';
 const TOKEN = 'tok-telemetry-00000000000000000000';
+// معرّف طويل لا يشبه رقم البناء المرسل في الحدث: «p1» القصير وقع داخل بصمة الملف (Cp17y3LM) فأسقط الفحص بلا تسريب
+const PERSON_ID = 'participant-telemetry-0001';
 const SHOTS = process.env.REL4_SHOTS || '';
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, ...(SHOTS && { deviceScaleFactor: 2 }) });
 
 const me = {
   success: true,
-  participant: { id: 'p1', full_name: 'سارة الأحمد', email: 'sara@x.sa', status: 'enrolled' },
+  participant: { id: PERSON_ID, full_name: 'سارة الأحمد', email: 'sara@x.sa', status: 'enrolled' },
   profile: { full_name: 'سارة الأحمد', approved: true, level: 'intermediate', track: { title: 'مسار التنفيذ المؤثر' }, work_scope: 'project' },
   journey: [['profile', 'الملف الشخصي', 'admission', 'done'], ['assessment', 'تحديد المستوى', 'admission', 'done'], ['training', 'التدريب', 'qualification', 'active'], ['impact', 'القياس البعدي', 'impact', 'locked']]
     .map(([key, title_ar, phase, status]) => ({ key, title_ar, phase, status, items: [], done: 0, total: 0 })),
@@ -86,7 +88,7 @@ test('فتح بلا اتصال يعرض آخر ملخص للرحلة للقرا�
   await expect.poll(() => state.events.map((e) => `${e.kind}:${e.act}`), { timeout: 15_000 }).toContain('offline:me');
   const ev = state.events.find((e) => e.act === 'me');
   expect(Object.keys(ev).sort()).toEqual(['act', 'at', 'build', 'kind', 'tries']);
-  for (const raw of state.bodies) for (const s of [TOKEN, 'sara', 'p1']) expect(raw).not.toContain(s);
+  for (const raw of state.bodies) for (const s of [TOKEN, 'sara', PERSON_ID]) expect(raw).not.toContain(s);
   await expect.poll(() => stored(page, 'mi_leaders_client_events')).toBeNull();
   // الملخص باقٍ ما دامت الجلسة
   expect(await stored(page, 'mi_leaders_last_journey')).toContain('التدريب');
