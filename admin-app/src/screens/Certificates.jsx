@@ -17,7 +17,7 @@ import { latinDigits } from '../../../supabase/functions/leaders-api/logic.js';
 const ST = { valid: ['سارية', 'ok'], suspended: ['معلّقة', 'warn'], revoked: ['ملغاة', 'bad'], replaced: ['مستبدلة', ''] };
 
 // الإعداد العام: يسري على كل الشهادات الجديدة، وما تخصّصه جهة يعلوه لمشاركيها
-function SettingsCard({ canWrite, onPerson }) {
+function SettingsCard({ canWrite, onPerson, onIssued }) {
   const { toast } = useUI();
   const [s, setS] = useState(null);
   const [mode, setMode] = useState('none');
@@ -31,6 +31,14 @@ function SettingsCard({ canWrite, onPerson }) {
       setS(r.settings); setMode(r.settings.signatory ? 'custom' : 'none'); setExtra(r.customized_orgs || 0); setAuto(r.computed_hours || null); setHeld(r.held || []);
     });
   }, []);
+  // من لم تصدر شهادته واسمه مؤكد: تصدر من تقييمه المعتمد نفسه، ولو انتقل بعده إلى برنامج آخر
+  const issue = async (h) => {
+    setBusy(true);
+    const r = await L('admin.certificate-issue-held', { participant_id: h.participant_id });
+    toast(r.message);
+    if (r.success) { const x = await L('admin.cert-settings'); if (x.success) setHeld(x.held || []); onIssued?.(); }
+    setBusy(false);
+  };
   if (!s) return <section className="la-card"><h3>إعدادات الشهادة</h3><Spinner /></section>;
   if (s.error) return <section className="la-card"><h3>إعدادات الشهادة</h3><div className="la-err">{s.error}</div></section>;
   const set = (k) => (e) => setS({ ...s, [k]: e.target.value });
@@ -61,9 +69,10 @@ function SettingsCard({ canWrite, onPerson }) {
         <div className="la-note" role="note" aria-label="لم تصدر شهاداتهم">
           <b>اعتُمد تقييمهم الختامي بنجاح ولم تصدر شهاداتهم ({held.length})</b>
           <ul>{held.map((h) => (
-            <li key={h.participant_id}><button className="link" onClick={() => onPerson?.(h.participant_id)}>{h.full_name}</button> · {h.awaiting_name ? 'ينتظر تأكيد اسمه' : 'لم تصدر شهادته'}</li>
+            <li key={`${h.participant_id}|${h.program || ''}`}><button className="link" onClick={() => onPerson?.(h.participant_id)}>{h.full_name}</button>{h.program && ` · ${h.program}`} · {h.awaiting_name ? 'ينتظر تأكيد اسمه' : 'لم تصدر شهادته'}
+              {canWrite && !h.awaiting_name && <> <button className="btn-sm ghost" disabled={busy || !s.enabled} aria-label={`أصدر شهادة ${h.full_name}`} onClick={() => issue(h)}>أصدرها</button></>}</li>
           ))}</ul>
-          <small>تصدر لمن ينتظر تأكيد اسمه حين يؤكده والإصدار مفعّل، ولغيره بإعادة فتح تقييمه الختامي من ملفه واعتماده والإصدار مفعّل.</small>
+          <small>تصدر لمن ينتظر تأكيد اسمه حين يؤكده والإصدار مفعّل، ولغيره من زر «أصدرها» بقرار تقييمه المعتمد نفسه والإصدار مفعّل.</small>
         </div>
       )}
       <fieldset disabled={!canWrite} className="ce-grid">
@@ -103,7 +112,7 @@ function Reissue({ c, onClose, onDone }) {
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <form className="mid-box ce-reissue" role="dialog" aria-modal="true" aria-label="إعادة إصدار الشهادة" onSubmit={go}>
-        <p className="mid-msg">إعادة إصدار <span dir="ltr">{c.serial}</span></p>
+        <p className="mid-msg">إعادة إصدار <span dir="ltr">{c.serial}</span>{c.program_ar && ` · ${c.program_ar}`}</p>
         <p className="la-muted">تُعلَّم الحالية «مستبدلة» وتشير صفحة تحققها إلى الجديدة، ويصل المشارك بريد بالشهادة الجديدة.</p>
         <label className="of-field"><span className="of-label">الاسم</span><input value={v.name_ar} onChange={(e) => setV({ ...v, name_ar: e.target.value })} /></label>
         <label className="of-field"><span className="of-label">الاسم بالإنجليزية</span><input dir="ltr" value={v.name_en} onChange={(e) => setV({ ...v, name_en: e.target.value })} /></label>
@@ -120,7 +129,7 @@ function Reissue({ c, onClose, onDone }) {
 
 const CERT_COLS = [
   { key: 'serial', label: 'الرقم', width: 22, get: (c) => c.serial }, { key: 'name', label: 'الاسم', width: 26, get: (c) => c.name_ar },
-  { key: 'name_en', label: 'الاسم بالإنجليزية', width: 26, get: (c) => c.name_en }, { key: 'org', label: 'الجهة', width: 24, get: (c) => c.org_name },
+  { key: 'name_en', label: 'الاسم بالإنجليزية', width: 26, get: (c) => c.name_en }, { key: 'program', label: 'البرنامج', width: 30, get: (c) => c.program_ar }, { key: 'org', label: 'الجهة', width: 24, get: (c) => c.org_name },
   { key: 'issued', label: 'الإصدار', width: 16, get: (c) => date(c.issued_at) }, { key: 'status', label: 'الحالة', width: 12, get: (c) => ST[c.status]?.[0] || c.status },
   { key: 'reason', label: 'سبب الإلغاء', width: 30, get: (c) => c.revoke_reason }, { key: 'link', label: 'رابط التحقق', width: 44, get: (c) => `${SITES.leaders}/v/${c.serial}` },
 ];
@@ -140,7 +149,7 @@ export default function Certificates({ canWrite, onPerson, orgs = [] }) {
     return r.certificate.snapshot;
   }, c.status);
   const revoke = async (c) => {
-    const reason = await prompt(`سبب إلغاء شهادة ${c.name_ar}؟ ستظهر صفحة تحققها «ملغاة».`, '', { danger: true, ok: 'إلغاء الشهادة' });
+    const reason = await prompt(`سبب إلغاء شهادة ${c.name_ar} رقم ${c.serial}${c.program_ar ? ` في «${c.program_ar}»` : ''}؟ ستظهر صفحة تحققها «ملغاة».`, '', { danger: true, ok: 'إلغاء الشهادة' });
     if (!reason?.trim()) return;
     const r = await L('admin.certificate-revoke', { id: c.id, reason });
     toast(r.success ? 'أُلغيت الشهادة' : r.message);
@@ -154,7 +163,7 @@ export default function Certificates({ canWrite, onPerson, orgs = [] }) {
     { key: 'issued', label: 'الإصدار', all: 'أي تاريخ إصدار', type: 'period', get: (c) => c.issued_at },
   ], [orgs]);
   const presets = useMemo(() => Object.entries(ST).map(([k, [l]]) => ({ key: k, label: l, test: (c) => c.status === k })), []);
-  const rows = useMemo(() => sortRows(applyFilters(all, { fields, presets, text: (c) => [c.serial, c.name_ar, c.name_en, c.org_name].join(' ') }, f), CERT_SORTS, f.sort), [all, f, fields, presets]);
+  const rows = useMemo(() => sortRows(applyFilters(all, { fields, presets, text: (c) => [c.serial, c.name_ar, c.name_en, c.org_name, c.program_ar].join(' ') }, f), CERT_SORTS, f.sort), [all, f, fields, presets]);
   const counts = useMemo(() => presetCounts(all, presets), [all, presets]);
   // المؤشرات من الخادم بمرشح الإحصاءات (بلا حساب العرض وحسابات الاختبار)، لا من صفوف السجل التي تُظهر الاختبار بشارته.
   // الخادم قبل نشر هذا التحديث لا يرسلها: تُعدّ من الصفوف كما كانت
@@ -167,7 +176,7 @@ export default function Certificates({ canWrite, onPerson, orgs = [] }) {
         <div className="stat-card"><div className="stat-label">ملغاة أو مستبدلة</div><div className="stat-value">{st ? st.revoked + st.replaced : '·'}</div><div className="stat-sub">بسبب مسجّل</div></div>
         <div className="stat-card"><div className="stat-label">عمليات التحقق</div><div className="stat-value">{d?.success ? d.checks : '·'}</div><div className="stat-sub">من صفحة التحقق العامة</div></div>
       </div>
-      <SettingsCard canWrite={canWrite} onPerson={onPerson} />
+      <SettingsCard canWrite={canWrite} onPerson={onPerson} onIssued={load} />
       <PublicProfiles canWrite={canWrite} onPerson={onPerson} />
       <section className="la-card">
         <h3>سجل الشهادات</h3>
@@ -183,7 +192,7 @@ export default function Certificates({ canWrite, onPerson, orgs = [] }) {
               return (
                 <tr key={c.id}>
                   <td dir="ltr" className="ce-serial">{c.serial}</td>
-                  <td><button className="link" onClick={() => onPerson(c.participant_id)}>{c.name_ar}</button>{c.name_en && <small className="la-muted" dir="ltr"> · {c.name_en}</small>}{c.is_test && <> <span className="la-chip" title="حساب اختبار داخلي: خارج الإحصاءات">اختبار</span></>}</td>
+                  <td><button className="link" onClick={() => onPerson(c.participant_id)}>{c.name_ar}</button>{c.name_en && <small className="la-muted" dir="ltr"> · {c.name_en}</small>}{c.is_test && <> <span className="la-chip" title="حساب اختبار داخلي: خارج الإحصاءات">اختبار</span></>}{c.program_ar && <><br /><small className="la-muted">{c.program_ar}</small></>}</td>
                   <td>{c.org_name || '·'}</td>
                   <td>{date(c.issued_at)}</td>
                   <td><span className={`la-chip ${t}`} title={c.revoke_reason || ''}>{l}</span></td>

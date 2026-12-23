@@ -31,12 +31,16 @@ describe('الخادم', () => {
   });
   it('إعداد الختامي ومعيار التسكين مقفلان أثناء دفعة جارية إلا للمدير الأعلى بتعليل', () => {
     const f = read('supabase/functions/leaders-api/final.ts');
-    expect(f).toMatch(/const running = await runningCohort\(String\(b\.program_id\)\);\n\s+if \(running && \(\(a as any\)\.role !== 'super_admin' \|\| String\(b\.reason \|\| ''\)\.trim\(\)\.length < 10\)\)/);
+    expect(f).toMatch(/const running = await runningCohort\(String\(b\.program_id\), \{ live: !who \}\);\n\s+if \(running && \(\(a as any\)\.role !== 'super_admin' \|\| String\(b\.reason \|\| ''\)\.trim\(\)\.length < 10\)\)/);
     const admin = read('supabase/functions/leaders-api/admin.ts');
     expect(admin).toMatch(/async function placementRunningLock\([\s\S]*?runningCohort\(null\)[\s\S]*?'cohort_running'/);
     expect(admin).toMatch(/b\.entity === 'placement_model' && !isNew \? await placementRunningLock\(a, b\)/);
     expect(admin).toMatch(/'placement_model\.running-change'/);
-    expect(read('supabase/functions/leaders-api/programs.ts')).toMatch(/export async function runningCohort\(programId: string \| null\)/);
+    expect(read('supabase/functions/leaders-api/programs.ts')).toMatch(/export async function runningCohort\(programId: string \| null, \{ live = false \} = \{\}\)/);
+    // من يعتمد يقفله أي دفعة جارية. والأوزان تُقفل على من يقرؤها حية، ومن هو على نسخة تحميه ترقيته (rulesLock بالشرط نفسه)
+    expect(f).toMatch(/const who = APPROVAL_KEYS\.some\(/);
+    // والتلقائي لا يكتب إن بقي مانع واحد (publishHold، ومنه القواعد)، واليدوي بقفل المدير الأعلى والسبب، والمنع قبل الكتابة
+    expect(read('supabase/functions/leaders-api/programs.ts')).toMatch(/const hold = b\.auto === true \? publishHold\(out\) : '';\n\s+if \(hold\) throw[\s\S]{0,700}?if \(out\.rules_locked\) rulesWhy = rulesLock\(a, b\.rules_reason, c\.name\);[\s\S]{0,400}?db\.from\('cohorts'\)\.update/);
   });
   it('القاعة: القائمة والفتح والتبديل على المنشور وحده', () => {
     const h = read('supabase/functions/leaders-api/hall.ts');

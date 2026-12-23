@@ -35,9 +35,9 @@ export function writeHow(open) {
   try { window.localStorage.setItem(HOW_KEY, open ? '1' : '0'); } catch { /* التفضيل اختياري */ }
 }
 // تكميل سطر الحالة (المرحلة 23، 4.5 في تصور الرحلة والمسار): جملة النشر من versionState نفسه ومن admin.programs، بلا مصدر جديد.
-// المسودة: «لا تصل أحدًا حتى تحفظها نسخة وترقّي الدفعة»؛ المحفوظ: «منشورة، النسخة بتاريخ …»؛ ومعهما عدد الدفعات غير
+// المسودة: «لا تصل أحدًا حتى تنشرها نسخة»؛ المحفوظ: «منشورة، النسخة بتاريخ …»؛ ومعهما عدد الدفعات غير
 // المغلقة المثبتة على نسخة غير الأخيرة. fmt يصوغ التاريخ (dates.js) فتبقى الدالة خالصة
-export const PUBLISH_DRAFT_AR = 'مسودة: لا تصل أحدًا حتى تحفظها نسخة وترقّي الدفعة';
+export const PUBLISH_DRAFT_AR = 'مسودة: لا تصل أحدًا حتى تنشرها نسخة';
 export const olderCohortsAr = (n) => countAr(n, 'دفعة واحدة على نسخة أقدم', 'دفعتان على نسخة أقدم', 'دفعات على نسخة أقدم', 'دفعة على نسخة أقدم');
 export function publishLine(p, cohorts = [], fmt = (d) => String(d || '').slice(0, 10)) {
   const st = versionState(p);

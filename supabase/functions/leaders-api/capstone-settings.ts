@@ -11,6 +11,7 @@ import { AI_AR } from './capstone-ai.js';
 import { cohortDays, passBasis, passFloorState, passFormulaOf, PASS_V2_FROM, SHORT_COHORT_DAYS, weightsPreview } from './pass.js';
 import { passPreview } from './final.ts';
 import { finalConfig } from './final.js';
+import { finalEvalOfCohort } from './programs.ts';
 import { config as finalConfigSave } from './final.ts';
 import { DIMENSIONS, LEVELS } from './logic.js';
 import type { Actor } from './admin.ts';
@@ -159,17 +160,19 @@ const startedOf = (c: any) => !!c.starts_on && String(c.starts_on).slice(0, 10) 
 /** الحال والمعاينة: الصيغة النافذة وأساسها، وفرق الأوزان، ولكل مشارك نتيجته المقترحة بالصيغتين (المجمَّد يبقى كما هو) */
 export async function cohortPassGet(b: Body) {
   const c = await cohortRow(b.cohort_id);
-  const pr = c.program_id ? must(await db.from('programs').select('id, final_eval, capstone_settings').eq('id', c.program_id).maybeSingle()) as any : null;
+  // إعداد الوثيقة كما ترثه الدفعة: من نسختها، لا من مسودة البرنامج
+  const inherited = capstoneConfig(await inheritedSettings(c));
+  const rules = c.program_id ? await finalEvalOfCohort(c) : null;
   const formula = passFormulaOf(c);
   const days = cohortDays(c);
   const out: any = {
     success: true, cohort: { id: c.id, name: c.name, starts_on: c.starts_on, ends_on: c.ends_on, started: startedOf(c) },
     formula, default_formula: passFormulaOf({ ...c, delivery: { ...(c.delivery || {}), pass: {} } }), v2_from: PASS_V2_FROM,
     basis: passBasis({ formula: 2, days }), days, short_days: SHORT_COHORT_DAYS,
-    settings: c.delivery?.pass || {}, program_threshold: capstoneConfig(pr?.capstone_settings).doc_threshold,
-    weights_preview: weightsPreview(finalConfig(pr?.final_eval).weights),
+    settings: c.delivery?.pass || {}, program_threshold: inherited.doc_threshold,
+    weights_preview: weightsPreview(finalConfig(rules).weights),
     floor: { ...passFloorState(c), locked: await floorLockedOf(c.id) },
-    rubric_lock: await cohortRubricLock(c.id), program_rubric: capstoneConfig(await inheritedSettings(c)).rubric,
+    rubric_lock: await cohortRubricLock(c.id), program_rubric: inherited.rubric,
   };
   if (b.preview === true) {
     const enr = (must(await db.from('enrollments').select('participant_id, status').eq('cohort_id', c.id)) || []) as any[];

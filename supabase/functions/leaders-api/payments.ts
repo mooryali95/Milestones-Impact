@@ -371,8 +371,8 @@ export async function webhook(raw: string, headers: Headers) {
           // إشعار ثانٍ للدفعة نفسها (استرداد ثم نزاع مثلًا) لا يكرر البريد. بعد جزئي سابق يذكر البريد ما تبقى
           if (!already) await notifyRefunded(pay, out.cents).catch((e) => console.error('refund notify', e));
           await revokeFor(pay, 'creem');
-          // D05 وسياسة الاسترداد: استرداد رسم البرنامج يلغي الشهادة
-          if (pay.item === 'program' && pay.participant_id) await revokeForRefund(pay.participant_id);
+          // D05 وسياسة الاسترداد: استرداد رسم البرنامج يلغي الشهادة التي صدرت بعد دفعه، لا شهادة برنامج أتمه قبله
+          if (pay.item === 'program' && pay.participant_id) await revokeForRefund(pay.participant_id, pay.paid_at || pay.created_at || null);
           await audit('system', 'creem', 'payment.refunded', 'payments', pay.id, null, { refund_cents: out.cents, total_refunded_cents: out.total, paid_cents: pay.amount_cents, ...(already ? { repeat: true } : {}) });
         }
       } else {

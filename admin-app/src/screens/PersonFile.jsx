@@ -16,7 +16,7 @@ import { OBS_KIND_AR, OBS_SOURCE_AR } from '../../../supabase/functions/leaders-
 import { COACH_STATUS_ADMIN as SESSION_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { CHARTER_KEY, chapterState, STATUS_TITLES_ADMIN as CAP_AR, READY_MIN } from '../../../supabase/functions/leaders-api/capstone.js';
 import { frameCriteria } from '../../../supabase/functions/leaders-api/detail-view.js';
-import { CARD_STATE_AR, CHAPTER_STATUS_AR, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
+import { CARD_STATE_AR, CHAPTER_STATUS_AR, INITIATIVE_MOVE_AR, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
 import { cardStateKey, initiativeTracks } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { TIMELINE_TYPE_AR, TIMELINE_TYPES } from '../../../supabase/functions/leaders-api/observations.js';
 import { CYCLE_STATUS_AR as F360_AR } from '../../../supabase/functions/leaders-api/feedback360.js';
@@ -180,6 +180,23 @@ export function InitiativePanel({ participantId, canWrite = false, onChanged }) 
       })}</ol>
       {!(d.sections || []).length && <p className="pf-empty-next">لا فصول لوثيقته بمستواه ونطاقه بعد. الخطوة التالية: أن يبدأ بطاقة المبادرة من رحلته.</p>}
       {sub && <Submission id={sub} canWrite={canWrite} onClose={(saved) => { setSub(null); if (saved) { load(); onChanged?.(); } }} />}
+    </section>
+  );
+}
+
+// مبادراته في برامج أنهاها قبل برنامجه الحالي (initiative-archive.ts): قراءة فقط، ولا يظهر القسم لمن لا سابقة له
+export function PreviousInitiatives({ list }) {
+  if (!list?.length) return null;
+  return (
+    <section className="la-card" aria-labelledby="pf-prev-h" data-testid="pf-previous-initiatives">
+      <h3 id="pf-prev-h">{INITIATIVE_MOVE_AR.previous}</h3>
+      <ul className="pf-mini">{list.map((x) => (
+        <li key={x.id}>
+          <b>{x.title || INITIATIVE_MOVE_AR.untitled}</b>
+          <br /><small className="la-muted">{[x.program, x.cohort, x.status === 'approved' && x.approved_at ? INITIATIVE_MOVE_AR.approvedOn(dateOnly(x.approved_at)) : INITIATIVE_MOVE_AR.notApproved,
+            x.score != null && INITIATIVE_MOVE_AR.score(x.score)].filter(Boolean).join(' · ')}</small>
+        </li>
+      ))}</ul>
     </section>
   );
 }

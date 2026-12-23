@@ -234,7 +234,7 @@ test('تغيير البرنامج يعيد تحميل الرحلة ويثبّت 
   // «أحدث نسخة عند الحفظ» خيار لهذه الدفعة لأنها لم تُثبَّت بعد
   await ed.getByRole('button', { name: 'متقدم' }).click();
   await expect(ed.getByLabel('نسخة البرنامج')).toHaveValue('v1');
-  await expect(ed.getByLabel('نسخة البرنامج').locator('option')).toHaveText([/أحدث نسخة عند الحفظ/, /مثبتة على النسخة 1/]);
+  await expect(ed.getByLabel('نسخة البرنامج').locator('option')).toHaveText([/أحدث نسخة عند الحفظ/, /على النسخة 1/]);
   await ed.getByRole('button', { name: 'حفظ', exact: true }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-save')).toMatchObject({ id: 'c1', program_id: 'pa', program_version_id: 'v1' });
 });
@@ -267,7 +267,7 @@ test('الدفعة المثبتة: لا خيار لإلغاء تثبيتها، �
   const calls = await setup(page);
   const ed = await openEditor(page, 'دفعة مثبتة');
   await ed.getByRole('button', { name: 'متقدم' }).click();
-  await expect(ed.getByLabel('نسخة البرنامج').locator('option')).toHaveText([/مثبتة على النسخة 1/]);
+  await expect(ed.getByLabel('نسخة البرنامج').locator('option')).toHaveText([/على النسخة 1/]);
   await ed.locator('#f-program_id').selectOption('pb');
   await expect(ed.locator('.ce-source').first()).toContainText('كانت الدفعة على النسخة 1 من برنامجها: بعد الحفظ تنتقل إلى ما تعرضه الرحلة أدناه.');
   await expect(ed.locator('.ce-source').first()).toContainText('تُحفظ نسخته الأولى من حاله الآن عند الحفظ');

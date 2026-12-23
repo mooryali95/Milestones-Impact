@@ -510,7 +510,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
   useEffect(() => {
     let live = true;
     setD(null); setEdit(null); setSavedNote(false); setHistory(null);
-    Promise.all([L('admin.cohort-definition', { cohort_id: c.id }), L('admin.milestones', { program_id: c.program_id })]).then(([def, ms]) => {
+    Promise.all([L('admin.cohort-definition', { cohort_id: c.id }), L('admin.milestones', { program_id: c.program_id, cohort_id: c.id })]).then(([def, ms]) => {
       if (!live) return;
       // فشل قراءة المعالم يُقال صراحة، فلا يُخلط بـ«برنامج بلا معالم»
       const msBad = !ms || ms.success === false;

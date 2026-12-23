@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DIM, DIMS, L, LVL, placementLockAr, withRunningReason } from '../leaders.js';
 import { ASSESSMENT_MISSING_AR, completionSource, journeyCoherence, journeyCtx, renderJourneyText, stageRuleSummary, stageRules } from '../../../supabase/functions/leaders-api/logic.js';
 import { READY_MIN } from '../../../supabase/functions/leaders-api/capstone.js';
-import { ACTIVITY_AR, ACTIVITY_KIND_AR, COMPLETION_AR, JOURNEY_KEY_AR, JOURNEY_MODE_AR, PARALLEL_SERVICE_AR, PARALLEL_SERVICE_NOTE_AR, TRACK_ONLY_AR, JOURNEY_ISSUE_AR, JOURNEY_ISSUE_TONE, JOURNEY_SAFE_AR, journeyIssuesAr, PROGRAM_VERSION_STATE, PROGRAM_VERSION_STATE_TONE } from '../../../supabase/functions/leaders-api/labels.js';
+import { VERSION_FLOW_AR, ACTIVITY_AR, ACTIVITY_KIND_AR, COMPLETION_AR, JOURNEY_KEY_AR, JOURNEY_MODE_AR, PARALLEL_SERVICE_AR, PARALLEL_SERVICE_NOTE_AR, TRACK_ONLY_AR, JOURNEY_ISSUE_AR, JOURNEY_ISSUE_TONE, JOURNEY_SAFE_AR, journeyIssuesAr, PROGRAM_VERSION_STATE, PROGRAM_VERSION_STATE_TONE } from '../../../supabase/functions/leaders-api/labels.js';
 import {
   CELL_FIELDS, foldMilestones, INST_FIELDS, journeyBoard, NO_AXIS_NOTE_AR, LVLS, lockReqCode, MODE, MODEL_DEFAULT, QUESTIONS_LOCK_AR, Q_SAFE, stageFields, stageToForm, formToStage, TIER,
   evaluate, formToReq, reorderIds, reqFields, reqToForm,
@@ -148,7 +148,7 @@ export function JourneyStatus({ pid, data, issues = [], onIssue }) {
         <details className="j-details" ref={detailsRef}>
           <summary>التفاصيل</summary>
           {ok ? info.map((l, i) => <p key={i} className="la-muted">{l.text}</p>)
-            : <p className="la-muted">ما تحرره هنا مسودة البرنامج، ولا يصل إلى الدفعات المثبتة على نسخة حتى تحفظه نسخة وترقّيها إليها من «البرامج والدفعات».</p>}
+            : <p className="la-muted">{VERSION_FLOW_AR.draft}</p>}
           {issues.length > 0 && (
             <ul className="la-reqs j-issues" aria-label="اتساق الرحلة">
               {issues.map((x, i) => (

@@ -150,6 +150,14 @@ describe('لوحة الجهة', () => {
     expect(calls.find((c) => c[0] === 'coord.remind-one')[1]).toEqual({ participant_id: at.participant_id });
     expect(row(at.reason).querySelector('[data-testid="cc-one-done"]').textContent).toBe(V.one.done);
   });
+  it('مبادرة برنامج سابق في السجل بوسم «سابقة»، ولا وثيقة تُفتح منها، والجارية لصاحبها نفسه كما هي', async () => {
+    const m = orgMe({}), d = m.preload.dashboard, live = d.initiatives.find((x) => x.status === 'approved');
+    d.initiatives = [live, { ...live, archive_id: 'r1', initiative: 'مبادرة برنامج سابق' }];
+    await open('/org?view=initiatives', { me: m });
+    const rows = [...el.querySelectorAll('.op-inits tbody tr')];
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => [!!r.querySelector('[data-testid="org-previous"]'), r.querySelectorAll('button').length > 0])).toEqual([[false, true], [true, false]]);
+  });
   it('المسودة بوسمها وحده في السجل', async () => {
     await open('/org?view=initiatives');
     expect(q('org-card-draft').textContent).toBe('البطاقة · مسودة');

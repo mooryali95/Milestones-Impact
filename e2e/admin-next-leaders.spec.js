@@ -545,3 +545,33 @@ test('قائمة المشاركين: تذكير واحد من سطره لا يم
   await sort.selectOption('');
   await expect(rows.first()).toContainText('أمل');
 });
+
+// شهادة ومبادرة لكل برنامج (2026-12-23): من أنهى برنامجه لا يُنقل حتى يُختار ما يحدث لمبادرته، والأصل مبادرة جديدة
+test('نقل من أنهى برنامجه: مبادرة جديدة افتراضًا، وإزالة التحديد تبقي الوثيقة نفسها', async ({ page }) => {
+  const calls = await setup(page, { 'admin.programs': { success: true, programs: [], cohorts: [{ id: 'c1', name: 'دفعة الخريف', status: 'open', is_default: false }] } });
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    if (b.action !== 'admin.cohort-enroll') return route.fallback();
+    calls.push(b);
+    return route.fulfill({ json: b.initiative ? { success: true, enrolled: 1 } : { success: false, code: 'confirm_move', message: 'x', affected: 0, from: [], to: null, finished: 1 } });
+  });
+  const move = async () => {
+    await page.getByLabel('تحديد Omar Ali').check();
+    await page.getByLabel('نقل المحددين إلى دفعة أخرى (استثناء)').selectOption('c1');
+    await page.getByRole('button', { name: 'انقلهم' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+    const ask = page.getByRole('alertdialog');
+    await expect(ask).toContainText('اعتُمد تقييمه الختامي في برنامجه السابق');
+    return ask;
+  };
+  const sent = () => calls.filter((c) => c.action === 'admin.cohort-enroll' && c.initiative).map((c) => [c.initiative, c.confirm_move]);
+  let ask = await move();
+  await expect(ask.getByRole('checkbox', { name: /مبادرة جديدة/ })).toBeChecked();
+  await ask.getByRole('button', { name: 'انقلهم' }).click();
+  await expect.poll(sent).toEqual([['new', true]]);
+  await expect(page.getByLabel('تحديد Omar Ali')).not.toBeChecked();
+  ask = await move();
+  await ask.getByRole('checkbox', { name: /مبادرة جديدة/ }).uncheck();
+  await ask.getByRole('button', { name: 'انقلهم' }).click();
+  await expect.poll(sent).toEqual([['new', true], ['keep', true]]);
+});

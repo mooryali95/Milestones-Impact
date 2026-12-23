@@ -5,6 +5,7 @@ import { L } from '../leaders.js';
 import { Spinner, useEscape } from '../ui.jsx';
 import { SPRINT_DIM_AR } from '../../../supabase/functions/leaders-api/sprint.js';
 import { countAr, TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
+import { diffHas, rulesRows } from './ProgramDiff.jsx';
 import { homeOf, levelAr, libraryOf, PARTS, refusal, sprintName, titleOf, TRACK_KEYS, tracksAr, trackOf, unitCount, unitPlural } from '../sprint-board.js';
 
 export function Sheet({ title, lead = null, onClose, children, foot = null, wide = false, testid }) {
@@ -148,8 +149,9 @@ export function SprintDiff({ diff, board, unit }) {
   const many = unitPlural(unit);
   const rows = [[`${many} أُضيفت`, st('added', true)], [`${many} حُذفت`, st('removed', true)], [`${many} تغيّرت`, st('changed', true)],
     ['محتوى أُضيف', names(diff.added)], ['محتوى خرج', names(diff.removed)], ['محتوى انتقل أو تغيّر', names(diff.changed)],
-    ['مراحل أخرى أُضيفت', st('added', false)], ['مراحل أخرى أُوقفت', st('removed', false)], ['مراحل أخرى تغيّر ترتيبها أو إعدادها', st('changed', false)]].filter(([, l]) => l.length);
-  if (!rows.length) return <p className="la-muted">لا فرق في المحتوى ولا المراحل.</p>;
+    ['مراحل أخرى أُضيفت', st('added', false)], ['مراحل أخرى أُوقفت', st('removed', false)], ['مراحل أخرى تغيّر ترتيبها أو إعدادها', st('changed', false)],
+    ...rulesRows(diff).map(([t, l]) => [t, names(l)])].filter(([, l]) => l.length);
+  if (!rows.length) return <p className="la-muted">لا فرق في المحتوى ولا المراحل ولا المعالم ولا قواعد التقييم.</p>;
   return <ul className="la-diff">{rows.map(([t, l]) => <li key={t}>{l.length > 8 ? <details><summary><b>{t}:</b> {l.length}</summary>{countedAr(l)}</details> : <><b>{t}:</b> {countedAr(l)}</>}</li>)}</ul>;
 }
 
@@ -190,7 +192,7 @@ export function PublishSheet({ pid, board, d, an, onDone, onClose, onCohort }) {
     return () => { on = false; };
   }, [pid]);
   const next = (r?.latest?.number || 0) + 1;
-  const same = !!r?.latest && r.success && !!r.unsaved && !['added', 'removed', 'changed'].some((k) => r.unsaved[k]?.length || r.unsaved.stages?.[k]?.length) && !r.capstone_unsaved;
+  const same = !!r?.latest && r.success && !!r.unsaved && !diffHas(r.unsaved) && !r.capstone_unsaved;
   const publish = async () => {
     setBusy(true); setError('');
     const x = await L('admin.program-version', { id: pid, label: `النسخة ${next}` });
@@ -206,7 +208,7 @@ export function PublishSheet({ pid, board, d, an, onDone, onClose, onCohort }) {
       foot={done || same ? <>{go}<button type="button" className="btn-sm ghost" onClick={onClose}>تم</button></>
         : <button type="button" className="btn-sm primary" disabled={!r?.success || busy} onClick={publish}>{busy ? 'ينشر…' : `انشر النسخة ${next}`}</button>}>
       {!r ? <Spinner /> : !r.success ? <div className="la-err" role="alert">{r.message}</div> : done ? (
-        <p role="status">النسخة {done.version?.number ?? next} جاهزة للدفعات. {done.upgraded?.length ? `رُقّيت تلقائيًا: ${done.upgraded.map((n) => `«${n}»`).join('، ')}.` : ''} {done.held?.length ? `تنتظر مراجعتك: ${done.held.map((x) => `«${x.name}»`).join('، ')}.` : ''}</p>
+        <p role="status">النسخة {done.version?.number ?? next} جاهزة للدفعات. {done.upgraded?.length ? `رُقّيت تلقائيًا: ${done.upgraded.map((n) => `«${n}»`).join('، ')}.` : ''} {done.held?.length ? `باقية على نسختها: ${done.held.map((x) => `«${x.name}» (${x.reason})`).join('، ')}.` : ''}</p>
       ) : (
         <>
           {same ? <p className="sb-good" role="status">البرنامج منشور كما هو (النسخة {r.latest.number})، ولا تعديل بعده.</p>

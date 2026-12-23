@@ -3,7 +3,9 @@
 // ════════════════════════════════════════════════════════════════
 import { alertOps, audit, db, Fail, finalDecisionMail, FINAL_MAIL_SUBJECT, finalSignMail, must, mailLater, sendMail } from './core.ts';
 import { certificateNotice, onFinalApproved, suspendForReopen } from './certificates.ts';
-import { capstoneSettingsOf, gradingEndOf, runningCohort } from './programs.ts';
+import { capstoneSettingsOf, finalEvalOf, finalEvalOfCohort, gradingEndOf, rulesLock, runningCohort } from './programs.ts';
+import { APPROVAL_KEYS, rulesDiff } from './version-rules.js';
+import { movedSince } from './initiative-archive.ts';
 import { cohortDays, passFloorOf, passFormulaOf, trainingFacts } from './pass.js';
 import { rubricMinLevel } from './capstone.js';
 import { insertDecisionRow } from './decision-log.js';
@@ -117,8 +119,10 @@ export function floorNullAlert(pid: string, score: unknown, minLevel: number | n
 async function sources(p: any, forceFormula: 1 | 2 | null = null) {
   const state: any = await mePayload(p, 'admin', { checklist: false });
   const programId = state.program.id;
-  const [prog, cap, post, rec, cmp] = await Promise.all([
-    db.from('programs').select('id, name, final_eval').eq('id', programId).single(),
+  // قواعد التقييم من نسخة دفعته (finalEvalOf)، لا من مسودة البرنامج: وزن يتغير الآن لا يمس من بدأ
+  const [prog, rules, cap, post, rec, cmp] = await Promise.all([
+    db.from('programs').select('id, name').eq('id', programId).single(),
+    finalEvalOf(p, programId),
     db.from('capstones').select('score, scores, status, reviewed_by').eq('participant_id', p.id).maybeSingle(),
     db.from('assessments').select('id, submitted_at, instruments!inner(kind), assessment_results(composite_pct, knowledge_pct, skill_pct)')
       .eq('participant_id', p.id).eq('status', 'submitted').eq('instruments.kind', 'post').order('submitted_at', { ascending: false }).limit(1),
@@ -144,7 +148,7 @@ async function sources(p: any, forceFormula: 1 | 2 | null = null) {
       test_pre: mean(dims.map((d: any) => d.test_pre)), test_post: mean(dims.map((d: any) => d.test_post)) ?? objective,
       direction: row?.overall?.direction ?? null,
     } : null,
-  }, (prog.data as any)?.final_eval);
+  }, rules);
   const ends = state.program?.cohort?.ends_on ? await gradingEndOf(p) : null;
   const today = todayUtc();
   const ended = !!ends && today > String(ends);
@@ -166,8 +170,8 @@ async function sources(p: any, forceFormula: 1 | 2 | null = null) {
         floor, min_level: lv.min_level, floor_titles: lv.floor.map((x) => x.title) },
     };
   }
-  return { program: must(prog) as any, components, record: rec.data || null, // مقيّم الوثيقة من قيّمها فعلًا (reviewed_by، PRD-N18)، لا من اعتمدها: approved_by يكون «sponsor:…» أو «system» أو مديرًا لم يقيّم
-    docDecider: (cap.data as any)?.reviewed_by || null, ctx: { ended, ends: ends || null, today, config: (prog.data as any)?.final_eval || null, ...(pass ? { pass } : {}) } };
+  return { program: { ...(must(prog) as any), final_eval: rules }, components, record: rec.data || null, // مقيّم الوثيقة من قيّمها فعلًا (reviewed_by، PRD-N18)، لا من اعتمدها: approved_by يكون «sponsor:…» أو «system» أو مديرًا لم يقيّم
+    docDecider: (cap.data as any)?.reviewed_by || null, ctx: { ended, ends: ends || null, today, config: rules || null, ...(pass ? { pass } : {}) } };
 }
 
 // بعد الرفع تُعرض لقطة الحساب كما رُفعت (بإصدار معادلتها)، لا حسابًا حيًا بإعداد قد تغيّر
@@ -353,26 +357,28 @@ export async function reopen(a: Actor, b: Body) {
   if (reopenRow) await logDecision(reopenRow);
   await audit(a.actor || 'admin', a.email, 'final.reopen', 'participants', pid, null, { note });
   await setStatusAfter(p, statusAfterReopen(p.status), a.email, 'final.reopen');
-  // D05: الشهادة السارية تُعلَّق حتى يُعتمد التقييم من جديد
-  await suspendForReopen(pid, a.email, note);
+  // D05: شهادة هذا البرنامج السارية تُعلَّق حتى يُعتمد التقييم من جديد
+  await suspendForReopen(pid, a.email, note, program.id);
   return { success: true };
 }
 
 // حفظ الإعداد يرفع إصدار المعادلة؛ التقييمات المرفوعة تبقى بلقطة إصدارها
 export async function config(a: Actor, b: Body) {
   if (!isUuid(b.program_id)) throw new Fail('اختر البرنامج');
-  // D06 وD02: يُحفظ الإعداد مرة قبل القياس المبدئي ويُقفل أثناء دفعة جارية. الاستثناء نقطة القرار المعلنة مسبقًا
-  // (خفض وزن القياس عند إغلاق المبدئي)، بصلاحية المدير الأعلى وتعليل مكتوب يُحفظ في السجل
-  const running = await runningCohort(String(b.program_id));
+  const prev = (must(await db.from('programs').select('final_eval').eq('id', b.program_id).maybeSingle()) as any)?.final_eval;
+  // D06 وD02: قواعد التقييم تُجمَّد في نسخة الدفعة، فتعديلها هنا مسودة تصل دفعة بدأت بالترقية وحدها (rulesLock في programs.ts:
+  // المدير الأعلى وتعليل مكتوب). ويبقى القفل هنا لما يصل دفعة جارية فورًا: من يعتمد التقييم، ودفعة بلا قواعد في نسختها
+  const now = finalConfig(prev) as any, next = finalConfig(b.config) as any;
+  const who = APPROVAL_KEYS.some((k) => JSON.stringify(now[k]) !== JSON.stringify(next[k]));
+  const running = await runningCohort(String(b.program_id), { live: !who });
   if (running && ((a as any).role !== 'super_admin' || String(b.reason || '').trim().length < 10)) {
     throw new Fail(`للبرنامج دفعة جارية (${running}). إعداد التقييم الختامي مقفل أثناءها إلا للمدير الأعلى بتعليل مكتوب`, 409, 'cohort_running');
   }
-  const prev = (await db.from('programs').select('final_eval').eq('id', b.program_id).maybeSingle()).data?.final_eval;
   let cfg;
   try { cfg = cleanFinalConfig(b.config, prev); } catch (err) { throw new Fail((err as Error).message); }
   must(await db.from('programs').update({ final_eval: cfg, updated_at: new Date().toISOString() }).eq('id', b.program_id));
   await audit('admin', a.email, 'program.final-eval', 'programs', String(b.program_id), prev || null, { ...cfg, ...(running ? { reason: String(b.reason).trim().slice(0, 500), cohort: running } : {}) });
-  return { success: true, config: cfg };
+  return { success: true, config: cfg, ...(rulesDiff(prev, cfg).length ? { draft: true } : {}) };
 }
 
 // معاينة صيغة الاجتياز لمشارك (المرحلة هـ، admin.cohort-pass): الحساب الحي بالصيغتين دون كتابة شيء. المجمَّد (مرفوع أو
@@ -402,14 +408,17 @@ export const OVERRIDE_FROZEN_AR = 'لا تُغيَّر سياسة هذه الم�
 export const OVERRIDE_NO_DOC_AR = 'لا وثيقة مبادرة لهذا المشارك بعد، فلا تُحدَّد لها سياسة خاصة';
 const SOURCE_AR: Record<string, string> = { initiative: 'المبادرة', cohort: 'الدفعة', program: 'البرنامج', default: 'البرنامج' };
 
+// توقيعات المبادرة الجارية وحدها: من انتقل إلى برنامج جديد بمبادرة جديدة لا تُقفل سياستها بتوقيع برنامجه السابق (movedSince)
 async function overrideFrozen(pid: string): Promise<boolean> {
-  const fe = must(await db.from('final_evaluations').select('status, votes').eq('participant_id', pid)) as any[] | null;
-  if ((fe || []).some((r) => (Array.isArray(r.votes) && r.votes.length > 0) || r.status === 'approved' || r.status === 'returned')) return true;
+  const since = await movedSince(pid);
+  const fresh = (q: any) => (since ? q.gt('created_at', since.at) : q);
+  const fe = must(await db.from('final_evaluations').select('program_id, status, votes').eq('participant_id', pid)) as any[] | null;
+  if ((fe || []).filter((r) => !since?.programs.includes(r.program_id)).some((r) => (Array.isArray(r.votes) && r.votes.length > 0) || r.status === 'approved' || r.status === 'returned')) return true;
   // بعد إعادة الفتح تُفرَّغ الأصوات، والقرار السابق باقٍ في سجل القرار (متسامح قبل ترحيله)
-  const lg: any = await db.from('certificate_decision_log').select('id').eq('participant_id', pid).in('kind', ['approve', 'return']).limit(1);
+  const lg: any = await fresh(db.from('certificate_decision_log').select('id').eq('participant_id', pid).in('kind', ['approve', 'return'])).limit(1);
   if (!lg.error && (lg.data || []).length > 0) return true;
   // الصوت الجزئي (نصاب لم يكتمل) لا يكتب سجل قرار، وسحب التقييم أو تعديله يفرّغ votes؛ سطر التدقيق لكل صوت باقٍ فهو الأثر الدائم
-  const au: any = await db.from('audit_log').select('id').eq('entity', 'participants').eq('entity_id', pid).in('action', ['final.approve', 'final.return']).limit(1);
+  const au: any = await fresh(db.from('audit_log').select('id').eq('entity', 'participants').eq('entity_id', pid).in('action', ['final.approve', 'final.return'])).limit(1);
   if (au.error) throw new Fail('تعذّر التحقق من توقيعات المبادرة الآن، حاول بعد قليل', 503, 'busy');
   return (au.data || []).length > 0;
 }
@@ -429,8 +438,7 @@ async function overrideContext(pid: string) {
   const { advisorDetail } = await import('./advisor.ts');
   const c: any = (await advisorDetail(p)).cohort;
   const programId = c?.program_id || null;
-  const prog: any = programId ? await db.from('programs').select('final_eval').eq('id', programId).maybeSingle() : { data: null };
-  const program = { final_eval: prog?.data?.final_eval || null };
+  const program = { final_eval: (programId ? await finalEvalOfCohort(c) : null) || null };
   const io = await initiativeOverrideFor(pid);
   return { p, cohort: c && !c.is_default ? c : null, program, io };
 }

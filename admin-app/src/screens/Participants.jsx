@@ -36,7 +36,7 @@ import { STATUS_REASON_MIN, statusNeedsReason } from '../../../supabase/function
 
 // حد الإجراء الجماعي وإجراءا الحالة والدفعة من BulkPeople.jsx: يستدعيهما تبويب «المتابعة» في ملف الدفعة أيضًا
 import { BULK_MAX, BulkEnroll, BulkStatus, useBulkCohorts } from '../BulkPeople.jsx';
-import { AccountEmails, FileExtras, FullTimeline, InitiativePanel, Observations } from './PersonFile.jsx';
+import { AccountEmails, FileExtras, FullTimeline, InitiativePanel, Observations, PreviousInitiatives } from './PersonFile.jsx';
 import { Glance, isChapter, NowStrip, keepTab, keptTab, MENU_TEXT, MoreMenu, PersonHeader, primaryAction, seenAt, startTab } from './PersonShell.jsx';
 import AssessmentAnswers from './AssessmentAnswers.jsx';
 import { NudgeLog, NudgeReport, NudgeSheet } from './Nudges.jsx';
@@ -639,7 +639,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
     const full = c?.capacity != null && Number(c.enrolled || 0) >= Number(c.capacity) ? ` تنبيه: الدفعة ممتلئة (${c.enrolled} من ${c.capacity})، والنقل اليدوي يتجاوز سعتها.` : '';
     if (!(await confirm(`نقل ${p.full_name} إلى دفعة «${c?.name}»؟ يبقى فيها مهما كانت جهته، ويُسحب من أي دفعة أخرى أُلحق بها يدويًا.${full}`))) return;
     const d = await enrollCohort({ cohort_id: cohortTo, participant_ids: [p.id] }, confirm);
-    toast(d.success ? 'نُقل إلى الدفعة' : d.message);
+    toast(d.success ? d.warning || 'نُقل إلى الدفعة' : d.message);
     if (d.success) { setCohortTo(''); load(); }
   };
 
@@ -748,6 +748,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
           {panel('initiative', <>
           {r.group && <p className="la-muted">المجموعة في دفعته: <b>{r.group.name}</b> ({r.group.members} أعضاء)</p>}
             <InitiativePanel participantId={p.id} canWrite={canWrite} onChanged={load} />
+            <PreviousInitiatives list={r.previous_initiatives} />
             <ExpertAssign participantId={id} canWrite={canWrite} />
             <FileExtras r={r} />
           </>)}
