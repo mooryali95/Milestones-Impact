@@ -5,6 +5,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { countingFetch } from './db-count.ts';
 import { batchActive, batchedFrom, batchedRpc } from './batch-reads.ts';
 import { STUCK_MAIL_SUBJECT, stuckMailText } from './onboarding.js';
+import { askLine, ORG_ASK_AR } from './org-ask.js';
 import { stageText } from './nudge.js';
 import { RETAKE_BUTTON, RETAKE_MAIL_SUBJECT, RETAKE_TITLE, retakeText } from './retake.js';
 import { alertWebhook, slackAlertDelivered, bdi, esc, MAIL_FROM_DEFAULT, type MailAttachment, mailButton, mailCode, mailCounts, type MailKind, mailNote, mailRows, mailShell, mailText, type MailFamily, type MailTitle, mailTitle, sendCounted } from '../_shared/mail.ts';
@@ -1293,9 +1294,13 @@ function weeklyRatersBlock(raters: { participant?: string | null; relation_ar?: 
     + mailButton(`${CONFIG.appUrl}/org#ra-h`, more > 0 ? `راجع القائمة كاملة (${raters.length})` : 'أكّدهم في لوحة الجهة');
 }
 
-export function coordinatorWeeklyMail(name: string | null, org: string, k: Record<string, number>, raters: { participant?: string | null; relation_ar?: string | null }[] = []) {
+// سطران لكل دفعة (دفعتان على الأكثر): أين البرنامج، والطلب الواحد. بلا اسم ولا عدد (org-ask.js)
+const weeklyAsks = (asks: any[] = []) => (asks || []).slice(0, 2).map((a) => mailText(`<b>${ORG_ASK_AR.title}${asks.length > 1 && a.cohort ? `، ${bdi(a.cohort)}` : ''}</b><br>${esc(askLine(a))}${a.ask ? ` ${esc(a.ask)}` : ''}<br>${esc(a.need)}`)).join('');
+
+export function coordinatorWeeklyMail(name: string | null, org: string, k: Record<string, number>, raters: { participant?: string | null; relation_ar?: string | null }[] = [], asks: any[] = []) {
   return shell('organization', mailTitle`ملخص ${org} الأسبوعي`,
     mailText(`${hello(name)} هذا ملخص مشاركي جهتك في برنامج القادة.`)
+    + weeklyAsks(asks)
     + mailRows([['المشاركون', k.total], ['انضموا هذا الأسبوع', k.joined_week], ['نشطون هذا الأسبوع', k.active_week],
       ['اعتُمد مسارهم', k.approved], ['أنهوا البرنامج', k.completed], ['متوسط الإنجاز', `${k.avg_progress}%`],
       ...(k.seats ? [['مقاعد العقد', `${k.seats_used} من ${k.seats}`] as [string, unknown]] : []),

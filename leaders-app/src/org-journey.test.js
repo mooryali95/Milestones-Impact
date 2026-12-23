@@ -4,6 +4,7 @@ import fx from './sprint.fixture.json';
 import { journeyMap, mapLanes } from '../../supabase/functions/leaders-api/journey-map.js';
 import { addDays } from '../../supabase/functions/leaders-api/milestones.js';
 import { orgMap, orgMute, orgStages, orgView, ORG_WORK_KEY, ORG_WORK_TITLE } from '../../supabase/functions/leaders-api/org-journey.js';
+import { orgAsk } from '../../supabase/functions/leaders-api/org-ask.js';
 import { personalSprints } from '../../supabase/functions/leaders-api/sprint.js';
 import { sprintProgram } from '../../supabase/functions/leaders-api/sprint-template.js';
 import { cohortPlan, participantWindows, personalCohort, sprintOpens } from '../../supabase/functions/leaders-api/stage-windows.js';
@@ -127,5 +128,39 @@ describe('ما لا يتغير', () => {
     const o = orgStages(stages);
     expect(o.runs).toEqual([]);
     expect(o.stages.map((s) => s.key)).toEqual(stages.map((s) => s.key));
+  });
+});
+
+describe('«المطلوب من جهتك» من تقويم الدفعة وحده', () => {
+  const on = { id: 'c1', name: 'دفعة', starts_on: '2027-01-03', schedule: {} };
+  const reqOf = (k) => d.requirements.find((r) => r.stage_key === k && r.kind === 'workshop');
+  const secret = d.stages.filter((s) => s.rules.sprint?.for);
+  const askOn = (day, sessions = []) => orgAsk({ stages: d.stages, requirements: d.requirements, cohort: on, sessions, now: `${day}T09:00:00Z` });
+  const live = (k, day, x = {}) => ({ id: day, requirement_id: reqOf(k).id, cohort_id: 'c1', active: true, starts_at: `${day}T06:00:00Z`, ends_at: `${day}T12:00:00Z`, ...x });
+
+  it('السبرنت المشترك بسؤاله ونهايته، ثم اسم عام للجميع، ولا اسم سبرنت خاص في أي يوم', () => {
+    const a = askOn('2027-01-05');
+    expect(a).toMatchObject({ state: 'now', title: d.stages.find((s) => s.key === S[0]).title_ar, to: plan[S[0]].to });
+    expect(a.ask).not.toBe('');
+    expect(askOn('2026-12-28').state).toBe('soon');
+    expect(askOn('2026-11-01')).toBeNull();
+    const seen = new Set();
+    for (const day of days) {
+      const x = askOn(day);
+      if (!x) continue;
+      seen.add(x.title);
+      for (const s of secret) { expect(x.title).not.toBe(s.title_ar); expect(JSON.stringify(x)).not.toContain(s.rules.sprint.ask || s.title_ar); }
+    }
+    expect(seen).toContain(ORG_WORK_TITLE);
+  });
+  it('اليوم الحي القادم للجميع يصير هو الطلب قبل عشرة أيام، ويوم سبرنت خاص لا يُذكر', () => {
+    expect(askOn('2027-01-04', [live(S[0], '2027-01-06')])).toMatchObject({ day: '2027-01-06', need: expect.stringContaining('الأربعاء، 6 يناير') });
+    expect(askOn('2027-01-04', [live(S[0], '2027-01-06', { cohort_id: 'other' }), live(S[0], '2027-01-06', { active: false }), live(S[0], '2027-01-06', { optional: true })]).day).toBeNull();
+    const own = secret.find((s) => reqOf(s.key));
+    if (own) expect(askOn('2027-01-04', [live(own.key, '2027-01-06')]).day).toBeNull();
+  });
+  it('بلا تواريخ أو بلا سبرنتات لا بطاقة', () => {
+    expect(orgAsk({ stages: d.stages, cohort: { id: 'c1', schedule: {} } })).toBeNull();
+    expect(orgAsk({ stages: [{ key: 'a', title_ar: 'أ', sort: 1, rules: {}, active: true }], cohort: on })).toBeNull();
   });
 });

@@ -38,11 +38,19 @@ Deno.test('المصدر: الإرسال الأسبوعي واللوحة كلاه
   assert(!src.includes('(d as any).raters_pending'));
   assert(src.includes('const raters = await ratersPendingFor(c, d.participants).catch('));
   assert(src.includes('ratersPendingFor(c, r.participants),'));
-  assert(/coordinatorWeeklyMail\(c\.full_name, c\.organizations\.name, d\.kpis, raters\)/.test(src));
+  assert(/coordinatorWeeklyMail\(c\.full_name, c\.organizations\.name, d\.kpis, raters, d\.asks\)/.test(src));
   assert(src.includes('return list ? awaitingFor((participants || []).map((p: any) => p.id)) : Promise.resolve([]);'));
   const imp = await Deno.readTextFile(new URL('./impact.ts', import.meta.url));
   // مقيّمو الأثر (pre وpost) خارج المفتاح (تصور المرحلة 3، القرار 2)، ومقيّم 360 لا يُعرض والمفتاح مطفأ
   assert(imp.includes('if (!ids.length) return [];'));
   assert(imp.includes('.filter((r: any) => on || IMPACT_PHASES.includes(r.phase))'));
   assertEquals(typeof coordinatorWeeklyMail, 'function');
+});
+
+Deno.test('«المطلوب من جهتك» في البريد: دفعتان على الأكثر، بلا اسم مشارك، ومهرَّب، وبلا دفعة سبرنتات لا قسم', () => {
+  const a = { cohort: 'دفعة <b>', title: 'الجدوى', state: 'now', ask: 'لماذا هذه المبادرة؟', from: '2027-01-03', to: '2027-01-16', day: null, need: 'اسأل كل مشارك عن جوابه.' };
+  const html = coordinatorWeeklyMail('خالد', 'وزارة التجربة', K, [], [a, a, a]);
+  assertEquals(html.split('المطلوب من جهتك').length - 1, 2);
+  assert(html.includes('حتى السبت، 16 يناير') && html.includes('لماذا هذه المبادرة؟') && !html.includes('دفعة <b>'));
+  assert(!coordinatorWeeklyMail('خالد', 'وزارة التجربة', K, []).includes('المطلوب من جهتك'));
 });

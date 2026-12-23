@@ -5,6 +5,7 @@
 // الطلب أبدًا، والحقول تمر عبر coordParticipant حسب صلاحياته.
 import { sharedStages } from './sprint.js';
 import { orgMap, orgMute, orgView } from './org-journey.js';
+import { orgAsk } from './org-ask.js';
 import { seatsUsed as seatsUsedOf } from './entitlements.ts';
 import { withBatchedReads } from './batch-reads.ts';
 import { journeyFor, passTallyMany } from './participant.ts';
@@ -280,6 +281,8 @@ export async function dashboardFor(c: any) {
     .map(({ x, list }) => ({ cohort_id: x.id, name: x.name || '', members: list.length, ...numbersOf(list) }));
   const participants = full.map((p: any) => { const r = coordParticipant(p, perms); return r && { ...r, cohort_id: cohortOf[p.id]?.id || null }; }).filter(Boolean);
   const journey_maps: any[] = [];
+  // «المطلوب من جهتك» من تقويم كل دفعة وحده (org-ask.js)، فلا تُحجب بحد الأعداد. وتعذّرها لا يُسقط اللوحة
+  const asks = await asksOf(groups.slice(0, 8).map((g) => g.cohort)).catch((e) => { console.error('org asks:', (e as Error)?.message || e); return []; });
   // والخريطة لكل دفعة تفصيل كغيره: حين لا يُفصل تبقى مراحل الجهة كلها (funnel) وحدها. ودفعة واحدة تضم الجميع ليست تفصيلًا
   const mapped = split || (groups.length === 1 && (!groups[0].ids || groups[0].ids.length === full.length)) ? groups.slice(0, 8) : [];
   for (const g of mapped) {
@@ -316,7 +319,7 @@ export async function dashboardFor(c: any) {
       ...totals.kpis,
       seats: d.org.seats ?? null, seats_used: seatsUsed, seats_waiting: waiting, test_accounts: testIds.size,
     },
-    participants,
+    participants, asks,
     journey_map,
     // خريطة لكل دفعة حالية (م5): المحوّل في البوابة يعرضها حين تكون أكثر من واحدة
     journey_maps: journey_maps.length > 1 ? journey_maps.map(({ cohort_id, name, members, map }) => ({ cohort_id, name, members, map })) : null,
@@ -328,6 +331,20 @@ export async function dashboardFor(c: any) {
   };
   // دفعة كل مشارك لما بعدها على الخادم (سجل المبادرات في dashboard): خاصية لا تُعدّ، فلا تخرج في أي رد
   Object.defineProperty(out, 'cohort_of', { value: Object.fromEntries(Object.entries(cohortOf).map(([id, x]: any) => [id, x.id])), enumerable: false });
+  return out;
+}
+// بطاقة كل دفعة مؤرخة: البرنامج وجلساته القادمة، بلا قراءة أي مشارك
+async function asksOf(cohorts: any[]) {
+  const out: any[] = [];
+  for (const cohort of cohorts) {
+    if (!cohort?.id || cohort.is_default || !cohort.starts_on) continue;
+    const def: any = await journeyDefinition({}, cohort);
+    const ids = (def.requirements || []).filter((r: any) => r.kind === 'workshop').map((r: any) => r.id);
+    // counting-exempt: مواعيد الأيام القادمة وحدها، لا حضور ولا عدد
+    const { data } = ids.length ? await db.from('workshop_sessions').select('*').in('requirement_id', ids).gte('starts_at', new Date(Date.now() - 864e5).toISOString()) : { data: [] };
+    const ask = orgAsk({ stages: def.stages || [], requirements: def.requirements || [], cohort: def.cohort, sessions: (data || []) as any[] });
+    if (ask) out.push({ cohort_id: cohort.id, cohort: cohort.name || '', ...ask });
+  }
   return out;
 }
 // أثر الجهة: القياس المبدئي مقابل البعدي لمشاركيها. الأرقام المجمعة للجميع،
@@ -753,7 +770,7 @@ export async function weeklyReports() {
       const { data: mark, error: markError } = await (c.last_report_at ? claim.eq('last_report_at', c.last_report_at) : claim.is('last_report_at', null)).select('id');
       if (markError || !mark?.length) continue;
       try {
-        await sendMail(c.email, `ملخص ${c.organizations.name} الأسبوعي`, coordinatorWeeklyMail(c.full_name, c.organizations.name, d.kpis, raters), [], { category: 'coord_digest', kind: 'bulk', ref: `coordinator:${c.id}`, recipient: { kind: 'coordinator', id: c.id }, expiresAt: new Date(Date.now() + 7 * 864e5).toISOString() });
+        await sendMail(c.email, `ملخص ${c.organizations.name} الأسبوعي`, coordinatorWeeklyMail(c.full_name, c.organizations.name, d.kpis, raters, d.asks), [], { category: 'coord_digest', kind: 'bulk', ref: `coordinator:${c.id}`, recipient: { kind: 'coordinator', id: c.id }, expiresAt: new Date(Date.now() + 7 * 864e5).toISOString() });
       } catch (e) {
         await db.from('org_coordinators').update({ last_report_at: c.last_report_at ?? null }).eq('id', c.id);
         throw e;

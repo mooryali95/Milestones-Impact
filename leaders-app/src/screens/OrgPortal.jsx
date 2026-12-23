@@ -30,7 +30,7 @@ import { READY_AR, waitingAr } from '../../../supabase/functions/leaders-api/cap
 import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import { lazyView } from '../reload-view.js';
 import CohortResults, { OrgStuck, RemindOne } from './CoordCohorts.jsx';
-import { BeforeAfter, BeforeAfterKey, Dm, ImpactBrief, InitiativesBrief, StageBoard } from './OrgBoard.jsx';
+import { BeforeAfter, BeforeAfterKey, Dm, ImpactBrief, InitiativesBrief, OrgAsks, StageBoard } from './OrgBoard.jsx';
 import '../org-view.css';
 import JourneyLedgerList from '../../../shared/ui/JourneyLedgerList.jsx';
 import { JOURNEY_SCOPE_AR as JS_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -675,6 +675,7 @@ function Today({ d, all, me, perms, scope, sc, sees, onDecide, onReminded, onRet
   const value = orgValueLineAr(d.outcomes);
   return (
     <>
+      <OrgAsks asks={(all.asks || []).filter((a) => !cohort || a.cohort_id === cohort)} />
       <RatersAwaiting items={d.raters_pending} onDecide={onDecide} />
       {waiting > 0 && <section className="card op-note" data-testid="org-seats-waiting"><p><b>{V.seats(waiting)}.</b> <span className="muted">{V.seatsHint}</span></p><Mail /></section>}
       {/* المفتوحة العامة ليست دفعة للجهة، فالحكم لعدد دفعاتها وحده. وخادم أقدم بلا own_cohorts لا يُقال له «لا دفعة» */}
