@@ -7,7 +7,7 @@
 //   Body               جسم خاص حين لا تكفي الكتل (LevelCard، ModelForm، الفرق بين نسختين)
 //   gate(d)            ما يُفتح قبل القرار: { label, run }
 //   decisions(d, i, f) القرارات، أولها الأبرز: { key, label, fields?, effect, block?, request(v), done, fixed?(r), after? }
-// recheck: الخادم لا يرفض قرارًا فات وقته في هذا النوع، فيُقرأ الصندوق من جديد قبل الإرسال.
+// القرار يُرسل ومعه بند الصندوق (queue)، فيرفض الخادم ما فات وقته (queue-guard.ts).
 // ما ليس هنا (OPEN_ONLY) قراره أكبر من شريط واحد: يُعرض ملخصه ويُفتح في صفحته.
 import React, { useState } from 'react';
 import { DIM, DIMS, date, L, LVL } from './leaders.js';
@@ -92,7 +92,7 @@ const loadExpertRequest = async (i) => {
 // العرض قد ينتهي فورًا بلا خبير: نجاح الطلب وحده لا يعني أن البند انتهى
 const offered = (r) => (r.status === 'unmatched' ? 'لا خبير متاح: كل من يطابق اعتذر. اختر خبيرًا بنفسك' : null);
 const assign = (d) => ({
-  key: 'assign', label: 'اختر خبيرًا', send: 'اعرض عليه', undo: 'reassign', done: 'عُرض الطلب على الخبير',
+  key: 'assign', label: 'اختر خبيرًا', send: 'اعرض عليه', done: 'عُرض الطلب على الخبير',
   effect: 'يصل الخبير بريد بالعرض ومهلة للرد',
   block: () => (d.options.length ? null : d.optionsErr || 'لا خبير معتمدًا لهذه الخدمة'),
   fields: [
@@ -101,6 +101,8 @@ const assign = (d) => ({
   ],
   request: (v) => ['admin.expert-reassign', { id: d.row.id, expert_id: v.expert_id, reason: v.reason.trim() }], fixed: offered,
 });
+const cancel = (d) => ({ key: 'cancel', label: 'ألغِ الطلب', send: 'ألغِه', done: 'أُلغي الطلب', effect: 'يُغلق الطلب بلا بريد',
+  fields: [{ name: 'reason', label: 'سبب الإلغاء', hint: TO_LOG, max: 300, line: true }], request: (v) => ['admin.expert-request-cancel', { id: d.row.id, reason: v.reason.trim() }] });
 const expertView = (d) => ({
   title: expertRoleAr(d.row.role), who: [],
   facts: [...(d.row.dimension ? [[DIM_AR[d.row.dimension], 'البُعد']] : []), [d.options.filter((o) => !o.outside).length, 'خبير مطابق'], [(d.row.tried || []).length, 'عُرض عليهم']],
@@ -111,7 +113,6 @@ const heldSponsor = (x) => x.kind === 'seats' || x.kind === 'contract';
 
 export const REVIEW_KINDS = {
   approval: {
-    recheck: true,
     async load(i) {
       const [r, h] = await Promise.all([L('admin.participant', { id: i.id }), L('admin.approve-bulk', { participant_ids: [i.id], dry_run: true }).catch(() => null)]);
       if (!r?.success) return r;
@@ -130,7 +131,6 @@ export const REVIEW_KINDS = {
     },
   },
   requirement: {
-    recheck: true,
     load: (i) => pick(L('admin.reviews', {}), (r) => (r.submitted || []).find((x) => `${x.participant_id}:${x.requirement_id}` === i.id)),
     view: (d, i) => {
       const p = evidencePreview(d.row, 6000);
@@ -145,7 +145,7 @@ export const REVIEW_KINDS = {
     gate: (d) => (d.row.evidence_path ? { label: 'افتح الدليل', again: 'افتح الدليل مرة أخرى', run: () => L('admin.evidence-url', { participant_id: d.row.participant_id, path: d.row.evidence_path }) } : null),
     decisions: (d, i) => [
       { key: 'approve', label: 'اعتمد', done: 'اعتُمد المتطلب', effect: 'يظهر الاعتماد في رحلة المشارك', request: () => ['admin.review', { ...reqIds(i), status: 'done' }] },
-      { key: 'return', label: 'أعد بملاحظة', send: 'أرسل الإعادة', undo: 'return', done: 'أُعيد المتطلب', effect: 'يصل المشارك بريد بملاحظتك', free: true,
+      { key: 'return', label: 'أعد بملاحظة', send: 'أرسل الإعادة', done: 'أُعيد المتطلب', effect: 'يصل المشارك بريد بملاحظتك',
         fields: [{ name: 'note', label: 'ما الذي يصححه المشارك؟', hint: TO_PERSON, max: 1000 }], request: (v) => ['admin.review', { ...reqIds(i), status: 'returned', note: v.note.trim() }] },
     ],
   },
@@ -157,14 +157,13 @@ export const REVIEW_KINDS = {
       { key: 'approve', label: 'اعتمد البطاقة', done: 'اعتُمدت البطاقة', effect: 'يصل المشارك بريد ويبدأ وثيقته، ولا يُسحب الاعتماد بعد إرساله',
         fields: [{ name: 'reason', label: 'سبب القرار', hint: TO_LOG, min: 10, max: 500 }, { name: 'feedback', label: 'ملاحظة للمشارك', hint: `اختيارية، ${TO_PERSON}`, optional: true, max: 4000 }],
         request: (v) => ['admin.card-action', { id: d.submission.id, card_action: 'approve', reason: v.reason.trim(), ...(v.feedback.trim() && { feedback: v.feedback.trim() }) }] },
-      { key: 'return', label: 'أعد بملاحظة', send: 'أرسل الإعادة', undo: 'return', done: 'أُعيدت البطاقة', effect: 'يصل المشارك بريد بملاحظتك',
+      { key: 'return', label: 'أعد بملاحظة', send: 'أرسل الإعادة', done: 'أُعيدت البطاقة', effect: 'يصل المشارك بريد بملاحظتك',
         fields: [{ name: 'feedback', label: 'ما الذي ينقص البطاقة؟', hint: TO_PERSON, min: 10, max: 4000 }], request: (v) => ['admin.review-submission', { id: d.submission.id, status: 'returned', feedback: v.feedback.trim() }] },
-      ...(cardTeamActionOpen(d.submission) ? [{ key: 'reassign', label: 'أسندها إلى الفريق', send: 'أسندها', undo: 'reassign', done: 'أُسندت البطاقة إلى الفريق', effect: 'يقرر فيها أي عضو من فريق البرنامج',
+      ...(cardTeamActionOpen(d.submission) ? [{ key: 'reassign', label: 'أسندها إلى الفريق', send: 'أسندها', done: 'أُسندت البطاقة إلى الفريق', effect: 'يقرر فيها أي عضو من فريق البرنامج',
         fields: [{ name: 'reason', label: 'سبب الإسناد', hint: TO_LOG, min: 10, max: 500 }], request: (v) => ['admin.card-action', { id: d.submission.id, card_action: 'reassign', reason: v.reason.trim() }] }] : []),
     ],
   },
   model: {
-    recheck: true,
     load: loadSubmission,
     view: (d) => ({ title: d.submission.learning_models?.title_ar, who: submissionWho(d) }),
     Body: ({ d }) => <Work d={d} />,
@@ -174,11 +173,11 @@ export const REVIEW_KINDS = {
       const kept = { rating: s.rating || undefined, feedback: s.feedback_ar || '', bonus: s.bonus || 0 };
       const note = { name: 'feedback', label: 'ملاحظتك', hint: TO_PERSON, value: s.feedback_ar || '', max: 4000 };
       return [
-        { key: 'read', label: 'علّمه مقروءًا', undo: 'read', done: 'عُلّم مقروءًا', effect: 'النموذج محتسب منذ تسليمه، والقراءة لا ترسل شيئًا', request: () => ['admin.review-submission', chapter ? { id, status: 'reviewed', mark_read: true } : { id, status: 'reviewed', ...kept }] },
-        { key: 'note', label: 'اكتب ملاحظة', send: 'أرسل الملاحظة', undo: 'read', done: 'أُرسلت الملاحظة', effect: 'تصل المشارك بالبريد، ولا توقف رحلته',
+        { key: 'read', label: 'علّمه مقروءًا', done: 'عُلّم مقروءًا', effect: 'النموذج محتسب منذ تسليمه، والقراءة لا ترسل شيئًا', request: () => ['admin.review-submission', chapter ? { id, status: 'reviewed', mark_read: true } : { id, status: 'reviewed', ...kept, quiet: true }] },
+        { key: 'note', label: 'اكتب ملاحظة', send: 'أرسل الملاحظة', done: 'أُرسلت الملاحظة', effect: 'تصل المشارك بالبريد، ولا توقف رحلته',
           fields: [note, ...(chapter ? [] : [{ name: 'rating', label: 'التقدير', hint: 'اختياري', optional: true, value: s.rating || '', options: RUBRIC_SCALE.levels.map((l) => ({ value: String(l.n), label: l.ar })) }])],
           request: (v) => ['admin.review-submission', chapter ? { id, status: 'reviewed', feedback: v.feedback.trim(), note_only: true } : { id, status: 'reviewed', rating: Number(v.rating) || undefined, feedback: v.feedback.trim(), bonus: s.bonus || 0 }] },
-        ...(chapter ? [] : [{ key: 'return', label: 'اطلب تعديلًا', send: 'أرسل الطلب', undo: 'request', done: 'طُلب التعديل', effect: 'يُفتح النموذج للمشارك ليعدّله، ويصله بريد',
+        ...(chapter ? [] : [{ key: 'return', label: 'اطلب تعديلًا', send: 'أرسل الطلب', done: 'طُلب التعديل', effect: 'يُفتح النموذج للمشارك ليعدّله، ويصله بريد',
           fields: [note, { name: 'keep', label: 'الاحتساب حتى يعيده', value: 'no', options: [{ value: 'no', label: RETURN_COUNT_AR.suspend }, { value: 'yes', label: RETURN_COUNT_AR.keep }] }],
           request: (v) => ['admin.review-submission', { id, status: 'returned', rating: kept.rating, feedback: v.feedback.trim(), bonus: kept.bonus, keep_counted: v.keep === 'yes' }] }]),
       ];
@@ -193,7 +192,7 @@ export const REVIEW_KINDS = {
       const req = (decision) => (v) => ['admin.capstone-update', { participant_id: i.id, decision, reason: v.reason.trim(), note: v.note.trim() }];
       return [
         { key: 'accept', label: 'اعتمد التحديث', done: 'اعتُمد التحديث', effect: 'تصدر نسخة جديدة ببصمة جديدة، ولا تتغير الدرجة ولا الشهادة', fields, request: req('accept') },
-        { key: 'keep', label: 'أبقِ المعتمدة', send: 'أبقِها', undo: 'return', done: 'بقيت النسخة المعتمدة', effect: 'تعود فصول المشارك إلى نصها المعتمد، ويصله بريد', fields, request: req('keep') },
+        { key: 'keep', label: 'أبقِ المعتمدة', send: 'أبقِها', done: 'بقيت النسخة المعتمدة', effect: 'تعود فصول المشارك إلى نصها المعتمد، ويصله بريد', fields, request: req('keep') },
       ];
     },
   },
@@ -207,7 +206,7 @@ export const REVIEW_KINDS = {
         { key: 'approve', label: 'افتح البطاقة للتعديل', send: 'افتحها', done: 'فُتحت البطاقة للتعديل', effect: 'تعود البطاقة إلى المشارك ليعدّلها، ونسختها المعتمدة محفوظة',
           block: () => (['submitted', 'accepted', 'approved'].includes(d.doc_status) ? 'سُلّمت الوثيقة، فلا تُفتح البطاقة' : null),
           fields: [reason, { name: 'note', label: 'ملاحظة للمشارك', hint: `اختيارية، ${TO_PERSON}`, optional: true, max: 2000 }], request: req('approve') },
-        { key: 'reject', label: 'أبقِها معتمدة', send: 'أبقِها', undo: 'return', done: 'بقيت البطاقة معتمدة', effect: 'يصل المشارك بريد بملاحظتك',
+        { key: 'reject', label: 'أبقِها معتمدة', send: 'أبقِها', done: 'بقيت البطاقة معتمدة', effect: 'يصل المشارك بريد بملاحظتك',
           fields: [reason, { name: 'note', label: 'ملاحظة للمشارك', hint: TO_PERSON, max: 2000 }], request: req('reject') },
       ];
     },
@@ -228,18 +227,17 @@ export const REVIEW_KINDS = {
     },
     decisions: (d) => [
       { key: 'approve', label: 'اعتمد الخبير', done: 'اعتُمد الخبير', effect: 'يصله بريد القبول وتُفتح له بوابته', block: () => approvalBlock(d.expert), request: () => ['admin.expert-set-status', { id: d.expert.id, status: 'active' }] },
-      { key: 'reject', label: 'عدم القبول', send: 'أرسل الاعتذار', undo: 'return', done: 'لم يُقبل الطلب', effect: 'يصله بريد اعتذار بلا ذكر السبب',
+      { key: 'reject', label: 'عدم القبول', send: 'أرسل الاعتذار', done: 'لم يُقبل الطلب', effect: 'يصله بريد اعتذار بلا ذكر السبب',
         fields: [{ name: 'reason', label: 'سبب عدم القبول', hint: `اختياري، ${TO_LOG}`, optional: true, max: 500 }], request: (v) => ['admin.expert-set-status', { id: d.expert.id, status: 'rejected', ...(v.reason.trim() && { reason: v.reason.trim() }) }] },
     ],
   },
   expert_unmatched: {
     load: loadExpertRequest, view: expertView,
-    decisions: (d) => [assign(d), { key: 'retry', label: 'أعد البحث', undo: 'reassign', done: 'أُعيد البحث عن خبير', effect: '', request: () => ['admin.expert-request-retry', { id: d.row.id }], fixed: offered }],
+    decisions: (d) => [assign(d), { key: 'retry', label: 'أعد البحث', done: 'أُعيد البحث عن خبير', effect: '', request: () => ['admin.expert-request-retry', { id: d.row.id }], fixed: offered }, cancel(d)],
   },
   expert_unoffered: {
     load: loadExpertRequest, view: expertView,
-    decisions: (d) => [assign(d), { key: 'cancel', label: 'ألغِ الطلب', send: 'ألغِه', undo: 'return', done: 'أُلغي الطلب', effect: 'يُغلق الطلب بلا بريد',
-      fields: [{ name: 'reason', label: 'سبب الإلغاء', hint: TO_LOG, max: 300, line: true }], request: (v) => ['admin.expert-request-cancel', { id: d.row.id, reason: v.reason.trim() }] }],
+    decisions: (d) => [assign(d), cancel(d)],
   },
   sponsor: {
     load: (i) => pick(L('admin.sponsor-requests'), (r) => r.requests.find((x) => x.id === i.id && x.status === 'pending')),
@@ -258,14 +256,13 @@ export const REVIEW_KINDS = {
           fields: held ? (why ? [{ name: 'reason', label: 'سبب القبول', hint: why, min: 5, max: 300 }] : null)
             : [{ name: 'org', label: 'الجهة', value: x.suggestions[0]?.id || '', options: [...x.suggestions.map((g) => ({ value: g.id, label: g.name, group: 'الأقرب' })), ...d.orgs.filter((o) => !x.suggestions.some((g) => g.id === o.id)).map((o) => ({ value: o.id, label: o.name, group: 'كل الجهات' }))] }],
           request: (v) => ['admin.sponsor-decide', { id: x.id, approve: true, organization_id: held ? x.organization_id : v.org, reason: (v.reason || '').trim() }] },
-        { key: 'reject', label: held ? 'دفع فردي' : 'ارفض', send: 'أرسل القرار', undo: 'return', done: 'رُفض طلب الرعاية', effect: 'يدفع المشارك بنفسه، ويصله بريد', after,
+        { key: 'reject', label: held ? 'دفع فردي' : 'ارفض', send: 'أرسل القرار', done: 'رُفض طلب الرعاية', effect: 'يدفع المشارك بنفسه، ويصله بريد', after,
           fields: [{ name: 'reason', label: 'السبب', hint: `اختياري، ${TO_PERSON}`, optional: true, max: 300 }],
           request: (v) => ['admin.sponsor-decide', { id: x.id, approve: false, organization_id: held ? x.organization_id : x.suggestions[0]?.id, reason: v.reason.trim() }] },
       ];
     },
   },
   coaching_confirm: {
-    recheck: true,
     load: (i) => pick(L('admin.activities'), (r) => r.coaching.find((s) => s.id === i.id && s.status === 'booked')),
     view: (d, i) => ({ title: i.sub || 'جلسة إرشاد', who: [], facts: [[dateTime(d.row.starts_at), 'موعد الجلسة']],
       blocks: [{ h: 'مع', text: d.row.experts?.full_name || d.row.coach }, { h: 'ملاحظة الجلسة', text: d.row.note }].filter((b) => b.text) }),
@@ -273,9 +270,9 @@ export const REVIEW_KINDS = {
       const mark = (status) => (v) => ['admin.coaching-mark', { id: d.row.id, status, note: v?.note?.trim() || d.row.note || null }];
       return [
         { key: 'attended', label: 'حضر', done: 'سُجّل الحضور', effect: 'تُحسب الجلسة في رحلة المشارك', request: mark('attended') },
-        { key: 'no_show', label: 'لم يحضر', send: 'سجّل الغياب', undo: 'return', done: 'سُجّل الغياب', effect: 'يُكتب الغياب في ملف المشارك ويصله إشعار',
+        { key: 'no_show', label: 'لم يحضر', send: 'سجّل الغياب', done: 'سُجّل الغياب', effect: 'يُكتب الغياب في ملف المشارك ويصله إشعار',
           fields: [{ name: 'note', label: 'ملاحظة', hint: 'اختيارية، للإدارة وحدها', optional: true, max: 2000, value: d.row.note || '' }], request: mark('no_show') },
-        { key: 'cancelled', label: 'أُلغيت', undo: 'return', done: 'سُجّل الإلغاء', effect: '', request: mark('cancelled') },
+        { key: 'cancelled', label: 'أُلغيت', done: 'سُجّل الإلغاء', effect: '', request: mark('cancelled') },
       ];
     },
   },
@@ -285,12 +282,11 @@ export const REVIEW_KINDS = {
       notes: d.row.flags_ar || [], blocks: [{ h: 'البريد', text: d.row.email, ltr: true }, { h: 'لماذا وصلك', text: d.row.no_confirmer ? 'لا مستشار ولا منسق يؤكده' : 'تجاوز مهلة من يؤكده' }] }),
     decisions: (d) => [
       { key: 'confirm', label: 'أكّد المقيّم', done: 'أُكّد المقيّم', effect: 'تصله دعوة التقييم برابط خاص به', request: () => ['admin.rater-confirm', { id: d.row.id, decision: 'confirm' }] },
-      { key: 'reject', label: 'لا يُعتمد', send: 'أرسل القرار', undo: 'return', done: 'لم يُعتمد المقيّم', effect: 'يصل المشارك بريد بالسبب ليختار غيره',
+      { key: 'reject', label: 'لا يُعتمد', send: 'أرسل القرار', done: 'لم يُعتمد المقيّم', effect: 'يصل المشارك بريد بالسبب ليختار غيره',
         fields: [{ name: 'reason', label: 'سبب عدم الاعتماد', hint: TO_PERSON, min: 5, max: 500 }], request: (v) => ['admin.rater-confirm', { id: d.row.id, decision: 'reject', reason: v.reason.trim() }] },
     ],
   },
   panel_volunteers_pending: {
-    recheck: true,
     async load(i) {
       const [cohort_id, expert_id] = String(i.id).split(':');
       const [r, e] = await Promise.all([pick(L('admin.panel-get', { cohort_id }), (x) => x.members.find((m) => m.expert_id === expert_id && m.status === 'volunteered')), L('admin.expert', { id: expert_id }).catch(() => null)]);
@@ -302,7 +298,7 @@ export const REVIEW_KINDS = {
       const act = (member_action) => () => ['admin.panel-member', { ...d.ids, member_action }];
       return [
         { key: 'accept', label: 'اقبل العضو', done: 'قُبل عضو اللجنة', effect: 'يصله إشعار في بوابته', block: () => (d.seats_left < 1 ? 'المقاعد ممتلئة: ارفع عددها من صفحة الدفعة' : null), request: act('accept') },
-        { key: 'decline', label: 'اعتذر له', undo: 'return', done: 'رُفض التطوع', effect: 'يصله إشعار في بوابته', request: act('decline') },
+        { key: 'decline', label: 'اعتذر له', done: 'رُفض التطوع', effect: 'يصله إشعار في بوابته', request: act('decline') },
       ];
     },
   },

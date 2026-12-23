@@ -1,7 +1,7 @@
 // شاشة المراجعة: كل نوع في الصندوق له قرار هنا أو وجهة، والطابور لا يفقد بندًا، وجسم كل قرار جسم الفعل القائم
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { INBOX_KINDS } from '../../supabase/functions/leaders-api/inbox.js';
-import { around, fieldBlock, isNative, keyOf, mergeQueue, nextOpen, OPEN_ONLY, readReview, reviewQuery, valuesOf } from './review-flow.js';
+import { around, draftsOf, fieldBlock, formTouched, isNative, keyOf, mergeQueue, nextOpen, OPEN_ONLY, readReview, reviewQuery, saveDraft, valuesOf } from './review-flow.js';
 
 let reply = {};
 vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: vi.fn((a) => Promise.resolve(reply[a] ?? { success: false, message: 'x' })) }));
@@ -19,6 +19,17 @@ describe('الطابور', () => {
     expect(mergeQueue([a, b, c], [d, c], { [keyOf(a)]: { state: 'done' } }).map((x) => x.id)).toEqual(['a', 'c', 'd']);
     expect(nextOpen([a, b, c], keyOf(c), { [keyOf(a)]: 1 }).id).toBe('b');
     expect(nextOpen([a], keyOf(a), { [keyOf(a)]: 1 })).toBe(null);
+  });
+  it('المفتوح يبقى ولو خرج من الصندوق، ومتطوع تغيّر وصفه هو البند نفسه', () => {
+    expect(mergeQueue([i('a'), i('b')], [i('b')], {}, keyOf(i('a'))).map((x) => x.id)).toEqual(['a', 'b']);
+    const v = { kind: 'panel_volunteers_pending', id: 'c:e' };
+    expect(keyOf({ ...v, sub: 'الدفعة' })).toBe(keyOf({ ...v, sub: 'شغر مقعد' }));
+    expect(keyOf({ kind: 'panel_overdue', id: 'x', sub: '1' })).not.toBe(keyOf({ kind: 'panel_overdue', id: 'x', sub: '2' }));
+  });
+  it('ما كُتب لصاحب الجلسة وحده', () => {
+    draftsOf('a@x'); saveDraft('k', { typed: { return: { note: 'س' } } });
+    expect(formTouched(draftsOf('a@x').k)).toBe(true);
+    expect(draftsOf('b@x')).toEqual({});
   });
   it('نافذة القائمة تضم المفتوح وتقول كم بعدها', () => {
     const q = Array.from({ length: 200 }, (_, n) => i(String(n)));
@@ -43,7 +54,7 @@ const CASES = {
   model_gate: ['s1', { 'admin.submission': { success: true, submission: { id: 's1', status: 'submitted', answers: {}, learning_models: { key: 'card' } } } },
     { approve: ['admin.card-action', { id: 's1', card_action: 'approve', reason: LONG, feedback: LONG }], return: ['admin.review-submission', { id: 's1', status: 'returned', feedback: LONG }] }],
   model: ['s2', { 'admin.submission': { success: true, submission: { id: 's2', status: 'submitted', rating: 2, bonus: 5, feedback_ar: 'قديم', answers: {}, learning_models: { key: 'm', title_ar: 'نموذج' } } } },
-    { read: ['admin.review-submission', { id: 's2', status: 'reviewed', rating: 2, feedback: 'قديم', bonus: 5 }], return: ['admin.review-submission', { id: 's2', status: 'returned', rating: 2, feedback: LONG, bonus: 5, keep_counted: false }] }],
+    { read: ['admin.review-submission', { id: 's2', status: 'reviewed', rating: 2, feedback: 'قديم', bonus: 5, quiet: true }], return: ['admin.review-submission', { id: 's2', status: 'returned', rating: 2, feedback: LONG, bonus: 5, keep_counted: false }] }],
   core_update: ['p3', { 'admin.capstone': { success: true, core_update: { reason: 'س', sent: true, chapters: [] } } },
     { accept: ['admin.capstone-update', { participant_id: 'p3', decision: 'accept', reason: LONG, note: LONG }], keep: ['admin.capstone-update', { participant_id: 'p3', decision: 'keep', reason: LONG, note: LONG }] }],
   card_reopen: ['p4', { 'admin.card-request': { success: true, request: { status: 'pending', reason: 'س' }, doc_status: 'draft' } },
@@ -51,7 +62,7 @@ const CASES = {
   expert_application: ['e1', { 'admin.expert': { success: true, expert: { id: 'e1', status: 'applied', full_name: 'منى', roles: ['coach'], years_experience: 3 } } },
     { approve: ['admin.expert-set-status', { id: 'e1', status: 'active' }], reject: ['admin.expert-set-status', { id: 'e1', status: 'rejected', reason: LONG }] }],
   expert_unmatched: ['x1', { 'admin.expert-requests': { success: true, requests: [{ id: 'x1', status: 'unmatched', role: 'coach', tried: [] }] }, 'admin.expert-reassign-options': { success: true, options: [{ id: 'e9', full_name: 'هدى' }] } },
-    { assign: ['admin.expert-reassign', { id: 'x1', expert_id: 'e9', reason: LONG }], retry: ['admin.expert-request-retry', { id: 'x1' }] }],
+    { assign: ['admin.expert-reassign', { id: 'x1', expert_id: 'e9', reason: LONG }], retry: ['admin.expert-request-retry', { id: 'x1' }], cancel: ['admin.expert-request-cancel', { id: 'x1', reason: LONG }] }],
   expert_unoffered: ['x2', { 'admin.expert-requests': { success: true, requests: [{ id: 'x2', status: 'open', role: 'coach' }] }, 'admin.expert-reassign-options': { success: true, options: [{ id: 'e9', full_name: 'هدى' }] } },
     { assign: ['admin.expert-reassign', { id: 'x2', expert_id: 'e9', reason: LONG }], cancel: ['admin.expert-request-cancel', { id: 'x2', reason: LONG }] }],
   sponsor: ['q1', { 'admin.sponsor-requests': { success: true, orgs: [{ id: 'o1', name: 'نماء' }], requests: [{ id: 'q1', status: 'pending', kind: 'name', typed_name: 'نماء', suggestions: [{ id: 'o1', name: 'نماء' }] }] } },

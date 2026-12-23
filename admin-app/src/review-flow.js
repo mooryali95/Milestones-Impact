@@ -6,18 +6,21 @@
 
 import { INBOX_KINDS } from '../../supabase/functions/leaders-api/inbox.js';
 
-// معرّف البند وحده يتكرر في بنود اللجنة (صف لكل محكّم)، فالمفتاح بالنوع والمعرّف والوصف
-export const keyOf = (i) => `${i.kind}|${i.id}|${i.sub || ''}`;
+// ما يُقرَّر هنا مفتاحه نوعه ومعرّفه: وصفه قد يتغير بين تحديثين (متطوع شغر له مقعد) وهو البند نفسه. ومعرّف بنود اللجنة الأخرى
+// يتكرر (صف لكل محكّم)، فيميّزها وصفها
+export const keyOf = (i) => (isNative(i.kind) ? `${i.kind}|${i.id}` : `${i.kind}|${i.id}|${i.sub || ''}`);
 
 /**
  * الطابور بعد كل تحديث للصندوق: الترتيب الأول ثابت، والجديد في آخره، وما خرج من الصندوق يسقط ما لم يُقرَّر هنا.
  * @param {any[]} before ما كان معروضًا
  * @param {any[]} items بنود الصندوق الآن
+ * والمفتوح يبقى تحت يد من يقرؤه ولو خرج، فلا يحل محله شخص آخر والأزرار في مكانها. القرار فيه يرفضه الخادم (queue-guard.ts).
  * @param {Record<string, any>} log ما قُرّر هنا بمفتاحه
+ * @param {string | null} open مفتاح البند المفتوح
  */
-export function mergeQueue(before, items, log) {
+export function mergeQueue(before, items, log, open = null) {
   const now = new Map(items.map((i) => [keyOf(i), i]));
-  const kept = before.filter((i) => now.has(keyOf(i)) || log[keyOf(i)]).map((i) => now.get(keyOf(i)) || i);
+  const kept = before.filter((i) => now.has(keyOf(i)) || log[keyOf(i)] || keyOf(i) === open).map((i) => now.get(keyOf(i)) || i);
   const have = new Set(kept.map(keyOf));
   return [...kept, ...items.filter((i) => !have.has(keyOf(i)))];
 }
@@ -48,7 +51,19 @@ export function fieldBlock(fields, values = {}) {
 }
 
 export const valuesOf = (fields, typed = {}) => Object.fromEntries((fields || []).map((f) => [f.name, typed[f.name] ?? f.value ?? '']));
-export const typedSomething = (typed) => Object.values(typed || {}).some((v) => String(v ?? '').trim());
+// form.typed لكل قرار على حدة: سبب القبول للسجل لا ينتقل إلى سبب الرفض الذي يصل المشارك
+export const formTouched = (f) => !!(f?.levels || f?.notes || Object.values(f?.typed || {}).some((t) => Object.values(t || {}).some((v) => String(v ?? '').trim())));
+
+// ما كُتب ولم يُرسل، في الذاكرة وحدها: يبقى حين يفتح القارئ الملف الكامل أو صفحة أخرى ثم يعود. لصاحب الجلسة وحده
+const drafts = { who: null, forms: {} };
+export function draftsOf(who) { if (drafts.who !== who) { drafts.who = who; drafts.forms = {}; } return drafts.forms; }
+/** x: تعديل يُدمج، وnull يمسح (بعد الحفظ) */
+export function saveDraft(k, x) {
+  const n = { ...drafts.forms };
+  if (x) n[k] = { ...n[k], ...x }; else delete n[k];
+  drafts.forms = n;
+  return n;
+}
 
 // قراره أكبر من شريط واحد (معيار كامل، أو توقيعات، أو تأكيد بالاسم، أو ورقة حضور): يُفتح في صفحته، وسطره يقول ما يجري هناك
 export const OPEN_ONLY = {

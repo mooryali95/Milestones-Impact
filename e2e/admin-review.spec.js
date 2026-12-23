@@ -15,14 +15,14 @@ const submission = { id: 's1', status: 'submitted', participants: { full_name: '
   learning_models: { key: 'card', title_ar: 'بطاقة المبادرة', fields: [{ key: 'problem', label: 'المشكلة', type: 'textarea' }, { key: 'who', label: 'المستفيد', type: 'text' }] } };
 
 async function setup(page, items, extra = {}, { hash = '#/leaders/review?kind=requirement', role = 'admin' } = {}) {
-  const sent = [], state = { items };
+  const sent = [], queues = [], state = { items };
   const box = () => ({ success: true, total: state.items.length, late: 0, skipped: [], by_tab: {}, items: state.items, counts: state.items.reduce((c, i) => ({ ...c, [i.kind]: (c[i.kind] || 0) + 1 }), {}) });
   await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     const x = extra[b.action];
     const reply = typeof x === 'function' ? x(b, state) : x;
-    if (/review$|card-action|review-submission|expert-set-status/.test(b.action)) { const { token: _t, idem: _i, ...body } = b; sent.push(body); }
+    if (/review$|card-action|review-submission|expert-set-status/.test(b.action)) { const { token: _t, idem: _i, queue, ...body } = b; queues.push(queue); sent.push(body); }
     await route.fulfill({ json: reply ?? { 'admin.inbox': box(), 'admin.reviews': { success: true, submitted: [row('p1'), row('p2')] }, 'admin.review': { success: true }, 'admin.submission': { success: true, submission },
       'admin.overview': { success: true, total: 0, by_status: {}, matrix: { milestone: {}, impact: {}, leadership: {} } }, 'admin.participants': { success: true, participants: [] }, 'admin.orgs': { success: true, orgs: [] } }[b.action] ?? { success: false, message: 'غير متوقع' } });
   });
@@ -30,7 +30,7 @@ async function setup(page, items, extra = {}, { hash = '#/leaders/review?kind=re
   await page.evaluate((r) => { sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: r }, ts: Date.now() })); localStorage.clear(); }, role);
   await page.goto(BASE + hash);
   await page.reload();
-  return { sent, state };
+  return { sent, state, queues };
 }
 const h2 = (page) => page.locator('.rvw-item h2').first();
 const who = (page) => page.locator('.rvw-who');
@@ -75,14 +75,36 @@ test('الإعادة تحتاج ملاحظة، والمتعذر يعود باس�
   await expect(page.getByLabel(/ما الذي يصححه المشارك/)).toHaveValue('أضف موعدًا لكل خطوة');
 });
 
-test('قرره غيرك أثناء مهلة التراجع: لا يُرسل قرارك فوق قراره', async ({ page }) => {
-  const { sent, state } = await setup(page, REQ);
+test('قرره غيرك أثناء مهلة التراجع: يُرسل القرار ببند الصندوق ليرفضه الخادم، والرفض يسمّي صاحبه', async ({ page }) => {
+  const { queues } = await setup(page, REQ, { 'admin.review': { success: false, code: 'decided', message: 'قُرّر فيه من مكان آخر، فلم يُحفظ قرارك' } });
   await page.getByRole('button', { name: 'اعتمد', exact: true }).click();
-  await expect(page.getByTestId('undo-toast')).toBeVisible();
-  state.items = [REQ[1]];
   await page.getByTestId('undo-now').click();
-  await expect(page.getByRole('alert')).toContainText('قُرّر فيه من مكان آخر');
-  expect(sent).toEqual([]);
+  await expect(page.getByRole('alert')).toContainText('لم يُحفظ قرار سارة الأحمد: قُرّر فيه من مكان آخر');
+  expect(queues).toEqual([{ kind: 'requirement', id: 'p1:r1' }]);
+});
+
+test('خرج البند المفتوح من الصندوق وأنت تقرؤه: لا يحل محله شخص آخر تحت الأزرار نفسها', async ({ page }) => {
+  const { state } = await setup(page, REQ);
+  await expect(who(page)).toContainText('سارة الأحمد');
+  state.items = [REQ[1]];
+  const fresh = page.waitForResponse((r) => /admin\.inbox/.test(r.request().postData() || ''));
+  await page.evaluate(() => window.dispatchEvent(new Event('mi:pending')));
+  await fresh;
+  await expect(page.locator('.rvw-queue li')).toHaveCount(2);
+  await expect(who(page)).toContainText('سارة الأحمد');
+});
+
+test('ما كُتب يبقى حين يُفتح الملف الكامل ثم يُرجع، وسبب قرار لا ينتقل إلى قرار آخر', async ({ page }) => {
+  await setup(page, [CARD], {}, { hash: '#/leaders/review?kind=model_gate&item=s1' });
+  await page.getByRole('button', { name: 'اعتمد البطاقة' }).click();
+  await page.getByLabel(/سبب القرار/).fill('سبب يخص السجل');
+  await page.getByRole('button', { name: 'الصفحة الكاملة' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/handbook/);
+  await page.goBack();
+  await expect(page.getByLabel(/سبب القرار/)).toHaveValue('سبب يخص السجل');
+  await page.getByRole('button', { name: 'إلغاء' }).click();
+  await page.getByRole('button', { name: 'أعد بملاحظة' }).click();
+  await expect(page.getByLabel(/ينقص البطاقة/)).toHaveValue('');
 });
 
 test('الدليل يُفتح قبل الاعتماد، ولا يُطلب رابطه إلا بنقرة', async ({ page }) => {

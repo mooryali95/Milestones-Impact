@@ -1891,8 +1891,9 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
     const times = (prior || []).filter((x: any) => x.after?.status === 'returned').length;
     if (times >= MODEL_RETURN_COUNT) await OB.record(s.participant_id, { code: 'model_returned_again', ref: `${s.id}:${times}`, ...RULES.model_returned_again({ title: s.learning_models?.title_ar, times }) });
   }
-  // النموذج العادي المقروء بلا ملاحظة: لا بريد (القراءة وحدها لا تحتاج إشعارًا)
-  if (!gate && status === 'reviewed' && (!feedback || wantsRead)) return { success: true };
+  // النموذج العادي المقروء بلا ملاحظة: لا بريد (القراءة وحدها لا تحتاج إشعارًا). quiet: القراءة من شاشة المراجعة تُبقي ملاحظة
+  // سابقة على النموذج كما هي، وقد وصلت المشارك حين كُتبت، فلا تُرسل مرة أخرى
+  if (!gate && status === 'reviewed' && (!feedback || wantsRead || b.quiet === true)) return { success: true };
   const { data: who } = await db.from('participants').select('full_name, email').eq('id', s.participant_id).single();
   if (who?.email) {
     const title = s.learning_models?.title_ar || 'النموذج التعليمي';

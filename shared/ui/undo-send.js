@@ -71,11 +71,14 @@ export function createUndoSend({ send, ms = UNDO_MS, onTick = () => {}, timers =
   return api;
 }
 
-/** يرسل القرار المعلّق فور مغادرة الصفحة أو إخفائها، ويعيد دالة الفك */
-export function flushOnLeave(win, getPending) {
+/**
+ * يرسل القرار المعلّق فور مغادرة الصفحة أو إخفائها، ويعيد دالة الفك.
+ * stay: الإخفاء من فتحٍ منا (الدليل في تبويب آخر) لا مغادرة، فتبقى المهلة. والإغلاق يرسل في كل حال
+ */
+export function flushOnLeave(win, getPending, stay = () => false) {
   if (!win?.addEventListener) return () => {};
   const go = () => { const p = getPending(); if (p && p.state === 'waiting') p.flush({ keepalive: true }); };
-  const vis = () => { if (win.document?.visibilityState === 'hidden') go(); };
+  const vis = () => { if (win.document?.visibilityState === 'hidden' && !stay()) go(); };
   win.addEventListener('pagehide', go);
   win.document?.addEventListener?.('visibilitychange', vis);
   return () => { win.removeEventListener('pagehide', go); win.document?.removeEventListener?.('visibilitychange', vis); };

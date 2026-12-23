@@ -109,6 +109,7 @@ import * as CM from './commitments.ts';
 import * as GT from './guide-transcripts.ts';
 import { bookAccess } from './master-book.js';
 import * as IK from './idempotency.ts';
+import { stillWaiting } from './queue-guard.ts';
 import * as CE from './client-events.ts';
 import * as SC from './sponsor-codes.ts';
 import * as PJ from './panel-judge.ts';
@@ -1310,7 +1311,11 @@ async function handle(req: Request): Promise<Response> {
       // المدير مستثنى من مفاتيح الميزات ليبنيها، إلا فتح القاعة المخفية (features.js)
       await FT.gate(action);
       // الإدارة للقراءة فقط لا تصلها أعمدة التواصل في أي رد (قرار المالك 2026-12-01): حارس واحد هنا لا في كل نقطة قراءة
-      return await once('admin', a.id || a.email, async () => contactForRole(a.role, await admin[action](a, b, ctx)));
+      return await once('admin', a.id || a.email, async () => {
+        // داخل مفتاح منع التكرار: إعادة الطلب نفسه بعد نجاحه يأخذ رده المحفوظ، لا «قُرّر فيه»
+        await stillWaiting(action, b);
+        return contactForRole(a.role, await admin[action](a, b, ctx));
+      });
     }
     throw new Fail('إجراء غير معروف', 400, 'unknown_action');
   } catch (e) {

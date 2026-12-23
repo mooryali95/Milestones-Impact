@@ -3,7 +3,8 @@
 // ════════════════════════════════════════════════════════════════
 // الطابور من مخزن الصندوق نفسه (pending.js)، والقراءة والقرارات من review-kinds.jsx بأفعال الخادم القائمة.
 // القرار يبقى عشر ثوانٍ قابلًا للتراجع (undo-send.js) وتنتقل الشاشة فورًا إلى التالي. قرار ثانٍ أو مغادرة الشاشة أو الخروج
-// يرسل ما قبله. والمتعذر يعود إلى الطابور بما كُتب فيه، ويُسمّى صاحبه في الشريط.
+// يرسل ما قبله. والمتعذر يعود إلى الطابور بما كُتب فيه، ويُسمّى صاحبه في الشريط، أو في التنبيه العام إن غادر الشاشة.
+// ما كُتب ولم يُرسل يبقى في الذاكرة (saveDraft)، فلا يضيع بفتح الملف الكامل والعودة.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import '../review-stage.css';
 import { createUndoSend, flushOnLeave } from '../../../shared/ui/undo-send.js';
@@ -11,18 +12,25 @@ import { INBOX_LADDER_AR, UNDO_AR } from '../../../supabase/functions/leaders-ap
 import { ageAr, INBOX_KINDS } from '../../../supabase/functions/leaders-api/inbox.js';
 import { docTitle } from '../PageHeader.jsx';
 import { openInboxItem } from '../inbox-open.js';
+import { session } from '../api.js';
 import { L } from '../leaders.js';
-import { loadInbox, useInbox } from '../pending.js';
-import { around, fieldBlock, keyOf, mergeQueue, nextOpen, OPEN_ONLY, readReview, reviewQuery, typedSomething, valuesOf } from '../review-flow.js';
+import { refreshPending, useInbox } from '../pending.js';
+import { around, draftsOf, fieldBlock, formTouched, keyOf, mergeQueue, nextOpen, OPEN_ONLY, readReview, reviewQuery, saveDraft, valuesOf } from '../review-flow.js';
 import { REVIEW_KINDS } from '../review-kinds.jsx';
 import { readQuery, useRoute, writeQuery } from '../route.js';
-import { Spinner, useUnsavedGuard } from '../ui.jsx';
+import { Spinner, useUI, useUnsavedGuard } from '../ui.jsx';
 
+const whoami = () => session.load()?.user?.email || '';
 const HOME = '#/leaders/overview';
 const LIST_AR = 'ينتظرني';
 
 export default function Review({ canWrite }) {
-  const [box, reload] = useInbox();
+  const [now, reload] = useInbox();
+  const { toast } = useUI();
+  // تحديث تعذّر لا يمحو الشاشة وما عليها: يبقى آخر صندوق صالح
+  const good = useRef(null);
+  if (now?.success) good.current = now;
+  const box = now && !now.success && good.current ? good.current : now;
   const route = useRoute();
   const [at, setAt] = useState(() => readReview(readQuery()));
   const [curKey, setCurKey] = useState(null);
@@ -30,60 +38,63 @@ export default function Review({ canWrite }) {
   useEffect(() => { const q = readReview(readQuery()); setAt((o) => (o.kind === q.kind && o.item === q.item ? o : q)); }, [route]);
   // log: ما قُرر هنا، بمفتاحه: { state: waiting | sending | done, text }. forms: ما كُتب لكل بند، يبقى بالتنقل ويعود بالتراجع
   const [log, setLog] = useState({});
-  const [forms, setForms] = useState({});
-  const [failed, setFailed] = useState(null);
+  const [forms, setForms] = useState(() => draftsOf(whoami()));
+  const [failed, setFailed] = useState([]);
   const items = box?.success ? box.items || [] : [];
   const counts = useMemo(() => items.reduce((c, i) => { if (!log[keyOf(i)]) c[i.kind] = (c[i.kind] || 0) + 1; return c; }, {}), [items, log]);
   const kind = INBOX_KINDS[at.kind] ? at.kind : items[0]?.kind || '';
 
   // الطابور: يثبت ترتيبه ما بقي النوع نفسه
-  const held = useRef({ kind: '', list: [] });
+  const held = useRef({ kind: '', list: [], open: null });
   const queue = useMemo(() => {
-    const list = mergeQueue(held.current.kind === kind ? held.current.list : [], items.filter((i) => i.kind === kind), log);
-    held.current = { kind, list };
+    const list = mergeQueue(held.current.kind === kind ? held.current.list : [], items.filter((i) => i.kind === kind), log, held.current.open);
+    held.current = { ...held.current, kind, list };
     return list;
   }, [kind, items, log]);
   const cur = queue.find((i) => keyOf(i) === curKey && !log[curKey]) || queue.find((i) => i.id === at.item && !log[keyOf(i)]) || queue.find((i) => !log[keyOf(i)]) || null;
   const key = cur ? keyOf(cur) : null;
+  held.current.open = key;
   useEffect(() => { if (cur) writeQuery(reviewQuery(cur)); }, [key]); // eslint-disable-line
   const go = (i) => { setCurKey(keyOf(i)); setAt({ kind: i.kind, item: String(i.id) }); window.scrollTo({ top: 0 }); };
 
-  const setForm = (k, x) => setForms((f) => ({ ...f, [k]: { ...f[k], ...x } }));
+  const live = useRef(true);
+  const setForm = (k, x) => { const n = saveDraft(k, x); if (live.current) setForms(n); };
   const mark = (k, v) => setLog((o) => { const n = { ...o }; if (v) n[k] = v; else delete n[k]; return n; });
 
   // ── القرار المعلّق: واحد في كل وقت، والثاني يرسل الأول ──
   const [wait, setWait] = useState(null);
   const pend = useRef(null);
-  const live = useRef(true);
+  // الدليل يفتح تبويبًا فوق الشاشة: إخفاؤها ليس مغادرة على الحاسوب. الهاتف قد يجمّد الصفحة المخفية فيُرسل فيه فورًا
+  const own = useRef(false);
   useEffect(() => {
     live.current = true;
-    const off = flushOnLeave(window, () => pend.current);
-    return () => { live.current = false; off(); pend.current?.flush(); };
+    const off = flushOnLeave(window, () => pend.current, () => own.current && window.matchMedia('(pointer: fine)').matches);
+    const seen = () => { if (document.visibilityState === 'visible') own.current = false; };
+    document.addEventListener('visibilitychange', seen);
+    return () => { live.current = false; off(); document.removeEventListener('visibilitychange', seen); pend.current?.flush(); };
   }, []);
   const decide = (i, dec, values) => {
     pend.current?.flush();
-    const k = keyOf(i), name = i.title || i.kind_ar, [action, body] = dec.request(values);
-    const back = (message) => { if (live.current) { mark(k, null); setFailed({ i, name, message }); } };
+    const k = keyOf(i), name = i.title || i.kind_ar, [action, body] = dec.request(values), by = whoami();
+    const back = (message) => {
+      if (!live.current) { toast(`لم يُحفظ قرار ${name}: ${message}`); return; }
+      mark(k, null);
+      setFailed((f) => [...f.filter((x) => keyOf(x.i) !== k), { i, name, message }]);
+    };
     const send = async ({ keepalive }) => {
       if (live.current) { setWait((w) => (w?.k === k ? null : w)); mark(k, { state: 'sending', text: dec.done }); }
-      // الخادم لا يرفض في هذه الأنواع قرارًا فات وقته: يُقرأ الصندوق من جديد، إلا عند المغادرة فلا وقت لطلبين
-      if (REVIEW_KINDS[i.kind].recheck && !keepalive) {
-        const now = await loadInbox(true).catch(() => null);
-        if (now?.success && !now.skipped?.includes(i.kind) && !now.items.some((x) => keyOf(x) === k)) {
-          back('قُرّر فيه من مكان آخر، فلم يُرسل قرارك');
-          return { success: false };
-        }
-      }
-      const r = await L(action, body, { keepalive }).catch(() => null);
+      // دخل حساب آخر من نافذة أخرى: القرار لصاحبه وحده
+      if (whoami() !== by) { back('تغيّر حساب الدخول، فلم يُرسل'); return { success: false }; }
+      const r = await L(action, { ...body, queue: { kind: i.kind, id: i.id } }, { keepalive }).catch(() => null);
       const bad = !r?.success ? r?.message || 'تعذّر الاتصال، فلم يُؤكد الحفظ' : dec.fixed?.(r);
-      if (bad) { back(bad); return { success: false }; }
-      dec.after?.(r);
-      if (live.current) { mark(k, { state: 'done', text: dec.done }); setForms((f) => { const n = { ...f }; delete n[k]; return n; }); }
-      return r;
+      if (bad) back(bad);
+      else { dec.after?.(r); setForm(k, null); if (live.current) mark(k, { state: 'done', text: dec.done }); }
+      refreshPending();
+      return bad ? { success: false } : r;
     };
     const u = createUndoSend({ send, onTick: (left) => live.current && setWait({ k, i, name, text: dec.done, left }) });
     pend.current = u;
-    setFailed(null);
+    setFailed((f) => f.filter((x) => keyOf(x.i) !== k));
     mark(k, { state: 'waiting', text: dec.done });
     u.start();
     const next = nextOpen(queue, k, { ...log, [k]: true });
@@ -91,9 +102,9 @@ export default function Review({ canWrite }) {
   };
   const undo = () => { if (pend.current?.cancel()) { const { k, i } = wait; mark(k, null); setWait(null); go(i); } };
 
-  // ما كُتب ولم يُرسل: يُسأل قبل ترك الشاشة
-  const dirty = Object.entries(forms).some(([k, f]) => !log[k] && typedSomething(f.typed));
-  const leave = useUnsavedGuard(dirty, () => { window.location.hash = HOME; }, { back: false });
+  // ما كُتب ولم يُرسل يبقى بالتنقل داخل اللوحة، ويُنبَّه المتصفح قبل إعادة التحميل وحدها
+  useUnsavedGuard(Object.entries(forms).some(([k, f]) => !log[k] && formTouched(f)), () => {}, { back: false });
+  const leave = () => { window.location.hash = HOME; };
 
   const label = INBOX_KINDS[kind]?.label || 'المراجعة';
   useEffect(() => { const old = document.title; document.title = docTitle(label); return () => { document.title = old; }; }, [label]);
@@ -102,7 +113,7 @@ export default function Review({ canWrite }) {
   if (!box.success) return <Solo title="تعذّر تحميل ما ينتظرك" text={box.message} action="أعد المحاولة" onAction={reload} onBack={leave} />;
 
   const pos = cur ? queue.findIndex((i) => keyOf(i) === key) + 1 : 0;
-  const status = <Status wait={wait} failed={failed} onUndo={undo} onNow={() => pend.current?.flush()} onBack={() => { go(failed.i); setFailed(null); }} />;
+  const status = <Status wait={wait} failed={failed} onUndo={undo} onNow={() => pend.current?.flush()} onBack={(f) => { go(f.i); setFailed((l) => l.filter((x) => x !== f)); }} />;
   const other = Object.keys(INBOX_KINDS).find((k) => k !== kind && counts[k] > 0);
   const list = around(queue, key);
   return (
@@ -128,7 +139,7 @@ export default function Review({ canWrite }) {
       </aside>
       {cur ? <Item key={key} i={cur} canWrite={canWrite} form={forms[key] || {}} setForm={(x) => setForm(key, x)} status={status}
         onDecide={(dec, v) => decide(cur, dec, v)} onLater={nextOpen(queue, key, { ...log, [key]: true }) ? () => go(nextOpen(queue, key, { ...log, [key]: true })) : null}
-        onGone={() => { reload(); }} queueIds={queue.map((x) => x.to?.tab === 'participants' && x.to.id).filter(Boolean)} label={label} />
+        onOwnTab={() => { own.current = true; }} queueIds={queue.map((x) => x.to?.tab === 'participants' && x.to.id).filter(Boolean)} label={label} />
         : (
           <main className="rvw-end">
             <div><Gem full /><h2>{box.skipped?.includes(kind) ? `تعذّرت قراءة «${label}»` : queue.length ? 'انتهت القائمة' : 'لا شيء بانتظارك هنا'}</h2>
@@ -151,19 +162,20 @@ function Solo({ title, text, action, onAction, onBack }) {
 
 // مكان واحد لحال آخر قرار: التراجع ما دام معلّقًا، أو تعذّره باسم صاحبه
 function Status({ wait, failed, onUndo, onNow, onBack }) {
-  if (wait) return (
-    <div className="rvw-status" role="status" data-testid="undo-toast"><span>{wait.text}: {wait.name}</span>
-      <span><button type="button" className="rvw-text" onClick={onUndo} data-testid="undo-btn">{UNDO_AR.undo(wait.left)}</button>
-        <button type="button" className="rvw-text soft" onClick={onNow} data-testid="undo-now">{UNDO_AR.now}</button></span></div>
-  );
-  if (failed) return (
-    <div className="rvw-status bad" role="alert"><span>لم يُحفظ قرار {failed.name}: {failed.message}</span>
-      <button type="button" className="rvw-text" onClick={onBack}>ارجع إليه</button></div>
-  );
-  return null;
+  return <>
+    {failed.map((f) => (
+      <div className="rvw-status bad" role="alert" key={keyOf(f.i)}><span>لم يُحفظ قرار {f.name}: {f.message}</span>
+        <button type="button" className="rvw-text" onClick={() => onBack(f)}>ارجع إليه</button></div>
+    ))}
+    {wait && (
+      <div className="rvw-status" role="status" data-testid="undo-toast"><span>{wait.text}: {wait.name}</span>
+        <span><button type="button" className="rvw-text" onClick={onUndo} data-testid="undo-btn">{UNDO_AR.undo(wait.left)}</button>
+          <button type="button" className="rvw-text soft" onClick={onNow} data-testid="undo-now">{UNDO_AR.now}</button></span></div>
+    )}
+  </>;
 }
 
-function Item({ i, canWrite, form, setForm, status, onDecide, onLater, onGone, queueIds, label }) {
+function Item({ i, canWrite, form, setForm, status, onDecide, onLater, onOwnTab, queueIds, label }) {
   const kindOf = REVIEW_KINDS[i.kind];
   const [d, setD] = useState(null);
   const [opened, setOpened] = useState(false);
@@ -187,21 +199,22 @@ function Item({ i, canWrite, form, setForm, status, onDecide, onLater, onGone, q
         {own ? <p className="rvw-lead">{own[1]}</p>
           : !d ? <Spinner />
             : !d.success ? <div role="alert" className="rvw-lead"><p>{d.message || 'تعذّر تحميل البند'}</p></div>
-              : d.gone ? <p className="rvw-lead" role="status">قُرّر في هذا البند من مكان آخر.</p>
+              : d.gone ? <p className="rvw-lead" role="status">لم يعد هذا البند ينتظر قرارك.</p>
                 : <Read d={d} v={v} kindOf={kindOf} form={form} setForm={setForm} canWrite={canWrite} />}
-        {!own && i.to?.id && <p><button type="button" className="rvw-text" onClick={toPage}>{i.to.tab === 'participants' ? 'الملف الكامل' : 'الصفحة الكاملة'}</button></p>}
+        {!own && (i.to?.id || i.to?.query) && <p><button type="button" className="rvw-text" onClick={toPage}>{i.to.tab === 'participants' ? 'الملف الكامل' : 'الصفحة الكاملة'}</button></p>}
       </div>
       <Bar key={i.kind + i.id} i={i} d={ready ? d : null} canWrite={canWrite} form={form} setForm={setForm} status={status} onDecide={onDecide} onLater={onLater}
         opened={opened} err={err} setErr={setErr}
         onGate={async (gate) => {
           // النافذة تُفتح مع النقرة نفسها ثم توجَّه، وإلا حجبها المتصفح بعد انتظار الرابط
+          onOwnTab();
           const w = window.open('', '_blank');
           const r = await gate.run();
           if (!r?.success) { w?.close(); setErr(r?.message || 'تعذّر فتح الدليل'); return; }
           if (w) { w.opener = null; w.location.href = r.url; } else window.location.assign(r.url);
           setErr(''); setOpened(true);
         }}
-        page={own ? [own[0], toPage] : d?.gone ? ['التالي', onGone] : d && !d.success ? ['أعد المحاولة', load] : null} />
+        page={own ? [own[0], toPage] : d?.gone ? (onLater ? ['التالي', onLater] : null) : d && !d.success ? ['أعد المحاولة', load] : null} />
     </main>
   );
 }
@@ -226,7 +239,7 @@ function Bar({ i, d, canWrite, form, setForm, status, onDecide, onLater, opened,
   const list = d && canWrite !== false ? REVIEW_KINDS[i.kind].decisions(d, i, form) : [];
   const gate = d && canWrite !== false ? REVIEW_KINDS[i.kind].gate?.(d) : null;
   const open = list.find((x) => x.key === form.open && x.fields?.length);
-  const values = open ? valuesOf(open.fields, form.typed) : {};
+  const values = open ? valuesOf(open.fields, form.typed?.[open.key]) : {};
   const panel = useRef(null);
   useEffect(() => { if (open) panel.current?.querySelector('textarea, select, input')?.focus(); }, [form.open]); // eslint-disable-line
   const press = (dec) => {
@@ -253,7 +266,7 @@ function Bar({ i, d, canWrite, form, setForm, status, onDecide, onLater, opened,
   return (
     <form className="rvw-foot" onSubmit={send}>
       {status}
-      {open && <div className="rvw-fields" ref={panel}>{open.fields.map((f) => <Field key={f.name} f={f} value={values[f.name]} onChange={(x) => setForm({ typed: { ...form.typed, [f.name]: x } })} />)}</div>}
+      {open && <div className="rvw-fields" ref={panel}>{open.fields.map((f) => <Field key={f.name} f={f} value={values[f.name]} onChange={(x) => setForm({ typed: { ...form.typed, [open.key]: { ...form.typed?.[open.key], [f.name]: x } } })} />)}</div>}
       {err && <p className="rvw-err" role="alert">{err}</p>}
       <div className="rvw-bar">
         {page ? <button type="button" className="rvw-main" onClick={page[1]}>{page[0]}</button>
@@ -264,7 +277,7 @@ function Bar({ i, d, canWrite, form, setForm, status, onDecide, onLater, opened,
               {rest.map((x) => <button key={x.key} type="button" className="rvw-text" onClick={() => press(x)}>{x.label}</button>)}
               {gate && opened && <button type="button" className="rvw-text" onClick={() => onGate(gate)}>{gate.again}</button>}
             </>}
-        {!open && onLater && <button type="button" className="rvw-text" onClick={onLater}>لاحقًا</button>}
+        {!open && !d?.gone && !(page && page[1] === onLater) && onLater && <button type="button" className="rvw-text" onClick={onLater}>لاحقًا</button>}
         {d && canWrite === false ? <small>عرض فقط: القرار لمن له صلاحية الكتابة</small> : effect && <small>{effect}</small>}
       </div>
     </form>
