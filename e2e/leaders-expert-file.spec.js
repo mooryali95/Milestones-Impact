@@ -3,6 +3,9 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { readable } from './readable.js';
+import { guardDesign } from './support/design-guard.js';
+
+guardDesign(test);
 
 const PORTAL = 'http://localhost:4304/x';
 const XP_TOKEN = 'x'.repeat(40);

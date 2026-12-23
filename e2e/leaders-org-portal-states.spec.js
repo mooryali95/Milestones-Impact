@@ -2,6 +2,9 @@
 // دون إعادة اللوحة (org-5)، و«يحتاج تدخلك» بنقرة (org-7)، والمبادرات بطاقات على الجوال (org-8)، وخطوة الرمز (org-10).
 // الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { guardDesign } from './support/design-guard.js';
+
+guardDesign(test);
 
 const APP = 'http://localhost:4304/';
 const SESSION = 'mi_leaders_coord_session';

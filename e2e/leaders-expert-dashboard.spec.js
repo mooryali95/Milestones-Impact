@@ -4,6 +4,9 @@
 import { test, expect } from '@playwright/test';
 import { openAccountMenu } from './support/phone-menu.js';
 import { expertInviteHash } from '../supabase/functions/leaders-api/logic.js';
+import { guardDesign } from './support/design-guard.js';
+
+guardDesign(test);
 
 const PORTAL = 'http://localhost:4304/x';
 const XP_TOKEN = 'x'.repeat(40);

@@ -5,6 +5,9 @@ import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 import { boardCheck, hintFor, hintsView, publicSpec, validateLab } from '../supabase/functions/leaders-api/lab.js';
 import { ITEMS } from '../scripts/lab/pm-map.mjs';
+import { guardDesign } from './support/design-guard.js';
+
+guardDesign(test);
 
 const APP = 'http://localhost:4304/';
 const SHOTS = process.env.PHB_SHOTS;
