@@ -27,6 +27,8 @@ export function startTab(p, kept) {
   if (BEFORE_APPROVAL.includes(p?.status)) return 'decision';
   return TABS.some(([k]) => k === kept) ? kept : 'journey';
 }
+/** التبويب في رابط الملف (?tab=): رابط مشارَك أو تحديث للصفحة يفتح ما كان مفتوحًا، ولو لمنتظر الاعتماد. قيمة غير معروفة تُهمل */
+export function urlTab(qs) { const t = new URLSearchParams(qs || '').get('tab'); return TABS.some(([k]) => k === t) ? t : null; }
 export function keptTab() { try { return sessionStorage.getItem(TAB_KEY); } catch { return null; } }
 export function keepTab(t) { try { sessionStorage.setItem(TAB_KEY, t); } catch { /* محجوب */ } }
 
