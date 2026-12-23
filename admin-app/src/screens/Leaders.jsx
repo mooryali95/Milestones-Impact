@@ -40,12 +40,13 @@ const Analytics = lazyRetry(() => import('./Analytics.jsx'));
 // «المساعد الذكي» بتبويباته الداخلية الثلاثة، وكل شاشة فيه تُحمَّل عند أول فتح لتبويبها (AiHub.jsx)
 const AiHub = lazyRetry(() => import('./AiHub.jsx'));
 const MasterBookScreen = lazyRetry(() => import('./MasterBookScreen.jsx'));
+const Review = lazyRetry(() => import('./Review.jsx'));
 const ProgressTable = lazyRetry(() => import('./ProgressTable.jsx'));
 import { ScreenBoundary, Spinner, StatusChip } from '../ui.jsx';
 import { navigate, readQuery, useRoute } from '../route.js';
 import { usePhoneUi } from '../mobile-ui.js';
 import { badgeLabel, badgeText, groupBadge, tabBadge } from '../pending.js';
-import { EXTRA_TABS, FEATURE_TABS, groupOpen, navGroups, navReady, OWNER_TABS, SETUP_GROUP, TAB_ALIASES, TABS, TRIAL_GROUP, wideBody } from '../leaders-tabs.js';
+import { EXTRA_TABS, FEATURE_TABS, groupOpen, navGroups, navReady, OWNER_TABS, REVIEW_TAB, SETUP_GROUP, TAB_ALIASES, TABS, TRIAL_GROUP, wideBody } from '../leaders-tabs.js';
 import { featureFlags } from '../../../supabase/functions/leaders-api/features.js';
 
 // قسم ميزة مخفية عن المستخدمين: ما يعنيه إخفاؤها هنا، والمدير يبني فيها كما يشاء (مفاتيح الميزات P2)
@@ -216,6 +217,8 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   else if (tab === 'levels') body = <Levels key={catalog.placement_model?.[0]?.updated_at || 'm'} {...meth} />;
   else body = <Orgs data={orgData} reload={loadOrgs} canWrite={canWrite} orgId={orgId} onOpen={(id) => (id ? openOrg(id) : at('orgs'))} onPerson={openPerson} />;
 
+  // شاشة المراجعة تأخذ الشاشة كلها: لا ترويسة ولا أقسام بجوارها، والرجوع منها إلى «ينتظرني» في أعلاها
+  if (tab === REVIEW_TAB) return <ScreenBoundary><Suspense fallback={<Spinner />}><Review canWrite={canWrite} /></Suspense></ScreenBoundary>;
   const wide = wideBody(tab, rId);
   return (
     <SectionTitle.Provider value={sectionTitle(tab)}>

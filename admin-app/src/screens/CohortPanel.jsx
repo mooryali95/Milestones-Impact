@@ -62,10 +62,11 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
     e.preventDefault();
     run('save', 'admin.panel-set', { seats: Number(form.seats), per_initiative: Number(form.per_initiative), review_days: Number(form.review_days), brief_note: form.brief_note }, 'حُفظت الإعدادات');
   };
+  // member_action لا action: اسم الطلب نفسه حقل action (leaders.js) فيحل محله
   const member = async (action, m) => {
     const ask = { decline: 'يُرفض تطوعه.', remove: 'يُزال من اللجنة، ويعود ما أُسند إليه ولم يسلّمه إلى المجمع، وما سلّمه يبقى.' }[action];
     if (ask && !(await confirm(`${ask} متابعة؟`, { danger: true }))) return;
-    run(`${action}:${m}`, 'admin.panel-member', { action, expert_id: m }, 'تم');
+    run(`${action}:${m}`, 'admin.panel-member', { member_action: action, expert_id: m }, 'تم');
   };
   const dry = async () => {
     const r = await run('dry', 'admin.panel-assign', { mode: 'auto', dry_run: true });
@@ -116,7 +117,7 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
                     <option value="">رشّح خبيرًا من فريق الدفعة…</option>
                     {d.pool.map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
                   </select>
-                  <button type="button" className="btn-sm ghost" disabled={!pick || !!busy} onClick={() => { run('invite', 'admin.panel-member', { action: 'invite', expert_id: pick }, 'رُشّح الخبير'); setPick(''); }}>رشّح</button>
+                  <button type="button" className="btn-sm ghost" disabled={!pick || !!busy} onClick={() => { run('invite', 'admin.panel-member', { member_action: 'invite', expert_id: pick }, 'رُشّح الخبير'); setPick(''); }}>رشّح</button>
                 </>
               )}
             </div>
