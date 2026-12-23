@@ -512,7 +512,7 @@ export const MAIL_TOPIC_POLICY: Record<string, 'off' | 'platform'> = Object.free
 export const mailTopicPolicy = (topic: string | null | undefined): 'off' | 'platform' | 'send' =>
   !topic ? 'send' : MAIL_SEND_TOPICS.includes(topic) ? 'send' : (MAIL_TOPIC_POLICY[topic] || 'platform');
 export const ACTION_NEEDS_REF = 'actionUntil يلزمه noteRef يُغلق به الإشعار عند إنجاز العمل';
-export async function sendMail(to: string, subject: string, html: string, attachments: MailAttachment[] = [], { kind = 'notify', category = null, ref = null, purpose = null, expiresAt = null, force = false, queue = true, recipient = null, about = null, noteRef = null, actionUntil = null, topic = null, type = null }: { topic?: string | null; type?: string | null; kind?: MailKind; category?: MailCategory | null; ref?: string | null; purpose?: string | null; expiresAt?: string | null; force?: boolean; queue?: boolean; recipient?: MailRecipient | null; about?: string | null; noteRef?: string | null; actionUntil?: string | null } = {}): Promise<void | 'queued' | 'held'> {
+export async function sendMail(to: string, subject: string, html: string, attachments: MailAttachment[] = [], { kind = 'notify', category = null, ref = null, purpose = null, expiresAt = null, force = false, queue = true, recipient = null, about = null, noteRef = null, actionUntil = null, topic = null, type = null }: { topic?: string | null; type?: string | null; kind?: MailKind; category?: MailCategory | null; ref?: string | null; purpose?: string | null; expiresAt?: string | null; force?: boolean; queue?: boolean; recipient?: MailRecipient | null; about?: string | null; noteRef?: string | null; actionUntil?: string | null } = {}): Promise<void | 'queued' | 'held' | 'muted'> {
   if (isDemoMail(to)) { console.info('leaders-api: mail to the demo account skipped:', subject); return; }
   if (actionUntil && !noteRef) throw new Error(ACTION_NEEDS_REF);
   const policy = mailTopicPolicy(topic);
@@ -525,8 +525,9 @@ export async function sendMail(to: string, subject: string, html: string, attach
   let mailed: string | null = null;
   if (kind !== 'code' && kind !== 'alert') {
     const prep = await notify({ to, subject, html, category, ref: noteRef ?? ref, recipient, about, actionUntil });
-    // كتمها صاحبها: في مركز رسائله وحده. أو أُمسكت لطابور القرار: تخرج في البريد المجمّع ('held' لمن يجمع الإمساك، renotifyOrphans)
-    if (!prep.send) return (prep as { held?: boolean }).held ? 'held' : undefined;
+    // كتمها صاحبها: في مركز رسائله وحده ('muted' لمن يقول للمرسل ما خرج فعلًا). أو أُمسكت لطابور القرار: تخرج في البريد
+    // المجمّع ('held' لمن يجمع الإمساك، renotifyOrphans). وما حدّث إشعارًا قائمًا بلا بريد (coalesced) كما كان
+    if (!prep.send) { const q = prep as { held?: boolean; coalesced?: boolean }; return q.held ? 'held' : q.coalesced ? undefined : 'muted'; }
     html = prep.html; headers = prep.headers; mailed = (prep as { mailed?: string | null }).mailed ?? null;
   }
   if (!CONFIG.resendKey) {
@@ -1155,7 +1156,7 @@ export const COACH_SESSION_MAIL = {
   cancel: { subject: 'أُلغيت جلسة التوجيه', lead: 'أُلغيت جلسة التوجيه', note: 'الملف المرفق يزيل موعدها من تقويمك، وإن بقي فاحذفه.' },
 } as const;
 export const COACH_EXPERT_MAIL = {
-  invite: { subject: 'موعد جلسة توجيه مع مشاركك', lead: 'حُدّد موعد جلسة توجيه لك', note: 'أضف الموعد إلى تقويمك من المرفق. إن لم يناسبك فرد على هذه الرسالة. وبعد الجلسة أكّد حضورها من بوابتك.' },
+  invite: { subject: 'موعد جلسة توجيه مع مشاركك', lead: 'حُدّد موعد جلسة توجيه تقدّمها', note: 'أضف الموعد إلى تقويمك من المرفق. إن لم يناسبك فرد على هذه الرسالة. وبعد الجلسة أكّد حضورها من بوابتك.' },
   cancel: { subject: 'أُلغيت جلسة توجيه مع مشاركك', lead: 'أُلغيت جلسة التوجيه', note: 'الملف المرفق يزيل موعدها من تقويمك، وإن بقي فاحذفه.' },
   reminder: { subject: 'جلستك غدًا مع مشاركك', lead: 'نذكّرك بجلسة التوجيه غدًا', note: 'بعد الجلسة أكّد حضورها من بوابتك.' },
 } as const;
@@ -1564,7 +1565,7 @@ export const MAIL_GALLERY: { key: string; family: MailFamily; label: string; sub
   { key: 'stuck', family: 'journey', label: 'تذكير: إكمال التسجيل والقياس (كل المرسلين)', subject: STUCK_MAIL_SUBJECT,
     html: () => nudgeMail('سارة', STUCK_MAIL_SUBJECT, stuckMailText({ step: 'assessment_doing', answered: 42, total: 63 })!, '— فريق برنامج القادة') },
   { key: 'retake', family: 'journey', label: 'طلب إعادة قياس تحديد المستوى', subject: RETAKE_MAIL_SUBJECT, html: () => retakeMail('سارة', retakeText('effort', 35)) },
-  { key: 'observation', family: 'journey', label: 'تنبيه أو ملاحظة مرئية للمشارك', subject: 'تنبيه في رحلتك: غياب عن جلسة توجيه', html: () => observationMail('سارة', 'غياب عن جلسة توجيه', 'سُجّل غيابك عن جلسة التوجيه يوم الأحد 15 نوفمبر. إن كان لديك عذر فأخبر مستشارك، واحجز موعدًا بديلًا من صفحة الأنشطة.') },
+  { key: 'observation', family: 'journey', label: 'تنبيه أو ملاحظة مرئية للمشارك', subject: 'تنبيه في رحلتك: غياب عن جلسة توجيه', html: () => observationMail('سارة', 'غياب عن جلسة توجيه', 'سُجّل غيابك عن جلسة التوجيه يوم الأحد 15 نوفمبر. إن كان لديك عذر فأخبر مستشارك. ويحدد فريق البرنامج موعدًا بديلًا، أو تحجزه من رحلتك إن ظهر لك زر الحجز.') },
   { key: 'certificate', family: 'journey', label: 'صدور شهادة الإتمام بنجاح', subject: 'شهادة إتمامك بنجاح برنامج القادة', html: () => certificateMail('سارة', `${CONFIG.appUrl}/v/MI-LDR-2026-SAMPLE`) },
   { key: 'final-extend', family: 'journey', label: 'قرار ختامي: يُمدَّد', subject: FINAL_MAIL_SUBJECT.extend, html: () => finalDecisionMail('سارة', 'extend', 'أكمل فصل المخاطر في وثيقة المبادرة.') },
   { key: 'final-fail', family: 'journey', label: 'قرار ختامي: لم يجتز', subject: FINAL_MAIL_SUBJECT.fail, html: () => finalDecisionMail('سارة', 'fail', null) },

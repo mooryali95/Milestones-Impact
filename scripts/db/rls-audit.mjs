@@ -18,13 +18,15 @@
 //   planner-anon-exec        دالة SECURITY DEFINER له ينفذها anon (استثناء definer-exposed لا يكفيها)، عدا دوال المحفزات: لا تُستدعى مباشرة
 //   planner-definer-leaders  دالة SECURITY DEFINER له يذكر جسمها أو مسارها المخطط leaders (لا يقبل استثناءً)
 //   planner-definer-reach    دالة SECURITY DEFINER له يقرأ جسمها أو يكتب علاقة ليست planner_* ولا في auth؛ الاستثناء بالوجهة
-//                            نفسها في reaches، فوجهة جديدة تُفشل
+//                            نفسها في reaches، فوجهة جديدة تُفشل. ومثله نداء دالة تبلغ leaders أو مخزن الأسرار بما ليس للمستدعي
+//                            مباشرة (الوجهة اسمها: public.eco_ref())، إن نفذ دالته anon أو authenticated أو كانت دالة محفز
+//   planner-dynamic-sql      دالة SECURITY DEFINER له ينفذها anon أو authenticated وفيها execute لأمر لا يُقرأ كله من نصها
 //   planner-trigger-outside  محفز باسمه أو بدالته على جدول ليس له (وauth خارجها: محفز الحساب الجديد)
 //   no-rls                   جدول له بلا RLS يملك عليه anon أو authenticated أي صلاحية، ومثله view-grant وforeign-grant
 // استثناء لكائن له قائم في الحية وحدها يحمل "live_only": true، فلا يُعد معطوبًا في البناء المحلي الذي لا يحمل الكائن.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { definerReach, isPlanner, plannerSql } from './planner-owned.mjs';
+import { callReach, definerReach, isPlanner, plannerSql } from './planner-owned.mjs';
 
 export const ROLES = ['anon', 'authenticated'];
 export const BYPASS = ['TRUNCATE', 'REFERENCES', 'TRIGGER'];
@@ -82,6 +84,18 @@ where c.relkind in ('r','p','v','m','f') and n.nspname not like 'pg\\_%' and n.n
   and not ${plannerSql('n.nspname', 'c.relname')}
 order by 1`;
 
+// أجسام الدوال التي قد تناديها دالة للمخطِّط: دوالنا ودواله، بلا دوال الامتدادات والنظام
+export const FUNCTION_CATALOG_QUERY = `
+select n.nspname || '.' || p.proname as id, p.prosecdef as definer,
+  (select coalesce(json_agg(r.rolname), '[]'::json) from pg_roles r
+     where r.rolname in (${list(ROLES)}) and has_function_privilege(r.oid, p.oid, 'EXECUTE'))::text as exec_roles,
+  (select substr(cfg, 13) from unnest(p.proconfig) cfg where cfg like 'search_path=%' limit 1) as path,
+  case when p.prosqlbody is null then p.prosrc else pg_get_functiondef(p.oid) end as body
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where p.prokind in ('f', 'p') and n.nspname not like 'pg\\_%' and n.nspname not in (${list(SKIP_SCHEMAS.filter((s) => s !== 'sspdf'))})
+  and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+order by 1`;
+
 // محفزات المخطِّط (باسمها أو بدالتها) على جداول ليست له
 export const TRIGGER_QUERY = `
 select n.nspname as schema, c.relname as name, 'tg' as kind, t.tgname as trigger, fn.nspname || '.' || p.proname as fn
@@ -94,32 +108,40 @@ order by 1, 2, 4`;
 const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : v || []);
 
 // قواعد تُفشل ولو كان الكائن للمخطِّط؛ وما سواها عليه ملاحظة في قسمه
-export const PLANNER_FAILS = ['planner-anon-exec', 'planner-definer-leaders', 'planner-definer-reach', 'planner-trigger-outside', 'view-grant', 'foreign-grant'];
+export const PLANNER_FAILS = ['planner-anon-exec', 'planner-definer-leaders', 'planner-definer-reach', 'planner-dynamic-sql', 'planner-trigger-outside', 'view-grant', 'foreign-grant'];
 
-function plannerFindings(r, id, catalog) {
+function plannerFindings(r, id, catalog, calls) {
   const out = [];
   if (r.kind !== 'fn' || r.definer === false) return out;
   // دالة المحفز لا تُستدعى مباشرة ولا عبر /rpc (ترفضها Postgres)، فمنحها ملاحظة لا انكشاف
-  if (parse(r.exec_roles).includes('anon')) out.push(r.trigger_fn
+  const exec = parse(r.exec_roles);
+  if (exec.includes('anon')) out.push(r.trigger_fn
     ? { id, rule: 'planner-anon-trigger', detail: 'anon: EXECUTE على دالة محفز للمخطِّط لا تحتاجه: يُسحب في ترحيل المخطِّط' }
     : { id, rule: 'planner-anon-exec', detail: 'anon: EXECUTE على دالة SECURITY DEFINER للمخطِّط' });
-  const reach = definerReach(r.body, { catalog, searchPath: r.path || '' });
+  const reach = definerReach(r.body, { catalog, fns: calls.fns, searchPath: r.path || '' });
   if (reach.leaders) out.push({ id, rule: 'planner-definer-leaders', detail: 'دالة SECURITY DEFINER للمخطِّط تبلغ المخطط leaders' });
   for (const target of reach.relations) out.push({ id, rule: 'planner-definer-reach', target, detail: `دالة SECURITY DEFINER للمخطِّط تبلغ ${target}` });
-  if (reach.dynamic) out.push({ id, rule: 'planner-dynamic-sql', detail: 'SQL مركّب في دالة SECURITY DEFINER، فلا يُعرف كل ما تبلغه من نصها' });
+  // نداء دالة: يُفشل ما يصل به العميل إلى leaders أو الأسرار، ونداء غيره من دوالنا ملاحظة. ودالة المحفز يشغّلها العميل بكتابته
+  for (const c of reach.calls) {
+    if ((exec.length || r.trigger_fn) && calls.reaches(c, exec.length ? exec : ['authenticated'])) {
+      out.push({ id, rule: 'planner-definer-reach', target: `${c}()`, detail: `دالة SECURITY DEFINER للمخطِّط تبلغ leaders أو مخزن الأسرار عبر ${c}()` });
+    } else if (!isPlanner(...c.split('.'))) out.push({ id, rule: 'planner-definer-call', detail: `تنادي ${c}() بصلاحية مالكها` });
+  }
+  if (reach.opaque) out.push({ id, rule: exec.length && !r.trigger_fn ? 'planner-dynamic-sql' : 'planner-dynamic-note', detail: 'SQL مركّب في دالة SECURITY DEFINER، فلا يُعرف كل ما تبلغه من نصها' });
   return out;
 }
 
 // المنطق المحض: يعيد { violations, unused, planner } بعد تطبيق الاستثناءات. planner ملاحظات قسم المخطِّط، لا تُفشل.
-// catalog مجموعة 'مخطط.علاقة' لما ليس للمخطِّط، وlive هل الصفوف من القاعدة الحية (live_only)
-export function audit(rows, allow = {}, { catalog = new Set(), live = true } = {}) {
+// catalog مجموعة 'مخطط.علاقة' لما ليس للمخطِّط، وfunctions صفوف FUNCTION_CATALOG_QUERY، وlive هل الصفوف من القاعدة الحية (live_only)
+export function audit(rows, allow = {}, { catalog = new Set(), functions = [], live = true } = {}) {
   const found = [];
+  const calls = callReach(functions.map((f) => ({ ...f, exec_roles: parse(f.exec_roles) })), catalog);
   for (const r of rows) {
     if (r.kind === 'tg') {
       found.push({ id: `${r.schema}.${r.name}.${r.trigger}`, rule: 'planner-trigger-outside', detail: `محفز للمخطِّط (${r.fn}) على جدول ليس له` });
       continue;
     }
-    if (isPlanner(r.schema, r.name)) found.push(...plannerFindings(r, `${r.schema}.${r.name}`, catalog));
+    if (isPlanner(r.schema, r.name)) found.push(...plannerFindings(r, `${r.schema}.${r.name}`, catalog, calls));
     const id = `${r.schema}.${r.name}`;
     const grants = parse(r.grants);
     const policyRoles = parse(r.policy_roles);
@@ -191,7 +213,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   const rows = [...(await q(QUERY)), ...(await q(FUNC_QUERY)), ...(await q(TRIGGER_QUERY))];
   const catalog = new Set((await q(CATALOG_QUERY)).map((r) => r.id));
-  const { violations, unused, needsDecision, planner, checked } = audit(rows, loadAllow(), { catalog, live });
+  const { violations, unused, needsDecision, planner, checked } = audit(rows, loadAllow(), { catalog, functions: await q(FUNCTION_CATALOG_QUERY), live });
   for (const v of violations) console.log(`مخالفة [${v.rule}] ${v.id}: ${v.detail}`);
   for (const v of unused) console.log(`استثناء معطوب [${v.rule}] ${v.id}: ${v.detail}`);
   if (needsDecision.length) console.log(`::warning::استثناءات تحتاج قرار المالك: ${needsDecision.join('، ')}`);

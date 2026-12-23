@@ -35,6 +35,11 @@ const liveSessions = (item) => (item.activity?.sessions || []).filter((s) => !['
 /** جلسة توجيه لا طريق إلى حجزها ولا موعد قائم لها: يحدد فريق البرنامج موعدها، فلا يُطلب من المشارك حجزها @param {any} item */
 export const unscheduledCoaching = (item, now = new Date()) => item?.activity?.type === 'coaching' && item.status !== 'done' && !!item.activity.can_book
   && !liveSessions(item).length && !coachPath(item, now);
+export const COACH_UNSET_AR = 'يحدد فريق البرنامج موعدها ويصلك';
+/** جلسة توجيه حُدد موعدها ولم يبق للمشارك ما يحجزه: ينتظر يومها، أيًا كان من حجزها @param {any} item */
+export const bookedCoaching = (item, now = new Date()) => item?.activity?.type === 'coaching' && liveSessions(item).length > 0 && itemState(item, now) === 'event';
+/** جلسة توجيه لا يفعل المشارك فيها شيئًا الآن (تنتظر موعدًا أو يومها أو تأكيد حضورها): لا تكون «خطوتك التالية» في شاشته ولا في تذكيره @param {any} item */
+export const coachingHeld = (item, now = new Date()) => item?.activity?.type === 'coaching' && !['done', 'todo'].includes(itemState(item, now));
 
 // ── ما المطلوب من المشارك في البند الآن؟ (السبرنتات) ──
 // done أنجزه، review سلّمه وينتظر مستشاره، wait يكتمل من غيره (تقدير المدير، تسجيل الحضور)، event موعد قادم، todo بيده الآن
@@ -60,12 +65,13 @@ export function itemState(item, now = new Date()) {
   if (item.auto || item.kind === 'meeting') return 'wait';
   return 'todo';
 }
-/** أنهى المشارك ما عليه؟ المكتمل، أو ما لم يبق فيه إلا ما ينتظر غيره */
+/** أنهى المشارك ما عليه؟ المكتمل، أو ما لم يبق فيه إلا ما ينتظر غيره. وجلسة توجيه حُدد موعدها كالتي تنتظر موعدًا: تحديد الفريق
+ * موعدها لا يعيده إلى سبرنت سلّمه ولا يجعله متأخرًا. واليوم الحي على قاعدته: موعده القادم يبقي سبرنته جاريًا */
 export function handedIn(stage, now = new Date()) {
   if (stage.status === 'done') return true;
   if (stage.status !== 'active') return false;
   const req = countedItems(stage.items);
-  return req.length > 0 && req.every((i) => ['done', 'review', 'wait'].includes(itemState(i, now)));
+  return req.length > 0 && req.every((i) => ['done', 'review', 'wait'].includes(itemState(i, now)) || bookedCoaching(i, now));
 }
 
 // البنود الآلية التي يُعرف صاحبها من رمزها. T-360 وE-360 (تقدير المدير والزملاء) والتقرير النهائي R-ISSUE (خبير أو لجنة أو
@@ -181,15 +187,17 @@ export function lastDayOf({ cohort, window: w, plan, days = Number(plan?.days) |
 // البند الذي يقف عنده في مرحلته: أول بند يُعد لم يكتمل. الاختياري لا يوقف أحدًا فلا يُسمى «ما ينقصه» ولا يُنسب إليه دور
 // (optional.js). يقرؤه «ما ينقصه» و«على من الدور» معًا
 // وفي السبرنت ما بيده الآن قبل ما سلّمه وينتظر مراجعته، فلا يُذكَّر بما سلّمه وبعده عمل
-const needItem = (stage) => {
-  const left = countedItems(stage?.items).filter((x) => x.status !== 'done');
+const needItem = (stage, skip = null) => {
+  const left = countedItems(stage?.items).filter((x) => x.status !== 'done' && !skip?.(x));
   return (stage?.sprint && left.find((x) => itemState(x) === 'todo')) || left[0] || null;
 };
 // ما ينقصه الآن: أول بند إلزامي لم يكتمل في مرحلته، بنصه كما يراه المشارك
-export function needsOf(stage) {
+// skip: بنود يتخطاها التذكير (coachingHeld)، والمتابعة لا تمررها فتبقى تسمي ما ينتظره وعلى من الدور
+/** @param {any} stage @param {((item: any) => boolean) | null} [skip] */
+export function needsOf(stage, skip = null) {
   if (!stage) return null;
   if (stage.status === 'locked') return stage.lock_reason || 'بانتظار فتح المرحلة';
-  const it = needItem(stage);
+  const it = needItem(stage, skip);
   return it ? renderJourneyText(it.title_ar, { reqs: stage.items }) : null;
 }
 
@@ -399,9 +407,17 @@ export function journeyMap({ stages, people: all, cohort = null, program = null,
         // «منذ» في الصف من لحظة دخوله المعلَّمة إن عُرفت، فلا يقول الصف «منذ 26 يومًا» لمن يقول الشريط إنه دخل أمس. التأخر وأعداد
         // الخريطة على حسابها كما هي
         Object.assign(mem, { days: enteredAt ? Math.max(0, daysBetween(isoDay(enteredAt), t)) : days, late: mem.late_keys.length > 0, needs: at?.needs ?? null, turn: at?.turn || 'none', why: at?.why || null,
-          turns: [...new Set(mem.stuck.map((x) => x.turn))], stage: titles.length < 2 ? titles[0] || null : `${andAr(titles)} معًا`,
+          stage: titles.length < 2 ? titles[0] || null : `${andAr(titles)} معًا`,
           state: mem.late_keys.length ? 'late' : phases.has('admission') ? 'onboarding' : 'ontime',
           entered_at: enteredAt, late_since: lateFrom.length ? lateFrom.sort((x, y) => timeOf(x) - timeOf(y))[0] : null });
+        // سبرنت سلّمه ومضى عنه وبقيت فيه جلسة لم يُحدد موعدها: الدور فيها على الفريق، فتبقى في «ينتظرونني» حتى تُحجز.
+        // وموضعه وأعداد الخريطة كما هي
+        const now = new Date(today);
+        for (const st of j.filter((x) => x.sprint && x.status === 'active' && !hereKeys.has(x.key))) {
+          const it = countedItems(st.items).find((x) => unscheduledCoaching(x, now));
+          if (it) mem.stuck.push({ key: st.key, title: titleOf(st.key), needs: activity ? renderJourneyText(it.title_ar, { reqs: st.items }) : null, ...itemTurn(it, st, now.getTime()) });
+        }
+        mem.turns = [...new Set(mem.stuck.map((x) => x.turn))];
       }
     } else if (mem) mem.state = 'finished';
     if (mem) { Object.assign(mem, memberActivity(j, today), changeFacts(j, { now: new Date(today).getTime() }), { joined_at: p.joined_at || p.created_at || null }); members.push(mem); }

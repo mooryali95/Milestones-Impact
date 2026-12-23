@@ -27,6 +27,6 @@ Deno.test('ما لا تراه الجهة: صحيح لكل صلاحية، ولا 
     assert(html.includes('ملاحظات المستشار'));
     assert(html.includes('القياس'));
     assert(/ما أرسل(ه المشارك|ته) منها/.test(html));
-    assert(!html.includes('قبل اعتمادها'));
+    assert(/الفصول التي أرسل(ها المشارك|تها) بآخر تعديل عليها/.test(html));
   }
 });

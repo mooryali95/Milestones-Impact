@@ -29,7 +29,7 @@ export function PulseTable({ t }) {
               <tr key={r.id} data-id={r.id} role="row">
                 <th scope="row" role="rowheader" data-label="الدفعة"><a className="la-link" href={`#/leaders/programs/${encodeURIComponent(r.id)}`}>{r.name}</a></th>
                 <td role="cell" data-label="الجهة">{r.org || <span className="la-muted">{KIND_AR[r.kind] || 'جهة'}</span>}</td>
-                <td role="cell" data-label="الجاهزية"><span className={`la-chip ${r.readiness?.missing ? 'warn' : 'ok'}`}>{r.readiness?.summary}</span></td>
+                <td role="cell" data-label="الجاهزية"><span className={`la-chip ${r.readiness?.missing || r.readiness?.unchecked ? 'warn' : 'ok'}`}>{r.readiness?.summary}</span></td>
                 <td role="cell" data-label="أقرب جلسة">{r.next_at ? dateTime(r.next_at) : r.handbook ? <span className="la-muted">صيغة الكتاب</span> : t.unchecked?.includes('cohort_no_session') ? <span className="la-muted">غير مقروءة</span> : <span className="la-muted">لا جلسة مؤرخة</span>}</td>
                 <td role="cell" data-label="ينتظر قرارًا">{r.waiting == null ? <span className="la-muted">غير مقروء</span> : <bdi dir="ltr">{r.waiting}{r.waiting ? plus : ''}</bdi>}</td>
               </tr>

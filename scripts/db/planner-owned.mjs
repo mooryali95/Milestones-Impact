@@ -108,8 +108,8 @@ const KEEP = new Set(['only', 'lateral', 'table', 'if', 'exists', 'not']);
 const STOP = new Set(['where', 'group', 'order', 'limit', 'offset', 'having', 'union', 'except', 'intersect', 'window', 'returning', 'set',
   'values', 'select', 'on', 'of', 'loop', 'then', 'strict', 'nowait', 'skip', 'with', 'as']);
 
-// العلاقات في موضع علاقة (from وjoin وinsert into وupdate وtruncate…) وكل leaders.<اسم>. الشك يُحسب بلوغًا
-function scan(toks, { catalog, path }, hit) {
+// العلاقات في موضع علاقة (from وjoin وinsert into وupdate وtruncate…) وكل leaders.<اسم>، وكل نداء لدالة في fns. الشك يُحسب بلوغًا
+function scan(toks, { catalog, fns, path }, hit, called) {
   const ctes = new Set();
   toks.forEach((t, i) => { if (t.t === 'id' && toks[i + 1]?.v === 'as' && (toks[i + 2]?.t === '(' || ['materialized', 'not'].includes(toks[i + 2]?.v))) ctes.add(t.v); });
   let ctx = { from: false, expect: null };
@@ -134,6 +134,7 @@ function scan(toks, { catalog, path }, hit) {
     const qualified = toks[i + 1]?.t === '.' && toks[i + 2]?.t === 'id';
     const call = toks[i + (qualified ? 3 : 1)]?.t === '(' && ctx.expect !== 'insert';
     const mode = ctx.expect; ctx.expect = null;
+    if (call) for (const s of qualified ? [t.v] : path) { const id = `${s}.${qualified ? toks[i + 2].v : t.v}`; if (fns.has(id)) called(id); }
     if (qualified) {
       const n = toks[i + 2].v;
       if (t.v === 'leaders') hit('leaders', n);
@@ -145,26 +146,65 @@ function scan(toks, { catalog, path }, hit) {
   }
 }
 
+// نص الأمر بعد execute مقروء كله: نص حرفي وحده، أو format وحدها بنص كل خاناته %L (قيمة لا اسم)، ولا كتلة do ولا execute داخله
+function readable(toks, i) {
+  const q = [];
+  for (let j = i + 1; j < toks.length && toks[j].t !== ';' && !(toks[j].t === 'id' && ['into', 'using', 'loop'].includes(toks[j].v)); j++) q.push(toks[j]);
+  let whole = q.length === 1 && q[0].t === 'str' ? q[0].v : null;
+  if (q[0]?.v === 'format' && q[1]?.t === '(' && q[2]?.t === 'str' && [',', ')'].includes(q[3]?.t)) {
+    let depth = 0;
+    const close = q.findIndex((t) => { if (t.t === '(') depth++; return t.t === ')' && --depth === 0; });
+    if (close === q.length - 1 && !q[2].v.replace(/%%|%(?:\d+\$)?L/g, '').includes('%')) whole = q[2].v;
+  }
+  return whole !== null && !/(?:^|;)\s*do\b|\bexecute\b/i.test(whole);
+}
+
 const HOST = /\bleaders\.sunkvalue\.com\b/gi;
 /**
- * ما تبلغه الدالة خارج جداول المخطِّط وauth: { leaders: هل تذكر المخطط leaders, relations: ['vault.decrypted_secrets', …], dynamic: هل فيها SQL
- * مركّب لا يُقرأ كله }. catalog مجموعة 'مخطط.علاقة' لكل ما ليس للمخطِّط.
+ * ما تبلغه الدالة خارج جداول المخطِّط وauth: { leaders: هل تذكر المخطط leaders, relations: ['vault.decrypted_secrets', …], calls: ما تناديه من
+ * fns, dynamic: هل فيها execute, opaque: هل فيها execute لأمر لا يُقرأ كله من نصها }. catalog مجموعة 'مخطط.علاقة' لكل ما ليس للمخطِّط،
+ * وfns ما يُعرف من الدوال بمفتاح 'مخطط.اسم' (Map أو Set).
  */
-export function definerReach(body, { catalog = new Set(), searchPath = '' } = {}) {
+export function definerReach(body, { catalog = new Set(), fns = new Set(), searchPath = '' } = {}) {
   const toks = tokenize(String(body || ''));
   const path = searchPath ? searchPath.split(',').map((s) => s.trim().replace(/^"|"$/g, '')).filter(Boolean) : ['public'];
   let leaders = path.includes('leaders');
   const relations = new Set();
+  const calls = new Set();
   const hit = (s, n) => { if (s === 'leaders') leaders = true; else relations.add(`${s}.${n}`); };
-  scan(toks, { catalog, path }, hit);
-  const dynamic = toks.some((t, i) => t.t === 'id' && !t.quoted && t.v === 'execute' && !['function', 'procedure'].includes(toks[i + 1]?.v));
+  const called = (id) => calls.add(id);
+  scan(toks, { catalog, fns, path }, hit, called);
+  const executes = toks.flatMap((t, i) => (t.t === 'id' && !t.quoted && t.v === 'execute' && !['function', 'procedure', 'on'].includes(toks[i + 1]?.v) ? [i] : []));
+  const dynamic = executes.length > 0;
   const setsPath = toks.some((t) => t.v === 'search_path');
   for (const t of toks) {
     if (t.t !== 'str') continue;
     const v = t.v.replace(HOST, '');
     if (/\bleaders"?\s*\.\s*["\w%]/i.test(v) || ((dynamic || setsPath) && /\bleaders\b/i.test(v))) leaders = true;
-    if (dynamic) scan(tokenize(v), { catalog, path }, hit);
+    if (dynamic) scan(tokenize(v), { catalog, fns, path }, hit, called);
   }
   if (setsPath && toks.some((t) => t.t === 'id' && t.v === 'leaders')) leaders = true;
-  return { leaders, relations: [...relations].sort(), dynamic };
+  return { leaders, relations: [...relations].sort(), calls: [...calls].sort(), dynamic, opaque: executes.some((i) => !readable(toks, i)) };
+}
+
+/**
+ * نداء دالة من دالة SECURITY DEFINER للمخطِّط يعمل بصلاحية مالكها، فما تبلغه المناداة يبلغه من ينفذ دالة المخطِّط.
+ * يعيد (id, roles) => هل يبلغ النداء leaders أو مخزن الأسرار بما ليس لهذه الأدوار مباشرة، مباشرة أو عبر ما تناديه الدالة بعدها.
+ * functions صفوف FUNCTION_CATALOG_QUERY. دالة SECURITY DEFINER ينفذها هؤلاء مباشرة لا يزيدهم نداؤها شيئًا: يحكم عليها فحصها وحدها.
+ */
+export function callReach(functions, catalog) {
+  const fns = new Map();
+  for (const f of functions) fns.set(f.id, [...(fns.get(f.id) || []), f]);
+  const facts = new Map();
+  const of = (f) => { if (!facts.has(f)) facts.set(f, definerReach(f.body, { catalog, fns, searchPath: f.path || '' })); return facts.get(f); };
+  const reaches = (id, roles, seen = new Set()) => {
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return (fns.get(id) || []).some((f) => {
+      if (f.definer && roles.length && roles.every((r) => f.exec_roles.includes(r))) return false;
+      const x = of(f);
+      return x.leaders || x.relations.some((r) => r.startsWith('vault.')) || x.calls.some((c) => reaches(c, roles, seen));
+    });
+  };
+  return { fns, reaches };
 }

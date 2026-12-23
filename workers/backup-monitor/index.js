@@ -1,5 +1,5 @@
 // مراقب حداثة النسخ الاحتياطية (D09): Cloudflare Worker مربوط بدلو R2، مستقل عن GitHub وSupabase.
-// كل ساعة يقرأ latest.json الذي يكتبه scripts/ops/backup.sh، ويعدّ النسخة متأخرة إن تجاوز عمرها 26 ساعة.
+// كل ساعة يقرأ latest.json الذي يكتبه scripts/ops/backup.sh، ويعدّ النسخة متأخرة إن تجاوز عمرها 36 ساعة.
 //   GET /health   200 {"ok":true,...} أو 503 {"ok":false,...}: يراقبه مراقب خارجي (UptimeRobot) بكلمة "ok":true
 //                 ومعه alerts: هل ضُبطت كل قناة تنبيه وهل وصلتها رسالة التحقق، صح أو خطأ بلا قيمة ولا عنوان
 //   cron          تنبيه ببريد Resend و/أو سلاك إن ضُبطت أسرارهما، مرة كل 12 ساعة على الأكثر
@@ -8,7 +8,9 @@
 // لا يقرأ محتوى النسخ ولا يملك ما يفك تشفيرها. النشر: .github/workflows/deploy-backup-monitor.yml وREADME.md في هذا المجلد.
 import { check, downNow, HEARTBEAT_MS, STALE_MS, step, targets, UPTIME_CRON, uptimeText } from './uptime.js';
 
-export const MAX_HOURS = 26;
+// حد فحص R2 اليومي نفسه (backup-check.mjs في restore-drill.yml). جدولة GitHub تتأخر ساعات، فبين ليلتين ناجحتين حتى نحو 32 ساعة،
+// وليلة فائتة تجعلها نحو 48
+export const MAX_HOURS = 36;
 export const HOURLY_CRON = '17 * * * *';
 const ALERT_EVERY_MS = 12 * 36e5;
 const SEND_TIMEOUT_MS = 15000;
@@ -67,12 +69,24 @@ async function send(env, subject, text, slackText = text, only = channels(env)) 
   return sent;
 }
 
+// تنبيه حقيقي لم يصل قناة مضبوطة يمحو إثباتها (monitor/channels.json)، فلا يبقى delivered صحيحًا، وتُعاد إليها رسالة التحقق كل ساعة حتى تصل
+async function sendAlert(env, subject, text, slackText) {
+  const on = channels(env);
+  const sent = await send(env, subject, text, slackText, on);
+  const lost = Object.keys(on).filter((c) => on[c] && !sent.includes(c));
+  const saved = lost.length ? await read(env, 'monitor/channels.json') : null;
+  if (saved && lost.some((c) => saved[c])) {
+    await env.BACKUPS.put('monitor/channels.json', JSON.stringify(Object.fromEntries(Object.entries(saved).filter(([c]) => !lost.includes(c)))));
+  }
+  return sent;
+}
+
 async function alert(env, state) {
   const on = channels(env);
   if (!on.mail && !on.slack) return;
   const last = await read(env, 'monitor/last-alert.json');
   if (last && Date.now() - Date.parse(last.at) < ALERT_EVERY_MS) return;
-  const sent = await send(env, 'النسخ الاحتياطي متأخر', `${state.reason}\nالدليل: RUNBOOK.md §4`, alertText(state));
+  const sent = await sendAlert(env, 'النسخ الاحتياطي متأخر', `${state.reason}\nالدليل: RUNBOOK.md §4`, alertText(state));
   // المهلة تبدأ بتنبيه وصل فعلًا: إن فشلت القناتان يُعاد في الساعة التالية
   if (sent.length) await env.BACKUPS.put('monitor/last-alert.json', JSON.stringify({ at: new Date().toISOString(), reason: state.reason, sent }));
 }
@@ -91,15 +105,18 @@ export async function proveChannels(env, now = Date.now()) {
   return next;
 }
 
-// المراقب الخارجي: يفحص الأهداف معًا، ويحفظ الحالة في الدلو حين تتغير ومرة كل ساعة، وينبّه بما استحق
+// المراقب الخارجي: يفحص المواقع ثم الدوال (للعامل ست طلبات معلّقة معًا، والسابع ينتظر دوره ومهلته تجري، فتعليق الدوال كان يُظهر
+// المواقع السليمة متوقفة)، ويحفظ الحالة في الدلو حين تتغير ومرة كل ساعة، وينبّه بما استحق
 export async function uptime(env, now = Date.now()) {
-  const results = await Promise.all(targets(env).map((t) => check(t, env)));
+  const all = targets(env), isSite = (t) => t.status === 200;
+  const results = [];
+  for (const group of [all.filter(isSite), all.filter((t) => !isSite(t))]) results.push(...await Promise.all(group.map((t) => check(t, env))));
   const saved = await read(env, 'monitor/uptime.json');
   const prev = saved?.state || {};
   const next = step(prev, results, now);
   if (next.down.length || next.up.length) {
     const text = uptimeText(next);
-    const sent = await send(env, next.down.length ? 'المنصة: خدمة لا تجيب' : 'المنصة: عادت الخدمة', text);
+    const sent = await sendAlert(env, next.down.length ? 'المنصة: خدمة لا تجيب' : 'المنصة: عادت الخدمة', text);
     // تنبيه لم يصل من أي قناة لا يُحسب: يُعاد في الفحص التالي، تعطلًا كان أو عودة
     if (!sent.length) {
       for (const d of next.down) next.state[d.name].alerted_at = prev[d.name]?.alerted_at || null;
@@ -132,8 +149,11 @@ export default {
   },
   async scheduled(event, env, ctx) {
     if (event?.cron === UPTIME_CRON) { ctx.waitUntil(uptime(env).catch((e) => console.error('uptime:', String(e)))); return; }
-    if (event?.cron === HOURLY_CRON) ctx.waitUntil(proveChannels(env).catch((e) => console.error('channels:', String(e))));
-    const state = evaluate(await read(env, 'latest.json'));
-    if (!state.ok) ctx.waitUntil(alert(env, state));
+    // بالترتيب: كلاهما يكتب monitor/channels.json
+    ctx.waitUntil((async () => {
+      if (event?.cron === HOURLY_CRON) await proveChannels(env).catch((e) => console.error('channels:', String(e)));
+      const state = evaluate(await read(env, 'latest.json'));
+      if (!state.ok) await alert(env, state);
+    })());
   },
 };

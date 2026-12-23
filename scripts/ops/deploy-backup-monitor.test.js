@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
 import { describe, expect, it } from 'vitest';
-import { judgeHealth, readHealth } from './monitor-health.mjs';
+import { judgeGuard, judgeHealth, readHealth, URL_VAR } from './monitor-health.mjs';
 
 const dir = join(__dirname, '../../.github/workflows');
 const wf = (f) => yaml.load(readFileSync(join(dir, f), 'utf8'));
@@ -61,5 +61,34 @@ describe('الحكم على /health بعد النشر', () => {
     const fetchImpl = async () => { const r = replies.shift(); if (r instanceof Error) throw r; return new Response(r); };
     expect((await readHealth('https://m', { fetchImpl, waitMs: 0 })).verdict.ok).toBe(true);
     expect((await readHealth('https://m', { fetchImpl: async () => new Response(body(null)), waitMs: 0, tries: 3 })).verdict.ok).toBe(false);
+  });
+});
+
+describe('الحارس الليلي يقرأ المراقب، فلا يبقى صامتًا بلا علم أحد', () => {
+  const now = Date.parse('2026-12-24T17:41:00Z');
+  const H = (alerts, status = 200) => ({ status, text: JSON.stringify({ ok: status === 200, alerts }) });
+  const U = (at, down = []) => ({ status: down.length ? 503 : 200, text: JSON.stringify({ ok: !down.length, down, at }) });
+  const fresh = U('2026-12-24T17:00:00Z');
+  const none = { slack: false, mail: false }, on = { slack: true, mail: false, delivered: { slack: true, mail: false } };
+  it('أحمر: بلا قناة، أو قناة لم تصلها رسالة التحقق، أو جدولة متوقفة، أو مراقب لا يجيب', () => {
+    expect(judgeGuard(H({ ...none, delivered: none }), fresh, now)).toMatchObject({ ok: false, problems: [expect.stringMatching(/بلا قناة تنبيه.*SLACK_BOT_TOKEN وSLACK_CHANNEL.*RESEND_API_KEY وALERT_TO/)] });
+    expect(judgeGuard(H({ ...on, delivered: none }), fresh, now)).toMatchObject({ ok: false, problems: [expect.stringContaining('لم تصلها رسالة التحقق')] });
+    for (const at of ['2026-12-24T15:00:00Z', null]) expect(judgeGuard(H(on), U(at), now)).toMatchObject({ ok: false, problems: [expect.stringContaining('متوقف')] });
+    expect(judgeGuard({ status: 0, text: '' }, { status: 0, text: '' }, now).problems).toHaveLength(2);
+  });
+  it('أخضر حين يصل التنبيه وتعمل الجدولة، ولا يحمرّ بعطل في المنصة ولا بنسخة متأخرة', () => {
+    expect(judgeGuard(H(on), fresh, now)).toEqual({ ok: true, problems: [] });
+    expect(judgeGuard(H(on, 503), U('2026-12-24T17:40:00Z', ['leaders-api']), now).ok).toBe(true);
+  });
+  it('وظيفة مستقلة بلا أسرار ولا تخطٍّ، والعنوان من متغير المستودع، وبلاه تحمرّ وتقول ما يُضبط وأين', () => {
+    const job = wf('nightly-watch.yml').jobs.monitor;
+    expect(secretsOf(job)).toEqual([]);
+    for (const s of job.steps) expect([s.if, s['continue-on-error']]).toEqual([undefined, undefined]);
+    expect(job.steps.at(-1).run).toBe('node scripts/ops/monitor-health.mjs --guard "$BACKUP_MONITOR_URL"');
+    expect(job.steps.at(-1).env).toEqual({ [URL_VAR]: `\${{ vars.${URL_VAR} }}` });
+    expect(JSON.stringify(wf('probe.yml'))).not.toMatch(/monitor-health/);      // المسبار لا يحمرّ إلا بتعطل
+    const r = spawnSync(process.execPath, [join(__dirname, 'monitor-health.mjs'), '--guard', ''], { encoding: 'utf8', env: { PATH: process.env.PATH } });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toMatch(/::error::.*BACKUP_MONITOR_URL/);
   });
 });

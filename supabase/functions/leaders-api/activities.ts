@@ -28,7 +28,7 @@ import { optionalReady, sessionCols } from './workshop-optional.ts';
 import { DAY_COLS, dayDeleteGuard, dayEditGuard, dayGroupFor, daysReady, dayGuard, movedReady } from './nadwa-days.ts';
 import { journeyProgress } from './logic.js';
 import { withBridges } from './track-manifest.js';
-import { dropQueued, expertReminder, externalSession, mailSession, sessionIcs, sessionWhen, staffContact as trainerContact, upcomingSession } from './session-mails.ts';
+import { dropQueued, expertReminder, externalSession, mailSession, sessionConfig, sessionIcs, sessionPlace, sessionWhen, staffContact as trainerContact, upcomingSession } from './session-mails.ts';
 import { adminList as coachingGroupsList, decorateGroupRows, groupCols } from './coaching-groups.ts';
 
 type Body = Record<string, any>;
@@ -582,7 +582,7 @@ export async function overview() {
     db.from('workshop_sessions').select('*').order('starts_at', { nullsFirst: false }),
     listed(db.from('workshop_attendance').select('session_id, participant_id, participants!inner(is_demo)'), 'participants'),
     // group-once-exempt: قائمة عرض للجلسات الفردية لا جمع لخبير، وصفوف الجلسات الجماعية تُحذف منها أدناه وتُعرض بكيانها
-    db.from('coaching_sessions').select('*, participants(full_name, email), experts(full_name)').or(`starts_at.gte.${since},status.in.(booked,requested)`)
+    db.from('coaching_sessions').select('*, participants(full_name, email, status), experts(full_name)').or(`starts_at.gte.${since},status.in.(booked,requested)`)
       .order('starts_at', { ascending: true }).limit(500),
     db.from('programs').select('id, name').is('archived_at', null),
     db.from('cohorts').select('*').neq('status', 'closed').order('created_at', { ascending: false }),
@@ -1523,10 +1523,7 @@ export async function coachingMark(a: any, b: Body) {
 async function sessionMailed(kind: 'invite' | 'cancel', s: any) {
   try {
     if (!upcomingSession(s) || externalSession(s)) return null;
-    // counting-exempt: صاحب الجلسة بمعرّفه، والاستبعاد في mailSession
-    const p = (await db.from('participants').select('*').eq('id', s.participant_id).maybeSingle()).data as any;
-    const config = p ? await requirementFor(p, s.requirement_id, 'coaching').then((x: any) => x.r?.config, () => null) : null;
-    return await mailSession(kind, s, config || (await db.from('stage_requirements').select('config').eq('id', s.requirement_id).maybeSingle()).data?.config || null);
+    return await mailSession(kind, s, await sessionConfig(s));
   } catch (e) { console.error('session mail', kind, s.id, (e as Error).message); return { participant: 'failed' as const, expert: s.expert_id ? 'failed' as const : 'none' as const }; }
 }
 
@@ -1567,7 +1564,7 @@ export const GROUP_PLACE_TBD_AR = 'حضورية، ويصلك مكانها من �
 export async function sessionReminders() {
   const now = Date.now();
   // group-once-exempt: تذكير لكل مشارك بصفه، لا جمع لخبير
-  const { data } = await db.from('coaching_sessions').select(await groupCols('id, starts_at, ends_at, join_url, provider, expert_id, updated_at, participants(full_name, email, status, is_demo, is_test), experts(full_name)'))
+  const { data } = await db.from('coaching_sessions').select(await groupCols('id, participant_id, requirement_id, starts_at, ends_at, join_url, provider, expert_id, updated_at, participants(full_name, email, status, is_demo, is_test), experts(full_name)'))
     .eq('status', 'booked').is('reminded_at', null)
     .gte('starts_at', new Date(now + 23 * 36e5).toISOString()).lte('starts_at', new Date(now + 25 * 36e5).toISOString()).limit(200);
   let sent = 0;
@@ -1583,13 +1580,15 @@ export async function sessionReminders() {
     const when = sessionWhen(s.starts_at);
     // ومعه دعوة تقويم تُضاف بنقرة، بتنبيه قبل الجلسة بنصف ساعة
     // الجلسة الجماعية الحضورية (المرحلة 5): التذكير يذكر مكانها، ولا رابط لها. مكان لم يُكتب بعد يُقال بصراحته
-    const place = s.group?.mode === 'in_person' ? s.group.location || GROUP_PLACE_TBD_AR : null;
-    const joinUrl = place ? null : s.join_url || null;
+    const groupPlace = s.group?.mode === 'in_person' ? s.group.location || GROUP_PLACE_TBD_AR : null;
+    // والفردية الحضورية بمكانها من إعداد بندها كما في دعوتها، فلا يُسقطه تحديث الموعد نفسه في التقويم
+    const own = s.group_id ? null : sessionPlace(await sessionConfig(s));
+    const joinUrl = groupPlace ? null : s.join_url || null;
     // بمعرّف الدعوة ورقم تسلسلها (updated_at)، فيحدّث الموعد نفسه في تقويمه ولا يضيف ثانيًا
-    const ics = sessionIcs(s, { who: s.experts?.full_name || null, place: place && s.group?.location ? s.group.location : null, joinUrl });
+    const ics = sessionIcs(s, { who: s.experts?.full_name || null, place: groupPlace ? s.group.location || null : own, joinUrl });
     // الوسم مطالبة تمنع تذكيرين من تشغيلتين، ويُرفع إن لم يُرسل البريد ولم يدخل الطابور، فتعيده الساعة التالية ما دام في نافذته
     try {
-      await sendMail(s.participants.email, 'جلستك غدًا', sessionReminderMail(s.participants.full_name, when, s.experts?.full_name || null, joinUrl, place), [ics], { category: 'sessions', ref: s.id, expiresAt: s.starts_at });
+      await sendMail(s.participants.email, 'جلستك غدًا', sessionReminderMail(s.participants.full_name, when, s.experts?.full_name || null, joinUrl, groupPlace || own), [ics], { category: 'sessions', ref: s.id, expiresAt: s.starts_at });
       sent += 1;
     } catch (e) {
       console.error('session reminder', s.id, (e as Error)?.message || e);
@@ -1597,7 +1596,7 @@ export async function sessionReminders() {
       continue;
     }
     // والخبير بعده بالوسم نفسه: تذكير واحد له، وتعذّره لا يعيد تذكير المشارك
-    await expertReminder(s, s.participants).catch((e) => console.error('expert reminder', s.id, (e as Error)?.message || e));
+    await expertReminder(s, s.participants, own).catch((e) => console.error('expert reminder', s.id, (e as Error)?.message || e));
   }
   return sent;
 }

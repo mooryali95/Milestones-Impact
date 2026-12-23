@@ -88,7 +88,7 @@ export async function releaseOpenPr(a: { email: string }) {
   const { orphan } = await latest();
   if (!orphan) throw new Fail('لا فرع إصدار ينتظر طلبًا', 400, 'none');
   const ver = versionOfRef(orphan);
-  const pr = await gh('/pulls', { method: 'POST', body: JSON.stringify({ base: 'main', head: orphan, title: `كتاب القائد ${ver}: المقترحات المعتمدة من الكتاب الأم`, body: `مولَّد بسير «Handbook release» وفُتح من زر «أصدر الكتاب». ما دخل الإصدار ولماذا في \`supabase/content/handbook/${ver}/PROPOSALS.md\`، والأثر في \`IMPACT.md\`.` }) });
+  const pr = await gh('/pulls', { method: 'POST', body: JSON.stringify({ base: 'main', head: orphan, title: `كتاب القائد ${ver}: المقترحات المعتمدة من الكتاب الأم`, body: `مولَّد بسير «Handbook release» وفُتح من زر «أصدر الكتاب». ما دخل الإصدار في \`supabase/content/handbook/${ver}/PROPOSALS.md\`، والأثر في \`IMPACT.md\`.` }) });
   await gh('/actions/workflows/ci.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: orphan }) });
   await audit('admin', a.email, 'book.release-pr', 'book_proposals', null, null, { pr: pr?.number, version: ver });
   return { success: true, number: pr?.number };

@@ -25,10 +25,15 @@ export const CONTACT_AR = {
   sessionFar: `اختر موعدًا خلال ${SESSION_MAX_DAYS} يومًا`,
   badLink: 'رابط الحجز يبدأ بـ https://',
   sent: 'أُرسلت إلى بريده',
+  // أوقف المشارك بريد «الخبراء» من تفضيلاته: لا يُقال «أُرسل إلى بريده»
+  muted: 'أوقف المشارك هذا البريد، فوصله إشعار في المنصة وحده. أبلغه بنفسك.',
   // بعد اقتراح الجلسة: ما حدث فعلًا، أسُجّلت في «الجلسات والحضور» أم أُرسلت بالبريد وحده
-  sessionHint: 'بالموعد تُسجَّل الجلسة في «الجلسات والحضور» إن كانت له جلسة توجيه مطلوبة مفتوحة، واقتراح موعد آخر ينقلها إليه. وبالرابط وحده لا تُسجَّل.',
+  sessionHint: 'بالموعد تُسجَّل الجلسة في «الجلسات والحضور» إن كنت توجّهه وكانت له جلسة توجيه مطلوبة مفتوحة، واقتراح موعد آخر ينقلها إليه. ولإلغائها راسل فريق البرنامج. وبالرابط وحده لا تُسجَّل.',
   linkOnly: 'أُرسل الرابط إلى بريده، ولم تُسجَّل جلسة في «الجلسات والحضور». حين تتفقان على الموعد أرسله من «اقترح جلسة» لتُسجَّل وتُحسب ساعاتها.',
   noItem: 'أُرسل الموعد إلى بريده، ولم تُسجَّل الجلسة في «الجلسات والحضور» لأنه لا جلسة توجيه مطلوبة مفتوحة له الآن. راسل فريق البرنامج إن أردت أن تُسجَّل وتُحسب ساعاتها.',
+  role: 'أُرسل الموعد إلى بريده، ولم تُسجَّل الجلسة في «الجلسات والحضور» لأن دورك معه التقييم لا التوجيه.',
+  outside: 'أُرسل الموعد إلى بريده، ولم تُسجَّل الجلسة في «الجلسات والحضور» لأن المشارك خارج البرنامج الآن.',
+  demo: 'لم تُسجَّل الجلسة لأنه حساب عرض.',
   busy: 'أُرسل الموعد إلى بريده، ولم تُسجَّل الجلسة في «الجلسات والحضور» لأن له جلسة محجوزة لم تُعقد بعد. راسل فريق البرنامج إن أردت تغيير موعدها.',
   full: 'أُرسل الموعد إلى بريده، ولم تُسجَّل الجلسة في «الجلسات والحضور» لأن كل جلساته في هذا البند محجوزة أو منعقدة. أكّد حضور ما انعقد منها، أو راسل فريق البرنامج لإضافة جلسة.',
   unread: 'أُرسل الموعد إلى بريده، ولم تُسجَّل الجلسة في «الجلسات والحضور» لتعذّر قراءة رحلته الآن. أعد إرسال الموعد بعد قليل لتُسجَّل.',
@@ -67,8 +72,15 @@ export function sessionWhenAr(iso) {
     .format(new Date(iso)) + ' بتوقيت الرياض';
 }
 
-/** رابط اجتماع لا رابط حجز: يُحفظ مع الجلسة المسجلة رابطًا للانضمام @param {string|null} url */
+/** رابط غرفة عند مزود اجتماعات معروف @param {string|null|undefined} url */
 export const isMeetingLink = (url) => /(^|\.)(zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com)$/i.test(linkHost(url));
+const BOOKING_HOST = /(^|\.)(cal\.com|cal\.eu|calendly\.com|calendar\.app\.google|calendar\.google\.com|outlook\.office\.com|outlook\.office365\.com|bookings\.cloud\.microsoft|tidycal\.com|savvycal\.com|zcal\.co|meetings\.hubspot\.com)$/i;
+/** رابط أُرسل مع موعد: رابط الجلسة نفسها، إلا رابط منصة حجز معروفة أو نطاق حجز البند في البرنامج (bookingUrl)
+ * @param {string|null|undefined} url @param {string|null} [bookingUrl] */
+export const isRoomLink = (url, bookingUrl = null) => {
+  const host = linkHost(url);
+  return !!host && (isMeetingLink(url) || (!BOOKING_HOST.test(host) && host !== linkHost(bookingUrl)));
+};
 
 /** أين تُسجَّل الجلسة المقترحة: أول بند توجيه إلزامي مفتوح في رحلته فيه متسع ولا جلسة قادمة له، والخدمة بعد المراحل.
  * وإلا فالسبب: none لا بند مفتوح، وbusy له جلسة قادمة، وfull لا متسع @param {any[]} journey
@@ -84,8 +96,11 @@ export function sessionSlot(journey) {
 }
 
 const SAVED_AR = { created: 'سُجّلت الجلسة في «الجلسات والحضور»', moved: 'نُقلت جلستكما إلى الموعد الجديد في «الجلسات والحضور»', same: 'جلستكما مسجلة في هذا الموعد' };
-const MAILED_AR = { sent: 'وأُرسل موعدها وملف التقويم إلى بريده.', queued: 'وبريد موعدها ينتظر في طابور الإرسال.', failed: 'وتعذّر إرسال البريد، فراسله بموعدها.' };
-/** ما يُقال للخبير بعد تسجيل الجلسة @param {'created'|'moved'|'same'} did @param {'sent'|'queued'|'failed'} mail */
+const MAILED_AR = { sent: 'وأُرسل موعدها وملف التقويم إلى بريده.', queued: 'وبريد موعدها ينتظر في طابور الإرسال.', failed: 'وتعذّر إرسال البريد، فراسله بموعدها.', muted: 'وأوقف المشارك هذا البريد، فوصله إشعار في المنصة وحده. أبلغه بموعدها بنفسك.' };
+/** ما يُقال حين لا تُسجَّل الجلسة: السبب كما هو، ولا يُقال «أُرسل إلى بريده» لمن أوقف البريد
+ * @param {'linkOnly'|'noItem'|'role'|'outside'|'demo'|'busy'|'full'|'unread'} why @param {boolean} [muted] */
+export const unsavedAr = (why, muted = false) => (muted ? CONTACT_AR[why].replace(/^أُرسل (الموعد|الرابط) إلى بريده، و(.*)$/s, `$2 ${CONTACT_AR.muted}`) : CONTACT_AR[why]);
+/** ما يُقال للخبير بعد تسجيل الجلسة @param {'created'|'moved'|'same'} did @param {'sent'|'queued'|'failed'|'muted'} mail */
 export const recordedAr = (did, mail) => `${SAVED_AR[did]}، ${MAILED_AR[mail]}`;
 
 export const messageSubject = (expertName) => `رسالة من ${expertName} في برنامج القادة`;

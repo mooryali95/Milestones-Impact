@@ -12,7 +12,7 @@
 // المصدر المتعذر (skipped) لا يُسقط الرد: لا يُبنى منه تنبيه، وما يعتمد عليه في النبض يبقى مجهولًا (null) لا صفرًا.
 import { orgReadinessOf, readinessSummary, seatsFull } from './org-readiness.js';
 import { cohortKind, cohortReadiness, hubSummary } from './cohort-readiness.js';
-import { SESSION_WINDOW_MS, undatedFor, usesHandbook, workshopOf } from './cohort-setup.js';
+import { itemMissing, SESSION_WINDOW_MS, undatedFor, usesHandbook, workshopOf } from './cohort-setup.js';
 import { isRunning } from './cohort-running.js';
 import { lateAlertText } from './cohort-changes.js';
 import { countAr, ORG_SEATS_AR } from './labels.js';
@@ -103,7 +103,7 @@ export function deskOf(src = {}) {
       }
       const r = orgReadinessOf(o, isoDay(now));
       // بند «العقد والمقاعد» الناقص بامتلاء المقاعد وحده قاله تنبيه المقاعد، فلا يُكرر للجهة نفسها سطرًا ثانيًا
-      const gaps = r.items.filter((x) => !x.ok && !(full && x.key === 'contract' && o.contract_ends && o.contract_ends >= isoDay(now)));
+      const gaps = r.items.filter((x) => itemMissing(x) && !(full && x.key === 'contract' && o.contract_ends && o.contract_ends >= isoDay(now)));
       if (gaps.length > 0) {
         alerts.push({ kind: 'org_readiness', severity: 'warn', id: `org:${o.id}`, target: { tab: 'orgs', id: o.id },
           text: `جهة «${o.name}» لم تكتمل جاهزيتها: ${readinessSummary({ missing: gaps.length, items: r.items })} (${gaps.map((x) => x.title).join('، ')})` });
@@ -179,7 +179,7 @@ export function deskOf(src = {}) {
     return {
       id: c.id, name: c.name, org: c.organization_id ? orgName[c.organization_id] || null : null, kind: cohortKind(c),
       starts_on: c.starts_on, ends_on: c.ends_on || null,
-      readiness: { missing: hub.missing, total: hub.items.length, summary: hubSummary(hub) },
+      readiness: { missing: hub.missing, total: hub.items.length, ...(hub.unchecked ? { unchecked: hub.unchecked } : {}), summary: hubSummary(hub) },
       next_at: nextOf(c), handbook: usesHandbook(c),
       waiting: waitingKnown ? waitingBy[c.id] || 0 : null,
     };

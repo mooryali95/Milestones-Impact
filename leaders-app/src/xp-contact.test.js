@@ -62,7 +62,7 @@ dR('مراجعة التواصل', () => {
 });
 
 // ── اقتراح الموعد يُسجَّل جلسة، والرد يقول ما حدث فعلًا ──
-import { recordedAr, sessionSlot } from '../../supabase/functions/leaders-api/contact.js';
+import { recordedAr, sessionSlot, unsavedAr } from '../../supabase/functions/leaders-api/contact.js';
 dR('اقتراح الجلسة: أين تُسجَّل وماذا يُقال', () => {
   const item = (o = {}, a = {}) => ({ id: 'c1', kind: 'coaching', required: true, status: 'todo', ...o, activity: { type: 'coaching', can_book: true, sessions: [], ...a } });
   const j = (...items) => [{ key: 's', status: 'active', items }];
@@ -77,6 +77,18 @@ dR('اقتراح الجلسة: أين تُسجَّل وماذا يُقال', () 
     for (const k of ['linkOnly', 'noItem', 'busy', 'full', 'unread']) eR(CONTACT_AR[k]).toMatch(/لم تُسجَّل/);
     eR(recordedAr('created', 'sent')).toMatch(/سُجّلت الجلسة.*وملف التقويم/);
     eR(recordedAr('moved', 'failed')).toMatch(/نُقلت.*تعذّر إرسال البريد/);
+  });
+  iR('من أوقف البريد: كل رد يقول ذلك، ولا يقول «أُرسل»', () => {
+    for (const k of ['linkOnly', 'noItem', 'role', 'outside', 'busy', 'full', 'unread']) {
+      eR(unsavedAr(k)).toBe(CONTACT_AR[k]);
+      eR(unsavedAr(k, true), k).toMatch(/^لم تُسجَّل.*أوقف المشارك هذا البريد/);
+      eR(unsavedAr(k, true), k).not.toMatch(/أُرسل (الموعد|الرابط) إلى بريده/);
+    }
+    eR(recordedAr('created', 'muted')).not.toMatch(/أُرسل/);
+  });
+  iR('الخبير يعرف قبل الاقتراح أن الإلغاء عند فريق البرنامج، والرسالة تعرض رد الخادم', () => {
+    eR(CONTACT_AR.sessionHint).toMatch(/ولإلغائها راسل فريق البرنامج/);
+    eR(read('./screens/ContactActions.jsx')).not.toMatch(/setMsg\(r\.success \? CONTACT_AR\.sent : r\.message\)/);
   });
   iR('الشاشة تعرض رسالة الخادم لا نجاحًا عامًا، وخطوات الخبير تصف ما يحدث', () => {
     const ca = read('./screens/ContactActions.jsx');

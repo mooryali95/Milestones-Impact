@@ -7,7 +7,7 @@
 // نفسه الذي تقرؤه صفحة الجهة ولوحة المنسق. ويضيف ثلاثة بنود لا تُرى إلا من مكان واحد يجمع الدفعة: هل يدخلها المنضمون
 // تلقائيًا، والبرنامج ونسخته (والدفعة غير المثبتة نقص)، ومن ينتظر الاعتماد.
 import { orgCohort } from './logic.js';
-import { cohortSetup } from './cohort-setup.js';
+import { cohortSetup, itemMissing } from './cohort-setup.js';
 
 // نوع الدفعة بجملة واحدة: ثلاثة أنواع فقط، ولكل نوع طريقة دخول واحدة
 export function cohortKind(c) {
@@ -40,7 +40,7 @@ export function intake({ cohort: c, cohorts = [], org = null }) {
 
 /** @param {{ cohort: any, cohorts?: any[], orgs?: any[], programs?: any[] }} d */
 export function cohortReadiness({ cohort: c, cohorts = [], orgs = [], programs = [] }) {
-  if (!c) return { kind: null, org: null, items: [], missing: 0 };
+  if (!c) return { kind: null, org: null, items: [], missing: 0, unchecked: 0 };
   const kind = cohortKind(c);
   const org = kind === 'org' ? orgs.find((o) => o.id === c.organization_id) || null : null;
   const p = programs.find((x) => x.id === c.program_id);
@@ -65,11 +65,12 @@ export function cohortReadiness({ cohort: c, cohorts = [], orgs = [], programs =
   const base = cohortSetup({
     cohort: c, advisorName: c.advisor_name || null, advisorServes: c.advisor_serves !== false, teamCount: (c.team_expert_ids || []).length,
     members: c.members || 0, upcomingSessions: c.upcoming_sessions ?? 0, undatedSessions: c.undated_sessions ?? 0,
-  }).filter((x) => x.key !== 'sessions' || c.upcoming_sessions != null);
+  // خطة السبرنتات تحكم وحدها بلا عدد الجلسات، فلا يسقط بندها لتعذّر قراءة العدد
+  }).filter((x) => x.key !== 'sessions' || c.upcoming_sessions != null || c.session_plan || c.session_plan_failed);
   const byKey = Object.fromEntries(base.map((x) => [x.key, x]));
   // بند خطة المراحل يفتح تبويب «الرحلة» في ملف الدفعة (plan)، محررها الوحيد بعد إزالة نافذة «الجدول» (القرار 23)
   const ACTION = { team: 'team', cohort: 'edit', journey: 'plan', activities: 'activities' };
-  const from = (k) => byKey[k] && { key: k, title: byKey[k].title, ok: byKey[k].ok, detail: byKey[k].detail, action: byKey[k].ok ? null : ACTION[byKey[k].where] || null };
+  const from = (k) => byKey[k] && { key: k, title: byKey[k].title, ok: byKey[k].ok, ...(byKey[k].unchecked ? { unchecked: true } : {}), detail: byKey[k].detail, action: byKey[k].ok || byKey[k].unchecked ? null : ACTION[byKey[k].where] || null };
   // مقاعد الدفعة (capacity) تنبيه لا منع: تجاوزها يُعلن ولا يُرفض به أحد، كمؤشر حمل الخبير
   const cap = Number(c.capacity) || 0;
   const over = cap > 0 && (c.members || 0) > cap;
@@ -93,11 +94,11 @@ export function cohortReadiness({ cohort: c, cohorts = [], orgs = [], programs =
     members,
     { key: 'approval', title: 'الاعتماد', ok: pending === 0, detail: pending ? `${pending} بانتظار اعتمادك: لا يرون رحلتهم قبله` : 'لا أحد ينتظر الاعتماد', action: pending ? 'approve' : null },
   ].filter(Boolean);
-  return { kind, org, items, missing: items.filter((x) => !x.ok).length };
+  return { kind, org, items, missing: items.filter(itemMissing).length, unchecked: items.filter((x) => x.unchecked).length };
 }
 
-// ما بقي بجملة: يقرؤه رأس الملف وجدول الدفعات
-export const hubSummary = (hub) => (hub.missing ? `بقي ${hub.missing === 1 ? 'بند واحد' : hub.missing === 2 ? 'بندان' : `${hub.missing} بنود`}` : 'مكتملة الإعداد');
+// ما بقي بجملة: يقرؤه رأس الملف وجدول الدفعات. وما لم يُفحص (تعذّرت قراءة مواعيده) لا يُقال معه «مكتملة»
+export const hubSummary = (hub) => (hub.missing ? `بقي ${hub.missing === 1 ? 'بند واحد' : hub.missing === 2 ? 'بندان' : `${hub.missing} بنود`}` : hub.unchecked ? 'لم تُفحص الجلسات' : 'مكتملة الإعداد');
 
 // تنبيه نسخة الرحلة في رأس ملف الدفعة (قرار المالك 2026-11-23: «غيّرت الرحلة ولم تتغير الدفعة»). الدفعة مثبتة على نسخة
 // حتى لا يختفي تقدم أحد، فيُقال صراحة ما بينها وبين ما عدّله المالك، والفعل الواحد الذي يوصله: حفظ نسخة أو الترقية بمعاينة

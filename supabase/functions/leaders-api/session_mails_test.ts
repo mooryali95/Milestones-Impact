@@ -7,7 +7,7 @@ const { CONFIG } = await import('./core.ts');
 const { resetSettingsCache } = await import('./settings.ts');
 const V: any = await import('./activities.ts');
 const CT: any = await import('./contact.ts');
-const { CONTACT_AR, CONTACT_ACTIONS, CONTACT_LIMITS, isMeetingLink, sessionSlot } = await import('./contact.js');
+const { CONTACT_AR, CONTACT_ACTIONS, CONTACT_LIMITS, isMeetingLink, isRoomLink, sessionSlot } = await import('./contact.js');
 const { COACH_EXPERT_MAIL, COACH_SESSION_MAIL } = await import('./session-mails.ts');
 
 type Row = Record<string, any>;
@@ -81,6 +81,8 @@ Deno.test('إضافة الإدارة جلسة قادمة: دعوة بملف تق
   }
   assertStringIncludes(mail[0].html, 'د. منى القحطاني');
   assertStringIncludes(mail[1].html, 'سارة الأحمد');
+  // الخبير يقدّم الجلسة ولا تُقدَّم له
+  assertStringIncludes(mail[1].html, 'حُدّد موعد جلسة توجيه تقدّمها مع');
 }));
 
 Deno.test('مكان الجلسة الحضورية من إعداد بندها في الدعوة', () => net(async (mail) => {
@@ -238,6 +240,81 @@ Deno.test('ما كان خارج الرصيد لا يأخذ المتسع، وحس
   w.tables.expert_requests[0].role = 'assessor';
   assertEquals((await propose()).recorded, false);
   assertEquals(w.tables.coaching_sessions, []);
+}));
+
+Deno.test('سبب عدم التسجيل يُقال كما هو: المقيّم، ومن خرج من البرنامج، وحساب العرض، لا «لا جلسة مطلوبة مفتوحة له»', () => net(async () => {
+  const w = world();
+  assertEquals([(await propose({ participant_id: GONE })).message, (await propose({ participant_id: DEMO })).message], [CONTACT_AR.outside, CONTACT_AR.demo]);
+  w.tables.expert_requests[0].role = 'assessor';
+  assertEquals((await propose()).message, CONTACT_AR.role);
+  assert(CONTACT_AR.role.includes('دورك معه التقييم') && CONTACT_AR.outside.includes('خارج البرنامج'));
+}));
+
+// ── من أوقف هذا البريد ──
+const mute = (tables: Record<string, Row[]>) => { tables.participant_mail_prefs = [{ participant_id: P, muted: ['sessions', 'experts'] }]; tables.participant_notifications = []; };
+Deno.test('من أوقف البريد: لا يُقال «أُرسل» للإدارة ولا للخبير، ويصله إشعار في المنصة وحده', () => net(async (mail) => {
+  const { tables } = world();
+  mute(tables);
+  // وبريد جلسات الخبير (expert_work) لا يُكتم، فيخرج
+  assertEquals((await add()).mail, { participant: 'muted', expert: 'sent' });
+  assertEquals((await V.coachingMark(ADMIN, { id: tables.coaching_sessions[0].id, status: 'cancelled' })).mail, { participant: 'muted', expert: 'sent' });
+  const r = await propose();
+  assertEquals(r.recorded, true);
+  assertStringIncludes(r.message, 'سُجّلت الجلسة');
+  assertStringIncludes(r.message, 'أوقف المشارك هذا البريد');
+  assert(!r.message.includes('أُرسل'));
+  const link = (await propose({ starts_at: '', link: 'https://cal.com/mona' })).message;
+  assert(link.includes('لم تُسجَّل') && link.includes('أوقف المشارك هذا البريد') && !link.includes('أُرسل الرابط'), link);
+  assertEquals((await CT.message(EX, { participant_id: P, text: 'رسالة كافية الطول' })).message, CONTACT_AR.muted);
+  assertEquals(mail.map((m) => m.to), ['mona@example.sa', 'mona@example.sa']);
+  assertEquals(tables.participant_notifications.filter((n) => n.participant_id === P).length, 5);
+}));
+
+Deno.test('إشعار الخبير بجلسة مشاركه يحمل معرّف المشارك، فيُمحى مع حذف بياناته: دعوةً وتذكيرًا', () => net(async () => {
+  const { tables } = world();
+  tables.participant_notifications = [];
+  await add({ starts_at: iso(DAY) });
+  await V.sessionReminders();
+  assertEquals(tables.participant_notifications.filter((n) => n.expert_id === X).map((n) => n.about_participant_id), [P, P]);
+}));
+
+Deno.test('الجلسة الحضورية: مكانها في تذكير الطرفين وملفه، وفي اقتراح الخبير ونقله، كما في الدعوة', () => net(async (mail) => {
+  const place = 'الرياض، مكتب التوجيه', config = { mode: 'in_person', location_ar: place };
+  const plain = (ics: string) => ics.replace(/\r?\n[ \t]/g, '').replace(/\\,/g, ',');
+  world({ config });
+  await add({ starts_at: iso(DAY), join_url: '' });
+  assertEquals(await V.sessionReminders(), 1);
+  assertEquals(mail.length, 4);
+  for (const m of mail) assert(m.html.includes(place) && plain(m.ics).includes(place), m.subject);
+  world({ config });
+  await propose();
+  await propose({ starts_at: iso(5 * DAY) });
+  assertEquals(mail.length, 6);
+  for (const m of mail.slice(4)) assert(m.html.includes(place) && plain(m.ics).includes(place), m.subject);
+}));
+
+Deno.test('طلب خدمة ثانٍ لا ينقل جلسة الطلب الأول، وإعادة الاقتراح للطلب نفسه تنقل جلسته', () => net(async (mail) => {
+  const { tables } = world({ need: 1 });
+  const at = iso(3 * DAY), R1 = U(601), R2 = U(602);
+  await propose({ starts_at: at, request_id: R1 });
+  const row = tables.coaching_sessions[0];
+  // البند الوحيد عليه جلسة قادمة: موعد الطلب الثاني يُرسل بالبريد وحده، والجلسة الأولى في موعدها
+  const second = await propose({ starts_at: iso(6 * DAY), request_id: R2 });
+  assertEquals([second.recorded, second.message, row.starts_at, tables.coaching_sessions.length], [false, CONTACT_AR.busy, at, 1]);
+  assertEquals(mail[1].subject, 'د. منى القحطاني يقترح عليك جلسة');
+  const later = iso(8 * DAY);
+  assertStringIncludes((await propose({ starts_at: later, request_id: R1 })).message, 'نُقلت جلستكما');
+  assertEquals([row.starts_at, tables.coaching_sessions.length], [later, 1]);
+}));
+
+Deno.test('رابط مع موعد عند مزود غير مدرج رابط الجلسة، ورابط منصة الحجز أو نطاق حجز البند ليس كذلك', () => net(async (mail) => {
+  const run = async (link: string, config: Row = {}) => { const { tables } = world({ config }); await propose({ link }); return tables.coaching_sessions[0].join_url; };
+  assertEquals(await run('https://whereby.com/mona'), 'https://whereby.com/mona');
+  assertStringIncludes(mail[0].html, 'رابط الجلسة');
+  assertEquals(await run('https://cal.com/mona'), null);
+  assertStringIncludes(mail[1].html, 'اختر موعدًا آخر');
+  assertEquals(await run('https://book.example.sa/x', { booking_url: 'https://book.example.sa/program' }), null);
+  assertEquals(['https://meet.jit.si/a', 'https://calendly.com/a', 'https://calendar.app.google/a', 'https://bookings.cloud.microsoft/book/x', 'https://tidycal.com/a', 'bad', null].map((x) => isRoomLink(x)), [true, false, false, false, false, false, false]);
 }));
 
 Deno.test('اقتراحان متزامنان: المعرّف المشتق يمنع صفين، والثاني يُرد بلا بريد ولا يُحسب عليه', () => net(async (mail) => {

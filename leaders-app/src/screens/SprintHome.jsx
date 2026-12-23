@@ -97,7 +97,8 @@ export function SprintWeek({ journey, here, next, now, advisor, session, agreed,
           {wait.review.length > 0 && <p>عند مستشارك: {wait.review.join('، ')}. ملاحظاته تصلك هنا.</p>}
           {wait.wait.length > 0 && <p>يكتمل من غيرك: {wait.wait.join('، ')}.</p>}
           {wait.day.length > 0 && <p data-testid="sprint-unseen">{unseenDay(wait.day)}</p>}
-          {!apply && !wait.review.length && !wait.wait.length && !wait.day.length && <p>{locked ? `${opensLine(lead, now)}.` : 'لا شيء مطلوب منك الآن.'}</p>}
+          {wait.booked.length > 0 && <p data-testid="sprint-booked">موعدك القادم: {wait.booked.join('، ثم ')}.</p>}
+          {!apply && !wait.booked.length && !wait.review.length && !wait.wait.length && !wait.day.length && <p>{locked ? `${opensLine(lead, now)}.` : 'لا شيء مطلوب منك الآن.'}</p>}
           {apply && <div className="row">{onDoc && <button type="button" className="btn ghost sm" onClick={onDoc}>افتح خطتك</button>}{onBook && <button type="button" className="btn ghost sm" onClick={onBook}>اطلب جلسة مع مستشارك</button>}</div>}
         </div>
       ) : <div className="spr-next"><b>موعدك القادم</b><p>لا شيء تكتبه أو تقرؤه حتى ذلك اليوم.</p></div>}
@@ -207,7 +208,7 @@ export function SprintMap({ journey, approved, now, shown, onSprint, onStage, ca
       <h2 id="spr-map-h">رحلتك كاملة</h2>
       <ol>
         {nodes.map((n) => {
-          const body = <><b>{n.title}</b>{n.no && <small className="spr-no">{n.no}</small>}{n.sub && <small className={n.state === 'current' ? 'spr-here' : undefined}>{n.sub}</small>}{n.sub !== NODE_AR[n.state] && n.kind !== 'later' && <span className="sr"> ({NODE_AR[n.state]})</span>}</>;
+          const body = <><b>{n.title}</b>{n.no && <small className="spr-no">{n.no}</small>}{n.sub && <small className={n.state === 'current' ? 'spr-here' : undefined}>{n.sub}</small>}{n.sub !== NODE_AR[n.state] && n.kind !== 'later' && !(n.held && n.state === 'done') && <span className="sr"> ({NODE_AR[n.state]})</span>}</>;
           const go = n.kind === 'later' || n.kind === 'apply' || !approved ? null : n.kind === 'sprint' ? () => onSprint(n.key) : () => onStage(n.stage);
           return (
             <li key={n.key} data-state={n.kind === 'later' ? 'later' : n.state} aria-current={n.state === 'current' ? 'step' : undefined} data-node={n.key}>

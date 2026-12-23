@@ -1,7 +1,7 @@
 // ما يُطبع من القاعدة الحية في سجل Actions يقرؤه أي أحد (المستودع علني). طبقة ثانية بعد حارس الملفات (verify-exposure.mjs):
 // تحجب القيمة التي تشبه بيانات شخص قبل طباعتها وتقول أين كانت، ولا تطبعها أبدًا. منطق نقي يختبره scripts/ops/verify-output.test.js.
 //   redact(text)               البريد والهاتف وعنوان الشبكة، في أي نص
-//   redactError(text, sql)     وخطأ Postgres: قيم الصف في DETAIL وCONTEXT، والقيمة المقتبسة، وكل كلمة عربية ليست في نص الأمر نفسه
+//   redactError(text, sql)     وخطأ Postgres: قيم الصف في DETAIL وCONTEXT وQUERY، والقيمة المقتبسة، وكل كلمة عربية ليست في نص الأمر نفسه
 //   redactDetail(text, sql, …) وناتج فحص verify: كلمة ليست من نص الفحص تُحجب، إلا إن كان ناتجه يحمل نص محتوى معروف المصدر
 export const HIDDEN = '[محجوب]';
 
@@ -48,14 +48,31 @@ function hideUnknownLatin(text, vocab) {
   return { text: out, hidden };
 }
 
-const SECTION = String.raw`(?=(?:\\n|\n)\s*(?:HINT|CONTEXT|WHERE|QUERY|LINE \d+):|$)`;
+const SECTION = String.raw`(?=(?:\\n|\n)\s*(?:DETAIL|HINT|CONTEXT|WHERE|QUERY|LINE \d+):|$)`;
+// سطر الأمر كما يصل: قد يكون داخل JSON، وتقصّه Postgres من طرفيه بثلاث نقاط
+const sentLine = (line, sql) => {
+  const s = line.trim().replace(/^\.\.\.|\.\.\.$/g, '');
+  return !!s && (sql.includes(s) || sql.includes(s.replace(/\\(["\\])/g, '$1').replace(/\\t/g, '\t')));
+};
 /**
  * رد خطأ من القاعدة قبل طباعته: رمز الخطأ والرسالة واسم القيد والعمود تبقى، وقيم الصف تُحجب (DETAIL كله إلا أسماء أعمدة المفتاح،
- * وسطر COPY والأمر الديناميكي في CONTEXT، والقيمة المقتبسة بعد النقطتين). sql = الأمر المرسل: كلماته علنية سلفًا في المستودع.
+ * وسطر COPY وسطر JSON والأمر الديناميكي في CONTEXT، وQUERY كله، وسطر LINE ليس من الأمر المرسل، والقيمة المقتبسة بعد النقطتين، والاسم
+ * اللاتيني في رسالة raise). sql = الأمر المرسل: كلماته علنية سلفًا في المستودع.
  * يُستدعى قبل قص الرد، فلا يبقى طرف قيمة لا يُعرف شكلها
  */
 export function redactError(text, sql = '') {
+  const vocab = vocabulary(sql).add('محجوب');
+  // أمر ديناميكي فاشل: معرّف مقتبس في الرسالة ليس من الأمر المرسل قد يكون قيمة رُكّبت فيه
+  const dynamic = /QUERY:/.test(String(text ?? ''));
   const s = String(text ?? '')
+    .replace(/^[\s\S]*?(?=(?:\\n|\n)\s*(?:LINE \d+|QUERY|DETAIL|HINT|CONTEXT):|(?:\\n|\n)LINE \d+:|$)/, (msg) => (dynamic
+      ? msg.replace(/((?:column|relation|function|schema|type|role|operator|constraint) \\?")((?:(?!\\?")[\s\S])+)(\\?")/g, (m, a, name, z) => (String(sql).includes(name) ? m : `${a}${HIDDEN}${z}`)) : msg))
+    // الأمر الديناميكي الفاشل يحمل قيم الصفوف: QUERY نصه، وLINE سطره، وnear كلمة منه
+    .replace(/(QUERY:)([\s\S]*?)(?=(?:\\n|\n)\s*CONTEXT:|$)/g, `$1 ${HIDDEN}`)
+    .replace(new RegExp(String.raw`(LINE \d+: )([\s\S]*?)(?=(?:\\n|\n)[ \t]*\^|(?:\\n|\n)\s*(?:DETAIL|HINT|QUERY|CONTEXT):|$)`, 'g'), (m, label, line) => (sentLine(line, String(sql)) ? m : `${label}${HIDDEN}`))
+    .replace(/( at or near \\?")((?:(?!\\?")[\s\S])*)(\\?")/g, (m, a, token, z) => (!/[\p{L}\p{N}]/u.test(token) || (String(sql).includes(token) && words(token).every((w) => vocab.has(w.toLowerCase()))) ? m : `${a}${HIDDEN}${z}`))
+    .replace(/(JSON data, line \d+:)([\s\S]*?)(?=(?:\\n|\n)\s*(?:PL\/pgSQL|SQL (?:statement|expression|function)|COPY |(?:HINT|QUERY|LINE \d+):)|$)/g, `$1 ${HIDDEN}`)
+    .replace(new RegExp(String.raw`(\bP0001: )([\s\S]*?)${SECTION}`, 'g'), (_, code, msg) => `${code}${hideUnknownLatin(msg, vocab).text}`)
     // القيمة قد تحمل سطورًا وأقواسًا: يُحجب القسم حتى القسم التالي أو آخر الرد
     .replace(new RegExp(String.raw`(DETAIL:|\\?"details?\\?"\s*:)([\s\S]*?)${SECTION}`, 'g'), (_, label, body) => {
       const key = /Key \((.*?)\)=\(/.exec(body);
@@ -66,7 +83,7 @@ export function redactError(text, sql = '') {
     .replace(new RegExp(String.raw`(SQL (?:statement|expression) )([\s\S]*?)(?=(?:\\n|\n)PL/pgSQL|(?:\\n|\n)\s*(?:HINT|QUERY|LINE \d+):|$)`, 'g'), `$1${HIDDEN}`)
     // invalid input syntax for type uuid: "..." وvalue "..." is out of range. أسماء الجداول والأعمدة لا يسبقها «: » ولا value
     .replace(/((?<!")(?:: |\bvalue )\\?")(?:(?!\\?")[\s\S])*(\\?")/g, `$1${HIDDEN}$2`);
-  return hideUnknownArabic(redact(s).text, vocabulary(sql).add('محجوب')).text;
+  return hideUnknownArabic(redact(s).text, vocab).text;
 }
 
 /**

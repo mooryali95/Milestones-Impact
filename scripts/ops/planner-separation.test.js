@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { report } from '../db/definer-privileges.mjs';
 import { PRELUDE } from '../db/local-db.mjs';
 import { definerReach, isPlanner } from '../db/planner-owned.mjs';
-import { audit, CATALOG_QUERY, FUNC_QUERY, QUERY, TRIGGER_QUERY } from '../db/rls-audit.mjs';
+import { audit, CATALOG_QUERY, FUNC_QUERY, FUNCTION_CATALOG_QUERY, QUERY, TRIGGER_QUERY } from '../db/rls-audit.mjs';
 import { liveVerdict, splitDiff, strictVerdict } from '../db/snapshot-diff.mjs';
 
 const ROOT = join(__dirname, '../..');
@@ -44,7 +44,7 @@ async function within(extra, read) {
 }
 const live = (extra) => within(extra, async (rows) => `-- رأس\n-- as-of migration: 20261201000000_a\n\n${(await rows(INTROSPECT)).map((r) => r.ddl).join('\n\n')}\n\n-- ── بيانات مرجعية ──\n`);
 const auditOf = (extra, allow = {}, opts = {}) => within(extra, async (rows) => {
-  const r = audit([...(await rows(QUERY)), ...(await rows(FUNC_QUERY)), ...(await rows(TRIGGER_QUERY))], allow, { catalog: new Set((await rows(CATALOG_QUERY)).map((x) => x.id)), ...opts });
+  const r = audit([...(await rows(QUERY)), ...(await rows(FUNC_QUERY)), ...(await rows(TRIGGER_QUERY))], allow, { catalog: new Set((await rows(CATALOG_QUERY)).map((x) => x.id)), functions: await rows(FUNCTION_CATALOG_QUERY), ...opts });
   return { ...r, fails: r.violations.map((v) => v.rule), notes: r.planner.map((v) => v.rule) };
 });
 beforeAll(async () => { db = new PGlite(); await db.exec(PRELUDE); await db.exec(SCHEMA); base = await live(); }, 60000);
@@ -158,6 +158,66 @@ describe('فحص RLS والصلاحيات', () => {
     ['محفز للمخطِّط على جدول ليس له', "create function public.planner_t() returns trigger language plpgsql set search_path = '' as $$ begin return new; end $$; create trigger t before update on leaders.items for each row execute function public.planner_t();", 'planner-trigger-outside'],
   ])('حد أمان يُفشل ولو كان للمخطِّط: %s', async (_n, sql, rule) => {
     expect((await auditOf(sql)).fails).toEqual([rule]);
+  });
+  describe('ما يبلغه المخطِّط عبر دالة لنا أو أمر مركّب', () => {
+    // دالتنا المحصورة تقرأ leaders، وأخرى تناديها، وثالثة لا تبلغه، ورابعة ممنوحة لـ authenticated عمدًا
+    const OURS = `create function public.eco_overview() returns text language sql security definer set search_path = '' as 'select note from leaders.items limit 1';
+      create function public.eco_state(p text) returns text language sql security definer set search_path = '' as 'select public.eco_overview()';
+      create function public.eco_quota(p text) returns bigint language sql security definer set search_path = '' as 'select count(*) from public.eco_grants';
+      create function public.eco_mine() returns text language sql security definer set search_path = '' as 'select public.eco_overview()';
+      revoke all on function public.eco_overview(), public.eco_state(text), public.eco_quota(text), public.eco_mine() from public;
+      grant execute on function public.eco_mine() to authenticated;`;
+    const allowMine = { 'public.eco_mine()': { rules: ['definer-exposed'], reason: 'سبب' } };
+    const fn = (body, { path = "''", grant = 'grant execute on function public.planner_o(text, text) to authenticated;' } = {}) => `${OURS}
+      create function public.planner_o(s text, t text) returns text language plpgsql security definer set search_path = ${path} as $f$ begin ${body} end $f$;
+      revoke all on function public.planner_o(text, text) from public; ${grant}`;
+    const run = (sql, tables = {}) => auditOf(sql, { tables: { ...allowMine, ...tables } });
+    it.each([
+      ['دالتنا المحصورة', 'return public.eco_overview();', {}, 'public.eco_overview()'],
+      ['بلا مخطط ومسار البحث يحله', "return eco_state('a');", { path: 'public' }, 'public.eco_state()'],
+      ['دالة تنادي دالة تبلغه', "return (select x from public.eco_state('a') x);", {}, 'public.eco_state()'],
+      ['داخل execute', "execute 'select public.eco_overview()' into s; return s;", {}, 'public.eco_overview()'],
+    ])('نداء يبلغ leaders يُفشل باسم الدالة المناداة: %s', async (_n, body, o, target) => {
+      const r = await run(fn(body, o));
+      expect(r.violations.map((v) => [v.rule, v.id, v.target])).toEqual([['planner-definer-reach', 'public.planner_o(s text, t text)', target]]);
+      const e = { rules: ['definer-exposed', 'planner-definer-reach'], reaches: [target], reason: 'سبب' };
+      const ok = await run(fn(body, o), { 'public.planner_o(s text, t text)': e });
+      expect([ok.violations, ok.unused]).toEqual([[], []]);
+    });
+    it('عبر دالة عادية للمخطِّط نفسه، وفي دالة محفز له', async () => {
+      const helper = "create function public.planner_h() returns text language sql set search_path = '' as 'select public.eco_overview()';";
+      expect((await run(`${fn('return public.planner_h();')} `.replace(OURS, `${OURS} ${helper}`))).violations.map((v) => v.target)).toEqual(['public.planner_h()']);
+      const t = `${OURS} create function public.planner_t() returns trigger language plpgsql security definer set search_path = '' as $f$ begin new.name := public.eco_overview(); return new; end $f$; revoke all on function public.planner_t() from public;`;
+      expect((await run(t)).violations.map((v) => v.target)).toEqual(['public.eco_overview()']);
+    });
+    it('ولا يُفشل: نداء لا يبلغه، ولا دالة ينفذها المستدعي مباشرة، ولا دالة لـ service_role وحده؛ وهي ملاحظات', async () => {
+      for (const sql of [fn("return public.eco_quota('a')::text;"), fn('return public.eco_mine();'), fn('return public.eco_overview();', { grant: '' })]) {
+        const r = await run(sql);
+        expect(r.violations).toEqual([]);
+        expect(r.notes).toContain('planner-definer-call');
+      }
+    });
+    it.each([
+      ['اسم الجدول معامل', "execute format('select to_jsonb(x)::text from %I.%I x', s, t) into s; return s;"],
+      ['لصق نص', "execute 'select 1 from ' || t; return s;"],
+      ['اسم المخطط مقسوم', "execute 'select note from lead' || 'ers.items' into s; return s;"],
+      ['لصق بعد format', "execute format('select %L from ', s) || t; return s;"],
+      ['متغير', 'for s in execute t loop end loop; return s;'],
+      ['execute داخل نص مقروء', "execute 'do $x$ begin execute lower(''X''); end $x$'; return s;"],
+    ])('أمر مركّب لا يُقرأ كله يُفشل حين ينفذه authenticated: %s', async (_n, body) => {
+      expect((await run(fn(body))).fails).toEqual(['planner-dynamic-sql']);
+      const none = await run(fn(body, { grant: '' }));
+      expect([none.fails, none.notes]).toEqual([[], ['planner-dynamic-note']]);
+      const ok = await run(fn(body), { 'public.planner_o(s text, t text)': { rules: ['definer-exposed', 'planner-dynamic-sql'], reason: 'سبب' } });
+      expect([ok.violations, ok.unused]).toEqual([[], []]);
+    });
+    it('أمر يُقرأ كله من نصه لا يُفشل: نص حرفي، وformat بقيمة لا باسم', async () => {
+      for (const body of ["execute 'select 1 from public.planner_projects where id = $1' into s using t; return s;", "execute format('select 1 from public.planner_projects where id = %L and name like ''a%%''', t); return s;",
+        "execute 'insert into public.planner_projects (id) values ($1) on conflict do nothing' using t; return s;"]) {
+        const r = await run(fn(body));
+        expect([r.fails, r.notes]).toEqual([[], ['definer-exposed']]);
+      }
+    });
   });
   it('دالة محفز للمخطِّط ينفذها anon ملاحظة لأنها لا تُستدعى مباشرة، وتُفشل إن بلغت leaders، ودالة محفزنا تُفشل', async () => {
     const fn = (name, body) => `create function public.${name}() returns trigger language plpgsql security definer set search_path = '' as $$ begin ${body} return new; end $$;`;

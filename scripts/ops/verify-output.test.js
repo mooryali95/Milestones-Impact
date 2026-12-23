@@ -60,6 +60,12 @@ describe('التحليل الساكن يمسك العمود الشخصي أيً�
     expect(found[0]).toMatch(/^العمود «.+» يطبع .+ في سجل علني: اطبع عددًا أو معرّفًا/);
   });
 
+  it.each([['leaders.sponsor_codes', 'code'], ['leaders.hall_sessions', 'code'], ['leaders.workshop_commitments', 'action'], ['leaders.idempotency_keys', 'key'], ['public.admin_audit_log', 'target_id']])(
+    'رمز يفتح شيئًا أو نص مشارك باسم عمود بريء: %s.%s', (table, col) => {
+      expect(exposures(`select false as ok, string_agg(${col}, ', ') as detail from ${table}`).join()).toContain(`${table}.${col}`);
+      expect(exposures(`select true as ok, count(*)::text as detail from ${table} where ${col} is null`)).toEqual([]);
+    });
+
   it('ما لا يُفهم يُرفض ولا يمر، واسم عمود شخصي في الناتج يُرفض ولو كان عددًا', () => {
     expect(exposures('table leaders.participants')[0]).toMatch(/تعذّر تحليل الاستعلام/);
     expect(exposures(`select count(*) as email from ${P}`)[0]).toMatch(/باسم حقل شخصي/);
@@ -114,9 +120,33 @@ describe('الحجب قبل الطباعة', () => {
       for (const shape of [api(m), m]) expect(redactError(shape), shape).not.toMatch(/Sara|Ahmed|ملاحظة/);
       expect(redactError(api(m))).toMatch(/^\{"message":"Failed to run sql query: ERROR: {2}\d/);
     }
+    // قيمة صف في سطر JSON، وأمر ديناميكي فشل تركيبه (LINE وQUERY والكلمة بعد near)، واسم لاتيني في رسالة raise. نصوص أخطاء حقيقية
+    const dyn = "do $$ begin execute 'update p set full_name = '''||r.full_name||''' whre id=1'; end $$";
+    const q = "update p set full_name = 'Khalid Alharbi says his manager Sara is unfair' whre id=1";
+    for (const [m, keep] of [
+      ['22P02: invalid input syntax for type json\nDETAIL:  Token "Khalid" is invalid.\nCONTEXT:  JSON data, line 1: {"name": Khalid Alharbi...\nPL/pgSQL function f() line 3 at EXECUTE\n', ['JSON data, line 1:', 'PL/pgSQL function f() line 3 at EXECUTE']],
+      [`42601: syntax error at or near "whre"\nLINE 1: ${q}\n                    ^\nQUERY:  ${q}\nCONTEXT:  PL/pgSQL function f() line 3 at EXECUTE\n`, ['near', 'whre', 'LINE 1:', 'QUERY:', 'PL/pgSQL function f() line 3 at EXECUTE']],
+      ['42601: syntax error at or near "Khalid"\nLINE 1: update p set full_name = \'a\\nSara\', b = Khalid\n                    ^\nQUERY:  update p\n  set b = Khalid\nHINT: Sara\n', ['syntax error at or near', 'LINE 1:', 'QUERY:']],
+      ['P0001: duplicate participant Khalid Alharbi\nDETAIL:  x\nCONTEXT:  PL/pgSQL function f() line 3 at RAISE\n', ['P0001:', 'duplicate participant', 'PL/pgSQL function f() line 3 at RAISE']],
+    ]) {
+      const sql = `${dyn} raise exception 'duplicate participant %'`;
+      for (const shape of [api(m), m]) {
+        const out = redactError(shape, sql);
+        expect(out, shape).not.toMatch(/Khalid|Alharbi|Sara|unfair/);
+        for (const k of keep) expect(out, shape).toContain(k);
+      }
+    }
+    // وسطر من الأمر المرسل نفسه يبقى، ولو قصّته Postgres من طرفيه، فيُعرف موضع الخطأ
+    const own = 'alter table leaders.x add colum "a" int;';
+    expect(redactError(`42601: syntax error at or near "colum"\nLINE 1: ${own}\n          ^`, own)).toContain(`near "colum"\nLINE 1: ${own}`);
+    expect(redactError(api('42601: syntax error at or near "colum"\nLINE 1: ...table leaders.x add colum "a" int...\n          ^'), own)).toContain('add colum \\"a\\" int...');
     // رسالة raise من الترحيل نفسه تبقى، والاسم المُدرج فيها يُحجب
     expect(redactError('P0001: تعذّر دمج نورة القحطاني', "raise exception 'تعذّر دمج %'")).toBe(`P0001: تعذّر دمج ${HIDDEN}`);
     // ما يقرؤه المشغّل بعدها لا يتغير
+    // قيمة رُكّبت في أمر ديناميكي معرّفًا بلا اقتباس: تُحجب، واسم من الأمر المرسل يبقى
+    const dynName = (name) => redactError(`42703: column "${name}" does not exist\nLINE 1: select ${name}\n               ^\nQUERY:  select ${name}\nCONTEXT:  PL/pgSQL function inline_code_block line 3 at EXECUTE`, 'do $$ begin execute x || track_key; end $$;');
+    expect(dynName("khalid")).not.toContain('khalid');
+    expect(dynName("track_key")).toContain('column "track_key" does not exist');
     for (const keep of ['42P01: relation "leaders.schema_migrations" does not exist', '55P03: canceling statement due to lock timeout', '42703: column "z" does not exist']) expect(redactError(keep)).toBe(keep);
   });
 });

@@ -8,10 +8,10 @@ import { expertScope } from './file.ts';
 import { requireVisible, visibilityOfParticipant } from './visibility.ts';
 import { sendNudges, type Sender } from './nudges.ts';
 import { firstName } from './hall.js';
-import { withClaim } from './audit-claim.ts';
-import { CONTACT_ACTIONS, CONTACT_AR, CONTACT_FAILED_ACTIONS, CONTACT_LIMITS, CONTACT_WINDOW_MS, cleanMessage, cleanSession, isMeetingLink, linkHost, messageSubject, recordedAr, sessionMovedSubject, sessionSlot, sessionSubject, sessionWhenAr } from './contact.js';
+import { claimRows, withClaim } from './audit-claim.ts';
+import { CONTACT_ACTIONS, CONTACT_AR, CONTACT_FAILED_ACTIONS, CONTACT_LIMITS, CONTACT_WINDOW_MS, cleanMessage, cleanSession, isRoomLink, linkHost, messageSubject, recordedAr, sessionMovedSubject, sessionSlot, sessionSubject, sessionWhenAr, unsavedAr } from './contact.js';
 import { journeyFor } from './participant.ts';
-import { dropQueued, sessionIcs } from './session-mails.ts';
+import { dropQueued, sessionConfig, sessionIcs, sessionPlace } from './session-mails.ts';
 import { inProgram } from './logic.js';
 import { CONSULT_ROLES } from './labels.js';
 
@@ -31,11 +31,12 @@ async function inScope(e: any, pid: string) {
   return { p, role: advisor ? 'advisor' : scope.assigned.get(pid) };
 }
 
+const busyFail = () => new Fail('تعذّر التحقق الآن، حاول بعد قليل', 503, 'busy');
 /** الحد صارم ولكل خبير على المشارك (audit-claim.ts): سطر التدقيق قبل الإرسال، والأسبق يمضي، وما تعذّر إرساله يُلغى بسطر فلا يُحسب */
 const claimed = (kind: 'message' | 'session', e: any, pid: string, after: Record<string, unknown>, send: () => Promise<unknown>) => withClaim({
   action: CONTACT_ACTIONS[kind], released: CONTACT_FAILED_ACTIONS[kind], actor: e.email, entity: 'participants', entityId: pid, after, limit: CONTACT_LIMITS[kind], windowMs: CONTACT_WINDOW_MS, perActor: true,
   limited: () => new Fail(CONTACT_AR.limited, 429, 'limited'),
-  busy: () => new Fail('تعذّر التحقق الآن، حاول بعد قليل', 503, 'busy'),
+  busy: busyFail,
   unlogged: () => new Fail('تعذّر تسجيل العملية في السجل، فلم تكتمل. حاول بعد قليل.', 500, 'audit_failed'),
 }, send);
 
@@ -60,30 +61,38 @@ export async function message(e: any, b: Body) {
   const { p } = await inScope(e, pid);
   const html = shell(`أهلًا ${firstName(p.full_name)}`, mailText(esc(m.text).replace(/\n/g, '<br>')) + contactLine(e) + mailButton(SITES.leaders, 'افتح رحلتك'));
   // نص المراسلة الشخصية لا يُحفظ في السجل: طوله وحده دليل الإرسال
+  let sent: Awaited<ReturnType<typeof sendMail>>;
   await claimed('message', e, pid, { expert_id: e.id, chars: String(m.text).length },
-    () => sendMail(p.email, messageSubject(e.full_name), html, [], { category: 'experts', ref: `participant:${pid}` }));
-  return { success: true, message: CONTACT_AR.sent };
+    async () => { sent = await sendMail(p.email, messageSubject(e.full_name), html, [], { category: 'experts', ref: `participant:${pid}` }); });
+  return { success: true, message: sent! === 'muted' ? CONTACT_AR.muted : CONTACT_AR.sent };
 }
 
 // ── الجلسة المقترحة بموعد: جلسة محجوزة في رحلته ──
-type Unsaved = 'none' | 'busy' | 'full' | 'unread';
-type Slot = { did: 'created' | 'moved' | 'same'; id: string; requirement_id: string; write: () => Promise<any> };
+type Unsaved = 'demo' | 'role' | 'outside' | 'none' | 'busy' | 'full' | 'unread';
+// config: إعداد بند الجلسة كما يسري عليه (مكانها الحضوري). room: الرابط المرسل رابط الجلسة نفسها لا رابط حجز
+type Slot = { did: 'created' | 'moved' | 'same'; id: string; requirement_id: string; config: any; room: boolean; write: () => Promise<any> };
 /** أين تُسجَّل: جلسة قادمة اقترحها الخبير نفسه على هذا المشارك تُنقل إلى الموعد الجديد ولا تتكرر، وإلا فبند توجيه إلزامي مفتوح
- * له (sessionSlot: الرصيد بقاعدة coachingStatus نفسها). وما لا يُسجَّل يُعاد سببه، فيقوله الرد للخبير كما هو */
-async function slotFor(e: any, p: any, role: unknown, s: { starts_at: string; link: string | null }): Promise<Slot | Unsaved> {
+ * له (sessionSlot: الرصيد بقاعدة coachingStatus نفسها). وما لا يُسجَّل يُعاد سببه، فيقوله الرد للخبير كما هو.
+ * requestId: موعد الجلسة الأولى لطلب خدمة قُبل. لا ينقل إلا ما اقتُرح لهذا الطلب نفسه، فلا تضيع جلسة قائمة بينهما لغيره */
+async function slotFor(e: any, p: any, role: unknown, requestId: string | null, s: { starts_at: string; link: string | null }): Promise<Slot | Unsaved> {
   // المقيّم المسند إليه يقيّم ولا يوجّه، وحساب العرض ومن خرج من البرنامج لا جلسة تُسجَّل له
-  if ((role !== 'advisor' && !CONSULT_ROLES.includes(String(role))) || p.is_demo || (p.status && !inProgram(p.status))) return 'none';
+  if (p.is_demo) return 'demo';
+  if (role !== 'advisor' && !CONSULT_ROLES.includes(String(role))) return 'role';
+  if (p.status && !inProgram(p.status)) return 'outside';
   const now = Date.now();
   const rows = (must(await db.from('coaching_sessions').select('*').eq('participant_id', p.id)) ?? []) as any[];
-  const join = s.link && isMeetingLink(s.link) ? s.link : null;
   const endOf = (minutes: number) => new Date(Date.parse(s.starts_at) + minutes * 6e4).toISOString();
+  // جلسات هذا الطلب من سطور اقتراحها في التدقيق (request_id مع session_id)
+  const ofRequest = requestId ? new Set((await claimRows({ action: CONTACT_ACTIONS.session, released: CONTACT_FAILED_ACTIONS.session, ids: [p.id], actor: e.email }, busyFail)).filter((r) => r.after?.request_id === requestId).map((r) => r.after?.session_id)) : null;
   // ما اقترحه هو (coach بريده وexpert_id ملفه، بلا حجز خارجي ولا جلسة جماعية). جلسة أضافها غيره لا ينقلها اقتراح
-  const mine = rows.filter((r) => r.expert_id === e.id && r.coach === e.email && r.kind === 'manual' && r.provider === 'manual' && !r.group_id && r.status === 'booked' && Date.parse(r.starts_at) > now)
+  const mine = rows.filter((r) => (!ofRequest || ofRequest.has(r.id)) && r.expert_id === e.id && r.coach === e.email && r.kind === 'manual' && r.provider === 'manual' && !r.group_id && r.status === 'booked' && Date.parse(r.starts_at) > now)
     .sort((a, b) => String(a.starts_at).localeCompare(String(b.starts_at)))[0];
   if (mine) {
+    const config = await sessionConfig(mine, p);
+    const room = isRoomLink(s.link, config?.booking_url), join = room ? s.link : null;
     const same = Date.parse(mine.starts_at) === Date.parse(s.starts_at) && (!join || join === mine.join_url);
     const minutes = Math.max(15, Math.round((Date.parse(mine.ends_at) - Date.parse(mine.starts_at)) / 6e4) || 60);
-    return { did: same ? 'same' : 'moved', id: mine.id, requirement_id: mine.requirement_id, write: async () => {
+    return { did: same ? 'same' : 'moved', id: mine.id, requirement_id: mine.requirement_id, config, room, write: async () => {
       if (same) return mine;
       // على الصف كما قُرئ: ما أُلغي أو تغيّر بين القراءة والكتابة لا يُنقل. والتذكير يعود للموعد الجديد
       const saved = must(await db.from('coaching_sessions').update({ starts_at: s.starts_at, ends_at: endOf(minutes), ...(join ? { join_url: join } : {}), reminded_at: null, updated_at: new Date().toISOString() })
@@ -100,10 +109,11 @@ async function slotFor(e: any, p: any, role: unknown, s: { starts_at: string; li
   // معرّف الصف من بنده وعدد صفوفه فيه: طلبان متزامنان يأخذان المعرّف نفسه، فيمنع المفتاح الأساسي جلستين على متسع واحد
   const h = await hash(`session-proposal:${p.id}:${item.id}:${rows.filter((r) => r.requirement_id === item.id).length}`);
   const id = `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
-  return { did: 'created', id, requirement_id: item.id, write: async () => {
+  const room = isRoomLink(s.link, item.config?.booking_url);
+  return { did: 'created', id, requirement_id: item.id, config: item.config, room, write: async () => {
     const res = await db.from('coaching_sessions').insert({
       id, participant_id: p.id, requirement_id: item.id, kind: 'manual', provider: 'manual', status: 'booked', starts_at: s.starts_at, ends_at: endOf(Number(item.config?.minutes) || 60),
-      join_url: join, coach: e.email, expert_id: e.id, updated_at: new Date().toISOString(),
+      join_url: room ? s.link : null, coach: e.email, expert_id: e.id, updated_at: new Date().toISOString(),
     }).select('*').single();
     if (res.error?.code === '23505') throw new Fail(CONTACT_AR.raced, 409, 'changed');
     return must(res);
@@ -118,12 +128,15 @@ export async function proposeSession(e: any, b: Body) {
   if (!s.ok) throw new Fail(String(s.error));
   const { p, role } = await inScope(e, pid);
   const requestId = isUuid(String(b.request_id || '')) ? String(b.request_id) : null;
-  const slot = s.starts_at ? await slotFor(e, p, role, { starts_at: s.starts_at, link: s.link || null }) : null;
+  const slot = s.starts_at ? await slotFor(e, p, role, requestId, { starts_at: s.starts_at, link: s.link || null }) : null;
   const kept = slot && typeof slot === 'object' ? slot : null;
   const moved = kept?.did === 'moved';
-  const meeting = !!kept && !!s.link && isMeetingLink(s.link);
+  // رابط أُرسل بلا موعد رابط حجز، ومع الموعد رابط الجلسة ما لم يكن لمنصة حجز
+  const meeting = kept ? kept.room : !!s.starts_at && isRoomLink(s.link);
+  const place = sessionPlace(kept?.config);
   const body = mailText(moved ? `غيّر ${bdi(e.full_name)} موعد جلستكما.` : `يقترح عليك ${bdi(e.full_name)} جلسة في رحلتك.`)
     + (s.starts_at ? mailText(`الموعد: <b>${esc(sessionWhenAr(s.starts_at))}</b>`) : '')
+    + (place ? mailText(`المكان: <b>${esc(place)}</b>`) : '')
     + (s.note ? mailText(esc(s.note).replace(/\n/g, '<br>')) : '')
     // نطاق الرابط ظاهر نصًا بجانب الزر، فلا يخفى على المشارك أين يذهب
     + (s.link ? mailButton(s.link, meeting ? 'رابط الجلسة' : kept ? 'اختر موعدًا آخر' : 'احجز موعدك') + mailNote(`الرابط يفتح ${bdi(linkHost(s.link))}`) : '')
@@ -131,18 +144,19 @@ export async function proposeSession(e: any, b: Body) {
   const html = shell(`أهلًا ${firstName(p.full_name)}`, body);
   const after = { expert_id: e.id, starts_at: s.starts_at, link: s.link, note: s.note, request_id: requestId, ...(kept ? { session_id: kept.id, requirement_id: kept.requirement_id, session: kept.did } : {}) };
   if (!kept) {
-    await claimed('session', e, pid, after, () => sendMail(p.email, sessionSubject(e.full_name), html, [], { category: 'experts', ref: `participant:${pid}` }));
-    return { success: true, recorded: false, message: slot ? { none: CONTACT_AR.noItem, busy: CONTACT_AR.busy, full: CONTACT_AR.full, unread: CONTACT_AR.unread }[slot as Unsaved] : CONTACT_AR.linkOnly };
+    let muted = false;
+    await claimed('session', e, pid, after, async () => { muted = await sendMail(p.email, sessionSubject(e.full_name), html, [], { category: 'experts', ref: `participant:${pid}` }) === 'muted'; });
+    return { success: true, recorded: false, message: unsavedAr(slot ? (slot === 'none' ? 'noItem' : slot as Exclude<Unsaved, 'none'>) : 'linkOnly', muted) };
   }
   // الحد قبل الكتابة، والجلسة قبل بريدها: تعذّر البريد لا يُسقط جلسة سُجّلت، ويُقال للخبير ليراسله بنفسه
-  let mail: 'sent' | 'queued' | 'failed' = 'sent';
+  let mail: 'sent' | 'queued' | 'failed' | 'muted' = 'sent';
   await claimed('session', e, pid, after, async () => {
     const row = await kept.write();
     if (moved) await dropQueued(row.id);
-    const ics = sessionIcs(row, { who: e.full_name, joinUrl: row.join_url || null });
+    const ics = sessionIcs(row, { who: e.full_name, place, joinUrl: row.join_url || null });
     try {
       const sent = await sendMail(p.email, moved ? sessionMovedSubject(e.full_name) : sessionSubject(e.full_name), html, [ics], { category: 'experts', ref: row.id, expiresAt: row.starts_at });
-      if (sent === 'queued') mail = 'queued';
+      if (sent === 'queued' || sent === 'muted') mail = sent;
     } catch (err) { mail = 'failed'; console.error('session proposal mail', row.id, (err as Error).message); }
   });
   return { success: true, recorded: true, session_id: kept.id, message: recordedAr(kept.did, mail) };

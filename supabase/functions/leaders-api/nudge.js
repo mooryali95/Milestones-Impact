@@ -8,7 +8,7 @@
 // المراحل التي تسير معًا (R3b): «أين هو» مرحلته الحالية ومعها ما يسير معها، كما يراها في رحلته وكما تعدّه الخريطة.
 import { countedItems, countedProgress } from './optional.js';
 import { ONBOARDING_AR, REMIND_GAP_DAYS, STUCK_MAIL_SUBJECT, STUCK_STEPS, stuckMailText } from './onboarding.js';
-import { currentStages, handedIn, needsOf, stageEntry } from './journey-map.js';
+import { coachingHeld, currentStages, handedIn, needsOf, stageEntry } from './journey-map.js';
 import { ROLE_AR } from './labels.js';
 
 // الحد المشترك بين كل المرسلين: لا يُذكَّر الشخص نفسه مرتين في أقل منه، أيًا كان المرسل
@@ -74,7 +74,8 @@ export function nudgeFor({ p, onboarding = null, journey = [], progress = 0, dat
   // الاختياري خارج التذكير (optional.js): لا يُذكَّر أحد ببند اختياري أُعيد إليه، ولا يدخل «أنجز N من M»
   for (const st of cur.stages) { returned = countedItems(st.items).find((it) => it.status === 'returned'); if (returned) { at = st; break; } }
   let need = returned ? returned.title_ar : null;
-  if (!need) for (const st of cur.stages) { need = needsOf(st); if (need) { at = st; break; } }
+  // جلسة التوجيه التي تنتظر موعدًا أو يومها أو تأكيد حضورها ليست خطوة منه، كما لا تعرضها رحلته خطوة تالية
+  if (!need) for (const st of cur.stages) { need = needsOf(st, (it) => coachingHeld(it, new Date(t))); if (need) { at = st; break; } }
   if (!need) return { ok: false, why: 'nothing' };
   const entered = stageEntry(journey, cur.idx, dates) || p.created_at;
   const days = daysSince(entered, t);

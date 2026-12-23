@@ -117,6 +117,28 @@ describe('العامل: الجدولة والحالة', () => {
     expect(JSON.parse(b.store['monitor/uptime.json']).state).toEqual({});
     expect((await w.fetch(new Request('https://x/uptime'), E(b))).status).toBe(200);
   });
+  it('تعليق بوابة الدوال كلها لا يُظهر المواقع متوقفة: لا يتجاوز الفحص ست طلبات معلّقة معًا، والمواقع أولًا', async () => {
+    const { uptime } = await import('../../workers/backup-monitor/index.js');
+    const b = bucket(); const queue = []; let open = 0, peak = 0;
+    // ستة اتصالات كحد Cloudflare: السابع ينتظر خانة، ومهلته تجري (abort يرميه وهو في الطابور)
+    const slots = async () => { if (open >= 6) await new Promise((r) => queue.push(r)); open++; peak = Math.max(peak, open); };
+    const done = () => { open--; queue.shift()?.(); };
+    const orig = { fetch: globalThis.fetch, timeout: AbortSignal.timeout };
+    AbortSignal.timeout = () => orig.timeout.call(AbortSignal, 200);
+    globalThis.fetch = (url, init) => {
+      if (String(url).includes('slack.com')) return Promise.resolve(new Response('{"ok":true}'));
+      const aborted = new Promise((_, no) => init.signal.addEventListener('abort', () => no(init.signal.reason)));
+      const work = slots().then(() => (String(url).includes('supabase.co') ? aborted : new Promise((r) => setTimeout(() => r(new Response('<html>')), 20)))).finally(done);
+      work.catch(() => {});
+      return Promise.race([work, aborted]);
+    };
+    try {
+      await uptime(E(b), NOW);
+      const r = await uptime(E(b), NOW + 5 * 6e4);
+      expect(r.down.map((d) => d.name).sort()).toEqual(['admin-api', 'creem-webhook', 'leaders-api', 'leaders-hooks', 'send-otp', 'user-api']);
+      expect(peak).toBeLessThanOrEqual(6);
+    } finally { globalThis.fetch = orig.fetch; AbortSignal.timeout = orig.timeout; }
+  });
   it('تنبيه لم يصل من أي قناة لا يُحسب، فيُعاد في الفحص التالي', async () => {
     const { uptime } = await import('../../workers/backup-monitor/index.js');
     const b = bucket();
@@ -190,6 +212,25 @@ describe('قنوات التنبيه: مضبوطة وواصلة، بلا قيم',
     const text = await health({ BACKUPS: b, SLACK_BOT_TOKEN: 'xoxb-secret', SLACK_CHANNEL: 'C777', RESEND_API_KEY: 're_secret', ALERT_TO: 'ops@example.com' });
     expect(JSON.parse(text).alerts).toEqual({ slack: true, mail: true, delivered: { slack: false, mail: false } });
     expect(text).not.toMatch(/xoxb|C777|re_secret|example\.com/);
+  });
+  it('تنبيه حقيقي لم يصل قناة يُسقط إثباتها وحدها، وتعود رسالة التحقق حتى تصل', async () => {
+    const { uptime } = await import('../../workers/backup-monitor/index.js');
+    const both = { SUPABASE_URL: env.SUPABASE_URL, SUPABASE_ANON: 'anon', BACKUPS: b, SLACK_BOT_TOKEN: 't', SLACK_CHANNEL: 'C1', RESEND_API_KEY: 'k', ALERT_TO: 'ops@example.com' };
+    const delivered = async () => JSON.parse(await health(both)).alerts.delivered;
+    const during = async (E, fn) => { const orig = globalThis.fetch; globalThis.fetch = E; try { await fn(); } finally { globalThis.fetch = orig; } };
+    await sent(both);
+    expect(await delivered()).toEqual({ slack: true, mail: true });
+    const revoked = async (url) => (String(url).includes('slack.com') ? new Response('{"ok":false,"error":"invalid_auth"}') : String(url).includes('resend.com') ? new Response('{}') : new Response('', { status: 503 }));
+    await during(revoked, async () => { await uptime(both, NOW); await uptime(both, NOW + 5 * 6e4); });
+    expect(await delivered()).toEqual({ slack: false, mail: true });
+    expect(await sent(both)).toEqual(['slack.com']);
+    expect(await delivered()).toEqual({ slack: true, mail: true });
+    // والتنبيه بتأخر النسخة كذلك
+    const { default: w, HOURLY_CRON } = await import('../../workers/backup-monitor/index.js');
+    store['latest.json'] = JSON.stringify({ at: '2026-11-01T00:00:00Z', files: [] });
+    await during(revoked, async () => { const waits = []; await w.scheduled({ cron: HOURLY_CRON }, both, { waitUntil: (p) => waits.push(p) }); await Promise.all(waits); });
+    expect(await delivered()).toEqual({ slack: false, mail: true });
+    for (const k of Object.keys(store)) delete store[k];
   });
   it('رسالة تحقق واحدة لكل قناة من الجدولة، وتُعاد إن لم تصل أو أُعيد ضبط القناة، ولا مسار عام يرسلها', async () => {
     const slack = { BACKUPS: b, SLACK_BOT_TOKEN: 't', SLACK_CHANNEL: 'C1' };

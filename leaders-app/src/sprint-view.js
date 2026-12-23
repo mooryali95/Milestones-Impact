@@ -9,7 +9,7 @@
 //   • الأقدم الذي بقي فيه عمل يقود، ولو فُتح ما بعده بتاريخه. وما بعده يُعرض مفتوحًا بلا لوم.
 //   • الإتمام عند تسليم المشارك لا عند اعتماد غيره: ما ينتظر مستشاره لا يُطلب منه.
 import { countAr, PHASE_AR } from '../../supabase/functions/leaders-api/labels.js';
-import { handedIn, itemState, unscheduledCoaching } from '../../supabase/functions/leaders-api/journey-map.js';
+import { bookedCoaching, COACH_UNSET_AR, handedIn, itemState, unscheduledCoaching } from '../../supabase/functions/leaders-api/journey-map.js';
 import { dayAr, feminine, opensLine, riyadhDay } from './journey-copy.js';
 
 const DAY = 864e5;
@@ -65,7 +65,7 @@ export function sprintItems(stage) {
 export const shownItemId = (stage, id) => sprintItems(stage).find((i) => i.id === id || i.merged?.includes(id))?.id || id;
 
 // ما المطلوب من المشارك في البند (itemState)، وهل أنهى ما عليه في السبرنت (handedIn): من journey-map.js، فيقف حيث يراه خبيره والتذكير
-export { handedIn, itemState };
+export { COACH_UNSET_AR, handedIn, itemState };
 const required = (items) => items.filter((i) => i.required !== false);
 
 // ── سطر كل خطوة: ما فيها بالاسم أو بالعدد ──
@@ -178,13 +178,22 @@ export function nextIn(here, now = new Date()) {
   }
   return null;
 }
-export const COACH_UNSET_AR = 'يحدد فريق البرنامج موعدها ويصلك';
-/** ما ينتظر غير المشارك في السبرنت: عند مستشاره، أو يكتمل من مديره أو من سجل الحضور */
+/** يوم جلسة التوجيه المحجوزة: أقرب ما لم ينته منها */
+const bookedDay = (item, now) => sessionDay((item.activity.sessions || []).filter((s) => s.status === 'booked' && !s.awaiting && s.starts_at).sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))[0], now);
+/** ما بقي من جلسات التوجيه في سبرنت سلّمه: من يحدد موعدها، أو يومها. فارغ إن لم يبق شيء */
+function sessionLeft(stage, now) {
+  const items = stage.status === 'active' ? required(sprintItems(stage)) : [];
+  if (items.some((i) => unscheduledCoaching(i, now))) return 'سلّمت ما عليك، وجلستك يحدد الفريق موعدها';
+  const booked = items.find((i) => bookedCoaching(i, now));
+  return booked ? ['سلّمت ما عليك، وجلستك', bookedDay(booked, now) || 'محجوزة'].join(' ') : '';
+}
+/** ما ينتظر غير المشارك في السبرنت: عند مستشاره، أو يكتمل من مديره أو من سجل الحضور. booked جلسة توجيه محجوزة بيومها */
 export const waitingOn = (stage, now = new Date()) => {
   // جلسة توجيه بلا موعد ولا رابط: يُقال من يحدد موعدها، فالمشارك لا يملك حجزها
   const req = required(sprintItems(stage)).map((i) => [itemState(i, now), unscheduledCoaching(i, now) ? `${i.title_ar} (${COACH_UNSET_AR})` : i.title_ar, i.activity?.type === 'workshop']);
   // يوم حي انقضى بلا حضور مسجَّل: قد يكون غاب، فلا يُقال إن غيره يكمله
-  return { review: req.filter(([s]) => s === 'review').map(([, t]) => t), wait: req.filter(([s, , day]) => s === 'wait' && !day).map(([, t]) => t), day: req.filter(([s, , day]) => s === 'wait' && day).map(([, t]) => t) };
+  const booked = required(sprintItems(stage)).filter((i) => bookedCoaching(i, now)).map((i) => [i.title_ar, bookedDay(i, now)].filter(Boolean).join('، '));
+  return { booked, review: req.filter(([s]) => s === 'review').map(([, t]) => t), wait: req.filter(([s, , day]) => s === 'wait' && !day).map(([, t]) => t), day: req.filter(([s, , day]) => s === 'wait' && day).map(([, t]) => t) };
 };
 
 /** @param {string[]} days */
@@ -302,11 +311,13 @@ export function sprintMap(journey, { approved = true, now = new Date() } = {}) {
     const current = here.lead?.key === s.key;
     const finished = (s.status === 'done' && !(current && !s.sprint)) || (s.sprint && !current && handedIn(s, now));
     const state = finished ? 'done' : current && s.status !== 'locked' ? 'current' : s.status === 'active' ? 'open' : 'next';
-    const sub = state === 'done' ? s.sprint?.ask || ''
+    // سلّمه وبقيت جلسته: يُقال ما بقي بدل «مكتمل» (held)
+    const left = s.sprint && (finished || (current && here.waiting)) ? sessionLeft(s, now) : '';
+    const sub = left || (state === 'done' ? s.sprint?.ask || ''
       : state === 'current' ? (here.waiting ? 'سلّمت ما عليك' : 'أنت هنا')
         : state === 'open' ? g(s.sprint?.unit, 'مفتوح لك الآن', 'مفتوحة لك الآن')
-          : shortOpens(s, now) || (s.sprint ? s.sprint.ask || '' : '');
-    out.push({ key: s.key, kind: s.sprint ? 'sprint' : 'stage', title: s.title_ar, no: s.sprint && approved ? sprintNo(s) : '', state: applying && current ? 'done' : state, sub: applying && current ? s.sprint?.ask || '' : sub, stage: s.key });
+          : shortOpens(s, now) || (s.sprint ? s.sprint.ask || '' : ''));
+    out.push({ key: s.key, kind: s.sprint ? 'sprint' : 'stage', title: s.title_ar, no: s.sprint && approved ? sprintNo(s) : '', state: applying && current ? 'done' : state, sub: applying && current ? left || s.sprint?.ask || '' : sub, stage: s.key, ...(left ? { held: true } : {}) });
     if (apply?.last.key === s.key) {
       const past = riyadhDay(now) > apply.to || apply.next.status !== 'locked';
       // من مضت عنه ولم يُنهِ سبرنتاته لم يدخلها، فلا تُعرض له منجزة
@@ -343,8 +354,8 @@ export function completionMoment(journey, { approved = true, now = new Date() } 
   const apply = applyWindow(journey);
   return {
     stage, next,
-    // جلسة لم يُحدد موعدها بعد: سلّم ما عليه، ولم يتم السبرنت
-    title: day || items.some((i) => i.required !== false && unscheduledCoaching(i, now)) ? `سلّمت ما عليك في «${stage.title_ar}»` : `أتممت «${stage.title_ar}»`,
+    // جلسة توجيه لم تُعقد أو لم يُؤكَّد حضورها بعد: سلّم ما عليه، ولم يتم السبرنت
+    title: day || items.some((i) => i.required !== false && i.activity?.type === 'coaching' && i.status !== 'done') ? `سلّمت ما عليك في «${stage.title_ar}»` : `أتممت «${stage.title_ar}»`,
     facts: [reads && `قرأت ${countAr(reads, 'بابًا واحدًا', 'بابين', 'أبواب', 'بابًا')}`, docs && `سلّمت ${countAr(docs, 'عملًا واحدًا', 'عملين', 'أعمال', 'عملًا')} من مبادرتك`, met && `حضرت ${countAr(met, 'جلسة واحدة', 'جلستين', 'جلسات', 'جلسة')}`].filter(Boolean),
     note: [day, review ? `ملاحظات مستشارك تصلك هنا${next?.stage.sprint ? '، ولا تؤخر ما بعدها' : ''}.` : '', apply?.last.key === stage.key && apply.next.status === 'locked' ? `أمامك نافذة تطبيق حتى ${dayAr(apply.to, now)}: ابدأ تنفيذ خطتك في عملك.` : ''].filter(Boolean).join(' '),
     nextLine: !next ? '' : next.stage.status !== 'locked' ? next.when : next.stage.sprint ? opensLine(next.stage, now) : next.when ? `يوم ${next.when}` : '',

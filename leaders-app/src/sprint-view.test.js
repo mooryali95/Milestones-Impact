@@ -305,7 +305,7 @@ describe('اليوم الحي في الشاشة', () => {
   });
   it('يوم انقضى بلا حضور مسجَّل: لا يُقال «أتممت» ولا «يكتمل من غيرك»', () => {
     const j = [sp(1, [{ ...doc, status: 'done' }, day({ starts_at: '2027-01-10T08:00:00Z', ends_at: '2027-01-10T12:00:00Z' })])];
-    expect(waitingOn(j[0], now)).toEqual({ review: [], wait: [], day: ['اليوم الحي'] });
+    expect(waitingOn(j[0], now)).toEqual({ booked: [], review: [], wait: [], day: ['اليوم الحي'] });
     const m = completionMoment(j, { now });
     expect(m.title).toBe('سلّمت ما عليك في «س1»');
     expect(m.note).toContain('لم يُسجَّل حضورك بعد');
@@ -347,7 +347,7 @@ describe('جلسة توجيه بلا رابط حجز ولا موعد: ينتظر
     const j = [sp(1, [doc({ status: 'done' }), coach()], { sprint: { n: 1, of: 1, unit: 'سبرنت' } })];
     const here = sprintNow(j, { now });
     expect([here.lead.key, here.waiting, nextIn(here, now)]).toEqual(['s1', true, null]);
-    expect(waitingOn(here.lead, now)).toEqual({ review: [], wait: ['جلسة مع مستشارك (يحدد فريق البرنامج موعدها ويصلك)'], day: [] });
+    expect(waitingOn(here.lead, now)).toEqual({ booked: [], review: [], wait: ['جلسة مع مستشارك (يحدد فريق البرنامج موعدها ويصلك)'], day: [] });
     expect(completionMoment(j, { now }).title).toBe('سلّمت ما عليك في «س1»');
   });
 });

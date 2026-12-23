@@ -2,8 +2,11 @@
 // بعد نشر workers/backup-monitor (deploy-backup-monitor.yml): يقرأ /health ويحكم على النشر وعلى قناة التنبيه.
 // - 200 سليم، و503 منشور والنسخة متأخرة (تحذير)، وغيرهما فشل. ورد بلا alerts نسخة العامل السابقة، فيُنتظر دقيقة ثم يفشل.
 // - alerts صح أو خطأ لكل قناة بلا قيمها. بلا قناة واحدة مضبوطة يحذّر بأسماء ما يضبطه المالك وأين: المراقب يعمل ولا يخبر أحدًا.
+// والوضع --guard للحارس الليلي (nightly-watch.yml، وظيفة monitor): يحمرّ كل يوم ما دام المراقب صامتًا، أي لم تصل رسالة التحقق أي
+// قناة، أو توقفت جدولته، أو لا يجيب، أو لا يُعرف عنوانه. عطل في المنصة أو نسخة متأخرة لا يحمّره: لهما فحصاهما.
 //
-//   node scripts/ops/monitor-health.mjs <عنوان العامل>
+//   node scripts/ops/monitor-health.mjs <عنوان العامل>             بعد النشر
+//   node scripts/ops/monitor-health.mjs --guard <عنوان العامل>     ليليًا، والعنوان من متغير المستودع BACKUP_MONITOR_URL
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -31,6 +34,26 @@ export function judgeHealth(status, text) {
   return { retry: false, ok: true, lines, summary };
 }
 
+export const URL_VAR = 'BACKUP_MONITOR_URL';
+const STALE_MS = 2 * 36e5;   // كما في workers/backup-monitor/uptime.js
+const pairsAr = () => Object.values(CHANNELS).map((p) => p.join(' و')).join('، أو ');
+
+/** حكم الحارس الليلي (خالص) من ردي /health و/uptime، كل منهما { status, text } */
+export function judgeGuard(health, uptime, now = Date.now()) {
+  const parse = (r) => { try { return JSON.parse(r?.text); } catch { return null; } };
+  const alerts = parse(health)?.alerts, up = parse(uptime);
+  const problems = [];
+  if (!alerts) problems.push(`المراقب لا يجيب على /health (HTTP ${health?.status || 0}): أعد تشغيل «Deploy backup monitor»`);
+  else {
+    const on = Object.keys(CHANNELS).filter((c) => alerts[c] === true);
+    if (!on.length) problems.push(`المراقب بلا قناة تنبيه، فلا يصل أحدًا خبر أي عطل. يضبط المالك في ${WHERE} أحد الزوجين: ${pairsAr()}`);
+    else if (!on.some((c) => alerts.delivered?.[c] === true)) problems.push(`قناة التنبيه مضبوطة (${on.join('، ')}) ولم تصلها رسالة التحقق: راجع قيمتيها في ${WHERE}`);
+  }
+  const at = Date.parse(up?.at);
+  if (!(now - at < STALE_MS)) problems.push(`فحص الخدمة كل 5 دقائق متوقف، وآخر فحص: ${up?.at || 'لا فحص'}. أعد تشغيل «Deploy backup monitor»`);
+  return { ok: !problems.length, problems };
+}
+
 export async function readHealth(url, { fetchImpl = fetch, tries = 12, waitMs = 5000 } = {}) {
   let last;
   for (let i = 0; i < tries; i++) {
@@ -45,11 +68,35 @@ export async function readHealth(url, { fetchImpl = fetch, tries = 12, waitMs = 
   return last;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+const main = !!process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+if (main && process.argv[2] === '--guard') {
+  const url = (process.argv[3] || '').trim().replace(/\/+$/, '');
+  const read = async (path) => {
+    let r = { status: 0, text: '' };
+    for (let i = 0; i < 3 && r.status !== 200 && r.status !== 503; i++) {
+      if (i) await new Promise((ok) => setTimeout(ok, 10000));
+      try { const x = await fetch(`${url}${path}`, { signal: AbortSignal.timeout(20000) }); r = { status: x.status, text: await x.text() }; } catch { /* يُعاد */ }
+    }
+    return r;
+  };
+  const { ok, problems } = /^https:\/\//.test(url) ? judgeGuard(await read('/health'), await read('/uptime'))
+    : { ok: false, problems: [`عنوان المراقب غير مضبوط، فلا يُعرف هل يصل تنبيهه أحدًا. يضعه المالك مرة في متغير المستودع ${URL_VAR} (Settings، Secrets and variables، Actions، Variables)، وهو في ملخص آخر تشغيل من «Deploy backup monitor»`] };
+  for (const p of problems) console.log(`::error::${p}`);
+  const summary = ['### المراقب الخارجي', '', ...(ok ? ['- يعمل، وتنبيهه يصل'] : problems.map((p) => `- ${p}`))].join('\n');
+  if (ok) console.log(summary);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
+  process.exit(ok ? 0 : 1);
+}
+if (main) {
   const url = (process.argv[2] || '').replace(/\/+$/, '');
   if (!/^https:\/\//.test(url)) { console.error('عنوان العامل مطلوب'); process.exit(2); }
   const { status, verdict } = await readHealth(url);
   for (const l of verdict.lines) console.log(l);
+  if ((process.env[URL_VAR] || '').trim().replace(/\/+$/, '') !== url) {
+    const line = `متغير المستودع ${URL_VAR} لا يساوي عنوان المراقب، فلا يقرؤه الحارس الليلي. اجعله: ${url}`;
+    console.log(`::warning::${line}`);
+    verdict.summary.push('', line);
+  }
   const summary = [`### Backup monitor deployed: ${url}/health answered ${status}`, '', ...verdict.summary].join('\n');
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);

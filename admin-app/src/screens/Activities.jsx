@@ -16,7 +16,7 @@ import { withRubricReason } from '../rubric-reason.js';
 import { attendanceButton } from '../attendance-button.js';
 import { readQuery } from '../route.js';
 import { GroupSessions } from './GroupSession.jsx';
-import { cancelAskAr, manualNotes, manualSavedAr, markedAr } from '../coaching-session.js';
+import { cancelAskAr, manualNotes, manualSavedAr, markedAr, outsideNoteAr } from '../coaching-session.js';
 import { groupWorkshopReqs, journeyHref } from '../attendance-groups.js';
 import { cancelResultAr, countingChip, countingConfirm, countingField, countingValue, deleteConfirm, leaveConfirm, leaveKind, mailConfirm, needsCountingPreview, queuedAr, saveBody, savedAr, sessionExtras, trainerAr, VERIFY_AR, withCapacity } from '../workshop-days.js';
 
@@ -307,6 +307,7 @@ function Coaching({ data, reload, canWrite }) {
                   <b>{s.participants?.full_name}</b>{s.experts?.full_name && <small> · مع {s.experts.full_name}</small>}
                   {s.join_url && <a className="la-link" href={s.join_url} target="_blank" rel="noopener noreferrer">رابط الجلسة</a>}
                   <small>{when(s.starts_at)}</small>
+                  {outsideNoteAr(s) && <span className="la-chip warn">{outsideNoteAr(s)}</span>}
                   {canWrite && <button className="la-link" onClick={() => cancel(s)}>ألغِ الجلسة</button>}
                 </li>
               ))}</ul>

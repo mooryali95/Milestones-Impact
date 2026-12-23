@@ -7,7 +7,7 @@ name: Deploy backup monitor
 # نشر لم يحدث يُفشل السير: كان يتخطى بتحذير ويخضرّ، فبقي المراقب غير منشور أسابيع ولم يُر (2026-11-16 إلى 2026-12-23).
 # معرّف الحساب: CLOUDFLARE_ACCOUNT_ID إن ضُبط، وإلا R2_ACCOUNT_ID المضبوط للنسخ (الحساب نفسه).
 # أسرار التنبيه أسرار Worker تُضبط مرة في Cloudflare ولا يمسها النشر ولا تمر بهذا السير (RUNBOOK.md §4)؛ والسير يقرأ من
-# /health هل ضُبطت قناة واحدة على الأقل، بلا قيمها.
+# /health هل ضُبطت قناة واحدة على الأقل، بلا قيمها. ويبقى الحارس الليلي (nightly-watch.yml) أحمر حتى يصل التنبيه.
 
 on:
   push:
@@ -56,6 +56,7 @@ jobs:
         run: |
           # بلا pipefail يخفي tee فشل wrangler فيخضرّ نشر لم يحدث
           set -o pipefail
+          # فشل بعد رفع العامل (حساب بلا نطاق workers.dev) يتركه بلا جدولة: يُصلح السبب ثم يُعاد التشغيل (RUNBOOK.md §4)
           npx --yes wrangler@4.152.0 deploy 2>&1 | tee "$RUNNER_TEMP/deploy.log"
           url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -1 || true)
           [ -n "$url" ] || { echo "::error::wrangler deployed but printed no workers.dev address, so /health could not be read."; exit 1; }
@@ -63,4 +64,6 @@ jobs:
       # النشر نجح؛ هذه الخطوة تقرأ /health وتعرض حاله. 503 معناه نسخة متأخرة أو غائبة، وهذا ما يراقبه الـWorker
       # نفسه، فيُعرض تحذيرًا لا فشلًا للنشر. وبلا قناة تنبيه مضبوطة تحذير يسمّي ما يضبطه المالك وأين
       - name: The monitor answers /health and has an alert channel
+        env:
+          BACKUP_MONITOR_URL: ${{ vars.BACKUP_MONITOR_URL }}
         run: node scripts/ops/monitor-health.mjs "${{ steps.deploy.outputs.url }}"

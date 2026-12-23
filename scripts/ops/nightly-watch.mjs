@@ -5,7 +5,10 @@
 // account payments have failed»)، فضاع وسط إنذار المحتوى الكاذب. يشغّله nightly-watch.yml يوميًا بـ GITHUB_TOKEN
 // (قراءة سجل Actions وحده، لا الإنتاج). كان في probe.yml حتى 2026-12-23. منطق القرار نقي يختبره scripts/ops/release-safety.test.js.
 //
-//   GH_TOKEN=... GITHUB_REPOSITORY=owner/repo node scripts/ops/nightly-watch.mjs
+// النجاح المحسوب تشغيل على main بالجدولة أو يدويًا: تشغيل طلب دمج لا يعمل فيه إلا الفحص الذاتي وينتهي بنجاح، فكان يُخضّر الحارس
+// 36 ساعة والفحص الحقيقي فاشل (restore-drill.yml في 2026-12-06).
+//
+//   GH_TOKEN=... GITHUB_REPOSITORY=owner/repo [CHECK=backup.yml] node scripts/ops/nightly-watch.mjs     CHECK فحص واحد، وبلاه الثلاثة
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -23,18 +26,25 @@ export function watch(last, now = new Date(), maxHours = MAX_HOURS) {
   return { ok: rows.length > 0 && !stale.length, stale, rows };
 }
 
+/** طلب آخر التشغيلات الناجحة على main (خالص) */
+export const runsPath = (file) => `/actions/workflows/${file}/runs?branch=main&status=success&per_page=10`;
+/** وقت آخر نجاح لفحص الليل نفسه من ردها: مجدول أو يدوي على main، وإلا null */
+export const lastSuccess = (runs) => (runs || []).find((r) => r.head_branch === 'main' && ['schedule', 'workflow_dispatch'].includes(r.event))?.updated_at || null;
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const repo = process.env.GITHUB_REPOSITORY;
   const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
   if (!repo || !token) { console.error('GITHUB_REPOSITORY وGH_TOKEN مطلوبان'); process.exit(2); }
+  const only = process.env.CHECK;
+  if (only && !NIGHTLY.includes(only)) { console.error(`CHECK غير معروف: ${only}`); process.exit(2); }
   const last = {};
-  for (const file of NIGHTLY) {
-    const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${file}/runs?status=success&per_page=1`, {
+  for (const file of only ? [only] : NIGHTLY) {
+    const r = await fetch(`https://api.github.com/repos/${repo}${runsPath(file)}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' },
     });
     // تعذّر قراءة السجل لا يُعدّ توقفًا للفحوص: يُذكر ويُتخطى، والقرار من الباقي
     if (!r.ok) { console.log(`::warning::تعذّرت قراءة تشغيلات ${file}: ${r.status}`); continue; }
-    last[file] = (await r.json()).workflow_runs?.[0]?.updated_at || null;
+    last[file] = lastSuccess((await r.json()).workflow_runs);
   }
   if (!Object.keys(last).length) { console.log('::warning::لم يُقرأ أي سجل؛ لا حكم'); process.exit(0); }
   const res = watch(last);

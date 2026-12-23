@@ -13,7 +13,9 @@ export const CONTENT_TABLES = new Set(['action_timings', 'cron_runs', 'dimension
 const isContent = (t) => CONTENT_TABLES.has(t) || /^(information_schema|pg_catalog|cron)\./.test(t) || /^pg_/.test(t);
 // أعمدة شخصية باسمها في أي جدول
 export const PERSONAL = /(^|_)(e?mail|phone|mobile|full_name|first_name|last_name|contact_name|author_name|employer_name|name_en|short_name|password|secret|token|token_hash|ip|ip_hash|user_agent|actor|note|notes|notes_ar|comment|bio|linkedin_url|cv_path|address|iban|birth|passport|national_id)$|_by$|^(last_login_at|last_sign_in_at)$/;
-const SPECIAL = { 'leaders.cron_runs': ['errors'], 'leaders.audit_log': ['entity_id'] };
+// أعمدة ممنوعة في جدولها وحده ولو كان اسمها في OPEN: رمز يفتح شيئًا لمن يكتبه، أو نص كتبه مشارك، أو مفتاح يحمل هوية
+const SPECIAL = { 'leaders.cron_runs': ['errors'], 'leaders.audit_log': ['entity_id'], 'public.admin_audit_log': ['target_id'],
+  'leaders.sponsor_codes': ['code'], 'leaders.hall_sessions': ['code'], 'leaders.workshop_commitments': ['action'], 'leaders.idempotency_keys': ['key'] };
 // رموز وأعداد لا يكتبها شخص (قيم مقيدة في القاعدة أو أرقام)
 const OPEN = new Set(['id', 'act', 'action', 'active', 'actor_type', 'at', 'build', 'capacity', 'card_gate', 'code', 'content_level', 'count', 'deleted', 'delivery_default', 'dimension', 'dimensions',
   'entity', 'hidden_requirements', 'job', 'key', 'kind', 'level', 'level_mode', 'levels', 'method', 'optional', 'outcome', 'phase', 'project_mode', 'relation', 'role', 'roles',

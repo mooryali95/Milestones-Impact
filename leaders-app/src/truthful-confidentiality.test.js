@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
 import { ORG_SEES_AR, ORG_SEES_COORD_AR, RATER_SEES_AR } from '../../supabase/functions/leaders-api/confidentiality-copy.js';
+import { draftHidden } from '../../supabase/functions/leaders-api/chapter-phase.js';
 import { managerView } from '../../supabase/functions/leaders-api/manager-rating.js';
 import { ORG_SHARE_CONSENT_REQUIRED } from '../../supabase/functions/leaders-api/org-share.js';
 import { gateOf } from '../../scripts/ops/pending-migrations.mjs';
@@ -72,8 +73,11 @@ describe('ما يُقال بدلها يطابق الكود', () => {
   it('الجهة: لا إجابات ولا تأملات، وما أُرسل من الوثيقة وحده، بلا شرطة', () => {
     for (const t of [ORG_SEES_AR, ORG_SEES_COORD_AR]) {
       expect(t).toMatch(/القياس.*تأملات.*ملاحظات المستشار/);
-      expect(t).toMatch(/ما أرسل/);
+      expect(t).toMatch(/الفصول التي أرسل.*بآخر تعديل عليها/);
     }
+    // ما يقوله النص هو القاعدة: يُحجب ما لم يُرسل قط، وفصل أُرسل أو وثيقة قُدّمت يصلان بآخر حفظ ولو أُعيدا
+    expect(draftHidden({ status: 'draft' }, null)).toBe(true);
+    for (const [sub, cap] of [[{ status: 'submitted' }, null], [{ status: 'returned' }, null], [{ status: 'draft' }, { status: 'returned', submitted_at: '2026-12-01T00:00:00Z' }]]) expect(draftHidden(sub, cap)).toBe(false);
     for (const t of [ORG_SEES_AR, ORG_SEES_COORD_AR, RATER_SEES_AR]) expect(t).not.toMatch(/[-‐-―−ـ]/);
     expect(read('leaders-app/src/screens/Profile.jsx')).toContain('{ORG_SEES_AR}');
     const d = TOUR_STEPS.find((s) => s.key === 'security').d;
@@ -81,8 +85,10 @@ describe('ما يُقال بدلها يطابق الكود', () => {
   });
   it('وثيقتا الجهة: المرسل يظهر وغيره لا، والمراجعة معلّقة والحدود مؤقتة، ولا إصدار محتوى يُدّعى', () => {
     const [guide, facts] = DOCS.map(read);
-    expect(guide).toContain('ترى الفصول التي أرسلها المشارك، ولا ترى ما لم يرسله بعد');
-    expect(facts).toContain('ولا فصول المبادرة التي لم يرسلها المشارك بعد');
+    expect(guide).toContain('ترى الفصول التي أرسلها المشارك بآخر ما كتبه فيها، ولا ترى فصلًا لم يرسله قط');
+    expect(facts).toContain('ولا فصلًا من المبادرة لم يرسله المشارك قط');
+    expect(facts).toContain('بالفصول التي أرسلها وبآخر ما كتبه فيها');
+    expect(read('supabase/content/assistant/v1/knowledge.md')).toContain('والفصول التي أرسلها المشارك من وثيقة مبادرته بآخر تعديل عليها');
     expect(facts).toContain('مراجعة لجنة المحتوى لها لم تكتمل بعد، وحدود المستويات مؤقتة');
     expect(facts).not.toMatch(/مراجَع من لجنة|كل دفعة على إصدار محتوى مؤرخ|يعيد طلب الموافقة/);
     expect(facts).toContain('ولم يُسجَّل بعد إصدار محتوى مؤرخ لأي دفعة');
