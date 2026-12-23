@@ -53,7 +53,8 @@ test('الشريط الجانبي: داخل الشاشة بتمرير داخلي
   expect(box.y).toBe(0);
   expect(box.y + box.height).toBeLessThanOrEqual(vh + 1);
   expect(await col.evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
-  const m = await nav.evaluate((el) => ({ oy: getComputedStyle(el).overflowY, sh: el.scrollHeight, ch: el.clientHeight, pos: getComputedStyle(el).position }));
+  const menu = page.locator('#la-nav');
+  const m = await menu.evaluate((el) => ({ oy: getComputedStyle(el).overflowY, sh: el.scrollHeight, ch: el.clientHeight, pos: getComputedStyle(el).position }));
   if (m.sh > m.ch) expect(['auto', 'scroll']).toContain(m.oy);
   // آخر بند يُبلغ بالتمرير ويُرى كاملًا داخل القائمة، والمجموعات المطوية تُفتح ليُختبر آخر بند فعلًا
   await nav.getByRole('button', { name: 'مجموعة التشغيل' }).click();
@@ -63,7 +64,7 @@ test('الشريط الجانبي: داخل الشاشة بتمرير داخلي
   const last = items.last();
   await last.scrollIntoViewIfNeeded();
   const lb = await last.boundingBox();
-  const nb = await nav.boundingBox();
+  const nb = await menu.boundingBox();
   expect(lb.y).toBeGreaterThanOrEqual(nb.y - 1);
   expect(lb.y + lb.height).toBeLessThanOrEqual(nb.y + nb.height + 1);
   // «مخفي عن المستخدمين» نقطة بتلميح ونص مسموع، لا شارة عريضة

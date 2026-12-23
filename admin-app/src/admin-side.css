@@ -43,13 +43,14 @@
   #screen-dashboard { padding-inline-start: var(--side-w); background-image: linear-gradient(var(--brand-graphite), var(--brand-graphite)); background-size: var(--side-w) 100%; background-position: right; background-repeat: no-repeat; }
   #screen-dashboard:has(> .adm-side.is-board) { --side-w: 68px; }
   .adm-side { position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 100; width: var(--side-w); display: flex; flex-direction: column; background: var(--brand-graphite); padding: var(--sd-g) var(--sd-e) var(--sd-f); }
-  .adm-side > .dash-header, .adm-side > .side-menu { display: contents; }
+  .adm-side > .dash-header { display: contents; }
+  /* الأقسام والمنصات تتمرر معًا، وآخر ما يظهر منها يتلاشى بدل أن يُقطع اسمه */
+  .adm-side > .side-menu { order: 3; flex: 0 1 auto; min-height: 0; padding-bottom: var(--sd-g); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(var(--rgb-brand-gold-pale), .22) transparent; mask-image: linear-gradient(to bottom, var(--brand-graphite) calc(100% - 20px), transparent); }
   .adm-side .side-brand { order: 1; flex: none; min-height: 46px; padding: 0 var(--sd-b); }
   .adm-side .side-brand .is-quiet { display: none; }
   .adm-side .dash-search-btn { order: 2; flex: none; display: flex; align-items: center; gap: var(--sd-d); min-height: 42px; margin: var(--sd-c) 0 var(--sd-d); padding: 0 var(--sd-d); border-bottom: 1px solid rgba(var(--rgb-brand-gold-pale), .28); color: var(--sd-hint); }
   .adm-side .dash-search-btn kbd { margin-inline-start: auto; }
-  .adm-side .la-tabs-grouped { order: 3; flex: 0 1 auto; min-height: 0; display: block; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(var(--rgb-brand-gold-pale), .22) transparent; }
-  .adm-side .side-platforms { order: 4; flex: none; }
+  .adm-side .la-tabs-grouped { display: block; overflow: visible; }
   .adm-side .side-me { order: 5; flex: none; margin-top: auto; padding: var(--sd-e) var(--sd-d) 0; border-top: 1px solid var(--sd-rule); }
   .adm-side .dash-user { flex: 1; min-width: 0; }
   .adm-side .dash-settings-btn, .adm-side .dash-logout { display: grid; place-items: center; width: 40px; height: 40px; color: var(--sd-hint); }

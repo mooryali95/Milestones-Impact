@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 import { guardDesign } from './support/design-guard.js';
 
-guardDesign(test, { on: /#\/leaders\/(overview|waiting|stuck)/, within: '.home, .wait' });
+guardDesign(test, { on: /#\/leaders\/(overview|waiting|stuck)/, within: '#screen-dashboard' });
 
 const BASE = 'http://localhost:4303/';
 const ago = (m) => new Date(Date.now() - m * 60e3).toISOString();
