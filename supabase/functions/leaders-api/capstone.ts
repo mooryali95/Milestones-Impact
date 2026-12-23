@@ -15,7 +15,7 @@ import { bdi, mailHello, mailNote, mailShell, mailText, mailTitle } from '../_sh
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, openChangeRequestOf, participantPriority } from './participant.ts';
 import { CHANGE_REQUEST_AR, changeRequestView, chapterOpen, cleanChangeRequest, dueLineAr, SUMMARY_CHAPTER } from './capstone-change-request.js';
 import { decisionPath } from './decision-form.js';
-import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, cohortsMany, contentLevelsFor, defaultProgramId, gradingEndOf, programEndOf } from './programs.ts';
+import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, cohortsMany, contentLevelsFor, defaultProgramId, finalEvalOfCohort, gradingEndOf, programEndOf } from './programs.ts';
 import { capstoneEndState, finalConfig, projectShare, todayUtc } from './final.js';
 import { emailsOf } from './account-emails.ts';
 import { answeredModels, approvalOf, cardGateOf, viewTable, workMinutes, coordPermissions, coordSeesAllStates, isEmail, MIN_COHORT, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
@@ -45,6 +45,7 @@ import { docTicket, pdfTicket } from './pdf-ticket.ts';
 import { RUBRIC_LOCK_KINDS, RUBRIC_LOCK_SKIP } from './pass-settings.js';
 import type { Admin } from './admin.ts';
 import { trackingFor, trackingOf } from './tracking.ts';
+import { approvedArchives, archivedVersions, currentFinals } from './initiative-archive.ts';
 import { get as finalGet } from './final.ts';
 import { profileFor } from './profiles.ts';
 import { counted, orgVisible, simulated } from './counting.ts';
@@ -79,9 +80,7 @@ async function levelsOf(participantId: string) {
 // ومعها آخر يوم لإعادة إرسال الوثيقة المعادة بعد انتهاء الدفعة (capstoneEndState في final.js)، وnull في غير المهلة
 async function endStateOf(p: any, status: string | null) {
   const { cohort } = await cohortOf(p);
-  const id = (cohort as any)?.program_id || await defaultProgramId();
-  const { data } = await db.from('programs').select('final_eval').eq('id', id).maybeSingle();
-  const cfg = (data as any)?.final_eval;
+  const cfg = await finalEvalOfCohort(cohort).catch(() => null);
   return { cfg, st: capstoneEndState(status, { ends: await gradingEndOf(p), config: cfg }) };
 }
 // الوثيقة مغلقة (انتهت مهلة إعادة التقديم بعد الدفعة، endStateOf «zero»): submit يرفضها، فلا يبقى «ينتظرك» بعمل لا يُستطاع.
@@ -1519,6 +1518,15 @@ export async function adminOptions(a: Admin, b: Body) {
     qr_state: { ...qrStateFor({ ...row, doc_options: next }), choice: adminChoice(next), admin: (next as any)?.admin || null } };
 }
 
+// نسخة معتمدة سابقة من وثيقة أُرشفت ببدء برنامج جديد: الجواب نفسه من صفوف نسخها في الأرشيف
+async function earlierArchived(fp: string) {
+  try {
+    const issued = ((await archivedVersions(fp)) || []).filter((v: any) => ['approve', 'update'].includes(v?.kind) && v.outcome == null).sort((x: any, y: any) => x.version - y.version);
+    const i = issued.findIndex((v: any) => v.fingerprint === fp);
+    return i >= 0 && i < issued.length - 1 ? earlierVerify({ version: i + 1, created_at: issued[i].created_at }, { version: issued.length }) : null;
+  } catch { return null; }
+}
+
 async function earlierOf(fp: string) {
   try {
     const { data } = await db.from('capstone_versions').select('participant_id, version, created_at, participants(is_demo)').eq('fingerprint', fp).in('kind', ['approve', 'update']).is('outcome', null).limit(5);
@@ -1550,12 +1558,17 @@ export async function verifyDoc(b: Body, ctx: { ip: string | null; ua: string | 
   const lookup = (cols: string) => db.from('capstones').select(cols).eq('status', 'approved').eq('snapshot->issued->>fingerprint', fp).limit(1);
   let { data: rows, error: lookErr } = valid ? await lookup('status, approved_at, snapshot, doc_options, participants(is_demo)') : { data: [] as any[], error: null };
   if (valid && lookErr && missingColumn(lookErr)) ({ data: rows } = await lookup('status, approved_at, snapshot, participants(is_demo)'));
-  const row = ((rows || []) as any[]).find((r) => r?.participants && !r.participants.is_demo) || null;
+  let row = ((rows || []) as any[]).find((r) => r?.participants && !r.participants.is_demo) || null;
+  // وثيقة برنامج سابق أُرشفت ببدء برنامج جديد: بصمتها المطبوعة تبقى قابلة للتحقق
+  if (!row && valid) {
+    const old = (await approvedArchives((q) => q.eq('archived->capstone->snapshot->issued->>fingerprint', fp), 'participants(is_demo)')).find((r) => r.participants && !r.participants.is_demo);
+    if (old) row = { ...old.capstone, participants: old.participants };
+  }
   // السجل اختياري: قبل ترحيله يعمل التحقق ولا يُسجَّل
   await db.from('document_checks').insert({ fingerprint: valid ? fp : null, found: !!row, ip: ctx.ip, user_agent: ctx.ua }).then(() => null, () => null);
   if (!row) {
     // بصمة نسخة سابقة اعتُمد بعدها تحديث (المرحلة 4): مسجلة، والحالية أحدث منها. لا محتوى ولا اسم
-    const earlier = valid ? await earlierOf(fp) : null;
+    const earlier = valid ? await earlierOf(fp) || await earlierArchived(fp) : null;
     return earlier ? { success: true, found: true, registered: true, ...earlier, document: { fingerprint: fp, issuer: 'Milestone Impact' } } : { success: true, found: false };
   }
   // المنع: رد محايد يثبت أن البصمة مسجلة ولا يكشف شيئًا، بلا اسم المبادرة ولا الجهة ولا البرنامج. ولا يقول authentic: المحتوى
@@ -1711,10 +1724,10 @@ export async function adminStagesOf(rows: any[], known: { people?: any[] | null;
     const cohorts = known.cohorts && people.every((p) => known.cohorts!.has(p.id)) ? known.cohorts : await cohortsMany(people);
     const [cfgs, fz] = await Promise.all([
       capstoneSettingsMany(people, cohorts),
-      db.from('final_evaluations').select('participant_id').in('participant_id', people.map((p) => p.id)).in('status', ['pending', 'approved']),
+      db.from('final_evaluations').select('participant_id, program_id, status, decided_at').in('participant_id', people.map((p) => p.id)).in('status', ['pending', 'approved']),
     ]);
     if (fz.error) console.error('final frozen:', fz.error);
-    const frozen = new Set(((fz.data || []) as any[]).map((x) => x.participant_id));
+    const frozen = new Set((await currentFinals((fz.data || []) as any[])).map((x) => x.participant_id));
     for (const p of people) {
       try { out[p.id] = stageFor(byId.get(p.id), cfgs.get(p.id), passFormulaOf(cohorts.get(p.id)), fz.error ? true : frozen.has(p.id)).label; } catch (e) { console.error('initiative admin stage:', e); }
     }
@@ -2746,9 +2759,9 @@ export async function pendingAccepted(onlyHeld = false, ids: string[] | null = n
   const frozen = new Set<string>();
   let fzFail = false;
   for (let i = 0; i < people.length; i += 200) {
-    const { data, error } = await db.from('final_evaluations').select('participant_id').in('participant_id', people.slice(i, i + 200).map((p) => p.id)).in('status', ['pending', 'approved']);
+    const { data, error } = await db.from('final_evaluations').select('participant_id, program_id, status, decided_at').in('participant_id', people.slice(i, i + 200).map((p) => p.id)).in('status', ['pending', 'approved']);
     if (error) { console.error('final frozen:', error); fzFail = true; break; }
-    for (const x of (data || []) as any[]) frozen.add(x.participant_id);
+    for (const x of await currentFinals((data || []) as any[])) frozen.add(x.participant_id);
   }
   for (const c of list) {
     const p = c.participants;
@@ -3018,9 +3031,9 @@ export const AUTHENTICITY_REQUIRED_AR = `أكّد الإقرار ${DOC_TERMS_AR.
 
 // التقييم الختامي المجمَّد (مرفوع للاعتماد أو معتمد): لا يُفتح بعده حق يغيّر الوثيقة ولا تُعاد درجتها. تعذّر القراءة يُعدّ مجمدًا
 async function finalFrozenOf(participantId: string) {
-  const { data, error } = await db.from('final_evaluations').select('status').eq('participant_id', participantId).in('status', ['pending', 'approved']).limit(1);
+  const { data, error } = await db.from('final_evaluations').select('participant_id, program_id, status, decided_at').eq('participant_id', participantId).in('status', ['pending', 'approved']);
   if (error) { console.error('final frozen:', error); return true; }
-  return !!(data as any[])?.length;
+  return (await currentFinals((data || []) as any[])).length > 0;
 }
 // صيغة الاجتياز والتجميد معًا لحقوق المشارك (reviewRights)
 async function rightsCtx(p: any) {

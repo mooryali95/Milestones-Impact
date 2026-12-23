@@ -47,7 +47,8 @@ async function baseOf(c: any) {
   // كل مفاتيح التعريف ومنها الموقوفة في النسخة: مدخل مرحلة موقوفة يبقى ولا يُعد مُسقطًا، كما في الجدول من قبل
   const keys = (raw.stages || []).map((s: any) => s.key);
   const titles = Object.fromEntries((raw.stages || []).map((s: any) => [s.key, s.title_ar]));
-  const ms = must(await db.from('program_milestones').select('*').eq('program_id', c.program_id).eq('active', true)) || [];
+  // نسخة تحمل معالمها تُقرأ منها وحدها (pinnedMilestones)
+  const ms = Array.isArray(raw.milestones) ? [] : must(await db.from('program_milestones').select('*').eq('program_id', c.program_id).eq('active', true)) || [];
   // البنود تعرّف المراحل المحمية من الإيقاف (planOffBlock) وجلسات التوجيه في المرحلة الموقوفة
   return { stages, keys, titles, milestones: pinnedMilestones(ms as any[], raw), requirements: (def.requirements || []) as any[] };
 }

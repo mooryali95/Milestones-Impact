@@ -83,11 +83,11 @@ Deno.test('access مع تعذّر فحص المقعد: لا إعفاء ولا م
 Deno.test('تعذّر تعليق الشهادة (قيد الحالة) يرمي، ولا تُكتب «ملغاة» مكانه (D05)', async () => {
   const f = install((t, ops) => {
     if (t === 'certificates' && ops.some(([o]) => o === 'update')) return { data: null, error: { code: '23514', message: 'certificates_status_check' } };
-    if (t === 'certificates') return { data: { id: 'c1' }, error: null };
+    if (t === 'certificates') return { data: [{ id: 'c1' }], error: null };
     return { data: null, error: null };
   });
   try {
-    assertEquals((await failOf(() => suspendForReopen('p1', 'admin@x.sa', 'سبب'))).code, 'db_error');
+    assertEquals((await failOf(() => suspendForReopen('p1', 'admin@x.sa', 'سبب', 'pr1'))).code, 'db_error');
     const ups = f.writes.filter((w) => w.table === 'certificates');
     assertEquals(ups.map((w) => (w.row as any).status), ['suspended']);
     assertEquals(f.writes.filter((w) => w.table === 'audit_log').length, 0);

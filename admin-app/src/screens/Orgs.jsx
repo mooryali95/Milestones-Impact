@@ -282,22 +282,23 @@ function OrgReadiness({ org, access, journey, members, seatsUsed, pending, canWr
 }
 
 // تبويبات صفحة الجهة (تدقيق اللوحة 2026-11-23، المرحلة 3): بنمط ملف المشارك، بدل تسعة أقسام في تمرير واحد.
-// كل قسم قائم في تبويب: الجاهزية ومعها منسق الجهة، والرحلة والدفعة، والفريق، ورموز الرعاية، والمالية،
+// كل قسم قائم في تبويب: الجاهزية ومعها منسق الجهة، والرحلة والدفعة، والفريق، والرعاية (العقد والسجل والرموز)،
 // والمشاركون ومعهم المسارات ومصادر الانتساب. التبويب في العنوان (?tab=) فيُشارك رابطه، وآخره في الجلسة
 export const ORG_TABS = [
   ['ready', 'الجاهزية'],
   ['journey', 'الرحلة'],
   ['team', 'الفريق'],
-  ['codes', 'رموز الرعاية'],
-  ['finance', 'المالية'],
   ['members', 'المشاركون'],
-  ['sponsor', 'سجل الرعاية'],
+  ['sponsor', 'الرعاية'],
 ];
+// الرعاية موضع واحد بأقسامه الثلاثة: العقد وقيمته، ومن تغطيهم، ورموزها. والروابط القديمة تفتح قسمها فيه
+const SPONSOR_PART = { finance: 'org-finance', codes: 'org-sponsor-codes' };
 const ORG_TAB_KEY = 'mi_admin_org_tab';
 const tabFromUrl = () => new URLSearchParams(readQuery()).get('tab');
 /** تبويب الفتح: ما في الرابط، ثم آخر تبويب في هذه الجلسة، وإلا الجاهزية */
 export function orgStartTab(url, kept) {
   const ok = (t) => ORG_TABS.some(([k]) => k === t);
+  if (SPONSOR_PART[url]) return 'sponsor';
   return ok(url) ? url : ok(kept) ? kept : 'ready';
 }
 function OrgTabs({ tab, setTab }) {
@@ -352,7 +353,7 @@ export function SponsorRegister({ o, d, onPerson }) {
     { key: 'cat', label: 'الحالات', aria: 'الحالة', get: (r) => r.category, options: Object.entries(CATEGORY_AR) },
   ], []);
   const rows = useMemo(() => sortRows(applyFilters(all, { fields, text: (r) => [r.full_name, r.approved_by, r.reason].join(' ') }, f), REG_SORTS, f.sort), [all, f, fields]);
-  if (!d) return <section className="la-card"><p className="la-muted">تعذّر قراءة سجل الرعاية الآن.</p></section>;
+  if (!d) return <section className="la-card" id="org-sponsor-register"><h3>سجل الرعاية</h3><p className="la-muted">تعذّر قراءة سجل الرعاية الآن.</p></section>;
   const s = d.summary;
   return (
     <section className="la-card" id="org-sponsor-register">
@@ -381,6 +382,17 @@ export function SponsorRegister({ o, d, onPerson }) {
         )) : <tr><td colSpan={7}>{all.length ? <NoMatch what="مشاركين" /> : <Empty compact title="لا مشاركين في هذه الجهة بعد" />}</td></tr>}</tbody>
       </table></div>
     </section>
+  );
+}
+
+function SponsorPanel({ o, d, canWrite, onPerson }) {
+  useEffect(() => { document.getElementById(SPONSOR_PART[tabFromUrl()])?.scrollIntoView({ block: 'start' }); }, []);
+  return (
+    <div role="tabpanel" id="org-panel-sponsor" aria-labelledby="org-tab-sponsor" className="stack">
+      <div id="org-finance"><OrgFinance id={o.id} onPerson={onPerson} /></div>
+      <SponsorRegister o={o} d={d} onPerson={onPerson} />
+      <div id="org-sponsor-codes"><SponsorCodes key={`codes-${o.id}`} org={o} canWrite={canWrite} /></div>
+    </div>
   );
 }
 
@@ -490,7 +502,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
           </div>
         </div>
         {!isNone && (
-          <div className="la-linkbar">
+          <details className="org-link"><summary>رابط الدعوة والحملات</summary><div className="la-linkbar">
             <code className="la-invite" dir="ltr">{inviteUrl(o)}</code>
             {domainsOf(o).length ? <span className="la-domains">{domainsOf(o).map((x) => <span key={x} dir="ltr">{x}</span>)}</span>
               : <small>لا مواقع مرتبطة{canWrite ? '؛ أضف موقع الجهة من «تحرير» ليُنسب زوارها تلقائيًا' : ''}</small>}
@@ -498,7 +510,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
               <input dir="ltr" aria-label="اسم الحملة" placeholder="اسم الحملة: whatsapp, email…" maxLength={40} value={campaign} onChange={(e) => setCampaign(e.target.value)} />
               <button className="btn-sm ghost" onClick={copyCampaign}>نسخ رابط الحملة</button>
             </span>
-          </div>
+          </div></details>
         )}
         <OrgAlert o={o} s={d.sponsor?.summary} />
         <div className="la-org-hero-grid">
@@ -519,9 +531,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
       )}
       {!isNone && tab === 'journey' && <div role="tabpanel" id="org-panel-journey" aria-labelledby="org-tab-journey"><div id="org-journey"><OrgJourney key={`journey-${o.id}`} orgId={o.id} canWrite={canWrite} data={journey} /></div></div>}
       {!isNone && tab === 'team' && <div role="tabpanel" id="org-panel-team" aria-labelledby="org-tab-team"><div id="org-team"><OrgTeam key={`team-${o.id}`} orgId={o.id} canWrite={canWrite} /></div></div>}
-      {!isNone && tab === 'codes' && <div role="tabpanel" id="org-panel-codes" aria-labelledby="org-tab-codes"><div id="org-sponsor-codes"><SponsorCodes key={`codes-${o.id}`} org={o} canWrite={canWrite} /></div></div>}
-      {!isNone && tab === 'sponsor' && <div role="tabpanel" id="org-panel-sponsor" aria-labelledby="org-tab-sponsor"><SponsorRegister o={o} d={d.sponsor} onPerson={onPerson} /></div>}
-      {!isNone && tab === 'finance' && <div role="tabpanel" id="org-panel-finance" aria-labelledby="org-tab-finance"><div id="org-finance"><OrgFinance id={o.id} onPerson={onPerson} /></div></div>}
+      {!isNone && tab === 'sponsor' && <SponsorPanel o={o} d={d.sponsor} canWrite={canWrite} onPerson={onPerson} />}
 
       {(isNone || tab === 'members') && <div role={isNone ? undefined : 'tabpanel'} id="org-panel-members" aria-labelledby={isNone ? undefined : 'org-tab-members'} className="stack">
       <section className="la-card" id="org-tracks">

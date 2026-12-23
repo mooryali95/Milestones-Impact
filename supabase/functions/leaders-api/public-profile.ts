@@ -11,6 +11,7 @@
 import { audit, db, Fail, hash, logConsent, must } from './core.ts';
 import { listed } from './counting.ts';
 import { missingTable } from './missing-column.ts';
+import { approvedArchives } from './initiative-archive.ts';
 import { availability, cleanFields, DEFAULT_FIELDS, newSlug, publicView, SLUG_RE } from './public-profile.js';
 import { CONTACT_EMAIL, PUBLIC_PROFILE_AR } from './labels.js';
 import type { Admin } from './admin.ts';
@@ -20,14 +21,20 @@ const LIMIT = 60; // طلبًا لكل بصمة عنوان في 10 دقائق
 const COLS = 'participant_id, slug, enabled, fields, indexable, enabled_at, disabled_at, hidden_at, hidden_reason, reviewed_at';
 const UNAVAILABLE = { success: true, found: false, message: PUBLIC_PROFILE_AR.unavailable };
 
-// ما تُبنى منه الصفحة، مقروءًا حيًا: الملف والشهادة السارية والوثيقة المعتمدة والأثر المؤكد واسم الجهة
+// ما تُبنى منه الصفحة، مقروءًا حيًا: الملف وأحدث شهادة سارية والوثيقة المعتمدة والأثر المؤكد واسم الجهة
 async function sources(participantId: string) {
-  const [{ data: participant }, { data: certificate }, { data: capstone }, { data: updates }] = await Promise.all([
+  const [{ data: participant }, { data: certificates }, { data: current }, { data: live }] = await Promise.all([
     db.from('participants').select('id, full_name, name_en, bio, linkedin_url, status, is_demo, organization_id').eq('id', participantId).maybeSingle(),
-    db.from('certificates').select('status, snapshot').eq('participant_id', participantId).eq('status', 'valid').maybeSingle(),
+    db.from('certificates').select('status, snapshot').eq('participant_id', participantId).eq('status', 'valid').order('issued_at', { ascending: false }).limit(1),
     db.from('capstones').select('status, snapshot, summary_ar').eq('participant_id', participantId).maybeSingle(),
     db.from('capstone_updates').select('checkpoint, verify_status, verify_at').eq('participant_id', participantId).eq('verify_status', 'confirmed'),
   ]);
+  // بدأ برنامجًا جديدًا بمبادرة لم تُعتمد بعد: صفحته تبقى بآخر مبادرة معتمدة له من أرشيفه، وأثرها المؤكد معها
+  let capstone: any = current, updates: any[] = live || [];
+  if (current?.status !== 'approved') {
+    const [prev] = await approvedArchives((q) => q.eq('participant_id', participantId));
+    if (prev) { capstone = prev.capstone; updates = (prev.updates || []).filter((u: any) => u?.verify_status === 'confirmed'); }
+  }
   // طلب محو معلق يغلق الصفحة فورًا قبل حذف الصف
   const { data: erasing } = await db.from('erasure_requests').select('id').eq('participant_id', participantId).eq('status', 'pending').limit(1);
   if (participant) (participant as any).erase_pending = Array.isArray(erasing) && erasing.length > 0;
@@ -35,7 +42,7 @@ async function sources(participantId: string) {
   if ((participant as any)?.organization_id) {
     orgName = (await db.from('organizations').select('name').eq('id', (participant as any).organization_id).maybeSingle()).data?.name || null;
   }
-  return { participant: participant as any, certificate: certificate as any, capstone: capstone as any, updates: (updates || []) as any[], orgName };
+  return { participant: participant as any, certificate: ((certificates || []) as any[])[0] || null, capstone, updates, orgName };
 }
 
 // ── مفتوح ──

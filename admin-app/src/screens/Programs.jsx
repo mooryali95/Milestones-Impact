@@ -23,10 +23,11 @@ import UnifiedExport from '../UnifiedExport.jsx';
 import CohortWizard from './CohortWizard.jsx';
 import { FinalConfig } from './FinalEval.jsx';
 import CapstoneSettings, { withRubricReason } from './CapstoneSettings.jsx';
+import { withRulesReason } from '../rubric-reason.js';
 import { cohortHub, DEPUTY_PENDING_AR, deputyPendingCount, hubSummary, KIND_AR } from '../cohort-hub.js';
 import { versionNotice } from '../../../supabase/functions/leaders-api/cohort-readiness.js';
 import { navigate, readQuery, useRoute, writeQuery } from '../route.js';
-import { countAr, PROGRAM_VERSION_STATE, PROGRAM_VERSION_STATE_TONE, RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { VERSION_FLOW_AR, VERSION_HOLD_AR, VERSION_LOCK_AR, countAr, PROGRAM_VERSION_STATE, PROGRAM_VERSION_STATE_TONE, RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import CohortJourney from './CohortJourney.jsx';
 import CohortRoster from './CohortRoster.jsx';
 import CohortDemo from './CohortDemo.jsx';
@@ -43,7 +44,7 @@ export function versionSavedAr(r) {
   const held = r.held || [];
   const parts = [`حُفظت النسخة ${r.version.number}.`];
   if (up.length) parts.push(`رُقّيت تلقائيًا: ${up.map((n) => `«${n}»`).join('، ')}.`);
-  if (held.length) parts.push(`${cohortsAr(held.length)} ${held.length === 2 ? 'باقيتان' : 'باقية'} على نسخة أقدم لمراجعتك: ${held.map((h) => `«${h.name}» (${h.reason})`).join('، ')}.`);
+  if (held.length) parts.push(`${cohortsAr(held.length)} ${held.length === 2 ? 'باقيتان' : 'باقية'} على نسخة أقدم: ${held.map((h) => `«${h.name}» (${h.reason})`).join('، ')}.`);
   else if (!up.length && r.behind) parts.push(`${cohortsAr(r.behind)} على نسخة أقدم؛ رقِّها من ملفها.`);
   return parts.join(' ');
 }
@@ -71,7 +72,7 @@ function UpgradeImpact({ r }) {
 // الجدول وفي صفحة الجهة، فلا مدخل ثانٍ لأي إعداد.
 const ACTION_LABEL = {
   edit: 'تحرير الدفعة', plan: 'افتح الرحلة', team: 'الفريق والمجموعات', participants: 'المشاركون', approve: 'اعتمدهم',
-  org: 'افتح الجهة', other: 'افتح الدفعة الأحدث', journey: 'حرّر الرحلة', upgrade: 'رقِّ النسخة', pin: 'ثبّت على نسخة', activities: 'أضف جلسة',
+  org: 'افتح الجهة', other: 'افتح الدفعة الأحدث', journey: 'حرّر الرحلة', upgrade: 'رقِّ النسخة', pin: 'اربطها بنسخة', activities: 'أضف جلسة',
 };
 function CohortPage({ c, hub, canWrite, orgName, progName, version, onBack, on: given, notice = null }) {
   const copy = useCopy();
@@ -107,7 +108,9 @@ function CohortPage({ c, hub, canWrite, orgName, progName, version, onBack, on: 
     ['المتابعة', 'صف لكل عضو: مرحلته الحالية وسبب توقفه وعلى من الدور، ببحث بالاسم أو الجوال وتصدير', () => openTab('follow', true), false],
     ['الفريق والمجموعات', 'مستشار الدفعة وفريق الخبراء ومجموعات المشاركين', on.team, true],
     ['الرؤية', 'ما يراه مستشار الدفعة والخبير المسند من مشاركيها', on.vis, true],
-    ['رحلة البرنامج', `مراحل «${progName(c.program_id)}» ومتطلباته. ${c.program_version_id ? 'تعديلها مسودة لا يصل إلى هذه الدفعة حتى تُحفظ نسخة وتُرقّى إليها' : 'تعديلها يصل إلى هذه الدفعة فورًا لأنها غير مثبتة على نسخة'}`, on.journey, false],
+    ['رحلة البرنامج', `مراحل «${progName(c.program_id)}» ومتطلباته. ${c.program_version_id ? 'تعديلها مسودة لا تصل هذه الدفعة حتى تُنشر نسخة.' : 'تعديلها يصل إلى هذه الدفعة فورًا لأنها غير مثبتة على نسخة'}`, on.journey, false],
+    // الأصل: التحديث الآمن يصل تلقائيًا (قرار المالك 2026-11-23)، وهذا خيار الدفعة أن تبقى على نسختها
+    ...(c.program_version_id && c.status !== 'closed' && 'version_locked' in c ? [[c.version_locked ? VERSION_LOCK_AR.unlock : VERSION_LOCK_AR.title, c.version_locked ? VERSION_LOCK_AR.on : VERSION_LOCK_AR.off, on.lock, true]] : []),
     ['الشهادة', 'شهادة البرنامج، وتضيف الجهة شعارها فوقها', on.cert, true],
     ['التقييم الختامي', 'معايير الحكم على المشروع والاجتياز في البرنامج', on.final, true],
     ['وثيقة المبادرة', 'حد الجاهزية والتحسينات والراعي والفحوص المانعة والمهلة في البرنامج، والوقت المحسوب لكل مستوى', on.capstone, true],
@@ -122,7 +125,7 @@ function CohortPage({ c, hub, canWrite, orgName, progName, version, onBack, on: 
           <div>
             <div className="la-muted">ملف الدفعة</div>
             <h2>{c.name}{c.is_default && <> <small className="la-chip">المفتوحة</small></>}</h2>
-            <p className="la-muted">{c.is_default ? 'من ليس له جهة' : orgName(c.organization_id) || 'أفراد'} · {progName(c.program_id)} · {version ? `النسخة ${version.number}` : <span className="la-chip warn">غير مثبتة</span>} · {cohortStateAr(c)}
+            <p className="la-muted">{c.is_default ? 'من ليس له جهة' : orgName(c.organization_id) || 'أفراد'} · {progName(c.program_id)} · {version ? `النسخة ${version.number}` : <span className="la-chip warn">غير مثبتة</span>}{c.version_locked && <> <small className="la-chip" data-testid="version-locked">{VERSION_LOCK_AR.chip}</small></>} · {cohortStateAr(c)}
               {(c.starts_on || c.ends_on) && <> · {[dateOnly(c.starts_on), dateOnly(c.ends_on)].filter(Boolean).join(' إلى ')}</>}</p>
             <p className="cohort-kind">{KIND_AR[kind]}</p>
           </div>
@@ -254,7 +257,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
 
   // المعيار المقفل بعد أول تقييم (الترقية والاسترجاع): الخادم يرد rubric_locked فيُطلب سبب مكتوب ويُعاد الإرسال به
   const act = async (action, body, ok) => {
-    const r = await withRubricReason((more) => L(action, { ...body, ...more }), prompt);
+    const r = await withRubricReason((more) => withRulesReason((why) => L(action, { ...body, ...more, ...why }), prompt), prompt);
     if (r.cancelled) return null;
     if (!r.success) { toast(r.message); return null; }
     if (ok) toast(ok);
@@ -264,7 +267,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
   // «برنامج جديد من هذا» (قرار المالك 16): يسبقه سؤال «لجهة بعينها؟»، لأن تخصيص جهة مكانه دفعتها لا نسخة من البرنامج
   // (النسخة لا ترث تحسينات الأصل ولا يُنقل إليها تقدم)
   const newProgram = async (from, from_version) => {
-    if (from && !(await confirm(`لجهة بعينها؟ خصّص دفعتها بدل النسخ: أنشئ لها دفعة على «${progName(from)}»، ثم من ملف الدفعة أخفِ ما لا يلزمها من البنود واضبط مدد مراحلها، فتصلها تحسينات البرنامج حين ترقّيها إلى نسخه الجديدة. أما البرنامج الجديد فمنهج مستقل لا يرث ما يُحسَّن في الأصل بعد اليوم.`, { ok: 'برنامج جديد من هذا' }))) return;
+    if (from && !(await confirm(`لجهة بعينها؟ خصّص دفعتها بدل النسخ: أنشئ لها دفعة على «${progName(from)}»، ثم من ملف الدفعة أخفِ ما لا يلزمها من البنود واضبط مدد مراحلها، فتصلها تحسينات البرنامج الآمنة تلقائيًا عند نشر نسخة. أما البرنامج الجديد فمنهج مستقل لا يرث ما يُحسَّن في الأصل بعد اليوم.`, { ok: 'برنامج جديد من هذا' }))) return;
     const name = await prompt('اسم البرنامج الجديد', from ? `${progName(from)} (نسخة)` : '');
     if (name) act('admin.program-save', { name, from, from_version }, 'أُنشئ البرنامج بنسخة من المراحل والمتطلبات');
   };
@@ -281,15 +284,15 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
     const label = await prompt('اسم النسخة (مثل: بعد مراجعة أكتوبر)', `النسخة ${(p.versions[0]?.number || 0) + 1}`, lines.length ? { lines } : {});
     if (!label) return;
     const r = await act('admin.program-version', { id: p.id, label });
-    // حفظ النسخة لا يمس الدفعات: كل منها على نسختها حتى تُرقّى بنفسها
+    // الآمن انتقل إلى النسخة تلقائيًا، وما بقي على نسخته يُسمّى بسببه
     if (r) toast(versionSavedAr(r));
   };
   const restore = async (v) => {
-    if (!(await confirm(`استرجاع «${v.label}» إلى مسودة البرنامج؟ يُحفظ الوضع الحالي نسخةً أولًا، ولا يُحذف شيء من تقدم المشاركين. الدفعات باقية على نسخها المثبتة.`))) return;
+    if (!(await confirm(`استرجاع «${v.label}» إلى مسودة البرنامج؟ يُحفظ الوضع الحالي نسخةً أولًا، ولا يُحذف شيء من تقدم المشاركين. الدفعات باقية على نسخها الآن.`))) return;
     const r = await act('admin.program-restore', { version_id: v.id });
     // المسترجع يُحفظ نسخة أحدث من الاحتياطية، فالدفعة الجديدة وزر الترقية يقرآن ما رجعت إليه لا ما تراجعت عنه
     if (r) toast(r.restored_as
-      ? `استُرجعت النسخة ${r.restored} وحُفظت باسم النسخة ${r.restored_as.number}، وحُفظ ما قبلها باسم النسخة ${r.backup.number}. الدفعات الجديدة تُثبَّت على ${r.restored_as.number}، والقائمة باقية على نسخها حتى ترقّيها.`
+      ? `استُرجعت النسخة ${r.restored} وحُفظت باسم النسخة ${r.restored_as.number}، وحُفظ ما قبلها باسم النسخة ${r.backup.number}. الدفعات الجديدة تُثبَّت على ${r.restored_as.number}، والقائمة باقية على نسخها الآن: رقِّها من ملفها، أو تنتقل مع نسخة تنشرها لاحقًا إن كان التعديل آمنًا.`
       : `استُرجعت النسخة ${r.restored} إلى المسودة، وحُفظ ما قبلها باسم النسخة ${r.backup.number}. ${r.restored_note || ''} احفظ نسخة بعد إصلاحها، فأحدث نسخة الآن هي ${r.backup.number}.`);
   };
   const showCompare = async (v) => setCompare({ v, r: await L('admin.program-compare', { version_id: v.id }) });
@@ -302,6 +305,11 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
     if (!r.success) return toast(r.message);
     if (r.unchanged) return toast('الدفعة على أحدث نسخة');
     setCompare({ cohort: c, pin: !c.program_version_id, r: { ...r, version: r.to } });
+  };
+  const lockVersion = async (c) => {
+    const on = !c.version_locked;
+    if (!(await confirm(on ? VERSION_LOCK_AR.askLock(c.name) : VERSION_LOCK_AR.askUnlock(c.name), { ok: on ? VERSION_LOCK_AR.lock : VERSION_LOCK_AR.unlock }))) return;
+    act('admin.cohort-save', { id: c.id, version_locked: on }, on ? VERSION_LOCK_AR.locked : VERSION_LOCK_AR.unlocked);
   };
   const editCert = async (p) => {
     const g = await L('admin.cert-settings');
@@ -340,14 +348,15 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
         <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && setCompare(null)}>
           <div className="la-form mi-form" role="dialog" aria-modal="true" aria-label="الفرق">
             {!compare.r.success ? <div className="la-err">{compare.r.message}</div> : <>
-              <h3>{compare.cohort ? `${compare.pin ? 'تثبيت' : 'ترقية'} «${compare.cohort.name}» ${compare.pin ? 'على' : 'إلى'} النسخة ${compare.r.version.number}` : `النسخة ${compare.r.version.number} مقارنة بالبرنامج الحالي`}</h3>
-              <p className="la-muted">{compare.cohort ? (compare.pin ? 'الفرق بين ما تمر به الدفعة الآن (البرنامج كما هو) وهذه النسخة. بعد التثبيت لا يصل إليها تعديل على البرنامج حتى ترقّيها.' : 'ما سيتغير على مشاركي الدفعة. تقدمهم فيما بقي من متطلبات محفوظ.') : 'ما تغيّر في البرنامج منذ هذه النسخة.'}</p>
+              <h3>{compare.cohort ? `${compare.pin ? 'ربط' : 'ترقية'} «${compare.cohort.name}» ${compare.pin ? 'بالنسخة' : 'إلى النسخة'} ${compare.r.version.number}` : `النسخة ${compare.r.version.number} مقارنة بالبرنامج الحالي`}</h3>
+              <p className="la-muted">{compare.cohort ? (compare.pin ? 'الفرق بين ما تمر به الدفعة الآن (البرنامج كما هو) وهذه النسخة. بعدها لا يصل إليها إلا ما يُنشر نسخةً.' : 'ما سيتغير على مشاركي الدفعة. تقدمهم فيما بقي من متطلبات محفوظ.') : 'ما تغيّر في البرنامج منذ هذه النسخة.'}</p>
               <DiffList diff={compare.r.diff} />
               {compare.cohort && <UpgradeImpact r={compare.r} />}
               {compare.cohort && compare.r.rubric_locked && <p className="la-muted small" data-testid="upgrade-rubric-locked"><span className="la-chip">{RUBRIC_ONE_AR.locked}</span> {RUBRIC_ONE_AR.lockedHint(10)}</p>}
+              {compare.cohort && compare.r.rules_locked && <p className="la-note" role="note" data-testid="upgrade-rules-locked">{VERSION_HOLD_AR.rulesSuper()}.</p>}
             </>}
             <div className="la-row">
-              {compare.cohort && !compare.r.blocked && <button className="btn-sm primary" onClick={async () => { const { cohort: c, pin } = compare; const to = compare.r.version.id; setCompare(null); await act('admin.cohort-upgrade', { id: c.id, confirm: true, ...(to ? { version_id: to } : {}) }, pin ? 'ثُبّتت الدفعة' : 'رُقّيت الدفعة'); }}>{compare.pin ? 'ثبّت الدفعة' : 'رقِّ الدفعة'}</button>}
+              {compare.cohort && !compare.r.blocked && <button className="btn-sm primary" onClick={async () => { const { cohort: c, pin } = compare; const to = compare.r.version.id; setCompare(null); await act('admin.cohort-upgrade', { id: c.id, confirm: true, ...(to ? { version_id: to } : {}) }, pin ? 'رُبطت الدفعة بالنسخة. تتلقى التحديث الآمن تلقائيًا' : 'رُقّيت الدفعة'); }}>{compare.pin ? `اربط الدفعة بالنسخة ${compare.r.version.number}` : 'رقِّ الدفعة'}</button>}
               <button className="btn-sm ghost" onClick={() => setCompare(null)}>إغلاق</button>
             </div>
           </div>
@@ -377,8 +386,8 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
       // خطة المراحل في تبويب «الرحلة» (القرار 23): بند الجاهزية وكل زر للمواعيد يفتحه، لا نافذة ثانية
       edit: () => editCohort(shown), reload: load,
       team: () => setGroups(shown), vis: () => setVis(shown),
-      journey: () => onEditJourney(shown.program_id), upgrade: () => upgrade(shown), pin: () => upgrade(shown),
-      cert: prog && (() => editCert(prog)), final: prog && (() => setFinalCfg(prog)), capstone: prog && (() => setCapCfg(prog)),
+      journey: () => onEditJourney(shown.program_id), upgrade: () => upgrade(shown), pin: () => upgrade(shown), lock: () => lockVersion(shown),
+      cert: prog && (() => editCert(prog)), final: prog && (() => setFinalCfg({ ...prog, forCohort: shown })), capstone: prog && (() => setCapCfg(prog)),
       org: shown.organization_id && (() => navigate({ ctx: 'leaders', tab: 'orgs', id: shown.organization_id })),
       other: (x) => onCohort(x.other), activities: () => { window.location.hash = `#/leaders/activities?cohort=${encodeURIComponent(shown.id)}`; },
       participants: () => { window.location.hash = people; }, approve: () => { window.location.hash = `${people}&status=pending_approval`; },
@@ -408,7 +417,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
             <b className="prog-name">{p.name}</b> {p.is_default && <small className="la-chip">الافتراضي</small>}{' '}
             <StatusChip status={st} labels={PROGRAM_VERSION_STATE} tones={PROGRAM_VERSION_STATE_TONE} className="ver-chip" />
             {canWrite && canSaveVersion(st) && <> <button type="button" className="btn-sm ghost" aria-label={`احفظ نسخة لبرنامج «${p.name}»`} aria-describedby={st === 'draft' ? `draft-note-${p.id}` : undefined} onClick={() => saveVersion(p)}>احفظ نسخة</button></>}
-            {st === 'draft' && <p className="la-muted" id={`draft-note-${p.id}`}>ما عدّلته في رحلة البرنامج لا يصل إلى أي دفعة حتى تحفظه نسخة وترقّي الدفعة إليها.</p>}
+            {st === 'draft' && <p className="la-muted" id={`draft-note-${p.id}`}>في البرنامج تعديل لم يُنشر. {VERSION_FLOW_AR.draft}</p>}
             <dl className="prog-meta">
               <div><dt>المتطلبات</dt><dd>{p.requirements}</dd></div>
               <div><dt>آخر نسخة</dt><dd>{last ? <>{last.number}، {last.label} <span className="la-muted">· {date(last.created_at)}</span></> : (p.requirements ? 'تُحفظ مع أول دفعة' : 'لا نسخة ولا دفعة حتى تُبنى رحلته')}</dd></div>
@@ -477,20 +486,18 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
       {pendingDeputies > 0 && <p className="la-note warn small" role="status" data-testid="deputy-pending-count">{DEPUTY_PENDING_AR.count(pendingDeputies)} <button type="button" className="la-link" aria-pressed={onlyPending} onClick={() => setOnlyPending((x) => !x)}>{onlyPending ? 'اعرض الكل' : 'اعرضها وحدها'}</button></p>}
       <div className="table-wrap prog-cohorts">
         <table className="data-table">
-          <thead><tr><th>الدفعة</th><th>الجهة</th><th>البرنامج</th><th>النسخة</th><th>المدة</th><th>الحالة</th><th>الأعضاء</th><th>الجاهزية</th><th /></tr></thead>
+          <thead><tr><th>الدفعة</th><th>المدة</th><th>النسخة</th><th>الأعضاء</th><th>الجاهزية</th><th /></tr></thead>
           <tbody>
-            {!d.cohorts.length && <tr><td colSpan={9}><Empty compact title="لا دفعات بعد" hint="الدفعة تجمع مشاركي جهة في برنامج بمواعيده ومستشاره. بلا دفعة لا قاعة حية ولا جلسات.">{canWrite && <button className="btn-sm primary" type="button" onClick={() => onWizard({})}>+ دفعة جديدة</button>}</Empty></td></tr>}
+            {!d.cohorts.length && <tr><td colSpan={6}><Empty compact title="لا دفعات بعد" hint="الدفعة تجمع مشاركي جهة في برنامج بمواعيده ومستشاره. بلا دفعة لا قاعة حية ولا جلسات.">{canWrite && <button className="btn-sm primary" type="button" onClick={() => onWizard({})}>+ دفعة جديدة</button>}</Empty></td></tr>}
             {d.cohorts.filter((c) => !onlyPending || c.deputy_pending === true).map((c) => {
               const v = versionOf(c), latest = latestOf(c.program_id);
               return (
                 <tr key={c.id}>
-                  <td><button className="la-link" onClick={() => onCohort(c.id)}><b>{c.name}</b></button>{c.is_default && <> <small className="la-chip">المفتوحة</small></>}{c.level_mode === 'uniform' && <> <small className="la-chip">متجانس · {LVL[c.content_level]}</small></>}{c.project_mode === 'group' && <> <small className="la-chip">مشروع جماعي</small></>}{c.deputy_pending === true && <> <small className="la-chip warn">{DEPUTY_PENDING_AR.chip}</small></>}</td>
-                  <td>{c.is_default ? 'من ليس له جهة' : orgName(c.organization_id) || 'أفراد'}</td>
-                  <td>{progName(c.program_id)}</td>
+                  <td><button className="la-link" onClick={() => onCohort(c.id)}><b>{c.name}</b></button>{c.is_default && <> <small className="la-chip">المفتوحة</small></>}{c.level_mode === 'uniform' && <> <small className="la-chip">متجانس · {LVL[c.content_level]}</small></>}{c.project_mode === 'group' && <> <small className="la-chip">مشروع جماعي</small></>}{c.deputy_pending === true && <> <small className="la-chip warn">{DEPUTY_PENDING_AR.chip}</small></>}
+                    <small className="la-muted cj-of">{c.is_default ? 'من ليس له جهة' : orgName(c.organization_id) || 'أفراد'} · {progName(c.program_id)}</small></td>
+                  <td>{cohortStateAr(c)}{(c.starts_on || c.ends_on) && <small className="la-muted cj-dur">{[dateOnly(c.starts_on), dateOnly(c.ends_on)].filter(Boolean).join(' إلى ')}</small>}</td>
                   <td>{v ? `النسخة ${v.number}` : <small className="la-chip warn" title="تتبع البرنامج كما هو: كل تعديل على رحلته يصل إلى أعضائها فورًا">غير مثبتة</small>}
-                    {latest && (!v || latest.id !== v.id) && canWrite && <> <button className="la-link" onClick={() => upgrade(c)}>{v ? 'رقِّ إلى' : 'ثبّت على'} {latest.number}</button></>}</td>
-                  <td>{[dateOnly(c.starts_on), dateOnly(c.ends_on)].filter(Boolean).join(' إلى ')}</td>
-                  <td>{cohortStateAr(c)}</td>
+                    {latest && (!v || latest.id !== v.id) && canWrite && <> <button className="la-link" onClick={() => upgrade(c)}>{v ? 'رقِّ إلى' : 'اربط بالنسخة'} {latest.number}</button></>}</td>
                   <td title="من يتبع الدفعة فعلًا: المسجّل فيها صراحة ومن انضم بجهتها. هو العدد نفسه في المجموعات والقاعة.">{c.members ?? c.enrolled ?? 0}{c.enrolled > 0 && c.enrolled !== c.members && <> <small className="la-muted">({c.enrolled} بتسجيل صريح)</small></>}</td>
                   <td>{(() => { const h = cohortHub({ cohort: c, cohorts: d.cohorts, orgs: d.organizations, programs }); return <span className={`la-chip ${h.missing || h.unchecked ? 'warn' : 'ok'}`}>{hubSummary(h)}</span>; })()}</td>
                   {/* فعل أساسي واحد لكل صف (تدقيق 2026-11-23): «افتح ملف الدفعة»، والبقية في قائمة ⋯ */}

@@ -14,6 +14,7 @@ import { cohortOf, defaultProgramId, journeyDefinition, personalDefinition } fro
 import { isListed, listed, simulated } from './counting.ts';
 
 type Body = Record<string, any>;
+const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/.test(String(v || ''));
 type Actor = { email: string };
 
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -130,26 +131,46 @@ function snapshotOf(x: { serial: string; issuedAt: string; name_ar: string; name
   };
 }
 
-// الدفعة كما تحددها رحلة المشارك (تسجيله، أو دفعة جهته، أو المفتوحة)، وبرنامجها
-async function buildSnapshot(p: any, serial: string, issuedAt: string, final: FinalRef | null = null) {
-  const [cfg, pl, org, { cohort }] = await Promise.all([
+// دفعة الشهادة: دفعته الحالية ما دامت على برنامج الشهادة (أو لا يُعرف برنامجها)، وإلا دفعته في ذلك البرنامج من إلحاقاته، والمسحوب
+// منها يبقي دفعته، ثم المفتوحة العامة إن كانت عليه. elsewhere: دفعته الحالية على برنامج آخر، أي أنه انتقل بعد إتمامه
+async function cohortForProgram(p: any, programId: string | null): Promise<{ cohort: any; elsewhere: boolean }> {
+  const { cohort } = await cohortOf(p);
+  if (!programId || !cohort?.program_id || cohort.program_id === programId) return { cohort, elsewhere: false };
+  const enr = (must(await db.from('enrollments').select('cohort_id, status, created_at').eq('participant_id', p.id)) ?? []) as any[];
+  const ids = [...new Set(enr.map((e) => e.cohort_id).filter(Boolean))];
+  const rows = ids.length ? (must(await db.from('cohorts').select('*').in('id', ids)) ?? []) as any[] : [];
+  const at = (c: any) => String(enr.filter((e) => e.cohort_id === c.id).map((e) => e.created_at || '').sort().at(-1) || '');
+  const past = rows.filter((c) => c.program_id === programId).sort((x, y) => at(y).localeCompare(at(x)))[0]
+    || ((must(await db.from('cohorts').select('*').eq('is_default', true)) ?? []) as any[]).find((c) => c.program_id === programId) || null;
+  return { cohort: past, elsewhere: true };
+}
+
+// حقائق إتمام البرنامج كما كُتبت يوم إصدار الشهادة: تبقى في تصحيح شهادة من انتقل بعدها إلى برنامج آخر
+const COMPLETION_FIELDS = ['program_ar', 'program_en', 'track_ar', 'track_en', 'hours', 'start', 'end', 'cohort_ar', 'content_release'] as const;
+
+// الدفعة وبرنامجها من cohortForProgram. old: الشهادة المصحَّحة بلقطتها وبرنامجها
+type OldCert = { snapshot: any; program_id: string | null; issued_at?: string | null };
+async function buildSnapshot(p: any, serial: string, issuedAt: string, final: FinalRef | null = null, old: OldCert | null = null) {
+  const programId = final?.program_id || old?.program_id || null;
+  const [cfg, pl, org, { cohort, elsewhere }] = await Promise.all([
     settings(),
     db.from('placements').select('dimension, level').eq('participant_id', p.id),
     orgRow(p.organization_id),
-    cohortOf(p),
+    cohortForProgram(p, programId),
   ]);
   const levels = Object.fromEntries((pl.data || []).map((x: any) => [x.dimension, x.level]));
   const key = trackKey(levels);
   const [track, prCert, def] = await Promise.all([
     // الشهادة تحمل اسم ملف التعريف الذي رآه المشارك، لا عنوان المسار الداخلي
     key ? displayTitles().then((t) => (t[key] ? { title_ar: t[key].ar, title_en: t[key].en } : null)) : null,
-    programCert(cohort?.program_id || await defaultProgramId()),
-    journeyDefinition(p).then((d) => personalDefinition(p, d)),
+    programCert(programId || cohort?.program_id || await defaultProgramId()),
+    // من انتقل ولا دفعة معروفة له في برنامج الشهادة: لا تُحسب ساعاته من رحلة برنامج آخر
+    elsewhere && !cohort ? null : journeyDefinition(p, elsewhere ? cohort : null).then((d) => personalDefinition(p, d)),
   ]);
   // الساعات المكتوبة في الإعداد تتقدم؛ وإلا فمن أنشطة رحلة المشارك نفسها
   const profile = profileFor(cfg, prCert, org?.cert);
   // ولا تُكتب ناقصة: نشاط بلا مدة يعني أن الحساب غير مكتمل، فتُترك فارغة كما كانت
-  if (profile.hours == null) {
+  if (profile.hours == null && def) {
     const h = programHours(def.requirements, levels);
     if (!h.missing.length && h.hours) profile.hours = h.hours;
   }
@@ -161,8 +182,14 @@ async function buildSnapshot(p: any, serial: string, issuedAt: string, final: Fi
   });
   // D02: إصدار المحتوى الذي أتم عليه البرنامج، في اللقطة لا في التوقيع
   const release = { content_release: (cohort as any)?.content_release ?? null };
+  // وجهته وموقّعها يبقيان إن انتقل بعدها إلى جهة أخرى أيضًا؛ ومن بقي في جهته تتبع شهادته إعدادها الحالي (reissueOrg)
+  const orgMoved = !!old && (old.snapshot.org?.id || null) !== (p.organization_id || null);
+  const keep = [...COMPLETION_FIELDS, ...(orgMoved ? ['org', 'signatories'] : [])];
+  const kept: Record<string, unknown> = old && elsewhere ? Object.fromEntries(keep.filter((k) => k in old.snapshot).map((k) => [k, old.snapshot[k]])) : {};
+  // تاريخ الإصدار الأول يبقى مع كل تصحيح: به يُعرف ما سبق الدفعة المستردة (revokeForRefund)، وليس في التوقيع
+  if (old) kept.first_issued_at = firstIssued(old);
   // D05: نوع الشهادة وقرار الختامي وإصدار معادلته وبرنامجه
-  return final ? { ...snap, ...release, kind: 'completion_success', decision: final.decision, formula_version: final.formula_version ?? null, program_id: final.program_id } : { ...snap, ...release };
+  return final ? { ...snap, ...release, ...kept, kind: 'completion_success', decision: final.decision, formula_version: final.formula_version ?? null, program_id: final.program_id } : { ...snap, ...release, ...kept, ...(programId ? { program_id: programId } : {}) };
 }
 
 export type FinalRef = { decision: string; formula_version?: number | null; program_id: string };
@@ -171,16 +198,52 @@ export { PASSING } from './final.js';
 import { PASSING } from './final.js';
 import { passingDecision } from './pass.js';
 
+// ── شهادة لكل برنامج ──
+// برنامج الشهادة من لقطتها (program_id). والقديمة بلا برنامج يُشتق برنامجها من آخر ختامي ناجح اعتُمد قبل إصدارها، وإلا فمن
+// الإلحاق الذي كان عليه يوم إصدارها ولو سُحب بعده. وما لا يُشتق (null) يطابق أي برنامج كما كان. فلا يلغي قرار في برنامج شهادة
+// برنامج آخر، ولا يمنع شهادته. والقاعدة نفسها في دمج الحسابين (merge_participants)
+type CertRow = { id: string; status: string; snapshot?: any; issued_at?: string | null; [k: string]: any };
+const newest = (a: CertRow, b: CertRow) => String(b.issued_at || '').localeCompare(String(a.issued_at || ''));
+const firstIssued = (c: { snapshot?: any; issued_at?: string | null }): string | null => c.snapshot?.first_issued_at || c.issued_at || null;
+type Past = { finals: any[]; enrollments: { program_id: string | null; created_at: string }[] };
+function programOfCert(c: CertRow, past: Past): string | null {
+  if (c.snapshot?.program_id) return c.snapshot.program_id;
+  const at = Date.parse(String(firstIssued(c) || ''));
+  const before = (rows: any[], key: string) => rows.filter((r) => Date.parse(r[key]) <= at).sort((x, y) => Date.parse(y[key]) - Date.parse(x[key]))[0]?.program_id ?? null;
+  return before(past.finals.filter((f) => passingDecision(String(f.decision || ''))), 'decided_at') ?? before(past.enrollments, 'created_at');
+}
+// ما يُشتق منه برنامج الشهادات القديمة لهؤلاء: ختامياتهم المعتمدة، وإلحاقاتهم ببرامج دفعاتها. لا تُقرأ إلا لمن له شهادة بلا برنامج
+const NO_PAST: Past = { finals: [], enrollments: [] };
+async function pastOf(ids: string[]): Promise<Map<string, Past>> {
+  if (!ids.length) return new Map();
+  const [finals, enr] = await Promise.all([
+    allFor(ids, () => db.from('final_evaluations').select('participant_id, program_id, decision, decided_at').eq('status', 'approved').order('participant_id').order('program_id')),
+    allFor(ids, () => db.from('enrollments').select('id, participant_id, cohort_id, created_at').order('id')),
+  ]);
+  const cohorts = await allFor([...new Set(enr.map((e: any) => e.cohort_id).filter(Boolean))] as string[], () => db.from('cohorts').select('id, program_id').order('id'), 'id');
+  const program = new Map(cohorts.map((c: any) => [c.id, c.program_id]));
+  return new Map(ids.map((id) => [id, {
+    finals: finals.filter((f: any) => f.participant_id === id),
+    enrollments: enr.filter((e: any) => e.participant_id === id && program.get(e.cohort_id)).map((e: any) => ({ program_id: program.get(e.cohort_id) as string, created_at: e.created_at })),
+  }]));
+}
+async function certsOfProgram(participantId: string, programId: string, statuses: string[]): Promise<CertRow[]> {
+  const rows = (must(await db.from('certificates').select('id, status, snapshot, issued_at, revoked_at, revoke_reason').eq('participant_id', participantId).in('status', statuses),
+    'تعذّر التحقق من حال الشهادة') ?? []) as CertRow[];
+  const past = (rows.some((c) => !c.snapshot?.program_id) ? await pastOf([participantId]) : new Map()).get(participantId) || NO_PAST;
+  return rows.filter((c) => [null, programId].includes(programOfCert(c, past))).sort(newest);
+}
+
 // حساب العرض لا يصدر له صف شهادة ولا رقم تسلسلي من أي مسار (اعتماد ختامي، تأكيد اسم، إعادة إصدار): الحارس هنا عند
 // الكتابة الوحيدة، ومعاينة القالب (preview) لا تكتب شيئًا فتبقى له في المرحلة التالية من التصور
 const DEMO_NO_CERT_AR = 'الحساب التجريبي لا تصدر له شهادة';
-async function insertCertificate(p: any, by: string | null, final: FinalRef | null = null) {
+async function insertCertificate(p: any, by: string | null, final: FinalRef | null = null, old: OldCert | null = null) {
   if (simulated(p)) throw new Fail(DEMO_NO_CERT_AR, 400, 'demo');
   if (!String(p.full_name || '').trim()) throw new Fail('اسم المشارك مطلوب قبل إصدار الشهادة');
   const issuedAt = new Date().toISOString();
   for (let i = 0; i < 4; i++) {
     const serial = newSerial();
-    const snapshot = await buildSnapshot(p, serial, issuedAt, final);
+    const snapshot = await buildSnapshot(p, serial, issuedAt, final, old);
     const { data, error } = await db.from('certificates')
       .insert({ serial, participant_id: p.id, snapshot, signature: await signCertificate(signed(snapshot)), issued_at: issuedAt, issued_by: by })
       .select('id, serial').single();
@@ -195,7 +258,12 @@ async function insertCertificate(p: any, by: string | null, final: FinalRef | nu
     }
     // تصادم الرقم نادر جدًا: نعيد بالرقم التالي. غير ذلك (شهادة سارية موجودة مثلًا) يُرفع
     if (!String(error.message).includes('certificates_serial_key')) {
-      if (String(error.message).includes('certificates_one_valid')) return null;
+      if (String(error.message).includes('certificates_one_valid')) {
+        // سارية للبرنامج نفسه سبقت (طلبان معًا): لا شيء ينقصه. وسارية لبرنامج آخر يمنعها الفهرس القديم وحده (قبل ترحيل
+        // 20261223120000): تعذّر معلن، فلا يَعِد بريد القرار بشهادة لم تصدر
+        if (!final || (await certsOfProgram(p.id, final.program_id, ['valid'])).length) return null;
+        throw new Fail('تعذّر إصدار شهادة البرنامج الثاني قبل ترحيل قاعدة البيانات', 503, 'cert_index_old');
+      }
       throw new Fail('تعذّر إصدار الشهادة', 500);
     }
   }
@@ -205,13 +273,14 @@ async function insertCertificate(p: any, by: string | null, final: FinalRef | nu
 // ── دورة الشهادة من التقييم الختامي (D05) ──
 // يُستدعى عند اعتماد التقييم الختامي. اجتاز أو اجتاز بملاحظات: تصدر، أو تُعاد المعلّقة لإعادة الفتح إن طابق قرارها،
 // وإلا تُستبدل بجديدة. المعلّقة يدويًا لا يعيدها اعتماد. يُمدَّد أو لم يجتز: لا يصدر شيء، وتُلغى المعلّقة.
+// كله داخل برنامج التقييم وحده (certsOfProgram): شهادات برامجه الأخرى لا تُمس
 export async function onFinalApproved(participantId: string, final: FinalRef, by: string | null) {
   const cfg = await settings();
-  const { data: certs } = await db.from('certificates').select('id, status, snapshot, revoke_reason').eq('participant_id', participantId).in('status', ['valid', 'suspended']);
-  const valid = (certs || []).find((c: any) => c.status === 'valid');
-  const suspended = (certs || []).find((c: any) => c.status === 'suspended');
+  const certs = await certsOfProgram(participantId, final.program_id, ['valid', 'suspended']);
+  const valid = certs.find((c) => c.status === 'valid');
+  const suspended = certs.find((c) => c.status === 'suspended');
   if (!passingDecision(final.decision)) {
-    for (const c of [valid, suspended]) if (c) await setStatus(c.id, 'revoked', by || 'system', `قرار ختامي: ${final.decision}`);
+    for (const c of certs) await setStatus(c.id, 'revoked', by || 'system', `قرار ختامي: ${final.decision}`);
     return null;
   }
   if (valid) return null;
@@ -252,19 +321,30 @@ export function certificateNotice(c: any) {
   return 'اعتُمد التقييم';
 }
 
-// بعد تأكيد الاسم: إن كان التقييم الختامي معتمدًا بقرار ناجح ولا شهادة سارية، تصدر الآن بقرار التقييم نفسه.
+// بعد تأكيد الاسم: كل برنامج اعتُمد تقييمه الختامي بقرار ناجح ولا شهادة سارية له، تصدر شهادته الآن بقرار تقييمه نفسه، الأقدم أولًا.
 // ما أُلغي أو عُلّق بعد آخر اعتماد (استرداد، أو إجراء يدوي، أو إعادة فتح جارية) يبقى كما هو: التأكيد لا يعيده ولا يصدر بدلًا منه
-export async function issueAfterNameConfirm(participantId: string) {
-  const { data: rec } = await db.from('final_evaluations').select('program_id, decision, snapshot, status, decided_at')
-    .eq('participant_id', participantId).eq('status', 'approved').order('decided_at', { ascending: false }).limit(1).maybeSingle();
-  if (!rec) return null;
-  const decision = String(rec.decision || rec.snapshot?.decision || '');
-  if (!passingDecision(decision)) return null;
-  const { data: stopped, error } = await db.from('certificates').select('status, revoked_at').eq('participant_id', participantId).in('status', ['suspended', 'revoked']);
-  if (error) throw new Fail('تعذّر التحقق من حال الشهادة', 500, 'db_error');
-  const last = Date.parse(rec.decided_at) || -Infinity;
-  if ((stopped || []).some((c: any) => standsAfter(c, last))) return null;
-  return onFinalApproved(participantId, { decision, formula_version: rec.snapshot?.config_version ?? null, program_id: rec.program_id }, null);
+export async function issueAfterNameConfirm(participantId: string, by: string | null = null) {
+  const recs = (must(await db.from('final_evaluations').select('program_id, decision, snapshot, status, decided_at')
+    .eq('participant_id', participantId).eq('status', 'approved').order('decided_at', { ascending: true }), 'تعذّر التحقق من حال الشهادة') ?? []) as any[];
+  let out: any = null;
+  let failure: unknown = null;
+  for (const rec of recs) {
+    const decision = String(rec.decision || rec.snapshot?.decision || '');
+    if (!passingDecision(decision)) continue;
+    // تعذّر شهادة برنامج لا يحجب شهادة غيره، ويُرفع بعد إكمالها
+    try {
+      const last = Date.parse(rec.decided_at) || -Infinity;
+      if ((await certsOfProgram(participantId, rec.program_id, ['suspended', 'revoked'])).some((c) => standsAfter(c, last))) continue;
+      const r: any = await onFinalApproved(participantId, { decision, formula_version: rec.snapshot?.config_version ?? null, program_id: rec.program_id }, by);
+      if (r && (r.serial || !out?.serial)) out = r;
+    } catch (e) {
+      failure = e;
+      await alertOps('certificate_issue', { participant: participantId, message: String((e as Error)?.message || e).slice(0, 200) });
+    }
+  }
+  // صدرت واحدة: يراها صاحبها الآن، والمتعذّرة أُبلغ بها التشغيل ويظهر صاحبها في «لم تصدر شهاداتهم»
+  if (failure && !out) throw failure;
+  return out;
 }
 
 // سبب تعليق إعادة الفتح كما يُخزَّن في revoke_reason: به يُفرَّق عن التعليق اليدوي، فلا يعيد الاعتماد غيره
@@ -273,16 +353,17 @@ const forReopen = (c: any) => String(c?.revoke_reason || '').startsWith(REOPEN_R
 // قاعدة heldCertificates نفسها: الإلغاء أو التعليق قائم بعد الاعتماد ما لم يثبت أنه قبله، فلا يُتجاوز عند الشك
 const standsAfter = (c: any, last: number) => !(Date.parse(c.revoked_at) < last);
 
-// إعادة فتح التقييم الختامي تعلّق الشهادة السارية حتى يُعتمد من جديد
-export async function suspendForReopen(participantId: string, by: string, note: string) {
-  const { data: c } = await db.from('certificates').select('id').eq('participant_id', participantId).eq('status', 'valid').maybeSingle();
-  if (c) await setStatus(c.id, 'suspended', by, `${REOPEN_REASON}${note}`.slice(0, 500));
+// إعادة فتح التقييم الختامي تعلّق شهادة برنامجه السارية حتى يُعتمد من جديد
+export async function suspendForReopen(participantId: string, by: string, note: string, programId: string) {
+  for (const c of await certsOfProgram(participantId, programId, ['valid'])) await setStatus(c.id, 'suspended', by, `${REOPEN_REASON}${note}`.slice(0, 500));
 }
 
-// الاسترداد يلغي الشهادة السارية أو المعلّقة (سياسة الاسترداد)
-export async function revokeForRefund(participantId: string) {
-  const { data: certs } = await db.from('certificates').select('id').eq('participant_id', participantId).in('status', ['valid', 'suspended']);
-  for (const c of certs || []) await setStatus(c.id, 'revoked', 'creem', 'استرداد الرسوم');
+// الاسترداد يلغي الشهادة السارية أو المعلّقة (سياسة الاسترداد): ما صدر منها بعد الدفعة المستردة وحده، فاسترداد رسم برنامج ثانٍ
+// لا يلغي شهادة الأول، ولو صُحّحت بعدها (firstIssued). وقت مجهول (للدفعة أو للشهادة) يلغي كما كان
+export async function revokeForRefund(participantId: string, paidAt: string | null = null) {
+  const certs = (must(await db.from('certificates').select('id, issued_at, snapshot').eq('participant_id', participantId).in('status', ['valid', 'suspended'])) ?? []) as any[];
+  const paid = Date.parse(String(paidAt || ''));
+  for (const c of certs) if (!(Date.parse(String(firstIssued(c) || '')) < paid)) await setStatus(c.id, 'revoked', 'creem', 'استرداد الرسوم');
 }
 
 // تغيير الحالة بأثره، والحالة المخزنة هي المطلوبة نفسها: تعذّر التعليق يفشل ولا يصير إلغاءً (D05)
@@ -337,9 +418,11 @@ export async function verify(b: Body, ctx: { ip: string | null; ua: string | nul
 
 // ── للمشارك ──
 export async function mine(p: any) {
-  const { data } = await db.from('certificates').select('serial, status, snapshot, issued_at')
-    .eq('participant_id', p.id).eq('status', 'valid').maybeSingle();
-  return { success: true, certificate: data?.snapshot || null, name_locked: !!p.name_locked_at };
+  // certificate الأحدث كما كان، وcertificates كل السارية (شهادة لكل برنامج)، الأحدث أولًا
+  const rows = (must(await db.from('certificates').select('serial, status, snapshot, issued_at')
+    .eq('participant_id', p.id).eq('status', 'valid').order('issued_at', { ascending: false }), 'تعذّر التحقق من شهادتك الآن') ?? []) as any[];
+  const certificates = rows.map((c) => c.snapshot).filter(Boolean);
+  return { success: true, certificate: certificates[0] || null, certificates, name_locked: !!p.name_locked_at };
 }
 
 // ── للإدارة ──
@@ -349,7 +432,7 @@ export async function list(b: Body) {
   const person = b.participant_id ? String(b.participant_id) : null;
   // counting-exempt: السجل يُصفّى بعد سطرين بـlisted، وشهادات شخص بعينه (participant_id) تُعاد كلها لملفه
   let q = db.from('certificates')
-    .select('id, serial, status, issued_at, issued_by, revoked_at, revoked_by, revoke_reason, participant_id, name_ar:snapshot->>name_ar, name_en:snapshot->>name_en, org_id:snapshot->org->>id, org_name:snapshot->org->>name, participants!inner(is_demo, is_test)')
+    .select('id, serial, status, issued_at, issued_by, revoked_at, revoked_by, revoke_reason, participant_id, name_ar:snapshot->>name_ar, name_en:snapshot->>name_en, org_id:snapshot->org->>id, org_name:snapshot->org->>name, program_ar:snapshot->>program_ar, participants!inner(is_demo, is_test)')
     .order('issued_at', { ascending: false }).limit(1000);
   if (person) q = q.eq('participant_id', person); else q = listed(q, 'participants');
   if (b.status) q = q.eq('status', String(b.status));
@@ -377,6 +460,15 @@ export async function issue(_a: Actor, _b: Body) {
   throw new Fail('تصدر الشهادة من اعتماد التقييم الختامي بقرار اجتاز أو اجتاز بملاحظات، لا يدويًا', 409, 'cert_from_final');
 }
 
+// من ظهر في «لم تصدر شهاداتهم» واسمه مؤكد (توقف الإصدار يوم اعتماده، أو تعذّر): تصدر شهادته من تقييمه المعتمد نفسه وبدفعة برنامجه،
+// ولو انتقل بعده إلى برنامج آخر. ليس إصدارًا يدويًا: لا قرار ولا بيانات من المدير، وما أُلغي بعد الاعتماد لا يعود
+export async function issueHeld(a: Actor, b: Body) {
+  if (!isUuid(b.participant_id)) throw new Fail('المشارك غير موجود', 404);
+  const r: any = await issueAfterNameConfirm(String(b.participant_id), a.email);
+  if (!r) throw new Fail('لا شهادة تنتظر الإصدار لهذا المشارك. حدّث الصفحة', 409, 'cert_none_held');
+  return { success: true, serial: r.serial || null, message: certificateNotice(r) };
+}
+
 // الإجراء اليدوي الوحيد: تعليق السارية أو إلغاء السارية والمعلّقة، بتعليل (وصلاحية super في index.ts)
 export async function revoke(a: Actor, b: Body) {
   const reason = String(b.reason || '').trim().slice(0, 500);
@@ -390,12 +482,14 @@ export async function revoke(a: Actor, b: Body) {
 
 // استبدال شهادة سارية بإصدار جديد من البيانات الحالية: القديمة «استُبدلت» وتشير إلى الجديدة
 async function replace(oldId: string, participantId: string, by: string, reason: string) {
-  const { data: old } = await db.from('certificates').select('snapshot').eq('id', oldId).maybeSingle();
+  const { data: old } = await db.from('certificates').select('id, status, snapshot, issued_at').eq('id', oldId).maybeSingle();
+  // برنامج القديمة يُعرف قبل أي كتابة، فلا تأخذ شهادة برنامج سابق دفعة برنامجه الحالي
+  const o: any = old?.snapshot || {};
+  const programId = old ? programOfCert(old as CertRow, (o.program_id ? null : (await pastOf([participantId])).get(participantId)) || NO_PAST) : null;
   must(await db.from('certificates').update({ status: 'replaced', revoked_at: new Date().toISOString(), revoked_by: by, revoke_reason: reason }).eq('id', oldId).eq('status', 'valid'));
   const { data: p } = await db.from('participants').select('*').eq('id', participantId).single();
   // التصحيح يحمل نوع الشهادة وقرارها وإصدار معادلتها من السابقة نفسها، فلا يصير التصحيح إصدارًا جديدًا
-  const o: any = old?.snapshot || {};
-  const fresh = await insertCertificate(p, by, o.kind ? { decision: o.decision, formula_version: o.formula_version, program_id: o.program_id } : null);
+  const fresh = await insertCertificate(p, by, o.kind ? { decision: o.decision, formula_version: o.formula_version, program_id: programId as string } : null, { snapshot: o, program_id: programId, issued_at: old?.issued_at || null });
   if (fresh) await db.from('certificates').update({ replaced_by: fresh.id }).eq('id', oldId);
   return fresh;
 }
@@ -428,9 +522,11 @@ export async function reissueOrg(a: Actor, b: Body) {
   const ids = (ps || []).map((p: any) => p.id);
   if (!ids.length) return { success: true, count: 0 };
   // counting-exempt: شهادات معرّفات مشاركي الجهة المقروءة أعلاه بـlisted
-  const { data: certs } = await db.from('certificates').select('id, participant_id').eq('status', 'valid').in('participant_id', ids);
+  const { data } = await db.from('certificates').select('id, participant_id, org_id:snapshot->org->>id').eq('status', 'valid').in('participant_id', ids);
+  // شهادة صدرت باسم جهته السابقة ليست من شهادات هذه الجهة، فلا يمسها إعدادها
+  const certs = ((data || []) as any[]).filter((c) => !c.org_id || c.org_id === orgId);
   let count = 0;
-  for (const c of certs || []) { if (await replace(c.id, c.participant_id, a.email, reason)) count++; }
+  for (const c of certs) { if (await replace(c.id, c.participant_id, a.email, reason)) count++; }
   await audit('admin', a.email, 'certificate.reissue-org', 'organizations', orgId, null, { reason, count });
   return { success: true, count };
 }
@@ -473,21 +569,25 @@ export async function demoPreview(p: any) {
 // وحالها بسببها في سجل الشهادات: لا يُقال «لم تصدر» ولا يُدلّ على إصدار جديد يخالف الإلغاء. والإلغاء قبل آخر
 // اعتماد (بقرار ختامي سابق مثلًا) لا يُخرجه، فذلك الاعتماد نفسه كان سيصدر شهادة جديدة لو كان الإصدار مفعّلًا
 export async function heldCertificates() {
-  const fe = await all((f, t) => listed(db.from('final_evaluations').select('participant_id, decided_at, participants!inner(full_name, name_confirmed_at, is_demo)')
-    .eq('status', 'approved').in('decision', PASSING), 'participants').order('participant_id').range(f, t));
+  const fe = await all((f, t) => listed(db.from('final_evaluations').select('participant_id, program_id, decision, decided_at, programs(name), participants!inner(full_name, name_confirmed_at, is_demo)')
+    .eq('status', 'approved').in('decision', PASSING), 'participants').order('participant_id').order('program_id').range(f, t));
   if (!fe.length) return [];
   const ids = [...new Set(fe.map((r: any) => r.participant_id as string))];
   // counting-exempt: شهادات أصحاب الاعتماد الختامي المقروئين أعلاه بـlisted
-  const certs = await allFor(ids, () => db.from('certificates').select('participant_id, status, revoked_at').in('status', ['valid', 'suspended', 'revoked']));
-  // آخر اعتماد ناجح لكل مشارك (قد يكون له أكثر من برنامج)
-  const last = new Map<string, number>();
-  for (const r of fe) last.set(r.participant_id, Math.max(last.get(r.participant_id) ?? -Infinity, Date.parse(r.decided_at) || -Infinity));
-  // الملغاة تُخرجه ما لم يثبت أنها أُلغيت قبل آخر اعتماد، فلا يُدلّ على إصدار عند الشك
-  const issued = new Set(certs.filter((c: any) => c.status === 'valid' || c.status === 'suspended'
-    || (c.status === 'revoked' && !(Date.parse(c.revoked_at) < (last.get(c.participant_id) ?? -Infinity)))).map((c: any) => c.participant_id));
-  const out = new Map<string, any>();
-  for (const r of fe) if (!issued.has(r.participant_id)) out.set(r.participant_id, { participant_id: r.participant_id, full_name: r.participants?.full_name, awaiting_name: !r.participants?.name_confirmed_at });
-  return [...out.values()];
+  const rows = await allFor(ids, () => db.from('certificates').select('participant_id, status, issued_at, revoked_at, program_id:snapshot->>program_id, first_issued_at:snapshot->>first_issued_at').in('status', ['valid', 'suspended', 'revoked']));
+  const past = await pastOf([...new Set(rows.filter((c: any) => !c.program_id).map((c: any) => c.participant_id as string))]);
+  const certs = rows.map((c: any) => ({ ...c, program: programOfCert({ ...c, snapshot: { program_id: c.program_id, first_issued_at: c.first_issued_at } }, past.get(c.participant_id) || NO_PAST) }));
+  // آخر اعتماد ناجح لكل مشارك في كل برنامج: من أنهى برنامجين يستحق شهادتين، وشهادة أحدهما لا تُخرجه من انتظار الأخرى
+  const last = new Map<string, any>();
+  const key = (r: any) => `${r.participant_id}|${r.program_id ?? ''}`;
+  const at = (r: any) => Date.parse(r.decided_at) || -Infinity;
+  for (const r of fe) if (!last.has(key(r)) || at(r) > at(last.get(key(r)))) last.set(key(r), r);
+  // الملغاة تُخرجه ما لم يثبت أنها أُلغيت قبل آخر اعتماد، فلا يُدلّ على إصدار عند الشك. ومجهولة البرنامج تطابق أي برنامج
+  const settled = (r: any) => certs.some((c: any) => c.participant_id === r.participant_id && [null, r.program_id].includes(c.program)
+    && (c.status === 'valid' || c.status === 'suspended' || (c.status === 'revoked' && standsAfter(c, at(r)))));
+  return [...last.values()].filter((r) => !settled(r)).map((r) => ({
+    participant_id: r.participant_id, full_name: r.participants?.full_name, program: r.programs?.name || null, awaiting_name: !r.participants?.name_confirmed_at,
+  }));
 }
 
 export async function settingsGet() {

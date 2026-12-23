@@ -154,6 +154,27 @@ describe('صياغة العدد', () => {
 
 import { enrollCohort, ENROLL_CANCELLED } from './cohort-guard.js';
 describe('الإلحاق بدفعة بحارس النقل (enrollCohort)', () => {
+  // من أنهى برنامجه وله مبادرة: نافذة واحدة فيها الاختيار، والجديدة هي المحددة ابتداءً، والاختيار يُرسل دائمًا
+  it('finished: الاختيار داخل السؤال نفسه، ويُرسل new أو keep مع التأكيد', async () => {
+    for (const [answer, initiative] of [[{ checked: true }, 'new'], [{ checked: false }, 'keep']]) {
+      const call = vi.fn().mockResolvedValueOnce({ success: false, code: 'confirm_move', affected: 0, finished: 1, from: [], to: [{ id: 'c2', name: 'ب' }] }).mockResolvedValueOnce({ success: true, enrolled: 1 });
+      const ask = vi.fn().mockResolvedValue(answer);
+      expect((await enrollCohort({ cohort_id: 'c2', participant_ids: ['p1'] }, ask, call)).success).toBe(true);
+      const [text, opts] = ask.mock.calls[0];
+      expect(text).toContain('اعتُمد تقييمه الختامي في برنامجه السابق');
+      expect(text).not.toContain('يفقد');
+      expect([opts.danger, opts.check.checked]).toEqual([false, true]);
+      expect(call.mock.calls[1]).toEqual(['admin.cohort-enroll', { cohort_id: 'c2', participant_ids: ['p1'], confirm_move: true, initiative }]);
+    }
+  });
+  it('finished مع من يفقد رحلته: النصان معًا والسؤال خطِر، والإلغاء لا يرسل شيئًا', async () => {
+    const call = vi.fn().mockResolvedValue({ success: false, code: 'confirm_move', affected: 2, finished: 3, from: [{ id: 'c1', name: 'أ' }], to: [{ id: 'c2', name: 'ب' }] });
+    const ask = vi.fn().mockResolvedValue(false);
+    expect(await enrollCohort({ cohort_id: 'c2', participant_ids: ['p1'] }, ask, call)).toEqual({ success: false, message: ENROLL_CANCELLED });
+    expect(ask.mock.calls[0][0]).toMatch(/مشاركان من «أ»[\s\S]*3 مشاركين من المنقولين/);
+    expect(ask.mock.calls[0][1].danger).toBe(true);
+    expect(call).toHaveBeenCalledTimes(1);
+  });
   it('confirm_move يُسأل عنه، والموافقة تعيد الإرسال بالتأكيد على admin.cohort-enroll', async () => {
     const call = vi.fn().mockResolvedValueOnce({ success: false, code: 'confirm_move', affected: 1, from: [{ id: 'c1', name: 'سفراء' }], to: [{ id: 'c2', name: 'أفراد' }] }).mockResolvedValueOnce({ success: true, enrolled: 1 });
     const ask = vi.fn().mockResolvedValue(true);

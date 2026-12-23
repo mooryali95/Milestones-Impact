@@ -27,6 +27,9 @@ export const EXPORT_TABLES = {
   capstones: ['reviewed_by', 'approved_by'], card_reopen_requests: ['decided_by', 'snapshot'], capstone_updates: [], capstone_shares: [], capstone_share_notes: ['ip_hash'], certificates: ['issued_by', 'revoked_by'], reports: [],
   coaching_sessions: ['confirmed_by'], expert_requests: ['created_by', 'tried'], expert_ratings: [], peer_requests: ['closed_by'],
   cohort_group_members: [], cohort_roles: [], hall_presence: [],
+  // مبادراته في برامج أنهاها ثم بدأ غيرها (initiative-archive.ts): ملك له، وتخرج أجزاؤها بحجب جداولها نفسها (scrubRow).
+  // وأرشيف تصفير الإدارة نسخة استرجاع داخلية لا تخرج (exportable). يُحذف كله مع المشارك
+  capstone_resets: ['reset_by', 'counts'],
   // سبب التسجيل اليدوي (note، 20261119110000) ملاحظة داخلية يكتبها المدير أو المدرب: لا تخرج، ويخرج الحضور وطريقته ووقته كما كان
   workshop_attendance: ['note'],
   // التزاماته بعد الورش ومراجعتها (20261129200000، تصور المرحلة 3): ملك له كاملًا
@@ -85,9 +88,6 @@ export const EXPORT_SKIPPED = {
   capstone_second_opinions: 'طلب رأي ثانٍ داخلي لفريق المراجعة، والحكم النهائي وملاحظته يُصدَّران في capstones',
   // لجنة التحكيم (20261206100000): إسناد داخلي لمحكّم يُحذف مع المشارك بمفتاحه الأجنبي، ونتيجة اللجنة وملخصها في capstone_assessments
   panel_assignments: 'إسناد داخلي لمحكّمي اللجنة، والحكم وملاحظته يُصدَّران في capstones',
-  // أرشيف تصفير المبادرة (admin.capstone-reset، قرار المالك 2026-11-30): نسخة إدارية للاسترجاع من إجاباته نفسها قبل حذفها،
-  // تُحذف مع المشارك عند طلب الحذف (erasure) ولا يراها غير المدير العام
-  capstone_resets: 'أرشيف إداري للاسترجاع من إجاباته نفسها قبل تصفير مبادرته، وما بقي منها يُصدَّر في model_submissions وcapstones',
   // سجل قرار الشهادة (20261205150000): يُحذف مع المشارك بمفتاحه الأجنبي، والقرار نفسه يُصدَّر في final_evaluations
   certificate_decision_log: 'سجل داخلي لقرار الاعتماد بالمعرّفات، والقرار المعتمد يُصدَّر في final_evaluations',
   workshop_scan_receipts: 'إيصال مسح مؤقت (ربع ساعة) أثره الحضور نفسه، وهو يُصدَّر في workshop_attendance، ويُحذف بعد انتهائه بيوم',
@@ -104,6 +104,7 @@ export const isSecretColumn = (name) => SECRET.test(String(name));
 export function exportable(table, row) {
   if (table === 'expert_ratings') return row?.direction === 'to_expert';
   if (table === 'final_evaluations') return row?.status === 'approved';
+  if (table === 'capstone_resets') return row?.archived?.context?.reason === 'new_program';
   return true;
 }
 const F360_RATER_HIDDEN = ['status', 'opened_at', 'submitted_at', 'verified_at'];
@@ -116,6 +117,19 @@ export function scrubRow(table, row) {
   const out = {};
   if (table === 'raters' && row?.phase === 'f360') for (const k of F360_RATER_HIDDEN) extra.add(k);
   for (const [k, v] of Object.entries(row || {})) if (!isSecretColumn(k) && !extra.has(k)) out[k] = v;
+  if (table === 'capstone_resets') out.archived = scrubArchive(row?.archived);
+  return out;
+}
+
+// أجزاء المبادرة المؤرشفة صفوف من جداولها: ما لا يُصدَّر من الجدول لا يُصدَّر من الأرشيف، وما يُصدَّر منه يُحجب بقاعدته نفسها
+const ARCHIVE_TABLE = { capstone: 'capstones', submissions: 'model_submissions' };
+function scrubArchive(archived) {
+  const out = {};
+  for (const [k, v] of Object.entries(archived || {})) {
+    const table = ARCHIVE_TABLE[k] || k;
+    if (k === 'context') out.context = { program: v?.program_name || null, cohort: v?.cohort_name || null };
+    else if (table in EXPORT_TABLES && v) out[k] = Array.isArray(v) ? v.map((r) => scrubRow(table, r)) : scrubRow(table, v);
+  }
   return out;
 }
 

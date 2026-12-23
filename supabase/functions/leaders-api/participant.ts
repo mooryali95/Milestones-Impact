@@ -612,18 +612,18 @@ const trackView = (t: any, audience: 'participant' | 'admin') => !t ? null : {
 
 // الرحلة ونسبة التقدم من مصدر واحد: يستعملها المشارك والإدارة ومنسق الجهة، فلا يرى أحدهم رقمًا غير الآخر
 // مصادر التقييم المستمر من جداولها: اختبارات الكتاب، والنماذج المقيَّمة، وتقييم الخبراء، والمعالم بمعيارها، والمختبر
-async function continuousFor(participantId: string, milestones: any[], programId: string | null) {
-  const [hb, subs, rt, lb, kt, prog, pa] = await Promise.all([
+// finalEval: قواعد التقييم السارية على المشارك (journeyDefinition().final_eval)، من نسخة دفعته لا من مسودة البرنامج
+async function continuousFor(participantId: string, milestones: any[], finalEval: any) {
+  const [hb, subs, rt, lb, kt, pa] = await Promise.all([
     db.from('handbook_progress').select('quiz_score, quiz_total, completed_at, handbook_modules(title_ar)').eq('participant_id', participantId),
     db.from('model_submissions').select('*, learning_models(title_ar)').eq('participant_id', participantId).not('rating', 'is', null),
     db.from('expert_ratings').select('overall, comment, created_at, session_id, request_id').eq('participant_id', participantId).eq('direction', 'to_participant'),
     db.from('lab_attempts').select('item_id, pct, finished_at, lab_items(title_ar)').eq('participant_id', participantId).not('finished_at', 'is', null),
     katonEvents(participantId),
-    programId ? db.from('programs').select('final_eval').eq('id', programId).maybeSingle() : Promise.resolve({ data: null }),
     // إسهامه في طلبات زملائه كما أكّده الخبير أو صحّحه (المرحلة 8)
     db.from('peer_answers').select('status, confirmed_at, updated_at').eq('author_id', participantId).in('status', ['confirmed', 'corrected']),
   ]);
-  const fc = finalConfig((prog as any).data?.final_eval);
+  const fc = finalConfig(finalEval ?? null);
   return continuousAssessment({
     quizzes: (hb.data || []).map((q: any) => ({ ...q, title: q.handbook_modules?.title_ar })),
     models: (subs.data || []).map((m: any) => ({ ...m, title: m.learning_models?.title_ar })),
@@ -743,7 +743,7 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
     ext,
   });
   const [group, continuous] = lite ? [null, null] : await Promise.all([
-    groupOf(p.id, def.cohort?.id || null), continuousFor(p.id, milestones, def.program_id || null),
+    groupOf(p.id, def.cohort?.id || null), continuousFor(p.id, milestones, def.final_eval),
   ]);
   // التقييم الختامي يظهر للمشارك بعد اعتماده فقط، مع ملاحظات الخبير له (ما ينقصه وكيف يستكمله)
   const final = fe?.status === 'approved'
@@ -776,10 +776,7 @@ export async function rosterPayload(p: any, defs: DefMemo | null = null) { retur
 // أو لقطة التقييم المعتمد، وما سواها «لم يُحتسب بعد»
 // pre: ما حمّلته القوائم مجمّعًا (passTallyMany) فلا يُقرأ لكل مشارك: { cap, docCfg }
 async function passChecklistOf(p: any, def: any, journey: any[], fe: any, fc: any, continuous: any, pre: { cap?: any; docCfg?: any } | null = null) {
-  if (fc === undefined) {
-    const finalEval = def.program_id ? (await db.from('programs').select('final_eval').eq('id', def.program_id).maybeSingle()).data?.final_eval ?? null : null;
-    fc = finalConfig(finalEval);
-  }
+  if (fc === undefined) fc = finalConfig(def.final_eval ?? null);
   const formula = passFormulaOf(def.cohort);
   const docEnabled = journey.some((s: any) => (s?.items || []).some((r: any) => r?.kind === 'capstone'));
   const [cap, docCfg]: [any, any] = pre ? [docEnabled ? pre.cap ?? null : null, formula === 2 && docEnabled ? pre.docCfg ?? null : null] : await Promise.all([
@@ -838,12 +835,10 @@ async function buildMe(p: any, audience: 'participant' | 'admin', opts: { checkl
   ]);
   const own = audience === 'participant';
   const withList = opts.checklist !== false;
-  const [finalEval, vis] = await Promise.all([
-    // «كيف تُقيَّم» (D06 وD07): معادلة برنامج المشارك كما تُطبَّق، بلا مفاتيح
-    def.program_id ? db.from('programs').select('final_eval').eq('id', def.program_id).maybeSingle().then((r: any) => r.data?.final_eval ?? null) : null,
-    // ما يراه المشارك من دفعته (visibility.js): تعذّر القراءة يعيد الافتراضي ولا يُسقط الرحلة
-    visibilityOfCohort(def.cohort?.id || null).catch(() => resolveVisibility(null, null)) as Promise<Record<string, boolean>>,
-  ]);
+  // ما يراه المشارك من دفعته (visibility.js): تعذّر القراءة يعيد الافتراضي ولا يُسقط الرحلة
+  const vis: Record<string, boolean> = await visibilityOfCohort(def.cohort?.id || null).catch(() => resolveVisibility(null, null));
+  // «كيف تُقيَّم» (D06 وD07): معادلة برنامج المشارك كما تُطبَّق، بلا مفاتيح
+  const finalEval = def.final_eval ?? null;
   const fc: any = finalConfig(finalEval);
   const cellOf = (d: string, l: string) => (cells.data || []).find((c: any) => c.dimension === d && c.level === l);
   // أجزاء لا يعتمد بعضها على بعض: تُقرأ معًا لا بالتتابع، فزمنها زمن أطولها. تعذّر كل جزء كما كان: ما له بديل يعود ببديله
@@ -1955,18 +1950,15 @@ export async function passTallyMany(rows: any[], journeys: Record<string, any>):
   const ps = (rows || []).filter((r: any) => r?.id && journeys[r.id]?.def);
   if (!ps.length) return out;
   const ids = ps.map((r: any) => r.id);
-  const pids = [...new Set(ps.map((r: any) => journeys[r.id].def.program_id).filter(Boolean))];
   const needCfg = ps.filter((r: any) => passFormulaOf(journeys[r.id].def.cohort) === 2);
-  const [caps, progs, cfgs]: [any[], any[], Map<string, any>] = await Promise.all([
+  const [caps, cfgs]: [any[], Map<string, any>] = await Promise.all([
     allFor(ids, () => db.from('capstones').select('participant_id, status, score, scores, reviewed_at, doc_options').order('participant_id')),
-    pids.length ? db.from('programs').select('id, final_eval').in('id', pids).then((r: any) => r.data || []) : Promise.resolve([]),
     needCfg.length ? capstoneSettingsMany(needCfg).catch(() => new Map()) : Promise.resolve(new Map()),
   ]);
   const capBy = new Map(caps.map((c: any) => [c.participant_id, c]));
-  const fcBy = new Map(progs.map((x: any) => [x.id, finalConfig(x.final_eval ?? null)]));
   for (const r of ps) {
     const j = journeys[r.id];
-    const fc = j.def.program_id ? fcBy.get(j.def.program_id) ?? finalConfig(null) : finalConfig(null);
+    const fc = finalConfig(j.def.final_eval ?? null);
     out[r.id] = await passChecklistOf(r, j.def, j.journey || [], j.fe || null, fc, j.continuous || null, { cap: capBy.get(r.id) || null, docCfg: cfgs.get(r.id) || null })
       .then(passTallyAr).catch(() => null);
   }

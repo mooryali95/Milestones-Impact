@@ -44,7 +44,7 @@ describe('مواضع الاستدعاء', () => {
     expect(cap).toMatch(/change_request: changeRequest,/);
     expect(read('supabase/functions/leaders-api/file.ts')).toMatch(/changeRequestPanel\(pid/);
     expect(part).toMatch(/if \(outsideRequest\(m, edit\)\) throw new Fail\(CHANGE_REQUEST_AR\.outside, 409, 'chapter_outside'\)/);
-    expect(read('supabase/functions/leaders-api/admin.ts')).toMatch(/'capstone_assessments', 'capstone_change_requests', 'capstone_versions'/);
+    expect(read('supabase/functions/leaders-api/initiative-archive.ts')).toMatch(/'capstone_assessments', 'capstone_change_requests', 'capstone_versions'/);
   });
   it('الواجهات: الزر الثالث للخبير والإدارة، و«مطلوب تعديله قبل» للمشارك بلا معرّف ولا صاحب فعل', () => {
     // القرار الثالث في مكوّن القرار الواحد، ويظهر بإعداد البرنامج وحده ولا بعد استنفاد التحسين

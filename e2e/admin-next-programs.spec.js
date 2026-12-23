@@ -127,20 +127,20 @@ test('الدفعات: طريقة التنفيذ لكل نشاط، والترقي
   await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-upgrade' && c.confirm)?.id).toBe('c1');
 });
 
-test('الدفعة غير المثبتة: شارتها وزر «ثبّت على»، والمعاينة بفرق المراحل ومن له تقدم وما يُسقط، ثم التثبيت بنسخة مسماة', async ({ page }) => {
+test('الدفعة غير المثبتة: شارتها وزر «اربط بالنسخة»، والمعاينة بفرق المراحل ومن له تقدم وما يُسقط، ثم التثبيت بنسخة مسماة', async ({ page }) => {
   const calls = await setup(page);
   const row = page.locator('.data-table tbody tr', { hasText: 'الدفعة المفتوحة' });
   await expect(row.locator('.la-chip.warn', { hasText: 'غير مثبتة' })).toBeVisible();
   await expect(page.locator('.la-card', { hasText: 'برنامج القادة' }).first()).toContainText('دفعة غير مثبتة');
-  await row.getByRole('button', { name: 'ثبّت على 2' }).click();
+  await row.getByRole('button', { name: 'اربط بالنسخة 2' }).click();
   const dlg = page.getByRole('dialog', { name: 'الفرق' });
-  await expect(dlg).toContainText('تثبيت «الدفعة المفتوحة» على النسخة 2');
+  await expect(dlg).toContainText('ربط «الدفعة المفتوحة» بالنسخة 2');
   await expect(dlg).toContainText('مراحل أُضيفت: الختام');
   await expect(dlg).toContainText('مراحل تغيّرت: التمهيد');
   await expect(dlg).toContainText('حُذف: تأمل قديم');
   await expect(dlg).toContainText('3 أعضاء لهم تقدم في متطلبات تختفي من الرحلة');
   await expect(dlg).toContainText('تُسقط من خطة الدفعة مراحل ليست في النسخة: التطبيق.');
-  await dlg.getByRole('button', { name: 'ثبّت الدفعة' }).click();
+  await dlg.getByRole('button', { name: /اربط الدفعة بالنسخة/ }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-upgrade' && c.confirm)).toMatchObject({ id: 'c0', version_id: 'v2' });
 });
 
@@ -307,4 +307,42 @@ test('من صفحة الجهة: «دفعة جديدة لهذه الجهة» يف
   await page.evaluate(() => { window.location.hash = '#/leaders/programs?new=o1'; });
   const wiz = page.getByRole('dialog', { name: 'دفعة جديدة' });
   await expect(wiz.getByRole('combobox', { name: 'الجهة' })).toHaveValue('o1');
+});
+
+// حماية الدفعة (2026-12-23): «ثبّت هذه الدفعة» من ملفها بتأكيد يقول أثره، وقواعد التقييم على دفعة بدأت لا تمر بلا سبب مكتوب
+test('ملف الدفعة: التثبيت على النسخة، والترقية التي تغيّر قواعد التقييم تسأل عن السبب', async ({ page }) => {
+  const calls = await setup(page);
+  let locked = false;
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    const json = (x) => { calls.push(b); return route.fulfill({ json: x }); };
+    if (b.action === 'admin.programs') return json({ success: true, programs, cohorts: cohorts.map((c) => ({ ...c, version_locked: c.id === 'c1' && locked })), organizations: [{ id: 'o1', name: 'جمعية سفراء', status: 'active' }] });
+    if (b.action === 'admin.cohort-save') { locked = b.version_locked; return json({ success: true, cohort: { id: 'c1' } }); }
+    if (b.action !== 'admin.cohort-upgrade') return route.fallback();
+    if (b.confirm) return json((b.rules_reason || '').length >= 10 ? { success: true, to: { id: 'v2', number: 2 } } : { success: false, code: 'rules_locked', message: 'اكتب سبب تغيير قواعد التقييم' });
+    return json({ success: true, preview: true, to: { id: 'v2', number: 2, label: 'ب' }, affected: 0, dropped: { delivery: [], schedule: [], stage_modes: [] }, blocked: null, rules_locked: true,
+      diff: { added: [], removed: [], changed: [], stages: { added: [], removed: [], changed: [] }, milestones: { added: [], removed: [], changed: [{ code: 'm1', title: 'خطة الأثر' }] }, rules: ['وزن «القياس النهائي» من 20 إلى 5'] } });
+  });
+  await page.goto(`${BASE}#/leaders/programs/c1`);
+  await page.reload();
+  const row = page.locator('.cohort-tile', { hasText: 'ثبّت هذه الدفعة' });
+  await expect(row).toContainText('تتلقى التحديث الآمن تلقائيًا');
+  await expect(page.getByTestId('version-locked')).toHaveCount(0);
+  await row.click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'ثبّتها على نسختها' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-save')).toEqual(expect.objectContaining({ id: 'c1', version_locked: true }));
+  await expect(page.getByTestId('version-locked')).toHaveText('مثبّتة');
+  await expect(page.getByText('الدفعة مثبّتة على النسخة 1')).toBeVisible();
+  // الترقية من ملفها باقية، والفرق يسمّي المعلم والوزن
+  await page.getByRole('button', { name: 'رقِّ الدفعة' }).first().click();
+  const dlg = page.getByRole('dialog').last();
+  await expect(dlg).toContainText('خطة الأثر');
+  await expect(dlg).toContainText('وزن «القياس النهائي» من 20 إلى 5');
+  await expect(dlg.getByTestId('upgrade-rules-locked')).toBeVisible();
+  await dlg.getByRole('button', { name: 'رقِّ الدفعة' }).click();
+  const why = page.getByRole('dialog').last();
+  await expect(why).toContainText('يغيّر قواعد التقييم على دفعة بدأت');
+  await why.getByRole('textbox').fill('تصحيح وزن قبل المبدئي');
+  await why.getByRole('button', { name: 'تابع بالسبب' }).click();
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-upgrade' && c.confirm).at(-1)).toMatchObject({ id: 'c1', rules_reason: 'تصحيح وزن قبل المبدئي' });
 });
