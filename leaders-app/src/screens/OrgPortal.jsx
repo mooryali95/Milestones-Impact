@@ -24,7 +24,7 @@ import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
 
-import { countAr, ORG_CARD_DRAFT_AR, ORG_LATE_AR, ORG_STUCK_NEXT_AR, ORG_STUCK_REASON_AR, ORG_VIEW_AR as V, CONTACT_EMAIL, fmtNum, fmtPct, FULLY_COMPLETE_AR, FUNNEL, DIM_AR, expertRoleAr, INITIATIVE_STATS_AR, STAFF_MESSAGES_TEXT, DOC_OPEN_FAILED_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, ORG_CARD_DRAFT_AR, ORG_LATE_AR, ORG_STUCK_NEXT_AR, ORG_STUCK_REASON_AR, ORG_VIEW_AR as V, CONTACT_EMAIL, fmtNum, fmtPct, FULLY_COMPLETE_AR, FUNNEL, DIM_AR, expertRoleAr, INITIATIVE_MOVE_AR, INITIATIVE_STATS_AR, STAFF_MESSAGES_TEXT, DOC_OPEN_FAILED_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { stageCountRows } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { READY_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
@@ -227,7 +227,8 @@ function Initiatives({ list, outcomes, perms = {} }) {
   // اسم المبادرة، أو صاحبها حين تكون البطاقة مسودة لم تُرسل (draft_hidden)
   const titleOf = (x) => (x.draft_hidden ? null : x.initiative) || null;
   const nameOf = (x) => titleOf(x) || x.full_name || ORG_CARD_DRAFT_AR;
-  const readable = (x) => !!x.participant_id && (x.status === 'approved' || perms.initiatives === true);
+  // المبادرة السابقة (archive_id) أرقام فقط: فتحها باسم صاحبها يفتح وثيقته الجارية لا هي
+  const readable = (x) => !x.archive_id && !!x.participant_id && (x.status === 'approved' || perms.initiatives === true);
   return (
     <section className="card op-table op-reg" aria-labelledby="op-init-h">
       <div className="ov-hd"><h2 id="op-init-h" className="op-h" tabIndex={-1}>سجل مبادرات الجهة</h2>
@@ -244,9 +245,9 @@ function Initiatives({ list, outcomes, perms = {} }) {
         <caption className="sr-only">سجل مبادرات الجهة</caption>
         <thead><tr><th scope="col">{I.name}</th><th scope="col">{I.status}</th><th scope="col">{I.cost}</th><th scope="col">{I.benefits}</th><th scope="col"><span className="sr-only">{I.doc}</span></th></tr></thead>
         <tbody>{rows.map((x, i) => (
-          <tr key={x.participant_id || x.initiative || i}>
+          <tr key={x.archive_id || x.participant_id || x.initiative || i}>
             {/* الهدف في تلميح العنوان ولقارئ الشاشة، ومتنه في الوثيقة */}
-            <td className="op-name">{titleOf(x) ? <b title={x.objective || undefined}>{x.initiative}</b> : <b className="muted" data-testid="org-card-draft">{ORG_CARD_DRAFT_AR}</b>}{titleOf(x) && x.objective && <span className="sr-only"> {x.objective}</span>}
+            <td className="op-name">{titleOf(x) ? <b title={x.objective || undefined}>{x.initiative}</b> : <b className="muted" data-testid="org-card-draft">{ORG_CARD_DRAFT_AR}</b>}{titleOf(x) && x.objective && <span className="sr-only"> {x.objective}</span>}{x.archive_id && <> <span className="chip" data-testid="org-previous">{INITIATIVE_MOVE_AR.previousTag}</span></>}
               <small className="muted">{[x.full_name, SCOPE_AR[x.scope]].filter(Boolean).join(' · ') || '·'}</small></td>
             <td data-label={I.status} className="op-st"><span>{x.stage ? <span className={`chip ${x.stage.tone}`} data-testid="org-stage">{x.stage.label}</span> : x.status_title}{x.fully_complete ? <> · <span data-testid="org-complete">{FULLY_COMPLETE_AR}</span></> : null}{readinessShown(x.status) && x.readiness != null ? ` · ${fmtPct(x.readiness)}` : ''}</span>
               {x.stage?.appeal_label ? <small className="op-bad">{x.stage.appeal_label}</small> : null}
@@ -258,7 +259,7 @@ function Initiatives({ list, outcomes, perms = {} }) {
               <button type="button" className="btn ghost sm" aria-label={`الوثيقة: ${nameOf(x)}`} onClick={() => open(x)}>{I.doc}</button>
               {perms.export && <button type="button" className="btn sm" disabled={!!busy} data-testid="org-pdf" title={x.stage?.download || I.download} aria-label={`${x.stage?.download || I.download}: ${nameOf(x)}`} onClick={(e) => download(x, false, e.currentTarget)}>{busy === `${x.participant_id}:pdf` ? 'لحظة…' : I.download}</button>}
               {perms.export && perms.clean_download && <button type="button" className="btn ghost sm" disabled={!!busy} data-testid="org-clean" aria-label={`تحميل بلا وسم: ${nameOf(x)}`} onClick={(e) => download(x, true, e.currentTarget)}>{busy === `${x.participant_id}:clean` ? 'لحظة…' : 'تحميل بلا وسم'}</button>}
-            </div> : <span className="small muted">{x.participant_id ? 'تتاح بعد الاعتماد' : '·'}</span>}</td>
+            </div> : <span className="small muted">{x.participant_id && !x.archive_id ? 'تتاح بعد الاعتماد' : '·'}</span>}</td>
           </tr>
         ))}</tbody>
       </table></div>

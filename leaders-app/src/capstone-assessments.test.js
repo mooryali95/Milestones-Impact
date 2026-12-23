@@ -48,7 +48,7 @@ describe('سجل التقييمات', () => {
     // الإعادة وطلب التعديل في الموضع نفسه (المرحلة الثانية): «request» حين حُفظ الطلب، وإلا «return»
     expect(c).toMatch(/recordAssessment\(p, \{ kind: 'expert', decision: request && requestId \? 'request' : 'return'/);
     expect(c).toMatch(/recordAssessment\(p, \{ kind: 'appeal', decision: decision === 'rescored' \? 'rescore' : 'uphold'/);
-    expect(read('supabase/functions/leaders-api/admin.ts')).toMatch(/'capstone_assessments', 'capstone_change_requests', 'capstone_versions'\] as const/);
+    expect(read('supabase/functions/leaders-api/initiative-archive.ts')).toMatch(/'capstone_assessments', 'capstone_change_requests', 'capstone_versions'\] as const/);
   });
   it('الترحيل متسامح، ويسجل اسمه، وقيود النوع والقرار تطابق المنطق', () => {
     expect(SQL.split('\n').slice(0, 15).join('\n')).toMatch(/^-- deploy-gate: tolerant/m);

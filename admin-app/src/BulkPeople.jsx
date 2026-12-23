@@ -62,7 +62,7 @@ export function BulkEnroll({ ids, cohorts, onDone }) {
     if (!(await confirm(`نقل ${participantsAr(ids.length)} إلى دفعة «${c.name}»؟ لا حاجة لهذا لمن انضم برابط جهة الدفعة: يدخلها تلقائيًا. من كان ملحقًا يدويًا بدفعة أخرى يُسحب منها.`))) return;
     setEnrolling(true);
     const r = await enrollCohort({ cohort_id: c.id, participant_ids: ids }, confirm).finally(() => setEnrolling(false));
-    toast(r.success ? `نُقل ${participantsAr(r.enrolled)} إلى دفعة «${c.name}»` : r.message);
+    toast(r.success ? r.warning || `نُقل ${participantsAr(r.enrolled)} إلى دفعة «${c.name}»` : r.message);
     // القائمة تُقرأ من جديد، فيظهر عمود الدفعة والتصدير بالدفعة الجديدة
     if (r.success) { setCohortTo(''); onDone(); }
   };

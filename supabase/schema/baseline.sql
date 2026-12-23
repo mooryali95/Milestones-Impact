@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261223110000_leaders_truthful_intro_texts
+-- as-of migration: 20261223130000_leaders_version_rules_and_lock
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -967,6 +967,7 @@ create table if not exists leaders.cohorts (
   team_enabled boolean default false not null,
   approval_policy jsonb,
   approval_policy_pending boolean default true not null,
+  version_locked boolean default false not null,
   constraint cohorts_approval_policy_check CHECK (((approval_policy IS NULL) OR ((jsonb_typeof(approval_policy) = 'object'::text) AND ((approval_policy ->> 'signers'::text) = ANY (ARRAY['any'::text, 'lead'::text, 'all'::text])) AND ((approval_policy - ARRAY['signers'::text, 'min_evaluations'::text, 'separation'::text]) = '{}'::jsonb) AND ((NOT (approval_policy ? 'min_evaluations'::text)) OR ((approval_policy -> 'min_evaluations'::text) = ANY (ARRAY['0'::jsonb, '1'::jsonb, '2'::jsonb, '3'::jsonb, '4'::jsonb, '5'::jsonb]))) AND ((NOT (approval_policy ? 'separation'::text)) OR ((approval_policy ->> 'separation'::text) = ANY (ARRAY['warn'::text, 'block'::text])))))),
   constraint cohorts_card_gate_chk CHECK ((card_gate = ANY (ARRAY['provisional'::text, 'approval'::text, 'with_document'::text]))),
   constraint cohorts_content_level_check CHECK (((content_level IS NULL) OR (content_level = ANY (ARRAY['beginner'::text, 'intermediate'::text, 'advanced'::text])))),
@@ -4735,7 +4736,7 @@ CREATE INDEX IF NOT EXISTS certificate_checks_serial_idx ON leaders.certificate_
 
 CREATE INDEX IF NOT EXISTS certificate_decision_log_participant_idx ON leaders.certificate_decision_log USING btree (participant_id, created_at);
 
-CREATE UNIQUE INDEX IF NOT EXISTS certificates_one_valid ON leaders.certificates USING btree (participant_id) WHERE (status = 'valid'::text);
+CREATE UNIQUE INDEX IF NOT EXISTS certificates_one_valid ON leaders.certificates USING btree (participant_id, COALESCE((snapshot ->> 'program_id'::text), ''::text)) WHERE (status = 'valid'::text);
 
 CREATE INDEX IF NOT EXISTS certificates_participant_idx ON leaders.certificates USING btree (participant_id);
 
@@ -6727,10 +6728,17 @@ begin
     end loop;
   end if;
 
-  -- الشهادة لا تُحذف: سارية المكرر تصير replaced إن كان للباقي سارية (فهرس certificates_one_valid)، ثم تنتقل كما هي بسجل replaced_by
-  for r in select to_jsonb(x) j, x.id from leaders.certificates x
-            where x.participant_id = p_dup and x.status = 'valid'
-              and exists (select 1 from leaders.certificates y where y.participant_id = p_keep and y.status = 'valid') loop
+  -- الشهادة لا تُحذف: سارية المكرر تصير replaced إن كان للباقي سارية في البرنامج نفسه (فهرس certificates_one_valid)، ثم تنتقل كما هي بسجل replaced_by
+  -- وبرنامج القديمة بلا program_id كما يشتقه الخادم (programOfCert): آخر ختامي ناجح قبل إصدارها، ثم إلحاقه يومها، وما لا يُعرف يطابق أي برنامج
+  for r in with certs as (
+              select x.id, x.participant_id pid, to_jsonb(x) j, coalesce(nullif(x.snapshot ->> 'program_id', ''),
+                (select f.program_id::text from leaders.final_evaluations f where f.participant_id = x.participant_id and f.status = 'approved' and f.decision in ('pass', 'pass_notes')
+                   and f.decided_at <= coalesce((x.snapshot ->> 'first_issued_at')::timestamptz, x.issued_at) order by f.decided_at desc limit 1),
+                (select h.program_id::text from leaders.enrollments e join leaders.cohorts h on h.id = e.cohort_id where e.participant_id = x.participant_id and h.program_id is not null
+                   and e.created_at <= coalesce((x.snapshot ->> 'first_issued_at')::timestamptz, x.issued_at) order by e.created_at desc limit 1)) prog
+                from leaders.certificates x where x.participant_id in (p_keep, p_dup) and x.status = 'valid')
+            select dc.j, dc.id from certs dc where dc.pid = p_dup
+              and exists (select 1 from certs kc where kc.pid = p_keep and (kc.prog = dc.prog or kc.prog is null or dc.prog is null)) loop
     perform leaders.merge_note_set(mid, 'leaders.certificates', 'status', r.j, to_jsonb('replaced'::text));
     update leaders.certificates set status = 'replaced' where id = r.id;
   end loop;

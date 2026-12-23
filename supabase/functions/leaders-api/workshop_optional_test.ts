@@ -267,12 +267,19 @@ Deno.test('حراس المسار الموجّه: دفعة على نسخة أقد
     w.tables.program_versions.push({ id: U(880009), program_id: PROG, number: 2, label: 'أحدث', data: w.tables.program_versions[0].data });
     assertEquals((await fails(() => call('apply'))).code, 'cohort_behind');
     w.tables.program_versions.pop();
+    // معالم المسودة وقواعد تقييمها وحد وثيقتها لا تمنع الورشة، ولا تُنشر معها (يُفحص بعد الإنشاء)
+    w.tables.program_versions[0].data.final_eval = { weights: { post: 20 } };
+    w.tables.program_versions[0].data.milestones = [];
+    const prog = w.tables.programs.find((x) => x.id === PROG)!;
+    prog.final_eval = { weights: { post: 5 } }; prog.capstone_settings = { ...(prog.capstone_settings || {}), doc_threshold: 85 };
     // قراءة بلا إنشاء
     assertEquals((await extraWorkshopReq(ADMIN as any, COHORT, 'apply')).req, null);
     // طلب انقطع بعد إضافة النشاط وقبل حفظ نسخته: المعاد يكمل ولا ينشئ ثانيًا
     w.tables.stage_requirements.push({ id: U(880099), program_id: PROG, stage_key: 'apply', code: 'W-EXTRA-1', kind: 'workshop', required: true, active: true, sort: 2, title_ar: 'ورش إضافية', config: { each: true, sessions_required: 1, verify: 'qr' } });
     const g = await call('apply');
     assertEquals([g.req.id, w.tables.stage_requirements.filter((x) => x.config?.each).length, g.created?.number, w.tables.cohorts[0].program_version_id === g.created?.id], [U(880099), 1, 2, true]);
+    const made = w.tables.program_versions.at(-1)!.data;
+    assertEquals([made.final_eval, made.milestones, made.capstone_settings?.doc_threshold], [{ weights: { post: 20 } }, [], undefined]);
     // وبعدها هو نشاط المرحلة: يُعاد كما هو بلا نسخة جديدة
     const again = await call('apply');
     assertEquals([again.req.id, again.created, w.tables.program_versions.length], [U(880099), undefined, 2]);

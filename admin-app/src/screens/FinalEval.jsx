@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { dateTime as when, L, withRunningReason } from '../leaders.js';
 import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
-import { CONTINUOUS_SOURCE_AR, KATON_ENABLED, METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { VERSION_FLOW_AR, CONTINUOUS_SOURCE_AR, KATON_ENABLED, METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { FINAL_APPROVAL_AR, FINAL_COMPONENT_AR, FINAL_DECISION_AR, FINAL_MEASURE_AR, FINAL_STATUS_AR, finalApproveConfirm, finalConfig, finalFlowAr, NOTES_REQUIRED, scoreRangeError, voteNoticeAr } from '../../../supabase/functions/leaders-api/logic.js';
 
 const DEC_CHIP = { pass: 'ok', pass_notes: 'ok', extend: 'warn', fail: 'bad' };
@@ -190,7 +190,7 @@ export function FinalConfig({ program, onClose }) {
     if (!r.success) return toast(r.message);
     // أعضاء اللجنة كما قرأهم الخادم فعلًا، فلا يُظن الاعتماد مقصورًا على من لم يُحفظ
     const members = r.config?.approval !== 'expert' && r.config?.committee?.length ? `، أعضاء فريق الاعتماد: ${r.config.committee.join('، ')}` : r.config?.approval !== 'expert' ? '، والاعتماد لأي حساب إدارة' : '';
-    toast(`حُفظ إعداد التقييم الختامي (الإصدار ${r.config?.version ?? ''})${members}`); onClose(true);
+    toast(`حُفظ إعداد التقييم الختامي (الإصدار ${r.config?.version ?? ''})${members}${r.draft ? `. ${VERSION_FLOW_AR.rulesSaved}` : ''}`); onClose(true);
   };
   const w = (k, v) => setC({ ...c, weights: { ...c.weights, [k]: v } });
   const t = (k, v) => setC({ ...c, thresholds: { ...c.thresholds, [k]: v } });
@@ -201,6 +201,9 @@ export function FinalConfig({ program, onClose }) {
       <div className="la-form mi-form" role="dialog" aria-modal="true" aria-label="إعداد التقييم الختامي">
         <h3>التقييم الختامي: «{program.name}» <small className="la-muted">· إصدار المعادلة {c.version}{c.effective_from ? ` منذ ${when(c.effective_from)}` : ''}</small></h3>
         <p className="la-muted">الأوزان نسبية (المجموع {total}). قبل انتهاء الدفعة يُعاد توزيع وزن المكوّن الغائب؛ وبعدها يُحسب المشروع والقياس الغائبان صفرًا بإعلان. كل حفظ يرفع الإصدار، والتقييمات المرفوعة تبقى بلقطة إصدارها.</p>
+        <p className="la-note" role="note">{VERSION_FLOW_AR.rules}</p>
+        {/* فُتح من ملف دفعة: ما هنا مسودة البرنامج، وقواعد الدفعة قواعد نسختها */}
+        {program.forCohort?.program_version_id && <p className="la-note" role="note" data-testid="final-cohort-note">{VERSION_FLOW_AR.rulesCohort(program.forCohort.name, program.versions?.find((x) => x.id === program.forCohort.program_version_id)?.number)}</p>}
         {Object.entries(FINAL_COMPONENT_AR).map(([k, l]) => (
           <label key={k} className="field"><span>{l}</span><input type="number" min="0" max="100" value={c.weights[k]} onChange={(e) => w(k, e.target.value)} /></label>
         ))}

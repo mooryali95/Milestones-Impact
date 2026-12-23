@@ -149,3 +149,19 @@ Deno.test('التثبيت يصمد لسحب التقييم بعد صوت جزئ�
   assertEquals(await codeOf(withNet(() => F.initiativePolicySave(ADMIN, { participant_id: P1, signers: 'inherit', reason: 'بعد السحب' }))), '409:override_frozen');
   assertEquals(w.tables.capstones[0].approval_policy_override, { signers: 'all' });
 });
+
+// انتقل إلى برنامج جديد بمبادرة جديدة (initiative-archive.ts): توقيع برنامجه السابق لا يقفل سياسة مبادرته الجارية، وتوقيعه بعد الانتقال يقفلها
+Deno.test('توقيع المبادرة السابقة لا يقفل سياسة الجديدة، وأول توقيع بعد الانتقال يقفلها', async () => {
+  const w = world({ policy: { source: 'cohort', signers: 'any', quorum: 2 } });
+  OV(w, null);
+  const OLD = U(400), BEFORE = '2026-06-01T00:00:00Z', MOVED = '2026-07-01T00:00:00Z', AFTER = '2026-09-01T00:00:00Z';
+  w.tables.final_evaluations[0] = { ...w.tables.final_evaluations[0], program_id: OLD, status: 'approved', votes: [{ by: 'e11@example.test', vote: 'approve', as: 'lead', at: BEFORE }] };
+  w.tables.certificate_decision_log = [{ id: U(300), participant_id: P1, kind: 'approve', created_at: BEFORE }];
+  w.tables.audit_log = [{ id: U(301), action: 'final.approve', entity: 'participants', entity_id: P1, created_at: BEFORE }];
+  const save = (signers: string) => codeOf(withNet(() => F.initiativePolicySave(ADMIN, { participant_id: P1, signers, reason: 'سياسة المبادرة الجديدة' })));
+  assertEquals(await save('all'), '409:override_frozen');
+  w.tables.capstone_resets = [{ id: U(500), participant_id: P1, created_at: MOVED, context: { reason: 'new_program', program_id: OLD }, 'archived->context->>reason': 'new_program' }];
+  assertEquals(await save('all'), 'ok');
+  w.tables.certificate_decision_log.push({ id: U(302), participant_id: P1, kind: 'approve', created_at: AFTER });
+  assertEquals(await save('any'), '409:override_frozen');
+});

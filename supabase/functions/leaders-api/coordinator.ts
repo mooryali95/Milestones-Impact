@@ -26,6 +26,7 @@ import { adminReport as impactReport, awaitingFor, confirmRater } from './impact
 import { orgRaterView } from './manager-rating.js';
 import { initiativeStatsOf, orgInitiativeStats, orgInitiativeStatuses, orgList as initiativesFor, staffJourneyItems } from './capstone.ts';
 import { portfolioOutcomes } from './tracking.js';
+import { orgPrevious } from './tracking.ts';
 import { coordTeam } from './team.ts';
 import { orgFeedback } from './feedback360.ts';
 import { visibilityOfOrg } from './visibility.ts';
@@ -384,6 +385,8 @@ export async function dashboard(c: any) {
   // مفاتيح الرؤية (visibility.js) فوق صلاحيات الحساب الفردية: قسم محجوب عن الجهة لا يُقرأ أصلًا
   const vis = await visibilityOfOrg(c.organization_id);
   const [r, impact, ini]: any[] = await Promise.all([dashboardFor(c), impactFor(c), orgInitiativesFor(c, vis)]);
+  // مبادرات من بدأ برنامجًا جديدًا المعتمدة في برنامجه السابق: تبقى في سجل الجهة وأثرها. تعذّرها لا يُسقط اللوحة
+  const previous: any[] = vis.coord_initiatives ? await orgPrevious(c.organization_id).catch((e) => { console.error('org previous initiatives:', (e as Error)?.message || e); return []; }) : [];
   const inits = ini.list;
   r.impact = impact;
   // محفظة مبادرات الدفعة: المعتمدة وحدها، فالمسودة عمل المشارك قبل أن يكتمل
@@ -393,7 +396,8 @@ export async function dashboard(c: any) {
   const cohortIds = new Set((r.by_cohort || []).map((x: any) => x.cohort_id));
   const cohortOf = (pid: string) => { const id = r.cohort_of?.[pid]; return cohortIds.has(id) ? id : null; };
   r.initiatives = inits.filter((x: any) => allStates || x.status === 'approved')
-    .map((x: any) => ({ ...x, cohort_id: cohortOf(x.participant_id), ...(list ? {} : { participant_id: null, full_name: null }) }));
+    .map((x: any) => ({ ...x, cohort_id: cohortOf(x.participant_id), ...(list ? {} : { participant_id: null, full_name: null }) }))
+    .concat(previous.map((x: any) => ({ ...x, cohort_id: cohortIds.has(x.cohort_id) ? x.cohort_id : null, ...(list ? {} : { participant_id: null, full_name: null }) })));
   // أثر المبادرات في الجهة: من ملخص المتابعة نفسه الذي يراه القائد والمستشار، للمعتمدة وحدها
   const outcomesOf = (xs: any[]) => portfolioOutcomes(xs.filter((x: any) => x.status === 'approved').map((x: any) => ({ summary: x.tracking, cost: x.cost, title: x.initiative })));
   r.outcomes = outcomesOf(r.initiatives);

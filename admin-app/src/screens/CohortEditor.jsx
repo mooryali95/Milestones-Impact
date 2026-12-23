@@ -6,6 +6,7 @@
 // (P5): نسخة الدفعة المثبتة أو برنامجها الحي، وتُعاد قراءتها عند تغيير البرنامج أو النسخة. الإخفاء لا يحذف شيئًا:
 // البند يبقى في القائمة بعلامته، وما أنجزه المشاركون منه محفوظ. وما يُضبط في نافذة أخرى (الجدول والفريق ووضع المراحل
 // والرؤية والعقد) لا يُحرَّر هنا، بل يُذكر للقراءة برابط إلى نافذته.
+import { VERSION_FLOW_AR, VERSION_LOCK_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { COACH_MODE, COHORT_SECTIONS, COHORT_STATUS, cohortErrors, cohortStateAr, cohortFields, cohortOut, cohortToForm, formToCohort, itemsAr, journeyView, KIND, NEW_EMPTY, stagesAr, UNPINNED_EMPTY, UNPINNED_UPGRADE, VERSION_ON_SAVE } from '../methodology.js';
@@ -134,8 +135,8 @@ export default function CohortEditor({ cohort = {}, data, canWrite = true, onClo
   const fields = useMemo(() => cohortFields({ orgs, programs, versions, reqs, isDefault, isNew, versionEmpty, defVersion: def?.loading || !def ? undefined : def.version?.id || '' })
     // دفعة قائمة على برنامج أُرشف بعد إغلاقها: يُعرض برنامجها الحالي بعلامته ولا يُقترح لغيرها
     .map((f) => (f.name === 'program_id' && prog?.archived_at ? { ...f, options: { ...f.options, [prog.id]: `${prog.name} (مؤرشف)` } } : f))
-    .map((f) => (f.name === 'program_version_id' && own ? { ...f, help: 'نسخة الدفعة تتغير بالترقية من ملفها، بعد معاينة ما يتغير على أعضائها ومن له تقدم فيما يختفي.' } : f)),
-  [orgs, programs, prog, reqs, isDefault, isNew, def, versionEmpty, own, start.program_version_id]);
+    .map((f) => (f.name === 'program_version_id' && own ? { ...f, help: start.version_locked ? VERSION_LOCK_AR.on : `${VERSION_FLOW_AR.cohort} والترقية اليدوية من ملفها بعد معاينة الأثر.` } : f)),
+  [orgs, programs, prog, reqs, isDefault, isNew, def, versionEmpty, own, start.program_version_id, start.version_locked]);
   const shown = (f) => !f.show || f.show(v);
   const bySection = (k) => fields.filter((f) => f.section === k && shown(f));
   const errs = cohortErrors(v);
@@ -187,7 +188,7 @@ export default function CohortEditor({ cohort = {}, data, canWrite = true, onClo
   const deliveryN = bySection('delivery').length;
   const deliveryPills = !deliveryN ? [] : customized ? [{ text: `${customized === 1 ? 'نشاط واحد مخصص' : `${customized} أنشطة مخصصة`}`, tone: 'info' }] : [{ text: 'كما في البرنامج', tone: '' }];
   const version = prog?.versions?.find((x) => x.id === v.program_version_id);
-  const advSummary = [version ? `مثبتة على النسخة ${version.number}` : own && versionEmpty !== VERSION_ON_SAVE ? 'غير مثبتة' : 'تُثبَّت على أحدث نسخة عند الحفظ', LEVEL_MODE_AR[v.level_mode] || '', PROJECT_MODE_AR[v.project_mode] || '',
+  const advSummary = [version ? `على النسخة ${version.number}` : own && versionEmpty !== VERSION_ON_SAVE ? 'غير مثبتة' : 'تُثبَّت على أحدث نسخة عند الحفظ', LEVEL_MODE_AR[v.level_mode] || '', PROJECT_MODE_AR[v.project_mode] || '',
   ].filter(Boolean).join(' · ');
   const advPills = errs.content_level ? [{ text: 'ينقصه مستوى المحتوى', tone: 'bad', icon: '✕' }] : [];
   const op = !isDefault && v.organization_id ? suggest(v.organization_id) : null;
@@ -221,11 +222,11 @@ export default function CohortEditor({ cohort = {}, data, canWrite = true, onClo
                     {was ? <span className="ce-warn-txt">كانت الدفعة على النسخة {was.number}{v.program_id !== start.program_id ? ' من برنامجها' : ''}: بعد الحفظ تنتقل إلى ما تعرضه الرحلة أدناه. </span> : null}
                     {v.program_version_id && def?.version ? `الرحلة من النسخة ${def.version.number} المثبتة (${def.version.label}).`
                       : def?.version ? `تُثبَّت عند الحفظ على النسخة ${def.version.number} (${def.version.label}).`
-                        : own && versionEmpty === UNPINNED_UPGRADE ? `الدفعة غير مثبتة وتتبع البرنامج كما هو. الحفظ لا يثبّتها: ثبّتها من ملفها على النسخة ${prog.versions[0].number} بعد مراجعة الفرق.`
+                        : own && versionEmpty === UNPINNED_UPGRADE ? `الدفعة غير مثبتة وتتبع البرنامج كما هو. الحفظ لا يربطها: اربطها من ملفها بالنسخة ${prog.versions[0].number} بعد مراجعة الفرق.`
                           : own && versionEmpty === UNPINNED_EMPTY ? 'الدفعة غير مثبتة، والبرنامج بلا متطلبات بعد فلا نسخة تُحفظ له. يُحفظ الباقي كما هو، وتُثبَّت حين تُبنى رحلته.'
                             : versionEmpty === NEW_EMPTY ? 'البرنامج بلا متطلبات بعد، فلا نسخة تُثبَّت عليها الدفعة ولا تُنشأ عليه. ابنِ رحلته أولًا أو اختر برنامجًا آخر.'
                               : 'لا نسخة محفوظة لهذا البرنامج بعد: تُحفظ نسخته الأولى من حاله الآن عند الحفظ، وتُثبَّت الدفعة عليها.'}{' '}
-                    {own ? <span className="la-muted">نسختها تتغير بالترقية من ملف الدفعة.</span>
+                    {own ? <span className="la-muted">{start.version_locked ? VERSION_LOCK_AR.on : 'تنتقل تلقائيًا عند نشر نسخة إن كان التعديل آمنًا، وإلا بالترقية من ملفها.'}</span>
                       : <button type="button" className="la-link" onClick={() => { setOpen((o) => ({ ...o, advanced: true })); setTimeout(() => advRef.current?.querySelector('#f-program_version_id')?.focus(), 0); }}>غيّر النسخة</button>}
                   </p>
                 )}

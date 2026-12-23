@@ -28,6 +28,7 @@ import { docTicket, pdfTicket } from './pdf-ticket.ts';
 import { docFingerprint } from './doc-quality.js';
 import { capstoneStage } from './capstone-stage.js';
 import * as H from './hall.ts';
+import { previousInitiatives } from './initiative-archive.ts';
 import { capstoneSettingsOf, participantMilestone } from './programs.ts';
 import { finalScoreView } from './capstone-path.js';
 import { cohortStartById, fieldsAsAsked, journeyFor, rosterPayload } from './participant.ts';
@@ -81,16 +82,19 @@ async function around(p: any, cohortId: string | null, viewer: { email: string }
 
 // ما كان غائبًا عن الملف: وثيقة المبادرة، ودورات تقييم 360، وحضور الورش. قراءة فقط، وتعذّر جدول لا يُسقط الملف
 async function moreFor(pid: string) {
-  const [cap, f360, att, reqs] = await Promise.all([
+  const [cap, f360, att, reqs, previous] = await Promise.all([
     db.from('capstones').select('id, status, readiness, revisions, review_note, submitted_at, updated_at').eq('participant_id', pid).maybeSingle(),
     db.from('feedback_cycles').select('wave, status, opens_at, closes_at, released_at').eq('participant_id', pid).order('created_at'),
     db.from('workshop_attendance').select('checked_in_at, method, workshop_sessions(title_ar, starts_at)').eq('participant_id', pid).order('checked_in_at', { ascending: false }).limit(50),
     // حالات المتطلبات المعلقة لـ«أين هو الآن» (now.js)، بالمصدر نفسه الذي تقرؤه قائمة المشاركين
     db.from('participant_requirements').select('status').eq('participant_id', pid).in('status', ['submitted', 'returned']),
+    // مبادراته في برامج سابقة (initiative-archive.ts)
+    previousInitiatives(pid).catch((e) => { console.error('previous initiatives:', (e as Error)?.message || e); return []; }),
   ]);
   return {
     requirement_states: reqs.error ? [] : reqs.data || [],
     capstone: cap.error ? null : cap.data || null,
+    previous_initiatives: previous,
     feedback360: f360.error ? [] : f360.data || [],
     attendance: att.error ? [] : (att.data || []).map((x: any) => ({ at: x.checked_in_at, method: x.method, title: x.workshop_sessions?.title_ar || null, starts_at: x.workshop_sessions?.starts_at || null })),
   };

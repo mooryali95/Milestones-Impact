@@ -58,9 +58,9 @@ export function cohortReadiness({ cohort: c, cohorts = [], orgs = [], programs =
         : !pinned
           // الفعل واحد في النص والزر والنافذة: «ثبّت». وبلا نسخة للبرنامج يحفظها «تحرير الدفعة» من حاله الآن (لا فرق يُراجع)
           ? p.versions?.[0]
-            ? { ok: false, detail: `«${p.name}» · الدفعة غير مثبتة على نسخة: كل تعديل على البرنامج يصل إلى أعضائها فورًا. ثبّتها على النسخة ${p.versions[0].number} بعد مراجعة الفرق.`, action: 'pin' }
+            ? { ok: false, detail: `«${p.name}» · الدفعة غير مثبتة على نسخة: كل تعديل على البرنامج يصل إلى أعضائها فورًا. اربطها بالنسخة ${p.versions[0].number} بعد مراجعة الفرق.`, action: 'pin' }
             : { ok: false, detail: `«${p.name}» · الدفعة غير مثبتة، ولا نسخة محفوظة للبرنامج: احفظ الدفعة من «تحرير الدفعة» فتُحفظ نسخته الأولى من حاله الآن وتُثبَّت عليها.`, action: 'edit' }
-          : { ok: true, detail: `«${p.name}» · ${p.requirements} متطلب · مثبتة على النسخة ${pinned.number}${newer ? `، وتوجد نسخة أحدث (${newer.number}) يمكن الترقية إليها` : ''}`, action: newer ? 'upgrade' : null };
+          : { ok: true, detail: `«${p.name}» · ${p.requirements} متطلب · على النسخة ${pinned.number}${newer ? `، وتوجد نسخة أحدث (${newer.number}) يمكن الترقية إليها` : ''}`, action: newer ? 'upgrade' : null };
 
   const base = cohortSetup({
     cohort: c, advisorName: c.advisor_name || null, advisorServes: c.advisor_serves !== false, teamCount: (c.team_expert_ids || []).length,
@@ -107,13 +107,18 @@ export function versionNotice({ cohort: c, programs = [] }) {
   if (!c || !p || p.archived_at || c.status === 'closed') return null;
   const pinned = p.versions?.find((v) => v.id === c.program_version_id);
   const latest = p.versions?.[0] || null;
+  // ثبّتها المدير على نسختها: يُذكر الأحدث إن وُجد، ولا يُطلب منه شيء
+  if (c.version_locked && pinned) {
+    return latest && latest.id !== pinned.id ? { kind: 'locked', action: 'upgrade', button: 'رقِّ الدفعة',
+      text: `الدفعة مثبّتة على النسخة ${pinned.number} من رحلة «${p.name}»، والأحدث ${latest.number}. تبقى عليها ما لم ترقّها.` } : null;
+  }
   if (pinned && latest && latest.id !== pinned.id) {
     return { kind: 'newer', action: 'upgrade', button: 'رقِّ الدفعة',
       text: `الدفعة على النسخة ${pinned.number} من رحلة «${p.name}»، والأحدث ${latest.number}. ما عدّلته بعد ${pinned.number} لا يظهر هنا ولا عند أعضائها حتى ترقّيها، وترى قبلها ما يتغير ومن يتأثر.` };
   }
   if (pinned && p.draft_changed) {
     return { kind: 'draft', action: 'journey', button: 'افتح الرحلة واحفظها نسخة',
-      text: `في رحلة «${p.name}» تعديلات لم تُحفظ نسخة بعد، فلا تصل إلى هذه الدفعة. احفظها نسخة من محرر الرحلة، ثم رقِّ الدفعة إليها.` };
+      text: `في رحلة «${p.name}» تعديلات لم تُحفظ نسخة بعد، فلا تصل إلى هذه الدفعة. احفظها نسخة من محرر الرحلة، فتنتقل إليها الدفعة تلقائيًا إن كان التعديل آمنًا، وإلا انتظرت مراجعتك هنا.` };
   }
   return null;
 }

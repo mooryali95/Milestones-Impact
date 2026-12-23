@@ -630,7 +630,7 @@ export function planLock(cohort) {
   const c = cohort || {};
   if (c.status === 'closed') return { code: 'cohort_closed', msg: 'الدفعة مغلقة: خطتها للقراءة فقط.' };
   if (c.is_default && !c.program_version_id) {
-    return { code: 'open_unpinned', msg: 'الدفعة المفتوحة يدخلها كل من ليس في دفعة، فأي تعديل في خطتها يمس الجميع. لا تُعدَّل قبل تثبيتها على نسخة من برنامجها: ثبّتها من ملفها أولًا.' };
+    return { code: 'open_unpinned', msg: 'الدفعة المفتوحة يدخلها كل من ليس في دفعة، فأي تعديل في خطتها يمس الجميع. لا تُعدَّل قبل تثبيتها على نسخة من برنامجها: اربطها بنسخة من ملفها أولًا.' };
   }
   return null;
 }

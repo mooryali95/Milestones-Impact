@@ -64,7 +64,7 @@ describe('ملف الدفعة', () => {
     const none = cohortHub({ cohort: { ...base, program_version_id: null }, cohorts: [base], orgs: [org], programs: [{ ...prog, versions: [] }] });
     expect(item(none, 'program')).toMatchObject({ ok: false, action: 'edit' });
     expect(item(none, 'program').detail).toContain('تُحفظ نسخته الأولى');
-    expect(item(hub(base), 'program').detail).toContain('مثبتة على النسخة 2');
+    expect(item(hub(base), 'program').detail).toContain('على النسخة 2');
   });
 
   it('ما ينقص يحمل زر ضبطه: المستشار والخطة والاعتماد', () => {
