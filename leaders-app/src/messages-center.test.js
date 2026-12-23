@@ -149,7 +149,7 @@ describe('الإلغاء بنقرة', () => {
   });
   it('ترويستا RFC 8058 ورابط التفضيلات في الذيل', async () => {
     const url = unsubUrl('https://api.example.test', 'a.b.c');
-    expect(url).toBe('https://api.example.test/functions/v1/leaders-api?unsubscribe=a.b.c');
+    expect(url).toBe('https://api.example.test/functions/v1/leaders-hooks?unsubscribe=a.b.c');
     expect(unsubHeaders(url, 'mi@sunkvalue.com')).toEqual({
       'List-Unsubscribe': `<${url}>, <mailto:mi@sunkvalue.com?subject=unsubscribe>`,
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
@@ -164,6 +164,16 @@ describe('الإلغاء بنقرة', () => {
     expect(idx.indexOf("searchParams.get('unsubscribe')")).toBeLessThan(idx.indexOf("if (req.method !== 'POST')"));
     const core = readFileSync(join(API, 'core.ts'), 'utf8');
     expect(core).toMatch(/if \(req\.method !== 'POST'\) return new Response\(null, \{ status: 303/);
+  });
+  // برنامج البريد لا يرسل توكن Supabase: رابط على دالة تتحقق من JWT ترده البوابة 401 قبل أن يصلها (كان معطّلًا حتى 2026-12-23)
+  it('رابط الإلغاء على دالة منشورة بلا تحقق JWT في الإعداد وسيري النشر، وهي تخدمه قبل فحص الصحة', () => {
+    const fn = new URL(unsubUrl('https://api.example.test', 'a.b.c')).pathname.split('/').pop();
+    const at = (p) => readFileSync(join(root, p), 'utf8');
+    expect(at('supabase/config.toml')).toMatch(new RegExp(`\\[functions\\.${fn}\\]\\nverify_jwt = false`));
+    for (const f of ['ci.yml', 'deploy-leaders-api.yml']) expect(at(`.github/workflows/${f}`)).toContain(`deploy ${fn} --no-verify-jwt`);
+    const src = at(`supabase/functions/${fn}/index.ts`);
+    expect(src.indexOf("searchParams.get('unsubscribe')")).toBeGreaterThan(0);
+    expect(src.indexOf("searchParams.get('unsubscribe')")).toBeLessThan(src.indexOf('const health = healthCheck('));
   });
 });
 

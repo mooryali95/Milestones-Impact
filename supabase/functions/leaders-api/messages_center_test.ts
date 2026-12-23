@@ -26,7 +26,7 @@ Deno.test('فئة قابلة للكتم: تُرسل بترويستي RFC 8058 و
       await sendMail('sara@x.sa', 'جلستك غدًا', HTML, [], { category: 'sessions' });
       const [c] = resendCalls(calls);
       assertEquals(c.body.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
-      assert(/^<https?:\/\/[^>]+\/functions\/v1\/leaders-api\?unsubscribe=[^>]+>, <mailto:/.test(c.body.headers['List-Unsubscribe']));
+      assert(/^<https?:\/\/[^>]+\/functions\/v1\/leaders-hooks\?unsubscribe=[^>]+>, <mailto:/.test(c.body.headers['List-Unsubscribe']));
       assert(c.body.html.includes('tab=messages&prefs=sessions'));
       assertEquals(t.participant_notifications.map((n) => [n.category, n.title, n.emailed]), [['sessions', 'جلستك غدًا', true]]);
     }));
@@ -68,7 +68,7 @@ Deno.test('الإلغاء بنقرة: POST برمز صحيح يكتم فئته،
   const w = installFake(t);
   try {
     const tok = await unsubToken(CONFIG.pepper, PID, 'journey');
-    const url = `https://api.example.test/functions/v1/leaders-api?unsubscribe=${encodeURIComponent(tok)}`;
+    const url = `https://api.example.test/functions/v1/leaders-hooks?unsubscribe=${encodeURIComponent(tok)}`;
     const g = await unsubscribeRequest(new Request(url), tok);
     assertEquals(g.status, 303);
     assert(String(g.headers.get('Location')).includes('tab=messages&prefs=journey'));
@@ -149,7 +149,7 @@ Deno.test('الإلغاء بنقرة للخبير: الرمز رباعي الأ�
   const w = installFake(t);
   try {
     const tok = await unsubToken(CONFIG.pepper, XID, 'expert_digest', 'expert');
-    const url = `https://api.example.test/functions/v1/leaders-api?unsubscribe=${encodeURIComponent(tok)}`;
+    const url = `https://api.example.test/functions/v1/leaders-hooks?unsubscribe=${encodeURIComponent(tok)}`;
     const g = await unsubscribeRequest(new Request(url), tok);
     assert(String(g.headers.get('Location')).includes('/x?tab=messages&prefs=expert_digest'));
     const ok = await unsubscribeRequest(new Request(url, { method: 'POST', body: 'List-Unsubscribe=One-Click' }), tok);
