@@ -5,16 +5,21 @@
 // نُقلت من «نظرة عامة» إلى «الرؤية الشاملة» في المرحلة 3أ، ثم صارت قسمًا مستقلًا (#/leaders/analytics) في «الأثر» في المرحلة 6 من تصور لوحة الإدارة (مكتب اليوم): المكتب لما يُفعل اليوم، وهذه لما يُفهم.
 // وحدة واحدة تُرسم في مكانها الجديد، بلا نسخة ثانية. الطلبات نفسها التي كانت النظرة العامة ترسلها (admin.overview
 // وadmin.reviews وadmin.impact) بالجهة المختارة نفسها لكل البطاقات.
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { DIM, DIMS, L, LVL, STATUS, VIA } from '../leaders.js';
 import { LVLS } from '../methodology.js';
-import { Spinner } from '../ui.jsx';
+import { SkeletonRows, Spinner } from '../ui.jsx';
+import { session } from '../api.js';
+import { lazyRetry } from '../lazy-retry.js';
+import { readQuery } from '../route.js';
+import { PROGRAM_VIEW } from '../today.js';
+import { CohortBoard } from './OverviewBoard.jsx';
 import { Funnel } from './Orgs.jsx';
 import SusPanel from './SusPanel.jsx';
 import { OrgSelect } from './Participants.jsx';
 import { TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
 import TableWrap from '../TableWrap.jsx';
-import { MetricLabel, metricValue } from '../MetricInfo.jsx';
+import { MetricLabel, MetricsGlossary, metricValue } from '../MetricInfo.jsx';
 
 const VIA_ALL = { ...VIA, unassigned: 'بلا جهة' };
 const pct = (n, of) => (of ? Math.round((n / of) * 100) : 0);
@@ -68,6 +73,27 @@ function Impact({ im, instruments }) {
   );
 }
 
+// ── اتجاه البرنامج (نُقل من «زيارات الموقع»، تصور الزيارات 2026-11-26 البند 2): يُطلب admin.trends عند فتحه وحده،
+// أو فورًا إن جاء الرابط ‎?trend=1‎ من صفحة الزيارات. الأعداد 1 و2 تُعرض «أقل من 3» لدور المشاهد (لا يرى المشاركين)
+// بطاقة «في البرنامج» تفتح قائمتهم نفسها
+export const PROGRAM_HREF = `#/leaders/participants?view=${PROGRAM_VIEW}`;
+const ProgramTrend = lazyRetry(() => import('./ProgramTrend.jsx'));
+export const TREND_ID = 'program-trend';
+function TrendSection() {
+  const [open, setOpen] = useState(() => new URLSearchParams(readQuery()).get('trend') === '1');
+  const viewer = (session.load()?.user?.role_id || session.load()?.user?.role) === 'viewer';
+  useEffect(() => { if (open && new URLSearchParams(readQuery()).get('trend') === '1') document.getElementById(TREND_ID)?.scrollIntoView?.({ block: 'start' }); }, []); // eslint-disable-line
+  return (
+    <section className="la-card today-trend" id={TREND_ID} aria-labelledby="today-trend-h">
+      <div className="today-trend-head">
+        <h2 className="today-sec" id="today-trend-h">اتجاه البرنامج</h2>
+        <button type="button" className="btn-sm ghost" aria-expanded={open} aria-controls="today-trend-body" onClick={() => setOpen(!open)}>{open ? 'أخفِ' : 'اعرض أسبوعًا بأسبوع'}</button>
+      </div>
+      {open && <div id="today-trend-body"><Suspense fallback={<SkeletonRows rows={4} cols={5} />}><ProgramTrend hideSmall={viewer} /></Suspense></div>}
+    </section>
+  );
+}
+
 export default function OverviewAnalytics({ orgs = [], onTrack, onStatus, onOrg, onTab }) {
   const [org, setOrg] = useState('');
   const [d, setD] = useState(null);
@@ -113,7 +139,7 @@ export default function OverviewAnalytics({ orgs = [], onTrack, onStatus, onOrg,
         <div className="stat-card" data-metric="awaiting_approval"><div className="stat-label"><MetricLabel k="awaiting_approval" /></div><div className="stat-value s-new">{mv('awaiting_approval')}</div><div className="stat-sub">أنهوا القياس القبلي</div></div>
         <div className="stat-card"><div className="stat-label">للمراجعة</div><div className="stat-value s-replied">{reqN + (bk?.to_review || 0)}</div><div className="stat-sub">{bk ? `${reqN} متطلبات و${bk.to_review} نماذج` : 'متطلبات أرسلها المشاركون'}</div></div>
         {o.stale_cards > 0 && <div className="stat-card"><div className="stat-label">بطاقات تنتظر المستشار</div><div className="stat-value s-new">{o.stale_cards}</div><div className="stat-sub">أكثر من يومي عمل بلا قرار</div></div>}
-        <div className="stat-card" data-metric="in_program"><div className="stat-label"><MetricLabel k="in_program" /></div><div className="stat-value">{mv('in_program')}</div><div className="stat-sub">{o.active_week != null ? `${o.active_week} نشطون هذا الأسبوع` : 'معتمدون'}</div></div>
+        <div className="stat-card" data-metric="in_program"><div className="stat-label"><MetricLabel k="in_program" /></div><div className="stat-value"><a className="la-link" href={PROGRAM_HREF}>{mv('in_program')}</a></div><div className="stat-sub">{o.active_week != null ? `${o.active_week} نشطون هذا الأسبوع` : 'معتمدون'}</div></div>
     </div>
       <div className="la-grid2">
         <section className="la-card">
@@ -203,7 +229,10 @@ export default function OverviewAnalytics({ orgs = [], onTrack, onStatus, onOrg,
           ))}</div>
         </section>
       </div>
+      <CohortBoard />
+      <TrendSection />
       <SusPanel />
+      <MetricsGlossary />
     </section>
   );
 }

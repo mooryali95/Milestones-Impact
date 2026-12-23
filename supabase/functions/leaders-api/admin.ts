@@ -815,7 +815,7 @@ export async function participantImpact(b: Body) {
     countRows('participant_requirements', id), countRows('auth_sessions', id),
   ]);
   const blockers: string[] = [];
-  if (p.is_demo) blockers.push('الحساب التجريبي يُعاد ضبطه من النظرة العامة ولا يُحذف من هنا');
+  if (p.is_demo) blockers.push('الحساب التجريبي يُعاد ضبطه من «صحة المنصة» ولا يُحذف من هنا');
   if (valid_certificates) blockers.push('له شهادة سارية يتحقق منها الناس برقمها؛ ألغِها أولًا، أو أوقف الحساب بدل حذفه');
   if (paid_payments) blockers.push('له دفع مؤكد، والحذف يفصل المال عن صاحبه؛ أوقف الحساب بدل حذفه');
   return {

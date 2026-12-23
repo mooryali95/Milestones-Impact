@@ -3,14 +3,17 @@
 // ════════════════════════════════════════════════════════════════
 // قسم هادئ تحت «ينتظرني» في الشاشة نفسها: من عنده البند، ومنذ متى، ومتى يصل الإدارة. لا يدخل عددًا ولا عدّاد تبويب ولا
 // تأخرًا (inbox-ladder.js على الخادم يقسم بـ ownerOf). والفتح هو فتح بنود «ينتظرني» نفسه، فتقرر الإدارة فيه متى شاءت.
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { INBOX_LADDER_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
 import { ageAr, INBOX_KINDS } from '../../../supabase/functions/leaders-api/inbox.js';
 import { daysToAdmin, ELSEWHERE_MAX } from '../../../supabase/functions/leaders-api/inbox-ladder.js';
 
 const FIRST = 5;
 
-export default function InboxElsewhere({ box, onOpen }) {
+export default function InboxElsewhere({ box, onOpen, open = false }) {
+  // الرابط ‎?view=away‎ (سطر «عند غيرك» في الرئيسية) يصل إلى القسم مباشرة
+  const el = useRef(null);
+  useEffect(() => { if (open) { el.current?.scrollIntoView?.({ block: 'start' }); el.current?.focus?.({ preventScroll: true }); } }, [open]);
   const [all, setAll] = useState(false);
   const [kind, setKind] = useState('');
   if (!box?.total) return null;
@@ -21,8 +24,8 @@ export default function InboxElsewhere({ box, onOpen }) {
   const total = picked ? counts[picked] : box.total;
   const shown = match.slice(0, all ? ELSEWHERE_MAX : FIRST);
   return (
-    <section className="inbox-away" aria-labelledby="inbox-away-h" data-testid="inbox-away">
-      <h4 id="inbox-away-h">{T.title} <small className="la-muted">· {box.total}</small></h4>
+    <section ref={el} tabIndex={-1} className="inbox-away" aria-labelledby="inbox-away-h" data-testid="inbox-away">
+      <h3 id="inbox-away-h">{T.title} <small className="la-muted">· {box.total}</small></h3>
       <p className="la-muted small">{T.hint} {['reviewer', 'supervisor'].filter((o) => box.by_owner?.[o]).map((o) => T.by[o](box.by_owner[o])).join('، ')}.</p>
       {all && kinds.length > 1 && (
         <div className="la-pills" role="group" aria-label={T.kinds}>

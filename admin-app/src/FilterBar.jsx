@@ -2,7 +2,7 @@
 // وعروض محفوظة باسم. المنطق في filters.js، والحالة في عنوان الصفحة عبر useFilters.
 import React, { useEffect, useRef, useState } from 'react';
 import { activeChips, decodeState, deleteView, encodeState, firstNonEmpty, isFiltered, loadViews, ltrDigits, nextSort, PERIODS, recallState, rememberState, saveView, splitPresets, startWith } from './filters.js';
-import { readQuery, writeQuery } from './route.js';
+import { pathOf, readQuery, writeQuery } from './route.js';
 
 // حالة الفلاتر لشاشة واحدة، مقروءة من العنوان ومكتوبة إليه.
 // scope: تبقى الفلاتر عند العودة للشاشة. defaults: ما تبدأ به أول مرة. url=false لقائمة داخل صفحة لها عنوانها.
@@ -21,7 +21,9 @@ export function useFilters(keys, initial = {}, { scope = '', defaults = {}, url 
     if (scope) { const { view, ...rest } = state; rememberState(scope, isAuto ? rest : state); } // eslint-disable-line no-unused-vars
   }, [state, isAuto, hold]); // eslint-disable-line
   // مغادرة الشاشة تُفرغ الفلاتر من العنوان
-  useEffect(() => () => { if (url) writeQuery(''); }, []); // eslint-disable-line
+  // الشاشة التالية تصل بسؤالها في العنوان (?new=، ?view=): لا يمحوه خروج هذه، وتمحو ما كتبته على عنوانها وحده
+  const home = useRef(pathOf());
+  useEffect(() => () => { if (url && pathOf() === home.current) writeQuery(''); }, []); // eslint-disable-line
   const pick = autoView && auto && auto.to === null ? firstNonEmpty(autoView.presets, autoView.counts, auto.from) : null;
   useEffect(() => {
     if (pick === null) return;

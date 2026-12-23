@@ -272,14 +272,14 @@ for (const width of [390, 1440]) {
       const card = page.getByTestId('cohort-demo');
       await expect(page.getByTestId('cohort-demo-status')).toHaveText('غير مفعّلة بعد');
       await expect(card).toContainText('يُفعَّل بعد تحديث قاعدة البيانات، بلا نشر جديد');
-      await expect(card).toContainText('استعمل الحساب التجريبي العام من النظرة العامة');
+      await expect(card).toContainText('استعمل الحساب التجريبي العام من «صحة المنصة»');
       await expect(card.getByRole('button')).toHaveCount(0);
       await expect(card.getByTestId('demo-links')).toHaveCount(0);
       expect(be.s.calls.some((c) => ['admin.demo-open', 'admin.demo-link-create'].includes(c.action))).toBe(false);
       await noOverflow(page);
       await shot(page, `admin-cohort-not-enabled-${width}`, card);
 
-      // الدفعة المفتوحة: حسابها العام، يُفتح بلا معرّف دفعة حتى قبل الترحيل، وروابطه في النظرة العامة
+      // الدفعة المفتوحة: حسابها العام، يُفتح بلا معرّف دفعة حتى قبل الترحيل، وروابطه في صحة المنصة
       await openCohortPage(page, OPEN);
       await expect(card).toContainText('الدفعة المفتوحة حسابها هو الحساب التجريبي العام');
       await expect(card.getByRole('button', { name: 'افتح الحساب التجريبي' })).toBeVisible();

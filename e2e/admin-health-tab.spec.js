@@ -103,7 +103,7 @@ test('صحة المنصة للمراقب: الفحوص وحالة النظام �
 
 test('البحث (Ctrl K) يجد «صحة المنصة» بجاهزية الإطلاق', async ({ page }) => {
   await setup(page, { hash: '#/leaders/overview' });
-  await expect(page.getByRole('heading', { name: 'قرارات اليوم' })).toBeVisible();
+  await expect(page.locator('.home-stage h2')).toBeVisible();
   await page.keyboard.press('Control+k');
   await page.keyboard.type('جاهزية الإطلاق');
   await expect(page.getByRole('option', { name: /صحة المنصة/ }).first()).toBeVisible();

@@ -36,7 +36,7 @@ test('خمس مجموعات بترتيبها وبنودها، والإعداد �
   for (const [i, g] of GROUPS.entries()) await expect(nav.getByRole('group').nth(i)).toHaveAttribute('aria-label', g);
   await expect(nav.getByRole('group').nth(5)).toHaveAttribute('aria-label', 'تجريبي');
   const items = (g) => nav.getByRole('group', { name: g }).locator('button:not(.la-tab-group-label)');
-  await expect(items('الآن')).toHaveText([/نظرة عامة/, /الرؤية الشاملة/]);
+  await expect(items('الآن')).toHaveText([/الرئيسية/, /الرؤية الشاملة/]);
   await expect(items('الدفعات')).toHaveText([/البرامج والدفعات/, /المشاركون/, /الجهات/, /الحضور والجلسات/, /المبادرات/, /جدول التقدم/]);
   // الأقسام المخفية عن المستخدمين في مجموعة «تجريبي» أخيرة مطوية، بشارة باهتة ونقطة كل قسم
   await expect(items('الأثر')).toHaveText([/قياس الأثر/, /التحليل العام/, /الشهادات/]);
@@ -81,7 +81,7 @@ test('قسم من الإعداد مفتوح: مجموعته مفتوحة ولا 
 });
 
 // كل رابط قديم يفتح شاشته نفسها: الأقسام بمفاتيحها، والأسماء البديلة القديمة للمساعد
-const OLD = [['overview', 'نظرة عامة'], ['insight', 'الرؤية الشاملة'], ['participants', 'المشاركون'], ['orgs', 'الجهات'], ['tracks', 'المسارات الـ27'], ['programs', 'البرامج والدفعات'],
+const OLD = [['overview', 'الرئيسية'], ['insight', 'الرؤية الشاملة'], ['participants', 'المشاركون'], ['orgs', 'الجهات'], ['tracks', 'المسارات الـ27'], ['programs', 'البرامج والدفعات'],
   ['hall', 'القاعة الحية'], ['journey', 'الرحلة والمتطلبات'], ['content', 'بنك المحتوى'], ['activities', 'الحضور والجلسات'], ['assessment', 'أسئلة القياس'], ['levels', 'المستويات والتسكين'],
   ['book', 'الكتاب الأم'], ['handbook', 'كتاب القائد'], ['katon', 'بنك كاتون'], ['capstones', 'المبادرات'], ['lab', 'مختبر القائد'], ['experts', 'الخبراء'], ['mailcenter', 'مركز البريد'],
   ['mail', 'قوالب البريد'], ['impact', 'قياس الأثر'], ['f360', 'تقييم 360'], ['certs', 'الشهادات'], ['payments', 'المدفوعات'], ['settings', 'الإعدادات العامة'], ['ai', 'المساعد الذكي'],
