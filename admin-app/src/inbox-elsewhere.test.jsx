@@ -28,7 +28,7 @@ describe('«عند غيرك»', () => {
   it('الصاحب والمدة وموعد الوصول، والأعداد في كل مكان مما عند الإدارة وحده', async () => {
     reply = box({ model_gate: [row('a', 1), row('b', 5), row('c', 8)] });
     const el = await mount();
-    expect(el.querySelector('#inbox-h').textContent).toBe('ينتظرني · 1، منها 1 تجاوزت مهلتها');
+    expect(el.querySelector('#inbox-h').textContent).toBe('قرار واحد ينتظرك');
     expect(el.querySelector('.inbox-list').textContent).toContain(T.why.late);
     const li = [...away().querySelectorAll('li')].map((x) => x.textContent);
     expect(li).toHaveLength(2);
@@ -48,7 +48,7 @@ describe('«عند غيرك»', () => {
   it('لا شيء عند الإدارة: القسم باقٍ، والبند يُفتح إلى وجهته نفسها', async () => {
     reply = box({ capstone: [row('a', 1)] });
     const el = await mount();
-    expect(el.textContent).toContain('لا شيء بانتظارك الآن.');
+    expect(el.textContent).toContain('لا شيء ينتظرك');
     await act(async () => away().querySelector('li button').click());
     expect(window.location.hash).toBe('#/leaders/participants/p-a');
   });

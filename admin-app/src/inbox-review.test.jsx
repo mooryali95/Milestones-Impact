@@ -9,7 +9,7 @@ const calls = [];
 let reply = {};
 vi.mock('./leaders.js', () => ({ L: vi.fn((action, body) => { calls.push([action, body]); const r = reply[action]; return Promise.resolve(typeof r === 'function' ? r(body) : r ?? { success: true }); }) }));
 const toast = vi.fn();
-vi.mock('./ui.jsx', () => ({ Spinner: () => null, useUI: () => ({ toast, confirm: () => Promise.resolve(true) }) }));
+vi.mock('./ui.jsx', () => ({ Spinner: () => null, LoadError: () => null, useUI: () => ({ toast, confirm: () => Promise.resolve(true) }) }));
 const items = [
   { kind: 'requirement', id: 'p1:r1', title: 'عمر', sub: 'خطة', days: 3, to: { tab: 'participants', id: 'p1' } },
   { kind: 'requirement', id: 'p2:r2', title: 'سارة', sub: 'سجل', days: 2, to: { tab: 'participants', id: 'p2' } },
@@ -17,7 +17,6 @@ const items = [
 ];
 const inbox = [{ success: true, items, counts: { requirement: 3 }, total: 3 }, () => {}];
 vi.mock('./pending.js', () => ({ useInbox: () => inbox, refreshPending: vi.fn() }));
-vi.mock('./screens/BulkApprove.jsx', () => ({ default: () => null }));
 vi.mock('./screens/Erasure.jsx', () => ({ askOpen: () => {} }));
 
 const { default: Inbox } = await import('./screens/Inbox.jsx');

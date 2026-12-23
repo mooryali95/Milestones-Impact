@@ -61,8 +61,8 @@ test('أعداد ما ينتظر القرار على السياقات والتب
   await expect(tabs.getByRole('button', { name: /كتاب القائد/ }).locator('.la-badge')).toHaveText('2');
   await tabs.getByRole('button', { name: /^مجموعة الإعداد/ }).click();
   await expect(tabs.getByRole('button', { name: /^مجموعة الإعداد/ }).locator('.la-badge')).toHaveText('2');
-  await tabs.getByRole('button', { name: 'نظرة عامة' }).click();
-  await expect(page.getByRole('link', { name: 'طلبات تواصل جديدة' })).toBeVisible();
+  await tabs.getByRole('button', { name: 'الرئيسية' }).click();
+  await expect(page.locator('.home-att li[data-key="contacts"]')).toBeVisible();
 });
 
 test('العدّاد يحمرّ حين يتأخر بند عن مهلته، و«99+» فوق التسعة والتسعين، والمتعذر لا يُظهر صفرًا', async ({ page }) => {
@@ -83,7 +83,7 @@ test('العدّاد يحمرّ حين يتأخر بند عن مهلته، و«9
   await expect(ctx).toHaveText('99+');
   await expect(ctx).toHaveAttribute('aria-label', '127 أو أكثر بانتظارك');
   // طلب واحد لـ admin.inbox يرسم الصندوق والعدّادات معًا، ولا طلب لمصادر العدّ القديمة
-  await expect(page.locator('#inbox-h')).toBeVisible();
+  await expect(page.locator('.home-stage h2')).toBeVisible();
   await expect.poll(() => calls.filter((a) => a === 'admin.inbox').length).toBe(1);
   await expect.poll(() => calls.filter((a) => a === 'admin.submissions' || a === 'admin.capstones').length).toBe(0);
 });
@@ -153,29 +153,29 @@ test('المحرر يحمي التعديل: تأكيد قبل الإغلاق، �
 
 test('البحث الشامل: Ctrl+K، والأسهم وEnter تفتح النتيجة', async ({ page }) => {
   await setup(page);
-  await expect(page.getByRole('button', { name: /^بحث/ })).toBeVisible();   // الإطار حاضر قبل الاختصار
+  await expect(page.getByRole('button', { name: /^ابحث/ })).toBeVisible();   // الإطار حاضر قبل الاختصار
   await page.keyboard.press('Control+k');
   const box = page.getByRole('combobox', { name: 'البحث الشامل' });
   await box.fill('ساره');
   await expect(page.getByRole('option', { name: /سارة الأحمد/ })).toBeVisible();
   await box.press('Enter');
   await expect(page).toHaveURL(/#\/leaders\/participants\/p1$/);
-  await page.getByRole('button', { name: /^بحث/ }).click();
+  await page.getByRole('button', { name: /^ابحث/ }).click();
   await page.getByRole('combobox', { name: 'البحث الشامل' }).fill('كتاب');
   await page.getByRole('combobox', { name: 'البحث الشامل' }).press('Enter');
   await expect(page).toHaveURL(/#\/leaders\/handbook$/);
 });
 
-// طابور المتطلبات المحذوف انتقل إلى «قرارات اليوم» (تصور تبويبات الإدارة 2026-11-24): خانة لكل بند متطلب واعتماد جماعي بتأكيد
+// طابور المتطلبات المحذوف انتقل إلى «القائمة الكاملة» (تصور تبويبات الإدارة 2026-11-24): خانة لكل بند متطلب واعتماد جماعي بتأكيد
 const reqItem = (pid, name) => ({ kind: 'requirement', kind_ar: 'متطلب للمراجعة', id: `${pid}:r1`, title: name, sub: 'خطة التطوير', at: '2026-10-20', days: 3, late: false, to: { tab: 'participants', id: pid } });
 const REQ_INBOX = { success: true, total: 3, late: 0, skipped: [], counts: { requirement: 2, approval: 1 }, by_tab: { participants: { n: 3, late: 0 } },
   items: [reqItem('p1', 'سارة الأحمد'), reqItem('p2', 'عمر علي'), { kind: 'approval', kind_ar: 'اعتماد مسار', id: 'p3', title: 'خالد', sub: '', at: '2026-10-20', days: 1, late: false, to: { tab: 'participants', id: 'p3' } }] };
 
-test('مراجعة المتطلبات دفعة واحدة من «قرارات اليوم»: تحديد وتأكيد، وadmin.review لكل واحد', async ({ page }) => {
+test('مراجعة المتطلبات دفعة واحدة من «القائمة الكاملة»: تحديد وتأكيد، وadmin.review لكل واحد', async ({ page }) => {
   const reviewed = [];
   // البندان إقرار ذاتي (check): الجماعي لهما وحدهما بعلم bulk (تصور المرحلة 2، 2.4)
   const self = (pid) => ({ participant_id: pid, requirement_id: 'r1', evidence_path: null, stage_requirements: { kind: 'check' } });
-  await setup(page, '#/leaders/overview', REQ_INBOX, { 'admin.review': (b) => { reviewed.push(b); return { success: true }; },
+  await setup(page, '#/leaders/waiting', REQ_INBOX, { 'admin.review': (b) => { reviewed.push(b); return { success: true }; },
     'admin.reviews': { success: true, pending_approval: [], submitted: [self('p1'), self('p2')] } });
   const box = page.getByRole('group', { name: 'اعتماد المتطلبات' });
   await expect(box.getByRole('button', { name: 'اعتمد المحدد' })).toBeDisabled();
@@ -190,9 +190,9 @@ test('مراجعة المتطلبات دفعة واحدة من «قرارات ا
   expect(reviewed.map((x) => [x.participant_id, x.requirement_id, x.status, x.bulk])).toEqual([['p1', 'r1', 'done', true], ['p2', 'r1', 'done', true]]);
 });
 
-test('دليل المتطلب في «قرارات اليوم»: من admin.reviews نفسه، ويُفتح بطلب admin.evidence-url المسجَّل', async ({ page }) => {
+test('دليل المتطلب في «القائمة الكاملة»: من admin.reviews نفسه، ويُفتح بطلب admin.evidence-url المسجَّل', async ({ page }) => {
   const opened = [];
-  await setup(page, '#/leaders/overview', REQ_INBOX, {
+  await setup(page, '#/leaders/waiting', REQ_INBOX, {
     'admin.reviews': { success: true, pending_approval: [], submitted: [{ participant_id: 'p1', requirement_id: 'r1', evidence_path: 'p1/plan.pdf' }, { participant_id: 'p2', requirement_id: 'r1', evidence_path: null }] },
     'admin.evidence-url': (b) => { opened.push(b); return { success: true, url: 'about:blank' }; },
   });
@@ -209,14 +209,14 @@ test('اعتماد المتطلبات على المحدد الظاهر وحده:
   const reviewed = [];
   // البندان إقرار ذاتي (check): الجماعي لهما وحدهما (تصور المرحلة 2، 2.4)
   const self = (pid) => ({ participant_id: pid, requirement_id: 'r1', evidence_path: null, stage_requirements: { kind: 'check' } });
-  await setup(page, '#/leaders/overview', REQ_INBOX, { 'admin.review': (b) => { reviewed.push(b); return b.participant_id === 'p2' ? { success: false, message: 'x' } : { success: true }; },
+  await setup(page, '#/leaders/waiting', REQ_INBOX, { 'admin.review': (b) => { reviewed.push(b); return b.participant_id === 'p2' ? { success: false, message: 'x' } : { success: true }; },
     'admin.reviews': { success: true, pending_approval: [], submitted: [self('p1'), self('p2')] } });
   const box = page.getByRole('group', { name: 'اعتماد المتطلبات' });
   await page.getByLabel('تحديد خطة التطوير لـ سارة الأحمد').check();
   await expect(box.getByRole('button', { name: 'اعتمد المحدد (1)' })).toBeEnabled();
   // تغيير النوع يمسح التحديد
   await page.getByRole('group', { name: 'نوع البند' }).getByRole('button', { name: /اعتماد مسار/ }).click();
-  await page.getByRole('group', { name: 'نوع البند' }).getByRole('button', { name: /^الكل/ }).click();
+  await page.getByRole('group', { name: 'نوع البند' }).getByRole('button', { name: /^كل الأنواع/ }).click();
   await expect(box.getByRole('button', { name: 'اعتمد المحدد' })).toBeDisabled();
   await box.getByLabel(/حدد المتطلبات ذاتية الإقرار المعروضة/).check();
   await box.getByRole('button', { name: 'اعتمد المحدد (2)' }).click();
@@ -232,7 +232,7 @@ test('اعتماد المتطلبات على المحدد الظاهر وحده:
 });
 
 test('المراقب لا يرى خانات اعتماد المتطلبات', async ({ page }) => {
-  await setup(page, '#/leaders/overview', REQ_INBOX);
+  await setup(page, '#/leaders/waiting', REQ_INBOX);
   await page.evaluate(() => { const s = JSON.parse(sessionStorage.getItem('mi_admin_v3')); s.user.role_id = 'viewer'; sessionStorage.setItem('mi_admin_v3', JSON.stringify(s)); });
   await page.reload();
   await expect(page.locator('.inbox-list li')).toHaveCount(3);
@@ -272,7 +272,7 @@ test('القوائم: فرز بالعمود يُحفظ في العنوان، و�
 test('الدخول يفتح النظرة العامة لتطبيق القادة، وخطأ في رسم شاشة لا يُسقط اللوحة', async ({ page }) => {
   await setup(page);
   await expect(page).toHaveURL(/#\/leaders$/);
-  await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'نظرة عامة' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الرئيسية' })).toHaveAttribute('aria-current', 'page');
   // رد يُسقط رسم شاشة المشاركين: الحاجز يعرض رسالة، والتنقل يبقى يعمل
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
@@ -281,7 +281,7 @@ test('الدخول يفتح النظرة العامة لتطبيق القادة�
   });
   await page.goto(`${BASE}#/leaders/participants`);
   await expect(page.getByRole('alert').filter({ hasText: 'تعذّر عرض هذه الشاشة' })).toBeVisible();
-  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'نظرة عامة' }).click();
+  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الرئيسية' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'تعذّر عرض هذه الشاشة' })).toHaveCount(0);
 });
 

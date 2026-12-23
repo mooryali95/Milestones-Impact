@@ -1087,7 +1087,7 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .inbox-age { margin-inline-start: auto; color: var(--ink-soft); white-space: nowrap; }
 /* «عند غيرك» (InboxElsewhere.jsx): قسم هادئ تحت القائمة، بلا لون تأخر */
 .inbox-away { margin-top: calc(var(--fs-sm) * 1.4); padding-top: var(--fs-sm); border-top: 1px solid var(--line); }
-.inbox-away h4 { margin: 0 0 calc(var(--fs-sm) * .3); font-size: calc(var(--fs-sm) * 1.1); }
+.inbox-away h3 { margin: 0 0 calc(var(--fs-sm) * .3); font-size: calc(var(--fs-sm) * 1.1); }
 .inbox-away > .btn-sm { margin-top: calc(var(--fs-sm) * .7); }
 .inbox-list li.late .inbox-age { color: var(--st-warn-text); font-weight: 700; }
 
@@ -2285,6 +2285,8 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 
 /* قاموس الأرقام (المرحلة 1): علامة التعريف بجانب الرقم، و«تعريفات الأرقام» تحت أرقام اليوم (مقاسات بالرموز القائمة) */
 .metric-info { color: var(--petrol-s, currentColor); opacity: .75; cursor: help; }
+/* رقم يفتح قائمته بشكل الرقم نفسه */
+.stat-value > a { font: inherit; color: inherit; }
 .metrics-glossary > summary { cursor: pointer; color: var(--petrol, currentColor); }
 .metrics-glossary dt { font-weight: 700; }
 .metrics-glossary dd { margin: 0; }

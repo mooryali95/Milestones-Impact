@@ -18,7 +18,7 @@ export function designFaults(allow) {
   const fixed = (e) => { for (let n = e; n && n !== document.body; n = n.parentElement) if (getComputedStyle(n).position === 'fixed') return true; return false; };
   const name = (e) => (e.innerText || e.getAttribute('aria-label') || e.tagName).trim().replace(/\s+/g, ' ').slice(0, 40);
   const dialog = [...document.querySelectorAll('[role=dialog],[role=alertdialog],dialog[open]')].filter(shown).pop();
-  const root = dialog || document.body;
+  const root = dialog || (allow.within && document.querySelector(allow.within)) || document.body;
   const controls = [...root.querySelectorAll('button,a[href],[role=button],[role=tab]')].map((e) => ({ e, r: shown(e) })).filter((x) => x.r);
 
   // الذهبي الممتلئ هو البارز في الهوية: أحمر عالٍ وأزرق منخفض. ما يتكرر في صفوف قائمة واحد لكل صف فلا يُعد
@@ -56,9 +56,11 @@ export function designFaults(allow) {
   return [...out];
 }
 
-export function guardDesign(test) {
+// on: عنوان الشاشات التي يخصها الملف، حين ينتهي بعض اختباراته في شاشة غيرها.
+// within: مجال الشاشة نفسها، حين يكون الإطار حولها (الشريط والقائمة) شاشة أخرى بحارسها
+export function guardDesign(test, { on = /^http/, within = '' } = {}) {
   test.afterEach(async ({ page }, info) => {
-    if (info.status !== info.expectedStatus || page.isClosed() || !page.url().startsWith('http')) return;
+    if (info.status !== info.expectedStatus || page.isClosed() || !page.url().startsWith('http') || !on.test(page.url())) return;
     const cdp = await page.context().newCDPSession(page);
     const found = [];
     for (const [width, height, mobile] of [[390, 844, true], [1440, 900, false]]) {
@@ -67,7 +69,7 @@ export function guardDesign(test) {
       await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: mobile });
       // المقاس الجديد يُرسم وتنتهي حركته القصيرة قبل القياس
       await page.waitForTimeout(250);
-      found.push(...(await page.evaluate(designFaults, ALLOW)).map((x) => `${mobile ? 'الهاتف' : 'الحاسوب'}: ${x}`));
+      found.push(...(await page.evaluate(designFaults, { ...ALLOW, within })).map((x) => `${mobile ? 'الهاتف' : 'الحاسوب'}: ${x}`));
     }
     expect(found, 'مخالفات تصميم في الشاشة التي انتهى إليها الاختبار').toEqual([]);
   });

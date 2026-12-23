@@ -3,12 +3,16 @@
 import { ADMIN_NAV_AR, PROGRESS_TABLE_AR, TRACK_COUNT } from '../../supabase/functions/leaders-api/labels.js';
 
 export const TABS = [
-  ['overview', 'نظرة عامة'], ['insight', 'الرؤية الشاملة'], ['analytics', ADMIN_NAV_AR.analytics], ['participants', 'المشاركون'], ['orgs', 'الجهات'], ['tracks', `المسارات الـ${TRACK_COUNT}`],
+  ['overview', 'الرئيسية'], ['insight', 'الرؤية الشاملة'], ['analytics', ADMIN_NAV_AR.analytics], ['participants', 'المشاركون'], ['orgs', 'الجهات'], ['tracks', `المسارات الـ${TRACK_COUNT}`],
   ['programs', 'البرامج والدفعات'], ['hall', 'القاعة الحية'], ['journey', 'الرحلة والمتطلبات'], ['content', 'بنك المحتوى'], ['activities', 'الحضور والجلسات'], ['assessment', 'أسئلة القياس'], ['levels', 'المستويات والتسكين'], ['book', 'الكتاب الأم'], ['handbook', 'كتاب القائد'], ['katon', 'بنك كاتون'], ['capstones', 'المبادرات'], ['progress', PROGRESS_TABLE_AR.title], ['lab', 'مختبر القائد'], ['experts', 'الخبراء'], ['mailcenter', 'مركز البريد'], ['mail', 'قوالب البريد'], ['impact', 'قياس الأثر'], ['f360', 'تقييم 360'], ['certs', 'الشهادات'], ['payments', 'المدفوعات'], ['settings', 'الإعدادات العامة'], ['ai', 'المساعد الذكي'], ['health', 'صحة المنصة'],
 ];
-// أقسام تُفتح برابطها ومن البحث (Ctrl K) دون بند في الشريط: شاشة المراجعة، تُدخل من «ينتظرني» وتأخذ الشاشة كلها (Review.jsx)
+// أقسام تُفتح برابطها ومن البحث (Ctrl K) دون بند في الشريط، وبابها من الرئيسية: شاشة المراجعة وتأخذ الشاشة كلها (Review.jsx)،
+// و«القائمة الكاملة» لكل ما ينتظر بأسمائه (Inbox.jsx)، و«المتوقفون» وتذكيرهم (OverviewBoard.jsx). بندها في الشريط بند الرئيسية
 export const REVIEW_TAB = 'review';
-export const EXTRA_TABS = [[REVIEW_TAB, 'المراجعة']];
+export const WAITING_TAB = 'waiting';
+export const STUCK_TAB = 'stuck';
+export const EXTRA_TABS = [[REVIEW_TAB, 'المراجعة'], [WAITING_TAB, 'القائمة الكاملة'], [STUCK_TAB, 'المتوقفون']];
+export const navTab = (tab) => (EXTRA_TABS.some(([k]) => k === tab) ? 'overview' : tab);
 // أقسام ميزات قيد البناء ومفتاح كل منها (features.js على الخادم): عليها شارة «مخفي عن المستخدمين» حين تُطفأ
 export const FEATURE_TABS = { hall: 'hall', katon: 'katon', f360: 'f360' };
 // أقسام لا تظهر إلا للمدير الأعلى أو المالك (والخادم يرفض غيرهما على كل حال)
@@ -31,7 +35,8 @@ export const NAV_GROUPS = [
 ];
 // كلمات بحث إضافية للقسم (Ctrl K) فيُوجد بما كان يُعرف به: «صحة المنصة» بيت جاهزية الإطلاق وحالة النظام وبيئة التجربة
 // (تصور تبويبات الإدارة 2026-11-24، المرحلة أ)
-export const TAB_KEYWORDS = { analytics: ['الرؤية الشاملة', 'التحليل', 'القمع', 'التوزيع'], progress: ['التقدم', 'الجاهزية', 'الاكتمال'], health: ['جاهزية الإطلاق', 'حالة النظام', 'الفحوص التشغيلية', 'الحساب التجريبي', 'بيئة التجربة', 'الحالة'] };
+export const TAB_KEYWORDS = { overview: ['نظرة عامة', 'قرارات اليوم'], review: ['ينتظرني', 'قرار', 'اعتماد'], waiting: ['ينتظرني', 'قرارات اليوم', 'صندوق', 'اعتماد'], stuck: ['قائمة التعثر', 'المتعثرون', 'تذكير'],
+  analytics: ['الرؤية الشاملة', 'التحليل', 'القمع', 'التوزيع', 'نتائج الدفعات', 'اتجاه البرنامج', 'تعريفات الأرقام'], progress: ['التقدم', 'الجاهزية', 'الاكتمال'], health: ['جاهزية الإطلاق', 'حالة النظام', 'الفحوص التشغيلية', 'الحساب التجريبي', 'بيئة التجربة', 'الحالة'] };
 // مجموعة القسم الأصلية في NAV_GROUPS؛ الشريط والبحث (Ctrl K) يقرآن المجموعة الفعلية من groupOf أدناه فلا يختلفان
 export const GROUP_OF = Object.fromEntries(NAV_GROUPS.flatMap(([g, keys]) => keys.map((k) => [k, g])));
 // حال المجموعة: المفتوح فيه القسم الحالي مفتوحة دائمًا، وإلا ما اختاره المدير، وإلا الافتراضي (كلها مفتوحة إلا «تجريبي»)

@@ -115,9 +115,9 @@ test('أحمر: الشريط أعلى كل صفحة بالمدة، ويفتح ا
   await expect(card(page)).toBeFocused();
 });
 
-test('الشريط من أي صفحة يفتح مركز البريد على البطاقة، و«نظرة عامة» لا تحملها', async ({ page }) => {
+test('الشريط من أي صفحة يفتح مركز البريد على البطاقة، والرئيسية لا تحملها', async ({ page }) => {
   await setup(page, { state: 'red', hash: '#/leaders/overview' });
-  await expect(page.getByRole('heading', { name: 'قرارات اليوم' })).toBeVisible();
+  await expect(page.locator('.home-stage h2')).toBeVisible();
   await expect(page.locator('#ops-health')).toHaveCount(0);
   await expect(page.locator('li[data-key="ops-red"]')).toContainText('مركز البريد');
   await page.locator('.ops-banner').getByRole('link', { name: 'افتح بطاقة صحة البريد' }).click();
@@ -226,7 +226,7 @@ test('المدير غير الأعلى يرى البطاقة والشريط بل
 
 test('المراقب لا يرى البطاقة ولا الشريط، ولا يُسأل الخادم', async ({ page }) => {
   const calls = await setup(page, { state: 'red', role: 'viewer', hash: '#/leaders/overview' });
-  await expect(page.locator('.stats-grid')).toBeVisible();
+  await expect(page.locator('.home-stage h2')).toBeVisible();
   await expect(page.locator('#ops-health')).toHaveCount(0);
   await expect(page.locator('.ops-banner')).toHaveCount(0);
   expect(calls.some((c) => c.action === 'admin.ops-health')).toBe(false);

@@ -20,6 +20,12 @@ const DOMAIN = {
 };
 
 describe('المصدر الواحد لمكوّنات المجال', () => {
+  it('ما خرج من الرئيسية له بيت واحد', () => {
+    expect(rendering('CohortBoard')).toEqual(['Analytics.jsx']);
+    expect(rendering('ExpertBacklog')).toEqual(['Experts.jsx']);
+    expect(rendering('Inbox')).toEqual(['Waiting.jsx']);
+    expect(rendering('BulkApprove')).toContain('HomeStage.jsx');
+  });
   for (const [tag, home] of Object.entries(DOMAIN)) {
     it(`${tag} تُرسمه ${home} وحدها`, () => expect(rendering(tag)).toEqual([home]));
   }
@@ -74,8 +80,8 @@ describe('قاموس الأرقام: لا يُحسب رقم منه في الوا
       expect(src, f).toMatch(/metricValue\([^)]*metrics/);
       expect(src, f).toMatch(/<MetricLabel k="/);
     }
-    const ov = files.find(([f]) => f === 'screens/Overview.jsx')[1];
-    expect(ov).toMatch(/<MetricsGlossary \/>/);
+    // تعريفات الأرقام في «التحليل العام» مع أرقامه، مرة واحدة
+    expect(rendering('MetricsGlossary')).toEqual(['Analytics.jsx']);
     expect(files.find(([f]) => f === 'today.js')[1]).toMatch(/o\.metrics/);
   });
   it('لا شاشة أخرى تستورد دوال الحساب من metrics.js', () => {

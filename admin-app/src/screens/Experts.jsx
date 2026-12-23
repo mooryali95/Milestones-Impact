@@ -17,6 +17,7 @@ import { MIN_RATINGS } from '../../../supabase/functions/leaders-api/logic.js';
 import { cohortStateAr } from '../methodology.js';
 import { periodAr, scopeText } from '../team.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
+import { ExpertBacklog } from './OverviewBoard.jsx';
 import { yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 // الحالة بشارة StatusChip وحدها، والنبرة من EXPERT_STATUS_TONE في labels (المرحلة 16)
@@ -422,6 +423,8 @@ export default function Experts({ canWrite, expertId, onOpen, onPerson }) {
           </section>
         </>)}
       </div>
+      {/* ما ينتظر عند كل خبير: كان في النظرة العامة، وبيته هنا تحت الطلبات والشبكة معًا */}
+      <ExpertBacklog />
     </div>
   );
 }

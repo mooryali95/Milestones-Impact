@@ -1,8 +1,10 @@
-// مكتب اليوم: التحية والتاريخ، و«قرارات اليوم»، والأرقام الأربعة بعروضها في الصندوق، وشريط «يحتاج انتباهك» (تصور تبويبات
-// الإدارة 2026-11-24، المرحلة أ: سطر لكل مشكلة برابط إلى مكان إصلاحها، يختفي كله حين يسلم كل شيء)، و«تنبيهات» admin.today
-// تختفي فارغة، والروابط السريعة. البطاقات الكاملة في «الإعداد › صحة المنصة» (admin-health-tab.spec.js).
-// الخلفية مُحاكاة.
+// رئيسية الإدارة (التصميم المعتمد 2026-12-23): مشهد بعدد ما ينتظر وفعل بارز واحد، ثم سطر لكل نوع يفتح طابوره، و«انتبه إلى» جملة
+// وفعل لكل أمر، وتقدم الدفعات. وما خرج منها إلى بيته: القائمة الكاملة بعروضها، والمتوقفون وتذكيرهم، ونتائج الدفعات في التحليل العام،
+// وطابور الخبراء في الخبراء، ودفعة جديدة وإضافة المشاركين في البحث. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { guardDesign } from './support/design-guard.js';
+
+guardDesign(test, { on: /#\/leaders\/(overview|waiting|stuck)/, within: '.home, .wait' });
 
 const BASE = 'http://localhost:4303/';
 const ago = (m) => new Date(Date.now() - m * 60e3).toISOString();
@@ -48,17 +50,21 @@ async function setup(page, { health = healthOk, role = 'super_admin', replies: o
   await page.reload();
   return calls;
 }
-const strip = (page) => page.getByRole('region', { name: /يحتاج انتباهك/ });
+const strip = (page) => page.getByRole('region', { name: 'انتبه إلى' });
+const stage = (page) => page.locator('.home-stage');
+const queue = (page) => page.getByRole('region', { name: 'ما ينتظرك', exact: true });
+const find = async (page, q) => { await page.getByRole('button', { name: /ابحث أو أضف/ }).click(); await page.getByRole('combobox', { name: 'البحث الشامل' }).fill(q); return page.getByRole('listbox'); };
 
-test('الرأس: التحية باسم المدير والتاريخ، وحين يسلم كل شيء لا شريط ولا بطاقة مجال في المكتب', async ({ page }) => {
+test('الرأس: التحية باسم المدير والتاريخ، وفعل بارز واحد، وحين يسلم كل شيء يُقال ولا بطاقة مجال هنا', async ({ page }) => {
   await setup(page, { replies: { 'admin.platform-health': { success: true, level: 'ok', checks: [{ key: 'cron', label: 'المهمة الساعية', level: 'ok', line: 'تعمل', remedy: '' }] } } });
-  await expect(page.getByRole('heading', { name: /(صباح|مساء) الخير، هند/ })).toBeVisible();
-  await expect(page.locator('.today-date')).toContainText(/\d{4}/);
-  await expect(page.locator('.today-nums')).toBeVisible();
-  await page.waitForTimeout(600);
-  await expect(strip(page)).toHaveCount(0);
-  // البطاقات انتقلت إلى بيوتها: لا صحة بريد ولا جاهزية ولا أدوات تجربة ولا طابور متطلبات ولا نبض دفعات هنا
-  for (const sel of ['#ops-health', '.la-ready', '.ph-card', '#today-tools', '#rq', '.today-pulse', '.today-health']) await expect(page.locator(sel), sel).toHaveCount(0);
+  await expect(stage(page)).toContainText(/(صباح|مساء) الخير، هند/);
+  await expect(stage(page)).toContainText(/\d{4}/);
+  await expect(stage(page).getByRole('heading', { name: '3 قرارات تنتظرك' })).toBeVisible();
+  await expect(page.locator('.home-gold')).toHaveCount(1);
+  await expect(strip(page)).toContainText('لا شيء الآن.');
+  await expect(strip(page).locator('li')).toHaveCount(0);
+  // البطاقات في بيوتها: لا صحة بريد ولا جاهزية ولا أدوات تجربة ولا نبض دفعات ولا جداول هنا
+  for (const sel of ['#ops-health', '.la-ready', '.ph-card', '#today-tools', '.today-pulse', '.today-health', '.home .la-card', '.home table']) await expect(page.locator(sel), sel).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'افتح الحساب التجريبي' })).toHaveCount(0);
 });
 
@@ -82,7 +88,7 @@ test('الخلل سطر لكل مشكلة برابط إلى مكان إصلاح�
   await expect(strip(page).locator('li[data-key="ph-migrations"] a')).toHaveAttribute('href', '#/leaders/health#ph-check-migrations');
 });
 
-test('خمسة أسطر ثم «و… أخرى» إلى صحة المنصة، وعطل البريد يقود إلى مركز البريد', async ({ page }) => {
+test('خمسة أسطر ثم «وأمر آخر» إلى صحة المنصة، وعطل البريد يقود إلى مركز البريد', async ({ page }) => {
   const checks = ['a', 'b', 'c', 'd', 'e'].map((k) => ({ key: k, label: `فحص ${k}`, level: 'warn', line: 'يحتاج انتباهًا' }));
   const amber = opsGreen();
   amber.mail.sent = 78;
@@ -92,97 +98,121 @@ test('خمسة أسطر ثم «و… أخرى» إلى صحة المنصة، و�
   await expect(strip(page).locator('li[data-key^="ops-"] a')).toHaveAttribute('href', '#/leaders/mailcenter');
 });
 
-test('لا «سليم» عما لم يُقرأ: حالة النظام المتعذرة سطر باسمه، والنظرة العامة المتعذرة لا تحجب المكتب', async ({ page }) => {
-  await setup(page, { health: { success: false, message: 'x' }, replies: { 'admin.overview': { success: false, message: 'تعذّرت قراءة النظرة العامة' }, 'admin.inbox': { success: false, message: 'تعذّر الصندوق' } } });
+test('لا «سليم» عما لم يُقرأ: الصندوق المتعذر يُقال في المشهد ويُعاد، وحالة النظام المتعذرة سطر باسمه', async ({ page }) => {
+  const calls = await setup(page, { health: { success: false, message: 'x' }, replies: { 'admin.inbox': { success: false, message: 'تعذّر الصندوق' } } });
   await expect(strip(page)).toContainText('تعذّرت قراءة حالة النظام');
-  await expect(page.getByRole('heading', { name: 'قرارات اليوم' })).toBeVisible();
-  const n = (k) => page.locator(`.today-n[data-k="${k}"]`);
-  await expect(n('waiting')).toContainText('تعذّرت قراءة الصندوق');
-  await expect(n('waiting')).not.toContainText('لا شيء ينتظر');
-  await expect(n('waiting').locator('.sr-only')).toHaveText('غير مقروء');
-  await expect(n('program')).toContainText('تعذّرت قراءة الأرقام');
-  await expect(page.getByRole('alert').filter({ hasText: 'تعذّرت قراءة النظرة العامة' })).toBeVisible();
+  await expect(stage(page).getByRole('heading', { name: 'تعذّرت قراءة ما ينتظرك' })).toBeVisible();
+  await expect(stage(page)).toContainText('تعذّر الصندوق');
+  await expect(stage(page)).not.toContainText('لا شيء ينتظر');
+  await expect(queue(page)).toHaveCount(0);
+  const n = calls.filter((c) => c.action === 'admin.inbox').length;
+  await stage(page).getByRole('button', { name: 'حاول مرة أخرى' }).click();
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.inbox').length).toBeGreaterThan(n);
 });
 
-test('النوع المتعذر يعلّم الأرقام «على الأقل» بالرقم ثم العلامة', async ({ page }) => {
-  await setup(page, { replies: { 'admin.inbox': { ...inbox, skipped: ['sponsor'] } } });
-  const v = page.locator('.today-n[data-k="waiting"] .stat-value bdi');
-  await expect(v).toHaveText('3+');
+test('النوع المتعذر يعلّم العدد «على الأقل» ويُسمّى، والنوع الذي بلغ حده بعلامته', async ({ page }) => {
+  await setup(page, { replies: { 'admin.inbox': { ...inbox, skipped: ['sponsor'], capped: ['approval'] } } });
+  await expect(stage(page).getByRole('heading')).toHaveText('3+ قرارات تنتظرك');
+  await expect(queue(page)).toContainText('تعذّرت قراءة: طلبات الرعاية');
+  const v = queue(page).locator('li[data-kind="approval"] bdi');
+  await expect(v).toHaveText('2+');
   await expect(v).toHaveAttribute('dir', 'ltr');
 });
 
-test('المراقب: لا «دفعة جديدة» ولا «أضف مشاركين»، ويرى الشريط بحالة النظام وحدها بلا أزرار', async ({ page }) => {
-  await setup(page, { role: 'viewer', health: { ...healthOk, missing_secrets: ['X'], readiness: [{ key: 'c', ok: false, label: 'ناقص' }] } });
-  const links = page.getByRole('navigation', { name: 'روابط سريعة' });
-  await expect(links.getByRole('link', { name: 'التحليل الكامل' })).toBeVisible();
-  await expect(links.getByRole('link', { name: 'دفعة جديدة' })).toHaveCount(0);
-  await expect(links.getByRole('link', { name: 'أضف مشاركين' })).toHaveCount(0);
+test('المراقب: «عرض فقط»، بلا اعتماد ولا «دفعة جديدة» في البحث، ويرى حالة النظام وحدها بلا أزرار', async ({ page }) => {
+  const calls = await setup(page, { role: 'viewer', health: { ...healthOk, missing_secrets: ['X'], readiness: [{ key: 'c', ok: false, label: 'ناقص' }] } });
+  await expect(stage(page)).toContainText('عرض فقط');
+  await expect(stage(page).getByRole('link', { name: 'اعرض الأقدم' })).toBeVisible();
   await expect(strip(page).locator('li')).toHaveCount(1);
   await expect(strip(page)).toContainText('حالة النظام');
   await expect(strip(page).getByRole('button')).toHaveCount(0);
-  await expect(page.locator('#ops-health')).toHaveCount(0);
+  await expect(queue(page).getByRole('button')).toHaveCount(0);
+  expect(calls.some((c) => c.action === 'admin.approve-bulk')).toBe(false);
+  const list = await find(page, 'دفع');
+  await expect(list.getByRole('option', { name: /البرامج والدفعات/ })).toBeVisible();
+  await expect(list.getByRole('option', { name: /دفعة جديدة/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
 });
 
-test('الأرقام الأربعة من الصندوق والنظرة العامة، وكل رقم يفتح عرضه في «قرارات اليوم»', async ({ page }) => {
+test('سطر لكل نوع بعدده وعمر أقدمه، و«ابدأ بالأقدم» يفتح المتأخر نفسه، والرجوع إلى الرئيسية ظاهر', async ({ page }) => {
   const calls = await setup(page);
-  const n = (k) => page.locator(`.today-n[data-k="${k}"]`);
-  await expect(n('waiting').locator('.stat-value')).toHaveText('3');
-  await expect(n('waiting')).toContainText('أقدمها منذ 9 أيام');
-  await expect(n('late').locator('.stat-value')).toHaveText('1');
-  await expect(n('stale').locator('.stat-value')).toHaveText('2');
-  await expect(n('program').locator('.stat-value')).toHaveText('4 من 10');
-  // الأرقام من الطلبات القائمة وحدها: admin.today (المرحلة 3ب) للتنبيهات والنبض لا للأرقام، يُطلب مرة مع المكتب
+  const rows = queue(page).locator('li');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('قبول المشاركين');
+  await expect(rows.nth(0)).toContainText('1 متأخرة، أقدمها منذ 9 أيام');
+  await expect(rows.nth(1)).toContainText('بند b، منذ 8 أيام');
+  // admin.today يُطلب مرة واحدة مع الصفحة ولا يتبعه طلب ثانٍ
   await expect.poll(() => calls.filter((c) => c.action === 'admin.today').length).toBe(1);
-  // ولا يتبعه طلب ثانٍ: المكتب يطلبه مرة واحدة حين يُفتح
   await page.waitForTimeout(800);
   await expect.poll(() => calls.filter((c) => c.action === 'admin.today').length).toBe(1);
-  const list = page.locator('.inbox .inbox-list li');
-  await expect(list).toHaveCount(3);
-  await n('late').click();
-  await expect(page.locator('#today-decisions')).toBeFocused();
-  await expect(list).toHaveCount(1);
-  await expect(list).toContainText('بند a');
-  await expect(page.getByRole('status').filter({ hasText: 'يُعرض المتجاوز للمهلة وحده' })).toBeVisible();
-  await n('stale').click();
-  await expect(list).toHaveCount(2);
-  await expect(n('stale')).toHaveAttribute('aria-pressed', 'true');
-  await expect(n('late')).toHaveAttribute('aria-pressed', 'false');
-  await page.getByRole('button', { name: 'اعرض الكل' }).click();
-  await expect(list).toHaveCount(3);
-  // البطاقات أزرار بسهم وتلميح، والعرض النشط aria-pressed؛ الرابعة تفتح المشاركين بمرشح «في البرنامج» الذي حسب رقمها
-  await expect(n('waiting')).toHaveAttribute('aria-pressed', 'true');
-  await expect(n('program')).not.toHaveAttribute('aria-pressed', /.*/);
-  await expect(n('program')).toHaveAttribute('title', /في البرنامج/);
-  await n('program').click();
-  await expect(page).toHaveURL(/#\/leaders\/participants\?view=inprogram$/);
+  await stage(page).getByRole('link', { name: 'ابدأ بالأقدم' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/review\?kind=approval&item=a$/);
+  await page.getByRole('button', { name: 'الرئيسية', exact: true }).click();
+  await expect(page).toHaveURL(/#\/leaders\/overview$/);
+  await queue(page).getByRole('link', { name: 'طلبات الرعاية' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/review\?kind=sponsor/);
 });
 
-test('الروابط السريعة تنقل إلى أماكنها القائمة، وبطاقات التحليل في قسم «التحليل العام» لا في المكتب', async ({ page }) => {
-  const calls = await setup(page);
-  const links = page.getByRole('navigation', { name: 'روابط سريعة' });
+test('القائمة الكاملة: كل بند باسمه، وعرضا المتأخر وما جاوز 7 أيام في الرابط، والعودة منها وإليها', async ({ page }) => {
+  await setup(page);
+  await queue(page).getByRole('link', { name: 'القائمة الكاملة' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/waiting$/);
+  const list = page.locator('.inbox .inbox-list li');
+  const at = page.getByRole('group', { name: 'منذ متى' });
+  await expect(list).toHaveCount(3);
+  await expect(page.getByRole('heading', { name: '3 قرارات تنتظرك' })).toBeVisible();
+  await at.getByRole('button', { name: 'المتأخر 1' }).click();
+  await expect(list).toHaveCount(1);
+  await expect(list).toContainText('بند a');
+  await expect(page).toHaveURL(/view=late$/);
+  await expect(page.getByRole('status').filter({ hasText: 'يُعرض المتجاوز للمهلة وحده' })).toBeVisible();
+  await at.getByRole('button', { name: 'أكثر من 7 أيام 2' }).click();
+  await expect(list).toHaveCount(2);
+  await expect(at.getByRole('button', { name: /المتأخر/ })).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: 'اعرض الكل' }).click();
+  await expect(list).toHaveCount(3);
+  // ما يُفتح منها يعود إليها، ومنها إلى الرئيسية برابط ظاهر، وعدد المتأخر في المشهد يفتحها على عرضه
+  await list.first().getByRole('button').first().click();
+  await expect(page).toHaveURL(/#\/leaders\/review\?/);
+  await page.getByRole('button', { name: 'القائمة الكاملة', exact: true }).click();
+  await expect(page).toHaveURL(/#\/leaders\/waiting$/);
+  await page.locator('.back-home').click();
+  await stage(page).getByRole('link', { name: 'واحد منها تأخر' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/waiting\?view=late$/);
+  await expect(list).toHaveCount(1);
+});
+
+test('التحليل الكامل: بطاقاته في «التحليل العام» لا هنا، و«في البرنامج» يفتح قائمتهم', async ({ page }) => {
+  const calls = await setup(page, { replies: { 'admin.scorecard': { success: true, cohorts: [{ cohort_id: 'c1', name: 'الدفعة الأولى', org: 'جهة أ', stages: { registered: 1, placed: 2, enrolled: 5, out: 3 } }], stuck: [], stuck_total: 0 } } });
   await expect(page.getByRole('heading', { name: 'المستوى العام' })).toHaveCount(0);
-  await links.getByRole('link', { name: 'التحليل الكامل' }).click();
+  const coh = page.getByRole('region', { name: 'تقدم الدفعات' });
+  const c1 = coh.locator('li[data-cohort="c1"]');
+  await expect(c1).toContainText('الدفعة الأولى، جهة أ');
+  await expect(c1).toContainText('7 من 8 بعد القبول');
+  await coh.getByRole('link', { name: 'التحليل الكامل' }).click();
   await expect(page).toHaveURL(/#\/leaders\/analytics$/);
   const an = page.getByRole('region', { name: 'التحليل العام' });
   await expect(an.getByRole('heading', { name: 'المستوى العام' })).toBeVisible();
   await expect(an.getByRole('heading', { name: 'الحالات' })).toBeVisible();
-  // SUS انتقلت معها: تحليل لا طابور عمل
   await expect(an.getByRole('region', { name: 'سهولة الاستخدام (SUS)' })).toContainText('المشارك');
-
+  await expect(an.getByText('تعريفات الأرقام')).toBeVisible();
   // محدد الجهة يسري على طلب النظرة العامة نفسه
   await an.getByLabel('الجهة', { exact: true }).selectOption('none');
   await expect.poll(() => calls.some((c) => c.action === 'admin.overview' && c.org === 'none')).toBe(true);
-  await page.goto(`${BASE}#/leaders/overview`);
-  await links.getByRole('link', { name: 'الجلسات اليوم' }).click();
-  await expect(page).toHaveURL(/#\/leaders\/activities$/);
-  await page.goto(`${BASE}#/leaders/overview`);
-  await links.getByRole('link', { name: 'أضف مشاركين' }).click();
+  await an.locator('[data-metric="in_program"]').getByRole('link', { name: '4' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/participants\?view=inprogram$/);
+});
+
+test('«ابحث أو أضف»: أضف مشاركين ودفعة جديدة يفتحان مكانيهما من أي صفحة', async ({ page }) => {
+  await setup(page);
+  // القائمة الفارغة تعرض الإضافتين أولًا
+  await page.getByRole('button', { name: /ابحث أو أضف/ }).click();
+  await expect(page.getByRole('option').nth(0)).toContainText('دفعة جديدة');
+  await page.getByRole('option').nth(1).click();
   await expect(page).toHaveURL(/#\/leaders\/participants$/);
-  await page.goto(`${BASE}#/leaders/overview`);
-  await expect(links.getByRole('link', { name: 'دفعة جديدة' })).toHaveAttribute('href', '#/leaders/programs?new=');
-  await links.getByRole('link', { name: 'دفعة جديدة' }).click();
+  await (await find(page, 'دفعة جديدة')).getByRole('option').first().click();
   await expect(page).toHaveURL(/#\/leaders\/programs/);
-  // الرابط يفتح معالج الدفعة نفسه، لا قائمة البرامج وحدها
+  // يفتح معالج الدفعة نفسه، لا قائمة البرامج وحدها
   await expect(page.getByRole('dialog', { name: 'دفعة جديدة' })).toBeVisible();
 });
 
@@ -201,15 +231,12 @@ const desk = {
 };
 
 
-// المرحلة 8: «يحتاج انتباهك» و«تنبيهات» قسم عرض واحد «ما يحتاج انتباهك» (attentionRows)، والروابط السريعة في الرأس
-test('3ب: التنبيهات في «ما يحتاج انتباهك» بعد الأرقام، والروابط السريعة في الرأس، وكل تنبيه رابط إلى ملفه', async ({ page }) => {
+test('3ب: كل تنبيه جملة وفعل إلى ملفه، بعد ما ينتظر القرار', async ({ page }) => {
   await setup(page, { replies: { 'admin.today': desk } });
   const alerts = strip(page);
   await expect(alerts.locator('li')).toHaveCount(3);
   await expect(alerts.locator('li').first()).toHaveClass(/bad/);
-  await expect(page.locator('.today-alerts')).toHaveCount(0);
-  await expect(page.locator('.today-head .today-links')).toBeVisible();
-  const order = await page.evaluate(() => ['.today-links', '#today-decisions', '.today-nums', '.today-exc'].map((q) => document.querySelector(q)?.getBoundingClientRect().top ?? -1));
+  const order = await page.evaluate(() => ['.home-stage', '.home-queue', '.home-att', '.home-coh'].map((q) => [...document.querySelectorAll('.home *')].indexOf(document.querySelector(q))));
   expect(order.every((y, i) => y >= 0 && (i === 0 || y > order[i - 1]))).toBe(true);
   await alerts.locator('li', { hasText: 'مقاعد «جهة الشمال» ممتلئة' }).getByRole('link', { name: /افتح ملف الجهة/ }).click();
   await expect(page).toHaveURL(/#\/leaders\/orgs\/o1$/);
@@ -218,19 +245,25 @@ test('3ب: التنبيهات في «ما يحتاج انتباهك» بعد ا�
   await expect(page).toHaveURL(/#\/leaders\/experts\/e1$/);
 });
 
-test('3ب: بلا تنبيه يختفي القسم، ولا سطر تعذّر، ونبض الدفعات في ملف كل دفعة لا هنا', async ({ page }) => {
+test('3ب: بلا تنبيه لا سطر ولا تعذّر، ونبض الدفعات في ملف كل دفعة لا هنا', async ({ page }) => {
   await setup(page, { replies: { 'admin.today': { ...desk, alerts: [] } } });
-  await expect(page.getByRole('heading', { name: 'قرارات اليوم' })).toBeVisible();
-  await expect(page.locator('.today-nums')).toBeVisible();
-  await expect(page.locator('.today-alerts')).toHaveCount(0);
-  await expect(page.locator('.today-skip')).toHaveCount(0);
+  await expect(strip(page)).toContainText('لا شيء الآن.');
+  await expect(strip(page).getByRole('alert')).toHaveCount(0);
+  await expect(strip(page).getByRole('status')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'نبض الدفعات' })).toHaveCount(0);
+});
+
+test('المتوقفون وطلبات التواصل ومتوقفو المصفوفة أسطر هنا بوجهاتها', async ({ page }) => {
+  await setup(page, { replies: { 'admin.today': desk, 'admin.scorecard': { success: true, cohorts: [], stuck: [], stuck_total: 9 } } });
+  await expect(strip(page).locator('li[data-key="stuck"]')).toContainText('9 مشاركين توقفوا');
+  await expect(strip(page).getByRole('link', { name: 'اعرضهم وذكّرهم' })).toHaveAttribute('href', '#/leaders/stuck');
+  await expect(strip(page).locator('li').first()).toHaveClass(/bad/);
+  await expect(strip(page).getByRole('link', { name: 'الجهات المتوقفة في مصفوفة التأثير' })).toHaveAttribute('href', /matrix\/regs/);
 });
 
 test('3ب: المصدر المتعذر سطر خافت بأسمائه وما لم يُفحص، وحدث القرار يعيد الطلب مرة', async ({ page }) => {
   const calls = await setup(page, { replies: { 'admin.today': { ...desk, alerts: [desk.alerts[0]], skipped: ['experts', 'inbox'], unchecked: ['expert_over'] } } });
-  const note = page.locator('.today-skip');
-  await expect(note).toHaveAttribute('role', 'status');
+  const note = strip(page).getByRole('status');
   await expect(note).toContainText('تعذّرت قراءة: حِمل الخبراء، صندوق القرارات');
   await expect(note).toContainText('لم يُفحص: خبير فوق طاقته');
   await expect.poll(() => calls.filter((c) => c.action === 'admin.today').length).toBe(1);
@@ -245,27 +278,17 @@ test('3ب: admin.today متعذر كله: سطر خافت يقول إنه لم �
   // المرحلة 8: خطأ القسم بـrole=alert وزر إعادة، لا سطر خافت ولا Spinner عام
   const err = strip(page).getByRole('alert');
   await expect(err).toContainText('تعذّرت قراءة التنبيهات الآن');
-  await expect(page.locator('.today-skip')).toHaveCount(0);
+  await expect(strip(page).getByRole('status')).toHaveCount(0);
   await expect(err.getByRole('button', { name: 'حاول مرة أخرى' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'قرارات اليوم' })).toBeVisible();
+  await expect(queue(page).locator('li')).toHaveCount(2);
 });
 
 test('3ب: العاجل يُقرأ «عاجل»، والقائمة بدورها الصريح', async ({ page }) => {
   await setup(page, { replies: { 'admin.today': desk } });
   const alerts = strip(page);
   await expect(alerts.getByRole('list')).toHaveAttribute('role', 'list');
-  await expect(alerts.locator('li').first()).toContainText(/^!?عاجل: مقاعد «جهة الشمال»/);
+  await expect(alerts.locator('li').first()).toContainText(/^عاجل: مقاعد «جهة الشمال»/);
   await expect(alerts.locator('li', { hasText: 'سارة' })).not.toContainText('عاجل');
-});
-
-test('الترتيب: قرارات اليوم أولًا، ثم الأرقام، ثم «يحتاج انتباهك»', async ({ page }) => {
-  await setup(page, { health: { ...healthOk, missing_secrets: ['X_KEY'] } });
-  await expect(page.locator('.inbox .inbox-list li')).toHaveCount(3);
-  const y = async (sel) => (await page.locator(sel).first().boundingBox()).y;
-  const dec = await y('#today-decisions'), nums = await y('.today-nums'), exc = await y('.today-exc');
-  expect(dec).toBeLessThan(nums);
-  expect(nums).toBeLessThan(exc);
-  await expect(page.locator('h2.today-sec').first()).toHaveText('قرارات اليوم');
 });
 
 // نبض الدفعات انتقل من المكتب إلى «البرامج والدفعات» (تصور تبويبات الإدارة 2026-11-24) برد admin.today نفسه
@@ -280,14 +303,14 @@ test('نبض الدفعات الجارية في البرامج والدفعات:
   await expect(rows.nth(0)).toContainText('بقي بندان');
   await expect(rows.nth(0).locator('td[data-label="ينتظر قرارًا"]')).toHaveText('4');
   await expect(rows.nth(1)).toContainText('لا جلسة مؤرخة');
-  await expect(pulse.getByRole('link', { name: /تنبيهات/ })).toHaveAttribute('href', '#/leaders/overview');
+  await expect(pulse.getByRole('link', { name: /في الرئيسية/ })).toHaveAttribute('href', '#/leaders/overview');
   await rows.nth(0).getByRole('link', { name: 'دفعة الخريف' }).click();
   await expect(page).toHaveURL(/#\/leaders\/programs\/c1$/);
 });
 
 // صف نتائج الدفعة وقائمة التعثر وطابور الخبراء (تصور لوحة الإدارة 2026-12-14، المراحل 2 و3 و4): العرض من الخادم، و«لم يُقس بعد»
 // بدل الصفر، وعدد المتعثرين يصفّي القائمة على دفعته، والتذكير الجماعي admin.remind-stuck نفسه
-test('نتائج الدفعات: صف لكل دفعة بروابط مصادرها، وقائمة التعثر تذكّر ما على المشارك وحده، وطابور الخبراء', async ({ page }) => {
+test('نتائج الدفعات في التحليل العام بروابط مصادرها، و«المتوقفون» تذكّر ما على المشارك وحده، وطابور الخبراء في الخبراء', async ({ page }) => {
   const cohorts = [
     { cohort_id: 'c1', name: 'الدفعة الأولى', org: 'جهة أ', members: 6, stage: 'enrolled', stage_ar: 'بدأت دفعته', completion: { pct: 83, late: 1, members: 6 }, initiatives: { submitted: 4, approved: 2 }, impact: null, rater: null, attendance: { pct: 75, held: 2 }, stuck: 2 },
     { cohort_id: 'c2', name: 'الدفعة الثانية', org: null, members: 3, stage: 'profile', stage_ar: 'يكمل الملف', completion: null, initiatives: { submitted: 0, approved: 0 }, impact: { delta: 5.2, n: 3 }, rater: null, attendance: null, stuck: 1 },
@@ -302,6 +325,7 @@ test('نتائج الدفعات: صف لكل دفعة بروابط مصادره�
     'admin.expert-backlog': { success: true, experts: [{ id: 'e1', name: 'د. ليلى', open: 4, oldest_days: 11, overdue: 2 }] },
     'admin.remind-stuck': { success: true, sent: 1, skipped: {} },
   } });
+  await page.goto(`${BASE}#/leaders/analytics`);
   const board = page.getByRole('table', { name: /نتائج الدفعات/ });
   await expect.poll(() => board.locator('tbody tr').count()).toBe(2);
   const c1 = board.locator('tr[data-cohort="c1"]');
@@ -310,8 +334,8 @@ test('نتائج الدفعات: صف لكل دفعة بروابط مصادره�
   await expect(c1.locator('[data-k="completion"] a')).toHaveAttribute('href', '#/leaders/progress?cohort=c1');
   await expect(c1.locator('[data-k="stage"] a')).toHaveAttribute('href', '#/leaders/insight?cohort=c1');
   const list = page.locator('#stuck-list');
-  await expect.poll(() => list.locator('tbody tr').count()).toBe(3);
   await c1.locator('[data-k="stuck"] a').click();
+  await expect(page).toHaveURL(/#\/leaders\/stuck\?cohort=c1$/);
   await expect.poll(() => list.locator('tbody tr').count()).toBe(2);
   await expect(list.locator('tr[data-reason="approval"] input')).toHaveCount(0);
   await list.getByRole('checkbox', { name: 'اختر خالد' }).check();
@@ -320,6 +344,11 @@ test('نتائج الدفعات: صف لكل دفعة بروابط مصادره�
   await expect.poll(() => calls.filter((c) => c.action === 'admin.remind-stuck').length).toBe(1);
   expect(calls.find((c) => c.action === 'admin.remind-stuck').participant_ids).toEqual(['p2']);
   await expect(list.getByRole('status')).toContainText('أُرسل 1');
+  await list.getByRole('combobox', { name: 'الدفعة' }).selectOption('');
+  await expect.poll(() => list.locator('tbody tr').count()).toBe(3);
+  await page.locator('.back-home').click();
+  await expect(page).toHaveURL(/#\/leaders\/overview$/);
+  await page.goto(`${BASE}#/leaders/experts`);
   const backlog = page.getByRole('region', { name: 'طابور الخبراء' });
   await expect.poll(() => backlog.locator('tbody tr').count()).toBe(1);
   await expect(backlog.locator('tr[data-expert="e1"]')).toContainText('11 يومًا');
@@ -330,9 +359,13 @@ test('«عند غيرك»: ظاهر بصاحبه وموعد وصوله، خار�
   const away = (id, days, owner, holder_ar, left, kind = 'model_gate', tab = 'participants') => ({ kind, kind_ar: 'x', id, title: `قائد ${id}`, sub: '', at: ago(days * 1440), days, owner, holder_ar, overdue: owner === 'supervisor', reaches_at: left == null ? null : ago(-left * 1440 + 60), to: { tab, id } });
   const items = [away('s1', 5, 'supervisor', 'عند المشرف العام', 2), away('r1', 1, 'reviewer', 'عند خالد العتيبي', 6), ...['r2', 'r3', 'r4', 'r5'].map((k) => away(k, 12, 'reviewer', 'عند خالد العتيبي', null, 'model'))];
   await setup(page, { replies: { 'admin.inbox': { ...inbox, by_tab: { participants: { n: 2, late: 1 }, orgs: { n: 1, late: 0 } }, elsewhere: { items, total: 6, counts: { model_gate: 2, model: 4 }, by_owner: { reviewer: 5, supervisor: 1 } } } } });
-  await expect(page.locator('#inbox-h')).toHaveText('ينتظرني · 3، منها 1 تجاوزت مهلتها');
+  await expect(stage(page).getByRole('heading')).toHaveText('3 قرارات تنتظرك');
   await expect(page.getByRole('button', { name: /تطبيق القادة/ }).locator('.ctx-badge')).toHaveText('3');
+  await queue(page).getByRole('link', { name: /عند المراجعين 5/ }).click();
+  await expect(page).toHaveURL(/#\/leaders\/waiting\?view=away$/);
+  await expect(page.locator('#inbox-h')).toHaveText('3 قرارات تنتظرك');
   const g = page.getByRole('region', { name: /^عند غيرك/ });
+  await expect(g).toBeFocused();
   await expect(g.getByRole('listitem')).toHaveCount(5);
   await expect(g.getByRole('listitem').first()).toContainText('عند المشرف العام · تجاوز مهلته · يصل الإدارة بعد يومين');
   await g.getByRole('button', { name: 'اعرض الكل (6)' }).click();

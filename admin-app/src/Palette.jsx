@@ -18,13 +18,20 @@ import { ltrDigits } from './filters.js';
 const sections = (isHidden) => [{ kind: 'tab', id: 'contacts', title: 'طلبات التواصل', to: { ctx: 'contacts' } }, { kind: 'tab', id: 'visits', title: 'زيارات الموقع', to: { ctx: 'visits' } },
   // كل قسم باسم مجموعته في الشريط (المرحلة 2)، ويُوجد باسمها أيضًا
   ...TABS.map(([k, l]) => ({ kind: 'tab', id: k, title: l, sub: groupOf(k, isHidden), keys: [groupOf(k, isHidden), ...(TAB_KEYWORDS[k] || [])], to: { ctx: 'leaders', tab: k } })),
-  // أقسام بلا بند في الشريط (المراجعة): تُوجد هنا باسمها، ومجموعتها مجموعة «ينتظرني»
-  ...EXTRA_TABS.map(([k, l]) => ({ kind: 'tab', id: k, title: l, sub: GROUP_OF.overview, keys: ['ينتظرني', 'قرار', 'اعتماد'], to: { ctx: 'leaders', tab: k } })),
+  // أقسام بلا بند في الشريط (المراجعة والقائمة الكاملة والمتوقفون): تُوجد هنا باسمها، ومجموعتها مجموعة الرئيسية
+  ...EXTRA_TABS.map(([k, l]) => ({ kind: 'tab', id: k, title: l, sub: GROUP_OF.overview, keys: TAB_KEYWORDS[k] || [], to: { ctx: 'leaders', tab: k } })),
   // تبويبات «المساعد الذكي» الداخلية: كل اسم يفتح تبويبه، ومعرّفها يبدأ بمفتاح القسم فتحجبها OWNER_TABS مثله
   ...AI_TABS.map(([k, l, keys]) => ({ kind: 'tab', id: `ai/${k}`, title: l, sub: `${GROUP_OF.ai} · المساعد الذكي`, keys, to: { ctx: 'leaders', tab: 'ai', id: k } }))];
 // أمر «جهّز حسابًا مطابقًا» (المرحلة 2 من «اعرض كما يراه»): يختاره المدير ثم يختار المشارك، فلا قائمة عامة في الترويسة
 export const MATCH_COMMAND = { kind: 'command', id: 'demo-match', title: `${DEMO_MATCH_AR} لمشارك`, sub: DEMO_MATCH_HINT_AR, keys: ['حساب تجريبي', 'مطابق', 'اعرض كما يراه'] };
-const SECTIONS = [...sections(), MATCH_COMMAND];
+// «ابحث أو أضف»: ما يُضاف من أي شاشة، لمن يكتب وحده. كانا رابطين في النظرة العامة، ووجهتاهما هما
+const addCommand = (id, title, sub, keys, to) => ({ kind: 'command', id, title, sub, keys, to, write: true });
+export const ADD_COMMANDS = [
+  addCommand('new-cohort', 'دفعة جديدة', 'يفتح معالج الدفعة', ['أضف دفعة', 'إنشاء دفعة', 'إضافة'], { ctx: 'leaders', tab: 'programs', query: 'new=' }),
+  addCommand('add-people', 'أضف مشاركين', 'بالاسم أو من ملف', ['مشارك جديد', 'استيراد', 'إضافة'], { ctx: 'leaders', tab: 'participants' }),
+];
+const COMMANDS = [...ADD_COMMANDS, MATCH_COMMAND];
+const SECTIONS = [...sections(), ...COMMANDS];
 const ownerOnly = (x) => x.kind === 'tab' && OWNER_TABS.has(String(x.id).split('/')[0]);
 
 async function loadIndex() {
@@ -37,7 +44,7 @@ async function loadIndex() {
   const flags = st?.success ? featureFlags(st.values) : null;
   const at = (tab, id) => ({ ctx: 'leaders', tab, id });
   return [
-    ...(flags ? [...sections((k) => !flags[FEATURE_TABS[k]]), MATCH_COMMAND] : SECTIONS),
+    ...(flags ? [...sections((k) => !flags[FEATURE_TABS[k]]), ...COMMANDS] : SECTIONS),
     ...(p.participants || []).map((x) => ({ kind: 'participant', id: x.id, title: x.full_name, sub: x.organization_name || x.email, keys: [x.email, x.organization_name, x.job_title], phone: x.phone || null, to: at('participants', x.id) })),
     ...(o.orgs || []).map((x) => ({ kind: 'org', id: x.id, title: x.name, sub: x.short_name, keys: [x.short_name], to: at('orgs', x.id) })),
     ...(e.experts || []).map((x) => ({ kind: 'expert', id: x.id, title: x.full_name, sub: x.title || x.email, keys: [x.email, x.title, ...(x.sectors || [])], to: at('experts', x.id) })),
@@ -50,7 +57,8 @@ async function loadIndex() {
 }
 
 // owner: المدير الأعلى أو المالك. غيرهما لا يرى تبويبات المالك (ai) فلا يختارها ليصل بصمت إلى «نظرة عامة»
-export default function Palette({ owner = false }) {
+// canWrite: من يقرأ وحده لا يرى «دفعة جديدة» و«أضف مشاركين»
+export default function Palette({ owner = false, canWrite = true }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [items, setItems] = useState(null);
@@ -77,16 +85,16 @@ export default function Palette({ owner = false }) {
   }, [open]); // eslint-disable-line
 
   const hits = useMemo(() => {
-    const seen = (xs) => xs.filter((x) => owner || !ownerOnly(x));
+    const seen = (xs) => xs.filter((x) => (owner || !ownerOnly(x)) && (canWrite || !x.write));
     if (match) return q.trim() ? rank(q, (items || []).filter((x) => x.kind === 'participant')) : [];
-    return q.trim() ? rank(q, seen(items || SECTIONS)) : seen(SECTIONS).slice(0, 8);
-  }, [q, items, owner, match]);
+    return q.trim() ? rank(q, seen(items || SECTIONS)) : seen([...ADD_COMMANDS, ...SECTIONS.filter((x) => !x.write)]).slice(0, 8);
+  }, [q, items, owner, match, canWrite]);
   // Esc من المستند لا من عنصر النافذة: كان لا يغلقها إن خرج التركيز منها (والتركيز وعودته إلى ما فتحها من ui.jsx)
   useEscape(() => setOpen(false), open);
   if (!open) return null;
   const go = (h) => {
     if (!h) return;
-    if (h.kind === 'command') { setMatch(true); setQ(''); setI(0); input.current?.focus(); return; }
+    if (h.kind === 'command' && !h.to) { setMatch(true); setQ(''); setI(0); input.current?.focus(); return; }
     if (match) { setOpen(false); demoMatch({ id: h.id, prompt, toast }); return; }
     setOpen(false); navigate(h.to); window.scrollTo({ top: 0 }); };
   const key = (e) => {

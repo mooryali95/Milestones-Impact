@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// صف نتائج الدفعة وقائمة التعثر وطابور الخبراء في النظرة العامة (تصور لوحة الإدارة 2026-12-14، المراحل 2 و3 و4): العرض وحده،
+// صف نتائج الدفعة وقائمة التعثر وطابور الخبراء في بيوتها: التحليل العام، والمتوقفون، والخبراء (تصور لوحة الإدارة 2026-12-14، والرئيسية 2026-12-23): العرض وحده،
 // «لم يُقس بعد» بدل الصفر، وكل خلية رابط إلى مصدرها، والتذكير الجماعي admin.remind-stuck لما على المشارك وحده، والقارئ بلا تذكير
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -14,7 +14,7 @@ vi.mock('./leaders.js', async (orig) => ({
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: () => Promise.resolve(true), prompt: () => Promise.resolve('') }) }));
 let phoneOn = false;
 vi.mock('./mobile-ui.js', async (orig) => ({ ...(await orig()), usePhoneUi: () => phoneOn }));
-const { CohortBoard, ExpertBacklog, SCORECARD_HREF } = await import('./screens/OverviewBoard.jsx');
+const { default: StuckScreen, CohortBoard, ExpertBacklog, SCORECARD_HREF } = await import('./screens/OverviewBoard.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let host, root;
@@ -24,7 +24,7 @@ const row = (id, extra = {}) => ({ cohort_id: id, name: `دفعة ${id}`, org: '
 const S = (id, reason, extra = {}) => ({ participant_id: id, name: `قائد ${id}`, cohort_id: 'c1', cohort: 'دفعة c1', reason, days: 4, owner: reason === 'approval' ? 'admin' : 'participant', remindable: reason !== 'approval', ...extra });
 
 beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); calls.length = 0; });
-afterEach(() => { act(() => root.unmount()); host.remove(); reply = {}; phoneOn = false; });
+afterEach(() => { act(() => root.unmount()); host.remove(); reply = {}; phoneOn = false; window.location.hash = ''; });
 
 describe('صف نتائج الدفعة', () => {
   it('لا يُرسم شيء بلا دفعات ولا متعثرين (الرد الفارغ لا يغير شكل المكتب)', async () => {
@@ -43,6 +43,8 @@ describe('صف نتائج الدفعة', () => {
     expect(c1.querySelector('[data-k="stage"] a').getAttribute('href')).toBe(SCORECARD_HREF.stage('c1'));
     expect(c1.querySelector('[data-k="completion"] a').getAttribute('href')).toBe('#/leaders/progress?cohort=c1');
     expect(c1.querySelector('[data-k="attendance"] a').getAttribute('href')).toBe('#/leaders/activities?cohort=c1');
+    // عدد المتعثرين يفتح قسم «المتوقفون» على دفعته
+    expect(c1.querySelector('[data-k="stuck"] a').getAttribute('href')).toBe('#/leaders/stuck?cohort=c1');
     const c2 = host.querySelector('tr[data-cohort="c2"]');
     expect(c2.querySelector('[data-k="impact"]').textContent).toContain('+4.5 نقطة');
     expect(c2.querySelector('[data-k="rater"]').textContent).toContain('-1 نقطة');
@@ -55,7 +57,7 @@ describe('قائمة التعثر والتذكير الجماعي', () => {
   it('ما على الإدارة بلا خانة اختيار، والمحدد يُذكَّر بمعرّفاته', async () => {
     reply['admin.scorecard'] = data;
     reply['admin.remind-stuck'] = { success: true, sent: 1, skipped: {} };
-    await act(async () => root.render(<CohortBoard canWrite />));
+    await act(async () => root.render(<StuckScreen canWrite />));
     await flush();
     const rows = host.querySelectorAll('.sc-stuck-table tbody tr');
     expect(rows.length).toBe(3);
@@ -68,11 +70,11 @@ describe('قائمة التعثر والتذكير الجماعي', () => {
     expect(calls.find(([a]) => a === 'admin.remind-stuck')[1]).toEqual({ participant_ids: ['p1'] });
     expect(host.textContent).toContain('أُرسل 1');
   });
-  it('اختيار السبب يذكّر أصحابه كلهم بقرار الخادم، وعدد المتعثرين في الصف يصفّي القائمة على دفعته', async () => {
+  it('اختيار السبب يذكّر أصحابه كلهم بقرار الخادم، والرابط بدفعة يصفّي القائمة عليها', async () => {
+    window.location.hash = '#/leaders/stuck?cohort=c1';
     reply['admin.scorecard'] = data;
-    await act(async () => root.render(<CohortBoard canWrite />));
+    await act(async () => root.render(<StuckScreen canWrite />));
     await flush();
-    await act(async () => host.querySelector('tr[data-cohort="c1"] [data-k="stuck"] a').click());
     expect(host.querySelectorAll('.sc-stuck-table tbody tr').length).toBe(2);
     const sel = host.querySelectorAll('.sc-stuck-bar select')[1];
     await act(async () => { sel.value = 'profile'; sel.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -83,7 +85,7 @@ describe('قائمة التعثر والتذكير الجماعي', () => {
   });
   it('القارئ يرى القائمة بلا أزرار تذكير ولا خانات', async () => {
     reply['admin.scorecard'] = data;
-    await act(async () => root.render(<CohortBoard canWrite={false} />));
+    await act(async () => root.render(<StuckScreen canWrite={false} />));
     await flush();
     expect(host.querySelectorAll('.sc-stuck-table input').length).toBe(0);
     expect([...host.querySelectorAll('button')].some((b) => b.textContent.startsWith('ذكّر'))).toBe(false);
@@ -91,7 +93,7 @@ describe('قائمة التعثر والتذكير الجماعي', () => {
   it('الهاتف: عشرة صفوف أولًا ثم «و n آخرون»', async () => {
     phoneOn = true;
     reply['admin.scorecard'] = { ...data, stuck: Array.from({ length: 12 }, (_, i) => S(`p${i}`, 'profile')), stuck_total: 12 };
-    await act(async () => root.render(<CohortBoard canWrite />));
+    await act(async () => root.render(<StuckScreen canWrite />));
     await flush();
     expect(host.querySelectorAll('.sc-stuck-table tbody tr').length).toBe(10);
     expect(host.textContent).toContain('و2 آخرون');

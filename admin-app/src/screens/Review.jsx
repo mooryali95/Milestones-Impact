@@ -8,8 +8,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import '../review-stage.css';
 import { createUndoSend, flushOnLeave } from '../../../shared/ui/undo-send.js';
-import { INBOX_LADDER_AR, UNDO_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { INBOX_LADDER_AR, QUEUE_KIND_AR, UNDO_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { ageAr, INBOX_KINDS } from '../../../supabase/functions/leaders-api/inbox.js';
+import { HOME_AR } from '../BackHome.jsx';
 import { docTitle } from '../PageHeader.jsx';
 import { openInboxItem } from '../inbox-open.js';
 import { session } from '../api.js';
@@ -22,7 +23,7 @@ import { Spinner, useUI, useUnsavedGuard } from '../ui.jsx';
 
 const whoami = () => session.load()?.user?.email || '';
 const HOME = '#/leaders/overview';
-const LIST_AR = 'ينتظرني';
+const LIST_HREF = '#/leaders/waiting';
 
 export default function Review({ canWrite }) {
   const [now, reload] = useInbox();
@@ -36,6 +37,9 @@ export default function Review({ canWrite }) {
   const route = useRoute();
   const [at, setAt] = useState(() => readReview(readQuery()));
   const [curKey, setCurKey] = useState(null);
+  // من أين دخل: من سطر في «القائمة الكاملة» (from=waiting) يعود إليها، ومن سواها إلى الرئيسية
+  const [fromList] = useState(() => new URLSearchParams(readQuery()).get('from') === 'waiting');
+  const LIST_AR = fromList ? 'القائمة الكاملة' : HOME_AR;
   // رابط آخر وصل الشاشة وهي مفتوحة (البحث، زر الرجوع): يفتح بنده
   useEffect(() => {
     const q = readReview(readQuery());
@@ -111,13 +115,13 @@ export default function Review({ canWrite }) {
 
   // ما كُتب ولم يُرسل يبقى بالتنقل داخل اللوحة، ويُنبَّه المتصفح قبل إعادة التحميل وحدها
   useUnsavedGuard(Object.entries(forms).some(([k, f]) => !log[k] && formTouched(f) && items.some((i) => keyOf(i) === k)), () => {}, { back: false });
-  const leave = () => { window.location.hash = HOME; };
+  const leave = () => { window.location.hash = fromList ? LIST_HREF : HOME; };
 
-  const label = INBOX_KINDS[kind]?.label || 'المراجعة';
+  const label = QUEUE_KIND_AR[kind] || INBOX_KINDS[kind]?.label || 'المراجعة';
   useEffect(() => { const old = document.title; document.title = docTitle(label); return () => { document.title = old; }; }, [label]);
 
   if (!box) return <div className="rvw rvw-solo"><Spinner /></div>;
-  if (!box.success) return <Solo title="تعذّر تحميل ما ينتظرك" text={box.message} action="أعد المحاولة" onAction={reload} onBack={leave} />;
+  if (!box.success) return <Solo title="تعذّر تحميل ما ينتظرك" text={box.message} action="أعد المحاولة" onAction={reload} onBack={leave} back={LIST_AR} />;
 
   const pos = cur ? queue.findIndex((i) => keyOf(i) === key) + 1 : 0;
   const status = <Status waits={(i) => items.some((x) => keyOf(x) === keyOf(i))} wait={wait} failed={failed} onUndo={undo} onNow={() => pend.current?.flush()} onBack={(f) => { if (items.some((i) => keyOf(i) === keyOf(f.i))) go(f.i); setFailed((l) => l.filter((x) => x !== f)); }} />;
@@ -150,7 +154,7 @@ export default function Review({ canWrite }) {
         : (
           <main className="rvw-end">
             <div><Gem full /><h2>{box.skipped?.includes(kind) ? `تعذّرت قراءة «${label}»` : queue.length ? 'انتهت القائمة' : 'لا شيء بانتظارك هنا'}</h2>
-              {other ? <button type="button" className="rvw-main" onClick={() => { setAt({ kind: other, item: '' }); writeQuery(`kind=${other}`); }}>{INBOX_KINDS[other].label}، {counts[other]}</button>
+              {other ? <button type="button" className="rvw-main" onClick={() => { setAt({ kind: other, item: '' }); writeQuery(`kind=${other}`); }}>{QUEUE_KIND_AR[other] || INBOX_KINDS[other].label}، {counts[other]}</button>
                 : <button type="button" className="rvw-main" onClick={leave}>ارجع إلى «{LIST_AR}»</button>}</div>
             <div className="rvw-bar">{status}</div>
           </main>
@@ -162,9 +166,9 @@ export default function Review({ canWrite }) {
 const Chevron = () => <svg viewBox="0 0 8 14" width="8" height="14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>;
 const Gem = ({ full }) => <svg className={`rvw-gem${full ? ' full' : ''}`} viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1l7 7-7 7-7-7z" /></svg>;
 
-function Solo({ title, text, action, onAction, onBack }) {
+function Solo({ title, text, action, onAction, onBack, back }) {
   return <div className="rvw rvw-solo"><div role="alert"><h1>{title}</h1>{text && <p>{text}</p>}
-    <p><button type="button" className="rvw-main" onClick={onAction}>{action}</button><button type="button" className="rvw-text" onClick={onBack}>ارجع إلى «{LIST_AR}»</button></p></div></div>;
+    <p><button type="button" className="rvw-main" onClick={onAction}>{action}</button><button type="button" className="rvw-text" onClick={onBack}>ارجع إلى «{back}»</button></p></div></div>;
 }
 
 // مكان واحد لحال آخر قرار: التراجع ما دام معلّقًا، أو تعذّره باسم صاحبه

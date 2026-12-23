@@ -106,7 +106,7 @@ test('admin-core-6: فلتر الجهة يسري على أرقام التحلي�
   // المكتب لا يطلب قائمة المراجعة منذ تصور تبويبات الإدارة 2026-11-24 (طلبات المتطلبات نوع في الصندوق)
   const before = calls.length;
   await page.goto(`${BASE}#/leaders/overview`);
-  await expect(page.getByRole('heading', { name: 'قرارات اليوم' })).toBeVisible();
+  await expect(page.locator('.home-stage h2')).toBeVisible();
   const rq = calls.slice(before).filter((c) => c.action === 'admin.reviews');
   expect(rq).toHaveLength(0);
 });

@@ -49,7 +49,7 @@ describe('شريط تطبيق القادة', () => {
     await flush();
     expect(host.querySelectorAll('nav')).toHaveLength(1);
     expect(host.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
-    expect(host.querySelector('[aria-current="page"]').textContent).toContain('نظرة عامة');
+    expect(host.querySelector('[aria-current="page"]').textContent).toContain('الرئيسية');
     const grp = (g) => host.querySelector(`[role="group"][aria-label="${g}"]`);
     expect(grp(SETUP_GROUP).className).not.toContain('shut');
     expect(grp(TRIAL_GROUP).className).toContain('shut');

@@ -52,21 +52,22 @@ async function setup(page) {
 }
 const tab = (page, name) => page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name }).click();
 
-test('نظرة عامة: الأرقام وما ينتظر القرار، والانتقال إلى المسار من التحليل', async ({ page }) => {
+test('الرئيسية: عدد ما ينتظر القرار وأسطره، والانتقال إلى المسار من التحليل', async ({ page }) => {
   await setup(page);
-  await tab(page, 'نظرة عامة');
-  // مكتب اليوم: في البرنامج من أصل المسجلين، وما ينتظر القرار في الصندوق
-  await expect(page.locator('.today-n[data-k="program"] .stat-value')).toHaveText('1 من 5');
-  await expect(page.getByRole('button', { name: 'سارة الأحمد' })).toBeVisible();
+  await tab(page, 'الرئيسية');
+  await expect(page.locator('.home-stage h2')).toHaveText('قراران ينتظرانك');
+  await expect(page.locator('.home-queue li[data-kind="approval"]')).toContainText('سارة الأحمد');
   // أكثر المسارات مشاركين في «التحليل العام»، قسم مستقل في «الأثر» منذ المرحلة 6 من تصور لوحة الإدارة
   await tab(page, 'التحليل العام');
   await expect(page.locator('.ins-an .stat-value').first()).toHaveText('5');
+  // عدد من في البرنامج مع أرقامه هنا
+  await expect(page.locator('.ins-an [data-metric="in_program"] .stat-value')).toHaveText('1');
   await page.getByRole('button', { name: /M1I1L2/ }).click();
   await expect(page.getByRole('heading', { name: 'مسار البداية' })).toBeVisible();
   await expect(page.locator('.la-md b')).toHaveText('مهم');
 });
 
-test('التحليل في «الرؤية الشاملة»: المستوى العام والجهات والقياس والكتاب وقياس الأثر، والصندوق في المكتب', async ({ page }) => {
+test('التحليل في «الرؤية الشاملة»: المستوى العام والجهات والقياس والكتاب وقياس الأثر، والصندوق في القائمة الكاملة', async ({ page }) => {
   await setup(page);
   const base = { success: true, total: 5, by_status: { pending_approval: 2 }, pending_reviews: 1, matrix: { milestone: { beginner: 3, intermediate: 1, advanced: 1 }, impact: { beginner: 5, intermediate: 0, advanced: 0 }, leadership: { beginner: 2, intermediate: 2, advanced: 1 } }, funnel: { registered: 5 }, tracks_used: 0, top_tracks: [] };
   const more = {
@@ -90,10 +91,13 @@ test('التحليل في «الرؤية الشاملة»: المستوى الع
   await expect(an.getByText('baseline-v2')).toBeVisible();
   await expect(an.locator('.la-impact td.up')).toHaveText('+15');
   await expect(an.getByRole('button', { name: 'سفراء' })).toBeVisible();
-  await tab(page, 'نظرة عامة');
+  await tab(page, 'الرئيسية');
+  await expect(page.getByRole('heading', { name: 'المستوى العام' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'القائمة الكاملة' }).click();
   // الصندوق الواحد: النموذج المنتظر بنوعه وعمره، والمتأخر عن مهلته معلَّم، والرقاقة تفلتر بالنوع
   const inbox = page.locator('.inbox');
-  await expect(inbox.getByRole('heading')).toContainText('2، منها 1 تجاوزت مهلتها');
+  await expect(page.locator('#inbox-h')).toHaveText('قراران ينتظرانك');
+  await expect(page.getByRole('group', { name: 'منذ متى' }).getByRole('button', { name: 'المتأخر 1' })).toBeVisible();
   await expect(inbox.locator('li.late')).toContainText('سارة الأحمد');
   await inbox.getByRole('button', { name: /نموذج للقراءة/ }).click();
   await expect(inbox.locator('.inbox-list li')).toHaveCount(1);
