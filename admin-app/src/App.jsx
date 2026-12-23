@@ -26,6 +26,7 @@ const EcoTool = lazyRetry(() => import('./screens/EcoTool.jsx'));
 const Matrix = lazyRetry(() => import('./screens/Matrix.jsx'));
 import { navigate, parseRoute, useRoute } from './route.js';
 import { resetInbox, usePending } from './pending.js';
+import { clearRecent } from './recent.js';
 import Palette from './Palette.jsx';
 import { useMobileUi } from './mobile-ui.js';
 import { OpsBanner } from './OpsHealth.jsx';
@@ -144,6 +145,7 @@ export default function App() {
     await call('logout').catch(() => {});
     session.clear();
     clearCapCaches();
+    clearRecent();
     resetInbox();
     resetNav(); resetPeak();
     resetAiData();

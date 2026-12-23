@@ -114,3 +114,16 @@ test('صندوق «لم يُرسل»: موعد الإرسال المتوقع ل�
   await expect(page.locator('.mc')).toContainText('ينتظر هنا حتى يُرسل');
   await expect(page.locator('.mc')).not.toContainText('يومين');
 });
+
+// من ملف المشارك (تحليل الإدارة 2026-12-23): الرابط يحمل المعرّف لا البريد، والبحث يجري فور الفتح وهو أول الصفحة
+test('«لم يصله بريد؟» من ملف المشارك: يفتح مركز البريد والحكم حاضر، ولا بريد في العنوان', async ({ page }) => {
+  const calls = await setup(page);
+  await page.goto(`${BASE}#/leaders/overview`);
+  await page.goto(`${BASE}#/leaders/mailcenter?who=p1`);
+  await expect(page.locator('.mc-verdict')).toContainText('الرسالة ارتدّت');
+  await expect.poll(() => calls.find((c) => c.action === 'admin.mail-trace')).toMatchObject({ participant_id: 'p1' });
+  await expect(page).not.toHaveURL(/@/);
+  await expect(page.getByLabel('بريد المشتكي')).toHaveValue('s@x.com');
+  // صندوق البحث قبل أرقام الحصة
+  await expect(page.locator('.mc-trace ~ .mc-hero')).toBeVisible();
+});

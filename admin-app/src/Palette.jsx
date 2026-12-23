@@ -3,11 +3,13 @@
 // ════════════════════════════════════════════════════════════════
 // المشارك يُوجد بجواله أيضًا بأي صيغة (search-text.js)، ونص هذا البحث لا يُكتب في عنوان الصفحة ولا يُحفظ.
 // يبحث في المشاركين والجهات والخبراء والدفعات والمبادرات والمسارات والأبواب والنماذج وأقسام اللوحة،
-// والأسهم تتنقل وEnter يفتح. البيانات تُحمَّل عند أول فتح فقط.
+// والأسهم تتنقل وEnter يفتح. البيانات تُحمَّل عند أول فتح، وتُجدَّد في الخلفية إن مضى عليها INDEX_AGE_MS.
+// ما تعذّرت قراءته يُسمّى مع «حاول مرة أخرى»، فلا يُقال «لا نتائج» لما لم يُقرأ (تحليل الإدارة 2026-12-23).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { L } from './leaders.js';
 import { navigate } from './route.js';
 import { KIND_LABEL, rank } from './search.js';
+import { noteRecent, recentList } from './recent.js';
 import { phoneMatches } from '../../supabase/functions/leaders-api/search-text.js';
 import { featureFlags } from '../../supabase/functions/leaders-api/features.js';
 import { AI_TABS, EXTRA_TABS, FEATURE_TABS, GROUP_OF, groupOf, OWNER_TABS, TAB_KEYWORDS, TABS } from './leaders-tabs.js';
@@ -34,18 +36,22 @@ const COMMANDS = [...ADD_COMMANDS, MATCH_COMMAND];
 const SECTIONS = [...sections(), ...COMMANDS];
 const ownerOnly = (x) => x.kind === 'tab' && OWNER_TABS.has(String(x.id).split('/')[0]);
 
+export const INDEX_AGE_MS = 3 * 60 * 1000;
+const at = (tab, id) => ({ ctx: 'leaders', tab, id });
+const personItem = (x) => ({ kind: 'participant', id: x.id, title: x.full_name, sub: x.organization_name || x.email, keys: [x.email, x.organization_name, x.job_title], phone: x.phone || null, to: at('participants', x.id) });
+
 async function loadIndex() {
-  // الخبراء والدفعات والمبادرات كانت خارج البحث (تحليل لوحة الإدارة 2026-11-13). تعذّر مصدر لا يُسقط الفهرس
-  const safe = (x) => x.catch(() => ({}));
-  const [p, o, c, e, g, k] = await Promise.all([L('admin.participants', { brief: true }), L('admin.orgs'), L('admin.catalog'),
+  // الخبراء والدفعات والمبادرات كانت خارج البحث (تحليل لوحة الإدارة 2026-11-13). تعذّر مصدر لا يُسقط الفهرس، ويُسمّى للمدير
+  const safe = (x) => x.catch(() => ({ success: false }));
+  const [p, o, c, e, g, k] = await Promise.all([safe(L('admin.participants', { brief: true })), safe(L('admin.orgs')), safe(L('admin.catalog')),
     safe(L('admin.experts')), safe(L('admin.programs', {})), safe(L('admin.capstones', {}))]);
   // مجموعة القسم من مفاتيح الميزات نفسها التي يقرؤها الشريط (groupOf)، فلا يظهر قسم في «تجريبي» هناك وفي غيرها هنا
   const st = await L('admin.settings').catch(() => null);
   const flags = st?.success ? featureFlags(st.values) : null;
-  const at = (tab, id) => ({ ctx: 'leaders', tab, id });
-  return [
+  const failed = [[p, 'المشاركين'], [o, 'الجهات'], [e, 'الخبراء'], [g, 'الدفعات'], [k, 'المبادرات'], [c, 'المسارات والأبواب']].filter(([r]) => r?.success === false).map(([, l]) => l);
+  const items = [
     ...(flags ? [...sections((k) => !flags[FEATURE_TABS[k]]), ...COMMANDS] : SECTIONS),
-    ...(p.participants || []).map((x) => ({ kind: 'participant', id: x.id, title: x.full_name, sub: x.organization_name || x.email, keys: [x.email, x.organization_name, x.job_title], phone: x.phone || null, to: at('participants', x.id) })),
+    ...(p.participants || []).map(personItem),
     ...(o.orgs || []).map((x) => ({ kind: 'org', id: x.id, title: x.name, sub: x.short_name, keys: [x.short_name], to: at('orgs', x.id) })),
     ...(e.experts || []).map((x) => ({ kind: 'expert', id: x.id, title: x.full_name, sub: x.title || x.email, keys: [x.email, x.title, ...(x.sectors || [])], to: at('experts', x.id) })),
     ...(g.cohorts || []).map((x) => ({ kind: 'cohort', id: x.id, title: x.name, sub: 'البرامج والدفعات', keys: [], to: at('programs', x.id) })),
@@ -54,6 +60,8 @@ async function loadIndex() {
     ...(c.handbook_modules || []).map((x) => ({ kind: 'chapter', id: x.id, title: x.title_ar, sub: x.dimension, to: at('handbook') })),
     ...(c.learning_models || []).map((x) => ({ kind: 'model', id: x.id, title: x.title_ar, sub: x.dimension, to: at('handbook') })),
   ];
+  // القائمة بسقف: من لم يصل إلى الفهرس يُسأل عنه الخادم
+  return { items, failed, partial: !!p.capped || p.success === false, at: Date.now() };
 }
 
 // owner: المدير الأعلى أو المالك. غيرهما لا يرى تبويبات المالك (ai) فلا يختارها ليصل بصمت إلى «نظرة عامة»
@@ -61,7 +69,10 @@ async function loadIndex() {
 export default function Palette({ owner = false, canWrite = true }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
-  const [items, setItems] = useState(null);
+  const [index, setIndex] = useState(null);
+  const [loading, setLoading] = useState(false);
+  // من وجدهم الخادم لنص البحث: { q, people, failed }
+  const [remote, setRemote] = useState(null);
   const [i, setI] = useState(0);
   // match: اختير أمر الحساب المطابق، فالقائمة مشاركون وحدهم وEnter يجهّز حساب من اختير
   const [match, setMatch] = useState(false);
@@ -75,20 +86,49 @@ export default function Palette({ owner = false, canWrite = true }) {
     const show = () => setOpen(true);
     window.addEventListener('keydown', key);
     window.addEventListener('mi:search', show);
-    return () => { window.removeEventListener('keydown', key); window.removeEventListener('mi:search', show); };
+    const note = () => noteRecent(window.location.hash);
+    note();
+    window.addEventListener('hashchange', note);
+    return () => { window.removeEventListener('hashchange', note); window.removeEventListener('keydown', key); window.removeEventListener('mi:search', show); };
   }, []);
+  const load = () => {
+    setLoading(true);
+    return loadIndex().then(setIndex).catch(() => setIndex((x) => x || { items: SECTIONS, failed: ['بيانات البحث'], partial: true, at: 0 })).finally(() => setLoading(false));
+  };
+  const items = useMemo(() => {
+    if (!index) return null;
+    const extra = remote?.people || [];
+    const have = new Set(index.items.filter((x) => x.kind === 'participant').map((x) => x.id));
+    return extra.some((x) => !have.has(x.id)) ? [...index.items, ...extra.filter((x) => !have.has(x.id))] : index.items;
+  }, [index, remote]);
   useEffect(() => {
     if (!open) return;
     setQ(''); setI(0); setMatch(false);
     requestAnimationFrame(() => input.current?.focus());
-    if (!items) loadIndex().then(setItems).catch(() => setItems(SECTIONS));
+    if (!loading && (!index || index.failed.length || Date.now() - index.at > INDEX_AGE_MS)) load();
   }, [open]); // eslint-disable-line
 
   const hits = useMemo(() => {
     const seen = (xs) => xs.filter((x) => (owner || !ownerOnly(x)) && (canWrite || !x.write));
     if (match) return q.trim() ? rank(q, (items || []).filter((x) => x.kind === 'participant')) : [];
-    return q.trim() ? rank(q, seen(items || SECTIONS)) : seen([...ADD_COMMANDS, ...SECTIONS.filter((x) => !x.write)]).slice(0, 8);
-  }, [q, items, owner, match, canWrite]);
+    if (q.trim()) return rank(q, seen(items || SECTIONS));
+    // قبل الكتابة: آخر ما فتحه في هذه الجلسة، ثم الأوامر والأقسام
+    const last = items ? recentList().map((r) => items.find((x) => x.kind === r.kind && x.id === r.id)).filter(Boolean).slice(0, 4).map((x) => ({ ...x, recent: true })) : [];
+    return [...last, ...seen([...ADD_COMMANDS, ...SECTIONS.filter((x) => !x.write)])].slice(0, 8);
+  }, [q, items, owner, match, canWrite, open]); // eslint-disable-line
+  // الخادم يُسأل حين لا يجد الفهرس مشاركًا، أو حين لا يحمل الفهرس كل المشاركين
+  const text = q.trim();
+  const ask = open && !!index && text.length >= 2 && (index.partial || !hits.some((h) => h.kind === 'participant'));
+  const asked = remote?.q === text;
+  useEffect(() => {
+    if (!ask || asked) return undefined;
+    let live = true;
+    const t = setTimeout(() => {
+      L('admin.participants', { brief: true, search: text }).catch(() => ({ success: false }))
+        .then((r) => { if (live) setRemote({ q: text, people: (r.participants || []).map(personItem), failed: r.success === false }); });
+    }, 300);
+    return () => { live = false; clearTimeout(t); };
+  }, [ask, asked, text]);
   // Esc من المستند لا من عنصر النافذة: كان لا يغلقها إن خرج التركيز منها (والتركيز وعودته إلى ما فتحها من ui.jsx)
   useEscape(() => setOpen(false), open);
   if (!open) return null;
@@ -97,7 +137,10 @@ export default function Palette({ owner = false, canWrite = true }) {
     if (h.kind === 'command' && !h.to) { setMatch(true); setQ(''); setI(0); input.current?.focus(); return; }
     if (match) { setOpen(false); demoMatch({ id: h.id, prompt, toast }); return; }
     setOpen(false); navigate(h.to); window.scrollTo({ top: 0 }); };
+  // ما لم يُقرأ: مصادر الفهرس، أو سؤال الخادم عن هذا النص
+  const missing = [...new Set([...(index?.failed || []), ...(asked && remote.failed ? ['المشاركين'] : [])])];
   const key = (e) => {
+    if (e.target !== input.current) return;
     if (e.key === 'ArrowDown') { e.preventDefault(); setI((x) => Math.min(x + 1, hits.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setI((x) => Math.max(x - 1, 0)); }
     else if (e.key === 'Enter') { e.preventDefault(); go(hits[i]); }
@@ -110,16 +153,21 @@ export default function Palette({ owner = false, canWrite = true }) {
           role="combobox" aria-expanded="true" aria-controls="pal-list" aria-activedescendant={hits[i] ? `pal-${i}` : undefined}
           onChange={(e) => { setQ(e.target.value); setI(0); }} />
         <ul className="pal-list" id="pal-list" role="listbox">
-          {!items && q.trim() && <li className="pal-empty">جارٍ تحميل الفهرس…</li>}
-          {items && q.trim() && !hits.length && <li className="pal-empty">لا نتائج لـ«{q}»</li>}
+          {!hits.length && text.length === 1 && <li className="pal-empty">اكتب حرفين على الأقل</li>}
+          {!hits.length && text.length > 1 && (!items || (ask && !asked)) && <li className="pal-empty">يبحث…</li>}
+          {!hits.length && text.length > 1 && items && !(ask && !asked) && !missing.length && <li className="pal-empty">لا نتائج لـ«{q}»</li>}
           {hits.map((h, k) => (
             <li key={`${h.kind}:${h.id}`} id={`pal-${k}`} role="option" aria-selected={k === i} className={k === i ? 'on' : ''}
               onMouseEnter={() => setI(k)} onMouseDown={(e) => { e.preventDefault(); go(h); }}>
-              <span className="pal-kind">{KIND_LABEL[h.kind]}</span>
+              <span className="pal-kind">{h.recent ? `آخر ما فتحت · ${KIND_LABEL[h.kind]}` : KIND_LABEL[h.kind]}</span>
               <b>{h.title}</b>{phoneMatches(q, h.phone) ? <small dir="ltr">{h.phone}</small> : h.sub && <small dir="auto">{h.sub}</small>}
             </li>
           ))}
         </ul>
+        {missing.length > 0 && (
+          <p className="pal-miss" role="alert">تعذّرت قراءة {missing.join('، ')}، فالنتائج ناقصة.
+            {' '}<button type="button" className="btn-sm ghost" disabled={loading} onClick={() => { setRemote(null); load(); input.current?.focus(); }}>{loading ? 'لحظة…' : 'حاول مرة أخرى'}</button></p>
+        )}
         <div className="pal-foot"><kbd>↑</kbd><kbd>↓</kbd> للتنقل · <kbd>Enter</kbd> للفتح · <kbd>Esc</kbd> للإغلاق</div>
       </div>
     </div>

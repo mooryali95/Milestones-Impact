@@ -185,7 +185,7 @@ export function PersonHeader({ r, org, nav, primary, onPrimary, menu, tab, setTa
           {track && <code className="la-code" title="المسار">{track}</code>}
         </div>
         <div className="pf-id-sub">
-          {org ? <span className="la-orgtag" title="الجهة الراعية" style={{ '--org': org.color || 'var(--brand-gold)' }}>{org.short_name || org.name}</span>
+          {org ? <a className="la-orgtag" title="الجهة الراعية: افتح ملفها" href={`#/leaders/orgs/${encodeURIComponent(org.id)}`} style={{ '--org': org.color || 'var(--brand-gold)' }}>{org.short_name || org.name}</a>
             : p.organization_name && <span>{p.organization_name}</span>}
           {cohort?.id && <a href={`#/leaders/programs/${encodeURIComponent(cohort.id)}`}>{cohort.is_default ? 'الدفعة المفتوحة' : cohort.name}</a>}
           {p.job_title && <span className="la-muted">{p.job_title}</span>}
@@ -193,6 +193,8 @@ export function PersonHeader({ r, org, nav, primary, onPrimary, menu, tab, setTa
           <span className="pf-contact">
             {p.email && <a href={`mailto:${p.email}`} aria-label={`راسله: ${p.email}`} title={p.email}>✉</a>}
             {p.linkedin_url && <a href={p.linkedin_url} target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn">in</a>}
+            {/* المعرّف في الرابط لا البريد: مركز البريد يبحث به فور فتحه. لمن له الكتابة وحده (menu) كما في مركز البريد */}
+            {p.email && menu && <a className="pf-mail-why" href={`#/leaders/mailcenter?who=${encodeURIComponent(p.id)}`}>لم يصله بريد؟</a>}
           </span>
         </div>
         <div className="pf-id-act">

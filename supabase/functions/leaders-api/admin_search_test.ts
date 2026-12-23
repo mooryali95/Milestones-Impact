@@ -63,6 +63,18 @@ Deno.test('بحث الخادم بالاسم والبريد والجهة كما �
   } finally { f.restore(); }
 });
 
+Deno.test('بحث الخادم بالكلمات: الأول والعائلة بأي ترتيب وبأي همزة، وما اتسع له النمط يُصفّى', async () => {
+  const w = world();
+  w.ps.push(who(5, 'أحمد محمد القحطاني', null), who(6, 'حمد القحطاني', null));
+  const f = installFake(w.tables);
+  try {
+    assertEquals(names(await A.participants({ search: 'احمد القحطاني' })), ['أحمد محمد القحطاني']);
+    assertEquals(names(await A.participants({ search: 'القحطاني أحمد' })), ['أحمد محمد القحطاني']);
+    assertEquals(names(await A.participants({ search: 'اسامه' })), ['أسامة الأحمد']);
+    assertEquals(names(await A.participants({ search: 'أحمد العلي' })), []);
+  } finally { f.restore(); }
+});
+
 Deno.test('آخر نشاط: الأحدث من آخر دخول وآخر استعمال للجلسات، في القائمة وفي ملف المشارك', async () => {
   const w = world();
   const f = installFake(w.tables);

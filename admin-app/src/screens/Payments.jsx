@@ -192,7 +192,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
   const [start] = useState(() => payStart());
   const [tab, setTab] = useState(start.tab);
   // شريطان (العمليات والاستحقاقات) داخل تبويبات الشاشة، فلا يكتبان في العنوان. العمليات تبدأ بالإنتاج
-  const [f, setF, clearF, replaceF] = useFilters(['q', 'view', 'status', 'mode', 'item', 'sort'], {}, { scope: 'payments', defaults: { mode: 'live' }, url: false });
+  const [f, setF, clearF, replaceF] = useFilters(['q', 'view', 'status', 'mode', 'item', 'sort'], {}, { scope: 'payments', defaults: { mode: 'live' }, safe: { mode: 'live' }, url: false });
   const [ef, setEf, clearEf, replaceEf] = useFilters(['q', 'item', 'source', 'state', 'sort'], {}, { scope: 'entitlements', url: false });
   const load = useCallback(async () => setD(await L('admin.payments')), []);
   useEffect(() => { load(); }, [load]);
@@ -457,7 +457,11 @@ export function PersonAccess({ participantId, canWrite }) {
   // حقوق هذا المشارك وحده (admin-core-12)، لا لوحة المدفوعات كلها
   const load = useCallback(async () => setD(await L('admin.payments', { participant_id: participantId })), [participantId]);
   useEffect(() => { load(); }, [load]);
-  if (!d?.success) return null;
+  if (!d) return <span className="la-muted">لحظة…</span>;
+  // لا صمت عند التعذر: السطر الفارغ كان يُقرأ «لم يدفع»
+  if (!d.success) return <span role="alert">تعذّرت قراءة الدفع. <button type="button" className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></span>;
+  // ما بدأ ولم يكتمل لا يُعرض إلا إن لم يدفع لهذا البند بعده
+  const pays = (d.payments || []).filter((x) => x.status !== 'expired');
   const mine = d.entitlements.filter((e) => e.participant_id === participantId && !e.revoked_at);
   const has = (i) => mine.find((e) => e.item === i);
   const grant = async (item) => {
@@ -470,6 +474,14 @@ export function PersonAccess({ participantId, canWrite }) {
         <span key={i}>{l}: {has(i) ? <b>{SRC[has(i).source]}</b> : <>
           <span className="la-muted">غير مدفوع</span>{canWrite && <button className="btn-sm ghost" onClick={() => grant(i)}>امنح</button>}</>}</span>
       ))}
+      {pays.length > 0 && (
+        <ul className="pay-person-list" aria-label="عمليات الدفع">
+          {pays.map((x) => (
+            <li key={x.id}><a className="la-link" href={`#/leaders/payments/${encodeURIComponent(x.id)}`}>{ITEM[x.item] || x.item}: <b dir="ltr">{money(x.amount_cents, x.currency || undefined)}</b></a>
+              {' '}<span>{(PAY_ST[x.status] || [x.status])[0]}</span> <span className="la-muted">{date(x.paid_at || x.created_at)}{x.mode === 'test' ? ' · تجريبية' : ''}</span></li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

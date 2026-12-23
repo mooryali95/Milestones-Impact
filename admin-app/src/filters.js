@@ -59,8 +59,9 @@ export function activeChips(state, fields) {
   });
 }
 
-// الفرز ليس فلترة: لا يُظهر «مسح الكل» ولا يغيّر العدّ
-export const isFiltered = (state) => Object.entries(state).some(([k, v]) => k !== 'sort' && v !== '' && v != null);
+// الفرز والتجميع ورقم الصفحة ليست فلترة: لا تُظهر «مسح الكل» ولا تغيّر العدّ
+const NOT_FILTER = new Set(['sort', 'group', 'page']);
+export const isFiltered = (state) => Object.entries(state).some(([k, v]) => !NOT_FILTER.has(k) && v !== '' && v != null);
 
 // ── الفرز بالأعمدة: sort = 'name' تصاعدي، و'-name' تنازلي، وفارغ = ترتيب الخادم ──
 // النقرة الأولى تصاعدي، والثانية تنازلي، والثالثة تعيد ترتيب الخادم
@@ -143,7 +144,7 @@ export function loadViews(scope) {
   try { return JSON.parse(localStorage.getItem(savedKey(scope))) || []; } catch { return []; }
 }
 export function saveView(scope, name, state) {
-  const list = loadViews(scope).filter((v) => v.name !== name).concat([{ name, state: shareable(state) }]).slice(-12);
+  const list = loadViews(scope).filter((v) => v.name !== name).concat([{ name, state: { ...shareable(state), ...('page' in state ? { page: '' } : {}) } }]).slice(-12);
   try { localStorage.setItem(savedKey(scope), JSON.stringify(list)); } catch { /* التخزين محجوب: يبقى العرض للجلسة */ }
   return list;
 }

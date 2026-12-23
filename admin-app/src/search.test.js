@@ -20,6 +20,17 @@ describe('البحث الشامل', () => {
     expect(rank('س', items)).toEqual([]);
   });
 
+  it('الاسم الأول والعائلة يجدان الاسم الثلاثي، والمتصل قبل المتفرق', () => {
+    const items = [
+      { kind: 'participant', id: 1, title: 'أحمد محمد القحطاني', keys: ['وزارة الصحة'] },
+      { kind: 'participant', id: 2, title: 'أحمد القحطاني' },
+      { kind: 'participant', id: 3, title: 'أحمد العتيبي' },
+      { kind: 'participant', id: 4, title: 'نورة أحمد القحطاني' },
+    ];
+    expect(rank('احمد القحطاني', items).map((x) => x.id)).toEqual([2, 1, 4]);
+    expect(rank('القحطاني الصحة', items).map((x) => x.id)).toEqual([1]);
+  });
+
   it('حد لكل نوع حتى لا تطغى فئة على البقية', () => {
     const many = Array.from({ length: 10 }, (_, i) => ({ kind: 'participant', id: i, title: `أحمد ${i}` }));
     expect(rank('أحمد', many, { perKind: 3 })).toHaveLength(3);

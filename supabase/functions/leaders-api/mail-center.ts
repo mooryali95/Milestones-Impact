@@ -102,7 +102,10 @@ export async function center(a: Admin) {
 // ── 2. «لماذا لم يصل البريد؟»: ما جرى لعنوان بعينه ──
 export async function trace(a: Admin, b: Body) {
   requireWrite(a);
-  const email = String(b.email || '').trim().toLowerCase();
+  // من ملف المشارك يصل معرّفه لا بريده: الرابط يبقى في سجل المتصفح ولا يحمل عنوانًا
+  const ofPerson = b.participant_id ? must(await db.from('participants').select('email').eq('id', String(b.participant_id)).maybeSingle()) as any : null;
+  if (b.participant_id && !ofPerson?.email) throw new Fail('لا بريد في ملف هذا المشارك');
+  const email = String(ofPerson?.email || b.email || '').trim().toLowerCase();
   if (!isEmail(email)) throw new Fail('اكتب عنوان بريد صحيحًا');
   const h = await addressHash(email);
   const [ev, person, expert, coord, counts, waiting] = await Promise.all([

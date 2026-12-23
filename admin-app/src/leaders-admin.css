@@ -83,6 +83,7 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .pf-contact a { display: inline-grid; place-items: center; inline-size: 28px; block-size: 28px; border-radius: 50%; border: 1px solid var(--line-strong);
   color: var(--petrol); text-decoration: none; font-size: .85rem; font-weight: 700; }
 .pf-contact a:hover, .pf-contact a:focus-visible { background: var(--sand-light); }
+.pf-contact .pf-mail-why { inline-size: auto; block-size: auto; min-block-size: 28px; border: 0; border-radius: 0; font-size: var(--fs-sm); font-weight: 400; text-decoration: underline; text-underline-offset: 4px; }
 .pf-more { position: relative; }
 .pf-menu { position: absolute; inset-inline-end: 0; top: calc(100% + 4px); z-index: 20; min-inline-size: 210px; max-inline-size: calc(100vw - 16px); list-style: none; margin: 0; padding: 6px;
   background: var(--brand-white); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 10px 28px rgba(var(--rgb-0a2a3d), .16); }
@@ -804,6 +805,7 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .pay-creem.bad { border-color: var(--st-bad); background: var(--st-bad-bg); }
 .pay-creem-warn { color: var(--st-bad-dark); font-weight: 600; }
 .pay-person { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.pay-person-list { flex-basis: 100%; list-style: none; margin: 0; padding: 0; line-height: 2; }
 @media (max-width: 900px) { .pay-hero { grid-template-columns: 1fr; } .pay-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pay-form { grid-template-columns: 1fr; } }
 .pay-kpis span.warn { border-top-color: var(--st-warn); }
 .org-funnel { display: grid; gap: 10px; margin: 6px 0 16px; }

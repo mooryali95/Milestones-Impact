@@ -50,14 +50,24 @@ export function digitQuery(q) {
   return !!phoneNeedle(q) || digitsOf(q).length >= 5;
 }
 
+/** كلمات البحث موحَّدة: «أحمد القحطاني» ← ['احمد', 'القحطاني'] */
+export const foldWords = (q) => foldText(q).split(' ').filter(Boolean);
+
+/** كل كلمة مكتوبة موجودة في النص، بأي ترتيب: «أحمد القحطاني» يجد «أحمد محمد القحطاني» (تحليل الإدارة 2026-12-23) */
+export const hasWords = (words, folded) => words.every((w) => folded.includes(w));
+
+// أشكال الحرف الواحد في القاعدة («أ» و«إ» و«ا»، «ة» و«ه») لا يوحدها ilike: موضعها محرف واحد أيًّا كان، ثم يُحسم بـhasWords
+/** نمط ilike لكلمة موحَّدة. للخادم وحده، والنتيجة أوسع من المطلوب فتُصفّى بعده */
+export const likeWord = (w) => w.replace(/[%,()\\*"]/g, '').replace(/[اهيو]/g, '_');
+
 /**
- * مطابِق لنص بحث واحد: يُبنى مرة ويُسأل عن كل عنصر.
+ * مطابِق لنص بحث واحد: يُبنى مرة ويُسأل عن كل عنصر. كل كلمة تُطابَق وحدها.
  * @param {string} q
  * @returns {(text: string, phone?: string|null) => boolean}
  */
 export function searchMatcher(q) {
-  const f = foldText(q);
+  const words = foldWords(q);
   const n = phoneNeedle(q);
-  if (!f) return () => true;
-  return (text, phone) => foldText(text).includes(f) || (!!n && !!phone && digitsOf(phone).includes(n));
+  if (!words.length) return () => true;
+  return (text, phone) => hasWords(words, foldText(text)) || (!!n && !!phone && digitsOf(phone).includes(n));
 }
