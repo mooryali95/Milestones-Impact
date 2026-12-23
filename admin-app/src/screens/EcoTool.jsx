@@ -31,7 +31,7 @@ export default function EcoTool({ app }) {
   const projects = d?.projects || [];
 
   return (
-    <div className="dash-body">
+    <div className="dash-body calm">
       <PageHeader eyebrow="المنظومة" title={tool.title} desc={tool.desc} />
       {err && <LoadError message={err} onRetry={load} stale={!!d} />}
       {d && d.ready === false && <p className="la-empty-note" role="status">قاعدة البيانات لم تُحدَّث بعد لهذا التبويب. يظهر بعد تطبيق ترحيل المنظومة.</p>}

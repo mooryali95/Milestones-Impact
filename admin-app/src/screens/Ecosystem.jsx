@@ -202,7 +202,7 @@ export default function Ecosystem() {
   const hops = useMemo(() => crossingRows(d?.crossings), [d]);
 
   return (
-    <div className="dash-body">
+    <div className="dash-body calm">
       <PageHeader eyebrow="الصورة الشاملة" title="المنظومة" desc={DESC} />
       {err && <LoadError message={err} onRetry={load} stale={!!d} />}
       {d && d.ready === false && <p className="la-empty-note" role="status">قاعدة البيانات لم تُحدَّث بعد لهذا التبويب. يظهر بعد تطبيق ترحيل المنظومة.</p>}
