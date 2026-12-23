@@ -68,7 +68,7 @@ test('أخضر: البطاقة أعلى مركز البريد بالكلمة و�
   await expect(card(page)).toContainText('منذ 4 دقائق');
   await expect(page.locator('.ops-banner')).toHaveCount(0);
   await expect(card(page).locator('.ops-meter')).not.toHaveClass(/near|full/);
-  // في مركز البريد وحده، لا في «نظرة عامة» (المصدر الواحد)
+  // في مركز البريد وحده، لا في الرئيسية (المصدر الواحد)
   await expect(page.locator('#ops-health')).toHaveCount(1);
   await expect.poll(() => calls.filter((c) => c.action === 'admin.ops-health').length).toBe(1);
 });

@@ -82,7 +82,7 @@ test('التحليل في «الرؤية الشاملة»: المستوى الع
     if (b.action !== 'admin.overview') return route.fallback();
     return route.fulfill({ json: { ...base, ...more } });
   });
-  await page.reload();   // الدخول يفتح النظرة العامة أصلًا، فيُعاد تحميلها بالرد الجديد
+  await page.reload();   // الدخول يفتح الرئيسية أصلًا، فيُعاد تحميلها بالرد الجديد
   await tab(page, 'التحليل العام');
   const an = page.getByRole('region', { name: 'التحليل العام' });
   // البطاقة تعدّ من قائمة «ينتظر قرارك» نفسها (لا متطلبات مرسلة في البيانات) مع النماذج المنتظرة: 0 + 1

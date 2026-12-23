@@ -269,7 +269,7 @@ test('القوائم: فرز بالعمود يُحفظ في العنوان، و�
   await expect(page.locator('thead th', { hasText: 'الاسم' })).toHaveAttribute('aria-sort', 'descending');
 });
 
-test('الدخول يفتح النظرة العامة لتطبيق القادة، وخطأ في رسم شاشة لا يُسقط اللوحة', async ({ page }) => {
+test('الدخول يفتح رئيسية تطبيق القادة، وخطأ في رسم شاشة لا يُسقط اللوحة', async ({ page }) => {
   await setup(page);
   await expect(page).toHaveURL(/#\/leaders$/);
   await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الرئيسية' })).toHaveAttribute('aria-current', 'page');
