@@ -111,16 +111,17 @@ async function axe(page) {
   });
 }
 
-test('المشاركون على 390: بطاقة لكل مشارك بعناوين قيمها، ولا تمرير أفقي للصفحة', async ({ page }) => {
+test('المشاركون على 390: سطر لكل مشارك برحلته وحاله، ولا تمرير أفقي للصفحة', async ({ page }) => {
   await setup(page, '#/leaders/participants', { size: { width: 390, height: 844 } });
-  const table = page.locator('table.la-cards').first();
+  const table = page.locator('table.pt-table').first();
   await expect(table.getByText('مشارك رقم 1', { exact: true })).toBeVisible();
   await expect(table.locator('thead')).toBeHidden();
   const row = table.locator('tbody tr').first();
-  expect(await row.evaluate((r) => getComputedStyle(r).display)).toBe('block');
-  expect(await row.locator('td[data-label="الحالة"]').evaluate((td) => getComputedStyle(td, '::before').content)).toContain('الحالة');
+  expect(await row.evaluate((r) => getComputedStyle(r).display)).toBe('grid');
+  await expect(row.locator('.pl-line')).toBeVisible();
+  await expect(row.locator('.col-now')).toBeVisible();
   expect(await noHScroll(page)).toBeLessThanOrEqual(1);
-  // على 640 فما دون البطاقات نفسها، وفوقها الجدول
+  // على 760 فما دون الأسطر نفسها، وفوقها الجدول
   await page.setViewportSize({ width: 630, height: 844 });
   await expect(table.locator('thead')).toBeHidden();
   await page.setViewportSize({ width: 1000, height: 844 });
@@ -173,7 +174,7 @@ for (const [name, hash, ready] of [
     // والشاشة نفسها على الهاتف: لا تمرير أفقي للصفحة، ولا نص باهت
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByText(ready, { exact: true }).first()).toBeVisible();
-    expect(await noHScroll(page)).toBeLessThanOrEqual(1);
+    await expect.poll(() => noHScroll(page)).toBeLessThanOrEqual(1);
     expect(await lowContrast(page)).toEqual([]);
   });
 }

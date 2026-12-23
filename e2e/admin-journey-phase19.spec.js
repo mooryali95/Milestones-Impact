@@ -1,6 +1,7 @@
 // المرحلة 19 (الرحلة): الشريط المتمرر بحافتيه وزريه، والبلاطات بأسمائها والتفاصيل الملاصقة (درج سفلي على الهاتف)، وسطر الحالة.
 // P19_SHOTS: مجلد تُحفظ فيه لقطات RTL بعرضي 1280 و375.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const SHOTS = process.env.P19_SHOTS || '';
@@ -61,7 +62,7 @@ async function setup(page, width) {
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
 }
-const tab = (page, name) => page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name }).click();
+const tab = async (page, name) => { await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name }).click(); };
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/p19-${name}-${page.viewportSize().width}.png` }); };
 
@@ -138,6 +139,20 @@ test('375: التفاصيل درج سفلي على الهاتف، وEsc يغلق
   expect(Math.abs(pb.y + pb.height - vp.height)).toBeLessThan(2);
   expect(await pop.evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
   await shot(page, 'drawer');
+  await page.keyboard.press('Escape');
+  // ومع طبقة الهاتف: الدرج فوق الشريط السفلي، فأزراره في آخره تُلمس
+  await page.evaluate(() => {
+    // طبقة الهاتف لمالك المنصة وحده
+    sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'المالك', email: 'a@x', role_id: 'super_admin' }, ts: Date.now() }));
+    localStorage.setItem('mi_admin_mobile_ui:a@x', 'on');
+  });
+  await page.reload();
+  await page.locator('details.j-tl-detail > summary').click();
+  if (!(await stage.locator('details').evaluate((d) => d.open))) await stage.locator('summary').click();
+  await btn.click();
+  await expect(page.getByRole('navigation', { name: 'التنقل السريع' })).toBeVisible();
+  await expect(pop).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!document.elementFromPoint(innerWidth / 2, innerHeight - 20)?.closest('.jt-pop'))).toBe(true);
   await page.keyboard.press('Escape');
   await expect(pop).toHaveCount(0);
   await expect(btn).toBeFocused();

@@ -91,9 +91,9 @@ describe('جداول الإدارة في حاويات تمرير', () => {
     expect(readFileSync(join(DIR, 'TableWrap.jsx'), 'utf8')).toContain('<div className="la-tscroll">{children}</div>');
     expect(readFileSync(join(DIR, 'admin.css'), 'utf8')).toContain('.la-tscroll { display: contents; }');
     const mobile = readFileSync(join(DIR, 'mobile-ui.css'), 'utf8');
-    // والاحتياط العام دون 720 (.la-card table) يُبطَل تحت العلم لكل حاوية، سوى جداول البطاقات
-    expect(mobile).toMatch(/\.dash-body :is\([^)]*\) > table:not\(\.la-matrix, \.la-cards\) \{ display: table; max-width: none; overflow: visible; \}/);
-    for (const c of OWN_SCROLL) expect(mobile, c).toMatch(new RegExp(`\\.dash-body :is\\([^)]*\\.${c}[,)][^{]*> table:not\\(\\.la-matrix, \\.la-cards\\) \\{ display: table;`));
+    // والاحتياط العام دون 720 (.la-card table) يُبطَل تحت العلم لكل حاوية، سوى جداول البطاقات وقائمة المشاركين (أسطر لها تخطيطها)
+    expect(mobile).toMatch(/\.dash-body :is\([^)]*\) > table:not\(\.la-matrix, \.la-cards, \.pt-table\) \{ display: table; max-width: none; overflow: visible; \}/);
+    for (const c of OWN_SCROLL) expect(mobile, c).toMatch(new RegExp(`\\.dash-body :is\\([^)]*\\.${c}[,)][^{]*> table:not\\(\\.la-matrix, \\.la-cards, \\.pt-table\\) \\{ display: table;`));
     for (const root of Object.values(RESTORED)) expect(mobile, root).toContain(`.dash-body .${root} table { display: table; max-width: none; }`);
     for (const c of OWN_SCROLL.filter((x) => x !== 'table-wrap')) expect(mobile, c).toMatch(new RegExp(`\\.dash-body :is\\([^)]*\\.${c}[,)][^{]*\\{ max-width: 100%; overflow-x: auto; \\}`));
   });

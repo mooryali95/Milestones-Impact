@@ -13,7 +13,7 @@ import { countryName, countryOptions, employerOf } from '../../../supabase/funct
 import {
   date, DIM, DIMS, isSuperAdmin, L, LVL, STATUS, SUB_ST, trackOfPlacements,
 } from '../leaders.js';
-import { Empty, Meter, NoMatch, Spinner, StatusChip, useUI, useWide } from '../ui.jsx';
+import { Empty, NoMatch, Spinner, StatusChip, useUI, useWide } from '../ui.jsx';
 import { participantsAr, trackName } from '../../../supabase/functions/leaders-api/labels.js';
 import { assignOrgGuarded, enrollCohort } from '../cohort-guard.js';
 import ExportButton from '../ExportButton.jsx';
@@ -43,6 +43,7 @@ import { NudgeLog, NudgeReport, NudgeSheet } from './Nudges.jsx';
 import BulkApprove from './BulkApprove.jsx';
 import DupCompare from './DupCompare.jsx';
 import { readQuery, writeQuery } from '../route.js';
+import { actOf, nowOf, stationOf, STATIONS } from '../people-line.js';
 import { colsClass, OPTIONAL_COLS, readCols, writeCols } from '../pt-columns.js';
 import { keepSpot, markPersonCursor, openFromList, personQueueFor, position, queueLabel, takeSpot } from '../review-queue.js';
 import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
@@ -77,27 +78,41 @@ export function rovingNext(key, i, n) {
 const ACTIVE = IN_PROGRAM;
 // «قد يكون مكررًا» (حماية التكرار): نظراء الحساب بالاسم المطبَّع في جهته ودفعته، من الخادم (duplicates.ts). للإدارة وحدها
 export const DUP_VIEW = 'dup';
+// البحث أصاب البريد لا الاسم: يظهر البريد في السطر
+const mailHit = (q, email) => { const t = String(q || '').trim().toLowerCase(); return t.length > 1 && String(email || '').toLowerCase().includes(t); };
 export const isMaybeDup = (p) => (p.maybe_duplicate_of || []).length > 0;
 // عروض سريعة: الحالات التي يتدخل فيها المدير عادة، وعدد كل منها ظاهر على رقاقتها
 const PRESETS = [
-  { key: 'approval', label: 'بانتظار الاعتماد', test: (p) => p.status === 'pending_approval' },
+  // ما ينتظر قرار الإدارة أيًّا كان (waiting من whereNow في الخادم)
+  { key: 'needs', label: 'يحتاجونك', main: true, test: (p) => actOf(p) === 'review' },
+  { key: 'approval', label: 'بانتظار الاعتماد', main: true, test: (p) => p.status === 'pending_approval' },
   // متعثر قبل الاعتماد: لم يكمل ملفه، أو لم يبدأ القياس، أو بدأه ولم يسلّمه (onboarding من الخادم، onboarding.js)
-  { key: 'stuck', label: 'لم يكمل التسجيل', test: (p) => STUCK.includes(p.onboarding?.step) },
+  { key: 'stuck', label: 'لم يكمل التسجيل', main: true, test: (p) => STUCK.includes(p.onboarding?.step) },
   // وسم المستعجل من مؤشر الجهد المحفوظ على القياس (assessments.effort)، وطلب الإعادة القائم من القياس الملغى نفسه
   { key: 'rushed', label: 'أجابوا باستعجال', test: (p) => p.effort?.level === 'low' },
   { key: 'retake', label: 'طُلبت منهم الإعادة', test: (p) => !!p.retake },
   { key: 'tentative', label: 'مستوى مبدئي', test: (p) => (p.placements || []).some((x) => !x.approved_at) },
-  { key: 'idle', label: 'متوقف 14 يومًا', test: (p, now) => ACTIVE.includes(p.status) && (!seenAt(p) || now - Date.parse(seenAt(p)) > 14 * DAY) },
+  { key: 'idle', label: 'متوقف 14 يومًا', main: true, test: (p, now) => ACTIVE.includes(p.status) && (!seenAt(p) || now - Date.parse(seenAt(p)) > 14 * DAY) },
   { key: 'new', label: 'جدد هذا الأسبوع', test: (p, now) => now - Date.parse(p.created_at) <= 7 * DAY },
   { key: DUP_VIEW, label: 'قد يكون مكررًا', test: isMaybeDup },
   { key: 'orphan', label: 'بلا جهة', test: (p) => !p.organization_id },
   // «في البرنامج»: الحالتان اللتان يعدّهما رقم «المشاركون في البرنامج» في النظرة العامة (البطاقة تفتح هذا المرشح)
-  { key: PROGRAM_VIEW, label: 'في البرنامج', test: (p) => IN_PROGRAM.includes(p.status) },
+  { key: PROGRAM_VIEW, label: 'في البرنامج', main: true, test: (p) => IN_PROGRAM.includes(p.status) },
   { key: 'out', label: 'موقوف أو منسحب', test: (p) => p.status === 'suspended' || p.status === 'withdrawn' },
   // حسابات الاختبار (is_test القائم): مخفية من القائمة والتصدير افتراضيًا، وتظهر بهذا العرض وحده (المرحلة 9)
   { key: TEST_VIEW, label: 'حسابات اختبار', test: (p) => p.is_test === true },
 ];
 // كيف وصل المشارك إلى دفعته (pickCohort): تلقائيًا بجهته، أو بنقل يدوي، أو الدفعة المفتوحة لمن لا جهة له
+// الترتيب من «تصفية» أيضًا: رؤوس الأعمدة على الشاشة العريضة وحدها، والمفاتيح نفسها (SORTS)
+const SORT_OPTS = [['', 'الترتيب: الأصلي'], ['name', 'الاسم'], ['org', 'الجهة'], ['-org', 'الجهة، عكسي'], ['track', 'المسار'], ['status', 'الحالة'], ['step', 'أين توقف'], ['-waiting', 'ما ينتظرك أولًا'], ['-joined', 'الأحدث تسجيلًا'], ['joined', 'الأقدم تسجيلًا']];
+
+// رحلته خط واحد: ممتلئ تم، ونصف ممتلئ الآن (أحمر إن توقف)، وفارغ لم يبدأ. يُقرأ جملة واحدة لقارئ الشاشة
+function JourneyLine({ p, late }) {
+  const { done, now, unknown } = stationOf(p);
+  const label = unknown ? 'تعذرت قراءة مرحلة المبادرة' : now == null ? `أتم ${done} من ${STATIONS.length}` : `المحطة ${now + 1} من ${STATIONS.length}: ${STATIONS[now]}`;
+  return <span className={`pl-line${late ? ' late' : ''}`} role="img" aria-label={label} title={label}>{STATIONS.map((s, i) => <i key={s} className={i === now ? 'now' : i < done ? 'full' : ''} />)}</span>;
+}
+
 const VIA_COHORT = { organization: 'تلقائيًا برابط جهته', enrollment: 'بنقل يدوي', default: 'تلقائيًا: بلا جهة' };
 const KEYS = ['q', 'view', 'status', 'step', 'effort', 'org', 'cohort', 'stage', 'track', 'joined', 'seen', 'sort'];
 
@@ -115,18 +130,6 @@ function Lvl({ p, d }) {
   const x = (p.placements || []).find((y) => y.dimension === d);
   if (!x) return <span className="la-muted">·</span>;
   return <span className={`la-lvl ${x.level}${x.approved_at ? '' : ' tentative'}`} title={x.approved_at ? 'معتمد' : 'مبدئي'}>{LVL[x.level]}</span>;
-}
-
-// أين توقف قبل الاعتماد وما بقي عليه: للمتعثرين فقط، ومن اعتُمد أو ينتظر الاعتماد تكفيه حالته
-export function Where({ o }) {
-  if (!o || !STUCK.includes(o.step)) return <span className="la-muted">·</span>;
-  return (
-    <>
-      <span className="la-chip warn">{o.label}</span>
-      {o.step === 'assessment_doing' && o.total > 0 && <> <Meter value={o.answered} max={o.total} label="أجاب" /></>}
-      <br /><small className="la-muted">{o.remaining}</small>
-    </>
-  );
 }
 
 // منتقي «الأعمدة»: الأعمدة الاختيارية وحدها (الدائمة لا تُخفى)، والاختيار محفوظ لهذا المدير
@@ -153,7 +156,7 @@ function ColumnPicker({ cols, onChange }) {
           {OPTIONAL_COLS.map(([k, l]) => (
             <label key={k}><input type="checkbox" checked={!!cols[k]} onChange={() => onChange({ ...cols, [k]: !cols[k] })} /> {l}</label>
           ))}
-          <small className="la-muted">الجهة والمسار يظهران حين تتسع الشاشة، والاسم والحال وما ينتظر ظاهرة دائمًا.</small>
+          <small className="la-muted">الاسم والجهة والرحلة وما ينتظر ظاهرة دائمًا.</small>
         </div>
       )}
     </div>
@@ -231,11 +234,11 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   // العدادات من القائمة بلا اختبار، وعدد «حسابات اختبار» من الكل
   const counts = useMemo(() => {
     const real = visibleBase(everyone, '');
-    return { ...presetCounts(real, PRESETS), [TEST_VIEW]: everyone.length - real.length };
+    return { ...presetCounts(real, PRESETS), '': real.length, [TEST_VIEW]: everyone.length - real.length };
   }, [everyone]);
   // «بانتظار» يُخفى إن لم ينتظر أحد من الظاهرين شيئًا (البيانات صحيحة، والعمود الفارغ ضجيج)؛ الفرز به يبقى
   const showWaiting = shown.some((p) => p.waiting?.who);
-  const nCols = (canWrite ? 1 : 0) + 1 + 1 + DIMS.length + 1 + 1 + 1 + (showWaiting ? 1 : 0) + 1;
+  const nCols = (canWrite ? 1 : 0) + 1 + 1 + 1 + 1 + 1 + DIMS.length + 1 + 1;
   const outside = pickedOutside(picked, shown);
   const narrow = () => setPicked((s) => new Set(shown.filter((p) => s.has(p.id)).map((p) => p.id)));
   // roving tabindex: صف واحد في التبويب، والأسهم تنقل بين الصفوف، وEnter يفتح
@@ -340,7 +343,17 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
       <FilterBar scope="participants" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={PRESETS} counts={counts} collapseZero
         shown={shown.length} total={all.length} noun="مشارك" placeholder="ابحث بالاسم أو البريد أو الجوال أو الجهة"
         capped={cap ? { limit: cap, onSearch: (q) => load(q) } : null}
+        calm known={!!list && !error} sorts={SORT_OPTS}
         actions={<>
+          {/* فعل أساسي واحد ظاهر (+ مشارك) والثانوية في «المزيد» (تدقيق 2026-11-23، المرحلة 2) */}
+          <MoreMenu text={MENU_TEXT} label="المزيد من إجراءات المشاركين" items={[
+            canWrite && { label: 'استيراد', run: () => setImporting(true) },
+            { label: 'فاعلية التذكير', run: () => setReport(true) },
+            { label: 'بيانات الجهة الناقصة', run: () => setGaps(true) },
+          ]} />
+          {canWrite && <button className="refresh-btn pl-add" type="button" onClick={() => setAdding(true)}>+ مشارك</button>}
+        </>}
+        tools={<>
           <ExportButton scope="participants" meta={{ kind: 'PPL', title: 'مشاركو برنامج القادة', sheet: 'المشاركون', file: 'Participants' }} columns={exportCols} contact={canWrite}
             all={f.view === TEST_VIEW ? everyone : all} filtered={shown} selected={everyone.filter((p) => picked.has(p.id))} noun="مشارك" isTest={(p) => p.is_test === true} withTest={f.view === TEST_VIEW}
             label="تصدير القائمة المعروضة" />
@@ -348,25 +361,19 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
           <ParticipantsExportButton all={everyone} filtered={shown} selected={everyone.filter((p) => picked.has(p.id))} contact={canWrite} narrow={exportNarrow} />
           {wide && <button type="button" className="refresh-btn pt-density" aria-pressed={compact} title="كثافة الجدول على الشاشة العريضة" onClick={() => setDensity(compact ? 'comfy' : 'compact')}>{compact ? 'عرض مريح' : 'عرض مضغوط'}</button>}
           <ColumnPicker cols={cols} onChange={setCols} />
-          {canWrite && <button className="refresh-btn" type="button" onClick={() => setAdding(true)}>+ مشارك</button>}
-          {/* فعل أساسي واحد ظاهر (+ مشارك) والثانوية في «المزيد» (تدقيق 2026-11-23، المرحلة 2) */}
-          <MoreMenu text={MENU_TEXT} label="المزيد من إجراءات المشاركين" items={[
-            canWrite && { label: 'استيراد', run: () => setImporting(true) },
-            { label: 'فاعلية التذكير', run: () => setReport(true) },
-            { label: 'بيانات الجهة الناقصة', run: () => setGaps(true) },
-          ]} />
         </>} />
       {serverQ && <div className="flt-cap" role="status">نتائج البحث في كل المشاركين عن «{serverQ}». <button type="button" className="flt-link" onClick={() => load()}>عُد إلى القائمة</button></div>}
       <ErasureBanner data={erasures} isSuper={isSuperAdmin()} onOpen={onOpen} />
       {canWrite && !picked.size && f.view === 'approval' && shownPending.length > 0 && (
         <div className="la-bulk" role="note">
           <span>{shownPending.length} بانتظار الاعتماد في هذه القائمة. المتسق قياسه يُعتمد دفعة واحدة، ومن عليه إشارة يُستبقى لتراجعه.</span>
-          <button className="btn-sm primary" onClick={() => setBulkApprove(shownPending.slice(0, 50))}>اعتمد المتسقين{shownPending.length > 50 ? ' (أول 50)' : ''}…</button>
+          <button className="btn-sm primary pl-main" onClick={() => setBulkApprove(shownPending.slice(0, 50))}>اعتمد المتسقين{shownPending.length > 50 ? ' (أول 50)' : ''}…</button>
         </div>
       )}
       {gaps && <EmployerGaps onClose={() => setGaps(false)} onOpen={(id) => { setGaps(false); onOpen(id); }} />}
       {report && <NudgeReport onClose={() => setReport(false)} onOpen={(id) => { setReport(false); onOpen(id); }} />}
-      {nudging && <NudgeSheet ids={nudging} onClose={(sent) => { setNudging(null); if (sent) setPicked(new Set()); }} />}
+      {/* تذكير واحد من سطره لا يمس المحددين */}
+      {nudging && <NudgeSheet ids={nudging.ids} onClose={(sent) => { setNudging(null); if (sent && nudging.bulk) setPicked(new Set()); }} />}
       {comparing && <DupCompare a={comparing[0]} b={comparing[1]} canWrite={canWrite} orgName={(p) => orgOf(p)?.name || p.organization_name} cohortName={(p) => listCohorts.find((c) => c.id === p.cohort_id)?.name}
         onClose={(changed) => { setComparing(null); if (changed) load(serverQ); }} />}
       {bulkApprove && <BulkApprove ids={bulkApprove} onPerson={onOpen} onClose={(changed) => { setBulkApprove(null); if (changed) { setPicked(new Set()); load(serverQ); } }} />}
@@ -374,21 +381,23 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
         <div className="la-bulk">
           <span aria-live="polite"><b>{picked.size}</b> محدد{outside > 0 && <>، منهم <b>{outside}</b> خارج القائمة</>}</span>
           {outside > 0 && <button className="btn-sm ghost" type="button" onClick={narrow}>اقصر على الظاهر</button>}
-          {pickedPending.length > 0 && <button className="btn-sm primary" onClick={() => setBulkApprove(pickedPending.slice(0, 50))} title="يُعتمد المتسق بمستواه المحسوب، ويُستبقى من عليه إشارة">اعتماد جماعي ({pickedPending.length})…</button>}
+          {pickedPending.length > 0 && <button className="btn-sm primary pl-main" onClick={() => setBulkApprove(pickedPending.slice(0, 50))} title="يُعتمد المتسق بمستواه المحسوب، ويُستبقى من عليه إشارة">اعتماد جماعي ({pickedPending.length})…</button>}
           <OrgSelect orgs={orgs} value={moveTo} onChange={setMoveTo} all="نقل إلى جهة…" label="نقل إلى جهة" />
           <button className="btn-sm primary" onClick={move}>نقل</button>
           <BulkStatus ids={[...picked]} onDone={bulkDone} />
           <BulkEnroll ids={[...picked]} cohorts={cohorts} onDone={bulkDone} />
           {pickedRetake > 0 && <button className="btn-sm ghost" onClick={askRetake} title="يُلغى قياسهم، وتظهر لكل منهم بطاقة في الموقع ويصله بريد يطلب الإعادة بتأنٍّ">اطلب إعادة القياس ({pickedRetake})</button>}
-          <button className="btn-sm ghost" onClick={() => setNudging([...picked].slice(0, BULK_MAX))} title={picked.size > BULK_MAX ? `التذكير ${BULK_MAX} في كل مرة: يُذكَّر أول ${BULK_MAX} من المحددين، ثم حدّد الباقين` : 'بريد يسمّي لكل واحد مرحلته وخطوته التالية، بمعاينة قبل الإرسال'}>
+          <button className="btn-sm ghost" onClick={() => setNudging({ ids: [...picked].slice(0, BULK_MAX), bulk: true })} title={picked.size > BULK_MAX ? `التذكير ${BULK_MAX} في كل مرة: يُذكَّر أول ${BULK_MAX} من المحددين، ثم حدّد الباقين` : 'بريد يسمّي لكل واحد مرحلته وخطوته التالية، بمعاينة قبل الإرسال'}>
             {picked.size > BULK_MAX ? `ذكّر أول ${BULK_MAX} من المحددين` : `ذكّر المحددين (${picked.size})`}</button>
-          <button className="btn-sm ghost" onClick={() => setPicked(new Set())}>إلغاء التحديد</button>
+          <button className="btn-sm ghost pl-quiet" onClick={() => setPicked(new Set())}>إلغاء التحديد</button>
         </div>
       )}
-      <div className="table-wrap"><table className={`data-table la-cards t24 pt-table${canWrite ? ' has-pick' : ''}${compact ? ' pt-compact' : ''} ${colsClass(cols)}`}>
+      <div className="table-wrap"><table className={`data-table t24 pt-table${canWrite ? ' has-pick' : ''}${compact ? ' pt-compact' : ''} ${colsClass(cols)}`}>
         <thead><tr>
           {canWrite && <th className="col-pick"><input type="checkbox" aria-label="تحديد الكل" checked={allOn} onChange={toggleAll} /></th>}
-          <SortTh k="name" state={f} set={setF} className="col-name">الاسم</SortTh><SortTh k="org" state={f} set={setF} className="col-wide col-org">الجهة</SortTh>{DIMS.map((d) => <th key={d} className="col-levels">{DIM[d]}</th>)}<SortTh k="track" state={f} set={setF} className="col-wide col-track">المسار</SortTh><SortTh k="status" state={f} set={setF}>الحالة</SortTh><SortTh k="step" state={f} set={setF}>التقدم</SortTh>{showWaiting && <SortTh k="waiting" state={f} set={setF}>بانتظار</SortTh>}<SortTh k="joined" state={f} set={setF} className="col-joined">التسجيل</SortTh>
+          <SortTh k="name" state={f} set={setF} className="col-name">الاسم</SortTh><SortTh k="step" state={f} set={setF} className="col-line">الرحلة</SortTh><SortTh k="status" state={f} set={setF} className="col-now">الآن</SortTh>
+          {showWaiting ? <SortTh k="waiting" state={f} set={setF} className="col-act">المطلوب</SortTh> : <th className="col-act"><span className="sr-only">الإجراء</span></th>}
+          <SortTh k="track" state={f} set={setF} className="col-track">المسار</SortTh><th className="col-email">البريد</th>{DIMS.map((d) => <th key={d} className="col-levels">{DIM[d]}</th>)}<SortTh k="joined" state={f} set={setF} className="col-joined">التسجيل</SortTh>
         </tr></thead>
         <tbody>
           {!list ? <tr className="loading-row"><td colSpan={nCols}><Spinner /></td></tr>
@@ -397,22 +406,28 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
                 : drawn.map((p, i) => {
                   const og = orgOf(p);
                   const code = trackOfPlacements(p.placements);
+                  const at = nowOf(p);
+                  const act = actOf(p);
                   const extra = [p.effort?.level === 'low' && ['bad', 'مستعجل', p.effort.note], p.effort?.level === 'watch' && ['warn', 'يُراجع', p.effort.note],
                     p.retake && ['', 'طُلبت الإعادة', `طُلبت الإعادة ${date(p.retake.requested_at)}، ولم يسلّم قياسًا جديدًا بعد`]].filter(Boolean);
                   return (
                     <tr key={p.id} data-pid={p.id} data-i={i} tabIndex={i === roveAt ? 0 : -1} style={{ cursor: 'pointer' }} onClick={() => open(p.id)} onFocus={(e) => { if (e.target === e.currentTarget) setRove(i); }} onKeyDown={(e) => rowKey(e, i, p.id)}>
                       {canWrite && <td className="col-pick" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`تحديد ${p.full_name}`} checked={picked.has(p.id)} onChange={() => toggle(p.id)} /></td>}
-                      <td data-label="الاسم" className="col-name"><b title={compact ? p.email : undefined}>{p.full_name}</b>{p.is_test && <> <span className="la-chip" title="حساب اختبار داخلي: خارج الإحصاءات">اختبار</span></>}{p.merged_into && <> <span className="la-chip" data-testid="merged-badge" title="مدموج في حساب آخر للشخص نفسه: خارج أرقام الجهة وتصديرها">مدموج</span></>}{isMaybeDup(p) && <> <button type="button" className="la-chip warn" data-testid="dup-badge" title="اسم مطابق في الجهة والدفعة نفسيهما: قارن" onClick={(e) => { e.stopPropagation(); compareOf(p); }}>قد يكون مكررًا · قارن</button></>}{compact && <span className="sr-only" dir="ltr"> {p.email}</span>}{!compact && <><br /><small className="la-muted" dir="ltr">{p.email}</small></>}
-                        {/* وُجد برقمه: الرقم ظاهر تحت البريد، فيُعرف لماذا ظهر الصف */}
-                        {phoneMatches(f.q, p.phone) && <><br /><small className="la-muted pt-phone" dir="ltr">{p.phone}</small></>}</td>
-                      <td data-label="الجهة" className="col-wide col-org">{og && <><span className="la-orgtag" title="الجهة الراعية" style={{ '--org': og.color || 'var(--brand-gold)' }}>{og.short_name || og.name}</span><br /></>}{p.organization_name}<br /><small className="la-muted">{p.job_title}</small></td>
-                      {DIMS.map((d) => <td key={d} data-label={DIM[d]} className="col-levels"><Lvl p={p} d={d} /></td>)}
-                      <td data-label="المسار" className="col-wide col-track">{code ? <span className="pt-track" title={code}>{tn(code)}<span className="sr-only"> ({code})</span></span> : <span className="la-muted">·</span>}</td>
-                      <td data-label="الحالة"><StatusChip status={p.status} />
+                      <td className="col-name"><b title={compact ? p.email : undefined}>{p.full_name}</b>{p.is_test && <> <span className="la-chip" title="حساب اختبار داخلي: خارج الإحصاءات">اختبار</span></>}{p.merged_into && <> <span className="la-chip" data-testid="merged-badge" title="مدموج في حساب آخر للشخص نفسه: خارج أرقام الجهة وتصديرها">مدموج</span></>}{isMaybeDup(p) && <> <button type="button" className="la-chip warn" data-testid="dup-badge" title="اسم مطابق في الجهة والدفعة نفسيهما: قارن" onClick={(e) => { e.stopPropagation(); compareOf(p); }}>قد يكون مكررًا · قارن</button></>}
+                        {' '}<small className="pl-org" title={p.job_title || undefined}>{og ? og.name : p.organization_name || 'بلا جهة'}</small>
+                        {/* وُجد ببريده أو برقمه: يظهر تحت الاسم، فيُعرف لماذا ظهر الصف */}
+                        {mailHit(f.q, p.email) && !cols.email && <small dir="ltr">{p.email}</small>}
+                        {phoneMatches(f.q, p.phone) && <small className="pt-phone" dir="ltr">{p.phone}</small>}</td>
+                      <td className="col-line"><JourneyLine p={p} late={at.late} /></td>
+                      <td className="col-now" title={at.full || undefined}>{at.text ? <span className="pl-now">{at.text}</span> : <StatusChip status={p.status} />}
                         {compact ? extra.length > 0 && <> <span className="la-chip" title={extra.map(([, l, t]) => (t ? `${l}: ${t}` : l)).join('، ')}>+{extra.length}<span className="sr-only">: {extra.map((x) => x[1]).join('، ')}</span></span></>
-                          : extra.map(([tone, l, t]) => <React.Fragment key={l}> <span className={`la-chip${tone ? ` ${tone}` : ''}`} title={t}>{l}</span></React.Fragment>)}</td>
-                      <td data-label="التقدم"><Where o={p.onboarding} /></td>
-                      {showWaiting && <td data-label="بانتظار"><Waiting w={p.waiting} /></td>}
+                          : extra.map(([tone, l, t]) => <React.Fragment key={l}> <span className={`la-chip${tone ? ` ${tone}` : ''}`} title={t}>{l}</span></React.Fragment>)}
+                        {at.sub && <>{' '}<small className={at.late ? 'late' : undefined}>{at.sub}</small></>}</td>
+                      <td className="col-act">{act === 'review' ? <button type="button" className="pl-act" aria-label={`راجع ${p.full_name}`} onClick={(e) => { e.stopPropagation(); open(p.id); }}>راجع</button>
+                        : act === 'nudge' && canWrite ? <button type="button" className="pl-act" aria-label={`ذكّر ${p.full_name}`} onClick={(e) => { e.stopPropagation(); setNudging({ ids: [p.id] }); }}>ذكّر</button> : null}</td>
+                      <td data-label="المسار" className="col-track">{code ? <span className="pt-track" title={code}>{tn(code)}<span className="sr-only"> ({code})</span></span> : <span className="la-muted">·</span>}</td>
+                      <td data-label="البريد" className="col-email"><span dir="ltr">{p.email}</span></td>
+                      {DIMS.map((d) => <td key={d} data-label={DIM[d]} className="col-levels"><Lvl p={p} d={d} /></td>)}
                       <td data-label="التسجيل" className="col-joined">{date(p.created_at)}</td>
                     </tr>
                   );
@@ -811,18 +826,6 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
       {previewAs && <PreviewAs participantId={p.id} onClose={() => setPreviewAs(false)} />}
     </>
   );
-}
-
-// عمود «بانتظار»: من whereNow على الخادم (now.js) نفسه الذي يبني شريط «أين هو الآن» في الملف
-export function Waiting({ w }) {
-  if (!w) return <span className="la-muted">—</span>;
-  // لا شيء ينتظر: شرطة خافتة، ونص لقارئ الشاشة (المرحلة 9)
-  if (!w.who) return <><span className="la-muted" aria-hidden="true">—</span><span className="sr-only">لا شيء</span></>;
-  // الحكم الواحد من الخادم (verdictOf في now.js): عالق أو متأخر يسبق اسم من عنده الكرة، فيُرى من القائمة من يحتاج مساعدة
-  const st = w.verdict?.state;
-  const tag = st === 'stuck' ? 'عالق · ' : st === 'late' ? 'متأخر · ' : '';
-  const tone = w.who === 'admin' || st === 'stuck' || st === 'late' ? 'warn' : '';
-  return <span className={`la-chip ${tone}`} title={w.verdict?.text || w.text}>{tag}{w.who === 'admin' ? `الإدارة · ${w.n}` : `المشارك · ${w.n}`}</span>;
 }
 
 export default function Participants({ orgs, canWrite, personId, onOpen, initialStatus }) {

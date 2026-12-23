@@ -24,8 +24,12 @@ async function open(page, hash, cohorts) {
 
 test('مجموعة تُطوى ويبقى عددها، وتُحفظ بعد إعادة التحميل، ومجموعة القسم المفتوح لا تُطوى', async ({ page }) => {
   const nav = await open(page, '#/leaders/participants', []);
-  // كتاب القائد في «الإعداد»، وهي مفتوحة افتراضيًا (المجموعات كلها مفتوحة إلا «تجريبي»): تُطوى باختيار المدير
-  const content = nav.getByRole('button', { name: /^مجموعة الإعداد/ });
+  // كتاب القائد في «المحتوى»، وهي مطوية حتى يفتحها المدير، وعدّادها على عنوانها
+  const content = nav.getByRole('button', { name: /^مجموعة المحتوى/ });
+  await expect(content).toHaveAttribute('aria-expanded', 'false');
+  await expect(content.locator('.la-badge')).toHaveText('2');
+  await content.click();
+  await page.reload();
   await expect(content).toHaveAttribute('aria-expanded', 'true');
   await expect(nav.getByRole('button', { name: /كتاب القائد/ })).toBeVisible();
   await content.click();

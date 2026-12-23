@@ -45,24 +45,26 @@ async function open(page, hash, { size = { width: 1280, height: 800 }, role = 'a
 test('الشريط الجانبي: داخل الشاشة بتمرير داخلي يبلغ آخر بند، ولا يلتف اسم قسم إلى سطرين', async ({ page }) => {
   const nav = await open(page, '#/leaders/participants');
   await expect(nav.getByRole('button', { name: /المشاركون/ })).toBeVisible();
-  // بعد تمرير الصفحة يلتصق الشريط تحت الرأس ولا يتجاوز أسفل الشاشة: ما لا يتسع يُمرَّر داخله، لا يُقص خارجها
+  // بعد تمرير الصفحة يبقى العمود ثابتًا بطول الشاشة: ما لا يتسع يُمرَّر داخله، لا يُقص خارجها
   await page.evaluate(() => { document.body.style.minHeight = '3000px'; window.scrollTo(0, 600); });
-  await expect.poll(async () => (await nav.boundingBox()).y).toBeLessThan(90);
-  const box = await nav.boundingBox();
+  const col = page.locator('.adm-side');
+  const box = await col.boundingBox();
   const vh = page.viewportSize().height;
+  expect(box.y).toBe(0);
   expect(box.y + box.height).toBeLessThanOrEqual(vh + 1);
-  const m = await nav.evaluate((el) => ({ oy: getComputedStyle(el).overflowY, sh: el.scrollHeight, ch: el.clientHeight, pos: getComputedStyle(el).position }));
-  expect(m.pos).toBe('sticky');
+  expect(await col.evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
+  const menu = page.locator('#la-nav');
+  const m = await menu.evaluate((el) => ({ oy: getComputedStyle(el).overflowY, sh: el.scrollHeight, ch: el.clientHeight, pos: getComputedStyle(el).position }));
   if (m.sh > m.ch) expect(['auto', 'scroll']).toContain(m.oy);
-  // آخر بند يُبلغ بالتمرير ويُرى كاملًا داخل الشريط (مجموعة الإعداد مطوية افتراضيًا منذ المرحلة 2، فتُفتح ليُختبر آخر بند فعلًا)
-  await nav.getByRole('button', { name: 'مجموعة الإعداد' }).click();
+  // آخر بند يُبلغ بالتمرير ويُرى كاملًا داخل القائمة، والمجموعات المطوية تُفتح ليُختبر آخر بند فعلًا
+  await nav.getByRole('button', { name: 'مجموعة التشغيل' }).click();
   // وآخر مجموعة «تجريبي» (الأقسام المخفية عن المستخدمين، مطوية افتراضيًا منذ المرحلة 7)
   await nav.getByRole('button', { name: 'مجموعة تجريبي' }).click();
   const items = nav.locator('.la-tab-group > button:not(.la-tab-group-label)');
   const last = items.last();
   await last.scrollIntoViewIfNeeded();
   const lb = await last.boundingBox();
-  const nb = await nav.boundingBox();
+  const nb = await menu.boundingBox();
   expect(lb.y).toBeGreaterThanOrEqual(nb.y - 1);
   expect(lb.y + lb.height).toBeLessThanOrEqual(nb.y + nb.height + 1);
   // «مخفي عن المستخدمين» نقطة بتلميح ونص مسموع، لا شارة عريضة

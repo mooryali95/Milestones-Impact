@@ -123,7 +123,8 @@ describe('الإدارة: الميزات قيد البناء', () => {
     expect(FEATURE_TABS).toEqual({ hall: 'hall', katon: 'katon', f360: 'f360' });
     const src = read('admin-app/src/screens/Leaders.jsx');
     // نقطة بتلميح ونص مسموع بدل الشارة العريضة التي كانت تكسر سطر الاسم (تدقيق اللوحة 2026-11-23)
-    expect(src).toContain('<span className="ft-hidden-dot" title="مخفي عن المستخدمين"><span className="sr-only">مخفي عن المستخدمين</span></span>');
+    // الشريط صار القائمة الجانبية الموحدة (Sidebar.jsx)، والشارة على بنودها كما كانت
+    expect(read('admin-app/src/Sidebar.jsx')).toContain('<span className="ft-hidden-dot" title="مخفي عن المستخدمين"><span className="sr-only">مخفي عن المستخدمين</span></span>');
     expect(read('admin-app/src/admin.css').match(/\.ft-hidden-dot \{[^}]*\}/)[0]).toContain('var(--st-warn-text)');
     expect(src).toContain('data-testid="feature-hidden-banner"');
   });

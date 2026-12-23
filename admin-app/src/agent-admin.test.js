@@ -115,8 +115,8 @@ describe('مفتاح المرافق في نموذج الجهة وتبويب ال
     expect([...OWNER_TABS]).toEqual(['ai']);
     expect(AI_TABS.map(([k, l]) => [k, l])).toEqual([['site', 'مساعد الموقع'], ['guidance', 'التوجيه والإرشاد'], ['access', 'الإتاحة']]);
     expect(TAB_ALIASES).toEqual({ agent: ['ai', 'site'], guidance: ['ai', 'guidance'], 'guidance-access': ['ai', 'access'] });
-    // في مجموعة «الإعداد» منذ المرحلة 2 من تدقيق اللوحة (leaders-tabs.js NAV_GROUPS)
-    expect(GROUP_OF.ai).toBe('الإعداد');
+    // في مجموعة «التشغيل» منذ القائمة الجانبية الموحدة (leaders-tabs.js NAV_GROUPS)
+    expect(GROUP_OF.ai).toBe('التشغيل');
     expect(NAV_GROUPS.flatMap(([, k]) => k).filter((k) => k === 'ai')).toHaveLength(1);
   });
   it('لا شرطة طويلة ولا متوسطة في الملفات الجديدة', () => {

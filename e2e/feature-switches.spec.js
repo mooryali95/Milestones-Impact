@@ -5,6 +5,7 @@ import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 import { DEFAULTS, SETTINGS } from '../supabase/functions/leaders-api/settings.js';
 import { RATER_PAUSED_AR } from '../supabase/functions/leaders-api/features.js';
+import { openLaNav } from './support/la-nav.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -148,7 +149,7 @@ for (const [label, size] of SIZES) {
       const tabs = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
       // الأقسام المخفية في مجموعة «تجريبي» أخيرة مطوية افتراضيًا (المرحلة 7)، فتُفتح أولًا
       await expect(tabs.getByRole('group').last()).toHaveAttribute('aria-label', 'تجريبي');
-      await tabs.getByRole('button', { name: 'مجموعة تجريبي' }).click();
+      await openLaNav(page);
       for (const t of ['القاعة الحية', 'بنك كاتون', 'تقييم 360']) await expect(tabs.getByRole('button', { name: new RegExp(t) })).toContainText('مخفي عن المستخدمين');
       await expect(tabs.getByRole('button', { name: /المشاركون/ })).not.toContainText('مخفي');
 
@@ -157,10 +158,12 @@ for (const [label, size] of SIZES) {
       await expect(sw.nth(0)).toBeChecked();
       await expect(page.getByText('القاعة الحية: ظاهرة للمستخدمين')).toBeVisible();
       expect(calls.find((c) => c.action === 'admin.settings-save')).toMatchObject({ group: 'features', values: { hall: true } });
+      await openLaNav(page);   // خرج القسم من «تجريبي» إلى مجموعته، وقد تكون مطوية
       await expect(tabs.getByRole('button', { name: /القاعة الحية/ })).not.toContainText('مخفي عن المستخدمين');
       await sw.nth(2).click();
       await expect(sw.nth(2)).toBeChecked();
       await expect.poll(() => calls.filter((c) => c.action === 'admin.settings-save').at(-1)).toMatchObject({ group: 'feedback360', values: { enabled: true } });
+      await openLaNav(page);   // خرج القسم من «تجريبي» إلى مجموعته، وقد تكون مطوية
       await expect(tabs.getByRole('button', { name: /تقييم 360/ })).not.toContainText('مخفي عن المستخدمين');
 
       // شاشة «كاتون» المخفية: شريط في أعلاها يقود إلى المفاتيح

@@ -1,6 +1,7 @@
 // النوافذ الحوارية في لوحة الإدارة: التركيز يدخلها ويبقى فيها ويعود إلى ما فتحها، وEsc يغلق العليا وحدها،
 // والإغلاق بتعديلات لم تُحفظ يسأل أولًا، والحفظ لا يتكرر بنقرتين. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const programs = [{ id: 'pa', name: 'برنامج القادة', is_default: true, requirements: 3, versions: [{ id: 'v1', program_id: 'pa', number: 1, label: 'الإطلاق', created_at: '2026-09-01' }] }];
@@ -52,12 +53,8 @@ async function setup(page, { delay = {} } = {}) {
 }
 const leaders = async (page, tab) => {
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  const btn = page.locator('.la-tabs').getByRole('button', { name: tab });
-  // أقسام «الإعداد» في مجموعة مطوية افتراضيًا (تدقيق اللوحة، المرحلة 2): تُفتح مجموعتها أولًا
-  // ينتظر رسم التبويبات أولًا: إما التبويب ظاهر أو زر مجموعته، فلا يُقرأ الشرط قبل الرسم
-  await expect(btn.or(page.getByRole('button', { name: 'مجموعة الإعداد' })).first()).toBeVisible();
-  if (!(await btn.isVisible())) await page.getByRole('button', { name: 'مجموعة الإعداد' }).click();
-  await btn.click();
+  await openLaNav(page);
+  await page.locator('.la-tabs').getByRole('button', { name: tab }).click();
 };
 // اسم النافذة التي فيها التركيز الآن، أو null إن كان خارج كل نافذة
 const focusedDialog = (page) => page.evaluate(() => document.activeElement?.closest('[aria-modal="true"]')?.getAttribute('aria-label') ?? null);

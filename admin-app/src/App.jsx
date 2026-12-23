@@ -5,14 +5,16 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { clearCapCaches } from './query-cache.js';
 import { lazyRetry } from './lazy-retry.js';
-import { call, ROLE_LABELS, session, SESSION_KEY, setExpiredHandler } from './api.js';
+import { call, session, SESSION_KEY, setExpiredHandler } from './api.js';
 import { setLeadersExpired } from './leaders.js';
 import { REVIEW_TAB } from './leaders-tabs.js';
 import { flushPending } from '../../shared/ui/undo-send.js';
 import { resetAiData } from './ai-hub-data.js';
 import { UIProvider, useUI } from './ui.jsx';
 import { writeState } from './write-access.js';
-import { useHeadHeight } from './head-height.js';
+import Sidebar from './Sidebar.jsx';
+import { resetNav } from './nav-state.js';
+import { resetPeak } from './home.js';
 import StepUp from './StepUp.jsx';
 import Login from './screens/Login.jsx';
 const Settings = lazyRetry(() => import('./screens/Settings.jsx'));
@@ -23,25 +25,18 @@ const Ecosystem = lazyRetry(() => import('./screens/Ecosystem.jsx'));
 const EcoTool = lazyRetry(() => import('./screens/EcoTool.jsx'));
 const Matrix = lazyRetry(() => import('./screens/Matrix.jsx'));
 import { navigate, parseRoute, useRoute } from './route.js';
-import { badgeLabel, badgeText, leadersTotal, resetInbox, usePending } from './pending.js';
+import { resetInbox, usePending } from './pending.js';
 import Palette from './Palette.jsx';
-import { resetPeak } from './home.js';
-import { useMobileUi, usePhoneUi } from './mobile-ui.js';
+import { useMobileUi } from './mobile-ui.js';
 import { OpsBanner } from './OpsHealth.jsx';
-
-const LOGO = '/assets/milestone-impact-inverted.svg';
 
 // السياق يُحفظ للجلسة، فالتحديث يعيدك حيث كنت
 const CTX_KEY = 'mi_admin_next_ctx';
 // الدخول يفتح تطبيق القادة على نظرته العامة (صندوق «ينتظرني»)، لا طلبات التواصل: هناك ما ينتظر القرار. ومن ترك سياقًا آخر في جلسته يعود إليه
 const savedCtx = () => { try { const c = sessionStorage.getItem(CTX_KEY); return ['contacts', 'matrix', 'planner', 'sspdf', 'visits', 'ecosystem'].includes(c) ? c : 'leaders'; } catch { return 'leaders'; } };
 
-const CTXS = [['contacts', 'طلبات التواصل'], ['leaders', 'تطبيق القادة'], ['matrix', 'مصفوفة التأثير'], ['planner', 'المخطِّط'], ['sspdf', 'SSPDF'], ['visits', 'زيارات الموقع'], ['ecosystem', 'المنظومة']];
-
 function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
   const [settings, setSettings] = useState(false);
-  const [ctxOpen, setCtxOpen] = useState(false);
-  const phoneUi = usePhoneUi();
   // السياق من عنوان الصفحة، وإن خلا فآخر سياق في الجلسة
   const route = useRoute();
   const ctx = route.ctx || savedCtx();
@@ -51,19 +46,11 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
   // السياق المفتوح نفسه لا يُعاد التنقل إليه: كان يفرغ العنوان من فلاتره، وحين تُحمَّل الشاشة الكسولة بعده تقرؤه فارغًا
   // فتضيع فلاتر رابط مشترك أو صفحة أُعيد تحميلها (التُقط مع تقسيم الحزمة، البند 9.13)
   const setCtx = (c) => { if (c !== ctx) navigate({ ctx: c }); };
-  // شريط السياق الموسّع في طبقة الهاتف يُطوى مع أي تغيّر للسياق (نقرة، أو عنوان، أو لوحة الأوامر، أو الرجوع)
-  useEffect(() => { setCtxOpen(false); }, [ctx]);
   const pending = usePending(ctx);
-  // عدّاد تطبيق القادة مجموع صندوق «ينتظرني» نفسه، ويحمرّ إن تأخر فيه بند عن مهلته
-  const badge = { contacts: pending?.contacts || 0, leaders: leadersTotal(pending) };
-  const lateOf = { leaders: pending?.badges?.late || 0 };
-  const partialOf = { leaders: !!pending?.badges?.partial };
   // صلاحية الكتابة من حكم الخادم (me): جلسة رمز البريد للقراءة حتى «فعّل الكتابة» (write-access.js)
   const { toast } = useUI();
   const [me, setMe] = useState(null);
   const [elevate, setElevate] = useState(false);
-  const headRef = useRef(null);
-  useHeadHeight(headRef);
   // كل قراءة برقمها: رد جلسة سابقة يصل متأخرًا لا يغلب رد الجلسة الحالية
   const meSeq = useRef(0);
   const readMe = useCallback(() => {
@@ -76,6 +63,7 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
   useEffect(() => { setMe(null); readMe(); }, [readMe, sessionGen]);
   const { canWrite, readOnly } = writeState(user, me);
   const elevated = async (m) => { setElevate(false); onUser({ method: m }); await readMe(); toast('فُعّلت الكتابة لهذه الجلسة'); };
+  const openSettings = useCallback(() => setSettings(true), []);
   const closeSettings = useCallback(() => setSettings(false), []);
   return (
     <div id="screen-dashboard" className={`visible${ctx === 'leaders' && route.tab === REVIEW_TAB ? ' reviewing' : ''}`}>
@@ -88,34 +76,8 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
         </div>
       )}
       {elevate && <StepUp purpose="write" title="فعّل الكتابة في هذه الجلسة" onCancel={() => setElevate(false)} onDone={elevated} />}
-      <header className="dash-header" ref={headRef}>
-        <div className="dash-header-left">
-          <div className="mi-logo"><img className="mi-logo-img" src={LOGO} alt="Milestone Impact" width="132" height="60" /></div>
-          <div className="dash-header-sep" />
-          <div className="dash-header-title">لوحة الإدارة</div>
-        </div>
-        <div className="dash-header-right">
-          <div className="dash-user">
-            <div className="dash-user-name">{user.name || user.email}</div>
-            <div className="dash-user-role">{ROLE_LABELS[user.role_id || user.role] || '—'}</div>
-          </div>
-          <button className="dash-search-btn" onClick={() => window.dispatchEvent(new Event('mi:search'))} aria-keyshortcuts="Control+K" title="البحث الشامل (Ctrl+K)">ابحث أو أضف <kbd>Ctrl K</kbd></button>
-          {/* على الجوال يُخفى الاسم من الترويسة (admin.css، المرحلة 3) فيبقى في تلميح «الإعدادات» */}
-          <button className="dash-settings-btn" onClick={() => setSettings(true)} title={`الإعدادات · ${user.name || user.email}`} aria-label="الإعدادات">⚙</button>
-          <button className="dash-logout" onClick={onLogout}>خروج</button>
-        </div>
-      </header>
-
-      {/* في طبقة الهاتف التجريبية وحدها (المرحلة 5) يُطوى الشريط سطرًا واحدًا: السياق الحالي وزر يوسّع البقية.
-          الزر لا يُرسم خارجها، فالحاسوب ومن أطفأ العلم يرون الشريط كما كان */}
-      <nav id={phoneUi ? 'ctx-bar' : undefined} className={`ctx-bar${phoneUi && ctxOpen ? ' open' : ''}`} aria-label="السياق">
-        {CTXS.map(([k, l]) => (
-          <button key={k} className={`ctx-tab${ctx === k ? ' active' : ''}`} data-ctx={k} aria-current={ctx === k ? 'page' : undefined} onClick={() => { setCtxOpen(false); setCtx(k); }}><span className="dot" />{l}{badge[k] > 0 && <span className={`ctx-badge${lateOf[k] ? ' late' : ''}`} aria-label={badgeLabel(badge[k], lateOf[k], partialOf[k])}>{badgeText(badge[k], partialOf[k])}</span>}</button>
-        ))}
-        {phoneUi && <button type="button" className="ctx-more" aria-expanded={ctxOpen} aria-controls="ctx-bar" onClick={() => setCtxOpen((o) => !o)}>
-          {ctxOpen ? 'أخفِ السياقات' : 'كل السياقات'}{!ctxOpen && CTXS.some(([k]) => k !== ctx && badge[k] > 0) && <><span className="ctx-more-dot" aria-hidden="true" /><span className="sr-only">، في سياق آخر ما ينتظرك</span></>}
-        </button>}
-      </nav>
+      {/* القائمة الجانبية الموحدة: كل الأقسام والسياقات والبحث والحساب (Sidebar.jsx)، والشاشة بعدها مباشرة */}
+      <Sidebar user={user} ctx={ctx} route={route} pending={pending} onContext={setCtx} onSettings={openSettings} onLogout={onLogout} sessionKey={sessionGen} />
 
       {/* حد التعليق هنا لا في main.jsx وحده: الإطار (الترويسة والسياقات والبحث الشامل) يظهر فورًا
           ويستقبل Ctrl+K، وتنتظر منطقة الشاشة وحدها قطعتها الكسولة */}
@@ -150,7 +112,7 @@ export default function App() {
   // ورقم الجلسة يتقدم مع كل دخول، فتعيد اللوحة قراءة صلاحيتها (me) لجلسة إعادة الدخول
   const [sessionGen, setSessionGen] = useState(0);
   // مخزن العدّادات مشترك على مستوى الوحدة: دخول جديد أو خروج لا يرث أعداد الجلسة السابقة
-  const signedIn = (token, u) => { clearCapCaches(); resetInbox(); resetPeak(); resetAiData(); session.save(token, u); setUser(u); setExpired(false); setSessionGen((g) => g + 1); };
+  const signedIn = (token, u) => { clearCapCaches(); resetInbox(); resetNav(); resetPeak(); resetAiData(); session.save(token, u); setUser(u); setExpired(false); setSessionGen((g) => g + 1); };
   const patchUser = useCallback((patch) => { session.patchUser(patch); setUser((u) => ({ ...u, ...patch })); }, []);
 
   // الجلسة على الجهاز مشتركة بين النوافذ (api.js): خروج في نافذة يُخرج الأخرى، ودخول فيها يحل هنا،
@@ -162,7 +124,7 @@ export default function App() {
       const tok = (v) => { try { return JSON.parse(v || 'null')?.token || null; } catch { return null; } };
       // أي تغيّر للتوكن (دخول بحساب آخر أو خروج): لا ترث النافذة عدّادات الجلسة السابقة ولا ردود «المساعد الذكي» المحفوظة بصلاحيتها
       const changed = tok(e.oldValue) !== (d?.token || null);
-      if (changed) { clearCapCaches(); resetInbox(); resetPeak(); resetAiData(); }
+      if (changed) { clearCapCaches(); resetInbox(); resetNav(); resetPeak(); resetAiData(); }
       if (d?.user) {
         setUser((u) => (u?.email === d.user.email ? u : d.user));
         // جلسة جديدة من نافذة أخرى (توكن آخر): تُرفع نافذة إعادة الدخول وتُقرأ الصلاحية (me) من جديد
@@ -182,7 +144,8 @@ export default function App() {
     await call('logout').catch(() => {});
     session.clear();
     clearCapCaches();
-    resetInbox(); resetPeak();
+    resetInbox();
+    resetNav(); resetPeak();
     resetAiData();
     setUser(null);
     setExpired(false);

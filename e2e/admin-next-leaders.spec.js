@@ -51,10 +51,10 @@ test('قائمة المشاركين: شريط الفلترة الموحّد، و
   await setup(page);
   const rows = page.locator('.data-table tbody tr');
   await expect(rows).toHaveCount(2);
-  await expect(page.getByText('وت', { exact: true })).toBeVisible();
   await page.getByLabel('بحث', { exact: true }).fill('omar');
   await expect(rows).toHaveCount(1);
   await page.getByLabel('بحث', { exact: true }).fill('');
+  await page.getByRole('button', { name: /^تصفية/ }).click();
   await page.getByRole('combobox', { name: 'المسارات' }).selectOption('M1I1L2');
   await expect(rows).toHaveCount(1);
   await page.getByRole('combobox', { name: 'المسارات' }).selectOption('');
@@ -71,6 +71,7 @@ test('قائمة المشاركين: شريط الفلترة الموحّد، و
   await expect.poll(() => page.url()).toContain('status=enrolled');
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click().catch(() => {});
+  await page.getByRole('button', { name: 'تصفية (1)' }).click();
   await expect(page.getByRole('combobox', { name: 'الحالات' })).toHaveValue('enrolled');
   await page.getByRole('button', { name: 'مسح الكل' }).click();
   await expect(page.getByRole('combobox', { name: 'الحالات' })).toHaveValue('');
@@ -212,8 +213,9 @@ test('قائمة المشاركين: «أين توقف» للمتعثر قبل �
   await expect(rows).toHaveCount(3);
   const row = rows.filter({ hasText: 'هند السالم' });
   await expect(row).toContainText('القياس جارٍ');
-  await expect(row).toContainText('أجاب 42 من 63، وبقي 21');
-  await expect(row.getByRole('meter', { name: 'أجاب: 42 من 63' })).toBeVisible();
+  await expect(row).toContainText('42 من 63');
+  await expect(row.locator('.col-now')).toHaveAttribute('title', 'أجاب 42 من 63، وبقي 21');
+  await expect(row.getByRole('img', { name: 'المحطة 2 من 6: القياس' })).toBeVisible();
   // من اعتُمد لا يحمل شارة توقف
   await expect(rows.filter({ hasText: 'Omar Ali' })).not.toContainText('معتمد');
   const chip = page.getByRole('button', { name: /لم يكمل التسجيل/ });
@@ -260,6 +262,8 @@ test('قائمة المشاركين: وسم «مستعجل» وعرضه السر
   await expect(rows.filter({ hasText: 'ماجد الحربي' })).toContainText('طُلبت الإعادة');
   // من جهده طبيعي بلا وسم
   await expect(rows.filter({ hasText: 'Omar Ali' })).not.toContainText('مستعجل');
+  // العروض الأقل استعمالًا تحت «المزيد» بأعدادها
+  await page.getByRole('group', { name: 'عروض سريعة' }).getByRole('button', { name: /^المزيد/ }).click();
   await expect(page.getByRole('button', { name: /طُلبت منهم الإعادة/ })).toContainText('1');
   const chip = page.getByRole('button', { name: /أجابوا باستعجال/ });
   await expect(chip).toContainText('1');
@@ -511,4 +515,32 @@ test('تحديد أكثر من 50 للتذكير: الزر يقول «أول 50�
   await expect(btn).toHaveAttribute('title', /يُذكَّر أول 50 من المحددين، ثم حدّد الباقين/);
   await btn.click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.nudge-preview')?.participant_ids.length).toBe(50);
+});
+
+test('قائمة المشاركين: تذكير واحد من سطره لا يمس المحددين، والترتيب من رأس العمود يُسمّى في «تصفية» ويُلغى منها', async ({ page }) => {
+  const old = new Date(Date.now() - 30 * 864e5).toISOString();
+  const row = (id, full_name) => ({ ...people[0], id, full_name, email: `${id}@x.com`, status: 'registered', is_test: false, last_active_at: old, last_login_at: old, created_at: old,
+    onboarding: { step: 'assessment_todo', label: 'لم يبدأ القياس', remaining: 'لم يفتح القياس', missing: [], answered: 0, total: 40 } });
+  await setup(page, { 'admin.participants': { success: true, participants: [row('a1', 'أمل'), row('b1', 'بدر')] },
+    'admin.nudge-preview': { success: true, count: 1, skipped: [], groups: [{ key: 'assessment', stage: 'القياس', step: '', sample: 'نص', people: [{ id: 'b1', name: 'بدر', step: '', days: 30, last: null }] }] },
+    'admin.nudge': { success: true, sent: 1, skipped: {} } });
+  const rows = page.locator('tr[data-pid]');
+  await expect(rows).toHaveCount(2);
+  await page.getByRole('checkbox', { name: 'تحديد أمل' }).check();
+  await page.getByRole('button', { name: 'ذكّر بدر' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: /^أرسل/ }).click();
+  await expect(sheet).toContainText(/أُرسل|وصل/);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'تحديد أمل' })).toBeChecked();
+  const head = page.getByRole('columnheader', { name: /الاسم/ }).getByRole('button');
+  await head.click(); await head.click();
+  await expect(rows.first()).toContainText('بدر');
+  await page.getByRole('button', { name: /^تصفية/ }).click();
+  const sort = page.getByRole('combobox', { name: 'الترتيب' });
+  await expect(sort.locator('option:checked')).toHaveText('الاسم، عكسي');
+  await sort.selectOption('');
+  await expect(rows.first()).toContainText('أمل');
 });

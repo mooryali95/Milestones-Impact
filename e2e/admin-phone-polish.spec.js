@@ -99,12 +99,15 @@ test.describe('الهاتف 390×844', () => {
     await toggle.click();
     const nav = page.locator('nav.la-tabs-grouped.open');
     await expect(nav).toBeVisible();
-    expect(await nav.evaluate((n) => getComputedStyle(n).position)).toBe('absolute');
+    expect(await nav.evaluate((n) => getComputedStyle(n.closest('#la-nav')).position)).toBe('fixed');
     expect((await cards.boundingBox()).y).toBe(before);
     const nb = await nav.boundingBox();
     expect(nb.x).toBeGreaterThanOrEqual(0);
     expect(nb.x + nb.width).toBeLessThanOrEqual(390);
-    expect(nb.height).toBeLessThanOrEqual(844 * 0.7 + 1);
+    // القائمة بين الترويسة والشريط السفلي، فالاثنان ظاهران وما لا يتسع يُمرَّر داخلها
+    const mb = await page.locator('#la-nav').boundingBox();
+    expect(mb.y).toBeGreaterThanOrEqual(0);
+    expect(mb.y + mb.height).toBeLessThanOrEqual((await toggle.boundingBox()).y + 1);
     await shot(page, 'nav-open');
     // اختيار قسم يطويها كما كان
     await nav.getByRole('button', { name: 'المشاركون' }).first().click();

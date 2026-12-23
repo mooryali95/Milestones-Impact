@@ -1,5 +1,6 @@
 // لوحة الإدارة الجديدة: المنهجية والمسارات ونظرة عامة (الخطوة ٤). الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const catalog = {
@@ -50,7 +51,7 @@ async function setup(page) {
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   return calls;
 }
-const tab = (page, name) => page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name }).click();
+const tab = async (page, name) => { await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name }).click(); };
 
 test('الرئيسية: عدد ما ينتظر القرار وأسطره، والانتقال إلى المسار من التحليل', async ({ page }) => {
   await setup(page);

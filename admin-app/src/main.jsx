@@ -25,6 +25,8 @@ import '../../shared/css/update-bar.css';
 import '../../shared/css/motion-tokens.css';
 import './admin.css';
 import './leaders-admin.css';
+import './admin-side.css';
+import './people.css';
 import '../../shared/css/app-motion.css';
 import './mobile-ui.css';
 

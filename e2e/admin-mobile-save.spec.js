@@ -231,17 +231,18 @@ test.describe('حاسب 1440×900: الرجوع كما كان', () => {
 // والأقسام النادرة مطوية بملخص قيمتها، والبرنامج والدفعة للقراءة، و«تحرير» ظاهر في بطاقة الجهة
 test.describe('هاتف 390×844: الكثافة', () => {
   test.use({ viewport: { width: 390, height: 844 } });
-  test('شريط السياق سطر واحد يتوسع، وكل سياق في متناوله', async ({ page }) => {
+  test('الترويسة سطر واحد، وكل سياق في متناوله من «المزيد»', async ({ page }) => {
     await openOrg(page, { flag: true });
     const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
     await expect(f).toBeVisible();
     await f.getByRole('button', { name: 'إغلاق' }).click();
     await expect(f).toBeHidden();
-    const bar = page.locator('.ctx-bar');
+    // العلامة وحدها في الترويسة، والسياقات الستة في قائمة «المزيد»
+    const bar = page.locator('.adm-side');
     const tabs = bar.locator('.ctx-tab:visible');
     await expect(tabs).toHaveCount(1);
-    expect((await bar.boundingBox()).height).toBeLessThanOrEqual(60);
-    const more = bar.getByRole('button', { name: 'كل السياقات' });
+    expect((await bar.locator('.dash-header').boundingBox()).height).toBeLessThanOrEqual(61);
+    const more = bar.locator('.la-nav-toggle');
     await expect(more).toHaveAttribute('aria-expanded', 'false');
     await more.click();
     await expect(tabs).toHaveCount(7);
@@ -267,12 +268,12 @@ test.describe('هاتف 390×844: الكثافة', () => {
 
 test.describe('حاسب 1440×900: الكثافة', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-  test('العلم مشغّل والحاسوب كما كان: شريط السياق كامل بلا زر توسيع، و«تحرير» في القائمة، والنموذج بترتيبه القديم', async ({ page }) => {
+  test('العلم مشغّل والحاسوب كما كان: السياقات السبعة في القائمة بلا زر «المزيد»، و«تحرير» في القائمة، والنموذج بترتيبه القديم', async ({ page }) => {
     await openOrg(page, { flag: true });
     const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
     await expect(f).toBeVisible();
+    await openLaNav(page);
     await expect(page.locator('.ctx-bar .ctx-tab:visible')).toHaveCount(7);
-    await expect(page.locator('.ctx-more')).toHaveCount(0);
     await expect(page.locator('.la-org-edit')).toHaveCount(0);
     await expect(f.locator('.of-fold')).toHaveCount(0);
     await expect.poll(async () => (await f.locator('.of-body > .of-sec h4').allTextContents()).slice(0, 2)).toEqual(['بيانات الجهة', 'الهوية']);
@@ -284,12 +285,12 @@ test.describe('حاسب 1440×900: الكثافة', () => {
 // والرد الناقص حالة فارغة هادئة لا رسالة عطل
 test.describe('هاتف 390×844: التنقل', () => {
   test.use({ viewport: { width: 390, height: 844 } });
-  test('زر الأقسام يفتح القائمة المجمّعة واختيار قسم يطويها، بلا تمرير أفقي', async ({ page }) => {
+  test('زر «المزيد» يفتح القائمة المجمّعة واختيار قسم يطويها، بلا تمرير أفقي', async ({ page }) => {
     await openOrg(page, { flag: true });
     await page.getByRole('dialog', { name: /وزارة التجربة/ }).getByRole('button', { name: 'إغلاق' }).click();
     const toggle = page.locator('.la-nav-toggle');
     const nav = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
-    await expect(toggle).toContainText('الجهات');
+    await expect(toggle).toHaveClass(/\bon\b/);   // «الجهات» ليست في الشريط السفلي، فالمضاء «المزيد»
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(nav).toBeHidden();
     expect((await toggle.boundingBox()).height).toBeGreaterThanOrEqual(44);
@@ -303,7 +304,8 @@ test.describe('هاتف 390×844: التنقل', () => {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/p6-nav-open-390x844.png`, fullPage: true });
     await nav.getByRole('button', { name: 'المشاركون' }).click();
     await expect(nav).toBeHidden();
-    await expect(toggle).toContainText('المشاركون');
+    await expect(toggle).not.toHaveClass(/\bon\b/);
+    await expect(page.getByRole('navigation', { name: 'التنقل السريع' }).getByRole('button', { name: 'المشاركون' })).toHaveAttribute('aria-current', 'page');
     await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   });
 });
@@ -322,7 +324,7 @@ test.describe('حاسب 1440×900: التنقل', () => {
 // العلم مطفأ على الهاتف: الواجهة القديمة كما هي، بلا شيء من طبقة الهاتف المرئية (المراحل 3 و5 و6)
 test.describe('هاتف 390×844 بلا علم: الواجهة القديمة', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  test('لا زر «كل السياقات» ولا «الأقسام» ولا «تحرير» ظاهر، والنموذج بترتيبه بلا طي', async ({ page }) => {
+  test('لا زر «المزيد» ولا «تحرير» ظاهر، والنموذج بترتيبه بلا طي', async ({ page }) => {
     await openOrg(page);
     await expect.poll(async () => await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBeNull();
     const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
@@ -334,10 +336,10 @@ test.describe('هاتف 390×844 بلا علم: الواجهة القديمة', 
     expect(await sheetMark(page)).toBeNull();
     await f.getByRole('button', { name: 'إغلاق' }).click();
     await expect(f).toBeHidden();
-    await expect(page.locator('.ctx-more')).toHaveCount(0);
     await expect(page.locator('.la-nav-toggle')).toHaveCount(0);
     await expect(page.locator('.la-org-edit')).toHaveCount(0);
     await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' })).toBeVisible();
+    await openLaNav(page);
     await expect.poll(async () => await page.locator('.ctx-bar .ctx-tab:visible').count()).toBe(7);
     // تباين التلميح القديم باقٍ بلا علم
     const [light, base] = await page.evaluate(() => { const cs = getComputedStyle(document.body); return [cs.getPropertyValue('--ink-light').trim(), cs.getPropertyValue('--brand-muted-light').trim()]; });

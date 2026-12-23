@@ -4,6 +4,7 @@ import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 import { boardCardStats, publicSpec, validateLab } from '../supabase/functions/leaders-api/lab.js';
 import { ITEMS } from '../scripts/lab/pm-map.mjs';
+import { openLaNav } from './support/la-nav.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -65,6 +66,7 @@ async function admin(page) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
+  await openLaNav(page);
   await page.getByRole('button', { name: 'مختبر القائد' }).click();
   return calls;
 }

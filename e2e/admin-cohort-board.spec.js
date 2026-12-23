@@ -357,3 +357,25 @@ for (const width of [1440, 768]) {
     for (const ph of m.phases) expect(ph.opaque).toBe(true);
   });
 }
+
+test('الهاتف بشريطه السفلي: شريط الحفظ يقف فوقه ولا يُغطى', async ({ page }) => {
+  await setup(page, 390);
+  await page.evaluate(() => {
+    // طبقة الهاتف لمالك المنصة وحده
+    sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'المالك', email: 'a@x', role_id: 'super_admin' }, ts: Date.now() }));
+    localStorage.setItem('mi_admin_mobile_ui:a@x', 'on');
+  });
+  await page.goto(`${BASE}#/leaders/programs`);
+  await page.reload();
+  await page.locator('.data-table tbody tr', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
+  await page.getByRole('tab', { name: 'الرحلة' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
+  await card(panel, 'التدريب').getByRole('button', { name: 'عدّل التاريخين: التدريب' }).click();
+  await to(panel, 'التدريب').fill('2026-11-20');
+  const bar = panel.locator('.cj-savebar');
+  await expect(bar).toContainText('تعديل واحد غير محفوظ');
+  const nav = page.getByRole('navigation', { name: 'التنقل السريع' });
+  await expect(nav).toBeVisible();
+  const [b, n] = [await bar.boundingBox(), await nav.boundingBox()];
+  expect(b.y + b.height).toBeLessThanOrEqual(n.y);
+});

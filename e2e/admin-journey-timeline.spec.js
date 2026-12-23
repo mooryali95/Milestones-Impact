@@ -2,6 +2,7 @@
 // بملف الدفعة (التواريخ وخط اليوم وعداد «يُحدد لاحقًا»، R1). الخلفية مُحاكاة، واليوم مثبت على 16 نوفمبر 2026.
 // TIMELINE_SHOTS: مجلد تُحفظ فيه اللقطات بعرضي 1440 و390.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const SHOTS = process.env.TIMELINE_SHOTS || '';
@@ -62,7 +63,7 @@ async function setup(page, width) {
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
 }
-const tab = (page, name) => page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name }).click();
+const tab = async (page, name) => { await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name }).click(); };
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const shot = async (page, name, target) => {
   if (!SHOTS) return;

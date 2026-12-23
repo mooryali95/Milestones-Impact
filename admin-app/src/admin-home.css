@@ -2,7 +2,7 @@
    مشهد داكن بفعل بارز واحد، ثم أسطر تفصلها خطوط رفيعة. الأحمر للمتأخر والعاجل وحدهما. الألوان والمقاسات رموز */
 .home, .wait { --h1: 4px; --h2: 8px; --h3: 12px; --h4: 16px; --h5: 24px; --h6: 32px; --h7: 48px; --h8: 76px; --h-tap: 44px; --h-side: 40px; --h-num: 42px;
   color: var(--brand-ink-text); font-family: var(--font-ar); font-size: var(--fs-body); line-height: 1.8; }
-#screen-dashboard:has(.home, .wait) { background: var(--brand-cream-faint); }
+#screen-dashboard:has(.home, .wait) { background-color: var(--brand-cream-faint); }
 :is(.home, .wait) :is(h2, h3, p, ul) { margin: 0; }
 :is(.home, .wait) :is(ul) { list-style: none; padding: 0; }
 :is(.home, .wait) button { font: inherit; cursor: pointer; }
@@ -25,7 +25,7 @@
 .home-stage > * { position: relative; }
 .home-hi span { white-space: nowrap; }
 .home-hi span::before { content: '، '; }
-.home-stage h2 { color: var(--brand-white); font-size: var(--fs-mega); font-weight: 300; line-height: 1.45; text-wrap: balance; font-variant-numeric: tabular-nums; }
+.home-stage h2 { color: var(--ui-on-fill); font-size: var(--fs-mega); font-weight: 300; line-height: 1.45; text-wrap: balance; font-variant-numeric: tabular-nums; }
 .home-sub { min-height: 29px; }
 .home-sub a { color: var(--st-bad-dark); text-decoration: none; }
 .home-sub a:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
@@ -40,9 +40,9 @@
 .home-in { max-width: 1180px; padding: var(--h6) var(--h-side) var(--h7); }
 .home-work { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: var(--h8); align-items: start; }
 .home-work > :only-child { grid-column: 1 / -1; }
-.home-in h2 { font-size: var(--fs-title); font-weight: 600; color: var(--brand-graphite); margin-bottom: var(--h2); }
+.home-in h2 { font-size: var(--fs-title); font-weight: 600; color: var(--ui-text-graphite); margin-bottom: var(--h2); }
 .home-queue li { position: relative; display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; min-height: 80px; padding: var(--h2) 0; border-bottom: 1px solid var(--brand-line); }
-.home-num { font-size: var(--h-num); font-weight: 200; line-height: 1.2; color: var(--brand-graphite); font-variant-numeric: tabular-nums; }
+.home-num { font-size: var(--h-num); font-weight: 200; line-height: 1.2; color: var(--ui-text-graphite); font-variant-numeric: tabular-nums; }
 .home-row { color: var(--brand-ink-text); font-weight: 600; text-decoration: none; }
 /* السطر كله يفتح طابوره، وفعله الآخر فوقه */
 .home-queue .home-row::after { content: ''; position: absolute; inset: 0; }
@@ -75,8 +75,8 @@
 :is(.home, .wait) .load-err .btn-sm { min-height: var(--h-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-weight: 600; font-size: var(--fs-md); }
 
 /* ── القائمة الكاملة والمتوقفون: الصفحة نفسها بلا صناديق ── */
-.wait h2 { font-size: var(--fs-display); font-weight: 300; line-height: 1.5; color: var(--brand-graphite); }
-.wait h3 { font-size: var(--fs-title); font-weight: 600; color: var(--brand-graphite); }
+.wait h2 { font-size: var(--fs-display); font-weight: 300; line-height: 1.5; color: var(--ui-text-graphite); }
+.wait h3 { font-size: var(--fs-title); font-weight: 600; color: var(--ui-text-graphite); }
 .wait section { margin: 0; }
 .wait .la-pills { display: flex; flex-wrap: wrap; gap: 0 var(--h5); margin: 0; }
 .wait .la-pill { min-height: var(--h-tap); padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--brand-muted); font-size: var(--fs-md); }
@@ -108,11 +108,6 @@
 .wait .data-table th { background: none; color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; }
 .wait .data-table input[type="checkbox"] { inline-size: 24px; block-size: 24px; accent-color: var(--brand-graphite); }
 
-@media (min-width: 1100px) {
-  /* الأقسام على يمين المشهد والصفحة تبلغ حافة الشاشة */
-  .home-body > .la-shell { grid-template-columns: 236px minmax(0, 1fr); gap: 0; }
-  .home-body > .la-shell > .la-tabs-grouped { margin: var(--h3); }
-}
 @media (min-width: 821px) {
   .wait .inbox-list li > .la-link:first-of-type { flex: 0 0 200px; text-align: start; }
   .wait .inbox-list li > .la-chip { flex: 0 0 176px; }
