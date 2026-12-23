@@ -113,9 +113,9 @@ const AGENT_DESC = 'مساعد الموقع العام: التفعيل والم�
 const sec = (page, name) => page.getByRole('region', { name });
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
 
-test('التبويب في مجموعة «الإعداد»، والأقسام بخلاصاتها، والحلقة بنصها', async ({ page }) => {
+test('التبويب في مجموعة «التشغيل»، والأقسام بخلاصاتها، والحلقة بنصها', async ({ page }) => {
   await setup(page);
-  const group = page.getByRole('group', { name: 'الإعداد' });
+  const group = page.getByRole('group', { name: 'التشغيل' });
   await expect(group.getByRole('button', { name: 'المساعد الذكي' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('tab', { name: 'مساعد الموقع' })).toHaveAttribute('aria-selected', 'true');
   // حال المساعد في أول صف المؤشرات وسبب التعطيل تحتها، ولا تتكرر سطرًا في بطاقة «الحالة والتحكم»
@@ -235,7 +235,7 @@ test('نموذج الجهة: مفتاح «تذكير المنسق» لجهة ق�
   await page.getByRole('button', { name: 'إجراءات: جهة «هيئة المثال»' }).click();
   await page.getByRole('menuitem', { name: 'تحرير' }).click();
   const form = page.getByRole('dialog').filter({ hasText: 'تذكير مسؤول الجهة لمشاركيها' });
-  await expect(form).toContainText('يظهر «ذكّرهم» في «يحتاج تدخلك» ببوابة الجهة');
+  await expect(form).toContainText('يظهر التذكير في «من توقف ولماذا» ببوابة الجهة');
   const sec = form.locator('.of-sec').filter({ hasText: 'تذكير مسؤول الجهة لمشاركيها' });
   await sec.getByRole('checkbox').uncheck();
   await expect(sec).toContainText('لا يذكّر مسؤول هذه الجهة أحدًا');

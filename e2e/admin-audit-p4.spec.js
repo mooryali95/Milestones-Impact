@@ -173,7 +173,7 @@ for (const [name, hash, ready] of [
     // والشاشة نفسها على الهاتف: لا تمرير أفقي للصفحة، ولا نص باهت
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByText(ready, { exact: true }).first()).toBeVisible();
-    expect(await noHScroll(page)).toBeLessThanOrEqual(1);
+    await expect.poll(() => noHScroll(page)).toBeLessThanOrEqual(1);
     expect(await lowContrast(page)).toEqual([]);
   });
 }

@@ -27,7 +27,7 @@ export const TAB_ALIASES = { agent: ['ai', 'site'], guidance: ['ai', 'guidance']
 // خارج تطبيق القادة (PLATFORMS في Sidebar.jsx). كل قسم في مجموعة واحدة، والمفاتيح نفسها فتبقى الروابط (#/leaders/<القسم>) كما هي
 export const NAV_GROUPS = [
   [ADMIN_NAV_AR.now, ['overview', 'insight', 'hall']],
-  [ADMIN_NAV_AR.cohorts, ['programs', 'participants', 'orgs', 'capstones', 'activities', 'progress', 'experts']],
+  [ADMIN_NAV_AR.cohorts, ['programs', 'participants', 'orgs', 'capstones', 'progress', 'activities', 'experts']],
   [ADMIN_NAV_AR.impact, ['impact', 'analytics', 'certs', 'f360']],
   [ADMIN_NAV_AR.content, ['journey', 'handbook', 'book', 'content', 'katon', 'lab', 'assessment', 'levels', 'tracks']],
   [ADMIN_NAV_AR.ops, ['payments', 'mailcenter', 'mail', 'health', 'ai', 'settings']],

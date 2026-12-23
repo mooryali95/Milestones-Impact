@@ -117,6 +117,8 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   const journeyPid = tab === 'journey' ? route.id || null : undefined;
   useEffect(() => {
     if (journeyPid === undefined || journeyPid === programId) return;
+    // الرد المعلق للبرنامج السابق يُهمل من هذه اللحظة، لا من بدء الطلب الجديد
+    wantPid.current = journeyPid;
     setProgramId(journeyPid); setCatalog(null);
   }, [journeyPid, programId]);
   const pickProgram = (id) => at('journey', id || null);

@@ -4,6 +4,7 @@
 // T2_SHOTS: مجلد تُحفظ فيه اللقطات (صف الخدمات 1440، وإعدادات الخدمة 1440).
 import { test, expect } from '@playwright/test';
 import { cohortPlan } from '../supabase/functions/leaders-api/stage-windows.js';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const SHOTS = process.env.T2_SHOTS || '';
@@ -71,7 +72,7 @@ async function setup(page, width = 1440, { schedule = {} } = {}) {
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   return calls;
 }
-const nav = (page, name) => page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name }).click();
+const nav = async (page, name) => { await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name }).click(); };
 const openJourney = async (page) => {
   await nav(page, 'البرامج والدفعات');
   await page.locator('.data-table tbody tr', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();

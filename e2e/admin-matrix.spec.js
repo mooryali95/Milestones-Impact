@@ -1,5 +1,6 @@
 // مصفوفة التأثير داخل لوحة الإدارة. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const SHOT = process.env.SHOT_DIR;
 const regs = [
@@ -23,7 +24,8 @@ async function admin(page, list = regs) {
   await page.goto('http://localhost:4303/');
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
-  await page.getByRole('button', { name: 'مصفوفة التأثير' }).click();
+  await openLaNav(page);
+  await page.locator('.ctx-tab[data-ctx="matrix"]').click();
   return calls;
 }
 
@@ -60,7 +62,7 @@ test('مصفوفة التأثير في اللوحة: نظرة عامة، وال�
   await page.locator('.mx-table tbody tr').first().click();
   await expect(page.getByRole('heading', { name: 'هيئة التطوير' })).toBeVisible();
   await expect.poll(() => page.url()).toContain('#/matrix/regs/1');
-  await page.getByRole('button', { name: 'التحليل' }).click();
+  await page.getByRole('button', { name: 'التحليل', exact: true }).click();
   await expect(page.locator('.la-card').last()).toContainText('الجاهزية');
   await page.getByRole('button', { name: 'اقبل إعادة الفتح' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();

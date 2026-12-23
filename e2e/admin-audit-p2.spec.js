@@ -26,58 +26,66 @@ async function open(page, hash, { size = { width: 1280, height: 800 }, keep = fa
   await page.reload();
   return page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
 }
-const GROUPS = ['الآن', 'الدفعات', 'الأثر', 'الخبراء', 'الإعداد'];
+const GROUPS = ['اليوم', 'الدفعات', 'الأثر', 'المحتوى', 'التشغيل'];
 const groupBtn = (nav, g) => nav.getByRole('button', { name: new RegExp(`^مجموعة ${g}`) });
 
-test('خمس مجموعات بترتيبها وبنودها، والإعداد في الأسفل مفتوح افتراضيًا', async ({ page }) => {
+test('خمس مجموعات بترتيبها وبنودها: «اليوم» و«الدفعات» مفتوحتان والبقية مطوية، ثم «تجريبي» و«المنصات الأخرى»', async ({ page }) => {
   const nav = await open(page, '#/leaders/overview');
   // الميزات مطفأة في هذه الخلفية: مجموعة «تجريبي» سادسة أخيرة (المرحلة 7)
   await expect(nav.getByRole('group')).toHaveCount(6);
   for (const [i, g] of GROUPS.entries()) await expect(nav.getByRole('group').nth(i)).toHaveAttribute('aria-label', g);
   await expect(nav.getByRole('group').nth(5)).toHaveAttribute('aria-label', 'تجريبي');
+  for (const g of ['اليوم', 'الدفعات']) await expect(groupBtn(nav, g)).toHaveAttribute('aria-expanded', 'true');
+  for (const g of ['الأثر', 'المحتوى', 'التشغيل', 'تجريبي']) await expect(groupBtn(nav, g)).toHaveAttribute('aria-expanded', 'false');
   const items = (g) => nav.getByRole('group', { name: g }).locator('button:not(.la-tab-group-label)');
-  await expect(items('الآن')).toHaveText([/الرئيسية/, /الرؤية الشاملة/]);
-  await expect(items('الدفعات')).toHaveText([/البرامج والدفعات/, /المشاركون/, /الجهات/, /الحضور والجلسات/, /المبادرات/, /جدول التقدم/]);
-  // الأقسام المخفية عن المستخدمين في مجموعة «تجريبي» أخيرة مطوية، بشارة باهتة ونقطة كل قسم
+  await expect(items('اليوم')).toHaveText([/الرئيسية/, /الرؤية الشاملة/, /طلبات التواصل/]);
+  await expect(items('الدفعات')).toHaveText([/البرامج والدفعات/, /المشاركون/, /الجهات/, /المبادرات/, /جدول التقدم/, /الحضور والجلسات/, /الخبراء/]);
+  await expect(nav.getByRole('button', { name: 'الخبراء' })).toHaveCount(1);
+  await groupBtn(nav, 'الأثر').click();
   await expect(items('الأثر')).toHaveText([/قياس الأثر/, /التحليل العام/, /الشهادات/]);
-  await expect(items('الخبراء')).toHaveText([/الخبراء/]);
-  await expect(groupBtn(nav, 'تجريبي')).toHaveAttribute('aria-expanded', 'false');
+  // الأقسام المخفية عن المستخدمين في مجموعة «تجريبي» أخيرة مطوية، بشارة باهتة ونقطة كل قسم
   await expect(groupBtn(nav, 'تجريبي').locator('.la-trial-chip')).toHaveText('تجريبي');
   await groupBtn(nav, 'تجريبي').click();
   await expect(items('تجريبي')).toHaveText([/القاعة الحية/, /تقييم 360/, /بنك كاتون/]);
   await expect(items('تجريبي').locator('.ft-hidden-dot')).toHaveCount(3);
   await groupBtn(nav, 'تجريبي').click();
-  // المجموعات مفتوحة افتراضيًا (الإعداد فيها ما يُستعمل يوميًا)، و«الخبراء» بقسم واحد بلا عنوان فلا يتكرر الاسم
-  for (const g of [...GROUPS.slice(0, 3), 'الإعداد']) await expect(groupBtn(nav, g)).toHaveAttribute('aria-expanded', 'true');
-  await expect(groupBtn(nav, 'الخبراء')).toHaveCount(0);
-  await expect(nav.getByRole('button', { name: 'الخبراء' })).toHaveCount(1);
-  // بلوحة المفاتيح: الزر يطوي المجموعة ثم يفتحها
-  await groupBtn(nav, 'الإعداد').focus();
+  // بلوحة المفاتيح: الزر يفتح المجموعة ثم يطويها
+  await expect(items('المحتوى').first()).toBeHidden();
+  await groupBtn(nav, 'المحتوى').focus();
   await page.keyboard.press('Enter');
-  await expect(groupBtn(nav, 'الإعداد')).toHaveAttribute('aria-expanded', 'false');
-  await expect(items('الإعداد').first()).toBeHidden();
+  await expect(groupBtn(nav, 'المحتوى')).toHaveAttribute('aria-expanded', 'true');
+  await expect(items('المحتوى')).toHaveText([/الرحلة والمتطلبات/, /كتاب القائد/, /الكتاب الأم/, /بنك المحتوى/, /مختبر القائد/, /أسئلة القياس/, /المستويات والتسكين/, /المسارات الـ27/]);
   await page.keyboard.press('Enter');
-  await expect(groupBtn(nav, 'الإعداد')).toHaveAttribute('aria-expanded', 'true');
-  await expect(items('الإعداد')).toHaveText([/الرحلة والمتطلبات/, /الكتاب الأم/, /كتاب القائد/, /بنك المحتوى/, /مختبر القائد/, /أسئلة القياس/, /المستويات والتسكين/, /المسارات الـ27/, /مركز البريد/, /قوالب البريد/, /المدفوعات/, /المساعد الذكي/, /الإعدادات العامة/, /صحة المنصة/]);
-  // آخر مجموعة في الأسفل فعلًا
+  await expect(groupBtn(nav, 'المحتوى')).toHaveAttribute('aria-expanded', 'false');
+  await groupBtn(nav, 'التشغيل').click();
+  await expect(items('التشغيل')).toHaveText([/المدفوعات/, /مركز البريد/, /قوالب البريد/, /صحة المنصة/, /المساعد الذكي/, /الإعدادات العامة/]);
+  // ترتيبها على الشاشة ترتيبها في القائمة
   const boxes = await Promise.all(GROUPS.map((g) => nav.getByRole('group', { name: g }).boundingBox()));
   for (let i = 1; i < boxes.length; i++) expect(boxes[i].y).toBeGreaterThan(boxes[i - 1].y);
+  // السياقات خارج تطبيق القادة في مجموعة أخيرة مطوية
+  const other = page.getByRole('group', { name: 'المنصات الأخرى' });
+  await expect(other.getByRole('button', { name: 'المخطِّط' })).toBeHidden();
+  await other.getByRole('button', { name: 'مجموعة المنصات الأخرى' }).click();
+  await expect(other.locator('button:not(.la-tab-group-label)')).toHaveText([/مصفوفة التأثير/, /المخطِّط/, /SSPDF/, /زيارات الموقع/, /المنظومة/]);
 });
 
-test('قسم من الإعداد مفتوح: مجموعته مفتوحة ولا تُطوى، وحال المجموعات تُحفظ بعد التحديث', async ({ page }) => {
+test('قسم من مجموعة مطوية مفتوح: مجموعته مفتوحة ولا تُطوى، وحال المجموعات تُحفظ بعد التحديث', async ({ page }) => {
   let nav = await open(page, '#/leaders/mail');
-  await expect(groupBtn(nav, 'الإعداد')).toHaveAttribute('aria-expanded', 'true');
+  await expect(groupBtn(nav, 'التشغيل')).toHaveAttribute('aria-expanded', 'true');
   await expect(nav.getByRole('button', { name: 'قوالب البريد' })).toHaveAttribute('aria-current', 'page');
-  await groupBtn(nav, 'الإعداد').click();
-  await expect(groupBtn(nav, 'الإعداد')).toHaveAttribute('aria-expanded', 'true');
-  // طي «الأثر» يُحفظ: بعد التحديث تبقى مطوية
+  await groupBtn(nav, 'التشغيل').click();
+  await expect(groupBtn(nav, 'التشغيل')).toHaveAttribute('aria-expanded', 'true');
+  // فتح «الأثر» وطي «الدفعات» يُحفظان بعد التحديث
   await groupBtn(nav, 'الأثر').click();
-  await expect(groupBtn(nav, 'الأثر')).toHaveAttribute('aria-expanded', 'false');
+  await expect(groupBtn(nav, 'الأثر')).toHaveAttribute('aria-expanded', 'true');
+  await groupBtn(nav, 'الدفعات').click();
+  await expect(groupBtn(nav, 'الدفعات')).toHaveAttribute('aria-expanded', 'false');
   await page.goto(BASE + '#/leaders/overview');
   await page.reload();
   nav = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
-  await expect(groupBtn(nav, 'الأثر')).toHaveAttribute('aria-expanded', 'false');
-  await expect(groupBtn(nav, 'الآن')).toHaveAttribute('aria-expanded', 'true');
+  await expect(groupBtn(nav, 'الأثر')).toHaveAttribute('aria-expanded', 'true');
+  await expect(groupBtn(nav, 'الدفعات')).toHaveAttribute('aria-expanded', 'false');
+  await expect(groupBtn(nav, 'اليوم')).toHaveAttribute('aria-expanded', 'true');
 });
 
 // كل رابط قديم يفتح شاشته نفسها: الأقسام بمفاتيحها، والأسماء البديلة القديمة للمساعد
@@ -114,7 +122,7 @@ test('البحث (Ctrl K) يسمي مجموعة كل قسم، ويجد القس�
   // المفتاح قد يسبق تركيب مستمعه أثناء تحميل الشاشة: يُعاد حتى تظهر اللوحة (لا يُعاد بعد ظهورها فلا تُغلق)
   await expect(async () => { await page.keyboard.press('Control+k'); await expect(pal).toBeVisible({ timeout: 1000 }); }).toPass();
   await pal.getByRole('combobox').or(pal.getByRole('textbox')).first().fill('قوالب البريد');
-  await expect(pal.getByRole('option').filter({ hasText: 'قوالب البريد' }).first()).toContainText('الإعداد');
+  await expect(pal.getByRole('option').filter({ hasText: 'قوالب البريد' }).first()).toContainText('التشغيل');
   await pal.getByRole('combobox').or(pal.getByRole('textbox')).first().fill('الأثر');
   await expect(pal.getByRole('option').filter({ hasText: 'قياس الأثر' })).toHaveCount(1);
 });
@@ -137,11 +145,11 @@ test('المشاركون: «+ مشارك» ظاهر والاستيراد وفا�
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['نسخ رابط الدعوة', 'تحرير']);
 });
 
-test('الهاتف 390: لا تمرير أفقي للصفحة والمجموعات وأزرارها في الشريط', async ({ page }) => {
+test('الهاتف 390: لا تمرير أفقي للصفحة، والقسم المفتوح ظاهر في صف الأقسام', async ({ page }) => {
   const nav = await open(page, '#/leaders/participants', { size: { width: 390, height: 844 } });
-  await expect(groupBtn(nav, 'الدفعات')).toBeVisible();
+  // بلا طبقة الهاتف: صف واحد يُسحب، والقسم المفتوح ظاهر فيه
+  await expect(nav.getByRole('button', { name: 'المشاركون' })).toBeInViewport();
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over).toBeLessThanOrEqual(1);
-  await expect(groupBtn(nav, 'الإعداد')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('button', { name: 'المزيد من إجراءات المشاركين' })).toBeVisible();
 });

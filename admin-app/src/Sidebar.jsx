@@ -102,6 +102,8 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
 
   const total = { n: leadersTotal(pending), late: pending?.badges?.late || 0, partial: !!pending?.badges?.partial };
   const contacts = { n: pending?.contacts || 0, late: 0, partial: false };
+  // نقطة «المزيد»: ما ينتظر في قسم ليس في الشريط السفلي، وطلبات التواصل منها
+  const elsewhere = contacts.n + (groupBadge(pending, Object.keys(TAB_LABEL).filter((k) => tabAllowed(k, owner) && !BOTTOM.some(([b]) => b === k)))?.n || 0);
   const name = user.name || user.email;
   const roleAr = ROLE_LABELS[role] || '—';
   const logout = <button type="button" className="dash-logout" onClick={onLogout}><Icon name="exit" /><span className="side-t">خروج</span></button>;
@@ -159,8 +161,8 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
             );
           })}
           <button type="button" ref={moreRef} className={`la-nav-toggle${open || !BOTTOM.some(([k]) => k === tab) ? ' on' : ''}`} aria-expanded={open} aria-controls="la-nav" onClick={() => setOpen((o) => !o)}>
-            <Icon name="more" />{contacts.n > 0 && <span className="side-dot" aria-hidden="true" />}<span>المزيد</span>
-            {contacts.n > 0 && <span className="sr-only">، في قسم آخر ما ينتظرك</span>}
+            <Icon name="more" />{elsewhere > 0 && <span className="side-dot" aria-hidden="true" />}<span>المزيد</span>
+            {elsewhere > 0 && <span className="sr-only">، في قسم آخر ما ينتظرك</span>}
           </button>
         </nav>
       )}

@@ -57,10 +57,12 @@ test('أعداد ما ينتظر القرار على السياقات والتب
   await page.getByRole('button', { name: /تطبيق القادة/ }).click();
   const tabs = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
   await expect(tabs.getByRole('button', { name: /المشاركون/ }).locator('.la-badge')).toHaveText('1');
-  // كتاب القائد في «الإعداد» المفتوحة افتراضيًا: عدّاده على القسم، وحين تُطوى ينتقل إلى عنوان المجموعة
+  // كتاب القائد في «المحتوى» المطوية افتراضيًا: عدّاده على عنوان المجموعة، وحين تُفتح ينتقل إلى القسم
+  const content = tabs.getByRole('button', { name: /^مجموعة المحتوى/ });
+  await expect(content.locator('.la-badge')).toHaveText('2');
+  await content.click();
+  await expect(content.locator('.la-badge')).toHaveCount(0);
   await expect(tabs.getByRole('button', { name: /كتاب القائد/ }).locator('.la-badge')).toHaveText('2');
-  await tabs.getByRole('button', { name: /^مجموعة الإعداد/ }).click();
-  await expect(tabs.getByRole('button', { name: /^مجموعة الإعداد/ }).locator('.la-badge')).toHaveText('2');
   await tabs.getByRole('button', { name: 'الرئيسية' }).click();
   await expect(page.locator('.home-att li[data-key="contacts"]')).toBeVisible();
 });
@@ -74,8 +76,8 @@ test('العدّاد يحمرّ حين يتأخر بند عن مهلته، و«9
   });
   const tabs = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
   // طلب الحذف متعذر: تبويب المشاركين بلا عدّاد بدل رقم ناقص، والمجموع معلَّم بأنه قد يزيد
-  // كتاب القائد في «الإعداد» المفتوحة افتراضيًا: عدّاده على القسم نفسه
-  await expect(tabs.getByRole('button', { name: /كتاب القائد/ }).locator('.la-badge')).toHaveText('99+');
+  // كتاب القائد في «المحتوى» المطوية افتراضيًا: عدّاده على عنوانها
+  await expect(tabs.getByRole('button', { name: /^مجموعة المحتوى/ }).locator('.la-badge')).toHaveText('99+');
   // طلبات الرعاية عدّادها على «الجهات» (badge في INBOX_KINDS)، في «الدفعات»
   await expect(tabs.getByRole('button', { name: /^الجهات/ }).locator('.la-badge')).toHaveText('7');
   await expect(tabs.getByRole('button', { name: /^المشاركون/ }).locator('.la-badge')).toHaveCount(0);
