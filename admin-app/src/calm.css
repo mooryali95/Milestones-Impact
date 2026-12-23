@@ -258,3 +258,4 @@
 .dash-body.calm .pay-form > *, .dash-body.calm .pay-form :is(input, select, textarea) { min-width: 0; max-width: 100%; }
 .dash-body.calm .pay-creem:not(.bad) { padding: 0; border: 0; background: none; border-radius: 0; }
 @media (max-width: 720px) { .dash-body.calm .pay-form { grid-template-columns: minmax(0, 1fr); } }
+.dash-body.calm :is(input, textarea)::placeholder { color: var(--brand-muted); opacity: 1; }
