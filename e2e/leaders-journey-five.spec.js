@@ -3,6 +3,9 @@
 // الخلفية خادم المحاكاة، وما يرسله الخادم هنا بشكل ما يحسبه participant.ts (journey_five_test.ts يحرس الشكل نفسه).
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { guardDesign } from './support/design-guard.js';
+
+guardDesign(test);
 
 const APP = 'http://localhost:4304/';
 const SHOTS = process.env.J5_SHOTS || '';

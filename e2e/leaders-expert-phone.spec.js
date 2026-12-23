@@ -1,6 +1,9 @@
 // الهاتف أولًا في بوابة الخبير (قرار المالك): صف الطابور مدمج، وشرائح الصندوق بلا تمرير أفقي للصفحة، ولوحة القرار ورقة بملء
 // الشاشة وأفعالها لاصقة في متناول الإبهام، وزر الرجوع يغلقها ولا يغادر اللوحة، والقرار يُرسل منها. والحاسوب كما كان. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { guardDesign } from './support/design-guard.js';
+
+guardDesign(test);
 
 const PORTAL = 'http://localhost:4304/x';
 const ago = (d) => new Date(Date.now() - d * 864e5).toISOString();

@@ -3,6 +3,9 @@
 // ومخرجا الانتظار، وتبويبات الكتاب سطر واحد، وسطر التأخر عن إعادة التقديم. الخلفية خادم المحاكاة.
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { guardDesign } from './support/design-guard.js';
+
+guardDesign(test);
 
 const APP = 'http://localhost:4304/';
 const SHOTS = process.env.PHB_SHOTS;

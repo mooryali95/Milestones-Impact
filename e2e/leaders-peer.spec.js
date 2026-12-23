@@ -1,6 +1,9 @@
 // طلبات التوجيه للمشارك (المرحلة 8): يرفع طلبًا لفريقه، ويجيب عن طلب زميل، ويرى تأكيد الخبير.
 // الخلفية مُحاكاة بحالة تتقدم مع كل خطوة.
 import { test, expect } from '@playwright/test';
+import { guardDesign } from './support/design-guard.js';
+
+guardDesign(test);
 
 const APP = 'http://localhost:4304/';
 
