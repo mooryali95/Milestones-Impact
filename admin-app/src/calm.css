@@ -98,3 +98,94 @@
   .calm :is(.la-tabs, .la-subtabs, .la-pills, .org-tabs, .mc-tabs, .cohort-tabs, .ai-seg) { flex-wrap: nowrap; gap: 0 var(--c5); overflow-x: auto; }
   .calm :is(.la-tabs button, .la-subtabs button, .la-pill, .org-tabs button, .mc-tabs button, .cohort-tabs [role="tab"], .ai-seg button) { flex: none; white-space: nowrap; }
 }
+
+/* ═══ ما بقي من صناديق الأقسام، بعائلاته (كُشف بفحص الصفحات وهي تعمل) ═══ */
+/* أقسام داخل الصفحة: خط فوقها ومسافة */
+.dash-body.calm :is(.ag-sec, .prog-card, .cs, .ja, .jt, .jm, .cj-phase, .ot-cohort, .tr-fw-row, .la-track-hero, .ph-head, .hb-dim, .gs-preview, .gs-group, .ct-fs, .exp-set, .cv-group, .of-field, .ce-act, .mx-edit, .of-danger, .la-choice, .gs-pick, .eco-list, .demo-links, .ag-guide-eval fieldset, .la-model-grid > div) {
+  padding: var(--c4) 0; border: 0; border-top: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm .cj-phase::before, .dash-body.calm .ag-sec::before { display: none; }
+.dash-body.calm .prog-page .prog-cohorts { border: 0; border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm :is(.cps-ws-list, .cps-ws-empty, .ct-pane, .eco-scroll, .eco-apps, .dg-scroll, .jt-panel, .mbs-frame, .cj-planbar, .cj-pinned, .of-link, .of-chips, .cohort-link, .ce-source, .pay-creem, .ins-focus, .pf-obs-form, .gs-card, .mj-seg, .cj-group.together, .la-bulk) { border: 0; border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm :is(.cps-ws-list, .ct-pane) { border-inline-start: 1px solid var(--brand-line-strong); }
+.dash-body.calm .cps-ws-list { border-inline-start: 0; border-inline-end: 1px solid var(--brand-line-strong); }
+.dash-body.calm .cps-ws-row { border-bottom: 1px solid var(--brand-line); }
+.dash-body.calm .cps-ws-row.on { border-inline-start: 2px solid var(--brand-copper); background: none; box-shadow: none; }
+
+/* أسطر: خط تحت كل سطر */
+.dash-body.calm :is(.cohort-setup li, .cs-line, .gs-card, .ct-row, .demo-links-list li, .gd-res, .gd-msg, .gd-review-group, .gd-cases details, .gd-checks li, .ops-issues li, .ph-row, .cj-day, .cj-ms li, .ats-names, .ct-notes, .cj-imp-list li, .cj-plan, .cj-step, .pk-row, .wiz-steps li, .cohort-tile, .la-org-mark + div) {
+  border: 0; border-bottom: 1px solid var(--brand-line); border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm .cr-table tr { border: 0; border-radius: 0; }
+.dash-body.calm :is(.cr-late td, .cps-table :is(th, td), td.la-row-acts, .cv-row.over) { box-shadow: none; }
+
+/* بطاقات رحلة الدفعة: كل مرحلة سطر، والجارية وحدها بخط نحاسي */
+.dash-body.calm .cj-card { padding: var(--c4) 0; border: 0; border-top: 1px solid var(--brand-line); border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm .cj-card.st-active { padding-inline-start: var(--c4); border-inline-start: 2px solid var(--brand-copper); }
+.dash-body.calm .cj-card.edited { padding-inline-start: var(--c4); border-inline-start: 2px solid var(--brand-gold); }
+.dash-body.calm .cj-card.off { background: none; }
+.dash-body.calm :is(.cj-card:focus-visible, .cj-card:target, .cj-card.flash) { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+
+/* الشارات والعدادات الصغيرة: نص */
+.dash-body.calm :is(.tag, .ats-chip, .ops-pill, .ce-pill, .cj-dur, .cj-tag, .jt-chip, .jt-status, .la-lvl, .ins-n, .ins-key, .cj-days-count, .cj-today, .jm-today, .jt-none, .ats-result, .mc-verdict, .cj-over, .jm-alert, .cs-only, .gs-saved, .gs-conflict, .exp-warn, .demo-links-empty, .pf-empty-next, .eco-ent, .gd-flag, .wiz-notes, .la-form-notes, .la-rule, .k-cohort, .k-chain) {
+  padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--fs-sm); }
+.dash-body.calm :is(.tag-warn, .cj-over, .jm-alert, .exp-warn, .gs-conflict) { color: var(--st-warn-text); }
+
+/* ما يُختار بالنقر: نص، والمختار بخط نحاسي تحته */
+.dash-body.calm :is(.flt-preset, .cps-board-step, .cps-board-card, .cs-opt, .pf-tl-chip, .status-btn, .nr-preset, .mj-seg button, .ag-seg button, .ex-kpis span, .hb-seg button, .cv-seg button, .j-mode button, .jt-act, .fb-acts button) {
+  min-height: var(--c-tap); padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
+.dash-body.calm :is(.flt-preset, .cps-board-step, .cs-opt, .pf-tl-chip, .status-btn, .nr-preset, .mj-seg button, .ag-seg button, .hb-seg button, .cv-seg button, .j-mode button):is(.on, .active, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) { border-bottom-color: var(--brand-copper); color: var(--brand-ink-text); font-weight: 600; }
+.dash-body.calm .flt-preset b { min-width: 0; padding: 0; border-radius: 0; background: none; color: inherit; font-size: inherit; font-weight: inherit; }
+.dash-body.calm :is(.flt-presets, .cps-board ol, .cs-opts, .status-changer, .nr-presets, .flt-row:has(> .cps-flag), .mj-seg, .ag-seg, .hb-seg, .cv-seg, .j-mode, .pf-tl-chips) { display: flex; flex-wrap: wrap; gap: 0 var(--c5); padding: 0; border: 0; border-radius: 0; background: none; }
+
+/* خيارات القرار: سطر واضح لكل خيار */
+.dash-body.calm :is(.dz-choice, .wiz-choice, .ct-opt, .la-choice-opt, .gss-choice, .dz-levels button) { padding: var(--c3) 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm :is(.dz-choice, .wiz-choice, .ct-opt, .la-choice-opt, .gss-choice, .dz-levels button):is(.on, :has(input:checked), [aria-pressed="true"], [aria-checked="true"]) { border-bottom: 2px solid var(--brand-copper); font-weight: 600; }
+
+/* أزرار الأدوات: نص */
+.dash-body.calm :is(.refresh-btn, .flt-chip-clear, .ats-btn:not(.primary), .jt-open, .ja-add, .jt-add, .cps-rowdoc, .cps-rowdoc-btn, .ats-x, .hb-ed-tools button, .icon-btn, .jt-nudge) { min-height: var(--c-tap); border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font-size: var(--fs-md); }
+.dash-body.calm :is(.refresh-btn, .flt-chip-clear, .jt-open, .ja-add, .jt-add) { padding: 0; }
+.dash-body.calm .flt-chip { padding: 0; background: none; color: var(--brand-ink-text); font-size: var(--fs-sm); }
+.dash-body.calm .flt-row { gap: var(--c1) var(--c5); }
+.dash-body.calm :is(.pf-contact a, .cj-hero-btn) { border: 0; border-radius: 0; background: none; }
+
+/* أرقام طلبات التواصل: كبقية الأرقام، والمختار بخط */
+.dash-body.calm .fcards { gap: var(--c4) var(--c7); }
+.dash-body.calm .fcard { flex: 0 1 auto; padding: 0 0 var(--c2); border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm .fcard.on { border-bottom-color: var(--brand-copper); }
+.dash-body.calm .fcard-v { font-size: var(--c-num); font-weight: 200; line-height: 1.3; color: var(--ui-text-graphite); }
+.dash-body.calm :is(.fcard-l, .fcard-s) { font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); }
+
+/* رسوم الخط الزمني والأشرطة: لون البيانات يبقى، والزوايا مستقيمة */
+.dash-body.calm :is(.ja-fill, .ja-label, .ja-months span, .jt-phase, .jt-stage, .jt-trackbar, .jt-slot, .jt-m-phase-head, .jt-m-cards > *, .jt-cards > *, .jt-m-track, .j-strip, .j-strip-bar, .mc-gauge-bar, .mc-gauge-bar i, .vs-share-bar, .la-cell, .la-matrix td, .hb-page, .mb-vol, .ft-switch, .la-org-mark, .cs-n, .pj-no, .jm-totals, .lc-bar, .prg-bar) { border-radius: 0; box-shadow: none; }
+.dash-body.calm .ft-switch { padding: 0; border: 0; border-top: 1px solid var(--brand-line-strong); padding-top: var(--c4); background: none; }
+.dash-body.calm .jm-totals { padding: 0; border: 0; }
+
+/* النوافذ فوق الصفحة: حواف مستقيمة */
+.dash-body.calm :is(.mi-form, .ats, .mid-box, .cps-dl-menu, .pf-menu, .of, .pt-cols-menu) { border-radius: 0; }
+.dash-body.calm .cj-savebar { border-radius: 0; }
+
+/* صفحة سجل مفتوح (.calm-file): «كل كذا» يدل على القسم، فعنوان الصفحة هو اسم صاحب الملف. واسم القسم مسموع لقارئ الشاشة */
+.calm-file > .page-header:not(:has(.page-status)) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.calm-file > .page-header .page-title { font-size: var(--fs-md); font-weight: 400; color: var(--brand-muted); }
+.dash-body.calm-file :is(.pf-id-main h3, .la-card:first-of-type > .la-row:first-child h2) { font-size: var(--fs-display); font-weight: 300; line-height: 1.5; color: var(--ui-text-graphite); }
+.dash-body.calm-file .la-org-hero h2 { font-size: var(--fs-display); font-weight: 300; line-height: 1.5; color: var(--ui-on-fill); }
+.dash-body.calm-file .payf { display: block; }
+/* التوجيه الذي يكرر عنوان الصفحة نفسه: مسموع لا مرئي */
+.dash-body.calm .ai-hub-head h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* خط واحد لا خطان بين التبويبات وأول قسم */
+.dash-body.calm :is(.la-tabs, .la-subtabs, .org-tabs, .mc-tabs, .cohort-tabs, .pf-head) + :is(.la-card, .card),
+.dash-body.calm :is(.la-tabs, .la-subtabs, .org-tabs, .mc-tabs, .cohort-tabs, .pf-head) + * > :is(.la-card, .card):first-child { border-top: 0; padding-top: 0; }
+
+/* الحالتان المتجاورتان بينهما فاصل */
+.dash-body.calm .la-chip + .la-chip { margin-inline-start: var(--c3); }
+.dash-body.calm .pay-hero.mc-hero :is(.mc-hold, p.bad, .la-chip.bad, .la-err) { color: var(--st-bad-dark); }
+
+/* كل حقل كتابة: خط تحته، ومساحة النص بلا صندوق */
+.dash-body.calm :is(input, select, textarea):not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]) { border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; box-shadow: none; font-size: var(--fs-body); }
+.dash-body.calm :is(input, select):not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]) { min-height: var(--c-tap); }
+.dash-body.calm :is(input, select, textarea):not([type="checkbox"], [type="radio"]):focus-visible { border-bottom-color: var(--brand-gold); }
+
+/* خلايا الجدول الثابتة على أرضية الصفحة نفسها */
+.dash-body.calm :is(.cps-table :is(th, td), td.la-row-acts, .prg-table :is(th, td)) { background-color: var(--brand-cream-faint); box-shadow: none; }
+.dash-body.calm .cps-ws-row, .dash-body.calm .cps-ws-row:hover { background: none; }
+@media (max-width: 720px) { .dash-body.calm .data-table td.la-row-acts { position: static; } }
