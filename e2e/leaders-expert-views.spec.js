@@ -4,6 +4,9 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { openAccountMenu } from './support/phone-menu.js';
 import { PANEL_AR, XP_SUP_AR, XP_VIEW_AR as T } from '../supabase/functions/leaders-api/labels.js';
+import { guardDesign } from './support/design-guard.js';
+
+guardDesign(test);
 
 const PORTAL = 'http://localhost:4304/x';
 const SHOTS = process.env.SHOTS;

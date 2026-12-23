@@ -5,6 +5,9 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { orgMe } from './org-fixture.js';
 // صفوف التنزيل بباني الخادم نفسه، فالمساواة مع الشاشة مساواة حقيقية لا نسخة في المحاكاة
 import { exportColumns, exportRows } from '../supabase/functions/leaders-api/participants-export.js';
+import { guardDesign } from './support/design-guard.js';
+
+guardDesign(test);
 
 const APP = 'http://localhost:4304';
 const XCOLS = exportColumns(['identity', 'status']);

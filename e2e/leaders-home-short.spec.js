@@ -2,6 +2,9 @@
 // تظهر حين يقرر الخادم استحقاقها وحده، وتختفي إن لم تُنشر دالتها بعد.
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { guardDesign } from './support/design-guard.js';
+
+guardDesign(test);
 
 const APP = 'http://localhost:4304/';
 test.use({ viewport: { width: 390, height: 844 } });

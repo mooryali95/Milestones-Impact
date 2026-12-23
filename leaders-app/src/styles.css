@@ -2681,6 +2681,7 @@ html:has(.next-bar) { scroll-padding-bottom: var(--next-bar-h); }
 .op-scope .input { width: auto; max-width: 100%; }
 .op-join { display: flex; flex-wrap: wrap; align-items: center; gap: var(--xq-1) var(--xq-3); }
 .op-join a { color: inherit; overflow-wrap: anywhere; min-width: 0; }
+@media (pointer: coarse) { .op-join a { display: inline-flex; align-items: center; min-height: 44px; } }
 .op-join.is-big { flex-direction: column; align-items: flex-start; padding: var(--xq-4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
 .op-join.is-big a { font-weight: 600; }
 .op-kpis { list-style: none; margin: var(--xq-4) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14em), 1fr)); gap: var(--xq-3); }
