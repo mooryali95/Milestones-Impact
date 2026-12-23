@@ -201,8 +201,7 @@ test('صفحة الجهة عند الإدارة: جاهزية الدفعة بم�
   const map = card.locator('.jm');
   await expect(map.getByRole('heading', { name: 'دفعة سفراء' })).toBeVisible();
   await expect(map).toContainText('أكبر تجمع الآن 15 شخصًا عند «تحديد المستوى»');
-  // أنماط الخريطة محمّلة في الإدارة أيضًا: قسم يفصله خط رفيع لا صندوق (calm.css)
-  await expect.poll(() => map.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe('solid');
+  expect(await map.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
 });
 
 test('جاهزية الجهة في رأس صفحتها: ما ينقص بجملة، ولكل ناقص زر ضبطه، والدفعة بند يقود إلى ملفها', async ({ page }) => {

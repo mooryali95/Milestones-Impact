@@ -13,7 +13,7 @@
 .calm > .page-header .page-title-ar { font-size: var(--fs-sm); color: var(--brand-muted); }
 
 /* ── القسم: خط رفيع ومسافة ── */
-.calm :is(.la-card, .card, .ag-sec, .gd-sec, .prog-card, .cj-planbar, .cj-lanes-wrap, .cohort-demo, .cd-card, .ce-sec, .la-org, .tr-pane, .hb-editor, .me-cap, .db-frame, .er-act) {
+.calm :is(.la-card, .card, .ag-sec, .gd-sec, .prog-card, .cj-planbar, .cj-lanes-wrap, .cohort-demo, .cd-card, .ce-sec, .la-org, .tr-pane, .db-frame, .er-act) {
   padding: var(--c5) 0; margin: 0; border: 0; border-top: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
 .calm :is(.la-card, .card) :is(.la-card, .card) { border-top-color: var(--brand-line); padding: var(--c4) 0; }
 .calm .la-body > :is(.la-card, .card):first-child, .calm .la-body > :first-child > :is(.la-card, .card):first-child, .calm .page-header + :is(.la-card, .card) { padding-top: 0; border-top: 0; }
@@ -62,7 +62,7 @@
 
 /* ── الجداول: أسطر ── */
 :root:root .dash-body.calm .table-wrap { border: 0; border-radius: 0; box-shadow: none; background: none; }
-:root:root .dash-body.calm :is(.data-table, .la-table) :is(thead, thead tr, th) { background: none; }
+:root:root .dash-body.calm :is(.data-table, .la-table) :is(thead, thead tr, th) { background: var(--brand-cream-faint); }
 .calm :is(.data-table, .la-table) { background: none; }
 .calm :is(.data-table, .la-table) :is(th, td) { border: 0; border-bottom: 1px solid var(--brand-line); font-size: var(--fs-md); }
 .calm :is(.data-table, .la-table) th { font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); }
@@ -101,7 +101,7 @@
 
 /* ═══ ما بقي من صناديق الأقسام، بعائلاته (كُشف بفحص الصفحات وهي تعمل) ═══ */
 /* أقسام داخل الصفحة: خط فوقها ومسافة */
-.dash-body.calm :is(.ag-sec, .prog-card, .cs, .ja, .jt, .jm, .cj-phase, .ot-cohort, .tr-fw-row, .la-track-hero, .ph-head, .hb-dim, .gs-preview, .gs-group, .ct-fs, .exp-set, .cv-group, .of-field, .ce-act, .mx-edit, .of-danger, .la-choice, .gs-pick, .eco-list, .demo-links, .ag-guide-eval fieldset, .la-model-grid > div) {
+.dash-body.calm :is(.ag-sec, .prog-card, .cs, .ja, .jt, .cj-phase, .ot-cohort, .tr-fw-row, .la-track-hero, .ph-head, .hb-dim, .gs-preview, .gs-group, .ct-fs, .exp-set, .cv-group, .ce-act, .mx-edit, .of-danger, .la-choice, .gs-pick, .eco-list, .demo-links, .ag-guide-eval fieldset, .la-model-grid > div) {
   padding: var(--c4) 0; border: 0; border-top: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
 .dash-body.calm .cj-phase::before, .dash-body.calm .ag-sec::before { display: none; }
 .dash-body.calm .prog-page .prog-cohorts { border: 0; border-radius: 0; background: none; box-shadow: none; }
@@ -125,7 +125,7 @@
 .dash-body.calm :is(.cj-card:focus-visible, .cj-card:target, .cj-card.flash) { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
 
 /* الشارات والعدادات الصغيرة: نص */
-.dash-body.calm :is(.tag, .ats-chip, .ops-pill, .ce-pill, .cj-dur, .cj-tag, .jt-chip, .jt-status, .la-lvl, .ins-n, .ins-key, .cj-days-count, .cj-today, .jm-today, .jt-none, .ats-result, .mc-verdict, .cj-over, .jm-alert, .cs-only, .gs-saved, .gs-conflict, .exp-warn, .demo-links-empty, .pf-empty-next, .eco-ent, .gd-flag, .wiz-notes, .la-form-notes, .la-rule, .k-cohort, .k-chain) {
+.dash-body.calm :is(.tag, .ats-chip, .ops-pill, .ce-pill, .cj-dur, .cj-tag, .jt-chip, .jt-status, .la-lvl, .ins-n, .ins-key, .cj-days-count, .cj-today, .jt-none, .ats-result, .mc-verdict, .cj-over, .jm-alert, .cs-only, .gs-saved, .gs-conflict, .exp-warn, .demo-links-empty, .pf-empty-next, .eco-ent, .gd-flag, .wiz-notes, .la-form-notes, .la-rule, .k-cohort, .k-chain) {
   padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--fs-sm); }
 .dash-body.calm :is(.tag-warn, .cj-over, .jm-alert, .exp-warn, .gs-conflict) { color: var(--st-warn-text); }
 
@@ -157,7 +157,6 @@
 /* رسوم الخط الزمني والأشرطة: لون البيانات يبقى، والزوايا مستقيمة */
 .dash-body.calm :is(.ja-fill, .ja-label, .ja-months span, .jt-phase, .jt-stage, .jt-trackbar, .jt-slot, .jt-m-phase-head, .jt-m-cards > *, .jt-cards > *, .jt-m-track, .j-strip, .j-strip-bar, .mc-gauge-bar, .mc-gauge-bar i, .vs-share-bar, .la-cell, .la-matrix td, .hb-page, .mb-vol, .ft-switch, .la-org-mark, .cs-n, .pj-no, .jm-totals, .lc-bar, .prg-bar) { border-radius: 0; box-shadow: none; }
 .dash-body.calm .ft-switch { padding: 0; border: 0; border-top: 1px solid var(--brand-line-strong); padding-top: var(--c4); background: none; }
-.dash-body.calm .jm-totals { padding: 0; border: 0; }
 
 /* النوافذ فوق الصفحة: حواف مستقيمة */
 .dash-body.calm :is(.mi-form, .ats, .mid-box, .cps-dl-menu, .pf-menu, .of, .pt-cols-menu) { border-radius: 0; }
@@ -189,3 +188,43 @@
 .dash-body.calm :is(.cps-table :is(th, td), td.la-row-acts, .prg-table :is(th, td)) { background-color: var(--brand-cream-faint); box-shadow: none; }
 .dash-body.calm .cps-ws-row, .dash-body.calm .cps-ws-row:hover { background: none; }
 @media (max-width: 720px) { .dash-body.calm .data-table td.la-row-acts { position: static; } }
+
+/* التقدم الموحد والمنظومة: أرقامها كبقية الأرقام، وصف الهاتف سطر */
+.dash-body.calm :is(.prg-stat, .eco-kpi, .eco-stats > *, .eco-cross > *) { padding: 0 0 var(--c2); border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm .prg-stat.on { border-bottom-color: var(--brand-copper); }
+.dash-body.calm :is(.prg-stat b, .eco-kpi b) { font-size: var(--c-num); font-weight: 200; line-height: 1.3; }
+.dash-body.calm .prg-table tr { border-radius: 0; box-shadow: none; }
+.dash-body.calm .org-funnel small { color: rgba(var(--rgb-brand-white), .74); }
+/* لمحة «أين هو الآن» تبدأ من خط الرأس نفسه */
+.dash-body.calm .pf-now li > :is(button, span) { border-top: 0; padding-top: 0; }
+.dash-body.calm :is(.ai-sw-row span, .ag-st) { background: none; }
+.dash-body.calm fieldset.of-field { padding: 0; border: 0; }
+.dash-body.calm .prg-density { display: inline-flex; gap: 0 var(--c4); }
+/* ما يعلو الصفحة أرضيته صلبة دائمًا */
+.dash-body.calm [role="dialog"].hb-editor { background: var(--brand-white); }
+/* خريطة الرحلة (shared/css/journey-map.css) سطح داكن بطبيعته، ونصها فاتح: تبقى أرضيتها وتستقيم حوافها */
+.dash-body.calm .jm { border-radius: 0; box-shadow: none; }
+/* الثابت عند التمرير أرضيته أرضية الصفحة، فلا يمر النص تحته */
+.dash-body.calm :is(.org-tabs, .hb-tabs, .st-index, .pf-tabs) { background: var(--brand-cream-faint); }
+/* النص على المشهد الداكن فاتح بدرجاته */
+.dash-body.calm .la-org-hero :is(.la-meter-num, small) { color: rgba(var(--rgb-brand-white), .74); }
+.dash-body.calm :is(.pay-hero, .la-org-hero, .ai-hub-head) .la-chip.ok { color: var(--st-ok-dark); }
+.dash-body.calm :is(.pay-hero, .la-org-hero, .ai-hub-head) .la-chip.warn { color: var(--st-warn-dark); }
+.dash-body.calm :is(.pay-hero, .la-org-hero, .ai-hub-head) .la-chip.bad { color: var(--st-bad-dark); }
+.dash-body.calm .cr-turn.t-admin { color: var(--brand-gold-deep); font-weight: 600; }
+.dash-body.calm .eco-facts { display: flex; flex-wrap: wrap; gap: var(--c4) var(--c7); border: 0; background: none; }
+.dash-body.calm .eco-facts li { padding: 0; border: 0; border-radius: 0; background: none; }
+.dash-body.calm .eco-facts b { font-size: var(--c-num); font-weight: 200; line-height: 1.3; }
+.dash-body.calm .jm :is(h2, h3, h4) { color: inherit; }
+.dash-body.calm .ats-chip.new { color: var(--brand-gold-deep); }
+.dash-body.calm .gss-choice.on, .dash-body.calm .gss-choice.on span { color: var(--brand-ink-text); }
+:root .dash-body.calm .la-table.cps-table tr:not(.cps-group-row) > :is(th, td) { background-color: var(--brand-cream-faint); box-shadow: none; }
+/* الشريط على المشهد الداكن: مجراه خافت، فالصفر يُقرأ صفرًا */
+.dash-body.calm .la-org-hero .la-meter-bar { background: color-mix(in srgb, var(--ui-on-fill) 16%, transparent); }
+/* مرشّح بضغطة: المختار نص ذهبي تحته خط، كالتبويب */
+.dash-body.calm button.la-chip { min-height: var(--c-tap); border-bottom: 2px solid transparent; }
+.dash-body.calm button.la-chip.on { background: none; color: var(--brand-gold-deep); font-weight: 600; border-bottom-color: var(--brand-copper); }
+@media (min-width: 1101px) { .dash-body.calm .data-table td.la-row-acts { white-space: nowrap; } }
+.org-fin-rows > summary { min-height: var(--c-tap); display: flex; align-items: center; cursor: pointer; color: var(--brand-gold-deep); font-weight: 600; }
+.dash-body.calm :is(.cj-of, .cj-dur) { display: block; font-weight: 400; color: var(--brand-muted); }
+.dash-body.calm :is(.ats, [role="dialog"]) :is(.btn-sm, .btn, button.primary) { border-radius: 0; }
