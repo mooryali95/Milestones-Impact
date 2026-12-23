@@ -60,7 +60,7 @@ test('الحصة: المتبقي والحالة والمؤشرات وحالة ا
 test('لماذا لم يصل البريد: الحكم، وسجل العنوان، ورابط دخول يدوي بعد تأكيد', async ({ page }) => {
   const calls = await setup(page);
   await page.getByLabel('بريد المشتكي').fill('S@x.com');
-  await page.getByRole('button', { name: 'ابحث' }).click();
+  await page.getByRole('button', { name: 'ابحث', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'الرسالة ارتدّت' })).toBeVisible();
   await expect(page.getByText('ارتدّ: العنوان لا يستقبل')).toBeVisible();
   expect(calls.find((c) => c.action === 'admin.mail-trace').email).toBe('S@x.com');
@@ -88,7 +88,7 @@ test('صندوق «لم يُرسل»: النص، وأرسل الآن بعد تأ
 test('المدير غير الأعلى لا يرى زر رابط الدخول، والقارئ بلا أفعال', async ({ page }) => {
   await setup(page, 'admin');
   await page.getByLabel('بريد المشتكي').fill('s@x.com');
-  await page.getByRole('button', { name: 'ابحث' }).click();
+  await page.getByRole('button', { name: 'ابحث', exact: true }).click();
   await expect(page.getByRole('button', { name: 'ملفه' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'أنشئ رابط دخول' })).toHaveCount(0);
   await setup(page, 'viewer');
