@@ -751,7 +751,7 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
       detail: finalBreakdown(fe.snapshot) } : null;
   // متى أنهى القياس المبدئي: منه موعد اعتماد المسار المعلن (يوما عمل، D04)
   const baselineAt = (assessments.data || []).filter((a: any) => a.status === 'submitted' && a.instruments?.kind === 'baseline').map((a: any) => a.submitted_at).filter(Boolean).sort().at(-1) || null;
-  return { pl, levels, approved, def, journey, progress: journeyProgress(journey), milestones, milestone_summary: milestoneSummary(milestones), group, continuous, final, baselineAt, initiative: !!initiative, stagesOff, focus: focusView(journey, focus), fe };
+  return { pl, levels, approved, def, plan_stages: whole.stages, journey, progress: journeyProgress(journey), milestones, milestone_summary: milestoneSummary(milestones), group, continuous, final, baselineAt, initiative: !!initiative, stagesOff, focus: focusView(journey, focus), fe };
 }
 
 // ── موجز المشارك لقوائم الخبير («مشاركوك» وصندوقه، ملاحظة الخبير N2) ──
@@ -922,6 +922,8 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
     // لافتة التذكير الموحد (nudge-banner.ts): آخر تذكير لم يره، بنص بريده ومرسله
     nudge: audience === 'participant' ? await bannerFor(p.id) : null,
     // «التوجيه والإرشاد» (guidance.js): هل بدأ ما يوجَّه إليه. للمعتمد وحده، فالكتاب والمبادرة يُفتحان بعد الاعتماد
+    // الخطوة التي اتفق عليها مع خبيره (coach-thread.ts): له هو لا لجهته، في كل رحلة
+    ...(audience === 'participant' && approved ? { coach_step: await import('./coach-thread.ts').then((m) => m.stepFor(p.id)).catch(() => null) } : {}),
     guidance: audience === 'participant' && approved ? await guidanceFor(p.id, !!initiative).then(async (g) => g && { ...g, ai: await guidanceAi() }) : null,
     passkeys: passkeys.count ?? 0,
     prompt_passkey: (passkeys.count ?? 0) === 0 && !p.passkey_dismissed_at,
@@ -1446,6 +1448,13 @@ export async function award(participantId: string, source: string, refId: string
     await audit('system', null, 'points.award-failed', 'points_ledger', participantId, null, { source, ref_id: refId, points, code: error.code, message: error.message }).catch(() => {});
   }
   return 0;
+}
+
+/** زمن أبواب المشارك وفصوله بالدقائق على مساره: التقدير الذي تقرؤه لوحة البناء نفسه (sprint-library.ts) */
+export async function sprintTime(p: any) {
+  const key = trackKey(await approvedLevels(p));
+  const loads = key ? await import('./sprint-library.ts').then((m) => m.liveSprintLoads()) : null;
+  return { success: true, time: (key && loads?.[key]) || null };
 }
 
 export async function handbookToc(p: any) {

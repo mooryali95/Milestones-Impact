@@ -1519,7 +1519,7 @@ export async function coachingMark(a: any, b: Body) {
   if (status === 'no_show') {
     const { data: s } = await db.from('coaching_sessions').select('id, participant_id, starts_at').eq('id', String(b.id || '')).maybeSingle();
     if (s?.participant_id) await OB.record(s.participant_id, { code: 'coaching_no_show', ref: s.id, ...RULES.coaching_no_show(s) });
-  }
+  } else if (cur?.status === 'no_show') await OB.withdraw(cur.participant_id, 'coaching_no_show', cur.id);
   return { success: true };
 }
 

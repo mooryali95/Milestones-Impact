@@ -23,7 +23,7 @@ async function open(page, url = '/org', o = {}) {
       'coord.cohort-export': { success: true, counts: { approved: b.cohort_id ? 1 : 2, preview: 1, skipped: 0 }, skipped: [] },
       'coord.participants-export': b.preview ? { success: true, preview: true, count: b.cohort_id === 'c1' ? 8 : ps.length, over: false, limit: 400 } : { success: true, groups: ['identity', 'status'], withheld: [], columns: XCOLS,
         rows: exportRows({ people: ps.filter((p) => !b.cohort_id || p.cohort_id === b.cohort_id), journeys: Object.fromEntries(ps.map((p) => [p.id, { stage: p.stage, progress: p.progress }])) }, XCOLS, {}) },
-      'coord.participant': { success: true, participant: { id: b.participant_id, full_name: ps.find((p) => p.id === b.participant_id)?.full_name, progress: 45, stage: 'التعلم والتطبيق', status: 'enrolled', milestones: { total: 9, done: 4, late: 0 }, stages: [['a', 'القياس المبدئي', 'done', 2], ['b', 'التعلم والتطبيق', 'active', 1], ['c', 'مبادرة التخرج', 'locked', 0]].map(([key, title, status, done]) => ({ key, title, status, total: 2, done, items: [{ title: 'المتطلب الأول', required: true, status: done ? 'done' : 'pending' }, { title: 'المتطلب الثاني', required: true, status: done > 1 ? 'done' : 'pending' }] })) } },
+      'coord.participant': o.person ? { success: true, participant: { id: b.participant_id, ...o.person } } : { success: true, participant: { id: b.participant_id, full_name: ps.find((p) => p.id === b.participant_id)?.full_name, progress: 45, stage: 'التعلم والتطبيق', status: 'enrolled', milestones: { total: 9, done: 4, late: 0 }, stages: [['a', 'القياس المبدئي', 'done', 2], ['b', 'التعلم والتطبيق', 'active', 1], ['c', 'مبادرة التخرج', 'locked', 0]].map(([key, title, status, done]) => ({ key, title, status, total: 2, done, items: [{ title: 'المتطلب الأول', required: true, status: done ? 'done' : 'pending' }, { title: 'المتطلب الثاني', required: true, status: done > 1 ? 'done' : 'pending' }] })) } },
       'coord.mail-prefs': { success: true, prefs: [], muted: [] },
     }[b.action];
     return route.fulfill({ json: r || { success: true } });
@@ -284,3 +284,36 @@ if (process.env.O1_SHOTS) {
     }
   });
 }
+
+test('ملف الموظف في برنامج السبرنتات: حالة واحدة وموعد لكل محطة، بلا بنود ولا أعداد ولا عدّ معالم', async ({ page }) => {
+  const step = (key, title, state, from, to) => ({ key, title, state, status: state === 'done' ? 'done' : state === 'next' ? 'locked' : 'active', lane: null, done: 0, total: 0, window: { from, to }, items: [] });
+  await open(page, '/org?view=people', { person: { progress: 60, stage: 'العمل على المبادرات', status: 'enrolled', milestones: null, stages: [
+    { key: 'a', title: 'اعتماد المستوى', status: 'done', done: 1, total: 1, window: null, items: [{ title: 'اعتماد مستواك', status: 'done', required: true }] },
+    step('s1', 'الجدوى', 'done', '2027-01-05', '2027-01-18'), step('s2', 'البناء', 'done', '2027-01-19', '2027-02-01'), step('s3', 'الضبط', 'late', '2027-02-02', '2027-02-15'),
+    step('org-work', 'العمل على المبادرات', 'current', '2027-02-16', '2027-03-15'), step('end', 'يوم الختام', 'next', '2027-03-16', '2027-03-16')] } });
+  await page.locator('.op-people tbody tr').first().getByRole('button').first().click();
+  const box = page.getByTestId('org-person-detail');
+  await expect(box.locator('li[data-state]')).toHaveCount(5);
+  await expect(box.locator('li[data-state="current"]')).toContainText('يعمل عليه الآن');
+  await expect(box.locator('li[data-state] details')).toHaveCount(0);
+  await expect(box).not.toContainText('المعالم');
+  await expect(box).not.toContainText(/0 من 0/);
+  await expect(box).toContainText('بلا تفاصيل عمله');
+  if (process.env.SHOT) await box.screenshot({ path: process.env.SHOT });
+});
+
+test('المطلوب من جهتك: ما تفعله الجهة هذا الأسبوع، ويتبع الدفعة المختارة، ولا مكان له بلا طلب', async ({ page }) => {
+  const ask = (cohort_id, need, o = {}) => ({ cohort_id, cohort: `دفعة ${cohort_id}`, state: 'now', title: 'البناء', ask: 'ماذا نبني، وما قيمته؟', from: '2026-12-20', to: '2027-01-02', day: '2026-12-29', need, ...o });
+  const me = orgMe({});
+  const ids = [...new Set(me.preload.dashboard.participants.map((p) => p.cohort_id).filter(Boolean))];
+  me.preload.dashboard.asks = [ask(ids[0], 'فرّغ مشاركيك يوم الثلاثاء 29 ديسمبر لليوم الحي.'), ask(ids[1], 'اسأل كل مشارك عن جوابه، وافتح له من يحتاج إليه في جهتك.', { day: null })];
+  await open(page, '/org', { me });
+  const card = page.getByTestId('org-ask');
+  await expect(card.getByRole('heading', { name: 'المطلوب من جهتك' })).toBeVisible();
+  await expect(card).toContainText('فرّغ مشاركيك يوم الثلاثاء 29 ديسمبر لليوم الحي.');
+  await expect(card).toContainText(/«البناء» حتى السبت،? 2 يناير/);
+  if (process.env.SHOTS_DIR) await card.screenshot({ path: `${process.env.SHOTS_DIR}/org-ask.png` });
+  await pickCohort(page, ids[1]);
+  await expect(card).toContainText('اسأل كل مشارك عن جوابه');
+  await expect(card).not.toContainText('فرّغ مشاركيك');
+});

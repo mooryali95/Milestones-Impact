@@ -9,6 +9,7 @@ import { coordCall } from '../api.js';
 import { stuckTotal } from '../coord.js';
 import { useKeepFocus } from '../keep-focus.js';
 import { COORD_COHORTS_AR as T, fmtPct, ORG_STUCK_NEXT_AR, ORG_STUCK_REASON_AR, ORG_VIEW_AR as V, SCORECARD_AR, STUCK_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { NUDGE_SKIP_AR } from '../../../supabase/functions/leaders-api/nudge.js';
 import { STUCK_REASONS } from '../../../supabase/functions/leaders-api/scorecard.js';
 
 const C = SCORECARD_AR.cols;
@@ -23,7 +24,7 @@ const HEAD = ['stage', 'completion', 'initiatives', 'impact', 'rater', 'attendan
 function CohortRow({ r, cols, stuck, onStuck }) {
   const cells = {
     stage: r.stage_ar || '·',
-    completion: r.completion ? <bdi dir="ltr">{fmtPct(r.completion.pct)}</bdi> : <span className="muted">{SCORECARD_AR.noSnap}</span>,
+    completion: r.completion ? <bdi dir="ltr">{fmtPct(r.completion.pct)}</bdi> : <span className="muted">{r.in_map ? SCORECARD_AR.inMap : SCORECARD_AR.noSnap}</span>,
     initiatives: r.initiatives ? T.initiatives(r.initiatives.submitted, r.initiatives.approved) : '·',
     impact: <Delta x={r.impact} />,
     rater: <Delta x={r.rater} />,
@@ -89,7 +90,7 @@ export function RemindOne({ s, name, remind, onDone }) {
   const send = async () => {
     keep(); setStep('busy');
     const r = await coordCall('coord.remind-one', { participant_id: s.participant_id });
-    setStep(''); setMsg(!r?.success ? r?.message || T.failed : r.sent ? V.one.done : V.one.skipped);
+    setStep(''); setMsg(!r?.success ? r?.message || T.failed : r.sent ? V.one.done : r.skipped?.team ? NUDGE_SKIP_AR.team : V.one.skipped);
     if (r?.success && r.sent) onDone?.();
   };
   return step ? <button type="button" className="cc-one is-sure" ref={box} disabled={step === 'busy'} onClick={send} onBlur={() => setStep((x) => (x === 'busy' ? x : ''))} aria-label={V.one.sureAria(name)} data-testid="cc-one-send">{step === 'busy' ? V.one.busy : V.one.sure}</button>

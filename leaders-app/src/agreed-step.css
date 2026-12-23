@@ -1,0 +1,4 @@
+/* الخطوة المتفق عليها مع الخبير (AgreedStep.jsx): في كل رحلة، فأنماطها خارج sprint.css الذي لا يُحمَّل إلا لرحلة السبرنتات */
+.agreed-step { --as-line: 4px; --as-block: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--as-line); padding: var(--as-block) 0; border-top: 1px solid var(--line); line-height: 1.8; overflow-wrap: anywhere; }
+.agreed-step b { font-weight: 600; }
+.agreed-step small { color: var(--muted); font-size: var(--fs-md); }

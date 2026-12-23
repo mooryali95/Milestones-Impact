@@ -102,7 +102,7 @@ test('السحب: النقل بين السبرنتات وإلى المكتبة �
   await expect(msg(page)).toContainText('«المبرر والبدائل» في «البناء» الآن');
   await msg(page).getByRole('button', { name: 'تراجع' }).click();
   await expect(card(col(page, 0), 'المبرر والبدائل')).toBeVisible();
-  await expect(page.getByTestId('sb-state')).toHaveText('محفوظ');
+  await expect(page.getByTestId('sb-state')).toHaveText('منشور، النسخة 1');
   // إلى المكتبة ثم منها إلى سبرنت آخر
   await dragTo(page, card(col(page, 1), 'سجل المنافع'), page.locator('.sb-lib'));
   await page.mouse.up();
@@ -193,7 +193,7 @@ test('العدد 5 ثم 3 ثم 7 ثم 5: لا صف محفوظ يضيع، وال�
   await page.getByRole('button', { name: 'تأكيد', exact: true }).click();
   await expect(count).toContainText('عدد الجولات');
   await save(page).click();
-  await expect(page.getByTestId('sb-state')).toHaveText('محفوظ');
+  await expect(page.getByTestId('sb-state')).toHaveText('محفوظ ولم يُنشر');
   const body = last(st, 'admin.sprint-save');
   await expect.poll(() => st.calls.filter((c) => c.action === 'admin.sprint-save').length).toBe(1);
   expect(body.settings).toEqual({ unit: 'جولة', cap: 4.5, min: 3, auto: true });
@@ -236,7 +236,7 @@ test('الاسم والسؤال والمدة والمتلقون والسقف، �
   expect(last(st, 'admin.sprint-save')).toBeUndefined();
   while (await page.getByTestId('sb-issues').getByRole('button', { name: 'احذفه' }).count()) await page.getByTestId('sb-issues').getByRole('button', { name: 'احذفه' }).first().click();
   await save(page).click();
-  await expect(page.getByTestId('sb-state')).toHaveText('محفوظ');
+  await expect(page.getByTestId('sb-state')).toHaveText('محفوظ ولم يُنشر');
   const s = last(st, 'admin.sprint-save');
   expect(s.sprints[0]).toMatchObject({ title_ar: 'الانطلاق', ask: 'من أين نبدأ؟', duration_days: 21 });
   expect(s.settings).toMatchObject({ auto: false, cap: 5 });
@@ -263,7 +263,7 @@ test('تعديل عنصر بنموذج المتطلبات، وعدد الجلس�
   await form.getByRole('button', { name: 'اعتمد' }).click();
   await expect(card(col(page, 1), 'فيديو')).toBeVisible();
   await save(page).click();
-  await expect(page.getByTestId('sb-state')).toHaveText('محفوظ');
+  await expect(page.getByTestId('sb-state')).toHaveText('محفوظ ولم يُنشر');
   const s = last(st, 'admin.sprint-save');
   expect(s.sprints[0].items.find((x) => x.title_ar === 'مرافقة')).toMatchObject({ kind: 'coaching', required: false, config: { sessions_required: 3 } });
   expect(s.sprints[1].items.find((x) => x.kind === 'video').id).toBe(null);
@@ -409,7 +409,7 @@ test('ما كشفته التجربة على خادم حقيقي: الوحدة ب
   await count.getByRole('button', { name: /^أنقص/ }).click();
   await expect(state).toHaveText('تعديلات لم تُحفظ');
   await count.getByRole('button', { name: /^زد/ }).click();
-  await expect(state).toHaveText('محفوظ');
+  await expect(state).toHaveText('منشور، النسخة 1');
   // السبرنت الجديد بلا اسم: زر في الرسالة يضع المؤشر في اسمه
   await count.getByRole('button', { name: /^زد/ }).click();
   await msg.getByRole('button', { name: /^سمِّ/ }).click();
@@ -420,7 +420,7 @@ test('ما كشفته التجربة على خادم حقيقي: الوحدة ب
   // الوحدة تبقى في اللوحة بعد الحفظ وفي الحفظ الذي يليه
   await page.getByLabel('اسم الوحدة').selectOption('محطة');
   await save(page).click();
-  await expect(state).toHaveText('محفوظ');
+  await expect(state).toHaveText('محفوظ ولم يُنشر');
   await expect(page.getByLabel('اسم الوحدة')).toHaveValue('محطة');
   await page.getByRole('button', { name: 'أضف إلى «الجدوى»' }).click();
   await page.getByTestId('sb-add').getByRole('button', { name: 'تأكيد إنجاز' }).click();
@@ -429,4 +429,39 @@ test('ما كشفته التجربة على خادم حقيقي: الوحدة ب
   await save(page).click();
   await expect.poll(() => st.calls.filter((c) => c.action === 'admin.sprint-save').length).toBe(2);
   expect(last(st, 'admin.sprint-save').settings.unit).toBe('محطة');
+});
+
+test('ثلاث حالات للوحة، والمدة كلها بجوار العدد، والمعلم تحت عنوانه، والترتيب اليدوي لا يضيع بلا سؤال', async ({ page }) => {
+  const st = await boardScene(page, { height: 1100, board: { milestones: [{ id: 'm1', stage_key: 'sp-t-1', title_ar: 'قرار الجدوى' }], pulse: { 'sp-t-1': { useful: { n: 10, share: 'most' }, hours: { n: 10, mid: 2 } } } } });
+  const state = page.getByTestId('sb-state');
+  await expect(state).toHaveText('منشور، النسخة 1');
+  await expect(page.getByTestId('sb-span')).toHaveText(/المدة كلهامن \d+ إلى \d+ أسابيع/);
+  await expect(col(page, 0)).toContainText('مَعلمه: قرار الجدوى');
+  // رأي من أتموه مجمَّعًا بجوار التقدير، ولا شيء لسبرنت لم يبلغ خمسة
+  await expect(page.getByTestId('sb-pulse')).toHaveText(['أغلبهم سيستعملون ما عملوه أو بعضه، والوقت الفعلي غالبًا من 2 إلى 4 ساعات (10 مشاركين فأكثر)']);
+  await shot(page, 'states-1440');
+  await dragTo(page, card(col(page, 0), 'المبرر والبدائل'), col(page, 1));
+  await page.mouse.up();
+  await expect(state).toHaveText('تعديلات لم تُحفظ');
+  // ورأي السابقين لا يبقى على محتوى تبدّل
+  await expect(page.getByTestId('sb-pulse')).toHaveCount(0);
+  // الترتيب اليدوي: سؤال واحد، والرفض لا يغير شيئًا
+  const less = page.getByTestId('sb-count').getByRole('button', { name: /^أنقص/ });
+  await less.click();
+  await expect(page.getByRole('alertdialog')).toContainText('رتّبت محتوى السبرنتات بيدك');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'إلغاء' }).click();
+  await expect(page.locator('.sb-col')).toHaveCount(5);
+  await expect(card(col(page, 1), 'المبرر والبدائل')).toBeVisible();
+  await save(page).click();
+  await expect(state).toHaveText('محفوظ ولم يُنشر');
+  await page.getByRole('button', { name: 'راجع وانشر' }).click();
+  await page.getByTestId('sb-publish').getByRole('button', { name: /^انشر النسخة/ }).click();
+  await page.getByTestId('sb-publish').getByRole('button', { name: 'تم', exact: true }).click();
+  await expect(state).toHaveText(/^منشور، النسخة \d+$/);
+  await less.click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'وزّع من جديد' }).click();
+  await expect(page.locator('.sb-col')).toHaveCount(4);
+  await less.click();
+  await expect(page.locator('.sb-col')).toHaveCount(3);
+  await expect.poll(() => st.calls.filter((c) => c.action === 'admin.sprint-save').length).toBe(1);
 });

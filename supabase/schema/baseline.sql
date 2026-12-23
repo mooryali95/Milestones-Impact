@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261222130000_leaders_admin_calendar
+-- as-of migration: 20261223100000_leaders_my_calendar_sprint_pulse
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2139,6 +2139,16 @@ create table if not exists leaders.panel_members (
   constraint panel_members_pkey PRIMARY KEY (cohort_id, expert_id)
 );
 
+create table if not exists leaders.participant_calendar_links (
+  participant_id uuid not null,
+  version integer default 1 not null,
+  active boolean default true not null,
+  last_read_at timestamp with time zone,
+  updated_at timestamp with time zone default now() not null,
+  constraint participant_calendar_links_version_check CHECK ((version > 0)),
+  constraint participant_calendar_links_pkey PRIMARY KEY (participant_id)
+);
+
 create table if not exists leaders.participant_due_extensions (
   participant_id uuid not null,
   program_id uuid not null,
@@ -2818,6 +2828,19 @@ create table if not exists leaders.sponsor_requests (
   constraint sponsor_requests_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'cancelled'::text]))),
   constraint sponsor_requests_typed_name_check CHECK (((char_length(typed_name) >= 2) AND (char_length(typed_name) <= 200))),
   constraint sponsor_requests_pkey PRIMARY KEY (id)
+);
+
+create table if not exists leaders.sprint_pulse (
+  participant_id uuid not null,
+  program_id uuid not null,
+  stage_key text not null,
+  useful smallint,
+  hours smallint,
+  program_version_id uuid,
+  updated_at timestamp with time zone default now() not null,
+  constraint sprint_pulse_hours_check CHECK (((hours >= 1) AND (hours <= 4))),
+  constraint sprint_pulse_useful_check CHECK (((useful >= 1) AND (useful <= 3))),
+  constraint sprint_pulse_pkey PRIMARY KEY (participant_id, program_id, stage_key)
 );
 
 create table if not exists leaders.stage_requirements (
@@ -4177,6 +4200,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.participant_calendar_links add constraint participant_calendar_links_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.participant_due_extensions add constraint participant_due_extensions_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -4402,6 +4429,18 @@ exception when duplicate_object then null; end $$;
 
 do $$ begin
   alter table leaders.sponsor_requests add constraint sponsor_requests_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.sprint_pulse add constraint sprint_pulse_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.sprint_pulse add constraint sprint_pulse_program_id_fkey FOREIGN KEY (program_id) REFERENCES leaders.programs(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.sprint_pulse add constraint sprint_pulse_program_version_id_fkey FOREIGN KEY (program_version_id) REFERENCES leaders.program_versions(id) ON DELETE SET NULL;
 exception when duplicate_object then null; end $$;
 
 do $$ begin
@@ -5009,6 +5048,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS sponsor_requests_one_pending ON leaders.sponso
 
 CREATE INDEX IF NOT EXISTS sponsor_requests_status ON leaders.sponsor_requests USING btree (status, created_at DESC);
 
+CREATE INDEX IF NOT EXISTS sprint_pulse_program_idx ON leaders.sprint_pulse USING btree (program_id, stage_key);
+
 CREATE INDEX IF NOT EXISTS stage_requirements_program_idx ON leaders.stage_requirements USING btree (program_id, stage_key, sort);
 
 CREATE INDEX IF NOT EXISTS stage_requirements_stage_idx ON leaders.stage_requirements USING btree (stage_key, sort);
@@ -5315,6 +5356,8 @@ alter table leaders.panel_assignments enable row level security;
 
 alter table leaders.panel_members enable row level security;
 
+alter table leaders.participant_calendar_links enable row level security;
+
 alter table leaders.participant_due_extensions enable row level security;
 
 alter table leaders.participant_emails enable row level security;
@@ -5388,6 +5431,8 @@ alter table leaders.sponsor_code_uses enable row level security;
 alter table leaders.sponsor_codes enable row level security;
 
 alter table leaders.sponsor_requests enable row level security;
+
+alter table leaders.sprint_pulse enable row level security;
 
 alter table leaders.stage_requirements enable row level security;
 
@@ -10132,6 +10177,9 @@ grant select, insert, update, delete, truncate, references, trigger on table lea
 revoke all on table leaders.panel_members from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.panel_members to service_role;
 
+revoke all on table leaders.participant_calendar_links from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_calendar_links to service_role;
+
 revoke all on table leaders.participant_due_extensions from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_due_extensions to service_role;
 
@@ -10242,6 +10290,9 @@ grant select, insert, update, delete, truncate, references, trigger on table lea
 
 revoke all on table leaders.sponsor_requests from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.sponsor_requests to service_role;
+
+revoke all on table leaders.sprint_pulse from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.sprint_pulse to service_role;
 
 revoke all on table leaders.stage_requirements from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.stage_requirements to service_role;

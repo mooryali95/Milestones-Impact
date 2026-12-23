@@ -79,6 +79,40 @@ export function feedEvents({ cohorts, names, sessions, groups, blackout, today }
     .sort((a, b) => (a.from || riyadhDay(/** @type {string} */ (a.start))).localeCompare(b.from || riyadhDay(/** @type {string} */ (b.start))) || a.uid.localeCompare(b.uid));
 }
 
+// ── تقويم المشارك ──
+// رحلته هو: بداية كل سبرنت مشترك ونهايته، ويوم الختام، وجلساته، وموعد مراجعته مع مديره. عدد سبرنتاته يدل على مستواه، ومن يفتح له
+// تقويمه في العمل يعدّها ولو كانت بعنوان عام، فما لا يتلقاه الجميع لا يدخل الملف، ويبقى في رحلته وحدها
+export const MY_FEED_AR = Object.freeze({
+  coaching: 'جلسة توجيه', review: 'مراجعة التطبيق مع المدير',
+});
+/** @param {{ stages: any[], opens: Record<string, string>, windows: Record<string, { from?: string | null, to?: string | null }>, shared: Set<string>, ext: Record<string, string>,
+ *   sessions: { id: string, stage_key: string, common: boolean, title: string, starts_at: string, ends_at?: string | null, mode?: string, location?: string | null }[],
+ *   coaching: { id: string, starts_at: string, ends_at?: string | null, mode?: string, location?: string | null }[], review: string | null, today: string }} w
+ * @returns {FeedEvent[]} */
+export function myEvents({ stages, opens, windows, shared, ext, sessions, coaching, review, today }) {
+  const from = addDays(today, -FEED_PAST_DAYS), url = `${SITES.leaders}/`;
+  /** @type {FeedEvent[]} */
+  const out = [];
+  const day = (/** @type {string} */ uid, /** @type {string} */ title, /** @type {string | null | undefined} */ on, /** @type {string | null | undefined} */ last = on) => { if (on) out.push({ uid, title, from: on, to: last || on, url }); };
+  for (const s of stages.filter((x) => opens[x.key] && (!isSprint(x) || shared.has(x.key)))) {
+    const w = windows[s.key] || {};
+    const to = ext[s.key] && (!w.to || ext[s.key] > w.to) ? ext[s.key] : w.to;
+    if (isSprint(s)) {
+      day(`sprint-start-${s.key}`, `بداية «${s.title_ar}»`, w.from);
+      day(`sprint-end-${s.key}`, `نهاية «${s.title_ar}»`, to);
+    } else if (!sessions.some((x) => x.stage_key === s.key)) day(`closing-${s.key}`, s.title_ar, w.from, w.to);
+  }
+  const timed = (/** @type {any} */ x, /** @type {string} */ title) => out.push({
+    uid: x.id, title, start: x.starts_at, end: x.ends_at || new Date(Date.parse(x.starts_at) + 36e5).toISOString(), location: x.mode === 'online' ? ICS_REMOTE_AR : noLinks(x.location) || null, url,
+  });
+  // جلسة لمستوى أو جانب بعينه داخل سبرنت مشترك خاصة مثله
+  for (const x of sessions.filter((x) => x.common && shared.has(x.stage_key))) timed(x, noLinks(x.title));
+  for (const x of coaching) timed(x, MY_FEED_AR.coaching);
+  day('manager-review', MY_FEED_AR.review, review);
+  return out.filter((e) => (e.to || riyadhDay(/** @type {string} */ (e.end))) >= from)
+    .sort((a, b) => (a.from || riyadhDay(/** @type {string} */ (a.start))).localeCompare(b.from || riyadhDay(/** @type {string} */ (b.start))) || a.uid.localeCompare(b.uid));
+}
+
 /** نص الملف. stamp لحظة إصداره (DTSTAMP)، وتُمرَّر ثابتة لحساب البصمة فلا يتغير الملف بلا تغيّر في محتواه
  * @param {FeedEvent[]} events @param {number} stamp */
 export function feedText(events, stamp) {

@@ -2267,23 +2267,37 @@ export function restorePlan(snapshot, live) {
 
 // الفرق بين نسختين (أو نسخة والمسودة): ما أُضيف وما حُذف وما تغيّر من المتطلبات، والمراحل في stages بالشكل نفسه.
 // مفاتيح المتطلبات في أعلى الكائن كما كانت، فما يقرؤها قبل المراحل لا يتأثر
-const REQ_DIFF_FIELDS = ['stage_key', 'title_ar', 'kind', 'required', 'dimension', 'level', 'config', 'help_ar'];
+const REQ_DIFF_FIELDS = ['stage_key', 'title_ar', 'kind', 'required', 'dimension', 'level', 'config', 'help_ar', 'needs_review'];
 // المرحلة الموقوفة كالمحذوفة، فتغيّر «active» يظهر إضافةً أو حذفًا لا تغيّرًا. والمدة ونص المدة في الفرق (R0)، فمعاينة
 // الترقية لا تسكت عن تغيير أيام مرحلة. و«active» في القائمة احتياط لصف يصل الفرق بلا ترشيح الموقوف
 export const STAGE_DIFF_FIELDS = ['title_ar', 'sort', 'rules', 'phase', 'duration_days', 'active', 'duration_label'];
-function diffBy(fromRows, toRows, key, fields, label) {
+function diffBy(fromRows, toRows, key, fields, label, moved = new Set()) {
   const a = new Map((fromRows || []).filter((r) => r.active !== false).map((r) => [key(r), r]));
   const b = new Map((toRows || []).filter((r) => r.active !== false).map((r) => [key(r), r]));
-  const same = (x, y) => fields.every((f) => JSON.stringify(x[f] ?? null) === JSON.stringify(y[f] ?? null));
+  const val = (x, f) => JSON.stringify(f === 'needs_review' ? !!x[f] : x[f] ?? null);
+  const same = (x, y) => fields.every((f) => val(x, f) === val(y, f)) && !moved.has(key(y));
   return {
     added: [...b.values()].filter((r) => !a.has(key(r))).map(label),
     removed: [...a.values()].filter((r) => !b.has(key(r))).map(label),
     changed: [...b.values()].filter((r) => a.has(key(r)) && !same(a.get(key(r)), r)).map(label),
   };
 }
+// بنود بقيت في مرحلتها وتغيّر ترتيبها فيما بينها: يُقارن الترتيب لا رقمه، فإضافة بند بينها ليست نقلًا لها
+function reordered(from, to) {
+  const list = (v) => (v?.requirements || []).filter((r) => r.active !== false).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || String(a.id).localeCompare(String(b.id)));
+  const a = list(from), b = list(to), was = new Map(a.map((r) => [r.id, r.stage_key])), is = new Map(b.map((r) => [r.id, r.stage_key]));
+  const stay = (rows) => { const by = {}; for (const r of rows) if (was.has(r.id) && was.get(r.id) === is.get(r.id)) (by[r.stage_key] ||= []).push(r.id); return by; };
+  const x = stay(a), y = stay(b);
+  return new Set(Object.keys(y).flatMap((k) => y[k].filter((id, i) => x[k][i] !== id)));
+}
+// سبرنتات انتقل منها معلم أو إليها منذ النسخة. لا يُقارن إلا حين تحمل اللقطتان مواضع المعالم (withMilestones)
+function marksMoved(from, to) {
+  const a = from?.milestone_stages, b = to?.milestone_stages;
+  return new Set(a && b ? Object.keys(a).filter((id) => id in b && (a[id] || null) !== (b[id] || null)).flatMap((id) => [a[id], b[id]]).filter(Boolean) : []);
+}
 export function programDiff(from, to) {
-  const reqs = diffBy(from?.requirements, to?.requirements, (r) => r.id, REQ_DIFF_FIELDS, (r) => ({ code: r.code, title: r.title_ar }));
-  const stages = diffBy(from?.stages, to?.stages, (s) => s.key, STAGE_DIFF_FIELDS, (s) => ({ key: s.key, title: s.title_ar }));
+  const reqs = diffBy(from?.requirements, to?.requirements, (r) => r.id, REQ_DIFF_FIELDS, (r) => ({ code: r.code, title: r.title_ar }), reordered(from, to));
+  const stages = diffBy(from?.stages, to?.stages, (s) => s.key, STAGE_DIFF_FIELDS, (s) => ({ key: s.key, title: s.title_ar }), marksMoved(from, to));
   return { ...reqs, stages };
 }
 // معرفات المتطلبات التي تختفي من رحلة الدفعة بالانتقال من لقطة إلى أخرى (المحذوف والموقوف)، لعدّ من له تقدم فيها

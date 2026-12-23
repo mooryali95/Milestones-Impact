@@ -14,6 +14,7 @@ import { backlogSource } from './supervisor.ts';
 import { isOrgVisible } from './counting.ts';
 import { visibilityOfOrg } from './visibility.ts';
 import { backlogOf } from './expert-counts.js';
+import { orgStages } from './org-journey.js';
 import { cohortScorecard, ORG_STUCK_REASON_KEYS, remindCounts, remindTargets, STUCK_REASON_KEYS, stuckCounts, stuckRows, withIdle } from './scorecard.js';
 
 type Body = Record<string, any>;
@@ -60,7 +61,7 @@ async function scorecardOf(scope: OrgScope | null, now = Date.now()) {
   const cohortStuck = scope ? all.stuck.filter((s: any) => scope.cohorts.has(String(s.cohort_id))) : all.stuck;
   const cohortList = scope ? (base.cohorts || []).filter((c: any) => scope.cohorts.has(String(c.id))) : base.cohorts;
   // كل مصدر ثانوي يتعذّر وحده فيُرد عموده null («لم يُقس بعد» أو «لا لقطة») ولا يسقط الصف
-  const [snaps, compare, sessions] = await Promise.all([
+  const [snaps, compare, allSessions] = await Promise.all([
     snapshotsSince(new Date(now - 2 * DAY).toISOString().slice(0, 10)).catch((e) => { console.error('scorecard snapshots', e?.message || e); return [] as any[]; }),
     ids.length ? compareFor(ids).then((r) => r.rows).catch((e) => { console.error('scorecard impact', e?.message || e); return {}; }) : Promise.resolve({}),
     // optional-exempt: جلسات الدفعات للحضور، لا عدّ مشاركين
@@ -68,6 +69,9 @@ async function scorecardOf(scope: OrgScope | null, now = Date.now()) {
   ]);
   const snapshots = new Map<string, any>();
   for (const s of snaps) if (!snapshots.has(s.cohort_id)) snapshots.set(s.cohort_id, s);
+  // برنامج السبرنتات عند الجهة: يوم السبرنت الخاص خارج الحضور، والتأخر في خريطتها بمحطاتها لا من لقطة الإدارة (org-journey.js)
+  const priv = scope ? await privateOf(cohortList) : { cohorts: new Set<string>(), requirements: new Set<string>() };
+  const sessions = allSessions.filter((s: any) => !priv.requirements.has(String(s.requirement_id)));
   const held = sessions.filter((s: any) => s.starts_at && Date.parse(s.starts_at) <= now).map((s: any) => String(s.id));
   const att = held.length
     // counting-exempt: حضور جلسات الدفعة، ويُحصر بعد القراءة في أعضائها المعدودين (attendanceOf بقائمة live)
@@ -75,7 +79,25 @@ async function scorecardOf(scope: OrgScope | null, now = Date.now()) {
     : [];
   const attended = new Set<string>(att.map((x: any) => `${x.session_id}|${x.participant_id}`));
   const cohorts = cohortScorecard({ rows: counted, cohortOfRow: base.cohortOfRow, cohorts: cohortList, orgName: base.orgName, snapshots, capstones, compare, sessions, attended, stuck: cohortStuck, now });
+  for (const x of cohorts as any[]) if (priv.cohorts.has(String(x.cohort_id))) { x.completion = null; x.in_map = true; }
   return { success: true, cohorts, stuck: stuck.slice(0, STUCK_MAX), remind_counts: remindCounts(stuck), ...(scope ? { stuck_counts: stuckCounts(stuck) } : {}), stuck_total: stuck.length, at: new Date(now).toISOString() };
+}
+
+/** دفعات فيها سبرنتات خاصة، ومتطلبات تلك السبرنتات. تعذّر القراءة يُسقط الصفحة ولا يُظهر ما يُستنتج منه */
+async function privateOf(list: any[]) {
+  const out = { cohorts: new Set<string>(), requirements: new Set<string>() };
+  const ids = (list || []).map((c: any) => String(c.id)).filter((id) => id && id !== 'none');
+  if (!ids.length) return out;
+  const { journeyDefinition } = await import('./programs.ts');
+  for (const c of (must(await db.from('cohorts').select('*').in('id', ids)) || []) as any[]) {
+    const def: any = await journeyDefinition({}, c);
+    const org = orgStages(def.stages || [], def.cohort);
+    if (!org?.runs.length) continue;
+    out.cohorts.add(String(c.id));
+    const own = new Set(org.runs.flatMap((r: any) => r.own.map((s: any) => s.key)));
+    for (const r of def.requirements || []) if (own.has(r.stage_key)) out.requirements.add(String(r.id));
+  }
+  return out;
 }
 
 /** جهة المنسق ودفعاتها: ما تملكه، وما يخص جهة أخرى (يُرفض ولا يُسمّى). والمفتوحة العامة التي فيها مشاركوها تُقبل */

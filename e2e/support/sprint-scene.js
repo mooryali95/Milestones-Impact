@@ -74,5 +74,7 @@ export function moments(track, def = program()) {
     two: scene({ track, today: plus(w[all[1]].from, 1), done: partial, def }),
     done: scene({ track, today: plus(w[all[0]].to, -3), done: (r, n) => gate(r) || n === 1, def }),
     closing: scene({ track, today: plus(w[end.key].from, 0), done: (r, n) => gate(r) || n > 0, def }),
+    // بعد مسح الرمز في القاعة: يكتمل بند الحضور فتكتمل مرحلته ويُفتح ما بعدها، كما يفعل الخادم
+    inside: scene({ track, today: plus(w[end.key].from, 0), done: (r, n) => gate(r) || n > 0 || (r.stage_key === end.key && r.kind === 'workshop'), def }),
   };
 }
