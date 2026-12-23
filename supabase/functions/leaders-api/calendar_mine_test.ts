@@ -44,13 +44,69 @@ const run = async (fn: (t: Record<string, Row[]>, me: () => Row) => Promise<void
 const open = async (p: Row) => ((await myChange(p, { op: 'on' })) as any).url as string;
 const text = async (url: string) => { const r = await get(url); return { status: r.status, body: (await r.text()).replace(/\r\n /g, '') }; };
 
-Deno.test('مواعيده هو: السبرنت المشترك باسمه، والخاص بعنوان عام، وجلساته بلا اسم خبير ولا رابط', () => run(async (t, me) => {
+Deno.test('مواعيده هو: السبرنت المشترك باسمه، والخاص لا يدخل الملف، وجلساته بلا اسم خبير ولا رابط', () => run(async (t, me) => {
   const { status, body } = await text(await open(me()));
   assertEquals(status, 200);
-  for (const s of ['بداية «الجدوى»', 'نهاية «الجدوى»', 'المبادرة: بداية مرحلة', 'المبادرة: نهاية مرحلة', 'المبادرة: جلسة', 'SUMMARY:يوم d1', 'SUMMARY:يوم الختام', 'SUMMARY:جلسة توجيه', 'LOCATION:المكتب']) assert(body.includes(s), s);
-  for (const s of ['السري', 'يوم d2', 'يوم dx', 'يوم dz', 'منى', 'https://meet', 'https://maps', 'اسم 0', 'UID:k2', 'UID:k3']) assert(!body.includes(s), s);
+  for (const s of ['بداية «الجدوى»', 'نهاية «الجدوى»', 'SUMMARY:يوم d1', 'SUMMARY:يوم الختام', 'SUMMARY:جلسة توجيه', 'LOCATION:المكتب']) assert(body.includes(s), s);
+  for (const s of ['السري', 'المبادرة:', 'يوم d2', 'يوم dx', 'يوم dz', 'منى', 'https://meet', 'https://maps', 'اسم 0', 'UID:k2', 'UID:k3']) assert(!body.includes(s), s);
   assertEquals(t.audit_log.map((x) => x.action), ['participant.calendar-on']);
   assert(t.participant_calendar_links[0].last_read_at);
+}));
+
+Deno.test('الملف سواء لصاحب المستوى الأعلى ولمن دونه: لا يُعرف المستوى بعدّ المواعيد ولا بعنوان ورشة', () => run(async (t, me) => {
+  t.coaching_sessions = [];
+  // ورشة لمستوى واحد داخل سبرنت مشترك
+  t.stage_requirements.push(req('w9', 's1', 'workshop', { dimension: 'milestone', level: 'advanced' }));
+  t.workshop_sessions.push(ses('d9', 'w9', 6, { title_ar: 'ورشة المتقدمين' }));
+  t.placements.filter((x) => x.participant_id === Q).forEach((x) => { x.level = 'beginner'; });
+  const lines = (s: string) => s.split('\r\n').filter((x) => /^(SUMMARY|DTSTART|DTEND|UID)/.test(x));
+  const top_ = await text(await open(me())), low = await text(await open(t.participants[1]));
+  assert(lines(low.body).length > 6);
+  assertEquals(lines(top_.body), lines(low.body));
+}));
+
+Deno.test('يوم مجموعته وحدها، ومن لم يوزَّع لا يُحجز له يوم مجموعة', () => run(async (t, me) => {
+  t.workshop_sessions = [ses('gA', 'w1', 2, { group_id: U(71), day_key: 'k1' }), ses('gB', 'w1', 3, { group_id: U(72), day_key: 'k1' })];
+  const url = await open(me());
+  const none = (await text(url)).body;
+  assert(!none.includes('يوم gA') && !none.includes('يوم gB'));
+  t.cohort_group_members.push({ cohort_id: 'c1', participant_id: P, group_id: U(72) });
+  const mine = (await text(url)).body;
+  assert(mine.includes('يوم gB') && !mine.includes('يوم gA'));
+}));
+
+Deno.test('حساب دُمج في غيره: رابطه القديم يُرد فارغًا فتزول مواعيده', () => run(async (t, me) => {
+  const url = await open(me());
+  Object.assign(t.participants[0], { merged_into: Q, status: 'suspended' });
+  t.participant_calendar_links[0].participant_id = Q;
+  const { status, body } = await text(url);
+  assertEquals([status, body.includes('BEGIN:VCALENDAR'), body.includes('BEGIN:VEVENT')], [200, true, false]);
+}));
+
+Deno.test('تعذّر النسخة المثبتة في قراءتها الثانية: 503 لا مواعيد المسودة', () => run(async (t, me) => {
+  t.program_versions.push({ id: 'v1', program_id: 'prog', number: 1, label: 'x', data: { stages: structuredClone(t.journey_stages), requirements: structuredClone(t.stage_requirements) } });
+  t.cohorts[0].program_version_id = 'v1';
+  const url = await open(me());
+  assertEquals((await text(url)).status, 200);
+  const { db } = await import('./core.ts');
+  const real = db.from;
+  (db as any).from = (name: string) => (name === 'program_versions' ? failing() : (real as any).call(db, name));
+  try { assertEquals((await text(url)).status, 503); } finally { (db as any).from = real; }
+}));
+
+Deno.test('تعذّر السؤال عن أعمدة المجموعات وحده: 503 لا أيام كل المجموعات', () => run(async (_t, me) => {
+  const { resetDaysReady } = await import('./nadwa-days.ts');
+  const { db } = await import('./core.ts');
+  const url = await open(me()), real = db.from;
+  resetDaysReady();
+  (db as any).from = (name: string) => {
+    const q = (real as any).call(db, name);
+    if (name !== 'workshop_sessions') return q;
+    const select = q.select.bind(q);
+    q.select = (cols: string) => (cols === 'group_id, day_key, day_goal_ar' ? failing() : select(cols));
+    return q;
+  };
+  try { assertEquals((await text(url)).status, 503); } finally { (db as any).from = real; resetDaysReady(); }
 }));
 
 Deno.test('موعد المراجعة مع مديره: التاريخ الصريح وحده، ومن اتفاق مسلَّم', () => run(async (t, me) => {

@@ -4,6 +4,7 @@
 -- ════════════════════════════════════════════════════════════════
 -- participant_calendar_links: كجدول المدير (20261222130000). لا يُخزَّن الرابط ولا الرمز، بل رقم نسخته وهل هو مفعّل وآخر قراءة.
 -- sprint_pulse: هل سيستعمل ما بناه (1 نعم، 2 بعضه، 3 لا)، وكم أخذ منه (1 أقل من ساعتين، 2 إلى أربع، 3 إلى ست، 4 أكثر).
+-- program_version_id نسخة البرنامج التي أجاب عنها: يبقى مفتاح السبرنت ويتبدل محتواه، فلا يُنسب رأي قديم إلى محتوى جديد.
 -- كلاهما اختياري، ولا نص حرًا، ولا يُقرأ إلا مجمَّعًا على لوحة البناء من خمسة فأكثر.
 -- التراجع: drop table leaders.sprint_pulse; drop table leaders.participant_calendar_links;
 
@@ -21,6 +22,7 @@ create table if not exists leaders.sprint_pulse (
   stage_key      text not null,
   useful         smallint check (useful between 1 and 3),
   hours          smallint check (hours between 1 and 4),
+  program_version_id uuid references leaders.program_versions(id) on delete set null,
   updated_at     timestamptz not null default now(),
   primary key (participant_id, program_id, stage_key)
 );

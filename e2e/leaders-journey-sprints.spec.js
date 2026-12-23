@@ -148,6 +148,7 @@ test('يوم الختام: موعد ومكان وزر واحد، ثم القاع
   await open(page, inside, { me: { coach_step: { text: 'أعرض النتائج على مديري', at: '2027-03-10T10:00:00Z', with: 'د. منى' } } });
   await expect(page.locator('.spr-hero').getByRole('heading', { level: 1 })).toHaveText('يوم الختام');
   await expect(page.getByTestId('next-bar')).toHaveCount(0);
+  await expect(page.locator('.j-next')).toHaveCount(0);
   await expect(page.getByTestId('coach-step')).toContainText('اتفقت مع د. منى على: أعرض النتائج على مديري');
   await expect(box.getByTestId('closing-attended')).toHaveText('سُجّل حضورك.');
   await expect(box.getByRole('button', { name: 'سجّل حضوري' })).toHaveCount(0);
@@ -360,8 +361,9 @@ test('سؤالان بعد السبرنت: نقرتان تُحفظان، والت
   await expect(card).toHaveCount(0);
   given = { useful: null, hours: null };
   await page.reload();
-  await card.getByRole('button', { name: 'ليس الآن' }).click();
+  await card.getByRole('button', { name: 'تخطَّ السؤالين' }).click();
   await expect(card).toHaveCount(0);
+  await expect(page.locator('#spr-steps-h')).toBeFocused();
   await page.reload();
   await expect(page.getByTestId('sprint-map')).toBeVisible();
   await expect(card).toHaveCount(0);

@@ -11,7 +11,7 @@ import { sessionCols } from './workshop-optional.ts';
 import { sharedStages } from './sprint.js';
 import { participantWindows, personalCohort, sprintOpens } from './stage-windows.js';
 
-const EMPTY = { stages: [], opens: {}, windows: {}, shared: new Set<string>(), ext: {}, sessions: [], coaching: [], review: null };
+export const EMPTY = { stages: [], opens: {}, windows: {}, shared: new Set<string>(), ext: {}, sessions: [], coaching: [], review: null };
 
 /** مواعيد مشارك واحد، أو null لمن لا حساب له. المنسحب والموقوف: تقويم فارغ، فتزول مواعيده من تقويمه بدل أن تبقى قديمة */
 export async function myWorld(participantId: string, today: string) {
@@ -28,26 +28,28 @@ export async function myWorld(participantId: string, today: string) {
     db.from(DUE_EXT_TABLE).select('program_id, stage_key, requirement_code, due_until').eq('participant_id', p.id).then((r: any) => (must(r) ?? []) as any[]),
   ]);
   const version = (resolved.cohort as any)?.program_version_id;
-  // journeyDefinition يعود إلى الصفوف الحية إن تعذّرت النسخة المثبتة: يُتحقق منها هنا أولًا
-  if (version) must(await db.from('program_versions').select('id').eq('id', version).single());
   const whole: any = await journeyDefinition(p, null, resolved as any);
-  if (!whole.stages.length) throw new Error('calendar: definition unreadable');
+  // journeyDefinition يعود إلى الصفوف الحية إن تعذّرت النسخة المثبتة، وهي مسودة لا مواعيده
+  if (!whole.stages.length || (version && whole.program_version_id !== version)) throw new Error('calendar: definition unreadable');
   const def: any = await personalDefinition(p, whole, { placements, overrides });
   const { levels } = approvalOf(placements);
   const content = contentLevels(levels, def.cohort) as Record<string, string>;
   const reqs = def.requirements.filter((r: any) => r.active !== false && requirementApplies(r, content));
   const days = reqs.filter((r: any) => r.kind === 'workshop');
   const cohortId = def.cohort?.id || null;
+  // تعذّر هذا السؤال يُقرأ «لا مجموعات» فتدخل أيام غيره: هنا يرد الملف كله
+  const grouped = days.length ? await daysReady(true) : false;
   const [rows, group] = days.length ? await Promise.all([
     // optional-exempt: تقويم مواعيد يعرض كل جلسة مؤرخة، إلزامية كانت أو اختيارية، ولا يعدّ حضورًا
-    db.from('workshop_sessions').select(`${await sessionCols('id, requirement_id, cohort_id, title_ar, location_ar, starts_at, ends_at, active, mode')}${(await daysReady()) ? `, ${DAY_COLS}` : ''}`)
+    db.from('workshop_sessions').select(`${await sessionCols('id, requirement_id, cohort_id, title_ar, location_ar, starts_at, ends_at, active, mode')}${grouped ? `, ${DAY_COLS}` : ''}`)
       .in('requirement_id', days.map((r: any) => r.id)).then((r: any) => (must(r) ?? []) as any[]),
     dayGroupFor(p.id, cohortId, true),
   ]) : [[], null];
-  const mine = rows.filter((s: any) => !s.cohort_id || s.cohort_id === cohortId);
+  // من لم يوزَّع بعد لا يُحجز له يوم مجموعة قد لا تكون مجموعته
+  const mine = rows.filter((s: any) => (!s.cohort_id || s.cohort_id === cohortId) && (group || !s.group_id));
   // أيامه هو كما تعرضها رحلته: مجموعته وحدها، بلا الملغاة وغير المؤرخة
   const sessions = days.flatMap((r: any) => (workshopStatus(r.config || {}, mine.filter((s: any) => s.requirement_id === r.id), new Set(), Date.now(), group ? { group } : null).sessions as any[])
-    .filter((s) => s.starts_at).map((s) => ({ id: s.id, stage_key: r.stage_key, title: s.title, starts_at: s.starts_at, ends_at: s.ends_at, mode: s.mode, location: s.location })));
+    .filter((s) => s.starts_at).map((s) => ({ id: s.id, stage_key: r.stage_key, common: !r.dimension && !r.level, title: s.title, starts_at: s.starts_at, ends_at: s.ends_at, mode: s.mode, location: s.location })));
   const reqOf = new Map(def.requirements.map((r: any) => [r.id, r]));
   const review = String((agree[0] as any)?.answers?.review ?? '').trim();
   const cohort = personalCohort(def.cohort || {}, p.joined_at || p.created_at || null);

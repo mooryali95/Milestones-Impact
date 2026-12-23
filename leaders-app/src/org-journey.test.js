@@ -175,7 +175,8 @@ describe('«المطلوب من جهتك» من تقويم الدفعة وحده
     const a = askOn('2027-01-05');
     expect(a).toMatchObject({ state: 'now', title: d.stages.find((s) => s.key === S[0]).title_ar, to: plan[S[0]].to });
     expect(a.ask).not.toBe('');
-    expect(askOn('2026-12-28').state).toBe('soon');
+    // قبل البدء يُخبَر بالموعد ولا يُسأل أحد عن سؤال لم يُفتح
+    expect(askOn('2026-12-28')).toMatchObject({ state: 'soon', ask: '', need: expect.stringContaining('أخبر مشاركيك بموعد البدء') });
     expect(askOn('2026-11-01')).toBeNull();
     const seen = new Set();
     for (const day of days) {
@@ -189,8 +190,27 @@ describe('«المطلوب من جهتك» من تقويم الدفعة وحده
   it('اليوم الحي القادم للجميع يصير هو الطلب قبل عشرة أيام، ويوم سبرنت خاص لا يُذكر', () => {
     expect(askOn('2027-01-04', [live(S[0], '2027-01-06')])).toMatchObject({ day: '2027-01-06', need: expect.stringContaining('الأربعاء، 6 يناير') });
     expect(askOn('2027-01-04', [live(S[0], '2027-01-06', { cohort_id: 'other' }), live(S[0], '2027-01-06', { active: false }), live(S[0], '2027-01-06', { optional: true })]).day).toBeNull();
-    const own = secret.find((s) => reqOf(s.key));
-    if (own) expect(askOn('2027-01-04', [live(own.key, '2027-01-06')]).day).toBeNull();
+    // يوم في سبرنت خاص، ويوم لمستوى بعينه في سبرنت مشترك: لبعضهم وحدهم
+    const requirements = [...d.requirements, { id: 'own-day', stage_key: secret[0].key, kind: 'workshop', active: true }, { id: 'lvl-day', stage_key: S[0], kind: 'workshop', active: true, dimension: 'impact', level: 'advanced' }];
+    for (const requirement_id of ['own-day', 'lvl-day']) {
+      expect(orgAsk({ stages: d.stages, requirements, cohort: on, sessions: [{ ...live(S[0], '2027-01-06'), requirement_id }], now: '2027-01-04T09:00:00Z' }).day).toBeNull();
+    }
+  });
+  it('أيام المجموعات المختلفة لا تصير يومًا واحدًا للجميع، والمتفقة تبقى يومًا واحدًا', () => {
+    const g = (group_id, day) => live(S[0], day, { id: group_id, group_id, day_key: 'k1' });
+    for (const day of ['2027-01-05', '2027-01-07']) {
+      const a = askOn(day, [g('a', '2027-01-06'), g('b', '2027-01-13')]);
+      expect(a.day).toBeNull();
+      expect(a.need).toBe('اليوم الحي بين الأربعاء، 6 يناير والأربعاء، 13 يناير بحسب المجموعة. فرّغ كل مشارك في يومه.');
+    }
+    expect(askOn('2027-01-05', [g('a', '2027-01-06'), g('b', '2027-01-06')])).toMatchObject({ day: '2027-01-06', need: expect.stringContaining('فرّغ مشاركيك يوم الأربعاء، 6 يناير') });
+  });
+  it('يوم الختام يُسمى ويُطلب قبله بعشرة أيام وفي يومه، من جلسته أو من الخطة، ولا طلب بعده', () => {
+    const end = d.stages.find((s) => s.key === END), on_ = plan[end.key].from, back = (n) => new Date(Date.parse(on_) - n * 864e5).toISOString().slice(0, 10);
+    const need = expect.stringMatching(/^يوم الختام .+: فرّغ مشاركيك لعرض مبادراتهم\.$/);
+    for (const sessions of [[], [live(end.key, on_)]]) for (const n of [9, 0]) expect(askOn(back(n), sessions)).toMatchObject({ need, ask: '' });
+    expect(orgAsk({ stages: d.stages, requirements: d.requirements, cohort: on, sessions: [live(end.key, on_)], now: `${on_}T15:00:00Z` })).toBeNull();
+    expect(askOn(back(20)).need).not.toContain('يوم الختام');
   });
   it('بلا تواريخ أو بلا سبرنتات لا بطاقة', () => {
     expect(orgAsk({ stages: d.stages, cohort: { id: 'c1', schedule: {} } })).toBeNull();

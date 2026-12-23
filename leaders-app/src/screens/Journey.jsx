@@ -1104,7 +1104,9 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   // يوم الختام: فعله في بطاقته وحدها، فلا «أكمل الفصل التالي» ولا بطاقة جلسة ثانية، وتفاصيل المرحلة مطوية تحتها
   const closing = kit?.closingDay(sp, nowAt) || null;
   const [closeOpen, setCloseOpen] = useState(false);
-  const next = sp ? kit.nextIn(sp, nowAt) || nextStep(journey.filter((s) => !s.sprint).map((s) => ({ ...s, items: (s.items || []).filter((i) => i.required !== false && !i.waits) }))) : nextStep(journey);
+  // في القاعة وقد سجّل حضوره: فعله «ادخل القاعة» في بطاقة يومه، لا عمل المرحلة التالية
+  const inHall = !!closing?.attended && closing.state !== 'after';
+  const next = inHall ? null : sp ? kit.nextIn(sp, nowAt) || nextStep(journey.filter((s) => !s.sprint).map((s) => ({ ...s, items: (s.items || []).filter((i) => i.required !== false && !i.waits) }))) : nextStep(journey);
   // «اذهب إليها» يصل إلى البند نفسه لا إلى رأس مرحلته: يُمرَّر إليه ويأخذ التركيز ويُبرز لحظة. وبلا بند (التذكير) رأس المرحلة
   const goTo = (key, wanted = null) => {
     const st = journey.find((x) => x.key === key);
@@ -1162,8 +1164,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   // سطر العودة وشريط الخطوة التالية (المرحلة 1 من تصور سهولة الاستخدام): من المراحل نفسها، وزر أساسي واحد ثابت أسفل الشاشة
   const returnLine = returnStateAr(journey);
   const step = next?.stage.sprint ? kit.stepAction(next.item) : null;
-  // في القاعة وقد سجّل حضوره: فعله «ادخل القاعة» في بطاقة يومه، لا عمل المرحلة التالية
-  const act0 = participant.status === 'completed' || (closing?.attended && closing.state !== 'after') ? null : nextAction({ next, reading: closing ? null : reading, approved });
+  const act0 = participant.status === 'completed' || inHall ? null : nextAction({ next, reading: closing ? null : reading, approved });
   const act = act0?.kind === 'item' && step ? { ...act0, label: step.label } : act0;
   const runAct = () => {
     if (!act || act.disabled) return;

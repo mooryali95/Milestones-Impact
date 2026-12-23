@@ -13,7 +13,7 @@ import { cohortDefinition, inProgram } from './logic.js';
 import { defOf } from './programs.ts';
 import { freshSettings } from './settings.ts';
 import { stageWindows } from './stage-windows.js';
-import { myWorld } from './calendar-mine.ts';
+import { EMPTY, myWorld } from './calendar-mine.ts';
 
 type Body = Record<string, any>;
 type Link = { version: number; active: boolean; last_read_at: string | null };
@@ -142,10 +142,13 @@ export async function calendarFeed(req: Request): Promise<Response | null> {
     const t = await readToken(path.split('/calendar/')[1].replace(/\.ics$/, ''));
     if (!t) return plain(404, 'not found');
     const link = await linkOf(t.id, t.kind);
-    if (!link?.active || link.version !== t.version) return plain(404, 'not found');
+    // دمج حسابين ينقل صف الرابط إلى الباقي: رابط المدموج يُرد ملفًا فارغًا فتزول مواعيده القديمة، لا 404 يُبقيها
+    const gone = !link && t.kind === 'participant' && !!(must(await db.from('participants').select('merged_into').eq('id', t.id).maybeSingle()) as any)?.merged_into;
+    if (!gone && (!link?.active || link.version !== t.version)) return plain(404, 'not found');
     const now = Date.now(), today = riyadhDay(new Date(now));
     let events;
-    if (t.kind === 'participant') {
+    if (gone) events = myEvents({ ...EMPTY, today });
+    else if (t.kind === 'participant') {
       const mine = await myWorld(t.id, today);
       if (!mine) return plain(404, 'not found');
       events = myEvents(mine);
@@ -158,7 +161,7 @@ export async function calendarFeed(req: Request): Promise<Response | null> {
     }
     // البصمة بلا لحظة الإصدار: محتوى لم يتغير يُرد عليه 304
     const etag = `"${b64url(await crypto.subtle.digest('SHA-256', enc.encode(feedText(events, 0)))).slice(0, 27)}"`;
-    if (!link.last_read_at || now - Date.parse(link.last_read_at) > READ_NOTE_MS) {
+    if (link && (!link.last_read_at || now - Date.parse(link.last_read_at) > READ_NOTE_MS)) {
       const { error } = await db.from(OWNER[t.kind].table).update({ last_read_at: new Date(now).toISOString() }).eq(OWNER[t.kind].col, t.id).eq('version', t.version);
       if (error) console.error('calendar read note', error.message);
     }

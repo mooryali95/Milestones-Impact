@@ -17,7 +17,7 @@ const world = (extra: Row = {}) => installFake({
   journey_stages: [st('s1', 1), st('s2', 2)], stage_requirements: [rq('a', 's1'), rq('b', 's2')],
   participant_requirements: [{ participant_id: P, requirement_id: 'a', status: 'done', completed_at: old }],
   placements: ['milestone', 'impact', 'leadership'].map((dimension) => ({ participant_id: P, dimension, level: 'beginner', approved_at: old })), ...extra,
-}) as any;
+}, { embed: (table: string, r: Row, t: Record<string, Row[]>) => (table === 'sprint_pulse' ? { participants: t.participants.find((x) => x.id === r.participant_id) } : null) } as any) as any;
 const me = { id: P, status: 'active', is_demo: false, created_at: old, joined_at: old };
 
 Deno.test('نقرة تحفظ سؤالها وحده، والثانية لا تمحو الأولى، والتصحيح يحل محلها', async () => {
@@ -45,7 +45,34 @@ Deno.test('الخلاصة: كل سؤال وحده من خمسة، والوسيط
   const rows = (n: number, x: Row) => Array.from({ length: n }, () => ({ stage_key: 's1', ...x }));
   assertEquals(pulseSummary(rows(4, { useful: 1, hours: 2 })), {});
   const s = pulseSummary([...rows(4, { useful: 1, hours: 2 }), { stage_key: 's1', useful: 3, hours: null }, { stage_key: 's2', useful: 1, hours: 1 }]);
-  assertEquals(s, { s1: { useful: { n: 5, pct: 80 }, hours: null } });
-  assertEquals(pulseLine(s.s1), '80% سيستعملون ما عملوه (5 مشاركين)');
-  assertEquals(pulseSummary([1, 1, 2, 3, 4, 4].map((hours) => ({ stage_key: 's1', hours }))).s1.hours, { n: 6, mid: 2 });
+  assertEquals(s, { s1: { useful: { n: 5, share: 'most' }, hours: null } });
+  assertEquals(pulseLine(s.s1), 'أغلبهم سيستعملون ما عملوه أو بعضه (5 مشاركين فأكثر)');
+  assertEquals(pulseSummary([1, 1, 2, 3, 4, 4].map((hours) => ({ stage_key: 's1', hours }))).s1.hours, { n: 5, mid: 2 });
+  // «بعضه» استعمال لا رفض، وإجماع الكل على «لا» لا يُكتب نسبة
+  assertEquals(pulseSummary(rows(6, { useful: 2 })).s1.useful, { n: 5, share: 'most' });
+  assertEquals(pulseLine(pulseSummary(rows(5, { useful: 3 })).s1), 'قليل منهم سيستعملون ما عملوه أو بعضه (5 مشاركين فأكثر)');
+  // العددان مختلفان: لكل سؤال عدده
+  assertEquals(pulseLine(pulseSummary([...rows(5, { useful: 1 }), ...rows(15, { hours: 1 })]).s1), 'أغلبهم سيستعملون ما عملوه أو بعضه (5 مشاركين فأكثر)، والوقت الفعلي غالبًا أقل من ساعتين (15 مشاركًا فأكثر)');
+});
+Deno.test('إجابة سادسة لا تُعرف من تغيّر السطر', () => {
+  const five = [1, 1, 1, 1, 3].map((useful) => ({ stage_key: 's1', useful }));
+  const line = (more: number[]) => pulseLine(pulseSummary([...five, ...more.map((useful) => ({ stage_key: 's1', useful }))]).s1);
+  assertEquals(new Set([line([]), line([1]), line([3])]).size, 1);
+});
+Deno.test('خلاصة اللوحة: عن المحتوى الحالي وحده، وبلا حسابات العرض والاختبار', async () => {
+  const live = [rq('a', 's1'), rq('b', 's2')];
+  const who = (i: number, x: Row = {}) => ({ id: `p${i}`, status: 'active', is_demo: false, is_test: false, merged_into: null, created_at: old, ...x });
+  const people = [...Array.from({ length: 5 }, (_, i) => who(i)), who(5, { is_test: true }), who(6, { is_demo: true })];
+  const vote = (p: Row, stage_key: string, program_version_id: string | null, useful: number) => ({ participant_id: p.id, program_id: 'prog', stage_key, useful, hours: null, program_version_id, updated_at: old });
+  const db = world({
+    participants: people,
+    program_versions: [{ id: 'v1', program_id: 'prog', number: 1, data: { stages: [], requirements: [rq('a', 's1'), rq('gone', 's2')] } }, { id: 'v2', program_id: 'prog', number: 2, data: { stages: [], requirements: live } }],
+    // s1 لم يتغيّر بين النسختين، وs2 تبدّل محتواه؛ وحسابا العرض والاختبار أجابا «لا»
+    sprint_pulse: people.flatMap((p, i) => [vote(p, 's1', i % 2 ? 'v1' : 'v2', i > 4 ? 3 : 1), vote(p, 's2', 'v1', 1)]),
+  });
+  try {
+    assertEquals(await PU.boardPulse('prog', live), { s1: { useful: { n: 5, share: 'most' }, hours: null } });
+    db.tables.sprint_pulse = db.tables.sprint_pulse.filter((r: Row) => r.participant_id !== 'p0');
+    assertEquals(await PU.boardPulse('prog', live), {});
+  } finally { db.restore(); }
 });

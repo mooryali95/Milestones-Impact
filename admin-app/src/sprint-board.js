@@ -480,7 +480,9 @@ export function setCount(d, ctx, count) {
 }
 /** هل رُتّب المحتوى باليد؟ أي هل يغيّر التوزيع الآلي على العدد نفسه موضع باب أو فصل أو أداة أو يوم أو جلسة */
 export function arranged(d, ctx) {
-  const of = (x) => JSON.stringify(x.sprints.map((s) => [[...s.reads].sort(), s.items.map((it) => (it.kind === 'coaching' ? `c${sessions(it)}` : it.uid)).sort()]));
+  if (!d.sprints.length) return false;
+  // الترتيب داخل السبرنت من عمل اليد أيضًا، بما يُرى منه (الأفعال الخمسة)
+  const of = (x) => JSON.stringify(x.sprints.map((s) => [s.reads, inOrder(s.items).map((it) => (it.kind === 'coaching' ? `c${sessions(it)}` : it.uid))]));
   return of(d) !== of(setCount(d, ctx, d.sprints.length));
 }
 // الجلسات بمجموعها: صف لكل سبرنت ما كفت، والمحفوظ منها لا يُحذف ولو زاد على العدد (يجتمع اثنان في سبرنت)
@@ -604,13 +606,25 @@ export function payloadOf(d, ctx) {
     })),
   };
 }
+/** هل محتوى هذا السبرنت (أبوابه وبنوده) هو المحفوظ نفسه؟ الترتيب والاسم لا يغيّران ما عمله المشارك */
+export function sameContent(saved, s) {
+  const was = saved?.sprints.find((x) => x.key === s.key);
+  const of = (x) => JSON.stringify([[...x.reads].sort(), x.items.map((it) => String(it.id || it.uid)).sort()]);
+  return !!was && of(was) === of(s);
+}
 // العرض وترتيب المشارك مجموعان بالأفعال الخمسة، فترتيب بطاقة توجيه قبل وثيقة أو بعدها ليس تعديلًا: يُوقَّع ما يُرى وحده
 export function signature(d, ctx) {
   const p = payloadOf(d, ctx);
   return JSON.stringify({ ...p, sprints: p.sprints.map((s) => ({ ...s, items: inOrder(s.items) })) });
 }
 /** اللوحة بعد حفظها: الصفوف وبصمتها من الخادم، وإعداداتها من الصفوف نفسها، فلا يعود اسم وحدة أو سقف قديم مع الحفظ التالي */
-export const afterSave = (board, r) => ({ ...board, stamp: r.stamp, milestones: r.milestones ?? board.milestones, published: r.published ?? null, stages: r.stages, requirements: r.requirements, settings: sprintSettings(r.stages) });
+export const afterSave = (board, r) => {
+  const next = { ...board, stamp: r.stamp, milestones: r.milestones ?? board.milestones, published: r.published ?? null, stages: r.stages, requirements: r.requirements, settings: sprintSettings(r.stages) };
+  if (!board.pulse) return next;
+  // رأي السابقين لا ينتقل إلى محتوى حُفظ بعدهم
+  const was = draftFrom(board);
+  return { ...next, pulse: Object.fromEntries(draftFrom(next).sprints.filter((s) => board.pulse[s.key] && sameContent(was, s)).map((s) => [s.key, board.pulse[s.key]])) };
+};
 
 /** ما غيّره غيرك بين لوحة فتحتها ولوحة الآن: أسماء السبرنتات التي أضيفت أو حُذفت أو تغيّر فيها شيء */
 export function othersChanges(was, now) {

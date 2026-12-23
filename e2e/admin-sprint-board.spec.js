@@ -432,17 +432,19 @@ test('ما كشفته التجربة على خادم حقيقي: الوحدة ب
 });
 
 test('ثلاث حالات للوحة، والمدة كلها بجوار العدد، والمعلم تحت عنوانه، والترتيب اليدوي لا يضيع بلا سؤال', async ({ page }) => {
-  const st = await boardScene(page, { height: 1100, board: { milestones: [{ id: 'm1', stage_key: 'sp-t-1', title_ar: 'قرار الجدوى' }], pulse: { 'sp-t-1': { useful: { n: 12, pct: 83 }, hours: { n: 11, mid: 2 } } } } });
+  const st = await boardScene(page, { height: 1100, board: { milestones: [{ id: 'm1', stage_key: 'sp-t-1', title_ar: 'قرار الجدوى' }], pulse: { 'sp-t-1': { useful: { n: 10, share: 'most' }, hours: { n: 10, mid: 2 } } } } });
   const state = page.getByTestId('sb-state');
   await expect(state).toHaveText('منشور، النسخة 1');
   await expect(page.getByTestId('sb-span')).toHaveText(/المدة كلهامن \d+ إلى \d+ أسابيع/);
   await expect(col(page, 0)).toContainText('مَعلمه: قرار الجدوى');
   // رأي من أتموه مجمَّعًا بجوار التقدير، ولا شيء لسبرنت لم يبلغ خمسة
-  await expect(page.getByTestId('sb-pulse')).toHaveText(['83% سيستعملون ما عملوه، والوقت الفعلي غالبًا من 2 إلى 4 ساعات (12 مشاركًا)']);
+  await expect(page.getByTestId('sb-pulse')).toHaveText(['أغلبهم سيستعملون ما عملوه أو بعضه، والوقت الفعلي غالبًا من 2 إلى 4 ساعات (10 مشاركين فأكثر)']);
   await shot(page, 'states-1440');
   await dragTo(page, card(col(page, 0), 'المبرر والبدائل'), col(page, 1));
   await page.mouse.up();
   await expect(state).toHaveText('تعديلات لم تُحفظ');
+  // ورأي السابقين لا يبقى على محتوى تبدّل
+  await expect(page.getByTestId('sb-pulse')).toHaveCount(0);
   // الترتيب اليدوي: سؤال واحد، والرفض لا يغير شيئًا
   const less = page.getByTestId('sb-count').getByRole('button', { name: /^أنقص/ });
   await less.click();

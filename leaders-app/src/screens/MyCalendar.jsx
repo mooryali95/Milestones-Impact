@@ -5,7 +5,7 @@ import { call } from '../api.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { fmtWhen } from '../journey-copy.js';
 
-const APPS = [['google', 'Google'], ['webcal', 'Apple'], ['office', 'Outlook للعمل'], ['outlook', 'Outlook الشخصي']];
+const APPS = [['webcal', 'Apple'], ['google', 'Google'], ['office', 'Outlook للعمل'], ['outlook', 'Outlook الشخصي']];
 const T = { title: 'تقويم رحلتي', fold: 'أضف مواعيدك إلى تقويمك', privacy: 'من يفتح له تقويمك يرى هذه المواعيد، فأوقفه متى شئت.' };
 
 function Body({ d, load, onDone }) {
@@ -31,6 +31,7 @@ function Body({ d, load, onDone }) {
         </>
       ) : (
         <>
+          <p className="small">على iPhone اختر Apple. وGoogle وOutlook يُضافان من متصفح الحاسوب، ثم تظهر المواعيد في هاتفك.</p>
           <div className="row">
             {APPS.map(([k, name]) => <a key={k} className="btn ghost sm" href={d.links[k]} aria-label={`أضف إلى تقويم ${name}`} {...(k === 'webcal' ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>{name}</a>)}
             <button type="button" className="btn ghost sm" onClick={copy}>انسخ الرابط</button>

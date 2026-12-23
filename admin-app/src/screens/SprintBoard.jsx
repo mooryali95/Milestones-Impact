@@ -18,7 +18,7 @@ import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { pulseLine } from '../../../supabase/functions/leaders-api/sprint-pulse.js';
 import {
   addRefusal, addSprint, afterSave, analyse, around, arranged, marksAt, spanOf, autoTitle, boardContext, daysAr, draftFrom, duplicateSprint, emptySprint, FIX_AR, FIXED_AR, fixIssue, fixOf, homeOf, hoursAr, isSystemItem, itemBy, levelAr, libraryCount, libraryOf, lighten,
-  minutesOf, moveSprint, nearOf, nudge, ofTracksAr, othersChanges, PARTS, patchItem, patchSprint, payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, sessions, setCount, setFor, setSessions, setSettings, signature,
+  minutesOf, moveSprint, nearOf, nudge, ofTracksAr, othersChanges, PARTS, patchItem, patchSprint, payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, sameContent, sessions, setCount, setFor, setSessions, setSettings, signature,
   SPRINT_CAP_SLACK, SPRINT_MAX, sprintName, startHistory, titleOf, TRACK_KEYS, trackOf, toTracksAr, trackView, tracksAr, undo, unitCount, unitPlural, verbOf, VERBS,
 } from '../sprint-board.js';
 import '../sprint-board.css';
@@ -134,6 +134,8 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
   const an = useMemo(() => (d && ctx ? analyse(d, ctx) : null), [d, ctx]);
   const lib = useMemo(() => (d && ctx ? libraryOf(d, ctx) : null), [d, ctx]);
   const tv = useMemo(() => (view && an ? trackView(d, ctx, an, trackOf(view)) : null), [view, an, d, ctx]);
+  // رأي السابقين عن محتوى السبرنت المحفوظ: يختفي حين يتغيّر محتواه في المسودة
+  const savedDraft = useMemo(() => (board?.success && board.pulse ? draftFrom(board) : null), [board]);
   const dirty = useMemo(() => !!d && !!ctx && signature(d, ctx) !== saved, [d, ctx, saved]);
   const ro = !canWrite || !board?.ready || !!board?.program?.archived_at;
   useLeaveGuard((dirty || typing) && !ro, confirm);
@@ -213,19 +215,22 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
   };
   const nameIt = (uid) => { const el = root.current?.querySelector(`[data-ukey="t:${uid}"]`); el?.focus(); el?.select?.(); };
   // تغيير العدد يوزع المحتوى، وما لا اسم له في القوالب يُسمّى من الرسالة نفسها
+  const mayDeal = async (why) => !arranged(cur.current.d, ctx) || await confirm(`رتّبت محتوى ال${unitPlural(unit)} بيدك، ${why}`, { ok: 'وزّع من جديد' });
   const count = async (n, text) => {
-    if (arranged(cur.current.d, ctx) && !(await confirm(`رتّبت محتوى ال${unitPlural(unit)} بيدك، وتغيير العدد إلى ${n} يوزعه كله من جديد. لتبقي ترتيبك استعمل «أضف بعده» أو «احذفه» من قائمة ال${unit}.`, { ok: 'وزّع من جديد' }))) return;
+    if (!(await mayDeal(`وتغيير العدد إلى ${n} يوزعه كله من جديد. لتبقي ترتيبك استعمل «أضف بعده» أو «احذفه» من قائمة ال${unit}.`))) return;
     const next = setCount(cur.current.d, ctx, n);
     const bare = next.sprints.find((s) => autoTitle(s.title_ar, unit));
     commit(next, text || `صار العدد ${n}، ووُزّع المحتوى كله.`, bare ? [{ label: `سمِّ «${bare.title_ar}»`, run: () => nameIt(bare.uid) }] : []);
   };
-  const fix = (x) => {
+  const fix = async (x) => {
     const uid = x.at != null ? d.sprints[x.at]?.uid : null;
     const kind = fixOf(x);
     if (kind === 'title' || kind === 'same_title') { nameIt(uid); return; }
     if (kind === 'heavy') {
       const to = lighten(d, ctx);
-      if (to.again) commit(setCount(d, ctx, d.sprints.length), 'وُزّع المحتوى من جديد على العدد نفسه.');
+      if (to.again) {
+        if (await mayDeal('وموازنة التوزيع تعيده كله من جديد. لتبقي ترتيبك انقل ما يزيد إلى عمود آخر.')) commit(setCount(cur.current.d, ctx, cur.current.d.sprints.length), 'وُزّع المحتوى من جديد على العدد نفسه.');
+      }
       else if (to.count) say(`المحتوى أكثر من أن يسعه ${unitCount(d.sprints.length, unit)}. أقل عدد يبقى ضمن السقف ${to.count}.`, [{ label: `اجعلها ${to.count}`, run: () => count(to.count) }], 'no');
       else say(`لا يخف بزيادة العدد. ارفع السقف، أو أخرج من «${sprintName(d, x.at)}» ما يزيد.`, [{ label: `اجعل السقف ${hoursAr(to.cap)}`, run: () => commit(setSettings(cur.current.d, { cap: to.cap }), `صار السقف ${hoursAr(to.cap)} لكل ${unit}.`) }], 'no');
       return;
@@ -470,7 +475,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
             <span className={over ? 'over' : ''}>{mine ? (off ? '' : hoursAr(hrs)) : r.hi - r.lo > 0.15 ? `من ${Math.round(r.lo * 10) / 10} إلى ${hoursAr(r.hi)}` : hoursAr(r.hi)}</span>
             <i><b className={over ? 'over' : ''} style={{ inlineSize: `${Math.min(100, (hrs / cap) * 100)}%` }} /></i>
           </div>
-          {!tv && board.pulse?.[s.key] && <p className="sb-mark" data-testid="sb-pulse">{pulseLine(board.pulse[s.key])}</p>}
+          {!tv && board.pulse?.[s.key] && sameContent(savedDraft, s) && <p className="sb-mark" data-testid="sb-pulse">{pulseLine(board.pulse[s.key])}</p>}
         </header>
         {off ? <p className="sb-out">خارج رحلة هذا المسار، ومحتواه المشترك ينضم إلى ما قبله.</p> : (
           <div className="sb-body">

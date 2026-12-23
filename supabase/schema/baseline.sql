@@ -2836,6 +2836,7 @@ create table if not exists leaders.sprint_pulse (
   stage_key text not null,
   useful smallint,
   hours smallint,
+  program_version_id uuid,
   updated_at timestamp with time zone default now() not null,
   constraint sprint_pulse_hours_check CHECK (((hours >= 1) AND (hours <= 4))),
   constraint sprint_pulse_useful_check CHECK (((useful >= 1) AND (useful <= 3))),
@@ -4436,6 +4437,10 @@ exception when duplicate_object then null; end $$;
 
 do $$ begin
   alter table leaders.sprint_pulse add constraint sprint_pulse_program_id_fkey FOREIGN KEY (program_id) REFERENCES leaders.programs(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.sprint_pulse add constraint sprint_pulse_program_version_id_fkey FOREIGN KEY (program_version_id) REFERENCES leaders.program_versions(id) ON DELETE SET NULL;
 exception when duplicate_object then null; end $$;
 
 do $$ begin

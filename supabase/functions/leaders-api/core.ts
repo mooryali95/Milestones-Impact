@@ -1294,8 +1294,8 @@ function weeklyRatersBlock(raters: { participant?: string | null; relation_ar?: 
     + mailButton(`${CONFIG.appUrl}/org#ra-h`, more > 0 ? `راجع القائمة كاملة (${raters.length})` : 'أكّدهم في لوحة الجهة');
 }
 
-// سطران لكل دفعة (دفعتان على الأكثر): أين البرنامج، والطلب الواحد. بلا اسم ولا عدد (org-ask.js)
-const weeklyAsks = (asks: any[] = []) => (asks || []).slice(0, 2).map((a) => mailText(`<b>${ORG_ASK_AR.title}${asks.length > 1 && a.cohort ? `، ${bdi(a.cohort)}` : ''}</b><br>${esc(askLine(a))}${a.ask ? ` ${esc(a.ask)}` : ''}<br>${esc(a.need)}`)).join('');
+// سطران لكل دفعة (دفعتان على الأكثر، والأقرب موعدًا أولًا): أين البرنامج، والطلب الواحد. بلا اسم ولا عدد (org-ask.js)
+const weeklyAsks = (asks: any[] = []) => [...(asks || [])].sort((a, b) => String(a.day || a.to).localeCompare(String(b.day || b.to))).slice(0, 2).map((a) => mailText(`<b>${ORG_ASK_AR.title}${asks.length > 1 && a.cohort ? `، ${bdi(a.cohort)}` : ''}</b><br>${esc(askLine(a))}${a.ask ? ` ${esc(a.ask)}` : ''}<br>${esc(a.need)}`)).join('') + (asks?.length > 2 ? mailText('ودفعات أخرى في لوحة الجهة.') : '');
 
 export function coordinatorWeeklyMail(name: string | null, org: string, k: Record<string, number>, raters: { participant?: string | null; relation_ar?: string | null }[] = [], asks: any[] = []) {
   return shell('organization', mailTitle`ملخص ${org} الأسبوعي`,

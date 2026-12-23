@@ -635,6 +635,20 @@ Deno.test('حالات اللوحة: قبل أول نسخة، ثم منشور، �
   const last = w.tables.program_versions.filter((v) => v.program_id === id).sort((a, b) => b.number - a.number)[0];
   assertEquals(board.published, last ? { number: last.number, same: true } : { number: 0, same: false });
   for (const m of board.milestones) assertEquals(Object.keys(m).sort(), ['id', 'stage_key', 'title_ar']);
+  // الترتيب و«يعتمده المستشار» وموضع المعلم لا تصل الدفعات قبل النشر، فلا تُسمى منشورة
+  if (last) {
+    const rows = () => ({ stages: w.tables.journey_stages.filter((x) => x.program_id === id), requirements: w.tables.stage_requirements.filter((x) => x.program_id === id) });
+    const pr = w.tables.programs.find((x) => x.id === id), same = async () => (await PG.publishedState(pr, rows())).same;
+    const docs = rows().requirements.filter((x) => x.active !== false && x.kind === 'model' && x.stage_key === rows().requirements.find((y) => y.kind === 'model')!.stage_key);
+    assert(docs.length > 1);
+    const [a, b] = docs, was = [a.sort, b.sort, a.needs_review];
+    [a.sort, b.sort] = [b.sort, a.sort]; assertEquals(await same(), false);
+    [a.sort, b.sort] = was; assertEquals(await same(), true);
+    a.needs_review = !a.needs_review; assertEquals(await same(), false);
+    a.needs_review = was[2]; assertEquals(await same(), true);
+    const m = w.tables.program_milestones.find((x) => x.program_id === id && x.stage_key);
+    if (m) { const k = m.stage_key; m.stage_key = draft.sprints.find((s: Row) => s.key !== k).key; assertEquals(await same(), false); m.stage_key = k; assertEquals(await same(), true); }
+  }
   draft.sprints[0].title_ar = 'بداية أخرى';
   const r: any = await S.sprintSave(ADMIN, draft);
   assertEquals(r.published, { number: last?.number ?? 0, same: false });

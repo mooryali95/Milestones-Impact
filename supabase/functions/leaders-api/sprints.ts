@@ -72,14 +72,14 @@ export async function sprintBoard(b: Body) {
   const pr = await programRow(b.program_id);
   // البصمة قبل الصفوف: تعديل يقع بينهما يُرد عند الحفظ تعارضًا، ولا يمر بصمت
   const stamp = await stampOf(pr.id);
-  const [rows, library, loads, milestones, pulse, cohorts] = await Promise.all([
-    rowsOf(pr.id), sprintLibrary(), liveSprintLoads(), marksOf(pr.id), boardPulse(pr.id),
+  const [rows, library, loads, milestones, cohorts] = await Promise.all([
+    rowsOf(pr.id), sprintLibrary(), liveSprintLoads(), marksOf(pr.id),
     db.from('cohorts').select('id, name, status, program_version_id').eq('program_id', pr.id).then((r: any) => (must(r) || []) as any[]),
   ]);
   return {
     success: true, ready: stamp !== null, ...(stamp === null ? { message: NOT_MIGRATED_AR } : {}),
     program: { id: pr.id, name: pr.name, is_default: !!pr.is_default, archived_at: pr.archived_at || null },
-    stamp: stamp ?? '', ...rows, milestones, pulse, published: await publishedState(pr, rows), library, loads, settings: sprintSettings(rows.stages), templates: SPRINT_TEMPLATES,
+    stamp: stamp ?? '', ...rows, milestones, pulse: await boardPulse(pr.id, rows.requirements), published: await publishedState(pr, rows), library, loads, settings: sprintSettings(rows.stages), templates: SPRINT_TEMPLATES,
     cohorts: cohorts.map((c) => ({ id: c.id, name: c.name, status: c.status, program_version_id: c.program_version_id || null })),
   };
 }

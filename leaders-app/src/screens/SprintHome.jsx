@@ -281,7 +281,7 @@ export function SprintPulse({ journey, approved, store, now }) {
         </div>
       ))}
       <p className="spr-line" role="status">{error || (all ? PULSE_AR.thanks : PULSE_AR.note)}</p>
-      {!all && <button type="button" className="link" onClick={() => { store.set(pulseId(stage), true); setClosed(key); }}>{PULSE_AR.later}</button>}
+      {!all && <button type="button" className="link" onClick={() => { store.set(pulseId(stage), true); setClosed(key); document.getElementById('spr-steps-h')?.focus(); }}>{PULSE_AR.later}</button>}
     </section>
   );
 }

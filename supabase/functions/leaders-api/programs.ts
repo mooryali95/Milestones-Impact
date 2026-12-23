@@ -199,7 +199,7 @@ export async function journeyDefinition(p: { id?: string | null; organization_id
   // نصوص المراحل تُملأ رموزها من إعدادات المتطلبات، فلا يُكتب رقم في وصف
   const rendered = renderJourney(def, { readyMin: READY_MIN, assessmentMinutes: await baselineMinutes() });
   return {
-    ...rendered, via, program_id: programId, feature_hidden: fh.hidden,
+    ...rendered, via, program_id: programId, program_version_id: (version?.id ?? null) as string | null, feature_hidden: fh.hidden,
     // الموقوفة في خطة الدفعة (R2b): خارج الرحلة، وتُعرض باهتة في خريطة ملف الدفعة
     stages_off: def.stages_off || [],
     requirements_off: (def as any).requirements_off || [],
@@ -482,7 +482,7 @@ export async function program(b: Body) {
     success: true, program: pr, ...live, requirements,
     latest: latest ? { id: latest.id, number: latest.number, label: latest.label } : null,
     // ما تغيّر في المسودة منذ آخر نسخة محفوظة
-    unsaved: latest ? programDiff(latest.data, programSnapshot(live.stages, live.requirements)) : null,
+    unsaved: latest ? programDiff(latest.data, await withMilestones(id, programSnapshot(live.stages, live.requirements))) : null,
     // إعداد الوثيقة تغيّر منذ آخر نسخة: لا يصل الدفعات حتى تُحفظ نسخة
     capstone_unsaved: latest ? JSON.stringify(capstoneSettingsDiff(latest.data?.capstone_settings)) !== JSON.stringify(capstoneSettingsDiff(pr.capstone_settings)) : false,
   };
@@ -492,7 +492,7 @@ export async function program(b: Body) {
 export async function publishedState(pr: any, rows: { stages: any[]; requirements: any[] }): Promise<{ number: number; same: boolean }> {
   const last = (must(await db.from('program_versions').select('number, data').eq('program_id', pr.id).order('number', { ascending: false }).limit(1)) || []) as any[];
   if (!last[0]) return { number: 0, same: false };
-  const d: any = programDiff(last[0].data, programSnapshot(rows.stages, rows.requirements));
+  const d: any = programDiff(last[0].data, await withMilestones(pr.id, programSnapshot(rows.stages, rows.requirements)));
   const moved = ['added', 'removed', 'changed'].some((k) => d[k]?.length || d.stages?.[k]?.length)
     || JSON.stringify(capstoneSettingsDiff(last[0].data?.capstone_settings)) !== JSON.stringify(capstoneSettingsDiff(pr.capstone_settings));
   return { number: last[0].number, same: !moved };
@@ -780,7 +780,7 @@ export async function programCompare(b: Body) {
   const v = must(await db.from('program_versions').select('program_id, number, label, data').eq('id', String(b.version_id || '')).maybeSingle());
   if (!v) throw new Fail('النسخة غير موجودة', 404);
   const live = await liveRows(v.program_id);
-  return { success: true, version: { number: v.number, label: v.label }, diff: programDiff(v.data, programSnapshot(live.stages, live.requirements)) };
+  return { success: true, version: { number: v.number, label: v.label }, diff: programDiff(v.data, await withMilestones(v.program_id, programSnapshot(live.stages, live.requirements))) };
 }
 
 // ── الدفعات ──
