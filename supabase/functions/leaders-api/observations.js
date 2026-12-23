@@ -57,6 +57,8 @@ export function flagsOf(f, now = Date.now()) {
 
 // تسمية أفعال سجل التدقيق كما تُقرأ في الخط الزمني. ما لا تسمية له يظهر برمزه حتى يُسمّى
 export const AUDIT_AR = {
+  // رابط تقويم المدير (calendar-feed.ts)
+  'admin.calendar-on': 'فعّل رابط تقويمه', 'admin.calendar-rotate': 'استبدل رابط تقويمه', 'admin.calendar-off': 'أوقف رابط تقويمه',
   'mail.unsubscribe': 'أوقف فئة من بريده بنقرة',
   // صفحة المشارك التفصيلية لمشرف الجهة (المرحلة 3 من صفحة الجهة)
   'coordinator.participant-view': 'اطّلع مشرف جهته على رحلته',

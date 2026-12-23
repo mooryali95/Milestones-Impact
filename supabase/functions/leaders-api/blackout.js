@@ -75,3 +75,17 @@ export function hijriBreaks(from, to) {
   }
   return [...out.values()].filter((r) => r.from <= to && r.to >= from).sort((a, b) => a.from.localeCompare(b.from));
 }
+
+// ── التاريخ الهجري نصًا (رابط التقويم) ──
+const HIJRI_MONTHS = ['محرم', 'صفر', 'ربيع الأول', 'ربيع الآخر', 'جمادى الأولى', 'جمادى الآخرة', 'رجب', 'شعبان', 'رمضان', 'شوال', 'ذو القعدة', 'ذو الحجة'];
+/** «12 رجب 1448هـ» بتقويم أم القرى @param {string} iso */
+export const hijriAr = (iso) => { const h = hijri(ms(iso)); return `${h.d} ${HIJRI_MONTHS[h.m - 1]} ${h.y}هـ`; };
+/** أول يوم من كل شهر هجري بين تاريخين @param {string} from @param {string} to @returns {{ date: string, title: string }[]} */
+export function hijriMonths(from, to) {
+  const out = [];
+  for (let t = ms(from); t <= ms(to); t += DAY) {
+    const h = hijri(t);
+    if (h.d === 1) out.push({ date: isoOf(t), title: `${HIJRI_MONTHS[h.m - 1]} ${h.y}هـ` });
+  }
+  return out;
+}

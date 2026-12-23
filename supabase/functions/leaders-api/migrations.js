@@ -296,6 +296,7 @@ export const MIGRATIONS = [
   '20261222100000_leaders_sprint_layout',
   '20261222110000_leaders_sprint_days',
   '20261222120000_leaders_action_timings_db',
+  '20261222130000_leaders_admin_calendar',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -496,4 +497,5 @@ export const MIGRATION_GATES = {
   '20261222100000_leaders_sprint_layout': ["tolerant", "قبله تفتح لوحة السبرنتات للقراءة وحدها (sprints.ts: ready=false)، ويرد حفظها وإنشاؤها وتعديل عدد سبرنتات مشارك بـnot_migrated بلا أثر، وكل ما سواها كما كان"],
   '20261222110000_leaders_sprint_days': ["tolerant", "قبله يرد توليد أيام السبرنتات معًا بـnot_migrated بلا كتابة، ويبقى توليد أيام مجموعة واحدة ونشاط واحد كما كان"],
   '20261222120000_leaders_action_timings_db': ["tolerant", "قبله تعمل الدوال كما كانت: الدالة القديمة تتجاهل حقول العدّ الزائدة، فيُسجَّل الزمن بلا عدد الاستعلامات"],
+  '20261222130000_leaders_admin_calendar': ["tolerant", "قبله تقول بطاقة «تقويمي» في إعدادات الحساب إنها غير مفعّلة بعد، ولا رابط يُصدر، وكل ما عداها يعمل كما كان"],
 };

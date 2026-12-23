@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Ico from '../../../shared/ui/Ico.jsx';
 import { BRAND } from '../../../shared/js/brand.js';
 import { call, fmtDate, ROLE_LABELS, session } from '../api.js';
+import CalendarLink from './CalendarLink.jsx';
 import { passkeyCancelled, passkeyCreate, passkeySupported } from '../passkey.js';
 import { useEscape, useUI, useUnsavedGuard } from '../ui.jsx';
 import QRCode from 'qrcode';
@@ -347,6 +348,7 @@ export default function Settings({ user, onUser, onClose: done }) {
             <Totp user={user} onUser={onUser} />
             <Security onUser={onUser} />
           </div>
+          <CalendarLink />
           <MobileUiToggle user={user} />
           {isSuperAdminUser(user) && <Users me={user} onDirty={setUsersDirty} />}
         </div>
