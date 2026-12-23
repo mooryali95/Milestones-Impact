@@ -299,6 +299,8 @@
     "20261222120000_leaders_action_timings_db": "2fa55014c2a7dd9ae21d60b0b027d0243674533bfbded6e3db46da41a17d6639",
     "20261222130000_leaders_admin_calendar": "d2aad6a6de1f50aa712580b8fce4b4255b06ad9d8f0cb1668ea22bd3ae76e241",
     "20261223100000_leaders_my_calendar_sprint_pulse": "fc7d68bfe9362f8cba30f4611c21574828fc54cee7b8ab1a746cf905df447a10",
-    "20261223110000_leaders_truthful_intro_texts": "5932c08c9b96d0ca60eb82849eb81aa306673eb6ef9d153be518f9034b6f3aa7"
+    "20261223110000_leaders_truthful_intro_texts": "5932c08c9b96d0ca60eb82849eb81aa306673eb6ef9d153be518f9034b6f3aa7",
+    "20261223120000_leaders_certificate_per_program": "929bd03a5c867a4f376cc8987bb1f54f52d8e5df37ce59255d6c0c63cca2c584",
+    "20261223130000_leaders_version_rules_and_lock": "f1e5793b20e00b20fd08d6527d689a82fd38d61965d1bc66824ac0e41ec7a11d"
   }
 }
