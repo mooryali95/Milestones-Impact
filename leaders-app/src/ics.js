@@ -1,3 +1,4 @@
+import { ICS_DOMAIN, ICS_PRODID, icsFile, icsStamp, icsText } from '../../supabase/functions/_shared/ics.js';
 import { SITES } from '../../supabase/functions/_shared/sites.js';
 import { ADD_TO_CALENDAR_AR, ICS_REMOTE_AR, icsDescriptionAr, riyadhDay } from '../../supabase/functions/leaders-api/labels.js';
 
@@ -11,45 +12,30 @@ export const sessionEvent = (x) => ({ uid: x.id, title: x.title, start: x.starts
 
 // دعوة تقويم (.ics) لجلسة قادمة: تعمل مع Google وOutlook وتقويم Apple،
 // وفيها تذكيران (قبل يوم وقبل ساعة) فلا يحتاج المشارك تذكيرًا منفصلًا.
-const stamp = (d) => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-// النصوص تُهرَّب وفق RFC 5545، والسطور الطويلة تُطوى عند 75 بايتًا
-const text = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
-function fold(line) {
-  const bytes = new TextEncoder().encode(line);
-  if (bytes.length <= 75) return line;
-  const out = [];
-  let cur = '';
-  for (const ch of line) {
-    if (new TextEncoder().encode(cur + ch).length > (out.length ? 74 : 75)) { out.push(cur); cur = ch; } else cur += ch;
-  }
-  out.push(cur);
-  return out.join('\r\n ');
-}
+// الكتابة نفسها (التهريب والطي والمعرّف) من المصدر الواحد _shared/ics.js
 
 // جلسة بلا موعد بعد (J1) لا ملف تقويم لها: نص فارغ، وdownloadIcs لا ينزّل شيئًا
 // sequence: رقم تسلسل أعلى مما نُزّل قبله، فيحدّث التقويم الموعد المنقول بدل أن يضيف ثانيًا (المرحلة د).
 // cancelled: ملف إلغاء (METHOD:CANCEL وSTATUS:CANCELLED) بالمعرّف نفسه، فيُزال اليوم الملغى من التقويم
-export function icsFor({ uid, title, start, end, location, url, description, sequence, cancelled = false, uidDomain = 'leaders.sunkvalue.com' }) {
+export function icsFor({ uid, title, start, end, location, url, description, sequence, cancelled = false }) {
   if (!start || Number.isNaN(new Date(start).getTime())) return '';
   const seq = sequence != null ? Math.max(0, Math.floor(Number(sequence) || 0)) : cancelled ? Math.floor(Date.now() / 1000) : null;
-  const lines = [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Milestone Impact//Leaders//AR', 'CALSCALE:GREGORIAN', `METHOD:${cancelled ? 'CANCEL' : 'PUBLISH'}`,
+  return icsFile([
+    'BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:${ICS_PRODID}`, 'CALSCALE:GREGORIAN', `METHOD:${cancelled ? 'CANCEL' : 'PUBLISH'}`,
     'BEGIN:VEVENT',
-    `UID:${uid}@${uidDomain}`,
-    `DTSTAMP:${stamp(Date.now())}`,
-    `DTSTART:${stamp(start)}`,
-    `DTEND:${stamp(end || new Date(new Date(start).getTime() + 36e5))}`,
-    seq != null ? `SEQUENCE:${seq}` : null,
-    cancelled ? 'STATUS:CANCELLED' : null,
-    `SUMMARY:${text(title)}`,
-    location ? `LOCATION:${text(location)}` : null,
-    url ? `URL:${url}` : null,
-    `DESCRIPTION:${text(description || '')}`,
-    ...(cancelled ? [] : ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${text(title)}`, 'TRIGGER:-P1D', 'END:VALARM',
-      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${text(title)}`, 'TRIGGER:-PT1H', 'END:VALARM']),
+    `UID:${uid}@${ICS_DOMAIN}`,
+    `DTSTAMP:${icsStamp(Date.now())}`,
+    `DTSTART:${icsStamp(start)}`,
+    `DTEND:${icsStamp(end || new Date(start).getTime() + 36e5)}`,
+    seq != null && `SEQUENCE:${seq}`,
+    cancelled && 'STATUS:CANCELLED',
+    `SUMMARY:${icsText(title)}`,
+    location && `LOCATION:${icsText(location)}`,
+    url && `URL:${url}`,
+    `DESCRIPTION:${icsText(description)}`,
+    ...(cancelled ? [] : ['-P1D', '-PT1H'].flatMap((at) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(title)}`, `TRIGGER:${at}`, 'END:VALARM'])),
     'END:VEVENT', 'END:VCALENDAR',
-  ].filter(Boolean);
-  return lines.map(fold).join('\r\n') + '\r\n';
+  ]);
 }
 
 export function downloadIcs(ev, name = 'session.ics') {

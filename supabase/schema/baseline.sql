@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261222120000_leaders_action_timings_db
+-- as-of migration: 20261222130000_leaders_admin_calendar
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -46,6 +46,17 @@ create table if not exists leaders.action_timings (
   db_max integer default 0 not null,
   constraint action_timings_action_check CHECK (((char_length(action) >= 1) AND (char_length(action) <= 80))),
   constraint action_timings_pkey PRIMARY KEY (hour, action)
+);
+
+create table if not exists leaders.admin_calendar_links (
+  admin_id uuid not null,
+  version integer default 1 not null,
+  active boolean default true not null,
+  last_read_at timestamp with time zone,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint admin_calendar_links_version_check CHECK ((version > 0)),
+  constraint admin_calendar_links_pkey PRIMARY KEY (admin_id)
 );
 
 create table if not exists leaders.admin_cohort_visits (
@@ -5100,6 +5111,8 @@ CREATE INDEX IF NOT EXISTS webauthn_challenges_created_idx ON public.webauthn_ch
 
 alter table leaders.action_timings enable row level security;
 
+alter table leaders.admin_calendar_links enable row level security;
+
 alter table leaders.admin_cohort_visits enable row level security;
 
 alter table leaders.agent_eval_results enable row level security;
@@ -9810,6 +9823,9 @@ revoke all on function public.totp_secrets_encrypt() from public, anon, authenti
 
 revoke all on table leaders.action_timings from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.action_timings to service_role;
+
+revoke all on table leaders.admin_calendar_links from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.admin_calendar_links to service_role;
 
 revoke all on table leaders.admin_cohort_visits from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.admin_cohort_visits to service_role;

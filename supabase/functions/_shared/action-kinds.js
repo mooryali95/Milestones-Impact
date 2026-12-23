@@ -27,7 +27,7 @@ export const LEADERS_READS = new Set([
 
 // أفعال الإدارة في leaders-api للقراءة وحدها: تُفتح لكل أدوار اللوحة بما فيها «عرض فقط» (المصدر الذي كان في
 // authz-actions.test.js، ويحرس هناك أن كل فعل إدارة غيرها يفحص صلاحية الكتابة)
-export const LEADERS_ADMIN_READS = new Set(['panel-get', 'panel-item', 'journey-controls', 'docs-template', 'health', 'participant-emails', 'platform-health', 'inbox', 'today', 'insight', 'scorecard', 'expert-backlog', 'changes', 'mail-gallery', 'mail-journey', 'visits', 'trends', 'item-analysis', 'overview', 'participants', 'employer-gaps', 'participant', 'participant-timeline', 'peer', 'reviews',
+export const LEADERS_ADMIN_READS = new Set(['calendar-link', 'panel-get', 'panel-item', 'journey-controls', 'docs-template', 'health', 'participant-emails', 'platform-health', 'inbox', 'today', 'insight', 'scorecard', 'expert-backlog', 'changes', 'mail-gallery', 'mail-journey', 'visits', 'trends', 'item-analysis', 'overview', 'participants', 'employer-gaps', 'participant', 'participant-timeline', 'peer', 'reviews',
   'participant-impact', 'sus', 'erasures', 'erasure-get', 'catalog', 'nudge-preview', 'nudge-ledger', 'nudge-report', 'track', 'orgs', 'org', 'sponsor-codes', 'org-intake', 'org-impact', 'org-finance', 'coordinator', 'coordinator-preview', 'org-journey', 'cohort-journey', 'book-preview',
   'submissions', 'submission', 'lab', 'lab-preview', 'lab-cards', 'certificates', 'certificate', 'public-profiles', 'cert-preview', 'cert-settings', 'activities', 'workshop-qr', 'workshop-attendance', 'cohort-workshops', 'days-grid', 'coaching-groups', 'coaching-group-preview', 'coaching-group-candidates', 'impact', 'raters-awaiting',
   'curriculum', 'programs', 'payments', 'payment', 'sponsor-requests', 'experts', 'expert', 'expert-match', 'expert-requests', 'expert-reassign-options', 'program', 'program-effect', 'sprint-board', 'capstone-settings', 'cohort-pass', 'program-compare', 'milestones', 'cohort-definition',
@@ -115,6 +115,8 @@ export const NO_REPLAY = new Set([
   'me.switch', 'xp.switch', 'coord.switch', 'upload.url', 'pay.checkout', 'capstone.share-create', 'admin.demo-open', 'admin.mail-login-link', 'xp.workshop-qr',
   // رابط تجربة حساب العرض: إنشاؤه يرد الرابط برمزه مرة واحدة، وفتحه مفتوح بلا جلسة ويرد جلسة جديدة
   'admin.demo-link-create', 'demo.link-open',
+  // رابط تقويم المدير: رده رابط دائم بتوقيعه، فلا يُحفظ في جدول منع التكرار (وإعادته بلا ضرر: on لا يغيّر رابطًا قائمًا)
+  'admin.calendar-link-set',
   // تذكرة العبور بين أدوات المنظومة: إصدارها يرد التذكرة بسرها مرة واحدة، واستبدالها مفتوح بلا جلسة ويرد دخولًا
   'eco.ticket', 'eco.redeem', 'eco.tool.ticket', 'eco.tool.join', 'eco.tool.plan-link',
 ]);

@@ -518,18 +518,16 @@ export function nextSession(journey, now = Date.now()) {
   return dated[0] || all.find((x) => (!x.starts_at || !x.ends_at) && !x.attended) || null;
 }
 // ملف تقويم يُنزَّل من الجهاز: من ics.js المشترك مع شاشة الأنشطة (المعرّف والتذكيران والطي نفسها)، فلا يتكرر الحدث
-const JOURNEY_ICS_UID_DOMAIN = 'sunkvalue.com';
 export function sessionIcs(x) {
   if (!x?.starts_at || !x?.ends_at) return '';   // غير المؤرخة لا تقويم لها
-  // نطاق المعرّف القديم لبطاقة الرحلة: ما أُضيف منها قبلًا يتحدث ولا يتكرر
-  return icsFor({ ...sessionEvent(x), uidDomain: JOURNEY_ICS_UID_DOMAIN });
+  return icsFor(sessionEvent(x));
 }
 export function NextSession({ session, onHall, onCheckedIn }) {
   const undated = !session.starts_at || !session.ends_at;
   // العنوان «لك جلسة سيُعلن موعدها» يقول ذلك، فلا يُكرر في السطر
   // الصيغة نفسها التي في قائمة الجلسات داخل المرحلة (journey-copy.js)
   const when = undated ? '' : fmtWhen(session.starts_at);
-  const download = () => downloadIcs({ ...sessionEvent(session), uidDomain: JOURNEY_ICS_UID_DOMAIN }, icsFileName(session.title, session.starts_at));
+  const download = () => downloadIcs(sessionEvent(session), icsFileName(session.title, session.starts_at));
   return (
     <div className={`next-card j-session${session.open ? ' live' : ''}`} data-tour="next-session">
       <span className="k">{session.open ? 'جلستك الآن' : undated ? 'لك جلسة سيُعلن موعدها' : 'جلستك القادمة'}</span>
