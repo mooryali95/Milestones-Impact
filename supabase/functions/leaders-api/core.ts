@@ -1163,15 +1163,14 @@ export const COACH_EXPERT_MAIL = {
 export type CoachMailView = { when: string; who: string | null; place?: string | null; joinUrl?: string | null };
 const coachRows = (v: CoachMailView, whoAr: string, live: boolean) => mailRows([['الموعد', v.when], ...(v.who ? [[whoAr, v.who] as [string, string]] : []),
   ...(live && v.place ? [['المكان', v.place] as [string, string]] : []), ...(live && v.joinUrl ? [['الرابط', v.joinUrl, true] as [string, string, boolean]] : [])]);
-const coachHello = (name: string | null) => (name ? `أهلًا ${bdi(firstName(name))}،` : 'أهلًا،');
 export function coachSessionMail(kind: keyof typeof COACH_SESSION_MAIL, name: string, v: CoachMailView) {
   const m = COACH_SESSION_MAIL[kind], live = kind !== 'cancel';
-  return mailShell(m.subject, mailText(`${coachHello(name)} ${m.lead}${v.who ? ` مع ${bdi(v.who)}` : ''}.`) + coachRows(v, 'الخبير', live)
+  return mailShell(m.subject, mailText(`أهلًا ${bdi(firstName(name))}، ${m.lead}${v.who ? ` مع ${bdi(v.who)}` : ''}.`) + coachRows(v, 'الخبير', live)
     + mailButton(live && v.joinUrl ? v.joinUrl : CONFIG.appUrl, live && v.joinUrl ? 'رابط الجلسة' : 'افتح رحلتي') + mailNote(m.note), { family: 'sessions', preheader: `${v.when}${v.who ? ` · مع ${v.who}` : ''}`, footnote: '' });
 }
 export function coachExpertMail(kind: keyof typeof COACH_EXPERT_MAIL, name: string, v: CoachMailView) {
   const m = COACH_EXPERT_MAIL[kind], live = kind !== 'cancel';
-  return mailShell(m.subject, mailText(`${coachHello(name)} ${m.lead}${v.who ? ` مع ${bdi(v.who)}` : ''}.`) + coachRows(v, 'المشارك', live)
+  return mailShell(m.subject, mailText(`أهلًا ${bdi(firstName(name))}، ${m.lead}${v.who ? ` مع ${bdi(v.who)}` : ''}.`) + coachRows(v, 'المشارك', live)
     + mailButton(CONFIG.appUrl, 'افتح بوابتي') + mailNote(m.note), { family: 'sessions', preheader: `${v.when}${v.who ? ` · مع ${v.who}` : ''}`, footnote: '' });
 }
 
