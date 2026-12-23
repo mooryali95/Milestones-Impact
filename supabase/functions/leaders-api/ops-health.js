@@ -111,7 +111,7 @@ export function opsVerdict(f, now = Date.now()) {
   if (recent && s.count >= OPS.codeStreakRed) {
     const since = minutesAr((now - ms(s.since)) / 60e3);
     add('red', 'codes_failing', `رموز الدخول لا تصل منذ ${since}: آخر ${attemptsAr(s.count)}${s.open ? ' أو أكثر' : ''} تعذّرت أو حُجبت متتالية`,
-      'افتح مركز البريد وابحث بعنوان أحدهم لمعرفة السبب، ويبقى الدخول بمفتاح المرور أو برابط دخول يدوي', 'البريد متوقف: رموز الدخول لا تصل', null, `منذ ${since}`);
+      'ابحث بعنوان أحدهم في «لماذا لم يصل البريد؟» بمركز البريد لمعرفة السبب، ويبقى الدخول بمفتاح المرور أو برابط دخول يدوي', 'البريد متوقف: رموز الدخول لا تصل', null, `منذ ${since}`);
   } else if (recent) {
     add('amber', 'code_lost', lostCodesAr(s.count), 'قد يكون عنوانًا خاطئًا: ابحث به في مركز البريد');
   }

@@ -27,6 +27,7 @@ import './admin.css';
 import './leaders-admin.css';
 import './admin-side.css';
 import './people.css';
+import './calm.css';
 import '../../shared/css/app-motion.css';
 import './mobile-ui.css';
 

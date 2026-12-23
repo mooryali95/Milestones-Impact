@@ -163,6 +163,7 @@ test('الجهات: البطاقات ولوحة الجهة ورابط الحمل
   await expect(page.locator('.la-org b', { hasText: 'وزارة التجربة' })).toBeVisible();
   await expect(page.getByText('مسارات بانتظار اعتمادك: 1')).toBeVisible();
   await page.getByRole('button', { name: 'لوحة الجهة' }).click();
+  await page.getByText('رابط الدعوة والحملات').click();
   await expect(page.getByText('https://leaders.sunkvalue.com/j/wt01')).toBeVisible();
   await page.getByLabel('اسم الحملة').fill('واتساب');
   await page.getByRole('button', { name: 'نسخ رابط الحملة' }).click();

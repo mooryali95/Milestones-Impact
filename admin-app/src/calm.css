@@ -1,0 +1,264 @@
+/* لغة الصفحات الداخلية في الإدارة كلها (اعتماد المالك «اكمل صفحات الادارة كاملة» 2026-12-23): الصفحة ورقة واحدة، أقسامها تفصلها
+   خطوط رفيعة ومسافة، بلا بطاقات ولا إطارات ولا زوايا مستديرة. الرقم كبير خفيف، والحالة نص بلونه، والتبويب خط تحته.
+   صنف .calm على .dash-body (Leaders.jsx وشاشات المنصات)، والرئيسية وقائمة المشاركين ولوحة السبرنتات لها أنماطها. الألوان والمقاسات رموز */
+.calm { --c1: 4px; --c2: 8px; --c3: 12px; --c4: 16px; --c5: 24px; --c6: 32px; --c7: 48px; --c-tap: 44px; --c-hair: -1px; --c-num: 38px;
+  color: var(--brand-ink-text); font-size: var(--fs-md); line-height: 1.75; }
+.dash-body.calm { padding-top: var(--c5); }
+#screen-dashboard:has(.calm) { background-color: var(--brand-cream-faint); }
+.calm :focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+
+/* ── العنوان ── */
+.calm > .page-header { margin-bottom: var(--c5); padding: 0; border: 0; }
+.calm > .page-header .page-title { font-family: var(--font-ar); font-size: var(--fs-display); font-weight: 300; line-height: 1.5; letter-spacing: 0; color: var(--ui-text-graphite); }
+.calm > .page-header .page-title-ar { font-size: var(--fs-sm); color: var(--brand-muted); }
+
+/* ── القسم: خط رفيع ومسافة ── */
+.calm :is(.la-card, .card, .ag-sec, .gd-sec, .prog-card, .cj-planbar, .cj-lanes-wrap, .cohort-demo, .cd-card, .ce-sec, .la-org, .tr-pane, .db-frame, .er-act) {
+  padding: var(--c5) 0; margin: 0; border: 0; border-top: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
+.calm :is(.la-card, .card) :is(.la-card, .card) { border-top-color: var(--brand-line); padding: var(--c4) 0; }
+.calm .la-body > :is(.la-card, .card):first-child, .calm .la-body > :first-child > :is(.la-card, .card):first-child, .calm .page-header + :is(.la-card, .card) { padding-top: 0; border-top: 0; }
+.calm :is(.la-card, .card, .ag-sec) > :is(h2, h3), .calm :is(.la-card, .card, .ag-sec) > .la-row:first-child :is(h2, h3) { font-size: var(--fs-title); font-weight: 600; line-height: 1.6; color: var(--ui-text-graphite); }
+.calm .la-grid2 { gap: 0 var(--c7); }
+.calm :is(.la-muted, .small, .la-note, .vs-note) { font-size: var(--fs-sm); }
+
+/* ── الأرقام: كبيرة خفيفة في صف واحد ── */
+.calm :is(.stats-grid, .cj-kpis, .ai-kpis, .ag-kpis) { display: flex; flex-wrap: wrap; gap: var(--c4) var(--c7); margin: 0 0 var(--c5); }
+.calm :is(.stat-card, .cj-kpis > div, .ai-kpi, .ag-kpis > div) { flex: 0 1 auto; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; }
+.calm .stat-card::before { display: none; }
+.calm .stat-value { font-family: var(--font-ar); font-size: var(--c-num); font-weight: 200; line-height: 1.3; color: var(--ui-text-graphite); font-variant-numeric: tabular-nums; }
+.calm :is(.cj-kpis dd, .ai-kpi dd) { font-size: var(--fs-title); font-weight: 400; color: var(--ui-text-graphite); }
+.calm :is(.stat-label, .stat-sub, .cj-kpis dt, .ai-kpi dt) { font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); }
+
+/* ── المشهد الداكن في رأس الملف: سطح واحد بلا تدرّج ولا زوايا ── */
+.calm :is(.la-org-hero, .tx-hero, .pay-hero, .ai-hub-head, .cj-hero, .mc-day) { padding: var(--c6); margin: 0 0 var(--c5); border: 0; border-radius: 0; box-shadow: none; }
+.calm :is(.la-org-hero, .tx-hero, .pay-hero, .ai-hub-head, .cj-hero) { background: rgb(var(--rgb-brand-graphite)); }
+.calm :is(.ai-st, .cj-now) { border: 0; border-radius: 0; background: none; box-shadow: none; }
+.calm :is(.la-org-kpis span, .pay-kpis span) { padding: 0; border: 0; border-radius: 0; background: none; }
+
+/* ── الأفعال: الأساسي ممتلئ، وما سواه نص ── */
+.calm .btn-sm { min-height: var(--c-tap); border-radius: 0; font-size: var(--fs-md); }
+.calm .btn-sm.primary { padding: 0 var(--c5); font-weight: 600; }
+.calm .btn-sm.ghost { padding: 0 var(--c1); border-color: transparent; background: none; color: var(--brand-gold-deep); font-weight: 600; }
+.calm .btn-sm.ghost:hover:not(:disabled) { background: none; color: var(--brand-ink-text); text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+.calm .btn-sm.ghost:disabled { color: var(--brand-muted); }
+.calm :is(.la-org-hero, .tx-hero, .pay-hero, .ai-hub-head, .cj-hero) .btn-sm.ghost { color: var(--brand-gold-light); }
+.calm .la-link { font-size: var(--fs-md); color: var(--brand-gold-deep); text-decoration-thickness: 1px; text-underline-offset: 5px; }
+.calm :is(.icon-btn, .pf-more-btn, .refresh-btn, .page-btn) { border-radius: 0; box-shadow: none; }
+
+/* ── الحالة نص بلونه ── */
+.calm :is(.la-chip, .status-badge, .source-badge, .interest-badge, .ai-chip, .cj-tag, .ops-badge) { padding: 0; border: 0; border-radius: 0; background: none; font-size: var(--fs-sm); font-weight: 400; }
+.calm .la-chip { color: var(--brand-muted); }
+.calm .la-chip.warn { color: var(--st-warn-text); }
+.calm .la-chip.ok { color: var(--st-ok-text); }
+.calm .la-chip.bad { color: var(--st-bad); }
+.calm .la-row > .la-chip + .la-chip { margin-inline-start: var(--c2); }
+
+/* ── التبويبات: خط واحد ── */
+.calm :is(.la-tabs, .la-subtabs, .la-pills, .org-tabs, .mc-tabs, .cohort-tabs, .ai-seg, .pf-tabs) { display: flex; gap: 0 var(--c6); padding: 0; margin: 0 0 var(--c5); border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
+.calm :is(.la-tabs button, .la-subtabs button, .la-pill, .org-tabs button, .mc-tabs button, .cohort-tabs [role="tab"], .ai-seg button) {
+  min-height: 48px; padding: 0; margin-bottom: var(--c-hair); border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
+.calm :is(.la-tabs button, .la-subtabs button, .la-pill, .org-tabs button, .mc-tabs button, .cohort-tabs [role="tab"], .ai-seg button):hover { background: none; color: var(--brand-ink-text); }
+.calm :is(.la-tabs button.on, .la-subtabs button.on, .la-pill.on, .org-tabs button.on, .mc-tabs button.on, .ai-seg button.on, [role="tab"][aria-selected="true"]) { border-bottom-color: var(--brand-copper); background: none; box-shadow: none; color: var(--brand-ink-text); font-weight: 600; }
+
+/* ── الجداول: أسطر ── */
+:root:root .dash-body.calm .table-wrap { border: 0; border-radius: 0; box-shadow: none; background: none; }
+:root:root .dash-body.calm :is(.data-table, .la-table) :is(thead, thead tr, th) { background: var(--brand-cream-faint); }
+.calm :is(.data-table, .la-table) { background: none; }
+.calm :is(.data-table, .la-table) :is(th, td) { border: 0; border-bottom: 1px solid var(--brand-line); font-size: var(--fs-md); }
+.calm :is(.data-table, .la-table) th { font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); }
+.calm .data-table tbody tr:hover { background: none; }
+.calm :is(.data-table, .la-table) .btn-sm.primary { padding: 0 var(--c1); border-color: transparent; background: none; color: var(--brand-gold-deep); }
+
+/* ── الحقول ── */
+.calm :is(.search-input, .filter-select, .la-input, .la-form input, .la-form select, .la-form textarea, .la-row select, .la-table input, .la-table select):not([type="checkbox"], [type="radio"], [type="color"], [type="range"]) {
+  min-height: var(--c-tap); border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; box-shadow: none; font-size: var(--fs-md); }
+.calm :is(input, select, textarea):not([type="checkbox"], [type="radio"]):focus-visible { border-bottom-color: var(--brand-gold); }
+
+/* ── التنبيه والخطأ: جملة بلونها ── */
+.calm :is(.la-err, .load-err, .cj-alert, .ft-banner, .la-warn, .la-note, .flt-cap, .la-empty-note) { padding: var(--c2) 0; margin: var(--c2) 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.calm :is(.cj-alert, .la-warn, .ft-banner) { color: var(--st-warn-text); }
+
+/* ── ملف المشارك: رأس على السطح نفسه، ولمحة بلا صندوق ── */
+.calm .pf-head { padding: var(--c3) 0 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: var(--brand-cream-faint); box-shadow: none; }
+.calm .pf-glance { padding: 0; padding-inline-start: var(--c5); border-inline-start: 1px solid var(--brand-line-strong); border-radius: 0; background: none; }
+.calm .pf-glance :is(dt, dd) { font-size: var(--fs-sm); }
+.calm .pf-glance dd { font-size: var(--fs-body); font-weight: 400; }
+.calm .pf-now li > :is(button, span) { padding: var(--c3) 0; border: 0; border-top: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
+.calm .pf-now li small { font-size: var(--fs-sm); }
+.calm .pf-now { gap: var(--c5); }
+.calm :is(.pj-stage, .pj-item, .pj-node, .la-reqs li) { border: 0; border-bottom: 1px solid var(--brand-line); border-radius: 0; background: none; box-shadow: none; }
+.calm .pj-stage.now { border-inline-start: 2px solid var(--brand-copper); padding-inline-start: var(--c4); }
+.calm .pj-sum { padding: 0; border-radius: 0; background: none; }
+
+@media (max-width: 1100px) { .calm .la-grid2 { gap: 0; } }
+@media (max-width: 760px) {
+  .calm { --c-num: 32px; }
+  .calm :is(.stats-grid, .cj-kpis, .ai-kpis, .ag-kpis) { gap: var(--c4) var(--c6); }
+  .calm :is(.la-org-hero, .tx-hero, .pay-hero, .ai-hub-head, .cj-hero, .mc-day) { padding: var(--c5) var(--c4); }
+  .calm :is(.la-tabs, .la-subtabs, .la-pills, .org-tabs, .mc-tabs, .cohort-tabs, .ai-seg) { flex-wrap: nowrap; gap: 0 var(--c5); overflow-x: auto; }
+  .calm :is(.la-tabs button, .la-subtabs button, .la-pill, .org-tabs button, .mc-tabs button, .cohort-tabs [role="tab"], .ai-seg button) { flex: none; white-space: nowrap; }
+}
+
+/* ═══ ما بقي من صناديق الأقسام، بعائلاته (كُشف بفحص الصفحات وهي تعمل) ═══ */
+/* أقسام داخل الصفحة: خط فوقها ومسافة */
+.dash-body.calm :is(.ag-sec, .prog-card, .cs, .ja, .jt, .cj-phase, .ot-cohort, .tr-fw-row, .la-track-hero, .ph-head, .hb-dim, .gs-preview, .gs-group, .ct-fs, .exp-set, .cv-group, .ce-act, .mx-edit, .of-danger, .la-choice, .gs-pick, .eco-list, .demo-links, .ag-guide-eval fieldset, .la-model-grid > div) {
+  padding: var(--c4) 0; border: 0; border-top: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm .cj-phase::before, .dash-body.calm .ag-sec::before { display: none; }
+.dash-body.calm .prog-page .prog-cohorts { border: 0; border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm :is(.cps-ws-list, .cps-ws-empty, .ct-pane, .eco-scroll, .eco-apps, .dg-scroll, .jt-panel, .mbs-frame, .cj-planbar, .cj-pinned, .of-link, .of-chips, .cohort-link, .ce-source, .pay-creem, .ins-focus, .pf-obs-form, .gs-card, .mj-seg, .cj-group.together, .la-bulk) { border: 0; border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm :is(.cps-ws-list, .ct-pane) { border-inline-start: 1px solid var(--brand-line-strong); }
+.dash-body.calm .cps-ws-list { border-inline-start: 0; border-inline-end: 1px solid var(--brand-line-strong); }
+.dash-body.calm .cps-ws-row { border-bottom: 1px solid var(--brand-line); }
+.dash-body.calm .cps-ws-row.on { border-inline-start: 2px solid var(--brand-copper); background: none; box-shadow: none; }
+
+/* أسطر: خط تحت كل سطر */
+.dash-body.calm :is(.cohort-setup li, .cs-line, .gs-card, .ct-row, .demo-links-list li, .gd-res, .gd-msg, .gd-review-group, .gd-cases details, .gd-checks li, .ops-issues li, .ph-row, .cj-day, .cj-ms li, .ats-names, .ct-notes, .cj-imp-list li, .cj-plan, .cj-step, .pk-row, .wiz-steps li, .cohort-tile, .la-org-mark + div) {
+  border: 0; border-bottom: 1px solid var(--brand-line); border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm .cr-table tr { border: 0; border-radius: 0; }
+.dash-body.calm :is(.cr-late td, .cps-table :is(th, td), td.la-row-acts, .cv-row.over) { box-shadow: none; }
+
+/* بطاقات رحلة الدفعة: كل مرحلة سطر، والجارية وحدها بخط نحاسي */
+.dash-body.calm .cj-card { padding: var(--c4) 0; border: 0; border-top: 1px solid var(--brand-line); border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm .cj-card.st-active { padding-inline-start: var(--c4); border-inline-start: 2px solid var(--brand-copper); }
+.dash-body.calm .cj-card.edited { padding-inline-start: var(--c4); border-inline-start: 2px solid var(--brand-gold); }
+.dash-body.calm .cj-card.off { background: none; }
+.dash-body.calm :is(.cj-card:focus-visible, .cj-card:target, .cj-card.flash) { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+
+/* الشارات والعدادات الصغيرة: نص */
+.dash-body.calm :is(.tag, .ats-chip, .ops-pill, .ce-pill, .cj-dur, .cj-tag, .jt-chip, .jt-status, .la-lvl, .ins-n, .ins-key, .cj-days-count, .cj-today, .jt-none, .ats-result, .mc-verdict, .cj-over, .jm-alert, .cs-only, .gs-saved, .gs-conflict, .exp-warn, .demo-links-empty, .pf-empty-next, .eco-ent, .gd-flag, .wiz-notes, .la-form-notes, .la-rule, .k-cohort, .k-chain) {
+  padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--fs-sm); }
+.dash-body.calm :is(.tag-warn, .cj-over, .jm-alert, .exp-warn, .gs-conflict) { color: var(--st-warn-text); }
+
+/* ما يُختار بالنقر: نص، والمختار بخط نحاسي تحته */
+.dash-body.calm :is(.flt-preset, .cps-board-step, .cps-board-card, .cs-opt, .pf-tl-chip, .status-btn, .nr-preset, .mj-seg button, .ag-seg button, .ex-kpis span, .hb-seg button, .cv-seg button, .j-mode button, .jt-act, .fb-acts button) {
+  min-height: var(--c-tap); padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
+.dash-body.calm :is(.flt-preset, .cps-board-step, .cs-opt, .pf-tl-chip, .status-btn, .nr-preset, .mj-seg button, .ag-seg button, .hb-seg button, .cv-seg button, .j-mode button):is(.on, .active, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) { border-bottom-color: var(--brand-copper); color: var(--brand-ink-text); font-weight: 600; }
+.dash-body.calm .flt-preset b { min-width: 0; padding: 0; border-radius: 0; background: none; color: inherit; font-size: inherit; font-weight: inherit; }
+.dash-body.calm :is(.flt-presets, .cps-board ol, .cs-opts, .status-changer, .nr-presets, .flt-row:has(> .cps-flag), .mj-seg, .ag-seg, .hb-seg, .cv-seg, .j-mode, .pf-tl-chips) { display: flex; flex-wrap: wrap; gap: 0 var(--c5); padding: 0; border: 0; border-radius: 0; background: none; }
+
+/* خيارات القرار: سطر واضح لكل خيار */
+.dash-body.calm :is(.dz-choice, .wiz-choice, .ct-opt, .la-choice-opt, .gss-choice, .dz-levels button) { padding: var(--c3) 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm :is(.dz-choice, .wiz-choice, .ct-opt, .la-choice-opt, .gss-choice, .dz-levels button):is(.on, :has(input:checked), [aria-pressed="true"], [aria-checked="true"]) { border-bottom: 2px solid var(--brand-copper); font-weight: 600; }
+
+/* أزرار الأدوات: نص */
+.dash-body.calm :is(.refresh-btn, .flt-chip-clear, .ats-btn:not(.primary), .jt-open, .ja-add, .jt-add, .cps-rowdoc, .cps-rowdoc-btn, .ats-x, .hb-ed-tools button, .icon-btn, .jt-nudge) { min-height: var(--c-tap); border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font-size: var(--fs-md); }
+.dash-body.calm :is(.refresh-btn, .flt-chip-clear, .jt-open, .ja-add, .jt-add) { padding: 0; }
+.dash-body.calm .flt-chip { padding: 0; background: none; color: var(--brand-ink-text); font-size: var(--fs-sm); }
+.dash-body.calm .flt-row { gap: var(--c1) var(--c5); }
+.dash-body.calm :is(.pf-contact a, .cj-hero-btn) { border: 0; border-radius: 0; background: none; }
+
+/* أرقام طلبات التواصل: كبقية الأرقام، والمختار بخط */
+.dash-body.calm .fcards { gap: var(--c4) var(--c7); }
+.dash-body.calm .fcard { flex: 0 1 auto; padding: 0 0 var(--c2); border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm .fcard.on { border-bottom-color: var(--brand-copper); }
+.dash-body.calm .fcard-v { font-size: var(--c-num); font-weight: 200; line-height: 1.3; color: var(--ui-text-graphite); }
+.dash-body.calm :is(.fcard-l, .fcard-s) { font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); }
+
+/* رسوم الخط الزمني والأشرطة: لون البيانات يبقى، والزوايا مستقيمة */
+.dash-body.calm :is(.ja-fill, .ja-label, .ja-months span, .jt-phase, .jt-stage, .jt-trackbar, .jt-slot, .jt-m-phase-head, .jt-m-cards > *, .jt-cards > *, .jt-m-track, .j-strip, .j-strip-bar, .mc-gauge-bar, .mc-gauge-bar i, .vs-share-bar, .la-cell, .la-matrix td, .hb-page, .mb-vol, .ft-switch, .la-org-mark, .cs-n, .pj-no, .jm-totals, .lc-bar, .prg-bar) { border-radius: 0; box-shadow: none; }
+.dash-body.calm .ft-switch { padding: 0; border: 0; border-top: 1px solid var(--brand-line-strong); padding-top: var(--c4); background: none; }
+
+/* النوافذ فوق الصفحة: حواف مستقيمة */
+.dash-body.calm :is(.mi-form, .ats, .mid-box, .cps-dl-menu, .pf-menu, .of, .pt-cols-menu) { border-radius: 0; }
+.dash-body.calm .cj-savebar { border-radius: 0; }
+
+/* صفحة سجل مفتوح (.calm-file): «كل كذا» يدل على القسم، فعنوان الصفحة هو اسم صاحب الملف. واسم القسم مسموع لقارئ الشاشة */
+.calm-file > .page-header:not(:has(.page-status)) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.calm-file > .page-header .page-title { font-size: var(--fs-md); font-weight: 400; color: var(--brand-muted); }
+.dash-body.calm-file :is(.pf-id-main h3, .la-card:first-of-type > .la-row:first-child h2) { font-size: var(--fs-display); font-weight: 300; line-height: 1.5; color: var(--ui-text-graphite); }
+.dash-body.calm-file .la-org-hero h2 { font-size: var(--fs-display); font-weight: 300; line-height: 1.5; color: var(--ui-on-fill); }
+.dash-body.calm-file .payf { display: block; }
+/* التوجيه الذي يكرر عنوان الصفحة نفسه: مسموع لا مرئي */
+.dash-body.calm .ai-hub-head h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* خط واحد لا خطان بين التبويبات وأول قسم */
+.dash-body.calm :is(.la-tabs, .la-subtabs, .org-tabs, .mc-tabs, .cohort-tabs, .pf-head) + :is(.la-card, .card),
+.dash-body.calm :is(.la-tabs, .la-subtabs, .org-tabs, .mc-tabs, .cohort-tabs, .pf-head) + * > :is(.la-card, .card):first-child { border-top: 0; padding-top: 0; }
+
+/* الحالتان المتجاورتان بينهما فاصل */
+.dash-body.calm .la-chip + .la-chip { margin-inline-start: var(--c3); }
+.dash-body.calm .pay-hero.mc-hero :is(.mc-hold, p.bad, .la-chip.bad, .la-err) { color: var(--st-bad-dark); }
+
+/* كل حقل كتابة: خط تحته، ومساحة النص بلا صندوق */
+.dash-body.calm :is(input, select, textarea):not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]) { border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; box-shadow: none; font-size: var(--fs-body); }
+.dash-body.calm :is(input, select):not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]) { min-height: var(--c-tap); }
+.dash-body.calm :is(input, select, textarea):not([type="checkbox"], [type="radio"]):focus-visible { border-bottom-color: var(--brand-gold); }
+
+/* خلايا الجدول الثابتة على أرضية الصفحة نفسها */
+.dash-body.calm :is(.cps-table :is(th, td), td.la-row-acts, .prg-table :is(th, td)) { background-color: var(--brand-cream-faint); box-shadow: none; }
+.dash-body.calm .cps-ws-row, .dash-body.calm .cps-ws-row:hover { background: none; }
+@media (max-width: 720px) { .dash-body.calm .data-table td.la-row-acts { position: static; } }
+
+/* التقدم الموحد والمنظومة: أرقامها كبقية الأرقام، وصف الهاتف سطر */
+.dash-body.calm :is(.prg-stat, .eco-kpi, .eco-stats > *, .eco-cross > *) { padding: 0 0 var(--c2); border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm .prg-stat.on { border-bottom-color: var(--brand-copper); }
+.dash-body.calm :is(.prg-stat b, .eco-kpi b) { font-size: var(--c-num); font-weight: 200; line-height: 1.3; }
+.dash-body.calm .prg-table tr { border-radius: 0; box-shadow: none; }
+/* لمحة «أين هو الآن» تبدأ من خط الرأس نفسه */
+.dash-body.calm .pf-now li > :is(button, span) { border-top: 0; padding-top: 0; }
+.dash-body.calm :is(.ai-sw-row span, .ag-st) { background: none; }
+.dash-body.calm fieldset.of-field { padding: 0; border: 0; }
+.dash-body.calm .prg-density { display: inline-flex; gap: 0 var(--c4); }
+/* ما يعلو الصفحة أرضيته صلبة دائمًا */
+.dash-body.calm [role="dialog"].hb-editor { background: var(--brand-white); }
+/* خريطة الرحلة (shared/css/journey-map.css) سطح داكن بطبيعته، ونصها فاتح: تبقى أرضيتها وتستقيم حوافها */
+.dash-body.calm .jm { border-radius: 0; box-shadow: none; }
+/* الثابت عند التمرير أرضيته أرضية الصفحة، فلا يمر النص تحته */
+.dash-body.calm :is(.org-tabs, .hb-tabs, .st-index, .pf-tabs) { background: var(--brand-cream-faint); }
+/* النص على المشهد الداكن فاتح بدرجاته */
+.dash-body.calm .la-org-hero :is(.la-meter-num, small) { color: rgba(var(--rgb-brand-white), .74); }
+.dash-body.calm :is(.pay-hero, .la-org-hero, .ai-hub-head) .la-chip.ok { color: var(--st-ok-dark); }
+.dash-body.calm :is(.pay-hero, .la-org-hero, .ai-hub-head) .la-chip.warn { color: var(--st-warn-dark); }
+.dash-body.calm :is(.pay-hero, .la-org-hero, .ai-hub-head) .la-chip.bad { color: var(--st-bad-dark); }
+.dash-body.calm .cr-turn.t-admin { color: var(--brand-gold-deep); font-weight: 600; }
+.dash-body.calm .eco-facts { display: flex; flex-wrap: wrap; gap: var(--c4) var(--c7); border: 0; background: none; }
+.dash-body.calm .eco-facts li { padding: 0; border: 0; border-radius: 0; background: none; }
+.dash-body.calm .eco-facts b { font-size: var(--c-num); font-weight: 200; line-height: 1.3; }
+.dash-body.calm .jm :is(h2, h3, h4) { color: inherit; }
+.dash-body.calm .ats-chip.new { color: var(--brand-gold-deep); }
+.dash-body.calm .gss-choice.on, .dash-body.calm .gss-choice.on span { color: var(--brand-ink-text); }
+:root .dash-body.calm .la-table.cps-table tr:not(.cps-group-row) > :is(th, td) { background-color: var(--brand-cream-faint); box-shadow: none; }
+/* الشريط على المشهد الداكن: مجراه خافت، فالصفر يُقرأ صفرًا */
+.dash-body.calm .la-org-hero .la-meter-bar { background: color-mix(in srgb, var(--ui-on-fill) 16%, transparent); }
+/* مرشّح بضغطة: المختار نص ذهبي تحته خط، كالتبويب */
+.dash-body.calm button.la-chip { min-height: var(--c-tap); border-bottom: 2px solid transparent; }
+.dash-body.calm button.la-chip.on { background: none; color: var(--brand-gold-deep); font-weight: 600; border-bottom-color: var(--brand-copper); }
+@media (min-width: 1101px) { .dash-body.calm .data-table td.la-row-acts { white-space: nowrap; } }
+.org-fin-rows > summary { min-height: var(--c-tap); display: flex; align-items: center; cursor: pointer; color: var(--brand-gold-deep); font-weight: 600; }
+.dash-body.calm :is(.cj-of, .cj-dur) { display: block; font-weight: 400; color: var(--brand-muted); }
+.dash-body.calm :is(.ats, [role="dialog"]) :is(.btn-sm, .btn, button.primary) { border-radius: 0; }
+.dash-body.calm .jt-cards { gap: var(--c4) var(--c6); }
+.dash-body.calm .jt-cards div { min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.dash-body.calm .prg-cards { gap: 0; }
+:root .dash-body.calm .prg-cards .prg-card { border: 0; border-bottom: 1px solid var(--brand-line); border-radius: 0; background: none; box-shadow: none; padding: var(--c4) 0; }
+/* تقدم الجهة تحت القيمة: أربعة في صف واحد */
+.dash-body.calm .org-funnel { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--c4) var(--c5); margin: var(--c5) 0; }
+.dash-body.calm .org-funnel span { height: 2px; border-radius: 0; }
+.dash-body.calm .org-funnel b { font-weight: 600; }
+/* المسارات مرشّحات لا تبويبات: تلتف ولا تدفع الصفحة */
+.dash-body.calm .la-pills { flex-wrap: wrap; }
+/* رأس الجهة: زر واحد ذهبي، والرابط مطوي حتى يُطلب */
+.dash-body.calm .la-org-hero :is(a, button).primary { display: inline-flex; align-items: center; background: var(--brand-gold-light); border-color: transparent; color: rgb(var(--rgb-brand-graphite)); }
+.dash-body.calm .la-org-hero .la-row > div { border: 0; padding: 0; }
+.dash-body.calm .org-companion { margin-inline-start: var(--c3); }
+.org-link > summary { min-height: var(--c-tap); display: inline-flex; align-items: center; cursor: pointer; color: var(--brand-gold-light); font-weight: 600; }
+/* فهرس الإعدادات: عمود جانبي على الحاسوب، وفوق المحتوى على الهاتف */
+.dash-body.calm .st-index { padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+.dash-body.calm .st-index .la-link { text-decoration: none; font-weight: 400; color: var(--ui-text-graphite); min-height: var(--c-tap); }
+@media (max-width: 1100px) { .dash-body.calm .st-index { border-bottom: 1px solid var(--brand-line-strong); padding-bottom: var(--c4); margin-bottom: var(--c5); } }
+.dash-body.calm .pay-kpis b[dir="ltr"] { text-align: end; }
+.dash-body.calm :is(.org-tabs, .pf-tabs, .la-tabs) + .stack > div:first-child > :is(.la-card, .card):first-child { border-top: 0; padding-top: 0; }
+.dash-body.calm :is(.of-label, .of-field > span) { font-size: var(--fs-sm); font-weight: 600; }
+/* النص المسموع داخل جدول يتمرر يبقى في جدوله، فلا يوسّع الصفحة على الهاتف */
+.dash-body.calm .table-wrap { position: relative; }
+/* المرشّح الصفري أهدأ بلونه لا بشفافيته، فيبقى مقروءًا */
+.dash-body.calm .flt-preset.zero:not(.on) { opacity: 1; color: var(--brand-muted); }
+/* المرحلة غير الإلزامية: خط متقطع كما في مفتاح الخط الزمني */
+.dash-body.calm .cj-card.opt { border-top-style: dashed; }
+.dash-body.calm .pay-form > *, .dash-body.calm .pay-form :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+.dash-body.calm .pay-creem:not(.bad) { padding: 0; border: 0; background: none; border-radius: 0; }
+@media (max-width: 720px) { .dash-body.calm .pay-form { grid-template-columns: minmax(0, 1fr); } }
+.dash-body.calm :is(input, textarea)::placeholder { color: var(--brand-muted); opacity: 1; }
+.dash-body.calm .la-campaign input::placeholder { color: color-mix(in srgb, var(--ui-on-fill) 72%, transparent); }
+/* رابط وزر في صف واحد على خط واحد */
+.dash-body.calm .la-row > :is(a, button).btn-sm { display: inline-flex; align-items: center; justify-content: center; }

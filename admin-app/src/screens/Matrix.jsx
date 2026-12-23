@@ -391,7 +391,7 @@ export default function Matrix({ canWrite, tab, id }) {
   const t = TABS.some(([k]) => k === tab) ? tab : 'overview';
   const go = (k, rid = null) => navigate({ ctx: 'matrix', tab: k, id: rid });
   return (
-    <div className="dash-body">
+    <div className="dash-body calm">
       <PageHeader eyebrow="المنتج الثاني" title="مصفوفة التأثير" mark={<ImpactMatrixSymbol />} domain="matrix.sunkvalue.com" desc={<><bdi dir="ltr">matrix.sunkvalue.com</bdi> · التسجيلات وخطط الجهات وتقاريرها</>}
         status={!canWrite ? 'عرض فقط' : null} />
       <nav className="la-tabs" aria-label="أقسام المصفوفة">
