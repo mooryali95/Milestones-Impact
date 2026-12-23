@@ -152,7 +152,7 @@ test('375: التفاصيل درج سفلي على الهاتف، وEsc يغلق
   await btn.click();
   await expect(page.getByRole('navigation', { name: 'التنقل السريع' })).toBeVisible();
   await expect(pop).toBeVisible();
-  expect(await page.evaluate(() => !!document.elementFromPoint(innerWidth / 2, innerHeight - 20)?.closest('.jt-pop'))).toBe(true);
+  await expect.poll(() => page.evaluate(() => !!document.elementFromPoint(innerWidth / 2, innerHeight - 20)?.closest('.jt-pop'))).toBe(true);
   await page.keyboard.press('Escape');
   await expect(pop).toHaveCount(0);
   await expect(btn).toBeFocused();
