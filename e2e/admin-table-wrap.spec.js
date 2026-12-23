@@ -80,7 +80,7 @@ test.describe('الهاتف بطبقة الهاتف', () => {
     expect(m).toEqual({ wrap: 'block', ox: 'auto', table: 'table', scrolls: true, fits: true });
     await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     // ولا جدول في اللوحة يُحوَّل إلى display: block في هذه الطبقة (سوى جداول البطاقات .la-cards بتخطيطها المقصود)
-    await expect.poll(async () => await page.evaluate(() => [...document.querySelectorAll('.dash-body table:not(.la-matrix, .la-cards)')].filter((t) => getComputedStyle(t).display === 'block').length)).toBe(0);
+    await expect.poll(async () => await page.evaluate(() => [...document.querySelectorAll('.dash-body table:not(.la-matrix, .la-cards, .pt-table)')].filter((t) => getComputedStyle(t).display === 'block').length)).toBe(0);
     await expect(page.getByRole('table').first()).toBeVisible();
   });
 });

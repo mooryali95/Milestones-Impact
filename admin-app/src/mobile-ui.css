@@ -98,12 +98,12 @@
      كل جدول في حاوية: .table-wrap، أو TableWrap (.la-tscroll) التي لا صندوق لها على الحاسوب، أو حاوية تمرير خاصة بشاشته،
      فلا يُحوَّل جدول إلى display: block في هذه الطبقة */
   :root[data-mobile-ui="on"] .dash-body .table-wrap { max-width: 100%; overflow-x: auto; }
-  :root[data-mobile-ui="on"] .dash-body .table-wrap > table:not(.la-matrix) { min-width: max-content; }
+  :root[data-mobile-ui="on"] .dash-body .table-wrap > table:not(.la-matrix, .pt-table) { min-width: max-content; }
   :root[data-mobile-ui="on"] .dash-body .la-tscroll { display: block; max-width: 100%; overflow-x: auto; }
   /* والاحتياط العام دون 720 (admin.css: .la-card table و.cps-table) يُبطَل تحت العلم: الجدول في حاويته يبقى جدولًا.
      ومعها حاويات المكونات المشتركة التي تستوردها اللوحة (المختبر والخط الزمني ولوحة الإجابات وتقرير 360)، فلها تمريرها.
-     وجداول البطاقات (.la-cards) خارج هذا، فتخطيطها بطاقة لكل صف مقصود */
-  :root[data-mobile-ui="on"] .dash-body :is(.table-wrap, .la-tscroll, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) > table:not(.la-matrix, .la-cards) { display: table; max-width: none; overflow: visible; }
+     وجداول البطاقات (.la-cards و.pt-table) خارج هذا، فتخطيطها بطاقة لكل صف مقصود */
+  :root[data-mobile-ui="on"] .dash-body :is(.table-wrap, .la-tscroll, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) > table:not(.la-matrix, .la-cards, .pt-table) { display: table; max-width: none; overflow: visible; }
   /* وجدولا خريطة الرحلة (JourneyMap): من عند المرحلة، والجدول المخفي لقارئ الشاشة، يبقيان جدولين وبلا حاوية تمرير (عرضهما من حاويتهما) */
   :root[data-mobile-ui="on"] .dash-body .jm table { display: table; max-width: none; }
   :root[data-mobile-ui="on"] .dash-body :is(.la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) { max-width: 100%; overflow-x: auto; }

@@ -36,7 +36,7 @@ describe('أعمدة المشاركين', () => {
     const s = mem();
     expect(readCols(colsKey('a@x.com'), s)).toEqual(DEFAULT_COLS);
     expect(writeCols({ levels: true, joined: false }, colsKey('a@x.com'), s)).toBe(true);
-    expect(readCols(colsKey('A@x.com'), s)).toEqual({ levels: true, joined: false });
+    expect(readCols(colsKey('A@x.com'), s)).toEqual({ ...DEFAULT_COLS, levels: true });
     expect(readCols(colsKey('b@x.com'), s)).toEqual(DEFAULT_COLS);
     expect(colsClass({ levels: true, joined: true })).toBe('show-levels show-joined');
   });

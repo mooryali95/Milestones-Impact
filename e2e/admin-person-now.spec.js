@@ -94,12 +94,14 @@ test('الفصول في «المبادرة» وحده: «التعلم» يشير
   await expect(cap.locator('[data-chapter="stakeholders"] button')).toHaveCount(0);
 });
 
-test('عمود «بانتظار» في قائمة المشاركين من الحقيقة نفسها', async ({ page }) => {
+test('سطر المشارك في القائمة من الحقيقة نفسها: ما ينتظر الإدارة «راجع»، وما عنده بنصه', async ({ page }) => {
   await setup(page, '#/leaders/participants');
-  await expect(page.locator('td[data-label="بانتظار"]')).toHaveCount(3);
-  await expect(page.locator('td[data-label="بانتظار"]').nth(0)).toContainText('الإدارة · 2');
-  await expect(page.locator('td[data-label="بانتظار"]').nth(1)).toContainText('المشارك · 1');
-  await expect(page.locator('td[data-label="بانتظار"]').nth(2)).toContainText('لا شيء');
+  const row = (i) => page.locator('tr[data-pid]').nth(i);
+  await expect(page.locator('tr[data-pid]')).toHaveCount(3);
+  await expect(row(0).locator('.col-now')).toContainText('مراجعتك: بندان');
+  await expect(row(0).getByRole('button', { name: /^راجع/ })).toBeVisible();
+  await expect(row(1).locator('.col-now')).toContainText('بند أُعيد له');
+  await expect(row(2).locator('.col-act button')).toHaveCount(0);
 });
 
 test('المسار المرئي في «الرحلة»: عقدة لكل مرحلة، والحالية مبرزة، والنقر ينزل إليها', async ({ page }) => {

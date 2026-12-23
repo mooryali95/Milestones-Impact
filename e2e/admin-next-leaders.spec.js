@@ -51,10 +51,10 @@ test('قائمة المشاركين: شريط الفلترة الموحّد، و
   await setup(page);
   const rows = page.locator('.data-table tbody tr');
   await expect(rows).toHaveCount(2);
-  await expect(page.getByText('وت', { exact: true })).toBeVisible();
   await page.getByLabel('بحث', { exact: true }).fill('omar');
   await expect(rows).toHaveCount(1);
   await page.getByLabel('بحث', { exact: true }).fill('');
+  await page.getByRole('button', { name: /^تصفية/ }).click();
   await page.getByRole('combobox', { name: 'المسارات' }).selectOption('M1I1L2');
   await expect(rows).toHaveCount(1);
   await page.getByRole('combobox', { name: 'المسارات' }).selectOption('');
@@ -71,6 +71,7 @@ test('قائمة المشاركين: شريط الفلترة الموحّد، و
   await expect.poll(() => page.url()).toContain('status=enrolled');
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click().catch(() => {});
+  await page.getByRole('button', { name: 'تصفية (1)' }).click();
   await expect(page.getByRole('combobox', { name: 'الحالات' })).toHaveValue('enrolled');
   await page.getByRole('button', { name: 'مسح الكل' }).click();
   await expect(page.getByRole('combobox', { name: 'الحالات' })).toHaveValue('');
@@ -212,8 +213,9 @@ test('قائمة المشاركين: «أين توقف» للمتعثر قبل �
   await expect(rows).toHaveCount(3);
   const row = rows.filter({ hasText: 'هند السالم' });
   await expect(row).toContainText('القياس جارٍ');
-  await expect(row).toContainText('أجاب 42 من 63، وبقي 21');
-  await expect(row.getByRole('meter', { name: 'أجاب: 42 من 63' })).toBeVisible();
+  await expect(row).toContainText('42 من 63');
+  await expect(row.locator('.col-now')).toHaveAttribute('title', 'أجاب 42 من 63، وبقي 21');
+  await expect(row.getByRole('img', { name: 'المحطة 2 من 6: القياس' })).toBeVisible();
   // من اعتُمد لا يحمل شارة توقف
   await expect(rows.filter({ hasText: 'Omar Ali' })).not.toContainText('معتمد');
   const chip = page.getByRole('button', { name: /لم يكمل التسجيل/ });
@@ -260,6 +262,8 @@ test('قائمة المشاركين: وسم «مستعجل» وعرضه السر
   await expect(rows.filter({ hasText: 'ماجد الحربي' })).toContainText('طُلبت الإعادة');
   // من جهده طبيعي بلا وسم
   await expect(rows.filter({ hasText: 'Omar Ali' })).not.toContainText('مستعجل');
+  // العروض الأقل استعمالًا تحت «المزيد» بأعدادها
+  await page.getByRole('group', { name: 'عروض سريعة' }).getByRole('button', { name: /^المزيد/ }).click();
   await expect(page.getByRole('button', { name: /طُلبت منهم الإعادة/ })).toContainText('1');
   const chip = page.getByRole('button', { name: /أجابوا باستعجال/ });
   await expect(chip).toContainText('1');

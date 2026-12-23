@@ -1603,23 +1603,7 @@ tr.ct-on > td { background: var(--gold-pale); }
 .ph-page .la-ready, .ph-page .la-health { margin: 14px 0; }
 .la-ready-done summary { cursor: pointer; padding: 6px 0; font-size: .84rem; }
 
-/* ── المشاركون: طبقات الأعمدة (تصور تبويبات الإدارة 2026-11-24، المرحلة أ2) ──
-   دائمًا: التحديد والاسم والحال وأين توقف وبانتظار. عند الاتساع (1280 فأكثر): الجهة والمسار. اختيارية بمنتقي «الأعمدة»:
-   المستويات الثلاثة والتسجيل. الإخفاء فوق 640 وحده، فبطاقات الهاتف كما هي بكل قيمها */
-@media (min-width: 641px) {
-  .pt-table:not(.show-levels) .col-levels, .pt-table:not(.show-joined) .col-joined { display: none; }
-  /* الاسم ثابت عند التمرير الأفقي، ومعه خانة التحديد قبله */
-  .pt-table .col-pick, .pt-table .col-name { position: sticky; z-index: 1; background: var(--off-white); }
-  .pt-table thead .col-pick, .pt-table thead .col-name { background: inherit; z-index: 2; }
-  .pt-table .col-pick { inset-inline-start: 0; box-sizing: border-box; inline-size: 44px; min-inline-size: 44px; max-inline-size: 44px; padding-inline: 10px; }
-  .pt-table .col-name { inset-inline-start: 0; box-shadow: inset -1px 0 0 var(--line); }
-  [dir="rtl"] .pt-table .col-name { box-shadow: inset 1px 0 0 var(--line); }
-  .pt-table.has-pick .col-name { inset-inline-start: 44px; }
-  .pt-table tbody tr:hover .col-pick, .pt-table tbody tr:hover .col-name { background: inherit; }
-}
-@media (min-width: 641px) and (max-width: 1279px) {
-  .pt-table .col-wide { display: none; }
-}
+/* ── المشاركون: منتقي «الأعمدة»، والجدول نفسه في people.css ── */
 .pt-cols { position: relative; }
 /* اعتماد المتطلبات دفعة واحدة من «قرارات اليوم» (Inbox.jsx) */
 .inbox-list li > input[type="checkbox"], .inbox-req input[type="checkbox"] { inline-size: 24px; block-size: 24px; margin: 0; accent-color: var(--petrol-s); cursor: pointer; }
@@ -1646,9 +1630,6 @@ tr.ct-on > td { background: var(--gold-pale); }
 .xsp-edit { display: grid; gap: 6px; margin-top: 6px; }
 
 
-/* المرحلة 9: كثافة جدول المشاركين (مضغوط للعريض وحده)، والصف 32 بكسل على الأقل */
-.pt-table.pt-compact td { padding-block: 4px; line-height: 1.3; }
-.pt-table.pt-compact tbody tr { height: 32px; }
 .pt-table .pt-track { white-space: nowrap; }
 .pt-table tbody tr:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: -2px; }
 

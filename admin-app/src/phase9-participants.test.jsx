@@ -11,7 +11,7 @@ import FilterBar from './FilterBar.jsx';
 import { ExportDialog } from './ExportButton.jsx';
 import { chosenColumns } from './exports.js';
 import { UIProvider } from './ui.jsx';
-import { DENSITY_KEY, pickedOutside, readDensity, rovingNext, TEST_VIEW, visibleBase, Waiting, Where, writeDensity } from './screens/Participants.jsx';
+import { DENSITY_KEY, pickedOutside, readDensity, rovingNext, TEST_VIEW, visibleBase, writeDensity } from './screens/Participants.jsx';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let host, root;
@@ -42,29 +42,12 @@ describe('trackName: اسم المسار من مصدر واحد', () => {
   });
 });
 
-describe('«بانتظار» الفارغة', () => {
-  it('شرطة خافتة مخفية عن قارئ الشاشة، ونص sr-only «لا شيء»', () => {
-    render(<Waiting w={{ who: null }} />);
-    expect(host.querySelector('[aria-hidden="true"]').textContent).toBe('—');
-    expect(host.querySelector('.sr-only').textContent).toBe('لا شيء');
-    render(<Waiting w={{ who: 'admin', n: 2, text: 'x' }} />);
-    expect(host.textContent).toBe('الإدارة · 2');
-  });
-  it('العمود يُخفى إن لم ينتظر أحد من الظاهرين، والفرز به باقٍ في SORTS', () => {
+describe('عمود «المطلوب»', () => {
+  it('لا يُفرز به إن لم ينتظر أحد من الظاهرين، والفرز به باقٍ في SORTS', () => {
     const p = src('screens/Participants.jsx');
     expect(p).toMatch(/const showWaiting = shown\.some\(\(p\) => p\.waiting\?\.who\)/);
-    expect(p).toMatch(/\{showWaiting && <SortTh k="waiting"/);
+    expect(p).toMatch(/\{showWaiting \? <SortTh k="waiting"/);
     expect(p).toMatch(/waiting: \(p\) =>/);
-  });
-});
-
-describe('التقدم بمكون Meter', () => {
-  it('من يجيب على القياس يرى Meter بمقامه بدل progress', () => {
-    render(<Where o={{ step: 'assessment_doing', label: 'يجيب', total: 30, answered: 12, remaining: 'بقي 18' }} />);
-    const m = host.querySelector('[role="meter"]');
-    expect(m.getAttribute('aria-valuenow')).toBe('12');
-    expect(m.getAttribute('aria-valuemax')).toBe('30');
-    expect(host.querySelector('progress')).toBeNull();
   });
 });
 
