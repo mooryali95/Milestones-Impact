@@ -662,7 +662,9 @@ export async function journeyFile(participantId: string, base: any, capItems: an
   // mute (جهة المشارك في برنامج السبرنتات، orgMute): ما يخص سبرنتاته لا يدخل السجل أصلًا
   const mute = scope.mute || null;
   const reqs = mute ? (reqs0 as any[]).filter((r) => !mute.req(r)) : reqs0;
-  const history = [...(history0 as any[]), ...(ctlHist as any[])].filter((h) => !(mute && h?.action === 'due.extend' && mute.stage(h.after?.stage_key)));
+  const history = [...(history0 as any[]), ...(ctlHist as any[])].filter((h) => !(mute && h?.action === 'due.extend' && mute.stage(h.after?.stage_key))
+    // والجهة لا ترى تمديد مرحلة ليست في رحلته الآن (برنامج سابق): اسمها قد يكون سبرنتًا خاصًا
+    && !(scope.audience === 'coord' && h?.action === 'due.extend' && h.after?.stage_key && Array.isArray(journey) && !journey.some((s: any) => s.key === h.after.stage_key)));
   const returnNotes = new Map((returned as any[]).filter((x) => x?.feedback_ar).map((x) => [String(x.id), String(x.feedback_ar)]));
   const participantEmail = base?.participant?.email || null;
   const overrides = (ovr as any[]).filter((o) => (!programId || o.program_id === programId) && !mute?.stage(o.stage_key));

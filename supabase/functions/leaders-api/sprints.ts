@@ -12,7 +12,7 @@ import { cleanConfig, cleanStageRules, DIMENSIONS, hardcodedFacts, LEVELS, stage
 import { journeyChanged } from './notice-rules.js';
 import * as OB from './observations.ts';
 import { journeyFor } from './participant.ts';
-import { defaultProgramId, firstVersion, journeyDefinition, personalDefinition } from './programs.ts';
+import { defaultProgramId, firstVersion, journeyDefinition, personalDefinition, publishedState } from './programs.ts';
 import { missingFunction } from './rpc-missing.ts';
 import { autoCounts, cleanSprintRule, isSprint, isSprintReading, relinkRules, SPRINT_MAX, sprintIssues, sprintLayout, sprintReviewOpen, sprintRule, sprintSettings, TRACK_KEYS, tracksAt } from './sprint.js';
 import { type Library, liveSprintLoads, type Loads, sprintLibrary } from './sprint-library.ts';
@@ -48,6 +48,9 @@ async function rowsOf(pid: string): Promise<Live> {
   ]);
   return { stages: must(st) ?? [], requirements: must(rq) ?? [] };
 }
+// معالم البرنامج بأسمائها ومراحلها وحدها، للعرض تحت كل سبرنت
+const marksOf = async (pid: string) => ((must(await db.from('program_milestones').select('*').eq('program_id', pid).order('sort')) || []) as any[])
+  .filter((m) => m.active !== false && m.stage_key).map((m) => ({ id: m.id, stage_key: m.stage_key, title_ar: m.title_ar }));
 // بصمة التوزيع، أو null إن لم يُطبَّق الترحيل
 async function stampOf(pid: string): Promise<string | null> {
   const { data, error } = await db.rpc('sprint_stamp', { p_program: pid });
@@ -68,14 +71,14 @@ export async function sprintBoard(b: Body) {
   const pr = await programRow(b.program_id);
   // البصمة قبل الصفوف: تعديل يقع بينهما يُرد عند الحفظ تعارضًا، ولا يمر بصمت
   const stamp = await stampOf(pr.id);
-  const [rows, library, loads, cohorts] = await Promise.all([
-    rowsOf(pr.id), sprintLibrary(), liveSprintLoads(),
+  const [rows, library, loads, milestones, cohorts] = await Promise.all([
+    rowsOf(pr.id), sprintLibrary(), liveSprintLoads(), marksOf(pr.id),
     db.from('cohorts').select('id, name, status, program_version_id').eq('program_id', pr.id).then((r: any) => (must(r) || []) as any[]),
   ]);
   return {
     success: true, ready: stamp !== null, ...(stamp === null ? { message: NOT_MIGRATED_AR } : {}),
     program: { id: pr.id, name: pr.name, is_default: !!pr.is_default, archived_at: pr.archived_at || null },
-    stamp: stamp ?? '', ...rows, library, loads, settings: sprintSettings(rows.stages), templates: SPRINT_TEMPLATES,
+    stamp: stamp ?? '', ...rows, milestones, published: await publishedState(pr, rows), library, loads, settings: sprintSettings(rows.stages), templates: SPRINT_TEMPLATES,
     cohorts: cohorts.map((c) => ({ id: c.id, name: c.name, status: c.status, program_version_id: c.program_version_id || null })),
   };
 }
@@ -301,7 +304,7 @@ export async function sprintSave(a: Admin, b: Body) {
   if (errors.length) throw new Fail(errors[0].msg, 400, 'sprints', { issues: errors });
   const issues = plan.issues.filter((x) => x.level === 'warn');
   const writes = plan.changed.stages.length + plan.changed.requirements.length + plan.milestones.length;
-  if (!writes) return { success: true, stamp, ...now, issues };
+  if (!writes) return { success: true, stamp, ...now, milestones: await marksOf(pr.id), published: await publishedState(pr, now), issues };
   const { data, error } = await db.rpc('apply_sprint_layout', {
     p_program: pr.id, p_stamp: stamp, p_stages: plan.changed.stages, p_requirements: plan.changed.requirements, p_milestones: plan.milestones, p_by: a.email,
   });
@@ -315,7 +318,7 @@ export async function sprintSave(a: Admin, b: Body) {
   await audit('admin', a.email, 'program.sprint-save', 'programs', pr.id, summary(now.stages, now.requirements), {
     ...summary(after.stages, after.requirements), written: { stages: plan.changed.stages.length, requirements: plan.changed.requirements.length, milestones: plan.milestones.length },
   });
-  return { success: true, stamp: String(data), ...after, issues };
+  return { success: true, stamp: String(data), ...after, milestones: await marksOf(pr.id), published: await publishedState(pr, after), issues };
 }
 
 // ── الإنشاء من قالب ──

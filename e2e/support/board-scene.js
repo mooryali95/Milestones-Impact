@@ -19,6 +19,8 @@ export async function boardScene(page, { width = 1440, height = 900, dark = fals
   const snap = (b) => structuredClone({ stages: b.stages, requirements: b.requirements });
   const publish = (id) => { const v = st.versions[id] ||= []; v.unshift({ id: `v-${id}-${v.length + 1}`, number: v.length + 1, label: `النسخة ${v.length + 1}`, created_at: '2026-12-22', data: snap(st.boards[id]) }); return v[0]; };
   publish('pa'); publish('pb');
+  // حال النشر كما يحسبها الخادم (publishedState): بمقارنة المحفوظ بآخر نسخة
+  const pubOf = (id, x = st.boards[id]) => { const v = st.versions[id]?.[0]; if (!v) return { number: 0, same: false }; const d = programDiff(v.data, snap(x)); return { number: v.number, same: !['added', 'removed', 'changed'].some((k) => d[k]?.length || d.stages?.[k]?.length) }; };
   await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
@@ -37,7 +39,7 @@ export async function boardScene(page, { width = 1440, height = 900, dark = fals
       const x = st.boards[b.program_id || 'pb'];
       r = { success: true, program_id: x.program.id, journey_stages: x.stages, stage_requirements: x.requirements, instruments: [], locked_instruments: [], questions: [], grid_cells: [], level_rules: [], placement_model: [], tracks: [], learning_models: fx.models, lab_items: fx.labs };
     } else if (b.action === 'admin.program-milestones') r = { success: true, milestones: [] };
-    else if (b.action === 'admin.sprint-board') r = cur ? cur : { success: false, message: 'البرنامج غير موجود' };
+    else if (b.action === 'admin.sprint-board') r = cur ? { ...cur, milestones: board.milestones || [], published: pubOf(b.program_id) } : { success: false, message: 'البرنامج غير موجود' };
     else if (b.action === 'admin.sprint-create') {
       const id = `p${st.calls.length}`;
       st.boards[id] = { ...boardFixture(fx, { template: b.template, count: b.count, name: b.name, id }), ready: true };
@@ -54,7 +56,7 @@ export async function boardScene(page, { width = 1440, height = 900, dark = fals
       const issues = sprintIssues(sprintLayout(next.stages, next.requirements), { library: cur.library, loads: cur.loads, cap: b.settings.cap, unit: b.settings.unit });
       if (issues.some((x) => x.level === 'error')) { await route.fulfill({ status: 400, json: { success: false, code: 'sprints', message: issues[0].msg, issues } }); return; }
       st.boards[b.program_id] = next;
-      r = { success: true, stamp: next.stamp, stages: next.stages, requirements: next.requirements, issues };
+      r = { success: true, stamp: next.stamp, stages: next.stages, requirements: next.requirements, published: pubOf(b.program_id), issues };
     } else if (b.action === 'admin.program-version') r = { success: true, version: publish(b.id), upgraded: [], held: [], behind: 0 };
     await route.fulfill({ json: r });
   });

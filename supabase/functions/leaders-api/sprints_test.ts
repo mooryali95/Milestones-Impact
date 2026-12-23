@@ -591,3 +591,81 @@ Deno.test('حفظ سبرنت من نموذج المرحلة لا يمحو إعد
     assertEquals([after.title_ar, after.rules.sprint], ['اسم من النموذج', before]);
   } finally { w.restore(); }
 });
+
+Deno.test('حالات اللوحة: قبل أول نسخة، ثم منشور، ثم محفوظ ولم يُنشر بعد أول تعديل؛ والمعلم باسمه ومرحلته وحدهما', () => using(async ({ w, id, board, draft }) => {
+  const last = w.tables.program_versions.filter((v) => v.program_id === id).sort((a, b) => b.number - a.number)[0];
+  assertEquals(board.published, last ? { number: last.number, same: true } : { number: 0, same: false });
+  for (const m of board.milestones) assertEquals(Object.keys(m).sort(), ['id', 'stage_key', 'title_ar']);
+  draft.sprints[0].title_ar = 'بداية أخرى';
+  const r: any = await S.sprintSave(ADMIN, draft);
+  assertEquals(r.published, { number: last?.number ?? 0, same: false });
+  const again: any = await S.sprintSave(ADMIN, { ...draft, stamp: r.stamp });
+  assertEquals(again.published.same, false);
+}));
+
+// ── جهة المشاركين لا تستنتج المستوى: الدوال التي تقرؤها الجهة نفسها، على خادم واحد (org-journey.js) ──
+// اثنان أنجزا السبرنتات المشتركة نفسها: مستوى التأسيس ومستوى الريادة. ما يخرج عنهما سواء، ولا اسم سبرنت خاص ولا نموذج في أي منها
+Deno.test('الجهة: اللوحة والصفحة والسجل والتصدير والتذكير وصف الدفعة سواء لصاحب ثلاثة سبرنتات وخمسة', async () => {
+  const CO = await import('./coordinator.ts');
+  const NU = await import('./nudges.ts');
+  const SC = await import('./scorecard.ts');
+  const EX = await import('./participants-export.ts');
+  const x = await program();
+  const { w, id } = x, t = w.tables;
+  try {
+    const ORG = U(950), A1 = U(951), B1 = U(952), T = Date.now(), day = (n: number) => new Date(T + n * 864e5).toISOString();
+    t.organizations.push({ id: ORG, name: 'جهة', short_name: 'جهة', status: 'active', coord_nudges: true, seats: 5 });
+    t.cohorts.push({ id: U(953), name: 'دفعة الجهة', is_default: false, organization_id: ORG, status: 'running', program_id: id, starts_on: day(-46).slice(0, 10), ends_on: day(60).slice(0, 10), schedule: {}, created_at: day(-60) });
+    const person = (pid: string, name: string) => ({ id: pid, full_name: name, email: `${pid}@example.sa`, is_demo: false, is_test: false, organization_id: ORG, status: 'enrolled', created_at: day(-60), last_login_at: day(-20), profile_completed_at: day(-59), consented_at: day(-60) });
+    t.participants.push(person(A1, 'أ'), person(B1, 'ب'));
+    // القاعدة في الذاكرة ترتب الأرقام نصًا
+    for (const st of t.journey_stages) if (st.program_id === id) st.sort += 100;
+    const stages = liveSprints(w, id), own = stages.filter((s) => sprintRule(s)?.for), shared = new Set(stages.filter((s) => !sprintRule(s)?.for).map((s) => s.key));
+    for (const [pid, level] of [[A1, 'beginner'], [B1, 'advanced']]) {
+      t.enrollments.push({ participant_id: pid, cohort_id: U(953), status: 'active', created_at: day(-60) });
+      t.placements.push(...['milestone', 'impact', 'leadership'].map((dimension) => ({ participant_id: pid, dimension, level, approved_at: day(-50) })));
+      t.assessments.push({ id: `as-${pid}`, participant_id: pid, status: 'submitted', submitted_at: day(-55), started_at: day(-56), instruments: { key: 'pre', kind: 'baseline' } });
+      for (const r of t.stage_requirements.filter((q) => q.program_id === id && shared.has(q.stage_key))) t.participant_requirements.push({ participant_id: pid, requirement_id: r.id, status: 'done', completed_at: day(-10), reviewed_by: 'advisor@example.sa', reviewed_at: day(-10) });
+    }
+    const real = async (pid: string) => (await journeyFor(t.participants.find((p) => p.id === pid), { lite: true }) as any).journey.filter((s: any) => s.sprint).map((s: any) => `${s.key}:${s.status}`);
+    const [ra, rb] = [await real(A1), await real(B1)];
+    assertEquals([ra.length, rb.length], [3, 5], 'المستويان لا يختلفان في عدد السبرنتات');
+    assertEquals(rb.slice(0, 3).every((s: string) => s.endsWith(':done')) && rb[3].endsWith(':active'), true, rb.join(' '));
+
+    const c = { id: U(960), organization_id: ORG, email: 'c@example.sa', permissions: { list: true, activity: true, export: true }, template: null };
+    const secret = (o: unknown, where: string) => { const s = JSON.stringify(o); for (const st of own) { assert(!s.includes(st.title_ar), `${where}: ${st.title_ar}`); assert(!s.includes(`"${st.key}"`), `${where}: ${st.key}`); } };
+    const strip = (o: any) => JSON.parse(JSON.stringify(o).replaceAll(A1, 'ID').replaceAll(B1, 'ID').replaceAll('"أ"', '"NAME"').replaceAll('"ب"', '"NAME"'));
+    const d: any = await CO.dashboardFor(c);
+    secret(d, 'اللوحة');
+    const [pa, pb] = [A1, B1].map((pid) => strip(d.participants.find((p: any) => p.id === pid)));
+    assertEquals(pa, pb);
+    assertEquals(pa.stage, 'العمل على المبادرات');
+    assertEquals(d.asks[0].title, 'العمل على المبادرات');
+    // والإدارة ترى السبرنتات كلها باسمها في خريطة الجهة نفسها
+    assert(JSON.stringify((await CO.adminJourney(ADMIN, { organization_id: ORG }) as any).journey_map).includes(own[0].title_ar));
+
+    t.model_submissions.push(...[A1, B1].map((pid, i) => ({ id: U(970 + i), participant_id: pid, status: 'submitted', submitted_at: day(-9), learning_models: { key: `m${i}`, title_ar: `نموذج سري ${i}` } })));
+    const detail = async (pid: string) => (await CO.participantDetail(c, { participant_id: pid, ledger: true }) as any).participant;
+    const [da, dbb] = [await detail(A1), await detail(B1)];
+    secret(da, 'الصفحة'); secret(dbb, 'الصفحة');
+    assert(!JSON.stringify([da.ledger, dbb.ledger]).includes('نموذج سري'));
+    assertEquals(strip(da), strip(dbb));
+
+    const one = async (pid: string) => await NU.coordRemindOne(c, { participant_id: pid });
+    assertEquals(await one(A1), await one(B1));
+    assertEquals((await one(A1) as any).skipped, { team: 1 });
+    const pv: any = await NU.coordPreview(c, { group: 'stale' });
+    assertEquals([pv.count, pv.skipped], [0, { team: 2 }]);
+
+    const own4 = t.stage_requirements.find((r) => r.program_id === id && r.stage_key === own[0].key && r.kind === 'workshop');
+    if (own4) (t.workshop_sessions ||= []).push({ id: U(980), requirement_id: own4.id, cohort_id: U(953), active: true, starts_at: day(-1), ends_at: day(-1) });
+    const sc: any = await SC.coordScorecard(c, {});
+    secret(sc, 'صف الدفعة');
+    assertEquals([sc.cohorts[0].completion, sc.cohorts[0].in_map, sc.cohorts[0].attendance ?? null], [null, true, null]);
+    const ex: any = await EX.coordParticipantsExport(c, { groups: ['basic', 'status'] });
+    secret(ex, 'التصدير');
+    const list = ex.rows || ex.sheets?.[0]?.rows;
+    assertEquals(list.length, 2);
+    assertEquals(strip(list[0]), strip(list[1]));
+  } finally { w.restore(); }
+});

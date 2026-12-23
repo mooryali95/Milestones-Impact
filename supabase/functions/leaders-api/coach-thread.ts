@@ -13,10 +13,10 @@ const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/.test(String(v || ''));
 const COLS = 'id, participant_id, expert_id, status, starts_at, ends_at, commitment, confirmed_by';
 
 // غير الموجودة وجلسة غيره برد واحد: لا يُعرف وجود جلسة بتجربة المعرّفات
-async function mySession(e: any, id: unknown) {
+async function mySession(expertId: string, id: unknown) {
   // group-once-exempt: جلسة واحدة بمعرّفها، لا جمع لساعاته
   const s = isUuid(id) ? must(await db.from('coaching_sessions').select(await groupCols(COLS)).eq('id', String(id)).maybeSingle()) as any : null;
-  if (!s || s.expert_id !== e.id) throw new Fail('هذه الجلسة ليست من جلساتك', 403, 'not_yours');
+  if (!s || s.expert_id !== expertId) throw new Fail('هذه الجلسة ليست من جلساتك', 403, 'not_yours');
   if (s.group_id) throw new Fail('هذه من جلسة جماعية. سجّل حضورها من ورقة حضور الجلسة', 409, 'group_session');
   return s;
 }
@@ -25,7 +25,7 @@ async function mySession(e: any, id: unknown) {
  *  وخطوة جلسة خبير آخر لمستشاره وحده */
 export async function brief(e: any, b: Body) {
   const scope = await expertScope(e);
-  const s = await mySession(e, b.id);
+  const s = await mySession(e.id, b.id);
   const advisor = scope.advisor.has(s.participant_id);
   // group-once-exempt: جلسات مشارك واحد لآخر خطوة، لا جمع لساعاته
   const rows = ((must(await db.from('coaching_sessions').select(await groupCols(COLS)).eq('participant_id', s.participant_id).eq('status', 'attended')) ?? []) as any[])
@@ -39,7 +39,7 @@ export async function brief(e: any, b: Body) {
 /** تأكيد الخبير (xp.coaching-mark): حضر أو لم يحضر، والخطوة مع الحضور */
 export async function expertMark(e: any, b: Body) {
   await expertScope(e);
-  const s = await mySession(e, b.id);
+  const s = await mySession(e.id, b.id);
   const was = s.status, had = s.commitment ?? null;
   const can = markState(s, e.email);
   if (!can) throw new Fail(THREAD_AR.closed, 403, 'closed');

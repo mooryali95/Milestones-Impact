@@ -18,12 +18,18 @@ const THREE = 'M1I1L1', FIVE = 'M3I3L3';
 const cohort = { starts_on: '2027-01-03', schedule: {} };
 const plan = cohortPlan(d.stages, cohort).windows;
 // done: مفاتيح المراحل (بموضعها الأصلي) التي أنجز المشارك كل ما فيها
-const jOf = (key, done, { today, on = cohort, joined = null, overrides = {} } = {}) => {
+// states: لكل مرحلة حال عملها: handed سلّمه وينتظر مراجعًا، وpart أنجز بعضه، وhalf(x) يختار ما أنجزه
+const jOf = (key, done, { today, on = cohort, joined = null, overrides = {}, states = {}, hour = '09:00', stages = d.stages } = {}) => {
   const me = personalSprints(d, key, { overrides });
   const opens = sprintOpens(d.stages, on);
   const gate = d.stages.filter((s) => s.sort < d.stages.find((x) => x.key === S[0]).sort).map((s) => s.key);
   const all = new Set([...gate, ...done]);
   const fin = Object.fromEntries(me.requirements.map((r) => [r.id, all.has(r.folded_from || r.stage_key) ? { status: 'done', completed_at: '2027-01-05T08:00:00Z' } : {}]));
+  for (const [k, st] of Object.entries(states)) {
+    const list = me.requirements.filter((r) => (r.folded_from || r.stage_key) === k && r.required !== false);
+    const doc = list.find((r) => r.kind === 'model' && fx.models.find((m) => m.key === r.config.model_key)?.capstone_sort == null) || list.at(-1);
+    for (const r of list) fin[r.id] = st === 'handed' ? (r === doc ? { status: 'submitted' } : { status: 'done', completed_at: '2027-01-05T08:00:00Z' }) : r === doc || !st(r) ? {} : { status: 'done', completed_at: '2027-01-05T08:00:00Z' };
+  }
   const load = fx.loads[key];
   const activity = Object.fromEntries(me.requirements.filter((r) => ['reading', 'model', 'workshop', 'coaching', 'lab'].includes(r.kind)).map((r) => {
     const na = r.kind === 'model' ? !(r.config.model_key in load.write) && fx.models.find((m) => m.key === r.config.model_key)?.capstone_sort != null
@@ -33,14 +39,21 @@ const jOf = (key, done, { today, on = cohort, joined = null, overrides = {} } = 
   const mine = personalCohort(on, joined);
   const w = on.starts_on ? participantWindows(d.stages, on, mine) : {};
   const journey = buildJourney({ stages: me.stages.map((s) => ({ ...s, ...(opens[s.key] ? { opens_on: opens[s.key] } : {}) })), requirements: me.requirements, progress: fin, levels: trackLevels(key),
-    state: { profileCompleted: true, hasCv: true, baselineSubmitted: true, placementApproved: true, preRated: true }, activity, today: new Date(`${today}T09:00:00Z`), cohortStart: on.starts_on || null })
+    state: { profileCompleted: true, hasCv: true, baselineSubmitted: true, placementApproved: true, preRated: true }, activity, today: new Date(`${today}T${hour}:00Z`), cohortStart: on.starts_on || null })
     .map((s) => (w[s.key] ? { ...s, window: w[s.key] } : s));
-  return { journey, plan_stages: d.stages, def: { cohort: on } };
+  return { journey, plan_stages: stages, def: { cohort: on } };
 };
 const seen = (j, today, joined = null) => {
   const v = orgView(j, { joined, today: `${today}T09:00:00Z` });
   // ما بعد الختام ليس من السبرنتات: يُقارن بمفتاحه وحالته وحدهما
   return { stage: v.stage, progress: v.progress, rows: v.rows.map((s) => (s.step ? { key: s.key, state: s.state, status: s.status, window: s.window, items: s.items.length > 0 && s.key.startsWith(ORG_WORK_KEY) ? s.items : null } : [s.key, s.status])) };
+};
+// كل ما يخرج للجهة عن شخص، ومعه الخريطة وتذكيره
+const out = (j, today, hour = '09:00', stages = d.stages) => {
+  const at = `${today}T${hour}:00Z`, v = orgView(j, { today: at, created: '2026-12-20T08:00:00Z' });
+  const { stages: st, planner } = orgMap(stages, j.def.cohort);
+  const map = journeyMap({ stages: st, planner, people: [{ id: 'x', name: 'x', status: 'enrolled', created_at: '2026-12-20T08:00:00Z', journey: v.journey, milestones: [], dates: [] }], cohort: j.def.cohort, list: true, activity: true, today: new Date(at) });
+  return { stage: v.stage, progress: v.progress, wait: v.wait, rows: v.rows.map((s) => [s.key, s.status, s.state || null, s.window || null]), map: map.stages.map((s) => [s.key, s.here, s.done, s.late]) };
 };
 const days = Array.from({ length: 40 }, (_, i) => addDays('2027-01-01', i * 3));
 const everyone = [THREE, 'M2I2L2', FIVE];
@@ -58,6 +71,26 @@ describe('الجهة لا تستنتج المستوى', () => {
     for (const on of [cohort, { schedule: {} }, { is_default: true, starts_on: '2027-01-03', schedule: {} }]) for (const today of days) {
       const base = seen(jOf(THREE, S, { today, on }), today);
       for (const done of work) expect(seen(jOf(FIVE, done, { today, on }), today), `${today} ${done.length} ${JSON.stringify(on)}`).toEqual(base);
+    }
+  });
+  it('عمل عشوائي في المشترك: ينجز ويسلّم وينتظر ويترك بعضه، فلا فرق بين ثلاثة وأربعة وخمسة في شيء مما يخرج', () => {
+    let h = 7;
+    const rnd = (n) => { h = (Math.imul(h, 1103515245) + 12345) & 0x7fffffff; return (h >> 8) % n; };
+    const ons = [cohort, { schedule: {} }, { is_default: true, starts_on: '2027-01-03', schedule: {} }];
+    for (let c = 0; c < 260; c++) {
+      const on = ons[rnd(5) % 3], today = addDays('2027-01-01', rnd(120)), hour = ['09:00', '22:30'][rnd(2)];
+      const states = {}, done = [];
+      const pick = rnd(97);
+      for (const k of S.slice(0, 3)) { const x = rnd(5); if (x < 3) done.push(k); else if (x === 3) states[k] = 'handed'; else states[k] = (r) => (r.id.length * 7 + Number(r.id.slice(1)) + pick) % 3 > 0; }
+      const closed = on === cohort && today > plan[END].to && rnd(2) === 1;
+      const mine = (key) => {
+        const extra = S.slice(3).filter(() => rnd(2)), own = {};
+        for (const k of S.slice(3)) if (!extra.includes(k) && rnd(2)) own[k] = (r) => Number(r.id.slice(1)) % 2 > 0;
+        return out(jOf(key, [...done, ...extra, ...(closed ? [END] : [])], { today, on, hour, states: { ...own, ...states } }), today, hour);
+      };
+      const base = mine(THREE), label = JSON.stringify({ c, on, today, hour, done, st: Object.fromEntries(Object.entries(states).map(([k, v]) => [k, String(v).slice(0, 6)])), closed });
+      expect(mine('M2I2L2'), label).toEqual(base);
+      expect(mine(FIVE), label).toEqual(base);
     }
   });
   it('ومن أتم الختام كذلك', () => {

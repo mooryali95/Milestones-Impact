@@ -147,6 +147,15 @@ export function stageEntry(journey, idx, dates = [], at = (it) => it.completed_a
   return best;
 }
 
+const datedStage = (cohort, w, plan, days) => !!w && !cohort?.is_default && (days > 0 || plan?.source === 'pinned');
+/** آخر يوم في موعد مرحلة: نهاية نافذتها (أو دخوله ومدتها بلا تاريخ)، والتمديد له بدلها إن كان أبعد (effectiveDue)، ثم المهلة. null بلا موعد.
+ * تقرؤه الخريطة وصفحة الموظف عند جهته، فلا يتأخر في واحدة دون الأخرى
+ * @param {{ cohort: any, window?: any, plan?: any, days?: number, entry: any, ext?: any }} o */
+export function lastDayOf({ cohort, window: w, plan, days = Number(plan?.days) || 0, entry, ext = null }) {
+  if (datedStage(cohort, w, plan, days)) return addDays(effectiveDue(w.to, ext), STAGE_GRACE_DAYS);
+  return days > 0 ? addDays(effectiveDue(addDays(isoDay(entry), days), ext), STAGE_GRACE_DAYS) : null;
+}
+
 // البند الذي يقف عنده في مرحلته: أول بند يُعد لم يكتمل. الاختياري لا يوقف أحدًا فلا يُسمى «ما ينقصه» ولا يُنسب إليه دور
 // (optional.js). يقرؤه «ما ينقصه» و«على من الدور» معًا
 // وفي السبرنت ما بيده الآن قبل ما سلّمه وينتظر مراجعته، فلا يُذكَّر بما سلّمه وبعده عمل
@@ -340,11 +349,9 @@ export function journeyMap({ stages, people: all, cohort = null, program = null,
         const d = daysOf(s);
         // «متأخر» من نافذة الدفعة (R0 «تاريخ واحد»): من تجاوز اليوم نهاية نافذة مرحلته بعد مهلة السماح، أيًا كان يوم دخوله.
         // نافذة بلا مدة ولا جدول مكتوب لا تُعدّ موعدًا. وبلا بداية للدفعة (الدفعة المفتوحة) يبقى الحساب من دخوله بالمدة
-        const w = windows[s.key];
         // والدفعة المفتوحة (is_default) مددها نسبية من الدخول ولو كان لها starts_on (القرار 21)، فتبقى على الحساب بالمدة
-        const dated = w && !cohort?.is_default && (d > 0 || plan.byKey[s.key]?.source === 'pinned');
-        // آخر يوم في الموعد: نهاية النافذة (أو دخوله ومدته)، والتمديد لهذا المشارك بدلها إن كان أبعد (effectiveDue)، ثم المهلة
-        const lastDay = dated ? addDays(effectiveDue(w.to, st.due_ext), STAGE_GRACE_DAYS) : d > 0 ? addDays(effectiveDue(addDays(isoDay(entry || t), d), st.due_ext), STAGE_GRACE_DAYS) : null;
+        const dated = datedStage(cohort, windows[s.key], plan.byKey[s.key], d);
+        const lastDay = lastDayOf({ cohort, window: windows[s.key], plan: plan.byKey[s.key], days: d, entry: entry || t, ext: st.due_ext });
         const late = lastDay ? t > lastDay : false;
         if (late) { a.late += 1; latePeople.add(p.id); lateHere.add(st.key); }
         // متى بدأ تأخره في هذه المرحلة: غداة انقضاء المهلة (بيوم UTC كما يُحسب التأخر)، أو لحظة دخوله إن دخلها وموعدها منقضٍ

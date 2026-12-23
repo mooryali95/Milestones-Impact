@@ -2015,7 +2015,7 @@ export const SCORECARD_AR = Object.freeze({
   }),
   unmeasured: 'لم يُقس بعد',
   none: 'لا جلسات بعد',
-  noSnap: 'لا لقطة بعد',
+  noSnap: 'لا لقطة بعد', inMap: 'في خريطة الرحلة',
   of: (a, b) => `${a} من ${b}`,
   initiatives: (sub, ok) => `${sub} مقدَّمة · ${ok} معتمدة`,
   points: (d) => `${d > 0 ? '+' : ''}${d} نقطة`,

@@ -184,7 +184,8 @@ export function numbersOf(rows: any[], now = Date.now()) {
 }
 // يوم انضمامه كما تقرؤه رحلته (journeyFor)، فلا يختلف موعده عند جهته عن موعده عنده
 const joinedOf = (r: any) => (r.is_demo ? null : r.joined_at || r.created_at || null);
-export async function dashboardFor(c: any) {
+// raw: للإدارة وحدها (adminJourney)، فترى المراحل كلها وما ينقص كل شخص. وكل مسار للجهة بمحطاتها
+export async function dashboardFor(c: any, { raw = false } = {}) {
   const perms = coordPermissions(c.permissions, c.template);
   const d: any = await orgPayload({ id: c.organization_id });
   const ids = d.participants.map((p: any) => p.id);
@@ -207,7 +208,7 @@ export async function dashboardFor(c: any) {
       // بلا المجموعة والتقييم المستمر (org-15): لا يُستعملان هنا، والرحلة والتقدم والمعالم منها بلا فرق
       const j: any = await journeyFor(r, { lite: true });
       // برنامج السبرنتات بمحطات الجهة (orgView): لا يخرج منها ما يفرّق صاحب ثلاثة سبرنتات عن صاحب خمسة، ومنه النسبة
-      const v: any = orgView(j, { joined: joinedOf(r) });
+      const v: any = raw ? null : orgView(j, { joined: joinedOf(r) });
       journeys[r.id] = j;
       viewOf[r.id] = v ? { ...j, journey: v.journey, milestones: (j.milestones || []).filter((m: any) => !v.hidden.has(m.stage_key)) } : j;
       progressBy[r.id] = v ? v.progress : j.progress;
@@ -289,14 +290,14 @@ export async function dashboardFor(c: any) {
     const def: any = await journeyDefinition({}, g.cohort);
     const program = def.program_id ? (await db.from('programs').select('name').eq('id', def.program_id).maybeSingle()).data : null;
     // المراحل بمحطات الجهة وتواريخها من البرنامج كله (orgMap)، فلا يقصّر إخفاء سبرنت موعد ما بعده
-    const { stages: mapStages, planner } = orgMap((def.stages || []) as any[], def.cohort);
+    const { stages: mapStages, planner } = raw ? { stages: ((def.stages || []) as any[]).filter((s) => s.active !== false), planner: null } : orgMap((def.stages || []) as any[], def.cohort);
     const inIt = g.ids ? new Set(g.ids) : null;
     const map: any = journeyMap({
       stages: mapStages,
       people: mapPeople((rows as any[]).filter((r: any) => !inIt || inIt.has(r.id)), viewOf),
       planner, cohort: def.cohort, program, list: perms.list !== false, activity: perms.activity === true,
       // الموقوفة في دفعة الجهة (R2b) في مكانها باهتة بلا أعداد، كما في خريطة ملف الدفعة
-      off: sharedStages((def.stages_off || []) as any[]),
+      off: raw ? (def.stages_off || []) as any[] : sharedStages((def.stages_off || []) as any[]),
     });
     // التوازي والمسار كما في ملف الدفعة (mapLanes)
     map.lanes = mapLanes(mapStages);
@@ -319,7 +320,8 @@ export async function dashboardFor(c: any) {
       ...totals.kpis,
       seats: d.org.seats ?? null, seats_used: seatsUsed, seats_waiting: waiting, test_accounts: testIds.size,
     },
-    participants, asks,
+    asks,
+    participants,
     journey_map,
     // خريطة لكل دفعة حالية (م5): المحوّل في البوابة يعرضها حين تكون أكثر من واحدة
     journey_maps: journey_maps.length > 1 ? journey_maps.map(({ cohort_id, name, members, map }) => ({ cohort_id, name, members, map })) : null,
@@ -340,7 +342,7 @@ async function asksOf(cohorts: any[]) {
     if (!cohort?.id || cohort.is_default || !cohort.starts_on) continue;
     const def: any = await journeyDefinition({}, cohort);
     const ids = (def.requirements || []).filter((r: any) => r.kind === 'workshop').map((r: any) => r.id);
-    // counting-exempt: مواعيد الأيام القادمة وحدها، لا حضور ولا عدد
+    // مواعيد الأيام القادمة وحدها، لا حضور ولا عدد
     const { data } = ids.length ? await db.from('workshop_sessions').select('*').in('requirement_id', ids).gte('starts_at', new Date(Date.now() - 864e5).toISOString()) : { data: [] };
     const ask = orgAsk({ stages: def.stages || [], requirements: def.requirements || [], cohort: def.cohort, sessions: (data || []) as any[] });
     if (ask) out.push({ cohort_id: cohort.id, cohort: cohort.name || '', ...ask });
@@ -634,7 +636,7 @@ export async function adminPreview(_a: Admin, b: Body) {
 export async function adminJourney(a: Admin, b: Body) {
   const orgId = String(b.organization_id || '');
   const [d, setups] = await Promise.all([
-    dashboardFor({ id: null, organization_id: orgId, permissions: { list: true, activity: true, export: false, team: false }, template: null }) as Promise<any>,
+    dashboardFor({ id: null, organization_id: orgId, permissions: { list: true, activity: true, export: false, team: false }, template: null }, { raw: true }) as Promise<any>,
     // جاهزية دفعة الجهة من المصدر الواحد نفسه الذي تقرؤه قائمة الجهات (orgCohortSetups)
     orgCohortSetups([orgId]),
   ]);
@@ -646,13 +648,15 @@ export async function adminJourney(a: Admin, b: Body) {
   };
 }
 
+// تواريخ ما قبل الرحلة ليوم دخول المرحلة (stageEntry): واحدة للخريطة وصفحة الموظف
+const stageDates = (r: any, j: any) => [r.profile_completed_at, j?.baselineAt, ...((j?.pl || []) as any[]).map((x: any) => x.approved_at)];
 // صف كل مشارك في خريطة الرحلة من رحلته المحسوبة (journeyFor): واحد للوحة الجهة وملف الدفعة، فلا تختلفان في عدّ
 function mapPeople(rows: any[], journeys: Record<string, any>) {
   return rows.map((r: any) => ({
     id: r.id, name: r.full_name, status: r.status, created_at: r.created_at, journey: journeys[r.id]?.journey || [], milestones: journeys[r.id]?.milestones || [],
     // نسبة التقدم كما يراها المشارك (journeyProgress): لصف العضو في «المتابعة» وحده، والخريطة لا تقرؤها
     progress: journeys[r.id]?.progress ?? null,
-    dates: [r.profile_completed_at, journeys[r.id]?.baselineAt, ...((journeys[r.id]?.pl || []) as any[]).map((x: any) => x.approved_at)],
+    dates: stageDates(r, journeys[r.id]),
   }));
 }
 
@@ -811,7 +815,7 @@ export async function participantDetail(c: any, b: Body) {
   await audit('coordinator', c.email, b.ledger ? 'coordinator.participant-ledger' : 'coordinator.participant-view', 'participants', p.id);
   // سجل الرحلة بنطاق المنسق (المرحلة 5) بطلب صريح (ledger) من زر في صفحة المشارك، لا عند كل فتح. البوابات نفسها أعلاه
   const ledger = b.ledger ? await coordLedger(p, j, perms, c.organization_id).catch((err) => { console.error('coord ledger:', err?.message || err); return null; }) : undefined;
-  return { success: true, participant: { ...participantJourneyView(p, j, orgView(j, { joined: joinedOf(p) })), ...(ledger !== undefined ? { ledger } : {}) } };
+  return { success: true, participant: { ...participantJourneyView(p, j, orgView(j, { joined: joinedOf(p), created: p.created_at || null, dates: stageDates(p, j) })), ...(ledger !== undefined ? { ledger } : {}) } };
 }
 // قراءة نحيفة لما يلزم journeyFile (لا adminParticipant الثقيل): الرحلة من journeyFor نفسها، وتسليمات القياس، والنماذج والمبادرة
 // لمن يرى كل حالات المبادرات ومفتاح رؤية الجهة يسمح وحدهم. الناتج من scopeLedger('coord') بقائمة صريحة: صفة بلا اسم ولا ملاحظة ولا رابط
@@ -828,9 +832,10 @@ async function coordLedger(p: any, j: any, perms: any, orgId: string) {
     ini ? safe(db.from('model_submissions').select('id, status, submitted_at, learning_models(key, title_ar)').eq('participant_id', p.id)) : Promise.resolve([]),
     ini || docApprovedNow ? staffJourneyItems(p.id).catch(() => []) : Promise.resolve([]),
   ]);
-  const base = { journey: j?.journey || [], program: { id: j?.def?.program_id || null }, participant: { email: p.email || null }, models, assessments };
   // بنود السبرنتات وتدخلاتها ومواعيدها خارج سجل الجهة: عددها وأسماؤها يكشفان المستوى (org-journey.js)
   const mute = orgMute(j, orgView(j, { joined: joinedOf(p) }));
+  // وتسليمات النماذج كذلك: ما يُطلب منها في السبرنت يختلف بالمستوى. والوثيقة وبطاقة المبادرة تبقيان من مسيرتهما (capItems)
+  const base = { journey: j?.journey || [], program: { id: j?.def?.program_id || null }, participant: { email: p.email || null }, models: mute ? [] : models, assessments };
   return (await journeyFile(p.id, base, capItems, { audience: 'coord', ctx: { perms, vis, docApprovedNow }, ledgerOnly: true, ...(mute ? { mute } : {}) })).ledger;
 }
 /** ما يراه المشرف من رحلة مشارك: صرف بلا قراءة، والحقول بقائمة صريحة فلا يتسرب حقل جديد من الرحلة */

@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import fx from '../../leaders-app/src/sprint.fixture.json';
 import { boardFixture, savedBoard } from './sprint-board.fixture.js';
 import {
-  addRefusal, addSprint, afterSave, analyse, autoTitle, around, boardContext, draftFrom, duplicateSprint, emptySprint, fixIssue, homeOf, itemBy, libraryOf, lighten, minutesOf, moveSprint, nudge, patchItem, patchSprint,
-  payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, setCount, setFor, setSettings, signature, SPRINT_MAX, sprintName, startHistory, TRACK_KEYS, toTracksAr, trackView, undo, unitCount,
+  addRefusal, addSprint, afterSave, analyse, autoTitle, around, arranged, boardContext, draftFrom, duplicateSprint, emptySprint, fixIssue, homeOf, itemBy, libraryOf, lighten, marksAt, minutesOf, moveSprint, nudge, patchItem, patchSprint,
+  payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, setCount, spanOf, setFor, setSettings, signature, SPRINT_MAX, sprintName, startHistory, TRACK_KEYS, toTracksAr, trackView, undo, unitCount,
 } from './sprint-board.js';
 
 const open = (o) => { const b = boardFixture(fx, o); const ctx = boardContext(b); return { b, ctx, d: draftFrom(b) }; };
@@ -39,6 +39,32 @@ describe('المسودة من رد الخادم', () => {
     expect(a.admission.map((s) => s.key)).toEqual(['profile', 'assessment', 'approval']);
     expect(a.after[0].title_ar).toBe('يوم الختام');
     expect(a.service).toHaveLength(1);
+  });
+});
+
+describe('المدة كلها، والمعلم، وسؤال التوزيع', () => {
+  it('المدة من أقصر مسار إلى أطوله، ومدة المسار المعروض وحدها', () => {
+    const { ctx, d } = open();
+    const an = analyse(d, ctx);
+    const days = (n) => d.sprints.slice(0, n).reduce((a, s) => a + s.duration_days, 0);
+    expect(spanOf(d, an)).toMatch(/^من \d+ إلى \d+ (أسابيع|أسبوعًا)$/);
+    expect(spanOf(d, an, 'M3I3L3')).toBe(`${days(5) / 7} أسابيع`);
+  });
+  it('ما وزّعته اللوحة لا يُسأل عنه، وما نُقل باليد يُسأل عنه حتى يُوزع من جديد', () => {
+    const { ctx, d } = open();
+    expect(arranged(d, ctx)).toBe(false);
+    expect(arranged(setCount(d, ctx, 7), ctx)).toBe(false);
+    expect(arranged(setCount(setCount(d, ctx, 7), ctx, 3), ctx)).toBe(false);
+    const doc = d.sprints[0].items.find((x) => x.kind === 'model');
+    const moved = place(d, ctx, { type: 'item', uid: doc.uid }, d.sprints[1].uid);
+    expect(arranged(moved, ctx)).toBe(true);
+    expect(arranged(setCount(moved, ctx, 5), ctx)).toBe(false);
+  });
+  it('المعلم لسبرنته بمفتاحه، والجديد بلا معلم', () => {
+    const b = { milestones: [{ id: 'm', stage_key: 'a', title_ar: 'قرار الجدوى' }] };
+    expect(marksAt(b, 'a')).toEqual(['قرار الجدوى']);
+    expect(marksAt(b, null)).toEqual([]);
+    expect(marksAt({}, 'a')).toEqual([]);
   });
 });
 

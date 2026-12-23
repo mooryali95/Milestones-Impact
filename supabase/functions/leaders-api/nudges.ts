@@ -75,12 +75,14 @@ async function subjects(ids: string[], lanes = 6) {
 }
 
 /** ما سيصل كل واحد قبل الإرسال، مجمّعًا بالمرحلة، ومن يُتخطى ولماذا (ومنه «ذكّره المرشد قبل يومين») */
-// org: لمنسق الجهة، فالمرحلة باسم محطتها عند الجهة (orgView) لا باسم سبرنت يكشف المستوى
+// org: لمنسق الجهة، فالمرحلة باسم محطتها عند الجهة (orgView) لا باسم سبرنت يكشف المستوى. ومن أنهى المشترك (view.wait) لا تذكّره
+// جهته، أكان له سبرنت خاص أم لا: «أُرسل» لواحد و«مقفلة» لآخر تكشف من له أكثر. ويذكّره فريق البرنامج ومرشده والأسبوعي كما هم
+const forOrg = (own: any, view: any) => (view?.wait ? { ok: false, why: 'team' } : own.ok && view?.stage ? { ...own, key: view.stage, stage: view.stage } : own);
 export async function previewNudges(ids: string[], kind: Sender['kind'] = 'mentor', { org = false } = {}) {
   const subs = await subjects(ids);
   const l = await lastBy(subs.map((s) => s.p));
   return groupPreview(subs.map(({ p, nudge: own, org: view }) => {
-    const nudge = org && own.ok && view?.stage ? { ...own, key: view.stage, stage: view.stage } : own;
+    const nudge = org ? forOrg(own, view) : own;
     const g = gateFor(kind, p.id, l);
     return { id: p.id, name: p.full_name, nudge: nudge.ok && !g.ok ? { ok: false, why: 'recent' } : nudge, last: gate(l.last.get(p.id)).last || null };
   }));
@@ -95,7 +97,9 @@ export async function sendNudges(sender: Sender, ids: string[]) {
   let sent = 0;
   const skipped: Record<string, number> = {};
   const sign = sender.signature ?? (sender.kind === 'auto' ? '' : `— ${sender.label}`);
-  for (const { p, nudge } of subs) {
+  for (const { p, nudge: own, org: view } of subs) {
+    // السجل يحفظ مرحلة المشارك نفسه (own)، والجهة لا تقرؤه
+    const nudge = sender.kind === 'coordinator' && view?.wait ? forOrg(own, view) : own;
     const g = gateFor(sender.kind, p.id, l);
     const why = !nudge.ok ? nudge.why : !g.ok ? 'recent' : null;
     if (why) { skipped[why] = (skipped[why] || 0) + 1; continue; }

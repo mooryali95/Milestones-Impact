@@ -66,13 +66,13 @@ function StagePanel({ stage, total, onClose, late, onPeople }) {
         stage.people.length ? (
           <table className="jm-people">
             <caption className="sr-only">من يقفون عند {stage.title}</caption>
-            <thead><tr><th scope="col">المشارك</th><th scope="col">في المرحلة منذ</th><th scope="col">ما ينقصه</th></tr></thead>
+            <thead><tr><th scope="col">المشارك</th><th scope="col">في المرحلة منذ</th>{stage.people.some((p) => p.needs) && <th scope="col">ما ينقصه</th>}</tr></thead>
             <tbody>
               {stage.people.map((p) => (
                 <tr key={p.id} className={p.late ? 'is-late' : ''}>
                   <td>{p.name}</td>
                   <td>{daysAr(p.days)}{p.late && <span className="jm-tag">متأخر</span>}</td>
-                  <td className="small">{p.needs || '·'}</td>
+                  {stage.people.some((x) => x.needs) && <td className="small">{p.needs || '·'}</td>}
                 </tr>
               ))}
             </tbody>

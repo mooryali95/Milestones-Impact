@@ -488,6 +488,16 @@ export async function program(b: Body) {
   };
 }
 
+/** هل المحفوظ في البرنامج هو المنشور نفسه؟ بمقارنة «راجع وانشر» نفسها. number صفر قبل أول نسخة */
+export async function publishedState(pr: any, rows: { stages: any[]; requirements: any[] }): Promise<{ number: number; same: boolean }> {
+  const last = (must(await db.from('program_versions').select('number, data').eq('program_id', pr.id).order('number', { ascending: false }).limit(1)) || []) as any[];
+  if (!last[0]) return { number: 0, same: false };
+  const d: any = programDiff(last[0].data, programSnapshot(rows.stages, rows.requirements));
+  const moved = ['added', 'removed', 'changed'].some((k) => d[k]?.length || d.stages?.[k]?.length)
+    || JSON.stringify(capstoneSettingsDiff(last[0].data?.capstone_settings)) !== JSON.stringify(capstoneSettingsDiff(pr.capstone_settings));
+  return { number: last[0].number, same: !moved };
+}
+
 // برنامج جديد: نسخة من برنامج قائم (الافتراضي إن لم يُحدَّد) أو من نسخة محفوظة منه
 export async function programSave(a: Admin, b: Body) {
   const name = String(b.name || '').trim().slice(0, 120);
