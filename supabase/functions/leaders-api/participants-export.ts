@@ -10,6 +10,7 @@ import { cohortMemberIds } from './programs.ts';
 import { isListed, isMerged, listed } from './counting.ts';
 import { coordPermissions, pickCohort } from './logic.js';
 import { stageNow } from './journey-map.js';
+import { orgView } from './org-journey.js';
 import { advisorSeesInitiatives, attendanceOf, chunkIdsOf, onlyIdsOf, deniedAll, statusOverMessage, exportColumns, exportFormatOf, exportPolicy, exportRows, needs, pickGroups, PEXPORT_STATUS_CONCURRENCY, PEXPORT_STATUS_MAX, readScope } from './participants-export.js';
 import type { Admin } from './admin.ts';
 import { displayTitles } from './profiles.ts';
@@ -36,7 +37,7 @@ async function people({ ids, orgId }: { ids: string[] | null; orgId: string | nu
 const advisorCohorts = (expertId: string) => import('./advisor.ts').then((m) => m.advisorCohorts(expertId));
 
 // المصادر بقدر المجموعات المختارة: لا يُقرأ ما لن يُكتب
-async function load(ps: any[], groups: string[], admin = false) {
+async function load(ps: any[], groups: string[], admin = false, org = false) {
   const ids = ps.map((p) => p.id);
   const n = needs(groups);
   const out: any = { placements: [], baseline: {}, compare: {}, finals: {}, capstones: {}, journeys: {}, attendance: {}, active: {}, cohortOf: {}, initiatives: {}, trackTitles: {} };
@@ -82,8 +83,10 @@ async function load(ps: any[], groups: string[], admin = false) {
         const j: any = await journeyFor(p, { lite: true }).catch(() => null);
         if (!j) continue;
         js[p.id] = j;
-        out.journeys[p.id] = { stage: stageNow(j.journey || []).stage, progress: j.progress ?? null, pass: null };
-        out.attendance[p.id] = attendanceOf(j.journey || []);
+        // الجهة: المرحلة والنسبة والحضور بمحطاتها (orgView)، فلا يكشف عدد أيام الحضور ولا النسبة مستوى الموظف
+        const v: any = org ? orgView(j, { joined: p.is_demo ? null : p.joined_at || p.created_at || null }) : null;
+        out.journeys[p.id] = { stage: v ? v.stage : stageNow(j.journey || []).stage, progress: (v ? v.progress : j.progress) ?? null, pass: null };
+        out.attendance[p.id] = attendanceOf(v ? v.attended : j.journey || []);
       }
     }));
     // شروط الشهادة من passChecklist نفسها التي يراها المشارك (توحيد التقدم، المرحلة 5)، بقراءات مجمّعة لا لكل صف
@@ -193,7 +196,7 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   if (b.preview === true) return { success: true, preview: true, count: ps.length, groups, over, limit: PEXPORT_STATUS_MAX, ...(over ? { ids: ps.map((p: any) => p.id) } : {}) };
   if (over) throw new Fail(statusOverMessage(), 413, 'too_many');
   const columns = exportColumns(groups, policy);
-  const data = await deps.load(ps, groups, who.kind === 'admin');
+  const data = await deps.load(ps, groups, who.kind === 'admin', who.kind === 'coordinator');
   if (who.kind === 'advisor' && data?.initiatives) {
     const g: Set<string> = (r as any).granted || new Set();
     data.initiatives = Object.fromEntries(Object.entries(data.initiatives).filter(([pid]) => g.has(pid)));

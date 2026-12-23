@@ -5,7 +5,8 @@
 // الدفعة والفريق، الجلسات والطلبات، طلبات الأقران، التقييم الختامي، وسطر «المطلوب منك الآن».
 // الخبير يرى مشاركي الدفعات التي هو مستشارها (كامل الصلاحية: الختامي والمعالم والقاعة)، ومن أُسند
 // إليه بطلب خدمة مقبول (قراءة الملف فقط). ما لا يحق له لا يُرسل أصلًا.
-import { sharedStages, sprintReviewOpen } from './sprint.js';
+import { sprintReviewOpen } from './sprint.js';
+import { orgView } from './org-journey.js';
 import { riyadhDay } from './labels.js';
 import { draftHidden } from './chapter-phase.js';
 import { blindJudgeDoc, blindReviewDoc, blindSubmission } from './blind-doc.js';
@@ -139,9 +140,10 @@ async function previewRole(a: { email: string }, id: string, b: Body) {
         visibilityOfOrg(p.organization_id),
       ]);
       vis = v;
-      const now = stageNow(sharedStages(j.journey || []));
+      const view: any = orgView(j, { joined: p.is_demo ? null : p.joined_at || p.created_at || null });
+      const now = view ? view.now : stageNow(j.journey || []);
       const levels = lv.length ? Object.fromEntries(lv.map((l: any) => [l.dimension, l.level])) : null;
-      row = coordParticipant({ ...p, progress: j.progress, stage: now.stage, stages: now.stages || [], tracks: now.tracks || [], levels }, perms);
+      row = coordParticipant({ ...p, progress: view ? view.progress : j.progress, stage: now.stage, stages: now.stages || [], tracks: now.tracks || [], levels }, perms);
     }
     out = { as: 'coordinator', template, template_ar: (COORD_TEMPLATE_AR as Record<string, string>)[template], ...coordSees({ perms, row, vis, consent: orgShared(p), hasOrg, counted }) };
   } else {

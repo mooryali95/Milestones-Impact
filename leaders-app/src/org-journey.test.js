@@ -1,0 +1,131 @@
+// رحلة الموظف كما تراها جهته في برنامج السبرنتات: المستوى لا يُستنتج، والتواريخ تواريخ المشارك نفسه (org-journey.js)
+import { describe, expect, it } from 'vitest';
+import fx from './sprint.fixture.json';
+import { journeyMap, mapLanes } from '../../supabase/functions/leaders-api/journey-map.js';
+import { addDays } from '../../supabase/functions/leaders-api/milestones.js';
+import { orgMap, orgMute, orgStages, orgView, ORG_WORK_KEY, ORG_WORK_TITLE } from '../../supabase/functions/leaders-api/org-journey.js';
+import { personalSprints } from '../../supabase/functions/leaders-api/sprint.js';
+import { sprintProgram } from '../../supabase/functions/leaders-api/sprint-template.js';
+import { cohortPlan, participantWindows, personalCohort, sprintOpens } from '../../supabase/functions/leaders-api/stage-windows.js';
+import { buildJourney, trackLevels } from '../../supabase/functions/leaders-api/logic.js';
+
+const p0 = sprintProgram({ source: { stages: fx.stages, requirements: fx.requirements, milestones: [] }, library: { modules: fx.modules, models: fx.models, labs: fx.labs }, loads: fx.loads, stamp: 't' });
+const d = { ...p0, requirements: p0.requirements.map((r, i) => ({ ...r, id: `r${i}` })) };
+const S = d.stages.filter((s) => s.rules.sprint).map((s) => s.key);
+const END = 'sp-t-end';
+const THREE = 'M1I1L1', FIVE = 'M3I3L3';
+const cohort = { starts_on: '2027-01-03', schedule: {} };
+const plan = cohortPlan(d.stages, cohort).windows;
+// done: مفاتيح المراحل (بموضعها الأصلي) التي أنجز المشارك كل ما فيها
+const jOf = (key, done, { today, on = cohort, joined = null, overrides = {} } = {}) => {
+  const me = personalSprints(d, key, { overrides });
+  const opens = sprintOpens(d.stages, on);
+  const gate = d.stages.filter((s) => s.sort < d.stages.find((x) => x.key === S[0]).sort).map((s) => s.key);
+  const all = new Set([...gate, ...done]);
+  const fin = Object.fromEntries(me.requirements.map((r) => [r.id, all.has(r.folded_from || r.stage_key) ? { status: 'done', completed_at: '2027-01-05T08:00:00Z' } : {}]));
+  const load = fx.loads[key];
+  const activity = Object.fromEntries(me.requirements.filter((r) => ['reading', 'model', 'workshop', 'coaching', 'lab'].includes(r.kind)).map((r) => {
+    const na = r.kind === 'model' ? !(r.config.model_key in load.write) && fx.models.find((m) => m.key === r.config.model_key)?.capstone_sort != null
+      : r.kind === 'reading' && r.config.scope === 'list' && !r.config.module_ids.some((id) => id in load.read);
+    return [r.id, na ? { done: true, na: true } : { type: r.kind, done: fin[r.id]?.status === 'done' }];
+  }));
+  const mine = personalCohort(on, joined);
+  const w = on.starts_on ? participantWindows(d.stages, on, mine) : {};
+  const journey = buildJourney({ stages: me.stages.map((s) => ({ ...s, ...(opens[s.key] ? { opens_on: opens[s.key] } : {}) })), requirements: me.requirements, progress: fin, levels: trackLevels(key),
+    state: { profileCompleted: true, hasCv: true, baselineSubmitted: true, placementApproved: true, preRated: true }, activity, today: new Date(`${today}T09:00:00Z`), cohortStart: on.starts_on || null })
+    .map((s) => (w[s.key] ? { ...s, window: w[s.key] } : s));
+  return { journey, plan_stages: d.stages, def: { cohort: on } };
+};
+const seen = (j, today, joined = null) => {
+  const v = orgView(j, { joined, today: `${today}T09:00:00Z` });
+  // ما بعد الختام ليس من السبرنتات: يُقارن بمفتاحه وحالته وحدهما
+  return { stage: v.stage, progress: v.progress, rows: v.rows.map((s) => (s.step ? { key: s.key, state: s.state, status: s.status, window: s.window, items: s.items.length > 0 && s.key.startsWith(ORG_WORK_KEY) ? s.items : null } : [s.key, s.status])) };
+};
+const days = Array.from({ length: 40 }, (_, i) => addDays('2027-01-01', i * 3));
+const everyone = [THREE, 'M2I2L2', FIVE];
+
+describe('الجهة لا تستنتج المستوى', () => {
+  it('من أنجزوا السبرنت المشترك نفسه يخرج عنهم الشيء نفسه في كل يوم', () => {
+    for (const today of days) for (const n of [0, 1, 2]) {
+      const out = everyone.map((k) => seen(jOf(k, S.slice(0, n), { today }), today));
+      expect(out[1], `${today} بعد ${n}`).toEqual(out[0]);
+      expect(out[2], `${today} بعد ${n}`).toEqual(out[0]);
+    }
+  });
+  it('من أنهى سبرنتاته الثلاثة كلها ومن بقي له الرابع أو الخامس سواء، بتاريخ وبلا تاريخ', () => {
+    const work = [S.slice(0, 3), S.slice(0, 4), S];
+    for (const on of [cohort, { schedule: {} }, { is_default: true, starts_on: '2027-01-03', schedule: {} }]) for (const today of days) {
+      const base = seen(jOf(THREE, S, { today, on }), today);
+      for (const done of work) expect(seen(jOf(FIVE, done, { today, on }), today), `${today} ${done.length} ${JSON.stringify(on)}`).toEqual(base);
+    }
+  });
+  it('ومن أتم الختام كذلك', () => {
+    const today = addDays(plan[END].to, 3);
+    expect(seen(jOf(FIVE, [...S, END], { today }), today)).toEqual(seen(jOf(THREE, [...S, END], { today }), today));
+  });
+  it('سبرنت استبعده المستشار من رحلة واحد لا يظهر غيابه للجهة', () => {
+    const today = plan[S[1]].from;
+    const v = seen(jOf(FIVE, [S[0]], { today, overrides: { [S[2]]: 'exclude' } }), today);
+    expect(v.rows.map((r) => r.key || r[0])).toEqual(seen(jOf(FIVE, [S[0]], { today }), today).rows.map((r) => r.key || r[0]));
+  });
+  it('لا بند ولا عدد ولا اسم سبرنت خاص في ما يخرج', () => {
+    const today = plan[S[3]].from;
+    const j = jOf(FIVE, S.slice(0, 3), { today });
+    const v = orgView(j, { today: `${today}T09:00:00Z` });
+    const flat = JSON.stringify(v.rows.filter((s) => s.step));
+    for (const s of d.stages.filter((x) => [S[3], S[4]].includes(x.key))) expect(flat).not.toContain(s.title_ar);
+    expect(v.rows.find((s) => s.key === ORG_WORK_KEY)).toMatchObject({ title_ar: ORG_WORK_TITLE, state: 'current' });
+    expect(v.rows.filter((s) => s.step).some((s) => 'done' in s || 'total' in s || s.items.some((x) => x.title_ar || x.title || x.id))).toBe(false);
+    const mute = orgMute(j, v);
+    expect([mute.stage(S[3]), mute.stage(S[0]), mute.stage(END)]).toEqual([true, true, true]);
+    expect(j.journey.find((s) => s.key === S[4]).items.every((x) => mute.req({ requirement_id: x.id }))).toBe(true);
+    // بنود القبول تبقى في السجل
+    expect(mute.req({ requirement_id: j.journey[0].items[0].id })).toBe(false);
+  });
+});
+
+describe('تواريخ الجهة هي تواريخ المشارك', () => {
+  const view = (joined = null) => { const today = '2027-01-10'; return orgView(jOf(FIVE, [], { today, joined }), { joined, today: `${today}T09:00:00Z` }); };
+  it('كل محطة بموعدها عند المشارك، والعمل على المبادرات من أول خاص إلى عشية الختام', () => {
+    for (const joined of [null, '2027-01-08']) {
+      const w = participantWindows(d.stages, cohort, personalCohort(cohort, joined));
+      const by = Object.fromEntries(view(joined).rows.filter((s) => s.step).map((s) => [s.key, s.window]));
+      for (const k of [...S.slice(0, 3), END]) expect(by[k], `${k} ${joined}`).toEqual(w[k]);
+      expect(by[ORG_WORK_KEY].from).toBe(w[S[3]].from);
+      expect(by[ORG_WORK_KEY].to >= addDays(w[END].from, -1)).toBe(true);
+    }
+  });
+  it('خريطة الجهة بالنوافذ نفسها، ولا يُحسب متأخرًا من يعمل في موعده', () => {
+    const { stages, planner } = orgMap(d.stages, cohort);
+    const today = addDays(plan[S[4]].from, 5);
+    const who = [[THREE, S], [FIVE, S.slice(0, 3)], [FIVE, S.slice(0, 4)]].map(([k, done], i) => {
+      const v = orgView(jOf(k, done, { today }), { today: `${today}T09:00:00Z` });
+      return { id: String(i), name: `م${i}`, status: 'enrolled', created_at: '2026-12-01T00:00:00Z', journey: v.journey, milestones: [], dates: [] };
+    });
+    const m = journeyMap({ stages, planner, people: who, cohort, list: true, activity: true, today: new Date(`${today}T09:00:00Z`) });
+    expect(m.stages.map((s) => [s.key, s.window])).toEqual(stages.map((s) => [s.key, s.key === ORG_WORK_KEY ? { from: plan[S[3]].from, to: addDays(plan[END].from, -1) } : plan[s.key] || null]));
+    expect(m.stages.find((s) => s.key === ORG_WORK_KEY)).toMatchObject({ here: 3, late: 0 });
+    expect(m.totals).toMatchObject({ late: 0 });
+    expect(m.stages.flatMap((s) => s.people).every((x) => x.needs === null)).toBe(true);
+    expect(new Set(m.stages.find((s) => s.key === ORG_WORK_KEY).people.map((x) => x.days)).size).toBe(1);
+    expect(mapLanes(stages).tracks.length).toBeGreaterThanOrEqual(0);
+  });
+  it('المتأخر في سبرنت مشترك متأخر بموعده هو وبمهلته', () => {
+    const at = (n) => orgView(jOf(FIVE, [], { today: addDays(plan[S[0]].to, n) }), { today: `${addDays(plan[S[0]].to, n)}T09:00:00Z` }).rows.find((s) => s.key === S[0]).state;
+    expect([at(0), at(3), at(4)]).toEqual(['current', 'current', 'late']);
+  });
+});
+
+describe('ما لا يتغير', () => {
+  it('برنامج بلا سبرنتات: لا نظرة خاصة، والخريطة على مراحلها', () => {
+    expect(orgStages(fx.stages)).toBe(null);
+    expect(orgView({ plan_stages: fx.stages, journey: [], def: {} })).toBe(null);
+    expect(orgMap(fx.stages, cohort).planner).toBe(null);
+  });
+  it('سبرنتات كلها للجميع: بأسمائها بلا محطة جامعة', () => {
+    const stages = d.stages.map((s) => (s.rules.sprint ? { ...s, rules: { sprint: {} } } : s));
+    const o = orgStages(stages);
+    expect(o.runs).toEqual([]);
+    expect(o.stages.map((s) => s.key)).toEqual(stages.map((s) => s.key));
+  });
+});

@@ -873,6 +873,9 @@ function ImpactView({ d, all, perms, scope, sc, sees, onStuck, onRetry, onReport
 // بلا إجابات ولا ملاحظات ولا ملفات. بإذن «النشاط»، والخادم يتحقق من الإذن والجهة ويسجل كل اطلاع (coord.participant)
 const ITEM_AR = { done: 'تم', active: 'جارية', available: 'متاحة', pending: 'لم يتم', locked: 'لم تُفتح بعد' };
 const STAGE_TONE = { done: 'ok', active: 'warn' };
+// برنامج السبرنتات: لكل محطة حالة واحدة وموعدها، بلا بنود ولا أعداد (org-journey.js على الخادم)
+const STEP_AR = { current: 'يعمل عليه الآن', done: 'أنهاه', past: 'انتهت مدته', next: 'لم يبدأ بعد', late: 'متأخر عن موعده' };
+const STEP_TONE = { done: 'ok', current: 'warn', late: 'op-bad' };
 export function PersonDetail({ p, onClose, why = null, remind = null, onReminded, onStep = null }) {
   const [d, setD] = useState(null);
   const box = useRef(null);
@@ -896,7 +899,11 @@ export function PersonDetail({ p, onClose, why = null, remind = null, onReminded
         : !d.success ? <div className="alert err" role="alert">{d.message || 'تعذر عرض التفاصيل'}</div>
         : <>
           <p className="small">الإنجاز {fmtPct(x.progress)}{x.stage ? ` · المرحلة الحالية: ${x.stage}` : stageOf(p) ? ` · ${stageOf(p)}` : ''}{x.milestones?.total ? ` · المعالم ${x.milestones.done} من ${x.milestones.total}${x.milestones.late ? ` (متأخر ${x.milestones.late})` : ''}` : ''}{x.last_login_at ? ` · آخر دخول ${fmt(x.last_login_at)}` : ''}</p>
-          <ol className="op-person-stages">{x.stages.map((s) => (
+          <ol className="op-person-stages">{x.stages.map((s) => (s.state ? (
+            <li key={s.key} data-state={s.state} aria-current={s.state === 'current' || s.state === 'late' ? 'step' : undefined}>
+              <b>{s.title}</b> <span className={`chip ${STEP_TONE[s.state] || ''}`}>{STEP_AR[s.state] || '·'}</span>{s.window?.from ? <small className="muted"> · من {fmt(s.window.from)} إلى {fmt(s.window.to)}</small> : null}
+            </li>
+          ) : (
             <li key={s.key}>
               <details open={s.status === 'active'}>
                 <summary><b>{s.title}</b> <span className={`chip ${STAGE_TONE[s.status] || ''}`}>{ITEM_AR[s.status] || s.status || '·'}</span>{s.total ? <small className="muted"> · {s.done} من {s.total}</small> : null}{s.window?.to ? <small className="muted"> · حتى {fmt(s.window.to)}</small> : null}</summary>
@@ -905,9 +912,9 @@ export function PersonDetail({ p, onClose, why = null, remind = null, onReminded
                 ))}</ul>
               </details>
             </li>
-          ))}</ol>
+          )))}</ol>
           <PersonLedger pid={p.id} />
-          <p className="small muted">رحلة المشارك كما يراها هو، بلا إجاباته ولا ملفاته. يُسجَّل كل اطلاع.</p>
+          <p className="small muted">{x.stages.some((s) => s.state) ? 'مواعيد البرنامج وموضعه منها، بلا تفاصيل عمله ولا إجاباته ولا ملفاته.' : 'رحلة المشارك كما يراها هو، بلا إجاباته ولا ملفاته.'} يُسجَّل كل اطلاع.</p>
         </>}
     </section>
   );

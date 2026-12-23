@@ -6,6 +6,7 @@
 // إن غاب الجدول (قبل ترحيله) يعمل الإرسال كما كان: reminded_at وحده حدّ مشترك، ولا سجل.
 import { audit, db, Fail, nudgeMail, ORG_COLS_NO_LOGO, sendMail } from './core.ts';
 import { journeyFor } from './participant.ts';
+import { orgView } from './org-journey.js';
 import { onboardingOf } from './onboarding.js';
 import { effectReport, NUDGE_REPORT_WINDOWS, gate, groupPreview, ledgerSummary, NUDGE_AUTO_SENDERS, NUDGE_GAP_DAYS, NUDGE_SENDER_AR, nextAllowedAt, nudgeFor, weeklyPlan } from './nudge.js';
 import { baselineProgress } from './admin.ts';
@@ -60,23 +61,26 @@ async function subjects(ids: string[], lanes = 6) {
   await Promise.all(Array.from({ length: lanes }, async () => {
     for (let p = queue.shift(); p; p = queue.shift()) {
       const onboarding = onboardingOf(p, progress[p.id]?.id ? progress[p.id] : null);
-      let journey: any[] = [], pct = 0, dates: any[] = [];
+      let journey: any[] = [], pct = 0, dates: any[] = [], org: any = null;
       if (['placed', 'enrolled'].includes(p.status)) {
         const j: any = await journeyFor(p, { lite: true });
         journey = j.journey || []; pct = j.progress || 0;
+        org = orgView(j, { joined: p.is_demo ? null : p.joined_at || p.created_at || null });
         dates = [p.profile_completed_at, j.baselineAt, ...((j.pl || []) as any[]).map((x: any) => x.approved_at)];
       }
-      out.push({ p, nudge: nudgeFor({ p, onboarding, journey, progress: pct, dates }) });
+      out.push({ p, org, nudge: nudgeFor({ p, onboarding, journey, progress: pct, dates }) });
     }
   }));
   return out;
 }
 
 /** ما سيصل كل واحد قبل الإرسال، مجمّعًا بالمرحلة، ومن يُتخطى ولماذا (ومنه «ذكّره المرشد قبل يومين») */
-export async function previewNudges(ids: string[], kind: Sender['kind'] = 'mentor') {
+// org: لمنسق الجهة، فالمرحلة باسم محطتها عند الجهة (orgView) لا باسم سبرنت يكشف المستوى
+export async function previewNudges(ids: string[], kind: Sender['kind'] = 'mentor', { org = false } = {}) {
   const subs = await subjects(ids);
   const l = await lastBy(subs.map((s) => s.p));
-  return groupPreview(subs.map(({ p, nudge }) => {
+  return groupPreview(subs.map(({ p, nudge: own, org: view }) => {
+    const nudge = org && own.ok && view?.stage ? { ...own, key: view.stage, stage: view.stage } : own;
     const g = gateFor(kind, p.id, l);
     return { id: p.id, name: p.full_name, nudge: nudge.ok && !g.ok ? { ok: false, why: 'recent' } : nudge, last: gate(l.last.get(p.id)).last || null };
   }));
@@ -274,7 +278,7 @@ export async function coordLeft(orgId: string) {
 const coordSender = (c: any, org: any): Sender => ({ kind: 'coordinator', label: `منسق ${org.short_name || org.name}`, by: c.email, ref: org.id, signature: `— ${org.name}` });
 async function previewAll(ids: string[]) {
   const parts = [];
-  for (let i = 0; i < ids.length; i += NUDGE_MAX) parts.push(await previewNudges(ids.slice(i, i + NUDGE_MAX)));
+  for (let i = 0; i < ids.length; i += NUDGE_MAX) parts.push(await previewNudges(ids.slice(i, i + NUDGE_MAX), 'mentor', { org: true }));
   return { groups: parts.flatMap((p) => p.groups), skipped: parts.flatMap((p) => p.skipped) };
 }
 

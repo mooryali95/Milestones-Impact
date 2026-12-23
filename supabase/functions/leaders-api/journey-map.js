@@ -7,7 +7,7 @@
 // صلاحية «النشاط» (activity). لا درجات ولا مستويات هنا أبدًا.
 import { addDays, daysBetween, MILESTONE_GRACE_DAYS } from './milestones.js';
 import { renderJourneyText } from './journey.js';
-import { cohortPlan, personalCohort, planService, planTrack, stageWindows, todayStage, todayStages, withGroups } from './stage-windows.js';
+import { cohortPlan, participantWindows, personalCohort, planService, planTrack, stageWindows, todayStage, todayStages, withGroups } from './stage-windows.js';
 import { inProgram, instantAvailable, orgCohorts } from './logic.js';
 import { ownerOf } from './journey-timeline.js';
 import { stageRules } from './journey.js';
@@ -242,12 +242,15 @@ export function mapLanes(stages) {
 // off: مراحل موقوفة لهذه الدفعة (R2b، stages_off من تعريفها): خارج الحساب، وتُرجع في مكانها بعلامة off وأعداد صفرية
 // roster (تبويب «المتابعة» في ملف الدفعة، تصور تشغيل الدفعة 2026-11-19): صف لكل عضو في members من الحلقة نفسها التي
 // تعدّ الخريطة، فعدد «هنا» في كل مرحلة هو عدد الصفوف التي فيها مفتاحها دائمًا (rosterAgrees). بدونه لا يتغير المخرج حرفًا
-/** @param {{ stages: any[], people: any[], cohort?: any, program?: any, today?: any, list?: boolean, activity?: boolean, off?: any[], roster?: boolean }} o */
-export function journeyMap({ stages, people: all, cohort = null, program = null, today = new Date(), list = false, activity = false, off = [], roster = false }) {
+/** @param {{ stages: any[], people: any[], cohort?: any, program?: any, today?: any, list?: boolean, activity?: boolean, off?: any[], roster?: boolean, planner?: ((stages: any[], cohort: any) => any) | null }} o
+ * planner: مخطط تواريخ بديل لمراحل لا تحمل خطتها وحدها (محطات الجهة في org-journey.js)، وإلا خطة الدفعة */
+export function journeyMap({ stages, people: all, cohort = null, program = null, today = new Date(), list = false, activity = false, off = [], roster = false, planner = null }) {
   const people = all.filter((p) => inProgram(p.status));
   const keys = stages.map((s) => s.key);
   // خطة الدفعة (cohortPlan): النوافذ والمدة الفعلية لكل مرحلة (مدة الدفعة الخاصة أو مدة النسخة)، فلا تُقرأ duration_days خامًا
-  const cohortPlanned = cohortPlan(stages, cohort || {});
+  // ومن انضم متأخرًا نوافذه كما يراها في رحلته (participantWindows): السبرنت ويوم الختام في موعدهما المشترك
+  const planFor = planner || ((list, c) => (c === cohort ? cohortPlan(list, c) : { ...cohortPlan(list, c), windows: participantWindows(list, cohort || {}, c) }));
+  const cohortPlanned = planFor(stages, cohort || {});
   // خطة كل مشارك من يوم انضمامه إن انضم بعد بداية الدفعة (personalCohort)، فتأخره من موعده هو. تُحسب مرة لكل يوم انضمام.
   // صفوف الخريطة (out) ونوافذها بعد الحلقة على خطة الدفعة نفسها
   const plans = new Map();
@@ -255,7 +258,7 @@ export function journeyMap({ stages, people: all, cohort = null, program = null,
     const c = personalCohort(cohort || {}, p.joined_at || p.created_at || null);
     const k = c?.starts_on || '';
     if (c === cohort || !k) return cohortPlanned;
-    if (!plans.has(k)) plans.set(k, cohortPlan(stages, c));
+    if (!plans.has(k)) plans.set(k, planFor(stages, c));
     return plans.get(k);
   };
   let plan = cohortPlanned;
