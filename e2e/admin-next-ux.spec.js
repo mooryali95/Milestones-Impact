@@ -366,3 +366,29 @@ test('«أين توقفوا» من ملف الدفعة: الرابط يفتح «
   await page.reload();
   await expect(page.getByRole('status').filter({ hasText: 'لا مشاركين في هذه الدفعة بعد' })).toBeVisible();
 });
+
+test('طلبات الرعاية: قرار واحد لمعلقي الجهة بسبب واحد، ومن تعذّر يبقى محددًا بسببه', async ({ page }) => {
+  const names = ['سارة الأحمد', 'خالد المطيري', 'نورة القحطاني'];
+  const held = (i) => ({ id: `r${i}`, participant_id: `p${i}`, kind: 'contract', status: 'pending', organization_id: 'o1', typed_name: 'هيئة التطوير', suggestions: [], exception: 'after',
+    contract: { starts: '2026-01-01', ends: '2026-12-12', seats: 60, used: 53 }, participants: { full_name: names[i], email: `p${i}@x.com` }, created_at: '2026-12-14T10:00:00Z' });
+  let rows = [0, 1, 2].map(held);
+  const sent = [];
+  await setup(page, '#/leaders/payments?tab=requests&org=o1&pick=1', INBOX, {
+    'admin.payments': { success: true, settings: {}, configured: true, payments: [], entitlements: [], daily: [], sponsors: [], health: {}, kpis: {} },
+    'admin.sponsor-requests': () => ({ success: true, requests: rows, orgs: [{ id: 'o1', name: 'هيئة التطوير' }] }),
+    'admin.sponsor-decide': (b) => { sent.push(b); if (b.id === 'r2') return { success: false, message: 'المشارك خارج البرنامج' }; rows = rows.filter((x) => x.id !== b.id); return { success: true }; },
+  });
+  const bar = page.getByTestId('sponsor-bulk');
+  await expect(bar).toContainText('3 مشاركين من «هيئة التطوير»');
+  const go = bar.getByRole('button', { name: 'اقبل المحددين' });
+  await expect(go).toBeDisabled();
+  await bar.getByRole('textbox').fill('العقد قيد التمديد');
+  await go.click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('سارة الأحمد، خالد المطيري، نورة القحطاني');
+  await ask.getByRole('button', { name: 'تأكيد' }).click();
+  await expect(bar).toContainText('بقي معلقًا');
+  await expect(bar).toContainText('نورة القحطاني: المشارك خارج البرنامج');
+  await expect(bar).toContainText('مشارك واحد من «هيئة التطوير»');
+  expect(sent.map((b) => [b.id, b.approve, b.reason])).toEqual(['r0', 'r1', 'r2'].map((id) => [id, true, 'العقد قيد التمديد']));
+});

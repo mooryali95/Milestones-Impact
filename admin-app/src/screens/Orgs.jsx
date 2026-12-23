@@ -328,7 +328,7 @@ export function OrgAlert({ o, s }) {
   return (
     <div className="la-row between la-task org-alert" role="status">
       <b>{a.text}</b>
-      {a.requests && <a className="btn-sm primary" href={requestsHref(o.id)}>راجع طلبات الرعاية</a>}
+      {a.requests && <a className="btn-sm primary" href={`${requestsHref(o.id)}${a.settle ? '&pick=1' : ''}`}>{a.settle ? 'ثبّت المعلقين' : 'راجع طلبات الرعاية'}</a>}
     </div>
   );
 }
