@@ -9,12 +9,15 @@ import { SYSTEM_REQUIREMENT_CODES } from './content-lock.js';
 import { audit, db, Fail, must } from './core.ts';
 import { sprintOpens, stageWindows } from './stage-windows.js';
 import { cleanConfig, cleanStageRules, DIMENSIONS, hardcodedFacts, LEVELS, stageRulesIssues, unknownTokens, VERIFIED_KINDS } from './logic.js';
+import { journeyChanged } from './notice-rules.js';
+import * as OB from './observations.ts';
 import { journeyFor } from './participant.ts';
-import { defaultProgramId, firstVersion, journeyDefinition, personalDefinition } from './programs.ts';
+import { defaultProgramId, firstVersion, journeyDefinition, personalDefinition, publishedState } from './programs.ts';
 import { missingFunction } from './rpc-missing.ts';
 import { autoCounts, cleanSprintRule, isSprint, isSprintReading, relinkRules, SPRINT_MAX, sprintIssues, sprintLayout, sprintReviewOpen, sprintRule, sprintSettings, TRACK_KEYS, tracksAt } from './sprint.js';
 import { type Library, liveSprintLoads, type Loads, sprintLibrary } from './sprint-library.ts';
 import { SPRINT_TEMPLATES, sprintProgram } from './sprint-template.js';
+import { boardPulse } from './sprint-pulse.ts';
 
 type Body = Record<string, any>;
 type Issue = { level: 'error' | 'warn'; code: string; at: number | null; msg: string; fix?: string };
@@ -46,6 +49,9 @@ async function rowsOf(pid: string): Promise<Live> {
   ]);
   return { stages: must(st) ?? [], requirements: must(rq) ?? [] };
 }
+// معالم البرنامج بأسمائها ومراحلها وحدها، للعرض تحت كل سبرنت
+const marksOf = async (pid: string) => ((must(await db.from('program_milestones').select('*').eq('program_id', pid).order('sort')) || []) as any[])
+  .filter((m) => m.active !== false && m.stage_key).map((m) => ({ id: m.id, stage_key: m.stage_key, title_ar: m.title_ar }));
 // بصمة التوزيع، أو null إن لم يُطبَّق الترحيل
 async function stampOf(pid: string): Promise<string | null> {
   const { data, error } = await db.rpc('sprint_stamp', { p_program: pid });
@@ -66,14 +72,14 @@ export async function sprintBoard(b: Body) {
   const pr = await programRow(b.program_id);
   // البصمة قبل الصفوف: تعديل يقع بينهما يُرد عند الحفظ تعارضًا، ولا يمر بصمت
   const stamp = await stampOf(pr.id);
-  const [rows, library, loads, cohorts] = await Promise.all([
-    rowsOf(pr.id), sprintLibrary(), liveSprintLoads(),
+  const [rows, library, loads, milestones, cohorts] = await Promise.all([
+    rowsOf(pr.id), sprintLibrary(), liveSprintLoads(), marksOf(pr.id),
     db.from('cohorts').select('id, name, status, program_version_id').eq('program_id', pr.id).then((r: any) => (must(r) || []) as any[]),
   ]);
   return {
     success: true, ready: stamp !== null, ...(stamp === null ? { message: NOT_MIGRATED_AR } : {}),
     program: { id: pr.id, name: pr.name, is_default: !!pr.is_default, archived_at: pr.archived_at || null },
-    stamp: stamp ?? '', ...rows, library, loads, settings: sprintSettings(rows.stages), templates: SPRINT_TEMPLATES,
+    stamp: stamp ?? '', ...rows, milestones, pulse: await boardPulse(pr.id, rows.requirements), published: await publishedState(pr, rows), library, loads, settings: sprintSettings(rows.stages), templates: SPRINT_TEMPLATES,
     cohorts: cohorts.map((c) => ({ id: c.id, name: c.name, status: c.status, program_version_id: c.program_version_id || null })),
   };
 }
@@ -299,7 +305,7 @@ export async function sprintSave(a: Admin, b: Body) {
   if (errors.length) throw new Fail(errors[0].msg, 400, 'sprints', { issues: errors });
   const issues = plan.issues.filter((x) => x.level === 'warn');
   const writes = plan.changed.stages.length + plan.changed.requirements.length + plan.milestones.length;
-  if (!writes) return { success: true, stamp, ...now, issues };
+  if (!writes) return { success: true, stamp, ...now, milestones: await marksOf(pr.id), published: await publishedState(pr, now), issues };
   const { data, error } = await db.rpc('apply_sprint_layout', {
     p_program: pr.id, p_stamp: stamp, p_stages: plan.changed.stages, p_requirements: plan.changed.requirements, p_milestones: plan.milestones, p_by: a.email,
   });
@@ -313,7 +319,7 @@ export async function sprintSave(a: Admin, b: Body) {
   await audit('admin', a.email, 'program.sprint-save', 'programs', pr.id, summary(now.stages, now.requirements), {
     ...summary(after.stages, after.requirements), written: { stages: plan.changed.stages.length, requirements: plan.changed.requirements.length, milestones: plan.milestones.length },
   });
-  return { success: true, stamp: String(data), ...after, issues };
+  return { success: true, stamp: String(data), ...after, milestones: await marksOf(pr.id), published: await publishedState(pr, after), issues };
 }
 
 // ── الإنشاء من قالب ──
@@ -372,6 +378,17 @@ export async function droppedSprints(p: any, def: any, clears: string[]): Promis
   const next = now.filter((o) => !clears.includes(o.stage_key));
   const after = await sprintsWith(p, def, next, placements);
   return (await sprintsWith(p, def, now, placements)).filter((k) => !after.includes(k));
+}
+
+/** سبرنتات مساره المعتمد الآن بمفاتيحها، أو null قبل الاعتماد (لم ير رحلته بعد) */
+export async function sprintsNow(p: any, def: any): Promise<string | null> {
+  const placements = await placementsOf(p);
+  if (!placements.length || !placements.every((x) => x.approved_at)) return null;
+  return (await sprintsWith(p, def, await overridesOf(p, def.program_id), placements)).join('|');
+}
+/** سطر محايد في رحلة المشارك بعد تغيّر سبرنتاته (notice-rules.js)، بلا سبب ولا بريد. تعذّره لا يُسقط التعديل */
+export async function noticeChange(pid: string, by: 'advisor' | 'team') {
+  await OB.record(pid, { code: 'journey_changed', ref: new Date().toISOString(), ...journeyChanged(by) });
 }
 
 /** زيادة سبرنت لمشارك (include) أو إنقاصه (exclude) أو إلغاء ذلك (null). def رحلة دفعته كاملة (journeyDefinition).
@@ -476,6 +493,7 @@ export async function sprintReviewSave(by: { email: string }, p: any, b: Body) {
   if (choice !== 'keep') {
     if (!stage) throw new Fail(choice === 'more' ? 'لا زيادة فوق واحد على عدد مستواه، أو لا مزيد في البرنامج' : 'لا إنقاص أكثر من واحد عن عدد مستواه', 409, 'review_limit');
     await sprintOverride(by as Admin, p, c.def, stage, choice === 'more' ? 'include' : 'exclude', b.note);
+    await noticeChange(p.id, 'advisor');
   }
   const count = c.mine.length + (choice === 'more' ? 1 : choice === 'less' ? -1 : 0);
   await audit('expert', by.email, SPRINT_REVIEW_ACTION, 'participants', p.id, { count: c.mine.length },

@@ -52,12 +52,18 @@ async function insert(participantId: string, row: Record<string, unknown>) {
 }
 
 /** تنبيه النظام لواقعة: يُكتب مرة واحدة لكل (code, ref)، ويُبلَّغ المشارك إن كان مرئيًا. لا يُسقط ما استدعاه إن تعذّر */
-export async function record(participantId: string, o: { code: string; ref: string; kind?: string; title: string; body: string; visible?: boolean }) {
+export async function record(participantId: string, o: { code: string; ref: string; kind?: string; title: string; body: string; visible?: boolean; mail?: boolean }) {
   try {
     const saved = await insert(participantId, { kind: o.kind || 'warning', source: 'system', code: o.code, ref: String(o.ref), title: o.title, body: o.body, visible: o.visible !== false, author: 'النظام' });
-    if (saved && saved.visible) await notify(participantId, saved);
+    if (saved && saved.visible && o.mail !== false) await notify(participantId, saved);
     return saved;
   } catch (e) { console.error('observation record:', o.code, e); return null; }
+}
+
+/** سحب تنبيه نظام صُحّحت واقعته (غياب سُجّل بالخطأ): يُحذف صفه، فغياب يقع بعده يُسجَّل من جديد. التصحيح نفسه في سجل التدقيق */
+export async function withdraw(participantId: string, code: string, ref: string) {
+  const { error } = await db.from('participant_observations').delete().eq('participant_id', participantId).eq('source', 'system').eq('code', code).eq('ref', String(ref));
+  if (error) console.error('observation withdraw:', code, error.message || error);
 }
 
 async function addManual(participantId: string, b: Body, source: 'admin' | 'advisor', author: string) {

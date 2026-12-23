@@ -22,11 +22,11 @@ export const DAY_COLS = 'group_id, day_key, day_goal_ar';
 
 let ready = false;
 /** هل رُحّلت أعمدة الأيام؟ «موجود» يُحفظ، و«غير موجود» يُعاد سؤاله في كل طلب */
-export async function daysReady(): Promise<boolean> {
+export async function daysReady(strict = false): Promise<boolean> {
   if (ready) return true;
   // optional-exempt: سؤال هل أعمدة الأيام موجودة، لا قراءة جلسات
   const { error: err } = await db.from('workshop_sessions').select(DAY_COLS).limit(1);
-  if (err && !missingColumn(err)) console.error('nadwa days', err.message);
+  if (err && !missingColumn(err)) { if (strict) throw err; console.error('nadwa days', err.message); }
   ready = !err;
   return ready;
 }
@@ -88,10 +88,11 @@ const notReady = () => new Fail(DAYS_NOT_READY_AR, 409, 'not_migrated');
 
 /** مجموعة المشارك للعد بالأيام، أو null (لا ترحيل، أو بلا مجموعة) فيبقى العد القديم. العد بالأيام نفسه مشتق: لا يُفعَّل
  * إلا لنشاط في جلساته مفاتيح أيام (workshopStatus في logic.js)، فلا علَم يُخزَّن ولا ينحرف عن الأيام */
-export async function dayGroupFor(participantId: string, cohortId: string | null): Promise<string | null> {
-  if (!cohortId || !(await daysReady())) return null;
+// strict: تعذّر القراءة يُرمى (ملف التقويم لا يخرج بأيام غير مجموعته)
+export async function dayGroupFor(participantId: string, cohortId: string | null, strict = false): Promise<string | null> {
+  if (!cohortId || !(await daysReady(strict))) return null;
   const m = await db.from('cohort_group_members').select('group_id').eq('cohort_id', cohortId).eq('participant_id', participantId).maybeSingle();
-  if (m.error) { console.error('day group', m.error.message); return null; }
+  if (m.error) { if (strict) throw m.error; console.error('day group', m.error.message); return null; }
   return (m.data as any)?.group_id || null;
 }
 

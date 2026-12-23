@@ -1,54 +1,62 @@
 // ════════════════════════════════════════════════════════════════
-// رابط التقويم للإدارة: الرابط وتبديله وإيقافه، والرد على التقويم المشترك به
+// رابط التقويم للإدارة وللمشارك: الرابط وتبديله وإيقافه، والرد على التقويم المشترك به
 // ════════════════════════════════════════════════════════════════
-// تقويم Google وApple وOutlook لا يرسل ترويسة ولا جلسة، فالرابط نفسه هو المفتاح: توقيع HMAC بسر المنصة على معرّف المدير ورقم
-// نسخة. لا يُخزَّن الرابط، والمخزَّن رقم النسخة وحده (admin_calendar_links)؛ وزيادته تُبطل كل رابط قبلها فورًا.
+// تقويم Google وApple وOutlook لا يرسل ترويسة ولا جلسة، فالرابط نفسه هو المفتاح: توقيع HMAC بسر المنصة على معرّف صاحبه ورقم
+// نسخة. لا يُخزَّن الرابط، والمخزَّن رقم النسخة وحده (OWNER.table)؛ وزيادته تُبطل كل رابط قبلها فورًا.
 // يخدمه leaders-hooks لأنها المنشورة بلا تحقق JWT. وحساب أُوقف أو صار للعرض فقط، ورابط أُوقف أو بُدّل: 404 بلا تمييز بينها.
 // تعذّر أي قراءة 503 لا ملف ناقص: التقويم يُبقي ما عنده عند الخطأ، ويحذف ما غاب من ملف ناجح.
 import { canWrite, needsSecondFactor, requireWrite, type Admin } from './admin.ts';
 import { all, audit, CONFIG, db, Fail, must, publicDb } from './core.ts';
-import { FEED_PAST_DAYS, feedEvents, feedText, subscribeLinks } from './calendar-feed.js';
+import { FEED_PAST_DAYS, feedEvents, feedText, myEvents, subscribeLinks } from './calendar-feed.js';
 import { riyadhDay } from './labels.js';
-import { cohortDefinition } from './logic.js';
+import { cohortDefinition, inProgram } from './logic.js';
 import { defOf } from './programs.ts';
 import { freshSettings } from './settings.ts';
 import { stageWindows } from './stage-windows.js';
+import { EMPTY, myWorld } from './calendar-mine.ts';
 
 type Body = Record<string, any>;
 type Link = { version: number; active: boolean; last_read_at: string | null };
-const TABLE = 'admin_calendar_links';
+// صاحب الرابط: جدوله ومفتاحه فيه، وبادئة توقيعه وعنوانه، فلا يفتح رمز أحدهما تقويم الآخر
+type Kind = 'admin' | 'participant';
+const OWNER: Record<Kind, { table: string; col: string; prefix: string }> = {
+  admin: { table: 'admin_calendar_links', col: 'admin_id', prefix: '' },
+  participant: { table: 'participant_calendar_links', col: 'participant_id', prefix: 'p.' },
+};
 const NOT_READY = 'رابط التقويم غير مفعّل بعد في قاعدة البيانات';
 const enc = new TextEncoder();
 const b64url = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const key = () => crypto.subtle.importKey('raw', enc.encode(`calendar:${CONFIG.pepper}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
-const signed = (adminId: string, version: number) => enc.encode(`admin:${adminId}:${version}`);
+const signed = (kind: Kind, id: string, version: number) => enc.encode(`${kind}:${id}:${version}`);
 
-export async function calendarToken(adminId: string, version: number) {
-  return `${adminId}.${version}.${b64url(await crypto.subtle.sign('HMAC', await key(), signed(adminId, version)))}`;
+export async function calendarToken(id: string, version: number, kind: Kind = 'admin') {
+  return `${OWNER[kind].prefix}${id}.${version}.${b64url(await crypto.subtle.sign('HMAC', await key(), signed(kind, id, version)))}`;
 }
-async function readToken(token: string): Promise<{ adminId: string; version: number } | null> {
-  const m = token.match(/^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.(\d{1,9})\.([\w-]{43})$/);
+async function readToken(token: string): Promise<{ kind: Kind; id: string; version: number } | null> {
+  const kind: Kind = token.startsWith(OWNER.participant.prefix) ? 'participant' : 'admin';
+  const m = token.slice(OWNER[kind].prefix.length).match(/^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.(\d{1,9})\.([\w-]{43})$/);
   if (!m) return null;
   const sig = Uint8Array.from(atob(m[3].replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-  return await crypto.subtle.verify('HMAC', await key(), sig, signed(m[1], Number(m[2]))) ? { adminId: m[1], version: Number(m[2]) } : null;
+  return await crypto.subtle.verify('HMAC', await key(), sig, signed(kind, m[1], Number(m[2]))) ? { kind, id: m[1], version: Number(m[2]) } : null;
 }
 
 const missing = (e: any) => ['42P01', 'PGRST205'].includes(String(e?.code || ''));
-/** صف المدير، أو null بلا رابط. قبل الترحيل undefined */
-async function linkOf(adminId: string): Promise<Link | null | undefined> {
-  const { data, error } = await db.from(TABLE).select('version, active, last_read_at').eq('admin_id', adminId).maybeSingle();
+/** صف صاحبه، أو null بلا رابط. قبل الترحيل undefined */
+async function linkOf(id: string, kind: Kind = 'admin'): Promise<Link | null | undefined> {
+  const { data, error } = await db.from(OWNER[kind].table).select('version, active, last_read_at').eq(OWNER[kind].col, id).maybeSingle();
   if (error && missing(error)) return undefined;
   if (error) throw new Fail('تعذّر قراءة رابط التقويم، حاول بعد قليل', 503, 'db_error');
   return data as Link | null;
 }
 
+const urlOf = async (kind: Kind, id: string, link: Link) => `${CONFIG.url}/functions/v1/leaders-hooks/calendar/${await calendarToken(id, link.version, kind)}.ics`;
 // الرابط مفتاح دائم، فلا يخرج إلا لمن يملك الكتابة بعاملها الثاني: جلسة رمز البريد ترى الحالة وحدها
 async function view(a: Admin, link: Link | null | undefined) {
   const can_write = canWrite(a);
   if (link === undefined) return { success: true, ready: false, active: false, can_write };
   const active = !!link?.active;
   const open = can_write && !needsSecondFactor(a);
-  const url = active && open && link ? `${CONFIG.url}/functions/v1/leaders-hooks/calendar/${await calendarToken(String(a.id), link.version)}.ics` : null;
+  const url = active && open && link ? await urlOf('admin', String(a.id), link) : null;
   return { success: true, ready: true, active, can_write, last_read_at: active ? link?.last_read_at ?? null : null, url, links: url ? subscribeLinks(url) : null };
 }
 export const state = async (a: Admin) => view(a, await linkOf(String(a.id)));
@@ -62,11 +70,34 @@ export async function change(a: Admin, b: Body) {
   if (op !== 'off') requireWrite(a);
   const id = String(a.id), prev = await linkOf(id);
   if (prev === undefined) throw new Fail(NOT_READY, 409, 'not_migrated');
-  if ((op === 'on' && prev?.active) || (op === 'off' && !prev?.active)) return view(a, prev);
-  const next: Link = { version: (prev?.version ?? 0) + 1, active: op !== 'off', last_read_at: null };
+  if (settled(op, prev)) return view(a, prev);
   await audit('admin', a.email, ACTION[op], 'admin_users', id, null, null);
-  must(await db.from(TABLE).upsert({ admin_id: id, ...next, updated_at: new Date().toISOString() }, { onConflict: 'admin_id' }));
-  return view(a, next);
+  return view(a, await save('admin', id, op, prev));
+}
+const settled = (op: string, prev: Link | null) => (op === 'on' && !!prev?.active) || (op === 'off' && !prev?.active);
+async function save(kind: Kind, id: string, op: string, prev: Link | null): Promise<Link> {
+  const next: Link = { version: (prev?.version ?? 0) + 1, active: op !== 'off', last_read_at: null };
+  must(await db.from(OWNER[kind].table).upsert({ [OWNER[kind].col]: id, ...next, updated_at: new Date().toISOString() }, { onConflict: OWNER[kind].col }));
+  return next;
+}
+
+// ── تقويم المشارك ──
+const MINE: Record<string, string> = { on: 'participant.calendar-on', rotate: 'participant.calendar-rotate', off: 'participant.calendar-off' };
+async function myView(p: any, link: Link | null | undefined) {
+  if (link === undefined || p.is_demo) return { success: true, ready: false, active: false };
+  const url = link?.active ? await urlOf('participant', String(p.id), link) : null;
+  return { success: true, ready: true, active: !!url, can_open: inProgram(p.status), last_read_at: url ? link!.last_read_at ?? null : null, url, links: url ? subscribeLinks(url) : null };
+}
+export const myState = async (p: any) => myView(p, p.is_demo ? undefined : await linkOf(String(p.id), 'participant'));
+export async function myChange(p: any, b: Body) {
+  const op = String(b.op || ''), id = String(p.id);
+  if (!Object.hasOwn(MINE, op)) throw new Fail('إجراء غير معروف');
+  if (op !== 'off' && !inProgram(p.status)) throw new Fail('أنت خارج البرنامج الآن، فلا مواعيد لتقويمك', 403, 'out_of_program');
+  const prev = await linkOf(id, 'participant');
+  if (prev === undefined) throw new Fail(NOT_READY, 409, 'not_migrated');
+  if (settled(op, prev)) return myView(p, prev);
+  await audit('participant', id, MINE[op], 'participants', id, null, null);
+  return myView(p, await save('participant', id, op, prev));
 }
 
 // ── الملف ──
@@ -110,16 +141,28 @@ export async function calendarFeed(req: Request): Promise<Response | null> {
     // التوقيع قبل أي قراءة من القاعدة، فلا يكلفها الرابط المخمَّن شيئًا
     const t = await readToken(path.split('/calendar/')[1].replace(/\.ics$/, ''));
     if (!t) return plain(404, 'not found');
-    const [link, who] = await Promise.all([linkOf(t.adminId), publicDb.from('admin_users').select('is_active, role_id').eq('id', t.adminId).limit(1)]);
-    if (who.error) throw who.error;
-    const u = who.data?.[0] as any;
-    if (!link?.active || link.version !== t.version || u?.is_active !== true || !canWrite({ role: u.role_id } as Admin)) return plain(404, 'not found');
-    const now = Date.now();
-    const events = feedEvents(await world(riyadhDay(new Date(now))));
+    const link = await linkOf(t.id, t.kind);
+    // دمج حسابين ينقل صف الرابط إلى الباقي: رابط المدموج يُرد ملفًا فارغًا فتزول مواعيده القديمة، لا 404 يُبقيها
+    const gone = !link && t.kind === 'participant' && !!(must(await db.from('participants').select('merged_into').eq('id', t.id).maybeSingle()) as any)?.merged_into;
+    if (!gone && (!link?.active || link.version !== t.version)) return plain(404, 'not found');
+    const now = Date.now(), today = riyadhDay(new Date(now));
+    let events;
+    if (gone) events = myEvents({ ...EMPTY, today });
+    else if (t.kind === 'participant') {
+      const mine = await myWorld(t.id, today);
+      if (!mine) return plain(404, 'not found');
+      events = myEvents(mine);
+    } else {
+      const who = await publicDb.from('admin_users').select('is_active, role_id').eq('id', t.id).limit(1);
+      if (who.error) throw who.error;
+      const u = who.data?.[0] as any;
+      if (u?.is_active !== true || !canWrite({ role: u.role_id } as Admin)) return plain(404, 'not found');
+      events = feedEvents(await world(today));
+    }
     // البصمة بلا لحظة الإصدار: محتوى لم يتغير يُرد عليه 304
     const etag = `"${b64url(await crypto.subtle.digest('SHA-256', enc.encode(feedText(events, 0)))).slice(0, 27)}"`;
-    if (!link.last_read_at || now - Date.parse(link.last_read_at) > READ_NOTE_MS) {
-      const { error } = await db.from(TABLE).update({ last_read_at: new Date(now).toISOString() }).eq('admin_id', t.adminId).eq('version', t.version);
+    if (link && (!link.last_read_at || now - Date.parse(link.last_read_at) > READ_NOTE_MS)) {
+      const { error } = await db.from(OWNER[t.kind].table).update({ last_read_at: new Date(now).toISOString() }).eq(OWNER[t.kind].col, t.id).eq('version', t.version);
       if (error) console.error('calendar read note', error.message);
     }
     const headers = { ...HEADERS, ETag: etag };

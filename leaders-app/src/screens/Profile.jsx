@@ -5,6 +5,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { PasskeyBanner, PreManager } from './Journey.jsx';
 import { gateDone } from '../gates.js';
 import SponsorNote from '../SponsorNote.jsx';
+import MyCalendar from './MyCalendar.jsx';
 import { LeaderPageEditor } from './LeaderPage.jsx';
 import { call, uploadFile } from '../api.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
@@ -328,6 +329,7 @@ export default function Profile({ me, onSaved, onboarding, onCancel }) {
             : <PasskeyBanner settings more={pk > 0} onDone={(r) => { if (r === 'set') { setPk((n) => n + 1); setPkAdded(true); } }} />}
         </section>
       )}
+      {!onboarding && !me.participant.is_demo && <MyCalendar />}
       {!onboarding && me.participant.status !== 'completed' && <PreManager inSettings />}
       {!onboarding && SHOW_ORG_VISIBILITY && <OrgVisibility />}
       {!onboarding && !me.participant.is_demo && <LeaderPageEditor />}

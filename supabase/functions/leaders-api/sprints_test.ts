@@ -424,6 +424,45 @@ Deno.test('مراجعة العدد: الحفظ يرى رحلة البطاقة ن
     assertEquals([card.count, card.base, card.more], [base.length + 1, base.length, null]);
   } finally { Date.now = real; w.restore(); }
 });
+Deno.test('قائمة المستشار: مراجعة العدد بند لمن حان وقته ولو بعد الستين، ومن لم يبدأ قياسه يبقى بين الساكنين، وتغيّر الرحلة تنبيه واحد', async () => {
+  const { w, id, mine } = await enrolled('2030-01-06');
+  try {
+    const p = w.tables.participants[0], c = w.tables.cohorts.find((r) => r.id === U(901))!, ADV = U(77);
+    c.advisor_expert_id = ADV;
+    const me = { id: ADV, email: 'advisor@example.com', status: 'active', roles: ['advisor'] };
+    w.tables.experts = [...(w.tables.experts || []), me];
+    const base = await mine();
+    const win = stageWindows(((await PG.journeyDefinition(p)) as any).stages, c) as Record<string, { from: string; to: string }>;
+    const due = async () => (await S.sprintReviews([P])).size;
+    // الدفعة تُؤرَّخ ليكون اليوم آخر أسبوع من سبرنتها الثاني
+    const shift = Math.round((Date.parse(new Date().toISOString().slice(0, 10)) + 2 * 864e5 - Date.parse(win[base[1]].to)) / 864e5);
+    c.starts_on = new Date(Date.parse(c.starts_on) + shift * 864e5).toISOString().slice(0, 10);
+    p.joined_at = p.created_at = `${c.starts_on}T00:00:00Z`;
+    const q = async () => { FL.invalidateQueue(); return (await FL.participants(me)) as any; };
+    const one = await q();
+    assertEquals(one.items[0].sprint_review, true);
+    assert(JSON.stringify(one.queue).includes('sprint_review'), 'بند في الصندوق');
+    // ستون قبله في القائمة: صفه مقطوع وبنده باقٍ
+    for (let i = 0; i < 64; i++) {
+      w.tables.participants.push({ ...p, id: U(3000 + i), full_name: `زميل ${i}`, email: `z${i}@x.sa` });
+      w.tables.enrollments.push({ participant_id: U(3000 + i), cohort_id: U(901), status: 'active', created_at: T0 });
+      w.tables.placements.push(...['milestone', 'impact', 'leadership'].map((dimension) => ({ participant_id: U(3000 + i), dimension, level: 'beginner', approved_at: T0 })));
+    }
+    const many = await q();
+    const has = JSON.stringify(many.queue).match(/"[a-z_]+":"sprint_review"/g) || [];
+    assertEquals([many.items.length, has.length], [60, 65]);
+    // قياسه المبدئي لم يُسلَّم: يبقى بين الساكنين ولا يُحسب «سلّم ما عليه»
+    assert(many.queue.idle.some((x: any) => x.participant_id === P));
+    // قرار «كما هو» بلا تنبيه، والزيادة تنبيه واحد بلا سبب ولا بريد
+    const seen = () => w.tables.participant_observations.filter((o) => o.participant_id === P && o.code === 'journey_changed');
+    await S.sprintReviewSave(me, p, { choice: 'keep' });
+    assertEquals([seen().length, await due()], [0, 1]);
+    await S.sprintReviewSave(me, p, { choice: 'more', count: base.length, note: 'مبادرته أكبر من مستواه' });
+    assertEquals(seen().length, 1);
+    assert(!JSON.stringify(seen()).includes('أكبر من مستواه'));
+    assert(id);
+  } finally { w.restore(); }
+});
 Deno.test('مراجعة العدد لمستشار دفعته وحده', async () => {
   const { w } = await enrolled('2030-01-06');
   try { await assertRejects(() => FL.sprintReview({ id: U(77), email: 'x@example.com', status: 'active', roles: ['advisor'] }, { participant_id: P, choice: 'keep' }), Error, 'ليس في دفعة أنت مستشارها'); assertEquals(w.tables.audit_log.filter((a) => a.action === 'sprint.review').length, 0); } finally { w.restore(); }
@@ -589,5 +628,97 @@ Deno.test('حفظ سبرنت من نموذج المرحلة لا يمحو إعد
     await A.save(ADMIN, { entity: 'journey_stages', row: { key: s.key, program_id: id, title_ar: 'اسم من النموذج', rules: { mode: 'required', unlock: 'previous' } } });
     const after = w.tables.journey_stages.find((x) => x.program_id === id && x.key === s.key)!;
     assertEquals([after.title_ar, after.rules.sprint], ['اسم من النموذج', before]);
+  } finally { w.restore(); }
+});
+
+Deno.test('حالات اللوحة: قبل أول نسخة، ثم منشور، ثم محفوظ ولم يُنشر بعد أول تعديل؛ والمعلم باسمه ومرحلته وحدهما', () => using(async ({ w, id, board, draft }) => {
+  const last = w.tables.program_versions.filter((v) => v.program_id === id).sort((a, b) => b.number - a.number)[0];
+  assertEquals(board.published, last ? { number: last.number, same: true } : { number: 0, same: false });
+  for (const m of board.milestones) assertEquals(Object.keys(m).sort(), ['id', 'stage_key', 'title_ar']);
+  // الترتيب و«يعتمده المستشار» وموضع المعلم لا تصل الدفعات قبل النشر، فلا تُسمى منشورة
+  if (last) {
+    const rows = () => ({ stages: w.tables.journey_stages.filter((x) => x.program_id === id), requirements: w.tables.stage_requirements.filter((x) => x.program_id === id) });
+    const pr = w.tables.programs.find((x) => x.id === id), same = async () => (await PG.publishedState(pr, rows())).same;
+    const docs = rows().requirements.filter((x) => x.active !== false && x.kind === 'model' && x.stage_key === rows().requirements.find((y) => y.kind === 'model')!.stage_key);
+    assert(docs.length > 1);
+    const [a, b] = docs, was = [a.sort, b.sort, a.needs_review];
+    [a.sort, b.sort] = [b.sort, a.sort]; assertEquals(await same(), false);
+    [a.sort, b.sort] = was; assertEquals(await same(), true);
+    a.needs_review = !a.needs_review; assertEquals(await same(), false);
+    a.needs_review = was[2]; assertEquals(await same(), true);
+    const m = w.tables.program_milestones.find((x) => x.program_id === id && x.stage_key);
+    if (m) { const k = m.stage_key; m.stage_key = draft.sprints.find((s: Row) => s.key !== k).key; assertEquals(await same(), false); m.stage_key = k; assertEquals(await same(), true); }
+  }
+  draft.sprints[0].title_ar = 'بداية أخرى';
+  const r: any = await S.sprintSave(ADMIN, draft);
+  assertEquals(r.published, { number: last?.number ?? 0, same: false });
+  const again: any = await S.sprintSave(ADMIN, { ...draft, stamp: r.stamp });
+  assertEquals(again.published.same, false);
+}));
+
+// ── جهة المشاركين لا تستنتج المستوى: الدوال التي تقرؤها الجهة نفسها، على خادم واحد (org-journey.js) ──
+// اثنان أنجزا السبرنتات المشتركة نفسها: مستوى التأسيس ومستوى الريادة. ما يخرج عنهما سواء، ولا اسم سبرنت خاص ولا نموذج في أي منها
+Deno.test('الجهة: اللوحة والصفحة والسجل والتصدير والتذكير وصف الدفعة سواء لصاحب ثلاثة سبرنتات وخمسة', async () => {
+  const CO = await import('./coordinator.ts');
+  const NU = await import('./nudges.ts');
+  const SC = await import('./scorecard.ts');
+  const EX = await import('./participants-export.ts');
+  const x = await program();
+  const { w, id } = x, t = w.tables;
+  try {
+    const ORG = U(950), A1 = U(951), B1 = U(952), T = Date.now(), day = (n: number) => new Date(T + n * 864e5).toISOString();
+    t.organizations.push({ id: ORG, name: 'جهة', short_name: 'جهة', status: 'active', coord_nudges: true, seats: 5 });
+    t.cohorts.push({ id: U(953), name: 'دفعة الجهة', is_default: false, organization_id: ORG, status: 'running', program_id: id, starts_on: day(-46).slice(0, 10), ends_on: day(60).slice(0, 10), schedule: {}, created_at: day(-60) });
+    const person = (pid: string, name: string) => ({ id: pid, full_name: name, email: `${pid}@example.sa`, is_demo: false, is_test: false, organization_id: ORG, status: 'enrolled', created_at: day(-60), last_login_at: day(-20), profile_completed_at: day(-59), consented_at: day(-60) });
+    t.participants.push(person(A1, 'أ'), person(B1, 'ب'));
+    // القاعدة في الذاكرة ترتب الأرقام نصًا
+    for (const st of t.journey_stages) if (st.program_id === id) st.sort += 100;
+    const stages = liveSprints(w, id), own = stages.filter((s) => sprintRule(s)?.for), shared = new Set(stages.filter((s) => !sprintRule(s)?.for).map((s) => s.key));
+    for (const [pid, level] of [[A1, 'beginner'], [B1, 'advanced']]) {
+      t.enrollments.push({ participant_id: pid, cohort_id: U(953), status: 'active', created_at: day(-60) });
+      t.placements.push(...['milestone', 'impact', 'leadership'].map((dimension) => ({ participant_id: pid, dimension, level, approved_at: day(-50) })));
+      t.assessments.push({ id: `as-${pid}`, participant_id: pid, status: 'submitted', submitted_at: day(-55), started_at: day(-56), instruments: { key: 'pre', kind: 'baseline' } });
+      for (const r of t.stage_requirements.filter((q) => q.program_id === id && shared.has(q.stage_key))) t.participant_requirements.push({ participant_id: pid, requirement_id: r.id, status: 'done', completed_at: day(-10), reviewed_by: 'advisor@example.sa', reviewed_at: day(-10) });
+    }
+    const real = async (pid: string) => (await journeyFor(t.participants.find((p) => p.id === pid), { lite: true }) as any).journey.filter((s: any) => s.sprint).map((s: any) => `${s.key}:${s.status}`);
+    const [ra, rb] = [await real(A1), await real(B1)];
+    assertEquals([ra.length, rb.length], [3, 5], 'المستويان لا يختلفان في عدد السبرنتات');
+    assertEquals(rb.slice(0, 3).every((s: string) => s.endsWith(':done')) && rb[3].endsWith(':active'), true, rb.join(' '));
+
+    const c = { id: U(960), organization_id: ORG, email: 'c@example.sa', permissions: { list: true, activity: true, export: true }, template: null };
+    const secret = (o: unknown, where: string) => { const s = JSON.stringify(o); for (const st of own) { assert(!s.includes(st.title_ar), `${where}: ${st.title_ar}`); assert(!s.includes(`"${st.key}"`), `${where}: ${st.key}`); } };
+    const strip = (o: any) => JSON.parse(JSON.stringify(o).replaceAll(A1, 'ID').replaceAll(B1, 'ID').replaceAll('"أ"', '"NAME"').replaceAll('"ب"', '"NAME"'));
+    const d: any = await CO.dashboardFor(c);
+    secret(d, 'اللوحة');
+    const [pa, pb] = [A1, B1].map((pid) => strip(d.participants.find((p: any) => p.id === pid)));
+    assertEquals(pa, pb);
+    assertEquals(pa.stage, 'العمل على المبادرات');
+    assertEquals(d.asks[0].title, 'العمل على المبادرات');
+    // والإدارة ترى السبرنتات كلها باسمها في خريطة الجهة نفسها
+    assert(JSON.stringify((await CO.adminJourney(ADMIN, { organization_id: ORG }) as any).journey_map).includes(own[0].title_ar));
+
+    t.model_submissions.push(...[A1, B1].map((pid, i) => ({ id: U(970 + i), participant_id: pid, status: 'submitted', submitted_at: day(-9), learning_models: { key: `m${i}`, title_ar: `نموذج سري ${i}` } })));
+    const detail = async (pid: string) => (await CO.participantDetail(c, { participant_id: pid, ledger: true }) as any).participant;
+    const [da, dbb] = [await detail(A1), await detail(B1)];
+    secret(da, 'الصفحة'); secret(dbb, 'الصفحة');
+    assert(!JSON.stringify([da.ledger, dbb.ledger]).includes('نموذج سري'));
+    assertEquals(strip(da), strip(dbb));
+
+    const one = async (pid: string) => await NU.coordRemindOne(c, { participant_id: pid });
+    assertEquals(await one(A1), await one(B1));
+    assertEquals((await one(A1) as any).skipped, { team: 1 });
+    const pv: any = await NU.coordPreview(c, { group: 'stale' });
+    assertEquals([pv.count, pv.skipped], [0, { team: 2 }]);
+
+    const own4 = t.stage_requirements.find((r) => r.program_id === id && r.stage_key === own[0].key && r.kind === 'workshop');
+    if (own4) (t.workshop_sessions ||= []).push({ id: U(980), requirement_id: own4.id, cohort_id: U(953), active: true, starts_at: day(-1), ends_at: day(-1) });
+    const sc: any = await SC.coordScorecard(c, {});
+    secret(sc, 'صف الدفعة');
+    assertEquals([sc.cohorts[0].completion, sc.cohorts[0].in_map, sc.cohorts[0].attendance ?? null], [null, true, null]);
+    const ex: any = await EX.coordParticipantsExport(c, { groups: ['basic', 'status'] });
+    secret(ex, 'التصدير');
+    const list = ex.rows || ex.sheets?.[0]?.rows;
+    assertEquals(list.length, 2);
+    assertEquals(strip(list[0]), strip(list[1]));
   } finally { w.restore(); }
 });

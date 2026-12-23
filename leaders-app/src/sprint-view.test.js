@@ -9,7 +9,7 @@ import { TRACK_KEYS } from '../../supabase/functions/leaders-api/sprint.js';
 import { holdLine, opensLine } from './journey-copy.js';
 import { pathOf } from './screens/Paywall.jsx';
 import {
-  afterThis, APPLY_DAYS_MIN, applyNow, applyWindow, completionMoment, COUNT_LATER_AR, handedIn, isSprintJourney, itemState, nextIn, shownItemId, sprintItems, sprintMap, sprintNext, sprintNo, sprintNow, sprintOf, sprintSteps,
+  aboutAr, closingDay, readTarget, timeLeft, afterThis, APPLY_DAYS_MIN, applyNow, applyWindow, completionMoment, COUNT_LATER_AR, handedIn, isSprintJourney, itemState, nextIn, shownItemId, sprintItems, sprintMap, sprintNext, sprintNo, sprintNow, sprintOf, sprintSteps,
   STEPS, stepAction, stepOf, unitOf, waitingOn, weekLine,
 } from './sprint-view.js';
 
@@ -20,6 +20,50 @@ const M = Object.fromEntries(Object.values(TRACKS).map((t) => [t, moments(t, def
 const at = (sc, approved = true) => sprintNow(sc.journey, { approved, now: sc.now });
 const sprints = (sc) => sc.journey.filter((s) => s.sprint);
 const gate = (r) => ['profile', 'assessment', 'approval'].includes(r.stage_key);
+
+describe('زر القراءة والزمن الباقي', () => {
+  const sc = M[TRACKS.four].first;
+  const lead = at(sc).lead;
+  const item = sprintItems(lead).find((i) => i.activity?.type === 'reading');
+  const withState = (f) => ({ ...item, activity: { ...item.activity, chapters: item.activity.chapters.map((c, n) => ({ ...c, ...f(n) })) } });
+  it('يفتح أول باب لم يُقرأ من هذا السبرنت، وما بدأه يسبق', () => {
+    const ids = item.activity.chapters.map((c) => String(c.id));
+    expect(ids.length).toBeGreaterThan(2);
+    expect(readTarget(lead, item)).toEqual({ ids, start: ids[0], from: lead.title_ar, via: 'sprint' });
+    expect(readTarget(lead, withState((n) => (n === 0 ? { state: 'read', quiz: true } : {}))).start).toBe(ids[1]);
+    // قرأه وبقي اختباره: لم يتمه
+    expect(readTarget(lead, withState((n) => (n === 0 ? { state: 'read', quiz: false } : {}))).start).toBe(ids[0]);
+    expect(readTarget(lead, withState((n) => (n === 2 ? { state: 'partial', pct: 30 } : {}))).start).toBe(ids[2]);
+    expect(readTarget(lead, { kind: 'model' })).toBeNull();
+  });
+  it('«نحو» بتقريب يقرؤه الإنسان', () => {
+    expect([3, 24, 57, 60, 88, 118, 152, 215, 660].map(aboutAr)).toEqual(['5 دقائق', '25 دقيقة', '55 دقيقة', 'ساعة', 'ساعة ونصف', 'ساعتين', 'ساعتين ونصف', '3 ساعات ونصف', '11 ساعة']);
+  });
+  it('الباقي من حمل مساره على ما لم ينجزه، ولا سطر بلا تقدير أو بعد التسليم', () => {
+    const load = { read: Object.fromEntries(item.activity.chapters.map((c) => [c.id, 10])), write: Object.fromEntries(sprintItems(lead).filter((i) => i.activity?.type === 'model').map((i) => [i.activity.model_key, 30])) };
+    const n = item.activity.chapters.length, w = Object.keys(load.write).length;
+    expect(timeLeft(lead, load, sc.now)).toBe(`بقي لك في «${lead.title_ar}»: القراءة نحو ${aboutAr(n * 10)}، والكتابة نحو ${aboutAr(w * 30)}، عدا الجلسات.`);
+    expect(timeLeft(lead, null, sc.now)).toBe('');
+    expect(timeLeft(sprints(M[TRACKS.four].done)[0], load, sc.now)).toBe('');
+  });
+});
+
+describe('يوم الختام: موعد واحد وفعل واحد', () => {
+  const c = M[TRACKS.four].closing;
+  const here = at(c);
+  const patch = (f) => ({ ...here, lead: { ...here.lead, items: here.lead.items.map((i) => (i.activity?.type === 'workshop' ? { ...i, activity: { ...i.activity, sessions: i.activity.sessions.map((s) => ({ ...s, ...f })) } } : i)) } });
+  it('حالاته من الجلسة نفسها', () => {
+    expect(closingDay(here, c.now)).toMatchObject({ state: 'open', attended: false, session: { verify: 'qr' } });
+    expect(closingDay(patch({ attended: true }), c.now)).toMatchObject({ state: 'open', attended: true });
+    expect(closingDay(patch({ open: false }), new Date(c.now.getTime() - 864e5)).state).toBe('before');
+    expect(closingDay(patch({ open: false }), new Date(c.now.getTime() + 864e5)).state).toBe('after');
+    expect(closingDay(patch({ starts_at: null, ends_at: null, open: false }), c.now).state).toBe('undated');
+  });
+  it('لا يظهر في سبرنت ولا في مرحلة بلا جلسة', () => {
+    expect(closingDay(at(M[TRACKS.four].first), c.now)).toBeNull();
+    expect(closingDay({ kind: 'stage', lead: { items: [{ kind: 'upload' }] } }, c.now)).toBeNull();
+  });
+});
 
 describe('الرقم الواحد «سبرنت 2 من 5»', () => {
   it.each([[TRACKS.three, 3], [TRACKS.four, 4], [TRACKS.five, 5]])('%s: العدد مما يتلقاه (%i)، والأول يقود في أسبوعه', (t, of) => {

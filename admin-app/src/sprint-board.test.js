@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import fx from '../../leaders-app/src/sprint.fixture.json';
 import { boardFixture, savedBoard } from './sprint-board.fixture.js';
 import {
-  addRefusal, addSprint, afterSave, analyse, autoTitle, around, boardContext, draftFrom, duplicateSprint, emptySprint, fixIssue, homeOf, itemBy, libraryOf, lighten, minutesOf, moveSprint, nudge, patchItem, patchSprint,
-  payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, setCount, setFor, setSettings, signature, SPRINT_MAX, sprintName, startHistory, TRACK_KEYS, toTracksAr, trackView, undo, unitCount,
+  addRefusal, addSprint, afterSave, analyse, autoTitle, around, arranged, boardContext, draftFrom, duplicateSprint, emptySprint, fixIssue, homeOf, itemBy, libraryOf, lighten, marksAt, minutesOf, moveSprint, nudge, patchItem, patchSprint,
+  payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, sameContent, setCount, spanOf, setFor, setSettings, signature, SPRINT_MAX, sprintName, startHistory, TRACK_KEYS, toTracksAr, trackView, undo, unitCount,
 } from './sprint-board.js';
 
 const open = (o) => { const b = boardFixture(fx, o); const ctx = boardContext(b); return { b, ctx, d: draftFrom(b) }; };
@@ -39,6 +39,49 @@ describe('المسودة من رد الخادم', () => {
     expect(a.admission.map((s) => s.key)).toEqual(['profile', 'assessment', 'approval']);
     expect(a.after[0].title_ar).toBe('يوم الختام');
     expect(a.service).toHaveLength(1);
+  });
+});
+
+describe('المدة كلها، والمعلم، وسؤال التوزيع', () => {
+  it('المدة من أقصر مسار إلى أطوله، ومدة المسار المعروض وحدها', () => {
+    const { ctx, d } = open();
+    const an = analyse(d, ctx);
+    const days = (n) => d.sprints.slice(0, n).reduce((a, s) => a + s.duration_days, 0);
+    expect(spanOf(d, an)).toMatch(/^من \d+ إلى \d+ (أسابيع|أسبوعًا)$/);
+    expect(spanOf(d, an, 'M3I3L3')).toBe(`${days(5) / 7} أسابيع`);
+  });
+  it('ما وزّعته اللوحة لا يُسأل عنه، وما نُقل باليد يُسأل عنه حتى يُوزع من جديد', () => {
+    const { ctx, d } = open();
+    expect(arranged(d, ctx)).toBe(false);
+    expect(arranged(setCount(d, ctx, 7), ctx)).toBe(false);
+    expect(arranged(setCount(setCount(d, ctx, 7), ctx, 3), ctx)).toBe(false);
+    const doc = d.sprints[0].items.find((x) => x.kind === 'model');
+    const moved = place(d, ctx, { type: 'item', uid: doc.uid }, d.sprints[1].uid);
+    expect(arranged(moved, ctx)).toBe(true);
+    expect(arranged(setCount(moved, ctx, 5), ctx)).toBe(false);
+    // والترتيب داخل السبرنت من عمل اليد أيضًا
+    const inside = { ...d, sprints: d.sprints.map((s, i) => (i === 1 ? { ...s, reads: [...s.reads].reverse() } : s)) };
+    expect(d.sprints[1].reads.length).toBeGreaterThan(1);
+    expect(arranged(inside, ctx)).toBe(true);
+    expect(arranged({ ...d, sprints: [] }, ctx)).toBe(false);
+  });
+  it('رأي السابقين عن المحتوى المحفوظ وحده: لا يبقى على سبرنت تبدّل محتواه، قبل الحفظ ولا بعده', () => {
+    const { b, ctx, d } = open();
+    const k = d.sprints[1].key, seven = setCount(d, ctx, 7);
+    expect(sameContent(d, d.sprints[1])).toBe(true);
+    expect(sameContent(d, { ...d.sprints[1], title_ar: 'اسم آخر', reads: [...d.sprints[1].reads].reverse() })).toBe(true);
+    expect(sameContent(d, seven.sprints.find((s) => s.key === k))).toBe(false);
+    const pulse = Object.fromEntries(d.sprints.map((s) => [s.key, { useful: { n: 5, share: 'most' }, hours: null }]));
+    const board = { ...b, pulse }, gone = d.sprints[0].items.find((x) => x.kind === 'model').id;
+    const after = afterSave(board, { stamp: 'x', stages: b.stages, requirements: b.requirements.filter((r) => r.id !== gone) });
+    expect(after.pulse[d.sprints[0].key]).toBeUndefined();
+    expect(after.pulse[k]).toEqual(pulse[k]);
+  });
+  it('المعلم لسبرنته بمفتاحه، والجديد بلا معلم', () => {
+    const b = { milestones: [{ id: 'm', stage_key: 'a', title_ar: 'قرار الجدوى' }] };
+    expect(marksAt(b, 'a')).toEqual(['قرار الجدوى']);
+    expect(marksAt(b, null)).toEqual([]);
+    expect(marksAt({}, 'a')).toEqual([]);
   });
 });
 

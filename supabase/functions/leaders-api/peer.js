@@ -111,7 +111,7 @@ export function peerEvents(answers = []) {
  * المعلم المتأخر دين على المشارك لا إجراء للخبير، فلا يدخل هنا بل في مؤشر «عالق» المنفصل (delayOf في milestones.js، H2)
  * التقييم الختامي المرفوع ينتظر من يعتمده وحده: من أعدّه أو عدّله (finalEditors) أو حُجب صوته (vote_block) يرى
  * «بانتظار اعتماد…» في القسم نفسه، لا سطرًا هنا
- * @param {{ submissions?: any[], milestones?: any[], final?: any, peerAnswers?: any[], sessions?: any[], capstone?: { status?: string | null } | null, cardReopen?: { created_at?: string } | null, viewer?: string | null }} [src] */
+ * @param {{ submissions?: any[], milestones?: any[], final?: any, peerAnswers?: any[], sessions?: any[], capstone?: { status?: string | null } | null, cardReopen?: { created_at?: string } | null, sprintReview?: { text: string } | null, viewer?: string | null }} [src] */
 export function needsFor(src = {}) {
   return queueItemsFor(src).map(({ type: _t, since: _s, ...x }) => x);
 }
@@ -124,8 +124,8 @@ export const QUEUE_TYPES = ['capstone', 'card', 'gate', 'model', 'final_vote', '
 export const QUEUE_TYPE_AR = { card: 'بطاقة المبادرة', gate: 'اعتماد وتقييم', model: 'تسليمات', capstone: 'وثيقة المبادرة', final_vote: 'التقييم الختامي', peer: 'إجابات الزملاء', offer: 'عروض خدمة' };
 
 /** بنود ما ينتظر الخبير في مشارك واحد، مطبوعة بنوعها. needsFor غلاف رقيق عليها، فالسطر والعدد من مصدر واحد
- * @param {{ submissions?: any[], milestones?: any[], final?: any, peerAnswers?: any[], sessions?: any[], capstone?: { status?: string | null } | null, viewer?: string | null }} [src] */
-export function queueItemsFor({ submissions = [], milestones = [], final = null, peerAnswers = [], sessions = [], capstone = null, cardReopen = null, viewer = null } = {}) {
+ * @param {{ submissions?: any[], milestones?: any[], final?: any, peerAnswers?: any[], sessions?: any[], capstone?: { status?: string | null } | null, cardReopen?: { created_at?: string } | null, sprintReview?: { text: string } | null, viewer?: string | null }} [src] */
+export function queueItemsFor({ submissions = [], milestones = [], final = null, peerAnswers = [], sessions = [], capstone = null, cardReopen = null, sprintReview = null, viewer = null } = {}) {
   const out = [];
   // since: أقدم ما ينتظر في البند (ساعة تسليمه أو إنجازه)، منه عمر الانتظار في لوحة الفرز «ينتظرني»؛ null إن لم يُعرف
   const add = (x, dates) => out.push({ ...x, since: oldestAt(dates) });
@@ -145,6 +145,8 @@ export function queueItemsFor({ submissions = [], milestones = [], final = null,
   if (unrated.length) add({ type: 'gate', key: 'rubric', n: unrated.length, text: `${unrated.length} مَعلم منجز بلا تقييم بالمعيار` }, unrated.map((m) => m.done_at));
   if (final?.status === 'pending' && finalAwaitsViewer(final, viewer)) add({ type: 'final_vote', key: 'final', n: 1, text: 'تقييم ختامي بانتظار اعتمادك' }, [final.submitted_at || final.updated_at]);
   if (final?.status === 'returned' && !final.locked) add({ type: 'final_vote', key: 'final_returned', n: 1, text: 'تقييم ختامي أُعيد للمراجعة' }, [final.updated_at]);
+  // مراجعة عدد السبرنتات بموعدها (sprintReviewNeed في sprint.js): لمستشار دفعته، حتى يراجعها
+  if (sprintReview) add({ type: 'gate', key: 'sprint_review', n: 1, text: sprintReview.text }, []);
   const pa = peerAnswers.filter((a) => a.status === 'pending');
   if (pa.length) add({ type: 'peer', key: 'peer', n: pa.length, text: `${pa.length} إجابة من زملائه بانتظار تأكيدك` }, pa.map((a) => a.updated_at || a.created_at));
   const toRate = sessions.filter((s) => s.to_rate);
@@ -156,8 +158,12 @@ const oldestAt = (dates) => (dates || []).filter((d) => d && !Number.isNaN(Date.
 // عالق بلا تقدم (لوحة الفرز «عالقون»): من مضت على آخر تقدم له (آخر معلم أنجزه، أو انضمامه إن لم ينجز شيئًا) سبعة أيام فأكثر.
 // يختلف عن «متأخر فعليًا» (stuck من delayOf): ذاك معلم تجاوز موعده، وهذا سكون ولو لم يحن موعد
 export const IDLE_DAYS = 7;
-export function idleDaysOf({ milestones = [], joined_at = null } = {}, now = Date.now()) {
-  const last = (milestones || []).map((m) => m.done_at).filter(Boolean).sort().pop() || joined_at;
+// active_at: آخر عمل فعلي له من جداوله (تسليم أو حضور أو قراءة، lastWorkAt)، فلا يُعد ساكنًا لأن معلمه لم يؤكَّد بعد.
+// handed: سلّم كل ما بيده وينتظر مراجعًا أو موعدًا، فلا يُقال عنه عالق مهما طال الانتظار
+export function idleDaysOf({ milestones = [], joined_at = null, active_at = null, handed = false } = {}, now = Date.now()) {
+  if (handed) return null;
+  const at = (v) => { const n = Date.parse(v); return Number.isNaN(n) ? -Infinity : n; };
+  const last = [...(milestones || []).map((m) => m.done_at), active_at].filter(Boolean).sort((a, b) => at(a) - at(b)).pop() || joined_at;
   if (!last || Number.isNaN(Date.parse(last))) return null;
   if ((milestones || []).length && milestones.every((m) => m.done)) return null;
   return Math.max(0, Math.floor((now - Date.parse(last)) / 864e5));
@@ -168,7 +174,7 @@ export function idleDaysOf({ milestones = [], joined_at = null } = {}, now = Dat
  * offers: عروض الخدمة المعلقة له. idle: الساكن بلا تقدم IDLE_DAYS فأكثر (idleDaysOf)، منفصل عن العالق المتأخر. العالق قائمة منفصلة (H2): دين على المشارك لا إجراء للخبير، فلا يدخل في total.
  * حساب الاختبار (is_test) يظهر بنوده في الصندوق بعلامته ولا يدخل في الأعداد ولا في العالقين (C4)
  * scope: موضع كل مشارك (جهته المسجلة ودفعته، person-scope.ts) على بنوده وصفوف متابعته. والعرض بند مستقل لا تُذكر له جهة
- * @param {{ people?: { id: string, name?: string | null, is_test?: boolean, src?: any, milestones?: any[], joined_at?: string | null, mentor?: boolean, scope?: any }[], offers?: { id: string, role?: string, role_ar?: string, participant_id?: string | null, expires_at?: string | null }[], viewer?: string | null, now?: number }} [input] */
+ * @param {{ people?: { id: string, name?: string | null, is_test?: boolean, src?: any, milestones?: any[], joined_at?: string | null, active_at?: string | null, handed?: boolean, mentor?: boolean, scope?: any }[], offers?: { id: string, role?: string, role_ar?: string, participant_id?: string | null, expires_at?: string | null }[], viewer?: string | null, now?: number }} [input] */
 export function expertQueue({ people = [], offers = [], viewer = null, now = Date.now() } = {}) {
   const items = [];
   const stuck = [];
@@ -181,7 +187,7 @@ export function expertQueue({ people = [], offers = [], viewer = null, now = Dat
     for (const x of its) items.push({ ...x, participant_id: p.id, name: p.name || null, is_test: !!p.is_test, ...(p.scope || {}) });
     const d = p.is_test ? null : delayOf(p.milestones || []);
     if (d) stuck.push({ participant_id: p.id, name: p.name || null, days: d.days, milestone_id: d.id, title: d.title, due: d.due, mentor: !!p.mentor, ...(p.scope || {}) });
-    const idleDays = p.is_test ? null : idleDaysOf({ milestones: p.milestones || [], joined_at: p.joined_at || null }, now);
+    const idleDays = p.is_test ? null : idleDaysOf({ milestones: p.milestones || [], joined_at: p.joined_at || null, active_at: p.active_at || null, handed: !!p.handed }, now);
     if (idleDays != null && idleDays >= IDLE_DAYS) idle.push({ participant_id: p.id, name: p.name || null, days: idleDays, mentor: !!p.mentor, ...(p.scope || {}) });
   }
   for (const o of offers || []) items.push({ type: 'offer', key: 'offer', n: 1, request_id: o.id, participant_id: o.participant_id || null, role: o.role || null, expires_at: o.expires_at || null, is_test: false, independent: true, text: `عرض خدمة بدور ${o.role_ar || o.role || 'خبير'} بانتظار ردك` });

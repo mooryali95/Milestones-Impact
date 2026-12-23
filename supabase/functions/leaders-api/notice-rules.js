@@ -38,6 +38,12 @@ export const RULES = {
   }),
 };
 
+/** ليس تنبيهًا ولا قاعدة: خبر محايد في رحلته وحدها بلا بريد حين تتغير سبرنتاته، بلا سبب ولا عدد @param {'advisor' | 'team'} by */
+export const journeyChanged = (by) => ({
+  kind: 'note', visible: true, mail: false, title: 'تغيّرت رحلتك',
+  body: `عدّل ${by === 'team' ? 'فريق البرنامج' : 'مستشارك'} رحلتك. ما أنجزته محفوظ كما هو، ورحلتك هنا بعد التعديل.`,
+});
+
 /** هل بلغ عدد الأبواب المنخفضة حد التنبيه بهذه الإجابة بالذات؟ rows: { quiz_score, quiz_total } */
 export function quizLowCount(rows) {
   return (rows || []).filter((r) => Number(r.quiz_total) > 0 && Number(r.quiz_score) / Number(r.quiz_total) < QUIZ_LOW_SHARE).length;

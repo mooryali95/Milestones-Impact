@@ -143,7 +143,8 @@ describe('mapLanes وخريطة الجهة', () => {
   });
   it('لوحة الجهة تمرر الموقوفة والتوازي كملف الدفعة، من دالة واحدة', () => {
     const c = read('supabase/functions/leaders-api/coordinator.ts');
-    expect(c.match(/off: def\.stages_off \|\| \[\],/g)).toHaveLength(2);
+    // خريطة الدفعة بلا ما يخص بعضهم (sharedStages، org-journey.js)، وخريطة ملف الدفعة كاملة
+    expect(c.match(/off: (def\.stages_off \|\| \[\]|raw \? \(def\.stages_off \|\| \[\]\) as any\[\] : sharedStages\(\(def\.stages_off \|\| \[\]\) as any\[\]\)),/g)).toHaveLength(2);
     // خريطة كل دفعة للجهة (map) وخريطة ملف الدفعة (journey_map)، تصور المرحلة 4 م5
     expect(c.match(/(journey_map|map)\.lanes = mapLanes\(mapStages\);/g)).toHaveLength(2);
   });

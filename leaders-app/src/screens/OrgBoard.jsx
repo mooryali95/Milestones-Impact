@@ -2,6 +2,7 @@
 // لوحات لوحة الجهة المرسومة: موقع كل دفعة على مراحلها، والأثر قبل وبعد، وسطور المبادرات
 // ════════════════════════════════════════════════════════════════
 // تعرض ولا تحسب: الأعداد من journey_maps وimpact وoutcomes كما أرسلها الخادم (org-board.js)
+import { askDay, askLine, ORG_ASK_AR } from '../../../supabase/functions/leaders-api/org-ask.js';
 import React, { useEffect, useState } from 'react';
 import { at, boardOf, DONE, spanOf } from '../org-board.js';
 import { DIM_AR, fmtNum, fmtPct, ORG_STUCK_REASON_AR, ORG_VIEW_AR as V } from '../../../supabase/functions/leaders-api/labels.js';
@@ -39,6 +40,23 @@ function Cell({ c, onPerson }) {
       {rest > 0 && <small>{B.more(rest)}</small>}
       {c.now && <small className="ob-now">{B.now}</small>}
     </div>
+  );
+}
+
+/** «المطلوب من جهتك»: أين البرنامج من تقويم الدفعة، وسؤاله، واليوم الحي القادم، وطلب واحد. بلا اسم ولا عدد (org-ask.js) */
+export function OrgAsks({ asks }) {
+  if (!asks?.length) return null;
+  return (
+    <section className="card ob-ask" aria-labelledby="ob-ask-h" data-testid="org-ask">
+      <h2 id="ob-ask-h" className="op-h">{ORG_ASK_AR.title}</h2>
+      {asks.map((a) => (
+        <div key={a.cohort_id}>
+          {asks.length > 1 && <p className="small muted">{a.cohort}</p>}
+          <p className="ob-ask-need"><b>{a.need}</b></p>
+          <p className="small">{askLine(a)}{a.ask ? ` ${a.ask}` : ''}{a.day ? <span className="muted"> {ORG_ASK_AR.day} القادم {askDay(a.day)}.</span> : null}</p>
+        </div>
+      ))}
+    </section>
   );
 }
 
