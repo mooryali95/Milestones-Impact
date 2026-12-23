@@ -52,10 +52,10 @@ async function insert(participantId: string, row: Record<string, unknown>) {
 }
 
 /** تنبيه النظام لواقعة: يُكتب مرة واحدة لكل (code, ref)، ويُبلَّغ المشارك إن كان مرئيًا. لا يُسقط ما استدعاه إن تعذّر */
-export async function record(participantId: string, o: { code: string; ref: string; kind?: string; title: string; body: string; visible?: boolean }) {
+export async function record(participantId: string, o: { code: string; ref: string; kind?: string; title: string; body: string; visible?: boolean; mail?: boolean }) {
   try {
     const saved = await insert(participantId, { kind: o.kind || 'warning', source: 'system', code: o.code, ref: String(o.ref), title: o.title, body: o.body, visible: o.visible !== false, author: 'النظام' });
-    if (saved && saved.visible) await notify(participantId, saved);
+    if (saved && saved.visible && o.mail !== false) await notify(participantId, saved);
     return saved;
   } catch (e) { console.error('observation record:', o.code, e); return null; }
 }

@@ -2,7 +2,7 @@
 // كل عمل ينتظر الخبير يظهر مرة واحدة ويُعدّ مرة واحدة، وكل نوع يؤخذ من مصدره الوحيد:
 //   card/doc/final/team/reading  من xp.reviews (إجماليات الخادم counted من المرحلة 3، لا من المحمّل)
 //   change                       (صفوفًا في طابور القرارات) طلبات تعديل البطاقة المعتمدة وتحديثات الوثيقة المعتمدة والتقييم الختامي المعاد، من صندوق الخادم (expertQueue)
-//   rate                         التقديرات المنتظرة (toRate) ومعالم منجزة بلا تقييم بالمعيار (by_key.rubric)
+//   rate                         التقديرات المنتظرة (toRate) ومعالم منجزة بلا تقييم بالمعيار (by_key.rubric) ومراجعة عدد الرحلة (by_key.sprint_review)
 //   peer                         xp.peer-list (peerQueueView)، وoffer العروض المعروضة (d.requests)
 //   second                       طلبات الرأي الثاني المسندة (xp.second-opinions)، وpanel عمل التحكيم (xp.panel-calls وxp.panel-items، panelCount)
 // صندوق الخادم لا يساهم إلا بما لا تحمله الحمولات الأخرى (INBOX_FROM_QUEUE)، فلا يُعدّ بند في مكانين.
@@ -16,7 +16,7 @@ export const INBOX_KINDS = Object.freeze(['card', 'doc', 'final', 'team', 'chang
 // الأنواع التي كل بند فيها قرار يحبس مشاركًا: الجملة تقول «قرار» حين لا يُعدّ غيرها، و«بند» حين يختلط بها رأي أو رد أو تقدير
 export const DECISION_KINDS = INBOX_BLOCKING;
 // بنود صندوق الخادم التي لا مصدر لها غيره، ونوعها في الصندوق الواحد. غيرها له مصدره (xp.reviews أو الأقران أو العروض)
-export const INBOX_FROM_QUEUE = Object.freeze({ card_reopen: 'change', core_update: 'change', final_returned: 'change', rubric: 'rate' });
+export const INBOX_FROM_QUEUE = Object.freeze({ card_reopen: 'change', core_update: 'change', final_returned: 'change', rubric: 'rate', sprint_review: 'rate' });
 // شريحة الصندوق إلى نوع طابور «راجع» (QUEUE_KINDS)
 export const INBOX_TO_QUEUE = Object.freeze({ card: 'gate', doc: 'doc', final: 'final', change: 'change', team: 'team' });
 // الشرائح التي يعرضها قسم «راجع» داخل الصندوق
@@ -94,7 +94,7 @@ export function inboxTally({ reviews = null, queue = null, peers = 0, offers = 0
   by.f360 = rk ? rk.f360 : 0;
   by.peer = peers || 0;
   by.offer = offers || 0;
-  by.rate = (rate || 0) + (bk.rubric || 0);
+  by.rate = (rate || 0) + (bk.rubric || 0) + (bk.sprint_review || 0);
   by.second = second || 0;
   by.panel = panel || 0;
   const counted = INBOX_KINDS.filter((k) => k !== 'reading');

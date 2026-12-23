@@ -52,6 +52,12 @@ export function handedIn(stage, now = new Date()) {
   return req.length > 0 && req.every((i) => ['done', 'review', 'wait'].includes(itemState(i, now)));
 }
 
+/** لا شيء بيده الآن في رحلة السبرنتات: كل ما فُتح له سُلّم أو ينتظر موعدًا أو مراجعًا. لغيرها false (تبقى قاعدة المعالم) @param {any[]} journey */
+export function nothingAtHand(journey, now = new Date()) {
+  const list = journey || [];
+  return list.some((s) => s.sprint) && !list.some((s) => s.status === 'active' && countedItems(s.items).some((i) => itemState(i, now) === 'todo'));
+}
+
 // موضع المشارك: المرحلة النشطة، وإلا أول مرحلة إلزامية لم تكتمل (مقفلة بانتظار اعتماد مثلًا). -1: أنهى الرحلة
 // المسار المستمر (T1) يسير بجانب الرحلة فليس موضعًا: لا يُعد «مرحلة حالية» ولا «المرحلة X من Y»
 // وفي رحلة السبرنتات قد يُفتح سبرنتان معًا (الثاني بتاريخه): الموضع أقدم ما بقي فيه عمل بيد المشارك، فلا يُحسب واقفًا عند ما سلّمه

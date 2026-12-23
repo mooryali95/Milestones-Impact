@@ -13,7 +13,7 @@ const sprintsOf = (sc) => sc.journey.filter((s) => s.sprint);
 
 test.use({ serviceWorkers: 'block', timezoneId: 'Asia/Riyadh', contextOptions: { reducedMotion: 'reduce' } });
 
-async function open(page, sc, { approved = true, width = 390, dark = false } = {}) {
+async function open(page, sc, { approved = true, width = 390, dark = false, time = null, me = {} } = {}) {
   await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
   await page.clock.setFixedTime(sc.now);
   const srv = createMockServer();
@@ -23,7 +23,8 @@ async function open(page, sc, { approved = true, width = 390, dark = false } = {
     const body = JSON.parse(route.request().postData() || '{}');
     calls.push(body);
     const rep = srv.reply(body);
-    await route.fulfill({ json: body.action === 'me' ? { ...rep, journey: sc.journey, progress: sc.progress, milestones: [], advisor: { full_name: 'عمر الزهراني' } } : rep });
+    if (body.action === 'sprint.time' && time) return route.fulfill({ json: { success: true, time } });
+    await route.fulfill({ json: body.action === 'me' ? { ...rep, journey: sc.journey, progress: sc.progress, milestones: [], advisor: { full_name: 'عمر الزهراني' }, ...me } : rep });
   });
   await page.addInitScript(() => {
     localStorage.setItem('mi_leaders_session', 'tok-sprints-00000000000000');
@@ -90,6 +91,59 @@ for (const [name, track] of Object.entries(TRACKS)) {
     await noOverflow(page);
   });
 }
+
+test('زر القراءة يفتح باب هذا السبرنت لا آخر ما فُتح، والتالي منه، وزمنه مكتوب', async ({ page }) => {
+  const sc = M[TRACKS.four].first;
+  const lead = sprintsOf(sc)[0];
+  const mine = lead.items.filter((i) => i.activity?.type === 'reading').flatMap((i) => i.activity.chapters);
+  const { calls } = await open(page, sc, { time: { read: Object.fromEntries(mine.map((c) => [c.id, 6])), write: {} } });
+  await expect(page.getByTestId('sprint-time')).toContainText('بقي لك في «الجدوى»: القراءة نحو');
+  await noOverflow(page);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/week.png` });
+  // الكتاب كله: باب قبل أبواب السبرنت، وأبوابه، وباب بعدها. وآخر ما فُتح هو الأول
+  const toc = [{ id: 'x0', title: 'قبلها' }, ...mine, { id: 'x9', title: 'بعدها' }].map((c) => ({ id: c.id, title: c.title, dimension: 'milestone', chapter_key: String(c.id), done: null, complete: false }));
+  await page.evaluate(() => localStorage.setItem('mi_leaders_last_read', JSON.stringify({ id: 'x0', title: 'قبلها' })));
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    calls.push(b);
+    if (b.action === 'handbook.toc') return route.fulfill({ json: { success: true, name: 'سارة', code: 'M2I2L2', chapters: toc, points: { total: 0, rank: { title: 'مستكشف', next: null } }, models: { total: 0, submitted: 0 } } });
+    if (b.action === 'handbook.chapter') return route.fulfill({ json: { success: true, chapter: { id: b.id, title: toc.find((c) => c.id === b.id).title, dimension: 'milestone', body_md: 'نص الباب.' }, quiz: [], reading: null } });
+    return route.fallback();
+  });
+  await page.locator('.next-bar .btn:not(.ghost)').click();
+  const opened = () => calls.filter((c) => c.action === 'handbook.chapter').map((c) => c.id);
+  await expect.poll(opened).toEqual([mine[0].id]);
+  await expect(page.getByTestId('sprint-next-chapter')).toHaveText('التالي في «الجدوى»');
+  await page.getByTestId('sprint-next-chapter').click();
+  await expect.poll(opened).toEqual([mine[0].id, mine[1].id]);
+});
+
+test('يوم الختام: موعد ومكان وزر واحد، ثم القاعة بعد التسجيل، والبطاقات القديمة مطوية', async ({ page }) => {
+  const sc = M[TRACKS.four].closing;
+  const box = page.getByTestId('sprint-closing');
+  for (const width of [390, 1280]) {
+    await page.unrouteAll();
+    await open(page, sc, { width });
+    if (width === 390) await page.getByRole('button', { name: 'عد إلى رحلتي' }).click();
+    await expect(box).toContainText('الرياض');
+    await expect(box.getByRole('button', { name: 'سجّل حضوري' })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'سجّل حضوري' }).filter({ visible: true })).toHaveCount(1);
+    await expect(box.getByRole('button', { name: 'ادخل القاعة' })).toHaveCount(0);
+    await expect(box.getByTestId('sprint-after')).toContainText('بعدها: الدعم والتمكين');
+    await expect(page.locator('.j-next')).toHaveCount(0);
+    await expect(page.locator('[data-fold="closing"]')).not.toHaveAttribute('open', '');
+    await noOverflow(page);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/closing-${width}.png` });
+  }
+  const journey = sc.journey.map((s) => (s.key.endsWith('-end') ? { ...s, items: s.items.map((i) => (i.activity?.type === 'workshop' ? { ...i, activity: { ...i.activity, sessions: i.activity.sessions.map((x) => ({ ...x, attended: true })) } } : { ...i, waits: null })) } : s));
+  await page.unrouteAll();
+  await open(page, { ...sc, journey });
+  await expect(box.getByTestId('closing-attended')).toHaveText('سُجّل حضورك.');
+  await expect(box.getByRole('button', { name: 'سجّل حضوري' })).toHaveCount(0);
+  await box.getByRole('button', { name: 'رأيك في أيام التدريب' }).click();
+  await expect(page.locator('[data-fold="closing"]')).toHaveAttribute('open', '');
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/closing-in.png` });
+});
 
 test('الخطوات تُفتح بلوحة المفاتيح، والخريطة تعرض السبرنت المقفل بموعده ثم تعيد', async ({ page }) => {
   const sc = M[TRACKS.four].first;
@@ -241,6 +295,17 @@ for (const width of [390, 1200]) {
     expect(calls.filter((c) => c.action === 'xp.sprint-review')).toEqual([expect.objectContaining({ participant_id: 'p1', choice: 'more', count: 5, note: 'مبادرته أوسع من مستواه' })]);
   });
 }
+
+test('الخطوة المتفق عليها في «هذا الأسبوع»: نصها ومع من ومن يراها', async ({ page }) => {
+  const sc = M[TRACKS.five].two;
+  await open(page, sc, { me: { coach_step: { text: 'أعرض خطة القياس على مديري قبل الخميس', at: '2027-01-10T10:00:00Z', with: 'د. منى القحطاني' } } });
+  const step = page.getByTestId('coach-step');
+  await expect(step).toContainText('اتفقت مع د. منى القحطاني على: أعرض خطة القياس على مديري قبل الخميس');
+  await expect(step).toContainText('تبدأ جلستك القادمة بسؤال: هل تمت؟');
+  await expect(step).toContainText('ولا تراها جهتك');
+  await noOverflow(page);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/agreed.png`, fullPage: true });
+});
 
 test('رحلة بلا سبرنتات كما كانت: الحلقة وبطاقات المراحل، ولا شيء من هذه الشاشة', async ({ page }) => {
   const srv = createMockServer();

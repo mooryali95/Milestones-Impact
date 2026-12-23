@@ -106,6 +106,7 @@ import * as CU from './cohort-pulse.ts';
 import * as CX from './cohort-export.ts';
 import * as PX from './participants-export.ts';
 import * as CM from './commitments.ts';
+import * as CTH from './coach-thread.ts';
 import * as GT from './guide-transcripts.ts';
 import { bookAccess } from './master-book.js';
 import * as IK from './idempotency.ts';
@@ -287,7 +288,7 @@ const DEMO_BLOCKED = new Set(['guide.ask', 'experts.choose', 'rater.invite', 'f3
   'hall.join', 'hall.hand', 'hall.pick', 'upload.url', 'cv.attach', 'passkey.register-options', 'passkey.register-verify', 'passkey.remove', 'me.switch', 'me.erase-request',
   'workshop.join', 'me.sponsor-code', 'f360.start', 'capstone.share-create', 'public.set', 'eco.join', 'eco.leave', 'eco.ticket', 'agreement.invite']);
 // وما سواه مفتوح لحساب العرض بقرار لا بسهو: كل فعل في DEMO_BLOCKED أو هنا (program_gate_test.ts)
-const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.confirm', 'me', 'sus.state', 'sus.submit', 'eco.state', 'eco.plan.state', 'eco.from.me', 'org.logo', 'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'pay.access', 'sponsor.cancel', 'org.visibility',
+const DEMO_OPEN = new Set(['track.seen', 'sprint.time', 'guide.state', 'guide.clear', 'guide.confirm', 'me', 'sus.state', 'sus.submit', 'eco.state', 'eco.plan.state', 'eco.from.me', 'org.logo', 'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'pay.access', 'sponsor.cancel', 'org.visibility',
   'consent.accept', 'org.share-consent', 'ratings.pending', 'experts.suggest', 'ratings.submit', 'katon.mine', 'katon.answer', 'hall.state', 'peer.list', 'peer.ask',
   'peer.answer', 'peer.close', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'demo.set-level', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name',
   'assessment.get', 'assessment.answer', 'assessment.submit', 'requirement.update', 'passkey.list', 'passkey.dismiss', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.preview',
@@ -320,7 +321,7 @@ const GATE_PRE = new Set(['me.sponsor-code', 'pay.checkout', 'sponsor.request', 
   // الفصل الأول قراءة فقط أثناء انتظار الاعتماد (تصور المرحلة 2، 2.5)
   'handbook.preview']);
 // البرنامج نفسه: مسار معتمد وحالة داخل البرنامج. ما يكشف الدفعة (القاعة والأقران) أو يراسل خبيرًا
-const GATE_PROGRAM = new Set(['track.seen', 'guide.state', 'guide.ask', 'guide.clear', 'guide.confirm', 'experts.suggest', 'experts.choose', 'katon.mine', 'katon.answer', 'hall.state', 'hall.join', 'hall.hand', 'hall.pick',
+const GATE_PROGRAM = new Set(['track.seen', 'sprint.time', 'guide.state', 'guide.ask', 'guide.clear', 'guide.confirm', 'experts.suggest', 'experts.choose', 'katon.mine', 'katon.answer', 'hall.state', 'hall.join', 'hall.hand', 'hall.pick',
   'peer.list', 'peer.ask', 'peer.answer', 'peer.close', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.export', 'handbook.ping', 'tools.get', 'tools.index',
   'models.list', 'models.get', 'models.save', 'agreement.invite', 'achievements', 'content.ping', 'content.open',
   'f360.mine', 'f360.start', 'f360.self', 'f360.nominate', 'f360.remove', 'f360.submit', 'f360.report', 'f360.plan',
@@ -471,6 +472,7 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'passkey.remove': (p, b, sid) => K.remove(p, b, sid),
   'passkey.dismiss': (p) => P.passkeyDismiss(p),
   'handbook.toc': (p) => P.handbookToc(p),
+  'sprint.time': (p) => P.sprintTime(p),
   'handbook.chapter': (p, b, _s, ctx) => P.handbookChapter(p, b, ctx),
   'handbook.preview': (p) => P.handbookPreview(p),
   'handbook.complete': (p, b) => P.handbookComplete(p, b),
@@ -732,6 +734,9 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   // ورقة حضور جلسته الجماعية: للمستشار صاحبها وحده، والتحقق على الخادم (coaching-groups.ts: expertGroup)
   'xp.coaching-group': (e, b) => CG.expertSheet(e, b),
   'xp.coaching-group-mark': (e, b) => CG.expertMark(e, b),
+  // جلسته الفردية: موجزها قبلها، وتأكيدها والخطوة المتفق عليها بعدها، لصاحبها وحده (coach-thread.ts)
+  'xp.session-brief': (e, b) => CTH.brief(e, b),
+  'xp.coaching-mark': (e, b) => CTH.expertMark(e, b),
   // المرحلة 8: طلبات الأقران في دفعاته
   // تنزيل كشف دفعاته لمستشار الدفعة (مسؤولها، تصور 2026-12-01): المستوى والحالة وحدهما، وسطر participants_export
   'xp.participants-export': (e, b) => PX.advisorParticipantsExport(e, b),

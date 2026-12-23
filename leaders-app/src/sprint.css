@@ -35,6 +35,11 @@
 .spr-next { padding: var(--spr-4) 0; display: grid; gap: var(--spr-1); }
 .spr-next b { font-size: var(--fs-h2); font-weight: 600; line-height: 1.5; }
 .spr-next p { font-size: var(--fs-body); color: var(--muted); line-height: 1.8; }
+.spr-next .checkin-help { display: contents; }
+.spr-agreed { display: grid; gap: var(--spr-1); padding: var(--spr-4) 0; border-top: 1px solid var(--line); line-height: 1.8; }
+.spr-agreed b { font-weight: 600; }
+.spr-agreed small { color: var(--muted); font-size: var(--fs-md); }
+.spr-next .spr-time { font-size: var(--fs-md); }
 .spr-next .spr-note { color: var(--st-warn-text); }
 :root[data-theme="dark"] .spr-next .spr-note { color: var(--st-warn-dark); }
 .spr-week .next-card { margin: 0; padding: var(--spr-4) 0; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }

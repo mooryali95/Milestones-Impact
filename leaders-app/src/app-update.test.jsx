@@ -202,7 +202,7 @@ describe('إعادة التحميل عند التنقل الداخلي', () => {
     expect(app).toMatch(/const go = useCallback\(\(v, fromHistory = false, \{ reloadable = true \} = \{\}\) => \{[\s\S]{0,600}if \(reloadable && viewRef\.current !== v\) \{ if \(reloadOnNavigate\(appUpdate\(\), \{ to: \(\) => urlForView\(location\.href, v\) \}\)\) return; \}\n\s*else appUpdate\(\)\?\.check\(\);/);
     // تنقل يحمل حالة لا يحملها الرابط لا يعيد التحميل: أداة بعينها، وباب في الكتاب، والعودة إلى فصل المبادرة
     expect(app).toContain("const openLab = (id = null) => { setLabOpen(id); go('lab', false, { reloadable: id == null }); };");
-    expect(app).toContain("setCapReturn(t?.chapter_id || null); go('handbook', false, { reloadable: t == null }); };");
+    expect(app).toContain("setCapReturn(t?.chapter_id || null); go('handbook', false, { reloadable: t == null || t.via === 'sprint' }); };");
     expect(app).toContain("setBookTarget(null); go('capstone', false, { reloadable: false }); }");
     expect(read('admin-app/src/main.jsx')).toContain("window.addEventListener('hashchange', () => { reloadOnNavigate(appUpdate()); });");
   });

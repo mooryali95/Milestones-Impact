@@ -922,6 +922,8 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
     // لافتة التذكير الموحد (nudge-banner.ts): آخر تذكير لم يره، بنص بريده ومرسله
     nudge: audience === 'participant' ? await bannerFor(p.id) : null,
     // «التوجيه والإرشاد» (guidance.js): هل بدأ ما يوجَّه إليه. للمعتمد وحده، فالكتاب والمبادرة يُفتحان بعد الاعتماد
+    // الخطوة التي اتفق عليها مع خبيره (coach-thread.ts): في رحلة السبرنتات وحدها، له هو لا لجهته
+    ...(audience === 'participant' && approved && journey.some((s: any) => s.sprint) ? { coach_step: await import('./coach-thread.ts').then((m) => m.stepFor(p.id)).catch(() => null) } : {}),
     guidance: audience === 'participant' && approved ? await guidanceFor(p.id, !!initiative).then(async (g) => g && { ...g, ai: await guidanceAi() }) : null,
     passkeys: passkeys.count ?? 0,
     prompt_passkey: (passkeys.count ?? 0) === 0 && !p.passkey_dismissed_at,
@@ -1446,6 +1448,13 @@ export async function award(participantId: string, source: string, refId: string
     await audit('system', null, 'points.award-failed', 'points_ledger', participantId, null, { source, ref_id: refId, points, code: error.code, message: error.message }).catch(() => {});
   }
   return 0;
+}
+
+/** زمن أبواب المشارك وفصوله بالدقائق على مساره: التقدير الذي تقرؤه لوحة البناء نفسه (sprint-library.ts) */
+export async function sprintTime(p: any) {
+  const key = trackKey(await approvedLevels(p));
+  const loads = key ? await import('./sprint-library.ts').then((m) => m.liveSprintLoads()) : null;
+  return { success: true, time: (key && loads?.[key]) || null };
 }
 
 export async function handbookToc(p: any) {

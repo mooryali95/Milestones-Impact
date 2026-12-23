@@ -1436,9 +1436,12 @@ export async function stageOverride(a: Admin, b: Body) {
   const action = b.stage_action == null || b.stage_action === '' ? null : String(b.stage_action);
   if (action && !['open', 'complete', 'skip', 'include', 'exclude'].includes(action)) throw new Fail('إجراء غير معروف');
   // السبرنت (sprints.ts): include وexclude يزيدان سبرنتات هذا المشارك أو ينقصانها بسبب مكتوب، وما يمنع التدخل يُفحص هناك
-  const sprinted = await (await import('./sprints.ts')).sprintOverride(a, p, def, stage, action, b.note);
+  const SP = await import('./sprints.ts');
+  const before = stage.rules?.sprint ? await SP.sprintsNow(p, def) : null;
+  const sprinted = await SP.sprintOverride(a, p, def, stage, action, b.note);
   if (!sprinted) await writeOverride(a, p.id, def.program_id, stage.key, action, b.note);
   await audit('admin', a.email, action ? `stage.${action}` : 'stage.reset', 'participants', p.id, null, { stage: stage.key, program: def.program_id, note: b.note || null });
+  if (before != null && (await SP.sprintsNow(p, def)) !== before) await SP.noticeChange(p.id, 'team');
   return { success: true };
 }
 

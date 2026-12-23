@@ -57,6 +57,18 @@ export async function completionTimes(ids: string[], people: Record<string, any>
   return out;
 }
 
+// آخر عمل فعلي بيد كل مشارك: تسليم أو حضور أو قراءة أو مشاهدة. قرار المراجع (reviewed_at وapproved_at) ليس عمله فلا يُحسب
+export async function lastWorkAt(ids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const [id, t] of Object.entries(await completionTimes(ids))) {
+    const all = [t.req, t.sub, t.video, t.ws, t.content, t.quiz, t.read, t.auto].flatMap((o: any) => Object.values(o))
+      .concat(t.coach.map((c: any) => c.at), Object.values(t.model).map((m: any) => m.submitted_at), Object.values(t.lab).flat(), t.cap?.submitted_at) as any[];
+    const last = all.filter((v) => v && !Number.isNaN(Date.parse(v))).sort((a, b) => Date.parse(a) - Date.parse(b)).pop();
+    if (last) out.set(id, last);
+  }
+  return out;
+}
+
 // وقت تسليم البند للمراجعة (submitted_at): يُكتب بعد أن يُحفظ التسليم نفسه، ولا يُسقطه. تعذّره يُسجَّل ولا يُرمى
 export async function stampSubmitted(participantId: string, requirementId: string, at = new Date().toISOString()) {
   try {

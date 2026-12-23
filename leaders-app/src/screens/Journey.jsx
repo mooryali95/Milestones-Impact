@@ -1100,6 +1100,9 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   const panel = kit?.useSprintPanel(journey, store, sp?.lead || null);
   const moment = kit?.useMoment(kit.completionMoment(journey, { approved: !!profile?.approved, now: nowAt }), store);
   const spNarrow = useNarrow(!!sp);
+  // يوم الختام: فعله في بطاقته وحدها، فلا «أكمل الفصل التالي» ولا بطاقة جلسة ثانية، وتفاصيل المرحلة مطوية تحتها
+  const closing = kit?.closingDay(sp, nowAt) || null;
+  const [closeOpen, setCloseOpen] = useState(false);
   const next = sp ? kit.nextIn(sp, nowAt) || nextStep(journey.filter((s) => !s.sprint).map((s) => ({ ...s, items: (s.items || []).filter((i) => i.required !== false && !i.waits) }))) : nextStep(journey);
   // «اذهب إليها» يصل إلى البند نفسه لا إلى رأس مرحلته: يُمرَّر إليه ويأخذ التركيز ويُبرز لحظة. وبلا بند (التذكير) رأس المرحلة
   const goTo = (key, wanted = null) => {
@@ -1117,6 +1120,8 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
       return setTimeout(() => item.classList.remove('goto'), 2400);
     }, 50);
   };
+  const showInClosing = (itemId) => { setCloseOpen(true); goTo(sp.lead.key, itemId); };
+  const rateItem = closing && sp.lead.items.find((i) => i.kind === 'survey' && i.status === 'pending' && !i.waits);
   const approved = !!profile?.approved;
   const reading = approved ? lastRead.get() : null;
 
@@ -1154,13 +1159,13 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   // سطر العودة وشريط الخطوة التالية (المرحلة 1 من تصور سهولة الاستخدام): من المراحل نفسها، وزر أساسي واحد ثابت أسفل الشاشة
   const returnLine = returnStateAr(journey);
   const step = next?.stage.sprint ? kit.stepAction(next.item) : null;
-  const act0 = participant.status === 'completed' ? null : nextAction({ next, reading, approved });
+  const act0 = participant.status === 'completed' ? null : nextAction({ next, reading: closing ? null : reading, approved });
   const act = act0?.kind === 'item' && step ? { ...act0, label: step.label } : act0;
   const runAct = () => {
     if (!act || act.disabled) return;
     // خطوة السبرنت تفتح مكان العمل نفسه: الكتاب أو النموذج أو المختبر، وما يُنجز في الرحلة يُذهب إليه فيها
     const a = act.kind === 'item' && step ? next.item.activity : null;
-    if (a && step.target === 'book') onHandbook();
+    if (a && step.target === 'book') onHandbook(kit.readTarget(next.stage, next.item));
     else if (a && step.target === 'model') onCapstone({ model_key: a.model_key });
     else if (a && step.target === 'lab' && onLabItem) onLabItem(a.item_id);
     else if (act.kind === 'item') goTo(next.stage.key, next.item.id); else if (act.kind === 'read') onHandbook();
@@ -1173,7 +1178,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   const showSprint = (key) => { panel.pick(key); setTimeout(() => { const h = document.getElementById('spr-steps-h'); h?.scrollIntoView({ behavior: 'smooth', block: 'start' }); h?.focus({ preventScroll: true }); }, 50); };
   const openStage = (key) => (journey.find((s) => s.key === key)?.sprint ? showSprint(key) : goTo(key));
   const requirement = (it, open) => (
-    <Requirement key={it.id} item={it} open={open} onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={approved ? onHandbook : null} onImpact={onImpact} onCapstone={approved ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
+    <Requirement key={it.id} item={it} open={open} onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={approved ? () => onHandbook(kit && it.activity?.type === 'reading' ? kit.readTarget(panel.stage, it) : null) : null} onImpact={onImpact} onCapstone={approved ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
   );
   const sprintMapNode = sp && <kit.SprintMap journey={journey} approved={approved} now={nowAt} shown={panel.stage?.key} onSprint={showSprint} onStage={openStage} />;
 
@@ -1293,9 +1298,9 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
         <aside className="j-side" aria-label="ما تفعله الآن">
           {/* دفعة المحور («ركّز على المبادرة»، focus.js): الوثيقة في الصدارة دائمًا بنسبتيها، وبقية الرحلة «متاح لك أيضًا» */}
           {approved && me.focus && <InitiativeNow progress={me.progress} focus={me.focus} onOpen={onCapstone} />}
-          {sp?.kind !== 'sprint' && (next || reading || upcoming) && (
+          {sp?.kind !== 'sprint' && (next || (!closing && (reading || upcoming))) && (
             <div className="next-grid j-next" data-tour="next-step">
-              {upcoming && upcoming.open && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />}
+              {!closing && upcoming && upcoming.open && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />}
               {next && (
                 <div className="next-card">
                   <span className="k">{next.item.status === 'returned' ? 'مطلوب تعديله' : 'خطوتك التالية'}</span>
@@ -1306,8 +1311,8 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
                   {!(act && act.kind === 'item' && !act.disabled) && <div className="row"><button className="btn ghost sm" onClick={() => goTo(next.stage.key, next.item.id)}>اذهب إليها</button></div>}
                 </div>
               )}
-              {upcoming && !upcoming.open && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />}
-              {reading && (
+              {!closing && upcoming && !upcoming.open && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />}
+              {!closing && reading && (
                 <div className="next-card">
                   <span className="k">تابع القراءة</span>
                   <b>{reading.title}</b>
@@ -1462,10 +1467,15 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
           // رحلة السبرنتات: هذا الأسبوع، فالخطوات الخمس، فالخريطة (وهي في العمود الجانبي على الحاسب). وفي الختام والأثر مرحلته أولًا
           if (sp) return (
             <>
-              {sp.kind === 'sprint' && <kit.SprintWeek journey={journey} here={sp} next={next?.stage.sprint ? next : null} now={nowAt} advisor={me.advisor?.full_name} onShow={showSprint}
+              {sp.kind === 'sprint' && <kit.SprintWeek journey={journey} here={sp} next={next?.stage.sprint ? next : null} now={nowAt} advisor={me.advisor?.full_name} agreed={me.coach_step} onShow={showSprint}
                 onDoc={approved && onCapstone ? () => onCapstone() : null} onBook={consult ? () => askService(consult.key) : null}
                 session={upcoming && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />} />}
-              {sp.kind === 'stage' && stagesBlock}
+              {closing && <kit.SprintClosing day={closing} journey={journey} stage={sp.lead} now={nowAt} onHall={onHall} onDoc={onCapstone ? () => onCapstone() : null}
+                checkin={(s) => <CheckinHelp session={s} onDone={refreshMe} />} onDetails={() => showInClosing(closing.item.id)}
+                rate={rateItem ? { title: rateItem.title_ar, open: () => showInClosing(rateItem.id) } : null} />}
+              {sp.kind === 'stage' && (closing
+                ? <details className="j-fold" data-fold="closing" open={closeOpen} onToggle={(e) => setCloseOpen(e.currentTarget.open)}><summary><b>تفاصيل اليوم وبقية رحلتك</b></summary>{stagesBlock}</details>
+                : stagesBlock)}
               {approved && panel.stage && <kit.SprintSteps panel={panel} lead={sp.lead} now={nowAt} advisor={me.advisor?.full_name} group={me.group}>{requirement}</kit.SprintSteps>}
               {spNarrow && sprintMapNode}
               <div className="spr-more">{people}{secondary}</div>

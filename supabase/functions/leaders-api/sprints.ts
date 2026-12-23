@@ -9,6 +9,8 @@ import { SYSTEM_REQUIREMENT_CODES } from './content-lock.js';
 import { audit, db, Fail, must } from './core.ts';
 import { sprintOpens, stageWindows } from './stage-windows.js';
 import { cleanConfig, cleanStageRules, DIMENSIONS, hardcodedFacts, LEVELS, stageRulesIssues, unknownTokens, VERIFIED_KINDS } from './logic.js';
+import { journeyChanged } from './notice-rules.js';
+import * as OB from './observations.ts';
 import { journeyFor } from './participant.ts';
 import { defaultProgramId, firstVersion, journeyDefinition, personalDefinition } from './programs.ts';
 import { missingFunction } from './rpc-missing.ts';
@@ -374,6 +376,17 @@ export async function droppedSprints(p: any, def: any, clears: string[]): Promis
   return (await sprintsWith(p, def, now, placements)).filter((k) => !after.includes(k));
 }
 
+/** سبرنتات مساره المعتمد الآن بمفاتيحها، أو null قبل الاعتماد (لم ير رحلته بعد) */
+export async function sprintsNow(p: any, def: any): Promise<string | null> {
+  const placements = await placementsOf(p);
+  if (!placements.length || !placements.every((x) => x.approved_at)) return null;
+  return (await sprintsWith(p, def, await overridesOf(p, def.program_id), placements)).join('|');
+}
+/** سطر محايد في رحلة المشارك بعد تغيّر سبرنتاته (notice-rules.js)، بلا سبب ولا بريد. تعذّره لا يُسقط التعديل */
+export async function noticeChange(pid: string, by: 'advisor' | 'team') {
+  await OB.record(pid, { code: 'journey_changed', ref: new Date().toISOString(), ...journeyChanged(by) });
+}
+
 /** زيادة سبرنت لمشارك (include) أو إنقاصه (exclude) أو إلغاء ذلك (null). def رحلة دفعته كاملة (journeyDefinition).
  * يعيد true إن كتب، وfalse إن كان التدخل من الأنواع الأخرى ولا مانع منه فيكتبه المستدعي */
 export async function sprintOverride(a: Admin, p: any, def: any, stage: any, action: string | null, rawNote: unknown, dry = false): Promise<boolean> {
@@ -476,6 +489,7 @@ export async function sprintReviewSave(by: { email: string }, p: any, b: Body) {
   if (choice !== 'keep') {
     if (!stage) throw new Fail(choice === 'more' ? 'لا زيادة فوق واحد على عدد مستواه، أو لا مزيد في البرنامج' : 'لا إنقاص أكثر من واحد عن عدد مستواه', 409, 'review_limit');
     await sprintOverride(by as Admin, p, c.def, stage, choice === 'more' ? 'include' : 'exclude', b.note);
+    await noticeChange(p.id, 'advisor');
   }
   const count = c.mine.length + (choice === 'more' ? 1 : choice === 'less' ? -1 : 0);
   await audit('expert', by.email, SPRINT_REVIEW_ACTION, 'participants', p.id, { count: c.mine.length },

@@ -60,6 +60,10 @@ Deno.test('لوحة الفرز: since أقدم ما ينتظر في البند،
     { id: 'b', name: 'ب', milestones: [{ done: false }], joined_at: '2026-11-25T00:00:00Z' },
     { id: 't', name: 'ت', is_test: true, milestones: [{ done: false }], joined_at: '2026-10-01T00:00:00Z' },
   ] });
+  // عمله الفعلي يغلب تاريخ معلمه غير المؤكَّد، ومن سلّم ما بيده لا يُقال عنه عالق
+  assertEquals(idleDaysOf({ milestones: [{ done: false }], joined_at: '2026-10-01', active_at: '2026-11-28T00:00:00+00:00' }, now), 1);
+  assertEquals(idleDaysOf({ milestones: [{ done: true, done_at: '2026-11-19' }, { done: false }], active_at: '2026-11-01' }, now), 10);
+  assertEquals(idleDaysOf({ milestones: [{ done: false }], joined_at: '2026-10-01', handed: true }, now), null);
   assertEquals(q.idle.map((x: any) => [x.participant_id, x.mentor]), [['a', true]]);
   assert(q.idle[0].days >= IDLE_DAYS);
   assertEquals(q.total, 0);
@@ -79,4 +83,21 @@ Deno.test('ذاكرة الصندوق: participants تُقرأ من الذاكر�
   assert(src.includes('if (!isQueueRead(action)) FL.invalidateQueue();'));
   const reads = src.match(/const QUEUE_READS = new Set\(\[([\s\S]*?)\]\)/)![1];
   for (const w of ['xp.review', 'xp.review-bulk', 'xp.capstone-review', 'xp.respond', 'xp.rate', 'xp.nudge']) assert(!reads.includes(`'${w}'`), w);
+});
+
+Deno.test('مراجعة عدد الرحلة بند بموعده في «بانتظارك»: قبل نهاية الثاني، وبعدها يُقال مضى موعدها، ولا بند حين تُغلق', async () => {
+  const { sprintReviewNeed } = await import('./sprint.js');
+  const { nothingAtHand } = await import('./journey-map.js');
+  const s = (n: number, to: string, status = 'active', items: any[] = []) => ({ key: `s${n}`, title_ar: `س${n}`, status, sprint: { n, of: 3, unit: 'سبرنت', ask: '' }, window: { to }, items });
+  const j = [s(1, '2027-01-10', 'done'), s(2, '2027-01-24'), s(3, '2027-02-07', 'locked')];
+  assertEquals(sprintReviewNeed(j, '2027-01-10'), null);
+  assertEquals(sprintReviewNeed(j, '2027-01-20'), { due: '2027-01-24', text: 'راجع عدد رحلته قبل نهاية 24 يناير' });
+  assert(sprintReviewNeed(j, '2027-01-26')?.text.startsWith('راجع عدد رحلته: مضى موعدها في 24 يناير'));
+  assertEquals(sprintReviewNeed(j, '2027-02-08'), null);
+  const q: any = expertQueue({ people: [{ id: 'a', name: 'أ', milestones: [], src: { sprintReview: sprintReviewNeed(j, '2027-01-20') } }] });
+  assertEquals([q.total, q.per.a, q.by_key.sprint_review], [1, 1, 1]);
+  const it = (status: string) => ({ id: status, kind: 'model', required: true, status });
+  assertEquals(nothingAtHand([s(1, '', 'active', [it('submitted'), it('done')]), s(2, '', 'locked')]), true);
+  assertEquals(nothingAtHand([s(1, '', 'active', [it('submitted'), it('pending')])]), false);
+  assertEquals(nothingAtHand([{ key: 'x', status: 'active', items: [it('submitted')] }]), false);
 });

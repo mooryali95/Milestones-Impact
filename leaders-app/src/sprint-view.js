@@ -121,6 +121,34 @@ export function sprintNext(stage, now = new Date()) {
   return todo.find((i) => i.status === 'returned' || i.activity?.status === 'returned')
     || todo.find((i) => i.activity?.type === 'workshop') || todo[0] || null;
 }
+/** وجهة القراءة: أبواب هذا البند وحدها، ومن أيها يبدأ: ما بدأه ولم يتمه، ثم أول ما لم يُقرأ
+ * @returns {{ ids: string[], start: string, from: string, via: 'sprint' }|null} */
+export function readTarget(stage, item) {
+  const list = item?.activity?.chapters || [];
+  const left = list.filter((c) => c.state !== 'read' || (item.activity.quiz && !c.quiz));
+  const start = left.find((c) => c.pct > 0) || left[0] || list[0];
+  return start && stage ? { ids: list.map((c) => String(c.id)), start: String(start.id), from: stage.title_ar, via: 'sprint' } : null;
+}
+// ── الزمن الباقي ──
+// تقدير لا وعد: يُقرَّب إلى خمس دقائق دون الساعة وإلى نصف ساعة فوقها. الجلسات واليوم الحي لها مواعيدها فلا تدخله
+/** «25 دقيقة»، «ساعة ونصف»، «3 ساعات ونصف» بعد «نحو» @param {number} min */
+export function aboutAr(min) {
+  if (min < 58) return `${countAr(Math.max(5, Math.round(min / 5) * 5), 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة')}`;
+  const half = Math.round(min / 30);
+  const h = Math.floor(half / 2);
+  return `${countAr(h, 'ساعة', 'ساعتين', 'ساعات', 'ساعة')}${half % 2 ? ' ونصف' : ''}`;
+}
+/** ما بقي على المشارك في السبرنت قراءة وكتابة. time من الخادم (sprint.time): دقائق كل باب وفصل على مساره
+ * @param {any} stage @param {{ read?: Record<string, number>, write?: Record<string, number> }|null|undefined} time */
+export function timeLeft(stage, time, now = new Date()) {
+  if (!time || !stage) return '';
+  const todo = required(sprintItems(stage)).filter((i) => itemState(i, now) === 'todo');
+  const sum = (list) => list.reduce((n, m) => n + (Number(m) || 0), 0);
+  const read = sum(todo.filter((i) => i.activity?.type === 'reading').flatMap((i) => i.activity.chapters.filter((c) => c.state !== 'read').map((c) => time.read?.[c.id])));
+  const write = sum(todo.filter((i) => i.activity?.type === 'model').map((i) => time.write?.[i.activity.model_key]));
+  const parts = [read && `القراءة نحو ${aboutAr(read)}`, write && `الكتابة نحو ${aboutAr(write)}`].filter(Boolean);
+  return parts.length ? `بقي لك في «${stage.title_ar}»: ${parts.join('، و')}، عدا الجلسات.` : '';
+}
 /** زر الخطوة: فعل واحد بلغة ما يحدث بعد الضغط، ووجهته. target: الكتاب، أو النموذج، أو المختبر، أو البند في صفحته */
 export function stepAction(item) {
   const a = item.activity || {};
@@ -202,6 +230,22 @@ export function afterThis(journey, stage, now = new Date()) {
   if (!next) return null;
   const when = next.status !== 'locked' ? g(next.sprint?.unit, 'مفتوح لك الآن', 'مفتوحة لك الآن') : shortOpens(next, now);
   return { stage: next, title: next.sprint ? `${sprintNo(next)}، ${next.title_ar}` : next.title_ar, when };
+}
+
+// ── يوم الختام ──
+/** المرحلة التي تقود بعد السبرنتات وفيها جلسة حضور: موعد واحد وفعل واحد. الجارية أولًا، ثم أقرب قادمة لم تُحضر، ثم آخر ما مضى
+ * @returns {{ item: any, session: any, state: 'open'|'before'|'after'|'undated', attended: boolean }|null} */
+export function closingDay(here, now = new Date()) {
+  if (here?.kind !== 'stage') return null;
+  const all = (here.lead?.items || []).filter((i) => i.activity?.type === 'workshop')
+    .flatMap((item) => (item.activity.sessions || []).map((s) => ({ item, session: { ...s, verify: item.activity.verify } })));
+  if (!all.length) return null;
+  const t = new Date(now).getTime();
+  const dated = all.filter((x) => x.session.starts_at && x.session.ends_at).sort((a, b) => String(a.session.starts_at).localeCompare(String(b.session.starts_at)));
+  const left = dated.filter((x) => new Date(x.session.ends_at).getTime() > t);
+  const x = left.find((v) => v.session.open) || left.find((v) => !v.session.attended) || left[0] || all.find((v) => !dated.includes(v) && !v.session.attended) || dated.at(-1) || all[0];
+  const state = !dated.includes(x) ? 'undated' : !left.includes(x) ? 'after' : x.session.open ? 'open' : 'before';
+  return { ...x, state, attended: !!x.session.attended || x.item.status === 'done' };
 }
 
 // ── نافذة التطبيق ──

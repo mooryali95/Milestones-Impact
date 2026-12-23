@@ -957,6 +957,7 @@ export const XP_INBOX_AR = Object.freeze({
   rateTitle: 'قيّم مشاركيك',
   rated: (name) => `حُفظ ${TERM_AR.rating}ك لـ${name}.`,
   rubricTitle: 'معالم منجزة بلا تقييم بالمعيار',
+  sprintTitle: 'مراجعة عدد رحلاتهم',
   open: 'افتح الملف',
   inInbox: (n) => `في صندوقك ${n}`,
 });
