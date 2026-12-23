@@ -4,7 +4,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { countingFetch } from './db-count.ts';
 import { batchActive, batchedFrom, batchedRpc } from './batch-reads.ts';
-import { firstName } from './hall.js';
 import { STUCK_MAIL_SUBJECT, stuckMailText } from './onboarding.js';
 import { askLine, ORG_ASK_AR } from './org-ask.js';
 import { stageText } from './nudge.js';
@@ -1165,12 +1164,12 @@ const coachRows = (v: CoachMailView, whoAr: string, live: boolean) => mailRows([
   ...(live && v.place ? [['المكان', v.place] as [string, string]] : []), ...(live && v.joinUrl ? [['الرابط', v.joinUrl, true] as [string, string, boolean]] : [])]);
 export function coachSessionMail(kind: keyof typeof COACH_SESSION_MAIL, name: string, v: CoachMailView) {
   const m = COACH_SESSION_MAIL[kind], live = kind !== 'cancel';
-  return mailShell(m.subject, mailText(`أهلًا ${bdi(firstName(name))}، ${m.lead}${v.who ? ` مع ${bdi(v.who)}` : ''}.`) + coachRows(v, 'الخبير', live)
+  return mailShell(m.subject, mailText(`${hello(name)} ${m.lead}${v.who ? ` مع ${bdi(v.who)}` : ''}.`) + coachRows(v, 'الخبير', live)
     + mailButton(live && v.joinUrl ? v.joinUrl : CONFIG.appUrl, live && v.joinUrl ? 'رابط الجلسة' : 'افتح رحلتي') + mailNote(m.note), { family: 'sessions', preheader: `${v.when}${v.who ? ` · مع ${v.who}` : ''}`, footnote: '' });
 }
 export function coachExpertMail(kind: keyof typeof COACH_EXPERT_MAIL, name: string, v: CoachMailView) {
   const m = COACH_EXPERT_MAIL[kind], live = kind !== 'cancel';
-  return mailShell(m.subject, mailText(`أهلًا ${bdi(firstName(name))}، ${m.lead}${v.who ? ` مع ${bdi(v.who)}` : ''}.`) + coachRows(v, 'المشارك', live)
+  return mailShell(m.subject, mailText(`${hello(name)} ${m.lead}${v.who ? ` مع ${bdi(v.who)}` : ''}.`) + coachRows(v, 'المشارك', live)
     + mailButton(CONFIG.appUrl, 'افتح بوابتي') + mailNote(m.note), { family: 'sessions', preheader: `${v.when}${v.who ? ` · مع ${v.who}` : ''}`, footnote: '' });
 }
 
