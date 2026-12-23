@@ -248,6 +248,13 @@
 @media (max-width: 1100px) { .dash-body.calm .st-index { border-bottom: 1px solid var(--brand-line-strong); padding-bottom: var(--c4); margin-bottom: var(--c5); } }
 .dash-body.calm .pay-kpis b[dir="ltr"] { text-align: end; }
 .dash-body.calm :is(.org-tabs, .pf-tabs, .la-tabs) + .stack > div:first-child > :is(.la-card, .card):first-child { border-top: 0; padding-top: 0; }
-.dash-body.calm :is(.of-label, .of-field > span) { font-size: var(--fs-sm, .875rem); font-weight: 600; }
+.dash-body.calm :is(.of-label, .of-field > span) { font-size: var(--fs-sm); font-weight: 600; }
 /* النص المسموع داخل جدول يتمرر يبقى في جدوله، فلا يوسّع الصفحة على الهاتف */
 .dash-body.calm .table-wrap { position: relative; }
+/* المرشّح الصفري أهدأ بلونه لا بشفافيته، فيبقى مقروءًا */
+.dash-body.calm .flt-preset.zero:not(.on) { opacity: 1; color: var(--brand-muted); }
+/* المرحلة غير الإلزامية: خط متقطع كما في مفتاح الخط الزمني */
+.dash-body.calm .cj-card.opt { border-top-style: dashed; }
+.dash-body.calm .pay-form > *, .dash-body.calm .pay-form :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+.dash-body.calm .pay-creem:not(.bad) { padding: 0; border: 0; background: none; border-radius: 0; }
+@media (max-width: 720px) { .dash-body.calm .pay-form { grid-template-columns: minmax(0, 1fr); } }
