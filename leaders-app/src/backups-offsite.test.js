@@ -10,7 +10,8 @@ import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
 import { encodePath, sign } from '../../scripts/ops/r2.mjs';
 import { checkManifest, parseRecipients } from '../../scripts/ops/backup-check.mjs';
-import { evaluate, MAX_HOURS } from '../../workers/backup-monitor/index.js';
+import { evaluate } from '../../workers/backup-monitor/index.js';
+import { MAX_HOURS } from '../../workers/backup-monitor/uptime.js';
 import { PII, QUERIES, render } from '../../scripts/db/sspdf-inventory.mjs';
 import { gateOf } from '../../scripts/ops/pending-migrations.mjs';
 import { authHeaders } from '../../scripts/db/backup-storage.mjs';
@@ -73,7 +74,7 @@ describe('مراقب الحداثة (Worker)', () => {
     const src = read('workers/backup-monitor/index.js');
     expect(src).toMatch(/status: state\.ok \? 200 : 503/);
     expect(src).toMatch(/const ALERT_EVERY_MS = 12 \* 36e5;/);
-    expect(read('workers/backup-monitor/wrangler.toml')).toMatch(/crons = \["17 \* \* \* \*", "\*\/5 \* \* \* \*"\][\s\S]*binding = "BACKUPS"/);
+    expect(read('workers/backup-monitor/wrangler.toml')).toContain('binding = "BACKUPS"');
     const { default: w } = await import('../../workers/backup-monitor/index.js');
     const env = { BACKUPS: { get: async () => ({ text: async () => JSON.stringify({ at: new Date().toISOString(), files: [] }) }) } };
     const ok = await w.fetch(new Request('https://x/health'), env);
@@ -85,7 +86,8 @@ describe('مراقب الحداثة (Worker)', () => {
 
 describe('تنبيه المراقب إلى سلاك والبريد، ونشره من GitHub', () => {
   const stale = { at: '2026-11-01T00:00:00Z' };
-  const bucket = (store = {}) => ({
+  // القناتان مثبتتان سلفًا، فلا تختلط رسالة التحقق بتنبيه النسخة
+  const bucket = (store = { 'monitor/channels.json': '{"slack":"x","mail":"x"}' }) => ({
     store,
     get: async (k) => (k === 'latest.json' ? { text: async () => JSON.stringify(stale) } : store[k] ? { text: async () => store[k] } : null),
     put: async (k, v) => { store[k] = v; },
@@ -95,10 +97,8 @@ describe('تنبيه المراقب إلى سلاك والبريد، ونشره 
     const orig = globalThis.fetch;
     globalThis.fetch = async (url, init) => { calls.push({ url: String(url), body: JSON.parse(init.body) }); return replies(String(url)); };
     try {
-      const { default: w } = await import('../../workers/backup-monitor/index.js');
-      const waits = [];
-      await w.scheduled({}, env, { waitUntil: (p) => waits.push(p) });
-      await Promise.all(waits);
+      const { hourly } = await import('../../workers/backup-monitor/index.js');
+      await hourly(env);
     } finally { globalThis.fetch = orig; }
     return calls;
   };

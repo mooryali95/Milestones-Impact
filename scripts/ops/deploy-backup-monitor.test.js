@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
 import { describe, expect, it } from 'vitest';
-import { judgeGuard, judgeHealth, readHealth, URL_VAR } from './monitor-health.mjs';
+import { judgeGuard, judgeHealth, readBeat, readHealth, URL_VAR } from './monitor-health.mjs';
 
 const dir = join(__dirname, '../../.github/workflows');
 const wf = (f) => yaml.load(readFileSync(join(dir, f), 'utf8'));
@@ -61,6 +61,15 @@ describe('الحكم على /health بعد النشر', () => {
     const fetchImpl = async () => { const r = replies.shift(); if (r instanceof Error) throw r; return new Response(r); };
     expect((await readHealth('https://m', { fetchImpl, waitMs: 0 })).verdict.ok).toBe(true);
     expect((await readHealth('https://m', { fetchImpl: async () => new Response(body(null)), waitMs: 0, tries: 3 })).verdict.ok).toBe(false);
+  });
+});
+
+describe('الموعد يعمل بعد النشر', () => {
+  const now = () => Date.parse('2026-12-24T10:00:00Z');
+  const serve = (list) => async () => { const at = list.length > 1 ? list.shift() : list[0]; if (at instanceof Error) throw at; return new Response(JSON.stringify({ ok: !!at, at }), { status: at ? 200 : 503 }); };
+  it('ينتظر أول فحص، ويفشل إن لم يجر أو كان قديمًا', async () => {
+    expect(await readBeat('https://m', { fetchImpl: serve([null, new Error('net'), '2026-12-24T09:59:50Z']), waitMs: 0, now })).toEqual({ ok: true, at: '2026-12-24T09:59:50Z' });
+    for (const at of [null, '2026-12-24T07:00:00Z']) expect((await readBeat('https://m', { fetchImpl: serve([at]), waitMs: 0, tries: 3, now })).ok).toBe(false);
   });
 });
 
