@@ -9,10 +9,12 @@ import { INBOX_LADDER_AR, PERSON_QUEUE_AR } from '../../../supabase/functions/le
 import React, { useEffect, useState } from 'react';
 import { L } from '../leaders.js';
 import { Spinner, useUI } from '../ui.jsx';
-import { formatRoute, navigate } from '../route.js';
+import { navigate } from '../route.js';
+import { openInboxItem } from '../inbox-open.js';
+import { isNative, reviewQuery } from '../review-flow.js';
+import { REVIEW_TAB } from '../leaders-tabs.js';
 import { refreshPending, useInbox } from '../pending.js';
 import BulkApprove from './BulkApprove.jsx';
-import { askOpen } from './Erasure.jsx';
 import { ageAr, approvalIdsOf, INBOX_KINDS, readyLineAr } from '../../../supabase/functions/leaders-api/inbox.js';
 import { BULK_APPROVE_MAX } from '../../../supabase/functions/leaders-api/approval.js';
 import InboxElsewhere from './InboxElsewhere.jsx';
@@ -89,14 +91,9 @@ export default function Inbox({ contacts = 0, canWrite, onPerson, view = '', onV
   const items = d.items || [], counts = d.counts || {}, total = d.total || 0;
   const shown = inboxView(kind ? items.filter((i) => i.kind === kind) : items, view);
   const kinds = Object.keys(INBOX_KINDS).filter((k) => counts[k] > 0);
-  const open = (i) => {
-    const to = { ctx: 'leaders', tab: i.to.tab, id: i.to.id || undefined };
-    // طلب الحذف يفتح ملفه وورقة الطلب فوقه مباشرة
-    if (i.kind === 'erasure' && i.to.id) askOpen(i.to.id);
-    // وجهة بعرض مصفّى (طلب خبير بلا مطابق ← الخبراء بعرض «يحتاج تدخلًا»): العرض بعد «?» كفلاتر الشاشات
-    if (i.to.query) window.location.hash = `${formatRoute(to)}?${i.to.query}`;
-    else navigate(to);
-  };
+  // ما يُقرَّر هنا يُفتح في شاشة المراجعة على بنده، وما قراره في صفحته يُفتح فيها مباشرة. وما عند غيرك يُفتح للاطلاع
+  const review = (i) => navigate({ ctx: 'leaders', tab: REVIEW_TAB, query: reviewQuery(i) });
+  const open = (i) => (isNative(i.kind) ? review(i) : openInboxItem(i));
   const pendingN = counts.approval || 0;
   const writer = canWrite !== false;
   // الجماعي للذاتي الإقرار وحده، وصنفه من الأدلة المحمّلة: قبل تحميلها لا يُعرف فلا يُحدَّد شيء (والخادم يحرس بعلم bulk)
@@ -212,7 +209,7 @@ export default function Inbox({ contacts = 0, canWrite, onPerson, view = '', onV
           {shown.length > 60 && <p className="la-muted small">يُعرض أقدم 60 من {shown.length}. اختر نوعًا لتضييق القائمة.</p>}
         </>
       )}
-      <InboxElsewhere box={d.elsewhere} onOpen={open} />
+      <InboxElsewhere box={d.elsewhere} onOpen={(i) => openInboxItem(i)} />
       {/* طلبات التواصل من دالة أخرى (admin-api): عددها من عدّاد السياق نفسه، وبابها شاشتها */}
       {contacts > 0 && <p className="inbox-contacts"><a className="la-link" href="#/contacts">طلبات تواصل جديدة من الموقع</a> <b>{contacts}</b></p>}
       {/* نوع بلغ حد قراءته: عدده هنا ليس كل ما عنده، فيُقال ولا يُقطع صامتًا */}

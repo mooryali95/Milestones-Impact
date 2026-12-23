@@ -128,7 +128,8 @@ Deno.test('العضوية: الترشيح من فريق الدفعة، والق�
   await PA.adminPanelMember(A, { cohort_id: C, action: 'invite', expert_id: E1 });
   assertEquals(t.panel_members.find((m) => m.expert_id === E1)?.status, 'invited');
   await assertRejects(() => PA.adminPanelMember(A, { cohort_id: C, action: 'chair', expert_id: E2 }), Error, 'المقبولين');
-  await PA.adminPanelMember(A, { cohort_id: C, action: 'accept', expert_id: E2 });
+  // كما يصل من اللوحة: حقل action في الطلب اسم الفعل نفسه، والقرار في member_action
+  await PA.adminPanelMember(A, { cohort_id: C, action: 'admin.panel-member', member_action: 'accept', expert_id: E2 });
   await assertRejects(() => PA.adminPanelMember(A, { cohort_id: C, action: 'accept', expert_id: E1 }), Error, 'ممتلئة');
   await PA.adminPanelMember(A, { cohort_id: C, action: 'chair', expert_id: E2 });
   assertEquals(t.cohort_panels[0].chair_expert_id, E2);

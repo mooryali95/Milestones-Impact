@@ -72,7 +72,9 @@ export function orgAlert(s) {
   if (note) lines.push(note);
   if (seatsFullOf(s.contract)) lines.push(`المقاعد ممتلئة (${s.contract.seats_used} من ${s.contract.seats})`);
   if (s.pending.sponsorship) lines.push(pendingReqText(s.pending));
-  return lines.length ? { text: lines.join(' · '), requests: s.pending.sponsorship > 0 } : null;
+  // العقد سارٍ وفيه متسع والطلبات ما زالت معلقة (مُدّد العقد أو زيدت مقاعده): الفعل تثبيتهم معًا لا مراجعة كل واحد
+  const settle = s.pending.sponsorship > 0 && !seatsClosed(s) && !seatsFullOf(s.contract);
+  return lines.length ? { text: lines.join(' · '), requests: s.pending.sponsorship > 0, ...(settle ? { settle } : {}) } : null;
 }
 
 /** المقاعد في البطاقة حين لا يسري العقد: الباقي لا يُعرض متاحًا */

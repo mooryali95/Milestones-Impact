@@ -5,6 +5,8 @@
 // الموقّع أو منحة إدارية مسجّلة، والمطابقة تستعلم Creem مباشرة لدفعة فات إشعارها.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { date, dateTime, L } from '../leaders.js';
+import SponsorBulk from '../SponsorBulk.jsx';
+import { canPick, heldOf, sameOrg, togglePick } from '../sponsor-bulk.js';
 import { Empty, NoMatch, Spinner, useUI } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
 import PaymentFile, { PAY_ST } from './PaymentFile.jsx';
@@ -17,7 +19,7 @@ import { readQuery } from '../route.js';
 
 // فتح التبويب برابط (#/leaders/payments?tab=requests&org=…): زر «راجع طلبات الرعاية» في صفحة الجهة
 const PAY_TABS = ['payments', 'requests', 'entitlements', 'sponsors', 'settings'];
-export const payStart = (q = readQuery()) => { const u = new URLSearchParams(q); const t = u.get('tab'); return { tab: PAY_TABS.includes(t) ? t : 'payments', org: u.get('org') || '' }; };
+export const payStart = (q = readQuery()) => { const u = new URLSearchParams(q); const t = u.get('tab'); return { tab: PAY_TABS.includes(t) ? t : 'payments', org: u.get('org') || '', ...(u.get('pick') === '1' ? { pick: true } : {}) }; };
 
 const money = (c, cur = 'USD') => `${cur === 'USD' ? '$' : ''}${((c || 0) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}${cur === 'USD' ? '' : ` ${cur}`}`;
 const ITEM = { assessment: 'القياس المبدئي', program: 'إكمال البرنامج' };
@@ -314,7 +316,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
         </section>
       )}
 
-      {tab === 'requests' && <SponsorRequests canWrite={canWrite} onPerson={onPerson} onChange={load} startOrg={start.org} />}
+      {tab === 'requests' && <SponsorRequests canWrite={canWrite} onPerson={onPerson} onChange={load} startOrg={start.org} startPick={!!start.pick} />}
       {tab === 'settings' && <SettingsCard d={d} canWrite={canWrite} reload={load} />}
     </div>
   );
@@ -364,18 +366,27 @@ export const inactiveOrgName = (requests, id) => {
   return `${r ? (r.organization_name || r.participants.organization_name) : 'جهة غير نشطة'} (غير نشطة)`;
 };
 export const reqOrgOf = (x) => x.organization_id || x.participants?.organization_id || null;
-export function SponsorRequests({ canWrite, onPerson, onChange, startOrg = '' }) {
+export function SponsorRequests({ canWrite, onPerson, onChange, startOrg = '', startPick = false }) {
   const { toast, confirm } = useUI();
   const [d, setD] = useState(null);
   const [org, setOrg] = useState(startOrg);
   const [pick, setPick] = useState({});
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState(null);
-  const load = useCallback(async () => setD(await L('admin.sponsor-requests')), []);
-  useEffect(() => { load(); }, [load]);
+  // قرار واحد لعدة طلبات من جهة واحدة (sponsor-bulk.js). startPick: من زر «ثبّت المعلقين» في صفحة الجهة بعد تمديد عقدها
+  const [picked, setPicked] = useState([]);
+  const load = useCallback(async () => { const r = await L('admin.sponsor-requests'); setD(r); return r; }, []);
+  useEffect(() => { load().then((r) => { if (startPick && startOrg && r?.success) setPicked(heldOf(r.requests, startOrg)); }); }, [load, startPick, startOrg]);
   if (!d) return <Spinner />;
   if (!d.success) return <p className="la-err">{d.message}</p>;
   const list = d.requests.filter((x) => (all || x.status === 'pending') && (!org || reqOrgOf(x) === org));
+  // ما حُسم أو أُخفي بالتصفية لا يبقى محددًا
+  const chosen = canWrite ? list.filter((x) => picked.includes(x.id) && canPick(x)) : [];
+  const ids = chosen.map((x) => x.id);
+  const pickable = canWrite && list.some(canPick);
+  const heldOrg = chosen[0]?.organization_id || org || (new Set(list.filter(canPick).map((x) => x.organization_id)).size === 1 ? list.find(canPick)?.organization_id : '');
+  const rest = heldOrg ? heldOf(list, heldOrg) : [];
+  const nameOf = (id) => d.orgs.find((o) => o.id === id)?.name || inactiveOrgName(d.requests, id);
   const decide = async (x, approve, given) => {
     const held = x.kind === 'seats' || x.kind === 'contract';
     const orgId = held ? x.organization_id : pick[x.id] || x.suggestions[0]?.id;
@@ -406,11 +417,16 @@ export function SponsorRequests({ canWrite, onPerson, onChange, startOrg = '' })
           </select>
           <label className="small"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> اعرض المنتهية</label>
         </span></div>
+      {pickable && rest.length > 1 && ids.length < rest.length && <div className="la-row"><button type="button" className="btn-sm ghost" onClick={() => setPicked(rest)}>حدد معلقي «{nameOf(heldOrg)}» كلهم ({rest.length})</button></div>}
+      <SponsorBulk rows={chosen} orgName={nameOf(heldOrg)} onClear={() => setPicked([])}
+        onDone={(r) => { setPicked(r.failed.map((f) => f.id)); setOpen(null); load(); onChange?.(); window.dispatchEvent(new Event('leaders:sponsor-decided')); }} />
       {list.length ? (
         <TableWrap><table className="la-table">
-          <thead><tr><th>المشارك</th><th>الجهة كما كتبها</th><th>أقرب الجهات المسجلة</th><th>الحالة</th><th /></tr></thead>
+          <thead><tr>{pickable && <th><span className="sr-only">تحديد</span></th>}<th>المشارك</th><th>الجهة كما كتبها</th><th>أقرب الجهات المسجلة</th><th>الحالة</th><th /></tr></thead>
           <tbody>{list.map((x) => (
             <tr key={x.id}>
+              {pickable && <td>{canPick(x) && <input type="checkbox" aria-label={`حدد ${x.participants?.full_name || ''}`} checked={ids.includes(x.id)} disabled={!sameOrg(ids, x, list)}
+                title={sameOrg(ids, x, list) ? undefined : 'القرار الواحد لجهة واحدة'} onChange={() => setPicked(togglePick(ids, x, list))} />}</td>}
               <td><button className="la-link" onClick={() => onPerson?.(x.participant_id)}>{x.participants?.full_name}</button><br /><small className="la-muted" dir="ltr">{x.participants?.email}</small></td>
               <td><b>{x.typed_name}</b>{x.contact_email && <><br /><small className="la-muted" dir="ltr">مسؤول الجهة: {x.contact_email}</small></>}<br /><small className="la-muted">{when(x.created_at)}</small></td>
               <td>{x.kind === 'seats' || x.kind === 'contract' ? <span className="la-chip warn">{x.status === 'pending' ? (heldWhy(x)?.chip || '') : x.kind === 'seats' ? 'اكتملت مقاعد العقد' : 'خارج مدة العقد'}</span> : x.status === 'pending' ? (
@@ -421,7 +437,7 @@ export function SponsorRequests({ canWrite, onPerson, onChange, startOrg = '' })
                 </select>
               ) : x.reason || ''}</td>
               <td><span className={`la-chip ${reqStatus(x)[1]}`}>{reqStatus(x)[0]}</span></td>
-              <td>{x.status === 'pending' && canWrite && (open === x.id
+              <td>{x.status === 'pending' && canWrite && !ids.length && (open === x.id
                 ? <ApproveHeld x={x} onSubmit={(why) => decide(x, true, why)} onCancel={() => setOpen(null)} />
                 : <div className="la-row">
                   <button className="btn-sm primary" onClick={() => decide(x, true)}>{x.exception ? 'قبول استثنائي' : x.kind === 'seats' || x.kind === 'contract' ? 'اقبل وأعفِ' : 'اربط وأعفِ'}</button>

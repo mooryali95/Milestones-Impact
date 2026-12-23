@@ -137,7 +137,8 @@ export async function adminPanelCall(a: Admin, b: Body) {
 /** admin.panel-member: قبول/رفض المتطوع، ترشيح خبير من فريق الدفعة، اختيار الرئيس، إزالة عضو */
 export async function adminPanelMember(a: Admin, b: Body) {
   const c = await cohortRow(b.cohort_id);
-  const action = String(b.action || '');
+  // member_action من اللوحة: حقل action في الطلب هو اسم الفعل نفسه (admin.panel-member) فلا يحمل غيره
+  const action = String(b.member_action || b.action || '');
   if (!PANEL_MEMBER_ACTIONS.includes(action)) throw new Fail('إجراء غير معروف', 400, 'action');
   const expertId = String(b.expert_id || '');
   if (!isUuid(expertId)) throw new Fail('اختر الخبير', 400, 'expert');

@@ -18,8 +18,8 @@ import { ltrDigits } from './filters.js';
 const sections = (isHidden) => [{ kind: 'tab', id: 'contacts', title: 'طلبات التواصل', to: { ctx: 'contacts' } }, { kind: 'tab', id: 'visits', title: 'زيارات الموقع', to: { ctx: 'visits' } },
   // كل قسم باسم مجموعته في الشريط (المرحلة 2)، ويُوجد باسمها أيضًا
   ...TABS.map(([k, l]) => ({ kind: 'tab', id: k, title: l, sub: groupOf(k, isHidden), keys: [groupOf(k, isHidden), ...(TAB_KEYWORDS[k] || [])], to: { ctx: 'leaders', tab: k } })),
-  // أقسام بلا بند في الشريط (لا شيء الآن): تُوجد هنا باسمها وبمجموعة المبادرات
-  ...EXTRA_TABS.map(([k, l]) => ({ kind: 'tab', id: k, title: l, sub: GROUP_OF.capstones, keys: [GROUP_OF.capstones, 'التقدم', 'الجاهزية', 'الاكتمال'], to: { ctx: 'leaders', tab: k } })),
+  // أقسام بلا بند في الشريط (المراجعة): تُوجد هنا باسمها، ومجموعتها مجموعة «ينتظرني»
+  ...EXTRA_TABS.map(([k, l]) => ({ kind: 'tab', id: k, title: l, sub: GROUP_OF.overview, keys: ['ينتظرني', 'قرار', 'اعتماد'], to: { ctx: 'leaders', tab: k } })),
   // تبويبات «المساعد الذكي» الداخلية: كل اسم يفتح تبويبه، ومعرّفها يبدأ بمفتاح القسم فتحجبها OWNER_TABS مثله
   ...AI_TABS.map(([k, l, keys]) => ({ kind: 'tab', id: `ai/${k}`, title: l, sub: `${GROUP_OF.ai} · المساعد الذكي`, keys, to: { ctx: 'leaders', tab: 'ai', id: k } }))];
 // أمر «جهّز حسابًا مطابقًا» (المرحلة 2 من «اعرض كما يراه»): يختاره المدير ثم يختار المشارك، فلا قائمة عامة في الترويسة

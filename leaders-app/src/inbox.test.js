@@ -35,7 +35,7 @@ describe('صندوق «ينتظرني»', () => {
     const r = inboxOf({ expert_unmatched: [{ id: 'r1', participant_id: 'p1', at: null }] }, NOW);
     expect(r.items[0].to).toEqual({ tab: 'experts', id: null, query: 'view=attention' });
     // الوجهة تُبنى في الواجهة بالرابط نفسه الذي تقرؤه شاشة الخبراء (?view=attention)
-    const inbox = read('admin-app/src/screens/Inbox.jsx');
+    const inbox = read('admin-app/src/inbox-open.js');
     expect(inbox).toContain('`${formatRoute(to)}?${i.to.query}`');
   });
   it('«اعتمد الجاهزين»: المنتظرون الأقدم أولًا حتى حد الطلب، وسطر المعاينة بالعربية', () => {

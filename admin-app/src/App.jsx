@@ -7,6 +7,8 @@ import { clearCapCaches } from './query-cache.js';
 import { lazyRetry } from './lazy-retry.js';
 import { call, ROLE_LABELS, session, SESSION_KEY, setExpiredHandler } from './api.js';
 import { setLeadersExpired } from './leaders.js';
+import { REVIEW_TAB } from './leaders-tabs.js';
+import { flushPending } from '../../shared/ui/undo-send.js';
 import { resetAiData } from './ai-hub-data.js';
 import { UIProvider, useUI } from './ui.jsx';
 import { writeState } from './write-access.js';
@@ -75,7 +77,7 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
   const elevated = async (m) => { setElevate(false); onUser({ method: m }); await readMe(); toast('فُعّلت الكتابة لهذه الجلسة'); };
   const closeSettings = useCallback(() => setSettings(false), []);
   return (
-    <div id="screen-dashboard" className="visible">
+    <div id="screen-dashboard" className={`visible${ctx === 'leaders' && route.tab === REVIEW_TAB ? ' reviewing' : ''}`}>
       {/* عطل البريد الآن: شريط أحمر رفيع أعلى كل صفحة يفتح بطاقة الصحة (للمدير ذي الكتابة) */}
       <OpsBanner enabled={canWrite} />
       {readOnly && (
@@ -174,6 +176,8 @@ export default function App() {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
   const logout = async () => {
+    // قرار ما زال في مهلة التراجع (undo-send.js) يُرسل قبل أن تنتهي الجلسة، فلا يضيع بالخروج
+    if (await flushPending() !== true && !window.confirm('لم يُؤكد حفظ آخر قرار لك. هل تخرج مع ذلك؟')) return;
     await call('logout').catch(() => {});
     session.clear();
     clearCapCaches();
