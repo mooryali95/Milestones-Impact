@@ -6,7 +6,8 @@
   display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 100dvh;
   background: var(--brand-cream-faint); color: var(--brand-ink-text); font-family: var(--font-ar); font-size: var(--fs-body); line-height: 1.9;
 }
-#screen-dashboard.reviewing > .dash-header, #screen-dashboard.reviewing > .ctx-bar { display: none; }
+#screen-dashboard.reviewing > .adm-side { display: none; }
+#screen-dashboard.reviewing { padding: 0; background-image: none; }
 .rvw :is(h1, h2, p, ol, ul, dl, dd) { margin: 0; }
 .rvw button { font: inherit; }
 .rvw :focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }

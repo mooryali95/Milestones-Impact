@@ -3,7 +3,6 @@
    الألوان برموز الأدوار وحدها، فيبدّلها الوضع الداكن لطبقة الهاتف بلا قاعدة هنا
    ════════════════════════════════════════════════════════════════ */
 .dash-body.sb-focus { max-width: min(1760px, 100%); }
-.dash-body.sb-focus .la-shell { display: block; }
 .sb, .sb-ov, .sb-ghost { --sb-a: 2px; --sb-b: 4px; --sb-c: 6px; --sb-d: 8px; --sb-e: 10px; --sb-f: 12px; --sb-g: 16px; --sb-h: 20px; --sb-i: 24px; --sb-bar: 76px; --sb-side: 14px; }
 .sb { display: grid; gap: var(--sb-f); min-width: 0; }
 :where(.sb, .sb-sheet) :where(button, select, input, textarea) { font: inherit; color: inherit; }

@@ -54,13 +54,6 @@
   :root[data-mobile-ui="on"] .cj-step select,
   :root[data-mobile-ui="on"] .cj-step input { min-inline-size: 0; flex: 0 1 auto; }
 
-  /* المرحلة 5 (الكثافة): شريط السياق مطويًا سطر واحد فيه السياق الحالي وزر «كل السياقات»، وموسّعًا الشبكة نفسها */
-  :root[data-mobile-ui="on"] #screen-dashboard .ctx-bar:not(.open) { grid-template-columns: minmax(0, 1fr) auto; }
-  :root[data-mobile-ui="on"] #screen-dashboard .ctx-bar:not(.open) > .ctx-tab:not(.active) { display: none; }
-  :root[data-mobile-ui="on"] #screen-dashboard .ctx-bar.open > .ctx-more { grid-column: 1 / -1; }
-  :root[data-mobile-ui="on"] .ctx-more { display: inline-flex; align-items: center; justify-content: center; gap: var(--adm-gap-s); min-height: var(--adm-tap); padding: 0 var(--adm-pad-m); background: none; border: none; color: var(--gold); font: inherit; font-weight: 600; cursor: pointer; }
-  :root[data-mobile-ui="on"] .ctx-more-dot { width: var(--adm-dot); height: var(--adm-dot); border-radius: 50%; background: var(--gold); }
-
   /* نموذج الجهة: الأقسام النادرة مطوية بملخص قيمتها، والبرنامج والدفعة للقراءة */
   :root[data-mobile-ui="on"] .of-fold > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--adm-gap-xs) var(--adm-gap-m); min-height: var(--adm-tap); }
   :root[data-mobile-ui="on"] .of-fold > summary::-webkit-details-marker { display: none; }
@@ -71,17 +64,36 @@
   :root[data-mobile-ui="on"] .of-fold-sum { color: var(--ink-light); font-size: var(--adm-fs-sum); min-width: 0; overflow-wrap: anywhere; }
   :root[data-mobile-ui="on"] .of-ro { margin-inline-start: var(--adm-dot); color: var(--ink-light); font-weight: 400; letter-spacing: 0; }
 
-  /* المرحلة 6 (التنقل والصقل): لا شريط أفقي طويل. زر «الأقسام» باسم القسم المفتوح يفتح قائمة مجمّعة بحسب المهمة،
-     كل مجموعة بعنوانها وبنودها أزرار لمس 44، واختيار قسم يطويها */
-  :root[data-mobile-ui="on"] .dash-body .la-nav-toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--adm-gap-m); width: 100%; min-height: var(--adm-tap); margin-bottom: var(--adm-pad-m); padding: 0 var(--adm-pad-m); border: 1px solid var(--line-strong); border-radius: var(--adm-radius); background: var(--brand-white); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
-  :root[data-mobile-ui="on"] .la-nav-toggle-k { color: var(--ink-light); font-weight: 500; }
-  :root[data-mobile-ui="on"] .la-nav-toggle::after { content: ''; width: var(--adm-dot); height: var(--adm-dot); border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin-inline-start: auto; }
-  :root[data-mobile-ui="on"] .la-nav-toggle[aria-expanded="true"]::after { transform: rotate(225deg); }
-  :root[data-mobile-ui="on"] .dash-body .la-tabs-grouped:not(.open) { display: none; }
-  :root[data-mobile-ui="on"] .dash-body .la-tabs-grouped.open { display: flex; flex-direction: column; flex-wrap: nowrap; overflow: visible; mask-image: none; gap: var(--adm-gap-m); }
-  :root[data-mobile-ui="on"] .dash-body .la-tabs-grouped.open > .la-tab-group { flex-wrap: wrap; flex: none; gap: var(--adm-gap-s); }
-  :root[data-mobile-ui="on"] .dash-body .la-tabs-grouped.open .la-tab-group-label { flex-basis: 100%; min-height: var(--adm-tap); }
-  :root[data-mobile-ui="on"] .dash-body .la-tabs-grouped.open > .la-tab-group > button:not(.la-tab-group-label) { min-height: var(--adm-tap); white-space: normal; }
+  /* المرحلة 6 (التنقل والصقل)، ثم القائمة الموحدة (2026-12-22): شريط سفلي بأربعة أقسام و«المزيد»، والقائمة كلها طبقة داكنة فوق المحتوى
+     بين الترويسة والشريط، بارتفاع محدود تتمرر وحدها، وكل بند هدف لمس 44 */
+  :root[data-mobile-ui="on"] body { --adm-nav-h: calc(64px + env(safe-area-inset-bottom)); --lb-sticky-bottom: var(--adm-nav-h); }
+  :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) { padding-bottom: calc(var(--adm-nav-h) + var(--adm-pad-2xl)); }
+  :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .hall-person { bottom: calc(var(--adm-nav-h) + var(--adm-gap-m)); }
+  :root[data-mobile-ui="on"] .adm-side > .dash-header { border-bottom: 1px solid rgba(var(--rgb-brand-gold-pale), .16); }
+  :root[data-mobile-ui="on"] .adm-side .side-mark { width: 44px; height: 34px; }
+  :root[data-mobile-ui="on"] .side-initial { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid rgba(var(--rgb-brand-gold-pale), .4); color: var(--ui-on-fill); line-height: 1; }
+  :root[data-mobile-ui="on"] .adm-side .side-menu { display: none; }
+  :root[data-mobile-ui="on"] .adm-side.is-open .side-menu { display: block; position: fixed; inset-inline: 0; bottom: var(--adm-nav-h); z-index: 99; max-height: calc(100vh - var(--la-head-h) - var(--adm-nav-h)); max-height: calc(100dvh - var(--la-head-h) - var(--adm-nav-h)); overflow-y: auto; overscroll-behavior: contain; padding: var(--adm-gap-m) var(--adm-pad-xl) var(--adm-pad-l); background: var(--brand-graphite); box-shadow: 0 -12px 32px rgba(var(--rgb-000000), .28); }
+  :root[data-mobile-ui="on"] .adm-side .la-tabs-grouped { display: block; overflow: visible; padding: 0; border: 0; background: none; }
+  :root[data-mobile-ui="on"] .adm-side .side-platforms { border: 0; background: none; }
+  :root[data-mobile-ui="on"] .adm-side .la-tab-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--adm-pad-xl); padding: 0 0 var(--adm-pad-m); border: 0; }
+  :root[data-mobile-ui="on"] .adm-side .la-tabs-grouped .la-tab-group + .la-tab-group,
+  :root[data-mobile-ui="on"] .adm-side .side-platforms .la-tab-group { border-inline-start: 0; border-top: 1px solid rgba(var(--rgb-brand-gold-pale), .16); }
+  :root[data-mobile-ui="on"] .adm-side .side-menu .la-tab-group .la-tab-group-label { display: flex; grid-column: 1 / -1; min-height: 38px; }
+  :root[data-mobile-ui="on"] .adm-side .side-menu .la-tab-group > button { justify-content: flex-start; min-height: var(--adm-tap); padding: 0; border: 0; font-size: var(--fs-md); text-align: start; white-space: normal; }
+  :root[data-mobile-ui="on"] .adm-side .side-menu .la-tab-group > button .ico { display: block; }
+  :root[data-mobile-ui="on"] .adm-side .side-menu .la-tab-group > button:is(.on, .active) { background: none; color: var(--brand-gold-light); }
+  :root[data-mobile-ui="on"] .side-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--adm-pad-m); padding-top: var(--adm-pad-m); border-top: 1px solid rgba(var(--rgb-brand-gold-pale), .16); }
+  :root[data-mobile-ui="on"] .side-foot .dash-user { display: block; min-width: 0; }
+  :root[data-mobile-ui="on"] .adm-side .side-foot .dash-logout { display: flex; align-items: center; gap: var(--adm-gap-m); }
+  :root[data-mobile-ui="on"] .adm-side .side-foot .dash-logout .side-t { position: static; width: auto; height: auto; clip-path: none; }
+  :root[data-mobile-ui="on"] .side-bottom { position: fixed; inset-inline: 0; bottom: 0; z-index: 28; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: var(--adm-nav-h); padding-bottom: env(safe-area-inset-bottom); background: var(--brand-cream-faint); border-top: 1px solid var(--line-strong); }
+  :root[data-mobile-ui="on"] .is-open .side-bottom { z-index: 99; }
+  :root[data-mobile-ui="on"] .adm-side .side-bottom button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--adm-gap-xs); min-width: 0; color: var(--ink-light); font-size: var(--fs-sm); line-height: 1.4; }
+  :root[data-mobile-ui="on"] .side-bottom .ico { width: 21px; height: 21px; }
+  :root[data-mobile-ui="on"] .adm-side .side-bottom button.on { color: var(--ink); font-weight: 600; box-shadow: inset 0 2px 0 var(--gold); }
+  :root[data-mobile-ui="on"] .side-dot { position: absolute; top: 10px; inset-inline-start: calc(50% + 11px); width: 8px; height: 8px; background: var(--gold); transform: rotate(45deg); }
+
   /* الجداول العريضة: الحاوية هي التي تتمرر فيبقى الجدول جدولًا لقارئ الشاشة (Safari يُسقط دلالته مع display: block).
      كل جدول في حاوية: .table-wrap، أو TableWrap (.la-tscroll) التي لا صندوق لها على الحاسوب، أو حاوية تمرير خاصة بشاشته،
      فلا يُحوَّل جدول إلى display: block في هذه الطبقة */
@@ -120,10 +132,6 @@
 
   /* حالة فارغة هادئة لرد ناقص من الخادم (ScreenBoundary في ui.jsx، تحت العلم وحده): تظهر عند الخطأ وحده */
   :root[data-mobile-ui="on"] .la-err.la-err-empty { background: var(--sand-light); color: var(--ink-soft); border: 1px dashed var(--line-strong); }
-
-  /* قائمة الأقسام المفتوحة طبقة فوق المحتوى تحت زر «الأقسام» لا كتلة تدفعه إلى الأسفل: ارتفاعها محدود وتتمرر وحدها */
-  :root[data-mobile-ui="on"] .dash-body .la-shell { position: relative; }
-  :root[data-mobile-ui="on"] .dash-body .la-tabs-grouped.open { position: absolute; inset-inline: 0; top: calc(var(--adm-tap) + var(--adm-gap-xs)); z-index: 20; max-height: min(70vh, 520px); max-height: min(70dvh, 520px); overflow-y: auto; overscroll-behavior: contain; padding: var(--adm-pad-m); background: var(--brand-white); border: 1px solid var(--line-strong); border-radius: var(--adm-radius); box-shadow: 0 12px 32px rgba(var(--rgb-000000), .16); }
 
   /* «وثائق المبادرات» بطاقات (CapCards في Capstones.jsx خلف usePhoneUi): الأعمدة نفسها، كل صف بطاقة بعرض الشاشة،
      وأزرار «عرض / تحميل» داخلها بعرضها كاملًا وبأهداف 44 */

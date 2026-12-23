@@ -14,12 +14,14 @@ const tokenOf = (name, css = la) => css.match(new RegExp(`--${name}:\\s*var\\(--
 
 describe('التنقل والصقل', () => {
   it('شاشة القادة: زر الأقسام يفتح القائمة المجمّعة، والقائمة مخفية مطوية على الهاتف وحده', () => {
-    const jsx = read('./screens/Leaders.jsx');
-    expect(jsx).toMatch(/className="la-nav-toggle" aria-expanded=\{navOpen\} aria-controls="la-nav"/);
-    expect(jsx).toMatch(/setNavOpen\(false\); at\(/);
-    expect(jsx).toMatch(/\{phoneUi && <button type="button" ref=\{navBtn\} className="la-nav-toggle"/);
-    expect(la).toContain(':root[data-mobile-ui="on"] .dash-body .la-nav-toggle { display: flex;');
-    expect(la).toContain(':root[data-mobile-ui="on"] .dash-body .la-tabs-grouped:not(.open) { display: none; }');
+    // الزر «المزيد» في الشريط السفلي، والقائمة نفسها طبقة فوقه (Sidebar.jsx)
+    const jsx = read('./Sidebar.jsx');
+    expect(jsx).toMatch(/className=\{`la-nav-toggle[^`]*`\} aria-expanded=\{open\} aria-controls="la-nav"/);
+    expect(jsx).toMatch(/const go = \(t\) => \{ setOpen\(false\);/);
+    expect(jsx).toContain('<div className="side-menu" id="la-nav" ref={menuRef}>');
+    expect(la).toContain(':root[data-mobile-ui="on"] .adm-side .side-menu { display: none; }');
+    expect(la).toContain(':root[data-mobile-ui="on"] .adm-side.is-open .side-menu { display: block;');
+    expect(la).toContain(':root[data-mobile-ui="on"] .side-bottom { position: fixed;');
   });
   it('الجداول العريضة على الهاتف في حاوية تمرير ظاهرة', () => {
     // الحاوية هي التي تتمرر فيبقى الجدول جدولًا لقارئ الشاشة

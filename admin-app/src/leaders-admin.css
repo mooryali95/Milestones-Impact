@@ -1,21 +1,3 @@
-/* ══ مبدّل السياق: أين أنا في اللوحة؟ ══ */
-.ctx-bar {
-  display: flex; gap: 4px; padding: 0 32px; background: var(--petrol-mid-fill);
-  border-bottom: 1px solid rgba(var(--rgb-brand-copper), .18); overflow-x: auto;
-}
-.ctx-tab {
-  color: rgba(var(--rgb-brand-off-white), .62); padding: 12px 18px; font-size: .86rem; font-weight: 600;
-  border-bottom: 3px solid transparent; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px;
-}
-.ctx-tab:hover { color: var(--ui-on-fill); }
-.ctx-tab.active { color: var(--ui-on-fill); border-bottom-color: var(--gold); }
-.ctx-tab .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .7; }
-.ctx-tab[data-ctx="contacts"] .dot { background: var(--st-info-dark); }
-.ctx-tab[data-ctx="leaders"] .dot { background: var(--gold); }
-.ctx-tab.ext { margin-inline-start: auto; font-weight: 500; }
-#screen-dashboard[data-ctx="leaders"] .dash-header { box-shadow: inset 0 -3px 0 var(--gold); }
-@media (max-width: 768px) { .ctx-bar { padding: 0 12px; } }
-
 /* ══ وحدة القادة ══ */
 #ctx-leaders[hidden], #ctx-contacts[hidden] { display: none !important; }
 .la-tabs, .la-subtabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 22px; }
@@ -667,9 +649,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .pt-cmp .pt-delta { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
 .pt-cmp.up .pt-delta { color: var(--st-ok); } .pt-cmp.down .pt-delta { color: var(--st-bad); } .pt-cmp.neutral .pt-delta { color: var(--ink-mid); }
 /* .sc-*: نتائج الدفعات وقائمة التعثر وطابور الخبراء في النظرة العامة (OverviewBoard.jsx) بمسافة اتجاه البرنامج نفسها */
-.today-trend, .sc-board, .sc-stuck, .sc-backlog { margin-top: 18px; }
-.today-trend-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.today-trend-head .today-sec { margin: 0; }
 .tr-cell { display: inline-flex; align-items: center; gap: 6px; }
 .tr-track { display: inline-block; width: 60px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
 .tr-partial { margin-inline-start: 6px; font-size: .7rem; }
@@ -742,48 +721,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .cps-anchors button.on { border-color: var(--petrol-edge); background: var(--petrol-fill); color: var(--on-fill-sand); }
 .cps-crit textarea, .cps-note textarea, .cps-note input { width: 100%; }
 .cps-note { display: grid; gap: 4px; font-size: .82rem; font-weight: 600; }
-
-/* الأقسام في مجموعات: سطر لكل مجموعة على الحاسب، وتمرير أفقي واحد على الهاتف مع عنوان كل مجموعة */
-.la-tabs-grouped { flex-direction: column; gap: 8px; }
-.la-tab-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.la-tab-group-label { min-width: 64px; font-size: .78rem; font-weight: 700; color: var(--ink-soft, var(--brand-ink-blue)); letter-spacing: .02em; }
-@media (max-width: 720px) {
-  .la-tabs-grouped { flex-direction: row; overflow-x: auto; gap: 14px; mask-image: linear-gradient(to left, transparent 0, var(--ui-black) 24px); }
-  .la-tab-group { flex-wrap: nowrap; flex: none; }
-  .la-tab-group-label { min-width: 0; }
-}
-/* عنوان المجموعة زر يطويها. في الشريط الأفقي (دون 1100) يبقى عنوانًا صغيرًا */
-.la-tab-group-label { background: none; border: 0; padding: 0; cursor: pointer; text-align: start; display: inline-flex; align-items: center; gap: 6px; }
-.la-tabs .la-tab-group-label { padding: 0; border-radius: 6px; background: none; color: var(--ink-soft, var(--brand-ink-blue)); font-size: .78rem; font-weight: 700; }
-.la-tab-group.shut > button:not(.la-tab-group-label) { display: none; }
-/* من 1100 فأعرض: عمود تنقل جانبي. تسلسل بصري واضح: عنوان مجموعة صغير هادئ، وبنود بوزن عادي، وقسم مفتوح واحد بارز.
-   (كانت العناوين والبنود بوزن واحد فلا يُعرف العنوان من البند، والعمود نصًا عائمًا بلا حدود) */
-@media (min-width: 1100px) {
-  .la-shell { display: grid; grid-template-columns: 212px minmax(0, 1fr); gap: 28px; align-items: start; }
-  /* ملتصق بارتفاع الشاشة بتمرير داخلي: ظل أعلى وأسفل يظهر وحده حين يبقى ما لم يُعرض (تقنية ظلال التمرير بخلفيات local/scroll)،
-     وشريط التمرير ظاهر دائمًا، فلا يبدو آخر البنود مقصوصًا بلا دليل (تدقيق 2026-11-23) */
-  .la-shell > .la-tabs-grouped { position: sticky; top: calc(var(--la-head-h) + 12px); margin-bottom: 0; gap: 0; flex-wrap: nowrap; max-height: calc(100vh - var(--la-head-h) - 24px); overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable; overscroll-behavior: contain;
-    border: 1px solid var(--line-strong); border-radius: 12px; padding: 6px;
-    background:
-      linear-gradient(var(--brand-white) 30%, rgba(var(--rgb-surface), 0)) top / 100% 28px no-repeat local,
-      linear-gradient(rgba(var(--rgb-surface), 0), var(--brand-white) 70%) bottom / 100% 28px no-repeat local,
-      radial-gradient(farthest-side at 50% 0, rgba(var(--rgb-brand-graphite), .22), rgba(var(--rgb-brand-graphite), 0)) top / 100% 10px no-repeat scroll,
-      radial-gradient(farthest-side at 50% 100%, rgba(var(--rgb-brand-graphite), .22), rgba(var(--rgb-brand-graphite), 0)) bottom / 100% 10px no-repeat scroll,
-      var(--brand-white); }
-  .la-shell .la-tab-group { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 1px; padding: 4px 0; }
-  .la-shell .la-tab-group + .la-tab-group { border-top: 1px solid var(--line); }
-  .la-shell .la-tabs .la-tab-group-label, .la-shell .la-tab-group-label { width: 100%; justify-content: space-between; min-height: 26px; padding: 2px 10px; font-size: .72rem; font-weight: 700; letter-spacing: .04em; color: var(--ink-light); }
-  .la-shell .la-tab-group-label::after { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); transition: transform .15s; margin-inline-start: auto; }
-  .la-shell .la-tab-group.shut .la-tab-group-label::after { transform: rotate(135deg); }
-  .la-shell .la-tab-group-label:hover { color: var(--ink-soft); }
-  .la-shell .la-tab-group > button:not(.la-tab-group-label) { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 30px; text-align: start; padding: 4px 10px; border-radius: 8px; white-space: nowrap; background: transparent; font-weight: 500; font-size: .86rem; color: var(--ink); position: relative; }
-  .la-shell .la-tab-group.shut > button:not(.la-tab-group-label) { display: none; }
-  .la-shell .la-tab-group > button:not(.la-tab-group-label):hover { background: var(--sand-light); }
-  .la-shell .la-tab-group > button.on { background: var(--petrol-s-fill); color: var(--ui-on-fill); font-weight: 600; }
-  /* القسم المفتوح يبقى داكنًا تحت المؤشر: قاعدة :hover أعلاه (رملي فاتح) كانت تغلبه فيصير نص أبيض على أرضية فاتحة (1.1 إلى 1). يدكن درجة */
-  .la-shell .la-tab-group > button.on:hover { background: var(--petrol-mid-fill); color: var(--ui-on-fill); }
-  .la-shell .la-tab-group > button:focus-visible, .la-shell .la-tab-group-label:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: -2px; }
-}
 
 /* الجداول العريضة على الهاتف (أقل من 640، تدقيق المرحلة 4): بطاقة لكل صف، ولكل قيمة عنوانها من data-label */
 @media (max-width: 640px) {
@@ -1080,12 +1017,20 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .cv-sees li.off { color: var(--ink-soft); }
 
 /* صندوق «ينتظرني» (Inbox.jsx) */
-.inbox-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+/* «عند غيرك» (InboxElsewhere.jsx): قسم هادئ تحت القائمة، بلا لون تأخر */
 .inbox-list { list-style: none; margin: 10px 0 0; padding: 0; }
 .inbox-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .inbox-list li:last-child { border-bottom: 0; }
 .inbox-age { margin-inline-start: auto; color: var(--ink-soft); white-space: nowrap; }
-/* «عند غيرك» (InboxElsewhere.jsx): قسم هادئ تحت القائمة، بلا لون تأخر */
+.inbox-list li.soon .inbox-age { color: var(--st-warn-text); }
+.inbox-contacts { margin: 10px 0 0; }
+.inbox-view { margin: 8px 0 0; font-size: .84rem; color: var(--ink-soft); }
+.inbox-req { gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+.inbox-return { flex-basis: 100%; display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; margin-top: 6px; }
+.inbox-return textarea { flex: 1 1 260px; min-inline-size: 0; }
+.today-trend, .sc-board, .sc-stuck, .sc-backlog { margin-top: 18px; }
+.today-trend-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.today-trend-head .today-sec { margin: 0; }
 .inbox-away { margin-top: calc(var(--fs-sm) * 1.4); padding-top: var(--fs-sm); border-top: 1px solid var(--line); }
 .inbox-away h3 { margin: 0 0 calc(var(--fs-sm) * .3); font-size: calc(var(--fs-sm) * 1.1); }
 .inbox-away > .btn-sm { margin-top: calc(var(--fs-sm) * .7); }
@@ -1093,7 +1038,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 
 /* فهرس ملف المشارك: ينقل إلى القسم، ويلتف على الجوال */
 .pf-index { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
-.inbox-contacts { margin: 10px 0 0; }
 
 /* ── نافذة التصدير الموحد (ExportButton) ── */
 .exp-form { padding: 22px; display: grid; gap: 12px; }
@@ -1325,7 +1269,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .er-step input, .er-step textarea { inline-size: 100%; }
 .er-tl ol { margin: 6px 0 0; padding-inline-start: 18px; display: grid; gap: 4px; }
 .er-log { margin: 0 0 12px; }
-.inbox-list li.soon .inbox-age { color: var(--st-warn-text); }
 /* على الجوال الورقة كاملة الشاشة */
 @media (max-width: 640px) { .mi-form.er-sheet { max-inline-size: none; inline-size: 100vw; max-height: 100dvh; block-size: 100dvh; border-radius: 0; } }
 
@@ -1341,34 +1284,11 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .nr-impact p { margin: 0 0 4px; }
 .nr-health { margin-block: 8px; }
 
-/* ── مكتب اليوم (Overview.jsx، المرحلة 3أ): التحية، وشارة الصحة، والأرقام الأربعة، والروابط ── */
-.today-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
-.today-hi { font-size: 1.2rem; margin: 0; color: var(--petrol); }
-.today-date { margin: 2px 0 0; }
+/* عنوان قسم في «البرامج والدفعات» والقياس البعدي؛ شاشة البداية في admin-home.css */
 .today-sec { font-size: 1rem; color: var(--petrol-mid); margin: 18px 0 10px; }
-/* قبل وصول مصادر الشارة: محايدة بلا علامة السلامة */
-.today-decisions:focus-visible { outline: 3px solid var(--petrol-soft-edge); outline-offset: 4px; border-radius: 8px; }
-.today-decisions { scroll-margin-top: 16px; }
-.today-nums { margin: 0 0 14px; }
-.today-n { all: unset; box-sizing: border-box; display: block; cursor: pointer; background: var(--off-white); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; text-align: start; }
-.today-n .stat-label, .today-n .stat-value, .today-n .stat-sub { display: block; }
-.today-n:hover { border-color: var(--line-strong); }
-.today-n:focus-visible { outline: 3px solid var(--petrol-soft-edge); outline-offset: 2px; }
-.today-n.bad .stat-value { color: var(--st-bad); }
-.today-n.warn .stat-value { color: var(--st-warn-text); }
-.today-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
-.inbox-view { margin: 8px 0 0; font-size: .84rem; color: var(--ink-soft); }
 .ins-an { margin-top: 22px; }
 .ins-an-h { font-size: 1.05rem; margin: 0; color: var(--petrol); }
 
-/* ── مكتب اليوم 3ب: التنبيهات ونبض الدفعات (Overview.jsx) ── */
-.today-alerts ul { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; }
-.today-alert { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-inline-start: 4px solid var(--st-warn); border-radius: 8px; background: var(--brand-white); }
-.today-alert.bad { border-inline-start-color: var(--st-bad); background: linear-gradient(var(--st-bad-bg), var(--brand-white) 48px); }
-.today-alert .la-link { text-align: start; overflow-wrap: anywhere; }
-.today-alert-ic { flex: none; inline-size: 20px; text-align: center; font-weight: 700; color: var(--st-warn-text); }
-.today-alert.bad .today-alert-ic { color: var(--st-bad); }
-.today-skip { margin: 0 0 14px; font-size: .84rem; }
 /* «الحضور والجلسات»: يوم خارج نافذة مرحلته في دفعة مؤرخة (تنبيه لا منع) */
 .ws-out { display: block; margin-top: 4px; font-size: .8rem; line-height: 1.6; color: var(--st-warn-text); }
 .ws-out::before { content: '!'; display: inline-grid; place-items: center; inline-size: 16px; block-size: 16px; margin-inline-end: 6px; border-radius: 50%; background: var(--st-warn-fill); color: var(--ui-on-fill); font-size: .7rem; font-weight: 700; }
@@ -1614,14 +1534,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .ph-line { color: var(--ink-soft); }
 .ph-remedy { display: block; font-size: .85rem; margin-top: 2px; }
 
-/* المرحلة 7 (تصور تطبيق القادة 2026-11-26): الأقسام المخفية عن المستخدمين في مجموعة «تجريبي» أخيرة مطوية، وعنوانها شارة باهتة.
-   ومجموعة الإعداد منفصلة بصريًا في الأسفل (المرحلة 2) */
-.la-tabs .la-trial-chip { background: transparent; border: 1px dashed currentColor; color: var(--ink-soft, var(--brand-ink-blue)); font-size: .72rem; }
-@media (min-width: 1100px) {
-  .la-shell .la-tab-group.la-tab-group-trial { margin-top: 6px; border-top: 1px dashed var(--line); }
-  .la-shell .la-tab-group.la-tab-group-setup { margin-top: 10px; border-top: 2px solid var(--line-strong); }
-}
-
 /* ─── المرحلة 3 من تدقيق اللوحة (2026-11-23) ─── */
 /* تبويبات صفحة الجهة ومركز البريد: نمط تبويبات ملف المشارك خارج رأسه */
 .org-tabs, .mc-tabs { margin: 12px 0; padding: 0; border-top: 0; border-bottom: 1px solid var(--line); background: var(--brand-white); border-radius: 8px 8px 0 0; }
@@ -1678,15 +1590,6 @@ tr.ct-on > td { background: var(--gold-pale); }
   font-family: var(--font-ar); font-variant-numeric: lining-nums tabular-nums;
 }
 
-/* ── «يحتاج انتباهك» في نظرة عامة (تصور تبويبات الإدارة 2026-11-24، المرحلة أ): سطر لكل مشكلة برابط إلى مكان إصلاحها ── */
-.today-exc ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
-.today-exc-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-inline-start: 4px solid var(--st-warn); border-radius: 8px; background: var(--brand-white); font-size: .9rem; }
-.today-exc-row.bad { border-inline-start-color: var(--st-bad); }
-.today-exc-row.bad .today-alert-ic { color: var(--st-bad); }
-.today-exc-t { flex: 1; overflow-wrap: anywhere; }
-.today-exc-row .la-link { flex: none; white-space: nowrap; }
-.today-exc-more { display: inline-block; margin: 0 0 14px; font-size: .86rem; }
-.today-exc { margin-bottom: 8px; }
 
 /* ── الإعداد › صحة المنصة (PlatformHealth.jsx) ── */
 .ph-head { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 14px; border: 1px solid var(--line-strong); border-inline-start: 4px solid var(--st-ok); border-radius: 8px; background: var(--brand-white); }
@@ -1719,10 +1622,7 @@ tr.ct-on > td { background: var(--gold-pale); }
 }
 .pt-cols { position: relative; }
 /* اعتماد المتطلبات دفعة واحدة من «قرارات اليوم» (Inbox.jsx) */
-.inbox-req { gap: 12px; margin-top: 10px; flex-wrap: wrap; }
 .inbox-list li > input[type="checkbox"], .inbox-req input[type="checkbox"] { inline-size: 24px; block-size: 24px; margin: 0; accent-color: var(--petrol-s); cursor: pointer; }
-.inbox-return { flex-basis: 100%; display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; margin-top: 6px; }
-.inbox-return textarea { flex: 1 1 260px; min-inline-size: 0; }
 .pt-cols-menu { position: absolute; inset-inline-end: 0; z-index: 20; margin-top: 4px; padding: 10px 12px; min-inline-size: 200px; background: var(--brand-white); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 6px 18px rgba(var(--rgb-061e2c), .12); display: grid; gap: 6px; }
 .pt-cols-menu label { display: flex; align-items: center; gap: 8px; font-size: .88rem; cursor: pointer; min-block-size: 24px; }
 .pt-cols-menu small { font-size: .76rem; }
@@ -1745,13 +1645,6 @@ tr.ct-on > td { background: var(--gold-pale); }
 .xsp-note { display: block; border-inline-start: 3px solid var(--st-warn); padding-inline-start: 6px; margin-top: 2px; }
 .xsp-edit { display: grid; gap: 6px; margin-top: 6px; }
 
-/* المرحلة 8: النظرة العامة. الإجراءات السريعة في الرأس بجانب التحية، وسهم البطاقة، والعرض النشط، وسطر المصفوفة */
-.today-head .today-links { margin: 0; gap: 6px; }
-.today-n-go { margin-inline-start: 6px; color: var(--petrol, currentColor); opacity: .7; }
-.today-n:hover .today-n-go, .today-n:focus-visible .today-n-go { opacity: 1; }
-.today-n[aria-pressed="true"] { border-color: var(--petrol-edge, var(--line-strong)); box-shadow: inset 0 0 0 1px var(--petrol, var(--line-strong)); }
-.today-exc-sk .sk { display: block; flex: 1; block-size: 14px; }
-.today-mx { margin: 0 0 14px; font-size: .9rem; }
 
 /* المرحلة 9: كثافة جدول المشاركين (مضغوط للعريض وحده)، والصف 32 بكسل على الأقل */
 .pt-table.pt-compact td { padding-block: 4px; line-height: 1.3; }

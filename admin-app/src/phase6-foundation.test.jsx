@@ -116,15 +116,16 @@ describe('--la-head-h', () => {
     el.getBoundingClientRect = () => ({ height: 0 });
     expect(setHeadHeight(el, r)).toBeNull();
   });
-  it('الملتصقات تقرأ المتغير لا أرقامًا ثابتة، وhtml له scroll-padding-top منه، والترويسة مقيسة في App', () => {
+  it('الملتصقات تقرأ المتغير لا أرقامًا ثابتة، وhtml له scroll-padding-top منه، والترويسة مقيسة في القائمة', () => {
     const css = src('leaders-admin.css');
     for (const sel of ['.pf-head', '.org-tabs', '.st-index', '.ct-pane']) {
       const line = css.split('\n').find((l) => l.startsWith(`${sel} {`) && l.includes('sticky'));
       expect(line, sel).toContain('var(--la-head-h)');
     }
-    expect(css).toMatch(/\.la-tabs-grouped \{ position: sticky; top: calc\(var\(--la-head-h\)/);
+    // القائمة عمود ثابت على العريض فلا ترويسة فوق المحتوى، والمتغير صفر
+    expect(src('admin-side.css')).toMatch(/@media \(min-width: 1100px\) \{\s*:root \{ --la-head-h: 0px !important; \}/);
     expect(src('admin.css')).toMatch(/html \{[^}]*scroll-padding-top: calc\(var\(--la-head-h\)/);
-    expect(src('App.jsx')).toMatch(/<header className="dash-header" ref=\{headRef\}>/);
-    expect(src('App.jsx')).toContain('useHeadHeight(headRef)');
+    expect(src('Sidebar.jsx')).toMatch(/<header className="dash-header" ref=\{headRef\}>/);
+    expect(src('Sidebar.jsx')).toContain('useHeadHeight(headRef)');
   });
 });

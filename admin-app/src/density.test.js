@@ -6,13 +6,14 @@ import { fileURLToPath } from 'node:url';
 const src = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
 
 describe('الكثافة على الهاتف', () => {
-  it('شريط السياق: كل السياقات السبعة باقية، وزر توسيع يطويها على الهاتف وحده', () => {
-    const app = src('./App.jsx');
+  it('القائمة الموحدة: كل السياقات السبعة باقية، وعلى الهاتف وحده تُطوى خلف «المزيد»', () => {
+    const side = src('./Sidebar.jsx');
     const css = src('./mobile-ui.css');
-    for (const k of ['contacts', 'leaders', 'matrix', 'planner', 'sspdf', 'visits', 'ecosystem']) expect(app).toContain(`['${k}', `);
-    expect(app).toMatch(/\{phoneUi && <button type="button" className="ctx-more" aria-expanded=\{ctxOpen\}/);
-    expect(css).toContain(':root[data-mobile-ui="on"] #screen-dashboard .ctx-bar:not(.open) > .ctx-tab:not(.active) { display: none; }');
-    expect(css).toContain(':root[data-mobile-ui="on"] .ctx-more { display: inline-flex;');
+    for (const k of ['contacts', 'leaders', 'matrix', 'planner', 'sspdf', 'visits', 'ecosystem']) expect(side, k).toMatch(new RegExp(`\\['${k}', |data-ctx="${k}"`));
+    expect(side).toMatch(/\{phoneUi && !board && \(\s*<nav className="side-bottom"/);
+    expect(side).toMatch(/className=\{`la-nav-toggle[^`]*`\} aria-expanded=\{open\} aria-controls="la-nav"/);
+    expect(css).toContain(':root[data-mobile-ui="on"] .adm-side .side-menu { display: none; }');
+    expect(css).toContain(':root[data-mobile-ui="on"] .adm-side.is-open .side-menu { display: block;');
   });
   it('نموذج الجهة: في طبقة الهاتف الأساسيات أولًا والنادرة مطوية، وخارجها الترتيب القديم بلا طي', () => {
     const f = src('./screens/OrgForm.jsx');

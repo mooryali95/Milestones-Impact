@@ -11,6 +11,7 @@ import { useEscape, useUI, useUnsavedGuard } from '../ui.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
 import { CertOverride, Field } from '../cert.jsx';
 import { orgProgram, orgProgramLine } from '../../../supabase/functions/leaders-api/logic.js';
+import { ORG_VIEW_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import '../cohort-editor.css';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { advisorChoices, ORG_DEFAULT_ADVISOR_AR, ORG_DEFAULT_ADVISOR_HELP_AR, ORG_DEFAULT_ADVISOR_NONE_AR, orgDefaultGains, orgDefaultResultAr } from '../team.js';
@@ -473,7 +474,7 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
   );
   const secNudges = coordNudgesKnown(org) && (
             <Fold fold={phoneUi} title="تذكير مسؤول الجهة لمشاركيها" summary={v.coord_nudges ? 'مسموح' : 'موقوف'} force={false}>
-              <Field group label="السماح لمسؤول الجهة بتذكير مشاركيها" hint={v.coord_nudges ? 'يظهر «ذكّرهم» في «يحتاج تدخلك» ببوابة الجهة، بتوقيع الجهة وحد يومي' : 'لا يذكّر مسؤول هذه الجهة أحدًا، ويبقى تذكير الإدارة والمرشد'}>
+              <Field group label="السماح لمسؤول الجهة بتذكير مشاركيها" hint={v.coord_nudges ? `يظهر التذكير في «${ORG_VIEW_AR.stuckTitle}» ببوابة الجهة، بتوقيع الجهة وحد يومي` : 'لا يذكّر مسؤول هذه الجهة أحدًا، ويبقى تذكير الإدارة والمرشد'}>
                 <label className="of-switch"><input type="checkbox" checked={v.coord_nudges} onChange={(e) => setV({ ...v, coord_nudges: e.target.checked })} />
                   <span>{v.coord_nudges ? 'مسموح' : 'موقوف'}</span></label>
               </Field>

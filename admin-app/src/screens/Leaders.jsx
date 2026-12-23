@@ -44,11 +44,10 @@ const AiHub = lazyRetry(() => import('./AiHub.jsx'));
 const MasterBookScreen = lazyRetry(() => import('./MasterBookScreen.jsx'));
 const Review = lazyRetry(() => import('./Review.jsx'));
 const ProgressTable = lazyRetry(() => import('./ProgressTable.jsx'));
-import { ScreenBoundary, Spinner, StatusChip } from '../ui.jsx';
+import { ScreenBoundary, Spinner } from '../ui.jsx';
 import { navigate, readQuery, useRoute } from '../route.js';
-import { usePhoneUi } from '../mobile-ui.js';
-import { badgeLabel, badgeText, groupBadge, tabBadge } from '../pending.js';
-import { EXTRA_TABS, FEATURE_TABS, groupOpen, navGroups, navReady, OWNER_TABS, navTab, REVIEW_TAB, SETUP_GROUP, STUCK_TAB, TAB_ALIASES, TABS, TRIAL_GROUP, WAITING_TAB, wideBody } from '../leaders-tabs.js';
+import { SECTION_EVENT, setFlags, setNavProgram, useFlags } from '../nav-state.js';
+import { boardOf, FEATURE_TABS, resolveTab, REVIEW_TAB, STUCK_TAB, TAB_LABEL, TABS, WAITING_TAB, wideBody } from '../leaders-tabs.js';
 import { featureFlags } from '../../../supabase/functions/leaders-api/features.js';
 
 // قسم ميزة مخفية عن المستخدمين: ما يعنيه إخفاؤها هنا، والمدير يبني فيها كما يشاء (مفاتيح الميزات P2)
@@ -62,77 +61,41 @@ const HIDDEN_NOTE_AR = {
 export { TABS };
 // تحتاج كتالوج المنهجية (admin.catalog)، فيُحمَّل عند أول فتح لأحدها
 const NEEDS_CATALOG = new Set(['tracks', 'journey', 'content', 'assessment', 'levels', 'handbook', 'impact']);
-const TAB_KEYS = new Set([...TABS, ...EXTRA_TABS].map(([k]) => k));
-const TAB_LABEL = Object.fromEntries([...TABS, ...EXTRA_TABS]);
 // عنوان الترويسة والمستند للقسم: اسمه في الأقسام نفسه، و«تطبيق القادة» لقسم غير معروف
 export const sectionTitle = (tab) => TAB_LABEL[tab] || 'تطبيق القادة';
 // التبويب والمعرّف من عنوان الصفحة: #/leaders/participants/<id> · orgs/<id> · tracks/<key> · capstones/<id>
 const at = (tab, id) => navigate({ ctx: 'leaders', tab, id });
 
-// عدّاد ما ينتظر: «99+» فوق التسعة والتسعين، وأحمر بوصف مسموع حين تأخر فيه بند عن مهلته
-function Badge({ b }) {
-  if (!b?.n) return null;
-  return <span className={`la-badge${b.late ? ' late' : ''}`} aria-label={badgeLabel(b.n, b.late, b.partial)}>{badgeText(b.n, b.partial)}</span>;
-}
-
 export default function Leaders({ canWrite, pending, isSuper = false, isOwner = false }) {
   const route = useRoute();
   // رابط قديم (#/leaders/agent و/guidance و/guidance-access): يُستبدل بعنوان «المساعد الذكي» وتبويبه الداخلي دون إضافة إلى سجل المتصفح،
   // ويُحمل سؤاله (?…) معه فلا تضيع فلاتر رابط عميق قديم
-  const alias = TAB_ALIASES[route.tab];
+  // والقسم المفتوح من resolveTab نفسها التي تقرؤها القائمة الجانبية: شاشة المساعد للمدير الأعلى والمالك وحدهما
+  const { alias, tab, id: rId } = resolveTab(route, isSuper || isOwner);
   // اتجاه البرنامج انتقل إلى «التحليل العام»: الرابط المحفوظ القديم يصل إليه
   const oldTrend = route.tab === 'overview' && new URLSearchParams(readQuery()).get('trend') === '1';
   useEffect(() => { if (oldTrend) navigate({ ctx: 'leaders', tab: 'analytics', query: 'trend=1' }, { replace: true }); }, [oldTrend]);
   useEffect(() => { if (alias) navigate({ ctx: 'leaders', tab: alias[0], id: alias[1], query: readQuery() }, { replace: true }); }, [alias]);
-  // شاشة المساعد للمدير الأعلى والمالك وحدهما
-  const allowed = (k) => !OWNER_TABS.has(k) || isSuper || isOwner;
-  const [rTab, rId] = alias || [route.tab, route.id];
-  const tab = TAB_KEYS.has(rTab) && allowed(rTab) ? rTab : 'overview';
   const person = tab === 'participants' ? route.id : null;
   const orgId = tab === 'orgs' ? route.id : null;
   const track = tab === 'tracks' ? route.id : null;
   const capId = tab === 'capstones' ? route.id : null;
   const expertId = tab === 'experts' ? route.id : null;
   // لوحة السبرنتات لبرنامج (‎#/leaders/programs/board/<البرنامج>‎): الشاشة كلها لها، وما عداها ملف دفعة بمعرّفها
-  const boardPid = tab === 'programs' && route.id?.startsWith('board/') ? route.id.slice(6) : null;
+  const boardPid = boardOf(tab, route.id);
   const cohortId = tab === 'programs' && !boardPid ? route.id : null;
   const payId = tab === 'payments' ? route.id : null;
   const [orgData, setOrgData] = useState(null);
-  // على الشاشات الضيقة التبويبات شريط يُسحب: التبويب المفتوح يبقى ظاهرًا
-  useEffect(() => { document.querySelector('.la-tabs .on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [tab]);
   const [status, setStatus] = useState('');
-  // المرحلة 6 (التنقل): في طبقة الهاتف التجريبية وحدها تُطوى الأقسام في قائمة مجمّعة يفتحها زر «الأقسام»، وخارجها لا يتغير شيء
-  const [navOpen, setNavOpen] = useState(false);
-  const phoneUi = usePhoneUi();
-  // قائمة الأقسام تُطوى مع أي تغيّر للقسم، لا مع اختياره منها وحده (فتح شخص أو جهة أو مسار، ولوحة الأوامر، والرجوع)
-  useEffect(() => { setNavOpen(false); }, [tab]);
-  // القائمة المفتوحة طبقة فوق المحتوى، فتُطوى بلمسة خارجها أو بـ Escape (ويعود التركيز إلى زرها)، فلا يعلق المستخدم تحتها
-  const navRef = useRef(null);
-  const navBtn = useRef(null);
+  // اختيار قسم من القائمة الجانبية يصفّر تصفية المشاركين التي حملها فتحهم من «التحليل العام»
   useEffect(() => {
-    if (!phoneUi || !navOpen) return undefined;
-    // في مرحلة الالتقاط على المستند قبل React: اللمسة التي تطوي القائمة لا تصل إلى ما تحتها (لا تفتح بطاقة مغطاة)
-    const out = (e) => {
-      if (navRef.current?.contains(e.target) || navBtn.current?.contains(e.target)) return;
-      e.preventDefault(); e.stopPropagation(); setNavOpen(false);
-    };
-    const esc = (e) => { if (e.key === 'Escape') { setNavOpen(false); navBtn.current?.focus(); } };
-    document.addEventListener('click', out, true);
-    document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('click', out, true); document.removeEventListener('keydown', esc); };
-  }, [phoneUi, navOpen]);
-  // مفتاح v2: كان الإعداد مطويًا افتراضيًا تحت la.nav.groups، فلا يُطوى شيء بحال قديمة (كلها مفتوحة افتراضيًا الآن)
-  // حال كل مجموعة (مفتوحة أو مطوية) تُحفظ لهذا المتصفح: كل مدير يبقي أمامه ما يستعمله. المفتاح جديد لأن الافتراضي تغيّر
-  // (الإعداد مطوي)، والقديم la.nav.shut كان بأسماء المجموعات الأربع السابقة فلا معنى له الآن
-  const [saved, setSaved] = useState(() => { try { const v = JSON.parse(localStorage.getItem('la.nav.groups.v2') || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } });
-  const toggleGroup = (g, open) => setSaved((prev) => { const n = { ...prev, [g]: !open }; try { localStorage.setItem('la.nav.groups.v2', JSON.stringify(n)); } catch { /* اختياري */ } return n; });
-  // عدّاد كل تبويب من صندوق «ينتظرني» بتبويب نوعه (pending.js، «العدّ الواحد»)، والمجموعة المطوية مجموع تبويباتها الظاهرة
-  const groupOf = (keys) => groupBadge(pending, keys.filter(allowed));
+    const clear = () => setStatus('');
+    window.addEventListener(SECTION_EVENT, clear);
+    return () => window.removeEventListener(SECTION_EVENT, clear);
+  }, []);
   const [catalog, setCatalog] = useState(null);
-  // مفاتيح الميزات من المخزن نفسه الذي تحرره «الإعدادات العامة»، وتُحدَّث بعد كل حفظ هناك (onSettings)
-  const [flags, setFlags] = useState(null);
-  // تعذّر الإعدادات لا يحجب أقسام الميزات من الشريط إلى الأبد: تُعرض بالمفاتيح الافتراضية
-  useEffect(() => { L('admin.settings').then((r) => setFlags(featureFlags(r?.success ? r.values : {}))).catch(() => setFlags(featureFlags({}))); }, []);
+  // مفاتيح الميزات من المخزن نفسه الذي تقرؤه القائمة وتحرره «الإعدادات العامة» (nav-state.js)، وتُحدَّث بعد كل حفظ هناك (onSettings)
+  const flags = useFlags();
   const hiddenOf = (k) => !!flags && FEATURE_TABS[k] && !flags[FEATURE_TABS[k]];
   const [programId, setProgramId] = useState(() => (tab === 'journey' ? route.id || null : null));
   const wantPid = useRef(programId);
@@ -157,9 +120,11 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
     setProgramId(journeyPid); setCatalog(null);
   }, [journeyPid, programId]);
   const pickProgram = (id) => at('journey', id || null);
+  // القائمة الجانبية تعود إلى «الرحلة» بالبرنامج نفسه ما دام تطبيق القادة مفتوحًا
+  useEffect(() => { setNavProgram(programId); return () => setNavProgram(null); }, [programId]);
 
   // العودة إلى «الرحلة والمتطلبات» من القائمة تبقي البرنامج الذي كان مفتوحًا
-  const go = (t) => { setStatus(''); setNavOpen(false); at(t, t === 'journey' ? programId : null); };
+  const go = (t) => { setStatus(''); at(t, t === 'journey' ? programId : null); };
   // فتح ملف من شاشة أخرى: list ({ids,label}) يحفظ ترتيب قائمتها للتنقل (openFromList)، وبدونه يُنسى أي طابور قديم
   const openPerson = (id, list) => { if (list && Array.isArray(list.ids)) openFromList(id, list); claimPersonQueue(id); at('participants', id); window.scrollTo({ top: 0 }); };
   // الرجوع من ملف إلى القائمة التي فُتح منها (openFromList حفظ موضعها بنطاق رابطها): يعيد التمرير ويضع التركيز على صف آخر
@@ -234,34 +199,6 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
       {/* الترويسة: العنوان وحده، والنطاق في عنوان المستند (تصور 2026-11-26، القسم العام البند 3) */}
       {/* مفتاحها القسم: التبديل بين الأقسام يعيد تركيبها فينتقل التركيز إلى h1 (PageHeader)، ولا يُسحب عند أول تحميل */}
       <PageHeader key={tab} eyebrow="تطبيق القادة" title={sectionTitle(tab)} domain="leaders.sunkvalue.com" status={!canWrite ? 'عرض فقط' : null} />
-      {/* على الشاشات العريضة الأقسام عمود جانبي ثابت بجوار المحتوى، فلا تأخذ من ارتفاع الشاشة شيئًا (الأنماط في leaders-admin.css) */}
-      <div className="la-shell">
-      {/* لوحة السبرنتات تأخذ عرض الشاشة، والعودة منها برابطها */}
-      {!boardPid && <>
-      {phoneUi && <button type="button" ref={navBtn} className="la-nav-toggle" aria-expanded={navOpen} aria-controls="la-nav" onClick={() => setNavOpen((o) => !o)}>
-        <span className="la-nav-toggle-k">الأقسام</span><span className="la-nav-toggle-v">{sectionTitle(tab)}</span>
-      </button>}
-      <nav ref={navRef} id={phoneUi ? 'la-nav' : undefined} className={`la-tabs la-tabs-grouped${phoneUi && navOpen ? ' open' : ''}`} aria-label="أقسام تطبيق القادة">
-        {navGroups(hiddenOf).map(([g, keys]) => {
-          const open = groupOpen(g, keys, navTab(tab), saved);
-          const gb = open ? null : groupOf(keys);
-          const shown = keys.filter(allowed).filter((k) => navReady(k, !!flags, tab));
-          if (!shown.length) return null;
-          const item = (k) => <button key={k} className={navTab(tab) === k ? 'on' : ''} aria-current={tab === k ? 'page' : navTab(tab) === k ? 'true' : undefined} onClick={() => go(k)}>{TAB_LABEL[k]}<Badge b={tabBadge(pending, k)} />{hiddenOf(k) && <span className="ft-hidden-dot" title="مخفي عن المستخدمين"><span className="sr-only">مخفي عن المستخدمين</span></span>}</button>;
-          return (
-          <div key={g} className={`la-tab-group${open ? '' : ' shut'}${g === SETUP_GROUP ? ' la-tab-group-setup' : ''}${g === TRIAL_GROUP ? ' la-tab-group-trial' : ''}`} role="group" aria-label={g}>
-            {/* عنوان المجموعة يطويها ويفتحها، ومجموعة القسم المفتوح لا تُطوى. عدد ما ينتظر يبقى ظاهرًا على العنوان وهي مطوية،
-                ويُضم وصفه المسموع إلى اسم الزر (aria-label يحجب ما في داخله عن قارئ الشاشة) */}
-            {/* مجموعة بقسم واحد (الخبراء) بلا عنوان: اسمها اسم قسمها فلا يتكرر الاسم ولا يُطوى قسم وحيد */}
-            {(keys.length > 1 || g === TRIAL_GROUP) && <button type="button" className="la-tab-group-label" aria-label={gb?.n ? `مجموعة ${g}، ${badgeLabel(gb.n, gb.late, gb.partial)}` : `مجموعة ${g}`} aria-expanded={open} onClick={() => toggleGroup(g, open)}>
-              {g === TRIAL_GROUP ? <StatusChip status="trial" labels={{ trial: g }} tones={{}} className="la-trial-chip" /> : g}{!open && <Badge b={gb} />}
-            </button>}
-            {shown.map(item)}
-          </div>
-          );
-        })}
-      </nav>
-      </>}
       <div className="la-body">
         {hiddenOf(tab) && (
           <div className="ft-banner" role="status" data-testid="feature-hidden-banner">
@@ -269,7 +206,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
             <button type="button" className="btn-sm ghost" onClick={() => go('settings')}>أظهره من «الميزات قيد البناء»</button>
           </div>
         )}
-        <ScreenBoundary key={boardPid || tab}><Suspense fallback={<Spinner />}>{body}</Suspense></ScreenBoundary></div>
+        <ScreenBoundary key={boardPid || tab}><Suspense fallback={<Spinner />}>{body}</Suspense></ScreenBoundary>
       </div>
     </div>
     </SectionTitle.Provider>
