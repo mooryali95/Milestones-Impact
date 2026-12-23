@@ -1262,7 +1262,7 @@ export function advertiseBuild(res: Response) {
 }
 
 async function handle(req: Request): Promise<Response> {
-  // الإلغاء بنقرة من ترويسة List-Unsubscribe (RFC 8058): برنامج البريد يرسل POST بنموذج لا JSON، والمتصفح GET (core.ts)
+  // الإلغاء بنقرة: الرابط الجديد على leaders-hooks (mail-prefs.js)، وهذا للروابط التي خرجت في بريد سابق
   const unsub = new URL(req.url).searchParams.get('unsubscribe');
   if (unsub !== null) return await unsubscribeRequest(req, unsub);
   if (req.method === 'OPTIONS') return preflight(req);

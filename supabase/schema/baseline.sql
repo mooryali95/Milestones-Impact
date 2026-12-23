@@ -3428,6 +3428,8 @@ create table if not exists public.planner_master_links (
   plan_id text not null,
   created_by uuid default auth.uid() not null,
   created_at timestamp with time zone default now() not null,
+  conflicts jsonb default '[]'::jsonb not null,
+  constraint planner_master_links_conflicts_array CHECK (((jsonb_typeof(conflicts) = 'array'::text) AND (jsonb_array_length(conflicts) <= 200))),
   constraint planner_master_links_not_self CHECK ((master_id <> plan_id)),
   constraint planner_master_links_pkey PRIMARY KEY (master_id, plan_id)
 );
@@ -9185,6 +9187,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  create policy planner_mlinks_update on public.planner_master_links as PERMISSIVE for UPDATE to public using ((planner_owns_project(master_id, auth.uid()) OR planner_is_owner(auth.uid()) OR planner_shared_with_me_edit(master_id, auth.uid()))) with check ((planner_owns_project(master_id, auth.uid()) OR planner_is_owner(auth.uid()) OR planner_shared_with_me_edit(master_id, auth.uid())));
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   create policy planner_summaries_delete on public.planner_plan_summaries as PERMISSIVE for DELETE to public using ((planner_owns_project(project_id, auth.uid()) OR planner_is_owner(auth.uid())));
 exception when duplicate_object then null; end $$;
 
@@ -10421,6 +10427,7 @@ revoke all on table public.planner_master_links from public, anon, authenticated
 grant select, insert, update, delete on table public.planner_master_links to anon;
 grant select, insert, update, delete on table public.planner_master_links to authenticated;
 grant select, insert, update, delete, truncate, references, trigger on table public.planner_master_links to service_role;
+grant update (conflicts) on table public.planner_master_links to authenticated;
 
 revoke all on table public.planner_otp_attempts from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table public.planner_otp_attempts to service_role;

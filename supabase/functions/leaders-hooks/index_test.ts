@@ -7,6 +7,8 @@ import { captureServe } from '../_shared/_fake_rest.ts';
 Deno.env.set('LEADERS_CALCOM_SECRET', 'cal-secret');
 Deno.env.set('LEADERS_CALENDLY_KEY', 'calendly-secret');
 const { installFake, withNet } = await import('../leaders-api/_fake_db.ts');
+const { CONFIG } = await import('../leaders-api/core.ts');
+const { unsubToken } = await import('../leaders-api/mail-prefs.js');
 const handle = await captureServe(() => import('./index.ts'));
 const base = 'https://x.test/functions/v1/leaders-hooks';
 
@@ -79,4 +81,22 @@ Deno.test('إلغاء موقّع يكرر بلا أثر ثانٍ: الجلسة �
   assertEquals(b.status, 200);
   assertEquals(tables.coaching_sessions[0].updated_at, '2000-01-01T00:00:00.000Z');
   assertEquals(b.writes.filter((w: any) => w.kind === 'update' && w.ids?.length), []);
+});
+
+Deno.test('الإلغاء بنقرة من برنامج البريد: POST بلا توكن يكتم الفئة ويكرر بلا أثر، وGET يحوّل بلا كتابة، والمزوّر 400', async () => {
+  const PID = '0b6f2a52-6a3e-4c1e-9d55-1f1e2a3b4c5d';
+  const tables: Record<string, any[]> = { participants: [{ id: PID }], participant_mail_prefs: [], audit_log: [] };
+  const fake = installFake(tables);
+  try {
+    await withNet(async () => {
+      const tok = await unsubToken(CONFIG.pepper, PID, 'journey');
+      const post = (t: string) => handle(new Request(`${base}?unsubscribe=${encodeURIComponent(t)}`, { method: 'POST', body: 'List-Unsubscribe=One-Click', headers: { 'content-type': 'application/x-www-form-urlencoded' } }));
+      const g = await handle(new Request(`${base}?unsubscribe=${encodeURIComponent(tok)}`));
+      assertEquals([g.status, String(g.headers.get('location')).includes('tab=messages&prefs=journey')], [303, true]);
+      for (const t of ['', 'a.b.c', tok.slice(0, -3) + 'abc']) assertEquals((await post(t)).status, 400);
+      assertEquals(fake.writes, []);
+      for (let i = 0; i < 2; i++) assertEquals((await post(tok)).status, 200);
+      assertEquals(tables.participant_mail_prefs.map((r) => [r.participant_id, r.muted]), [[PID, ['journey']]]);
+    });
+  } finally { fake.restore(); }
 });
