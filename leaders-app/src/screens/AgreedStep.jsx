@@ -7,7 +7,7 @@ import { THREAD_AR } from '../../../supabase/functions/leaders-api/coach-thread-
 export default function AgreedStep({ step }) {
   if (!step?.text) return null;
   return (
-    <div className="spr-agreed" data-testid="coach-step">
+    <div className="agreed-step" data-testid="coach-step">
       <b>اتفقت{step.with ? ` مع ${step.with}` : ''} على: {step.text}</b>
       <small>{step.at ? `في جلسة ${fmtDate(step.at)}. ` : ''}{THREAD_AR.again} {THREAD_AR.seen}</small>
     </div>
