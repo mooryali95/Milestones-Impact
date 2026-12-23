@@ -23,6 +23,10 @@ describe('قطعة الدخول لتطبيق المشارك', () => {
     // ملف الدخول يُطلب مع الإقلاع للجميع بلا شرط: «ادخل بحساب آخر» تعمل بلا اتصال لصاحب الجلسة
     expect(app).toMatch(/^signInFile\(\)\.catch\(/m);
   });
+  it('الجولة التجريبية ونصوصها قطعة لحساب العرض وحده، لا مع الفتح', () => {
+    for (const f of ['App', 'DemoBar', 'tour-gate']) expect(read(`leaders-app/src/${f}.jsx`), f).not.toMatch(/^import [^\n]*from '\.\/(LiveTour\.jsx|tour-steps\.js)'/m);
+    expect(read('leaders-app/src/App.jsx')).toContain("lazyView(() => import('./LiveTour.jsx'))");
+  });
   it('«رحلتي» لا تجرّ شاشة الأثر والقياس البعدي، والشعار الأفقي خارج ملف العلامة المشترك', () => {
     expect(read('leaders-app/src/screens/Journey.jsx')).not.toContain("from './Impact.jsx'");
     expect(read('leaders-app/src/BrandMark.jsx')).not.toContain('pm-leaders-horizontal');

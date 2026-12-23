@@ -74,9 +74,9 @@ import SponsorNote from './SponsorNote.jsx';
 const Capstone = lazyView(() => import('./screens/Capstone.jsx'));
 const Katon = lazyView(() => import('./screens/Katon.jsx'));
 const HallScreen = lazyView(() => import('./screens/Hall.jsx'));
+const LiveTour = lazyView(() => import('./LiveTour.jsx'));
 import TopBar from './TopBar.jsx';
-import LiveTour, { captureDemoLink, DemoConflict, demoPending, dropDemoLink, tourMode } from './LiveTour.jsx';
-import { EcoFromConflict } from './LiveTour.jsx';
+import { captureDemoLink, DemoConflict, demoPending, dropDemoLink, EcoFromConflict, tourMode } from './tour-gate.jsx';
 import { askEcoFrom, ECO_FROM_TEXT, ecoFromPending } from './eco-from.js';
 import { captureTryLink, TRY_GONE, TryLinkAsk, TryLinkGone } from './TryLink.jsx';
 import DemoBar from './DemoBar.jsx';
@@ -781,7 +781,7 @@ function Participant() {
       <footer className={`foot${navItems.length ? ' with-tabbar' : ''}`}>© Milestone Impact <LegalLink /></footer>
       {!booting && tourMode(me, demo) === 'conflict' && <DemoConflict onSignOut={logout} onDismiss={() => { dropDemoLink(); setDemo(false); }} />}
       {!booting && me && ecoFrom && tourMode(me, demo) !== 'conflict' && <EcoFromConflict text={ECO_FROM_TEXT} mine={me.participant.email} email={ecoFrom} onStay={() => setEcoFrom(null)} onSwitch={ecoSwitch} />}
-      {!booting && tourMode(me, demo) === 'tour' && <LiveTour me={me} onAccept={(r) => { accept(r); setDemo(true); }} onGo={go} />}
+      {!booting && tourMode(me, demo) === 'tour' && <Suspense fallback={null}><LiveTour me={me} onAccept={(r) => { accept(r); setDemo(true); }} onGo={go} /></Suspense>}
       {navItems.length > 0 && <Nav className="tabbar" items={navItems} view={navView} onGo={onNav} />}
       {consultOn && <ConsultLauncher key={me.participant.id} me={me} view={navView} onHandbook={() => go('handbook')} />}
     </>

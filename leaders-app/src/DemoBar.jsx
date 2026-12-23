@@ -9,7 +9,7 @@
 // نص الشارة وحكم المرحلة الحالية من demo-stage.js، المصدر نفسه الذي يقرؤه الخادم.
 import React, { useEffect, useRef, useState } from 'react';
 import { call } from './api.js';
-import { TOUR_CLOSED, TOUR_RESUME, tourClosed } from './LiveTour.jsx';
+import { TOUR_CLOSED, TOUR_RESUME, tourClosed } from './tour-gate.jsx';
 import { gateDone } from './gates.js';
 import { LEVEL_AR } from '../../supabase/functions/leaders-api/labels.js';
 
