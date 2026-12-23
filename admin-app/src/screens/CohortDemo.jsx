@@ -109,7 +109,7 @@ export default function CohortDemo({ c, canWrite }) {
         <div className="cd-title">
           <b>الحساب التجريبي لهذه الدفعة</b>
           <p className="la-muted">{s?.general
-            ? 'الدفعة المفتوحة حسابها هو الحساب التجريبي العام: يعرض رحلتها، وهو نفسه الذي في النظرة العامة.'
+            ? 'الدفعة المفتوحة حسابها هو الحساب التجريبي العام: يعرض رحلتها، وهو نفسه الذي في «صحة المنصة».'
             : 'يعرض رحلة الدفعة كما يراها أعضاؤها، لشرحها أمامهم.'}</p>
           {!s?.general && <details className="la-more small muted"><summary>ما الذي يعرضه؟</summary><p>يعرض مراحل الدفعة وخطتها ومواعيدها وجلساتها كما يرونها، وفي أعلاه شريط «حساب تجريبي» باسم الدفعة وأدوات التخطي. ليس عضوًا فيها: لا يدخل عددها ولا مقاعدها ولا حضورها ولا تقاريرها، ولا يرى أسماء أعضائها ولا بياناتهم، ولا يصله بريد.</p></details>}
         </div>
@@ -148,7 +148,7 @@ export default function CohortDemo({ c, canWrite }) {
           {isSuperAdmin() && s.exists && <button className="btn-sm danger cd-reset" type="button" disabled={busy} onClick={reset}>أعِده إلى البداية</button>}
         </div>
       )}
-      {s && !s.failed && !s.ready && <><p className="la-note" role="status">يُفعَّل بعد تحديث قاعدة البيانات؛ استعمل الحساب العام إلى ذلك الحين.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>الحساب التجريبي لكل دفعة يُفعَّل بعد تحديث قاعدة البيانات، بلا نشر جديد. إلى ذلك الحين استعمل الحساب التجريبي العام من النظرة العامة: يعرض رحلة الدفعة المفتوحة.</p></details></>}
+      {s && !s.failed && !s.ready && <><p className="la-note" role="status">يُفعَّل بعد تحديث قاعدة البيانات؛ استعمل الحساب العام إلى ذلك الحين.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>الحساب التجريبي لكل دفعة يُفعَّل بعد تحديث قاعدة البيانات، بلا نشر جديد. إلى ذلك الحين استعمل الحساب التجريبي العام من «صحة المنصة»: يعرض رحلة الدفعة المفتوحة.</p></details></>}
       {usable && !s.general && <DemoLinks state={s} load={load} cohort={{ id: c.id, name: c.name }} />}
     </section>
   );

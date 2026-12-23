@@ -46,6 +46,15 @@ export const ITEM_KIND_AR = Object.freeze({
 });
 /** اسم النوع في صندوق الإدارة: صيغة «ينتظر» إن كانت له، وإلا اسمه */
 export const pendingKindAr = (kind) => ITEM_KIND_AR[kind]?.pending || ITEM_KIND_AR[kind]?.name || kind;
+/** اسم طابور النوع بالجمع: سطره في رئيسية الإدارة وعنوان شاشة المراجعة التي يفتحها، فالاسم المضغوط هو العنوان الذي يصل إليه */
+export const QUEUE_KIND_AR = Object.freeze({
+  approval: 'قبول المشاركين', requirement: 'متطلبات الرحلة', model: 'نماذج للقراءة', model_gate: 'بطاقات المبادرات', capstone: 'وثائق المبادرات',
+  final: 'التقييمات الختامية', core_update: 'تعديل وثائق معتمدة', card_reopen: 'تعديل بطاقات معتمدة', f360: 'قوائم مقيّمي 360',
+  expert_application: 'انضمام خبراء', expert_unmatched: 'طلبات خبير بلا مطابق', expert_unoffered: 'طلبات خبير لم تُعرض على أحد',
+  sponsor: 'طلبات الرعاية', erasure: 'طلبات حذف البيانات', coaching_confirm: 'جلسات تنتظر التأكيد', coaching_group_confirm: 'حضور الجلسات الجماعية',
+  rater_confirm: 'مقيّمون ينتظرون التأكيد', panel_volunteers_pending: 'متطوعون للجنة التحكيم', panel_overdue: 'تحكيم تأخر عن موعده',
+  panel_stuck: 'نتائج لجنة تنتظر القرار', panel_below_quorum: 'نتائج لجنة دون المطلوب', panel_no_summary: 'نتائج لجنة بلا ملخص',
+});
 
 export const DIMENSIONS = [
   { key: 'milestone', short: 'Milestone', en: 'Milestone · Execution', title: 'إدارة المشروعات' },
@@ -2011,7 +2020,7 @@ export const SCORECARD_AR = Object.freeze({
     impact: 'متوسط الفرق في المؤشر الكلي بين القياس القبلي والبعدي لمن أتم الاثنين.',
     rater: 'متوسط الفرق في تقدير المقيّمين (المدير والزملاء) قبل البرنامج وبعده، حيث وُجد.',
     attendance: 'الحاضرون من المتوقعين في جلسات الدفعة التي انعقدت.',
-    stuck: 'من توقف قبل الاعتماد أو ينتظر قرارًا، كما في قائمة التعثر أدناه.',
+    stuck: 'من توقف قبل الاعتماد أو ينتظر قرارًا، كما في قائمة المتوقفين.',
   }),
   unmeasured: 'لم يُقس بعد',
   none: 'لا جلسات بعد',
@@ -2034,14 +2043,14 @@ export const STUCK_NEXT_AR = Object.freeze({
   profile: 'يكمل ملفه الشخصي',
   assessment_todo: 'يبدأ قياس تحديد المستوى',
   assessment_doing: 'يكمل قياس تحديد المستوى',
-  approval: 'اعتماد مستواه من قرارات اليوم',
+  approval: 'اعتماد مستواه من شاشة المراجعة',
   capstone: 'رد المراجع على المبادرة',
 });
 export const STUCK_OWNER_AR = Object.freeze({ participant: ROLE_AR.participant, admin: ROLE_AR.admin, expert: ROLE_AR.expert });
 export const STUCK_AR = Object.freeze({
   title: 'قائمة التعثر',
   cols: Object.freeze({ who: 'المشارك', cohort: 'الدفعة', reason: 'السبب', since: 'منذ', owner: 'عليه الخطوة', next: 'الخطوة التالية' }),
-  stage: 'المرحلة',
+  stage: 'السبب',
   allStages: 'كل الأسباب',
   cohort: 'الدفعة',
   allCohorts: 'كل الدفعات',
@@ -2050,7 +2059,7 @@ export const STUCK_AR = Object.freeze({
   remind: (n) => (n ? `ذكّر المحددين (${n})` : 'ذكّر المحددين'),
   remindStage: 'ذكّر كل أصحاب هذا السبب',
   sent: (n, k) => `أُرسل ${n}${k ? `، وتُخطّي ${k} (ذُكّروا مؤخرًا أو لا تذكير يناسبهم)` : ''}.`,
-  onlyParticipant: 'التذكير لما عليه المشارك وحده؛ ما على الإدارة يُقرَّر من قرارات اليوم، وما على الخبير من طابوره.',
+  onlyParticipant: 'التذكير لما عليه المشارك وحده؛ ما على الإدارة يُقرَّر مما ينتظرك في الرئيسية، وما على الخبير من طابوره.',
   empty: 'لا متعثرين الآن.',
   more: (n) => `و${n} آخرون`,
   days: (d) => (d == null ? 'غير معروف' : d === 0 ? 'اليوم' : d === 1 ? 'يوم' : d === 2 ? 'يومان' : d <= 10 ? `${d} أيام` : `${d} يومًا`),
@@ -2192,7 +2201,7 @@ export const ORG_VIEW_AR = Object.freeze({
 // صندوق الإدارة وسلّم الملكية (inbox-ladder.js، قرار المالك 2026-12-21): قسم «عند غيرك» ولماذا وصل البند الإدارة
 export const INBOX_LADDER_AR = Object.freeze({
   title: 'عند غيرك',
-  hint: 'بنود مراجعة لا تُعدّ في «ينتظرني» حتى تصل الإدارة، ولك أن تفتحها وتقرر فيها الآن.',
+  hint: 'لا تُعدّ فيما ينتظرك حتى تصل الإدارة، ولك أن تفتحها وتقرر فيها الآن.',
   by: Object.freeze({ reviewer: (n) => `عند المراجعين ${n}`, supervisor: (n) => `عند ${ROLE_AR.supervisor} ${n}` }),
   holder: Object.freeze({ reviewer: (name) => `عند ${name || 'المراجع'}`, supervisor: () => `عند ${ROLE_AR.supervisor}` }),
   overdue: 'تجاوز مهلته',

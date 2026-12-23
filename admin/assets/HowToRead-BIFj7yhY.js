@@ -1,0 +1,1 @@
+import{j as s,at as e}from"./index-BZ8SmCqE.js";function r({id:a,children:t}){return s.jsxs("details",{className:"la-more small muted","data-testid":`how-${a}`,children:[s.jsx("summary",{children:e.summary}),t]})}export{r as H};

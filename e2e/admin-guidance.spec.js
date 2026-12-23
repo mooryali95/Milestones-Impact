@@ -191,15 +191,15 @@ test('البحث (Ctrl K) يجد الأسماء الثلاثة والاسمين 
   }
 });
 
-test('مدير ليس مديرًا أعلى ولا مالكًا: لا قسم ولا تبويبات ولا نتيجة في البحث، والروابط القديمة والجديدة إلى «نظرة عامة»', async ({ page }) => {
+test('مدير ليس مديرًا أعلى ولا مالكًا: لا قسم ولا تبويبات ولا نتيجة في البحث، والروابط القديمة والجديدة إلى الرئيسية', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance', {}, { role_id: 'admin', is_owner: false });
   // «الإعداد» مفتوحة افتراضيًا: بنودها ظاهرة بلا نقرة
   await expect(page.getByRole('group', { name: 'الإعداد' }).getByRole('button', { name: 'الإعدادات العامة' })).toBeVisible();
   await expect(page.getByRole('group', { name: 'الإعداد' }).getByRole('button', { name: 'المساعد الذكي' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'نظرة عامة' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('button', { name: 'الرئيسية', exact: true })).toHaveAttribute('aria-current', 'page');
   for (const h of ['#/leaders/ai/access', '#/leaders/agent', '#/leaders/guidance', '#/leaders/guidance-access']) {
     await page.goto(`${BASE}${h}`);
-    await expect(page.getByRole('button', { name: 'نظرة عامة' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('button', { name: 'الرئيسية', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('tablist', { name: 'أقسام المساعد الذكي' })).toHaveCount(0);
   }
   await page.keyboard.press('Control+k');

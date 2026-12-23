@@ -25,6 +25,7 @@ const Matrix = lazyRetry(() => import('./screens/Matrix.jsx'));
 import { navigate, parseRoute, useRoute } from './route.js';
 import { badgeLabel, badgeText, leadersTotal, resetInbox, usePending } from './pending.js';
 import Palette from './Palette.jsx';
+import { resetPeak } from './home.js';
 import { useMobileUi, usePhoneUi } from './mobile-ui.js';
 import { OpsBanner } from './OpsHealth.jsx';
 
@@ -98,7 +99,7 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
             <div className="dash-user-name">{user.name || user.email}</div>
             <div className="dash-user-role">{ROLE_LABELS[user.role_id || user.role] || '—'}</div>
           </div>
-          <button className="dash-search-btn" onClick={() => window.dispatchEvent(new Event('mi:search'))} aria-keyshortcuts="Control+K" title="البحث الشامل (Ctrl+K)">بحث <kbd>Ctrl K</kbd></button>
+          <button className="dash-search-btn" onClick={() => window.dispatchEvent(new Event('mi:search'))} aria-keyshortcuts="Control+K" title="البحث الشامل (Ctrl+K)">ابحث أو أضف <kbd>Ctrl K</kbd></button>
           {/* على الجوال يُخفى الاسم من الترويسة (admin.css، المرحلة 3) فيبقى في تلميح «الإعدادات» */}
           <button className="dash-settings-btn" onClick={() => setSettings(true)} title={`الإعدادات · ${user.name || user.email}`} aria-label="الإعدادات">⚙</button>
           <button className="dash-logout" onClick={onLogout}>خروج</button>
@@ -123,7 +124,7 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
         {ctx === 'leaders' ? <Leaders key={canWrite ? 'w' : 'r'} canWrite={canWrite} pending={pending} isSuper={(user.role_id || user.role) === 'super_admin'} isOwner={!!user.is_owner} /> : ctx === 'matrix' ? <Matrix canWrite={canWrite} tab={route.tab} id={route.id} /> : ctx === 'visits' ? <Visits /> : ctx === 'ecosystem' ? <Ecosystem /> : ctx === 'planner' || ctx === 'sspdf' ? <EcoTool key={ctx} app={ctx} /> : <Contacts canWrite={canWrite} />}
       </Suspense>
 
-      <Palette owner={(user.role_id || user.role) === 'super_admin' || !!user.is_owner} />
+      <Palette owner={(user.role_id || user.role) === 'super_admin' || !!user.is_owner} canWrite={canWrite} />
       <Suspense fallback={null}>
         {settings && <Settings user={user} onUser={onUser} onClose={closeSettings} />}
       </Suspense>
@@ -149,7 +150,7 @@ export default function App() {
   // ورقم الجلسة يتقدم مع كل دخول، فتعيد اللوحة قراءة صلاحيتها (me) لجلسة إعادة الدخول
   const [sessionGen, setSessionGen] = useState(0);
   // مخزن العدّادات مشترك على مستوى الوحدة: دخول جديد أو خروج لا يرث أعداد الجلسة السابقة
-  const signedIn = (token, u) => { clearCapCaches(); resetInbox(); resetAiData(); session.save(token, u); setUser(u); setExpired(false); setSessionGen((g) => g + 1); };
+  const signedIn = (token, u) => { clearCapCaches(); resetInbox(); resetPeak(); resetAiData(); session.save(token, u); setUser(u); setExpired(false); setSessionGen((g) => g + 1); };
   const patchUser = useCallback((patch) => { session.patchUser(patch); setUser((u) => ({ ...u, ...patch })); }, []);
 
   // الجلسة على الجهاز مشتركة بين النوافذ (api.js): خروج في نافذة يُخرج الأخرى، ودخول فيها يحل هنا،
@@ -161,7 +162,7 @@ export default function App() {
       const tok = (v) => { try { return JSON.parse(v || 'null')?.token || null; } catch { return null; } };
       // أي تغيّر للتوكن (دخول بحساب آخر أو خروج): لا ترث النافذة عدّادات الجلسة السابقة ولا ردود «المساعد الذكي» المحفوظة بصلاحيتها
       const changed = tok(e.oldValue) !== (d?.token || null);
-      if (changed) { clearCapCaches(); resetInbox(); resetAiData(); }
+      if (changed) { clearCapCaches(); resetInbox(); resetPeak(); resetAiData(); }
       if (d?.user) {
         setUser((u) => (u?.email === d.user.email ? u : d.user));
         // جلسة جديدة من نافذة أخرى (توكن آخر): تُرفع نافذة إعادة الدخول وتُقرأ الصلاحية (me) من جديد
@@ -181,7 +182,7 @@ export default function App() {
     await call('logout').catch(() => {});
     session.clear();
     clearCapCaches();
-    resetInbox();
+    resetInbox(); resetPeak();
     resetAiData();
     setUser(null);
     setExpired(false);

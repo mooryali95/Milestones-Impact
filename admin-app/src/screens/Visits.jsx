@@ -33,7 +33,7 @@ import TableWrap from '../TableWrap.jsx';
 const DEVICE = { mobile: 'جوال', tablet: 'لوحي', desktop: 'حاسب' };
 const sum = (rows, k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
 const TOP = 10;
-export const TREND_HREF = '#/leaders/overview?trend=1';
+export const TREND_HREF = '#/leaders/analytics?trend=1';
 export const VISITS_SLOGAN = 'بلا تخزين عنوان IP ولا كوكي. الأرقام زيارات لا أشخاص، والتصنيف تقديري بمستوى ثقة';
 export const LIMITS_LINE = 'التصنيف تقديري: بعض البرامج الآلية التي تحاكي متصفحًا حقيقيًا قد تُحسب بشرية، والبوت «المتحقق منه» ما أكدته Cloudflare وحده.';
 export const HINT_LINE = 'انقر أي قناة أو مصدر أو صفحة لترشيح اللوحة بها';
@@ -145,7 +145,7 @@ export default function Visits() {
               {v2 ? <Panel tab={tab} d={d} f={f} set={set} pick={pickF} site={site} on={on} chips={live} /> : <LegacyReport d={d} days={days} site={site} />}
             </div>}
       </section>
-      <p className="la-muted vs-trend-link">اتجاه البرنامج (التسجيل والقياس والاعتماد والنشاط أسبوعًا بأسبوع) في <a className="la-link" href={TREND_HREF}>النظرة العامة ←</a></p>
+      <p className="la-muted vs-trend-link">اتجاه البرنامج (التسجيل والقياس والاعتماد والنشاط أسبوعًا بأسبوع) في <a className="la-link" href={TREND_HREF}>التحليل العام ←</a></p>
     </div>
   );
 }

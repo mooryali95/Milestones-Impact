@@ -136,7 +136,7 @@ test('جاهزية الإطلاق: بنود الإطلاق التجريبي من
   await expect(page).toHaveURL(/#\/leaders\/programs/);
 });
 
-test('اتجاه البرنامج في النظرة العامة: رابط من الزيارات، ومقارنة آخر أسبوعين مكتملين، والجدول من الأحدث', async ({ page }) => {
+test('اتجاه البرنامج في التحليل العام: رابط من الزيارات، ومقارنة آخر أسبوعين مكتملين، والجدول من الأحدث', async ({ page }) => {
   const w = (week, joined, assessed, approved, active) => ({ week, joined, assessed, approved, active });
   const calls = await setup(page, {
     'admin.visits': { success: true, days: 30, site: null, daily: [], pages: [], referrers: [], devices: [] },
@@ -147,11 +147,13 @@ test('اتجاه البرنامج في النظرة العامة: رابط من 
   await page.reload();
   // لا يُطلب اتجاه البرنامج في صفحة الزيارات
   await expect(page.getByRole('heading', { name: 'اتجاه البرنامج' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /النظرة العامة/ })).toHaveAttribute('href', '#/leaders/overview?trend=1');
-  // تحميل واحد للنظرة العامة: الانتقال بالمقطع (#) وحده يركّب البطاقة ويطلب الاتجاه ثم تعيد إعادة التحميل الطلب، فيكون العدد 1 أو 2.
+  await expect(page.getByRole('link', { name: /التحليل العام/ })).toHaveAttribute('href', '#/leaders/analytics?trend=1');
+  // تحميل واحد: الانتقال بالمقطع (#) وحده يركّب البطاقة ويطلب الاتجاه ثم تعيد إعادة التحميل الطلب، فيكون العدد 1 أو 2.
   // الخروج إلى صفحة فارغة أولًا يجعل الانتقال تحميلًا كاملًا واحدًا، والجلسة في sessionStorage باقية
   await page.goto('about:blank');
   await page.goto(BASE + '#/leaders/overview?trend=1');
+  // الرابط القديم يصل إلى البيت الجديد
+  await expect(page).toHaveURL(/#\/leaders\/analytics\?trend=1$/);
   const card = page.locator('#program-trend');
   await expect(card.locator('.stat-card').first()).toContainText('6');
   await expect(card.locator('.stat-card').first()).toContainText('6، زيادة 2 (50%) عن الأسبوع السابق (4)');
@@ -166,7 +168,7 @@ test('اتجاه البرنامج: لا يُطلب حتى يُفتح، والف�
     'admin.overview': { success: true, total: 0, by_status: {}, pending_reviews: 0, matrix: empty },
     'admin.trends': { success: false, message: 'تعطل مؤقت' },
   });
-  await page.goto(BASE + '#/leaders/overview');
+  await page.goto(BASE + '#/leaders/analytics');
   await page.reload();
   await expect(page.locator('#program-trend')).toBeVisible();
   await expect.poll(() => calls.filter((c) => c.action === 'admin.trends').length).toBe(0);

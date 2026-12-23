@@ -52,9 +52,9 @@ describe('صندوق «ينتظرني»', () => {
     expect(readyLineAr(0, 4)).toBe('4 تحتاج نظرك');
     expect(readyLineAr(0, 0)).toBe('لا أحد جاهز الآن');
     // الزر يفتح نافذة BulkApprove نفسها، والمعاينة للعدّ معاينة لا تكتب
-    const inbox = read('admin-app/src/screens/Inbox.jsx');
-    expect(inbox).toContain("import BulkApprove from './BulkApprove.jsx'");
-    expect(inbox).toContain('dry_run: true');
+    // وبيته سطر «قبول المشاركين» في الرئيسية (home.js وHomeStage.jsx)
+    expect(read('admin-app/src/screens/HomeStage.jsx')).toMatch(/BulkApprove\.jsx'/);
+    expect(read('admin-app/src/home.js')).toContain('dry_run: true');
   });
   it('العمر بالعربية، والمصدر الفارغ قائمة فارغة', () => {
     expect([0, 1, 2, 5, 14].map(ageAr)).toEqual(['اليوم', 'منذ يوم', 'منذ يومين', 'منذ 5 أيام', 'منذ 14 يومًا']);

@@ -215,7 +215,7 @@ test('إعادة إصدار الشهادة: Esc يغلقها (صندوقها .mi
 
 test('البحث الشامل والإعدادات: Tab لا يخرج منهما، وEsc يغلقهما بعده، ويعود التركيز إلى زر الفتح', async ({ page }) => {
   await setup(page);
-  const search = page.getByRole('button', { name: /^بحث/ });
+  const search = page.getByRole('button', { name: /^ابحث/ });
   await search.click();
   const pal = page.getByRole('dialog', { name: 'البحث الشامل' });
   await expect(pal).toBeVisible();

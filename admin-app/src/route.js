@@ -36,8 +36,9 @@ export function navigate(to, { replace = false } = {}) {
 
 // الفلاتر بعد «?» في العنوان: تُقرأ عند فتح الشاشة وتُكتب بلا إضافة إلى سجل المتصفح
 export const readQuery = () => String(window.location.hash || '').split('?')[1] || '';
+export const pathOf = () => String(window.location.hash || '').split('?')[0] || '#/';
 export function writeQuery(qs) {
-  const base = String(window.location.hash || '').split('?')[0] || '#/';
+  const base = pathOf();
   const next = qs ? `${base}?${qs}` : base;
   if (next !== window.location.hash) window.history.replaceState(null, '', next);
 }

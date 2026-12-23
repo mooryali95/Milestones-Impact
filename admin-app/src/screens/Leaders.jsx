@@ -14,6 +14,8 @@ const Orgs = lazyRetry(() => import('./Orgs.jsx'));
 const Participants = lazyRetry(() => import('./Participants.jsx'));
 const Certificates = lazyRetry(() => import('./Certificates.jsx'));
 const Overview = lazyRetry(() => import('./Overview.jsx'));
+const Waiting = lazyRetry(() => import('./Waiting.jsx'));
+const StuckScreen = lazyRetry(() => import('./OverviewBoard.jsx'));
 const Tracks = lazyRetry(() => import('./Tracks.jsx'));
 const Assessment = named(() => import('./Methodology.jsx'), 'Assessment');
 const Journey = named(() => import('./Methodology.jsx'), 'Journey');
@@ -46,7 +48,7 @@ import { ScreenBoundary, Spinner, StatusChip } from '../ui.jsx';
 import { navigate, readQuery, useRoute } from '../route.js';
 import { usePhoneUi } from '../mobile-ui.js';
 import { badgeLabel, badgeText, groupBadge, tabBadge } from '../pending.js';
-import { EXTRA_TABS, FEATURE_TABS, groupOpen, navGroups, navReady, OWNER_TABS, REVIEW_TAB, SETUP_GROUP, TAB_ALIASES, TABS, TRIAL_GROUP, wideBody } from '../leaders-tabs.js';
+import { EXTRA_TABS, FEATURE_TABS, groupOpen, navGroups, navReady, OWNER_TABS, navTab, REVIEW_TAB, SETUP_GROUP, STUCK_TAB, TAB_ALIASES, TABS, TRIAL_GROUP, WAITING_TAB, wideBody } from '../leaders-tabs.js';
 import { featureFlags } from '../../../supabase/functions/leaders-api/features.js';
 
 // قسم ميزة مخفية عن المستخدمين: ما يعنيه إخفاؤها هنا، والمدير يبني فيها كما يشاء (مفاتيح الميزات P2)
@@ -78,6 +80,9 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   // رابط قديم (#/leaders/agent و/guidance و/guidance-access): يُستبدل بعنوان «المساعد الذكي» وتبويبه الداخلي دون إضافة إلى سجل المتصفح،
   // ويُحمل سؤاله (?…) معه فلا تضيع فلاتر رابط عميق قديم
   const alias = TAB_ALIASES[route.tab];
+  // اتجاه البرنامج انتقل إلى «التحليل العام»: الرابط المحفوظ القديم يصل إليه
+  const oldTrend = route.tab === 'overview' && new URLSearchParams(readQuery()).get('trend') === '1';
+  useEffect(() => { if (oldTrend) navigate({ ctx: 'leaders', tab: 'analytics', query: 'trend=1' }, { replace: true }); }, [oldTrend]);
   useEffect(() => { if (alias) navigate({ ctx: 'leaders', tab: alias[0], id: alias[1], query: readQuery() }, { replace: true }); }, [alias]);
   // شاشة المساعد للمدير الأعلى والمالك وحدهما
   const allowed = (k) => !OWNER_TABS.has(k) || isSuper || isOwner;
@@ -186,6 +191,8 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   if (NEEDS_CATALOG.has(tab) && !catalog) body = <Spinner />;
   else if (NEEDS_CATALOG.has(tab) && !catalog.success) body = <div className="la-err" role="alert">{catalog.message}</div>;
   else if (tab === 'overview') body = <Overview canWrite={canWrite} pending={pending} orgs={orgData?.orgs || []} orgsLoaded={orgData != null} onPerson={openPerson} onTab={go} />;
+  else if (tab === WAITING_TAB) body = <Waiting canWrite={canWrite} contacts={pending?.contacts || 0} />;
+  else if (tab === STUCK_TAB) body = <StuckScreen canWrite={canWrite} onPerson={openPerson} />;
   else if (tab === 'participants') body = <Participants key={status} orgs={orgData?.orgs || []} canWrite={canWrite} personId={person} onOpen={(id) => (id ? navPerson(id) : at('participants'))} initialStatus={status} />;
   else if (tab === 'insight') body = <Insight onPerson={openPerson} onExpert={(id) => navigate({ ctx: 'leaders', tab: 'experts', id })} onTab={go} />;
   // التحليل العام قسم مستقل في «الأثر» (المرحلة 6)، بعد أن كان يُرسم تحت الرؤية الشاملة: الوحدة نفسها بلا نسخة ثانية
@@ -217,12 +224,12 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   else if (tab === 'levels') body = <Levels key={catalog.placement_model?.[0]?.updated_at || 'm'} {...meth} />;
   else body = <Orgs data={orgData} reload={loadOrgs} canWrite={canWrite} orgId={orgId} onOpen={(id) => (id ? openOrg(id) : at('orgs'))} onPerson={openPerson} />;
 
-  // شاشة المراجعة تأخذ الشاشة كلها: لا ترويسة ولا أقسام بجوارها، والرجوع منها إلى «ينتظرني» في أعلاها
+  // شاشة المراجعة تأخذ الشاشة كلها: لا ترويسة ولا أقسام بجوارها، والرجوع منها إلى الرئيسية في أعلاها
   if (tab === REVIEW_TAB) return <ScreenBoundary><Suspense fallback={<Spinner />}><Review canWrite={canWrite} /></Suspense></ScreenBoundary>;
   const wide = wideBody(tab, rId);
   return (
     <SectionTitle.Provider value={sectionTitle(tab)}>
-    <div className={`dash-body${wide ? ' wide' : ''}${boardPid ? ' sb-focus' : ''}`}>
+    <div className={`dash-body${wide ? ' wide' : ''}${tab === 'overview' ? ' home-body' : ''}${boardPid ? ' sb-focus' : ''}`}>
       {/* عنوان الترويسة وعنوان المستند اسم القسم المفتوح (المرحلة 7)، واسم التطبيق فوقه سطرًا صغيرًا */}
       {/* الترويسة: العنوان وحده، والنطاق في عنوان المستند (تصور 2026-11-26، القسم العام البند 3) */}
       {/* مفتاحها القسم: التبديل بين الأقسام يعيد تركيبها فينتقل التركيز إلى h1 (PageHeader)، ولا يُسحب عند أول تحميل */}
@@ -236,11 +243,11 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
       </button>}
       <nav ref={navRef} id={phoneUi ? 'la-nav' : undefined} className={`la-tabs la-tabs-grouped${phoneUi && navOpen ? ' open' : ''}`} aria-label="أقسام تطبيق القادة">
         {navGroups(hiddenOf).map(([g, keys]) => {
-          const open = groupOpen(g, keys, tab, saved);
+          const open = groupOpen(g, keys, navTab(tab), saved);
           const gb = open ? null : groupOf(keys);
           const shown = keys.filter(allowed).filter((k) => navReady(k, !!flags, tab));
           if (!shown.length) return null;
-          const item = (k) => <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}>{TAB_LABEL[k]}<Badge b={tabBadge(pending, k)} />{hiddenOf(k) && <span className="ft-hidden-dot" title="مخفي عن المستخدمين"><span className="sr-only">مخفي عن المستخدمين</span></span>}</button>;
+          const item = (k) => <button key={k} className={navTab(tab) === k ? 'on' : ''} aria-current={tab === k ? 'page' : navTab(tab) === k ? 'true' : undefined} onClick={() => go(k)}>{TAB_LABEL[k]}<Badge b={tabBadge(pending, k)} />{hiddenOf(k) && <span className="ft-hidden-dot" title="مخفي عن المستخدمين"><span className="sr-only">مخفي عن المستخدمين</span></span>}</button>;
           return (
           <div key={g} className={`la-tab-group${open ? '' : ' shut'}${g === SETUP_GROUP ? ' la-tab-group-setup' : ''}${g === TRIAL_GROUP ? ' la-tab-group-trial' : ''}`} role="group" aria-label={g}>
             {/* عنوان المجموعة يطويها ويفتحها، ومجموعة القسم المفتوح لا تُطوى. عدد ما ينتظر يبقى ظاهرًا على العنوان وهي مطوية،

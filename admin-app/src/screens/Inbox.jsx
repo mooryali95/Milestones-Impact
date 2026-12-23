@@ -3,22 +3,20 @@
 // ════════════════════════════════════════════════════════════════
 // من admin.inbox (inbox.js على الخادم): تسعة أنواع بعمرها ووجهتها. الرقاقات تفلتر بالنوع، والمتأخر عن مهلة نوعه
 // معلَّم. وما عند المراجع أو المشرف من بنود المراجعة في «عند غيرك» أسفله (InboxElsewhere)، خارج كل عدد. رده هو رد عدّادات التبويبات نفسه (pending.js، «العدّ الواحد»)، فلا يختلف عدّاد عن الصندوق.
-// «اعتمد الجاهزين»: نافذة BulkApprove نفسها على المنتظرين الأقدم أولًا، ومعاينتها على الخادم تعطي «7 جاهزون، 5 تحتاج نظرك»؛ ولا جاهز: «راجع طلبات الاعتماد (5)…» بلا سطر ثانٍ.
-import { openFromList } from '../review-queue.js';
-import { INBOX_LADDER_AR, PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+// «اعتمد الجاهزين معًا» لقبول المشاركين في سطره من الرئيسية (HomeQueue في HomeStage.jsx)، لا هنا، فلا يتكرر الفعل في مكانين.
+import { INBOX_LADDER_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useEffect, useState } from 'react';
 import { L } from '../leaders.js';
-import { Spinner, useUI } from '../ui.jsx';
+import { LoadError, Spinner, useUI } from '../ui.jsx';
 import { navigate } from '../route.js';
 import { openInboxItem } from '../inbox-open.js';
 import { isNative, reviewQuery } from '../review-flow.js';
 import { REVIEW_TAB } from '../leaders-tabs.js';
 import { refreshPending, useInbox } from '../pending.js';
-import BulkApprove from './BulkApprove.jsx';
-import { ageAr, approvalIdsOf, INBOX_KINDS, readyLineAr } from '../../../supabase/functions/leaders-api/inbox.js';
-import { BULK_APPROVE_MAX } from '../../../supabase/functions/leaders-api/approval.js';
+import { ageAr, INBOX_KINDS } from '../../../supabase/functions/leaders-api/inbox.js';
 import InboxElsewhere from './InboxElsewhere.jsx';
-import { INBOX_VIEWS, inboxView } from '../today.js';
+import { INBOX_VIEWS, inboxView, STALE_DAYS } from '../today.js';
+import { waitingAr } from '../home.js';
 import { evidencePreview, reviewClass } from '../../../supabase/functions/leaders-api/review-class.js';
 
 // view: عرض تقود إليه أرقام مكتب اليوم («المتجاوز للمهلة» أو «المنتظر منذ أكثر من 7 أيام»)، فلتر فوق فلتر النوع.
@@ -35,13 +33,11 @@ export const reqConfirmAr = (list) => `اعتماد ${list.length} من المت
 // النتيجة تسمّي ما لم يُحفظ
 export const reqDoneAr = (n, failed) => (!failed.length ? `اعتُمد ${n}` : `اعتُمد ${n - failed.length} من ${n}، ولم يُحفظ: ${namesAr(failed)}`);
 
-export default function Inbox({ contacts = 0, canWrite, onPerson, view = '', onView }) {
+export default function Inbox({ contacts = 0, canWrite, view = '', onView }) {
   // الرد من مخزن العدّادات نفسه (pending.js): طلب واحد لـ admin.inbox يرسم الصندوق وعدّادات التبويبات معًا،
   // ويُحدَّث معها (كل دقيقتين والصفحة ظاهرة، وفور «mi:pending»)
   const [d, load] = useInbox();
   const [kind, setKind] = useState('');
-  const [bulk, setBulk] = useState(null);
-  const [ready, setReady] = useState(null);
   const { toast, confirm } = useUI();
   const [picked, setPicked] = useState(() => new Set());
   const [busy, setBusy] = useState(null);
@@ -75,26 +71,16 @@ export default function Inbox({ contacts = 0, canWrite, onPerson, view = '', onV
     const r = await L('admin.evidence-url', { participant_id: reqKey(i).participant_id, path: evidence[i.id]?.path });
     if (r.success) window.open(r.url, '_blank', 'noopener'); else toast(r.message);
   };
-  // معاينة الاعتماد الجماعي للعدّ وحده (dry_run لا يكتب شيئًا): للمدير الذي يكتب، وتعذّرها يُبقي الزر بلا عدد
-  const ids = canWrite !== false && d?.success ? approvalIdsOf(d.items, BULK_APPROVE_MAX) : [];
-  const idsKey = ids.join(',');
-  useEffect(() => {
-    setReady(null);
-    if (!idsKey) return;
-    let live = true;
-    L('admin.approve-bulk', { participant_ids: idsKey.split(','), dry_run: true }).then((r) => live && r.success && setReady({ ready: r.ready.length, held: r.held.length }));
-    return () => { live = false; };
-  }, [idsKey]);
-  if (!d) return <section className="la-card"><h3>ينتظرني</h3><Spinner /></section>;
-  if (!d.success) return <section className="la-card"><h3>ينتظرني</h3><div className="la-err">{d.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div></section>;
+  if (!d) return <section className="inbox"><Spinner /></section>;
+  if (!d.success) return <section className="inbox"><LoadError message={d.message} onRetry={load} /></section>;
   // رد بلا قائمة (خادم أقدم من الواجهة) يُعامل كصندوق فارغ، لا كعطل في الصفحة
   const items = d.items || [], counts = d.counts || {}, total = d.total || 0;
   const shown = inboxView(kind ? items.filter((i) => i.kind === kind) : items, view);
   const kinds = Object.keys(INBOX_KINDS).filter((k) => counts[k] > 0);
   // ما يُقرَّر هنا يُفتح في شاشة المراجعة على بنده، وما قراره في صفحته يُفتح فيها مباشرة. وما عند غيرك يُفتح للاطلاع
-  const review = (i) => navigate({ ctx: 'leaders', tab: REVIEW_TAB, query: reviewQuery(i) });
+  const review = (i) => navigate({ ctx: 'leaders', tab: REVIEW_TAB, query: `${reviewQuery(i)}&from=waiting` });
   const open = (i) => (isNative(i.kind) ? review(i) : openInboxItem(i));
-  const pendingN = counts.approval || 0;
+  const at = INBOX_VIEWS[view] ? view : '';
   const writer = canWrite !== false;
   // الجماعي للذاتي الإقرار وحده، وصنفه من الأدلة المحمّلة: قبل تحميلها لا يُعرف فلا يُحدَّد شيء (والخادم يحرس بعلم bulk)
   const reqShown = shown.slice(0, 60).filter((i) => i.kind === 'requirement' && evidenceState === 'ok' && evidence[i.id]?.cls === 'self');
@@ -142,31 +128,16 @@ export default function Inbox({ contacts = 0, canWrite, onPerson, view = '', onV
     refreshPending();
   };
   return (
-    <section className="la-card inbox" aria-labelledby="inbox-h">
-      <div className="la-row between">
-        <h3 id="inbox-h">ينتظرني <small className="la-muted">· {total}{d.late ? `، منها ${d.late} تجاوزت مهلتها` : ''}</small></h3>
-        {ids.length > 0 && (
-          <div className="inbox-bulk">
-            {/* لا جاهز في المعاينة: الزر ثانوي يفتح المراجعة، لا وعد باعتماد لا يقع */}
-            {/* عدد واحد لكل مجموعة (ملاحظة المالك 2026-11-24): العنوان يعدّ كل ما في الصندوق، والزر يسمي مجموعته هو
-                (طلبات اعتماد المسار وحدها) بعددها، فلا رقمان بلا اسم بجوار بعضهما */}
-            <button type="button" className={`btn-sm ${ready && !ready.ready ? 'ghost' : 'primary'}`} onClick={() => setBulk(ids)} title="يُعتمد المتسق بمستواه المحسوب، ويُستبقى من عليه إشارة لتراجعه من ملفه">
-              {ready && !ready.ready ? `راجع طلبات الاعتماد (${ready.held})…` : `اعتمد الجاهزين${ready?.ready ? ` (${ready.ready})` : ''}…`}
-            </button>
-            {(() => {
-              const line = !ready ? `${pendingN} بانتظار الاعتماد` : ready.ready ? readyLineAr(ready.ready, ready.held) : '';
-              const more = pendingN > ids.length ? `من أقدم ${ids.length} منتظرًا` : '';
-              const txt = [line, more].filter(Boolean).join(' · ');
-              return txt ? <small className="la-muted">{txt}</small> : null;
-            })()}
-          </div>
-        )}
-      </div>
-      {bulk && <BulkApprove ids={bulk} onPerson={(id) => { openFromList(id, { ids: bulk, label: PERSON_QUEUE_AR.pending }); if (onPerson) onPerson(id); else navigate({ ctx: 'leaders', tab: 'participants', id }); }} onClose={(changed) => { setBulk(null); if (changed) refreshPending(); }} />}
-      {!total ? <p className="la-muted">لا شيء بانتظارك الآن.</p> : (
+    <section className="inbox" aria-labelledby="inbox-h">
+      <h2 id="inbox-h">{total ? waitingAr(total, d.capped?.length || d.skipped?.length ? '+' : '') : 'لا شيء ينتظرك'}</h2>
+      {onView && total > 0 && <div className="la-pills" role="group" aria-label="منذ متى">
+        {[['', 'كلها', total], ['late', 'المتأخر', inboxView(items, 'late').length], ['stale', `أكثر من ${STALE_DAYS} أيام`, inboxView(items, 'stale').length]].filter(([k, , n]) => !k || n > 0 || view === k)
+          .map(([k, l, n]) => <button key={k} type="button" className={`la-pill${at === k ? ' on' : ''}`} aria-pressed={at === k} onClick={() => onView(k)}>{l} <b>{n}</b></button>)}
+      </div>}
+      {!total ? <p>كل القرارات محسومة.</p> : (
         <>
           <div className="la-pills" role="group" aria-label="نوع البند">
-            <button type="button" className={`la-pill${!kind ? ' on' : ''}`} aria-pressed={!kind} onClick={() => setKind('')}>الكل <b>{total}</b></button>
+            <button type="button" className={`la-pill${!kind ? ' on' : ''}`} aria-pressed={!kind} onClick={() => setKind('')}>كل الأنواع</button>
             {kinds.map((k) => <button key={k} type="button" className={`la-pill${kind === k ? ' on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(kind === k ? '' : k)}>{INBOX_KINDS[k].label} <b>{counts[k]}</b></button>)}
           </div>
           {INBOX_VIEWS[view] && (
@@ -209,7 +180,7 @@ export default function Inbox({ contacts = 0, canWrite, onPerson, view = '', onV
           {shown.length > 60 && <p className="la-muted small">يُعرض أقدم 60 من {shown.length}. اختر نوعًا لتضييق القائمة.</p>}
         </>
       )}
-      <InboxElsewhere box={d.elsewhere} onOpen={(i) => openInboxItem(i)} />
+      <InboxElsewhere box={d.elsewhere} onOpen={(i) => openInboxItem(i)} open={view === 'away'} />
       {/* طلبات التواصل من دالة أخرى (admin-api): عددها من عدّاد السياق نفسه، وبابها شاشتها */}
       {contacts > 0 && <p className="inbox-contacts"><a className="la-link" href="#/contacts">طلبات تواصل جديدة من الموقع</a> <b>{contacts}</b></p>}
       {/* نوع بلغ حد قراءته: عدده هنا ليس كل ما عنده، فيُقال ولا يُقطع صامتًا */}
