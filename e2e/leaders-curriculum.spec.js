@@ -1,5 +1,6 @@
 // منهج المسار في رحلة المشارك، وبنك المحتوى ومعاينة المسار في الإدارة. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -86,6 +87,7 @@ test('بنك المحتوى: وسم المادة لمن هي ومعاينة مس
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
+  await openLaNav(page);
   await page.getByRole('button', { name: 'بنك المحتوى' }).click();
   await expect(page.getByText('تحويل المشروع إلى أثر · متوسط فأعلى')).toBeVisible();
 

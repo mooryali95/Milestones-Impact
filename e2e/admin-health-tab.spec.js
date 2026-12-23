@@ -54,7 +54,7 @@ async function setup(page, { role = 'super_admin', hash = '#/leaders/health', em
   return calls;
 }
 
-test('صحة المنصة: في مجموعة الإعداد، برأس حكم واحد وكل بطاقة مرة واحدة، وكل ناقص برابط إصلاحه', async ({ page }) => {
+test('صحة المنصة: في مجموعة التشغيل، برأس حكم واحد وكل بطاقة مرة واحدة، وكل ناقص برابط إصلاحه', async ({ page }) => {
   const calls = await setup(page);
   const head = page.locator('.ph-head');
   await expect(head).toHaveAttribute('data-level', 'bad');

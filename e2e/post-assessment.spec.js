@@ -1,5 +1,6 @@
 // القياس البعدي: تقدير الآن وقبل البرنامج، ودعوة المدير وتقديره، وتقرير الأثر في الإدارة. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const LIKERT = ['نادرًا جدًا', 'نادرًا', 'أحيانًا', 'غالبًا', 'دائمًا'].map((label, k) => ({ k, label }));
 const stage = (key, phase, status, items = []) => ({ key, title_ar: key === 'evaluation' ? 'قياس التطور' : key, phase, sort: 1, status, items, done: 0, total: items.length });
@@ -148,6 +149,7 @@ test('الإدارة: تقرير الأثر قبل وبعد', async ({ page }) =
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
+  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'قياس الأثر' }).click();
   await expect(page.getByText('القياس البعدي غير مفعّل بعد')).toBeVisible();
   await expect(page.getByText(/أقل من 20/)).toBeVisible();
