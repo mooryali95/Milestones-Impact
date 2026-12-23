@@ -40,14 +40,40 @@ describe(`ترحيل ${NAME}`, { timeout: 120000 }, () => {
     await expect(d.exec(cert('MI-LDR-2026-GGGGGG', DUP, null))).rejects.toThrow(/certificates_one_valid/);
     await d.query(`select leaders.merge_participants('${KEEP}', '${DUP}', 'test')`);
     const { rows } = await d.query('select serial, status, participant_id from leaders.certificates order by serial');
-    expect(rows.map((r) => [r.serial.slice(-6), r.status, r.participant_id === KEEP])).toEqual([['AAAAAA', 'valid', true], ['DDDDDD', 'replaced', true], ['EEEEEE', 'valid', true], ['FFFFFF', 'valid', true]]);
+    expect(rows.map((r) => [r.serial.slice(-6), r.status, r.participant_id === KEEP])).toEqual([['AAAAAA', 'valid', true], ['DDDDDD', 'replaced', true], ['EEEEEE', 'valid', true], ['FFFFFF', 'replaced', true]]);
+    await d.close();
+  });
+  // القديمة بلا program_id: برنامجها من ختاميها الناجح قبل إصدارها، ثم من إلحاقها يومها، كما يشتقه الخادم
+  it('دمج حساب بشهادة قديمة بلا برنامج: تُستبدل إن كانت للبرنامج نفسه، وتبقى إن كانت لبرنامج آخر', async () => {
+    const d = new PGlite();
+    await d.exec(SUPABASE); await d.exec(read('supabase/schema/baseline.sql')); await d.exec(MIG);
+    await d.exec(`insert into leaders.programs (id, name, is_default) values ('${A}', 'أ', false), ('${B}', 'ب', false);
+      insert into leaders.cohorts (id, name, program_id) values ('${U(21)}', 'أ', '${A}'), ('${U(22)}', 'ب', '${B}');`);
+    const run = async (n, keepProgram, facts) => {
+      const [k, dup] = [U(100 + n), U(200 + n)];
+      await d.exec(`insert into leaders.participants (id, email, full_name, status) values ('${k}', 'k${n}@example.test', 'باقٍ', 'enrolled'), ('${dup}', 'd${n}@example.test', 'مكرر', 'enrolled');`);
+      await d.exec(cert(`MI-LDR-2026-KKKKK${n}`, k, keepProgram)); await d.exec(cert(`MI-LDR-2026-LLLLL${n}`, dup, null));
+      await d.exec(`update leaders.certificates set issued_at = '2026-06-01' where participant_id in ('${k}', '${dup}')`);
+      await d.exec(facts(dup));
+      await d.query(`select leaders.merge_participants('${k}', '${dup}', 'test')`);
+      return (await d.query(`select status from leaders.certificates where serial = 'MI-LDR-2026-LLLLL${n}'`)).rows[0].status;
+    };
+    const passed = (program, at) => (p) => `insert into leaders.final_evaluations (participant_id, program_id, status, decision, decided_at) values ('${p}', '${program}', 'approved', 'pass', '${at}');`;
+    const enrolled = (cohort, at) => (p) => `insert into leaders.enrollments (participant_id, cohort_id, status, created_at) values ('${p}', '${cohort}', 'withdrawn', '${at}');`;
+    expect(await run(1, A, passed(A, '2026-05-01'))).toBe('replaced');
+    expect(await run(2, B, passed(A, '2026-05-01'))).toBe('valid');
+    // ختامي بعد إصدارها لا يقول شيئًا عنها، فيُقرأ إلحاقها
+    expect(await run(3, A, (p) => passed(B, '2026-09-01')(p) + enrolled(U(21), '2026-02-01')(p))).toBe('replaced');
+    expect(await run(4, B, enrolled(U(21), '2026-02-01'))).toBe('valid');
     await d.close();
   });
   it('دالة الدمج منسوخة من آخر تعريف لها بلا تغيير سوى شرط الشهادة وتعليقه', () => {
-    const body = (s) => s.slice(s.indexOf('create or replace function leaders.merge_participants('), s.indexOf('end $f$;', s.indexOf('create or replace function leaders.merge_participants('))).split('\n');
+    const body = (s) => s.slice(s.indexOf('create or replace function leaders.merge_participants('), s.indexOf('end $f$;', s.indexOf('create or replace function leaders.merge_participants(')));
+    // ما قبل اختيار شهادات المكرر وما بعده حرفًا بحرف
+    const around = (s) => [s.slice(0, s.indexOf('  -- الشهادة لا تُحذف')), s.slice(s.indexOf("    perform leaders.merge_note_set(mid, 'leaders.certificates', 'status'"))];
     const before = body(read('supabase/migrations/20261209100000_leaders_participants_merged_into.sql')), after = body(MIG);
-    expect(before.filter((l) => !after.includes(l))).toHaveLength(2);
-    expect(after.filter((l) => !before.includes(l))).toHaveLength(3);
+    expect(around(before).every((x) => x.length > 500)).toBe(true);
+    expect(around(after)).toEqual(around(before));
   });
 });
 

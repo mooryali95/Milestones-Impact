@@ -92,7 +92,7 @@ Deno.test('دفعة بدأت: تغيّر معلم أو وزن يبقيها عل�
   assertEquals([p2.upgraded.length, p2.held.length], [0, 1]);
   // والمراجعة من ملفها تسمّي المعلم، ثم تنتقل بتأكيد المدير
   const view: any = await G.cohortUpgrade(admin, { id: C1 });
-  assertEquals([view.diff.milestones.changed.map((x: Row) => x.title), view.marks_move, view.rules_locked], [['اسم أوضح'], true, undefined]);
+  assertEquals([view.diff.milestones.changed.map((x: Row) => x.title), view.marks_move, view.rules_locked], [['اسم أوضح (موعده من «نهاية مرحلة» إلى «نهاية مرحلة وبعدها 7 أيام»)'], true, undefined]);
   await G.cohortUpgrade(admin, { id: C1, confirm: true });
   assertEquals((await me() as any).milestones[0].offset_days, 7);
 }));
@@ -110,6 +110,43 @@ Deno.test('قواعد التقييم على دفعة بدأت: المدير ال
   assertEquals((await me() as any).final_eval.weights.post, 5);
   const log = t.audit_log.filter((x) => x.action === 'cohort.upgrade').at(-1)!;
   assertEquals([log.after.rules_reason, log.after.rules], [WHY, ['وزن «القياس النهائي» من 20 إلى 5']]);
+}));
+
+Deno.test('مدة مرحلة تتغير تحرّك مواعيد معالمها: دفعة بدأت تبقى على نسختها، ومدتها المكتوبة في الدفعة لا تتأثر', using(world(), async (t) => {
+  t.journey_stages[0].duration_days = 30;
+  t.journey_stages.push({ program_id: PR, key: 's2', title_ar: 'التطبيق', sort: 2, active: true, rules: {}, duration_days: 30 });
+  t.stage_requirements.push({ ...t.stage_requirements[0], id: U(8), stage_key: 's2', code: 'A-TWO' });
+  await pin(t);
+  t.journey_stages[0].duration_days = 10;
+  const p: any = await G.programPublish(admin, { id: PR });
+  assertEquals([p.upgraded, p.held[0]?.reason.includes('مواعيدها')], [[], true]);
+  assertEquals((await G.cohortUpgrade(admin, { id: C1 }) as any).marks_move, true);
+}));
+
+Deno.test('حد وثيقة المبادرة قاعدة اجتياز: يُعرض ويُقفل على دفعة بدأت، وحد خاص بالدفعة لا يتأثر', using(world(), async (t) => {
+  await pin(t);
+  t.programs[0].capstone_settings = { doc_threshold: 85 };
+  const p: any = await G.programPublish(boss, { id: PR });
+  assertEquals([p.upgraded.length, p.held[0].reason.includes('قواعد التقييم')], [0, true]);
+  const v: any = await G.cohortUpgrade(boss, { id: C1 });
+  assertEquals([v.rules_locked, v.diff.rules.length, v.diff.rules[0].endsWith('إلى 85')], [true, 1, true]);
+  assertEquals(await code(() => G.cohortUpgrade(admin, { id: C1, confirm: true, rules_reason: WHY })), 'cohort_running');
+  // وإعداد اجتياز الدفعة يعرض ما ترثه من نسختها لا من المسودة
+  const S = await import('./capstone-settings.ts');
+  assert((await S.cohortPassGet({ cohort_id: C1 }) as any).program_threshold !== 85);
+  await G.cohortUpgrade(boss, { id: C1, confirm: true, rules_reason: WHY });
+  assertEquals((await S.cohortPassGet({ cohort_id: C1 }) as any).program_threshold, 85);
+}));
+
+Deno.test('الترقية إلى نسخة لا تحمل القواعد لا تفلت من القفل، والتلقائي يعيد فحص التثبيت لحظة الكتابة', using(world(), async (t) => {
+  await pin(t);
+  t.program_versions.push({ id: U(90), program_id: PR, number: 9, label: 'قديمة', data: { stages: t.program_versions[0].data.stages, requirements: t.program_versions[0].data.requirements } });
+  t.programs[0].final_eval = { ...t.programs[0].final_eval, ...weights({ post: 5 }) };
+  assertEquals((await G.cohortUpgrade(boss, { id: C1, version_id: U(90) }) as any).rules_locked, true);
+  assertEquals(await code(() => G.cohortUpgrade(admin, { id: C1, version_id: U(90), confirm: true })), 'cohort_running');
+  t.programs[0].final_eval = { ...t.programs[0].final_eval, ...weights({}) };
+  t.cohorts[0].version_locked = true;
+  assertEquals(await code(() => G.cohortUpgrade(admin, { id: C1, version_id: U(90), confirm: true, auto: true })), 'held');
 }));
 
 Deno.test('دفعة لم تبدأ تنتقل وحدها ولو تغيّرت المعالم والأوزان', using(world('2030-01-06'), async (t) => {
@@ -176,6 +213,8 @@ Deno.test('الفرق يُقرأ باسم ما تغيّر، ومن يعتمد ل
   assertEquals(R.rulesDiff(weights({}), { ...weights({}), approval: 'committee_majority', version: 8 }), []);
   assertEquals(R.rulesDiff({}, { thresholds: { pass: 75 } }), ['حد «اجتاز» من 70 إلى 75']);
   assertEquals(R.milestonesDiff({ stages: [] }, { milestones: [] }), null);
+  const m = { id: 'a', title_ar: 'الختام', anchor: 'date', fixed_date: '2027-01-05', weight: null }, moved = { ...m, fixed_date: '2027-02-01', weight: 20 };
+  assertEquals(R.milestonesDiff({ milestones: [m] }, { milestones: [moved] })!.changed[0].title, 'الختام (موعده من «2027-01-05» إلى «2027-02-01»، وزنه من التلقائي إلى 20)');
   assertEquals([R.diffTouched({ added: [], removed: [], changed: [], stages: {}, milestones: { added: [], removed: [], changed: [{}] } }), R.diffTouched({ stages: {}, rules: [] })], [true, false]);
 });
 

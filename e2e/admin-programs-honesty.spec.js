@@ -96,7 +96,7 @@ for (const width of [1440, 390]) {
     await expect(page).toHaveURL(/#\/leaders\/journey\/pb$/);
     await expect.poll(() => calls.filter((c) => c.action === 'admin.catalog').at(-1)?.program_id).toBe('pb');
     const who = page.getByLabel('من يصله التعديل');
-    await expect(who).toContainText('لا يصل إلى الدفعة المثبتة حتى تحفظه نسخة');
+    await expect(who).toContainText('ما تحرره هنا مسودة. عند نشر نسخة تنتقل إليها كل دفعة غير مثبّتة تلقائيًا إن كان التعديل آمنًا');
     await expect(who).toContainText('«منظومة الربيع» على النسخة 1 (بلا أعضاء بعد)');
     await expect(page.getByText('تتبع آخر تعديل')).toHaveCount(0);
     // التحديث يفتح البرنامج نفسه لا الافتراضي

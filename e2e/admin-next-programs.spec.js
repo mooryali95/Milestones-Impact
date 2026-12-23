@@ -127,20 +127,20 @@ test('الدفعات: طريقة التنفيذ لكل نشاط، والترقي
   await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-upgrade' && c.confirm)?.id).toBe('c1');
 });
 
-test('الدفعة غير المثبتة: شارتها وزر «ثبّت على»، والمعاينة بفرق المراحل ومن له تقدم وما يُسقط، ثم التثبيت بنسخة مسماة', async ({ page }) => {
+test('الدفعة غير المثبتة: شارتها وزر «اربط بالنسخة»، والمعاينة بفرق المراحل ومن له تقدم وما يُسقط، ثم التثبيت بنسخة مسماة', async ({ page }) => {
   const calls = await setup(page);
   const row = page.locator('.data-table tbody tr', { hasText: 'الدفعة المفتوحة' });
   await expect(row.locator('.la-chip.warn', { hasText: 'غير مثبتة' })).toBeVisible();
   await expect(page.locator('.la-card', { hasText: 'برنامج القادة' }).first()).toContainText('دفعة غير مثبتة');
-  await row.getByRole('button', { name: 'ثبّت على 2' }).click();
+  await row.getByRole('button', { name: 'اربط بالنسخة 2' }).click();
   const dlg = page.getByRole('dialog', { name: 'الفرق' });
-  await expect(dlg).toContainText('تثبيت «الدفعة المفتوحة» على النسخة 2');
+  await expect(dlg).toContainText('ربط «الدفعة المفتوحة» بالنسخة 2');
   await expect(dlg).toContainText('مراحل أُضيفت: الختام');
   await expect(dlg).toContainText('مراحل تغيّرت: التمهيد');
   await expect(dlg).toContainText('حُذف: تأمل قديم');
   await expect(dlg).toContainText('3 أعضاء لهم تقدم في متطلبات تختفي من الرحلة');
   await expect(dlg).toContainText('تُسقط من خطة الدفعة مراحل ليست في النسخة: التطبيق.');
-  await dlg.getByRole('button', { name: 'ثبّت الدفعة' }).click();
+  await dlg.getByRole('button', { name: /اربط الدفعة بالنسخة/ }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-upgrade' && c.confirm)).toMatchObject({ id: 'c0', version_id: 'v2' });
 });
 

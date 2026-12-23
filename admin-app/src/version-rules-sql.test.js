@@ -1,5 +1,5 @@
-// ترحيل 20261223130000 (المعالم وقواعد التقييم داخل النسخة، وcohorts.version_locked) على قاعدة مؤقتة: يكمل النسخ العاملة والأحدث
-// وحدها بشكل milestonesSnapshot وrulesSnapshot نفسه، ولا يمس نسخة تحملهما، ويغلق منفذ التصحيح بعده، وإعادته بلا أثر
+// ترحيل 20261223130000 (المعالم وقواعد التقييم داخل النسخة، وcohorts.version_locked) على قاعدة مؤقتة: يكمل كل نسخة لا تحملهما
+// بشكل milestonesSnapshot وrulesSnapshot نفسه، ولا يمس نسخة تحملهما، ويغلق منفذ التصحيح بعده، وإعادته بلا أثر
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
@@ -33,7 +33,7 @@ const rows = async (d, q) => (await d.query(q)).rows;
 const data = async (d, id) => (await rows(d, `select data from leaders.program_versions where id = '${id}'`))[0].data;
 
 describe(`ترحيل ${NAME}`, { timeout: 30000 }, () => {
-  it('يكمل العاملة والأحدث وحدهما بشكل اللقطة نفسه، وإعادته بلا أثر، والنسخ مجمّدة بعده', async () => {
+  it('يكمل كل نسخة لا تحملهما بشكل اللقطة نفسه، وإعادته بلا أثر، والنسخ مجمّدة بعده', async () => {
     const d = new PGlite(); await d.exec(BEFORE); await d.exec(SQL);
     // الصف كما يصل الخادم من PostgREST (JSON من القاعدة نفسها، فالوزن رقم لا نص)
     const live = (await rows(d, `select to_jsonb(m) j from leaders.program_milestones m where program_id = '${PA}'`)).map((r) => r.j);
@@ -45,10 +45,11 @@ describe(`ترحيل ${NAME}`, { timeout: 30000 }, () => {
     expect([now.rules, now.milestones]).toEqual([[], { added: [], removed: [], changed: [], moves: false }]);
     // موضع المعلم كما جمّدته نسخة السبرنتات
     expect((await data(d, USED)).milestones.map((m) => [m.id, m.stage_key])).toEqual([[M1, 's1'], [M2, 's1']]);
-    expect(await data(d, OLD)).toEqual({ stages: [], requirements: [] });
+    // والقديمة غير العاملة كذلك: لا تُختار لدفعة نسخة تقرأ مسودة البرنامج
+    expect((await data(d, OLD)).milestones).toEqual(last.milestones);
     expect(await data(d, BV)).toMatchObject({ milestones: [], final_eval: {} });
     // نسخة الأصل قبل الترحيل لما مُسّ وحده، وتبقى كما هي عند الإعادة
-    expect((await rows(d, 'select number, data from leaders.backup_20261223_version_rules order by program_id, number')).map((r) => [r.number, 'milestones' in r.data])).toEqual([[2, false], [3, false], [1, false]]);
+    expect((await rows(d, 'select number, data from leaders.backup_20261223_version_rules order by program_id, number')).map((r) => [r.number, 'milestones' in r.data])).toEqual([[1, false], [2, false], [3, false], [1, false]]);
     expect(await rows(d, 'select version_locked from leaders.cohorts')).toEqual([{ version_locked: false }]);
     // تعديل لاحق على البرنامج لا يدخل نسخة تحملهما
     await d.exec(`update leaders.program_milestones set offset_days = 99; update leaders.programs set final_eval = '{}'; ${SQL}`);

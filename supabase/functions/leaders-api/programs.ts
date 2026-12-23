@@ -7,7 +7,7 @@
 // رحلة المشارك تُبنى من دفعته، فكل ما يقرأ متطلبًا للمشارك يمر من هنا.
 import { daysReady } from './nadwa-days.ts';
 import { cleanFocus } from './focus.js';
-import { approvalBlock, OVERRIDE_MIN } from './milestones.js';
+import { approvalBlock, milestoneStatuses, OVERRIDE_MIN } from './milestones.js';
 import { rubricVerdict } from './continuous.js';
 import { all, allFor, audit, closeParticipantWaiting, db, Fail, must } from './core.ts';
 import { appSettings } from './settings.ts';
@@ -588,7 +588,7 @@ export async function programArchive(a: Admin, b: Body) {
 // لقطة من البرنامج كما هو برقم بعد أحدث نسخه. حفظان في اللحظة نفسها يأخذان الرقم نفسه فيرد القيد الفريد
 // (program_id, number) الثاني: يُعاد بالرقم التالي مرتين، ثم رسالة بالعربية لا «تعذّر تنفيذ العملية».
 // reuse: من يريد «أي نسخة من البرنامج» لا نسخة جديدة بعينها (النسخة 1 لأول دفعة) يأخذ النسخة التي سبقته بدل أن يكرر لقطتها
-async function snapshotVersion(a: Admin, programId: string, label: string, { reuse = false } = {}): Promise<any> {
+async function snapshotVersion(a: Admin, programId: string, label: string, { reuse = false, over = {} as Record<string, any> } = {}): Promise<any> {
   const live = await liveRows(programId);
   for (let attempt = 0; attempt < 3; attempt++) {
     const last = await latestVersion(programId);
@@ -596,7 +596,7 @@ async function snapshotVersion(a: Admin, programId: string, label: string, { reu
     const number = (last?.number || 0) + 1;
     const res = await db.from('program_versions').insert({
       program_id: programId, number, label: label.slice(0, 160) || `النسخة ${number}`,
-      data: await snapshotData(programId, live), created_by: a.email,
+      data: { ...(await snapshotData(programId, live)), ...over }, created_by: a.email,
     }).select('id, number, label, created_at').single();
     if ((res.error as any)?.code === '23505') continue;
     return must(res);
@@ -733,7 +733,7 @@ export async function capstoneSettingsMany(ps: any[], cohorts: Map<string, any> 
   return out;
 }
 
-const UNPINNED_HELD = 'غير مثبتة على نسخة: ثبّتها من ملفها بعد المعاينة';
+const UNPINNED_HELD = 'غير مثبتة على نسخة: اربطها بنسخة من ملفها بعد المعاينة';
 // الدفعات التي يبلغها النشر: كل دفعة غير مغلقة ليست على النسخة نفسها
 const publishCohorts = async (programId: string, versionId: string | null) =>
   ((must(await db.from('cohorts').select('*').eq('program_id', programId).order('starts_on')) || []) as any[]).filter((c) => c.status !== 'closed' && (!versionId || c.program_version_id !== versionId));
@@ -1074,9 +1074,9 @@ export async function cohortSave(a: Admin, b: Body) {
       if (!same) throw new Fail('نسخة الدفعة تتغير بالترقية من ملفها، بعد معاينة ما يتغير على أعضائها.', 400, 'use_upgrade');
     } else if (asked === '' || asked === 'latest') {
       if (await latestVersion(programId)) {
-        if (asked === 'latest') throw new Fail('الدفعة غير مثبتة: ثبّتها من ملفها بعد معاينة الفرق بين ما تمر به الآن والنسخة.', 400, 'use_upgrade');
+        if (asked === 'latest') throw new Fail('الدفعة غير مثبتة: اربطها بنسخة من ملفها بعد معاينة الفرق بين ما تمر به الآن والنسخة.', 400, 'use_upgrade');
       } else await pinTo(false);
-    } else throw new Fail('الدفعة غير مثبتة: ثبّتها من ملفها بعد معاينة الفرق بين ما تمر به الآن والنسخة.', 400, 'use_upgrade');
+    } else throw new Fail('الدفعة غير مثبتة: اربطها بنسخة من ملفها بعد معاينة الفرق بين ما تمر به الآن والنسخة.', 400, 'use_upgrade');
   }
   if ('starts_on' in b) row.starts_on = day(b.starts_on);
   if ('ends_on' in b) row.ends_on = day(b.ends_on);
@@ -1144,7 +1144,7 @@ export async function cohortSave(a: Admin, b: Body) {
   const vidFinal = 'program_version_id' in row ? row.program_version_id : prev?.program_version_id ?? null;
   if (!vidFinal && liveAfter(row.status ?? prev?.status) && (!prev || ('status' in row && !liveAfter(prev.status)))) {
     if (versionCreated) await db.from('program_versions').delete().eq('id', versionCreated.id).then(() => {}, () => {});
-    throw new Fail('لا تُفتح دفعة بلا نسخة من برنامجها: ثبّتها على نسخة من ملفها أولًا، فتبقى رحلة أعضائها ثابتة.', 400, 'version_required');
+    throw new Fail('لا تُفتح دفعة بلا نسخة من برنامجها: اربطها بنسخة من ملفها أولًا، فتبقى رحلة أعضائها ثابتة.', 400, 'version_required');
   }
   // قفل المعيار: نقل الدفعة إلى برنامج آخر يغيّر نسختها فمعيارها النافذ. إن تغيّر وفيها تقييم رسمي لزم سبب مكتوب ويُسجَّل التجاوز،
   // كالترقية وحفظ إعداد الدفعة
@@ -1233,33 +1233,39 @@ export async function cohortUpgrade(a: Admin, b: Body) {
   const { out, plan, affected, rubricLocked, rubricBefore, rubricAfter } = await upgradeView(c, to);
   if (b.confirm !== true) return { ...out, preview: true };
   if (plan.blocked) throw new Fail(plan.blocked, 400, 'upgrade_blocked');
+  // التلقائي يعيد فحص ما يبقيها على نسختها لحظة الكتابة: تثبيت أو تعديل وقع بعد معاينة النشر لا يُتجاوز
+  const hold = b.auto === true ? publishHold(out) : '';
+  if (hold) throw new Fail(hold, 409, rubricLocked ? 'rubric_locked' : out.rules_locked ? 'rules_locked' : 'held');
   let lock: any = null;
   if (rubricLocked) {
-    if (b.auto === true) throw new Fail(RUBRIC_ONE_AR.lockedHeld, 409, 'rubric_locked');
     try { lock = rubricLockCheck({ locked: true, before: rubricBefore, after: rubricAfter, reason: b.rubric_reason }); }
     catch (e) { throw new Fail((e as Error).message, 409, 'rubric_locked'); }
   }
   // قواعد التقييم تتغير على دفعة بدأت: قرار المدير الأعلى بسبب مكتوب، ولا تنتقل وحدها
   let rulesWhy: string | null = null;
-  if (out.rules_locked) {
-    if (b.auto === true) throw new Fail(VERSION_HOLD_AR.rules, 409, 'rules_locked');
-    rulesWhy = rulesLock(a, b.rules_reason, c.name);
-  }
+  if (out.rules_locked) rulesWhy = rulesLock(a, b.rules_reason, c.name);
   const fromN = c.program_version_id ? (await db.from('program_versions').select('number').eq('id', c.program_version_id).maybeSingle()).data?.number ?? null : null;
   must(await db.from('cohorts').update({ program_version_id: to.id, ...plan.patch, updated_at: new Date().toISOString() }).eq('id', c.id));
   await audit('admin', a.email, 'cohort.upgrade', 'cohorts', c.id, null, { from: fromN, to: to.number, affected, dropped: plan.dropped, ...(rulesWhy ? { rules_reason: rulesWhy, rules: out.diff.rules } : {}), ...(b.auto === true ? { auto: true } : {}) });
   if (lock?.override) await audit('admin', a.email, 'rubric.lock-override', 'cohorts', c.id, { rubric_fingerprint: lock.before }, { rubric_fingerprint: lock.after, reason: lock.reason, upgrade_to: to.number });
   return out;
 }
+/** مواعيد معالم الدفعة كما تحسبها نسخة، توقيعًا يُقارن */
+const dueSig = (c: any, data: any) => JSON.stringify(milestoneStatuses(pinnedMilestones([], data) as any, { stages: data?.stages || [], cohort: c })
+  .map((m: any) => [m.id, m.planned_due]).sort((x: any, y: any) => String(x[0]).localeCompare(String(y[0]))));
 /** ما تفعله الترقية إلى نسخة (محفوظة أو ستُحفظ) بدفعة: قراءة وحدها. تقرؤه الترقية ومعاينة النشر */
 async function upgradeView(c: any, to: { id: string | null; number: number; label: string; data: any }): Promise<any> {
   let from;
   if (c.program_version_id) from = (await db.from('program_versions').select('data').eq('id', c.program_version_id).single()).data?.data;
   else from = await snapshotData(c.program_id, await liveRows(c.program_id));
   // نسخة أقدم من ترحيل المعالم لا تحملها، فأعضاؤها على ما في البرنامج الحي: يُقارن به
-  if (!Array.isArray(from?.milestones) || !from?.final_eval) from = { ...(await withRules(c.program_id, {})), ...from };
+  // والهدف كذلك: ترقية إلى نسخة لا تحملها تعني قراءة البرنامج الحي، فلا يفلت تغيير القواعد من المقارنة والقفل
+  const full = (x: any) => Array.isArray(x?.milestones) && !!x?.final_eval;
+  const live = full(from) && full(to.data) ? null : await withRules(c.program_id, {});
+  if (!full(from)) from = { ...live, ...from };
+  const target = full(to.data) ? to.data : { ...live, ...to.data };
   const plan = upgradePlan({ cohort: c, from, to: to.data });
-  plan.diff = versionDiff(from, to.data);
+  plan.diff = versionDiff(from, target);
   // مرحلة موقوفة لهذه الدفعة تصير محمية في النسخة الهدف (بند يحسمه النظام أو بوابة): الإيقاف يُسقط بندها من رحلة كل عضو،
   // فلا تُرقّى قبل أن يعيدها المدير من تبويب «الرحلة» بأثرها (الإعفاء أو الإعادة، القرار 12)
   const offBlocked = planUpgradeBlock({ stages: to.data?.stages || [], requirements: to.data?.requirements || [], schedule: plan.patch.schedule });
@@ -1269,13 +1275,17 @@ async function upgradeView(c: any, to: { id: string | null; number: number; labe
   // (بتخصيص الدفعة فوقه) والدفعة مقفلة: المعاينة تعلن ذلك، والتأكيد يلزمه سبب مكتوب ويُسجَّل التجاوز ببصمتيه
   const fromSettings = c.program_version_id ? from?.capstone_settings || null : ((await db.from('programs').select('capstone_settings').eq('id', c.program_id).maybeSingle()).data as any)?.capstone_settings || null;
   const R = await import('./capstone-settings.ts');
-  const rubricBefore = capstoneSettingsFor(c, fromSettings).rubric;
-  const rubricAfter = capstoneSettingsFor(c, to.data?.capstone_settings || null).rubric;
+  const before = capstoneSettingsFor(c, fromSettings), after = capstoneSettingsFor(c, to.data?.capstone_settings || null);
+  const rubricBefore = before.rubric, rubricAfter = after.rubric;
+  // حد وثيقة المبادرة حد اجتياز كغيره، ويسكن إعداد الوثيقة: يُعرض ويُقفل مع قواعد التقييم
+  if (before.doc_threshold !== after.doc_threshold) (plan.diff as any).rules = [...((plan.diff as any).rules || []), `حد وثيقة المبادرة من ${before.doc_threshold} إلى ${after.doc_threshold}`];
   const rubricMoves = rubricDefFingerprint(rubricBefore) !== rubricDefFingerprint(rubricAfter);
   const rubricLocked = rubricMoves && (await R.cohortRubricLock(c.id)).locked;
   const begun = startedCohort(c);
+  // الموعد يتحرك أيضًا بمدة مرحلة أو إيقافها وإن لم يُمس المعلم: يُقارن الموعد المحسوب نفسه بالخطتين
+  const marksMove = begun && ((plan.diff as any).milestones?.moves || dueSig(c, from) !== dueSig(plan.patch.schedule !== undefined ? { ...c, schedule: plan.patch.schedule } : c, target));
   const out = { success: true, to: { id: to.id, number: to.number, label: to.label }, diff: plan.diff, dropped: plan.dropped, affected, blocked: plan.blocked || null, ...(c.version_locked === true ? { version_locked: true } : {}),
-    ...(begun && sprintsMove(from, to.data) ? { sprints_move: true } : {}), ...(begun && (plan.diff as any).milestones?.moves ? { marks_move: true } : {}), ...(begun && (plan.diff as any).rules?.length ? { rules_locked: true } : {}), ...(rubricLocked ? { rubric_locked: true } : {}) };
+    ...(begun && sprintsMove(from, to.data) ? { sprints_move: true } : {}), ...(marksMove ? { marks_move: true } : {}), ...(begun && (plan.diff as any).rules?.length ? { rules_locked: true } : {}), ...(rubricLocked ? { rubric_locked: true } : {}) };
   return { out, plan, affected, rubricLocked, rubricBefore, rubricAfter };
 }
 
@@ -1292,7 +1302,7 @@ export async function extraWorkshopReq(a: Admin, cohortId: string, stageKey: str
   const c = isUuid(cohortId) ? must(await db.from('cohorts').select('*').eq('id', cohortId).maybeSingle()) as any : null;
   if (!c) throw new Fail('الدفعة غير موجودة', 404);
   const version = c.program_version_id ? must(await db.from('program_versions').select('id, number, label, data').eq('id', c.program_version_id).maybeSingle()) as any : null;
-  if (!version) throw new Fail('الدفعة بلا نسخة مثبتة من برنامجها. ثبّتها من ملفها أولًا', 409, 'cohort_unpinned');
+  if (!version) throw new Fail('الدفعة بلا نسخة مثبتة من برنامجها. اربطها بنسخة من ملفها أولًا', 409, 'cohort_unpinned');
   const active = (rows: any[]) => (rows || []).filter((r: any) => r.active !== false);
   const stage = active(version.data?.stages).find((s: any) => s.key === stageKey);
   if (!stage) throw new Fail('المرحلة ليست في رحلة هذه الدفعة', 404, 'stage_missing');
@@ -1303,11 +1313,12 @@ export async function extraWorkshopReq(a: Admin, cohortId: string, stageKey: str
   if (inStage.length) throw new Fail('في هذه المرحلة نشاط حضور. أضف الورشة إليه من بطاقة المرحلة', 400, 'stage_has_attendance');
   if (!create) return { req: null };
   const latest = await latestVersion(c.program_id);
-  if (latest && latest.id !== version.id) throw new Fail('الدفعة على نسخة أقدم من برنامجها. رقِّها إلى أحدث نسخة من ملفها، ثم أضف الورشة', 409, 'cohort_behind');
+  if (latest && latest.id !== version.id) throw new Fail('الدفعة على نسخة أقدم من برنامجها. راجع أثر الترقية ورقِّها من ملفها، ثم أضف الورشة', 409, 'cohort_behind');
   const live = await liveRows(c.program_id);
   let req = active(live.requirements).find((r: any) => r.stage_key === stageKey && eachWorkshop(r)) || null;
   // مسودة البرنامج تطابق نسخة الدفعة، إلا نشاط الورش الإضافية نفسه إن بقي من طلب انقطع قبل حفظ نسخته
-  const d = versionDiff(version.data, await withRules(c.program_id, programSnapshot(live.stages, live.requirements)));
+  // المراحل والبنود وحدها: معالم المسودة وقواعد تقييمها لا تمنع الورشة ولا تُنشر معها، فالنسخة الجديدة تأخذهما من نسخة الدفعة (over)
+  const d = programDiff(version.data, programSnapshot(live.stages, live.requirements));
   const extra = d.added.filter((x: any) => x.code !== req?.code);
   if (diffTouched({ ...d, added: extra })) {
     throw new Fail('في رحلة البرنامج تعديلات لم تُحفظ نسخةً بعد. احفظها نسخة ورقِّ الدفعة إليها (أو تراجع عنها) من «البرامج»، ثم أضف الورشة', 409, 'program_draft');
@@ -1338,7 +1349,10 @@ export async function extraWorkshopReq(a: Admin, cohortId: string, stageKey: str
   const after = await liveRows(c.program_id);
   const block = await versionBlock(after);
   if (block) throw new Fail(block.msg, 400, block.code);
-  const v = await snapshotVersion(a, c.program_id, `${EXTRA_WORKSHOPS_TITLE} في «${stage.title_ar || stageKey}»`);
+  const over: Record<string, any> = {};
+  for (const k of ['milestones', 'milestone_stages', 'final_eval']) if (version.data?.[k] !== undefined) over[k] = version.data[k];
+  over.capstone_settings = capstoneSettingsDiff({ ...(liveSettings || {}), doc_threshold: capstoneConfig(version.data?.capstone_settings || null).doc_threshold });
+  const v = await snapshotVersion(a, c.program_id, `${EXTRA_WORKSHOPS_TITLE} في «${stage.title_ar || stageKey}»`, { over });
   await audit('admin', a.email, 'program.version', 'program_versions', v.id, null, { number: v.number, label: v.label, auto: 'workshop.extra' });
   // النسخة الجديدة = نسخة الدفعة ومعها النشاط الخامد وحده، فالتثبيت لا يغيّر على أعضائها شيئًا ولا يُسقط من إعدادها شيئًا
   must(await db.from('cohorts').update({ program_version_id: v.id, updated_at: new Date().toISOString() }).eq('id', c.id));
@@ -1374,7 +1388,7 @@ export async function cohortEnroll(a: Admin, b: Body) {
   const ids = [...new Set((Array.isArray(b.participant_ids) ? b.participant_ids : []).filter(isUuid))].slice(0, 500) as string[];
   if (!ids.length) throw new Fail('اختر مشاركًا واحدًا على الأقل');
   await refuseDemo(ids);
-  const finished = await finishedMovers(ids, c as any);
+  const { finished, graduates } = await finishedMovers(ids, c as any);
   const choose = needsInitiativeChoice(finished, b.initiative);
   // حارس النقل كما في حفظ الدفعة (P1): من له تقدم وتنقله الإلحاقة إلى دفعة على برنامج آخر يفقد رحلته، فلا يُنقل بصمت
   if (b.confirm_move !== true || choose) {
@@ -1392,7 +1406,7 @@ export async function cohortEnroll(a: Admin, b: Body) {
       throw new Fail(text.filter(Boolean).join(' '), 409, 'confirm_move', extra);
     }
   }
-  const initiatives = moveArchiver(a.email, finished, b.initiative);
+  const initiatives = moveArchiver(a.email, finished, b.initiative, graduates);
   // من ينتقل فعلًا (إلحاق قائم في دفعة غير الهدف): تمديد مواعيد مراحله مُنح لنافذة دفعته السابقة، فيُلغى بعد النقل
   const movedIds = await movingFrom(ids, c.id);
   // النقل الذري (تصور المرحلة 4، م4، ترحيل 20261129240000): لكل مشارك في معاملة واحدة سحب إلحاقاته وإلحاقه بالهدف وحذف

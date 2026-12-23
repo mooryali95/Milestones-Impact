@@ -202,6 +202,8 @@ export function FinalConfig({ program, onClose }) {
         <h3>التقييم الختامي: «{program.name}» <small className="la-muted">· إصدار المعادلة {c.version}{c.effective_from ? ` منذ ${when(c.effective_from)}` : ''}</small></h3>
         <p className="la-muted">الأوزان نسبية (المجموع {total}). قبل انتهاء الدفعة يُعاد توزيع وزن المكوّن الغائب؛ وبعدها يُحسب المشروع والقياس الغائبان صفرًا بإعلان. كل حفظ يرفع الإصدار، والتقييمات المرفوعة تبقى بلقطة إصدارها.</p>
         <p className="la-note" role="note">{VERSION_FLOW_AR.rules}</p>
+        {/* فُتح من ملف دفعة: ما هنا مسودة البرنامج، وقواعد الدفعة قواعد نسختها */}
+        {program.forCohort?.program_version_id && <p className="la-note" role="note" data-testid="final-cohort-note">{VERSION_FLOW_AR.rulesCohort(program.forCohort.name, program.versions?.find((x) => x.id === program.forCohort.program_version_id)?.number)}</p>}
         {Object.entries(FINAL_COMPONENT_AR).map(([k, l]) => (
           <label key={k} className="field"><span>{l}</span><input type="number" min="0" max="100" value={c.weights[k]} onChange={(e) => w(k, e.target.value)} /></label>
         ))}

@@ -117,7 +117,10 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
       ilike: (c: string, v: string) => { const re = likeRe(v, 'i'); filters.push((r) => r[c] != null && re.test(String(r[c]))); return q; },
       neq: (c: string, v: unknown) => { filters.push((r) => get(r, c) !== v); return q; },
       in: (c: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[c])); return q; },
-      contains: (c: string, v: any) => { filters.push((r) => Array.isArray(v) ? v.every((x) => (r[c] || []).includes(x)) : Object.entries(v || {}).every(([k, x]) => (r[c] || {})[k] === x)); return q; },
+      contains: (c: string, v: any) => {
+        // نص JSON لمصفوفة كائنات (cs.[{"k":"v"}]): كل كائن مطلوب يحويه أحد عناصر العمود
+        if (typeof v === 'string') { const want = JSON.parse(v) as Row[]; filters.push((r) => want.every((w) => (r[c] || []).some((x: Row) => Object.entries(w).every(([k, y]) => x?.[k] === y)))); return q; }
+        filters.push((r) => Array.isArray(v) ? v.every((x) => (r[c] || []).includes(x)) : Object.entries(v || {}).every(([k, x]) => (r[c] || {})[k] === x)); return q; },
       is: (c: string, v: unknown) => { filters.push((r) => (r[c] ?? null) === v); return q; },
       not: (c: string, o: string, v: unknown) => {
         if (o === 'is') filters.push((r) => (get(r, c) ?? null) !== v);

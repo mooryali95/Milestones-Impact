@@ -6729,10 +6729,16 @@ begin
   end if;
 
   -- الشهادة لا تُحذف: سارية المكرر تصير replaced إن كان للباقي سارية في البرنامج نفسه (فهرس certificates_one_valid)، ثم تنتقل كما هي بسجل replaced_by
-  for r in select to_jsonb(x) j, x.id from leaders.certificates x
-            where x.participant_id = p_dup and x.status = 'valid'
-              and exists (select 1 from leaders.certificates y where y.participant_id = p_keep and y.status = 'valid'
-                            and coalesce(y.snapshot ->> 'program_id', '') = coalesce(x.snapshot ->> 'program_id', '')) loop
+  -- وبرنامج القديمة بلا program_id كما يشتقه الخادم (programOfCert): آخر ختامي ناجح قبل إصدارها، ثم إلحاقه يومها، وما لا يُعرف يطابق أي برنامج
+  for r in with certs as (
+              select x.id, x.participant_id pid, to_jsonb(x) j, coalesce(nullif(x.snapshot ->> 'program_id', ''),
+                (select f.program_id::text from leaders.final_evaluations f where f.participant_id = x.participant_id and f.status = 'approved' and f.decision in ('pass', 'pass_notes')
+                   and f.decided_at <= coalesce((x.snapshot ->> 'first_issued_at')::timestamptz, x.issued_at) order by f.decided_at desc limit 1),
+                (select h.program_id::text from leaders.enrollments e join leaders.cohorts h on h.id = e.cohort_id where e.participant_id = x.participant_id and h.program_id is not null
+                   and e.created_at <= coalesce((x.snapshot ->> 'first_issued_at')::timestamptz, x.issued_at) order by e.created_at desc limit 1)) prog
+                from leaders.certificates x where x.participant_id in (p_keep, p_dup) and x.status = 'valid')
+            select dc.j, dc.id from certs dc where dc.pid = p_dup
+              and exists (select 1 from certs kc where kc.pid = p_keep and (kc.prog = dc.prog or kc.prog is null or dc.prog is null)) loop
     perform leaders.merge_note_set(mid, 'leaders.certificates', 'status', r.j, to_jsonb('replaced'::text));
     update leaders.certificates set status = 'replaced' where id = r.id;
   end loop;

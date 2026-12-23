@@ -181,3 +181,23 @@ Deno.test('المرحلة واحدة في الشاشة والملف: stageOf ل�
   }
   assertEquals(stageOf({ status: 'withdrawn', stage: 'التدريب' }), PARTICIPANT_STATUS.withdrawn);
 });
+
+Deno.test('المبادرة المعتمدة لبرنامج سابق تبقى في سجل الجهة وأثرها وأرقام دفعتها، وتُحجب بمفتاح المبادرات، والاسم لمن يرى القائمة', async () => {
+  const { tables, fake } = world();
+  try {
+    const capstone = { participant_id: U(2), status: 'approved', approved_at: ago(100), snapshot: { meta: { initiative: 'مكتب المشاريع' }, cost: { withContingency: 5000 }, benefits: [], plan: [] } };
+    const archive = (id: string, n: number, context: Record<string, unknown>) => ({ id, participant_id: U(n), created_at: ago(5), context, capstone, updates: [], 'archived->context': context, 'archived->capstone': capstone,
+      participants: tables.participants.find((p) => p.id === U(n)) });
+    tables.capstone_resets = [archive('r1', 2, { reason: 'new_program', cohort_id: C1 }), archive('r2', 7, { reason: 'new_program', cohort_id: COTHER }), archive('r3', 3, {})];
+    const d: any = await CO.dashboard(coord());
+    const prev = d.initiatives.filter((x: any) => x.archive_id);
+    assertEquals(prev.map((x: any) => [x.archive_id, x.participant_id, x.initiative, x.status, x.cohort_id, x.cost]), [['r1', U(2), 'مكتب المشاريع', 'approved', C1, 5000]]);
+    assertEquals([d.kpis.initiatives_approved, d.by_cohort[0].kpis.initiatives_approved, d.outcomes.approved, d.by_cohort[0].outcomes.approved], [1, 1, 1, 1]);
+    const anon: any = await CO.dashboard(coord({ list: false, activity: true }, 'executive'));
+    assertEquals(anon.initiatives.map((x: any) => [x.archive_id, x.participant_id, x.full_name]), [['r1', null, null]]);
+    // رؤية الجهة من أحدث دفعاتها (visibilityOfOrg)
+    tables.cohorts.find((x) => x.id === CEMPTY)!.visibility = { coord_initiatives: false };
+    const off: any = await CO.dashboard(coord());
+    assertEquals([off.initiatives, off.kpis.initiatives_approved], [[], null]);
+  } finally { fake.restore(); }
+});

@@ -39,7 +39,8 @@ describe('الخادم', () => {
     expect(read('supabase/functions/leaders-api/programs.ts')).toMatch(/export async function runningCohort\(programId: string \| null, \{ live = false \} = \{\}\)/);
     // من يعتمد يقفله أي دفعة جارية. والأوزان تُقفل على من يقرؤها حية، ومن هو على نسخة تحميه ترقيته (rulesLock بالشرط نفسه)
     expect(f).toMatch(/const who = APPROVAL_KEYS\.some\(/);
-    expect(read('supabase/functions/leaders-api/programs.ts')).toMatch(/if \(out\.rules_locked\) \{\n\s+if \(b\.auto === true\) throw[\s\S]{0,120}?rulesWhy = rulesLock\(a, b\.rules_reason, c\.name\);/);
+    // والتلقائي لا يكتب إن بقي مانع واحد (publishHold، ومنه القواعد)، واليدوي بقفل المدير الأعلى والسبب، والمنع قبل الكتابة
+    expect(read('supabase/functions/leaders-api/programs.ts')).toMatch(/const hold = b\.auto === true \? publishHold\(out\) : '';\n\s+if \(hold\) throw[\s\S]{0,700}?if \(out\.rules_locked\) rulesWhy = rulesLock\(a, b\.rules_reason, c\.name\);[\s\S]{0,400}?db\.from\('cohorts'\)\.update/);
   });
   it('القاعة: القائمة والفتح والتبديل على المنشور وحده', () => {
     const h = read('supabase/functions/leaders-api/hall.ts');

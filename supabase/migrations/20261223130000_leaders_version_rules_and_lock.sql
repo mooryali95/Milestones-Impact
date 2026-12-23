@@ -4,8 +4,8 @@
 -- deploy-gate: tolerant الدالة الأقدم لا تقرأ الحقلين ولا العمود. والدالة الجديدة قبله تقرأ المعالم والقواعد من البرنامج الحي لنسخة
 -- لا تحملهما كما كانت، ويرد حفظ التثبيت برسالة بلا أثر.
 -- 1) cohorts.version_locked: دفعة ثبّتها المدير لا تنتقل إلى نسخة أحدث عند النشر. الأصل كما كان: التحديث الآمن تلقائي.
--- 2) النسخ التي تعمل بها دفعة، وأحدث نسخة لكل برنامج، تأخذ معالمها وقواعد تقييمها كما هي الآن: وهو ما يقرؤه أعضاؤها اليوم
---    بالضبط، فلا يتغير موعد ولا وزن ولا درجة. وما يُعدَّل بعده في البرنامج مسودة حتى تُنشر نسخة.
+-- 2) كل نسخة لا تحمل معالمها وقواعد تقييمها تأخذها كما هي الآن: وهو ما يقرؤه أعضاء دفعاتها اليوم بالضبط، فلا يتغير موعد ولا
+--    وزن ولا درجة. والنسخ غير العاملة معها، فلا تُختار لدفعة نسخة تقرأ المسودة. واسترجاع نسخة قديمة يعيد معالم يوم الترحيل. وما يُعدَّل بعده في البرنامج مسودة حتى تُنشر نسخة.
 --    من يعتمد التقييم (approval وcommittee وcommittee_size) لا يُجمَّد (version-rules.js APPROVAL_KEYS).
 -- لا يمس مرحلة ولا بندًا ولا مشاركًا ولا تقييمًا. آمن لإعادة التشغيل: نسخة تحمل الحقلين لا تُمس.
 -- restore: في معاملة واحدة: set_config('leaders.program_version_fix','on',true) ثم
@@ -16,9 +16,7 @@ comment on column leaders.cohorts.version_locked is 'ثبّتها المدير �
 
 create table if not exists leaders.backup_20261223_version_rules as
   select v.id, v.program_id, v.number, v.data from leaders.program_versions v
-   where not (v.data ? 'milestones' and v.data ? 'final_eval')
-     and (exists (select 1 from leaders.cohorts c where c.program_version_id = v.id)
-       or v.number = (select max(x.number) from leaders.program_versions x where x.program_id = v.program_id));
+   where not (v.data ? 'milestones' and v.data ? 'final_eval');
 alter table leaders.backup_20261223_version_rules enable row level security;
 revoke all on leaders.backup_20261223_version_rules from public;
 do $$ declare r text; begin
@@ -44,9 +42,7 @@ begin
            coalesce(case when jsonb_typeof(p.final_eval) = 'object' then p.final_eval end, '{}'::jsonb) - 'approval' - 'committee' - 'committee_size') end
     from leaders.programs p
    where p.id = v.program_id
-     and not (v.data ? 'milestones' and v.data ? 'final_eval')
-     and (exists (select 1 from leaders.cohorts c where c.program_version_id = v.id)
-       or v.number = (select max(x.number) from leaders.program_versions x where x.program_id = v.program_id));
+     and not (v.data ? 'milestones' and v.data ? 'final_eval');
   get diagnostics n = row_count;
   perform set_config('leaders.program_version_fix', '', true);
   raise notice 'version rules: program_versions %', n;

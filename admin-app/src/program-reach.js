@@ -47,7 +47,7 @@ const cohortLine = (r) => `«${r.name}»${r.pinned ? ` على النسخة ${r.v
 /** الجمل التي يقرؤها المشرف في محرر الرحلة: لا يقول «يظهر فورًا» إلا لدفعة يصلها فعلًا */
 export function journeyAudienceAr(a) {
   const out = [];
-  if (a.immediate.length) out.push({ tone: 'warn', text: `يصل ما تحرره هنا فورًا إلى ${a.immediate.length === 1 ? 'الدفعة غير المثبتة' : 'الدفعات غير المثبتة'}: ${a.immediate.map(cohortLine).join('، ')}. ثبّتها على نسخة من «البرامج والدفعات» لتحميها.` });
+  if (a.immediate.length) out.push({ tone: 'warn', text: `يصل ما تحرره هنا فورًا إلى ${a.immediate.length === 1 ? 'الدفعة غير المثبتة' : 'الدفعات غير المثبتة'}: ${a.immediate.map(cohortLine).join('، ')}. اربطها بنسخة من «البرامج والدفعات» لتحميها.` });
   out.push({ tone: 'info', text: a.pinned.length
     ? `${VERSION_FLOW_AR.draft} ${a.pinned.length === 1 ? 'الدفعة القائمة' : 'الدفعات القائمة'}: ${a.pinned.map(cohortLine).join('، ')}.`
     : 'ما تحرره هنا مسودة البرنامج، ولا دفعة عليه الآن. الدفعة الجديدة تُثبَّت على آخر نسخة محفوظة منه، فاحفظ نسخة بعد التعديل.' });

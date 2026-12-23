@@ -83,6 +83,21 @@ describe('شهادة الإتمام: الخطأ غير «قيد الإصدار»
     expect(others.textContent).toContain('MI-1');
     expect(others.querySelectorAll('button')).toHaveLength(1);
   });
+  it('في برنامج جديد لم ينهه (expecting=false): شهادة برنامجه السابق تبقى، ولا بطاقة ولا خطأ لمن لا شهادة له، وتُسأل من جديد حين ينهيه', async () => {
+    const mountFor = async (r, expecting) => { reply = () => Promise.resolve(r); await mount(<CertificateCard participant={participant} expecting={expecting} />); await flush(); };
+    await mountFor({ success: true, certificate: { serial: 'MI-1', program_ar: 'برنامج أ' } }, false);
+    expect(host.textContent).toContain('MI-1');
+    act(() => root.unmount()); host.remove();
+    await mountFor({ success: false, message: 'تعذّر' }, false);
+    expect(host.innerHTML).toBe('');
+    act(() => root.unmount()); host.remove();
+    await mountFor({ success: true, certificate: null }, false);
+    expect(host.innerHTML).toBe('');
+    reply = () => Promise.resolve({ success: true, certificate: { serial: 'MI-2' } });
+    await act(async () => root.render(<CertificateCard participant={participant} expecting />));
+    await flush();
+    expect(host.textContent).toContain('MI-2');
+  });
   it('لم تصدر بعد (نجاح بلا شهادة): «قيد الإصدار» كما كان', async () => {
     reply = () => Promise.resolve({ success: true, certificate: null });
     await mount(<CertificateCard participant={participant} />);

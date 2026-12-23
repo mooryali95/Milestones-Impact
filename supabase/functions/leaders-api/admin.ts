@@ -56,7 +56,7 @@ import { lastActive } from './last-active.js';
 import * as OB from './observations.ts';
 import { cleanStatusReason, MODEL_RETURN_COUNT, RULES, statusNeedsReason } from './notice-rules.js';
 import { missingTable } from './missing-column.ts';
-import { archiveInitiative } from './initiative-archive.ts';
+import { archiveInitiative, missedArchive } from './initiative-archive.ts';
 import { canRequestRetake, openRetake, RETAKE_MAIL_SUBJECT, retakeReason, retakeText } from './retake.js';
 import { onboardingOf, servedTotal } from './onboarding.js';
 import { appSettings } from './settings.ts';
@@ -2417,7 +2417,7 @@ export async function requirementMove(a: Admin, b: Body) {
   const { data: versions } = await db.from('program_versions').select('id, data').eq('program_id', pid);
   const frozen = (versions || []).filter((v: any) => (v.data?.requirements || []).some((r: any) => String(r.id) === id)).length;
   if ((done || frozen) && !b.confirm) {
-    const lines = [done ? `أكمله ${done} مشاركًا أو بدأه في مرحلته الحالية، ويبقى تقدمهم محفوظًا.` : '', frozen ? `هو في ${frozen} نسخة محفوظة؛ الدفعات المثبتة عليها لا تتأثر حتى ترقيتها.` : ''].filter(Boolean);
+    const lines = [done ? `أكمله ${done} مشاركًا أو بدأه في مرحلته الحالية، ويبقى تقدمهم محفوظًا.` : '', frozen ? `هو في ${frozen} نسخة محفوظة؛ الدفعات التي عليها لا يصلها النقل حتى تنشر نسخة.` : ''].filter(Boolean);
     throw new Fail(lines.join(' '), 409, 'confirm', { progress: done || 0, versions: frozen });
   }
   await withGuard(pid, (list) => list);
@@ -2632,10 +2632,12 @@ export async function reminders(b: Record<string, any>) {
 // الأرشفة والحذف من مصدر واحد مع الانتقال إلى برنامج جديد (initiative-archive.ts)
 export async function resetInitiative(a: Admin, b: Body) {
   if (!isUuid(b.participant_id)) throw new Fail('المشارك غير موجود', 404);
-  const p = must(await db.from('participants').select('id, full_name').eq('id', b.participant_id).maybeSingle()) as any;
+  const p = must(await db.from('participants').select('id, full_name, organization_id').eq('id', b.participant_id).maybeSingle()) as any;
   if (!p) throw new Fail('المشارك غير موجود', 404);
   if (String(b.confirm_name || '').trim() !== String(p.full_name || '').trim()) throw new Fail('اكتب اسم المشارك كما هو في ملفه للتأكيد', 400, 'confirm_name');
-  const r = await archiveInitiative(p.id, a.email);
+  // مبادرة برنامج أنهاه ولم تُؤرشف عند انتقاله تُحفظ هنا مبادرة سابقة، فلا تخرج من ملفه ولا من أثر جهته
+  const { cohort } = await cohortOf(p) as any;
+  const r = await archiveInitiative(p.id, a.email, await missedArchive(p.id, cohort || null));
   if (r.empty) return { success: true, empty: true, counts: r.counts };
   await audit('admin', a.email, 'capstone.reset', 'participants', p.id, { archive_id: r.archive_id, counts: r.counts }, null);
   return { success: true, archive_id: r.archive_id, counts: r.counts };

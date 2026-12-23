@@ -7,9 +7,11 @@
 import { audit, CONFIG, db, Fail, hash, logConsent, mailButton, must, randomToken, mailLater, sendMail } from './core.ts';
 import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { award } from './participant.ts';
-import { simulated } from './counting.ts';
+import { orgVisible, simulated } from './counting.ts';
 import { missingColumn } from './missing-column.ts';
 import { approvedArchives } from './initiative-archive.ts';
+import { STATUS_TITLES } from './capstone.js';
+import { capstoneStage, initiativeStageLabel, stageCtxOf } from './capstone-stage.js';
 import { isEmail, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail } from './logic.js';
 import {
   BENEFIT_PLAN_V, benefitPlanDiff, benefitsFromVersion, benefitsOf, CHECKPOINTS, cleanUpdate, HEALTH, latestState, M_STATUS, periodOf, portfolioOutcomes, saveTarget, trackingPlan, trackingSummary,
@@ -207,11 +209,31 @@ export async function verifySubmit(b: Body) {
 }
 
 // ── الإدارة والجهة: الأثر على مستوى المحفظة ──
+// المبادرات المعتمدة المؤرشفة ببدء برنامج جديد، بملخص متابعتها. المشارك من صف الأرشيف لا من داخله: الدمج ينقل الصف وحده
+async function archivedApproved(filter: (q: any) => any) {
+  return (await approvedArchives(filter, 'participants!inner(full_name, organization_id, organization_name, work_scope)')).filter((r) => r.capstone?.snapshot)
+    .map((r) => ({ ...r.capstone, participant_id: r.participant_id, participants: r.participants, archive_id: r.id, archived_cohort: r.context?.cohort_id || null,
+      summary: trackingSummary(trackingPlan(r.capstone.snapshot, r.capstone.approved_at), r.updates || [], r.capstone.approved_at) }));
+}
+// صفوفها في سجل مبادرات الجهة ببوابتها، بشكل صف orgList نفسه ومعها archive_id: للعرض وأرقام المعتمد والأثر، ولا وثيقة تُفتح منها
+export async function orgPrevious(orgId: string) {
+  const rows = await archivedApproved((q) => orgVisible(q.eq('participants.organization_id', orgId), 'participants'));
+  return rows.map((c: any) => {
+    const st = capstoneStage({ status: 'approved' }, stageCtxOf(c));
+    return {
+      participant_id: c.participant_id, full_name: c.participants?.full_name || null, archive_id: c.archive_id, cohort_id: c.archived_cohort,
+      initiative: c.snapshot?.meta?.initiative || null, objective: null, scope: c.participants?.work_scope || null, status: 'approved', status_title: STATUS_TITLES.approved,
+      stage: { key: 'approved', label: initiativeStageLabel('approved', null), tone: st.tone, appeal_label: null }, fully_complete: false, readiness: null,
+      approved_at: c.approved_at || null, submitted_at: c.submitted_at || null, updated_at: c.updated_at || null, waiting_since: null, waited_days: null, waiting: null,
+      cost: c.snapshot?.cost?.withContingency ?? null, tracking: c.summary,
+      benefits: (c.snapshot?.sections || []).find((s: any) => s.key === 'benefits-register')?.fields?.find((f: any) => f.key === 'benefits')?.value?.length ?? null,
+    };
+  });
+}
 async function outcomeRows(filter: (q: any) => any) {
   const caps = must(await filter(db.from('capstones').select('participant_id, status, approved_at, snapshot, participants!inner(full_name, organization_id, organization_name, work_scope)').eq('status', 'approved'))) as any[] ?? [];
   // ومن أنهى برنامجًا وبدأ آخر بمبادرة جديدة: مبادرته السابقة المعتمدة في الأرشيف بتحديثاتها، فلا تختفي من أثر جهته
-  const archived = (await approvedArchives(filter, 'participants!inner(full_name, organization_id, organization_name, work_scope)')).filter((r) => r.capstone?.snapshot)
-    .map((r) => ({ ...r.capstone, participants: r.participants, archive_id: r.id, summary: trackingSummary(trackingPlan(r.capstone.snapshot, r.capstone.approved_at), r.updates || [], r.capstone.approved_at) }));
+  const archived = await archivedApproved(filter);
   const tr = await trackingFor(caps);
   return [...caps, ...archived].map((c) => ({
     participant_id: c.participant_id, archive_id: c.archive_id || null, full_name: c.participants?.full_name, organization: c.participants?.organization_name || null,

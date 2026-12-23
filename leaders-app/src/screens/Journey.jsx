@@ -618,8 +618,9 @@ function NameConfirm({ participant, onConfirmed }) {
   );
 }
 
-// شهادة المشاركة: تظهر لمن أنهى البرنامج أو اعتُمد تقييمه الختامي بنجاح، وتُفتح في نافذة جاهزة للطباعة
-export function CertificateCard({ participant }) {
+// شهادة المشاركة: تظهر لمن أنهى البرنامج أو اعتُمد تقييمه الختامي بنجاح (expecting)، ولكل من له شهادة سارية من برنامج سابق ولو
+// كان في برنامج جديد لم ينهه. وتُفتح في نافذة جاهزة للطباعة
+export function CertificateCard({ participant, expecting = true }) {
   const [cert, setCert] = useState(undefined);
   // شهادة لكل برنامج: الأحدث في البطاقة، وما قبلها أسطر تحتها
   const [others, setOthers] = useState([]);
@@ -630,7 +631,8 @@ export function CertificateCard({ participant }) {
   const load = () => call('certificate').then((r) => {
     if (r?.success) { setLoadErr(''); setCert(r.certificate || null); setOthers((r.certificates || []).slice(1)); } else setLoadErr(r?.message || 'تعذّر التحقق من شهادتك الآن.');
   }, () => setLoadErr('تعذّر التحقق من شهادتك الآن.'));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [expecting]);
+  if (!expecting && !cert) return null;
   if (cert === undefined && !loadErr) return null;
   if (cert === undefined) {
     return (
@@ -1296,7 +1298,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
               {fin.review && ` ولطلب مراجعة القرار: الطريقة والمهلة في «${howTitle(me.pass_checklist)}» أدناه.`}</p>}
           </div></div>
       )}
-      {(participant.status === 'completed' || ['pass', 'pass_notes'].includes(me.final?.decision)) && <CertificateCard participant={participant} />}
+      <CertificateCard participant={participant} expecting={participant.status === 'completed' || ['pass', 'pass_notes'].includes(me.final?.decision)} />
       {participant.is_demo && approved && <DemoCertificateCard />}
       <RateExpert />
       {approved && <SusCard call={call} initial={susFirst} />}

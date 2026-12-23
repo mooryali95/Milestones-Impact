@@ -8,6 +8,7 @@ const I = await import('./initiative-archive.ts');
 const T = await import('./tracking.ts');
 const PP = await import('./public-profile.ts');
 const C = await import('./capstone.ts');
+const AD = await import('./admin.ts');
 const { Fail } = await import('./core.ts');
 
 type Row = Record<string, any>;
@@ -19,7 +20,7 @@ const snapshot = { meta: { initiative: 'مكتب المشاريع' }, benefits: 
 const embed: FakeOpts['embed'] = (table, r, t) => {
   if (table === 'capstone_resets') {
     const c = r.archived;
-    return { context: c.context, capstone: c.capstone, updates: c.capstone_updates, 'archived->context': c.context || {}, 'archived->capstone': c.capstone || {}, 'archived->capstone->snapshot->issued': c.capstone?.snapshot?.issued || {}, participants: t.participants.find((p) => p.id === r.participant_id) };
+    return { context: c.context, capstone: c.capstone, updates: c.capstone_updates, versions: c.capstone_versions, 'archived->capstone_versions': c.capstone_versions || [], 'archived->context': c.context || {}, 'archived->capstone': c.capstone || {}, 'archived->capstone->snapshot->issued': c.capstone?.snapshot?.issued || {}, participants: t.participants.find((p) => p.id === r.participant_id) };
   }
   if (table === 'capstones') return { participants: t.participants.find((p) => p.id === r.participant_id) };
   return null;
@@ -145,4 +146,99 @@ Deno.test('بصمة وثيقة البرنامج السابق المطبوعة ت
   assertEquals(t.capstones.map((c) => c.participant_id), [MID]);
   assertEquals((await C.verifyDoc({ fingerprint: fp }, { ip: null, ua: null }) as any).found, true);
   assertEquals((await C.verifyDoc({ fingerprint: '1111-2222-3333-4444' }, { ip: null, ua: null }) as any).found, false);
+});
+
+Deno.test('نسخة معتمدة سابقة من وثيقة مؤرشفة: «مسجلة وصدر بعدها تحديث» كما كانت قبل الأرشفة، بلا محتوى', async () => {
+  const t = world();
+  const v = (version: number, fingerprint: string, over: Row = {}) => ({ id: `v${version}`, participant_id: DONE, version, kind: 'update', outcome: null, fingerprint, created_at: `2026-05-2${version}T00:00:00Z`, ...over });
+  t.capstone_versions = [v(2, 'AAAA-0000-0000-0001', { kind: 'approve' }), v(3, 'AAAA-0000-0000-0002', { outcome: 'returned' }), v(4, 'AAAA-0000-0000-0003')];
+  await move([DONE], { confirm_move: true, initiative: 'new' });
+  const check = async (fingerprint: string) => await C.verifyDoc({ fingerprint }, { ip: null, ua: null }) as any;
+  const r = await check('AAAA-0000-0000-0001');
+  assertEquals([r.found, r.registered, JSON.stringify(r).includes('مكتب المشاريع')], [true, true, false]);
+  // المعادة لم تصدر، والأخيرة ليست سابقة
+  for (const fp of ['AAAA-0000-0000-0002', 'AAAA-0000-0000-0003']) assertEquals((await check(fp)).found, false);
+});
+
+Deno.test('من أنهى برنامجه تعود حالته «في البرنامج» بنقله، له مبادرة أو لا، وغيره لا تُمس حالته', async () => {
+  for (const [over, rpc] of [[{ initiative: 'new' }, transfer()], [{ initiative: 'keep' }, undefined]] as [Row, FakeOpts['rpc']][]) {
+    const t = world({ rpc });
+    t.cohort_group_members = []; t.cohort_roles = []; t.cohort_placements = [];
+    await move([DONE, MID], { confirm_move: true, ...over });
+    assertEquals(t.participants.map((p) => p.status), ['enrolled', 'completed']);
+    assertEquals(t.audit_log.filter((x) => x.action === 'participant.status').map((x) => x.entity_id), [DONE]);
+  }
+  const bare = world();
+  bare.capstones = []; bare.model_submissions = [];
+  await move([DONE], { confirm_move: true });
+  assertEquals(bare.participants[0].status, 'enrolled');
+  // دفعة على البرنامج نفسه: ما زال قد أنهاه. والموقوف يبقى موقوفًا
+  const same = world();
+  await move([DONE], {}, CA2);
+  assertEquals(same.participants[0].status, 'completed');
+  const held = world();
+  held.participants[0].status = 'suspended';
+  await move([DONE], { confirm_move: true, initiative: 'new' });
+  assertEquals(held.participants[0].status, 'suspended');
+});
+
+Deno.test('تعذّرت الأرشفة عند النقل ثم صُفّرت المبادرة من الملف: تُحفظ مبادرة سابقة بسياقها، والتصفير بعدها نسخة استرجاع', async () => {
+  let down = true;
+  const t = world({ fail: (table, op) => (down && table === 'capstone_resets' && op.kind === 'insert' ? { code: '57014', message: 'timeout' } : null) });
+  await move([DONE], { confirm_move: true, initiative: 'new' });
+  down = false;
+  const reset = () => AD.resetInitiative(admin, { participant_id: DONE, confirm_name: 'سارة' }) as Promise<any>;
+  await reset();
+  const [x] = await I.previousInitiatives(DONE);
+  assertEquals([x.title, x.program, x.cohort, x.status], ['مكتب المشاريع', 'برنامج أ', 'دفعة الربيع', 'approved']);
+  t.capstones.push({ participant_id: DONE, status: 'draft', snapshot: null });
+  await reset();
+  assertEquals([t.capstone_resets.length, t.capstone_resets[1].archived.context], [2, undefined]);
+  // ومن لم ينتقل: التصفير كما كان
+  const stay = world();
+  await reset();
+  assertEquals(stay.capstone_resets[0].archived.context, undefined);
+});
+
+Deno.test('ختامي البرنامج السابق المعتمد لا يجمّد حقوق المبادرة الجديدة: إعادة التقديم والتظلم متاحان، ومع «الوثيقة نفسها» يبقى مجمّدًا', async () => {
+  const soon = new Date(Date.now() - 864e5).toISOString();
+  const fresh = { status: 'accepted', sponsor_status: null, score: 40, reviewed_at: soon, doc_options: {}, snapshot: null };
+  const setup = async (initiative: string, over: FakeOpts = {}) => {
+    const t = world(over);
+    t.cohorts.find((c) => c.id === CB)!.delivery = { pass: { formula: 2 } };
+    t.capstones = t.capstones.filter((c) => c.participant_id === DONE);
+    await move([DONE], { confirm_move: true, initiative });
+    t.capstones = [{ participant_id: DONE, ...structuredClone(fresh) }];
+    return t;
+  };
+  // get(p) بعد الكتابة يبني الصفحة كلها، وليس محل الاختبار: الحكم بما كُتب
+  const act = (t: Record<string, Row[]>, run: (p: Row) => Promise<unknown>) => run(t.participants[0]).then(() => null, (e) => e?.code || null);
+  let t = await setup('new');
+  await act(t, C.resubmit);
+  assertEquals(t.capstones[0].status, 'returned');
+  t = await setup('new');
+  await act(t, (p) => C.appeal(p, { reason: 'أرى أن درجة فصل المنافع لا تعكس الأدلة المرفقة في الوثيقة' }));
+  assertEquals(t.capstones[0].doc_options.review.appeal.status, 'open');
+  assertEquals(((await C.adminApprovePending(admin, { dry: true })) as any).held, 1);
+  t = await setup('keep');
+  await act(t, C.resubmit);
+  assertEquals(t.capstones[0].status, 'accepted');
+  // ختامي البرنامج الجديد نفسه يجمّدها
+  t = await setup('new');
+  t.final_evaluations.push({ participant_id: DONE, program_id: B, status: 'pending', decision: 'pass' });
+  await act(t, C.resubmit);
+  assertEquals(t.capstones[0].status, 'accepted');
+  // تعذّر قراءة الأرشيف: مجمّدة عند الشك
+  let down = false;
+  t = await setup('new', { fail: (table) => (down && table === 'capstone_resets' ? { code: '57014', message: 'timeout' } : null) });
+  down = true;
+  await act(t, C.resubmit);
+  assertEquals(t.capstones[0].status, 'accepted');
+});
+
+Deno.test('مبادرة سابقة لحساب دُمج: صفها للحساب الباقي لا للمدموج المحفوظ داخل الأرشيف', async () => {
+  const t = world();
+  await move([DONE], { confirm_move: true, initiative: 'new' });
+  t.capstone_resets[0].participant_id = MID;
+  assertEquals((await T.adminOutcomes({}) as any).initiatives.map((x: any) => x.participant_id), [MID]);
 });

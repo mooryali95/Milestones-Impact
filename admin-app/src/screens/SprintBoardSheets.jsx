@@ -208,7 +208,7 @@ export function PublishSheet({ pid, board, d, an, onDone, onClose, onCohort }) {
       foot={done || same ? <>{go}<button type="button" className="btn-sm ghost" onClick={onClose}>تم</button></>
         : <button type="button" className="btn-sm primary" disabled={!r?.success || busy} onClick={publish}>{busy ? 'ينشر…' : `انشر النسخة ${next}`}</button>}>
       {!r ? <Spinner /> : !r.success ? <div className="la-err" role="alert">{r.message}</div> : done ? (
-        <p role="status">النسخة {done.version?.number ?? next} جاهزة للدفعات. {done.upgraded?.length ? `رُقّيت تلقائيًا: ${done.upgraded.map((n) => `«${n}»`).join('، ')}.` : ''} {done.held?.length ? `تنتظر مراجعتك: ${done.held.map((x) => `«${x.name}»`).join('، ')}.` : ''}</p>
+        <p role="status">النسخة {done.version?.number ?? next} جاهزة للدفعات. {done.upgraded?.length ? `رُقّيت تلقائيًا: ${done.upgraded.map((n) => `«${n}»`).join('، ')}.` : ''} {done.held?.length ? `باقية على نسختها: ${done.held.map((x) => `«${x.name}» (${x.reason})`).join('، ')}.` : ''}</p>
       ) : (
         <>
           {same ? <p className="sb-good" role="status">البرنامج منشور كما هو (النسخة {r.latest.number})، ولا تعديل بعده.</p>

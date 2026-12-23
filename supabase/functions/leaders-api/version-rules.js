@@ -6,6 +6,8 @@
 // من يعتمد التقييم (الطريقة وفريق الاعتماد) إدارة لا قياس: لا يُجمَّد ويسري فورًا، فلا يتعطل اعتماد لأن عضوًا غادر.
 import { FINAL_COMPONENT_AR, finalConfig } from './final.js';
 import { programDiff } from './logic.js';
+import { countAr } from './labels.js';
+import { MILESTONE_ANCHOR_AR } from './milestones.js';
 
 export const APPROVAL_KEYS = Object.freeze(['approval', 'committee', 'committee_size']);
 const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : null);
@@ -51,6 +53,17 @@ export function rulesDiff(from, to) {
 
 const MARK_DATE = ['stage_key', 'anchor', 'offset_days', 'fixed_date', 'complete', 'weight'];
 const MARK_FIELDS = ['title_ar', 'description_ar', ...MARK_DATE];
+const when = (m) => {
+  if (m.anchor === 'date') return String(m.fixed_date || '').slice(0, 10) || 'بلا تاريخ';
+  const n = Number(m.offset_days) || 0;
+  return `${MILESTONE_ANCHOR_AR[m.anchor] || MILESTONE_ANCHOR_AR.stage_end}${n ? ` ${n > 0 ? 'وبعدها' : 'وقبلها'} ${countAr(Math.abs(n), 'يوم واحد', 'يومان', 'أيام', 'يومًا')}` : ''}`;
+};
+/** ما تغيّر في المعلم بقيمتيه: موعده ووزنه، فيراجع المدير الأثر لا الاسم وحده @param {any} a @param {any} b */
+const markChange = (a, b) => [
+  ['anchor', 'offset_days', 'fixed_date'].some((f) => val(a, f) !== val(b, f)) && `موعده من «${when(a)}» إلى «${when(b)}»`,
+  val(a, 'weight') !== val(b, 'weight') && `وزنه من ${a.weight ?? 'التلقائي'} إلى ${b.weight ?? 'التلقائي'}`,
+  val(a, 'stage_key') !== val(b, 'stage_key') && 'مرحلته',
+].filter(Boolean).join('، ');
 const val = (x, f) => JSON.stringify(x?.[f] ?? (f === 'offset_days' ? 0 : null));
 /** فرق المعالم بين لقطتين. لا يُقارن إلا حين تحملها اللقطتان. moves: يغيّر موعدًا أو وزنًا أو وجودًا، لا اسمًا ولا وصفًا
  * @param {any} from @param {any} to */
@@ -61,7 +74,7 @@ export function milestonesDiff(from, to) {
   const both = [...b.values()].filter((m) => a.has(m.id));
   const differ = (fields) => both.filter((m) => fields.some((f) => val(a.get(m.id), f) !== val(m, f)));
   const added = [...b.values()].filter((m) => !a.has(m.id)), removed = [...a.values()].filter((m) => !b.has(m.id));
-  return { added: added.map(name), removed: removed.map(name), changed: differ(MARK_FIELDS).map(name), moves: !!(added.length || removed.length || differ(MARK_DATE).length) };
+  return { added: added.map(name), removed: removed.map(name), changed: differ(MARK_FIELDS).map((m) => { const what = markChange(a.get(m.id), m); return { key: m.id, title: what ? `${m.title_ar} (${what})` : m.title_ar }; }), moves: !!(added.length || removed.length || differ(MARK_DATE).length) };
 }
 
 /** الفرق الكامل بين لقطتين: المراحل والبنود (programDiff) والمعالم وقواعد التقييم. الحقلان يغيبان إن لم تحملهما اللقطتان

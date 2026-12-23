@@ -113,7 +113,10 @@ test('الإصدار التلقائي: الوصف يقول إن التوقف ي�
   await expect(held).toContainText('اعتُمد تقييمهم الختامي بنجاح ولم تصدر شهاداتهم (2)');
   await expect(held.getByRole('listitem').filter({ hasText: 'منى السالم' })).toContainText('لم تصدر شهادته');
   await expect(held.getByRole('listitem').filter({ hasText: 'عمر علي' })).toContainText('ينتظر تأكيد اسمه');
-  await expect(held).toContainText('بإعادة فتح تقييمه الختامي من ملفه واعتماده والإصدار مفعّل');
+  await expect(held).toContainText('من زر «أصدرها» بقرار تقييمه المعتمد نفسه والإصدار مفعّل');
+  // والإصدار متوقف: الزر ظاهر لمن اسمه مؤكد وحده، ومعطّل حتى يُفعّل
+  await expect(held.getByRole('button', { name: /^أصدر شهادة/ })).toHaveCount(1);
+  await expect(held.getByRole('button', { name: 'أصدر شهادة منى السالم' })).toBeDisabled();
 });
 
 test('شهادة الجهة: يُحفظ التخصيص وحده، والفارغ يُورث من العام', async ({ page }) => {

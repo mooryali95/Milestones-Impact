@@ -71,7 +71,8 @@ Deno.test('شهادة قديمة بلا برنامج: يُشتق برنامجه�
   const r: any = await Z.onFinalApproved(P, pass(B), 'x@example.sa');
   assert(r.serial);
   assertEquals(known.certificates[0].status, 'valid');
-  const unknown = world({ certificates: [cert('old', null)] });
+  // لا إلحاق قبل إصدارها يُشتق منه: تطابق أي برنامج كما كانت
+  const unknown = world({ certificates: [cert('old', null)], enrollments: [{ id: 'e2', participant_id: P, cohort_id: 'cb', status: 'active', created_at: '2026-08-01T00:00:00Z' }] });
   assertEquals(await Z.onFinalApproved(P, pass(B), 'x@example.sa'), null);
   await Z.onFinalApproved(P, { decision: 'fail', program_id: B }, 'x@example.sa');
   assertEquals(states(unknown), { old: 'revoked' });
@@ -140,4 +141,71 @@ Deno.test('«لم تصدر شهاداتهم»: شهادة الأول لا تُخ
   const people = { full_name: 'سارة', name_confirmed_at: '2026-05-30T00:00:00Z', is_demo: false };
   world({ certificates: [{ ...cert('a1', A) }], final_evaluations: [{ ...final(A, '2026-05-31T00:00:00Z'), participants: people }, { ...final(B, '2026-12-01T00:00:00Z'), participants: people }] });
   assertEquals((await Z.heldCertificates()).map((h: any) => [h.participant_id, h.program, h.awaiting_name]), [[P, B, false]]);
+});
+
+Deno.test('شهادة قديمة بلا برنامج ولا ختامي: برنامجها من إلحاقه يوم إصدارها ولو سُحب، فلا يلغيها برنامج لاحق ولا تحجب شهادته', async () => {
+  const t = world({ certificates: [cert('old', null)] });
+  await Z.onFinalApproved(P, { decision: 'fail', program_id: B }, 'x@example.sa');
+  assertEquals(states(t), { old: 'valid' });
+  const r: any = await Z.onFinalApproved(P, pass(B), 'x@example.sa');
+  assert(r.serial);
+  assertEquals([t.certificates[0].status, t.certificates[1].snapshot.program_id], ['valid', B]);
+});
+
+Deno.test('شهادة الأول صُحّحت بعد دفع الثاني: استرداد الثاني لا يلغيها، وتاريخ إصدارها الأول محفوظ في كل تصحيح', async () => {
+  const t = world({ certificates: [cert('a1', A)] });
+  await Z.reissue({ email: 'x@example.sa' }, { id: 'a1', reason: 'تصحيح الاسم', name_ar: 'سارة العلي' });
+  Object.assign(t.certificates[1], { id: 'a2', status: 'valid' });
+  await Z.reissue({ email: 'x@example.sa' }, { id: 'a2', reason: 'تصحيح ثانٍ', name_ar: 'سارة أحمد' });
+  Object.assign(t.certificates[2], { id: 'a3', status: 'valid' });
+  assertEquals(t.certificates.map((c) => c.snapshot.first_issued_at ?? null), [null, '2026-06-01T00:00:00Z', '2026-06-01T00:00:00Z']);
+  await Z.revokeForRefund(P, '2026-08-01T00:00:00Z');
+  assertEquals(t.certificates[2].status, 'valid');
+  await Z.revokeForRefund(P, '2026-05-01T00:00:00Z');
+  assertEquals(t.certificates[2].status, 'revoked');
+});
+
+Deno.test('تصحيح شهادة قديمة بلا برنامج يكتب برنامجها المشتق، فلا تصير بعده شهادة البرنامج الثاني ولا يُطلب إصدارها من جديد', async () => {
+  const person = { full_name: 'سارة', name_confirmed_at: '2026-05-30T00:00:00Z', is_demo: false };
+  const t = world({ certificates: [cert('old', null), cert('b1', B, { issued_at: '2026-12-02T00:00:00Z' })],
+    final_evaluations: [{ ...final(A, '2026-05-31T00:00:00Z'), participants: person }, { ...final(B, '2026-12-01T00:00:00Z'), participants: person }] });
+  await Z.reissue({ email: 'x@example.sa' }, { id: 'old', reason: 'تصحيح الاسم' });
+  Object.assign(t.certificates[2], { id: 'a2', status: 'valid' });
+  assertEquals([t.certificates[2].snapshot.program_id, t.certificates[2].snapshot.program_ar, t.certificates[2].snapshot.kind], [A, 'برنامج أ', undefined]);
+  assertEquals(await Z.heldCertificates(), []);
+});
+
+Deno.test('جهة الشهادة: من انتقل إلى جهة أخرى تبقى جهته وموقّعها، ومن بقي في جهته تتبع إعدادها، وإعادة إصدار الجهة لا تمس شهادة جهة سابقة', async () => {
+  const O1 = 'org-1', O2 = 'org-2';
+  const orgs = [{ id: O1, name: 'هيئة أ', cert: { signatory: { name: 'موقّع أ الجديد', title: 'مدير' } } }, { id: O2, name: 'هيئة ب', cert: { signatory: { name: 'موقّع ب', title: 'مدير' } } }];
+  const issued = cert('a1', A);
+  Object.assign(issued.snapshot, { org: { id: O1, name: 'هيئة أ' }, signatories: [{ name: 'موقّع أ', title: 'مدير' }] });
+  const at = (organization_id: string) => world({ organizations: orgs, certificates: [structuredClone(issued)],
+    participants: [{ id: P, full_name: 'سارة', organization_id, is_demo: false, is_test: false, email: null, created_at: '2026-01-01T00:00:00Z', name_confirmed_at: 'x', name_locked_at: 'x' }] });
+  let t = at(O2);
+  await Z.reissue({ email: 'x@example.sa' }, { id: 'a1', reason: 'تصحيح الاسم' });
+  assertEquals([t.certificates[1].snapshot.org.id, t.certificates[1].snapshot.signatories[0].name], [O1, 'موقّع أ']);
+  t = at(O1);
+  await Z.reissue({ email: 'x@example.sa' }, { id: 'a1', reason: 'تصحيح الاسم' });
+  assertEquals([t.certificates[1].snapshot.org.id, t.certificates[1].snapshot.signatories[0].name], [O1, 'موقّع أ الجديد']);
+  t = at(O2);
+  t.certificates[0].org_id = O1;   // org_id:snapshot->org->>id كما يستخرجه PostgREST
+  assertEquals((await Z.reissueOrg({ email: 'x@example.sa' }, { organization_id: O2, reason: 'شعار جديد' })).count, 0);
+  assertEquals(states(t), { a1: 'valid' });
+});
+
+Deno.test('«أصدرها»: شهادة برنامج سابق حُجبت تصدر بعد الانتقال بدفعتها وباسم من أصدرها، ولا يعود ما أُلغي، ولا تصدر لمن لا ختامي له', async () => {
+  const PU = '00000000-0000-4000-8000-000000000001', by = { email: 'admin@example.sa' };
+  const mine = (t: Record<string, Row[]>) => { for (const k of ['participants', 'enrollments', 'final_evaluations', 'certificates']) for (const r of t[k]) r[k === 'participants' ? 'id' : 'participant_id'] = PU; return t; };
+  const t = mine(world({ final_evaluations: [final(A, '2026-05-31T00:00:00Z')] }));
+  const r: any = await Z.issueHeld(by, { participant_id: PU });
+  assertEquals([r.success, t.certificates[0].snapshot.program_id, t.certificates[0].snapshot.cohort_ar, t.certificates[0].issued_by], [true, A, 'دفعة الربيع', by.email]);
+  assert(r.message.includes(r.serial));
+  const off = mine(world({ final_evaluations: [final(A, '2026-05-31T00:00:00Z')], certificate_settings: [{ id: 1, enabled: false }] }));
+  assertEquals([((await Z.issueHeld(by, { participant_id: PU })) as any).serial, off.certificates.length], [null, 0]);
+  for (const over of [{}, { final_evaluations: [final(A, '2026-05-31T00:00:00Z')], certificates: [cert('a1', A, { status: 'revoked', revoked_at: '2026-07-01T00:00:00Z' })] }] as Record<string, Row[]>[]) {
+    const w = mine(world(over)), n = w.certificates.length;
+    assertEquals(((await assertRejects(() => Z.issueHeld(by, { participant_id: PU }), Fail)) as any).code, 'cert_none_held');
+    assertEquals(w.certificates.length, n);
+  }
 });

@@ -58,9 +58,9 @@ export function cohortReadiness({ cohort: c, cohorts = [], orgs = [], programs =
         : !pinned
           // الفعل واحد في النص والزر والنافذة: «ثبّت». وبلا نسخة للبرنامج يحفظها «تحرير الدفعة» من حاله الآن (لا فرق يُراجع)
           ? p.versions?.[0]
-            ? { ok: false, detail: `«${p.name}» · الدفعة غير مثبتة على نسخة: كل تعديل على البرنامج يصل إلى أعضائها فورًا. ثبّتها على النسخة ${p.versions[0].number} بعد مراجعة الفرق.`, action: 'pin' }
+            ? { ok: false, detail: `«${p.name}» · الدفعة غير مثبتة على نسخة: كل تعديل على البرنامج يصل إلى أعضائها فورًا. اربطها بالنسخة ${p.versions[0].number} بعد مراجعة الفرق.`, action: 'pin' }
             : { ok: false, detail: `«${p.name}» · الدفعة غير مثبتة، ولا نسخة محفوظة للبرنامج: احفظ الدفعة من «تحرير الدفعة» فتُحفظ نسخته الأولى من حاله الآن وتُثبَّت عليها.`, action: 'edit' }
-          : { ok: true, detail: `«${p.name}» · ${p.requirements} متطلب · مثبتة على النسخة ${pinned.number}${newer ? `، وتوجد نسخة أحدث (${newer.number}) يمكن الترقية إليها` : ''}`, action: newer ? 'upgrade' : null };
+          : { ok: true, detail: `«${p.name}» · ${p.requirements} متطلب · على النسخة ${pinned.number}${newer ? `، وتوجد نسخة أحدث (${newer.number}) يمكن الترقية إليها` : ''}`, action: newer ? 'upgrade' : null };
 
   const base = cohortSetup({
     cohort: c, advisorName: c.advisor_name || null, advisorServes: c.advisor_serves !== false, teamCount: (c.team_expert_ids || []).length,

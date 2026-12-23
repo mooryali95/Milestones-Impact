@@ -456,7 +456,7 @@ export const NEW_EMPTY = 'لا نسخة: البرنامج بلا متطلبات 
 // تثبيتها، ونسختها تتغير بالترقية وحدها
 export function cohortFields({ orgs = [], programs = [], versions = [], reqs = [], isDefault = false, defVersion, isNew = false, versionEmpty = false }) {
   const orgOf = (v) => orgs.find((o) => o.id === v.organization_id);
-  const verN = Object.fromEntries(versions.map((x) => [x.id, `مثبتة على النسخة ${x.number}: ${x.label}`]));
+  const verN = Object.fromEntries(versions.map((x) => [x.id, `على النسخة ${x.number}: ${x.label}`]));
   const status = isDefault ? { open: COHORT_STATUS.open, running: COHORT_STATUS.running }
     : isNew ? { planned: COHORT_STATUS.planned, open: COHORT_STATUS.open, running: COHORT_STATUS.running } : COHORT_STATUS;
   const base = [
