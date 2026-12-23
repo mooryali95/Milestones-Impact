@@ -50,8 +50,11 @@ describe('admin-core-12: ملف المشارك لا يجلب بيانات الج
   it('admin.payments مع participant_id يرد حقوق المشارك وحده', () => {
     expect(index).toMatch(/'admin\.payments': \(_a, b\) => \(b\.participant_id \? Y\.participantEntitlements\(String\(b\.participant_id\)\) : Y\.adminOverview\(\)\)/);
     const body = fn(payments, 'export async function participantEntitlements(');
-    expect(body).toContain(".eq('participant_id', participantId)");
-    expect(body).not.toMatch(/payments'|participants\(/);
+    // حقوقه ودفعاته (تحليل الإدارة 2026-12-23): كل قراءة مقيدة بهذا المشارك، ولا جدول ثالث، ولا اسم ولا بريد ولا رقم طلب
+    const reads = body.split("db.from('").slice(1);
+    expect(reads.map((r) => r.slice(0, r.indexOf("'")))).toEqual(['entitlements', 'payments']);
+    for (const r of reads) expect(r.slice(0, r.indexOf(';'))).toContain(".eq('participant_id', participantId)");
+    expect(body).not.toMatch(/participants\(|email|order_id|select\('\*'/);
   });
 
   it('admin.expert-requests مع participant_id يصفّي على الخادم', () => {
