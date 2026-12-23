@@ -37,7 +37,7 @@ const noOverflow = async (page) => expect(await page.evaluate(() => document.doc
 test('الإشارة في الصندوق تقود إلى التأكيد، والخطوة تُحفظ مع الحضور مرة واحدة', async ({ page }) => {
   const calls = await mount(page);
   const row = page.getByTestId('session-confirm').filter({ hasText: 'سارة الأحمد' });
-  await row.getByRole('button', { name: 'حضر', exact: true }).click();
+  await row.getByRole('button', { name: /^حضر:/ }).click();
   await expect(row).toContainText('ولا تراها جهته');
   await row.getByLabel(/خطوة واحدة/).fill('تعرض خطة القياس على مديرها');
   await noOverflow(page);
@@ -46,11 +46,28 @@ test('الإشارة في الصندوق تقود إلى التأكيد، وال
   expect(calls.filter((c) => c.action === 'xp.coaching-mark')).toEqual([expect.objectContaining({ id: 's1', status: 'attended', step: 'تعرض خطة القياس على مديرها' })]);
 });
 
+test('لوحة المفاتيح والغياب: الإلغاء يعيد التركيز إلى زره، و«لم يحضر» يُسأل عنه قبل حفظه', async ({ page }) => {
+  const calls = await mount(page);
+  const row = page.getByRole('group', { name: /^سارة الأحمد/ });
+  await row.getByRole('button', { name: 'حضر: سارة الأحمد', exact: true }).click();
+  await row.getByRole('button', { name: 'إلغاء' }).click();
+  await expect(row.getByRole('button', { name: 'حضر: سارة الأحمد', exact: true })).toBeFocused();
+  const marks = () => calls.filter((c) => c.action === 'xp.coaching-mark').length;
+  await row.getByRole('button', { name: 'لم يحضر: سارة الأحمد' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('يظهر له تنبيه بغيابه');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'تراجع' }).click();
+  await expect.poll(marks).toBe(0);
+  await row.getByRole('button', { name: 'لم يحضر: سارة الأحمد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'سجّل الغياب' }).click();
+  await expect.poll(marks).toBe(1);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
+});
+
 test('قبل الجلسة: يبدأ بسؤال الخطوة السابقة، ثم سبرنته وما بقي بيده بالاسم، ولا يُطلب قبل فتحه', async ({ page }) => {
   const calls = await mount(page);
   expect(calls.some((c) => c.action === 'xp.session-brief')).toBe(false);
   const brief = page.getByTestId('session-brief');
-  await brief.getByRole('button', { name: 'قبل الجلسة' }).click();
+  await brief.getByRole('button', { name: /^قبل الجلسة:/ }).click();
   await expect(brief).toContainText('ابدأ بسؤال: هل تمت؟');
   await expect(brief).toContainText('يقابل المستفيد الأول');
   await expect(brief).toContainText('سبرنت 2 من 5، البناء: كيف سنفعلها؟');
@@ -61,8 +78,8 @@ test('قبل الجلسة: يبدأ بسؤال الخطوة السابقة، ث�
 for (const width of [390, 1280]) for (const dark of [false, true]) {
   test(`سهولة الوصول وبلا تمرير أفقي (${width}${dark ? ' داكن' : ''})`, async ({ page }) => {
     await mount(page, { width, dark });
-    await page.getByTestId('session-confirm').first().getByRole('button', { name: 'حضر', exact: true }).click();
-    await page.getByTestId('session-brief').getByRole('button', { name: 'قبل الجلسة' }).click();
+    await page.getByTestId('session-confirm').first().getByRole('button', { name: /^حضر:/ }).click();
+    await page.getByTestId('session-brief').getByRole('button', { name: /^قبل الجلسة:/ }).click();
     await noOverflow(page);
     await page.addScriptTag({ path: AXE });
     const bad = await page.evaluate(async () => (await window.axe.run({ include: [['[data-testid="xp-confirm"]'], ['[data-testid="session-brief"]']] }, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`));

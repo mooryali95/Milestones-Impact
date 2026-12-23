@@ -188,6 +188,10 @@ export const waitingOn = (stage, now = new Date()) => {
 /** @param {string[]} days */
 export const unseenDay = (days) => (days.length ? `لم يُسجَّل حضورك بعد في: ${days.join('، ')}. إن لم تحضر فتواصل مع منسقك لترتيب البديل.` : '');
 
+/** حضر جلسة فيها اليوم ولم تنته، أو (rest) انتهت في يومها */
+const attendedOn = (stage, now, rest) => (stage.items || []).some((i) => i.activity?.type === 'workshop' && (i.activity.sessions || []).some((s) => s.attended && s.starts_at && s.ends_at
+  && riyadhDay(new Date(s.starts_at)) === riyadhDay(now) && (rest || new Date(s.ends_at).getTime() > new Date(now).getTime())));
+
 // ── أين المشارك من رحلته؟ ──
 /** kind: before قبل الاعتماد، sprint في سبرنت، stage في مرحلة بعد السبرنتات (الختام، الأثر)، end لا شيء جارٍ
  * lead السبرنت الذي يقود، وothers ما فُتح معه، وwaiting: سلّم ما عليه فيه وينتظر ما بعده */
@@ -197,7 +201,9 @@ export function sprintNow(journey, { approved = true, now = new Date() } = {}) {
   const active = list.filter((s) => s.status === 'active');
   const lead = active.find((s) => !handedIn(s, now)) || null;
   const hall = (journey || []).find((s) => !s.sprint && s.status === 'active' && s.lane !== 'service' && s.lane !== 'track' && inSession(s, now));
-  if (hall) return { kind: 'stage', lead: hall, others: [], waiting: false };
+  // سجّل حضوره فاكتملت مرحلته بيومها: تبقى بطاقته ما دامت الجلسة جارية، وبقية يومها إن لم يبق عليه عمل في سبرنت
+  const here = hall || (journey || []).find((s) => !s.sprint && ['active', 'done'].includes(s.status) && s.lane !== 'service' && s.lane !== 'track' && attendedOn(s, now, !lead));
+  if (here) return { kind: 'stage', lead: here, others: [], waiting: false };
   if (lead) return { kind: 'sprint', lead, others: active.filter((s) => s !== lead && !handedIn(s, now)), waiting: false };
   const after = (journey || []).find((s) => !s.sprint && s.status === 'active' && s.lane !== 'service' && s.lane !== 'track' && (s.stage_mode || 'required') === 'required');
   if (after) return { kind: 'stage', lead: after, others: [], waiting: false };
@@ -292,7 +298,7 @@ export function sprintMap(journey, { approved = true, now = new Date() } = {}) {
       out.push({ key: 'later', kind: 'later', title: COUNT_LATER_AR, no: '', state: 'next', sub: '', stage: null });
     }
     const current = here.lead?.key === s.key;
-    const finished = s.status === 'done' || (s.sprint && !current && handedIn(s, now));
+    const finished = (s.status === 'done' && !(current && !s.sprint)) || (s.sprint && !current && handedIn(s, now));
     const state = finished ? 'done' : current && s.status !== 'locked' ? 'current' : s.status === 'active' ? 'open' : 'next';
     const sub = state === 'done' ? s.sprint?.ask || ''
       : state === 'current' ? (here.waiting ? 'سلّمت ما عليك' : 'أنت هنا')

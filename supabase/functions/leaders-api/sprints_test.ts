@@ -424,6 +424,45 @@ Deno.test('مراجعة العدد: الحفظ يرى رحلة البطاقة ن
     assertEquals([card.count, card.base, card.more], [base.length + 1, base.length, null]);
   } finally { Date.now = real; w.restore(); }
 });
+Deno.test('قائمة المستشار: مراجعة العدد بند لمن حان وقته ولو بعد الستين، ومن لم يبدأ قياسه يبقى بين الساكنين، وتغيّر الرحلة تنبيه واحد', async () => {
+  const { w, id, mine } = await enrolled('2030-01-06');
+  try {
+    const p = w.tables.participants[0], c = w.tables.cohorts.find((r) => r.id === U(901))!, ADV = U(77);
+    c.advisor_expert_id = ADV;
+    const me = { id: ADV, email: 'advisor@example.com', status: 'active', roles: ['advisor'] };
+    w.tables.experts = [...(w.tables.experts || []), me];
+    const base = await mine();
+    const win = stageWindows(((await PG.journeyDefinition(p)) as any).stages, c) as Record<string, { from: string; to: string }>;
+    const due = async () => (await S.sprintReviews([P])).size;
+    // الدفعة تُؤرَّخ ليكون اليوم آخر أسبوع من سبرنتها الثاني
+    const shift = Math.round((Date.parse(new Date().toISOString().slice(0, 10)) + 2 * 864e5 - Date.parse(win[base[1]].to)) / 864e5);
+    c.starts_on = new Date(Date.parse(c.starts_on) + shift * 864e5).toISOString().slice(0, 10);
+    p.joined_at = p.created_at = `${c.starts_on}T00:00:00Z`;
+    const q = async () => { FL.invalidateQueue(); return (await FL.participants(me)) as any; };
+    const one = await q();
+    assertEquals(one.items[0].sprint_review, true);
+    assert(JSON.stringify(one.queue).includes('sprint_review'), 'بند في الصندوق');
+    // ستون قبله في القائمة: صفه مقطوع وبنده باقٍ
+    for (let i = 0; i < 64; i++) {
+      w.tables.participants.push({ ...p, id: U(3000 + i), full_name: `زميل ${i}`, email: `z${i}@x.sa` });
+      w.tables.enrollments.push({ participant_id: U(3000 + i), cohort_id: U(901), status: 'active', created_at: T0 });
+      w.tables.placements.push(...['milestone', 'impact', 'leadership'].map((dimension) => ({ participant_id: U(3000 + i), dimension, level: 'beginner', approved_at: T0 })));
+    }
+    const many = await q();
+    const has = JSON.stringify(many.queue).match(/"[a-z_]+":"sprint_review"/g) || [];
+    assertEquals([many.items.length, has.length], [60, 65]);
+    // قياسه المبدئي لم يُسلَّم: يبقى بين الساكنين ولا يُحسب «سلّم ما عليه»
+    assert(many.queue.idle.some((x: any) => x.participant_id === P));
+    // قرار «كما هو» بلا تنبيه، والزيادة تنبيه واحد بلا سبب ولا بريد
+    const seen = () => w.tables.participant_observations.filter((o) => o.participant_id === P && o.code === 'journey_changed');
+    await S.sprintReviewSave(me, p, { choice: 'keep' });
+    assertEquals([seen().length, await due()], [0, 1]);
+    await S.sprintReviewSave(me, p, { choice: 'more', count: base.length, note: 'مبادرته أكبر من مستواه' });
+    assertEquals(seen().length, 1);
+    assert(!JSON.stringify(seen()).includes('أكبر من مستواه'));
+    assert(id);
+  } finally { w.restore(); }
+});
 Deno.test('مراجعة العدد لمستشار دفعته وحده', async () => {
   const { w } = await enrolled('2030-01-06');
   try { await assertRejects(() => FL.sprintReview({ id: U(77), email: 'x@example.com', status: 'active', roles: ['advisor'] }, { participant_id: P, choice: 'keep' }), Error, 'ليس في دفعة أنت مستشارها'); assertEquals(w.tables.audit_log.filter((a) => a.action === 'sprint.review').length, 0); } finally { w.restore(); }

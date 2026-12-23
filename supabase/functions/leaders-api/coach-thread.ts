@@ -1,7 +1,7 @@
 // خيط الجلسات الفردية مع الخبير (coach-thread.js): موجز ما قبل الجلسة، وتأكيد الخبير حضور جلسته هو، والخطوة المتفق عليها.
 // الخبير يكتب في جلسته وحدها، والمدير يصحح من «الأنشطة» كما كان (admin.coaching-mark). لا يغيّر الخبير ما أكده غيره.
 import { audit, db, Fail, must } from './core.ts';
-import { cleanStep, briefOf, lastStep, markState, THREAD_AR } from './coach-thread.js';
+import { cleanStep, briefOf, lastStep, markState, STEP_DAYS, THREAD_AR } from './coach-thread.js';
 import { groupCols } from './coaching-groups.ts';
 import { expertScope } from './file.ts';
 import { journeyFor } from './participant.ts';
@@ -10,7 +10,7 @@ import * as OB from './observations.ts';
 
 type Body = Record<string, any>;
 const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/.test(String(v || ''));
-const COLS = 'id, participant_id, expert_id, status, starts_at, ends_at, commitment, confirmed_by';
+const COLS = 'id, participant_id, expert_id, status, starts_at, ends_at, commitment, confirmed_by, updated_at';
 
 // غير الموجودة وجلسة غيره برد واحد: لا يُعرف وجود جلسة بتجربة المعرّفات
 async function mySession(expertId: string, id: unknown) {
@@ -30,10 +30,13 @@ export async function brief(e: any, b: Body) {
   // group-once-exempt: جلسات مشارك واحد لآخر خطوة، لا جمع لساعاته
   const rows = ((must(await db.from('coaching_sessions').select(await groupCols(COLS)).eq('participant_id', s.participant_id).eq('status', 'attended')) ?? []) as any[])
     .filter((x) => x.id !== s.id && (advisor || x.expert_id === e.id));
-  if (!advisor && !scope.assigned.has(s.participant_id)) return { success: true, file: false, last: lastStep(rows), now: null };
+  // خيطه هو أولًا، ثم للمستشار خطوة خبير آخر منسوبة إلى غيره (mine)
+  const step = lastStep(rows.filter((x) => x.expert_id === e.id)) || lastStep(rows);
+  const last = step && { text: step.text, at: step.at, mine: step.expert_id === e.id };
+  if (!advisor && !scope.assigned.has(s.participant_id)) return { success: true, file: false, last, now: null };
   const p = must(await db.from('participants').select('*').eq('id', s.participant_id).maybeSingle()) as any;
   const j = p ? await journeyFor(p, { lite: true }) : null;
-  return { success: true, file: true, last: lastStep(rows), now: j?.approved ? briefOf(j.journey) : null };
+  return { success: true, file: true, last, now: j?.approved ? briefOf(j.journey) : null };
 }
 
 /** تأكيد الخبير (xp.coaching-mark): حضر أو لم يحضر، والخطوة مع الحضور */
@@ -54,15 +57,17 @@ export async function expertMark(e: any, b: Body) {
   if (!hit.length) throw new Fail('تغيّرت حالة الجلسة قبل حفظك. حدّث الصفحة', 409, 'stale');
   // نص الخطوة لا يُنسخ في السجل: يكفي أنه كُتب
   await audit('system', e.email, `coaching.${status}`, 'coaching_sessions', s.id, { status: was }, { status, by: 'expert', ...(step !== had ? { step: !!step } : {}) });
-  if (status === 'no_show' && was !== 'no_show') await OB.record(s.participant_id, { code: 'coaching_no_show', ref: s.id, ...RULES.coaching_no_show(s) });
+  // التنبيه في رحلته بلا بريد: نقرة خبير تُصحَّح في أسبوعها، والبريد لا يُسترد
+  if (status === 'no_show' && was !== 'no_show') await OB.record(s.participant_id, { code: 'coaching_no_show', ref: s.id, ...RULES.coaching_no_show(s), mail: false });
+  if (was === 'no_show' && status !== 'no_show') await OB.withdraw(s.participant_id, 'coaching_no_show', s.id);
   return { success: true, status, step };
 }
 
-/** للمشارك في «هذا الأسبوع» ونافذة التطبيق: آخر خطوة ومع من. تعذّرها يخفي السطر وحده */
+/** للمشارك في رئيسيته: آخر خطوة ومع من ومتى. تعذّرها يخفي السطر وحده */
 export async function stepFor(participantId: string) {
   // group-once-exempt: جلسات مشارك واحد، لا جمع لساعات خبير
   const { data, error } = await db.from('coaching_sessions').select(`${await groupCols(COLS)}, experts(full_name)`).eq('participant_id', participantId).eq('status', 'attended');
   if (error) return null;
   const last = lastStep(data as any[]);
-  return last ? { text: last.text, at: last.at, with: (data as any[]).find((x) => x.id === last.session_id)?.experts?.full_name || null } : null;
+  return last && Date.parse(last.at) > Date.now() - STEP_DAYS * 864e5 ? { text: last.text, at: last.at, with: (data as any[]).find((x) => x.id === last.session_id)?.experts?.full_name || null } : null;
 }

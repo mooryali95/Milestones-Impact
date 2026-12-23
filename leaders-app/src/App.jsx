@@ -601,7 +601,7 @@ function Participant() {
   // إحالة من فصل في وثيقة المبادرة إلى بابه في الكتاب، والعودة إلى الفصل نفسه (anatomy.json)
   const [bookTarget, setBookTarget] = useState(null);
   const [capReturn, setCapReturn] = useState(null);
-  const openBook = (t) => { setBookTarget(t); setCapReturn(t?.chapter_id || null); go('handbook', false, { reloadable: t == null || t.via === 'sprint' }); };
+  const openBook = (t) => { setBookTarget(t); setCapReturn(t?.chapter_id || null); go('handbook', false, { reloadable: t == null }); };
   useEffect(() => { if (view !== 'handbook') setBookTarget(null); }, [view]);
   // سطر المصدر في جواب المساعد (guide-reply.js OPEN_BOOK): يفتح الكتاب على الباب والقسم من أي لوحة تحوي المحادثة
   const openBookRef = useRef(openBook);

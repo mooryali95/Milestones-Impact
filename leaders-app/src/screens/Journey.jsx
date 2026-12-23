@@ -44,6 +44,7 @@ import { ringPercent, returnStateAr, nextAction, summaryLineAr } from '../partic
 import { fitCertificate, isPhone } from '../cert-mobile.js';
 import PassChecklist, { checkMeta } from './PassChecklist.jsx';
 import { lazyView } from '../reload-view.js';
+import AgreedStep from './AgreedStep.jsx';
 const CONTACT_EMAIL = CONTACT.email;
 
 export function deviceLabel() {
@@ -1110,6 +1111,8 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
     // بند السبرنت في خطوته: يُعرض سبرنته وتُفتح خطوته، والقراءة المدمجة بمعرّفها المعروض
     const itemId = st?.sprint ? panel.show(key, wanted) : wanted;
     if (!st?.sprint) setExpanded((s) => new Set(s).add(key));
+    // في يوم الختام بقية المراحل داخل قسم مطوي: يُفتح قبل الذهاب إليها من أي مدخل
+    if (closing && !st?.sprint) setCloseOpen(true);
     if (st && !st.sprint) store.set(stageFoldId(st), true);
     setTimeout(() => {
       const item = itemId ? document.getElementById(`item-${itemId}`) : null;
@@ -1120,7 +1123,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
       return setTimeout(() => item.classList.remove('goto'), 2400);
     }, 50);
   };
-  const showInClosing = (itemId) => { setCloseOpen(true); goTo(sp.lead.key, itemId); };
+  const showInClosing = (itemId) => goTo(sp.lead.key, itemId);
   const rateItem = closing && sp.lead.items.find((i) => i.kind === 'survey' && i.status === 'pending' && !i.waits);
   const approved = !!profile?.approved;
   const reading = approved ? lastRead.get() : null;
@@ -1159,7 +1162,8 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   // سطر العودة وشريط الخطوة التالية (المرحلة 1 من تصور سهولة الاستخدام): من المراحل نفسها، وزر أساسي واحد ثابت أسفل الشاشة
   const returnLine = returnStateAr(journey);
   const step = next?.stage.sprint ? kit.stepAction(next.item) : null;
-  const act0 = participant.status === 'completed' ? null : nextAction({ next, reading: closing ? null : reading, approved });
+  // في القاعة وقد سجّل حضوره: فعله «ادخل القاعة» في بطاقة يومه، لا عمل المرحلة التالية
+  const act0 = participant.status === 'completed' || (closing?.attended && closing.state !== 'after') ? null : nextAction({ next, reading: closing ? null : reading, approved });
   const act = act0?.kind === 'item' && step ? { ...act0, label: step.label } : act0;
   const runAct = () => {
     if (!act || act.disabled) return;
@@ -1472,7 +1476,8 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
                 session={upcoming && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />} />}
               {closing && <kit.SprintClosing day={closing} journey={journey} stage={sp.lead} now={nowAt} onHall={onHall} onDoc={onCapstone ? () => onCapstone() : null}
                 checkin={(s) => <CheckinHelp session={s} onDone={refreshMe} />} onDetails={() => showInClosing(closing.item.id)}
-                rate={rateItem ? { title: rateItem.title_ar, open: () => showInClosing(rateItem.id) } : null} />}
+                rate={rateItem ? { title: rateItem.title_ar, open: () => showInClosing(rateItem.id) } : null} agreed={me.coach_step} />}
+              {sp.kind !== 'sprint' && !closing && <AgreedStep step={me.coach_step} />}
               {!participant.is_demo && <kit.SprintPulse journey={journey} approved={approved} store={store} now={nowAt} />}
               {sp.kind === 'stage' && (closing
                 ? <details className="j-fold" data-fold="closing" open={closeOpen} onToggle={(e) => setCloseOpen(e.currentTarget.open)}><summary><b>تفاصيل اليوم وبقية رحلتك</b></summary>{stagesBlock}</details>
@@ -1483,7 +1488,8 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
               {sp.kind !== 'stage' && stagesBlock}
             </>
           );
-          return narrow ? <>{stagesBlock}{secondary}</> : <>{secondary}{stagesBlock}</>;
+          const agreed = <AgreedStep step={me.coach_step} />;
+          return narrow ? <>{agreed}{stagesBlock}{secondary}</> : <>{secondary}{agreed}{stagesBlock}</>;
           })()}
 
         </div>

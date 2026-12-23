@@ -13,7 +13,7 @@ export const EXPORT_TABLES = {
   // صفحة القائد العامة (20261130090000): إعداداته ملك له، ومن راجعها أو أوقفها من الإدارة محجوب
   public_profiles: ['hidden_by', 'reviewed_by'],
   enrollments: [], placements: ['admin_note'], assessments: ['retake_requested_by'], entitlements: ['granted_by', 'revoked_by'], payments: ['customer_id', 'admin_note'],
-  participant_requirements: ['reviewed_by'], participant_milestones: [], participant_stage_overrides: [],
+  participant_requirements: ['reviewed_by'], participant_milestones: [], participant_stage_overrides: ['note', 'by_email'],
   // تمديد موعد مرحلة له (20261215100000): الموعد يخرج، وسبب الإدارة ومنفذه داخليان
   participant_due_extensions: ['by_email', 'note'],
   // فتح الخدمات (20261128150000): متى فُتحت الاستشارة له ولماذا

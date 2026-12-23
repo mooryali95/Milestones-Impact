@@ -117,6 +117,9 @@ test('زر القراءة يفتح باب هذا السبرنت لا آخر ما
   await expect(page.getByTestId('sprint-next-chapter')).toHaveText('التالي في «الجدوى»');
   await page.getByTestId('sprint-next-chapter').click();
   await expect.poll(opened).toEqual([mine[0].id, mine[1].id]);
+  // إلى الأمام ولو لم يُكمل اختبار ما قبله
+  await page.getByTestId('sprint-next-chapter').click();
+  await expect.poll(opened).toEqual([mine[0].id, mine[1].id, mine[2].id]);
 });
 
 test('يوم الختام: موعد ومكان وزر واحد، ثم القاعة بعد التسجيل، والبطاقات القديمة مطوية', async ({ page }) => {
@@ -136,9 +139,16 @@ test('يوم الختام: موعد ومكان وزر واحد، ثم القاع
     await noOverflow(page);
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/closing-${width}.png` });
   }
-  const journey = sc.journey.map((s) => (s.key.endsWith('-end') ? { ...s, items: s.items.map((i) => (i.activity?.type === 'workshop' ? { ...i, activity: { ...i.activity, sessions: i.activity.sessions.map((x) => ({ ...x, attended: true })) } } : { ...i, waits: null })) } : s));
+  // القسم المطوي يُفتح من الخريطة أيضًا، فلا تقود عقدة إلى مكان مخفي
+  await page.getByTestId('sprint-map').locator('button', { hasText: 'يوم الختام' }).click();
+  await expect(page.locator('[data-fold="closing"]')).toHaveAttribute('open', '');
+  const inside = M[TRACKS.four].inside;
+  expect(inside.journey.find((s) => s.key.endsWith('-end')).status).toBe('done');
   await page.unrouteAll();
-  await open(page, { ...sc, journey });
+  await open(page, inside, { me: { coach_step: { text: 'أعرض النتائج على مديري', at: '2027-03-10T10:00:00Z', with: 'د. منى' } } });
+  await expect(page.locator('.spr-hero').getByRole('heading', { level: 1 })).toHaveText('يوم الختام');
+  await expect(page.getByTestId('next-bar')).toHaveCount(0);
+  await expect(page.getByTestId('coach-step')).toContainText('اتفقت مع د. منى على: أعرض النتائج على مديري');
   await expect(box.getByTestId('closing-attended')).toHaveText('سُجّل حضورك.');
   await expect(box.getByRole('button', { name: 'سجّل حضوري' })).toHaveCount(0);
   await box.getByRole('button', { name: 'رأيك في أيام التدريب' }).click();

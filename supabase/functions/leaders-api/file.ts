@@ -508,12 +508,13 @@ async function participantsFresh(e: any) {
   const cut = every.filter((id) => !order.has(id));
   let covered = ids.length;
   if (cut.length) {
-    const until = Date.now() + REST_BUDGET_MS;
+    const until = Date.now() + REST_BUDGET_MS, today = riyadhDay(new Date());
     const { journeyFor } = await import('./participant.ts');
     const rest = await allFor(cut, () => listed(db.from('participants').select('*')).order('id'), 'id').catch(() => { throw new Fail(msg, 503, 'busy'); });
     await eachLimit(rest as any[], FACTS_CONCURRENCY, async (p: any) => {
       let ms: any[] | null = null, handed = false;
-      if (Date.now() < until) { try { const j: any = await journeyFor(p, { lite: true, defs }); ms = j.milestones || []; handed = nothingAtHand(j.journey); } catch (err) { console.error('xp rest milestones:', p.id, (err as Error)?.message || err); } }
+      if (Date.now() < until) { try { const j: any = await journeyFor(p, { lite: true, defs }); ms = j.milestones || []; handed = nothingAtHand(j.journey);
+        if (scope.advisor.has(p.id) && j.approved && sprintReviewOpen(j.journey, today)) { reviewDue.set(p.id, j.def?.program_id || ''); reviewText.set(p.id, sprintReviewNeed(j.journey, today)); } } catch (err) { console.error('xp rest milestones:', p.id, (err as Error)?.message || err); } }
       if (ms) covered++;
       // نشاطه الأخير غير مقروء هنا: يُعرف العالق من معالمه، ولا يُدّعى سكون لمن لم تُقرأ معالمه
       srcs.push({ id: p.id, name: p.full_name, is_test: !!p.is_test, milestones: ms || [], handed, joined_at: ms ? p.created_at || null : null, mentor: scope.assigned.get(p.id) === 'mentor', scope: at(p.id), src: bulkSrc(p, ms || []) });
@@ -523,10 +524,11 @@ async function participantsFresh(e: any) {
   // مراجعة عدد السبرنتات حان وقتها ولم تُراجع: بند بموعده في «بانتظارك» ووسم في صفه، بلا بريد. قراءة واحدة للجميع
   if (reviewDue.size) {
     const done = await (await import('./sprints.ts')).sprintReviews([...reviewDue.keys()]).catch(() => null);
-    if (done) for (const it of items) if (reviewDue.has(it.id) && !done.has(`${it.id}|${reviewDue.get(it.id)}`)) {
-      it.sprint_review = true;
-      const s = srcs.find((x: any) => x.id === it.id);
-      if (s) s.src = { ...s.src, sprintReview: reviewText.get(it.id) };
+    // من المصادر لا من الصفوف: من قُطع صفه (بعد الستين) له مراجعته في الصندوق كغيره
+    if (done) for (const s of srcs) if (reviewDue.has(s.id) && !done.has(`${s.id}|${reviewDue.get(s.id)}`)) {
+      s.src = { ...s.src, sprintReview: reviewText.get(s.id) };
+      const it = items.find((x: any) => x.id === s.id);
+      if (it) it.sprint_review = true;
     }
   }
   // الساكن بمعالمه وحدها يُراجَع بعمله الفعلي (lastWorkAt): القراءة لمن يبدو ساكنًا لا للقائمة كلها

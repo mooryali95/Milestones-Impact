@@ -683,6 +683,7 @@ async function markGroup(by: Marker, g: Row, b: Body) {
     out.push({ id: m.id, result: 'marked' });
     logs.push({ actorType, actor: by.email, action: 'coaching.group-mark', entity: 'participants', entityId: m.id, before: { group_id: g.id, state: cur }, after: { group_id: g.id, state: m.state, ...(note ? { note } : {}), ...tag } });
     if (m.state === 'no_show') noShows.push(row);
+    else if (cur === 'no_show') await OB.withdraw(row.participant_id, 'coaching_no_show', row.id);
   }
   await auditMany(logs);
   for (const s of noShows) await OB.record(s.participant_id, { code: 'coaching_no_show', ref: s.id, ...RULES.coaching_no_show(s) });

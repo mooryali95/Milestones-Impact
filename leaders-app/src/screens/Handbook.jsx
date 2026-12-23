@@ -653,7 +653,9 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   // أبواب السبرنت الذي جاء منه: التالي منها ما لم يتمه، وبعد آخرها العودة إلى الرحلة
   const ofSprint = target?.via === 'sprint' ? list.filter((c) => target.ids.includes(String(c.id))) : [];
   const inSprint = ofSprint.some((c) => c.id === current);
-  const nextMine = inSprint ? ofSprint.find((c) => c.id !== current && !complete(c)) : null;
+  // إلى الأمام من موضعه ثم من أولها: من أجّل اختبار باب لا يعود إليه قبل أن يمر بالبقية
+  const at = ofSprint.findIndex((c) => c.id === current);
+  const nextMine = inSprint ? [...ofSprint.slice(at + 1), ...ofSprint.slice(0, at)].find((c) => !complete(c)) : null;
   const pts = toc.points || { total: 0, rank: { title: 'مستكشف', next: null } };
   const nextPct = pts.rank.next ? Math.min(100, (1 - pts.rank.next.left / Math.max(1, pts.rank.next.at)) * 100) : 100;
   // الأبواب المطلوبة في رحلتك من نشاط القراءة نفسه (readingStatus على الخادم، يصل في me.journey)، فتُعلَّم في القائمة

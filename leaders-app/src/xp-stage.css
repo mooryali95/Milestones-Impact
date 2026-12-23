@@ -275,10 +275,10 @@
 .xpp[data-view] .mtable :is(.sticky, th:first-child) { background: var(--bg); }
 :root .page.xpp[data-view] .card > p .chip.chip { padding: 0; border: 0; background: none; margin-inline-end: var(--xq-3); }
 .xpp[data-view] .xpp-sess { display: flex; }
-.xpp-brief { flex: 1 1 100%; min-width: 0; }
+.xpp-brief { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
 .xpp-brief .link { min-height: 44px; }
 .xpp-sess .xpp-brief small { font-size: var(--fs-md); font-weight: 400; }
-.xpp-confirm { padding-block: var(--xq-4); border-top: 1px solid var(--line); }
+.xpp-confirm { min-width: 0; overflow-wrap: anywhere; padding-block: var(--xq-4); border-top: 1px solid var(--line); }
 .xpp-confirm:first-of-type { border-top: 0; }
 .xs-panel > .xs-bar { --fg: var(--brand-mist); --muted: rgba(var(--rgb-brand-mist), .74); --line: rgba(var(--rgb-brand-mist), .26); --gold-text: var(--brand-gold-light); color: var(--brand-mist); background: linear-gradient(200deg, var(--brand-graphite), var(--brand-ink)); }
 .xs-panel > .xs-bar :is(textarea, select, .btn.ghost) { color: var(--brand-mist); }

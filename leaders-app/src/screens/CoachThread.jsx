@@ -1,6 +1,8 @@
 // جلسات الخبير الفردية (coach-thread.js): قبل الجلسة موجزها وآخر خطوة، وبعدها تأكيد الحضور وخطوة واحدة يراها المشارك
 import React, { useEffect, useRef, useState } from 'react';
 import { xpCall } from '../api.js';
+import { askConfirm } from '../ConfirmDialog.jsx';
+import { useKeepFocus } from '../keep-focus.js';
 import { fmtWhen } from '../journey-copy.js';
 import { STEP_MAX, THREAD_AR } from '../../../supabase/functions/leaders-api/coach-thread.js';
 
@@ -18,11 +20,11 @@ export function SessionBrief({ s, onFile }) {
   const id = `brief-${s.id}`;
   return (
     <div className="xpp-brief" data-testid="session-brief">
-      <button type="button" className="link small" aria-expanded={open} aria-controls={id} onClick={toggle}>قبل الجلسة</button>
+      <button type="button" className="link small" aria-expanded={open} aria-controls={id} aria-label={`قبل الجلسة: ${s.participant}`} onClick={toggle}>قبل الجلسة</button>
       <div id={id} hidden={!open} className="stack" role="status">
         {err ? <p className="small">{err} <button type="button" className="link small" onClick={load}>حاول مرة أخرى</button></p>
           : !b ? <p className="small muted">لحظة…</p> : <>
-            {b.last && <p><b>ابدأ بسؤال: هل تمت؟</b> <span data-testid="brief-step">{b.last.text}</span> <small className="muted">اتفقتما عليها {fmtWhen(b.last.at)}</small></p>}
+            {b.last && <p><b>ابدأ بسؤال: هل تمت؟</b> <span data-testid="brief-step">{b.last.text}</span> <small className="muted">{b.last.mine === false ? 'اتُّفق عليها مع خبير آخر' : 'اتفقتما عليها'} {fmtWhen(b.last.at)}</small></p>}
             {b.now && <p>{[b.now.no, b.now.title].filter(Boolean).join('، ')}{b.now.ask ? `: ${b.now.ask}` : ''}</p>}
             {b.now && <p className="small muted">{b.now.left.length ? `بقي بيده: ${b.now.left.join('، ')}` : 'سلّم ما عليه حتى الآن'}{b.now.review.length ? `. وينتظر المراجعة: ${b.now.review.join('، ')}` : ''}.</p>}
             {!b.last && !b.now && <p className="small muted">لا شيء سابق لهذه الجلسة.</p>}
@@ -39,9 +41,11 @@ function ConfirmRow({ s, onSaved }) {
   const [step, setStep] = useState(s.step || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const box = useRef(null);
-  useEffect(() => { if (pick === 'attended') box.current?.focus(); }, [pick]);
+  const box = useRef(null), opener = useRef(null), was = useRef(null);
+  // إلى الحقل عند فتحه، وإلى الزر الذي فتحه عند إغلاقه: لا يسقط التركيز إلى أول الصفحة
+  useEffect(() => { if (pick === 'attended') box.current?.focus(); else if (was.current) opener.current?.focus(); was.current = pick; }, [pick]);
   const save = async (status) => {
+    if (status === 'no_show' && !(await askConfirm(`تسجيل غياب ${s.participant}؟ يظهر له تنبيه بغيابه في رحلته. إن تأجلت الجلسة أو لم تنعقد فاطلب من فريق البرنامج إلغاءها.`, { ok: 'سجّل الغياب' }))) return undefined;
     setBusy(true); setErr('');
     const r = await xpCall('xp.coaching-mark', { id: s.id, status, ...(status === 'attended' ? { step } : {}) });
     setBusy(false);
@@ -49,15 +53,16 @@ function ConfirmRow({ s, onSaved }) {
     setPick(null);
     return onSaved(status === 'attended' ? `أكّدت حضور ${s.participant}${r.step ? '، والخطوة ظاهرة له الآن' : ''}.` : `سجّلت أن ${s.participant} لم يحضر.`);
   };
+  const open = start !== 'attended' ? 'حضر' : s.step ? 'عدّل الخطوة' : 'اكتب الخطوة';
   return (
-    <div className="xpp-confirm stack" data-testid="session-confirm" data-state={s.mark}>
+    <div className="xpp-confirm stack" role="group" aria-label={`${s.participant}، ${fmtWhen(s.starts_at)}`} data-testid="session-confirm" data-state={s.mark}>
       <div className="row between wrap"><span><b className="xpp-who">{s.participant}</b> <small className="muted">{fmtWhen(s.starts_at)}</small></span>
         {start && <span className={`chip ${start === 'attended' ? 'ok' : ''}`}>{start === 'attended' ? 'حضر' : 'لم يحضر'}</span>}</div>
       {start === 'attended' && pick !== 'attended' && s.step && <p className="small">الخطوة: {s.step}</p>}
       {pick !== 'attended' && (
         <div className="row wrap">
-          <button type="button" className="btn sm" disabled={busy} onClick={() => setPick('attended')}>{start !== 'attended' ? 'حضر' : s.step ? 'عدّل الخطوة' : 'اكتب الخطوة'}</button>
-          {s.mark !== 'step' && start !== 'no_show' && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => save('no_show')}>لم يحضر</button>}
+          <button ref={opener} type="button" className="btn sm" disabled={busy} aria-label={`${open}: ${s.participant}`} onClick={() => setPick('attended')}>{open}</button>
+          {s.mark !== 'step' && start !== 'no_show' && <button type="button" className="btn ghost sm" disabled={busy} aria-label={`لم يحضر: ${s.participant}`} onClick={() => save('no_show')}>لم يحضر</button>}
         </div>
       )}
       {pick === 'attended' && (
@@ -78,13 +83,15 @@ function ConfirmRow({ s, onSaved }) {
 export function ConfirmSessions({ sessions, onSaved }) {
   const mine = (sessions || []).filter((s) => s.mark);
   const wait = mine.filter((s) => s.mark === 'confirm'), rest = mine.filter((s) => s.mark !== 'confirm');
+  const [head, keep] = useKeepFocus([sessions]);
   if (!mine.length) return null;
-  const row = (s) => <ConfirmRow key={`${s.id}:${s.status}:${s.step || ''}`} s={s} onSaved={onSaved} />;
+  const row = (s) => <ConfirmRow key={`${s.id}:${s.status}`} s={s} onSaved={(t) => { keep(); onSaved(t); }} />;
   return (
     <section className="card stack" aria-labelledby="xp-confirm" data-testid="xp-confirm">
-      <h2 className="as-h3" id="xp-confirm">{wait.length ? 'أكّد حضور جلساتك' : 'جلساتك هذا الأسبوع'}</h2>
+      <h2 className="as-h3" id="xp-confirm" ref={head} tabIndex={-1}>{wait.length ? 'أكّد حضور جلساتك' : 'جلساتك هذا الأسبوع'}</h2>
       {wait.map(row)}
-      {rest.length > 0 && (wait.length ? <details><summary className="small">أكّدتها هذا الأسبوع</summary><div className="stack">{rest.map(row)}</div></details> : rest.map(row))}
+      {/* شجرة واحدة في الحالين: خلو الانتظار يفتحها ولا يعيد تركيبها، فلا تضيع خطوة تُكتب فيها */}
+      {rest.length > 0 && <details open={!wait.length || undefined}><summary className="small">أكّدتها هذا الأسبوع</summary><div className="stack">{rest.map(row)}</div></details>}
     </section>
   );
 }

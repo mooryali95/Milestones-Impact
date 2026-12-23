@@ -52,10 +52,16 @@ export function handedIn(stage, now = new Date()) {
   return req.length > 0 && req.every((i) => ['done', 'review', 'wait'].includes(itemState(i, now)));
 }
 
+// البنود الآلية التي يُعرف صاحبها من رمزها. T-360 وE-360 (تقدير المدير والزملاء) والتقرير النهائي R-ISSUE (خبير أو لجنة أو
+// إدارة) وأي رمز آلي آخر: غير محدد
+const AUTO_TURN = Object.freeze({ 'P-INFO': 'participant', 'P-CV': 'participant', 'A-DONE': 'participant', 'E-POST': 'participant', 'P-PROJECT': 'participant', 'AP-OK': 'admin' });
+/** بيد المشارك الآن: ما يعمله هو، ومنه بند آلي لا يكتمل إلا منه (ملفه وقياسه). handedIn لا يقرأ هذا: موضعه ونسبته كما كانا */
+export const inHand = (item, now = new Date()) => { const s = itemState(item, now); return s === 'todo' || (s === 'wait' && !!item.auto && !item.activity?.locked && AUTO_TURN[item.code] === 'participant'); };
+
 /** لا شيء بيده الآن في رحلة السبرنتات: كل ما فُتح له سُلّم أو ينتظر موعدًا أو مراجعًا. لغيرها false (تبقى قاعدة المعالم) @param {any[]} journey */
 export function nothingAtHand(journey, now = new Date()) {
   const list = journey || [];
-  return list.some((s) => s.sprint) && !list.some((s) => s.status === 'active' && countedItems(s.items).some((i) => itemState(i, now) === 'todo'));
+  return list.some((s) => s.sprint) && !list.some((s) => s.status === 'active' && countedItems(s.items).some((i) => inHand(i, now)));
 }
 
 // موضع المشارك: المرحلة النشطة، وإلا أول مرحلة إلزامية لم تكتمل (مقفلة بانتظار اعتماد مثلًا). -1: أنهى الرحلة
@@ -182,9 +188,6 @@ export function needsOf(stage) {
 //   none         غير محدد
 export const TURNS = Object.freeze(['participant', 'admin', 'expert', 'schedule', 'none']);
 export const TURN_AR = Object.freeze({ participant: 'عليه', admin: 'عليك', expert: 'على الخبير', schedule: 'على موعد', none: 'غير محدد' });
-// البنود الآلية التي يُعرف صاحبها من رمزها. T-360 وE-360 (تقدير المدير والزملاء) والتقرير النهائي R-ISSUE (خبير أو لجنة أو
-// إدارة) وأي رمز آلي آخر: غير محدد
-const AUTO_TURN = Object.freeze({ 'P-INFO': 'participant', 'P-CV': 'participant', 'A-DONE': 'participant', 'E-POST': 'participant', 'P-PROJECT': 'participant', 'AP-OK': 'admin' });
 const turn = (t, why = null) => ({ turn: t, why });
 const timeOf = (d) => (d ? new Date(d).getTime() : NaN);
 function itemTurn(it, stage, now) {

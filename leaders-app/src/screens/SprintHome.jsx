@@ -5,7 +5,7 @@
 // الفعل الأساسي في شريط الخطوة التالية وحده. الذهبي لمعنى واحد: «أنت هنا».
 import React, { useEffect, useRef, useState } from 'react';
 import { PULSE_AR, PULSE_ASKS } from '../../../supabase/functions/leaders-api/sprint-pulse.js';
-import { THREAD_AR } from '../../../supabase/functions/leaders-api/coach-thread.js';
+import AgreedStep from './AgreedStep.jsx';
 import { call } from '../api.js';
 import MyCalendar from './MyCalendar.jsx';
 import { dayAr, fmtWhen, stageDates } from '../journey-copy.js';
@@ -101,12 +101,7 @@ export function SprintWeek({ journey, here, next, now, advisor, session, agreed,
           {apply && <div className="row">{onDoc && <button type="button" className="btn ghost sm" onClick={onDoc}>افتح خطتك</button>}{onBook && <button type="button" className="btn ghost sm" onClick={onBook}>اطلب جلسة مع مستشارك</button>}</div>}
         </div>
       ) : <div className="spr-next"><b>موعدك القادم</b><p>لا شيء تكتبه أو تقرؤه حتى ذلك اليوم.</p></div>}
-      {agreed?.text && (
-        <div className="spr-agreed" data-testid="coach-step">
-          <b>اتفقت{agreed.with ? ` مع ${agreed.with}` : ''} على: {agreed.text}</b>
-          <small>{THREAD_AR.again} {THREAD_AR.seen}</small>
-        </div>
-      )}
+      <AgreedStep step={agreed} />
       {session}
       {others.length > 0 ? (
         <p className="spr-after" data-testid="sprint-also">ومفتوح لك أيضًا: {others.map((s, i) => <React.Fragment key={s.key}>{i ? '، ' : ''}<button type="button" className="link" onClick={() => onShow(s.key)}>{sprintNo(s)}، {s.title_ar}</button></React.Fragment>)}</p>
@@ -117,7 +112,7 @@ export function SprintWeek({ journey, here, next, now, advisor, session, agreed,
 
 const CLOSE_AR = { open: 'يومك الآن', before: 'موعدك', undated: 'موعدك', after: 'انتهى اليوم' };
 /** يوم الختام: موعده ومكانه وفعل واحد، يصير «ادخل القاعة» بعد تسجيل الحضور. checkin(جلسة) زر التسجيل نفسه في الأنشطة */
-export function SprintClosing({ day, journey, stage, now, checkin, onHall, onDoc, onDetails, rate }) {
+export function SprintClosing({ day, journey, stage, now, checkin, onHall, onDoc, onDetails, rate, agreed }) {
   const { session: s, state, attended } = day;
   const after = afterThis(journey, stage, now);
   const scan = state === 'open' && !attended && s.mode !== 'online' && s.verify === 'qr';
@@ -135,6 +130,7 @@ export function SprintClosing({ day, journey, stage, now, checkin, onHall, onDoc
           {attended && rate && <button type="button" className="btn ghost" onClick={rate.open}>{rate.title}</button>}
         </div>
       </div>
+      <AgreedStep step={agreed} />
       {after && <p className="spr-after" data-testid="sprint-after">بعدها: {after.title}{after.when ? `، ${after.when}` : ''}</p>}
     </section>
   );

@@ -60,6 +60,12 @@ export async function record(participantId: string, o: { code: string; ref: stri
   } catch (e) { console.error('observation record:', o.code, e); return null; }
 }
 
+/** سحب تنبيه نظام صُحّحت واقعته (غياب سُجّل بالخطأ): يُحذف صفه، فغياب يقع بعده يُسجَّل من جديد. التصحيح نفسه في سجل التدقيق */
+export async function withdraw(participantId: string, code: string, ref: string) {
+  const { error } = await db.from('participant_observations').delete().eq('participant_id', participantId).eq('source', 'system').eq('code', code).eq('ref', String(ref));
+  if (error) console.error('observation withdraw:', code, error.message || error);
+}
+
 async function addManual(participantId: string, b: Body, source: 'admin' | 'advisor', author: string) {
   if (!isUuid(participantId)) throw new Fail('بيانات ناقصة');
   const clean: any = cleanObservation(b);
