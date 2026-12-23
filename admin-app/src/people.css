@@ -65,7 +65,7 @@
 .people-body .pt-table .col-now { width: 250px; min-width: 200px; }
 .people-body .pt-table small.late { color: var(--st-bad); }
 .people-body .pt-table .col-act { width: 74px; }
-.people-body .pt-table .col-pick { width: 44px; }
+.people-body .pt-table .col-pick { width: 44px; min-width: 44px; padding-inline-end: var(--p3); }
 .people-body .pt-table .col-pick input { inline-size: 24px; block-size: 24px; accent-color: var(--brand-graphite); }
 .people-body .pt-table:not(.show-track) .col-track, .people-body .pt-table:not(.show-email) .col-email, .people-body .pt-table:not(.show-levels) .col-levels, .people-body .pt-table:not(.show-joined) .col-joined { display: none; }
 .people-body .pt-table .la-chip { padding: 0; border: 0; background: none; color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; }
@@ -94,15 +94,20 @@
 .people-body .la-bulk .btn-sm { min-height: var(--p-tap); padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
 .people-body .la-bulk .btn-sm:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
 .people-body .la-bulk .btn-sm:disabled { color: var(--brand-muted); text-decoration: none; }
-.people-body .la-bulk .btn-sm.pl-main { padding: 0 var(--p5); background: var(--brand-copper); color: var(--ui-text-graphite); }
+.people-body .la-bulk .btn-sm.pl-main { padding: 0 var(--p5); background: var(--brand-copper); color: rgb(var(--rgb-brand-graphite)); }
 .people-body .la-bulk .btn-sm.pl-quiet { margin-inline-start: auto; color: var(--brand-muted); font-weight: 400; }
 .people-body .la-bulk .filter-select { inline-size: auto; min-block-size: var(--p-tap); border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; color: var(--brand-ink-text); font-size: var(--fs-md); }
 
 .people-body .la-err { padding: var(--p4) 0; border: 0; border-radius: 0; background: none; color: var(--st-bad); font-size: var(--fs-body); }
 .people-body .la-err .btn-sm { min-height: var(--p-tap); margin-inline-start: var(--p4); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-body); font-weight: 600; }
-.people-body .pt-table td .btn-sm.primary { min-height: var(--p-tap); padding: 0 var(--p5); border: 0; border-radius: 0; background: var(--brand-copper); color: var(--ui-text-graphite); font-size: var(--fs-md); font-weight: 600; }
+.people-body .pt-table td .btn-sm.primary { min-height: var(--p-tap); padding: 0 var(--p5); border: 0; border-radius: 0; background: var(--brand-copper); color: rgb(var(--rgb-brand-graphite)); font-size: var(--fs-md); font-weight: 600; }
 .people-body .pt-table .la-blank .btn-sm.ghost, .people-body [data-testid="rows-more"] .btn-sm { min-height: var(--p-tap); padding: 0 var(--p3); border: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
 
+/* الاسم وخانة التحديد ثابتان حين تتسع الأعمدة الاختيارية عن الشاشة، فلا يُقرأ رقم بلا صاحبه */
+@media (min-width: 761px) {
+  :root:root .dash-body.people-body .pt-table :is(.col-pick, .col-name) { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--brand-cream-faint); }
+  :root:root .dash-body.people-body .pt-table.has-pick .col-name { inset-inline-start: 44px; }
+}
 @media (max-width: 1099px) {
   .flt-calm .flt-presets { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .flt-calm .flt-preset, .flt-calm .flt-zero-more { flex: 0 0 auto; }

@@ -10,7 +10,8 @@
   color: var(--sd-fg); font-size: var(--fs-md); }
 .adm-side button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 .adm-side :focus-visible { outline: 2px solid var(--brand-gold-light); outline-offset: -2px; }
-.ico { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+/* أيقونات القائمة وحدها: icons.jsx تحمل مقاسها في السمة width */
+.ico:where(:not([width])) { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .side-mark { flex: none; width: 48px; height: 38px; overflow: visible; }
 .side-mark-gold { fill: var(--brand-gold); }
 .adm-side .side-brand { display: flex; align-items: center; gap: var(--sd-d); color: var(--ui-on-fill); font-size: var(--fs-body); font-weight: 600; white-space: nowrap; }

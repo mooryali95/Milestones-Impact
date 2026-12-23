@@ -69,6 +69,9 @@
   :root[data-mobile-ui="on"] body { --adm-nav-h: calc(64px + env(safe-area-inset-bottom)); --lb-sticky-bottom: var(--adm-nav-h); }
   :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) { padding-bottom: calc(var(--adm-nav-h) + var(--adm-pad-2xl)); }
   :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .hall-person { bottom: calc(var(--adm-nav-h) + var(--adm-gap-m)); }
+  /* شريط الحفظ يقف فوق الشريط السفلي، ولوحة تفاصيل النشاط تعلوه */
+  :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .cj-savebar { inset-block-end: calc(var(--adm-nav-h) + var(--adm-gap-m)); }
+  :root[data-mobile-ui="on"] .jt-popmode .jt-pop { z-index: 29; }
   :root[data-mobile-ui="on"] .adm-side > .dash-header { border-bottom: 1px solid rgba(var(--rgb-brand-gold-pale), .16); }
   :root[data-mobile-ui="on"] .adm-side .side-mark { width: 44px; height: 34px; }
   :root[data-mobile-ui="on"] .side-initial { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid rgba(var(--rgb-brand-gold-pale), .4); color: var(--ui-on-fill); line-height: 1; }

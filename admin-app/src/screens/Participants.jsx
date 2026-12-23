@@ -104,12 +104,12 @@ const PRESETS = [
 ];
 // كيف وصل المشارك إلى دفعته (pickCohort): تلقائيًا بجهته، أو بنقل يدوي، أو الدفعة المفتوحة لمن لا جهة له
 // الترتيب من «تصفية» أيضًا: رؤوس الأعمدة على الشاشة العريضة وحدها، والمفاتيح نفسها (SORTS)
-const SORT_OPTS = [['', 'الترتيب: الأصلي'], ['name', 'الاسم'], ['org', 'الجهة'], ['track', 'المسار'], ['status', 'الحالة'], ['step', 'أين توقف'], ['-waiting', 'ما ينتظرك أولًا'], ['-joined', 'الأحدث تسجيلًا'], ['joined', 'الأقدم تسجيلًا']];
+const SORT_OPTS = [['', 'الترتيب: الأصلي'], ['name', 'الاسم'], ['org', 'الجهة'], ['-org', 'الجهة، عكسي'], ['track', 'المسار'], ['status', 'الحالة'], ['step', 'أين توقف'], ['-waiting', 'ما ينتظرك أولًا'], ['-joined', 'الأحدث تسجيلًا'], ['joined', 'الأقدم تسجيلًا']];
 
 // رحلته خط واحد: ممتلئ تم، ونصف ممتلئ الآن (أحمر إن توقف)، وفارغ لم يبدأ. يُقرأ جملة واحدة لقارئ الشاشة
 function JourneyLine({ p, late }) {
-  const { done, now } = stationOf(p);
-  const label = now == null ? `أتم ${done} من ${STATIONS.length}` : `المحطة ${now + 1} من ${STATIONS.length}: ${STATIONS[now]}`;
+  const { done, now, unknown } = stationOf(p);
+  const label = unknown ? 'تعذرت قراءة مرحلة المبادرة' : now == null ? `أتم ${done} من ${STATIONS.length}` : `المحطة ${now + 1} من ${STATIONS.length}: ${STATIONS[now]}`;
   return <span className={`pl-line${late ? ' late' : ''}`} role="img" aria-label={label} title={label}>{STATIONS.map((s, i) => <i key={s} className={i === now ? 'now' : i < done ? 'full' : ''} />)}</span>;
 }
 
@@ -234,7 +234,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   // العدادات من القائمة بلا اختبار، وعدد «حسابات اختبار» من الكل
   const counts = useMemo(() => {
     const real = visibleBase(everyone, '');
-    return { ...presetCounts(real, PRESETS), [TEST_VIEW]: everyone.length - real.length };
+    return { ...presetCounts(real, PRESETS), '': real.length, [TEST_VIEW]: everyone.length - real.length };
   }, [everyone]);
   // «بانتظار» يُخفى إن لم ينتظر أحد من الظاهرين شيئًا (البيانات صحيحة، والعمود الفارغ ضجيج)؛ الفرز به يبقى
   const showWaiting = shown.some((p) => p.waiting?.who);
@@ -372,7 +372,8 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
       )}
       {gaps && <EmployerGaps onClose={() => setGaps(false)} onOpen={(id) => { setGaps(false); onOpen(id); }} />}
       {report && <NudgeReport onClose={() => setReport(false)} onOpen={(id) => { setReport(false); onOpen(id); }} />}
-      {nudging && <NudgeSheet ids={nudging} onClose={(sent) => { setNudging(null); if (sent) setPicked(new Set()); }} />}
+      {/* تذكير واحد من سطره لا يمس المحددين */}
+      {nudging && <NudgeSheet ids={nudging.ids} onClose={(sent) => { setNudging(null); if (sent && nudging.bulk) setPicked(new Set()); }} />}
       {comparing && <DupCompare a={comparing[0]} b={comparing[1]} canWrite={canWrite} orgName={(p) => orgOf(p)?.name || p.organization_name} cohortName={(p) => listCohorts.find((c) => c.id === p.cohort_id)?.name}
         onClose={(changed) => { setComparing(null); if (changed) load(serverQ); }} />}
       {bulkApprove && <BulkApprove ids={bulkApprove} onPerson={onOpen} onClose={(changed) => { setBulkApprove(null); if (changed) { setPicked(new Set()); load(serverQ); } }} />}
@@ -386,7 +387,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
           <BulkStatus ids={[...picked]} onDone={bulkDone} />
           <BulkEnroll ids={[...picked]} cohorts={cohorts} onDone={bulkDone} />
           {pickedRetake > 0 && <button className="btn-sm ghost" onClick={askRetake} title="يُلغى قياسهم، وتظهر لكل منهم بطاقة في الموقع ويصله بريد يطلب الإعادة بتأنٍّ">اطلب إعادة القياس ({pickedRetake})</button>}
-          <button className="btn-sm ghost" onClick={() => setNudging([...picked].slice(0, BULK_MAX))} title={picked.size > BULK_MAX ? `التذكير ${BULK_MAX} في كل مرة: يُذكَّر أول ${BULK_MAX} من المحددين، ثم حدّد الباقين` : 'بريد يسمّي لكل واحد مرحلته وخطوته التالية، بمعاينة قبل الإرسال'}>
+          <button className="btn-sm ghost" onClick={() => setNudging({ ids: [...picked].slice(0, BULK_MAX), bulk: true })} title={picked.size > BULK_MAX ? `التذكير ${BULK_MAX} في كل مرة: يُذكَّر أول ${BULK_MAX} من المحددين، ثم حدّد الباقين` : 'بريد يسمّي لكل واحد مرحلته وخطوته التالية، بمعاينة قبل الإرسال'}>
             {picked.size > BULK_MAX ? `ذكّر أول ${BULK_MAX} من المحددين` : `ذكّر المحددين (${picked.size})`}</button>
           <button className="btn-sm ghost pl-quiet" onClick={() => setPicked(new Set())}>إلغاء التحديد</button>
         </div>
@@ -423,7 +424,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
                           : extra.map(([tone, l, t]) => <React.Fragment key={l}> <span className={`la-chip${tone ? ` ${tone}` : ''}`} title={t}>{l}</span></React.Fragment>)}
                         {at.sub && <>{' '}<small className={at.late ? 'late' : undefined}>{at.sub}</small></>}</td>
                       <td className="col-act">{act === 'review' ? <button type="button" className="pl-act" aria-label={`راجع ${p.full_name}`} onClick={(e) => { e.stopPropagation(); open(p.id); }}>راجع</button>
-                        : act === 'nudge' && canWrite ? <button type="button" className="pl-act" aria-label={`ذكّر ${p.full_name}`} onClick={(e) => { e.stopPropagation(); setNudging([p.id]); }}>ذكّر</button> : null}</td>
+                        : act === 'nudge' && canWrite ? <button type="button" className="pl-act" aria-label={`ذكّر ${p.full_name}`} onClick={(e) => { e.stopPropagation(); setNudging({ ids: [p.id] }); }}>ذكّر</button> : null}</td>
                       <td data-label="المسار" className="col-track">{code ? <span className="pt-track" title={code}>{tn(code)}<span className="sr-only"> ({code})</span></span> : <span className="la-muted">·</span>}</td>
                       <td data-label="البريد" className="col-email"><span dir="ltr">{p.email}</span></td>
                       {DIMS.map((d) => <td key={d} data-label={DIM[d]} className="col-levels"><Lvl p={p} d={d} /></td>)}

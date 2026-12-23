@@ -94,6 +94,8 @@ export default function FilterBar({ scope, state, set, clear, replace, fields = 
   const sorter = sorts && (
     <select className={`filter-select${state.sort ? ' on' : ''}`} aria-label="الترتيب" value={state.sort || ''} onChange={(e) => set({ sort: e.target.value })}>
       {sorts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      {/* ترتيب اختير من رأس عمود وليس في القائمة: يُسمّى كما هو، فلا تقول «الأصلي» والقائمة مرتبة */}
+      {state.sort && !sorts.some(([v]) => v === state.sort) && <option value={state.sort}>{`${sorts.find(([v]) => v.replace(/^-/, '') === state.sort.replace(/^-/, ''))?.[1] || 'ترتيب العمود'}، عكسي`}</option>}
     </select>
   );
   return (
@@ -112,7 +114,7 @@ export default function FilterBar({ scope, state, set, clear, replace, fields = 
 
       {presets.length > 0 && (
         <div ref={presetsRef} className="flt-row flt-presets" role="group" aria-label="عروض سريعة">
-          {calm && <button type="button" className={`flt-preset${state.view ? '' : ' on'}`} aria-pressed={!state.view} onClick={() => set({ view: '' })}>الكل{known && <b>{total}</b>}</button>}
+          {calm && <button type="button" className={`flt-preset${state.view ? '' : ' on'}`} aria-pressed={!state.view} onClick={() => set({ view: '' })}>الكل{known && <b>{counts[''] ?? total}</b>}</button>}
           {[...presetsShown, ...(zeroOpen ? folded : [])].map((p) => (
             <button key={p.key} type="button" className={`flt-preset${state.view === p.key ? ' on' : ''}${(counts[p.key] ?? 0) === 0 ? ' zero' : ''}`} aria-pressed={state.view === p.key}
               onClick={() => set({ view: state.view === p.key ? '' : p.key })}>

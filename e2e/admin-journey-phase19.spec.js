@@ -140,6 +140,20 @@ test('375: التفاصيل درج سفلي على الهاتف، وEsc يغلق
   expect(await pop.evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
   await shot(page, 'drawer');
   await page.keyboard.press('Escape');
+  // ومع طبقة الهاتف: الدرج فوق الشريط السفلي، فأزراره في آخره تُلمس
+  await page.evaluate(() => {
+    // طبقة الهاتف لمالك المنصة وحده
+    sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'المالك', email: 'a@x', role_id: 'super_admin' }, ts: Date.now() }));
+    localStorage.setItem('mi_admin_mobile_ui:a@x', 'on');
+  });
+  await page.reload();
+  await page.locator('details.j-tl-detail > summary').click();
+  if (!(await stage.locator('details').evaluate((d) => d.open))) await stage.locator('summary').click();
+  await btn.click();
+  await expect(page.getByRole('navigation', { name: 'التنقل السريع' })).toBeVisible();
+  await expect(pop).toBeVisible();
+  expect(await page.evaluate(() => !!document.elementFromPoint(innerWidth / 2, innerHeight - 20)?.closest('.jt-pop'))).toBe(true);
+  await page.keyboard.press('Escape');
   await expect(pop).toHaveCount(0);
   await expect(btn).toBeFocused();
   expect(await noOverflow(page)).toBe(true);

@@ -69,6 +69,10 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('click', out, true); document.removeEventListener('keydown', esc); };
   }, [phoneUi, open]);
+  // القائمة قبل زرها في الصفحة: ينتقل التركيز إليها عند فتحها، وEscape يعيده إلى الزر
+  useEffect(() => {
+    if (phoneUi && open) (menuRef.current?.querySelector('.on, .ctx-tab.active') || menuRef.current?.querySelector('button'))?.focus({ preventScroll: true });
+  }, [phoneUi, open]);
   // القسم المفتوح يبقى ظاهرًا في قائمة تتمرر (صف على الضيق، وعمود أطول من الشاشة على العريض)
   useEffect(() => { menuRef.current?.querySelector('.on, .ctx-tab.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [tab, ctx, open]);
 
@@ -124,7 +128,8 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
           <div className="dash-user"><div className="dash-user-name">{name}</div><div className="dash-user-role">{roleAr}</div></div>
           {/* على الضيق يُخفى الاسم من الترويسة فيبقى في تلميح «الإعدادات» */}
           <button type="button" className="dash-settings-btn" onClick={() => { setOpen(false); onSettings(); }} title={`الإعدادات · ${name}`} aria-label="الإعدادات">{phoneUi ? <span className="side-initial" aria-hidden="true">{initialOf(name)}</span> : <Icon name="gear" />}</button>
-          {!phoneUi && logout}
+          {/* لوحة السبرنت بلا قائمة، فخروجها في الترويسة على الهاتف أيضًا */}
+          {(!phoneUi || board) && logout}
         </div>
       </header>
 

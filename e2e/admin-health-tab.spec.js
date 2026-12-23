@@ -116,14 +116,17 @@ test('أعمدة المشاركين: الدائمة ظاهرة، والاختي�
   await setup(page, { hash: '#/leaders/participants' });
   await expect(table(page).locator('tbody tr')).toHaveCount(4);
   let heads = await visibleHeads(page);
-  for (const h of ['الاسم', 'الحالة', 'التقدم', 'الجهة', 'المسار']) expect(heads, h).toContain(h);
-  // لا أحد في هذه البيانات ينتظر شيئًا: عمود «بانتظار» يُخفى (المرحلة 9)
-  expect(heads).not.toContain('بانتظار');
+  for (const h of ['الاسم', 'الرحلة', 'الآن']) expect(heads, h).toContain(h);
+  // الجهة تحت الاسم، والمسار والبريد من «الأعمدة»
+  await expect(table(page).locator('tbody tr .pl-org')).toHaveCount(4);
+  for (const h of ['المسار', 'البريد']) expect(heads, h).not.toContain(h);
+  // لا أحد في هذه البيانات ينتظر شيئًا: لا ترتيب بـ«المطلوب»
+  expect(heads).not.toContain('المطلوب');
   expect(heads).not.toContain('التسجيل');
   expect(heads.some((h) => /المنهجية|الأثر|القيادة/.test(h))).toBe(false);
   await page.getByRole('button', { name: /^الأعمدة/ }).click();
   // التركيز الأول على أول خانة، وEscape يغلق ويعيد التركيز إلى الزر
-  await expect(page.getByRole('group', { name: 'أعمدة اختيارية' }).getByLabel('المستويات الثلاثة')).toBeFocused();
+  await expect(page.getByRole('group', { name: 'أعمدة اختيارية' }).getByLabel('المسار')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('group', { name: 'أعمدة اختيارية' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^الأعمدة/ })).toBeFocused();
@@ -141,19 +144,17 @@ test('أعمدة المشاركين: الدائمة ظاهرة، والاختي�
   expect(await visibleHeads(page)).not.toContain('التسجيل');
 });
 
-test('أعمدة المشاركين: الجهة والمسار تختفيان دون 1280، والاسم ثابت عند التمرير الأفقي، وبطاقات الهاتف كما هي', async ({ page }) => {
+test('أعمدة المشاركين: الاسم ثابت عند التمرير الأفقي، وعلى الهاتف سطر بكل ما اختير', async ({ page }) => {
   await setup(page, { hash: '#/leaders/participants', width: 1100 });
   await expect(table(page).locator('tbody tr')).toHaveCount(4);
   const heads = await visibleHeads(page);
-  expect(heads).not.toContain('الجهة');
-  expect(heads).not.toContain('المسار');
+  expect(heads).toEqual(['', 'الاسم', 'الرحلة', 'الآن', 'الإجراء']);
   // كل الأعمدة الاختيارية ظاهرة تجبر الجدول على التمرير داخل إطاره
   await page.getByRole('button', { name: /^الأعمدة/ }).click();
   const g = page.getByRole('group', { name: 'أعمدة اختيارية' });
-  await g.getByLabel('المستويات الثلاثة').check();
-  await g.getByLabel('تاريخ التسجيل').check();
+  for (const c of ['المسار', 'البريد', 'المستويات الثلاثة', 'تاريخ التسجيل']) await g.getByLabel(c).check();
   await page.keyboard.press('Escape');
-  await page.setViewportSize({ width: 760, height: 900 });
+  await page.setViewportSize({ width: 800, height: 900 });
   const name = table(page).locator('tbody tr').first().locator('td.col-name');
   await expect(name).toHaveCSS('position', 'sticky');
   const wrap = page.locator('.table-wrap').filter({ has: table(page) });
@@ -163,10 +164,10 @@ test('أعمدة المشاركين: الجهة والمسار تختفيان د
   await wrap.evaluate((w) => { w.scrollLeft = -400; w.scrollLeft = w.scrollLeft || 400; });
   await page.waitForTimeout(100);
   expect(Math.abs((await name.boundingBox()).x - x0)).toBeLessThan(2);
-  // الهاتف: البطاقات بكل قيمها كما كانت (لا إخفاء ولا تثبيت)
+  // الهاتف: السطر بكل قيمه المختارة (لا إخفاء ولا تثبيت)
   await page.setViewportSize({ width: 375, height: 800 });
   await expect(table(page).locator('thead')).toBeHidden();
-  const cell = table(page).locator('tbody tr').first().locator('td[data-label="الجهة"]');
+  const cell = table(page).locator('tbody tr').first().locator('td[data-label="البريد"]');
   await expect(cell).toBeVisible();
   await expect(name).not.toHaveCSS('position', 'sticky');
   await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);

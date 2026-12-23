@@ -11,11 +11,18 @@ const BY_STAGE = { not_started: 3, card: 3, chapters: 4, returned: 4, submitted:
 // من خرج من الرحلة أو أنهاها: حالته تُقال، ولا نقطة «الآن» له
 export const CLOSED = Object.freeze(['withdrawn', 'suspended', 'completed', 'graduated']);
 
-/** done: كم محطة تمت. now: محطته الآن، أو null لمن خرج أو أتم أو لا مبادرة في برنامجه */
+// سلّم قياسه ولم يُعتمد مستواه بعد (موقوف أو قيد التقييم): محطته القبول، فلا يُعدّ معتمدًا
+const PLACED = ['placed', 'enrolled', 'completed', 'graduated'];
+const unapproved = (p) => p.onboarding?.step === 'done' && !PLACED.includes(p.status) && (p.initiative_stage ?? 'not_started') === 'not_started' && !(p.placements || []).some((x) => x.approved_at);
+// أتم مبادرته ولا عمل معلق عليه: انقطاعه ليس تأخرًا، ولا شيء يُذكَّر به
+const finished = (p) => p.initiative_stage === 'approved' && !p.waiting?.who;
+
+/** done: كم محطة تمت. now: محطته الآن، أو null لمن خرج أو أتم.
+    unknown: تعذرت قراءة مرحلة المبادرة (الخادم يرسل مرحلة لكل مشارك، وnull حين تفشل القراءة وحدها) */
 export function stationOf(p) {
-  const at = BY_STEP[p.onboarding?.step] ?? BY_STAGE[p.initiative_stage] ?? null;
+  const at = unapproved(p) ? BY_STEP.approval : BY_STEP[p.onboarding?.step] ?? BY_STAGE[p.initiative_stage] ?? null;
   const done = at ?? 3;
-  return { done, now: at == null || at >= STATIONS.length || CLOSED.includes(p.status) ? null : at };
+  return { done, now: at == null || at >= STATIONS.length || CLOSED.includes(p.status) ? null : at, unknown: at == null };
 }
 
 const idleDays = (p, now) => {
@@ -36,11 +43,13 @@ export function nowOf(p, now = Date.now()) {
     return { text, sub: since || (o.step === 'assessment_doing' ? '' : o.remaining || ''), late: idle, full: o.remaining || '' };
   }
   if (o.step === 'approval') return { text: ONBOARDING_AR.approval, sub: '', late: false, full: w.verdict?.text || '' };
+  if (unapproved(p)) return { text: null, sub: since, late: false, full: w.verdict?.text || '' };
   const st = w.verdict?.state;
   const stage = INITIATIVE_STAGE_LABEL[p.initiative_stage];
   const text = stage ? `المبادرة: ${stage}` : 'في البرنامج';
   const full = w.verdict?.text || w.text || '';
   if (w.who === 'admin') return { text, sub: w.text, late: false, full };
+  if (finished(p)) return { text, sub: since, late: false, full };
   if (st === 'stuck') return { text, sub: since || full, late: true, full };
   if (st === 'late') return { text, sub: full, late: true, full };
   return { text, sub: w.who ? String(w.text || '').replace(/^المشارك: /, '') : '', late: false, full };
@@ -49,7 +58,7 @@ export function nowOf(p, now = Date.now()) {
 /** فعل السطر: مراجعة ما عند الإدارة، أو تذكير من توقف. لا فعل حين لا حاجة إليه */
 export function actOf(p, now = Date.now()) {
   if (p.waiting?.who === 'admin' || p.onboarding?.step === 'approval') return 'review';
-  if (CLOSED.includes(p.status)) return null;
+  if (CLOSED.includes(p.status) || finished(p) || unapproved(p)) return null;
   const st = p.waiting?.verdict?.state;
   if (st === 'stuck' || st === 'late') return 'nudge';
   return STUCK_STEPS.includes(p.onboarding?.step) && nowOf(p, now).late ? 'nudge' : null;

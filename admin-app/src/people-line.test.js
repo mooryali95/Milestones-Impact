@@ -16,9 +16,17 @@ describe('سطر المشارك: خط الرحلة', () => {
     expect(stationOf(live('approved')).done).toBe(STATIONS.length);
     expect(ONBOARDING_STEPS).toHaveLength(5);   // خطوة جديدة تحتاج محطة هنا
   });
-  it('من خرج أو لا مبادرة في برنامجه: ما تم وحده، بلا «الآن»', () => {
-    expect(stationOf(live('chapters', null, { status: 'withdrawn' }))).toEqual({ done: 4, now: null });
-    expect(stationOf(live(null))).toEqual({ done: 3, now: null });
+  it('من خرج، أو تعذرت قراءة مرحلة مبادرته: ما تم وحده، بلا «الآن»', () => {
+    expect(stationOf(live('chapters', null, { status: 'withdrawn' }))).toEqual({ done: 4, now: null, unknown: false });
+    expect(stationOf(live(null))).toEqual({ done: 3, now: null, unknown: true });
+  });
+  it('من سلّم قياسه ولم يُعتمد لا يُعدّ معتمدًا', () => {
+    const p = live('not_started', { who: null, verdict: { state: 'stuck', text: '' } }, { status: 'assessing' });
+    expect(stationOf(p)).toEqual({ done: 2, now: 2, unknown: false });
+    expect(stationOf({ ...p, status: 'suspended' })).toEqual({ done: 2, now: null, unknown: false });
+    expect(nowOf(p, NOW)).toMatchObject({ text: null, late: false });
+    expect(actOf(p, NOW)).toBeNull();
+    expect(stationOf({ ...p, placements: [{ approved_at: ago(3) }] }).done).toBe(3);
   });
 });
 
@@ -39,6 +47,12 @@ describe('سطر المشارك: ما حاله الآن وما المطلوب', 
     expect(nowOf(live('card', w('participant', 'late')), NOW)).toMatchObject({ sub: 'حكم late', late: true });
     expect(actOf(live('card', w('participant', 'on_track')), NOW)).toBeNull();
     expect(nowOf(live('card', w('participant', 'on_track')), NOW)).toMatchObject({ sub: 'بند أُعيد له', late: false });
+  });
+  it('من أتم مبادرته ولا عمل معلق عليه: لا أحمر ولا تذكير وإن انقطع', () => {
+    const p = live('approved', { who: null, text: '', verdict: { state: 'stuck', text: 'عالق: لا عمل معلق' } }, { last_active_at: ago(20) });
+    expect(nowOf(p, NOW)).toMatchObject({ sub: 'لا نشاط منذ 20 يومًا', late: false });
+    expect(actOf(p, NOW)).toBeNull();
+    expect(actOf({ ...p, initiative_stage: 'chapters' }, NOW)).toBe('nudge');
   });
   it('المنسحب: حالته وحدها بلا تذكير، ويبقى ما ينتظر الإدارة ظاهرًا', () => {
     const out = live('card', { who: null, verdict: { state: 'none', text: '' } }, { status: 'withdrawn', last_active_at: ago(60) });

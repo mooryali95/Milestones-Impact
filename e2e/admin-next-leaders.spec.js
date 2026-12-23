@@ -516,3 +516,31 @@ test('تحديد أكثر من 50 للتذكير: الزر يقول «أول 50�
   await btn.click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.nudge-preview')?.participant_ids.length).toBe(50);
 });
+
+test('قائمة المشاركين: تذكير واحد من سطره لا يمس المحددين، والترتيب من رأس العمود يُسمّى في «تصفية» ويُلغى منها', async ({ page }) => {
+  const old = new Date(Date.now() - 30 * 864e5).toISOString();
+  const row = (id, full_name) => ({ ...people[0], id, full_name, email: `${id}@x.com`, status: 'registered', is_test: false, last_active_at: old, last_login_at: old, created_at: old,
+    onboarding: { step: 'assessment_todo', label: 'لم يبدأ القياس', remaining: 'لم يفتح القياس', missing: [], answered: 0, total: 40 } });
+  await setup(page, { 'admin.participants': { success: true, participants: [row('a1', 'أمل'), row('b1', 'بدر')] },
+    'admin.nudge-preview': { success: true, count: 1, skipped: [], groups: [{ key: 'assessment', stage: 'القياس', step: '', sample: 'نص', people: [{ id: 'b1', name: 'بدر', step: '', days: 30, last: null }] }] },
+    'admin.nudge': { success: true, sent: 1, skipped: {} } });
+  const rows = page.locator('tr[data-pid]');
+  await expect(rows).toHaveCount(2);
+  await page.getByRole('checkbox', { name: 'تحديد أمل' }).check();
+  await page.getByRole('button', { name: 'ذكّر بدر' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: /^أرسل/ }).click();
+  await expect(sheet).toContainText(/أُرسل|وصل/);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'تحديد أمل' })).toBeChecked();
+  const head = page.getByRole('columnheader', { name: /الاسم/ }).getByRole('button');
+  await head.click(); await head.click();
+  await expect(rows.first()).toContainText('بدر');
+  await page.getByRole('button', { name: /^تصفية/ }).click();
+  const sort = page.getByRole('combobox', { name: 'الترتيب' });
+  await expect(sort.locator('option:checked')).toHaveText('الاسم، عكسي');
+  await sort.selectOption('');
+  await expect(rows.first()).toContainText('أمل');
+});
