@@ -103,8 +103,9 @@
 .wait .sc-stuck-bar select { min-height: var(--h-tap); font: inherit; border: 0; border-bottom: 1px solid var(--brand-line-strong); background: none; color: inherit; }
 :root:root .dash-body .wait .table-wrap { border: 0; border-radius: 0; box-shadow: none; background: none; }
 .wait .data-table { background: none; }
-:root:root .dash-body .wait .data-table :is(thead, th, td) { background: none; border: 0; border-bottom: 1px solid var(--brand-line); font-size: var(--fs-md); }
-.wait .data-table th { color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; }
+:root:root .dash-body .wait .data-table :is(thead, tr, th) { background: none; }
+.wait .data-table :is(th, td) { background: none; border: 0; border-bottom: 1px solid var(--brand-line); font-size: var(--fs-md); }
+.wait .data-table th { background: none; color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; }
 .wait .data-table input[type="checkbox"] { inline-size: 24px; block-size: 24px; accent-color: var(--brand-graphite); }
 
 @media (min-width: 1100px) {

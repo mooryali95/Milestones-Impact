@@ -183,7 +183,7 @@ test('القائمة الكاملة: كل بند باسمه، وعرضا الم�
 });
 
 test('التحليل الكامل: بطاقاته في «التحليل العام» لا هنا، و«في البرنامج» يفتح قائمتهم', async ({ page }) => {
-  const calls = await setup(page, { replies: { 'admin.scorecard': { success: true, cohorts: [{ cohort_id: 'c1', name: 'الدفعة الأولى', org: 'جهة أ', stages: { registered: 1, placed: 2, enrolled: 5, out: 3 } }], stuck: [], stuck_total: 0 } } });
+  const calls = await setup(page, { replies: { 'admin.scorecard': { success: true, cohorts: [{ cohort_id: 'c1', name: 'الدفعة الأولى', org: 'جهة أ', members: 11, stage: 'enrolled', stage_ar: 'بدأت دفعته', completion: null, initiatives: { submitted: 0, approved: 0 }, impact: null, rater: null, attendance: null, stuck: 0, stages: { registered: 1, placed: 2, enrolled: 5, out: 3 } }], stuck: [], stuck_total: 0 } } });
   await expect(page.getByRole('heading', { name: 'المستوى العام' })).toHaveCount(0);
   const coh = page.getByRole('region', { name: 'تقدم الدفعات' });
   const c1 = coh.locator('li[data-cohort="c1"]');
