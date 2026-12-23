@@ -16,20 +16,32 @@
 // لأن أثره على الجداول غير معلوم. والنتيجة الخاطئة أو المرفوضة لا تُخزَّن، فتُعاد المحاولة في النداء التالي.
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-type Scope = { ids: Set<string>; list: string[]; cache: Map<string, Promise<any>> };
-const als = new AsyncLocalStorage<Scope>();
+type Scope = { ids: Set<string>; list: string[]; cache: Map<string, Promise<any>>; done?: boolean };
+const als = new AsyncLocalStorage<Scope | undefined>();
+// النطاق ينتهي بانتهاء عمله. import() متأخر داخل النطاق يترك سياقه في حلقة Deno فيرثه الطلب التالي في العامل نفسه
+// (أُثبت 2026-12-23، me_reads_test)، فالمنتهي (done) يُعامل كأنه غير موجود، وكل طلب يبدأ بسياق نظيف (freshScope)
+const scope = () => { const s = als.getStore(); return s && !s.done ? s : undefined; };
+/** أول كل طلب: بلا نطاق موروث، ولو كان صاحبه ما زال يعمل */
+export const freshScope = <T>(fn: () => Promise<T>): Promise<T> => als.run(undefined, fn);
 
 export const BATCH_CHUNK = 20;
 export const MAX_ROWS = 1000;
 // ما يُجمع ويُخزَّن: المرشحات والترتيب والصف الواحد. وما سواه يمر بلا تجميع
 const SAFE = new Set(['select', 'eq', 'neq', 'in', 'is', 'not', 'gt', 'gte', 'lt', 'lte', 'like', 'ilike', 'contains', 'order', 'maybeSingle', 'single']);
+// ما يُشارَك متطابقه ولا يُجمع: الحد يخص صفوف قراءة واحدة، فتجميعه للأعضاء يغيّر معناه، ومشاركة القراءة نفسها لا
+const SHARE_ONLY = new Set(['limit']);
 const WRITES = new Set(['insert', 'update', 'upsert', 'delete']);
 
 export function withBatchedReads<T>(ids: string[], fn: () => Promise<T>): Promise<T> {
   const list = [...new Set(ids.filter(Boolean))];
-  return als.run({ ids: new Set(list), list, cache: new Map() }, fn);
+  const s: Scope = { ids: new Set(list), list, cache: new Map() };
+  return als.run(s, async () => { try { return await fn(); } finally { s.done = true; s.cache.clear(); } });
 }
-export const batchActive = () => !!als.getStore();
+export const batchActive = () => !!scope();
+
+// نطاق طلب واحد لصاحبه (فتح التطبيق): القراءة المتطابقة حرفيًا مرة واحدة، بلا تجميع أعضاء، فالاستعلامات نفسها كما هي.
+// وداخل نطاق قائم (قوائم الأعضاء) يبقى النطاق القائم
+export const withSharedReads = <T>(fn: () => Promise<T>): Promise<T> => (batchActive() ? fn() : withBatchedReads([], fn));
 
 type Call = [string, any[]];
 const replay = (from: (t: string) => any, table: string, calls: Call[]) => calls.reduce((q: any, [m, a]) => q[m](...a), from(table));
@@ -38,7 +50,7 @@ const clone = <T>(x: T): T => (x == null ? x : structuredClone(x));
 // يغلّف db.from: خارج النطاق يعيد الدالة الخام كما هي، وداخله منشئ استعلام يسجّل السلسلة ثم يقرر عند التنفيذ
 export function batchedFrom(raw: (t: string) => any): (t: string) => any {
   return (table: string) => {
-    const s = als.getStore();
+    const s = scope();
     if (!s) return raw(table);
     const calls: Call[] = [];
     const exec = () => run(s, raw, table, calls);
@@ -69,23 +81,27 @@ async function cached(s: Scope, key: string, make: () => Promise<any>) {
   }
 }
 
+// دوال قراءة وحدها (stable في ترحيلها): لا تكتب شيئًا، فلا تُسقط المخزون. الاسم يُضاف بعد قراءة جسمها
+export const READ_RPCS: ReadonlySet<string> = new Set(['eco_origin']);
 // نداء دالة في النطاق: يُسقط المخزون كله (أثرها على الجداول غير معلوم)
 export function batchedRpc(raw: (...a: any[]) => any): (...a: any[]) => any {
-  return (...a: any[]) => { als.getStore()?.cache.clear(); return raw(...a); };
+  return (...a: any[]) => { if (!READ_RPCS.has(String(a[0]))) scope()?.cache.clear(); return raw(...a); };
 }
 
 async function run(s: Scope, raw: (t: string) => any, table: string, calls: Call[]) {
   const names = calls.map(([m]) => m);
   if (names.some((m) => WRITES.has(m))) {
     // الكتابة تُسقط ما خُزّن من جدولها، فلا تُقرأ بعدها نسخة قديمة
-    for (const k of [...s.cache.keys()]) if (k.startsWith(`${table}|`)) s.cache.delete(k);
-    return await replay(raw, table, calls);
+    const drop = () => { for (const k of [...s.cache.keys()]) if (k.startsWith(`${table}|`)) s.cache.delete(k); };
+    drop();
+    // وبعد انتهائها أيضًا: قراءة متزامنة بدأت أثناء الكتابة قد تحمل ما قبلها
+    try { return await replay(raw, table, calls); } finally { drop(); }
   }
   const sel = calls.find(([m]) => m === 'select');
   const counting = !!sel?.[1]?.[1];
-  if (!sel || counting || !names.every((m) => SAFE.has(m))) return await replay(raw, table, calls);
+  if (!sel || counting || !names.every((m) => SAFE.has(m) || SHARE_ONLY.has(m))) return await replay(raw, table, calls);
   const pid = calls.filter(([m, a]) => m === 'eq' && a[0] === 'participant_id');
-  const one = pid.length === 1 && s.ids.has(String(pid[0][1][1])) ? String(pid[0][1][1]) : null;
+  const one = pid.length === 1 && !names.some((m) => SHARE_ONLY.has(m)) && s.ids.has(String(pid[0][1][1])) ? String(pid[0][1][1]) : null;
   if (!one) {
     // قراءة متطابقة: مرة واحدة في النطاق، ولكل مستدعٍ نسخته
     const key = `${table}|${JSON.stringify(calls)}`;

@@ -19,6 +19,7 @@
 //             tracking.get · tracking.save (متابعة تنفيذ المبادرة وأثرها بعد اعتمادها)
 //   للمنسق:   coord.me · coord.dashboard · coord.capstone · coord.logout (والدخول: coord.auth-start · coord.auth-verify)
 //   للإدارة:  admin.* بتوكن جلسة لوحة الإدارة نفسها (admin-api)
+import { freshScope, withSharedReads } from './batch-reads.ts';
 import { DEFERRED, preloadOf, withDeadline } from './preload-deadline.js';
 import { alertOps, carryoverAlert, clientIp, CONFIG, db, drainMailQueue, Fail, must, preflight, reply, requireConsent, secretEquals, stuckQueueAlert, unsubscribeRequest } from './core.ts';
 import { slackHello } from '../_shared/slack.ts';
@@ -379,16 +380,22 @@ async function asAction(action: string, p: any, b: Body, sid: string, ctx: any) 
 const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any) => Promise<unknown>> = {
   // with_home: رئيسية المشارك في رحلة واحدة (البند 7.5): الحساب ثم المختبر وتقييم الخبير واستبيان السهولة كانت طلبًا
   // ثم ثلاثة بعده. كل جزء يمر بالبوابات نفسها التي يمر بها لو طُلب وحده (asAction)، ونتيجته كما لو طُلب وحده
-  'me': async (p, b, sid, ctx) => {
+  // كله نطاق قراءة واحد (withSharedReads): الأجزاء تقرأ دفعة المشارك وبرنامجه أنفسهما، فتُقرأ مرة
+  'me': (p, b, sid, ctx) => withSharedReads(async () => {
     const m: any = await P.me(p);
     // جلسة بدأها رابط تجربة: يعرض التطبيق سطر «حساب تجريبي مشترك» (linkSession في معالج الطلب)
     if (m?.success && ctx?.demoShared) m.demo_shared = true;
     // عدّاد مركز الرسائل في الترويسة (messages.ts): تعذّره لا يُسقط الرئيسية
-    if (m?.success) m.messages_unread = await MS.unreadCount(p);
-    if (b.with_home !== true || !m?.success) return m;
-    const [lab, ratings, sus] = await Promise.all(['lab.list', 'ratings.pending', 'sus.state'].map((a) => settle(a, asAction(a, p, {}, sid, ctx))));
+    if (!m?.success) return m;
+    const [unread, ...home] = await Promise.all([
+      MS.unreadCount(p),
+      ...(b.with_home === true ? ['lab.list', 'ratings.pending', 'sus.state'].map((a) => settle(a, asAction(a, p, {}, sid, ctx))) : []),
+    ]);
+    m.messages_unread = unread;
+    if (b.with_home !== true) return m;
+    const [lab, ratings, sus] = home;
     return { ...m, preload: { lab, ratings, sus } };
-  },
+  }),
   'sus.state': (p) => SU.state('participant', p),
   'sus.submit': (p, b) => SU.submit('participant', p, b),
   'eco.state': (p) => ECO.state(p),
@@ -1242,7 +1249,7 @@ const TIMED = new WeakMap<Request, string>();
 Deno.serve(async (req) => {
   const t0 = performance.now();
   // وعدد استعلامات القاعدة ومجموع زمنها في نطاق الطلب (db-count.ts)
-  const [res, tally] = await DC.counted(async () => advertiseBuild(IK.advertise(await handle(req))));
+  const [res, tally] = await DC.counted(() => freshScope(async () => advertiseBuild(IK.advertise(await handle(req)))));
   const ms = performance.now() - t0;
   try { if (!res.headers.has('server-timing')) res.headers.set('server-timing', `total;dur=${ms.toFixed(1)}`); } catch { /* ترويسات غير قابلة للتعديل */ }
   AT.observe(TIMED.get(req), res.status, ms, tally);

@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════════════
 // إجراءات المشارك: الدخول بالبريد، الملف، القياس، الرحلة
 // ════════════════════════════════════════════════════════════════
+import { withSharedReads } from './batch-reads.ts';
 import { DUE_EXT_TABLE, stageExtensions } from './due-extensions.js';
 import { devPlanHint, DEV_PLAN_FIELD } from './doc-loop.js';
 import { isGateModel } from './model-review.js';
@@ -818,7 +819,9 @@ async function docSummaryOf(p: any, journey: any[]) {
   return { ...docLineAr({ chapters, step: stage.step, score: scored ? cap.score : null }), chapters, status: cap?.status || 'draft' };
 }
 
-export async function mePayload(p: any, audience: 'participant' | 'admin' = 'participant', opts: { checklist?: boolean } = {}) {
+// القراءة المتطابقة داخل الحمولة مرة واحدة (withSharedReads): دفعة المشارك وبرنامجه كانا يُقرآن سبع مرات في فتح واحد
+export const mePayload = (p: any, audience: 'participant' | 'admin' = 'participant', opts: { checklist?: boolean } = {}) => withSharedReads(() => buildMe(p, audience, opts));
+async function buildMe(p: any, audience: 'participant' | 'admin', opts: { checklist?: boolean }) {
   const [{ pl, levels, approved, def, journey, progress, milestones, milestone_summary, group, continuous, final, baselineAt, initiative, stagesOff, focus, fe }, passkeys, cells, org, payAccess, adv] = await Promise.all([
     journeyFor(p),
     db.from('passkeys').select('id', { count: 'exact', head: true }).eq('participant_id', p.id),
@@ -833,20 +836,33 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
     // تعذّر القراءة undefined لا null: يخفي السطر كما كان، ولا يُحسب «بلا مراجع» (reviewerState)
     audience === 'participant' ? advisorOf(p).catch(() => undefined) : Promise.resolve(undefined),
   ]);
-  // «كيف تُقيَّم» (D06 وD07): معادلة برنامج المشارك كما تُطبَّق، بلا مفاتيح
-  const finalEval = def.program_id ? (await db.from('programs').select('final_eval').eq('id', def.program_id).maybeSingle()).data?.final_eval ?? null : null;
+  const own = audience === 'participant';
+  const withList = opts.checklist !== false;
+  const [finalEval, vis] = await Promise.all([
+    // «كيف تُقيَّم» (D06 وD07): معادلة برنامج المشارك كما تُطبَّق، بلا مفاتيح
+    def.program_id ? db.from('programs').select('final_eval').eq('id', def.program_id).maybeSingle().then((r: any) => r.data?.final_eval ?? null) : null,
+    // ما يراه المشارك من دفعته (visibility.js): تعذّر القراءة يعيد الافتراضي ولا يُسقط الرحلة
+    visibilityOfCohort(def.cohort?.id || null).catch(() => resolveVisibility(null, null)) as Promise<Record<string, boolean>>,
+  ]);
   const fc: any = finalConfig(finalEval);
-  // ما يراه المشارك من دفعته (visibility.js): تعذّر القراءة يعيد الافتراضي ولا يُسقط الرحلة
-  const vis: Record<string, boolean> = await visibilityOfCohort(def.cohort?.id || null).catch(() => resolveVisibility(null, null));
-  const track = trackView(await trackFor(p, levels, p.work_scope || null, def.requirements || null), audience);
-  // سجل المسار وسطر التطور (track-history.ts): يراه المشارك والمستشار، وتعذّره يعيد قائمة فارغة
-  const history = pl.length ? await trackHistory(p.id).catch(() => []) : [];
   const cellOf = (d: string, l: string) => (cells.data || []).find((c: any) => c.dimension === d && c.level === l);
-  const passList = opts.checklist !== false && (audience === 'admin' || vis.par_pass_checklist !== false)
-    ? await passChecklistOf(p, def, journey, fe, fc, continuous).catch((e) => { console.error('passChecklist', (e as Error)?.message); return null; }) : null;
-
-  const docSummary = opts.checklist !== false && audience === 'participant' && approved
-    ? await docSummaryOf(p, journey).catch((e) => { console.error('docSummary', (e as Error)?.message); return null; }) : null;
+  // أجزاء لا يعتمد بعضها على بعض: تُقرأ معًا لا بالتتابع، فزمنها زمن أطولها. تعذّر كل جزء كما كان: ما له بديل يعود ببديله
+  const [trackRow, history, passList, docSummary, doors, notices, nudge, coachStep, guidance, feats] = await Promise.all([
+    trackFor(p, levels, p.work_scope || null, def.requirements || null),
+    // سجل المسار وسطر التطور (track-history.ts): يراه المشارك والمستشار، وتعذّره يعيد قائمة فارغة
+    pl.length ? trackHistory(p.id).catch(() => []) : [],
+    withList && (audience === 'admin' || vis.par_pass_checklist !== false)
+      ? passChecklistOf(p, def, journey, fe, fc, continuous).catch((e) => { console.error('passChecklist', (e as Error)?.message); return null; }) : null,
+    withList && own && approved
+      ? docSummaryOf(p, journey).catch((e) => { console.error('docSummary', (e as Error)?.message); return null; }) : null,
+    own && !p.is_demo ? rolesOf(p.email) : [],
+    own ? noticesFor(p.id) : [],
+    own ? bannerFor(p.id) : null,
+    own && approved ? import('./coach-thread.ts').then((m) => m.stepFor(p.id)).catch(() => null) : null,
+    own && approved ? Promise.all([guidanceFor(p.id, !!initiative), guidanceAi()]).then(([g, ai]) => g && { ...g, ai }) : null,
+    features(),
+  ]);
+  const track = trackView(trackRow, audience);
 
   return {
     // سطر الوثيقة في «ملخصك» (doc-summary.js): للمشارك وحده
@@ -857,7 +873,7 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
     // دفعة الاحتياط العامة بلا إلحاق لا تُعدّ إلحاقًا
     tools_eligible: toolsEligible(p, def.via === 'enrollment' && def.cohort?.id ? [{ cohort_id: def.cohort.id, status: 'active' }] : [], def.cohort ? [def.cohort] : []),
     // حسابات البريد الأخرى (خبير، منسق جهة) لزر التبديل
-    switch_to: audience === 'participant' && !p.is_demo ? (await rolesOf(p.email)).filter((d) => d !== 'participant') : [],
+    switch_to: (doors as string[]).filter((d) => d !== 'participant'),
     participant: {
       id: p.id, email: p.email, full_name: p.full_name, name_en: p.name_en || null, name_locked: !!p.name_locked_at,
       // تأكيد الاسم قبل الشهادة (7.3)؛ الترحيل 20261110210000 مطبّق على الإنتاج منذ 2026-11-11
@@ -918,17 +934,17 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
     // مفتاح الرؤية par_final_policy: محجوب عن المشارك يعيد null، والإدارة تراه دائمًا
     final_policy: audience !== 'admin' && !vis.par_final_policy ? null : { weights: configForFormula(fc, passFormulaOf(def.cohort)).weights, thresholds: fc.thresholds, measure: { mode: fc.measure.mode, mastery_cut: fc.measure.mastery_cut }, version: fc.version, provisional: true },
     // تنبيهات وملاحظات مرئية لم يطّلع عليها بعد (participant_observations): بطاقة في رحلته حتى يضغط «اطّلعت»
-    notices: audience === 'participant' ? await noticesFor(p.id) : [],
+    notices,
     // لافتة التذكير الموحد (nudge-banner.ts): آخر تذكير لم يره، بنص بريده ومرسله
-    nudge: audience === 'participant' ? await bannerFor(p.id) : null,
+    nudge,
     // «التوجيه والإرشاد» (guidance.js): هل بدأ ما يوجَّه إليه. للمعتمد وحده، فالكتاب والمبادرة يُفتحان بعد الاعتماد
     // الخطوة التي اتفق عليها مع خبيره (coach-thread.ts): له هو لا لجهته، في كل رحلة
-    ...(audience === 'participant' && approved ? { coach_step: await import('./coach-thread.ts').then((m) => m.stepFor(p.id)).catch(() => null) } : {}),
-    guidance: audience === 'participant' && approved ? await guidanceFor(p.id, !!initiative).then(async (g) => g && { ...g, ai: await guidanceAi() }) : null,
+    ...(own && approved ? { coach_step: coachStep } : {}),
+    guidance,
     passkeys: passkeys.count ?? 0,
     prompt_passkey: (passkeys.count ?? 0) === 0 && !p.passkey_dismissed_at,
     // مفاتيح الميزات قيد البناء (features.js): الواجهة تخفي القاعة وكاتون و360 بها، والخادم يرفض أفعالها وحده
-    features: await features(),
+    features: feats,
   };
 }
 
