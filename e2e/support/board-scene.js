@@ -39,7 +39,7 @@ export async function boardScene(page, { width = 1440, height = 900, dark = fals
       const x = st.boards[b.program_id || 'pb'];
       r = { success: true, program_id: x.program.id, journey_stages: x.stages, stage_requirements: x.requirements, instruments: [], locked_instruments: [], questions: [], grid_cells: [], level_rules: [], placement_model: [], tracks: [], learning_models: fx.models, lab_items: fx.labs };
     } else if (b.action === 'admin.program-milestones') r = { success: true, milestones: [] };
-    else if (b.action === 'admin.sprint-board') r = cur ? { ...cur, milestones: board.milestones || [], published: pubOf(b.program_id) } : { success: false, message: 'البرنامج غير موجود' };
+    else if (b.action === 'admin.sprint-board') r = cur ? { ...cur, milestones: board.milestones, pulse: board.pulse || [], published: pubOf(b.program_id) } : { success: false, message: 'البرنامج غير موجود' };
     else if (b.action === 'admin.sprint-create') {
       const id = `p${st.calls.length}`;
       st.boards[id] = { ...boardFixture(fx, { template: b.template, count: b.count, name: b.name, id }), ready: true };

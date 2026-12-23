@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 import { moments, program, scene, TRACKS } from './support/sprint-scene.js';
 import { applyWindow } from '../leaders-app/src/sprint-view.js';
+import { subscribeLinks } from '../supabase/functions/leaders-api/calendar-feed.js';
 
 const AXE = require.resolve('axe-core/axe.min.js');
 const URL = 'http://localhost:4304/';
@@ -315,4 +316,79 @@ test('رحلة بلا سبرنتات كما كانت: الحلقة وبطاقا�
   await page.goto(URL);
   await expect(page.locator('.hero[data-tour="journey-hero"] .ring')).toBeVisible();
   await expect(page.locator('.spr-hero, .spr-week, .spr-map, .spr-page')).toHaveCount(0);
+});
+
+const CAL = 'https://p.supabase.co/functions/v1/leaders-hooks/calendar/p.x.ics';
+const calView = (o = {}) => ({ success: true, ready: true, active: true, can_open: true, last_read_at: null, url: CAL, links: subscribeLinks(CAL), ...o });
+/** ردود الفعلين الجديدين فوق محاكاة open @param {any} page @param {Record<string, (b: any) => any>} on */
+async function answers(page, on) {
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    return on[b.action] ? route.fulfill({ json: on[b.action](b) }) : route.fallback();
+  });
+}
+
+test('سؤالان بعد السبرنت: نقرتان تُحفظان، والتأجيل يطويهما، ولا يظهران لمن أجاب ولا قبل التسليم', async ({ page }) => {
+  const saved = [];
+  let given = { useful: null, hours: null };
+  await open(page, M.M3I3L3.done);
+  await answers(page, { 'sprint.pulse': () => ({ success: true, ready: true, answers: given }), 'sprint.pulse-save': (b) => { saved.push(b); return { success: true }; } });
+  await page.reload();
+  const card = page.getByTestId('sprint-pulse');
+  await expect(card).toContainText('سؤالان عن «الجدوى»');
+  await expect(card).toContainText('لا يؤثران في تقييمك');
+  await card.getByRole('group', { name: 'هل ستستعمل ما عملته فيه؟' }).getByRole('button', { name: 'نعم' }).click();
+  await card.getByRole('group', { name: 'كم أخذ من وقتك؟' }).getByRole('button', { name: 'من 2 إلى 4 ساعات' }).click();
+  await expect(card).toContainText('وصلنا رأيك');
+  await expect(card.getByRole('button', { name: 'نعم' })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => saved.map((b) => [b.useful ?? null, b.hours ?? null])).toEqual([[1, null], [null, 2]]);
+  await noOverflow(page);
+  if (process.env.SHOTS_DIR) await card.screenshot({ path: `${process.env.SHOTS_DIR}/pulse.png` });
+  given = { useful: 1, hours: 2 };
+  await page.reload();
+  await expect(page.getByTestId('sprint-map')).toBeVisible();
+  await expect(card).toHaveCount(0);
+  given = { useful: null, hours: null };
+  await page.reload();
+  await card.getByRole('button', { name: 'ليس الآن' }).click();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('sprint-map')).toBeVisible();
+  await expect(card).toHaveCount(0);
+});
+
+test('قبل تسليم أول سبرنت لا يُسأل ولا يُطلب شيء', async ({ page }) => {
+  const { calls } = await open(page, M.M3I3L3.first);
+  await expect(page.getByTestId('sprint-week')).toBeVisible();
+  await expect(page.getByTestId('sprint-pulse')).toHaveCount(0);
+  await expect.poll(() => calls.filter((c) => c.action === 'sprint.pulse').length).toBe(0);
+});
+
+test('تقويم رحلتي: لا يُقرأ قبل فتحه، ويُنشأ ويوقف بتأكيد، وعلى الهاتف بلا تجاوز', async ({ page }) => {
+  const ops = [];
+  let now = calView({ active: false, url: null, links: null });
+  const asked = [];
+  await open(page, M.M3I3L3.first);
+  await answers(page, {
+    'me.calendar-link': (b) => { asked.push(b); return now; },
+    'me.calendar-link-set': (b) => { ops.push(b.op); now = b.op === 'off' ? calView({ active: false, url: null, links: null }) : calView(); return now; },
+  });
+  await page.reload();
+  const card = page.getByTestId('my-calendar');
+  await expect(card).toBeVisible();
+  expect(asked).toEqual([]);
+  await card.getByText('أضف مواعيدك إلى تقويمك').click();
+  await card.getByRole('button', { name: 'أنشئ رابط تقويمي' }).click();
+  await expect(card.getByRole('link', { name: 'أضف إلى تقويم Google' })).toHaveAttribute('href', subscribeLinks(CAL).google);
+  await expect(card.getByRole('link', { name: 'أضف إلى تقويم Apple' })).toHaveAttribute('href', /^webcal:/);
+  await noOverflow(page);
+  if (process.env.SHOTS_DIR) await card.screenshot({ path: `${process.env.SHOTS_DIR}/calendar.png` });
+  await page.addScriptTag({ path: AXE });
+  const bad = await page.evaluate(async () => (await window.axe.run('[data-testid="my-calendar"]', { runOnly: ['wcag2a', 'wcag2aa', 'wcag22aa'] })).violations.map((v) => v.id));
+  expect(bad).toEqual([]);
+  await card.getByRole('button', { name: 'أوقف الرابط' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أوقف الرابط' }).click();
+  await expect(card.getByRole('button', { name: 'أنشئ رابط تقويمي' })).toBeVisible();
+  await expect(card.getByTestId('my-calendar-note')).toContainText('أُوقف رابط تقويمك');
+  await expect.poll(() => ops).toEqual(['on', 'off']);
 });

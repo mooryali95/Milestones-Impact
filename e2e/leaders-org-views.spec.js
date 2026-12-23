@@ -301,3 +301,19 @@ test('ملف الموظف في برنامج السبرنتات: حالة واح�
   await expect(box).toContainText('بلا تفاصيل عمله');
   if (process.env.SHOT) await box.screenshot({ path: process.env.SHOT });
 });
+
+test('المطلوب من جهتك: ما تفعله الجهة هذا الأسبوع، ويتبع الدفعة المختارة، ولا مكان له بلا طلب', async ({ page }) => {
+  const ask = (cohort_id, need, o = {}) => ({ cohort_id, cohort: `دفعة ${cohort_id}`, state: 'now', title: 'البناء', ask: 'ماذا نبني، وما قيمته؟', from: '2026-12-20', to: '2027-01-02', day: '2026-12-29', need, ...o });
+  const me = orgMe({});
+  const ids = [...new Set(me.preload.dashboard.participants.map((p) => p.cohort_id).filter(Boolean))];
+  me.preload.dashboard.asks = [ask(ids[0], 'فرّغ مشاركيك يوم الثلاثاء 29 ديسمبر لليوم الحي.'), ask(ids[1], 'اسأل كل مشارك عن جوابه، وافتح له من يحتاج إليه في جهتك.', { day: null })];
+  await open(page, '/org', { me });
+  const card = page.getByTestId('org-ask');
+  await expect(card.getByRole('heading', { name: 'المطلوب من جهتك' })).toBeVisible();
+  await expect(card).toContainText('فرّغ مشاركيك يوم الثلاثاء 29 ديسمبر لليوم الحي.');
+  await expect(card).toContainText(/«البناء» حتى السبت،? 2 يناير/);
+  if (process.env.SHOTS_DIR) await card.screenshot({ path: `${process.env.SHOTS_DIR}/org-ask.png` });
+  await pickCohort(page, ids[1]);
+  await expect(card).toContainText('اسأل كل مشارك عن جوابه');
+  await expect(card).not.toContainText('فرّغ مشاركيك');
+});

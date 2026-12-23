@@ -15,6 +15,7 @@ import { AddSheet, MoveSheet, PublishSheet, WhoSheet } from './SprintBoardSheets
 import { cleanConfig } from '../../../supabase/functions/leaders-api/logic.js';
 import { SPRINT_ASK_MAX, SPRINT_DIM_AR, SPRINT_UNIT_MAX, SPRINT_UNITS } from '../../../supabase/functions/leaders-api/sprint.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { pulseLine } from '../../../supabase/functions/leaders-api/sprint-pulse.js';
 import {
   addRefusal, addSprint, afterSave, analyse, around, arranged, marksAt, spanOf, autoTitle, boardContext, daysAr, draftFrom, duplicateSprint, emptySprint, FIX_AR, FIXED_AR, fixIssue, fixOf, homeOf, hoursAr, isSystemItem, itemBy, levelAr, libraryCount, libraryOf, lighten,
   minutesOf, moveSprint, nearOf, nudge, ofTracksAr, othersChanges, PARTS, patchItem, patchSprint, payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, sessions, setCount, setFor, setSessions, setSettings, signature,
@@ -469,6 +470,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
             <span className={over ? 'over' : ''}>{mine ? (off ? '' : hoursAr(hrs)) : r.hi - r.lo > 0.15 ? `من ${Math.round(r.lo * 10) / 10} إلى ${hoursAr(r.hi)}` : hoursAr(r.hi)}</span>
             <i><b className={over ? 'over' : ''} style={{ inlineSize: `${Math.min(100, (hrs / cap) * 100)}%` }} /></i>
           </div>
+          {!tv && board.pulse?.[s.key] && <p className="sb-mark" data-testid="sb-pulse">{pulseLine(board.pulse[s.key])}</p>}
         </header>
         {off ? <p className="sb-out">خارج رحلة هذا المسار، ومحتواه المشترك ينضم إلى ما قبله.</p> : (
           <div className="sb-body">

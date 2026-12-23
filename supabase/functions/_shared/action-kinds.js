@@ -16,7 +16,7 @@ export const LEADERS_READS = new Set([
   // تذكرة PDF: تُصدر توقيعًا مؤقتًا ولا تكتب شيئًا (الجلسة تُفحص داخلها)
   'pdf.ticket',
   // المشارك. me يحمل الرئيسية كلها في الإقلاع (with_home)، وهو الطلب الذي صُمم له هذا كله
-  'me', 'sus.state', 'eco.from.me', 'org.logo', 'me.privacy', 'guide.state', 'pay.access', 'org.visibility', 'ratings.pending', 'katon.mine',
+  'me', 'me.calendar-link', 'sprint.pulse', 'sus.state', 'eco.from.me', 'org.logo', 'me.privacy', 'guide.state', 'pay.access', 'org.visibility', 'ratings.pending', 'katon.mine',
   'hall.state', 'peer.list', 'sessions.list', 'passkey.list', 'handbook.toc', 'sprint.time', 'models.list', 'models.get', 'lab.list', 'achievements',
   'impact.mine', 'f360.mine', 'capstone.get', 'capstone.shares', 'capstone.doc', 'capstone.journey', 'tracking.get',
   // الخبير
@@ -115,8 +115,8 @@ export const NO_REPLAY = new Set([
   'me.switch', 'xp.switch', 'coord.switch', 'upload.url', 'pay.checkout', 'capstone.share-create', 'admin.demo-open', 'admin.mail-login-link', 'xp.workshop-qr',
   // رابط تجربة حساب العرض: إنشاؤه يرد الرابط برمزه مرة واحدة، وفتحه مفتوح بلا جلسة ويرد جلسة جديدة
   'admin.demo-link-create', 'demo.link-open',
-  // رابط تقويم المدير: رده رابط دائم بتوقيعه، فلا يُحفظ في جدول منع التكرار (وإعادته بلا ضرر: on لا يغيّر رابطًا قائمًا)
-  'admin.calendar-link-set',
+  // رابط تقويم المدير والمشارك: رده رابط دائم بتوقيعه، فلا يُحفظ في جدول منع التكرار (وإعادته بلا ضرر: on لا يغيّر رابطًا قائمًا)
+  'admin.calendar-link-set', 'me.calendar-link-set',
   // تذكرة العبور بين أدوات المنظومة: إصدارها يرد التذكرة بسرها مرة واحدة، واستبدالها مفتوح بلا جلسة ويرد دخولًا
   'eco.ticket', 'eco.redeem', 'eco.tool.ticket', 'eco.tool.join', 'eco.tool.plan-link',
 ]);

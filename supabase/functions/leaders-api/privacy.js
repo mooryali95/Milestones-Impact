@@ -50,6 +50,8 @@ export const EXPORT_TABLES = {
   participant_notifications: [], participant_mail_prefs: [],
   // سجل المسار و«جديد في مستواك» (20261129120000): متى تغيّر مساره وما أضيف إليه، وما لم يره بعد. من اعتمد التغيير داخلي
   participant_track_history: ['decided_by'], participant_new_items: [],
+  // رابط تقويمه (رقم نسخته وآخر قراءة، والرابط لا يُخزَّن) ورأيه بعد كل سبرنت (20261223100000): ملك له
+  participant_calendar_links: [], sprint_pulse: [],
   // تأكيد مديره لاتفاق التعلم (20261203120100): اسم المدير وبريده كما أدخلهما، ومتى أُرسل ومتى أُكّد. بصمة الرمز سرية (isSecretColumn).
   // كان غائبًا عن المخطط المرجعي حتى 2026-12-07 فلم يطلبه هذا الحارس. وإعادة التجربة (demo.ts wipe) تمحوه أيضًا لأنها تبني قائمتها من هنا
   agreement_confirmations: [],

@@ -1180,7 +1180,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   const requirement = (it, open) => (
     <Requirement key={it.id} item={it} open={open} onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={approved ? () => onHandbook(kit && it.activity?.type === 'reading' ? kit.readTarget(panel.stage, it) : null) : null} onImpact={onImpact} onCapstone={approved ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
   );
-  const sprintMapNode = sp && <kit.SprintMap journey={journey} approved={approved} now={nowAt} shown={panel.stage?.key} onSprint={showSprint} onStage={openStage} />;
+  const sprintMapNode = sp && <kit.SprintMap journey={journey} approved={approved} now={nowAt} shown={panel.stage?.key} onSprint={showSprint} onStage={openStage} calendar={!participant.is_demo} />;
 
   // مجموعتك ومستشارك: تحت الرأس في رحلة المراحل، وفي رحلة السبرنتات بعد الخريطة، فيبقى «هذا الأسبوع» في أول الشاشة
   const people = approved && (me.group || me.advisor) && (
@@ -1473,6 +1473,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
               {closing && <kit.SprintClosing day={closing} journey={journey} stage={sp.lead} now={nowAt} onHall={onHall} onDoc={onCapstone ? () => onCapstone() : null}
                 checkin={(s) => <CheckinHelp session={s} onDone={refreshMe} />} onDetails={() => showInClosing(closing.item.id)}
                 rate={rateItem ? { title: rateItem.title_ar, open: () => showInClosing(rateItem.id) } : null} />}
+              {!participant.is_demo && <kit.SprintPulse journey={journey} approved={approved} store={store} now={nowAt} />}
               {sp.kind === 'stage' && (closing
                 ? <details className="j-fold" data-fold="closing" open={closeOpen} onToggle={(e) => setCloseOpen(e.currentTarget.open)}><summary><b>تفاصيل اليوم وبقية رحلتك</b></summary>{stagesBlock}</details>
                 : stagesBlock)}

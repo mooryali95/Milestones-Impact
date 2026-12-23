@@ -4,10 +4,12 @@
 // الحساب كله في sprint-view.js والبنود نفسها يرسمها Requirement في Journey.jsx، فلا قاعدة هنا ولا زر ثانٍ للفعل نفسه:
 // الفعل الأساسي في شريط الخطوة التالية وحده. الذهبي لمعنى واحد: «أنت هنا».
 import React, { useEffect, useRef, useState } from 'react';
+import { PULSE_AR, PULSE_ASKS } from '../../../supabase/functions/leaders-api/sprint-pulse.js';
 import { THREAD_AR } from '../../../supabase/functions/leaders-api/coach-thread.js';
 import { call } from '../api.js';
+import MyCalendar from './MyCalendar.jsx';
 import { dayAr, fmtWhen, stageDates } from '../journey-copy.js';
-import { closingDay, readTarget, timeLeft, shownItemId, sprintItems, stepOf, unitOf, COUNT_LATER_AR, afterThis, applyNow, completionMoment, momentId, opensLine, sprintMap, nextIn, sprintNo, sprintNow, sprintOf, sprintSteps, stepAction, unseenDay, waitingOn, weekLine } from '../sprint-view.js';
+import { closingDay, pulseId, pulseTarget, readTarget, timeLeft, shownItemId, sprintItems, stepOf, unitOf, COUNT_LATER_AR, afterThis, applyNow, completionMoment, momentId, opensLine, sprintMap, nextIn, sprintNo, sprintNow, sprintOf, sprintSteps, stepAction, unseenDay, waitingOn, weekLine } from '../sprint-view.js';
 
 const STATE_AR = { done: 'تم', now: 'الآن', review: 'ينتظر غيرك', optional: 'اختياري', next: '' };
 const NODE_AR = { done: 'مكتمل', current: 'أنت هنا', open: 'مفتوح', next: 'لم يُفتح بعد' };
@@ -202,7 +204,7 @@ export function SprintSteps({ panel, lead, now, advisor, group, children }) {
 }
 
 /** خريطة الرحلة كاملة. السبرنت يفتح خطواته هنا، وما سواه يفتح مرحلته. قبل الاعتماد لا يُفتح شيء، فما تحته لم يُحسب بعد */
-export function SprintMap({ journey, approved, now, shown, onSprint, onStage }) {
+export function SprintMap({ journey, approved, now, shown, onSprint, onStage, calendar = false }) {
   const nodes = sprintMap(journey, { approved, now });
   return (
     <section className="spr-map" aria-labelledby="spr-map-h" data-testid="sprint-map">
@@ -219,6 +221,7 @@ export function SprintMap({ journey, approved, now, shown, onSprint, onStage }) 
           );
         })}
       </ol>
+      {calendar && approved && <MyCalendar fold />}
     </section>
   );
 }
@@ -250,8 +253,45 @@ export function SprintMoment({ moment, live, onLook, onClose }) {
   );
 }
 
+/** رأيه بعد السبرنت: سؤالان بنقرة، اختياريان. لا يُسأل من أجاب ولا من أجّل، ولا يحجب شيئًا */
+export function SprintPulse({ journey, approved, store, now }) {
+  const stage = pulseTarget(journey, { approved, now });
+  const key = stage && store.get(pulseId(stage)) !== true ? stage.key : null;
+  const [d, setD] = useState(null);
+  const [closed, setClosed] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let on = true;
+    setD(null);
+    if (key) call('sprint.pulse', { stage_key: key }).then((r) => { if (on && r?.success && r.ready) setD({ key, answers: r.answers, done: PULSE_ASKS.every((a) => r.answers[a.key]) }); }).catch(() => {});
+    return () => { on = false; };
+  }, [key]);
+  if (!key || !d || d.key !== key || d.done || closed === key) return null;
+  const all = PULSE_ASKS.every((a) => d.answers[a.key]);
+  const pick = async (k, v) => {
+    const was = d.answers[k];
+    if (was === v) return;
+    setError(''); setD((x) => ({ ...x, answers: { ...x.answers, [k]: v } }));
+    const r = await call('sprint.pulse-save', { stage_key: key, [k]: v });
+    if (!r?.success) { setD((x) => ({ ...x, answers: { ...x.answers, [k]: was } })); setError(r?.message || 'لم يُحفظ. حاول مرة أخرى.'); }
+  };
+  return (
+    <section className="spr-pulse" aria-labelledby="spr-pu-h" data-testid="sprint-pulse">
+      <h2 id="spr-pu-h">{PULSE_AR.title} «{stage.title_ar}»</h2>
+      {PULSE_ASKS.map((a) => (
+        <div key={a.key} role="group" aria-labelledby={`spr-pu-${a.key}`}>
+          <p id={`spr-pu-${a.key}`}>{a.ask}</p>
+          <div className="row">{a.options.map((o, i) => <button key={o} type="button" className="btn ghost sm" aria-pressed={d.answers[a.key] === i + 1} onClick={() => pick(a.key, i + 1)}>{o}</button>)}</div>
+        </div>
+      ))}
+      <p className="spr-line" role="status">{error || (all ? PULSE_AR.thanks : PULSE_AR.note)}</p>
+      {!all && <button type="button" className="link" onClick={() => { store.set(pulseId(stage), true); setClosed(key); }}>{PULSE_AR.later}</button>}
+    </section>
+  );
+}
+
 /** عدّة رحلة السبرنتات لشاشة الرحلة: تُحمَّل في قطعتها حين تكون الرحلة سبرنتات وحدها، فلا يحملها من رحلته مراحل (bundle-budget.test.js) */
-const KIT = { closingDay, completionMoment, nextIn, readTarget, sprintNow, stepAction, unitOf, SprintClosing, SprintHero, SprintMap, SprintMoment, SprintSteps, SprintWeek, useMoment, useSprintPanel };
+const KIT = { closingDay, completionMoment, nextIn, readTarget, sprintNow, stepAction, unitOf, SprintClosing, SprintHero, SprintMap, SprintMoment, SprintPulse, SprintSteps, SprintWeek, useMoment, useSprintPanel };
 export default function SprintKit({ children }) { return children(KIT); }
 
 /** ظهرت اللحظة وأغلقها؟ يُتذكر على جهازه (journey-folds.js). live: اكتمل السبرنت وهو في الصفحة لا قبل فتحها */

@@ -88,10 +88,11 @@ const notReady = () => new Fail(DAYS_NOT_READY_AR, 409, 'not_migrated');
 
 /** مجموعة المشارك للعد بالأيام، أو null (لا ترحيل، أو بلا مجموعة) فيبقى العد القديم. العد بالأيام نفسه مشتق: لا يُفعَّل
  * إلا لنشاط في جلساته مفاتيح أيام (workshopStatus في logic.js)، فلا علَم يُخزَّن ولا ينحرف عن الأيام */
-export async function dayGroupFor(participantId: string, cohortId: string | null): Promise<string | null> {
+// strict: تعذّر القراءة يُرمى (ملف التقويم لا يخرج بأيام غير مجموعته)
+export async function dayGroupFor(participantId: string, cohortId: string | null, strict = false): Promise<string | null> {
   if (!cohortId || !(await daysReady())) return null;
   const m = await db.from('cohort_group_members').select('group_id').eq('cohort_id', cohortId).eq('participant_id', participantId).maybeSingle();
-  if (m.error) { console.error('day group', m.error.message); return null; }
+  if (m.error) { if (strict) throw m.error; console.error('day group', m.error.message); return null; }
   return (m.data as any)?.group_id || null;
 }
 

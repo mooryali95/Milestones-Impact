@@ -342,4 +342,13 @@ export function completionMoment(journey, { approved = true, now = new Date() } 
   };
 }
 export const momentId = (stage) => `moment:${stage.key}`;
+
+// ── سؤالا ما بعد السبرنت ──
+// عن آخر سبرنت سلّمه، وفي ثلاثة أسابيع من نهايته: من يعود بعد شهر لا يُسأل عما نسيه
+export const PULSE_DAYS = 21;
+export const pulseId = (stage) => `pulse:${stage.key}`;
+export function pulseTarget(journey, { approved = true, now = new Date() } = {}) {
+  const s = approved ? sprintsOf(journey).findLast((x) => handedIn(x, now)) : null;
+  return s && !(s.window?.to && plusDays(s.window.to, PULSE_DAYS) < riyadhDay(now)) ? s : null;
+}
 export { opensLine };
