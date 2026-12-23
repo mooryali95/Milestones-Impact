@@ -2,16 +2,17 @@
 // كل ساعة يقرأ latest.json الذي يكتبه scripts/ops/backup.sh، ويعدّ النسخة متأخرة إن تجاوز عمرها 36 ساعة.
 //   GET /health   200 {"ok":true,...} أو 503 {"ok":false,...}: يراقبه مراقب خارجي (UptimeRobot) بكلمة "ok":true
 //                 ومعه alerts: هل ضُبطت كل قناة تنبيه وهل وصلتها رسالة التحقق، صح أو خطأ بلا قيمة ولا عنوان
-//   cron          تنبيه ببريد Resend و/أو سلاك إن ضُبطت أسرارهما، مرة كل 12 ساعة على الأكثر
-//   cron */5     المراقب الخارجي (uptime.js): الدوال والخطافان والمواقع، وتنبيه عند فشلين متتاليين وعند العودة
+//   كل ساعة      تنبيه ببريد Resend و/أو سلاك إن ضُبطت أسرارهما، مرة كل 12 ساعة على الأكثر
+//   كل 5 دقائق   المراقب الخارجي (uptime.js): الدوال والخطافان والمواقع، وتنبيه عند فشلين متتاليين وعند العودة
 //   GET /uptime  آخر حالة للمراقب الخارجي: ما لا يجيب الآن ومنذ متى. 503 كذلك إن لم يجر فحص منذ ساعتين
+// الموعد من منبّه Durable Object (Clock) لا من cron: الحساب المجاني يسمح بخمسة cron لكل مشاريعه، وكلها مستعملة (نشر 2026-12-23).
+// كل تشغيل يضبط ما بعده أولًا، وكل قراءة لـ/health أو /uptime تعيد ضبطه إن غاب، فيبدأ من أول قراءة بعد النشر.
 // لا يقرأ محتوى النسخ ولا يملك ما يفك تشفيرها. النشر: .github/workflows/deploy-backup-monitor.yml وREADME.md في هذا المجلد.
-import { check, downNow, HEARTBEAT_MS, STALE_MS, step, targets, UPTIME_CRON, uptimeText } from './uptime.js';
+// لا يُصدَّر من هذا الملف إلا دالة أو صنف: مشغّل Cloudflare يرفض أن يبدأ بثابت مُصدَّر من ملف الدخول
+import { check, downNow, HEARTBEAT_MS, MAX_HOURS, STALE_MS, step, targets, TICK_MS, uptimeText } from './uptime.js';
 
-// حد فحص R2 اليومي نفسه (backup-check.mjs في restore-drill.yml). جدولة GitHub تتأخر ساعات، فبين ليلتين ناجحتين حتى نحو 32 ساعة،
-// وليلة فائتة تجعلها نحو 48
-export const MAX_HOURS = 36;
-export const HOURLY_CRON = '17 * * * *';
+// هامش 30 ثانية: المنبّه قد يسبق موعده أو يتأخر عنه قليلًا، فلا تُفوَّت ساعة
+const HOURLY_MS = 36e5 - 30000;
 const ALERT_EVERY_MS = 12 * 36e5;
 const SEND_TIMEOUT_MS = 15000;
 
@@ -130,9 +131,46 @@ export async function uptime(env, now = Date.now()) {
 
 const json = (body, init) => new Response(JSON.stringify(body), { ...init, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
+// العمل الساعي بالترتيب: كلاهما يكتب monitor/channels.json
+export async function hourly(env) {
+  await proveChannels(env).catch((e) => console.error('channels:', String(e)));
+  const state = evaluate(await read(env, 'latest.json'));
+  if (!state.ok) await alert(env, state);
+}
+
+/** المنبّه: كائن واحد (اسمه monitor)، فلا يجري فحصان معًا. لا يحفظ إلا وقت آخر عمل ساعي */
+export class Clock {
+  constructor(ctx, env) { this.storage = ctx.storage; this.env = env; }
+
+  // يُضبط إن غاب وحده، فلا تؤخره القراءات المتتابعة
+  async fetch() {
+    if (await this.storage.getAlarm() == null) await this.storage.setAlarm(Date.now() + 1000);
+    return new Response(null, { status: 204 });
+  }
+
+  // الموعد التالي قبل العمل، ولا خطأ يخرج منه: خطأ متكرر يستنفد إعادات Cloudflare فيتوقف المراقب صامتًا
+  async alarm() {
+    const now = Date.now();
+    await this.storage.setAlarm((Math.floor(now / TICK_MS) + 1) * TICK_MS);
+    await uptime(this.env).catch((e) => console.error('uptime:', String(e)));
+    try {
+      const last = await this.storage.get('hourly_at');
+      if (last && now - last < HOURLY_MS) return;
+      await this.storage.put('hourly_at', now);
+      await hourly(this.env);
+    } catch (e) { console.error('hourly:', String(e)); }
+  }
+}
+
+const wind = async (env) => {
+  if (!env.CLOCK) return;
+  try { await env.CLOCK.get(env.CLOCK.idFromName('monitor')).fetch('https://clock/'); } catch (e) { console.error('clock:', String(e)); }
+};
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const path = new URL(req.url).pathname;
+    if (path === '/uptime' || path === '/health') ctx?.waitUntil(wind(env));
     if (path === '/uptime') {
       const u = await read(env, 'monitor/uptime.json');
       const down = downNow(u?.state);
@@ -146,14 +184,5 @@ export default {
     const proven = (await read(env, 'monitor/channels.json')) || {};
     const on = channels(env);
     return json({ ...state, alerts: { ...on, delivered: { slack: on.slack && !!proven.slack, mail: on.mail && !!proven.mail } } }, { status: state.ok ? 200 : 503 });
-  },
-  async scheduled(event, env, ctx) {
-    if (event?.cron === UPTIME_CRON) { ctx.waitUntil(uptime(env).catch((e) => console.error('uptime:', String(e)))); return; }
-    // بالترتيب: كلاهما يكتب monitor/channels.json
-    ctx.waitUntil((async () => {
-      if (event?.cron === HOURLY_CRON) await proveChannels(env).catch((e) => console.error('channels:', String(e)));
-      const state = evaluate(await read(env, 'latest.json'));
-      if (!state.ok) await alert(env, state);
-    })());
   },
 };

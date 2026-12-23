@@ -2,13 +2,16 @@
 // يسأل الدوال طلبًا حقيقيًا يمر بالقاعدة، والخطافين فحص صحة، والمواقع الثلاثة صفحتها. لا يقرأ بيانات ولا يحمل سرًّا:
 // المفتاح العام للمشروع علني بطبيعته (في كل متصفح، وفي probe.yml).
 // التنبيه عند فشلين متتاليين (نحو 10 دقائق) لا عند أول فشل عابر، ومرة عند العودة، ويُعاد كل 6 ساعات ما دام العطل قائمًا.
-export const UPTIME_CRON = '*/5 * * * *';
+export const TICK_MS = 5 * 6e4;
 export const FAILS_TO_ALERT = 2;
 export const REALERT_MS = 6 * 36e5;
 // الحالة تُكتب حين تتغير، ومرة كل ساعة ولو لم تتغير: فيُعرف من /uptime أن الفحص يجري. أقدم من ساعتين يعني أنه توقف
 export const HEARTBEAT_MS = 55 * 6e4;
 export const STALE_MS = 2 * 36e5;
 const TIMEOUT_MS = 20000;
+// حد فحص R2 اليومي نفسه (backup-check.mjs في restore-drill.yml). جدولة GitHub تتأخر ساعات، فبين ليلتين ناجحتين حتى نحو 32 ساعة،
+// وليلة فائتة تجعلها نحو 48
+export const MAX_HOURS = 36;
 
 /** الأهداف من متغيرات العامل: SUPABASE_URL وSUPABASE_ANON للدوال، والمواقع ثابتة. */
 export function targets(env) {

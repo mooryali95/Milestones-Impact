@@ -5,9 +5,14 @@ compatibility_date = "2025-01-01"
 # عنوان /health و/uptime على workers.dev، ولا مسار للعامل على نطاقات المنصة
 workers_dev = true
 
-[triggers]
-# الدقيقة 17: حداثة النسخ. كل 5 دقائق: المراقب الخارجي (uptime.js)
-crons = ["17 * * * *", "*/5 * * * *"]
+# الموعد كل 5 دقائق من منبّه Durable Object لا من cron: حد الحساب المجاني خمسة cron لكل المشاريع، وكلها مستعملة. لا تُضف [triggers]
+[[durable_objects.bindings]]
+name = "CLOCK"
+class_name = "Clock"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Clock"]
 
 [[r2_buckets]]
 binding = "BACKUPS"

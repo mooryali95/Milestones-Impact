@@ -56,7 +56,6 @@ jobs:
         run: |
           # بلا pipefail يخفي tee فشل wrangler فيخضرّ نشر لم يحدث
           set -o pipefail
-          # فشل بعد رفع العامل (حساب بلا نطاق workers.dev) يتركه بلا جدولة: يُصلح السبب ثم يُعاد التشغيل (RUNBOOK.md §4)
           npx --yes wrangler@4.152.0 deploy 2>&1 | tee "$RUNNER_TEMP/deploy.log"
           url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -1 || true)
           [ -n "$url" ] || { echo "::error::wrangler deployed but printed no workers.dev address, so /health could not be read."; exit 1; }

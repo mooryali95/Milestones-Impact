@@ -34,6 +34,17 @@ export function judgeHealth(status, text) {
   return { retry: false, ok: true, lines, summary };
 }
 
+/** الموعد يعمل فعلًا: قراءة /health تضبط المنبّه، فيظهر أول فحص في /uptime خلال دقيقة. منشور بلا موعد لا يفحص شيئًا */
+export async function readBeat(url, { fetchImpl = fetch, tries = 18, waitMs = 5000, now = Date.now } = {}) {
+  let at = null;
+  for (let i = 0; i < tries; i++) {
+    if (i) await new Promise((r) => setTimeout(r, waitMs));
+    try { at = (await (await fetchImpl(`${url}/uptime`, { signal: AbortSignal.timeout(20000) })).json()).at || at; } catch { /* يُعاد */ }
+    if (now() - Date.parse(at) < STALE_MS) return { ok: true, at };
+  }
+  return { ok: false, at };
+}
+
 export const URL_VAR = 'BACKUP_MONITOR_URL';
 const STALE_MS = 2 * 36e5;   // كما في workers/backup-monitor/uptime.js
 const pairsAr = () => Object.values(CHANNELS).map((p) => p.join(' و')).join('، أو ');
@@ -97,8 +108,11 @@ if (main) {
     console.log(`::warning::${line}`);
     verdict.summary.push('', line);
   }
+  const beat = verdict.ok ? await readBeat(url) : { ok: false, at: null };
+  if (verdict.ok && !beat.ok) console.log('::error::The monitor is deployed but its clock did not run a check, so it watches nothing (RUNBOOK.md §4).');
+  verdict.summary.push('', beat.ok ? `- آخر فحص للخدمة: ${beat.at}` : '- لم يجر فحص للخدمة بعد النشر');
   const summary = [`### Backup monitor deployed: ${url}/health answered ${status}`, '', ...verdict.summary].join('\n');
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
-  process.exit(verdict.ok ? 0 : 1);
+  process.exit(verdict.ok && beat.ok ? 0 : 1);
 }
