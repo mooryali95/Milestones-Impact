@@ -120,7 +120,7 @@ test('التبويب المفتوح في رابط الملف: يبقى بعد ا
   await setup(page, '#/leaders/participants/p1');
   await tab(page, 'الملف').click();
   await expect(page).toHaveURL(/participants\/p1\?tab=profile$/);
-  await page.evaluate(() => sessionStorage.removeItem('mi_admin_person_tab'));
+  await page.evaluate(() => sessionStorage.removeItem('mi_admin_pf_tab'));
   await page.reload();
   await expect(tab(page, 'الملف')).toHaveAttribute('aria-selected', 'true');
   await page.goto(`${BASE}#/leaders/participants/p2?tab=log`);
