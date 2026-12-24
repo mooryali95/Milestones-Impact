@@ -22,7 +22,8 @@ const DOMAIN = {
 describe('المصدر الواحد لمكوّنات المجال', () => {
   it('ما خرج من الرئيسية له بيت واحد', () => {
     expect(rendering('CohortBoard')).toEqual(['Analytics.jsx']);
-    expect(rendering('ExpertBacklog')).toEqual(['Experts.jsx']);
+    // ما ينتظر قرار كل خبير في سطره من صفحة الخبراء
+    expect(readdirSync(DIR).filter((f) => readFileSync(join(DIR, f), 'utf8').includes("'admin.expert-backlog'"))).toEqual(['Experts.jsx']);
     expect(rendering('Inbox')).toEqual(['Waiting.jsx']);
     expect(rendering('BulkApprove')).toContain('HomeStage.jsx');
   });

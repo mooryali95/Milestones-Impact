@@ -208,6 +208,9 @@ Deno.test('ساعات المستشار وتكلفته وحِمله: الجلسة
     // القادمة: حِمل الخبير جلسة واحدة لا ثلاث، في الترشيح (candidates عبر المعاينة)، والرؤية الشاملة، وفريق الدفعة
     const pv: any = await CG.preview({ cohort_id: COHORT, requirement_id: REQ_C, participant_ids: [] });
     assertEquals(pv.experts.find((e: Row) => e.id === TEAM).upcoming, 1);
+    // وفي قائمة الخبراء: الحِمل نفسه، ومن يخدمهم بعددهم لا بعدد الجلسات
+    const now: any = await E.adminList();
+    assertEquals([now.experts.find((e: Row) => e.id === TEAM).load, now.serving], [{ requests: 0, upcoming: 1, people: 3 }, 3]);
     const load: any = await expertLoadNow();
     const row = (load.rows || load.experts || load).find((e: Row) => e.id === TEAM);
     assertEquals(row.upcoming ?? row.load?.upcoming, 1);

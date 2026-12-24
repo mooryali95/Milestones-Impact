@@ -49,6 +49,9 @@
 .stg-sub { color: var(--brand-mist-dark); font-size: var(--fs-body); }
 .stg-sub a { color: var(--brand-ember); text-decoration: none; }
 .stg-sub a:hover { text-decoration: underline; text-underline-offset: 7px; text-decoration-thickness: 1px; }
+.stg-in-link { min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.stg-in-link.is-late { color: var(--brand-ember); }
+.stg-in-link:hover { text-decoration: underline; text-underline-offset: 7px; text-decoration-thickness: 1px; }
 .stg-late, .stg-sub em { font-style: normal; color: var(--brand-ember); }
 .stg-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--p30); margin-top: var(--s5); }
 .is-low .stg-acts { margin: 0; flex-wrap: nowrap; }
@@ -65,6 +68,10 @@
 .stg-tabs button:hover { color: var(--ui-on-fill); }
 .stg-tabs [aria-pressed="true"] { border-top-color: var(--brand-copper); color: var(--ui-on-fill); font-weight: 600; }
 .stg-tabs [aria-pressed="true"] b { color: var(--brand-copper); opacity: 1; }
+.stg .stg-tabs [role="tab"] { border-bottom: 0; background: none; color: inherit; }
+.stg .stg-tabs [role="tab"]:hover { color: var(--ui-on-fill); }
+.stg .stg-tabs [role="tab"][aria-selected="true"] { border-top-color: var(--brand-copper); color: var(--ui-on-fill); font-weight: 600; }
+.stg .stg-tabs [aria-selected="true"] b { color: var(--brand-copper); opacity: 1; }
 
 /* ── الورقة والعمود الرملي ── */
 .stg-pg { box-sizing: border-box; padding: var(--p32) var(--s-pad) var(--s9); max-width: var(--s-max); }

@@ -14,7 +14,7 @@ import { stuckAr } from '../home.js';
 import { LoadError, Spinner, useUI } from '../ui.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
 import { readQuery, writeQuery } from '../route.js';
-import { BACKLOG_AR, SCORECARD_AR, STUCK_AR, STUCK_NEXT_AR, STUCK_OWNER_AR, STUCK_REASON_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { SCORECARD_AR, STUCK_AR, STUCK_NEXT_AR, STUCK_OWNER_AR, STUCK_REASON_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 const enc = encodeURIComponent;
 export const SCORECARD_HREF = {
@@ -152,31 +152,4 @@ export default function StuckScreen({ canWrite, onPerson }) {
   if (!rows.length) return page(<p>{STUCK_AR.empty}</p>);
   const pick = (id) => { setCohort(id); writeQuery(id ? `cohort=${enc(id)}` : ''); };
   return page(<StuckList rows={rows} total={d.stuck_total ?? rows.length} cohorts={d.cohorts || []} cohort={cohort} setCohort={pick} canWrite={canWrite} onPerson={onPerson} />);
-}
-
-// ── طابور الخبراء (المرحلة 4) ──
-export function ExpertBacklog() {
-  const [n, setN] = useState(0);
-  const d = useRead('admin.expert-backlog', n);
-  if (!d) return null;
-  if (!d.success) return <LoadError message={d.message || BACKLOG_AR.failed} onRetry={() => setN((x) => x + 1)} />;
-  const rows = d.experts || [];
-  if (!rows.length) return null;
-  const C = BACKLOG_AR.cols;
-  return (
-    <section className="sc-backlog" aria-labelledby="bl-h">
-      <h2 className="today-sec" id="bl-h" title={BACKLOG_AR.def}>{BACKLOG_AR.title}</h2>
-      <div className="table-wrap"><table className="data-table la-cards sc-backlog-table">
-        <thead><tr><th scope="col">{C.expert}</th><th scope="col">{C.open}</th><th scope="col">{C.oldest}</th><th scope="col">{C.overdue}</th></tr></thead>
-        <tbody>{rows.map((e) => (
-          <tr key={e.id} data-expert={e.id}>
-            <th scope="row" data-label={C.expert}><a className="la-link" href={`#/leaders/experts/${enc(e.id)}`}>{e.name || '·'}</a></th>
-            <td data-label={C.open}><bdi>{e.open}</bdi></td>
-            <td data-label={C.oldest}>{STUCK_AR.days(e.oldest_days)}</td>
-            <td data-label={C.overdue}>{e.overdue ? <span className="la-chip bad"><bdi>{e.overdue}</bdi></span> : <bdi>0</bdi>}</td>
-          </tr>
-        ))}</tbody>
-      </table></div>
-    </section>
-  );
 }

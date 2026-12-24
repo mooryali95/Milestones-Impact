@@ -7,9 +7,9 @@ import { openFromList } from '../review-queue.js';
 import { PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useCallback, useEffect, useState } from 'react';
 import { date, L } from '../leaders.js';
-import { Empty, Missing, NoMatch, Spinner, StatusChip, useUI } from '../ui.jsx';
+import { Empty, LoadError, Missing, NoMatch, Spinner, StatusChip, useUI } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
-import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
+import FilterBar, { useFilters } from '../FilterBar.jsx';
 import { applyFilters, decodeState, isFiltered, presetCounts, sortRows } from '../filters.js';
 import { countAr, DIM_AR, EXPERT_REQUEST_STATUS, EXPERT_REQUEST_STATUS_TONE, EXPERT_ROLE_AR, LEVEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { MATCH_WEIGHTS, OFFER_HOURS, OPEN_UNOFFERED_HOURS } from '../../../supabase/functions/leaders-api/logic.js';
@@ -141,10 +141,10 @@ export function byAttention(list, now = Date.now()) {
 
 // في تبويب الخبراء: كل طلبات الإسناد بحالاتها، والإلغاء وإعادة المحاولة
 export const REQ_PRESETS = [
-  { key: 'attention', label: 'يحتاج تدخلًا', test: needsAttention },
-  { key: 'live', label: 'قائمة', test: (x) => LIVE.includes(x.status) },
-  { key: 'offered', label: 'بانتظار رد الخبير', test: (x) => x.status === 'offered' },
-  { key: 'unmatched', label: 'بلا خبير', test: (x) => x.status === 'unmatched' },
+  { key: 'attention', label: 'يحتاج تدخلًا', test: needsAttention, main: true },
+  { key: 'live', label: 'قائمة', test: (x) => LIVE.includes(x.status), main: true },
+  { key: 'offered', label: 'بانتظار رد الخبير', test: (x) => x.status === 'offered', main: true },
+  { key: 'unmatched', label: 'بلا خبير', test: (x) => x.status === 'unmatched', main: true },
 ];
 const REQ_FIELDS = [{ key: 'role', label: 'الخدمات', get: (x) => x.role, options: Object.entries(EXPERT_ROLE_AR).map(([k, [l]]) => [k, l]) }];
 const REQ_COLS = [
@@ -154,6 +154,7 @@ const REQ_COLS = [
   { key: 'status', label: 'الحالة', width: 18, get: (x) => EXPERT_REQUEST_STATUS[x.status] }, { key: 'manual', label: 'سبب الإسناد اليدوي', width: 30, get: (x) => x.manual_reason },
   { key: 'at', label: 'التاريخ', width: 16, get: (x) => date(x.created_at) },
 ];
+const REQ_SORT_OPTIONS = [['', 'الأولى بالتدخل'], ['who', 'المشارك'], ['role', 'الخدمة'], ['expert', 'الخبير'], ['status', 'الحالة']];
 const REQ_SORTS = { who: (x) => x.participants?.full_name, role: (x) => roleAr(x.role), expert: (x) => x.experts?.full_name, status: (x) => EXPERT_REQUEST_STATUS[x.status] };
 // عرض اللوحة الذي جاء به الرابط (?view=attention من «ينتظرني»)، وإلا لا شيء. عرض شبكة الخبراء لا يُؤخذ هنا
 export const requestView = (qs) => {
@@ -177,8 +178,8 @@ export function RequestsBoard({ canWrite, onPerson, view = '', data = undefined,
   const [f, setF, clearF, replaceF, picked] = useFilters(['q', 'view', 'role', 'sort'], view ? { view } : {}, { scope: 'expert-requests', defaults: { view: 'attention' }, url: false, autoView: { presets: REQ_PRESETS, counts: autoCounts } });
   const load = useCallback(async () => { if (lifted) { if (onReload) await onReload(); } else setOwn(await L('admin.expert-requests')); }, [lifted, onReload]);
   useEffect(() => { if (!lifted) load(); }, [load, lifted]);
-  if (!d) return <section className="la-card"><h3>طلبات الإسناد</h3><Spinner /></section>;
-  if (!d.success) return <section className="la-card"><h3>طلبات الإسناد</h3><div className="la-err">{d.message}</div></section>;
+  if (!d) return <Spinner />;
+  if (!d.success) return <LoadError message={d.message || 'تعذّرت قراءة طلبات الإسناد'} onRetry={load} />;
   const all = d.requests;
   const now = Date.now();
   const hit = applyFilters(all, { fields: REQ_FIELDS, presets: REQ_PRESETS, text: (x) => [x.participants?.full_name, x.participants?.email, x.experts?.full_name].join(' ') }, f, now);
@@ -194,30 +195,32 @@ export function RequestsBoard({ canWrite, onPerson, view = '', data = undefined,
     if (r.success) load();
   };
   return (
-    <section className="la-card xm-board">
-      <h3>طلبات الإسناد</h3>
-      <FilterBar scope="expert-requests" state={f} set={setF} clear={clearF} replace={replaceF} fields={REQ_FIELDS} presets={REQ_PRESETS} counts={presetCounts(all, REQ_PRESETS, now)}
+    <section className="xm-board" aria-label="طلبات الإسناد">
+      <FilterBar scope="expert-requests" calm state={f} set={setF} clear={clearF} replace={replaceF} fields={REQ_FIELDS} presets={REQ_PRESETS} counts={presetCounts(all, REQ_PRESETS, now)} sorts={REQ_SORT_OPTIONS}
         shown={rows.length} total={all.length} noun="طلب" placeholder="ابحث بالمشارك أو الخبير" capped={d.capped ? { limit: d.limit } : null}
         auto={picked} autoNote={picked?.from === 'attention' ? 'لا شيء يحتاج تدخلك الآن' : ''}
-        actions={<ExportButton scope="expert-requests" meta={{ kind: 'REQ', title: 'طلبات إسناد الخبراء', sheet: 'الطلبات', file: 'Expert-Requests' }} columns={REQ_COLS} all={all} filtered={rows} noun="طلب" />} />
+        tools={<ExportButton scope="expert-requests" label="تصدير الطلبات" meta={{ kind: 'REQ', title: 'طلبات إسناد الخبراء', sheet: 'الطلبات', file: 'Expert-Requests' }} columns={REQ_COLS} all={all} filtered={rows} noun="طلب" />} />
       {!rows.length ? (all.length ? (calm ? <Empty compact title="لا طلب يحتاج تدخلًا الآن" hint="كل طلب قائم معروض على خبير بمهلة ممتدة أو جارٍ في وقته. اختر «قائمة» لترى الطلبات الجارية." /> : <NoMatch what="طلبات" />) : <Empty compact title="لا طلبات إسناد بعد" hint="أسند خبيرًا من ملف أي مشارك، ويظهر طلبه هنا بحالته." />) : (
-        <div className="table-wrap"><table className="data-table la-cards">
-          <thead><tr><SortTh k="who" state={f} set={setF}>المشارك</SortTh><SortTh k="role" state={f} set={setF}>الخدمة</SortTh><SortTh k="expert" state={f} set={setF}>الخبير</SortTh><SortTh k="status" state={f} set={setF}>الحالة</SortTh><th /></tr></thead>
-          <tbody>{rows.map((x) => (
-            <tr key={x.id}>
-              <td data-label="المشارك"><button className="link" onClick={() => { openFromList(x.participant_id, { ids: rows.map((y) => y.participant_id), label: PERSON_QUEUE_AR.requests }); onPerson(x.participant_id); }}>{x.participants?.full_name}</button></td>
-              <td data-label="الخدمة">{roleAr(x.role)}{x.dimension ? <small className="la-muted"> · {DIM_AR[x.dimension]}</small> : null}</td>
-              <td data-label="الخبير">{x.experts?.full_name || <Missing reason="لم يُسنَد خبير" />}{x.score != null && <small className="la-muted"> · {x.score}</small>}{x.manual_reason && <small className="la-muted" title={x.manual_reason}> · يدوي</small>}</td>
-              <td data-label="الحالة"><ReqChip status={x.status} />{x.status === 'offered' && <small className="la-muted"> حتى {date(x.expires_at)}</small>}{f.view === 'attention' && attentionReason(x, now) && <small className="xm-why">{attentionReason(x, now)}</small>}</td>
-              <td className="ce-act">{canWrite && <>
-                {x.status === 'accepted' && <button className="btn-sm ghost" onClick={() => act('admin.expert-request-complete', x, 'أُغلق الطلب')}>اكتملت الخدمة</button>}
-                {x.status === 'unmatched' && <button className="btn-sm primary" onClick={() => act('admin.expert-request-retry', x, 'أُعيدت المحاولة')}>أعد المحاولة</button>}
+        <ul className="stg-rows xm-rows" role="list" aria-label="طلبات الإسناد">{rows.map((x) => {
+          const why = attentionReason(x, now);
+          return (
+            <li key={x.id} data-request={x.id}>
+              <div className="stg-n"><button type="button" className="stg-open" onClick={() => { openFromList(x.participant_id, { ids: rows.map((y) => y.participant_id), label: PERSON_QUEUE_AR.requests }); onPerson(x.participant_id); }}>{x.participants?.full_name || 'مشارك'}</button>
+                <small>يطلب {roleAr(x.role)}{x.dimension ? ` في ${DIM_AR[x.dimension]}` : ''}</small></div>
+              <div className="xm-now">
+                <p>{x.experts?.full_name ? <>{EXPERT_REQUEST_STATUS[x.status]}: <b>{x.experts.full_name}</b></> : <>{EXPERT_REQUEST_STATUS[x.status]}{!['open', 'unmatched'].includes(x.status) && <>، <Missing reason="لم يُسنَد خبير" /></>}</>}</p>
+                {why ? <p className="stg-late">{why}</p> : x.status === 'offered' && <p className="stg-m">حتى {date(x.expires_at)}</p>}
+                {(x.score != null || x.manual_reason) && <p className="stg-m">{[x.score != null && `مطابقة ${x.score} من 100`, x.manual_reason && `أُسند يدويًا: ${x.manual_reason}`].filter(Boolean).join('، ')}</p>}
+              </div>
+              {canWrite && <div className="xm-acts">
+                {x.status === 'unmatched' && <button type="button" className="stg-act" onClick={() => act('admin.expert-request-retry', x, 'أُعيدت المحاولة')}>أعد المحاولة</button>}
+                {x.status === 'accepted' && <button type="button" className="stg-act" onClick={() => act('admin.expert-request-complete', x, 'أُغلق الطلب')}>اكتملت الخدمة</button>}
                 {['open', 'offered', 'unmatched'].includes(x.status) && <Reassign x={x} onDone={load} />}
-                {LIVE.includes(x.status) && <button className="btn-sm ghost" onClick={() => act('admin.expert-request-cancel', x, 'أُلغي الطلب')}>إلغاء</button>}
-              </>}</td>
-            </tr>
-          ))}</tbody>
-        </table></div>
+                {LIVE.includes(x.status) && <button type="button" className="stg-act quiet" onClick={() => act('admin.expert-request-cancel', x, 'أُلغي الطلب')}>إلغاء</button>}
+              </div>}
+            </li>
+          );
+        })}</ul>
       )}
     </section>
   );
@@ -236,7 +239,7 @@ function Reassign({ x, onDone }) {
     setOpen(true);
     if (!opts) { const r = await L('admin.expert-reassign-options', { id: x.id }); setOpts(r.success ? r.options : []); if (!r.success) toast(r.message); }
   };
-  if (!open) return <button className="btn-sm ghost" onClick={show}>غيّر الخبير</button>;
+  if (!open) return <button type="button" className="stg-act" onClick={show}>غيّر الخبير</button>;
   const save = async () => {
     setBusy(true);
     const r = await L('admin.expert-reassign', { id: x.id, expert_id: pick, reason });
@@ -257,8 +260,8 @@ function Reassign({ x, onDone }) {
         </select>
       )}
       <input className="filter-select" aria-label="سبب التغيير" placeholder="سبب التغيير" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
-      <button className="btn-sm primary" disabled={busy || !pick || reason.trim().length < 3} onClick={save}>اعرض عليه</button>
-      <button className="btn-sm ghost" onClick={() => setOpen(false)}>إلغاء</button>
+      <button type="button" className="stg-act" disabled={busy || !pick || reason.trim().length < 3} onClick={save}>اعرض عليه</button>
+      <button type="button" className="stg-act quiet" onClick={() => setOpen(false)}>إلغاء</button>
     </div>
   );
 }

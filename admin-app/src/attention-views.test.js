@@ -105,6 +105,7 @@ describe('شبكة الخبراء بعد رابط «ينتظرني»', () => {
   });
   it('عرض الشبكة المحفوظ يعود كما تُرك', () => {
     expect(gridAfterBoardLink(linked, { view: 'applied' }).view).toBe('applied');
+    expect(gridAfterBoardLink(linked, { view: 'all' }).view).toBe('all');
   });
   it('بلا جلسة سابقة: الشبكة بلا فلاتر', () => {
     expect(gridAfterBoardLink(linked, null)).toEqual({ ...linked, view: '' });

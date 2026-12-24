@@ -326,7 +326,7 @@ test('نبض الدفعات الجارية في البرامج والدفعات:
 
 // صف نتائج الدفعة وقائمة التعثر وطابور الخبراء (تصور لوحة الإدارة 2026-12-14، المراحل 2 و3 و4): العرض من الخادم، و«لم يُقس بعد»
 // بدل الصفر، وعدد المتعثرين يصفّي القائمة على دفعته، والتذكير الجماعي admin.remind-stuck نفسه
-test('نتائج الدفعات في التحليل العام بروابط مصادرها، و«المتوقفون» تذكّر ما على المشارك وحده، وطابور الخبراء في الخبراء', async ({ page }) => {
+test('نتائج الدفعات في التحليل العام بروابط مصادرها، و«المتوقفون» تذكّر ما على المشارك وحده، وما ينتظر قرار كل خبير في سطره', async ({ page }) => {
   const cohorts = [
     { cohort_id: 'c1', name: 'الدفعة الأولى', org: 'جهة أ', members: 6, stage: 'enrolled', stage_ar: 'بدأت دفعته', completion: { pct: 83, late: 1, members: 6 }, initiatives: { submitted: 4, approved: 2 }, impact: null, rater: null, attendance: { pct: 75, held: 2 }, stuck: 2 },
     { cohort_id: 'c2', name: 'الدفعة الثانية', org: null, members: 3, stage: 'profile', stage_ar: 'يكمل الملف', completion: null, initiatives: { submitted: 0, approved: 0 }, impact: { delta: 5.2, n: 3 }, rater: null, attendance: null, stuck: 1 },
@@ -339,6 +339,8 @@ test('نتائج الدفعات في التحليل العام بروابط مص
   const calls = await setup(page, { replies: {
     'admin.scorecard': { success: true, cohorts, stuck, stuck_total: 3 },
     'admin.expert-backlog': { success: true, experts: [{ id: 'e1', name: 'د. ليلى', open: 4, oldest_days: 11, overdue: 2 }] },
+    'admin.experts': { success: true, committees: [], experts: [{ id: 'e1', full_name: 'د. ليلى', email: 'l@x.com', roles: ['coach'], dimensions: [], levels: [], sectors: [], committees: [], status: 'active', created_at: '2026-10-01' }] },
+    'admin.expert-requests': { success: true, requests: [] },
     'admin.remind-stuck': { success: true, sent: 1, skipped: {} },
   } });
   await page.goto(`${BASE}#/leaders/analytics`);
@@ -365,9 +367,9 @@ test('نتائج الدفعات في التحليل العام بروابط مص
   await page.locator('.back-home').click();
   await expect(page).toHaveURL(/#\/leaders\/overview$/);
   await page.goto(`${BASE}#/leaders/experts`);
-  const backlog = page.getByRole('region', { name: 'طابور الخبراء' });
-  await expect.poll(() => backlog.locator('tbody tr').count()).toBe(1);
-  await expect(backlog.locator('tr[data-expert="e1"]')).toContainText('11 يومًا');
+  // ما ينتظر قرار الخبير في سطره من القائمة، وجملته في رأس الصفحة
+  await expect(page.locator('.xn-rows [data-expert="e1"]')).toContainText('4 أعمال تنتظر قراره، أقدمها منذ 11 يومًا');
+  await expect(page.getByRole('button', { name: 'عملان متأخران عند الخبراء' })).toBeVisible();
 });
 
 // سلّم الملكية (inbox-ladder.js): ما عند المراجع أو المشرف في «عند غيرك» تحت الصندوق، خارج كل عدد، ويُفتح إلى وجهته

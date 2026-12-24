@@ -1660,16 +1660,6 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .la-move-btn:disabled, .la-move-btn[aria-disabled="true"] { opacity: .35; cursor: default; }
 .la-missing-mark { display: inline-block; inline-size: .9em; block-size: 1.5px; background: currentColor; opacity: .55; vertical-align: middle; border-radius: 1px; }
 
-/* الخبراء (المرحلة 16): شريط اللجان تحت صف الأرقام، وتبويبا الطلبات والشبكة */
-.ex-committees { margin: 4px 0 18px; }
-.ex-committees-h { font-size: .9rem; margin: 0 0 8px; color: var(--brand-ink-mid); }
-.ex-committees-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-.ex-committee { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin: 0; }
-.ex-committee .la-blank.compact { padding: 8px 0; margin: 0; }
-.ex-gaps { line-height: 1.6; }
-.ex-tabs button:focus-visible { outline: 2px solid var(--petrol-s-edge); outline-offset: 2px; }
-.ex-stats .la-meter { max-width: 100%; }
-
 /* المرحلة 17: الصف كله قابل للنقر، والاسم بوزن 600 بلا تسطير إلا عند hover وfocus-visible (على مستوى .la-table .la-link) */
 .la-table .la-link { font-weight: 600; text-decoration: none; }
 .la-table .la-link:hover, .la-table .la-link:focus-visible,

@@ -1359,9 +1359,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 
 /* ── الخبراء ── */
 .ex { display: grid; gap: 16px; }
-.ex-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.ex-cover-list { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 6px; font-size: .78rem; color: var(--brand-ink-mid); }
-.ex-cover-list b { margin-inline-end: 4px; color: var(--ui-text-graphite); font-size: 1rem; }
 .ex-form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; }
 .ex-form h4 { margin: 8px 0 0; padding-top: 10px; border-top: 1px solid var(--brand-line); }
 .ex-form h4:first-child { border-top: 0; padding-top: 0; }
@@ -1382,10 +1379,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .ex-kpis span { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--brand-line); border-radius: 8px; font-size: .8rem; color: var(--brand-ink-mid); background: var(--brand-white); }
 .ex-kpis b { font-size: 1.35rem; color: var(--ui-text-graphite); font-weight: 600; }
 .ex-kpis small { color: var(--brand-muted-soft); }
-.ex-kpis .ex-cost { background: var(--brand-cream-pale); border-color: var(--brand-copper); }
 
 /* ── الإسناد (ExpertMatch.jsx) ── */
-.xm-why { display: block; margin-top: 4px; font-size: .78rem; color: var(--brand-gold-deep); /* نص على فاتح: 5.34 (AA)؛ النحاسي 2.17 */ }
 .xm-new { display: grid; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--brand-line); }
 .xm-list ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .xm-list li { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: center; padding: 12px 14px; border: 1px solid var(--brand-line); border-radius: 8px; background: var(--brand-white); }

@@ -132,14 +132,14 @@ async function adminPanel(page) {
 test('اللوحة: «طلب عضوية لجنة» بلجنته وإطاره في القائمة والملف، وخبير الرحلة بلا وسم', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1000 });
   await adminPanel(page);
-  const row = page.locator('tr', { hasText: 'هند المراجعة' });
-  await expect(row.locator('.la-chip', { hasText: 'طلب عضوية لجنة' })).toBeVisible();
-  await expect(row).toContainText('لجنة المحتوى · إطار تمكين القائد');
-  await expect(page.locator('tr', { hasText: 'خالد العتيبي' }).locator('.la-chip', { hasText: 'طلب عضوية لجنة' })).toHaveCount(0);
+  await page.getByRole('tab', { name: /طلبات الانضمام/ }).click();
+  const row = page.locator('.xn-rows > li', { hasText: 'هند المراجعة' });
+  await expect(row).toContainText('طلب عضوية لجنة: لجنة المحتوى، إطار تمكين القائد');
+  await expect(page.locator('.xn-rows > li', { hasText: 'خالد العتيبي' })).not.toContainText('طلب عضوية لجنة');
   if (SHOT) await page.screenshot({ path: `${SHOT}/admin-committee-request-desktop.png`, fullPage: true });
-  await row.click();
+  await row.getByRole('button', { name: 'هند المراجعة' }).click();
   await expect(page.locator('.ex-app')).toContainText('طلب عضوية لجنة');
-  await expect(page.locator('.ex-app')).toContainText('لجنة المحتوى · إطار تمكين القائد');
+  await expect(page.locator('.ex-app')).toContainText('لجنة المحتوى، إطار تمكين القائد');
   await expect(page.getByRole('button', { name: 'اعتماد' })).toBeVisible();
   if (SHOT) await page.screenshot({ path: `${SHOT}/admin-committee-profile-desktop.png`, fullPage: false });
 });
