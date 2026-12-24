@@ -9,7 +9,7 @@
 import { alertOps, audit, CONFIG, db, expiresIn, Fail, must, paymentAbandonMail, paymentOwnerMail, paymentReceiptMail, paymentRefundMail, payReminderMail, sendMail } from './core.ts';
 import { ownerNoticeLater } from './notify.ts';
 import { notifySettings, withPaymentFallback } from '../_shared/notify-settings.ts';
-import { cleanNotify, creemOrderUrl, decidedNote, HELD_LIKE, heldNote, isHeld, SETTLEABLE, ECO_DISCOUNT_ORIGINS, ecoDiscounted, ecoPct, isAbandoned, isExpirable, keepOverpaid, ledgerFields, money, overpaidBy, overpaidNote, overpaidOf, paidTotal, NOTIFY, NOTIFY_KEYS, paymentTimeline, refundFields, netCents, refundOutcome, refundedBefore, refundKey, REMIND_GAP_HOURS, revenueKpis, whatsappUrl } from './payments-ledger.js';
+import { acceptBlock, cleanNotify, creemOrderUrl, decidedNote, HELD_LIKE, heldNote, isHeld, SETTLEABLE, ECO_DISCOUNT_ORIGINS, ecoDiscounted, ecoPct, isAbandoned, isExpirable, keepOverpaid, ledgerFields, money, overpaidBy, overpaidNote, overpaidOf, paidTotal, NOTIFY, NOTIFY_KEYS, paymentTimeline, refundFields, netCents, refundOutcome, refundedBefore, refundKey, REMIND_GAP_HOURS, revenueKpis, whatsappUrl } from './payments-ledger.js';
 import { forStats, requireWrite } from './admin.ts';
 import { newAlerts, PRODUCT_WARN, productCheck, taxModeOf } from '../_shared/creem-product.js';
 import { revokeForRefund } from './certificates.ts';
@@ -180,6 +180,8 @@ async function settle(pay: any, obj: any) {
   }
   const issues = paidIssues(pay, obj);
   if (issues.length) {
+    // أغلقتها الإدارة لهذا السبب نفسه: المطابقة بعده لا تعيدها إلى «ينتظرني»
+    if (pay.note === decidedNote(heldNote(issues), 'closed')) return false;
     // معلّقة للمراجعة: لا حق، وتنبيه فوري لكل دفعة، وتبقى في «ينتظرني» حتى تقرر الإدارة (adminHeld) أو تُسترد من Creem
     await db.from('payments').update({ note: heldNote(issues) }).eq('id', pay.id);
     await audit('system', 'creem', 'payment.held', 'payments', pay.id, null, { issues });
@@ -191,7 +193,8 @@ async function settle(pay: any, obj: any) {
   const patch = {
     order_id: obj?.order?.id || pay.order_id || null, customer_id: obj?.customer?.id || null,
     amount_cents: obj?.order?.amount ?? pay.amount_cents, currency: obj?.order?.currency || pay.currency,
-    ...(over ? { note: overpaidNote(over) } : {}),
+    // سُوّيت بعد تعليق أو إغلاق: ملاحظته لم تعد صحيحة، وأثره باقٍ في السجل
+    ...(over ? { note: overpaidNote(over) } : /^(held|closed):/.test(String(pay.note || '')) ? { note: null } : {}),
   };
   // الحالة والحق معًا أو لا شيء: إن تعذّر أحدهما رُمي الخطأ والدفعة كما كانت، فتنجح إعادة Creem للحدث نفسه.
   // false: سوّاها أو استردّها غيرنا بين القراءة والتحديث، فلا حق ولا بريد ثانٍ
@@ -357,7 +360,9 @@ export async function webhook(raw: string, headers: Headers) {
         // المسترد قبله من إشعارات هذه الدفعة بمفتاح كل استرداد، لا من refund_cents المخزن: إعادة الإشعار نفسه بعد
         // تعذّر جزء من معالجته كانت تجمع مبلغه مرتين فقد تسحب حق من دفع
         const prior = await priorRefunds(pay.id, id, refundKey(id, type, obj));
-        const out = refundOutcome(pay, rf, type, prior.before);
+        // المعلّقة: amount_cents فيها هو المطلوب لا المدفوع، فيُقاس استردادها بما دُفع فعلًا، وما استُرد كله يخرجها من «ينتظرني»
+        const heldPaid = isHeld(pay) ? Number((await paidObject(pay).catch(() => null))?.order?.amount) : NaN;
+        const out = refundOutcome(heldPaid > 0 ? { ...pay, status: 'paid', amount_cents: heldPaid } : pay, rf, type, prior.before);
         if (!out.full) {
           // المعلّقة تبقى معلّقة بسببها بعد استرداد جزء منها: لم يُقرَّر فيها بعد
           await db.from('payments').update({ note: isHeld(pay) ? pay.note : keepOverpaid(pay.note, `${type} partial`) }).eq('id', pay.id);
@@ -673,8 +678,11 @@ export async function adminHeld(a: Admin, b: Body) {
     return { success: true, decision: 'close' };
   }
   const obj = await paidObject(pay);
-  if (eventMode(obj?.mode) === 'test' && pay.mode === 'live') throw new Fail('دفعة تجريبية لا مال فيها، فأغلقها بلا فتح', 409, 'test_payment');
   if (!Number.isFinite(Number(obj?.order?.amount ?? NaN))) throw new Fail('لم يصل مبلغ هذه الدفعة. راجعها في Creem، ثم امنح الحق من ملف المشارك وأغلقها هنا', 409, 'no_amount');
+  // السبب من الحمولة نفسها لا من الملاحظة المحفوظة وحدها
+  const stop = acceptBlock({ note: heldNote(paidIssues(pay, obj)) }) || acceptBlock(pay);
+  if (stop) throw new Fail(stop, 409, 'not_acceptable');
+  if (Number(pay.refund_cents) >= Number(obj.order.amount)) throw new Fail('استُرد مبلغ هذه الدفعة كاملًا، فأغلقها بلا فتح', 409, 'refunded');
   const patch = { order_id: obj.order.id || pay.order_id || null, customer_id: obj.customer?.id || null, amount_cents: Number(obj.order.amount), currency: obj.order.currency || pay.currency, note: decidedNote(pay.note, 'accepted') };
   if (!(await settleAtomic(pay, patch))) throw decided();
   await saveLedger(pay.id, ledgerFields(obj));
@@ -810,7 +818,7 @@ export async function adminPaymentRemind(a: Admin, b: Body) {
 // صفحات الدفع المتروكة لا تبقى «معلّقة» إلى الأبد: بعد EXPIRE_AFTER_DAYS تُعلَّم «انتهت» (من المهمة الساعية).
 // إن دفع صاحبها بعد ذلك فإشعار Creem يسوّيها كما هي (settleable يقبل expired).
 export async function expireAbandoned(now = Date.now()) {
-  const { data } = await db.from('payments').select('id, status, created_at').eq('status', 'pending').order('created_at').limit(500);
+  const { data } = await db.from('payments').select('id, status, note, created_at').eq('status', 'pending').order('created_at').limit(500);
   const due = (data || []).filter((p: any) => isExpirable(p, now));
   for (const p of due) {
     await db.from('payments').update({ status: 'expired' }).eq('id', p.id).eq('status', 'pending');

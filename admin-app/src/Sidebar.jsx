@@ -105,9 +105,9 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
   );
 
   const total = { n: leadersTotal(pending), late: pending?.badges?.late || 0, partial: !!pending?.badges?.partial };
-  // العدد الجديد، وإن قُرئت كلها ولم يُرد على متأخر فعدد المتأخر: لا تختفي الشارة قبل الرد
+  // الجديد والمتأخر معًا: ما قُرئ ولم يُرد عليه في وقته لا تختفي شارته قبل الرد
   const lateReplies = pending?.contactsLate || 0;
-  const contacts = { n: Math.max(pending?.contacts || 0, lateReplies), late: lateReplies, partial: false };
+  const contacts = { n: (pending?.contacts || 0) + lateReplies, late: lateReplies, partial: false };
   // نقطة «المزيد»: ما ينتظر في قسم ليس في الشريط السفلي، وطلبات التواصل منها
   const elsewhere = contacts.n + (groupBadge(pending, Object.keys(TAB_LABEL).filter((k) => tabAllowed(k, owner) && !BOTTOM.some(([b]) => b === k)))?.n || 0);
   const name = user.name || user.email;

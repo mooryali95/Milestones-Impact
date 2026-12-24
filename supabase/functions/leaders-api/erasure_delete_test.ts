@@ -274,6 +274,20 @@ Deno.test('الحذف: صفحة دفع معلّقة تمنع التنفيذ قب
   } finally { unstore(); w.restore(); }
 });
 
+Deno.test('الحذف: دفعة وصل مالها وعُلّقت تمنعه ولو انتهت صفحتها، وبنص يقول إنها تنتظر القرار لا أنها تنتهي وحدها', async () => {
+  for (const status of ['pending', 'expired']) {
+    const t = seed();
+    t.payments = [{ id: 'p1', participant_id: PID, status, note: 'held: المبلغ 5000 أقل من 9900', email: 'sara@x.sa' }];
+    const w = installFake(t, { onDelete: setNull });
+    const unstore = fakeStorage([]);
+    try {
+      const e = (await assertRejects(exec, Fail)) as InstanceType<typeof Fail>;
+      assertEquals([e.status, e.code, w.tables.participants.length, w.tables.payments.length], [409, 'blocked', 1, 1]);
+      assert(JSON.stringify([e.message, (e as any).extra, (e as any).data]).includes('معلّقة لقرارك'), e.message);
+    } finally { unstore(); w.restore(); }
+  }
+});
+
 Deno.test('الحذف: عنوانه لخبير قائم، فما لا مرجع له بعنوانه يبقى (عروض الخبراء بلا مرجع)', async () => {
   const t = seed();
   t.experts = [{ id: 'e1', email: 'sara@x.sa' }];

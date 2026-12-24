@@ -5,8 +5,8 @@ import { SERVICE_HOURS, workingHoursSince } from './hours.js';
 // لم يُرد عليه: جديد، أو فُتح ولم يُعلَّم «تم الرد»
 export const AWAITING = ['new', 'read'];
 export const LATE_HOURS = SERVICE_HOURS.replyHours;
-// التذكير قبل المهلة بساعة عمل
-export const REMIND_HOURS = LATE_HOURS - 1;
+// التذكير قبل المهلة بنحو ساعة: المهمة تمر كل ساعة، فالحد ساعة ونصف ليبقى بعد وصوله من 30 دقيقة إلى 90 لا دقيقة واحدة
+export const REMIND_HOURS = LATE_HOURS - 1.5;
 
 export const awaitsReply = (r) => AWAITING.includes(r?.status || 'new');
 /** ساعات العمل التي انتظرها الطلب، وnull لما رُد عليه أو أُرشف */
@@ -19,7 +19,7 @@ export const awaitingAr = (n) => (n === 1 ? 'طلب تواصل ينتظر الر
 /** نص التذكير الواحد: كم طلبًا، وكم منها تجاوز المهلة */
 export function dueLineAr(n, late) {
   const soon = n - late;
-  if (!late) return `${awaitingAr(n)}، وبقي على ${n === 1 ? 'مهلته' : 'المهلة'} أقل من ساعة`;
+  if (!late) return `${awaitingAr(n)}، وبقي على ${n === 1 ? 'مهلته' : 'المهلة'} نحو ساعة`;
   if (!soon) return n === 1 ? 'طلب تواصل تأخر الرد عليه' : `${awaitingAr(n)}، ${n === 2 ? 'وتجاوزا' : 'وتجاوزت'} المهلة`;
   return `${awaitingAr(n)}، ${late === 1 ? 'تأخر واحد منها' : `تأخر منها ${late}`}، والباقي يقترب من مهلته`;
 }

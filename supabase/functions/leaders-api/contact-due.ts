@@ -1,8 +1,8 @@
-// تذكير الرد على طلبات التواصل: رسالة واحدة قبل المهلة بساعة عمل لما لم يُرد عليه (contact-due.js)، من المهمة الساعية وداخل
+// تذكير الرد على طلبات التواصل: رسالة واحدة قبل المهلة بنحو ساعة عمل لما لم يُرد عليه (contact-due.js)، من المهمة الساعية وداخل
 // ساعات العمل وحدها. ما اقتربت مهلته في المرور نفسه يُجمع في رسالة واحدة، ولكل طلب تذكير واحد لا يتكرر.
 // لا اسم ولا بريد ولا نص رسالة: عدد ورابط الشاشة. وعلامة كل طلب سطر contact.due في audit_log بمعرّفه، يُكتب بعد أن يصل
 // التذكير من قناة، فما لم يصل يُعاد في الساعة التالية.
-import { audit, db, publicDb } from './core.ts';
+import { auditMany, db, publicDb } from './core.ts';
 import { AWAITING, dueLineAr, replyDue, replyLate } from '../_shared/contact-due.js';
 import { inServiceHours } from '../_shared/hours.js';
 import { esc, mailButton, mailShell, mailText } from '../_shared/mail.ts';
@@ -45,6 +45,8 @@ export async function contactDueSweep(now = Date.now()) {
     mail: { subject: text, html: mailShell(text, mailText(esc(ANSWERED_AR)) + mailButton(`${SITES.admin}/#/contacts`, 'افتح طلبات التواصل'), { family: 'admin', footnote: '' }) },
   });
   if (!r.slack && !r.email) return { due: due.length, sent: false };
-  for (const c of due) await audit('system', 'contact', ACTION, 'contact_requests', String(c.id));
+  // العلامات كلها في إدراج واحد ومحاولة ثانية: وصل التذكير، فتعذّر الكتابة لا يعيده
+  const mark = () => auditMany(due.map((c) => ({ actorType: 'system', actor: 'contact', action: ACTION, entity: 'contact_requests', entityId: String(c.id) })));
+  await mark().catch(() => mark()).catch((e) => console.error('contact due mark:', e));
   return { due: due.length, sent: true };
 }

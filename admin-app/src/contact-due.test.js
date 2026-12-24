@@ -15,11 +15,11 @@ describe('ساعات العمل المنقضية', () => {
     expect(workingHoursSince('خطأ', t('2026-11-24T10:00:00Z'))).toBe(0);
     expect(workingHoursSince('2026-11-25T10:00:00Z', t('2026-11-24T10:00:00Z'))).toBe(0);
   });
-  it('التذكير بعد 3 والتأخر بعد 4، ولا شيء لما رُد عليه', () => {
+  it('التذكير بعد ساعتين ونصف والتأخر بعد 4، ولا شيء لما رُد عليه', () => {
     const now = t('2026-11-24T10:00:00Z');   // 13:00
     const r = (at, status = 'new') => ({ created_at: at, status });
     expect([replyDue(r('2026-11-24T07:00:00Z'), now), replyLate(r('2026-11-24T07:00:00Z'), now)]).toEqual([true, false]);
-    expect([replyDue(r('2026-11-24T07:01:00Z'), now), replyLate(r('2026-11-24T06:00:00Z'), now)]).toEqual([false, true]);
+    expect([replyDue(r('2026-11-24T07:31:00Z'), now), replyLate(r('2026-11-24T06:00:00Z'), now)]).toEqual([false, true]);
     expect([replyDue(r('2026-11-20T06:00:00Z', 'replied'), now), replyLate(r('2026-11-20T06:00:00Z', 'archived'), now)]).toEqual([false, false]);
   });
   it('النص بصيغة العدد', () => {
@@ -27,7 +27,7 @@ describe('ساعات العمل المنقضية', () => {
     expect(awaitingAr(2)).toBe('طلبا تواصل ينتظران الرد');
     expect(awaitingAr(5)).toBe('5 طلبات تواصل تنتظر الرد');
     expect(awaitingAr(11)).toBe('11 طلب تواصل ينتظر الرد');
-    expect(dueLineAr(1, 0)).toBe('طلب تواصل ينتظر الرد، وبقي على مهلته أقل من ساعة');
+    expect(dueLineAr(1, 0)).toBe('طلب تواصل ينتظر الرد، وبقي على مهلته نحو ساعة');
     expect(dueLineAr(1, 1)).toBe('طلب تواصل تأخر الرد عليه');
     expect(dueLineAr(3, 1)).toBe('3 طلبات تواصل تنتظر الرد، تأخر واحد منها، والباقي يقترب من مهلته');
   });

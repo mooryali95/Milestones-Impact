@@ -405,6 +405,14 @@ Deno.test('«ينتظرك»: يتقدم الملخص ولو بلا حدث، بع
   } finally { restore(); done(); }
 });
 
+Deno.test('«ينتظرك»: لا قرار وطلبات تواصل بلا رد، فالرأس لها لا «لا قرار ينتظرك»', async () => {
+  const { waitingOf } = await import('./waiting-today.ts');
+  const empty = { items: [], counts: {}, total: 0, late: 0, skipped: [], capped: [] };
+  const old = { status: 'new', created_at: '2026-11-01T08:00:00Z' };
+  assertEquals(waitingOf(empty, [old, old, old], at(9)).head, '3 طلبات تواصل تنتظر الرد، تأخر الرد عليها كلها');
+  assertEquals(waitingOf(empty, [], at(9)).any, false);
+});
+
 Deno.test('«ينتظرك»: ما تعذّرت قراءته يُقال ولا يُكتب صفرًا، وبريد الاحتياط يحمل القسم نفسه', async () => {
   const mode = env('unconfigured');
   const tables = waitingWorld(at(9));

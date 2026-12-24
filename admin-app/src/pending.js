@@ -9,14 +9,14 @@
 // ويُعلَّم المجموع بأنه أقل من الحقيقة («12+»). خادم أقدم بلا by_tab ولا counts: لا عدّادات، بلا عطل.
 import { useCallback, useEffect, useState } from 'react';
 import { call } from './api.js';
-import { lateContacts } from './contacts.js';
+import { isLate, lateContacts } from './contacts.js';
 import { L } from './leaders.js';
 import { badgeTabOf, byTabOf, tabsOfKinds } from '../../supabase/functions/leaders-api/inbox.js';
 
 export const POLL_MS = 120000;
 
-// طلبات التواصل لشارتها وسطرها: الجديد بعدده، وما تأخر الرد عليه (contacts.js) ليحمرّ
-export const contactCounts = (rows) => ({ contacts: newContacts(rows), contactsLate: lateContacts(rows) });
+// طلبات التواصل لشارتها وسطريها: الجديد الذي في وقته، وما تأخر الرد عليه (contacts.js) ليحمرّ. لا يُعدّ طلب فيهما معًا
+export const contactCounts = (rows) => ({ contacts: newContacts((rows || []).filter((r) => !isLate(r))), contactsLate: lateContacts(rows) });
 export const newContacts = (rows) => (rows || []).filter((c) => (c.status || 'new') === 'new').length;
 
 /**

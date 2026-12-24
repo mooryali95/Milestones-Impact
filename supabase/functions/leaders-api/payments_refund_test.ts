@@ -2,7 +2,7 @@
 // والجزئي يبقي الدفعة مدفوعة وحقها قائمًا ويجمع المسترد في refund_cents ويرسل بريده الجزئي، وما بلغ المدفوع منه كامل.
 import './_test_env.ts';
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
-const { adminHeld, adminPaymentRemind, webhook } = await import('./payments.ts');
+const { adminHeld, adminPaymentRemind, expireAbandoned, webhook } = await import('./payments.ts');
 const { CONFIG, db } = await import('./core.ts');
 const { noticesIdle } = await import('./notify.ts');
 const { refundOutcome, paymentTimeline, revenueKpis, netCents } = await import('./payments-ledger.js');
@@ -510,8 +510,51 @@ Deno.test('المعلّقة: الإغلاق بلا حق ولا إيراد وسب
       const ev = JSON.parse(heldEvent('evt_test')); ev.object.mode = 'test';
       t.payment_events.push({ event_id: 'evt_test', type: 'checkout.completed', payment_id: PAY_ID, payload: ev, received_at: '2999-01-01' });
       t.payment_events.splice(0, 1);
-      assertEquals(await code(adminHeld(ADMIN, { id: PAY_ID, decision: 'accept' })), 'test_payment');
+      assertEquals(await code(adminHeld(ADMIN, { id: PAY_ID, decision: 'accept' })), 'not_acceptable');
       assertEquals(t.entitlements.length, 0);
+      // عملة أخرى: لا تُجمع مع الإيراد فلا تُقبل من هنا
+      Object.assign(t.payments[0], { note: 'held: العملة SAR لا USD' });
+      t.payment_events[0].payload = JSON.parse(heldEvent('evt_sar', { amount: 37100, currency: 'SAR' }));
+      assertEquals(await code(adminHeld(ADMIN, { id: PAY_ID, decision: 'accept' })), 'not_acceptable');
+      assertEquals(t.payments[0].status, 'pending');
+    });
+  } finally { restore(); restoreEnv(); }
+});
+
+Deno.test('المعلّقة: ما استُرد كله يخرجها من «ينتظرني» بلا حق، وما استُرد بعضه يبقيها، ولا تنتهي بمرور الأيام', async () => {
+  const restoreEnv = setupEnv();
+  const t = heldWorld();
+  const restore = install(t, { rpc: 'fn' });
+  const back = (id: string, amount: number) => JSON.stringify({ id, eventType: 'refund.created', object: { id: `ref_${id}`, order: 'ord_9', checkout: 'ch_1', refund_amount: amount } });
+  try {
+    await withMail(async () => {
+      await send(heldEvent('evt_low'));
+      const pay = t.payments[0];
+      pay.created_at = '2020-01-01T00:00:00Z';
+      assertEquals(await expireAbandoned(), { expired: 0 });
+      await send(back('r1', 2000));
+      assertEquals([pay.status, pay.note, pay.refund_cents], ['pending', 'held: المبلغ 5000 أقل من 9900', 2000]);
+      await send(back('r2', 3000));
+      assertEquals([pay.status, pay.refund_cents], ['refunded', 5000]);
+      assertEquals(await code(adminHeld(ADMIN, { id: PAY_ID, decision: 'accept' })), 'not_held');
+      assertEquals(t.entitlements.length, 0);
+    });
+  } finally { restore(); restoreEnv(); }
+});
+
+Deno.test('المعلّقة: تسويتها بإشعار صحيح تمحو ملاحظة التعليق، وما أُغلق لا يعود معلّقًا بالسبب نفسه', async () => {
+  const restoreEnv = setupEnv();
+  const t = heldWorld();
+  const restore = install(t, { rpc: 'fn' });
+  try {
+    await withMail(async () => {
+      await send(heldEvent('evt_low'));
+      await adminHeld(ADMIN, { id: PAY_ID, decision: 'close' });
+      await send(heldEvent('evt_low2'));
+      assertEquals(t.payments[0].note, 'closed: المبلغ 5000 أقل من 9900');
+      Object.assign(t.payments[0], { status: 'pending', note: 'held: بلا مبلغ' });
+      await send(heldEvent('evt_full', { amount: 9900 }));
+      assertEquals([t.payments[0].status, t.payments[0].note, t.entitlements.length], ['paid', null, 1]);
     });
   } finally { restore(); restoreEnv(); }
 });

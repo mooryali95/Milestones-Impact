@@ -10,7 +10,7 @@ import { canPick, heldOf, sameOrg, togglePick } from '../sponsor-bulk.js';
 import { Empty, NoMatch, Spinner, useUI } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
 import PaymentFile, { PAY_ST } from './PaymentFile.jsx';
-import { creemOrderUrl, isAbandoned, isHeld, NOTIFY, overpaidOf, priceInputCents } from '../../../supabase/functions/leaders-api/payments-ledger.js';
+import { creemOrderUrl, isAbandoned, isHeld, NOTIFY, payNoteAr, overpaidOf, priceInputCents } from '../../../supabase/functions/leaders-api/payments-ledger.js';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { PRODUCT_WARN } from '../../../supabase/functions/_shared/creem-product.js';
 import { applyFilters, presetCounts, sortRows } from '../filters.js';
@@ -195,7 +195,9 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
   const [f, setF, clearF, replaceF] = useFilters(['q', 'view', 'status', 'mode', 'item', 'sort'], {}, { scope: 'payments', defaults: { mode: 'live' }, safe: { mode: 'live' }, url: false });
   const [ef, setEf, clearEf, replaceEf] = useFilters(['q', 'item', 'source', 'state', 'sort'], {}, { scope: 'entitlements', url: false });
   const load = useCallback(async () => setD(await L('admin.payments')), []);
-  useEffect(() => { load(); }, [load]);
+  // والرجوع من صفحة العملية يعيد القراءة: ما قُرِّر فيها لا يبقى في القائمة كما كان
+  const listing = !payId;
+  useEffect(() => { load(); }, [load, listing]);
 
   const allPay = (d?.success && d.payments) || [];
   const allEnt = (d?.success && d.entitlements) || [];
@@ -263,7 +265,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
                   <td>{p.participant_id ? <button className="la-link" onClick={() => onPerson?.(p.participant_id)}>{p.participants?.full_name || p.email}</button> : p.email}<br /><small className="la-muted" dir="ltr">{p.email}</small></td>
                   <td>{ITEM[p.item]}{p.mode === 'test' && <small className="la-chip">اختبار</small>}</td>
                   <td dir="ltr">{money(p.amount_cents, p.currency || 'USD')}</td>
-                  <td><span className={`la-chip ${PAY_ST[p.status]?.[1] || ''}`}>{PAY_ST[p.status]?.[0] || p.status}</span>{p.status === 'paid' && p.refund_cents > 0 && <span className="la-chip warn">استُرد منها {money(p.refund_cents, p.currency)}</span>}{overpaidOf(p) ? <span data-overpaid title="مُنح الحق، واسترداد الفرق من لوحة Creem"><span className="la-chip warn">أعلى من المطلوب</span><br /><small className="la-muted">دفع <bdi dir="ltr">{money(overpaidOf(p).paid, p.currency)}</bdi> والمطلوب <bdi dir="ltr">{money(overpaidOf(p).expected, p.currency)}</bdi></small></span> : p.note && <small className="la-muted"> {p.note}</small>}</td>
+                  <td><span className={`la-chip ${PAY_ST[p.status]?.[1] || ''}`}>{PAY_ST[p.status]?.[0] || p.status}</span>{p.status === 'paid' && p.refund_cents > 0 && <span className="la-chip warn">استُرد منها {money(p.refund_cents, p.currency)}</span>}{overpaidOf(p) ? <span data-overpaid title="مُنح الحق، واسترداد الفرق من لوحة Creem"><span className="la-chip warn">أعلى من المطلوب</span><br /><small className="la-muted">دفع <bdi dir="ltr">{money(overpaidOf(p).paid, p.currency)}</bdi> والمطلوب <bdi dir="ltr">{money(overpaidOf(p).expected, p.currency)}</bdi></small></span> : p.note && <small className="la-muted"> {payNoteAr(p.note, p.currency || 'USD')}</small>}</td>
                   <td><small className="la-muted" dir="ltr">{p.order_id || p.checkout_id || '·'}</small></td>
                   <td className="la-row">{isHeld(p) && <button className="btn-sm primary" onClick={() => onOpen(p.id)}>{canWrite ? 'قرّر فيها' : 'اعرضها'}</button>}
                     {!isHeld(p) && ['pending', 'expired'].includes(p.status) && canWrite && <button className="btn-sm ghost" onClick={() => reconcile(p)}>تحقق من Creem</button>}

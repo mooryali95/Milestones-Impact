@@ -133,7 +133,7 @@ export const EVENTS = [
   // قرار المالك: طلب التواصل بالبريد وSlack معًا (وعد الرد خلال 4 ساعات عمل)
   // وبريده مقفل (المرحلة 4): القرار بريد وSlack معًا، فلا يُطفأ البريد من المركز ويبقى Slack وحده قابلًا للتعديل
   ev('contact_request', 'requests', 'critical', 'طلب تواصل جديد أو مساعد يطلب إنسانًا', { locked: true, screen: '' }),
-  ev('contact_due', 'requests', 'important', 'طلب تواصل اقتربت مهلة الرد عليه', { screen: '#/contacts' }),
+  ev('contact_due', 'requests', 'important', 'طلب تواصل اقتربت مهلة الرد عليه', { allow: ['email', 'slack'], screen: '#/contacts' }),
   ev('expert_application', 'requests', 'important', 'طلب انضمام خبير أو عضوية لجنة', { digest: true, screen: '#/leaders/experts' }),
   ev('expert_no_match', 'requests', 'important', 'لا خبير متاح لطلب', { screen: '#/leaders/experts?view=requests' }),
   ev('guide_weekly', 'requests', 'important', 'مراجعة أسبوع المساعد الذكي (أعداد بلا نص)', { screen: '#/leaders/ai/guidance' }),

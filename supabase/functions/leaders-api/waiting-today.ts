@@ -3,7 +3,7 @@
 // تعذّر القراءة يُقال ولا يُكتب صفرًا: الصندوق كله، أو نوع منه (skipped)، أو طلبات التواصل.
 import { ageAr, INBOX_KINDS, kindRows, lateAr, oldestDays, waitingAr } from './inbox.js';
 import { QUEUE_KIND_AR } from './labels.js';
-import { replyLate } from '../_shared/contact-due.js';
+import { awaitingAr, replyLate } from '../_shared/contact-due.js';
 import { SITES } from '../_shared/sites.js';
 import { awaitingContacts } from './contact-due.ts';
 
@@ -35,7 +35,10 @@ export function waitingOf(box: Box | null, contacts: { created_at: string; statu
   }
   const n = contacts?.length || 0;
   const late = (contacts || []).filter((c) => replyLate(c, now)).length;
-  if (n) lines.push({ label: 'طلبات تواصل بلا رد', href: screen('#/contacts'), text: [`${n}`, late ? (n === 1 ? 'تأخر الرد عليه' : late === n ? 'تأخر الرد عليها كلها' : `تأخر الرد على ${late === 1 ? 'واحد' : late} منها`) : ''].filter(Boolean).join('، ') });
+  const lateText = late ? (n === 1 ? 'تأخر الرد عليه' : late === n ? 'تأخر الرد عليها كلها' : `تأخر الرد على ${late === 1 ? 'واحد' : late} منها`) : '';
+  if (n) lines.push({ label: 'طلبات تواصل بلا رد', href: screen('#/contacts'), text: [`${n}`, lateText].filter(Boolean).join('، ') });
+  // لا قرار ينتظر وهناك من ينتظر الرد: هو رأس القسم، لا «لا قرار ينتظرك»
+  if (box && !box.total && !box.skipped.length && n) head = [awaitingAr(n), lateText].filter(Boolean).join('، ');
   if (!contacts) notes.push('تعذّرت قراءة طلبات التواصل');
   return { head, lines, notes, total: box?.total || 0, late: box?.late || 0, contacts: n, href, any: !box || !!lines.length || !!notes.length };
 }

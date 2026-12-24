@@ -374,7 +374,7 @@ test('«عند غيرك»: ظاهر بصاحبه وموعد وصوله، خار�
   await expect(page).toHaveURL(/#\/leaders\/participants\/r1$/);
 });
 
-test('طلب تواصل تأخر الرد عليه يغلب عدد الجديد في «انتبه إلى» وشارته حمراء، والدفعة المعلّقة سطر في الطابور يفتح صفحتها', async ({ page }) => {
+test('طلب تواصل تأخر الرد عليه سطر وحده والجديد سطر وحده في «انتبه إلى»، والدفعة المعلّقة سطر في الطابور يفتح صفحتها', async ({ page }) => {
   const contacts = [
     { id: 'c1', name: 'أ', status: 'read', created_at: ago(9 * 1440), product: 'MI-LEADERS' },
     { id: 'c2', name: 'ب', status: 'new', created_at: ago(0), product: 'MI-LEADERS' },
@@ -382,7 +382,8 @@ test('طلب تواصل تأخر الرد عليه يغلب عدد الجديد 
   const held = { kind: 'payment_held', kind_ar: 'دفعة وصلت ولم يُفتح بها شيء', id: 'pay3', title: 'نورة سالم', sub: 'المدفوع 50.00 USD والمطلوب 99.00 USD', at: ago(3 * 1440), days: 3, late: true, to: { tab: 'payments', page: true, id: 'pay3' } };
   await setup(page, { contacts, replies: { 'admin.inbox': { success: true, total: 4, late: 2, skipped: [], counts: { approval: 2, sponsor: 1, payment_held: 1 }, items: [held, ...inbox.items] } } });
   await expect(strip(page)).toContainText('طلب تواصل تأخر الرد عليه');
-  await expect(strip(page)).not.toContainText('جديد');
+  // الجديد في وقته لا يخفيه المتأخر، ورابطه يصفّي على الجديد فلا يبقى مرشح «متأخر» السابق
+  await expect(strip(page).getByRole('link', { name: 'اقرأه' })).toHaveAttribute('href', '#/contacts?status=new');
   await expect(queue(page)).toContainText('دفعات معلّقة');
   if (process.env.SHOTS_DIR) { await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOTS_DIR}/home.png` }); }
   await strip(page).getByRole('link', { name: 'رد الآن' }).click();

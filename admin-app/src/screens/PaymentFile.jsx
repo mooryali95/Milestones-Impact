@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { date, dateTime, L, STATUS } from '../leaders.js';
 import { Empty, Spinner, useUI } from '../ui.jsx';
-import { heldReasons, heldTest, isHeld, money, payNoteAr } from '../../../supabase/functions/leaders-api/payments-ledger.js';
+import { acceptBlock, heldReasons, isHeld, money, payNoteAr } from '../../../supabase/functions/leaders-api/payments-ledger.js';
 
 export const PAY_ST = { paid: ['مدفوع', 'ok'], pending: ['معلّق', 'warn'], refunded: ['مسترد', 'bad'], failed: ['تعذّر', 'bad'], expired: ['انتهى', ''] };
 
@@ -73,8 +73,9 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
           <div className="payf-held" data-testid="payment-held">
             <h3>وصل المال ولم يُفتح به شيء</h3>
             <p>{heldReasons(p.note, cur).join('، ')}.</p>
+            {canWrite && acceptBlock(p) && <p>{acceptBlock(p)}</p>}
             {canWrite && <div className="la-row">
-              {!heldTest(p) && <button className="btn-sm primary" disabled={busy} onClick={() => decide('accept')}>اقبلها وافتح «{d.item_ar}»</button>}
+              {!acceptBlock(p) && <button className="btn-sm primary" disabled={busy} onClick={() => decide('accept')}>اقبلها وافتح «{d.item_ar}»</button>}
               <button className="btn-sm ghost" disabled={busy} onClick={() => decide('close')}>أغلقها بلا فتح</button>
             </div>}
             <p className="la-muted small">لإعادة المال إلى صاحبه استردّه من Creem أولًا، ثم أغلقها هنا إن بقيت.</p>
