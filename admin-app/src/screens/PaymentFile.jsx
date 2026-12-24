@@ -138,7 +138,7 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
         <section className="stg-sec">
           <h2>تفاصيل العملية</h2>
           <dl className="stg-dl payf-dl">
-            {row(unopened(p) ? 'المبلغ المطلوب' : 'المبلغ المدفوع', money(p.amount_cents, cur), true)}
+            {row(unopened(p) || p.status === 'pending' ? 'المبلغ المطلوب' : 'المبلغ المدفوع', money(p.amount_cents, cur), true)}
             {row('قبل الضريبة', p.subtotal_cents != null ? money(p.subtotal_cents, cur) : null, true)}
             {row('الضريبة', p.tax_cents != null ? money(p.tax_cents, cur) : null, true)}
             {/* ما لم يُفتح به شيء قد يُدفع بعملة غير المطلوبة: مستردّه بعملته في «ما جرى» */}

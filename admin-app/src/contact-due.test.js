@@ -1,7 +1,7 @@
 // مهلة الرد على طلبات التواصل: ساعات العمل وحدها، والتذكير قبل المهلة بساعة، والنص يطابق العدد
 import { describe, expect, it } from 'vitest';
-import { workingHoursSince } from '../../supabase/functions/_shared/hours.js';
-import { awaitingAr, dueLineAr, replyDue, replyLate } from '../../supabase/functions/_shared/contact-due.js';
+import { workingHoursAfter, workingHoursSince } from '../../supabase/functions/_shared/hours.js';
+import { awaitingAr, dueLineAr, replyBy, replyDue, replyLate } from '../../supabase/functions/_shared/contact-due.js';
 
 const t = (s) => Date.parse(s);
 describe('ساعات العمل المنقضية', () => {
@@ -30,5 +30,20 @@ describe('ساعات العمل المنقضية', () => {
     expect(dueLineAr(1, 0)).toBe('طلب تواصل ينتظر الرد، وبقي على مهلته نحو ساعة');
     expect(dueLineAr(1, 1)).toBe('طلب تواصل تأخر الرد عليه');
     expect(dueLineAr(3, 1)).toBe('3 طلبات تواصل تنتظر الرد، تأخر واحد منها، والباقي يقترب من مهلته');
+  });
+});
+describe('مهلة الرد كساعة', () => {
+  it('عكس العدّ: داخل اليوم، وما يبقى يكمل في يوم العمل التالي، وما وصل خارج الدوام يبدأ من فتحه', () => {
+    const iso = (ms) => new Date(ms).toISOString();
+    expect(iso(workingHoursAfter('2026-11-24T07:00:00Z', 4))).toBe('2026-11-24T11:00:00.000Z');
+    expect(iso(workingHoursAfter('2026-11-24T12:00:00Z', 4))).toBe('2026-11-25T08:00:00.000Z');   // 15:00 ثلاثاء إلى 11:00 الأربعاء
+    expect(iso(workingHoursAfter('2026-11-26T13:00:00Z', 4))).toBe('2026-11-29T09:00:00.000Z');   // الخميس 16:00 إلى الأحد 12:00
+    expect(iso(workingHoursAfter('2026-11-27T10:00:00Z', 4))).toBe('2026-11-29T10:00:00.000Z');   // الجمعة تبدأ من الأحد 9:00
+    expect(workingHoursAfter('', 4)).toBe(null);
+  });
+  it('عند المهلة نفسها يصير الطلب متأخرًا لا قبلها، وما رُد عليه بلا مهلة', () => {
+    const r = { status: 'read', created_at: '2026-11-26T13:00:00Z' };
+    expect([replyLate(r, replyBy(r) - 6e4), replyLate(r, replyBy(r))]).toEqual([false, true]);
+    expect(replyBy({ ...r, status: 'replied' })).toBe(null);
   });
 });

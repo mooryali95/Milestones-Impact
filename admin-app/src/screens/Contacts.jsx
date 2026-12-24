@@ -73,6 +73,10 @@ function Letter({ r, canWrite, onStatus, onSent, TitleTag = 'h2', titleId }) {
   const waits = r.status === 'new' || r.status === 'read';
   const [again, setAgain] = useState(false);
   useEffect(() => setAgain(false), [r.id]);
+  // بعد الإرسال يزول النموذج: التركيز إلى ما حل مكانه
+  const done = useRef(null);
+  const sent = useRef(false);
+  useEffect(() => { if (sent.current && done.current) { sent.current = false; done.current.focus(); } });
   const byMail = async () => {
     window.open(link, '_blank', 'noopener');
     if (!waits || !canWrite) return;
@@ -94,8 +98,8 @@ function Letter({ r, canWrite, onStatus, onSent, TitleTag = 'h2', titleId }) {
       </div>
       {r.email && !link && <p className="stg-m">البريد غير صالح للرد المباشر، فانسخه وتحقق منه.</p>}
       {canWrite && link && (waits || again
-        ? <Reply key={r.id} r={r} waits={waits} onSent={onSent} onStatus={onStatus} />
-        : <div className="msg-done stg-line-acts"><p>{r.status === 'replied' ? 'تم الرد على هذا الطلب.' : 'الطلب مؤرشف.'}</p><button type="button" className="stg-act" onClick={() => setAgain(true)}>اكتب ردًا آخر</button></div>)}
+        ? <Reply key={r.id} r={r} waits={waits} onSent={(...a) => { sent.current = true; setAgain(false); onSent(...a); }} onStatus={onStatus} />
+        : <div className="msg-done stg-line-acts"><p ref={done} tabIndex={-1}>{r.status === 'replied' ? 'تم الرد على هذا الطلب.' : 'الطلب مؤرشف.'}</p><button type="button" className="stg-act" onClick={() => setAgain(true)}>اكتب ردًا آخر</button></div>)}
       <details className="msg-status" key={`s${r.id}`}>
         <summary>غيّر الحالة</summary>
         <div className="stg-line-acts" role="group" aria-label="حالة الطلب">
@@ -207,7 +211,11 @@ export default function Contacts({ canWrite = true }) {
     return () => clearTimeout(t);
   }, [openId, canWrite]); // eslint-disable-line
 
-  const focusRow = (id) => { setFocusId(id); requestAnimationFrame(() => listRef.current?.querySelector(`[data-ct-id="${CSS.escape(String(id))}"]`)?.focus()); };
+  const focusRow = (id) => { setFocusId(id); requestAnimationFrame(() => {
+    // خرج من التبويب (أُرشف أو رُد عليه): أول صف بعده، وإن فرغت القائمة فتبويبها
+    const l = listRef.current;
+    (l?.querySelector(`[data-ct-id="${CSS.escape(String(id))}"]`) || l?.querySelector('[data-ct-id]') || document.querySelector('.stg-tabs [aria-pressed="true"]'))?.focus();
+  }); };
   const open = (r) => { setOpenId(r.id); setFocusId(r.id); setLive(`الطلب ${r.name}${r.organization ? `، ${r.organization}` : ''}`); };
   const close = () => { const id = openId; setOpenId(null); if (id != null) focusRow(id); };
 

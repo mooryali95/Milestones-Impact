@@ -49,6 +49,18 @@ describe('منطق الرئيسية', () => {
     expect(H.bulkLabelAr({ ready: 6 }, ['a'])).toBe('اعتمد 6 جاهزين معًا');
     expect(H.bulkLabelAr({ ready: 6 }, [])).toBe('');
   });
+  it('«اليوم»: الجلسات وأقرب مهلة رد بترتيب الوقت، ومهلة غدٍ أو ما فات لا تظهر', () => {
+    const now = Date.parse('2026-12-24T07:00:00Z');
+    const o = { day: (d) => d.toISOString().slice(0, 10), timeAr: (d) => d.toISOString().slice(11, 16), leftAr: () => 'بقيت ساعة', now };
+    const t = { success: true, sessions_today: [{ at: '2026-12-24T14:00:00Z', title: 'ورشة القيم', cohort: 'أفق', cohort_id: 'c1' }, { at: '2026-12-24T09:00:00Z', coaching: 3 }] };
+    const rows = H.todayRows(t, { at: Date.parse('2026-12-24T10:00:00Z'), name: 'ريم' }, o);
+    expect(rows.map((r) => [r.time, r.text, r.href])).toEqual([['09:00', '3 جلسات توجيه فردية', '#/leaders/activities'], ['10:00', 'مهلة الرد على ريم', '#/contacts'], ['14:00', 'ورشة القيم', '#/leaders/programs/c1']]);
+    for (const at of ['2026-12-25T08:00:00Z', '2026-12-24T06:00:00Z']) expect(H.todayRows(t, { at: Date.parse(at) }, o)).toHaveLength(2);
+    // خادم أقدم بلا القائمة، وتعذّر القراءة: لا جلسة تُختلق
+    expect(H.todayRows({ success: true }, null, o)).toEqual([]);
+    expect(H.todayRows(null, null, o)).toEqual([]);
+    expect([H.verbAr('approval', true), H.verbAr('approval', false), H.verbAr('capstone', true)]).toEqual(['اقبل', 'اعرض', 'راجع']);
+  });
   it('تقدم الدفعة بلا الموقوفين', () => { expect(H.cohortLine({ cohort_id: 'c', name: 'أ', stages: { registered: 2, pending_approval: 1, placed: 3, enrolled: 4, completed: 1, out: 5 } })).toMatchObject({ n: 8, of: 11 }); });
 });
 

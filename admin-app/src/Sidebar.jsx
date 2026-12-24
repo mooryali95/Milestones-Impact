@@ -89,7 +89,7 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
     <button key={k} type="button" className={`${tab === k ? 'on' : ''}${k === 'participants' ? ' side-pack' : ''}`} aria-current={tab === k ? (inside ? 'true' : 'page') : undefined} onClick={() => go(k)}>
       <Icon name={NAV_ICON[k]} /><span className="side-t">{TAB_LABEL[k]}</span>
       {hiddenOf(k) && <span className="ft-hidden-dot" title="مخفي عن المستخدمين"><span className="sr-only">مخفي عن المستخدمين</span></span>}
-      <Badge b={tabBadge(pending, k)} />
+      {k === 'overview' ? <Badge b={total} className={`la-badge${tab === k ? ' sr-only' : ''}`} /> : <Badge b={tabBadge(pending, k)} />}
     </button>
   );
   // المجموعة: عنوان هادئ وبنودها. «العمل اليومي» بلا عنوان مرئي، واسمه مسموع
@@ -100,6 +100,7 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
     </div>
   );
 
+  // مجموع صندوق «ينتظرني» على بند الرئيسية. وهي مفتوحة لا يُكرَّر مرئيًا: هو رقمها الكبير
   const total = { n: leadersTotal(pending), late: pending?.badges?.late || 0, partial: !!pending?.badges?.partial };
   // الجديد والمتأخر معًا: ما قُرئ ولم يُرد عليه في وقته لا تختفي شارته قبل الرد
   const lateReplies = pending?.contactsLate || 0;
@@ -116,10 +117,9 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
   return (
     <aside className={`adm-side ctx-bar${board ? ' is-board' : ''}${phoneUi && open ? ' is-open' : ''}`}>
       <header className="dash-header" ref={headRef}>
-        {/* العلامة بند «تطبيق القادة»: تفتح رئيسيته من أي سياق. عدّاده مجموع صندوق «ينتظرني»، ويظهر خارجه وحده:
-            داخله لكل قسم عدّاده، والمجموع في صدر الرئيسية */}
+        {/* العلامة بند «تطبيق القادة»: تفتح رئيسيته من أي سياق */}
         <button type="button" className={`ctx-tab side-brand${inLeaders ? ' active' : ''}`} data-ctx="leaders" aria-current={inLeaders ? 'page' : undefined} onClick={() => goCtx('leaders')}>
-          <BrandMark /><span className="side-brand-t">لوحة الإدارة</span><span className="sr-only">، تطبيق القادة</span><Badge b={total} className={`ctx-badge${inLeaders ? ' is-quiet' : ''}`} />
+          <BrandMark /><span className="side-brand-t">لوحة الإدارة</span><span className="sr-only">، تطبيق القادة</span>
         </button>
         <button type="button" className="dash-search-btn" onClick={() => window.dispatchEvent(new Event('mi:search'))} aria-keyshortcuts="Control+K" title="البحث الشامل (Ctrl+K)">
           <Icon name="search" /><span className="side-t">ابحث أو أضف</span><kbd lang="en">Ctrl K</kbd>

@@ -97,7 +97,7 @@ test('الهاتف: الجدول يتسع في عرض 390 بلا تمرير أف
   await shot(page, 'progress-390');
 });
 
-test('بند الشريط تحت «المبادرات»، وخلية الجاهزية تفتح فحوص العضو وحده بلوحة المفاتيح، على الحاسوب والهاتف', async ({ page }) => {
+test('بند الشريط في «المتابعة» بعد «الرؤية الشاملة»، وخلية الجاهزية تفتح فحوص العضو وحده بلوحة المفاتيح، على الحاسوب والهاتف', async ({ page }) => {
   for (const width of [1280, 390]) {
     const calls = await setup(page, { width });
     await page.goto(`${BASE}#/leaders/overview`);
@@ -106,9 +106,11 @@ test('بند الشريط تحت «المبادرات»، وخلية الجاه�
     const item = nav.getByText('جدول التقدم الموحد', { exact: true });
     await expect(item).toHaveCount(1);
     if (width > 500) {
-      // البند بعد «المبادرات» مباشرة في المجموعة نفسها
-      const order = await nav.locator('a, button').allTextContents();
-      const i = order.findIndex((t) => t.trim().startsWith('المبادرات'));
+      // البند بعد «الرؤية الشاملة» مباشرة في المجموعة نفسها، تحت «كل الأقسام»
+      await nav.getByRole('button', { name: /^كل الأقسام/ }).click();
+      const order = await nav.getByRole('group', { name: 'المتابعة' }).locator('a, button').allTextContents();
+      const i = order.findIndex((t) => t.trim().startsWith('الرؤية الشاملة'));
+      expect(i).toBeGreaterThanOrEqual(0);
       expect(order[i + 1].trim()).toContain('جدول التقدم الموحد');
     }
     await item.click();

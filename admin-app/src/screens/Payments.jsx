@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // المصدر: admin.payments (payments + entitlements + payment_events). الحق لا يُكتب إلا من إشعار Creem
 // الموقّع أو منحة إدارية مسجّلة، والمطابقة تستعلم Creem مباشرة لدفعة فات إشعارها.
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { date, dateTime, L } from '../leaders.js';
 import SponsorBulk from '../SponsorBulk.jsx';
 import { canPick, heldOf, sameOrg, togglePick } from '../sponsor-bulk.js';
@@ -218,6 +218,16 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
   const inView = inMode.filter(PAY_VIEWS.find(([key]) => key === view)[2]);
   const rows = useMemo(() => sortRows(applyFilters(inView, { fields: PAY_FIELDS, text: (p) => [p.email, p.participants?.full_name, p.order_id, p.checkout_id].join(' ') }, f), PAY_SORTS, f.sort), [allPay, f, view]);
   useEffect(() => { setMore(PAGE); }, [f, view, ef, tab]);
+  // «الأسعار والإعدادات» و«رعاية الجهات» صفحة كاملة تحل محل هذه: التركيز إلى زر رجوعها، وعند الرجوع إلى الرابط الذي فتحها
+  const page = tab === 'settings' || tab === 'sponsors' ? tab : '';
+  const was = useRef(page);
+  useEffect(() => {
+    const from = was.current;
+    was.current = page;
+    if (from === page) return;
+    const el = page ? document.querySelector('.stg-back') : document.querySelector(`[data-page="${from}"]`);
+    (el?.getClientRects().length || page ? el : document.querySelector('.stg-more'))?.focus();
+  }, [page]);
   const ents = useMemo(() => sortRows(applyFilters(allEnt, { fields: ENT_FIELDS, text: (e) => [e.participants?.full_name, e.participants?.email].join(' ') }, ef), ENT_SORTS, ef.sort), [allEnt, ef]);
 
   if (payId) return <PaymentFile id={payId} canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} />;
@@ -256,8 +266,8 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
         act={canWrite && held.length > 0 && <button type="button" className="stg-go" onClick={() => onOpen(held[0].id)}>{heldAr(held.length)}</button>}
         fig={(m.total > 0 || m.beforeTotal > 0) && <MonthLine m={m} />}
         links={<>
-          <button type="button" onClick={() => setTab('settings')}>الأسعار والإعدادات</button>
-          <button type="button" onClick={() => setTab('sponsors')}>رعاية الجهات</button>
+          <button type="button" data-page="settings" onClick={() => setTab('settings')}>الأسعار والإعدادات</button>
+          <button type="button" data-page="sponsors" onClick={() => setTab('sponsors')}>رعاية الجهات</button>
           {isList && <ExportButton scope="payments" meta={{ kind: 'PAY', title: 'عمليات الدفع', sheet: 'العمليات', file: 'Payments' }} columns={PAY_COLS} all={allPay} filtered={rows} noun="عملية" />}
           {tab === 'entitlements' && <ExportButton scope="entitlements" meta={{ kind: 'ENT', title: 'الحقوق', sheet: 'الحقوق', file: 'Entitlements' }} columns={ENT_COLS} all={allEnt} filtered={ents} noun="حق" />}
         </>}

@@ -4,7 +4,7 @@ import './_test_env.ts';
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
 import { installFake } from './_fake_db.ts';
 const TD = await import('./today-desk.ts');
-const { deskOf } = await import('./today-desk.js');
+const { deskOf, sessionsToday } = await import('./today-desk.js');
 
 const NOW = Date.now();
 const inDays = (d: number) => new Date(NOW + d * 864e5).toISOString();
@@ -105,4 +105,20 @@ Deno.test('admin.today مسجلة بصلاحية الصندوق نفسها (قر
   const src = await Deno.readTextFile(new URL('./index.ts', import.meta.url));
   assert(src.includes("'admin.today': (_a, b) => TD.today(b),"));
   assert(src.includes("'admin.inbox': (_a, b) => A.inbox(b),"));
+});
+
+Deno.test('جلسات اليوم: بيوم الرياض، وما انتهى أو أُلغي خارجها، والتوجيه الفردي سطر واحد بعدده، وتعذّر المصدر null لا قائمة فارغة', () => {
+  const now = Date.parse('2026-12-24T07:00:00Z');
+  const w = (id: string, starts_at: string, ends_at: string, x = {}) => ({ id, title_ar: id, starts_at, ends_at, cohort_id: 'c1', active: true, ...x });
+  const got = (sessionsToday as any)({
+    now, cohorts: [{ id: 'c1', name: 'أفق' }],
+    workshops: [
+      w('مساء', '2026-12-24T17:00:00Z', '2026-12-24T19:00:00Z'), w('جارية', '2026-12-24T06:00:00Z', '2026-12-24T08:00:00Z'), w('انتهت', '2026-12-24T04:00:00Z', '2026-12-24T06:30:00Z'),
+      w('غدًا بالرياض', '2026-12-24T21:30:00Z', '2026-12-24T22:30:00Z'), w('موقوفة', '2026-12-24T10:00:00Z', '2026-12-24T11:00:00Z', { active: false }),
+    ],
+    coaching: [{ starts_at: '2026-12-24T12:00:00Z', status: 'booked' }, { starts_at: '2026-12-24T09:00:00Z', status: 'booked' }, { starts_at: '2026-12-24T08:00:00Z', status: 'cancelled' }],
+  }) as any[];
+  assertEquals(got.map((r) => r.title ?? r.coaching), ['جارية', 2, 'مساء']);
+  assertEquals([got[0].cohort, got[1].at], ['أفق', '2026-12-24T09:00:00Z']);
+  assertEquals((deskOf as any)({ sessions: null }).sessions_today, null);
 });

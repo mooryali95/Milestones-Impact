@@ -93,6 +93,8 @@ export default function FilterBar({ scope, state, set, clear, replace, fields = 
       {(f.type === 'period' ? PERIODS : f.options || []).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>
   ));
+  // ترتيب محفوظ غير المعتاد يُعدّ مع التصفية، فلا يبقى خفيًا واللوحة مطوية
+  const sorted = calm && sorts && state.sort ? 1 : 0;
   const sorter = sorts && (
     <select className={`filter-select${state.sort ? ' on' : ''}`} aria-label="الترتيب" value={state.sort || ''} onChange={(e) => set({ sort: e.target.value })}>
       {sorts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -107,7 +109,7 @@ export default function FilterBar({ scope, state, set, clear, replace, fields = 
           {calm && <Icon name="search" />}
           <input ref={searchRef} className="search-input" type="search" aria-label="بحث" placeholder={placeholder || 'ابحث'} value={state.q || ''} {...ltrDigits(state.q)} onChange={(e) => set({ q: e.target.value })} />
         </div>
-        {calm ? <button type="button" className="flt-more" aria-expanded={more} onClick={() => setMore(!more)}>{chips.length ? `تصفية (${chips.length})` : 'تصفية'}</button> : picks}
+        {calm ? <button type="button" className="flt-more" aria-expanded={more} onClick={() => setMore(!more)}>{chips.length + sorted ? `تصفية (${chips.length + sorted})` : 'تصفية'}</button> : picks}
         {!calm && visible.length > 3 && <button type="button" className="flt-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'فلاتر أقل' : `+ ${visible.length - 3} فلاتر`}</button>}
         {!calm && sorter}
         {actions}

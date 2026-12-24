@@ -64,3 +64,6 @@
   .msg, .msg-sheet { --m-body: 18px; }
   .msg-reply .stg-do { width: 100%; }
 }
+
+/* مشهدها أقصر من غيره، فيمتد عمودها الرملي إلى آخر الشاشة */
+@media (min-width: 821px) { .stg-pg.msg.has-side { min-height: calc(100vh - 214px); } }

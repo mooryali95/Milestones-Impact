@@ -45,7 +45,7 @@ async function setup(page, hash, role = 'admin') {
 
 test('العملية المدفوعة: تفاصيلها وعميلها وأزرار التواصل والخط الزمني', async ({ page }) => {
   await setup(page, '#/leaders/payments/pay1');
-  await expect(page.getByRole('heading', { name: /1\.99 USD/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '1.99 دولارًا' })).toBeVisible();
   await expect(page.getByText('tran_1')).toBeVisible();
   await expect(page.getByText('Sara A')).toBeVisible();
   await expect(page.getByRole('link', { name: 'واتساب' })).toHaveAttribute('href', 'https://wa.me/966501234567');
@@ -67,19 +67,31 @@ test('الملاحظة تُحفظ، والمعلّقة تُذكَّر بعد ت�
   await expect.poll(() => calls.some((c) => c.action === 'admin.payment-remind')).toBe(true);
 });
 
-test('من القائمة: عرض «لم يكملوا الدفع» وفتح العملية والرجوع', async ({ page }) => {
+test('من القائمة: «لم تكتمل» وعلامة «لم يكملوا الدفع»، وفتح العملية والرجوع إلى القائمة نفسها', async ({ page }) => {
   await setup(page, '#/leaders/payments');
-  await page.getByRole('button', { name: /لم يكملوا الدفع/ }).click();
+  const tabs = page.getByRole('group', { name: 'المدفوعات بحالها' });
+  const list = page.getByRole('list', { name: 'العمليات' });
+  // المعلّقة ليست مما لم يكتمل: وصل مالها
+  await expect(tabs.getByRole('button')).toHaveText(['معلّقة1', 'مدفوعة1', 'لم تكتمل1', 'مستردة0', 'الحقوق', 'طلبات الرعاية', 'الكل3']);
+  await tabs.getByRole('button', { name: /لم تكتمل/ }).click();
+  await expect(page.getByTitle('افتح العملية')).toHaveCount(1);
+  await expect(page.getByTitle('افتح العملية')).toHaveText('عمر علي');
+  await tabs.getByRole('button', { name: /^الكل/ }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(3);
+  await expect(list.getByRole('listitem').filter({ hasText: 'نورة سالم' })).toContainText('معلّقة لقرارك');
+  await page.getByRole('button', { name: /^تصفية/ }).click();
+  await page.getByLabel('علامة').selectOption({ label: 'لم يكملوا الدفع' });
   await expect(page.getByTitle('افتح العملية')).toHaveCount(1);
   await page.getByTitle('افتح العملية').click();
   await expect(page).toHaveURL(/#\/leaders\/payments\/pay2/);
-  await page.getByRole('button', { name: /كل العمليات/ }).click();
+  await page.locator('.payf').getByRole('button', { name: 'المدفوعات' }).click();
   await expect(page).toHaveURL(/#\/leaders\/payments$/);
+  await expect(page.getByTitle('افتح العملية')).toHaveCount(1);   // الرجوع يبقي التصفية
 });
 
 test('مفاتيح بريد الدفع مغلقة أصلًا وتُحفظ مع الإعدادات', async ({ page }) => {
   const calls = await setup(page, '#/leaders/payments');
-  await page.getByRole('button', { name: 'الإعداد', exact: true }).click();
+  await page.getByRole('button', { name: 'الأسعار والإعدادات' }).click();
   const box = page.getByRole('checkbox', { name: /تأكيد الدفع للعميل/ });
   await expect(box).not.toBeChecked();
   // تنبيه الإدارة بكل دفعة انتقل إلى «التوجيه» في مركز البريد (مركز الإشعارات، المرحلة 4)
@@ -99,9 +111,12 @@ test('القارئ يرى العملية بلا أفعال', async ({ page }) =>
 
 test('المعلّقة: سببها بلغة واضحة وقراراها بتأكيد، ولا تذكير بدفع وصل ماله', async ({ page }) => {
   const calls = await setup(page, '#/leaders/payments/pay3');
-  const held = page.getByTestId('payment-held');
-  await expect(held).toContainText('المدفوع 50.00 USD والمطلوب 99.00 USD');
-  await expect(page.getByText('معلّقة لقرارك')).toBeVisible();
+  const held = page.getByRole('region', { name: 'المدفوع أقل من سعر إكمال البرنامج' });
+  await expect(held).toContainText('50 وصل');
+  await expect(held).toContainText('49 ينقص');
+  await expect(held).toContainText('السعر 99 دولارًا');
+  await expect(page.getByTestId('payment-held')).toContainText('تُسجّل 50 دولارًا إيرادًا');
+  await expect(held.getByRole('button', { name: 'أغلقها بلا فتح' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'ذكّره بإكمال الدفع' })).toHaveCount(0);
   if (process.env.SHOTS_DIR) { await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOTS_DIR}/held.png`, fullPage: true }); }
   await held.getByRole('button', { name: /اقبلها وافتح/ }).click();
@@ -113,8 +128,8 @@ test('المعلّقة: سببها بلغة واضحة وقراراها بتأك
 
 test('المعلّقة: القارئ يرى السبب بلا قرار، ومن القائمة تُفتح بزرها', async ({ page }) => {
   await setup(page, '#/leaders/payments/pay3', 'viewer');
-  await expect(page.getByTestId('payment-held')).toBeVisible();
-  await expect(page.getByTestId('payment-held').getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'المدفوع أقل من سعر إكمال البرنامج' })).toContainText('49 ينقص');
+  await expect(page.getByRole('button', { name: /اقبلها وافتح|أغلقها بلا فتح/ })).toHaveCount(0);
   await setup(page, '#/leaders/payments');
   await page.getByRole('button', { name: 'قرّر فيها' }).click();
   await expect(page).toHaveURL(/#\/leaders\/payments\/pay3/);

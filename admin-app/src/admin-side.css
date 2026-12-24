@@ -48,7 +48,6 @@
   .adm-side > .side-menu { order: 3; flex: 0 1 auto; min-height: 0; margin-inline: var(--sd-npad); padding: 0 var(--sd-pad) var(--sd-g); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(var(--rgb-brand-gold-pale), .22) transparent; mask-image: linear-gradient(to bottom, var(--brand-night) calc(100% - 20px), transparent); }
   .adm-side .side-brand { order: 1; flex: none; min-height: 50px; padding: 0 var(--sd-b); }
   .adm-side .side-mark { width: 58px; height: 46px; }
-  .adm-side .side-brand .is-quiet { display: none; }
   .adm-side .dash-search-btn { order: 2; flex: none; display: flex; align-items: center; gap: var(--sd-d); min-height: 44px; margin: var(--sd-e) 0 var(--sd-f); padding: 0 var(--sd-d); border-bottom: 1px solid rgba(var(--rgb-brand-white), .16); color: var(--sd-hint); }
   .adm-side .dash-search-btn kbd { margin-right: auto; }
   .adm-side .la-tabs-grouped { display: block; overflow: visible; }
@@ -89,8 +88,6 @@
   .adm-side, .adm-side .side-menu { display: contents; }
   .adm-side > .dash-header { position: sticky; top: 0; z-index: 100; display: flex; align-items: center; gap: var(--sd-b); min-height: 60px; padding: 0 var(--sd-f); background: var(--brand-night); color: var(--sd-fg); }
   .adm-side .side-brand { min-height: var(--side-tap); margin-inline-end: auto; padding: 0; }
-  .adm-side .side-brand .is-quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .adm-side .side-brand .ctx-badge:not(.is-quiet) { margin-inline: var(--sd-d) 0; }
   .adm-side .dash-user { display: none; }
   .adm-side :is(.dash-search-btn, .dash-settings-btn, .dash-logout) { display: grid; place-items: center; min-width: var(--side-tap); min-height: var(--side-tap); }
   .adm-side :is(.dash-search-btn, .dash-logout) .side-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

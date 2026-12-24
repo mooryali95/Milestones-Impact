@@ -1,6 +1,6 @@
 // تدقيق لوحة الإدارة 2026-11-23، المرحلة 3: تبويبات صفحة الجهة برابطها، وفهرس الإعدادات العامة وبحثها، والكتاب الأم داخل
 // اللوحة بشريط رجوع وEsc وملء الشاشة، وتبويبا مركز البريد برابطيهما ومجموعات التوجيه المطوية، وJ/K واستعادة موضع القائمة
-// في ملفات المشاركين، ولوحة معاينة طلبات التواصل. وكلها بلا تمرير أفقي على 390. الخلفية مُحاكاة. SHOTS_DIR: لقطات.
+// في ملفات المشاركين، والطلب بجوار قائمة طلبات التواصل. وكلها بلا تمرير أفقي على 390. الخلفية مُحاكاة. SHOTS_DIR: لقطات.
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -338,23 +338,24 @@ test.describe('المرحلة 3', () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(y - 40);
   });
 
-  test('طلبات التواصل على الشاشة العريضة: النقر يعرض الرسالة في لوحة جانبية غير حاجبة', async ({ page }) => {
+  test('طلبات التواصل على الشاشة العريضة: الرسالة بجوار القائمة تتبع النقر، بلا نافذة حاجبة', async ({ page }) => {
     await setup(page, '#/contacts');
-    const pane = page.locator('aside.ct-pane');
-    await expect(pane).toHaveCount(0);   // الجدول بالعرض كله حتى يُختار طلب
-    await page.getByText('ريم السالم').first().click();
-    await expect(page.getByRole('complementary', { name: 'معاينة طلب ريم السالم' })).toContainText('نرغب في تسجيل عشرين من قادتنا');
+    const list = page.getByRole('complementary', { name: 'قائمة الطلبات' });
+    await list.getByText('ريم السالم').click();
+    await expect(page.getByRole('article', { name: /ريم السالم/ })).toContainText('نرغب في تسجيل عشرين من قادتنا');
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await page.getByText('فهد العتيبي').first().click();
-    await expect(page.getByRole('complementary', { name: 'معاينة طلب فهد العتيبي' })).toContainText('سؤال عن مقياس الجاهزية');
-    await page.getByRole('button', { name: 'إغلاق المعاينة' }).click();
-    await expect(pane).toHaveCount(0);
+    await list.getByText('فهد العتيبي').click();
+    await expect(page.getByRole('article', { name: /فهد العتيبي/ })).toContainText('سؤال عن مقياس الجاهزية');
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await noOverflow(page);
     await shot(page, 'contacts-pane');
   });
 
   test('طلبات التواصل على 390: النقر يفتح العرض الكامل بالرسالة، وبلا تمرير أفقي', async ({ page }) => {
     await setup(page, '#/contacts', { size: { width: 390, height: 844 } });
-    await expect(page.locator('aside.ct-pane')).toHaveCount(0);
+    await expect(page.getByRole('list', { name: 'الطلبات' }).getByText('ريم السالم')).toBeVisible();
+    await expect(page.getByRole('article')).toHaveCount(0);   // القائمة وحدها حتى يُختار طلب
     await page.getByText('ريم السالم').first().click();
     const dlg = page.getByRole('dialog', { name: 'تفاصيل طلب ريم السالم' });
     await expect(dlg).toContainText('نرغب في تسجيل عشرين من قادتنا');

@@ -8,6 +8,14 @@ const pays = [
 ];
 const settings = { enabled: true, mode: 'live', assessment_product: 'prod_a', program_product: 'prod_p', assessment_cents: 100, program_cents: 9900, currency: 'USD', notify: {} };
 
+// الإعداد من روابط الرأس، وعلى الهاتف خلف «المزيد»
+async function openSettings(page) {
+  const link = page.getByRole('button', { name: 'الأسعار والإعدادات' });
+  const more = page.getByRole('button', { name: 'المزيد', exact: true });
+  await expect(link.or(more).first()).toBeVisible();
+  if (await more.isVisible()) await more.click();
+  await link.click();
+}
 async function setup(page) {
   await page.route(/functions\/v1\/admin-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
@@ -34,25 +42,25 @@ for (const width of [390, 1440]) {
   test.describe(`عرض ${width}`, () => {
     test.use({ viewport: { width, height: 900 } });
 
-    test('الدفعة الزائدة بعلامة فيها المدفوع والمطلوب، والفلتر يحصرها', async ({ page }) => {
+    test('الدفعة الزائدة بعلامة فيها المدفوع والمطلوب، والتصفية تحصرها', async ({ page }) => {
       await setup(page);
       const chip = page.locator('[data-overpaid]');
       await expect(chip).toHaveCount(1);
-      await expect(chip).toContainText('أعلى من المطلوب');
-      await expect(chip).toContainText('$1.99');
-      await expect(chip).toContainText('$1');
+      await expect(chip).toHaveText('أعلى من المطلوب: 1.99 بدل 1');
       await expect(page.getByText('overpaid expected')).toHaveCount(0);
-      await expect(page.locator('tbody tr')).toHaveCount(2);
-      await page.getByRole('button', { name: /أعلى من المطلوب/ }).first().click();
-      await expect(page.locator('tbody tr')).toHaveCount(1);
-      await expect(page.locator('tbody tr')).toContainText('سارة الأحمد');
+      const rows = page.getByRole('list', { name: 'العمليات' }).getByRole('listitem');
+      await expect(rows).toHaveCount(2);
+      await page.getByRole('button', { name: /^تصفية/ }).click();
+      await page.getByLabel('علامة').selectOption({ label: 'أعلى من المطلوب' });
+      await expect(rows).toHaveCount(1);
+      await expect(rows).toContainText('سارة الأحمد');
       const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(over).toBeLessThanOrEqual(0);
     });
 
     test('الإعداد: السعر هو ما يراه المتدرب، بلا «حد أدنى»', async ({ page }) => {
       await setup(page);
-      await page.getByRole('button', { name: 'الإعداد', exact: true }).last().click();
+      await openSettings(page);
       const help = page.locator('[data-price-help]');
       await expect(help).toBeVisible();
       await expect(help).toContainText('السعر الذي يراه المتدرب');

@@ -77,7 +77,7 @@ function Attention({ d, t, stuck, contacts, contactsLate, orgs, orgsLoaded, canW
   const daily = loading ? [] : [
     stuck > 0 && { key: 'stuck', source: 'desk', text: stuckAr(stuck), act: writer ? 'اعرضهم وذكّرهم' : 'اعرضهم', href: '#/leaders/stuck' },
     contactsLate > 0 && { key: 'contacts-late', source: 'desk', text: lateRepliesAr(contactsLate), act: writer ? 'رد الآن' : 'اعرضها', href: '#/contacts?late=1' },
-    contacts > 0 && { key: 'contacts', source: 'desk', text: contactsAr(contacts), act: contacts === 1 ? 'رد عليه' : contacts === 2 ? 'رد عليهما' : 'رد عليها', href: '#/contacts?status=open&late=0' },
+    contacts > 0 && { key: 'contacts', source: 'desk', text: contactsAr(contacts), act: !writer ? 'اعرضها' : contacts === 1 ? 'رد عليه' : contacts === 2 ? 'رد عليهما' : 'رد عليها', href: '#/contacts?status=open&late=0' },
     m?.n > 0 && { key: 'matrix-idle', source: 'desk', text: `${orgsAr(m.n)} بلا تقدم في مصفوفة التأثير منذ ${IDLE_DAYS} يومًا`, act: 'اعرضها', href: IDLE_HREF() },
   ].filter(Boolean).map((x) => ({ level: 'warn', kind: x.key, ...x }));
   const rows = [...found.filter((x) => x.level === 'bad'), ...daily, ...found.filter((x) => x.level !== 'bad')];
@@ -163,13 +163,12 @@ export default function Overview({ orgs, orgsLoaded, onPerson, pending, canWrite
   return (
     <div className="home">
       <HomeStage d={inbox} nums={todayNumbers(inbox, null)} name={session.load()?.user?.name} canWrite={canWrite} onRetry={reload} />
-      <StagePage sideLabel="اليوم وما يحتاج الانتباه" side={<>
+      <StagePage sideLabel="اليوم وما يحتاج الانتباه" after={<Cohorts d={score} onRetry={() => setN((x) => x + 1)} />} side={<>
         <Today t={today} next={pending?.contactsNext} />
         <Attention d={d} t={today} stuck={score?.success ? score.stuck_total ?? (score.stuck || []).length : 0} contacts={pending?.contacts || 0} contactsLate={pending?.contactsLate || 0}
           orgs={orgs} orgsLoaded={orgsLoaded !== false} canWrite={canWrite} onRetry={retryToday} />
       </>}>
         <HomeQueue d={inbox} canWrite={canWrite} onPerson={onPerson} />
-        <Cohorts d={score} onRetry={() => setN((x) => x + 1)} />
       </StagePage>
     </div>
   );

@@ -23,7 +23,8 @@
   background: radial-gradient(900px 480px at 12% -10%, var(--brand-teal), transparent 70%), linear-gradient(180deg, color-mix(in srgb, var(--brand-graphite) 88%, var(--brand-teal)), color-mix(in srgb, var(--brand-graphite) 72%, var(--brand-night))); }
 .stg-fx { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--ui-on-fill); stroke-opacity: .06; pointer-events: none; }
 .stg-in { position: relative; max-width: var(--s-max); padding: var(--p24) var(--s-pad) 0; box-sizing: border-box; }
-.stg-top { display: flex; align-items: center; min-height: 36px; color: var(--brand-mist-dark); }
+/* فوق الرقم الكبير: صندوق حروفه يعلو سطره فيغطي زر الرجوع */
+.stg-top { position: relative; z-index: 1; display: flex; align-items: center; min-height: 36px; color: var(--brand-mist-dark); }
 .stg-back { display: flex; align-items: center; gap: var(--s2); min-height: var(--s-tap); margin-block: calc(var(--s1) * -1); padding: 0; border: 0; background: none; color: inherit; font-size: var(--fs-md); }
 .stg-back:hover { color: var(--ui-on-fill); }
 .stg-links { position: relative; margin-inline-start: auto; }
@@ -66,6 +67,10 @@
 .stg-pg { box-sizing: border-box; padding: var(--p32) var(--s-pad) var(--s9); max-width: var(--s-max); }
 .stg-pg.has-side { display: grid; grid-template-columns: minmax(0, 1fr) var(--s-side); gap: var(--s9); max-width: none; min-height: calc(100vh - 292px); padding: 0; padding-inline-start: var(--s-pad); }
 .has-side > .stg-main { padding: var(--p32) 0 var(--s9); max-width: calc(var(--s-max) - var(--s-side)); }
+.has-side:has(> .stg-after) { grid-template-rows: auto 1fr; gap: 0 var(--s9); }
+.has-side > .stg-after { grid-column: 1; grid-row: 2; padding-bottom: var(--s9); max-width: calc(var(--s-max) - var(--s-side)); }
+.has-side:has(> .stg-after) > .stg-main { padding-bottom: 0; }
+.has-side:has(> .stg-after) > .stg-side { grid-column: 2; grid-row: 1 / span 2; }
 .stg-main { min-width: 0; }
 .stg-side { background: var(--brand-sand-soft); padding: var(--s7) var(--s7) var(--s9); min-width: 0; }
 .stg-pg h2 { font-size: var(--fs-title); font-weight: 600; line-height: 1.5; color: var(--ui-text-graphite); }

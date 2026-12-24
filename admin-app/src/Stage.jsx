@@ -80,12 +80,13 @@ export function Stage({ title, back, links, num, unit, say, sub, act, act2, fig,
   );
 }
 
-/** جسم الصفحة تحت المشهد: عمود رئيسي، وعمود رملي جانبي اختياري يمتد إلى حافة الشاشة */
-export function StagePage({ side, sideLabel, className = '', children }) {
+/** جسم الصفحة تحت المشهد: عمود رئيسي، وعمود رملي جانبي اختياري يمتد إلى حافة الشاشة. after: تكملة العمود الرئيسي التي تلي الجانبي على الهاتف */
+export function StagePage({ side, sideLabel, after, className = '', children }) {
   return (
     <div className={`stg-pg${side ? ' has-side' : ''}${className ? ` ${className}` : ''}`}>
       <div className="stg-main">{children}</div>
       {side && <aside className="stg-side" aria-label={sideLabel}>{side}</aside>}
+      {after && <div className="stg-after">{after}</div>}
     </div>
   );
 }

@@ -27,10 +27,11 @@
 /* ── ما ينتظرك ── */
 .home-queue .stg-rows > li { grid-template-columns: 82px minmax(0, 1fr) 130px 62px; }
 .home-queue .sk { grid-column: 1 / -1; }
-.home-queue .stg-rows .stg-act { min-height: 34px; }
+@media (min-width: 821px) and (pointer: fine) { .home-queue .stg-rows .stg-act { min-height: 34px; } }
 
 /* ── العمود: اليوم، وانتبه إلى ── */
-.home-day a { color: inherit; text-decoration: none; }
+.home-day a { position: relative; color: inherit; text-decoration: none; }
+.home-day a::after { content: ''; position: absolute; inset: -9px 0; }
 .home-day a:hover { color: var(--brand-gold-deep); }
 .home .stg-side > section:first-child { margin-top: 0; }
 .home-att li { padding: var(--h3) 0 var(--h1); border-bottom: 1px solid var(--s-rule); overflow-wrap: anywhere; }
@@ -51,10 +52,9 @@
   .home-stage .stg-hero.has-fig { gap: 0; }
   .home-gem { width: 230px; }
   /* الترتيب على الهاتف: ما ينتظر، ثم اليوم وما يحتاج الانتباه، ثم الدفعات */
-  .home .stg-pg.has-side { display: flex; flex-direction: column; }
-  .home .stg-main { display: contents; }
-  .home .stg-main > section { padding: var(--h4) var(--s-pad) var(--h5); }
-  .home .stg-main > .home-coh { order: 3; margin: 0; padding-block: var(--h6) var(--h7); }
+  .home .stg-main { padding: var(--h4) var(--s-pad) var(--h5); }
+  .home .stg-after { padding: var(--h6) var(--s-pad) var(--h7); }
+  .home .home-coh { margin: 0; }
   .home-queue .stg-rows > li { grid-template-columns: 56px minmax(0, 1fr) auto; }
   .home-queue .stg-rows .stg-late { grid-column: 2; grid-row: 2; }
   .home-queue .stg-rows .stg-late:empty { display: none; }
