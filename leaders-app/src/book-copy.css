@@ -45,9 +45,10 @@
 .bc-rule { color: var(--bc-fog); font-size: var(--fs-sm); line-height: 1.9; margin: var(--bc-3) 0 0; max-width: 62ch; }
 @media (max-width: 820px) {
   .bc-in { grid-template-columns: minmax(0, 1fr); padding: var(--bc-1) var(--bc-2) var(--bc-4); }
-  .bc-vol { width: 112px; margin: 0 auto var(--bc-2); }
+  .bc-vol { width: 96px; margin: 0 auto var(--bc-2); }
   .bc-cover { padding: var(--bc-1); padding-inline-start: var(--bc-3); } .bc-cover b { font-size: var(--fs-lead); } .bc-cover span { display: none; }
   .bc h1 { text-align: center; } .bc-lead { text-align: center; }
+  .bc-opt { min-height: 64px; }
   .bc .bc-go { width: 100%; }
   .bc-do { justify-content: center; }
 }

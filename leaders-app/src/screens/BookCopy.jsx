@@ -108,16 +108,16 @@ export default function BookCopy({ parts, chapters, name, owner, onBack }) {
               {mine.map((p) => option('bc-part', only === p.key, () => setOnly(p.key), p.title))}
             </fieldset>
           )}
+          <div className="bc-state" role="status">
+            {step && <><span>{step.text}</span><i className={`bc-bar${step.pct == null ? ' is-open' : ''}`}><i style={step.pct == null ? undefined : { width: `${step.pct}%` }} /></i></>}
+            {!step && ready && <span>{[saved && !share ? T.saved : `${T.ready}:`, [ready.pages && T.pages(ready.pages), T.size((ready.blob.size / 1e6).toFixed(1))].filter(Boolean).join('، ')].join(' ')}</span>}
+          </div>
           <div className="bc-do">
             {step ? null : ready
               ? <button type="button" className="bc-go" onClick={save}>{share ? T.save : saved ? T.downloadAgain : T.download}</button>
               : <button type="button" className="bc-go" onClick={make}>{fail ? T.again : T.make}</button>}
             {!step && !choosing && mine.length > 1 && <button type="button" className="bc-link" onClick={() => setChoosing(true)}>{T.onePart}</button>}
             {!step && fail?.print && <button type="button" className="bc-link" onClick={print}>{T.printWindow}</button>}
-          </div>
-          <div className="bc-state" role="status">
-            {step && <><span>{step.text}</span><i className={`bc-bar${step.pct == null ? ' is-open' : ''}`}><i style={step.pct == null ? undefined : { width: `${step.pct}%` }} /></i></>}
-            {!step && ready && <span>{[saved && !share ? T.saved : `${T.ready}:`, [ready.pages && T.pages(ready.pages), T.size((ready.blob.size / 1e6).toFixed(1))].filter(Boolean).join('، ')].join(' ')}</span>}
           </div>
           {fail && <p className="bc-fail" role="alert">{fail.text}</p>}
           <p className="bc-rule">{T.rule}</p>
