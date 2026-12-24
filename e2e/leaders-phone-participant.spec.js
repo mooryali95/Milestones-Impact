@@ -86,11 +86,11 @@ test('قبل الاعتماد في الرحلة: الشريط سطر حالة، 
   expect(overlap(l, b), 'رابط التذييل لا يقع تحت الشريط').toBe(false);
 });
 
-test('الكتاب: التبويبات الثلاثة سطر واحد، وأهداف لمس 44', async ({ page }) => {
+test('الكتاب: ألسنة الأجزاء الثلاثة والنماذج سطر واحد، وأهداف لمس 44', async ({ page }) => {
   await open(page);
   await page.locator('nav.tabbar').getByRole('button', { name: 'كتابي' }).click();
-  const tabs = page.locator('.book-tablist [role="tab"]');
-  await expect(tabs).toHaveCount(3);
+  const tabs = page.locator('.br-tabs [role="tab"]');
+  await expect(tabs).toHaveCount(4);
   const ys = await tabs.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   expect(new Set(ys).size).toBe(1);
   for (const h of await tabs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(h).toBeGreaterThanOrEqual(44);
