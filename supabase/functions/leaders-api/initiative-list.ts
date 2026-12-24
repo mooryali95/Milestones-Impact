@@ -7,11 +7,11 @@
 // النطاق: admin يرى الكل، وxp مشاركي الخبير وحدهم (myParticipantIds) ولا يقرأ org من الجسم.
 // الوضع القديم (بلا page في الجسم): ما بدأ وحده (صف وثيقة أو بطاقة) بسقف CAPSTONE_LIST_CAP، فتبقى PlatformHealth وPalette كما هي.
 import { all, allFor, audit, db, decidersFrom, decidersOf, Fail, must } from './core.ts';
-import { listed } from './counting.ts';
+import { isCounted, listed } from './counting.ts';
 import { capstoneState, CHARTER_KEY, LIVE_READINESS, norm, sponsorState } from './capstone.js';
 import { cardStateKey, initiativeStageKey } from './capstone-stage.js';
 import { fullyComplete } from './doc-summary.js';
-import { defaultSort, facetCounts, GROUP_KEYS, groupKeyOf, groupsOf, LIST_KEYS, orderByGroup, predicates, SLA_PARTY, sortInitiatives, viewQuery, waitedDays, waitingFor, waitingSince, cardWaitingFor } from './capstone-views.js';
+import { defaultSort, facetCounts, GROUP_KEYS, groupKeyOf, groupsOf, LIST_KEYS, orderByGroup, predicates, SLA_PARTY, sortInitiatives, turnOf, turnSummary, viewQuery, waitedDays, waitingFor, waitingSince, cardWaitingFor } from './capstone-views.js';
 import { adminStagesOf, CAPSTONE_LIST_CAP, CAPSTONE_MAIL_SKIPPED, DECISION_ACTIONS, docFactsFor, readinessBackfilled, refreshReadinessForLater, sponsorCfgFor } from './capstone.ts';
 import { blindStatus, blindSubmission, judgeStatus } from './blind-doc.js';
 import { blindKeysFor, blindNamesFor } from './blind-name.ts';
@@ -42,7 +42,7 @@ const charterQ = (cols = 'id, participant_id, status, submitted_at, reviewed_at,
 export function listQuery(b: Body = {}, readyOn = false) {
   const q: Record<string, string> = {};
   for (const k of LIST_KEYS) if (b[k] != null && String(b[k]).trim()) q[k] = String(b[k]).trim().slice(0, 200);
-  if (!q.stage && !q.flag) Object.assign(q, Object.fromEntries(Object.entries(viewQuery(b.view || b.status)).filter(([, v]) => v)));
+  if (!q.stage && !q.flag && !q.turn) Object.assign(q, Object.fromEntries(Object.entries(viewQuery(b.view || b.status)).filter(([, v]) => v)));
   if (!readyOn) { delete q.ready; if (/^-?ready$/.test(q.sort || '')) delete q.sort; }
   q.sort = defaultSort(q);
   return q;
@@ -115,6 +115,9 @@ async function computed(scope: ListScope, legacy: boolean) {
   const sponsorCfg = await sponsorCfgFor(base.map((p) => cap.get(p.id)).filter(Boolean), cohortOfRow, ['submitted', 'returned', ...(scope.kind === 'xp' ? ['accepted'] : [])]);
   const now = Date.now();
   const { canDecide } = await import('./logic.js');
+  // «عند من الآن» لنطاق الإدارة وحده، وبقراءة المشرف نفسها في صندوقها (review-owners.ts)
+  const forAdmin = scope.kind === 'admin';
+  const sup = forAdmin ? await import('./fallback-advisor.ts').then((m) => m.fallbackExpert()).catch(() => null) : null;
   const rows = base.map((p) => {
     const c = cap.get(p.id) || null;
     const cfg = sponsorCfg.get(p.id) || null;
@@ -138,6 +141,8 @@ async function computed(scope: ListScope, legacy: boolean) {
       score: c?.score ?? null, sponsor_status: c?.sponsor_status || null, sponsor_state: c ? sponsorState(c) : null, approved_at: c?.approved_at || null,
       decided: !!c?.reviewed_by, decided_by: null as string | null,
       ...wait,
+      ...(forAdmin ? { turn: turnOf({ stage, card_state: cardOf ? cardStateKey(cardOf.status ?? null) : null, at: (stage === 'card' ? cardOf : c)?.submitted_at || null,
+        reviewer_id: raw === 'assigned' ? expert?.id || null : null, review_owner: stage === 'card' ? cardOf?.review_owner || null : null, supervisor: !!adv && !!sup && isCounted(p) }, now) } : {}),
       // ما تُعاد منه قراءة الصف للمستقل (blindRow). enrichPage تسمي حقول الرد، فلا يخرجان
       ...(scope.kind === 'xp' ? { cfg, card_row: cardRow.get(p.id) || null } : {}),
       ...(roles ? { my_role: roles.get(p.id)?.role ?? null, can_decide: canDecide(roles.get(p.id)?.role ?? null),
@@ -312,7 +317,7 @@ export async function enrichPage(page: Row[], { titles = null, adminStage = true
       initiative_stage: r.initiative_stage, stage_label: stages[pid] || null, org_id: r.org_id, cohort_id: r.cohort_id,
       // المحاور الثلاثة منفصلة (قرار المالك 2026-12-09): حالة البطاقة في «البطاقة»، والاكتمال، و«مكتملة» بعد «معتمدة»
       card_state: r.card_state ?? null, completeness: facts.complete[pid] ?? null, fully_complete: fullyComplete(r.status, facts.complete[pid] ?? null),
-      decided: r.decided, waiting_since: r.waiting_since, waited_days: r.waited_days, waiting: r.waiting ?? null,
+      decided: r.decided, ...(r.turn ? { turn: r.turn } : {}), waiting_since: r.waiting_since, waited_days: r.waited_days, waiting: r.waiting ?? null,
       ...('my_role' in r ? { my_role: r.my_role, can_decide: r.can_decide, ...('deputy_waits' in r ? { deputy_waits: r.deputy_waits } : {}) } : {}),
       ...('deputy_waits' in r ? { deputy_waits: r.deputy_waits } : {}),
     };
@@ -345,7 +350,7 @@ export async function listInitiatives(scope: ListScope, b: Body = {}) {
   // ids: ترتيب المعرّفات للمجموعة المفلترة كلها (معرّفات فقط)، لطابور «السابق والتالي» في صفحة المبادرة (المرحلة 2).
   // الترتيب نفسه الذي تُقطع منه الصفحات، فالتالي بعد آخر صف في صفحة هو أول صف في التي تليها. بسقف IDS_CAP صريح
   const idsOut = b.ids ? { ids: hits.slice(0, IDS_CAP).map(rowId), ids_truncated: hits.length > IDS_CAP } : {};
-  const facetsOut = rowsOnly ? { rows_only: true } : { counts, facets: await facetsOf(rows, reviewersOk) };
+  const facetsOut = rowsOnly ? { rows_only: true } : { counts, facets: await facetsOf(rows, reviewersOk), ...(scope.kind === 'admin' ? { summary: turnSummary(rows) } : {}) };
   return { success: true, rows: out, capstones: out, total: hits.length, page, per, pages, sort: q.sort, ...facetsOut, ...(by ? { group: by, groups } : {}), ready_enabled: readyOn, ...idsOut };
 }
 

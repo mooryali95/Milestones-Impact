@@ -14,10 +14,14 @@ import {
   date, DIM, DIMS, isSuperAdmin, L, LVL, STATUS, SUB_ST, trackOfPlacements,
 } from '../leaders.js';
 import { Empty, NoMatch, Spinner, StatusChip, useUI, useWide } from '../ui.jsx';
+import { Stage, StagePage } from '../Stage.jsx';
+import { Gains, PersonHead, PersonSide, PersonSummary, resultHidden } from './PersonStage.jsx';
+import { FinalEvalCard } from './FinalEval.jsx';
+import PeopleStage, { DONE_VIEW, isTab } from './PeopleStage.jsx';
 import { participantsAr, PROVISIONAL_STATUS_AR, trackName } from '../../../supabase/functions/leaders-api/labels.js';
 import { asksOrg, assignOrgGuarded, enrollCohort, movedAny, tellEnroll, tellOrgMove } from '../cohort-guard.js';
-import ExportButton from '../ExportButton.jsx';
-import ParticipantsExportButton from '../ParticipantsExport.jsx';
+import { ExportDialog, EXPORT_EMPTY, exportLabel } from '../ExportButton.jsx';
+import { ParticipantsExportDialog } from '../ParticipantsExport.jsx';
 import { narrowOf } from '../exports.js';
 import { INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
@@ -37,18 +41,18 @@ import { STATUS_REASON_MIN, statusNeedsReason } from '../../../supabase/function
 // حد الإجراء الجماعي وإجراءا الحالة والدفعة من BulkPeople.jsx: يستدعيهما تبويب «المتابعة» في ملف الدفعة أيضًا
 import { BULK_MAX, BulkEnroll, BulkStatus, useBulkCohorts } from '../BulkPeople.jsx';
 import { AccountEmails, FileExtras, FullTimeline, InitiativePanel, Observations, PreviousInitiatives } from './PersonFile.jsx';
-import { Glance, isChapter, NowStrip, keepTab, keptTab, MENU_TEXT, MoreMenu, PersonHeader, primaryAction, seenAt, startTab, urlTab } from './PersonShell.jsx';
+import { isChapter, keepTab, keptTab, MENU_TEXT, MoreMenu, primaryAction, seenAt, startTab, tabBadges, tabOf, urlTab } from './PersonShell.jsx';
 import AssessmentAnswers from './AssessmentAnswers.jsx';
 import { NudgeLog, NudgeReport, NudgeSheet } from './Nudges.jsx';
 import BulkApprove from './BulkApprove.jsx';
 import DupCompare from './DupCompare.jsx';
-import { seedBroadcast } from '../broadcast-seed.js';
+import { SEND_HREF, seedBroadcast } from '../broadcast-seed.js';
 import { BROADCAST_MAX } from '../../../supabase/functions/leaders-api/broadcast.js';
 import { readQuery, writeQuery } from '../route.js';
 import { actOf, isProvisional, nowOf, stationOf, STATIONS, statusAr } from '../people-line.js';
 import { colsClass, OPTIONAL_COLS, readCols, writeCols } from '../pt-columns.js';
 import { keepSpot, markPersonCursor, openFromList, personQueueFor, position, queueLabel, takeSpot } from '../review-queue.js';
-import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
+import { useQueueKeys } from '../QueueNav.jsx';
 import { MASTERY as LAB_MASTERY } from '../../../supabase/functions/leaders-api/lab.js';
 import { EFFORT_AR } from '../../../supabase/functions/leaders-api/answer-review.js';
 import { ONBOARDING_AR, ONBOARDING_STEPS, STUCK_STEPS as STUCK } from '../../../supabase/functions/leaders-api/onboarding.js';
@@ -86,6 +90,7 @@ export const isMaybeDup = (p) => (p.maybe_duplicate_of || []).length > 0;
 // عروض سريعة: الحالات التي يتدخل فيها المدير عادة، وعدد كل منها ظاهر على رقاقتها
 // «جهته غير دفعته»، يفتحه رابط قائمة انتظار الجهة (SponsorCodes.jsx)
 export const GAP_VIEW = 'org_gap';
+const isIdle = (p, now = Date.now()) => ACTIVE.includes(p.status) && (!seenAt(p) || now - Date.parse(seenAt(p)) > 14 * DAY);
 const PRESETS = [
   // ما ينتظر قرار الإدارة أيًّا كان (waiting من whereNow في الخادم)
   { key: 'needs', label: 'يحتاجونك', main: true, test: (p) => actOf(p) === 'review' },
@@ -96,7 +101,7 @@ const PRESETS = [
   { key: 'rushed', label: 'أجابوا باستعجال', test: (p) => p.effort?.level === 'low' },
   { key: 'retake', label: 'طُلبت منهم الإعادة', test: (p) => !!p.retake },
   { key: 'tentative', label: 'مستوى مبدئي', test: (p) => (p.placements || []).some((x) => !x.approved_at) },
-  { key: 'idle', label: 'متوقف 14 يومًا', main: true, test: (p, now) => ACTIVE.includes(p.status) && (!seenAt(p) || now - Date.parse(seenAt(p)) > 14 * DAY) },
+  { key: 'idle', label: 'متوقف 14 يومًا', main: true, test: (p, now) => isIdle(p, now) },
   { key: 'new', label: 'جدد هذا الأسبوع', test: (p, now) => now - Date.parse(p.created_at) <= 7 * DAY },
   { key: DUP_VIEW, label: 'قد يكون مكررًا', test: isMaybeDup },
   { key: 'orphan', label: 'بلا جهة', test: (p) => !p.organization_id },
@@ -104,6 +109,7 @@ const PRESETS = [
   { key: GAP_VIEW, label: 'جهته غير دفعته', test: (p) => (p.org_cohort === 'waiting' || p.org_cohort === 'mismatch') && p.status !== 'withdrawn' && p.status !== 'suspended' },
   // «في البرنامج»: الحالتان اللتان يعدّهما رقم «المشاركون في البرنامج» في النظرة العامة (البطاقة تفتح هذا المرشح)
   { key: PROGRAM_VIEW, label: 'في البرنامج', main: true, test: (p) => IN_PROGRAM.includes(p.status) },
+  { key: DONE_VIEW, label: 'أنهوا', main: true, test: (p) => p.status === 'completed' || p.status === 'graduated' },
   { key: 'out', label: 'موقوف أو منسحب', test: (p) => p.status === 'suspended' || p.status === 'withdrawn' },
   // حسابات الاختبار (is_test القائم): مخفية من القائمة والتصدير افتراضيًا، وتظهر بهذا العرض وحده (المرحلة 9)
   { key: TEST_VIEW, label: 'حسابات اختبار', test: (p) => p.is_test === true },
@@ -120,6 +126,7 @@ function JourneyLine({ p, late }) {
 
 // شارة بجوار الدفعة حين لا تتفق مع جهته وحده (org_cohort من الخادم، الحكم نفسه في القائمة وقائمة انتظار الجهة)
 const ORG_COHORT_AR = { waiting: 'ليس في دفعة جهته', mismatch: 'الدفعة لجهة أخرى' };
+const NEAR = { org: 'الجهة', cohort: 'الدفعة', stage: 'المبادرة' };
 const KEYS = ['q', 'view', 'status', 'step', 'effort', 'org', 'cohort', 'stage', 'track', 'joined', 'seen', 'sort'];
 
 export function OrgSelect({ orgs, value, onChange, all = 'كل الجهات', label = 'الجهة' }) {
@@ -219,7 +226,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     { key: 'org', label: 'الجهات', get: (p) => p.organization_id || 'none', options: [...orgs.map((o) => [o.id, o.name]), ['none', 'بدون جهة']] },
     { key: 'track', label: 'المسارات', get: (p) => trackOfPlacements(p.placements) || p.track, options: tracks.map((k) => [k, tn(k)]) },
     // بعد الثلاثة الظاهرة (الباقي خلف «+ فلاتر»)، والعرض السريع «لم يكمل التسجيل» يغني عنه في الغالب
-    { key: 'step', label: 'أين توقف', get: (p) => p.onboarding?.step, options: Object.entries(ONBOARDING_AR) },
+    { key: 'step', label: 'أين توقف', all: 'كل خطوات التسجيل', get: (p) => p.onboarding?.step, options: Object.entries(ONBOARDING_AR) },
     { key: 'effort', label: 'جدية الإجابة', get: (p) => p.effort?.level, options: Object.entries(EFFORT_AR) },
     // دفعة المشارك من الخادم بقاعدة pickCohort نفسها التي تحكم رحلته
     { key: 'cohort', label: 'الدفعات', get: (p) => p.cohort_id || 'none', options: [...listCohorts.map((c) => [c.id, c.name]), ['none', 'بلا دفعة']] },
@@ -242,7 +249,10 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     const real = visibleBase(everyone, '');
     return { ...presetCounts(real, PRESETS), '': real.length, [TEST_VIEW]: everyone.length - real.length };
   }, [everyone]);
-  const presets = counts[GAP_VIEW] || f.view === GAP_VIEW ? PRESETS : PRESETS.filter((x) => x.key !== GAP_VIEW);
+  // التبويبات في المشهد (PeopleStage)، وبقية العروض حقل «عرض خاص» في «تصفية» بأعدادها، والقيمة نفسها في الرابط (view)
+  const special = PRESETS.filter((x) => !isTab(x.key) && (x.key !== GAP_VIEW || counts[GAP_VIEW] || f.view === GAP_VIEW))
+    .sort((a, b) => Number(!counts[a.key]) - Number(!counts[b.key]));
+  const panelFields = [{ key: 'view', label: 'العروض الخاصة', aria: 'عرض خاص', options: special.map((x) => [x.key, `${x.label} (${counts[x.key] ?? 0})`]) }, ...fields.map((x) => (NEAR[x.key] ? { ...x, near: NEAR[x.key] } : x))];
   // «بانتظار» يُخفى إن لم ينتظر أحد من الظاهرين شيئًا (البيانات صحيحة، والعمود الفارغ ضجيج)؛ الفرز به يبقى
   const showWaiting = shown.some((p) => p.waiting?.who);
   const nCols = (canWrite ? 1 : 0) + 1 + 1 + 1 + 1 + 1 + DIMS.length + 1 + 1;
@@ -268,7 +278,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     e.currentTarget.parentElement?.children[j]?.focus();
   };
   // فتح مشارك يحفظ ترتيب ما يظهر الآن، فيتنقل المدير في الملفات بالسابق والتالي (review-queue.js)
-  const open = (id) => { openFromList(id, { ids: shown.map((p) => p.id), label: queueLabel(PRESETS, f.view) }); keepSpot(window.scrollY, id); onOpen(id); };
+  const open = (id, from = '') => { openFromList(id, { ids: (from ? waitingFirst : shown).map((p) => p.id), label: queueLabel(PRESETS, from || f.view) }); keepSpot(window.scrollY, id); onOpen(id); };
   // الرجوع من الملف: التمرير نفسه والتركيز على صف آخر ملف فُتح (review-queue.js)، بعد أن تُرسم القائمة
   const spot = useRef(undefined);
   if (spot.current === undefined) spot.current = takeSpot();
@@ -351,36 +361,40 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
 
   // القائمة مفلترة بجهة أو دفعة واحدة: يُسمّى النطاق في سطر التدقيق واسم الملف (narrowOf في exports.js)
   const exportNarrow = narrowOf(f, { orgs, cohorts: listCohorts });
+  const [exporting, setExporting] = useState('');
+  const chosen = everyone.filter((p) => picked.has(p.id));
+  const exp = exportLabel({ label: 'تصدير القائمة المعروضة', all: (f.view === TEST_VIEW ? everyone : all).length, filtered: shown.length, selected: chosen.length });
+  // «ابدأ بمن ينتظرك»: أول من ينتظر قرار الإدارة، بترتيب «المطلوب» نفسه، والسابق والتالي في ملفه بينهم وحدهم
+  const waitingFirst = sortRows(applyFilters(visibleBase(everyone, ''), spec, { view: 'needs' }), SORTS, '-waiting');
+  const first = waitingFirst[0] || null;
   return (
     <>
-      <FilterBar scope="participants" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={presets} counts={counts} collapseZero
+      <PeopleStage people={list && !error ? visibleBase(everyone, '') : null} failed={!!error} counts={counts} view={f.view || ''} onTab={(k) => setF({ view: k })} isIdle={isIdle}
+        first={!picked.size && first && { onClick: () => open(first.id, 'needs') }} onAdd={canWrite ? () => setAdding(true) : null}
+        links={<>
+          {canWrite && <MoreMenu text="أضف مشاركين ▾" label="إضافة المشاركين" items={[{ label: 'مشارك واحد', run: () => setAdding(true) }, { label: 'استيراد من قائمة', run: () => setImporting(true) }]} />}
+          <MoreMenu text="تنزيل القائمة ▾" label="تنزيل المشاركين" items={[
+            { label: exp.text, title: exp.empty ? EXPORT_EMPTY : undefined, run: () => (exp.empty ? toast(EXPORT_EMPTY) : setExporting('list')) },
+            // التنزيل الموحد بالمجموعات من الخادم (participants-export.ts): القياس والنتائج والنهائية مع الحجب والتدقيق
+            { label: 'تنزيل البيانات', run: () => (everyone.length ? setExporting('data') : toast(EXPORT_EMPTY)) },
+          ]} />
+          <MoreMenu text="المزيد ▾" label="المزيد من إجراءات المشاركين" items={[{ label: 'فاعلية التذكير', run: () => setReport(true) }, { label: 'بيانات الجهة الناقصة', run: () => setGaps(true) }]} />
+        </>} />
+      <StagePage className="ppl-pg is-wide">
+      <FilterBar scope="participants" state={f} set={setF} clear={() => { clearF(); if (isTab(f.view) && f.view) setF({ view: f.view }); }} replace={replaceF} fields={panelFields} inline={['org', 'cohort', 'stage', 'sort']} quiet={isTab(f.view) ? ['view'] : []}
         shown={shown.length} total={all.length} noun="مشارك" placeholder="ابحث بالاسم أو البريد أو الجوال أو الجهة"
         capped={cap ? { limit: cap, onSearch: (q) => load(q) } : null}
         calm known={!!list && !error} sorts={SORT_OPTS}
-        actions={<>
-          {/* فعل أساسي واحد ظاهر (+ مشارك) والثانوية في «المزيد» (تدقيق 2026-11-23، المرحلة 2) */}
-          <MoreMenu text={MENU_TEXT} label="المزيد من إجراءات المشاركين" items={[
-            canWrite && { label: 'استيراد', run: () => setImporting(true) },
-            { label: 'فاعلية التذكير', run: () => setReport(true) },
-            { label: 'بيانات الجهة الناقصة', run: () => setGaps(true) },
-          ]} />
-          {canWrite && <button className="refresh-btn pl-add" type="button" onClick={() => setAdding(true)}>+ مشارك</button>}
-        </>}
         tools={<>
-          <ExportButton scope="participants" meta={{ kind: 'PPL', title: 'مشاركو برنامج القادة', sheet: 'المشاركون', file: 'Participants' }} columns={exportCols} contact={canWrite}
-            all={f.view === TEST_VIEW ? everyone : all} filtered={shown} selected={everyone.filter((p) => picked.has(p.id))} noun="مشارك" isTest={(p) => p.is_test === true} withTest={f.view === TEST_VIEW}
-            label="تصدير القائمة المعروضة" />
-          {/* التنزيل الموحد بالمجموعات من الخادم (participants-export.ts): القياس والنتائج والنهائية مع الحجب والتدقيق. التصدير أعلاه باقٍ */}
-          <ParticipantsExportButton all={everyone} filtered={shown} selected={everyone.filter((p) => picked.has(p.id))} contact={canWrite} narrow={exportNarrow} />
           {wide && <button type="button" className="refresh-btn pt-density" aria-pressed={compact} title="كثافة الجدول على الشاشة العريضة" onClick={() => setDensity(compact ? 'comfy' : 'compact')}>{compact ? 'عرض مريح' : 'عرض مضغوط'}</button>}
           <ColumnPicker cols={cols} onChange={setCols} />
         </>} />
       {serverQ && <div className="flt-cap" role="status">نتائج البحث في كل المشاركين عن «{serverQ}». <button type="button" className="flt-link" onClick={() => load()}>عُد إلى القائمة</button></div>}
       <ErasureBanner data={erasures} isSuper={isSuperAdmin()} onOpen={onOpen} />
-      {canWrite && !picked.size && f.view === 'approval' && shownPending.length > 0 && (
-        <div className="la-bulk" role="note">
-          <span>{shownPending.length} بانتظار الاعتماد في هذه القائمة. المتسق قياسه يُعتمد دفعة واحدة، ومن عليه إشارة يُستبقى لتراجعه.</span>
-          <button className="btn-sm primary pl-main" onClick={() => setBulkApprove(shownPending.slice(0, 50))}>اعتمد المتسقين{shownPending.length > 50 ? ' (أول 50)' : ''}…</button>
+      {canWrite && !picked.size && (f.view === 'approval' || f.view === 'needs') && shownPending.length > 0 && (
+        <div className="la-bulk ppl-hint" role="note">
+          <span>{shownPending.length} بانتظار الاعتماد. من اتسق قياسه يُعتمد دفعة واحدة، والباقون يبقون لمراجعتك.</span>
+          <button className="btn-sm primary" onClick={() => setBulkApprove(shownPending.slice(0, 50))}>اعتمد المتسقين{shownPending.length > 50 ? ' (أول 50)' : ''}…</button>
         </div>
       )}
       {gaps && <EmployerGaps onClose={() => setGaps(false)} onOpen={(id) => { setGaps(false); onOpen(id); }} />}
@@ -455,6 +469,10 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
           <small className="la-muted" role="status">يظهر {drawn.length} من {shown.length}</small>
         </div>
       )}
+      </StagePage>
+      {exporting === 'list' && <ExportDialog scope="participants" meta={{ kind: 'PPL', title: 'مشاركو برنامج القادة', sheet: 'المشاركون', file: 'Participants' }} columns={exportCols} contact={canWrite}
+        sets={{ selected: chosen, filtered: shown, all: f.view === TEST_VIEW ? everyone : all }} noun="مشارك" isTest={(p) => p.is_test === true} withTest={f.view === TEST_VIEW} onClose={() => setExporting('')} />}
+      {exporting === 'data' && <ParticipantsExportDialog sets={{ selected: chosen, filtered: shown, all: everyone }} contact={canWrite} narrow={exportNarrow} onClose={() => setExporting('')} />}
       {importing && <ImportParticipants orgs={orgs} onClose={(added) => { setImporting(false); if (added) { toast('أُضيف المشاركون'); load(); } }} />}
       {adding && (
         <Form title="إضافة مشارك"
@@ -532,7 +550,9 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const back = useCallback(() => { if (fromList && queue.back !== window.location.hash) window.location.hash = queue.back; else onBack(); }, [fromList, queue, onBack]);
   const navTo = useCallback((d) => { markPersonCursor(d); onNav(d); }, [onNav]);
   useQueueKeys(pos, navTo);
+  // «عاين بعين الخبير» في رأس الملف: ما يصل المستشار أو الخبير المسند عنه بمفاتيح الرؤية النافذة (visibility.js)
   const [previewAs, setPreviewAs] = useState(false);
+  const [go, setGo] = useState(null);   // مرحلة نُقرت في مسار الرأس، فتُفتح في تبويب الرحلة
   // طلب الحذف: بطاقته أعلى الملف، وورقته تُفتح من البطاقة أو الشريط أو رابط بريد المالك (?erasure=open)
   const [erasure, setErasure] = useState(null);
   const [erasureOpen, setErasureOpen] = useState(() => takeOpen(id) || /(^|&)erasure=open(&|$)/.test(readQuery()));
@@ -575,8 +595,9 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   }, [id]);
   useEffect(() => { load(); }, [load]);
 
-  if (!r) return <div className="la-load"><Spinner /></div>;
-  if (!r.success) return <><button className="la-link" onClick={back}>→ كل المشاركين</button><div className="la-err">{r.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div></>;
+  const headBack = { label: fromList && queue.label ? queue.label : 'المشاركون', onClick: back };
+  if (!r) return <><Stage className="psn" low busy title="المشاركون" back={headBack} say="لحظة…" /><StagePage className="psn-pg"><Spinner /></StagePage></>;
+  if (!r.success) return <><Stage className="psn" low title="المشاركون" back={headBack} say="تعذّر فتح الملف" /><StagePage className="psn-pg"><div className="la-err" role="alert">{r.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div></StagePage></>;
 
   const p = r.participant;
   const prof = r.profile;
@@ -675,13 +696,19 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
     if (focus) setTimeout(() => { const el = document.getElementById(focus); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); } }, 0);
   };
   const primary = primaryAction(r, canWrite);
+  // ما ينتظر القرار (needsFor) يُسرد في الملخص حين يكون فيه ما لا يفتحه الزر الذهبي: بند واحد يفتحه الزر لا يُكرر تحته
+  const needs = canWrite ? r.needs || [] : [];
+  const asks = needs.length > 1 || (needs.length && (!primary || primary.quiet)) ? needs : [];
+  const openAsk = (n) => {
+    if (['capstone', 'core_update'].includes(n.key)) { window.location.hash = `#/leaders/capstones/${encodeURIComponent(p.id)}`; return; }
+    if (n.key.startsWith('final')) { show('measure', 'pf-final'); return; }
+    show({ card: 'initiative', card_reopen: 'initiative', submissions: tabBadges(r).learning ? 'learning' : 'initiative', peer: 'sessions', rate: 'sessions' }[n.key] || 'journey');
+  };
   const panel = (k, body) => tab === k && <div id={`pf-panel-${k}`} role="tabpanel" aria-labelledby={`pf-tab-${k}`} className="pf-panel">{body}</div>;
-  const menu = canWrite && <MoreMenu items={[
+  const menu = canWrite && <MoreMenu text="إجراءات أخرى" items={[
     { label: 'تعديل البيانات', run: () => setEditing(true) },
     { label: 'إعادة القياس', run: reset },
     ...(isSuperAdmin() ? [{ label: 'تصفير المبادرة (مع أرشفتها)', run: resetInitiative }] : []),
-    // ما يصل المستشار أو الخبير المسند عن هذا المشارك بمفاتيح الرؤية النافذة (visibility.js)
-    { label: 'عاين بعين الخبير', run: () => setPreviewAs(true) },
     // حساب تجريبي مطابق (المرحلة 2 من «اعرض كما يراه»): المستوى والمرحلة فقط، بسبب يُسجل باسم المدير
     ...(canWrite ? [{ label: DEMO_MATCH_AR, sub: DEMO_MATCH_HINT_AR, run: () => demoMatch({ id: p.id, prompt, toast }) }] : []),
     // حساب اختبار داخلي: خارج الإحصاءات وحدها، ويبقى حسابًا عاديًا (قرار المالك 2026-11-11)
@@ -691,19 +718,29 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
 
   return (
     <>
-      <PersonHeader r={r} org={orgOf} tab={tab} setTab={(t) => show(t)} primary={primary} onPrimary={() => show(primary.tab, primary.focus)} menu={menu}
-        nav={<QueueNav pos={pos} onBack={back} onNav={navTo} allLabel={fromList && queue.label ? `→ ${queue.label}` : undefined} />} />
-      <NowStrip now={r.now} onTab={(t) => show(t)} />
-      <ErasureCard e={erasure} onOpen={() => setErasureOpen(true)} />
+      <PersonHead r={r} org={orgOf} tab={tab} onTab={(t) => show(t)} onStage={(k) => { show('journey'); setGo({ key: k }); }} canWrite={canWrite} menu={menu}
+        primary={primary} onPrimary={() => show(primary.tab, primary.focus)} onPreview={() => setPreviewAs(true)}
+        pos={pos} onBack={back} onNav={navTo} listLabel={fromList ? queue.label : ''} />
       {erasureOpen && erasure?.request && (
         <ErasureSheet e={erasure} onClose={closeErasure}
           onDecided={() => { closeErasure(); loadErasure(); load(); }} onDeleted={() => { closeErasure(); onBack(); }} />
       )}
       {/* إجابات القياس نافذة فوق الملف لا داخل تبويب: رابطها المنسوخ (?answers=) يفتحها أيًا كان التبويب الافتتاحي */}
       {answers && latest && <AssessmentAnswers participant={p} dim={answers} onClose={closeAnswers} />}
-      <div className="pf-body">
+      <StagePage className={`psn-pg is-${tab}`} side={tab === 'summary' && <PersonSide r={r} onTab={(t) => show(t)} />} sideLabel="حقائقه وآخر ما جرى">
         <div className="pf-main">
-          {panel('decision', <>
+          <ErasureCard e={erasure} onOpen={() => setErasureOpen(true)} />
+          {panel('summary', <>
+            {asks.length > 0 && (
+              <section className="psn-asks" aria-labelledby="psn-asks-h">
+                <h2 id="psn-asks-h">ينتظر قرارك</h2>
+                <ul>{asks.map((n) => <li key={n.key}><button type="button" className="stg-act" onClick={() => openAsk(n)}>{n.text}</button></li>)}</ul>
+              </section>
+            )}
+            <PersonSummary r={r} latest={latest} onTab={(t) => show(t)} />
+          </>)}
+
+          {panel('measure', <>
               {r.retake && <p className="la-where" role="status"><b>طُلبت إعادة القياس</b> {date(r.retake.requested_at)} ({r.retake.reason === 'effort' ? 'لاستعجال في الإجابة' : 'بقرار إداري'})، ولم يسلّم قياسًا جديدًا بعد.</p>}
               {STUCK.includes(r.onboarding?.step) && (
                 <p className="la-where" role="status">
@@ -713,14 +750,15 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
                   {!seenAt(p) ? ' لم يدخل بعد التسجيل.' : <> آخر نشاط {date(seenAt(p))}.</>}
                 </p>
               )}
-              {r.needs?.length > 0 && <p className="la-muted">المطلوب الآن: {r.needs.map((n) => n.text).join(' · ')}</p>}
           <LevelCard prof={prof} proof={r.level_proof} personId={p.id} latest={latest} model={r.placement_model} effort={r.effort} canWrite={canWrite} levels={levels} setLevels={setLevels}
             notes={notes} setNotes={setNotes} currentLevel={currentLevel} blocker={blocker} onApprove={() => approve(false)}
             onApproveNext={pos?.next ? () => approve(true) : null} onAnswers={canWrite ? openAnswers : null} />
+            {latest && !resultHidden(r) && <Gains id={p.id} latest={latest} />}
+            <div id="pf-final" tabIndex={-1}><FinalEvalCard participantId={p.id} canWrite={canWrite} /></div>
           </>)}
 
           {panel('journey', <PersonJourney key={(r.journey || []).map((s) => s.status).join()} r={r} canWrite={canWrite} onDone={load}
-            onReview={review} onStage={stageAct} onEvidence={evidence} onTab={(t) => show(t)} />)}
+            onReview={review} onStage={stageAct} onEvidence={evidence} onTab={(t) => show(tabOf(t) || t)} go={go} />)}
 
           {panel('learning', <>
           <section className="la-card la-book-card">
@@ -766,8 +804,24 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
           {r.group && <p className="la-muted">المجموعة في دفعته: <b>{r.group.name}</b> ({r.group.members} أعضاء)</p>}
             <InitiativePanel participantId={p.id} canWrite={canWrite} onChanged={load} />
             <PreviousInitiatives list={r.previous_initiatives} />
+          </>)}
+
+          {panel('sessions', <>
             <ExpertAssign participantId={id} canWrite={canWrite} />
             <FileExtras r={r} />
+          </>)}
+
+          {panel('messages', <>
+            <NudgeLog participantId={p.id} canWrite={canWrite} />
+            <section className="la-card" aria-labelledby="pf-mail-h">
+              <h3 id="pf-mail-h">البريد والتنبيهات</h3>
+              <p className="la-muted">ما أُرسل إليه من بريد المنصة وحال وصوله في مركز البريد، ومنه التنبيه الذي تكتبه أنت.</p>
+              <p className="stg-line-acts">
+                {canWrite && p.email && <a className="stg-act" href={`#/leaders/mailcenter?who=${encodeURIComponent(p.id)}`}>لم يصله بريد؟</a>}
+                {canWrite && <a className="stg-act" href={SEND_HREF} onClick={(e) => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) seedBroadcast([p.id]); }}>أرسل تنبيهًا</a>}
+                {p.email && <a className="stg-act" href={`mailto:${p.email}`}>راسله من بريدك</a>}
+              </p>
+            </section>
           </>)}
 
           {panel('profile', <>
@@ -786,6 +840,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
                 <dt>السيرة</dt><dd>{!p.cv_path ? 'لم تُرفع' : canWrite
                   ? <button className="la-link" onClick={() => evidence(p.cv_path)}>فتح (رابط مؤقت، يُسجَّل الفتح)</button>
                   : <span className="la-muted">مرفوعة · فتحها للمدير</span>}</dd>
+                <dt>سجّل</dt><dd>{date(p.created_at)}</dd>
                 <dt>آخر نشاط</dt><dd>{seenAt(p) ? date(seenAt(p)) : 'لم يدخل'}</dd>
                 <dt>آخر دخول</dt><dd>{p.last_login_at ? date(p.last_login_at) : 'لم يدخل'}</dd>
                 <dt>الدفعة</dt><dd>
@@ -824,13 +879,11 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
 
           {panel('log', <>
             {!erasure?.request && <ErasureLogLine last={erasure?.last} />}
-            <NudgeLog participantId={p.id} canWrite={canWrite} />
             <Observations participantId={p.id} list={r.observations} canWrite={canWrite} onChanged={load} />
             <FullTimeline participantId={p.id} />
           </>)}
         </div>
-        <Glance r={r} />
-      </div>
+      </StagePage>
       {editing && (
         <Form title={`تعديل بيانات ${p.full_name}`} fields={EDIT_FIELDS}
           values={{ full_name: p.full_name, email: p.email, phone: p.phone || '', job_title: p.job_title || '', organization_name: p.organization_name || '', employer_name: p.employer_name || '', country: p.country || '' }}

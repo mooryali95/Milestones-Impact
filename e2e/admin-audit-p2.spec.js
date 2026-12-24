@@ -131,14 +131,15 @@ test('البحث (Ctrl K) يسمي مجموعة كل قسم، ويجد القس�
   await expect(pal.getByRole('option').filter({ hasText: 'قياس الأثر' })).toHaveCount(1);
 });
 
-test('المشاركون: «+ مشارك» ظاهر والاستيراد وفاعلية التذكير في «المزيد»؛ والجهة فعل أساسي واحد والبقية في ⋯', async ({ page }) => {
+test('المشاركون: الإضافة والاستيراد في «أضف مشاركين»، وفاعلية التذكير في «المزيد»؛ والجهة فعل أساسي واحد والبقية في ⋯', async ({ page }) => {
   await open(page, '#/leaders/participants');
-  await expect(page.getByRole('button', { name: '+ مشارك' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'استيراد', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'فاعلية التذكير', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'المزيد من إجراءات المشاركين' }).click();
-  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['استيراد', 'فاعلية التذكير', 'بيانات الجهة الناقصة']);
-  await page.getByRole('menuitem', { name: 'استيراد' }).click();
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['فاعلية التذكير', 'بيانات الجهة الناقصة']);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'إضافة المشاركين' }).click();
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['مشارك واحد', 'استيراد من قائمة']);
+  await page.getByRole('menuitem', { name: 'استيراد من قائمة' }).click();
   await expect(page.getByRole('dialog', { name: 'استيراد مشاركين' })).toBeVisible();
 
   await page.goto(BASE + '#/leaders/orgs');
@@ -155,5 +156,7 @@ test('الهاتف 390: لا تمرير أفقي للصفحة، والقسم ا�
   await expect(nav.getByRole('button', { name: 'المشاركون' })).toBeInViewport();
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over).toBeLessThanOrEqual(1);
+  // إجراءات الصفحة خلف زر واحد في الهاتف
+  await page.locator('.stg-more').click();
   await expect(page.getByRole('button', { name: 'المزيد من إجراءات المشاركين' })).toBeVisible();
 });

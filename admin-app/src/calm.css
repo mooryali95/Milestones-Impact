@@ -19,7 +19,7 @@
 .calm .la-body > :is(.la-card, .card):first-child, .calm .la-body > :first-child > :is(.la-card, .card):first-child, .calm .page-header + :is(.la-card, .card) { padding-top: 0; border-top: 0; }
 .calm :is(.la-card, .card, .ag-sec) > :is(h2, h3), .calm :is(.la-card, .card, .ag-sec) > .la-row:first-child :is(h2, h3) { font-size: var(--fs-title); font-weight: 600; line-height: 1.6; color: var(--ui-text-graphite); }
 .calm .la-grid2 { gap: 0 var(--c7); }
-.calm :is(.la-muted, .small, .la-note, .vs-note) { font-size: var(--fs-sm); }
+.calm :is(.la-muted, .la-err, .la-err-more, .small, .la-note, .vs-note) { font-size: var(--fs-sm); }
 
 /* ── الأرقام: كبيرة خفيفة في صف واحد ── */
 .calm :is(.stats-grid, .cj-kpis, .ai-kpis, .ag-kpis) { display: flex; flex-wrap: wrap; gap: var(--c4) var(--c7); margin: 0 0 var(--c5); }

@@ -57,21 +57,24 @@ async function setup(page, hash, vp = { width: 1280, height: 900 }) {
 const tab = (page, name) => page.getByRole('tab', { name: new RegExp(`^${name}`) });
 
 for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }, { name: 'الجوال 390', size: { width: 390, height: 844 } }]) {
-  test(`«أين هو الآن»: أربع حقائق وكل منها يفتح تبويبه (${vp.name})`, async ({ page }) => {
+  test(`حقائقه في الملخص: كل منها يفتح تبويبه، وما ينتظر القرار يُسمى مرة (${vp.name})`, async ({ page }) => {
     await setup(page, '#/leaders/participants/p1', vp.size);
     const strip = page.getByTestId('now-strip');
-    await expect(strip.locator('li')).toHaveCount(4);
-    await expect(strip.locator('[data-now="stage"]')).toContainText('التدريب');
-    await expect(strip.locator('[data-now="stage"]')).toContainText('الأسبوع 4 من 12');
-    await expect(strip.locator('[data-now="waiting"]')).toContainText('مراجعتك: بندان');
+    // المرحلة في المسار، وما عند الإدارة ملاحظتها فيه والزر الذهبي، فلا يعيدهما العمود
+    await expect(page.getByTestId('journey-path').locator('li[aria-current="step"]')).toContainText('التدريب');
+    await expect(page.getByTestId('journey-path').locator('li[aria-current="step"]')).toContainText('عندك');
+    await expect(strip.locator('[data-now="waiting"]')).toHaveCount(0);
+    await expect(strip.locator('[data-now="week"]')).toContainText('4 من 12');
     await expect(strip.locator('[data-now="activity"]')).toHaveClass(/warn/);
     await expect(strip.locator('[data-now="next"]')).toContainText('جلسة توجيه مع خالد');
     await strip.locator('[data-now="activity"] button').click();
     await expect(tab(page, 'السجل')).toHaveAttribute('aria-selected', 'true');
-    await strip.locator('[data-now="waiting"] button').click();
-    await expect(tab(page, 'المبادرة')).toHaveAttribute('aria-selected', 'true');
-    await strip.locator('[data-now="stage"] button').click();
-    await expect(tab(page, 'الرحلة')).toHaveAttribute('aria-selected', 'true');
+    await tab(page, 'الملخص').click();
+    await strip.locator('[data-now="next"] button').click();
+    await expect(tab(page, 'الجلسات')).toHaveAttribute('aria-selected', 'true');
+    await tab(page, 'الملخص').click();
+    await strip.locator('[data-now="level"] button').click();
+    await expect(tab(page, 'القياس والأثر')).toHaveAttribute('aria-selected', 'true');
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(over).toBeLessThanOrEqual(0);
   });
@@ -80,8 +83,8 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }
 test('الفصول في «المبادرة» وحده: «التعلم» يشير إليها، والفصل المسلَّم يُقيَّم من بطاقة المبادرة', async ({ page }) => {
   await setup(page, '#/leaders/participants/p1');
   // شارة «المبادرة»: الفصل المسلَّم والوثيقة المسلَّمة، و«التعلم» بلا الفصول
-  await expect(tab(page, 'المبادرة').locator('.pf-badge')).toHaveText('2');
-  await expect(tab(page, 'التعلم').locator('.pf-badge')).toHaveCount(0);
+  await expect(tab(page, 'المبادرة').locator('b')).toHaveText('2');
+  await expect(tab(page, 'التعلم').locator('b')).toHaveCount(0);
   await tab(page, 'التعلم').click();
   const panel = page.getByRole('tabpanel');
   await expect(panel).toContainText('خريطة أصحاب المصلحة');
@@ -104,25 +107,25 @@ test('سطر المشارك في القائمة من الحقيقة نفسها: 
   await expect(row(2).locator('.col-act button')).toHaveCount(0);
 });
 
-test('المسار المرئي في «الرحلة»: عقدة لكل مرحلة، والحالية مبرزة، والنقر ينزل إليها', async ({ page }) => {
+test('المسار المرئي في الرأس: عقدة لكل مرحلة، والحالية مبرزة، والنقر ينزل إليها', async ({ page }) => {
   await setup(page, '#/leaders/participants/p1');
-  await page.getByRole('tab', { name: /^الرحلة/ }).click();
   const path = page.getByTestId('journey-path');
   await expect(path.locator('li')).toHaveCount(2);
   await expect(path.locator('li[aria-current="step"]')).toContainText('التدريب');
-  await expect(path.locator('li').first()).toHaveClass(/pj-path-done/);
+  await expect(path.locator('li').first()).toHaveClass(/is-done/);
   await path.getByRole('button', { name: /التهيئة/ }).click();
+  await expect(tab(page, 'الرحلة')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#pj-st-s1')).toBeInViewport();
 });
 
 // رابط الملف يحمل تبويبه (تحليل الإدارة 2026-12-23): التحديث والرابط المشارَك يفتحانه، وقيمة غير معروفة تُهمل
 test('التبويب المفتوح في رابط الملف: يبقى بعد التحديث، ويُفتح من الرابط، ولا يمحوه غيره', async ({ page }) => {
   await setup(page, '#/leaders/participants/p1');
-  await tab(page, 'الملف').click();
+  await tab(page, 'البيانات').click();
   await expect(page).toHaveURL(/participants\/p1\?tab=profile$/);
   await page.evaluate(() => sessionStorage.removeItem('mi_admin_pf_tab'));
   await page.reload();
-  await expect(tab(page, 'الملف')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab(page, 'البيانات')).toHaveAttribute('aria-selected', 'true');
   await page.goto(`${BASE}#/leaders/participants/p2?tab=log`);
   await expect(tab(page, 'السجل')).toHaveAttribute('aria-selected', 'true');
   await page.goto(`${BASE}#/leaders/participants/p3?tab=zzz`);

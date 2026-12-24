@@ -51,7 +51,7 @@ test.describe('تمديد معلم لمشارك (admin-program-6)', () => {
     milestone_summary: { total: 1, done: 0, late: 1, max_late: 10 },
   });
   test('التمديد بحقل تاريخ يرسل اليوم بصيغته، لا نصًا حرًا يُلغي التمديد بصمت', async ({ page }) => {
-    const calls = await open(page, '#/leaders/participants/p1', { 'admin.participant': person(false), 'admin.participant-milestone': { success: true } });
+    const calls = await open(page, '#/leaders/participants/p1?tab=journey', { 'admin.participant': person(false), 'admin.participant-milestone': { success: true } });
     await page.getByRole('button', { name: 'مدّد له' }).click();
     const form = page.getByRole('dialog', { name: 'تمديد «نهاية التدريب» لهذا المشارك وحده' });
     await expect(form.getByLabel('الموعد الجديد')).toHaveAttribute('type', 'date');
@@ -61,7 +61,7 @@ test.describe('تمديد معلم لمشارك (admin-program-6)', () => {
     await expect(page.getByRole('status').filter({ hasText: 'مُدّد الموعد لهذا المشارك' })).toBeVisible();
   });
   test('إلغاء التمديد زر صريح بتأكيد', async ({ page }) => {
-    const calls = await open(page, '#/leaders/participants/p1', { 'admin.participant': person(true), 'admin.participant-milestone': { success: true } });
+    const calls = await open(page, '#/leaders/participants/p1?tab=journey', { 'admin.participant': person(true), 'admin.participant-milestone': { success: true } });
     await expect(page.getByRole('button', { name: 'عدّل التمديد' })).toBeVisible();
     await page.getByRole('button', { name: 'ألغِ التمديد' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();

@@ -1,35 +1,40 @@
 // ════════════════════════════════════════════════════════════════
-// هيكل ملف المشارك (المرحلة P2، اعتمدها المالك 2026-11-16)
+// أقسام ملف المشارك وما ينتظر في كل منها (تصميم 2026-12-24)
 // ════════════════════════════════════════════════════════════════
-// رأس ثابت بهوية المشارك وإجرائه الأهم، وست تبويبات بدل ثلاثة عشر قسمًا في تمرير واحد، وعمود «لمحة»
-// بما يحتاجه المراجع في نظرة. كله عرض لما يرسله admin.participant (file.ts): لا حساب جديد ولا مصدر ثانٍ.
+// التبويبات وأرقامها والتبويب الافتتاحي والإجراء الأهم. الرأس والملخص في PersonStage.jsx. كله عرض لما يرسله
+// admin.participant (file.ts): لا حساب جديد ولا مصدر ثانٍ.
 import { TAB_KEY } from '../review-queue.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { date, trackOfPlacements } from '../leaders.js';
-import { participantStatusAr } from '../../../supabase/functions/leaders-api/labels.js';
-import { FileFlags } from './PersonFile.jsx';
-import { currentStages } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { anchorPlan, keepInView } from '../../../shared/ui/keep-in-view.js';
 
 export const TABS = [
-  ['decision', 'القرار'],
+  ['summary', 'الملخص'],
   ['journey', 'الرحلة'],
   ['learning', 'التعلم'],
   ['initiative', 'المبادرة'],
-  ['profile', 'الملف'],
+  ['measure', 'القياس والأثر'],
+  ['sessions', 'الجلسات'],
+  ['messages', 'الرسائل'],
   ['log', 'السجل'],
+  ['profile', 'البيانات'],
 ];
+const known = (k) => TABS.some(([t]) => t === k);
+/** مفتاح التبويب من اسم قديم أو من الخادم (now.js): «القرار» صار «القياس والأثر». next: موعد قادم، وجلسته في «الجلسات» لا في «المبادرة» */
+export function tabOf(k, next = false) {
+  const t = k === 'decision' ? 'measure' : next && k === 'initiative' ? 'sessions' : k;
+  return known(t) ? t : null;
+}
 
 // قبل الاعتماد: ما يعني المراجع هو القياس والقرار (حالات المشارك من labels.js)
 const BEFORE_APPROVAL = ['registered', 'profiled', 'assessing', 'pending_approval'];
-/** التبويب الذي يفتح به الملف: من لم يُعتمد مساره بعد يفتح على القرار دائمًا، وغيره على آخر تبويب اختاره المدير في الجلسة، وإلا الرحلة */
+/** التبويب الذي يفتح به الملف: من لم يُعتمد مساره بعد يفتح على القياس دائمًا، وغيره على آخر تبويب اختاره المدير في الجلسة، وإلا الملخص */
 export function startTab(p, kept) {
-  if (BEFORE_APPROVAL.includes(p?.status)) return 'decision';
-  return TABS.some(([k]) => k === kept) ? kept : 'journey';
+  if (BEFORE_APPROVAL.includes(p?.status)) return 'measure';
+  return tabOf(kept) || 'summary';
 }
 /** التبويب في رابط الملف (?tab=): رابط مشارَك أو تحديث للصفحة يفتح ما كان مفتوحًا، ولو لمنتظر الاعتماد. قيمة غير معروفة تُهمل */
-export function urlTab(qs) { const t = new URLSearchParams(qs || '').get('tab'); return TABS.some(([k]) => k === t) ? t : null; }
+export function urlTab(qs) { return tabOf(new URLSearchParams(qs || '').get('tab')); }
 export function keptTab() { try { return sessionStorage.getItem(TAB_KEY); } catch { return null; } }
 export function keepTab(t) { try { sessionStorage.setItem(TAB_KEY, t); } catch { /* محجوب */ } }
 
@@ -44,7 +49,7 @@ export function tabBadges(r) {
   const models = waiting.filter((x) => !isChapter(x)).length;
   const initiative = waiting.length - models + (r?.capstone?.status === 'submitted' ? 1 : 0);
   return {
-    decision: p.status === 'pending_approval' ? '!' : null,
+    measure: p.status === 'pending_approval' ? '!' : null,
     journey: submitted || null,
     learning: models || null,
     initiative: initiative || null,
@@ -56,35 +61,18 @@ export function tabBadges(r) {
 export function primaryAction(r, canWrite) {
   if (!canWrite) return null;
   const b = tabBadges(r);
-  if (b.decision) return { tab: 'decision', label: 'راجع واعتمد', focus: 'lc-title' };
+  if (b.measure) return { tab: 'measure', label: 'راجع واعتمد', focus: 'lc-title' };
   if (b.journey) return { tab: 'journey', label: `راجع المسلَّم (${b.journey})` };
   if (b.learning) return { tab: 'learning', label: `قيّم النماذج (${b.learning})` };
+  // الوثيقة المسلَّمة قرارها في صفحة المبادرة نفسها، فيفتحها الزر لا تبويبها هنا
+  if (r?.capstone?.status === 'submitted') return { tab: null, label: 'راجع الوثيقة', href: `#/leaders/capstones/${encodeURIComponent(r.participant.id)}` };
   if (b.initiative) return { tab: 'initiative', label: `راجع المبادرة (${b.initiative})` };
-  return { tab: 'log', label: 'أضف ملاحظة', focus: 'pf-obs-h' };
+  return { tab: 'log', label: 'أضف ملاحظة', focus: 'pf-obs-h', quiet: true };
 }
 
 // آخر نشاط فعلي من الخادم (last_active_at: الأحدث من آخر دخول وآخر استعمال للجلسة، last-active.js)، وقبل وصوله آخر دخول.
 // «آخر دخول» وحده يقلل من النشاط: الجلسة تبقى 14 يومًا بلا دخول جديد
 export const seenAt = (p) => p?.last_active_at || p?.last_login_at || null;
-
-/** لمحة: ما يحتاجه المراجع في نظرة، من بيانات الملف نفسها */
-export function glance(r) {
-  const p = r.participant;
-  const journey = r.journey || [];
-  // المرحلة الحالية كما يراها المشارك (currentStages، R3b): ما يسير معًا نشطًا يُسمى كله
-  const cur = currentStages(journey);
-  const active = cur.stage?.status === 'active' ? cur.stages.map((s) => s.title_ar).join(' و') : null;
-  const done = journey.filter((s) => s.status === 'done').length;
-  const sessions = r.sessions || [];
-  return [
-    ['التقدم', `${r.progress || 0}%`, journey.length ? `${done} من ${journey.length} مراحل` : ''],
-    ['المرحلة الحالية', active || (journey.length && done === journey.length ? 'أتم الرحلة' : '·'), ''],
-    ['آخر نشاط', seenAt(p) ? date(seenAt(p)) : 'لم يدخل', p.last_login_at && date(p.last_login_at) !== date(seenAt(p)) ? `آخر دخول ${date(p.last_login_at)}` : ''],
-    ['سجّل', date(p.created_at), ''],
-    ['كتاب القائد', `${(r.book || []).length} باب`, r.points ? `${r.points.rank?.title || ''} · ${r.points.total || 0} نقطة` : ''],
-    ['الجلسات', sessions.length ? `${sessions.filter((s) => s.status === 'attended').length} حضرها` : 'لا جلسات', sessions.length ? `من ${sessions.length}` : ''],
-  ];
-}
 
 // قائمة «⋯»: الإجراءات الأقل تكرارًا، بلوحة المفاتيح كاملة (الأسهم بين البنود، وEscape يغلق ويعيد التركيز)
 // label: اسم القائمة وزرها. قائمة الرأس «إجراءات أخرى»، وقائمة المرحلة أو البند تسمي ما تخصه فلا يتشابه زران في الصفحة
@@ -158,101 +146,4 @@ export function MoreMenu({ items, label = 'إجراءات أخرى', text = '⋯
       })()}
     </span>
   );
-}
-
-// الرأس الثابت: الهوية في سطر، والأعلام رقاقات، والإجراء الأهم، و«⋯»، ثم التبويبات
-export function PersonHeader({ r, org, nav, primary, onPrimary, menu, tab, setTab }) {
-  const p = r.participant;
-  const track = trackOfPlacements(p.placements) || r.profile?.track?.key;
-  const cohort = r.program?.cohort;
-  const badges = tabBadges(r);
-  const tabsRef = useRef(null);
-  // أسهم التبويبات بنمط ARIA: يمين ويسار بين التبويبات، وHome وEnd لطرفيها (الصفحة من اليمين لليسار)
-  const tabKey = (e) => {
-    const i = TABS.findIndex(([k]) => k === tab);
-    const to = { ArrowLeft: i + 1, ArrowRight: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
-    if (to == null) return;
-    e.preventDefault();
-    const k = TABS[(to + TABS.length) % TABS.length][0];
-    setTab(k);
-    tabsRef.current?.querySelector(`#pf-tab-${k}`)?.focus();
-  };
-  return (
-    <header className="pf-head">
-      {nav}
-      <div className="pf-id">
-        <div className="pf-id-main">
-          <h3>{p.full_name}</h3>
-          <span className="la-chip">{participantStatusAr({ status: p.status, level_provisional: r.profile?.provisional }) || p.status}</span>
-          {p.is_test && <span className="la-chip warn" title="خارج النظرة العامة وأعداد الجهات ولوحتها والمالية وتقرير الأثر، وحساب عادي في كل ما سواها">حساب اختبار</span>}
-          {track && !r.level_proof?.hidden && <code className="la-code" title="المسار">{track}</code>}
-        </div>
-        <div className="pf-id-sub">
-          {org ? <a className="la-orgtag" title="الجهة الراعية: افتح ملفها" href={`#/leaders/orgs/${encodeURIComponent(org.id)}`} style={{ '--org': org.color || 'var(--brand-gold)' }}>{org.short_name || org.name}</a>
-            : p.organization_name && <span>{p.organization_name}</span>}
-          {cohort?.id && <a href={`#/leaders/programs/${encodeURIComponent(cohort.id)}`}>{cohort.is_default ? 'الدفعة المفتوحة' : cohort.name}</a>}
-          {p.job_title && <span className="la-muted">{p.job_title}</span>}
-          {/* البريد وLinkedIn فقط: لا روابط هاتف في الواجهة (single-source.test.js)، والجوال في تبويب «الملف» */}
-          <span className="pf-contact">
-            {p.email && <a href={`mailto:${p.email}`} aria-label={`راسله: ${p.email}`} title={p.email}>✉</a>}
-            {p.linkedin_url && <a href={p.linkedin_url} target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn">in</a>}
-            {/* المعرّف في الرابط لا البريد: مركز البريد يبحث به فور فتحه. لمن له الكتابة وحده (menu) كما في مركز البريد */}
-            {p.email && menu && <a className="pf-mail-why" href={`#/leaders/mailcenter?who=${encodeURIComponent(p.id)}`}>لم يصله بريد؟</a>}
-          </span>
-        </div>
-        <div className="pf-id-act">
-          {primary && <button type="button" className="btn-sm primary" onClick={onPrimary}>{primary.label}</button>}
-          {menu}
-        </div>
-      </div>
-      <FileFlags flags={r.flags} quiet />
-      <div ref={tabsRef} className="pf-tabs" role="tablist" aria-label="أقسام ملف المشارك" onKeyDown={tabKey}>
-        {TABS.map(([k, l]) => (
-          <button key={k} id={`pf-tab-${k}`} type="button" role="tab" aria-selected={tab === k} aria-controls={`pf-panel-${k}`} tabIndex={tab === k ? 0 : -1}
-            onClick={() => setTab(k)}>{l}{badges[k] != null && <span className="pf-badge" aria-label={badges[k] === '!' ? 'بانتظار قرارك' : `${badges[k]} بانتظارك`}>{badges[k]}</span>}</button>
-        ))}
-      </div>
-    </header>
-  );
-}
-
-export function Glance({ r }) {
-  return (
-    <aside className="pf-glance" aria-label="لمحة">
-      <h4>لمحة</h4>
-      <dl>{glance(r).map(([k, v, s]) => <div key={k}><dt>{k}</dt><dd>{v}{s && <small>{s}</small>}</dd></div>)}</dl>
-    </aside>
-  );
-}
-
-// «أين هو الآن» (المرحلة 2): أربع حقائق يشتقها الخادم (whereNow في now.js)، كل منها يفتح تبويبه. خادم أقدم بلا now: لا شريط
-export function NowStrip({ now, onTab }) {
-  if (!now) return null;
-  const { stage, waiting_on: w, last_activity: a, next } = now;
-  const items = [
-    { k: 'stage', label: 'المرحلة', value: stage.text, sub: stage.week ? `الأسبوع ${stage.week}${stage.of ? ` من ${stage.of}` : ''}` : '', tab: stage.tab },
-    { k: 'waiting', label: 'بانتظار', value: w.text, sub: w.since ? `منذ ${date(w.since)}` : '', tab: w.tab, tone: w.who === 'admin' || ['stuck', 'late'].includes(now.verdict?.state) ? 'warn' : '' },
-    { k: 'activity', label: 'آخر نشاط', value: a.text, sub: a.at ? date(a.at) : '', tab: a.tab, tone: a.tone || '' },
-    { k: 'next', label: 'التالي', value: next.text, sub: next.at ? date(next.at) : '', tab: next.tab },
-  ];
-  // الحكم الواحد (verdictOf، تصور 2026-12-13): يظهر حين يحتاج المشارك تدخلًا (عالق أو متأخر أو بانتظار قرارك) ويفتح تبويب سببه
-  const v = now.verdict;
-  const banner = v && ['stuck', 'late', 'admin'].includes(v.state)
-    ? <p className={`pf-verdict ${v.state}`} role="status" data-testid="now-verdict">
-        {v.tab ? <button type="button" className="la-link" onClick={() => onTab(v.tab)}>{v.text}</button> : v.text}
-      </p>
-    : null;
-  return (<>
-    {banner}
-    <ul className="pf-now" aria-label="أين هو الآن" data-testid="now-strip">
-      {items.map((it) => {
-        const body = <><small>{it.label}</small><b>{it.value}</b>{it.sub && <small className="la-muted">{it.sub}</small>}</>;
-        return (
-          <li key={it.k} data-now={it.k} className={it.tone}>
-            {it.tab ? <button type="button" onClick={() => onTab(it.tab)} aria-label={`${it.label}: ${it.value}، افتح ${TABS.find(([t]) => t === it.tab)?.[1] || ''}`}>{body}</button> : <span>{body}</span>}
-          </li>
-        );
-      })}
-    </ul>
-  </>);
 }

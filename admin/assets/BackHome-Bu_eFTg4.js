@@ -1,0 +1,1 @@
+import{j as e}from"./index-B6ZPFPnG.js";const s="الرئيسية",o=()=>e.jsxs("a",{className:"back-home",href:"#/leaders/overview",children:[e.jsx("svg",{width:"16",height:"16",viewBox:"0 0 16 16",fill:"none",stroke:"currentColor",strokeWidth:"1.5","aria-hidden":"true",children:e.jsx("path",{d:"m6 3 5 5-5 5"})}),s]});export{o as B,s as H};

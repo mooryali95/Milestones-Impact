@@ -27,7 +27,7 @@ const page = (body) => ({
 });
 const listCalls = () => calls.filter(([a]) => a === 'admin.capstones').length;
 
-beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); localStorage.clear(); sessionStorage.clear(); window.location.hash = '#/leaders/capstones'; calls.length = 0; });
+beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); localStorage.clear(); sessionStorage.clear(); window.location.hash = '#/leaders/capstones?view=submitted'; calls.length = 0; });
 afterEach(() => { act(() => root.unmount()); host.remove(); reply = {}; });
 
 describe('سرعة المبادرات', () => {

@@ -282,3 +282,23 @@ Deno.test('توحيد الفلاتر 6: rows_only بلا عدادات ولا خ�
   const after: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 10 });
   assertEquals(after.total, full.total);
 });
+
+Deno.test('عند من المبادرة الآن (التصميم المعتمد 2026-12-24): خانة لكل صف، ومجموعها الكل، والملخص بلا فلاتر، وللإدارة وحدها', async () => {
+  world(70);
+  const r: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100 });
+  const sum = (o: Record<string, number>) => Object.values(o).reduce((a, n) => a + n, 0);
+  assertEquals(sum(r.counts.turns), r.total);
+  assertEquals(r.summary.turns, r.counts.turns);
+  assert(r.rows.every((x: Row) => typeof x.turn === 'string'));
+  for (const k of Object.keys(r.counts.turns)) {
+    const t: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100, view: k });
+    assertEquals([k, t.total], [k, r.counts.turns[k]]);
+    // التبويب المختار لا يغيّر أعداد التبويبات ولا المراحل ولا الملخص
+    assertEquals([t.counts.turns, t.counts.stages, t.summary], [r.counts.turns, r.counts.stages, r.summary]);
+  }
+  const o: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100, org: O1 });
+  assertEquals(o.summary, r.summary);
+  assertEquals(sum(o.counts.turns), o.total);
+  const x: any = await IL.listInitiatives({ kind: 'xp', expertId: E }, { page: 1, view: 'mine' });
+  assert(x.total > 0 && x.summary === undefined && x.rows.every((y: Row) => !('turn' in y)));
+});

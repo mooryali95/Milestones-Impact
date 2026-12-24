@@ -553,8 +553,8 @@ test('المبادرات: الافتراض الفارغ ينتقل إلى أول
   await expect(page.locator('.flt-auto')).toHaveText('');
   await page.locator('.flt-preset', { hasText: 'مسودة' }).click();
   await expect(table.locator('tbody tr')).toHaveCount(2);
-  // الطلب يحمل الصفحة والمرحلة (القائمة على الخادم، المرحلة 1أ): الافتراضي «بانتظار مراجعتك» في الصفحة الأولى
-  expect(bodies.find((b) => b.action === 'admin.capstones')).toMatchObject({ stage: 'submitted', page: 1, per: 50 });
+  // الطلب يحمل الصفحة والدور (التصميم المعتمد 2026-12-24): القائمة تبدأ بما ينتظر قرارك، في الصفحة الأولى
+  expect(bodies.find((b) => b.action === 'admin.capstones')).toMatchObject({ turn: 'mine', page: 1, per: 50 });
   // الأعمدة الخمسة غير المطوية، وعمود «الوثيقة» بزري العرض والتحميل (قرار المالك 2026-12-02)
   await expect(table.locator('thead th')).toHaveCount(6);
   await expect(table.locator('tr[data-row="p1"] .cps-untitled')).toHaveText('لم تُسمَّ بعد (ليلى)');
