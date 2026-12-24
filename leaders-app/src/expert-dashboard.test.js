@@ -30,8 +30,8 @@ describe('لوحة الخبير في رحلة واحدة (6.2)', () => {
     expect(dash).toContain("W('proofs', 'xp.proofs', () => LP.xpList(e))");
     expect(index).toContain("'xp.proofs': (e) => LP.xpList(e),");
     // وأسئلة المشاركين من مقاطع الكتاب (book-notes.ts)
-    expect(dash).toContain("W('bookq', 'xp.book-questions', () => BN.expertList(e))");
-    expect(index).toContain("'xp.book-questions': (e) => BN.expertList(e),");
+    expect(dash).toContain("W('bookq', 'xp.questions', () => BN.expertList(e))");
+    expect(index).toContain("'xp.questions': (e) => BN.expertList(e),");
     expect(dash).toContain("W('second', 'xp.second-opinions', () => SO.xpSecondInbox(e))");
     expect(index).toContain("'xp.second-opinions': (e) => SO.xpSecondInbox(e),");
   });

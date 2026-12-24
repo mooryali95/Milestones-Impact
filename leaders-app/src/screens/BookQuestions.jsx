@@ -21,14 +21,14 @@ const age = (iso) => waitAgeAr(waitDays(iso));
 function Place({ q }) {
   const [d, setD] = useState(null);
   const box = useRef(null);
-  useEffect(() => { let on = true; readWithRetry(() => xpCall('xp.book-place', { id: q.id })).then((r) => { if (on) setD(r); }); return () => { on = false; }; }, [q.id]);
+  useEffect(() => { let on = true; readWithRetry(() => xpCall('xp.question-place', { id: q.id })).then((r) => { if (on) setD(r); }); return () => { on = false; }; }, [q.id]);
   const body = useMemo(() => (d?.success && d.md ? bookText(d.md) : null), [d]);
   useLayoutEffect(() => {
     if (!body || !box.current) return;
     const hit = findAnchor(blocksOf(box.current, body.keys), q);
     if (!hit) return;
     wrap(hit.block.el, hit.from, hit.to, 'bn bn-mark', q.id);
-    box.current.scrollTop = Math.max(0, hit.block.el.offsetTop - box.current.offsetTop - 40);
+    box.current.scrollTop = Math.max(0, hit.block.el.offsetTop - 40);
   }, [body, q]);
   if (!d) return <p className="bn-who" role="status">{T.loading}</p>;
   if (!body) return <p className="bn-who" role="alert">{d.success ? T.noPlace : d.message}</p>;
@@ -50,7 +50,7 @@ function Question({ q, onAnswered, onDirty }) {
     if (busy) return;
     if (text.trim().length < 3) { setError(BOOK_NOTES_AR.error.empty); return; }
     setBusy(true); setError('');
-    const r = await xpCall('xp.book-answer', { id: q.id, text: text.trim() });
+    const r = await xpCall('xp.question-answer', { id: q.id, text: text.trim() });
     setBusy(false);
     if (!r.success) { setError(r.message); return; }
     put(''); setWrite(false); onAnswered(r, q.id);
@@ -86,7 +86,7 @@ export default function BookQuestions({ id, onBack, backLabel }) {
   const [dirty, setDirty] = useState(false);
   const page = useRef(null);
   useUnsavedGuard(dirty);
-  const load = () => { setD(null); readWithRetry(() => xpCall('xp.book-questions')).then(setD); };
+  const load = () => { setD(null); readWithRetry(() => xpCall('xp.questions')).then(setD); };
   useEffect(load, []);
   const waiting = d?.waiting || [], answered = d?.answered || [];
   const q = [...waiting, ...answered].find((x) => x.id === at) || null;
@@ -96,7 +96,7 @@ export default function BookQuestions({ id, onBack, backLabel }) {
   const pick = (x) => { setSent(false); setTab(now); setAt(x); try { history.replaceState(history.state, '', (x ? xpQuestionPath(x) : location.pathname) + location.search); } catch { /* عنوان بلا تغيير */ } if (x) setTimeout(() => page.current?.focus({ preventScroll: true }), 0); };
   const back = async () => { if (!dirty || await askConfirm(T.leave, { ok: T.leaveOk, cancel: T.stay, danger: true })) onBack(); };
   return (
-    <div className="page book br" data-testid="xp-question-page">
+    <div className="page book br bn-xp" data-testid="xp-question-page">
       <header className="br-hd bn-hd">
         <div><h1>{T.title}</h1>{d?.success && <p>{waiting.length ? T.lead(waiting.length, age(waiting[0].since)) : T.none}</p>}</div>
         <nav aria-label={T.title}><button type="button" className="br-lk" onClick={back}>{backLabel}</button></nav>

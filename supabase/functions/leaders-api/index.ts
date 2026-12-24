@@ -658,7 +658,7 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
       W('peers', 'xp.peer-list', () => PR.expertList(e)), W('sus', 'xp.sus-state', () => SU.state('expert', e)), W('f360', 'xp.f360', () => FT.gate('xp.f360').then((soft) => soft || FB.advisorList(e))),
       W('workshops', 'xp.workshops', () => V.expertWorkshops(e)), W('second', 'xp.second-opinions', () => SO.xpSecondInbox(e)),
       W('panel_calls', 'xp.panel-calls', () => PJ.xpPanelCalls(e)), W('panel_items', 'xp.panel-items', () => PJ.xpPanelItems(e, { sort: 'due', page: 1 })),
-      W('returned', 'xp.returned-mine', () => V2.returnedMine(e)), W('proofs', 'xp.proofs', () => LP.xpList(e)), W('bookq', 'xp.book-questions', () => BN.expertList(e)),
+      W('returned', 'xp.returned-mine', () => V2.returnedMine(e)), W('proofs', 'xp.proofs', () => LP.xpList(e)), W('bookq', 'xp.questions', () => BN.expertList(e)),
     ]);
     // صندوق الخبير الموحد (expertQueue): رأس اللوحة يقرأ عداده من قائمة «مشاركوك» نفسها، فلا يختلف رقمان
     const queue = (participants as any)?.success ? (participants as any).queue : null;
@@ -791,9 +791,10 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   // تنزيل كشف دفعاته لمستشار الدفعة (مسؤولها، تصور 2026-12-01): المستوى والحالة وحدهما، وسطر participants_export
   'xp.participants-export': (e, b) => PX.advisorParticipantsExport(e, b),
   // أسئلة مشاركيه من الكتاب: قراءتها والرد عليها وقراءة موضعها (book-notes.ts)
-  'xp.book-questions': (e) => BN.expertList(e),
-  'xp.book-answer': (e, b) => BN.expertAnswer(e, b),
-  'xp.book-place': (e, b) => BN.expertPlace(e, b),
+  // أسئلة من الكتاب: ليست «xp.book*»، فتلك للكتاب الأم وتعهد سريته، وهذه للمستشار بنطاق مشاركيه
+  'xp.questions': (e) => BN.expertList(e),
+  'xp.question-answer': (e, b) => BN.expertAnswer(e, b),
+  'xp.question-place': (e, b) => BN.expertPlace(e, b),
   'xp.peer-list': (e) => PR.expertList(e),
   'xp.peer-answer': (e, b) => PR.expertAnswer(e, b),
   'xp.peer-review': (e, b) => PR.expertReview(e, b),
@@ -801,7 +802,7 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
 };
 // أفعال اللوحة التي لا تمس الرحلة: لعضو اللجنة بلا دور، ولكل خبير
 // أفعال تقرأ ولا تكتب ما يحسبه صندوق الخبير: لا تفرغ ذاكرته. ما عداها (وكل فعل جديد) يفرغها احتياطًا
-const QUEUE_READS = new Set(['xp.book-questions', 'xp.book-place', 'xp.proofs', 'xp.proof', 'xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
+const QUEUE_READS = new Set(['xp.questions', 'xp.question-place', 'xp.proofs', 'xp.proof', 'xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
   'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.overview-item', 'xp.overview-remind', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.panel-calls', 'xp.panel-items', 'xp.model-read', 'xp.card', 'xp.returned-mine', 'xp.review-item']);
 export const isQueueRead = (action: string) => QUEUE_READS.has(action);
 const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-done', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);

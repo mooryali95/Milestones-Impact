@@ -1,10 +1,10 @@
-// أسئلة المشاركين من مقاطع الكتاب في «صندوقك» (xp.book-questions): سؤال ينتظر ردًا فيُعدّ في الصندوق كطلبات الأقران، والقراءة
+// أسئلة المشاركين من مقاطع الكتاب في «صندوقك» (xp.questions): سؤال ينتظر ردًا فيُعدّ في الصندوق كطلبات الأقران، والقراءة
 // والرد في صفحتها (/x/q/<السؤال>، BookQuestions.jsx). بلا جدولها في الخادم (ready=false) لا يظهر شيء
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BOOK_NOTES_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { PROOF_AR } from '../../shared/ui/proof-reading.js';
 import { xpCall } from './api.js';
-import { inCohort } from './xp-scope.js';
+import { inCohort } from '../../supabase/functions/leaders-api/person-scope.js';
 import { waitDays, readWithRetry, transientFail, waitAgeAr } from './xp-triage.js';
 
 const T = BOOK_NOTES_AR.xp;
@@ -15,10 +15,10 @@ export const bookWaiting = (d) => (d?.success ? d.waiting || [] : []).filter((x)
 export default function BookInbox({ initial, rev = 0, cohort = '', onOpen, onCount = null, onFail = null }) {
   const [d, setD] = useState(initial ?? null);
   const given = useRef(!!initial);
-  const load = useCallback(() => readWithRetry(() => xpCall('xp.book-questions')).then(setD), []);
+  const load = useCallback(() => readWithRetry(() => xpCall('xp.questions')).then(setD), []);
   useEffect(() => { if (given.current && !rev) given.current = false; else load(); }, [rev, load]);
   const bad = transientFail(d);
-  useEffect(() => { if (d) { onCount?.(bookWaiting(d)); onFail?.(!!bad); } }, [d, bad, onCount, onFail]);
+  useEffect(() => { if (d) { onCount?.(bookWaiting(d)); onFail?.(!!bad); } }, [d]);
   const items = (d?.success ? d.waiting || [] : []).filter((x) => inCohort(x, cohort));
   if (!items.length && !bad) return null;
   return (

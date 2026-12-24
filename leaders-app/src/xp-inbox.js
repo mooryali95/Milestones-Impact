@@ -3,7 +3,7 @@
 //   card/doc/final/team/reading  من xp.reviews (إجماليات الخادم counted من المرحلة 3، لا من المحمّل)
 //   change                       (صفوفًا في طابور القرارات) طلبات تعديل البطاقة المعتمدة وتحديثات الوثيقة المعتمدة والتقييم الختامي المعاد، من صندوق الخادم (expertQueue)
 //   rate                         التقديرات المنتظرة (toRate) ومعالم منجزة بلا تقييم بالمعيار (by_key.rubric) ومراجعة عدد الرحلة (by_key.sprint_review)
-//   peer                         xp.peer-list (peerQueueView)، وbook أسئلة من مقاطع الكتاب (xp.book-questions)، وoffer العروض المعروضة (d.requests)
+//   peer                         xp.peer-list (peerQueueView)، وbook أسئلة من مقاطع الكتاب (xp.questions)، وoffer العروض المعروضة (d.requests)
 //   second                       طلبات الرأي الثاني المسندة (xp.second-opinions)، وpanel عمل التحكيم (xp.panel-calls وxp.panel-items، panelCount)
 // صندوق الخادم لا يساهم إلا بما لا تحمله الحمولات الأخرى (INBOX_FROM_QUEUE)، فلا يُعدّ بند في مكانين.
 import { INBOX_BLOCKING, itemLate } from '../../supabase/functions/leaders-api/expert-counts.js';

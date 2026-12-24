@@ -162,11 +162,10 @@ export async function seen(p: any, b: Body) {
 // ── الخبير ──
 const peopleOf = async (ids: string[]) => new Map((await allFor(ids, () => db.from('participants').select('id, full_name, email, is_demo, is_test').order('id'), 'id') as any[]).map((x) => [x.id, x]));
 
-/** جذور الأسئلة لمشاركين معروفين (نظرة المشرف وصندوق الخبير). قبل الترحيل: لا شيء */
+/** جذور الأسئلة لمشاركين معروفين (نظرة المشرف وصندوق الخبير). تعذّر القراءة، ومنه غياب الجدول قبل الترحيل، يرمي ويعالجه من يستدعيها */
 export async function rootsOf(ids: string[], status: string[], since: string | null = null) {
   if (!ids.length) return [] as any[];
-  return await allFor(ids, () => { const q = db.from(QUESTIONS_TABLE).select(QUESTION_COLS).is('parent_id', null).in('status', status); return (since ? q.gte('updated_at', since) : q).order('id'); })
-    .catch((e: any) => { if (notesMissing(e)) return []; throw e; }) as any[];
+  return await allFor(ids, () => { const q = db.from(QUESTIONS_TABLE).select(QUESTION_COLS).is('parent_id', null).in('status', status); return (since ? q.gte('updated_at', since) : q).order('id'); }) as any[];
 }
 
 // journey-guard: أسئلة مشاركيه هو (myParticipantIds)، ودخول بوابته يفحص اعتماده في الرحلة قبلها
