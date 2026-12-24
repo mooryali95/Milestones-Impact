@@ -251,7 +251,7 @@ function start() {
 }
 
 // رابط باسمه (<الرابط|الاسم>) لا يبقى بعد الترميز إلا بطلب المنادي (links) وإلى لوحة الإدارة وحدها: لنص يبنيه الخادم من فهرسه (الملخص اليومي)
-const PANEL_LINK = new RegExp(`&lt;(${SITES.admin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/[^\\s|&]*)\\|([^|&\\n]+)&gt;`, 'g');
+const PANEL_LINK = new RegExp(`&lt;(${SITES.admin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/(?:[^\\s|&]|&amp;)*)\\|([^|&\\n]+)&gt;`, 'g');
 export const panelLinks = (escaped: string) => escaped.replace(PANEL_LINK, '<$1|$2>');
 
 // عميل القاعدة الذي تُحفظ فيه السلاسل (كل دالة تمرر عميلها مرة)

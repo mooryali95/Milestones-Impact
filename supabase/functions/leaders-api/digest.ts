@@ -14,7 +14,7 @@
 // فلا يسقط ما وقع بين القراءة وكتابة العلامة.
 // الموعد الفعلي أول تشغيل للمهمة الساعية بعد الساعة المضبوطة: المهمة في الدقيقة 17، فملخص 9:00 يخرج نحو 9:17 بالرياض.
 import { audit, CONFIG, db, publicDb, sendMail } from './core.ts';
-import { esc, mailButton, mailNote, mailRows, mailShell, mailText } from '../_shared/mail.ts';
+import { digestDeskMail } from './digest-mail.ts';
 import { maskText, riyadhDay, slackConfigured, slackDeliver } from '../_shared/slack.ts';
 import { DIGEST_HOUR_RIYADH, DIGEST_SUBJECT, digestEvents, EVENT_INDEX, eventOf, screenOf } from '../_shared/notify-routing.js';
 import { notifySettings } from '../_shared/notify-settings.ts';
@@ -108,10 +108,19 @@ export const DIGEST_CHUNK = 600;
 // رابط سلاك باسم الشاشة لا بعنوانه الطويل. الأسماء من الفهرس فلا تحمل محارف الصيغة
 const slackLink = (href: string, label: string) => `<${href}|${label}>`;
 export const noticesAr = (n: number) => (n === 1 ? 'إشعار واحد' : n === 2 ? 'إشعاران' : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? 'إشعارات' : n % 100 >= 11 ? 'إشعارًا' : 'إشعار'}`);
+// عناصر في سطر واحد بينها فاصلة. ما زاد على حد الرسالة يبدأ سطرًا جديدًا، فلا يُقص رابط ولا عدد
+function packed(items: string[]): string[] {
+  const out: string[] = [];
+  for (const i of items) {
+    const last = out[out.length - 1];
+    if (last && last.length + 2 + i.length <= DIGEST_CHUNK) out[out.length - 1] = `${last}، ${i}`; else out.push(i);
+  }
+  return out;
+}
 export function digestTexts(rows: DigestRow[], waiting: Waiting | null = null): string[] {
   const total = rows.reduce((n, r) => n + r.count, 0);
   const lines = [
-    ...(waiting?.any ? [`🔔 *${waiting.head}* ${slackLink(waiting.href, 'افتح القائمة')}`, ...waiting.lines.map((l) => `• ${slackLink(l.href, l.label)}: ${l.text}`), ...waiting.notes] : []),
+    ...(waiting?.any ? [`*${waiting.head}*`, ...packed(waiting.lines.map((l) => `${l.n} ${slackLink(l.href, l.label)}${l.late ? ` (${l.late})` : ''}`)), ...waiting.notes, `*${slackLink(waiting.start.href, waiting.start.label)}*`] : []),
     ...(rows.length || !waiting?.any ? [total ? `🗞️ ${noticesAr(total)} منذ الملخص السابق` : waiting?.any ? '🗞️ منذ الملخص السابق' : '🗞️ الملخص اليومي'] : []),
     ...rows.map((r) => `• ${slackLink(`${SITES.admin}/${screenOf(r.key)}`, r.label)}: ${r.text ?? `${r.more ? 'أكثر من ' : ''}${r.count}`}`),
   ].map((l) => maskText(l).slice(0, DIGEST_CHUNK));
@@ -124,17 +133,19 @@ export function digestTexts(rows: DigestRow[], waiting: Waiting | null = null): 
   return out;
 }
 
-export function digestMail(rows: DigestRow[], why: 'unconfigured' | 'failed', waiting: Waiting | null = null) {
-  return mailShell(DIGEST_SUBJECT,
-    mailText(why === 'failed' ? 'لم يصل الملخص اليومي إلى Slack، فهذه نسخته بالبريد.' : 'Slack غير مضبوط، فهذا الملخص اليومي بالبريد.')
-    + (waiting?.any ? mailText(`<b>${esc(waiting.head)}</b>`)
-      + (waiting.lines.length ? mailRows(waiting.lines.map((l) => [l.label, l.text, false, l.href] as [string, string, boolean, string])) : '')
-      + waiting.notes.map((n) => mailText(esc(n))).join('') + mailButton(waiting.href, 'افتح ما ينتظرك') : '')
-    + (rows.length ? (waiting?.any ? mailText('<b>منذ الملخص السابق</b>') : '')
-      + mailRows(rows.map((r) => [r.label, r.text ?? `${r.more ? 'أكثر من ' : ''}${r.count}`, false, `${SITES.admin}/${screenOf(r.key)}`] as [string, string, boolean, string])) : '')
-    + mailNote('هذا بريد واحد في اليوم بدل الملخص في Slack. والإشعارات الحرجة تصلك بالبريد فور وقوعها كما هي.')
-    + (waiting?.any ? '' : mailButton(`${SITES.admin}/#/leaders/overview`, 'افتح لوحة الإدارة')),
-    { family: 'admin', preheader: 'الملخص اليومي لإشعارات الإدارة', footnote: 'يصلك هذا الملخص لأن بريدك مضبوط في LEADERS_ALERT_EMAIL.' });
+const DAY_AR = new Intl.DateTimeFormat('ar-u-nu-latn-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Riyadh' });
+export function digestMail(rows: DigestRow[], why: 'unconfigured' | 'failed', waiting: Waiting | null = null, now = Date.now()) {
+  const w = waiting?.any ? waiting : null;
+  const total = rows.reduce((n, r) => n + r.count, 0);
+  const head = w?.title || (total ? `${noticesAr(total)} منذ الملخص السابق` : 'لا قرار ينتظرك');
+  return digestDeskMail({
+    title: DIGEST_SUBJECT, preheader: w?.head || head, day: DAY_AR.format(now), head, sub: w?.sub || '', tone: w?.late || w?.lateContacts ? 'late' : 'calm',
+    action: w?.start || { href: `${SITES.admin}/#/leaders/overview`, label: 'افتح لوحة الإدارة' },
+    rows: w?.lines || [], notes: w?.notes,
+    since: rows.map((r) => ({ label: r.label, text: r.text ?? `${r.more ? 'أكثر من ' : ''}${r.count}`, href: `${SITES.admin}/${screenOf(r.key)}` })),
+    why: `${why === 'failed' ? 'لم يصل الملخص اليومي إلى Slack، فهذه نسخته بالبريد' : 'Slack غير مضبوط، فهذا الملخص اليومي بالبريد'}، بريد واحد في اليوم.`,
+    footnote: 'الإشعارات الحرجة تصلك بالبريد فور وقوعها كما هي. يصلك هذا الملخص لأن بريدك هو بريد تنبيهات الإدارة.',
+  });
 }
 
 // علامة اليوم في هذه النسخة: يوم أُرسل ملخصه لا يُعاد فيه السؤال
@@ -178,7 +189,7 @@ export async function dailyDigest(now = Date.now()): Promise<DigestResult> {
   if (slack) { await mark({ slack: true, counts, parts: parts.length }); return { due: true, posted: true, slack: true, email: false, rows: rows.length }; }
   // بريد واحد بدل الملخص: إن لم يُضبط Slack أو لم يصل. بلا بريد مضبوط لا شيء يُعلَّم فيُعاد
   if (!CONFIG.alertEmail) return { due: true, posted: false, slack: false, email: false, rows: rows.length, error: 'no channel' };
-  const email = await sendMail(CONFIG.alertEmail, DIGEST_SUBJECT, digestMail(rows, slackConfigured() ? 'failed' : 'unconfigured', waiting), [], { category: 'ops', kind: 'notify', ref: `digest:${day}` })
+  const email = await sendMail(CONFIG.alertEmail, DIGEST_SUBJECT, digestMail(rows, slackConfigured() ? 'failed' : 'unconfigured', waiting, now), [], { category: 'ops', kind: 'notify', ref: `digest:${day}` })
     .then(() => true, (e) => { console.error('digest mail:', e); return false; });
   if (email) await mark({ slack: false, email: true, counts });
   return { due: true, posted: email, slack: false, email, rows: rows.length };

@@ -391,12 +391,13 @@ Deno.test('«ينتظرك»: يتقدم الملخص ولو بلا حدث، بع
       const r = await DG.dailyDigest(at(9));
       assertEquals([r.posted, r.slack], [true, true]);
       const body = slackTexts(calls)[1];
-      const first = body.split('\n')[0];
-      assert(first.includes('قراران ينتظرانك'), first);
-      assert(first.includes('#/leaders/waiting'), first);
-      assert(body.includes('#/leaders/review?kind=sponsor|طلبات الرعاية>: 1'), body);
-      assert(body.includes('#/leaders/review?kind=payment_held|دفعات معلّقة>: 1'), body);
-      assert(body.includes('#/contacts|طلبات تواصل بلا رد>: 2، تأخر الرد على واحد منها'), body);
+      const lines = body.split('\n');
+      assert(lines[0].startsWith('*قراران ينتظرانك'), lines[0]);
+      // سطر واحد للأنواع: عدد ثم اسم برابطه، وما تأخر بين قوسين. ثم رابط واحد إلى أقدم ما تأخر نفسه
+      assert(/1 <[^|]*#\/leaders\/review\?kind=sponsor\|طلبات الرعاية>/.test(lines[1]), body);
+      assert(/1 <[^|]*#\/leaders\/review\?kind=payment_held\|دفعات معلّقة> \(متأخر\)/.test(lines[1]), body);
+      assert(/2 <[^|]*#\/contacts\|طلبات تواصل بلا رد> \(واحدة متأخرة\)/.test(lines[1]), body);
+      assert(/#\/leaders\/review\?kind=\w+&item=\w+\|ابدأ بالأقدم>/.test(body.replaceAll('&amp;', '&')), body);
       // الرابط باسمه يصل سلاك رابطًا، ولا يُفتح بهذا بابٌ لرابط غير لوحة الإدارة
       assertEquals(S.panelLinks(S.slackEscape('<https://evil.example/|اضغط> <b>')), '&lt;https://evil.example/|اضغط&gt; &lt;b&gt;');
       for (const leak of ['سارة', 'حساب العرض', 'تعذّرت']) assert(!body.includes(leak), leak);
@@ -422,7 +423,7 @@ Deno.test('«ينتظرك»: ما تعذّرت قراءته يُقال ولا ي
     await withNet(async (calls) => {
       assertEquals((await DG.dailyDigest(at(9))).email, true);
       const html = ownMail(calls)[0].body.html;
-      for (const l of ['1+', 'دفعات معلّقة', 'تعذّرت قراءة: طلبات الرعاية', 'تعذّرت قراءة طلبات التواصل', 'افتح ما ينتظرك']) assert(html.includes(l), l);
+      for (const l of ['1+', 'دفعات معلّقة', 'تعذّرت قراءة: طلبات الرعاية', 'تعذّرت قراءة طلبات التواصل', 'item=pay1']) assert(html.includes(l), l);
       assert(!html.includes('سارة'));
     }, mode);
   } finally { restore(); done(); }
@@ -524,4 +525,20 @@ Deno.test('حارس المصدر: أسطر إشعارات المالك لا تق
     for (const m of src.matchAll(/[`'](💺[^`']*)[`']/g)) { lines++; assert(!/org\.name|full_name|\.email/.test(m[1]), `${f}: ${m[1]}`); }
   }
   assert(lines >= 6, `أسطر: ${lines}`);
+});
+
+Deno.test('بريد الملخص: زر واحد إلى أقدم ما تأخر، وسطر لكل نوع بعدده وما تأخر منه، ونصه المجرد مقروء، وكل قيمة مرمّزة', async () => {
+  const { waitingOf } = await import('./waiting-today.ts');
+  const { plainText } = await import('../_shared/mail.ts');
+  const items = [{ id: 'a', kind: 'capstone', late: true, days: 12 }, { id: 'b', kind: 'capstone', late: false, days: 1 }, { id: 'c', kind: 'sponsor', late: false, days: 20 }];
+  const w = waitingOf({ items, counts: { capstone: 2, sponsor: 1 }, total: 3, late: 1, skipped: [], capped: [] }, [], at(9));
+  // الأقدم المتأخر لا الأقدم مطلقًا
+  assert(w.start.href.endsWith('#/leaders/review?kind=capstone&item=a'), w.start.href);
+  const html = DG.digestMail([{ key: 'cohort_progress', label: '<b>تقدم</b>', count: 0, text: '14 نشاطًا' }], 'unconfigured', w, at(9));
+  assertEquals(html.split('ابدأ بالأقدم').length, 2);
+  assert(!html.includes('<b>تقدم'));
+  const text = plainText(html);
+  for (const l of ['3 قرارات تنتظرك', 'واحد منها تأخر، أقدمها منذ 12 يومًا', 'واحدة متأخرة', 'منذ الملخص السابق', '14 نشاطًا']) assert(text.includes(l), `${l}\n${text}`);
+  // بلا شيء ينتظر: الرأس لما وقع، والزر إلى اللوحة
+  assert(DG.digestMail([{ key: 'x', label: 'طلب رعاية', count: 2 }], 'failed', null, at(9)).includes('إشعاران منذ الملخص السابق'));
 });

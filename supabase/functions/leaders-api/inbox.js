@@ -132,7 +132,7 @@ export function kindRows(d) {
       late: late.length, days: firstOf(mine)?.days ?? null, one: mine.length === 1 ? mine[0] : null };
   }).filter((r) => r.n > 0).sort((a, b) => b.n - a.n);
 }
-export const kindLateAr = (r) => (r.n === 1 ? 'متأخر' : r.late === r.n ? 'كلها متأخرة' : `${r.late} متأخرة`);
+export const kindLateAr = (r) => (r.n === 1 ? 'متأخر' : r.late === r.n ? 'كلها متأخرة' : r.late === 1 ? 'واحدة متأخرة' : r.late === 2 ? 'اثنتان متأخرتان' : `${r.late} متأخرة`);
 /** عمر ما يُبدأ به: أقدم المتأخر، وإلا أقدم ما ينتظر */
 export const oldestDays = (items) => firstOf(items)?.days ?? null;
 /** «قرار واحد ينتظرك»، «قراران ينتظرانك»، «5 قرارات تنتظرك»، «30 قرارًا ينتظرك». plus: العدد «على الأقل» */
