@@ -84,7 +84,7 @@ it('لوحة الجهة: رحلة خفيفة بلا المجموعة والتق�
   const dash = coord.slice(coord.indexOf('export async function dashboardFor'), coord.indexOf('export async function impactFor'));
   expect(dash).not.toMatch(/\.(group|continuous)\b/);
   // lite لا يغيّر إلا الخطوة الأخيرة: كل ما يُرجعه غير المجموعة والتقييم المستمر محسوب قبلها
-  const fn = part.slice(part.indexOf('export async function journeyFor'), part.indexOf('export async function mePayload'));
+  const fn = part.slice(part.indexOf('export async function journeyFor'), part.indexOf('export const mePayload'));
   expect(fn.match(/\blite\b/g)).toHaveLength(3);   // المعامل ونوعه، وموضع استعماله الوحيد
   expect(fn).toMatch(/const \[group, continuous\] = lite \? \[null, null\] : await Promise\.all\(\[\s*groupOf\(/);
   const tail = fn.slice(fn.indexOf('const [group, continuous]'));

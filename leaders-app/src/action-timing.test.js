@@ -77,7 +77,7 @@ describe('الربط: الدوال والترحيل', () => {
   it('كل رد يُقاس، والفعل المعروف وحده باسمه، والمهمة الساعية داخل قفلها وسجلها', () => {
     expect(index).toContain('AT.observe(TIMED.get(req), res.status, ms, tally)');
     // عدّاد الاستعلامات (المرحلة أ): الطلب كله في نطاقه، وعميلا القاعدة يمران بـ fetch العدّاد
-    expect(index).toContain('const [res, tally] = await DC.counted(async () => advertiseBuild(IK.advertise(await handle(req))));');
+    expect(index).toContain('const [res, tally] = await DC.counted(() => freshScope(async () => advertiseBuild(IK.advertise(await handle(req)))));');
     expect(read('supabase/functions/leaders-api/core.ts').match(/global: \{ fetch: countingFetch \}/g)).toHaveLength(2);
     expect(index).toContain('if (open[action] || participant[action] || coordinator[action] || expert[action] || admin[action]) TIMED.set(req, action);');
     const job = index.slice(index.indexOf("'cron.expert-offers'"), index.indexOf("'xp.auth-start'"));

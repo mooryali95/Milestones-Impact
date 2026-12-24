@@ -84,6 +84,6 @@ describe('موضع اللوحة: مكان واحد للاستشارة وأسئل
   });
   it('الخادم يرسل الحكم للمعتمد وحده ومن الرحلة نفسها', () => {
     const p = read('supabase/functions/leaders-api/participant.ts');
-    expect(p).toMatch(/guidance: audience === 'participant' && approved \? await guidanceFor\(p\.id, !!initiative\)/);
+    expect(p).toMatch(/own && approved \? Promise\.all\(\[guidanceFor\(p\.id, !!initiative\), guidanceAi\(\)\]\)/);
   });
 });
