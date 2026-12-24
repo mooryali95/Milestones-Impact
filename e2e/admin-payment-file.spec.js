@@ -6,11 +6,12 @@ const old = new Date(Date.now() - 5 * 36e5).toISOString();
 const pays = [
   { id: 'pay1', participant_id: 'p1', email: 's@x.com', item: 'assessment', amount_cents: 199, currency: 'USD', status: 'paid', mode: 'live', order_id: 'ord_1', paid_at: '2026-11-13T19:02:00Z', created_at: '2026-11-13T19:00:00Z', participants: { full_name: 'سارة الأحمد', phone: '0501234567' } },
   { id: 'pay2', participant_id: 'p2', email: 'o@x.com', item: 'program', amount_cents: 500, currency: 'USD', status: 'pending', mode: 'live', created_at: old, participants: { full_name: 'عمر علي' } },
+  { id: 'pay3', participant_id: 'p3', email: 'n@x.com', item: 'program', amount_cents: 9900, currency: 'USD', status: 'expired', note: 'held: المبلغ 5000 أقل من 9900', mode: 'live', created_at: old, participants: { full_name: 'نورة سالم', phone: '0501234567' } },
 ];
 const settings = { enabled: true, mode: 'live', assessment_product: 'prod_a', program_product: 'prod_p', assessment_cents: 199, program_cents: 500, currency: 'USD', notify: {} };
 const file = (p, extra = {}) => ({
-  success: true, payment: { ...p, subtotal_cents: 199, tax_cents: 0, country: 'SA', customer_name: 'Sara A', transaction_id: 'tran_1', admin_note: null },
-  item_ar: 'القياس', participant: { id: p.participant_id, full_name: p.participants.full_name, email: p.email, phone: p.participants.phone || null, status: 'enrolled', created_at: '2026-10-01' },
+  success: true, payment: { ...p, subtotal_cents: 199, tax_cents: 0, country: 'SA', customer_name: 'Sara A', transaction_id: 'tran_1', admin_note: null, ...(p.paid_at ? {} : { subtotal_cents: null, tax_cents: null, transaction_id: null, country: null, customer_name: null }) },
+  item_ar: p.item === 'program' ? 'إكمال البرنامج' : 'القياس', participant: { id: p.participant_id, full_name: p.participants.full_name, email: p.email, phone: p.participants.phone || null, status: 'enrolled', created_at: '2026-10-01' },
   whatsapp: p.participants.phone ? 'https://wa.me/966501234567' : null, creem_url: p.order_id ? 'https://www.creem.io/dashboard/orders/ord_1' : null,
   timeline: [{ at: p.created_at, tone: 'info', text: 'فُتحت صفحة الدفع', detail: '' }, ...(p.paid_at ? [{ at: p.paid_at, tone: 'ok', text: 'تأكد الدفع', detail: '' }] : [])], ...extra,
 });
@@ -28,7 +29,7 @@ async function setup(page, hash, role = 'admin') {
     const replies = {
       'admin.payments': { success: true, settings, configured: true, payments: pays, entitlements: [], daily: [], health: { api_key: true, mode: 'live', webhook_secret: true, last_event: null, failed_events: 0, webhook_url: 'https://x/creem-webhook' }, kpis: { revenue_cents: 199, refunds_cents: 0, assessment_paid: 1, program_paid: 0, conversion: 0, pending: 1, grants: 0 } },
       'admin.payment': file(pays.find((p) => p.id === b.id) || pays[0]),
-      'admin.payment-note': { success: true }, 'admin.payment-remind': { success: true }, 'admin.payment-settings': { success: true },
+      'admin.payment-note': { success: true }, 'admin.payment-remind': { success: true }, 'admin.payment-held': { success: true }, 'admin.payment-settings': { success: true },
     };
     await route.fulfill({ json: replies[b.action] ?? { success: true } });
   });
@@ -94,4 +95,27 @@ test('القارئ يرى العملية بلا أفعال', async ({ page }) =>
   await expect(page.getByLabel('ملاحظة الإدارة على العملية')).toBeDisabled();
   await expect(page.getByRole('button', { name: 'ذكّره بإكمال الدفع' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'احفظ الملاحظة' })).toHaveCount(0);
+});
+
+test('المعلّقة: سببها بلغة واضحة وقراراها بتأكيد، ولا تذكير بدفع وصل ماله', async ({ page }) => {
+  const calls = await setup(page, '#/leaders/payments/pay3');
+  const held = page.getByTestId('payment-held');
+  await expect(held).toContainText('المدفوع 50.00 USD والمطلوب 99.00 USD');
+  await expect(page.getByText('معلّقة لقرارك')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ذكّره بإكمال الدفع' })).toHaveCount(0);
+  if (process.env.SHOTS_DIR) { await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOTS_DIR}/held.png`, fullPage: true }); }
+  await held.getByRole('button', { name: /اقبلها وافتح/ }).click();
+  await expect(page.getByRole('alertdialog')).toHaveAccessibleName(/نورة سالم/);
+  expect(calls.some((c) => c.action === 'admin.payment-held')).toBe(false);
+  await page.getByRole('alertdialog').getByRole('button', { name: 'اقبلها وافتح' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'admin.payment-held')).toMatchObject({ id: 'pay3', decision: 'accept' });
+});
+
+test('المعلّقة: القارئ يرى السبب بلا قرار، ومن القائمة تُفتح بزرها', async ({ page }) => {
+  await setup(page, '#/leaders/payments/pay3', 'viewer');
+  await expect(page.getByTestId('payment-held')).toBeVisible();
+  await expect(page.getByTestId('payment-held').getByRole('button')).toHaveCount(0);
+  await setup(page, '#/leaders/payments');
+  await page.getByRole('button', { name: 'قرّر فيها' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/payments\/pay3/);
 });

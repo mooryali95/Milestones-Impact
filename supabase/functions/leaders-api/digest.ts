@@ -107,11 +107,12 @@ export async function digestRows(since: string, allowed: Set<string>, until = ne
 export const DIGEST_CHUNK = 600;
 // رابط سلاك باسم الشاشة لا بعنوانه الطويل. الأسماء من الفهرس فلا تحمل محارف الصيغة
 const slackLink = (href: string, label: string) => `<${href}|${label}>`;
+export const noticesAr = (n: number) => (n === 1 ? 'إشعار واحد' : n === 2 ? 'إشعاران' : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? 'إشعارات' : n % 100 >= 11 ? 'إشعارًا' : 'إشعار'}`);
 export function digestTexts(rows: DigestRow[], waiting: Waiting | null = null): string[] {
   const total = rows.reduce((n, r) => n + r.count, 0);
   const lines = [
     ...(waiting?.any ? [`🔔 *${waiting.head}* ${slackLink(waiting.href, 'افتح القائمة')}`, ...waiting.lines.map((l) => `• ${slackLink(l.href, l.label)}: ${l.text}`), ...waiting.notes] : []),
-    ...(rows.length || !waiting?.any ? [total ? `🗞️ ${total} إشعارًا منذ الملخص السابق` : waiting?.any ? '🗞️ منذ الملخص السابق' : '🗞️ الملخص اليومي'] : []),
+    ...(rows.length || !waiting?.any ? [total ? `🗞️ ${noticesAr(total)} منذ الملخص السابق` : waiting?.any ? '🗞️ منذ الملخص السابق' : '🗞️ الملخص اليومي'] : []),
     ...rows.map((r) => `• ${slackLink(`${SITES.admin}/${screenOf(r.key)}`, r.label)}: ${r.text ?? `${r.more ? 'أكثر من ' : ''}${r.count}`}`),
   ].map((l) => maskText(l).slice(0, DIGEST_CHUNK));
   const out: string[] = [];

@@ -24,9 +24,9 @@ const overview = { success: true, total: 10, by_status: { placed: 1, enrolled: 3
 
 const sus = { success: true, ready: true, summary: { min_n: 5, target: 68, roles: [{ role: 'participant', role_ar: 'المشارك', n: 2, mean: 71, median: 70, met: false }] }, comments: [] };
 
-async function setup(page, { health = healthOk, role = 'super_admin', replies: over = {}, hold = null } = {}) {
+async function setup(page, { health = healthOk, role = 'super_admin', replies: over = {}, hold = null, contacts = [] } = {}) {
   const calls = [];
-  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
+  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts } }));
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b);
@@ -372,4 +372,19 @@ test('«عند غيرك»: ظاهر بصاحبه وموعد وصوله، خار�
   await expect(g.getByRole('listitem')).toHaveCount(6);
   await g.getByRole('button', { name: 'قائد r1' }).click();
   await expect(page).toHaveURL(/#\/leaders\/participants\/r1$/);
+});
+
+test('طلب تواصل تأخر الرد عليه يغلب عدد الجديد في «انتبه إلى» وشارته حمراء، والدفعة المعلّقة سطر في الطابور يفتح صفحتها', async ({ page }) => {
+  const contacts = [
+    { id: 'c1', name: 'أ', status: 'read', created_at: ago(9 * 1440), product: 'MI-LEADERS' },
+    { id: 'c2', name: 'ب', status: 'new', created_at: ago(0), product: 'MI-LEADERS' },
+  ];
+  const held = { kind: 'payment_held', kind_ar: 'دفعة وصلت ولم يُفتح بها شيء', id: 'pay3', title: 'نورة سالم', sub: 'المدفوع 50.00 USD والمطلوب 99.00 USD', at: ago(3 * 1440), days: 3, late: true, to: { tab: 'payments', page: true, id: 'pay3' } };
+  await setup(page, { contacts, replies: { 'admin.inbox': { success: true, total: 4, late: 2, skipped: [], counts: { approval: 2, sponsor: 1, payment_held: 1 }, items: [held, ...inbox.items] } } });
+  await expect(strip(page)).toContainText('طلب تواصل تأخر الرد عليه');
+  await expect(strip(page)).not.toContainText('جديد');
+  await expect(queue(page)).toContainText('دفعات معلّقة');
+  if (process.env.SHOTS_DIR) { await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOTS_DIR}/home.png` }); }
+  await strip(page).getByRole('link', { name: 'رد الآن' }).click();
+  await expect(page).toHaveURL(/#\/contacts\?late=1/);
 });

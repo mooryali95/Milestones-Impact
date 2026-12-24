@@ -1,7 +1,7 @@
 // «ينتظرك»: رأس الملخص اليومي. ما ينتظر قرار الإدارة الآن من صندوقها نفسه (admin.ts inbox)، فالعدد هو عدد الرئيسية بعينه، ومعه
 // طلبات التواصل التي لم يُرد عليها. أعداد وأعمار وروابط، بلا اسم. حساب العرض التوضيحي خارجه.
 // تعذّر القراءة يُقال ولا يُكتب صفرًا: الصندوق كله، أو نوع منه (skipped)، أو طلبات التواصل.
-import { ageAr, INBOX_KINDS, kindLateAr, kindRows, lateAr, oldestDays, waitingAr } from './inbox.js';
+import { ageAr, INBOX_KINDS, kindRows, lateAr, oldestDays, waitingAr } from './inbox.js';
 import { QUEUE_KIND_AR } from './labels.js';
 import { replyLate } from '../_shared/contact-due.js';
 import { SITES } from '../_shared/sites.js';
@@ -13,6 +13,8 @@ type Box = { success?: boolean; items: any[]; counts: Record<string, number>; to
 
 export const WAITING_EVENT = 'waiting_today';
 const screen = (hash: string) => `${SITES.admin}/${hash}`;
+// «3، تأخر منها 2»: العدد بعد الكلمة، فلا يتجاور رقمان في السطر
+const someLate = (late: number, n: number) => (n === 1 ? 'متأخر' : late === n ? 'كلها متأخرة' : `تأخر منها ${late === 1 ? 'واحد' : late}`);
 const nameOf = (k: string) => (QUEUE_KIND_AR as Record<string, string>)[k] || (INBOX_KINDS as any)[k]?.label || k;
 
 export function waitingOf(box: Box | null, contacts: { created_at: string; status: string }[] | null, now = Date.now()): Waiting {
@@ -27,7 +29,7 @@ export function waitingOf(box: Box | null, contacts: { created_at: string; statu
       : box.skipped.length ? 'لا قرار ينتظرك فيما قُرئ' : 'لا قرار ينتظرك';
     for (const r of kindRows({ ...box, success: true })) {
       lines.push({ label: r.label, href: screen(`#/leaders/review?kind=${r.kind}`),
-        text: [`${r.n}${r.plus ? '+' : ''}`, r.late ? kindLateAr(r) : '', r.days ? `${r.n === 1 ? '' : 'أقدمها '}${ageAr(r.days)}` : ''].filter(Boolean).join('، ') });
+        text: [`${r.n}${r.plus ? '+' : ''}`, r.late ? someLate(r.late, r.n) : '', r.days ? `${r.n === 1 ? '' : 'أقدمها '}${ageAr(r.days)}` : ''].filter(Boolean).join('، ') });
     }
     if (box.skipped.length) notes.push(`تعذّرت قراءة: ${box.skipped.map(nameOf).join('، ')}`);
   }

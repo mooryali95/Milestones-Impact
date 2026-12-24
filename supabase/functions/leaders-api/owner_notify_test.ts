@@ -306,7 +306,7 @@ Deno.test('الملخص: لا يُقص. كل نوع بعدده ورابطه ول
     const parts = DG.digestTexts(rows);
     for (const p of parts) assert(p.length <= DG.DIGEST_CHUNK, `${p.length}`);
     const all = parts.join('\n');
-    assert(parts[0].startsWith(`🗞️ ${rows.reduce((n: number, r: { count: number }) => n + r.count, 0)} إشعارًا`));
+    assert(parts[0].startsWith(`🗞️ ${DG.noticesAr(rows.reduce((n: number, r: { count: number }) => n + r.count, 0))} منذ`));
     for (const r of rows) assert(all.includes(`|${r.label}>: ${r.more ? 'أكثر من ' : ''}${r.count}`), r.key);
     assertEquals(all.split('\n').length, rows.length + 1);
   }
