@@ -24,14 +24,17 @@ beforeEach(() => {
     'admin.certificate-issue-held': () => { held = held.slice(1); return { success: true, serial: 'MI-3', message: 'اعتُمد التقييم، والشهادة MI-3 سارية' }; },
   };
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); });
+afterEach(() => { act(() => root.unmount()); host.remove(); window.history.replaceState(null, '', '/'); sessionStorage.clear(); localStorage.clear(); });
 const mount = async (p) => { host = document.createElement('div'); document.body.append(host); root = createRoot(host); await act(async () => root.render(<Certificates onPerson={() => {}} {...p} />)); await act(async () => {}); };
-const issue = () => [...host.querySelectorAll('button')].filter((b) => b.textContent === 'أصدرها');
 const click = (b) => act(async () => { b.click(); });
+const tab = (k) => click(document.getElementById(`ce-tab-${k}`));
+const issue = () => [...host.querySelectorAll('button')].filter((b) => b.textContent === 'أصدرها');
 
 describe('الشهادات', () => {
   it('«أصدرها» لمن اسمه مؤكد وحده: ترسل المشارك، وتعرض النتيجة، ويخرج من القائمة ويُحدَّث السجل', async () => {
     await mount({ canWrite: true });
+    expect(host.querySelector('.stg-go').textContent).toBe('اعرض من لم تصدر شهادته');
+    await click(host.querySelector('.stg-go'));
     expect(issue()).toHaveLength(1);
     await click(issue()[0]);
     expect(calls.find((c) => c[0] === 'admin.certificate-issue-held')[1]).toEqual({ participant_id: 'p1' });
@@ -42,18 +45,37 @@ describe('الشهادات', () => {
   });
   it('لا زر لمن لا يكتب، ومعطّل والإصدار متوقف', async () => {
     await mount({ canWrite: false });
+    await tab('held');
     expect(issue()).toHaveLength(0);
     act(() => root.unmount()); host.remove();
     reply['admin.cert-settings'] = () => ({ success: true, settings: { enabled: false }, held });
     await mount({ canWrite: true });
+    await tab('held');
     expect(issue()[0].disabled).toBe(true);
   });
   it('البرنامج في الصف وفي سؤال الإلغاء مع الرقم', async () => {
     await mount({ canWrite: true });
-    const rows = [...host.querySelectorAll('tbody tr')];
+    const rows = [...host.querySelectorAll('[data-cert]')];
     expect(rows.map((r) => /برنامج [أب]/.exec(r.textContent)?.[0]).sort()).toEqual(['برنامج أ', 'برنامج ب']);
     const b = rows.find((r) => r.textContent.includes('برنامج ب'));
-    await click([...b.querySelectorAll('button')].find((x) => x.textContent === 'إلغاء'));
+    await click([...b.querySelectorAll('button')].find((x) => x.textContent === 'ألغِها'));
     expect(asked[0]).toContain('رقم MI-2 في «برنامج ب»');
+  });
+  it('ما كُتب في النموذج يبقى بعد التنقل بين التبويبات قبل حفظه', async () => {
+    await mount({ canWrite: true });
+    await tab('model');
+    const field = () => host.querySelector('.ce-grid input');
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field(), 'برنامج جديد'); field().dispatchEvent(new Event('input', { bubbles: true })); });
+    await tab('valid');
+    expect(field().closest('[hidden]')).not.toBeNull();
+    await tab('model');
+    expect(field().value).toBe('برنامج جديد');
+  });
+  it('تعذّر السجل يُقال، وبقية الأقسام تعمل', async () => {
+    reply['admin.certificates'] = () => ({ success: false, message: 'الخادم مشغول' });
+    await mount({ canWrite: true });
+    expect(host.textContent).toContain('تعذّرت قراءة الشهادات');
+    await tab('held');
+    expect(issue()).toHaveLength(1);
   });
 });

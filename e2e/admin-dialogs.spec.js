@@ -193,7 +193,7 @@ test('نوافذ البرامج: «قارن» والتقييم الختامي و
 test('إعادة إصدار الشهادة: Esc يغلقها (صندوقها .mid-box)، والتركيز يدخلها ويعود', async ({ page }) => {
   await setup(page);
   await leaders(page, 'الشهادات');
-  const open = page.getByRole('button', { name: 'إعادة إصدار' });
+  const open = page.getByRole('button', { name: 'أعد إصدارها' });
   await open.click();
   const dlg = page.getByRole('dialog', { name: 'إعادة إصدار الشهادة' });
   await expect(dlg).toBeVisible();

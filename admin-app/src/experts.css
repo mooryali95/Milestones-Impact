@@ -2,16 +2,6 @@
    واللجان بأعضائها، وملف الخبير أرقامه كبيرة وبياناته بجانبها. المقاسات خصائص هنا */
 .xn-pg, .xn-file { --x-bar: 14px; --x-over: 24px; --x-n: 34px; --x-name: 270px; --x-num: 92px; --x-tick: 2px; --x-fact: 30px; --x-date: 124px; }
 .stg-body :is(.ex, .ex-profile) { display: block; }
-.xn-pg .flt-calm { margin-bottom: var(--s2); }
-.xn-pg .flt-calm .flt-search { gap: var(--s3); }
-.xn-pg .flt-calm .flt-presets { gap: 0 var(--p26); }
-.xn-pg .flt-calm .flt-status { gap: 0 var(--p22); }
-.xn-pg .flt-near { display: flex; flex: 0 1 auto; gap: var(--s4); min-width: 0; margin-inline-end: var(--s4); }
-.xn-pg .flt-near :is(.filter-select, .filter-select.on) { field-sizing: content; width: auto; inline-size: auto; max-inline-size: 176px; border-bottom-color: transparent; }
-.xn-pg .flt-panel .is-near { display: none; }
-.xn-pg .flt-calm :is(.flt-more, .flt-link, .flt-chip-clear) { min-height: var(--s-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); text-decoration: none; }
-.xn-pg .flt-calm .flt-tools { margin-inline-start: auto; }
-.xn-pg .flt-tools > .refresh-btn { min-height: var(--s-tap); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 400; }
 
 /* ── سطر الخبير ── */
 .stg-pg .stg-rows.xn-rows > li { grid-template-columns: var(--x-name) minmax(0, 1fr) var(--x-num) var(--x-num); gap: 0 var(--p40); align-items: start; padding: var(--p22) 0; }
