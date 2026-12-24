@@ -1,6 +1,7 @@
 // المرحلة 33: قرار رمز التحقق. مفتاح القائد في وثيقته المعتمدة ومعطل بقرار فريق البرنامج، وخيارات الأدمن الثلاث،
 // وصفحة التحقق المحجوبة بلا اسم المبادرة ولا الجهة. الخلفية مُحاكاة
 import { test, expect } from '@playwright/test';
+import { capTab } from './support/cap-tabs.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -89,6 +90,7 @@ test('الأدمن: ثلاثة خيارات، والمنع بسبب يُرسل a
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.evaluate(() => { location.hash = '#/leaders/capstones/p1'; });
+  await capTab(page, 'بعد الاعتماد');
   const group = page.getByRole('radiogroup', { name: 'رمز التحقق في الوثيقة' });
   await expect(group.getByRole('radio')).toHaveCount(3);
   await expect(group.getByRole('radio', { name: 'يتبع صاحبها' })).toBeChecked();

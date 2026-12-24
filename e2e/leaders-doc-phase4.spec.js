@@ -2,6 +2,7 @@
 // ولغة الزوايا الواحدة 2px، ومكوّن المقارنة على مستوى الكلمة عند الإدارة، وشبكة بطاقات الراعي. الخلفية مُحاكاة.
 // DOCUX_SHOTS=<مجلد>: يحفظ لقطات المراجعة فيه، وبلاه لا لقطة.
 import { test, expect } from '@playwright/test';
+import { capTab } from './support/cap-tabs.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -68,6 +69,7 @@ test('الإدارة: «ما تغيّر» سطر واحد بالكلمة الم�
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.evaluate(() => { location.hash = '#/leaders/capstones/p1'; });
+  await capTab(page, 'النسخ والسجل');
   const box = page.getByRole('region', { name: 'ما تغيّر منذ النسخة السابقة' });
   await box.locator('summary').first().click();
   const diff = box.getByTestId('field-diff');

@@ -5,6 +5,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { EXPORT_PROGRESS_AR } from '../supabase/functions/leaders-api/labels.js';
+import { capLinks } from './support/cap-tabs.js';
 
 const ADMIN = 'http://localhost:4303/';
 const FULL = JSON.parse(readFileSync('e2e/initiative-doc-fixture.json', 'utf8'));
@@ -39,6 +40,8 @@ async function boot(page) {
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.evaluate(() => { location.hash = '#/leaders/capstones/p01'; });
+  await expect(page.getByTestId('cap-decision')).toBeVisible();
+  await capLinks(page);
   await expect(page.getByTestId('cps-download-btn')).toBeVisible();
 }
 

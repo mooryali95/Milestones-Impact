@@ -2,6 +2,7 @@
 // ويتنقل بالسابق والتالي و«التالي غير المقروء» ولوحة المفاتيح، و«علّمه مقروءًا» منفصل عن الملاحظة فلا يمسحها،
 // واستبدال الملاحظة بتأكيد يسمي كاتبها، و«ما تغيّر منذ قراءتك» يُجلب عند فتحه. سطح المكتب والهاتف 390، و«عرض فقط» يقرأ ولا يكتب
 import { test, expect } from '@playwright/test';
+import { capTab } from './support/cap-tabs.js';
 
 const ADMIN = 'http://localhost:4303/';
 const T0 = '2026-12-01T10:00:00Z', T1 = '2026-12-05T10:00:00Z';
@@ -48,6 +49,7 @@ async function open(page, srv, role = 'admin') {
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.evaluate(() => { location.hash = '#/leaders/capstones/p1'; });
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
+  await capTab(page, 'الفصول');
 }
 let extraChecks = [];
 let wbsGap = false;
@@ -177,6 +179,7 @@ test('الفحص المخفق رابط يفتح «الوثيقة» عند فصل
     await expect(page.getByTestId('chips-legend')).toBeHidden();
     await page.getByTestId('how-to-read').locator('summary').click();
     await expect(page.getByTestId('chips-legend')).toBeVisible();
+    await capTab(page, 'الفحوص');
     await expect(page.getByTestId('check-jump')).toHaveCount(1);
     if (process.env.GAP_SHOTS) await page.screenshot({ path: `${process.env.GAP_SHOTS}/gl-admin-board-1440.png`, fullPage: true });
     await page.getByTestId('check-jump').click();

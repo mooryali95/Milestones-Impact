@@ -17,8 +17,8 @@ import { CAP_FLAGS, CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR
 import StageBoard, { CapFlags } from './StageBoard.jsx';
 import CapStage, { CapRows, capTabs, viewOptions } from './CapStage.jsx';
 import { Stage, StagePage } from '../Stage.jsx';
-import { CARD_STATE_KEYS, INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL, initiativeStageLabel, initiativeTracks } from '../../../supabase/functions/leaders-api/capstone-stage.js';
-import { docCompleteness, fullyComplete, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
+import { CARD_STATE_KEYS, INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL, initiativeStageLabel } from '../../../supabase/functions/leaders-api/capstone-stage.js';
+import { docCompleteness, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 // حالة الفصل في صفحة الوثيقة بصيغة الفريق المحايدة (المرحلة 4 من تقرير خبراء الوثيقة): لا «رحلتك» بلسان المشارك في شاشة
 // الإدارة. التقديم محتسب للقائد، والإعادة بفعل الفصل المذكر نفسه (يحتاج تعديلًا) لا اسم حالة الوثيقة المؤنث
 export const SECTION_STATUS_AR = { ...SUBMISSION_STATUS_ADMIN, submitted: SUBMISSION_STATUS_STAFF_AR.submitted, reviewed: SUBMISSION_STATUS.reviewed };
@@ -39,7 +39,8 @@ import { capAwareL, capDetailCache, capListCache, capListStale, capWritten, rest
 import { mergeQr, mergeSlice, partialAction, patchSection } from '../cap-patch.js';
 // كل كتابة على المبادرات من أي مكوّن تُسقط ذاكرتي القائمة والمبادرة (query-cache.js)
 const L = capAwareL(rawL);
-import InitiativeStepper from '../InitiativeStepper.jsx';
+import { CAP_NAV, CAP_TABS, CapHead, CapSide } from './CapHead.jsx';
+import DecisionStage from '../DecisionStage.jsx';
 import BulkBar from '../BulkBar.jsx';
 import PanelBar from './PanelBar.jsx';
 import { cardFilterAr, CHAPTER_READ_AR, CHAPTER_THREAD_AR, DL_LABEL_AR, EXPORT_PROGRESS_AR, closingLeftAr, domainBadgeAr, JOURNEY_COL_AR, JOURNEY_VOCAB_HELP_AR, primaryStateAr, PROGRESS_COL_AR, PROGRESS_TIP_AR, scoreOfAr, stageFilterAr, waitingAtAr } from '../../../supabase/functions/leaders-api/labels.js';
@@ -47,7 +48,6 @@ import { COMPLETENESS_AR, countAr, fmtPct, FULLY_COMPLETE_AR, METRIC_TIP_AR, REA
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
 import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
 import { FIELD_DIFF_AR } from '../../../supabase/functions/leaders-api/word-diff.js';
-import { approvalLineAr, returnsLeftAr } from '../../../supabase/functions/leaders-api/capstone-path.js';
 import { ctxParam, nextAfter, openFromList, queueLabel, readCtx, readQueue, saveQueue, staleQueue } from '../review-queue.js';
 import { readQuery, writeQuery } from '../route.js';
 import StepPanel from '../StepPanel.jsx';
@@ -58,8 +58,8 @@ import { HEALTH_CHIP, TrackingPanel } from './Outcomes.jsx';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
 import { boardJumps, checkTarget, openDocAt, scrollDocTo } from '../../../shared/ui/doc-scroll.js';
 import { changedSinceRead, chapterChecks, chapterState, hasOpenNote, STATE_AR } from '../../../supabase/content/initiative-guide/v1/spine.js';
-import { DECISION_WAITING_AR, isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
-import { canResetBaseline, chapterBoardRow, chapterCheck, chapterSummaryAr, FINAL_VIEW_AR, finalCompact, frameCriteria, journeyEmptyAr, nextStepAr } from '../../../supabase/functions/leaders-api/detail-view.js';
+import { isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
+import { canResetBaseline, chapterBoardRow, chapterCheck, chapterSummaryAr, FINAL_VIEW_AR, finalCompact, frameCriteria, journeyEmptyAr } from '../../../supabase/functions/leaders-api/detail-view.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
@@ -75,7 +75,7 @@ import { agoAr } from '../../../supabase/functions/leaders-api/ops-health.js';
 import DecisionForm, { DECISION_UI_ADMIN } from '../../../shared/ui/DecisionForm.jsx';
 import { chapterFromQuery, pushChapter, useWsMode } from '../cap-workspace.js';
 import { CAP_WS_AR, CHAPTER_BOARD_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import GapInspect, { GapReportButton } from '../GapInspect.jsx';
+import { GapReportButton, useGapInspect } from '../GapInspect.jsx';
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
@@ -519,7 +519,7 @@ export function DownloadMenu({ children }) {
   }, []);
   return (
     <details className="cps-dl" data-testid="cps-download" ref={ref} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="btn-sm" data-testid="cps-download-btn">تنزيل ▾</summary>
+      <summary data-testid="cps-download-btn">تنزيل</summary>
       <div ref={menu} className="cps-dl-menu cps-dl-panel" data-testid="cps-download-menu" style={shift ? { right: `${-shift}px`, left: 'auto' } : undefined}>
         {children(close)}
       </div>
@@ -671,9 +671,7 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
   // أي خطأ يعيد تحميل الوثيقة، فلا تبقى الشاشة على حالة تغيّرت على الخادم. ومنه 409 stale: قرر غيرك للتو، فتظهر رسالة الخادم ثم القرار القائم.
   // المسودة في الجلسة تبقى، فإعادة التحميل لا تمحو ما كتبته
   return (
-    <section className="la-card cps-review">
-      <h3>تقييمك بالمعيار</h3>
-      <DecisionForm role="admin" pid={d.participant_id} rubric={d.rubric} priority={d.priority || null} ai={d.ai} round={round}
+      <DecisionForm role="admin" view={(x) => <DecisionStage {...x} />} pid={d.participant_id} rubric={d.rubric} priority={d.priority || null} ai={d.ai} round={round}
         changeRequest={d.change_request?.enabled === true ? d.change_request : null} endorse={endorse} ui={DECISION_UI_ADMIN} confirm={confirm} inlineErrors={false}
         initial={{ scores: c.scores || {}, notes: c.notes || {}, note: c.review_note || '' }} disabled={!canWrite} hasNext={hasNext}
         weightNote={d.priority ? `أبعاد ${DIM[d.priority]} وزنها ×${PRIORITY_WEIGHT}.` : 'المستويات الثلاثة متساوية، فكل الأبعاد بوزن واحد.'}
@@ -694,11 +692,10 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
           {endorse && !!d.sponsor_warnings?.length && <p className="la-muted small" role="note">تنبيه عن بريد الراعي (لا يمنع القبول): {d.sponsor_warnings.join('، ')}. تأكد أنه صاحب قرار يعرف المبادرة قبل أن يُدعى.</p>}
         </>}
         acceptExtra={<>
-          {!endorse && <p className="la-muted" role="note">قبولك يعتمد الوثيقة بدرجتها، فالاعتماد للمستشار أو الخبير وحده.</p>}
-          {endorse && noSponsor && <p className="la-muted" role="note">لا راعٍ فعلي في بطاقة المبادرة (الراعي توضيح لدوره، والمبادرة قد تكون افتراضية)، فقبولك يعتمد الوثيقة مباشرة.</p>}
+          {!endorse && <p className="stg-note" role="note">قبولك يعتمد الوثيقة بدرجتها، فالاعتماد للمستشار أو الخبير وحده.</p>}
+          {endorse && noSponsor && <p className="stg-note" role="note">لا راعٍ فعلي في بطاقة المبادرة (الراعي توضيح لدوره، والمبادرة قد تكون افتراضية)، فقبولك يعتمد الوثيقة مباشرة.</p>}
           {!noSponsor && <label className="cps-note">اعتماد دون تأييد الراعي (اختياري، بسبب مكتوب)<input value={waive} placeholder="مثال: الراعي في إجازة طويلة، والجهة أكدت الرعاية بخطاب" onChange={(e) => setWaive(e.target.value)} /></label>}
         </>} />
-    </section>
   );
 }
 
@@ -905,7 +902,7 @@ export function VersionChanges({ changes }) {
   if (!changes) return null;
   return (
     <section className="la-card" aria-label="ما تغيّر منذ النسخة السابقة">
-      <h3>ما تغيّر منذ النسخة السابقة</h3>
+      <h2>ما تغيّر منذ النسخة السابقة</h2>
       <p className="la-muted">بين {date(changes.from.at)} و{date(changes.to.at)}</p>
       {!changes.chapters.length ? <p className="la-muted">لم يتغيّر شيء في الإجابات.</p> : changes.chapters.map((ch) => (
         <details key={ch.key}>
@@ -918,12 +915,11 @@ export function VersionChanges({ changes }) {
 }
 
 // مسيرة الوثيقة (الوثيقة الحية، المرحلة الأولى): المحطات بتواريخها وأرقامها، ومقارنة أي نسختين (افتراضيًا خط الأساس مقابل
-// الأحدث)، والنمو بُعدًا ببُعد، وتقييم خط الأساس وإعادة تحديده بسبب. لا شاشة جديدة: قسم مطوي في صفحة المبادرة يُجلب عند فتحه
+// الأحدث)، والنمو بُعدًا ببُعد، وتقييم خط الأساس وإعادة تحديده بسبب. في تبويب «النسخ والسجل» من صفحة المبادرة، ويُجلب عند أول فتح له
 const LEVELS_N = Array.from({ length: RUBRIC_MAX }, (_, i) => i + 1);
 // hidden: فصول مخفية في الوثيقة الحية (مسودة لم تُكشف) لا موضع لها فلا روابط إليها
 export function DocJourney({ id, canWrite, hidden = [] }) {
   const { toast } = useUI();
-  const [open, setOpen] = useState(false);
   const [d, setD] = useState(null);
   const [pair, setPair] = useState({ from: '', to: '' });
   const [scores, setScores] = useState({});
@@ -937,7 +933,7 @@ export function DocJourney({ id, canWrite, hidden = [] }) {
     if (!r.success) return toast(r.message);
     take(r);
   };
-  useEffect(() => { if (open) load(); }, [open, id]);
+  useEffect(() => { load(); }, [id]);
   const j = d?.journey;
   const rubric = d?.rubric || [];
   // ملف النسخة المحفوظة من لقطتها (المرحلة الرابعة): مسار الطباعة نفسه، بلا ملحق المراجع ولا ملحق ما ينقص
@@ -961,8 +957,8 @@ export function DocJourney({ id, canWrite, hidden = [] }) {
     setScores({}); setReset({ from: LIVE, reason: '' });
   };
   return (
-    <details className="la-card" data-testid="doc-journey-admin" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary><h3 style={{ display: 'inline' }}>{JOURNEY_AR.staffTitle}</h3></summary>
+    <section className="la-card" data-testid="doc-journey-admin" aria-labelledby="cap-log-h">
+      <h2 id="cap-log-h">{JOURNEY_AR.staffTitle}</h2>
       {!d && busy === 'load' && <Spinner />}
       {/* المسيرة الفارغة سطر واحد (detail-view.js journeyEmptyAr)، وإلا سطر التعريف ثم المحطات */}
       {journeyEmptyAr(j, JOURNEY_AR) ? <p className="la-muted" data-testid="journey-empty">{journeyEmptyAr(j, JOURNEY_AR)}</p> : <p className="la-muted">{JOURNEY_AR.staffNote}</p>}
@@ -1039,7 +1035,7 @@ export function DocJourney({ id, canWrite, hidden = [] }) {
       </fieldset>
       </details>
       )}
-    </details>
+    </section>
   );
 }
 
@@ -1200,7 +1196,7 @@ export function useCapQueue(id, ctxKey) {
 const withId = (r, id) => (!r ? null : r.success ? { ...r, participant_id: id } : r);
 /** المبادرة من الذاكرة الحديثة أو الخادم، بطلب واحد لكل مبادرة في الوقت نفسه */
 export const fetchCap = (id, opts) => capDetailCache.fetch(String(id), () => L('admin.capstone', { participant_id: id }), opts);
-function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounce = null, seed = null }) {
+function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounce = null, seed = null, row = null, wide = false, listBtn = null }) {
   const { toast } = useUI();
   const queue = useCapQueue(id, ctxKey);
   const go = useCallback((x) => onGo(x), [onGo]);
@@ -1256,6 +1252,17 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   // المرحلة 6: الخطوة المفتوحة في مسار المبادرة، مرآتها ?step= في الرابط (مع ?ctx= القائم) فيُشارك الرابط مفتوحًا عليها
   const [step, setStepRaw] = useState(() => new URLSearchParams(readQuery()).get('step') || null);
   const [openReq, setOpenReq] = useState(null);
+  // القسم المفتوح ومرآته ?tab= في الرابط. رابط فصل (?ch=) يفتح «الفصول». والأقسام كلها مركّبة، فلا يضيع ما كُتب بالتنقل بينها
+  const tabNow = () => { const q = new URLSearchParams(readQuery()); const t = q.get('tab'); return CAP_TABS.some(([k]) => k === t) ? t : q.get('ch') ? 'chapters' : 'decision'; };
+  const [tab, setTabRaw] = useState(tabNow);
+  const setTab = useCallback((k) => { setTabRaw(k); const q = new URLSearchParams(readQuery()); q.set('tab', k); writeQuery(q.toString()); }, []);
+  useEffect(() => { const on = () => setTabRaw(tabNow()); addEventListener('popstate', on); return () => removeEventListener('popstate', on); }, []);
+  const seen = useRef(new Set()).current;
+  seen.add(tab);
+  const [host, setHost] = useState(null);
+  const wsCtx = useMemo(() => (wide ? { host, urlSync: true } : null), [wide, host]);
+  const gap = useGapInspect(d?.success ? d : null, { onOpen: () => setTab('chapters') });
+  const near = useMemo(() => (d?.success ? copiedFromExamples(d.doc, EXAMPLES) : []), [d]);
   const setStep = useCallback((k) => {
     setStepRaw(k);
     const q = new URLSearchParams(readQuery());
@@ -1264,13 +1271,15 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   }, []);
   // الإجراء نقل تركيز إلى الموضع القائم (لوحة القرار، بطاقة القرار، تأييد الراعي) أو فتح القارئ نفسه، ولا يُكرر أي قرار
   const stepAct = useCallback((a) => {
-    if (a.kind === 'chapters') { setOpenReq({ key: a.chapter, n: Date.now() }); return; }
+    if (a.kind === 'chapters') { setTab('chapters'); setOpenReq({ key: a.chapter, n: Date.now() }); return; }
+    setTab('decision');
     const sel = a.kind === 'card' ? '[data-testid="dec-card"]' : a.kind === 'sponsor' ? '[data-testid="cps-sponsor"]' : '[data-testid="decision-panel"]';
-    const el = document.querySelector(sel);
-    if (!el) return;
-    el.scrollIntoView?.({ block: 'start' });
-    el.focus({ preventScroll: true });
-  }, []);
+    requestAnimationFrame(() => {
+      const el = document.querySelector(sel);
+      el?.scrollIntoView?.({ block: 'start' });
+      el?.focus({ preventScroll: true });
+    });
+  }, [setTab]);
   useEffect(() => {
     if (!d?.success || !capNavFocus) return;
     capNavFocus = false;
@@ -1280,162 +1289,160 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   // الموضع وحال التحميل يُعلنان من منطقة حية ثابتة في الأب، لا من شريط يُعاد تركيبه مع كل مبادرة فلا يُقرأ
   const said = ctxKey == null ? '' : queue.pos ? `${queue.pos.index} من ${queue.pos.total}` : queue.loading ? 'جارٍ تحميل القائمة للتنقل' : queue.failed ? 'تعذّر تحميل القائمة' : queue.left ? 'المبادرة ليست ضمن القائمة' : '';
   useEffect(() => { onAnnounce?.(said); }, [said, onAnnounce]);
-  if (!d) return <Spinner />;
-  if (!d.success) return <div className="la-err" role="alert">{d.message}</div>;
+  const nav = <QueueNav pos={queue.pos} onBack={onBack} onNav={go} skin={CAP_NAV} allLabel="المبادرات" backLabel="المبادرات" aria="التنقل بين مبادرات القائمة"
+    outside={ctxKey == null ? 'للتنقل بينها افتحها من القائمة' : queue.loading ? 'جارٍ تحميل القائمة' : queue.failed ? 'تعذّر تحميل القائمة' : ''} />;
+  if (!d) return <Stage id="cap-name" className="psn cpd" low busy title="المبادرات" nav={nav} say="لحظة…" />;
+  if (!d.success) return <><Stage id="cap-name" className="psn cpd" low title="المبادرات" nav={nav} say="تعذّر فتح المبادرة" /><div className="stg-pg"><div className="la-err" role="alert">{d.message}</div></div></>;
   const m = d.doc.meta;
   const c = d.capstone;
-  const lead = d.leader;
-  // الاكتمال (docCompleteness) من فصول الوثيقة نفسها التي يعرضها الخط، و«مكتملة» للمعتمدة المكتملة (قرار المالك 2026-12-09)
-  const comp = docCompleteness(d.sections, { status: c?.status });
   // ملف العمل الكامل من قائمة التنزيل و«اقرأ الوثيقة كاملة» في «الفصول»: نداء واحد فلا يختلفان
   const openWorking = () => openTracked(DL_LABEL_AR.working, (win) => openDoc(d.doc, toast, 'working', null, undefined, d.pdf, win));
-  return (
-    <div className="cps">
-      <QueueNav pos={queue.pos} onBack={onBack} onNav={go} allLabel={ctxKey == null ? '→ كل المبادرات' : '→ القائمة'} aria="التنقل بين مبادرات القائمة"
-        outside={ctxKey == null ? 'فُتحت المبادرة من خارج قائمة، فافتحها من قائمة المبادرات للتنقل بينها بالسابق والتالي.' : queue.loading ? 'جارٍ تحميل القائمة للتنقل…' : queue.failed ? 'تعذّر تحميل القائمة التي فُتحت منها، فلا تنقل الآن.' : ''} />
+  const openStep = (d.path || []).find((x) => x.key === step) || null;
+  const closeStep = () => { const k = openStep?.key; setStep(null); requestAnimationFrame(() => document.getElementById(`ist-step-${k}`)?.focus()); };
+  const review = c.status === 'submitted' && <Review d={d} canWrite={canWrite} hasNext={!!queue.pos?.next} onSaved={(r, andNext) => { setD({ ...r, participant_id: id }); decided(andNext); }} onFailed={load} />;
+  const panel = (key, children) => <div role="tabpanel" id={`cap-panel-${key}`} aria-labelledby={`cap-tab-${key}`} hidden={tab !== key} data-testid={`cap-${key}`}>{children}</div>;
+  const strip = queue.left || openStep || blocked;
+  return (<>
+    <CapHead d={d} row={row} nav={nav} headRef={headRef} tab={tab} onTab={setTab} step={openStep?.key || null} onStep={(x) => (x.tab ? setTab('after') : setStep(openStep?.key === x.key ? null : x.key))}
+      name={m.initiative || <Untitled name={m.participant?.name} />}
+      act={<button type="button" className="stg-go" onClick={gap.inspect} data-testid="gap-inspect-btn">اقرأ الوثيقة</button>}
+      links={<>
+        {listBtn}
+        <button type="button" onClick={() => { const q = readQueue(CAP_Q); openFromList(id, { ids: q?.ids?.includes(id) ? q.ids : [], label: q?.label || PERSON_QUEUE_AR.capstones }); onPerson(id); }}>ملف المشارك</button>
+        {/* أدوات التنزيل كلها في قائمة واحدة تحت زرها داخل الشاشة (menuShift)، وخيارات الوثيقة النهائية قسم يتمدد فيها */}
+        <DownloadMenu>{(closeMenu) => (<>
+          <FinalDocExport participantId={id} approved={c.status === 'approved'} qr={d.qr_state} canWrite={canWrite} inline onStart={closeMenu} />
+          <InitiativeExport id={id} d={d} canWrite={canWrite} />
+          <button className="btn-sm ghost" onClick={() => { closeMenu(); openWorking(); }}>ملف العمل الكامل</button>
+          <button className="btn-sm ghost" onClick={() => { closeMenu(); openTracked(DL_LABEL_AR.institutional, (win) => openDoc(d.doc, toast, 'institutional', setBlocked, undefined, d.pdf, win)); }}>الوثيقة المؤسسية</button>
+          {/* تقرير الفجوات للإدارة (لوحة الفجوات م6): صفحة واحدة من حالة المعايير نفسها */}
+          <GapReportButton d={d} onStart={closeMenu} />
+        </>)}</DownloadMenu>
+      </>} />
+    {/* ما يخص الصفحة كلها فوق أقسامها: التنزيل الجاري، والخروج من القائمة، وتفاصيل الخطوة، وما ينقص الوثيقة المؤسسية */}
+    <div className={`stg-pg cpd-strip${strip ? ' is-on' : ''}`}>
+      <ExportProgress />
       {queue.left && (
-        <section className="la-card" role="status" data-testid="cap-left">
+        <section role="status" data-testid="cap-left">
           <p>{queue.left.beyond ? 'القائمة التي فُتحت منها أطول من حد التنقل، وهذه المبادرة بعده، فلا سابق لها ولا تالٍ هنا. ضيّق الفلاتر للتنقل بينها.' : queue.left.decided ? 'هذه المبادرة لم تعد ضمن القائمة التي فُتحت منها بعد القرار، فلا سابق لها فيها ولا تالٍ.' : 'هذه المبادرة ليست ضمن القائمة التي فُتحت منها، فلا سابق لها فيها ولا تالٍ.'}</p>
-          <div className="la-row">
-            {queue.left.next && <button type="button" className="btn-sm" onClick={() => go(queue.left.next)}>التالية في القائمة</button>}
-            <button type="button" className="btn-sm ghost" onClick={onBack}>العودة للقائمة</button>
+          <div className="stg-line-acts">
+            {queue.left.next && <button type="button" className="stg-act" onClick={() => go(queue.left.next)}>التالية في القائمة</button>}
+            <button type="button" className="stg-act quiet" onClick={onBack}>العودة للقائمة</button>
           </div>
         </section>
       )}
-      <section className="la-card cps-head">
-        <div>
-          <small className="la-muted">{m.participant?.name} · {m.org?.name || <Missing reason={CAP_MISSING.org} />} · {m.scope_title || <Missing reason={CAP_MISSING.scope} />} · {m.track?.title || ''}</small>
-          <h2 ref={headRef} tabIndex={-1}>{m.initiative || <Untitled name={m.participant?.name} />}</h2>
-          <div className="la-row">
-            <CapChip status={c.status} />
-            {c.status === 'approved' && fullyComplete(c.status, comp) && <span className="la-chip ok" data-testid="cap-complete">{FULLY_COMPLETE_AR}</span>}
-            {/* جاهزية التقديم بوابة ما قبل القرار: بعده قيمتها المحفوظة «عند التقديم» لا رقم حي (readinessShown، كالجهة والمشارك) */}
-            <span className="la-chip" title={METRIC_TIP_AR.readiness(d.ready_min)} data-testid="cap-ready">{READINESS_AR} {fmtPct(d.readiness)}{!readinessShown(c.status) && <small> {READINESS_AT_SUBMIT_AR}</small>}</span>
-            {comp.total > 0 && <span className="la-chip" title={METRIC_TIP_AR.completeness} data-testid="cap-completeness">{COMPLETENESS_AR} {comp.done} من {comp.total}</span>}
-            {c.revisions > 0 && <span className="la-chip">تحسين {c.revisions}</span>}
-            {d.returns_left && <span className="la-chip" data-testid="cap-returns-left">{returnsLeftAr(d.returns_left)}</span>}
-            {c.score != null && <span className="la-chip ok">المعيار {c.score} من 100</span>}
-          </div>
-        </div>
-        <div className="la-row">
-          {/* أدوات التنزيل الأربع في قائمة واحدة «تنزيل ▾»، كلها باقية كما هي. القائمة تحت الزر داخل الشاشة (menuShift)، وخيارات
-              الوثيقة النهائية قسم يتمدد فيها لا لوح فوق لوح، والتقدم في مؤشر الصفحة الواحد تحتها */}
-          <DownloadMenu>{(closeMenu) => (<>
-            <FinalDocExport participantId={id} approved={c.status === 'approved'} qr={d.qr_state} canWrite={canWrite} inline onStart={closeMenu} />
-            <InitiativeExport id={id} d={d} canWrite={canWrite} />
-            <button className="btn-sm ghost" onClick={() => { closeMenu(); openWorking(); }}>ملف العمل الكامل</button>
-            <button className="btn-sm ghost" onClick={() => { closeMenu(); openTracked(DL_LABEL_AR.institutional, (win) => openDoc(d.doc, toast, 'institutional', setBlocked, undefined, d.pdf, win)); }}>الوثيقة المؤسسية</button>
-            {/* تقرير الفجوات للإدارة (لوحة الفجوات م6): صفحة واحدة من حالة المعايير نفسها */}
-            <GapReportButton d={d} onStart={closeMenu} />
-          </>)}</DownloadMenu>
-          <button className="btn-sm ghost" onClick={() => { const q = readQueue(CAP_Q); openFromList(id, { ids: q?.ids?.includes(id) ? q.ids : [], label: q?.label || PERSON_QUEUE_AR.capstones }); onPerson(id); }}>ملف المشارك</button>
-        </div>
-        <ExportProgress />
-        {/* الخطوة التالية من حالة القرار نفسها (decision_state)، لا قاعدة ثانية */}
-        {nextStepAr(d.decision_state, DECISION_WAITING_AR) && <p className="cps-next" role="status" data-testid="cps-next">الخطوة التالية: {nextStepAr(d.decision_state, DECISION_WAITING_AR)}</p>}
-      </section>
-      {/* الوثيقة داخل الصفحة ووضع الفحص (لوحة الفجوات م5): بلا نافذة منبثقة */}
-      <GapInspect d={d} />
-      {Array.isArray(d.path) && d.path.length > 0 && (
-        <section className="la-card cps-path" aria-labelledby="cps-path-h">
-          <h3 id="cps-path-h">مسار المبادرة</h3>
-          <InitiativeStepper path={d.path} selected={d.path.some((x) => x.key === step) ? step : null} onSelect={setStep}
-            renderPanel={(s) => <StepPanel step={s} d={d} canWrite={canWrite} sponsorMounted={c.status === 'accepted' && d.sponsor_endorsement === true} onAct={stepAct} onClose={() => { setStep(null); requestAnimationFrame(() => document.getElementById(`ist-step-${s.key}`)?.focus()); }} />}
-            tracks={(() => { const cs = (d.sections || []).find((x) => x.key === CHARTER_KEY); return initiativeTracks({ card: cs ? { status: cs.status } : null, doc: c }); })()} />
-          {d.approval && <p className="cps-approval" data-testid="cap-approval">{approvalLineAr(d.approval, d.approval.at ? date(d.approval.at) : '')}</p>}
+      {openStep && (
+        <section id="ist-panel" role="region" aria-labelledby={`ist-step-${openStep.key}`} data-testid="ist-panel" data-step={openStep.key} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeStep(); } }}>
+          <StepPanel step={openStep} d={d} canWrite={canWrite} sponsorMounted={c.status === 'accepted' && d.sponsor_endorsement === true} onAct={stepAct} onClose={closeStep} />
         </section>
       )}
       {blocked && (
-        <section className="la-card" role="alert">
-          <div className="la-row"><b>لا تُصدر الوثيقة المؤسسية بعد: تنقصها إجابات عن</b><button className="btn-sm ghost" onClick={() => setBlocked(null)}>إغلاق</button></div>
+        <section role="alert">
+          <div className="stg-h"><b>لا تُصدر الوثيقة المؤسسية بعد: تنقصها إجابات عن</b><button type="button" className="stg-act quiet" onClick={() => setBlocked(null)}>إغلاق</button></div>
           <ol>{blocked.map((x) => <li key={x.n}><b>{x.title}</b>{x.add ? ` ${x.add}` : ''}</li>)}</ol>
-          <p className="la-muted">ما ينقص بالتفصيل في ملحق «ملف العمل الكامل».</p>
+          <p className="stg-note">ما ينقص بالتفصيل في ملحق «ملف العمل الكامل».</p>
         </section>
       )}
-
-      {/* لوحة القرار (تدقيق نقاط القرار 2026-11-30): المرحلة ومن ينتظر والمتاح، ونموذج المراجعة داخلها حين تُرسل الوثيقة */}
-      <DecisionPanel d={d} id={id} canWrite={canWrite} onReload={load} hasNext={!!queue.pos?.next} onDecided={decided}>
-        {c.status === 'submitted' && <VersionChanges changes={d.changes} />}
-        {c.status === 'submitted' && <Review d={d} canWrite={canWrite} hasNext={!!queue.pos?.next} onSaved={(r, andNext) => { setD({ ...r, participant_id: id }); decided(andNext); }} onFailed={load} />}
-      </DecisionPanel>
-      {!d.decision_state && c.status === 'submitted' && <VersionChanges changes={d.changes} />}
-      {!d.decision_state && c.status === 'submitted' && <Review d={d} canWrite={canWrite} hasNext={!!queue.pos?.next} onSaved={(r, andNext) => { setD({ ...r, participant_id: id }); decided(andNext); }} onFailed={load} />}
-      {c.status === 'returned' && <OpenChangeRequest r={d.change_request?.open} />}
-
-      {/* حقول قريبة جدًا من المثال المحلول: تنبيه للمستشار لا يمنع (مرافق بناء المبادرة 4ب، example-check.js) */}
-      {(() => {
-        const near = copiedFromExamples(d.doc, EXAMPLES);
-        return near.length ? (
-          <section className="la-card" role="note">
-            <details>
-              <summary><h3 style={{ display: 'inline' }}>قريبة من المثال المحلول</h3> <span className="la-chip">{near.length}</span></summary>
-              <p className="la-muted">هذه الحقول تطابق جواب المثال المحلول في أغلب كلماتها. اسأل المشارك عن واقع مبادرته فيها قبل التقييم.</p>
-              <ul>{[...near.reduce((m, x) => m.set(x.chapter, [...(m.get(x.chapter) || []), x]), new Map())].map(([ch, xs]) => (
-                <li key={ch}><b>{ch}:</b> {xs.map((x, i) => <span key={x.field}>{i > 0 && ' · '}{x.key ? <button type="button" className="la-link gap-jump" data-testid="near-field-jump" data-section={x.key} data-field={x.field} onClick={() => openDocAt({ section: x.key, field: x.field })}>{x.field}</button> : x.field}</span>)} <span className="la-muted">(مثال {xs[0].sector})</span></li>
-              ))}</ul>
-            </details>
-          </section>
-        ) : null;
-      })()}
-
-      <div className="la-grid2">
-        <section className="la-card">
-          <h3 title={METRIC_TIP_AR.level}>الفصول <DocLevelMeter level={d.doc?.review_levels?.level} /></h3>
-          <ExpertSpine doc={d.doc} sections={d.sections} checks={d.checks} canWrite={canWrite} onSaved={load} onPartial={partial} participantId={id} onReadFull={openWorking} openReq={openReq} scores={d.review?.scores || d.doc?.review?.scores || null} />
-          <h3>فحوص الاتساق</h3>
-          {/* الفحص المخفق رابط إلى أول فصل يُصلح فيه (CHECK_CHAPTERS عبر checkTarget) يفتحه في «الوثيقة» عند موضعه */}
-          <ul className="cps-checks" data-testid="consistency-checks">{d.checks.map((x) => {
-            const t = !x.ok ? checkTarget(x.key, d.sections) : null;
-            return <li key={x.key} className={x.ok ? 'ok' : 'no'}>{t
-              ? <button type="button" className="la-link gap-jump" data-testid="check-jump" data-section={t.section} onClick={() => openDocAt(t)}>{x.title}</button>
-              : x.title}{x.detail && <small>{x.detail}</small>}</li>;
-          })}</ul>
-        </section>
-        <section className="la-card">
-          {/* D05: مصدر واحد هو التقييم الختامي (معادلة البرنامج نفسها)، لا نتيجة موازية */}
-          <h3>التقييم الختامي {lead?.partial && <span className="la-chip warn cps-partial" title={lead.partial_note || undefined} data-testid="final-partial">{METRIC_TIP_AR.partial}</span>}</h3>
-          {/* مضغوط (قرار المالك 2026-12-06، detail-view.js finalCompact): سطر واحد قبل أي قياس، وإلا شريط بأوزان البيانات، والشرح خلف «كيف يُحسب؟» */}
-          {(() => {
-            const fv = finalCompact(lead, d.final_hidden);
-            if (fv.mode === 'hidden') return <p className="la-muted" data-testid="final-hidden">{METRIC_TIP_AR.hidden}</p>;
-            if (fv.mode === 'missing') return <p className="la-muted" data-testid="final-missing"><Missing reason={CAP_MISSING.lead} /></p>;
-            const how = (
-              <details data-testid="final-how"><summary>{FINAL_VIEW_AR.how}</summary>
-                <p className="la-muted small">{METRIC_TIP_AR.final}</p>
-                {lead?.partial && lead.partial_note && <p className="la-muted small" role="note" data-testid="final-partial-note">{lead.partial_note}</p>}
-                <p className="la-muted small">{lead?.frozen ? 'اللقطة المرفوعة للاعتماد' : 'الحساب الحي بمعادلة البرنامج'}{lead?.config_version != null ? ` · الإصدار ${lead.config_version}` : ''}. منه قرار الشهادة.</p>
-                <TableWrap><table className="la-table"><tbody>
-                  {fv.segments.map((x) => <tr key={x.key}><td>{x.label}</td><td>{fmtPct(x.weight)}</td><td>{x.value ?? FINAL_VIEW_AR.unmeasured}</td></tr>)}
-                </tbody></table></TableWrap>
-              </details>
-            );
-            if (fv.mode === 'pending') return <><p className="la-muted" data-testid="final-pending">{FINAL_VIEW_AR.pending}</p>{how}</>;
-            return <>
-              <p className="cps-big">{lead?.score ?? <Missing reason={CAP_MISSING.lead} />}<small> من 100</small></p>
-              <div className="cps-final-bar" role="img" data-testid="final-bar" aria-label={fv.segments.map((x) => `${x.label} ${fmtPct(x.weight)}: ${x.value ?? FINAL_VIEW_AR.unmeasured}`).join('، ')}>
-                {fv.segments.map((x) => <span key={x.key} className={x.measured ? 'ok' : 'off'} style={{ flexBasis: `${x.share}%` }} title={`${x.label} · ${fmtPct(x.weight)} · ${x.value ?? FINAL_VIEW_AR.unmeasured}`} />)}
-              </div>
-              {how}
-            </>;
-          })()}
-          {c.review_note && <><h3>خلاصتك</h3><p>{c.review_note}</p></>}
-          {c.sponsor_note && <><h3>ملاحظة الراعي</h3><p>{c.sponsor_note}</p></>}
-          {c.sponsor_waived && <p className="la-muted">اعتُمدت دون تأييد الراعي: {c.sponsor_waived}</p>}
-        </section>
-      </div>
-
-      {/* مسيرة الوثيقة وخط أساسها (الوثيقة الحية، المرحلة الأولى): أداة سجل، تحت العمودين ومطوية حتى تُفتح */}
-      <DocJourney key={id} id={id} canWrite={canWrite} hidden={(d.doc?.sections || []).filter((x) => x.draft_hidden).map((x) => x.key)} />
-
-      {d.pass && <PassPanel d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
-      {d.second && <SecondOpinionPanel key={id} d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />}
-      {c.status === 'approved' && d.qr_state && <QrDecision id={id} q={d.qr_state} canWrite={canWrite} onSaved={patchOr(mergeQr)} />}
-      {c.status === 'approved' && <TrackingPanel t={d.doc.tracking} />}
-      {c.status === 'approved' && <CoreUpdate d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
-      <CardReopenAdmin pid={id} canWrite={canWrite} />
-      {c.status === 'approved' && <AnnexTimeline annexes={d.annexes} />}
-      {c.status === 'accepted' && d.sponsor_endorsement === true && <Sponsor d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} onFailed={load} />}
     </div>
+    {gap.panel && <div className="stg-pg psn-pg cpd-doc" hidden={tab !== 'chapters'}>{gap.panel}</div>}
+    {gap.dialog}
+    <div className={`stg-pg psn-pg cpd-pg${tab === 'decision' || (tab === 'chapters' && wide) ? ' has-side' : ''}${tab === 'chapters' && wide ? ' is-read' : ''}`}>
+      <div className="stg-main">
+        {panel('decision', <>
+          <DecisionPanel d={d} id={id} canWrite={canWrite} onReload={load} hasNext={!!queue.pos?.next} onDecided={decided}>{review}</DecisionPanel>
+          {!d.decision_state && review}
+          {c.status === 'returned' && <OpenChangeRequest r={d.change_request?.open} />}
+          <CardReopenAdmin pid={id} canWrite={canWrite} />
+          {c.status === 'accepted' && d.sponsor_endorsement === true && <Sponsor d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} onFailed={load} />}
+          {d.pass && <PassPanel d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
+          {d.second && <SecondOpinionPanel key={id} d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />}
+          <FinalScore d={d} />
+        </>)}
+        {panel('chapters', <>
+          <div className="stg-h"><h2>الفصول</h2>{gap.toggle('stg-act', 'الوثيقة وما ينقصها')}</div>
+          <WsCtx.Provider value={wsCtx}>
+            <ExpertSpine doc={d.doc} sections={d.sections} checks={d.checks} canWrite={canWrite} onSaved={load} onPartial={partial} participantId={id} onReadFull={openWorking} openReq={openReq} scores={d.review?.scores || d.doc?.review?.scores || null} />
+          </WsCtx.Provider>
+        </>)}
+        {panel('checks', <CheckList d={d} near={near} />)}
+        {panel('versions', <>
+          <VersionChanges changes={d.changes} />
+          {seen.has('versions') && <DocJourney key={id} id={id} canWrite={canWrite} hidden={(d.doc?.sections || []).filter((x) => x.draft_hidden).map((x) => x.key)} />}
+        </>)}
+        {panel('after', c.status !== 'approved' ? <p className="psn-lead">يبدأ هذا القسم باعتماد الوثيقة. يظهر فيه رمز التحقق منها، ومتابعة تنفيذها وأثرها، وتحديثاتها، وملاحقها.</p> : <>
+          {d.core_update && <CoreUpdate d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
+          <TrackingPanel t={d.doc.tracking} />
+          {d.qr_state && <QrDecision id={id} q={d.qr_state} canWrite={canWrite} onSaved={patchOr(mergeQr)} />}
+          <AnnexTimeline annexes={d.annexes} />
+        </>)}
+      </div>
+      <aside className="stg-side" aria-label="المبادرة في أرقام" hidden={tab !== 'decision'}><CapSide d={d} reviewer={row?.reviewer ? reviewerAr(row.reviewer) : ''} near={near.length} onTab={setTab} /></aside>
+      {wide && (
+        <aside className="stg-side cpd-reader" aria-label={CAP_WS_AR.reader} data-testid="ws-reader" hidden={tab !== 'chapters'}>
+          <div ref={setHost} className="cps-ws-host" />
+          <p className="stg-m cpd-pick">{CAP_WS_AR.pickChapter}</p>
+        </aside>
+      )}
+    </div>
+  </>);
+}
+
+// فحوص الاتساق: ما لم ينجح أولًا ورابطه إلى أول فصل يُصلح فيه (checkTarget)، ثم ما نجح. ثم الحقول القريبة جدًا من المثال المحلول
+// (example-check.js): تنبيه لا يمنع
+function CheckList({ d, near }) {
+  const list = [...d.checks.filter((x) => !x.ok), ...d.checks.filter((x) => x.ok)];
+  const by = [...near.reduce((m, x) => m.set(x.chapter, [...(m.get(x.chapter) || []), x]), new Map())];
+  return (<>
+    <h2>فحوص الاتساق</h2>
+    <ul className="cpd-checks" data-testid="consistency-checks">{list.map((x) => {
+      const t = !x.ok ? checkTarget(x.key, d.sections) : null;
+      return <li key={x.key} className={x.ok ? 'ok' : 'no'}><b>{x.title}</b>{x.detail && <small>{x.detail}</small>}
+        {x.ok ? <span>سليم</span> : t ? <button type="button" className="stg-act" data-testid="check-jump" data-section={t.section} onClick={() => openDocAt(t)} aria-label={`افتح موضع: ${x.title}`}>افتح موضعه</button> : <span className="stg-late">لم ينجح</span>}</li>;
+    })}</ul>
+    {near.length > 0 && (
+      <section className="stg-sec" role="note" aria-labelledby="cap-near-h">
+        <h2 id="cap-near-h">أجوبة قريبة من المثال المحلول <small>{near.length}</small></h2>
+        <p className="stg-m">تطابق جواب المثال في أغلب كلماتها. اسأل المشارك عن واقع مبادرته فيها قبل التقييم.</p>
+        <ul className="cpd-checks">{by.map(([ch, xs]) => (
+          <li key={ch}><b>{ch}</b><small>{xs.map((x, i) => <span key={x.field}>{i > 0 && '، '}{x.key ? <button type="button" className="la-link gap-jump" data-testid="near-field-jump" data-section={x.key} data-field={x.field} onClick={() => openDocAt({ section: x.key, field: x.field })}>{x.field}</button> : x.field}</span>)}، من مثال {xs[0].sector}</small></li>
+        ))}</ul>
+      </section>
+    )}
+  </>);
+}
+
+// التقييم الختامي (D05): مصدر واحد هو معادلة البرنامج نفسها، لا نتيجة موازية. مضغوط (قرار المالك 2026-12-06، detail-view.js finalCompact):
+// سطر واحد قبل أي قياس، وإلا شريط بأوزان البيانات، والشرح خلف «كيف يُحسب؟»
+function FinalScore({ d }) {
+  const lead = d.leader;
+  const c = d.capstone;
+  const fv = finalCompact(lead, d.final_hidden);
+  const how = () => (
+    <details data-testid="final-how"><summary>{FINAL_VIEW_AR.how}</summary>
+      <p className="stg-note">{METRIC_TIP_AR.final}</p>
+      {lead?.partial && lead.partial_note && <p className="stg-note" role="note" data-testid="final-partial-note">{lead.partial_note}</p>}
+      <p className="stg-note">{lead?.frozen ? 'اللقطة المرفوعة للاعتماد' : 'الحساب الحي بمعادلة البرنامج'}{lead?.config_version != null ? `، الإصدار ${lead.config_version}` : ''}. منه قرار الشهادة.</p>
+      <TableWrap><table className="la-table"><tbody>
+        {fv.segments.map((x) => <tr key={x.key}><td>{x.label}</td><td>{fmtPct(x.weight)}</td><td>{x.value ?? FINAL_VIEW_AR.unmeasured}</td></tr>)}
+      </tbody></table></TableWrap>
+    </details>
+  );
+  return (
+    <section className="stg-sec cpd-final" aria-labelledby="cap-final-h">
+      <h2 id="cap-final-h">التقييم الختامي {lead?.partial && <small className="cps-partial" title={lead.partial_note || undefined} data-testid="final-partial">{METRIC_TIP_AR.partial}</small>}</h2>
+      {fv.mode === 'hidden' ? <p className="stg-m" data-testid="final-hidden">{METRIC_TIP_AR.hidden}</p>
+        : fv.mode === 'missing' ? <p className="stg-m" data-testid="final-missing"><Missing reason={CAP_MISSING.lead} /></p>
+        : fv.mode === 'pending' ? <><p className="stg-m" data-testid="final-pending">{FINAL_VIEW_AR.pending}</p>{how()}</> : <>
+          <p className="cpd-big">{lead?.score ?? <Missing reason={CAP_MISSING.lead} />} <small>من 100</small></p>
+          <div className="cps-final-bar" role="img" data-testid="final-bar" aria-label={fv.segments.map((x) => `${x.label} ${fmtPct(x.weight)}: ${x.value ?? FINAL_VIEW_AR.unmeasured}`).join('، ')}>
+            {fv.segments.map((x) => <span key={x.key} className={x.measured ? 'ok' : 'off'} style={{ flexBasis: `${x.share}%` }} title={`${x.label} · ${fmtPct(x.weight)} · ${x.value ?? FINAL_VIEW_AR.unmeasured}`} />)}
+          </div>
+          {how()}
+        </>}
+      {c.review_note && c.status !== 'returned' && <><h3>خلاصة التقييم</h3><p>{c.review_note}</p></>}
+      {c.sponsor_note && <><h3>ملاحظة الراعي</h3><p>{c.sponsor_note}</p></>}
+      {c.sponsor_waived && <p className="stg-m">اعتُمدت دون تأييد الراعي: {c.sponsor_waived}</p>}
+    </section>
   );
 }
 
@@ -1779,9 +1786,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   // مساحة العمل (المرحلة هـ): على الحاسوب وحده والمبادرة مفتوحة. الهاتف والعرض الضيق بالتخطيط القائم كما هو
   const mode = useWsMode(phoneUi);
   const ws = !!capId && mode !== 'off';
-  const [host, setHost] = useState(null);
   const [drawer, setDrawer] = useState(false);
-  const wsCtx = useMemo(() => (ws ? { host, urlSync: true } : null), [ws, host]);
   const [list, setList] = useState(null);
   const server = isServerList(list);
   // ملخص الخادم للمشهد (turnSummary): حضوره يعني أن الخادم يعرف «عند من الآن»
@@ -1939,63 +1944,55 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
     window.scrollTo?.(0, y);
     document.querySelector(`[data-row="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(row) : row}"]`)?.focus({ preventScroll: true });
   }, [capId]);
-  // اللوح في الوضع المتوسط يُغلق بـEsc قبل القارئ، والصف المفتوح ظاهر في القائمة المضغوطة
+  // لوح القائمة يُغلق بـEsc قبل القارئ ويعود التركيز إلى زره، والصف المفتوح ظاهر فيه
   useEffect(() => {
     if (!drawer) return undefined;
     const k = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); setDrawer(false); document.querySelector('[data-testid="ws-list-toggle"]')?.focus(); } };
     document.addEventListener('keydown', k, true);
     return () => document.removeEventListener('keydown', k, true);
   }, [drawer]);
-  useEffect(() => { if (mode !== 'rail') setDrawer(false); }, [mode]);
+  useEffect(() => { if (!ws) setDrawer(false); }, [ws]);
   useEffect(() => {
     if (!ws || !capId) return;
     const el = document.querySelector(`[data-ws-row="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(String(capId)) : capId}"]`);
-    el?.scrollIntoView?.({ block: 'nearest' });
-  }, [ws, capId, list]);
+    if (drawer) el?.scrollIntoView?.({ block: 'nearest' });
+  }, [ws, capId, list, drawer]);
   const detailEl = capId ? <><p className="sr-only" aria-live="polite" role="status">{said}</p>
     {waiting && <div className="cps-navbar" role="progressbar" aria-label="جارٍ تحميل المبادرة" data-testid="cap-nav-progress" />}
     {/* أثناء الانتظار: المبادرة السابقة ظاهرة لكنها خاملة (inert)، ومفاتيح الطابور معطلة (data-qbusy)، فلا يقع قرار على غير ما في الرابط */}
     <div aria-busy={waiting ? 'true' : undefined} inert={waiting ? '' : undefined} data-qbusy={waiting ? '' : undefined} style={{ display: 'contents' }}>
-      <Detail key={viewId} id={viewId} seed={seedRef.current?.id === viewId ? seedRef.current.r : null} canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} ctxKey={ctxKey} onGo={goCap} onAnnounce={setSaid} />
+      <Detail key={viewId} id={viewId} seed={seedRef.current?.id === viewId ? seedRef.current.r : null} canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} ctxKey={ctxKey} onGo={goCap} onAnnounce={setSaid} wide={ws} row={(list?.success && rows.find((x) => String(x.participant_id) === String(viewId))) || null}
+        listBtn={ws && <button type="button" data-testid="ws-list-toggle" aria-expanded={drawer} aria-controls="cps-ws-list" onClick={() => setDrawer((v) => !v)}>قائمة المبادرات</button>} />
     </div></> : null;
-  // القائمة المضغوطة (المنطقة الأولى): صفوف الصفحة نفسها بفلاترها، والفتح بسياقها فيبقى التنقل والطابور كما هما
+  // قائمة المبادرات لوحًا فوق الصفحة: صفوف الصفحة نفسها بفلاترها، والفتح بسياقها فيبقى التنقل والطابور كما هما
   const pick = (pid) => { setDrawer(false); onOpen(pid, ctxParam(f)); };
   const wsRows = list?.success ? rows : [];
-  const wsEl = ws ? (
-    <div className={`cps-ws cps-ws-${mode}${drawer ? ' open' : ''}`} data-testid="cap-ws" data-mode={mode}>
-      <nav className="cps-ws-list" id="cps-ws-list" aria-label={CAP_WS_AR.list} data-testid="ws-list">
-        <div className="cps-ws-list-head">
-          {mode === 'rail' && <button type="button" className="btn-sm ghost cps-ws-toggle" data-testid="ws-list-toggle" aria-expanded={drawer} aria-controls="cps-ws-list-body" aria-label={drawer ? CAP_WS_AR.closeList : CAP_WS_AR.openList} title={drawer ? CAP_WS_AR.closeList : CAP_WS_AR.openList} onClick={() => setDrawer((v) => !v)}><span className="cps-ws-toggle-i" aria-hidden="true">☰</span><span className="cps-ws-toggle-t">{drawer ? CAP_WS_AR.closeList : CAP_WS_AR.openList}</span></button>}
-        </div>
-        <div id="cps-ws-list-body" className="cps-ws-list-body">
-          {!list ? <Spinner /> : !list.success ? <div className="la-err">{list.message}</div> : (<>
-            <small className="la-muted">{CAP_WS_AR.shown(wsRows.length)}</small>
-            <ol className="cps-ws-rows" aria-busy={busy || undefined}>{wsRows.map((x) => {
-              const on = String(x.participant_id) === String(capId);
-              return (
-                <li key={x.participant_id}>
-                  <a href={`#/leaders/capstones/${encodeURIComponent(x.participant_id)}`} className={`cps-ws-row${on ? ' on' : ''}`} data-ws-row={x.participant_id} aria-current={on ? 'page' : undefined}
-                    onClick={(e) => { e.preventDefault(); pick(x.participant_id); }}>
-                    <b>{x.initiative || <Untitled name={x.full_name} />}</b>
-                    <small className="la-muted">{[x.full_name, x.organization].filter(Boolean).join(' · ')}</small>
-                    <CapChip status={x.status} />
-                  </a>
-                </li>
-              );
-            })}</ol>
-          </>)}
-        </div>
-        <small className="la-muted cps-ws-keys">{CAP_WS_AR.keys}</small>
-      </nav>
-      <section className="cps-ws-main" aria-label={CAP_WS_AR.initiative} data-testid="ws-main">
-        <WsCtx.Provider value={wsCtx}>{detailEl}</WsCtx.Provider>
-      </section>
-      <aside className="cps-ws-reader" aria-label={CAP_WS_AR.reader} data-testid="ws-reader">
-        <div ref={setHost} className="cps-ws-host" />
-        <p className="la-muted cps-ws-empty">{CAP_WS_AR.pickChapter}</p>
-      </aside>
+  const closeDrawer = () => { setDrawer(false); document.querySelector('[data-testid="ws-list-toggle"]')?.focus(); };
+  // الغلاف نفسه في كل عرض: تغيير عرض النافذة لا يعيد تركيب الصفحة، فلا يضيع ما يُكتب ولا الفصل المفتوح
+  const wsEl = detailEl && (
+    <div className="cpd-ws" data-testid={ws ? 'cap-ws' : undefined}>
+      {detailEl}
+      {ws && drawer && <div className="cpd-scrim" onClick={closeDrawer} aria-hidden="true" />}
+      {ws && <nav className="cpd-list" id="cps-ws-list" aria-label={CAP_WS_AR.list} data-testid="ws-list" hidden={!drawer}>
+        <div className="stg-h"><h2>{CAP_WS_AR.list}</h2><button type="button" className="stg-act quiet" onClick={closeDrawer} aria-label={CAP_WS_AR.closeList}>إغلاق</button></div>
+        {!list ? <Spinner /> : !list.success ? <div className="la-err">{list.message}</div> : (<>
+          <ol aria-busy={busy || undefined}>{wsRows.map((x) => {
+            const on = String(x.participant_id) === String(capId);
+            return (
+              <li key={x.participant_id}>
+                <a href={`#/leaders/capstones/${encodeURIComponent(x.participant_id)}`} className={on ? 'on' : undefined} data-ws-row={x.participant_id} aria-current={on ? 'page' : undefined}
+                  onClick={(e) => { e.preventDefault(); pick(x.participant_id); }}>
+                  <b>{x.initiative || <Untitled name={x.full_name} />}</b>
+                  <small>{[x.full_name, x.organization, STATUS[x.status]].filter(Boolean).join('، ')}</small>
+                </a>
+              </li>
+            );
+          })}</ol>
+          <p className="stg-note">{CAP_WS_AR.shown(wsRows.length)}. {CAP_WS_AR.keys}</p>
+        </>)}
+      </nav>}
     </div>
-  ) : detailEl;
+  );
   if (capId && !list?.success) return <>{wsEl}{null}</>;
   // مفتاح ترتيب العمود: مفاتيح الخادم في القائمة على الخادم، ومفتاح العمود في القائمة القديمة. للرؤوس وقائمة الهاتف معًا
   const sortKey = (c) => (server ? (c.ssort || (c.key === 'ready' && list.ready_enabled ? 'ready' : null)) : (c.sort && c.key) || null);

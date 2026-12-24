@@ -51,7 +51,7 @@ test('من القائمة: «3 من 12» وسياقها في الرابط، وJ/
   await page.keyboard.press('k');
   await expect(at(page)).toContainText('3 من 12');
   await expect.poll(() => calls.filter((c) => c.action === 'admin.capstones' && c.ids).length).toBe(1);
-  await page.getByRole('button', { name: '→ القائمة' }).click();
+  await page.locator('.stg-back', { hasText: 'المبادرات' }).click();
   await expect(page.locator('tr[data-row="p03"]')).toBeVisible();
 });
 
@@ -64,7 +64,6 @@ test('تبويب جديد برابط مشارك: يبني الطابور من س
 test('اعتمد وانتقل للتالي: القرار بتأكيده ثم تُفتح التالية والطابور يُعاد جلبه', async ({ page }) => {
   const { calls } = await boot(page, { hash: '#/leaders/capstones/p03?ctx=view%3Dsubmitted' });
   await expect(at(page)).toContainText('3 من 12');
-  await page.getByTestId('decision-accept').click();
   await page.getByRole('radio', { name: /جيد/ }).click();
   await page.getByTestId('accept-next').click();
   await ok(page).click();
@@ -77,7 +76,6 @@ test('اعتمد وانتقل للتالي: القرار بتأكيده ثم ت�
 test('قرار أخرجها من القائمة: الشريط بالتالية والعودة', async ({ page }) => {
   await boot(page, { hash: '#/leaders/capstones/p05?ctx=view%3Dsubmitted' });
   await expect(at(page)).toContainText('5 من 12');
-  await page.getByTestId('decision-accept').click();
   await page.getByRole('radio', { name: /جيد/ }).click();
   await page.getByRole('button', { name: 'قيّم واعتمد', exact: true }).click();
   await ok(page).click();
@@ -90,6 +88,6 @@ test('قرار أخرجها من القائمة: الشريط بالتالية �
 
 test('من خارج أي قائمة: رسالة واضحة لا إخفاء صامت، ولا جلب للطابور', async ({ page }) => {
   const { calls } = await boot(page, { hash: '#/leaders/capstones/p03' });
-  await expect(page.getByTestId('qnav-outside')).toContainText('فُتحت المبادرة من خارج قائمة');
+  await expect(page.getByTestId('qnav-outside')).toHaveText('للتنقل بينها افتحها من القائمة');
   expect(calls.some((c) => c.action === 'admin.capstones' && c.ids)).toBe(false);
 });

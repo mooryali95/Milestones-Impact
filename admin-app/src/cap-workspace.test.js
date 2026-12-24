@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { chapterFromQuery, pushChapter, withChapter, wsMode } from './cap-workspace.js';
 
 describe('wsMode', () => {
-  it('three zones on wide desktop, rail on medium, off on phone or narrow', () => {
-    expect(wsMode(1440)).toBe('three');
-    expect(wsMode(1280)).toBe('three');
-    expect(wsMode(1100)).toBe('rail');
-    expect(wsMode(900)).toBe('rail');
+  it('on from 900 up, off on phone or narrow', () => {
+    expect(wsMode(1440)).toBe('on');
+    expect(wsMode(1280)).toBe('on');
+    expect(wsMode(1100)).toBe('on');
+    expect(wsMode(900)).toBe('on');
     expect(wsMode(899)).toBe('off');
     expect(wsMode(390)).toBe('off');
     expect(wsMode(1440, true)).toBe('off');

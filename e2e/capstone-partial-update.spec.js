@@ -2,6 +2,7 @@
 // في الفصل وحده، فلا يُطلب admin.capstone بعدها ولا يتحرك التمرير، والفشل يسترجع الحالة السابقة برسالة الخادم.
 // والخادم الأقدم (بلا شريحة) يعود لإعادة الجلب الكاملة كما كانت
 import { test, expect } from '@playwright/test';
+import { capTab } from './support/cap-tabs.js';
 
 const ADMIN = 'http://localhost:4303/';
 const T0 = '2026-12-01T10:00:00Z', T1 = '2026-12-05T10:00:00Z', TR = '2026-12-10T10:00:00Z';
@@ -39,7 +40,7 @@ function server({ slice = true, fail = false, approved = false } = {}) {
   return srv;
 }
 async function open(page, srv) {
-  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.setViewportSize({ width: 1280, height: 440 });
   await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
   await page.route(/functions\/v1\/leaders-api/, srv.route);
   await page.goto(ADMIN);
@@ -48,6 +49,7 @@ async function open(page, srv) {
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.evaluate(() => { location.hash = '#/leaders/capstones/p1'; });
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
+  await capTab(page, 'الفصول');
   // تجديد الخلفية عند الفتح ينتهي قبل العدّ
   await expect.poll(() => srv.n('admin.capstone')).toBeGreaterThan(0);
   await page.waitForTimeout(300);
@@ -113,6 +115,7 @@ test('تجديد الفتح البطيء لا يكتب فوق «قرأته» ا�
   const before = srv.n('admin.capstone');
   await page.evaluate(() => { location.hash = '#/leaders/capstones/p1'; });
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
+  await capTab(page, 'الفصول');
   await expect.poll(() => srv.n('admin.capstone')).toBe(before + 1);
   const r = row(page, 'raid');
   await r.getByTestId('mark-read').click();
@@ -127,6 +130,7 @@ test('قرار رمز التحقق: يُدمج من الرد بلا إعادة �
   const srv = server({ approved: true });
   await open(page, srv);
   const before = srv.n('admin.capstone');
+  await capTab(page, 'بعد الاعتماد');
   const qr = page.locator('.cps-qr');
   await expect(qr).toHaveAttribute('data-qr', 'on');
   await qr.getByLabel('منع').check();
