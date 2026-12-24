@@ -250,7 +250,7 @@ export default function Contacts({ canWrite = true }) {
 
   const listing = (
     <div className="msg-list">
-      <FilterBar calm scope="contacts" state={f} set={setF} clear={clearF} replace={replaceF} fields={CONTACT_FIELDS} sorts={CONTACT_SORT_AR} quiet={isTab ? ['status'] : []}
+      <FilterBar calm scope="contacts" state={f} set={setF} clear={() => { clearF(); if (isTab) setF({ status: f.status }); }} replace={replaceF} fields={CONTACT_FIELDS} sorts={CONTACT_SORT_AR} quiet={isTab ? ['status'] : []}
         known={!firstLoad} shown={list.length} total={inTab} noun="طلب" placeholder="ابحث بالاسم أو الجهة" />
       {error && <LoadError message={error} onRetry={load} stale={all.length > 0} />}
       <ul ref={listRef} role="list" onKeyDown={onKey} aria-label="الطلبات" aria-busy={busy}>

@@ -31,7 +31,10 @@ async function setup(page, hash, role = 'admin') {
       'admin.payment': file(pays.find((p) => p.id === b.id) || pays[0]),
       'admin.payment-note': { success: true }, 'admin.payment-remind': { success: true }, 'admin.payment-held': { success: true }, 'admin.payment-settings': { success: true },
     };
-    await route.fulfill({ json: replies[b.action] ?? { success: true } });
+    // الملاحظة المحفوظة تعود مع القراءة التالية كما في الخادم
+    const kept = b.action === 'admin.payment' && calls.findLast((c) => c.action === 'admin.payment-note' && c.id === b.id);
+    const json = replies[b.action] ?? { success: true };
+    await route.fulfill({ json: kept ? { ...json, payment: { ...json.payment, admin_note: kept.note } } : json });
   });
   await page.goto(BASE);
   await page.evaluate((r) => {
@@ -124,6 +127,18 @@ test('المعلّقة: سببها بلغة واضحة وقراراها بتأك
   expect(calls.some((c) => c.action === 'admin.payment-held')).toBe(false);
   await page.getByRole('alertdialog').getByRole('button', { name: 'اقبلها وافتح' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.payment-held')).toMatchObject({ id: 'pay3', decision: 'accept' });
+  expect(calls.some((c) => c.action === 'admin.payment-note')).toBe(false);
+});
+
+test('المعلّقة: سبب كُتب ولم يُحفظ يُحفظ مع القرار ولا يضيع', async ({ page }) => {
+  const calls = await setup(page, '#/leaders/payments/pay3');
+  const note = page.getByLabel('ملاحظة الإدارة على العملية');
+  await note.fill('اتفقنا على قبول الناقص');
+  await page.getByRole('button', { name: /اقبلها وافتح/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'اقبلها وافتح' }).click();
+  await expect.poll(() => calls.filter((c) => /payment-(note|held)/.test(c.action)).map((c) => c.action)).toEqual(['admin.payment-note', 'admin.payment-held']);
+  expect(calls.find((c) => c.action === 'admin.payment-note')).toMatchObject({ id: 'pay3', note: 'اتفقنا على قبول الناقص' });
+  await expect(note).toHaveValue('اتفقنا على قبول الناقص');
 });
 
 test('المعلّقة: القارئ يرى السبب بلا قرار، ومن القائمة تُفتح بزرها', async ({ page }) => {

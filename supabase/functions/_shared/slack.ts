@@ -325,8 +325,8 @@ const LONG_RE = /\b(?=[A-Za-z0-9_]*\d)(?=[A-Za-z0-9_]*[A-Za-z])[A-Za-z0-9_]{24,}
 const PHONE_RE = /(?<![\w.:])\+?\d(?:[\s-]?\d){8,14}(?![\w.:])/g;
 // ستة أرقام قائمة بنفسها: ما التصق بحرف أو شرطة سفلية جزء من معرّف (ord_123456) لا رمز
 const CODE_RE = /(?<![A-Za-z0-9_])\d{6}(?![A-Za-z0-9_])/g;
-// UUID يُحجز قبل الطمس ويعود بعده كما هو: مقاطعه الرقمية تشبه الهاتف والرمز، وهو ما يدل على موضع العطل
-const UUID_RE = /\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/g;
+// UUID يُحجز قبل الطمس ويعود بعده كما هو (ولو سبقته فاصلة مرمّزة في رابط، مثل %3A): مقاطعه الرقمية تشبه الهاتف والرمز، وهو ما يدل على موضع العطل
+const UUID_RE = /(?:\b|(?<=%[0-9A-F]{2}))[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/g;
 const SECRET_KEY = /^(?:token|secret|password|passwd|otp|pin|code_value|api_?key|authorization|cookie|signature)$|_(?:token|secret|key)$/i;
 export const MASKED = '[مخفي]';
 export function maskText(t: string) {

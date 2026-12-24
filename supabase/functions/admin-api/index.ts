@@ -874,7 +874,8 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
         kind: "contact", source: "admin-api", ref: `contact:${id}`, cap: MAIL_CAP, key: RESEND, from: FROM,
         idempotencyKey: `contact-reply:${await sha256hex(`${id}:${text}`)}`,
       });
-      if (!sent.ok) return json({ success: false, message: replyFail(sent.reason) }, 502);
+      // 409 لا 502: اللوحة تقرأ 502 خادمًا مشغولًا فتحجب السبب
+      if (!sent.ok) return json({ success: false, message: replyFail(sent.reason) }, 409);
       // وصل الرد: فشل تعليم الحالة لا يُقال «لم يُرسل»، فيُعاد الإرسال
       const { error: se } = await sb.from("contact_requests").update({ status: "replied" }).eq("id", id);
       await audit("reply-contact", { id });

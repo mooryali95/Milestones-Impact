@@ -59,6 +59,8 @@ describe('المرحلة 1: الفرز السريع', () => {
     const one = [{ status: 'new', name: 'ريم', created_at: '2026-11-26T06:00:00Z' }];   // 9:00، ومهلته 13:00
     expect(contactsHead(one, now)).toEqual({ text: 'طلب واحد ينتظر ردك، خلال ساعة', late: '' });
     expect(rowState(one[0], now)).toEqual({ text: 'ساعة', tone: 'due' });
+    // المتأخر بما مضى بعد مهلته، لا منذ وصوله: 16:00 أمس مهلته 12:00 اليوم
+    expect(rowState({ status: 'new', created_at: '2026-11-25T13:00:00Z' }, new Date('2026-11-26T09:30:00Z'))).toEqual({ text: 'تأخر 30 دقيقة', tone: 'late' });
     expect(contactsHead(all, now)).toEqual({ text: '3 طلبات تنتظر ردك', late: 'وقد تأخرت كلها' });
     expect(contactsHead([{ status: 'replied' }], now).text).toBe('كل الطلبات رُدّ عليها');
     expect(contactsHead([], now).text).toBe('لا طلبات تواصل بعد');

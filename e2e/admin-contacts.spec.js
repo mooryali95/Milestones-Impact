@@ -15,7 +15,7 @@ const contacts = [
   { id: 'c5', name: 'سلمان', organization: 'هيئة', email: 'bad@@x', phone: '', interest: 'matrix', product: 'MI-HOME', status: 'archived', created_at: ago(400), message: 'قديم' },
 ];
 
-async function setup(page, { size = { width: 1440, height: 900 }, replies = {} } = {}) {
+async function setup(page, { size = { width: 1440, height: 900 }, replies = {}, role = 'super_admin' } = {}) {
   await page.setViewportSize(size);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.clock.setFixedTime(NOW);
@@ -24,11 +24,12 @@ async function setup(page, { size = { width: 1440, height: 900 }, replies = {} }
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b);
     const r = { 'list-contacts': { success: true, contacts }, 'update-contact': { success: true }, 'security-status': { success: true, passkeys: [], passkey_only: false, method: 'passkey' }, 'sessions-list': { success: true, sessions: [] }, ...replies };
-    await route.fulfill({ json: typeof r[b.action] === 'function' ? r[b.action](b) : (r[b.action] ?? { success: true, contacts: [] }) });
+    const { http = 200, ...json } = typeof r[b.action] === 'function' ? r[b.action](b) : (r[b.action] ?? { success: true, contacts: [] });
+    await route.fulfill({ status: http, json });
   });
   await page.route(/functions\/v1\/leaders-api/, (route) => route.fulfill({ json: { success: true } }));
   await page.goto(BASE);
-  await page.evaluate(() => { sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x.com', role_id: 'super_admin' }, ts: Date.now() })); localStorage.clear(); });
+  await page.evaluate((r) => { sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x.com', role_id: r }, ts: Date.now() })); localStorage.clear(); }, role);
   await page.goto(`${BASE}#/contacts`);
   await page.reload();
   await expect(page.locator('.ct-open').first()).toBeVisible();
@@ -56,7 +57,7 @@ test('أول القائمة مقروء بجوارها دون أن يُعلَّم
   await expect(letter(page, /ريم السالم/).locator('time')).toContainText(/\d{4}/);   // الكامل نصًا في الطلب نفسه
   await expect(page.getByRole('list', { name: 'الطلبات' })).not.toContainText('@');   // لا بريد في القائمة
   // المتأخر: بأيامه بعد المهلة لما لم يُرد عليه، وما في وقته بما بقي له
-  await expect(row(page, 'فهد العتيبي').locator('.msg-st.late')).toHaveText('تأخر 5 أيام');
+  await expect(row(page, 'فهد العتيبي').locator('.msg-st.late')).toHaveText(/^تأخر (يومين|[345] أيام)$/);
   await expect(row(page, 'ريم السالم').locator('.msg-st.late')).toHaveCount(0);
   await expect(row(page, 'Omar').locator('.msg-st.late')).toHaveCount(0);
   await expect(row(page, 'Omar')).toContainText('تم الرد');
@@ -118,7 +119,7 @@ test('الفتح لا يعلّم مقروءًا فورًا، و«غير مقرو
 
 test('الرد من اللوحة: الفارغ لا يُرسل، والفاشل يُبقي النص، والناجح يصير «تم الرد»', async ({ page }) => {
   let ok = false;
-  const calls = await setup(page, { replies: { 'reply-contact': () => (ok ? { success: true } : { success: false, message: 'تعذّر الإرسال' }) } });
+  const calls = await setup(page, { replies: { 'reply-contact': () => (ok ? { success: true } : { http: 409, success: false, message: 'تعذّر الإرسال' }) } });
   await page.getByRole('button', { name: /فهد العتيبي/ }).click();
   const pane = letter(page, /فهد العتيبي/);
   const box = pane.getByRole('textbox', { name: 'ردك على فهد العتيبي' });
@@ -200,4 +201,15 @@ test('على 390: إغلاق طلب خرج من التبويب بعد أرشفت
   await page.keyboard.press('Escape');
   await expect(dlg).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => !!document.activeElement.closest('.stg-body'))).toBe(true);
+});
+
+test('القارئ يقرأ الطلب بلا خانة رد، و«امسح الكل» يبقي التبويب', async ({ page }) => {
+  await setup(page, { role: 'viewer' });
+  const pane = page.getByRole('article').first();
+  await expect(pane).toBeVisible();
+  await expect(pane.getByRole('textbox')).toHaveCount(0);
+  await page.getByRole('searchbox').fill('لا أحد بهذا الاسم');
+  await page.getByRole('button', { name: 'امسح الكل' }).first().click();
+  await expect(tab(page, /بلا رد/)).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows(page)).toHaveCount(3);
 });

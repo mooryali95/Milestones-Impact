@@ -56,11 +56,11 @@ export function contactsHead(rows, now = new Date()) {
   const next = nextReply(rows, now);
   return { text: `${waitAr(n)}${next ? `، ${n === 1 ? '' : 'والأول '}خلال ${durAr(next.at, +now, true)}` : ''}`, late: '' };
 }
-/** ما يُكتب بجوار الاسم في القائمة: ما بقي للمهلة، أو كم تأخر، أو الحالة */
+/** ما يُكتب بجوار الاسم في القائمة: ما بقي للمهلة، أو كم مضى بعدها (لا منذ وصول الطلب)، أو الحالة */
 export function rowState(r, now = new Date()) {
   if (!awaitsReply(r)) return { text: STATUS_AR[r.status] || r.status, tone: '' };
-  if (isLate(r, now)) return { text: `تأخر ${awaitingAr(r, now)}`, tone: 'late' };
   const at = replyBy(r);
+  if (isLate(r, now)) return { text: `تأخر ${at == null ? awaitingAr(r, now) : durAr(+now, at, true)}`, tone: 'late' };
   return { text: at == null ? STATUS_AR[r.status] : durAr(at, +now), tone: 'due' };
 }
 

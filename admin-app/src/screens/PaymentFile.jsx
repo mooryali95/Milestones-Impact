@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // قراءة من admin.payment. السجل هو جدول payments نفسه، والتفاصيل من إشعار Creem المحفوظ (payments-ledger.js).
 // ما لا يرسله Creem (رسومه والصافي، وسيلة الدفع، الإيصال) يُفتح من لوحته برابط الطلب.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { date, dateTime, L, STATUS } from '../leaders.js';
 import { LoadError, useUI } from '../ui.jsx';
 import { Stage, StagePage } from '../Stage.jsx';
@@ -20,8 +20,15 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
   const [d, setD] = useState(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => { const r = await L('admin.payment', { id }); setD(r); if (r.success) setNote(r.payment.admin_note || ''); }, [id]);
-  useEffect(() => { setD(null); load(); }, [load]);
+  // إعادة القراءة بعد فعل لا تمحو ملاحظة كُتبت ولم تُحفظ
+  const saved = useRef('');
+  const load = useCallback(async () => {
+    const r = await L('admin.payment', { id }); setD(r);
+    if (!r.success) return;
+    const was = saved.current; saved.current = r.payment.admin_note || '';
+    setNote((n) => (n === was || n === '' ? saved.current : n));
+  }, [id]);
+  useEffect(() => { setD(null); saved.current = ''; setNote(''); load(); }, [load]);
   const back = { label: 'المدفوعات', onClick: onBack };
   if (!d) return <Stage low busy title="العملية" back={back} say="نقرأ العملية" />;
   if (!d.success) return <><Stage low title="العملية" back={back} say="تعذّرت قراءة العملية" /><StagePage><LoadError message={d.message} onRetry={load} /></StagePage></>;
@@ -57,6 +64,13 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
       ? `قبول الدفعة وفتح «${d.item_ar}» لـ${name}؟ تدخل الإيراد بالمبلغ الذي دُفع فعلًا.`
       : `إغلاق الدفعة بلا فتح «${d.item_ar}» لـ${name}؟ لا يُسترد المبلغ من هنا، والاسترداد من Creem.`;
     if (!(await confirm(ask, { ok: decision === 'accept' ? 'اقبلها وافتح' : 'أغلقها' }))) return;
+    // سبب القرار المكتوب يُحفظ معه: إن تعذّر حفظه لا يُتخذ القرار بلا سببه
+    if (note !== (p.admin_note || '')) {
+      setBusy(true);
+      const n = await L('admin.payment-note', { id, note });
+      if (!n.success) { setBusy(false); toast(n.message); return; }
+      saved.current = note;
+    }
     act('admin.payment-held', { decision }, decision === 'accept' ? `قُبلت الدفعة وفُتح «${d.item_ar}»` : 'أُغلقت الدفعة بلا فتح');
   };
   const row = (k, v, ltr) => (v == null || v === '' ? null : <div><dt>{k}</dt><dd>{ltr ? <bdi dir="ltr">{v}</bdi> : v}</dd></div>);

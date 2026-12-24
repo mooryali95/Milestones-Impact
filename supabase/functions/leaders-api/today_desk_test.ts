@@ -120,5 +120,9 @@ Deno.test('جلسات اليوم: بيوم الرياض، وما انتهى أو
   }) as any[];
   assertEquals(got.map((r) => r.title ?? r.coaching), ['جارية', 2, 'مساء']);
   assertEquals([got[0].cohort, got[1].at], ['أفق', '2026-12-24T09:00:00Z']);
+  // الجلسة الجماعية صف لكل مشارك: تظهر مرة واحدة بعنوانها، ولا تدخل عدد الفردية
+  const g = (group_id: string, x = {}) => ({ starts_at: '2026-12-24T10:00:00Z', status: 'booked', group_id, ...x });
+  const mix = (sessionsToday as any)({ now, coaching: [g('g1', { group: { title: 'توجيه أفق' } }), g('g1', { group: { title: 'توجيه أفق' } }), g('g2'), { starts_at: '2026-12-24T12:00:00Z', status: 'booked' }] }) as any[];
+  assertEquals(mix.map((r) => [r.title ?? r.coaching, r.group_id]), [['توجيه أفق', 'g1'], ['جلسة توجيه جماعية', 'g2'], [1, undefined]]);
   assertEquals((deskOf as any)({ sessions: null }).sessions_today, null);
 });

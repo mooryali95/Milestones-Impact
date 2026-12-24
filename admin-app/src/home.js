@@ -59,7 +59,7 @@ export const verbAr = (kind, canWrite) => (canWrite === false ? 'اعرض' : VER
 export function todayRows(t, next, { day, timeAr, leftAr, now = Date.now() }) {
   const same = (at) => day(new Date(at)) === day(new Date(now));
   const rows = (t?.success && Array.isArray(t.sessions_today) ? t.sessions_today : []).map((s) => ({
-    at: Date.parse(s.at), key: `${s.at}:${s.cohort_id || ''}:${s.title || 'c'}`,
+    at: Date.parse(s.at), key: `${s.at}:${s.group_id || s.cohort_id || ''}:${s.title || 'c'}`,
     text: s.coaching ? few(s.coaching, 'جلسة توجيه فردية', 'جلستا توجيه فرديتان', 'جلسات توجيه فردية', 'جلسة توجيه فردية') : s.title || 'جلسة',
     sub: s.cohort || '', href: s.coaching || !s.cohort_id ? '#/leaders/activities' : `#/leaders/programs/${s.cohort_id}`,
   }));

@@ -44,3 +44,14 @@ it('صيغة العدد مع الدولار', () => {
   expect(amountAr(190000)).toBe('1,900 دولار');
   expect(amountAr(37100, 'SAR')).toBe('371 SAR');
 });
+
+describe('حالة ترشيح محفوظة قبل التبويبات', () => {
+  it('اسم العرض القديم صار علامة، وما رُشّح بلا تبويب يفتح الكل، والبداية بلا ترشيح تبقى بلا تبويب', async () => {
+    const { payView } = await import('./screens/Payments.jsx');
+    expect(payView({ view: 'overpaid' })).toEqual({ view: 'all', mark: 'overpaid' });
+    expect(payView({ view: '', status: 'expired', mode: 'live' })).toEqual({ view: 'all', status: 'expired', mode: 'live' });
+    expect(payView({ item: 'program' }).view).toBe('all');
+    expect(payView({ view: 'paid', item: 'program' }).view).toBe('paid');
+    expect(payView({ view: '', mode: 'live' })).toEqual({ view: '', mode: 'live' });
+  });
+});

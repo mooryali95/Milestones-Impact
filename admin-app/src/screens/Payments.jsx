@@ -162,8 +162,9 @@ const PAY_FIELDS = [
 ];
 // تبويبات القائمة: حال العملية. فارغ: لم يُختر بعد، فتُفتح المعلّقة إن وُجدت وإلا المدفوعة
 const PAY_VIEWS = [['held', 'معلّقة', isHeld], ['paid', 'مدفوعة', (p) => p.status === 'paid'], ['open', 'لم تكتمل', isOpenEnded], ['refunded', 'مستردة', isRefunded], ['all', 'الكل', () => true]];
-// عرض محفوظ قبل التبويبات: اسمه صار علامة أو تبويبًا
-export const payView = (s) => (MARKS[s.view] ? { ...s, view: 'all', mark: s.view } : s);
+// حالة محفوظة قبل التبويبات: اسم عرضها صار علامة، وما رُشّح بلا تبويب كان على القائمة كلها. وكل ترشيح هنا يكتب تبويبه معه (setPay)
+const NARROW = ['q', 'status', 'item', 'month', 'mark'];
+export const payView = (s) => (MARKS[s.view] ? { ...s, view: 'all', mark: s.view } : !s.view && NARROW.some((k) => s[k]) ? { ...s, view: 'all' } : s);
 const PAY_SORT_AR = [['', 'الترتيب المعتاد'], ['-at', 'الأحدث أولًا'], ['at', 'الأقدم أولًا'], ['-amount', 'الأعلى مبلغًا'], ['who', 'بالاسم'], ['item', 'بالبند'], ['status', 'بالحالة']];
 const PAGE = 40;
 const heldAr = (n) => (n === 1 ? 'قرّر في الدفعة المعلّقة' : n === 2 ? 'قرّر في دفعتين معلّقتين' : `قرّر في ${n} ${n <= 10 ? 'مدفوعات' : 'دفعة'} معلّقة`);
@@ -257,6 +258,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
   const tabs = PAY_VIEWS.map(([key, label]) => ({ key, label, n: count[key] }));
   tabs.splice(4, 0, { key: 'entitlements', label: 'الحقوق' }, { key: 'requests', label: 'طلبات الرعاية' });
   const pickTab = (key) => { if (key === 'entitlements' || key === 'requests') return setTab(key); setTab('payments'); setF({ ...f, view: key }); return undefined; };
+  const setPay = (p) => setF({ ...f, view, ...p });
   const isList = tab === 'payments';
 
   return (
@@ -275,7 +277,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
       <StagePage className="pay-pg">
         {isList && (
           <>
-            <FilterBar calm scope="payments" state={f} set={setF} clear={() => { clearF(); setF({ view }); }} replace={(s) => replaceF(payView(s))} fields={fields} sorts={PAY_SORT_AR} quiet={['view', ...(f.mode === 'live' ? ['mode'] : [])]}
+            <FilterBar calm scope="payments" state={f} set={setPay} clear={() => { clearF(); setF({ view }); }} replace={(s) => replaceF(payView(s))} fields={fields} sorts={PAY_SORT_AR} quiet={['view', ...(f.mode === 'live' ? ['mode'] : [])]}
               shown={rows.length} total={inView.length} noun="عملية" placeholder="ابحث بالاسم أو البريد أو رقم الطلب" />
             {view === 'held' ? <Held rows={rows} canWrite={canWrite} onOpen={onOpen} />
               : <PayRows rows={rows.slice(0, more)} view={view} canWrite={canWrite} onOpen={onOpen} onCheck={reconcile} />}
@@ -308,8 +310,8 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
               <section className="stg-sec">
                 <h2>منذ البداية</h2>
                 <dl className="pay-all">
-                  <div><dt>الإيراد المؤكد</dt><dd>{amountOf(k.revenue_cents)}</dd></div>
-                  <div><dt>المسترد</dt><dd>{amountOf(k.refunds_cents)}</dd></div>
+                  <div><dt>الإيراد المؤكد</dt><dd>{amountOf(k.revenue_cents)}<small>{unitOf(k.revenue_cents)}</small></dd></div>
+                  <div><dt>المسترد</dt><dd>{amountOf(k.refunds_cents)}<small>{unitOf(k.refunds_cents)}</small></dd></div>
                   <div><dt>دفعوا القياس</dt><dd>{k.assessment_paid}</dd></div>
                   <div><dt>دفعوا البرنامج</dt><dd>{k.program_paid}{k.conversion != null && <small>{k.conversion}% ممن دفعوا القياس</small>}</dd></div>
                   <div><dt>منح إدارية</dt><dd>{k.grants}</dd></div>
