@@ -44,7 +44,7 @@ export const SETTLEABLE = ['pending', 'expired', 'failed'];
 export const HELD_LIKE = 'held:%';
 export const heldNote = (issues) => `held: ${issues.join('؛ ')}`.slice(0, 300);
 export const isHeld = (p) => SETTLEABLE.includes(p?.status) && String(p?.note || '').startsWith('held:');
-export const decidedNote = (note, how) => String(note || '').replace(/^held:/, `${how}:`);
+export const decidedNote = (note, how) => String(note || '').replace(/^(held|closed):/, `${how}:`);
 const cur = (c, unit = '') => `${(Number(c) / 100).toFixed(2)}${unit ? ` ${unit}` : ''}`;
 /** سبب التعليق بلغة تُفهم: المبلغان بعملتهما، والمنتج بلا رقمه */
 export function heldReasons(note, unit = '') {
@@ -61,6 +61,8 @@ export function heldReasons(note, unit = '') {
 }
 /** وصل مالها ولم يُفتح بها شيء: معلّقة، أو أغلقتها الإدارة. amount_cents فيها هو المطلوب لا المدفوع */
 export const unopened = (p) => SETTLEABLE.includes(p?.status) && /^(held|closed):/.test(String(p?.note || ''));
+/** استُردّت كلها وهي معلّقة أو مغلقة */
+export const neverOpened = (p) => p?.status === 'refunded' && /^returned:/.test(String(p?.note || ''));
 export const HELD_PAY_AR = 'له دفعة وصل مالها وهي معلّقة لقرارك. اقبلها أو أغلقها من المدفوعات قبل الحذف';
 /** ما يمنع قبول المعلّقة، ونصه ما يفعله المدير بدل القبول: لا مال فيها، أو مال لا يصح جمعه مع الإيراد (عملة أخرى، أو عملية تجريبية) */
 export function acceptBlock(p) {
@@ -73,10 +75,10 @@ export function acceptBlock(p) {
 export const heldLive = (p) => isHeld(p) && /الوضع live/.test(p.note);
 /** ملاحظة العملية كما تُعرض: المعلّقة وما قُرِّر فيها بنصها، وما سواها كما كُتب */
 export function payNoteAr(note, unit = '') {
-  const how = /^(held|accepted|closed):/.exec(String(note || ''))?.[1];
+  const how = /^(held|accepted|closed|returned):/.exec(String(note || ''))?.[1];
   if (!how) return note || '';
   const why = heldReasons(note, unit).join('، ');
-  return { held: `وصل المال ولم يُفتح به شيء: ${why}`, accepted: `قبلتها الإدارة: ${why}`, closed: `أغلقتها الإدارة بلا فتح: ${why}` }[how];
+  return { held: `وصل المال ولم يُفتح به شيء: ${why}`, accepted: `قبلتها الإدارة: ${why}`, closed: `أغلقتها الإدارة بلا فتح: ${why}`, returned: `استُردّت ولم يُفتح بها شيء: ${why}` }[how];
 }
 /** ما دفعه العميل فعلًا من حمولة checkout.completed: order.amount_paid (شامل الضريبة) وorder.tax_amount.
  * غياب المدفوع الكلي null، فيبقى البريد على المبلغ المسجل ولا يُحسب رقم من تخمين */
@@ -145,11 +147,11 @@ export function refundOutcome(pay, rf, type = '', prior = null) {
 // صافي الدفعة المدفوعة بعد ما استُرد منها جزئيًا: الكامل يخرج من الإيراد بحالته، والجزئي يُنقص بمبلغه،
 // فيقرأ الإيراد والمسترد بالمعنى نفسه في الحالتين (مدفوعتان 99 واسترداد 20 من إحداهما: 178 · مسترد 20)
 export const netCents = (p) => Math.max(0, (int(p?.amount_cents) || 0) - Math.min(int(p?.refund_cents) || 0, int(p?.amount_cents) || 0));
-// المستردة التي لم تُسوَّ قط (paid_at فارغ: معلّقة أو مغلقة) لم تدخل الإيراد، فلا تُعدّ في المسترد منه
+// ما استُرد ولم يُفتح به شيء (neverOpened) لم يدخل الإيراد، فلا يُعدّ في المسترد منه
 export function revenueKpis(live) {
   const rows = live || [];
   const paid = rows.filter((x) => x?.status === 'paid');
-  const full = rows.filter((x) => x?.status === 'refunded' && x.paid_at !== null).reduce((t, x) => t + (int(x.amount_cents) || 0), 0);
+  const full = rows.filter((x) => x?.status === 'refunded' && !neverOpened(x)).reduce((t, x) => t + (int(x.amount_cents) || 0), 0);
   const partial = paid.reduce((t, x) => t + ((int(x.amount_cents) || 0) - netCents(x)), 0);
   return { revenue_cents: paid.reduce((t, x) => t + netCents(x), 0), refunds_cents: full + partial };
 }

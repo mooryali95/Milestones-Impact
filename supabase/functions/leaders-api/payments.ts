@@ -9,7 +9,7 @@
 import { alertOps, audit, CONFIG, db, expiresIn, Fail, must, paymentAbandonMail, paymentOwnerMail, paymentReceiptMail, paymentRefundMail, payReminderMail, sendMail } from './core.ts';
 import { ownerNoticeLater } from './notify.ts';
 import { notifySettings, withPaymentFallback } from '../_shared/notify-settings.ts';
-import { acceptBlock, cleanNotify, creemOrderUrl, decidedNote, HELD_LIKE, heldNote, isHeld, SETTLEABLE, ECO_DISCOUNT_ORIGINS, ecoDiscounted, ecoPct, isAbandoned, isExpirable, keepOverpaid, ledgerFields, money, overpaidBy, overpaidNote, overpaidOf, paidTotal, NOTIFY, NOTIFY_KEYS, paymentTimeline, refundFields, netCents, refundOutcome, refundedBefore, refundKey, REMIND_GAP_HOURS, revenueKpis, unopened, whatsappUrl } from './payments-ledger.js';
+import { acceptBlock, cleanNotify, creemOrderUrl, decidedNote, HELD_LIKE, heldNote, isHeld, SETTLEABLE, ECO_DISCOUNT_ORIGINS, ecoDiscounted, ecoPct, isAbandoned, isExpirable, keepOverpaid, neverOpened, ledgerFields, money, overpaidBy, overpaidNote, overpaidOf, paidTotal, NOTIFY, NOTIFY_KEYS, paymentTimeline, refundFields, netCents, refundOutcome, refundedBefore, refundKey, REMIND_GAP_HOURS, revenueKpis, unopened, whatsappUrl } from './payments-ledger.js';
 import { forStats, requireWrite } from './admin.ts';
 import { newAlerts, PRODUCT_WARN, productCheck, taxModeOf } from '../_shared/creem-product.js';
 import { revokeForRefund } from './certificates.ts';
@@ -362,6 +362,8 @@ export async function webhook(raw: string, headers: Headers) {
         const prior = await priorRefunds(pay.id, id, refundKey(id, type, obj));
         // المعلّقة وما أغلقته الإدارة: يُقاس استردادها ويُبلَّغ عنها بما دُفع فعلًا، وما استُرد كله يخرجها من «ينتظرني»
         const shut = unopened(pay);
+        // ومن قبل: استُردت ولم يُفتح بها شيء، فلا إشعار بعدها (نزاع) يمس شهادة فتحها دفع آخر
+        const never = shut || neverOpened(pay);
         const seen = shut ? await paidView(pay) : pay;
         const out = refundOutcome(seen, rf, type, prior.before);
         if (!out.full) {
@@ -372,13 +374,13 @@ export async function webhook(raw: string, headers: Headers) {
           await audit('system', 'creem', 'payment.partially-refunded', 'payments', pay.id, null, { refund_cents: out.cents, total_refunded_cents: out.total, paid_cents: seen.amount_cents, ...(shut ? { unopened: true, currency: seen.currency } : {}) });
         } else {
           const already = pay.status === 'refunded';
-          await db.from('payments').update({ status: 'refunded', refunded_at: new Date().toISOString(), note: keepOverpaid(pay.note, type), ...(shut ? { amount_cents: seen.amount_cents, currency: seen.currency } : {}) }).eq('id', pay.id);
+          await db.from('payments').update({ status: 'refunded', refunded_at: new Date().toISOString(), note: shut ? decidedNote(pay.note, 'returned') : never ? pay.note : keepOverpaid(pay.note, type), ...(shut ? { amount_cents: seen.amount_cents, currency: seen.currency } : {}) }).eq('id', pay.id);
           await saveLedger(pay.id, { ...rf, refund_cents: out.total });
           // إشعار ثانٍ للدفعة نفسها (استرداد ثم نزاع مثلًا) لا يكرر البريد. بعد جزئي سابق يذكر البريد ما تبقى
           if (!already) await notifyRefunded(seen, out.cents, false, !shut).catch((e) => console.error('refund notify', e));
           await revokeFor(pay, 'creem');
           // D05 وسياسة الاسترداد: استرداد رسم البرنامج يلغي الشهادة التي صدرت بعد دفعه، لا شهادة برنامج أتمه قبله
-          if (pay.item === 'program' && pay.participant_id) await revokeForRefund(pay.participant_id, pay.paid_at || pay.created_at || null);
+          if (!never && pay.item === 'program' && pay.participant_id) await revokeForRefund(pay.participant_id, pay.paid_at || pay.created_at || null);
           await audit('system', 'creem', 'payment.refunded', 'payments', pay.id, null, { refund_cents: out.cents, total_refunded_cents: out.total, paid_cents: seen.amount_cents, ...(already ? { repeat: true } : {}) });
         }
       } else {

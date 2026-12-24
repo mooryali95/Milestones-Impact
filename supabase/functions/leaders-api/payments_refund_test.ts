@@ -537,7 +537,7 @@ Deno.test('المعلّقة: ما استُرد كله يخرجها من «ينت
       await send(back('r2', 3000));
       assertEquals([pay.status, pay.refund_cents, pay.amount_cents], ['refunded', 5000, 5000]);
       // لم تدخل الإيراد فلا تُعدّ في المسترد منه، ولا يقال لصاحبها إن شيئًا بقي أو أُقفل
-      assertEquals(revenueKpis([{ ...pay, paid_at: pay.paid_at ?? null }]), { revenue_cents: 0, refunds_cents: 0 });
+      assertEquals(revenueKpis([pay]), { revenue_cents: 0, refunds_cents: 0 });
       assertEquals(mails.filter((m) => m.to[0] === 'sara@example.com').length, 2);
       assert(!mails.some((m) => /ما فتحه هذا الدفع|99\.00/.test(m.html)));
       assertEquals(t.audit_log.find((a) => a.action === 'payment.partially-refunded')?.after.paid_cents, 5000);
@@ -578,6 +578,10 @@ Deno.test('ما أغلقته الإدارة ثم استُرد من Creem: يصي
       await adminHeld(ADMIN, { id: PAY_ID, decision: 'close' });
       await send(JSON.stringify({ id: 'r1', eventType: 'refund.created', object: { id: 'ref_r1', order: 'ord_9', checkout: 'ch_1', refund_amount: 5000 } }));
       assertEquals([pay.status, pay.refund_cents, pay.amount_cents, t.entitlements.length], ['refunded', 5000, 5000, 0]);
+      // شهادته من دفع آخر: لا يلغيها استرداد ما لم يُفتح به شيء، ولا نزاع بعده
+      assertEquals([t.certificates[0].status, pay.note], ['valid', 'returned: المبلغ 5000 أقل من 9900']);
+      await send(JSON.stringify({ id: 'd1', eventType: 'dispute.created', object: { id: 'dis_1', order: 'ord_9', checkout: 'ch_1' } }));
+      assertEquals([t.certificates[0].status, revenueKpis([pay]).refunds_cents], ['valid', 0]);
     });
   } finally { restore(); restoreEnv(); }
 });

@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { date, dateTime, L, STATUS } from '../leaders.js';
 import { Empty, Spinner, useUI } from '../ui.jsx';
-import { acceptBlock, heldReasons, isHeld, money, payNoteAr } from '../../../supabase/functions/leaders-api/payments-ledger.js';
+import { acceptBlock, heldReasons, isHeld, money, payNoteAr, unopened } from '../../../supabase/functions/leaders-api/payments-ledger.js';
 
 export const PAY_ST = { paid: ['مدفوع', 'ok'], pending: ['معلّق', 'warn'], refunded: ['مسترد', 'bad'], failed: ['تعذّر', 'bad'], expired: ['انتهى', ''] };
 
@@ -86,10 +86,11 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
       <div className="la-grid2">
         <section className="la-card">
           <h3>تفاصيل العملية</h3>
-          {row(held ? 'المبلغ المطلوب' : 'المبلغ المدفوع', money(p.amount_cents, cur), true)}
+          {row(unopened(p) ? 'المبلغ المطلوب' : 'المبلغ المدفوع', money(p.amount_cents, cur), true)}
           {row('قبل الضريبة', p.subtotal_cents != null ? money(p.subtotal_cents, cur) : null, true)}
           {row('الضريبة', p.tax_cents != null ? money(p.tax_cents, cur) : null, true)}
-          {row('المسترد', p.refund_cents != null ? money(p.refund_cents, cur) : null, true)}
+          {/* ما لم يُفتح به شيء قد يُدفع بعملة غير المطلوبة: مستردّه بعملته في «ما جرى بترتيبه» */}
+          {row('المسترد', p.refund_cents != null && !unopened(p) ? money(p.refund_cents, cur) : null, true)}
           {row('سبب الاسترداد', p.refund_reason)}
           {row('رقم الطلب', p.order_id, true)}
           {row('رقم المعاملة', p.transaction_id, true)}
