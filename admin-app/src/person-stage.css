@@ -5,7 +5,7 @@
 .dash-body.psn-body { padding: 0; }
 .psn .stg-hero.has-fig { grid-template-columns: minmax(0, 1fr); gap: var(--p30); padding-bottom: var(--s6); }
 .psn .stg-say > div:first-child { min-width: 0; }
-.psn .stg-line { font-size: var(--p-name); font-weight: 400; line-height: 1.35; overflow-wrap: anywhere; }
+.psn .stg-line { font-size: var(--p-name); font-weight: 400; line-height: 1.55; overflow-wrap: anywhere; }
 .psn .stg-sub a { color: inherit; }
 .psn .stg-sub a:hover { color: var(--ui-on-fill); }
 .psn .stg-links-in > .pf-more > .pf-more-btn.labeled { inline-size: auto; block-size: auto; min-inline-size: 0; min-block-size: 36px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ui-on-fill); font-size: var(--fs-md); font-weight: 400; }
