@@ -74,7 +74,7 @@ describe('اللقطة والتثبيت', () => {
     // نقل الجهة والنقل إلى دفعتها يسوّيان الرعاية بدالة واحدة (settleOrgChange، org-move.ts)
     expect(api('org-move.ts')).toMatch(/for \(const id of ids\) pins\.set\(id, await pinSponsorResult\(id\)\)/);
     expect(api('admin.ts')).toMatch(/await settleOrgChange\(a\.email, moved, before/);
-    expect(api('programs.ts')).toMatch(/await settleOrgChange\(a\.email, joined, orgBefore/);
+    expect(api('programs.ts')).toMatch(/await settleOrgChange\(a\.email, \[\.\.\.joined, \.\.\.again\], new Map\(\[\.\.\.orgBefore/);
     expect(api('sponsor.ts')).toMatch(/await pinSponsorFor\(p\.id\)/);
     expect(api('payments.ts')).not.toMatch(/async function pinSponsor\(/);
   });
