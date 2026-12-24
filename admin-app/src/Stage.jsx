@@ -74,9 +74,10 @@ export function StageTabs({ tabs, on, onTab, label, aria }) {
  * @param {{ title: string, back?: { label: string, onClick: () => void }, links?: any, num?: any, unit?: string, say?: any, sub?: any,
  *   nav?: any, more?: any, aria?: string, act?: any, act2?: any, fig?: any, low?: boolean, plain?: boolean, tabs?: any[], on?: string, onTab?: Function, tabsLabel?: string, busy?: boolean }} p
  * nav: ما يحل محل زر الرجوع (تنقل في طابور)، وmore: سطر تحت الوصف، وaria: بادئة معرّفات اللوحات (StageTabs).
+ * headRef: مرجع العنوان لمن ينقل التركيز إليه (التنقل بين السجلات).
  * num وunit: الرقم الكبير واسمه، وsay: جملة بدله. low: مشهد قصير فعله بجوار جملته. plain: بلا خطوط الأوجه
  */
-export function Stage({ title, back, nav, more, aria, links, num, unit, say, sub, act, act2, fig, low, plain, tabs, on, onTab, tabsLabel, busy, id = 'stg-h', className = '' }) {
+export function Stage({ title, back, nav, more, aria, links, num, unit, say, sub, act, act2, fig, low, plain, tabs, on, onTab, tabsLabel, busy, headRef, id = 'stg-h', className = '' }) {
   return (
     <section className={`stg${low ? ' is-low' : ''}${tabs ? ' has-tabs' : ''}${className ? ` ${className}` : ''}`} aria-labelledby={id} aria-busy={busy || undefined}>
       {!plain && <Facets />}
@@ -88,7 +89,7 @@ export function Stage({ title, back, nav, more, aria, links, num, unit, say, sub
         <div className={`stg-hero${fig ? ' has-fig' : ''}`}>
           <div className="stg-say">
             <div>
-              {num != null ? <h2 id={id} className="stg-num"><bdi dir="ltr">{num}</bdi> <span>{unit}</span></h2> : <h2 id={id} className="stg-line" role={busy ? 'status' : undefined}>{say}</h2>}
+              {num != null ? <h2 id={id} className="stg-num"><bdi dir="ltr">{num}</bdi> <span>{unit}</span></h2> : <h2 id={id} ref={headRef} tabIndex={headRef ? -1 : undefined} className="stg-line" role={busy ? 'status' : undefined}>{say}</h2>}
               {sub && <p className="stg-sub">{sub}</p>}
               {more}
             </div>

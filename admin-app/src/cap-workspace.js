@@ -1,17 +1,15 @@
 // ════════════════════════════════════════════════════════════════
 // مساحة عمل المبادرة على الحاسوب (المرحلة هـ): حالة التخطيط والفصل المفتوح في الرابط
 // ════════════════════════════════════════════════════════════════
-// ثلاث مناطق في الحاسوب العريض، والقائمة شريط جانبي يُفتح لوحًا في المتوسط، والهاتف (طبقة الهاتف أو العرض الضيق) كما هو بلا مساحة عمل.
+// الحاسوب: قائمة المبادرات لوح يُفتح من الرأس، والقارئ بجوار الفصول. والهاتف (طبقة الهاتف أو العرض الضيق): القارئ في مكانه ولا لوح.
 import { useEffect, useState } from 'react';
 
-export const WS_WIDE = 1280;
 export const WS_MIN = 900;
 export const CH_PARAM = 'ch';
 
-/** 'three' | 'rail' | 'off' (الهاتف أو الضيق: التخطيط القائم كما هو) */
+/** 'on' | 'off' (الهاتف أو الضيق) */
 export function wsMode(width, phoneUi = false) {
-  if (phoneUi || !(width >= WS_MIN)) return 'off';
-  return width >= WS_WIDE ? 'three' : 'rail';
+  return phoneUi || !(width >= WS_MIN) ? 'off' : 'on';
 }
 
 export const chapterFromQuery = (qs) => new URLSearchParams(String(qs || '')).get(CH_PARAM) || null;

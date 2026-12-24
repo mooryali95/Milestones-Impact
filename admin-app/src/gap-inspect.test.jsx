@@ -7,7 +7,8 @@ import { GAP_PANEL_AR } from '../../supabase/functions/leaders-api/labels.js';
 
 const render = vi.hoisted(() => ({ impl: null }));
 vi.mock('../../shared/capstone-render.js', () => ({ capstoneEmbedHtml: (...a) => render.impl(...a) }));
-const { default: GapInspect, useDocHtml } = await import('./GapInspect.jsx');
+const { useDocHtml, useGapInspect } = await import('./GapInspect.jsx');
+const GapInspect = ({ d }) => { const g = useGapInspect(d); return <>{g.toggle('stg-act')}<button type="button" onClick={g.inspect} data-testid="gap-inspect-btn">فحص</button>{g.panel}{g.dialog}</>; };
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root, host;

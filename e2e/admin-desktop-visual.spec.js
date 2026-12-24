@@ -5,6 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { TABS } from '../admin-app/src/leaders-tabs.js';
+import { capTab } from './support/cap-tabs.js';
 
 // E2E_ADMIN_URL: خادم محلي آخر للوحة حين يشغل المنفذ 4303 خادم جلسة أخرى (التطوير وحده؛ CI لا يضبطه)
 const BASE = process.env.E2E_ADMIN_URL || 'http://localhost:4303/';
@@ -130,6 +131,7 @@ test.describe('حارس الحاسوب البصري 1440×900', () => {
 
   test('leaders/capstones/p01 لوحة الفصول', async ({ page }) => {
     await capstonePage(page);
+    await capTab(page, 'الفصول');
     await expect(page.getByTestId('chapter-title-jump').first()).toBeVisible();
     await snap(page, 'leaders-capstone-detail.png');
   });

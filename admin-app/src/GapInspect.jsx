@@ -50,38 +50,41 @@ function Inspect({ d, onClose }) {
   return <DocInspect html={html} err={err} name={d.doc?.meta?.initiative || ''} onClose={onClose} side={(jump) => <AdminGapPanel d={d} onJump={jump} gapsFirst />} />;
 }
 
-/** زرا «الوثيقة» و«فحص» ولوح الوثيقة تحت رأس المبادرة */
-export default function GapInspect({ d }) {
+/**
+ * «الوثيقة» داخل الصفحة و«فحص» ملء الشاشة: أجزاء تضعها الصفحة في مواضعها (الفعل في الرأس، واللوح في «الفصول»)
+ * @param {any} d @param {{ onOpen?: () => void }} [o] onOpen: رابط فتح الوثيقة من مكان آخر، فتُظهر الصفحة قسمها قبل التمرير
+ */
+export function useGapInspect(d, { onOpen = null } = {}) {
   const [view, setView] = useState(false);
   const [inspect, setInspect] = useState(false);
-  const btn = useRef(null);
+  const from = useRef(null);
   const [at, setAt] = useState(null);
-  const { html, err } = useDocHtml(d.doc, view);
+  const { html, err } = useDocHtml(d?.doc, view);
   // روابط لوحة الفصول والفحوص (openDocAt): تفتح «الوثيقة» هنا وتقفز إلى الحقل أو الفصل نفسه، لا القارئ
   // اللوح المغلق يُفتح ويُمرَّر إليه حتى تجهز الوثيقة فتقفز هي؛ والمفتوح تقفز وثيقته وحدها، فلا يلغي تمريرُ اللوح القفزةَ
   const viewRef = useRef(view);
   viewRef.current = view;
+  const openRef = useRef(onOpen);
+  openRef.current = onOpen;
   useEffect(() => listenDocOpen((t) => {
     const was = viewRef.current;
+    openRef.current?.();
     setView(true);
     setAt({ ...t, n: Date.now() });
     if (!was) requestAnimationFrame(() => document.getElementById('gap-doc-view')?.scrollIntoView?.({ block: 'start' }));
   }), []);
-  return (
-    <>
-      <span className="la-row gap-actions">
-        <button type="button" className="btn-sm ghost" aria-expanded={view} aria-controls="gap-doc-view" onClick={() => setView((v) => !v)} data-testid="gap-doc-btn">{view ? GAP_PANEL_AR.docHide : GAP_PANEL_AR.docView}</button>
-        <button ref={btn} type="button" className="btn-sm ghost" onClick={() => setInspect(true)} data-testid="gap-inspect-btn">{GAP_PANEL_AR.inspect}</button>
-      </span>
-      {view && (
-        <section className="la-card gap-doc" id="gap-doc-view" aria-label={GAP_PANEL_AR.docView} data-testid="gap-doc-view">
-          <div>{html ? <DocFrame html={html} at={at} channel={VIEW_CH} /> : <p className="la-muted" role="status">{err || GAP_PANEL_AR.rendering}</p>}</div>
-          <aside><AdminGapPanel d={d} onJump={html ? jumpView : null} /></aside>
-        </section>
-      )}
-      {inspect && <Inspect d={d} onClose={() => { setInspect(false); requestAnimationFrame(() => btn.current?.focus()); }} />}
-    </>
-  );
+  return {
+    view,
+    inspect: (e) => { from.current = e?.currentTarget || null; setInspect(true); },
+    toggle: (className, label = GAP_PANEL_AR.docView) => <button type="button" className={className} aria-expanded={view} aria-controls="gap-doc-view" onClick={() => setView((v) => !v)} data-testid="gap-doc-btn">{view ? GAP_PANEL_AR.docHide : label}</button>,
+    panel: view && (
+      <section className="la-card gap-doc" id="gap-doc-view" aria-label={GAP_PANEL_AR.docView} data-testid="gap-doc-view">
+        <div>{html ? <DocFrame html={html} at={at} channel={VIEW_CH} /> : <p className="la-muted" role="status">{err || GAP_PANEL_AR.rendering}</p>}</div>
+        <aside><AdminGapPanel d={d} onJump={html ? jumpView : null} /></aside>
+      </section>
+    ),
+    dialog: inspect && <Inspect d={d} onClose={() => { setInspect(false); requestAnimationFrame(() => from.current?.focus()); }} />,
+  };
 }
 
 /** «تقرير الفجوات» في قائمة التنزيل: PDF من gapReportDoc بمسار التنزيل الواحد ومؤشره */

@@ -2,6 +2,7 @@
 // يُرسله، بشريط «مسودة لم تُرسل · آخر تعديل …» وإطار مميز، للقراءة وحدها بلا ملاحظة ولا «قرأت». والعداد المقسوم «مُرسلة · مسودة».
 // سطح المكتب والهاتف 390
 import { test, expect } from '@playwright/test';
+import { capTab } from './support/cap-tabs.js';
 
 const ADMIN = 'http://localhost:4303/';
 const T0 = '2026-12-01T10:00:00Z';
@@ -33,6 +34,7 @@ async function open(page) {
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.evaluate(() => { location.hash = '#/leaders/capstones/p1'; });
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
+  await capTab(page, 'الفصول');
 }
 const row = (page, k) => page.locator(`.cps-secs li[data-chapter="${k}"]`);
 

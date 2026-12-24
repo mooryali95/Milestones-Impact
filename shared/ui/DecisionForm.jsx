@@ -67,7 +67,7 @@ export { RubricLevels };
 
 // الرأي الآلي لكل الأبعاد معًا بعد اكتمال التقدير: المستوى والثقة والشواهد والفجوات، وسطر سبب لاختلاف بمستويين أو أكثر،
 // وإدراج الفجوات في ملاحظة البعد مسودة يحررها المراجع. لا يصل المشارك منه إلا ما أبقاه المراجع في ملاحظته
-function AiPanel({ panel, rubric, scores, first, reasons, onReason, notes, onInsert, ui }) {
+export function AiPanel({ panel, rubric, scores, first, reasons, onReason, notes, onInsert, ui }) {
   const [done, setDone] = useState('');
   const rows = rubric.map((r) => ({ r, x: aiFor(panel, r.key, scores[r.key], first[r.key]) })).filter((y) => y.x);
   if (!rows.length) return null;
@@ -106,18 +106,20 @@ function AiPanel({ panel, rubric, scores, first, reasons, onReason, notes, onIns
  * @param {(ask: string, o: any) => Promise<boolean>} p.confirm
  * @param {(r: any, o: { decision: string, andNext: boolean }) => void} p.onDone
  * @param {((r: any) => void)|null} [p.onLost] أُرسل المعلّق بعد مغادرة النموذج ولم يُحفظ: لا مكان هنا يقوله، فتقوله الصفحة باسم صاحبه
+ * @param {((x: any) => any)|null} [p.view] عرض آخر للنموذج نفسه (شاشة التقييم في الإدارة، DecisionStage.jsx): يستلم الحالة والأفعال كلها. ومعه يبدأ النموذج بالتقييم، ولا يُحفظ قرار لم يختره أحد
  * @param {((state: 'wait'|'undone'|'saved'|'failed', o: { left: boolean }) => void)|null} [p.onTrack] حال القرار لمن يعرض الطابور حوله (left: بعد المغادرة)
  */
 export default function DecisionForm({
   role, pid, rubric = [], priority = null, ai = null, round = null, changeRequest = null, submit, confirm, onDone, onStale = null, onFailed = null,
   hasNext = false, disabled = false, ui = DECISION_UI_APP, initial = null, top = null, onClose = null, globalKeys = false, onNextDoc = null,
   inlineErrors = true, endorse = false, acceptAsk = null, acceptLabel = null, acceptExtra = null, acceptBody = null, acceptBlocked = null, weightNote = null,
-  selfScores = null, undoMs = 0, keys = true, templates = false, onScores = null, onLost = null, onTrack = null,
+  selfScores = null, undoMs = 0, keys = true, templates = false, onScores = null, onLost = null, onTrack = null, view = null,
 }) {
   const key = draftKey(role, pid);
   const saved = useMemo(() => unpackDraft(store()?.getItem(key) ?? null, rubric), [key, rubric.map((r) => r.key).join(',')]);
   const seed = saved || {};
-  const [decision, setDecision] = useState(seed.decision || null);
+  const [picked, setDecision] = useState(seed.decision || null);
+  const decision = picked || (view ? 'accept' : null);
   const [scores, setScores] = useState(() => seed.scores || { ...(initial?.scores || {}) });
   // التقييم الجاري قبل الحفظ للوحة الفجوات بجواره (تقييمك الحالي)، لا يُحفظ ولا يُرسل بهذا
   useEffect(() => { onScores?.(scores); }, [scores]);
@@ -167,10 +169,11 @@ export default function DecisionForm({
     const s = store();
     if (!s) return undefined;
     const t = setTimeout(() => {
-      try { if (draftWorth(state)) s.setItem(key, packDraft(state)); else s.removeItem(key); } catch { /* مخزن ممتلئ أو ممنوع */ }
+      const st = { ...state, decision: picked };
+      try { if (draftWorth(st)) s.setItem(key, packDraft(st)); else s.removeItem(key); } catch { /* مخزن ممتلئ أو ممنوع */ }
     }, 400);
     return () => clearTimeout(t);
-  }, [key, decision, scores, notes, note, why, reasons, first, req]);
+  }, [key, picked, scores, notes, note, why, reasons, first, req]);
   const clearDraft = () => { try { store()?.removeItem(key); } catch { /* لا شيء */ } };
   const reset = () => {
     clearDraft();
@@ -290,6 +293,13 @@ export default function DecisionForm({
   const noteLabel = decision === 'accept' ? T.noteAccept : decision === 'request' ? T.noteRequest : T.noteReturn;
   const tone = { accept: 'ok', return: 'warn', request: 'info' };
   const hint = { accept: T.acceptHint, return: T.returnHint, request: T.requestHint };
+  if (view) {
+    return view({
+      root, onKeyDown: globalKeys ? undefined : onKey, pid, ui, top, disabled, locked, busy, pending, undo, sendNow, progress, err, say, restored, reset, help, setHelp, keys,
+      decision, decisions, pickDecision, exceptional, round, roundLine, rubric, priority, scores, setLevel, cur, setCur, critRefs, notes, setNotes, note, setNote, noteRef, noteLabel,
+      why, setWhy, req, setReq, changeRequest, check, run, sendLabel, hasNext, acceptExtra, weightNote, selfScores: selfShown ? selfScores : null, ai, revealed, reasons, setReasons, first, templates,
+    });
+  }
   return (
     <div ref={root} className="dz" aria-label="مراجعة وثيقة المبادرة" data-qbusy={busy ? '' : undefined} data-decision={decision || ''} onKeyDown={globalKeys ? undefined : onKey}>
       {top}
