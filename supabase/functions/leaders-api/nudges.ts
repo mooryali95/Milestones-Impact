@@ -116,8 +116,9 @@ export async function sendNudges(sender: Sender, ids: string[]) {
     const now = new Date().toISOString();
     // البريد أولًا ثم السجل: تذكير تعذّر بريده لا يُكتب مرسَلًا ولا يستهلك الحد، ولا يوقف بقية الدفعة.
     // ما دخل الطابور (سقف اليوم أو تعذّر عابر) يخرج آليًّا، فيُحسب مرسَلًا
+    let r: Awaited<ReturnType<typeof sendMail>>;
     try {
-      await sendMail(p.email, nudge.subject, nudgeMail(p.full_name, nudge.subject, nudge.text, sign), [], { category: 'reminders', kind: 'bulk', ref: `participant:${p.id}`, topic: 'nudge' });
+      r = await sendMail(p.email, nudge.subject, nudgeMail(p.full_name, nudge.subject, nudge.text, sign), [], { category: 'reminders', kind: 'bulk', ref: `participant:${p.id}`, topic: 'nudge' });
     } catch (e) {
       if (!(e instanceof Fail)) throw e;
       console.error('nudge mail failed:', (e as any).code || (e as Error).message);
@@ -127,7 +128,7 @@ export async function sendNudges(sender: Sender, ids: string[]) {
     if (ledger) {
       const row = {
         participant_id: p.id, sender: sender.kind, sender_label: sender.label, sender_ref: sender.ref || null,
-        stage_key: nudge.key, stage_title: nudge.stage, step: nudge.step, channels: ['email', 'banner'], subject: nudge.subject, body: nudge.text, snapshot: nudge.snapshot,
+        stage_key: nudge.key, stage_title: nudge.stage, step: nudge.step, channels: r === 'muted' || r === 'bounced' || r === 'capped' ? ['banner'] : ['email', 'banner'], subject: nudge.subject, body: nudge.text, snapshot: nudge.snapshot,
       };
       let { error } = await db.from('nudges').insert(row);
       // قبل ترحيل 20261130200000 لا يقبل القيد نوع «expert»، فيُسجل باسم المرشد كما كان (sender_label يحفظ الاسم)

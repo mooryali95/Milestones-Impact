@@ -8,8 +8,9 @@ import type { Admin } from './admin.ts';
 import { listed } from './counting.ts';
 import { cohortMemberIds } from './programs.ts';
 import { missingTable } from './missing-column.ts';
-import { mailBudget } from './mail-center.js';
-import { mailCounts } from '../_shared/mail.ts';
+import { deliveryAr, mailBudget } from './mail-center.js';
+import { addressHash, mailCounts } from '../_shared/mail.ts';
+import { broadcastDelivery, stoppedHashes } from './mail-delivery.ts';
 import { BROADCAST_AUDIENCE, BROADCAST_MAX, BROADCAST_SKIP, BROADCAST_TARGET, cleanAudience, cleanMessageDraft, skipReason, tallyResults } from './broadcast.js';
 
 // deno-lint-ignore no-explicit-any
@@ -79,7 +80,11 @@ async function resolve(a: Audience, channel: string) {
     else to.push(p);
   }
   if (to.length > BROADCAST_MAX) throw new Fail(`المستلمون ${to.length}، والحد ${BROADCAST_MAX} في الإرسال الواحد. أرسل لكل مجموعة وحدها.`, 400, 'too_many');
-  return { to, skipped, label, muted: channel === 'both' ? to.filter((p) => muted.has(p.id)).length : 0 };
+  // من ارتدّ بريده يصله في المنصة وحدها. تعذّر قراءته لا يوقف: الإرسال نفسه يفحصه
+  const stop = channel === 'platform' ? new Set<string>() : await stoppedHashes().catch(() => new Set<string>());
+  let bounced = 0;
+  if (stop.size) for (const p of to) if (!muted.has(p.id) && stop.has(await addressHash(p.email))) bounced++;
+  return { to, skipped, label, bounced, muted: channel === 'both' ? to.filter((p) => muted.has(p.id)).length : 0 };
 }
 
 const mailFor = (name: string | null, d: Draft) => {
@@ -91,10 +96,10 @@ const mailFor = (name: string | null, d: Draft) => {
 export async function preview(_a: Admin, b: Row) {
   const aud = parsed<Audience>(cleanAudience(b.audience)), d = parsed<Draft>(cleanMessageDraft(b));
   const [r, counts] = await Promise.all([resolve(aud, d.channel), d.channel === 'platform' ? null : mailCounts(db)]);
-  const mails = d.channel === 'platform' ? 0 : r.to.length - r.muted;
+  const mails = d.channel === 'platform' ? 0 : r.to.length - r.muted - r.bounced;
   const left = counts ? mailBudget(counts, CONFIG.mailDailyCap).nonCodeLeft : null;
   return {
-    success: true, count: r.to.length, label: r.label, names: r.to.slice(0, 200).map((p) => p.full_name || 'بلا اسم'), skipped: r.skipped, muted: r.muted,
+    success: true, count: r.to.length, label: r.label, names: r.to.slice(0, 200).map((p) => p.full_name || 'بلا اسم'), skipped: r.skipped, muted: r.muted, bounced: r.bounced,
     mails, later: left == null ? 0 : Math.max(0, mails - left), html: r.to.length ? mailFor(r.to[0].full_name, d) : null,
   };
 }
@@ -136,7 +141,10 @@ async function deliver(id: string) {
   const byId = new Map((people as Row[]).map((p) => [p.id, p]));
   for (const { participant_id: pid } of left as Row[]) {
     const result = await deliverOne(row, byId.get(pid) || null);
-    const { error } = await db.from('admin_broadcast_recipients').update({ result }).eq('broadcast_id', id).eq('participant_id', pid);
+    const save = (v: string) => db.from('admin_broadcast_recipients').update({ result: v }).eq('broadcast_id', id).eq('participant_id', pid);
+    let { error } = await save(result);
+    // قبل ترحيل 20261224130000 لا يقبل القيد «capped»: وصله في المنصة وحدها، فيُكتب بها
+    if (error?.code === '23514') ({ error } = await save('platform'));
     // نتيجة لا تُحفظ تعني أن المهمة الساعية سترسل ثانية: نقف عند أول تعذّر فلا يتكرر على أكثر من واحد
     if (error) throw new Error(`broadcast result: ${error.message}`);
   }
@@ -152,7 +160,7 @@ async function deliverOne(row: Row, p: Row | null) {
       kind: 'bulk', category: 'journey', ref: `participant:${p.id}`, noteRef: `broadcast:${row.id}`,
       topic: platform ? 'broadcast-platform' : 'broadcast', note: row.channel !== 'email',
     });
-    return platform ? 'platform' : r === 'queued' ? 'queued' : r === 'muted' ? 'muted' : 'sent';
+    return platform ? 'platform' : r === 'queued' ? 'queued' : r === 'muted' || r === 'bounced' || r === 'capped' ? r : 'sent';
   } catch (e) { console.error('broadcast mail:', (e as Error)?.message || e); return 'failed'; }
 }
 
@@ -175,6 +183,7 @@ export async function log(_a: Admin, b: Row) {
   if (missingTable(got.error)) return { success: true, ready: false, items: [] };
   const items = must(got) as Row[];
   const rec = await allFor(items.map((x) => x.id), () => db.from('admin_broadcast_recipients').select('broadcast_id, participant_id, result').order('broadcast_id').order('participant_id'), 'broadcast_id') as Row[];
+  const deliveryOf = await broadcastDelivery(items);
   const of = new Map<string, Row[]>();
   for (const r of rec) of.set(r.broadcast_id, [...(of.get(r.broadcast_id) || []), r]);
   // الاسم لمن أُرسل إليه وحده، ولمستلمي التنبيه المفتوح. من حُذف حسابه لا يظهر
@@ -186,7 +195,10 @@ export async function log(_a: Admin, b: Row) {
     items: items.map((x) => {
       const l = of.get(x.id) || [];
       const who = x.audience_label || (l.length === 1 ? names.get(l[0].participant_id) : null) || `${x.recipients} ${BROADCAST_AUDIENCE.people}`;
-      return { ...x, who, tally: tallyResults(l), ...(b.id ? { people: l.map((r) => ({ name: names.get(r.participant_id) || 'بلا اسم', result: r.result })) } : {}) };
+      const states = l.map((r) => (r.result === 'sent' || r.result === 'queued' ? deliveryOf(x, r.participant_id) : null));
+      const delivery: Record<string, number> = {};
+      for (const s of states) if (s) delivery[s] = (delivery[s] || 0) + 1;
+      return { ...x, who, tally: tallyResults(l), delivery, ...(b.id ? { people: l.map((r, i) => ({ name: names.get(r.participant_id) || 'بلا اسم', result: r.result, delivery: states[i] ? deliveryAr(states[i]) : null })) } : {}) };
     }),
   };
 }

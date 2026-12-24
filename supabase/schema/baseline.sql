@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261224120000_leaders_instruments_v6
+-- as-of migration: 20261224130000_leaders_mail_delivery
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -52,7 +52,7 @@ create table if not exists leaders.admin_broadcast_recipients (
   broadcast_id uuid not null,
   participant_id uuid not null,
   result text,
-  constraint admin_broadcast_recipients_result_check CHECK ((result = ANY (ARRAY['sent'::text, 'queued'::text, 'platform'::text, 'muted'::text, 'failed'::text]))),
+  constraint admin_broadcast_recipients_result_check CHECK ((result = ANY (ARRAY['sent'::text, 'queued'::text, 'platform'::text, 'muted'::text, 'failed'::text, 'bounced'::text, 'capped'::text]))),
   constraint admin_broadcast_recipients_pkey PRIMARY KEY (broadcast_id, participant_id)
 );
 
@@ -1971,6 +1971,10 @@ create table if not exists leaders.mail_events (
   to_hash text,
   subject text,
   mail_type text,
+  delivery text,
+  delivery_at timestamp with time zone,
+  delivery_cleared_at timestamp with time zone,
+  constraint mail_events_delivery_len CHECK ((char_length(delivery) <= 30)),
   constraint mail_events_kind_check CHECK ((kind = ANY (ARRAY['code'::text, 'alert'::text, 'notify'::text, 'bulk'::text, 'contact'::text]))),
   constraint mail_events_mail_type_len CHECK ((char_length(mail_type) <= 40)),
   constraint mail_events_ref_check CHECK ((char_length(ref) <= 100)),

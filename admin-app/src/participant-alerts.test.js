@@ -34,14 +34,14 @@ describe('الفهرس', () => {
 describe('الإعدادات', () => {
   it('المجموعة للمدير الأعلى والمالك ولها لوحتها، والتحقق يرفض ما لا يُسمح به', () => {
     expect(SETTINGS.participant_alerts).toMatchObject({ super: true, panel: 'mailcenter' });
-    expect(DEFAULTS.participant_alerts).toEqual({ rows: {}, auto_enabled: true, gap_days: 3, never_max: 2 });
+    expect(DEFAULTS.participant_alerts).toEqual({ rows: {}, auto_enabled: true, gap_days: 3, never_max: 2, day_max: 2 });
     expect(cleanGroup('participant_alerts', { rows: { 'capstone-notes': 'off' } }).ok).toBe(false);
     expect(cleanGroup('participant_alerts', { rows: [] }).ok).toBe(false);
     expect(cleanGroup('participant_alerts', { never_max: 6 }).ok).toBe(false);
   });
   it('مخزن تالف يعود حقله إلى الافتراضي', () => {
     expect(resolveSettings([{ key: 'participant_alerts', value: { rows: { nudge: 'off' }, gap_days: 'x', never_max: 0 } }]).participant_alerts)
-      .toEqual({ rows: {}, auto_enabled: true, gap_days: 3, never_max: 0 });
+      .toEqual({ rows: {}, auto_enabled: true, gap_days: 3, never_max: 0, day_max: 2 });
   });
 });
 
