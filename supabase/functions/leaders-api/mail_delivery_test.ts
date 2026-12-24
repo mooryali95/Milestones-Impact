@@ -133,3 +133,22 @@ Deno.test('قبل الترحيل: البريد كما كان، والقائمة 
     assertEquals([mails.length, t.admin_broadcast_recipients[0].result, !!t.admin_broadcasts[0].finished_at], [2, 'platform', true]);
   }, {}, { fail });
 });
+
+Deno.test('مركز البريد بمفتاح للإرسال وحده: الحالة من السجل، وحال التفعيل ورابطه بلا سر', async () => {
+  const MC = await import('./mail-center.ts');
+  const KEY = 'LEADERS_RESEND_WEBHOOK_SECRET', at = ago(0);
+  await world(async (_t, _m, last) => {
+    Object.assign(last, { x: 401, y: 401 });
+    const off = await MC.trace(ADMIN, { email: TO }) as Row;
+    assertEquals([off.delivery_readable, off.events.map((e: Row) => e.delivery?.event ?? null)], [false, ['bounced', null]]);
+    assert(off.diagnosis.title.includes('ارتدّت') && !('to_hash' in off.events[0]) && !('stored' in off.events[0]));
+    assertEquals((await MC.center(ADMIN) as Row).delivery.hook, false);
+    Deno.env.set(KEY, 'whsec_c2VjcmV0');
+    try {
+      assertEquals((await MC.trace(ADMIN, { email: TO }) as Row).delivery_readable, true);
+      const d = (await MC.center(ADMIN) as Row).delivery;
+      assertEquals([d.hook, d.last_at, d.url.endsWith('/functions/v1/leaders-hooks?p=resend'), d.events.includes('email.bounced')], [true, at, true, true]);
+      assert(!JSON.stringify(d).includes('c2VjcmV0'));
+    } finally { Deno.env.delete(KEY); }
+  }, { mail_events: [await event(TO, { resend_id: 'x', delivery: 'bounced', delivery_at: at }), await event(TO, { resend_id: 'y', created_at: ago(2) })], org_coordinators: [] });
+});

@@ -100,3 +100,86 @@ Deno.test('الإلغاء بنقرة من برنامج البريد: POST بلا
     });
   } finally { fake.restore(); }
 });
+
+// ── حالة تسليم البريد من Resend (mail-delivery.ts) ──
+const RS = btoa('resend-signing-secret');
+async function svix(raw: string, { key = RS, at = Date.now(), extra = '' } = {}): Promise<Record<string, string>> {
+  const t = String(Math.floor(at / 1000));
+  const k = await crypto.subtle.importKey('raw', Uint8Array.from(atob(key), (c) => c.charCodeAt(0)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const s = new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(`msg_1.${t}.${raw}`)));
+  return { 'svix-id': 'msg_1', 'svix-timestamp': t, 'svix-signature': `${extra}v1,${btoa(String.fromCharCode(...s))}` };
+}
+const event = (type: string, email_id: unknown = 're_1', more = {}) => JSON.stringify({ type, created_at: new Date().toISOString(), data: { email_id, to: ['someone@other.test'], subject: 'سرّي', ...more } });
+const mail = (delivery: string | null = null) => ({ mail_events: [{ id: 1, resend_id: 're_1', status: 'sent', delivery, delivery_at: null }] as any[] });
+const { HOOK_WAIT } = await import('../leaders-api/mail-delivery.ts');
+HOOK_WAIT.ms = 0;
+async function withSecret(v: string | null, fn: () => Promise<void>) {
+  if (v) Deno.env.set('LEADERS_RESEND_WEBHOOK_SECRET', v); else Deno.env.delete('LEADERS_RESEND_WEBHOOK_SECRET');
+  try { await fn(); } finally { Deno.env.delete('LEADERS_RESEND_WEBHOOK_SECRET'); }
+}
+const mailWrites = (w: any[]) => w.filter((x) => x.table === 'mail_events' && x.ids?.length);
+
+Deno.test('Resend: بلا سر 503، وتوقيع غائب أو مزوّر أو قديم أو بجسم معدّل 401، ولا كتابة', async () => {
+  const raw = event('email.bounced');
+  await withSecret(null, async () => { const t = mail(); const r = await call(req('resend', raw, await svix(raw)), t); assertEquals([r.status, r.body.code, t.mail_events[0].delivery], [503, 'config', null]); });
+  await withSecret(`whsec_${RS}`, async () => {
+    for (const h of [{}, await svix(raw, { key: btoa('other') }), await svix(raw, { at: Date.now() - 6e5 }), await svix(raw, { at: Date.now() + 6e5 }), await svix(event('email.delivered')), { ...await svix(raw), 'svix-signature': 'v1,%%%' }] as Record<string, string>[]) {
+      const t = mail(); const r = await call(req('resend', raw, h), t);
+      assertEquals([r.status, r.body, t.mail_events[0].delivery], [401, { success: false, code: 'signature' }, null]);
+    }
+    const big = 'x'.repeat(100_001);
+    assertEquals((await call(req('resend', big, await svix(big)))).status, 413);
+    assertEquals((await call(req('resend', 'not json', await svix('not json')))).status, 400);
+  });
+});
+
+Deno.test('Resend: الحالة تُكتب، والتكرار بلا أثر، والتوقيعان أثناء تدوير السر يُقبلان', async () => {
+  await withSecret(`whsec_${RS}`, async () => {
+    const raw = event('email.bounced', 're_1', { bounce: { type: 'Permanent' } }); const t = mail();
+    const h = await svix(raw, { extra: 'v1,AAAA ' });
+    assertEquals((await call(req('resend', raw, h), t)).status, 200);
+    assertEquals([t.mail_events[0].delivery, !!t.mail_events[0].delivery_at], ['bounced', true]);
+    assertEquals(mailWrites((await call(req('resend', raw, h), t)).writes), []);
+  });
+});
+
+Deno.test('Resend: الأقوى يغلب أيًّا كان ترتيب الوصول، والارتداد المؤقت لا يوقف العنوان', async () => {
+  const cases: [string | null, string, Record<string, unknown>, string][] = [
+    ['bounced', 'email.delivered', {}, 'bounced'], ['delivered', 'email.delivery_delayed', {}, 'delivered'], ['delivery_delayed', 'email.delivered', {}, 'delivered'],
+    ['delivered', 'email.complained', {}, 'complained'], ['unknown', 'email.suppressed', {}, 'suppressed'], [null, 'email.bounced', { bounce: { type: 'Transient' } }, 'failed'],
+  ];
+  await withSecret(`whsec_${RS}`, async () => {
+    for (const [was, type, more, want] of cases) {
+      const raw = event(type, 're_1', more), t = mail(was);
+      assertEquals((await call(req('resend', raw, await svix(raw)), t)).status, 200);
+      assertEquals(t.mail_events[0].delivery, want, `${was} ثم ${type}`);
+    }
+  });
+});
+
+Deno.test('Resend: بريد مشروع آخر وحدث لا يعنينا يُردّ عليهما بالقبول بلا حفظ ولا أثر في السجل', async () => {
+  const lines: string[] = []; const real = { log: console.log, error: console.error, warn: console.warn };
+  for (const k of ['log', 'error', 'warn'] as const) console[k] = (...a: unknown[]) => { lines.push(a.join(' ')); };
+  try {
+    await withSecret(`whsec_${RS}`, async () => {
+      for (const raw of [event('email.bounced', 're_foreign'), event('email.received'), event('email.opened'), event('email.bounced', { a: 1 }), 'null']) {
+        const t = mail(); const r = await call(req('resend', raw, await svix(raw)), t);
+        assertEquals([r.status, r.body, t.mail_events.length, t.mail_events[0].delivery], [200, { success: true }, 1, null]);
+        assertEquals(r.writes.filter((w: any) => w.kind !== 'update' || w.ids?.length), []);
+      }
+    });
+  } finally { Object.assign(console, real); }
+  assertEquals(lines.filter((l) => l.includes('other.test') || l.includes('سرّي')), []);
+});
+
+Deno.test('Resend: إشعار سبق كتابة صف رسالته يُطبَّق بعد لحظة، وتعذّر القاعدة 500 فيعيد المزوّد', async () => {
+  await withSecret(`whsec_${RS}`, async () => {
+    const raw = event('email.delivered'); const t = { mail_events: [] as any[] };
+    HOOK_WAIT.ms = 60;
+    const timer = setTimeout(() => t.mail_events.push(mail().mail_events[0]), 20);
+    try { assertEquals((await call(req('resend', raw, await svix(raw)), t)).status, 200); } finally { clearTimeout(timer); HOOK_WAIT.ms = 0; }
+    assertEquals(t.mail_events[0].delivery, 'delivered');
+    const fake = installFake(mail(), { fail: (table: string) => (table === 'mail_events' ? { message: 'down' } : null) });
+    try { await withNet(async () => assertEquals((await handle(req('resend', raw, await svix(raw)))).status, 500)); } finally { fake.restore(); }
+  });
+});
