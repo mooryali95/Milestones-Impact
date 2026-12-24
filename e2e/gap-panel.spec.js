@@ -5,6 +5,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { GAP_PANEL_AR } from '../supabase/functions/leaders-api/labels.js';
 import { SECOND_AR } from '../supabase/functions/leaders-api/capstone-second.js';
+import { capTab } from './support/cap-tabs.js';
 
 const PORTAL = 'http://localhost:4304/x';
 const ADMIN = 'http://localhost:4303/';
@@ -140,6 +141,7 @@ test('الإدارة: «الوثيقة» داخل الصفحة بلوحة الف
   let popups = 0;
   page.on('popup', () => { popups += 1; });
   await admin(page);
+  await capTab(page, 'الفصول');
   await page.getByTestId('gap-doc-btn').click();
   const view = page.getByTestId('gap-doc-view');
   await expect(view.getByTestId('gap-panel')).toHaveAttribute('data-role', 'admin');
@@ -193,6 +195,7 @@ const adminHit = (page, id) => page.waitForFunction((want) => {
 test('لوحة الفصول: العنوان والشارة ورابط الحقل الناقص الفارغ تفتح «الوثيقة» على موضعها، والمسودة المخفية بلا روابط', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await admin(page, SECS, EMPTY_DOC);
+  await capTab(page, 'الفصول');
   const row = page.locator('.cps-secs li[data-chapter="options-analysis"]');
   await expect(row.getByTestId('chapter-title-jump')).toBeVisible();
   // لا عنصر تفاعلي داخل summary (قرار المالك 2026-12-18): القفزتان في رأس الصف بجوار الطي
@@ -263,8 +266,8 @@ test('الرأي الثاني: الوثيقة بجوار النموذج بلا �
 test('مسيرة الوثيقة (الإدارة): رابط الحقل في المقارنة يقفز إلى sec-<فصل>-<حقل> في «الوثيقة»، والفصل المخفي بلا روابط', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await admin(page);
+  await capTab(page, 'النسخ والسجل');
   const jr = page.getByTestId('doc-journey-admin');
-  await jr.locator('summary').click();
   const diff = jr.getByTestId('journey-diff');
   await expect(diff).toBeVisible();
   for (const d of await diff.locator('details').all()) await d.evaluate((e) => { e.open = true; });
@@ -273,6 +276,7 @@ test('مسيرة الوثيقة (الإدارة): رابط الحقل في ال�
   await diff.locator('[data-testid="journey-field-jump"][data-section="options-analysis"]').click();
   await expect(page.getByTestId('gap-doc-view')).toBeVisible();
   await adminHit(page, 'sec-options-analysis-criteria');
+  await capTab(page, 'النسخ والسجل');
   await diff.locator('[data-testid="journey-chapter-jump"][data-section="options-analysis"]').click();
   await page.waitForFunction(() => { const d = document.querySelector('[data-testid="gap-doc-view"] iframe')?.contentDocument; const a = d?.getElementById('ch-options-analysis'); return !!a && (a.nextElementSibling || a).hasAttribute('data-gap-last'); }, null, { timeout: 15000 });
   await glShot(page, 'admin-journey-jump');

@@ -42,7 +42,7 @@ const okBtn = (page) => confirmDialog(page).getByRole('button', { name: /^(تأ�
 test('قيد البناء: الشرح، وقرار البطاقة بسبب وتأكيد، والتذكير', async ({ page }) => {
   const { calls, panel } = await open(page, 'draft');
   await expect(panel).toContainText('فلا تقييم ولا إعادة لها قبل أن يقدّمها المشارك');
-  await expect(panel).toContainText('ينتظر الفعل من: المراجع');
+  await expect(page.getByTestId('cps-next')).toContainText('بطاقتها تنتظر قرارك');
   await expect(panel).toContainText('الوثيقة الحية');
   await expect(panel).toContainText('الفصل الذي لم يسلّمه المشارك بعد');
   const approve = panel.getByRole('button', { name: 'اعتمد البطاقة' });
@@ -60,10 +60,10 @@ test('قيد البناء: الشرح، وقرار البطاقة بسبب وت�
 
 test('مُرسلة: نموذج المراجعة داخل اللوحة، وتأكيد يلخص الدرجات قبل القبول', async ({ page }) => {
   const { calls, panel } = await open(page, 'submitted');
-  await expect(panel).toContainText('بانتظار القرار');
+  // عند من هي في جملة الرأس وحدها، والنموذج يبدأ بالتقييم (التصميم المعتمد 2026-12-24)
+  await expect(page.getByTestId('cps-next')).toContainText('تنتظر');
   await expect(panel).toContainText('لا ترجعها الإدارة إلى مسودة');
-  // مكوّن القرار الواحد (المرحلة 3): القرار يُختار صراحة أولًا، ثم تظهر المستويات بوصفها
-  await panel.getByTestId('decision-accept').click();
+  await expect(panel.getByTestId('decision-send')).toBeDisabled();
   await panel.getByRole('radio', { name: /جيد/ }).click();
   // تأييد الراعي مطفأ افتراضيًا (قرار المالك 2026-12-02): القبول يعتمد
   await panel.getByRole('button', { name: 'قيّم واعتمد' }).click();
@@ -74,7 +74,7 @@ test('مُرسلة: نموذج المراجعة داخل اللوحة، وتأك
 
 test('مُعادة: سبب الإعادة ومن أعادها، والمتاح التذكير', async ({ page }) => {
   const { panel } = await open(page, 'returned');
-  await expect(panel).toContainText('ينتظر الفعل من: المشارك');
+  await expect(page.getByTestId('cps-next')).toContainText('عند المشارك');
   await expect(panel).toContainText('أعادتها الإدارة');
   await expect(panel).toContainText('سبب الإعادة: أكمل سجل المخاطر');
   await expect(panel.getByRole('button', { name: 'ذكّر المشارك' })).toBeVisible();
@@ -85,6 +85,6 @@ test('معتمدة: «اعتمدتها الإدارة» ونهائية بلا ت
   const { panel } = await open(page, 'approved');
   await expect(panel).toContainText('اعتمدتها الإدارة');
   await expect(panel).toContainText('لا تراجع عن القبول ولا عن الاعتماد');
-  await expect(panel).toContainText('ينتظر الفعل من: لا أحد');
+  await expect(panel).not.toContainText('ينتظر الفعل من');
   await expect(panel.getByRole('button', { name: 'ذكّر المشارك' })).toHaveCount(0);
 });

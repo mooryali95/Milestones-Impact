@@ -346,9 +346,10 @@ export function Meter({ value, max, label, tone = '', unit = '' }) {
 }
 
 // مستوى الوثيقة بالمكون Meter (المرحلة 24): خطوة المستوى من ثلاث بالاسم، الشكل نفسه في ملحق المراجع وشارة الإدارة
-export function DocLevelMeter({ level }) {
+export function DocLevelMeter({ level, bare = false }) {
   const l = LEVELS.find((x) => x.key === level);
   if (!l) return null;
+  if (bare) return l.title;
   return <span className="la-chip">مستوى الوثيقة: {l.title} <Meter value={l.step} max={LEVELS.length} label="مستوى الوثيقة" /></span>;
 }
 

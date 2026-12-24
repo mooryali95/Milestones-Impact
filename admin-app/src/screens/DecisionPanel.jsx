@@ -8,7 +8,7 @@
 import React, { useEffect, useState } from 'react';
 import { L, date } from '../leaders.js';
 import { useUI } from '../ui.jsx';
-import { DECISION_NOTES_AR, DECISION_WAITING_AR } from '../../../supabase/functions/leaders-api/capstone.js';
+import { DECISION_NOTES_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 import { decidedByAr, PANEL_ADVISORY_AR, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
 import { CLOSE_REASON_AR, CONFIDENCE_AR, PANEL_STATE_AR } from '../../../supabase/functions/leaders-api/panel-admin.js';
 
@@ -162,20 +162,21 @@ export default function DecisionPanel({ d, id, canWrite, onReload, children, has
     }
   };
   const notes = decisionNotes(s.stage, d.sections || []);
+  // عند من هي ومنذ متى في رأس الصفحة وحده (capTurn). المقدَّمة تبدأ بالتقييم نفسه، وغيرها بجملة حالها
   return (
-    <section className="la-card dec-panel" aria-label="لوحة القرار" data-testid="decision-panel" data-stage={s.stage} tabIndex={-1}>
-      <h3>لوحة القرار</h3>
-      <p data-testid="dec-line">{s.line}</p>
-      <p className="la-muted small" data-testid="dec-waiting">ينتظر الفعل من: <b>{DECISION_WAITING_AR[s.waiting_on] || DECISION_WAITING_AR.none}</b>{s.since ? ` · منذ ${date(s.since)}` : ''}</p>
-      {s.decided_by && <p className="la-muted small" data-testid="dec-by">{decidedByAr(s.decided_by, { returned: s.stage === 'returned', obj: 'ها' })}{s.decided_at ? ` · ${date(s.decided_at)}` : ''}</p>}
-      {s.stage === 'returned' && d.capstone?.review_note && <p className="small" data-testid="dec-return-note">سبب الإعادة: {d.capstone.review_note}</p>}
+    <section className="cpd-dec" aria-label="لوحة القرار" data-testid="decision-panel" data-stage={s.stage} tabIndex={-1}>
+      {s.stage !== 'submitted' && <>
+        <p className="psn-lead" data-testid="dec-line">{s.line}</p>
+        {s.decided_by && !d.approval && <p className="stg-m" data-testid="dec-by">{decidedByAr(s.decided_by, { returned: s.stage === 'returned', obj: 'ها' })}{s.decided_at ? ` ${date(s.decided_at)}` : ''}</p>}
+        {s.stage === 'returned' && d.capstone?.review_note && <p data-testid="dec-return-note">سبب الإعادة: {d.capstone.review_note}</p>}
+      </>}
       {s.stage === 'draft' && s.card && <CardDecision card={s.card} canWrite={canWrite} hasNext={hasNext && !!onDecided} onDone={(andNext) => { if (!andNext) onReload(); onDecided?.(andNext); }} />}
-      {['submitted', 'accepted', 'approved'].includes(s.stage) && <PanelBlock id={id} canWrite={canWrite} onReload={onReload} />}
       {children}
       {canWrite && ['draft', 'returned', 'accepted'].includes(s.stage) && (
-        <div className="la-row"><button type="button" className="btn-sm ghost" disabled={busy} onClick={remind}>{busy ? 'لحظة…' : 'ذكّر المشارك'}</button></div>
+        <button type="button" className="stg-act" disabled={busy} onClick={remind}>{busy ? 'لحظة…' : 'ذكّر المشارك'}</button>
       )}
-      <ul className="la-muted small dec-notes" data-testid="dec-notes">{notes.map((x) => <li key={x}>{x}</li>)}</ul>
+      {['submitted', 'accepted', 'approved'].includes(s.stage) && <PanelBlock id={id} canWrite={canWrite} onReload={onReload} />}
+      <details className="cpd-notes" data-testid="dec-notes"><summary>ما لا يتاح في هذه المرحلة ولماذا</summary><ul>{notes.map((x) => <li key={x}>{x}</li>)}</ul></details>
     </section>
   );
 }

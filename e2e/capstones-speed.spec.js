@@ -58,7 +58,7 @@ test('فتح مبادرة والعودة: التمرير والصف محفوظا
   const n = lists(calls).length;
   await r.click();
   await expect(page.getByTestId('qnav-at')).toBeVisible();
-  await page.getByRole('button', { name: '→ القائمة' }).click();
+  await page.locator('.stg-back', { hasText: 'المبادرات' }).click();
   await expect(r).toBeVisible();
   await expect(page.locator('.spinner')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);

@@ -38,14 +38,20 @@ test('المسار في رأس المبادرة: كل خطوة بتاريخها 
   await boot(page, detail());
   const st = page.getByTestId('initiative-stepper');
   await expect(st).toBeVisible();
-  await expect(st.locator('li')).toHaveCount(5);
-  await expect(st.locator('[data-step="submitted"]')).toContainText('القائد');
-  await expect(st.locator('[data-step="submitted"]')).toContainText('سارة');
-  await expect(st.locator('[data-step="approved"]')).toContainText('اعتُمدت ضمن دفعة');
+  await expect(st.locator('li')).toHaveCount(6);
+  // التاريخ تحت الخطوة، ومن وبأي صفة في لوحها عند فتحها
+  const facts = page.locator('#ist-panel');
+  await st.locator('[data-step="submitted"] button').click();
+  await expect(facts).toContainText('القائد');
+  await expect(facts).toContainText('سارة');
+  await st.locator('[data-step="approved"] button').click();
+  await expect(facts).toContainText('ضمن دفعة');
   // لا بريد في المسار أبدًا (حارس العرض فوق حل الخادم للاسم والصفة)
-  await expect(st.locator('[data-step="approved"]')).toContainText('الإدارة');
+  await expect(facts).toContainText('الإدارة');
+  await expect(facts).not.toContainText('@');
   await expect(st).not.toContainText('@');
-  await expect(page.getByTestId('cap-returns-left')).toHaveText('الإعادة المتاحة: 1 من 2');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('cap-returns-left')).toHaveText('الإعادة المتاحة1 من 2');
   await expect(page.getByTestId('cap-ready')).toHaveAttribute('title', 'جاهزية التقديم: نصفها اكتمال الفصول المطلوبة ونصفها فحوص الاتساق. التقديم يتطلب 85٪');
   const partial = page.getByTestId('final-partial');
   await expect(partial).toHaveText('جزئي');
