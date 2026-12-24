@@ -10,12 +10,13 @@ import { pendingPeers } from './screens/Guidance.jsx';
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 import { CONSULT_TEXT } from '../../supabase/functions/leaders-api/labels.js';
 import { askNote } from '../../supabase/functions/leaders-api/stuck.js';
+import { openedOf } from './level-state.js';
 
-// من يرى المدخل: مشارك داخل حسابه، معتمد المسار، في رحلته (بعد الملف والقياس والحق في البرنامج)، وليس أمامه شاشة
+// من يرى المدخل: مشارك داخل حسابه، فُتحت رحلته، وهو فيها (بعد الملف والقياس والحق في البرنامج)، وليس أمامه شاشة
 // تحجب الرحلة (الموافقة الأولى أو تجديدها، الترحيب، تسجيل الحضور). شاشات الخبير والجهة والعامة لا تمر بـParticipant أصلًا
 /** @param {any} me @param {{ inJourney?: boolean, blocked?: boolean }} at */
 export function consultShown(me, { inJourney = false, blocked = false } = {}) {
-  return !!(me?.participant && me?.profile?.approved && inJourney && !blocked);
+  return !!(me?.participant && openedOf(me.profile) && inJourney && !blocked);
 }
 
 // أسماء الأقسام كما في التنقل: شريحة «عن:» حين لا يُعرف موضع أدق

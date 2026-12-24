@@ -4,6 +4,7 @@
 // لا حساب ولا جلسة: الخادم يبني ما يصل كل دور بدوال الدور نفسها (coordParticipant ونظرة المشرف)، وهنا يُختصر
 // إلى قائمة «ما يرى» بالشكل نفسه الذي تعرضه معاينة الخبير (sees وcan)، فلا تختلف الشاشة باختلاف الدور.
 import { coordPermissions, COORD_TEMPLATES } from './logic.js';
+import { PROVISIONAL_MARK_AR } from './labels.js';
 
 export const COORD_TEMPLATE_AR = { executive: 'راعٍ تنفيذي', program: 'مدير البرنامج في الجهة', hr: 'الموارد البشرية' };
 export const coordTemplate = (t) => (Object.hasOwn(COORD_TEMPLATES, t) ? t : 'program');
@@ -24,7 +25,7 @@ export function coordSees({ perms, row, vis = {}, consent = false, hasOrg = true
     { label: 'الاسم والمسمى والمرحلة ونسبة الإنجاز', visible: named, value: named ? `${row.progress}%` : null },
     { label: 'آخر دخول', visible: named && 'last_login_at' in row, value: null },
     { label: 'وسائل التواصل', visible: named && 'email' in row, value: named ? row.email || null : null },
-    { label: 'المستويات والمسار', visible: named && !!row.levels, value: perms.scores && !consent ? 'بانتظار موافقة المشارك' : null },
+    { label: 'المستويات والمسار', visible: named && !!row.levels, value: perms.scores && !consent ? 'بانتظار موافقة المشارك' : row?.levels && row.level_provisional ? PROVISIONAL_MARK_AR : null },
     { label: 'مبادرته المعتمدة وأثرها', visible: on('coord_initiatives'), value: on('coord_initiatives') && !named ? 'بلا اسمه' : null },
     { label: 'مجاميع تقييم 360', visible: !!perms.scores && on('coord_f360'), value: perms.scores && on('coord_f360') ? 'مجمّعة بلا صف فردي' : null },
     { label: 'فريق البرنامج', visible: !!perms.team, value: null },

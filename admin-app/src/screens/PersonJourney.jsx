@@ -262,7 +262,7 @@ export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, 
       <section className="la-card pj-head" aria-labelledby="pf-journey-h">
         <div className="pj-head-t">
           <h3 id="pf-journey-h">الرحلة</h3>
-          <p>{cur.stage ? <>المرحلة الحالية: <b>{cur.stages.map((s) => s.title_ar).join(' و')}</b></> : journey.length ? <b>أنهى الرحلة</b> : 'لا رحلة بعد. الخطوة التالية: أن يُعتمد مساره فتُبنى رحلته من برنامج دفعته.'}</p>
+          <p>{cur.stage ? <>المرحلة الحالية: <b>{cur.stages.map((s) => s.title_ar).join(' و')}</b></> : journey.length ? <b>أنهى الرحلة</b> : 'لا رحلة بعد. الخطوة التالية: أن يُفتح مساره فتُبنى رحلته من برنامج دفعته.'}</p>
           {next && <p className="la-muted small">الخطوة التالية: {next.title_ar}</p>}
           <PanelLine id={p?.id} />
         </div>

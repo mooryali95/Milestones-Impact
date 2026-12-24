@@ -298,7 +298,7 @@ export async function matchParticipant(a: Admin, b: Body) {
   if (!isUuid(b?.participant_id)) throw new Fail('المشارك غير موجود', 404);
   const reason = String(b?.reason || '').trim().slice(0, 300);
   if (!reason) throw new Fail('اكتب سبب التجهيز', 400, 'reason_required');
-  const src = must(await db.from('participants').select('id, organization_id, is_demo, profile_completed_at').eq('id', b.participant_id).maybeSingle()) as any;
+  const src = must(await db.from('participants').select('id, organization_id, is_demo, status, profile_completed_at').eq('id', b.participant_id).maybeSingle()) as any;
   if (!src) throw new Fail('المشارك غير موجود', 404);
   if (src.is_demo) throw new Fail('هذا حساب تجريبي أصلًا', 409, 'already_demo');
   const { cohort } = await cohortOf(src) as any;
@@ -308,8 +308,9 @@ export async function matchParticipant(a: Admin, b: Body) {
     db.from('participant_stage_overrides').select('stage_key, action').eq('participant_id', src.id),
   ]);
   const plan = demoMatchPlan({
-    levels: Object.fromEntries(((j?.pl || []) as any[]).filter((x) => x.approved_at).map((x) => [x.dimension, x.level])),
-    approved: !!j?.approved, profileDone: !!src.profile_completed_at, journey: j?.journey || [], overrides: ovr?.data || [],
+    levels: Object.fromEntries(((j?.pl || []) as any[]).filter((x) => x.approved_at || x.source === 'provisional').map((x) => [x.dimension, x.level])),
+    // المبدئي رحلته مفتوحة، فتُجهَّز له كما يراها
+    approved: !!j?.opened, profileDone: !!src.profile_completed_at, journey: j?.journey || [], overrides: ovr?.data || [],
   }) as { levels: Record<string, string> | null; profile: boolean; stages: { stage_key: string; action: string }[] };
   const p = await demoRow(scope?.id || null);
   onlyDemo(p);

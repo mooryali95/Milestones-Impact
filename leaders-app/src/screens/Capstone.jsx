@@ -25,7 +25,7 @@ import { CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js'
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
 import { CHANGE_REQUEST_AR, dueLineAr, SUMMARY_CHAPTER } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { AUTHENTICITY_AR, CARD_WAIT_LINE_AR, cardPasses, cardStartLineAr, cardStartTitleAr, cardWaitTitleAr, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
-import { CAPSTONE_UNDER_REVIEW_AR, CAPSTONE_WITHDRAW_AR, doerAr, revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { CAPSTONE_UNDER_REVIEW_AR, CAPSTONE_WITHDRAW_AR, doerAr, markProvisional, revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { CARD_NEXT_AR, DOC_ACTIONS_GLOSSARY_AR, DOC_TERMS_AR, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
 import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { caseStatus } from '../../../supabase/functions/leaders-api/business-case.js';
@@ -615,7 +615,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           <h1>{d.initiative || 'وثيقة مبادرتك'}</h1>
           <p>
             {d.scope_title ? <b>{d.scope_title}</b> : 'وثيقة مبادرتك'}
-            {d.track?.title ? <> · {d.track.title}</> : null}
+            {d.track?.title ? <> · {markProvisional(d.track.title, d.track.provisional)}</> : null}
           </p>
           {/* الرقم الرئيس الواحد (المرحلة 2): الفصول الأساسية المنجزة من نموذج التقدم الواحد، والجاهزية ثانوية في الحلقة */}
           {progress.total > 0 && <p className="cp-progress" data-testid="cp-progress"><b>{progressAr(progress)}</b><span className="bar" aria-hidden="true"><i style={{ '--p': progress.done / progress.total }} /></span></p>}

@@ -13,8 +13,9 @@ import { aggregate, PANEL_ROLE, resolveChair } from './panel.js';
 import { callCard, cleanSummary, judgeItem, pageItems, PANEL_JUDGE_RELEASE, PANEL_VOLUNTEER_OPS, panelRef, progressLine, volunteerMove } from './panel-judge.js';
 import { PANEL_AR } from './labels.js';
 import * as PN from './panel.ts';
-import { blindJudgeDoc } from './blind-doc.js';
+import { blindJudgeDoc, hideDocLevels } from './blind-doc.js';
 import { panelNameOf, panelNames } from './blind-name.ts';
+import { isLevelHidden } from './level-view.ts';
 
 type Body = Record<string, any>;
 type Row = Record<string, any>;
@@ -228,7 +229,8 @@ export async function xpPanelOpen(e: any, b: Body) {
   const { docTicket } = await import('./pdf-ticket.ts');
   // الوثيقة وتذكرة ملفها بعد إسقاط ما يخص تقييم غيره وهوية صاحبها (blindJudgeDoc)، فلا يصلان في الرد ولا في الملف
   const [raw, name, rubric] = await Promise.all([expertDoc(a.participant_id), panelNameOf(a.participant_id, a.cohort_id || null), reviewRubricFor(a.participant_id)]);
-  const doc = blindJudgeDoc(raw, name);
+  // قد يكون المحكّم مستشار صاحبها: لا مستوى في الوثيقة قبل قراءة دليله
+  const doc = blindJudgeDoc(await isLevelHidden(a.participant_id) ? hideDocLevels(raw) : raw, name);
   // تقييمه هو إن سلّم من قبل (للتعديل قبل الإغلاق)، لا تقييم غيره
   const own: any = a.assessment_id ? await db.from('capstone_assessments').select('scores, notes, note').eq('id', a.assessment_id).eq('author', email(e)).maybeSingle() : { data: null };
   return {

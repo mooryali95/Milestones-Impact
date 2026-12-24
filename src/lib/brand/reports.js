@@ -4,7 +4,7 @@
 // دوال صافية تعيد { meta, body }؛ يفتحها openDocument أو تُختبر وحدها.
 import { bars, callout, chain, esc, isoDay, kpis, points, progress, raw, section, table, today } from './doc.js';
 
-import { countAr, PARTICIPANT_STATUS as STATUS } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, markProvisional, PARTICIPANT_STATUS as STATUS } from '../../../supabase/functions/leaders-api/labels.js';
 import { stageOf } from '../../../supabase/functions/leaders-api/participant-stage.js';
 export { STATUS };
 const FUNNEL_EN = { registered: 'Joined', profiled: 'Profiled', assessed: 'Assessed', approved: 'Placed', completed: 'Completed' };
@@ -53,11 +53,11 @@ export function orgReport(d, audience = 'admin') {
   if (audience === 'coordinator' && perms.contact) cols.push({ label: 'البريد', ltr: true });
   if (audience === 'coordinator' && perms.scores) cols.push({ label: 'المستويات' });
   const rows = ps.map((p) => {
-    const r = [raw(`<b style="font-weight:400">${esc(p.full_name)}</b>`), p.job_title || '', ...(showTrack ? [p.track_title || (audience === 'coordinator' ? '' : p.track && REPORT_AR.trackUnnamed) || '·'] : []), stageOf(p) || '·'];
+    const r = [raw(`<b style="font-weight:400">${esc(p.full_name)}</b>`), p.job_title || '', ...(showTrack ? [markProvisional(p.track_title || (audience === 'coordinator' ? '' : p.track && REPORT_AR.trackUnnamed), p.level_provisional) || '·'] : []), stageOf(p) || '·'];
     if (showProgress) r.push(raw(progress(p.progress || 0)));
     r.push(fmt(p.last_login_at));
     if (audience === 'coordinator' && perms.contact) r.push(p.email || '');
-    if (audience === 'coordinator' && perms.scores) r.push(p.levels ? ['milestone', 'impact', 'leadership'].map((x) => LVL[p.levels[x]] || '·').join(' · ') : '·');
+    if (audience === 'coordinator' && perms.scores) r.push(p.levels ? markProvisional(['milestone', 'impact', 'leadership'].map((x) => LVL[p.levels[x]] || '·').join(' · '), p.level_provisional) : '·');
     return r;
   });
 

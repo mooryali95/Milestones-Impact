@@ -65,7 +65,7 @@ describe('شريط الحساب التجريبي', () => {
     expect(bar).toContain("run('demo.open-all')");
     const journey = read('./screens/Journey.jsx');
     expect(journey).toContain('stage.skipped ? (demo ? <span className="chip demo-skip" data-testid="stage-skipped-demo">{DEMO_SKIPPED_AR}</span> : <span className="chip ok">أُعفيت منها</span>)');
-    expect(journey).toContain('{participant.is_demo && approved && <DemoCertificateCard />}');
+    expect(journey).toContain('{participant.is_demo && opened && <DemoCertificateCard />}');
     // الشريط ثابت تحت الترويسة ولا يُطبع
     const css = read('./styles.css');
     expect(css).toContain('#root > .demo-bar { position: sticky; top: var(--topbar-h, 0px); z-index: 17; }');

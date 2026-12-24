@@ -145,3 +145,17 @@ Deno.test('البريد اليومي: السقف اليومي يحكم، فما 
     });
   } finally { w.restore(); resetEnv(); }
 });
+
+Deno.test('إثبات المستوى: سطر بعدده خارج أعداد الرأس، ويكفي وحده لإرسال البريد، ولا سطر بلا عدد', async () => {
+  setEnv(); ED.resetExpertDaily();
+  const w = world();
+  try {
+    await withNet(async (calls) => {
+      const r = await ED.expertDaily(NOW, src([{ expert: EXA, items: [], supervised: 0, proofs: 3 }, { expert: EXB, items: scopeA(), supervised: 0, proofs: 0 }]));
+      assertEquals([r.sent, r.empty], [2, 0]);
+      const [a, b] = ['mona@x.sa', 'fahd@x.sa'].map((to) => plainOf(resendCalls(calls).find((c: any) => toOf(c) === to)!.body.html));
+      assert(a.includes(EXPERT_DAILY_AR.header(0, 0, 0)) && a.includes(EXPERT_DAILY_AR.proofs(3)), a);
+      assert(!b.includes(EXPERT_DAILY_AR.proofTitle));
+    });
+  } finally { w.restore(); resetEnv(); }
+});

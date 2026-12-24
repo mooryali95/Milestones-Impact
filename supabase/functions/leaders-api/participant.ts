@@ -6,7 +6,7 @@ import { DUE_EXT_TABLE, stageExtensions } from './due-extensions.js';
 import { devPlanHint, DEV_PLAN_FIELD } from './doc-loop.js';
 import { isGateModel } from './model-review.js';
 import { instrumentMinutes } from './assessment-time.ts';
-import { all, allFor, audit, BUCKET, CONFIG, db, decidersOf, expiresIn, Fail, hash, humanGate, logConsent, mailGuard, must, networkGuard, resolveNotes, newDeviceMail, randomCode, randomToken, reserveCodeAttempt, mailLater, sendMail, sendOrDiscard, sha256Hex, signInMail, storage } from './core.ts';
+import { all, allFor, audit, BUCKET, CONFIG, db, decidersOf, startedChapters, expiresIn, Fail, hash, humanGate, logConsent, mailGuard, must, networkGuard, resolveNotes, newDeviceMail, randomCode, randomToken, reserveCodeAttempt, mailLater, sendMail, sendOrDiscard, sha256Hex, signInMail, storage } from './core.ts';
 import { cardPendingRef } from './participant-waiting.js';
 import { domainCandidates, hostOf, isPublicMail } from './domains.js';
 import { deviceOf } from '../_shared/login-device.js';
@@ -24,11 +24,13 @@ import { bannerFor } from './nudge-banner.ts';
 import { QUIZ_LOW_COUNT, QUIZ_LOW_SHARE, quizLowCount, RULES } from './notice-rules.js';
 import { appSettings } from './settings.ts';
 import { openRetake, RETAKE_TITLE, retakeText } from './retake.js';
+import { PROVISIONAL, provisionalLevel } from './level-proof.js';
+import { provisionalApproval } from './journey.js';
 import {
   AUTO_CHECKS, cleanSurvey, SCOPES, buildJourney, contentLevels, continuousAssessment, FINAL_DECISION_AR, milestoneStatuses, milestoneSummary, googleIdentity, chapterPoints, cleanAnswers, filterHandbookMd, firstSharedModule, commonHandbookMd, gradeQuiz, handbookModulesFor, missingFields, modelsFor, quizFor, rankFor, shuffleQuiz, isEmail, trackKey, journeyProgress, normalizeEmail, strengthsLine, latinDigits, normalizePhone, placementFromAnswers, priorityFor, reasonWithFlags, behaviorNaExcess, BEHAVIOR_NA_MESSAGE, scoreFor,
   seededShuffle, beforePercents, DEFAULT_MODEL, formFor, forForm, usesForms, skillSplit, commonBehavior,
   servedPost, anchorRepeat, levelGains, levelGated, postShortOn,
-  VERIFIED_KINDS, workModeOf, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, inProgram, postRatedState, cardGateOf, cardWaitStages, cardReviewGrace, toolsEligible } from './logic.js';
+  VERIFIED_KINDS, workModeOf, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, PLACEMENT_COLS, inProgram, postRatedState, cardGateOf, cardWaitStages, cardReviewGrace, toolsEligible } from './logic.js';
 import { guidanceAi, guidanceFor } from './guidance.ts';
 import { coreEditable, pendingOf } from './capstone-core-update.js';
 import { CHANGE_REQUEST_AR, chapterOpen } from './capstone-change-request.js';
@@ -586,9 +588,20 @@ async function trackFor(p: any, levels: Record<string, string>, scope: string | 
     project: trackProject(models.data || [], levels, scope, priority, null, cfg)?.text || null,
   };
 }
+// من طُلبت إعادة قياسه ورحلته مفتوحة بمستوى مبدئي: قياسه ملغى، ومحور أولويته يبقى من القياس الذي فُتحت به رحلته حتى
+// يسلّم الجديد، فلا تتبدل حقول نماذجه وهو يكتب فيها
+async function provisionalBaseline(participantId: string): Promise<{ id: string } | null> {
+  const { data } = await db.from('placements').select('assessment_id, source, approved_at').eq('participant_id', participantId);
+  const list = Array.isArray(data) ? data as any[] : [];
+  // ومن ثبت مستواه والإعادة قائمة كذلك: صفوف الإثبات لمن فُتحت رحلته بمستوى مبدئي وحده
+  const row = list.find((x) => x.source === 'provisional' && !x.approved_at && x.assessment_id)
+    || (list.some((x) => x.assessment_id) && (await levelProofs().then((m) => m.proofRows([participantId])).catch(() => ({} as Record<string, any[]>)))[participantId]?.length
+      ? list.find((x) => x.assessment_id) : null);
+  return row ? { id: row.assessment_id } : null;
+}
 // المؤشرات المركّبة من آخر قياس مبدئي مُرسل، لكسر التعادل في محور الأولوية
 export async function baselineComposites(participantId: string) {
-  const base = await lastBaseline(participantId);
+  const base = await lastBaseline(participantId) || await provisionalBaseline(participantId);
   if (!base) return null;
   const { data } = await db.from('assessment_results').select('dimension, composite_pct').eq('assessment_id', base.id);
   const out = Object.fromEntries((data || []).filter((r: any) => r.composite_pct != null).map((r: any) => [r.dimension, Number(r.composite_pct)]));
@@ -650,7 +663,7 @@ async function continuousFor(participantId: string, milestones: any[], finalEval
 // sessions: معاينة أثر تغيير وسم ورشة وحدها (countingImpact في activities.ts): الرحلة كما ستكون بجلسات معدّلة، بلا كتابة
 export async function journeyFor(p: any, { lite = false, cohort = null, sessions = null, defs = null }: { lite?: boolean; cohort?: any; sessions?: ((rows: any[]) => any[]) | null; defs?: DefMemo | null } = {}) {
   const [placements, whole, progress, assessments, reports, ovr, msRecs, initiative, rated, finals, reviews, dueExt] = await Promise.all([
-    db.from('placements').select('dimension, level, approved_at, admin_note').eq('participant_id', p.id),
+    db.from('placements').select(`${PLACEMENT_COLS}, admin_note`).eq('participant_id', p.id),
     // defs: تعريف مشترك لأعضاء الدفعة في طلب القائمة (sharedDefinition، N2)، وإلا التعريف لهذا المشارك كما كان
     defs && !cohort ? sharedDefinition(p, defs) : journeyDefinition(p, cohort),
     db.from('participant_requirements').select('*').eq('participant_id', p.id),
@@ -672,14 +685,19 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   // سبرنتات المشارك نفسه: ما لا يتلقاه ينطوي محتواه فيما يتلقاه (برنامج بلا سبرنتات كما هو)
   const def = await personalDefinition(p, whole, { placements: pl, overrides: ovr.data || [] });
   const fe = (finals.data || []).find((r: any) => r.program_id === def.program_id) || null;
-  const { levels, approved } = approvalOf(pl);
+  // opened: فُتحت رحلته (معتمد أو مبدئي)، ومنه كل بوابة. وapproved: مستوياته مثبتة، ومنه كل ما يقول «معتمد»
+  const { levels, approved, opened, provisional, since } = approvalOf(pl);
   const submitted = (kind: string) => (assessments.data || []).some((a: any) => a.status === 'submitted' && a.instruments?.kind === kind);
   const post360 = postRatedState(rated.data || [], { minOthers: (await appSettings()).feedback360.min_others, finalApproved: fe?.status === 'approved' });
+  // ثبت مستواه وطلب إعادة قياسه قائم: من فُتحت رحلته بمستوى مبدئي (له صفوف إثبات) لا تقفلها الإعادة بعد التثبيت
+  const kept = approved && !submitted('baseline') && ['placed', 'enrolled', 'completed'].includes(p.status)
+    && !!(await levelProofs().then((m) => m.proofRows([p.id])).catch(() => ({} as Record<string, any[]>)))[p.id]?.length;
   const state = {
     profileCompleted: !!p.profile_completed_at,
     hasCv: !!p.cv_path,
-    baselineSubmitted: submitted('baseline'),
-    placementApproved: approved,
+    // المبدئي قاس لا محالة: إعادة قياسه تلغي القياس ولا تقفل رحلته المفتوحة
+    baselineSubmitted: submitted('baseline') || provisional || kept,
+    placementApproved: opened,
     postSubmitted: submitted('post'),
     // التقرير النهائي يُستلم حين يُعتمد التقييم الختامي فتظهر نتيجته المفصلة (وتعود عند إعادة فتحه)، أو بتقرير صادر في جدوله
     reportIssued: (reports.data || []).length > 0 || fe?.status === 'approved',
@@ -697,7 +715,7 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   const prog = Object.fromEntries((progress.data || []).map((r: any) => [r.requirement_id, r]));
   // المحتوى بمستوى الدفعة الموحد إن كانت متجانسة، وإلا بمستوى المشارك؛ القياس والمسار يبقيان من قياسه
   const content = contentLevels(levels, def.cohort) as Record<string, string>;
-  const activity = await evidenceFor(p, def.requirements, content, approved, def.cohort?.id || null, sessions, cardGateOf(def.cohort));
+  const activity = await evidenceFor(p, def.requirements, content, opened, def.cohort?.id || null, sessions, cardGateOf(def.cohort));
   // تدخل الأدمن في مراحل برنامج المشارك الحالي فقط، وبداية دفعته لشروط الفتح الزمنية
   const overrides = Object.fromEntries((ovr.data || []).filter((o: any) => o.program_id === def.program_id).map((o: any) => [o.stage_key, o.action]));
   const modes = def.cohort?.stage_modes || {};
@@ -707,7 +725,8 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   const focus = focusOf(def.cohort);
   // تاريخ فتح كل سبرنت من خطة الدفعة المشتركة (لا من يوم انضمام المشارك): الأيام الحية مواعيد للجميع
   const opens = sprintOpens(whole.stages, def.cohort);
-  const built = buildJourney({ stages: focusStages(def.stages.map((s: any) => ({ ...s, work_mode: workModeOf(s, modes, def.requirements), ...(opens[s.key] ? { opens_on: opens[s.key] } : {}) })), def.requirements, focus), requirements: def.requirements, progress: prog, levels: content, state, activity, overrides, cohortStart: def.cohort?.starts_on || null, detail: true, signals: signals as any });
+  const own = buildJourney({ stages: focusStages(def.stages.map((s: any) => ({ ...s, work_mode: workModeOf(s, modes, def.requirements), ...(opens[s.key] ? { opens_on: opens[s.key] } : {}) })), def.requirements, focus), requirements: def.requirements, progress: prog, levels: content, state, activity, overrides, cohortStart: def.cohort?.starts_on || null, detail: true, signals: signals as any });
+  const built = provisional ? provisionalApproval(own, since) : own;
   // لحظة الفتح تُسجَّل مرة ومعها بريد واحد؛ المعاينة (دفعة بخطة لم تُحفظ، أو جلسات معدلة) لا تكتب
   if (signals && !cohort && !sessions) await recordServiceUnlocks(p, built, signals, def.program_id || null);
   // المسار المستمر (T1): نافذته من خطة الدفعة نفسها (trackWindows)، لشريط «يسير معك طوال الرحلة». برنامج بلا مسار لا يتغير
@@ -760,7 +779,7 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
       detail: finalBreakdown(fe.snapshot) } : null;
   // متى أنهى القياس المبدئي: منه موعد اعتماد المسار المعلن (يوما عمل، D04)
   const baselineAt = (assessments.data || []).filter((a: any) => a.status === 'submitted' && a.instruments?.kind === 'baseline').map((a: any) => a.submitted_at).filter(Boolean).sort().at(-1) || null;
-  return { pl, levels, approved, def, plan_stages: whole.stages, journey, progress: journeyProgress(journey), milestones, milestone_summary: milestoneSummary(milestones), group, continuous, final, baselineAt, initiative: !!initiative, stagesOff, focus: focusView(journey, focus), fe };
+  return { pl, levels, approved, opened, provisional, kept, def, plan_stages: whole.stages, journey, progress: journeyProgress(journey), milestones, milestone_summary: milestoneSummary(milestones), group, continuous, final, baselineAt, initiative: !!initiative, stagesOff, focus: focusView(journey, focus), fe };
 }
 
 // ── موجز المشارك لقوائم الخبير («مشاركوك» وصندوقه، ملاحظة الخبير N2) ──
@@ -771,7 +790,7 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
 type Journey = Awaited<ReturnType<typeof journeyFor>>;
 export function rosterFields(j: Journey) {
   return {
-    profile: !j.pl.length ? null : { approved: j.approved, dimensions: j.pl.map((x: any) => ({ dimension: x.dimension, level: x.level, approved: !!x.approved_at })) },
+    profile: !j.pl.length ? null : { approved: j.approved, opened: j.opened, provisional: j.provisional, dimensions: j.pl.map((x: any) => ({ dimension: x.dimension, level: x.level, approved: !!x.approved_at })) },
     program: { id: j.def.program_id, cohort: j.def.cohort },
     journey: j.journey, progress: j.progress, milestones: j.milestones, milestone_summary: j.milestone_summary, continuous: j.continuous,
   };
@@ -827,7 +846,7 @@ async function docSummaryOf(p: any, journey: any[]) {
 // القراءة المتطابقة داخل الحمولة مرة واحدة (withSharedReads): دفعة المشارك وبرنامجه كانا يُقرآن سبع مرات في فتح واحد
 export const mePayload = (p: any, audience: 'participant' | 'admin' = 'participant', opts: { checklist?: boolean } = {}) => withSharedReads(() => buildMe(p, audience, opts));
 async function buildMe(p: any, audience: 'participant' | 'admin', opts: { checklist?: boolean }) {
-  const [{ pl, levels, approved, def, journey, progress, milestones, milestone_summary, group, continuous, final, baselineAt, initiative, stagesOff, focus, fe }, passkeys, cells, org, payAccess, adv] = await Promise.all([
+  const [{ pl, levels, approved, opened, provisional, kept, def, journey, progress, milestones, milestone_summary, group, continuous, final, baselineAt, initiative, stagesOff, focus, fe }, passkeys, cells, org, payAccess, adv] = await Promise.all([
     journeyFor(p),
     db.from('passkeys').select('id', { count: 'exact', head: true }).eq('participant_id', p.id),
     db.from('grid_cells').select('dimension, level, description_ar, path_title_ar'),
@@ -850,20 +869,26 @@ async function buildMe(p: any, audience: 'participant' | 'admin', opts: { checkl
   const fc: any = finalConfig(finalEval);
   const cellOf = (d: string, l: string) => (cells.data || []).find((c: any) => c.dimension === d && c.level === l);
   // أجزاء لا يعتمد بعضها على بعض: تُقرأ معًا لا بالتتابع، فزمنها زمن أطولها. تعذّر كل جزء كما كان: ما له بديل يعود ببديله
-  const [trackRow, history, passList, docSummary, doors, notices, nudge, coachStep, guidance, feats] = await Promise.all([
+  const [trackRow, history, passList, docSummary, doors, notices, nudge, coachStep, guidance, feats, levelProof, retake, opening] = await Promise.all([
     trackFor(p, levels, p.work_scope || null, def.requirements || null),
     // سجل المسار وسطر التطور (track-history.ts): يراه المشارك والمستشار، وتعذّره يعيد قائمة فارغة
     pl.length ? trackHistory(p.id).catch(() => []) : [],
     withList && (audience === 'admin' || vis.par_pass_checklist !== false)
       ? passChecklistOf(p, def, journey, fe, fc, continuous).catch((e) => { console.error('passChecklist', (e as Error)?.message); return null; }) : null,
-    withList && own && approved
+    withList && own && opened
       ? docSummaryOf(p, journey).catch((e) => { console.error('docSummary', (e as Error)?.message); return null; }) : null,
     own && !p.is_demo ? rolesOf(p.email) : [],
     own ? noticesFor(p.id) : [],
     own ? bannerFor(p.id) : null,
-    own && approved ? import('./coach-thread.ts').then((m) => m.stepFor(p.id)).catch(() => null) : null,
-    own && approved ? Promise.all([guidanceFor(p.id, !!initiative), guidanceAi()]).then(([g, ai]) => g && { ...g, ai }) : null,
+    own && opened ? import('./coach-thread.ts').then((m) => m.stepFor(p.id)).catch(() => null) : null,
+    own && opened ? Promise.all([guidanceFor(p.id, !!initiative), guidanceAi()]).then(([g, ai]) => g && { ...g, ai }) : null,
     features(),
+    // دليل إثبات المستوى (level-proofs.ts) لمن فُتحت رحلته بلا اعتماد أو له دليل قائم. تعذّره لا يُسقط الرحلة
+    own && opened ? levelProofs().then((m) => m.proofSummary(p, journey, { provisional })).catch((e) => { console.error('level proof:', (e as Error)?.message || e); return null; }) : null,
+    // طلب إعادة القياس لمن رحلته مفتوحة بمستوى مبدئي: لا تعيده بوابة القياس إلى شاشته، فيُقال له هنا
+    own && (provisional || kept) && !baselineAt ? retakeNotice(p.id, null, true).catch(() => null) : null,
+    // من لم يسلّم قياسه بعد: أتفتح رحلته فور تسليمه؟ بها تقول شاشاته ما سيقع (opensProvisional)
+    own && !p.is_demo && !pl.length && p.status !== 'pending_approval' ? levelProofs().then((m) => m.openingMode()).catch(() => null) : null,
   ]);
   const track = trackView(trackRow, audience);
 
@@ -893,15 +918,17 @@ async function buildMe(p: any, audience: 'participant' | 'admin', opts: { checkl
       consent: 'consented_at' in p ? consentState(p.consent_version, p.consented_at) : undefined,
       org_share: 'org_share_consented_at' in p ? !!p.org_share_consented_at : undefined,
     },
-    // المستوى يظهر مبدئيًا فور القياس، ويُعلَّم معتمدًا بعد قرار المستشار
+    // المستوى يظهر مبدئيًا فور القياس، ويُعلَّم معتمدًا بعد قرار المستشار.
+    // opened: فُتحت رحلته. وprovisional: فُتحت بمستوى لم يثبت بعد (سقفه المتوسط)، فلا يُعرض معتمدًا
     profile: !pl.length ? null : audience === 'admin' ? {
-      approved, track, history,
+      opened, provisional, approved, track, history,
       dimensions: pl.map((x: any) => ({
         dimension: x.dimension, level: x.level, approved: !!x.approved_at, note: x.admin_note,
         description: cellOf(x.dimension, x.level)?.description_ar || null,
         path: cellOf(x.dimension, x.level)?.path_title_ar || null,
       })),
-    } : { approved, track, history },
+    } : { opened, provisional, approved, track, history },
+    ...(own ? { level_proof: levelProof, ...(retake ? { retake } : {}), ...(opening === 'provisional' ? { level_opening: opening } : {}) } : {}),
     journey: audience === 'admin' ? journey
       // نشاط «ورش إضافية» بلا ورشة لدفعته لا يُعرض: لا شيء فيه بعد (خامد خارج العد، optional.js)
       // optional-exempt: إخفاء نشاط الورش الإضافية الفارغ من العرض، وهو خامد خارج العد بالقاعدة (each)
@@ -942,7 +969,7 @@ async function buildMe(p: any, audience: 'participant' | 'admin', opts: { checkl
     nudge,
     // «التوجيه والإرشاد» (guidance.js): هل بدأ ما يوجَّه إليه. للمعتمد وحده، فالكتاب والمبادرة يُفتحان بعد الاعتماد
     // الخطوة التي اتفق عليها مع خبيره (coach-thread.ts): له هو لا لجهته، في كل رحلة
-    ...(own && approved ? { coach_step: coachStep } : {}),
+    ...(own && opened ? { coach_step: coachStep } : {}),
     guidance,
     passkeys: passkeys.count ?? 0,
     prompt_passkey: (passkeys.count ?? 0) === 0 && !p.passkey_dismissed_at,
@@ -1144,7 +1171,7 @@ export async function assessmentGet(p: any, b: Body = {}) {
     success: true,
     assessment: { id: a.id, kind, status: a.status, est_minutes: est, intro: inst.intro_ar, title: inst.title_ar },
     // طلب إعادة قائم من الإدارة (retake.js): بطاقة فوق مقدمة القياس بنص البريد نفسه، حتى يسلّم القياس الجديد
-    retake: kind === 'baseline' ? await retakeNotice(p.id, est) : null,
+    retake: kind === 'baseline' ? await retakeNotice(p.id, est, await stillOpen(p)) : null,
     // حدود التنبيه الوقائي أثناء الإجابة (pace.js): حدود القراءة نفسها التي يحكم بها مؤشر الجهد بعد التسليم
     pace: await paceConfig(),
     questions: qs.map((q: any) => {
@@ -1166,21 +1193,27 @@ async function paceConfig() {
   return t ? { floor_choice: t.effort_floor_choice, floor_likert: t.effort_floor_likert, streak: t.pace_streak } : null;
 }
 
+// رحلته مفتوحة وطُلبت إعادة قياسه (مبدئي، أو ثبت مستواه بعد الطلب)؟ لصياغة الطلب وحدها، فتعذّر القراءة يبقي النص المعتاد
+async function stillOpen(p: any): Promise<boolean> {
+  const { data } = await db.from('placements').select(PLACEMENT_COLS).eq('participant_id', p.id);
+  return approvalOf(data).opened && ['placed', 'enrolled', 'completed'].includes(p.status);
+}
+
 // طلب الإعادة القائم للمشارك بعنوانه ونصه، من قياساته المبدئية نفسها (لا جدول تنبيهات)
-export async function retakeNotice(participantId: string, minutes: number | null) {
+export async function retakeNotice(participantId: string, minutes: number | null, provisional = false) {
   const { data, error } = await db.from('assessments').select('status, submitted_at, retake_requested_at, retake_reason, instruments!inner(kind)')
     .eq('participant_id', participantId).eq('instruments.kind', 'baseline');
   if (error) return null;
   const open = openRetake(data || []);
-  return open ? { title: RETAKE_TITLE, text: retakeText(open.reason, minutes), requested_at: open.requested_at } : null;
+  return open ? { title: RETAKE_TITLE, text: retakeText(open.reason, minutes, { provisional }), requested_at: open.requested_at } : null;
 }
 
-// ما يُقدَّم في القياس البعدي: فقرات المستوى حتى المستوى المعتمد في كل بُعد،
+// ما يُقدَّم في القياس البعدي: فقرات المستوى حتى المستوى المعتمد (أو المبدئي) في كل بُعد،
 // والتوأم بدل المشترك (أو الأصل لربع المشاركين لتقدير أثر التكرار).
 // العرض والإجابة والإرسال كلها تمر من هنا فتُحسب الدرجة على ما قُدِّم فقط.
 export async function postServed(p: any, qs: any[], short = false) {
-  const pl = must(await db.from('placements').select('dimension, level, approved_at').eq('participant_id', p.id)) ?? [];
-  const levels = Object.fromEntries(pl.filter((x: any) => x.approved_at).map((x: any) => [x.dimension, x.level]));
+  const pl = must(await db.from('placements').select(PLACEMENT_COLS).eq('participant_id', p.id)) ?? [];
+  const levels = Object.fromEntries(pl.filter((x: any) => x.approved_at || x.source === PROVISIONAL).map((x: any) => [x.dimension, x.level]));
   return short ? servedPost(qs, { levels, repeat: anchorRepeat(p.id), short }) : servedPost(qs, { levels, repeat: anchorRepeat(p.id) });
 }
 
@@ -1195,7 +1228,7 @@ async function shortPost(a: any) {
 // القياس البعدي يُفتح حين يصل المشارك إلى مرحلة التقييم في رحلته
 export async function requirePostOpen(p: any) {
   const st = await mePayload(p);
-  if (!st.profile?.approved) throw new Fail('يُفتح القياس البعدي بعد اعتماد مسارك', 403, 'locked');
+  if (!st.profile?.opened) throw new Fail('يُفتح القياس البعدي بعد اعتماد مسارك', 403, 'locked');
   const stage = st.journey.find((s: any) => s.items.some((i: any) => i.code === 'E-POST'));
   if (stage && stage.status === 'locked') throw new Fail('يُفتح القياس البعدي حين تصل إلى مرحلة التقييم', 403, 'locked');
   // خط الأساس أول فعل: لا قياس بعدي بلا قياس مبدئي مُرسل، وإلا خرج بعديٌّ يتيم لا يُقارن بشيء (postInstrumentFor يقع على list[0])
@@ -1278,12 +1311,17 @@ export async function assessmentSubmit(p: any, b: Body) {
     ...(r.composite !== undefined ? { composite_pct: r.composite, borderline: r.borderline, reason_ar: reasonWithFlags(r) } : {}),
   }))));
   // مستوى مبدئي، لا يُكتب فوق مستوى اعتمده المستشار
-  const { data: current } = await db.from('placements').select('dimension, approved_at').eq('participant_id', p.id);
+  const { data: current } = await db.from('placements').select(PLACEMENT_COLS).eq('participant_id', p.id);
+  // الفتح بالمستوى المبدئي (level-proof.js): بالمفتاح، أو لمن فُتحت رحلته به من قبل ولو أُعيد المفتاح. حساب العرض معتمد كما كان
+  const was = (current || []) as any[];
+  const opening = !p.is_demo && (was.some((c) => !c.approved_at && c.source === PROVISIONAL) || await levelProofs().then((m) => m.openingMode()) === 'provisional');
   // حساب العرض: يُعتمد مستواه فورًا فتظهر رحلته في الورشة دون انتظار المستشار
   const auto = p.is_demo ? { approved_at: now, approved_by: 'عرض توضيحي' } : { approved_at: null, approved_by: null };
   const locked = new Set((current || []).filter((c: any) => c.approved_at).map((c: any) => c.dimension));
   const fresh = result.filter((r: any) => !locked.has(r.dimension));
-  if (fresh.length) {
+  if (opening) {
+    if (fresh.length) await openProvisional(p, a.id, was, fresh, now);
+  } else if (fresh.length) {
     must(await db.from('placements').upsert(fresh.map((r: any) => ({
       participant_id: p.id, dimension: r.dimension, level: r.level, source: 'assessment',
       assessment_id: a.id, decided_at: now, ...auto,
@@ -1296,12 +1334,44 @@ export async function assessmentSubmit(p: any, b: Body) {
   // أو «أنهى البرنامج» إلى «معتمد المستوى» بقياس جديد. الآن: المنسحب والموقوف كما هما، ومن مساره معتمد (المستويات الثلاثة)
   // يبقى على حالته إن كان معتمدًا أو بعده وإلا «معتمد المستوى»، ومن لم يُعتمد مساره «بانتظار الاعتماد» من أي حالة داخل
   // البرنامج، فيظهر في قوائم الاعتماد (ومنه من وُضع على «في البرنامج» قبل قياسه)
-  const ready = locked.size === 3 || p.is_demo;
+  const ready = locked.size === 3 || p.is_demo || (opening && new Set([...locked, ...fresh.map((r: any) => r.dimension)]).size === 3);
   const next = !inProgram(p.status) ? p.status : !ready ? 'pending_approval' : ['placed', 'enrolled', 'completed'].includes(p.status) ? p.status : 'placed';
   const updated = next === p.status ? p : must(await db.from('participants').update({ status: next })
     .eq('id', p.id).select('*').single());
   await audit('participant', p.id, 'assessment.submit', 'assessments', a.id, null, result);
+  // أدلة الإثبات بمستوى القياس الحقيقي لا بالمبدئي. التسليم محفوظ، فتعذّرها لا يرده على صاحبه
+  if (opening && fresh.length) {
+    await levelProofs().then((m) => m.startProofs(updated, a.id, fresh.map((r: any) => ({ dimension: r.dimension, level: r.level }))))
+      .catch((e) => console.error('level proofs start', p.id, (e as Error)?.message || e));
+  }
   return { success: true, ...(await mePayload(updated)) };
+}
+
+// إثبات المستوى يُحمَّل عند الحاجة: ملفه يقرأ من هذا الملف
+const levelProofs = () => import('./level-proofs.ts');
+
+// تُفتح الرحلة الآن بمستوى مبدئي لا يتجاوز المتوسط، بلا اعتماد وبلا بريد. مستوى القياس نفسه في assessment_results
+// ومن كانت رحلته مفتوحة (إعادة قياس) يبقى تاريخ فتحها، وما بدأه من سبرنتات يبقى له إن تغيّر مستواه (keepBegun)
+async function openProvisional(p: any, assessmentId: string, before: any[], fresh: any[], now: string) {
+  const rows = fresh.map((r: any) => {
+    const old = before.find((x) => x.dimension === r.dimension && x.source === PROVISIONAL);
+    return {
+      participant_id: p.id, dimension: r.dimension, level: provisionalLevel(r.level), source: PROVISIONAL,
+      assessment_id: assessmentId, decided_at: old?.decided_at || now, approved_at: null, approved_by: null,
+    };
+  });
+  const after = [...before.filter((x) => !rows.some((r) => r.dimension === x.dimension)), ...rows];
+  const moved = approvalOf(before).opened && rows.some((r) => before.find((x) => x.dimension === r.dimension)?.level !== r.level);
+  const was = moved ? await (await import('./sprints.ts')).openStages(p) : null;
+  const keep = moved ? await (await import('./sprints.ts')).keepBegun({ email: 'النظام' } as any, p, await journeyDefinition(p), before, after) : null;
+  // ما ثبّته قارئ أثناء التسليم لا يُكتب فوقه
+  for (const { participant_id: _p, dimension, ...set } of rows) {
+    if (before.some((x) => x.dimension === dimension)) must(await db.from('placements').update(set).eq('participant_id', p.id).eq('dimension', dimension).is('approved_at', null));
+    else must(await db.from('placements').upsert({ participant_id: p.id, dimension, ...set }, { onConflict: 'participant_id,dimension', ignoreDuplicates: true }));
+  }
+  if (keep) await audit('system', null, 'sprint.keep', 'participants', p.id, null, { kept: await keep() });
+  if (was) await (await import('./sprints.ts')).keepOpen({ email: 'النظام' } as any, p, was);
+  await audit('system', null, 'placement.open', 'participants', p.id, null, { assessment_id: assessmentId, levels: Object.fromEntries(rows.map((r) => [r.dimension, r.level])) });
 }
 
 // القياس البعدي: النتيجة تُحفظ للمقارنة، ولا تغيّر المستوى المعتمد ولا الرحلة.
@@ -1429,11 +1499,12 @@ const HANDBOOK_VIEWS_PER_HOUR = 120;
 export async function approvedLevels(p: any) {
   return (await approvedState(p)).levels;
 }
-// أدلة أقدم على الاعتماد الأول من approved_at الحالي: أول قيد اعتماد في سجل التدقيق، وأول تسليم نموذج.
+// أدلة أقدم على الاعتماد الأول من approved_at الحالي: أول قيد اعتماد أو فتح بمستوى مبدئي في سجل التدقيق، وأول تسليم نموذج.
+// بقيد الفتح يبقى since كما هو بعد إثبات المستوى، فلا يصير صاحب رحلة مفتوحة «جديدًا»
 // تعذّر القراءة يعيد قائمة فارغة (since من التسكينات وحدها)
 export async function approvalEvidence(participantId: string): Promise<string[]> {
   const [log, sub] = await Promise.all([
-    db.from('audit_log').select('created_at').eq('entity', 'participants').eq('entity_id', participantId).eq('action', 'placement.approve')
+    db.from('audit_log').select('created_at').eq('entity', 'participants').eq('entity_id', participantId).in('action', ['placement.approve', 'placement.open'])
       .order('created_at', { ascending: true }).limit(1).maybeSingle().then((r: any) => r.data?.created_at, () => null),
     db.from('model_submissions').select('submitted_at').eq('participant_id', participantId).not('submitted_at', 'is', null)
       .order('submitted_at', { ascending: true }).limit(1).maybeSingle().then((r: any) => r.data?.submitted_at, () => null),
@@ -1442,9 +1513,9 @@ export async function approvalEvidence(participantId: string): Promise<string[]>
 }
 // المستويات ومعها أول اعتماد للمسار (since): به تُعرف حقول صارت مطلوبة لمن بدأ بعد ترحيل (required_after في fieldsFor)
 export async function approvedState(p: any) {
-  const [pl, earlier] = await Promise.all([db.from('placements').select('dimension, level, approved_at').eq('participant_id', p.id), approvalEvidence(p.id)]);
+  const [pl, earlier] = await Promise.all([db.from('placements').select(PLACEMENT_COLS).eq('participant_id', p.id), approvalEvidence(p.id)]);
   const a = approvalOf(must(pl) ?? [], earlier);
-  if (!a.approved) throw new Fail('يُفتح كتابك بعد اعتماد مسارك', 403, 'locked');
+  if (!a.opened) throw new Fail('يُفتح كتابك بعد اعتماد مسارك', 403, 'locked');
   return { levels: await contentLevelsFor(p, a.levels as Record<string, string>), since: a.since };
 }
 
@@ -1490,7 +1561,8 @@ export async function handbookToc(p: any) {
   const key = trackKey(levels);
   const card = key ? trackManifest(key, await participantPriority(p.id, levels).catch(() => null)).card : null;
   const order = card?.handbook.order || ['milestone', 'impact', 'leadership'];
-  const chapters = handbookModulesFor(must(mods) ?? [], levels).sort((a: any, b: any) => order.indexOf(a.dimension) - order.indexOf(b.dimension) || a.sort - b.sort);
+  const started = new Set([...(prog.data || []), ...(reads.data || [])].map((r: any) => String(r.module_id)));
+  const chapters = handbookModulesFor(must(mods) ?? [], levels, started).sort((a: any, b: any) => order.indexOf(a.dimension) - order.indexOf(b.dimension) || a.sort - b.sort);
   const done = Object.fromEntries((prog.data || []).map((r: any) => [r.module_id, r]));
   const fresh = new Set((await unseenNew(p.id).catch(() => ({ handbook: [] as string[] }))).handbook || []);
   const read = Object.fromEntries((reads.data || []).map((r: any) => [r.module_id, r]));
@@ -1527,7 +1599,7 @@ export async function handbookChapter(p: any, b: Body, ctx: Ctx) {
     .eq('participant_id', p.id).gte('viewed_at', hourAgo);
   if ((count ?? 0) >= HANDBOOK_VIEWS_PER_HOUR) throw new Fail('فتحت صفحات كثيرة خلال ساعة، تابع بعد قليل', 429, 'rate');
   const m = must(await db.from('handbook_modules').select('*').eq('id', String(b.id)).maybeSingle());
-  if (!m || !handbookModulesFor([m], levels).length) throw new Fail('هذا الباب لا يخص مسارك', 404);
+  if (!m || !handbookModulesFor([m], levels, await startedChapters(p.id)).length) throw new Fail('هذا الباب لا يخص مسارك', 404);
   await db.from('handbook_views').insert({ participant_id: p.id, module_id: m.id, ip: ctx.ip, user_agent: ctx.ua });
   const [{ data: done }, { data: rd }] = await Promise.all([
     db.from('handbook_progress').select('*').eq('participant_id', p.id).eq('module_id', m.id).maybeSingle(),
@@ -1569,7 +1641,7 @@ export async function handbookExport(p: any, ctx: Ctx) {
   ]);
   // قاعدة «لا فقد»: أداة كتب فيها المشارك قبل أن يُرفع مستواها تبقى في نسخته
   const { data: answered } = await db.from('model_submissions').select('model_id, answers').eq('participant_id', p.id);
-  const chapters = handbookModulesFor(must(mods) ?? [], levels);
+  const chapters = handbookModulesFor(must(mods) ?? [], levels, await startedChapters(p.id));
   if (!chapters.length) throw new Fail('لا أبواب في كتابك بعد', 404);
   const now = new Date();
   const ref = `MI-BK-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${randomToken(8).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 5).padEnd(5, 'X')}`;
@@ -1592,7 +1664,7 @@ export async function handbookExport(p: any, ctx: Ctx) {
 export async function handbookComplete(p: any, b: Body) {
   const levels = await approvedLevels(p);
   const m = must(await db.from('handbook_modules').select('id, dimension, min_level, body_md, quiz_md, title_ar').eq('id', String(b.id)).maybeSingle());
-  if (!m || !handbookModulesFor([m], levels).length) throw new Fail('هذا الباب لا يخص مسارك', 404);
+  if (!m || !handbookModulesFor([m], levels, await startedChapters(p.id)).length) throw new Fail('هذا الباب لا يخص مسارك', 404);
   // بالترتيب نفسه الذي عُرض به، فرقم الإجابة ورقم الصحيحة في النتيجة من القائمة المعروضة
   const quiz = shuffleQuiz(quizFor(m.quiz_md, levels[m.dimension], p.work_scope), p.id + m.id);
   const g = gradeQuiz(quiz, b.answers);

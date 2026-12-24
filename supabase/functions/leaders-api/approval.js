@@ -15,11 +15,18 @@ export const effortUnknown = (effort) => (effort ? 'أزمنة إجابته لا
 // حد الطلب الواحد، كالإجراءات الجماعية الأخرى (BULK_MAX في admin.ts)
 export const BULK_APPROVE_MAX = 50;
 
+/** المبدئي يثبته إنسان من شاشة إثبات المستوى وحدها، فلا يُعتمد من ملفه ولا مع غيره (approveOne في admin.ts يرفضه بالنص نفسه) */
+export const PROVISIONAL_HOLD_AR = 'مستواه مبدئي، ويثبت من شاشة إثبات المستوى';
+/** @param {any[]} [placements] */
+export const provisionalRow = (placements) => (placements || []).some((x) => x.source === 'provisional' && !x.approved_at);
+const provisionalHold = () => ({ key: 'provisional', text: PROVISIONAL_HOLD_AR });
+
 /** أسباب استبقاء مشارك عن الاعتماد الجماعي بمستواه المحسوب. فارغة = يُعتمد
- * @param {{ status?: string, placements?: { dimension: string, level: string }[], evaluations?: Record<string, any>, effort?: { level?: string } | null, retake?: any }} d
+ * @param {{ status?: string, placements?: { dimension: string, level: string, source?: string, approved_at?: string|null }[], evaluations?: Record<string, any>, effort?: { level?: string } | null, retake?: any }} d
  *   placements: المستوى المحفوظ لكل بُعد (يُعتمد كما هو) · evaluations: evaluatePlacement لكل بُعد من آخر قياس مسلَّم */
 export function approvalHolds({ status, placements = [], evaluations = {}, effort = null, retake = null }) {
   const out = [];
+  if (provisionalRow(placements)) return [provisionalHold()];
   if (status !== 'pending_approval') return [{ key: 'status', text: 'ليس بانتظار الاعتماد' }];
   if (retake) out.push({ key: 'retake', text: 'طُلبت إعادة قياسه ولم يسلّم قياسًا جديدًا' });
   if (effort?.level === 'low') out.push({ key: 'effort', text: 'أجاب باستعجال' });
@@ -79,6 +86,7 @@ export function planUniform(rows = [], levels = {}, reason = '') {
   const set = Object.fromEntries(Object.entries(levels || {}).filter(([d, l]) => DIMENSIONS.includes(d) && LEVELS.includes(l)));
   const ready = [], held = [];
   for (const r of rows) {
+    if (provisionalRow(r.placements)) { held.push({ id: r.id, full_name: r.full_name, holds: [provisionalHold()] }); continue; }
     if (r.status !== 'pending_approval') { held.push({ id: r.id, full_name: r.full_name, holds: [{ key: 'status', text: 'ليس بانتظار الاعتماد' }] }); continue; }
     const now = Object.fromEntries((r.placements || []).map((x) => [x.dimension, x.level]));
     const next = { ...now, ...set };

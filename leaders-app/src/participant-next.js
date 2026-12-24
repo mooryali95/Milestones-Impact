@@ -35,13 +35,17 @@ export function quizPosition(idx, total, estMinutes) {
   return { pos, left: m === 1 ? 'بقيت دقيقة تقريبًا' : `بقي نحو ${countAr(m, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة')}` };
 }
 
-/** الخطوة التالية في الشريط: زر أساسي واحد. معطل بسبب ظاهر قبل اعتماد المسار، ولا شريط حين لا خطوة */
-export function nextAction({ next = null, reading = null, approved = false } = {}) {
+/** الخطوة التالية في الشريط: زر أساسي واحد. معطل بسبب ظاهر قبل أن تُفتح رحلته (approved: فُتحت بمستوى معتمد أو مبدئي)، ولا شريط حين لا خطوة.
+ * proof بطاقة إثبات المستوى (proofCard)، وproofFirst حين تسبق خطوته التالية (proofLeads) */
+export function nextAction({ next = null, reading = null, approved = false, proof = null, proofFirst = false } = {}) {
+  const prove = approved && proof ? { kind: 'proof', label: proof.button } : null;
+  if (prove && proofFirst) return prove;
   if (next) {
     const t = next.item.title_ar;
     return { kind: 'item', label: next.item.status === 'returned' ? `عدّل «${t}»` : `ابدأ «${t}»` };
   }
   if (reading) return { kind: 'read', label: 'أكمل الفصل التالي' };
+  if (prove) return prove;
   if (!approved) return { kind: 'wait', label: 'بانتظار اعتماد مسارك', disabled: true, reason: 'يراجع المستشار نتيجتك ويعتمد مسارك، ثم يُفتح برنامجك وكتابك ويصلك بريد بذلك.' };
   return null;
 }

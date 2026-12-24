@@ -3,9 +3,9 @@
 // ════════════════════════════════════════════════════════════════
 // المصدر الواحد للخادم (panel-judge.ts، capstone-second.ts، file.ts) وللواجهة (blindDoc في CapstoneReview.jsx). الخادم هو المرجع:
 // ما يخص تقييم غيره لا يصل المستقل في وثيقة ولا في ملفها، والواجهة تعيد التطبيق نفسه قبل الرسم.
-import { norm, STATUS_TITLES } from './capstone.js';
+import { CLOSING_CHAPTERS, norm, STATUS_TITLES } from './capstone.js';
 import { blindNo } from './blind-name.js';
-import { BLIND_AR } from './labels.js';
+import { BEGINNER_CHAPTER_TITLES, BLIND_AR, LEVEL_HIDDEN_AR } from './labels.js';
 
 // أجزاء الوثيقة التي تحمل تقييم غيره أو قراره. الجديد منها يُضاف هنا وحده
 export const REVIEW_PARTS = Object.freeze(['review', 'ai', 'ai_review', 'sponsor', 'second', 'panel', 'self', 'self_scores', 'compare', 'assessments']);
@@ -31,6 +31,33 @@ export function blindReviewDoc(doc) {
   out.review = null; out.ai = null; out.ai_review = null;
   if (out.meta && DECIDED.includes(out.meta.status)) out.meta = { ...out.meta, status: blindStatus(out.meta.status), status_title: /** @type {Record<string, string>} */ (STATUS_TITLES).submitted };
   return out;
+}
+
+// ── القارئ قبل أن يحفظ قراءة دليل المستوى (level-proof.js): لا مستوى ولا مسار ولا نتيجة قياس، ولو بالإشارة ──
+// شكل النسخة المؤسسية وملف التعريف وتلميح ضم الفصول مشتقة من المستوى، فتُسقط معه، وتُرسم الوثيقة بشكلها الافتراضي
+/** @param {any} doc @returns {any} */
+export function hideDocLevels(doc) {
+  if (!doc) return doc;
+  const out = { ...doc, review_levels: null, meta: { ...(doc.meta || {}), track_key: null, track: null, profile: null, priority: null, doc_form: null, level_hidden: true } };
+  if (out.review) out.review = { ...out.review, priority: null };
+  if (out.issued?.meta) out.issued = { ...out.issued, meta: { ...out.issued.meta, doc_form: null } };
+  // وأعلام الفصل الختامي وعناوين فصول بعينها تُكتب للتأسيسي وحده، فتصير واحدة للجميع
+  out.sections = (doc.sections || []).map((/** @type {any} */ s) => {
+    if (!s) return s;
+    const { level: _l, joins: _j, closing: _c, later: _t, deferred: _d, opens_at: _o, ...rest } = s;
+    const title = /** @type {Record<string, string>} */ (BEGINNER_CHAPTER_TITLES)[s.key];
+    if (title) rest.title = title;
+    return CLOSING_CHAPTERS.includes(s.key) ? { ...rest, optional: false, closing: true } : rest;
+  });
+  return out;
+}
+/** الختامي عنده: مكوّن القياس النهائي يحمل نسب القبلي والبعدي وسببها، فيُحجب في الحي وفي لقطته @param {any} final @returns {any} */
+export function hideFinalExam(final) {
+  if (!final) return final;
+  const view = (/** @type {any} */ x) => (Array.isArray(x?.components)
+    ? { ...x, components: x.components.map((/** @type {any} */ c) => (c?.key === 'post' ? { ...c, value: null, auto: null, reason: LEVEL_HIDDEN_AR } : c)) } : x);
+  const rec = final.record;
+  return { ...final, live: view(final.live), ...(rec ? { record: rec.snapshot ? { ...rec, snapshot: view(rec.snapshot) } : rec } : {}), level_hidden: true };
 }
 
 // ── الحكم على العمل لا على صاحبه (قرار المالك): محكّم اللجنة والرأي الثاني ──

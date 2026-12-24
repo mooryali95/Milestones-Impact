@@ -70,9 +70,9 @@ async function seatOne(cohortId: string, participantId: string, team: string) {
   await saveSeats(cohortId, roles, tables, [participantId]);
 }
 
-// أعضاء القاعة من cohortMembers، ومنهم من تفتح له بوابة البرنامج وحده (P1-04): مسار معتمد وحالة داخل البرنامج.
-// من لم يُعتمد بعد أو انسحب لا يدخلها، فلا يُعرض اسمه ومستواه المبدئي على الحاضرين، ولا يُعدّ في فرقها وحضورها
-const hallMembers = async (cohort: any) => ((await cohortMembers(cohort)) as any[]).filter((m) => m.approved && inProgram(m.status));
+// أعضاء القاعة من cohortMembers، ومنهم من تفتح له بوابة البرنامج وحده (P1-04): رحلة مفتوحة وحالة داخل البرنامج.
+// من لم تُفتح رحلته بعد أو انسحب لا يدخلها، فلا يُعرض اسمه على الحاضرين، ولا يُعدّ في فرقها وحضورها
+const hallMembers = async (cohort: any) => ((await cohortMembers(cohort)) as any[]).filter((m) => m.opened && inProgram(m.status));
 
 // جلسات الورشة التي يصح أن تنتمي إليها قاعة الدفعة: الفعّالة لدفعتها أو لكل الدفعات، من الأمس إلى أسبوع قادم
 async function workshopsFor(cohortId: string) {

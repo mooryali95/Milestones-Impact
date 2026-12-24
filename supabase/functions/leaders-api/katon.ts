@@ -9,7 +9,7 @@ import {
   cbmCheck, cleanAnswer, cleanSentence, katonPoints, katonScore, katonSummary, KATON_CONFIDENCE, KATON_STANCES, normalizeAnswer, sentenceDistribution, topicIssues,
 } from './katon.js';
 import { defaultProgramId, journeyDefinition } from './programs.ts';
-import { approvalOf } from './logic.js';
+import { approvalOf, PLACEMENT_COLS } from './logic.js';
 import { REPO_EDIT_AR } from './content-lock.js';
 import { features } from './features.ts';
 import { FEATURE_OFF_AR } from './features.js';
@@ -21,9 +21,10 @@ type Body = Record<string, any>;
 const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/.test(String(v || ''));
 const ANSWER_COLS = 'sentence_id, choice, verdict, confidence, stances, note, updated_at';
 
+// المستوى المبدئي يفتحها كما يفتح البرنامج (approvalOf().opened): محتواها لا يتبع المستوى
 async function approved(p: any) {
-  const { data } = await db.from('placements').select('dimension, level, approved_at').eq('participant_id', p.id);
-  if (!approvalOf(data).approved) throw new Fail('تُفتح «كاتون» بعد اعتماد مسارك', 403, 'locked');
+  const { data } = await db.from('placements').select(PLACEMENT_COLS).eq('participant_id', p.id);
+  if (!approvalOf(data).opened) throw new Fail('تُفتح «كاتون» بعد اعتماد مسارك', 403, 'locked');
 }
 async function pointsFor(p: any) {
   const def = await journeyDefinition(p);

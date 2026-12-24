@@ -140,13 +140,13 @@ async function classify(cohort: Row, requirementId: string, ids: string[], opt: 
     await Promise.all(live.slice(i, i + 5).map(async (p) => {
       const base = { id: p.id, name: p.full_name, ...(p.is_test ? { test: true } : {}), ...(busy.has(p.id) ? { busy: true } : {}) };
       try {
-        const { journey, approved } = await journeyFor(p, { lite: true, cohort });
+        const { journey, opened } = await journeyFor(p, { lite: true, cohort });
         const st = journey.find((s: any) => s.items.some((x: any) => x.id === requirementId));
         const act = st?.items.find((x: any) => x.id === requirementId)?.activity;
         if (!st || !act) { out.set(p.id, no(p.id, p.full_name, 'no_service')); return; }
         const used = act.used ?? 0, max = act.max ?? null;
-        // الخدمة مفتوحة له بقاعدة الحجز الفردي نفسها (sessionOpen): المعتمد مساره، أو من فتحت له مرحلتها
-        if (!(approved || st.status !== 'locked')) out.set(p.id, { ...base, category: 'locked', code: 'locked', reason: GROUP_SKIP_AR.locked, used, max });
+        // الخدمة مفتوحة له بقاعدة الحجز الفردي نفسها (sessionOpen): من فُتحت رحلته، أو من فتحت له مرحلتها
+        if (!(opened || st.status !== 'locked')) out.set(p.id, { ...base, category: 'locked', code: 'locked', reason: GROUP_SKIP_AR.locked, used, max });
         else if (opt.counts && max != null && act.at_max) out.set(p.id, { ...base, category: 'at_max', code: 'at_max', reason: `استنفد رصيده (${used} من ${max})`, used, max });
         else out.set(p.id, { ...base, category: 'ok', code: 'ok', reason: '', used, max });
       } catch (e) { console.error('group classify', p.id, (e as Error).message); out.set(p.id, no(p.id, p.full_name, 'unreadable')); }

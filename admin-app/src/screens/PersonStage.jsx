@@ -5,8 +5,8 @@
 // حقائقه وآخر ما جرى له. كله من admin.participant، ومعه وثيقة المبادرة (admin.capstone) وتقرير الأثر (admin.impact) بمصدريهما
 import React, { useEffect, useMemo, useState } from 'react';
 import '../person-stage.css';
-import { date, dateOnly, dayMonth, DIM, DIMS, L, LVL, STATUS, trackOfPlacements } from '../leaders.js';
-import { countAr, trackName } from '../../../supabase/functions/leaders-api/labels.js';
+import { date, dateOnly, dayMonth, DIM, DIMS, L, LVL, trackOfPlacements } from '../leaders.js';
+import { countAr, participantStatusAr, PROVISIONAL_MARK_AR, trackName } from '../../../supabase/functions/leaders-api/labels.js';
 import { currentStages } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { journeyPhases } from '../../../supabase/functions/leaders-api/stage-move.js';
 import { Stage } from '../Stage.jsx';
@@ -16,6 +16,10 @@ import { FileFlags } from './PersonFile.jsx';
 import { openDoc } from './Capstones.jsx';
 import { seenAt, tabBadges, tabOf, TABS } from './PersonShell.jsx';
 import { stageMeta, stageDoneOn } from './PersonJourney.jsx';
+
+/** بدأ بمستوى مبدئي ولم تُقرأ إجابته بعد: قارئها لا يرى نتيجة القياس قبلها، وقد يكون هو فاتح الملف، فلا مستوى ولا مسار ولا درجة
+ * خارج بطاقة المستوى (LevelCard)، وفيها تُعرض بطلبه */
+export const resultHidden = (r) => !!r?.profile?.provisional && !!r?.level_proof?.hidden;
 
 // ملاحظة المرحلة الحالية تحت اسمها: عند من هي الآن، وإلا موعد نهايتها
 function nowNote(r, stage) {
@@ -58,7 +62,7 @@ const STG_NAV = Object.freeze({ nav: 'psn-q', at: 'psn-q-at', row: 'psn-q-row', 
 export function PersonHead({ r, org, tab, onTab, onStage, primary, onPrimary, menu, canWrite, onPreview, pos, onBack, onNav, listLabel }) {
   const p = r.participant;
   const cohort = r.program?.cohort;
-  const track = trackOfPlacements(p.placements) || r.profile?.track?.key;
+  const track = resultHidden(r) ? null : trackOfPlacements(p.placements) || r.profile?.track?.key;
   const path = useMemo(() => personPath(r), [r]);
   const n = tabBadges(r);
   const verdict = r.now?.verdict;
@@ -79,7 +83,7 @@ export function PersonHead({ r, org, tab, onTab, onStage, primary, onPrimary, me
       say={p.full_name}
       sub={<>{place.map((x, i) => <React.Fragment key={x.key}>{i > 0 && '، '}{x}</React.Fragment>)}</>}
       more={<div className="psn-line">
-        <span>{STATUS[p.status] || p.status}</span>
+        <span>{participantStatusAr({ status: p.status, level_provisional: r.profile?.provisional }) || p.status}</span>
         {track && <code title={trackName(track)}>{track}</code>}
         {p.is_test && <span className="is-warn" title="خارج النظرة العامة وأعداد الجهات ولوحتها والمالية وتقرير الأثر، وحساب عادي في كل ما سواها">حساب اختبار</span>}
         {!canWrite && <span>عرض فقط</span>}
@@ -119,7 +123,7 @@ function InitiativeLead({ id, onTab }) {
   return (
     <section aria-labelledby="psn-cap-h" aria-busy={!d || undefined}>
       <h2 id="psn-cap-h">المبادرة</h2>
-      {!d ? <Wait /> : !d.success ? (d.code === 'locked' ? <p className="stg-m">تُفتح وثيقة مبادرته بعد اعتماد مساره.</p> : <Failed what="المبادرة" again={again} />) : <>
+      {!d ? <Wait /> : !d.success ? (d.code === 'locked' ? <p className="stg-m">تُفتح وثيقة مبادرته حين تُفتح رحلته.</p> : <Failed what="المبادرة" again={again} />) : <>
         <p className="psn-lead">{name || 'لم يسمِّ مبادرته بعد'}</p>
         {d.doc?.summary && <p className="psn-text">{d.doc.summary}</p>}
         <p className="stg-line-acts">
@@ -178,8 +182,11 @@ export function facts(r) {
   const p = r.participant;
   const now = r.now;
   const w = now?.waiting_on;
-  const lv = [...new Set(DIMS.map((d) => (p.placements || []).find((x) => x.dimension === d)?.level).filter(Boolean))];
-  const track = trackOfPlacements(p.placements);
+  // المستوى من ملفه (profile): admin.participant لا يحمل التسكين نفسه. ومن لم يُعتمد ولم تُفتح رحلته بمبدئي لا يُقال مستواه
+  const known = r.profile?.approved || r.profile?.provisional;
+  const lv = known ? [...new Set((r.profile.dimensions || []).map((x) => x.level).filter(Boolean))] : [];
+  const track = known ? r.profile.track?.key : null;
+  const mark = r.profile?.provisional ? ' (' + PROVISIONAL_MARK_AR + ')' : '';
   const expert = (r.expert_requests || []).find((x) => x.status === 'accepted' && x.expert)?.expert || (r.sessions || []).find((x) => x.expert)?.expert;
   const att = (r.attendance || []).length, book = (r.book || []).length, came = (r.sessions || []).filter((s) => s.status === 'attended').length;
   const journey = r.journey || [];
@@ -189,7 +196,7 @@ export function facts(r) {
     (w?.who === 'participant' || (w?.who && !journey.length)) && ['waiting', 'بانتظار', w.text, w.since ? `منذ ${dayMonth(w.since)}` : '', tabOf(w.tab), w.who === 'admin' || ['stuck', 'late'].includes(now.verdict?.state) ? 'warn' : ''],
     now?.next?.at && ['next', 'التالي', now.next.text, dayMonth(now.next.at), tabOf(now.next.tab, true), ''],
     now?.stage?.week && ['week', 'أسبوع الدفعة', `${now.stage.week}${now.stage.of ? ` من ${now.stage.of}` : ''}`, '', null, ''],
-    ['level', 'المستوى', track ? (lv.length === 1 ? LVL[lv[0]] : trackName(track)) : 'لم يُعتمد بعد', '', 'measure', ''],
+    ['level', 'المستوى', resultHidden(r) ? 'يثبت من عمله' : track ? (lv.length === 1 ? LVL[lv[0]] : trackName(track)) + mark : 'لم يُعتمد بعد', '', 'measure', ''],
     ['expert', 'الخبير', expert || 'لم يُسند', '', 'sessions', ''],
     ['attendance', 'الحضور', att || came ? [att && countAr(att, 'ورشة واحدة', 'ورشتان', 'ورش', 'ورشة'), came && countAr(came, 'جلسة واحدة', 'جلستان', 'جلسات', 'جلسة')].filter(Boolean).join('، ') : 'لا حضور بعد', '', 'sessions', ''],
     ['book', 'كتاب القائد', book ? countAr(book, 'باب واحد', 'بابان', 'أبواب', 'بابًا') : 'لم يبدأ', r.points?.total ? `${r.points.total} نقطة` : '', 'learning', ''],
@@ -218,7 +225,15 @@ export function PersonSide({ r, onTab }) {
   );
 }
 
+const Folded = ({ onTab }) => (
+  <section className="stg-sec" aria-labelledby="psn-gain-h" data-testid="psn-folded">
+    <h2 id="psn-gain-h">القياس الأول</h2>
+    <p className="stg-m">نتيجة قياسه مطوية حتى تُقرأ إجابته.</p>
+    <button type="button" className="stg-act" onClick={() => onTab('measure')}>المستوى وتفصيل القياس</button>
+  </section>
+);
+
 export function PersonSummary({ r, latest, onTab }) {
   const id = r.participant.id;
-  return <><InitiativeLead id={id} onTab={onTab} /><Gains id={id} latest={latest} onTab={onTab} /></>;
+  return <><InitiativeLead id={id} onTab={onTab} />{resultHidden(r) ? <Folded onTab={onTab} /> : <Gains id={id} latest={latest} onTab={onTab} />}</>;
 }
