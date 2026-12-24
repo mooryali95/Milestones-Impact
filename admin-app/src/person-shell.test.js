@@ -1,52 +1,86 @@
-// هيكل ملف المشارك (P2): التبويب الافتتاحي، وأرقام ما ينتظر في كل تبويب، والإجراء الأهم، واللمحة
+// ملف المشارك: التبويب الافتتاحي، وأرقام ما ينتظر في كل تبويب، والإجراء الأهم، ومساره وحقائقه وتغيّر قياسه
 import { describe, expect, it } from 'vitest';
-import { glance, primaryAction, seenAt, startTab, tabBadges, TABS, urlTab } from './screens/PersonShell.jsx';
+import { primaryAction, seenAt, startTab, tabBadges, tabOf, TABS, urlTab } from './screens/PersonShell.jsx';
+import { facts, gainRows, personPath } from './screens/PersonStage.jsx';
 
 const file = (o = {}) => ({ participant: { status: 'enrolled', created_at: '2026-10-01', ...o.p }, journey: [], models: [], observations: [], sessions: [], book: [], ...o });
 
 describe('التبويب الافتتاحي', () => {
-  it('من لم يُعتمد بعد يفتح على القرار ولو اختار المدير تبويبًا آخر قبله', () => {
-    for (const status of ['registered', 'profiled', 'assessing', 'pending_approval']) expect(startTab({ status }, 'log'), status).toBe('decision');
+  it('من لم يُعتمد بعد يفتح على القياس ولو اختار المدير تبويبًا آخر قبله', () => {
+    for (const status of ['registered', 'profiled', 'assessing', 'pending_approval']) expect(startTab({ status }, 'log'), status).toBe('measure');
   });
-  it('المعتمد يفتح على آخر تبويب في الجلسة، وإلا الرحلة، ولا يقبل تبويبًا مجهولًا', () => {
+  it('المعتمد يفتح على آخر تبويب في الجلسة، وإلا الملخص، ولا يقبل تبويبًا مجهولًا', () => {
     expect(startTab({ status: 'enrolled' }, 'learning')).toBe('learning');
-    expect(startTab({ status: 'enrolled' }, null)).toBe('journey');
-    expect(startTab({ status: 'placed' }, 'xyz')).toBe('journey');
+    expect(startTab({ status: 'enrolled' }, null)).toBe('summary');
+    expect(startTab({ status: 'placed' }, 'xyz')).toBe('summary');
     expect(startTab({ status: 'withdrawn' }, 'log')).toBe('log');
   });
-  it('ستة تبويبات بالترتيب المعتمد', () => {
-    expect(TABS.map(([, l]) => l)).toEqual(['القرار', 'الرحلة', 'التعلم', 'المبادرة', 'الملف', 'السجل']);
+  it('التبويبات بالترتيب المعتمد، والاسم القديم يصل إلى مكانه الجديد', () => {
+    expect(TABS.map(([, l]) => l)).toEqual(['الملخص', 'الرحلة', 'التعلم', 'المبادرة', 'القياس والأثر', 'الجلسات', 'الرسائل', 'السجل', 'البيانات']);
+    expect(tabOf('decision')).toBe('measure');
+    expect(tabOf('initiative')).toBe('initiative');
+    // موعد قادم: الجلسة في «الجلسات»، والخادم يسميه بباب المبادرة (now.js)
+    expect(tabOf('initiative', true)).toBe('sessions');
+    expect(tabOf('zzz')).toBeNull();
   });
 });
 
 describe('ما ينتظر المراجع والإجراء الأهم', () => {
   const journey = [{ items: [{ status: 'submitted' }, { status: 'done' }] }, { items: [{ status: 'submitted' }] }];
   it('الأرقام على التبويبات من بيانات الملف نفسها', () => {
-    expect(tabBadges(file({ p: { status: 'pending_approval' } })).decision).toBe('!');
+    expect(tabBadges(file({ p: { status: 'pending_approval' } })).measure).toBe('!');
     const b = tabBadges(file({ journey, models: [{ status: 'submitted' }, { status: 'draft' }], observations: [{}, {}] }));
-    expect(b).toEqual({ decision: null, journey: 2, learning: 1, initiative: null, log: 2 });
+    expect(b).toEqual({ measure: null, journey: 2, learning: 1, initiative: null, log: 2 });
   });
   it('إجراء واحد بالأولوية: الاعتماد، ثم المسلَّم، ثم النماذج، ثم الملاحظة. ولا شيء لمن لا يكتب', () => {
-    expect(primaryAction(file({ p: { status: 'pending_approval' }, journey }), true)).toMatchObject({ tab: 'decision', label: 'راجع واعتمد' });
+    expect(primaryAction(file({ p: { status: 'pending_approval' }, journey }), true)).toMatchObject({ tab: 'measure', label: 'راجع واعتمد' });
     expect(primaryAction(file({ journey }), true)).toMatchObject({ tab: 'journey', label: 'راجع المسلَّم (2)' });
     expect(primaryAction(file({ models: [{ status: 'submitted' }] }), true)).toMatchObject({ tab: 'learning' });
-    expect(primaryAction(file(), true)).toMatchObject({ tab: 'log', label: 'أضف ملاحظة' });
+    expect(primaryAction(file(), true)).toMatchObject({ tab: 'log', label: 'أضف ملاحظة', quiet: true });
+    // الوثيقة المسلَّمة: الزر يفتح صفحة قرارها نفسها
+    expect(primaryAction(file({ p: { id: 'p1' }, capstone: { status: 'submitted' } }), true)).toMatchObject({ label: 'راجع الوثيقة', href: '#/leaders/capstones/p1' });
     expect(primaryAction(file({ p: { status: 'pending_approval' } }), false)).toBeNull();
   });
 });
 
-describe('اللمحة', () => {
-  it('التقدم والمرحلة الحالية والجلسات', () => {
-    const g = Object.fromEntries(glance(file({ progress: 40, journey: [{ status: 'done', title_ar: 'التهيئة' }, { status: 'active', title_ar: 'التدريب' }],
-      sessions: [{ status: 'attended' }, { status: 'no_show' }] })).map(([k, v, s]) => [k, [v, s]]));
-    expect(g['التقدم']).toEqual(['40%', '1 من 2 مراحل']);
-    expect(g['المرحلة الحالية'][0]).toBe('التدريب');
-    expect(g['الجلسات']).toEqual(['1 حضرها', 'من 2']);
-    expect(g['آخر نشاط']).toEqual(['لم يدخل', '']);
+describe('المسار في رأس الملف', () => {
+  const S = (key, sort, status, o = {}) => ({ key, sort, status, title_ar: key, phase: 'admission', ...o });
+  it('تم بتاريخ آخر بند، والآن بمن هي عنده، والقادمة بموعدها، ولا تاريخ يُخترع', () => {
+    const path = personPath({ journey: [S('a', 1, 'done', { items: [{ completed_at: '2026-09-01T09:00:00Z' }] }), S('b', 2, 'active'), S('c', 3, 'locked', { window: { from: '2027-02-28' } }), S('d', 4, 'locked')], now: { waiting_on: { who: 'admin' } } });
+    expect(path.map((x) => x.st)).toEqual(['done', 'now', 'next', 'next']);
+    expect(path.map((x) => x.note)).toEqual(['1 سبتمبر', 'عندك الآن', '28 فبراير', '']);
+  });
+  it('مرحلتان تسيران معًا نشطتان: كلتاهما الآن (currentStages)', () => {
+    const path = personPath({ journey: [S('p', 1, 'done'), S('a', 2, 'active'), S('b', 3, 'active', { rules: { unlock: 'with', with: 'a' } })] });
+    expect(path.filter((x) => x.st === 'now').map((x) => x.key)).toEqual(['a', 'b']);
+  });
+  it('الوثيقة المسلَّمة تُسمى، وما أُعيد له عنده، وبلا رحلة لا مسار', () => {
+    const j = [S('a', 1, 'active')];
+    expect(personPath({ journey: j, capstone: { status: 'submitted' }, now: { waiting_on: { who: 'admin' } } })[0].note).toBe('الوثيقة عندك');
+    expect(personPath({ journey: j, now: { waiting_on: { who: 'participant' } } })[0].note).toBe('عند المشارك');
+    expect(personPath({ journey: [] })).toEqual([]);
+  });
+});
+
+describe('الحقائق الجانبية وتغيّر القياس', () => {
+  const of = (o) => Object.fromEntries(facts(file(o)).map(([k, , v, sub]) => [k, [v, sub]]));
+  it('ما لا يُعرف لا يُدّعى: بلا خبير ولا مستوى ولا حضور', () => {
+    const f = of();
+    expect(f.expert[0]).toBe('لم يُسند');
+    expect(f.level[0]).toBe('لم يُعتمد بعد');
+    expect(f.attendance[0]).toBe('لا حضور بعد');
+    expect(f.activity[0]).toBe('لم يدخل بعد');
+    expect(f.next).toBeUndefined();
+  });
+  it('المستوى واحد حين تتساوى الأبعاد، والحضور ورشًا وجلسات', () => {
+    const pl = (l) => ['milestone', 'impact', 'leadership'].map((dimension, i) => ({ dimension, level: l[i] }));
+    expect(of({ p: { placements: pl(['advanced', 'advanced', 'advanced']) } }).level[0]).not.toContain('·');
+    expect(of({ p: { placements: pl(['advanced', 'beginner', 'advanced']) } }).level[0]).toContain('·');
+    expect(of({ attendance: [{}, {}, {}], sessions: [{ status: 'attended', expert: 'أحمد' }, { status: 'no_show' }] })).toMatchObject({ attendance: ['3 ورش، جلسة واحدة', ''], expert: ['أحمد', ''] });
   });
   // تصور تشغيل الدفعة 2026-11-19: «آخر نشاط» من الخادم (last_active_at)، و«آخر دخول» تحته حين يختلف يومه
   it('آخر نشاط بدل آخر دخول، وآخر دخول تحته إن كان في يوم آخر', () => {
-    const at = (p) => Object.fromEntries(glance({ participant: { created_at: '2026-10-01', ...p } }).map(([k, v, s]) => [k, [v, s]]))['آخر نشاط'];
+    const at = (p) => of({ p }).activity;
     const [v, sub] = at({ last_login_at: '2026-11-01T08:00:00Z', last_active_at: '2026-11-18T19:30:00Z' });
     expect(v).toContain('18');
     expect(sub).toMatch(/^آخر دخول .*1/);
@@ -58,17 +92,11 @@ describe('اللمحة', () => {
     expect(seenAt({ last_login_at: 'a' })).toBe('a');
     expect(seenAt({})).toBe(null);
   });
-  it('مرحلتان تسيران معًا نشطتان تُسميان معًا (currentStages، R3b)', () => {
-    const g = Object.fromEntries(glance(file({ journey: [
-      { key: 'p', sort: 1, status: 'done', title_ar: 'التهيئة' },
-      { key: 'a', sort: 2, status: 'active', title_ar: 'التدريب' },
-      { key: 'b', sort: 3, status: 'active', title_ar: 'التوجيه', rules: { unlock: 'with', with: 'a' } },
-    ] })).map(([k, v]) => [k, v]));
-    expect(g['المرحلة الحالية']).toBe('التدريب والتوجيه');
-  });
-  it('من أتم الرحلة كلها', () => {
-    const g = Object.fromEntries(glance(file({ journey: [{ status: 'done' }] })).map(([k, v]) => [k, v]));
-    expect(g['المرحلة الحالية']).toBe('أتم الرحلة');
+  it('التغيّر من القبلي إلى البعدي، وبلا بعدي القياس الأول وحده', () => {
+    const latest = { assessment_results: [{ dimension: 'milestone', evaluation: { composite: 59.6 } }] };
+    expect(gainRows({ dimensions: [{ dimension: 'impact', composite_pre: 44, composite_post: 63 }] }, latest)).toEqual({ kind: 'change', rows: [{ key: 'impact', from: 44, to: 63 }] });
+    expect(gainRows({ dimensions: null }, latest)).toEqual({ kind: 'first', rows: [{ key: 'milestone', to: 60 }] });
+    expect(gainRows(null, null)).toEqual({ kind: 'none', rows: [] });
   });
 });
 

@@ -153,17 +153,17 @@ for (const width of [1440, 390]) {
     await shot(page, 'phone-search-palette');
     for (const q of ['٠٥٥١٢٣٤٥٦٧', '+966551234567', '551234567']) { await pal.getByRole('combobox').fill(q); await expect(hits, q).toHaveCount(1); }
     await page.keyboard.press('Enter');
-    await expect(page.locator('.pf-head h3')).toHaveText('أسامة الأحمد');
+    await expect(page.locator('#pf-name')).toHaveText('أسامة الأحمد');
     expect((await leaks(page)).url).toBe('/leaders/participants/p1');
     // آخر نشاط أحدث من آخر دخول: يظهران معًا بتسميتهما
-    const glance = page.getByRole('complementary', { name: 'لمحة' });
+    const glance = page.getByRole('complementary', { name: 'حقائقه وآخر ما جرى' });
     await expect(glance).toContainText('آخر نشاط');
     await expect(glance).toContainText('18 نوفمبر 2026');
     await expect(glance).toContainText('آخر دخول 1 نوفمبر 2026');
     expect(await noOverflow(page)).toBe(true);
     await glance.scrollIntoViewIfNeeded();
     await shot(page, 'last-activity-glance');
-    await page.getByRole('tab', { name: /^الملف/ }).click();
+    await page.getByRole('tab', { name: /^البيانات/ }).click();
     const dl = page.getByRole('tabpanel').locator('.la-dl').first();
     await expect(dl.locator('dt', { hasText: 'آخر نشاط' }).locator('+ dd')).toHaveText('18 نوفمبر 2026');
     await expect(dl.locator('dt', { hasText: 'آخر دخول' }).locator('+ dd')).toHaveText('1 نوفمبر 2026');

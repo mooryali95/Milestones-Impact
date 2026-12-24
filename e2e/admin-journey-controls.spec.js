@@ -43,7 +43,7 @@ async function setup(page, vp) {
     window.location.hash = '#/leaders/participants/p1';
   });
   await page.reload();
-  await expect(page.locator('.pf-head h3')).toHaveText('سارة الأحمد');
+  await expect(page.locator('#pf-name')).toHaveText('سارة الأحمد');
   return calls;
 }
 
