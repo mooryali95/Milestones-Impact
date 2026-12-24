@@ -6,6 +6,9 @@
 // استعمال العمود الشخصي في where وjoin وgroup by وفي المقارنة والعد وexists مسموح: لا قيمة تخرج منه.
 import { statements } from './migration-sql.mjs';
 
+/** استعلام قراءة وحده: يبدأ بـ select أو with، ولا كلمة كتابة فيه ولو داخل نص. يستعمله apply-migration.mjs --verify قبل التشغيل */
+export const isReadQuery = (sql) => /^(select|with)\b/i.test(sql) && !/\b(insert|update|delete|drop|alter|create|truncate|grant|revoke)\b/i.test(sql);
+
 // جداول محتوى وإعداد وقياس تشغيل: نصوصها ليست لأشخاص (وأعمدة PERSONAL ممنوعة فيها أيضًا)
 export const CONTENT_TABLES = new Set(['action_timings', 'cron_runs', 'dimensions', 'handbook_modules', 'instruments', 'journey_stages', 'katon_sentences',
   'katon_topics', 'lab_items', 'learning_models', 'levels', 'placement_model', 'program_milestones', 'program_versions', 'programs', 'questions',

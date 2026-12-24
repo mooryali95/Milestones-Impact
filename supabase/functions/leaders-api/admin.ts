@@ -22,7 +22,7 @@ import { cardPendingRef, cardStageDue } from './participant-waiting.js';
 import { effectiveDue } from './due-extensions.js';
 import { CAPSTONE_LOCKED, journeyFor, mePayload, participantPriority, pointsOf } from './participant.ts';
 import { recordTrackChange } from './track-history.ts';
-import { autoNudgeCounts, recentlyNudged, weeklyNudges } from './nudges.ts';
+import { autoNudgeCounts, nudgeRules, recentlyNudged, weeklyNudges } from './nudges.ts';
 import { weeklyCandidates, WEEKLY_OUT_STATUSES, WEEKLY_SEND_MAX } from './nudge.js';
 import { cutoffFrom, lateNoticeAllowed, MILESTONE_GRACE_DAYS, withApprovalBlocks } from './milestones.js';
 import { MAIL_GUARD_ACTIONS, planCutoffFor, planGuard } from './cohort-plan.js';
@@ -2605,10 +2605,7 @@ export async function lateMilestoneNotices(limit = 200) {
   return n;
 }
 
-export async function reminders(b: Record<string, any>) {
-  if (!secretEquals(b.secret, CONFIG.cronSecret)) throw new Fail('غير مصرّح', 403, 'forbidden');
-  // من غاب أسبوعًا ولم يُذكَّر خلاله: يمر بالمحرك الموحد (nudges.ts) فيصله ما بقي عليه بالاسم بدل «لديك خطوات»،
-  // ويُكتب في السجل الواحد بحده المشترك، فلا يصله تذكير آلي بعد يوم من تذكير الإدارة أو المرشد
+async function weeklySend(rules: { gap_days: number; never_max: number }) {
   const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
   // من ذُكِّر خلال الأسبوع من أي مرسل يُستبعد من السجل الواحد (recentlyNudged)، لا من reminded_at (المرحلة 3)
   // فريقان يُقرآن منفصلين فلا يزاحم أحدهما الآخر في نافذة القراءة (600 لكل فريق):
@@ -2625,13 +2622,23 @@ export async function reminders(b: Record<string, any>) {
     base().is('last_login_at', null).lt('created_at', weekAgo).order('created_at', { ascending: false }).order('id').limit(600),
   ]);
   if (e1 || e2) console.error('weekly reminders read:', e1 || e2);
-  const recent = await recentlyNudged([...(away || []), ...(never || [])], 7);
+  const recent = await recentlyNudged([...(away || []), ...(never || [])], Math.max(7, rules.gap_days));
   const neverIds = (never || []).map((p: any) => p.id).filter((id: string) => !recent.has(id));
   // بلا سجل لا يُعد كم ذُكِّر، فلا يُذكَّر من لم يدخل قط (كما كان قبل ضمه)
   const autoCounts = await autoNudgeCounts(neverIds);
-  const ids = weeklyCandidates({ away: away || [], never: autoCounts ? never || [] : [], recent, autoCounts: autoCounts || new Map() });
+  const ids = weeklyCandidates({ away: away || [], never: autoCounts ? never || [] : [], recent, autoCounts: autoCounts || new Map(), neverMax: rules.never_max });
   // من له مرشد لم يتابعه بنفسه يذكّره المساعد نيابة عنه، وغيره التذكير الآلي (weeklyNudges). الحد يُعد بعد تخطي المحرك
   const { sent } = await weeklyNudges(ids, WEEKLY_SEND_MAX);
+  return sent;
+}
+
+export async function reminders(b: Record<string, any>) {
+  if (!secretEquals(b.secret, CONFIG.cronSecret)) throw new Fail('غير مصرّح', 403, 'forbidden');
+  // من غاب أسبوعًا ولم يُذكَّر خلاله: يمر بالمحرك الموحد (nudges.ts) فيصله ما بقي عليه بالاسم بدل «لديك خطوات»،
+  // ويُكتب في السجل الواحد بحده المشترك، فلا يصله تذكير آلي بعد يوم من تذكير الإدارة أو المرشد
+  // التذكير الآلي بمفتاحه وحدوده من «تنبيهات المشارك» (settings.js participant_alerts)، والمعالم المتأخرة لا يوقفها إطفاؤه
+  const rules = await nudgeRules();
+  const sent = rules.auto_enabled ? await weeklySend(rules) : 0;
   // المعالم المتأخرة: تُكتب في ملف صاحبها ويُبلَّغ بها مرة لكل معلم (كانت تظهر في الموقع وحده بلا بريد ولا أثر)
   const late = await lateMilestoneNotices().catch((e) => { console.error('late milestones:', e); return 0; });
   return { success: true, sent, late };

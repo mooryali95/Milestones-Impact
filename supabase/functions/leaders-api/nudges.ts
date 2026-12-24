@@ -8,7 +8,7 @@ import { audit, db, Fail, nudgeMail, ORG_COLS_NO_LOGO, sendMail } from './core.t
 import { journeyFor } from './participant.ts';
 import { orgView } from './org-journey.js';
 import { onboardingOf } from './onboarding.js';
-import { effectReport, NUDGE_REPORT_WINDOWS, gate, groupPreview, ledgerSummary, NUDGE_AUTO_SENDERS, NUDGE_GAP_DAYS, NUDGE_SENDER_AR, nextAllowedAt, nudgeFor, weeklyPlan } from './nudge.js';
+import { effectReport, NUDGE_REPORT_WINDOWS, gate, groupPreview, ledgerSummary, NEVER_LOGGED_MAX, NUDGE_AUTO_SENDERS, NUDGE_GAP_DAYS, NUDGE_SENDER_AR, nextAllowedAt, nudgeFor, weeklyPlan } from './nudge.js';
 import { baselineProgress } from './admin.ts';
 import { coordPermissions } from './logic.js';
 import { COORD_NUDGE_DAILY, COORD_NUDGE_GROUPS, inCoordGroup } from './coord-groups.js';
@@ -21,11 +21,21 @@ const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 export const cleanIds = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(String).filter(isUuid))].slice(0, NUDGE_MAX) as string[];
 const missingTable = (e: any) => e?.code === '42P01' || /relation .*nudges.* does not exist/i.test(String(e?.message || ''));
 
+/** حدود التذكير كما ضبطتها الإدارة (settings.js participant_alerts)، وتعذّر قراءتها يعيد الافتراضي */
+export async function nudgeRules(): Promise<{ auto_enabled: boolean; gap_days: number; never_max: number }> {
+  try {
+    const { appSettings } = await import('./settings.ts');
+    const v = (await appSettings() as any).participant_alerts;
+    return { auto_enabled: v.auto_enabled, gap_days: v.gap_days, never_max: v.never_max };
+  } catch (e) { console.error('nudge rules read:', (e as Error)?.message || e); return { auto_enabled: true, gap_days: NUDGE_GAP_DAYS, never_max: NEVER_LOGGED_MAX }; }
+}
+
 /** آخر تذكير لكل مشارك من أي مرسل، من السجل، وإلا من reminded_at (قبل الترحيل أو لتذكير أقدم منه) */
 async function lastBy(rows: any[]) {
   const ids = rows.map((r) => r.id);
   const out = new Map<string, any>();
   const manual = new Map<string, any>();
+  const { gap_days: gap } = await nudgeRules();
   const { data, error } = ids.length
     ? await db.from('nudges').select('participant_id, sender, sender_label, created_at').in('participant_id', ids).order('created_at', { ascending: false }).limit(ids.length * 8)
     : { data: [], error: null };
@@ -44,10 +54,10 @@ async function lastBy(rows: any[]) {
       if (!m || Date.parse(r.reminded_at) > Date.parse(m.created_at)) manual.set(r.id, old);
     }
   }
-  return { last: out, manual, ledger: !error };
+  return { last: out, manual, ledger: !error, gap };
 }
 // الحد المحسوب على المرسل: الإدارة يحجبها آخر تذكير بيد إنسان وحده، وغيرها يحجبه آخر تذكير من أي مرسل
-const gateFor = (kind: string, id: string, l: { last: Map<string, any>; manual: Map<string, any> }) => gate((kind === 'admin' ? l.manual : l.last).get(id));
+const gateFor = (kind: string, id: string, l: { last: Map<string, any>; manual: Map<string, any>; gap: number }) => gate((kind === 'admin' ? l.manual : l.last).get(id), Date.now(), l.gap);
 
 /** المشاركون بما يلزم المحرك: صفوفهم، وتقدمهم في القياس قبل الاعتماد، ورحلتهم بعده (journeyFor نفسه الذي يراه المشارك) */
 async function subjects(ids: string[], lanes = 6) {
@@ -130,7 +140,7 @@ export async function sendNudges(sender: Sender, ids: string[]) {
     await audit(sender.kind === 'admin' ? 'admin' : 'system', sender.by, 'participant.nudge', 'participants', p.id, null, { sender: sender.kind, stage: nudge.key });
     sent += 1;
   }
-  return { success: true, sent, skipped, gap_days: NUDGE_GAP_DAYS };
+  return { success: true, sent, skipped, gap_days: l.gap };
 }
 
 /** سجل التذكير لملف المشارك: كل تذكير بمرسله ومرحلته وأثره، والتذكير الذي يناسبه الآن وهل يُسمح به */
@@ -146,8 +156,8 @@ export async function nudgeLedger(participantId: string, kind: Sender['kind'] = 
   const summary = ledgerSummary(data || [], sub.nudge);
   return {
     success: true, ledger: !error, ...summary,
-    now: sub.nudge.ok ? { ...sub.nudge, allowed: g.ok, allowed_at: g.ok ? null : nextAllowedAt(g.last) } : { ok: false, why: sub.nudge.why },
-    last: any.last || null, gap_days: NUDGE_GAP_DAYS, senders: NUDGE_SENDER_AR,
+    now: sub.nudge.ok ? { ...sub.nudge, allowed: g.ok, allowed_at: g.ok ? null : nextAllowedAt(g.last, l.gap) } : { ok: false, why: sub.nudge.why },
+    last: any.last || null, gap_days: l.gap, senders: NUDGE_SENDER_AR,
   };
 }
 
@@ -175,8 +185,8 @@ export async function adminSend(a: { email: string }, b: Record<string, any>) {
   if (Array.isArray(b.participant_ids)) return sendNudges(adminSender(a), cleanIds(b.participant_ids));
   const { stuckTargets } = await import('./scorecard.ts');
   const ids = await stuckTargets(b);
-  if (!ids.length) return { success: true, sent: 0, skipped: {}, matched: 0, gap_days: NUDGE_GAP_DAYS };
-  return { success: true, matched: ids.length, ...(await sendAll(adminSender(a), ids)), gap_days: NUDGE_GAP_DAYS };
+  if (!ids.length) return { success: true, sent: 0, skipped: {}, matched: 0, gap_days: (await nudgeRules()).gap_days };
+  return { success: true, matched: ids.length, ...(await sendAll(adminSender(a), ids)), gap_days: (await nudgeRules()).gap_days };
 }
 export const adminLedger = (_a: unknown, b: Record<string, any>) => {
   const id = String(b.participant_id || '');
@@ -296,7 +306,7 @@ export async function coordPreview(c: any, b: Record<string, any>) {
   const skipped: Record<string, number> = {};
   for (const s of p.skipped) skipped[s.why] = (skipped[s.why] || 0) + 1;
   const count = [...stages.values()].reduce((n, x) => n + x, 0);
-  return { success: true, group, label: (COORD_NUDGE_GROUPS as Record<string, string>)[group], count, stages: [...stages].map(([stage, n]) => ({ stage, n })), skipped, left: await coordLeft(org.id), signed: org.name, gap_days: NUDGE_GAP_DAYS };
+  return { success: true, group, label: (COORD_NUDGE_GROUPS as Record<string, string>)[group], count, stages: [...stages].map(([stage, n]) => ({ stage, n })), skipped, left: await coordLeft(org.id), signed: org.name, gap_days: (await nudgeRules()).gap_days };
 }
 export async function coordSend(c: any, b: Record<string, any>) {
   const { org, ids } = await coordTargets(c, String(b.group || ''));

@@ -12,6 +12,7 @@ import { coachingHeld, currentStages, handedIn, needsOf, stageEntry } from './jo
 import { ROLE_AR } from './labels.js';
 
 // الحد المشترك بين كل المرسلين: لا يُذكَّر الشخص نفسه مرتين في أقل منه، أيًا كان المرسل
+// الافتراضي، وللإدارة تغييره (settings.js participant_alerts.gap_days)
 export const NUDGE_GAP_DAYS = REMIND_GAP_DAYS;
 // بعد هذه المدة بلا تقدم يُعدّ التذكير «بلا أثر»، وقبلها «ينتظر»
 export const NUDGE_OUTCOME_DAYS = 7;
@@ -188,12 +189,13 @@ export const WEEKLY_OUT_STATUSES = ['suspended', 'withdrawn', 'completed', 'pend
  * فمن بلغ حده يتأخر ولا يحجب من بعده). يُسقط من ذُكِّر خلال الأسبوع (recent)، ومن لم يدخل قط وبلغ حده (autoCounts).
  * الترتيب: نصيب never أولًا، ثم away، ثم ما بقي من never، والحد WEEKLY_CANDIDATES. الإرسال نفسه يقف عند WEEKLY_SEND_MAX
  * بعد تخطي المحرك (weeklyNudges)، فلا يأكل الحد من لا تذكير له.
- * @param {{ away: {id: string}[], never: {id: string}[], recent: Set<string>, autoCounts: Map<string, number> }} o
+ * @param {{ away: {id: string}[], never: {id: string}[], recent: Set<string>, autoCounts: Map<string, number>, neverMax?: number }} o
  * @returns {string[]}
+ * neverMax: ما ضبطته الإدارة (settings.js participant_alerts.never_max)، وافتراضه NEVER_LOGGED_MAX.
  */
-export function weeklyCandidates({ away, never, recent, autoCounts }) {
+export function weeklyCandidates({ away, never, recent, autoCounts, neverMax = NEVER_LOGGED_MAX }) {
   const a = away.filter((p) => !recent.has(p.id)).map((p) => p.id);
-  const n = never.filter((p) => !recent.has(p.id) && (autoCounts.get(p.id) || 0) < NEVER_LOGGED_MAX).map((p) => p.id);
+  const n = never.filter((p) => !recent.has(p.id) && (autoCounts.get(p.id) || 0) < neverMax).map((p) => p.id);
   return [...new Set([...n.slice(0, NEVER_LOGGED_SHARE), ...a, ...n.slice(NEVER_LOGGED_SHARE)])].slice(0, WEEKLY_CANDIDATES);
 }
 
