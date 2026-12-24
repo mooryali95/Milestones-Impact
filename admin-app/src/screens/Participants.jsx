@@ -430,7 +430,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
         <tbody>
           {!list ? <tr className="loading-row"><td colSpan={nCols}><Spinner /></td></tr>
             : error ? <tr><td colSpan={nCols}><div className="la-err">{error} <button className="btn-sm ghost" onClick={() => load(lastQ.current)}>حاول مرة أخرى</button></div></td></tr>
-              : !shown.length ? <tr><td colSpan={nCols}>{all.length ? <NoMatch what="مشاركين" /> : <Empty title="لا مشاركين بعد" hint="يظهر هنا كل من يسجل من رابط جهته، ومن تضيفه أنت.">{canWrite && <><button className="btn-sm" type="button" onClick={() => setImporting(true)}>أضف مشاركين من قائمة</button><button className="btn-sm ghost" type="button" onClick={() => setAdding(true)}>أضف مشاركًا واحدًا</button></>}</Empty>}</td></tr>
+              : !shown.length ? <tr><td colSpan={nCols}>{all.length ? <NoMatch what="مشاركين" /> : <Empty title="لا مشاركين بعد" hint="يظهر هنا كل من يسجل من رابط جهته، ومن تضيفه أنت.">{canWrite && <><button className="btn-sm ghost" type="button" onClick={() => setImporting(true)}>أضف مشاركين من قائمة</button><button className="btn-sm ghost" type="button" onClick={() => setAdding(true)}>أضف مشاركًا واحدًا</button></>}</Empty>}</td></tr>
                 : drawn.map((p, i) => {
                   const og = orgOf(p);
                   const code = trackOfPlacements(p.placements);
