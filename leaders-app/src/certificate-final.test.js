@@ -27,7 +27,7 @@ describe('دورة الشهادة من التقييم الختامي', () => {
   });
   it('إعادة الفتح تعلّق، والاسترداد يلغي، وتغيير الحالة لا يصدر شيئًا، ولا إصدار يدويًا', () => {
     expect(final.slice(final.indexOf('export async function reopen('))).toMatch(/await suspendForReopen\(pid, a\.email, note, program\.id\);/);
-    expect(read('supabase/functions/leaders-api/payments.ts')).toMatch(/if \(pay\.item === 'program' && pay\.participant_id\) await revokeForRefund\(pay\.participant_id, pay\.paid_at \|\| pay\.created_at \|\| null\);/);
+    expect(read('supabase/functions/leaders-api/payments.ts')).toMatch(/if \(!never && pay\.item === 'program' && pay\.participant_id\) await revokeForRefund\(pay\.participant_id, pay\.paid_at \|\| pay\.created_at \|\| null\);/);
     const admin = read('supabase/functions/leaders-api/admin.ts');
     expect(admin).not.toMatch(/issueOnCompletion/);
     expect(cert).not.toMatch(/issueOnCompletion/);

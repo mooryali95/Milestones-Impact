@@ -1,7 +1,7 @@
 // تنفيذ طلب الحذف (المرحلة 0 من تصوره): الصف أولًا، فإن منعه قيد شهادة غير سارية لا يُمس شيء والطلب قائم. بعده يُغلق
 // الطلب برقمه (participant_id يصير فارغًا)، وتُحذف الملفات وما في طابور البريد له، ويصله تأكيد التنفيذ خارج الطابور.
 import './_test_env.ts';
-import { assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
+import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 import { installFake, resendCalls, withNet } from './_fake_db.ts';
 const { CONFIG, db, ERASE_DONE_SUBJECT, Fail, storage } = await import('./core.ts');
 const { participantDelete } = await import('./admin.ts');
@@ -272,6 +272,20 @@ Deno.test('الحذف: صفحة دفع معلّقة تمنع التنفيذ قب
     const e = (await assertRejects(exec, Fail)) as InstanceType<typeof Fail>;
     assertEquals([e.status, e.code, w.tables.participants.length, w.tables.erasure_requests[0].status, log], [409, 'blocked', 1, 'pending', []]);
   } finally { unstore(); w.restore(); }
+});
+
+Deno.test('الحذف: دفعة وصل مالها وعُلّقت تمنعه ولو انتهت صفحتها، وبنص يقول إنها تنتظر القرار لا أنها تنتهي وحدها', async () => {
+  for (const status of ['pending', 'expired']) {
+    const t = seed();
+    t.payments = [{ id: 'p1', participant_id: PID, status, note: 'held: المبلغ 5000 أقل من 9900', email: 'sara@x.sa' }];
+    const w = installFake(t, { onDelete: setNull });
+    const unstore = fakeStorage([]);
+    try {
+      const e = (await assertRejects(exec, Fail)) as InstanceType<typeof Fail>;
+      assertEquals([e.status, e.code, w.tables.participants.length, w.tables.payments.length], [409, 'blocked', 1, 1]);
+      assert(JSON.stringify([e.message, (e as any).extra, (e as any).data]).includes('معلّقة لقرارك'), e.message);
+    } finally { unstore(); w.restore(); }
+  }
 });
 
 Deno.test('الحذف: عنوانه لخبير قائم، فما لا مرجع له بعنوانه يبقى (عروض الخبراء بلا مرجع)', async () => {

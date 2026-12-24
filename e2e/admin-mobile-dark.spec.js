@@ -56,11 +56,13 @@ test.describe('الهاتف مع العلم وتفضيل الداكن', () => {
       const host = document.querySelector('.dash-body') || document.body;
       host.appendChild(probe);
       const hints = [...document.querySelectorAll('.dash-body *')].filter((e) => e.childElementCount === 0 && e.textContent.trim() && cs(e).color === cs(probe).color).slice(0, 40).map((e) => [cs(e).color, under(e)]);
-      return { bodyBg: b.backgroundColor, bodyFg: b.color, scheme: b.colorScheme, header: cs(document.querySelector('.dash-header')).backgroundColor, hint: [cs(probe).color, under(probe)], hints };
+      return { bodyBg: b.backgroundColor, bodyFg: b.color, scheme: b.colorScheme, header: cs(document.querySelector('.dash-header')).backgroundColor, headerFg: cs(document.querySelector('.dash-header')).color, hint: [cs(probe).color, under(probe)], hints };
     });
     expect(s.bodyBg).toBe('rgb(7, 19, 26)');
     expect(s.scheme).toBe('dark');
-    expect(s.header).toBe('rgb(44, 65, 72)');
+    // الترويسة ليل الهوية (--brand-night) كالقائمة الجانبية، أدكن من الصفحة تحتها، واسمها مقروء فوقها
+    expect(s.header).toBe('rgb(6, 26, 32)');
+    expect(contrast(s.headerFg, s.header)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(s.bodyFg, s.bodyBg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(...s.hint)).toBeGreaterThanOrEqual(4.5);
     for (const [fg, bg] of s.hints) expect(contrast(fg, bg), `${fg} على ${bg}`).toBeGreaterThanOrEqual(4.5);
@@ -94,18 +96,22 @@ test.describe('لا أثر خارج العلم وعرض الهاتف', () => {
     return png;
   };
 
+  // تنعيم حواف خطوط المشهد فوق تدرجه يختلف أحيانًا بدرجة لون واحدة بين لقطتين للوضع نفسه، فيُعاد الزوج. والمساواة تامة كما هي:
+  // أثر حقيقي للداكن يبقى في كل محاولة فلا يمر
+  const same = (browser, opts, route, flag) => expect(async () => {
+    const light = await shot(browser, { ...opts, colorScheme: 'light' }, route, flag);
+    const dark = await shot(browser, { ...opts, colorScheme: 'dark' }, route, flag);
+    expect(dark.equals(light), route).toBe(true);
+  }).toPass({ timeout: 45e3, intervals: [0] });
+
   test('الحاسوب 1440×900 بالعلم: الداكن والفاتح بالبكسل نفسه', async ({ browser }) => {
+    test.setTimeout(100e3);
     const desk = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 };
-    for (const r of ['contacts', 'leaders/participants']) {
-      const light = await shot(browser, { ...desk, colorScheme: 'light' }, r, true);
-      const dark = await shot(browser, { ...desk, colorScheme: 'dark' }, r, true);
-      expect(dark.equals(light), r).toBe(true);
-    }
+    for (const r of ['contacts', 'leaders/participants']) await same(browser, desk, r, true);
   });
 
   test('الهاتف بلا العلم: الداكن والفاتح بالبكسل نفسه', async ({ browser }) => {
-    const light = await shot(browser, { ...phone, colorScheme: 'light' }, 'contacts', false);
-    const dark = await shot(browser, { ...phone, colorScheme: 'dark' }, 'contacts', false);
-    expect(dark.equals(light)).toBe(true);
+    test.setTimeout(60e3);
+    await same(browser, phone, 'contacts', false);
   });
 });

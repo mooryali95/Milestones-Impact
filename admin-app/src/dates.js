@@ -24,6 +24,8 @@ export const riyadhDay = (d) => (valid(d) ? new Date(d).toLocaleDateString('en-C
 export const weekDay = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString(DLOC, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) : '');
 /** 2:30 م */
 export const timeOnly = (d) => (valid(d) ? new Date(d).toLocaleTimeString(DLOC, { hour: 'numeric', minute: '2-digit' }) : '');
+/** 2:30 م بتوقيت الرياض أيًّا كانت منطقة المتصفح (مواعيد اليوم في الرئيسية) */
+export const riyadhTime = (d) => (valid(d) ? new Date(d).toLocaleTimeString(DLOC, { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Riyadh' }) : '');
 /** الثلاثاء، 17 نوفمبر 2026 بتقويم الرياض (رأس مكتب اليوم) */
 export const dayFull = (d = new Date()) => (valid(d) ? new Date(d).toLocaleDateString(DLOC, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Riyadh' }) : '');
 /** الاثنين، 4 يناير 2027: يوم بلا وقت مخزّن نصًّا (رأس رحلة الدفعة)، يُقرأ بتوقيت UTC فلا ينزاح يومًا */

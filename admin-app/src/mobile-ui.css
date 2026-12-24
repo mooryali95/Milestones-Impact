@@ -116,6 +116,8 @@
       linear-gradient(to right, var(--brand-white) 30%, rgba(var(--rgb-brand-white), 0)) right / 24px 100% no-repeat local,
       radial-gradient(farthest-side at 0 50%, rgba(var(--rgb-brand-graphite), .2), rgba(var(--rgb-brand-graphite), 0)) left / 10px 100% no-repeat scroll,
       radial-gradient(farthest-side at 100% 50%, rgba(var(--rgb-brand-graphite), .2), rgba(var(--rgb-brand-graphite), 0)) right / 10px 100% no-repeat scroll; }
+  /* الورقة الكريمية (Stage.jsx): ظل الحافة وحده، بلا بقع بيضاء */
+  :root[data-mobile-ui="on"] .stg-body :is(.table-wrap, .la-tscroll) { background: none; }
   :root[data-mobile-ui="on"] .dash-body :is(.table-wrap, .la-tscroll, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll)::-webkit-scrollbar { height: var(--adm-dot); }
   :root[data-mobile-ui="on"] .dash-body :is(.table-wrap, .la-tscroll, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll)::-webkit-scrollbar-thumb { background: var(--ink-light); border-radius: var(--adm-dot); }
 

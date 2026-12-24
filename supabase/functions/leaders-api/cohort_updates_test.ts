@@ -542,7 +542,7 @@ Deno.test('سطر الملخص اليومي: من لقطات نافذته، أع
     // لقطة أمس خارج النافذة (عدّها ملخص أمس)
     assertEquals(rows, [{ key: 'cohort_progress', label: 'تقدم الدفعات', count: 0, text: '14 نشاطًا مكتملًا، متأخران جديدان' }]);
     const text = DG.digestTexts(rows).join('\n');
-    assert(text.includes('• تقدم الدفعات: 14 نشاطًا مكتملًا، متأخران جديدان https://'), text);
+    assert(text.includes('|تقدم الدفعات>: 14 نشاطًا مكتملًا، متأخران جديدان'), text);
     assert(text.includes('#/leaders/programs'));
     assert(DG.digestMail(rows, 'unconfigured').includes('14 نشاطًا مكتملًا، متأخران جديدان'));
     for (const leak of ['سارة', 'خالد', 'example.sa', 'دفعة الاختبار']) assert(!text.includes(leak), leak);

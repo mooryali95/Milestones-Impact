@@ -613,6 +613,9 @@ Deno.test('سلاك: الطمس يُبقي UUID ومعرّفات البادئة 
   for (const id of ['3f2b8c1e-9a4d-4b7e-8c2a-1d2e123456ab', '550e8400-e29b-41d4-a716-446655440000', '11111111-2222-4333-8444-555555555555', 'ord_123456']) {
     assertEquals(S.maskText(`pay ${id} failed`), `pay ${id} failed`);
   }
+  // معرّفان بفاصلة مرمّزة في رابط (بنود المتطلبات في الملخص): كلاهما يبقى
+  const link = '#/leaders/review?item=3f2b8c1e-9a4d-4b7e-8c2a-1d2e123456ab%3A12345678-1234-4123-8123-123456789012';
+  assertEquals(S.maskText(link), link);
   assertEquals(S.maskText('code 482913'), 'code ••••••');
   // الهاتف يُركَّب وقت التشغيل فلا يلتقطه فاحص المستودع (single-source.test.js)
   assertEquals(S.maskText(`call ${['05', '51234567'].join('')} now`), 'call ••••67 now');

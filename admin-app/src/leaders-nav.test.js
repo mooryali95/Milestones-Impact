@@ -1,14 +1,15 @@
 // معمارية الشريط (المرحلة 2 من تدقيق لوحة الإدارة): كل قسم في مجموعة واحدة، لا يضيع قسم ولا رابط قديم
 import { describe, expect, it } from 'vitest';
-import { FEATURE_TABS, GROUP_OF, groupOf, groupOpen, NAV_GROUPS, navGroups, navReady, TAB_ALIASES, TABS, TRIAL_GROUP } from './leaders-tabs.js';
+import { FEATURE_TABS, GROUP_OF, groupOf, moreOpen, NAV_GROUPS, navGroups, navReady, TAB_ALIASES, TABS, TRIAL_GROUP } from './leaders-tabs.js';
 
 // أقسام الشريط قبل المرحلة 2 (المجموعات الأربع السابقة): كل مفتاح منها يبقى رابطًا صالحًا
 const OLD_KEYS = ['overview', 'insight', 'participants', 'hall', 'capstones', 'activities', 'experts', 'journey', 'book', 'handbook', 'katon', 'lab', 'assessment', 'content',
   'programs', 'orgs', 'tracks', 'levels', 'settings', 'ai', 'payments', 'impact', 'f360', 'certs', 'mailcenter', 'mail'];
 
 describe('مجموعات الشريط', () => {
-  it('خمس مجموعات بترتيبها (القائمة الجانبية الموحدة، 2026-12-22)', () => {
-    expect(NAV_GROUPS.map(([g]) => g)).toEqual(['اليوم', 'الدفعات', 'الأثر', 'المحتوى', 'التشغيل']);
+  it('العمل اليومي أولًا، ثم ثلاث مجموعات تحت «كل الأقسام» (تصميم الإدارة 2026-12-24)', () => {
+    expect(NAV_GROUPS.map(([g]) => g)).toEqual(['العمل اليومي', 'المتابعة', 'المحتوى', 'التشغيل']);
+    expect(NAV_GROUPS[0][1]).toEqual(['overview', 'participants', 'capstones', 'programs', 'orgs', 'activities', 'experts', 'payments', 'impact', 'mailcenter']);
   });
   it('كل قسم في مجموعة واحدة بالضبط، ولا قسم في مجموعة بلا شاشة', () => {
     const all = NAV_GROUPS.flatMap(([, k]) => k);
@@ -19,27 +20,17 @@ describe('مجموعات الشريط', () => {
     for (const k of OLD_KEYS) expect(GROUP_OF[k] || TAB_ALIASES[k], k).toBeTruthy();
     for (const k of Object.keys(TAB_ALIASES)) expect(GROUP_OF[TAB_ALIASES[k][0]]).toBeTruthy();
   });
-  it('«اليوم» و«الدفعات» مفتوحتان افتراضيًا وغيرهما مطوية، ومجموعة القسم المفتوح مفتوحة دائمًا، واختيار المدير يُحترم', () => {
-    const keysOf = Object.fromEntries(NAV_GROUPS);
-    expect(NAV_GROUPS.filter(([g, k]) => groupOpen(g, k, 'none', {})).map(([g]) => g)).toEqual(['اليوم', 'الدفعات']);
-    const ops = keysOf['التشغيل'], now = keysOf['اليوم'];
-    expect(groupOpen('التشغيل', ops, 'overview', { التشغيل: false })).toBe(false);
-    expect(groupOpen('التشغيل', ops, 'mailcenter', {})).toBe(true);
-    expect(groupOpen('التشغيل', ops, 'overview', { التشغيل: true })).toBe(true);
-    expect(groupOpen('اليوم', now, 'mail', { اليوم: false })).toBe(false);
-    expect(groupOpen('اليوم', now, 'overview', { اليوم: false })).toBe(true);
+  it('«كل الأقسام» مطوية افتراضيًا، ومفتوحة دائمًا والقسم المفتوح أو المنصة فيها، واختيار المدير يُحترم', () => {
+    for (const k of [...NAV_GROUPS[0][1], 'contacts']) { expect(moreOpen(k, false), k).toBe(false); expect(moreOpen(k, true), k).toBe(true); }
+    for (const k of [...NAV_GROUPS.slice(1).flatMap(([, keys]) => keys), 'matrix', 'planner']) expect(moreOpen(k, false), k).toBe(true);
   });
 });
 
-describe('المرحلة 6: فصل التحليل العام ومواضع الأقسام', () => {
-  it('التحليل العام قسم مستقل في «الأثر»، والرؤية الشاملة في «اليوم»', () => {
-    expect(GROUP_OF.analytics).toBe('الأثر');
-    expect(GROUP_OF.insight).toBe('اليوم');
-    expect(GROUP_OF.progress).toBe('الدفعات');
-    expect(GROUP_OF.capstones).toBe('الدفعات');
-    expect(GROUP_OF.orgs).toBe('الدفعات');
+describe('مواضع الأقسام', () => {
+  it('ما يُفتح كل يوم في «العمل اليومي»، والقراءة في «المتابعة»، والإعدادات في «التشغيل»', () => {
+    for (const k of ['capstones', 'orgs', 'experts', 'payments', 'impact']) expect(GROUP_OF[k], k).toBe('العمل اليومي');
+    for (const k of ['analytics', 'insight', 'progress', 'certs']) expect(GROUP_OF[k], k).toBe('المتابعة');
     expect(GROUP_OF.handbook).toBe('المحتوى');
-    expect(GROUP_OF.experts).toBe('الدفعات');
     expect(GROUP_OF.settings).toBe('التشغيل');
   });
 });

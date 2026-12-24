@@ -42,6 +42,8 @@ import AssessmentAnswers from './AssessmentAnswers.jsx';
 import { NudgeLog, NudgeReport, NudgeSheet } from './Nudges.jsx';
 import BulkApprove from './BulkApprove.jsx';
 import DupCompare from './DupCompare.jsx';
+import { seedBroadcast } from '../broadcast-seed.js';
+import { BROADCAST_MAX } from '../../../supabase/functions/leaders-api/broadcast.js';
 import { readQuery, writeQuery } from '../route.js';
 import { actOf, nowOf, stationOf, STATIONS } from '../people-line.js';
 import { colsClass, OPTIONAL_COLS, readCols, writeCols } from '../pt-columns.js';
@@ -323,6 +325,11 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const lv = (p, d) => LVL[(p.placements || []).find((x) => x.dimension === d)?.level] || '';
   // تغيير الحالة والإلحاق بدفعة للمحددين: الإجراءان نفساهما اللذان في ملف المشارك (admin.status و admin.cohort-enroll)، بطلب واحد (BulkPeople.jsx)
   const cohorts = useBulkCohorts(canWrite);
+  // النموذج نفسه في مركز البريد: المعاينة والاستثناء والسجل هناك، فلا يُكتب إرسال ثانٍ هنا
+  const notifyPicked = () => {
+    const href = seedBroadcast([...picked]);
+    if (href) window.location.hash = href; else toast(`الحد ${BROADCAST_MAX} مستلم في الإرسال الواحد`);
+  };
   const bulkDone = (r) => { if (r?.code !== 'partial_move') setPicked(new Set()); load(serverQ); };
   const exportCols = [
     // البريد والجوال sensitive: غير مختارين افتراضيًا (chosenColumns)، ويُصدَّران باختيار صريح مع تنبيه (المرحلة 9)
@@ -395,6 +402,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
           {pickedRetake > 0 && <button className="btn-sm ghost" onClick={askRetake} title="يُلغى قياسهم، وتظهر لكل منهم بطاقة في الموقع ويصله بريد يطلب الإعادة بتأنٍّ">اطلب إعادة القياس ({pickedRetake})</button>}
           <button className="btn-sm ghost" onClick={() => setNudging({ ids: [...picked].slice(0, BULK_MAX), bulk: true })} title={picked.size > BULK_MAX ? `التذكير ${BULK_MAX} في كل مرة: يُذكَّر أول ${BULK_MAX} من المحددين، ثم حدّد الباقين` : 'بريد يسمّي لكل واحد مرحلته وخطوته التالية، بمعاينة قبل الإرسال'}>
             {picked.size > BULK_MAX ? `ذكّر أول ${BULK_MAX} من المحددين` : `ذكّر المحددين (${picked.size})`}</button>
+          <button type="button" className="btn-sm ghost" onClick={notifyPicked} title="عنوان ونص تكتبهما، إلى المنصة أو البريد أو كليهما، بمعاينة قبل الإرسال">أرسل تنبيهًا ({picked.size})</button>
           <button className="btn-sm ghost pl-quiet" onClick={() => setPicked(new Set())}>إلغاء التحديد</button>
         </div>
       )}

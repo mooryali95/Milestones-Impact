@@ -61,7 +61,9 @@ const HIDDEN_NOTE_AR = {
 export { TABS };
 // لغة الصفحات الداخلية (calm.css): كل قسم إلا ما له تصميمه: الرئيسية وما بابه منها، وقائمة المشاركين، ولوحة السبرنتات
 const FILE_TABS = new Set(['participants', 'orgs', 'capstones', 'experts', 'payments', 'programs', 'tracks']);
-const calmBody = (tab, person, board) => !board && !['overview', WAITING_TAB, STUCK_TAB].includes(tab) && (tab !== 'participants' || !!person);
+// ما صُمِّم رأسه مشهدًا (Stage.jsx) يأخذ عرض الشاشة كله
+const STAGE_TABS = new Set(['overview', 'payments']);
+const calmBody = (tab, person, board) => !board && !['overview', 'payments', WAITING_TAB, STUCK_TAB].includes(tab) && (tab !== 'participants' || !!person);
 // تحتاج كتالوج المنهجية (admin.catalog)، فيُحمَّل عند أول فتح لأحدها
 const NEEDS_CATALOG = new Set(['tracks', 'journey', 'content', 'assessment', 'levels', 'handbook', 'impact']);
 // عنوان الترويسة والمستند للقسم: اسمه في الأقسام نفسه، و«تطبيق القادة» لقسم غير معروف
@@ -161,7 +163,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   if (NEEDS_CATALOG.has(tab) && !catalog) body = <Spinner />;
   else if (NEEDS_CATALOG.has(tab) && !catalog.success) body = <div className="la-err" role="alert">{catalog.message}</div>;
   else if (tab === 'overview') body = <Overview canWrite={canWrite} pending={pending} orgs={orgData?.orgs || []} orgsLoaded={orgData != null} onPerson={openPerson} onTab={go} />;
-  else if (tab === WAITING_TAB) body = <Waiting canWrite={canWrite} contacts={pending?.contacts || 0} />;
+  else if (tab === WAITING_TAB) body = <Waiting canWrite={canWrite} contacts={pending?.contacts || 0} contactsLate={pending?.contactsLate || 0} />;
   else if (tab === STUCK_TAB) body = <StuckScreen canWrite={canWrite} onPerson={openPerson} />;
   else if (tab === 'participants') body = <Participants key={status} orgs={orgData?.orgs || []} canWrite={canWrite} personId={person} onOpen={(id) => (id ? navPerson(id) : at('participants'))} initialStatus={status} />;
   else if (tab === 'insight') body = <Insight onPerson={openPerson} onExpert={(id) => navigate({ ctx: 'leaders', tab: 'experts', id })} onTab={go} />;
@@ -199,7 +201,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   const wide = wideBody(tab, rId);
   return (
     <SectionTitle.Provider value={sectionTitle(tab)}>
-    <div className={`dash-body${wide ? ' wide' : ''}${tab === 'overview' ? ' home-body' : ''}${tab === 'participants' && !person ? ' people-body' : ''}${boardPid ? ' sb-focus' : ''}${calmBody(tab, person, boardPid) ? ` calm${rId && FILE_TABS.has(tab) ? ' calm-file' : ''}` : ''}`}>
+    <div className={`dash-body${wide ? ' wide' : ''}${STAGE_TABS.has(tab) ? ' stg-body' : ''}${tab === 'participants' && !person ? ' people-body' : ''}${boardPid ? ' sb-focus' : ''}${calmBody(tab, person, boardPid) ? ` calm${rId && FILE_TABS.has(tab) ? ' calm-file' : ''}` : ''}`}>
       {/* عنوان الترويسة وعنوان المستند اسم القسم المفتوح (المرحلة 7)، واسم التطبيق فوقه سطرًا صغيرًا */}
       {/* الترويسة: العنوان وحده، والنطاق في عنوان المستند (تصور 2026-11-26، القسم العام البند 3) */}
       {/* مفتاحها القسم: التبديل بين الأقسام يعيد تركيبها فينتقل التركيز إلى h1 (PageHeader)، ولا يُسحب عند أول تحميل */}

@@ -167,7 +167,8 @@ for (const width of [1440, 390]) {
     await expect(page.getByTestId('confirm-lines')).toContainText('يتأثر 12 مشاركًا والمدرب د. خالد');
     await expect(page.getByTestId('confirm-check').getByRole('checkbox')).toBeChecked();
     await page.getByRole('button', { name: 'ألغِ اليوم', exact: true }).last().click();
-    expect(calls.filter((c) => c.action === 'admin.days-edit' && c.active === false).map((c) => [!!c.preview, c.mail || null])).toEqual([[true, null], [false, 'send']]);
+    // الحفظ طلب لاحق للنقرة: يُنتظر وصوله ولا يُقرأ لحظتها
+    await expect.poll(() => calls.filter((c) => c.action === 'admin.days-edit' && c.active === false).map((c) => [!!c.preview, c.mail || null])).toEqual([[true, null], [false, 'send']]);
     await expect(grid.getByTestId('dg-row').nth(1)).toContainText('يومان');
     await expect(grid.getByTestId('dg-row').nth(1)).toContainText('ملغى');
     expect(state.days).toHaveLength(7);
