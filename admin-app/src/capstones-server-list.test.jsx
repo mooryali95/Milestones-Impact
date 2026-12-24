@@ -27,7 +27,7 @@ const page = (body) => ({
   rows: [{ participant_id: `p${body.page}`, full_name: `قائد ${body.page}`, organization: 'وزارة', status: 'submitted', initiative_stage: 'submitted', initiative: `مبادرة ${body.page}`, waited_days: 9 }],
 });
 
-beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); localStorage.clear(); sessionStorage.clear(); window.location.hash = '#/leaders/capstones'; calls.length = 0; toasts.length = 0; });
+beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); localStorage.clear(); sessionStorage.clear(); window.location.hash = '#/leaders/capstones?view=submitted'; calls.length = 0; toasts.length = 0; });
 afterEach(() => { act(() => root.unmount()); host.remove(); reply = {}; });
 
 describe('قائمة المبادرات على الخادم', () => {

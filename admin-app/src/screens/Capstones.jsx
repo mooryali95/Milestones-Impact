@@ -16,7 +16,7 @@ import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leader
 import { CAP_FLAGS, CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR, GROUP_KEYS, NO_REVIEWER_PRESET, OVER_SLA_AR, READY_AR, TURN_KEYS, TURN_WAITS, viewCounts, viewQuery, WAITED_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import StageBoard, { CapFlags } from './StageBoard.jsx';
 import CapStage, { CapRows, capTabs, viewOptions } from './CapStage.jsx';
-import { StagePage } from '../Stage.jsx';
+import { Stage, StagePage } from '../Stage.jsx';
 import { CARD_STATE_KEYS, INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL, initiativeStageLabel, initiativeTracks } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { docCompleteness, fullyComplete, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 // حالة الفصل في صفحة الوثيقة بصيغة الفريق المحايدة (المرحلة 4 من تقرير خبراء الوثيقة): لا «رحلتك» بلسان المشارك في شاشة
@@ -1794,7 +1794,9 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   // الافتراضي «بانتظار مراجعتك» ولو كان فارغًا (توحيد الفلاتر، الخطوة 5): لا تبديل آلي للعرض بعد الرد الأول ولا طلب ثانٍ له
   // صفحة مبادرة مفتوحة: سياق قائمتها في الرابط (?ctx=)، فلا تكتب الفلاتر فوقه، وتبدأ القائمة منه عند العودة (تبويب جديد أو رابط مشارك)
   const ctxKey = capId ? new URLSearchParams(readQuery()).get('ctx') : null;
-  const [f, setRaw, clearF, replaceF] = useFilters(CAP_KEYS, (capId && readCtx(readQuery(), CAP_KEYS)) || {}, { scope: 'capstones', defaults: { view: 'mine' }, hold: !!capId });
+  const [picked, setRaw, clearF, replaceF] = useFilters(CAP_KEYS, (capId && readCtx(readQuery(), CAP_KEYS)) || {}, { scope: 'capstones', defaults: { view: 'mine' }, hold: !!capId });
+  // رد قديم لا يعرف «تنتظرك»: عرضه الافتراضي القديم «بانتظار المراجعة»
+  const f = useMemo(() => (picked.view === 'mine' && list?.success && !list.summary ? { ...picked, view: 'submitted' } : picked), [picked, list]);
   // أي فلتر غير الصفحة يعيدها إلى الأولى
   const setF = (patch) => setRaw('page' in patch ? patch : { ...patch, page: '' });
   // كل تغيير في الفلاتر يُؤخَّر (150 م ث، والبحث 300) فلا يُرسل طلب لكل نقرة أو حرف، ويُرسل الأخير وحده
@@ -2004,6 +2006,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
     listPos.current = { y: window.scrollY || 0, row: pid };
     onOpen(pid, qs);
   };
+  const progressEl = !capId && <ExportProgress />;
   const exportsEl = <><ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} contact={canWrite} all={server ? rows : all} filtered={rows} noun="وثيقة" allLabel={server ? 'هذه الصفحة' : undefined}
           label={server ? 'تصدير هذه الصفحة' : 'تصدير Excel'} fetchAll={server ? fetchAll : null} fetchAllN={server ? total : 0} selected={selectedRows} selectedAll={server && sel.all} />
           {server && <DocsBundleButton filters={bulkFilters} selectedIds={sel.all ? [] : sel.ids} selectedAll={sel.all} total={total} canWrite={canWrite} />}</>;
@@ -2041,7 +2044,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
     const panelFields = staged ? [
       { key: 'view', label: 'المرحلة أو التنبيه', aria: 'المرحلة أو التنبيه', all: 'كل المراحل والتنبيهات', options: viewOptions(counts9) },
       { key: 'card', label: 'حالات البطاقة', aria: 'حالة البطاقة', options: CARD_STATE_KEYS.map((x) => [x, `${cardFilterAr(x)} (${counts9.cards?.[x] ?? 0})`]) },
-      ...fields.filter((x) => !['view', 'card'].includes(x.key)),
+      ...fields.filter((x) => !['view', 'card'].includes(x.key)).map((x) => ({ ...x, near: { org: 'الجهة', cohort: 'الدفعة', scope: 'النوع', reviewer: 'المراجع' }[x.key] })),
       { key: 'group', label: 'تجميع', aria: 'تجميع', all: 'بلا تجميع', options: GROUP_KEYS.map((x) => [x, `مجمّعة حسب ${GROUP_AR[x]}`]) },
     ] : [];
     const tabView = TURN_KEYS.includes(view) || view === 'all';
@@ -2050,11 +2053,11 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
         <CapStage list={list} view={view} readOnly={!canWrite} links={staged && exportsEl} tabs={staged ? capTabs(list.summary.turns, counts9.turns, counts.all, view) : undefined}
           onTab={(k) => setF({ view: k, card: '' })} onLate={() => setF({ view: 'over_sla', card: '' })} onOldest={(id) => openRow(id, { view: 'mine' })} />
         <StagePage className={`cap-pg${asTable ? ' is-wide' : ''}`}>
-          {!capId && <ExportProgress />}
+          {progressEl}
           {!list ? null : !list.success ? <LoadError message={list.message} onRetry={() => load({ force: true })} /> : (<>
             {canWrite && <ApprovePending onDone={reload} />}
             {list.truncated && <CapTruncated cap={list.cap} total={list.total} />}
-            <FilterBar calm scope="capstones" state={f} set={setCap} clear={() => { clearF(); setF({ view: tabView ? view : 'mine' }); }} replace={(s) => replaceF({ ...s, view: s.view || 'all' })} fields={panelFields} inline={['org', 'cohort', 'scope', 'reviewer']}
+            <FilterBar calm scope="capstones" state={f} set={setCap} clear={() => { clearF(); setF({ view: tabView ? view : 'mine' }); }} replace={(s) => replaceF({ ...s, view: s.view || 'all' })} fields={panelFields} inline={['org', 'cohort', 'scope', 'reviewer', 'sort']}
               quiet={tabView ? ['view'] : []} sorts={CAP_SORT_AR(list.ready_enabled, view)} shown={list.total} total={list.total} noun={countNoun(list.total)} placeholder="ابحث بالمبادرة أو القائد أو الجهة"
               tools={!phoneUi && <button type="button" className="flt-link" aria-pressed={asTable} data-testid="cap-as-table" onClick={() => setAsTable(!asTable)}>{asTable ? 'اعرضها أسطرًا' : 'اعرضها جدولًا'}</button>} />
             {f.cohort && <PanelBar cohortId={f.cohort} sel={sel} canWrite={canWrite} onDone={reload} />}
@@ -2073,14 +2076,15 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       </div></CapWriteCtx.Provider></>);
   }
   return (<>{wsEl}
-    <CapWriteCtx.Provider value={!!canWrite}><section className="la-card" hidden={!!capId}>
+    {!capId && <Stage low plain title="المبادرات" say="وثائق المبادرات" />}
+    <CapWriteCtx.Provider value={!!canWrite}><div hidden={!!capId} className="stg-pg cap-pg is-wide"><section className="la-card" hidden={!!capId}>
       <h3>وثائق المبادرات</h3>
       <p className="la-muted">{TERMS.card} لاختيار المبادرة ويعتمدها {TERMS.advisor}، و{TERMS.capstone} لبنائها: فصول يقرؤها {TERMS.advisor} ويكتب ملاحظاته عليها. هنا قرار الوثيقة كاملة: إعادة للتحسين مرة، أو قبول بالمعيار فتُعتمد.</p>
       {canWrite && list?.success && <ApprovePending onDone={reload} />}
       {list?.success && list.truncated && <CapTruncated cap={list.cap} total={list.total} />}
       {list?.success && <VocabHelp />}
       {/* القائمة باقية مركّبة خلف مساحة العمل: مؤشرها لا يُعرض والمبادرة مفتوحة، فمؤشر الصفحة واحد (مؤشر المبادرة) */}
-      {!capId && <ExportProgress />}
+      {progressEl}
       {list?.success && <FilterBar scope="capstones" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={server ? [] : presets} counts={counts} collapseZero
         shown={server ? list.total : rows.length} total={server ? counts.all : all.length} noun="وثيقة" placeholder="ابحث بالمبادرة أو القائد أو الجهة"
         actions={exportsEl} />}
@@ -2109,7 +2113,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       {!list ? <Spinner /> : !list.success ? <div className="la-err">{list.message}</div> : !rows.length ? <Empty compact {...capEmpty(f, server ? counts.all : all.length)} /> : tableEl}
       {server && <Pager page={list.page || 1} pages={pages} busy={busy} onPage={(n) => setF({ page: String(n) })} />}
       <Rejected />
-    </section></CapWriteCtx.Provider></>
+    </section></div></CapWriteCtx.Provider></>
   );
 }
 

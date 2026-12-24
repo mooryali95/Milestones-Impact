@@ -87,9 +87,9 @@ export default function FilterBar({ scope, state, set, clear, replace, fields = 
     if (name && name.trim()) setViews(saveView(scope, name.trim().slice(0, 40), state));
   };
 
-  const pickOf = (f, cls = '') => (
-    <select key={f.key} className={`filter-select${state[f.key] ? ' on' : ''}${cls}`} aria-label={f.aria || f.label} value={state[f.key] || ''} onChange={(e) => set({ [f.key]: e.target.value })}>
-      <option value="">{f.all || `كل ${f.label}`}</option>
+  const pickOf = (f, cls = '', all = f.all || `كل ${f.label}`) => (
+    <select key={f.key} className={`filter-select${state[f.key] && !quiet.includes(f.key) ? ' on' : ''}${cls}`} aria-label={f.aria || f.label} value={state[f.key] || ''} onChange={(e) => set({ [f.key]: e.target.value })}>
+      <option value="">{all}</option>
       {(f.type === 'period' ? PERIODS : f.options || []).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>
   );
@@ -112,13 +112,13 @@ export default function FilterBar({ scope, state, set, clear, replace, fields = 
           {calm && <Icon name="search" />}
           <input ref={searchRef} className="search-input" type="search" aria-label="بحث" placeholder={placeholder || 'ابحث'} value={state.q || ''} {...ltrDigits(state.q)} onChange={(e) => set({ q: e.target.value })} />
         </div>
-        {near.length > 0 && <div className="flt-near">{near.map((f) => pickOf(f))}</div>}
+        {near.length > 0 && <div className="flt-near">{near.map((f) => pickOf(f, '', f.near || f.aria || f.label))}{inline.includes('sort') && sorter}</div>}
         {calm ? <button type="button" className="flt-more" aria-expanded={more} onClick={() => setMore(!more)}>{chips.length + sorted ? `تصفية (${chips.length + sorted})` : 'تصفية'}</button> : picks}
         {!calm && visible.length > 3 && <button type="button" className="flt-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'فلاتر أقل' : `+ ${visible.length - 3} فلاتر`}</button>}
         {!calm && sorter}
         {actions}
       </div>
-      {calm && more && <div className="flt-row flt-panel" role="group" aria-label="تصفية وترتيب">{picks}{sorter}</div>}
+      {calm && more && <div className="flt-row flt-panel" role="group" aria-label="تصفية وترتيب">{picks}{inline.includes('sort') ? <span className="is-near">{sorter}</span> : sorter}</div>}
 
       {presets.length > 0 && (
         <div ref={presetsRef} className="flt-row flt-presets" role="group" aria-label="عروض سريعة">
