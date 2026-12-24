@@ -9,6 +9,9 @@ export const SPRINT_TEMPLATES = Object.freeze([
   Object.freeze({ key: 'blank', title: 'فارغ', note: 'القبول والأثر جاهزان، وتبني السبرنتات من المكتبة', count: 1 }),
 ]);
 
+/** مدة السبرنت من القالب بالأيام: يقرؤها المولّد ومساعد الاختيار في الإدارة (journey-advice.js) */
+export const SPRINT_DAYS = 14;
+
 // المحتوى بترتيبه: عشر قطع، كل منها يجمع الأطر الثلاثة ما أمكن. تُقسم على أي عدد بلا تغيير ترتيبها
 const PIECES = Object.freeze([
   { ch: ['intro', 'ch1'], docs: ['initiative-charter'], labs: [], base: 0 },
@@ -105,7 +108,7 @@ export const CLOSING_MODELS = Object.freeze(['impact-report', 'transformation-st
  * source: { stages, requirements, milestones } البرنامج الذي يُؤخذ منه القبول والأثر والخدمات
  * stamp: جزء فريد لمفاتيح المراحل (وقت الإنشاء)
  * @param {{ template?: string, count?: number, source: any, library: any, loads?: any, unit?: string, cap?: number, min?: number, days?: number, stamp: string }} o */
-export function sprintProgram({ template = 'leader', count, source, library, loads = {}, unit = SPRINT_UNIT_DEFAULT, cap = SPRINT_CAP_DEFAULT, min = SPRINT_MIN_DEFAULT, days = 14, stamp }) {
+export function sprintProgram({ template = 'leader', count, source, library, loads = {}, unit = SPRINT_UNIT_DEFAULT, cap = SPRINT_CAP_DEFAULT, min = SPRINT_MIN_DEFAULT, days = SPRINT_DAYS, stamp }) {
   const t = SPRINT_TEMPLATES.find((x) => x.key === template);
   if (!t) throw new Error('قالب غير معروف');
   const n = Math.max(1, Math.min(SPRINT_MAX, Math.round(Number(count) || t.count)));
