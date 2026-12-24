@@ -13,7 +13,7 @@
 .calm > .page-header .page-title-ar { font-size: var(--fs-sm); color: var(--brand-muted); }
 
 /* ── القسم: خط رفيع ومسافة ── */
-.calm :is(.la-card, .card, .ag-sec, .gd-sec, .prog-card, .cj-planbar, .cj-lanes-wrap, .cohort-demo, .cd-card, .ce-sec, .la-org, .tr-pane, .db-frame, .er-act) {
+.calm :is(.la-card, .card, .ag-sec, .gd-sec, .cj-planbar, .cj-lanes-wrap, .cohort-demo, .cd-card, .ce-sec, .la-org, .tr-pane, .db-frame, .er-act) {
   padding: var(--c5) 0; margin: 0; border: 0; border-top: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
 .calm :is(.la-card, .card) :is(.la-card, .card) { border-top-color: var(--brand-line); padding: var(--c4) 0; }
 .calm .la-body > :is(.la-card, .card):first-child, .calm .la-body > :first-child > :is(.la-card, .card):first-child, .calm .page-header + :is(.la-card, .card) { padding-top: 0; border-top: 0; }
@@ -101,10 +101,9 @@
 
 /* ═══ ما بقي من صناديق الأقسام، بعائلاته (كُشف بفحص الصفحات وهي تعمل) ═══ */
 /* أقسام داخل الصفحة: خط فوقها ومسافة */
-.dash-body.calm :is(.ag-sec, .prog-card, .cs, .ja, .jt, .cj-phase, .ot-cohort, .tr-fw-row, .la-track-hero, .ph-head, .hb-dim, .gs-preview, .gs-group, .ct-fs, .exp-set, .cv-group, .ce-act, .mx-edit, .of-danger, .la-choice, .gs-pick, .eco-list, .demo-links, .ag-guide-eval fieldset, .la-model-grid > div) {
+.dash-body.calm :is(.ag-sec, .cs, .ja, .jt, .cj-phase, .ot-cohort, .tr-fw-row, .la-track-hero, .ph-head, .hb-dim, .gs-preview, .gs-group, .ct-fs, .exp-set, .cv-group, .ce-act, .mx-edit, .of-danger, .la-choice, .gs-pick, .eco-list, .demo-links, .ag-guide-eval fieldset, .la-model-grid > div) {
   padding: var(--c4) 0; border: 0; border-top: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
 .dash-body.calm .cj-phase::before, .dash-body.calm .ag-sec::before { display: none; }
-.dash-body.calm .prog-page .prog-cohorts { border: 0; border-radius: 0; background: none; box-shadow: none; }
 .dash-body.calm :is(.cps-ws-list, .cps-ws-empty, .ct-pane, .eco-scroll, .eco-apps, .dg-scroll, .jt-panel, .mbs-frame, .cj-planbar, .cj-pinned, .of-link, .of-chips, .cohort-link, .ce-source, .pay-creem, .ins-focus, .pf-obs-form, .gs-card, .mj-seg, .cj-group.together, .la-bulk) { border: 0; border-radius: 0; background: none; box-shadow: none; }
 .dash-body.calm :is(.cps-ws-list, .ct-pane) { border-inline-start: 1px solid var(--brand-line-strong); }
 .dash-body.calm .cps-ws-list { border-inline-start: 0; border-inline-end: 1px solid var(--brand-line-strong); }

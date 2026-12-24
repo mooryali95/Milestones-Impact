@@ -72,7 +72,7 @@ async function tabsOutside(page, n, key = 'Tab') {
 test('النموذج العام: التركيز يدخل أول حقل ويبقى فيه، ويعود إلى زر فتحه عند الإغلاق', async ({ page }) => {
   await setup(page);
   await leaders(page, 'البرامج والدفعات');
-  const row = page.locator('.data-table tbody tr', { hasText: 'دفعة نوفمبر' });
+  const row = page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' });
   await row.getByRole('button', { name: /^إجراءات أخرى للدفعة/ }).click();
   await page.getByRole('menuitem', { name: 'تحرير' }).click();
   const form = page.getByRole('dialog', { name: 'دفعة: دفعة نوفمبر' });
@@ -91,7 +91,7 @@ test('النموذج العام: التركيز يدخل أول حقل ويبق�
 test('النموذج العام: الإغلاق بتعديلات لم تُحفظ يسأل أولًا، بـEsc أو بالنقر خارجه أو بـ«إلغاء»', async ({ page }) => {
   const calls = await setup(page);
   await leaders(page, 'البرامج والدفعات');
-  const row = page.locator('.data-table tbody tr', { hasText: 'دفعة نوفمبر' });
+  const row = page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' });
   const form = page.getByRole('dialog', { name: 'دفعة: دفعة نوفمبر' });
   const ask = page.getByRole('alertdialog');
   // بلا تعديل: Esc يغلق مباشرة

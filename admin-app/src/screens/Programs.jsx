@@ -12,7 +12,7 @@ import CohortEditor from './CohortEditor.jsx';
 import DiffList from './ProgramDiff.jsx';
 import NewProgram from './NewProgram.jsx';
 import { CertOverride } from '../cert.jsx';
-import { Empty, Spinner, StatusChip, useCopy, useEscape, useGuardedClose, useUI } from '../ui.jsx';
+import { Empty, LoadError, Spinner, useCopy, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { canSaveVersion, draftCount, draftSummaryAr, howOpen, readHow, splitArchived, versionState, writeHow } from '../program-state.js';
 import CohortTeam from './CohortTeam.jsx';
 import { teamCount } from '../team.js';
@@ -31,8 +31,10 @@ import { VERSION_FLOW_AR, VERSION_HOLD_AR, VERSION_LOCK_AR, countAr, PROGRAM_VER
 import CohortJourney from './CohortJourney.jsx';
 import CohortRoster from './CohortRoster.jsx';
 import CohortDemo from './CohortDemo.jsx';
-import CohortPulse from './CohortPulse.jsx';
-import { MoreMenu } from './PersonShell.jsx';
+import { useToday } from './CohortPulse.jsx';
+import { BeforeNext, BoardHead, CohortColumns, HowItWorks, NoPrograms, PastCohorts, ProgramRows } from './ProgramsBoard.jsx';
+import { splitCohorts, todayIso } from '../cohort-board.js';
+import { Stage, StagePage } from '../Stage.jsx';
 import { COHORT_TABS, cohortTab, followShow, followStage, tabQuery } from '../cohort-journey.js';
 
 // العدد والمعدود بقاعدة countAr: «عضوان» و«3 أعضاء» و«11 عضوًا»، و«دفعتان» و«3 دفعات» و«12 دفعة»
@@ -74,6 +76,8 @@ const ACTION_LABEL = {
   edit: 'تحرير الدفعة', plan: 'افتح الرحلة', team: 'الفريق والمجموعات', participants: 'المشاركون', approve: 'اعتمدهم',
   org: 'افتح الجهة', other: 'افتح الدفعة الأحدث', journey: 'حرّر الرحلة', upgrade: 'رقِّ النسخة', pin: 'اربطها بنسخة', activities: 'أضف جلسة',
 };
+// ما يفتحه من يطّلع ولا يكتب
+const OPEN_TO_ALL = new Set(['participants', 'approve', 'org', 'other', 'journey', 'activities']);
 function CohortPage({ c, hub, canWrite, orgName, progName, version, onBack, on: given, notice = null }) {
   const copy = useCopy();
   // تبويبات الملف: «الملف» (الجاهزية والإعدادات) و«الرحلة» (R1) و«المتابعة» (صف لكل عضو)، والمختار في العنوان ?view= فيُفتح الرابط عليه
@@ -181,7 +185,7 @@ function CohortPage({ c, hub, canWrite, orgName, progName, version, onBack, on: 
             <li key={x.key} className={x.ok ? 'ok' : 'no'}>
               <span className="cs-n" aria-hidden="true">{x.ok ? '✓' : i + 1}</span>
               <b>{x.title}</b><span>{x.detail}</span>
-              {x.action && on[x.action] && (canWrite || ['participants', 'approve', 'org', 'other', 'journey', 'activities'].includes(x.action)) &&
+              {x.action && on[x.action] && (canWrite || OPEN_TO_ALL.has(x.action)) &&
                 <button className={`btn-sm ${x.ok ? 'ghost' : 'primary'}`} onClick={() => on[x.action](x)}>{ACTION_LABEL[x.action]}</button>}
             </li>
           ))}
@@ -225,6 +229,8 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
   // تفضيل طي شرح الخطوات (localStorage داخل try/catch في program-state.js)
   const [howPref, setHowPref] = useState(() => readHow());
   const [onlyPending, setOnlyPending] = useState(false);
+  const [showOld, setShowOld] = useState(false);
+  const pulse = useToday();
 
   const load = useCallback(async () => setD(await L('admin.programs')), []);
   useEffect(() => { load(); }, [load]);
@@ -245,8 +251,9 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
   const closeCert = useGuardedClose(!!cert && JSON.stringify(cert.value) !== JSON.stringify(cert.p.cert || {}), () => setCert(null), { open: !!cert });
   useEscape(() => setCompare(null), !!compare);
   useEscape(closeCert, !!cert);
-  if (!d) return <Spinner />;
-  if (!d.success) return <div className="la-err" role="alert">{d.message}</div>;
+  if (!d) return cohortId ? <Spinner /> : <Stage title="البرامج والدفعات" busy say="نقرأ البرامج والدفعات" />;
+  if (!d.success) return cohortId ? <div className="la-err" role="alert">{d.message}</div>
+    : <><Stage low title="البرامج والدفعات" say="تعذّرت قراءة البرامج والدفعات" /><StagePage><LoadError message={d.message} onRetry={load} /></StagePage></>;
 
   const programs = d.programs;
   const pendingDeputies = deputyPendingCount(d.cohorts);
@@ -324,6 +331,24 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
   // تحرير الدفعة بالأقسام (CohortEditor.jsx): الرحلة من تعريفها، والحفظ بالإجراء الواحد وحارس النقل
   const editCohort = (c = {}) => setEditor(c);
 
+  // أفعال الدفعة الواحدة: يقرؤها ملفها، وبنود «قبل الدفعة القادمة» في القائمة. plan: خطة المراحل في تبويب «الرحلة»
+  // (القرار 23): بند الجاهزية وكل زر للمواعيد يفتحه، لا نافذة ثانية
+  const cohortActions = (c) => {
+    const prog = programs.find((p) => p.id === c.program_id);
+    const people = `#/leaders/participants?cohort=${encodeURIComponent(c.id)}`;
+    return {
+      edit: () => editCohort(c), reload: load,
+      team: () => setGroups(c), vis: () => setVis(c), plan: () => { window.location.hash = `#/leaders/programs/${encodeURIComponent(c.id)}?view=journey`; },
+      journey: () => onEditJourney(c.program_id), upgrade: () => upgrade(c), pin: () => upgrade(c), lock: () => lockVersion(c),
+      cert: prog && (() => editCert(prog)), final: prog && (() => setFinalCfg({ ...prog, forCohort: c })), capstone: prog && (() => setCapCfg(prog)),
+      org: c.organization_id && (() => navigate({ ctx: 'leaders', tab: 'orgs', id: c.organization_id })),
+      other: (x) => onCohort(x.other), activities: () => { window.location.hash = `#/leaders/activities?cohort=${encodeURIComponent(c.id)}`; },
+      participants: () => { window.location.hash = people; }, approve: () => { window.location.hash = `${people}&status=pending_approval`; },
+      // صف في «المتابعة» يفتح ملف العضو
+      person: (id) => (onPerson ? onPerson(id) : navigate({ ctx: 'leaders', tab: 'participants', id })),
+    };
+  };
+
   const shown = cohortId ? d.cohorts.find((c) => c.id === cohortId) : null;
   // النوافذ واحدة للجدول ولصفحة الدفعة
   const dialogs = (
@@ -380,20 +405,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
   );
   if (cohortId && !shown) return <><button className="la-link" onClick={() => onCohort(null)}>→ كل البرامج والدفعات</button><Empty title="الدفعة غير موجودة" hint="ربما حُذفت أو تغيّر رابطها." /></>;
   if (shown) {
-    const prog = programs.find((p) => p.id === shown.program_id);
-    const people = `#/leaders/participants?cohort=${encodeURIComponent(shown.id)}`;
-    const on = {
-      // خطة المراحل في تبويب «الرحلة» (القرار 23): بند الجاهزية وكل زر للمواعيد يفتحه، لا نافذة ثانية
-      edit: () => editCohort(shown), reload: load,
-      team: () => setGroups(shown), vis: () => setVis(shown),
-      journey: () => onEditJourney(shown.program_id), upgrade: () => upgrade(shown), pin: () => upgrade(shown), lock: () => lockVersion(shown),
-      cert: prog && (() => editCert(prog)), final: prog && (() => setFinalCfg({ ...prog, forCohort: shown })), capstone: prog && (() => setCapCfg(prog)),
-      org: shown.organization_id && (() => navigate({ ctx: 'leaders', tab: 'orgs', id: shown.organization_id })),
-      other: (x) => onCohort(x.other), activities: () => { window.location.hash = `#/leaders/activities?cohort=${encodeURIComponent(shown.id)}`; },
-      participants: () => { window.location.hash = people; }, approve: () => { window.location.hash = `${people}&status=pending_approval`; },
-      // صف في «المتابعة» يفتح ملف العضو
-      person: (id) => (onPerson ? onPerson(id) : navigate({ ctx: 'leaders', tab: 'participants', id })),
-    };
+    const on = cohortActions(shown);
     return (
       <>
         <CohortPage c={shown} hub={cohortHub({ cohort: shown, cohorts: d.cohorts, orgs: d.organizations, programs })} canWrite={canWrite}
@@ -406,127 +418,66 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
 
   const { active, archived } = splitArchived(programs);
   const drafts = draftCount(programs);
-  // بطاقة البرنامج الواحدة للقسمين: الفعّال أعلى الصفحة والمؤرشف في «مؤرشفة (n)» آخرها، وينتقل بينهما بعد رد الأرشفة (load)
-  const programCard = (p) => {
-    const st = versionState(p);
-    const last = p.versions[0];
-    return (
-      <section key={p.id} className={`la-card prog-card${p.archived_at ? ' off' : ''}`} data-program={p.id}>
-        <div className="la-row between">
-          <div>
-            <b className="prog-name">{p.name}</b> {p.is_default && <small className="la-chip">الافتراضي</small>}{' '}
-            <StatusChip status={st} labels={PROGRAM_VERSION_STATE} tones={PROGRAM_VERSION_STATE_TONE} className="ver-chip" />
-            {canWrite && canSaveVersion(st) && <> <button type="button" className="btn-sm ghost" aria-label={`احفظ نسخة لبرنامج «${p.name}»`} aria-describedby={st === 'draft' ? `draft-note-${p.id}` : undefined} onClick={() => saveVersion(p)}>احفظ نسخة</button></>}
-            {st === 'draft' && <p className="la-muted" id={`draft-note-${p.id}`}>في البرنامج تعديل لم يُنشر. {VERSION_FLOW_AR.draft}</p>}
-            <dl className="prog-meta">
-              <div><dt>المتطلبات</dt><dd>{p.requirements}</dd></div>
-              <div><dt>آخر نسخة</dt><dd>{last ? <>{last.number}، {last.label} <span className="la-muted">· {date(last.created_at)}</span></> : (p.requirements ? 'تُحفظ مع أول دفعة' : 'لا نسخة ولا دفعة حتى تُبنى رحلته')}</dd></div>
-              {p.unpinned_cohorts > 0 && <div><dt>الدفعات</dt><dd>{p.unpinned_cohorts === 1 ? 'دفعة غير مثبتة' : `${cohortsAr(p.unpinned_cohorts)} غير مثبتة`}</dd></div>}
-            </dl>
-            <div className={`la-reach${reach(p).on ? '' : ' none'}`}>{reach(p).text}</div>
-            {p.description_ar && <p className="la-muted">{p.description_ar}</p>}
-          </div>
-          <div className="la-row">
-            {/* فعل أساسي واحد (تدقيق 2026-11-23، كما في Stripe): «حرّر الرحلة»، و«سجل النسخ» يكشف قائمة تحت البطاقة فيبقى ظاهرًا
-                بحالته (aria-expanded)، وبقية الأفعال في قائمة ⋯ نفسها التي في ملف المشارك */}
-            <button className="btn-sm primary" onClick={() => editJourney(p)}>{p.sprints ? 'لوحة السبرنتات' : 'حرّر الرحلة'}</button>
-            <button className="la-link" onClick={() => setOpen(open === p.id ? null : p.id)} aria-expanded={open === p.id} aria-label={`سجل النسخ (${p.versions.length}) لبرنامج «${p.name}»`}>سجل النسخ ({p.versions.length}) <span aria-hidden="true">{open === p.id ? '▴' : '▾'}</span></button>
-            {canWrite && <MoreMenu label={`إجراءات أخرى لبرنامج «${p.name}»`} items={[
-              { label: 'احفظ نسخة', run: () => saveVersion(p) },
-              !p.archived_at && { label: 'أنشئ له دفعة', run: () => onWizard({ program_id: p.id }) },
-              { label: 'التقييم الختامي', run: () => setFinalCfg(p) },
-              { label: `وثيقة المبادرة${p.capstone_settings && Object.keys(p.capstone_settings).length ? ' (مخصصة)' : ''}`, run: () => setCapCfg(p) },
-              { label: `الشهادة${p.cert && Object.keys(p.cert).length ? ' (مخصصة)' : ''}`, run: () => editCert(p) },
-              { label: 'برنامج جديد من هذا', run: () => newProgram(p.id) },
-              !p.is_default && { label: p.archived_at ? 'إعادة' : 'أرشفة', run: () => archive(p) },
-            ]} />}
-          </div>
-        </div>
-        {open === p.id && (
-          p.versions.length ? (
-            <ul className="la-reqs">
-              {p.versions.map((v) => (
-                <li key={v.id}>
-                  <span><b>{v.number}.</b> {v.label} <small className="la-muted">{date(v.created_at)}{v.created_by ? ` · ${v.created_by}` : ''}{v.cohorts ? ` · ${cohortsAr(v.cohorts)}` : ''}</small>
-                    {v.live_cohorts > 0 && <> <small className="la-chip ok">قيد الاستعمال</small></>}</span>
-                  <span className="la-row">
-                    <button className="la-link" onClick={() => showCompare(v)}>قارن بالحالي</button>
-                    {canWrite && <button className="la-link" onClick={() => restore(v)}>استرجع</button>}
-                    {canWrite && <button className="la-link" onClick={() => newProgram(p.id, v.id)}>برنامج جديد منها</button>}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="la-muted">{p.requirements ? 'لا نسخة بعد. تُحفظ النسخة 1 مع أول دفعة على البرنامج، أو احفظها الآن.' : 'لا نسخة بعد. ابنِ رحلة البرنامج أولًا، ثم تُحفظ نسخته الأولى مع أول دفعة أو بـ«احفظ نسخة».'}</p>
-        )}
-      </section>
-    );
-  };
+  const today = todayIso();
+  const split = splitCohorts(d.cohorts, today);
+  const pend = (c) => !onlyPending || c.deputy_pending === true;
+  const hubOf = (c) => cohortHub({ cohort: c, cohorts: d.cohorts, orgs: d.organizations, programs });
+  const lookup = { hub: hubOf, versionOf, latestOf, progName, orgName };
+  const cohortOn = { open: (c) => onCohort(c.id), exports: setUx, upgrade };
+  const cohortMenu = (c) => [
+    ...(canWrite ? [
+      { label: 'تحرير', run: () => editCohort(c) },
+      { label: 'الرحلة والمدد', run: () => { window.location.hash = `#/leaders/programs/${encodeURIComponent(c.id)}?view=journey`; } },
+      { label: 'الفريق والمجموعات', run: () => setGroups(c) },
+      { label: 'الرؤية', run: () => setVis(c) },
+      { label: 'هويتها في الوثيقة', run: () => setIdent(c) },
+    ] : []),
+    // تصدير مبادرات الدفعة لكل أدوار اللوحة (اطلاع مسجَّل، admin.cohort-export)
+    { label: 'صدّر مبادراتها', run: () => setExp(c) },
+  ];
+  const programOn = { edit: editJourney, save: saveVersion, compare: showCompare, restore, copy: newProgram };
+  const programMenu = (p) => [
+    { label: 'احفظ نسخة', run: () => saveVersion(p) },
+    !p.archived_at && { label: 'أنشئ له دفعة', run: () => onWizard({ program_id: p.id }) },
+    { label: 'التقييم الختامي', run: () => setFinalCfg(p) },
+    { label: `وثيقة المبادرة${p.capstone_settings && Object.keys(p.capstone_settings).length ? ' (مخصصة)' : ''}`, run: () => setCapCfg(p) },
+    { label: `الشهادة${p.cert && Object.keys(p.cert).length ? ' (مخصصة)' : ''}`, run: () => editCert(p) },
+    { label: 'برنامج جديد من هذا', run: () => newProgram(p.id) },
+    !p.is_default && { label: p.archived_at ? 'إعادة' : 'أرشفة', run: () => archive(p) },
+  ];
+  const programRows = (list) => <ProgramRows list={list} cohorts={d.cohorts} canWrite={canWrite} open={open} onOpen={setOpen} on={programOn} menu={programMenu} reach={reach} />;
+  // شرح الخطوات خلف رابطه: مفتوح حين لا برامج، وإلا بتفضيل المدير اليدوي
+  const how = howOpen(programs.length, howPref);
+  const next = split.next && !onlyPending ? split.next : null;
+  const nextActs = next && cohortActions(next);
+  const notes = (drafts > 0 || pendingDeputies > 0) && <>
+    {drafts > 0 && <span className="prog-drafts" role="status">{draftSummaryAr(drafts)}</span>}
+    {drafts > 0 && pendingDeputies > 0 && '، '}
+    {pendingDeputies > 0 && <span role="status" data-testid="deputy-pending-count">{DEPUTY_PENDING_AR.count(pendingDeputies)} <button type="button" className="stg-in-link is-late" aria-pressed={onlyPending} onClick={() => setOnlyPending((x) => !x)}>{onlyPending ? 'اعرض الكل' : 'اعرضها وحدها'}</button></span>}
+  </>;
 
   return (
-    <div className="prog-page">
-      {/* شرح الخطوات مطوي (المرحلة 11): مفتوح حين لا برامج، وإلا بتفضيل المدير اليدوي */}
-      <details className="la-more la-card how-it-works" open={howOpen(programs.length, howPref)}
-        onToggle={(e) => { if (!programs.length) return; const o = e.currentTarget.open; if (o !== howOpen(programs.length, howPref)) { writeHow(o); setHowPref(o ? '1' : '0'); } }}>
-        <summary>كيف تعمل المنظومة</summary>
-        <ol>
-          <li><b>البرنامج</b><span>ماذا يمر به القائد: المراحل والمتطلبات. يُبنى مرة ويُستعمل لأكثر من دفعة.</span></li>
-          <li><b>الدفعة</b><span>لمن ومتى وكيف: الجهة، والمدة، والجدول، والمستشار والفريق. لكل دفعة ملف واحد فيه كل إعداداتها.</span></li>
-          <li><b>المشاركون</b><span>يدخلون الدفعة <b>تلقائيًا</b>: من سجّل برابط جهة يدخل دفعتها المفتوحة أو الجارية، ومن سجّل بلا جهة يدخل الدفعة المفتوحة. الإلحاق اليدوي للاستثناءات فقط.</span></li>
-        </ol>
-      </details>
-
-      <div className="la-row between"><h3 className="la-phase">البرامج</h3>{canWrite && <button className="btn-sm ghost" onClick={() => setFresh(true)}>+ برنامج جديد</button>}</div>
-      {drafts > 0 && <p className="la-note prog-drafts" role="status">{draftSummaryAr(drafts)}</p>}
-      {!active.length && <Empty compact title="لا برامج فعالة" hint="البرنامج يحدد المراحل والمتطلبات التي يمر بها القائد.">{canWrite && <button className="btn-sm primary" type="button" onClick={() => setFresh(true)}>+ برنامج جديد</button>}</Empty>}
-      {active.map(programCard)}
-
-      <CohortPulse />
-      <div className="la-row between"><h3 className="la-phase">الدفعات</h3>{canWrite && <button className="btn-sm primary" onClick={() => onWizard({})}>+ دفعة جديدة</button>}</div>
-      {pendingDeputies > 0 && <p className="la-note warn small" role="status" data-testid="deputy-pending-count">{DEPUTY_PENDING_AR.count(pendingDeputies)} <button type="button" className="la-link" aria-pressed={onlyPending} onClick={() => setOnlyPending((x) => !x)}>{onlyPending ? 'اعرض الكل' : 'اعرضها وحدها'}</button></p>}
-      <div className="table-wrap prog-cohorts">
-        <table className="data-table">
-          <thead><tr><th>الدفعة</th><th>المدة</th><th>النسخة</th><th>الأعضاء</th><th>الجاهزية</th><th /></tr></thead>
-          <tbody>
-            {!d.cohorts.length && <tr><td colSpan={6}><Empty compact title="لا دفعات بعد" hint="الدفعة تجمع مشاركي جهة في برنامج بمواعيده ومستشاره. بلا دفعة لا قاعة حية ولا جلسات.">{canWrite && <button className="btn-sm primary" type="button" onClick={() => onWizard({})}>+ دفعة جديدة</button>}</Empty></td></tr>}
-            {d.cohorts.filter((c) => !onlyPending || c.deputy_pending === true).map((c) => {
-              const v = versionOf(c), latest = latestOf(c.program_id);
-              return (
-                <tr key={c.id}>
-                  <td><button className="la-link" onClick={() => onCohort(c.id)}><b>{c.name}</b></button>{c.is_default && <> <small className="la-chip">المفتوحة</small></>}{c.level_mode === 'uniform' && <> <small className="la-chip">متجانس · {LVL[c.content_level]}</small></>}{c.project_mode === 'group' && <> <small className="la-chip">مشروع جماعي</small></>}{c.deputy_pending === true && <> <small className="la-chip warn">{DEPUTY_PENDING_AR.chip}</small></>}
-                    <small className="la-muted cj-of">{c.is_default ? 'من ليس له جهة' : orgName(c.organization_id) || 'أفراد'} · {progName(c.program_id)}</small></td>
-                  <td>{cohortStateAr(c)}{(c.starts_on || c.ends_on) && <small className="la-muted cj-dur">{[dateOnly(c.starts_on), dateOnly(c.ends_on)].filter(Boolean).join(' إلى ')}</small>}</td>
-                  <td>{v ? `النسخة ${v.number}` : <small className="la-chip warn" title="تتبع البرنامج كما هو: كل تعديل على رحلته يصل إلى أعضائها فورًا">غير مثبتة</small>}
-                    {latest && (!v || latest.id !== v.id) && canWrite && <> <button className="la-link" onClick={() => upgrade(c)}>{v ? 'رقِّ إلى' : 'اربط بالنسخة'} {latest.number}</button></>}</td>
-                  <td title="من يتبع الدفعة فعلًا: المسجّل فيها صراحة ومن انضم بجهتها. هو العدد نفسه في المجموعات والقاعة.">{c.members ?? c.enrolled ?? 0}{c.enrolled > 0 && c.enrolled !== c.members && <> <small className="la-muted">({c.enrolled} بتسجيل صريح)</small></>}</td>
-                  <td>{(() => { const h = cohortHub({ cohort: c, cohorts: d.cohorts, orgs: d.organizations, programs }); return <span className={`la-chip ${h.missing || h.unchecked ? 'warn' : 'ok'}`}>{hubSummary(h)}</span>; })()}</td>
-                  {/* فعل أساسي واحد لكل صف (تدقيق 2026-11-23): «افتح ملف الدفعة»، والبقية في قائمة ⋯ */}
-                  <td className="la-row-acts"><button className="btn-sm primary" onClick={() => onCohort(c.id)}>افتح ملف الدفعة</button> <button type="button" className="btn-sm ghost" aria-label={`تصدير مبادرات الدفعة «${c.name}»`} onClick={() => setUx(c)}>تصدير المبادرات</button> <MoreMenu layer label={`إجراءات أخرى للدفعة «${c.name}»`} items={[
-                    ...(canWrite ? [
-                      { label: 'تحرير', run: () => editCohort(c) },
-                      { label: 'الرحلة والمدد', run: () => { window.location.hash = `#/leaders/programs/${encodeURIComponent(c.id)}?view=journey`; } },
-                      { label: 'الفريق والمجموعات', run: () => setGroups(c) },
-                      { label: 'الرؤية', run: () => setVis(c) },
-                      { label: 'هويتها في الوثيقة', run: () => setIdent(c) },
-                    ] : []),
-                    // تصدير مبادرات الدفعة لكل أدوار اللوحة (اطلاع مسجَّل، admin.cohort-export)
-                    { label: 'صدّر مبادراتها', run: () => setExp(c) },
-                  ]} /></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {archived.length > 0 && (
-        <details className="la-more prog-archived">
-          <summary>مؤرشفة ({archived.length})</summary>
-          {archived.map(programCard)}
-        </details>
-      )}
-
+    <>
+      <BoardHead programs={active.length} cohorts={d.cohorts.length} split={split} today={today} canWrite={canWrite} notes={notes || null}
+        onCohort={() => onWizard({})} onProgram={() => setFresh(true)} how={how}
+        onHow={programs.length ? () => { writeHow(!how); setHowPref(how ? '0' : '1'); } : null} />
+      <StagePage className="prog-page">
+        {how && <HowItWorks />}
+        <CohortColumns rows={split.current.filter(pend)} today={today} pulse={pulse} x={lookup} on={cohortOn} menu={cohortMenu} canWrite={canWrite}
+          empty={d.cohorts.length ? <p className="stg-m">{onlyPending ? 'لا دفعة قائمة فيها نائب ينتظر الاعتماد.' : 'لا دفعة قائمة الآن.'}</p>
+            : <Empty compact title="لا دفعات بعد" hint="الدفعة تجمع مشاركي جهة في برنامج بمواعيده ومستشاره. بلا دفعة لا قاعة حية ولا جلسات." />} />
+        <div className={`stg-sec pg-two${next ? '' : ' is-one'}`}>
+          <section aria-labelledby="pg-progs-h">
+            <div className="stg-h"><h2 id="pg-progs-h">البرامج</h2>
+              {archived.length > 0 && <button type="button" className="stg-act" aria-expanded={showOld} aria-controls="pg-old" onClick={() => setShowOld((x) => !x)}>المؤرشفة {archived.length}</button>}</div>
+            {active.length ? programRows(active) : <NoPrograms />}
+            {showOld && archived.length > 0 && <div id="pg-old" className="prog-archived"><h3>المؤرشفة</h3>{programRows(archived)}</div>}
+          </section>
+          {next && <BeforeNext c={next} items={hubOf(next).items} act={(i) => (i.action && nextActs[i.action] && (canWrite || OPEN_TO_ALL.has(i.action)) ? { label: ACTION_LABEL[i.action], run: () => nextActs[i.action](i) } : null)} />}
+        </div>
+        <PastCohorts rows={split.past.filter(pend)} x={lookup} on={cohortOn} menu={cohortMenu} canWrite={canWrite} />
+      </StagePage>
       {dialogs}
-    </div>
+    </>
   );
 }

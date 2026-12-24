@@ -16,7 +16,7 @@ const DOMAIN = {
   PlatformChecks: 'PlatformHealth.jsx',
   SystemState: 'PlatformHealth.jsx',
   DemoCard: 'PlatformHealth.jsx',
-  CohortPulse: 'Programs.jsx',
+  CohortPulse: 'ProgramsBoard.jsx',
 };
 
 describe('المصدر الواحد لمكوّنات المجال', () => {
@@ -39,7 +39,7 @@ describe('المصدر الواحد لمكوّنات المجال', () => {
   it('نبض الدفعات (admin.today › pulse) يُرسم في مكان واحد: البرامج والدفعات، ولا يضيع من اللوحة', () => {
     const users = screens.filter(([, src]) => /\bt\.pulse\b/.test(src)).map(([f]) => f);
     expect(users).toEqual(['CohortPulse.jsx']);
-    expect(rendering('CohortPulse')).toEqual(['Programs.jsx']);
+    expect(rendering('CohortPulse')).toEqual(['ProgramsBoard.jsx']);
   });
 });
 

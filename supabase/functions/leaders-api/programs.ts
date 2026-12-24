@@ -443,6 +443,8 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
   const drafts = await draftChanges((programs.data || []).filter((p: any) => !p.archived_at).map((p: any) => p.id), versions.data || []);
   const { withSessionPlans } = await import('./cohort-sessions.ts');
   const planned = await withSessionPlans((cohorts.data || []) as any[]);
+  // خط كل دفعة على جدولها لصفحة «البرامج والدفعات» وحدها، لا لمكتب اليوم
+  const lines = opt.desk ? {} : await import('./cohort-lines.ts').then((M) => M.cohortLines((cohorts.data || []) as any[]));
   return {
     success: true,
     programs: (programs.data || []).map((pr: any) => {
@@ -462,6 +464,7 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
     cohorts: planned.map((c: any) => ({
       ...c, enrolled: enrolled[c.id] || 0, members: members[c.id] || 0, team_expert_ids: teams[c.id] || [], team_ready: true,
       deputy_pending: deputyPending ? deputyPending.has(c.id) : null,
+      line: (lines as Record<string, unknown>)[c.id] || null,
       // قراءة لم تنجح تترك الحقل فارغًا، فلا يظهر في الملف بند خاطئ
       pending_approval: pending[c.id] || 0, upcoming_sessions: sess.error ? null : sessionsFor(c, (sess.data || []) as any[]), undated_sessions: sess.error ? null : undatedFor(c, (sess.data || []) as any[]),
       advisor_name: c.advisor_expert_id ? advisorName.get(c.advisor_expert_id) || null : null,

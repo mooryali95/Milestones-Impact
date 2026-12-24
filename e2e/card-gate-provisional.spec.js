@@ -42,7 +42,7 @@ async function adminSetup(page) {
   return calls;
 }
 const openEditor = async (page, name) => {
-  await page.locator('.data-table tbody tr', { hasText: name }).getByRole('button', { name: /^إجراءات أخرى للدفعة/ }).click();
+  await page.locator('[data-cohort]', { hasText: name }).getByRole('button', { name: /^إجراءات أخرى للدفعة/ }).click();
   await page.getByRole('menuitem', { name: 'تحرير' }).click();
   const ed = page.getByRole('dialog', { name: `دفعة: ${name}` });
   await expect(ed.locator('.ce-stage').first()).toBeVisible();

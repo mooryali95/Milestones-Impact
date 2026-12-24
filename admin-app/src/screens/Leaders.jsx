@@ -86,11 +86,12 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   const orgId = tab === 'orgs' ? route.id : null;
   const track = tab === 'tracks' ? route.id : null;
   const capId = tab === 'capstones' ? route.id : null;
-  const staged = STAGE_TABS.has(tab) || tab === 'capstones' || tab === 'participants';
   const expertId = tab === 'experts' ? route.id : null;
   // لوحة السبرنتات لبرنامج (‎#/leaders/programs/board/<البرنامج>‎): الشاشة كلها لها، وما عداها ملف دفعة بمعرّفها
   const boardPid = boardOf(tab, route.id);
   const cohortId = tab === 'programs' && !boardPid ? route.id : null;
+  // قائمة البرامج والدفعات وحدها بالمشهد، وملف الدفعة ولوحة السبرنتات بتصميمهما حتى تُعاد صفحة الدفعة
+  const staged = STAGE_TABS.has(tab) || tab === 'capstones' || tab === 'participants' || (tab === 'programs' && !cohortId && !boardPid);
   const payId = tab === 'payments' ? route.id : null;
   const [orgData, setOrgData] = useState(null);
   const [status, setStatus] = useState('');

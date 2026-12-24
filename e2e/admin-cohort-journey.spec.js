@@ -110,7 +110,7 @@ async function setup(page, width = 1440, queue = {}, plan = { schedule: {}, upda
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   return Object.assign(calls, { plan });
 }
-const openCohort = (page, name = 'دفعة نوفمبر') => page.locator('.data-table tbody tr', { hasText: name }).getByRole('button', { name, exact: true }).click();
+const openCohort = (page, name = 'دفعة نوفمبر') => page.locator('[data-cohort]', { hasText: name }).getByRole('button', { name, exact: true }).click();
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
 test('التبويب: الملف ثم الرحلة بالأسهم، والعنوان يحفظ المختار، والقراءة بإجراءات قائمة وحدها', async ({ page }) => {

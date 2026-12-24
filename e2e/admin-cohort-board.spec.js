@@ -105,7 +105,7 @@ async function setup(page, width = 1440) {
 }
 const openJourney = async (page) => {
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
-  await page.locator('.data-table tbody tr', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
+  await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   return page.getByRole('tabpanel', { name: 'الرحلة' });
 };
@@ -367,7 +367,7 @@ test('الهاتف بشريطه السفلي: شريط الحفظ يقف فوق�
   });
   await page.goto(`${BASE}#/leaders/programs`);
   await page.reload();
-  await page.locator('.data-table tbody tr', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
+  await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
   await card(panel, 'التدريب').getByRole('button', { name: 'عدّل التاريخين: التدريب' }).click();

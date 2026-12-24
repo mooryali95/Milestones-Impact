@@ -742,7 +742,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .la-multi { border: 1px solid var(--st-warn-bg); border-radius: 10px; padding: 8px 12px; display: grid; gap: 4px; }
 .la-multi legend { font-size: .85rem; padding: 0 4px; }
 .la-stage.available { border-inline-start: 3px solid var(--st-info); }
-.la-reach { font-size: .82rem; color: var(--gold-text); margin-top: 2px; }
 .mi-form.wide { max-width: 860px; width: 100%; }
 .la-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .la-group .la-reqs li { gap: 6px; }
@@ -1097,13 +1096,8 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .cohort-tile:hover, .cohort-tile:focus-visible { border-color: var(--gold); background: color-mix(in srgb, var(--brand-gold) 6%, transparent); }
 .cohort-tile b { font-size: .95rem; }
 .cohort-tile span { font-size: .8rem; color: var(--ink-mid); line-height: 1.6; }
-.la-reach.none { color: var(--ink-light); }
 
 /* كيف تعمل المنظومة: ثلاث خطوات في رأس «البرامج والدفعات» */
-.how-it-works ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; counter-reset: how; }
-.how-it-works li { counter-increment: how; display: grid; gap: 4px; padding-inline-start: 36px; position: relative; }
-.how-it-works li::before { content: counter(how); position: absolute; inset-inline-start: 0; top: 0; inline-size: 26px; block-size: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--petrol-fill); color: var(--on-fill-off-white); font-weight: 700; font-size: .85rem; }
-.how-it-works li span { font-size: .84rem; color: var(--ink-mid); line-height: 1.7; }
 
 /* معالج الدفعة الجديدة */
 .cohort-wizard { max-inline-size: 620px; }
@@ -1608,17 +1602,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .pt-cols-menu label { display: flex; align-items: center; gap: 8px; font-size: .88rem; cursor: pointer; min-block-size: 24px; }
 .pt-cols-menu small { font-size: .76rem; }
 
-/* «نبض الدفعات الجارية» في البرامج والدفعات (CohortPulse.jsx): جدول يصير بطاقات على الهاتف */
-.today-pulse-wrap { overflow-x: auto; margin: 0 0 14px; }
-.today-pulse-t { inline-size: 100%; }
-.today-pulse-t th[scope="row"] { text-align: start; font-weight: 600; }
-@media (max-width: 640px) {
-  .today-pulse-t thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .today-pulse-t, .today-pulse-t tbody, .today-pulse-t tr, .today-pulse-t th, .today-pulse-t td { display: block; inline-size: auto; }
-  .today-pulse-t tr { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; background: var(--brand-white); }
-  .today-pulse-t th[scope="row"], .today-pulse-t td { border: 0; padding: 3px 0; }
-  .today-pulse-t td::before { content: attr(data-label) ": "; color: var(--ink-soft); font-size: .8rem; }
-}
 
 /* خط الوثيقة عند الخبير: الوحدات و«جديد» والملاحظة في مكان الفصل */
 .xsp-unit + .xsp-unit { margin-top: 6px; }
@@ -1639,15 +1622,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .la-org .la-meter:not(.ok):not(.warn):not(.bad) .la-meter-bar > i, .la-fn .la-meter:not(.ok):not(.warn):not(.bad) .la-meter-bar > i { background: var(--org, var(--gold)); }
 
 /* البرامج والدفعات (المرحلة 11): البيانات الوصفية في dl بسطر ثانٍ، وقسم المؤرشفة، وشرح الخطوات المطوي */
-.prog-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 0; font-size: .84rem; color: var(--ink-mid); }
-.prog-meta > div { display: flex; gap: 6px; }
-.prog-meta dt { color: var(--ink-light); }
-.prog-meta dt::after { content: ':'; }
-.prog-meta dd { margin: 0; }
-.prog-drafts { margin: 0 0 8px; }
-.prog-archived { margin-top: 20px; }
-.prog-archived > summary, details.how-it-works > summary { cursor: pointer; font-weight: 700; }
-details.how-it-works[open] > summary { margin-bottom: 12px; }
 
 /* المرحلة 15: الخانة الغائبة (Missing) ونقل الصف (Move) */
 .la-missing { color: var(--ink-light); }
@@ -1879,22 +1853,6 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 }
 
 /* البرامج والدفعات: بطاقة برنامج بتسلسل واضح وخط ذهبي رفيع، وجدول دفعات هادئ */
-.prog-page .la-phase { font-size: var(--rd-fs-l3); margin-block: var(--rd-s7) var(--rd-s3); padding-block-end: var(--rd-s1h); border-block-end: 1px solid var(--line-gold); flex: 1 1 auto; }
-.prog-page > .la-row.between { align-items: flex-end; gap: var(--rd-s3); }
-.prog-page > .la-row.between > .la-phase { margin-block-end: var(--rd-s3); }
-.prog-page .prog-card { position: relative; padding: var(--rd-s5) var(--rd-s6); border-color: var(--line-strong); border-inline-start: 3px solid var(--gold); box-shadow: 0 1px 2px -1px rgba(var(--rgb-brand-ink), .06), 0 2px 4px rgba(var(--rgb-brand-ink), .04); }
-.prog-page .prog-card.off { border-inline-start-color: var(--line-strong); }
-.prog-page .prog-card .prog-name { font-size: var(--rd-fs-xl); color: var(--petrol-mid); margin-inline-end: var(--rd-s1); }
-.prog-page .prog-card > .la-row.between { align-items: flex-start; gap: var(--rd-s3) var(--rd-s5); flex-wrap: wrap; }
-.prog-page .prog-card > .la-row.between > div:first-child { flex: 1 1 320px; min-inline-size: 0; }
-.prog-page .prog-meta { margin-block-start: var(--rd-s1h); padding-block-start: var(--rd-s2); border-block-start: 1px solid var(--line); inline-size: 100%; }
-.prog-page .today-pulse { margin-block-start: var(--rd-s2); }
-.prog-page .prog-cohorts { border: 1px solid var(--line-strong); border-radius: var(--rd-s2); background: var(--brand-white); }
-.prog-page .prog-cohorts .data-table { font-variant-numeric: tabular-nums; }
-.prog-page .prog-cohorts .data-table td { vertical-align: middle; }
-.prog-page .prog-cohorts td:first-child { min-inline-size: 120px; }
-@media (hover: hover) { .prog-page .prog-cohorts tbody tr:hover { background: var(--sand-paper, var(--sand-light)); } }
-@media (max-width: 640px) { .prog-page .prog-card { padding: var(--rd-s4); } }
 /* لا تمرير أفقي في النافذة: القائمة الطويلة تنكمش، وصفها يلتف تحت تسميته */
 .sd-dialog .sd-body { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
 .sd-dialog .sd-sec, .sd-dialog .cv-group { min-inline-size: 0; }

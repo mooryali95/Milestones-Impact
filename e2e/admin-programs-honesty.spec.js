@@ -52,14 +52,17 @@ for (const width of [1440, 390]) {
   test(`«يسري على» من الأعضاء، و«جارية» من التعريف الواحد (${width})`, async ({ page }) => {
     await setup(page, width);
     await tab(page, 'البرامج والدفعات');
-    const qa = page.locator('section.la-card', { hasText: 'برنامج القادة' }).first();
+    const qa = page.locator('[data-program]', { hasText: 'برنامج القادة' });
+    await qa.getByRole('button', { name: /^سجل النسخ/ }).click();
     await expect(qa.locator('.la-reach')).toHaveText('يسري على 42 مشاركًا: الدفعة المفتوحة 30، جمعية سفراء 12');
     // دفعة بلا أعضاء لا تُعد سريانًا
-    await expect(page.locator('section.la-card', { hasText: 'برنامج سفراء' }).locator('.la-reach')).toHaveText('دفعته بلا أعضاء بعد، فلا يسري الآن على أي مشارك.');
+    const qs = page.locator('[data-program]', { hasText: 'برنامج سفراء' });
+    await qs.getByRole('button', { name: /^سجل النسخ/ }).click();
+    await expect(qs.locator('.la-reach')).toHaveText('دفعته بلا أعضاء بعد، فلا يسري الآن على أي مشارك.');
     // حالة الدفعة: بتاريخها، والمفتوحة العامة على الدوام، والتسجيل المفتوح قبل البدء ليس «جارية»
-    await expect(page.locator('.data-table tbody tr', { hasText: 'سفراء 2026' })).toContainText('جارية');
-    await expect(page.locator('.data-table tbody tr', { hasText: 'الدفعة المفتوحة' })).toContainText('مفتوحة على الدوام');
-    const spring = page.locator('.data-table tbody tr', { hasText: 'منظومة الربيع' });
+    await expect(page.locator('[data-cohort]', { hasText: 'سفراء 2026' })).toContainText('جارية');
+    await expect(page.locator('[data-cohort]', { hasText: 'الدفعة المفتوحة' })).toContainText('مفتوحة على الدوام');
+    const spring = page.locator('[data-cohort]', { hasText: 'منظومة الربيع' });
     await expect(spring).toContainText('التسجيل مفتوح');
     await expect(spring).not.toContainText('جارية');
     expect(await noOverflow(page)).toBe(true);
@@ -70,7 +73,8 @@ for (const width of [1440, 390]) {
 test('«برنامج جديد من هذا» يسأل «لجهة بعينها؟» أولًا، والإلغاء لا ينشئ شيئًا', async ({ page }) => {
   const calls = await setup(page);
   await tab(page, 'البرامج والدفعات');
-  const qa = page.locator('section.la-card', { hasText: 'برنامج القادة' }).first();
+  const qa = page.locator('[data-program]', { hasText: 'برنامج القادة' });
+    await qa.getByRole('button', { name: /^سجل النسخ/ }).click();
   await expect(qa.getByRole('button', { name: 'تكرار' })).toHaveCount(0);
   await qa.getByRole('button', { name: /^إجراءات أخرى لبرنامج/ }).click();
   await page.getByRole('menuitem', { name: 'برنامج جديد من هذا' }).click();
@@ -92,7 +96,7 @@ for (const width of [1440, 390]) {
   test(`البرنامج المختار في الرابط، ومحرر الرحلة يسمي الدفعات التي يصلها التعديل (${width})`, async ({ page }) => {
     const calls = await setup(page, width);
     await tab(page, 'البرامج والدفعات');
-    await page.locator('section.la-card', { hasText: 'برنامج سفراء' }).getByRole('button', { name: 'حرّر الرحلة' }).click();
+    await page.locator('[data-program]', { hasText: 'برنامج سفراء' }).getByRole('button', { name: 'حرّر الرحلة' }).click();
     await expect(page).toHaveURL(/#\/leaders\/journey\/pb$/);
     await expect.poll(() => calls.filter((c) => c.action === 'admin.catalog').at(-1)?.program_id).toBe('pb');
     const who = page.getByLabel('من يصله التعديل');

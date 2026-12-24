@@ -40,7 +40,7 @@ async function setup(page, role = 'admin', extra = () => undefined) {
   await page.getByRole('button', { name: 'البرامج والدفعات' }).click();
   return calls;
 }
-const menuOf = (page, name) => page.locator('.data-table tbody tr', { hasText: name }).getByRole('button', { name: /^إجراءات أخرى للدفعة/ });
+const menuOf = (page, name) => page.locator('[data-cohort]', { hasText: name }).getByRole('button', { name: /^إجراءات أخرى للدفعة/ });
 async function openExport(page, name) {
   await menuOf(page, name).click();
   await page.getByRole('menuitem', { name: 'صدّر مبادراتها' }).click();

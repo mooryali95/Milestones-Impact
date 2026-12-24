@@ -79,7 +79,6 @@ async function setup(page) {
 test('البرامج: حفظ نسخة، المقارنة، الاسترجاع، والتكرار', async ({ page }) => {
   const calls = await setup(page);
   await expect(page.getByText('برنامج سفراء')).toBeVisible();
-  await expect(page.locator('section.la-card', { hasText: 'برنامج القادة' }).locator('.prog-meta')).toContainText('2، بعد مراجعة أكتوبر');
 
   await page.getByRole('button', { name: /^إجراءات أخرى لبرنامج/ }).first().click();
   await page.getByRole('menuitem', { name: 'احفظ نسخة' }).click();
@@ -88,6 +87,7 @@ test('البرامج: حفظ نسخة، المقارنة، الاسترجاع، 
   await expect.poll(() => calls.find((c) => c.action === 'admin.program-version')).toMatchObject({ id: 'pa', label: 'قبل دفعة سفراء' });
 
   await page.getByRole('button', { name: /^سجل النسخ \(2\)/ }).click();
+  await expect(page.locator('[data-program="pa"] .prog-meta')).toContainText('2، بعد مراجعة أكتوبر');
   await page.getByRole('button', { name: 'قارن بالحالي' }).last().click();
   await expect(page.getByText(/أُضيف: فيديو التمهيد/)).toBeVisible();
   // الرمز الداخلي لا يظهر للمدير في الفروق
@@ -103,7 +103,7 @@ test('البرامج: حفظ نسخة، المقارنة، الاسترجاع، 
 
 test('الدفعات: طريقة التنفيذ لكل نشاط، والترقية بعد عرض الفرق', async ({ page }) => {
   const calls = await setup(page);
-  const row = page.locator('.data-table tbody tr', { hasText: 'سفراء 2026' });
+  const row = page.locator('[data-cohort]', { hasText: 'سفراء 2026' });
   await expect(row).toContainText('جمعية سفراء');
   await expect(row).toContainText('النسخة 1');
 
@@ -129,9 +129,11 @@ test('الدفعات: طريقة التنفيذ لكل نشاط، والترقي
 
 test('الدفعة غير المثبتة: شارتها وزر «اربط بالنسخة»، والمعاينة بفرق المراحل ومن له تقدم وما يُسقط، ثم التثبيت بنسخة مسماة', async ({ page }) => {
   const calls = await setup(page);
-  const row = page.locator('.data-table tbody tr', { hasText: 'الدفعة المفتوحة' });
-  await expect(row.locator('.la-chip.warn', { hasText: 'غير مثبتة' })).toBeVisible();
-  await expect(page.locator('.la-card', { hasText: 'برنامج القادة' }).first()).toContainText('دفعة غير مثبتة');
+  const row = page.locator('[data-cohort]', { hasText: 'الدفعة المفتوحة' });
+  await expect(row.locator('.pg-warn', { hasText: 'غير مثبتة' })).toBeVisible();
+  const log = page.getByRole('button', { name: /^سجل النسخ .*«برنامج القادة»$/ });
+  await log.click();
+  await expect(page.locator('[data-program="pa"] .prog-meta')).toContainText('دفعة غير مثبتة');
   await row.getByRole('button', { name: 'اربط بالنسخة 2' }).click();
   const dlg = page.getByRole('dialog', { name: 'الفرق' });
   await expect(dlg).toContainText('ربط «الدفعة المفتوحة» بالنسخة 2');
@@ -146,7 +148,7 @@ test('الدفعة غير المثبتة: شارتها وزر «اربط بال�
 
 test('الدفعة المفتوحة لا ترتبط بجهة ولا تُغلق', async ({ page }) => {
   await setup(page);
-  await page.locator('.data-table tbody tr', { hasText: 'الدفعة المفتوحة' }).getByRole('button', { name: /^إجراءات أخرى للدفعة/ }).click();
+  await page.locator('[data-cohort]', { hasText: 'الدفعة المفتوحة' }).getByRole('button', { name: /^إجراءات أخرى للدفعة/ }).click();
   await page.getByRole('menuitem', { name: 'تحرير' }).click();
   const form = page.getByRole('dialog', { name: 'دفعة: الدفعة المفتوحة' });
   await expect(form.getByLabel('الجهة')).toHaveCount(0);
@@ -155,7 +157,7 @@ test('الدفعة المفتوحة لا ترتبط بجهة ولا تُغلق',
 
 test('رؤية الدفعة: لكل مفتاح الإعداد العام واستثناء الدفعة، والحفظ يرسل الاستثناءات وحدها', async ({ page }) => {
   const calls = await setup(page);
-  await page.locator('tr', { hasText: 'سفراء 2026' }).getByRole('button', { name: /^إجراءات أخرى للدفعة/ }).click();
+  await page.locator('[data-cohort]', { hasText: 'سفراء 2026' }).getByRole('button', { name: /^إجراءات أخرى للدفعة/ }).click();
   await page.getByRole('menuitem', { name: 'الرؤية' }).click();
   const dlg = page.getByRole('dialog', { name: 'رؤية دفعة سفراء 2026' });
   await expect(dlg.getByRole('group', { name: 'مستشار الدفعة وخبير المجموعة' })).toBeVisible();
@@ -212,7 +214,7 @@ test('صفحة الدفعة برابطها: جاهزيتها بندًا بندً
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /كل البرامج والدفعات/ }).click();
   await expect(page).toHaveURL(/#\/leaders\/programs$/);
-  await expect(page.getByRole('heading', { name: 'الدفعات', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'البرامج', exact: true })).toBeVisible();
 });
 
 test('ملف الدفعة: خريطة الرحلة نفسها التي في صفحة الجهة، بنوافذ الدفعة ومن تجاوز موعده (R0، وفي تبويب «الرحلة» منذ R1)', async ({ page }) => {
@@ -258,15 +260,16 @@ test('ملف الدفعة: رابط التسجيل ظاهر، والدفعة «�
   await page.getByRole('button', { name: 'سفراء 2026', exact: true }).click();
   const card = page.locator('.cohort-page');
   await expect(card.locator('.cohort-link code')).toHaveText('https://leaders.sunkvalue.com/j/sufara');
-  await expect(page.locator('.data-table')).toHaveCount(0);
-  // من الجدول: عمود الجاهزية لكل دفعة
+  await expect(page.locator('[data-cohort]')).toHaveCount(0);
+  // من القائمة: الجاهزية في عمود كل دفعة
   await page.getByRole('button', { name: /كل البرامج والدفعات/ }).click();
-  await expect(page.locator('.data-table tbody tr', { hasText: 'سفراء 2026' }).locator('.la-chip', { hasText: /بقي|مكتملة/ })).toBeVisible();
+  await expect(page.locator('[data-cohort]', { hasText: 'سفراء 2026' }).locator('.pg-st', { hasText: /بقي|مكتملة/ })).toBeVisible();
 });
 
 test('برنامج بلا دفعة: الرسالة تخص البرنامج بوضوح، وزرها يفتح المعالج عليه', async ({ page }) => {
   await setup(page);
-  const card = page.locator('.la-card', { hasText: 'برنامج سفراء' });
+  const card = page.locator('[data-program]', { hasText: 'برنامج سفراء' });
+  await card.getByRole('button', { name: /^سجل النسخ/ }).click();
   await expect(card.locator('.la-reach.none')).toContainText('لا توجد دفعة على هذا البرنامج بعد');
   await card.getByRole('button', { name: /^إجراءات أخرى لبرنامج/ }).click();
   await page.getByRole('menuitem', { name: 'أنشئ له دفعة' }).click();
@@ -278,7 +281,7 @@ test('برنامج بلا دفعة: الرسالة تخص البرنامج بو�
 
 test('معالج الدفعة الجديدة: أربع خطوات، ثم ملف الدفعة ونافذة فريقها', async ({ page }) => {
   const calls = await setup(page);
-  await page.getByRole('button', { name: '+ دفعة جديدة' }).click();
+  await page.getByRole('button', { name: 'أنشئ دفعة' }).click();
   const wiz = page.getByRole('dialog', { name: 'دفعة جديدة' });
   await expect(wiz.locator('.wiz-steps li')).toHaveCount(4);
   // لا انتقال بلا جهة

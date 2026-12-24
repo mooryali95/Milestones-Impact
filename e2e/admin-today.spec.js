@@ -308,19 +308,20 @@ test('3ب: العاجل يُقرأ «عاجل»، والقائمة بدورها 
 });
 
 // نبض الدفعات انتقل من المكتب إلى «البرامج والدفعات» (تصور تبويبات الإدارة 2026-11-24) برد admin.today نفسه
-test('نبض الدفعات الجارية في البرامج والدفعات: سطر لكل دفعة بجهتها وجاهزيتها وأقرب جلسة وما ينتظر، ورابط إلى التنبيهات', async ({ page }) => {
-  await setup(page, { replies: { 'admin.today': desk } });
-  await expect(page.getByRole('region', { name: 'نبض الدفعات الجارية' })).toHaveCount(0);
+test('نبض الدفعات في عمود كل دفعة: أقرب جلسة وما ينتظر قرارًا، ورابط إلى التنبيهات', async ({ page }) => {
+  const cohort = (id, name, organization_id) => ({ id, name, organization_id, status: 'running', starts_on: ago(20 * 1440).slice(0, 10), members: 4 });
+  await setup(page, { replies: { 'admin.today': desk, 'admin.programs': { success: true, programs: [], organizations: [{ id: 'o1', name: 'جهة الشمال', status: 'active' }], cohorts: [cohort('c1', 'دفعة الخريف', 'o1'), cohort('c2', 'دفعة الربيع', null)] } } });
+  await expect(page.locator('[data-cohort]')).toHaveCount(0);
   await page.goto(`${BASE}#/leaders/programs`);
-  const pulse = page.getByRole('region', { name: 'نبض الدفعات الجارية' });
-  const rows = pulse.locator('tbody tr');
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText('جهة الشمال');
-  await expect(rows.nth(0)).toContainText('بقي بندان');
-  await expect(rows.nth(0).locator('td[data-label="ينتظر قرارًا"]')).toHaveText('4');
-  await expect(rows.nth(1)).toContainText('لا جلسة مؤرخة');
-  await expect(pulse.getByRole('link', { name: /في الرئيسية/ })).toHaveAttribute('href', '#/leaders/overview');
-  await rows.nth(0).getByRole('link', { name: 'دفعة الخريف' }).click();
+  const autumn = page.locator('[data-cohort="c1"]'), spring = page.locator('[data-cohort="c2"]');
+  await expect(autumn).toContainText('جهة الشمال');
+  await expect(autumn).toContainText('أقرب جلسة');
+  await expect(autumn).toContainText('4 أعمال تنتظر قرارًا');
+  await expect(autumn).toContainText(/بقي .* للجاهزية/);
+  await expect(spring).toContainText('لا جلسة مؤرخة');
+  await expect(spring).not.toContainText('قرارًا');
+  await expect(page.getByRole('link', { name: 'دفعات تحتاج انتباهك في الرئيسية' })).toHaveAttribute('href', '#/leaders/overview');
+  await autumn.getByRole('button', { name: 'دفعة الخريف', exact: true }).click();
   await expect(page).toHaveURL(/#\/leaders\/programs\/c1$/);
 });
 

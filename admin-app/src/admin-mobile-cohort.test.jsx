@@ -69,7 +69,7 @@ describe('قائمة «⋯» في طبقة ثابتة خارج الجدول', ()
     expect(calls.at(-1)).toEqual({ preventScroll: true });
   });
   it('قائمة صف الدفعة في البرامج تستعمل الطبقة', () => {
-    expect(src('screens/Programs.jsx')).toMatch(/<MoreMenu layer label=\{`إجراءات أخرى للدفعة/);
+    expect(src('screens/ProgramsBoard.jsx')).toMatch(/<MoreMenu layer label=\{`إجراءات أخرى للدفعة/);
   });
 });
 
