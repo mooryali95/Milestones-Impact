@@ -220,6 +220,7 @@
   .im-cmp:not(.is-all) tr:not([data-k="diff"], [data-k="verdicts"]), .im-people:not(.is-why) .im-aux { display: none; }
   .im-pg .im-all { display: inline-flex; }
   .im-people, .im-people tbody { display: block; }
+  .im-people tbody tr:hover td { background: none; }
   .im-people thead { display: none; }
   .im-people tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s5); padding: var(--s4) 0; border-bottom: 1px solid var(--s-hair); }
   .im-people td { padding: 0; border: 0; }
