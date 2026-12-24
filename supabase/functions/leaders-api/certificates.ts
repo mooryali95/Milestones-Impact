@@ -184,8 +184,11 @@ async function buildSnapshot(p: any, serial: string, issuedAt: string, final: Fi
   const release = { content_release: (cohort as any)?.content_release ?? null };
   // وجهته وموقّعها يبقيان إن انتقل بعدها إلى جهة أخرى أيضًا؛ ومن بقي في جهته تتبع شهادته إعدادها الحالي (reissueOrg)
   const orgMoved = !!old && (old.snapshot.org?.id || null) !== (p.organization_id || null);
-  const keep = [...COMPLETION_FIELDS, ...(orgMoved ? ['org', 'signatories'] : [])];
-  const kept: Record<string, unknown> = old && elsewhere ? Object.fromEntries(keep.filter((k) => k in old.snapshot).map((k) => [k, old.snapshot[k]])) : {};
+  // ومن انتقل إلى جهة أخرى على البرنامج نفسه: جهته وموقّعها واسم برنامجها وساعاته ودفعته كما كانت يوم أتمه (تصور ربط الدفعة بالجهة، 2ج)
+  const keep = [...(elsewhere || orgMoved ? COMPLETION_FIELDS : []), ...(orgMoved ? ['org', 'signatories'] : [])];
+  const kept: Record<string, unknown> = old ? Object.fromEntries(keep.filter((k) => k in old.snapshot).map((k) => [k, old.snapshot[k]])) : {};
+  // شهادة صدرت بلا جهة لا تأخذ جهة انضم إليها بعدها
+  if (orgMoved && !old.snapshot.org) kept.org = null;
   // تاريخ الإصدار الأول يبقى مع كل تصحيح: به يُعرف ما سبق الدفعة المستردة (revokeForRefund)، وليس في التوقيع
   if (old) kept.first_issued_at = firstIssued(old);
   // D05: نوع الشهادة وقرار الختامي وإصدار معادلته وبرنامجه
@@ -523,8 +526,8 @@ export async function reissueOrg(a: Actor, b: Body) {
   if (!ids.length) return { success: true, count: 0 };
   // counting-exempt: شهادات معرّفات مشاركي الجهة المقروءة أعلاه بـlisted
   const { data } = await db.from('certificates').select('id, participant_id, org_id:snapshot->org->>id').eq('status', 'valid').in('participant_id', ids);
-  // شهادة صدرت باسم جهته السابقة ليست من شهادات هذه الجهة، فلا يمسها إعدادها
-  const certs = ((data || []) as any[]).filter((c) => !c.org_id || c.org_id === orgId);
+  // شهادة صدرت باسم جهته السابقة أو بلا جهة ليست من شهادات هذه الجهة، فلا يمسها إعدادها
+  const certs = ((data || []) as any[]).filter((c) => c.org_id === orgId);
   let count = 0;
   for (const c of certs) { if (await replace(c.id, c.participant_id, a.email, reason)) count++; }
   await audit('admin', a.email, 'certificate.reissue-org', 'organizations', orgId, null, { reason, count });

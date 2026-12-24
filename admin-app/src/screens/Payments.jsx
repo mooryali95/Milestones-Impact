@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { date, dateTime, L } from '../leaders.js';
 import SponsorBulk from '../SponsorBulk.jsx';
+import { stayNote } from '../cohort-guard.js';
 import { canPick, heldOf, sameOrg, togglePick } from '../sponsor-bulk.js';
 import { Empty, LoadError, NoMatch, Spinner, useUI } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
@@ -501,7 +502,7 @@ export function SponsorRequests({ canWrite, onPerson, onChange, startOrg = '', s
       if (reason === null) return;
     }
     const r = await L('admin.sponsor-decide', { id: x.id, approve, organization_id: orgId, reason });
-    toast(r.success ? (approve ? (x.exception ? 'قُبل استثناءً وأُعفي' : 'رُبط بجهته وأُعفي') : 'رُفض الطلب') : r.message);
+    toast(r.success ? (approve ? [x.exception ? 'قُبل استثناءً وأُعفي' : 'رُبط بجهته وأُعفي', stayNote(r)].filter(Boolean).join('. ') : 'رُفض الطلب') : r.message);
     if (r.success) { setOpen(null); load(); onChange?.(); window.dispatchEvent(new Event('leaders:sponsor-decided')); }
   };
   return (

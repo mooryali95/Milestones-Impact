@@ -226,3 +226,70 @@ describe('نقل الجهة بحارس الدفعة (assignOrgGuarded، تصور
     expect(call).toHaveBeenCalledTimes(1);
   });
 });
+
+import { ORG_JOIN_CANCELLED, ORG_JOIN_OK, movedAny, stayNote, tellOrgMove } from './cohort-guard.js';
+import { orgMoveLines, orgMoveQuestion, orgResult } from '../../supabase/functions/leaders-api/labels.js';
+import { STAY_REASON_AR } from '../../supabase/functions/leaders-api/cohort-intake.js';
+describe('دخول دفعة جهة ليس منها (confirm_org، تصور ربط الدفعة بالجهة)', () => {
+  const org = { name: 'ب', cohort: 'دفعة ب', joining: 12, total: 20, none: 5, from: [{ id: 'o1', name: 'أ', n: 7 }], need: 12, room: 15, sponsored: 7, requests: 1, term: null };
+  it('نافذة واحدة تجمع نقل الجهة ومن يفقد رحلته ومبادرة من أنهى برنامجه، ثم يُرسل التأكيدان معًا', async () => {
+    const call = vi.fn().mockResolvedValueOnce({ success: false, code: 'confirm_org', org, affected: 2, finished: 1, from: [{ id: 'c1', name: 'أ' }], to: [{ id: 'c2', name: 'ب' }] }).mockResolvedValueOnce({ success: true, enrolled: 20, joined_org: 12 });
+    const ask = vi.fn().mockResolvedValue({ checked: true });
+    expect((await enrollCohort({ cohort_id: 'c2', participant_ids: ['p1'] }, ask, call)).success).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(1);
+    const [text, opts] = ask.mock.calls[0];
+    expect(text).toBe('دفعة «دفعة ب» لجهة «ب»، و12 من 20 ليسوا منها. تنتقل جهتهم إليها مع الدفعة؟');
+    expect([opts.ok, opts.danger, opts.check.checked]).toEqual([ORG_JOIN_OK, true, true]);
+    expect(opts.lines[0]).toBe('جهتهم الآن: 7 من «أ»، 5 بلا جهة.');
+    expect(opts.lines.some((l) => l.tone === 'warn')).toBe(true);
+    expect(call.mock.calls[1][1]).toEqual({ cohort_id: 'c2', participant_ids: ['p1'], confirm_move: true, confirm_org: true, initiative: 'new' });
+  });
+  it('الإلغاء لا يرسل شيئًا', async () => {
+    const call = vi.fn().mockResolvedValue({ success: false, code: 'confirm_org', org });
+    expect(await enrollCohort({ cohort_id: 'c2', participant_ids: ['p1'] }, async () => false, call)).toEqual({ success: false, message: ORG_JOIN_CANCELLED });
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+  it('السؤال لواحد بالمفرد، ولا يُذكر إلا ما ينطبق، وبلا شرطات', () => {
+    const one = { name: 'ب', cohort: 'س', joining: 1, total: 1, none: 1, from: [] };
+    expect(orgMoveQuestion(one)).toBe('دفعة «س» لجهة «ب»، والمشارك ليس منها. تنتقل جهته إليها مع الدفعة؟');
+    expect(orgMoveLines(one)).toEqual(['جهته الآن: 1 بلا جهة.', 'يراه مسؤول «ب» وما أنجزه.']);
+    expect(orgMoveLines({ ...org, term: 'after' }).at(-1)).toContain('انتهت مدته');
+    expect([orgMoveQuestion(org), ...orgMoveLines(org)].join(' ')).not.toMatch(/[\u2013\u2014]|undefined|NaN/);
+  });
+  it('امتلاء المقاعد والتوقف في المنتصف يُقرآن في نافذة بزر واحد، والتوقف يعيد قراءة القائمة', async () => {
+    for (const [code, again] of [['seats_full', false], ['org_inactive', false], ['partial_move', true]]) {
+      const ask = vi.fn().mockResolvedValue(true);
+      const r = await enrollCohort({ cohort_id: 'c2', participant_ids: ['p1'] }, ask, vi.fn().mockResolvedValue({ success: false, code, message: 'نص الخادم' }));
+      expect([r.told, movedAny(r), ask.mock.calls[0][0], ask.mock.calls[0][1].only]).toEqual([true, again, 'نص الخادم', true]);
+    }
+  });
+});
+describe('نتيجة نقل الجهة كما وقعت', () => {
+  it('الجميع في دفعة جهتهم إشعار، ومن بقي نافذة بسببه', async () => {
+    const toast = vi.fn(), confirm = vi.fn();
+    await tellOrgMove({ success: true, moved: 3, organization: 'ب', result: { joined: 3, stayed: 0, reasons: {} } }, { toast, confirm });
+    expect([toast.mock.calls, confirm.mock.calls.length]).toEqual([[['نُقلت جهة 3 مشاركين إلى «ب». في دفعتها الآن 3.']], 0]);
+    await tellOrgMove({ success: true, moved: 12, organization: 'ب', result: { joined: 9, stayed: 3, reasons: { full: 2, program_differs: 1 } } }, { toast, confirm });
+    expect(confirm.mock.calls[0]).toEqual(['نُقلت جهة 12 مشاركًا إلى «ب». في دفعتها الآن 9، وبقي 3 خارجها:', { lines: ['2: دفعته ممتلئة', '1: برنامج مختلف: يحتاج قرارًا'], only: true, ok: 'فهمت' }]);
+    expect(toast).toHaveBeenCalledTimes(1);
+  });
+  it('الفك، والخطأ، وما قيل في نافذة لا يُكرر', async () => {
+    expect(orgResult({ moved: 1, organization: null }).text).toBe('فُك ارتباط مشارك واحد بجهته.');
+    const toast = vi.fn();
+    await tellOrgMove({ success: false, message: 'خطأ' }, { toast });
+    await tellOrgMove({ success: false, message: 'خطأ', told: true }, { toast });
+    expect(toast.mock.calls).toEqual([['خطأ']]);
+  });
+  it('بعد قبول رعاية واحدة: سبب البقاء، ولا شيء لمن دخل', () => {
+    expect(stayNote({ result: { joined: 1, stayed: 0, reasons: {} } })).toBe('');
+    expect(stayNote({ result: { reasons: { full: 1 } } })).toBe(`لم يدخل دفعة جهته: ${STAY_REASON_AR.full}`);
+  });
+});
+
+import { runDecisions } from './sponsor-bulk.js';
+it('قبول جماعي: عدد من بقي خارج دفعة الجهة يُذكر، ولا يُذكر الصفر', async () => {
+  const rows = [{ id: 'a' }, { id: 'b' }];
+  const call = vi.fn().mockResolvedValueOnce({ success: true, result: { stayed: 1 } }).mockResolvedValueOnce({ success: true, result: { stayed: 0 } });
+  expect(await runDecisions(call, rows, { approve: true })).toEqual({ done: 2, failed: [], stayed: 1 });
+  expect(await runDecisions(vi.fn().mockResolvedValue({ success: true }), rows, { approve: true })).toEqual({ done: 2, failed: [] });
+});

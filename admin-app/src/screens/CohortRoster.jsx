@@ -121,7 +121,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
   const toggleAll = () => setPicked((s) => { const n = new Set(s); shown.forEach((m) => (allOn ? n.delete(m.id) : n.add(m.id))); return n; });
   const pickedIds = all.filter((m) => picked.has(m.id)).map((m) => m.id);
   const pickedPending = all.filter((m) => picked.has(m.id) && m.status === 'pending_approval').map((m) => m.id);
-  const done = () => { setPicked(new Set()); setRetry((n) => n + 1); };
+  const done = (r) => { if (r?.code !== 'partial_move') setPicked(new Set()); setRetry((n) => n + 1); };
   const startAttend = () => {
     const ids = pickedIds.slice(0, BULK_MAX);
     setAttend({ ids, names: Object.fromEntries(all.filter((m) => ids.includes(m.id)).map((m) => [m.id, m.name])) });

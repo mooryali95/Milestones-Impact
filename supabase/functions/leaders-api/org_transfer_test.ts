@@ -100,13 +100,16 @@ Deno.test('تعذّر دالة النقل: النقل المؤكد لمن له �
   } finally { f.restore(); }
 });
 
-Deno.test('النقل بين الدفعات بالدالة نفسها حين تُطبَّق: إلحاق واحد بالهدف، والجهة لا تتغير', async () => {
+// كانت الجهة لا تتغير فيبقى في دفعة جهة ليس منها (تصور ربط الدفعة بالجهة، قرار المالك 2026-12-24)
+Deno.test('النقل بين الدفعات بالدالة نفسها: إلحاق واحد بالهدف، ودفعة جهة أخرى تنتقل إليها جهته بتأكيد صريح', async () => {
   const tables = world();
   const calls: any[] = [];
   const f = installFake(tables, { rpc: transfer(calls) });
   try {
-    assertEquals(((await cohortEnroll(ADMIN, { cohort_id: CB, participant_ids: [P1], confirm_move: true })) as any).enrolled, 1);
-    assertEquals(calls.map((c) => [c.p_cohort, !!c.p_set_org]), [[CB, false]]);
-    assertEquals([tables.participants[0].organization_id, active(tables, P1), tables.cohort_group_members.length], [ORG_A, [CB], 0]);
+    const e: any = await assertRejects(() => cohortEnroll(ADMIN, { cohort_id: CB, participant_ids: [P1], confirm_move: true }), Fail);
+    assertEquals([e.code, calls.length], ['confirm_org', 0]);
+    assertEquals(((await cohortEnroll(ADMIN, { cohort_id: CB, participant_ids: [P1], confirm_move: true, confirm_org: true })) as any).enrolled, 1);
+    assertEquals(calls.map((c) => [c.p_cohort, c.p_org, c.p_set_org]), [[CB, ORG_B, true]]);
+    assertEquals([tables.participants[0].organization_id, active(tables, P1), tables.cohort_group_members.length], [ORG_B, [CB], 0]);
   } finally { f.restore(); }
 });

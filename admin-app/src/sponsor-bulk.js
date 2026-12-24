@@ -35,12 +35,13 @@ export function bulkPlan(rows) {
 /** ينفّذ واحدًا بعد واحد، ويكمل بعد التعذّر، ويعيد ما تعذّر بسببه */
 export async function runDecisions(call, rows, { approve, reason }, onStep = () => {}) {
   const failed = [];
-  let done = 0;
+  let done = 0, stayed = 0;
   for (const x of rows) {
     const r = await call('admin.sponsor-decide', { id: x.id, approve, organization_id: x.organization_id, reason }).catch((e) => ({ success: false, message: e?.message }));
-    if (r?.success) done += 1;
+    if (r?.success) { done += 1; stayed += r.result?.stayed || 0; }
     else failed.push({ id: x.id, name: x.participants?.full_name || '', error: r?.message || 'تعذّر الحفظ' });
     onStep(done + failed.length);
   }
-  return { done, failed };
+  // stayed: من قُبلت رعايته ولم يدخل دفعة جهته، وأسبابه في قائمة انتظارها
+  return { done, failed, ...(stayed ? { stayed } : {}) };
 }

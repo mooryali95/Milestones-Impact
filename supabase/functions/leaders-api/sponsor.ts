@@ -146,6 +146,8 @@ export async function adminDecide(a: Admin, b: Body) {
     // القرار يُحجز بشرط أن الطلب ما زال قيد المراجعة: قراران متزامنان لا يكتبان معًا، وأي تعذّر بعده يعيده قيد المراجعة.
     // القبول الاستثنائي يحجزه في معاملة التثبيت نفسها (approveSponsorException)، وما سواه يحجزه قبل الربط
     let claimed = false;
+    // نتيجة التثبيت لإدخاله دفعة جهته بعد القبول (org-move.ts)
+    let pin: PinResult = 'granted';
     const claim = async () => { await claimPending(r.id, { status: 'approved', organization_id: org.id, decided_by: a.email, decided_at: now }); claimed = true; };
     try {
     const contractMsg = 'مدة العقد لا تشمل اليوم. عدّل تاريخي العقد في ملف الجهة ثم اعتمد';
@@ -218,9 +220,12 @@ export async function adminDecide(a: Admin, b: Body) {
     }
     // القبول فعل صريح: يتخطى سحبًا سابقًا أو رفضًا لهذه الجهة إلى فحص المقاعد والعقد (P1-06). ومن حقه في البندين حي من
     // غيرها (دفع أو منحة) يُربط بها ولا يأخذ مقعدًا. وفوق المقاعد بلا الترحيل: المسار المعتاد كما كان (المقعد أُضيف)
-    if (!viaException && !(await pinSponsorFor(p.id)) && !(await coveredElsewhere(p.id, org.id))) {
-      await rollback();
-      throw new Fail(r.kind === 'contract' ? contractMsg : 'تعذّر تثبيت الرعاية، راجع مقاعد الجهة وحالتها', 409, 'seat_blocked');
+    if (!viaException && !(await pinSponsorFor(p.id))) {
+      if (await coveredElsewhere(p.id, org.id)) pin = 'covered';
+      else {
+        await rollback();
+        throw new Fail(r.kind === 'contract' ? contractMsg : 'تعذّر تثبيت الرعاية، راجع مقاعد الجهة وحالتها', 409, 'seat_blocked');
+      }
     }   // الإعفاء يُثبَّت لحظة القبول
     if (added) await audit('admin', a.email, 'sponsor.seat-added', 'organizations', org.id, { seats: cap }, { seats: (cap as number) + 1, participant: p.id, reason: why.slice(0, 300) });
     // قرار صريح في سجله (ORG_DECISIONS): بعده لا يقف التثبيت الآلي عند سحب أو رفض قبله في هذه الجهة
@@ -236,7 +241,12 @@ export async function adminDecide(a: Admin, b: Body) {
     mailLater(sendMail(p.email, `تأكدت رعايتك من ${org.name}`, shell(`أهلًا ${firstName(p.full_name)}`,
       mailText(`تأكدنا من ترشيحك للبرنامج برعاية ${bdi(org.name)}. رسوم القياس والبرنامج مغطاة من جهتك، وما دفعته من قبل لا يُطلب منك بعده شيء.`)
       + mailButton(CONFIG.appUrl, 'تابع رحلتك')), [], { category: 'essential', topic: 'sponsor-approved' }), 'sponsor mail');
-    return { success: true };
+    // من في المنصة العامة يدخل دفعة جهته بعد قبول رعايته، بشروط الترقية نفسها. القبول تم، فتعذّر الإلحاق لا يرده
+    const { afterCohortMove, moveResult, placeAfterLink } = await import('./org-move.ts');
+    const got = await placeAfterLink(p.id, a.email, pin);
+    if (got.cohort_id && ['moved', 'placed'].includes(got.outcome)) await afterCohortMove(a, [p.id], got.cohort_id);
+    const result = await moveResult([p.id], org.id, new Map([[p.id, pin]])).catch((e) => { console.error('move result:', e); return null; });
+    return { success: true, organization: org.name, ...(result ? { result } : {}) };
   }
   const reason = b.reason ? String(b.reason).trim().slice(0, 300) : null;
   await claimPending(r.id, { status: 'rejected', decided_by: a.email, decided_at: now, reason });

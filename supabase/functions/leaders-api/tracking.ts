@@ -4,7 +4,7 @@
 // الخطة من لقطة الوثيقة المعتمدة، والمنطق في tracking.js (يُختبر في
 // vitest)، وهنا القراءة والكتابة والبريد فقط. كل شاشة وتقرير يقرأ
 // الملخص نفسه من trackingSummary، فلا يُحسب «على المسار» بطريقتين.
-import { audit, CONFIG, db, Fail, hash, logConsent, mailButton, must, randomToken, mailLater, sendMail } from './core.ts';
+import { allFor, audit, CONFIG, db, Fail, hash, logConsent, mailButton, must, randomToken, mailLater, sendMail } from './core.ts';
 import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { award } from './participant.ts';
 import { orgVisible, simulated } from './counting.ts';
@@ -212,12 +212,22 @@ export async function verifySubmit(b: Body) {
 // المبادرات المعتمدة المؤرشفة ببدء برنامج جديد، بملخص متابعتها. المشارك من صف الأرشيف لا من داخله: الدمج ينقل الصف وحده
 async function archivedApproved(filter: (q: any) => any) {
   return (await approvedArchives(filter, 'participants!inner(full_name, organization_id, organization_name, work_scope)')).filter((r) => r.capstone?.snapshot)
-    .map((r) => ({ ...r.capstone, participant_id: r.participant_id, participants: r.participants, archive_id: r.id, archived_cohort: r.context?.cohort_id || null,
+    .map((r) => ({ ...r.capstone, participant_id: r.participant_id, participants: r.participants, archive_id: r.id, archived_cohort: r.context?.cohort_id || null, archived_org: r.context?.organization_id || null,
       summary: trackingSummary(trackingPlan(r.capstone.snapshot, r.capstone.approved_at), r.updates || [], r.capstone.approved_at) }));
+}
+// ما أُنجز في جهة سابقة لا يظهر لجهته الحالية (تصور ربط الدفعة بالجهة، 2ج): جهته المحفوظة مع الأرشيف، وإلا فجهة دفعته حينها.
+// ومن أتمها بلا جهة ولا دفعة جهة تبقى ظاهرة كما كانت
+async function ofOrg(rows: any[], orgId: string) {
+  const ids = [...new Set(rows.filter((r) => r.archive_id && !r.archived_org).map((r) => r.archived_cohort).filter(Boolean))] as string[];
+  const cohorts = await allFor(ids, () => db.from('cohorts').select('id, organization_id').order('id'), 'id');
+  return rows.filter((r) => {
+    const was = r.archived_org || cohorts.find((c: any) => c.id === r.archived_cohort)?.organization_id || null;
+    return !r.archive_id || !was || was === orgId;
+  });
 }
 // صفوفها في سجل مبادرات الجهة ببوابتها، بشكل صف orgList نفسه ومعها archive_id: للعرض وأرقام المعتمد والأثر، ولا وثيقة تُفتح منها
 export async function orgPrevious(orgId: string) {
-  const rows = await archivedApproved((q) => orgVisible(q.eq('participants.organization_id', orgId), 'participants'));
+  const rows = await ofOrg(await archivedApproved((q) => orgVisible(q.eq('participants.organization_id', orgId), 'participants')), orgId);
   return rows.map((c: any) => {
     const st = capstoneStage({ status: 'approved' }, stageCtxOf(c));
     return {
@@ -230,10 +240,11 @@ export async function orgPrevious(orgId: string) {
     };
   });
 }
-async function outcomeRows(filter: (q: any) => any) {
+async function outcomeRows(filter: (q: any) => any, orgId: string | null = null) {
   const caps = must(await filter(db.from('capstones').select('participant_id, status, approved_at, snapshot, participants!inner(full_name, organization_id, organization_name, work_scope)').eq('status', 'approved'))) as any[] ?? [];
   // ومن أنهى برنامجًا وبدأ آخر بمبادرة جديدة: مبادرته السابقة المعتمدة في الأرشيف بتحديثاتها، فلا تختفي من أثر جهته
-  const archived = await archivedApproved(filter);
+  const found = await archivedApproved(filter);
+  const archived = orgId ? await ofOrg(found, orgId) : found;
   const tr = await trackingFor(caps);
   return [...caps, ...archived].map((c) => ({
     participant_id: c.participant_id, archive_id: c.archive_id || null, full_name: c.participants?.full_name, organization: c.participants?.organization_name || null,
@@ -243,12 +254,12 @@ async function outcomeRows(filter: (q: any) => any) {
 }
 
 export async function adminOutcomes(b: Body) {
-  const rows = await outcomeRows((q) => (b.organization_id ? q.eq('participants.organization_id', String(b.organization_id)) : q));
+  const rows = await outcomeRows((q) => (b.organization_id ? q.eq('participants.organization_id', String(b.organization_id)) : q), b.organization_id ? String(b.organization_id) : null);
   return { success: true, totals: portfolioOutcomes(rows), initiatives: rows, health: HEALTH };
 }
 
 export async function orgOutcomes(orgId: string) {
-  const rows = await outcomeRows((q) => q.eq('participants.organization_id', orgId));
+  const rows = await outcomeRows((q) => q.eq('participants.organization_id', orgId), orgId);
   // by حال المبادرة الجارية لكل مشارك، والمجموع يشمل السابقة
   return { totals: portfolioOutcomes(rows), by: Object.fromEntries(rows.filter((r) => !r.archive_id).map((r) => [r.participant_id, r.summary])) };
 }

@@ -2615,6 +2615,54 @@ export function unitCount(n, u) {
   return n <= 10 ? `${n} ${unitPlural(u)}` : `${n} ${u}`;
 }
 
+// ── النقل إلى دفعة جهة ليس منها (تصور ربط الدفعة بالجهة): سؤال واحد لكل المحددين، في رد الخادم (programs.ts) ونافذة اللوحة ──
+/** @typedef {{ name?: string, cohort?: string, joining?: number, total?: number, none?: number, from?: { name: string, n: number }[], need?: number, room?: number, sponsored?: number, requests?: number, term?: string|null }} OrgMove */
+/** @param {OrgMove} [o] */
+export function orgMoveQuestion(o = {}) {
+  const n = Number(o.joining) || 0, all = Number(o.total) || n;
+  const who = n === 1 && all === 1 ? 'والمشارك ليس منها. تنتقل جهته إليها مع الدفعة؟'
+    : n === 1 ? `وواحد من ${all} ليس منها. تنتقل جهته إليها مع الدفعة؟`
+      : n === 2 && all === 2 ? 'والمشاركان ليسا منها. تنتقل جهتهما إليها مع الدفعة؟'
+      : `و${n === all ? participantsAr(n) : `${n} من ${all}`} ليسوا منها. تنتقل جهتهم إليها مع الدفعة؟`;
+  return `دفعة «${o.cohort || ''}» لجهة «${o.name || ''}»، ${who}`;
+}
+/** ما يحدث معه، ولا يُذكر إلا ما ينطبق @param {OrgMove} [o] @returns {string[]} */
+export function orgMoveLines(o = {}) {
+  const one = Number(o.joining) === 1, to = `«${o.name || ''}»`;
+  const from = [...(o.from || []).map((x) => `${x.n} من «${x.name}»`), ...(o.none ? [`${o.none} بلا جهة`] : [])];
+  return [
+    from.length ? `${one ? 'جهته' : 'جهتهم'} الآن: ${from.join('، ')}.` : '',
+    `${one ? 'يراه' : 'يراهم'} مسؤول ${to} وما ${one ? 'أنجزه' : 'أنجزوه'}${o.from?.length ? `، ولا ${one ? 'يراه' : 'يراهم'} مسؤول ${one ? 'جهته السابقة' : 'جهاتهم السابقة'}` : ''}.`,
+    o.need ? `المقاعد: المطلوب ${o.need} والمتاح في عقد ${to} ${o.room}.` : '',
+    o.sponsored ? `تُسحب رعاية الجهة السابقة عن ${participantsAr(o.sponsored)}.` : '',
+    o.requests ? 'يُغلق طلب الرعاية المعلق السابق، بلا بريد.' : '',
+    o.term ? `عقد ${to} ${o.term === 'before' ? 'لم يبدأ' : 'انتهت مدته'}: ${one ? 'رعايته تنتظر' : 'رعايتهم تنتظر'} قرارك في الطلبات.` : '',
+  ].filter(Boolean);
+}
+
+export const heldAr = (n) => (n === 1 ? 'رعايته تنتظر قرارك في الطلبات' : `رعاية ${participantsAr(n)} تنتظر قرارك في الطلبات`);
+/** نتيجة النقل إلى دفعة، ومعه جهة من لم يكن منها @param {{ enrolled?: number, joined_org?: number }} r @param {string} cohort */
+export function enrollResult(r, cohort) {
+  const n = Number(r.enrolled) || 0, j = Number(r.joined_org) || 0;
+  return `نُقل ${participantsAr(n)} إلى دفعة «${cohort}»${!j ? '' : j < n ? `، وانتقلت معها جهة ${participantsAr(j)}` : n === 1 ? ' ومعه جهته' : ' ومعهم جهتهم'}`;
+}
+
+/** نتيجة نقل الجهة كما وقعت: من دخل دفعتها ومن بقي ولماذا
+ * @param {{ moved?: number, organization?: string|null, result?: { joined: number, stayed: number, held?: number, reasons: Record<string, number> } }} [r]
+ * @param {Record<string, string>} [reasons] @returns {{ text: string, lines: string[] }} */
+export function orgResult(r = {}, reasons = {}) {
+  const n = Number(r.moved) || 0;
+  // خادم سابق لا يسمي الجهة: العدد وحده
+  if (r.organization === undefined) return { text: `نُقل ${participantsAr(n)}.`, lines: [] };
+  if (!r.organization) return { text: `فُك ارتباط ${participantsAr(n)} ${n === 1 ? 'بجهته' : 'بجهاتهم'}.`, lines: [] };
+  const { joined = 0, stayed = 0, held = 0, reasons: why = {} } = r.result || {};
+  const head = `نُقلت جهة ${participantsAr(n)} إلى «${r.organization}».`;
+  const waits = held ? [heldAr(held)] : [];
+  if (n === 1) return { text: joined ? `${head} دخل دفعتها.` : stayed ? `${head} لم يدخل دفعتها:` : head, lines: [...Object.keys(why).map((k) => reasons[k] || k), ...waits] };
+  const text = [head, joined ? `في دفعتها الآن ${joined}${stayed ? '،' : '.'}` : '', stayed ? `${joined ? 'وبقي' : 'لم يدخل دفعتها'} ${stayed}${joined ? ' خارجها' : ''}:` : ''].filter(Boolean).join(' ');
+  return { text, lines: [...Object.entries(why).map(([k, x]) => (stayed === 1 ? reasons[k] || k : `${x}: ${reasons[k] || k}`)), ...waits] };
+}
+
 // ── الانتقال إلى برنامج جديد بعد إنهاء السابق (initiative-archive.ts، ونافذة النقل في اللوحة cohort-guard.js) ──
 export const INITIATIVE_MOVE_AR = Object.freeze({
   finished: (n) => (n === 1 ? 'مشارك واحد من المنقولين اعتُمد تقييمه الختامي في برنامجه السابق وله مبادرة. نتيجته باقية، وشهادته إن صدرت.'
