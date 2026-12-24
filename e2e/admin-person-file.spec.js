@@ -172,3 +172,16 @@ test('قائمة «⋯» على الهاتف (390): كاملة داخل الشا
   expect(r.l).toBeGreaterThanOrEqual(0);
   expect(r.r).toBeLessThanOrEqual(r.w);
 });
+
+test('«أرسل تنبيهًا» من الملف يفتح النموذج وصاحب الملف مختار فيه', async ({ page }) => {
+  await setup(page, 'enrolled', undefined, {
+    'admin.broadcast-options': { success: true, cohorts: [], groups: [], orgs: [], people: [{ id: 'p1', name: 'سارة الأحمد' }, { id: 'p2', name: 'هند السالم' }] },
+    'admin.broadcast-log': { success: true, ready: true, items: [] },
+  });
+  await tab(page, 'الرسائل').click();
+  await page.getByRole('tabpanel').getByRole('link', { name: 'أرسل تنبيهًا' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/mailcenter\/send$/);
+  const picked = page.locator('.bc-form').getByRole('list', { name: 'المختارون' });
+  await expect(picked).toContainText('سارة الأحمد');
+  await expect(picked).not.toContainText('هند السالم');
+});

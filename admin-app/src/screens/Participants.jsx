@@ -46,7 +46,7 @@ import AssessmentAnswers from './AssessmentAnswers.jsx';
 import { NudgeLog, NudgeReport, NudgeSheet } from './Nudges.jsx';
 import BulkApprove from './BulkApprove.jsx';
 import DupCompare from './DupCompare.jsx';
-import { seedBroadcast } from '../broadcast-seed.js';
+import { SEND_HREF, seedBroadcast } from '../broadcast-seed.js';
 import { BROADCAST_MAX } from '../../../supabase/functions/leaders-api/broadcast.js';
 import { readQuery, writeQuery } from '../route.js';
 import { actOf, nowOf, stationOf, STATIONS } from '../people-line.js';
@@ -817,7 +817,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
               <p className="la-muted">ما أُرسل إليه من بريد المنصة وحال وصوله في مركز البريد، ومنه التنبيه الذي تكتبه أنت.</p>
               <p className="stg-line-acts">
                 {canWrite && p.email && <a className="stg-act" href={`#/leaders/mailcenter?who=${encodeURIComponent(p.id)}`}>لم يصله بريد؟</a>}
-                {canWrite && <a className="stg-act" href="#/leaders/mailcenter/send">أرسل تنبيهًا</a>}
+                {canWrite && <a className="stg-act" href={SEND_HREF} onClick={(e) => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) seedBroadcast([p.id]); }}>أرسل تنبيهًا</a>}
                 {p.email && <a className="stg-act" href={`mailto:${p.email}`}>راسله من بريدك</a>}
               </p>
             </section>
