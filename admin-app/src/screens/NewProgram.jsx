@@ -5,7 +5,7 @@ import { L } from '../leaders.js';
 import { useEscape, useGuardedClose } from '../ui.jsx';
 import { SPRINT_MAX } from '../../../supabase/functions/leaders-api/sprint.js';
 import { SPRINT_TEMPLATES } from '../../../supabase/functions/leaders-api/sprint-template.js';
-import { PROGRAM_QUESTIONS, templateAdvice } from '../journey-advice.js';
+import { lengthAr, PROGRAM_QUESTIONS, templateAdvice } from '../journey-advice.js';
 import HelpChoose from './HelpChoose.jsx';
 import '../sprint-board.css';
 
@@ -56,6 +56,7 @@ export default function NewProgram({ programs, onCreated, onClose }) {
           ) : (
             <div className="sb-step" role="group" aria-label="العدد"><span className="sb-k">عدد السبرنتات</span>
               <span className="sb-step-c"><button type="button" aria-label="أقل" disabled={count <= 1} onClick={() => setCount(count - 1)}>−</button><b aria-live="polite">{count}</b><button type="button" aria-label="أكثر" disabled={count >= SPRINT_MAX} onClick={() => setCount(count + 1)}>+</button></span>
+              <span className="hc-note">{lengthAr(count)} للتأهيل. يتغير لاحقًا من اللوحة.</span>
             </div>
           )}
           {error && <div className="la-err" role="alert">{error}</div>}

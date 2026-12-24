@@ -15,7 +15,7 @@ const sprintsAr = (n) => countAr(n, 'سبرنت واحد', 'سبرنتان', 'س
 const weeksAr = (n) => countAr(n, 'أسبوع واحد', 'أسبوعان', 'أسابيع', 'أسبوعًا');
 /** أسابيع التأهيل لعدد من السبرنتات @param {number} n */
 export const weeksOf = (n) => Math.round((n * SPRINT_DAYS) / 7);
-const lengthAr = (n) => `${sprintsAr(n)} في ${weeksAr(weeksOf(n))}`;
+export const lengthAr = (n) => `${sprintsAr(n)} في ${weeksAr(weeksOf(n))}`;
 
 const WHO = { key: 'who', title: 'من المشاركون؟', options: [
   { key: 'start', title: `أغلبهم في مستوى «${LEVEL_AR.beginner}»` },
