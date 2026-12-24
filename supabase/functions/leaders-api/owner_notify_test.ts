@@ -56,6 +56,10 @@ function fakeFrom(tables: Record<string, Row[]>, fail: Set<string>) {
       neq: (c: string, v: unknown) => { filters.push((r) => r[c] !== v); return q; },
       gte: (c: string, v: string) => { filters.push((r) => String(r[c]) >= v); return q; },
       not: () => q,
+      like: (c: string, p: string) => { filters.push((r) => String(r[c] ?? '').startsWith(p.replace(/%$/, ''))); return q; },
+      lt: (c: string, v: string) => { filters.push((r) => String(r[c]) < v); return q; },
+      lte: (c: string, v: string) => { filters.push((r) => String(r[c]) <= v); return q; },
+      or: () => q,
       order: (c: string, o?: { ascending?: boolean }) => { orders.push([c, o?.ascending !== false]); return q; },
       limit: (n: number) => { limit = n; return q; },
       maybeSingle: () => { single = true; return q; },
@@ -232,7 +236,7 @@ Deno.test('الملخص: لا شيء قبل 9:00 بالرياض، ثم سطر و
       assertEquals(texts.length, 2, 'رسالة الأم ثم الملخص ردًا فيها');
       assert(texts[0].includes('الملخص اليومي'));
       const body = texts[1];
-      for (const l of ['طلب انضمام خبير أو عضوية لجنة: 2', 'طلب رعاية: 1', 'خطة مقدمة في مصفوفة التأثير: 1', 'حجز من غير مؤهل: 1', 'دخول المالك من جهاز معروف: 1']) assert(body.includes(l), l);
+      for (const l of ['طلب انضمام خبير أو عضوية لجنة>: 2', 'طلب رعاية>: 1', 'خطة مقدمة في مصفوفة التأثير>: 1', 'حجز من غير مؤهل>: 1', 'دخول المالك من جهاز معروف>: 1']) assert(body.includes(l), l);
       for (const l of ['طلب تواصل', 'لا خبير متاح', 'خطأ داخلي']) assert(!body.includes(l), l);
       assertEquals(tables.slack_threads.map((x) => x.category), ['digest']);
       assertEquals(tables.audit_log.filter((x) => x.action === DG.DIGEST_ACTION).map((x) => x.entity_id), ['2026-11-17']);
@@ -303,7 +307,7 @@ Deno.test('الملخص: لا يُقص. كل نوع بعدده ورابطه ول
     for (const p of parts) assert(p.length <= DG.DIGEST_CHUNK, `${p.length}`);
     const all = parts.join('\n');
     assert(parts[0].startsWith(`🗞️ ${rows.reduce((n: number, r: { count: number }) => n + r.count, 0)} إشعارًا`));
-    for (const r of rows) assert(all.includes(`• ${r.label}: ${r.more ? 'أكثر من ' : ''}${r.count} `), r.key);
+    for (const r of rows) assert(all.includes(`|${r.label}>: ${r.more ? 'أكثر من ' : ''}${r.count}`), r.key);
     assertEquals(all.split('\n').length, rows.length + 1);
   }
   assertEquals(DG.digestTexts([]).length, 1);
@@ -350,9 +354,109 @@ Deno.test('الملخص: النافذة التالية تبدأ من لحظة ا
     await withNet(async (calls) => {
       const r = await DG.dailyDigest(at(9));
       assertEquals(r.posted, true);
-      assert(slackTexts(calls).some((t) => t.includes('طلب رعاية: 1')));
+      assert(slackTexts(calls).some((t) => t.includes('طلب رعاية>: 1')));
       const mark = tables.audit_log.filter((x) => x.action === DG.DIGEST_ACTION).at(-1);
       assertEquals([mark?.after.since, mark?.after.until], [until, new Date(at(9)).toISOString()]);
+    }, mode);
+  } finally { restore(); done(); }
+});
+
+// ── «ينتظرك» في رأس الملخص، وتذكير طلبات التواصل (المرحلة 2 من تطوير الإدارة) ──
+const ago = (now: number, h: number) => new Date(now - h * 36e5).toISOString();
+const waitingWorld = (now: number) => {
+  const t = world();
+  // طلب رعاية حقيقي عمره يومان، وآخر لحساب العرض، ودفعتان معلّقتان إحداهما تجريبية
+  t.sponsor_requests = [
+    { id: 's1', participant_id: 'p1', kind: 'x', status: 'pending', created_at: ago(now, 50), participants: { full_name: 'سارة الحربي', is_demo: false } },
+    { id: 's2', participant_id: 'p2', kind: 'x', status: 'pending', created_at: ago(now, 500), participants: { full_name: 'حساب العرض', is_demo: true } },
+  ];
+  t.payments = [
+    { id: 'pay1', participant_id: 'p1', item: 'program', status: 'expired', note: 'held: المبلغ 100 أقل من 9900', currency: 'USD', mode: 'live', created_at: ago(now, 30), participants: { full_name: 'سارة الحربي', is_demo: false } },
+    { id: 'pay2', participant_id: 'p1', item: 'program', status: 'pending', note: 'held: بلا مبلغ', currency: 'USD', mode: 'test', created_at: ago(now, 30), participants: { full_name: 'سارة الحربي', is_demo: false } },
+    { id: 'pay3', participant_id: 'p1', item: 'program', status: 'paid', note: 'accepted: بلا مبلغ', currency: 'USD', mode: 'live', created_at: ago(now, 30), participants: { full_name: 'سارة الحربي', is_demo: false } },
+  ];
+  // الثلاثاء 9:00: وصل صباح أمس (تأخر)، وقبل دقائق (في وقته)، ورُدّ على ثالث
+  t.contact_requests = [
+    { id: 'c1', status: 'read', created_at: ago(now, 24) }, { id: 'c2', status: 'new', created_at: ago(now, 0.1) }, { id: 'c3', status: 'replied', created_at: ago(now, 90) },
+  ];
+  return t;
+};
+
+Deno.test('«ينتظرك»: يتقدم الملخص ولو بلا حدث، بعدد القرارات والمتأخر والأقدم ورابط كل نوع، بلا اسم ولا حساب عرض', async () => {
+  const mode = env('ok');
+  const tables = waitingWorld(at(9));
+  const restore = install(tables);
+  try {
+    await withNet(async (calls) => {
+      const r = await DG.dailyDigest(at(9));
+      assertEquals([r.posted, r.slack], [true, true]);
+      const body = slackTexts(calls)[1];
+      const first = body.split('\n')[0];
+      assert(first.includes('قراران ينتظرانك'), first);
+      assert(first.includes('#/leaders/waiting'), first);
+      assert(body.includes('#/leaders/review?kind=sponsor|طلبات الرعاية>: 1'), body);
+      assert(body.includes('#/leaders/review?kind=payment_held|دفعات معلّقة>: 1'), body);
+      assert(body.includes('#/contacts|طلبات تواصل بلا رد>: 2، تأخر الرد على واحد منها'), body);
+      // الرابط باسمه يصل سلاك رابطًا، ولا يُفتح بهذا بابٌ لرابط غير لوحة الإدارة
+      assertEquals(S.panelLinks(S.slackEscape('<https://evil.example/|اضغط> <b>')), '&lt;https://evil.example/|اضغط&gt; &lt;b&gt;');
+      for (const leak of ['سارة', 'حساب العرض', 'تعذّرت']) assert(!body.includes(leak), leak);
+      assertEquals(tables.audit_log.find((x) => x.action === DG.DIGEST_ACTION)?.after.counts.waiting_today, 2);
+    }, mode);
+  } finally { restore(); done(); }
+});
+
+Deno.test('«ينتظرك»: ما تعذّرت قراءته يُقال ولا يُكتب صفرًا، وبريد الاحتياط يحمل القسم نفسه', async () => {
+  const mode = env('unconfigured');
+  const tables = waitingWorld(at(9));
+  const restore = install(tables, new Set(['sponsor_requests', 'contact_requests']));
+  try {
+    await withNet(async (calls) => {
+      assertEquals((await DG.dailyDigest(at(9))).email, true);
+      const html = ownMail(calls)[0].body.html;
+      for (const l of ['1+', 'دفعات معلّقة', 'تعذّرت قراءة: طلبات الرعاية', 'تعذّرت قراءة طلبات التواصل', 'افتح ما ينتظرك']) assert(html.includes(l), l);
+      assert(!html.includes('سارة'));
+    }, mode);
+  } finally { restore(); done(); }
+});
+
+Deno.test('تذكير طلبات التواصل: رسالة واحدة قبل المهلة بساعة، مجمّعة، بلا بيانات، ولا تتكرر، ولا تخرج خارج ساعات العمل', async () => {
+  const { contactDueSweep } = await import('./contact-due.ts');
+  const mode = env('ok');
+  const now = at(13);   // الثلاثاء 13:00
+  const tables = world();
+  tables.contact_requests = [
+    { id: 'a', status: 'new', created_at: ago(now, 3.2), name: 'سارة الحربي', email: 'sara@example.sa' },
+    { id: 'b', status: 'read', created_at: ago(now, 24) }, { id: 'c', status: 'new', created_at: ago(now, 1) }, { id: 'd', status: 'replied', created_at: ago(now, 3.5) },
+  ];
+  const restore = install(tables);
+  try {
+    await withNet(async (calls) => {
+      assertEquals(await contactDueSweep(at(20)), { due: 0, sent: false });
+      assertEquals(calls.length, 0);
+      assertEquals(await contactDueSweep(now), { due: 2, sent: true });
+      const line = slackTexts(calls).find((t) => t.includes('⏳'))!;
+      assert(line.includes('طلبا تواصل ينتظران الرد') && line.includes('#/contacts'), line);
+      for (const leak of ['سارة', 'sara']) assert(!slackTexts(calls).join().includes(leak), leak);
+      const n = calls.length;
+      assertEquals(await contactDueSweep(now + 36e5 / 2), { due: 0, sent: false });
+      assertEquals(calls.length, n);
+      assertEquals(tables.audit_log.filter((x) => x.action === 'contact.due').map((x) => x.entity_id).sort(), ['a', 'b']);
+    }, mode);
+  } finally { restore(); done(); }
+});
+
+Deno.test('تذكير طلبات التواصل: ما لم يصل من أي قناة لا يُعلَّم، فيُعاد في الساعة التالية', async () => {
+  const { contactDueSweep } = await import('./contact-due.ts');
+  const mode = env('unconfigured');
+  CONFIG.resendKey = '';
+  const now = at(13);
+  const tables = world();
+  tables.contact_requests = [{ id: 'a', status: 'new', created_at: ago(now, 3.2) }];
+  const restore = install(tables);
+  try {
+    await withNet(async () => {
+      assertEquals(await contactDueSweep(now), { due: 1, sent: false });
+      assertEquals(tables.audit_log.filter((x) => x.action === 'contact.due').length, 0);
     }, mode);
   } finally { restore(); done(); }
 });

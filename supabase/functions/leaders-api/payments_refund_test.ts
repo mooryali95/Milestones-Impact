@@ -2,7 +2,7 @@
 // والجزئي يبقي الدفعة مدفوعة وحقها قائمًا ويجمع المسترد في refund_cents ويرسل بريده الجزئي، وما بلغ المدفوع منه كامل.
 import './_test_env.ts';
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
-const { webhook } = await import('./payments.ts');
+const { adminHeld, adminPaymentRemind, webhook } = await import('./payments.ts');
 const { CONFIG, db } = await import('./core.ts');
 const { noticesIdle } = await import('./notify.ts');
 const { refundOutcome, paymentTimeline, revenueKpis, netCents } = await import('./payments-ledger.js');
@@ -45,6 +45,7 @@ function install(tables: Record<string, Row[]>, opts: Opts = {}) {
           if (k === 'insert' || k === 'update') { st.op = k; st.payload = a[0]; }
           else if (k === 'select' && a[1]?.head) st.head = true;
           else if (k === 'eq') st.filters.push((r) => r[a[0]] === a[1]);
+          else if (k === 'like') st.filters.push((r) => String(r[a[0]] ?? '').startsWith(String(a[1]).replace(/%$/, '')));
           else if (k === 'is') st.filters.push((r) => (r[a[0]] ?? null) === a[1]);
           else if (k === 'in') st.filters.push((r) => (a[1] as unknown[]).includes(r[a[0]]));
           else if (k === 'maybeSingle' || k === 'single') st.single = true;
@@ -458,6 +459,59 @@ Deno.test('تعذّر ربط إشعار الاسترداد بدفعته: الم�
       await send(refundEvent('evt_l2', 4900));
       assertEquals([pay.status, pay.refund_cents], ['refunded', 9900]);
       assert(t.entitlements[0].revoked_at, 'الحق مسحوب');
+    });
+  } finally { restore(); restoreEnv(); }
+});
+
+// ── الدفعة المعلّقة: وصل مالها ولم يطابق المطلوب، فتبقى حتى تقرر الإدارة ──
+const ADMIN: any = { email: 'admin@example.com', role: 'super_admin', method: 'passkey' };
+const heldEvent = (id: string, order: Row = {}) => JSON.stringify({ id, eventType: 'checkout.completed', object: { id: 'ch_1', request_id: PAY_ID, mode: 'live', product: 'prod_1',
+  order: { id: 'ord_9', amount: 5000, amount_paid: 5750, tax_amount: 750, currency: 'USD', product: 'prod_1', ...order }, customer: { id: 'cus_1' } } });
+const heldWorld = () => { const t = world({ status: 'pending', order_id: null, product_id: 'prod_1' }); t.entitlements = []; t.payments[0].note = null; return t; };
+const code = async (p: Promise<unknown>) => { try { await p; return 'ok'; } catch (e) { return (e as any).code || (e as Error).message; } };
+
+Deno.test('المعلّقة: القبول يفتح الحق بالمدفوع فعلًا ويدخل الإيراد، ولا يُقرَّر مرتين، والاسترداد بعده يسحب الحق', async () => {
+  const restoreEnv = setupEnv();
+  const t = heldWorld();
+  const restore = install(t, { rpc: 'fn' });
+  try {
+    await withMail(async (mails) => {
+      await send(heldEvent('evt_low'));
+      const pay = t.payments[0];
+      assertEquals([pay.status, pay.note, t.entitlements.length], ['pending', 'held: المبلغ 5000 أقل من 9900', 0]);
+      assertEquals(await code(adminPaymentRemind(ADMIN, { id: PAY_ID })), 'held');
+      assertEquals(await adminHeld(ADMIN, { id: PAY_ID, decision: 'accept' }), { success: true, decision: 'accept' });
+      assertEquals([pay.status, pay.amount_cents, pay.order_id, pay.note], ['paid', 5000, 'ord_9', 'accepted: المبلغ 5000 أقل من 9900']);
+      assertEquals(t.entitlements.filter((e) => !e.revoked_at).length, 1);
+      assert(t.audit_log.some((a) => a.action === 'payment.held-accepted' && a.actor === ADMIN.email));
+      assertEquals(await code(adminHeld(ADMIN, { id: PAY_ID, decision: 'close' })), 'not_held');
+      await noticesIdle();
+      assert(mails.length >= 1);
+      await send(JSON.stringify({ id: 'evt_back', eventType: 'refund.created', object: { id: 'ref_9', order: 'ord_9', checkout: 'ch_1', refund_amount: 5000 } }));
+      assertEquals([pay.status, t.entitlements.filter((e) => !e.revoked_at).length], ['refunded', 0]);
+    });
+  } finally { restore(); restoreEnv(); }
+});
+
+Deno.test('المعلّقة: الإغلاق بلا حق ولا إيراد وسببها باقٍ، والقارئ لا يقرر، والتجريبية على حقيقية لا تُقبل', async () => {
+  const restoreEnv = setupEnv();
+  const t = heldWorld();
+  const restore = install(t, { rpc: 'fn' });
+  try {
+    await withMail(async () => {
+      await send(heldEvent('evt_low'));
+      assert(await code(adminHeld({ email: 'v@example.com', role: 'viewer', method: 'passkey' } as any, { id: PAY_ID, decision: 'close' })) !== 'ok');
+      assertEquals(t.payments[0].status, 'pending');
+      assertEquals(await adminHeld(ADMIN, { id: PAY_ID, decision: 'close' }), { success: true, decision: 'close' });
+      assertEquals([t.payments[0].status, t.payments[0].note, t.entitlements.length], ['failed', 'closed: المبلغ 5000 أقل من 9900', 0]);
+      assertEquals(await code(adminHeld(ADMIN, { id: PAY_ID, decision: 'accept' })), 'not_held');
+      // حدث تجريبي على عملية حقيقية
+      Object.assign(t.payments[0], { status: 'pending', note: 'held: الوضع test لا live' });
+      const ev = JSON.parse(heldEvent('evt_test')); ev.object.mode = 'test';
+      t.payment_events.push({ event_id: 'evt_test', type: 'checkout.completed', payment_id: PAY_ID, payload: ev, received_at: '2999-01-01' });
+      t.payment_events.splice(0, 1);
+      assertEquals(await code(adminHeld(ADMIN, { id: PAY_ID, decision: 'accept' })), 'test_payment');
+      assertEquals(t.entitlements.length, 0);
     });
   } finally { restore(); restoreEnv(); }
 });

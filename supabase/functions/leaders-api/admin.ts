@@ -46,7 +46,7 @@ import { reviewAnswers } from './answer-review.js';
 import { saveEffort } from './effort.ts';
 import { unofferedBefore } from './inbox.js';
 import { ladderInbox } from './inbox-ladder.js';
-import { HELD_LIKE, heldReasons, SETTLEABLE } from './payments-ledger.js';
+import { HELD_LIKE, heldLive, heldReasons, SETTLEABLE } from './payments-ledger.js';
 import { finalEditors } from './final.js';
 import { reviewOwners } from './review-owners.ts';
 import { features } from './features.ts';
@@ -1046,9 +1046,9 @@ export async function inbox(_b: Body = {}, { max, real }: { max?: number; real?:
   const res = await Promise.all(keys.map((k) => q[k]));
   const rows: Record<string, any[]> = {}, skipped: string[] = [];
   keys.forEach((k, i) => { if (res[i].error) skipped.push(k); rows[k] = (res[i].data || []) as any[]; });
-  if (real) for (const k of keys) rows[k] = rows[k].filter((r) => !r.participants?.is_demo);
   // capped: نوع بلغ حد قراءته فعدده أقل من الحقيقة؛ يعلّم به مكتب اليوم «ينتظر قرارًا» بأنه «على الأقل»
   const capped: string[] = keys.filter((k) => rows[k].length >= LIMIT[k]);
+  if (real) for (const k of keys) rows[k] = rows[k].filter((r) => !r.participants?.is_demo);
   rows.requirement = await readableReqTitles(rows.requirement).catch(() => rows.requirement);
   const name = (r: any) => r.participants?.full_name || '';
   // قوائم 360 مجمدة ما دامت ميزتها مطفأة: لا تنتظر أحدًا
@@ -1073,7 +1073,7 @@ export async function inbox(_b: Body = {}, { max, real }: { max?: number; real?:
     expert_unmatched: rows.expert_unmatched.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: expertRoleAr(r.role), at: r.created_at })),
     expert_unoffered: rows.expert_unoffered.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: expertRoleAr(r.role), at: r.updated_at })),
     sponsor: rows.sponsor.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: r.kind === 'contract' ? 'خارج مدة العقد' : 'المقاعد ممتلئة', at: r.created_at })),
-    payment_held: rows.payment_held.filter((r) => r.mode !== 'test').map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r) || 'حساب محذوف', sub: heldReasons(r.note, r.currency).join('، '), at: r.created_at })),
+    payment_held: rows.payment_held.filter((r) => r.mode !== 'test' || heldLive(r)).map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r) || 'حساب محذوف', sub: heldReasons(r.note, r.currency).join('، '), at: r.created_at })),
     // سطر المهلة بأيامها المتبقية بتقويم الرياض (erasure.js)، لا «مهلته 30 يومًا» الثابتة
     erasure: rows.erasure.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: leftAr(daysLeft(r.created_at)), at: r.created_at })),
     coaching_group_confirm: rows.coaching_group_confirm,

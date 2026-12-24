@@ -168,6 +168,9 @@
 .dash-body.calm-file :is(.pf-id-main h3, .la-card:first-of-type > .la-row:first-child h2) { font-size: var(--fs-display); font-weight: 300; line-height: 1.5; color: var(--ui-text-graphite); }
 .dash-body.calm-file .la-org-hero h2 { font-size: var(--fs-display); font-weight: 300; line-height: 1.5; color: var(--ui-on-fill); }
 .dash-body.calm-file .payf { display: block; }
+/* الدفعة المعلّقة: السبب والقرار بفاصل واحد فوقهما، بلا إطار */
+.payf-held { display: grid; gap: var(--c3); margin-top: var(--c4); padding-top: var(--c4); border-top: 1px solid var(--line); }
+.payf-held :is(h3, p) { margin: 0; }
 /* التوجيه الذي يكرر عنوان الصفحة نفسه: مسموع لا مرئي */
 .dash-body.calm .ai-hub-head h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 

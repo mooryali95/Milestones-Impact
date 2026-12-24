@@ -61,6 +61,8 @@ export function heldReasons(note, unit = '') {
 }
 /** معلّقة لأنها تجريبية: لا مال فيها فلا تُقبل */
 export const heldTest = (p) => isHeld(p) && /الوضع test/.test(p.note);
+/** مال حقيقي وصل على عملية تجريبية */
+export const heldLive = (p) => isHeld(p) && /الوضع live/.test(p.note);
 /** ملاحظة العملية كما تُعرض: المعلّقة وما قُرِّر فيها بنصها، وما سواها كما كُتب */
 export function payNoteAr(note, unit = '') {
   const how = /^(held|accepted|closed):/.exec(String(note || ''))?.[1];

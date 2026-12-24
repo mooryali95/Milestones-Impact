@@ -173,7 +173,7 @@ export async function dailyDigest(now = Date.now()): Promise<DigestResult> {
   if (!rows.length && !waiting?.any) { await mark({ empty: true }); return { due: true, posted: false, empty: true }; }
   const counts = { ...Object.fromEntries(rows.map((r) => [r.key, r.text ?? r.count])), ...(waiting ? { [WAITING_EVENT]: waiting.total } : {}) };
   const parts = digestTexts(rows, waiting);
-  const slack = slackConfigured() ? (await Promise.all(parts.map((t) => slackDeliver('digest', t, { client: db })))).every(Boolean) : false;
+  const slack = slackConfigured() ? (await Promise.all(parts.map((t) => slackDeliver('digest', t, { client: db, links: true })))).every(Boolean) : false;
   if (slack) { await mark({ slack: true, counts, parts: parts.length }); return { due: true, posted: true, slack: true, email: false, rows: rows.length }; }
   // بريد واحد بدل الملخص: إن لم يُضبط Slack أو لم يصل. بلا بريد مضبوط لا شيء يُعلَّم فيُعاد
   if (!CONFIG.alertEmail) return { due: true, posted: false, slack: false, email: false, rows: rows.length, error: 'no channel' };

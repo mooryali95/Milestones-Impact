@@ -8,6 +8,8 @@
 // وغياب الجدول (قبل ترحيله) ينشر بلا سلاسل ويبقى يعمل.
 // لا يُنشر رمز ولا متن رسالة ولا بريد كامل: الحالة والغرض وبريد مقنّع (mon***@gmail.com) والدالة، وتفاصيل التنبيه مطموسة (alertLine).
 
+import { SITES } from './sites.js';
+
 // digest: سلسلة «الملخص اليومي» (مركز الإشعارات 6.3). قيدها في القاعدة بترحيل 20261116190000، وقبله يُرفض حجز
 // سلسلتها فيُنشر الملخص رسالة مستقلة (findOrCreate) ولا يتعطل
 export type SlackCategory = 'alerts' | 'codes' | 'mail' | 'digest';
@@ -248,16 +250,21 @@ function start() {
   return pump;
 }
 
+// رابط باسمه (<الرابط|الاسم>) لا يبقى بعد الترميز إلا بطلب المنادي (links) وإلى لوحة الإدارة وحدها: لنص يبنيه الخادم من فهرسه (الملخص اليومي)
+const PANEL_LINK = new RegExp(`&lt;(${SITES.admin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/[^\\s|&]*)\\|([^|&\\n]+)&gt;`, 'g');
+export const panelLinks = (escaped: string) => escaped.replace(PANEL_LINK, '<$1|$2>');
+
 // عميل القاعدة الذي تُحفظ فيه السلاسل (كل دالة تمرر عميلها مرة)
 export function slackUse(client: Client) { if (client) lastClient = client; }
 
 // النشر نفسه: لا ينتظره المستدعي، ولا يرمي أبدًا. الوعد يُنتظر في الاختبار والمهمة الساعية وحدهما
-export function slackPost(category: SlackCategory, text: string, { client, onResult }: { client?: Client; onResult?: (ok: boolean) => void } = {}): Promise<void> {
+export function slackPost(category: SlackCategory, text: string, { client, onResult, links }: { client?: Client; onResult?: (ok: boolean) => void; links?: boolean } = {}): Promise<void> {
   try {
     if (!slackConfigured() || !SLACK_CATEGORIES[category]) { onResult?.(false); return Promise.resolve(); }
     slackUse(client);
     if (pausedUntil > Date.now() || pendingCount >= SLACK.maxPending) { dropped++; onResult?.(false); return pump ?? Promise.resolve(); }
-    const line = slackEscape(String(text || '').slice(0, 600));
+    const plain = slackEscape(String(text || '').slice(0, 600));
+    const line = links ? panelLinks(plain) : plain;
     const list = pending.get(category) ?? [];
     list.push(line);
     pending.set(category, list);
@@ -268,12 +275,12 @@ export function slackPost(category: SlackCategory, text: string, { client, onRes
 }
 // النشر مع نتيجته: true إن نُشر السطر فعلًا في سلاك، وfalse إن لم يُضبط أو تُرك أو رُفض أو لم يُنشر قبل waitMs.
 // لمن يقرر بالنتيجة قناة احتياطية (raiseAlert: بريد الطابور العالق لا يُرسل إن وصل سلاك)، ولا يرمي أبدًا
-export function slackDeliver(category: SlackCategory, text: string, { client, waitMs = SLACK.deliverWaitMs }: { client?: Client; waitMs?: number } = {}): Promise<boolean> {
+export function slackDeliver(category: SlackCategory, text: string, { client, waitMs = SLACK.deliverWaitMs, links }: { client?: Client; waitMs?: number; links?: boolean } = {}): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     let done = false;
     const finish = (ok: boolean) => { if (!done) { done = true; clearTimeout(timer); resolve(ok); } };
     const timer = setTimeout(() => finish(false), waitMs);
-    slackPost(category, text, { client, onResult: finish });
+    slackPost(category, text, { client, onResult: finish, links });
   });
 }
 export async function slackIdle() { while (pump || statusWrite) await (pump ?? statusWrite); }

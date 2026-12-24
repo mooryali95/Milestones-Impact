@@ -48,11 +48,20 @@ describe('المرحلة 1: الفرز السريع', () => {
     // البطاقة تكتب في f.status نفسه، فالمرشَّح يطابق عددها
     CONTACT_CARDS.forEach((c) => expect(filterContacts(all, { status: c.key }).length).toBe(cardCounts(all)[c.key]));
   });
-  it('المتأخر: جديد أو مقروء بعد المهلة، لا ما رُد عليه', async () => {
-    const { awaitingDays, isLate, LATE_DAYS } = await import('./contacts.js');
-    expect(LATE_DAYS).toBe(3);
+  it('المتأخر: جديد أو مقروء بعد 4 ساعات عمل، لا ما رُد عليه، ومدته بساعات العمل ثم بالأيام', async () => {
+    const { awaitingAr, awaitingDays, isLate, lateContacts } = await import('./contacts.js');
+    // الخميس 12:00 بالرياض
+    const r = (at, status = 'new') => ({ status, created_at: at });
+    expect(isLate(r('2026-11-26T06:00:00Z'), now)).toBe(false);   // 9:00: مضت 3 ساعات
+    expect(isLate(r('2026-11-26T05:00:00Z'), now)).toBe(false);   // قبل الدوام: يبدأ العد من 9:00
+    expect(isLate(r('2026-11-25T13:00:00Z'), now)).toBe(true);    // 16:00 أمس: ساعة ثم ثلاث
+    expect(awaitingAr(r('2026-11-26T06:00:00Z'), now)).toBe('3 ساعات عمل');
+    expect(awaitingAr(r('2026-11-26T08:50:00Z'), now)).toBe('أقل من ساعة عمل');
+    expect(awaitingAr(r('2026-11-20T08:00:00Z', 'read'), now)).toBe('6 أيام');
+    expect(awaitingAr(r('2026-11-20T08:00:00Z', 'replied'), now)).toBe('');
+    expect(lateContacts(all, now)).toBe(3);
     expect(all.map((r) => awaitingDays(r, now))).toEqual([1, 16, 6, null, null]);
-    expect(all.filter((r) => isLate(r, now)).map((r) => r.id)).toEqual([2, 3]);
+    expect(all.filter((r) => isLate(r, now)).map((r) => r.id)).toEqual([1, 2, 3]);
   });
   it('mailto يرفض بريدًا يحقن معاملات، ويرمّز الصالح', async () => {
     const { validEmail } = await import('./contacts.js');

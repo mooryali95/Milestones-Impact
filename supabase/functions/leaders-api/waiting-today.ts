@@ -33,7 +33,7 @@ export function waitingOf(box: Box | null, contacts: { created_at: string; statu
   }
   const n = contacts?.length || 0;
   const late = (contacts || []).filter((c) => replyLate(c, now)).length;
-  if (n) lines.push({ label: 'طلبات تواصل بلا رد', href: screen('#/contacts'), text: [`${n}`, late ? (n === 1 ? 'تأخر الرد عليه' : late === n ? 'كلها تأخر الرد عليها' : `${late} تأخر الرد عليها`) : ''].filter(Boolean).join('، ') });
+  if (n) lines.push({ label: 'طلبات تواصل بلا رد', href: screen('#/contacts'), text: [`${n}`, late ? (n === 1 ? 'تأخر الرد عليه' : late === n ? 'تأخر الرد عليها كلها' : `تأخر الرد على ${late === 1 ? 'واحد' : late} منها`) : ''].filter(Boolean).join('، ') });
   if (!contacts) notes.push('تعذّرت قراءة طلبات التواصل');
   return { head, lines, notes, total: box?.total || 0, late: box?.late || 0, contacts: n, href, any: !box || !!lines.length || !!notes.length };
 }
