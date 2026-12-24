@@ -183,7 +183,7 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
       <InboxElsewhere box={d.elsewhere} onOpen={(i) => openInboxItem(i)} open={view === 'away'} />
       {/* طلبات التواصل من دالة أخرى (admin-api): عددها من عدّاد السياق نفسه، وبابها شاشتها */}
       {contactsLate > 0 && <p className="inbox-contacts"><a className="la-link" href="#/contacts?late=1">طلبات تواصل تأخر الرد عليها</a> <b>{contactsLate}</b></p>}
-      {contacts > 0 && <p className="inbox-contacts"><a className="la-link" href="#/contacts?status=new&late=0">طلبات تواصل جديدة من الموقع</a> <b>{contacts}</b></p>}
+      {contacts > 0 && <p className="inbox-contacts"><a className="la-link" href="#/contacts?status=open&late=0">طلبات تواصل تنتظر الرد</a> <b>{contacts}</b></p>}
       {/* نوع بلغ حد قراءته: عدده هنا ليس كل ما عنده، فيُقال ولا يُقطع صامتًا */}
       {d.capped?.length > 0 && <p className="la-muted small" data-testid="inbox-capped">{INBOX_LADDER_AR.capped(d.capped.map((k) => INBOX_KINDS[k]?.label || k))}</p>}
       {d.skipped?.length > 0 && <p className="la-muted small">تعذّرت قراءة: {d.skipped.map((k) => INBOX_KINDS[k]?.label || k).join('، ')}.</p>}

@@ -11,13 +11,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { call } from './api.js';
 import { isLate, lateContacts, nextReply } from './contacts.js';
 import { L } from './leaders.js';
+import { awaitsReply } from '../../supabase/functions/_shared/contact-due.js';
 import { badgeTabOf, byTabOf, tabsOfKinds } from '../../supabase/functions/leaders-api/inbox.js';
 
 export const POLL_MS = 120000;
 
-// طلبات التواصل لشارتها وسطريها: الجديد الذي في وقته، وما تأخر الرد عليه (contacts.js) ليحمرّ. لا يُعدّ طلب فيهما معًا
-export const contactCounts = (rows) => ({ contacts: newContacts((rows || []).filter((r) => !isLate(r))), contactsLate: lateContacts(rows), contactsNext: nextReply(rows) });
-export const newContacts = (rows) => (rows || []).filter((c) => (c.status || 'new') === 'new').length;
+// طلبات التواصل لشارتها وسطريها: ما ينتظر ردًا وما زال في وقته، جديدًا كان أو مقروءًا، وما تأخر الرد عليه (contacts.js) ليحمرّ. لا يُعدّ طلب فيهما معًا
+export const contactCounts = (rows) => ({ contacts: (rows || []).filter((r) => awaitsReply({ status: 'new', ...r }) && !isLate(r)).length, contactsLate: lateContacts(rows), contactsNext: nextReply(rows) });
 
 /**
  * عدّادات التبويبات من رد admin.inbox.

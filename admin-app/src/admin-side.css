@@ -32,9 +32,8 @@
 .adm-side .la-tab-group-label { display: flex; align-items: center; color: var(--sd-hint); font-size: var(--fs-sm); font-weight: 400; text-align: start; }
 .adm-side .la-tab-group-label:hover { color: var(--ui-on-fill); }
 .adm-side .la-trial-chip { padding: 0; border: 0; background: none; color: inherit; font-size: inherit; font-weight: inherit; }
-/* العدّاد رقم وحده: ذهبي لما ينتظر، ومحمرّ لما تأخر، ووصفه المسموع في اسمه */
-.adm-side .la-badge, .adm-side .ctx-badge, .adm-side .la-badge.late, .adm-side .ctx-badge.late, .adm-side .la-tabs button.on .la-badge { flex: none; min-width: 0; margin: 0; margin-inline-start: auto; padding: 0; background: none; color: var(--brand-copper); font-size: var(--fs-md); font-weight: 400; line-height: 1.5; }
-.adm-side .la-badge, .adm-side .ctx-badge, .adm-side .la-badge.late, .adm-side .ctx-badge.late { margin-left: 0; margin-right: auto; }
+/* العدّاد رقم وحده (اتجاهه ltr، فالهامش فيزيائي): ذهبي لما ينتظر، ومحمرّ لما تأخر، ووصفه المسموع في اسمه */
+.adm-side .la-badge, .adm-side .ctx-badge, .adm-side .la-badge.late, .adm-side .ctx-badge.late, .adm-side .la-tabs button.on .la-badge { flex: none; min-width: 0; margin: 0 auto 0 0; padding: 0; background: none; color: var(--brand-copper); font-size: var(--fs-md); font-weight: 400; line-height: 1.5; }
 .adm-side .la-badge.late, .adm-side .ctx-badge.late, .adm-side .la-tabs button.on .la-badge.late { color: var(--brand-ember); }
 .adm-side .ft-hidden-dot { margin: 0; border-color: var(--sd-hint); }
 

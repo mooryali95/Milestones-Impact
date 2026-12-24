@@ -38,15 +38,31 @@ describe('المرحلة 1: الفرز السريع', () => {
     { id: 4, status: 'replied', created_at: '2026-11-01T08:00:00Z' },
     { id: 5, status: 'archived', created_at: '2026-10-01T08:00:00Z' },
   ];
-  it('أرقام البطاقات من كل الطلبات لا من المرشَّح، وكل بطاقة قيمة من حقل الحالة', async () => {
-    const { cardCounts, CONTACT_CARDS, CONTACT_FIELDS } = await import('./contacts.js');
-    expect(cardCounts(all)).toEqual({ new: 2, read: 1, replied: 1 });
-    expect(cardCounts([])).toEqual({ new: 0, read: 0, replied: 0 });
+  it('أعداد التبويبات من كل الطلبات لا من المرشَّح، وكل تبويب قيمة من حقل الحالة', async () => {
+    const { tabCounts, CONTACT_TABS, CONTACT_FIELDS } = await import('./contacts.js');
+    expect(tabCounts(all)).toEqual({ open: 3, replied: 1, archived: 1, '': 5 });
+    expect(tabCounts([])).toEqual({ open: 0, replied: 0, archived: 0, '': 0 });
     const status = CONTACT_FIELDS.find((x) => x.key === 'status');
-    expect(status.hidden).toBe(true);
-    CONTACT_CARDS.forEach((c) => expect(status.options.map(([v]) => v)).toContain(c.key));
-    // البطاقة تكتب في f.status نفسه، فالمرشَّح يطابق عددها
-    CONTACT_CARDS.forEach((c) => expect(filterContacts(all, { status: c.key }).length).toBe(cardCounts(all)[c.key]));
+    CONTACT_TABS.filter(([k]) => k).forEach(([k]) => expect(status.options.map(([v]) => v)).toContain(k));
+    // التبويب يكتب في f.status نفسه، فالمرشَّح يطابق عدده. و«جديد» و«مقروء» باقيان في التصفية
+    CONTACT_TABS.forEach(([k]) => expect(filterContacts(all, { status: k }).length).toBe(tabCounts(all)[k]));
+    expect(filterContacts(all, { status: 'new' })).toHaveLength(2);
+  });
+  it('«بلا رد» يبدأ بالأقدم لأن مهلته أقرب، والفرز المختار يغلب', () => {
+    const at = filterContacts(all, { status: 'open' }).map((r) => r.created_at);
+    expect(at).toEqual([...at].sort());
+    const desc = filterContacts(all, { status: 'open', sort: '-date' }).map((r) => r.created_at);
+    expect(desc).toEqual([...at].reverse());
+  });
+  it('جملة الرأس: ما تأخر أولًا، وإلا أقرب مهلة، وإلا لا شيء ينتظر', async () => {
+    const { contactsHead, rowState, durAr } = await import('./contacts.js');
+    const one = [{ status: 'new', name: 'ريم', created_at: '2026-11-26T06:00:00Z' }];   // 9:00، ومهلته 13:00
+    expect(contactsHead(one, now)).toEqual({ text: 'طلب واحد ينتظر ردك، خلال ساعة', late: '' });
+    expect(rowState(one[0], now)).toEqual({ text: 'ساعة', tone: 'due' });
+    expect(contactsHead(all, now)).toEqual({ text: '3 طلبات تنتظر ردك', late: 'وقد تأخرت كلها' });
+    expect(contactsHead([{ status: 'replied' }], now).text).toBe('كل الطلبات رُدّ عليها');
+    expect(contactsHead([], now).text).toBe('لا طلبات تواصل بعد');
+    expect([1, 2, 55, 120].map((m) => durAr(m * 6e4, 0, true))).toEqual(['دقيقة', 'دقيقتين', '55 دقيقة', 'ساعتين']);
   });
   it('المتأخر: جديد أو مقروء بعد 4 ساعات عمل، لا ما رُد عليه، ومدته بساعات العمل ثم بالأيام', async () => {
     const { awaitingAr, awaitingDays, isLate, lateContacts } = await import('./contacts.js');
@@ -81,6 +97,8 @@ describe('المرحلة 1: الفرز السريع', () => {
     expect(ui).not.toContain('<th>البريد</th>');
     expect(ui).not.toContain('style={{');
     expect(ui).toContain("confirm('هل أرسلت الرد؟'");
+    // عرض أول القائمة تلقائيًا لا يعلّمه مقروءًا: المؤقت يتبع المختار وحده
+    expect(ui).toMatch(/\}, READ_AFTER_MS\);\s*return \(\) => clearTimeout\(t\);\s*\}, \[openId, canWrite\]\)/);
   });
   it('أعمدة البريد والجوال والرسالة في التصدير غير مختارة افتراضيًا', async () => {
     const { chosenColumns, sensitivePicked } = await import('./exports.js');

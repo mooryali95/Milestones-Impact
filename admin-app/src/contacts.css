@@ -1,0 +1,66 @@
+/* طلبات التواصل: الطلب رسالة على الورق، والقائمة في العمود الرملي. التصميم المعتمد 2026-12-24 */
+.msg, .msg-sheet {
+  --m2: 8px; --m3: 12px; --m4: 16px; --m5: 20px; --m6: 28px; --m7: 34px; --m-read: 660px; --m-tap: 44px; --m-body: 20px; --m-hair: -1px;
+}
+:is(.msg, .msg-sheet) .msg-who { font-size: var(--f-lead); font-weight: 300; line-height: 1.6; margin-top: var(--m2); overflow-wrap: anywhere; }
+.msg-letter { max-width: var(--m-read); }
+:is(.msg, .msg-sheet) .ct-msg { margin: var(--m5) 0 var(--m6); font-size: var(--m-body); line-height: 2.05; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--brand-ink-text); }
+.msg-ctx { margin: 0 0 var(--m6); }
+.msg-ctx h3 { font-size: var(--fs-body); font-weight: 600; }
+.msg-ctx p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-reach { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--m6); padding-bottom: var(--m5); border-bottom: 1px solid var(--s-rule); }
+.msg-reach > span { display: inline-flex; align-items: center; gap: var(--m2); min-height: var(--m-tap); overflow-wrap: anywhere; }
+.msg-reach .icon-btn { min-width: var(--m-tap); min-height: var(--m-tap); border: 0; background: none; color: var(--brand-gold-deep); }
+
+/* الرد: سطح كتابة بلا صندوق، وخطه السفلي يذهب عند الكتابة */
+.msg-reply textarea { display: block; width: 100%; box-sizing: border-box; margin: 0 0 var(--m5); padding: var(--m5) 0; border: 0; border-bottom: 1px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--brand-ink-text); font: inherit; font-size: var(--fs-lead); line-height: 1.95; resize: vertical; field-sizing: content; min-height: 140px; }
+.msg-reply textarea:focus { outline: none; border-bottom-color: var(--brand-gold); }
+.msg-reply textarea::placeholder { color: var(--brand-muted); opacity: 1; }
+.msg-done { min-height: 64px; }
+.msg-status { margin-top: var(--m3); }
+.msg-status summary { display: inline-flex; align-items: center; min-height: var(--m-tap); color: var(--brand-muted); cursor: pointer; list-style: none; }
+.msg-status summary::-webkit-details-marker { display: none; }
+.msg-status summary:hover { color: var(--brand-ink-text); }
+.msg-status .status-btn { min-height: var(--m-tap); padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 400; flex: none; }
+.msg-status .status-btn:hover { color: var(--brand-ink-text); }
+.msg-status .status-btn.active { background: none; color: var(--brand-ink-text); font-weight: 600; border-bottom-color: var(--brand-copper); }
+
+/* القائمة: المفتوح يتصل بالورقة بلونها، والجديد بخط أثقل */
+.msg .stg-side { padding: var(--m5) 0 var(--m7); }
+.msg-list > :not(ul) { padding-inline: var(--m7); }
+.msg-list li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--m4); align-items: baseline; padding: var(--m4) var(--m7); }
+.msg-list li.ct-on { background: var(--brand-cream-faint); }
+.msg-list li:not(.ct-on):hover { background: color-mix(in srgb, var(--brand-cream-faint) 55%, transparent); }
+.msg-list .ct-open { min-width: 0; padding: 0; border: 0; background: none; color: var(--ui-text-graphite); font-size: var(--fs-body); font-weight: 400; line-height: 1.7; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.msg-list .ct-open::after { content: ''; position: absolute; inset: 0; }
+.msg-list .ct-open:focus-visible { outline: none; }
+.msg-list .ct-open:focus-visible::after { outline: 2px solid var(--brand-gold); outline-offset: -2px; }
+.msg-list .ct-new .ct-open { font-weight: 700; }
+.msg-st { color: var(--brand-muted); font-size: var(--fs-sm); white-space: nowrap; }
+.msg-st.due { color: var(--brand-gold-deep); }
+.msg-st.late { color: var(--st-bad); }
+.msg-list li :is(small, time) { color: var(--brand-muted); font-size: var(--fs-sm); line-height: 1.7; }
+.msg-list li small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-list li time { justify-self: end; white-space: nowrap; }
+.msg-list .sk { grid-column: 1 / -1; }
+.msg-list .flt-calm { margin-bottom: var(--m3); }
+.msg-list .flt-calm.is-even .flt-status { display: none; }
+.msg-list .flt-calm .flt-panel { grid-template-columns: minmax(0, 1fr); }
+.msg-list .flt-calm .flt-head { gap: 0 var(--m4); }
+.msg-list .flt-calm .flt-search { gap: var(--m2); }
+.msg-list .flt-calm :is(.flt-more, .flt-link, .flt-chip-clear) { min-height: var(--m-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); text-decoration: none; }
+.msg-list .pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; border: 0; background: none; color: var(--brand-muted); font-size: var(--fs-sm); }
+.msg-list .page-btn { min-width: var(--m-tap); min-height: var(--m-tap); border: 0; background: none; color: var(--brand-ink-text); }
+.msg-list .page-btn.active { color: var(--brand-gold-deep); font-weight: 700; }
+.msg-none { padding-block: var(--m4); }
+
+/* الهاتف وما ضاق: القائمة أولًا بعرض الشاشة، والطلب صفحة فوقها ترجع إلى مكانك */
+.msg:not(.has-side) { max-width: none; padding: var(--m2) 0 var(--m7); }
+.msg:not(.has-side) .msg-list > :not(ul), .msg:not(.has-side) .msg-list li { padding-inline: var(--s-pad); }
+.msg:not(.has-side) .msg-list li { border-bottom: 1px solid var(--s-hair); }
+.msg-sheet.stg-pg { position: fixed; inset: 0; z-index: 1200; max-width: none; padding: var(--m2) var(--s-pad) var(--m7); overflow: auto; overscroll-behavior: contain; background: var(--brand-cream-faint); font-family: var(--font-ar); font-size: var(--fs-md); line-height: 1.7; color: var(--brand-ink-text); }
+.msg-sheet .stg-back { color: var(--brand-gold-deep); margin-bottom: var(--m2); }
+@media (max-width: 820px) {
+  .msg, .msg-sheet { --m-body: 18px; }
+  .msg-reply .stg-do { width: 100%; }
+}

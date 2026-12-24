@@ -58,7 +58,7 @@ describe('الرئيسية', () => {
     expect(host.querySelector('#home-n').textContent).toBe('7 قرارات تنتظرك');
     expect(gold()).toHaveLength(1);
     expect(gold()[0].getAttribute('href')).toBe('#/leaders/review?kind=capstone&item=c1');
-    expect(host.querySelector('.home-sub a').getAttribute('href')).toBe('#/leaders/waiting?view=late');
+    expect(host.querySelector('.stg-sub a').getAttribute('href')).toBe('#/leaders/waiting?view=late');
     expect([...host.querySelectorAll('.home-queue .home-row')].map((a) => a.getAttribute('href'))).toEqual(['capstone', 'approval', 'model', 'sponsor'].map((k) => `#/leaders/review?kind=${k}`));
     const clip = () => host.querySelectorAll('.home-gem img')[1].style.clipPath;
     const before = clip();
@@ -90,7 +90,7 @@ describe('الرئيسية', () => {
     const li = [...host.querySelectorAll('.home-att li')];
     expect(li[0].textContent).toContain('عاجل: جلسة الغد بلا خبير');
     expect(li.find((x) => x.dataset.key === 'stuck').querySelector('a').getAttribute('href')).toBe('#/leaders/stuck');
-    expect(li.find((x) => x.dataset.key === 'contacts').textContent).toBe('طلبا تواصل من الموقعاقرأهما');
+    expect(li.find((x) => x.dataset.key === 'contacts').textContent).toBe('طلبا تواصل ينتظران الردرد عليهما');
     for (const x of li) expect(x.querySelectorAll('a')).toHaveLength(1);
     expect(host.textContent).not.toContain('افتح افتحه');
   });

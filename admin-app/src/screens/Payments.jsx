@@ -7,13 +7,17 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { date, dateTime, L } from '../leaders.js';
 import SponsorBulk from '../SponsorBulk.jsx';
 import { canPick, heldOf, sameOrg, togglePick } from '../sponsor-bulk.js';
-import { Empty, NoMatch, Spinner, useUI } from '../ui.jsx';
+import { Empty, LoadError, NoMatch, Spinner, useUI } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
 import PaymentFile, { PAY_ST } from './PaymentFile.jsx';
-import { creemOrderUrl, isAbandoned, isHeld, NOTIFY, payNoteAr, overpaidOf, priceInputCents } from '../../../supabase/functions/leaders-api/payments-ledger.js';
-import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
+import { heldLive, isAbandoned, isHeld, NOTIFY, payNoteAr, overpaidOf, priceInputCents } from '../../../supabase/functions/leaders-api/payments-ledger.js';
+import FilterBar, { useFilters } from '../FilterBar.jsx';
+import { Stage, StagePage } from '../Stage.jsx';
+import { HeldBar, MonthLine } from '../PayStage.jsx';
+import { amountAr, amountOf, heldGap, heldWhyAr, isOpenEnded, isRefunded, monthAr, monthLine, monthOf, monthSay, unitOf } from '../payments-view.js';
+import { relDate } from '../dates.js';
 import { PRODUCT_WARN } from '../../../supabase/functions/_shared/creem-product.js';
-import { applyFilters, presetCounts, sortRows } from '../filters.js';
+import { applyFilters, sortRows } from '../filters.js';
 import TableWrap from '../TableWrap.jsx';
 import { readQuery } from '../route.js';
 
@@ -25,15 +29,6 @@ const money = (c, cur = 'USD') => `${cur === 'USD' ? '$' : ''}${((c || 0) / 100)
 const ITEM = { assessment: 'القياس المبدئي', program: 'إكمال البرنامج' };
 const SRC = { paid: 'دفع', admin: 'منحة إدارية', grandfathered: 'إعفاء سابق', sponsor: 'رعاية جهة' };
 const when = (d) => dateTime(d) || '·';
-
-function Sparkbars({ daily }) {
-  const max = Math.max(1, ...daily.map((d) => d.cents));
-  return (
-    <div className="pay-spark" role="img" aria-label="الإيراد اليومي لآخر 30 يومًا">
-      {daily.map((d) => <i key={d.day} title={`${d.day}: ${money(d.cents)}`} style={{ height: `${Math.max(4, (d.cents / max) * 100)}%` }} className={d.cents ? 'on' : ''} />)}
-    </div>
-  );
-}
 
 // ما يقوله Creem عن المنتج (آخر فحص في creem_check): الفوترة والعملة والضريبة والوضع، وتحذيرات صريحة.
 // سعر المنتج في Creem معلومة فقط: السعر المعتمد هو سعر الإعداد (custom_price)
@@ -61,7 +56,7 @@ function CreemLine({ c, id }) {
   );
 }
 
-function SettingsCard({ d, canWrite, reload }) {
+function PaySettings({ d, canWrite, reload, onBack }) {
   const { toast, confirm } = useUI();
   const s = d.settings;
   const [v, setV] = useState({ assessment_product: s.assessment_product || '', program_product: s.program_product || '', assessment: (s.assessment_cents / 100).toString(), program: (s.program_cents / 100).toString(), eco: String(s.eco_discount_pct ?? 0) });
@@ -97,24 +92,36 @@ function SettingsCard({ d, canWrite, reload }) {
   const h = d.health;
   const row = (ok, label, hint) => <li className={ok ? 'ok' : 'bad'}><b>{ok ? '✓' : '✗'}</b><span>{label}</span>{hint && <small className="la-muted">{hint}</small>}</li>;
   return (
-    <section className="la-card">
-      <h3>الإعداد والجاهزية</h3>
-      <ul className="pay-health">
-        {row(h.api_key, 'مفتاح Creem', h.api_key ? (h.mode === 'test' ? 'وضع الاختبار' : 'وضع الإنتاج') : 'أضف CREEM_API_KEY في أسرار الدالة')}
-        {s.enabled && h.mode === 'test' && row(false, 'المفتاح تجريبي والدفع مفعّل', 'الدفعات التجريبية تمنح وصولًا حقيقيًا بلا تحصيل. بدّل المفتاح وسرّ الإشعارات إلى الحيّين قبل استقبال مشاركين')}
-        {row(h.webhook_secret, 'سرّ الإشعارات', h.webhook_secret ? 'موجود' : 'أضف CREEM_WEBHOOK_SECRET')}
-        {row(!!h.last_event, 'آخر إشعار', h.last_event ? `${h.last_event.type} · ${when(h.last_event.received_at)}` : 'لم يصل إشعار بعد')}
-        {row(!h.failed_events, 'معالجة الإشعارات', h.failed_events ? `${h.failed_events} إشعار تعذّرت معالجته من آخر 20` : 'سليمة')}
-      </ul>
-      <p className="la-muted small">رابط الإشعارات في Creem: <code dir="ltr">{h.webhook_url}</code></p>
-      <div className="pay-form">
-        <label>معرّف منتج القياس<input dir="ltr" value={v.assessment_product} disabled={!canWrite} onChange={(e) => setV({ ...v, assessment_product: e.target.value })} /></label>
-        <label>سعر القياس (USD)<input dir="ltr" inputMode="decimal" value={v.assessment} disabled={!canWrite} aria-invalid={bad.assessment || undefined} onChange={(e) => setV({ ...v, assessment: e.target.value })} />{bad.assessment && <small className="la-err" role="alert" data-price-error="assessment">{PRICE_MSG}</small>}</label>
-        <div className="pay-creem-cell" data-product="assessment"><CreemLine c={check?.assessment} id={s.assessment_product} /></div>
-        <label>معرّف منتج البرنامج<input dir="ltr" value={v.program_product} disabled={!canWrite} onChange={(e) => setV({ ...v, program_product: e.target.value })} /></label>
-        <label>سعر البرنامج (USD)<input dir="ltr" inputMode="decimal" value={v.program} disabled={!canWrite} aria-invalid={bad.program || undefined} onChange={(e) => setV({ ...v, program: e.target.value })} />{bad.program && <small className="la-err" role="alert" data-price-error="program">{PRICE_MSG}</small>}</label>
-        <div className="pay-creem-cell" data-product="program"><CreemLine c={check?.program} id={s.program_product} /></div>
-      </div>
+    <>
+      <Stage low plain title="الأسعار والإعدادات" back={{ label: 'المدفوعات', onClick: onBack }}
+        say={s.enabled ? 'الدفع مفعّل' : 'الدفع مطفأ، ويمر الجميع مجانًا'}
+        act={canWrite && !s.enabled && <button type="button" className="stg-go" disabled={busy} onClick={() => save(true)}>فعّل الدفع</button>}
+        act2={canWrite && s.enabled && <button type="button" className="stg-go2" disabled={busy} onClick={() => save(false)}>أوقف الدفع (يمر الجميع مجانًا)</button>} />
+      <StagePage className="pay-pg pay-set" sideLabel="الربط مع Creem" side={<>
+        <h2>الربط مع <bdi>Creem</bdi></h2>
+        <ul className="pay-health">
+          {row(h.api_key, 'مفتاح Creem', h.api_key ? (h.mode === 'test' ? 'وضع الاختبار' : 'وضع الإنتاج') : 'أضف CREEM_API_KEY في أسرار الدالة')}
+          {s.enabled && h.mode === 'test' && row(false, 'المفتاح تجريبي والدفع مفعّل', 'الدفعات التجريبية تمنح وصولًا حقيقيًا بلا تحصيل. بدّل المفتاح وسرّ الإشعارات إلى الحيّين قبل استقبال مشاركين')}
+          {row(h.webhook_secret, 'سرّ الإشعارات', h.webhook_secret ? 'موجود' : 'أضف CREEM_WEBHOOK_SECRET')}
+          {row(!!h.last_event, 'آخر إشعار', h.last_event ? `${h.last_event.type} · ${when(h.last_event.received_at)}` : 'لم يصل إشعار بعد')}
+          {row(!h.failed_events, 'معالجة الإشعارات', h.failed_events ? `${h.failed_events} إشعار تعذّرت معالجته من آخر 20` : 'سليمة')}
+        </ul>
+        <p className="la-muted small">رابط الإشعارات في Creem: <code dir="ltr">{h.webhook_url}</code></p>
+        {canWrite && <button type="button" className="stg-act" disabled={busy} onClick={verify} data-verify-creem>تحقق من Creem</button>}
+      </>}>
+        <h2>الأسعار</h2>
+        <div className="pay-prices">
+          <div>
+            <label>سعر القياس (USD)<input dir="ltr" inputMode="decimal" value={v.assessment} disabled={!canWrite} aria-invalid={bad.assessment || undefined} onChange={(e) => setV({ ...v, assessment: e.target.value })} />{bad.assessment && <small className="la-err" role="alert" data-price-error="assessment">{PRICE_MSG}</small>}</label>
+            <label>معرّف منتج القياس<input dir="ltr" value={v.assessment_product} disabled={!canWrite} onChange={(e) => setV({ ...v, assessment_product: e.target.value })} /></label>
+            <div className="pay-creem-cell" data-product="assessment"><CreemLine c={check?.assessment} id={s.assessment_product} /></div>
+          </div>
+          <div>
+            <label>سعر البرنامج (USD)<input dir="ltr" inputMode="decimal" value={v.program} disabled={!canWrite} aria-invalid={bad.program || undefined} onChange={(e) => setV({ ...v, program: e.target.value })} />{bad.program && <small className="la-err" role="alert" data-price-error="program">{PRICE_MSG}</small>}</label>
+            <label>معرّف منتج البرنامج<input dir="ltr" value={v.program_product} disabled={!canWrite} onChange={(e) => setV({ ...v, program_product: e.target.value })} /></label>
+            <div className="pay-creem-cell" data-product="program"><CreemLine c={check?.program} id={s.program_product} /></div>
+          </div>
+        </div>
       {s.eco_discount_pct != null && (
         <div className="pay-form" data-eco-discount>
           <label>خصم القادم من منصة على البرنامج (%)<input dir="ltr" inputMode="numeric" value={v.eco} disabled={!canWrite} onChange={(e) => setV({ ...v, eco: e.target.value })} /></label>
@@ -122,7 +129,8 @@ function SettingsCard({ d, canWrite, reload }) {
         </div>
       )}
       <p className="la-muted small" data-price-help>هذا هو السعر الذي يراه المتدرب، وهو ما يخصمه Creem قبل الضريبة. لا يُستعمل سعر المنتج في Creem.</p>
-      <h3>بريد الدفع</h3>
+        <div className="stg-sec">
+          <h2>بريد الدفع</h2>
       <><p className="la-muted small">كل بريد مغلق حتى تفتحه، والمفتوح يُرسل آليًا.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>كل بريد مغلق حتى تفتحه. المفتوح يُرسل آليًّا ويُحسب من سقف البريد اليومي. تذكير من لم يكمل الدفع فعل يدوي من صفحة العملية ولا مفتاح له.</p></details></>
       <div className="pay-notify">
         {/* تنبيه الإدارة عند كل دفعة انتقل إلى «التوجيه» في مركز البريد (صفا الدفعة والاسترداد). يبقى مخزنه كما هو
@@ -132,36 +140,34 @@ function SettingsCard({ d, canWrite, reload }) {
         ))}
       </div>
       <p className="la-muted small" data-moved="owner">إشعار الإدارة بكل دفعة واسترداد في «التوجيه» بمركز البريد: سطر فوري في Slack ويدخل الملخص اليومي.{s.notify?.owner ? ' والمفتاح القديم مفتوح، فيصل معه بريد حتى يُحفظ صفاهما هناك.' : ''}</p>
-      {canWrite && (
-        <div className="la-row">
-          <button className="btn-sm ghost" disabled={busy} onClick={() => save(s.enabled)}>احفظ</button>
-          <button className="btn-sm ghost" disabled={busy} onClick={verify} data-verify-creem>تحقق من Creem</button>
-          {s.enabled
-            ? <button className="btn-sm ghost" disabled={busy} onClick={() => save(false)}>أوقف الدفع (يمر الجميع مجانًا)</button>
-            : <button className="btn-sm primary" disabled={busy} onClick={() => save(true)}>فعّل الدفع</button>}
         </div>
-      )}
-    </section>
+        {canWrite && <button type="button" className="stg-do" disabled={busy} onClick={() => save(s.enabled)}>احفظ</button>}
+      </StagePage>
+    </>
   );
 }
 
 // حقول الفلترة وأعمدة الفرز لشريط الفلترة الموحد
+const payAt = (p) => p.paid_at || p.created_at;
+// علامات على العملية تُرشَّح من «تصفية»: من فتح صفحة الدفع ولم يكمل (isAbandoned)، والمدفوع أعلى من المطلوب (overpaidOf)، والمسترد جزئيًا
+// (الدفعة تبقى مدفوعة وحقها قائم، والمسترد في refund_cents)
+const MARKS = { abandoned: isAbandoned, overpaid: (p) => !!overpaidOf(p), partial: (p) => p.status === 'paid' && p.refund_cents > 0 };
+// المال الحقيقي على عملية تجريبية يُعدّ فعليًا، فلا تخفيه «فعلي» وهو ينتظر قرارًا
 const PAY_FIELDS = [
-  { key: 'status', label: 'الحالات', aria: 'الحالة', get: (p) => p.status, options: Object.entries(PAY_ST).map(([k, [l]]) => [k, l]) },
-  { key: 'mode', label: 'الأوضاع', aria: 'الوضع', all: 'الإنتاج والاختبار', get: (p) => p.mode, options: [['live', 'الإنتاج'], ['test', 'الاختبار']] },
-  { key: 'item', label: 'البنود', aria: 'البند', get: (p) => p.item, options: Object.entries(ITEM) },
+  { key: 'item', label: 'البنود', chip: 'البند', aria: 'البند', get: (p) => p.item, options: Object.entries(ITEM) },
+  { key: 'month', label: 'الأشهر', chip: 'الشهر', aria: 'الشهر', get: (p) => monthOf(payAt(p)), options: [] },
+  { key: 'mode', label: 'الأوضاع', chip: 'الوضع', aria: 'الوضع', all: 'فعلي وتجريبي', get: (p) => (heldLive(p) ? 'live' : p.mode), options: [['live', 'فعلي'], ['test', 'تجريبي']] },
+  { key: 'status', label: 'الحالات', chip: 'الحالة', aria: 'الحالة', get: (p) => p.status, options: Object.entries(PAY_ST).map(([k, [l]]) => [k, l]) },
+  { key: 'mark', label: 'العلامات', bare: true, aria: 'علامة', get: (p) => Object.keys(MARKS).filter((k) => MARKS[k](p)), options: [['abandoned', 'لم يكملوا الدفع'], ['overpaid', 'أعلى من المطلوب'], ['partial', 'مستردة جزئيًا']] },
 ];
-// عروض سريعة: من فتح صفحة الدفع ولم يكمل (isAbandoned من payments-ledger.js)، وما عُلّق للمراجعة
-const PAY_PRESETS = [
-  { key: 'abandoned', label: 'لم يكملوا الدفع', test: (p, now) => isAbandoned(p, now) },
-  { key: 'held', label: 'معلّقة للمراجعة', test: isHeld },
-  // دفع أعلى من المطلوب: مُنح الحق، والمطلوب في note (overpaidOf في payments-ledger.js)
-  { key: 'overpaid', label: 'أعلى من المطلوب', test: (p) => !!overpaidOf(p) },
-  { key: 'refunded', label: 'مستردة', test: (p) => p.status === 'refunded' },
-  // الاسترداد الجزئي يُبقي الدفعة مدفوعة وحقها قائمًا (payments.ts)، والمسترد في refund_cents
-  { key: 'partial', label: 'مستردة جزئيًا', test: (p) => p.status === 'paid' && p.refund_cents > 0 },
-];
-const PAY_SORTS = { at: (p) => p.paid_at || p.created_at, who: (p) => p.participants?.full_name || p.email, item: (p) => ITEM[p.item], amount: (p) => p.amount_cents || 0, status: (p) => PAY_ST[p.status]?.[0] || p.status };
+// تبويبات القائمة: حال العملية. فارغ: لم يُختر بعد، فتُفتح المعلّقة إن وُجدت وإلا المدفوعة
+const PAY_VIEWS = [['held', 'معلّقة', isHeld], ['paid', 'مدفوعة', (p) => p.status === 'paid'], ['open', 'لم تكتمل', isOpenEnded], ['refunded', 'مستردة', isRefunded], ['all', 'الكل', () => true]];
+// عرض محفوظ قبل التبويبات: اسمه صار علامة أو تبويبًا
+export const payView = (s) => (MARKS[s.view] ? { ...s, view: 'all', mark: s.view } : s);
+const PAY_SORT_AR = [['', 'الترتيب المعتاد'], ['-at', 'الأحدث أولًا'], ['at', 'الأقدم أولًا'], ['-amount', 'الأعلى مبلغًا'], ['who', 'بالاسم'], ['item', 'بالبند'], ['status', 'بالحالة']];
+const PAGE = 40;
+const heldAr = (n) => (n === 1 ? 'قرّر في الدفعة المعلّقة' : n === 2 ? 'قرّر في دفعتين معلّقتين' : `قرّر في ${n} ${n <= 10 ? 'مدفوعات' : 'دفعة'} معلّقة`);
+const PAY_SORTS = { at: payAt, who: (p) => p.participants?.full_name || p.email, item: (p) => ITEM[p.item], amount: (p) => p.amount_cents || 0, status: (p) => PAY_ST[p.status]?.[0] || p.status };
 const ENT_FIELDS = [
   { key: 'item', label: 'البنود', aria: 'البند', get: (e) => e.item, options: Object.entries(ITEM) },
   { key: 'source', label: 'المصادر', aria: 'المصدر', get: (e) => e.source, options: Object.entries(SRC) },
@@ -179,6 +185,7 @@ const PAY_COLS = [
   { key: 'txn', label: 'رقم المعاملة', width: 24, get: (p) => p.transaction_id }, { key: 'expected', label: 'المطلوب إن زاد المدفوع', width: 14, get: (p) => (overpaidOf(p) ? overpaidOf(p).expected / 100 : '') }, { key: 'admin_note', label: 'ملاحظة الإدارة', width: 40, get: (p) => p.admin_note },
   { key: 'order', label: 'رقم الطلب', width: 24, get: (p) => p.order_id }, { key: 'checkout', label: 'صفحة الدفع', width: 24, get: (p) => p.checkout_id },
 ];
+const ENT_SORT_AR = [['', 'الترتيب المعتاد'], ['-at', 'الأحدث أولًا'], ['at', 'الأقدم أولًا'], ['who', 'بالاسم'], ['item', 'بالبند'], ['source', 'بالمصدر'], ['state', 'بالحالة']];
 const ENT_COLS = [
   { key: 'who', label: 'المشارك', width: 26, get: (e) => e.participants?.full_name }, { key: 'email', label: 'البريد', width: 30, get: (e) => e.participants?.email, sensitive: true, contact: true },
   { key: 'item', label: 'البند', width: 18, get: (e) => ITEM[e.item] }, { key: 'source', label: 'المصدر', width: 16, get: (e) => SRC[e.source] || e.source },
@@ -191,8 +198,10 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
   const [d, setD] = useState(null);
   const [start] = useState(() => payStart());
   const [tab, setTab] = useState(start.tab);
-  // شريطان (العمليات والاستحقاقات) داخل تبويبات الشاشة، فلا يكتبان في العنوان. العمليات تبدأ بالإنتاج
-  const [f, setF, clearF, replaceF] = useFilters(['q', 'view', 'status', 'mode', 'item', 'sort'], {}, { scope: 'payments', defaults: { mode: 'live' }, safe: { mode: 'live' }, url: false });
+  const [more, setMore] = useState(PAGE);
+  // الشريطان (العمليات والحقوق) داخل تبويبات الشاشة، فلا يكتبان في العنوان. العمليات تبدأ بالفعلي
+  const [raw, setF, clearF, replaceF] = useFilters(['q', 'view', 'status', 'mode', 'item', 'month', 'mark', 'sort'], {}, { scope: 'payments', defaults: { mode: 'live' }, safe: { mode: 'live' }, url: false });
+  const f = useMemo(() => payView(raw), [raw]);
   const [ef, setEf, clearEf, replaceEf] = useFilters(['q', 'item', 'source', 'state', 'sort'], {}, { scope: 'entitlements', url: false });
   const load = useCallback(async () => setD(await L('admin.payments')), []);
   // والرجوع من صفحة العملية يعيد القراءة: ما قُرِّر فيها لا يبقى في القائمة كما كان
@@ -201,12 +210,19 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
 
   const allPay = (d?.success && d.payments) || [];
   const allEnt = (d?.success && d.entitlements) || [];
-  const rows = useMemo(() => sortRows(applyFilters(allPay, { fields: PAY_FIELDS, presets: PAY_PRESETS, text: (p) => [p.email, p.participants?.full_name, p.order_id, p.checkout_id].join(' ') }, f), PAY_SORTS, f.sort), [allPay, f]);
+  const months = useMemo(() => [...new Set(allPay.map((p) => monthOf(payAt(p))).filter(Boolean))].sort().reverse(), [allPay]);
+  const fields = PAY_FIELDS.map((x) => (x.key === 'month' ? { ...x, options: months.map((k) => [k, monthAr(k, new Date().getFullYear())]) } : x));
+  const inMode = useMemo(() => applyFilters(allPay, { fields: PAY_FIELDS }, { mode: f.mode }), [allPay, f.mode]);
+  const count = Object.fromEntries(PAY_VIEWS.map(([key, , test]) => [key, inMode.filter(test).length]));
+  const view = PAY_VIEWS.some(([key]) => key === f.view) ? f.view : count.held ? 'held' : 'paid';
+  const inView = inMode.filter(PAY_VIEWS.find(([key]) => key === view)[2]);
+  const rows = useMemo(() => sortRows(applyFilters(inView, { fields: PAY_FIELDS, text: (p) => [p.email, p.participants?.full_name, p.order_id, p.checkout_id].join(' ') }, f), PAY_SORTS, f.sort), [allPay, f, view]);
+  useEffect(() => { setMore(PAGE); }, [f, view, ef, tab]);
   const ents = useMemo(() => sortRows(applyFilters(allEnt, { fields: ENT_FIELDS, text: (e) => [e.participants?.full_name, e.participants?.email].join(' ') }, ef), ENT_SORTS, ef.sort), [allEnt, ef]);
 
   if (payId) return <PaymentFile id={payId} canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} />;
-  if (!d) return <Spinner />;
-  if (!d.success) return <p className="la-err">{d.message}</p>;
+  if (!d) return <Stage title="المدفوعات" busy say="نقرأ المدفوعات" />;
+  if (!d.success) return <><Stage low title="المدفوعات" say="تعذّرت قراءة المدفوعات" /><StagePage><LoadError message={d.message} onRetry={load} /></StagePage></>;
   const k = d.kpis;
 
   const reconcile = async (p) => {
@@ -220,108 +236,175 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
     toast(r.success ? 'سُحب الحق' : r.message); if (r.success) load();
   };
 
+  const back = () => setTab('payments');
+  if (tab === 'settings') return <PaySettings d={d} canWrite={canWrite} reload={load} onBack={back} />;
+  if (tab === 'sponsors') return <Sponsors list={d.sponsors || []} onBack={back} />;
+  const m = monthLine(allPay);
+  const [say, versus] = monthSay(m).split('، ');
+  const held = inMode.filter(isHeld).sort((x, y) => Date.parse(payAt(x)) - Date.parse(payAt(y)));
+  const off = !d.settings?.enabled;
+  const live = allPay.filter((p) => p.mode === 'live' && p.status === 'paid');
+  const tabs = PAY_VIEWS.map(([key, label]) => ({ key, label, n: count[key] }));
+  tabs.splice(4, 0, { key: 'entitlements', label: 'الحقوق' }, { key: 'requests', label: 'طلبات الرعاية' });
+  const pickTab = (key) => { if (key === 'entitlements' || key === 'requests') return setTab(key); setTab('payments'); setF({ ...f, view: key }); return undefined; };
+  const isList = tab === 'payments';
+
   return (
-    <div className="pay-admin">
-      <div className="pay-hero">
-        <div>
-          <p className="pay-eyebrow">الإيراد · <span dir="ltr">Creem</span></p>
-          <b className="pay-total" dir="ltr">{money(k.revenue_cents)}</b>
-          <span className="la-muted">إيراد الإنتاج المؤكد{k.refunds_cents ? ` · مسترد ${money(k.refunds_cents)}` : ''}</span>
-          <span className={`la-chip ${d.settings.enabled ? 'ok' : 'warn'}`}>{d.settings.enabled ? 'الدفع مفعّل' : 'الدفع مطفأ: يمر الجميع مجانًا'}</span>
-        </div>
-        <Sparkbars daily={d.daily} />
-      </div>
-      <div className="pay-kpis">
-        <span><b>{k.assessment_paid}</b>دفعوا القياس</span>
-        <span><b>{k.program_paid}</b>دفعوا البرنامج</span>
-        <span><b>{k.conversion == null ? '·' : `${k.conversion}%`}</b>من القياس إلى البرنامج</span>
-        <span><b>{k.pending}</b>دفعات معلّقة</span>
-        <span><b>{k.grants}</b>منح إدارية</span>
-      </div>
+    <>
+      <Stage title="المدفوعات" num={amountOf(m.total)} unit={unitOf(m.total)} className="pay-stg"
+        sub={<>{say}{versus && <>،<br />{versus}</>}{off && <><br /><em>الدفع مطفأ، ويمر الجميع مجانًا</em></>}</>}
+        act={canWrite && held.length > 0 && <button type="button" className="stg-go" onClick={() => onOpen(held[0].id)}>{heldAr(held.length)}</button>}
+        fig={(m.total > 0 || m.beforeTotal > 0) && <MonthLine m={m} />}
+        links={<>
+          <button type="button" onClick={() => setTab('settings')}>الأسعار والإعدادات</button>
+          <button type="button" onClick={() => setTab('sponsors')}>رعاية الجهات</button>
+          {isList && <ExportButton scope="payments" meta={{ kind: 'PAY', title: 'عمليات الدفع', sheet: 'العمليات', file: 'Payments' }} columns={PAY_COLS} all={allPay} filtered={rows} noun="عملية" />}
+          {tab === 'entitlements' && <ExportButton scope="entitlements" meta={{ kind: 'ENT', title: 'الحقوق', sheet: 'الحقوق', file: 'Entitlements' }} columns={ENT_COLS} all={allEnt} filtered={ents} noun="حق" />}
+        </>}
+        tabs={tabs} on={isList ? view : tab} onTab={pickTab} tabsLabel="المدفوعات بحالها" />
+      <StagePage className="pay-pg">
+        {isList && (
+          <>
+            <FilterBar calm scope="payments" state={f} set={setF} clear={() => { clearF(); setF({ view }); }} replace={(s) => replaceF(payView(s))} fields={fields} sorts={PAY_SORT_AR} quiet={['view', ...(f.mode === 'live' ? ['mode'] : [])]}
+              shown={rows.length} total={inView.length} noun="عملية" placeholder="ابحث بالاسم أو البريد أو رقم الطلب" />
+            {view === 'held' ? <Held rows={rows} canWrite={canWrite} onOpen={onOpen} />
+              : <PayRows rows={rows.slice(0, more)} view={view} canWrite={canWrite} onOpen={onOpen} onCheck={reconcile} />}
+            {view !== 'held' && rows.length > more && <button type="button" className="stg-act" onClick={() => setMore(more + PAGE)}>اعرض {Math.min(PAGE, rows.length - more)} بعدها</button>}
+            {!rows.length && (!allPay.length ? <Empty compact title="لا عمليات دفع بعد" hint="تظهر هنا كل عملية لحظة بدئها، وتتأكد بإشعار Creem." />
+              : inView.length ? <NoMatch what="عمليات" /> : <p className="pay-none">{view === 'held' ? 'لا دفعة تنتظر قرارك.' : 'لا عمليات هنا.'}</p>)}
 
-      <div className="la-subtabs">
-        {[['payments', 'العمليات'], ['requests', 'طلبات الرعاية'], ['entitlements', 'الاستحقاقات'], ['sponsors', 'رعاية الجهات'], ['settings', 'الإعداد']].map(([key, l]) => <button key={key} className={tab === key ? 'on' : ''} onClick={() => setTab(key)}>{l}</button>)}
-      </div>
+            {view === 'held' && live.length > 0 && (
+              <section className="stg-sec">
+                <div className="stg-h"><h2>آخر ما دُفع</h2><button type="button" className="stg-act" onClick={() => setF({ ...f, view: 'paid' })}>اعرض الكل</button></div>
+                <PayRows rows={sortRows(live, PAY_SORTS, '-at').slice(0, 4)} view="paid" onOpen={onOpen} />
+              </section>
+            )}
 
-      {tab === 'payments' && (
-        <FilterBar scope="payments" state={f} set={setF} clear={clearF} replace={replaceF} fields={PAY_FIELDS} presets={PAY_PRESETS} counts={presetCounts(allPay, PAY_PRESETS)}
-          shown={rows.length} total={allPay.length} noun="عملية" placeholder="بحث بالاسم أو البريد أو رقم الطلب"
-          actions={<ExportButton scope="payments" meta={{ kind: 'PAY', title: 'عمليات الدفع', sheet: 'العمليات', file: 'Payments' }} columns={PAY_COLS} all={allPay} filtered={rows} noun="عملية" />} />
-      )}
-      {tab === 'entitlements' && (
-        <FilterBar scope="entitlements" state={ef} set={setEf} clear={clearEf} replace={replaceEf} fields={ENT_FIELDS}
-          shown={ents.length} total={allEnt.length} noun="استحقاق" placeholder="بحث بالاسم أو البريد"
-          actions={<ExportButton scope="entitlements" meta={{ kind: 'ENT', title: 'الاستحقاقات', sheet: 'الاستحقاقات', file: 'Entitlements' }} columns={ENT_COLS} all={allEnt} filtered={ents} noun="استحقاق" />} />
-      )}
+            {['held', 'paid', 'all'].includes(view) && d.review?.length > 0 && (
+              <section className="stg-sec pay-review">
+                <h2>دفعوا ثم ارتبطوا بجهة راعية</h2>
+                <p className="stg-note">رعاية الجهة تغطي هذه الرسوم. الاسترداد قرارك ويتم من Creem، ويظهر هنا «مسترد» حين يصل إشعاره.</p>
+                <ul className="stg-rows pay-rows">{d.review.map((p) => (
+                  <li key={p.id}>
+                    <span className="stg-v"><bdi dir="ltr">{amountOf(p.amount_cents)}</bdi>{p.currency && p.currency !== 'USD' && <small>{p.currency}</small>}</span>
+                    <div className="stg-n"><button type="button" className="stg-open" onClick={() => onPerson?.(p.participant_id)}>{p.participants?.full_name || p.email}</button></div>
+                    <span className="stg-m">{ITEM[p.item]}</span><time className="stg-m" dateTime={p.paid_at}>{relDate(p.paid_at)}</time>
+                  </li>
+                ))}</ul>
+              </section>
+            )}
 
-      {tab === 'payments' && (
-        <section className="la-card">
-          {rows.length ? (
-            <TableWrap><table className="la-table">
-              <thead><tr><SortTh k="at" state={f} set={setF}>التاريخ</SortTh><SortTh k="who" state={f} set={setF}>المشارك</SortTh><SortTh k="item" state={f} set={setF}>البند</SortTh><SortTh k="amount" state={f} set={setF}>المبلغ</SortTh><SortTh k="status" state={f} set={setF}>الحالة</SortTh><th>المرجع</th><th /></tr></thead>
-              <tbody>{rows.map((p) => (
-                <tr key={p.id}>
-                  <td><button className="la-link" onClick={() => onOpen(p.id)} title="افتح العملية">{when(p.paid_at || p.created_at)}</button></td>
-                  <td>{p.participant_id ? <button className="la-link" onClick={() => onPerson?.(p.participant_id)}>{p.participants?.full_name || p.email}</button> : p.email}<br /><small className="la-muted" dir="ltr">{p.email}</small></td>
-                  <td>{ITEM[p.item]}{p.mode === 'test' && <small className="la-chip">اختبار</small>}</td>
-                  <td dir="ltr">{money(p.amount_cents, p.currency || 'USD')}</td>
-                  <td><span className={`la-chip ${PAY_ST[p.status]?.[1] || ''}`}>{PAY_ST[p.status]?.[0] || p.status}</span>{p.status === 'paid' && p.refund_cents > 0 && <span className="la-chip warn">استُرد منها {money(p.refund_cents, p.currency)}</span>}{overpaidOf(p) ? <span data-overpaid title="مُنح الحق، واسترداد الفرق من لوحة Creem"><span className="la-chip warn">أعلى من المطلوب</span><br /><small className="la-muted">دفع <bdi dir="ltr">{money(overpaidOf(p).paid, p.currency)}</bdi> والمطلوب <bdi dir="ltr">{money(overpaidOf(p).expected, p.currency)}</bdi></small></span> : p.note && <small className="la-muted"> {payNoteAr(p.note, p.currency || 'USD')}</small>}</td>
-                  <td><small className="la-muted" dir="ltr">{p.order_id || p.checkout_id || '·'}</small></td>
-                  <td className="la-row">{isHeld(p) && <button className="btn-sm primary" onClick={() => onOpen(p.id)}>{canWrite ? 'قرّر فيها' : 'اعرضها'}</button>}
-                    {!isHeld(p) && ['pending', 'expired'].includes(p.status) && canWrite && <button className="btn-sm ghost" onClick={() => reconcile(p)}>تحقق من Creem</button>}
-                    {creemOrderUrl(p) && <a className="btn-sm ghost" href={creemOrderUrl(p)} target="_blank" rel="noopener noreferrer" title={p.status === 'paid' ? 'الاسترداد والإيصال من لوحة Creem' : 'افتح الطلب في Creem'}>Creem ↗</a>}</td>
-                </tr>
-              ))}</tbody>
-            </table></TableWrap>
-          ) : (allPay.length ? <NoMatch what="عمليات" /> : <Empty compact title="لا عمليات دفع بعد" hint="تظهر هنا كل عملية لحظة بدئها، وتتأكد بإشعار Creem." />)}
-        </section>
-      )}
+            {allPay.length > 0 && k && (
+              <section className="stg-sec">
+                <h2>منذ البداية</h2>
+                <dl className="pay-all">
+                  <div><dt>الإيراد المؤكد</dt><dd>{amountOf(k.revenue_cents)}</dd></div>
+                  <div><dt>المسترد</dt><dd>{amountOf(k.refunds_cents)}</dd></div>
+                  <div><dt>دفعوا القياس</dt><dd>{k.assessment_paid}</dd></div>
+                  <div><dt>دفعوا البرنامج</dt><dd>{k.program_paid}{k.conversion != null && <small>{k.conversion}% ممن دفعوا القياس</small>}</dd></div>
+                  <div><dt>منح إدارية</dt><dd>{k.grants}</dd></div>
+                </dl>
+              </section>
+            )}
+          </>
+        )}
 
-      {tab === 'payments' && d.review?.length > 0 && (
-        <section className="la-card pay-review">
-          <h3>للمراجعة: دفعوا ثم ارتبطوا بجهة راعية <span className="la-chip warn">{d.review.length}</span></h3>
-          <p className="la-muted small">رعاية الجهة تغطي هذه الرسوم. الاسترداد قرارك ويتم من Creem، ويظهر هنا «مسترد» حين يصل إشعاره.</p>
-          <TableWrap><table className="la-table"><tbody>{d.review.map((p) => (
-            <tr key={p.id}><td><button className="la-link" onClick={() => onPerson?.(p.participant_id)}>{p.participants?.full_name || p.email}</button></td>
-              <td>{ITEM[p.item]}</td><td dir="ltr">{money(p.amount_cents, p.currency || 'USD')}</td><td>{when(p.paid_at)}</td></tr>
-          ))}</tbody></table></TableWrap>
-        </section>
-      )}
-
-      {tab === 'sponsors' && (
-        <section className="la-card">
-          <p className="la-muted small">قيمة الرسوم التي غطّتها كل جهة لمشاركيها، بأسعار اليوم. تفيد في الفوترة وتقارير الجهات.</p>
-          {d.sponsors?.length ? (
-            <TableWrap><table className="la-table">
-              <thead><tr><th>الجهة</th><th>مشاركون مرعيون</th><th>قيمة المغطّى</th></tr></thead>
-              <tbody>{d.sponsors.map((g) => <tr key={g.id}><td>{g.name}</td><td>{g.participants}</td><td dir="ltr">{money(g.cents)}</td></tr>)}</tbody>
-            </table></TableWrap>
-          ) : <Empty compact title="لا مشاركين مرعيين بعد" hint="تظهر هنا كل جهة ترعى مشاركيها وقيمة ما غطّته." />}
-        </section>
-      )}
-
-      {tab === 'entitlements' && (
-        <section className="la-card">
+        {tab === 'entitlements' && (
+          <>
+        <FilterBar calm scope="entitlements" state={ef} set={setEf} clear={clearEf} replace={replaceEf} fields={ENT_FIELDS} sorts={ENT_SORT_AR}
+          shown={ents.length} total={allEnt.length} noun="حق" placeholder="ابحث بالاسم أو البريد" />
           <p className="la-muted small">رعاية الجهة تُثبَّت هنا لحظة سريانها فلا تسقط إن أُوقفت الجهة لاحقًا. للمنح اليدوي افتح ملف المشارك.</p>
-          <TableWrap><table className="la-table">
-            <thead><tr><SortTh k="who" state={ef} set={setEf}>المشارك</SortTh><SortTh k="item" state={ef} set={setEf}>البند</SortTh><SortTh k="source" state={ef} set={setEf}>المصدر</SortTh><SortTh k="at" state={ef} set={setEf}>التاريخ</SortTh><SortTh k="state" state={ef} set={setEf}>الحالة</SortTh><th /></tr></thead>
-            <tbody>{!ents.length && <tr><td colSpan={6}>{allEnt.length ? <NoMatch what="استحقاقات" /> : <Empty compact title="لا حقوق مثبتة بعد" hint="يظهر هنا حق كل مشارك في البرنامج: من دفعه، أو من رعاية جهته، أو من منحة يدوية." />}</td></tr>}{ents.slice(0, 500).map((e) => (
-              <tr key={e.id} className={e.revoked_at ? 'off' : ''}>
-                <td><button className="la-link" onClick={() => onPerson?.(e.participant_id)}>{e.participants?.full_name || '·'}</button><br /><small className="la-muted" dir="ltr">{e.participants?.email}</small></td>
-                <td>{ITEM[e.item]}</td>
-                <td>{SRC[e.source] || e.source}{e.granted_by && e.source === 'admin' && <small className="la-muted"> · {e.granted_by}</small>}</td>
-                <td>{date(e.created_at)}</td>
-                <td>{e.revoked_at ? <span className="la-chip bad">مسحوب</span> : <span className="la-chip ok">ساري</span>}</td>
-                <td>{!e.revoked_at && canWrite && <button className="btn-sm ghost" onClick={() => revoke(e)}>اسحب</button>}</td>
-              </tr>
-            ))}</tbody>
-          </table></TableWrap>
-        </section>
-      )}
+          {ents.length ? (
+            <ul className="stg-rows pay-rows pay-ents" role="list" aria-label="الحقوق">
+              {ents.slice(0, more).map((e) => (
+                <li key={e.id} className={e.revoked_at ? 'off' : undefined}>
+                  <div className="stg-n"><button type="button" className="stg-open" onClick={() => onPerson?.(e.participant_id)}>{e.participants?.full_name || e.participants?.email || 'بلا اسم'}</button><small><bdi dir="ltr">{e.participants?.email}</bdi></small></div>
+                  <div className="stg-m">{ITEM[e.item]}<small>{SRC[e.source] || e.source}{e.granted_by && e.source === 'admin' && <>، <bdi dir="ltr">{e.granted_by}</bdi></>}</small></div>
+                  <div className="pay-end">
+                    {e.revoked_at ? <span className="stg-late">مسحوب</span> : canWrite ? <button type="button" className="stg-act" onClick={() => revoke(e)}>اسحبه</button> : <span className="stg-m">ساري</span>}
+                    <time className="stg-m" dateTime={e.created_at}>{relDate(e.created_at)}</time>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : allEnt.length ? <NoMatch what="حقوق" /> : <Empty compact title="لا حقوق مثبتة بعد" hint="يظهر هنا حق كل مشارك في البرنامج: من دفعه، أو من رعاية جهته، أو من منحة يدوية." />}
+          {ents.length > more && <button type="button" className="stg-act" onClick={() => setMore(more + PAGE)}>اعرض {Math.min(PAGE, ents.length - more)} بعدها</button>}
+          </>
+        )}
 
-      {tab === 'requests' && <SponsorRequests canWrite={canWrite} onPerson={onPerson} onChange={load} startOrg={start.org} startPick={!!start.pick} />}
-      {tab === 'settings' && <SettingsCard d={d} canWrite={canWrite} reload={load} />}
-    </div>
+        {tab === 'requests' && <SponsorRequests canWrite={canWrite} onPerson={onPerson} onChange={load} startOrg={start.org} startPick={!!start.pick} />}
+      </StagePage>
+    </>
+  );
+}
+
+// المعلّقة: وصل مالها ولم يُفتح بها شيء. كل واحدة بما ينقصها، والقرار في صفحتها
+function Held({ rows, canWrite, onOpen }) {
+  return (
+    <ul className="pay-held" role="list">
+      {rows.map((p) => {
+        const g = heldGap(p);
+        return (
+          <li key={p.id} data-pay={p.id}>
+            <p className="stg-m">{ITEM[p.item]}، {relDate(payAt(p))}</p>
+            <h3>{p.participants?.full_name || p.email}</h3>
+            <p className="stg-late">{heldWhyAr(p)}</p>
+            <HeldBar p={p} />
+            <p className="stg-m">{g ? <><bdi>{amountOf(g.paid)}</bdi> من <bdi>{amountOf(g.need)}</bdi></> : <>المطلوب {amountAr(p.amount_cents, p.currency)}</>}</p>
+            <button type="button" className="stg-act" onClick={() => onOpen(p.id)} aria-label={`${canWrite ? 'قرّر فيها' : 'اعرضها'}: ${p.participants?.full_name || p.email}`}>{canWrite ? 'قرّر فيها' : 'اعرضها'}</button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// أسطر العمليات: المبلغ وصاحبه وبنده ومتى. الحالة تُكتب حين لا يقولها التبويب
+function PayRows({ rows, view, canWrite, onOpen, onCheck }) {
+  const saysState = view === 'all' || view === 'open';
+  return (
+    <ul className="stg-rows pay-rows" role="list" aria-label="العمليات">
+      {rows.map((p) => {
+        const over = overpaidOf(p);
+        const heldNow = isHeld(p);
+        const marks = [
+          saysState && p.status !== 'paid' && <span key="s" className={heldNow ? 'stg-late' : undefined}>{heldNow ? 'معلّقة لقرارك' : PAY_ST[p.status]?.[0] || p.status}</span>,
+          p.mode === 'test' && <span key="t">تجريبية</span>,
+          p.status === 'paid' && p.refund_cents > 0 && <span key="r">استُرد منها {amountOf(p.refund_cents)}</span>,
+          over && <span key="o" data-overpaid className="stg-late">أعلى من المطلوب: {amountOf(over.paid)} بدل {amountOf(over.expected)}</span>,
+          p.note && !heldNow && !over && saysState && <span key="n">{payNoteAr(p.note, p.currency || 'USD')}</span>,
+        ].filter(Boolean);
+        return (
+          <li key={p.id} data-pay={p.id}>
+            <span className="stg-v"><bdi dir="ltr">{amountOf(p.amount_cents)}</bdi>{p.currency && p.currency !== 'USD' && <small>{p.currency}</small>}</span>
+            <div className="stg-n"><button type="button" className="stg-open" title="افتح العملية" onClick={() => onOpen(p.id)}>{p.participants?.full_name || p.customer_name || p.email}</button>
+              {p.participants?.full_name && saysState && <small><bdi dir="ltr">{p.email}</bdi></small>}</div>
+            <div className="stg-m">{ITEM[p.item]}{marks.length > 0 && <small>{marks.map((x, i) => <React.Fragment key={x.key}>{i > 0 && '، '}{x}</React.Fragment>)}</small>}</div>
+            <div className="pay-end">
+              {!heldNow && ['pending', 'expired'].includes(p.status) && canWrite && onCheck && <button type="button" className="stg-act" onClick={() => onCheck(p)}>تحقق من Creem</button>}
+              <time className="stg-m" dateTime={payAt(p)} title={when(payAt(p))}>{relDate(payAt(p))}</time>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// قيمة ما غطّته كل جهة بأسعار اليوم، للفوترة وتقارير الجهات
+function Sponsors({ list, onBack }) {
+  return (
+    <>
+      <Stage low plain title="رعاية الجهات" back={{ label: 'المدفوعات', onClick: onBack }} say={list.length ? 'ما غطّته كل جهة لمشاركيها' : 'لا مشاركين مرعيين بعد'} sub="بأسعار اليوم، وتفيد في الفوترة وتقارير الجهات" />
+      <StagePage className="pay-pg">
+        {list.length ? (
+          <TableWrap><table className="la-table">
+            <thead><tr><th>الجهة</th><th>مشاركون مرعيون</th><th>قيمة المغطّى</th></tr></thead>
+            <tbody>{list.map((g) => <tr key={g.id}><td>{g.name}</td><td>{g.participants}</td><td><bdi dir="ltr">{money(g.cents)}</bdi></td></tr>)}</tbody>
+          </table></TableWrap>
+        ) : <p className="pay-none">تظهر هنا كل جهة ترعى مشاركيها وقيمة ما غطّته.</p>}
+      </StagePage>
+    </>
   );
 }
 

@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { badgeLabel, badgesOf, badgeText, groupBadge, leadersTotal, newContacts, tabBadge, visiblePoll } from './pending.js';
+import { badgeLabel, badgesOf, badgeText, contactCounts, groupBadge, leadersTotal, tabBadge, visiblePoll } from './pending.js';
 import { INBOX_KINDS, inboxOf } from '../../supabase/functions/leaders-api/inbox.js';
 
 const NOW = Date.parse('2026-11-13T12:00:00Z');
 const old = '2026-11-01T12:00:00Z', fresh = '2026-11-13T10:00:00Z';
 
 describe('ما ينتظر القرار: العدّ الواحد من صندوق «ينتظرني»', () => {
-  it('طلبات التواصل الجديدة وحدها', () => {
-    expect(newContacts([{ status: 'new' }, { status: 'read' }, {}])).toBe(2);
-    expect(newContacts(null)).toBe(0);
+  it('طلبات التواصل: ما ينتظر ردًا وفي وقته، جديدًا أو مقروءًا، والمتأخر وحده', () => {
+    expect(contactCounts([{ status: 'new' }, { status: 'read' }, { status: 'replied' }, {}]).contacts).toBe(3);
+    expect(contactCounts([{ status: 'read', created_at: '2026-01-04T08:00:00Z' }])).toMatchObject({ contacts: 0, contactsLate: 1 });
+    expect(contactCounts(null)).toEqual({ contacts: 0, contactsLate: 0, contactsNext: null });
   });
 
   it('طلب الرعاية يتأخر بعد يومي عمل كما وُعد المشارك، والجمعة والسبت لا يُحسبان', () => {

@@ -1,26 +1,26 @@
 // ════════════════════════════════════════════════════════════════
-// طلبات التواصل: بطاقات مرشِّحة، بحث وفلاتر، جدول بصفحات يُتنقل فيه بالأسهم، ولوحة معاينة (درج على الهاتف)
+// طلبات التواصل: الطلب المفتوح رسالة تُقرأ ويُرد عليها في مكانها، والقائمة عمود بجوارها يُتنقل فيه بالأسهم (درج على الهاتف)
 // ════════════════════════════════════════════════════════════════
 import { PageHeader } from '../PageHeader.jsx';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { call, fmtDate } from '../api.js';
 import { relDate, riyadhFull, timeOnly } from '../dates.js';
 import ExportButton from '../ExportButton.jsx';
-import FilterBar, { FilterCards, SortTh, useFilters } from '../FilterBar.jsx';
-import { awaitingAr, cardCounts, CONTACT_CARDS, CONTACT_FIELDS, CONTACT_KEYS, filterContacts, INTEREST_AR, interestShort, isLate, mailto, PAGE_SIZE, pageList, SOURCE_AR, sourceTone, STATUS_AR } from '../contacts.js';
+import FilterBar, { useFilters } from '../FilterBar.jsx';
+import { awaitingAr, CONTACT_FIELDS, CONTACT_KEYS, CONTACT_SORT_AR, CONTACT_TABS, contactsHead, filterContacts, INTEREST_AR, interestShort, isLate, mailto, PAGE_SIZE, pageList, rowState, SOURCE_AR, STATUS_AR, tabCounts } from '../contacts.js';
 import { Icon } from '../icons.jsx';
-import { Empty, LoadError, NoMatch, SkeletonRows, useCopy, useEscape, useUI, useWide } from '../ui.jsx';
+import { Stage, StagePage } from '../Stage.jsx';
+import { Empty, LoadError, NoMatch, useCopy, useEscape, useUI, useWide } from '../ui.jsx';
 import { announceContacts } from '../pending.js';
+import { whatsappUrl } from '../../../supabase/functions/leaders-api/payments-ledger.js';
 
 // يبقى الطلب مفتوحًا هذه المدة قبل أن يُعلَّم مقروءًا: المرور بالأسهم لا يعلّم شيئًا ولا يرسل طلبًا لكل صف
 export const READ_AFTER_MS = 1500;
-const COLS = 6;
 export const READ_ONLY_AR = 'للقراءة فقط: لا تملك تغيير حالة الطلب في هذه الجلسة.';
 
-// زر نسخ بأيقونة ظاهرة دائمًا (في اللوحة وحدها). الإعلان «نُسخ البريد» دون عرض البريد
+// زر نسخ بأيقونة ظاهرة دائمًا. الإعلان «نُسخ البريد» دون عرض البريد
 function CopyBtn({ text, what }) {
   const copy = useCopy();
-  if (!text) return null;
   return (
     <button type="button" className="icon-btn" aria-label={`نسخ ${what}`} title={`نسخ ${what}`} onClick={() => copy(text, `نُسخ ${what}`, { reveal: false })}>
       <Icon name="copy" />
@@ -28,93 +28,95 @@ function CopyBtn({ text, what }) {
   );
 }
 
-// وسم الانتظار: يظهر بعد المهلة لطلب لم يُرد عليه، بأيقونة ونص لا بلون وحده
-function LateTag({ r }) {
-  if (!isLate(r)) return null;
-  return <span className="tag tag-warn"><Icon name="clock" size={13} />بانتظار الرد منذ {awaitingAr(r)}</span>;
-}
+// مسودة الرد تبقى في هذا التبويب حتى يُرسل: التنقل بين الطلبات أو الصفحات لا يمحو ما كُتب
+const draftKey = (id) => `la.ct.reply.${id}`;
+const readDraft = (id) => { try { return sessionStorage.getItem(draftKey(id)) || ''; } catch { return ''; } };
+const saveDraft = (id, t) => { try { if (t.trim()) sessionStorage.setItem(draftKey(id), t); else sessionStorage.removeItem(draftKey(id)); } catch { /* تخزين ممتلئ أو ممنوع */ } };
 
-// تفاصيل الطلب: واحدة للوحة المعاينة على الشاشة العريضة وللدرج على الهاتف، والرسالة أولها
-function Details({ r, onStatus }) {
-  const { confirm } = useUI();
-  const link = mailto(r);
-  const reply = async () => {
-    window.open(link, '_blank', 'noopener');
-    if (r.status === 'replied') return;
-    if (await confirm('هل أرسلت الرد؟', { ok: 'نعم، علّمه «تم الرد»' })) onStatus(r.id, 'replied');
+function Reply({ r, waits, onSent, onStatus }) {
+  const { toast } = useUI();
+  const [text, setText] = useState(() => readDraft(r.id));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const box = useRef(null);
+  const errId = useId();
+  const type = (t) => { setText(t); saveDraft(r.id, t); if (err) setErr(''); };
+  const send = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    if (!text.trim()) { setErr('اكتب ردك أولًا.'); return box.current?.focus(); }
+    setBusy(true);
+    const res = await call('reply-contact', { id: r.id, text });
+    setBusy(false);
+    if (!res.success) return setErr(res.message || 'تعذّر إرسال الرد، ونصك باقٍ هنا. حاول مرة أخرى.');
+    type('');
+    toast(res.marked === false ? 'أُرسل الرد، ولم تتغير الحالة. غيّرها من «غيّر الحالة».' : 'أُرسل الرد بالبريد');
+    onSent(r.id, res.marked !== false);
   };
   return (
-    <div className="drawer-body">
-      <LateTag r={r} />
-      <div className="detail-section">
-        <div className="detail-section-title">الرسالة</div>
-        {/* نص فقط: لا تتحول الروابط داخل الرسالة إلى روابط قابلة للنقر */}
-        {r.message ? <div className="ct-msg" data-contact-message>{r.message}</div> : <p className="la-muted">لم يكتب رسالة.</p>}
+    <form className="msg-reply" onSubmit={send}>
+      <textarea ref={box} dir={text.trim() ? 'auto' : 'rtl'} rows={4} value={text} maxLength={4000} disabled={busy} onChange={(e) => type(e.target.value)} placeholder="اكتب ردك…" aria-label={`ردك على ${r.name}`} aria-invalid={!!err || undefined} aria-describedby={err ? errId : undefined} />
+      {err && <p id={errId} className="stg-late" role="alert">{err}</p>}
+      <div className="stg-line-acts">
+        <button type="submit" className="stg-do" disabled={busy}>{busy ? 'يُرسل الرد…' : 'أرسل الرد'}</button>
+        {waits && <button type="button" className="stg-act" onClick={() => onStatus(r.id, 'replied')}>تم الرد خارج اللوحة</button>}
       </div>
-      <div className="detail-section">
-        <div className="detail-section-title">بيانات المتواصل</div>
-        <div className="detail-row"><span className="detail-key">الاسم</span><span className="detail-val">{r.name}</span></div>
-        <div className="detail-row"><span className="detail-key">الجهة</span><span className="detail-val">{r.organization || '—'}</span></div>
-        <div className="detail-row"><span className="detail-key">البريد</span><span className="detail-val ltr">{r.email ? <>{r.email} <CopyBtn text={r.email} what="البريد" /></> : <span className="la-muted">للإدارة الكاتبة وحدها</span>}</span></div>
-        <div className="detail-row"><span className="detail-key">الجوال</span><span className="detail-val ltr">{r.phone ? <>{r.phone} <CopyBtn text={r.phone} what="الجوال" /></> : <span className="la-muted">للإدارة الكاتبة وحدها</span>}</span></div>
-      </div>
-      <div className="detail-section">
-        <div className="detail-section-title">تفاصيل الطلب</div>
-        <div className="detail-row"><span className="detail-key">نوع الطلب</span><span className="detail-val">{INTEREST_AR[r.interest] || r.interest}</span></div>
-        <div className="detail-row"><span className="detail-key">المصدر</span><span className="detail-val">{SOURCE_AR[r.product] || r.product || 'غير محدد'}</span></div>
-        <div className="detail-row"><span className="detail-key">التاريخ</span><span className="detail-val">{fmtDate(r.created_at)}</span></div>
-        {r.context && (
-          <div className="ct-ctx">
-            <div className="ct-ctx-l">السياق الإضافي</div>
-            <div className="context-box">{r.context}</div>
-          </div>
-        )}
-      </div>
-      <div className="detail-section">
-        <div className="detail-section-title">تغيير الحالة</div>
-        <div className="status-changer">
-          {Object.keys(STATUS_AR).map((s) => (
-            <button key={s} type="button" className={`status-btn ${s}${r.status === s ? ' active' : ''}`} aria-pressed={r.status === s} onClick={() => onStatus(r.id, s)}>{STATUS_AR[s]}</button>
-          ))}
-        </div>
-        {r.status !== 'new' && (
-          <button type="button" className="flt-link ct-unread" onClick={() => onStatus(r.id, 'new', false, true)}><Icon name="unread" size={14} /> علّمه غير مقروء</button>
-        )}
-      </div>
-      {link
-        ? <button type="button" className="reply-btn" onClick={reply}><Icon name="mail" /> إرسال رد بالبريد</button>
-        : <p className="la-muted">البريد غير صالح للرد المباشر، فانسخه وتحقق منه.</p>}
-    </div>
+    </form>
   );
 }
 
-function Drawer({ r, onClose, onStatus }) {
-  useEscape(onClose);
+// الطلب المفتوح: من أين ومتى، ثم صاحبه، ثم رسالته، ثم وسائل التواصل معه، ثم الرد. واحد للعمود الواسع وللدرج على الهاتف
+function Letter({ r, canWrite, onStatus, onSent, TitleTag = 'h2', titleId }) {
+  const { confirm } = useUI();
+  const link = mailto(r);
+  const wa = whatsappUrl(r.phone);
+  const waits = r.status === 'new' || r.status === 'read';
+  const [again, setAgain] = useState(false);
+  useEffect(() => setAgain(false), [r.id]);
+  const byMail = async () => {
+    window.open(link, '_blank', 'noopener');
+    if (!waits || !canWrite) return;
+    if (await confirm('هل أرسلت الرد؟', { ok: 'نعم، علّمه «تم الرد»' })) onStatus(r.id, 'replied');
+  };
   return (
     <>
-      <div className="drawer-overlay open" onClick={onClose} />
-      <aside className="drawer open" role="dialog" aria-modal="true" aria-label={`تفاصيل طلب ${r.name}`}>
-        <div className="drawer-handle" />
-        <div className="drawer-header">
-          <div className="drawer-title-wrap"><div className="drawer-label">طلب تواصل</div><div className="drawer-title">{r.name}</div></div>
-          <button type="button" className="drawer-close" onClick={onClose} aria-label="إغلاق"><Icon name="close" /></button>
+      <p className="stg-m">{INTEREST_AR[r.interest] || r.interest || 'طلب تواصل'}، <time dateTime={r.created_at} title={riyadhFull(r.created_at)}>{fmtDate(r.created_at)}</time>، من {SOURCE_AR[r.product] || r.product || 'مصدر غير محدد'}</p>
+      <TitleTag id={titleId} className="msg-who">{r.name}{r.organization ? `، ${r.organization}` : ''}</TitleTag>
+      {isLate(r) && <p className="stg-late">ينتظر الرد منذ {awaitingAr(r)}</p>}
+      {/* نص فقط: لا تتحول الروابط داخل الرسالة إلى روابط قابلة للنقر */}
+      {r.message ? <div className="ct-msg" dir="auto" data-contact-message>{r.message}</div> : <p className="ct-msg stg-m">لم يكتب رسالة.</p>}
+      {r.context && <div className="msg-ctx"><h3>السياق الإضافي</h3><p dir="auto">{r.context}</p></div>}
+      <div className="msg-reach">
+        {r.email ? <span><bdi dir="ltr">{r.email}</bdi><CopyBtn text={r.email} what="البريد" /></span> : <span className="stg-m">البريد للإدارة الكاتبة وحدها</span>}
+        {r.phone ? <span><bdi dir="ltr">{r.phone}</bdi><CopyBtn text={r.phone} what="الجوال" /></span> : !r.email && <span className="stg-m">الجوال للإدارة الكاتبة وحدها</span>}
+        {link && <button type="button" className="stg-act" onClick={byMail}>رد من بريدك</button>}
+        {wa && <a className="stg-act" href={wa} target="_blank" rel="noreferrer">واتساب</a>}
+      </div>
+      {r.email && !link && <p className="stg-m">البريد غير صالح للرد المباشر، فانسخه وتحقق منه.</p>}
+      {canWrite && link && (waits || again
+        ? <Reply key={r.id} r={r} waits={waits} onSent={onSent} onStatus={onStatus} />
+        : <div className="msg-done stg-line-acts"><p>{r.status === 'replied' ? 'تم الرد على هذا الطلب.' : 'الطلب مؤرشف.'}</p><button type="button" className="stg-act" onClick={() => setAgain(true)}>اكتب ردًا آخر</button></div>)}
+      <details className="msg-status" key={`s${r.id}`}>
+        <summary>غيّر الحالة</summary>
+        <div className="stg-line-acts" role="group" aria-label="حالة الطلب">
+          {Object.keys(STATUS_AR).filter((s) => s !== 'new').map((s) => (
+            <button key={s} type="button" className={`status-btn ${s}${r.status === s ? ' active' : ''}`} aria-pressed={r.status === s} onClick={() => onStatus(r.id, s)}>{STATUS_AR[s]}</button>
+          ))}
+          {r.status !== 'new' && <button type="button" className="status-btn" onClick={() => onStatus(r.id, 'new', false, true)}>علّمه غير مقروء</button>}
         </div>
-        <Details r={r} onStatus={onStatus} />
-      </aside>
+      </details>
     </>
   );
 }
 
-// لوحة المعاينة بجوار القائمة على الشاشة العريضة: غير حاجبة، ولا تظهر إلا حين يُختار طلب
-function Pane({ r, onClose, onStatus }) {
-  useEscape(onClose, !!r);
+function Drawer({ r, onClose, ...rest }) {
+  useEscape(onClose);
+  const box = useRef(null);
+  useEffect(() => { box.current?.querySelector('.stg-back')?.focus(); }, []);
   return (
-    <aside className="ct-pane" aria-label={`معاينة طلب ${r.name}`}>
-      <div className="ct-pane-h">
-        <div className="drawer-title-wrap"><div className="drawer-label">طلب تواصل</div><div className="drawer-title">{r.name}</div></div>
-        <button type="button" className="drawer-close" onClick={onClose} aria-label="إغلاق المعاينة"><Icon name="close" /></button>
-      </div>
-      <Details r={r} onStatus={onStatus} />
+    <aside ref={box} className="msg-sheet stg-pg" role="dialog" aria-modal="true" aria-label={`تفاصيل طلب ${r.name}`}>
+      <button type="button" className="stg-back" onClick={onClose}><Icon name="chevron" className="ico-prev" />كل الطلبات</button>
+      <Letter r={r} {...rest} />
     </aside>
   );
 }
@@ -136,19 +138,19 @@ export default function Contacts({ canWrite = true }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [updated, setUpdated] = useState(null);
-  const [f, setF, clearF, replaceF] = useFilters(CONTACT_KEYS, {}, { scope: 'contacts' });
+  const [f, setF, clearF, replaceF] = useFilters(CONTACT_KEYS, {}, { scope: 'contacts', defaults: { status: 'open' } });
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState(null);
   const [focusId, setFocusId] = useState(null);
   const [live, setLive] = useState('');
   const wide = useWide();
-  const tbody = useRef(null);
+  const listRef = useRef(null);
   const pendingFocus = useRef(null);   // 'first' | 'last' بعد تقليب الصفحة بالأسهم
   const markedRef = useRef(null);      // آخر طلب عُلّم (أو أُعيد غير مقروء) في هذا الفتح
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
 
-  // التحميل الأول يعرض هيكل صفوف، والتحديث بعده في الخلفية: لا يمسح الصفوف ولا يغلق اللوحة
+  // التحميل الأول يعرض هيكل صفوف، والتحديث بعده في الخلفية: لا يمسح الصفوف ولا يغلق الطلب المفتوح
   const load = useCallback(async () => {
     setError('');
     setBusy(true);
@@ -159,16 +161,21 @@ export default function Contacts({ canWrite = true }) {
     setUpdated(new Date());
   }, []);
   useEffect(() => { load(); }, [load]);
-  // عدد الجديد على شارة السياق يتبع ما في الشاشة، ومنه تغيير الحالة
+  // عدد الجديد على القائمة الجانبية يتبع ما في الشاشة، ومنه تغيير الحالة
   useEffect(() => { if (rows) announceContacts(rows); }, [rows]);
 
   const all = rows || [];
+  const firstLoad = !rows;
   const list = useMemo(() => filterContacts(all, f), [all, f]);
   const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const cur = Math.min(page, pages);
   const shown = list.slice((cur - 1) * PAGE_SIZE, cur * PAGE_SIZE);
-  const counts = cardCounts(all);
   useEffect(() => { setPage(1); }, [f]);   // أي تغيير في الفلترة أو الفرز يعيد إلى الصفحة الأولى
+  const counts = tabCounts(all);
+  // «جديد» و«مقروء» من التصفية جزء من «بلا رد»، فيبقى تبويبه مضاءً والرقاقة تقول أيهما
+  const isTab = CONTACT_TABS.some(([k]) => k === (f.status || ''));
+  const tab = isTab ? f.status || '' : 'open';
+  const inTab = isTab ? counts[tab] : all.filter((r) => r.status === f.status).length;
 
   // تغيير الحالة: تحديث متفائل ثم تراجع إن فشل الخادم
   const setStatus = async (id, status, silent = false, force = false) => {
@@ -184,7 +191,10 @@ export default function Contacts({ canWrite = true }) {
     }
     if (!silent) toast(`تم تغيير الحالة إلى: ${STATUS_AR[status]}`);
   };
+  const sent = (id, marked) => { if (marked) setRows((rs) => rs.map((r) => (r.id === id ? { ...r, status: 'replied' } : r))); };
   const opened = all.find((r) => r.id === openId);
+  // الشاشة الواسعة لا تترك مكان الرسالة خاليًا: أول القائمة معروض حتى يُختار غيره، وعرضه وحده لا يعلّمه مقروءًا
+  const reading = opened || (wide ? shown[0] : null);
 
   // التعليم بالمقروء مؤجل: بعد READ_AFTER_MS من بقاء الطلب مفتوحًا، ومرة واحدة لكل فتح
   useEffect(() => {
@@ -197,7 +207,7 @@ export default function Contacts({ canWrite = true }) {
     return () => clearTimeout(t);
   }, [openId, canWrite]); // eslint-disable-line
 
-  const focusRow = (id) => { setFocusId(id); requestAnimationFrame(() => tbody.current?.querySelector(`[data-ct-id="${CSS.escape(String(id))}"]`)?.focus()); };
+  const focusRow = (id) => { setFocusId(id); requestAnimationFrame(() => listRef.current?.querySelector(`[data-ct-id="${CSS.escape(String(id))}"]`)?.focus()); };
   const open = (r) => { setOpenId(r.id); setFocusId(r.id); setLive(`الطلب ${r.name}${r.organization ? `، ${r.organization}` : ''}`); };
   const close = () => { const id = openId; setOpenId(null); if (id != null) focusRow(id); };
 
@@ -212,7 +222,7 @@ export default function Contacts({ canWrite = true }) {
 
   // الأسهم (وj وk) تنقل بين الصفوف المعروضة وتفتح ما تصل إليه، وتقلب الصفحة عند الحدود
   const onKey = (e) => {
-    if (!wide || e.altKey || e.ctrlKey || e.metaKey || !e.target.matches?.('.ct-open')) return;   // التنقل بالأسهم للوحة المعاينة وحدها
+    if (!wide || e.altKey || e.ctrlKey || e.metaKey || !e.target.matches?.('.ct-open')) return;   // التنقل بالأسهم والرسالة ظاهرة بجوار القائمة وحده
     const down = e.key === 'ArrowDown' || e.key === 'j';
     const up = e.key === 'ArrowUp' || e.key === 'k';
     if (!down && !up) return;
@@ -226,73 +236,72 @@ export default function Contacts({ canWrite = true }) {
   };
   // الصف ذو التركيز الدائر: المختار، أو أول صف ظاهر
   const tabId = shown.some((r) => r.id === focusId) ? focusId : shown[0]?.id;
+  const head = contactsHead(all);
+  const nothing = !firstLoad && !list.length && !error;
+  const filtered = !!(f.q || f.source || f.late || !isTab);
 
-  const firstLoad = !rows;
-  return (
-    <div className="dash-body calm">
-      <PageHeader eyebrow="الوارد من الموقع" title="طلبات التواصل" desc="جميع الطلبات الواردة من المنظومة"
-        actions={<div className="last-updated">{updated ? `آخر تحديث: ${timeOnly(updated)}` : '—'}</div>} />
-
-      <FilterCards cards={CONTACT_CARDS} field="status" state={f} set={setF} counts={counts} loading={firstLoad} label="ترشيح بالحالة" clearLabel="عرض الكل" total={all.length} />
-
-      <FilterBar scope="contacts" state={f} set={setF} clear={clearF} replace={replaceF} fields={CONTACT_FIELDS}
-        shown={list.length} total={all.length} noun="طلب" placeholder="بحث بالاسم أو البريد أو الجهة..."
-        actions={<>
-          <ExportButton scope="contacts" meta={{ kind: 'CNT', title: 'طلبات التواصل', sheet: 'الطلبات', file: 'Contacts' }} columns={CONTACT_COLS} all={all} filtered={list} noun="طلب" />
-          <button className="refresh-btn" type="button" onClick={load} aria-busy={busy} disabled={busy}>
-            <Icon name="refresh" className={busy ? 'ico-spin' : ''} /> {busy && !firstLoad ? 'جارٍ التحديث…' : 'تحديث'}
-          </button>
-        </>} />
-
+  const listing = (
+    <div className="msg-list">
+      <FilterBar calm scope="contacts" state={f} set={setF} clear={clearF} replace={replaceF} fields={CONTACT_FIELDS} sorts={CONTACT_SORT_AR} quiet={isTab ? ['status'] : []}
+        known={!firstLoad} shown={list.length} total={inTab} noun="طلب" placeholder="ابحث بالاسم أو الجهة" />
       {error && <LoadError message={error} onRetry={load} stale={all.length > 0} />}
-      <div className="sr-only" aria-live="polite" aria-atomic="true">{live}</div>
-
-      <div className={wide && opened ? 'ct-split' : undefined}>
-      <div className="table-wrap" aria-busy={busy}>
-        <table className="data-table t24 ct-table">
-          <thead><tr><SortTh k="name" state={f} set={setF}>الاسم</SortTh><SortTh k="org" state={f} set={setF}>الجهة</SortTh><th scope="col">نوع الطلب</th><th scope="col">المصدر</th><SortTh k="date" state={f} set={setF}>التاريخ</SortTh><SortTh k="status" state={f} set={setF}>الحالة</SortTh></tr></thead>
-          <tbody ref={tbody} onKeyDown={onKey}>
-            {firstLoad ? <SkeletonRows rows={6} cols={COLS} />
-              : !list.length ? (
-                error ? null : <tr><td colSpan={COLS}>{all.length ? <NoMatch what="طلبات" /> : <Empty compact title="لا طلبات تواصل بعد" hint="يظهر هنا كل طلب يصل من الموقع أو صفحة القادة أو مقياس الجاهزية." />}</td></tr>
-              ) : shown.map((r) => {
-                const isNew = r.status === 'new';
-                return (
-                  <tr key={r.id} className={`${r.id === openId ? 'ct-on' : ''}${isNew ? ' ct-new' : ''}`} onClick={() => open(r)}>
-                    <td>
-                      {/* الفتح بزر صريح (لا صف بدور زر)، بتركيز دائر: Tab يدخل الجدول مرة والأسهم تتنقل داخله */}
-                      <button type="button" className="ct-open" data-ct-id={r.id} tabIndex={r.id === tabId ? 0 : -1} aria-current={r.id === openId ? 'true' : undefined}
-                        onClick={(e) => { e.stopPropagation(); open(r); }}>
-                        {isNew && <span className="ct-dot" aria-hidden="true" />}{isNew && <span className="sr-only">جديد: </span>}{r.name}
-                      </button>
-                    </td>
-                    <td className="ct-org">{r.organization || '—'}</td>
-                    <td><span className="interest-badge" title={INTEREST_AR[r.interest] || undefined}>{interestShort(r.interest)}</span></td>
-                    <td><span className={`source-badge ${sourceTone(r.product)}`}>{SOURCE_AR[r.product] || r.product || 'غير محدد'}</span></td>
-                    <td className="ct-date"><time dateTime={r.created_at} title={riyadhFull(r.created_at)}>{relDate(r.created_at)}</time><span className="sr-only"> ({riyadhFull(r.created_at)})</span></td>
-                    <td><span className={`status-badge ${r.status}`}>{STATUS_AR[r.status] || r.status}</span>{isLate(r) && <span className="tag tag-warn tag-sm" title={`بانتظار الرد منذ ${awaitingAr(r)}`}><Icon name="clock" size={12} /><span aria-hidden="true">{awaitingAr(r)}</span><span className="sr-only">بانتظار الرد منذ {awaitingAr(r)}</span></span>}</td>
-                  </tr>
-                );
-              })}
-          </tbody>
-        </table>
-        {pages > 1 && (
-          <nav className="pagination" aria-label="الصفحات">
-            <span>{(cur - 1) * PAGE_SIZE + 1}–{Math.min(cur * PAGE_SIZE, list.length)} من {list.length}</span>
-            <div className="page-btns">
-              <button type="button" className="page-btn" disabled={cur === 1} onClick={() => setPage(cur - 1)} aria-label="السابقة"><Icon name="chevron" className="ico-prev" /></button>
-              {pageList(cur, pages).map((p, i) => (p === '…'
-                ? <span key={`g${i}`} className="page-gap">…</span>
-                : <button type="button" key={p} className={`page-btn${p === cur ? ' active' : ''}`} aria-current={p === cur ? 'page' : undefined} onClick={() => setPage(p)}>{p}</button>))}
-              <button type="button" className="page-btn" disabled={cur === pages} onClick={() => setPage(cur + 1)} aria-label="التالية"><Icon name="chevron" className="ico-next" /></button>
-            </div>
-          </nav>
-        )}
-      </div>
-      {wide && opened && <Pane r={opened} onClose={close} onStatus={setStatus} />}
-      </div>
-
-      {opened && !wide && <Drawer r={opened} onClose={close} onStatus={setStatus} />}
+      <ul ref={listRef} role="list" onKeyDown={onKey} aria-label="الطلبات" aria-busy={busy}>
+        {firstLoad ? [0, 1, 2, 3].map((i) => <li key={i} aria-hidden="true"><span className="sk" /></li>)
+          : shown.map((r) => {
+            const isNew = r.status === 'new';
+            const st = rowState(r);
+            return (
+              <li key={r.id} className={`${reading?.id === r.id ? 'ct-on' : ''}${isNew ? ' ct-new' : ''}`}>
+                {/* الفتح بزر صريح بتركيز دائر: Tab يدخل القائمة مرة والأسهم تتنقل داخلها */}
+                <button type="button" className="ct-open" data-ct-id={r.id} tabIndex={r.id === tabId ? 0 : -1} aria-current={reading?.id === r.id ? 'true' : undefined} onClick={() => open(r)}>
+                  {isNew && <span className="sr-only">جديد: </span>}{r.name}
+                </button>
+                <span className={`msg-st ${st.tone}`}>{st.text}</span>
+                <small>{(r.message || '').trim().slice(0, 90) || r.organization || interestShort(r.interest)}</small>
+                <time dateTime={r.created_at} title={riyadhFull(r.created_at)}>{relDate(r.created_at)}</time>
+              </li>
+            );
+          })}
+      </ul>
+      {pages > 1 && (
+        <nav className="pagination" aria-label="الصفحات">
+          <span>{(cur - 1) * PAGE_SIZE + 1} إلى {Math.min(cur * PAGE_SIZE, list.length)} من {list.length}</span>
+          <div className="page-btns">
+            <button type="button" className="page-btn" disabled={cur === 1} onClick={() => setPage(cur - 1)} aria-label="السابقة"><Icon name="chevron" className="ico-prev" /></button>
+            {pageList(cur, pages).map((p, i) => (p === '…'
+              ? <span key={`g${i}`} className="page-gap">…</span>
+              : <button type="button" key={p} className={`page-btn${p === cur ? ' active' : ''}`} aria-current={p === cur ? 'page' : undefined} onClick={() => setPage(p)}>{p}</button>))}
+            <button type="button" className="page-btn" disabled={cur === pages} onClick={() => setPage(cur + 1)} aria-label="التالية"><Icon name="chevron" className="ico-next" /></button>
+          </div>
+        </nav>
+      )}
+      {nothing && !wide && <Nothing all={all.length} filtered={filtered} tab={tab} onAll={() => setF({ status: '' })} />}
     </div>
   );
+  return (
+    <div className="dash-body stg-body">
+      <PageHeader title="طلبات التواصل" />
+      <Stage low title="طلبات التواصل" busy={firstLoad} say={firstLoad ? 'نقرأ الطلبات' : error && !all.length ? 'تعذّرت قراءة الطلبات' : head.late ? <>{head.text}، <em className="stg-late">{head.late}</em></> : head.text}
+        links={<>
+          <ExportButton scope="contacts" meta={{ kind: 'CNT', title: 'طلبات التواصل', sheet: 'الطلبات', file: 'Contacts' }} columns={CONTACT_COLS} all={all} filtered={list} noun="طلب" />
+          <button type="button" onClick={load} aria-busy={busy} disabled={busy} title={updated ? `آخر تحديث: ${timeOnly(updated)}` : undefined}>{busy && !firstLoad ? 'جارٍ التحديث…' : 'تحديث'}</button>
+        </>}
+        tabs={CONTACT_TABS.map(([key, label]) => ({ key, label, n: firstLoad ? null : counts[key] }))} on={tab} onTab={(k) => { setOpenId(null); setF({ status: k }); }} tabsLabel="الطلبات بحالتها" />
+      <div className="sr-only" aria-live="polite" aria-atomic="true">{live}</div>
+      {wide ? (
+        <StagePage className="msg" sideLabel="قائمة الطلبات" side={listing}>
+          {reading ? <article className="msg-letter" aria-labelledby="msg-who"><Letter r={reading} canWrite={canWrite} onStatus={setStatus} onSent={sent} titleId="msg-who" /></article>
+            : nothing ? <Nothing all={all.length} filtered={filtered} tab={tab} onAll={() => setF({ status: '' })} /> : null}
+        </StagePage>
+      ) : <StagePage className="msg">{listing}</StagePage>}
+      {opened && !wide && <Drawer r={opened} onClose={close} canWrite={canWrite} onStatus={setStatus} onSent={sent} />}
+    </div>
+  );
+}
+
+// القائمة الخالية تقول سببها: لا طلبات أصلًا، أو لا شيء يطابق البحث، أو التبويب نفسه خالٍ
+function Nothing({ all, filtered, tab, onAll }) {
+  if (!all) return <Empty compact title="لا طلبات تواصل بعد" hint="يظهر هنا كل طلب يصل من الموقع أو صفحة القادة أو مقياس الجاهزية." />;
+  if (filtered) return <NoMatch what="طلبات" />;
+  return <div className="msg-none"><p>{tab === 'open' ? 'لا طلب ينتظر ردك الآن.' : 'لا طلبات هنا.'}</p><button type="button" className="stg-act" onClick={onAll}>اعرض كل الطلبات</button></div>;
 }

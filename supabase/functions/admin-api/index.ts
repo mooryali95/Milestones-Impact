@@ -11,6 +11,7 @@ import { bdi, MAIL_FROM_DEFAULT, mailButton, mailCode, type MailKind, mailNote, 
 import { SITES } from "../_shared/sites.js";
 import { hasSecondFactor } from "../_shared/second_factor.js";
 import { contactForRole } from "../_shared/contact-mask.js";
+import { REPLY_MAX, REPLY_SUBJECT, replyFail, replyHtml, replyText, replyTo } from "./contact_reply.ts";
 import { issueTimes, slideExpiry } from "../_shared/admin-session.js";
 import { STEP_UP_ACTIONS, stepUp, writeAccess } from "./step_up.ts";
 import { claimTotpStep, consumeEmailOtp, reserveAttempt, resetTotpStep } from "./login_guard.ts";
@@ -48,7 +49,7 @@ const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
 const ROLES = ["super_admin", "admin", "viewer"];
 // المراقب يقرأ فقط؛ هذه الإجراءات تكتب.
-const WRITE_ACTIONS = ["unlock-reg", "update-reg", "save-process", "save-content", "update-contact"];
+const WRITE_ACTIONS = ["unlock-reg", "update-reg", "save-process", "save-content", "update-contact", "reply-contact"];
 const CONTACT_STATUSES = ["new", "read", "replied", "archived"];
 
 // رد واحد لكل بريد، مسجّلًا كان أم لا، كي لا يكشف من هم المدراء.
@@ -855,6 +856,29 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       if (error) throw error;
       await audit("update-contact", { id, updates });
       return json({ success: true });
+    }
+
+    // الرد من اللوحة: يصل بريد صاحب الطلب المحفوظ عندنا لا عنوانًا يرسله العميل، ثم يصير الطلب «تم الرد». الرسالة نفسها لا تصل مرتين
+    // خلال يوم ولو أُعيد الطلب (مفتاح من الطلب ونصه)، ونص الرد لا يُحفظ ولا يُسجَّل
+    if (action === "reply-contact") {
+      const id = String(body.id || "");
+      const text = replyText(body.text);
+      if (!id) return json({ success: false, message: "بيانات ناقصة" }, 400);
+      if (!text) return json({ success: false, message: String(body.text || "").trim().length > REPLY_MAX ? `الرد أطول من ${REPLY_MAX} حرف` : "اكتب ردك أولًا" }, 400);
+      const { data: row, error } = await sb.from("contact_requests").select("id, name, email").eq("id", id).maybeSingle();
+      if (error) throw error;
+      const to = replyTo(row?.email);
+      if (!row) return json({ success: false, message: "الطلب غير موجود" }, 404);
+      if (!to) return json({ success: false, message: "البريد المكتوب في الطلب غير صالح للإرسال" }, 400);
+      const sent = await sendCounted(counter, to, REPLY_SUBJECT, replyHtml(row.name, text), {
+        kind: "contact", source: "admin-api", ref: `contact:${id}`, cap: MAIL_CAP, key: RESEND, from: FROM,
+        idempotencyKey: `contact-reply:${await sha256hex(`${id}:${text}`)}`,
+      });
+      if (!sent.ok) return json({ success: false, message: replyFail(sent.reason) }, 502);
+      // وصل الرد: فشل تعليم الحالة لا يُقال «لم يُرسل»، فيُعاد الإرسال
+      const { error: se } = await sb.from("contact_requests").update({ status: "replied" }).eq("id", id);
+      await audit("reply-contact", { id });
+      return json({ success: true, marked: !se });
     }
 
     // ══ المنظومة: الصورة الشاملة (قرار المالك 2026-12-01). قراءة فقط من جداول كل تطبيق عبر public.eco_admin_overview،
