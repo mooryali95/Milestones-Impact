@@ -109,7 +109,9 @@
   :root[data-mobile-ui="on"] .dash-body :is(.table-wrap, .la-tscroll, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) > table:not(.la-matrix, .la-cards, .pt-table) { display: table; max-width: none; overflow: visible; }
   /* وجدولا خريطة الرحلة (JourneyMap): من عند المرحلة، والجدول المخفي لقارئ الشاشة، يبقيان جدولين وبلا حاوية تمرير (عرضهما من حاويتهما) */
   :root[data-mobile-ui="on"] .dash-body .jm table { display: table; max-width: none; }
-  :root[data-mobile-ui="on"] .dash-body :is(.la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) { position: relative; max-width: 100%; overflow-x: auto; }
+  :root[data-mobile-ui="on"] .dash-body :is(.la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) { max-width: 100%; overflow-x: auto; }
+  /* والنص المخفي لقارئ الشاشة داخلها يُحسب منها لا من الصفحة، فلا يوسّعها */
+  :root[data-mobile-ui="on"] .dash-body :is(.la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) { position: relative; }
   :root[data-mobile-ui="on"] .dash-body :is(.table-wrap, .la-tscroll, .la-table-wrap, .ag-scroll, .gd-table-wrap, .mp-table-wrap, .sd-table, .today-pulse-wrap) { scrollbar-width: thin; scrollbar-color: var(--ink-light) transparent;
     background:
       linear-gradient(to left, var(--brand-white) 30%, rgba(var(--rgb-brand-white), 0)) left / 24px 100% no-repeat local,
