@@ -29,8 +29,14 @@ test('قيم طلب التواصل تُعرض نصًا ولا تُنفَّذ', a
     : { success: true } }));
   await page.addInitScript(signedIn(), { email: 'a@example.com', name: 'A', role_id: 'admin' });
   await page.goto(`${BASE}#/contacts`);
-  await expect(page.getByText(evil).first()).toBeVisible();
-  await page.getByText(evil).first().click();
+  const row = page.getByRole('list', { name: 'الطلبات' }).getByRole('button', { name: evil });
+  await expect(row).toBeVisible();
+  await row.click();
+  // الرسالة المفتوحة: الاسم والجهة والجوال نصًا، ولا صورة صُنعت من قيمة
+  const letter = page.getByRole('article', { name: evil });
+  await expect(letter.getByRole('heading', { name: evil })).toHaveText(`${evil}، ${evil}`);
+  await expect(letter.locator('bdi', { hasText: evil })).toHaveText(evil);
+  await expect(page.locator('img[src="x"]')).toHaveCount(0);
   await expect.poll(async () => await page.evaluate(() => window.__pwned)).toBeUndefined();
 });
 
@@ -64,7 +70,7 @@ test('رد 503 المؤقت من بوابة الدوال يُعاد تلقائي
   });
   await page.addInitScript(signedIn(), { name: 'م', email: 'a@x', role_id: 'admin' });
   await page.goto(`${BASE}#/contacts`);
-  await expect(page.getByText('طلب بعد الإقلاع')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'الطلبات' }).getByRole('button', { name: 'طلب بعد الإقلاع' })).toBeVisible();
   await expect(page.getByText('Service is temporarily unavailable')).toHaveCount(0);
   expect(n).toBe(2);
 });

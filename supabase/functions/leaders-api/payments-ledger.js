@@ -38,6 +38,48 @@ export function keepOverpaid(prev, next) {
   const m = OVER_RE.exec(String(prev || ''));
   return m ? `${m[0]} · ${next}` : next;
 }
+// ── الدفعة المعلّقة: وصل المال ولم يطابق المطلوب (payments.ts settle)، والقرار للإدارة: تُقبل فيُفتح الحق، أو تُغلق بلا فتح ──
+// العلامة في note، فلا عمود جديد: held حتى يُقرَّر، ثم accepted أو closed ومعها السبب نفسه
+export const SETTLEABLE = ['pending', 'expired', 'failed'];
+export const HELD_LIKE = 'held:%';
+export const heldNote = (issues) => `held: ${issues.join('؛ ')}`.slice(0, 300);
+export const isHeld = (p) => SETTLEABLE.includes(p?.status) && String(p?.note || '').startsWith('held:');
+export const decidedNote = (note, how) => String(note || '').replace(/^(held|closed):/, `${how}:`);
+const cur = (c, unit = '') => `${(Number(c) / 100).toFixed(2)}${unit ? ` ${unit}` : ''}`;
+/** سبب التعليق بلغة تُفهم: المبلغان بعملتهما، والمنتج بلا رقمه */
+export function heldReasons(note, unit = '') {
+  return String(note || '').replace(/^\w+:\s*/, '').split('؛').map((x) => x.trim()).filter(Boolean).map((x) => {
+    let m = /^المبلغ (\d+) أقل من (\d+)$/.exec(x);
+    if (m) return `المدفوع ${cur(m[1], unit)} والمطلوب ${cur(m[2], unit)}`;
+    m = /^العملة (\S+) لا (\S+)$/.exec(x);
+    if (m) return `دُفع بعملة ${m[1]} والمطلوب ${m[2]}`;
+    if (/^المنتج /.test(x)) return 'دُفع عن منتج غير المطلوب';
+    if (/^الوضع test/.test(x)) return 'دفعة تجريبية لا مال فيها';
+    if (/^الوضع /.test(x)) return 'دفعة حقيقية على عملية تجريبية';
+    return { 'بلا مبلغ': 'لم يصل مبلغ الدفع في إشعار Creem', 'بلا عملة': 'لم تصل عملة الدفع في إشعار Creem', 'بلا منتج': 'لم يصل المنتج في إشعار Creem' }[x] || x;
+  });
+}
+/** وصل مالها ولم يُفتح بها شيء: معلّقة، أو أغلقتها الإدارة. amount_cents فيها هو المطلوب لا المدفوع */
+export const unopened = (p) => SETTLEABLE.includes(p?.status) && /^(held|closed):/.test(String(p?.note || ''));
+/** استُردّت كلها وهي معلّقة أو مغلقة */
+export const neverOpened = (p) => p?.status === 'refunded' && /^returned:/.test(String(p?.note || ''));
+export const HELD_PAY_AR = 'له دفعة وصل مالها وهي معلّقة لقرارك. اقبلها أو أغلقها من المدفوعات قبل الحذف';
+/** ما يمنع قبول المعلّقة، ونصه ما يفعله المدير بدل القبول: لا مال فيها، أو مال لا يصح جمعه مع الإيراد (عملة أخرى، أو عملية تجريبية) */
+export function acceptBlock(p) {
+  if (/الوضع test/.test(p?.note)) return 'دفعة تجريبية لا مال فيها، فأغلقها بلا فتح.';
+  if (/العملة \S+ لا |الوضع live/.test(p?.note)) return 'لا تُجمع هذه الدفعة مع الإيراد. إن قبلتها فامنح الحق من ملف المشارك، ثم أغلقها هنا.';
+  if (p?.participant_id === null) return 'حساب صاحبها محذوف فلا يُفتح له شيء. استرد المبلغ من Creem، أو أغلقها هنا.';
+  return '';
+}
+/** مال حقيقي وصل على عملية تجريبية */
+export const heldLive = (p) => isHeld(p) && /الوضع live/.test(p.note);
+/** ملاحظة العملية كما تُعرض: المعلّقة وما قُرِّر فيها بنصها، وما سواها كما كُتب */
+export function payNoteAr(note, unit = '') {
+  const how = /^(held|accepted|closed|returned):/.exec(String(note || ''))?.[1];
+  if (!how) return note || '';
+  const why = heldReasons(note, unit).join('، ');
+  return { held: `وصل المال ولم يُفتح به شيء: ${why}`, accepted: `قبلتها الإدارة: ${why}`, closed: `أغلقتها الإدارة بلا فتح: ${why}`, returned: `استُردّت ولم يُفتح بها شيء: ${why}` }[how];
+}
 /** ما دفعه العميل فعلًا من حمولة checkout.completed: order.amount_paid (شامل الضريبة) وorder.tax_amount.
  * غياب المدفوع الكلي null، فيبقى البريد على المبلغ المسجل ولا يُحسب رقم من تخمين */
 export function paidTotal(obj) {
@@ -105,10 +147,11 @@ export function refundOutcome(pay, rf, type = '', prior = null) {
 // صافي الدفعة المدفوعة بعد ما استُرد منها جزئيًا: الكامل يخرج من الإيراد بحالته، والجزئي يُنقص بمبلغه،
 // فيقرأ الإيراد والمسترد بالمعنى نفسه في الحالتين (مدفوعتان 99 واسترداد 20 من إحداهما: 178 · مسترد 20)
 export const netCents = (p) => Math.max(0, (int(p?.amount_cents) || 0) - Math.min(int(p?.refund_cents) || 0, int(p?.amount_cents) || 0));
+// ما استُرد ولم يُفتح به شيء (neverOpened) لم يدخل الإيراد، فلا يُعدّ في المسترد منه
 export function revenueKpis(live) {
   const rows = live || [];
   const paid = rows.filter((x) => x?.status === 'paid');
-  const full = rows.filter((x) => x?.status === 'refunded').reduce((t, x) => t + (int(x.amount_cents) || 0), 0);
+  const full = rows.filter((x) => x?.status === 'refunded' && !neverOpened(x)).reduce((t, x) => t + (int(x.amount_cents) || 0), 0);
   const partial = paid.reduce((t, x) => t + ((int(x.amount_cents) || 0) - netCents(x)), 0);
   return { revenue_cents: paid.reduce((t, x) => t + netCents(x), 0), refunds_cents: full + partial };
 }
@@ -127,8 +170,9 @@ export const cleanNotify = (v) => Object.fromEntries(NOTIFY_KEYS.map((k) => [k, 
 export const ABANDON_AFTER_MIN = 60;   // معلّقة أقدم من ساعة = تُركت
 export const EXPIRE_AFTER_DAYS = 3;    // وبعدها تُعلَّم «انتهت» فلا تبقى معلّقة إلى الأبد
 export const REMIND_GAP_HOURS = 24;    // لا يُذكَّر العميل نفسه مرتين في أقل منها
-export const isAbandoned = (p, now = Date.now()) => p?.status === 'pending' && now - Date.parse(p.created_at) > ABANDON_AFTER_MIN * 6e4;
-export const isExpirable = (p, now = Date.now()) => p?.status === 'pending' && now - Date.parse(p.created_at) > EXPIRE_AFTER_DAYS * 864e5;
+// معلّقة للمراجعة: وصل مالها ولم يطابق المطلوب، فلا حق حتى تقرر الإدارة. ليست متروكة ولا تنتهي بمرور الأيام
+export const isAbandoned = (p, now = Date.now()) => p?.status === 'pending' && !isHeld(p) && now - Date.parse(p.created_at) > ABANDON_AFTER_MIN * 6e4;
+export const isExpirable = (p, now = Date.now()) => p?.status === 'pending' && !isHeld(p) && now - Date.parse(p.created_at) > EXPIRE_AFTER_DAYS * 864e5;
 
 // ── الخط الزمني: ما جرى للعملية بترتيبه، من صفها وإشعاراتها وما مُنح بها ──
 export const PAY_EVENT_AR = { 'checkout.completed': 'إشعار Creem: اكتمل الدفع', 'refund.created': 'إشعار Creem: استرداد', 'dispute.created': 'إشعار Creem: نزاع على الدفعة' };
@@ -146,9 +190,9 @@ export function paymentTimeline(pay, events = [], ents = [], log = []) {
   }
   add(pay.receipt_sent_at, 'info', 'أُرسل تأكيد الدفع للعميل');
   add(pay.refunded_at, 'warn', 'استُردّت الدفعة', pay.refund_reason || '');
-  const LOG_AR = { 'payment.partially-refunded': 'استُردّ جزء من الدفعة، وبقي الحق قائمًا', 'payment.held': 'عُلّقت للمراجعة', 'payment.overpaid': 'المدفوع أعلى من المطلوب، ومُنح الحق', 'payment.remind': 'ذُكِّر العميل بإكمال الدفع', 'payment.note': 'ملاحظة إدارية', 'payment.reconcile': 'طوبقت مع Creem', 'payment.expired': 'انتهت صفحة الدفع المتروكة' };
-  const partialAr = (h) => `${money(h.after?.refund_cents, pay.currency)} من ${money(h.after?.paid_cents, pay.currency)}، والمسترد كله ${money(h.after?.total_refunded_cents, pay.currency)}`;
-  for (const h of log) if (LOG_AR[h.action]) add(h.created_at, h.action === 'payment.held' || h.action === 'payment.partially-refunded' || h.action === 'payment.overpaid' ? 'warn' : 'info', LOG_AR[h.action], h.action === 'payment.held' ? (h.after?.issues || []).join('؛ ') : h.action === 'payment.overpaid' ? `المطلوب ${money(h.after?.expected_cents, h.after?.currency)} والمدفوع ${money(h.after?.paid_cents, h.after?.currency)}` : h.action === 'payment.partially-refunded' ? partialAr(h) : h.actor && h.actor !== 'creem' ? `بواسطة ${h.actor}` : '');
+  const LOG_AR = { 'payment.partially-refunded': 'استُردّ جزء من الدفعة، وبقي الحق قائمًا', 'payment.held': 'عُلّقت للمراجعة', 'payment.held-accepted': 'قبلتها الإدارة وفُتح الحق', 'payment.held-closed': 'أغلقتها الإدارة بلا فتح', 'payment.overpaid': 'المدفوع أعلى من المطلوب، ومُنح الحق', 'payment.remind': 'ذُكِّر العميل بإكمال الدفع', 'payment.note': 'ملاحظة إدارية', 'payment.reconcile': 'طوبقت مع Creem', 'payment.expired': 'انتهت صفحة الدفع المتروكة' };
+  const partialAr = (h) => { const c = h.after?.currency || pay.currency; return `${money(h.after?.refund_cents, c)} من ${money(h.after?.paid_cents, c)}، والمسترد كله ${money(h.after?.total_refunded_cents, c)}`; };
+  for (const h of log) if (LOG_AR[h.action]) add(h.created_at, h.action === 'payment.held' || h.action === 'payment.partially-refunded' || h.action === 'payment.overpaid' ? 'warn' : 'info', h.after?.unopened ? 'استُردّ جزء من الدفعة، ولم يُفتح بها شيء' : LOG_AR[h.action], h.action === 'payment.held' ? heldReasons((h.after?.issues || []).join('؛ '), pay.currency).join('، ') : h.action === 'payment.overpaid' ? `المطلوب ${money(h.after?.expected_cents, h.after?.currency)} والمدفوع ${money(h.after?.paid_cents, h.after?.currency)}` : h.action === 'payment.partially-refunded' ? partialAr(h) : h.actor && h.actor !== 'creem' ? `بواسطة ${h.actor}` : '');
   return rows.sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
 

@@ -61,51 +61,63 @@ test('الدخول برمز خاطئ يعرض الخطأ، والصحيح يفت
   await expect(page.getByText('مدير الاختبار', { exact: true })).toBeVisible();
 });
 
-test('طلبات التواصل: بطاقات مرشِّحة وبحث وصفحات ودرج يغيّر الحالة', async ({ page }) => {
+const openContacts = (page) => page.getByRole('button', { name: 'طلبات التواصل' }).click();   // الدخول يفتح تطبيق القادة، وهذه الاختبارات لطلبات التواصل
+const rows = (page) => page.getByRole('list', { name: 'الطلبات' }).locator('.ct-open');
+
+test('طلبات التواصل: تبويبات بأعدادها وتصفية وبحث وصفحات، والطلب المفتوح يغيّر الحالة', async ({ page }) => {
   const calls = await mock(page);
   await signIn(page);
-  await page.getByRole('button', { name: 'طلبات التواصل' }).click();   // الدخول يفتح تطبيق القادة، وهذا الاختبار لطلبات التواصل
-  // البطاقات أزرار تكتب في مرشح الحالة نفسه، وأرقامها من كل الطلبات
-  const cards = page.getByRole('group', { name: 'ترشيح بالحالة' });
-  await expect(cards.getByRole('button', { name: /جديدة/ })).toContainText('1');
-  await expect(cards.getByRole('button', { name: /قُرئت بلا رد/ })).toContainText('22');
-  await cards.getByRole('button', { name: /جديدة/ }).click();
-  await expect(cards.getByRole('button', { name: /جديدة/ })).toHaveAttribute('aria-pressed', 'true');
+  await openContacts(page);
+  // التبويبات أزرار تكتب في مرشح الحالة نفسه، وأعدادها من كل الطلبات
+  const tabs = page.getByRole('group', { name: 'الطلبات بحالتها' });
+  await expect(tabs.getByRole('button', { name: /بلا رد/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(tabs.getByRole('button', { name: /بلا رد/ })).toContainText('23');
+  await expect(rows(page)).toHaveCount(20);
+  // الجديد وحده والمقروء وحده من «تصفية»، ويبقى تبويبهما مضاءً
+  await page.getByRole('button', { name: /^تصفية/ }).click();
+  await page.getByLabel('الحالة', { exact: true }).selectOption('new');
   await expect(page).toHaveURL(/status=new/);
-  await expect(page.locator('.data-table tbody tr')).toHaveCount(1);
-  await cards.getByRole('button', { name: /عرض الكل/ }).click();
-  await expect(page.locator('.data-table tbody tr')).toHaveCount(20);
+  await expect(tabs.getByRole('button', { name: /بلا رد/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows(page)).toHaveCount(1);
+  await page.getByLabel('الحالة', { exact: true }).selectOption('read');
+  await expect(page.locator('.flt-status')).toContainText('22 طلب');
+  await tabs.getByRole('button', { name: /^الكل/ }).click();
+  await expect(tabs.getByRole('button', { name: /^الكل/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows(page)).toHaveCount(20);
   await page.getByRole('button', { name: '2', exact: true }).click();
-  await expect(page.locator('.data-table tbody tr')).toHaveCount(3);
+  await expect(rows(page)).toHaveCount(3);
 
   await page.getByLabel('بحث').fill('سارة');
-  await expect(page.locator('.data-table tbody tr')).toHaveCount(1);
+  await expect(rows(page)).toHaveCount(1);
   await page.getByRole('button', { name: /سارة الأولى/ }).click();
-  // الشاشة العريضة: لوحة معاينة بجوار القائمة بدل الدرج (تدقيق اللوحة، المرحلة 3)، والدرج للجوال (admin-audit-p3.spec.js)
-  const drawer = page.getByRole('complementary', { name: /سارة الأولى/ });
-  await expect(drawer.getByText('نص السياق')).toBeVisible();
+  // الشاشة العريضة: الطلب بجوار القائمة، والدرج للهاتف (admin-audit-p3.spec.js)
+  const letter = page.getByRole('article', { name: /سارة الأولى/ });
+  await expect(letter.getByText('نص السياق')).toBeVisible();
   // فتح طلب جديد يجعله مقروءًا بعد بقائه مفتوحًا قليلًا، لا فورًا
   expect(calls.find((c) => c.action === 'update-contact')).toBeUndefined();
   await expect.poll(() => calls.find((c) => c.action === 'update-contact')?.fields.status).toBe('read');
-  await drawer.getByRole('button', { name: 'مؤرشف' }).click();
+  await letter.getByText('غيّر الحالة').click();
+  await letter.getByRole('button', { name: 'مؤرشف' }).click();
   await expect(page.getByRole('status')).toContainText('مؤرشف');
-  await page.keyboard.press('Escape');
-  await expect(drawer).toBeHidden();
-  await expect(page.locator('.status-badge.archived')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: /سارة الأولى/ })).toBeFocused();   // Esc يعيد التركيز إلى الصف
+  await expect(letter.getByRole('button', { name: 'مؤرشف' })).toBeFocused();   // التركيز يبقى حيث ضُغط
+  await expect(tabs.getByRole('button', { name: /المؤرشفة/ })).toContainText('1');
+  await tabs.getByRole('button', { name: /المؤرشفة/ }).click();
+  await expect(page.getByRole('list', { name: 'الطلبات' }).getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('list', { name: 'الطلبات' }).getByRole('listitem')).toContainText('مؤرشف');
 });
 
 test('طلبات التواصل: الأسهم تنقل بين الطلبات دون تعليمها مقروءة', async ({ page }) => {
   const calls = await mock(page);
   await signIn(page);
-  await page.getByRole('button', { name: 'طلبات التواصل' }).click();
+  await openContacts(page);
   await page.getByRole('button', { name: /سارة الأولى/ }).focus();
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('complementary', { name: /متواصل 1/ })).toBeVisible();
+  await expect(page.getByRole('article', { name: /متواصل 1،/ })).toBeVisible();
   await page.keyboard.press('j');
-  await expect(page.getByRole('complementary', { name: /متواصل 2/ })).toBeVisible();
+  await expect(page.getByRole('article', { name: /متواصل 2،/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'متواصل 2', exact: true })).toBeFocused();
   await page.keyboard.press('k');
-  await expect(page.getByRole('complementary', { name: /متواصل 1/ })).toBeVisible();
+  await expect(page.getByRole('article', { name: /متواصل 1،/ })).toBeVisible();
   await page.waitForTimeout(300);
   await expect.poll(() => calls.filter((c) => c.action === 'update-contact').length).toBe(0);
 });
@@ -113,18 +125,20 @@ test('طلبات التواصل: الأسهم تنقل بين الطلبات د�
 test('فشل تغيير الحالة يعيدها كما كانت', async ({ page }) => {
   await mock(page, { 'update-contact': { success: false, message: 'رفض الخادم' } });
   await signIn(page);
-  await page.getByRole('button', { name: 'طلبات التواصل' }).click();   // الدخول يفتح تطبيق القادة، وهذا الاختبار لطلبات التواصل
+  await openContacts(page);
   await page.getByRole('button', { name: 'متواصل 1', exact: true }).click();
-  const pane = page.getByRole('complementary', { name: /متواصل 1/ });
-  await pane.getByRole('button', { name: 'تم الرد' }).click();
+  const letter = page.getByRole('article', { name: /متواصل 1،/ });
+  await letter.getByText('غيّر الحالة').click();
+  await letter.getByRole('button', { name: 'تم الرد', exact: true }).click();
   await expect(page.getByRole('status')).toHaveText('رفض الخادم');
-  await expect(pane.getByRole('button', { name: 'مقروء', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(letter.getByRole('button', { name: 'مقروء', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('group', { name: 'الطلبات بحالتها' }).getByRole('button', { name: /بلا رد/ })).toContainText('23');
 });
 
 test('خطأ التحميل يعرض زر إعادة المحاولة', async ({ page }) => {
   await mock(page, { 'list-contacts': { success: false, message: 'تعذّر الاتصال' } });
   await signIn(page);
-  await page.getByRole('button', { name: 'طلبات التواصل' }).click();   // الدخول يفتح تطبيق القادة، وهذا الاختبار لطلبات التواصل
+  await openContacts(page);
   await expect(page.getByRole('alert')).toContainText('تعذّر تحميل البيانات: تعذّر الاتصال');
   await expect(page.getByRole('button', { name: 'حاول مرة أخرى' })).toBeVisible();
 });

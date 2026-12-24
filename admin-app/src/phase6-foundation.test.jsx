@@ -118,7 +118,7 @@ describe('--la-head-h', () => {
   });
   it('الملتصقات تقرأ المتغير لا أرقامًا ثابتة، وhtml له scroll-padding-top منه، والترويسة مقيسة في القائمة', () => {
     const css = src('leaders-admin.css');
-    for (const sel of ['.pf-head', '.org-tabs', '.st-index', '.ct-pane']) {
+    for (const sel of ['.pf-head', '.org-tabs', '.st-index']) {
       const line = css.split('\n').find((l) => l.startsWith(`${sel} {`) && l.includes('sticky'));
       expect(line, sel).toContain('var(--la-head-h)');
     }

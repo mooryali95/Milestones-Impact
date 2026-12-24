@@ -261,6 +261,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
       slack_hello: await slackHello(db).catch((e) => { console.error('slack hello', e); return 'failed' as const; }),
       // الملخص اليومي لإشعارات الإدارة: مرة في اليوم في أول تشغيل بعد 9:00 بالرياض (المهمة في الدقيقة 17، فنحو 9:17)، لا يُنشر فارغًا، وبريد واحد بدله إن لم يصل Slack
       daily_digest: await DG.dailyDigest().catch((e) => ({ due: true, error: String(e?.message || e) })),
+      // تذكير واحد قبل مهلة الرد على طلب التواصل بساعة عمل (contact-due.ts)
+      contact_due: await (await import('./contact-due.ts')).contactDueSweep().catch((e) => ({ due: 0, sent: false, error: String(e?.message || e) })),
       // ملخص مراجعي النماذج (model-digest.ts): مرة في اليوم في أول تشغيل بعد 8:00 بالرياض (نحو 8:17)، لكل مستشار بمشاركيه ولفريق
       // البرنامج بمن لا مستشار له. بديل بريد كل تسليم؛ وبطاقة المبادرة وحدها تُبلَّغ فور تسليمها
       model_digest: await (await import('./model-digest.ts')).modelDigest().catch((e) => ({ due: true, error: String(e?.message || e) })),
@@ -1046,6 +1048,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.payment-settings': (a, b) => A.superWriter(a, Y.adminSettings, b),
   'admin.payment-grant': Y.adminGrant,
   'admin.payment-reconcile': Y.adminReconcile,
+  'admin.payment-held': Y.adminHeld,
   'admin.experts': () => E.adminList(),
   // ملف الخبير ومعه تكليفاته من المصادر الثلاثة (قراءة؛ التحرير من فريق الدفعة)
   'admin.expert': async (a, b) => ({ ...(await E.adminGet(a, b)), assignments: await TM.assignmentsOf(String(b.id || '')) }),

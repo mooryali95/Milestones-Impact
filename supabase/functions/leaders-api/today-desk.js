@@ -64,6 +64,24 @@ export function nextSessionAt(cohort, { workshops = [], coaching = [], members =
   return dates.length ? dates.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a)) : null;
 }
 
+const TODAY_MAX = 6;
+/**
+ * جلسات اليوم بتوقيت الرياض التي لم تنتهِ، بترتيب وقتها: كل ورشة باسمها ودفعتها، وكل جلسة جماعية مرة واحدة مهما كان عدد من فيها، والفردية سطر واحد بعددها ووقت أولها.
+ * @returns {{ at: string, title?: string, cohort?: string|null, cohort_id?: string|null, coaching?: number, group_id?: string }[]}
+ */
+export function sessionsToday({ workshops = [], coaching = [], cohorts = [], now = Date.now() } = {}) {
+  const day = localDay(new Date(now));
+  const today = (s) => s.starts_at && localDay(new Date(s.starts_at)) === day && Date.parse(s.ends_at || s.starts_at) >= now;
+  const nameOf = Object.fromEntries((cohorts || []).map((c) => [c.id, c.name]));
+  const coach = (coaching || []).filter((s) => s.status !== 'cancelled' && today(s));
+  const groups = new Map(coach.filter((s) => s.group_id).map((s) => [s.group_id, s]));
+  const one = coach.filter((s) => !s.group_id).map((s) => s.starts_at).sort((a, b) => Date.parse(a) - Date.parse(b));
+  return [
+    ...(workshops || []).filter((w) => w.active !== false && today(w)).map((w) => ({ at: w.starts_at, title: w.title_ar || '', cohort: nameOf[w.cohort_id] || null, cohort_id: w.cohort_id || null })),
+    ...[...groups].map(([id, s]) => ({ at: s.starts_at, title: s.group?.title || 'جلسة توجيه جماعية', group_id: id })),
+    ...(one.length ? [{ at: one[0], coaching: one.length }] : []),
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, TODAY_MAX);
+}
 
 /**
  * مكتب اليوم من مصادره. كل مصدر قيمته أو null حين تعذّر (ويُسمّى في skipped).
@@ -189,5 +207,7 @@ export function deskOf(src = {}) {
   const unchecked = Object.entries(ALERT_KINDS).filter(([, d]) => d.needs.some((k) => !has(k))).map(([k]) => k);
   // صندوق قُرئ ناقصًا (نوع منه متعذر، أو بلغ حد قراءته: capped): أعداد «ينتظر قرارًا» أقل من الحقيقة، فتُعلَّم «على الأقل»
   const waiting_partial = waitingKnown && ((src.inbox.skipped || []).length > 0 || (src.inbox.capped || []).length > 0);
-  return { success: true, alerts, pulse, pulse_known: has('programs'), skipped, unchecked, waiting_partial };
+  // null: لم تُقرأ الجلسات، فلا يُقال «لا جلسات اليوم»
+  const sessions_today = has('sessions') ? sessionsToday({ ...src.sessions, cohorts: has('programs') ? cohorts : [], now }) : null;
+  return { success: true, alerts, pulse, pulse_known: has('programs'), skipped, unchecked, waiting_partial, sessions_today };
 }

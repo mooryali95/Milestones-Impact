@@ -1,4 +1,4 @@
-// تنقل لوحة الإدارة: مجموعات تُطوى ويبقى عدد ما ينتظر على عنوانها، ومجموعة القسم المفتوح لا تُطوى.
+// تنقل لوحة الإدارة: «كل الأقسام» تُطوى ويبقى عدد ما ينتظر فيها على عنوانها، ولا تُطوى والقسم المفتوح فيها.
 // والقاعة الحية بلا دفعة مختارة تعرض الدفعات أزرارًا بدل قائمة منسدلة في صفحة فارغة.
 import { test, expect } from '@playwright/test';
 
@@ -22,25 +22,30 @@ async function open(page, hash, cohorts) {
   return page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
 }
 
-test('مجموعة تُطوى ويبقى عددها، وتُحفظ بعد إعادة التحميل، ومجموعة القسم المفتوح لا تُطوى', async ({ page }) => {
+test('«كل الأقسام» تُطوى ويبقى عددها، وتُحفظ بعد إعادة التحميل، ولا تُطوى والقسم المفتوح فيها', async ({ page }) => {
   const nav = await open(page, '#/leaders/participants', []);
-  // كتاب القائد في «المحتوى»، وهي مطوية حتى يفتحها المدير، وعدّادها على عنوانها
-  const content = nav.getByRole('button', { name: /^مجموعة المحتوى/ });
-  await expect(content).toHaveAttribute('aria-expanded', 'false');
-  await expect(content.locator('.la-badge')).toHaveText('2');
-  await content.click();
+  // كتاب القائد تحت «كل الأقسام»، وهي مطوية حتى يفتحها المدير، وعدّاده على عنوانها
+  const more = nav.getByRole('button', { name: /^كل الأقسام/ });
+  const handbook = nav.getByRole('button', { name: /كتاب القائد/ });
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(more.locator('.la-badge')).toHaveText('2');
+  await more.click();
   await page.reload();
-  await expect(content).toHaveAttribute('aria-expanded', 'true');
-  await expect(nav.getByRole('button', { name: /كتاب القائد/ })).toBeVisible();
-  await content.click();
-  await expect(nav.getByRole('button', { name: /كتاب القائد/ })).toBeHidden();
-  await expect(content).toHaveAttribute('aria-expanded', 'false');
-  await expect(content.locator('.la-badge')).toHaveText('2');
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await expect(handbook).toBeVisible();
+  await more.click();
+  await expect(handbook).toBeHidden();
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(more.locator('.la-badge')).toHaveText('2');
   await page.reload();
-  await expect(nav.getByRole('button', { name: /كتاب القائد/ })).toBeHidden();
-  // مجموعة القسم المفتوح: الضغط على عنوانها لا يخفي القسم الذي أنت فيه
-  await nav.getByRole('button', { name: 'مجموعة الدفعات' }).click();
-  await expect(nav.getByRole('button', { name: /المشاركون/ })).toBeVisible();
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(handbook).toBeHidden();
+  // القسم المفتوح تحتها: الضغط على عنوانها لا يخفي القسم الذي أنت فيه
+  await page.goto(BASE + '#/leaders/handbook');
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await expect(handbook).toBeVisible();
 });
 
 test('القاعة الحية بلا دفعة مختارة: شرح وأزرار الدفعات، والاختيار يفتح اللوحة', async ({ page }) => {

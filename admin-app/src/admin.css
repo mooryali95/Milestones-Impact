@@ -1503,27 +1503,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .drawer-body > .tag { margin-bottom: 12px; }
 /* الشارات بسطر واحد دائمًا؛ نوع الطلب يُقص احتياطًا (الكامل في title)، والحالة لا تُقص */
 .interest-badge, .source-badge { white-space: nowrap; }
-.ct-table .interest-badge { display: inline-block; max-inline-size: 16ch; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 .ltr { direction: ltr; unicode-bidi: isolate; }
 .page-gap { padding: 6px 4px; color: var(--ink-faint-text); }
 .exp-warn { padding: 8px 12px; border-radius: 8px; background: var(--st-warn-bg); color: var(--st-warn-text); font-size: .84rem; }
 
-/* طلبات التواصل */
-.ct-open { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font: inherit; color: var(--ink); text-align: start; padding: 2px 0; border-radius: 4px; }
-.ct-open:hover { color: var(--petrol-s); text-decoration: underline; }
-.ct-open:focus-visible { outline: 2px solid var(--petrol-s-edge); outline-offset: 2px; }
-tr.ct-new .ct-open { font-weight: 700; }
-.ct-dot { inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--c-new); flex: none; }
-.ct-org { color: var(--ink-mid); }
-.ct-date { color: var(--ink-light); font-size: .82rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ct-ctx { margin-top: 4px; }
-.ct-ctx-l { font-size: .78rem; color: var(--ink-light); margin-bottom: 6px; }
-.ct-unread { display: inline-flex; align-items: center; gap: 4px; margin-top: 10px; }
-/* النص المخفي (sr-only) مطلق الموضع: الجدول مرجعه، فلا يفلت من إطار التمرير فيمد الصفحة أفقيًا على الهاتف */
-.ct-table { position: relative; }
-
-/* الهاتف: تُخفى أعمدة الجهة ونوع الطلب والمصدر (وكلها في الدرج) لتبقى الحالة ووسم التأخر ظاهرين بلا تمرير أفقي */
-@media (max-width: 600px) { .ct-table th:nth-child(2), .ct-table td:nth-child(2), .ct-table th:nth-child(3), .ct-table td:nth-child(3), .ct-table th:nth-child(4), .ct-table td:nth-child(4) { display: none; } }
 /* سهم التقليب: الشكل يشير يسارًا، فالسابقة في RTL تشير يمينًا */
 [dir="rtl"] .ico-prev { transform: scaleX(-1); }
 [dir="ltr"] .ico-next { transform: scaleX(-1); }

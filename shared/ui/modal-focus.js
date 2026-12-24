@@ -14,7 +14,8 @@ import { useEffect } from 'react';
 // كانت نافذة التأكيد وحدها تفعل هذا، وبقية النوافذ يبقى التركيز فيها على زر الفتح خلف الغشاء.
 const MODAL = '[aria-modal="true"]';
 const TABBABLE = 'a[href],button,input,select,textarea,summary,iframe,[tabindex],[contenteditable="true"]';
-const shown = (el) => el.getClientRects().length > 0;
+// ما في <details> مطوي له مستطيلات ولا يُرى ولا يُنتقل إليه: checkVisibility يقولها حيث تُدعم
+const shown = (el) => el.getClientRects().length > 0 && (el.checkVisibility?.() ?? true);
 const radioOff = (el, box) => el.type === 'radio' && !el.checked && el.name && box.querySelector(`input[type="radio"][name="${CSS.escape(el.name)}"]:checked`);
 const tabbables = (box) => [...box.querySelectorAll(TABBABLE)]
   .filter((el) => el.tabIndex >= 0 && el.type !== 'hidden' && !el.matches(':disabled') && shown(el) && !radioOff(el, box));

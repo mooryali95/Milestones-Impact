@@ -24,7 +24,7 @@ describe('الخادم', () => {
   it('المطابقة لما لم يُسوَّ وحده (المعلّق والمنتهي)، والمسوّى والمسترد 409', () => {
     const rec = pay.slice(pay.indexOf('export async function adminReconcile('));
     expect(rec).toMatch(/if \(!settleable\(pay\)\) throw new Fail\([^)]*409, 'not_pending'\)/);
-    expect(pay).toMatch(/const SETTLEABLE = \['pending', 'expired', 'failed'\];/);
+    expect(read('supabase/functions/leaders-api/payments-ledger.js')).toMatch(/export const SETTLEABLE = \['pending', 'expired', 'failed'\];/);
   });
   it('بريد الاعتماد يحمل رابط إكمال التسجيل لمن عليه الرسم، وتذكيرا 3 و7 أيام من المهمة الساعية مرة لكل يوم', () => {
     expect(read('supabase/functions/leaders-api/admin.ts')).toMatch(/const pay = await programPaymentDue\(id\)[\s\S]{0,200}approvedMail\(p\.full_name, pay\)/);

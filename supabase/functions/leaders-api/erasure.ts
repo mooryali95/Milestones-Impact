@@ -10,7 +10,7 @@ import { type Admin, needsSecondFactor, participantImpact, removeParticipant, re
 import { markNotified } from './privacy.ts';
 import { eraseView } from './privacy.js';
 import { daysLeft, ERASE_GROUNDS, ERASE_NOTE_MAX, ERASE_NOTE_MIN, ERASE_STATUS_AR, nameMatches, reminderDue, urgency, WITHDRAW_NOTE_MIN, WITHDRAW_VIA } from './erasure.js';
-import { EXPIRE_AFTER_DAYS } from './payments-ledger.js';
+import { EXPIRE_AFTER_DAYS, HELD_PAY_AR, isHeld, SETTLEABLE } from './payments-ledger.js';
 
 type Body = Record<string, any>;
 const missingTable = (e: any) => e && (e.code === '42P01' || e.code === 'PGRST205' || /erasure_requests/.test(String(e.message || '')));
@@ -65,9 +65,11 @@ export async function get(a: Admin, b: Body) {
 export const PENDING_PAY_AR = `له صفحة دفع لم تكتمل بعد. تنتهي من تلقاء نفسها خلال ${EXPIRE_AFTER_DAYS} أيام، فنفّذ بعدها`;
 async function executeBlockers(impact: Awaited<ReturnType<typeof participantImpact>>) {
   const out = impact.blockers.filter((x) => x.startsWith('الحساب التجريبي'));
-  const { count, error } = await db.from('payments').select('id', { count: 'exact', head: true }).eq('participant_id', impact.participant.id).eq('status', 'pending');
+  const { data, error } = await db.from('payments').select('id, status, note').eq('participant_id', impact.participant.id).in('status', SETTLEABLE);
   if (error) throw new Fail('تعذّر قراءة دفعاته', 503, 'busy');
-  if ((count ?? 0) > 0) out.push(PENDING_PAY_AR);
+  const rows = (data || []) as { status: string; note: string | null }[];
+  if (rows.some(isHeld)) out.push(HELD_PAY_AR);
+  if (rows.some((p) => p.status === 'pending' && !isHeld(p))) out.push(PENDING_PAY_AR);
   return out;
 }
 

@@ -23,3 +23,35 @@ export function promiseNow(lang = 'ar', now = Date.now()) {
   if (lang === 'en') return open ? 'Our team will reply within 4 business hours (Riyadh time).' : 'Our team will reply on the next business day (Sunday to Thursday, Riyadh time).';
   return open ? 'سيرد عليك الفريق خلال 4 ساعات عمل بتوقيت الرياض.' : 'سيرد عليك الفريق في يوم العمل التالي (الأحد إلى الخميس) بتوقيت الرياض.';
 }
+
+const DAY_MS = 864e5;
+/** لحظة اكتمال عدد من ساعات العمل بعد لحظة: عكس workingHoursSince، وnull للحظة لا تُقرأ */
+export function workingHoursAfter(from, hours) {
+  const start = typeof from === 'number' ? from : Date.parse(from);
+  if (!Number.isFinite(start)) return null;
+  const { days, open, close, tzOffsetHours } = SERVICE_HOURS;
+  const off = tzOffsetHours * 36e5;
+  let left = hours * 36e5;
+  for (let d = Math.floor((start + off) / DAY_MS); ; d += 1) {
+    if (!days.includes(new Date(d * DAY_MS).getUTCDay())) continue;
+    const at = (h) => d * DAY_MS + h * 36e5 - off;
+    const a = Math.max(start, at(open)), room = at(close) - a;
+    if (room <= 0) continue;
+    if (left <= room) return a + left;
+    left -= room;
+  }
+}
+/** ساعات العمل التي مضت منذ لحظة: ما وقع منها داخل أيام الفريق وساعاته وحدها. ما وصل خارجها يبدأ عدّه من أول ساعة عمل بعده */
+export function workingHoursSince(from, now = Date.now()) {
+  const start = typeof from === 'number' ? from : Date.parse(from);
+  if (!Number.isFinite(start) || !(now > start)) return 0;
+  const { days, open, close, tzOffsetHours } = SERVICE_HOURS;
+  const off = tzOffsetHours * 36e5;
+  let ms = 0;
+  for (let d = Math.floor((start + off) / DAY_MS); d <= Math.floor((now + off) / DAY_MS); d += 1) {
+    if (!days.includes(new Date(d * DAY_MS).getUTCDay())) continue;
+    const at = (h) => d * DAY_MS + h * 36e5 - off;
+    ms += Math.max(0, Math.min(now, at(close)) - Math.max(start, at(open)));
+  }
+  return ms / 36e5;
+}

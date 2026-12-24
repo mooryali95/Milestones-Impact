@@ -911,18 +911,19 @@ export function paymentReceiptMail(name: string, item: string, amount: string, o
     'تأكيد الدفع', 'إيصال الدفع الرسمي يصلك من مزوّد الدفع Creem على البريد نفسه.');
 }
 // of: المدفوع كله حين يكون الاسترداد جزئيًا (payments.ts): الحق باقٍ فلا يُقال «أُقفل»
-export function paymentRefundMail(name: string, item: string, amount: string, of = '') {
+export function paymentRefundMail(name: string, item: string, amount: string, of = '', opened = true) {
+  // opened: فُتح بهذه الدفعة شيء. ما عُلّق ولم يُفتح به شيء لا يُذكر له ما بقي ولا ما أُقفل
   if (of) {
     return shell('journey', 'استُردّ جزء من دفعتك',
       mailText(`${hello(name)} استُردّ جزء من دفعتك، ويعود المبلغ المسترد إلى وسيلة الدفع نفسها خلال أيام بحسب مصرفك.`)
       + mailRows([['البند', item], ['المبلغ المسترد', amount], ['من المدفوع', of]])
-      + mailText('ما فتحه هذا الدفع في حسابك باقٍ كما هو. إن كان الاسترداد خطأ أو لديك سؤال فردّ على هذه الرسالة.'),
+      + mailText(`${opened ? 'ما فتحه هذا الدفع في حسابك باقٍ كما هو. ' : ''}إن كان الاسترداد خطأ أو لديك سؤال فردّ على هذه الرسالة.`),
       'استرداد جزء من دفعة');
   }
   return shell('journey', 'استُردّت دفعتك',
     mailText(`${hello(name)} استُردّت دفعتك، ويعود المبلغ إلى وسيلة الدفع نفسها خلال أيام بحسب مصرفك.`)
     + mailRows([['البند', item], ['المبلغ', amount]])
-    + mailText('أُقفل ما فتحه هذا الدفع في حسابك. إن كان الاسترداد خطأ أو لديك سؤال فردّ على هذه الرسالة.'),
+    + mailText(`${opened ? 'أُقفل ما فتحه هذا الدفع في حسابك. ' : ''}إن كان الاسترداد خطأ أو لديك سؤال فردّ على هذه الرسالة.`),
     'استرداد دفعة');
 }
 export function paymentAbandonMail(name: string, item: string) {

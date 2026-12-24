@@ -1,6 +1,6 @@
 // المرحلة 3 من تصور سهولة الاستخدام: تنقل لوحة الإدارة على الجوال. على 360 كانت الترويسة صفين، وشريط السياقات
 // يقص «مصفوفة التأثير» عند حافة الشاشة فلا يُعرف أنه موجود. الآن: الترويسة صف واحد (الاسم في «الإعدادات»)،
-// والسياقات كلها ظاهرة كاملة بلا تمرير أفقي، وكل هدف لمس 44 على الأقل. الحاسوب لا يتغير. الخلفية مُحاكاة.
+// والسياقات كلها ظاهرة كاملة بلا تمرير أفقي، وكل هدف لمس 44 على الأقل. وعلى الحاسوب الحساب آخر القائمة. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -11,7 +11,7 @@ async function open(page) {
   await page.evaluate(() => { sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير المنصة', email: 'a@x', role_id: 'admin' }, ts: Date.now() })); localStorage.clear(); });
   await page.goto(BASE + '#/leaders/participants');
   await page.reload();
-  await expect(page.getByRole('navigation', { name: 'السياق' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' })).toBeVisible();
 }
 
 test.describe('الجوال 360', () => {
@@ -25,6 +25,7 @@ test.describe('الجوال 360', () => {
       expect(b.height, name).toBeGreaterThanOrEqual(44);
     }
     const ctx = page.getByRole('navigation', { name: 'السياق' });
+    await expect(ctx).toBeVisible();
     expect(await ctx.evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(1);
     const tabs = ctx.getByRole('button');
     const n = await tabs.count();
@@ -40,8 +41,11 @@ test.describe('الجوال 360', () => {
   });
 });
 
-test('الحاسوب كما هو: الاسم ظاهر في الترويسة', async ({ page }) => {
+test('الحاسوب: الاسم ظاهر آخر القائمة، والسياقات تحت «كل الأقسام»', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page);
   await expect(page.locator('.dash-user-name')).toBeVisible();
+  await expect(page.locator('.dash-user-name')).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: /^كل الأقسام/ }).click();
+  await expect(page.getByRole('navigation', { name: 'السياق' }).getByRole('button')).toHaveCount(5);
 });

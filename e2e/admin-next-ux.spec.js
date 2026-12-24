@@ -9,7 +9,7 @@ const catalog = { success: true, journey_stages: [], stage_requirements: [], ins
 
 const INBOX = { success: true, total: 3, late: 0, skipped: [], counts: { approval: 1, model: 2 }, by_tab: { participants: { n: 1, late: 0 }, handbook: { n: 2, late: 0 } }, items: [] };
 async function setup(page, hash = '', inbox = INBOX, extra = {}) {
-  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [{ id: 'c1', status: 'new' }, { id: 'c2', status: 'read' }] } }));
+  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [{ id: 'c1', status: 'new' }, { id: 'c2', status: 'read' }, { id: 'c3', status: 'replied' }] } }));
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     const replies = {
@@ -52,16 +52,17 @@ test('رابط مباشر إلى تبويب يفتحه من أول تحميل', 
 
 test('أعداد ما ينتظر القرار على السياقات والتبويبات', async ({ page }) => {
   await setup(page);
-  await expect(page.getByRole('button', { name: /طلبات التواصل/ }).locator('.ctx-badge')).toHaveText('1');
-  await expect(page.getByRole('button', { name: /تطبيق القادة/ }).locator('.ctx-badge')).toHaveText('3');
+  // ما لم يُرد عليه ينتظر، جديدًا كان أو مقروءًا، وما رُد عليه خارج العدّ
+  await expect(page.getByRole('button', { name: /طلبات التواصل/ }).locator('.ctx-badge')).toHaveText('2');
+  await expect(page.locator('#la-nav').getByRole('button', { name: /^الرئيسية/ }).locator('.la-badge')).toHaveText('3');
   await page.getByRole('button', { name: /تطبيق القادة/ }).click();
   const tabs = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
   await expect(tabs.getByRole('button', { name: /المشاركون/ }).locator('.la-badge')).toHaveText('1');
-  // كتاب القائد في «المحتوى» المطوية افتراضيًا: عدّاده على عنوان المجموعة، وحين تُفتح ينتقل إلى القسم
-  const content = tabs.getByRole('button', { name: /^مجموعة المحتوى/ });
-  await expect(content.locator('.la-badge')).toHaveText('2');
-  await content.click();
-  await expect(content.locator('.la-badge')).toHaveCount(0);
+  // كتاب القائد تحت «كل الأقسام» المطوية افتراضيًا: عدّاده على عنوانها، وحين تُفتح ينتقل إلى القسم
+  const more = tabs.getByRole('button', { name: /^كل الأقسام/ });
+  await expect(more.locator('.la-badge')).toHaveText('2');
+  await more.click();
+  await expect(more.locator('.la-badge')).toHaveCount(0);
   await expect(tabs.getByRole('button', { name: /كتاب القائد/ }).locator('.la-badge')).toHaveText('2');
   await tabs.getByRole('button', { name: 'الرئيسية' }).click();
   await expect(page.locator('.home-att li[data-key="contacts"]')).toBeVisible();
@@ -76,12 +77,12 @@ test('العدّاد يحمرّ حين يتأخر بند عن مهلته، و«9
   });
   const tabs = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
   // طلب الحذف متعذر: تبويب المشاركين بلا عدّاد بدل رقم ناقص، والمجموع معلَّم بأنه قد يزيد
-  // كتاب القائد في «المحتوى» المطوية افتراضيًا: عدّاده على عنوانها
-  await expect(tabs.getByRole('button', { name: /^مجموعة المحتوى/ }).locator('.la-badge')).toHaveText('99+');
-  // طلبات الرعاية عدّادها على «الجهات» (badge في INBOX_KINDS)، في «الدفعات»
+  // كتاب القائد تحت «كل الأقسام» المطوية افتراضيًا: عدّاده على عنوانها
+  await expect(tabs.getByRole('button', { name: /^كل الأقسام/ }).locator('.la-badge')).toHaveText('99+');
+  // طلبات الرعاية عدّادها على «الجهات» (badge في INBOX_KINDS)، في العمل اليومي
   await expect(tabs.getByRole('button', { name: /^الجهات/ }).locator('.la-badge')).toHaveText('7');
   await expect(tabs.getByRole('button', { name: /^المشاركون/ }).locator('.la-badge')).toHaveCount(0);
-  const ctx = page.getByRole('button', { name: /تطبيق القادة/ }).locator('.ctx-badge');
+  const ctx = page.locator('#la-nav').getByRole('button', { name: /^الرئيسية/ }).locator('.la-badge');
   await expect(ctx).toHaveText('99+');
   await expect(ctx).toHaveAttribute('aria-label', '127 أو أكثر بانتظارك');
   // طلب واحد لـ admin.inbox يرسم الصندوق والعدّادات معًا، ولا طلب لمصادر العدّ القديمة
@@ -98,10 +99,10 @@ test('عدّاد أحمر بوصف مسموع لما تأخر عن مهلته', 
   await expect(b).toHaveText('5');
   await expect(b).toHaveClass(/late/);
   await expect(b).toHaveAttribute('aria-label', '5 بانتظارك، منها 2 متأخر');
-  await expect(page.getByRole('button', { name: /تطبيق القادة/ }).locator('.ctx-badge')).toHaveClass(/late/);
+  await expect(page.locator('#la-nav').getByRole('button', { name: /^الرئيسية/ }).locator('.la-badge')).toHaveClass(/late/);
 });
 
-test('قرار في نوع من الصندوق يحدّث عدّاده فورًا، والمجموعة المطوية تُعلَّم ناقصة وتُسمع عددها', async ({ page }) => {
+test('قرار في نوع من الصندوق يحدّث عدّاده فورًا', async ({ page }) => {
   // طلب رعاية ينتظر: عدّاد «الجهات» 1. بعد القرار يرد الصندوق بلا شيء، فيختفي العدّاد بلا انتظار الدقيقتين
   let decided = false;
   const inboxCalls = [];
@@ -123,19 +124,21 @@ test('قرار في نوع من الصندوق يحدّث عدّاده فورً�
   await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
   await expect.poll(() => inboxCalls.includes(true)).toBe(true);
   await expect(pay).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /تطبيق القادة/ }).locator('.ctx-badge')).toHaveCount(0);
+  await expect(page.locator('#la-nav').getByRole('button', { name: /^الرئيسية/ }).locator('.la-badge')).toHaveCount(0);
 });
 
-test('المجموعة المطوية: نوع متعذر فيها يجعل عددها ناقصًا («+»)، واسم زرها يحمل الوصف المسموع', async ({ page }) => {
-  await setup(page, '#/leaders/handbook', {
-    success: true, total: 4, late: 1, skipped: ['erasure'], counts: { capstone: 3, coaching_confirm: 1 },
-    by_tab: { capstones: { n: 3, late: 1 }, activities: { n: 1, late: 0 } }, items: [],
+test('«كل الأقسام» المطوية: نوع متعذر فيها يجعل عددها ناقصًا («+»)، واسم زرها يحمل الوصف المسموع', async ({ page }) => {
+  await setup(page, '#/leaders/payments', {
+    success: true, total: 5, late: 1, skipped: ['f360'], counts: { model_gate: 3, coaching_confirm: 2 },
+    by_tab: { handbook: { n: 3, late: 1 }, activities: { n: 2, late: 0 } }, items: [],
   });
   const nav = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
-  const daily = nav.getByRole('button', { name: /^مجموعة الدفعات/ });
-  await daily.click();
-  await expect(daily.locator('.la-badge')).toHaveText('4+');
-  await expect(daily).toHaveAttribute('aria-label', 'مجموعة الدفعات، 4 أو أكثر بانتظارك، منها 1 متأخر');
+  const more = nav.getByRole('button', { name: /^كل الأقسام/ });
+  // العمل اليومي ظاهر بعدّاده، فلا يدخل في عددها
+  await expect(more.locator('.la-badge')).toHaveText('3+');
+  await expect(more.locator('.la-badge')).toHaveClass(/late/);
+  await expect(more).toHaveAttribute('aria-label', 'كل الأقسام، 3 أو أكثر بانتظارك، منها 1 متأخر');
+  await expect(nav.getByRole('button', { name: /^الحضور والجلسات/ }).locator('.la-badge')).toHaveText('2');
 });
 
 test('المحرر يحمي التعديل: تأكيد قبل الإغلاق، ومسودة تُستعاد', async ({ page }) => {
@@ -242,33 +245,50 @@ test('المراقب لا يرى خانات اعتماد المتطلبات', as
   await expect(page.locator('.inbox-list input[type="checkbox"]')).toHaveCount(0);
 });
 
-test('القوائم: فرز بالعمود يُحفظ في العنوان، والفلاتر تبقى عند العودة للشاشة', async ({ page }) => {
+test('القوائم: الترتيب يُحفظ في العنوان، والفلاتر تبقى عند العودة للشاشة', async ({ page }) => {
   await setup(page);
   const contacts = ['منى', 'أحمد', 'سارة', 'خالد'].map((name, i) => ({ id: `c${i}`, name, email: `u${i}@x.sa`, status: 'new', product: 'MI-HOME', created_at: `2026-11-0${i + 1}T08:00:00Z` }));
   await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts } }));
   await page.goto(`${BASE}#/contacts`);
   await page.reload();
-  const names = () => page.locator('.data-table tbody tr td:first-child .ct-open').allTextContents();
-  await expect(page.locator('.data-table tbody tr')).toHaveCount(4);
+  const list = page.getByRole('list', { name: 'الطلبات' });
+  const rows = list.locator('.ct-open');
+  const names = async () => (await rows.allTextContents()).map((t) => t.replace('جديد: ', '').trim());
+  await expect(rows).toHaveCount(4);
   const before = await names();
-  const th = page.locator('thead th', { hasText: 'الاسم' });
-  await th.getByRole('button').click();
-  await expect(th).toHaveAttribute('aria-sort', 'ascending');
+  // «بلا رد» تبدأ بالأقدم: مهلته أقرب
+  expect(before).toEqual(['منى', 'أحمد', 'سارة', 'خالد']);
+  await page.getByRole('button', { name: 'تصفية' }).click();
+  const sort = page.getByLabel('الترتيب');
+  await sort.selectOption({ label: 'بالاسم' });
   await expect(page).toHaveURL(/sort=name/);
-  const sorted = await names();
-  expect(sorted).toEqual([...before].sort(new Intl.Collator('ar', { numeric: true, sensitivity: 'base' }).compare));
-  await th.getByRole('button').click();
-  await expect(th).toHaveAttribute('aria-sort', 'descending');
-  expect(await names()).toEqual([...sorted].reverse());
-  await expect(page.getByRole('button', { name: 'مسح الكل' })).toHaveCount(0);   // الفرز ليس فلترة
+  const sorted = [...before].sort(new Intl.Collator('ar', { numeric: true, sensitivity: 'base' }).compare);
+  await expect.poll(names).toEqual(sorted);
+  await sort.selectOption({ label: 'الأحدث أولًا' });
+  await expect(page).toHaveURL(/sort=-date/);
+  await expect.poll(names).toEqual([...before].reverse());
+  await expect(page.getByRole('button', { name: 'امسح الكل' })).toHaveCount(0);   // الفرز ليس فلترة
   // مغادرة الشاشة ثم العودة: الفرز والبحث كما تُركا
   await page.getByRole('search').getByLabel('بحث').fill('سار');
-  await expect(page.locator('.data-table tbody tr')).toHaveCount(1);
+  await expect(rows).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'امسح الكل' })).toBeVisible();
   await page.goto(`${BASE}#/visits`);
+  await expect(page.getByRole('heading', { level: 1, name: 'زيارات الموقع' })).toBeVisible();   // حُمّلت الشاشة التالية فغادرت هذه فعلًا
   await expect(page).not.toHaveURL(/sort=/);
   await page.goto(`${BASE}#/contacts`);
   await expect(page.getByRole('search').getByLabel('بحث')).toHaveValue('سار');
-  await expect(page.locator('thead th', { hasText: 'الاسم' })).toHaveAttribute('aria-sort', 'descending');
+  await page.getByRole('button', { name: 'تصفية' }).click();
+  await expect(sort).toHaveValue('-date');
+  await expect(page).toHaveURL(/sort=-date/);
+  // «امسح الكل» يمسح البحث ويبقي الترتيب
+  await page.getByRole('button', { name: 'امسح الكل' }).click();
+  await expect.poll(names).toEqual([...before].reverse());
+  // رابط قديم بترتيب تنازلي من رأس عمود يُقرأ كما هو، ويُسمّى في القائمة
+  await page.goto(`${BASE}#/contacts?sort=-name`);
+  await page.reload();
+  await expect.poll(names).toEqual([...sorted].reverse());
+  await page.getByRole('button', { name: 'تصفية' }).click();
+  await expect(sort.locator('option:checked')).toHaveText('بالاسم، عكسي');
 });
 
 test('الدخول يفتح رئيسية تطبيق القادة، وخطأ في رسم شاشة لا يُسقط اللوحة', async ({ page }) => {

@@ -11,6 +11,14 @@ const CASES = {
   unreachable: { checked_at: '2026-11-23T09:00:00Z', key_mode: 'live', assessment: { id: 'prod_a', state: 'unreachable' }, program: { id: 'prod_p', state: 'unreachable' } },
 };
 
+// الإعداد من روابط الرأس، وعلى الهاتف خلف «المزيد»
+async function openSettings(page) {
+  const link = page.getByRole('button', { name: 'الأسعار والإعدادات' });
+  const more = page.getByRole('button', { name: 'المزيد', exact: true });
+  await expect(link.or(more).first()).toBeVisible();
+  if (await more.isVisible()) await more.click();
+  await link.click();
+}
 async function setup(page, check, verifyReply = null) {
   const sent = [];
   const settings = { enabled: true, assessment_product: 'prod_a', program_product: 'prod_p', assessment_cents: 199, program_cents: 9900, currency: 'USD', notify: {}, creem_check: check };
@@ -35,15 +43,14 @@ async function setup(page, check, verifyReply = null) {
   });
   await page.goto(BASE + '#/leaders/payments');
   await page.reload();
-  await page.getByRole('button', { name: 'الإعداد', exact: true }).last().click();
+  await openSettings(page);
   return sent;
 }
 const noScroll = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 const shot = async (page, name, width) => {
   if (!SHOTS) return;
   await page.locator('[data-product="assessment"]').scrollIntoViewIfNeeded();
-  await page.locator('.pay-form').evaluate((e) => e.closest('.la-card').scrollIntoView());
-  await page.locator('.la-card', { has: page.locator('.pay-form') }).screenshot({ path: `${SHOTS}/p3-admin-${name}-${width}.png` });
+  await page.locator('.pay-prices').screenshot({ path: `${SHOTS}/p3-admin-${name}-${width}.png` });
 };
 
 for (const width of [390, 1440]) {

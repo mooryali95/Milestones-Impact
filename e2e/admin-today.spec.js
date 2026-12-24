@@ -1,5 +1,5 @@
-// رئيسية الإدارة (التصميم المعتمد 2026-12-23): مشهد بعدد ما ينتظر وفعل بارز واحد، ثم سطر لكل نوع يفتح طابوره، و«انتبه إلى» جملة
-// وفعل لكل أمر، وتقدم الدفعات. وما خرج منها إلى بيته: القائمة الكاملة بعروضها، والمتوقفون وتذكيرهم، ونتائج الدفعات في التحليل العام،
+// رئيسية الإدارة (التصميم المعتمد 2026-12-24): مشهد بعدد ما ينتظر وفعل بارز واحد و«القائمة الكاملة» بجواره، ثم سطر لكل نوع يفتح طابوره
+// وتقدم الدفعات، وفي العمود الجانبي «اليوم» و«انتبه إلى» جملة وفعل لكل أمر. وما خرج منها إلى بيته: القائمة الكاملة بعروضها، والمتوقفون وتذكيرهم، ونتائج الدفعات في التحليل العام،
 // وطابور الخبراء في الخبراء، ودفعة جديدة وإضافة المشاركين في البحث. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 import { guardDesign } from './support/design-guard.js';
@@ -24,9 +24,9 @@ const overview = { success: true, total: 10, by_status: { placed: 1, enrolled: 3
 
 const sus = { success: true, ready: true, summary: { min_n: 5, target: 68, roles: [{ role: 'participant', role_ar: 'المشارك', n: 2, mean: 71, median: 70, met: false }] }, comments: [] };
 
-async function setup(page, { health = healthOk, role = 'super_admin', replies: over = {}, hold = null } = {}) {
+async function setup(page, { health = healthOk, role = 'super_admin', replies: over = {}, hold = null, contacts = [] } = {}) {
   const calls = [];
-  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
+  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts } }));
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b);
@@ -139,8 +139,10 @@ test('سطر لكل نوع بعدده وعمر أقدمه، و«ابدأ بال�
   const rows = queue(page).locator('li');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('قبول المشاركين');
-  await expect(rows.nth(0)).toContainText('1 متأخرة، أقدمها منذ 9 أيام');
+  await expect(rows.nth(0)).toContainText('أقدمها منذ 9 أيام');
+  await expect(rows.nth(0)).toContainText('واحدة متأخرة');
   await expect(rows.nth(1)).toContainText('بند b، منذ 8 أيام');
+  await expect(rows.nth(1)).not.toContainText('متأخر');
   // admin.today يُطلب مرة واحدة مع الصفحة ولا يتبعه طلب ثانٍ
   await expect.poll(() => calls.filter((c) => c.action === 'admin.today').length).toBe(1);
   await page.waitForTimeout(800);
@@ -155,7 +157,7 @@ test('سطر لكل نوع بعدده وعمر أقدمه، و«ابدأ بال�
 
 test('القائمة الكاملة: كل بند باسمه، وعرضا المتأخر وما جاوز 7 أيام في الرابط، والعودة منها وإليها', async ({ page }) => {
   await setup(page);
-  await queue(page).getByRole('link', { name: 'القائمة الكاملة' }).click();
+  await stage(page).getByRole('link', { name: 'القائمة الكاملة' }).click();
   await expect(page).toHaveURL(/#\/leaders\/waiting$/);
   const list = page.locator('.inbox .inbox-list li');
   const at = page.getByRole('group', { name: 'منذ متى' });
@@ -231,13 +233,27 @@ const desk = {
 };
 
 
-test('3ب: كل تنبيه جملة وفعل إلى ملفه، بعد ما ينتظر القرار', async ({ page }) => {
+test('3ب: كل تنبيه جملة وفعل إلى ملفه، في العمود بجوار ما ينتظر القرار وعلى الهاتف بعده', async ({ page }) => {
   await setup(page, { replies: { 'admin.today': desk } });
   const alerts = strip(page);
   await expect(alerts.locator('li')).toHaveCount(3);
   await expect(alerts.locator('li').first()).toHaveClass(/bad/);
-  const order = await page.evaluate(() => ['.home-stage', '.home-queue', '.home-att', '.home-coh'].map((q) => [...document.querySelectorAll('.home *')].indexOf(document.querySelector(q))));
+  // ما ينتظر القرار أولًا في القراءة، والتنبيهات بجواره في العمود الجانبي لا فوقه
+  const order = await page.evaluate(() => ['.home-stage', '.home-queue', '.home-att'].map((q) => [...document.querySelectorAll('.home *')].indexOf(document.querySelector(q))));
   expect(order.every((y, i) => y >= 0 && (i === 0 || y > order[i - 1]))).toBe(true);
+  await expect(page.getByRole('complementary', { name: 'اليوم وما يحتاج الانتباه' }).getByRole('region', { name: 'انتبه إلى' })).toBeVisible();
+  const box = (q) => page.locator(q).boundingBox();
+  const [q1, a1] = [await box('.home-queue'), await box('.home-att')];
+  expect(a1.x + a1.width).toBeLessThanOrEqual(q1.x);
+  // الهاتف عمود واحد: المشهد، فما ينتظر، فالتنبيهات، فالدفعات
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => {
+    const tops = [];
+    for (const q of ['.home-stage', '.home-queue', '.home-att', '.home-coh']) tops.push((await box(q)).y);
+    return tops.every((y, i) => i === 0 || y > tops[i - 1]);
+  }).toBe(true);
+  await page.setViewportSize(size);
   await alerts.locator('li', { hasText: 'مقاعد «جهة الشمال» ممتلئة' }).getByRole('link', { name: /افتح ملف الجهة/ }).click();
   await expect(page).toHaveURL(/#\/leaders\/orgs\/o1$/);
   await page.goto(`${BASE}#/leaders/overview`);
@@ -360,7 +376,7 @@ test('«عند غيرك»: ظاهر بصاحبه وموعد وصوله، خار�
   const items = [away('s1', 5, 'supervisor', 'عند المشرف العام', 2), away('r1', 1, 'reviewer', 'عند خالد العتيبي', 6), ...['r2', 'r3', 'r4', 'r5'].map((k) => away(k, 12, 'reviewer', 'عند خالد العتيبي', null, 'model'))];
   await setup(page, { replies: { 'admin.inbox': { ...inbox, by_tab: { participants: { n: 2, late: 1 }, orgs: { n: 1, late: 0 } }, elsewhere: { items, total: 6, counts: { model_gate: 2, model: 4 }, by_owner: { reviewer: 5, supervisor: 1 } } } } });
   await expect(stage(page).getByRole('heading')).toHaveText('3 قرارات تنتظرك');
-  await expect(page.getByRole('button', { name: /تطبيق القادة/ }).locator('.ctx-badge')).toHaveText('3');
+  await expect(page.locator('#la-nav').getByRole('button', { name: /^الرئيسية/ }).locator('.la-badge')).toHaveText('3');
   await queue(page).getByRole('link', { name: /عند المراجعين 5/ }).click();
   await expect(page).toHaveURL(/#\/leaders\/waiting\?view=away$/);
   await expect(page.locator('#inbox-h')).toHaveText('3 قرارات تنتظرك');
@@ -372,4 +388,28 @@ test('«عند غيرك»: ظاهر بصاحبه وموعد وصوله، خار�
   await expect(g.getByRole('listitem')).toHaveCount(6);
   await g.getByRole('button', { name: 'قائد r1' }).click();
   await expect(page).toHaveURL(/#\/leaders\/participants\/r1$/);
+});
+
+test('طلب تواصل تأخر الرد عليه سطر وحده وما ينتظر الرد في وقته سطر وحده في «انتبه إلى»، والدفعة المعلّقة سطر في الطابور يفتح صفحتها', async ({ page }) => {
+  const contacts = [
+    { id: 'c1', name: 'أ', status: 'read', created_at: ago(9 * 1440), product: 'MI-LEADERS' },
+    { id: 'c2', name: 'ب', status: 'new', created_at: ago(0), product: 'MI-LEADERS' },
+  ];
+  const held = { kind: 'payment_held', kind_ar: 'دفعة وصلت ولم يُفتح بها شيء', id: 'pay3', title: 'نورة سالم', sub: 'المدفوع 50.00 USD والمطلوب 99.00 USD', at: ago(3 * 1440), days: 3, late: true, to: { tab: 'payments', page: true, id: 'pay3' } };
+  await setup(page, { contacts, replies: { 'admin.inbox': { success: true, total: 4, late: 2, skipped: [], counts: { approval: 2, sponsor: 1, payment_held: 1 }, items: [held, ...inbox.items] } } });
+  await expect(strip(page).locator('li[data-key="contacts-late"]')).toContainText('طلب تواصل تأخر الرد عليه');
+  // ما في وقته لا يخفيه المتأخر، ورابطه يصفّي على ما ينتظر الرد في وقته فلا يبقى مرشح «متأخر» السابق
+  const due = strip(page).locator('li[data-key="contacts"]');
+  await expect(due).toContainText('طلب تواصل ينتظر الرد');
+  await expect(due.getByRole('link', { name: 'رد عليه' })).toHaveAttribute('href', '#/contacts?status=open&late=0');
+  await expect(queue(page)).toContainText('دفعات معلّقة');
+  if (process.env.SHOTS_DIR) { await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOTS_DIR}/home.png` }); }
+  await strip(page).getByRole('link', { name: 'رد الآن' }).click();
+  await expect(page).toHaveURL(/#\/contacts\?late=1/);
+  // الوجهة تعرض المتأخر وحده، ووجهة السطر الآخر ما في وقته وحده
+  const list = page.getByRole('list', { name: 'الطلبات' }).getByRole('button');
+  await expect(list).toHaveText(['أ']);
+  await page.goto(`${BASE}#/leaders/overview`);
+  await due.getByRole('link', { name: 'رد عليه' }).click();
+  await expect(list).toHaveText(['جديد: ب']);
 });
