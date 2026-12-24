@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dateTime, L } from '../leaders.js';
 import { Empty, Spinner, useUI } from '../ui.jsx';
+import { clearSeed, seededIds } from '../broadcast-seed.js';
 import { searchMatcher } from '../../../supabase/functions/leaders-api/search-text.js';
 import {
   BROADCAST_AUDIENCE, BROADCAST_BODY_MAX, BROADCAST_CHANNEL, BROADCAST_RESULT, BROADCAST_TARGET, BROADCAST_TITLE_MAX, cleanAudience, cleanMessageDraft,
@@ -12,25 +13,35 @@ import {
 
 const EMPTY = { kind: 'people', id: '', ids: [], channel: 'both', title: '', body: '', target: 'home' };
 const SHOWN = 8;
+const CHIPS = 12;
 const POLL_MS = 4000;
 const TONE = { sent: 'ok', platform: 'ok', queued: 'warn', muted: '', failed: 'bad' };
 const payload = (f) => ({ audience: { kind: f.kind, id: f.id, ids: f.ids }, channel: f.channel, title: f.title, body: f.body, target: f.target || null });
 
 function PeoplePicker({ people, ids, onChange }) {
   const [q, setQ] = useState('');
+  const [allNames, setAllNames] = useState(false);
   const hits = useMemo(() => {
     if (!q.trim()) return [];
     const hit = searchMatcher(q);
     return people.filter((p) => !ids.includes(p.id) && hit(`${p.name} ${p.org || ''}`)).slice(0, SHOWN);
   }, [q, people, ids]);
-  const picked = ids.map((id) => people.find((p) => p.id === id)).filter(Boolean);
+  const byId = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
+  const picked = ids.map((id) => byId.get(id)).filter(Boolean);
+  // من جدول المشاركين قد يأتي موقوف أو مدموج: لا اسم له هنا، وتذكره المعاينة بسببه
+  const unnamed = ids.length - picked.length;
   return (
     <div className="bc-people">
+      {ids.length > 1 && (
+        <div className="la-row between"><span aria-live="polite">المختارون <b>{ids.length}</b>{unnamed > 0 && <small className="la-muted"> · {unnamed} لا يصلهم، والسبب في المعاينة</small>}</span>
+          <button type="button" className="btn-sm ghost" onClick={() => onChange([])}>أزل الكل</button></div>
+      )}
       {picked.length > 0 && (
-        <ul className="bc-picked" aria-label="المختارون">{picked.map((p) => (
+        <ul className="bc-picked" aria-label="المختارون">{(allNames ? picked : picked.slice(0, CHIPS)).map((p) => (
           <li key={p.id} className="la-chip"><bdi>{p.name}</bdi>
             <button type="button" aria-label={`أزل ${p.name}`} onClick={() => onChange(ids.filter((x) => x !== p.id))}>×</button></li>
-        ))}</ul>
+        ))}
+        {!allNames && picked.length > CHIPS && <li><button type="button" className="bc-more" onClick={() => setAllNames(true)}>اعرض الباقين ({picked.length - CHIPS})</button></li>}</ul>
       )}
       <label className="of-field"><span>ابحث بالاسم أو الجهة</span>
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" /></label>
@@ -97,11 +108,12 @@ export default function Broadcast({ canWrite }) {
   const { toast } = useUI();
   const [opt, setOpt] = useState(null);
   const [log, setLog] = useState(null);
-  const [f, setF] = useState(EMPTY);
+  const [f, setF] = useState(() => ({ ...EMPTY, ids: seededIds() }));
   const [pv, setPv] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const request = useRef(crypto.randomUUID());
+  useEffect(clearSeed, []);
   const loadLog = useCallback(() => L('admin.broadcast-log').then(setLog), []);
   const loadOpt = useCallback(() => { setOpt(null); L('admin.broadcast-options').then(setOpt); }, []);
   useEffect(() => { loadLog(); if (canWrite) loadOpt(); }, [loadLog, loadOpt, canWrite]);
