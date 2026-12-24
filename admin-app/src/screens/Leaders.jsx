@@ -86,7 +86,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   const orgId = tab === 'orgs' ? route.id : null;
   const track = tab === 'tracks' ? route.id : null;
   const capId = tab === 'capstones' ? route.id : null;
-  const staged = STAGE_TABS.has(tab) || (tab === 'capstones' && !capId);
+  const staged = STAGE_TABS.has(tab) || (tab === 'capstones' && !capId) || (tab === 'participants' && !person);
   const expertId = tab === 'experts' ? route.id : null;
   // لوحة السبرنتات لبرنامج (‎#/leaders/programs/board/<البرنامج>‎): الشاشة كلها لها، وما عداها ملف دفعة بمعرّفها
   const boardPid = boardOf(tab, route.id);
