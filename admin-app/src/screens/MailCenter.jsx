@@ -164,7 +164,7 @@ function Bounced({ b, readable, hook, canWrite, busy, onPerson, onRetry }) {
       {!b.ready ? <p className="la-muted">تظهر بعد تطبيق ترحيل حالة التسليم.</p>
         : !readable ? (
           <details className="la-more small"><summary>حالة التسليم لم تُفعَّل، فلا يُعرف ما ارتدّ. كيف تُفعَّل؟</summary>
-            <ol style={{ listStyle: 'decimal', paddingInlineStart: '1.4em' }}>
+            <ol style={{ listStyle: 'decimal', paddingInlineStart: '1.4em', overflowWrap: 'anywhere' }}>
               <li>في لوحة <bdi dir="ltr">Resend</bdi> افتح <bdi dir="ltr">Webhooks</bdi> وأضف هذا العنوان:<br /><code dir="ltr">{hook?.url}</code></li>
               <li>اختر هذه الأحداث وحدها:<br /><code dir="ltr">{(hook?.events || []).join(', ')}</code></li>
               <li>انسخ سر التوقيع إلى أسرار الدوال في <bdi dir="ltr">Supabase</bdi> بهذا الاسم:<br /><code dir="ltr">{hook?.secret}</code></li>
