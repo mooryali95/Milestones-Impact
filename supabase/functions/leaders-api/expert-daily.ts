@@ -64,6 +64,7 @@ export function expertDailyMail(x: DailyExpert, counts: ReturnType<typeof counts
     const rows: [string, string][] = [];
     if (by.supervised) rows.push([EXPERT_DAILY_AR.supervised, EXPERT_DAILY_AR.people(by.supervised)]);
     if (by.guidance) rows.push([EXPERT_DAILY_AR.guidance, EXPERT_DAILY_AR.items(by.guidance)]);
+    if (by.book_question) rows.push([EXPERT_DAILY_AR.book_question, EXPERT_DAILY_AR.items(by.book_question)]);
     if (by.consultation) rows.push([EXPERT_DAILY_AR.consultation, EXPERT_DAILY_AR.items(by.consultation)]);
     body += section(EXPERT_DAILY_AR.fyiTitle) + mailRows(rows);
   }

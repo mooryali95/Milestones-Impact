@@ -38,6 +38,7 @@ import * as C from './coordinator.ts';
 import * as Z from './certificates.ts';
 import * as V from './activities.ts';
 import * as CG from './coaching-groups.ts';
+import * as BN from './book-notes.ts';
 import * as ND from './nadwa-days.ts';
 import * as I from './impact.ts';
 import * as G from './programs.ts';
@@ -300,7 +301,10 @@ const DEMO_BLOCKED = new Set(['me.calendar-link-set', 'proof.save', 'proof.submi
   'hall.join', 'hall.hand', 'hall.pick', 'upload.url', 'cv.attach', 'passkey.register-options', 'passkey.register-verify', 'passkey.remove', 'me.switch', 'me.erase-request',
   'workshop.join', 'me.sponsor-code', 'f360.start', 'capstone.share-create', 'public.set', 'eco.join', 'eco.leave', 'eco.ticket', 'agreement.invite']);
 // وما سواه مفتوح لحساب العرض بقرار لا بسهو: كل فعل في DEMO_BLOCKED أو هنا (program_gate_test.ts)
-const DEMO_OPEN = new Set(['me.calendar-link', 'proof.mine', 'sprint.pulse', 'track.seen', 'sprint.time', 'guide.state', 'guide.clear', 'guide.confirm', 'me', 'sus.state', 'sus.submit', 'eco.state', 'eco.plan.state', 'eco.from.me', 'org.logo', 'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'pay.access', 'sponsor.cancel', 'org.visibility',
+const DEMO_OPEN = new Set([
+  // الكتاب التفاعلي: يجرّبه حساب العرض كاملًا، وسؤاله لا يصل خبيرًا (book-notes.ts)
+  'book.notes', 'book.mark-save', 'book.mark-delete', 'book.ask', 'book.follow', 'book.done', 'book.seen',
+  'me.calendar-link', 'proof.mine', 'sprint.pulse', 'track.seen', 'sprint.time', 'guide.state', 'guide.clear', 'guide.confirm', 'me', 'sus.state', 'sus.submit', 'eco.state', 'eco.plan.state', 'eco.from.me', 'org.logo', 'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'pay.access', 'sponsor.cancel', 'org.visibility',
   'consent.accept', 'org.share-consent', 'ratings.pending', 'experts.suggest', 'ratings.submit', 'katon.mine', 'katon.answer', 'hall.state', 'peer.list', 'peer.ask',
   'peer.answer', 'peer.close', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'demo.set-level', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name',
   'assessment.get', 'assessment.answer', 'assessment.submit', 'requirement.update', 'passkey.list', 'passkey.dismiss', 'handbook.toc', 'handbook.search', 'handbook.chapter', 'handbook.complete', 'handbook.preview',
@@ -333,7 +337,9 @@ const GATE_PRE = new Set(['me.sponsor-code', 'pay.checkout', 'sponsor.request', 
   // الفصل الأول قراءة فقط أثناء انتظار الاعتماد (تصور المرحلة 2، 2.5)
   'handbook.preview']);
 // البرنامج نفسه: مسار معتمد وحالة داخل البرنامج. ما يكشف الدفعة (القاعة والأقران) أو يراسل خبيرًا
-const GATE_PROGRAM = new Set(['proof.mine', 'proof.save', 'proof.submit', 'proof.offer', 'proof.object', 'track.seen', 'sprint.time', 'sprint.pulse', 'sprint.pulse-save', 'guide.state', 'guide.ask', 'guide.clear', 'guide.confirm', 'experts.suggest', 'experts.choose', 'katon.mine', 'katon.answer', 'hall.state', 'hall.join', 'hall.hand', 'hall.pick',
+const GATE_PROGRAM = new Set([
+  'book.notes', 'book.mark-save', 'book.mark-delete', 'book.ask', 'book.follow', 'book.done', 'book.seen',
+  'proof.mine', 'proof.save', 'proof.submit', 'proof.offer', 'proof.object', 'track.seen', 'sprint.time', 'sprint.pulse', 'sprint.pulse-save', 'guide.state', 'guide.ask', 'guide.clear', 'guide.confirm', 'experts.suggest', 'experts.choose', 'katon.mine', 'katon.answer', 'hall.state', 'hall.join', 'hall.hand', 'hall.pick',
   'peer.list', 'peer.ask', 'peer.answer', 'peer.close', 'handbook.toc', 'handbook.search', 'handbook.chapter', 'handbook.complete', 'handbook.export', 'handbook.ping', 'tools.get', 'tools.index',
   'models.list', 'models.get', 'models.save', 'agreement.invite', 'achievements', 'content.ping', 'content.open',
   'f360.mine', 'f360.start', 'f360.self', 'f360.nominate', 'f360.remove', 'f360.submit', 'f360.report', 'f360.plan',
@@ -504,6 +510,14 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'proof.offer': (p, b) => LP.answerOffer(p, b),
   'proof.object': (p, b) => LP.object(p, b),
   'handbook.search': (p, b) => P.handbookSearch(p, b),
+  // الكتاب التفاعلي (book-notes.ts): تمييزه وملاحظاته له وحده، وسؤاله لخبيره من موضعه
+  'book.notes': (p) => BN.list(p),
+  'book.mark-save': (p, b) => BN.save(p, b),
+  'book.mark-delete': (p, b) => BN.remove(p, b),
+  'book.ask': (p, b) => BN.ask(p, b),
+  'book.follow': (p, b) => BN.follow(p, b),
+  'book.done': (p, b) => BN.close(p, b),
+  'book.seen': (p, b) => BN.seen(p, b),
   'handbook.chapter': (p, b, _s, ctx) => P.handbookChapter(p, b, ctx),
   'handbook.preview': (p) => P.handbookPreview(p),
   'handbook.complete': (p, b) => P.handbookComplete(p, b),
@@ -604,7 +618,7 @@ function logRefusal(action: string, status: number, code?: string, build: string
 // منسق الجهة: جلسة مستقلة عن المشاركين، والجهة تُشتق منها لا من الطلب
 // أقسام كل عرض في بوابة الخبير. «صندوقك» معه الورش لأن شريطه يقول إن في اليوم جلسة، وصندوق المشاركين لأن طلبات التعديل منه
 const PRELOAD_OF: Record<string, string[]> = {
-  inbox: ['reviews', 'participants', 'peers', 'sus', 'workshops', 'second', 'panel_calls', 'panel_items', 'returned', 'proofs'],
+  inbox: ['reviews', 'participants', 'peers', 'sus', 'workshops', 'second', 'panel_calls', 'panel_items', 'returned', 'proofs', 'bookq'],
   people: ['participants', 'f360'],
   sessions: ['workshops'],
 };
@@ -639,17 +653,17 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
     const only = PRELOAD_OF[String(b.view ?? '')];
     const W = (name: string, action: string, run: () => Promise<unknown>) => (only && !only.includes(name) ? DEFERRED : withDeadline(name, settle(action, run())));
     // «أعدتُها وتنتظر المشارك» (returnedMine): للاطلاع، في الرحلة نفسها فلا طلب ثانٍ عند فتح اللوحة
-    const [reviews, participants, peers, sus, f360, workshops, second, panelCalls, panelItems, returned, proofs] = await Promise.all([
+    const [reviews, participants, peers, sus, f360, workshops, second, panelCalls, panelItems, returned, proofs, bookq] = await Promise.all([
       W('reviews', 'xp.reviews', () => V2.reviews(e)), W('participants', 'xp.participants', () => FL.participants(e)),
       W('peers', 'xp.peer-list', () => PR.expertList(e)), W('sus', 'xp.sus-state', () => SU.state('expert', e)), W('f360', 'xp.f360', () => FT.gate('xp.f360').then((soft) => soft || FB.advisorList(e))),
       W('workshops', 'xp.workshops', () => V.expertWorkshops(e)), W('second', 'xp.second-opinions', () => SO.xpSecondInbox(e)),
       W('panel_calls', 'xp.panel-calls', () => PJ.xpPanelCalls(e)), W('panel_items', 'xp.panel-items', () => PJ.xpPanelItems(e, { sort: 'due', page: 1 })),
-      W('returned', 'xp.returned-mine', () => V2.returnedMine(e)), W('proofs', 'xp.proofs', () => LP.xpList(e)),
+      W('returned', 'xp.returned-mine', () => V2.returnedMine(e)), W('proofs', 'xp.proofs', () => LP.xpList(e)), W('bookq', 'xp.questions', () => BN.expertList(e)),
     ]);
     // صندوق الخبير الموحد (expertQueue): رأس اللوحة يقرأ عداده من قائمة «مشاركوك» نفسها، فلا يختلف رقمان
     const queue = (participants as any)?.success ? (participants as any).queue : null;
     // «صندوقك» يحتاج الصندوق وحده لا قائمة المشاركين: صفوفها لعرض «مشاركوك» فتُطلب هناك
-    return { ...d, queue, preload: preloadOf({ reviews, participants: only && b.view === 'inbox' ? DEFERRED : participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems, returned, proofs }) };
+    return { ...d, queue, preload: preloadOf({ reviews, participants: only && b.view === 'inbox' ? DEFERRED : participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems, returned, proofs, bookq }) };
   },
   'xp.consent': (e) => E.portalConsent(e),
   // مركز رسائل الخبير وتفضيلات بريده (messages.ts، 20261129130000): صاحبه من جلسته وحدها
@@ -776,6 +790,11 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   // المرحلة 8: طلبات الأقران في دفعاته
   // تنزيل كشف دفعاته لمستشار الدفعة (مسؤولها، تصور 2026-12-01): المستوى والحالة وحدهما، وسطر participants_export
   'xp.participants-export': (e, b) => PX.advisorParticipantsExport(e, b),
+  // أسئلة مشاركيه من الكتاب: قراءتها والرد عليها وقراءة موضعها (book-notes.ts)
+  // أسئلة من الكتاب: ليست «xp.book*»، فتلك للكتاب الأم وتعهد سريته، وهذه للمستشار بنطاق مشاركيه
+  'xp.questions': (e) => BN.expertList(e),
+  'xp.question-answer': (e, b) => BN.expertAnswer(e, b),
+  'xp.question-place': (e, b) => BN.expertPlace(e, b),
   'xp.peer-list': (e) => PR.expertList(e),
   'xp.peer-answer': (e, b) => PR.expertAnswer(e, b),
   'xp.peer-review': (e, b) => PR.expertReview(e, b),
@@ -783,7 +802,7 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
 };
 // أفعال اللوحة التي لا تمس الرحلة: لعضو اللجنة بلا دور، ولكل خبير
 // أفعال تقرأ ولا تكتب ما يحسبه صندوق الخبير: لا تفرغ ذاكرته. ما عداها (وكل فعل جديد) يفرغها احتياطًا
-const QUEUE_READS = new Set(['xp.proofs', 'xp.proof', 'xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
+const QUEUE_READS = new Set(['xp.questions', 'xp.question-place', 'xp.proofs', 'xp.proof', 'xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
   'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.overview-item', 'xp.overview-remind', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.panel-calls', 'xp.panel-items', 'xp.model-read', 'xp.card', 'xp.returned-mine', 'xp.review-item']);
 export const isQueueRead = (action: string) => QUEUE_READS.has(action);
 const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-done', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);

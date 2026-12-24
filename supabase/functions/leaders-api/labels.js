@@ -23,6 +23,7 @@ export const ITEM_KIND_AR = Object.freeze({
   team: Object.freeze({ name: 'مبادرة من فريقي', short: 'فريقي', many: 'مبادرات فريقي' }),
   consultation: Object.freeze({ name: 'طلب استشارة', short: 'استشارة', many: 'استشارات' }),
   guidance: Object.freeze({ name: 'توجيه الزملاء', short: 'توجيه', many: 'طلبات الأقران' }),
+  book_question: Object.freeze({ name: 'سؤال من الكتاب', short: 'سؤال', many: 'أسئلة من الكتاب' }),
   f360: Object.freeze({ name: 'قائمة مقيّمي 360', short: 'قائمة 360', many: 'قوائم 360' }),
   second: Object.freeze({ name: 'رأي ثانٍ', short: 'رأي ثانٍ', many: 'آراء ثانية' }),
   panel: Object.freeze({ name: 'بند تحكيم', short: 'تحكيم', many: 'بنود تحكيم' }),
@@ -472,6 +473,10 @@ export const MATERIAL_CHANGE_AR = 'غرض جديد، أو فئة بيانات ج
 // (قرار المالك 2026-12-02)، فلا يُعلَّم تحديث material: true إلا بذلك الطلب، لأن material يطلب الموافقة عند الدخول.
 // النسخة تاريخ وحده (قيد consent_events.version)، ونسخة ثانية في اليوم نفسه تأخذ تاريخ اليوم التالي.
 export const POLICY_CHANGES = Object.freeze([
+  // قرار المالك 2026-12-24 (الكتاب التفاعلي): ملاحظات المشارك وأسئلته من الكتاب بيانات جديدة تُحفظ. سطر واحد مجمل، وبلا تنبيه للمشارك (material: false)
+  { version: '2026-12-24', material: false, items: Object.freeze([
+    'كتابك: نحفظ ملاحظاتك عليه ولا تُعرض لغيرك، وأسئلتك منه يقرؤها خبيرك وفريق البرنامج.',
+  ]) },
   // قرار المالك 2026-12-04 (الوثيقة الحية، المرحلة الثالثة): غرض معالجة جديد لنص وثيقة المبادرة، مقترح لمراجعها وحده. سطر واحد مجمل
   // بلا أسماء أدوات، ونسخة اليوم التالي لأن نسخة 12-04 مسجلة. بلا تنبيه للمشارك (material: false)
   { version: '2026-12-05', material: false, items: Object.freeze([
@@ -911,6 +916,7 @@ export const EXPERT_DAILY_AR = Object.freeze({
   readingNote: 'التسليم يُحتسب للمشارك فور تسليمه، فاقرأ واكتب ملاحظتك أو اطلب تعديلًا حين تراه لازمًا.',
   supervised: 'تحت إشرافك بلا محكّم',
   guidance: 'توجيه الزملاء',
+  book_question: 'أسئلة من الكتاب',
   consultation: 'طلبات الاستشارة',
   // إثبات المستوى: لا يوقف المشارك، فلا يدخل أعداد الرأس
   proofTitle: 'إثبات المستوى',
@@ -972,7 +978,7 @@ export const XP_INBOX_AR = Object.freeze({
   all: 'الكل',
   sort: 'الترتيب',
   presetsAria: 'عروض جاهزة',
-  kind: Object.freeze({ card: ITEM_KIND_AR.model_gate.many, doc: ITEM_KIND_AR.capstone.many, final: ITEM_KIND_AR.final.many, team: ITEM_KIND_AR.team.many, reading: ITEM_KIND_AR.model.many, change: ITEM_KIND_AR.card_reopen.many, f360: ITEM_KIND_AR.f360.many, second: ITEM_KIND_AR.second.many, panel: ITEM_KIND_AR.panel.many, peer: ITEM_KIND_AR.guidance.many, offer: ITEM_KIND_AR.offer.many, rate: ITEM_KIND_AR.rate.many }),
+  kind: Object.freeze({ card: ITEM_KIND_AR.model_gate.many, doc: ITEM_KIND_AR.capstone.many, final: ITEM_KIND_AR.final.many, team: ITEM_KIND_AR.team.many, reading: ITEM_KIND_AR.model.many, change: ITEM_KIND_AR.card_reopen.many, f360: ITEM_KIND_AR.f360.many, second: ITEM_KIND_AR.second.many, panel: ITEM_KIND_AR.panel.many, peer: ITEM_KIND_AR.guidance.many, book: ITEM_KIND_AR.book_question.many, offer: ITEM_KIND_AR.offer.many, rate: ITEM_KIND_AR.rate.many }),
   changeTitle: 'طلبات تعديل وبنود في ملفات المشاركين',
   offerTitle: 'عروض الخدمة',
   offerSoonTitle: 'عروض تنتهي خلال 6 ساعات',
@@ -1161,7 +1167,7 @@ export const XP_SUP_AR = Object.freeze({
     'capstone.update-request': 'طُلب التحديث', 'capstone.update-send': 'أُرسل التحديث للقرار', 'capstone.update-keep': 'أُبقيت المعتمدة كما هي',
     'card.reopen-request': 'طُلب التعديل', 'card.reopen-cancel': 'سحب المشارك طلبه', 'card.reopen-approve': 'فُتحت البطاقة للتعديل', 'card.reopen-reject': 'أُبقيت البطاقة معتمدة',
     'final.submit': 'رُفع التقييم', 'final.return': 'أُعيد التقييم', 'final.withdraw': 'سُحب التقييم', 'final.reopen': 'أُعيد فتحه',
-    'f360.submit': 'أُرسلت القائمة', 'f360.return': 'أُعيدت القائمة', 'peer.ask': 'سُئل السؤال',
+    'f360.submit': 'أُرسلت القائمة', 'f360.return': 'أُعيدت القائمة', 'book_question.ask': 'سُئل السؤال', 'book_question.follow': 'أُتبع بمتابعة', 'book_question.answer': 'وصله رد', 'peer.ask': 'سُئل السؤال',
     'expert-request.offered': 'عُرض على خبير', 'expert-request.declined': 'اعتذر الخبير', 'expert-request.expired': 'انقضت مهلة العرض', 'expert-request.unmatched': 'لا خبير مطابق', 'expert-request.reassign': 'أُعيد الإسناد',
   }),
 });
@@ -2461,6 +2467,41 @@ export const CHAPTER_THREAD_AR = Object.freeze({
   // محايد: الملاحظة قد تكون من فريق البرنامج لا من المستشار
   notifySubject: (name) => `رد ${name || 'مشاركك'} على ملاحظة في فصل من وثيقة مبادرته`,
   notifyBody: (name, title) => `رد ${name || 'مشاركك'} على ملاحظة في فصل «${title || 'من وثيقة المبادرة'}». تجد الرد تحت الملاحظة حين تفتح تسليم هذا الفصل في المراجعات.`,
+});
+
+// الكتاب التفاعلي (اعتماد المالك 2026-12-24): التمييز والملاحظة وسؤال الخبير من موضعه، وصفحة الخبير «أسئلة من الكتاب»
+export const BOOK_NOTES_AR = Object.freeze({
+  menu: 'ما الذي تريده من هذا المقطع؟',
+  mark: 'ميّز', unmark: 'أزل التمييز', note: 'اكتب ملاحظة', noteShort: 'ملاحظة', ask: 'اسأل خبيرك',
+  hint: 'اضغط أي فقرة لتميّزها أو تكتب عليها أو تسأل خبيرك عنها.',
+  noteTitle: 'ملاحظتك', notePh: 'اكتب ما تريد أن تتذكره من هذا المقطع', notePrivate: 'لك وحدك، لا يراها أحد غيرك.',
+  save: 'احفظ الملاحظة', remove: 'احذفها', removeAsk: 'تُحذف هذه الملاحظة ولا تعود. متابعة؟',
+  askTitle: 'سؤالك لخبيرك', askPh: 'اكتب سؤالك', send: 'أرسل السؤال', keep: 'احفظه لي فقط', whoReads: 'يقرؤه خبيرك مع هذا المقطع، ويتابعه فريق البرنامج.',
+  starters: Object.freeze(['أعطني مثالًا من واقع عملي', 'كيف أطبق هذا في مبادرتي؟']),
+  replied: 'رد خبيرك وصل', waitingTitle: 'سؤالك عند خبيرك', closedTitle: 'سؤالك وجوابه', yourQuestion: 'سؤالك', yourFollow: 'متابعتك', expert: 'خبيرك', byExpert: (name) => (name ? `${name}، خبيرك` : 'خبيرك'),
+  gotIt: 'وصلني الجواب', follow: 'اسأل متابعة', followPh: 'ما الذي بقي غير واضح؟', sendFollow: 'أرسل المتابعة', session: 'اطلب جلسة', close: 'أغلق', askAgain: 'اسأل سؤالًا جديدًا', edit: 'عدّلها',
+  title: 'ملاحظاتي', intro: 'كل ما ميّزته وكتبته وسألت عنه في كتابك', find: 'ابحث فيها', findPh: 'كلمة من ملاحظاتك', file: 'نزّلها ملفًا', filing: 'نجهّز الملف…',
+  filter: Object.freeze({ all: 'الكل', ask: 'أسئلتي', note: 'ملاحظات', mark: 'مميّز' }),
+  state: Object.freeze({ new: 'رد جديد', open: 'بانتظار الرد', answered: 'أجابك خبيرك', closed: 'وصلك الجواب', mine: 'لك وحدك' }),
+  openPlace: 'افتح موضعه في الكتاب', lost: 'تغيّر نص هذا الموضع في الكتاب، وبقي ما كتبته كما هو.', goneChapter: 'هذا الباب لم يعد في كتابك، وبقي ما كتبته كما هو.',
+  none: 'لم تكتب في كتابك بعد', noneHint: 'افتح أي باب واضغط فقرة: تميّزها، أو تكتب عليها، أو تسأل خبيرك عنها.', noneFound: 'لا شيء بهذه الكلمة.', pick: 'اختر واحدة لتقرأها كاملة.', back: 'كتابي',
+  marked: 'مُيّز المقطع', unmarked: 'أُزيل التمييز', saved: 'حُفظت ملاحظتك', removed: 'حُذفت', sent: 'وصل سؤالك إلى خبيرك', closedOk: 'أُغلق السؤال، ويبقى جوابه في ملاحظاتك',
+  mailSubject: 'وصل رد خبيرك على سؤالك من الكتاب', mailText: (name, title) => `أجاب ${name || 'خبيرك'} عن سؤالك في باب «${title}». تجد الجواب بجانب المقطع في كتابك.`, mailButton: 'اقرأ الجواب',
+  xpSubject: (name) => `سؤال من الكتاب: ${name || 'أحد مشاركيك'}`, xpText: (name, title) => `سأل ${name || 'أحد مشاركيك'} عن مقطع في باب «${title}»، وينتظر جوابك.`, xpButton: 'افتح السؤال',
+  error: Object.freeze({
+    empty: 'اكتب النص أولًا', tooLong: 'النص أطول من المسموح', anchor: 'اختر المقطع من الكتاب مرة أخرى', unavailable: 'الملاحظات والأسئلة غير متاحة الآن', busy: 'تعذّر الحفظ الآن، حاول بعد قليل',
+    notFound: 'لم نجد هذا البند', closed: 'هذا السؤال مغلق. اسأل سؤالًا جديدًا من موضعه', waiting: 'سؤالك عند خبيرك. تكتب متابعتك بعد أن يصلك رده',
+    tooManyOpen: 'لديك عشرة أسئلة تنتظر الرد. أرسل الجديد بعد أن يصلك رد على أحدها', rate: 'أرسلت رسائل كثيرة في وقت قصير، انتظر قليلًا', cap: 'بلغت الحد الأعلى من الملاحظات. احذف ما لا تحتاجه منها',
+    noExpert: 'لم يُعيَّن خبيرك بعد. احفظ سؤالك لك، وأرسله حين يُعيَّن', chapter: 'هذا الباب ليس في كتابك',
+  }),
+  // صفحة الخبير
+  xp: Object.freeze({
+    title: 'أسئلة من الكتاب', waiting: 'بانتظار ردك', answered: 'أجبت', none: 'لا أسئلة تنتظر ردك', noneAnswered: 'لم تجب عن سؤال بعد',
+    lead: (n, since) => `${countAr(n, 'سؤال واحد ينتظر', 'سؤالان ينتظران', 'أسئلة تنتظر', 'سؤالًا تنتظر')} ردك${since ? `، ${n > 1 ? 'أقدمها ' : ''}${since}` : ''}`,
+    from: (chapter) => `من باب ${chapter}`, question: 'السؤال', followed: 'متابعته', you: 'ردك', other: 'رد خبير آخر', replyPh: 'اكتب ردك', send: 'أرسل الرد', whole: 'اقرأ الموضع كاملًا', fold: 'أخفِ الموضع', more: 'أضف إلى ردك', loading: 'نفتح الموضع…', noPlace: 'تغيّر هذا الموضع في الكتاب. المقطع الذي سُئل عنه محفوظ كما هو.',
+    all: (n) => `اعرضها كلها (${n})`, loadFailed: 'تعذّر عرض أسئلة الكتاب.', leave: 'في الصفحة رد لم يُرسل. الخروج يتركه.', leaveOk: 'اخرج بلا إرسال', stay: 'ابقَ',
+    invite: 'ادعُ إلى جلسة', inviteText: 'أقترح أن نناقش هذا في جلسة قصيرة. اطلب موعدها من زر «اطلب جلسة» تحت هذا الرد.', sent: 'وصل ردك إلى صاحب السؤال', open: 'اقرأ ورد', closed: 'أغلق صاحب السؤال هذا السؤال', pick: 'اختر سؤالًا لتقرأه وترد عليه.',
+  }),
 });
 
 // المرحلة 6 من صفحة المبادرة: خطوات «مسار المبادرة» تفاعلية. اللوح يعرض التفاصيل ويقود إلى الإجراء القائم في الصفحة نفسها، ولا يكرره

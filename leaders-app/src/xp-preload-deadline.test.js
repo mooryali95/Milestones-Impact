@@ -41,10 +41,10 @@ describe('preloadOf', () => {
 });
 
 describe('الربط', () => {
-  it('الخادم يلف أقسام اللوحة الأحد عشر بالمهلة ويبني preload منها', () => {
+  it('الخادم يلف أقسام اللوحة الاثني عشر بالمهلة ويبني preload منها', () => {
     const src = readFileSync(join(__dirname, '../../supabase/functions/leaders-api/index.ts'), 'utf8');
-    expect((src.match(/ W\('[a-z_0-9]+', 'xp\./g) || []).length).toBe(11);
-    expect(src).toMatch(/preload: preloadOf\(\{ reviews, participants: [^,]+, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems, returned, proofs \}\)/);
+    expect((src.match(/ W\('[a-z_0-9]+', 'xp\./g) || []).length).toBe(12);
+    expect(src).toMatch(/preload: preloadOf\(\{ reviews, participants: [^,]+, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems, returned, proofs, bookq \}\)/);
   });
   it('الواجهة لا تفترض القسم المرجأ فارغًا', () => {
     const src = readFileSync(join(__dirname, 'screens/ExpertPortal.jsx'), 'utf8');

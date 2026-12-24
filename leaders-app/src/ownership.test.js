@@ -106,7 +106,7 @@ describe('صندوق الإدارة بسلّم الملكية: لا بند بل�
   });
   it('ما هو للعلم ليس نوعًا في صندوق الإدارة فلا يُقال إنه عندها: مع المشرف أو المراجع، وبلا أيهما لا صاحب', () => {
     const fyi = Object.keys(COUNT_KINDS).filter((k) => bucketOf(k) === 'fyi');
-    expect(fyi).toEqual(['guidance', 'consultation']);
+    expect(fyi).toEqual(['guidance', 'book_question', 'consultation']);
     for (const kind of fyi) {
       expect(INBOX_KINDS[kind]).toBe(undefined);
       for (const at of [0, 1, 3, 4, 7, 90].map(ago).concat(null)) {

@@ -29,6 +29,8 @@ export const COUNT_KINDS = Object.freeze({
   model: Object.freeze({ bucket: 'reading', sla: null }),
   // للعلم: مهلة تُظهر طول الانتظار على البند نفسه في القائمة، ولا تدخل «تجاوز المهلة» في أي عدد
   guidance: Object.freeze({ bucket: 'fyi', sla: 3 }),
+  // سؤال المشارك من موضعه في الكتاب (book-notes.ts): لا يوقف رحلته
+  book_question: Object.freeze({ bucket: 'fyi', sla: 3 }),
   // عرض الاستشارة مهلته ساعات (OFFER_HOURS)، فاليومان حد ما بعد انقضاء العروض المتتالية
   consultation: Object.freeze({ bucket: 'fyi', sla: 2 }),
 });
@@ -56,7 +58,7 @@ export const lateDays = (kind, at, now = Date.now()) => (bucketOf(kind) === 'blo
  * @param {{ kind: string, participant_id?: string, at?: string | null }[]} items
  */
 export function countsOf(items = [], { now = Date.now(), supervised = 0 } = {}) {
-  const out = { blocking: 0, blocking_late: 0, blocking_people: 0, reading: 0, fyi: 0, fyi_by: { guidance: 0, consultation: 0, supervised: supervised || 0 } };
+  const out = { blocking: 0, blocking_late: 0, blocking_people: 0, reading: 0, fyi: 0, fyi_by: { guidance: 0, book_question: 0, consultation: 0, supervised: supervised || 0 } };
   const people = new Set();
   for (const x of items) {
     const b = bucketOf(x.kind);
