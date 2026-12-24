@@ -13,7 +13,6 @@ import { useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { MoreMenu } from './PersonShell.jsx';
 import { ActivitySummary } from './Activities.jsx';
 import { ContinuousCard, MILESTONE_CHIP, milestoneDueAr, ParticipantMilestones, useMilestoneActions } from './Milestones.jsx';
-import { FinalEvalCard } from './FinalEval.jsx';
 import { InitiativePolicyCard } from './InitiativePolicy.jsx';
 import JourneyLedger from './JourneyLedger.jsx';
 import JourneyControls from './JourneyControls.jsx';
@@ -28,9 +27,9 @@ export const OVERRIDE_AR = { open: 'فُتحت له يدويًا', complete: 'ا
 export const SOURCE_AR = { auto: 'تلقائي', evidence: 'تلقائي', manual: 'يدوي' };
 
 // متى اكتملت المرحلة: آخر بند فيها اكتمل، إن عُرف
-const doneOn = (s) => (s.items || []).map((it) => it.completed_at).filter(Boolean).sort().at(-1) || null;
-function stageMeta(s) {
-  if (s.status === 'done') return s.skipped ? 'أُعفي منها' : doneOn(s) ? `مكتملة في ${dateOnly(doneOn(s))}` : 'مكتملة';
+export const stageDoneOn = (s) => (s.items || []).map((it) => it.completed_at).filter(Boolean).sort().at(-1) || null;
+export function stageMeta(s) {
+  if (s.status === 'done') return s.skipped ? 'أُعفي منها' : stageDoneOn(s) ? `مكتملة في ${dateOnly(stageDoneOn(s))}` : 'مكتملة';
   // M1 (stage-state.js): المقفلة التي أُنجز منها شيء لا تُعرض «مقفلة» وحدها
   if (s.status === 'locked' && stageStateOf(s) !== 'locked') { const n = stageCount(s); return `${stageStateAr(s)} · أنجز ${n.done} من ${n.total}`; }
   if (s.status === 'locked') return s.lock_reason || 'مقفلة';
@@ -108,16 +107,18 @@ function Stage({ s, open, onToggle, now, canWrite, milestones, ms, onStage, onCo
         </button>
         <span className="pj-chips">
           {now && <span className="la-chip warn">الحالية</span>}
-          {s.override ? <span className="la-chip">{OVERRIDE_AR[s.override]}</span> : !now && <span className={`la-chip ${stageStateOf(s) === 'done' ? 'ok' : ''}`}>{stageStateAr(s)}</span>}
+          {s.override ? <span className="la-chip">{OVERRIDE_AR[s.override]}</span> : !now && !stageMeta(s).startsWith(stageStateAr(s)) && <span className={`la-chip ${stageStateOf(s) === 'done' ? 'ok' : ''}`}>{stageStateAr(s)}</span>}
           {milestones.map((m) => <span key={m.id} className={`la-chip ${MILESTONE_CHIP[m.status] || ''}`} data-milestone={m.id}>{milestoneDueAr(m)}</span>)}
         </span>
         {now && canWrite && s.status !== 'done' && <button type="button" className="btn-sm primary pj-complete" onClick={() => onComplete(s)}>أكمل هذه المرحلة</button>}
         <MoreMenu label={`إجراءات مرحلة «${s.title_ar}»`} items={menu} />
       </div>
-      <p className="la-muted small pj-stage-who" data-testid="pj-stage-who">
-        {`${s.title_ar}: ${s.override ? OVERRIDE_AR[s.override] : stageStateAr(s)}`}{who && <> · {who}</>}
-        {s.override_by?.note && ` · ${JOURNEY_WHO_AR.reason(s.override_by.note)}`}
-      </p>
+      {/* الحالة نفسها بجوار الاسم، فلا تُعاد هنا: السطر لمن اعتمدها أو تدخّل فيها وسببه، حين يوجدان */}
+      {(who || s.override_by?.note) && (
+        <p className="la-muted small pj-stage-who" data-testid="pj-stage-who">
+          {who}{who && s.override_by?.note ? ' · ' : ''}{s.override_by?.note && JOURNEY_WHO_AR.reason(s.override_by.note)}
+        </p>
+      )}
       {open && (
         <div id={body} className="pj-stage-b">
           {missing.length > 0 && <p className="small pj-missing" data-testid="pj-missing">{JOURNEY_WHO_AR.missing(missing)}</p>}
@@ -226,7 +227,7 @@ export function PanelLine({ id }) {
   return line ? <p className="la-muted small" data-testid="pj-panel-line">{line}</p> : null;
 }
 
-export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, onEvidence, onTab }) {
+export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, onEvidence, onTab, go = null }) {
   const p = r.participant;
   const journey = r.journey || [];
   const cur = currentStages(journey);
@@ -241,12 +242,13 @@ export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, 
   const general = milestones.filter((m) => !m.stage_key || !keys.has(m.stage_key));
   const toggle = (k) => { const n = new Set(opened); if (n.has(k)) n.delete(k); else n.add(k); setOpened(n); };
   const next = cur.stage ? stageMissing(cur.stage)[0] : null;
-  // المسار المرئي (المرحلة 3 من تصور الملف): مراحل الأطوار بترتيبها نفسه (journeyPhases)، والنقر يفتح المرحلة وينزل إليها
-  const path = phases.flatMap((ph) => ph.stages);
-  const goTo = (k) => {
+  // المسار المرئي في رأس الملف (PersonStage.jsx): النقر على مرحلة فيه يصل هنا (go) فتُفتح وينزل إليها
+  useEffect(() => {
+    const k = go?.key;
+    if (!k) return;
     setOpened((o) => new Set([...o, k]));
     setTimeout(() => { const el = document.getElementById(`pj-st-${k}`); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.querySelector('.pj-toggle')?.focus({ preventScroll: true }); } }, 0);
-  };
+  }, [go]);
   const complete = (s) => onStage(s, 'complete', stageMissing(s).map((it) => `ينقصه: ${it.title_ar}`));
   const stage = (s) => (
     <Stage key={s.key} s={s} open={opened.has(s.key)} onToggle={() => toggle(s.key)} now={nowKeys.has(s.key)} canWrite={canWrite}
@@ -268,22 +270,6 @@ export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, 
           <span className="pj-pct" role="progressbar" aria-label="تقدمه في الرحلة" aria-valuemin={0} aria-valuemax={100} aria-valuenow={r.progress || 0}><i style={{ inlineSize: `${r.progress || 0}%` }} /></span>
           <b>{r.progress || 0}%</b>
         </div>
-        {path.length > 0 && (
-          <ol className="pj-path" aria-label="مسار الرحلة" data-testid="journey-path">
-            {path.map((s, i) => {
-              const st = nowKeys.has(s.key) ? 'now' : s.status === 'done' ? 'done' : s.status === 'locked' ? 'locked' : 'open';
-              return (
-                <li key={s.key} className={`pj-path-${st}`} aria-current={st === 'now' ? 'step' : undefined}>
-                  <button type="button" onClick={() => goTo(s.key)} title={stageMeta(s)}
-                    aria-label={`${i + 1}. ${s.title_ar}: ${st === 'now' ? 'الحالية' : stageMeta(s)}`}>
-                    <span className="pj-path-dot" aria-hidden="true">{st === 'done' ? '✓' : i + 1}</span>
-                    <span className="pj-path-t">{s.title_ar}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        )}
         {canWrite && journey.length > 0 && (
           <div className="pj-head-a">
             <button type="button" className="btn-sm primary" onClick={() => setMoving(true)}>نقل إلى مرحلة…</button>
@@ -315,7 +301,6 @@ export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, 
       <JourneyLedger list={r.journey_ledger} participantId={p.id} onTab={onTab} />
       <ContinuousCard c={r.continuous} />
       <PassCard c={r.pass_checklist} />
-      <FinalEvalCard participantId={p.id} canWrite={canWrite} />
       <InitiativePolicyCard participantId={p.id} canWrite={canWrite} />
       {ms.form}
       {moving && <MoveDialog p={p} journey={journey} onClose={() => setMoving(false)} onMoved={() => { setMoving(false); onDone(); }} />}

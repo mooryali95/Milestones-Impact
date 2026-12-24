@@ -14,7 +14,9 @@ import {
   date, DIM, DIMS, isSuperAdmin, L, LVL, STATUS, SUB_ST, trackOfPlacements,
 } from '../leaders.js';
 import { Empty, NoMatch, Spinner, StatusChip, useUI, useWide } from '../ui.jsx';
-import { StagePage } from '../Stage.jsx';
+import { Stage, StagePage } from '../Stage.jsx';
+import { Gains, PersonHead, PersonSide, PersonSummary } from './PersonStage.jsx';
+import { FinalEvalCard } from './FinalEval.jsx';
 import PeopleStage, { DONE_VIEW, isTab } from './PeopleStage.jsx';
 import { participantsAr, trackName } from '../../../supabase/functions/leaders-api/labels.js';
 import { asksOrg, assignOrgGuarded, enrollCohort, movedAny, tellEnroll, tellOrgMove } from '../cohort-guard.js';
@@ -39,7 +41,7 @@ import { STATUS_REASON_MIN, statusNeedsReason } from '../../../supabase/function
 // حد الإجراء الجماعي وإجراءا الحالة والدفعة من BulkPeople.jsx: يستدعيهما تبويب «المتابعة» في ملف الدفعة أيضًا
 import { BULK_MAX, BulkEnroll, BulkStatus, useBulkCohorts } from '../BulkPeople.jsx';
 import { AccountEmails, FileExtras, FullTimeline, InitiativePanel, Observations, PreviousInitiatives } from './PersonFile.jsx';
-import { Glance, isChapter, NowStrip, keepTab, keptTab, MENU_TEXT, MoreMenu, PersonHeader, primaryAction, seenAt, startTab, urlTab } from './PersonShell.jsx';
+import { isChapter, keepTab, keptTab, MENU_TEXT, MoreMenu, primaryAction, seenAt, startTab, tabBadges, tabOf, urlTab } from './PersonShell.jsx';
 import AssessmentAnswers from './AssessmentAnswers.jsx';
 import { NudgeLog, NudgeReport, NudgeSheet } from './Nudges.jsx';
 import BulkApprove from './BulkApprove.jsx';
@@ -48,7 +50,7 @@ import { readQuery, writeQuery } from '../route.js';
 import { actOf, nowOf, stationOf, STATIONS } from '../people-line.js';
 import { colsClass, OPTIONAL_COLS, readCols, writeCols } from '../pt-columns.js';
 import { keepSpot, markPersonCursor, openFromList, personQueueFor, position, queueLabel, takeSpot } from '../review-queue.js';
-import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
+import { useQueueKeys } from '../QueueNav.jsx';
 import { MASTERY as LAB_MASTERY } from '../../../supabase/functions/leaders-api/lab.js';
 import { EFFORT_AR } from '../../../supabase/functions/leaders-api/answer-review.js';
 import { ONBOARDING_AR, ONBOARDING_STEPS, STUCK_STEPS as STUCK } from '../../../supabase/functions/leaders-api/onboarding.js';
@@ -539,7 +541,9 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const back = useCallback(() => { if (fromList && queue.back !== window.location.hash) window.location.hash = queue.back; else onBack(); }, [fromList, queue, onBack]);
   const navTo = useCallback((d) => { markPersonCursor(d); onNav(d); }, [onNav]);
   useQueueKeys(pos, navTo);
+  // «عاين بعين الخبير» في رأس الملف: ما يصل المستشار أو الخبير المسند عنه بمفاتيح الرؤية النافذة (visibility.js)
   const [previewAs, setPreviewAs] = useState(false);
+  const [go, setGo] = useState(null);   // مرحلة نُقرت في مسار الرأس، فتُفتح في تبويب الرحلة
   // طلب الحذف: بطاقته أعلى الملف، وورقته تُفتح من البطاقة أو الشريط أو رابط بريد المالك (?erasure=open)
   const [erasure, setErasure] = useState(null);
   const [erasureOpen, setErasureOpen] = useState(() => takeOpen(id) || /(^|&)erasure=open(&|$)/.test(readQuery()));
@@ -582,8 +586,9 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   }, [id]);
   useEffect(() => { load(); }, [load]);
 
-  if (!r) return <div className="la-load"><Spinner /></div>;
-  if (!r.success) return <><button className="la-link" onClick={back}>→ كل المشاركين</button><div className="la-err">{r.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div></>;
+  const headBack = { label: fromList && queue.label ? queue.label : 'المشاركون', onClick: back };
+  if (!r) return <><Stage className="psn" low busy title="المشاركون" back={headBack} say="لحظة…" /><StagePage className="psn-pg"><Spinner /></StagePage></>;
+  if (!r.success) return <><Stage className="psn" low title="المشاركون" back={headBack} say="تعذّر فتح الملف" /><StagePage className="psn-pg"><div className="la-err" role="alert">{r.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div></StagePage></>;
 
   const p = r.participant;
   const prof = r.profile;
@@ -682,13 +687,19 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
     if (focus) setTimeout(() => { const el = document.getElementById(focus); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); } }, 0);
   };
   const primary = primaryAction(r, canWrite);
+  // ما ينتظر القرار (needsFor) يُسرد في الملخص حين يكون فيه ما لا يفتحه الزر الذهبي: بند واحد يفتحه الزر لا يُكرر تحته
+  const needs = canWrite ? r.needs || [] : [];
+  const asks = needs.length > 1 || (needs.length && (!primary || primary.quiet)) ? needs : [];
+  const openAsk = (n) => {
+    if (['capstone', 'core_update'].includes(n.key)) { window.location.hash = `#/leaders/capstones/${encodeURIComponent(p.id)}`; return; }
+    if (n.key.startsWith('final')) { show('measure', 'pf-final'); return; }
+    show({ card: 'initiative', card_reopen: 'initiative', submissions: tabBadges(r).learning ? 'learning' : 'initiative', peer: 'sessions', rate: 'sessions' }[n.key] || 'journey');
+  };
   const panel = (k, body) => tab === k && <div id={`pf-panel-${k}`} role="tabpanel" aria-labelledby={`pf-tab-${k}`} className="pf-panel">{body}</div>;
-  const menu = canWrite && <MoreMenu items={[
+  const menu = canWrite && <MoreMenu text="إجراءات أخرى" items={[
     { label: 'تعديل البيانات', run: () => setEditing(true) },
     { label: 'إعادة القياس', run: reset },
     ...(isSuperAdmin() ? [{ label: 'تصفير المبادرة (مع أرشفتها)', run: resetInitiative }] : []),
-    // ما يصل المستشار أو الخبير المسند عن هذا المشارك بمفاتيح الرؤية النافذة (visibility.js)
-    { label: 'عاين بعين الخبير', run: () => setPreviewAs(true) },
     // حساب تجريبي مطابق (المرحلة 2 من «اعرض كما يراه»): المستوى والمرحلة فقط، بسبب يُسجل باسم المدير
     ...(canWrite ? [{ label: DEMO_MATCH_AR, sub: DEMO_MATCH_HINT_AR, run: () => demoMatch({ id: p.id, prompt, toast }) }] : []),
     // حساب اختبار داخلي: خارج الإحصاءات وحدها، ويبقى حسابًا عاديًا (قرار المالك 2026-11-11)
@@ -698,19 +709,29 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
 
   return (
     <>
-      <PersonHeader r={r} org={orgOf} tab={tab} setTab={(t) => show(t)} primary={primary} onPrimary={() => show(primary.tab, primary.focus)} menu={menu}
-        nav={<QueueNav pos={pos} onBack={back} onNav={navTo} allLabel={fromList && queue.label ? `→ ${queue.label}` : undefined} />} />
-      <NowStrip now={r.now} onTab={(t) => show(t)} />
-      <ErasureCard e={erasure} onOpen={() => setErasureOpen(true)} />
+      <PersonHead r={r} org={orgOf} tab={tab} onTab={(t) => show(t)} onStage={(k) => { show('journey'); setGo({ key: k }); }} canWrite={canWrite} menu={menu}
+        primary={primary} onPrimary={() => show(primary.tab, primary.focus)} onPreview={() => setPreviewAs(true)}
+        pos={pos} onBack={back} onNav={navTo} listLabel={fromList ? queue.label : ''} />
       {erasureOpen && erasure?.request && (
         <ErasureSheet e={erasure} onClose={closeErasure}
           onDecided={() => { closeErasure(); loadErasure(); load(); }} onDeleted={() => { closeErasure(); onBack(); }} />
       )}
       {/* إجابات القياس نافذة فوق الملف لا داخل تبويب: رابطها المنسوخ (?answers=) يفتحها أيًا كان التبويب الافتتاحي */}
       {answers && latest && <AssessmentAnswers participant={p} dim={answers} onClose={closeAnswers} />}
-      <div className="pf-body">
+      <StagePage className={`psn-pg is-${tab}`} side={tab === 'summary' && <PersonSide r={r} onTab={(t) => show(t)} />} sideLabel="حقائقه وآخر ما جرى">
         <div className="pf-main">
-          {panel('decision', <>
+          <ErasureCard e={erasure} onOpen={() => setErasureOpen(true)} />
+          {panel('summary', <>
+            {asks.length > 0 && (
+              <section className="psn-asks" aria-labelledby="psn-asks-h">
+                <h2 id="psn-asks-h">ينتظر قرارك</h2>
+                <ul>{asks.map((n) => <li key={n.key}><button type="button" className="stg-act" onClick={() => openAsk(n)}>{n.text}</button></li>)}</ul>
+              </section>
+            )}
+            <PersonSummary r={r} latest={latest} onTab={(t) => show(t)} />
+          </>)}
+
+          {panel('measure', <>
               {r.retake && <p className="la-where" role="status"><b>طُلبت إعادة القياس</b> {date(r.retake.requested_at)} ({r.retake.reason === 'effort' ? 'لاستعجال في الإجابة' : 'بقرار إداري'})، ولم يسلّم قياسًا جديدًا بعد.</p>}
               {STUCK.includes(r.onboarding?.step) && (
                 <p className="la-where" role="status">
@@ -720,14 +741,15 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
                   {!seenAt(p) ? ' لم يدخل بعد التسجيل.' : <> آخر نشاط {date(seenAt(p))}.</>}
                 </p>
               )}
-              {r.needs?.length > 0 && <p className="la-muted">المطلوب الآن: {r.needs.map((n) => n.text).join(' · ')}</p>}
           <LevelCard prof={prof} latest={latest} model={r.placement_model} effort={r.effort} canWrite={canWrite} levels={levels} setLevels={setLevels}
             notes={notes} setNotes={setNotes} currentLevel={currentLevel} blocker={blocker} onApprove={() => approve(false)}
             onApproveNext={pos?.next ? () => approve(true) : null} onAnswers={canWrite ? openAnswers : null} />
+            {latest && <Gains id={p.id} latest={latest} />}
+            <div id="pf-final" tabIndex={-1}><FinalEvalCard participantId={p.id} canWrite={canWrite} /></div>
           </>)}
 
           {panel('journey', <PersonJourney key={(r.journey || []).map((s) => s.status).join()} r={r} canWrite={canWrite} onDone={load}
-            onReview={review} onStage={stageAct} onEvidence={evidence} onTab={(t) => show(t)} />)}
+            onReview={review} onStage={stageAct} onEvidence={evidence} onTab={(t) => show(tabOf(t) || t)} go={go} />)}
 
           {panel('learning', <>
           <section className="la-card la-book-card">
@@ -773,8 +795,24 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
           {r.group && <p className="la-muted">المجموعة في دفعته: <b>{r.group.name}</b> ({r.group.members} أعضاء)</p>}
             <InitiativePanel participantId={p.id} canWrite={canWrite} onChanged={load} />
             <PreviousInitiatives list={r.previous_initiatives} />
+          </>)}
+
+          {panel('sessions', <>
             <ExpertAssign participantId={id} canWrite={canWrite} />
             <FileExtras r={r} />
+          </>)}
+
+          {panel('messages', <>
+            <NudgeLog participantId={p.id} canWrite={canWrite} />
+            <section className="la-card" aria-labelledby="pf-mail-h">
+              <h3 id="pf-mail-h">البريد والتنبيهات</h3>
+              <p className="la-muted">ما أُرسل إليه من بريد المنصة وحال وصوله في مركز البريد، ومنه التنبيه الذي تكتبه أنت.</p>
+              <p className="stg-line-acts">
+                {canWrite && p.email && <a className="stg-act" href={`#/leaders/mailcenter?who=${encodeURIComponent(p.id)}`}>لم يصله بريد؟</a>}
+                {canWrite && <a className="stg-act" href="#/leaders/mailcenter/send">أرسل تنبيهًا</a>}
+                {p.email && <a className="stg-act" href={`mailto:${p.email}`}>راسله من بريدك</a>}
+              </p>
+            </section>
           </>)}
 
           {panel('profile', <>
@@ -793,6 +831,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
                 <dt>السيرة</dt><dd>{!p.cv_path ? 'لم تُرفع' : canWrite
                   ? <button className="la-link" onClick={() => evidence(p.cv_path)}>فتح (رابط مؤقت، يُسجَّل الفتح)</button>
                   : <span className="la-muted">مرفوعة · فتحها للمدير</span>}</dd>
+                <dt>سجّل</dt><dd>{date(p.created_at)}</dd>
                 <dt>آخر نشاط</dt><dd>{seenAt(p) ? date(seenAt(p)) : 'لم يدخل'}</dd>
                 <dt>آخر دخول</dt><dd>{p.last_login_at ? date(p.last_login_at) : 'لم يدخل'}</dd>
                 <dt>الدفعة</dt><dd>
@@ -831,13 +870,11 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
 
           {panel('log', <>
             {!erasure?.request && <ErasureLogLine last={erasure?.last} />}
-            <NudgeLog participantId={p.id} canWrite={canWrite} />
             <Observations participantId={p.id} list={r.observations} canWrite={canWrite} onChanged={load} />
             <FullTimeline participantId={p.id} />
           </>)}
         </div>
-        <Glance r={r} />
-      </div>
+      </StagePage>
       {editing && (
         <Form title={`تعديل بيانات ${p.full_name}`} fields={EDIT_FIELDS}
           values={{ full_name: p.full_name, email: p.email, phone: p.phone || '', job_title: p.job_title || '', organization_name: p.organization_name || '', employer_name: p.employer_name || '', country: p.country || '' }}

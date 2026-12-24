@@ -37,7 +37,8 @@ async function open(page, role = 'admin') {
 // في الهاتف الإجراءات خلف زر واحد، ثم «تنزيل القائمة» وفيها النوعان
 async function menu(page, name) {
   const more = page.locator('.stg-more');
-  if (await more.isVisible()) await more.click();
+  await expect(page.locator('.stg-links')).toBeAttached();
+  if (page.viewportSize().width <= 820) await more.click();
   await page.getByRole('button', { name: 'تنزيل المشاركين' }).click();
   await page.getByRole('menuitem', { name }).click();
 }

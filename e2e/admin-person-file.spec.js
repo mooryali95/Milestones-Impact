@@ -44,32 +44,32 @@ async function setup(page, status = 'enrolled', vp = { width: 1280, height: 900 
     window.location.hash = '#/leaders/participants/p1';
   });
   await page.reload();
-  await expect(page.locator('.pf-head h3')).toHaveText('سارة الأحمد');
+  await expect(page.locator('#pf-name')).toHaveText('سارة الأحمد');
   return calls;
 }
 const tab = (page, name) => page.getByRole('tab', { name: new RegExp(`^${name}`) });
 
 for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }, { name: 'الجوال 390', size: { width: 390, height: 844 } }]) {
-  test(`الرأس والتبويبات واللمحة (${vp.name})`, async ({ page }) => {
+  test(`الرأس والتبويبات والحقائق (${vp.name})`, async ({ page }) => {
     await setup(page, 'enrolled', vp.size);
-    const head = page.locator('.pf-head');
+    const head = page.locator('.psn');
     await expect(head).toContainText('في البرنامج');
     await expect(head.locator('code')).toHaveText('M2I2L2');
     await expect(head).toContainText('التجربة');
-    await expect(head.getByRole('link', { name: /راسله/ })).toHaveAttribute('href', 'mailto:s@x.com');
+    // على الهاتف تنطوي روابط الرأس خلف زره «المزيد»
+    if (vp.size.width < 820) await page.locator('.stg-more').click();
+    await expect(head.getByRole('link', { name: /أرسل رسالة/ })).toHaveAttribute('href', 'mailto:s@x.com');
     await expect(head.locator('a[href^="tel:"]')).toHaveCount(0);
     await expect(head.getByRole('list', { name: 'ملخص الأعلام' })).toContainText('أجاب القياس باستعجال');
-    // المعتمد يفتح على الرحلة، وعليها عدد ما سلّمه
-    await expect(tab(page, 'الرحلة')).toHaveAttribute('aria-selected', 'true');
-    await expect(tab(page, 'الرحلة').locator('.pf-badge')).toHaveText('1');
-    await expect(page.getByRole('tabpanel')).toContainText('خطة المبادرة');
+    // المعتمد يفتح على الملخص، وعلى الرحلة عدد ما سلّمه
+    await expect(tab(page, 'الملخص')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'الرحلة').locator('b')).toHaveText('1');
     // تبويب واحد ظاهر في كل مرة
     await expect(page.getByRole('tabpanel')).toHaveCount(1);
-    const glance = page.getByRole('complementary', { name: 'لمحة' });
-    await expect(glance).toContainText('40%');
-    await expect(glance).toContainText('التدريب');
-    await expect(glance).toContainText('1 حضرها');
-    for (const t of ['القرار', 'التعلم', 'المبادرة', 'الملف', 'السجل']) {
+    const glance = page.getByRole('complementary', { name: 'حقائقه وآخر ما جرى' });
+    await expect(glance).toContainText('جلسة واحدة');
+    await expect(page.getByTestId('journey-path').locator('li[aria-current="step"]')).toContainText('التدريب');
+    for (const t of ['الرحلة', 'التعلم', 'المبادرة', 'القياس والأثر', 'الجلسات', 'الرسائل', 'السجل', 'البيانات']) {
       await tab(page, t).click();
       await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', /pf-tab-/);
       const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -78,29 +78,29 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }
   });
 }
 
-test('المنتظر اعتماده يفتح على القرار، والإجراء الأهم «راجع واعتمد»', async ({ page }) => {
+test('المنتظر اعتماده يفتح على القياس، والإجراء الأهم «راجع واعتمد»', async ({ page }) => {
   await setup(page, 'pending_approval');
-  await expect(tab(page, 'القرار')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab(page, 'القياس والأثر')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tabpanel').getByRole('button', { name: 'اعتماد المسار وفتح البرنامج' })).toBeVisible();
   await tab(page, 'السجل').click();
-  await page.locator('.pf-id-act').getByRole('button', { name: 'راجع واعتمد' }).click();
-  await expect(tab(page, 'القرار')).toHaveAttribute('aria-selected', 'true');
+  await page.locator('.stg-acts').getByRole('button', { name: 'راجع واعتمد' }).click();
+  await expect(tab(page, 'القياس والأثر')).toHaveAttribute('aria-selected', 'true');
 });
 
 test('التبويبات بلوحة المفاتيح بنمط ARIA، والتبويب المختار يبقى عند فتح ملف آخر', async ({ page }) => {
   await setup(page, 'enrolled');
-  await tab(page, 'الرحلة').focus();
+  await tab(page, 'الرحلة').click();
   await page.keyboard.press('ArrowLeft');
   await expect(tab(page, 'التعلم')).toBeFocused();
   await expect(tab(page, 'التعلم')).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('End');
-  await expect(tab(page, 'السجل')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab(page, 'البيانات')).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Home');
-  await expect(tab(page, 'القرار')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab(page, 'الملخص')).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('ArrowRight');
-  await expect(tab(page, 'السجل')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab(page, 'البيانات')).toHaveAttribute('aria-selected', 'true');
   await page.reload();
-  await expect(tab(page, 'السجل')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab(page, 'البيانات')).toHaveAttribute('aria-selected', 'true');
 });
 
 test('قائمة «⋯»: تُفتح على أول بند، وتتنقل بالأسهم، وEscape يغلقها ويعيد التركيز', async ({ page }) => {
@@ -108,7 +108,7 @@ test('قائمة «⋯»: تُفتح على أول بند، وتتنقل بال�
   const btn = page.getByRole('button', { name: 'إجراءات أخرى' });
   await btn.click();
   const menu = page.getByRole('menu', { name: 'إجراءات أخرى' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['تعديل البيانات', 'إعادة القياس', 'عاين بعين الخبير', /^جهّز حسابًا مطابقًا/, 'اجعله حساب اختبار']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['تعديل البيانات', 'إعادة القياس', /^جهّز حسابًا مطابقًا/, 'اجعله حساب اختبار']);
   // تلميح الخصوصية ظاهر نصًا لا تلميحًا عند التحويم، فيُرى على اللمس (390)
   await expect(menu.getByRole('menuitem', { name: /جهّز حسابًا مطابقًا/ }).locator('.pf-menu-sub')).toHaveText('يُنسخ المستوى والمرحلة فقط، لا بيانات المشارك');
   await expect(menu.getByRole('menuitem').first()).toBeFocused();
@@ -125,7 +125,7 @@ test('قائمة «⋯»: تُفتح على أول بند، وتتنقل بال�
   await expect(page.getByRole('dialog', { name: /تعديل بيانات/ })).toBeVisible();
 });
 
-// التذكير الموحد (P3): في تبويب «السجل» ما سيصله الآن، ومن ذكّره ومتى، وأثر كل تذكير
+// التذكير الموحد (P3): في تبويب «الرسائل» ما سيصله الآن، ومن ذكّره ومتى، وأثر كل تذكير
 const ledger = (allowed) => ({
   success: true, ledger: true, total: 2, progressed: 1, gap_days: 3,
   now: { ok: true, allowed, allowed_at: allowed ? null : '2026-12-23T06:00:00Z', stage: 'التدريب', days: 9, text: 'أنت في مرحلة «التدريب»، وقطعت 40% من رحلتك. خطوتك التالية: خطة المبادرة.' },
@@ -138,7 +138,7 @@ const ledger = (allowed) => ({
 
 test('سجل التذكير في الملف: ما سيصله، ومن ذكّره، والأثر، والإرسال بتأكيد يذكر آخر تذكير', async ({ page }) => {
   const calls = await setup(page, 'enrolled', undefined, { 'admin.nudge-ledger': ledger(true), 'admin.nudge': { success: true, sent: 1, skipped: {}, gap_days: 3 } });
-  await tab(page, 'السجل').click();
+  await tab(page, 'الرسائل').click();
   const card = page.getByRole('region', { name: /التذكيرات/ });
   await expect(card).toContainText('· 2 · تقدّم بعد 1');
   await expect(card.locator('.nd-sample')).toContainText('خطوتك التالية: خطة المبادرة');
@@ -156,7 +156,7 @@ test('سجل التذكير في الملف: ما سيصله، ومن ذكّره
 
 test('حد الإدارة: ذكّرته أمس فالزر معطل، ويقول السبب وموعد الإتاحة ظاهرين بلا تمرير', async ({ page }) => {
   await setup(page, 'enrolled', undefined, { 'admin.nudge-ledger': ledger(false) });
-  await tab(page, 'السجل').click();
+  await tab(page, 'الرسائل').click();
   const card = page.getByRole('region', { name: /التذكيرات/ });
   await expect(card.getByRole('button', { name: 'ذكّره الآن' })).toBeDisabled();
   await expect(card).toContainText('ذكّره المرشد أمس');

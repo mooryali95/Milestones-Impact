@@ -71,5 +71,5 @@ test('الهاتف 390: قوائم الرأس داخل الشاشة، والتح
   await page.keyboard.press('Escape');
   await page.getByLabel('تحديد عمر العلي').check();
   await expect(page.getByRole('button', { name: 'ابدأ بمن ينتظرك' })).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });

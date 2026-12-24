@@ -119,7 +119,7 @@ test('ملف المشارك: اعتماد المستويات، وإعادة بن
   await page.getByRole('dialog').locator('input').fill('أضف المؤشرات');
   await page.getByRole('dialog').getByRole('button', { name: 'تأكيد' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.review')).toMatchObject({ status: 'returned', note: 'أضف المؤشرات', requirement_id: 'r1' });
-  await page.getByRole('button', { name: /^→ (كل المشاركين|القائمة)$/ }).click();
+  await page.locator('.psn .stg-back').click();
   await expect(page.locator('.data-table tbody tr')).toHaveCount(2);
 });
 
@@ -297,9 +297,10 @@ test('ملف المشارك الكامل: ملخص الأعلام، وإضافة
   const flags = page.getByRole('list', { name: 'ملخص الأعلام' });
   await expect(flags.locator('.la-chip.bad')).toHaveText('أجاب القياس باستعجال');
   await expect(flags).toContainText('غاب عن جلسة توجيه');
-  await tab(page, 'المبادرة').click();
   // ما كان غائبًا: الجلسات بحالتها من المصدر الواحد، والمبادرة بعدد إعاداتها
+  await tab(page, 'الجلسات').click();
   await expect(page.getByText('لم يحضر')).toBeVisible();
+  await tab(page, 'المبادرة').click();
   await expect(page.getByText('أُعيدت 2 مرة')).toBeVisible();
   // ملاحظة النظام بلا حذف، وحالتها عند المشارك ظاهرة. التبويب يحمل عدد الملاحظات
   await expect(tab(page, 'السجل')).toContainText('1');
@@ -332,7 +333,7 @@ test('عاين بعين الخبير: ما يُرى وما حُجب عن الم�
     await route.fulfill({ json: { success: true, as: b.as, name: 'سارة الأحمد', sees: sees(b.as === 'advisor'), can: { answers: b.as === 'advisor', observe: false, final_edit: false, hall: false } } });
   });
   await page.locator('.data-table tbody tr').filter({ hasText: 'سارة الأحمد' }).click();
-  await more(page, 'عاين بعين الخبير');
+  await page.getByRole('button', { name: 'عاين بعين الخبير' }).click();
   const dlg = page.getByRole('dialog', { name: 'معاينة بعين الخبير' });
   await expect(dlg.locator('.cv-sees li.ok')).toHaveCount(2);
   await expect(dlg).toContainText('ما يحق له فعله: فتح الإجابات.');
@@ -353,7 +354,7 @@ test('عاين بعين منسق الجهة بقالبه ثم المشرف ال�
     return route.fulfill({ json: { success: true, as: b.as, name: 'سارة الأحمد', sees: [], can: {} } });
   });
   await page.locator('.data-table tbody tr').filter({ hasText: 'سارة الأحمد' }).click();
-  await more(page, 'عاين بعين الخبير');
+  await page.getByRole('button', { name: 'عاين بعين الخبير' }).click();
   await page.getByRole('dialog', { name: 'معاينة بعين الخبير' }).getByRole('button', { name: 'مسؤول الجهة' }).click();
   const coord = page.getByRole('dialog', { name: 'معاينة بعين مسؤول الجهة' });
   await expect(coord.locator('.cv-sees li.ok')).toHaveCount(1);

@@ -150,9 +150,9 @@ test('دور العرض: لا زر لإجابات القياس ولا طلب، �
   expect(calls.some((c) => c.action === 'admin.assessment-answers')).toBe(false);
 });
 
-// خارطة إصلاح 2026-11-16 (البند 1): منذ ملف المشارك بتبويبات كانت اللوحة داخل «القرار» وحده، فرابطها المنسوخ
-// لمشارك معتمد (يفتح ملفه على «الرحلة») لا يفتحها. اللوحة الآن فوق الملف أيًا كان التبويب
-test('رابط الإجابات المنسوخ لمشارك معتمد يفتح اللوحة ولو فُتح ملفه على «الرحلة»', async ({ page }) => {
+// خارطة إصلاح 2026-11-16 (البند 1): منذ ملف المشارك بتبويبات كانت اللوحة داخل تبويب القياس وحده، فرابطها المنسوخ
+// لمشارك معتمد (يفتح ملفه على «الملخص») لا يفتحها. اللوحة الآن فوق الملف أيًا كان التبويب
+test('رابط الإجابات المنسوخ لمشارك معتمد يفتح اللوحة ولو فُتح ملفه على «الملخص»', async ({ page }) => {
   const approved = { ...participant, status: 'enrolled' };
   await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
@@ -170,7 +170,7 @@ test('رابط الإجابات المنسوخ لمشارك معتمد يفتح 
     window.location.hash = h;
   }, `#/leaders/participants/${participant.id}?answers=impact`);
   await page.reload();
-  await expect(page.getByRole('tab', { name: /^الرحلة/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: /^الملخص/ })).toHaveAttribute('aria-selected', 'true');
   await expect(dialog(page)).toBeVisible();
   await expect(dialog(page).getByLabel('البُعد')).toHaveValue('impact');
 });

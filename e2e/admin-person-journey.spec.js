@@ -41,10 +41,10 @@ async function setup(page, vp = { width: 1280, height: 900 }, more = {}) {
   await page.evaluate(() => {
     sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() }));
     sessionStorage.setItem('mi_admin_pf_tab', 'journey');
-    window.location.hash = '#/leaders/participants/p1';
+    window.location.hash = '#/leaders/participants/p1?tab=journey';
   });
   await page.reload();
-  await expect(page.locator('.pf-head h3')).toHaveText('سارة الأحمد');
+  await expect(page.locator('#pf-name')).toHaveText('سارة الأحمد');
   return calls;
 }
 const tab = (page, name) => page.getByRole('tab', { name: new RegExp(`^${name}`) });
@@ -105,7 +105,7 @@ test('من اعتمد ومتى: حالة كل بند وسطر من راجعه ب
   await expect(training.locator('[data-item-state="missing"]')).toHaveText('ناقص');
   await expect(training.getByTestId('pj-item-who')).toHaveText('أعاده خالد (مستشار) في 2 نوفمبر 2026، 11:00 ص · السبب: ينقصه التوقيع');
   await expect(training.getByTestId('pj-missing')).toHaveText('ناقص: قراءة الأبواب، خطة التطوير');
-  await expect(panel.locator('[data-stage="ojt"]').getByTestId('pj-stage-who')).toHaveText('التوجيه على رأس العمل: أُعفي منها · أعفاه منها نورة المدير (مدير البرنامج) في 3 نوفمبر 2026، 11:00 ص · السبب: خبرة سابقة');
+  await expect(panel.locator('[data-stage="ojt"]').getByTestId('pj-stage-who')).toHaveText('أعفاه منها نورة المدير (مدير البرنامج) في 3 نوفمبر 2026، 11:00 ص · السبب: خبرة سابقة');
   await expect(panel).not.toContainText('@');
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over).toBeLessThanOrEqual(0);

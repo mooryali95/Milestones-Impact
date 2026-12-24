@@ -127,7 +127,7 @@ export function InitiativePanel({ participantId, canWrite = false, onChanged }) 
     return (
       <section className="la-card" aria-labelledby="pf-cap-h">
         <h3 id="pf-cap-h">المبادرة</h3>
-        <p className="pf-empty-next">{d.code === 'locked' ? 'تُفتح وثيقة المبادرة بعد اعتماد مساره. الخطوة التالية: اعتمد مساره من تبويب «القرار».' : d.message}</p>
+        <p className="pf-empty-next">{d.code === 'locked' ? 'تُفتح وثيقة المبادرة بعد اعتماد مساره. الخطوة التالية: اعتمد مساره من تبويب «القياس والأثر».' : d.message}</p>
       </section>
     );
   }

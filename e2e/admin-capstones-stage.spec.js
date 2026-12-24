@@ -97,7 +97,7 @@ for (const phone of [false, true]) {
   test(`الهاتف${phone ? ' بطبقته' : ''}: بلا تمرير جانبي، والتبويبات والأسطر تعمل`, async ({ page }) => {
     await setup(page, { size: { width: 390, height: 844 }, phone });
     await expect(rows(page)).toHaveCount(2);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
     await tabs(page).getByRole('button', { name: /^الكل/ }).click();
     await expect(rows(page)).toHaveCount(4);
   });
