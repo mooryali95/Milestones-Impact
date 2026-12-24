@@ -100,8 +100,12 @@ export function journeyLedger({ participantId = null, participantEmail = null, r
     out.push(ev('doc', it.key || kind, it.at, it.version_item && it.version ? `${text} (${T.version(it.version)})` : text, actor, { note: it.reason, tags: it.tags, link: CAP_LINK }));
   }
   // تأييد الراعي ورفضه: من سجل التدقيق (لا اسم للراعي، صفته وحدها)
+  // فتح الرحلة وثبات المستوى مرة واحدة لكل منهما: إعادة القياس تكتب سطرًا جديدًا والرحلة مفتوحة من قبل
+  const firstAt = (action) => (history || []).filter((h) => h?.action === action).map((h) => String(h.created_at)).sort()[0];
+  const once = { 'placement.open': firstAt('placement.open'), 'placement.confirm-all': firstAt('placement.confirm-all') };
   for (const h of history || []) {
     const a = String(h?.action || '');
+    if (a in once) { if (String(h.created_at) !== once[a]) continue; once[a] = null; }
     if (a === 'capstone.sponsor-endorse' && sponsorApprovals.some((t) => near(t, h.created_at))) continue;
     if (a === 'capstone.sponsor-endorse' || a === 'capstone.sponsor-decline') {
       out.push(ev('doc', a.slice(9), h.created_at, T.doc[a.slice(9)], { name: T.actor.sponsor, role: null }, { link: CAP_LINK }));

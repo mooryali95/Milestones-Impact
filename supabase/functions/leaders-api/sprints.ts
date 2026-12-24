@@ -513,8 +513,10 @@ export async function keepOpen(a: Admin, p: any, was: string[]): Promise<string[
   const shut = j.journey.filter((s: any) => s.status === 'locked' && was.includes(s.key));
   if (!shut.length) return [];
   const program = (await journeyDefinition(p)).program_id;
+  // سبرنت أضافه المستشار بسبب مكتوب: سببه يبقى في الصف الذي تقرؤه الإدارة
+  const had = new Map(((must(await db.from('participant_stage_overrides').select('program_id, stage_key, note').eq('participant_id', p.id)) || []) as any[]).filter((o) => o.program_id === program).map((o) => [o.stage_key, o.note]));
   must(await db.from('participant_stage_overrides').upsert(shut.map((s: any) => ({
-    participant_id: p.id, program_id: program, stage_key: s.key, action: 'open', note: 'بقيت مفتوحة بعد تغيير مستواه لأنه وصل إليها', by_email: a.email, created_at: new Date().toISOString(),
+    participant_id: p.id, program_id: program, stage_key: s.key, action: 'open', note: [had.get(s.key), 'بقيت مفتوحة بعد تغيير مستواه لأنه وصل إليها'].filter(Boolean).join('، ').slice(0, 1000), by_email: a.email, created_at: new Date().toISOString(),
   })), { onConflict: 'participant_id,program_id,stage_key' }));
   return shut.map((s: any) => s.key);
 }

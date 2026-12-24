@@ -87,7 +87,10 @@ describe('ما حول المستوى المبدئي', () => {
     const out = journeyLedger({ participantId: 'p', history: [
       { action: 'placement.open', created_at: '2026-12-01T08:00:00Z', actor_type: 'system', after: { levels: { milestone: 'beginner' } } },
       { action: 'placement.confirm-all', created_at: '2026-12-20T08:00:00Z', actor_type: 'system' },
+      // إعادة قياس وقراءتان متزامنتان: لا يتكرر السطران
+      { action: 'placement.open', created_at: '2026-12-10T08:00:00Z', actor_type: 'system' }, { action: 'placement.confirm-all', created_at: '2026-12-20T08:00:00Z', actor_type: 'system' },
     ] });
+    expect(out.filter((x) => x.domain === 'milestone')).toHaveLength(2);
     expect(JSON.stringify(out)).toContain('بدأ رحلته بمستوى مبدئي');
     expect(JSON.stringify(out)).toContain('ثبت مستواه في الأطر الثلاثة');
     expect(JSON.stringify(out)).not.toMatch(/beginner|تأسيسي/);

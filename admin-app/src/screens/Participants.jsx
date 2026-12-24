@@ -236,7 +236,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     { key: 'stage', label: 'مراحل المبادرة', aria: 'مرحلة المبادرة', get: (p) => p.initiative_stage, options: INITIATIVE_STAGE_KEYS.map((k) => [k, INITIATIVE_STAGE_LABEL[k]]) },
     { key: 'joined', label: 'التسجيل', all: 'أي تاريخ تسجيل', type: 'period', get: (p) => p.created_at },
     { key: 'seen', label: 'آخر نشاط', all: 'أي آخر نشاط', type: 'period', get: seenAt },
-  ], [orgs, tracks, listCohorts, titles]); // eslint-disable-line
+  ], [orgs, tracks, listCohorts, titles, all, f.status]); // eslint-disable-line
   // phone: الجوال يُطابَق بأي صيغة يُكتب بها (filters.js)، وهو في النص أيضًا كما كان
   const spec = { fields, presets: PRESETS, phone: (p) => p.phone, text: (p) => [p.full_name, p.email, p.phone, p.job_title, orgOf(p)?.name || p.organization_name, p.employer_name, countryName(p.country), tk(p), tn(tk(p))].join(' ') };
   const SORTS = useMemo(() => ({
@@ -351,7 +351,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     { key: 'employer', label: 'جهة العمل', width: 24, get: (p) => employerOf(p) },
     { key: 'country', label: 'الدولة', width: 16, get: (p) => countryName(p.country) },
     { key: 'years', label: 'سنوات الخبرة', width: 12, get: (p) => p.years_experience },
-    ...DIMS.map((d) => ({ key: `lvl_${d}`, label: DIM[d], width: 12, get: (p) => markProvisional(lv(p, d), isProvisional(p)) })),
+    ...DIMS.map((d) => ({ key: `lvl_${d}`, label: DIM[d], width: 12, get: (p) => markProvisional(lv(p, d), (p.placements || []).some((x) => x.dimension === d && x.source === 'provisional' && !x.approved_at)) })),
     { key: 'cohort', label: 'الدفعة', width: 22, get: (p) => listCohorts.find((c) => c.id === p.cohort_id)?.name },
     { key: 'track', label: 'المسار', width: 28, get: (p) => markProvisional(tn(tk(p)), isProvisional(p)) }, { key: 'track_code', label: 'رمز المسار', width: 10, get: (p) => tk(p) },
     { key: 'status', label: 'الحالة', width: 18, get: (p) => statusAr(p) },
