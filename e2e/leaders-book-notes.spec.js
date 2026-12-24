@@ -65,8 +65,7 @@ test('سؤال الخبير من الفقرة: يُرسل مع مقطعه، وي
   await page.locator('.bn-tx').fill('من يكون صاحب القرار في فريقي؟');
   await page.getByRole('button', { name: 'أرسل السؤال' }).click();
   await expect(page.locator('.bt-x .bn-ask').first()).toHaveText(P2);
-  expect(calls.filter((c) => c.action === 'book.ask')).toHaveLength(1);
-  expect(calls.find((c) => c.action === 'book.ask')).toMatchObject({ quote: P2, text: 'من يكون صاحب القرار في فريقي؟' });
+  await expect.poll(() => calls.filter((c) => c.action === 'book.ask').map((c) => [c.quote, c.text])).toEqual([[P2, 'من يكون صاحب القرار في فريقي؟']]);
 });
 
 test('رابط بريد الرد يفتح السؤال وجوابه، و«وصلني الجواب» يغلقه', async ({ page }) => {

@@ -218,7 +218,7 @@ export async function expertAnswer(e: any, b: Body) {
     await resolveNotes(bookQuestionRef(root.id));
     const p = root.participants;
     mailLater(sendMail(p.email, T.mailSubject, mailShell(`أهلًا ${firstName(p.full_name)}`, mailText(bdi(T.mailText(e.full_name, root.chapter_title))) + mailButton(`${SITES.leaders}/?tab=handbook&note=${root.id}`, T.mailButton)), [],
-      { category: 'experts', noteRef: bookQuestionRef(root.id) }), 'book question reply');
+      { category: 'experts', topic: 'book-answer', noteRef: bookQuestionRef(root.id) }), 'book question reply');
   }
   return expertList(e);
 }
