@@ -56,7 +56,7 @@ describe('ملف المشارك: الملاحظات والأعلام والخط 
   });
   it('مصدر واحد: الملف يقرأ الأعلام والخط الزمني من observations.js، ونسخة المشارك تحمل المرئي وحده', () => {
     const file = read('supabase/functions/leaders-api/file.ts');
-    expect(file).toContain('flags: flagsOf(file), timeline: timelineOf(');
+    expect(file).toContain('flags: flagsOf(unread ? { ...file, effort: null } : file), timeline: timelineOf(');
     const priv = read('supabase/functions/leaders-api/privacy.ts');
     expect(priv).toMatch(/participant_observations'\)\.select\('kind, title, body, created_at, acknowledged_at'\)[^\n]*\.eq\('visible', true\)/);
     // ملاحظات النظام لا تُحذف، والكتابة للإدارة بغلاف writer

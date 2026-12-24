@@ -6,7 +6,7 @@ import { DUE_EXT_TABLE, stageExtensions } from './due-extensions.js';
 import { devPlanHint, DEV_PLAN_FIELD } from './doc-loop.js';
 import { isGateModel } from './model-review.js';
 import { instrumentMinutes } from './assessment-time.ts';
-import { all, allFor, audit, BUCKET, CONFIG, db, decidersOf, expiresIn, Fail, hash, humanGate, logConsent, mailGuard, must, networkGuard, resolveNotes, newDeviceMail, randomCode, randomToken, reserveCodeAttempt, mailLater, sendMail, sendOrDiscard, sha256Hex, signInMail, storage } from './core.ts';
+import { all, allFor, audit, BUCKET, CONFIG, db, decidersOf, startedChapters, expiresIn, Fail, hash, humanGate, logConsent, mailGuard, must, networkGuard, resolveNotes, newDeviceMail, randomCode, randomToken, reserveCodeAttempt, mailLater, sendMail, sendOrDiscard, sha256Hex, signInMail, storage } from './core.ts';
 import { cardPendingRef } from './participant-waiting.js';
 import { domainCandidates, hostOf, isPublicMail } from './domains.js';
 import { deviceOf } from '../_shared/login-device.js';
@@ -1362,6 +1362,7 @@ async function openProvisional(p: any, assessmentId: string, before: any[], fres
   });
   const after = [...before.filter((x) => !rows.some((r) => r.dimension === x.dimension)), ...rows];
   const moved = approvalOf(before).opened && rows.some((r) => before.find((x) => x.dimension === r.dimension)?.level !== r.level);
+  const was = moved ? await (await import('./sprints.ts')).openStages(p) : null;
   const keep = moved ? await (await import('./sprints.ts')).keepBegun({ email: 'النظام' } as any, p, await journeyDefinition(p), before, after) : null;
   // ما ثبّته قارئ أثناء التسليم لا يُكتب فوقه
   for (const { participant_id: _p, dimension, ...set } of rows) {
@@ -1369,6 +1370,7 @@ async function openProvisional(p: any, assessmentId: string, before: any[], fres
     else must(await db.from('placements').upsert({ participant_id: p.id, dimension, ...set }, { onConflict: 'participant_id,dimension', ignoreDuplicates: true }));
   }
   if (keep) await audit('system', null, 'sprint.keep', 'participants', p.id, null, { kept: await keep() });
+  if (was) await (await import('./sprints.ts')).keepOpen({ email: 'النظام' } as any, p, was);
   await audit('system', null, 'placement.open', 'participants', p.id, null, { assessment_id: assessmentId, levels: Object.fromEntries(rows.map((r) => [r.dimension, r.level])) });
 }
 
@@ -1559,7 +1561,8 @@ export async function handbookToc(p: any) {
   const key = trackKey(levels);
   const card = key ? trackManifest(key, await participantPriority(p.id, levels).catch(() => null)).card : null;
   const order = card?.handbook.order || ['milestone', 'impact', 'leadership'];
-  const chapters = handbookModulesFor(must(mods) ?? [], levels).sort((a: any, b: any) => order.indexOf(a.dimension) - order.indexOf(b.dimension) || a.sort - b.sort);
+  const started = new Set([...(prog.data || []), ...(reads.data || [])].map((r: any) => String(r.module_id)));
+  const chapters = handbookModulesFor(must(mods) ?? [], levels, started).sort((a: any, b: any) => order.indexOf(a.dimension) - order.indexOf(b.dimension) || a.sort - b.sort);
   const done = Object.fromEntries((prog.data || []).map((r: any) => [r.module_id, r]));
   const fresh = new Set((await unseenNew(p.id).catch(() => ({ handbook: [] as string[] }))).handbook || []);
   const read = Object.fromEntries((reads.data || []).map((r: any) => [r.module_id, r]));
@@ -1596,7 +1599,7 @@ export async function handbookChapter(p: any, b: Body, ctx: Ctx) {
     .eq('participant_id', p.id).gte('viewed_at', hourAgo);
   if ((count ?? 0) >= HANDBOOK_VIEWS_PER_HOUR) throw new Fail('فتحت صفحات كثيرة خلال ساعة، تابع بعد قليل', 429, 'rate');
   const m = must(await db.from('handbook_modules').select('*').eq('id', String(b.id)).maybeSingle());
-  if (!m || !handbookModulesFor([m], levels).length) throw new Fail('هذا الباب لا يخص مسارك', 404);
+  if (!m || !handbookModulesFor([m], levels, await startedChapters(p.id)).length) throw new Fail('هذا الباب لا يخص مسارك', 404);
   await db.from('handbook_views').insert({ participant_id: p.id, module_id: m.id, ip: ctx.ip, user_agent: ctx.ua });
   const [{ data: done }, { data: rd }] = await Promise.all([
     db.from('handbook_progress').select('*').eq('participant_id', p.id).eq('module_id', m.id).maybeSingle(),
@@ -1638,7 +1641,7 @@ export async function handbookExport(p: any, ctx: Ctx) {
   ]);
   // قاعدة «لا فقد»: أداة كتب فيها المشارك قبل أن يُرفع مستواها تبقى في نسخته
   const { data: answered } = await db.from('model_submissions').select('model_id, answers').eq('participant_id', p.id);
-  const chapters = handbookModulesFor(must(mods) ?? [], levels);
+  const chapters = handbookModulesFor(must(mods) ?? [], levels, await startedChapters(p.id));
   if (!chapters.length) throw new Fail('لا أبواب في كتابك بعد', 404);
   const now = new Date();
   const ref = `MI-BK-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${randomToken(8).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 5).padEnd(5, 'X')}`;
@@ -1661,7 +1664,7 @@ export async function handbookExport(p: any, ctx: Ctx) {
 export async function handbookComplete(p: any, b: Body) {
   const levels = await approvedLevels(p);
   const m = must(await db.from('handbook_modules').select('id, dimension, min_level, body_md, quiz_md, title_ar').eq('id', String(b.id)).maybeSingle());
-  if (!m || !handbookModulesFor([m], levels).length) throw new Fail('هذا الباب لا يخص مسارك', 404);
+  if (!m || !handbookModulesFor([m], levels, await startedChapters(p.id)).length) throw new Fail('هذا الباب لا يخص مسارك', 404);
   // بالترتيب نفسه الذي عُرض به، فرقم الإجابة ورقم الصحيحة في النتيجة من القائمة المعروضة
   const quiz = shuffleQuiz(quizFor(m.quiz_md, levels[m.dimension], p.work_scope), p.id + m.id);
   const g = gradeQuiz(quiz, b.answers);

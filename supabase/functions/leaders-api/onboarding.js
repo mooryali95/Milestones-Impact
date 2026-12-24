@@ -60,7 +60,7 @@ export const STUCK_MAIL_SUBJECT = 'خطوة واحدة لتبدأ رحلتك ف�
 /** @param {{ step: string, missing?: string[], answered?: number, total?: number }} o ناتج onboardingOf */
 export function stuckMailText(o) {
   if (o?.step === 'profile') return `بقي إكمال ملفك الشخصي (${(o.missing || []).join('، ')}). دقيقتان وتنتقل بعدها إلى قياس تحديد المستوى.`;
-  if (o?.step === 'assessment_doing') return `أجبت ${o.answered}${o.total ? ` من ${o.total}` : ''} في قياس تحديد المستوى، وإجاباتك محفوظة. أكمل من حيث توقفت ليُعتمد مسارك.`;
+  if (o?.step === 'assessment_doing') return `أجبت ${o.answered}${o.total ? ` من ${o.total}` : ''} في قياس تحديد المستوى، وإجاباتك محفوظة. أكمل من حيث توقفت لتبدأ رحلتك.`;
   if (o?.step === 'assessment_todo') return 'ملفك مكتمل، وبقي قياس تحديد المستوى. تقدمك يُحفظ سؤالًا سؤالًا، فتكمله على أكثر من جلسة إن شئت.';
   return null;
 }

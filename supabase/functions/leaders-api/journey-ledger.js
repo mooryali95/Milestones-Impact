@@ -10,7 +10,7 @@ import { ACTOR_AR } from './capstone-journey.js';
 import { withHidden } from './journey-who.js';
 
 // معالم السجل من سجل التدقيق باستعلام موجّه بمعرّف المشارك (لا من الخط الزمني العام المقصوص عند 150 صفًا)
-export const LEDGER_AUDIT_ACTIONS = Object.freeze(['capstone.sponsor-endorse', 'capstone.sponsor-decline', 'placement.approve', 'due.extend', 'panel.judge-change']);
+export const LEDGER_AUDIT_ACTIONS = Object.freeze(['capstone.sponsor-endorse', 'capstone.sponsor-decline', 'placement.approve', 'placement.open', 'placement.confirm-all', 'due.extend', 'panel.judge-change']);
 // تحكم الإدارة المسجّل على الطلب أو التسليم لا على المشارك (admin.ts يقرؤه بمعرّفات طلبات خبرائه وتسليماته)
 export const LEDGER_ENTITY_ACTIONS = Object.freeze(['card.reassign', 'expert-request.reassign']);
 export const LEDGER_DOMAINS = Object.freeze(['all', 'card', 'doc', 'book', 'stage']);
@@ -107,6 +107,9 @@ export function journeyLedger({ participantId = null, participantEmail = null, r
       out.push(ev('doc', a.slice(9), h.created_at, T.doc[a.slice(9)], { name: T.actor.sponsor, role: null }, { link: CAP_LINK }));
     } else if (a === 'placement.approve') {
       out.push(ev('milestone', 'placement', h.created_at, T.milestone.placement, who(h.actor, { type: h.actor_type })));
+    } else if (a === 'placement.open' || a === 'placement.confirm-all') {
+      // فتحها النظام، وثبّتها قارئ كل إطار: لا اسم هنا، والمستويات لا تُذكر
+      out.push(ev('milestone', a === 'placement.open' ? 'level-open' : 'level-confirmed', h.created_at, T.milestone[a === 'placement.open' ? 'opened' : 'confirmed'], null));
     } else if (a === 'due.extend') {
       // تحكم الإدارة من تبويب الرحلة (المرحلة 6): الموعدان والسبب، بلا معرّفات
       const to = String(h.after?.due_date || '').slice(0, 10);

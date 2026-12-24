@@ -139,5 +139,17 @@ export function proofForReader(r) {
 }
 /** هل حُجبت نتيجة القياس عن قارئ محتمل: مبدئي ولم تُقرأ أدلته كلها بعد @param {any[]} rows */
 export const examHidden = (rows) => (rows || []).some((r) => r.status !== 'confirmed' && !r.read_at);
+/** إطار قُرئ وبقي لصاحبه إطار لم يُقرأ: ما آل إليه (ثبت، أو عُرض، أو حديث) يكشف نتيجة قياسه، فيُحجب حتى تُقرأ البقية.
+ * الحديث بلا إجابة مكتوبة لا يكشف شيئًا فيبقى. admin: الاعتراض تحسمه الإدارة، فيبقى ظاهرًا لها
+ * @param {any[]} rows @param {boolean} [admin] @returns {(r: any) => boolean} */
+export function heldBack(rows, admin = false) {
+  const unread = new Set((rows || []).filter((r) => r.status === 'submitted').map((r) => r.participant_id));
+  return (r) => unread.has(r.participant_id) && !!r.read_at && !(admin && r.objected_at && !r.objection_at);
+}
+/** ما يراه القارئ من إطار محجوب: قراءته هو وحدها @param {any} r */
+export function savedView(r) {
+  const { id, dimension, variant, ask, answer, submitted_at, rubric, read, read_level, read_note, read_at } = proofForReader(r);
+  return { id, dimension, variant, ask, answer, submitted_at, rubric, read, read_level, read_note, read_at, status: 'saved' };
+}
 /** ما ينتظر قارئًا: قراءة، أو حديث، أو اعتراض @param {any} r */
 export const proofWork = (r) => (r.status === 'submitted' ? 'read' : r.status === 'talk' ? 'talk' : r.objected_at && !r.objection_at ? 'objection' : null);

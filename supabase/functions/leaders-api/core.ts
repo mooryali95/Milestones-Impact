@@ -208,6 +208,12 @@ export async function all(build: (from: number, to: number) => any, msg?: string
 
 // صفوف مجموعة مشاركين، بدفعات من 150 معرّفًا كي لا يتجاوز الرابط حده.
 // ids = null تعني الكل بلا تصفية، وهو أخف من تمرير كل المعرّفات.
+/** أبواب الكتاب التي بدأها المشارك: قراءة أو اختبار. تعذّر قراءتها لا يُسقط الكتاب، فيُعرض بمستواه وحده */
+export async function startedChapters(participantId: string): Promise<Set<string>> {
+  const rows = await Promise.all(['handbook_progress', 'reading_progress'].map((t) => db.from(t).select('module_id').eq('participant_id', participantId)));
+  return new Set(rows.flatMap((r: any) => r.data || []).map((r: any) => String(r.module_id)));
+}
+
 export async function allFor(ids: string[] | null, make: () => any, col = 'participant_id') {
   if (!ids) return all((f, t) => make().range(f, t));
   const out: any[] = [];

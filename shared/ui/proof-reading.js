@@ -10,7 +10,7 @@ export const PROOF_LEVELS = Object.freeze(['beginner', 'intermediate', 'advanced
 
 export const PROOF_AR = Object.freeze({
   title: 'إثبات المستوى',
-  lead: 'اقرأ كل إجابة واختر الوصف الأقرب إليها. تظهر نتيجة قياسه بعد حفظ قراءتك.',
+  lead: 'اقرأ كل إجابة واختر الوصف الأقرب إليها. تظهر نتيجة قياسه بعد قراءة الأطر كلها.',
   going: 'رحلته مستمرة ولا تتوقف على هذا.',
   initiative: 'مبادرته',
   ask: 'السؤال',
@@ -42,6 +42,7 @@ export const PROOF_AR = Object.freeze({
   exam: 'مستوى القياس',
   start: 'بدأ رحلته بمستوى',
   talkLevel: 'بعد الحديث',
+  saved: 'حُفظت قراءتك. تظهر نتيجته حين تقرأ بقية الأطر.',
   offer: (level) => `عُرض عليه مستوى ${level}، وينتظر رده.`,
   done: (level) => `ثبت مستواه: ${level}`,
   talkTitle: 'حديث قصير معه',
@@ -66,11 +67,11 @@ export const proofPeopleAr = (n) => countAr(n, 'مشارك واحد', 'مشار�
 export const levelAr = (l) => LEVEL_AR[l] || '';
 export const talkReasonAr = (r) => TALK_REASON_AR[r] || '';
 
-/** ما يُعرض في بطاقة الإطار: read نموذج القراءة، وtalk نموذج الحديث، وobjection حسم الاعتراض، وoffer انتظار رد، وopen لم يجب، وdone ثبت */
+/** ما يُعرض في بطاقة الإطار: read نموذج القراءة، وtalk نموذج الحديث، وobjection حسم الاعتراض، وoffer انتظار رد، وsaved قُرئ وبقية الأطر لم تُقرأ، وopen لم يجب، وdone ثبت */
 export function proofStep(d) {
   const work = proofWork({ ...d, objected_at: d.objected_at || null, objection_at: d.objection_at || null });
   if (work) return work;
-  return d.status === 'offer' ? 'offer' : d.status === 'confirmed' ? 'done' : 'open';
+  return d.status === 'saved' ? 'saved' : d.status === 'offer' ? 'offer' : d.status === 'confirmed' ? 'done' : 'open';
 }
 
 /** ما يمنع الحفظ، أو null. kind: read أو talk أو objection */

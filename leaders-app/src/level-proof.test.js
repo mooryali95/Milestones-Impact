@@ -8,8 +8,9 @@ import {
   provisionalLevel, TALK_REASON_AR, TALK_REASON_ME_AR, talkNeedsNote,
 } from '../../supabase/functions/leaders-api/level-proof.js';
 import { hideDocLevels } from '../../supabase/functions/leaders-api/blind-doc.js';
+import { journeyLedger } from '../../supabase/functions/leaders-api/journey-ledger.js';
 import { provisionalApproval } from '../../supabase/functions/leaders-api/journey.js';
-import { approvalOf, DIMENSIONS, fieldsFor, LEVELS } from '../../supabase/functions/leaders-api/logic.js';
+import { approvalOf, DIMENSIONS, fieldsFor, handbookModulesFor, LEVELS } from '../../supabase/functions/leaders-api/logic.js';
 import { canRequestRetake } from '../../supabase/functions/leaders-api/retake.js';
 
 const root = join(__dirname, '../..');
@@ -71,8 +72,25 @@ describe('ما حول المستوى المبدئي', () => {
   it('سؤال تعمق كتب فيه ثم تغيّر محوره: يبقى ظاهرًا غير مطلوب، ومن لم يكتب لا يراه', () => {
     const f = [{ key: 'a', type: 'text' }, { key: 't', type: 'text', track: true }];
     expect(fieldsFor(f, I, null, false, { t: 'نص' }).map((x) => [x.key, x.required, !!x.kept])).toEqual([['a', undefined, false], ['t', false, true]]);
+    // تلميحه يقول «محور الأولوية ووزنه مضاعف»، ولم يعد كذلك
+    expect(fieldsFor([{ key: 't', type: 'text', track: true, hint: 'هذا محور الأولوية' }], I, null, false, { t: 'نص' })[0].hint).toBeNull();
     expect(fieldsFor(f, I, null, false, {}).map((x) => x.key)).toEqual(['a']);
     expect(fieldsFor(f, I, null, true, {}).map((x) => x.key)).toEqual(['a', 't']);
+  });
+  it('باب بدأه ثم نزل مستواه: يبقى في كتابه، ولا يعدّه حساب المطلوب', () => {
+    const mods = [{ id: '4', dimension: 'milestone', min_level: 'beginner', sort: 1, body_md: 'x' }, { id: '5', dimension: 'milestone', min_level: I, sort: 2, body_md: 'x' }];
+    const low = { milestone: 'beginner' };
+    expect(handbookModulesFor(mods, low).map((m) => m.id)).toEqual(['4']);
+    expect(handbookModulesFor(mods, low, new Set(['5'])).map((m) => m.id)).toEqual(['4', '5']);
+  });
+  it('سجل الرحلة: فتحها بمبدئي ثم ثباته سطران، بلا مستوى ولا اسم', () => {
+    const out = journeyLedger({ participantId: 'p', history: [
+      { action: 'placement.open', created_at: '2026-12-01T08:00:00Z', actor_type: 'system', after: { levels: { milestone: 'beginner' } } },
+      { action: 'placement.confirm-all', created_at: '2026-12-20T08:00:00Z', actor_type: 'system' },
+    ] });
+    expect(JSON.stringify(out)).toContain('بدأ رحلته بمستوى مبدئي');
+    expect(JSON.stringify(out)).toContain('ثبت مستواه في الأطر الثلاثة');
+    expect(JSON.stringify(out)).not.toMatch(/beginner|تأسيسي/);
   });
   it('مرحلة الاعتماد: لا نص منها يعد باعتماد مستشار', () => {
     const [s] = provisionalApproval([{ key: 'approval', title_ar: 'اعتماد المستوى', description_ar: 'يعتمد المستشار مستواك', outcome_ar: 'اعتماد', activities_ar: ['اعتماد'], duration_label: 'يومان', items: [{ code: 'AP-OK', title_ar: 'اعتماد' }] }], 'x');

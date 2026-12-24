@@ -123,7 +123,7 @@ function InitiativeLead({ id, onTab }) {
   return (
     <section aria-labelledby="psn-cap-h" aria-busy={!d || undefined}>
       <h2 id="psn-cap-h">المبادرة</h2>
-      {!d ? <Wait /> : !d.success ? (d.code === 'locked' ? <p className="stg-m">تُفتح وثيقة مبادرته بعد اعتماد مساره.</p> : <Failed what="المبادرة" again={again} />) : <>
+      {!d ? <Wait /> : !d.success ? (d.code === 'locked' ? <p className="stg-m">تُفتح وثيقة مبادرته حين تُفتح رحلته.</p> : <Failed what="المبادرة" again={again} />) : <>
         <p className="psn-lead">{name || 'لم يسمِّ مبادرته بعد'}</p>
         {d.doc?.summary && <p className="psn-text">{d.doc.summary}</p>}
         <p className="stg-line-acts">
@@ -182,8 +182,10 @@ export function facts(r) {
   const p = r.participant;
   const now = r.now;
   const w = now?.waiting_on;
-  const lv = [...new Set(DIMS.map((d) => (p.placements || []).find((x) => x.dimension === d)?.level).filter(Boolean))];
-  const track = trackOfPlacements(p.placements);
+  // المستوى من ملفه (profile): admin.participant لا يحمل التسكين نفسه. ومن لم يُعتمد ولم تُفتح رحلته بمبدئي لا يُقال مستواه
+  const known = r.profile?.approved || r.profile?.provisional;
+  const lv = known ? [...new Set((r.profile.dimensions || []).map((x) => x.level).filter(Boolean))] : [];
+  const track = known ? r.profile.track?.key : null;
   const mark = r.profile?.provisional ? ' (' + PROVISIONAL_MARK_AR + ')' : '';
   const expert = (r.expert_requests || []).find((x) => x.status === 'accepted' && x.expert)?.expert || (r.sessions || []).find((x) => x.expert)?.expert;
   const att = (r.attendance || []).length, book = (r.book || []).length, came = (r.sessions || []).filter((s) => s.status === 'attended').length;

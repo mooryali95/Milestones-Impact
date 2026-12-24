@@ -688,9 +688,11 @@ export function strengthsLine(levels, priority = null) {
   return `أقوى أطرك: ${list}.${deep ? ` ${strong.length === 1 ? 'تبني عليه' : 'تبني عليهما'} وأنت تعمّق ${deep}.` : ''}`;
 }
 
-export function handbookModulesFor(modules, levels) {
+// kept: أبواب بدأها (startedChapters). تبقى في كتابه إن نزل مستواه («لا فقد»)، ولا يمررها ما يحسب المطلوب
+/** @param {any[]} modules @param {Record<string, string>} levels @param {Set<string> | null} [kept] */
+export function handbookModulesFor(modules, levels, kept = null) {
   return modules
-    .filter((m) => levels[m.dimension] && RANK[levels[m.dimension]] >= RANK[m.min_level] && (m.body_md || '').trim())
+    .filter((m) => levels[m.dimension] && (RANK[levels[m.dimension]] >= RANK[m.min_level] || kept?.has(String(m.id))) && (m.body_md || '').trim())
     .sort((a, b) => DIMENSIONS.indexOf(a.dimension) - DIMENSIONS.indexOf(b.dimension) || a.sort - b.sort);
 }
 
@@ -955,7 +957,7 @@ export function fieldsFor(fields, level, scope = null, primary = false, answers 
     if (level === 'beginner' && f.type === 'table') g = beginnerColumns(g, a ? a[f.key] : null);
     // عنوان سؤالًا مباشرًا وتلميح بلغة بسيطة للتأسيسي (label_beginner وhint_beginner، تخفيف المبادرة، المرحلة 3)
     if (level === 'beginner' && (f.label_beginner || f.hint_beginner)) g = { ...g, ...(f.label_beginner ? { label: f.label_beginner } : {}), ...(f.hint_beginner ? { hint: f.hint_beginner } : {}) };
-    if (!byLevel || offTrack) g = { ...g, required: false, kept: true };
+    if (!byLevel || offTrack) g = { ...g, required: false, kept: true, ...(offTrack ? { hint: null } : {}) };   // تلميحه يقول إنه محور أولويته، ولم يعد كذلك
     // kept_req: كان مطلوبًا في الفصل لولا قاعدة «لا فقد»، فيُحسب الفصل مكتملًا في الجاهزية إن اكتمل به (sectionState)
     // optional-exempt: حقول نموذج لا أنشطة
     else if (kept) g = { ...g, required: false, ...(f.required !== false ? { kept_req: true } : {}) };

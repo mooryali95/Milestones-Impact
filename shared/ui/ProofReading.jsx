@@ -114,6 +114,7 @@ function ProofCard({ d, talkAsk, role, blind, call, onReload, onDirty }) {
         <Facts d={d} />
         <Note text={d.read_note} />
       </>}
+      {step === 'saved' && <p className="pfr-state" role="status">{T.saved}</p>}
       {step === 'offer' && <p className="pfr-state" role="status">{T.offer(levelAr(d.offer_level))}</p>}
       {step === 'talk' && <div className="pfr-talk">
         <h4>{T.talkTitle}</h4>

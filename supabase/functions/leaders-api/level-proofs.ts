@@ -5,12 +5,12 @@
 // المستوى المبدئي لا يثبت إلا من confirmLevel هنا. وكل انتقال تحديث مشروط بالحالة السابقة: من سبقك إلى القرار يرد الثاني بـ409.
 // الإجابات والملاحظات لا تدخل السجل ولا البريد ولا رد الجهة. وغياب الجدول قبل ترحيله يُقرأ «لا شيء» ولا يُسقط شاشة.
 import { allFor, audit, db, Fail, levelConfirmedMail, must, sendMail } from './core.ts';
-import { listed } from './counting.ts';
+import { isCounted, listed } from './counting.ts';
 import { effectiveDue } from './due-extensions.js';
 import { handedIn } from './journey-map.js';
 import {
-  answersMissing, cleanAnswers, drawSample, examHidden, OPENING_KEY, OPENING_MODES, PROOF_DAYS, PROOF_NOTE_MAX, PROOF_NOTE_MIN, proofForMe, proofForReader,
-  proofOutcome, proofWork, PROVISIONAL, provisionalLevel, TALK_ASK, talkNeedsNote,
+  answersMissing, cleanAnswers, drawSample, examHidden, heldBack, OPENING_KEY, OPENING_MODES, PROOF_DAYS, PROOF_NOTE_MAX, PROOF_NOTE_MIN, proofForMe, proofForReader,
+  proofOutcome, proofWork, PROVISIONAL, provisionalLevel, savedView, TALK_ASK, talkNeedsNote,
 } from './level-proof.js';
 import { DIMENSIONS, inProgram, LEVELS } from './logic.js';
 import { missingTable } from './missing-column.ts';
@@ -212,12 +212,14 @@ export async function confirmLevel(p: Row, dimension: string, level: string, who
     ...(changed ? { decided_by: human, decided_at: at } : {}),
   };
   const after = before.map((x) => (x === old ? { ...x, ...set } : x));
+  const was = changed ? await (await import('./sprints.ts')).openStages(p) : null;
   const keep = changed ? await (await import('./sprints.ts')).keepBegun({ email: human || 'النظام' } as any, p, await journeyDefinition(p as any), before, after) : null;
   let q = db.from('placements').update(set).eq('participant_id', p.id).eq('dimension', dimension).eq('level', old.level);
   q = again ? q.eq('approved_at', old.approved_at) : q.is('approved_at', null);
   if (!(must(await q.select('dimension')) as Row[] || []).length) throw stale();
   try {
     if (keep) await audit(who.type, who.email, 'sprint.keep', 'participants', p.id, null, { kept: await keep() });
+    if (was) await (await import('./sprints.ts')).keepOpen({ email: human || 'النظام' } as any, p, was);
     await audit(who.type, who.email, 'placement.confirm', 'participants', p.id, { dimension, level: old.level }, { dimension, level, ...(again ? { objection: true } : {}) });
   } catch (e) {
     // قرار لم يُسجَّل لم يقع: يعود التسكين كما كان، فيُعاد القرار
@@ -363,11 +365,12 @@ async function rowFor(who: Reader, id: unknown) {
 }
 const levelIn = (v: unknown) => { const l = String(v || ''); if (!LEVELS.includes(l)) throw new Fail('اختر المستوى'); return l; };
 // نتيجة القياس وسبب الحديث يظهران حين تُقرأ الأطر كلها: من عرف نتيجته في إطار لا يقرأ الباقي بعين محايدة
-const viewOf = async (p: Row) => {
-  const rows = (await rowsOf([p.id])) || [], hidden = examHidden(rows);
+const viewOf = async (who: Reader, p: Row) => {
+  const rows = (await rowsOf([p.id])) || [], hidden = examHidden(rows), shut = heldBack(rows, who.type === 'admin');
   return {
     success: true, participant: { id: p.id, full_name: p.full_name }, initiative_title: await initiativeFor(p.id).catch(() => null) || null, talk_ask: TALK_ASK,
     dims: rows.map((r) => {
+      if (shut(r)) return savedView(r);
       const { exam_level, provisional_level, talk_reason, ...v }: Row = proofForReader(r);
       return { ...v, ...(hidden ? {} : { exam_level, provisional_level }), ...(!hidden || talk_reason === 'no_proof' ? { talk_reason } : {}) };
     }),
@@ -376,7 +379,7 @@ const viewOf = async (p: Row) => {
 /** صفحة القراءة. فتحها يُسجَّل بلا محتوى */
 export async function open(who: Reader, b: Body) {
   const p = await readable(who, b.participant_id);
-  const v = await viewOf(p);
+  const v = await viewOf(who, p);
   if (!v.dims.length) throw notFound();
   await audit(who.type, who.email, `${who.type}.proof-view`, 'participants', p.id);
   return v;
@@ -393,7 +396,7 @@ export async function read(who: Reader, b: Body) {
   if (out.status === 'confirmed') await decide(p, r, set, out.level!, who);
   else await claim(r, { ...set, status: out.status, offer_level: out.status === 'offer' ? out.level : null });
   await audit(who.type, who.email, 'proof.read', 'participants', p.id, null, { dimension: r.dimension, outcome: out.status });
-  return viewOf(p);
+  return viewOf(who, p);
 }
 /** نتيجة الحديث الحي. الاحترافي والخفض عما بدأ به بسبب مكتوب */
 export async function talk(who: Reader, b: Body) {
@@ -404,7 +407,7 @@ export async function talk(who: Reader, b: Body) {
   if (note.length < PROOF_NOTE_MIN && (r.talk_reason === 'no_proof' || talkNeedsNote(provisionalLevel(r.exam_level), level))) throw new Fail(`اكتب ما سمعته ودلّك على هذا المستوى (${PROOF_NOTE_MIN} أحرف على الأقل)`, 400, 'note_required');
   await decide(p, r, { talk_level: level, talk_note: note || null, talk_by: who.email, talk_at: nowIso() }, level, who);
   await audit(who.type, who.email, 'proof.talk', 'participants', p.id, null, { dimension: r.dimension });
-  return viewOf(p);
+  return viewOf(who, p);
 }
 
 const STAGES = ['objection', 'talk', 'read', 'waiting_offer', 'waiting_answer'];
@@ -429,7 +432,8 @@ export async function xpTalk(e: Row, b: Body) { return await talk({ type: 'exper
 export async function xpList(e: { id: string }) {
   const ids = await (await import('./advisor.ts')).myParticipantIds(e.id);
   const rows = ids.length ? (await rowsOf(ids)) || [] : [];
-  const waiting = rows.filter((r) => ['read', 'talk'].includes(proofWork(r) || ''));
+  const shut = heldBack(rows);
+  const waiting = rows.filter((r) => ['read', 'talk'].includes(proofWork(r) || '') && !shut(r));
   if (!waiting.length) return { success: true, items: [] };
   return { success: true, items: itemsOf(waiting, await peopleOf([...new Set(waiting.map((r) => r.participant_id))]), proofWork) };
 }
@@ -445,7 +449,8 @@ export async function adminList() {
   if (error) { if (missingTable(error)) return { success: true, mode, items: [] }; must({ data: null, error }); }
   const rows = (await undecided([...(work.data || []), ...(idle.data || [])] as Row[])).sort(byDim);
   const people = await peopleOf([...new Set(rows.map((r) => r.participant_id))]);
-  const items = itemsOf(rows, people, (r) => proofWork(r) || (r.status === 'offer' ? 'waiting_offer' : 'waiting_answer'));
+  const shut = heldBack(rows, true);
+  const items = itemsOf(rows, people, (r) => shut(r) ? null : proofWork(r) || (r.status === 'offer' ? 'waiting_offer' : 'waiting_answer'));
   const org = new Map(people.map((p) => [p.id, p.organization_name || null]));
   return { success: true, mode, capped: [work, idle].some((x) => (x.data || []).length >= 1000), items: items.map((x) => ({ ...x, stage: STAGES.find((s) => x.dims.some((d) => d.work === s)), organization_name: org.get(x.participant.id) || null })) };
 }
@@ -458,7 +463,7 @@ export async function startTalk(a: { email: string }, b: Body) {
   if (r.status !== 'open') throw stale();
   await claim(r, { status: 'talk', talk_reason: 'no_proof' });
   await audit('admin', a.email, 'proof.start', 'participants', p.id, null, { dimension: r.dimension });
-  return viewOf(p);
+  return viewOf(who, p);
 }
 /** الاعتراض يحسمه غير من قرأ أو حدّث أو قرر */
 export async function resolveObjection(a: { email: string }, b: Body) {
@@ -479,7 +484,7 @@ export async function resolveObjection(a: { email: string }, b: Body) {
     }
   }
   await audit('admin', a.email, 'proof.objection', 'participants', p.id, null, { dimension: r.dimension, changed });
-  return viewOf(p);
+  return viewOf({ type: 'admin', email: a.email }, p);
 }
 
 // ── ما ينتظر قارئًا، لصندوق الإدارة والبريد اليومي للمستشار ──
@@ -508,7 +513,7 @@ export async function waitingByExpert(): Promise<Map<string, number>> {
   try {
     const { data, error } = await db.from(TABLE).select('participant_id, dimension, status').in('status', ['submitted', 'talk']).order('created_at').limit(1000);
     if (error) { if (!missingTable(error)) console.error('level proofs waiting:', error.message || error); return out; }
-    const people = await peopleOf([...new Set((await undecided((data || []) as Row[])).map((r) => r.participant_id))]);
+    const people = (await peopleOf([...new Set((await undecided((data || []) as Row[])).map((r) => r.participant_id))])).filter((p) => isCounted(p));
     if (!people.length) return out;
     for (const x of (await (await import('./advisor.ts')).resolveAdvisors(people as any[])).values()) if (x.expert?.id) out.set(x.expert.id, (out.get(x.expert.id) || 0) + 1);
   } catch (e) { console.error('level proofs waiting:', (e as Error)?.message || e); }

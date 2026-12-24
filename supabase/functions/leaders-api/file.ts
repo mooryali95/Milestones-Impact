@@ -268,7 +268,7 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     const waiting = waitingCounts({ status: base.participant.status, requirements: requirement_states, models: base.models || [], capstone: rest.capstone });
     const now = whereNow({ participant: base.participant, journey: base.journey || [], cohort, waiting, sessions: extra.sessions || [], milestones: base.milestones || [], initiative: initiativeOf(base.models || [], rest.capstone) });
     // الإدارة ترى كل شيء، والعلامة لتطوي الشاشة نتيجة القياس عن مدير قد يكون هو القارئ
-    return { ...file, now, flags: flagsOf(file), timeline: timelineOf({ history: base.history || [], observations }), ...(unread ? { level_proof: { ...((file as any).level_proof || {}), hidden: true } } : {}) };
+    return { ...file, now, flags: flagsOf(unread ? { ...file, effort: null } : file), timeline: timelineOf({ history: base.history || [], observations }), ...(unread ? { level_proof: { ...((file as any).level_proof || {}), hidden: true } } : {}) };
   }
   // للخبير: بلا سجل الإدارة ولا السيرة ولا حقول الحساب الداخلية. ما يراه مستشار الدفعة والخبير المسند تحسمه مفاتيح
   // الرؤية (visibility.js): الإعداد العام ثم استثناء الدفعة، لا شرط مكتوب هنا. تعليل الإدارة لتعديل المستوى لا يخرج للمسند أبدًا.
@@ -389,14 +389,14 @@ export async function participants(e: any, b: Body = {}): Promise<any> {
   return r;
 }
 
-// من لم تُحفظ قراءة دليله: صفه بلا مستواه، ومعه علامة تقول متى يظهر
+// من لم تُحفظ قراءة دليله: صفه بلا مستواه ولا عدد سبرنتاته (يتبع مستواه)، ومعه علامة تقول متى يظهر
 async function withoutHiddenLevels(r: any) {
   // optional-exempt: عناصر الرد هنا مشاركون لا أنشطة
   if (!r?.success || !r.items?.length) return r;
   const ids = r.items.map((x: any) => x.id);
   const [hidden, provisional] = await Promise.all([hiddenIds(ids), provisionalSet(ids)]);
   if (!hidden.size && !provisional.size) return r;
-  return { ...r, items: r.items.map((x: any) => ({ ...x, ...(provisional.has(x.id) ? { level_provisional: true } : {}), ...(hidden.has(x.id) ? { level: null, level_ar: null, level_hidden: true } : {}) })) };
+  return { ...r, items: r.items.map((x: any) => ({ ...x, ...(provisional.has(x.id) ? { level_provisional: true } : {}), ...(hidden.has(x.id) ? { level: null, level_ar: null, level_hidden: true, ...(x.sprint ? { sprint: { ...x.sprint, of: null } } : {}) } : {}) })) };
 }
 
 // ميزانية حساب معالم من قُطع من القائمة: يبقى الطلب دون مهلة العميل ولو كثر المشاركون

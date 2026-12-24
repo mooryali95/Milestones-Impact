@@ -2286,7 +2286,7 @@ export const JOURNEY_LEDGER_AR = Object.freeze({
     req: Object.freeze({ approved: (t) => `اعتُمد بند «${t}»`, returned: (t) => `أُعيد بند «${t}»`, missing: (t) => `أُلغي اعتماد بند «${t}»` }),
     override: (action, stage) => `${({ open: 'فُتحت له مرحلة', complete: 'اعتُمد اكتمال مرحلة', skip: 'أُعفي من مرحلة', include: 'أُضيفت لرحلته', exclude: 'أُزيلت من رحلته' })[action] || 'تدخّل في مرحلة'} «${stage}»`,
   }),
-  milestone: Object.freeze({ assessment: 'سلّم القياس المبدئي', placement: 'اعتُمد مستواه' }),
+  milestone: Object.freeze({ assessment: 'سلّم القياس المبدئي', placement: 'اعتُمد مستواه', opened: 'بدأ رحلته بمستوى مبدئي', confirmed: 'ثبت مستواه في الأطر الثلاثة' }),
 });
 
 // لحظة حدث وقع تُعرض بتوقيت المشاهد، وهذا تلميحها بتوقيت الرياض إن اختلفت منطقته (admin-app/src/dates.js localMoment)

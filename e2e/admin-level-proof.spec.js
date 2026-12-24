@@ -103,7 +103,14 @@ test('قبل جاهزية القاعدة: المبدئي غير متاح وسب�
 
 test('ملف من مستواه مبدئي: النتيجة مطوية، ولا اعتماد، ورابط الإثبات', async ({ page }) => {
   await setup(page, { hash: '#/leaders/participants/p1' });
-  await page.getByRole('tab', { name: /القرار/ }).click();
+  // الرأس والملخص والحقائق لا تقول مسارًا ولا مستوى ولا درجة ما دامت إجابته لم تُقرأ
+  await page.getByRole('tab', { name: 'الملخص' }).click();
+  await expect(page.getByTestId('psn-folded')).toBeVisible();
+  await expect(page.locator('.psn-line')).toContainText('مستوى مبدئي');
+  await expect(page.locator('[data-now=level]')).toContainText('يثبت من عمله');
+  for (const hidden of ['M2I2L2', '86']) await expect(page.locator('#root')).not.toContainText(hidden);
+  await page.getByRole('tab', { name: 'القياس والأثر' }).click();
+  await expect(page.locator('#root')).not.toContainText('86');
   const card = page.locator('section.lc');
   await expect(card).toContainText('مستوى مبدئي');
   await expect(card.locator('.lc-rows')).toHaveCount(0);

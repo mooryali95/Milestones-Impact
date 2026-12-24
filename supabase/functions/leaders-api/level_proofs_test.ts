@@ -348,8 +348,12 @@ Deno.test('دمج حسابين: إطار معتمد من قبل لا يُطلب 
 }));
 Deno.test('العرض ينتظر رد المشارك: في قائمة الإدارة وحدها، ومرحلته تقول ذلك', () => scene(['beginner', 'beginner', 'beginner'], async (w) => {
   await read(w, 'milestone', 'intermediate');
-  const item = (await LP.adminList() as any).items[0];
-  assertEquals(item.dims.map((d: Row) => d.work), ['waiting_offer', 'read', 'read']);
+  const works = async () => (await LP.adminList() as any).items[0].dims.map((d: Row) => d.work);
+  // العرض يعني أن قياسه أدنى، فلا يُقال قبل قراءة بقية أطره
+  assertEquals(await works(), ['read', 'read']);
+  assertEquals((await LP.xpList({ id: X }) as any).items[0].dims.map((d: Row) => d.work), ['read', 'read']);
+  await read(w, 'impact', 'beginner'); await read(w, 'leadership', 'advanced');
+  assertEquals(await works(), ['waiting_offer', 'talk']);
   assert(!(await LP.xpList({ id: X }) as any).items[0].dims.some((d: Row) => d.work === 'waiting_offer'));
 }));
 
@@ -360,6 +364,40 @@ Deno.test('قراءتان تثبتان آخر إطارين معًا: رسالة 
   assertEquals([place(w, 'milestone').level, place(w, 'impact').level], ['beginner', 'beginner']);
   assert(w.tables.participant_track_history.some((h: Row) => JSON.stringify(h).includes('M1I1L2')), JSON.stringify(w.tables.participant_track_history));
 }));
+
+Deno.test('قراءة إطار لا تكشف نتيجة قياسه ما دام إطار آخر لم يُقرأ: لا حال ولا حديث ولا عرض', () => scene(['beginner', 'intermediate', 'advanced'], async (w) => {
+  const same = (v: any) => v.dims.filter((d: Row) => d.read).map((d: Row) => Object.keys(d).sort().join());
+  const a = await read(w, 'milestone', 'intermediate') as any;   // قياسه أدنى: عرض
+  const b = await read(w, 'impact', 'intermediate') as any;      // يوافق قياسه: ثبت
+  for (const v of [a, b]) for (const d of v.dims.filter((x: Row) => x.read)) {
+    assertEquals([d.status, d.read_level], ['saved', 'intermediate']);
+    for (const k of ['offer_level', 'final_level', 'exam_level', 'provisional_level', 'talk_reason']) assert(!(k in d), k);
+  }
+  assertEquals(new Set(same(b)).size, 1);
+  const c = await read(w, 'leadership', 'intermediate') as any;
+  assertEquals(c.dims.map((d: Row) => [d.status, d.exam_level]), [['offer', 'beginner'], ['confirmed', 'intermediate'], ['talk', 'advanced']]);
+}));
+
+Deno.test('البريد اليومي للمستشار لا يعدّ حساب اختبار', () => scene(['beginner', 'beginner', 'beginner'], async (w) => {
+  assertEquals((await LP.waitingByExpert()).get(X), 1);
+  w.tables.participants.find((p: Row) => p.id === P).is_test = true;
+  assertEquals((await LP.waitingByExpert()).get(X) || 0, 0);
+  assertEquals((await LP.xpList({ id: X }) as any).items.length, 1);
+}));
+
+Deno.test('مستوى أعلى يزيد مطلوب مرحلة أنهاها: ما كان مفتوحًا بعدها يبقى مفتوحًا', () => scene(['advanced', 'beginner', 'beginner'], async (w) => {
+  const { journeyFor } = await import('./participant.ts');
+  const states = async () => Object.fromEntries((await journeyFor(me, { lite: true }) as any).journey.map((s: Row) => [s.key, s.status]));
+  await read(w, 'milestone', 'advanced'); await read(w, 'impact', 'beginner'); await read(w, 'leadership', 'beginner');
+  assertEquals(await states(), { a: 'done', b: 'active' });
+  await talk(w, 'milestone', 'advanced', NOTE);
+  assertEquals(await states(), { a: 'active', b: 'active' });
+  assertEquals(w.tables.participant_stage_overrides.map((o: Row) => [o.stage_key, o.action]), [['b', 'open']]);
+}, { extra: {
+  journey_stages: ['a', 'b'].map((key, i) => ({ program_id: 'prog', key, sort: i + 1, title_ar: key, phase: 'qualification', duration_days: 14, active: true, rules: {} })),
+  stage_requirements: [rq(REQ, 'a'), { ...rq('00000000-0000-4000-8000-0000000000b2', 'a'), dimension: 'milestone', level: 'advanced' }, rq('00000000-0000-4000-8000-0000000000b3', 'b')],
+  participant_requirements: [{ participant_id: P, requirement_id: REQ, status: 'done' }],
+} }));
 
 // ── قبل الترحيل ──
 Deno.test('قبل الترحيل: لا شيء يسقط، ولا يُفتح المفتاح، والكتابة تُرد', async () => {

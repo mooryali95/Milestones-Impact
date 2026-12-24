@@ -73,9 +73,11 @@ describe('الحقائق الجانبية وتغيّر القياس', () => {
     expect(f.next).toBeUndefined();
   });
   it('المستوى واحد حين تتساوى الأبعاد، والحضور ورشًا وجلسات', () => {
-    const pl = (l) => ['milestone', 'impact', 'leadership'].map((dimension, i) => ({ dimension, level: l[i] }));
-    expect(of({ p: { placements: pl(['advanced', 'advanced', 'advanced']) } }).level[0]).not.toContain('·');
-    expect(of({ p: { placements: pl(['advanced', 'beginner', 'advanced']) } }).level[0]).toContain('·');
+    // كما يرسله admin.participant: المستوى والمسار في profile، والمشارك بلا تسكين
+    const RANK = { beginner: 1, intermediate: 2, advanced: 3 };
+    const profile = (l) => ({ approved: true, track: { key: `M${RANK[l[0]]}I${RANK[l[1]]}L${RANK[l[2]]}` }, dimensions: ['milestone', 'impact', 'leadership'].map((dimension, i) => ({ dimension, level: l[i] })) });
+    expect(of({ profile: profile(['advanced', 'advanced', 'advanced']) }).level[0]).toBe('احترافي');
+    expect(of({ profile: profile(['advanced', 'beginner', 'advanced']) }).level[0]).toContain('·');
     expect(of({ attendance: [{}, {}, {}], sessions: [{ status: 'attended', expert: 'أحمد' }, { status: 'no_show' }] })).toMatchObject({ attendance: ['3 ورش، جلسة واحدة', ''], expert: ['أحمد', ''] });
   });
   // تصور تشغيل الدفعة 2026-11-19: «آخر نشاط» من الخادم (last_active_at)، و«آخر دخول» تحته حين يختلف يومه
@@ -110,17 +112,21 @@ describe('التبويب من رابط الملف', () => {
 });
 
 describe('المستوى المبدئي في ملف المشارك', () => {
-  const placements = ['milestone', 'impact', 'leadership'].map((dimension) => ({ dimension, level: 'intermediate', source: 'provisional', approved_at: null }));
-  const level = (o) => facts(file({ p: { status: 'placed', placements }, ...o })).find(([k]) => k === 'level')[2];
+  // الشكل الذي يرسله admin.participant: المستويات في profile، ولا تسكين على المشارك
+  const dims = (level) => ['milestone', 'impact', 'leadership'].map((dimension) => ({ dimension, level }));
+  const base = { track: { key: 'M2I2L2' }, dimensions: dims('intermediate') };
+  const level = (o) => facts(file({ p: { status: 'placed' }, ...o })).find(([k]) => k === 'level')[2];
   it('ما دامت إجابته لم تُقرأ لا يُقال مستواه ولا مساره، وبعدها يُقال بوسم المبدئي', () => {
-    const waiting = { profile: { provisional: true }, level_proof: { hidden: true } };
+    const waiting = { profile: { ...base, provisional: true }, level_proof: { hidden: true } };
     expect(resultHidden(waiting)).toBe(true);
     expect(level(waiting)).toBe('يثبت من عمله');
-    const read = { profile: { provisional: true }, level_proof: { hidden: false } };
+    const read = { profile: { ...base, provisional: true }, level_proof: { hidden: false } };
     expect(resultHidden(read)).toBe(false);
     expect(level(read)).toMatch(/مبدئي/);
     // من اعتُمد مستواه كما كان
     expect(resultHidden({ profile: { approved: true }, level_proof: { hidden: true } })).toBe(false);
-    expect(level({ profile: { approved: true } })).not.toMatch(/مبدئي/);
+    expect(level({ profile: { ...base, approved: true } })).toBe('متوسط');
+    // سلّم قياسه ولم يُعتمد بعد: مستواه المحسوب لا يُقال في الحقائق
+    expect(level({ profile: { ...base, approved: false } })).toBe('لم يُعتمد بعد');
   });
 });

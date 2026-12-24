@@ -503,6 +503,22 @@ export async function sprintReviewSave(by: { email: string }, p: any, b: Body) {
   return { success: true, choice, count };
 }
 
+/** المراحل المفتوحة له الآن (نشطة أو متاحة أو مكتملة)، تُقرأ قبل كتابة مستوى جديد */
+export async function openStages(p: any): Promise<string[]> {
+  return (await journeyFor(p, { lite: true }) as any).journey.filter((s: any) => s.status !== 'locked').map((s: any) => s.key as string);
+}
+/** مستوى أعلى يزيد مطلوب مرحلة أنهاها، فتُقفل ما بعدها: ما كان مفتوحًا قبل كتابة المستوى يبقى مفتوحًا، والمطلوب الجديد يبقى مطلوبًا */
+export async function keepOpen(a: Admin, p: any, was: string[]): Promise<string[]> {
+  const j: any = await journeyFor(p, { lite: true });
+  const shut = j.journey.filter((s: any) => s.status === 'locked' && was.includes(s.key));
+  if (!shut.length) return [];
+  const program = (await journeyDefinition(p)).program_id;
+  must(await db.from('participant_stage_overrides').upsert(shut.map((s: any) => ({
+    participant_id: p.id, program_id: program, stage_key: s.key, action: 'open', note: 'بقيت مفتوحة بعد تغيير مستواه لأنه وصل إليها', by_email: a.email, created_at: new Date().toISOString(),
+  })), { onConflict: 'participant_id,program_id,stage_key' }));
+  return shut.map((s: any) => s.key);
+}
+
 /** تغيير مستوى معتمد يغيّر سبرنتات صاحبه: ما بدأه أو عمل فيه يبقى في رحلته (include) كما يمنع «أنقص» إخراجه. يُستدعى قبل كتابة المستوى.
  * يعيد كاتب الإبقاء ليعمل بعد نجاح الاعتماد، أو null إن لم يخرج شيء بدأه */
 export async function keepBegun(a: Admin, p: any, def: any, before: any[], after: any[]): Promise<null | (() => Promise<string[]>)> {

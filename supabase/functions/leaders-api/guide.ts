@@ -9,7 +9,7 @@
 // - الحدان والسقف ذريان في القاعدة (guidance_claim وguidance_spend_reserve)، والسؤال الذي لا يصل إلى رد يُحذف فلا يُحسب.
 // - السجلات بلا نص السؤال ولا الإجابة: المعرّف والزمن والكلفة والحكم وحدها.
 import Anthropic from 'npm:@anthropic-ai/sdk@1.4.0';
-import { audit, db, Fail } from './core.ts';
+import { audit, db, Fail, startedChapters } from './core.ts';
 import { appSettings } from './settings.ts';
 import { missingColumn } from './missing-column.ts';
 import { approvedLevels, journeyFor } from './participant.ts';
@@ -139,7 +139,7 @@ export async function guideState(p: any) {
 async function chapterFor(p: any, id: string) {
   const levels = await approvedLevels(p);
   const { data: m } = await db.from('handbook_modules').select('id, dimension, min_level, title_ar, body_md, quiz_md').eq('id', id).maybeSingle();
-  if (!m || !handbookModulesFor([m], levels).length) throw new Fail('هذا الباب لا يخص مسارك', 404);
+  if (!m || !handbookModulesFor([m], levels, await startedChapters(p.id)).length) throw new Fail('هذا الباب لا يخص مسارك', 404);
   const md = String(filterHandbookMd(m.body_md, (levels as any)[m.dimension], p.work_scope) || '').slice(0, GUIDE_CHAPTER_CHARS);
   return { title: m.title_ar as string, md, quiz: quizFor(m.quiz_md, (levels as any)[m.dimension], p.work_scope) };
 }
