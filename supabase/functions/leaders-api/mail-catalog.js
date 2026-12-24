@@ -10,6 +10,7 @@
 import { MAIL_CATEGORIES } from './labels.js';
 import { DQ_KINDS, DQ_MODE_AR, dqSettings, dqWhenAr } from './decision-queue.js';
 import { CHANNEL_AR, eventOf, wanted } from '../_shared/notify-routing.js';
+import { ALERT_INDEX, alertChannel } from './participant-alerts.js';
 
 // ── المراحل: رحلة المشارك كما يعيشها، وما يخرج من بريد في كل منها لكل جمهور ──
 export const MAIL_STAGES = Object.freeze([
@@ -53,6 +54,9 @@ export function liveWhen(t, ctx = {}) {
   return t.when;
 }
 
+// ما افتراضه المنصة وحدها (participant-alerts.js)، ومعه اطلاع الجهة الموقوف
+const PLATFORM_TOPICS = [...Object.values(ALERT_INDEX).filter((a) => a.channel === 'platform').map((a) => a.key), 'org-access'];
+
 export const MAIL_TYPES = Object.freeze([
   // ── المشارك ──
   T('code', 'participant', 'access', 'instant', 'رمز الدخول', 'حين يطلب رمز الدخول أو يبدأ التسجيل. لمسؤول الجهة والخبير رمزهما كذلك.',
@@ -86,8 +90,10 @@ export const MAIL_TYPES = Object.freeze([
     { category: 'experts', match: [{ category: 'experts' }] }),
   T('reminders', 'participant', 'any', 'scheduled', 'التذكيرات والمتابعة', 'تذكير خطوته التالية، وإكمال التسجيل والقياس، والمسار الذي ينتظره، ومتابعة الأثر.',
     { category: 'reminders', topics: ['nudge'], match: [{ topic: 'nudge' }, { category: 'reminders' }], gallery: ['reminder', 'stuck', 'pay-reminder'] }),
-  T('platform-only', 'participant', 'qualification', 'platform', 'إعلامات في المنصة وحدها', 'الاعتمادات والانتقالات والإتاحات وما شابهها: تُكتب في مركز رسائله، ولا تُرسل بالبريد.',
-    { topics: ['review-approved', 'model-approved', 'stage-move', 'track-change', 'service-unlock', 'observation', 'share-note', 'commitment-check', 'capstone-submitted', 'capstone-approved', 'sponsor-approved', 'org-access'], gallery: ['observation'] }),
+  T('observation', 'participant', 'any', 'instant', 'ملاحظة أو تنبيه في ملفه', 'حين تكتب الإدارة أو المستشار ملاحظة وتُعلَّم «يراها المشارك».',
+    { category: 'journey', topics: ['observation'], match: [{ topic: 'observation' }], gallery: ['observation'] }),
+  T('platform-only', 'participant', 'qualification', 'platform', 'إعلامات للاطلاع', 'الاعتمادات والانتقالات والإتاحات وما شابهها: تُكتب في مركز رسائله، ولا يخرج منها بريد إلا ما فُعّل بريده في «قواعد التوجيه».',
+    { topics: PLATFORM_TOPICS, match: PLATFORM_TOPICS.map((topic) => ({ topic })) }),
 
   // ── خارج المنصة: من لا حساب له ──
   T('rater-request', 'external', 'impact', 'instant', 'طلب التقدير للمقيّم', 'حين يُعتمد مقيّم، وتذكيره قبل إغلاق تقييم 360.',
@@ -164,7 +170,8 @@ export const TEST_MAIL_TYPE = 'test';
 
 // ── التصنيف ──
 // قاعدة الفئة وحدها احتياط النوع: تأتي بعد كل قاعدة أدق أيًّا كان ترتيبها
-const fieldsOf = (m) => (Object.keys(m).length === 1 && m.category ? 0 : Object.keys(m).length);
+// والموضوع أدقها كلها: يعلنه المرسل صراحة، فلا يسبقه تخمين من العنوان
+const fieldsOf = (m) => (m.topic ? 9 : Object.keys(m).length === 1 && m.category ? 0 : Object.keys(m).length);
 // القواعد مرتبة: الأدق أولًا، ثم ترتيب الفهرس
 const RULES = MAIL_TYPES.flatMap((t, i) => t.match.map((m) => ({ type: t.key, m, i }))).sort((a, b) => fieldsOf(b.m) - fieldsOf(a.m) || a.i - b.i);
 const starts = (v, p) => typeof v === 'string' && v.startsWith(p);
@@ -193,8 +200,8 @@ export const mailTypeOfEvent = (event) => {
 };
 
 // ── المفتاح: ما يحكم خروج النوع الآن، من مصدره نفسه ──
-// ctx: { topicPolicy: (topic) => 'send'|'platform'|'off' (mailTopicPolicy في core.ts)، dq: إعداد decision_queue، routing: إعداد التوجيه }
-// where: أين يُغيَّر: routing (قسم «التوجيه»)، messages (مركز رسائل صاحبه)، policy (سياسة البريد المركزية في الشفرة)، null لا مفتاح
+// ctx: { topicPolicy: (topic) => 'send'|'platform'|'off' (mailTopicPolicy في core.ts بما عدّلته الإدارة)، dq: إعداد decision_queue، routing: إعداد التوجيه }
+// where: أين يُغيَّر: routing (قسم «التوجيه»)، messages (مركز رسائل صاحبه)، null لا مفتاح
 function dqLine(dq) {
   const n = dq.experts?.length || 0;
   if (dq.enabled) return { state: 'on', label: `مجمّع للجميع (${DQ_MODE_AR[dq.default_mode] || DQ_MODE_AR.grouped} افتراضًا)، ومن اختار «${DQ_MODE_AR.instant}» يصله فورًا` };
@@ -204,8 +211,12 @@ function dqLine(dq) {
 /** @param {any} t @param {{ topicPolicy?: (t: string) => string, dq?: any, routing?: any }} ctx */
 export function switchOf(t, ctx = {}) {
   const dq = dqSettings(ctx.dq);
-  const policy = ctx.topicPolicy || (() => 'send');
-  if (t.layer === 'platform') return { state: 'off', label: 'لا بريد: في مركز رسائل صاحبه وحده، بسياسة البريد المركزية', where: 'policy' };
+  const policy = ctx.topicPolicy || ((k) => (alertChannel(k) === 'email' ? 'send' : alertChannel(k)));
+  const sent = t.topics.filter((x) => policy(x) === 'send');
+  if (t.layer === 'platform') {
+    return sent.length ? { state: 'partial', label: `بريد لـ: ${sent.map((x) => ALERT_INDEX[x]?.label || x).join('، ')}. وما عداها في مركز رسائله وحده`, where: 'routing' }
+      : { state: 'off', label: 'لا بريد: في مركز رسائل صاحبه وحده', where: 'routing' };
+  }
   if (t.key === 'decision-queue') {
     const d = dqLine(dq);
     return { state: d.state === 'off' ? 'off' : d.state, label: d.state === 'off' ? 'مطفأ: كل عنصر يصل ببريده الفوري كما كان' : d.label, where: 'routing' };
@@ -220,8 +231,10 @@ export function switchOf(t, ctx = {}) {
     const d = dqLine(dq);
     return { state: 'on', label: d.label, where: 'routing' };
   }
-  const sent = t.topics.filter((x) => policy(x) === 'send');
-  if (t.topics.length && !sent.length) return { state: 'off', label: 'لا بريد بسياسة البريد المركزية', where: 'policy' };
+  // نوع كل رسائله من مواضيع مضبوطة: أُطفئ بريدها كلها أو بعضها من «تنبيهات المشارك»
+  const only = t.topics.length > 0 && t.match.every((m) => m.topic);
+  if (only && !sent.length) return { state: 'off', label: 'لا بريد: في مركز رسائل صاحبه وحده', where: 'routing' };
+  if (sent.length < t.topics.length) return { state: 'partial', label: `بلا بريد: ${t.topics.filter((x) => !sent.includes(x)).map((x) => ALERT_INDEX[x]?.label || x).join('، ')}`, where: 'routing' };
   if (t.key === 'expert-digest') return { state: 'on', label: 'يومي، ويكتمه الخبير من رسائله، ولمن في الطابور أن يجعله أسبوعيًا', where: 'messages' };
   const cat = t.category ? MAIL_CATEGORIES[t.category] : null;
   if (cat && !cat.locked) return { state: 'on', label: 'يصل، ويكتمه صاحبه من مركز رسائله', where: 'messages' };

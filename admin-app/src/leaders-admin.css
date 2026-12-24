@@ -1283,6 +1283,10 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .nr-matrix tr.nr-cat th { text-align: start; background: color-mix(in srgb, var(--petrol-fill) 6%, transparent); }
 .nr-matrix tr.custom th[scope="row"] { font-weight: 700; }
 .nr-lock { margin-inline-start: 6px; }
+.nr-alerts th[scope="row"] { text-align: start; font-weight: 500; }
+.nr-alerts tr.nr-cat th { text-align: start; font-weight: 700; background: color-mix(in srgb, var(--petrol-fill) 6%, transparent); }
+.nr-alerts tr.custom th[scope="row"] { font-weight: 700; }
+.nr-when { display: block; font-weight: 400; }
 .nr-impact p { margin: 0 0 4px; }
 .nr-health { margin-block: 8px; }
 

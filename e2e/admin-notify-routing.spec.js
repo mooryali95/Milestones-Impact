@@ -144,3 +144,41 @@ test('افتراضيات ما ينتظر القرار: المدير غير ال�
   await expect(s.getByRole('button', { name: 'احفظ الافتراضيات' })).toHaveCount(0);
   await expect(s.getByRole('checkbox', { name: 'مفعّل لكل الخبراء' })).toBeDisabled();
 });
+
+// تنبيهات المشارك (تصور التنبيهات، المرحلة أ): قناة كل تنبيه، والمقفل بلا اختيار، ومعاينة الأثر، وحدود التذكير
+const pa = (over = {}) => ({ values: { rows: {}, auto_enabled: true, gap_days: 3, never_max: 2 }, updated: null, can_edit: true, counts: { 'stage-move': 4 }, ...over });
+const paSec = (page) => page.locator('[data-section="participant-alerts"]');
+
+test('تنبيهات المشارك: تفعيل بريد إعلام يعرض أثره ويُحفظ مع الحدود، والتذكير مقفل', async ({ page }) => {
+  const calls = await setup(page, { participant_alerts: pa() });
+  const s = paSec(page);
+  await expect(s.locator('tr[data-alert="nudge"]').getByText('لا يمكن إيقافه')).toBeVisible();
+  await expect(s.locator('tr[data-alert="nudge"] select')).toHaveCount(0);
+  await expect(s.getByLabel('قناة عمل أُعيد إليه بملاحظة').locator('option')).toHaveCount(2);
+  await expect(s.getByRole('button', { name: 'احفظ التنبيهات' })).toBeDisabled();
+  const move = s.getByLabel('قناة انتقاله إلى مرحلة أخرى');
+  await move.selectOption('email');
+  await expect(s.locator('[data-added] b')).toHaveText('4');
+  await move.selectOption('platform');
+  await expect(s.getByRole('button', { name: 'احفظ التنبيهات' })).toBeDisabled();
+  await move.selectOption('email');
+  await s.getByLabel(/أقل مدة بين تذكيرين/).fill('5');
+  await s.getByLabel(/التذكير الآلي الأسبوعي/).uncheck();
+  await s.getByRole('button', { name: 'احفظ التنبيهات' }).click();
+  await expect(page.getByText('حُفظت تنبيهات المشارك')).toBeVisible();
+  const saved = calls.find((c) => c.action === 'admin.settings-save');
+  expect(saved.group).toBe('participant_alerts');
+  expect(saved.values).toEqual({ rows: { 'stage-move': 'email' }, auto_enabled: false, gap_days: 5, never_max: 2 });
+});
+
+test('تنبيهات المشارك: رقم خارج الحد يُرفض قبل الإرسال، ومن لا يملك الحفظ يرى بلا زر', async ({ page }) => {
+  const calls = await setup(page, { participant_alerts: pa() });
+  await paSec(page).getByLabel(/أقصى تذكير آلي/).fill('9');
+  await paSec(page).getByRole('button', { name: 'احفظ التنبيهات' }).click();
+  await expect(paSec(page).getByRole('alert')).toContainText('بين 0 و5');
+  expect(calls.some((c) => c.action === 'admin.settings-save')).toBe(false);
+  await setup(page, { participant_alerts: pa({ can_edit: false, counts: null }) });
+  await expect(paSec(page).locator('[data-super-only]')).toBeVisible();
+  await expect(paSec(page).getByRole('button', { name: 'احفظ التنبيهات' })).toHaveCount(0);
+  await expect(paSec(page).locator('[data-added]')).toContainText('تعذّر عدّ');
+});

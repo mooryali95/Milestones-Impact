@@ -107,7 +107,9 @@ describe('المفتاح من مصدره', () => {
   });
   it('سياسة البريد المركزية، والفئة القابلة للكتم، والمقفلة', () => {
     expect(switchOf(T['platform-only']).state).toBe('off');
-    expect(switchOf(T['work-review'], { topicPolicy: () => 'platform' }).state).toBe('off');
+    // موضوعاه بلا بريد وما عداهما من رسائل النوع يصل، فجزئي يسمّيهما لا «مطفأ»
+    expect(switchOf(T['work-review'], { topicPolicy: () => 'platform' })).toMatchObject({ state: 'partial', label: expect.stringContaining('نموذج أُعيد إليه بملاحظة') });
+    expect(switchOf(T.observation, { topicPolicy: () => 'platform' }).state).toBe('off');
     expect(switchOf(T['work-review'], { topicPolicy: () => 'send' })).toMatchObject({ state: 'on', where: 'messages' });
     expect(switchOf(T.payment)).toMatchObject({ state: 'on', where: null, label: 'يصل دائمًا' });
   });

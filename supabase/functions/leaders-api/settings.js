@@ -11,6 +11,8 @@ import { VISIBILITY, VISIBILITY_KEYS, visibilityLabel } from './visibility.js';
 import { DEFAULT_PRESET, DIGEST_HOUR_RIYADH, PRESETS, rowError } from '../_shared/notify-routing.js';
 import { cleanRanges } from './blackout.js';
 import { DQ_DEFAULTS, DQ_MODES } from './decision-queue.js';
+import { alertRowError, compactAlerts } from './participant-alerts.js';
+import { NEVER_LOGGED_MAX, NUDGE_GAP_DAYS } from './nudge.js';
 
 const int = (d, min, max, label_ar, hint_ar = '') => ({ type: 'int', default: d, min, max, label_ar, hint_ar });
 const num = (d, min, max, step, label_ar, hint_ar = '') => ({ type: 'number', default: d, min, max, step, label_ar, hint_ar });
@@ -116,6 +118,20 @@ export const SETTINGS = {
       preset: { type: 'choice', default: DEFAULT_PRESET, options: Object.keys(PRESETS), label_ar: 'الإعداد الجاهز' },
       rows: { type: 'routing', default: {}, label_ar: 'الصفوف المعدلة عن الإعداد الجاهز' },
       digest_hour: int(DIGEST_HOUR_RIYADH, 0, 23, 'ساعة الملخص اليومي بتوقيت الرياض'),
+    },
+  },
+  // تنبيهات المشارك (تصور التنبيهات، المرحلة أ، اعتمده المالك 2026-12-22): قناة كل تنبيه، وحدود التذكير. الفهرس وافتراضه
+  // وما يُسمح به في participant-alerts.js، وهنا ما عُدِّل عنه وحده. تُحرَّر من «قواعد التوجيه»، وحفظها للمدير الأعلى والمالك (super)
+  participant_alerts: {
+    title_ar: 'تنبيهات المشارك',
+    note_ar: 'أي تنبيه يصل المشارك وبأي قناة، وحدود التذكير. رسائل الدخول والأمان والدفع والشهادة تصل دائمًا ولا تُضبط هنا.',
+    super: true,
+    panel: 'mailcenter',
+    fields: {
+      rows: { type: 'alerts', default: {}, label_ar: 'التنبيهات المعدلة عن الافتراضي' },
+      auto_enabled: { type: 'bool', default: true, label_ar: 'التذكير الآلي الأسبوعي مفعّل', hint_ar: 'يصل من غاب أسبوعًا بخطوته التالية. إطفاؤه لا يمس التذكير اليدوي.' },
+      gap_days: int(NUDGE_GAP_DAYS, 1, 30, 'أقل مدة بين تذكيرين بالأيام', 'للشخص الواحد. التذكير الآلي لا يحجب تذكير الإدارة.'),
+      never_max: int(NEVER_LOGGED_MAX, 0, 5, 'أقصى تذكير آلي لمن لم يدخل قط', 'بريده لم يُتحقق منه، والتكرار إليه يضر سمعة النطاق. صفر يوقفه عنه.'),
     },
   },
   // البريد المجمّع لما ينتظر القرار (تصور طابور القرار، اعتمده المالك 2026-12-04): المصدر الواحد صندوق «ينتظرك»، والبريد
@@ -231,6 +247,12 @@ export function cleanField(f, v) {
       out[k] = { email: row.email === true, slack: row.slack === true, digest: row.digest === true };
     }
     return { ok: true, value: out };
+  }
+  // قنوات تنبيهات المشارك: لكل تنبيه معروف قناة مسموحة له، ويُخزَّن ما خالف افتراضه وحده (participant-alerts.js)
+  if (f.type === 'alerts') {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return bad('صفوف غير صالحة');
+    for (const [k, x] of Object.entries(v)) { const err = alertRowError(k, x); if (err) return bad(err); }
+    return { ok: true, value: compactAlerts(v) };
   }
   return bad('نوع غير معروف');
 }
