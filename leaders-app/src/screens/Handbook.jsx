@@ -264,6 +264,13 @@ export function useBookProtection(setShield) {
 
 // صفحة أداة من الحقل (target.tool_id، تصور استقبال الأدوات v2، T3): تُقرأ بنص الكتاب نفسه وعلامته المائية في ToolReader،
 // والكتاب بفهرسه وقراءته المحتسبة لا يُحمَّل لها
+// «تابع القراءة»: موضعه على هذا الجهاز أو آخر باب فتحه ما لم يتمه، وإلا أول باب بعده لم يُتم، وإلا أول ما لم يُتم
+function resumeOf(list, prefs) {
+  const at = list.findIndex((c) => c.id === (prefs.pos?.id || lastRead.get()?.id));
+  const kept = at >= 0 && !complete(list[at]) ? list[at] : null;
+  return { kept, resume: kept || list.slice(at + 1).find((c) => !complete(c)) || list.find((c) => !complete(c)) || list[Math.max(at, 0)] };
+}
+
 export default function Handbook(props) {
   return props.target?.tool_id ? <ToolReader me={props.me} target={props.target} onReturn={props.onReturn} onBack={props.onBack} /> : <HandbookBook {...props} />;
 }
@@ -360,7 +367,8 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   useBookProtection(setShield);
 
   // «استشارة» (ConsultLauncher): الباب المفتوح سياق شريحة «عن:»، يراه المشارك في نص طلبه ويعدّله، ولا يُرسل منه شيء
-  const spotCh = tab === 'read' ? data?.chapter : null;
+  // وعلى غلاف الكتاب الباب الذي يدعوه إلى متابعته
+  const spotCh = tab === 'read' ? (current === COVER ? resumeOf(toc?.chapters || [], prefs).resume : data?.chapter) : null;
   useConsultSpot(spotCh?.title ? { view: 'handbook', kind: 'chapter', id: spotCh.id, title: spotCh.title, dimension: spotCh.dimension,
     n: (toc?.chapters || []).filter((x) => x.dimension === spotCh.dimension).findIndex((x) => x.id === spotCh.id) + 1 || undefined } : null);
   const consultOn = useConsultReady();
@@ -401,10 +409,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const parts = DIMENSIONS.map((d) => ({ key: d.key, roman: ROMAN[d.key], label: `${PART[d.key]} · ${d.short}`, title: d.title, short: d.short }));
   if (copyOpen) return <BookCopy parts={parts} chapters={list} name={toc.name || me.participant.full_name} owner={me.participant.id} onBack={() => setCopyOpen(false)} />;
 
-  // «تابع القراءة»: موضعه على هذا الجهاز، وإلا آخر باب فتحه، وإلا أول باب لم يتمه
-  const lastId = prefs.pos?.id || lastRead.get()?.id;
-  const kept = list.find((c) => c.id === lastId);
-  const resume = kept || list.find((c) => !complete(c)) || list[0];
+  const { kept, resume } = resumeOf(list, prefs);
   const partKey = part || resume?.dimension || DIMENSIONS[0].key;
   const partList = list.filter((c) => c.dimension === partKey);
   const chapterNo = (c) => `الباب ${numInPart(c)}`;

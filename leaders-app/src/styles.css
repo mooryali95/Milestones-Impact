@@ -448,13 +448,11 @@ textarea.input { min-height: 96px; resize: vertical; }
 .hb-toc button.on { background: var(--graphite); color: var(--mist); }
 .hb-reader { min-width: 0; }
 .hb-sheet { position: relative; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); background: var(--brand-white); max-width: 780px; transition: filter var(--dur-fast); }
-.hb-sheet canvas { display: block; }
 .hb-sheet.loading { opacity: .5; }
 /* علامة القسم المحال إليه من وثيقة المبادرة أو المساعد (المرحلة 1ب): شريط ذهبي على حافة القسم يخفت بعد ثوانٍ */
 .hb-seek-mark { position: absolute; inset-inline-start: 6px; width: 4px; height: 44px; background: var(--gold); pointer-events: none; animation: hb-seek-fade 4s ease-out forwards; }
 @keyframes hb-seek-fade { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .hb-seek-mark { animation: none; opacity: .8; } }
-.hb-sheet.shield canvas { filter: blur(18px); }
 .hb-cover { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(var(--rgb-brand-graphite), .55); color: var(--brand-white); font-weight: 600; }
 body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 @media print { body.protected main, body.protected .topbar { display: none !important; } body.protected::after { content: "الطباعة غير متاحة لمحتوى الكتيب"; display: block; padding: 40px; font-size: var(--fs-title); } }
@@ -550,8 +548,6 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 .toc-ch:last-child { border-bottom: 0; }
 .toc-ch:hover { background: var(--brand-cream-pale); }
 .toc-ch.on { background: var(--brand-cream); box-shadow: inset -3px 0 0 var(--gold); }
-.toc-num { font-family: "Cormorant Garamond", Georgia, serif; font-size: var(--fs-lead); color: var(--gold); font-weight: 600; text-align: center; }
-.toc-ch.done .toc-num { color: var(--ok); font-family: inherit; font-size: var(--fs-sm); }
 
 .book-reader { min-width: 0; }
 .page-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: var(--fs-sm); color: var(--muted); padding: 0 4px 8px; letter-spacing: .02em; }
@@ -1938,7 +1934,6 @@ body:has(.tour) main{padding-bottom:260px}
 }
 .skip-link { min-height: 44px; display: inline-flex; align-items: center; }
 /* المرحلة 1، التباين: رقم الباب في الفهرس كان دون 4.5 إلى 1 على خلفية الباب المفتوح والمحوَّم عليه (WCAG 1.4.3) */
-.toc-ch:not(.done) .toc-num { color: var(--gold-text); }
 /* المرحلة 2، الآيباد الرأسي: فهرس الكتيب عمود جانبي من 700 بكسل بدل أن يسبق الباب بشاشة ونصف */
 @media (min-width: 700px) and (max-width: 900px) {
   .book-grid { grid-template-columns: 236px minmax(0, 1fr); gap: 18px; }
@@ -2005,9 +2000,6 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .im-meta { font-size: var(--fs-sm) !important; opacity: .85; }
 .im-chnav { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
 .im-chnav-where { display: grid; gap: 2px; } .im-chnav-where small { color: var(--gold-text); }
-.book-seek { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; padding: 10px 14px; border-radius: var(--r-md); border: 1px solid var(--gold); background: var(--brand-cream-light); }
-.book-seek.miss { border-color: var(--line); background: var(--mist); }
-.book-seek .grow { display: grid; gap: 2px; } .book-seek small { color: var(--muted); }
 /* تلميح المصطلح (Term.jsx): يظهر بالمرور والتركيز واللمس */
 .term { position: relative; border-bottom: 1px dotted var(--gold); cursor: help; outline: none; }
 .term:focus-visible { box-shadow: 0 0 0 2px var(--gold); border-radius: var(--r-sm); }

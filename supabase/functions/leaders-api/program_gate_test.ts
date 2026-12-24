@@ -636,7 +636,7 @@ Deno.test('الانتظار: الفصل الأول قراءة فقط بلا تق
     assertEquals([r.status, r.success, r.preview, r.chapter?.id, r.chapter?.title], [200, true, true, 'hm-1', 'المقدمة']);
     assertEquals(r.chapter.md, '## لماذا المعالم\nنص مشترك\nخاتمة');
     assertEquals([w.tables.handbook_views.length, w.tables.handbook_progress.length, w.tables.reading_progress.length], [0, 0, 0]);
-    for (const [action, body] of [['handbook.chapter', { id: 'hm-1' }], ['handbook.complete', { id: 'hm-1', answers: [] }], ['handbook.ping', { id: 'hm-1' }], ['handbook.toc', {}]] as [string, Row][]) {
+    for (const [action, body] of [['handbook.chapter', { id: 'hm-1' }], ['handbook.complete', { id: 'hm-1', answers: [] }], ['handbook.ping', { id: 'hm-1' }], ['handbook.search', { q: 'المعلم' }], ['handbook.toc', {}]] as [string, Row][]) {
       const x = await w.call('pending', action, body);
       assertEquals([action, x.status, x.code], [action, 403, 'locked']);
     }
@@ -647,6 +647,19 @@ Deno.test('الانتظار: الفصل الأول قراءة فقط بلا تق
 });
 
 // نسخة الكتاب (2026-12-24): إعادة المحاولة أو المقاس الآخر بالرقم نفسه لا يستهلكان من حصة اليوم، ورقم غيره لا يفتح له شيئًا
+Deno.test('البحث في الكتاب: في أبواب المشارك بمستواه وحدها، وكلمة من حرف واحد لا تبحث', async () => {
+  const w = await world();
+  try {
+    w.tables.handbook_modules = [
+      { id: 'hm-1', dimension: 'milestone', chapter_key: 'ch1', sort: 1, title_ar: 'باب أول', body_md: '## قسم القرار\nالمعلم نقطة قرار.', min_level: 'beginner', reflection_ar: null },
+      { id: 'hm-2', dimension: 'milestone', chapter_key: 'ch2', sort: 2, title_ar: 'باب متقدم', body_md: '## خاص بالمتقدم\nقرار للمتقدم وحده.', min_level: 'advanced', reflection_ar: null }];
+    w.tables.handbook_progress = []; w.tables.reading_progress = [];
+    const r = await w.call('approved', 'handbook.search', { q: 'قرار' });
+    assertEquals([r.success, [...new Set(r.hits.map((h: Row) => h.id))]], [true, ['hm-1']]);
+    assertEquals(r.hits[0].section, 'قسم القرار');
+    assertEquals((await w.call('approved', 'handbook.search', { q: 'ق' })).hits, []);
+  } finally { w.restore(); }
+});
 Deno.test('نسخة الكتاب: رقم النسخة نفسه يُعاد بلا إصدار جديد، وبعد ثلاث يُرفض الجديد ويبقى المعاد', async () => {
   const w = await world();
   try {

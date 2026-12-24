@@ -4,6 +4,7 @@
 // الشاشة الواسعة كتاب مفتوح بصفحتين تُقلبان (أعمدة CSS)، والهاتف وما ضاق عن صفحتين تمرير متصل. الإخراج نفسه في ملف
 // الكتاب (chapterBody وpolish)، فلا محلل ثانٍ. وموضع القارئ قسم باسمه لا رقم صفحة، فيبقى بعد تغيير الخط أو قلب الهاتف.
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { BRAND } from '../../../shared/js/brand.js';
 import '../book-reader.css';
 import { chapterBody } from '../../../src/lib/brand/book.js';
 import { polish } from '../../../src/lib/brand/book-file.js';
@@ -157,7 +158,7 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
     },
   } : {};
 
-  const wm = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="420" height="260"><text x="210" y="140" text-anchor="middle" transform="rotate(-24 210 130)" font-family="sans-serif" font-size="15" fill="#4a6a72" fill-opacity=".085">${String(watermark || '').replace(/[&<>]/g, ' ')}</text></svg>`);
+  const wm = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="420" height="260"><text x="210" y="140" text-anchor="middle" transform="rotate(-24 210 130)" font-family="sans-serif" font-size="15" fill="${BRAND.slate}" fill-opacity=".085">${String(watermark || '').replace(/[&<>]/g, ' ')}</text></svg>`);
   return (
     <div ref={box} className={`bt hb-sheet${spread ? ' bt-2' : ''}${shield ? ' shield' : ''}`} data-paper={prefs.theme} data-font={prefs.font} {...swipe}>
       {spread && pg.at > 0 ? null : opening}
