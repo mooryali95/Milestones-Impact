@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { badgeLabel, badgesOf, badgeText, groupBadge, leadersTotal, newContacts, tabBadge, visiblePoll } from './pending.js';
+import { badgeLabel, badgesOf, badgeText, contactCounts, groupBadge, leadersTotal, tabBadge, visiblePoll } from './pending.js';
 import { INBOX_KINDS, inboxOf } from '../../supabase/functions/leaders-api/inbox.js';
 
 const NOW = Date.parse('2026-11-13T12:00:00Z');
 const old = '2026-11-01T12:00:00Z', fresh = '2026-11-13T10:00:00Z';
 
 describe('ما ينتظر القرار: العدّ الواحد من صندوق «ينتظرني»', () => {
-  it('طلبات التواصل الجديدة وحدها', () => {
-    expect(newContacts([{ status: 'new' }, { status: 'read' }, {}])).toBe(2);
-    expect(newContacts(null)).toBe(0);
+  it('طلبات التواصل: ما ينتظر ردًا وفي وقته، جديدًا أو مقروءًا، والمتأخر وحده', () => {
+    expect(contactCounts([{ status: 'new' }, { status: 'read' }, { status: 'replied' }, {}]).contacts).toBe(3);
+    expect(contactCounts([{ status: 'read', created_at: '2026-01-04T08:00:00Z' }])).toMatchObject({ contacts: 0, contactsLate: 1 });
+    expect(contactCounts(null)).toEqual({ contacts: 0, contactsLate: 0, contactsNext: null });
   });
 
   it('طلب الرعاية يتأخر بعد يومي عمل كما وُعد المشارك، والجمعة والسبت لا يُحسبان', () => {
@@ -27,12 +28,12 @@ describe('ما ينتظر القرار: العدّ الواحد من صندوق 
       capstone: [{ id: 'c', at: fresh }],
       expert_application: [{ id: 'x', at: old }], expert_unmatched: [{ id: 'u', participant_id: 'p6', at: fresh }],
       sponsor: [{ id: 's', participant_id: 'p7', at: fresh }], coaching_confirm: [{ id: 'k', participant_id: 'p8', at: fresh }],
-      rater_confirm: [{ id: 'q', participant_id: 'p9', at: fresh }], f360: [{ id: 'f', participant_id: 'p9', at: fresh }],
+      rater_confirm: [{ id: 'q', participant_id: 'p9', at: fresh }], payment_held: [{ id: 'y', participant_id: 'p9', at: fresh }], f360: [{ id: 'f', participant_id: 'p9', at: fresh }],
     }, NOW) };
     const b = badgesOf(d);
     expect(b.tabs).toEqual({
       participants: { n: 4, late: 1 }, handbook: { n: 1, late: 0 }, capstones: { n: 1, late: 0 },
-      experts: { n: 2, late: 1 }, orgs: { n: 1, late: 0 }, activities: { n: 1, late: 0 }, impact: { n: 1, late: 0 }, f360: { n: 1, late: 0 },
+      experts: { n: 2, late: 1 }, orgs: { n: 1, late: 0 }, activities: { n: 1, late: 0 }, impact: { n: 1, late: 0 }, f360: { n: 1, late: 0 }, payments: { n: 1, late: 0 },
     });
     // المجموع هو مجموع الصندوق نفسه، فلا يختلف العدّاد عن «ينتظرني»
     expect(b.total).toBe(d.total);
@@ -41,10 +42,11 @@ describe('ما ينتظر القرار: العدّ الواحد من صندوق 
     // كل تبويب في الجدول من INBOX_KINDS، لا جدول ثانٍ
     expect(new Set(Object.keys(b.tabs))).toEqual(new Set(Object.values(INBOX_KINDS).map((k) => k.badge || k.tab)));
     const p = { contacts: 0, badges: b };
-    expect(leadersTotal(p)).toBe(12);
+    expect(leadersTotal(p)).toBe(13);
     expect(tabBadge(p, 'participants')).toEqual({ n: 4, late: 1 });
     expect(tabBadge(p, 'orgs')).toEqual({ n: 1, late: 0 });
-    expect(tabBadge(p, 'payments')).toBeNull();
+    expect(tabBadge(p, 'payments')).toEqual({ n: 1, late: 0 });
+    expect(tabBadge(p, 'tracks')).toBeNull();
     expect(groupBadge(p, ['overview', 'participants', 'experts'])).toEqual({ n: 6, late: 2, partial: false });
     expect(groupBadge(p, ['tracks'])).toBeNull();
   });

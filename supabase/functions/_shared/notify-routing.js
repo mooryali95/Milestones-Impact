@@ -88,6 +88,8 @@ export const EVENTS = [
   ev('mail_failed', 'ops', 'critical', 'تعذر إرسال البريد'),
   ev('mail_unconfigured', 'ops', 'critical', 'خدمة البريد غير مهيأة'),
   // بطاقة مبادرة مسلّمة تنتظر قرار المستشار أكثر من يومي عمل (staleCards في capstone.js): سطر بعددها في الملخص اليومي، لا بريد
+  // رأس الملخص اليومي: كم قرارًا ينتظر الإدارة الآن وأقدمه ورابط كل نوع (waiting-today.ts)، ولو لم يقع حدث منذ الملخص السابق
+  ev('waiting_today', 'ops', 'info', 'ما ينتظر قرارك، في رأس الملخص اليومي', { allow: ['digest'], on: { digest: true }, screen: '#/leaders/waiting' }),
   ev('stale_cards', 'ops', 'info', 'بطاقات مبادرة تنتظر المستشار أكثر من يومي عمل', { allow: ['digest'], on: { digest: true }, screen: '#/leaders/capstones' }),
   // وثيقة مبادرة قُدّمت ولم يصل إشعارها إلى أي مراجع (capstone.ts noReviewerAlert): بلا مستشار ولا فريق، أو تعذّر تحديده أو الإرسال
   ev('capstone_no_reviewer', 'ops', 'critical', 'وثيقة مبادرة قُدّمت ولم يصل إشعارها إلى مراجع', { screen: '#/leaders/capstones?view=no_reviewer' }),
@@ -131,6 +133,7 @@ export const EVENTS = [
   // قرار المالك: طلب التواصل بالبريد وSlack معًا (وعد الرد خلال 4 ساعات عمل)
   // وبريده مقفل (المرحلة 4): القرار بريد وSlack معًا، فلا يُطفأ البريد من المركز ويبقى Slack وحده قابلًا للتعديل
   ev('contact_request', 'requests', 'critical', 'طلب تواصل جديد أو مساعد يطلب إنسانًا', { locked: true, screen: '' }),
+  ev('contact_due', 'requests', 'important', 'طلب تواصل اقتربت مهلة الرد عليه', { allow: ['email', 'slack'], screen: '#/contacts' }),
   ev('expert_application', 'requests', 'important', 'طلب انضمام خبير أو عضوية لجنة', { digest: true, screen: '#/leaders/experts' }),
   ev('expert_no_match', 'requests', 'important', 'لا خبير متاح لطلب', { screen: '#/leaders/experts?view=requests' }),
   ev('guide_weekly', 'requests', 'important', 'مراجعة أسبوع المساعد الذكي (أعداد بلا نص)', { screen: '#/leaders/ai/guidance' }),

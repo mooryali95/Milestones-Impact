@@ -9,15 +9,18 @@ import { list as programsList } from './programs.ts';
 import { expertLoadNow } from './insight.ts';
 import { deskOf } from './today-desk.js';
 import { latestSnapshots } from './cohort-pulse.ts';
+import { decorateGroupRows, groupCols } from './coaching-groups.ts';
 
 type Body = Record<string, any>;
 
 // جلسات التوجيه المحجوزة الجارية أو القادمة (لم تنتهِ بعد)، إلى سنة قادمة تكفي سطر «أقربها». الورش من قراءة
-// admin.programs نفسها (desk.workshops)، وعضوية الدفعات منها كذلك (desk.member_of بقاعدة pickCohort)، فلا تُقرأ مرتين
+// admin.programs نفسها (desk.workshops)، وعضوية الدفعات منها كذلك (desk.member_of بقاعدة pickCohort)، فلا تُقرأ مرتين.
+// الجلسة الجماعية صف لكل مشارك فيها: يبقى معرّفها وعنوانها لتُعرض جلسة واحدة، وحساب العرض خارجها
 async function coaching() {
   const now = new Date().toISOString(), until = new Date(Date.now() + 365 * 864e5).toISOString();
-  return must(await db.from('coaching_sessions').select('participant_id, status, starts_at, ends_at').eq('status', 'booked')
-    .or(`ends_at.gte.${now},and(ends_at.is.null,starts_at.gte.${now})`).lte('starts_at', until).order('starts_at').limit(5000)) ?? [];
+  const rows = (must(await db.from('coaching_sessions').select(await groupCols('participant_id, status, starts_at, ends_at, participants(is_demo)')).eq('status', 'booked')
+    .or(`ends_at.gte.${now},and(ends_at.is.null,starts_at.gte.${now})`).lte('starts_at', until).order('starts_at').limit(5000)) ?? []) as any[];
+  return decorateGroupRows(rows.filter((r) => !r.participants?.is_demo));
 }
 
 const ok = (r: any) => { if (r && r.success === false) throw new Error(r.message || 'failed'); return r; };

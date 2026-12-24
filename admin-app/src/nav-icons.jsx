@@ -42,6 +42,10 @@ const P = {
   exit: <path d="M8 3H3v14h5M13 6l-4 4 4 4M9 10h9" />,
   more: <path d="M3 6h14M3 10h14M3 14h14" />,
   chevron: <path d="m5 8 5 5 5-5" />,
+  back: <path d="m7.5 5 5 5-5 5" />,
+  dots: <path d="M4.5 10h.01M10 10h.01M15.5 10h.01" strokeWidth="2.6" />,
+  filter: <path d="M3.5 6h13M6 10h8M8.5 14h3" />,
+  check: <path d="m4.5 10.5 3.5 3.5 7.5-8" />,
 };
 export const Icon = ({ name, className = '' }) => <svg className={`ico${className ? ` ${className}` : ''}`} viewBox="0 0 20 20" aria-hidden="true" focusable="false">{P[name]}</svg>;
 

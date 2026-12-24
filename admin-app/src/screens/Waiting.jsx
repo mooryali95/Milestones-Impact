@@ -9,11 +9,11 @@ import { readQuery, useRoute, writeQuery } from '../route.js';
 import { BackHome } from '../BackHome.jsx';
 import Inbox from './Inbox.jsx';
 
-export default function Waiting({ canWrite, contacts }) {
+export default function Waiting({ canWrite, contacts, contactsLate }) {
   useRoute();   // تغيّر الرابط والقسم مفتوح (الرجوع، سطر آخر من الرئيسية) يعيد القراءة
   const [view, setView] = useState(() => new URLSearchParams(readQuery()).get('view') || '');
   const q = new URLSearchParams(readQuery()).get('view') || '';
   useEffect(() => { setView(q); }, [q]);
   const pick = (v) => { setView(v); writeQuery(v ? `view=${v}` : ''); };
-  return <div className="wait"><BackHome /><Inbox contacts={contacts} canWrite={canWrite} view={view} onView={pick} /></div>;
+  return <div className="wait"><BackHome /><Inbox contacts={contacts} contactsLate={contactsLate} canWrite={canWrite} view={view} onView={pick} /></div>;
 }

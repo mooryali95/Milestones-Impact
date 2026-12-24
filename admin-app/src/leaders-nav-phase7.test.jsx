@@ -4,7 +4,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FEATURE_TABS, groupOpen, navGroups, NAV_GROUPS, TRIAL_GROUP } from './leaders-tabs.js';
+import { FEATURE_TABS, navGroups, NAV_GROUPS, TRIAL_GROUP } from './leaders-tabs.js';
 
 // الخلفية: الميزات كلها مطفأة، وكل نداء آخر رد فارغ
 vi.mock('./leaders.js', () => ({ L: vi.fn(async (a) => (a === 'admin.settings' ? { success: true, values: {} } : { success: true, orgs: [], unassigned: {} })) }));
@@ -22,11 +22,6 @@ describe('navGroups', () => {
     expect(new Set(all).size).toBe(all.length);
     expect(all).toContain('overview');
     expect(g.slice(0, -1).flatMap(([, k]) => k).some((k) => k in FEATURE_TABS)).toBe(false);
-  });
-  it('«تجريبي» مطوية افتراضيًا و«الدفعات» مفتوحة، وتنفتح «تجريبي» حين يكون القسم المفتوح فيها', () => {
-    expect(groupOpen(TRIAL_GROUP, ['hall'], 'overview', {})).toBe(false);
-    expect(groupOpen(TRIAL_GROUP, ['hall'], 'hall', { [TRIAL_GROUP]: false })).toBe(true);
-    expect(groupOpen('الدفعات', ['programs'], 'overview', {})).toBe(true);
   });
 });
 
@@ -51,21 +46,22 @@ afterEach(() => { act(() => root.unmount()); host.remove(); });
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
 describe('شريط تطبيق القادة', () => {
-  it('شريط واحد (لا يُرسم الشكلان معًا)، والقسم الحالي aria-current=page، وغير النشط مطوي', async () => {
+  it('شريط واحد (لا يُرسم الشكلان معًا)، والقسم الحالي aria-current=page، و«كل الأقسام» مطوية', async () => {
     await act(async () => root.render(<Shell />));
     await flush();
     expect(host.querySelectorAll('nav[aria-label="أقسام تطبيق القادة"]')).toHaveLength(1);
     expect(host.querySelectorAll('#la-nav [aria-current="page"]')).toHaveLength(1);
     expect(host.querySelector('#la-nav [aria-current="page"]').textContent).toContain('الرئيسية');
     const grp = (g) => host.querySelector(`[role="group"][aria-label="${g}"]`);
-    expect(grp('الدفعات').className).not.toContain('shut');
-    expect(grp(TRIAL_GROUP).className).toContain('shut');
+    expect(grp('العمل اليومي').className).not.toContain('side-rest');
+    expect(host.querySelector('#la-nav').className).toContain('shut');
+    expect(grp(TRIAL_GROUP).className).toContain('side-rest');
     expect([...host.querySelectorAll('nav[aria-label="أقسام تطبيق القادة"] [role="group"]')].at(-1).getAttribute('aria-label')).toBe(TRIAL_GROUP);
     const chip = grp(TRIAL_GROUP).querySelector('.la-tab-group-label .la-chip.la-trial-chip');
     expect(chip.textContent).toBe('تجريبي');
     expect(chip.className).not.toMatch(/\b(ok|warn|bad)\b/);
     expect(grp(TRIAL_GROUP).querySelectorAll('.ft-hidden-dot')).toHaveLength(3);
-    expect(grp('اليوم').textContent).not.toContain('القاعة الحية');
+    expect(grp('المتابعة').textContent).not.toContain('القاعة الحية');
   });
   it('التبديل بين الأقسام ينقل التركيز إلى h1، والتحميل الأول لا يسحبه', async () => {
     await act(async () => root.render(<Shell />));
@@ -102,6 +98,6 @@ describe('الروابط القديمة بعد إعادة تنظيم الشري�
     expect(host.querySelector('#la-nav [aria-current="page"]').textContent).toContain('الرؤية الشاملة');
     await at('#/leaders/analytics');
     expect(host.querySelector('#la-nav [aria-current="page"]').textContent).toContain('التحليل العام');
-    expect(host.querySelector('[role="group"][aria-label="الأثر"]').textContent).toContain('التحليل العام');
+    expect(host.querySelector('[role="group"][aria-label="المتابعة"]').textContent).toContain('التحليل العام');
   });
 });

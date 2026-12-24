@@ -64,12 +64,12 @@ describe('الصلاحيات والعدّادات والحال', () => {
     await show({ user: { ...SUPER, role_id: 'viewer' } });
     for (const k of OWNER_TABS) { expect(btn(TAB_LABEL[k])).toBeUndefined(); expect(resolveTab({ tab: k }, false).tab).toBe('overview'); expect(resolveTab({ tab: k }, true).tab).toBe(k); }
   });
-  it('المجموعة المطوية تحمل مجموع ما فيها مرئيًا ومسموعًا، والمفتوحة لا تكرره', async () => {
-    await show({ pending: { contacts: 2, badges: { total: 5, late: 1, tabs: { mailcenter: { n: 5, late: 1 } } } } });
-    const label = [...host.querySelectorAll('.la-tab-group-label')].find((b) => b.textContent.includes('التشغيل'));
+  it('«كل الأقسام» مطوية تحمل مجموع ما فيها مرئيًا ومسموعًا، والمفتوحة لا تكرره', async () => {
+    await show({ pending: { contacts: 2, badges: { total: 5, late: 1, tabs: { handbook: { n: 5, late: 1 } } } } });
+    const label = host.querySelector('.side-more');
     expect(label.getAttribute('aria-expanded')).toBe('false');
     expect(label.querySelector('.la-badge').textContent).toBe('5');
-    expect(label.getAttribute('aria-label')).toMatch(/التشغيل، .*5/);
+    expect(label.getAttribute('aria-label')).toMatch(/^كل الأقسام، .*5/);
     await click(label);
     expect(label.getAttribute('aria-expanded')).toBe('true');
     expect(label.querySelector('.la-badge')).toBeNull();

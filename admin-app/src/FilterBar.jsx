@@ -52,7 +52,7 @@ export function SortTh({ k, state, set, children, ...rest }) {
   );
 }
 
-export default function FilterBar({ scope, state, set, clear, replace, fields = [], presets = [], counts = {}, shown, total, noun, placeholder, actions, capped, sorts, collapseZero = false, auto = null, autoNote = '', calm = false, known = true, tools = null }) {
+export default function FilterBar({ scope, state, set, clear, replace, fields = [], presets = [], counts = {}, shown, total, noun, placeholder, actions, capped, sorts, collapseZero = false, auto = null, autoNote = '', calm = false, known = true, tools = null, quiet = [] }) {
   const [views, setViews] = useState(() => loadViews(scope));
   const [more, setMore] = useState(false);
   const [zeroOpen, setZeroOpen] = useState(false);
@@ -66,10 +66,11 @@ export default function FilterBar({ scope, state, set, clear, replace, fields = 
   const side = calm ? split.shown.filter((p) => !p.main && p.key !== state.view) : [];
   const presetsShown = side.length ? split.shown.filter((p) => !side.includes(p)) : split.shown;
   const folded = [...side, ...split.folded];
-  const chips = activeChips(state, fields);
+  // quiet: حقول قيمتها ظاهرة في تبويبات الصفحة، فلا رقاقة لها ولا تُحسب «تصفية»
+  const chips = activeChips(state, fields).filter((c) => !quiet.includes(c.key));
   // حقل { hidden: true } يُرشِّح ويظهر رقاقةً ويُحفظ في الرابط، ولا قائمة له هنا (تكتبه بطاقات FilterCards مثلًا)
   const visible = fields.filter((f) => !f.hidden);
-  const filtered = isFiltered(state);
+  const filtered = isFiltered(Object.fromEntries(Object.entries(state).filter(([k]) => !quiet.includes(k))));
   // حين لا يبقى ما يُطوى يعود الطي إلى أصله، ولا يسقط التركيز إلى body إن كان على زر «المزيد»
   useEffect(() => {
     if (folded.length === 0 && zeroOpen) {
@@ -92,6 +93,8 @@ export default function FilterBar({ scope, state, set, clear, replace, fields = 
       {(f.type === 'period' ? PERIODS : f.options || []).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>
   ));
+  // ترتيب محفوظ غير المعتاد يُعدّ مع التصفية، فلا يبقى خفيًا واللوحة مطوية
+  const sorted = calm && sorts && state.sort ? 1 : 0;
   const sorter = sorts && (
     <select className={`filter-select${state.sort ? ' on' : ''}`} aria-label="الترتيب" value={state.sort || ''} onChange={(e) => set({ sort: e.target.value })}>
       {sorts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -100,13 +103,13 @@ export default function FilterBar({ scope, state, set, clear, replace, fields = 
     </select>
   );
   return (
-    <div className={`flt${calm ? ' flt-calm' : ''}`} role="search">
+    <div className={`flt${calm ? ' flt-calm' : ''}${calm && shown === total && !filtered && !views.length && !tools ? ' is-even' : ''}`} role="search">
       <div className="flt-row flt-head">
         <div className="search-wrap flt-search">
           {calm && <Icon name="search" />}
           <input ref={searchRef} className="search-input" type="search" aria-label="بحث" placeholder={placeholder || 'ابحث'} value={state.q || ''} {...ltrDigits(state.q)} onChange={(e) => set({ q: e.target.value })} />
         </div>
-        {calm ? <button type="button" className="flt-more" aria-expanded={more} onClick={() => setMore(!more)}>{chips.length ? `تصفية (${chips.length})` : 'تصفية'}</button> : picks}
+        {calm ? <button type="button" className="flt-more" aria-expanded={more} onClick={() => setMore(!more)}>{chips.length + sorted ? `تصفية (${chips.length + sorted})` : 'تصفية'}</button> : picks}
         {!calm && visible.length > 3 && <button type="button" className="flt-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'فلاتر أقل' : `+ ${visible.length - 3} فلاتر`}</button>}
         {!calm && sorter}
         {actions}

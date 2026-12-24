@@ -22,15 +22,14 @@ export const OWNER_TABS = new Set(['ai']);
 export const AI_TABS = [['site', 'مساعد الموقع', ['المساعد الآلي']], ['guidance', 'التوجيه والإرشاد', []], ['access', 'الإتاحة', ['إتاحة التوجيه']]];
 // الروابط القديمة (بريد التنبيه والإشارات المحفوظة) تصل إلى تبويبها الداخلي: القسم القديم ← [القسم، التبويب الداخلي]
 export const TAB_ALIASES = { agent: ['ai', 'site'], guidance: ['ai', 'guidance'], 'guidance-access': ['ai', 'access'] };
-// معمارية القائمة الجانبية الموحدة (تصور الرئيسية والقائمة، المرحلة 1، 2026-12-22): «اليوم» ما يُفعل الآن، و«الدفعات» العمل على الدفعة
-// وأهلها والخبراء، و«الأثر» النتائج، و«المحتوى» ما يُبنى للمشارك، و«التشغيل» المال والبريد والسياسات والصحة. و«المنصات الأخرى» سياقات
-// خارج تطبيق القادة (PLATFORMS في Sidebar.jsx). كل قسم في مجموعة واحدة، والمفاتيح نفسها فتبقى الروابط (#/leaders/<القسم>) كما هي
+// معمارية القائمة الجانبية (تصميم الإدارة الذي اعتمده المالك 2026-12-24): الأولى «العمل اليومي» ظاهرة دائمًا بلا عنوان، وما يُفتح
+// أحيانًا تحت «كل الأقسام»: «المتابعة» القراءة والأرقام، و«المحتوى» ما يُبنى للمشارك، و«التشغيل» البريد والسياسات والصحة، ثم «المنصات
+// الأخرى» خارج تطبيق القادة (PLATFORMS في Sidebar.jsx). كل قسم في مجموعة واحدة، والمفاتيح نفسها فتبقى الروابط (#/leaders/<القسم>) كما هي
 export const NAV_GROUPS = [
-  [ADMIN_NAV_AR.now, ['overview', 'insight', 'hall']],
-  [ADMIN_NAV_AR.cohorts, ['programs', 'participants', 'orgs', 'capstones', 'progress', 'activities', 'experts']],
-  [ADMIN_NAV_AR.impact, ['impact', 'analytics', 'certs', 'f360']],
+  [ADMIN_NAV_AR.now, ['overview', 'participants', 'capstones', 'programs', 'orgs', 'activities', 'experts', 'payments', 'impact', 'mailcenter']],
+  [ADMIN_NAV_AR.follow, ['insight', 'progress', 'analytics', 'certs', 'hall', 'f360']],
   [ADMIN_NAV_AR.content, ['journey', 'handbook', 'book', 'content', 'katon', 'lab', 'assessment', 'levels', 'tracks']],
-  [ADMIN_NAV_AR.ops, ['payments', 'mailcenter', 'mail', 'health', 'ai', 'settings']],
+  [ADMIN_NAV_AR.ops, ['mail', 'health', 'ai', 'settings']],
 ];
 // كلمات بحث إضافية للقسم (Ctrl K) فيُوجد بما كان يُعرف به: «صحة المنصة» بيت جاهزية الإطلاق وحالة النظام وبيئة التجربة
 // (تصور تبويبات الإدارة 2026-11-24، المرحلة أ)
@@ -39,12 +38,12 @@ export const TAB_KEYWORDS = { overview: ['نظرة عامة', 'قرارات ال
 // مجموعة القسم الأصلية في NAV_GROUPS؛ الشريط والبحث (Ctrl K) يقرآن المجموعة الفعلية من groupOf أدناه فلا يختلفان
 export const GROUP_OF = Object.fromEntries(NAV_GROUPS.flatMap(([g, keys]) => keys.map((k) => [k, g])));
 // مجموعة «تجريبي» الأخيرة (المرحلة 7 من تصور تطبيق القادة 2026-11-26): أقسام الميزات المخفية عن المستخدمين (FEATURE_TABS) تخرج من
-// مجموعاتها إلى مجموعة أخيرة مطوية افتراضيًا، فلا تتوسط ما يعمل للمستخدمين
+// مجموعاتها إلى مجموعة أخيرة، فلا تتوسط ما يعمل للمستخدمين
 export const TRIAL_GROUP = 'تجريبي';
-// حال المجموعة: التي فيها القسم المفتوح مفتوحة دائمًا، وإلا ما اختاره المدير، وإلا الافتراضي: «اليوم» و«الدفعات» مفتوحتان
-// فتظهر القائمة كلها بلا تمرير، وغيرهما مطوية ومجموع ما ينتظر فيها على عنوانها
-const OPEN_BY_DEFAULT = new Set([ADMIN_NAV_AR.now, ADMIN_NAV_AR.cohorts]);
-export const groupOpen = (g, keys, tab, saved) => keys.includes(tab) || (saved && g in saved ? !!saved[g] : OPEN_BY_DEFAULT.has(g));
+// «كل الأقسام» مطوية ومجموع ما ينتظر فيها على عنوانها حتى يفتحها المدير، ومفتوحة دائمًا والقسم المفتوح (أو المنصة) فيها.
+// here: القسم المفتوح داخل تطبيق القادة، أو السياق خارجه
+const DAILY = new Set([...NAV_GROUPS[0][1], 'contacts']);
+export const moreOpen = (here, saved) => !DAILY.has(here) || !!saved;
 // مصدر القائمة الواحد: يُرسم منه شكلان بالأنماط وحدها (عمود على العريض، صف يُسحب على الضيق) من عنصر nav واحد.
 // isHidden(k) صحيح لقسم ميزة مطفأة؛ لا يُنقل إلا ما في FEATURE_TABS
 export function navGroups(isHidden = () => false) {
