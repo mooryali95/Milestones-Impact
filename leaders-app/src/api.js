@@ -26,6 +26,8 @@ const local = (key) => ({
   set(v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* وضع خاص */ } },
 });
 export const lastRead = local('mi_leaders_last_read');
+// تفضيلات القارئ وموضعه وعلاماته في كتابه (screens/Handbook.jsx)، بمفتاح لكل مشارك
+export const bookShelf = (key) => local(key);
 export const welcomeSeen = local('mi_leaders_welcome_seen');
 // معالج البداية: بطاقة «ما بعد ذلك» بعد القياس، وبطاقات أول فتح للكتاب والقاعة والمبادرة (راحة عرض لا حالة رحلة)
 export const nextSeen = local('mi_leaders_next_seen');

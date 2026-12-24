@@ -37,15 +37,18 @@ for (const [name, viewport, touch] of DEVICES) {
     await page.locator('[data-tour="nav-handbook"]').filter({ visible: true }).first().click();
     await expect(page.locator('button.toc-ch').first()).toBeVisible();
     expect(await overflow(), 'الكتاب').toBeLessThanOrEqual(1);
+    // من 760 بكسل: الفهرس صفحة تقابل الغلاف لا تحته
+    const side = await page.evaluate(() => { const t = document.querySelector('.br-toc').getBoundingClientRect(); const g = document.querySelector('.br-home').getBoundingClientRect(); return t.width < g.width * 0.6; });
+    expect(side, 'الفهرس بجانب الغلاف').toBe(viewport.width >= 760);
     await page.locator('button.toc-ch').nth(1).click();
+    await expect(page.locator('.bt-x')).toBeVisible();
+    expect(await overflow(), 'صفحة الباب').toBeLessThanOrEqual(1);
+    await page.getByRole('button', { name: 'الفهرس' }).click();
     await expect(page.locator('.toc-ch.on')).toHaveCount(1);
-    // من 700 بكسل: الفهرس عمود بجانب الباب لا فوقه
-    const side = await page.evaluate(() => { const t = document.querySelector('.book-toc').getBoundingClientRect(); const g = document.querySelector('.book-grid').getBoundingClientRect(); return t.width < g.width * 0.6; });
-    expect(side, 'الفهرس بجانب الباب').toBe(viewport.width >= 700);
     // رقم الباب المفتوح مقروء على خلفيته (4.5 إلى 1)
     const ratio = await page.evaluate(() => {
       const lum = (c) => { const [r, g, b] = c.match(/\d+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-      const n = document.querySelector('.toc-ch.on .toc-num'); const a = lum(getComputedStyle(n).color), b = lum(getComputedStyle(n.closest('.toc-ch')).backgroundColor);
+      const n = document.querySelector('.toc-ch.on b'); const a = lum(getComputedStyle(n).color), b = lum(getComputedStyle(n.closest('.br-bk')).backgroundColor);
       return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     });
     expect(ratio).toBeGreaterThanOrEqual(4.5);
