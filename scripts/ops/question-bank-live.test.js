@@ -49,7 +49,7 @@ describe('بنك القياس في المستودع يساوي الإنتاج', 
     expect(e.text_ar.startsWith('قائد يوضح لكل عضو ما المتوقع منه')).toBe(true);
   });
 
-  it('المصدر المقارن لـ baseline-v4 وpost-v2 هو v4.3، وv5 من مصدره', () => {
-    expect(QUESTION_SOURCES).toEqual({ 'baseline-v4': 'v4.3', 'post-v2': 'v4.3', 'baseline-v5': 'v5.2', 'post-v3': 'v5.2' });
+  it('المصدر المقارن لـ baseline-v4 وpost-v2 هو v4.3، وv5 وv6 من مصدريهما', () => {
+    expect(QUESTION_SOURCES).toEqual({ 'baseline-v4': 'v4.3', 'post-v2': 'v4.3', 'baseline-v5': 'v5.2', 'post-v3': 'v5.2', 'baseline-v6': 'v6', 'post-v4': 'v6' });
   });
 });

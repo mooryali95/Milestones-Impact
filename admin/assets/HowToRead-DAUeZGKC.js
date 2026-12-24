@@ -1,1 +1,0 @@
-import{j as s,a$ as m}from"./index-B-F9qq4-.js";function t({id:a,children:e}){return s.jsxs("details",{className:"la-more small muted","data-testid":`how-${a}`,children:[s.jsx("summary",{children:m.summary}),e]})}export{t as H};

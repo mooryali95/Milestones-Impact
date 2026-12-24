@@ -302,6 +302,8 @@ export const MIGRATIONS = [
   '20261223120000_leaders_certificate_per_program',
   '20261223130000_leaders_version_rules_and_lock',
   '20261224100000_leaders_admin_broadcasts',
+  '20261224110000_leaders_answer_alone_intro',
+  '20261224120000_leaders_instruments_v6',
   '20261224130000_leaders_mail_delivery',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
@@ -509,5 +511,7 @@ export const MIGRATION_GATES = {
   '20261223120000_leaders_certificate_per_program': ["tolerant", "قبله يبقى الفهرس على المشارك وحده: الشهادات القائمة تُقرأ وتُتحقق كما كانت، وإصدار شهادة برنامج ثانٍ يرفضه"],
   '20261223130000_leaders_version_rules_and_lock': ["tolerant", "الدالة الأقدم لا تقرأ الحقلين ولا العمود. والدالة الجديدة قبله تقرأ المعالم والقواعد من البرنامج الحي لنسخة"],
   '20261224100000_leaders_admin_broadcasts': ["tolerant", "قبله لا يعمل «أرسل تنبيهًا» في مركز البريد (يقول إن سجله ينتظر ترحيله ولا يرسل)، وكل ما عداه كما كان"],
+  '20261224110000_leaders_answer_alone_intro': ["tolerant", "نص عرض وحده: مقدمة القياس تُقرأ كما هي قبل الترحيل وبعده، ولا سؤال ولا درجة ولا تفعيل يتغير."],
+  '20261224120000_leaders_instruments_v6': ["deferred", "بقرار D03: يُطبَّق بعد توقيع لجنة المحتوى ولجنة القياس، ولا تعتمد عليه الدوال"],
   '20261224130000_leaders_mail_delivery': ["tolerant", "قبله لا تُقرأ حالة التسليم ولا يُوقف بريد عنوان مرتد، وسقف الشخص اليومي يعمل، وكل ما عداه كما كان"],
 };

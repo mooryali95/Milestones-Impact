@@ -9,6 +9,9 @@ import { DIM_AR, LEVEL_AR } from './labels.js';
 import { queueEta } from './mail-center.js';
 import { nextMailDay } from '../_shared/mail-budget.js';
 
+/** نص المؤشر الذي لم يُحسب أو لم تكفِ أزمنته، واحد في الاعتماد الجماعي وبطاقة المستوى */
+export const effortUnknown = (effort) => (effort ? 'أزمنة إجابته لا تكفي للحكم على جديتها' : 'لم يُحسب مؤشر جدية إجابته');
+
 // حد الطلب الواحد، كالإجراءات الجماعية الأخرى (BULK_MAX في admin.ts)
 export const BULK_APPROVE_MAX = 50;
 
@@ -21,6 +24,8 @@ export function approvalHolds({ status, placements = [], evaluations = {}, effor
   if (retake) out.push({ key: 'retake', text: 'طُلبت إعادة قياسه ولم يسلّم قياسًا جديدًا' });
   if (effort?.level === 'low') out.push({ key: 'effort', text: 'أجاب باستعجال' });
   else if (effort?.level === 'watch') out.push({ key: 'effort', text: 'جدية إجابته تحت المراجعة' });
+  // مؤشر لم يُحسب أو تعذر الحكم به ليس مؤشرًا سليمًا: كان يمر صامتًا (تدقيق القياس 2026-12-24)
+  else if (!effort?.level) out.push({ key: 'effort_unknown', text: effortUnknown(effort) });
   const byDim = Object.fromEntries((placements || []).map((x) => [x.dimension, x.level]));
   for (const d of DIMENSIONS) {
     const name = DIM_AR[d] || d;
