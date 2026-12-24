@@ -476,6 +476,9 @@ describe('بنية الإنتاج في التكامل (البند 6)', () => {
     expect(pickBaseline(versions, ['m1', 'm2', 'm3'], new Set(['m1', 'm2'])).commit).toBe('2');
     expect(() => pickBaseline(versions, ['m0', 'm1', 'm2', 'm3'], new Set(['m1', 'm2']))).toThrow(/m0/);
     expect(() => pickBaseline(versions, ['m1'], new Set())).toThrow(/fetch-depth/);
+    // m2 مؤجل بقرار وطُبّق m3 بعده: لقطة m3 تحمل بنية m2، فتُؤخذ m1 ويُطبَّق m3 فوقها
+    expect(pickBaseline(versions, ['m1', 'm2', 'm3'], new Set(['m1', 'm3'])).commit).toBe('1');
+    expect(productionNames(['m1', 'm2', 'm3'], new Set(['m1', 'm3']), () => 'deferred').apply).toEqual(['m1', 'm3']);
   });
   it('integration.yml: وظيفة بنية الإنتاج بتاريخ كامل، والوعد المتسامح في الوظيفتين، والبصمة بعد نجاحهما', () => {
     const wf = yaml.load(read('.github/workflows/integration.yml'));
