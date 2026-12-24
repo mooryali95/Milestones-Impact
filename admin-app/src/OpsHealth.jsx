@@ -28,7 +28,7 @@ export function OpsBanner({ enabled }) {
     e.preventDefault();
     focusPending = true;
     const r = parseRoute(window.location.hash);
-    if (r.ctx === 'leaders' && r.tab === 'mailcenter' && r.id !== 'routing' && r.id !== 'journey') focusCard();
+    if (r.ctx === 'leaders' && r.tab === 'mailcenter' && r.id !== 'routing' && r.id !== 'journey' && r.id !== 'send') focusCard();
     else navigate({ ctx: 'leaders', tab: 'mailcenter' });
   };
   return (

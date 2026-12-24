@@ -213,3 +213,13 @@ test('القارئ يقرأ الطلب بلا خانة رد، و«امسح ال�
   await expect(tab(page, /بلا رد/)).toHaveAttribute('aria-pressed', 'true');
   await expect(rows(page)).toHaveCount(3);
 });
+
+test('نافذة التنزيل من رأس الصفحة: كل زر فيها يُقرأ على ورقتها الفاتحة', async ({ page }) => {
+  await setup(page);
+  await page.getByRole('button', { name: /^تصدير Excel/ }).click();
+  const box = page.getByRole('dialog', { name: 'تصدير Excel' });
+  for (const name of ['كل الأعمدة', 'لا شيء', 'إلغاء']) {
+    const rgb = await box.getByRole('button', { name }).evaluate((e) => getComputedStyle(e).color.match(/\d+/g).slice(0, 3).map(Number));
+    expect(Math.max(...rgb), name).toBeLessThan(170);
+  }
+});

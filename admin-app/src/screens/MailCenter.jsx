@@ -10,6 +10,7 @@ import { Empty, Spinner, useUI } from '../ui.jsx';
 import { DELIVERY_AR, etaAr, KIND_AR, SOURCE_AR, STATUS_AR } from '../../../supabase/functions/leaders-api/mail-center.js';
 import NotifyRouting from './NotifyRouting.jsx';
 import MailJourney from './MailJourney.jsx';
+import Broadcast from './Broadcast.jsx';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { OpsHealthCard } from '../OpsHealth.jsx';
 import { readQuery } from '../route.js';
@@ -156,8 +157,8 @@ function QueueBody({ id, onClose }) {
 
 // تبويبات المركز (المرحلة 3 من تدقيق اللوحة): الحالة والتشخيص، وقواعد التوجيه، ورحلة البريد (طابور القرار، المرحلة ج).
 // لكل منها رابط: #/leaders/mailcenter (الحالة، والرابط القديم كما هو) و#/leaders/mailcenter/routing و#/leaders/mailcenter/journey
-export const MAIL_TABS = [['status', 'الحالة والتشخيص'], ['routing', 'قواعد التوجيه'], ['journey', 'رحلة البريد']];
-export const mailTab = (id) => (id === 'routing' || id === 'journey' ? id : 'status');
+export const MAIL_TABS = [['status', 'الحالة والتشخيص'], ['send', 'أرسل تنبيهًا'], ['routing', 'قواعد التوجيه'], ['journey', 'رحلة البريد']];
+export const mailTab = (id) => (['send', 'routing', 'journey'].includes(id) ? id : 'status');
 
 function MailTabs({ tab, onTab }) {
   const key = (e) => {
@@ -180,12 +181,12 @@ function MailTabs({ tab, onTab }) {
 
 export default function MailCenter({ canWrite, isSuper = false, onPerson, view = null, onView = () => {} }) {
   const tab = mailTab(view);
-  if (tab === 'routing' || tab === 'journey') {
+  if (tab !== 'status') {
     return (
       <div className="mc">
         <MailTabs tab={tab} onTab={onView} />
         <div role="tabpanel" id={`mc-panel-${tab}`} aria-labelledby={`mc-tab-${tab}`}>
-          {tab === 'routing' ? <NotifyRouting /> : <MailJourney canWrite={canWrite} onView={onView} />}
+          {tab === 'send' ? <Broadcast canWrite={canWrite !== false} /> : tab === 'routing' ? <NotifyRouting /> : <MailJourney canWrite={canWrite} onView={onView} />}
         </div>
       </div>
     );
