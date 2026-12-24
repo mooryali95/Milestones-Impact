@@ -52,7 +52,7 @@ export function SortTh({ k, state, set, children, ...rest }) {
   );
 }
 
-export default function FilterBar({ scope, state, set, clear, replace, fields = [], presets = [], counts = {}, shown, total, noun, placeholder, actions, capped, sorts, collapseZero = false, auto = null, autoNote = '', calm = false, known = true, tools = null, quiet = [] }) {
+export default function FilterBar({ scope, state, set, clear, replace, fields = [], presets = [], counts = {}, shown, total, noun, placeholder, actions, capped, sorts, collapseZero = false, auto = null, autoNote = '', calm = false, inline = [], known = true, tools = null, quiet = [] }) {
   const [views, setViews] = useState(() => loadViews(scope));
   const [more, setMore] = useState(false);
   const [zeroOpen, setZeroOpen] = useState(false);
@@ -87,12 +87,15 @@ export default function FilterBar({ scope, state, set, clear, replace, fields = 
     if (name && name.trim()) setViews(saveView(scope, name.trim().slice(0, 40), state));
   };
 
-  const picks = visible.slice(0, more || calm ? visible.length : 3).map((f) => (
-    <select key={f.key} className={`filter-select${state[f.key] ? ' on' : ''}`} aria-label={f.aria || f.label} value={state[f.key] || ''} onChange={(e) => set({ [f.key]: e.target.value })}>
+  const pickOf = (f, cls = '') => (
+    <select key={f.key} className={`filter-select${state[f.key] ? ' on' : ''}${cls}`} aria-label={f.aria || f.label} value={state[f.key] || ''} onChange={(e) => set({ [f.key]: e.target.value })}>
       <option value="">{f.all || `كل ${f.label}`}</option>
       {(f.type === 'period' ? PERIODS : f.options || []).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>
-  ));
+  );
+  // inline (مع calm): حقول تظهر بجوار البحث على الحاسوب، وتبقى في لوحة «تصفية» على الهاتف وحده
+  const near = calm ? visible.filter((f) => inline.includes(f.key)) : [];
+  const picks = visible.slice(0, more || calm ? visible.length : 3).map((f) => pickOf(f, near.includes(f) ? ' is-near' : ''));
   // ترتيب محفوظ غير المعتاد يُعدّ مع التصفية، فلا يبقى خفيًا واللوحة مطوية
   const sorted = calm && sorts && state.sort ? 1 : 0;
   const sorter = sorts && (
@@ -109,6 +112,7 @@ export default function FilterBar({ scope, state, set, clear, replace, fields = 
           {calm && <Icon name="search" />}
           <input ref={searchRef} className="search-input" type="search" aria-label="بحث" placeholder={placeholder || 'ابحث'} value={state.q || ''} {...ltrDigits(state.q)} onChange={(e) => set({ q: e.target.value })} />
         </div>
+        {near.length > 0 && <div className="flt-near">{near.map((f) => pickOf(f))}</div>}
         {calm ? <button type="button" className="flt-more" aria-expanded={more} onClick={() => setMore(!more)}>{chips.length + sorted ? `تصفية (${chips.length + sorted})` : 'تصفية'}</button> : picks}
         {!calm && visible.length > 3 && <button type="button" className="flt-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'فلاتر أقل' : `+ ${visible.length - 3} فلاتر`}</button>}
         {!calm && sorter}

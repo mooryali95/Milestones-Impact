@@ -13,14 +13,16 @@ import { DIM, L as rawL, date, dateOnly } from '../leaders.js';
 import { CHAPTER_STANDING_AR, CHARTER_KEY, docScaleAr, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CARD_FILTER_AR, GAP_PANEL_AR, CARD_STATE_AR, CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, TERMS, decidedByAr, DOC_QR_AR, DOC_TERMS_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN, SUBMISSION_STATUS_STAFF_AR, PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
-import { CAP_FLAGS, CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR, GROUP_KEYS, NO_REVIEWER_PRESET, OVER_SLA_AR, READY_AR, viewCounts, viewQuery, WAITED_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
+import { CAP_FLAGS, CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR, GROUP_KEYS, NO_REVIEWER_PRESET, OVER_SLA_AR, READY_AR, TURN_KEYS, TURN_WAITS, viewCounts, viewQuery, WAITED_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import StageBoard, { CapFlags } from './StageBoard.jsx';
+import CapStage, { CapRows, capTabs, viewOptions } from './CapStage.jsx';
+import { StagePage } from '../Stage.jsx';
 import { CARD_STATE_KEYS, INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL, initiativeStageLabel, initiativeTracks } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { docCompleteness, fullyComplete, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 // حالة الفصل في صفحة الوثيقة بصيغة الفريق المحايدة (المرحلة 4 من تقرير خبراء الوثيقة): لا «رحلتك» بلسان المشارك في شاشة
 // الإدارة. التقديم محتسب للقائد، والإعادة بفعل الفصل المذكر نفسه (يحتاج تعديلًا) لا اسم حالة الوثيقة المؤنث
 export const SECTION_STATUS_AR = { ...SUBMISSION_STATUS_ADMIN, submitted: SUBMISSION_STATUS_STAFF_AR.submitted, reviewed: SUBMISSION_STATUS.reviewed };
-import { DocLevelMeter, Empty, foldEmptyColumns, Missing, Pager, Spinner, StatusChip, useUI } from '../ui.jsx';
+import { DocLevelMeter, Empty, foldEmptyColumns, LoadError, Missing, Pager, Spinner, StatusChip, useUI } from '../ui.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
 import ExportButton from '../ExportButton.jsx';
 import { demoDaysAr } from '../DemoLinks.jsx';
@@ -1683,7 +1685,14 @@ const CAP_SORTS = {
 };
 
 // الترتيب الفعلي: ما اختاره المدير، وإلا الأقدم تسليمًا في طابور المراجعة
-export const capSort = (f) => f.sort || (f.view === 'submitted' ? 'at' : '');
+export const capSort = (f) => f.sort || (f.view === 'submitted' ? 'at' : TURN_WAITS.includes(f.view) ? '-waited' : '');
+// الترتيب بالكلام لا بالأسهم، بمفاتيح الخادم نفسها (SERVER_SORTS). الأول ما يطبقه الخادم بلا اختيار (defaultSort)
+export const CAP_SORT_AR = (ready, view = '') => [
+  ['', TURN_WAITS.includes(view) ? 'الأطول انتظارًا أولًا' : view === 'submitted' ? 'الأقدم تسليمًا أولًا' : 'الأحدث تسليمًا أولًا'],
+  ...[['-waited', 'الأطول انتظارًا أولًا'], ['waited', 'الأقصر انتظارًا أولًا'], ['-at', 'الأحدث تسليمًا أولًا'], ['at', 'الأقدم تسليمًا أولًا'], ['-score', 'الأعلى درجة أولًا'], ['score', 'الأدنى درجة أولًا'], ['name', 'بالاسم'], ['-name', 'بالاسم، عكسي'],
+    ...(ready ? [['-ready', 'الأعلى جاهزية أولًا'], ['ready', 'الأدنى جاهزية أولًا']] : [])].filter(([k]) => k !== capSort({ view }) && !(k === '-at' && !capSort({ view }))),
+];
+const countNoun = (n) => (n >= 3 && n <= 10 ? 'مبادرات' : 'مبادرة');
 // القائمة مقصوصة عند السقف (المرحلة 0): تنبيه صريح بأن العدادات والتصدير جزئية، حتى تنتقل الصفحات إلى الخادم
 export const capExportCapped = (cap, total) => `الملف يضم أول ${cap} وثيقة من أصل ${total}؛ ضيّق الفلاتر لتنزيل الباقي`;
 export function CapTruncated({ cap, total }) {
@@ -1775,13 +1784,17 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   const wsCtx = useMemo(() => (ws ? { host, urlSync: true } : null), [ws, host]);
   const [list, setList] = useState(null);
   const server = isServerList(list);
+  // ملخص الخادم للمشهد (turnSummary): حضوره يعني أن الخادم يعرف «عند من الآن»
+  const staged = server && !!list.summary;
+  const [asTable, setAsTable] = useState(() => { try { return localStorage.getItem('mi_cap_table') === '1'; } catch { return false; } });
+  useEffect(() => { try { if (asTable) localStorage.setItem('mi_cap_table', '1'); else localStorage.removeItem('mi_cap_table'); } catch { /* تخزين مغلق */ } }, [asTable]);
   const all = (list?.success && (list.rows || list.capstones || list.items)) || [];
   const counts = useMemo(() => (server ? viewCounts(list.counts) : presetCounts(all, CAP_PRESETS)), [list]);
   const presets = server ? CAP_VIEWS : CAP_PRESETS;
   // الافتراضي «بانتظار مراجعتك» ولو كان فارغًا (توحيد الفلاتر، الخطوة 5): لا تبديل آلي للعرض بعد الرد الأول ولا طلب ثانٍ له
   // صفحة مبادرة مفتوحة: سياق قائمتها في الرابط (?ctx=)، فلا تكتب الفلاتر فوقه، وتبدأ القائمة منه عند العودة (تبويب جديد أو رابط مشارك)
   const ctxKey = capId ? new URLSearchParams(readQuery()).get('ctx') : null;
-  const [f, setRaw, clearF, replaceF] = useFilters(CAP_KEYS, (capId && readCtx(readQuery(), CAP_KEYS)) || {}, { scope: 'capstones', defaults: { view: 'submitted' }, hold: !!capId });
+  const [f, setRaw, clearF, replaceF] = useFilters(CAP_KEYS, (capId && readCtx(readQuery(), CAP_KEYS)) || {}, { scope: 'capstones', defaults: { view: 'mine' }, hold: !!capId });
   // أي فلتر غير الصفحة يعيدها إلى الأولى
   const setF = (patch) => setRaw('page' in patch ? patch : { ...patch, page: '' });
   // كل تغيير في الفلاتر يُؤخَّر (150 م ث، والبحث 300) فلا يُرسل طلب لكل نقرة أو حرف، ويُرسل الأخير وحده
@@ -1830,7 +1843,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
         // الصفوف وحدها: العدادات والخيارات من الرد السابق للفلاتر نفسها، ما دامت المجموعة لم تتغير بينهما.
         // تغيّر المجموع (كتابة من غيرنا أو انتهاء ذاكرة الخادم) يعني أن العدادات القديمة لا تطابقه: يُطلب الرد الكامل
         if (got?.success && got.rows_only && reuse && got.total !== reuse.total) got = await L('admin.capstones', base, opt);
-        const full = got?.success && got.rows_only && reuse ? { ...got, counts: reuse.counts, facets: reuse.facets } : got;
+        const full = got?.success && got.rows_only && reuse ? { ...got, counts: reuse.counts, facets: reuse.facets, ...(reuse.summary ? { summary: reuse.summary } : {}) } : got;
         return full?.success ? { ...full, query: body } : full;
       }, { force: fresh });
       if (r?.aborted) return;
@@ -1893,6 +1906,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   const picking = server && canWrite;
   const toggle = (pid) => setSel((s) => ({ all: false, ids: s.ids.includes(pid) ? s.ids.filter((x) => x !== pid) : [...s.ids, pid] }));
   const pageIds = rows.map((x) => x.participant_id);
+  const pickPage = () => setSel((s) => (pageAll ? { all: false, ids: s.all ? [] : s.ids.filter((x) => !pageIds.includes(x)) } : { all: false, ids: [...new Set([...s.ids, ...pageIds])] }));
   const pageAll = pageIds.length > 0 && pageIds.every((x) => sel.all || sel.ids.includes(x));
   // التحديد يصل التصدير (تصور ZIP 2026-12-06، المرحلة 1): صفوف المحدد من كل الصفحات التي مرّ بها المدير (ذاكرة الصفوف المحمَّلة)،
   // و«تحديد كل نتائج الفلتر» يجلب النتائج كلها من الخادم بالفلاتر نفسها (fetchAll) لا الصفحة الظاهرة
@@ -1984,12 +1998,80 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   // مفتاح ترتيب العمود: مفاتيح الخادم في القائمة على الخادم، ومفتاح العمود في القائمة القديمة. للرؤوس وقائمة الهاتف معًا
   const sortKey = (c) => (server ? (c.ssort || (c.key === 'ready' && list.ready_enabled ? 'ready' : null)) : (c.sort && c.key) || null);
   // فتح صف: سياق القائمة (الفلاتر) في الرابط. القائمة القديمة في المتصفح (رد بلا عدادات) تحفظ صفوفها الظاهرة طابورًا بسياقها
-  const openRow = (pid) => {
-    const qs = ctxParam(f);
+  const openRow = (pid, over = null) => {
+    const qs = ctxParam(over || f);
     if (!server) saveQueue(rows.map((x) => x.participant_id), queueLabel(CAP_PRESETS, f.view), { scope: CAP_Q, ctx: new URLSearchParams(qs).get('ctx') });
     listPos.current = { y: window.scrollY || 0, row: pid };
     onOpen(pid, qs);
   };
+  const exportsEl = <><ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} contact={canWrite} all={server ? rows : all} filtered={rows} noun="وثيقة" allLabel={server ? 'هذه الصفحة' : undefined}
+          label={server ? 'تصدير هذه الصفحة' : 'تصدير Excel'} fetchAll={server ? fetchAll : null} fetchAllN={server ? total : 0} selected={selectedRows} selectedAll={server && sel.all} />
+          {server && <DocsBundleButton filters={bulkFilters} selectedIds={sel.all ? [] : sel.ids} selectedAll={sel.all} total={total} canWrite={canWrite} />}</>;
+  const bulkEl = <BulkBar actions={['remind', 'approve']} sel={sel} total={total} filters={bulkFilters} reviewers={facets.reviewers || []} canWrite={canWrite} onClear={() => setSel({ all: false, ids: [] })} onDone={() => { setSel({ all: false, ids: [] }); reload(); }} />;
+  const tableEl = phoneUi ? (<>
+        <label className="cps-cards-sort">ترتيب
+          <select value={f.sort || ''} onChange={(e) => setF({ sort: e.target.value })} data-testid="cap-cards-sort">
+            {phoneSortOptions(cols, sortKey).map(([v, l]) => <option key={v || 'default'} value={v}>{l}</option>)}
+          </select>
+        </label>
+        <CapCards rows={rows} cols={cols} busy={busy} onRow={openRow} />
+      </>) : (
+        <TableWrap><table className="la-table cps-table" aria-busy={busy || undefined}>
+          <thead><tr>{picking && <th className="cps-pick"><input type="checkbox" aria-label="تحديد صفوف هذه الصفحة" checked={sel.all || pageAll} disabled={sel.all} title={sel.all ? ALL_SEL_LOCK_AR : undefined} onChange={pickPage} /></th>}{tcols.map((c) => {
+            const k = mergedSortKey(c, sortKey);
+            return k ? <SortTh key={c.key} k={k} state={f} set={setF}>{c.label}</SortTh> : <th key={c.key}>{c.label}</th>;
+          })}</tr></thead>
+          <tbody>{rows.map((x, i) => (<React.Fragment key={x.participant_id}>
+            {server && list.groups && x.group_key !== undefined && (i === 0 || rows[i - 1].group_key !== x.group_key) && (() => {
+              const g = list.groups.find((y) => y.key === x.group_key);
+              return <tr className="cps-group-row" data-group={x.group_key}><th scope="rowgroup" colSpan={tcols.length + (picking ? 1 : 0)}>{g?.label || '—'} <small className="la-muted">({countAr(g?.count ?? 0, 'مبادرة واحدة', 'مبادرتان', 'مبادرات', 'مبادرة')})</small></th></tr>;
+            })()}
+            <tr className="la-click" data-row={x.participant_id} tabIndex={0} onClick={() => openRow(x.participant_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRow(x.participant_id); } }}>
+              {picking && <td className="cps-pick" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`تحديد ${x.full_name || x.initiative || ''}`.trim()} data-testid="bulk-pick" checked={sel.all || sel.ids.includes(x.participant_id)} disabled={sel.all} title={sel.all ? ALL_SEL_LOCK_AR : undefined} onChange={() => toggle(x.participant_id)} /></td>}
+              {tcols.map((c) => <td key={c.key} data-col={c.key}>{c.cell(x)}</td>)}
+            </tr>
+          </React.Fragment>))}</tbody>
+        </table></TableWrap>
+      );
+  // التصميم المعتمد (2026-12-24): المشهد والتبويبات والأسطر حين يأتي ملخص الخادم. رد قديم بلا ملخص: الصفحة كما كانت
+  if (staged || !list || !list.success) {
+    const view = f.view || 'all';
+    const setCap = (patch) => setF({ ...patch, ...('view' in patch ? { view: patch.view || 'all', card: '' } : {}), ...(patch.card ? { view: 'card' } : {}) });
+    const counts9 = staged ? list.counts : null;
+    const panelFields = staged ? [
+      { key: 'view', label: 'المرحلة أو التنبيه', aria: 'المرحلة أو التنبيه', all: 'كل المراحل والتنبيهات', options: viewOptions(counts9) },
+      { key: 'card', label: 'حالات البطاقة', aria: 'حالة البطاقة', options: CARD_STATE_KEYS.map((x) => [x, `${cardFilterAr(x)} (${counts9.cards?.[x] ?? 0})`]) },
+      ...fields.filter((x) => !['view', 'card'].includes(x.key)),
+      { key: 'group', label: 'تجميع', aria: 'تجميع', all: 'بلا تجميع', options: GROUP_KEYS.map((x) => [x, `مجمّعة حسب ${GROUP_AR[x]}`]) },
+    ] : [];
+    const tabView = TURN_KEYS.includes(view) || view === 'all';
+    return (<>{wsEl}
+      <CapWriteCtx.Provider value={!!canWrite}><div hidden={!!capId} data-testid="cap-page">
+        <CapStage list={list} view={view} readOnly={!canWrite} links={staged && exportsEl} tabs={staged ? capTabs(list.summary.turns, counts9.turns, counts.all, view) : undefined}
+          onTab={(k) => setF({ view: k, card: '' })} onLate={() => setF({ view: 'over_sla', card: '' })} onOldest={(id) => openRow(id, { view: 'mine' })} />
+        <StagePage className={`cap-pg${asTable ? ' is-wide' : ''}`}>
+          {!capId && <ExportProgress />}
+          {!list ? null : !list.success ? <LoadError message={list.message} onRetry={() => load({ force: true })} /> : (<>
+            {canWrite && <ApprovePending onDone={reload} />}
+            {list.truncated && <CapTruncated cap={list.cap} total={list.total} />}
+            <FilterBar calm scope="capstones" state={f} set={setCap} clear={() => { clearF(); setF({ view: tabView ? view : 'mine' }); }} replace={(s) => replaceF({ ...s, view: s.view || 'all' })} fields={panelFields} inline={['org', 'cohort', 'scope', 'reviewer']}
+              quiet={tabView ? ['view'] : []} sorts={CAP_SORT_AR(list.ready_enabled, view)} shown={list.total} total={list.total} noun={countNoun(list.total)} placeholder="ابحث بالمبادرة أو القائد أو الجهة"
+              tools={!phoneUi && <button type="button" className="flt-link" aria-pressed={asTable} data-testid="cap-as-table" onClick={() => setAsTable(!asTable)}>{asTable ? 'اعرضها أسطرًا' : 'اعرضها جدولًا'}</button>} />
+            {f.cohort && <PanelBar cohortId={f.cohort} sel={sel} canWrite={canWrite} onDone={reload} />}
+            {picking && !asTable && rows.length > 0 && (
+              <label className="cap-all"><input type="checkbox" aria-label="تحديد صفوف هذه الصفحة" checked={sel.all || pageAll} disabled={sel.all} title={sel.all ? ALL_SEL_LOCK_AR : undefined} onChange={pickPage} /><span>{sel.all ? `حُددت كل النتائج (${total})` : 'حدد الكل'}</span></label>
+            )}
+            {picking && total > rows.length && !sel.all && (sel.ids.length > 0 || asTable) && <button type="button" className="stg-act" data-testid="bulk-select-all" onClick={() => setSel({ all: true, ids: [] })}>حدد كل النتائج ({total})</button>}
+            {!rows.length ? <Empty compact {...(view === 'mine' && !isFiltered({ ...f, view: '', sort: '', group: '' }) ? { title: 'لا مبادرة تنتظر قرارك الآن', hint: 'ما يتأخر عند الخبراء يصلك هنا وحده.' } : capEmpty(f, list.summary ? Object.values(list.summary.stages).reduce((a, n) => a + n, 0) : counts.all))} />
+              : asTable ? tableEl : <CapRows rows={rows} groups={list.groups} busy={busy} onRow={openRow} picking={picking} picked={(id) => sel.all || sel.ids.includes(id)} locked={sel.all} lockedAr={ALL_SEL_LOCK_AR} onPick={toggle}
+                titleOf={(x) => x.initiative || <Untitled name={x.full_name} />} doc={(x) => <RowDoc id={x.participant_id} name={x.initiative || x.full_name || ''} status={x.status} stage={x.initiative_stage} />} />}
+            <Pager page={list.page || 1} pages={pages} busy={busy} onPage={(n) => setF({ page: String(n) })} />
+            {picking && <div className={sel.all || sel.ids.length ? 'cap-bulk is-on' : 'cap-bulk'}>{bulkEl}</div>}
+            <div className="cap-foot"><VocabHelp /><Rejected /></div>
+          </>)}
+        </StagePage>
+      </div></CapWriteCtx.Provider></>);
+  }
   return (<>{wsEl}
     <CapWriteCtx.Provider value={!!canWrite}><section className="la-card" hidden={!!capId}>
       <h3>وثائق المبادرات</h3>
@@ -2001,9 +2083,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       {!capId && <ExportProgress />}
       {list?.success && <FilterBar scope="capstones" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={server ? [] : presets} counts={counts} collapseZero
         shown={server ? list.total : rows.length} total={server ? counts.all : all.length} noun="وثيقة" placeholder="ابحث بالمبادرة أو القائد أو الجهة"
-        actions={<><ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} contact={canWrite} all={server ? rows : all} filtered={rows} noun="وثيقة" allLabel={server ? 'هذه الصفحة' : undefined}
-          label={server ? 'تصدير هذه الصفحة' : 'تصدير Excel'} fetchAll={server ? fetchAll : null} fetchAllN={server ? total : 0} selected={selectedRows} selectedAll={server && sel.all} />
-          {server && <DocsBundleButton filters={bulkFilters} selectedIds={sel.all ? [] : sel.ids} selectedAll={sel.all} total={total} canWrite={canWrite} />}</>} />}
+        actions={exportsEl} />}
       {/* المرحلة من «مراحل المبادرات» وحدها، وأي تغيير فيها أو في التنبيه يرفع حالة البطاقة (تُختار من تفصيل «البطاقة» صراحة) */}
       {server && <StageBoard stages={list.counts.stages} cards={list.counts.cards} current={viewQuery(f.view).stage} card={f.card || ''}
         onPick={(k) => setF({ view: k, card: '' })} onPickCard={(c) => setF({ view: 'card', card: c })} />}
@@ -2025,32 +2105,8 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       {/* «أسند مراجعًا» مخفي حتى يحدد المالك معناه: adminAssign يفتح طلب مستشار ولا يغيّر مراجع المبادرة (advisorOf)، والخادم يقبله */}
       {/* لجنة التحكيم: يظهر وحده حين تُصفّى القائمة بدفعة لجنتها مفعّلة */}
       {server && f.cohort && <PanelBar cohortId={f.cohort} sel={sel} canWrite={canWrite} onDone={reload} />}
-      {picking && <BulkBar actions={['remind', 'approve']} sel={sel} total={total} filters={bulkFilters} reviewers={facets.reviewers || []} canWrite={canWrite} onClear={() => setSel({ all: false, ids: [] })} onDone={() => { setSel({ all: false, ids: [] }); reload(); }} />}
-      {!list ? <Spinner /> : !list.success ? <div className="la-err">{list.message}</div> : !rows.length ? <Empty compact {...capEmpty(f, server ? counts.all : all.length)} /> : phoneUi ? (<>
-        <label className="cps-cards-sort">ترتيب
-          <select value={f.sort || ''} onChange={(e) => setF({ sort: e.target.value })} data-testid="cap-cards-sort">
-            {phoneSortOptions(cols, sortKey).map(([v, l]) => <option key={v || 'default'} value={v}>{l}</option>)}
-          </select>
-        </label>
-        <CapCards rows={rows} cols={cols} busy={busy} onRow={openRow} />
-      </>) : (
-        <TableWrap><table className="la-table cps-table" aria-busy={busy || undefined}>
-          <thead><tr>{picking && <th className="cps-pick"><input type="checkbox" aria-label="تحديد صفوف هذه الصفحة" checked={sel.all || pageAll} disabled={sel.all} title={sel.all ? ALL_SEL_LOCK_AR : undefined} onChange={() => setSel((s) => (pageAll ? { all: false, ids: s.all ? [] : s.ids.filter((x) => !pageIds.includes(x)) } : { all: false, ids: [...new Set([...s.ids, ...pageIds])] }))} /></th>}{tcols.map((c) => {
-            const k = mergedSortKey(c, sortKey);
-            return k ? <SortTh key={c.key} k={k} state={f} set={setF}>{c.label}</SortTh> : <th key={c.key}>{c.label}</th>;
-          })}</tr></thead>
-          <tbody>{rows.map((x, i) => (<React.Fragment key={x.participant_id}>
-            {server && list.groups && x.group_key !== undefined && (i === 0 || rows[i - 1].group_key !== x.group_key) && (() => {
-              const g = list.groups.find((y) => y.key === x.group_key);
-              return <tr className="cps-group-row" data-group={x.group_key}><th scope="rowgroup" colSpan={tcols.length + (picking ? 1 : 0)}>{g?.label || '—'} <small className="la-muted">({countAr(g?.count ?? 0, 'مبادرة واحدة', 'مبادرتان', 'مبادرات', 'مبادرة')})</small></th></tr>;
-            })()}
-            <tr className="la-click" data-row={x.participant_id} tabIndex={0} onClick={() => openRow(x.participant_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRow(x.participant_id); } }}>
-              {picking && <td className="cps-pick" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`تحديد ${x.full_name || x.initiative || ''}`.trim()} data-testid="bulk-pick" checked={sel.all || sel.ids.includes(x.participant_id)} disabled={sel.all} title={sel.all ? ALL_SEL_LOCK_AR : undefined} onChange={() => toggle(x.participant_id)} /></td>}
-              {tcols.map((c) => <td key={c.key} data-col={c.key}>{c.cell(x)}</td>)}
-            </tr>
-          </React.Fragment>))}</tbody>
-        </table></TableWrap>
-      )}
+      {picking && bulkEl}
+      {!list ? <Spinner /> : !list.success ? <div className="la-err">{list.message}</div> : !rows.length ? <Empty compact {...capEmpty(f, server ? counts.all : all.length)} /> : tableEl}
       {server && <Pager page={list.page || 1} pages={pages} busy={busy} onPage={(n) => setF({ page: String(n) })} />}
       <Rejected />
     </section></CapWriteCtx.Provider></>

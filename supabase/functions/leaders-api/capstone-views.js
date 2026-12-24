@@ -7,6 +7,7 @@ import { CARD_STATE_KEYS, cardStateKey, INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_
 import { CARD_FILTER_AR, countAr, NO_REVIEWER_VIEW, REVIEWER_STATE_AR } from './labels.js';
 import { capstoneConfig, STALE_CARD_WORKING_DAYS, STATUS_TITLES_ADMIN, workingDaysSince } from './capstone.js';
 import { PANEL_ITEM_STATES } from './panel-admin.js';
+import { ownerOf } from './ownership.js';
 
 export const SPONSOR_EXPIRED_AR = 'انتهت مهلة الراعي';
 export const OVER_SLA_AR = 'تجاوز المهلة';
@@ -23,6 +24,35 @@ export const CAP_FLAGS = Object.freeze([
 ]);
 const FLAG_KEYS = CAP_FLAGS.map((f) => f.key);
 
+// ── عند من المبادرة الآن؟ (صفحة المبادرات، التصميم المعتمد 2026-12-24) ──
+// كل صف في خانة واحدة، فمجموع الخانات «الكل». المقدَّمة والبطاقة المنتظرة بسلّم الملكية نفسه (ownerOf) الذي يقرؤه صندوق
+// الإدارة، فلا يختلف «تنتظرك» هنا عن عدّاد القائمة الجانبية. والمشرف العام مع الخبراء
+export const TURN_KEYS = Object.freeze(['mine', 'experts', 'owners', 'rated', 'approved']);
+export const TURN_AR = Object.freeze({ mine: 'تنتظرك', experts: 'عند الخبراء', owners: 'عند أصحابها', rated: 'قُيّمت ولم تُعتمد', approved: 'معتمدة' });
+/** @param {{ stage: string, card_state?: string|null, at?: string|null, reviewer_id?: string|null, review_owner?: string|null, supervisor?: boolean }} x
+ *  at: وقت تسليم ما ينتظر (الوثيقة أو البطاقة). reviewer_id: المستشار المعيَّن وحده، لا المشرف الذي يغطي من بلا مستشار */
+export function turnOf({ stage, card_state = null, at = null, reviewer_id = null, review_owner = null, supervisor = false }, now = Date.now()) {
+  if (stage === 'approved') return 'approved';
+  if (stage === 'accepted' || stage === 'sponsor') return 'rated';
+  const kind = stage === 'submitted' ? 'capstone' : stage === 'card' && card_state === 'waiting' ? 'model_gate' : '';
+  if (!kind) return 'owners';
+  return ownerOf({ kind, at, reviewer_id, review_owner, supervisor }, now) === 'admin' ? 'mine' : 'experts';
+}
+/** ملخص المجموعة كلها بلا فلاتر، لمشهد الصفحة: لا يتغير بالبحث ولا بالتصفية @param {any[]} rows */
+export function turnSummary(rows) {
+  const stages = Object.fromEntries(INITIATIVE_STAGE_KEYS.map((k) => [k, 0]));
+  const turns = Object.fromEntries(TURN_KEYS.map((k) => [k, 0]));
+  let late = 0, oldest = null;
+  for (const x of rows) {
+    if (x.initiative_stage in stages) stages[x.initiative_stage] += 1;
+    if (x.turn in turns) turns[x.turn] += 1;
+    if (x.turn !== 'mine') continue;
+    if (x.waiting?.over) late += 1;
+    if (x.waited_days != null && (!oldest || x.waited_days > oldest.days)) oldest = { id: x.participant_id, days: x.waited_days };
+  }
+  return { stages, turns, late, oldest };
+}
+
 // العروض السريعة في شريط الفلترة: المراحل بترتيب الطابور أولًا، والأعلام بعد ما تخصه، ثم «الكل»
 const BAR = ['submitted', NO_REVIEWER_VIEW, 'accepted', 'sponsor', 'sponsor_expired', 'returned', 'approved', 'chapters', 'card', CARD_READY_VIEW, 'not_started', 'over_sla'];
 export const CAP_VIEWS = Object.freeze([
@@ -38,6 +68,7 @@ export function viewQuery(view) {
   const v = String(view || '');
   if (INITIATIVE_STAGE_KEYS.includes(v)) return { stage: v, flag: '' };
   if (FLAG_KEYS.includes(v)) return { stage: '', flag: v };
+  if (TURN_KEYS.includes(v)) return { stage: '', flag: '', turn: v };
   if (LEGACY_STATUS[v]) return { stage: LEGACY_STATUS[v], flag: '' };
   return { stage: '', flag: '' };
 }
@@ -150,8 +181,10 @@ export function orderByGroup(rows, by, groups) {
 /** @param {any} x @param {string} by @returns {string} */
 export const groupKeyOf = (x, by) => (GROUP_GET[by] ? GROUP_GET[by](x)[0] : '');
 
+// ما ينتظر قرارًا يبدأ بالأطول انتظارًا
+export const TURN_WAITS = Object.freeze(['mine', 'experts']);
 /** الترتيب الافتراضي: طابور المراجعة الأقدم أولًا، وما سواه الأحدث تسليمًا */
-export const defaultSort = (q) => (q?.sort && SORT_KEYS.includes(String(q.sort).replace(/^-/, '')) ? String(q.sort) : q?.stage === 'submitted' ? 'at' : '-at');
+export const defaultSort = (q) => (q?.sort && SORT_KEYS.includes(String(q.sort).replace(/^-/, '')) ? String(q.sort) : q?.stage === 'submitted' ? 'at' : TURN_WAITS.includes(q?.turn) ? '-waited' : '-at');
 
 /** مفتاح الترتيب لصف محسوب. name: اسم القائد */
 const SORT_GET = {
@@ -184,6 +217,8 @@ export function sortInitiatives(rows, sort) {
 export function predicates(q, { match = null } = {}) {
   const out = {};
   if (q.stage) out.stage = (x) => x.initiative_stage === q.stage;
+  // نطاق الخبير لا خانات فيه (turn غائبة)، فلا يُفرغ الشرط قائمته
+  if (q.turn) out.turn = (x) => x.turn === undefined || x.turn === q.turn;
   const flag = CAP_FLAGS.find((f) => f.key === q.flag);
   if (flag) out.flag = flag.test;
   if (q.org) out.org = (x) => (x.org_id || '') === q.org;
@@ -211,28 +246,31 @@ export const passes = (preds, x, skip = '') => Object.entries(preds).every(([k, 
 // q: الاستعلام النظيف (listQuery). حالة البطاقة المختارة تحت «البطاقة» (نقر التفصيل في «مراحل المبادرات») تفصيلٌ داخل المرحلة،
 // فلا تُنقص أعداد المراحل («البطاقة» نفسها تبقى مجموع تفصيلها، قرار التصور: إبقاء العدّ كما هو)؛ ومع مرحلة أخرى تبقى شرطًا وجهيًا
 /** @param {any[]} rows @param {Record<string, (x: any) => boolean>} preds @param {{ stage?: string, card?: string }} [q] */
-const FLAG_SKIP = Object.freeze(['stage', 'flag']);
+const FLAG_SKIP = Object.freeze(['stage', 'flag', 'turn']);
 export function facetCounts(rows, preds, q = {}) {
   const stages = Object.fromEntries(INITIATIVE_STAGE_KEYS.map((k) => [k, 0]));
   const flags = Object.fromEntries(CAP_FLAGS.map((f) => [f.key, 0]));
   const cards = Object.fromEntries(CARD_STATE_KEYS.map((k) => [k, 0]));
-  const stageSkip = q?.stage === 'card' && preds.card ? ['stage', 'card'] : 'stage';
+  const turns = Object.fromEntries(TURN_KEYS.map((k) => [k, 0]));
+  // المرحلة والعلم والخانة اختيار واحد في الرابط (view): كل منها يُعدّ بغير الآخر، فلا يُصفّر اختيارٌ عدّ غيره
+  const stageSkip = q?.stage === 'card' && preds.card ? ['stage', 'turn', 'card'] : ['stage', 'turn'];
   for (const x of rows) {
     if (passes(preds, x, stageSkip) && x.initiative_stage in stages) stages[x.initiative_stage] += 1;
-    if (x.initiative_stage === 'card' && x.card_state in cards && passes(preds, x, ['stage', 'card'])) cards[x.card_state] += 1;
+    if (x.initiative_stage === 'card' && x.card_state in cards && passes(preds, x, ['stage', 'turn', 'card'])) cards[x.card_state] += 1;
+    if (x.turn in turns && passes(preds, x, FLAG_SKIP)) turns[x.turn] += 1;
     if (passes(preds, x, FLAG_SKIP)) for (const f of CAP_FLAGS) if (f.test(x)) flags[f.key] += 1;
   }
-  return { stages, flags, cards };
+  return { stages, flags, cards, turns };
 }
 
 /** عدادات شريط العروض من عدادات الخادم: المراحل والأعلام بمفاتيحها، و«الكل» مجموع المراحل */
 export function viewCounts(counts) {
   const s = counts?.stages || {}, f = counts?.flags || {};
-  return { ...s, ...f, all: Object.values(s).reduce((a, n) => a + (Number(n) || 0), 0) };
+  return { ...(counts?.turns || {}), ...s, ...f, all: Object.values(s).reduce((a, n) => a + (Number(n) || 0), 0) };
 }
 
 /** مفاتيح جسم الطلب المقبولة، تُقرأ من الرابط ومن الجسم */
-export const LIST_KEYS = Object.freeze(['q', 'stage', 'flag', 'card', 'org', 'scope', 'cohort', 'reviewer', 'ready', 'waited', 'decided', 'sort', 'group']);
+export const LIST_KEYS = Object.freeze(['q', 'stage', 'flag', 'turn', 'card', 'org', 'scope', 'cohort', 'reviewer', 'ready', 'waited', 'decided', 'sort', 'group']);
 
 // ── العروض القديمة بحالة صف الوثيقة (status) ──
 // تقرؤها الشاشة حين يأتي الرد بلا عدادات الخادم (رد قديم أو محاكاة)، فتُصفّى في المتصفح كما كانت قبل المرحلة 1أ.
