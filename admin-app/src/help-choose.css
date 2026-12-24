@@ -1,0 +1,23 @@
+/* «ساعدني أختار» (HelpChoose.jsx): نص وخطوط بلا بطاقة ولا إطار. المقاسات متغيرات والألوان رموز الأدوار */
+.hc { --hc-a: 4px; --hc-b: 8px; --hc-c: 12px; --hc-d: 20px; display: grid; gap: var(--hc-a); justify-items: start; font-size: var(--fs-sm); line-height: 1.8; }
+.hc p { margin: 0; }
+.hc .hc-open { min-height: 44px; padding: 0; border: 0; background: none; color: var(--gold-text); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 5px; }
+.hc :focus-visible { outline: 2px solid var(--gold-deep); outline-offset: 2px; }
+.hc-used { color: var(--ink-soft); }
+.hc-body { display: grid; gap: var(--hc-d); width: 100%; }
+.hc-body[hidden] { display: none; }
+.hc-q { min-width: 0; margin: 0; padding: 0; border: 0; }
+.hc .hc-q legend { margin: 0; padding: 0; font-weight: 600; }
+.hc .hc-q label { margin: 0; display: flex; align-items: center; gap: var(--hc-b); min-height: 44px; font-size: var(--fs-sm); font-weight: 400; color: var(--ink); cursor: pointer; }
+.hc-q input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--petrol-fill); }
+.hc-out { display: grid; gap: var(--hc-d); padding-top: var(--hc-c); border-top: 1px solid var(--line-strong); }
+.hc-pick, .hc-alt { display: grid; gap: var(--hc-a); justify-items: start; }
+.hc-pick b { font-size: var(--fs-body); font-weight: 600; }
+.hc-pick .btn-sm { min-height: 44px; margin-top: var(--hc-b); }
+.hc-alt { color: var(--ink-soft); }
+@media (min-width: 620px) { .hc-q { display: grid; grid-template-columns: 190px 1fr; column-gap: var(--hc-c); } .hc-q legend { float: inline-start; grid-row: 1; align-self: start; min-height: 44px; display: flex; align-items: center; } .hc-q label { grid-column: 2; } }
+
+/* معالج الدفعة: ما يبقى بعد الإنشاء، من قائمة جاهزيتها نفسها */
+.wiz-left { --wl-b: 8px; list-style: none; margin: 0; padding: 0; font-size: var(--fs-sm); line-height: 1.8; }
+.wiz-left li { display: grid; gap: 0; padding: var(--wl-b) 0; border-bottom: 1px solid var(--line-strong); }
+.wiz-left small { font-size: var(--fs-sm); color: var(--ink-mid); }

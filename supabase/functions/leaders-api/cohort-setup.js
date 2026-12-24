@@ -67,7 +67,7 @@ export function cohortSetup({ cohort, advisorName = null, advisorServes = true, 
     },
     {
       key: 'period', title: 'مدة الدفعة', ok: !!(cohort.starts_on && cohort.ends_on),
-      detail: cohort.starts_on && cohort.ends_on ? `من ${cohort.starts_on} إلى ${cohort.ends_on}` : cohort.starts_on ? `تاريخ البدء ${cohort.starts_on} بلا تاريخ نهاية: لا يمكن توزيع الجدول` : 'بلا تاريخ بداية ولا نهاية',
+      detail: cohort.starts_on && cohort.ends_on ? `من ${cohort.starts_on} إلى ${cohort.ends_on}` : cohort.starts_on ? `تاريخ البدء ${cohort.starts_on} بلا تاريخ نهاية: لا يمكن توزيع الجدول` : cohort.ends_on ? `تاريخ النهاية ${cohort.ends_on} بلا تاريخ بداية` : 'بلا تاريخ بداية ولا نهاية',
       where: 'cohort',
     },
     // خطة المراحل (R2a): التواريخ تُحسب دائمًا من بداية الدفعة ومدد المراحل (cohortPlan)، فالبند ناجح متى كان للدفعة تاريخ

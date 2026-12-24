@@ -9,6 +9,8 @@ import { CohortField } from './CohortEditor.jsx';
 import { useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { saveCohort } from '../cohort-guard.js';
 import { WIZARD_STEPS, wizardBlock, wizardBody, wizardNotes } from '../cohort-hub.js';
+import { COHORT_QUESTIONS, leftAfterCreate, programAdvice } from '../journey-advice.js';
+import HelpChoose from './HelpChoose.jsx';
 import { newCohortAdvisorAr } from '../team.js';
 import { orgProgram, orgProgramLine } from '../../../supabase/functions/leaders-api/logic.js';
 import '../cohort-editor.css';
@@ -67,6 +69,7 @@ export default function CohortWizard({ preset = {}, data, onClose }) {
   const prog = programs.find((p) => p.id === v.program_id);
   const org = orgs.find((o) => o.id === v.organization_id);
   const last = step === WIZARD_STEPS.length - 1;
+  const left = last ? leftAfterCreate({ v, cohorts: data.cohorts || [], orgs, programs }) : [];
 
   const next = async () => {
     if (block) return toast(block);
@@ -114,6 +117,7 @@ export default function CohortWizard({ preset = {}, data, onClose }) {
                 {programs.map((p) => <option key={p.id} value={p.id}>{p.name} · {itemsAr(p.requirements || 0)}</option>)}
               </select>
             </label>
+            <HelpChoose questions={COHORT_QUESTIONS} advise={(a) => programAdvice(a, programs)} onUse={(x) => { setPicked(true); set({ program_id: x.program_id }); }} inUse={(x) => x.program_id === v.program_id} />
             {orgProg && (orgProg.program_id === v.program_id
               ? <p className="wiz-source" role="note">{orgProgramLine(orgProg)} <small className="la-muted">يمكنك تغييره.</small></p>
               : <p className="wiz-source warn" role="note">برنامج الجهة «{orgProg.program_name}» ({orgProg.via === 'current' ? 'من دفعتها الحالية' : 'من آخر دفعة لها'}). اخترت برنامجًا آخر: من له تقدم من أعضائها يُسأل عنه قبل الإنشاء، لأن تقدمه مربوط ببرنامجه.{' '}
@@ -150,7 +154,8 @@ export default function CohortWizard({ preset = {}, data, onClose }) {
               {v.kind === 'org' && newCohortAdvisorAr(org) && <><dt>المستشار</dt><dd data-wiz-advisor>{newCohortAdvisorAr(org)}</dd></>}
               <dt>المواعيد</dt><dd>{[v.starts_on, v.ends_on].filter(Boolean).join(' إلى ') || 'لم تُحدد بعد'} · {COHORT_STATUS[v.status]}</dd>
             </dl>
-            <p className="la-muted">بعد الإنشاء يفتح ملف الدفعة: فيه رابط التسجيل، وما بقي لتعمل الدفعة (المستشار والفريق والجدول) بزر لكل بند.</p>
+            {left.length > 0 && <div data-testid="wiz-left"><b>يبقى بعد الإنشاء</b><ul className="wiz-left">{left.map((x) => <li key={x.key}>{x.title}<small>{x.detail}</small></li>)}</ul></div>}
+            <p className="la-muted">بعد الإنشاء يفتح ملف الدفعة وفيه {v.kind === 'org' && org?.status === 'active' ? 'رابط التسجيل و' : ''}قائمة الجاهزية كاملة ومعها الجلسات، بزر لكل بند.</p>
           </div>
         )}
 
