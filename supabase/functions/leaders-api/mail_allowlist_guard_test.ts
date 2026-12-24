@@ -22,7 +22,7 @@ Deno.test('كل موضوع مكتوب في الشفرة إما في القائم
 
 const SITES: Array<[string, string]> = [
   ['admin.ts', "'review-approved'"], ['admin.ts', "'stage-move'"], ['admin.ts', "'model-approved'"],
-  ['track-history.ts', "'track-change'"], ['service-unlock.ts', "'service-unlock'"], ['observations.ts', "'observation'"],
+  ['track-history.ts', "'track-change'"], ['service-unlock.ts', "'service-unlock'"], ['observations.ts', "'system-notice'"],
   ['share.ts', "'share-note'"], ['commitments.ts', "'commitment-check'"],
   ['capstone.ts', "'capstone-submitted'"], ['capstone.ts', "'capstone-approved'"], ['sponsor.ts', "'sponsor-approved'"],
 ];

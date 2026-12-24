@@ -65,7 +65,7 @@ export function Observations({ participantId, list, canWrite, onChanged, action 
           </div>
           <textarea aria-label="نص الملاحظة" rows={3} required minLength={3} maxLength={2000} placeholder="ما الذي لاحظته؟ اكتب الواقعة وتاريخها وما يُنتظر بعدها." value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} />
           <div className="la-row between">
-            <label className="pf-check"><input type="checkbox" checked={v.visible} onChange={(e) => setV({ ...v, visible: e.target.checked })} /> يراها المشارك (بطاقة في الموقع وبريد)</label>
+            <label className="pf-check"><input type="checkbox" checked={v.visible} onChange={(e) => setV({ ...v, visible: e.target.checked })} /> يراها المشارك (بطاقة في الموقع، ومعها بريد ما لم يُطفأ في «تنبيهات المشارك»)</label>
             <button className="btn-sm primary" disabled={busy}>{busy ? 'لحظة…' : 'أضف إلى الملف'}</button>
           </div>
         </form>
