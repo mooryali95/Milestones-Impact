@@ -636,7 +636,7 @@ export async function lastActiveFor(rows: { id: string; last_login_at?: string |
 
 // التذكير اليدوي لمن تعثر صار في المحرك الموحد (nudges.ts): المعاينة والإرسال والسجل لكل المراحل ولكل مرسل
 
-export async function baselineProgress(ids: string[]) {
+export async function baselineProgress(ids: string[], backfill = 25) {
   const out: Record<string, any> = {};
   if (!ids.length) return out;
   // counting-exempt: تقدم قياس معرّفات يمررها المستدعي من قائمته المصفاة (listFilter)، لا عدّ
@@ -654,8 +654,7 @@ export async function baselineProgress(ids: string[]) {
   const { data: qs } = instIds.length
     ? await db.from('questions').select('instrument_id, form').in('instrument_id', instIds).eq('active', true).limit(5000)
     : { data: [] };
-  // ما سُلّم قبل عمود المؤشر يُحسب ويُحفظ عند أول قراءة، بحد لكل طلب حتى لا يثقل القائمة
-  let backfill = 25;
+  // ما سُلّم ولم يُحفظ مؤشره يُحسب ويُحفظ عند أول قراءة، بحد لكل طلب (backfill) حتى لا تثقل القائمة
   for (const [pid, list] of all) {
     const a = latest.get(pid) || null;
     let effort = a?.effort ?? null;
@@ -1235,7 +1234,8 @@ async function approveOne(a: Admin, p: any, levels: Record<string, string>, note
 async function approvalSignals(ids: string[]) {
   // counting-exempt: إشارات اعتماد لمعرّفات اختارها المدير، وis_demo يُقرأ ليُعامل حساب العرض في مكانه
   const people = (must(await db.from('participants').select('id, full_name, email, status, is_demo, placements(dimension, level)').in('id', ids)) ?? []) as any[];
-  const progress = await baselineProgress(ids);
+  // المؤشر الناقص يُستبقى به صاحبه، فيُحسب هنا لكل المختارين لا لأول 25 منهم
+  const progress = await baselineProgress(ids, BULK_APPROVE_MAX);
   const submitted = Object.values(progress).filter((g: any) => g?.id && g.status === 'submitted').map((g: any) => g.id as string);
   const [results, model, answers] = await Promise.all([
     submitted.length ? db.from('assessment_results').select('*').in('assessment_id', submitted) : Promise.resolve({ data: [] as any[] }),

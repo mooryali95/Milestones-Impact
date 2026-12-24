@@ -7,6 +7,7 @@
 // في Participants.jsx، والحالة من placement-card.js. (تصور بطاقة المستوى، المرحلة 1، قرار المالك 2026-11-11)
 import React, { useState } from 'react';
 import { EFFORT_AR } from '../../../supabase/functions/leaders-api/answer-review.js';
+import { effortUnknown } from '../../../supabase/functions/leaders-api/approval.js';
 import { DIM, DIMS, LVL, date } from '../leaders.js';
 import { compositeScale, rowState } from '../placement-card.js';
 import HowToRead from '../HowToRead.jsx';
@@ -83,6 +84,7 @@ export default function LevelCard({ prof, latest, model, effort, canWrite, level
       {effort?.level && effort.level !== 'ok' && (
         <p className={`lc-effort ${effort.level}`} role="note"><b>{EFFORT_AR[effort.level]}:</b> {effort.note}</p>
       )}
+      {latest && prof && !prof.approved && !effort?.level && <p className="lc-effort watch" role="note">{effortUnknown(effort)}.</p>}
       {!prof && !latest && <p className="la-muted">لم يُكمل القياس بعد. يمكنك تحديد مستواه يدويًا واعتماده.</p>}
       {prof?.track && (
         <div className="la-track-now lc-track">
