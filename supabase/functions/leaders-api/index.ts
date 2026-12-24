@@ -603,7 +603,7 @@ function logRefusal(action: string, status: number, code?: string, build: string
 // منسق الجهة: جلسة مستقلة عن المشاركين، والجهة تُشتق منها لا من الطلب
 // أقسام كل عرض في بوابة الخبير. «صندوقك» معه الورش لأن شريطه يقول إن في اليوم جلسة، وصندوق المشاركين لأن طلبات التعديل منه
 const PRELOAD_OF: Record<string, string[]> = {
-  inbox: ['reviews', 'participants', 'peers', 'sus', 'workshops', 'second', 'panel_calls', 'panel_items', 'returned'],
+  inbox: ['reviews', 'participants', 'peers', 'sus', 'workshops', 'second', 'panel_calls', 'panel_items', 'returned', 'proofs'],
   people: ['participants', 'f360'],
   sessions: ['workshops'],
 };
@@ -638,17 +638,17 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
     const only = PRELOAD_OF[String(b.view ?? '')];
     const W = (name: string, action: string, run: () => Promise<unknown>) => (only && !only.includes(name) ? DEFERRED : withDeadline(name, settle(action, run())));
     // «أعدتُها وتنتظر المشارك» (returnedMine): للاطلاع، في الرحلة نفسها فلا طلب ثانٍ عند فتح اللوحة
-    const [reviews, participants, peers, sus, f360, workshops, second, panelCalls, panelItems, returned] = await Promise.all([
+    const [reviews, participants, peers, sus, f360, workshops, second, panelCalls, panelItems, returned, proofs] = await Promise.all([
       W('reviews', 'xp.reviews', () => V2.reviews(e)), W('participants', 'xp.participants', () => FL.participants(e)),
       W('peers', 'xp.peer-list', () => PR.expertList(e)), W('sus', 'xp.sus-state', () => SU.state('expert', e)), W('f360', 'xp.f360', () => FT.gate('xp.f360').then((soft) => soft || FB.advisorList(e))),
       W('workshops', 'xp.workshops', () => V.expertWorkshops(e)), W('second', 'xp.second-opinions', () => SO.xpSecondInbox(e)),
       W('panel_calls', 'xp.panel-calls', () => PJ.xpPanelCalls(e)), W('panel_items', 'xp.panel-items', () => PJ.xpPanelItems(e, { sort: 'due', page: 1 })),
-      W('returned', 'xp.returned-mine', () => V2.returnedMine(e)),
+      W('returned', 'xp.returned-mine', () => V2.returnedMine(e)), W('proofs', 'xp.proofs', () => LP.xpList(e)),
     ]);
     // صندوق الخبير الموحد (expertQueue): رأس اللوحة يقرأ عداده من قائمة «مشاركوك» نفسها، فلا يختلف رقمان
     const queue = (participants as any)?.success ? (participants as any).queue : null;
     // «صندوقك» يحتاج الصندوق وحده لا قائمة المشاركين: صفوفها لعرض «مشاركوك» فتُطلب هناك
-    return { ...d, queue, preload: preloadOf({ reviews, participants: only && b.view === 'inbox' ? DEFERRED : participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems, returned }) };
+    return { ...d, queue, preload: preloadOf({ reviews, participants: only && b.view === 'inbox' ? DEFERRED : participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems, returned, proofs }) };
   },
   'xp.consent': (e) => E.portalConsent(e),
   // مركز رسائل الخبير وتفضيلات بريده (messages.ts، 20261129130000): صاحبه من جلسته وحدها

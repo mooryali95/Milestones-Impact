@@ -1,6 +1,6 @@
 // أدلة المستوى التي تنتظر المستشار في «صندوقك» (xp.proofs): قراءة إجابة أو حديث قصير. خارج أعداد الرأس كالقراءة وكبريده اليومي،
 // فرحلة المشارك لا تتوقف عليها. لا يظهر القسم إلا وفيه أحد، وتعذّر القراءة العابر سطر وزر لا صمت.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DIM_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { PROOF_AR, PROOF_WORK_AR } from '../../shared/ui/proof-reading.js';
 import { xpCall } from './api.js';
@@ -8,10 +8,12 @@ import { readWithRetry, transientFail, waitAgeAr } from './xp-triage.js';
 
 const days = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) : null; };
 
-export default function ProofInbox({ onOpen, onCount = null }) {
-  const [r, setR] = useState(null);
+// initial: من الطلب المجمّع (preload.proofs) فلا طلب ثانٍ عند فتح اللوحة؛ يُطلب وحده إن أُرجئ أو عند الرجوع إلى الصندوق
+export default function ProofInbox({ initial, onOpen, onCount = null }) {
+  const [r, setR] = useState(initial ?? null);
+  const given = useRef(initial !== undefined);
   const load = useCallback(() => readWithRetry(() => xpCall('xp.proofs')).catch((e) => ({ success: false, code: 'network', message: e.message })).then(setR), []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (given.current) given.current = false; else load(); }, [load]);
   const items = r?.success ? r.items || [] : [];
   useEffect(() => { onCount?.(items.length); }, [items.length, onCount]);
   if (!items.length && !transientFail(r)) return null;

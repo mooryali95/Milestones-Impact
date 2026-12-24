@@ -42,6 +42,16 @@ describe('بند «إثبات المستوى» في صندوق المستشار'
     await click(btn('افتح'));
     expect(onOpen).toHaveBeenCalledWith('p1');
   });
+  it('من الطلب المجمّع: يُعرض بلا طلب ثانٍ، وما أُرجئ يطلب نفسه', async () => {
+    const given = { success: true, items: [{ participant: { id: 'p1', full_name: 'سارة' }, waiting_since: null, dims: [{ id: 'd1', dimension: 'milestone', work: 'read' }] }] };
+    await mount(<ProofInbox initial={given} onOpen={() => {}} />);
+    expect(host.textContent).toContain('سارة');
+    expect(calls).toHaveLength(0);
+    reply['xp.proofs'] = { success: true, items: [] };
+    await act(async () => root.unmount()); root = createRoot(host);
+    await mount(<ProofInbox initial={undefined} onOpen={() => {}} />);
+    expect(calls).toHaveLength(1);
+  });
   it('خارج أعداد الرأس كما في البريد اليومي، ويُعرض مع الكل', () => {
     const portal = read('./screens/ExpertPortal.jsx');
     expect(portal).toMatch(/<div hidden=\{!!inboxK \|\| !!cohort\}><Guard title=\{ITEM_KIND_AR\.level_proof\.name\}><ProofInbox /);
