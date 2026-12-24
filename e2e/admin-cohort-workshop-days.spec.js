@@ -169,7 +169,7 @@ for (const width of [1440, 390]) {
     await expect(added).not.toContainText('ملغى لهذه الدفعة');
 
     // «الحضور والجلسات»: اليوم نفسه بسعته، من القراءة نفسها
-    await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
+    await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click(); await page.getByRole('button', { name: 'الجلسات الجماعية' }).click();
     const ws = page.locator(`#ws-${R}`);
     const row = ws.locator('tr', { hasText: 'اليوم 2' });
     await expect(row).toContainText('الرياض، قاعة الملك فهد');
@@ -196,7 +196,7 @@ test('قبل ترحيل السعة: الحقل مخفي في البطاقة و«
   const save = calls.find((c) => c.action === 'admin.workshop-save');
   expect('capacity' in save.row).toBe(false);
   await expect(days).not.toContainText('من السعة');
-  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
+  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click(); await page.getByRole('button', { name: 'الجلسات الجماعية' }).click();
   // نموذج الإنشاء مخفي افتراضيًا (القرار 3) ويُفتح بـ?form=sessions
   await page.evaluate(() => { window.location.hash = '#/leaders/activities?form=sessions'; });
   await page.locator(`#ws-${R}`).getByRole('button', { name: '+ موعد' }).click();

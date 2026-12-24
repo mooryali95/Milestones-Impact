@@ -479,14 +479,12 @@ function ImpactDialog({ r, busy, canSave, lock, onSave, onClose, opts, setOpts }
 
 /** @param {{ c: any, canWrite?: boolean, on?: Record<string, any>, onSaved?: () => void }} props
  *  on: أزرار ملف الدفعة نفسها (edit وjourney)، فلا مدخل ثانٍ لأي إعداد. onSaved: بعد حفظ الخطة أو التراجع (تحديث قائمة الدفعات) */
-export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = () => {} }) {
+export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = () => {}, src }) {
   const { toast, confirm, prompt } = useUI();
   const [d, setD] = useState(null);
   const [retry, setRetry] = useState(0);
-  const auto = !c.is_default && (Number(c.members) || 0) <= JOURNEY_AUTO_MAX;
-  const [want, setWant] = useState(auto);
-  const [map, setMap] = useState(null);
-  const [mapRetry, setMapRetry] = useState(0);
+  // خريطة الناس من قراءة ملف الدفعة نفسها (useCohortMap في CohortPage.jsx)
+  const { want, ask, r: map, reload: reloadMap } = src;
   // خطة الدفعة كما قرأها التبويب أو حفظها، والمسودة في وضع التحرير ({ days, follow })، ونافذة الأثر، وسطر «حُفظ. تراجع»
   const [cp, setCp] = useState(null);
   const [edit, setEdit] = useState(null);
@@ -520,14 +518,6 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
     });
     return () => { live = false; };
   }, [c.id, c.program_id, retry]);
-  useEffect(() => { setWant(auto); }, [c.id, auto]);
-  useEffect(() => {
-    let live = true;
-    setMap(null);
-    // ردّ دفعة سابقة يصل بعد الانتقال إلى غيرها لا يكتب فوقها
-    if (want) L('admin.cohort-journey', { cohort_id: c.id }).then((r) => { if (live) setMap(r); });
-    return () => { live = false; };
-  }, [c.id, want, mapRetry]);
 
   // متطلبات الحضور بجلسات في تعريف الدفعة: تُقرأ أيامها مرة، ثم بعد كل حفظ يوم دون إعادة رسم التبويب
   const wsReqs = useMemo(() => (d?.def?.requirements || []).filter((r) => r.kind === 'workshop' && r.id && r.active !== false && !r.hidden).map((r) => r.id).join(','), [d]);
@@ -876,7 +866,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
     const { id: _id, ...cols } = r.cohort;
     setCp((x) => ({ ...(x || {}), ...cols }));
     setEdit(null); setReview(null); setHistory(null);
-    setMapRetry((n) => n + 1);
+    reloadMap();
     toast(msg);
     onSaved();
   };
@@ -973,7 +963,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
       )}
       {mapFailed && (
         <p className="cj-alert" role="note"><span aria-hidden="true">!</span>
-          <span>تعذّرت قراءة أعداد الناس، فلا تظهر في البطاقات. <button type="button" className="la-link" onClick={() => setMapRetry((n) => n + 1)}>أعد المحاولة</button></span></p>
+          <span>تعذّرت قراءة أعداد الناس، فلا تظهر في البطاقات. <button type="button" className="la-link" onClick={reloadMap}>أعد المحاولة</button></span></p>
       )}
 
       {/* شريط الخطة: الدخول إلى التحرير، أو سبب القفل، و«حُفظ. تراجع» صالح حتى الحفظ التالي، والسجل */}
@@ -1113,9 +1103,9 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
         <h3 className="cj-h" id="cj-h">خريطة الرحلة</h3>
         {!want ? (
           <p className="la-muted">{c.is_default ? 'الدفعة المفتوحة تضم كل من ليس في دفعة، ' : `في الدفعة ${membersAr(Number(c.members) || 0)}، `}
-            وتُحسب الخريطة من رحلة كل عضو. <button type="button" className="btn-sm ghost" onClick={() => setWant(true)}>اعرض خريطة الرحلة</button></p>
+            وتُحسب الخريطة من رحلة كل عضو. <button type="button" className="btn-sm ghost" onClick={ask}>اعرض خريطة الرحلة</button></p>
         ) : !map ? <Spinner /> : !map.success ? (
-          <p className="la-err" role="alert">{map.message || 'تعذّرت قراءة خريطة الرحلة'} <button type="button" className="la-link" onClick={() => setMapRetry((n) => n + 1)}>أعد المحاولة</button></p>
+          <p className="la-err" role="alert">{map.message || 'تعذّرت قراءة خريطة الرحلة'} <button type="button" className="la-link" onClick={reloadMap}>أعد المحاولة</button></p>
         )
           : !jm?.stages?.length ? <p className="la-muted">لا مراحل معرّفة لبرنامج هذه الدفعة بعد.</p>
           : <>

@@ -130,7 +130,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByTestId('cj-ends')).toHaveCount(0);
 
     // «الحضور والجلسات»: السطر تحت موعد اليوم الخارج وحده
-    await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
+    await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click(); await page.getByRole('button', { name: 'الجلسات الجماعية' }).click();
     const ws = page.locator(`#ws-${R}`);
     await expect(ws.locator('tr', { hasText: 'اليوم 2' }).locator('.ws-out')).toHaveText('خارج نافذة «التدريب» (5 نوفمبر إلى 18 نوفمبر). الحضور يُحسب، وراجع الموعد أو مدة المرحلة');
     await expect(ws.locator('tr', { hasText: 'اليوم 1' }).locator('.ws-out')).toHaveCount(0);

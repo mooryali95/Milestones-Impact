@@ -18,16 +18,16 @@ import {
 } from '../../supabase/functions/leaders-api/cohort-plan.js';
 import { dateOnly, dayLong } from './dates.js';
 
-// تبويبات ملف الدفعة، والمختار في العنوان (?view=journey أو ?view=follow) فيُفتح الرابط عليه ويبقى بعد التحديث.
-// «المتابعة» (تصور تشغيل الدفعة 2026-11-19): صف لكل عضو. ورابطها قد يحمل مرحلة الخريطة التي ضُغطت (?view=follow&stage=<المفتاح>)
-export const COHORT_TABS = [['overview', 'الملف'], ['journey', 'الرحلة'], ['follow', 'المتابعة']];
-export const cohortTab = (qs = '') => { const v = new URLSearchParams(String(qs)).get('view'); return v === 'journey' || v === 'follow' ? v : 'overview'; };
-/** مرحلة الخريطة التي يُفتح عليها تبويب «المتابعة» من رابطه، أو '' */
+// تبويبات ملف الدفعة، والمختار في العنوان (?view=) فيُفتح الرابط عليه ويبقى بعد التحديث. «المتابعة» الأصل بلا إضافة في العنوان.
+// «المشاركون» مفتاحه follow كما كان (تصور تشغيل الدفعة 2026-11-19: صف لكل عضو)، فكل رابط قديم في تنبيه أو بريد يفتحه بفلاتره
+export const COHORT_TABS = [['now', 'المتابعة'], ['follow', 'المشاركون'], ['dates', 'المواعيد'], ['team', 'الفريق'], ['journey', 'الرحلة'], ['setup', 'الإعداد']];
+export const cohortTab = (qs = '') => { const v = new URLSearchParams(String(qs)).get('view'); return COHORT_TABS.some(([k]) => k === v) ? v : 'now'; };
+/** مرحلة الخريطة التي يُفتح عليها تبويب «المشاركون» من رابطه، أو '' */
 export const followStage = (qs = '') => { const p = new URLSearchParams(String(qs)); return p.get('view') === 'follow' ? p.get('stage') || '' : ''; };
-/** ما يُكتب في العنوان لتبويب: لا شيء للملف، والمرحلة مع «المتابعة» وحدها */
-// عرض سريع يُفتح به «المتابعة» من رابط (?view=follow&show=late، تنبيه المتأخرين في «نظرة عامة»): «متأخرون» وحده اليوم
+// عرض سريع يُفتح به «المشاركون» من رابط (?view=follow&show=late، تنبيه المتأخرين في «نظرة عامة»): «متأخرون» وحده اليوم
 export const followShow = (qs = '') => { const p = new URLSearchParams(String(qs)); return p.get('view') === 'follow' && p.get('show') === 'late' ? 'late' : ''; };
-export const tabQuery = (k, stage = '') => (k === 'overview' ? '' : `view=${k}${k === 'follow' && stage ? `&stage=${encodeURIComponent(stage)}` : ''}`);
+/** ما يُكتب في العنوان لتبويب: لا شيء للمتابعة، والمرحلة مع «المشاركون» وحده */
+export const tabQuery = (k, stage = '') => (k === 'now' ? '' : `view=${k}${k === 'follow' && stage ? `&stage=${encodeURIComponent(stage)}` : ''}`);
 
 // من أين جاء موعد المعلم (مصدر milestoneDueInfo)، بكلمات المدير
 export const DUE_SOURCE_AR = Object.freeze({

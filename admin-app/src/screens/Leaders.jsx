@@ -62,7 +62,7 @@ export { TABS };
 // لغة الصفحات الداخلية (calm.css): كل قسم إلا ما له تصميمه: الرئيسية وما بابه منها، وقائمة المشاركين، ولوحة السبرنتات
 const FILE_TABS = new Set(['participants', 'orgs', 'capstones', 'experts', 'payments', 'programs', 'tracks']);
 // ما صُمِّم رأسه مشهدًا (Stage.jsx) يأخذ عرض الشاشة كله
-const STAGE_TABS = new Set(['overview', 'payments', 'experts']);
+const STAGE_TABS = new Set(['overview', 'payments', 'experts', 'activities']);
 // قائمة المبادرات وحدها بالمشهد، والمبادرة المفتوحة بتخطيطها
 const calmBody = (tab, person, board) => !board && !['overview', 'payments', WAITING_TAB, STUCK_TAB].includes(tab) && (tab !== 'participants' || !!person);
 // تحتاج كتالوج المنهجية (admin.catalog)، فيُحمَّل عند أول فتح لأحدها
@@ -90,8 +90,8 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   // لوحة السبرنتات لبرنامج (‎#/leaders/programs/board/<البرنامج>‎): الشاشة كلها لها، وما عداها ملف دفعة بمعرّفها
   const boardPid = boardOf(tab, route.id);
   const cohortId = tab === 'programs' && !boardPid ? route.id : null;
-  // قائمة البرامج والدفعات وحدها بالمشهد، وملف الدفعة ولوحة السبرنتات بتصميمهما حتى تُعاد صفحة الدفعة
-  const staged = STAGE_TABS.has(tab) || tab === 'capstones' || tab === 'participants' || (tab === 'programs' && !cohortId && !boardPid);
+  // البرامج والدفعات وملف الدفعة بالمشهد، ولوحة السبرنتات وحدها بتصميمها
+  const staged = STAGE_TABS.has(tab) || tab === 'capstones' || tab === 'participants' || (tab === 'programs' && !boardPid);
   const payId = tab === 'payments' ? route.id : null;
   const [orgData, setOrgData] = useState(null);
   const [status, setStatus] = useState('');
@@ -204,7 +204,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   const wide = wideBody(tab, rId);
   return (
     <SectionTitle.Provider value={sectionTitle(tab)}>
-    <div className={`dash-body${wide ? ' wide' : ''}${staged ? ' stg-body' : ''}${tab === 'participants' && !person ? ' people-body' : ''}${boardPid ? ' sb-focus' : ''}${person || capId ? ' calm psn-body' : ''}${!staged && calmBody(tab, person, boardPid) ? ` calm${rId && FILE_TABS.has(tab) ? ' calm-file' : ''}` : ''}`}>
+    <div className={`dash-body${wide ? ' wide' : ''}${staged ? ' stg-body' : ''}${tab === 'participants' && !person ? ' people-body' : ''}${boardPid ? ' sb-focus' : ''}${person || capId || cohortId || tab === 'activities' ? ' calm psn-body' : ''}${!staged && calmBody(tab, person, boardPid) ? ` calm${rId && FILE_TABS.has(tab) ? ' calm-file' : ''}` : ''}`}>
       {/* عنوان الترويسة وعنوان المستند اسم القسم المفتوح (المرحلة 7)، واسم التطبيق فوقه سطرًا صغيرًا */}
       {/* الترويسة: العنوان وحده، والنطاق في عنوان المستند (تصور 2026-11-26، القسم العام البند 3) */}
       {/* مفتاحها القسم: التبديل بين الأقسام يعيد تركيبها فينتقل التركيز إلى h1 (PageHeader)، ولا يُسحب عند أول تحميل */}

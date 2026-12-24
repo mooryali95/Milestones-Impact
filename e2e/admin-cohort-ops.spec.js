@@ -176,7 +176,7 @@ for (const width of [1440, 390]) {
   test(`التسجيل اليدوي بسبب، وإلغاء حضور سجّله المشارك بنفسه يطلب سببًا مكتوبًا (${width})`, async ({ page }) => {
     const attendance = { p2: { method: 'qr', checked_in_at: '2026-11-18T06:04:00Z', recorded_by: null } };
     const calls = await admin(page, width, { attendance });
-    await open(page, '#/leaders/activities');
+    await open(page, '#/leaders/activities?sub=workshops');
     // زر الحضور في «الحضور والجلسات» يحمل العدد
     await page.getByRole('button', { name: /^سجّل الحضور \(1/ }).click();
     const sheet = page.getByRole('dialog', { name: 'ورقة الحضور' });

@@ -127,12 +127,6 @@
 }
 
 /* تبويبا ملف الدفعة: مفتاح مقسّم كتبويبات «المساعد الذكي» */
-.cohort-tabs { display: inline-flex; gap: 4px; padding: 5px; margin: 14px 0 2px; border-radius: 14px; background: var(--sand-light); border: 1px solid var(--line-strong); max-inline-size: 100%; }
-.cohort-tabs [role="tab"] { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; min-block-size: 40px; padding: 6px 22px; border-radius: 10px;
-  cursor: pointer; font-size: .9rem; font-weight: 600; color: var(--ink-soft); white-space: nowrap; transition: background .2s var(--ease), color .2s var(--ease), box-shadow .2s var(--ease); }
-.cohort-tabs [role="tab"]:hover { color: var(--ink); background: rgba(var(--rgb-surface), .75); }
-.cohort-tabs [role="tab"][aria-selected="true"] { background: var(--brand-graphite); color: var(--ui-on-fill); box-shadow: 0 3px 10px rgba(var(--rgb-brand-ink), .18), inset 0 -2px 0 var(--gold); }
-.cohort-tabs [role="tab"]:focus-visible { outline: 3px solid var(--gold-deep); outline-offset: 2px; }
 
 /* ══ خطة الدفعة (R2a): شريط الخطة، والعداد في كل بطاقة، وشريط الحفظ، ونافذة الأثر ══
    التحرير أزرار لا سحب (البند 3): [-] الرقم بوحدته [+]، ومصدر المدة مكتوب بجانبه، والمعدّل يُعلَّم بالكلمة واللون معًا */
@@ -377,8 +371,6 @@ fieldset.cj-dates { margin: 0; min-inline-size: 0; }
 .cr-turn.t-admin { background: rgba(var(--rgb-b26b00), .12); color: var(--st-warn-text); }
 .cr-turn.t-schedule, .cr-turn.t-expert { background: rgba(var(--rgb-0a2a3d), .08); color: var(--ink); }
 @media (max-width: 720px) {
-  .cohort-tabs { display: flex; }
-  .cohort-tabs [role="tab"] { flex: 1 1 0; padding-inline: 8px; }
 }
 /* عشرة أعمدة لا تسعها شاشة لوحية ولا حاسوب صغير بجانب القائمة: البطاقات (نمط la-cards نفسه) حتى 1180 بدل 600، فلا تمرير أفقي */
 @media (max-width: 1180px) {

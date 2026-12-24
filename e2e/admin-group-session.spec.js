@@ -170,7 +170,7 @@ async function setup(page, { width = 1440, role = 'admin', srv = server(), to = 
     await page.getByRole('button', { name: 'تطبيق القادة' }).click();
     await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
     await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
-    await page.getByRole('tablist', { name: 'أقسام ملف الدفعة' }).getByRole('tab', { name: 'المتابعة' }).click();
+    await page.getByRole('tablist', { name: 'أقسام ملف الدفعة' }).getByRole('tab', { name: /^المشاركون/ }).click();
   }
   return calls;
 }

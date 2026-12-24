@@ -98,7 +98,7 @@ async function admin(page, width, state, tab = 'journey') {
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   const nav = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
-  if (tab === 'activities') { await nav.getByRole('button', { name: 'الحضور والجلسات' }).click(); return calls; }
+  if (tab === 'activities') { await nav.getByRole('button', { name: 'الحضور والجلسات' }).click(); await page.getByRole('button', { name: 'الجلسات الجماعية' }).click(); return calls; }
   await nav.getByRole('button', { name: 'البرامج والدفعات' }).click();
   await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
@@ -209,7 +209,7 @@ for (const width of [1440, 390]) {
     state.sessions.find((s) => s.id === 'w3').invited_at = '2026-11-10T08:00:00Z';
     await page.reload();
     await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-    await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
+    await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click(); await page.getByRole('button', { name: 'الجلسات الجماعية' }).click();
     await ws.locator('tr', { hasText: 'اليوم 3' }).getByRole('button', { name: 'تحرير' }).click();
     await page.getByRole('dialog', { name: 'تحرير موعد' }).getByRole('button', { name: 'حذف' }).click();
     const del = page.getByRole('alertdialog');

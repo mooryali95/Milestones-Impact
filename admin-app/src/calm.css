@@ -54,10 +54,10 @@
 .calm .la-row > .la-chip + .la-chip { margin-inline-start: var(--c2); }
 
 /* ── التبويبات: خط واحد ── */
-.calm :is(.la-tabs, .la-subtabs, .la-pills, .org-tabs, .mc-tabs, .cohort-tabs, .ai-seg, .pf-tabs) { display: flex; gap: 0 var(--c6); padding: 0; margin: 0 0 var(--c5); border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
-.calm :is(.la-tabs button, .la-subtabs button, .la-pill, .org-tabs button, .mc-tabs button, .cohort-tabs [role="tab"], .ai-seg button) {
+.calm :is(.la-tabs, .la-subtabs, .la-pills, .org-tabs, .mc-tabs, .ai-seg, .pf-tabs) { display: flex; gap: 0 var(--c6); padding: 0; margin: 0 0 var(--c5); border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
+.calm :is(.la-tabs button, .la-subtabs button, .la-pill, .org-tabs button, .mc-tabs button, .ai-seg button) {
   min-height: 48px; padding: 0; margin-bottom: var(--c-hair); border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
-.calm :is(.la-tabs button, .la-subtabs button, .la-pill, .org-tabs button, .mc-tabs button, .cohort-tabs [role="tab"], .ai-seg button):hover { background: none; color: var(--brand-ink-text); }
+.calm :is(.la-tabs button, .la-subtabs button, .la-pill, .org-tabs button, .mc-tabs button, .ai-seg button):hover { background: none; color: var(--brand-ink-text); }
 .calm :is(.la-tabs button.on, .la-subtabs button.on, .la-pill.on, .org-tabs button.on, .mc-tabs button.on, .ai-seg button.on, [role="tab"][aria-selected="true"]) { border-bottom-color: var(--brand-copper); background: none; box-shadow: none; color: var(--brand-ink-text); font-weight: 600; }
 
 /* ── الجداول: أسطر ── */
@@ -95,8 +95,8 @@
   .calm { --c-num: 32px; }
   .calm :is(.stats-grid, .cj-kpis, .ai-kpis, .ag-kpis) { gap: var(--c4) var(--c6); }
   .calm :is(.la-org-hero, .tx-hero, .pay-hero, .ai-hub-head, .cj-hero, .mc-day) { padding: var(--c5) var(--c4); }
-  .calm :is(.la-tabs, .la-subtabs, .la-pills, .org-tabs, .mc-tabs, .cohort-tabs, .ai-seg) { flex-wrap: nowrap; gap: 0 var(--c5); overflow-x: auto; }
-  .calm :is(.la-tabs button, .la-subtabs button, .la-pill, .org-tabs button, .mc-tabs button, .cohort-tabs [role="tab"], .ai-seg button) { flex: none; white-space: nowrap; }
+  .calm :is(.la-tabs, .la-subtabs, .la-pills, .org-tabs, .mc-tabs, .ai-seg) { flex-wrap: nowrap; gap: 0 var(--c5); overflow-x: auto; }
+  .calm :is(.la-tabs button, .la-subtabs button, .la-pill, .org-tabs button, .mc-tabs button, .ai-seg button) { flex: none; white-space: nowrap; }
 }
 
 /* ═══ ما بقي من صناديق الأقسام، بعائلاته (كُشف بفحص الصفحات وهي تعمل) ═══ */
@@ -174,8 +174,8 @@
 .dash-body.calm .ai-hub-head h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
 /* خط واحد لا خطان بين التبويبات وأول قسم */
-.dash-body.calm :is(.la-tabs, .la-subtabs, .org-tabs, .mc-tabs, .cohort-tabs, .pf-head) + :is(.la-card, .card),
-.dash-body.calm :is(.la-tabs, .la-subtabs, .org-tabs, .mc-tabs, .cohort-tabs, .pf-head) + * > :is(.la-card, .card):first-child { border-top: 0; padding-top: 0; }
+.dash-body.calm :is(.la-tabs, .la-subtabs, .org-tabs, .mc-tabs, .pf-head) + :is(.la-card, .card),
+.dash-body.calm :is(.la-tabs, .la-subtabs, .org-tabs, .mc-tabs, .pf-head) + * > :is(.la-card, .card):first-child { border-top: 0; padding-top: 0; }
 
 /* الحالتان المتجاورتان بينهما فاصل */
 .dash-body.calm .la-chip + .la-chip { margin-inline-start: var(--c3); }

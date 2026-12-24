@@ -1086,16 +1086,10 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .cohort-setup li .cs-n { flex: none; min-inline-size: 0; inline-size: 24px; block-size: 24px; display: inline-grid; place-items: center; border-radius: 50%; font-size: .78rem; font-weight: 700; background: color-mix(in srgb, var(--st-warn-fill) 18%, transparent); color: var(--st-warn-text); }
 .cohort-setup li.ok .cs-n { background: color-mix(in srgb, var(--st-ok-fill) 14%, transparent); color: var(--st-ok); }
 .cohort-setup li b { min-inline-size: 130px; }
-.cohort-kind { margin: 6px 0 0; font-size: .88rem; color: var(--petrol); font-weight: 600; }
 .cohort-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line-gold); background: color-mix(in srgb, var(--brand-gold) 7%, transparent); }
 .cohort-link > div { display: grid; gap: 2px; flex: 1 1 220px; }
 .cohort-link > div span { font-size: .82rem; color: var(--ink-mid); }
 .cohort-link code { font-size: .85rem; overflow-wrap: anywhere; padding: 4px 8px; border-radius: 6px; background: var(--off-white); border: 1px solid var(--line); }
-.cohort-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 10px; }
-.cohort-tile { display: grid; gap: 4px; align-content: start; text-align: start; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line-strong); background: transparent; color: inherit; font: inherit; cursor: pointer; text-decoration: none; transition: border-color .15s var(--ease), background .15s var(--ease); }
-.cohort-tile:hover, .cohort-tile:focus-visible { border-color: var(--gold); background: color-mix(in srgb, var(--brand-gold) 6%, transparent); }
-.cohort-tile b { font-size: .95rem; }
-.cohort-tile span { font-size: .8rem; color: var(--ink-mid); line-height: 1.6; }
 
 /* كيف تعمل المنظومة: ثلاث خطوات في رأس «البرامج والدفعات» */
 
@@ -1423,8 +1417,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .mid-check b { font-weight: 600; }
 .mid-check small { color: var(--brand-muted); font-size: .82rem; }
 /* تنبيه نسخة الرحلة في رأس ملف الدفعة (2026-11-23) */
-.version-note { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
-.version-note > span { flex: 1 1 240px; min-width: 0; }
 
 /* رموز الرعاية: حقول نموذج الإنشاء تنكمش ولا تتجاوز عرض الشاشة (390px) */
 .sc-form > input { flex: 1 1 160px; min-width: 0; max-width: 100%; box-sizing: border-box; }

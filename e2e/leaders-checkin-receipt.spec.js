@@ -213,7 +213,7 @@ test('الإدارة: زر الرمز بطريقة الجلسة الفعلية،
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
+  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click(); await page.getByRole('button', { name: 'الجلسات الجماعية' }).click();
   // جلسة دفعة جدة تُوثَّق يدويًا بتخصيص دفعتها: لا زر رمز لها، ووسم يقول ذلك
   await expect(page.getByRole('button', { name: 'اعرض رمز الحضور' })).toHaveCount(1);
   await expect(page.getByText('التوثيق يدويًا لهذه الدفعة')).toBeVisible();

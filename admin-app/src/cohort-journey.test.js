@@ -29,11 +29,12 @@ const milestones = [
 const today = new Date('2026-11-16T09:00:00Z');
 
 describe('تبويب الرحلة في ملف الدفعة: التبويب من العنوان', () => {
-  it('view=journey يفتح الرحلة، وview=follow المتابعة (cohort-roster.test.js)، وما سواهما الملف', () => {
+  it('view=journey يفتح الرحلة، وview=follow المتابعة (cohort-roster.test.js)، وما لا يُعرف يفتح «المتابعة»', () => {
     expect(cohortTab('view=journey')).toBe('journey');
     expect(cohortTab('view=follow')).toBe('follow');
-    expect(cohortTab('view=x&y=1')).toBe('overview');
-    expect(cohortTab('')).toBe('overview');
+    for (const k of ['dates', 'team', 'setup']) expect(cohortTab(`view=${k}`)).toBe(k);
+    expect(cohortTab('view=x&y=1')).toBe('now');
+    expect(cohortTab('')).toBe('now');
   });
   it('المؤرخة لها بداية وليست المفتوحة', () => {
     expect(cohortDated(cohort)).toBe(true);

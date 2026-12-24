@@ -105,7 +105,7 @@ async function admin(page, width, state, tab = 'journey') {
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   const nav = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
-  if (tab === 'activities') { await nav.getByRole('button', { name: 'الحضور والجلسات' }).click(); return calls; }
+  if (tab === 'activities') { await nav.getByRole('button', { name: 'الحضور والجلسات' }).click(); await page.getByRole('button', { name: 'الجلسات الجماعية' }).click(); return calls; }
   await nav.getByRole('button', { name: 'البرامج والدفعات' }).click();
   await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();

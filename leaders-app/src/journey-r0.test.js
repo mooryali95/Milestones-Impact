@@ -163,10 +163,12 @@ describe('R0: خريطة الرحلة في ملف الدفعة', () => {
     expect(c).toContain("cohort: def.cohort, program, list: true, activity: true,");
     expect(read('supabase/functions/leaders-api/programs.ts')).toContain('export async function cohortMemberIds(cohortId: string)');
     // منذ R1 الخريطة في تبويب «الرحلة» بملف الدفعة (CohortJourney.jsx)، والتبويب في CohortPage
-    expect(read('admin-app/src/screens/Programs.jsx')).toContain('<CohortJourney c={c} canWrite={canWrite} on={on} onSaved={on.reload} />');
+    expect(read('admin-app/src/screens/CohortPage.jsx')).toContain('<CohortJourney c={c} canWrite={canWrite} on={on} onSaved={on.reload} src={jm} />');
     const ui = read('admin-app/src/screens/CohortJourney.jsx');
-    expect(ui).toContain("L('admin.cohort-journey', { cohort_id: c.id }).then((r) => { if (live) setMap(r); })");
-    expect(ui).toContain('const auto = !c.is_default && (Number(c.members) || 0) <= JOURNEY_AUTO_MAX;');
+    // قراءة الخريطة واحدة في ملف الدفعة (useCohortMap)، يأخذها التبويب جاهزة
+    const page = read('admin-app/src/screens/CohortPage.jsx');
+    expect(page).toContain("if (want) L('admin.cohort-journey', { cohort_id: c.id }).then((x) => { if (live) ");
+    expect(page).toContain('const auto = !c.is_default && (Number(c.members) || 0) <= JOURNEY_AUTO_MAX;');
     // الخريطة بلا مراحل تظهر رسالتها (الخادم لا يرجع null بل stages فارغة)، والدفعة المفتوحة أو الكبيرة تُقرأ بطلب
     expect(ui).toContain('!jm?.stages?.length ?');
     expect(ui).toContain('اعرض خريطة الرحلة');

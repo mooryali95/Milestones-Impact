@@ -36,7 +36,7 @@ describe('learning agreement phase 3: behaviors for the impact manager rater', (
     expect(core).toMatch(/behaviors: string\[\] = \[\]/);
     const impact = read('../../supabase/functions/leaders-api/impact.ts');
     expect(impact.match(/behaviorsOf\(/g)?.length).toBe(3);
-    expect(read('../../admin-app/src/screens/Programs.jsx')).toContain('data-testid="cohort-agreements"');
+    expect(read('../../admin-app/src/screens/CohortPage.jsx')).toContain('data-testid="cohort-agreements"');
     expect(read('../../supabase/functions/leaders-api/programs.ts')).toContain('agreements: agreeSub && agreeOk');
   });
 });

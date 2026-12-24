@@ -56,7 +56,7 @@ export function StageTabs({ tabs, on, onTab, label, aria }) {
       <div className="stg-tabs" role="tablist" aria-label={label} ref={row} onKeyDown={keys}>
         {tabs.map((t) => (
           <button key={t.key} id={`${aria}-tab-${t.key}`} type="button" role="tab" aria-selected={on === t.key} aria-controls={on === t.key ? `${aria}-panel-${t.key}` : undefined}
-            tabIndex={on === t.key ? 0 : -1} onClick={() => onTab(t.key)}>{t.label}{t.n != null && <b aria-label={t.hint}>{t.n}</b>}</button>
+            tabIndex={on === t.key ? 0 : -1} onClick={() => onTab(t.key)}>{t.label}{t.n != null && ' '}{t.n != null && <b aria-label={t.hint}>{t.n}</b>}</button>
         ))}
       </div>
     );
@@ -64,7 +64,7 @@ export function StageTabs({ tabs, on, onTab, label, aria }) {
   return (
     <div className="stg-tabs" role="group" aria-label={label} ref={row}>
       {tabs.map((t) => (
-        <button key={t.key} type="button" aria-pressed={on === t.key} onClick={() => onTab(t.key)}>{t.label}{t.n != null && <b>{t.n}</b>}</button>
+        <button key={t.key} type="button" aria-pressed={on === t.key} onClick={() => onTab(t.key)}>{t.label}{t.n != null && ' '}{t.n != null && <b>{t.n}</b>}</button>
       ))}
     </div>
   );

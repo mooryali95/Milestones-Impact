@@ -78,7 +78,7 @@ test.describe('جلسات برنامج بدفعة واحدة (admin-program-3)',
     workshops: [{ id: 'w1', requirement_id: 'r1', title_ar: 'اليوم الأول', mode: 'in_person', location_ar: 'القاعة', starts_at: later, ends_at: later, active: true, attended: 0, cohort_id: '11111111-1111-1111-1111-111111111111' }],
   };
   test('القرار 3: نموذج إنشاء الجلسة مخفي، ورابط «صمّم الجلسات من الرحلة» إلى رحلة الدفعة، والتحرير باقٍ', async ({ page }) => {
-    await open(page, '#/leaders/activities', { 'admin.activities': activities });
+    await open(page, '#/leaders/activities?sub=workshops', { 'admin.activities': activities });
     await expect(page.getByRole('button', { name: 'أرسل الدعوة' })).toBeVisible();
     await expect(page.getByRole('button', { name: '+ موعد' })).toHaveCount(0);
     await expect(page.getByTestId('ws-journey')).toHaveText('صمّم الجلسات من الرحلة');

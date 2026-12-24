@@ -190,29 +190,36 @@ test('صفحة الدفعة برابطها: جاهزيتها بندًا بندً
   await setup(page);
   await page.getByRole('button', { name: 'سفراء 2026', exact: true }).click();
   await expect(page).toHaveURL(/#\/leaders\/programs\/c1$/);
-  await page.reload();
   const card = page.locator('.cohort-page');
+  await card.getByRole('tab', { name: 'الإعداد' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/programs\/c1\?view=setup$/);
+  await page.reload();
   // اسم الدفعة عنوان واحد في ملفها: الخريطة داخله لا تكرره (embedded)
   await expect(card.getByRole('heading', { name: 'سفراء 2026' })).toBeVisible();
   // المدة مضبوطة، والمستشار ناقص وله زر يفتح نافذته. وخطة المراحل ناجحة بتاريخ البداية (R2a): تُحسب من المدد بلا جدول مكتوب
   await expect(card.locator('.cohort-setup li.ok', { hasText: 'مدة الدفعة' })).toHaveCount(1);
   const advisor = card.locator('.cohort-setup li.no', { hasText: 'المستشار والفريق' });
-  await expect(advisor.getByRole('button', { name: 'الفريق والمجموعات' })).toBeVisible();
-  await expect(card.getByRole('link', { name: /المشاركون/ })).toHaveAttribute('href', '#/leaders/participants?cohort=c1');
+  await expect(advisor.getByRole('button', { name: 'افتح الفريق' })).toBeVisible();
   // «أين توقفوا» يحمل الدفعة نفسها، والجاهزية تُقرأ «كذا من كذا» لا كسرًا ينقلب في العربية
   await expect(card.getByRole('link', { name: /أين توقفوا/ })).toHaveAttribute('href', '#/leaders/insight?cohort=c1');
-  await expect(card.locator('.stat-card', { hasText: 'الجاهزية' }).locator('.stat-value')).toContainText(' من ');
+  await expect(card.getByRole('region', { name: 'الجاهزية' })).toContainText(/\d من \d/);
   // نوعها بجملة، والالتحاق تلقائي برابط الجهة، والإعدادات كلها في لوحة واحدة
-  await expect(card.locator('.cohort-kind')).toContainText('يدخلها تلقائيًا كل من يسجّل برابط الجهة');
+  await expect(card.getByRole('region', { name: 'عن الدفعة' })).toContainText('يدخلها تلقائيًا كل من يسجّل برابط الجهة');
   await expect(card.locator('.cohort-setup li', { hasText: 'الالتحاق' })).toContainText('دون أي إلحاق يدوي');
-  for (const t of ['الأساسيات', 'الرحلة', 'الرؤية', 'رحلة البرنامج', 'الشهادة', 'التقييم الختامي', 'الجهة']) await expect(card.locator('.cohort-tile', { hasText: t }).first()).toBeVisible();
+  for (const t of ['الأساسيات', 'الرؤية', 'رحلة البرنامج', 'الشهادة', 'التقييم الختامي', 'الجهة']) await expect(card.locator('.cohort-tile', { hasText: t }).first()).toBeVisible();
   // لا بلاطة «الجدول» ولا نافذته (القرار 23): المواعيد والمدد في تبويب «الرحلة»
   await expect(card.locator('.cohort-tile', { hasText: /^الجدول/ })).toHaveCount(0);
   await expect(card.locator('.cohort-setup li.ok', { hasText: 'خطة المراحل' })).toContainText('تواريخ المراحل من بداية الدفعة ومدد البرنامج');
-  await advisor.getByRole('button', { name: 'الفريق والمجموعات' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: /كل البرامج والدفعات/ }).click();
+  // الفريق تبويب في الصفحة نفسها لا نافذة فوقها
+  await advisor.getByRole('button', { name: 'افتح الفريق' }).click();
+  await expect(page).toHaveURL(/\?view=team$/);
+  await expect(card.getByRole('tab', { name: 'الفريق', exact: true }).first()).toHaveAttribute('aria-selected', 'true');
+  await expect(card.locator('#cohort-panel-team')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // و«المشاركون» يصل إلى قائمتهم الكاملة بهذه الدفعة
+  await card.getByRole('tab', { name: /^المشاركون/ }).click();
+  await expect(card.getByRole('link', { name: /قائمة المشاركين/ })).toHaveAttribute('href', '#/leaders/participants?cohort=c1');
+  await card.locator('.stg-back').click();
   await expect(page).toHaveURL(/#\/leaders\/programs$/);
   await expect(page.getByRole('heading', { name: 'البرامج', exact: true })).toBeVisible();
 });
@@ -220,12 +227,13 @@ test('صفحة الدفعة برابطها: جاهزيتها بندًا بندً
 test('ملف الدفعة: خريطة الرحلة نفسها التي في صفحة الجهة، بنوافذ الدفعة ومن تجاوز موعده (R0، وفي تبويب «الرحلة» منذ R1)', async ({ page }) => {
   const calls = await setup(page);
   await page.getByRole('button', { name: 'سفراء 2026', exact: true }).click();
-  // الخريطة في تبويب «الرحلة» لا في «الملف»، فلا تُحسب قبل فتحه
-  await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-journey').length).toBe(0);
+  // قراءة واحدة للرأس و«المتابعة» والخريطة: فتح «الرحلة» لا يطلبها ثانية
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-journey').length).toBe(1);
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const card = page.locator('.cohort-page');
   const map = card.getByRole('region', { name: 'خريطة الرحلة', exact: true });
   await expect(map).toBeVisible();
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-journey').length).toBe(1);
   expect(calls.find((c) => c.action === 'admin.cohort-journey')).toMatchObject({ cohort_id: 'c1' });
   const jm = map.locator('.jm');
   // عنوان القسم وحده «خريطة الرحلة»، والخريطة داخله بلا عنوان ثانٍ ولا اسم الدفعة مكررًا
@@ -243,7 +251,7 @@ test('ملف الدفعة: خريطة الرحلة نفسها التي في صف
   await expect(panel).toContainText('من 3 نوفمبر إلى 17 نوفمبر');
   await expect(panel.locator('tr.is-late')).toContainText('سارة');
   // الدفعة المفتوحة تضم كل من ليس في دفعة: لا تُحسب خريطتها عند فتح الملف بل بطلب صريح، وبرنامج بلا مراحل سطر واضح لا عنوان فارغ
-  await page.getByRole('button', { name: /كل البرامج والدفعات/ }).click();
+  await card.locator('.stg-back').click();
   const before = calls.filter((c) => c.action === 'admin.cohort-journey').length;
   await page.getByRole('button', { name: 'الدفعة المفتوحة' }).first().click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
@@ -259,10 +267,12 @@ test('ملف الدفعة: رابط التسجيل ظاهر، والدفعة «�
   await setup(page);
   await page.getByRole('button', { name: 'سفراء 2026', exact: true }).click();
   const card = page.locator('.cohort-page');
+  await expect(card.getByRole('button', { name: 'انسخ رابط التسجيل' })).toBeVisible();
+  await card.getByRole('tab', { name: 'الإعداد' }).click();
   await expect(card.locator('.cohort-link code')).toHaveText('https://leaders.sunkvalue.com/j/sufara');
   await expect(page.locator('[data-cohort]')).toHaveCount(0);
   // من القائمة: الجاهزية في عمود كل دفعة
-  await page.getByRole('button', { name: /كل البرامج والدفعات/ }).click();
+  await card.locator('.stg-back').click();
   await expect(page.locator('[data-cohort]', { hasText: 'سفراء 2026' }).locator('.pg-st', { hasText: /بقي|مكتملة/ })).toBeVisible();
 });
 
@@ -326,7 +336,7 @@ test('ملف الدفعة: التثبيت على النسخة، والترقية
     return json({ success: true, preview: true, to: { id: 'v2', number: 2, label: 'ب' }, affected: 0, dropped: { delivery: [], schedule: [], stage_modes: [] }, blocked: null, rules_locked: true,
       diff: { added: [], removed: [], changed: [], stages: { added: [], removed: [], changed: [] }, milestones: { added: [], removed: [], changed: [{ code: 'm1', title: 'خطة الأثر' }] }, rules: ['وزن «القياس النهائي» من 20 إلى 5'] } });
   });
-  await page.goto(`${BASE}#/leaders/programs/c1`);
+  await page.goto(`${BASE}#/leaders/programs/c1?view=setup`);
   await page.reload();
   const row = page.locator('.cohort-tile', { hasText: 'ثبّت هذه الدفعة' });
   await expect(row).toContainText('تتلقى التحديث الآمن تلقائيًا');
@@ -334,7 +344,7 @@ test('ملف الدفعة: التثبيت على النسخة، والترقية
   await row.click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'ثبّتها على نسختها' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-save')).toEqual(expect.objectContaining({ id: 'c1', version_locked: true }));
-  await expect(page.getByTestId('version-locked')).toHaveText('مثبّتة');
+  await expect(page.getByTestId('version-locked')).toContainText('مثبّتة');
   await expect(page.getByText('الدفعة مثبّتة على النسخة 1')).toBeVisible();
   // الترقية من ملفها باقية، والفرق يسمّي المعلم والوزن
   await page.getByRole('button', { name: 'رقِّ الدفعة' }).first().click();

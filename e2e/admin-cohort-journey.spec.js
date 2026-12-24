@@ -97,6 +97,7 @@ async function setup(page, width = 1440, queue = {}, plan = { schedule: {}, upda
       'admin.cohort-definition': { ...definition, cohort_plan: { schedule: plan.schedule, starts_on: cohorts.find((x) => x.id === b.cohort_id)?.starts_on || null, is_default: !!cohorts.find((x) => x.id === b.cohort_id)?.is_default, status: 'running', program_version_id: cohorts.find((x) => x.id === b.cohort_id)?.program_version_id || null, updated_at: plan.updated_at } },
       'admin.cohort-plan': b.action === 'admin.cohort-plan' ? planServer(plan, b) : null,
       'admin.milestones': { success: true, program_id: 'pa', milestones },
+      'admin.cohort-team': { success: false, message: 'لا قراءة للفريق هنا' },
       'admin.cohort-journey': { success: true, journey_map: journeyMap },
       'admin.catalog': { success: true, program_id: 'pa', journey_stages: stages, stage_requirements: requirements, instruments: [], locked_instruments: [], questions: [], grid_cells: [], level_rules: [], placement_model: [{ id: 1 }], tracks: [], track_stats: {} },
     };
@@ -113,21 +114,22 @@ async function setup(page, width = 1440, queue = {}, plan = { schedule: {}, upda
 const openCohort = (page, name = 'دفعة نوفمبر') => page.locator('[data-cohort]', { hasText: name }).getByRole('button', { name, exact: true }).click();
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
-test('التبويب: الملف ثم الرحلة بالأسهم، والعنوان يحفظ المختار، والقراءة بإجراءات قائمة وحدها', async ({ page }) => {
+test('التبويب: المتابعة أولًا والرحلة بالأسهم، والعنوان يحفظ المختار، والقراءة بإجراءات قائمة وحدها', async ({ page }) => {
   const calls = await setup(page);
   await openCohort(page);
   const tabs = page.getByRole('tablist', { name: 'أقسام ملف الدفعة' });
-  await expect(tabs.getByRole('tab', { name: 'الملف' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('.cohort-setup')).toBeVisible();
+  await expect(tabs.getByRole('tab', { name: 'المتابعة' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tabpanel', { name: 'المتابعة' })).toBeVisible();
   // الأسهم تنقل بين التبويبين (يسار في الاتجاه من اليمين لليسار = التالي)
-  await tabs.getByRole('tab', { name: 'الملف' }).focus();
+  await tabs.getByRole('tab', { name: 'الفريق' }).click();
+  await tabs.getByRole('tab', { name: 'الفريق' }).focus();
   await page.keyboard.press('ArrowLeft');
   const jt = tabs.getByRole('tab', { name: 'الرحلة' });
   await expect(jt).toHaveAttribute('aria-selected', 'true');
   await expect(jt).toBeFocused();
   await expect(page).toHaveURL(/#\/leaders\/programs\/c1\?view=journey$/);
   await expect(page.getByRole('tabpanel', { name: 'الرحلة' })).toBeVisible();
-  await expect(page.locator('.cohort-setup')).toHaveCount(0);
+  await expect(page.getByRole('tabpanel', { name: 'الفريق' })).toHaveCount(0);
   // التحديث يفتح على التبويب نفسه
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click().catch(() => {});
@@ -136,9 +138,9 @@ test('التبويب: الملف ثم الرحلة بالأسهم، والعنو
   const actions = [...new Set(calls.map((c) => c.action))];
   expect(actions).toEqual(expect.arrayContaining(['admin.cohort-definition', 'admin.milestones', 'admin.cohort-journey']));
   expect(actions.filter((a) => /save|upgrade|delete|plan/.test(a))).toEqual([]);
-  // بلاطة «الرحلة» في الملف تفتح التبويب أيضًا
-  await page.getByRole('tab', { name: 'الملف' }).click();
-  await page.locator('.cohort-tile', { hasText: 'المراحل بتواريخها' }).click();
+  // و«المواعيد» يحيل إلى الرحلة حيث تُضاف الأيام وتُعدّل
+  await page.getByRole('tab', { name: 'المواعيد' }).click();
+  await page.getByRole('button', { name: 'أضف يومًا أو عدّله من الرحلة' }).click();
   await expect(page.getByRole('tab', { name: 'الرحلة' })).toHaveAttribute('aria-selected', 'true');
 });
 
@@ -251,10 +253,10 @@ test('فشل القراءة يُقال صراحة: المعالم وأعداد �
   await openCohort(page);
   // التبويب غير المختار لا يشير إلى لوحة غير موجودة
   await expect(page.getByRole('tab', { name: 'الرحلة' })).not.toHaveAttribute('aria-controls', /.+/);
-  await expect(page.getByRole('tab', { name: 'الملف' })).toHaveAttribute('aria-controls', 'cohort-panel-overview');
+  await expect(page.getByRole('tab', { name: 'المتابعة' })).toHaveAttribute('aria-controls', 'cohort-panel-now');
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
-  await expect(page.getByRole('tab', { name: 'الملف' })).not.toHaveAttribute('aria-controls', /.+/);
+  await expect(page.getByRole('tab', { name: 'المتابعة' })).not.toHaveAttribute('aria-controls', /.+/);
   await expect(panel.locator('.cj-kpis div', { hasText: 'المعالم' }).locator('dd')).toHaveText('تعذّرت القراءة');
   const msAlert = panel.getByRole('alert').filter({ hasText: 'تعذّرت قراءة معالم البرنامج' });
   await expect(msAlert).toBeVisible();
