@@ -227,6 +227,29 @@ test('قائمة المشاركين: «أين توقف» للمتعثر قبل �
   await expect(page.locator('.la-where')).toContainText('أين توقف: القياس جارٍ. أجاب 42 من 63، وبقي 21.');
 });
 
+test('قائمة المشاركين: «أرسل تنبيهًا» يفتح النموذج بالمحددين وحدهم، ومن لا يصله يُقال قبل المعاينة', async ({ page }) => {
+  const id = (n) => `00000000-0000-4000-8000-00000000000${n}`;
+  const calls = await setup(page, {
+    'admin.participants': { success: true, participants: [{ ...people[0], id: id(1) }, { ...people[1], id: id(2) }] },
+    'admin.broadcast-options': { success: true, cohorts: [], groups: [], orgs: [], people: [{ id: id(1), name: 'سارة الأحمد' }, { id: id(3), name: 'هند السالم' }] },
+    'admin.broadcast-log': { success: true, ready: true, items: [] },
+    'admin.broadcast-preview': { success: true, count: 1, names: ['سارة الأحمد'], skipped: [{ name: 'Omar Ali', why: 'موقوف أو منسحب' }], muted: 0, mails: 1, later: 0, html: '<p>نص</p>' },
+  });
+  await page.getByRole('checkbox', { name: 'تحديد الكل' }).check();
+  await page.getByRole('button', { name: 'أرسل تنبيهًا (2)' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/mailcenter\/send$/);
+  const form = page.locator('.bc-form');
+  await expect(form.getByRole('list', { name: 'المختارون' })).toContainText('سارة الأحمد');
+  await expect(form).toContainText('المختارون 2');
+  await expect(form).toContainText('1 لا يصلهم');
+  await form.getByLabel('العنوان').fill('تغيّر الموعد');
+  await form.locator('textarea').fill('الورشة يوم الثلاثاء');
+  await form.getByRole('button', { name: 'عاين قبل الإرسال' }).click();
+  await expect(page.getByTestId('bc-preview')).toContainText('Omar Ali');
+  expect(calls.find((c) => c.action === 'admin.broadcast-preview').audience.ids).toEqual([id(1), id(2)]);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/bc-seed.png`, fullPage: true });
+});
+
 // التذكير الموحد (P3، 2026-11-16): للمحددين في أي مرحلة، بمعاينة مجمّعة بالمرحلة من الخادم قبل الإرسال
 test('قائمة المشاركين: تذكير المحددين بمعاينة مجمّعة بالمرحلة، ومن يُتخطى ولماذا، والرد يقول كم أُرسل', async ({ page }) => {
   const sample = 'أنت في مرحلة «التدريب»، وقطعت 40% من رحلتك. خطوتك التالية: خطة المبادرة.';
