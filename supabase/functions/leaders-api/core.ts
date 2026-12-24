@@ -332,6 +332,8 @@ const passThrough = (html: string) => ({ send: true, html, headers: undefined as
 export type NotifyInput = {
   to?: string; subject: string; html: string; category: MailCategory | null; ref?: string | null;
   recipient?: MailRecipient | null; about?: string | null; mail?: boolean; actionUntil?: string | null;
+  // note: false بريد بلا إشعار في مركز الرسائل («البريد وحده» في broadcast.ts)، وكتم صاحبه ورابط إيقافه كما هما
+  note?: boolean;
 };
 export async function notify(n: NotifyInput) {
   const audience = n.category ? mailAudience(n.category) : null;
@@ -341,7 +343,7 @@ export async function notify(n: NotifyInput) {
 
 // مهلة عدّ الإشعار المطابق إعادةً لا رسالة جديدة (notifyParticipant)
 export const NOTE_REPEAT_MS = 10 * 60e3;
-async function notifyParticipant({ to = '', subject, html, category, ref = null, mail = true, actionUntil = null }: NotifyInput) {
+async function notifyParticipant({ to = '', subject, html, category, ref = null, mail = true, actionUntil = null, note: keep = true }: NotifyInput) {
   const plan = mailPlan(category, []);
   if (!plan.notify || !category) return passThrough(html);
   // المشارك بعنوانه كما كان
@@ -357,7 +359,7 @@ async function notifyParticipant({ to = '', subject, html, category, ref = null,
   const recent = ref ? await db.from('participant_notifications').select('id, excerpt').eq('participant_id', p.id).eq('category', category).eq('ref', ref).eq('title', title)
     .gte('created_at', new Date(Date.now() - NOTE_REPEAT_MS).toISOString()).limit(5) : null;
   const repeat = !recent?.error && ((recent?.data || []) as any[]).some((x) => (x.excerpt ?? null) === (brief ?? null));
-  if (!repeat) {
+  if (keep && !repeat) {
     // عنصر «ينتظرك» للمشارك (participant-waiting.js): المهلة على الصف نفسه، ويُغلقه resolveNotes بالمرجع حين ينجز العمل.
     // قبل عمود action_until يُكتب الإشعار بلاه كما كان
     const extras: Record<string, unknown>[] = actionUntil && ref ? [{ action_until: actionUntil }, {}] : [{}];
@@ -520,7 +522,7 @@ export async function alertRows(): Promise<Record<string, string>> {
   } catch (e) { console.error('participant alerts read:', (e as Error)?.message || e); return {}; }
 }
 export const ACTION_NEEDS_REF = 'actionUntil يلزمه noteRef يُغلق به الإشعار عند إنجاز العمل';
-export async function sendMail(to: string, subject: string, html: string, attachments: MailAttachment[] = [], { kind = 'notify', category = null, ref = null, purpose = null, expiresAt = null, force = false, queue = true, recipient = null, about = null, noteRef = null, actionUntil = null, topic = null, type = null }: { topic?: string | null; type?: string | null; kind?: MailKind; category?: MailCategory | null; ref?: string | null; purpose?: string | null; expiresAt?: string | null; force?: boolean; queue?: boolean; recipient?: MailRecipient | null; about?: string | null; noteRef?: string | null; actionUntil?: string | null } = {}): Promise<void | 'queued' | 'held' | 'muted'> {
+export async function sendMail(to: string, subject: string, html: string, attachments: MailAttachment[] = [], { kind = 'notify', category = null, ref = null, purpose = null, expiresAt = null, force = false, queue = true, recipient = null, about = null, noteRef = null, actionUntil = null, topic = null, type = null, note = true }: { note?: boolean; topic?: string | null; type?: string | null; kind?: MailKind; category?: MailCategory | null; ref?: string | null; purpose?: string | null; expiresAt?: string | null; force?: boolean; queue?: boolean; recipient?: MailRecipient | null; about?: string | null; noteRef?: string | null; actionUntil?: string | null } = {}): Promise<void | 'queued' | 'held' | 'muted'> {
   if (isDemoMail(to)) { console.info('leaders-api: mail to the demo account skipped:', subject); return; }
   if (actionUntil && !noteRef) throw new Error(ACTION_NEEDS_REF);
   const policy = mailTopicPolicy(topic, topic ? await alertRows() : null);
@@ -532,7 +534,7 @@ export async function sendMail(to: string, subject: string, html: string, attach
   let headers: Record<string, string> | undefined;
   let mailed: string | null = null;
   if (kind !== 'code' && kind !== 'alert') {
-    const prep = await notify({ to, subject, html, category, ref: noteRef ?? ref, recipient, about, actionUntil });
+    const prep = await notify({ to, subject, html, category, ref: noteRef ?? ref, recipient, about, actionUntil, note });
     // كتمها صاحبها: في مركز رسائله وحده ('muted' لمن يقول للمرسل ما خرج فعلًا). أو أُمسكت لطابور القرار: تخرج في البريد
     // المجمّع ('held' لمن يجمع الإمساك، renotifyOrphans). وما حدّث إشعارًا قائمًا بلا بريد (coalesced) كما كان
     if (!prep.send) { const q = prep as { held?: boolean; coalesced?: boolean }; return q.held ? 'held' : q.coalesced ? undefined : 'muted'; }
@@ -812,6 +814,13 @@ export function serviceUnlockMail(name: string, title: string) {
 // التذكير الموحد (nudges.ts): النص الذي بناه المحرك من رحلته (nudge.js)، وتوقيع مرسله إن لم يكن آليًا
 export function nudgeMail(name: string, heading: string, text: string, signature = '') {
   return shell('journey', heading, mailText(`${hello(name)} ${esc(text)}`) + (signature ? mailText(esc(signature)) : '') + mailButton(CONFIG.appUrl, 'أكمل رحلتي'), text.slice(0, 140));
+}
+
+// تنبيه تكتبه الإدارة (broadcast.ts): كل سطر فقرة، والزر إلى قسم في المنصة أو بلا زر
+export function broadcastMail(name: string | null, title: string, body: string, button: { label: string; href: string } | null) {
+  const [first, ...rest] = body.split(/\n+/).filter(Boolean);
+  return shell('journey', title, mailText(`${hello(name)} ${bdi(first)}`) + rest.map((x) => mailText(bdi(x))).join('') + mailText('— فريق برنامج القادة')
+    + (button ? mailButton(button.href, button.label) : ''), body.slice(0, 140));
 }
 
 // ملاحظة أو تنبيه أو إشادة مرئية للمشارك (observations.ts): النص نفسه الذي تعرضه بطاقته في الموقع
@@ -1574,6 +1583,7 @@ export const MAIL_GALLERY: { key: string; family: MailFamily; label: string; sub
     html: () => nudgeMail('سارة', STUCK_MAIL_SUBJECT, stuckMailText({ step: 'assessment_doing', answered: 42, total: 63 })!, '— فريق برنامج القادة') },
   { key: 'retake', family: 'journey', label: 'طلب إعادة قياس تحديد المستوى', subject: RETAKE_MAIL_SUBJECT, html: () => retakeMail('سارة', retakeText('effort', 35)) },
   { key: 'observation', family: 'journey', label: 'تنبيه أو ملاحظة مرئية للمشارك', subject: 'تنبيه في رحلتك: غياب عن جلسة توجيه', html: () => observationMail('سارة', 'غياب عن جلسة توجيه', 'سُجّل غيابك عن جلسة التوجيه يوم الأحد 15 نوفمبر. إن كان لديك عذر فأخبر مستشارك. ويحدد فريق البرنامج موعدًا بديلًا، أو تحجزه من رحلتك إن ظهر لك زر الحجز.') },
+  { key: 'broadcast', family: 'journey', label: 'تنبيه تكتبه الإدارة', subject: 'تغيّر موعد ورشة التأسيس', html: () => broadcastMail('سارة', 'تغيّر موعد ورشة التأسيس', 'نُقلت ورشة التأسيس إلى يوم الثلاثاء.\nالمكان كما هو، ولا يلزمك تسجيل جديد.', { label: 'افتح رحلتي', href: CONFIG.appUrl }) },
   { key: 'certificate', family: 'journey', label: 'صدور شهادة الإتمام بنجاح', subject: 'شهادة إتمامك بنجاح برنامج القادة', html: () => certificateMail('سارة', `${CONFIG.appUrl}/v/MI-LDR-2026-SAMPLE`) },
   { key: 'final-extend', family: 'journey', label: 'قرار ختامي: يُمدَّد', subject: FINAL_MAIL_SUBJECT.extend, html: () => finalDecisionMail('سارة', 'extend', 'أكمل فصل المخاطر في وثيقة المبادرة.') },
   { key: 'final-fail', family: 'journey', label: 'قرار ختامي: لم يجتز', subject: FINAL_MAIL_SUBJECT.fail, html: () => finalDecisionMail('سارة', 'fail', null) },

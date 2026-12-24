@@ -39,7 +39,8 @@ export const ALERT_INDEX = Object.freeze(Object.fromEntries(ALERTS.map((a) => [a
 const known = (k) => Object.hasOwn(ALERT_INDEX, k);
 
 // مواضيع خارج الجدول لأنها ليست من تنبيهات المشارك التي تُضبط: تأكيد الاتفاق رسالة لمديره، واطلاع الجهة موقوف بقرار المالك 2026-12-01
-export const FIXED_TOPICS = Object.freeze({ 'agreement-confirm': 'email', 'org-access': 'off' });
+// وتنبيه الإدارة قناته يختارها كاتبه عند كل إرسال (broadcast.js)، فلا تُضبط من الجدول
+export const FIXED_TOPICS = Object.freeze({ 'agreement-confirm': 'email', 'org-access': 'off', broadcast: 'email', 'broadcast-platform': 'platform' });
 
 /** قناة التنبيه الآن: المحفوظ إن كان مسموحًا، وإلا افتراضه. غير المدرج في المنصة وحدها @param {string} key @param {any} rows */
 export function alertChannel(key, rows = null) {
