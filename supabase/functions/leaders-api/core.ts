@@ -21,6 +21,7 @@ import { mailPlan, prefsUrl, unsubHeaders, unsubToken, unsubUrl, verifyUnsubToke
 import { shouldHold } from './decision-queue.js';
 import { BLOCKING_MAILED_ACTION, blockingKey, isBlockingRef, threadHeaders, withinWindow } from './blocking-mail.js';
 import { mailTypeOf } from './mail-catalog.js';
+import type { MailStop } from './mail-delivery.ts';
 import { alertChannel, ALERTS, FIXED_TOPICS } from './participant-alerts.js';
 import { excerptOf, messageBrief, MAIL_REPLY_TO } from '../_shared/mail.ts';
 import { WORKSHOP_NO_HALL_NOTE } from './features.js';
@@ -334,6 +335,8 @@ export type NotifyInput = {
   recipient?: MailRecipient | null; about?: string | null; mail?: boolean; actionUntil?: string | null;
   // note: false بريد بلا إشعار في مركز الرسائل («البريد وحده» في broadcast.ts)، وكتم صاحبه ورابط إيقافه كما هما
   note?: boolean;
+  // stop: يُسأل حين يُقرَّر البريد وحده (mail-delivery.ts): عنوان مرتد أو سقف يوم الشخص يوقف البريد ويبقى الإشعار
+  stop?: ((cap: boolean) => Promise<MailStop | null>) | null;
 };
 export async function notify(n: NotifyInput) {
   const audience = n.category ? mailAudience(n.category) : null;
@@ -343,7 +346,7 @@ export async function notify(n: NotifyInput) {
 
 // مهلة عدّ الإشعار المطابق إعادةً لا رسالة جديدة (notifyParticipant)
 export const NOTE_REPEAT_MS = 10 * 60e3;
-async function notifyParticipant({ to = '', subject, html, category, ref = null, mail = true, actionUntil = null, note: keep = true }: NotifyInput) {
+async function notifyParticipant({ to = '', subject, html, category, ref = null, mail = true, actionUntil = null, note: keep = true, stop = null }: NotifyInput) {
   const plan = mailPlan(category, []);
   if (!plan.notify || !category) return passThrough(html);
   // المشارك بعنوانه كما كان
@@ -352,6 +355,7 @@ async function notifyParticipant({ to = '', subject, html, category, ref = null,
   const pref = await db.from('participant_mail_prefs').select('muted').eq('participant_id', p.id).maybeSingle();
   if (pref.error) return { send: true, html, headers: undefined };
   const decided = mail ? mailPlan(category, pref.data?.muted || []) : { notify: true, send: false, headers: false };
+  let why = decided.send && stop ? await stop(true) : null;
   const title = String(subject || '').slice(0, 300);
   const brief = messageBrief(html, title).excerpt;
   // الإشعار نفسه (المرجع والفئة والعنوان والمقتطف) في مهلة قصيرة إعادةٌ للبريد نفسه بعد تعذّر أو نداء مكرر، لا رسالة ثانية:
@@ -359,17 +363,19 @@ async function notifyParticipant({ to = '', subject, html, category, ref = null,
   const recent = ref ? await db.from('participant_notifications').select('id, excerpt').eq('participant_id', p.id).eq('category', category).eq('ref', ref).eq('title', title)
     .gte('created_at', new Date(Date.now() - NOTE_REPEAT_MS).toISOString()).limit(5) : null;
   const repeat = !recent?.error && ((recent?.data || []) as any[]).some((x) => (x.excerpt ?? null) === (brief ?? null));
-  if (keep && !repeat) {
+  if ((keep || why) && !repeat) {
+    let kept = false;
     // عنصر «ينتظرك» للمشارك (participant-waiting.js): المهلة على الصف نفسه، ويُغلقه resolveNotes بالمرجع حين ينجز العمل.
     // قبل عمود action_until يُكتب الإشعار بلاه كما كان
     const extras: Record<string, unknown>[] = actionUntil && ref ? [{ action_until: actionUntil }, {}] : [{}];
     for (const extra of extras) {
-      const note = await db.from('participant_notifications').insert({ participant_id: p.id, category, title, excerpt: brief, ref, emailed: decided.send, ...extra });
-      if (!note.error) break;
+      const note = await db.from('participant_notifications').insert({ participant_id: p.id, category, title, excerpt: brief, ref, emailed: decided.send && !why, ...extra });
+      if (!note.error) { kept = true; break; }
       console.error('participant_notifications insert:', note.error);
     }
+    if (!kept) why = null;   // لا إشعار في المنصة: لا يُوقف البريد فيضيع
   }
-  if (!decided.send) return { send: false, html, headers: undefined };
+  if (!decided.send || why) return { send: false, why, html, headers: undefined };
   const token = await unsubToken(CONFIG.pepper, p.id, category);
   return { send: true, html: withPrefsFooter(html, prefsUrl(CONFIG.appUrl, category)), headers: unsubHeaders(unsubUrl(CONFIG.url, token), MAIL_REPLY_TO) };
 }
@@ -383,7 +389,7 @@ async function holdForQueue(expertId: string, ref: string | null, delivery: unkn
   } catch (e) { console.error('decision queue hold:', (e as Error)?.message || e); return false; }
 }
 // بريد الخبير والمنسق: صاحبه من recipient وحده (لا بحث بالعنوان)، وفئته لجمهوره
-async function notifyStaff({ subject, html, category, ref = null, recipient = null, about = null, mail = true, actionUntil = null }: NotifyInput, audience: 'expert' | 'coordinator') {
+async function notifyStaff({ subject, html, category, ref = null, recipient = null, about = null, mail = true, actionUntil = null, stop = null }: NotifyInput, audience: 'expert' | 'coordinator') {
   if (!category || !recipient || recipient.kind !== audience || !/^[0-9a-f-]{36}$/i.test(String(recipient.id || ''))) return passThrough(html);
   const plan = mailPlan(category, [], audience);
   if (!plan.notify && mail) return passThrough(html);
@@ -392,7 +398,10 @@ async function notifyStaff({ subject, html, category, ref = null, recipient = nu
   let pref: any = await db.from('participant_mail_prefs').select('muted, delivery').eq(col, recipient.id).maybeSingle();
   if (pref.error) pref = await db.from('participant_mail_prefs').select('muted').eq(col, recipient.id).maybeSingle();
   if (pref.error) return passThrough(html);   // قبل الترحيل 20261129130000: كما كان
-  const decided = mail ? mailPlan(category, pref.data?.muted || [], audience) : { notify: true, send: false, headers: false };
+  let decided = mail ? mailPlan(category, pref.data?.muted || [], audience) : { notify: true, send: false, headers: false };
+  // عنوان الخبير المرتد: العنصر في «ينتظرك» بلا بريد. ولا سقف لعمله
+  const why = decided.send && plan.notify && audience === 'expert' && stop ? await stop(false) : null;
+  if (why) decided = { ...decided, send: false };
   // طابور القرار (decision-queue.js): عنصر «ينتظرك» لخبير فُعّل له الطابور وتفضيله غير «فوري لكل عنصر» يُكتب في صندوقه
   // كما هو ويُمسك بريده الفوري (mail_held_at)، فيخرج في بريد مجمّع بالعدد (decision-queue.ts decisionSweep)
   const hold = decided.send && audience === 'expert' && !!actionUntil && await holdForQueue(recipient.id, ref, pref.data?.delivery);
@@ -419,7 +428,7 @@ async function notifyStaff({ subject, html, category, ref = null, recipient = nu
     if (!note.error) { if (hold && i === 0) return { send: false, held: true, html, headers: undefined }; break; }
     console.error(`participant_notifications insert (${hold && i === 0 ? 'held' : 'staff'}):`, note.error);
   }
-  if (!decided.send) return { send: false, html, headers: undefined };
+  if (!decided.send) return { send: false, why, html, headers: undefined };
   if (!decided.headers) return { ...passThrough(html), ...(thread ? { headers: thread, mailed } : {}) };
   const token = await unsubToken(CONFIG.pepper, recipient.id, category, audience);
   return { send: true, html: withPrefsFooter(html, prefsUrl(CONFIG.appUrl, category, audience), audience === 'coordinator' ? STAFF_MESSAGES_TEXT.coordinator.mailFooter : undefined), headers: { ...unsubHeaders(unsubUrl(CONFIG.url, token), MAIL_REPLY_TO), ...(thread || {}) }, mailed };
@@ -522,7 +531,7 @@ export async function alertRows(): Promise<Record<string, string>> {
   } catch (e) { console.error('participant alerts read:', (e as Error)?.message || e); return {}; }
 }
 export const ACTION_NEEDS_REF = 'actionUntil يلزمه noteRef يُغلق به الإشعار عند إنجاز العمل';
-export async function sendMail(to: string, subject: string, html: string, attachments: MailAttachment[] = [], { kind = 'notify', category = null, ref = null, purpose = null, expiresAt = null, force = false, queue = true, recipient = null, about = null, noteRef = null, actionUntil = null, topic = null, type = null, note = true }: { note?: boolean; topic?: string | null; type?: string | null; kind?: MailKind; category?: MailCategory | null; ref?: string | null; purpose?: string | null; expiresAt?: string | null; force?: boolean; queue?: boolean; recipient?: MailRecipient | null; about?: string | null; noteRef?: string | null; actionUntil?: string | null } = {}): Promise<void | 'queued' | 'held' | 'muted'> {
+export async function sendMail(to: string, subject: string, html: string, attachments: MailAttachment[] = [], { kind = 'notify', category = null, ref = null, purpose = null, expiresAt = null, force = false, queue = true, recipient = null, about = null, noteRef = null, actionUntil = null, topic = null, type = null, note = true }: { note?: boolean; topic?: string | null; type?: string | null; kind?: MailKind; category?: MailCategory | null; ref?: string | null; purpose?: string | null; expiresAt?: string | null; force?: boolean; queue?: boolean; recipient?: MailRecipient | null; about?: string | null; noteRef?: string | null; actionUntil?: string | null } = {}): Promise<void | 'queued' | 'held' | 'muted' | MailStop> {
   if (isDemoMail(to)) { console.info('leaders-api: mail to the demo account skipped:', subject); return; }
   if (actionUntil && !noteRef) throw new Error(ACTION_NEEDS_REF);
   const policy = mailTopicPolicy(topic, topic ? await alertRows() : null);
@@ -533,11 +542,14 @@ export async function sendMail(to: string, subject: string, html: string, attach
   }
   let headers: Record<string, string> | undefined;
   let mailed: string | null = null;
+  // نوع الرسالة من الفهرس الواحد (mail-catalog.js) لعدّ «رحلة البريد»، أو صريحًا ممن يعرفه (type)
+  const mailType = type ?? mailTypeOf({ kind, category, topic, ref, noteRef, subject });
   if (kind !== 'code' && kind !== 'alert') {
-    const prep = await notify({ to, subject, html, category, ref: noteRef ?? ref, recipient, about, actionUntil, note });
+    const stop = force ? null : async (cap: boolean) => await (await import('./mail-delivery.ts')).mailStop(to, { mailType, expiresAt, attachments }, cap);
+    const prep = await notify({ to, subject, html, category, ref: noteRef ?? ref, recipient, about, actionUntil, note, stop });
     // كتمها صاحبها: في مركز رسائله وحده ('muted' لمن يقول للمرسل ما خرج فعلًا). أو أُمسكت لطابور القرار: تخرج في البريد
     // المجمّع ('held' لمن يجمع الإمساك، renotifyOrphans). وما حدّث إشعارًا قائمًا بلا بريد (coalesced) كما كان
-    if (!prep.send) { const q = prep as { held?: boolean; coalesced?: boolean }; return q.held ? 'held' : q.coalesced ? undefined : 'muted'; }
+    if (!prep.send) { const q = prep as { held?: boolean; coalesced?: boolean; why?: MailStop | null }; return q.held ? 'held' : q.coalesced ? undefined : q.why ?? 'muted'; }
     html = prep.html; headers = prep.headers; mailed = (prep as { mailed?: string | null }).mailed ?? null;
   }
   if (!CONFIG.resendKey) {
@@ -548,8 +560,6 @@ export async function sendMail(to: string, subject: string, html: string, attach
   }
   // مفتاح واحد للرسالة المنطقية: يحمله النداء المباشر، ويصير معرّف صفها في الطابور إن دخلته، فتحمله كل إعادة (mail.ts)
   const mailId = crypto.randomUUID();
-  // نوع الرسالة من الفهرس الواحد (mail-catalog.js) لعدّ «رحلة البريد»، أو صريحًا ممن يعرفه (type)
-  const mailType = type ?? mailTypeOf({ kind, category, topic, ref, noteRef, subject });
   const r = await sendCounted(db, to, subject, html, { kind, source: 'leaders-api', ref, cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, attachments, purpose, force, ...(headers ? { headers } : {}), mailType, idempotencyKey: mailId, alert: alertOps });
   if (r.ok) { await recordBlockingMail(mailed); return; }
   if (r.reason === 'mail_cap' || r.reason === 'mail_share') {

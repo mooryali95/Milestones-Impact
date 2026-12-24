@@ -9,7 +9,7 @@ import { requireVisible, visibilityOfParticipant } from './visibility.ts';
 import { sendNudges, type Sender } from './nudges.ts';
 import { firstName } from './hall.js';
 import { claimRows, withClaim } from './audit-claim.ts';
-import { CONTACT_ACTIONS, CONTACT_AR, CONTACT_FAILED_ACTIONS, CONTACT_LIMITS, CONTACT_WINDOW_MS, cleanMessage, cleanSession, isRoomLink, linkHost, messageSubject, recordedAr, sessionMovedSubject, sessionSlot, sessionSubject, sessionWhenAr, unsavedAr } from './contact.js';
+import { CONTACT_ACTIONS, CONTACT_AR, CONTACT_FAILED_ACTIONS, CONTACT_LIMITS, CONTACT_WINDOW_MS, cleanMessage, cleanSession, isRoomLink, linkHost, messagedAr, messageSubject, platformOnly, recordedAr, sessionMovedSubject, sessionSlot, sessionSubject, sessionWhenAr, unsavedAr } from './contact.js';
 import { journeyFor } from './participant.ts';
 import { dropQueued, sessionConfig, sessionIcs, sessionPlace } from './session-mails.ts';
 import { inProgram } from './logic.js';
@@ -64,7 +64,7 @@ export async function message(e: any, b: Body) {
   let sent: Awaited<ReturnType<typeof sendMail>>;
   await claimed('message', e, pid, { expert_id: e.id, chars: String(m.text).length },
     async () => { sent = await sendMail(p.email, messageSubject(e.full_name), html, [], { category: 'experts', ref: `participant:${pid}` }); });
-  return { success: true, message: sent! === 'muted' ? CONTACT_AR.muted : CONTACT_AR.sent };
+  return { success: true, message: messagedAr(sent!) };
 }
 
 // ── الجلسة المقترحة بموعد: جلسة محجوزة في رحلته ──
@@ -144,19 +144,19 @@ export async function proposeSession(e: any, b: Body) {
   const html = shell(`أهلًا ${firstName(p.full_name)}`, body);
   const after = { expert_id: e.id, starts_at: s.starts_at, link: s.link, note: s.note, request_id: requestId, ...(kept ? { session_id: kept.id, requirement_id: kept.requirement_id, session: kept.did } : {}) };
   if (!kept) {
-    let muted = false;
-    await claimed('session', e, pid, after, async () => { muted = await sendMail(p.email, sessionSubject(e.full_name), html, [], { category: 'experts', ref: `participant:${pid}` }) === 'muted'; });
+    let muted: ReturnType<typeof platformOnly> = null;
+    await claimed('session', e, pid, after, async () => { muted = platformOnly(await sendMail(p.email, sessionSubject(e.full_name), html, [], { category: 'experts', ref: `participant:${pid}` })); });
     return { success: true, recorded: false, message: unsavedAr(slot ? (slot === 'none' ? 'noItem' : slot as Exclude<Unsaved, 'none'>) : 'linkOnly', muted) };
   }
   // الحد قبل الكتابة، والجلسة قبل بريدها: تعذّر البريد لا يُسقط جلسة سُجّلت، ويُقال للخبير ليراسله بنفسه
-  let mail: 'sent' | 'queued' | 'failed' | 'muted' = 'sent';
+  let mail: 'sent' | 'queued' | 'failed' | 'muted' | 'bounced' | 'capped' = 'sent';
   await claimed('session', e, pid, after, async () => {
     const row = await kept.write();
     if (moved) await dropQueued(row.id);
     const ics = sessionIcs(row, { who: e.full_name, place, joinUrl: row.join_url || null });
     try {
       const sent = await sendMail(p.email, moved ? sessionMovedSubject(e.full_name) : sessionSubject(e.full_name), html, [ics], { category: 'experts', ref: row.id, expiresAt: row.starts_at });
-      if (sent === 'queued' || sent === 'muted') mail = sent;
+      mail = sent === 'queued' ? 'queued' : platformOnly(sent) ?? 'sent';
     } catch (err) { mail = 'failed'; console.error('session proposal mail', row.id, (err as Error).message); }
   });
   return { success: true, recorded: true, session_id: kept.id, message: recordedAr(kept.did, mail) };

@@ -20,7 +20,7 @@ export const BROADCAST_TARGET = Object.freeze({
   messages: { label: 'مركز رسائله', button: 'افتح رسائلي', tab: 'messages' },
 });
 export const BROADCAST_RESULT = Object.freeze({
-  sent: 'خرج بريده', queued: 'بريده ينتظر الحصة', platform: 'في المنصة', muted: 'أوقف هذا البريد', failed: 'تعذّر',
+  sent: 'خرج بريده', queued: 'بريده ينتظر الحصة', platform: 'في المنصة', muted: 'أوقف هذا البريد', bounced: 'بريده مرتد: في المنصة وحدها', capped: 'بلغ حد يومه: في المنصة وحدها', failed: 'تعذّر',
 });
 export const BROADCAST_SKIP = Object.freeze({
   inactive: 'موقوف أو منسحب', test: 'حساب اختبار', merged: 'مدموج في حساب آخر', no_email: 'بلا بريد', muted: 'أوقف بريد «تحديثات رحلتك»',
@@ -63,7 +63,7 @@ export function skipReason(p, { kind, channel, muted = false }) {
 
 /** أعداد السجل من نتائج مستلميه، وما بقي بلا نتيجة pending */
 export function tallyResults(rows = []) {
-  const out = { sent: 0, queued: 0, platform: 0, muted: 0, failed: 0, pending: 0 };
+  const out = { sent: 0, queued: 0, platform: 0, muted: 0, bounced: 0, capped: 0, failed: 0, pending: 0 };
   for (const r of rows) out[r.result && has(out, r.result) ? r.result : 'pending']++;
   return out;
 }

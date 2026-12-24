@@ -13,7 +13,7 @@ import { MAIL_TYPES } from '../../../supabase/functions/leaders-api/mail-catalog
 
 const DEF = SETTINGS.participant_alerts;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const NUMS = ['gap_days', 'never_max'];
+const NUMS = ['gap_days', 'never_max', 'day_max'];
 // رسائل الخدمة: ما يصل المشارك بالبريد ولا موضوع له يُضبط، من فهرس البريد نفسه
 export const SERVICE_MAIL = MAIL_TYPES.filter((t) => t.audience === 'participant' && t.layer !== 'platform' && !t.topics.length && !t.key.endsWith('-other')).map((t) => t.label);
 
