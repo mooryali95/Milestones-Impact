@@ -480,7 +480,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
             'في نهاية كل باب سؤال تأمل واختبار قصير يوثّقان قراءتك في رحلتك تلقائيًا.',
             'يحفظ الكتاب موضعك، فتعود إليه على هذا الجهاز من حيث توقفت.',
           ]} /></div>
-          <div className="br-bk br-home">
+          <div className={`br-bk br-home${appendix || partKey !== resume?.dimension ? ' pick' : ''}`}>
             <section className="br-art" style={{ backgroundImage: `url("${kept ? chapterImage(kept.id) || partImage(kept.dimension) : coverImage}")` }}>
               {resume && (
                 <div className="br-cap">
