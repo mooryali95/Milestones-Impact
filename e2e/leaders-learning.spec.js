@@ -126,11 +126,41 @@ test('الكتاب: قارئ الشاشة يُدل على النسخة النص�
   await page.getByRole('button', { name: 'ابدأ القراءة' }).click();
   const sheet = page.getByRole('img', { name: 'لماذا هذه المنهجية؟' });
   await expect(sheet).toBeVisible();
-  await expect(sheet).toHaveAccessibleDescription('صفحة الباب مرسومة صورةً لا يقرؤها قارئ الشاشة. لقراءة نصه افتح «نسخة PDF شخصية» أعلى الكتاب، ففيها أبوابك كلها نصًا في نافذة جديدة.');
-  await expect(page.getByRole('button', { name: /نسخة PDF شخصية/ })).toBeVisible();
+  await expect(sheet).toHaveAccessibleDescription('صفحة الباب مرسومة صورةً لا يقرؤها قارئ الشاشة. لقراءة نصه افتح «نزّل نسختك» أعلى الكتاب، ففي ملفها أبوابك كلها نصًا.');
+  await expect(page.getByRole('button', { name: 'نزّل نسختك' })).toBeVisible();
   for (const t of ['أبعاد المعلم الخمسة', 'المعلم الذي لا يرتبط بالمسار الحرج', 'توقيت: متى تُطرح الأسئلة']) {
     expect(await page.locator('body').evaluate((el, s) => el.textContent.includes(s), t)).toBe(false);
   }
+});
+
+// ── نسخته ملفًا (2026-12-24): الملف ينزل بضغطة، والتعذّر لا يستهلك نسخة ──
+test('نسختك من الكتاب: تعذّر ثم إعادة بالرقم نفسه، وملف ينزل باسمه بحجمه وصفحاته', async ({ page }) => {
+  let bad = true;
+  await page.route('**/__pdf/pdf', (route) => (bad
+    ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"code":"render"}' })
+    : route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4\n<</Type /Pages\n/Count 101 >>' })));
+  const calls = await signedIn(page, (b, srv) => {
+    if (b.action === 'pdf.ticket') return { success: true, pdf: { url: `${APP}__pdf`, ticket: 't' } };
+    if (b.action === 'handbook.export') return { success: true, book: { ref: 'MI-BK-20261224-ABCDE', issued_at: '2026-12-24T09:00:00Z', name: 'سارة', email: 's@example.com', chapters: [{ id: 'c1', dimension: 'milestone', title: 'مدخل', md: 'نص' }], tools: [], tool_pages: [] } };
+    return srv.reply(b);
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(APP);
+  await page.locator('[data-tour="nav-handbook"]').locator('visible=true').first().click();
+  await page.getByRole('button', { name: 'نزّل نسختك' }).click();
+  await expect(page.getByRole('heading', { name: 'نسختك من الكتاب' })).toBeFocused();
+  await expect(page.getByRole('radio', { name: /للطباعة والحاسوب/ })).toBeChecked();
+  await page.getByRole('button', { name: 'جهّز الملف' }).click();
+  await expect(page.getByRole('alert')).toContainText('تعذّر تجهيز الملف الآن');
+  await expect(page.getByRole('button', { name: 'افتح صفحة الطباعة بدلًا منه' })).toBeVisible();
+  bad = false;
+  const file = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'حاول مرة أخرى' }).click();
+  await file;
+  await expect(page.locator('.bc-state')).toContainText('نزل الملف على جهازك. 101 صفحة');
+  expect(calls.filter((c) => c.action === 'handbook.export').map((c) => c.ref)).toEqual(['', 'MI-BK-20261224-ABCDE']);
+  await page.getByRole('button', { name: 'الكتاب', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'نزّل نسختك' })).toBeVisible();
 });
 
 // ── الحضور ──

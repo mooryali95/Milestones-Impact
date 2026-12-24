@@ -506,7 +506,7 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'handbook.chapter': (p, b, _s, ctx) => P.handbookChapter(p, b, ctx),
   'handbook.preview': (p) => P.handbookPreview(p),
   'handbook.complete': (p, b) => P.handbookComplete(p, b),
-  'handbook.export': (p, _b, _s, ctx) => P.handbookExport(p, ctx),
+  'handbook.export': (p, b, _s, ctx) => P.handbookExport(p, ctx, b),
   // صفحات الأدوات (تصور استقبال الأدوات v2، T2): خلف features.tools ومفتاحي الرؤية
   'tools.get': (p, b) => TL.toolsGet(p, b),
   'tools.index': (p) => TL.toolsIndex(p),

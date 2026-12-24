@@ -17,7 +17,7 @@ import CH_MANIFEST from '../../assets/book/chapters/manifest.json';
 // نصوص طبعة الجزء («عن هذا الجزء» و«يتكامل مع»): ملف محتوى واحد تعرضه مسودات الكتاب الأم على لجنة المحتوى
 import PARTS_TEXT from '../../../supabase/content/handbook/parts.json';
 import { C, esc, isoDay } from './doc.js';
-import { BOOK_COUNT_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { BOOK_COUNT_AR, BOOK_RIGHTS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 // نص داخل سلسلة CSS (content: "…"): الكيانات لا تُفك داخل <style>، فلا esc هنا بل حذف ما يكسر السلسلة
 const cssStr = (v) => String(v ?? '').replace(/[\\"\n\r<>]/g, ' ');
 
@@ -163,6 +163,8 @@ export const mdHtml = (md) => layout(parseMd(md)).map(blockHtml).join('');
 export const partImage = (key) => PART_IMG[key] || COVER_IMG;
 export const coverImage = COVER_IMG;
 export { chapterImg as chapterImage };
+// لملف الكتاب الجاهز (book-file.js): المحلل والترميز نفسهما، فلا نص يختلف بين الملف ونافذة الطباعة
+export { chapterBody, inline as inlineHtml, FW_LINE as frameworkLine, LOGO_INV as logoInverted, ORD as PART_ORDINALS };
 
 // تعريف كل إطار كما ورد في القسم التمهيدي من الكتاب (عام، لا يخص مسارًا)
 const FW_LINE = {
@@ -348,7 +350,7 @@ ${toolPages}
   <div class="lg">${LOGO}</div>
   <p>انتهت ${book.edition ? esc(book.edition) : 'النسخة الشخصية'} من كتاب القائد · ${BOOK_COUNT_AR.chapters(total)}</p>
   <p>صدرت لـ ${esc(book.name)} في ${esc(fmt(book.issued_at))} برقم <bdi dir="ltr">${esc(book.ref)}</bdi></p>
-  <p>هذا المحتوى ملكية فكرية لـ <bdi dir="ltr">Milestone Impact</bdi>، ومرخص لصاحب النسخة للاستخدام الشخصي فقط، ولا يُنشر ولا يُشارك مع أي طرف آخر.</p>
+  <p>${BOOK_RIGHTS_AR.replace('Milestone Impact', '<bdi dir="ltr">Milestone Impact</bdi>')}</p>
 </section>
 ${backCover(book)}
 </main>
@@ -360,8 +362,8 @@ function docHead(book) {
   const mark = `${book.name} · ${book.email} · ${book.ref}`;
   const wm = encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='560' height='320'><text x='280' y='160' text-anchor='middle' direction='rtl' transform='rotate(-28 280 160)' font-family='Noto Sans, Arial' font-size='14' fill='${C.graphite}' fill-opacity='.045'>${esc(mark)}</text></svg>`);
   return `
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@200;300;400&family=Noto+Sans:wght@200;300;400&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="${abs('/fonts/fonts.css')}">
 <style>
 @page { size: A4; margin: 22mm 22mm 22mm;
   @top-right { content: "كتاب القائد"; font: 300 7pt "Noto Kufi Arabic", sans-serif; color: ${C.gold}; }

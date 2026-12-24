@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════
-// تسليم البريد (المرحلة ج من تصور التنبيهات): قراءة الحالة من المزوّد كل ساعة، وإيقاف البريد إلى المرتد، وسقف الشخص اليومي
+// تسليم البريد (المرحلة ج من تصور التنبيهات): الحالة من إشعار المزوّد الفوري (أو قراءة ساعية بمفتاح يقرأ)، وإيقاف البريد إلى المرتد، وسقف الشخص اليومي
 // ════════════════════════════════════════════════════════════════
 // المصدر الواحد سجل البريد leaders.mail_events (عمود delivery). لا عنوان يُحفظ: كل سؤال عن عنوان ببصمته (addressHash).
 // قبل الترحيل 20261224130000 لا حالة تُقرأ ولا عنوان يُوقف، والبريد كما كان. وأي تعذّر في القراءة يمضي بالبريد ولا يحجبه.
@@ -8,7 +8,7 @@ import { requireWrite } from './admin.ts';
 import type { Admin } from './admin.ts';
 import { addressHash } from '../_shared/mail.ts';
 import { mailDayStart } from '../_shared/mail-budget.js';
-import { capApplies, cappedCount, DELIVERY_BAD, DELIVERY_OPEN, stoppedBy, storedDelivery } from './mail-delivery.js';
+import { capApplies, cappedCount, DELIVERY_BAD, DELIVERY_OPEN, hookDelivery, stoppedBy, storedDelivery, verifySvix, weakerThan } from './mail-delivery.js';
 
 // deno-lint-ignore no-explicit-any
 type Row = Record<string, any>;
@@ -49,7 +49,33 @@ export async function mailStop(to: string, m: { mailType?: string | null; expire
   } catch (e) { console.error('mail stop:', (e as Error)?.message || e); return null; }
 }
 
-// ── 2. المهمة الساعية: حالة ما خرج في آخر ثلاثة أيام ولم تُحسم، الأقدم قراءةً أولًا ──
+// ── 2. إشعار المزوّد الفوري (leaders-hooks?p=resend): مفتاح المنصة يبقى للإرسال وحده ──
+const hookSecret = () => (Deno.env.get('LEADERS_RESEND_WEBHOOK_SECRET') || '').trim();
+export const hookReady = () => !!hookSecret();
+export const hookUrl = () => `${CONFIG.url.replace(/\/$/, '')}/functions/v1/leaders-hooks?p=resend`;
+const HOOK_MAX = 100_000;
+export const HOOK_WAIT = { ms: 1500 };
+/** حساب المزوّد مشترك بين مشاريع المالك، فيصل هنا بريدها كله: ما لا رقم له في سجلنا يُردّ عليه بالقبول، ولا يُحفظ ولا يُكتب في سجل */
+export async function deliveryWebhook(raw: string, headers: Headers) {
+  const secret = hookSecret();
+  if (!secret) throw new Fail('webhook secret missing', 503, 'config');
+  if (raw.length > HOOK_MAX) throw new Fail('payload too large', 413, 'payload');
+  if (!await verifySvix(secret, raw, headers)) throw new Fail('bad signature', 401, 'signature');
+  let ev: unknown;
+  try { ev = JSON.parse(raw); } catch { throw new Fail('bad payload', 400, 'payload'); }
+  const hit = hookDelivery(ev);
+  if (!hit) return { success: true };
+  // الشرط في التحديث نفسه، فإشعاران متزامنان لا يكتب أضعفهما فوق أقواهما
+  const write = async () => must(await db.from('mail_events').update({ delivery: hit.delivery, delivery_at: new Date().toISOString() })
+    .eq('resend_id', hit.id).or(`delivery.is.null,delivery.in.(${weakerThan(hit.delivery).join(',')})`).select('id')) as Row[];
+  if ((await write()).length) return { success: true };
+  const known = must(await db.from('mail_events').select('id').eq('resend_id', hit.id).limit(1)) as Row[];
+  // قد يسبق الإشعار كتابة صف الرسالة بعد إرسالها، فتُعاد المحاولة مرة
+  if (!known.length) { await new Promise((ok) => setTimeout(ok, HOOK_WAIT.ms)); await write(); }
+  return { success: true };
+}
+
+// ── 3. المهمة الساعية (تعمل بمفتاح يقرأ وحده): حالة ما خرج في آخر ثلاثة أيام ولم تُحسم، الأقدم قراءةً أولًا ──
 export const SWEEP_LIMIT = 30;
 const SWEEP_MS = 15_000, GAP_MS = 350, WINDOW_MS = 3 * 864e5, SETTLE_MS = 5 * 60_000;
 export async function deliverySweep({ limit = SWEEP_LIMIT, gap = GAP_MS } = {}) {
@@ -74,7 +100,7 @@ export async function deliverySweep({ limit = SWEEP_LIMIT, gap = GAP_MS } = {}) 
   return { checked, bounced };
 }
 
-// ── 3. القائمة في مركز البريد، و«أعد المحاولة» ──
+// ── 4. القائمة في مركز البريد، و«أعد المحاولة» ──
 /** العناوين الموقوفة الآن: آخر ارتداد لكل بصمة. null: قبل الترحيل */
 async function stopped(): Promise<Row[] | null> {
   const bad = await db.from('mail_events').select(`${COLS}, subject, to_domain`).in('delivery', [...DELIVERY_BAD]).is('delivery_cleared_at', null).order('created_at', { ascending: false }).limit(500);
@@ -118,7 +144,7 @@ export async function retryBounced(a: Admin, b: Row) {
   return { success: true };
 }
 
-// ── 4. حالة تسليم التنبيه في سجله: رسالته في mail_events بنوعها ومرجع صاحبها وعنوانها، الأولى بعد وقت الإرسال ──
+// ── 5. حالة تسليم التنبيه في سجله: رسالته في mail_events بنوعها ومرجع صاحبها وعنوانها، الأولى بعد وقت الإرسال ──
 export async function broadcastDelivery(items: Row[]) {
   const none = (_x: Row, _pid: string): string | null => null;
   const mailed = items.filter((x) => x.channel !== 'platform');

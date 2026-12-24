@@ -645,3 +645,26 @@ Deno.test('الانتظار: الفصل الأول قراءة فقط بلا تق
     assert(ACTION_GATES.program.has('handbook.complete') && ACTION_GATES.program.has('handbook.ping'));
   } finally { w.restore(); }
 });
+
+// نسخة الكتاب (2026-12-24): إعادة المحاولة أو المقاس الآخر بالرقم نفسه لا يستهلكان من حصة اليوم، ورقم غيره لا يفتح له شيئًا
+Deno.test('نسخة الكتاب: رقم النسخة نفسه يُعاد بلا إصدار جديد، وبعد ثلاث يُرفض الجديد ويبقى المعاد', async () => {
+  const w = await world();
+  try {
+    w.tables.handbook_modules = [{ id: 'hm-1', dimension: 'milestone', chapter_key: 'ch1', sort: 1, title_ar: 'باب', body_md: 'نص', min_level: 'beginner', reflection_ar: null }];
+    w.tables.handbook_exports = []; w.tables.handbook_progress = []; w.tables.reading_progress = [];
+    const first = await w.call('approved', 'handbook.export');
+        assertEquals([first.success, w.tables.handbook_exports.length], [true, 1]);
+    const ref = first.book.ref;
+    const again = await w.call('approved', 'handbook.export', { ref });
+    assertEquals([again.book.ref, again.book.issued_at, w.tables.handbook_exports.length], [ref, new Date(w.tables.handbook_exports[0].created_at).toISOString(), 1]);
+    await w.call('approved', 'handbook.export', { ref: 'MI-BK-20260101-AAAAA' });
+    await w.call('approved', 'handbook.export');
+    assertEquals(w.tables.handbook_exports.length, 3);
+    const over = await w.call('approved', 'handbook.export');
+    assertEquals([over.success, w.tables.handbook_exports.length], [false, 3]);
+    assertEquals((await w.call('approved', 'handbook.export', { ref })).success, true);
+    // رقم نسخة غيره إصدار جديد له هو، لا نسخة غيره
+    const other = await w.call('paid', 'handbook.export', { ref });
+    assert(other.success && other.book.ref !== ref);
+  } finally { w.restore(); }
+});

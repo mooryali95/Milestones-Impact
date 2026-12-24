@@ -14,7 +14,8 @@ import { alertChannelOk } from './readiness.js';
 import { BUDGET_AR, dailySeries, deliveryAr, diagnose, mailBudget, mailtoUrl, nextFreeAt, queueEta, tally } from './mail-center.js';
 import { mailTypeOf } from './mail-catalog.js';
 import { participantByEmail } from './account-emails.ts';
-import { bouncedView, resend } from './mail-delivery.ts';
+import { DELIVERY_OPEN, HOOK_EVENTS } from './mail-delivery.js';
+import { bouncedView, hookReady, hookUrl, resend } from './mail-delivery.ts';
 
 type Body = Record<string, any>;
 const isId = (v: unknown) => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v);
@@ -23,7 +24,7 @@ const isId = (v: unknown) => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)
 // ── المزوّد (Resend): حالة النطاق والحصة كما يعلنها، وحالة تسليم رسالة. مفتاح للإرسال وحده يُعيد «غير متاح» ──
 async function providerStatus() {
   const r = await resend('/domains');
-  if (!r.ok) return { readable: false, reason: r.status === 401 || r.status === 403 ? 'مفتاح المزوّد للإرسال وحده: حالة النطاق والتسليم تُقرأ بمفتاح كامل الصلاحية' : 'تعذّرت قراءة المزوّد الآن', domains: [], quota: r.headers, usage: null };
+  if (!r.ok) return { readable: false, reason: r.status === 401 || r.status === 403 ? 'مفتاح المزوّد للإرسال وحده، وهو الأسلم. حالة النطاق تُرى في لوحة المزوّد.' : 'تعذّرت قراءة المزوّد الآن', domains: [], quota: r.headers, usage: null };
   const sender = String(CONFIG.mailFrom).match(/@([^>\s]+)/)?.[1]?.toLowerCase() || '';
   const domains = ((r.body?.data || []) as any[]).map((d) => ({ name: d.name, status: d.status, region: d.region || null, sender: sender === String(d.name).toLowerCase() || sender.endsWith(`.${String(d.name).toLowerCase()}`) }));
   // استهلاك الحساب كما يعدّه المزوّد نفسه (يشمل ما أُرسل من خارج المنصة)، إن أتاحه المفتاح
@@ -86,6 +87,8 @@ export async function center(a: Admin) {
     series: dailySeries(recent, 14),
     queue: (queue as any[]).map((m) => ({ ...m, last_error: queueLastError(m.last_error), to_email: writer ? m.to_email : null, state: m.gave_up_at ? (m.last_error === 'cancelled' ? 'cancelled' : m.last_error === 'stale' ? 'stale' : 'gave_up') : 'waiting',
       ...(m.gave_up_at ? {} : hold.has(m.id) ? { held: true } : { eta: eta[m.id]?.at ?? null, eta_expires: !!eta[m.id]?.expires }) })),
+    // حالة التسليم: إشعار المزوّد الفوري، أو قراءة ساعية إن كان المفتاح يقرأ
+    delivery: { hook: hookReady(), url: hookUrl(), secret: 'LEADERS_RESEND_WEBHOOK_SECRET', events: HOOK_EVENTS, last_at: recent.reduce((m: string | null, e: any) => (e.delivery_at && (!m || e.delivery_at > m) ? e.delivery_at : m), null) },
     lost, bounced, provider, retention_days: RETENTION_DAYS, traceable: recent.length === 0 || recent.some((e: any) => 'to_hash' in e),
     // سلاك أو الرابط، أيهما يكفي (readiness.js)
     alert_channel: alertChannelOk((k: string) => !!Deno.env.get(k)),
@@ -102,7 +105,7 @@ export async function trace(a: Admin, b: Body) {
   if (!isEmail(email)) throw new Fail('اكتب عنوان بريد صحيحًا');
   const h = await addressHash(email);
   const [ev, person, expert, coord, counts, waiting] = await Promise.all([
-    db.from('mail_events').select('id, created_at, kind, source, status, resend_id, subject, ref').eq('to_hash', h).order('created_at', { ascending: false }).limit(40),
+    db.from('mail_events').select('*').eq('to_hash', h).order('created_at', { ascending: false }).limit(40),
     participantByEmail(email, 'id, full_name, status, phone, last_login_at'),
     // journey-guard: من صاحب البريد في مركز البريد، هوية لا ترشيح
     db.from('experts').select('id, full_name').eq('email', email).maybeSingle().then((r: any) => r.data),
@@ -111,20 +114,21 @@ export async function trace(a: Admin, b: Body) {
     db.from('mail_queue').select('id, created_at, subject, kind').eq('to_email', email).is('sent_at', null).is('gave_up_at', null).order('created_at', { ascending: false }).limit(10).then((r: any) => r.data || []),
   ]);
   const traceable = !ev.error;
-  const events = (ev.data || []) as any[];
-  // حالة التسليم عند المزوّد لآخر خمس رسائل خرجت
+  const events = ((ev.data || []) as any[]).map(({ id, created_at, kind, source, status, resend_id, subject, ref, delivery }) => ({ id, created_at, kind, source, status, resend_id, subject, ref, stored: delivery ?? null }));
+  // حالة التسليم من سجلنا، وما لم يُحسم فيه يُسأل عنه المزوّد لآخر خمس رسائل إن كان المفتاح يقرأ
   const delivery: Record<string, string> = {};
+  for (const e of events) if (e.resend_id && e.stored && e.stored !== 'unknown') delivery[e.resend_id] = e.stored;
   let deliveryReadable = true;
-  for (const e of events.filter((x) => x.status === 'sent' && x.resend_id).slice(0, 5)) {
+  for (const e of events.filter((x) => x.status === 'sent' && x.resend_id).slice(0, 5).filter((x) => !x.stored || DELIVERY_OPEN.includes(x.stored))) {
     const r = await resend(`/emails/${encodeURIComponent(e.resend_id)}`);
     if (r.ok && r.body?.last_event) delivery[e.resend_id] = String(r.body.last_event);
     else if (r.status === 401 || r.status === 403) { deliveryReadable = false; break; }
   }
   const budget = mailBudget(counts ?? {}, CONFIG.mailDailyCap);
   return {
-    success: true, email, traceable, delivery_readable: deliveryReadable,
+    success: true, email, traceable, delivery_readable: deliveryReadable || hookReady(),
     account: { participant: person ? { id: person.id, full_name: person.full_name, status: person.status, phone: person.phone || null, last_login_at: person.last_login_at } : null, expert: expert ? { full_name: expert.full_name } : null, coordinator: coord ? { full_name: coord.full_name } : null },
-    events: events.map((e) => ({ ...e, delivery: e.resend_id && delivery[e.resend_id] ? { event: delivery[e.resend_id], label: deliveryAr(delivery[e.resend_id])[0], tone: deliveryAr(delivery[e.resend_id])[1] } : null })),
+    events: events.map(({ stored: _s, ...e }) => ({ ...e, delivery: e.resend_id && delivery[e.resend_id] ? { event: delivery[e.resend_id], label: deliveryAr(delivery[e.resend_id])[0], tone: deliveryAr(delivery[e.resend_id])[1] } : null })),
     waiting, diagnosis: diagnose({ events, delivery, known: !!(person || expert || coord), budget, traceable }),
   };
 }

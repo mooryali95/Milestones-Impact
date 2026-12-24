@@ -7,6 +7,40 @@ export const DELIVERY_OPEN = Object.freeze(['sent', 'queued', 'scheduled', 'deli
 export const storedDelivery = (ev) => (ev === 'opened' || ev === 'clicked' ? 'delivered' : ev ? String(ev).slice(0, 30) : null);
 const conclusive = (e) => e.delivery === 'delivered' || DELIVERY_BAD.includes(e.delivery);
 
+// ── إشعار المزوّد الفوري (webhook) ──
+// ما يُطلب من المزوّد إرساله، وغيره يُتجاهل: الفتح والضغط لا يلزمان فلا يُطلبان
+export const HOOK_EVENTS = Object.freeze(['email.delivered', 'email.bounced', 'email.complained', 'email.suppressed', 'email.delivery_delayed', 'email.failed']);
+// الأقوى يغلب أيًّا كان ترتيب الوصول: الإشعارات قد تتأخر أو تتكرر
+const RANK = ['unknown', 'queued', 'scheduled', 'sent', 'delivery_delayed', 'failed', 'delivered', 'suppressed', 'bounced', 'complained'];
+/** الحالات التي تحل محلها هذه الحالة @param {string} delivery */
+export const weakerThan = (delivery) => RANK.slice(0, Math.max(0, RANK.indexOf(delivery)));
+/** الحالة ورقم الرسالة من جسم الإشعار، أو null لما لا يعنينا. ارتداد مؤقت (صندوق ممتلئ) لا يوقف العنوان، فيُكتب «فشل»
+ * @param {any} ev @returns {{ id: string, delivery: string } | null} */
+export function hookDelivery(ev) {
+  const id = ev?.data?.email_id;
+  if (!HOOK_EVENTS.includes(ev?.type) || typeof id !== 'string' || !id || id.length > 100) return null;
+  const delivery = ev.type.slice('email.'.length);
+  return { id, delivery: delivery === 'bounced' && ev.data.bounce?.type === 'Transient' ? 'failed' : delivery };
+}
+export const HOOK_SKEW_S = 300;
+const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+/** توقيع Svix: HMAC-SHA256 لـ«المعرّف.الوقت.الجسم»، ووقته في خمس دقائق. قد يحمل أكثر من توقيع أثناء تدوير السر
+ * @param {string} secret @param {string} raw @param {Headers} headers */
+export async function verifySvix(secret, raw, headers, now = Date.now()) {
+  const id = headers.get('svix-id'), t = headers.get('svix-timestamp') || '', sigs = headers.get('svix-signature') || '';
+  if (!secret || !id || !/^\d{1,12}$/.test(t) || Math.abs(now / 1000 - Number(t)) > HOOK_SKEW_S) return false;
+  try {
+    const key = await crypto.subtle.importKey('raw', bytes(secret.trim().replace(/^whsec_/, '')), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+    const body = new TextEncoder().encode(`${id}.${t}.${raw}`);
+    for (const s of sigs.split(' ').slice(0, 5)) {
+      const [v, b64] = s.split(',');
+      // crypto.subtle.verify يقارن بزمن ثابت
+      if (v === 'v1' && b64 && await crypto.subtle.verify('HMAC', key, bytes(b64), body)) return true;
+    }
+  } catch { /* سر أو توقيع ليس base64 */ }
+  return false;
+}
+
 /** هل العنوان موقوف: آخر رسالة حُسم أمرها ارتدّت، ولم تُعد الإدارة المحاولة بعدها. يعيد صفها أو null
  * @param {any[]} rows صفوف عنوان واحد من mail_events */
 export function stoppedBy(rows = []) {
