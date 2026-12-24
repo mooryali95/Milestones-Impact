@@ -55,7 +55,7 @@ test('«العمل اليومي» ظاهر دائمًا، والبقية تحت 
   for (const [i, g] of ['العمل اليومي', ...REST].entries()) await expect(nav.getByRole('group').nth(i)).toHaveAttribute('aria-label', g);
   for (const g of REST) await expect(nav.getByRole('group', { name: g }).locator('.la-tab-group-label')).toHaveText(g);
   await expect(items('المتابعة')).toHaveText([/الرؤية الشاملة/, /جدول التقدم/, /التحليل العام/, /الشهادات/]);
-  await expect(items('المحتوى')).toHaveText([/الرحلة والمتطلبات/, /كتاب القائد/, /الكتاب الأم/, /بنك المحتوى/, /مختبر القائد/, /أسئلة القياس/, /المستويات والتسكين/, /المسارات الـ27/]);
+  await expect(items('المحتوى')).toHaveText([/الرحلة والمتطلبات/, /كتاب القائد/, /الكتاب الأم/, /بنك المحتوى/, /مختبر القائد/, /أسئلة القياس/, /المستويات والتسكين/, /إثبات المستوى/, /المسارات الـ27/]);
   await expect(items('التشغيل')).toHaveText([/قوالب البريد/, /صحة المنصة/, /المساعد الذكي/, /الإعدادات العامة/]);
   // الأقسام المخفية عن المستخدمين في مجموعة «تجريبي» أخيرة، بشارة باهتة ونقطة كل قسم
   await expect(nav.getByRole('group', { name: 'تجريبي' }).locator('.la-trial-chip')).toHaveText('تجريبي');
