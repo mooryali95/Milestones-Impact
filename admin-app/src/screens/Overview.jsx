@@ -17,7 +17,10 @@ import { useInbox } from '../pending.js';
 import { LoadError } from '../ui.jsx';
 import { attentionRows, deskNote, exceptionRows, HEALTH_HREF, STRIP_MAX, todayNumbers } from '../today.js';
 import { IDLE_DAYS, IDLE_HREF, idleCount, orgsAr } from '../matrix.js';
-import { cohortLine, contactsAr, lateRepliesAr, stuckAr } from '../home.js';
+import { cohortLine, contactsAr, lateRepliesAr, stuckAr, todayRows } from '../home.js';
+import { leftAr } from '../contacts.js';
+import { riyadhDay, riyadhTime } from '../dates.js';
+import { StagePage } from '../Stage.jsx';
 import { HomeQueue, HomeStage } from './HomeStage.jsx';
 import { SCORECARD_HREF, useRead } from './OverviewBoard.jsx';
 
@@ -50,8 +53,8 @@ function useToday() {
 function AttentionRow({ x }) {
   return (
     <li className={x.level} data-key={x.key} data-kind={x.kind} data-src={x.source}>
-      <p>{x.level === 'bad' && <em>عاجل: </em>}{x.text}</p>
-      <a className="home-act" href={x.href}>{x.act || (x.where === 'افتحه' ? 'افتحه' : `افتح ${x.where}`)}</a>
+      <p>{x.level === 'bad' && <em className="stg-late">عاجل: </em>}{x.text}</p>
+      <a className="stg-act" href={x.href}>{x.act || (x.where === 'افتحه' ? 'افتحه' : `افتح ${x.where}`)}</a>
     </li>
   );
 }
@@ -87,18 +90,18 @@ function Attention({ d, t, stuck, contacts, contactsLate, orgs, orgsLoaded, canW
   const toHealth = hidden.every((x) => x.source === 'health');
   const moreAr = hidden.length === 1 ? 'وأمر آخر' : `و${hidden.length} أخرى`;
   return (
-    <section className="home-att" aria-labelledby="home-att-h" aria-busy={loading || undefined}>
+    <section className="home-att stg-sec" aria-labelledby="home-att-h" aria-busy={loading || undefined}>
       <h2 id="home-att-h">انتبه إلى</h2>
       {loading ? <ul aria-hidden="true">{[0, 1].map((i) => <li key={i}><span className="sk" /></li>)}</ul>
         : <ul role="list" id="home-att-list">{shown.map((x) => <AttentionRow key={x.key} x={x} />)}</ul>}
-      {!loading && !rows.length && !failed && <p className="home-note">لا شيء الآن.</p>}
+      {!loading && !rows.length && !failed && <p className="stg-note">لا شيء الآن.</p>}
       {hidden.length > 0 && (toHealth
-        ? <a className="home-act" href={HEALTH_HREF}>{moreAr}</a>
-        : <button type="button" className="home-act" onClick={() => { setAll(true); setFocusAt(shown.length); }}>{moreAr}</button>)}
+        ? <a className="stg-act" href={HEALTH_HREF}>{moreAr}</a>
+        : <button type="button" className="stg-act" onClick={() => { setAll(true); setFocusAt(shown.length); }}>{moreAr}</button>)}
       {failed && <LoadError message={deskNote(t)} onRetry={onRetry} />}
-      {note && <p className="home-note" role="status">{note}</p>}
+      {note && <p className="stg-note" role="status">{note}</p>}
       {/* عدد متوقفي المصفوفة لا يُعرف قبل فتحها في هذه الجلسة (matrix.js)، فالرابط بلا رقم */}
-      {!m && !loading && <a className="home-act quiet" href={IDLE_HREF()}>الجهات المتوقفة في مصفوفة التأثير</a>}
+      {!m && !loading && <a className="stg-act quiet" href={IDLE_HREF()}>الجهات المتوقفة في مصفوفة التأثير</a>}
     </section>
   );
 }
@@ -110,11 +113,11 @@ const moreCohortsAr = (n) => (n === 1 ? 'ودفعة أخرى' : n === 2 ? 'ود�
 function Cohorts({ d, onRetry }) {
   const rows = (d?.success ? d.cohorts || [] : []).map(cohortLine).filter((r) => r.of > 0);
   return (
-    <section className="home-coh" aria-labelledby="home-coh-h" aria-busy={!d || undefined}>
-      <div className="home-coh-h"><h2 id="home-coh-h">تقدم الدفعات</h2><a className="home-act" href="#/leaders/analytics">التحليل الكامل</a></div>
+    <section className="home-coh stg-sec" aria-labelledby="home-coh-h" aria-busy={!d || undefined}>
+      <div className="stg-h"><h2 id="home-coh-h">تقدم الدفعات</h2><a className="stg-act" href="#/leaders/analytics">التحليل الكامل</a></div>
       {!d && <ul aria-hidden="true">{[0, 1].map((i) => <li key={i}><span className="sk" /></li>)}</ul>}
       {d && !d.success && <LoadError message={d.message} onRetry={onRetry} />}
-      {d?.success && !rows.length && <p className="home-note">{SCORECARD_AR.empty}</p>}
+      {d?.success && !rows.length && <p className="stg-note">{SCORECARD_AR.empty}</p>}
       {rows.length > 0 && <ul role="list">{rows.slice(0, COHORTS).map((r) => (
         <li key={r.id} data-cohort={r.id}>
           <a className="home-row" href={SCORECARD_HREF.stage(r.id)}>{r.name}{r.org && `، ${r.org}`}</a>
@@ -122,7 +125,22 @@ function Cohorts({ d, onRetry }) {
           <small><bdi>{r.n}</bdi> من <bdi>{r.of}</bdi> بعد القبول</small>
         </li>
       ))}</ul>}
-      {rows.length > COHORTS && <a className="home-act" href="#/leaders/analytics">{moreCohortsAr(rows.length - COHORTS)}</a>}
+      {rows.length > COHORTS && <a className="stg-act" href="#/leaders/analytics">{moreCohortsAr(rows.length - COHORTS)}</a>}
+    </section>
+  );
+}
+
+// ── «اليوم»: ما له ساعة اليوم. الجلسات من admin.today، ومهلة الرد من طلبات التواصل ──
+function Today({ t, next }) {
+  const rows = todayRows(t, next, { day: riyadhDay, timeAr: riyadhTime, leftAr });
+  if (!t && !rows.length) return <section className="home-day" aria-labelledby="home-day-h" aria-busy="true"><h2 id="home-day-h">اليوم</h2><span className="sk" /></section>;
+  // الجلسات لم تُقرأ: لا يُقال «لا شيء اليوم»، وسبب التعذر في «انتبه إلى»
+  if (!rows.length && !(t?.success && Array.isArray(t.sessions_today))) return null;
+  return (
+    <section className="home-day" aria-labelledby="home-day-h">
+      <h2 id="home-day-h">اليوم</h2>
+      {rows.length ? <ul role="list" className="stg-tl">{rows.map((r) => <li key={r.key}><span className="stg-at"><bdi>{r.time}</bdi></span><span><a href={r.href}>{r.text}</a>{r.sub && <small>{r.sub}</small>}</span></li>)}</ul>
+        : <p className="stg-m">لا جلسات ولا مهل اليوم.</p>}
     </section>
   );
 }
@@ -145,14 +163,14 @@ export default function Overview({ orgs, orgsLoaded, onPerson, pending, canWrite
   return (
     <div className="home">
       <HomeStage d={inbox} nums={todayNumbers(inbox, null)} name={session.load()?.user?.name} canWrite={canWrite} onRetry={reload} />
-      <div className="home-in">
-        <div className="home-work">
-          <HomeQueue d={inbox} canWrite={canWrite} onPerson={onPerson} />
-          <Attention d={d} t={today} stuck={score?.success ? score.stuck_total ?? (score.stuck || []).length : 0} contacts={pending?.contacts || 0} contactsLate={pending?.contactsLate || 0}
-            orgs={orgs} orgsLoaded={orgsLoaded !== false} canWrite={canWrite} onRetry={retryToday} />
-        </div>
+      <StagePage sideLabel="اليوم وما يحتاج الانتباه" side={<>
+        <Today t={today} next={pending?.contactsNext} />
+        <Attention d={d} t={today} stuck={score?.success ? score.stuck_total ?? (score.stuck || []).length : 0} contacts={pending?.contacts || 0} contactsLate={pending?.contactsLate || 0}
+          orgs={orgs} orgsLoaded={orgsLoaded !== false} canWrite={canWrite} onRetry={retryToday} />
+      </>}>
+        <HomeQueue d={inbox} canWrite={canWrite} onPerson={onPerson} />
         <Cohorts d={score} onRetry={() => setN((x) => x + 1)} />
-      </div>
+      </StagePage>
     </div>
   );
 }

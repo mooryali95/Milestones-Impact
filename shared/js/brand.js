@@ -12,4 +12,6 @@ export const BRAND = {
   muted: '#4A6A72', 'muted-mid': '#5B7178', 'muted-cool': '#5E6E78', 'muted-light': '#62717B', 'muted-soft': '#6B7C80', 'muted-pale': '#6E8085', 'muted-faint': '#8A9AA0', 'muted-ghost': '#9AA9AD',
   line: '#E5E1D6', 'line-soft': '#EEE8DC', 'line-strong': '#CFC8B8', 'line-cool': '#DCE2E1', 'line-faint': '#C8D0D6',
   clay: '#9A7060', umber: '#6B4E3D',
+  // مشهد لوحة الإدارة: عمق القائمة، وضوء المشهد، والمتأخر على الداكن
+  night: '#061A20', teal: '#1C4A55', ember: '#F0A08A',
 };

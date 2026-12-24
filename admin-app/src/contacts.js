@@ -1,6 +1,6 @@
 // منطق طلبات التواصل بلا واجهة، ليُختبر وحده
 import { applyFilters, sortRows } from './filters.js';
-import { awaitsReply, LATE_HOURS, replyLate, waitedHours } from '../../supabase/functions/_shared/contact-due.js';
+import { awaitsReply, LATE_HOURS, replyBy, replyLate, waitedHours } from '../../supabase/functions/_shared/contact-due.js';
 import { daysAr, daysSince } from './dates.js';
 export const STATUS_AR = { new: 'جديد', read: 'مقروء', replied: 'تم الرد', archived: 'مؤرشف' };
 export const INTEREST_AR = {
@@ -29,6 +29,19 @@ export function awaitingAr(r, now = new Date()) {
 }
 /** ما لم يُرد عليه وتأخر، لعدّاد القائمة وسطر الرئيسية */
 export const lateContacts = (rows, now = new Date()) => (rows || []).filter((r) => isLate(r, now)).length;
+
+/** أقرب مهلة رد لم تفت بعد: صاحبها ولحظتها، وnull حين لا طلب في وقته */
+export function nextReply(rows, now = new Date()) {
+  const due = (rows || []).filter((r) => awaitsReply(r) && !isLate(r, now)).map((r) => ({ name: r.name || '', at: replyBy(r) })).filter((x) => x.at != null);
+  return due.length ? due.reduce((a, b) => (b.at < a.at ? b : a)) : null;
+}
+/** «بقيت 55 دقيقة»، «بقيت ساعتان»: ما بقي حتى لحظة، بساعات الحائط */
+export function leftAr(at, now = Date.now()) {
+  const m = Math.max(1, Math.round((at - now) / 60000));
+  if (m < 60) return m === 1 ? 'بقيت دقيقة' : m === 2 ? 'بقيت دقيقتان' : `بقيت ${m} ${m <= 10 ? 'دقائق' : 'دقيقة'}`;
+  const h = Math.round(m / 60);
+  return h === 1 ? 'بقيت ساعة' : h === 2 ? 'بقيت ساعتان' : `بقيت ${h} ${h <= 10 ? 'ساعات' : 'ساعة'}`;
+}
 
 // حقول الفلترة وأعمدة الفرز لشريط الفلترة الموحد (FilterBar): تعريف واحد للشاشة وللاختبار
 export const CONTACT_FIELDS = [

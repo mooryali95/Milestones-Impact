@@ -422,7 +422,7 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
   const advIds = [...new Set([...(cohorts.data || []).map((c: any) => c.advisor_expert_id), ...(orgs.data || []).map((o: any) => o.default_advisor_expert_id)].filter(Boolean))] as string[];
   const [sess, advs] = await Promise.all([
     // الجلسات الفعّالة الحديثة والقادمة، وبلا دفعة كذلك (تعمّ الدفعات)، ثم sessionsFor لكل دفعة: القاعدة الواحدة
-    db.from('workshop_sessions').select(await sessionCols('cohort_id, active, starts_at, ends_at')).eq('active', true).or(`starts_at.is.null,starts_at.gte.${new Date(Date.now() - 60 * 864e5).toISOString()}`).limit(5000),
+    db.from('workshop_sessions').select(await sessionCols('id, title_ar, cohort_id, active, starts_at, ends_at')).eq('active', true).or(`starts_at.is.null,starts_at.gte.${new Date(Date.now() - 60 * 864e5).toISOString()}`).limit(5000),
     // journey-guard: اسم المستشار المعيَّن للعرض، والتعيين نفسه يحرسه journeyApproved عند الحفظ
     advIds.length ? db.from('experts').select('id, full_name, status, roles').in('id', advIds) : Promise.resolve({ data: [] as any[] }),
   ]);

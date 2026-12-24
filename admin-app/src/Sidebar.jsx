@@ -12,16 +12,16 @@ import { usePhoneUi } from './mobile-ui.js';
 import { navigate } from './route.js';
 import { useHeadHeight } from './head-height.js';
 import { announceSection, navProgram, useFlags } from './nav-state.js';
-import { boardOf, FEATURE_TABS, groupOpen, navGroups, navReady, navTab, resolveTab, TAB_LABEL, tabAllowed, TRIAL_GROUP } from './leaders-tabs.js';
+import { boardOf, FEATURE_TABS, moreOpen, navGroups, navReady, navTab, resolveTab, TAB_LABEL, tabAllowed, TRIAL_GROUP } from './leaders-tabs.js';
 import { BrandMark, Icon, NAV_ICON } from './nav-icons.jsx';
 import { ADMIN_NAV_AR } from '../../supabase/functions/leaders-api/labels.js';
 
-// سياقات خارج تطبيق القادة. «طلبات التواصل» في «اليوم» لأنها مما ينتظر الرد، والبقية «المنصات الأخرى»
+// سياقات خارج تطبيق القادة. «طلبات التواصل» مع العمل اليومي لأنها مما ينتظر الرد، والبقية «المنصات الأخرى»
 const CONTACTS = ['contacts', 'طلبات التواصل'];
 export const PLATFORMS = [['matrix', 'مصفوفة التأثير'], ['planner', 'المخطِّط'], ['sspdf', 'SSPDF', 'en'], ['visits', 'زيارات الموقع'], ['ecosystem', 'المنظومة']];
-// حال كل مجموعة تُحفظ لهذا المتصفح. المفتاح v3 لأن أسماء المجموعات وافتراضيها تغيّرا
-const GROUPS_KEY = 'la.nav.groups.v3';
-const readGroups = () => { try { const v = JSON.parse(localStorage.getItem(GROUPS_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+// فتح «كل الأقسام» وطيها يُحفظ لهذا المتصفح
+const MORE_KEY = 'la.nav.more.v1';
+const readMore = () => { try { return localStorage.getItem(MORE_KEY) === '1'; } catch { return false; } };
 // أربعة أقسام في متناول الإبهام على الهاتف، والخامس «المزيد» يفتح القائمة كلها
 const BOTTOM = [['overview', 'الرئيسية'], ['participants', 'المشاركون'], ['capstones', 'المبادرات'], ['programs', 'الدفعات']];
 
@@ -48,8 +48,9 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
   const headRef = useRef(null);
   useHeadHeight(headRef);
 
-  const [saved, setSaved] = useState(readGroups);
-  const toggleGroup = (g, open) => setSaved((prev) => { const n = { ...prev, [g]: !open }; try { localStorage.setItem(GROUPS_KEY, JSON.stringify(n)); } catch { /* اختياري */ } return n; });
+  const [saved, setSaved] = useState(readMore);
+  const more = moreOpen(tab || ctx, saved);
+  const toggleMore = () => { const n = !more; setSaved(n); try { localStorage.setItem(MORE_KEY, n ? '1' : '0'); } catch { /* اختياري */ } };
 
   // قائمة «المزيد» في طبقة الهاتف: طبقة فوق المحتوى تُطوى بالاختيار وبلمسة خارجها وبـ Escape (ويعود التركيز إلى زرها)
   const [open, setOpen] = useState(false);
@@ -80,26 +81,21 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
   const goCtx = (c) => { setOpen(false); onContext(c); };
 
   const ctxTab = ([k, l, lang], badge) => (
-    <button key={k} type="button" className={`ctx-tab${ctx === k ? ' active' : ''}`} data-ctx={k} aria-current={ctx === k ? 'page' : undefined} onClick={() => goCtx(k)}>
+    <button key={k} type="button" className={`ctx-tab${ctx === k ? ' active' : ''}${k === 'contacts' ? ' side-pack' : ''}`} data-ctx={k} aria-current={ctx === k ? 'page' : undefined} onClick={() => goCtx(k)}>
       <Icon name={NAV_ICON[k]} /><span className="side-t" lang={lang}>{l}</span>{badge}
     </button>
   );
   const item = (k) => (
-    <button key={k} type="button" className={tab === k ? 'on' : ''} aria-current={tab === k ? (inside ? 'true' : 'page') : undefined} onClick={() => go(k)}>
+    <button key={k} type="button" className={`${tab === k ? 'on' : ''}${k === 'participants' ? ' side-pack' : ''}`} aria-current={tab === k ? (inside ? 'true' : 'page') : undefined} onClick={() => go(k)}>
       <Icon name={NAV_ICON[k]} /><span className="side-t">{TAB_LABEL[k]}</span>
       {hiddenOf(k) && <span className="ft-hidden-dot" title="مخفي عن المستخدمين"><span className="sr-only">مخفي عن المستخدمين</span></span>}
       <Badge b={tabBadge(pending, k)} />
     </button>
   );
-  // عنوان المجموعة يطويها ويفتحها، ومجموعة القسم المفتوح لا تُطوى. ما ينتظر يبقى ظاهرًا على العنوان وهي مطوية، ويُضم وصفه المسموع
-  // إلى اسم الزر (aria-label يحجب ما في داخله عن قارئ الشاشة). في قائمة الهاتف كل الأقسام ظاهرة، فالعنوان نص لا زر
-  const group = (g, isOpen, gb, children, face = g) => (
-    <div key={g} className={`la-tab-group${isOpen || phoneUi ? '' : ' shut'}${g === TRIAL_GROUP ? ' la-tab-group-trial' : ''}`} role="group" aria-label={g}>
-      {phoneUi ? <span className="la-tab-group-label" aria-hidden="true">{face}</span> : (
-        <button type="button" className="la-tab-group-label" aria-label={gb?.n ? `مجموعة ${g}، ${badgeLabel(gb.n, gb.late, gb.partial)}` : `مجموعة ${g}`} aria-expanded={isOpen} onClick={() => toggleGroup(g, isOpen)}>
-          <span className="side-t">{face}</span>{!isOpen && <Badge b={gb} />}<Icon name="chevron" className="side-chev" />
-        </button>
-      )}
+  // المجموعة: عنوان هادئ وبنودها. «العمل اليومي» بلا عنوان مرئي، واسمه مسموع
+  const group = (g, children, face = g, className = '') => (
+    <div key={g} className={`la-tab-group${className}`} role="group" aria-label={g}>
+      {face && <span className="la-tab-group-label" aria-hidden="true">{face}</span>}
       {children}
     </div>
   );
@@ -113,7 +109,9 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
   const name = user.name || user.email;
   const roleAr = ROLE_LABELS[role] || '—';
   const logout = <button type="button" className="dash-logout" onClick={onLogout}><Icon name="exit" /><span className="side-t">خروج</span></button>;
-  const platformsOpen = groupOpen(ADMIN_NAV_AR.platforms, PLATFORMS.map(([k]) => k), ctx, saved);
+  const [daily, ...rest] = navGroups(hiddenOf).map(([g, keys]) => [g, keys.filter((k) => tabAllowed(k, owner) && navReady(k, !!flags, tab))]);
+  // ما ينتظر في المطوي يبقى ظاهرًا على عنوانه، ووصفه المسموع في اسم الزر (aria-label يحجب ما في داخله عن قارئ الشاشة)
+  const under = more ? null : groupBadge(pending, rest.flatMap(([, keys]) => keys));
 
   return (
     <aside className={`adm-side ctx-bar${board ? ' is-board' : ''}${phoneUi && open ? ' is-open' : ''}`}>
@@ -136,21 +134,19 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
       </header>
 
       {!board && (
-        <div className="side-menu" id="la-nav" ref={menuRef}>
+        <div className={`side-menu${more || phoneUi ? '' : ' shut'}`} id="la-nav" ref={menuRef}>
           <nav className={`${inLeaders ? 'la-tabs ' : ''}la-tabs-grouped${phoneUi && open ? ' open' : ''}`} aria-label="أقسام تطبيق القادة">
-            {navGroups(hiddenOf).map(([g, keys], i) => {
-              const shown = keys.filter((k) => tabAllowed(k, owner) && navReady(k, !!flags, tab));
-              if (!shown.length) return null;
-              const isOpen = groupOpen(g, i === 0 ? [...keys, 'contacts'] : keys, tab || ctx, saved);
-              // المجموعة المطوية مجموع بنودها، و«طلبات التواصل» منها
-              const gb = isOpen ? null : groupBadge(pending, keys.filter((k) => tabAllowed(k, owner)));
-              const sum = !isOpen && i === 0 && contacts.n ? { n: (gb?.n || 0) + contacts.n, late: (gb?.late || 0) + contacts.late, partial: !!gb?.partial } : gb;
-              return group(g, isOpen, sum, <>{shown.map(item)}{i === 0 && ctxTab(CONTACTS, <Badge b={contacts} className="ctx-badge" />)}</>,
-                g === TRIAL_GROUP ? <StatusChip status="trial" labels={{ trial: g }} tones={{}} className="la-trial-chip" /> : g);
-            })}
+            {group(daily[0], daily[1].flatMap((k) => [k === 'payments' && ctxTab(CONTACTS, <Badge b={contacts} className="ctx-badge" />), item(k)]), null, ' side-daily')}
+            {!phoneUi && (
+              <button type="button" className="la-tab-group-label side-more" aria-label={under?.n ? `${ADMIN_NAV_AR.more}، ${badgeLabel(under.n, under.late, under.partial)}` : ADMIN_NAV_AR.more} aria-expanded={more} onClick={toggleMore}>
+                <Icon name="more" /><span className="side-t">{ADMIN_NAV_AR.more}</span><Badge b={under} /><Icon name="chevron" className="side-chev" />
+              </button>
+            )}
+            {rest.filter(([, keys]) => keys.length).map(([g, keys]) => group(g, keys.map(item),
+              g === TRIAL_GROUP ? <StatusChip status="trial" labels={{ trial: g }} tones={{}} className="la-trial-chip" /> : g, ` side-rest${g === TRIAL_GROUP ? ' la-tab-group-trial' : ''}`))}
           </nav>
           <nav className="side-platforms" aria-label="السياق">
-            {group(ADMIN_NAV_AR.platforms, platformsOpen, null, PLATFORMS.map((p) => ctxTab(p, null)))}
+            {group(ADMIN_NAV_AR.platforms, PLATFORMS.map((p) => ctxTab(p, null)), ADMIN_NAV_AR.platforms, ' side-rest')}
           </nav>
           {phoneUi && <div className="side-foot"><div className="dash-user"><div className="dash-user-name">{name}</div><div className="dash-user-role">{roleAr}</div></div>{logout}</div>}
         </div>

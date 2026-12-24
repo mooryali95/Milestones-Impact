@@ -1,6 +1,6 @@
 /* رئيسية الإدارة (Overview.jsx وHomeStage.jsx)، وما بابه منها: القائمة الكاملة والمتوقفون. صفحة مؤلَّفة بلا بطاقات ولا إطارات:
    مشهد داكن بفعل بارز واحد، ثم أسطر تفصلها خطوط رفيعة. الأحمر للمتأخر والعاجل وحدهما. الألوان والمقاسات رموز */
-.home, .wait { --h1: 4px; --h2: 8px; --h3: 12px; --h4: 16px; --h5: 24px; --h6: 32px; --h7: 48px; --h8: 76px; --h-tap: 44px; --h-side: 40px; --h-num: 42px;
+.home, .wait { --h1: 4px; --h2: 8px; --h3: 12px; --h4: 16px; --h5: 24px; --h6: 32px; --h7: 48px; --h8: 76px; --h-tap: 44px; --h-gem-t: -64px; --h-gem-b: -36px;
   color: var(--brand-ink-text); font-family: var(--font-ar); font-size: var(--fs-body); line-height: 1.8; }
 #screen-dashboard:has(.home, .wait) { background-color: var(--brand-cream-faint); }
 :is(.home, .wait) :is(h2, h3, p, ul) { margin: 0; }
@@ -9,9 +9,6 @@
 :is(.home, .wait) :focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
 :is(.home, .wait) small { font-size: var(--fs-sm); color: var(--brand-muted); }
 .home em { font-style: normal; color: var(--st-bad); }
-/* العنوان في المشهد نفسه، وh1 الصفحة مسموع وحده */
-.home-body { max-width: none; padding: 0; }
-.home-body > .page-header { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
 
 /* الفعل النصي: ذهبي داكن بمساحة لمس كاملة */
 .home-act, .back-home { display: inline-flex; align-items: center; gap: var(--h2); min-height: var(--h-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-weight: 600; text-align: start; text-decoration: none; }
@@ -19,56 +16,52 @@
 .home-act:hover, .back-home:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
 .home-act.quiet { color: var(--brand-muted); font-weight: 400; }
 
-/* ── المشهد ── */
-.home-stage { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) 290px; align-items: center; min-height: 272px; padding: 0 var(--h-side); background: var(--brand-graphite); color: var(--brand-mist-dark); }
-.home-stage::before { content: ''; position: absolute; width: 720px; height: 600px; inset-inline-end: -120px; top: -170px; background: radial-gradient(closest-side, rgba(var(--rgb-brand-copper), .2), transparent); pointer-events: none; }
-.home-stage > * { position: relative; }
+/* ── المشهد: التحية، والماسة يصعد فيها الذهب مع ما أُنجز ── */
 .home-hi span { white-space: nowrap; }
 .home-hi span::before { content: '، '; }
-.home-stage h2 { color: var(--ui-on-fill); font-size: var(--fs-mega); font-weight: 300; line-height: 1.45; text-wrap: balance; font-variant-numeric: tabular-nums; }
-.home-sub { min-height: 29px; }
-.home-sub a { color: var(--st-bad-dark); text-decoration: none; }
-.home-sub a:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
-.home .home-gold { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; margin-top: var(--h4); padding: 0 var(--h6); border: 0; background: var(--brand-copper); color: var(--ui-text-graphite); font-weight: 600; text-decoration: none; transition: background var(--dur-fast) var(--ease-soft); }
-.home .home-gold:hover { background: color-mix(in srgb, var(--brand-copper) 86%, var(--brand-white)); }
-.home-stage :focus-visible { outline-color: var(--brand-white); }
-.home-gem { width: 290px; height: 290px; justify-self: end; pointer-events: none; }
+.home-stage .stg-hero { padding-bottom: 0; }
+.home-gem { position: relative; width: min(350px, 100%); aspect-ratio: 1; margin: var(--h-gem-t) auto var(--h-gem-b); pointer-events: none; }
 .home-gem img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .home-gem img + img { transition: clip-path var(--dur-reveal) var(--ease-out); }
 
-/* ── ما ينتظرك، وانتبه إلى ── */
-.home-in { max-width: 1180px; padding: var(--h6) var(--h-side) var(--h7); }
-.home-work { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: var(--h8); align-items: start; }
-.home-work > :only-child { grid-column: 1 / -1; }
-.home-in h2 { font-size: var(--fs-title); font-weight: 600; color: var(--ui-text-graphite); margin-bottom: var(--h2); }
-.home-queue li { position: relative; display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; min-height: 80px; padding: var(--h2) 0; border-bottom: 1px solid var(--brand-line); }
-.home-num { font-size: var(--h-num); font-weight: 200; line-height: 1.2; color: var(--ui-text-graphite); font-variant-numeric: tabular-nums; }
-.home-row { color: var(--brand-ink-text); font-weight: 600; text-decoration: none; }
-/* السطر كله يفتح طابوره، وفعله الآخر فوقه */
-.home-queue .home-row::after { content: ''; position: absolute; inset: 0; }
-.home-queue li small { display: block; line-height: 1.7; overflow-wrap: anywhere; }
-.home-queue li .home-act { position: relative; z-index: 1; }
-.home-go { color: var(--brand-muted); transition: transform var(--dur-fast) var(--ease-out); }
-.home-queue li:hover .home-row, .home-coh .home-row:hover { color: var(--brand-gold-deep); }
-.home-queue li:hover .home-go { transform: translateX(-4px); }
-.home-more { display: flex; flex-wrap: wrap; gap: 0 var(--h6); padding-top: var(--h2); }
-.home-note { color: var(--brand-muted); font-size: var(--fs-sm); padding-top: var(--h2); }
-.home .sk { display: block; height: 16px; }
+/* ── ما ينتظرك ── */
+.home-queue .stg-rows > li { grid-template-columns: 82px minmax(0, 1fr) 130px 62px; }
 .home-queue .sk { grid-column: 1 / -1; }
-.home-att li { padding: var(--h3) 0 var(--h1); border-bottom: 1px solid var(--brand-line); overflow-wrap: anywhere; }
+.home-queue .stg-rows .stg-act { min-height: 34px; }
+
+/* ── العمود: اليوم، وانتبه إلى ── */
+.home-day a { color: inherit; text-decoration: none; }
+.home-day a:hover { color: var(--brand-gold-deep); }
+.home .stg-side > section:first-child { margin-top: 0; }
+.home-att li { padding: var(--h3) 0 var(--h1); border-bottom: 1px solid var(--s-rule); overflow-wrap: anywhere; }
+.home-att li:last-child { border-bottom: 0; }
 .home-att li:focus { outline: none; }
 .home-att li p { line-height: 1.7; }
-.home-att > .home-act { margin-top: var(--h2); }
 
 /* ── تقدم الدفعات ── */
-.home-coh { margin-top: var(--h7); padding-top: var(--h5); border-top: 1px solid var(--brand-line-strong); }
-.home-coh-h { display: flex; align-items: center; justify-content: space-between; gap: var(--h4); }
-.home-coh-h h2 { margin: 0; }
-.home-coh li { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr) 190px; gap: var(--h5); align-items: center; min-height: 62px; border-bottom: 1px solid var(--brand-line); }
-.home-coh .home-row { display: flex; align-items: center; min-height: var(--h-tap); font-weight: 400; overflow-wrap: anywhere; }
+.home-coh li { display: grid; grid-template-columns: minmax(0, 250px) minmax(0, 1fr) 170px; gap: var(--h5); align-items: center; min-height: 58px; border-bottom: 1px solid var(--s-hair); }
+.home-coh li:last-child { border-bottom: 0; }
+.home-coh .home-row { display: flex; align-items: center; min-height: var(--h-tap); color: var(--brand-ink-text); text-decoration: none; overflow-wrap: anywhere; }
+.home-coh .home-row:hover { color: var(--brand-gold-deep); }
 .home-bar { height: 4px; background: var(--brand-line-strong); }
 .home-bar i { display: block; height: 100%; background: var(--brand-graphite); }
-.home-coh li small { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 820px) {
+  .home { --h-gem-t: -22px; --h-gem-b: -20px; }
+  .home-stage .stg-hero.has-fig { gap: 0; }
+  .home-gem { width: 230px; }
+  /* الترتيب على الهاتف: ما ينتظر، ثم اليوم وما يحتاج الانتباه، ثم الدفعات */
+  .home .stg-pg.has-side { display: flex; flex-direction: column; }
+  .home .stg-main { display: contents; }
+  .home .stg-main > section { padding: var(--h4) var(--s-pad) var(--h5); }
+  .home .stg-main > .home-coh { order: 3; margin: 0; padding-block: var(--h6) var(--h7); }
+  .home-queue .stg-rows > li { grid-template-columns: 56px minmax(0, 1fr) auto; }
+  .home-queue .stg-rows .stg-late { grid-column: 2; grid-row: 2; }
+  .home-queue .stg-rows .stg-late:empty { display: none; }
+  .home-queue .stg-rows .stg-v { align-self: start; }
+  .home-coh li { grid-template-columns: minmax(0, 1fr) auto; gap: var(--h1) var(--h4); padding: var(--h3) 0; }
+  .home-coh .home-bar { grid-column: 1 / -1; grid-row: 2; }
+}
 
 /* تعذّر القراءة: جملة وفعلها، بلا صندوق */
 :is(.home, .wait) .load-err { margin: 0; padding: var(--h2) 0 0; border: 0; background: none; color: var(--st-bad); font-size: var(--fs-md); }
@@ -112,22 +105,7 @@
   .wait .inbox-list li > .la-link:first-of-type { flex: 0 0 200px; text-align: start; }
   .wait .inbox-list li > .la-chip { flex: 0 0 176px; }
 }
-@media (max-width: 1240px) {
-  .home-work { grid-template-columns: minmax(0, 1fr); gap: var(--h7); }
-}
 @media (max-width: 820px) {
-  .home { --h-side: 20px; --h-num: 36px; }
-  .home-stage { display: block; min-height: 0; padding: var(--h5) var(--h-side); }
-  .home-stage h2 { font-size: var(--fs-display); padding-inline-end: var(--h8); }
-  .home-hi { max-inline-size: calc(100% - 110px); }
-  .home-hi span { display: block; font-size: var(--fs-sm); }
-  .home-hi span::before { content: none; }
-  .home-gem { position: absolute; width: 140px; height: 140px; top: -10px; inset-inline-end: -28px; }
-  .home .home-gold { width: 100%; box-sizing: border-box; }
-  .home-in { padding-top: var(--h5); }
-  .home-queue li { grid-template-columns: 52px minmax(0, 1fr) auto; }
-  .home-coh li { grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--h4); padding: var(--h2) 0 var(--h4); }
-  .home-coh .home-bar { grid-column: 1 / -1; grid-row: 2; }
   /* المتوقف على الهاتف ثلاثة أسطر: من ومنذ متى، ثم سببه وخطوته، ثم دفعته ومن عليه الخطوة */
   .wait .sc-stuck-table tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 var(--h3); align-items: center; padding: var(--h3) 0; margin: 0; border: 0; border-bottom: 1px solid var(--brand-line); border-radius: 0; background: none; box-shadow: none; }
   .wait .sc-stuck-table td { display: block; width: auto; min-height: 0; padding: 0; border: 0; text-align: start; grid-column: 2 / -1; }

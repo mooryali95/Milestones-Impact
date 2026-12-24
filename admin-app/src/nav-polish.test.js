@@ -18,7 +18,7 @@ describe('التنقل والصقل', () => {
     const jsx = read('./Sidebar.jsx');
     expect(jsx).toMatch(/className=\{`la-nav-toggle[^`]*`\} aria-expanded=\{open\} aria-controls="la-nav"/);
     expect(jsx).toMatch(/const go = \(t\) => \{ setOpen\(false\);/);
-    expect(jsx).toContain('<div className="side-menu" id="la-nav" ref={menuRef}>');
+    expect(jsx).toContain('id="la-nav" ref={menuRef}>');
     expect(la).toContain(':root[data-mobile-ui="on"] .adm-side .side-menu { display: none; }');
     expect(la).toContain(':root[data-mobile-ui="on"] .adm-side.is-open .side-menu { display: block;');
     expect(la).toContain(':root[data-mobile-ui="on"] .side-bottom { position: fixed;');

@@ -4,11 +4,11 @@
    من 1100 فأعرض: عمود داكن ثابت بارتفاع الشاشة، ولوحة السبرنتات يبقى لها عمود رفيع بأيقوناته.
    دون ذلك: ترويسة صف واحد تلتصق، ثم الأقسام صفًا يُسحب، ثم المنصات الأخرى ظاهرة كلها.
    الهاتف في طبقته (الشريط السفلي وقائمة «المزيد») في mobile-ui.css. الألوان والمقاسات رموز */
-:root { --side-w: 248px; --side-tap: 44px; }
-.adm-side { --sd-a: 2px; --sd-b: 4px; --sd-c: 6px; --sd-d: 10px; --sd-e: 14px; --sd-f: 16px; --sd-g: 20px;
-  --sd-fg: rgba(var(--rgb-brand-mist), .82); --sd-hint: rgba(var(--rgb-brand-mist), .62); --sd-rule: rgba(var(--rgb-brand-gold-pale), .16);
+:root { --side-w: 236px; --side-tap: 44px; }
+.adm-side { --sd-a: 2px; --sd-b: 4px; --sd-c: 6px; --sd-d: 10px; --sd-e: 14px; --sd-f: 16px; --sd-g: 20px; --sd-h: 26px; --sd-pad: 18px; --sd-npad: -18px;
+  --sd-fg: rgba(var(--rgb-brand-mist), .82); --sd-hint: rgba(var(--rgb-brand-mist), .64); --sd-rule: rgba(var(--rgb-brand-mist), .13);
   color: var(--sd-fg); font-size: var(--fs-md); }
-.adm-side button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.adm-side button { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; cursor: pointer; }
 .adm-side :focus-visible { outline: 2px solid var(--brand-gold-light); outline-offset: -2px; }
 /* أيقونات القائمة وحدها: icons.jsx تحمل مقاسها في السمة width */
 .ico:where(:not([width])) { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -22,49 +22,53 @@
 .side-me { display: flex; align-items: center; }
 .adm-side .dash-search-btn:hover, .adm-side .dash-settings-btn:hover, .adm-side .dash-logout:hover { color: var(--ui-on-fill); }
 
-/* البند: أيقونة واسم وعدّاد، والمفتوح أبيض بخط ذهبي على حافته */
+/* البند: أيقونة واسم وعدّاد، والمفتوح أبيض بشريط نحاسي على حافة الشاشة */
 .adm-side .la-tabs-grouped { margin: 0; }
-.adm-side .la-tab-group > button:not(.la-tab-group-label) { display: flex; align-items: center; gap: var(--sd-d); white-space: nowrap; font-size: var(--fs-md); font-weight: 400; color: var(--sd-fg); background: var(--brand-graphite); border-radius: 0; }
+.adm-side .la-tab-group > button:not(.la-tab-group-label) { display: flex; align-items: center; gap: var(--sd-d); white-space: nowrap; font-size: var(--fs-md); font-weight: 400; color: var(--sd-fg); background: var(--brand-night); border-radius: 0; }
 .adm-side .la-tab-group > button:not(.la-tab-group-label) .ico { opacity: .75; }
 .adm-side .la-tab-group > button:not(.la-tab-group-label):hover { color: var(--ui-on-fill); }
-.adm-side .la-tab-group > button.on, .adm-side .la-tab-group > button.active { color: var(--ui-on-fill); background: color-mix(in srgb, var(--brand-graphite) 88%, var(--brand-mist-dark)); }
+.adm-side .la-tab-group > button:is(.on, .active):not(.la-tab-group-label) { color: var(--ui-on-fill); font-weight: 600; }
 .adm-side .la-tab-group > button.on .ico, .adm-side .la-tab-group > button.active .ico { opacity: 1; }
-.adm-side .la-tab-group .la-tab-group-label { display: flex; align-items: center; color: var(--sd-hint); font-size: var(--fs-sm); font-weight: 400; text-align: start; }
+.adm-side .la-tab-group-label { display: flex; align-items: center; color: var(--sd-hint); font-size: var(--fs-sm); font-weight: 400; text-align: start; }
 .adm-side .la-tab-group-label:hover { color: var(--ui-on-fill); }
 .adm-side .la-trial-chip { padding: 0; border: 0; background: none; color: inherit; font-size: inherit; font-weight: inherit; }
 /* العدّاد رقم وحده: ذهبي لما ينتظر، ومحمرّ لما تأخر، ووصفه المسموع في اسمه */
-.adm-side .la-badge, .adm-side .ctx-badge, .adm-side .la-badge.late, .adm-side .ctx-badge.late, .adm-side .la-tabs button.on .la-badge { flex: none; min-width: 0; margin: 0; margin-inline-start: auto; padding: 0; background: none; color: var(--brand-gold-light); font-size: var(--fs-md); font-weight: 400; line-height: 1.5; }
+.adm-side .la-badge, .adm-side .ctx-badge, .adm-side .la-badge.late, .adm-side .ctx-badge.late, .adm-side .la-tabs button.on .la-badge { flex: none; min-width: 0; margin: 0; margin-inline-start: auto; padding: 0; background: none; color: var(--brand-copper); font-size: var(--fs-md); font-weight: 400; line-height: 1.5; }
 .adm-side .la-badge, .adm-side .ctx-badge, .adm-side .la-badge.late, .adm-side .ctx-badge.late { margin-left: 0; margin-right: auto; }
-.adm-side .la-badge.late, .adm-side .ctx-badge.late, .adm-side .la-tabs button.on .la-badge.late { color: var(--st-bad-dark); }
+.adm-side .la-badge.late, .adm-side .ctx-badge.late, .adm-side .la-tabs button.on .la-badge.late { color: var(--brand-ember); }
 .adm-side .ft-hidden-dot { margin: 0; border-color: var(--sd-hint); }
 
 /* ── العمود (من 1100) ── */
 @media (min-width: 1100px) {
   :root { --la-head-h: 0px !important; }
-  #screen-dashboard { padding-inline-start: var(--side-w); background-image: linear-gradient(var(--brand-graphite), var(--brand-graphite)); background-size: var(--side-w) 100%; background-position: right; background-repeat: no-repeat; }
+  #screen-dashboard { padding-inline-start: var(--side-w); background-image: linear-gradient(var(--brand-night), var(--brand-night)); background-size: var(--side-w) 100%; background-position: right; background-repeat: no-repeat; }
   #screen-dashboard:has(> .adm-side.is-board) { --side-w: 68px; }
-  .adm-side { position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 100; width: var(--side-w); display: flex; flex-direction: column; background: var(--brand-graphite); padding: var(--sd-g) var(--sd-e) var(--sd-f); }
+  .adm-side { position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 100; width: var(--side-w); display: flex; flex-direction: column; background: var(--brand-night); padding: var(--sd-h) var(--sd-pad) var(--sd-f); box-sizing: border-box; }
   .adm-side > .dash-header { display: contents; }
   /* الأقسام والمنصات تتمرر معًا، وآخر ما يظهر منها يتلاشى بدل أن يُقطع اسمه */
-  .adm-side > .side-menu { order: 3; flex: 0 1 auto; min-height: 0; padding-bottom: var(--sd-g); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(var(--rgb-brand-gold-pale), .22) transparent; mask-image: linear-gradient(to bottom, var(--brand-graphite) calc(100% - 20px), transparent); }
-  .adm-side .side-brand { order: 1; flex: none; min-height: 46px; padding: 0 var(--sd-b); }
+  .adm-side > .side-menu { order: 3; flex: 0 1 auto; min-height: 0; margin-inline: var(--sd-npad); padding: 0 var(--sd-pad) var(--sd-g); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(var(--rgb-brand-gold-pale), .22) transparent; mask-image: linear-gradient(to bottom, var(--brand-night) calc(100% - 20px), transparent); }
+  .adm-side .side-brand { order: 1; flex: none; min-height: 50px; padding: 0 var(--sd-b); }
+  .adm-side .side-mark { width: 58px; height: 46px; }
   .adm-side .side-brand .is-quiet { display: none; }
-  .adm-side .dash-search-btn { order: 2; flex: none; display: flex; align-items: center; gap: var(--sd-d); min-height: 42px; margin: var(--sd-c) 0 var(--sd-d); padding: 0 var(--sd-d); border-bottom: 1px solid rgba(var(--rgb-brand-gold-pale), .28); color: var(--sd-hint); }
-  .adm-side .dash-search-btn kbd { margin-inline-start: auto; }
+  .adm-side .dash-search-btn { order: 2; flex: none; display: flex; align-items: center; gap: var(--sd-d); min-height: 44px; margin: var(--sd-e) 0 var(--sd-f); padding: 0 var(--sd-d); border-bottom: 1px solid rgba(var(--rgb-brand-white), .16); color: var(--sd-hint); }
+  .adm-side .dash-search-btn kbd { margin-right: auto; }
   .adm-side .la-tabs-grouped { display: block; overflow: visible; }
   .adm-side .side-me { order: 5; flex: none; margin-top: auto; padding: var(--sd-e) var(--sd-d) 0; border-top: 1px solid var(--sd-rule); }
   .adm-side .dash-user { flex: 1; min-width: 0; }
   .adm-side .dash-settings-btn, .adm-side .dash-logout { display: grid; place-items: center; width: 40px; height: 40px; color: var(--sd-hint); }
   .adm-side .dash-logout .side-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .adm-side .la-tab-group > button { width: 100%; padding: 0 var(--sd-d); }
-  .adm-side .la-tab-group > button:not(.la-tab-group-label) { min-height: 38px; border-inline-start: 2px solid transparent; }
-  .adm-side .la-tab-group > button.on, .adm-side .la-tab-group > button.active { border-inline-start-color: var(--brand-gold-light); }
-  .adm-side .la-tab-group .la-tab-group-label { gap: var(--sd-d); min-height: 38px; }
+  .adm-side .la-tab-group > button { position: relative; min-height: 40px; }
+  .adm-side .la-tab-group > button:is(.on, .active)::before { content: ''; position: absolute; inset-block: 8px; inset-inline-start: var(--sd-npad); width: 3px; background: var(--brand-copper); }
+  .adm-side .side-daily > .side-pack { margin-top: var(--sd-e); }
+  .adm-side .la-tab-group-label { gap: var(--sd-d); min-height: 40px; padding: 0 var(--sd-d); }
+  .adm-side .side-more { width: 100%; margin-top: var(--sd-e); border-top: 1px solid var(--sd-rule); color: var(--sd-fg); font-size: var(--fs-md); }
+  .adm-side .side-rest > .la-tab-group-label { min-height: 34px; padding-top: var(--sd-d); }
   .adm-side .la-tab-group-label .la-badge { margin-inline-start: auto; }
   .adm-side .side-chev { width: 13px; height: 13px; margin-inline-start: auto; }
   .adm-side .la-tab-group-label:has(.la-badge) .side-chev { margin-inline-start: 0; }
   .adm-side .shut .side-chev { transform: rotate(90deg); }
-  .adm-side .la-tab-group.shut > button:not(.la-tab-group-label) { display: none; }
+  .adm-side .shut .side-rest { display: none; }
 
   /* لوحة السبرنتات تأخذ العرض: العلامة والبحث والحساب وحدها، وأسماؤها مسموعة */
   .adm-side.is-board { padding-inline: var(--sd-e); align-items: center; }
@@ -75,14 +79,16 @@
 }
 /* شاشة قصيرة: البنود أقرب قليلًا فتبقى القائمة كلها ظاهرة قبل أن تتمرر */
 @media (min-width: 1100px) and (max-height: 860px) {
-  .adm-side { padding-block: var(--sd-d); }
-  .adm-side .la-tab-group > button:not(.la-tab-group-label), .adm-side .la-tab-group .la-tab-group-label { min-height: 32px; }
+  .adm-side { padding-block: var(--sd-e) var(--sd-d); }
+  .adm-side .dash-search-btn { margin-block: var(--sd-c) var(--sd-d); }
+  .adm-side .la-tab-group > button, .adm-side .la-tab-group-label { min-height: 34px; }
+  .adm-side .side-daily > .side-pack, .adm-side .side-more { margin-top: var(--sd-c); }
 }
 
 /* ── الضيق (دون 1100): ترويسة وصف أقسام ومنصات ── */
 @media (max-width: 1099.98px) {
   .adm-side, .adm-side .side-menu { display: contents; }
-  .adm-side > .dash-header { position: sticky; top: 0; z-index: 100; display: flex; align-items: center; gap: var(--sd-b); min-height: 60px; padding: 0 var(--sd-f); background: var(--brand-graphite); color: var(--sd-fg); }
+  .adm-side > .dash-header { position: sticky; top: 0; z-index: 100; display: flex; align-items: center; gap: var(--sd-b); min-height: 60px; padding: 0 var(--sd-f); background: var(--brand-night); color: var(--sd-fg); }
   .adm-side .side-brand { min-height: var(--side-tap); margin-inline-end: auto; padding: 0; }
   .adm-side .side-brand .is-quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .adm-side .side-brand .ctx-badge:not(.is-quiet) { margin-inline: var(--sd-d) 0; }
@@ -90,14 +96,14 @@
   .adm-side :is(.dash-search-btn, .dash-settings-btn, .dash-logout) { display: grid; place-items: center; min-width: var(--side-tap); min-height: var(--side-tap); }
   .adm-side :is(.dash-search-btn, .dash-logout) .side-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .adm-side .dash-search-btn kbd { display: none; }
-  .adm-side .la-tabs-grouped { display: flex; flex-flow: row nowrap; gap: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; background: var(--brand-graphite); border-top: 1px solid var(--sd-rule); padding: 0 var(--sd-d); }
+  .adm-side .la-tabs-grouped { display: flex; flex-flow: row nowrap; gap: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; background: var(--brand-night); border-top: 1px solid var(--sd-rule); padding: 0 var(--sd-d); }
   .adm-side .la-tabs-grouped .la-tab-group { flex: none; display: flex; }
   .adm-side .la-tabs-grouped .la-tab-group + .la-tab-group { border-inline-start: 1px solid var(--sd-rule); }
-  .adm-side .la-tab-group .la-tab-group-label { display: none; }
+  .adm-side .la-tab-group-label { display: none; }
   .adm-side .la-tab-group > button:not(.la-tab-group-label) { flex: none; min-height: var(--side-tap); padding: 0 var(--sd-d); border-bottom: 2px solid transparent; }
   .adm-side .la-tab-group > button .ico { display: none; }
-  .adm-side .la-tab-group > button.on, .adm-side .la-tab-group > button.active { border-bottom-color: var(--brand-gold-light); }
-  .adm-side .side-platforms { background: var(--brand-graphite); border-top: 1px solid var(--sd-rule); }
+  .adm-side .la-tab-group > button.on, .adm-side .la-tab-group > button.active { border-bottom-color: var(--brand-copper); }
+  .adm-side .side-platforms { background: var(--brand-night); border-top: 1px solid var(--sd-rule); }
   .adm-side .side-platforms .la-tab-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0 var(--sd-d); }
   .adm-side .side-platforms .la-tab-group > .ctx-tab { justify-content: center; font-size: var(--fs-sm); color: var(--sd-hint); }
 }
@@ -105,5 +111,5 @@
 @media print { .adm-side { display: none !important; } #screen-dashboard { padding: 0; } }
 /* شاشة لمس عريضة: كل بند 44 بكسل ولو قصرت الشاشة، والقائمة تتمرر */
 @media (min-width: 1100px) and (pointer: coarse) {
-  .adm-side .la-tab-group > button:not(.la-tab-group-label), .adm-side .la-tab-group .la-tab-group-label, .adm-side .dash-search-btn { min-height: var(--side-tap); }
+  .adm-side .la-tab-group > button, .adm-side .side-more, .adm-side .dash-search-btn { min-height: var(--side-tap); }
 }

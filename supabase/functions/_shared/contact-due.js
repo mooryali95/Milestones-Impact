@@ -1,6 +1,6 @@
 // مهلة الرد على طلب التواصل: المصدر الواحد لما «ينتظر الرد» و«تأخر» في اللوحة والملخص اليومي والتذكير.
 // المهلة هي الوعد نفسه الذي يقرؤه المرسل (hours.js: خلال 4 ساعات عمل)، فلا يُعد عندنا في وقته ما تأخر عنده.
-import { SERVICE_HOURS, workingHoursSince } from './hours.js';
+import { SERVICE_HOURS, workingHoursAfter, workingHoursSince } from './hours.js';
 
 // لم يُرد عليه: جديد، أو فُتح ولم يُعلَّم «تم الرد»
 export const AWAITING = ['new', 'read'];
@@ -12,6 +12,8 @@ export const awaitsReply = (r) => AWAITING.includes(r?.status || 'new');
 /** ساعات العمل التي انتظرها الطلب، وnull لما رُد عليه أو أُرشف */
 export const waitedHours = (r, now = Date.now()) => (awaitsReply(r) ? workingHoursSince(r.created_at, now) : null);
 export const replyLate = (r, now = Date.now()) => (waitedHours(r, now) ?? -1) >= LATE_HOURS;
+/** آخر لحظة يصدق فيها الوعد للطلب، وnull لما رُد عليه أو أُرشف */
+export const replyBy = (r) => (awaitsReply(r) ? workingHoursAfter(r.created_at, LATE_HOURS) : null);
 export const replyDue = (r, now = Date.now()) => (waitedHours(r, now) ?? -1) >= REMIND_HOURS;
 
 /** «طلب تواصل ينتظر الرد»، «3 طلبات تواصل تنتظر الرد» */

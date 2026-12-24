@@ -51,6 +51,22 @@ export function cohortLine(r) {
   return { id: r.cohort_id, name: r.name, org: r.org || '', n: sum(r.stages, PAST), of };
 }
 
+/** فعل كل نوع: ما يُفعل به حين يُفتح. وما ليس له فعل خاص «راجع» */
+const VERB = { approval: 'اقبل', payment_held: 'قرّر', sponsor: 'قرّر', coaching_confirm: 'أكّد', coaching_group_confirm: 'أكّد', rater_confirm: 'أكّد' };
+export const verbAr = (kind, canWrite) => (canWrite === false ? 'اعرض' : VERB[kind] || 'راجع');
+
+/** «اليوم»: ما له ساعة اليوم من جلسات admin.today، ومعها أقرب مهلة رد على طلب تواصل إن حلّت اليوم. بترتيب الوقت */
+export function todayRows(t, next, { day, timeAr, leftAr, now = Date.now() }) {
+  const same = (at) => day(new Date(at)) === day(new Date(now));
+  const rows = (t?.success && Array.isArray(t.sessions_today) ? t.sessions_today : []).map((s) => ({
+    at: Date.parse(s.at), key: `${s.at}:${s.cohort_id || ''}:${s.title || 'c'}`,
+    text: s.coaching ? few(s.coaching, 'جلسة توجيه فردية', 'جلستا توجيه فرديتان', 'جلسات توجيه فردية', 'جلسة توجيه فردية') : s.title || 'جلسة',
+    sub: s.cohort || '', href: s.coaching || !s.cohort_id ? '#/leaders/activities' : `#/leaders/programs/${s.cohort_id}`,
+  }));
+  if (next && same(next.at) && next.at > now) rows.push({ at: next.at, key: 'reply', text: next.name ? `مهلة الرد على ${next.name}` : 'مهلة الرد على طلب تواصل', sub: leftAr(next.at, now), href: '#/contacts' });
+  return rows.sort((a, b) => a.at - b.at).map((r) => ({ ...r, time: timeAr(new Date(r.at)) }));
+}
+
 const few = (n, one, two, some, many) => (n === 1 ? one : n === 2 ? two : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? some : many}`);
 export const stuckAr = (n) => few(n, 'مشارك واحد توقف', 'مشاركان توقفا', 'مشاركين توقفوا', 'مشاركًا توقفوا');
 export const contactsAr = (n) => few(n, 'طلب تواصل جديد من الموقع', 'طلبا تواصل من الموقع', 'طلبات تواصل من الموقع', 'طلب تواصل من الموقع');
