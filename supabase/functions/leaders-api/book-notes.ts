@@ -160,6 +160,7 @@ export async function seen(p: any, b: Body) {
 }
 
 // ── الخبير ──
+// counting-exempt: أسماء أصحاب أسئلة سبق حصرها بنطاق الخبير، بمعرّفاتهم؛ وحساب العرض يُستبعد في expertList
 const peopleOf = async (ids: string[]) => new Map((await allFor(ids, () => db.from('participants').select('id, full_name, email, is_demo, is_test').order('id'), 'id') as any[]).map((x) => [x.id, x]));
 
 /** جذور الأسئلة لمشاركين معروفين (نظرة المشرف وصندوق الخبير). تعذّر القراءة، ومنه غياب الجدول قبل الترحيل، يرمي ويعالجه من يستدعيها */
