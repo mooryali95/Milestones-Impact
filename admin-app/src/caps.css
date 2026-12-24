@@ -63,7 +63,7 @@
 .stg-pg.cap-pg.is-wide { max-width: none; }
 .cap-pg .la-table { border: 0; background: none; }
 :root:not([data-mobile-ui="on"]) .cap-pg .cps-table.la-table tr:not(.cps-group-row) > :is(th, td) { background: var(--brand-cream-faint); box-shadow: none; }
-:root:not([data-mobile-ui="on"]) .cap-pg .cps-table.la-table td:is([data-col=lead], [data-col=org]) { min-inline-size: 150px; }
+:root:not([data-mobile-ui="on"]) .cap-pg .cps-table.la-table td:is([data-col=lead], [data-col=org]) { min-inline-size: 204px; }
 .cap-pg .la-table .la-chip { padding: 0; border: 0; background: none; font-size: var(--fs-md); font-weight: 400; }
 .cap-pg .la-table .cps-rowdoc { border: 0; border-radius: 0; background: none; box-shadow: none; }
 .cap-pg .la-table .cps-rowdoc-btn { min-height: var(--c-tap); border: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-sm); }

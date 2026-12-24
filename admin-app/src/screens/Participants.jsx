@@ -382,10 +382,10 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
         </>} />
       {serverQ && <div className="flt-cap" role="status">نتائج البحث في كل المشاركين عن «{serverQ}». <button type="button" className="flt-link" onClick={() => load()}>عُد إلى القائمة</button></div>}
       <ErasureBanner data={erasures} isSuper={isSuperAdmin()} onOpen={onOpen} />
-      {canWrite && !picked.size && f.view === 'approval' && shownPending.length > 0 && (
-        <div className="la-bulk" role="note">
-          <span>{shownPending.length} بانتظار الاعتماد في هذه القائمة. المتسق قياسه يُعتمد دفعة واحدة، ومن عليه إشارة يُستبقى لتراجعه.</span>
-          <button className="btn-sm primary pl-main" onClick={() => setBulkApprove(shownPending.slice(0, 50))}>اعتمد المتسقين{shownPending.length > 50 ? ' (أول 50)' : ''}…</button>
+      {canWrite && !picked.size && (f.view === 'approval' || f.view === 'needs') && shownPending.length > 0 && (
+        <div className="la-bulk ppl-hint" role="note">
+          <span>{shownPending.length} بانتظار الاعتماد. من اتسق قياسه يُعتمد دفعة واحدة، والباقون يبقون لمراجعتك.</span>
+          <button className="btn-sm primary" onClick={() => setBulkApprove(shownPending.slice(0, 50))}>اعتمد المتسقين{shownPending.length > 50 ? ' (أول 50)' : ''}…</button>
         </div>
       )}
       {gaps && <EmployerGaps onClose={() => setGaps(false)} onOpen={(id) => { setGaps(false); onOpen(id); }} />}

@@ -66,7 +66,7 @@ test('قائمة المشاركين: فلتر «مرحلة المبادرة» م
   await setup(page, '#/leaders/participants?stage=submitted');
   // الحقل بعد الثلاثة الظاهرة، خلف «+ فلاتر»
   await page.locator('.flt-more').first().click();
-  await expect(page.getByLabel('مرحلة المبادرة')).toHaveValue('submitted');
+  await expect(page.locator('.flt-near').getByLabel('مرحلة المبادرة')).toHaveValue('submitted');
   await expect(page.getByText('سارة')).toBeVisible();
   await expect(page.getByText('منى')).toBeVisible();
   await expect(page.getByText('خالد')).toHaveCount(0);

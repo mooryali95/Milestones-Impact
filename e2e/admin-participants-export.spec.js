@@ -34,9 +34,17 @@ async function open(page, role = 'admin') {
   return calls;
 }
 
+// في الهاتف الإجراءات خلف زر واحد، ثم «تنزيل القائمة» وفيها النوعان
+async function menu(page, name) {
+  const more = page.locator('.stg-more');
+  if (await more.isVisible()) await more.click();
+  await page.getByRole('button', { name: 'تنزيل المشاركين' }).click();
+  await page.getByRole('menuitem', { name }).click();
+}
+
 test('المدير: يختار المجموعات والصيغة، والتواصل مطفأ افتراضيًا بتنبيه عند اختياره، والطلب يحمل المختار', async ({ page }) => {
   const calls = await open(page);
-  await page.getByRole('button', { name: 'تنزيل البيانات' }).click();
+  await menu(page, 'تنزيل البيانات');
   const dlg = page.getByRole('dialog', { name: 'تنزيل بيانات المشاركين' });
   const contact = dlg.getByRole('checkbox', { name: /^التواصل/ });
   await expect(contact).not.toBeChecked();
@@ -59,13 +67,13 @@ test('المدير: يختار المجموعات والصيغة، والتوا�
 
 test('الإدارة للقراءة فقط: لا مجموعة تواصل في التنزيل ولا عمودا البريد والجوال في التصدير', async ({ page }) => {
   await open(page, 'viewer');
-  await page.getByRole('button', { name: 'تنزيل البيانات' }).click();
+  await menu(page, 'تنزيل البيانات');
   const dlg = page.getByRole('dialog', { name: 'تنزيل بيانات المشاركين' });
   await expect(dlg.getByRole('checkbox', { name: /^الهوية/ })).toBeVisible();
   await expect(dlg.getByRole('checkbox', { name: /^التواصل/ })).toHaveCount(0);
   await expect(dlg.getByText('لا يشملها دورك: التواصل لمن له صلاحية التعديل')).toBeVisible();
   await dlg.getByRole('button', { name: 'إلغاء' }).click();
-  await page.getByRole('button', { name: 'تصدير القائمة المعروضة' }).click();
+  await menu(page, /^تصدير القائمة المعروضة/);
   const xls = page.getByRole('dialog', { name: 'تصدير Excel' });
   await expect(xls.getByRole('checkbox', { name: 'الاسم' })).toBeVisible();
   await expect(xls.getByRole('checkbox', { name: 'البريد' })).toHaveCount(0);
@@ -75,7 +83,7 @@ test('الإدارة للقراءة فقط: لا مجموعة تواصل في ا
 test('شاشة 390: النافذة داخل العرض بلا تمرير أفقي، وأزرارها ظاهرة', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await open(page);
-  await page.getByRole('button', { name: 'تنزيل البيانات' }).click();
+  await menu(page, 'تنزيل البيانات');
   const dlg = page.getByRole('dialog', { name: 'تنزيل بيانات المشاركين' });
   const box = await dlg.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
