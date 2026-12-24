@@ -55,7 +55,7 @@ export function liveWhen(t, ctx = {}) {
 }
 
 // ما افتراضه المنصة وحدها (participant-alerts.js)، ومعه اطلاع الجهة الموقوف
-const PLATFORM_TOPICS = [...Object.values(ALERT_INDEX).filter((a) => a.channel === 'platform').map((a) => a.key), 'org-access'];
+const PLATFORM_TOPICS = [...Object.values(ALERT_INDEX).filter((a) => a.channel === 'platform').map((a) => a.key), 'org-access', 'broadcast-platform'];
 
 export const MAIL_TYPES = Object.freeze([
   // ── المشارك ──
@@ -92,6 +92,8 @@ export const MAIL_TYPES = Object.freeze([
     { category: 'reminders', topics: ['nudge'], match: [{ topic: 'nudge' }, { category: 'reminders' }], gallery: ['reminder', 'stuck', 'pay-reminder'] }),
   T('observation', 'participant', 'any', 'instant', 'ملاحظة أو تنبيه في ملفه', 'حين تكتب الإدارة أو المستشار ملاحظة وتُعلَّم «يراها المشارك».',
     { category: 'journey', topics: ['observation'], match: [{ topic: 'observation' }], gallery: ['observation'] }),
+  T('broadcast', 'participant', 'any', 'instant', 'تنبيه من الإدارة', 'حين ترسله الإدارة من «أرسل تنبيهًا» إلى شخص أو دفعة أو مجموعة أو جهة.',
+    { category: 'journey', topics: ['broadcast'], match: [{ topic: 'broadcast' }], gallery: ['broadcast'] }),
   T('platform-only', 'participant', 'qualification', 'platform', 'إعلامات للاطلاع', 'الاعتمادات والانتقالات والإتاحات وما شابهها: تُكتب في مركز رسائله، ولا يخرج منها بريد إلا ما فُعّل بريده في «قواعد التوجيه».',
     { topics: PLATFORM_TOPICS, match: PLATFORM_TOPICS.map((topic) => ({ topic })) }),
 

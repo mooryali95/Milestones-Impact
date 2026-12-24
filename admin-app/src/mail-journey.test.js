@@ -153,7 +153,7 @@ describe('الربط في الدالة واللوحة', () => {
     expect(src('supabase/functions/leaders-api/index.ts')).toMatch(/'admin\.mail-journey': \(a\) => MJ\.mailJourney\(a\)/);
   });
   it('تبويب «رحلة البريد» في مركز البريد برابطه، والعرض يقرأ الفهرس نفسه', () => {
-    expect(MAIL_TABS.map(([k]) => k)).toEqual(['status', 'routing', 'journey']);
+    expect(MAIL_TABS.map(([k]) => k)).toEqual(['status', 'send', 'routing', 'journey']);
     expect(mailTab('journey')).toBe('journey');
     expect(mailTab(null)).toBe('status');
     expect(src('admin-app/src/screens/MailJourney.jsx')).toMatch(/from '\.\.\/\.\.\/\.\.\/supabase\/functions\/leaders-api\/mail-catalog\.js'/);
