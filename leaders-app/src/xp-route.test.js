@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseXpRoute, mergeXpSearch, viewPatch, XP_VIEWS, xpCardPath, xpDecidePath, xpPath, xpUrl } from './xp-route.js';
+import { parseXpRoute, mergeXpSearch, viewPatch, XP_VIEWS, xpCardPath, xpDecidePath, xpPath, xpUrl, xpQuestionPath } from './xp-route.js';
 import { cardPath, decisionPath } from '../../supabase/functions/leaders-api/decision-form.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -108,5 +108,14 @@ describe('شريحة الصندوق الواحد في العنوان (?k=)', () 
     const s = mergeXpSearch('?tab=messages', { k: 'change' });
     expect(parseXpRoute('/x', s)).toMatchObject({ k: 'change', view: '' });
     expect(mergeXpSearch(s, { k: '' })).toBe('?tab=messages');
+  });
+});
+
+describe('سؤال من الكتاب (/x/q/<السؤال>)', () => {
+  it('المعرّف يفتح صفحته، وغير الصالح لا يفتحها، والعنوان يعود كما كُتب', () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    expect(xpQuestionPath(id)).toBe(`/x/q/${id}`);
+    expect(parseXpRoute(xpQuestionPath(id), '').question).toBe(id);
+    expect(parseXpRoute('/x', '').question || null).toBe(null);
   });
 });

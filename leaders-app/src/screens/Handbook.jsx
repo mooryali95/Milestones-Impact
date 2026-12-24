@@ -18,7 +18,7 @@ import { Models, Wins } from './Models.jsx';
 import { ChapterLab } from './Lab.jsx';
 import { GuidanceButton } from './Guidance.jsx';
 import { openConsult, useConsultReady, useConsultSpot } from '../consult.js';
-import { BOOK_FILE_AR, CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
+import { BOOK_FILE_AR, BOOK_NOTES_AR, CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import { chapterImage, coverImage, inlineHtml, partImage } from '../../../src/lib/brand/book.js';
 import { cleanPrefs, isMarked, readerKey, toggleMark } from '../../../shared/master-book/reader.js';
 import { bookShelf } from '../api.js';
@@ -26,6 +26,9 @@ import ToolReader from './ToolReader.jsx';
 import BookCopy from './BookCopy.jsx';
 import BookText, { bookText } from './BookText.jsx';
 import BookPanel from './BookPanel.jsx';
+import ChapterNotes from './BookNotes.jsx';
+import MyNotes from './MyNotes.jsx';
+import { askedNote, useBookNotes } from '../book-notes.js';
 
 const COVER = 'cover';   // الغلاف أول صفحة في القارئ، ويُفتح أولًا لمن لم يقرأ بعد
 export const PART = { milestone: 'الجزء الأول', impact: 'الجزء الثاني', leadership: 'الجزء الثالث' };
@@ -302,6 +305,25 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const [prefs, setPrefs] = useState(() => cleanPrefs(shelf.get()));
   const keep = useCallback((patch) => setPrefs((p) => { const n = cleanPrefs({ ...p, ...(typeof patch === 'function' ? patch(p) : patch) }); shelf.set(n); return n; }), [shelf]);
   const [spot, setSpot] = useState('');           // القسم المفتوح الآن
+  // الكتاب التفاعلي: التمييز والملاحظات والأسئلة (book-notes.js). notes.items فارغة null قبل جدولها، فلا تظهر أدواتها
+  const notes = useBookNotes();
+  const box = useRef(null);
+  const [pick, setPick] = useState(null);         // المقطع المختار { a, dragging, focus }
+  const [sheet, setSheet] = useState(null);       // ورقة الملاحظة أو السؤال { kind, id?, a? }
+  const [noteId, setNoteId] = useState(null);     // المفتوح في «ملاحظاتي»
+  const goNote = useRef(null);                    // ملاحظة يُفتح موضعها بعد وصول الباب
+  const onPick = useCallback((a, o = {}) => { setPick(a && { a, ...o }); if (!o.dragging) setSheet(null); }, []);
+  const itemsRef = useRef([]);
+  itemsRef.current = notes.items || [];
+  const onNote = useCallback((nid) => {
+    const x = itemsRef.current.find((i) => i.id === nid);
+    if (!x) return;
+    setSheet(null);
+    // التمييز وحده بلا كتابة: أدواته بجانبه، ومنها «أزل التمييز»
+    if (x.kind === 'mark') setPick({ a: x }); else { setPick(null); setSheet({ kind: x.kind, id: x.id }); }
+  }, []);
+  const leave = useCallback(() => { setPick(null); setSheet(null); }, []);
+  useEffect(leave, [current, tab, leave]);
   const land = useRef(null);                      // قسم يُهبط عليه عند فتح الباب: من البحث أو علامة أو «تابع القراءة»
   // حين يصير الباب «مقروءًا» تتحدث القائمة الجانبية فورًا، فلا تقول «بقيت القراءة» والرأس يقول «قراءة مكتملة» (U1)
   const readRef = useRef(null);
@@ -311,7 +333,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
     readRef.current = v?.state || null;
   }, []);
   const loadTocRef = useRef(null);
-  useReadingTracker(tab === 'read' && data && data.chapter.id === current ? current : null, textRef, shield || loading || ended || !!panel, spread, onVerdict);
+  useReadingTracker(tab === 'read' && data && data.chapter.id === current ? current : null, textRef, shield || loading || ended || !!panel || !!sheet, spread, onVerdict);
 
   const loadToc = useCallback(async (first) => {
     const r = await call('handbook.toc');
@@ -365,6 +387,19 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const stamp = useMemo(() => (data ? `${data.watermark} · ${new Date().toLocaleDateString('en-CA')}` : ''), [data]);
 
   useBookProtection(setShield);
+  const mine = useMemo(() => (notes.items && data ? notes.items.filter((x) => String(x.chapter) === String(data.chapter.id)) : null), [notes.items, data]);
+  // «افتح موضعه في الكتاب» بعد وصول الباب وهبوطه
+  useEffect(() => {
+    const x = goNote.current;
+    if (!x || !data || data.chapter.id !== current || String(x.chapter) !== String(current) || !mine) return undefined;
+    goNote.current = null;
+    const t = setTimeout(() => { if (!textRef.current?.find(x)) setToast(BOOK_NOTES_AR.lost); else if (x.kind !== 'mark') setSheet({ kind: x.kind, id: x.id }); }, 420);
+    return () => clearTimeout(t);
+  }, [data, current, mine]);
+  // رابط البريد «اقرأ الجواب»: سؤاله مفتوحًا في «ملاحظاتي»
+  const asked = useRef(undefined);
+  if (asked.current === undefined) asked.current = askedNote();
+  useEffect(() => { if (asked.current && notes.items) { if (notes.items.some((x) => x.id === asked.current)) { setNoteId(asked.current); setTab('notes'); } asked.current = null; } }, [notes.items]);
 
   // «استشارة» (ConsultLauncher): الباب المفتوح سياق شريحة «عن:»، يراه المشارك في نص طلبه ويعدّله، ولا يُرسل منه شيء
   // وعلى غلاف الكتاب الباب الذي يدعوه إلى متابعته، ومن لم يبدأ بعد سياقه «كتابي»
@@ -411,6 +446,12 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const parts = DIMENSIONS.map((d) => ({ key: d.key, roman: ROMAN[d.key], label: `${PART[d.key]} · ${d.short}`, title: d.title, short: d.short }));
   if (copyOpen) return <BookCopy parts={parts} chapters={list} name={toc.name || me.participant.full_name} owner={me.participant.id} onBack={() => setCopyOpen(false)} />;
 
+  const openPlace = (x) => { goNote.current = x; land.current = x.section; setEnded(false); setTab('read'); setCurrent(x.chapter); };
+  const notesBtn = !!notes.items && ((reading) => (
+    <button type="button" className={reading ? (notes.fresh ? 'br-new' : undefined) : `br-lk${notes.fresh ? ' br-gold' : ''}`} onClick={() => { setNoteId(null); setTab('notes'); }}>
+      {reading && <Ic d="M6 4h12v10l-6 6H6zM18 14h-6v6" />}<span>{BOOK_NOTES_AR.title}{notes.fresh ? `، ${BOOK_NOTES_AR.state.new}` : ''}</span>{!reading && !notes.fresh && notes.items.length > 0 && <em>{notes.items.length}</em>}
+    </button>
+  ));
   const { kept, resume } = resumeOf(list, prefs);
   const partKey = part || resume?.dimension || DIMENSIONS[0].key;
   const partList = list.filter((c) => c.dimension === partKey);
@@ -431,7 +472,8 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
 
   return (
     <div className={`page book br${reading_ ? ' br-r' : ''}`}>
-      {!reading_ && (
+      {tab === 'notes' && notes.items && <MyNotes api={notes} chapters={list} name={toc.name || me.participant.full_name} picked={noteId} onPicked={setNoteId} onOpen={openPlace} onBack={() => setTab('read')} say={setToast} />}
+      {!reading_ && tab !== 'notes' && (
         <header className="book-hero br-hd">
           <div>
             <h1>{TERMS.handbook}</h1>
@@ -440,6 +482,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
           <nav aria-label="أدوات الكتاب">
             <button type="button" className="br-lk" onClick={() => setPanel('find')}>ابحث في الكتاب</button>
             {marks.length > 0 && <button type="button" className="br-lk" onClick={() => setPanel('marks')}>علاماتي <em>{marks.length}</em></button>}
+            {notesBtn && notesBtn(false)}
             <button type="button" className="br-lk" onClick={() => setTab('wins')} title={pts.rank.next ? `${pts.rank.title}. ${pts.rank.next.left} نقطة إلى ${pts.rank.next.title}` : pts.rank.title}>إنجازاتي <em>{countAr(pts.total, 'نقطة', 'نقطتان', 'نقاط', 'نقطة')}</em></button>
             {consult}
             <button type="button" className="br-lk br-gold" onClick={() => setCopyOpen(true)}>{BOOK_FILE_AR.open}</button>
@@ -448,7 +491,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
         </header>
       )}
 
-      {!reading_ && (
+      {!reading_ && tab !== 'notes' && (
         <div className="br-tabs" role="tablist" aria-label="أقسام الكتاب">
           {orderedDims(toc.card).filter((d) => list.some((c) => c.dimension === d.key)).map((d) => (
             <button key={d.key} type="button" role="tab" aria-selected={tab === 'read' && !appendix && partKey === d.key} onClick={() => { setTab('read'); setAppendix(false); setPart(d.key); }}>{d.title}</button>
@@ -529,14 +572,16 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
             <h1>{list[idx]?.title}</h1>
             <button type="button" aria-pressed={marked} disabled={!here} onClick={() => { keep((p) => ({ marks: toggleMark(p.marks, here) })); setToast(marked ? 'أزيلت العلامة' : 'وُضعت علامة هنا'); }}><Ic d="M7 4h10v16l-5-4-5 4z" />{marked ? 'أزل العلامة' : 'ضع علامة'}</button>
             <button type="button" onClick={() => setPanel('text')} aria-label="شكل النص"><span className="br-aa" aria-hidden="true"><small>أ</small>أ</span></button>
+            {notesBtn && notesBtn(true)}
             {consult}
           </header>
           {error && <div className="br-err"><ErrorBox message={error} onRetry={() => { setError(''); setAttempt((n) => n + 1); }} /></div>}
           {loading && !data && <BookSkeleton />}
           {data && (
-            <div className={`br-bk br-open${spread ? ' br-two' : ''}${loading ? ' loading' : ''}`} hidden={spread && ended}>
+            <div ref={box} className={`br-bk br-open${spread ? ' br-two' : ''}${loading ? ' loading' : ''}`} hidden={spread && ended}>
               {marked && <span className="br-ribbon" aria-hidden="true" />}
               <BookText ref={textRef} id={data.chapter.id} label={data.chapter.title} html={body.html} keys={body.keys} prefs={prefs} spread={spread} shield={shield} watermark={stamp}
+                notes={mine} pick={pick?.a || null} onPick={onPick} onNote={onNote} onTurn={leave}
                 start={land.current || ''} seek={seek?.found && seek.title === data.chapter.title ? seek.look_for : ''} onSpot={onSpot}
                 onMove={(d) => (d > 0 ? setEnded(true) : go(-1))}
                 opening={(
@@ -545,6 +590,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
                   </header>
                 )}
                 foot={(pg) => <footer className="br-pg"><span>{pg.at + 1} من {pg.n}</span><ReadMeter v={reading} /></footer>} />
+              {mine && <ChapterNotes api={notes} chapter={data.chapter} textRef={textRef} box={box} spread={spread} paper={prefs.theme} pick={pick} open={sheet} setPick={setPick} setOpen={setSheet} say={setToast} />}
               {spread && <><button type="button" className="br-turn r" aria-label="الصفحة السابقة" onClick={() => textRef.current?.turn(-1)}><Ic d="m9 5 7 7-7 7" /></button>
                 <button type="button" className="br-turn l" aria-label="الصفحة التالية" onClick={() => textRef.current?.turn(1)}><Ic d="m15 5-7 7 7 7" /></button></>}
             </div>

@@ -13,7 +13,7 @@ import { postDocScroll } from '../../../shared/ui/doc-scroll.js';
 import NoteTemplates from '../../../shared/ui/NoteTemplates.jsx';
 import { downloadErrorAr } from '../../../src/lib/brand/download-errors.js';
 import { dateAr, dateTimeAr } from '../../../supabase/functions/leaders-api/capstone.js';
-import { cardApprovedAr, RUBRIC_ONE_AR, XP_QUEUE_AR, XP_SUP_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
+import { BOOK_NOTES_AR, cardApprovedAr, RUBRIC_ONE_AR, XP_QUEUE_AR, XP_SUP_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
 import { xpCall } from '../api.js';
 import Scope from '../Scope.jsx';
 import { DisabledWhy, Skel } from '../ui.jsx';
@@ -96,6 +96,13 @@ function Content({ c, item }) {
       <section className="stack" aria-label={T.question}><h3 className="as-h4">{T.question}</h3><p className="xs-text">{c.text}</p>
         <h3 className="as-h4">{T.answers}</h3>
         {c.answers.length ? <ul className="plain xs-list">{c.answers.map((a) => <li key={a.id}><small className="muted">{a.expert ? T.fromExpert : T.fromPeer}</small><p className="xs-text">{a.text}</p></li>)}</ul> : <p className="small muted">{T.noAnswers}</p>}
+      </section>
+    );
+  }
+  if (c.type === 'book_question') {
+    return (
+      <section className="stack" aria-label={T.question}><h3 className="as-h4">{BOOK_NOTES_AR.xp.from(c.chapter)}</h3><p className="xs-text">«{c.quote}»</p>
+        {c.thread.map((m, i) => <div key={m.id}><h3 className="as-h4">{m.staff ? T.fromExpert : i ? BOOK_NOTES_AR.xp.followed : T.question}</h3><p className="xs-text">{m.text}</p></div>)}
       </section>
     );
   }

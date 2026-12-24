@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261224140000_leaders_level_proofs
+-- as-of migration: 20261225100000_leaders_book_notes
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -339,6 +339,29 @@ create table if not exists leaders.book_comments (
   constraint book_comments_pkey PRIMARY KEY (id)
 );
 
+create table if not exists leaders.book_marks (
+  id uuid default gen_random_uuid() not null,
+  participant_id uuid not null,
+  module_id uuid,
+  chapter_title text not null,
+  section_key text default ''::text not null,
+  block_hash text not null,
+  quote text not null,
+  prefix text default ''::text not null,
+  suffix text default ''::text not null,
+  note text,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint book_marks_block_hash_check CHECK (((char_length(block_hash) >= 1) AND (char_length(block_hash) <= 32))),
+  constraint book_marks_chapter_title_check CHECK (((char_length(chapter_title) >= 1) AND (char_length(chapter_title) <= 300))),
+  constraint book_marks_note_check CHECK (((note IS NULL) OR ((char_length(btrim(note)) >= 1) AND (char_length(btrim(note)) <= 2000)))),
+  constraint book_marks_prefix_check CHECK ((char_length(prefix) <= 64)),
+  constraint book_marks_quote_check CHECK (((char_length(quote) >= 1) AND (char_length(quote) <= 600))),
+  constraint book_marks_section_key_check CHECK ((char_length(section_key) <= 300)),
+  constraint book_marks_suffix_check CHECK ((char_length(suffix) <= 64)),
+  constraint book_marks_pkey PRIMARY KEY (id)
+);
+
 create table if not exists leaders.book_proposals (
   id uuid default gen_random_uuid() not null,
   module_id uuid not null,
@@ -362,6 +385,39 @@ create table if not exists leaders.book_proposals (
   constraint book_proposals_section_check CHECK ((char_length(section) <= 200)),
   constraint book_proposals_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'review'::text, 'approved'::text, 'rejected'::text, 'withdrawn'::text, 'released'::text]))),
   constraint book_proposals_pkey PRIMARY KEY (id)
+);
+
+create table if not exists leaders.book_questions (
+  id uuid default gen_random_uuid() not null,
+  participant_id uuid not null,
+  parent_id uuid,
+  module_id uuid,
+  chapter_title text,
+  section_key text,
+  block_hash text,
+  quote text,
+  prefix text,
+  suffix text,
+  author_kind text not null,
+  author_ref text,
+  body text not null,
+  status text default 'open'::text not null,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  seen_at timestamp with time zone,
+  constraint book_questions_author CHECK ((((author_kind = 'participant'::text) AND (author_ref IS NULL) AND (char_length(body) <= 2000)) OR ((author_kind = 'staff'::text) AND (author_ref IS NOT NULL) AND (parent_id IS NOT NULL)))),
+  constraint book_questions_author_kind_check CHECK ((author_kind = ANY (ARRAY['participant'::text, 'staff'::text]))),
+  constraint book_questions_author_ref_check CHECK (((author_ref IS NULL) OR ((char_length(author_ref) >= 1) AND (char_length(author_ref) <= 254)))),
+  constraint book_questions_block_hash_check CHECK (((block_hash IS NULL) OR ((char_length(block_hash) >= 1) AND (char_length(block_hash) <= 32)))),
+  constraint book_questions_body_check CHECK (((char_length(btrim(body)) >= 1) AND (char_length(btrim(body)) <= 4000))),
+  constraint book_questions_chapter_title_check CHECK (((chapter_title IS NULL) OR ((char_length(chapter_title) >= 1) AND (char_length(chapter_title) <= 300)))),
+  constraint book_questions_prefix_check CHECK (((prefix IS NULL) OR (char_length(prefix) <= 64))),
+  constraint book_questions_quote_check CHECK (((quote IS NULL) OR ((char_length(quote) >= 1) AND (char_length(quote) <= 600)))),
+  constraint book_questions_root CHECK ((((parent_id IS NULL) AND (author_kind = 'participant'::text) AND (chapter_title IS NOT NULL) AND (block_hash IS NOT NULL) AND (quote IS NOT NULL)) OR ((parent_id IS NOT NULL) AND (status = 'open'::text) AND (chapter_title IS NULL) AND (quote IS NULL) AND (seen_at IS NULL)))),
+  constraint book_questions_section_key_check CHECK (((section_key IS NULL) OR (char_length(section_key) <= 300))),
+  constraint book_questions_status_check CHECK ((status = ANY (ARRAY['open'::text, 'answered'::text, 'closed'::text]))),
+  constraint book_questions_suffix_check CHECK (((suffix IS NULL) OR (char_length(suffix) <= 64))),
+  constraint book_questions_pkey PRIMARY KEY (id)
 );
 
 create table if not exists leaders.capstone_ai_eval_items (
@@ -3746,7 +3802,27 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.book_marks add constraint book_marks_module_id_fkey FOREIGN KEY (module_id) REFERENCES leaders.handbook_modules(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.book_marks add constraint book_marks_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.book_proposals add constraint book_proposals_module_id_fkey FOREIGN KEY (module_id) REFERENCES leaders.handbook_modules(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.book_questions add constraint book_questions_module_id_fkey FOREIGN KEY (module_id) REFERENCES leaders.handbook_modules(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.book_questions add constraint book_questions_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES leaders.book_questions(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.book_questions add constraint book_questions_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
 do $$ begin
@@ -4809,9 +4885,21 @@ CREATE INDEX IF NOT EXISTS book_comments_module_idx ON leaders.book_comments USI
 
 CREATE INDEX IF NOT EXISTS book_comments_parent_idx ON leaders.book_comments USING btree (parent_id);
 
+CREATE INDEX IF NOT EXISTS book_marks_module_idx ON leaders.book_marks USING btree (module_id);
+
+CREATE INDEX IF NOT EXISTS book_marks_participant_idx ON leaders.book_marks USING btree (participant_id, created_at);
+
 CREATE INDEX IF NOT EXISTS book_proposals_module_idx ON leaders.book_proposals USING btree (module_id, status);
 
 CREATE INDEX IF NOT EXISTS book_proposals_status_idx ON leaders.book_proposals USING btree (status, updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS book_questions_module_idx ON leaders.book_questions USING btree (module_id) WHERE (module_id IS NOT NULL);
+
+CREATE INDEX IF NOT EXISTS book_questions_parent_idx ON leaders.book_questions USING btree (parent_id) WHERE (parent_id IS NOT NULL);
+
+CREATE INDEX IF NOT EXISTS book_questions_participant_idx ON leaders.book_questions USING btree (participant_id, created_at);
+
+CREATE INDEX IF NOT EXISTS book_questions_waiting_idx ON leaders.book_questions USING btree (status, updated_at) WHERE (parent_id IS NULL);
 
 CREATE INDEX IF NOT EXISTS capstone_ai_eval_items_eval_idx ON leaders.capstone_ai_eval_items USING btree (eval_id, status);
 
@@ -5318,7 +5406,11 @@ alter table leaders.auth_sessions enable row level security;
 
 alter table leaders.book_comments enable row level security;
 
+alter table leaders.book_marks enable row level security;
+
 alter table leaders.book_proposals enable row level security;
+
+alter table leaders.book_questions enable row level security;
 
 alter table leaders.capstone_ai_eval_items enable row level security;
 
@@ -10069,8 +10161,14 @@ grant select, insert, update, delete, truncate, references, trigger on table lea
 revoke all on table leaders.book_comments from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.book_comments to service_role;
 
+revoke all on table leaders.book_marks from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.book_marks to service_role;
+
 revoke all on table leaders.book_proposals from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.book_proposals to service_role;
+
+revoke all on table leaders.book_questions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.book_questions to service_role;
 
 revoke all on table leaders.capstone_ai_eval_items from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.capstone_ai_eval_items to service_role;

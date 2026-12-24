@@ -64,17 +64,17 @@ export function panelCohorts(calls, d) {
 
 /** الدفعات التي له فيها عمل من أي نوع، لشريط «الدفعة»: الشريط يظهر حين تزيد على واحدة أو تكون إحداها مختارة
  * @param {{ reviews?: any, queue?: any, peers?: any[], rate?: any[], panel?: any[] }} [src] */
-export function inboxCohorts({ reviews = null, queue = null, peers = [], rate = [], panel = [] } = {}) {
+export function inboxCohorts({ reviews = null, queue = null, peers = [], books = [], rate = [], panel = [] } = {}) {
   const at = (x) => ({ cohort_id: x.id, cohort_name: x.name });
-  return cohortsIn((reviews?.cohorts || []).map(at), queue?.items || [], peers, rate, panel.filter((x) => x.n > 0).map(at));
+  return cohortsIn((reviews?.cohorts || []).map(at), queue?.items || [], peers, books, rate, panel.filter((x) => x.n > 0).map(at));
 }
 
 /**
  * عمل الخبير كله موزعًا على الجهات والدفعات، والمستقل وحده: مجموعه هو إجمالي الصندوق (inboxTally.total) دائمًا.
  * التحكيم والرأي الثاني وعروض الخدمة لا تُذكر لها جهة، فهي بنود مستقلة
- * @param {{ reviews?: any, queue?: any, peers?: any[], rate?: any[], offers?: number, second?: number, panel?: number }} [src]
+ * @param {{ reviews?: any, queue?: any, peers?: any[], books?: any[], rate?: any[], offers?: number, second?: number, panel?: number }} [src]
  */
-export function inboxScopes({ reviews = null, queue = null, peers = [], rate = [], offers = 0, second = 0, panel = 0 } = {}) {
+export function inboxScopes({ reviews = null, queue = null, peers = [], books = [], rate = [], offers = 0, second = 0, panel = 0 } = {}) {
   const only = (reviews?.scopes || []).map((s) => ({ ...s }));
   // طلبات التعديل من xp.reviews حين يعدّها، وإلا من صندوق الخادم (كما في inboxTally)
   const has = (k) => Number.isFinite(reviews?.[k]);
@@ -83,10 +83,11 @@ export function inboxScopes({ reviews = null, queue = null, peers = [], rate = [
   const rows = [
     ...from.map((x) => ({ ...x, kind: x.key, n: x.n || 1 })),
     ...peers.map((x) => ({ ...x, kind: 'peer', n: x.pending || 0 })),
+    ...books.map((x) => ({ ...x, kind: 'book', n: 1 })),
     ...rate.map((x) => ({ ...x, kind: 'rate', n: 1 })),
     ...Object.entries({ offer: offers, second, panel }).filter(([, n]) => n > 0).map(([kind, n]) => ({ independent: true, kind, n })),
   ];
   return [...only, ...scopeCounts(rows)];
 }
 /** حقول التوزيع التي يجمعها الإجمالي (بلا «للقراءة»، كما في inboxTally) */
-export const INBOX_SCOPE_FIELDS = Object.freeze(['card', 'doc', 'final', 'team', 'core_update', 'card_reopen', 'f360', 'final_returned', 'rubric', 'sprint_review', 'peer', 'rate', 'offer', 'second', 'panel']);
+export const INBOX_SCOPE_FIELDS = Object.freeze(['card', 'doc', 'final', 'team', 'core_update', 'card_reopen', 'f360', 'final_returned', 'rubric', 'sprint_review', 'peer', 'book', 'rate', 'offer', 'second', 'panel']);

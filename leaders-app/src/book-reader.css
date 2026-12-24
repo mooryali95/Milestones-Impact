@@ -1,5 +1,7 @@
 /* كتاب القائد المفتوح (Handbook.jsx وBookText.jsx وBookPanel.jsx، تصور المالك المعتمد 2026-12-24): مشهد داكن واحد وكتاب من ورق، بلا بطاقات ولا إطارات */
 :root:has(.br) { overflow-x: clip; }
+/* حاشية لسان «استشارة» (styles.css) تزيح الصفحة الممتدة عن حافتها، فيأخذها عرض الكتاب نفسه */
+@media (min-width: 760px) and (max-width: 1359px) { main.with-consult:has(.page.book.br) { padding-inline: 0; } }
 .page.book.br { --br-0: 4px; --br-1: 8px; --br-2: 16px; --br-3: 24px; --br-4: 40px; --br-5: 62px; --br-fab: 76px; --br-touch: 44px; --br-w: min(1240px, 100vw - 176px); --br-pad: clamp(36px, 4.4vw, 68px); --br-fog: rgba(var(--rgb-brand-mist), .78);
   --br-paper: var(--brand-paper); --br-ink: var(--brand-ink-text); --br-soft: var(--brand-muted); --br-gold: var(--brand-gold-deep); --br-rule: var(--brand-line-strong);
   max-width: none; margin-inline: calc(50% - 50vw); padding: 0 0 var(--br-4); min-height: calc(100svh - var(--topbar-h, 64px)); color: var(--brand-white);
@@ -66,7 +68,7 @@
 /* القراءة */
 .br-bar { max-width: var(--br-w); margin: 0 auto; min-height: 64px; display: flex; align-items: center; gap: var(--br-3); color: var(--br-fog); }
 .br-bar button { display: inline-flex; align-items: center; gap: var(--br-1); min-height: var(--br-touch); padding: 0; font-size: var(--fs-md); white-space: nowrap; }
-.br-bar button:hover { color: var(--brand-white); } .br-bar button[aria-pressed="true"] { color: var(--brand-copper); } .br-bar button[aria-pressed="true"] svg { fill: currentColor; }
+.br-bar button:hover { color: var(--brand-white); } .br-bar button.br-new { color: var(--brand-copper); font-weight: 600; } .br-bar button[aria-pressed="true"] { color: var(--brand-copper); } .br-bar button[aria-pressed="true"] svg { fill: currentColor; }
 .br .br-bar h1 { flex: 1; min-width: 0; margin: 0; text-align: center; font: 400 var(--fs-body)/1.6 "Noto Kufi Arabic", sans-serif; color: var(--brand-white); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .br-aa { display: inline-flex; align-items: baseline; gap: var(--br-0); font: 700 var(--fs-title)/1 "Amiri", serif; } .br-aa small { font-size: var(--fs-body); }
 .br-seek { max-width: var(--br-w); box-sizing: border-box; margin: 0 auto; padding: var(--br-1) 0; display: flex; align-items: center; gap: var(--br-3); } .br-seek .grow { display: grid; gap: var(--br-0); } .br-seek small { color: var(--br-fog); font-size: var(--fs-sm); } .br-seek b { font-weight: 600; }
@@ -153,7 +155,7 @@
 .br-aas fieldset > div { display: flex; flex-wrap: wrap; gap: var(--br-0) var(--br-3); } .br-aas label { position: relative; min-width: var(--br-touch); min-height: var(--br-touch); display: inline-grid; place-items: center; cursor: pointer; } .br-aas input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; } .br-aas label > span { border-bottom: 2px solid transparent; } .br-aas input:checked + span { color: var(--brand-gold-deep); font-weight: 700; border-color: var(--brand-gold); } .br-aas input:focus-visible + span { outline: 2px solid var(--brand-gold); outline-offset: 4px; }
 
 @media (max-width: 1079px), (max-height: 619px) {
-  .page.book.br { --br-w: min(780px, 100vw); }
+  .page.book.br { --br-w: min(780px, 100vw - 112px); }
   .br-bar { position: sticky; top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px)); z-index: 12; background: var(--brand-graphite); padding-inline: var(--br-3); box-sizing: border-box; }
   .bt { scroll-margin-top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px) + 72px); }
   .br-op { min-height: 260px; box-sizing: border-box; }
@@ -161,7 +163,8 @@
   .br-end { box-shadow: none; border-top: 1px solid var(--brand-line-strong); }
 }
 @media (max-width: 759px) {
-  .page.book.br { --br-pad: 22px; padding-bottom: var(--br-3); }
+  .page.book.br { --br-w: 100vw; --br-pad: 22px; padding-bottom: var(--br-3); }
+  .br-home .br-art::before { background: linear-gradient(180deg, rgba(var(--rgb-brand-ink), .2), rgba(var(--rgb-brand-ink), .8) 34%, rgba(var(--rgb-brand-ink), .92) 80%); }
   .page.book.br .br-hd { padding: var(--br-2) var(--br-3) 0; } .br .br-hd nav { gap: 0 var(--br-3); } .br .br-hd h1 { font-size: var(--fs-display); }
   .br-tabs { padding-inline: var(--br-3); margin-top: var(--br-1); } .br-tabs button { padding: 0 var(--br-2); }
   .br-seek { padding-inline: var(--br-3); }
