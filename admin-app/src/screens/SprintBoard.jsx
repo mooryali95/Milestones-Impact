@@ -522,7 +522,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
   const editing = sheet?.kind === 'edit' ? itemBy(d, sheet.uid) : null;
   const say1 = guide ? guideLines(d, an) : {};
   const steps = tour ? tourSteps(d, phone) : [];
-  const endTour = () => { setTour(null); guideBtn.current?.focus({ preventScroll: true }); };
+  const endTour = () => { setTour(null); guideBtn.current?.focus({ preventScroll: true }); guideBtn.current?.parentElement?.scrollIntoView?.({ block: 'nearest' }); };
   const stop = (at) => steps[tour?.i]?.at === at && <Tour steps={steps} i={tour.i} auto={tour.auto} onStep={(i) => setTour({ i, auto: false })} onClose={endTour} />;
 
   return (

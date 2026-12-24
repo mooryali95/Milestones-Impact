@@ -13,12 +13,13 @@ export const EachSprint = ({ unit, lines }) => (
 
 /** خطوة من الجولة في مجرى الصفحة تحت ما تشير إليه، بلا طبقة تحجب اللوحة. auto: ظهرت وحدها، فلا تأخذ التركيز */
 export function Tour({ steps, i, auto, onStep, onClose }) {
+  const at = steps[i].at;
   const ref = useRef(/** @type {HTMLHeadingElement | null} */ (null));
   useEffect(() => {
     if (auto && i === 0) return;
     ref.current?.focus({ preventScroll: true });
-    ref.current?.closest('.sg-tour')?.scrollIntoView?.({ block: 'center' });
-  }, [i, auto]);
+    ref.current?.closest('.sg-tour')?.scrollIntoView?.({ block: at === 'board' ? 'start' : 'nearest' });
+  }, [i, at, auto]);
   const s = steps[i];
   const last = i === steps.length - 1;
   return (

@@ -13,22 +13,28 @@ const sum = (d) => Object.values(analyse(d, ctx).counts).reduce((a, b) => a + b,
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); } }; };
 
 describe('سطر كل قرار', () => {
-  it('البرنامج من القالب كما هو: كل قرار على الموصى به', () => {
-    for (const [k, t] of Object.entries(lines(d0))) expect(t, k).toContain('هذا هو الموصى به.');
-    expect(lines(d0).count).toContain('من 3 إلى 5 سبرنتات حسب مستواه');
+  it('البرنامج من القالب كما هو: على الموصى به، والعدد باسم قالبه', () => {
+    const l = lines(d0);
+    for (const k of ['unit', 'cap', 'min']) expect(l[k], k).toContain('هذا هو الموصى به.');
+    expect(l.count).toContain('أقل نصيب للمشارك 3 وأكثره 5، حسب مستواه. هذا عدد قالب «قيادي متكامل».');
+    expect(lines(setCount(d0, ctx, 3)).count).toContain('هذا عدد قالب «مكثف».');
   });
   it('ما خرج عن الموصى به يُذكر رقمه، والأثر من المسودة المفتوحة', () => {
-    const d = setSettings(setCount(d0, ctx, 3), { cap: 6, min: 2, unit: 'محطة' });
-    const l = lines(d);
-    expect(l.count).toContain('من 2 إلى 3 محطات حسب مستواه.');
-    expect(lines(setCount(d0, ctx, 1)).count).toContain('كل مشارك يتلقى سبرنت واحد.');
-    expect(l.count).toContain('الموصى به 5 محطات.');
+    const l = lines(setSettings(setCount(d0, ctx, 4), { cap: 6, min: 2, unit: 'محطة' }));
+    expect(l.count).toContain('للمقارنة: 5 في قالب «قيادي متكامل» و3 في قالب «مكثف».');
+    expect(l.cap).toContain('ساعات كل محطة ضمن السقف');
     expect(l.cap).toContain('الموصى به 4.5');
     expect(l.min).toContain('الموصى به 3.');
     expect(l.unit).toContain('الموصى به «سبرنت».');
   });
-  it('رفع السقف يقلل العدد فعلًا كما يقول السطر، ولا يغيّره والمتلقون باليد', () => {
-    expect(sum(setSettings(d0, { cap: 9 }))).toBeLessThan(sum(d0));
+  it('العدد أقل من الحد الأدنى: كل مشارك يتلقى العدد كله، ولا يُقال إنه لا ينزل عنه', () => {
+    const d = setCount(d0, ctx, 2);
+    expect(new Set(Object.values(analyse(d, ctx).counts))).toEqual(new Set([2]));
+    expect(lines(d).count).toContain('نصيب كل مشارك: سبرنتان.');
+    expect(lines(d).min).toBe('العدد كله أقل من هذا الحد، فيتلقى كل مشارك العدد كله.');
+  });
+  it('السقف يُحسب منه النصيب، ولا يغيّره والمتلقون باليد', () => {
+    expect(sum(setSettings(d0, { cap: 9 }))).not.toBe(sum(d0));
     const hand = setFor(d0, ctx, d0.sprints[4].uid, null);
     expect(hand.settings.auto).toBe(false);
     expect(sum(setSettings(hand, { cap: 9 }))).toBe(sum(hand));
