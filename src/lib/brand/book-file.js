@@ -27,7 +27,7 @@ const fmt = (d) => new Date(d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', 
 export const EDITIONS = Object.freeze({ phone: { w: 105, h: 187 }, print: { w: 170, h: 240 } });
 
 // العنوان المكرر بين القسم ورسمه يُكتب مرة، وعلامة التنصيص الزخرفية تُترك للون النص، والتنصيص عربي، والسهم رسم لأن خطوط الكتاب بلا رمزه
-const polish = (html) => html
+export const polish = (html) => html
   .replace(/<h3>([^<]*)<\/h3><figure([^>]*)><figcaption>([^<]*)<\/figcaption>/g, (all, h, at, cap) => (h.includes(cap) || cap.includes(h) ? `<h3>${h}</h3><figure${at}>` : all))
   .replace(/<span dir="ltr">«<\/span>/g, '')
   .replace(/&quot;([^&<>]{2,80})&quot;/g, '«$1»')

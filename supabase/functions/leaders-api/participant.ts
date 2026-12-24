@@ -1,6 +1,8 @@
 // ════════════════════════════════════════════════════════════════
 // إجراءات المشارك: الدخول بالبريد، الملف، القياس، الرحلة
 // ════════════════════════════════════════════════════════════════
+import { normalizeAr, searchBook } from './book-search.js';
+import { bookSections } from './master-book.js';
 import { withSharedReads } from './batch-reads.ts';
 import { DUE_EXT_TABLE, stageExtensions } from './due-extensions.js';
 import { devPlanHint, DEV_PLAN_FIELD } from './doc-loop.js';
@@ -1590,6 +1592,18 @@ export async function handbookToc(p: any) {
     // ملحق الأدوات للدفعات المفعّل لها (تصور استقبال الأدوات v2، T4): أسماؤها وأجزاؤها بلا متن، ويُفتح كل منها بـ tools.get
     tool_pages: await import('./tools.ts').then((m) => m.bookTools(p, levels, false)).catch(() => []),
   };
+}
+
+// البحث في كتابه كله: المقتطف وحده يخرج، ومن أبواب مساره بنصها المصفّى بمستواه، فلا يصل بحث إلى ما لا يفتحه الكتاب
+const SEARCH_HITS = 30;
+export async function handbookSearch(p: any, b: Body) {
+  const q = String(b.q || '').trim().slice(0, 80);
+  if (normalizeAr(q).length < 2) return { success: true, hits: [] };
+  const levels = await approvedLevels(p);
+  const mods = must(await db.from('handbook_modules').select('*').order('sort')) as any[] ?? [];
+  const mine = handbookModulesFor(mods, levels, await startedChapters(p.id)).map((m: any) => ({ id: m.id, title: m.title_ar, md: filterHandbookMd(withBridges(m), levels[m.dimension], p.work_scope, levels) }));
+  const sections = (c: any) => bookSections(c.md).map((s: any) => ({ key: s.key, title: s.title, md: s.parts.map((x: any) => x.md).join('\n') }));
+  return { success: true, hits: searchBook(mine, q, sections, SEARCH_HITS).map((h: any) => ({ id: h.c.id, chapter: h.c.title, section: h.s.title ? h.s.key : '', snip: h.snip })) };
 }
 
 export async function handbookChapter(p: any, b: Body, ctx: Ctx) {
