@@ -34,13 +34,33 @@ function Links({ children }) {
 }
 
 /** التبويبات: [{ key, label, n, off }]، والعدد بجوار الاسم. n غائب: بلا عدد */
-export function StageTabs({ tabs, on, onTab, label }) {
+// aria: بادئة معرّفات اللوحات، فيصير الصف تبويبات ARIA (tablist بأسهمه) لصفحة تبدّل لوحة واحدة. وبدونها أزرار تصفية
+export function StageTabs({ tabs, on, onTab, label, aria }) {
   const row = useRef(null);
+  const keys = (e) => {
+    const i = tabs.findIndex((t) => t.key === on);
+    const to = { ArrowLeft: i + 1, ArrowRight: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (to == null) return;
+    e.preventDefault();
+    const k = tabs[(to + tabs.length) % tabs.length].key;
+    onTab(k);
+    document.getElementById(`${aria}-tab-${k}`)?.focus();
+  };
   // المختار يبقى ظاهرًا في صف يتمرر على الهاتف، بلا أن تتحرك الصفحة
   useEffect(() => {
-    const el = row.current?.querySelector('[aria-pressed="true"]');
+    const el = row.current?.querySelector('[aria-pressed="true"], [aria-selected="true"]');
     if (el && row.current.scrollWidth > row.current.clientWidth) el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [on]);
+  if (aria) {
+    return (
+      <div className="stg-tabs" role="tablist" aria-label={label} ref={row} onKeyDown={keys}>
+        {tabs.map((t) => (
+          <button key={t.key} id={`${aria}-tab-${t.key}`} type="button" role="tab" aria-selected={on === t.key} aria-controls={on === t.key ? `${aria}-panel-${t.key}` : undefined}
+            tabIndex={on === t.key ? 0 : -1} onClick={() => onTab(t.key)}>{t.label}{t.n != null && <b aria-label={t.hint}>{t.n}</b>}</button>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="stg-tabs" role="group" aria-label={label} ref={row}>
       {tabs.map((t) => (
@@ -52,16 +72,17 @@ export function StageTabs({ tabs, on, onTab, label }) {
 
 /**
  * @param {{ title: string, back?: { label: string, onClick: () => void }, links?: any, num?: any, unit?: string, say?: any, sub?: any,
- *   act?: any, act2?: any, fig?: any, low?: boolean, plain?: boolean, tabs?: any[], on?: string, onTab?: Function, tabsLabel?: string, busy?: boolean }} p
+ *   nav?: any, more?: any, aria?: string, act?: any, act2?: any, fig?: any, low?: boolean, plain?: boolean, tabs?: any[], on?: string, onTab?: Function, tabsLabel?: string, busy?: boolean }} p
+ * nav: ما يحل محل زر الرجوع (تنقل في طابور)، وmore: سطر تحت الوصف، وaria: بادئة معرّفات اللوحات (StageTabs).
  * num وunit: الرقم الكبير واسمه، وsay: جملة بدله. low: مشهد قصير فعله بجوار جملته. plain: بلا خطوط الأوجه
  */
-export function Stage({ title, back, links, num, unit, say, sub, act, act2, fig, low, plain, tabs, on, onTab, tabsLabel, busy, id = 'stg-h', className = '' }) {
+export function Stage({ title, back, nav, more, aria, links, num, unit, say, sub, act, act2, fig, low, plain, tabs, on, onTab, tabsLabel, busy, id = 'stg-h', className = '' }) {
   return (
     <section className={`stg${low ? ' is-low' : ''}${tabs ? ' has-tabs' : ''}${className ? ` ${className}` : ''}`} aria-labelledby={id} aria-busy={busy || undefined}>
       {!plain && <Facets />}
       <div className="stg-in">
         <div className="stg-top">
-          {back ? <button type="button" className="stg-back" onClick={back.onClick}><Icon name="back" />{back.label}</button> : <p className="stg-name" aria-hidden="true">{title}</p>}
+          {nav || (back ? <button type="button" className="stg-back" onClick={back.onClick}><Icon name="back" />{back.label}</button> : <p className="stg-name" aria-hidden="true">{title}</p>)}
           {links && <Links>{links}</Links>}
         </div>
         <div className={`stg-hero${fig ? ' has-fig' : ''}`}>
@@ -69,12 +90,13 @@ export function Stage({ title, back, links, num, unit, say, sub, act, act2, fig,
             <div>
               {num != null ? <h2 id={id} className="stg-num"><bdi dir="ltr">{num}</bdi> <span>{unit}</span></h2> : <h2 id={id} className="stg-line" role={busy ? 'status' : undefined}>{say}</h2>}
               {sub && <p className="stg-sub">{sub}</p>}
+              {more}
             </div>
             {(act || act2) && <div className="stg-acts">{act}{act2}</div>}
           </div>
           {fig && <div className="stg-fig">{fig}</div>}
         </div>
-        {tabs && <StageTabs tabs={tabs} on={on} onTab={onTab} label={tabsLabel || title} />}
+        {tabs && <StageTabs tabs={tabs} on={on} onTab={onTab} label={tabsLabel || title} aria={aria} />}
       </div>
     </section>
   );

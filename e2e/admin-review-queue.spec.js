@@ -41,7 +41,7 @@ async function setup(page) {
   return calls;
 }
 const nav = (page) => page.getByRole('navigation', { name: 'التنقل بين ملفات القائمة' });
-const heading = (page, name) => expect(page.locator('.pf-head h3').first()).toHaveText(name);
+const heading = (page, name) => expect(page.locator('#pf-name').first()).toHaveText(name);
 
 for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }, { name: 'الجوال 390', size: { width: 390, height: 844 } }]) {
   test(`المراجعة المتتالية (${vp.name}): الموضع، والسابق والتالي، والعودة بالفلتر نفسه`, async ({ page }) => {
@@ -58,7 +58,7 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }
     await heading(page, 'سارة الأحمد');
     await expect(nav(page).getByRole('button', { name: /السابق/ })).toBeDisabled();
     // العودة للقائمة بالعرض المفلتر نفسه
-    await nav(page).getByRole('button', { name: /القائمة/ }).click();
+    await page.locator('.psn .stg-back').click();
     await expect(page.getByText('معتمد سابقًا')).toHaveCount(0);
     await expect(page.getByText('منى السالم')).toBeVisible();
   });
@@ -102,5 +102,5 @@ test('ملف مفتوح برابط مباشر بلا قائمة: لا شريط �
   await page.evaluate(() => { sessionStorage.removeItem('mi_admin_review_queue'); sessionStorage.removeItem('mi_admin_review_queue_person'); window.location.hash = '#/leaders/participants/p1'; });
   await heading(page, 'سارة الأحمد');
   await expect(nav(page)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '→ كل المشاركين' })).toBeVisible();
+  await expect(page.locator('.psn .stg-back')).toBeVisible();
 });

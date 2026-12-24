@@ -59,12 +59,11 @@ test('قائمة المشاركين: شريط الفلترة الموحّد، و
   await expect(rows).toHaveCount(1);
   await page.getByRole('combobox', { name: 'المسارات' }).selectOption('');
   // عرض سريع بعدّاده: واحدة بانتظار الاعتماد
-  const approval = page.getByRole('button', { name: /بانتظار الاعتماد/ });
-  await expect(approval).toContainText('1');
-  await approval.click();
+  const special = page.getByLabel('عرض خاص');
+  await special.selectOption({ label: 'بانتظار الاعتماد (1)' });
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('سارة الأحمد');
-  await approval.click();
+  await special.selectOption('');
   await page.getByRole('combobox', { name: 'الحالات' }).selectOption('enrolled');
   await expect(rows).toHaveCount(1);
   await expect(page.getByText('الحالات: في البرنامج')).toBeVisible();
@@ -120,7 +119,7 @@ test('ملف المشارك: اعتماد المستويات، وإعادة بن
   await page.getByRole('dialog').locator('input').fill('أضف المؤشرات');
   await page.getByRole('dialog').getByRole('button', { name: 'تأكيد' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.review')).toMatchObject({ status: 'returned', note: 'أضف المؤشرات', requirement_id: 'r1' });
-  await page.getByRole('button', { name: /^→ (كل المشاركين|القائمة)$/ }).click();
+  await page.locator('.psn .stg-back').click();
   await expect(page.locator('.data-table tbody tr')).toHaveCount(2);
 });
 
@@ -199,7 +198,7 @@ test('المراقب يرى دون أدوات التعديل', async ({ page }) 
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.goto(`${BASE}#/leaders/participants`);   // الدخول يفتح الرئيسية، وهذا الاختبار لقائمة المشاركين
   await expect(page.getByText('عرض فقط')).toBeVisible();
-  await expect(page.getByRole('button', { name: '+ مشارك' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'إضافة المشاركين' })).toHaveCount(0);
   await expect(page.getByLabel('تحديد الكل')).toHaveCount(0);
 });
 
@@ -219,9 +218,8 @@ test('قائمة المشاركين: «أين توقف» للمتعثر قبل �
   await expect(row.getByRole('img', { name: 'المحطة 2 من 6: القياس' })).toBeVisible();
   // من اعتُمد لا يحمل شارة توقف
   await expect(rows.filter({ hasText: 'Omar Ali' })).not.toContainText('معتمد');
-  const chip = page.getByRole('button', { name: /لم يكمل التسجيل/ });
-  await expect(chip).toContainText('1');
-  await chip.click();
+  await page.getByRole('button', { name: /^تصفية/ }).click();
+  await page.getByLabel('عرض خاص').selectOption({ label: 'لم يكمل التسجيل (1)' });
   await expect(rows).toHaveCount(1);
   await row.click();
   await expect(page.locator('.la-where')).toContainText('أين توقف: القياس جارٍ. أجاب 42 من 63، وبقي 21.');
@@ -287,13 +285,12 @@ test('قائمة المشاركين: وسم «مستعجل» وعرضه السر
   // من جهده طبيعي بلا وسم
   await expect(rows.filter({ hasText: 'Omar Ali' })).not.toContainText('مستعجل');
   // العروض الأقل استعمالًا تحت «المزيد» بأعدادها
-  await page.getByRole('group', { name: 'عروض سريعة' }).getByRole('button', { name: /^المزيد/ }).click();
-  await expect(page.getByRole('button', { name: /طُلبت منهم الإعادة/ })).toContainText('1');
-  const chip = page.getByRole('button', { name: /أجابوا باستعجال/ });
-  await expect(chip).toContainText('1');
-  await chip.click();
+  await page.getByRole('button', { name: /^تصفية/ }).click();
+  const special = page.getByLabel('عرض خاص');
+  await expect(special.locator('option', { hasText: 'طُلبت منهم الإعادة' })).toContainText('(1)');
+  await special.selectOption({ label: 'أجابوا باستعجال (1)' });
   await expect(rows).toHaveCount(1);
-  await chip.click();
+  await special.selectOption('');
   // الكل محدد، والزر يعدّ من يصح الطلب منهم وحدهم ويرسلهم وحدهم
   await page.getByRole('checkbox', { name: 'تحديد الكل' }).check();
   await page.getByRole('button', { name: 'اطلب إعادة القياس (1)' }).click();
@@ -323,9 +320,10 @@ test('ملف المشارك الكامل: ملخص الأعلام، وإضافة
   const flags = page.getByRole('list', { name: 'ملخص الأعلام' });
   await expect(flags.locator('.la-chip.bad')).toHaveText('أجاب القياس باستعجال');
   await expect(flags).toContainText('غاب عن جلسة توجيه');
-  await tab(page, 'المبادرة').click();
   // ما كان غائبًا: الجلسات بحالتها من المصدر الواحد، والمبادرة بعدد إعاداتها
+  await tab(page, 'الجلسات').click();
   await expect(page.getByText('لم يحضر')).toBeVisible();
+  await tab(page, 'المبادرة').click();
   await expect(page.getByText('أُعيدت 2 مرة')).toBeVisible();
   // ملاحظة النظام بلا حذف، وحالتها عند المشارك ظاهرة. التبويب يحمل عدد الملاحظات
   await expect(tab(page, 'السجل')).toContainText('1');
@@ -358,7 +356,7 @@ test('عاين بعين الخبير: ما يُرى وما حُجب عن الم�
     await route.fulfill({ json: { success: true, as: b.as, name: 'سارة الأحمد', sees: sees(b.as === 'advisor'), can: { answers: b.as === 'advisor', observe: false, final_edit: false, hall: false } } });
   });
   await page.locator('.data-table tbody tr').filter({ hasText: 'سارة الأحمد' }).click();
-  await more(page, 'عاين بعين الخبير');
+  await page.getByRole('button', { name: 'عاين بعين الخبير' }).click();
   const dlg = page.getByRole('dialog', { name: 'معاينة بعين الخبير' });
   await expect(dlg.locator('.cv-sees li.ok')).toHaveCount(2);
   await expect(dlg).toContainText('ما يحق له فعله: فتح الإجابات.');
@@ -379,7 +377,7 @@ test('عاين بعين منسق الجهة بقالبه ثم المشرف ال�
     return route.fulfill({ json: { success: true, as: b.as, name: 'سارة الأحمد', sees: [], can: {} } });
   });
   await page.locator('.data-table tbody tr').filter({ hasText: 'سارة الأحمد' }).click();
-  await more(page, 'عاين بعين الخبير');
+  await page.getByRole('button', { name: 'عاين بعين الخبير' }).click();
   await page.getByRole('dialog', { name: 'معاينة بعين الخبير' }).getByRole('button', { name: 'مسؤول الجهة' }).click();
   const coord = page.getByRole('dialog', { name: 'معاينة بعين مسؤول الجهة' });
   await expect(coord.locator('.cv-sees li.ok')).toHaveCount(1);
@@ -418,7 +416,8 @@ test('الإجراءات الجماعية: تغيير الحالة بسبب مك
   await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-enroll')).toMatchObject({ cohort_id: 'c1', participant_ids: ['p2'] });
   // التصدير يعرض «المحدد» أولًا حين يُحدَّد شيء
   await page.getByLabel('تحديد سارة الأحمد').check();
-  await page.getByRole('button', { name: /تصدير القائمة المعروضة \(1 محدد\)/ }).click();
+  await page.getByRole('button', { name: 'تنزيل المشاركين' }).click();
+  await page.getByRole('menuitem', { name: /تصدير القائمة المعروضة \(1 محدد\)/ }).click();
   const box = page.getByRole('dialog', { name: 'تصدير Excel' });
   await expect(box.getByRole('radio', { name: /المحدد/ })).toBeChecked();
   await expect(box.getByRole('button', { name: 'صدّر 1 مشارك' })).toBeEnabled();
@@ -441,7 +440,8 @@ test('الاعتماد الجماعي بالمستوى المحسوب: معاي�
       : { success: true, results: [{ id: 'p1', full_name: 'سارة الأحمد', ok: true }], held, mail: { now: 1, queued: 0 }, sample: [{ id: 'p1', full_name: 'سارة الأحمد', ok: true }] } });
   });
   // في عرض «بانتظار الاعتماد»: اختصار لاعتماد المتسقين من الظاهرين
-  await page.getByRole('button', { name: /بانتظار الاعتماد/ }).first().click();
+  await page.getByRole('button', { name: /^تصفية/ }).click();
+  await page.getByLabel('عرض خاص').selectOption({ label: 'بانتظار الاعتماد (2)' });
   await page.getByRole('button', { name: /اعتمد المتسقين/ }).click();
   const dlg = page.getByRole('dialog', { name: 'اعتماد جماعي' });
   await expect(dlg.locator('.ba-sum')).toContainText('سيُعتمد 1');

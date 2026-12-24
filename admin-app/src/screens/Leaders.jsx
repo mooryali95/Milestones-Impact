@@ -63,6 +63,7 @@ export { TABS };
 const FILE_TABS = new Set(['participants', 'orgs', 'capstones', 'experts', 'payments', 'programs', 'tracks']);
 // ما صُمِّم رأسه مشهدًا (Stage.jsx) يأخذ عرض الشاشة كله
 const STAGE_TABS = new Set(['overview', 'payments']);
+// قائمة المبادرات وحدها بالمشهد، والمبادرة المفتوحة بتخطيطها
 const calmBody = (tab, person, board) => !board && !['overview', 'payments', WAITING_TAB, STUCK_TAB].includes(tab) && (tab !== 'participants' || !!person);
 // تحتاج كتالوج المنهجية (admin.catalog)، فيُحمَّل عند أول فتح لأحدها
 const NEEDS_CATALOG = new Set(['tracks', 'journey', 'content', 'assessment', 'levels', 'handbook', 'impact']);
@@ -85,6 +86,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   const orgId = tab === 'orgs' ? route.id : null;
   const track = tab === 'tracks' ? route.id : null;
   const capId = tab === 'capstones' ? route.id : null;
+  const staged = STAGE_TABS.has(tab) || (tab === 'capstones' && !capId) || tab === 'participants';
   const expertId = tab === 'experts' ? route.id : null;
   // لوحة السبرنتات لبرنامج (‎#/leaders/programs/board/<البرنامج>‎): الشاشة كلها لها، وما عداها ملف دفعة بمعرّفها
   const boardPid = boardOf(tab, route.id);
@@ -201,7 +203,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   const wide = wideBody(tab, rId);
   return (
     <SectionTitle.Provider value={sectionTitle(tab)}>
-    <div className={`dash-body${wide ? ' wide' : ''}${STAGE_TABS.has(tab) ? ' stg-body' : ''}${tab === 'participants' && !person ? ' people-body' : ''}${boardPid ? ' sb-focus' : ''}${calmBody(tab, person, boardPid) ? ` calm${rId && FILE_TABS.has(tab) ? ' calm-file' : ''}` : ''}`}>
+    <div className={`dash-body${wide ? ' wide' : ''}${staged ? ' stg-body' : ''}${tab === 'participants' && !person ? ' people-body' : ''}${boardPid ? ' sb-focus' : ''}${person ? ' calm psn-body' : ''}${!staged && calmBody(tab, person, boardPid) ? ` calm${rId && FILE_TABS.has(tab) ? ' calm-file' : ''}` : ''}`}>
       {/* عنوان الترويسة وعنوان المستند اسم القسم المفتوح (المرحلة 7)، واسم التطبيق فوقه سطرًا صغيرًا */}
       {/* الترويسة: العنوان وحده، والنطاق في عنوان المستند (تصور 2026-11-26، القسم العام البند 3) */}
       {/* مفتاحها القسم: التبديل بين الأقسام يعيد تركيبها فينتقل التركيز إلى h1 (PageHeader)، ولا يُسحب عند أول تحميل */}

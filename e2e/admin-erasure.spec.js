@@ -113,7 +113,7 @@ test('غير المدير الأعلى يقرأ الورقة كاملة والأ
   const card = page.getByRole('region', { name: 'طلب حذف بيانات' });
   await expect(card).toContainText('ينتظر قرار المدير الأعلى');
   await expect(card).not.toContainText('ينتظر قرارك');
-  await page.getByRole('tab', { name: /^الملف/ }).click();
+  await page.getByRole('tab', { name: /^البيانات/ }).click();
   await expect(page.getByText('لهذا المشارك طلب حذف قائم. نفّذه من بطاقة الطلب أعلى الملف')).toBeVisible();
   await expect(page.getByRole('button', { name: 'حذف المشارك…' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'افتح الطلب واتخذ القرار' })).toHaveCount(0);

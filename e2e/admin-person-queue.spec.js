@@ -30,7 +30,7 @@ async function setup(page, width) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't'.repeat(40), user: { name: 'مدير', email: 'a@x.sa', role_id: 'admin', totp_enabled: true }, ts: Date.now() })));
 }
 const nav = (page) => page.getByRole('navigation', { name: 'التنقل بين ملفات القائمة' });
-const heading = (page, name) => expect(page.locator('.pf-head h3').first()).toHaveText(name);
+const heading = (page, name) => expect(page.locator('#pf-name').first()).toHaveText(name);
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
 for (const width of [1280, 390]) {
@@ -42,14 +42,14 @@ for (const width of [1280, 390]) {
     await box.getByRole('button', { name: 'قائد 2' }).first().click();
     await heading(page, 'قائد 2');
     await expect(nav(page)).toContainText('2 من 3 · جدول التقدم');
-    await page.getByRole('tab', { name: /^الملف/ }).click();
+    await page.getByRole('tab', { name: /^البيانات/ }).click();
     await nav(page).getByRole('button', { name: /التالي/ }).click();
     await heading(page, 'قائد 3');
-    await expect(page.getByRole('tab', { name: /^الملف/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: /^البيانات/ })).toHaveAttribute('aria-selected', 'true');
     await nav(page).getByRole('button', { name: /السابق/ }).click();
     await heading(page, 'قائد 2');
     expect(await noOverflow(page)).toBe(true);
-    await nav(page).getByRole('button', { name: /القائمة/ }).click();
+    await page.locator('.psn .stg-back').click();
     await expect(page).toHaveURL(/#\/leaders\/progress\?cohort=c1/);
     await expect(page.getByTestId('progress-table')).toBeVisible();
   });
@@ -63,7 +63,7 @@ test('من قائمة المشاركين ثم من الجدول: كل فتح ي�
   await heading(page, 'قائد 1');
   await expect(nav(page)).toContainText('1 من 3');
   await expect(nav(page)).not.toContainText('جدول التقدم');
-  await nav(page).getByRole('button', { name: /القائمة/ }).click();
+  await page.locator('.psn .stg-back').click();
   await expect(page).toHaveURL(/#\/leaders\/participants(\?|$)/);
   // ثم من الجدول: يحل طابوره محل طابور المشاركين
   await page.evaluate(() => { window.location.hash = '#/leaders/progress'; });
@@ -74,7 +74,6 @@ test('من قائمة المشاركين ثم من الجدول: كل فتح ي�
   await page.evaluate(() => { window.location.hash = '#/leaders/participants/p2'; });
   await heading(page, 'قائد 2');
   await expect(nav(page)).toHaveCount(0);
-  await expect(page.getByTestId('qnav-outside')).toBeVisible();
-  await page.getByRole('button', { name: '→ كل المشاركين' }).click();
+  await page.locator('.psn .stg-back').click();
   await expect(page).toHaveURL(/#\/leaders\/participants(\?|$)/);
 });

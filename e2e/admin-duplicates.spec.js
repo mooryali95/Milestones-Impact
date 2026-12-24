@@ -41,9 +41,8 @@ test('الوسم والعرض والمقارنة والدمج بسبب وتأك�
   const calls = await open(page);
   await expect(page.getByTestId('dup-badge')).toHaveCount(2);
   // عرض «قد يكون مكررًا» يقصر القائمة على الموسومين
-  const views = page.getByRole('group', { name: 'عروض سريعة' });
-  await views.getByRole('button', { name: /^المزيد/ }).click();
-  await views.getByRole('button', { name: /قد يكون مكررًا/ }).click();
+  await page.getByRole('button', { name: /^تصفية/ }).click();
+  await page.getByLabel('عرض خاص').selectOption({ label: 'قد يكون مكررًا (2)' });
   await expect(page.locator('tbody tr[data-pid]')).toHaveCount(2);
   await page.getByTestId('dup-badge').first().click();
   const d = page.getByTestId('dup-compare');
