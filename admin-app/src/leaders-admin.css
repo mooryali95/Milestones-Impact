@@ -617,8 +617,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .la-impact td.down { color: var(--st-bad); font-weight: 700; }
 .la-impact th, .la-impact td { text-align: center; }
 .la-impact tbody th { text-align: start; }
-.la-health p { margin: 6px 0 0; }
-.la-health code { display: inline-block; margin: 2px 4px; padding: 1px 6px; background: var(--brand-white); border: 1px solid var(--line-strong); border-radius: 4px; font-size: .78rem; direction: ltr; }
 /* زيارات الموقع (تصور 2026-11-26، المرحلة 2): الرسم SVG داخلي، والبيانات السابقة باهتة أثناء التحميل، وارتفاع محجوز */
 .tnum { font-variant-numeric: tabular-nums; }
 .vs-report { min-height: 520px; }
@@ -666,14 +664,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .iq-opts i { position: absolute; inset-block: 0; inset-inline-start: 0; background: rgba(var(--rgb-brand-gold), .18); z-index: -1; }
 .tr-table td { position: relative; }
 .tr-table .tr-bar { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
-.la-ready ul { list-style: none; margin: 8px 0 0; padding: 0; }
-.la-ready li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: .88rem; }
-.la-ready li > span:nth-child(2) { flex: 1; }
-.la-ready li.ok { color: var(--ink-light); }
-.la-ready li.ok > span:first-child { color: var(--st-ok); }
-.la-ready-refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.la-ready-refs a { text-decoration: none; }
-.la-ready-refs a:hover, .la-ready-refs a:focus-visible { text-decoration: underline; }
 /* الكتاب الأصلي الكامل: الفقرات المقيدة بمستوى أو نطاق موسومة بمن يقرؤها */
 .hb-tier { position: relative; margin: 18px 0 14px; padding: 16px 16px 6px; border: 1px dashed var(--gold); border-radius: 8px; background: rgba(var(--rgb-brand-copper), .06); }
 .hb-tier-l { position: absolute; top: -11px; inset-inline-start: 12px; padding: 1px 8px; border-radius: 4px; background: var(--gold); color: var(--ui-text-graphite); font-size: .72rem; font-weight: 700; }
@@ -1451,26 +1441,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 /* نافذة النقل قبل اختيار المرحلة: تلميح بدل فراغ */
 .pj-move-hint { margin: 4px 0 0; padding: 10px 12px; border-radius: 6px; background: var(--gold-pale); color: var(--ink, inherit); font-size: 13px; line-height: 1.7; }
 
-/* «صحة المنصة» في النظرة العامة (Overview.jsx PlatformHealth): صف لكل فحص بنقطة لونه وسطر علاجه */
-.ph-card { margin: 14px 0; padding-block: 8px; }
-.ph-title { font-size: .95rem; cursor: pointer; min-block-size: 24px; }
-.ph-details[open] > .ph-title { margin-bottom: 8px; }
-/* أدوات التجربة: مطوية في آخر النظرة العامة (تدقيق 2026-11-23) */
-.today-tools { margin: 18px 0 8px; border-top: 1px solid var(--line); padding-top: 10px; }
-.today-tools > summary { cursor: pointer; font-weight: 600; min-block-size: 24px; padding: 4px 0; }
-.today-tools[open] > summary { margin-bottom: 8px; }
-.ph-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.ph-row { display: flex; gap: 10px; align-items: flex-start; padding: 6px 8px; border-radius: 6px; border-inline-start: 3px solid var(--st-ok); }
-.ph-row.ph-warn { border-inline-start-color: var(--st-warn); background: var(--st-warn-bg); }
-.ph-row.ph-bad { border-inline-start-color: var(--st-bad); background: rgba(var(--rgb-a82828), .06); }
-.ph-row.ph-unknown { border-inline-start-color: var(--line-strong); }
-.ph-dot { flex: none; inline-size: 20px; block-size: 20px; border-radius: 50%; display: grid; place-items: center; font-size: .75rem; color: var(--ui-on-fill); background: var(--st-ok-fill); }
-.ph-warn .ph-dot { background: var(--st-warn-text); }
-.ph-bad .ph-dot { background: var(--st-bad-fill); }
-.ph-unknown .ph-dot { background: var(--ink-soft-fill); }
-.ph-main { min-inline-size: 0; overflow-wrap: anywhere; }
-.ph-line { color: var(--ink-soft); }
-.ph-remedy { display: block; font-size: .85rem; margin-top: 2px; }
 
 /* ─── المرحلة 3 من تدقيق اللوحة (2026-11-23) ─── */
 /* تبويبات صفحة الجهة ومركز البريد: نمط تبويبات ملف المشارك خارج رأسه */
@@ -1516,17 +1486,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 }
 
 
-/* ── الإعداد › صحة المنصة (PlatformHealth.jsx) ── */
-.ph-head { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 14px; border: 1px solid var(--line-strong); border-inline-start: 4px solid var(--st-ok); border-radius: 8px; background: var(--brand-white); }
-.ph-head > span:nth-child(2) { flex: 1; }
-.ph-head.ph-warn { border-inline-start-color: var(--st-warn); }
-.ph-head.ph-bad { border-inline-start-color: var(--st-bad); }
-.ph-head.ph-checking { border-inline-start-color: var(--line-strong); }
-.ph-head.ph-bad .ph-dot { background: var(--st-bad-fill); }
-.ph-head.ph-checking .ph-dot { background: var(--ink-soft-fill); }
-.ph-sys, .ph-mail { margin: 14px 0; font-size: .9rem; }
-.ph-page .la-ready, .ph-page .la-health { margin: 14px 0; }
-.la-ready-done summary { cursor: pointer; padding: 6px 0; font-size: .84rem; }
 
 /* ── المشاركون: منتقي «الأعمدة»، والجدول نفسه في people.css ── */
 .pt-cols { position: relative; }

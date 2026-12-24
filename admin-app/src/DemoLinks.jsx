@@ -96,8 +96,8 @@ export function DemoLinks({ state, load, cohort = null }) {
                 <li key={l.id}>
                   <div>
                     <b>{l.label}</b>
-                    <span className="la-muted">أنشأه <bdi dir="ltr">{l.created_by}</bdi> · {dateTime(l.created_at)}</span>
-                    <span className="la-muted">ينتهي {dateTime(l.expires_at)} · {l.last_used_at ? `آخر استعمال ${dateTime(l.last_used_at)}` : 'لم يُستعمل بعد'}</span>
+                    <span className="la-muted">أنشأه <bdi dir="ltr">{l.created_by}</bdi>، {dateTime(l.created_at)}</span>
+                    <span className="la-muted">ينتهي {dateTime(l.expires_at)}، {l.last_used_at ? `آخر استعمال ${dateTime(l.last_used_at)}` : 'لم يُستعمل بعد'}</span>
                   </div>
                   <button className="btn-sm ghost" type="button" disabled={busy} onClick={() => revoke(l)} aria-label={`ألغِ رابط ${l.label}`}>ألغِ</button>
                 </li>
