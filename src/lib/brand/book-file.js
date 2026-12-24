@@ -11,7 +11,7 @@ import P_LEADERSHIP from '../../assets/book/print/leadership.jpg';
 import NASKH from '../../../shared/master-book/fonts/NotoNaskhArabic-400-arabic.woff2';
 import NASKH_BOLD from '../../../shared/master-book/fonts/NotoNaskhArabic-700-arabic.woff2';
 import { BRAND as B } from '../../../shared/js/brand.js';
-import { BOOK_COUNT_AR, BOOK_FILE_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
+import { BOOK_COUNT_AR, BOOK_RIGHTS_AR, BOOK_FILE_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
 import { esc } from './doc.js';
 import { chapterBody, frameworkLine, inlineHtml, logoInverted, mdHtml, PART_ORDINALS } from './book.js';
 import { fetchAsset, readPdf } from './pdf.js';
@@ -131,7 +131,7 @@ ${css(P, size, book.name, book.ref)}</style></head><body>
 ${groups.map((g) => `<section class="full" style="background-image:url('${PART_ART[g.key] || COVER}');background-position:58% 50%"><div class="cap"><small>${esc(g.nth || '')}</small><h2>${esc(g.title)}</h2></div></section>${g.items.map((c, i) => chapterHtml(c, i, g, P)).join('')}`).join('')}
 ${tools.length ? `<section class="op" id="x-kit"><header class="hd"><small>${T.appendix}</small><h2>${T.kit}</h2></header><p>أدوات عملية مرافقة للأبواب: متى تستعمل كل أداة وكيف تطبقها.</p>${tools.map((t) => toolHtml(t, parts)).join('')}</section>` : ''}
 ${pages.length ? `<section class="op" id="x-tools"><header class="hd"><small>${T.appendix}</small><h2>${T.toolPages}</h2></header>${pages.map((t) => `<div class="tool"><h3>${esc(t.title)}</h3>${polish(mdHtml(t.md))}</div>`).join('')}</section>` : ''}
-<section class="last"><h2>${T.copyOf(name)}</h2><p>صدرت في ${esc(fmt(book.issued_at))} برقم <bdi dir="ltr">${esc(book.ref)}</bdi>.</p><p>هذا المحتوى ملكية فكرية لـ <bdi dir="ltr">Milestone Impact</bdi>، ومرخص لصاحب النسخة للاستخدام الشخصي وحده، فلا يُنشر ولا يُشارك مع غيره.</p></section>
+<section class="last"><h2>${T.copyOf(name)}</h2><p>صدرت في ${esc(fmt(book.issued_at))} برقم <bdi dir="ltr">${esc(book.ref)}</bdi>.</p><p>${BOOK_RIGHTS_AR.replace('Milestone Impact', '<bdi dir="ltr">Milestone Impact</bdi>')}</p></section>
 </body></html>`;
 }
 

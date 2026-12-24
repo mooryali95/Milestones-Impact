@@ -17,7 +17,7 @@ import CH_MANIFEST from '../../assets/book/chapters/manifest.json';
 // نصوص طبعة الجزء («عن هذا الجزء» و«يتكامل مع»): ملف محتوى واحد تعرضه مسودات الكتاب الأم على لجنة المحتوى
 import PARTS_TEXT from '../../../supabase/content/handbook/parts.json';
 import { C, esc, isoDay } from './doc.js';
-import { BOOK_COUNT_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { BOOK_COUNT_AR, BOOK_RIGHTS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 // نص داخل سلسلة CSS (content: "…"): الكيانات لا تُفك داخل <style>، فلا esc هنا بل حذف ما يكسر السلسلة
 const cssStr = (v) => String(v ?? '').replace(/[\\"\n\r<>]/g, ' ');
 
@@ -350,7 +350,7 @@ ${toolPages}
   <div class="lg">${LOGO}</div>
   <p>انتهت ${book.edition ? esc(book.edition) : 'النسخة الشخصية'} من كتاب القائد · ${BOOK_COUNT_AR.chapters(total)}</p>
   <p>صدرت لـ ${esc(book.name)} في ${esc(fmt(book.issued_at))} برقم <bdi dir="ltr">${esc(book.ref)}</bdi></p>
-  <p>هذا المحتوى ملكية فكرية لـ <bdi dir="ltr">Milestone Impact</bdi>، ومرخص لصاحب النسخة للاستخدام الشخصي فقط، ولا يُنشر ولا يُشارك مع أي طرف آخر.</p>
+  <p>${BOOK_RIGHTS_AR.replace('Milestone Impact', '<bdi dir="ltr">Milestone Impact</bdi>')}</p>
 </section>
 ${backCover(book)}
 </main>

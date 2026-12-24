@@ -1644,6 +1644,8 @@ export const BOOK_COUNT_AR = Object.freeze({
   tools: (n) => countAr(n, 'أداة واحدة', 'أداتان', 'أدوات', 'أداة'),
 });
 // ملف كتاب القائد الجاهز (book-file.js وBookCopy.jsx، اعتمد المالك تصوره 2026-12-24)
+// حقوق كتاب القائد: نص واحد لنسخته ملفًا ولصفحة الطباعة
+export const BOOK_RIGHTS_AR = 'هذا المحتوى ملكية فكرية لـ Milestone Impact، ومرخص لصاحب النسخة للاستخدام الشخصي فقط، ولا يُنشر ولا يُشارك مع أي طرف آخر.';
 export const BOOK_FILE_AR = Object.freeze({
   open: 'نزّل نسختك', title: 'نسختك من الكتاب',
   lead: 'بصورها ورسومها. ملف PDF تحتفظ به وتقرؤه بلا اتصال.', size4: 'مقاس الملف', onePart: 'اختر جزءًا واحدًا',
