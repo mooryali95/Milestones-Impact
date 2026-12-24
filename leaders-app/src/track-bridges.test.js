@@ -45,9 +45,9 @@ describe('الجسور بين الأطر', () => {
     expect(bridgesFor(trackLevels('M1I1L1'))).toEqual([]);
     expect(bridgesFor(trackLevels('M3I3L3')).length).toBe(LIST.length);
   });
-  it('الخادم يلحق الجسور بالباب وبالنسخة الشخصية وبعدّ كلمات القراءة', () => {
+  it('الخادم يلحق الجسور بالباب وبالبحث فيه وبالنسخة الشخصية وبعدّ كلمات القراءة', () => {
     const p = readFileSync(join(ROOT, 'supabase/functions/leaders-api/participant.ts'), 'utf8');
-    expect(p.match(/filterHandbookMd\(withBridges\(m\), levels\[m\.dimension\], p\.work_scope, levels\)/g)).toHaveLength(2);
+    expect(p.match(/filterHandbookMd\(withBridges\(m\), levels\[m\.dimension\], p\.work_scope, levels\)/g)).toHaveLength(3);
     expect(readFileSync(join(ROOT, 'supabase/functions/leaders-api/activities.ts'), 'utf8')).toMatch(/filterHandbookMd\(withBridges\(m\)/);
   });
 });

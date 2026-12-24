@@ -118,7 +118,12 @@ for (const width of [1280, 390]) {
       await open(page, s, width);
       await page.getByRole('button', { name: 'كتابي' }).filter({ visible: true }).first().click();
       await expect(page.locator('.book-hero')).toBeVisible();
-      const link = page.locator('[data-consult-entry="handbook"]');
+      await page.locator('.br-toc .toc-ch, .br-tabs button').first().waitFor();
+      await page.getByRole('tab', { name: /أثر/ }).click();
+      await page.locator('.toc-ch').filter({ hasText: 'تحليل الأثر وقياسه' }).click();
+      await expect(page.getByRole('article', { name: 'تحليل الأثر وقياسه' })).toBeVisible();
+      // على الهاتف الزر الطافي هو المدخل في صفحة الباب، وعلى الحاسوب رابط شريط الكتاب
+      const link = page.locator(width < 760 ? '[data-consult="fab"]' : '[data-consult-entry="handbook"]');
       await link.click();
       const drawer = await opened(page, s, { chip: 'الباب 2 · تحليل الأثر وقياسه', shot: 'handbook', width });
       await drawer.locator('[data-path="ai"]').click();

@@ -229,6 +229,8 @@ test.describe('الهاتف', () => {
   test('مع شريط «خطوتك التالية» في «رحلتي» الاستشارة داخل الشريط لا حبة فوقه، ولا يُغطى رابط التذييل', async ({ page }) => {
     await open(page, server());
     await toBook(page);
+    await page.getByRole('button', { name: 'ابدأ القراءة' }).click();
+    await expect(page.getByRole('article')).toBeVisible();
     await page.getByRole('button', { name: 'رحلتي' }).first().click();
     const fab = page.locator('[data-consult="fab"]');
     const next = page.getByTestId('next-bar');

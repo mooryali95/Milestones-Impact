@@ -107,30 +107,70 @@ test('الكتاب: فشل تحميل باب لا يُبقي نص الباب ا�
     return srv.reply(b);
   });
   await page.getByRole('button', { name: 'ابدأ القراءة' }).click();
-  await expect(page.getByRole('img', { name: 'لماذا هذه المنهجية؟' })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'لماذا هذه المنهجية؟' })).toBeVisible();
+  await page.getByRole('button', { name: 'الفهرس' }).click();
+  await page.getByRole('tab', { name: /أثر/ }).click();
   await page.getByRole('navigation', { name: 'فهرس الكتاب' }).getByRole('button', { name: /سلسلة القيمة الخماسية/ }).click();
   const alert = page.getByRole('alert').filter({ hasText: 'فتحت صفحات كثيرة خلال ساعة' });
   await expect(alert).toBeVisible();
-  await expect(page.getByRole('img', { name: 'لماذا هذه المنهجية؟' })).toHaveCount(0);
+  await expect(page.getByRole('article', { name: 'لماذا هذه المنهجية؟' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'أتممت الباب' })).toHaveCount(0);
   failC4 = false;
   await alert.getByRole('button', { name: 'حاول مرة أخرى' }).click();
-  await expect(page.getByRole('img', { name: 'سلسلة القيمة الخماسية' })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'سلسلة القيمة الخماسية' })).toBeVisible();
   await expect.poll(() => calls.filter((c) => c.action === 'handbook.chapter' && c.id === 'c4').length).toBe(2);
 });
 
-// نص الباب لا يوضع في DOM قبل قرار المالك 9 (أدوات عرض القارئ و«حفظ الصفحة» تعد المخفي بـsr-only ظاهرًا)؛
-// وقارئ الشاشة يُدل على النسخة الشخصية القائمة، وهي مسجلة بعلامة مائية
-test('الكتاب: قارئ الشاشة يُدل على النسخة النصية القائمة، ولا نص للباب في الصفحة', async ({ page }) => {
+// قرار المالك 2026-12-24 (القرار 9): نص حقيقي على الشاشة يقرؤه قارئ الشاشة ويكبر، ولا يُحدد ولا يُنسخ
+test('الكتاب: نص الباب مقروء بعناوينه، ولا يُحدد ولا يُنسخ، وعلامته باسم صاحبه', async ({ page }) => {
   await openHandbook(page, (b, srv) => srv.reply(b));
   await page.getByRole('button', { name: 'ابدأ القراءة' }).click();
-  const sheet = page.getByRole('img', { name: 'لماذا هذه المنهجية؟' });
-  await expect(sheet).toBeVisible();
-  await expect(sheet).toHaveAccessibleDescription('صفحة الباب مرسومة صورةً لا يقرؤها قارئ الشاشة. لقراءة نصه افتح «نزّل نسختك» أعلى الكتاب، ففي ملفها أبوابك كلها نصًا.');
-  await expect(page.getByRole('button', { name: 'نزّل نسختك' })).toBeVisible();
-  for (const t of ['أبعاد المعلم الخمسة', 'المعلم الذي لا يرتبط بالمسار الحرج', 'توقيت: متى تُطرح الأسئلة']) {
-    expect(await page.locator('body').evaluate((el, s) => el.textContent.includes(s), t)).toBe(false);
-  }
+  const text = page.getByRole('article', { name: 'لماذا هذه المنهجية؟' });
+  await expect(text.getByRole('heading', { name: 'أبعاد المعلم الخمسة' })).toBeVisible();
+  await expect(page.locator('body')).toHaveClass(/protected/);
+  await expect(text).toHaveCSS('user-select', 'none');
+  await expect.poll(() => page.evaluate(() => !document.dispatchEvent(new Event('copy', { bubbles: true, cancelable: true })))).toBe(true);
+  await expect.poll(() => page.locator('.bt-wm').evaluate((el) => decodeURIComponent(getComputedStyle(el).backgroundImage))).toContain('sara@company.sa');
+});
+
+// الكتاب المفتوح على الحاسوب: صفحتان تُقلبان، والموضع والعلامة وشكل النص تبقى بعد إعادة الفتح، والبحث يصل إلى القسم
+test('الكتاب المفتوح: قلب الصفحات والعلامة والحجم والبحث، و«تابع القراءة» يعيد إلى القسم نفسه', async ({ page }) => {
+  const LONG = Array.from({ length: 6 }, (_, i) => `## القسم ${i + 1}\n${'المعلم نقطة قرار تنقل الإدارة من متابعة الزمن إلى قيادة القيمة في كل مشروع. '.repeat(24)}`).join('\n\n');
+  const calls = await signedIn(page, (b, srv) => {
+    if (b.action === 'handbook.search') return { success: true, hits: [{ id: 'c1', chapter: 'لماذا هذه المنهجية؟', section: 'القسم 5', snip: { before: 'نقطة ', match: 'قرار', after: ' تنقل' } }] };
+    if (b.action === 'handbook.chapter') { const x = srv.reply(b); return { ...x, chapter: { ...x.chapter, md: LONG } }; }
+    return srv.reply(b);
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(APP);
+  await page.locator('[data-tour="nav-handbook"]').locator('visible=true').first().click();
+  await page.getByRole('button', { name: 'ابدأ القراءة' }).click();
+  const inside = (name) => page.getByRole('heading', { name, exact: true }).evaluate((h) => { const r = h.getBoundingClientRect(), b = h.closest('.bt').getBoundingClientRect(); return r.left >= b.left && r.right <= b.right; });
+  await expect.poll(() => inside('القسم 1')).toBe(true);
+  expect(await inside('القسم 5')).toBe(false);
+  await page.getByRole('button', { name: 'الصفحة التالية' }).click();
+  await expect(page.locator('.br-pg')).toContainText('2 من');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.br-pg')).toContainText('1 من');
+  await page.getByRole('button', { name: 'ابحث', exact: true }).click();
+  await page.getByRole('searchbox').fill('قرار');
+  await page.getByRole('button', { name: /القسم 5/ }).click();
+  await expect.poll(() => inside('القسم 5')).toBe(true);
+  expect(calls.find((c) => c.action === 'handbook.search')).toMatchObject({ q: 'قرار' });
+  await page.getByRole('button', { name: 'شكل النص' }).click();
+  await page.getByRole('radio', { name: 'الحجم 4 من 4' }).check({ force: true });
+  await page.getByRole('button', { name: 'أغلق' }).click();
+  await expect.poll(() => page.locator('.bt-t').evaluate((el) => getComputedStyle(el).fontSize)).toBe('22px');
+  const spot = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('mi-master-book:participant')))).pos.section);
+  await page.getByRole('button', { name: 'ضع علامة' }).click();
+  await page.getByRole('button', { name: 'الفهرس' }).click();
+  await expect(page.locator('.br-cap')).toContainText(`قسم ${spot}`);
+  await expect(page.getByRole('button', { name: 'علاماتي 1' })).toBeVisible();
+  await page.getByRole('button', { name: 'تابع القراءة' }).click();
+  await expect.poll(() => inside(spot)).toBe(true);
+  // بعد آخر صفحة ختام الباب بأسئلته
+  for (let i = 0; i < 30 && !(await page.getByRole('heading', { name: 'ختام الباب' }).count()); i++) await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('button', { name: 'أتممت الباب' })).toBeDisabled();
 });
 
 // ── نسخته ملفًا (2026-12-24): الملف ينزل بضغطة، والتعذّر لا يستهلك نسخة ──
