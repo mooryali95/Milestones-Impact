@@ -10,6 +10,7 @@ import { orgView } from './org-journey.js';
 import { onboardingOf } from './onboarding.js';
 import { effectReport, NUDGE_REPORT_WINDOWS, gate, groupPreview, ledgerSummary, NEVER_LOGGED_MAX, NUDGE_AUTO_SENDERS, NUDGE_GAP_DAYS, NUDGE_SENDER_AR, nextAllowedAt, nudgeFor, weeklyPlan } from './nudge.js';
 import { baselineProgress } from './admin.ts';
+import { openedDates } from './level-view.ts';
 import { coordPermissions } from './logic.js';
 import { COORD_NUDGE_DAILY, COORD_NUDGE_GROUPS, inCoordGroup } from './coord-groups.js';
 import { listed } from './counting.ts';
@@ -66,6 +67,7 @@ async function subjects(ids: string[], lanes = 6) {
   if (error) throw error;
   const pre = (rows || []).filter((r: any) => !['placed', 'enrolled', 'completed'].includes(r.status));
   const progress = await baselineProgress(pre.map((r: any) => r.id));
+  const openedOn = await openedDates((rows || []).map((r: any) => r.id));
   const out: any[] = [];
   const queue = [...(rows || [])];
   await Promise.all(Array.from({ length: lanes }, async () => {
@@ -76,7 +78,7 @@ async function subjects(ids: string[], lanes = 6) {
         const j: any = await journeyFor(p, { lite: true });
         journey = j.journey || []; pct = j.progress || 0;
         org = orgView(j, { joined: p.is_demo ? null : p.joined_at || p.created_at || null });
-        dates = [p.profile_completed_at, j.baselineAt, ...((j.pl || []) as any[]).map((x: any) => x.approved_at)];
+        dates = [p.profile_completed_at, ...(openedOn[p.id] ? [openedOn[p.id]] : [j.baselineAt, ...((j.pl || []) as any[]).map((x: any) => x.approved_at || (x.source === 'provisional' ? x.decided_at : null))])];
       }
       out.push({ p, org, nudge: nudgeFor({ p, onboarding, journey, progress: pct, dates }) });
     }

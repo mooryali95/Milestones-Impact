@@ -33,7 +33,7 @@ import CohortResults, { OrgStuck, RemindOne } from './CoordCohorts.jsx';
 import { BeforeAfter, BeforeAfterKey, Dm, ImpactBrief, InitiativesBrief, OrgAsks, StageBoard } from './OrgBoard.jsx';
 import '../org-view.css';
 import JourneyLedgerList from '../../../shared/ui/JourneyLedgerList.jsx';
-import { JOURNEY_SCOPE_AR as JS_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { JOURNEY_SCOPE_AR as JS_AR, PROVISIONAL_MARK_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 // بريد الجهة ولوحة التنزيل لا يحتاجهما فتح اللوحة، فلكل منهما قطعته
 const MessageCenter = lazyView(() => import('./MessageCenter.jsx'));
@@ -710,8 +710,10 @@ const trackInfo = (d, perms) => {
   // D18: المسار مشتق من المستويات، فلا يظهر إلا مع صلاحية المستويات، والخادم يحصره فيمن وافق من المشاركين.
   // مفتاحه الداخلي لا يُعرض عنوانًا، والمسارات التي تشترك في ملف تعريف واحد تُجمع في شريط واحد
   const tracks = perms.scores ? Object.entries(d.by_track || {}).sort((a, b) => b[1] - a[1]) : [];
+  // توزيع المسارات للمثبت وحده، والمرشّح يضم مسارات المبدئيين كذلك فيُعثر على أصحابها
+  const trackKeys = perms.scores ? [...new Set([...tracks.map(([k]) => k), ...d.participants.map((p) => p.track).filter(Boolean)])] : [];
   const titleOf = (k) => d.track_titles?.[k] || d.participants.find((p) => p.track === k)?.track_title || 'مسار';
-  return { tracks, titleOf };
+  return { tracks, trackKeys, titleOf };
 };
 function People({ d, perms, scope, sc, route, set, go, close, onReminded }) {
   const { org, kpis } = d;
@@ -719,7 +721,7 @@ function People({ d, perms, scope, sc, route, set, go, close, onReminded }) {
   const stuck = useMemo(() => stuckById(sc), [sc]);
   const rows = useMemo(() => sortRows(filterRows(d.participants, { q, stage, track }), sort).filter((p) => !state || stateOf(p, stuck) === state), [d, q, state, stage, track, sort, stuck]);
   const order = useMemo(() => (d.journey_map?.stages || []).filter((s) => !s.off && !s.service && !(d.journey_map.lanes?.tracks || []).includes(s.key)).map((s) => s.title), [d]);
-  const { tracks, titleOf } = trackInfo(d, perms);
+  const { trackKeys, titleOf } = trackInfo(d, perms);
   const canOne = stuck.size > 0;
   const person = perms.activity && route.person ? d.participants.find((p) => p.id === route.person) : null;
   // إغلاق اللوحة يعيد التركيز إلى اسم المشارك الذي فتحها (لوحة المفاتيح وقارئ الشاشة)
@@ -749,8 +751,8 @@ function People({ d, perms, scope, sc, route, set, go, close, onReminded }) {
             {perms.activity && <option value={STALE}>لم يدخلوا منذ {STALE_DAYS} يومًا</option>}
             {stageOptions(d.participants, (d.journey_map?.stages || []).map((s) => s.title)).map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
-          {tracks.length > 0 && <select className="input" aria-label="المسار" value={track} onChange={(e) => set({ track: e.target.value })}>
-            <option value="">كل المسارات</option>{tracks.map(([k]) => <option key={k} value={k}>{titleOf(k)}</option>)}
+          {trackKeys.length > 0 && <select className="input" aria-label="المسار" value={track} onChange={(e) => set({ track: e.target.value })}>
+            <option value="">كل المسارات</option>{trackKeys.map((k) => <option key={k} value={k}>{titleOf(k)}</option>)}
           </select>}
           <select className="input" aria-label="الترتيب" value={sort} onChange={(e) => set({ sort: e.target.value === 'name' ? null : e.target.value })}>
             <option value="name">بالاسم</option><option value="progress">بالإنجاز</option>{perms.activity && <option value="recent">بآخر نشاط</option>}
@@ -775,7 +777,7 @@ function People({ d, perms, scope, sc, route, set, go, close, onReminded }) {
               <td className="op-name">{perms.activity
                 ? <button type="button" className="link op-person" data-testid="org-person" data-person={p.id} aria-label={`تفاصيل رحلة ${p.full_name}`} onClick={() => (person ? set({ person: p.id }) : go({ person: p.id }, { focus: null }))}><b>{p.full_name}</b></button>
                 : <b>{p.full_name}</b>}<br /><small className="muted">{p.job_title}</small></td>
-              {perms.scores && <td data-label="المسار">{p.track_title || <span className="muted">·</span>}{p.track && !p.approved && <small className="muted"> (مبدئي)</small>}</td>}
+              {perms.scores && <td data-label="المسار">{p.track_title || <span className="muted">·</span>}{p.track && !p.approved && <small className="muted"> ({PROVISIONAL_MARK_AR})</small>}</td>}
               <td data-label="المرحلة" data-k="stage"><StageMarks p={p} order={order} bad={stuck.has(p.id)} /><span className="chip">{stageOf(p)}</span>
                 {p.tracks?.length > 0 && <small className="muted op-lane"><br />ومسار مستمر: {p.tracks.join('، ')}</small>}</td>
               <td data-label="الإنجاز" data-k="progress"><span><span className="op-prog"><i style={{ width: `${p.progress ?? 0}%` }} /></span> {fmtPct(p.progress ?? 0)}</span>
@@ -784,7 +786,7 @@ function People({ d, perms, scope, sc, route, set, go, close, onReminded }) {
               {perms.activity && <td data-label="آخر دخول" data-k="last" className="muted"><span title={fmt(p.last_login_at)}>{p.last_login_at ? V.ago(p.last_login_at) : '·'}</span></td>}
               {canOne && <td className={stuck.has(p.id) ? 'op-one' : 'op-one op-na'}>{stuck.has(p.id) && <RemindOne s={stuck.get(p.id)} name={p.full_name} remind={sc?.remind} onDone={onReminded} />}</td>}
               {perms.contact && <td className="ltr op-wide" data-label="التواصل"><small>{p.email}<br />{p.phone}</small></td>}
-              {perms.scores && DIMS.map(([k, en]) => <td key={k} className="op-dim" data-label={en}>{lvl(p.levels?.[k])}</td>)}
+              {perms.scores && DIMS.map(([k, en]) => <td key={k} className="op-dim" data-label={en}>{lvl(p.levels?.[k])}{p.levels?.[k] && p.level_provisional && <small className="muted"> ({PROVISIONAL_MARK_AR})</small>}</td>)}
             </tr>
           )) : <tr><td colSpan={11} className="muted">لا نتائج لهذا البحث.</td></tr>}</tbody>
         </table></div>

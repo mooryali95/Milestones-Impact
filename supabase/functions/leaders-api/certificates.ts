@@ -8,7 +8,7 @@
 // وتدوير المفتاح لا يبطل ما صدر. صفحة التحقق عامة برقم الشهادة، بحد طلبات لكل عنوان.
 import { alertOps, all, allFor, audit, certificateMail, CONFIG, db, Fail, mailLater, must, nameConfirmMail, sendMail } from './core.ts';
 import { forStats } from './admin.ts';
-import { certProfile, programHours, trackKey } from './logic.js';
+import { approvalOf, certProfile, PLACEMENT_COLS, programHours, trackKey } from './logic.js';
 import { displayTitles } from './profiles.ts';
 import { cohortOf, defaultProgramId, journeyDefinition, personalDefinition } from './programs.ts';
 import { isListed, listed, simulated } from './counting.ts';
@@ -154,12 +154,13 @@ async function buildSnapshot(p: any, serial: string, issuedAt: string, final: Fi
   const programId = final?.program_id || old?.program_id || null;
   const [cfg, pl, org, { cohort, elsewhere }] = await Promise.all([
     settings(),
-    db.from('placements').select('dimension, level').eq('participant_id', p.id),
+    db.from('placements').select(PLACEMENT_COLS).eq('participant_id', p.id),
     orgRow(p.organization_id),
     cohortForProgram(p, programId),
   ]);
-  const levels = Object.fromEntries((pl.data || []).map((x: any) => [x.dimension, x.level]));
-  const key = trackKey(levels);
+  // المسار يُكتب حين يثبت مستواه وحده، والمبدئي لا يمنع شهادته ولا يُذكر فيها (قرار المالك 2026-12-24). والساعات من رحلته كما سارها
+  const { levels, approved } = approvalOf(pl.data);
+  const key = approved ? trackKey(levels) : null;
   const [track, prCert, def] = await Promise.all([
     // الشهادة تحمل اسم ملف التعريف الذي رآه المشارك، لا عنوان المسار الداخلي
     key ? displayTitles().then((t) => (t[key] ? { title_ar: t[key].ar, title_en: t[key].en } : null)) : null,
@@ -185,7 +186,8 @@ async function buildSnapshot(p: any, serial: string, issuedAt: string, final: Fi
   // وجهته وموقّعها يبقيان إن انتقل بعدها إلى جهة أخرى أيضًا؛ ومن بقي في جهته تتبع شهادته إعدادها الحالي (reissueOrg)
   const orgMoved = !!old && (old.snapshot.org?.id || null) !== (p.organization_id || null);
   // ومن انتقل إلى جهة أخرى على البرنامج نفسه: جهته وموقّعها واسم برنامجها وساعاته ودفعته كما كانت يوم أتمه (تصور ربط الدفعة بالجهة، 2ج)
-  const keep = [...(elsewhere || orgMoved ? COMPLETION_FIELDS : []), ...(orgMoved ? ['org', 'signatories'] : [])];
+  // وتصحيح شهادة كُتب فيها مساره لا يمحوه إن لم يكن مستواه مثبتًا يوم التصحيح
+  const keep = [...(elsewhere || orgMoved ? COMPLETION_FIELDS : approved ? [] : ['track_ar', 'track_en']), ...(orgMoved ? ['org', 'signatories'] : [])];
   const kept: Record<string, unknown> = old ? Object.fromEntries(keep.filter((k) => k in old.snapshot).map((k) => [k, old.snapshot[k]])) : {};
   // شهادة صدرت بلا جهة لا تأخذ جهة انضم إليها بعدها
   if (orgMoved && !old.snapshot.org) kept.org = null;

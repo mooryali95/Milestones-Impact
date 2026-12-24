@@ -46,6 +46,8 @@
 .spr-after .link { min-height: 44px; }
 
 /* سؤالا ما بعد السبرنت، وسطر التقويم */
+/* بطاقة إثبات المستوى فوق سؤالي السبرنت (ProofCard) */
+.spr-page .j-main > .next-card { margin-block: var(--spr-5); }
 .spr-pulse { display: grid; gap: var(--spr-3); padding: var(--spr-5) 0; border-top: 1px solid var(--line); }
 .spr-pulse h2 { font-size: var(--fs-body); font-weight: 600; }
 .spr-pulse p { font-size: var(--fs-md); line-height: 1.8; }

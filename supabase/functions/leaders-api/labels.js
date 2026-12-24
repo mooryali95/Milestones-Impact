@@ -36,6 +36,7 @@ export const ITEM_KIND_AR = Object.freeze({
   sponsor: Object.freeze({ name: 'طلب رعاية' }),
   payment_held: Object.freeze({ name: 'دفعة معلّقة', pending: 'دفعة وصلت ولم يُفتح بها شيء' }),
   erasure: Object.freeze({ name: 'طلب حذف بيانات' }),
+  level_proof: Object.freeze({ name: 'إثبات مستوى' }),
   coaching_confirm: Object.freeze({ name: 'جلسة تنتظر التأكيد' }),
   coaching_group_confirm: Object.freeze({ name: 'جلسة جماعية تنتظر تأكيد الحضور' }),
   rater_confirm: Object.freeze({ name: 'مقيّم ينتظر التأكيد' }),
@@ -52,7 +53,7 @@ export const QUEUE_KIND_AR = Object.freeze({
   approval: 'قبول المشاركين', requirement: 'متطلبات الرحلة', model: 'نماذج للقراءة', model_gate: 'بطاقات المبادرات', capstone: 'وثائق المبادرات',
   final: 'التقييمات الختامية', core_update: 'تعديل وثائق معتمدة', card_reopen: 'تعديل بطاقات معتمدة', f360: 'قوائم مقيّمي 360',
   expert_application: 'انضمام خبراء', expert_unmatched: 'طلبات خبير بلا مطابق', expert_unoffered: 'طلبات خبير لم تُعرض على أحد',
-  sponsor: 'طلبات الرعاية', payment_held: 'دفعات معلّقة', erasure: 'طلبات حذف البيانات', coaching_confirm: 'جلسات تنتظر التأكيد', coaching_group_confirm: 'حضور الجلسات الجماعية',
+  sponsor: 'طلبات الرعاية', payment_held: 'دفعات معلّقة', erasure: 'طلبات حذف البيانات', level_proof: 'إثبات المستوى', coaching_confirm: 'جلسات تنتظر التأكيد', coaching_group_confirm: 'حضور الجلسات الجماعية',
   rater_confirm: 'مقيّمون ينتظرون التأكيد', panel_volunteers_pending: 'متطوعون للجنة التحكيم', panel_overdue: 'تحكيم تأخر عن موعده',
   panel_stuck: 'نتائج لجنة تنتظر القرار', panel_below_quorum: 'نتائج لجنة دون المطلوب', panel_no_summary: 'نتائج لجنة بلا ملخص',
 });
@@ -91,6 +92,16 @@ export const PARTICIPANT_STATUS = {
   registered: 'مسجّل', profiled: 'أكمل الملف', assessing: 'يجيب على القياس', pending_approval: 'بانتظار الاعتماد',
   placed: 'معتمد المستوى', enrolled: 'في البرنامج', completed: 'أنهى البرنامج', withdrawn: 'منسحب', suspended: 'موقوف',
 };
+// المستوى المبدئي (level-proof.js): يفتح الرحلة ولا يُقال عنه «معتمد» في شاشة ولا تصدير ولا تقرير. الصف يحمل level_provisional
+// حين يكون مستواه مبدئيًا وحده، فلا يتغير شيء لغيره
+export const PROVISIONAL_STATUS_AR = 'مستوى مبدئي';
+export const PROVISIONAL_MARK_AR = 'مبدئي';
+/** تسمية حالة المشارك كما تُعرض @param {{ status?: string, level_provisional?: boolean } | null | undefined} p @returns {string} */
+export const participantStatusAr = (p) => (p?.level_provisional && p.status === 'placed' ? PROVISIONAL_STATUS_AR : PARTICIPANT_STATUS[p?.status] || '');
+/** نص مستوى أو مسار ومعه علامته إن كان مبدئيًا @param {string} text @param {unknown} provisional */
+export const markProvisional = (text, provisional) => (text && provisional ? `${text} (${PROVISIONAL_MARK_AR})` : text);
+/** مكان المستوى والنتائج عند قارئ لم يحفظ قراءته بعد */
+export const LEVEL_HIDDEN_AR = 'يظهر بعد قراءة دليله';
 // نبرة كل حالة بجوار تسميتها (مصدر واحد): يقرؤها مكون StatusChip وحده، فلا تختار شاشة النبرة في السطر.
 // '' محايدة · warn تنتظر فعلًا · ok منجزة · bad موقوفة
 export const PARTICIPANT_STATUS_TONE = {
@@ -901,6 +912,9 @@ export const EXPERT_DAILY_AR = Object.freeze({
   supervised: 'تحت إشرافك بلا محكّم',
   guidance: 'توجيه الزملاء',
   consultation: 'طلبات الاستشارة',
+  // إثبات المستوى: لا يوقف المشارك، فلا يدخل أعداد الرأس
+  proofTitle: 'إثبات المستوى',
+  proofs: (n) => `${countAr(n, 'مشارك واحد ينتظر', 'مشاركان ينتظران', 'مشاركين ينتظرون', 'مشاركًا ينتظرون')} قراءتك أو الحديث معك. الرحلة مستمرة.`,
   people: (n) => countAr(n, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا'),
   items: (n) => countAr(n, 'بند واحد', 'بندان', 'بنود', 'بندًا'),
   open: 'افتح صندوقك',
@@ -1996,11 +2010,11 @@ export const PROGRESS_TABLE_AR = Object.freeze({
 // قاموس الأرقام الموحد (metrics.js، تصور لوحة الإدارة 2026-12-14 المرحلة 1): اسم كل رقم وتعريفه بسطر، نص واحد في كل الشاشات
 export const METRIC_AR = Object.freeze({
   registered: { name: 'المسجلون', def: 'كل مشارك مسجل بأي حالة، بلا حسابات الاختبار والعرض والحساب المدموج في غيره.' },
-  approved: { name: 'معتمدون', def: 'من اعتُمد مستواه فقُبل في البرنامج، بدأ أو لم يبدأ، وأكمل أو لم يكمل، بلا الموقوفين والمنسحبين.' },
-  started: { name: 'بدؤوا', def: 'معتمدون لهم إلحاق في دفعة بدأت، أو أتموا البرنامج.' },
-  in_program: { name: 'في البرنامج', def: 'معتمدون لم تُسجَّل لهم حالة «أنهى البرنامج» ولم ينسحبوا ولم يوقفوا، بدأت دفعتهم أو لم تبدأ. هو مرشح «في البرنامج» في المشاركين.' },
+  approved: { name: 'معتمدون', def: 'من اعتُمد مستواه فقُبل في البرنامج، بدأ أو لم يبدأ، وأكمل أو لم يكمل، بلا الموقوفين والمنسحبين. من مستواه مبدئي لا يُعد هنا حتى يثبت.' },
+  started: { name: 'بدؤوا', def: 'من فُتح له البرنامج بمستوى معتمد أو مبدئي وله إلحاق في دفعة بدأت، أو أتم البرنامج.' },
+  in_program: { name: 'في البرنامج', def: 'من فُتح لهم البرنامج بمستوى معتمد أو مبدئي ولم تُسجَّل لهم حالة «أنهى البرنامج» ولم ينسحبوا ولم يوقفوا، بدأت دفعتهم أو لم تبدأ. هو مرشح «في البرنامج» في المشاركين.' },
   awaiting_approval: { name: 'بانتظار اعتماد القبول', def: 'أنهوا القياس القبلي وينتظرون اعتماد مستواهم من الإدارة.' },
-  awaiting_admin: { name: 'بانتظار قرار إداري', def: 'بانتظار اعتماد القبول، ومعهم من اعتُمد ولم تبدأ دفعته بعد (ينتظر إلحاقًا أو بدء دفعة). يحوي «بانتظار اعتماد القبول».' },
+  awaiting_admin: { name: 'بانتظار قرار إداري', def: 'بانتظار اعتماد القبول، ومعهم من فُتح له البرنامج ولم تبدأ دفعته بعد (ينتظر إلحاقًا أو بدء دفعة). يحوي «بانتظار اعتماد القبول».' },
 });
 export const METRICS_GLOSSARY_AR = Object.freeze({
   title: 'تعريفات الأرقام',

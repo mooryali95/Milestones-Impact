@@ -20,8 +20,9 @@ import { insertSecondRequest } from './capstone-second-floor.js';
 import { calibrationOf, comparisonOf, SECOND_AR, SECOND_DUE_DAYS, SECOND_TRIGGERS, secondTriggers, TRIGGER_AR } from './capstone-second.js';
 import { capstoneSettingsOf, cohortsMany, defaultProgramId } from './programs.ts';
 import type { Admin } from './admin.ts';
-import { blindJudgeDoc } from './blind-doc.js';
+import { blindJudgeDoc, hideDocLevels } from './blind-doc.js';
 import { secondNames } from './blind-name.ts';
+import { isLevelHidden } from './level-view.ts';
 
 type Body = Record<string, any>;
 type Row = Record<string, any>;
@@ -259,9 +260,11 @@ async function requestFor(e: any, b: Body): Promise<Row> {
 async function rubricOfRequest(row: Row): Promise<any[]> {
   const first = row.first_id ? (await db.from('capstone_assessments').select('rubric').eq('id', row.first_id).maybeSingle()).data as any : null;
   const applied = (first?.rubric || []) as any[];
-  if (applied.length) return applied.map((r) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: r.anchors }));
   const { reviewRubricFor } = await import('./capstone.ts');
-  return await reviewRubricFor(row.participant_id);
+  if (!applied.length) return await reviewRubricFor(row.participant_id);
+  // مستواه لم يُقرأ دليله، ومراسي المراجع الأول قد تقوله (سجل أقدم أو تقييم إدارة): الأبعاد نفسها بمراسي المتوسط
+  const shown = await isLevelHidden(row.participant_id) ? Object.fromEntries((await reviewRubricFor(row.participant_id)).map((r: any) => [r.key, r.anchors])) : null;
+  return applied.map((r) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: shown ? shown[r.key] ?? null : r.anchors }));
 }
 export async function xpSecondGet(e: any, b: Body) {
   const row = await requestFor(e, b);
@@ -270,7 +273,7 @@ export async function xpSecondGet(e: any, b: Body) {
   await audit('system', e.email, 'expert.second-view', 'participants', row.participant_id, null, { request: row.id });
   const [raw, names] = await Promise.all([expertDoc(row.participant_id), secondNames(e.id)]);
   const name = names(row.participant_id);
-  const doc = blindJudgeDoc(raw, name, { cohort: false });
+  const doc = blindJudgeDoc(await isLevelHidden(row.participant_id) ? hideDocLevels(raw) : raw, name, { cohort: false });
   return { success: true, id: row.id, name, due_date: row.due_date || null, doc, pdf: await docTicket(`expert-${e.id}`, doc), rubric: await rubricOfRequest(row) };
 }
 /** رأي الخبير الثاني: كل الأبعاد بالمعيار نفسه، صف second على النسخة التي قُيّمت. لا يغيّر الدرجة ولا الحالة */

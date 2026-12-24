@@ -12,7 +12,7 @@ import { slideExpiry } from '../_shared/admin-session.js';
 import { baselineMinutes } from './assessment-time.ts';
 import { actionDeadline, alertOps, all, ORG_COLS_NO_LOGO, closeParticipantWaiting, allFor, approvedMail, audit, CONFIG, decidersOf, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, mailLater, sendMail, storage, secretEquals } from './core.ts';
 import { orgCohortState, orgCurrentCohort } from './cohort-intake.js';
-import { pickCohort, enrollImpact, peopleCount, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf, programState, finalPassed } from './logic.js';
+import { pickCohort, enrollImpact, peopleCount, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, PLACEMENT_COLS, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf, programState, finalPassed } from './logic.js';
 import { metricsOf } from './metrics.js';
 import { annotateJourney, whoEmails } from './journey-who.js';
 import { staffPeople } from './staff-people.ts';
@@ -28,6 +28,8 @@ import { weeklyCandidates, WEEKLY_OUT_STATUSES, WEEKLY_SEND_MAX } from './nudge.
 import { cutoffFrom, lateNoticeAllowed, MILESTONE_GRACE_DAYS, withApprovalBlocks } from './milestones.js';
 import { MAIL_GUARD_ACTIONS, planCutoffFor, planGuard } from './cohort-plan.js';
 import { countAr, CARD_MAIL_AR, CARD_ON_BEHALF_AR, CHAPTER_READ_AR, DIM_AR, doerAr, doerKind, isAdvisorKind, expertRoleAr, RUBRIC_SCALE, XP_SUP_AR } from './labels.js';
+import { flagRows, provisionalSet } from './level-view.ts';
+import { PROVISIONAL } from './level-proof.js';
 import { bulkReadIds, chapterNoteOnly, isGateModel, readingCounts } from './model-review.js';
 import { hostOf, INVITE_CODE_RE, INVITE_CODE_RULE_AR, orgDomainIssue } from './domains.js';
 import { ITEMS, pinSponsorFor, programPaymentDue, seatsUsed, seatsUsedByOrg } from './entitlements.ts';
@@ -48,6 +50,8 @@ import { saveEffort } from './effort.ts';
 import { unofferedBefore } from './inbox.js';
 import { ladderInbox } from './inbox-ladder.js';
 import { HELD_LIKE, HELD_PAY_AR, heldLive, heldReasons, SETTLEABLE } from './payments-ledger.js';
+import { INBOX_KINDS } from './inbox.js';
+import { workingDaysSince } from './working-days.js';
 import { finalEditors } from './final.js';
 import { reviewOwners } from './review-owners.ts';
 import { features } from './features.ts';
@@ -67,11 +71,12 @@ import { isSprint } from './sprint.js';
 import { withBatchedReads } from './batch-reads.ts';
 import { CARD_KEY, initiativeOf, waitingCounts, whereNow } from './now.js';
 import { MOVE_REASON_MIN, planMove } from './stage-move.js';
-import { BULK_APPROVE_MAX, mailForecast, notesFor, pickSample, planUniform, splitForApproval } from './approval.js';
+import { BULK_APPROVE_MAX, mailForecast, notesFor, pickSample, planUniform, PROVISIONAL_HOLD_AR, provisionalRow, splitForApproval } from './approval.js';
 import { counted, isOrgVisible, listed, orgVisible } from './counting.ts';
 import { breakdownsFor, loadSponsorRows } from './org-sponsor.ts';
 import { inboxRows as groupInboxRows } from './coaching-groups.ts';
 import { adminAwaitingRaters } from './impact.ts';
+import { waitingRows as proofInboxRows } from './level-proofs.ts';
 
 type Body = Record<string, any>;
 // id وowner وsessionHash لشاشة المساعد: المالك يقرؤها، والتحقق الإضافي مربوط بهاش الجلسة نفسها (agent-admin.ts)
@@ -140,8 +145,10 @@ const STAGE_RANK: Record<string, number> = {
 export function funnel(rows: any[]) {
   const live = rows.filter((r) => r.status in STAGE_RANK);
   const at = (n: number) => live.filter((r) => STAGE_RANK[r.status] >= n).length;
+  // «معتمد» من ثبت مستواه: المبدئي داخل البرنامج ويُعدّ وحده، ولا يظهر العدد إلا بوجوده
+  const provisional = live.filter((r) => r.level_provisional && STAGE_RANK[r.status] >= 3).length;
   return {
-    registered: at(0), profiled: at(1), assessed: at(2), approved: at(3), completed: at(4),
+    registered: at(0), profiled: at(1), assessed: at(2), approved: at(3) - provisional, completed: at(4), ...(provisional ? { provisional } : {}),
     pending_approval: rows.filter((r) => r.status === 'pending_approval').length,
     withdrawn: rows.filter((r) => !inProgram(r.status)).length,
   };
@@ -158,7 +165,7 @@ const listFilter = (q: any, org: unknown) => scopeOrg(listed(q), org);   // قا
 
 // logo: false لمن لا يعرض الشعار ولا يحرره (مكتب اليوم): القائمة نفسها بلا عمود الشعار. admin.orgs يبقيه لنموذج الجهة
 export async function orgs({ logo = true }: { logo?: boolean } = {}) {
-  const [{ data: list }, { data: ps }, { data: coords }, seatsMap] = await Promise.all([
+  const [{ data: list }, { data: people }, { data: coords }, seatsMap, provisional] = await Promise.all([
     db.from('organizations').select(logo ? '*' : ORG_COLS_NO_LOGO).order('created_at'),
     // أرقام بطاقة الجهة بقاعدة الجهة نفسها (orgVisible، كصفحتها): الحساب المدموج في غيره لا يُعدّ مرتين
     all((f, t) => forStats(db.from('participants').select('id, status, organization_id, organization_name, last_login_at, created_at, merged_into')).order('id').range(f, t))
@@ -167,7 +174,9 @@ export async function orgs({ logo = true }: { logo?: boolean } = {}) {
     // المقاعد المشغولة بالتعريف الواحد (seatsUsedByOrg = leaders.org_seats_used): أشخاص لا صفوف إعفاء، كما يعدّها الإلحاق
     // وحارس المقاعد. تعذّرها يترك seats_used فارغًا فلا يُعرض رقم خاطئ
     seatsUsedByOrg().catch((e) => { console.error('org seats', e); return null; }),
+    provisionalSet(null),
   ]);
+  const ps = flagRows(people || [], provisional);
   const weekAgo = Date.now() - 7 * 864e5;
   const stats = (rows: any[]) => ({ ...funnel(rows), total: rows.length, active_week: rows.filter((r) => r.last_login_at && Date.parse(r.last_login_at) > weekAgo).length });
   const unassigned = (ps || []).filter((p: any) => !p.organization_id);
@@ -202,7 +211,7 @@ export async function org(b: Body) {
   const o = id === 'none' ? { id: 'none', name: 'بدون جهة' } : must(await db.from('organizations').select('*').eq('id', id).maybeSingle());
   if (!o) throw new Fail('الجهة غير موجودة', 404);
   const rows = await all((f, t) => orgFilter(db.from('participants')
-    .select('id, full_name, email, phone, job_title, organization_name, status, source, org_via, campaign, referrer_host, created_at, last_login_at, placements(dimension, level, approved_at)'), id)
+    .select(`id, full_name, email, phone, job_title, organization_name, status, source, org_via, campaign, referrer_host, created_at, last_login_at, placements(${PLACEMENT_COLS})`), id)
     .order('created_at', { ascending: false }).order('id').range(f, t));
   // ما تراه الجهة اسم ملف التعريف لا عنوان المسار الداخلي
   const shown = await displayTitles();
@@ -211,7 +220,8 @@ export async function org(b: Body) {
     const lv = Object.fromEntries((p.placements || []).map((x: any) => [x.dimension, x.level]));
     const key = trackKey(lv);
     const { placements: _p, ...rest } = p;
-    return { ...rest, track: key, track_title: key ? titles[key] || null : null, approved: approvalOf(p.placements).approved };
+    const { approved, provisional } = approvalOf(p.placements);
+    return { ...rest, track: key, track_title: key ? titles[key] || null : null, approved, ...(provisional ? { level_provisional: true } : {}) };
   });
   // أعمدة المبادرة (اسمها وحالة وثيقتها وأتمّ ونسبة الإكمال) من مصدرها الواحد initiativeStatusFor (قرار المالك 2026-12-02)
   const ini = await (await import('./capstone.ts')).initiativeStatusFor(participants.map((p: any) => p.id), { admin: true, live: false });
@@ -222,7 +232,8 @@ export async function org(b: Body) {
   const byCampaign: Record<string, number> = {};
   const bySite: Record<string, number> = {};
   for (const p of participants) {
-    if (p.track) byTrack[p.track] = (byTrack[p.track] || 0) + 1;
+    // المسار المبدئي لا يُعدّ في توزيع المسارات حتى يثبت، ويبقى في صف صاحبه بعلامته
+    if (p.track && !p.level_provisional) byTrack[p.track] = (byTrack[p.track] || 0) + 1;
     const v = p.org_via || 'none';
     byVia[v] = (byVia[v] || 0) + 1;
     if (p.campaign) byCampaign[p.campaign] = (byCampaign[p.campaign] || 0) + 1;
@@ -373,7 +384,10 @@ export async function assignOrg(a: Admin, b: Body) {
 
 // ── نظرة عامة ──
 export async function overview(b: Body = {}) {
-  const data = await all((f, t) => orgFilter(db.from('participants').select('id, status, organization_id, organization_name, org_via, created_at, last_login_at'), b.org).order('id').range(f, t));
+  const people = await all((f, t) => orgFilter(db.from('participants').select('id, status, organization_id, organization_name, org_via, created_at, last_login_at'), b.org).order('id').range(f, t));
+  // من مستواه مبدئي لا يُعدّ «معتمدًا» ولا في توزيع المستويات والمسارات
+  const provisional = await provisionalSet(b.org ? people.map((r: any) => r.id) : null);
+  const data = flagRows(people as any[], provisional);
   const byStatus: Record<string, number> = {};
   for (const r of data || []) byStatus[r.status] = (byStatus[r.status] || 0) + 1;
   const ids = new Set((data || []).map((r: any) => r.id));
@@ -402,7 +416,7 @@ export async function overview(b: Body = {}) {
   ]);
   // بلا تصفية الجهة تُقرأ الصفوف كلها، فتُحصر هنا في من يُعدّون (ids من orgFilter): مصفوفة المستويات والمسارات والمستوى
   // العام كانت تعدّ حساب العرض وحساب الاختبار (تصور الحساب التجريبي 2026-11-19، المرحلة 0)
-  const grid = (gridAll as any[]).filter((p: any) => ids.has(p.participant_id));
+  const grid = (gridAll as any[]).filter((p: any) => ids.has(p.participant_id) && !provisional.has(p.participant_id));
   const matrix: Record<string, Record<string, number>> = {};
   for (const d of DIMENSIONS) matrix[d] = Object.fromEntries(LEVELS.map((l) => [l, 0]));
   for (const p of grid) matrix[p.dimension][p.level]++;
@@ -514,7 +528,7 @@ export const capInfo = (rows: any[], limit = LIST_LIMIT) => (rows.length >= limi
 export async function participants(b: Body, a: Admin | null = null) {
   // counting-exempt: قائمة المشاركين تُصفّى في السطر الذي يلي الاستعلام بـlistFilter (listed وفلتر الجهة)
   let q = db.from('participants')
-    .select('id, full_name, email, phone, job_title, organization_id, organization_name, years_experience, status, created_at, last_login_at, is_test, merged_into, placements(dimension, level, approved_at)')
+    .select('id, full_name, email, phone, job_title, organization_id, organization_name, years_experience, status, created_at, last_login_at, is_test, merged_into, placements(' + PLACEMENT_COLS + ')')
     .order('created_at', { ascending: false }).limit(LIST_LIMIT);
   q = listFilter(q, b.org);
   if (b.status) q = q.eq('status', String(b.status));
@@ -579,7 +593,7 @@ export async function participants(b: Body, a: Admin | null = null) {
   const [emp, dups] = await Promise.all([employerRows(ids), suspectedDuplicates()]);
   return { success: true, participants: contactFor(a, rows).map((r) => {
     const g = progress[r.id] || null;
-    return { ...r, initiative_stage: init[r.id]?.stage ?? null, employer_name: emp.get(r.id)?.employer_name ?? null, country: emp.get(r.id)?.country ?? null, last_active_at: active[r.id] ?? r.last_login_at ?? null, cohort_id: cohortId(r), org_cohort: orgCohortState(r.organization_id, cohortOf.get(cohortId(r)) || null), waiting: waitingOf(r), onboarding: onboardingOf(r, g?.id ? g : null), effort: g?.status === 'submitted' ? g.effort || null : null, retake: g?.retake || null, can_retake: canRequestRetake(r, g?.id ? g : null), maybe_duplicate_of: dups.get(r.id) || [] };
+    return { ...r, initiative_stage: init[r.id]?.stage ?? null, employer_name: emp.get(r.id)?.employer_name ?? null, country: emp.get(r.id)?.country ?? null, last_active_at: active[r.id] ?? r.last_login_at ?? null, cohort_id: cohortId(r), org_cohort: orgCohortState(r.organization_id, cohortOf.get(cohortId(r)) || null), waiting: waitingOf(r), onboarding: onboardingOf({ ...r, level_provisional: approvalOf(r.placements).provisional }, g?.id ? g : null), effort: g?.status === 'submitted' ? g.effort || null : null, retake: g?.retake || null, can_retake: canRequestRetake(r, g?.id ? g : null), maybe_duplicate_of: dups.get(r.id) || [] };
   }), cohorts: cohorts.map((c) => ({ id: c.id, name: c.name })), track_titles: Object.fromEntries(Object.entries(shownTitles).filter(([, v]) => v?.ar).map(([k, v]) => [k, v.ar])), ...capInfo(fetched) };
 }
 
@@ -793,11 +807,13 @@ export async function participant(b: Body) {
   const g = (await baselineProgress([p.id]))[p.id] || null;
   const prog = g?.id ? g : null;
   const effort = prog?.status === 'submitted' ? prog.effort || null : null;
+  // تسكينه كما هو: به يصح طلب الإعادة لمن فُتحت رحلته بمستوى مبدئي (canRequestRetake)
+  const placements = state.profile?.provisional ? must(await db.from('placements').select(PLACEMENT_COLS).eq('participant_id', p.id)) as any[] || [] : [];
   const lastAnswer = prog && prog.status === 'in_progress' && prog.answered
     ? (await db.from('assessment_answers').select('answered_at').eq('assessment_id', prog.id).order('answered_at', { ascending: false }).limit(1)).data?.[0]?.answered_at || null
     : null;
   return {
-    success: true, participant: p, effort, retake: g?.retake || null, can_retake: canRequestRetake(p, prog), onboarding: { ...onboardingOf(p, prog), started_at: prog?.started_at || null, last_answer_at: lastAnswer }, profile: state.profile, journey: state.journey, progress: state.progress, milestones: withApprovalBlocks(state.milestones, state.journey), milestone_summary: state.milestone_summary, group: state.group, continuous: state.continuous,
+    success: true, participant: p, effort, retake: g?.retake || null, can_retake: canRequestRetake({ ...p, placements }, prog), onboarding: { ...onboardingOf({ ...p, level_provisional: !!state.profile?.provisional }, prog), started_at: prog?.started_at || null, last_answer_at: lastAnswer }, profile: state.profile, journey: state.journey, progress: state.progress, milestones: withApprovalBlocks(state.milestones, state.journey), milestone_summary: state.milestone_summary, group: state.group, continuous: state.continuous,
     org_cohort: await orgCohortOf(p.organization_id, state.program?.cohort?.id),   // هل دفعته لجهته؟ الحكم نفسه في القائمة
     program: state.program || null,   // دفعته وبرنامجه كما يراهما الخادم (للعرض والتسجيل الصريح في دفعة)
     assessments, requirements: await readableReqTitles(reqs.data || []), last_view: views.data?.[0]?.viewed_at || null,
@@ -1050,7 +1066,7 @@ async function panelInboxOf(members: any[], overdue: any[], closes: any[], name:
 export async function inbox(_b: Body = {}, { max, real }: { max?: number; real?: boolean } = {}) {
   const P = 'participants!inner(full_name, is_demo)';
   // حد القراءة لكل نوع: النوع الذي يبلغه عدده «على الأقل» (capped)
-  const LIMIT = { approval: 200, requirement: 200, model: 1000, model_gate: 1000, capstone: 200, final: 200, core_update: 200, card_reopen: 200, f360: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, payment_held: 100, erasure: 100, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100, panel_volunteers_pending: 100, panel_overdue: 1000, panel_stuck: 200 };
+  const LIMIT = { approval: 200, requirement: 200, model: 1000, model_gate: 1000, capstone: 200, final: 200, core_update: 200, card_reopen: 200, f360: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, payment_held: 100, erasure: 100, level_proof: 1000, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100, panel_volunteers_pending: 100, panel_overdue: 1000, panel_stuck: 200 };
   const q = {
     approval: listed(db.from('participants').select('id, full_name, organization_name, updated_at').eq('status', 'pending_approval')).order('updated_at', { ascending: true }).limit(LIMIT.approval),
     requirement: listed(db.from('participant_requirements').select(`participant_id, requirement_id, completed_at, ${P}, stage_requirements(title_ar, program_id)`).eq('status', 'submitted'), 'participants').limit(LIMIT.requirement),
@@ -1074,6 +1090,7 @@ export async function inbox(_b: Body = {}, { max, real }: { max?: number; real?:
     // المعلّقة بكل حالاتها غير المسوّاة: وصل مالها ولو انتهت صفحتها (payments-ledger.js isHeld). صاحبها قد يكون حذف حسابه، فالربط اختياري
     payment_held: db.from('payments').select('id, participant_id, item, note, currency, mode, created_at, participants(full_name, is_demo)').in('status', SETTLEABLE).like('note', HELD_LIKE).order('created_at').limit(LIMIT.payment_held),
     erasure: db.from('erasure_requests').select(`id, participant_id, created_at, ${P}`).eq('status', 'pending').limit(LIMIT.erasure),
+    level_proof: proofInboxRows(LIMIT.level_proof),
     // group-once-exempt: بنود «تنتظر التأكيد» لكل مشارك لا جمع لخبير. بـ* ليُقرأ group_id حين يوجد، فصف الجلسة الجماعية يُحذف منها (بندها واحد في coaching_group_confirm)
     coaching_confirm: db.from('coaching_sessions').select(`*, ${P}`).eq('status', 'booked').lt('ends_at', new Date().toISOString()).limit(LIMIT.coaching_confirm),
     // جلسة جماعية مضى على نهايتها يومان وفيها من لم يؤكَّد حضوره (القرار 9). قبل ترحيلها قائمة فارغة
@@ -1097,7 +1114,7 @@ export async function inbox(_b: Body = {}, { max, real }: { max?: number; real?:
   const name = (r: any) => r.participants?.full_name || '';
   // قوائم 360 مجمدة ما دامت ميزتها مطفأة: لا تنتظر أحدًا
   if (rows.f360.length && !(await features()).f360) rows.f360 = [];
-  const { names, who } = await reviewOwners(['model', 'model_gate', 'capstone', 'final', 'core_update', 'card_reopen', 'f360'].flatMap((k) => rows[k].map((r) => r.participant_id)));
+  const { names, who } = await reviewOwners(['model', 'model_gate', 'capstone', 'final', 'core_update', 'card_reopen', 'f360', 'level_proof'].flatMap((k) => rows[k].map((r) => r.participant_id)));
   const ladder = (k: 'final' | 'core_update' | 'card_reopen' | 'f360', at: (r: any) => string | null) => {
     if (!names && rows[k].length && !skipped.includes(k)) skipped.push(k);
     return rows[k].filter((r) => names?.has(r.participant_id)).map((r) => ({ id: r.id || r.participant_id, participant_id: r.participant_id, person: r.participant_id, title: names!.get(r.participant_id) || '', sub: '', at: at(r), ...(k === 'final' ? { editors: finalEditors(r) } : {}) }));
@@ -1120,6 +1137,9 @@ export async function inbox(_b: Body = {}, { max, real }: { max?: number; real?:
     payment_held: rows.payment_held.filter((r) => r.mode !== 'test' || heldLive(r)).map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r) || 'حساب محذوف', sub: heldReasons(r.note, r.currency).join('، '), at: r.created_at })),
     // سطر المهلة بأيامها المتبقية بتقويم الرياض (erasure.js)، لا «مهلته 30 يومًا» الثابتة
     erasure: rows.erasure.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: leftAr(daysLeft(r.created_at)), at: r.created_at })),
+    // عند مستشاره ما دام في مهلته ولا اعتراض فيه. وتعذّر معرفة المستشار يعرضه ولا يخفيه
+    level_proof: rows.level_proof.filter((r) => r.objection || !who.get(r.participant_id)?.reviewer_id || (r.at && workingDaysSince(r.at) > INBOX_KINDS.level_proof.sla))
+      .map((r) => ({ id: r.id, participant_id: r.participant_id, title: r.title, sub: r.objection ? 'اعتراض على المستوى' : 'قراءة أو حديث', at: r.at })),
     coaching_group_confirm: rows.coaching_group_confirm,
     rater_confirm: rows.rater_confirm.map((r) => ({ id: r.id, participant_id: r.participant_id, title: r.participant || '', sub: `${r.relation_ar || 'مقيّم'}: ${r.no_confirmer ? 'لا مؤكِّد له' : 'تجاوز مهلة التأكيد'}`, at: r.invited_at })),
     coaching_confirm: rows.coaching_confirm.filter((r) => !r.group_id).map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: 'حضر أم لم يحضر؟', at: r.ends_at || r.starts_at })),
@@ -1196,6 +1216,8 @@ export async function approve(a: Admin, b: Body) {
 async function approveOne(a: Admin, p: any, levels: Record<string, string>, notes: Record<string, string>, extra: Body = {}) {
   const id = p.id;
   const before = must(await db.from('placements').select('*').eq('participant_id', id)) ?? [];
+  // المبدئي لا يُعتمد من هنا: يثبته قارئ دليله من شاشة إثبات المستوى (level-proofs.ts)
+  if (provisionalRow(before)) throw new Fail(PROVISIONAL_HOLD_AR, 409, 'provisional');
   const now = new Date().toISOString();
   const rows = DIMENSIONS.map((d) => {
     const old = before.find((x: any) => x.dimension === d);
@@ -1223,6 +1245,11 @@ async function approveOne(a: Admin, p: any, levels: Record<string, string>, note
   const toLv = lvOf(rows);
   const [prFrom, prTo] = await Promise.all([fromLv ? participantPriority(id, fromLv).catch(() => null) : null, participantPriority(id, toLv).catch(() => null)]);
   await recordTrackChange(p, fromLv, toLv, a.email, { from: prFrom, to: prTo });
+  // إطار ثبت من عمله ثم عدّله المدير: صف إثباته يتبع المستوى الجديد، فلا يرى مستويين ولا يُحسم اعتراضه على القديم
+  for (const r of rows.filter((x) => { const old = before.find((y: any) => y.dimension === x.dimension); return old?.approved_at && old.level !== x.level; })) {
+    const { error } = await db.from('level_proofs').update({ final_level: r.level, decided_by: a.email, decided_at: now, updated_at: now }).eq('participant_id', id).eq('dimension', r.dimension).eq('status', 'confirmed');
+    if (error && !missingTable(error)) console.error('level proof sync', id, error.message);
+  }
   const to = statusAfterApprove(p.status);
   if (to) {
     const res = await db.from('participants').update({ status: to }).eq('id', id);
@@ -1240,7 +1267,7 @@ async function approveOne(a: Admin, p: any, levels: Record<string, string>, note
 // والموافقة المطلقة كما في ملف المشارك)، وجدية الإجابة وطلب الإعادة من baselineProgress. قراءة واحدة لكل مصدر
 async function approvalSignals(ids: string[]) {
   // counting-exempt: إشارات اعتماد لمعرّفات اختارها المدير، وis_demo يُقرأ ليُعامل حساب العرض في مكانه
-  const people = (must(await db.from('participants').select('id, full_name, email, status, is_demo, placements(dimension, level)').in('id', ids)) ?? []) as any[];
+  const people = (must(await db.from('participants').select('id, full_name, email, status, is_demo, placements(dimension, level, source, approved_at)').in('id', ids)) ?? []) as any[];
   // المؤشر الناقص يُستبقى به صاحبه، فيُحسب هنا لكل المختارين لا لأول 25 منهم
   const progress = await baselineProgress(ids, BULK_APPROVE_MAX);
   const submitted = Object.values(progress).filter((g: any) => g?.id && g.status === 'submitted').map((g: any) => g.id as string);
@@ -1404,7 +1431,7 @@ export async function resetAssessment(a: Admin, b: Body) {
   const ids = [...new Set((bulk ? b.participant_ids : [b.participant_id]).map(String).filter(isUuid))].slice(0, 50) as string[];
   if (!ids.length) throw new Fail('اختر من تُطلب منهم الإعادة');
   // counting-exempt: طلب إعادة القياس لمعرّفات اختارها المدير، وis_demo يُقرأ ليُتخطى بريد حساب العرض
-  const rows = (must(await db.from('participants').select('id, full_name, email, status, is_demo').in('id', ids)) ?? []) as any[];
+  const rows = (must(await db.from('participants').select(`id, full_name, email, status, is_demo, placements(${PLACEMENT_COLS})`).in('id', ids)) ?? []) as any[];
   const progress = await baselineProgress(ids);
   const estMinutes = await baselineMinutes();
   const now = new Date().toISOString();
@@ -1417,14 +1444,19 @@ export async function resetAssessment(a: Admin, b: Body) {
     if (cur) {
       must(await db.from('assessments').update({ status: 'void', retake_requested_at: now, retake_requested_by: a.email, retake_reason: reason }).eq('id', cur.id));
     }
-    await db.from('assessments').update({ status: 'void' }).eq('participant_id', p.id).neq('status', 'void');
-    await db.from('placements').delete().eq('participant_id', p.id).is('approved_at', null);
-    const st = await db.from('participants').update({ status: 'profiled' }).eq('id', p.id);
+    const provisional = approvalOf(p.placements).provisional;
+    // رحلته مفتوحة: يُعاد المبدئي وحده، وما سلّمه من البعدي يبقى
+    const base = provisional ? (must(await db.from('assessments').select('id, instruments!inner(kind)').eq('participant_id', p.id).eq('instruments.kind', 'baseline').neq('status', 'void')) as any[] || []).map((x) => x.id) : null;
+    if (!base) await db.from('assessments').update({ status: 'void' }).eq('participant_id', p.id).neq('status', 'void');
+    else if (base.length) must(await db.from('assessments').update({ status: 'void' }).in('id', base));
+    // المبدئي تبقى رحلته مفتوحة بمستواه وحالته حتى يسلّم قياسًا جديدًا (assessmentSubmit)، فلا يفقد ما بدأه
+    if (!provisional) await db.from('placements').delete().eq('participant_id', p.id).is('approved_at', null);
+    const st: any = provisional ? { error: null } : await db.from('participants').update({ status: 'profiled' }).eq('id', p.id);
     if (isPhoneConflict(st.error)) throw await phoneConflictFail((await db.from('participants').select('phone').eq('id', p.id).maybeSingle()).data?.phone, 'admin', p.id);
     await audit('admin', a.email, 'assessment.reset', 'participants', p.id, null, { reason, assessment_id: cur?.id || null });
     // البريد من حصة الرسائل الجماعية (يُصفّ عند بلوغ الحد اليومي)، وتعذّره لا يُسقط الطلب المسجَّل: البطاقة في الموقع تكفي
     if (cur && p.email && !p.is_demo) {
-      await sendMail(p.email, RETAKE_MAIL_SUBJECT, retakeMail(p.full_name, retakeText(reason, estMinutes)), [], { category: 'journey', kind: 'bulk', ref: `participant:${p.id}` }).catch((e) => console.error('retake mail:', e));
+      await sendMail(p.email, RETAKE_MAIL_SUBJECT, retakeMail(p.full_name, retakeText(reason, estMinutes, { provisional })), [], { category: 'journey', kind: 'bulk', ref: `participant:${p.id}` }).catch((e) => console.error('retake mail:', e));
     }
     done += 1;
   }
@@ -1642,12 +1674,12 @@ const cleanModelFields = (input: unknown) => cleanModelFieldsOf(input, (m: strin
 // ── المسارات الـ27 ──
 // مسار كل مشارك من مستوياته الحالية. "مفعّل" = اعتُمدت مستوياته الثلاثة.
 async function placementsByParticipant() {
-  const { data } = await db.from('placements').select('participant_id, dimension, level, approved_at');
-  const byP: Record<string, { levels: Record<string, string>; approved: number }> = {};
+  const { data } = await db.from('placements').select('participant_id, dimension, level, approved_at, source');
+  const byP: Record<string, { levels: Record<string, string>; approved: number; provisional: boolean }> = {};
   for (const r of data || []) {
-    const x = (byP[r.participant_id] ||= { levels: {}, approved: 0 });
+    const x = (byP[r.participant_id] ||= { levels: {}, approved: 0, provisional: false });
     x.levels[r.dimension] = r.level;
-    if (r.approved_at) x.approved++;
+    if (r.approved_at) x.approved++; else if (r.source === PROVISIONAL) x.provisional = true;
   }
   return byP;
 }
@@ -1656,7 +1688,7 @@ async function trackStats() {
   // أعداد المسارات بقاعدة العد (counted) وبصفحات: كان حساب العرض المعتمد آليًا يُعدّ في مساره، والقراءة تقف عند 1000 صف
   const [byP, ps] = await Promise.all([placementsByParticipant(), all((f, t) => counted(db.from('participants').select('id, status')).order('id').range(f, t))]);
   const status = Object.fromEntries((ps || []).map((p: any) => [p.id, p.status]));
-  const out: Record<string, { total: number; active: number; pending: number; completed: number }> = {};
+  const out: Record<string, { total: number; active: number; pending: number; completed: number; provisional?: number }> = {};
   for (const [id, x] of Object.entries(byP)) {
     const k = trackKey(x.levels);
     if (!k || !(id in status)) continue;
@@ -1664,6 +1696,7 @@ async function trackStats() {
     t.total++;
     if (status[id] === 'completed') t.completed++;
     else if (x.approved === 3) t.active++;
+    else if (x.provisional) t.provisional = (t.provisional || 0) + 1;   // رحلته مفتوحة، ولا ينتظر اعتمادًا
     else t.pending++;
   }
   return out;

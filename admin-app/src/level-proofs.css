@@ -1,0 +1,15 @@
+/* شاشة «إثبات المستوى» (LevelProofs.jsx): القائمة ومفتاح البداية. لوح القراءة من shared/css/proof-reading.css */
+.lp { display: grid; gap: var(--c5); }
+.lp-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.lp-list li { border-bottom: 1px solid var(--brand-line); }
+.lp-open { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--c1) var(--c5); width: 100%; min-height: 56px; padding: var(--c3) var(--c1); border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.lp-open:hover b { text-decoration: underline; text-underline-offset: 5px; }
+.lp-open:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+.lp-who { display: grid; gap: var(--c1); min-width: 0; }
+.lp-who small, .lp-dims { color: var(--brand-muted); font-size: var(--fs-sm); }
+.lp-mode { display: grid; gap: var(--c2); margin: var(--c3) 0 0; padding: 0; border: 0; min-width: 0; }
+.lp-mode label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--c3); align-items: start; min-height: 44px; padding: var(--c2) 0; line-height: 1.7; cursor: pointer; }
+.lp-mode input { width: 20px; height: 20px; margin: 0; transform: translateY(3px); accent-color: var(--brand-gold); }
+.lp-mode small { display: block; color: var(--brand-muted); font-size: var(--fs-sm); }
+.lp-mode:disabled label { cursor: default; }
+.lp-mode label:has(input:disabled) { opacity: .7; }

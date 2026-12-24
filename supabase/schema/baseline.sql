@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261224130000_leaders_mail_delivery
+-- as-of migration: 20261224140000_leaders_level_proofs
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -1950,6 +1950,53 @@ create table if not exists leaders.learning_models (
   constraint learning_models_key_key UNIQUE (key)
 );
 
+create table if not exists leaders.level_proofs (
+  id uuid default gen_random_uuid() not null,
+  participant_id uuid not null,
+  dimension text not null,
+  assessment_id uuid,
+  exam_level text not null,
+  sampled boolean default false not null,
+  status text default 'open'::text not null,
+  variant text default 'own'::text not null,
+  answer text,
+  submitted_at timestamp with time zone,
+  read_level text,
+  read_note text,
+  read_by text,
+  read_at timestamp with time zone,
+  offer_level text,
+  talk_reason text,
+  talk_level text,
+  talk_note text,
+  talk_by text,
+  talk_at timestamp with time zone,
+  final_level text,
+  decided_by text,
+  decided_at timestamp with time zone,
+  objection text,
+  objected_at timestamp with time zone,
+  objection_note text,
+  objection_by text,
+  objection_at timestamp with time zone,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint level_proofs_answer_check CHECK (((answer IS NULL) OR (char_length(answer) <= 2000))),
+  constraint level_proofs_decided_by_check CHECK (((decided_by IS NULL) OR (char_length(decided_by) <= 254))),
+  constraint level_proofs_objection_by_check CHECK (((objection_by IS NULL) OR (char_length(objection_by) <= 254))),
+  constraint level_proofs_objection_check CHECK (((objection IS NULL) OR (char_length(objection) <= 1000))),
+  constraint level_proofs_objection_note_check CHECK (((objection_note IS NULL) OR (char_length(objection_note) <= 1000))),
+  constraint level_proofs_read_by_check CHECK (((read_by IS NULL) OR (char_length(read_by) <= 254))),
+  constraint level_proofs_read_note_check CHECK (((read_note IS NULL) OR (char_length(read_note) <= 1000))),
+  constraint level_proofs_status_check CHECK ((status = ANY (ARRAY['open'::text, 'submitted'::text, 'offer'::text, 'talk'::text, 'confirmed'::text]))),
+  constraint level_proofs_talk_by_check CHECK (((talk_by IS NULL) OR (char_length(talk_by) <= 254))),
+  constraint level_proofs_talk_note_check CHECK (((talk_note IS NULL) OR (char_length(talk_note) <= 1000))),
+  constraint level_proofs_talk_reason_check CHECK (((talk_reason IS NULL) OR (talk_reason = ANY (ARRAY['advanced'::text, 'below'::text, 'sample'::text, 'no_proof'::text])))),
+  constraint level_proofs_variant_check CHECK ((variant = ANY (ARRAY['own'::text, 'case'::text]))),
+  constraint level_proofs_pkey PRIMARY KEY (id),
+  constraint level_proofs_participant_id_dimension_key UNIQUE (participant_id, dimension)
+);
+
 create table if not exists leaders.levels (
   key text not null,
   title_ar text not null,
@@ -2596,7 +2643,7 @@ create table if not exists leaders.placements (
   approved_at timestamp with time zone,
   approved_by text,
   admin_note text,
-  constraint placements_source_check CHECK ((source = ANY (ARRAY['assessment'::text, 'admin'::text]))),
+  constraint placements_source_check CHECK ((source = ANY (ARRAY['assessment'::text, 'admin'::text, 'provisional'::text]))),
   constraint placements_pkey PRIMARY KEY (participant_id, dimension)
 );
 
@@ -4199,6 +4246,38 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.level_proofs add constraint level_proofs_assessment_id_fkey FOREIGN KEY (assessment_id) REFERENCES leaders.assessments(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.level_proofs add constraint level_proofs_dimension_fkey FOREIGN KEY (dimension) REFERENCES leaders.dimensions(key);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.level_proofs add constraint level_proofs_exam_level_fkey FOREIGN KEY (exam_level) REFERENCES leaders.levels(key);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.level_proofs add constraint level_proofs_final_level_fkey FOREIGN KEY (final_level) REFERENCES leaders.levels(key);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.level_proofs add constraint level_proofs_offer_level_fkey FOREIGN KEY (offer_level) REFERENCES leaders.levels(key);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.level_proofs add constraint level_proofs_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.level_proofs add constraint level_proofs_read_level_fkey FOREIGN KEY (read_level) REFERENCES leaders.levels(key);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.level_proofs add constraint level_proofs_talk_level_fkey FOREIGN KEY (talk_level) REFERENCES leaders.levels(key);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.model_submissions add constraint model_submissions_model_id_fkey FOREIGN KEY (model_id) REFERENCES leaders.learning_models(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -4944,6 +5023,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS lab_grants_target_idx ON leaders.lab_grants US
 
 CREATE INDEX IF NOT EXISTS learning_models_capstone_idx ON leaders.learning_models USING btree (capstone_sort) WHERE (capstone_sort IS NOT NULL);
 
+CREATE INDEX IF NOT EXISTS level_proofs_assessment_idx ON leaders.level_proofs USING btree (assessment_id);
+
+CREATE INDEX IF NOT EXISTS level_proofs_waiting_idx ON leaders.level_proofs USING btree (status, submitted_at) WHERE ((status <> 'confirmed'::text) OR (objected_at IS NOT NULL));
+
 CREATE INDEX IF NOT EXISTS mail_events_ref ON leaders.mail_events USING btree (ref) WHERE (ref IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS mail_events_to_hash_idx ON leaders.mail_events USING btree (to_hash, created_at DESC) WHERE (to_hash IS NOT NULL);
@@ -5390,6 +5473,8 @@ alter table leaders.lab_grants enable row level security;
 alter table leaders.lab_items enable row level security;
 
 alter table leaders.learning_models enable row level security;
+
+alter table leaders.level_proofs enable row level security;
 
 alter table leaders.levels enable row level security;
 
@@ -6899,9 +6984,10 @@ AS $function$
     when 'video_progress' then array[(r ->> 'completed_at' is not null)::int, coalesce((r ->> 'watched_seconds')::numeric, 0), leaders.merge_epoch(r ->> 'completed_at')]
     when 'content_progress' then array[(r ->> 'completed_at' is not null)::int, coalesce((r ->> 'watched_seconds')::numeric, 0), leaders.merge_epoch(r ->> 'completed_at')]
     when 'participant_requirements' then array[coalesce(array_position(array['pending', 'returned', 'submitted', 'done'], r ->> 'status'), 0), leaders.merge_epoch(r ->> 'completed_at'), leaders.merge_epoch(r ->> 'submitted_at')]
-    when 'placements' then array[(r ->> 'approved_at' is not null)::int, leaders.merge_epoch(r ->> 'approved_at'), leaders.merge_epoch(r ->> 'decided_at')]
+    when 'placements' then array[(r ->> 'approved_at' is not null)::int, leaders.merge_epoch(r ->> 'approved_at'), (r ->> 'source' = 'provisional')::int, leaders.merge_epoch(r ->> 'decided_at')]
     when 'participant_milestones' then array[(r ->> 'done_at' is not null)::int, leaders.merge_epoch(r ->> 'done_at'), leaders.merge_epoch(r ->> 'updated_at')]
     when 'assessments' then array[(r ->> 'status' = 'submitted')::int, leaders.merge_epoch(r ->> 'submitted_at'), leaders.merge_epoch(r ->> 'started_at')]
+    when 'level_proofs' then array[(r ->> 'status' = 'confirmed')::int, leaders.merge_epoch(r ->> 'decided_at'), coalesce(array_position(array['open', 'submitted', 'offer', 'talk'], r ->> 'status'), 0), leaders.merge_epoch(r ->> 'submitted_at')]
     else null end
 $function$
 ;
@@ -10218,6 +10304,9 @@ grant select, insert, update, delete, truncate, references, trigger on table lea
 
 revoke all on table leaders.learning_models from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.learning_models to service_role;
+
+revoke all on table leaders.level_proofs from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.level_proofs to service_role;
 
 revoke all on table leaders.levels from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.levels to service_role;

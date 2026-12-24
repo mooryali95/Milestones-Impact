@@ -50,6 +50,6 @@ describe('دعوة المدير: «لاحقًا» بدل الإخفاء النه
     const src = read('leaders-app/src/screens/Journey.jsx');
     expect(src).toMatch(/>لاحقًا · تجدها في «ملفي»<\/button>/);
     expect(src).not.toMatch(/إخفاء · تجدها في «ملفي»/);
-    expect(src).toMatch(/\{!approved && profile && participant\.status !== 'completed' && <FirstChapter \/>\}/);
+    expect(src).toMatch(/\{!opened && profile && participant\.status !== 'completed' && <FirstChapter \/>\}/);
   });
 });

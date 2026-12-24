@@ -14,7 +14,7 @@ import {
   date, DIM, DIMS, isSuperAdmin, L, LVL, STATUS, SUB_ST, trackOfPlacements,
 } from '../leaders.js';
 import { Empty, NoMatch, Spinner, StatusChip, useUI, useWide } from '../ui.jsx';
-import { participantsAr, trackName } from '../../../supabase/functions/leaders-api/labels.js';
+import { participantsAr, PROVISIONAL_STATUS_AR, trackName } from '../../../supabase/functions/leaders-api/labels.js';
 import { asksOrg, assignOrgGuarded, enrollCohort, movedAny, tellEnroll, tellOrgMove } from '../cohort-guard.js';
 import ExportButton from '../ExportButton.jsx';
 import ParticipantsExportButton from '../ParticipantsExport.jsx';
@@ -45,7 +45,7 @@ import DupCompare from './DupCompare.jsx';
 import { seedBroadcast } from '../broadcast-seed.js';
 import { BROADCAST_MAX } from '../../../supabase/functions/leaders-api/broadcast.js';
 import { readQuery, writeQuery } from '../route.js';
-import { actOf, nowOf, stationOf, STATIONS } from '../people-line.js';
+import { actOf, isProvisional, nowOf, stationOf, STATIONS, statusAr } from '../people-line.js';
 import { colsClass, OPTIONAL_COLS, readCols, writeCols } from '../pt-columns.js';
 import { keepSpot, markPersonCursor, openFromList, personQueueFor, position, queueLabel, takeSpot } from '../review-queue.js';
 import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
@@ -215,7 +215,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const tracks = useMemo(() => [...new Set(all.map((p) => trackOfPlacements(p.placements)).filter(Boolean))].sort(), [all]);
   const orgOf = (p) => orgs.find((o) => o.id === p.organization_id);
   const fields = useMemo(() => [
-    { key: 'status', label: 'الحالات', get: (p) => p.status, options: Object.entries(STATUS) },
+    { key: 'status', label: 'الحالات', get: (p) => (p.status === 'placed' && isProvisional(p) ? 'provisional' : p.status), options: [...Object.entries(STATUS), ['provisional', PROVISIONAL_STATUS_AR]] },
     { key: 'org', label: 'الجهات', get: (p) => p.organization_id || 'none', options: [...orgs.map((o) => [o.id, o.name]), ['none', 'بدون جهة']] },
     { key: 'track', label: 'المسارات', get: (p) => trackOfPlacements(p.placements) || p.track, options: tracks.map((k) => [k, tn(k)]) },
     // بعد الثلاثة الظاهرة (الباقي خلف «+ فلاتر»)، والعرض السريع «لم يكمل التسجيل» يغني عنه في الغالب
@@ -232,7 +232,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const spec = { fields, presets: PRESETS, phone: (p) => p.phone, text: (p) => [p.full_name, p.email, p.phone, p.job_title, orgOf(p)?.name || p.organization_name, p.employer_name, countryName(p.country), tk(p), tn(tk(p))].join(' ') };
   const SORTS = useMemo(() => ({
     name: (p) => p.full_name, org: (p) => orgOf(p)?.name || p.organization_name, track: (p) => tn(tk(p)),
-    status: (p) => STATUS[p.status] || p.status, step: (p) => ONBOARDING_STEPS.indexOf(p.onboarding?.step), joined: (p) => p.created_at,
+    status: (p) => statusAr(p), step: (p) => ONBOARDING_STEPS.indexOf(p.onboarding?.step), joined: (p) => p.created_at,
     // ما ينتظر قرار الإدارة أولًا، ثم ما أُعيد للمشارك (waiting من whereNow في الخادم، now.js)
     waiting: (p) => (p.waiting?.who === 'admin' ? 2000 : p.waiting?.who === 'participant' ? 1000 : 0) + (p.waiting?.verdict?.state === 'stuck' ? 500 : p.waiting?.verdict?.state === 'late' ? 300 : 0) + (p.waiting?.n || 0),
   }), [orgs, titles]); // eslint-disable-line
@@ -342,7 +342,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     ...DIMS.map((d) => ({ key: `lvl_${d}`, label: DIM[d], width: 12, get: (p) => lv(p, d) })),
     { key: 'cohort', label: 'الدفعة', width: 22, get: (p) => listCohorts.find((c) => c.id === p.cohort_id)?.name },
     { key: 'track', label: 'المسار', width: 28, get: (p) => tn(tk(p)) }, { key: 'track_code', label: 'رمز المسار', width: 10, get: (p) => tk(p) },
-    { key: 'status', label: 'الحالة', width: 18, get: (p) => STATUS[p.status] || p.status },
+    { key: 'status', label: 'الحالة', width: 18, get: (p) => statusAr(p) },
     { key: 'step', label: 'أين توقف', width: 18, get: (p) => p.onboarding?.label }, { key: 'remaining', label: 'المتبقي', width: 40, get: (p) => p.onboarding?.remaining },
     { key: 'effort', label: 'جدية الإجابة', width: 16, get: (p) => EFFORT_AR[p.effort?.level] },
     { key: 'retake', label: 'طلب الإعادة', width: 16, get: (p) => (p.retake ? date(p.retake.requested_at) : '') },
@@ -422,7 +422,8 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
                   const code = trackOfPlacements(p.placements);
                   const at = nowOf(p);
                   const act = actOf(p);
-                  const extra = [p.effort?.level === 'low' && ['bad', 'مستعجل', p.effort.note], p.effort?.level === 'watch' && ['warn', 'يُراجع', p.effort.note],
+                  const early = isProvisional(p);   // مستواه مبدئي: لا تُقال جدية إجابته هنا، فقارئ إثباته لا يراها قبل قراءته
+                  const extra = [early && ['', PROVISIONAL_STATUS_AR, 'بدأ رحلته، ويثبت مستواه من عمله'], !early && p.effort?.level === 'low' && ['bad', 'مستعجل', p.effort.note], !early && p.effort?.level === 'watch' && ['warn', 'يُراجع', p.effort.note],
                     p.retake && ['', 'طُلبت الإعادة', `طُلبت الإعادة ${date(p.retake.requested_at)}، ولم يسلّم قياسًا جديدًا بعد`]].filter(Boolean);
                   return (
                     <tr key={p.id} data-pid={p.id} data-i={i} tabIndex={i === roveAt ? 0 : -1} style={{ cursor: 'pointer' }} onClick={() => open(p.id)} onFocus={(e) => { if (e.target === e.currentTarget) setRove(i); }} onKeyDown={(e) => rowKey(e, i, p.id)}>
@@ -633,7 +634,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   // تغيير الحالة بتأكيد يسمي أثره (تدقيق الجاهزية admin-core-9): الانسحاب قبل فتح أول باب يرد مقعد الراعي
   // ولا تعيده إعادة الحالة (admin.ts setStatus)، والإيقاف يمنعه من الدخول (participant.ts)
   const changeStatus = async () => {
-    const to = `تغيير حالة ${p.full_name} من «${STATUS[p.status] || p.status}» إلى «${STATUS[status] || status}»؟`;
+    const to = `تغيير حالة ${p.full_name} من «${statusAr(p)}» إلى «${STATUS[status] || status}»؟`;
     const effect = {
       withdrawn: ' يخرج من البرنامج، وإن لم يفتح أي باب من الكتاب بعدُ أُلغي إعفاء رعاية جهته ورُدّ مقعده إليها، ولا تعيده إعادة الحالة لاحقًا.',
       suspended: ' يخرج من البرنامج ولا يستطيع الدخول إلى حسابه حتى تعيد حالته.',
@@ -713,7 +714,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
                 </p>
               )}
               {r.needs?.length > 0 && <p className="la-muted">المطلوب الآن: {r.needs.map((n) => n.text).join(' · ')}</p>}
-          <LevelCard prof={prof} latest={latest} model={r.placement_model} effort={r.effort} canWrite={canWrite} levels={levels} setLevels={setLevels}
+          <LevelCard prof={prof} proof={r.level_proof} personId={p.id} latest={latest} model={r.placement_model} effort={r.effort} canWrite={canWrite} levels={levels} setLevels={setLevels}
             notes={notes} setNotes={setNotes} currentLevel={currentLevel} blocker={blocker} onApprove={() => approve(false)}
             onApproveNext={pos?.next ? () => approve(true) : null} onAnswers={canWrite ? openAnswers : null} />
           </>)}

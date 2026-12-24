@@ -4,7 +4,8 @@
 // قراءة من admin.payment. السجل هو جدول payments نفسه، والتفاصيل من إشعار Creem المحفوظ (payments-ledger.js).
 // ما لا يرسله Creem (رسومه والصافي، وسيلة الدفع، الإيصال) يُفتح من لوحته برابط الطلب.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { date, dateTime, L, STATUS } from '../leaders.js';
+import { date, dateTime, L } from '../leaders.js';
+import { statusAr } from '../people-line.js';
 import { LoadError, useUI } from '../ui.jsx';
 import { Stage, StagePage } from '../Stage.jsx';
 import { HeldBar } from '../PayStage.jsx';
@@ -108,7 +109,7 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
             {row('المسمى', who.job_title)}
             {row('جهة العمل', who.organization_name)}
             {row('بلد الدفع', p.country, true)}
-            {row('حالته في البرنامج', STATUS[who.status] || who.status)}
+            {row('حالته في البرنامج', statusAr(who))}
             {row('سجّل', date(who.created_at))}
           </> : <>
             {row('البريد', p.email, true)}

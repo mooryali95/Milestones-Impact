@@ -6,7 +6,8 @@
 import { TAB_KEY } from '../review-queue.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { date, STATUS, trackOfPlacements } from '../leaders.js';
+import { date, trackOfPlacements } from '../leaders.js';
+import { participantStatusAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { FileFlags } from './PersonFile.jsx';
 import { currentStages } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { anchorPlan, keepInView } from '../../../shared/ui/keep-in-view.js';
@@ -182,9 +183,9 @@ export function PersonHeader({ r, org, nav, primary, onPrimary, menu, tab, setTa
       <div className="pf-id">
         <div className="pf-id-main">
           <h3>{p.full_name}</h3>
-          <span className="la-chip">{STATUS[p.status] || p.status}</span>
+          <span className="la-chip">{participantStatusAr({ status: p.status, level_provisional: r.profile?.provisional }) || p.status}</span>
           {p.is_test && <span className="la-chip warn" title="خارج النظرة العامة وأعداد الجهات ولوحتها والمالية وتقرير الأثر، وحساب عادي في كل ما سواها">حساب اختبار</span>}
-          {track && <code className="la-code" title="المسار">{track}</code>}
+          {track && !r.level_proof?.hidden && <code className="la-code" title="المسار">{track}</code>}
         </div>
         <div className="pf-id-sub">
           {org ? <a className="la-orgtag" title="الجهة الراعية: افتح ملفها" href={`#/leaders/orgs/${encodeURIComponent(org.id)}`} style={{ '--org': org.color || 'var(--brand-gold)' }}>{org.short_name || org.name}</a>

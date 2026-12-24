@@ -89,7 +89,7 @@ async function gateFor(p: any) {
   const org = p.organization_id
     ? (await db.from('organizations').select('companion_allowed').eq('id', p.organization_id).maybeSingle()).data
     : null;
-  const signals = j.approved ? await guidanceFor(p.id, !!j.initiative) : null;
+  const signals = j.opened ? await guidanceFor(p.id, !!j.initiative) : null;
   const key = await GD.key().catch(() => '');
   const gate = guideGate({
     policyVersion: GD.policy(), consentVersion: p.consent_version || null, enabled: !!s.enabled, evalOk, pilot: !!j.def?.cohort?.guidance_pilot, companion: companionAllowed(org, j.def?.cohort || null),

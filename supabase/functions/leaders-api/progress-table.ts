@@ -10,7 +10,8 @@ import { cohortRoster, COHORT_JOURNEY_MAX } from './coordinator.ts';
 import { enrichPage, initiativeRowsFor } from './initiative-list.ts';
 import { capstoneSettingsMany } from './programs.ts';
 import { capstoneConfig } from './capstone.js';
-import { trackKey } from './logic.js';
+import { approvalOf, PLACEMENT_COLS, trackKey } from './logic.js';
+import { markProvisional } from './labels.js';
 import { displayTitles } from './profiles.ts';
 import { contactFor, type Admin } from './admin.ts';
 import { readinessChecksFor } from './capstone.ts';
@@ -28,12 +29,16 @@ async function tracksFor(ids: string[]): Promise<Map<string, string | null>> {
   if (!ids.length) return out;
   try {
     const [rows, shown] = await Promise.all([
-      allFor(ids, () => db.from('placements').select('participant_id, dimension, level').order('participant_id')),
+      allFor(ids, () => db.from('placements').select(`participant_id, ${PLACEMENT_COLS}`).order('participant_id')),
       displayTitles(),
     ]);
-    const lv = new Map<string, Record<string, any>>();
-    for (const x of rows as Row[]) (lv.get(x.participant_id) || lv.set(x.participant_id, {}).get(x.participant_id)!)[x.dimension] = x.level;
-    for (const id of ids) { const k = lv.has(id) ? trackKey(lv.get(id)) : null; out.set(id, k ? shown[k]?.ar || null : null); }
+    const by = new Map<string, Row[]>();
+    for (const x of rows as Row[]) (by.get(x.participant_id) || by.set(x.participant_id, []).get(x.participant_id)!).push(x);
+    for (const id of ids) {
+      const { levels, provisional } = approvalOf(by.get(id));
+      const k = by.has(id) ? trackKey(levels) : null;
+      out.set(id, k ? markProvisional(shown[k]?.ar || '', provisional) || null : null);
+    }
   } catch (e) { console.error('progress table tracks:', (e as Error)?.message || e); }
   return out;
 }

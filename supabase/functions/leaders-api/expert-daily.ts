@@ -30,8 +30,8 @@ const riyadhHour = (now: number) => new Date(now + 3 * 36e5).getUTCHours();
 
 type Row = Record<string, any>;
 type ReadingGroup = { key: string; kind: string; reviewer?: Row | null; total: number; ids: string[]; participants: { id: string; name: string; count: number; titles: string[] }[] };
-/** خبير واحد: بنود نطاقه بأنواعها (بنود overviewOf) وعدد من تحت إشرافه بلا محكّم */
-export type DailyExpert = { expert: Row; items: ({ kind: string } & Row)[]; supervised?: number };
+/** خبير واحد: بنود نطاقه بأنواعها (بنود overviewOf) وعدد من تحت إشرافه بلا محكّم، ومن ينتظر إثبات مستواه (خارج أعداد الرأس) */
+export type DailyExpert = { expert: Row; items: ({ kind: string } & Row)[]; supervised?: number; proofs?: number };
 export type DailySources = { experts: DailyExpert[]; reading: ReadingGroup[] };
 
 const section = (title: string) => mailText(`<strong>${esc(title)}</strong>`);
@@ -67,6 +67,7 @@ export function expertDailyMail(x: DailyExpert, counts: ReturnType<typeof counts
     if (by.consultation) rows.push([EXPERT_DAILY_AR.consultation, EXPERT_DAILY_AR.items(by.consultation)]);
     body += section(EXPERT_DAILY_AR.fyiTitle) + mailRows(rows);
   }
+  if (x.proofs) body += section(EXPERT_DAILY_AR.proofTitle) + mailText(bdi(EXPERT_DAILY_AR.proofs(x.proofs)));
   body += mailButton(`${SITES.leaders}/x`, EXPERT_DAILY_AR.open);
   return mailShell(mailHello(firstName(x.expert?.full_name || '')), body, { family: 'experts', preheader: head, footnote });
 }
@@ -88,10 +89,11 @@ export async function loadDaily(): Promise<DailySources | { error: string }> {
   for (const g of reading) if (!rows.some((e) => e.id === g.reviewer!.id)) rows.push(g.reviewer!);
   const { overview } = await import('./supervisor.ts');
   const experts: DailyExpert[] = [];
+  const proofs = await (await import('./level-proofs.ts')).waitingByExpert();
   for (const e of rows) {
     // تعذّر نطاق خبير لا يُسقط بريد غيره: يُرسل بما يُقرأ له وحده، ولا يُختلق عدد
     const o: any = await overview(e, {}).catch((err: unknown) => { console.error('expert daily scope:', (err as Error)?.message || err); return null; });
-    experts.push({ expert: e, items: o?.items || [], supervised: o?.fyi_by?.supervised || 0 });
+    experts.push({ expert: e, items: o?.items || [], supervised: o?.fyi_by?.supervised || 0, proofs: proofs.get(e.id) || 0 });
   }
   return { experts, reading };
 }
@@ -130,7 +132,7 @@ export async function expertDaily(now = Date.now(), load: () => Promise<DailySou
       reading = null;
     }
     const counts = countsOf(x.items, { now, supervised: x.supervised || 0 });
-    if (!counts.blocking && !counts.fyi && !reading) { empty++; continue; }
+    if (!counts.blocking && !counts.fyi && !reading && !x.proofs) { empty++; continue; }
     if (!x.expert.email) { skipped++; continue; }
     // بريد واحد للخبير في اليوم: سطره يمنع الثاني ولو انقطع التشغيل قبل علامة اليوم
     const dup = await db.from('audit_log').select('entity_id').eq('action', EXPERT_DAILY_SENT).eq('entity_id', `${id}:${day}`).limit(1);

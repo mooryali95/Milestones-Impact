@@ -8,10 +8,10 @@
 //   3) الإدارة للقراءة فقط لا تصلها أعمدة التواصل أبدًا.
 // المجموعة غير المسموحة للدور لا تُبنى أعمدتها أصلًا، والمسموحة التي تُحجب لمشارك بعينه (لم يوافق على اطلاع جهته) تُكتب
 // خليتها «غير متاح» ولا يُحذف صفه. كل ذلك يُطبَّق على الخادم، والواجهة تعرض ما يرده فقط.
-import { CARD_FILTER_AR, CARD_STATE_AR, DIMENSIONS, LEVEL_AR, PARTICIPANT_STATUS, riyadhDay } from './labels.js';
+import { CARD_FILTER_AR, CARD_STATE_AR, DIMENSIONS, LEVEL_AR, LEVEL_HIDDEN_AR, markProvisional, participantStatusAr, riyadhDay } from './labels.js';
 import { FINAL_DECISION_AR } from './final.js';
 import { orgShared } from './org-share.js';
-import { coordSeesAllStates, trackKey } from './logic.js';
+import { approvalOf, coordSeesAllStates, trackKey } from './logic.js';
 import { stageOf } from './participant-stage.js';
 
 export const WITHHELD = 'غير متاح';
@@ -138,6 +138,7 @@ const day = (iso) => (iso ? String(iso).slice(0, 10) : null);
 
 /**
  * صف لكل مشارك بقيم الأعمدة. data: { people, cohortOf?, placements, baseline, compare, finals, capstones, journeys, attendance, active }
+ * provisional: معرّفات من مستواه مبدئي (لمجموعة الحالة بلا مجموعة القياس)، وlevelHidden: من لا يرى القارئ مستواه قبل حفظ قراءته (Set)
  * كل خريطة بمعرّف المشارك. people مرتبون كما يُراد ظهورهم.
  */
 export function exportRows(data, columns, policy) {
@@ -146,6 +147,9 @@ export function exportRows(data, columns, policy) {
   return (data.people || []).map((p) => {
     const hidden = policy.consent && !orgShared(p);
     const lv = Object.fromEntries((place.get(p.id) || []).map((x) => [x.dimension, x]));
+    // المبدئي لا يخرج في ملف بلا كلمة «مبدئي»: في المسار والحالة، وفي المستوى حيث لا عمود اعتماد بجانبه
+    const provisional = !!data.provisional?.has(p.id) || approvalOf(place.get(p.id)).provisional;
+    const unread = !!data.levelHidden?.has(p.id);
     const base = data.baseline?.[p.id] || {};
     const cmp = Object.fromEntries((data.compare?.[p.id]?.dimensions || []).map((d) => [d.dimension, d]));
     const fin = data.finals?.[p.id] || null;
@@ -154,10 +158,11 @@ export function exportRows(data, columns, policy) {
     const v = {
       name: p.full_name, title: p.job_title, org: p.organization_name, cohort: data.cohortOf?.[p.id] || null,
       email: p.email, phone: p.phone, joined: day(p.created_at),
-      track: hidden ? WITHHELD : trackTitleOf(lv, data.trackTitles),
+      track: hidden ? WITHHELD : unread ? LEVEL_HIDDEN_AR : markProvisional(trackTitleOf(lv, data.trackTitles), provisional),
       final_score: num(fin?.score), final_decision: fin?.decision ? FINAL_DECISION_AR[fin.decision] || fin.decision : null,
       final_status: fin?.status ? FINAL_STATUS_AR[fin.status] || fin.status : null, doc_score: num(data.capstones?.[p.id]?.score),
-      status: PARTICIPANT_STATUS[p.status] || p.status || null, stage: stageOf({ status: p.status, stage: j?.stage }) || null, progress: j?.progress ?? null,
+      status: participantStatusAr({ status: p.status, level_provisional: provisional }) || p.status || null,
+      stage: stageOf({ status: p.status, stage: j?.stage, level_provisional: provisional }) || null, progress: j?.progress ?? null,
       // شروط الشهادة فيها حكم مشتق من درجة الوثيقة: ببوابة المستويات (مجموعتها في السياسة وموافقة المشارك، D18)
       pass: policy.groups && !policy.groups.includes('levels') ? null : hidden ? WITHHELD : j?.pass ?? null,
       initiative: data.initiatives?.[p.id]?.initiative ?? null, doc_stage: data.initiatives?.[p.id]?.doc_stage ?? null,
@@ -168,9 +173,9 @@ export function exportRows(data, columns, policy) {
     };
     for (const d of DIMENSIONS) {
       const x = lv[d.key];
-      v[`${d.key}_level`] = hidden ? WITHHELD : x?.level ? LEVEL_AR[x.level] || x.level : null;
+      v[`${d.key}_level`] = hidden ? WITHHELD : unread ? LEVEL_HIDDEN_AR : x?.level ? markProvisional(LEVEL_AR[x.level] || x.level, policy.levelOnly && provisional && !x.approved_at) : null;
       // قيمة قبلية واحدة في الملف: قبلي المقارنة حين يوجد (المقترن بالبعدي)، وإلا آخر قبلي
-      v[`${d.key}_score`] = hidden ? WITHHELD : num(cmp[d.key]?.composite_pre ?? base[d.key]);
+      v[`${d.key}_score`] = hidden ? WITHHELD : unread ? LEVEL_HIDDEN_AR : num(cmp[d.key]?.composite_pre ?? base[d.key]);
       v[`${d.key}_approved`] = hidden ? WITHHELD : x ? (x.approved_at ? 'معتمد' : 'مبدئي') : null;
       const c = cmp[d.key];
       v[`${d.key}_pre`] = num(c?.composite_pre ?? base[d.key]);

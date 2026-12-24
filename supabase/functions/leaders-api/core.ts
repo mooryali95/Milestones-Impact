@@ -16,7 +16,7 @@ import { route, SLACK_DOWN_MS, SLACK_DOWN_SUBJECT, slackStateOf } from '../_shar
 import { notifySettings } from '../_shared/notify-settings.ts';
 import { passOk, reserveAttempt, signPass } from './guards.js';
 import { POLICY_DIGEST } from './policy-digest.js';
-import { BLOCKING_MAIL_AR, CARD_MAIL_AR, doerAr, doerKind, isAdvisorKind, MAIL_CATEGORIES, mailAudience, POLICY_MATERIAL_VERSION, STAFF_MESSAGES_TEXT } from './labels.js';
+import { BLOCKING_MAIL_AR, CARD_MAIL_AR, DIM_AR, doerAr, doerKind, isAdvisorKind, LEVEL_AR, MAIL_CATEGORIES, mailAudience, POLICY_MATERIAL_VERSION, STAFF_MESSAGES_TEXT } from './labels.js';
 import { mailPlan, prefsUrl, unsubHeaders, unsubToken, unsubUrl, verifyUnsubToken, withPrefsFooter } from './mail-prefs.js';
 import { shouldHold } from './decision-queue.js';
 import { BLOCKING_MAILED_ACTION, blockingKey, isBlockingRef, threadHeaders, withinWindow } from './blocking-mail.js';
@@ -856,6 +856,21 @@ export function approvedMail(name: string, pay = false) {
       'ملف كفاءتك ومرحلتك الأولى بانتظارك');
 }
 
+// رسالة واحدة حين تثبت مستويات الأطر الثلاثة (level-proofs.ts): ما تغيّر عما بدأ به إن تغيّر، بلا سبب ولا ملاحظة
+export const LEVEL_CONFIRMED_SUBJECT = 'ثبت مستواك في برنامج القادة';
+export function levelConfirmedMail(name: string, changes: { dimension: string; from: string; to: string }[] = []) {
+  const rows = changes.map((c) => [DIM_AR[c.dimension], `من ${LEVEL_AR[c.from]} إلى ${LEVEL_AR[c.to]}`] as [string, string]);
+  return {
+    subject: LEVEL_CONFIRMED_SUBJECT,
+    html: shell('journey', 'ثبت مستواك في الأطر الثلاثة',
+      (rows.length
+        ? mailText(`${hello(name)} ثبت مستواك في الأطر الثلاثة، وتغيّر عما بدأت به في التالي:`) + mailRows(rows) + mailText('ما بدأته في رحلتك يبقى فيها.')
+        : mailText(`${hello(name)} ثبت مستواك في الأطر الثلاثة كما بدأت به، ورحلتك تكمل كما هي.`))
+      + mailButton(CONFIG.appUrl, 'افتح رحلتي'),
+      rows.length ? 'مستواك المثبت وما تغيّر فيه' : 'مستواك ثبت كما بدأت به'),
+  };
+}
+
 // بريد كل قرار ختامي بخطوته التالية (D05)
 export const FINAL_MAIL_SUBJECT: Record<string, string> = {
   pass: 'اجتزت برنامج القادة', pass_notes: 'اجتزت برنامج القادة بملاحظات', extend: 'تقييمك الختامي: خطوتك التالية', fail: 'نتيجة تقييمك الختامي',
@@ -888,8 +903,15 @@ export function finalDecisionMail(name: string, decision: string, notes: string 
     FINAL_MAIL_SUBJECT[decision] || 'نتيجة تقييمك الختامي');
 }
 
-// تذكير من اعتُمد مساره ولم يُكمل التسجيل، بعد 3 أيام ثم 7 (D04)
-export function payReminderMail(name: string, days: number) {
+// تذكير من اعتُمد مساره ولم يُكمل التسجيل، بعد 3 أيام ثم 7 (D04). provisional: مستواه مبدئي، فلا يُقال له إن مساره اعتُمد
+export const PAY_REMINDER_SUBJECT = { approved: 'مسارك المعتمد بانتظارك', provisional: 'رحلتك بانتظارك' };
+export function payReminderMail(name: string, days: number, provisional = false) {
+  if (provisional) {
+    return shell('journey', PAY_REMINDER_SUBJECT.provisional,
+      mailText(`${hello(name)} أنهيت القياس قبل ${days} أيام وظهر مستواك المبدئي، وبقي إكمال التسجيل لتُفتح رحلتك. إن كان لديك سؤال عن الرحلة أو الرسم فرُدّ على هذه الرسالة.`)
+      + mailButton(CONFIG.appUrl, 'أكمل التسجيل'),
+      'خطوة واحدة تفتح رحلتك');
+  }
   return shell('journey', 'مسارك المعتمد بانتظارك',
     mailText(`${hello(name)} اعتُمد مسارك قبل ${days} أيام، وبقي إكمال التسجيل لتُفتح رحلتك. إن كان لديك سؤال عن المسار أو الرسم فرُدّ على هذه الرسالة.`)
     + mailButton(CONFIG.appUrl, 'أكمل التسجيل'),
@@ -1578,6 +1600,7 @@ export const MAIL_GALLERY: { key: string; family: MailFamily; label: string; sub
   { key: 'coord-signin', family: 'access', label: 'رمز دخول لوحة الجهة', subject: 'رمز الدخول إلى لوحة الجهة', html: () => coordinatorSignInMail('خالد', '820417', `${CONFIG.appUrl}/org`) },
   { key: 'approved', family: 'journey', label: 'اعتماد المستوى', subject: 'اعتُمد مستواك في برنامج القادة', html: () => approvedMail('سارة') },
   { key: 'approved-pay', family: 'journey', label: 'اعتماد المسار مع رابط الدفع', subject: 'اعتُمد مسارك في برنامج القادة', html: () => approvedMail('سارة', true) },
+  { key: 'level-confirmed', family: 'journey', label: 'ثبوت المستوى بعد المبدئي', subject: LEVEL_CONFIRMED_SUBJECT, html: () => levelConfirmedMail('سارة', [{ dimension: 'milestone', from: 'intermediate', to: 'advanced' }]).html },
   { key: 'pay-receipt', family: 'journey', label: 'تأكيد الدفع للعميل (بمفتاح)', subject: 'وصلنا دفعك', html: () => paymentReceiptMail('سارة', 'القياس المبدئي', '1.99 USD', 'ord_123', 'القياس مفتوح لك الآن.', { sub: '1.99 USD', tax: '0.30 USD', total: '2.29 USD' }) },
   { key: 'pay-refund', family: 'journey', label: 'إشعار الاسترداد للعميل (بمفتاح)', subject: 'استُردّت دفعتك', html: () => paymentRefundMail('سارة', 'القياس المبدئي', '1.99 USD') },
   { key: 'pay-refund-partial', family: 'journey', label: 'إشعار الاسترداد الجزئي للعميل (بمفتاح)', subject: 'استُردّ جزء من دفعتك', html: () => paymentRefundMail('سارة', 'رسم البرنامج', '20.00 USD', '99.00 USD') },

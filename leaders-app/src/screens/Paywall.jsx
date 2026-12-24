@@ -9,6 +9,7 @@ import { stepTitle } from '../Onboarding.jsx';
 import { fmtDate, PHONE_UI } from '../labels.js';
 import { LEGAL_PATH } from '../../../supabase/functions/leaders-api/labels.js';
 import { flagsOf, programPackageAr } from '../features.js';
+import { opensProvisional, provesAr, provisionalOf } from '../level-state.js';
 import { planSpanDays } from '../../../supabase/functions/leaders-api/stage-windows.js';
 import { taxNote } from '../../../supabase/functions/_shared/creem-product.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
@@ -21,21 +22,22 @@ const COPY = {
     title: 'القياس المبدئي',
     lead: 'قياس معاير في المعالم والأثر والقيادة، يحدد مستواك في كل بُعد ويبني عليه مسارك من بين مسارات البرنامج.',
     // D04: يُفصح قبل القياس أن نتيجته تحدد المسار لا السعر
-    points: ['نتيجة فورية بمستواك في الأبعاد الثلاثة', 'ملف تعريف يشرح نقاط قوتك وأولويتك', 'رسم رمزي يؤكد جدّية التسجيل', 'نتيجتك تحدد مسارك لا سعرك: رسم البرنامج واحد لكل المسارات، ويُدفع بعد اعتماد مسارك'],
+    points: (me) => ['نتيجة فورية بمستواك في الأبعاد الثلاثة', 'ملف تعريف يشرح نقاط قوتك وأولويتك', 'رسم رمزي يؤكد جدّية التسجيل', `نتيجتك تحدد مسارك لا سعرك: رسم البرنامج واحد لكل المسارات، ويُدفع بعد ${opensProvisional(me) ? 'ظهور نتيجتك' : 'اعتماد مسارك'}`],
     cta: 'ادفع وابدأ القياس',
   },
   program: {
     eyebrow: 'نتيجتك جاهزة',
     title: 'أكمل رحلتك في البرنامج',
     // نص الباقة من مفاتيح الميزات في me.features (D04 وD17): لا وعد بما لم يُظهَر، فيُبنى عند العرض (lead دالة)
-    lead: (ft) => `اعتُمد مسارك بعد مراجعة المستشار. أكمل البرنامج لتفتح رحلتك كاملة: ${programPackageAr(ft)}.`,
-    points: ['رحلة تأهيل على مقاس مستواك', 'مشروع حقيقي من جهتك بمعالم وتقييم خبير', 'تقييم ختامي وشهادة موثقة'],
+    lead: (ft, provisional) => `${provisional ? 'ظهر مستواك المبدئي.' : 'اعتُمد مسارك بعد مراجعة المستشار.'} أكمل البرنامج لتفتح رحلتك كاملة: ${programPackageAr(ft)}.`,
+    points: () => ['رحلة تأهيل على مقاس مستواك', 'مشروع حقيقي من جهتك بمعالم وتقييم خبير', 'تقييم ختامي وشهادة موثقة'],
     cta: 'ادفع وأكمل البرنامج',
   },
 };
 
 export default function Paywall({ item, me, onUpdate }) {
   const c = COPY[item];
+  const provisional = provisionalOf(me.profile);
   const price = me.access?.prices?.[item] ?? 0;
   const cur = me.access?.prices?.currency || 'USD';
   // خصم القادم من أداة: على رسم البرنامج وحده، والسعر المخصوم يحسبه الخادم
@@ -115,12 +117,13 @@ export default function Paywall({ item, me, onUpdate }) {
         {item === 'program' && me.profile && (
           <div className="pay-result">
             {/* هوية المشارك مساره (ملف تعريفه)، لا مستوى ملخص (قرار المالك 2026-11-25) */}
-            {me.profile.track?.title && <><span className="small muted">مسارك</span><b>{me.profile.track.title}</b></>}
+            {me.profile.track?.title && <><span className="small muted">{provisional ? 'مسارك المبدئي' : 'مسارك'}</span><b>{me.profile.track.title}</b></>}
           </div>
         )}
-        {item === 'program' && <PathSummary journey={me.journey} />}
-        <p className="muted">{typeof c.lead === 'function' ? c.lead(flagsOf(me)) : c.lead}</p>
-        <ul className="pay-points">{c.points.map((x) => <li key={x}>{x}</li>)}</ul>
+        {item === 'program' && <PathSummary journey={me.journey} provisional={provisional} />}
+        <p className="muted">{typeof c.lead === 'function' ? c.lead(flagsOf(me), provisional) : c.lead}</p>
+        {item === 'program' && provisional && <p className="small muted" data-testid="pay-proves">{provesAr(me.journey)}.</p>}
+        <ul className="pay-points">{c.points(me).map((x) => <li key={x}>{x}</li>)}</ul>
         <div className="pay-price">{was > price && <s dir="ltr" data-price-was>{money(was, cur)}</s>}<b dir="ltr">{money(price, cur)}</b>{was > price && <span className="pay-eco" data-eco-discount>خصم عضو المنظومة {disc.pct}%</span>}<span>دفعة واحدة · بطاقة أو Apple Pay</span>{tax && <span className="pay-tax" data-tax>{tax}</span>}</div>
         {err && <div className="alert err" role="alert">{err}</div>}
         <button className="btn gold block" disabled={busy} onClick={pay}>{busy ? 'نفتح صفحة الدفع…' : c.cta}</button>
@@ -181,12 +184,12 @@ export function pathOf(journey = []) {
   };
 }
 
-function PathSummary({ journey }) {
+function PathSummary({ journey, provisional = false }) {
   const p = pathOf(journey);
   if (!p.stages) return null;
   return (
     <div className="pay-path">
-      <span className="small muted">مسارك المعتمد</span>
+      <span className="small muted">{provisional ? 'ما في مسارك المبدئي' : 'مسارك المعتمد'}</span>
       <ul className="pay-points">
         {p.sprints ? <li>{p.sprints.unit} بعد {p.sprints.unit}، {p.sprints.titles.length} في رحلتك: {p.sprints.titles.join('، ')}</li> : <li>{p.stages} مراحل: {p.titles.join('، ')}</li>}
         {p.readings > 0 && <li>{p.readings} من أنشطة القراءة في الكتاب بمستواك</li>}

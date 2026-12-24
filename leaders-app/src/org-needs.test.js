@@ -69,7 +69,7 @@ describe('«المرحلة» واحدة في الشاشة وExcel والتقري
   });
   it('المصدّر والتقرير يعرضان لكل مشارك ما تعرضه الشاشة', () => {
     // وعمود Excel بالدالة نفسها، ومساواته لصفوف اللوحة في org_views_test.ts
-    expect(readFileSync('supabase/functions/leaders-api/participants-export.js', 'utf8')).toContain('stageOf({ status: p.status, stage: j?.stage })');
+    expect(readFileSync('supabase/functions/leaders-api/participants-export.js', 'utf8')).toContain('stageOf({ status: p.status, stage: j?.stage, level_provisional: provisional })');
     for (const audience of ['coordinator', 'admin']) {
       const { body } = orgReport({ org: { name: 'جهة' }, permissions: { scores: false }, participants: cases, funnel: {}, by_via: {}, kpis: { total: cases.length } }, audience);
       const rows = [...body.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((m) => m[1].replace(/<[^>]+>/g, '|'));

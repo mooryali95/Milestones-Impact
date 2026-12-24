@@ -24,7 +24,7 @@ import { DEFERRED, preloadOf, withDeadline } from './preload-deadline.js';
 import { alertOps, carryoverAlert, clientIp, CONFIG, db, drainMailQueue, Fail, must, preflight, reply, requireConsent, secretEquals, stuckQueueAlert, unsubscribeRequest } from './core.ts';
 import { slackHello } from '../_shared/slack.ts';
 import { CONSENT_GATED, consentState, CONTACT_EMAIL } from './labels.js';
-import { approvalOf, inProgram, journeyApproved } from './logic.js';
+import { approvalOf, inProgram, journeyApproved, PLACEMENT_COLS } from './logic.js';
 import * as P from './participant.ts';
 import * as AT from './action-timing.ts';
 import * as DC from './db-count.ts';
@@ -122,6 +122,7 @@ import * as CI from './cohort-intake.ts';
 import * as PP from './public-profile.ts';
 import * as CF from './calendar-feed.ts';
 import * as PU from './sprint-pulse.ts';
+import * as LP from './level-proofs.ts';
 import { cleanBuild } from '../_shared/client-events.js';
 import { clientLevelOf, needsUpdate } from '../_shared/client-compat.js';
 import { contactForRole } from '../_shared/contact-mask.js';
@@ -295,11 +296,11 @@ const PAY_FREE = new Set(['me', 'me.calendar-link', 'me.calendar-link-set', 'org
 // حساب العرض لا يُرسل بريدًا لأحد ولا يشغل خبيرًا حقيقيًا ولا يفتح دفعًا: هذه الإجراءات له مغلقة
 // ورابطه يُعرض على شاشة: لا يدخل القاعة الحية الحقيقية، ولا يرفع ملفات، ولا يسجّل مفتاح مرور، ولا يبدّل إلى دور آخر (M5)
 // ورابط الجلسة عن بعد يُعرض على شاشة الورشة، ورمز الجهة يربطه بجهة حقيقية، وتقييم 360 يفتح دورة ترشيح (P1-04)
-const DEMO_BLOCKED = new Set(['me.calendar-link-set', 'sprint.pulse-save', 'guide.ask', 'experts.choose', 'rater.invite', 'f360.nominate', 'f360.submit', 'coaching.instant', 'sponsor.request', 'pay.checkout',
+const DEMO_BLOCKED = new Set(['me.calendar-link-set', 'proof.save', 'proof.submit', 'proof.offer', 'proof.object', 'sprint.pulse-save', 'guide.ask', 'experts.choose', 'rater.invite', 'f360.nominate', 'f360.submit', 'coaching.instant', 'sponsor.request', 'pay.checkout',
   'hall.join', 'hall.hand', 'hall.pick', 'upload.url', 'cv.attach', 'passkey.register-options', 'passkey.register-verify', 'passkey.remove', 'me.switch', 'me.erase-request',
   'workshop.join', 'me.sponsor-code', 'f360.start', 'capstone.share-create', 'public.set', 'eco.join', 'eco.leave', 'eco.ticket', 'agreement.invite']);
 // وما سواه مفتوح لحساب العرض بقرار لا بسهو: كل فعل في DEMO_BLOCKED أو هنا (program_gate_test.ts)
-const DEMO_OPEN = new Set(['me.calendar-link', 'sprint.pulse', 'track.seen', 'sprint.time', 'guide.state', 'guide.clear', 'guide.confirm', 'me', 'sus.state', 'sus.submit', 'eco.state', 'eco.plan.state', 'eco.from.me', 'org.logo', 'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'pay.access', 'sponsor.cancel', 'org.visibility',
+const DEMO_OPEN = new Set(['me.calendar-link', 'proof.mine', 'sprint.pulse', 'track.seen', 'sprint.time', 'guide.state', 'guide.clear', 'guide.confirm', 'me', 'sus.state', 'sus.submit', 'eco.state', 'eco.plan.state', 'eco.from.me', 'org.logo', 'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'pay.access', 'sponsor.cancel', 'org.visibility',
   'consent.accept', 'org.share-consent', 'ratings.pending', 'experts.suggest', 'ratings.submit', 'katon.mine', 'katon.answer', 'hall.state', 'peer.list', 'peer.ask',
   'peer.answer', 'peer.close', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'demo.set-level', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name',
   'assessment.get', 'assessment.answer', 'assessment.submit', 'requirement.update', 'passkey.list', 'passkey.dismiss', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.preview',
@@ -332,7 +333,7 @@ const GATE_PRE = new Set(['me.sponsor-code', 'pay.checkout', 'sponsor.request', 
   // الفصل الأول قراءة فقط أثناء انتظار الاعتماد (تصور المرحلة 2، 2.5)
   'handbook.preview']);
 // البرنامج نفسه: مسار معتمد وحالة داخل البرنامج. ما يكشف الدفعة (القاعة والأقران) أو يراسل خبيرًا
-const GATE_PROGRAM = new Set(['track.seen', 'sprint.time', 'sprint.pulse', 'sprint.pulse-save', 'guide.state', 'guide.ask', 'guide.clear', 'guide.confirm', 'experts.suggest', 'experts.choose', 'katon.mine', 'katon.answer', 'hall.state', 'hall.join', 'hall.hand', 'hall.pick',
+const GATE_PROGRAM = new Set(['proof.mine', 'proof.save', 'proof.submit', 'proof.offer', 'proof.object', 'track.seen', 'sprint.time', 'sprint.pulse', 'sprint.pulse-save', 'guide.state', 'guide.ask', 'guide.clear', 'guide.confirm', 'experts.suggest', 'experts.choose', 'katon.mine', 'katon.answer', 'hall.state', 'hall.join', 'hall.hand', 'hall.pick',
   'peer.list', 'peer.ask', 'peer.answer', 'peer.close', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.export', 'handbook.ping', 'tools.get', 'tools.index',
   'models.list', 'models.get', 'models.save', 'agreement.invite', 'achievements', 'content.ping', 'content.open',
   'f360.mine', 'f360.start', 'f360.self', 'f360.nominate', 'f360.remove', 'f360.submit', 'f360.report', 'f360.plan',
@@ -355,11 +356,11 @@ async function programGate(action: string, p: any) {
   // فعل البرنامج، وما لم يُصنَّف يُعامل معاملته فلا يُفتح بلا اعتماد. تعذّر القراءة يرمي ولا يفتح شيئًا
   // الحساب التجريبي لا يُحفظ اعتماده في العامل: «أعد من البداية» يسحب اعتماده بمعرّفه نفسه، فيُقرأ في كل مرة
   if (!p.is_demo && approvedSeen.has(p.id)) return;
-  if (!approvalOf(must(await db.from('placements').select('dimension, level, approved_at').eq('participant_id', p.id))).approved) {
-    throw new Fail('يُفتح هذا بعد اعتماد مسارك', 403, 'locked');
-  }
+  // المبدئي يفتح (opened)، ولا يُحفظ في العامل إلا المعتمد: الإدارة قد تسحب المبدئي فيُغلق البرنامج في الطلب التالي
+  const a = approvalOf(must(await db.from('placements').select(PLACEMENT_COLS).eq('participant_id', p.id)));
+  if (!a.opened) throw new Fail('يُفتح هذا بعد اعتماد مسارك', 403, 'locked');
   if (approvedSeen.size > 5000) approvedSeen.clear();
-  if (!p.is_demo) approvedSeen.add(p.id);
+  if (!p.is_demo && a.approved) approvedSeen.add(p.id);
 }
 function payGate(action: string, b: Body): 'assessment' | 'program' | null {
   if (PAY_FREE.has(action)) return null;
@@ -496,6 +497,12 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   // رأيه الاختياري بعد السبرنت (sprint-pulse.ts)
   'sprint.pulse': (p, b) => PU.mine(p, b),
   'sprint.pulse-save': (p, b) => PU.save(p, b),
+  // إثبات مستواه من عمله (level-proofs.ts): إجاباته الثلاث، ورده على العرض، واعتراضه الواحد
+  'proof.mine': (p) => LP.mine(p),
+  'proof.save': (p, b) => LP.save(p, b),
+  'proof.submit': (p, b) => LP.submit(p, b),
+  'proof.offer': (p, b) => LP.answerOffer(p, b),
+  'proof.object': (p, b) => LP.object(p, b),
   'handbook.chapter': (p, b, _s, ctx) => P.handbookChapter(p, b, ctx),
   'handbook.preview': (p) => P.handbookPreview(p),
   'handbook.complete': (p, b) => P.handbookComplete(p, b),
@@ -717,6 +724,11 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   // ملف أي نسخة محفوظة من لقطتها، والرأي الثاني المسند إلى الخبير (الوثيقة الحية، المرحلة الرابعة). الخادم يتحقق من الإسناد نفسه
   'xp.capstone-saved-doc': (e, b) => FL.capstoneSavedDoc(e, b),
   'xp.second-opinions': (e) => SO.xpSecondInbox(e),
+  // إثبات المستوى لمشاركيه وحدهم: القراءة قبل أن يرى نتيجة القياس، ثم الحديث
+  'xp.proofs': (e) => LP.xpList(e),
+  'xp.proof': (e, b) => LP.xpOpen(e, b),
+  'xp.proof-read': (e, b) => LP.xpRead(e, b),
+  'xp.proof-talk': (e, b) => LP.xpTalk(e, b),
   'xp.second-opinion': (e, b) => SO.xpSecondGet(e, b),
   'xp.second-opinion-submit': (e, b) => SO.xpSecondSubmit(e, b),
   // قائمة مبادرات مشاركي الخبير وتنزيلها (initiative-list.ts، المرحلة 1أ): نطاقه وحده، وorg من الجسم لا يُقرأ، والتنزيل مدقق
@@ -770,7 +782,7 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
 };
 // أفعال اللوحة التي لا تمس الرحلة: لعضو اللجنة بلا دور، ولكل خبير
 // أفعال تقرأ ولا تكتب ما يحسبه صندوق الخبير: لا تفرغ ذاكرته. ما عداها (وكل فعل جديد) يفرغها احتياطًا
-const QUEUE_READS = new Set(['xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
+const QUEUE_READS = new Set(['xp.proofs', 'xp.proof', 'xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
   'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.overview-item', 'xp.overview-remind', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.panel-calls', 'xp.panel-items', 'xp.model-read', 'xp.card', 'xp.returned-mine', 'xp.review-item']);
 export const isQueueRead = (action: string) => QUEUE_READS.has(action);
 const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-done', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
@@ -1073,6 +1085,15 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.sprint-save': async (a, b) => A.writer(a, (await import('./sprints.ts')).sprintSave, b),
   'admin.sprint-create': async (a, b) => A.writer(a, (await import('./sprints.ts')).sprintCreate, b),
   'admin.program-archive': (a, b) => A.writer(a, G.programArchive, b),
+  // إثبات المستوى (level-proofs.ts): القائمة والمفتاح للقراءة، والإجابات وما بعدها لمن له الكتابة
+  'admin.proofs': () => LP.adminList(),
+  'admin.proof': (a, b) => A.writer(a, (x, y) => LP.open({ type: 'admin', email: x.email }, y), b),
+  'admin.proof-read': (a, b) => A.writer(a, (x, y) => LP.read({ type: 'admin', email: x.email }, y), b),
+  'admin.proof-talk': (a, b) => A.writer(a, (x, y) => LP.talk({ type: 'admin', email: x.email }, y), b),
+  'admin.proof-start': (a, b) => A.writer(a, LP.startTalk, b),
+  'admin.proof-objection': (a, b) => A.writer(a, LP.resolveObjection, b),
+  'admin.level-opening': () => LP.openingState(),
+  'admin.level-opening-save': (a, b) => A.writer(a, LP.openingSave, b),
   // إعداد وثيقة المبادرة للبرنامج (م5): يقرؤه كل حساب إدارة، ويحفظه الأدمن والمدير الأعلى
   'admin.capstone-settings': (_a, b) => CS.get(b),
   'admin.capstone-settings-save': (a, b) => A.writer(a, CS.save, b),

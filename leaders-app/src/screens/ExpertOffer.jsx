@@ -7,6 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
 import { linkToken } from '../link-token.js';
 import { xpPath } from '../xp-route.js';
+import { LEVEL_HIDDEN_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 const left = (iso) => {
   const h = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 36e5));
@@ -64,7 +65,7 @@ export default function ExpertOffer() {
         <dl className="xo-facts">
           <div><dt>الخدمة</dt><dd>{o.role_ar}</dd></div>
           {o.dimension_ar && <div><dt>البُعد</dt><dd>{o.dimension_ar}</dd></div>}
-          {o.level_ar && <div><dt>مستوى المشارك</dt><dd>{o.level_ar}</dd></div>}
+          {(o.level_ar || o.level_hidden) && <div><dt>مستوى المشارك</dt><dd>{o.level_ar || LEVEL_HIDDEN_AR}</dd></div>}
           {o.context && <div><dt>التوقيت</dt><dd>{o.context}</dd></div>}
           {o.note && <div><dt>ما يحتاجه</dt><dd>{o.note}</dd></div>}
           <div><dt>المشارك</dt><dd>{o.participant}</dd></div>

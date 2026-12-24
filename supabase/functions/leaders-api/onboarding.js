@@ -4,6 +4,7 @@
 // المصدر الواحد لحقول اكتمال الملف: profileSave يحكم بها على الاكتمال، واللوحة تسمّي بها الناقص،
 // فلا يختلف ما يطلبه التطبيق عما تعرضه الإدارة. والقياس الجاري يُعدّ بما قُدِّم فعلًا (صيغة المشارك).
 import { forForm, usesForms } from './logic.js';
+import { PROVISIONAL_STATUS_AR } from './labels.js';
 
 export const PROFILE_FIELDS = [
   { key: 'full_name', label: 'الاسم' },
@@ -41,7 +42,8 @@ export function onboardingOf(p, a = null) {
   const total = Number(a?.total) || 0;
   if (a?.status === 'submitted' || ['placed', 'enrolled', 'completed'].includes(p?.status) || p?.status === 'pending_approval') {
     const step = p?.status === 'pending_approval' ? 'approval' : 'done';
-    return { step, label: ONBOARDING_AR[step], missing: [], answered: total || answered, total, remaining: step === 'approval' ? 'اعتماد المستوى من الإدارة' : '' };
+    // «معتمد» لمن ثبت مستواه وحده، ومن فُتحت رحلته بمستوى مبدئي (level_provisional على الصف) تُقال حاله كما هي
+    return { step, label: step === 'done' && p?.level_provisional ? PROVISIONAL_STATUS_AR : ONBOARDING_AR[step], missing: [], answered: total || answered, total, remaining: step === 'approval' ? 'اعتماد المستوى من الإدارة' : '' };
   }
   if (missing.length) return { step: 'profile', label: ONBOARDING_AR.profile, missing, answered: 0, total, remaining: `ينقص الملف: ${missing.join('، ')}` };
   if (!a || answered === 0) return { step: 'assessment_todo', label: ONBOARDING_AR.assessment_todo, missing: [], answered: 0, total, remaining: a ? 'فتح القياس ولم يجب عن أي سؤال' : 'لم يفتح القياس' };

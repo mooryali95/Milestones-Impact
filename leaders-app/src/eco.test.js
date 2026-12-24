@@ -89,7 +89,7 @@ describe('المنظومة في القادة: الحراسة', () => {
     expect(eco).toContain('const ECO_HOP = new Set<string>();');
     // الاستحقاق بقاعدة بوابة البرنامج نفسها: مسار معتمد وهو داخل البرنامج، من تسكيناته لا من حالته وحدها
     expect(eco).toContain("if (!inProgram(p.status)) return false;");
-    expect(eco).toContain("return !error && approvalOf(data || []).approved;");
+    expect(eco).toContain("return !error && approvalOf(data || []).opened;");
     expect(eco).toContain("if (!ECO_TICKET_RE.test(raw) || !ECO_REDEEM[app]) return fail('shape');");
     // الرد واحد عند أي فشل، وسببه يذهب إلى سجل الدالة بلا هوية لا إلى الطالب
     expect(eco).toContain("const fail = (why: string) => { note('redeem', app, why); return { success: true, ok: false }; };");

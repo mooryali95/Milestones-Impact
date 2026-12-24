@@ -18,6 +18,7 @@ import { DIMENSIONS, dimOf, SECTION_SHORT_AR, TIERS } from '../labels.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { BEHAVIOR_NA_MESSAGE, BEHAVIOR_NA_RULE, behaviorNaCounts, behaviorNaExcess, isBehaviorNa, MAX_BEHAVIOR_NA } from '../../../supabase/functions/leaders-api/logic.js';
 import { quizPosition } from '../participant-next.js';
+import { opensProvisional } from '../level-state.js';
 
 const ADVANCE_MS = 280;
 const BREAK_LINES = {
@@ -35,7 +36,7 @@ const secOf = (q) => (q?.tier === 'transfer' ? 'transfer' : q?.dimension);
 const secTitle = (k) => (k === 'transfer' ? TRANSFER.title : dimOf(k).title);
 
 // invite: دعوة المدير بعد القياس البعدي ظاهرة (مفتاح 360). تُذكر في نص الإرسال حين تظهر وحدها
-export default function Assessment({ kind = 'baseline', invite = false, onSubmitted, onBack }) {
+export default function Assessment({ kind = 'baseline', me = null, invite = false, onSubmitted, onBack }) {
   const post = kind === 'post';
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -326,6 +327,7 @@ export default function Assessment({ kind = 'baseline', invite = false, onSubmit
             : unsavedNow ? 'تعذّر حفظها بسبب الاتصال، وتُعاد المحاولة حين يعود. يُفتح الإرسال بعد حفظها.'
             : naOver.length ? `${BEHAVIOR_NA_MESSAGE}، واخترته في أكثر من عبارة في قسم ${naSecs.join(' وقسم ')}. غيّر ما زاد إلى أقرب تكرار لما تفعله.`
             : post ? `أرسل إجاباتك لترى ما تغيّر بين بداية رحلتك ونهايتها${invite ? '، ثم ادعُ مديرك ليقدّر التغير من موقعه' : ''}.`
+              : opensProvisional(me) ? 'أرسل إجاباتك لتظهر نتيجتك المبدئية في الأطر الثلاثة فورًا، ويثبت مستواك بعدها من عملك.'
               : 'أرسل إجاباتك لتظهر نتيجتك المبدئية في الأطر الثلاثة فورًا، ثم يراجعها المستشار ويعتمد مسارك.'}</p>
           {error && <div className="alert err" role="alert">{error}</div>}
           {saving > 0 && <p className="saving">جارٍ حفظ آخر إجابة…</p>}

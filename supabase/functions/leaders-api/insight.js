@@ -11,7 +11,7 @@ import { PARTICIPANT_STATUS, ROLE_AR } from './labels.js';
 export const PIPELINE = ['profile', 'assessment_todo', 'assessment_doing', 'approval', 'placed', 'enrolled', 'completed', 'out'];
 export const PIPELINE_AR = {
   profile: ONBOARDING_AR.profile, assessment_todo: ONBOARDING_AR.assessment_todo, assessment_doing: ONBOARDING_AR.assessment_doing, approval: ONBOARDING_AR.approval,
-  placed: 'اعتُمد ولم تبدأ دفعته', enrolled: 'بدأت دفعته', completed: 'أتمّ البرنامج', out: 'موقوف أو منسحب',
+  placed: 'قُبل ولم تبدأ دفعته', enrolled: 'بدأت دفعته', completed: 'أتمّ البرنامج', out: 'موقوف أو منسحب',
 };
 /** المتعثر: من لم يبلغ الاعتماد بعد، وهو ما يذكّره admin.remind-stuck */
 export const STUCK_STAGES = ['profile', 'assessment_todo', 'assessment_doing'];
@@ -60,12 +60,14 @@ export function pipelineBy(rows, groupOf, now = Date.now()) {
       if (STUCK_STAGES.includes(stage)) t.stuck += 1;
       if (WAITING_STAGES.includes(stage)) t.waiting += 1;
       if (active) t.active_week += 1;
+      // المبدئي داخل البرنامج ولا يُعدّ في نسبة من اعتُمد مستواه
+      if (p.level_provisional && ['placed', 'enrolled', 'completed'].includes(stage)) t.provisional = (t.provisional || 0) + 1;
     }
   }
   const pct = (n, d) => (d ? Math.round((n / d) * 100) : 0);
   const rate = (t) => {
     const live = t.total - t.stages.out;   // النسب من القائمين، فالمنسحب لا يخفض نسبة من بقي
-    return { ...t, approved_pct: pct(t.stages.placed + t.stages.enrolled + t.stages.completed, live), completed_pct: pct(t.stages.completed, live), active_pct: pct(t.active_week, live) };
+    return { ...t, approved_pct: pct(t.stages.placed + t.stages.enrolled + t.stages.completed - (t.provisional || 0), live), completed_pct: pct(t.stages.completed, live), active_pct: pct(t.active_week, live) };
   };
   return { groups: [...groups.values()].map(rate).sort((a, b) => b.total - a.total || String(a.name).localeCompare(String(b.name), 'ar')), total: rate(total) };
 }

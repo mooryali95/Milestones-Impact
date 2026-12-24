@@ -197,17 +197,24 @@ export function levelFor(pcts, rules) {
 // ── نموذج التسكين المركّب ──
 // قاعدة «المسار معتمد»: ثلاثة تسكينات وكلها معتمدة؛ ومستويات المشارك من تسكيناته.
 // مصدر واحد لكل الخادم (كانت مكتوبة في ستة مواضع).
+/** أعمدة التسكين التي تقرؤها approvalOf: كل قراءة لها بهذه القائمة، فلا يضيع المبدئي من بوابة */
+export const PLACEMENT_COLS = 'dimension, level, approved_at, source, decided_at';
 /** @param {any} placements @param {any[]} [earlier] أدلة أقدم على الاعتماد الأول (أول قيد placement.approve، وأول تسليم نموذج) */
 export function approvalOf(placements, earlier = []) {
   const pl = Array.isArray(placements) ? placements : [];
   const approved = pl.length === 3 && pl.every((x) => !!x.approved_at);
+  // المفتوح أوسع من المعتمد: مستوى مبدئي (source = provisional) يفتح الرحلة ولا يُعرض مثبتًا في أي مكان (level-proof.js).
+  // ما يفتح شيئًا يقرأ opened، وما يقول «معتمد» أو يخرج إلى شهادة أو جهة يقرأ approved
+  const opened = pl.length === 3 && pl.every((x) => !!x.approved_at || x.source === 'provisional');
   return {
     approved,
+    opened,
+    provisional: opened && !approved,
     levels: Object.fromEntries(pl.map((x) => [x.dimension, x.level])),
     // أول اعتماد لمستوياته: به يُعرف من بدأ قبل تغيير في النماذج (required_after في fieldsFor). أقدم approved_at في التسكينات
     // وأقدم دليل سابق (earlier): إعادة الاعتماد أو تغيير مستوى يكتب approved_at جديدًا، فلا يصير القديم «جديدًا» بها
     since: (() => {
-      const t = approved ? [...pl.map((x) => x.approved_at), ...(earlier || [])].map((v) => Date.parse(v)).filter(Number.isFinite) : [];
+      const t = opened ? [...pl.map((x) => x.approved_at || x.decided_at), ...(earlier || [])].map((v) => Date.parse(v)).filter(Number.isFinite) : [];
       return t.length ? new Date(Math.min(...t)).toISOString() : null;
     })(),
   };
@@ -938,15 +945,17 @@ export function fieldsFor(fields, level, scope = null, primary = false, answers 
   const a = answers && typeof answers === 'object' ? answers : null;
   const out = [];
   for (const f of fields || []) {
-    if (!scopeOk(f.scopes, scope) || (f.track && !primary)) continue;
+    if (!scopeOk(f.scopes, scope)) continue;
+    // سؤال تعمق المسار لمحور الأولوية، ومن كتب فيه ثم تغيّر محوره يبقى ظاهرًا له غير مطلوب («لا فقد»)
+    const offTrack = !!f.track && !primary;
     // only_beginner: للتأسيسي وحده (نوع المبادرة، م6)، ومن كتب فيه ثم تغيّر مستواه يبقى ظاهرًا له غير مطلوب («لا فقد»)
     const byLevel = (!f.min_level || RANK[level] >= RANK[f.min_level]) && (!f.only_beginner || level === 'beginner');
-    if (!byLevel && !(a && hasAnswer(a[f.key]))) continue;
+    if ((!byLevel || offTrack) && !(a && hasAnswer(a[f.key]))) continue;
     let g = f.min_rows_beginner && level === 'beginner' ? { ...f, min_rows: f.min_rows_beginner } : f;
     if (level === 'beginner' && f.type === 'table') g = beginnerColumns(g, a ? a[f.key] : null);
     // عنوان سؤالًا مباشرًا وتلميح بلغة بسيطة للتأسيسي (label_beginner وhint_beginner، تخفيف المبادرة، المرحلة 3)
     if (level === 'beginner' && (f.label_beginner || f.hint_beginner)) g = { ...g, ...(f.label_beginner ? { label: f.label_beginner } : {}), ...(f.hint_beginner ? { hint: f.hint_beginner } : {}) };
-    if (!byLevel) g = { ...g, required: false, kept: true };
+    if (!byLevel || offTrack) g = { ...g, required: false, kept: true };
     // kept_req: كان مطلوبًا في الفصل لولا قاعدة «لا فقد»، فيُحسب الفصل مكتملًا في الجاهزية إن اكتمل به (sectionState)
     // optional-exempt: حقول نموذج لا أنشطة
     else if (kept) g = { ...g, required: false, ...(f.required !== false ? { kept_req: true } : {}) };

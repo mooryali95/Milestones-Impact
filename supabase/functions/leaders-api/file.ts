@@ -10,11 +10,12 @@ import { lastWorkAt } from './cohort-times.ts';
 import { orgView } from './org-journey.js';
 import { riyadhDay } from './labels.js';
 import { draftHidden } from './chapter-phase.js';
-import { blindJudgeDoc, blindReviewDoc, blindSubmission } from './blind-doc.js';
+import { blindJudgeDoc, blindReviewDoc, blindSubmission, hideDocLevels, hideFinalExam } from './blind-doc.js';
+import { hiddenIds, isLevelHidden, orgRowOf, provisionalSet } from './level-view.ts';
 import { blindNamesFor, isBlindKey, pidOfKey } from './blind-name.ts';
 import { blindScope, independentPids } from './panel-judge.ts';
 import { FINAL_GATE_COLS, gateFinals, type SignRole } from './final-await.ts';
-import { BLIND_AR, PANEL_AR } from './labels.js';
+import { BLIND_AR, PANEL_AR, PROVISIONAL_STATUS_AR } from './labels.js';
 import { capstoneRowOf } from './capstone-row.ts';
 import * as CM from './commitments.ts';
 import { allFor, audit, db, Fail, must } from './core.ts';
@@ -33,7 +34,6 @@ import { capstoneSettingsOf, participantMilestone } from './programs.ts';
 import { finalScoreView } from './capstone-path.js';
 import { cohortStartById, fieldsAsAsked, journeyFor, rosterPayload } from './participant.ts';
 import { access as payAccess, ITEMS } from './payments.ts';
-import { coordParticipant } from './logic.js';
 import { coordPermsOf, coordSees, coordTemplate, COORD_TEMPLATE_AR, supervisorSees } from './preview-roles.js';
 import { participantView as supervisorView } from './supervisor.ts';
 import { guideCounts } from './guide.ts';
@@ -41,7 +41,7 @@ import { forParticipant as peerFor, hallTeams } from './peer.ts';
 import { expertQueue, finalAwaitsViewer, IDLE_DAYS, idleDaysOf, needsFor, pickRoster } from './peer.js';
 import { delayOf } from './milestones.js';
 import { firstName, HALL_TEAM_AR } from './hall.js';
-import { journeyApproved, trackKey } from './logic.js';
+import { approvalOf, journeyApproved, PLACEMENT_COLS, trackKey } from './logic.js';
 import { currentStages, nothingAtHand, stageNow } from './journey-map.js';
 import { initiativeOf, waitingCounts, whereNow } from './now.js';
 import { personScopes, scopeFlag, stampScope } from './person-scope.ts';
@@ -141,14 +141,15 @@ async function previewRole(a: { email: string }, id: string, b: Body) {
     if (hasOrg && counted) {
       const [j, lv, v]: any[] = await Promise.all([
         journeyFor(p, { lite: true }),
-        perms.scores && orgShared(p) ? db.from('placements').select('dimension, level').eq('participant_id', id).then((r: any) => r.data || []) : Promise.resolve([]),
+        db.from('placements').select(PLACEMENT_COLS).eq('participant_id', id).then((r: any) => r.data || []),
         visibilityOfOrg(p.organization_id),
       ]);
       vis = v;
       const view: any = orgView(j, { joined: p.is_demo ? null : p.joined_at || p.created_at || null });
       const now = view ? view.now : stageNow(j.journey || []);
-      const levels = lv.length ? Object.fromEntries(lv.map((l: any) => [l.dimension, l.level])) : null;
-      row = coordParticipant({ ...p, progress: view ? view.progress : j.progress, stage: now.stage, stages: now.stages || [], tracks: now.tracks || [], levels }, perms);
+      const { levels: all, provisional } = approvalOf(lv);
+      const levels = lv.length && perms.scores && orgShared(p) ? all : null;
+      row = orgRowOf({ ...p, ...(provisional ? { level_provisional: true } : {}), progress: view ? view.progress : j.progress, stage: now.stage, stages: now.stages || [], tracks: now.tracks || [], levels }, perms);
     }
     out = { as: 'coordinator', template, template_ar: (COORD_TEMPLATE_AR as Record<string, string>)[template], ...coordSees({ perms, row, vis, consent: orgShared(p), hasOrg, counted }) };
   } else {
@@ -224,10 +225,17 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
   const base: any = await adminParticipant({ id });
   // المستقل: نتيجة مراجعة كل تسليم تسقط من المصدر، فلا يحملها ما يُشتق منه (ما ينتظر الناظر، القائمة)
   if (opts.blind) base.models = (base.models || []).map(blindSubmission);
+  // المستوى المبدئي: لا تقول حالته ولا خطوته «معتمد»، ومن لم تُحفظ قراءة دليله بعد (unread) لا يصل القارئ من نتيجة قياسه شيء
+  const [provisional, unread] = await Promise.all([provisionalSet([base.participant.id]).then((x) => x.size > 0), isLevelHidden(base.participant.id)]);
+  if (provisional) {
+    base.participant = { ...base.participant, level_provisional: true };
+    if (base.onboarding?.step === 'done') base.onboarding = { ...base.onboarding, label: PROVISIONAL_STATUS_AR };
+  }
   const cohort = base.program?.cohort || null;
   const extra = await around(base.participant, cohort?.id || null, opts.viewer || null, audience);
   // التقييم الختامي بإعداد البرنامج (المرحلة 2.5، قرار المالك 3): الدالة نفسها التي تقرؤها وثيقة المبادرة في الإدارة (finalScoreView)
   if (extra.final) extra.final = await finalGated(extra.final, base.participant);
+  if (unread && audience === 'expert') extra.final = hideFinalExam(extra.final);
   // وثيقة المبادرة بوابة لمن يراجعها وحده: الإدارة ومستشاره الفعلي (R2، القسم 11). تعذّر قراءتها لا يُسقط الملف
   const reviewer = audience === 'admin' || !!opts.advisor || !!opts.capDecide;
   const capRow: any = reviewer ? await db.from('capstones').select('status, revisions, submitted_at, pending_update').eq('participant_id', base.participant.id).maybeSingle().then((r: any) => (r.error ? null : r.data), () => null) : null;
@@ -259,7 +267,8 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     // «أين هو الآن» (المرحلة 2): أربع حقائق من دالة واحدة تقرؤها قائمة المشاركين أيضًا
     const waiting = waitingCounts({ status: base.participant.status, requirements: requirement_states, models: base.models || [], capstone: rest.capstone });
     const now = whereNow({ participant: base.participant, journey: base.journey || [], cohort, waiting, sessions: extra.sessions || [], milestones: base.milestones || [], initiative: initiativeOf(base.models || [], rest.capstone) });
-    return { ...file, now, flags: flagsOf(file), timeline: timelineOf({ history: base.history || [], observations }) };
+    // الإدارة ترى كل شيء، والعلامة لتطوي الشاشة نتيجة القياس عن مدير قد يكون هو القارئ
+    return { ...file, now, flags: flagsOf(file), timeline: timelineOf({ history: base.history || [], observations }), ...(unread ? { level_proof: { ...((file as any).level_proof || {}), hidden: true } } : {}) };
   }
   // للخبير: بلا سجل الإدارة ولا السيرة ولا حقول الحساب الداخلية. ما يراه مستشار الدفعة والخبير المسند تحسمه مفاتيح
   // الرؤية (visibility.js): الإعداد العام ثم استثناء الدفعة، لا شرط مكتوب هنا. تعليل الإدارة لتعديل المستوى لا يخرج للمسند أبدًا.
@@ -282,7 +291,7 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     };
   }
   const contact = adv ? on('adv_contact') : on('asg_contact');
-  const levels = adv || on('asg_levels');
+  const levels = !unread && (adv || on('asg_levels'));
   const withNotes = adv && on('adv_admin_notes');
   const work = adv || on('asg_models');
   const profile = !levels || !base.profile ? null
@@ -299,20 +308,27 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     return journeyFile(p.id, base, capItems, { audience: 'expert', ctx: { viewerEmail: opts.viewer?.email || null, advisor: adv, docSees, blind: !!opts.blind, levels, work } });
   })().catch((err) => { console.error('expert journey file:', err?.message || err); return null; });
   const seen = adv && on('adv_observations_read') ? observations.map((o: any) => ({ ...o, mine: o.source === 'advisor' && !!me && String(o.author || '').toLowerCase() === me })) : [];
+  // قبل قراءة دليله: بنود مستوى بعينه وقاعدة السبرنت تقول مستواه، فلا تصل القارئ
+  const seenJourney: any = scoped?.journey || base.journey;
+  const journeyOut = !unread || !Array.isArray(seenJourney) ? seenJourney : seenJourney.map((s: any) => ({
+    ...s, ...(s.rules?.sprint ? { rules: { ...s.rules, sprint: { ...s.rules.sprint, for: null } } } : {}),
+    items: (s.items || []).filter((i: any) => !i.level).map(({ dimension: _d, level: _l, ...i }: any) => i),
+  }));
+  const checklist: any = !opts.blind && (adv || on('asg_final')) ? base.pass_checklist ?? null : null;
   return {
     success: true,
-    participant: { id: p.id, full_name: p.full_name, is_test: !!p.is_test, email: contact ? p.email : null, phone: contact ? p.phone : null, job_title: p.job_title, organization_name: p.organization_name, sector: p.sector, years_experience: p.years_experience, work_scope: p.work_scope || null, status: p.status, bio: p.bio || null, linkedin_url: p.linkedin_url || null },
-    profile, journey: scoped?.journey || base.journey, journey_ledger: scoped?.ledger || null, progress: base.progress, milestones: base.milestones, milestone_summary: base.milestone_summary, group: base.group,
+    participant: { id: p.id, full_name: p.full_name, is_test: !!p.is_test, email: contact ? p.email : null, phone: contact ? p.phone : null, job_title: p.job_title, organization_name: p.organization_name, sector: p.sector, years_experience: p.years_experience, work_scope: p.work_scope || null, status: p.status, ...(provisional ? { level_provisional: true } : {}), bio: p.bio || null, linkedin_url: p.linkedin_url || null },
+    profile, ...(unread ? { level_hidden: true } : {}), journey: journeyOut, journey_ledger: scoped?.ledger || null, progress: base.progress, milestones: base.milestones, milestone_summary: base.milestone_summary, group: base.group,
     card_reopen_pending: !!reoRow,
     capstone: (adv || capTeam) && capRow ? { status: capRow.status, revisions: capRow.revisions || 0, submitted_at: capRow.submitted_at } : null,
     // المؤشر المستمر يضم تقييم تسليماته، فيُحجب عن المستقل مع نتيجتها
     continuous: !opts.blind && (adv || on('asg_continuous')) ? base.continuous : null,
     // «طريقك إلى الشهادة» كما يراها المشارك (pass.js passChecklist)، لمن يرى التقييم الختامي
-    pass_checklist: !opts.blind && (adv || on('asg_final')) ? base.pass_checklist ?? null : null,
+    pass_checklist: unread && checklist ? { ...checklist, items: (checklist.items || []).filter((i: any) => i.key !== 'c_post') } : checklist,
     // نسخة خطة الدفعة أساس أعداد المراحل (H3، stage-state.js planBasisAr)
     program: base.program ? { id: base.program.id, version: base.program.version || null } : null,
     // أين توقف قبل الاعتماد لكل خبير مرتبط، ومؤشر الجهد للمستشار بمفتاحه
-    onboarding: base.onboarding || null, effort: adv && on('adv_effort') ? base.effort || null : null,
+    onboarding: base.onboarding || null, effort: !unread && adv && on('adv_effort') ? base.effort || null : null,
     assessments: !levels ? [] : (base.assessments || []).filter((a: any) => a.status === 'submitted').map((a: any) => ({ id: a.id, kind: a.instruments?.kind, submitted_at: a.submitted_at,
       results: (a.assessment_results || []).map((r: any) => ({ dimension: r.dimension, level: r.level, composite_pct: r.composite_pct })) })),
     models: !work ? [] : (base.models || []).map((m: any) => ({ id: m.id, status: m.status, status_ar: (SUBMISSION_STATUS_ADMIN as Record<string, string>)[m.status], rating: m.rating, submitted_at: m.submitted_at, title: m.learning_models?.title_ar || '' })),
@@ -323,9 +339,9 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     observations: seen,
     // «التوجيه والإرشاد» G3: لمستشار الدفعة وحده، أعداد بلا نص. المحادثة خاصة بالمشارك (قرار المالك)
     guidance: adv ? await guideCounts(p.id) : null,
-    flags: adv && on('adv_flags') ? flagsOf({ participant: p, effort: on('adv_effort') ? base.effort : null, retake: base.retake, onboarding: base.onboarding, milestone_summary: base.milestone_summary, sessions: extra.sessions, models: base.models, continuous: base.continuous, observations: seen }) : [],
+    flags: adv && on('adv_flags') ? flagsOf({ participant: p, effort: !unread && on('adv_effort') ? base.effort : null, retake: unread ? null : base.retake, onboarding: base.onboarding, milestone_summary: base.milestone_summary, sessions: extra.sessions, models: base.models, continuous: base.continuous, observations: seen }) : [],
     // ما يحق له فعله بمفاتيحه: الواجهة تخفي الزر، والخادم يرفض الفعل نفسه (requireVisible)
-    can: { answers: adv && on('adv_answers'), observe: adv && on('adv_observations_write'), final_edit: !!decider && on('adv_final_edit'), hall: adv && on('adv_hall_control') },
+    can: { answers: !unread && adv && on('adv_answers'), observe: adv && on('adv_observations_write'), final_edit: !!decider && on('adv_final_edit'), hall: adv && on('adv_hall_control') },
     final_decider: decider ? { as: decider.as, role: decider.role } : null,
     scope: adv ? 'advisor' : decider ? 'team' : 'assigned',
   };
@@ -368,9 +384,19 @@ export async function participants(e: any, b: Body = {}): Promise<any> {
   if (b.part === 'queue') { const r = await participants(e); return r.success ? { success: true, queue: r.queue } : r; }
   const hit = e?.id ? queueCache.get(e.id) : null;
   if (hit && Date.now() - hit.at < QUEUE_TTL_MS) return hit.r;
-  const r = await participantsFresh(e);
+  const r = await withoutHiddenLevels(await participantsFresh(e));
   if (e?.id) queueCache.set(e.id, { at: Date.now(), r });
   return r;
+}
+
+// من لم تُحفظ قراءة دليله: صفه بلا مستواه، ومعه علامة تقول متى يظهر
+async function withoutHiddenLevels(r: any) {
+  // optional-exempt: عناصر الرد هنا مشاركون لا أنشطة
+  if (!r?.success || !r.items?.length) return r;
+  const ids = r.items.map((x: any) => x.id);
+  const [hidden, provisional] = await Promise.all([hiddenIds(ids), provisionalSet(ids)]);
+  if (!hidden.size && !provisional.size) return r;
+  return { ...r, items: r.items.map((x: any) => ({ ...x, ...(provisional.has(x.id) ? { level_provisional: true } : {}), ...(hidden.has(x.id) ? { level: null, level_ar: null, level_hidden: true } : {}) })) };
 }
 
 // ميزانية حساب معالم من قُطع من القائمة: يبقى الطلب دون مهلة العميل ولو كثر المشاركون
@@ -462,7 +488,7 @@ async function participantsFresh(e: any) {
       const st: any = await rosterPayload(p, defs);
       // الخبير المسند (غير مستشار الدفعة) يرى المستوى والمؤشر المستمر بمفتاحيهما، كما في ملف المشارك (N6)
       const isAdv = scope.advisor.has(p.id);
-      if (isAdv && st.profile?.approved && sprintReviewOpen(st.journey, riyadhDay(new Date()))) { reviewDue.set(p.id, st.program?.id || ''); reviewText.set(p.id, sprintReviewNeed(st.journey, riyadhDay(new Date()))); }
+      if (isAdv && st.profile?.opened && sprintReviewOpen(st.journey, riyadhDay(new Date()))) { reviewDue.set(p.id, st.program?.id || ''); reviewText.set(p.id, sprintReviewNeed(st.journey, riyadhDay(new Date()))); }
       const vis = isAdv ? null : await visOf(st.program?.cohort?.id || null);
       const subs = { data: subsOf.get(p.id) || [] };
       const peer = { data: peerOf.get(p.id) || [] };
@@ -518,7 +544,7 @@ async function participantsFresh(e: any) {
     await eachLimit(rest as any[], FACTS_CONCURRENCY, async (p: any) => {
       let ms: any[] | null = null, handed = false;
       if (Date.now() < until) { try { const j: any = await journeyFor(p, { lite: true, defs }); ms = j.milestones || []; handed = nothingAtHand(j.journey);
-        if (scope.advisor.has(p.id) && j.approved && sprintReviewOpen(j.journey, today)) { reviewDue.set(p.id, j.def?.program_id || ''); reviewText.set(p.id, sprintReviewNeed(j.journey, today)); } } catch (err) { console.error('xp rest milestones:', p.id, (err as Error)?.message || err); } }
+        if (scope.advisor.has(p.id) && j.opened && sprintReviewOpen(j.journey, today)) { reviewDue.set(p.id, j.def?.program_id || ''); reviewText.set(p.id, sprintReviewNeed(j.journey, today)); } } catch (err) { console.error('xp rest milestones:', p.id, (err as Error)?.message || err); } }
       if (ms) covered++;
       // نشاطه الأخير غير مقروء هنا: يُعرف العالق من معالمه، ولا يُدّعى سكون لمن لم تُقرأ معالمه
       srcs.push({ id: p.id, name: p.full_name, is_test: !!p.is_test, milestones: ms || [], handed, joined_at: ms ? p.created_at || null : null, mentor: scope.assigned.get(p.id) === 'mentor', scope: at(p.id), src: bulkSrc(p, ms || []) });
@@ -614,7 +640,7 @@ export async function participant(e: any, b: Body) {
   // حالة بطاقة المبادرة في «أين هو» للمستشار وحده، مراجعها (تصور البطاقة والوثيقة، المرحلة 4). تعذّرها لا يحجب الملف
   const card = f?.success && scope.advisor.has(id) ? await cardStatusFor(id).catch(() => null) : null;
   // مراجعة عدد سبرنتاته لمستشار دفعته في نهاية الثاني (التصور 5.2). تعذّرها لا يحجب الملف
-  const sprint_review = f?.success && scope.advisor.has(id) && f.profile?.approved !== false
+  const sprint_review = f?.success && scope.advisor.has(id) && (f.profile?.opened ?? f.profile?.approved) !== false
     ? await sprintReviewOf(id, f.journey).catch((err) => { console.error('sprint review:', id, (err as Error)?.message || err); return null; }) : null;
   // المراجعة التي لم تُعمل بند في «المطلوب منك الآن» بموعده، كما في الصندوق (expertQueue)
   const due = sprint_review && !sprint_review.reviewed ? sprintReviewNeed(f.journey, riyadhDay(new Date())) : null;
@@ -672,6 +698,11 @@ async function blindTeamDoc(e: any, pid: string, doc: any, b: DocBlind) {
   if (b.nameless) return blindJudgeDoc(doc, (await blindNamesFor(e.id, [pid])).get(pid) || BLIND_AR.unknown);
   return b.blind ? blindReviewDoc(doc) : doc;
 }
+/** وثيقة المشارك للخبير، بلا مستوى صاحبها ولا مساره حتى تُحفظ قراءة دليله (hideDocLevels) */
+async function readableDoc(pid: string) {
+  const [doc, unread] = await Promise.all([expertDoc(pid), isLevelHidden(pid)]);
+  return unread ? hideDocLevels(doc) : doc;
+}
 /** صاحب الوثيقة من الطلب: معرّف المشارك، أو مفتاح صفه المحجوب يفتحه الخادم */
 async function docPid(e: any, b: Body): Promise<{ pid: string; keyed: boolean }> {
   const keyed = isBlindKey(b.participant_id);
@@ -694,7 +725,7 @@ export async function capstoneDocExport(e: any, b: Body) {
   if (!t.decides && !scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
   const clean = b.clean === true;
   if (clean && e?.clean_download !== true) throw new Fail('التحميل بلا وسم بإذن من فريق البرنامج', 403, 'clean_download');
-  const doc = await blindTeamDoc(e, pid, await expertDoc(pid), await docBlind(e, pid, t.decides, keyed));
+  const doc = await blindTeamDoc(e, pid, await readableDoc(pid), await docBlind(e, pid, t.decides, keyed));
   const status = doc?.meta?.status || 'draft';
   const fp = docFingerprint(doc);
   await audit('system', e.email, 'expert.docExport', 'participants', pid, null, { status, fingerprint: fp, copy: clean ? 'clean' : 'stamped', ...(t.role ? { team_role: t.role } : {}) });
@@ -711,7 +742,7 @@ export async function capstoneDoc(e: any, b: Body) {
   if (!decides && !scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
   const hide = await docBlind(e, pid, decides, keyed), blind = hide.blind;
   await audit('system', e.email, 'expert.capstone-view', 'participants', pid, null, t.role ? { team_role: t.role } : {});
-  const doc = await blindTeamDoc(e, pid, await expertDoc(pid), hide);
+  const doc = await blindTeamDoc(e, pid, await readableDoc(pid), hide);
   const sees = decides || t.sees;
   // الفرق منذ النسخة السابقة حين تنتظر الوثيقة القرار، خارج الوثيقة فلا تمسه الطباعة
   // ومن يقرؤها بلا هوية صاحبها لا يصله الفرق (يقول إن قبلها نسخة) ولا جهته ودفعته
@@ -788,7 +819,10 @@ function withoutEmails(x: any): any {
 export async function capstoneSavedDoc(e: any, b: Body) {
   const { pid } = await docPid(e, b);
   const t = await requireTeamOfDoc(e, pid);
-  const out = await versionDocFor(pid, b.version_id, `expert-${e.id}`);
+  const [saved, unread] = await Promise.all([versionDocFor(pid, b.version_id, `expert-${e.id}`), isLevelHidden(pid)]);
+  // والتذكرة من الوثيقة التي تصله، فلا يرفض ملفها
+  const seen = unread ? hideDocLevels(saved.doc) : null;
+  const out = seen ? { ...saved, doc: seen, pdf: await docTicket(`expert-${e.id}`, seen) } : saved;
   await audit('system', e.email, 'expert.saved-doc', 'participants', pid, null, { version: (out.doc.meta as any).saved?.version ?? null, ...(t.role ? { team_role: t.role } : {}) });
   return out;
 }
@@ -805,6 +839,8 @@ export async function assessmentAnswers(e: any, b: Body) {
   const pid = String(b.participant_id || '');
   await requireAdvisorOf(e, pid);
   requireVisible(await visibilityOfParticipant(pid), 'adv_answers');
+  // قبل حفظ قراءة دليله لا تُفتح إجاباته ولا يُكتب اطلاع عليها
+  if (await isLevelHidden(pid)) throw new Fail('تظهر إجاباته بعد قراءة دليله', 403, 'level_hidden');
   return answersReview(pid, b.assessment_id, { type: 'system', email: e.email, action: 'expert.answers-view' });
 }
 
@@ -815,7 +851,8 @@ export async function finalGet(e: any, b: Body) {
   // من يصوّت يقرأ (2ب: النائب المعتمد)؛ ومن لا يقرّر يبقى على نطاق المستشار القائم كما كان
   await finalDeciderOf(e, pid).catch(async (err) => { if ((err as any)?.code === 'not_decider') return await requireAdvisorOf(e, pid); throw err; });
   const r0: any = await F.get(b, { email: e.email });
-  const r: any = await finalGatedFor(r0, pid);
+  const gated: any = await finalGatedFor(r0, pid);
+  const r: any = gated?.success && await isLevelHidden(pid) ? hideFinalExam(gated) : gated;
   if ((await visibilityOfParticipant(pid)).adv_final_edit !== false) return r;
   const rec = r.record ? { status: r.record.status, score: r.record.score, decision: r.record.decision, decided_at: r.record.decided_at } : null;
   return { ...r, record: rec, approval: null, vote_block: null, can_withdraw: false, read_only: true };
@@ -845,7 +882,11 @@ async function requireFinalEdit(e: any, b: Body): Promise<FinalDecider> {
   requireVisible(await visibilityOfParticipant(pid), 'adv_final_edit');
   return d;
 }
-export async function finalSave(e: any, b: Body) { await requireFinalEdit(e, b); return F.save(actorOf(e), b); }
+export async function finalSave(e: any, b: Body) {
+  await requireFinalEdit(e, b);
+  const r: any = await F.save(actorOf(e), b);
+  return await isLevelHidden(String(b.participant_id || '')) ? hideFinalExam(r) : r;
+}
 // صوت البوابة بصفته الفعلية: القائد lead (قرار 8.6؛ advisor يبقى مقروءًا في الأسطر القديمة)، والنائب المعتمد deputy.
 // signer_role حقل مستقل لدور التوقيع، فلا يختلط بـrole حساب المدير. قائمة committee تمنع القائد والنائب سواء
 export const finalVoteActor = (e: any, d: Pick<FinalDecider, 'as' | 'role'> = { as: 'lead', role: 'lead' }) => ({ ...actorOf(e), as: d.as, signer_role: d.role });
@@ -887,7 +928,7 @@ export async function participantTimeline(b: Body) {
   const [login, assessments, placements, models, attendance, sessions, capstone, history, observations] = await Promise.all([
     db.from('auth_sessions').select('created_at').eq('participant_id', id).order('created_at', { ascending: true }).limit(1),
     db.from('assessments').select('started_at, submitted_at, instruments(kind)').eq('participant_id', id),
-    db.from('placements').select('approved_at').eq('participant_id', id),
+    db.from('placements').select('approved_at, source').eq('participant_id', id),
     db.from('model_submissions').select('*, learning_models(title_ar)').eq('participant_id', id),
     db.from('workshop_attendance').select('checked_in_at, workshop_sessions(title_ar)').eq('participant_id', id),
     db.from('coaching_sessions').select('status, starts_at, experts(full_name)').eq('participant_id', id),

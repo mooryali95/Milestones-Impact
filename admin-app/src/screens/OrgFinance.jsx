@@ -4,7 +4,8 @@
 // المصدر admin.org-finance. القيمة لكل مشارك مثبّتة لحظة ربطه (تغيير سعر الجهة لا يعيد كتابتها)،
 // ومن تجاوز المقاعد يُربط ويُعفى ويُعلَّم «فوق المقاعد» لقرار فوترة إضافية.
 import React, { useCallback, useEffect, useState } from 'react';
-import { date, L, STATUS, VIA } from '../leaders.js';
+import { date, L, VIA } from '../leaders.js';
+import { statusAr } from '../people-line.js';
 import ExportButton from '../ExportButton.jsx';
 import { Spinner } from '../ui.jsx';
 import TableWrap from '../TableWrap.jsx';
@@ -25,7 +26,7 @@ export default function OrgFinance({ id, onPerson }) {
     { key: 'name', label: 'المشارك', width: 26, get: (r) => r.full_name }, { key: 'email', label: 'البريد', width: 30, get: (r) => r.email },
     { key: 'joined', label: 'تاريخ الانضمام', width: 16, get: (r) => date(r.joined) }, { key: 'via', label: 'طريقة الربط', width: 18, get: (r) => VIA[r.via] || r.via },
     { key: 'value', label: `القيمة (${d.currency || 'USD'})`, width: 14, get: (r) => (r.value_cents == null ? '' : r.value_cents / 100) },
-    { key: 'status', label: 'الحالة', width: 18, get: (r) => STATUS[r.status] || r.status }, { key: 'cert', label: 'شهادة', width: 8, get: (r) => !!r.certified },
+    { key: 'status', label: 'الحالة', width: 18, get: statusAr }, { key: 'cert', label: 'شهادة', width: 8, get: (r) => !!r.certified },
     { key: 'over', label: 'فوق المقاعد', width: 12, get: (r) => !!r.over_seats },
   ];
   const pct = (n) => (f.registered ? `${Math.round((n / f.registered) * 100)}%` : '0%');
@@ -60,7 +61,7 @@ export default function OrgFinance({ id, onPerson }) {
             <tr key={r.id}>
               <td><button className="la-link" onClick={() => onPerson?.(r.id)}>{r.full_name}</button>{r.over_seats && <span className="la-chip warn">فوق المقاعد</span>}</td>
               <td>{date(r.joined)}</td><td>{VIA[r.via] || r.via || '·'}</td><td dir="ltr">{money(r.value_cents)}</td>
-              <td>{STATUS[r.status] || r.status}{r.certified && <span className="la-chip ok">شهادة</span>}</td>
+              <td>{statusAr(r)}{r.certified && <span className="la-chip ok">شهادة</span>}</td>
             </tr>
           ))}</tbody>
         </table></TableWrap></details>

@@ -5,12 +5,13 @@
 // ولا «سبرنت» مثبت: الوحدة يسميها البرنامج. رحلة بلا سبرنتات لا تصل إلى أي دالة هنا (isSprintJourney).
 //
 // ثلاث قواعد تُقرأ في كل الشاشة:
-//   • رقم واحد: «سبرنت 2 من 5». ولا يظهر العدد قبل اعتماد المسار، لأن ما يتلقاه لم يُحسب بعد.
+//   • رقم واحد: «سبرنت 2 من 5». ولا يظهر العدد قبل أن تُفتح الرحلة، لأن ما يتلقاه لم يُحسب بعد. وapproved في الدوال: فُتحت الرحلة بمستوى معتمد أو مبدئي.
 //   • الأقدم الذي بقي فيه عمل يقود، ولو فُتح ما بعده بتاريخه. وما بعده يُعرض مفتوحًا بلا لوم.
 //   • الإتمام عند تسليم المشارك لا عند اعتماد غيره: ما ينتظر مستشاره لا يُطلب منه.
 import { countAr, PHASE_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { bookedCoaching, COACH_UNSET_AR, handedIn, itemState, unscheduledCoaching } from '../../supabase/functions/leaders-api/journey-map.js';
 import { dayAr, feminine, opensLine, riyadhDay } from './journey-copy.js';
+import { provesAr } from './level-state.js';
 
 const DAY = 864e5;
 const plusDays = (iso, n) => new Date(new Date(`${iso}T00:00:00Z`).getTime() + n * DAY).toISOString().slice(0, 10);
@@ -291,7 +292,7 @@ const phaseState = (list) => (list.every((s) => s.status === 'done') ? 'done' : 
 /** عقد الرحلة: القبول عقدة واحدة، ثم كل سبرنت، ثم ما بعد السبرنتات في التأهيل (يوم الختام)، ثم الأثر عقدة واحدة.
  * state: done | current (أنت هنا) | open (مفتوح مع الحالي) | next (لم يُفتح)
  * @returns {{ key: string, kind: 'phase'|'sprint'|'stage'|'apply'|'later', title: string, no: string, sub: string, state: string, stage: string|null }[]} */
-export function sprintMap(journey, { approved = true, now = new Date() } = {}) {
+export function sprintMap(journey, { approved = true, provisional = false, now = new Date() } = {}) {
   const here = sprintNow(journey, { approved, now });
   const apply = approved ? applyWindow(journey) : null, applying = applyNow(journey, here, now);
   const main = (journey || []).filter((s) => s.lane !== 'service' && s.lane !== 'track');
@@ -300,7 +301,7 @@ export function sprintMap(journey, { approved = true, now = new Date() } = {}) {
   const adm = main.filter((s) => phase(s) === 'admission');
   if (adm.length) {
     const st = phaseState(adm);
-    out.push({ key: 'admission', kind: 'phase', title: PHASE_AR.admission, no: '', state: st === 'next' ? 'current' : st, sub: approved ? 'اعتُمد مسارك' : 'مستشارك يراجع نتيجتك', stage: adm.find((s) => s.status !== 'done')?.key || adm.at(-1).key });
+    out.push({ key: 'admission', kind: 'phase', title: PHASE_AR.admission, no: '', state: st === 'next' ? 'current' : st, sub: approved && provisional ? provesAr(journey) : approved ? 'اعتُمد مسارك' : 'مستشارك يراجع نتيجتك', stage: adm.find((s) => s.status !== 'done')?.key || adm.at(-1).key });
   }
   let later = false;
   for (const s of main.filter((x) => phase(x) === 'qualification')) {

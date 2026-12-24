@@ -305,6 +305,7 @@ export const MIGRATIONS = [
   '20261224110000_leaders_answer_alone_intro',
   '20261224120000_leaders_instruments_v6',
   '20261224130000_leaders_mail_delivery',
+  '20261224140000_leaders_level_proofs',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -514,4 +515,5 @@ export const MIGRATION_GATES = {
   '20261224110000_leaders_answer_alone_intro': ["tolerant", "نص عرض وحده: مقدمة القياس تُقرأ كما هي قبل الترحيل وبعده، ولا سؤال ولا درجة ولا تفعيل يتغير."],
   '20261224120000_leaders_instruments_v6': ["deferred", "بقرار D03: يُطبَّق بعد توقيع لجنة المحتوى ولجنة القياس، ولا تعتمد عليه الدوال"],
   '20261224130000_leaders_mail_delivery': ["tolerant", "قبله لا تُقرأ حالة التسليم ولا يُوقف بريد عنوان مرتد، وسقف الشخص اليومي يعمل، وكل ما عداه كما كان"],
+  '20261224140000_leaders_level_proofs': ["tolerant", "قبله لا يُفتح مفتاح «ابدأ بمستوى مبدئي» فيبقى الاعتماد أولًا كما كان، وكل ما عداه يعمل"],
 };

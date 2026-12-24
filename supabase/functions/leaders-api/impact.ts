@@ -23,6 +23,7 @@ import { FEATURE_OFF_AR, RATER_PAUSED_AR } from './features.js';
 import { features } from './features.ts';
 import { counted, orgVisible } from './counting.ts';
 import { metricsOf } from './metrics.js';
+import { flagRows, provisionalSet } from './level-view.ts';
 
 type Body = Record<string, any>;
 
@@ -714,7 +715,7 @@ export async function adminReport(b: Body) {
   return {
     success: true,
     // قاموس الأرقام (metrics.js): «المسجلون» في بطاقة الأثر من الدالة نفسها التي ترد بها النظرة العامة
-    metrics: metricsOf(people, { states: false }),
+    metrics: metricsOf(flagRows(people, await provisionalSet(scoped)), { states: false }),
     counts: { participants: list.length, baseline: list.filter((x) => x.baseline_at).length, post: list.filter((x) => x.post_at).length, paired: paired.length },
     cohort, overall, transfer, reaction, config: cfg, participants: list,
     // تنبيه منهجي يظهر فوق الأرقام حين تكون الدفعة صغيرة

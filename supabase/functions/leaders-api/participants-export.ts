@@ -8,7 +8,8 @@
 import { all, allFor, audit, db, Fail } from './core.ts';
 import { cohortMemberIds } from './programs.ts';
 import { isListed, isMerged, listed } from './counting.ts';
-import { coordPermissions, pickCohort } from './logic.js';
+import { coordPermissions, pickCohort, PLACEMENT_COLS } from './logic.js';
+import { hiddenIds, provisionalSet } from './level-view.ts';
 import { stageNow } from './journey-map.js';
 import { orgView } from './org-journey.js';
 import { advisorSeesInitiatives, attendanceOf, chunkIdsOf, onlyIdsOf, deniedAll, statusOverMessage, exportColumns, exportFormatOf, exportPolicy, exportRows, needs, pickGroups, PEXPORT_STATUS_CONCURRENCY, PEXPORT_STATUS_MAX, readScope } from './participants-export.js';
@@ -51,7 +52,9 @@ async function load(ps: any[], groups: string[], admin = false, org = false) {
   for (const p of ps) out.cohortOf[p.id] = pickCohort({ enrollments: enrBy.get(p.id) || [], cohorts, organizationId: p.organization_id || null } as any).cohort?.name || null;
   const jobs: Promise<unknown>[] = [];
   if (n.levels) jobs.push(displayTitles().then((t) => { out.trackTitles = Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v?.ar || null])); }).catch(() => {}));
-  if (n.levels) jobs.push(allFor(ids, () => db.from('placements').select('participant_id, dimension, level, approved_at').order('participant_id').order('dimension')).then((x) => { out.placements = x; }));
+  if (n.levels) jobs.push(allFor(ids, () => db.from('placements').select(`participant_id, ${PLACEMENT_COLS}`).order('participant_id').order('dimension')).then((x) => { out.placements = x; }));
+  // الحالة وحدها بلا مجموعة القياس: من مستواه مبدئي لا تُكتب حاله «معتمد المستوى»
+  if (n.status && !n.levels) jobs.push(provisionalSet(ids).then((x) => { out.provisional = x; }));
   if (n.baseline) jobs.push((async () => {
     // counting-exempt: آخر قياس قبلي لمعرّفات مصفاة بـlisted أعلاه
     const as = await allFor(ids, () => db.from('assessments').select('id, participant_id, submitted_at, instruments!inner(kind)').eq('status', 'submitted').eq('instruments.kind', 'baseline').order('participant_id').order('submitted_at', { ascending: false }));
@@ -102,7 +105,8 @@ async function load(ps: any[], groups: string[], admin = false, org = false) {
 const cohortVis = (id: string) => import('./visibility.ts').then((m) => m.visibilityOfCohort(id));
 const orgVis = (id: string | null) => import('./visibility.ts').then((m) => m.visibilityOfOrg(id));
 const hiddenCards = (ids: string[]) => import('./capstone.ts').then((m) => m.hiddenOrgCards(ids));
-const DEPS = { members: cohortMemberIds, people, advisorCohorts, cohortVis, orgVis, load, audit, hiddenCards };
+// من لا يرى القارئ مستواه قبل أن يحفظ قراءة دليله (level-proofs.ts)
+const DEPS = { levelHidden: hiddenIds, members: cohortMemberIds, people, advisorCohorts, cohortVis, orgVis, load, audit, hiddenCards };
 
 // دفعات المستشار في النطاق المطلوب التي منحته الإدارة فيها «المبادرات» (advisorSeesInitiatives)
 async function advisorInitiativeCohorts(who: Who, b: Body, deps: any): Promise<Set<string>> {
@@ -201,6 +205,8 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
     const g: Set<string> = (r as any).granted || new Set();
     data.initiatives = Object.fromEntries(Object.entries(data.initiatives).filter(([pid]) => g.has(pid)));
   }
+  // المستشار قد يقرأ الدليل: مسار ومستوى من لم تُحفظ قراءته لا يصلان ملفه
+  if (who.kind === 'advisor' && groups.includes('levels') && deps.levelHidden) data.levelHidden = await deps.levelHidden(ps.map((p: any) => p.id));
   // اسم مبادرة من بطاقة لم تُرسل لا يصل الجهة (coord_drafts، قرار المالك 2026-12-21)، وتبقى حالتها
   if (who.kind === 'coordinator' && data?.initiatives) {
     const named = Object.entries(data.initiatives as Record<string, any>).filter(([, x]) => x?.initiative).map(([id]) => id);

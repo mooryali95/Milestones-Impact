@@ -2,9 +2,10 @@
 // منسق الجهة في لوحة الجهة: الحالة، الصلاحيات، الجلسات، السجل، والمعاينة
 // ════════════════════════════════════════════════════════════════
 import React, { useCallback, useEffect, useState } from 'react';
-import { date, L, STATUS } from '../leaders.js';
+import { date, L } from '../leaders.js';
+import { statusAr } from '../people-line.js';
 import { Spinner, useEscape, useUI } from '../ui.jsx';
-import { COORD_PERM_AR, INITIATIVE_STATS_AR, VIEWER_PERM_AR, VIEWER_TEMPLATE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { COORD_PERM_AR, INITIATIVE_STATS_AR, markProvisional, VIEWER_PERM_AR, VIEWER_TEMPLATE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { stageCountRows } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { COORD_TEMPLATES } from '../../../supabase/functions/leaders-api/logic.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
@@ -59,7 +60,7 @@ function Preview({ orgId, id, onClose }) {
               {d.permissions.list === false ? <p className="la-muted">بلا صلاحية «قائمة المشاركين»: لا يرى صفًا فرديًا ولا اسمًا، والمبادرات بلا أسماء أصحابها.</p> : <div className="table-wrap"><table className="data-table">
                 <thead><tr><th>الاسم</th><th>المسمى</th>{d.permissions.scores && <th>المسار</th>}<th>المرحلة</th><th>الإنجاز</th>{d.permissions.contact && <th>التواصل</th>}{d.permissions.scores && <th>المستويات</th>}</tr></thead>
                 <tbody>{d.participants.map((p) => (
-                  <tr key={p.id}><td>{p.full_name}</td><td>{p.job_title}</td>{d.permissions.scores && <td>{p.track_title || '·'}</td>}<td>{STATUS[p.status] || p.status}</td><td>{p.progress}%</td>
+                  <tr key={p.id}><td>{p.full_name}</td><td>{p.job_title}</td>{d.permissions.scores && <td>{markProvisional(p.track_title, p.level_provisional) || '·'}</td>}<td>{statusAr(p)}</td><td>{p.progress}%</td>
                     {d.permissions.contact && <td dir="ltr">{p.email}</td>}
                     {d.permissions.scores && <td>{p.levels ? Object.values(p.levels).length : 0}/3</td>}</tr>
                 ))}</tbody>

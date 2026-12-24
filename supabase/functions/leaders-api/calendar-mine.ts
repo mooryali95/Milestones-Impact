@@ -4,7 +4,7 @@ import { db, must } from './core.ts';
 import { AGREEMENT_KEY } from './learning-agreement.js';
 import { DUE_EXT_TABLE, stageExtensions } from './due-extensions.js';
 import { cohortOf, journeyDefinition, personalDefinition } from './programs.ts';
-import { approvalOf, contentLevels, inProgram, requirementApplies, workshopStatus } from './logic.js';
+import { approvalOf, contentLevels, inProgram, PLACEMENT_COLS, requirementApplies, workshopStatus } from './logic.js';
 import { decorateGroupRows, groupCols } from './coaching-groups.ts';
 import { DAY_COLS, dayGroupFor, daysReady } from './nadwa-days.ts';
 import { sessionCols } from './workshop-optional.ts';
@@ -20,7 +20,7 @@ export async function myWorld(participantId: string, today: string) {
   if (!inProgram(p.status) || p.merged_into) return { ...EMPTY, today };
   const [resolved, placements, overrides, coach, agree, ext] = await Promise.all([
     cohortOf(p, { strict: true }),
-    db.from('placements').select('dimension, level, approved_at').eq('participant_id', p.id).then((r: any) => (must(r) ?? []) as any[]),
+    db.from('placements').select(PLACEMENT_COLS).eq('participant_id', p.id).then((r: any) => (must(r) ?? []) as any[]),
     db.from('participant_stage_overrides').select('program_id, stage_key, action').eq('participant_id', p.id).then((r: any) => (must(r) ?? []) as any[]),
     // group-once-exempt: جلسات مشارك واحد لتقويمه، لا جمع لساعات خبير
     db.from('coaching_sessions').select(await groupCols('id, requirement_id, status, starts_at, ends_at')).eq('participant_id', p.id).in('status', ['booked', 'attended']).then((r: any) => (must(r) ?? []) as any[]),

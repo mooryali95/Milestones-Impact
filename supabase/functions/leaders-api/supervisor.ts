@@ -13,7 +13,8 @@ import { reviewBulkBy, reviewSubmissionBy } from './admin.ts';
 import { fallbackAdvisorId, fallbackExpert } from './fallback-advisor.ts';
 import { isCounted, listed } from './counting.ts';
 import { journeyApproved } from './logic.js';
-import { blindContent, blindReviewDoc } from './blind-doc.js';
+import { blindContent, blindReviewDoc, hideDocLevels } from './blind-doc.js';
+import { isLevelHidden } from './level-view.ts';
 import { features } from './features.ts';
 import { finalEditors } from './final.js';
 import { FINAL_GATE_COLS, finalsAwaiting } from './final-await.ts';
@@ -200,7 +201,9 @@ async function contentOf(e: any, kind: string, id: string, pid: string, blind: b
   if (kind === 'model' || kind === 'model_gate') return { type: 'submission', submission: await submission(id) };
   if (kind === 'capstone' || kind === 'core_update') {
     const C = await import('./capstone.ts');
-    const doc = await C.expertDoc(pid);
+    // المشرف العام قد يقرأ دليل المستوى: وثيقته بلا مستوى صاحبها حتى تُحفظ القراءة
+    const [raw, unread] = await Promise.all([C.expertDoc(pid), isLevelHidden(pid)]);
+    const doc = unread ? hideDocLevels(raw) : raw;
     if (blind) return { type: 'document', blind: true, doc: blindReviewDoc(doc) };
     if (kind === 'core_update') return { type: 'document', doc, core_update: await C.coreUpdateFor(pid, true) };
     const [changes, rubric, card_note, card] = await Promise.all([C.changesFor(pid), C.reviewRubricFor(pid).catch(() => null), C.cardNoteFor(pid, 'submitted').catch(() => null), C.cardStatusFor(pid).catch(() => null)]);

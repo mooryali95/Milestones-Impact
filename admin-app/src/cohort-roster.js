@@ -6,7 +6,7 @@
 // للدور هنا: هذا الملف يعرّف الفلاتر والعروض السريعة والفرز وأعمدة التصدير فوق ما وصل، بأدوات اللوحة القائمة (filters.js وexports.js).
 // البحث بالاسم والبريد والجوال بتوحيد search-text.js (عبر applyFilters)، وللإدارة وحدها.
 import { TURN_AR, TURNS } from '../../supabase/functions/leaders-api/journey-map.js';
-import { PARTICIPANT_STATUS } from '../../supabase/functions/leaders-api/labels.js';
+import { participantStatusAr } from '../../supabase/functions/leaders-api/labels.js';
 import { daysAr } from '../../supabase/functions/leaders-api/journey.js';
 import { IDLE_DAYS } from '../../supabase/functions/leaders-api/cohort-changes.js';
 
@@ -61,7 +61,7 @@ export const stayAr = (m) => (m.days == null ? '' : m.days === 0 ? 'اليوم' 
 export const attendanceAr = (m) => (!m.attendance ? '' : m.attendance.total ? `حضر ${m.attendance.count} من ${m.attendance.total}` : 'لا جلسات بعد');
 export const consultAr = (m) => (!m.consult ? '' : `استفاد ${m.consult.used} من ${m.consult.max}`);
 /** المرحلة كما تُعرض في الصف: مرحلته (أو مرحلتاه معًا)، ولمن لا مرحلة له حالته */
-export const stageAr = (m) => m.stage || (m.state === 'out' ? PARTICIPANT_STATUS[m.status] || STATE_AR.out : m.state === 'finished' ? STATE_AR.finished : '');
+export const stageAr = (m) => m.stage || (m.state === 'out' ? participantStatusAr(m) || STATE_AR.out : m.state === 'finished' ? STATE_AR.finished : '');
 /** الدور بكلمته، وسببه إن عُرف («عليك: تسليم ينتظر المراجعة») */
 export const turnAr = (x) => (!x?.turn ? '' : x.why ? `${TURN_AR[x.turn]}: ${x.why}` : TURN_AR[x.turn]);
 
@@ -98,7 +98,7 @@ export function rosterExportCols({ date }) {
     { key: 'name', label: 'الاسم', width: 26, get: (m) => m.name }, { key: 'email', label: 'البريد', width: 30, sensitive: true, contact: true, get: (m) => m.email },
     { key: 'phone', label: 'الجوال', width: 16, sensitive: true, contact: true, get: (m) => m.phone }, { key: 'title', label: 'المسمى', width: 22, get: (m) => m.job_title },
     { key: 'org', label: 'الجهة', width: 24, get: (m) => m.organization_name }, { key: 'group', label: 'المجموعة', width: 18, get: (m) => m.group },
-    { key: 'status', label: 'حالة الحساب', width: 18, get: (m) => PARTICIPANT_STATUS[m.status] || m.status },
+    { key: 'status', label: 'حالة الحساب', width: 18, get: (m) => participantStatusAr(m) || m.status },
     { key: 'stage', label: 'المرحلة الحالية', width: 28, get: stageAr }, { key: 'tracks', label: 'المسار المستمر', width: 22, get: (m) => m.tracks || [] },
     { key: 'state', label: 'الحالة', width: 16, get: (m) => STATE_AR[m.state] || '' },
     { key: 'days', label: 'أيام في المرحلة', width: 14, get: (m) => m.days }, { key: 'late', label: 'متأخر', width: 10, get: (m) => !!m.late },

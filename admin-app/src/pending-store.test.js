@@ -115,6 +115,7 @@ describe('أوامر القرار تحدّث العدّادات: لكل نوع �
     coaching_confirm: ['admin.coaching-mark'],
     coaching_group_confirm: ['admin.coaching-group-mark', 'admin.coaching-group-cancel'],
     rater_confirm: ['admin.rater-confirm'],
+    level_proof: ['admin.proof-read', 'admin.proof-talk', 'admin.proof-start', 'admin.proof-objection'],
     panel_volunteers_pending: ['admin.panel-member'],
     panel_overdue: ['admin.panel-release', 'admin.panel-assign', 'admin.panel-close'],
     panel_stuck: ['admin.capstone-review', 'admin.panel-close'],
