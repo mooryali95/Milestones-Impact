@@ -146,7 +146,7 @@ test('افتراضيات ما ينتظر القرار: المدير غير ال�
 });
 
 // تنبيهات المشارك (تصور التنبيهات، المرحلة أ): قناة كل تنبيه، والمقفل بلا اختيار، ومعاينة الأثر، وحدود التذكير
-const pa = (over = {}) => ({ values: { rows: {}, auto_enabled: true, gap_days: 3, never_max: 2 }, updated: null, can_edit: true, counts: { 'stage-move': 4 }, ...over });
+const pa = (over = {}) => ({ values: { rows: {}, auto_enabled: true, gap_days: 3, never_max: 2, day_max: 2 }, updated: null, can_edit: true, counts: { 'stage-move': 4 }, ...over });
 const paSec = (page) => page.locator('[data-section="participant-alerts"]');
 
 test('تنبيهات المشارك: تفعيل بريد إعلام يعرض أثره ويُحفظ مع الحدود، والتذكير مقفل', async ({ page }) => {
@@ -168,7 +168,7 @@ test('تنبيهات المشارك: تفعيل بريد إعلام يعرض أ�
   await expect(page.getByText('حُفظت تنبيهات المشارك')).toBeVisible();
   const saved = calls.find((c) => c.action === 'admin.settings-save');
   expect(saved.group).toBe('participant_alerts');
-  expect(saved.values).toEqual({ rows: { 'stage-move': 'email' }, auto_enabled: false, gap_days: 5, never_max: 2 });
+  expect(saved.values).toEqual({ rows: { 'stage-move': 'email' }, auto_enabled: false, gap_days: 5, never_max: 2, day_max: 2 });
 });
 
 test('تنبيهات المشارك: رقم خارج الحد يُرفض قبل الإرسال، ومن لا يملك الحفظ يرى بلا زر', async ({ page }) => {

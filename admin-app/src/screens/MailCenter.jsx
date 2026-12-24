@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { dateTime, L } from '../leaders.js';
 import { Empty, Spinner, useUI } from '../ui.jsx';
-import { DELIVERY_AR, etaAr, KIND_AR, SOURCE_AR, STATUS_AR } from '../../../supabase/functions/leaders-api/mail-center.js';
+import { DELIVERY_AR, deliveryAr, etaAr, KIND_AR, SOURCE_AR, STATUS_AR } from '../../../supabase/functions/leaders-api/mail-center.js';
 import NotifyRouting from './NotifyRouting.jsx';
 import MailJourney from './MailJourney.jsx';
 import Broadcast from './Broadcast.jsx';
@@ -155,6 +155,38 @@ function QueueBody({ id, onClose }) {
   );
 }
 
+// العناوين المرتدة (mail-delivery.ts): توقف عنها بريد التنبيهات وبقي في المنصة، ورمز الدخول لا يتوقف
+function Bounced({ b, readable, canWrite, busy, onPerson, onRetry }) {
+  return (
+    <section className="la-card" data-section="bounced">
+      <h3>عناوين مرتدة <small className="la-muted">· {b.items.length}</small></h3>
+      <p className="la-muted small">توقف بريد التنبيهات إليها، وتصل أصحابها في المنصة. رموز الدخول ورسائل الحساب والدفع لا تتوقف.</p>
+      {!b.ready ? <p className="la-muted">تظهر بعد تطبيق ترحيل حالة التسليم.</p>
+        : !readable ? <p className="la-err" role="note">مفتاح المزوّد لا يقرأ حالة التسليم الآن، فلا يُعرف ما ارتدّ.</p> : null}
+      {b.ready && (b.items.length === 0 ? (readable && <Empty compact title="لا عنوان مرتد" hint="تُقرأ حالة التسليم كل ساعة." />) : (
+        <div className="la-table-wrap">
+          <table className="la-table">
+            <thead><tr><th scope="col">الشخص</th><th scope="col">ما جرى</th><th scope="col">آخر رسالة</th><th scope="col"><span className="sr-only">أفعال</span></th></tr></thead>
+            <tbody>
+              {b.items.map((x) => (
+                <tr key={x.id} data-bounced={x.id}>
+                  <td>{x.who ? <><bdi>{x.who.name}</bdi><br /><small className="la-muted" dir="ltr">{x.who.email}</small></> : <span className="la-muted">عنوان على <bdi>{x.to_domain || 'نطاق غير معروف'}</bdi></span>}</td>
+                  <td><span className={`la-chip ${deliveryAr(x.delivery)[1]}`}>{deliveryAr(x.delivery)[0]}</span></td>
+                  <td>{x.subject || '·'}<br /><small className="la-muted">{dateTime(x.at)}</small></td>
+                  <td className="la-row">
+                    {x.who?.kind === 'participant' && <button className="btn-sm ghost" onClick={() => onPerson(x.who.id)}>ملفه</button>}
+                    {canWrite && <button className="btn-sm primary" disabled={busy} onClick={() => onRetry(x)}>أعد المحاولة</button>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 // تبويبات المركز (المرحلة 3 من تدقيق اللوحة): الحالة والتشخيص، وقواعد التوجيه، ورحلة البريد (طابور القرار، المرحلة ج).
 // لكل منها رابط: #/leaders/mailcenter (الحالة، والرابط القديم كما هو) و#/leaders/mailcenter/routing و#/leaders/mailcenter/journey
 export const MAIL_TABS = [['status', 'الحالة والتشخيص'], ['send', 'أرسل تنبيهًا'], ['routing', 'قواعد التوجيه'], ['journey', 'رحلة البريد']];
@@ -216,6 +248,7 @@ function MailStatus({ canWrite, isSuper, onPerson, tabs }) {
   };
   const sendNow = async (m) => { if (await confirm(`إرسال «${m.subject}» إلى ${m.to_email} الآن؟ تُحسب من حصة اليوم.`)) act('admin.mail-queue-send', m.id, 'أُرسلت'); };
   const closeIt = async (m) => { if (await confirm(`إغلاق «${m.subject}»؟ لن تُرسل آليًّا بعد الآن. اختر هذا إن أرسلتها بنفسك أو لم تعد لازمة.`)) act('admin.mail-queue-cancel', m.id, 'أُغلقت', { manual: true }); };
+  const retry = async (x) => { if (await confirm(x.who?.name ? `إعادة البريد إلى ${x.who.name}؟ تأكد أولًا أن عنوانه صحيح. إن ارتدّت الرسالة التالية يتوقف من جديد.` : 'إعادة البريد إلى هذا العنوان؟ إن ارتدّت الرسالة التالية يتوقف من جديد.')) act('admin.mail-bounce-retry', x.id, 'يصله البريد من الرسالة التالية'); };
   const waiting = d.queue.filter((m) => m.state === 'waiting');
   const senderDomain = d.provider.domains.find((x) => x.sender);
   return (
@@ -296,6 +329,8 @@ function MailStatus({ canWrite, isSuper, onPerson, tabs }) {
           </details>
         )}
       </section>
+
+      {d.bounced && <Bounced b={d.bounced} readable={d.provider.readable} canWrite={canWrite !== false} busy={busy} onPerson={onPerson} onRetry={retry} />}
 
       <div className="la-grid2">
         <section className="la-card">

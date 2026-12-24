@@ -14,21 +14,13 @@ import { alertChannelOk } from './readiness.js';
 import { BUDGET_AR, dailySeries, deliveryAr, diagnose, mailBudget, mailtoUrl, nextFreeAt, queueEta, tally } from './mail-center.js';
 import { mailTypeOf } from './mail-catalog.js';
 import { participantByEmail } from './account-emails.ts';
+import { bouncedView, resend } from './mail-delivery.ts';
 
 type Body = Record<string, any>;
 const isId = (v: unknown) => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v);
 // بداية يوم المزوّد (03:00 بالرياض): حصة اليوم وما حُجب ورُفض اليوم تُعد منها، كما يعد حارس الإرسال
 
 // ── المزوّد (Resend): حالة النطاق والحصة كما يعلنها، وحالة تسليم رسالة. مفتاح للإرسال وحده يُعيد «غير متاح» ──
-async function resend(path: string) {
-  if (!CONFIG.resendKey) return { ok: false, status: 0, body: null as any, headers: {} as Record<string, string> };
-  try {
-    const r = await fetch(`https://api.resend.com${path}`, { headers: { Authorization: `Bearer ${CONFIG.resendKey}` }, signal: AbortSignal.timeout(6000) });
-    const headers: Record<string, string> = {};
-    r.headers.forEach((v, k) => { if (/quota|ratelimit/i.test(k)) headers[k.toLowerCase()] = v; });
-    return { ok: r.ok, status: r.status, body: await r.json().catch(() => null), headers };
-  } catch (e) { console.error('resend read:', e); return { ok: false, status: 0, body: null as any, headers: {} }; }
-}
 async function providerStatus() {
   const r = await resend('/domains');
   if (!r.ok) return { readable: false, reason: r.status === 401 || r.status === 403 ? 'مفتاح المزوّد للإرسال وحده: حالة النطاق والتسليم تُقرأ بمفتاح كامل الصلاحية' : 'تعذّرت قراءة المزوّد الآن', domains: [], quota: r.headers, usage: null };
@@ -69,12 +61,13 @@ export async function center(a: Admin) {
   let writer = true;
   try { requireWrite(a); } catch { writer = false; }
   const since14 = new Date(Date.now() - 14 * 864e5).toISOString();
-  const [counts, recent, queue, provider, hold] = await Promise.all([
+  const [counts, recent, queue, provider, hold, bounced] = await Promise.all([
     mailCounts(db),
     all((f, t) => db.from('mail_events').select('*').gte('created_at', since14).order('created_at', { ascending: false }).range(f, t)).catch(() => [] as any[]),
     queueRows(),
     providerStatus(),
     heldMail().catch(() => new Set<string>()),
+    bouncedView(writer).catch((e) => { console.error('bounced view:', (e as Error)?.message || e); return null; }),
   ]);
   const now = Date.now();
   const since = mailDayStart(now);
@@ -93,7 +86,7 @@ export async function center(a: Admin) {
     series: dailySeries(recent, 14),
     queue: (queue as any[]).map((m) => ({ ...m, last_error: queueLastError(m.last_error), to_email: writer ? m.to_email : null, state: m.gave_up_at ? (m.last_error === 'cancelled' ? 'cancelled' : m.last_error === 'stale' ? 'stale' : 'gave_up') : 'waiting',
       ...(m.gave_up_at ? {} : hold.has(m.id) ? { held: true } : { eta: eta[m.id]?.at ?? null, eta_expires: !!eta[m.id]?.expires }) })),
-    lost, provider, retention_days: RETENTION_DAYS, traceable: recent.length === 0 || recent.some((e: any) => 'to_hash' in e),
+    lost, bounced, provider, retention_days: RETENTION_DAYS, traceable: recent.length === 0 || recent.some((e: any) => 'to_hash' in e),
     // سلاك أو الرابط، أيهما يكفي (readiness.js)
     alert_channel: alertChannelOk((k: string) => !!Deno.env.get(k)),
   };

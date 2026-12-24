@@ -94,13 +94,13 @@ describe('قرار الإرسال والتسجيل', () => {
     // الثالث: إشعار البند الحابس المعاد تسليمه داخل نافذة البريد الفوري بلا بريد (coalesceBlockingNote)
     expect((core.match(/from\('participant_notifications'\)\.insert/g) || []).length).toBe(3);
     // إشعار بلا بريد: mail: false يكتب الإشعار emailed=false ولا يرسل
-    expect(core).toMatch(/const decided = mail \? mailPlan\(category, pref\.data\?\.muted \|\| \[\], audience\) : \{ notify: true, send: false, headers: false \}/);
+    expect(core).toMatch(/let decided = mail \? mailPlan\(category, pref\.data\?\.muted \|\| \[\], audience\) : \{ notify: true, send: false, headers: false \}/);
   });
   it('sendMail يمر بتفضيلات المشارك لغير الرموز والتنبيهات، ويكتب الإشعار قبل قرار الإرسال', () => {
     const core = readFileSync(join(API, 'core.ts'), 'utf8');
-    expect(core).toMatch(/if \(kind !== 'code' && kind !== 'alert'\) \{\s*const prep = await notify\(\{ to, subject, html, category, ref: noteRef \?\? ref, recipient, about, actionUntil, note \}\)/);
+    expect(core).toMatch(/if \(kind !== 'code' && kind !== 'alert'\) \{\s*const stop = [^\n]*mailStop\([^\n]*\n\s*const prep = await notify\(\{ to, subject, html, category, ref: noteRef \?\? ref, recipient, about, actionUntil, note, stop \}\)/);
     expect(core).toMatch(/participant_notifications'\)\.insert\([\s\S]{0,300}emailed: decided\.send/);
-    expect(core).toMatch(/if \(!decided\.send\) return \{ send: false/);
+    expect(core).toMatch(/if \(!decided\.send \|\| why\) return \{ send: false/);
   });
 });
 

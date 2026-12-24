@@ -127,3 +127,29 @@ test('«لم يصله بريد؟» من ملف المشارك: يفتح مركز
   // صندوق البحث قبل أرقام الحصة
   await expect(page.locator('.mc-trace ~ .mc-hero')).toBeVisible();
 });
+
+test('العناوين المرتدة: من صاحبها وما جرى، و«أعد المحاولة» بعد تأكيد، والمراقب يرى النطاق بلا فعل', async ({ page }) => {
+  const items = [
+    { id: 41, at: '2026-12-24T08:00:00Z', delivery: 'bounced', subject: 'خطوتك التالية', to_domain: 'x.com', who: { kind: 'participant', id: 'p1', name: 'سارة الأحمد', email: 's@x.com' } },
+    { id: 42, at: '2026-12-24T07:00:00Z', delivery: 'complained', subject: null, to_domain: 'y.com', who: null }];
+  const calls = await setup(page, 'super_admin', { bounced: { ready: true, items } });
+  const box = page.locator('[data-section="bounced"]');
+  await expect(box.getByRole('row')).toHaveCount(3);
+  await expect(box.locator('[data-bounced="41"]')).toContainText('ارتدّ: العنوان لا يستقبل');
+  await expect(box.locator('[data-bounced="42"]')).toContainText('y.com');
+  if (process.env.SHOT) await box.screenshot({ path: `${process.env.SHOT}/bounced.png` });
+  await box.locator('[data-bounced="41"]').getByRole('button', { name: 'أعد المحاولة' }).click();
+  await expect(page.getByText('إعادة البريد إلى سارة الأحمد؟')).toBeVisible();
+  expect(calls.some((c) => c.action === 'admin.mail-bounce-retry')).toBe(false);
+  await page.getByRole('button', { name: /تأكيد|نعم|متابعة/ }).first().click();
+  await expect.poll(() => calls.find((c) => c.action === 'admin.mail-bounce-retry')?.id).toBe(41);
+});
+
+test('العناوين المرتدة: لا عنوان، وقبل الترحيل، ومفتاح لا يقرأ التسليم', async ({ page }) => {
+  await setup(page, 'super_admin', { bounced: { ready: true, items: [] } });
+  await expect(page.locator('[data-section="bounced"]')).toContainText('لا عنوان مرتد');
+  await setup(page, 'super_admin', { bounced: { ready: false, items: [] } });
+  await expect(page.locator('[data-section="bounced"]')).toContainText('بعد تطبيق ترحيل');
+  await setup(page, 'super_admin', { bounced: { ready: true, items: [] }, provider: { readable: false, reason: 'للإرسال وحده', domains: [], quota: {}, usage: null } });
+  await expect(page.locator('[data-section="bounced"]')).toContainText('لا يقرأ حالة التسليم');
+});

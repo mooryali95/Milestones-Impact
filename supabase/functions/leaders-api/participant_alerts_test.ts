@@ -13,7 +13,7 @@ const MAIL = 'sara@company.test';
 async function world(rows: Record<string, string>, fn: (t: Record<string, Row[]>, mails: Row[]) => Promise<void>) {
   const t: Record<string, Row[]> = {
     participants: [{ id: PID, full_name: 'سارة', email: MAIL, is_demo: false }], participant_notifications: [], participant_observations: [], audit_log: [], mail_events: [],
-    app_settings: Object.keys(rows).length ? [{ key: 'participant_alerts', value: { rows }, updated_by: 'o@x', updated_at: '2026-12-24T00:00:00Z' }] : [],
+    app_settings: Object.keys(rows).length ? [{ key: 'participant_alerts', value: { rows, day_max: 10 }, updated_by: 'o@x', updated_at: '2026-12-24T00:00:00Z' }] : [],
   };
   const from = (table: string) => {
     const list = t[table] ||= [];
@@ -100,7 +100,7 @@ Deno.test('الحفظ: للمدير الأعلى والمالك، ويرفض ق�
   await assertRejects(() => save(boss, { rows: { 'review-returned': 'off' } }), Error, 'لا يقبل');
   await assertRejects(() => save(boss, { gap_days: 0 }), Error);
   await save(boss, { rows: { 'stage-move': 'email', 'track-change': 'platform' }, gap_days: 5 });
-  assertEquals(t.app_settings[0].value, { rows: { 'stage-move': 'email' }, auto_enabled: true, gap_days: 5, never_max: 2 });
+  assertEquals(t.app_settings[0].value, { rows: { 'stage-move': 'email' }, auto_enabled: true, gap_days: 5, never_max: 2, day_max: 2 });
   assert(t.audit_log.some((r) => r.action === 'admin.settings-save' && r.entity_id === 'participant_alerts'));
   await send('stage-move');
   assertEquals(mails.length, 1);

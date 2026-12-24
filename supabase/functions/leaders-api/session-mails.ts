@@ -14,7 +14,7 @@ export { COACH_EXPERT_MAIL, COACH_SESSION_MAIL, coachExpertMail, coachSessionMai
 
 type Row = Record<string, any>;
 /** حال البريد لكل طرف: sent وqueued وfailed، وmuted أوقف صاحبه هذا البريد فوصله إشعار في المنصة وحده، وnone لا عنوان له أو لا خبير للجلسة، وtest حساب عرض أو اختبار، وoutside خارج البرنامج */
-export type Mailed = 'sent' | 'queued' | 'failed' | 'muted' | 'none' | 'test' | 'outside';
+export type Mailed = 'sent' | 'queued' | 'failed' | 'muted' | 'bounced' | 'none' | 'test' | 'outside';
 export type SessionMailed = { participant: Mailed; expert: Mailed };
 
 export const sessionWhen = (iso: string) => new Date(iso).toLocaleString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Riyadh' });
@@ -61,7 +61,7 @@ export async function dropQueued(sessionId: string, subjects: string[] | null = 
 
 // ── الإرسال ──
 const outcome = async (label: string, id: string, send: () => Promise<unknown>): Promise<Mailed> => {
-  try { const r = await send(); return r === 'muted' ? 'muted' : r === 'queued' || r === 'held' ? 'queued' : 'sent'; } catch (e) { console.error('session mail', label, id, (e as Error).message); return 'failed'; }
+  try { const r = await send(); return r === 'muted' || r === 'bounced' ? r : r === 'capped' ? 'muted' : r === 'queued' || r === 'held' ? 'queued' : 'sent'; } catch (e) { console.error('session mail', label, id, (e as Error).message); return 'failed'; }
 };
 // about: إشعاره يسمي المشارك، فيُمحى مع حذف بياناته
 const toExpert = (kind: keyof typeof COACH_EXPERT_MAIL, s: Row, e: { id: string; full_name: string; email: string }, v: CoachMailView) => outcome(`expert ${kind}`, s.id, () => sendMail(
