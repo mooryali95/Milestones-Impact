@@ -50,7 +50,8 @@ function Dialog({ d, onDone }) {
         {d.input && <input ref={field} className="mid-in" value={value} onChange={(e) => setValue(e.target.value)} />}
         <div className="mid-act">
           <button ref={yes} className={`mid-btn ${d.danger ? 'danger' : 'ok'}`} onClick={accept}>{d.ok || 'تأكيد'}</button>
-          <button ref={no} className="mid-btn" onClick={cancel}>إلغاء</button>
+          {/* only: خبر يُقرأ لا سؤال، فزر واحد */}
+          {!d.only && <button ref={no} className="mid-btn" onClick={cancel}>إلغاء</button>}
         </div>
       </div>
     </div>

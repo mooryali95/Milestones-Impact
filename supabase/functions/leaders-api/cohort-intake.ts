@@ -46,7 +46,7 @@ export async function adminOrgIntake(b: Body) {
   const own = (cohorts || []) as any[];
   const ready = await intakeReady();
   const intake = own.find((c) => c.is_intake) || null;
-  const members = (await all((f, t) => listed(db.from('participants').select('id, full_name, email, organization_id, is_demo')).eq('organization_id', orgId).order('id').range(f, t))) as any[];
+  const members = (await all((f, t) => listed(db.from('participants').select('id, full_name, email, organization_id, org_via, status, is_test, is_demo')).eq('organization_id', orgId).order('id').range(f, t))) as any[];
   const ids = members.map((m) => m.id);
   const enrollments = ids.length ? await allFor(ids, () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('id')) : [];
   const otherIds = [...new Set(enrollments.map((e: any) => e.cohort_id))].filter((id) => !own.some((c) => c.id === id));
@@ -58,7 +58,9 @@ export async function adminOrgIntake(b: Body) {
     if (pr.error && !missingTable(pr.error) && !missingColumn(pr.error)) must(pr);
     placements = (pr.data || []) as any[];
   }
-  const waiting = waitingList({ members, enrollments, cohorts: [...own, ...others], placements }, orgId);
+  const asks = ids.length ? await db.from('sponsor_requests').select('participant_id').eq('organization_id', orgId).eq('status', 'pending').in('kind', ['seats', 'contract']) : { data: [], error: null };
+  if (asks.error) must(asks);
+  const waiting = waitingList({ members, enrollments, cohorts: [...own, ...others], placements, held: ((asks.data || []) as any[]).map((r) => r.participant_id) }, orgId);
   const members_in = intake ? enrollments.filter((e: any) => e.cohort_id === intake.id && e.status !== 'withdrawn').length : 0;
   return {
     success: true, ready,

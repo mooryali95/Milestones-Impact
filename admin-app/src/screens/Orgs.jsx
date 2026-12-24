@@ -6,7 +6,7 @@ import OrgFinance from './OrgFinance.jsx';
 import {
   date, domainsOf, FUNNEL, inviteUrl, L, orgColor, STATUS, validCampaign, VIA,
 } from '../leaders.js';
-import { assignOrgGuarded } from '../cohort-guard.js';
+import { assignOrgGuarded, movedAny, tellOrgMove } from '../cohort-guard.js';
 import ExportButton from '../ExportButton.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, presetCounts, sortRows } from '../filters.js';
@@ -117,8 +117,8 @@ export function UnassignedTask({ un, list, canWrite, onOpen, onLinked }) {
     if (!org) return toast('اختر الجهة');
     if (!(await confirm(`ربط من كتبوا «${t.name}» (${participantsAr(t.n)}) بجهة «${org.name}»؟ يُنسَبون إليها، ويُثبَّت لهم إعفاء رعايتها إن كانت ترعى مشاركيها.`))) return;
     const r = await assignOrgGuarded({ typed_name: t.name, organization_id: org.id }, confirm);
-    toast(r.success ? `رُبط ${participantsAr(r.moved)}` : r.message);
-    if (r.success) onLinked?.();
+    await tellOrgMove(r, { toast, confirm });
+    if (movedAny(r)) onLinked?.();
   };
   return (
     <section className="la-card la-task org-unassigned" aria-label="مشاركون بلا جهة">
@@ -478,8 +478,9 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
     if (!moveTo) return toast('اختر الجهة');
     if (!(await confirm(`نقل ${participantsAr(picked.size)} إلى الجهة المختارة؟`))) return;
     const r = await assignOrgGuarded({ participant_ids: [...picked], organization_id: moveTo === 'none' ? null : moveTo }, confirm);
-    toast(r.success ? `نُقل ${participantsAr(r.moved)}` : r.message);
-    if (r.success) { setPicked(new Set()); load(); }
+    await tellOrgMove(r, { toast, confirm });
+    if (r.success) setPicked(new Set());
+    if (movedAny(r)) load();
   };
 
   return (

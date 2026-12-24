@@ -32,6 +32,24 @@ export const WAIT_REASON_AR = { full: 'دفعته ممتلئة', closed: 'دفع
   // 20261212160000: دفعة الجهة على برنامج غير برنامج المنصة وله إنجاز، فلا يُنقل آليًا
   program_differs: 'برنامج مختلف: يحتاج قرارًا' };
 
+/** لماذا لم يدخل دفعة جهته بعد فعل من الإدارة: أسباب الإلحاق أعلاه، وما يُعرف من الرعاية والحساب */
+export const STAY_REASON_AR = { ...WAIT_REASON_AR, held: 'رعايته تنتظر قرارك في الطلبات', out: 'خارج البرنامج', test: 'حساب اختبار', private: 'في دفعة بلا جهة',
+  other_org: 'في دفعة جهة أخرى', domain: 'رُبط بنطاق بريده: يحتاج قرارًا', pending: 'لم يُلحق بعد' };
+
+/**
+ * هل تتفق جهة الشخص مع دفعته؟ الحكم الواحد الذي تقرؤه القائمة والملف وقائمة الانتظار ونتيجة النقل:
+ * match دفعة جهته، waiting له جهة وهو في المنصة العامة، mismatch في دفعة جهة وجهته غيرها أو بلا جهة، private له جهة وهو في
+ * دفعة خاصة بلا جهة (جمع جهات مختلفة، مقصود)، والفارغ: لا دفعة، أو لا جهة له ولا لدفعته.
+ * @param {string|null|undefined} orgId @param {{ organization_id?: string|null, is_default?: boolean }|null|undefined} cohort
+ * @returns {'match'|'waiting'|'mismatch'|'private'|''}
+ */
+export function orgCohortState(orgId, cohort) {
+  if (!cohort) return '';
+  if (cohort.is_default) return orgId ? 'waiting' : '';
+  if (!cohort.organization_id) return orgId ? 'private' : '';
+  return cohort.organization_id === orgId ? 'match' : 'mismatch';
+}
+
 /** المعرّفات التي لها إلحاق قائم (غير منسحب) @param {{ participant_id: string, status?: string }[]} enrollments */
 export function enrolledIds(enrollments = []) {
   return new Set((enrollments || []).filter(active).map((e) => e.participant_id));
@@ -84,9 +102,10 @@ export function planSummary(rows = []) {
 /**
  * قائمة انتظار الجهة: أعضاؤها الذين إلحاقهم القائم في دفعة ليست للجهة (بقوا في المنصة العامة لأن دفعتها امتلأت أو أُغلقت،
  * أو سجّلوا بلا رمز ثم ربطتهم جهتهم، فلا يُنقلون آليًا). النقل منها بـ«نقل إلى دفعة» في ملف المشارك.
- * @param {{ members?: any[], enrollments?: any[], cohorts?: any[], placements?: any[] }} world @param {string} orgId
+ * من خرج من البرنامج وحساب الاختبار ليسا منها، كما في مرشح «جهته غير دفعته». held: من ينتظر طلب رعايته قرارًا
+ * @param {{ members?: any[], enrollments?: any[], cohorts?: any[], placements?: any[], held?: string[] }} world @param {string} orgId
  */
-export function waitingList({ members = [], enrollments = [], cohorts = [], placements = [] } = {}, orgId) {
+export function waitingList({ members = [], enrollments = [], cohorts = [], placements = [], held = [] } = {}, orgId) {
   // آخر سطر إلحاق لكل مشارك: سبب بقائه في المنصة العامة
   const why = new Map();
   for (const r of [...(placements || [])].sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))) why.set(r.participant_id, r.reason || null);
@@ -95,11 +114,15 @@ export function waitingList({ members = [], enrollments = [], cohorts = [], plac
   for (const e of [...(enrollments || [])].filter(active).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))) {
     if (!current.has(e.participant_id)) current.set(e.participant_id, e);
   }
-  return (members || []).filter((p) => p && !p.is_demo && p.organization_id === orgId).map((p) => {
+  return (members || []).filter((p) => p && !p.is_demo && !p.is_test && !['withdrawn', 'suspended'].includes(p.status) && p.organization_id === orgId).map((p) => {
     const e = current.get(p.id);
     const c = e ? byId.get(e.cohort_id) : null;
     return { p, c, e };
-  }).filter(({ c }) => c && c.organization_id !== orgId)
-    .map(({ p, c, e }) => ({ participant_id: p.id, full_name: p.full_name || '', email: p.email || '', cohort_id: c.id, cohort: c.name || '', since: e.created_at || null,
-      reason: why.get(p.id) || null, reason_ar: WAIT_REASON_AR[why.get(p.id)] || '' }));
+  }).map((x) => ({ ...x, state: orgCohortState(orgId, x.c) })).filter(({ c, state }) => c && state !== 'match')
+    .map(({ p, c, e, state }) => {
+      // سبب الإلحاق المسجل لمن في المنصة العامة، وإلا فمن نطاق بريده؛ ومن في دفعة خاصة أو دفعة جهة أخرى يُسمّى وضعه
+      const reason = state === 'waiting' ? (held.includes(p.id) ? 'held' : null) || why.get(p.id) || (p.org_via === 'domain' ? 'domain' : null) : state === 'private' ? 'private' : 'other_org';
+      return { participant_id: p.id, full_name: p.full_name || '', email: p.email || '', cohort_id: c.id, cohort: c.name || '', since: e.created_at || null, state,
+        reason, reason_ar: STAY_REASON_AR[reason] || '' };
+    });
 }

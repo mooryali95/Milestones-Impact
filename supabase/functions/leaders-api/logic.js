@@ -2094,12 +2094,14 @@ export function cohortProgressCount({ cohorts = [], participants = [], enrollmen
 }
 const cohortNames = (list) => (list || []).map((c) => (c.id ? `«${c.name}»` : 'بلا دفعة')).join('، ');
 // نص سؤال النقل، واحد للخادم ونموذج الدفعة. العدد فاعل «ينتقل» فيُصاغ بالرفع
-/** @param {{ affected?: number, from?: any[], to?: any[] }} r */
-export function moveConfirmText(r) {
+// enroll: نقل محددين بأعينهم، فالملحق يدويًا ينتقل كغيره ولا يُقال إنه باقٍ
+/** @param {{ affected?: number, from?: any[], to?: any[] }} r @param {{ enroll?: boolean }} [opt] */
+export function moveConfirmText(r, { enroll = false } = {}) {
   const n = Number(r?.affected) || 0;
   const from = cohortNames(r?.from) || 'دفعتهم الحالية';
   const to = r?.to?.length ? cohortNames(r.to) : 'دفعة أخرى';
   const lose = n === 1 ? 'ويفقد ما أنجزه من رحلته' : 'ويفقد كل منهم ما أنجزه من رحلته';
+  if (enroll) return `ينتقل ${peopleCount(n)} من ${from} إلى ${to} على برنامج آخر، ${lose}، فالتقدم مربوط بمتطلبات البرنامج.`;
   return `بهذا الحفظ ينتقل تلقائيًا ${peopleCount(n)} من ${from} إلى ${to} على برنامج آخر، ${lose}، فالتقدم مربوط بمتطلبات البرنامج. الملحقون يدويًا بدفعة أخرى باقون فيها.`;
 }
 export const programLockedText = (n) => `لا يتغير برنامج دفعة لأعضائها تقدم: فيها ${peopleCount(n)} بتقدم مربوط بمتطلبات برنامجها. أنشئ دفعة جديدة على البرنامج الآخر.`;

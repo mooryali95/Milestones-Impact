@@ -201,6 +201,13 @@ describe(`ترحيل ${M4_NAME} (م4: النقل الذري)`, { timeout: 60000 
     expect((await rows(d, `select organization_id from leaders.participants where id = '${P(2)}'`))[0].organization_id).toBe(ORG);
     expect(await count(d, `select count(*)::int n from leaders.cohort_group_members where participant_id = '${P(2)}'`)).toBe(0);
   });
+  // كما يناديها النقل إلى دفعة جهة ليس منها (cohortEnroll، تصور ربط الدفعة بالجهة): الجهة والدفعة المختارة معًا
+  it('الجهة والدفعة بعينها في نداء واحد: جهته جهتها، وإلحاق واحد بها', async () => {
+    const d = await ready();
+    await d.exec(`select * from leaders.transfer_participant('${P(7)}', 'admin', '${ORG}', true, '${C_ORG}')`);
+    expect(await active(d, P(7))).toEqual([C_ORG]);
+    expect((await rows(d, `select organization_id, org_via from leaders.participants where id = '${P(7)}'`))[0]).toEqual({ organization_id: ORG, org_via: 'admin' });
+  });
   it('تعذّر الإلحاق يرمي فيُرجع كل شيء: لا يبقى مشارك بلا دفعة ولا بجهة جديدة بلا دفعتها', async () => {
     const d = await ready();
     await d.exec(`delete from leaders.cohorts where is_default; delete from leaders.program_versions;`);
