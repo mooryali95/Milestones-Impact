@@ -242,3 +242,16 @@ Deno.test('مبادرة سابقة لحساب دُمج: صفها للحساب ا
   t.capstone_resets[0].participant_id = MID;
   assertEquals((await T.adminOutcomes({}) as any).initiatives.map((x: any) => x.participant_id), [MID]);
 });
+
+// تصور ربط الدفعة بالجهة، 2ج: جهته يوم اعتُمد ختاميه، ولو رُبط بالجديدة قبل نقله إلى دفعتها
+Deno.test('مبادرة أُنجزت في جهة ثم رُبط بأخرى ثم أُرشفت: تبقى باسم الأولى، ولا تظهر للجديدة في بوابتها ولا في أثرها عند الإدارة', async () => {
+  const t = world();
+  const NEW = U(42);
+  t.participants.find((p) => p.id === DONE)!.organization_id = NEW;
+  t.audit_log.push({ action: 'participant.org', entity: 'participants', entity_id: DONE, before: { org: ORG }, after: { org: NEW }, created_at: '2026-07-01T00:00:00Z' });
+  await move([DONE], { confirm_move: true, initiative: 'new' });
+  assertEquals(t.capstone_resets[0].archived.context.organization_id, ORG);
+  const admin_: any = await T.adminOutcomes({ organization_id: NEW });
+  assertEquals([(await T.orgPrevious(NEW)).length, (await T.orgOutcomes(NEW)).totals.approved, admin_.totals.approved], [0, 0, 0]);
+  assertEquals(((await T.adminOutcomes({})) as any).totals.approved, 1);
+});

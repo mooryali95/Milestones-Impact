@@ -254,7 +254,7 @@ async function outcomeRows(filter: (q: any) => any, orgId: string | null = null)
 }
 
 export async function adminOutcomes(b: Body) {
-  const rows = await outcomeRows((q) => (b.organization_id ? q.eq('participants.organization_id', String(b.organization_id)) : q));
+  const rows = await outcomeRows((q) => (b.organization_id ? q.eq('participants.organization_id', String(b.organization_id)) : q), b.organization_id ? String(b.organization_id) : null);
   return { success: true, totals: portfolioOutcomes(rows), initiatives: rows, health: HEALTH };
 }
 

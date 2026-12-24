@@ -579,20 +579,21 @@ test('نقل من أنهى برنامجه: مبادرة جديدة افتراض�
 // تصور ربط الدفعة بالجهة (2026-12-24): دخول دفعة جهة ينقل الجهة معها بسؤال واحد يسمي الأثر، وامتلاء المقاعد يُقرأ في نافذة
 test('نقل محددين إلى دفعة جهة ليسوا منها: نافذة واحدة بالأثر، والمقاعد الممتلئة تُقال ولا يُنقل أحد', async ({ page }) => {
   const calls = await setup(page, { 'admin.programs': { success: true, programs: [], cohorts: [{ id: 'c1', name: 'دفعة الهيئة', status: 'open', is_default: false, organization_id: 'o2' }] } });
-  let full = true;
+  let full = true, partial = false;
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     if (b.action !== 'admin.cohort-enroll') return route.fallback();
     calls.push(b);
     if (full) return route.fulfill({ json: { success: false, code: 'seats_full', message: 'مقاعد عقد «هيئة ب» لا تكفي: المطلوب 1 والمتاح 0. زد المقاعد من ملف الجهة ثم أعد النقل.' } });
-    return route.fulfill({ json: b.confirm_org ? { success: true, enrolled: 1, joined_org: 1, organization: 'هيئة ب' }
+    if (partial && b.confirm_org) return route.fulfill({ json: { success: false, code: 'partial_move', message: 'نُقل 1 من 2 ثم تعذّر الباقي. أعد المحاولة للباقين.', moved: 1, total: 2 } });
+    return route.fulfill({ json: b.confirm_org ? { success: true, enrolled: 1, joined_org: 1, held: 1, organization: 'هيئة ب' }
       : { success: false, code: 'confirm_org', message: 'x', affected: 0, from: [], to: [], org: { name: 'هيئة ب', cohort: 'دفعة الهيئة', joining: 1, total: 1, none: 0, from: [{ id: 'o1', name: 'هيئة أ', n: 1 }], need: 1, room: 4, sponsored: 1, requests: 0, term: null } } });
   });
   const start = async () => {
     await page.getByLabel('تحديد Omar Ali').check();
     await page.getByLabel('نقل المحددين إلى دفعة أخرى (استثناء)').selectOption('c1');
+    // جهته غير جهة الدفعة: سؤال الجهة وحده، فلا سؤال عام قبله
     await page.getByRole('button', { name: 'انقلهم' }).click();
-    await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
   };
   const ask = page.getByRole('alertdialog');
   await start();
@@ -602,11 +603,21 @@ test('نقل محددين إلى دفعة جهة ليسوا منها: نافذة
   await expect(page.getByLabel('تحديد Omar Ali')).toBeChecked();
   full = false;
   await page.getByRole('button', { name: 'انقلهم' }).click();
-  await ask.getByRole('button', { name: 'تأكيد' }).click();
   await expect(ask).toContainText('تنتقل جهته إليها مع الدفعة؟');
   await expect(page.getByTestId('confirm-lines').getByRole('listitem')).toHaveText([/1 من «هيئة أ»/, /مسؤول «هيئة ب»/, /المطلوب 1 والمتاح في عقد/, /تُسحب رعاية الجهة السابقة/]);
+  // توقف في منتصفه: التحديد باقٍ ليُنقل الباقون. ثم يكتمل ورعايته معلقة، فتُقال في نافذة لا في إشعار يختفي
+  partial = true;
   await ask.getByRole('button', { name: 'انقلهم مع جهتهم' }).click();
-  await expect.poll(() => calls.filter((c) => c.confirm_org).map((c) => [c.cohort_id, c.confirm_move])).toEqual([['c1', true]]);
+  await expect(ask).toContainText('أعد المحاولة للباقين');
+  await ask.getByRole('button', { name: 'فهمت' }).click();
+  await expect(page.getByLabel('تحديد Omar Ali')).toBeChecked();
+  partial = false;
+  await page.getByRole('button', { name: 'انقلهم' }).click();
+  await ask.getByRole('button', { name: 'انقلهم مع جهتهم' }).click();
+  await expect.poll(() => calls.filter((c) => c.confirm_org).map((c) => [c.cohort_id, c.confirm_move])).toEqual([['c1', true], ['c1', true]]);
+  await expect(ask).toContainText('نُقل مشارك واحد إلى دفعة «دفعة الهيئة» ومعه جهته');
+  await expect(ask).toContainText('رعايته تنتظر قرارك في الطلبات');
+  await ask.getByRole('button', { name: 'فهمت' }).click();
   await expect(page.getByLabel('تحديد Omar Ali')).not.toBeChecked();
 });
 

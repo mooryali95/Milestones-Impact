@@ -102,9 +102,10 @@ export function planSummary(rows = []) {
 /**
  * قائمة انتظار الجهة: أعضاؤها الذين إلحاقهم القائم في دفعة ليست للجهة (بقوا في المنصة العامة لأن دفعتها امتلأت أو أُغلقت،
  * أو سجّلوا بلا رمز ثم ربطتهم جهتهم، فلا يُنقلون آليًا). النقل منها بـ«نقل إلى دفعة» في ملف المشارك.
- * @param {{ members?: any[], enrollments?: any[], cohorts?: any[], placements?: any[] }} world @param {string} orgId
+ * من خرج من البرنامج وحساب الاختبار ليسا منها، كما في مرشح «جهته غير دفعته». held: من ينتظر طلب رعايته قرارًا
+ * @param {{ members?: any[], enrollments?: any[], cohorts?: any[], placements?: any[], held?: string[] }} world @param {string} orgId
  */
-export function waitingList({ members = [], enrollments = [], cohorts = [], placements = [] } = {}, orgId) {
+export function waitingList({ members = [], enrollments = [], cohorts = [], placements = [], held = [] } = {}, orgId) {
   // آخر سطر إلحاق لكل مشارك: سبب بقائه في المنصة العامة
   const why = new Map();
   for (const r of [...(placements || [])].sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))) why.set(r.participant_id, r.reason || null);
@@ -113,14 +114,14 @@ export function waitingList({ members = [], enrollments = [], cohorts = [], plac
   for (const e of [...(enrollments || [])].filter(active).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))) {
     if (!current.has(e.participant_id)) current.set(e.participant_id, e);
   }
-  return (members || []).filter((p) => p && !p.is_demo && p.organization_id === orgId).map((p) => {
+  return (members || []).filter((p) => p && !p.is_demo && !p.is_test && !['withdrawn', 'suspended'].includes(p.status) && p.organization_id === orgId).map((p) => {
     const e = current.get(p.id);
     const c = e ? byId.get(e.cohort_id) : null;
     return { p, c, e };
   }).map((x) => ({ ...x, state: orgCohortState(orgId, x.c) })).filter(({ c, state }) => c && state !== 'match')
     .map(({ p, c, e, state }) => {
       // سبب الإلحاق المسجل لمن في المنصة العامة، وإلا فمن نطاق بريده؛ ومن في دفعة خاصة أو دفعة جهة أخرى يُسمّى وضعه
-      const reason = state === 'waiting' ? why.get(p.id) || (p.org_via === 'domain' ? 'domain' : null) : state === 'private' ? 'private' : 'other_org';
+      const reason = state === 'waiting' ? (held.includes(p.id) ? 'held' : null) || why.get(p.id) || (p.org_via === 'domain' ? 'domain' : null) : state === 'private' ? 'private' : 'other_org';
       return { participant_id: p.id, full_name: p.full_name || '', email: p.email || '', cohort_id: c.id, cohort: c.name || '', since: e.created_at || null, state,
         reason, reason_ar: STAY_REASON_AR[reason] || '' };
     });

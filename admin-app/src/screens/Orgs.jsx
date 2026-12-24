@@ -479,7 +479,8 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
     if (!(await confirm(`نقل ${participantsAr(picked.size)} إلى الجهة المختارة؟`))) return;
     const r = await assignOrgGuarded({ participant_ids: [...picked], organization_id: moveTo === 'none' ? null : moveTo }, confirm);
     await tellOrgMove(r, { toast, confirm });
-    if (movedAny(r)) { setPicked(new Set()); load(); }
+    if (r.success) setPicked(new Set());
+    if (movedAny(r)) load();
   };
 
   return (

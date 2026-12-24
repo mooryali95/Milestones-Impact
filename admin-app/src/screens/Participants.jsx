@@ -15,8 +15,7 @@ import {
 } from '../leaders.js';
 import { Empty, NoMatch, Spinner, StatusChip, useUI, useWide } from '../ui.jsx';
 import { participantsAr, trackName } from '../../../supabase/functions/leaders-api/labels.js';
-import { assignOrgGuarded, enrollCohort, movedAny, tellOrgMove } from '../cohort-guard.js';
-import { orgCohortState } from '../../../supabase/functions/leaders-api/cohort-intake.js';
+import { asksOrg, assignOrgGuarded, enrollCohort, movedAny, tellEnroll, tellOrgMove } from '../cohort-guard.js';
 import ExportButton from '../ExportButton.jsx';
 import ParticipantsExportButton from '../ParticipantsExport.jsx';
 import { narrowOf } from '../exports.js';
@@ -117,7 +116,7 @@ function JourneyLine({ p, late }) {
   return <span className={`pl-line${late ? ' late' : ''}`} role="img" aria-label={label} title={label}>{STATIONS.map((s, i) => <i key={s} className={i === now ? 'now' : i < done ? 'full' : ''} />)}</span>;
 }
 
-// شارة بجوار الدفعة حين لا تتفق مع جهته وحده (orgCohortState، الحكم نفسه في القائمة وقائمة انتظار الجهة)
+// شارة بجوار الدفعة حين لا تتفق مع جهته وحده (org_cohort من الخادم، الحكم نفسه في القائمة وقائمة انتظار الجهة)
 const ORG_COHORT_AR = { waiting: 'ليس في دفعة جهته', mismatch: 'الدفعة لجهة أخرى' };
 const KEYS = ['q', 'view', 'status', 'step', 'effort', 'org', 'cohort', 'stage', 'track', 'joined', 'seen', 'sort'];
 
@@ -297,7 +296,8 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     if (!(await confirm(moveTo === 'none' ? `${target} لـ${participantsAr(picked.size)}${off}؟` : `نقل ${participantsAr(picked.size)}${off} إلى ${target}؟`))) return;
     const r = await assignOrgGuarded({ participant_ids: [...picked], organization_id: moveTo === 'none' ? null : moveTo }, confirm);
     await tellOrgMove(r, { toast, confirm });
-    if (movedAny(r)) { setPicked(new Set()); setMoveTo(''); load(); }
+    if (r.success) { setPicked(new Set()); setMoveTo(''); }
+    if (movedAny(r)) load();
   };
   // التذكير الموحد للمحددين في أي مرحلة (Nudges.jsx): معاينة مجمّعة بالمرحلة قبل الإرسال، والحد المشترك على الخادم
   const [nudging, setNudging] = useState(null);
@@ -323,7 +323,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const lv = (p, d) => LVL[(p.placements || []).find((x) => x.dimension === d)?.level] || '';
   // تغيير الحالة والإلحاق بدفعة للمحددين: الإجراءان نفساهما اللذان في ملف المشارك (admin.status و admin.cohort-enroll)، بطلب واحد (BulkPeople.jsx)
   const cohorts = useBulkCohorts(canWrite);
-  const bulkDone = () => { setPicked(new Set()); load(serverQ); };
+  const bulkDone = (r) => { if (r?.code !== 'partial_move') setPicked(new Set()); load(serverQ); };
   const exportCols = [
     // البريد والجوال sensitive: غير مختارين افتراضيًا (chosenColumns)، ويُصدَّران باختيار صريح مع تنبيه (المرحلة 9)
     { key: 'name', label: 'الاسم', width: 26, get: (p) => p.full_name }, { key: 'email', label: 'البريد', width: 30, sensitive: true, contact: true, get: (p) => p.email },
@@ -391,7 +391,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
           <OrgSelect orgs={orgs} value={moveTo} onChange={setMoveTo} all="نقل إلى جهة…" label="نقل إلى جهة" />
           <button className="btn-sm primary" onClick={move}>نقل</button>
           <BulkStatus ids={[...picked]} onDone={bulkDone} />
-          <BulkEnroll ids={[...picked]} cohorts={cohorts} onDone={bulkDone} />
+          <BulkEnroll ids={[...picked]} cohorts={cohorts} onDone={bulkDone} orgOf={(id) => everyone.find((p) => p.id === id)?.organization_id} />
           {pickedRetake > 0 && <button className="btn-sm ghost" onClick={askRetake} title="يُلغى قياسهم، وتظهر لكل منهم بطاقة في الموقع ويصله بريد يطلب الإعادة بتأنٍّ">اطلب إعادة القياس ({pickedRetake})</button>}
           <button className="btn-sm ghost" onClick={() => setNudging({ ids: [...picked].slice(0, BULK_MAX), bulk: true })} title={picked.size > BULK_MAX ? `التذكير ${BULK_MAX} في كل مرة: يُذكَّر أول ${BULK_MAX} من المحددين، ثم حدّد الباقين` : 'بريد يسمّي لكل واحد مرحلته وخطوته التالية، بمعاينة قبل الإرسال'}>
             {picked.size > BULK_MAX ? `ذكّر أول ${BULK_MAX} من المحددين` : `ذكّر المحددين (${picked.size})`}</button>
@@ -645,9 +645,9 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
     const c = (cohorts || []).find((x) => x.id === cohortTo);
     // دفعة الأفراد: النقل اليدوي يتجاوز سعتها عمدًا (cohortEnroll)، فيُنبَّه المدير حين تمتلئ. ودفعة الجهة حدها مقاعد عقدها على الخادم
     const full = !c?.organization_id && c?.capacity != null && Number(c.enrolled || 0) >= Number(c.capacity) ? ` تنبيه: الدفعة ممتلئة (${c.enrolled} من ${c.capacity})، والنقل اليدوي يتجاوز سعتها.` : '';
-    if (!(await confirm(`نقل ${p.full_name} إلى دفعة «${c?.name}»؟ يخرج من دفعته الحالية.${full}`))) return;
+    if (!asksOrg(c, [p.id], () => p.organization_id || null) && !(await confirm(`نقل ${p.full_name} إلى دفعة «${c?.name}»؟ يخرج من دفعته الحالية.${full}`))) return;
     const d = await enrollCohort({ cohort_id: cohortTo, participant_ids: [p.id] }, confirm);
-    if (!d.told) toast(d.success ? d.warning || `نُقل إلى الدفعة${d.joined_org ? ' ومعه جهته' : ''}` : d.message);
+    await tellEnroll(d, c?.name, { toast, confirm });
     if (movedAny(d)) { setCohortTo(''); load(); }
   };
 
@@ -660,7 +660,6 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
 
   const tab = picked || startTab(p, keptTab());
   const orgOf = (orgs || []).find((o) => o.id === p.organization_id);
-  const gap = orgCohortState(p.organization_id, r.program?.cohort);
   // التبويب الظاهر: المنتظر اعتماده يفتح على القرار، وغيره على آخر تبويب في الجلسة (PersonShell.jsx)
   const show = (t, focus) => {
     setTab(t); keepTab(t); setQs('tab', t);
@@ -782,7 +781,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
                 <dt>آخر دخول</dt><dd>{p.last_login_at ? date(p.last_login_at) : 'لم يدخل'}</dd>
                 <dt>الدفعة</dt><dd>
                   {r.program?.cohort?.id ? <a href={`#/leaders/programs/${encodeURIComponent(r.program.cohort.id)}`}>{r.program.cohort.is_default ? 'الدفعة المفتوحة' : r.program.cohort.name}</a> : 'بلا دفعة'}
-                  {ORG_COHORT_AR[gap] && <> <span className="la-chip warn">{ORG_COHORT_AR[gap]}</span></>}{r.team_ar ? ` · ${r.team_ar}` : ''}{r.program?.cohort?.content_release ? ` · إصدار المحتوى ${r.program.cohort.content_release}` : ''}
+                  {ORG_COHORT_AR[r.org_cohort] && <> <span className="la-chip warn">{ORG_COHORT_AR[r.org_cohort]}</span></>}{r.team_ar ? ` · ${r.team_ar}` : ''}{r.program?.cohort?.content_release ? ` · إصدار المحتوى ${r.program.cohort.content_release}` : ''}
                   {canWrite && cohorts?.length > 0 && (
                     <span className="la-row">
                       <select aria-label="نقل إلى دفعة أخرى (استثناء)" value={cohortTo} onChange={(e) => setCohortTo(e.target.value)}>

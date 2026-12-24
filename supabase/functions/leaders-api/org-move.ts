@@ -7,11 +7,12 @@
 import { allFor, audit, closeParticipantWaiting, db, Fail, must } from './core.ts';
 import type { Admin } from './admin.ts';
 import { missingFunction } from './rpc-missing.ts';
-import { holdsSeat, needsSeat, type PinResult, pinSponsorResult, recordOrgDecisions, SEAT_BLOCKED, seatsUsed, tookSeat } from './entitlements.ts';
+import { holdsSeat, ITEMS, ORG_DECISIONS, type PinResult, pinSponsorResult, recordOrgDecisions, SEAT_BLOCKED, seatsUsed, tookSeat } from './entitlements.ts';
 import { placeParticipant } from './cohort-intake.ts';
 import { orgCohortState } from './cohort-intake.js';
 import { inProgram } from './logic.js';
 import { cohortMoved } from './notice-rules.js';
+import { localDay } from './org-sponsor.js';
 
 export type MoveOrg = { id: string; name: string; status: string | null; seats: number | null; contract_starts?: string | null; contract_ends?: string | null };
 export const orgForMove = async (id: string) => must(await db.from('organizations').select('id, name, status, seats, contract_starts, contract_ends').eq('id', id).maybeSingle()) as MoveOrg | null;
@@ -30,9 +31,18 @@ export async function seatRoom(org: MoveOrg, ids: string[], entering: Set<string
   // counting-exempt: صفوف معرّفات اختارها المدير لفحص حاجتها إلى مقعد، لا عدّ
   const people = await allFor(ids, () => db.from('participants').select('id, status, is_test, is_demo').order('id'), 'id');
   const may = people.filter((p: any) => !p.is_test && !p.is_demo && (entering.has(p.id) || inProgram(p.status)));
+  // من يُربط بها وحسب: لا يحتاج مقعدًا من له إعفاء منها، أو من غطت بندَيه حقوق تبقى بعد النقل (دفع أو منحة). ورعاية جهة أخرى
+  // لا تُعد غطاء: هذا النقل نفسه يسحبها، وإلا سُحبت رعايته ثم رده العقد الممتلئ
+  const linked = may.filter((p: any) => !entering.has(p.id)).map((p: any) => p.id);
+  const live = linked.length ? await allFor(linked, () => db.from('entitlements').select('id, participant_id, item, source, organization_id').is('revoked_at', null).order('id')) : [];
+  const covered = (pid: string) => {
+    const mine = live.filter((e: any) => e.participant_id === pid && (e.source !== 'sponsor' || e.organization_id === org.id));
+    return mine.some((e: any) => e.source === 'sponsor') || ITEMS.every((x) => mine.some((e: any) => e.item === x));
+  };
+  const asks = may.filter((p: any) => entering.has(p.id) || !covered(p.id));
   let need = 0;
-  for (let i = 0; i < may.length; i += 20) {
-    need += (await Promise.all(may.slice(i, i + 20).map(async (p: any) => !(await holdsSeat(p.id, org.id)) && (entering.has(p.id) || await needsSeat(p.id, org.id))))).filter(Boolean).length;
+  for (let i = 0; i < asks.length; i += 20) {
+    need += (await Promise.all(asks.slice(i, i + 20).map(async (p: any) => !(await holdsSeat(p.id, org.id))))).filter(Boolean).length;
   }
   return { need, room };
 }
@@ -44,7 +54,10 @@ export async function refuseNoSeats(org: MoveOrg, ids: string[], entering: Set<s
 const seatsFull = (org: MoveOrg, s: { need: number; room: number }) =>
   new Fail(`مقاعد عقد «${org.name}» لا تكفي: المطلوب ${s.need} والمتاح ${s.room}. زد المقاعد من ملف الجهة ثم أعد النقل.`, 409, 'seats_full', { ...s, organization: org.name });
 
-/** متسع الدفعة لهذا المشارك لحظة نقله (cohort_has_room): نقل آخر سبق إلى المقعد بعد الفحص لا يُتجاوز به العقد */
+/**
+ * متسع الدفعة لهذا المشارك قبيل نقله (cohort_has_room): يوقف نقلًا سبقه آخر إلى المقعد بعد الفحص. قراءة بلا قفل، فنقلان في
+ * اللحظة نفسها قد يمران معًا بمقعد زائد يظهر في ملف الجهة؛ وإحكامه في transfer_participant نفسها بترحيل لاحق
+ */
 export async function hasRoomNow(cohortId: string, participantId: string) {
   const { data, error } = await db.rpc('cohort_has_room', { p_cohort: cohortId, p_participant: participantId });
   if (error) { if (missingFunction(error)) return true; throw error; }
@@ -52,13 +65,16 @@ export async function hasRoomNow(cohortId: string, participantId: string) {
 }
 
 // ── الرعاية بعد تغيّر الجهة ──
-// بالترتيب: سحب رعاية غير الجهة الحالية (فهرس entitlements_one_live يمنع إعفاءين حيين للبند)، ثم إغلاق طلبها المعلق بلا بريد
-// (كان يبقى فيحجب طلب الجديدة، وقد يعيده قبوله إلى جهة غادرها)، ثم القرار في سجل كل مشارك (P1-06)، ثم تثبيت الجديدة.
-// قابلة للإعادة بعد انقطاع: ids من تغيّرت جهته الآن، وstale من بقي عليه إعفاء جهة سابقة من نقل لم يكتمل، فلا يُسجَّل له قرار
-// جديد ويُثبَّت بحكم القرار السابق (auto)
+// بالترتيب: القرار في سجل كل مشارك (P1-06)، ثم إغلاق الطلب المعلق بلا بريد (كان يحجب طلب الجهة الجديدة، وقد يعيده قبوله إلى جهة
+// غادرها)، ثم سحب رعاية غير الجهة الحالية، ثم تثبيت الجديدة (فهرس entitlements_one_live يمنع إعفاءين حيين للبند). والسحب بعد
+// ما قد يتعذّر: يبقى أثر النقل المنقطع (unsettled) حتى يُسوّى.
+// ids من تغيّرت جهته الآن، وdecided من سُجّل قراره لحظة نقله، وstale من بقي عليه أثر نقل سابق لم يكتمل: قراره مسجل فيُثبَّت بحكمه (auto)
 export type Settled = { revoked: number; closed: number; pins: Map<string, PinResult | null> };
-export async function settleOrgChange(actor: string, ids: string[], before: Map<string, string | null>, to: string | null, stale: string[] = []): Promise<Settled> {
+export async function settleOrgChange(actor: string, ids: string[], before: Map<string, string | null>, to: string | null, { stale = [], decided = new Set() }: { stale?: string[]; decided?: Set<string> } = {}): Promise<Settled> {
   const every = [...ids, ...stale];
+  const undecided = ids.filter((id) => !decided.has(id));
+  if (undecided.length) await recordOrgDecisions(actor, undecided, before, to);
+  const closed = await closeFormerRequests(actor, every, to);
   let revoked = 0;
   for (let i = 0; i < every.length; i += 150) {
     let q = db.from('entitlements').update({ revoked_at: new Date().toISOString(), revoked_by: actor })
@@ -66,8 +82,6 @@ export async function settleOrgChange(actor: string, ids: string[], before: Map<
     if (to) q = q.neq('organization_id', to);
     revoked += (must(await q.select('id')) ?? []).length;
   }
-  const closed = await closeFormerRequests(actor, every, to);
-  if (ids.length) await recordOrgDecisions(actor, ids, before, to);
   const pins = new Map<string, PinResult | null>();
   if (to) {
     for (const id of ids) pins.set(id, await pinSponsorResult(id));
@@ -75,23 +89,62 @@ export async function settleOrgChange(actor: string, ids: string[], before: Map<
   }
   return { revoked, closed, pins };
 }
+// طلبات غير الجهة الحالية، ومعها طلب من كتب اسم جهته ولم تُحدد بعد (organization_id فارغ): حدّدتها الإدارة بهذا النقل، وبقاؤه
+// معلقًا يمنع طلب مقعده في جهته (طلب معلق واحد للمشارك). والفك (to فارغة) لا يمس ما لم تُحدد جهته
+const formerRequest = (r: any, to: string | null) => (r.organization_id ? r.organization_id !== to : !!to);
+async function formerRequests(ids: string[], to: string | null) {
+  return (await allFor(ids, () => db.from('sponsor_requests').select('id, participant_id, organization_id').eq('status', 'pending').order('id'))).filter((r: any) => formerRequest(r, to));
+}
 async function closeFormerRequests(actor: string, ids: string[], to: string | null) {
+  const open = (await formerRequests(ids, to)).map((r: any) => String(r.id));
   let n = 0;
-  for (let i = 0; i < ids.length; i += 150) {
-    let q = db.from('sponsor_requests').update({ status: 'cancelled', decided_by: actor, decided_at: new Date().toISOString(), reason: 'org_changed' })
-      .in('participant_id', ids.slice(i, i + 150)).eq('status', 'pending').not('organization_id', 'is', null);
-    if (to) q = q.neq('organization_id', to);
-    const rows = (must(await q.select('id, participant_id, organization_id')) ?? []) as any[];
+  for (let i = 0; i < open.length; i += 150) {
+    const rows = (must(await db.from('sponsor_requests').update({ status: 'cancelled', decided_by: actor, decided_at: new Date().toISOString(), reason: 'org_changed' })
+      .in('id', open.slice(i, i + 150)).eq('status', 'pending').select('id, participant_id, organization_id')) ?? []) as any[];
     for (const r of rows) await audit('admin', actor, 'sponsor.auto_close', 'participants', r.participant_id, null, { org: r.organization_id, why: 'org_changed', requests: [r.id] });
     n += rows.length;
   }
   return n;
 }
-/** من جهته الهدف سلفًا وعليه إعفاء حي من جهة أخرى: نقل سابق انقطع قبل تسوية رعايته */
-export async function staleSponsored(ids: string[], orgId: string): Promise<string[]> {
-  if (!ids.length) return [];
-  const rows = await allFor(ids, () => db.from('entitlements').select('id, participant_id').eq('source', 'sponsor').is('revoked_at', null).neq('organization_id', orgId).order('id'));
-  return [...new Set(rows.map((r: any) => String(r.participant_id)))] as string[];
+type Ties = { sponsored: Set<string>; requests: number; from: Map<string, string> };
+/** عليه أثر من جهة غير الجهة الهدف: إعفاء حي منها، أو طلب معلق. sponsored وrequests لنص السؤال، وfrom جهة الأثر لكل منهم */
+export async function formerTies(ids: string[], orgId: string): Promise<Ties> {
+  const out: Ties = { sponsored: new Set(), requests: 0, from: new Map() };
+  if (!ids.length) return out;
+  const [ents, reqs] = await Promise.all([
+    allFor(ids, () => db.from('entitlements').select('id, participant_id, organization_id').eq('source', 'sponsor').is('revoked_at', null).neq('organization_id', orgId).order('id')),
+    formerRequests(ids, orgId),
+  ]);
+  for (const r of [...reqs, ...ents] as any[]) if (r.organization_id) out.from.set(r.participant_id, r.organization_id);
+  return { ...out, sponsored: new Set(ents.map((r: any) => String(r.participant_id))), requests: reqs.length };
+}
+/**
+ * من هو من الجهة سلفًا ولم يكتمل نقله إليها. stale: عليه أثر جهة سابقة وقراره مسجل (أو لم تنقله الإدارة)، فيُثبَّت بحكمه.
+ * وmissing: نقلته الإدارة وانقطع نقله قبل تسجيل قراره، فيُسجَّل الآن من جهته السابقة ويُثبَّت كمن انتقل للتو. يُعرف بأثر الجهة
+ * السابقة، أو بإلحاق يدوي بها أحدث من كل قرار جهة وكل رعاية منها؛ ومن سُحبت رعايته بعد إلحاقه لا تعود إليه
+ */
+export async function unsettled(ids: string[], orgId: string): Promise<{ stale: string[]; missing: Map<string, string | null> }> {
+  const missing = new Map<string, string | null>();
+  if (!ids.length) return { stale: [], missing };
+  const [{ from }, people, log, placed, mine] = await Promise.all([
+    formerTies(ids, orgId),
+    // counting-exempt: صفوف معرّفات النقل نفسه، لا عدّ
+    allFor(ids, () => db.from('participants').select('id, org_via').order('id'), 'id'),
+    allFor(ids, () => db.from('audit_log').select('id, entity_id, after, created_at').eq('entity', 'participants').in('action', ORG_DECISIONS).order('id'), 'entity_id'),
+    allFor(ids, () => db.from('cohort_placements').select('id, participant_id, created_at').eq('source', 'manual').eq('organization_id', orgId).order('id')),
+    allFor(ids, () => db.from('entitlements').select('id, participant_id, created_at, revoked_at').eq('source', 'sponsor').eq('organization_id', orgId).order('id')),
+  ]);
+  const at = (x: unknown) => Date.parse(String(x || '')) || 0;
+  const latest = (rows: any[], pid: string, key = 'participant_id') => rows.filter((r) => r[key] === pid).sort((a, b) => at(b.created_at) - at(a.created_at))[0];
+  for (const p of people as any[]) {
+    const last = latest(log, p.id, 'entity_id');
+    if (p.org_via !== 'admin' || last?.after?.org === orgId) continue;
+    const place = at(latest(placed, p.id)?.created_at);
+    const own = mine.filter((e: any) => e.participant_id === p.id);
+    const cut = place > at(last?.created_at) && own.every((e: any) => place > Math.max(at(e.created_at), at(e.revoked_at))) && (!!last || !own.length);
+    if (from.has(p.id) || cut) missing.set(p.id, from.get(p.id) ?? last?.after?.org ?? null);
+  }
+  return { stale: [...from.keys()].filter((id) => !missing.has(id)), missing };
 }
 
 // ── من في المنصة العامة إلى دفعة جهته ──
@@ -126,18 +179,23 @@ export async function afterCohortMove(a: Pick<Admin, 'email'>, ids: string[], co
     await clearStageExtensions(a as Admin, ids, c);
     const { record } = await import('./observations.ts');
     const at = new Date().toISOString();
-    for (const id of ids) {
-      await closeParticipantWaiting(id);
-      await record(id, { code: 'cohort_moved', ref: `${c.id}:${at}`, ...cohortMoved(c.name) });
+    for (let i = 0; i < ids.length; i += 20) {
+      await Promise.all(ids.slice(i, i + 20).map(async (id) => {
+        await closeParticipantWaiting(id);
+        // نقل ثانٍ قبل أن يقرأ الأول: يبقى الأخير وحده أمامه، فلا سطران يسميان دفعتين
+        await db.from('participant_observations').update({ acknowledged_at: at }).eq('participant_id', id).eq('code', 'cohort_moved').is('acknowledged_at', null);
+        await record(id, { code: 'cohort_moved', ref: `${c.id}:${at}`, ...cohortMoved(c.name) });
+      }));
     }
   } catch (e) { console.error('after cohort move:', (e as Error)?.message || e); }
 }
 
 // ── النتيجة كما وقعت ──
 // دفعة كل مشارك بعد الفعل: من دخل دفعة جهته، ومن بقي ولماذا (رموز STAY_REASON_AR في cohort-intake.js)
-export type MoveResult = { joined: number; stayed: number; reasons: Record<string, number> };
+// held: من دخلها ورعايته تنتظر قرارًا (مدة العقد أو مقاعده)، فلا يُقرأ دخوله اكتمالًا
+export type MoveResult = { joined: number; stayed: number; held: number; reasons: Record<string, number> };
 export async function moveResult(ids: string[], orgId: string, pins: Map<string, PinResult | null>): Promise<MoveResult> {
-  const out: MoveResult = { joined: 0, stayed: 0, reasons: {} };
+  const out: MoveResult = { joined: 0, stayed: 0, held: 0, reasons: {} };
   if (!ids.length) return out;
   // counting-exempt: صفوف من شملهم الفعل نفسه
   const people = await allFor(ids, () => db.from('participants').select('id, is_test').order('id'), 'id');
@@ -149,10 +207,11 @@ export async function moveResult(ids: string[], orgId: string, pins: Map<string,
   for (const p of people as any[]) {
     const c = cohorts.find((x: any) => x.id === enr.find((e: any) => e.participant_id === p.id)?.cohort_id) || null;
     const state = orgCohortState(orgId, c);
-    if (state === 'match') { out.joined += 1; continue; }
-    out.stayed += 1;
     const pin = pins.get(p.id) ?? null;
-    const code = state === 'private' ? 'private' : state === 'mismatch' ? 'other_org' : pin === 'out' ? 'out' : pin && SEAT_BLOCKED.includes(pin) ? 'held' : p.is_test ? 'test' : why.get(p.id) || 'pending';
+    const held = !!pin && SEAT_BLOCKED.includes(pin);
+    if (state === 'match') { out.joined += 1; if (held) out.held += 1; continue; }
+    out.stayed += 1;
+    const code = state === 'private' ? 'private' : state === 'mismatch' ? 'other_org' : pin === 'out' ? 'out' : held ? 'held' : p.is_test ? 'test' : why.get(p.id) || 'pending';
     out.reasons[code] = (out.reasons[code] || 0) + 1;
   }
   return out;
@@ -163,3 +222,9 @@ export const heldPins = (pins: Map<string, PinResult | null>) => [...pins.values
 /** نقل توقف في منتصفه: من انتقل تمت تسويته، والباقون كما كانوا */
 export const partialMove = (done: number, total: number, full = false) => new Fail(
   `نُقل ${done} من ${total} ثم ${full ? 'امتلأت مقاعد العقد. زد المقاعد من ملف الجهة ثم انقل الباقين.' : 'تعذّر الباقي. أعد المحاولة للباقين.'}`, 409, 'partial_move', { moved: done, total });
+
+/** مدة العقد بيوم المنصة: before لم يبدأ، after انتهى. لا تمنع النقل، وتُذكر في سؤاله */
+export function contractTerm(org: MoveOrg): 'before' | 'after' | null {
+  const today = localDay() as string;
+  return org.contract_starts && today < org.contract_starts ? 'before' : org.contract_ends && today > org.contract_ends ? 'after' : null;
+}

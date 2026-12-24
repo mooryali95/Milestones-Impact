@@ -6,25 +6,34 @@
 import { L } from './leaders.js';
 import { moveConfirmText } from '../../supabase/functions/leaders-api/logic.js';
 import { STAY_REASON_AR } from '../../supabase/functions/leaders-api/cohort-intake.js';
-import { INITIATIVE_MOVE_AR, orgMoveLines, orgMoveQuestion, orgResult } from '../../supabase/functions/leaders-api/labels.js';
+import { INITIATIVE_MOVE_AR, enrollResult, heldAr, orgMoveLines, orgMoveQuestion, orgResult } from '../../supabase/functions/leaders-api/labels.js';
 
 export const MOVE_OK = 'احفظ وانقلهم';
 export const MOVE_CANCELLED = 'لم تُحفظ الدفعة: لم يُؤكَّد نقل المشاركين.';
 
 // نص السؤال من رد الخادم بصياغة الخادم نفسها (moveConfirmText): العدد ومن أين وإلى أين، وما يخسرونه
-export const confirmMoveText = (r) => `${moveConfirmText(r)} هل تنقلهم؟`;
+export const confirmMoveText = (r, opt) => `${moveConfirmText(r, opt)} هل تنقلهم؟`;
+const ENROLL = { enroll: true };
 
 // ما يرده الخادم قبل النقل ويحتاج فعلًا في مكان آخر (مقاعد، جهة موقوفة)، أو توقف في منتصفه: يُقرأ في نافذة، فالإشعار السريع
 // لا يكفي لقراءته. ويعود الرد كما هو ومعه told، فلا يُكرر في إشعار
-const TELL = ['seats_full', 'org_inactive', 'partial_move'];
+const TELL = ['seats_full', 'org_inactive', 'other_program', 'partial_move'];
 export const UNDERSTOOD = 'فهمت';
 async function told(r, confirm) {
   if (r?.success || !TELL.includes(r?.code)) return r;
   await confirm(r.message, { only: true, ok: UNDERSTOOD });
   return { ...r, told: true };
 }
-/** هل تغيّر شيء على الخادم فتُقرأ القائمة من جديد؟ النقل المتوقف في منتصفه نقل بعضهم */
+/** هل تغيّر شيء على الخادم فتُقرأ القائمة من جديد؟ النقل المتوقف في منتصفه نقل بعضهم، ويبقى التحديد ليُنقل الباقون */
 export const movedAny = (r) => !!r?.success || r?.code === 'partial_move';
+
+// نتيجة النقل إلى دفعة: إشعار سريع، أو نافذة تُقرأ حين تنتظر رعاية بعضهم قرارًا أو لم يكتمل شيء
+export async function tellEnroll(r, cohort, { toast, confirm }) {
+  if (!r?.success) { if (!r?.told) toast(r?.message); return; }
+  const text = enrollResult(r, cohort);
+  const lines = [r.held ? heldAr(r.held) : '', r.warning || ''].filter(Boolean);
+  if (lines.length) await confirm(`${text}.`, { lines, only: true, ok: UNDERSTOOD }); else toast(text);
+}
 
 // نتيجة نقل الجهة: إشعار سريع حين دخل الجميع دفعة جهتهم، ونافذة تُقرأ حين بقي أحد خارجها، بسبب كل بقاء
 export async function tellOrgMove(r, { toast, confirm }) {
@@ -52,7 +61,9 @@ export const saveCohort = (body, confirm, call = L) => guarded('admin.cohort-sav
 export const ENROLL_CANCELLED = 'لم يُنقل أحد: لم يُؤكَّد نقل من لهم تقدم إلى برنامج آخر.';
 // ومن أنهى برنامجه السابق وله مبادرة (finished): السؤال نفسه وفيه اختيار مبادرته، جديدة (الموصى به، تُؤرشف السابقة) أو الوثيقة
 // نفسها. الخادم لا ينقل بلا الاختيار، فيُرسل دائمًا مع التأكيد
-export const initiativeMoveText = (r) => [r.affected ? moveConfirmText(r) : '', INITIATIVE_MOVE_AR.finished(Number(r.finished) || 0)].filter(Boolean).join(' ');
+export const initiativeMoveText = (r) => [r.affected ? moveConfirmText(r, ENROLL) : '', INITIATIVE_MOVE_AR.finished(Number(r.finished) || 0)].filter(Boolean).join(' ');
+/** هل يسأل الخادم عن الجهة؟ فالسؤال العام قبله نافذة زائدة. orgOf غائبة أو جهة غير معروفة: يبقى السؤال العام */
+export const asksOrg = (cohort, ids, orgOf) => !!cohort?.organization_id && !!orgOf && ids.some((id) => orgOf(id) !== undefined && (orgOf(id) || null) !== cohort.organization_id);
 // ومن ليس من جهة الدفعة (confirm_org): تنتقل جهته إليها. سؤال واحد لكل المحددين يجمع ذلك وما سبقه، فلا نافذتان
 export const ORG_JOIN_CANCELLED = 'لم يُنقل أحد: لم تُؤكَّد جهتهم الجديدة.';
 export const ORG_JOIN_OK = 'انقلهم مع جهتهم';
@@ -64,9 +75,9 @@ export async function enrollCohort(body, confirm, call = L) {
   const check = r.finished ? { check: { label: INITIATIVE_MOVE_AR.fresh, help: INITIATIVE_MOVE_AR.freshHelp, checked: true } } : {};
   const answer = joins
     ? await confirm(orgMoveQuestion(r.org), { danger: !!r.affected, ok: ORG_JOIN_OK, ...check,
-      lines: [...orgMoveLines(r.org), ...(r.affected ? [{ text: moveConfirmText(r), tone: 'warn' }] : []), ...(r.finished ? [INITIATIVE_MOVE_AR.finished(Number(r.finished))] : [])] })
+      lines: [...orgMoveLines(r.org), ...(r.affected ? [{ text: moveConfirmText(r, ENROLL), tone: 'warn' }] : []), ...(r.finished ? [INITIATIVE_MOVE_AR.finished(Number(r.finished))] : [])] })
     : r.finished ? await confirm(initiativeMoveText(r), { danger: !!r.affected, ok: INITIATIVE_MOVE_AR.ok, ...check })
-      : await confirm(confirmMoveText(r), { danger: true, ok: MOVE_OK });
+      : await confirm(confirmMoveText(r, ENROLL), { danger: true, ok: MOVE_OK });
   if (!answer) return { success: false, message: joins ? ORG_JOIN_CANCELLED : ENROLL_CANCELLED };
   return told(await call(action, { ...body, confirm_move: true, ...(joins ? { confirm_org: true } : {}), ...(r.finished ? { initiative: answer.checked === false ? 'keep' : 'new' } : {}) }), confirm);
 }

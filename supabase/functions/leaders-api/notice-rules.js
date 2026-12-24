@@ -48,7 +48,7 @@ export const journeyChanged = (by) => ({
 /** @param {string|null|undefined} cohort */
 export const cohortMoved = (cohort) => ({
   kind: 'note', visible: true, mail: false, title: 'انتقلت إلى دفعة أخرى',
-  body: `دفعتك الآن «${cohort || 'المنصة العامة'}». ما أنجزته محفوظ، ومواعيدك في رحلتك هنا.`,
+  body: `دفعتك الآن «${cohort || 'المنصة العامة'}»، ورحلتك ومواعيدك فيها هنا.`,
 });
 
 /** هل بلغ عدد الأبواب المنخفضة حد التنبيه بهذه الإجابة بالذات؟ rows: { quiz_score, quiz_total } */

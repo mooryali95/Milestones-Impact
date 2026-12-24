@@ -48,7 +48,7 @@ const pays = (t: T, pid: string) => t.entitlements.filter((e) => e.participant_i
 const orgOf = (t: T, pid: string) => t.participants.find((p) => p.id === pid)!.organization_id;
 
 // دوال القاعدة بدلالتها: المقعد الواحد، والنقل الذري، والإلحاق، والترقية من المنصة العامة، والتثبيت
-type Opt = { differs?: string[]; stopAt?: string; steal?: string };
+type Opt = { differs?: string[]; stopAt?: string; steal?: string; roomError?: string; onTransfer?: (pid: string) => void; fail?: (table: string, op: any) => any };
 function db(t: T, o: Opt = {}) {
   const holders = (org: string) => new Set([...t.entitlements.filter((e) => e.source === 'sponsor' && !e.revoked_at && e.organization_id === org).map((e) => e.participant_id),
     ...t.enrollments.filter((e) => e.status !== 'withdrawn' && t.cohorts.some((c) => c.id === e.cohort_id && c.organization_id === org && c.status !== 'closed')).map((e) => e.participant_id)]
@@ -64,16 +64,17 @@ function db(t: T, o: Opt = {}) {
   };
   const current = (org: string | null) => t.cohorts.find((c) => c.organization_id === org && !c.is_default && c.status !== 'closed');
   const ok = (data: unknown) => ({ data, error: null });
-  return installFake(t, { rpc: (name: string, x: any) => {
+  return installFake(t, { ...(o.fail ? { fail: o.fail } : {}), rpc: (name: string, x: any) => {
     if (name === 'org_seats_used') return ok(holders(x.p_org).size);
     if (name === 'holds_seat') return ok(holders(x.p_org).has(x.p_participant));
-    if (name === 'cohort_has_room') { if (o.steal === x.p_participant) { t.entitlements.push(...sponsored(U(77), B)); o.steal = ''; } return ok(room(t.cohorts.find((c) => c.id === x.p_cohort)?.organization_id ?? null, x.p_participant)); }
+    if (name === 'cohort_has_room') { if (o.roomError === x.p_participant) return { data: null, error: { code: '57014', message: 'timeout' } }; if (o.steal === x.p_participant) { t.entitlements.push(...sponsored(U(77), B)); o.steal = ''; } return ok(room(t.cohorts.find((c) => c.id === x.p_cohort)?.organization_id ?? null, x.p_participant)); }
     if (name === 'transfer_participant') {
       if (o.stopAt === x.p_participant) return { data: null, error: { code: '40001', message: 'conflict' } };
       const p = t.participants.find((y) => y.id === x.p_participant)!;
       if (x.p_set_org) { p.organization_id = x.p_org; p.org_via = x.p_org ? 'admin' : null; }
       const cid = x.p_cohort || current(p.organization_id)?.id || DEF;
       put(p.id, cid);
+      o.onTransfer?.(p.id);
       return ok([{ cohort_id: cid, outcome: 'placed' }]);
     }
     if (name === 'place_participant') return ok([{ cohort_id: live(t, x.p_participant)[0], outcome: 'already' }]);
@@ -116,7 +117,7 @@ Deno.test('نقل من ليس من جهة الدفعة يسأل مرة واحد�
   const e = await refused(t, () => cohortEnroll(ADMIN, { cohort_id: CB, participant_ids: [P1, P2, P3] }));
   assertEquals([e.status, e.code], [409, 'confirm_org']);
   const o = e.extra.org;
-  assertEquals([o.name, o.cohort, o.joining, o.total, o.none, o.from, o.sponsored, o.requests, o.term], ['ب', 'دفعة ب', 2, 3, 1, [{ id: A, name: 'أ', n: 1 }], 1, 1, null]);
+  assertEquals([o.name, o.cohort, o.joining, o.total, o.none, o.from, o.sponsored, o.requests, o.term], ['ب', 'دفعة ب', 2, 3, 1, [{ id: A, name: 'أ', n: 1 }], 1, 2, null]);
   assert(e.message.includes('2 من 3 ليسوا منها'));
   assertEquals(snap(t), was);
 });
@@ -126,7 +127,8 @@ Deno.test('بعد الموافقة: الجهة والدفعة والرعاية �
   const { r, mails } = await run(t, () => cohortEnroll(ADMIN, { cohort_id: CB, participant_ids: [P1, P2, P3], confirm_org: true })) as any;
   assertEquals([r.enrolled, r.joined_org, r.organization, r.held], [3, 2, 'ب', 0]);
   for (const p of [P1, P2, P3]) assertEquals([orgOf(t, p), live(t, p), pays(t, p)], [B, [CB], [B, B]]);
-  assertEquals(t.sponsor_requests.map((x) => [x.id, x.status, x.reason ?? null]), [['r1', 'cancelled', 'org_changed'], ['r2', 'pending', null]]);
+  // ومن كتب جهته ولم تُحدد: حددها هذا النقل، وبقاء طلبه يحجب طلب مقعده في جهته
+  assertEquals(t.sponsor_requests.map((x) => [x.id, x.status, x.reason ?? null]), [['r1', 'cancelled', 'org_changed'], ['r2', 'cancelled', 'org_changed']]);
   assertEquals(t.audit_log.filter((x) => x.action === 'participant.org' && x.entity === 'participants').map((x) => [x.entity_id, x.before.org, x.after.org]), [[P1, A, B], [P2, null, B]]);
   assertEquals(t.participant_observations.map((x) => [x.participant_id, x.code, x.visible]), [[P1, 'cohort_moved', true], [P2, 'cohort_moved', true]]);
   assertEquals(mails, 0);
@@ -168,7 +170,7 @@ Deno.test('نقل انقطع في منتصفه يُسوّى لمن انتقل، 
   assertEquals([e.code, e.extra], ['partial_move', { moved: 1, total: 2 }]);
   assertEquals([orgOf(t, P1), pays(t, P1), orgOf(t, P4), pays(t, P4)], [B, [B, B], A, [A, A]]);
   const { r } = await run(t, () => assignOrg(ADMIN, { participant_ids: [P1, P4], organization_id: B, confirm_move: true })) as any;
-  assertEquals([r.success, orgOf(t, P4), live(t, P4), pays(t, P4), r.result], [true, B, [CB], [B, B], { joined: 2, stayed: 0, reasons: {} }]);
+  assertEquals([r.success, orgOf(t, P4), live(t, P4), pays(t, P4), r.result], [true, B, [CB], [B, B], { joined: 2, stayed: 0, held: 0, reasons: {} }]);
 });
 
 Deno.test('إعفاء جهة سابقة بقي من نقل لم يكتمل: إعادة النقل تسحبه وتثبت الحالية بلا قرار جديد في السجل', async () => {
@@ -209,7 +211,7 @@ Deno.test('ربط الإدارة يدخل من في المنصة العامة د
   const t = world({ participants: [person(P1, null), person(P2, null)], enrollments: [enr(P1, DEF), enr(P2, DEF)], entitlements: [] });
   const { r, mails } = await run(t, () => assignOrg(ADMIN, { participant_ids: [P1, P2], organization_id: B }), { differs: [P2] }) as any;
   assertEquals([live(t, P1), live(t, P2), pays(t, P2)], [[CB], [DEF], [B, B]]);
-  assertEquals([r.organization, r.result], ['ب', { joined: 1, stayed: 1, reasons: { program_differs: 1 } }]);
+  assertEquals([r.organization, r.result], ['ب', { joined: 1, stayed: 1, held: 0, reasons: { program_differs: 1 } }]);
   assertEquals([t.participant_observations.map((x) => x.participant_id), mails], [[P1], 0]);
 });
 
@@ -217,7 +219,7 @@ Deno.test('عقد خارج مدته: يُربط، ورعايته تنتظر ال
   const t = world({ participants: [person(P2, null)], enrollments: [enr(P2, DEF)], entitlements: [] });
   t.organizations[1].contract_ends = '2026-01-01';
   const { r } = await run(t, () => assignOrg(ADMIN, { participant_ids: [P2], organization_id: B })) as any;
-  assertEquals([orgOf(t, P2), live(t, P2), r.result], [B, [DEF], { joined: 0, stayed: 1, reasons: { held: 1 } }]);
+  assertEquals([orgOf(t, P2), live(t, P2), r.result], [B, [DEF], { joined: 0, stayed: 1, held: 0, reasons: { held: 1 } }]);
 });
 
 Deno.test('قبول طلب الرعاية يدخله دفعة جهته، والقبول قائم إن بقي خارجها', async () => {
@@ -251,4 +253,123 @@ Deno.test('مبادرة أُرشفت في جهة سابقة لا تظهر للج
   for (const x of t.capstone_resets) { x.archived = { context: { ...x.context, reason: NEW_PROGRAM ?? x.context.reason }, capstone: x.capstone, capstone_updates: [] }; }
   const { r } = await run(t, () => orgPrevious(B)) as any;
   assertEquals(r.map((x: any) => x.initiative).sort(), ['من العامة', 'من دفعة ب']);
+});
+
+// ── ما كشفته مراجعة الخبراء ──
+Deno.test('مرعي جهته السابقة وهو في المنصة العامة: عقد ممتلئ يمنع نقله قبل سحب رعايته، ومن دفع لنفسه يُربط بلا مقعد', async () => {
+  const t = world({ participants: [person(P1, A), person(P3, B)], enrollments: [enr(P1, DEF), enr(P3, CB)] });
+  t.organizations[1].seats = 1;
+  const was = snap(t);
+  assertEquals((await refused(t, () => assignOrg(ADMIN, { participant_ids: [P1], organization_id: B }))).extra, { need: 1, room: 0, organization: 'ب' });
+  assertEquals(snap(t), was);
+  t.entitlements = [...sponsored(P3, B), ...sponsored(P1, A).map((e) => ({ ...e, source: 'paid', organization_id: null }))];
+  await run(t, () => assignOrg(ADMIN, { participant_ids: [P1], organization_id: B }));
+  assertEquals([orgOf(t, P1), pays(t, P1), live(t, P1)], [B, [], [DEF]]);
+});
+
+const pair = (more: Partial<T> = {}) => world({ participants: [person(P1, A), person(P4, A)], enrollments: [enr(P1, CA), enr(P4, CA)], entitlements: [...sponsored(P1, A), ...sponsored(P4, A)], ...more });
+Deno.test('تعذّر فحص المقعد في منتصف النقل، أو تغيّرت جهة أحدهم في الأثناء: من انتقل اكتملت رعايته وقراره، والباقي كما هو', async () => {
+  for (const o of [{ roomError: P4 }, { onTransfer: () => {} }] as Opt[]) {
+    const t = pair();
+    t.organizations[1].seats = 10;
+    if (!o.roomError) {
+      // المشارك الحادي والعشرون يُقرأ في دفعة تالية: يغيّر مدير آخر جهته بعد نقل الأول
+      const more = Array.from({ length: 19 }, (_, i) => U(300 + i));
+      t.participants.splice(1, 0, ...more.map((id) => person(id, A)));
+      t.enrollments.push(...more.map((id) => enr(id, CA)));
+      t.organizations[1].seats = null;
+      const C = U(3);
+      o.onTransfer = () => { t.participants.find((p) => p.id === P4)!.organization_id = C; };
+    }
+    const ids = t.participants.map((p) => p.id);
+    const e = await refused(t, () => cohortEnroll(ADMIN, { cohort_id: CB, participant_ids: ids, confirm_org: true }), o);
+    assertEquals([e.code, e.extra], ['partial_move', { moved: ids.length - 1, total: ids.length }]);
+    assertEquals([orgOf(t, P1), pays(t, P1), live(t, P4)], [B, [B, B], [CA]]);
+    assertEquals(t.audit_log.filter((x) => x.action === 'participant.org' && x.entity_id === P1).length, 1);
+  }
+});
+
+Deno.test('تعذّر سجل التسوية بعد النقل: أثر الجهة السابقة باقٍ، والإعادة تكمله', async () => {
+  const t = pair({ sponsor_requests: [request('r1', P1, A)] });
+  let bad = true;
+  const fail = (table: string, op: any) => (bad && table === 'sponsor_requests' && op.kind === 'update' ? { code: '57014', message: 'timeout' } : null);
+  await run(t, () => assertRejects(() => cohortEnroll(ADMIN, { cohort_id: CB, participant_ids: [P1], confirm_org: true })), { fail });
+  assertEquals([orgOf(t, P1), pays(t, P1), t.sponsor_requests[0].status], [B, [A, A], 'pending']);
+  bad = false;
+  const { r } = await run(t, () => cohortEnroll(ADMIN, { cohort_id: CB, participant_ids: [P1] }), { fail }) as any;
+  // انقطع قبل تسجيل قراره: يُسجَّل عند الإعادة من جهة أثره
+  const cut = world({ participants: [person(P1, B, { org_via: 'admin' })], enrollments: [enr(P1, CB)], entitlements: sponsored(P1, A) });
+  await run(cut, () => cohortEnroll(ADMIN, { cohort_id: CB, participant_ids: [P1] }));
+  assertEquals([pays(cut, P1), cut.audit_log.filter((x) => x.action === 'participant.org').map((x) => [x.before.org, x.after.org])], [[B, B], [[A, B]]]);
+  assertEquals([r.success, pays(t, P1), t.sponsor_requests[0].status, t.audit_log.filter((x) => x.action === 'participant.org').length], [true, [B, B], 'cancelled', 1]);
+});
+
+Deno.test('عقد خارج مدته: السؤال يذكره، والنتيجة تقول إن الرعاية معلقة ولو دخل الدفعة', async () => {
+  const t = pair();
+  t.organizations[1].contract_ends = '2026-01-01';
+  const e = await refused(t, () => assignOrg(ADMIN, { participant_ids: [P1, P4], organization_id: B }));
+  assertEquals(e.code, 'confirm_move');
+  assert(e.message.includes('انتهت مدته') && e.message.includes('ينقل مشاركَين'));
+  const { r } = await run(t, () => assignOrg(ADMIN, { participant_ids: [P1, P4], organization_id: B, confirm_move: true })) as any;
+  assertEquals(r.result, { joined: 2, stayed: 0, held: 2, reasons: {} });
+});
+
+Deno.test('نقل الجهة لا يبدّل برنامج من له تقدم بصمت: يُحال إلى النقل إلى دفعة، والبرنامج نفسه يمضي', async () => {
+  const t = pair({ participant_requirements: [{ participant_id: P1, requirement_id: 'q' }] });
+  t.cohorts.find((c) => c.id === CB)!.program_id = U(91);
+  const was = snap(t);
+  const e = await refused(t, () => assignOrg(ADMIN, { participant_ids: [P1, P4], organization_id: B, confirm_move: true }));
+  assertEquals([e.code, e.extra.affected], ['other_program', 1]);
+  assertEquals(snap(t), was);
+  await run(t, () => assignOrg(ADMIN, { participant_ids: [P4], organization_id: B, confirm_move: true }));
+  assertEquals([orgOf(t, P4), live(t, P4)], [B, [CB]]);
+});
+
+Deno.test('نقلان قبل أن يقرأ: سطر واحد أمام المشارك بالدفعة الأخيرة', async () => {
+  const t = world();
+  await run(t, () => cohortEnroll(ADMIN, { cohort_id: MIX, participant_ids: [P1] }));
+  await run(t, () => cohortEnroll(ADMIN, { cohort_id: CB, participant_ids: [P1], confirm_org: true }));
+  const open = t.participant_observations.filter((x) => x.participant_id === P1 && !x.acknowledged_at);
+  assertEquals([t.participant_observations.length, open.length, open[0].body], [2, 1, 'دفعتك الآن «دفعة ب»، ورحلتك ومواعيدك فيها هنا.']);
+});
+
+Deno.test('قائمة الانتظار والمرشح على الأشخاص أنفسهم: لا منسحب ولا حساب اختبار، ومن ينتظر طلبه قرارًا بسببه', async () => {
+  const t = world({ participants: [person(P1, B), person(P2, B, { status: 'withdrawn' }), person(P4, B, { is_test: true })], enrollments: [enr(P1, DEF), enr(P2, DEF), enr(P4, DEF)], sponsor_requests: [request('r', P1, B, 'contract')] });
+  const { r } = await run(t, () => adminOrgIntake({ org_id: B })) as any;
+  assertEquals(r.waiting.map((w: any) => [w.participant_id, w.reason]), [[P1, 'held']]);
+});
+
+// ── المراجعة الثانية ──
+const auditDown = (n: { left: number }) => (table: string, op: any) => (table === 'audit_log' && op.kind === 'insert' && [op.value].flat().some((x: any) => x?.action === 'participant.org') && n.left-- > 0 ? { code: '57014', message: 'timeout' } : null);
+Deno.test('انقطع قبل قراره ولا جهة سابقة له: الإعادة تسجله وتثبته، ومن سُحبت رعايته بعد إلحاقه لا تعود إليه', async () => {
+  const t = world({ participants: [person(P2, null)], enrollments: [enr(P2, DEF)] });
+  const n = { left: 2 };
+  await run(t, () => assertRejects(() => cohortEnroll(ADMIN, { cohort_id: CB, participant_ids: [P2], confirm_org: true })), { fail: auditDown(n) });
+  assertEquals([orgOf(t, P2), pays(t, P2), t.participant_observations.length], [B, [], 1]);
+  t.cohort_placements ||= [];
+  if (!t.cohort_placements.length) t.cohort_placements.push({ id: 'cp', participant_id: P2, cohort_id: CB, organization_id: B, source: 'manual', outcome: 'placed', created_at: new Date().toISOString() });
+  await run(t, () => cohortEnroll(ADMIN, { cohort_id: CB, participant_ids: [P2] }));
+  assertEquals([pays(t, P2), t.audit_log.filter((x) => x.action === 'participant.org').map((x) => [x.before.org, x.after.org])], [[B, B], [[null, B]]]);
+  const w = world({ participants: [person(P2, B, { org_via: 'admin' })], enrollments: [enr(P2, CB)], cohort_placements: [{ id: 'cp', participant_id: P2, cohort_id: CB, organization_id: B, source: 'manual', outcome: 'placed', created_at: '2026-02-01T00:00:00Z' }],
+    entitlements: sponsored(P2, B).map((e) => ({ ...e, created_at: '2026-02-02T00:00:00Z', revoked_at: '2026-03-01T00:00:00Z', revoked_by: 'x' })) });
+  await run(w, () => cohortEnroll(ADMIN, { cohort_id: CB, participant_ids: [P2] }));
+  assertEquals([pays(w, P2), w.audit_log.filter((x) => x.action === 'participant.org').length], [[], 0]);
+});
+
+Deno.test('تعذّر القرار مرة ثم سُجّل في التسوية: انتقلوا كلهم فالنتيجة نجاح، وتغيّر الجهة قبل أول نقل يُقال بنصه', async () => {
+  const t = pair();
+  const { r } = await run(t, () => cohortEnroll(ADMIN, { cohort_id: CB, participant_ids: [P1, P4], confirm_org: true }), { fail: auditDown({ left: 1 }) }) as any;
+  assertEquals([r.success, r.enrolled, pays(t, P1), t.audit_log.filter((x) => x.action === 'participant.org').length], [true, 2, [B, B], 2]);
+});
+
+Deno.test('جهة استقبالها مغلق: من له تقدم على برنامج غير المنصة لا يُنقل بصمت، والرسالة تطلب دفعة لها', async () => {
+  const t = pair({ participant_requirements: [{ participant_id: P1, requirement_id: 'q' }] });
+  const own = t.cohorts.find((c) => c.id === CB)!;
+  Object.assign(own, { is_intake: true, status: 'closed' });
+  t.cohorts.find((c) => c.id === DEF)!.program_id = U(92);
+  const e = await refused(t, () => assignOrg(ADMIN, { participant_ids: [P1], organization_id: B, confirm_move: true }));
+  assertEquals([e.code, e.message.includes('أنشئ دفعة لها')], ['other_program', true]);
+  own.status = 'open';
+  await run(t, () => assignOrg(ADMIN, { participant_ids: [P1], organization_id: B, confirm_move: true }));
+  assertEquals(orgOf(t, P1), B);
 });

@@ -76,9 +76,21 @@ export async function finishedMovers(ids: string[], target: { id: string; progra
   if (!found.length) return { finished: out, graduates };
   const programs = await allFor([...new Set(found.map((x) => x.final.program_id))] as string[], () => db.from('programs').select('id, name').order('id'), 'id');
   for (const { pid, cohort, final } of found) {
-    out.set(pid, contextOf(final, programs.find((x: any) => x.id === final.program_id)?.name, cohort, target));
+    out.set(pid, await orgAt(pid, final, contextOf(final, programs.find((x: any) => x.id === final.program_id)?.name, cohort, target)));
   }
   return { finished: out, graduates };
+}
+// جهته يوم اعتُمد ختاميه تُحفظ مع المبادرة، فلا تظهر لجهة انتقل إليها بعده (ofOrg في tracking.ts): جهته قبل أول قرار نقل تلا
+// الاعتماد (participant.org)، وإلا فجهته الآن. تعذّر القراءة لا يوقف الأرشفة، فيبقى الحكم لجهة الدفعة
+async function orgAt(pid: string, final: any, context: Record<string, unknown>) {
+  try {
+    const [log, p] = await Promise.all([
+      db.from('audit_log').select('before, created_at').eq('entity', 'participants').eq('entity_id', pid).eq('action', 'participant.org').gt('created_at', final.decided_at).order('created_at').limit(1),
+      db.from('participants').select('organization_id').eq('id', pid).maybeSingle(),
+    ]);
+    const first = (must(log) as any[] | null)?.[0];
+    return { ...context, organization_id: first ? first.before?.org ?? null : (must(p) as any)?.organization_id ?? null };
+  } catch (e) { console.error('initiative org:', (e as Error)?.message || e); return context; }
 }
 const contextOf = (final: any, program: string | null | undefined, cohort: any, target: { id?: string | null; program_id?: string | null } | null) => ({
   reason: NEW_PROGRAM, program_id: final.program_id, program_name: program ?? null,
@@ -100,7 +112,7 @@ export async function missedArchive(pid: string, current: { id: string; program_
     db.from('programs').select('name').eq('id', final.program_id).maybeSingle(),
   ]);
   const cohort = enr.map((e) => cohorts.find((c: any) => c.id === e.cohort_id)).find((c: any) => c?.program_id === final.program_id) || null;
-  return contextOf(final, (program.data as any)?.name, cohort, current);
+  return orgAt(pid, final, contextOf(final, (program.data as any)?.name, cohort, current));
 }
 
 // النقل لا يمر على من أنهى برنامجه بلا اختيار صريح لمبادرته: جديدة (تُؤرشف السابقة) أو الوثيقة نفسها
