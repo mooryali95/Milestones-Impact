@@ -86,6 +86,7 @@ import * as CB from './cohort-brand.ts';
 import * as MC from './mail-center.ts';
 import * as NC from './notify-center.ts';
 import * as MJ from './mail-journey.ts';
+import * as BC from './broadcast.ts';
 import * as AG from './agent-admin.ts';
 import * as MB from './master-book.ts';
 import * as DG from './digest.ts';
@@ -220,6 +221,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
       session_reminders: await V.sessionReminders().catch((e) => ({ error: String(e?.message || e) })), workshop_reminders: await V.workshopReminders().catch((e) => ({ error: String(e?.message || e) })),
       // P-05: تذكير الموقّع الواحد قبل انقضاء مهلة غيابه بيومين (ساعيًا، فلا يفوت حده)
       final_sign_reminders: await (await import('./final.ts')).finalSignReminders().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
+      // «أرسل تنبيهًا»: ما انقطع إرساله في منتصفه يُكمل لمن لم يصله (broadcast.ts)
+      broadcasts: await BC.resumeStale().catch((e) => ({ resumed: 0, error: String(e?.message || e) })),
       pay_reminders: await Y.payReminders().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
       pay_expired: await Y.expireAbandoned().catch((e) => ({ expired: 0, error: String(e?.message || e) })),
       // تقييم 360: التذكير في أيامه المضبوطة، والإغلاق عند انقضاء النافذة وإبلاغ المستشار
@@ -846,6 +849,11 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.mail-queue-cancel': (a, b) => A.writer(a, MC.queueCancel, b),
   'admin.mail-login-link': (a, b) => A.superWriter(a, MC.loginLink, b),
   'admin.mail-send-test': (a, b) => A.writer(a, MJ.sendTest, b),
+  // «أرسل تنبيهًا» (broadcast.ts): ما يُختار منه، والمعاينة، والإرسال، والسجل
+  'admin.broadcast-options': (a, b) => BC.options(a, b),
+  'admin.broadcast-preview': (a, b) => BC.preview(a, b),
+  'admin.broadcast-send': (a, b) => A.writer(a, BC.send, b),
+  'admin.broadcast-log': (a, b) => BC.log(a, b),
   // تنبيه تجريبي عبر alertOps، ويعيد القنوات المضبوطة بلا قيمها (للمدير الأعلى)
   'admin.alert-test': (a, b) => A.superWriter(a, S.alertTest, b),
   // صحة البريد والتنبيه: حقائق بطاقة النظرة العامة وشريط اللوحة (للمدير ذي الكتابة، والحكم في ops-health.js)

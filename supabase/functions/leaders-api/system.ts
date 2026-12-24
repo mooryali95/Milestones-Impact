@@ -62,6 +62,8 @@ export async function purge() {
   await run('client_events', db.from('client_events').delete().lt('created_at', new Date(Date.now() - CLIENT_EVENTS_RETENTION_DAYS * 864e5).toISOString()));
   // سجل الإرسال 180 يومًا (D15، نسب استجابة المقيّمين عبر الدفعة)، والطابور بعد إرساله أو تركه 30 يومًا
   await run('mail_events', db.from('mail_events').delete().lt('created_at', new Date(Date.now() - MAIL_RETENTION_DAYS * 864e5).toISOString()));
+  // سجل «أرسل تنبيهًا» بمدة سجل الإرسال نفسها، ومستلموه معه. قبل الترحيل 20261224100000 يُسجَّل الخطأ ولا يقف التنظيف
+  await run('admin_broadcasts', db.from('admin_broadcasts').delete().lt('created_at', new Date(Date.now() - MAIL_RETENTION_DAYS * 864e5).toISOString()));
   const monthAgo = new Date(Date.now() - 30 * 864e5).toISOString();
   await run('mail_queue', db.from('mail_queue').delete().or(`sent_at.lt.${monthAgo},gave_up_at.lt.${monthAgo}`));
   return out;
