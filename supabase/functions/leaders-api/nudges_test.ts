@@ -269,3 +269,35 @@ Deno.test('التذكير الآلي لا يحجب تذكير الإدارة و�
     assertEquals((await NU.nudgeLedger(pid(1), 'admin') as any).now.allowed, false, 'وبعد إرسالها يبدأ حدّها');
   } finally { t.restore(); }
 });
+
+Deno.test('حدود التذكير من «تنبيهات المشارك»: المهلة المضبوطة تحكم المنع والموعد، وتعذّرها يعيد الافتراضي', async () => {
+  const { resetSettingsCache } = await import('./settings.ts');
+  const t = world({ app_settings: [{ key: 'participant_alerts', value: { gap_days: 10 } }], nudges: [{ participant_id: pid(1), sender: 'mentor', sender_label: 'المرشد', created_at: ago(5) }] });
+  const w = install(t);
+  resetSettingsCache();
+  try {
+    const r = await NU.sendNudges({ kind: 'admin', label: 'الإدارة', by: 'o@x' }, [pid(1), pid(2)]);
+    assertEquals([r.sent, r.skipped.recent, r.gap_days], [1, 1, 10]);
+    const l: any = await NU.nudgeLedger(pid(1), 'admin');
+    assert(Math.abs(Date.parse(l.now.allowed_at) - (Date.parse(ago(5)) + 10 * 864e5)) < 5000);
+  } finally { w.restore(); resetSettingsCache(); }
+});
+
+Deno.test('التذكير الآلي: إطفاؤه يوقف الأسبوعي وحده، وأقصى عدد لمن لم يدخل قط من الإعداد', async () => {
+  const { resetSettingsCache } = await import('./settings.ts');
+  const secret = CONFIG.cronSecret;
+  CONFIG.cronSecret = 'cron-test-secret';
+  const run = async (value: Row, nudges: Row[] = []) => {
+    const w = install(world({ participants: [stuck(1), stuck(2, { last_login_at: null })], app_settings: [{ key: 'participant_alerts', value }], nudges: [...nudges] }));
+    resetSettingsCache();
+    try { const r: any = await ADMIN.reminders({ secret: 'cron-test-secret' }); return { sent: r.sent, manual: (await NU.sendNudges({ kind: 'admin', label: 'الإدارة', by: 'o@x' }, [pid(1)])).sent }; } finally { w.restore(); resetSettingsCache(); }
+  };
+  try {
+    assertEquals((await run({})).sent, 2);
+    assertEquals(await run({ auto_enabled: false }), { sent: 0, manual: 1 });
+    assertEquals((await run({ never_max: 0 })).sent, 1);
+    const old = [9, 18, 27].map((d) => ({ participant_id: pid(2), sender: 'auto', created_at: ago(d) }));
+    assertEquals((await run({}, old)).sent, 1);
+    assertEquals((await run({ never_max: 4 }, old)).sent, 2);
+  } finally { CONFIG.cronSecret = secret; }
+});

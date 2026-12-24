@@ -21,6 +21,7 @@ import { mailPlan, prefsUrl, unsubHeaders, unsubToken, unsubUrl, verifyUnsubToke
 import { shouldHold } from './decision-queue.js';
 import { BLOCKING_MAILED_ACTION, blockingKey, isBlockingRef, threadHeaders, withinWindow } from './blocking-mail.js';
 import { mailTypeOf } from './mail-catalog.js';
+import { alertChannel, ALERTS, FIXED_TOPICS } from './participant-alerts.js';
 import { excerptOf, messageBrief, MAIL_REPLY_TO } from '../_shared/mail.ts';
 import { WORKSHOP_NO_HALL_NOTE } from './features.js';
 import { mailBudget, queueEta } from './mail-center.js';
@@ -502,22 +503,29 @@ export async function unsubscribeRequest(req: Request, token: string) {
 // كل موضوع لم يُدرج في MAIL_SEND_TOPICS يُكتب في مركز الرسائل وحده، فلا يعود بريد إعلامي بإضافة شفرة جديدة. الرسالة بلا موضوع تبقى على حالها.
 // التذكير الموحد ('nudge') يخرج بريدًا ومعه إشعاره في المنصة (تصحيح المالك 2026-12-21: القصد من قرار 1 ديسمبر أن يخرج من عنوان no-reply
 // ويوجّه إلى المنصة، لا أن يُحجب)، فمن غاب عن المنصة يصله
-export const MAIL_SEND_TOPICS: readonly string[] = Object.freeze(['review-returned', 'model-returned', 'capstone-notes', 'sponsor-declined', 'agreement-confirm', 'nudge']);
-export const MAIL_TOPIC_POLICY: Record<string, 'off' | 'platform'> = Object.freeze({
-  'org-access': 'off', 'sponsor-approved': 'platform',
-  'review-approved': 'platform', 'model-approved': 'platform', 'stage-move': 'platform', 'track-change': 'platform',
-  'service-unlock': 'platform', 'observation': 'platform', 'share-note': 'platform', 'commitment-check': 'platform',
-  'capstone-submitted': 'platform', 'capstone-approved': 'platform',
-});
-export const mailTopicPolicy = (topic: string | null | undefined): 'off' | 'platform' | 'send' =>
-  !topic ? 'send' : MAIL_SEND_TOPICS.includes(topic) ? 'send' : (MAIL_TOPIC_POLICY[topic] || 'platform');
+// المصدر الواحد participant-alerts.js: افتراض كل موضوع وما يُسمح به، وما عدّلته الإدارة من «قواعد التوجيه» فوقه (rows)
+export const MAIL_SEND_TOPICS: readonly string[] = Object.freeze([...Object.keys(FIXED_TOPICS), ...ALERTS.map((a) => a.key)].filter((k) => alertChannel(k) === 'email'));
+export const MAIL_TOPIC_POLICY: Record<string, 'off' | 'platform'> = Object.freeze(Object.fromEntries(
+  [...Object.keys(FIXED_TOPICS), ...ALERTS.map((a) => a.key)].filter((k) => alertChannel(k) !== 'email').map((k) => [k, alertChannel(k) as 'off' | 'platform'])));
+export const mailTopicPolicy = (topic: string | null | undefined, rows: Record<string, string> | null = null): 'off' | 'platform' | 'send' => {
+  if (!topic) return 'send';
+  const c = alertChannel(topic, rows);
+  return c === 'email' ? 'send' : c as 'off' | 'platform';
+};
+// ما عدّلته الإدارة (settings.ts، ذاكرة دقيقة). تعذّر قراءته يعيد الافتراضي ولا يُسقط الرسالة
+export async function alertRows(): Promise<Record<string, string>> {
+  try {
+    const { appSettings } = await import('./settings.ts');
+    return (await appSettings() as any).participant_alerts?.rows || {};
+  } catch (e) { console.error('participant alerts read:', (e as Error)?.message || e); return {}; }
+}
 export const ACTION_NEEDS_REF = 'actionUntil يلزمه noteRef يُغلق به الإشعار عند إنجاز العمل';
 export async function sendMail(to: string, subject: string, html: string, attachments: MailAttachment[] = [], { kind = 'notify', category = null, ref = null, purpose = null, expiresAt = null, force = false, queue = true, recipient = null, about = null, noteRef = null, actionUntil = null, topic = null, type = null }: { topic?: string | null; type?: string | null; kind?: MailKind; category?: MailCategory | null; ref?: string | null; purpose?: string | null; expiresAt?: string | null; force?: boolean; queue?: boolean; recipient?: MailRecipient | null; about?: string | null; noteRef?: string | null; actionUntil?: string | null } = {}): Promise<void | 'queued' | 'held' | 'muted'> {
   if (isDemoMail(to)) { console.info('leaders-api: mail to the demo account skipped:', subject); return; }
   if (actionUntil && !noteRef) throw new Error(ACTION_NEEDS_REF);
-  const policy = mailTopicPolicy(topic);
+  const policy = mailTopicPolicy(topic, topic ? await alertRows() : null);
   if (policy !== 'send') {
-    if (policy === 'platform' && kind !== 'code' && kind !== 'alert') await notify({ to, subject, html, category: category === 'essential' ? 'journey' : category, ref: noteRef ?? ref, recipient, about, mail: false }).catch((e) => console.error('notify (platform only):', e));
+    if (policy === 'platform' && kind !== 'code' && kind !== 'alert') await notify({ to, subject, html, category: category === 'essential' ? 'journey' : category, ref: noteRef ?? ref, recipient, about, actionUntil, mail: false }).catch((e) => console.error('notify (platform only):', e));
     await audit('system', null, 'mail.suppressed', 'mail', null, null, { topic, policy, ref }).catch(() => {});
     return;
   }

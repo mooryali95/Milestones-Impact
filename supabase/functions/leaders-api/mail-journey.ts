@@ -5,7 +5,7 @@
 // لكل نوع من السجل، والمفتاح الحي لكل نوع من مصادره (سياسة البريد المركزية، وإعداد طابور القرار، وإعداد «التوجيه»)،
 // وعيّنات بريد الطابور وملخص النماذج والمبادرة تُلحق بمعرض القوالب (MAIL_GALLERY) فتظهر في «قوالب البريد» و«أرسل نسخة لي» أيضًا.
 // قبل ترحيل النوع (20261204160100): العدّ null ويُقال ذلك، والباقي يعمل.
-import { db, mailTopicPolicy, MAIL_GALLERY } from './core.ts';
+import { alertRows, db, mailTopicPolicy, MAIL_GALLERY } from './core.ts';
 import { requireWrite } from './admin.ts';
 import type { Admin } from './admin.ts';
 import { mailGallery, mailSendTest } from './system.ts';
@@ -53,15 +53,16 @@ async function counts(now = Date.now()) {
 }
 
 export async function mailJourney(_a: Admin) {
-  const [c, dq, routing] = await Promise.all([
+  const [c, dq, routing, rows] = await Promise.all([
     counts(),
     dqConfig().catch(() => null),
     notifySettings(db).catch(() => null),
+    alertRows(),
   ]);
   const view = journeyView({
     counts: c,
     gallery: [...MAIL_GALLERY, ...JOURNEY_GALLERY].map((m) => ({ key: m.key, label: m.label })),
-    ctx: { topicPolicy: mailTopicPolicy, dq, routing },
+    ctx: { topicPolicy: (t: string) => mailTopicPolicy(t, rows), dq, routing },
   });
   return { success: true, days: COUNT_DAYS, ...view };
 }
