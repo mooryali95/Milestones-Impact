@@ -28,21 +28,54 @@ async function open(page, hash, extra = {}) {
   return calls;
 }
 
-test('الإعدادات العامة: التحقق نفسه قبل الإرسال، ثم الحفظ بالمجموعة', async ({ page }) => {
-  const calls = await open(page, '#/leaders/settings');
+test('الإعدادات العامة: التحقق نفسه قبل الإرسال، ثم يُحفظ ما تغيّر وحده، ويُتراجع عنه من سطره', async ({ page }) => {
+  let stored = DEFAULTS.feedback360;
+  const reply = () => ({ success: true, schema: SETTINGS, defaults: DEFAULTS, values: { ...DEFAULTS, feedback360: stored }, ready: true, updated: {} });
+  const calls = await open(page, '#/leaders/settings/feedback360', { 'admin.settings-save': (b) => { stored = { ...stored, ...b.values }; return reply(); } });
+  const saves = () => calls.filter((c) => c.action === 'admin.settings-save').map((c) => c.values);
   const form = page.getByRole('form', { name: 'تقييم 360 للتطوير' });
   await expect(form).toBeVisible();
-  await expect(page.getByRole('form', { name: 'زمن الإجابة في مراجعة القياس' })).toBeVisible();
-  await form.getByLabel('أيام التذكير').fill('5، 20');
-  await form.getByRole('button', { name: 'حفظ' }).click();
+  const days = form.getByLabel('أيام التذكير');
+  await days.fill('5، 20');
+  await days.press('Enter');
   await expect(form.getByRole('alert')).toContainText('داخل نافذة التقدير');
-  expect(calls.some((c) => c.action === 'admin.settings-save')).toBe(false);
-  await form.getByLabel('أيام التذكير').fill('4، 9');
+  // المرفوض لا يُرسل، ولا يضيع ما كُتب، ويعود المحفوظ بنقرة
+  await expect(days).toHaveValue('5، 20');
+  await form.getByRole('button', { name: 'أعد القيمة المحفوظة' }).click();
+  await expect(days).toHaveValue(DEFAULTS.feedback360.remind_days.join('، '));
+  await expect(form.getByRole('alert')).toHaveCount(0);
+  await days.fill('4، 9');
+  await days.press('Enter');
+  await expect(form.getByRole('status').filter({ hasText: 'حُفظ' })).toBeVisible();
+  await expect.poll(saves).toEqual([{ remind_days: [4, 9] }]);
+  await form.getByRole('button', { name: 'تراجع عن تعديل أيام التذكير' }).click();
+  await expect.poll(saves).toEqual([{ remind_days: [4, 9] }, { remind_days: DEFAULTS.feedback360.remind_days }]);
+  await expect(days).toHaveValue(DEFAULTS.feedback360.remind_days.join('، '));
   // مفتاح 360 في «الميزات قيد البناء» لا في هذه المجموعة (مفاتيح الميزات P2)
-  await expect(form.getByRole('checkbox')).toHaveCount(0);
-  await form.getByRole('button', { name: 'حفظ' }).click();
-  await expect(page.getByText('حُفظت الإعدادات')).toBeVisible();
-  expect(calls.find((c) => c.action === 'admin.settings-save')).toMatchObject({ group: 'feedback360', values: { enabled: false, remind_days: [4, 9], min_group: 3 } });
+  await expect(form.getByRole('switch')).toHaveCount(0);
+});
+
+test('الإعدادات: قاعدة بين حقلين تُحل بتعديلهما معًا، وفشل الخادم يُبقي ما كُتب', async ({ page }) => {
+  let fail = true;
+  const f = DEFAULTS.feedback360;
+  const calls = await open(page, '#/leaders/settings/feedback360', {
+    'admin.settings-save': (b) => (fail ? { success: false, message: 'تعذّر الحفظ الآن' } : { success: true, schema: SETTINGS, defaults: DEFAULTS, values: { ...DEFAULTS, feedback360: { ...f, ...b.values } }, ready: true, updated: {} }),
+  });
+  const saves = () => calls.filter((c) => c.action === 'admin.settings-save').map((c) => c.values);
+  const form = page.getByRole('form', { name: 'تقييم 360 للتطوير' });
+  const late = f.window_days + 3;
+  await form.getByLabel('أيام التذكير').fill(`5، ${late}`);
+  await form.getByLabel('أيام التذكير').press('Enter');
+  await expect(form.getByRole('alert')).toContainText('داخل نافذة التقدير');
+  await form.getByLabel('نافذة التقدير بالأيام').fill(String(late + 2));
+  await form.getByLabel('نافذة التقدير بالأيام').press('Enter');
+  await expect.poll(saves).toEqual([{ window_days: late + 2, remind_days: [5, late] }]);
+  await expect(form.getByRole('alert').last()).toContainText('تعذّر الحفظ الآن');
+  await expect(form.getByLabel('نافذة التقدير بالأيام')).toHaveValue(String(late + 2));
+  fail = false;
+  await form.getByLabel('نافذة التقدير بالأيام').press('Enter');
+  await expect.poll(saves).toEqual(Array(2).fill({ window_days: late + 2, remind_days: [5, late] }));   // Enter تعيد المحاولة
+  await expect(form.getByRole('alert')).toHaveCount(0);
 });
 
 test('تقييم 360: الدورات بالأعداد، وتقرير فرد عند الطلب في نافذة تُغلق بـEsc', async ({ page }) => {

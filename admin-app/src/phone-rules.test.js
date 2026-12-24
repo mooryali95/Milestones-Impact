@@ -30,7 +30,7 @@ describe('قواعد الهاتف العامة في الإدارة', () => {
     const root = postcss.parse(readFileSync(join(DIR, 'mobile-ui.css'), 'utf8'));
     const dvh = new Set();
     root.walkRules((r) => { if (r.nodes.some((d) => d.type === 'decl' && /\b100dvh\b/.test(d.value))) r.selectors.forEach((x) => dvh.add(x.trim())); });
-    for (const sel of ['body', '#screen-login', '#screen-dashboard', '.drawer', '.settings-modal', '.of', '.ag-panel', '.cj-gen', '.pv-toc', '.st-index', '.ct-pane']) {
+    for (const sel of ['body', '#screen-login', '#screen-dashboard', '.drawer', '.settings-modal', '.of', '.ag-panel', '.cj-gen', '.pv-toc', '.ct-pane']) {
       expect(dvh.has(`:root[data-mobile-ui="on"] ${sel}`), sel).toBe(true);
     }
     // ولا تُضاف في CSS العام لهذه الشاشات، فمن أطفأ العلم يبقى على 100vh كما كان

@@ -1,5 +1,5 @@
 // ارتفاع الترويسة الملتصقة في متغير واحد --la-head-h على :root (المرحلة 6).
-// كل ملتصق تحتها (.la-tabs-grouped و.pf-head و.org-tabs و.st-index و.ct-pane) يقرؤه بدل أرقام ثابتة،
+// كل ملتصق تحتها (.la-tabs-grouped و.pf-head و.org-tabs و.sx-index و.ct-pane) يقرؤه بدل أرقام ثابتة،
 // وscroll-padding-top على html يقرؤه فلا يختفي هدف scrollIntoView تحت الترويسة.
 // يتبع ResizeObserver تغير الارتفاع (التفاف الهاتف، تكبير الخط؛ لذا ارتفاع .dash-header حد أدنى لا ثابت). شريط القراءة فقط شقيق قبلها لا داخلها فلا يدخل في القياس.
 import { useLayoutEffect } from 'react';

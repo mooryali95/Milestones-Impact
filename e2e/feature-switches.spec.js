@@ -131,21 +131,16 @@ for (const [label, size] of SIZES) {
       await expect(page.locator('body')).not.toContainText('360');
     });
 
-    test('المدير: ثلاثة مفاتيح متجاورة، وشارة وشريط على القسم المخفي، والنقرة تحفظ وتزيل الشارة', async ({ page }) => {
+    test('المدير: ثلاثة مفاتيح بحالها، وشارة وشريط على القسم المخفي، والنقرة تحفظ وتزيل الشارة', async ({ page }) => {
       const calls = await admin(page, OFF);
       const panel = page.getByRole('region', { name: 'الميزات قيد البناء' });
       await expect(panel).toBeVisible();
       const sw = panel.getByRole('switch');
       await expect(sw).toHaveCount(3);
       for (const n of ['القاعة الحية', 'كاتون', 'تقييم 360']) await expect(panel).toContainText(n);
-      await expect(panel.locator('.la-chip.warn')).toHaveCount(3);
-      if (size.width > 640) {
-        // متجاورة على الشاشة العريضة: الثلاثة في صف واحد
-        const tops = await panel.locator('.ft-switch').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-        expect(new Set(tops).size).toBe(1);
-      }
-      // مفتاح 360 لا يُعرض مرة ثانية في مجموعة 360
-      await expect(page.getByRole('form', { name: 'تقييم 360 للتطوير' }).getByRole('checkbox')).toHaveCount(0);
+      await expect(panel.getByText(/^مخفي(ة)? عن المستخدمين$/)).toHaveCount(3);
+      // مفتاح 360 لا يُعرض مرة ثانية في مجموعة 360 (المجموعات مخفية حتى تُختار، فيُسأل عنها في الصفحة كلها)
+      await expect(page.locator('form[data-group="feedback360"] input[type="checkbox"]')).toHaveCount(0);
       const tabs = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
       // الأقسام المخفية في مجموعة «تجريبي» أخيرة مطوية افتراضيًا (المرحلة 7)، فتُفتح أولًا
       await expect(tabs.getByRole('group').last()).toHaveAttribute('aria-label', 'تجريبي');

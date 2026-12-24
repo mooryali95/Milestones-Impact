@@ -159,39 +159,60 @@ test.describe('المرحلة 3', () => {
     await noOverflow(page);
   });
 
-  test('الإعدادات العامة: فهرس ملتصق، والبحث يجد الإعداد باسمه أو شرحه، والرؤية مطوية، والحفظ لكل مجموعة', async ({ page }) => {
+  test('الإعدادات العامة: مجموعة واحدة من فهرس ملتصق، والبحث يجد الإعداد باسمه أو شرحه في كل المجموعات، والرقم يُحفظ وحده', async ({ page }) => {
     const calls = await setup(page, '#/leaders/settings');
+    const saves = () => calls.filter((c) => c.action === 'admin.settings-save');
     const idx = page.getByRole('navigation', { name: 'فهرس الإعدادات' });
-    await expect(idx.getByRole('button', { name: 'تقييم 360 للتطوير' })).toBeVisible();
-    await expect(idx).toHaveCSS('position', 'sticky');
-    // الرؤية مطوية حتى تُفتح
     const vis = page.locator('form[data-group="visibility"]');
-    await expect(vis.locator('details.st-fold')).not.toHaveAttribute('open', '');
+    await expect(idx).toHaveCSS('position', 'sticky');
+    await expect(idx.getByRole('button', { name: 'الميزات قيد البناء' })).toHaveAttribute('aria-current', 'true');
+    await expect(vis).toBeHidden();
     const box = page.getByRole('searchbox', { name: 'ابحث في الإعدادات' });
     await box.fill('مهلة رد الخبير');
     await expect(page.getByLabel('مهلة رد الخبير بالساعات')).toBeVisible();
     await expect(page.locator('form[data-group="feedback360"]')).toBeHidden();
     await expect(idx.getByRole('button', { name: 'طلبات الخبراء' })).toBeVisible();
     await expect(idx.getByRole('button', { name: 'تقييم 360 للتطوير' })).toBeHidden();
-    // الحفظ لمجموعته وحدها
+    // الرقم يُحفظ بمغادرته، والمرسل ما تغيّر وحده
     await page.getByLabel('مهلة رد الخبير بالساعات').fill('72');
-    await page.locator('form[data-group="experts"]').getByRole('button', { name: 'حفظ' }).click();
-    await expect.poll(() => calls.filter((c) => c.action === 'admin.settings-save').at(-1)).toMatchObject({ group: 'experts' });
-    // البحث يفتح مجموعة مطوية تطابقها
+    await page.keyboard.press('Enter');
+    await expect.poll(() => saves().at(-1)).toMatchObject({ group: 'experts', values: { offer_hours: 72 } });
     await box.fill('الرؤية');
     await expect(vis).toBeVisible();
-    await expect(vis.locator('details.st-fold')).toHaveAttribute('open', '');
+    // مفاتيح الرؤية تحت من تخصه
+    await expect(vis.getByRole('heading', { level: 3 }).first()).toBeVisible();
     await box.fill('كلمة لا توجد أبدًا');
     await expect(page.getByText('لا إعداد يطابق «كلمة لا توجد أبدًا».')).toBeVisible();
     await box.fill('');
     await idx.getByRole('button', { name: 'طلبات الخبراء' }).click();
+    await expect(page).toHaveURL(/#\/leaders\/settings\/experts$/);
     await expect(page.getByRole('heading', { name: 'طلبات الخبراء' })).toBeFocused();
     await shot(page, 'settings-index');
+    // زر الرجوع يعيد المجموعة السابقة
+    await page.goBack();
+    await expect(idx.getByRole('button', { name: 'الميزات قيد البناء' })).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('الإعدادات: ما كُتب ولم يُحفظ يبقى عند الانتقال إلى مجموعة أخرى، ويقوله الفهرس', async ({ page }) => {
+    const calls = await setup(page, '#/leaders/settings/blackout');
+    const idx = page.getByRole('navigation', { name: 'فهرس الإعدادات' });
+    const g = page.locator('[data-group="blackout"]');
+    await g.getByRole('button', { name: 'أضف فترة' }).click();
+    await g.getByLabel('اسم الفترة').fill('إجازة');
+    await idx.getByRole('button', { name: 'طلبات الخبراء' }).click();
+    await expect(g).toBeHidden();
+    await expect(idx.getByRole('button', { name: /الأيام المحجوبة/ })).toContainText('لم يُحفظ');
+    await idx.getByRole('button', { name: /الأيام المحجوبة/ }).click();
+    await expect(g.getByLabel('اسم الفترة')).toHaveValue('إجازة');
+    await g.getByRole('button', { name: 'تراجع' }).click();
+    await expect(g).toContainText('لا فترة محجوبة بعد');
+    await expect(idx.getByRole('button', { name: /الأيام المحجوبة/ })).not.toContainText('لم يُحفظ');
+    await expect.poll(() => calls.filter((c) => c.action === 'admin.settings-save').length).toBe(0);
   });
 
   for (const width of [1280, 390]) {
     test(`الأيام المحجوبة (${width}): اقتراح رمضان والعيدين يُعدَّل ثم يُحفظ، ولا يُحفظ ما لم يكتمل`, async ({ page }) => {
-      const calls = await setup(page, '#/leaders/settings', { size: { width, height: 900 } });
+      const calls = await setup(page, '#/leaders/settings/blackout', { size: { width, height: 900 } });
       const g = page.locator('[data-group="blackout"]');
       await expect(g).toContainText('لا فترة محجوبة بعد');
       await g.getByRole('button', { name: 'اقترح رمضان والعيدين' }).click();
@@ -203,11 +224,11 @@ test.describe('المرحلة 3', () => {
       await noOverflow(page);
       if (SHOTS) await g.screenshot({ path: `${SHOTS}/blackout-${width}.png` });
       await g.getByRole('button', { name: 'أضف فترة' }).click();
-      await g.getByRole('button', { name: 'حفظ' }).click();
+      await g.getByRole('button', { name: 'احفظ' }).click();
       await expect(g.getByRole('alert')).toContainText('اكتب اسم كل فترة');
       expect(calls.some((c) => c.action === 'admin.settings-save')).toBe(false);
       await rows.last().getByRole('button', { name: /احذف/ }).click();
-      await g.getByRole('button', { name: 'حفظ' }).click();
+      await g.getByRole('button', { name: 'احفظ' }).click();
       await expect.poll(() => calls.filter((c) => c.action === 'admin.settings-save').at(-1)?.values?.ranges?.length).toBe(n);
     });
   }

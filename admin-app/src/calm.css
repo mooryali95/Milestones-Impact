@@ -155,7 +155,6 @@
 
 /* رسوم الخط الزمني والأشرطة: لون البيانات يبقى، والزوايا مستقيمة */
 .dash-body.calm :is(.ja-fill, .ja-label, .ja-months span, .jt-phase, .jt-stage, .jt-trackbar, .jt-slot, .jt-m-phase-head, .jt-m-cards > *, .jt-cards > *, .jt-m-track, .j-strip, .j-strip-bar, .mc-gauge-bar, .mc-gauge-bar i, .vs-share-bar, .la-cell, .la-matrix td, .hb-page, .mb-vol, .ft-switch, .la-org-mark, .cs-n, .pj-no, .jm-totals, .lc-bar, .prg-bar) { border-radius: 0; box-shadow: none; }
-.dash-body.calm .ft-switch { padding: 0; border: 0; border-top: 1px solid var(--brand-line-strong); padding-top: var(--c4); background: none; }
 
 /* النوافذ فوق الصفحة: حواف مستقيمة */
 .dash-body.calm :is(.mi-form, .ats, .mid-box, .cps-dl-menu, .pf-menu, .of, .pt-cols-menu) { border-radius: 0; }
@@ -206,7 +205,7 @@
 /* خريطة الرحلة (shared/css/journey-map.css) سطح داكن بطبيعته، ونصها فاتح: تبقى أرضيتها وتستقيم حوافها */
 .dash-body.calm .jm { border-radius: 0; box-shadow: none; }
 /* الثابت عند التمرير أرضيته أرضية الصفحة، فلا يمر النص تحته */
-.dash-body.calm :is(.org-tabs, .hb-tabs, .st-index, .pf-tabs) { background: var(--brand-cream-faint); }
+.dash-body.calm :is(.org-tabs, .hb-tabs, .pf-tabs) { background: var(--brand-cream-faint); }
 /* النص على المشهد الداكن فاتح بدرجاته */
 .dash-body.calm .la-org-hero :is(.la-meter-num, small) { color: rgba(var(--rgb-brand-white), .74); }
 .dash-body.calm :is(.pay-hero, .la-org-hero, .ai-hub-head) .la-chip.ok { color: var(--st-ok-dark); }
@@ -244,10 +243,6 @@
 .dash-body.calm .la-org-hero .la-row > div { border: 0; padding: 0; }
 .dash-body.calm .org-companion { margin-inline-start: var(--c3); }
 .org-link > summary { min-height: var(--c-tap); display: inline-flex; align-items: center; cursor: pointer; color: var(--brand-gold-light); font-weight: 600; }
-/* فهرس الإعدادات: عمود جانبي على الحاسوب، وفوق المحتوى على الهاتف */
-.dash-body.calm .st-index { padding: 0; border: 0; border-radius: 0; box-shadow: none; }
-.dash-body.calm .st-index .la-link { text-decoration: none; font-weight: 400; color: var(--ui-text-graphite); min-height: var(--c-tap); }
-@media (max-width: 1100px) { .dash-body.calm .st-index { border-bottom: 1px solid var(--brand-line-strong); padding-bottom: var(--c4); margin-bottom: var(--c5); } }
 .dash-body.calm .pay-kpis b[dir="ltr"] { text-align: end; }
 .dash-body.calm :is(.org-tabs, .pf-tabs, .la-tabs) + .stack > div:first-child > :is(.la-card, .card):first-child { border-top: 0; padding-top: 0; }
 .dash-body.calm :is(.of-label, .of-field > span) { font-size: var(--fs-sm); font-weight: 600; }

@@ -132,7 +132,6 @@
   :root[data-mobile-ui="on"] .ag-panel { max-block-size: calc(100dvh - 32px); }
   :root[data-mobile-ui="on"] .cj-gen { max-height: calc(100dvh - 48px); }
   :root[data-mobile-ui="on"] .pv-toc { max-height: calc(100dvh - 24px); }
-  :root[data-mobile-ui="on"] .st-index,
   :root[data-mobile-ui="on"] .ct-pane { max-height: calc(100dvh - var(--la-head-h) - 38px); }
 
   /* حالة فارغة هادئة لرد ناقص من الخادم (ScreenBoundary في ui.jsx، تحت العلم وحده): تظهر عند الخطأ وحده */

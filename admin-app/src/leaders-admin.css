@@ -1446,20 +1446,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 /* تبويبات صفحة الجهة ومركز البريد: نمط تبويبات ملف المشارك خارج رأسه */
 .org-tabs { margin: 12px 0; padding: 0; border-top: 0; border-bottom: 1px solid var(--line); background: var(--brand-white); border-radius: 8px 8px 0 0; }
 .org-tabs { position: sticky; top: calc(var(--la-head-h) + 8px); z-index: 5; }
-/* الإعدادات العامة: فهرس ملتصق وبحث */
-.st-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; }
-.st-index { position: sticky; top: calc(var(--la-head-h) + 18px); display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--brand-white); max-height: calc(100vh - var(--la-head-h) - 38px); overflow: auto; }
-.st-index ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.st-index .la-link { text-align: start; font-size: .9rem; }
-.st-search input { inline-size: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; }
-.st-main { min-inline-size: 0; }
-.st-group h3 { scroll-margin-top: 80px; }
-.st-fold > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
-@media (max-width: 860px) {
-  .st-layout { grid-template-columns: minmax(0, 1fr); }
-  .st-index { position: static; max-height: none; }
-  .st-index ul { display: flex; flex-wrap: wrap; gap: 6px 12px; }
-}
 /* مجموعات التوجيه المطوية */
 /* الكتاب الأم داخل اللوحة: شريط إدارة ثابت وإطار يحوي القارئ وعلامته المائية */
 .mbs { display: grid; gap: 8px; }
@@ -2067,18 +2053,4 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 /* لوحة الفصول: رأس الصف بقفزتي العنوان والشارة خارج summary، والطي تحته للمتابعة (قرار المالك 2026-12-18) */
 .cps-secs li .xsp-head { display: flex; justify-content: space-between; align-items: start; column-gap: 1ch; }
 .cps-secs li .xsp-row-follow > summary { font-size: var(--fs-sm); color: var(--ink-mid); }
-
-/* الأيام المحجوبة في الإعدادات: اسم وتاريخان في صف، وعلى الشاشة الضيقة الاسم في سطر والتاريخان تحته */
-.of-grid > .st-wide { grid-column: 1 / -1; }
-.st-ranges { --st-a: 4px; --st-b: 8px; border: 0; padding: 0; margin: 0; min-inline-size: 0; }
-.st-range { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: var(--st-b); align-items: center; }
-.st-range label { display: flex; align-items: center; gap: var(--st-b); font-size: var(--fs-sm); font-weight: 400; }
-.st-range .st-range-del { justify-self: start; }
-.of-field .st-range input[type="date"] { inline-size: 160px; }
-@media (max-width: 640px) {
-  .st-range { grid-template-columns: 1fr 1fr; padding-block-end: var(--st-b); border-block-end: 1px solid var(--line-strong); }
-  .st-range > input { grid-column: 1 / -1; }
-  .st-range label { display: grid; gap: var(--st-a); }
-  .of-field .st-range input[type="date"] { inline-size: 100%; min-inline-size: 0; }
-}
 

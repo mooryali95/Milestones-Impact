@@ -38,7 +38,8 @@ function Links({ children }) {
 export function StageTabs({ tabs, on, onTab, label, aria }) {
   const row = useRef(null);
   const keys = (e) => {
-    const i = tabs.findIndex((t) => t.key === on);
+    // من التبويب الذي عليه التركيز، لا من المختار: الرابط قد يغيّر المختار بعد لحظة
+    const i = [...row.current.children].indexOf(e.target.closest('button'));
     const to = { ArrowLeft: i + 1, ArrowRight: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
     if (to == null) return;
     e.preventDefault();
