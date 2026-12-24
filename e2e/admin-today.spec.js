@@ -193,16 +193,24 @@ test('التحليل الكامل: بطاقاته في «التحليل العا
   await expect(c1).toContainText('7 من 8 بعد القبول');
   await coh.getByRole('link', { name: 'التحليل الكامل' }).click();
   await expect(page).toHaveURL(/#\/leaders\/analytics$/);
-  const an = page.getByRole('region', { name: 'التحليل العام' });
-  await expect(an.getByRole('heading', { name: 'المستوى العام' })).toBeVisible();
+  const an = page.getByRole('region', { name: 'مسار المشاركين' });
   await expect(an.getByRole('heading', { name: 'الحالات' })).toBeVisible();
-  await expect(an.getByRole('region', { name: 'سهولة الاستخدام (SUS)' })).toContainText('المشارك');
-  await expect(an.getByText('تعريفات الأرقام')).toBeVisible();
+  await expect(page.locator('summary', { hasText: 'تعريفات الأرقام' })).toBeVisible();
+  // المستويات وسهولة الاستخدام في تبويبيهما من الصفحة نفسها، والرجوع يعيد المسار
+  await page.getByRole('group', { name: 'أقسام الأثر والتحليل' }).getByRole('button', { name: 'المستويات' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/analytics\?tab=levels$/);
+  await expect(page.getByRole('heading', { name: 'المستوى العام' })).toBeVisible();
+  await page.getByRole('group', { name: 'أقسام الأثر والتحليل' }).getByRole('button', { name: 'آراء المشاركين' }).click();
+  await expect(page.getByRole('region', { name: 'سهولة الاستخدام (SUS)' })).toContainText('المشارك');
+  await page.goBack();
+  await page.goBack();
+  await expect(an.getByRole('heading', { name: 'الحالات' })).toBeVisible();
   // محدد الجهة يسري على طلب النظرة العامة نفسه
-  await an.getByLabel('الجهة', { exact: true }).selectOption('none');
+  await page.getByLabel('الجهة', { exact: true }).selectOption('none');
   await expect.poll(() => calls.some((c) => c.action === 'admin.overview' && c.org === 'none')).toBe(true);
-  await an.locator('[data-metric="in_program"]').getByRole('link', { name: '4' }).click();
-  await expect(page).toHaveURL(/#\/leaders\/participants\?view=inprogram$/);
+  await an.locator('[data-metric="in_program"]').getByRole('link', { name: 'اعرضهم' }).click();
+  // الجهة المختارة تنتقل مع القائمة، فالعدد الظاهر هو عدد من تعرضهم
+  await expect(page).toHaveURL(/#\/leaders\/participants\?view=inprogram&org=none$/);
 });
 
 test('«ابحث أو أضف»: أضف مشاركين ودفعة جديدة يفتحان مكانيهما من أي صفحة', async ({ page }) => {

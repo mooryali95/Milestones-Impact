@@ -1,26 +1,25 @@
 // ════════════════════════════════════════════════════════════════
-// قياس الأثر: القياس المبدئي مقابل البعدي للدفعة أو للجهة
+// الأثر والتحليل: القياس المبدئي مقابل البعدي للدفعة أو للجهة، وبجانبه مسار المشاركين ومستوياتهم ومبادراتهم وآراؤهم
 // ════════════════════════════════════════════════════════════════
 // الحساب كله على الخادم (impact.ts وlogic.js). هنا العرض: حجم الأثر
 // للدفعة، ومن تغيّر تغيرًا موثوقًا، وتثليث المصادر لكل مشارك، وإعدادات
 // الحكم. لا يُعرض فرق خام دون هامش خطأ القياس.
-import { DOC_EXPORT_FAILED_AR, REPORT_AR } from '../../../supabase/functions/leaders-api/labels.js';
+// «قياس الأثر» و«التحليل العام» في القائمة بابان لصفحة واحدة بتبويباتها (اعتماد المالك 2026-12-24)، ولكل تبويب رابطه.
+import { countAr, DOC_EXPORT_FAILED_AR, REPORT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DIM, DIMS, L, LVL, placementLockAr, withRunningReason } from '../leaders.js';
-import { Spinner, useUI } from '../ui.jsx';
+import { Empty, LoadError, useUI } from '../ui.jsx';
 import { dash } from '../display.js';
-import { OrgSelect } from './Participants.jsx';
+import { navigate, readQuery } from '../route.js';
+import { StagePage } from '../Stage.jsx';
 import Outcomes from './Outcomes.jsx';
+import SusPanel from './SusPanel.jsx';
+import Analytics from './Analytics.jsx';
 import TableWrap from '../TableWrap.jsx';
-import { MetricLabel, metricValue } from '../MetricInfo.jsx';
+import { MetricLabel, MetricsGlossary, metricValue } from '../MetricInfo.jsx';
+import { ImpactHead, RULES, sign, TABS, tabOf, VERDICT, verdictOf, Verdicts, Loading } from './ImpactStage.jsx';
 
-const VERDICT = {
-  confirmed: ['تغير مؤكد', 'ok'], emerging: ['مؤشرات أولية', 'warn'], none: ['لا دليل كافٍ', ''], decline: ['تراجع يحتاج مراجعة', 'bad'],
-};
 const SOURCE = { test: 'الاختبار', self: 'الذاتي', rater: 'المدير', evidence: 'دليل المشروع' };
-const sign = (x) => (x == null || !Number.isFinite(Number(x)) ? '·' : x > 0 ? `+${x}` : `${x}`);
-// حكم مجهول من الخادم لا يكسر الشاشة
-const verdictOf = (key) => VERDICT[key] || ['لا حكم', ''];
 const SETTINGS = [
   ['rci_reliability', 'الثبات الافتراضي (0 إلى 1)', 0.01],
   ['rci_sd', 'الانحراف المعياري الافتراضي للمؤشر', 0.1],
@@ -41,17 +40,18 @@ function Settings({ model, running, onSaved, canWrite }) {
     toast(r.success ? 'حُفظت الإعدادات' : r.message); if (r.success) onSaved();
   };
   return (
-    <section className="la-card">
-      <h3>إعدادات الحكم بالتغير</h3>
-      {running && <div className="la-note" role="note">{placementLockAr(running)}</div>}
-      <><p className="la-muted">التغير يُعد حقيقيًا بعد 1.96 من خطأ الفرق المعياري.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>التغير الموثوق = الفرق مقسومًا على خطأ الفرق المعياري (Jacobson و Truax)، ولا يُعدّ حقيقيًا قبل 1.96 بعد خصم أثر التكرار (Chelune). حين تبلغ الدفعة العدد الأدنى يحل ثبات الأداة الفعلي (ألفا كرونباخ) وانحرافها المعياري محل القيم الافتراضية تلقائيًا.</p></details></>
-      <div className="la-model-grid">
+    <section className="im-rules">
+      <h2>إعدادات الحكم بالتغير</h2>
+      <p className="stg-m">التغير يُعد حقيقيًا بعد 1.96 من خطأ الفرق المعياري.</p>
+      {running && <p className="stg-late" role="note">{placementLockAr(running)}</p>}
+      <div className="im-form">
         {SETTINGS.map(([k, label, step]) => (
-          <label key={k} className="la-mf"><span>{label}</span>
+          <label key={k}><span>{label}</span>
             <input type="number" step={step} value={f[k]} disabled={!canWrite} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>
         ))}
       </div>
-      {canWrite && <div className="la-row"><button className="btn-sm primary" onClick={save}>حفظ</button></div>}
+      {canWrite && <button type="button" className="stg-do" onClick={save}>احفظ الإعدادات</button>}
+      <details className="im-how"><summary>كيف يعمل؟</summary><p>التغير الموثوق = الفرق مقسومًا على خطأ الفرق المعياري (Jacobson و Truax)، ولا يُعدّ حقيقيًا قبل 1.96 بعد خصم أثر التكرار (Chelune). حين تبلغ الدفعة العدد الأدنى يحل ثبات الأداة الفعلي (ألفا كرونباخ) وانحرافها المعياري محل القيم الافتراضية تلقائيًا.</p></details>
     </section>
   );
 }
@@ -60,59 +60,42 @@ function Settings({ model, running, onSaved, canWrite }) {
 const RaterOff = () => <span className="ft-hidden-badge" data-testid="rater-hidden">مخفي عن المستخدمين</span>;
 const RATER_OFF_AR = 'تقدير المدير والزملاء مخفي عن المستخدمين مع تقييم 360: لا دعوات ولا روابط تقدير جديدة الآن، وما أُرسل من قبل باقٍ في الأرقام. أظهره من «الميزات قيد البناء» في الإعدادات العامة.';
 
-function Cohort({ r, raterOff }) {
-  return (
-    <section className="la-card">
-      <h3>الدفعة: قبل وبعد لكل إطار</h3>
-      {r.caution && <div className="la-note">{r.caution}</div>}
-      <TableWrap><table className="la-table la-cards" tabIndex={0} aria-label="قبل وبعد لكل إطار">
-        <thead><tr><th>الإطار</th><th>العدد</th><th>قبل</th><th>بعد</th><th>الفرق</th><th>حجم الأثر dz</th><th>تحسن موثوق</th><th>تراجع موثوق</th><th>ارتقى مستوى</th><th>تقدير المدير قبل ← بعد{raterOff && <RaterOff />}</th></tr></thead>
-        <tbody>{DIMS.map((d) => {
-          const c = r.cohort?.[d] || {};
-          return (
-            <tr key={d}>
-              <td data-label="الإطار"><b>{DIM[d]}</b></td>
-              <td data-label="العدد">{dash(c.n, 0)}</td><td data-label="قبل">{c.pre ?? '·'}</td><td data-label="بعد">{c.post ?? '·'}</td><td data-label="الفرق"><b>{sign(c.diff)}</b></td>
-              <td data-label="حجم الأثر dz">{c.dz ?? '·'}{c.effect && <small className="la-muted"> ({c.effect})</small>}</td>
-              <td data-label="تحسن موثوق">{dash(c.reliable_up, 0)}</td><td data-label="تراجع موثوق">{dash(c.reliable_down, 0)}</td><td data-label="ارتقى مستوى">{dash(c.level_up, 0)}</td>
-              <td data-label="تقدير المدير">{c.rater?.n ? `${dash(c.rater.pre)} ← ${dash(c.rater.post)} (${c.rater.n})` : '·'}</td>
-            </tr>
-          );
-        })}</tbody>
-      </table></TableWrap>
-      <div className="la-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-        {DIMS.map((d) => (
-          <span key={d} className="la-muted">{DIM[d]}: {Object.entries(VERDICT).map(([k, [l]]) => `${l} ${r.cohort?.[d]?.verdicts?.[k] || 0}`).join(' · ')}
-            {r.cohort?.[d]?.response_shift != null && ` · انزياح الاستجابة ${sign(r.cohort[d].response_shift)}`}</span>
-        ))}
-      </div>
-      <><p className="la-muted">المقارنة بالجوانب المشتركة بين النموذجين وحدها.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>المقارنة بالجوانب المشتركة بين النموذجين فقط وبأوزان نموذج التسكين. انزياح الاستجابة الموجب يعني أن المشاركين قدّروا ممارستهم في البداية أعلى مما يرونها اليوم، وهو سبب الاعتماد على القياس الرجعي وتقدير المدير لا على الفرق الذاتي.</p></details></>
-      <p className="la-muted">الثبات المستعمل (ألفا الطبقية): {DIMS.map((d) => {
-        const s = r.config?.source?.[d] || {};
-        return `${DIM[d]} ${s.from_data ? `α ${s.alpha} من ${s.n}` : `افتراضي ${dash(r.config?.rci_reliability)} (لدينا ${s.n || 0})`}`;
-      }).join(' · ')}{(() => {
-        const o = r.config?.source?.overall;
-        return o ? ` · الكلي ${o.from_data ? `α ${o.alpha} من ${o.n}` : 'افتراضي بمعادلة Spearman و Brown'}` : '';
-      })()}</p>
-    </section>
-  );
-}
+// الثبات المستعمل لكل إطار: من بيانات الدفعة إن كفت، وإلا الافتراضي وكم لدينا
+const alphaOf = (s, fallback) => (s?.from_data ? `${s.alpha} من ${s.n}` : fallback);
 
-function Overall({ o }) {
-  if (!o?.n) return null;
+/** قبل البرنامج وبعده: عمود لكل إطار ثم المؤشر الكلي، وسطر لكل مقياس */
+function Cohort({ r, raterOff }) {
+  const [all, setAll] = useState(false);
+  const o = r.overall?.n ? r.overall : null;
+  const cols = [...DIMS.map((d) => [d, DIM[d], r.cohort?.[d] || {}]), ...(o ? [['overall', 'المؤشر الكلي', o]] : [])];
+  const src = r.config?.source || {};
+  const row = (k, label, cell, big) => (
+    <tr key={k} data-k={k} className={big ? 'is-big' : undefined}><th scope="row">{label}</th>{cols.map(([d, name, c]) => <td key={d} data-label={name}>{cell(c, d) ?? '·'}</td>)}</tr>
+  );
+  const some = (f) => cols.some(([d, , c]) => f(c, d));
   return (
-    <section className="la-card">
-      <h3>المؤشر الكلي: الحكم الفردي الرسمي</h3>
-      <TableWrap><table className="la-table" tabIndex={0} aria-label="المؤشر الكلي للدفعة">
-        <thead><tr><th>العدد</th><th>قبل</th><th>بعد</th><th>الفرق</th><th>حجم الأثر dz</th><th>تحسن موثوق</th><th>تراجع موثوق</th><th>الأحكام</th></tr></thead>
-        <tbody><tr>
-          <td>{o.n}</td><td>{o.pre ?? '·'}</td><td>{o.post ?? '·'}</td><td><b>{sign(o.diff)}</b></td>
-          <td>{o.dz ?? '·'}{o.effect && <small className="la-muted"> ({o.effect})</small>}</td>
-          <td>{dash(o.reliable_up, 0)}</td><td>{dash(o.reliable_down, 0)}</td>
-          <td><small>{Object.entries(VERDICT).map(([k, [l]]) => `${l} ${o.verdicts?.[k] || 0}`).join(' · ')}</small></td>
-        </tr></tbody>
+    <section className="stg-sec">
+      <h2>قبل البرنامج وبعده</h2>
+      <TableWrap><table className={`im-cmp${all ? ' is-all' : ''}`} tabIndex={0} aria-label="قبل وبعد لكل إطار">
+        <thead><tr><td />{cols.map(([d, name]) => <th key={d} scope="col">{name}</th>)}</tr></thead>
+        <tbody>
+          {row('diff', 'الفرق', (c) => <><b className={c.diff < 0 ? 'is-down' : ''}><bdi dir="ltr">{sign(c.diff)}</bdi></b><small>{dash(c.pre, '·')} ← {dash(c.post, '·')}</small></>, true)}
+          {row('verdicts', 'الأحكام', (c) => <Verdicts v={c.verdicts} />)}
+          {row('n', 'العدد', (c) => dash(c.n, 0))}
+          {row('dz', 'حجم الأثر dz', (c) => <>{c.dz ?? '·'}{c.effect && <small> ({c.effect})</small>}</>)}
+          {row('up', 'تحسن موثوق', (c) => dash(c.reliable_up, 0))}
+          {row('down', 'تراجع موثوق', (c) => dash(c.reliable_down, 0))}
+          {row('level', 'ارتقى مستوى', (c, d) => (d === 'overall' ? '·' : dash(c.level_up, 0)))}
+          {row('rater', <>تقدير المدير، قبل ← بعد{raterOff && <RaterOff />}</>, (c) => (c.rater?.n ? `${dash(c.rater.pre)} ← ${dash(c.rater.post)} (${c.rater.n})` : '·'))}
+          {some((c) => c.response_shift != null) && row('shift', 'انزياح الاستجابة', (c) => <bdi dir="ltr">{sign(c.response_shift)}</bdi>)}
+          {row('alpha', 'الثبات المستعمل (ألفا)', (c, d) => (d === 'overall' ? (src.overall ? alphaOf(src.overall, 'افتراضي') : '·') : alphaOf(src[d], `افتراضي ${dash(r.config?.rci_reliability)} (لدينا ${src[d]?.n || 0})`)))}
+        </tbody>
       </table></TableWrap>
-      <><p className="la-muted">الحكم على الفرد بالمؤشر الكلي، والأطر منفردة وصف.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>متوسط الأطر الثلاثة بأسئلتها كلها، فخطأ قياسه أصغر بكثير من خطأ الإطار المنفرد. لذلك يُحكم على الفرد بالمؤشر الكلي، وتبقى الأطر منفردة وصفًا للفرد وحكمًا إحصائيًا للدفعة.</p></details></>
+      <button type="button" className="stg-act im-all" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'اكتفِ بالفرق والأحكام' : 'اعرض بقية المقاييس'}</button>
+      <details className="im-how"><summary>كيف يُحسب هذا؟</summary>
+        <p>المقارنة بالجوانب المشتركة بين النموذجين فقط وبأوزان نموذج التسكين. انزياح الاستجابة الموجب يعني أن المشاركين قدّروا ممارستهم في البداية أعلى مما يرونها اليوم، وهو سبب الاعتماد على القياس الرجعي وتقدير المدير لا على الفرق الذاتي.</p>
+        <p>المؤشر الكلي متوسط الأطر الثلاثة بأسئلتها كلها، فخطأ قياسه أصغر بكثير من خطأ الإطار المنفرد. لذلك يُحكم على الفرد بالمؤشر الكلي، وتبقى الأطر منفردة وصفًا للفرد وحكمًا إحصائيًا للدفعة. وثباته الافتراضي بمعادلة Spearman و Brown.</p>
+      </details>
     </section>
   );
 }
@@ -120,13 +103,13 @@ function Overall({ o }) {
 function Transfer({ rows }) {
   if (!rows?.length) return null;
   return (
-    <section className="la-card">
-      <h3>انتقال التعلم إلى العمل</h3>
-      <TableWrap><table className="la-table" tabIndex={0} aria-label="انتقال التعلم إلى العمل">
-        <thead><tr><th>البند</th><th>العدد</th><th>موافقون</th><th>المتوسط من 4</th></tr></thead>
-        <tbody>{rows.map((t) => <tr key={t.code}><td>{t.text}</td><td>{dash(t.n, 0)}</td><td>{t.agree_pct != null ? `${t.agree_pct}%` : '—'}</td><td>{dash(t.mean)}</td></tr>)}</tbody>
-      </table></TableWrap>
-      <p className="la-muted">بيئة التطبيق (Kirkpatrick المستوى 3): ضعف الدعم أو الفرص يفسّر غياب الأثر أحيانًا أكثر من جودة التدريب.</p>
+    <section>
+      <h2>انتقال التعلم إلى العمل</h2>
+      <p className="stg-m">بيئة التطبيق (Kirkpatrick المستوى 3): ضعف الدعم أو الفرص يفسّر غياب الأثر أحيانًا أكثر من جودة التدريب.</p>
+      <ul className="stg-rows im-said" role="list" aria-label="انتقال التعلم إلى العمل">{rows.map((t) => (
+        <li key={t.code}><b className="stg-v">{t.agree_pct != null ? `${t.agree_pct}%` : '·'}</b>
+          <p className="stg-n">{t.text}<small>يوافقون من {dash(t.n, 0)}، والمتوسط {dash(t.mean, '·')} من 4</small></p></li>
+      ))}</ul>
     </section>
   );
 }
@@ -137,16 +120,20 @@ function Reaction({ s }) {
   const qs = s.questions || [];
   const ratings = qs.filter((q) => q.type === 'rating'), texts = qs.filter((q) => q.type === 'text' && q.n);
   return (
-    <section className="la-card" aria-label="رأي المشاركين في أيام التدريب">
-      <h3>رأي المشاركين في أيام التدريب <small className="la-muted">· {s.n} إجابة</small></h3>
-      <TableWrap><table className="la-table" tabIndex={0} aria-label="تقديرات أيام التدريب">
-        <thead><tr><th>السؤال</th><th>العدد</th><th>المتوسط من 5</th><th>4 أو 5</th><th>التوزيع 1→5</th></tr></thead>
-        <tbody>{ratings.map((q) => <tr key={q.key}><td>{q.label}</td><td>{q.n}</td><td>{q.mean ?? '—'}</td><td>{q.top2_pct != null ? `${q.top2_pct}%` : '—'}</td><td dir="ltr">{[1, 2, 3, 4, 5].map((k) => q.dist?.[k] || 0).join(' · ')}</td></tr>)}</tbody>
-      </table></TableWrap>
+    <section className="stg-sec" aria-label="رأي المشاركين في أيام التدريب">
+      <h2>رأي المشاركين في أيام التدريب</h2>
+      <p className="stg-m">الإجابات {s.n}. رد الفعل (Kirkpatrick المستوى 1) يُغذّي تصميم الدفعة التالية ولا يُحكم به على أثر البرنامج.</p>
+      <ul className="stg-rows im-said has-dist" role="list" aria-label="تقديرات أيام التدريب">{ratings.map((q) => {
+        const dist = [1, 2, 3, 4, 5].map((k) => q.dist?.[k] || 0), top = Math.max(1, ...dist);
+        return (
+          <li key={q.key}><b className="stg-v">{q.mean ?? '·'}</b>
+            <p className="stg-n">{q.label}<small>المتوسط من 5، أجاب {q.n}{q.top2_pct != null && `، و${q.top2_pct}% أعطوا 4 أو 5`}</small></p>
+            <span className="im-dist" role="img" aria-label={`التوزيع من 1 إلى 5: ${dist.join('، ')}`}>{dist.map((n, i) => <i key={i} title={`${i + 1}: ${n}`}><u style={{ blockSize: `${(n / top) * 100}%` }} />{i + 1}</i>)}</span></li>
+        );
+      })}</ul>
       {texts.map((q) => (
-        <details key={q.key}><summary>{q.label} ({q.n})</summary><ul className="la-reqs">{(q.texts || []).map((t, i) => <li key={i}><span>«{t}»</span></li>)}</ul></details>
+        <details key={q.key} className="im-how"><summary>{q.label} ({q.n})</summary><ul className="im-quotes">{(q.texts || []).map((t, i) => <li key={i}>«{t}»</li>)}</ul></details>
       ))}
-      <p className="la-muted">رد الفعل (Kirkpatrick المستوى 1) يُغذّي تصميم الدفعة التالية ولا يُحكم به على أثر البرنامج.</p>
     </section>
   );
 }
@@ -155,51 +142,58 @@ function Reaction({ s }) {
 // والقصيرة بلا إجابة ممتدة: مكتسبات المستوى «لم تُقس» (not_measured من levelGainReport)
 const POST_FORM = { short: 'قصيرة', full: 'كاملة' };
 function PostForm({ p }) {
-  if (!p.post_at) return <small className="la-muted">·</small>;
+  if (!p.post_at) return '·';
   const unmeasured = p.post_form === 'short' && Object.values(p.level_gains || {}).some((g) => g?.not_measured);
-  return <>{POST_FORM[p.post_form || 'full']}{p.served_count != null && <small className="la-muted"> ({p.served_count} فقرة)</small>}
-    {unmeasured && <><br /><small className="la-muted">مكتسبات المستوى: {Object.values(p.level_gains).find((g) => g?.not_measured).text_ar}</small></>}</>;
+  return <>{POST_FORM[p.post_form || 'full']}{p.served_count != null && <small>{p.served_count} فقرة</small>}
+    {unmeasured && <small>مكتسبات المستوى: {Object.values(p.level_gains).find((g) => g?.not_measured).text_ar}</small>}</>;
 }
 
-function People({ list, onPerson, raterOff }) {
-  const rows = (list || []).filter((p) => p.baseline_at);
-  if (!rows.length) return null;
+// قبل ← بعد، والفرق، والحكم. الأدلة (مصادر الحكم وRCI) لمن يطلبها
+function Change({ x, why, small }) {
+  const [vl, vc] = verdictOf(x.verdict?.key);
   return (
-    <section className="la-card">
-      <h3>المشاركون</h3>
-      <TableWrap><table className="la-table" tabIndex={0} aria-label="أثر كل مشارك">
+    <>
+      <span className="im-pp">{dash(x.composite_pre, '·')} ← <b>{dash(x.composite_post, '·')}</b> <bdi dir="ltr" className="im-ch">{sign(x.change)}</bdi></span>
+      <small className="im-v" data-tone={vc || undefined}>{vl}</small>
+      {small}
+      {why && <small>{(x.verdict?.sources || []).map((s) => SOURCE[s]).join('، ') || 'لا مصدر'}{x.rci != null && <>، <bdi dir="ltr">RCI {x.rci}</bdi></>}</small>}
+    </>
+  );
+}
+
+const PAGE = 12;
+function People({ list, onPerson, raterOff }) {
+  const [why, setWhy] = useState(false);
+  const [all, setAll] = useState(false);
+  // من له القياسان أولًا، فالمقارنة هي المطلوبة هنا
+  const rows = (list || []).filter((p) => p.baseline_at).sort((a, b) => Number(!!b.post_at) - Number(!!a.post_at));
+  if (!rows.length) return null;
+  const shown = all ? rows : rows.slice(0, PAGE);
+  return (
+    <section className="stg-sec">
+      <div className="stg-h"><h2>كل مشارك</h2><button type="button" className="stg-act" aria-pressed={why} onClick={() => setWhy(!why)}>{why ? 'أخفِ أدلة الحكم' : 'اعرض أدلة الحكم'}</button></div>
+      <TableWrap><table className={`im-people${why ? ' is-why' : ''}`} tabIndex={0} aria-label="أثر كل مشارك">
         <thead><tr><th>المشارك</th><th>الكلي</th>{DIMS.map((d) => <th key={d}>{DIM[d]}</th>)}<th>صيغة البعدي</th><th>المقيّمون{raterOff && <RaterOff />}</th></tr></thead>
-        <tbody>{rows.map((p) => (
+        <tbody>{shown.map((p) => (
           <tr key={p.id} className="la-click" tabIndex={0} onClick={() => onPerson(p.id)} onKeyDown={(e) => { if (e.key === 'Enter') onPerson(p.id); }}>
-            <td><b>{p.full_name}</b><br /><small className="la-muted">{p.organization || ''}{p.forms?.[0] && ` · نموذج ${p.forms[0]}${p.forms[1] ? ` ← ${p.forms[1]}` : ''}`}</small></td>
-            <td>{p.overall ? (() => {
-              const [vl, vc] = verdictOf(p.overall.verdict?.key);
-              return <><b>{dash(p.overall.composite_pre)} ← {dash(p.overall.composite_post)}</b> <small>{sign(p.overall.change)}</small>
-                <br /><span className={`la-chip ${vc}`}>{vl}</span>
-                <br /><small className="la-muted">{(p.overall.verdict?.sources || []).map((s) => SOURCE[s]).join('، ') || 'لا مصدر'} · RCI {dash(p.overall.rci)}</small></>;
-            })() : <small className="la-muted">·</small>}</td>
-            {DIMS.map((d) => {
-              const x = p.dimensions?.find((y) => y.dimension === d);
-              // زوج أداتاه غير متطابقتين: لا أرقام، وسبب واحد في خلية الإطار الأول
-              if (p.comparable === false) return <td key={d}>{d === DIMS[0] ? <><span className="la-chip">غير قابل للمقارنة</span><br /><small className="la-muted">{p.reason}{p.baseline_key && p.post_key ? ` (${p.baseline_key} ← ${p.post_key})` : ''}</small></> : <small className="la-muted">·</small>}</td>;
-              if (!x) return <td key={d}><small className="la-muted">{p.post_at ? '·' : 'لم يُجرِ البعدي'}</small></td>;
-              const [vl, vc] = verdictOf(x.verdict?.key);
-              return (
-                <td key={d}>
-                  <b>{x.composite_pre ?? '·'} ← {x.composite_post ?? '·'}</b> <small>{sign(x.change)}</small>
-                  {x.pre?.level && x.post?.level && x.pre.level !== x.post.level && <><br /><small>{LVL[x.pre.level]} ← {LVL[x.post.level]}</small></>}
-                  <br /><span className={`la-chip ${vc}`}>{vl}</span>
-                  <br /><small className="la-muted">{(x.verdict?.sources || []).map((s) => SOURCE[s]).join('، ') || 'لا مصدر'}{x.rci != null && ` · RCI ${x.rci}`}</small>
-                </td>
-              );
-            })}
-            <td><PostForm p={p} /></td>
-            <td>{p.raters_invited ? `${p.raters_done || 0}/${p.raters_invited}` : '—'}</td>
+            <td className="im-who"><b>{p.full_name}</b>{p.organization && <small>{p.organization}</small>}{why && p.forms?.[0] && <small>نموذج {p.forms[0]}{p.forms[1] ? ` ← ${p.forms[1]}` : ''}</small>}</td>
+            {p.post_at || p.overall || p.dimensions?.length ? <>
+              <td data-label="الكلي">{p.overall ? <Change x={p.overall} why={why} /> : '·'}</td>
+              {/* زوج أداتاه غير متطابقتين: لا أرقام، وسبب واحد مكان الأطر الثلاثة */}
+              {p.comparable === false ? <td colSpan={DIMS.length} className="im-no">غير قابل للمقارنة<small>{p.reason}{p.baseline_key && p.post_key ? ` (${p.baseline_key} ← ${p.post_key})` : ''}</small></td> : DIMS.map((d) => {
+                const x = p.dimensions?.find((y) => y.dimension === d);
+                const up = x?.pre?.level && x.post?.level && x.pre.level !== x.post.level;
+                return <td key={d} data-label={DIM[d]}>{x ? <Change x={x} why={why} small={up && <small className="im-pp">{LVL[x.pre.level]} ← {LVL[x.post.level]}</small>} /> : '·'}</td>;
+              })}
+              <td className="im-aux" data-label="صيغة البعدي"><PostForm p={p} /></td>
+            </> : <td colSpan={DIMS.length + 2} className="im-no">لم يُجرِ البعدي</td>}
+            <td className="im-aux" data-label="المقيّمون">{p.raters_invited ? `${p.raters_done || 0}/${p.raters_invited}` : '·'}</td>
           </tr>
         ))}</tbody>
       </table></TableWrap>
-      {raterOff && <p className="la-muted" role="note">{RATER_OFF_AR}</p>}
-      <><p className="la-muted">«تغير مؤكد» يحتاج مصدرين أحدهما خارجي.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>الحكم بالتثليث: «تغير مؤكد» يتطلب مصدرين على الأقل أحدهما خارجي غير مبني على التذكر: الاختبار بتغير موثوق، أو دليل المشروع المعتمد، أو تقدير المدير نفسه قبل البرنامج وبعده. تقدير المدير بأثر رجعي وحده يرفع الحكم إلى «مؤشرات أولية» فقط.</p></details></>
+      {rows.length > shown.length && <button type="button" className="stg-act" onClick={() => setAll(true)}>اعرض الباقين ({rows.length - shown.length})</button>}
+      {raterOff && <p className="stg-note" role="note">{RATER_OFF_AR}</p>}
+      <details className="im-how"><summary>متى يكون التغير مؤكدًا؟</summary><p>الحكم بالتثليث: «تغير مؤكد» يتطلب مصدرين على الأقل أحدهما خارجي غير مبني على التذكر: الاختبار بتغير موثوق، أو دليل المشروع المعتمد، أو تقدير المدير نفسه قبل البرنامج وبعده. تقدير المدير بأثر رجعي وحده يرفع الحكم إلى «مؤشرات أولية» فقط.</p></details>
     </section>
   );
 }
@@ -230,21 +224,21 @@ export function RatersQueue({ canWrite, onPerson }) {
     load();
   };
   return (
-    <section className="la-card" ref={ref} data-raters-queue aria-label="مقيّمون ينتظرون التأكيد">
-      <h3>مقيّمون ينتظرون التأكيد ({list.length})</h3>
-      <ul className="la-list">
+    <section className="im-raters" ref={ref} data-raters-queue aria-label="مقيّمون ينتظرون التأكيد">
+      <h2>{countAr(list.length, 'مقيّم واحد ينتظر التأكيد', 'مقيّمان ينتظران التأكيد', 'مقيّمين ينتظرون التأكيد', 'مقيّمًا ينتظرون التأكيد')}</h2>
+      <ul className="stg-rows" role="list">
         {list.map((r) => (
-          <li key={r.id} className="la-row between">
-            <span><button type="button" className="link" onClick={() => onPerson?.(r.participant_id)}>{r.participant || 'مشارك'}</button> · {r.full_name || r.email} · {r.relation_ar}
-              <small className="la-muted"> {r.no_confirmer ? 'لا مؤكِّد له' : 'تجاوز مهلة التأكيد'}{r.flags_ar?.length ? ` · ${r.flags_ar.join('، ')}` : ''}</small></span>
-            {canWrite && <span className="la-row">
-              <button type="button" className="btn-sm primary" disabled={busy === r.id} onClick={() => act(r, 'confirm')}>أكّد</button>
-              <button type="button" className="btn-sm" disabled={busy === r.id} aria-expanded={rejecting === r.id} onClick={() => { setRejecting(rejecting === r.id ? null : r.id); setReason(''); }}>لا يُعتمد</button>
+          <li key={r.id}>
+            <p className="stg-n">{r.full_name || r.email}<small>{r.relation_ar}، رشّحه <button type="button" className="im-by" onClick={() => onPerson?.(r.participant_id)}>{r.participant || 'مشارك'}</button></small></p>
+            <p className="stg-late">{r.no_confirmer ? 'لا مؤكِّد له' : 'تجاوز مهلة التأكيد'}{r.flags_ar?.length > 0 && <small>{r.flags_ar.join('، ')}</small>}</p>
+            {canWrite && <span className="stg-line-acts">
+              <button type="button" className="stg-act" disabled={busy === r.id} onClick={() => act(r, 'confirm')}>أكّد</button>
+              <button type="button" className="stg-act quiet" disabled={busy === r.id} aria-expanded={rejecting === r.id} onClick={() => { setRejecting(rejecting === r.id ? null : r.id); setReason(''); }}>لا يُعتمد</button>
             </span>}
-            {canWrite && rejecting === r.id && <form className="la-row" onSubmit={(e) => { e.preventDefault(); act(r, 'reject'); }}>
+            {canWrite && rejecting === r.id && <form className="im-why" onSubmit={(e) => { e.preventDefault(); act(r, 'reject'); }}>
               <input dir="auto" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="سبب عدم الاعتماد، يصل المشارك" aria-label="سبب عدم الاعتماد، يصل المشارك" autoFocus />
-              <button type="submit" className="btn-sm" disabled={busy === r.id || !reason.trim()}>أرسل</button>
-              <button type="button" className="btn-sm" onClick={() => { setRejecting(null); setReason(''); }}>إلغاء</button>
+              <button type="submit" className="stg-act" disabled={busy === r.id || !reason.trim()}>أرسل</button>
+              <button type="button" className="stg-act quiet" onClick={() => { setRejecting(null); setReason(''); }}>إلغاء</button>
             </form>}
           </li>
         ))}
@@ -253,15 +247,46 @@ export function RatersQueue({ canWrite, onPerson }) {
   );
 }
 
-export default function Impact({ orgs, onPerson, onCapstone, catalog, reload, canWrite, f360 }) {
+// من أجرى القياس: أربعة أرقام في سطر
+function Counts({ r }) {
+  const c = r.counts || {};
+  return (
+    <dl className="im-nums">
+      <div data-metric="registered"><dt><MetricLabel k="registered" /></dt><dd>{dash(metricValue(r.metrics, 'registered'), 0)}</dd></div>
+      <div><dt>أجروا المبدئي</dt><dd>{dash(c.baseline, 0)}</dd></div>
+      <div><dt>أجروا البعدي</dt><dd>{dash(c.post, 0)}</dd></div>
+      <div><dt>أكملوا القياسين</dt><dd>{dash(c.paired, 0)}</dd></div>
+    </dl>
+  );
+}
+
+const GLOSSARY_ID = 'metrics-glossary';
+
+export default function Impact({ section = 'impact', orgs, onPerson, onCapstone, onTrack, onStatus, onOrg, onTab, catalog, reload, canWrite, f360 }) {
   // false صراحة وحده يُظهر الشارة: مفاتيح لم تُقرأ بعد (null) لا تُعلَّم بها الأعمدة
   const raterOff = f360 === false;
   const { toast } = useUI();
   const [org, setOrg] = useState('');
   const [r, setR] = useState(null);
-  const load = useCallback(() => { setR(null); L('admin.impact', org ? { organization_id: org } : {}).then(setR); }, [org]);
-  useEffect(() => { load(); }, [load]);
+  // التبويب من الرابط نفسه، والجهة المختارة تبقى بالتنقل بين التبويبات
+  const on = tabOf(section, readQuery());
+  const load = useCallback(() => {
+    let live = true;
+    setR(null);
+    L('admin.impact', org ? { organization_id: org } : {}).catch((e) => ({ success: false, message: e?.message })).then((x) => live && setR(x));
+    return () => { live = false; };
+  }, [org]);
+  useEffect(() => load(), [load]);
   const post = (catalog?.instruments || []).filter((i) => i.kind === 'post');
+  const postOff = !!catalog?.success && !post.some((i) => i.active);
+  const go = (key) => { const [, , tab, query] = [...TABS, RULES].find((t) => t[0] === key); navigate({ ctx: 'leaders', tab, query }); };
+  const glossary = () => {
+    const el = document.getElementById(GLOSSARY_ID);
+    if (!el) return;
+    el.open = true;
+    el.querySelector('summary')?.focus({ preventScroll: true });
+    el.scrollIntoView({ block: 'start' });
+  };
 
   // تقرير الأثر النهائي بالهوية، يُحفظ PDF من نافذة الطباعة
   const printReport = async () => {
@@ -276,34 +301,36 @@ export default function Impact({ orgs, onPerson, onCapstone, catalog, reload, ca
     } catch { win.close(); toast(DOC_EXPORT_FAILED_AR); }
   };
 
-  if (!r) return <Spinner />;
-  if (!r.success) return <div className="la-err" role="alert">{r.message}</div>;
+  const ok = r?.success;
   return (
     <>
-      <div className="la-row between la-ov-bar">
-        <span className="la-muted">{org ? 'جهة واحدة' : 'كل الجهات'}</span>
-        <div className="la-row">
-          <button className="btn-sm" onClick={printReport}>تقرير الأثر PDF</button>
-          <OrgSelect orgs={orgs} value={org} onChange={setOrg} />
-        </div>
-      </div>
-      <RatersQueue canWrite={canWrite} onPerson={onPerson} />
-      {catalog?.success && !post.some((i) => i.active) && (
-        <div className="la-note">القياس البعدي غير مفعّل بعد: {post.map((i) => i.key).join('، ') || 'لا أداة'}. راجع أسئلته في «أسئلة القياس» ثم فعّله، فيظهر للمشاركين حين يصلون إلى مرحلة التقييم.</div>
-      )}
-      <div className="stats-grid">
-        <div className="stat-card" data-metric="registered"><div className="stat-label"><MetricLabel k="registered" /></div><div className="stat-value">{dash(metricValue(r.metrics, 'registered'), 0)}</div></div>
-        <div className="stat-card"><div className="stat-label">أجروا المبدئي</div><div className="stat-value">{dash(r.counts?.baseline, 0)}</div></div>
-        <div className="stat-card"><div className="stat-label">أجروا البعدي</div><div className="stat-value">{dash(r.counts?.post, 0)}</div></div>
-        <div className="stat-card"><div className="stat-label">أزواج للمقارنة</div><div className="stat-value s-replied">{dash(r.counts?.paired, 0)}</div></div>
-      </div>
-      {r.counts?.paired > 0 ? <Cohort r={r} raterOff={raterOff} /> : <section className="la-card"><p className="la-muted">لا أزواج بعد: تظهر المقارنة حين يُتم مشارك القياسين.</p></section>}
-      {r.counts?.paired > 0 && <Overall o={r.overall} />}
-      <Transfer rows={r.transfer} />
-      <Reaction s={r.reaction} />
-      <Outcomes org={org} onOpen={onCapstone} />
-      <People list={r.participants} onPerson={onPerson} raterOff={raterOff} />
-      {catalog?.success && <Settings model={catalog.placement_model?.[0]} running={catalog.running_cohort} canWrite={canWrite} onSaved={() => { reload(); load(); }} />}
+      <ImpactHead r={r} postOff={postOff} orgs={orgs} org={org} setOrg={setOrg} on={on} onTab={go} onReport={printReport} onRetry={load} onGlossary={glossary} onAssessment={() => onTab('assessment')} />
+      <StagePage className="im-pg">
+        {on === 'measure' && <>
+          <RatersQueue canWrite={canWrite} onPerson={onPerson} />
+          {!r && <Loading />}
+          {ok && <>
+            {postOff && <p className="stg-m im-lead">القياس البعدي غير مفعّل بعد: {post.map((i) => i.key).join('، ') || 'لا أداة'}. راجع أسئلته في «أسئلة القياس» ثم فعّله، فيظهر للمشاركين حين يصلون إلى مرحلة التقييم.</p>}
+            {r.caution && r.counts?.paired > 0 && <p className="stg-m im-lead" role="note">{r.caution}</p>}
+            <Counts r={r} />
+            {r.counts?.paired > 0 && <Cohort r={r} raterOff={raterOff} />}
+            <People list={r.participants} onPerson={onPerson} raterOff={raterOff} />
+          </>}
+        </>}
+        {(on === 'path' || on === 'levels') && <Analytics key={org} view={on} org={org} orgs={orgs} onTrack={onTrack} onStatus={onStatus} onOrg={onOrg} onTab={onTab} />}
+        {on === 'initiatives' && <Outcomes org={org} onOpen={onCapstone} />}
+        {on === 'voice' && <>
+          {!r && <Loading />}
+          {ok && !r.transfer?.length && !r.reaction?.n && <Empty title="لا إجابات بعد" hint="تظهر هنا آراء المشاركين في أيام التدريب، وانتقال ما تعلموه إلى العمل." />}
+          {ok && <Transfer rows={r.transfer} />}
+          {ok && <Reaction s={r.reaction} />}
+          <SusPanel />
+        </>}
+        {on === 'rules' && !catalog && <Loading />}
+        {on === 'rules' && catalog && !catalog.success && <LoadError message={catalog.message} onRetry={reload} />}
+        {on === 'rules' && catalog?.success && <Settings model={catalog.placement_model?.[0]} running={catalog.running_cohort} canWrite={canWrite} onSaved={() => { reload(); load(); }} />}
+        <MetricsGlossary />
+      </StagePage>
     </>
   );
 }

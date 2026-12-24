@@ -37,7 +37,9 @@ export function useRead(action, n) {
 }
 
 const Unmeasured = () => <span className="la-muted">{SCORECARD_AR.unmeasured}</span>;
-const Delta = ({ x }) => (x ? <><bdi dir="ltr">{SCORECARD_AR.points(x.delta)}</bdi> <small className="la-muted">{SCORECARD_AR.n(x.n)}</small></> : <Unmeasured />);
+// الإشارة والرقم معزولان، والمعدود بعدهما في سطر عربي
+const Points = ({ d }) => { const [v, unit] = SCORECARD_AR.points(d).split(' '); return <><bdi dir="ltr">{v}</bdi> {unit}</>; };
+const Delta = ({ x }) => (x ? <><Points d={x.delta} /> <small className="la-muted">{SCORECARD_AR.n(x.n)}</small></> : <Unmeasured />);
 const Pct = ({ v }) => <bdi dir="ltr">{v}%</bdi>;
 
 function Th({ k }) {

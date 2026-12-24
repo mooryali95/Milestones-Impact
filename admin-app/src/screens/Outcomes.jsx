@@ -4,9 +4,10 @@
 // بجانب قياس كفاءات القائد قبل البرنامج وبعده: مبادرات التخرج المعتمدة،
 // وتنفيذها، وما تحقق من منافعها بأرقام يؤكدها رعاتها. الأرقام كلها من
 // ملخص المتابعة على الخادم، فلا حساب هنا.
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { L, date } from '../leaders.js';
-import { Spinner } from '../ui.jsx';
+import { Empty, LoadError } from '../ui.jsx';
+import { Loading } from './ImpactStage.jsx';
 import { CHECKPOINT_STATUS_AR } from '../../../supabase/functions/leaders-api/tracking.js';
 import { INITIATIVE_MOVE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import TableWrap from '../TableWrap.jsx';
@@ -44,40 +45,44 @@ export function TrackingPanel({ t }) {
   );
 }
 
-// المحفظة: كل المبادرات المعتمدة أو مبادرات جهة واحدة
+// المحفظة: كل المبادرات المعتمدة أو مبادرات جهة واحدة (تبويب «المبادرات» في الأثر والتحليل)
 export default function Outcomes({ org, onOpen }) {
   const [r, setR] = useState(null);
-  useEffect(() => { setR(null); L('admin.outcomes', org ? { organization_id: org } : {}).then(setR); }, [org]);
-  if (!r) return <Spinner />;
-  if (!r.success) return <div className="la-err" role="alert">{r.message}</div>;
+  const load = useCallback(() => {
+    let live = true;
+    setR(null);
+    L('admin.outcomes', org ? { organization_id: org } : {}).catch((e) => ({ success: false, message: e?.message })).then((x) => live && setR(x));
+    return () => { live = false; };
+  }, [org]);
+  useEffect(() => load(), [load]);
+  if (!r) return <Loading />;
+  if (!r.success) return <LoadError message={r.message} onRetry={load} />;
   const t = r.totals || {};
+  if (!t.approved) return <Empty title="لا مبادرات معتمدة بعد" hint="تظهر هنا المبادرات بعد اعتمادها، وتنفيذها، وما تحقق من منافعها." />;
   return (
-    <section className="la-card">
-      <h3>أثر المبادرات <small className="la-muted">· المستوى الرابع: نتائج الجهة</small></h3>
-      <p className="la-muted">مبادرات التخرج المعتمدة وتنفيذها بعد البرنامج. الخطة من الوثيقة المعتمدة، والفعلي من تحديثات القادة الشهرية، ويؤكد الرعاة أرقام مراجعتي اليوم 90 و180.</p>
-      {!t.approved ? <p className="la-muted">لا مبادرات معتمدة بعد.</p> : (
-        <>
-          <div className="stats-grid">
-            <div className="stat-card"><div className="stat-label">مبادرات معتمدة</div><div className="stat-value">{t.approved}</div></div>
-            <div className="stat-card"><div className="stat-label">تتابع تنفيذها</div><div className="stat-value">{t.reporting}</div></div>
-            <div className="stat-card"><div className="stat-label">معالم في موعدها</div><div className="stat-value">{pct(t.on_time)}</div></div>
-            <div className="stat-card"><div className="stat-label">تحقق المنافع</div><div className="stat-value s-replied">{pct(t.realization)}</div></div>
-            <div className="stat-card"><div className="stat-label">مراجعات أكّدها الرعاة</div><div className="stat-value">{t.verified}</div></div>
-          </div>
-          <p>{Object.entries(t.health).map(([k, n]) => <span key={k} className={`la-chip ${HEALTH_CHIP[k] || ''}`}>{r.health[k]}: {n}</span>)}</p>
-          <TableWrap><table className="la-table">
-            <thead><tr><th>المبادرة</th><th>القائد</th><th>الجهة</th><th>الحالة</th><th>في موعدها</th><th>تحقق المنافع</th><th>اليوم</th></tr></thead>
-            <tbody>{r.initiatives.map((x) => (
-              <tr key={x.archive_id || x.participant_id}>
-                <td><button className="la-link" onClick={() => onOpen(x.participant_id)}>{x.initiative || 'بلا اسم'}</button>{x.archive_id && <> <span className="la-chip">{INITIATIVE_MOVE_AR.previousTag}</span></>}</td>
-                <td>{x.full_name}</td><td>{x.organization || '·'}</td>
-                <td>{x.summary ? <span className={`la-chip ${HEALTH_CHIP[x.summary.health] || ''}`}>{x.summary.health_title}</span> : '·'}</td>
-                <td>{pct(x.summary?.milestones.on_time)}</td><td>{pct(x.summary?.benefits.realization)}</td><td>{x.summary?.day ?? '·'}</td>
-              </tr>
-            ))}</tbody>
-          </table></TableWrap>
-        </>
-      )}
+    <section aria-label="أثر المبادرات">
+      <h2>أثر المبادرات</h2>
+      <p className="stg-m im-lead">مبادرات التخرج المعتمدة وتنفيذها بعد البرنامج. الخطة من الوثيقة المعتمدة، والفعلي من تحديثات القادة الشهرية، ويؤكد الرعاة أرقام مراجعتي اليوم 90 و180.</p>
+      <dl className="im-nums">
+        <div><dt>مبادرات معتمدة</dt><dd>{t.approved}</dd></div>
+        <div><dt>تتابع تنفيذها</dt><dd>{t.reporting}</dd></div>
+        <div><dt>معالم في موعدها</dt><dd>{pct(t.on_time)}</dd></div>
+        <div><dt>تحقق المنافع</dt><dd>{pct(t.realization)}</dd></div>
+        <div><dt>مراجعات أكّدها الرعاة</dt><dd>{t.verified}</dd></div>
+      </dl>
+      <p className="im-health">{Object.entries(t.health || {}).map(([k, n]) => <span key={k} data-tone={HEALTH_CHIP[k] || undefined}>{r.health[k]} <b>{n}</b></span>)}</p>
+      <ul className="stg-rows im-inis" role="list" aria-label="المبادرات المعتمدة">{r.initiatives.map((x) => {
+        const s = x.summary;
+        return (
+          <li key={x.archive_id || x.participant_id}>
+            <p className="stg-n"><button type="button" className="stg-open" onClick={() => onOpen(x.participant_id)}>{x.initiative || 'بلا اسم'}</button>
+              <small>{x.full_name}{x.organization && `، ${x.organization}`}{x.archive_id && `، ${INITIATIVE_MOVE_AR.previousTag}`}</small></p>
+            <p className="im-hl" data-tone={(s && HEALTH_CHIP[s.health]) || undefined}>{s ? s.health_title : 'لا متابعة مسجلة'}{s?.day != null && <small>اليوم {s.day} من الاعتماد</small>}</p>
+            {s && <p className="im-pc"><b>{pct(s.milestones.on_time)}</b><small>في موعدها</small></p>}
+            {s && <p className="im-pc"><b>{pct(s.benefits.realization)}</b><small>تحقق المنافع</small></p>}
+          </li>
+        );
+      })}</ul>
     </section>
   );
 }

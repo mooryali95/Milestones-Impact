@@ -38,7 +38,6 @@ const PlatformHealth = lazyRetry(() => import('./PlatformHealth.jsx'));
 const AppSettings = lazyRetry(() => import('./AppSettings.jsx'));
 const Feedback360 = lazyRetry(() => import('./Feedback360.jsx'));
 const Insight = lazyRetry(() => import('./Insight.jsx'));
-const Analytics = lazyRetry(() => import('./Analytics.jsx'));
 // «المساعد الذكي» بتبويباته الداخلية الثلاثة، وكل شاشة فيه تُحمَّل عند أول فتح لتبويبها (AiHub.jsx)
 const AiHub = lazyRetry(() => import('./AiHub.jsx'));
 const MasterBookScreen = lazyRetry(() => import('./MasterBookScreen.jsx'));
@@ -62,11 +61,13 @@ export { TABS };
 // لغة الصفحات الداخلية (calm.css): كل قسم إلا ما له تصميمه: الرئيسية وما بابه منها، وقائمة المشاركين، ولوحة السبرنتات
 const FILE_TABS = new Set(['participants', 'orgs', 'capstones', 'experts', 'payments', 'programs', 'tracks']);
 // ما صُمِّم رأسه مشهدًا (Stage.jsx) يأخذ عرض الشاشة كله
-const STAGE_TABS = new Set(['overview', 'payments', 'experts', 'activities', 'certs']);
+const STAGE_TABS = new Set(['overview', 'payments', 'experts', 'activities', 'certs', 'impact', 'analytics']);
 // قائمة المبادرات وحدها بالمشهد، والمبادرة المفتوحة بتخطيطها
 const calmBody = (tab, person, board) => !board && !['overview', 'payments', WAITING_TAB, STUCK_TAB].includes(tab) && (tab !== 'participants' || !!person);
 // تحتاج كتالوج المنهجية (admin.catalog)، فيُحمَّل عند أول فتح لأحدها
-const NEEDS_CATALOG = new Set(['tracks', 'journey', 'content', 'assessment', 'levels', 'handbook', 'impact']);
+const NEEDS_CATALOG = new Set(['tracks', 'journey', 'content', 'assessment', 'levels', 'handbook']);
+const IMPACT_TABS = new Set(['impact', 'analytics']);
+const pageOf = (tab) => (IMPACT_TABS.has(tab) ? 'impact' : tab);
 // عنوان الترويسة والمستند للقسم: اسمه في الأقسام نفسه، و«تطبيق القادة» لقسم غير معروف
 export const sectionTitle = (tab) => TAB_LABEL[tab] || 'تطبيق القادة';
 // التبويب والمعرّف من عنوان الصفحة: #/leaders/participants/<id> · orgs/<id> · tracks/<key> · capstones/<id>
@@ -119,7 +120,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
     const r = await L('admin.catalog', programId ? { program_id: programId } : {});
     if (wantPid.current === programId) setCatalog(r);
   }, [programId]);
-  useEffect(() => { if (NEEDS_CATALOG.has(tab) && !catalog) loadCatalog(); }, [tab, catalog, loadCatalog]);
+  useEffect(() => { if ((NEEDS_CATALOG.has(tab) || IMPACT_TABS.has(tab)) && !catalog) loadCatalog(); }, [tab, catalog, loadCatalog]);
   // البرنامج المختار في «الرحلة والمتطلبات» في الرابط (P9): ‎#/leaders/journey/<البرنامج>‎، فالتحديث وزر الرجوع والرابط
   // المنسوخ تفتح البرنامج نفسه. الرابط مصدره الوحيد، وتغيّره يعيد تحميل الكتالوج له
   const journeyPid = tab === 'journey' ? route.id || null : undefined;
@@ -170,9 +171,8 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   else if (tab === STUCK_TAB) body = <StuckScreen canWrite={canWrite} onPerson={openPerson} />;
   else if (tab === 'participants') body = <Participants key={status} orgs={orgData?.orgs || []} canWrite={canWrite} personId={person} onOpen={(id) => (id ? navPerson(id) : at('participants'))} initialStatus={status} />;
   else if (tab === 'insight') body = <Insight onPerson={openPerson} onExpert={(id) => navigate({ ctx: 'leaders', tab: 'experts', id })} onTab={go} />;
-  // التحليل العام قسم مستقل في «الأثر» (المرحلة 6)، بعد أن كان يُرسم تحت الرؤية الشاملة: الوحدة نفسها بلا نسخة ثانية
-  else if (tab === 'analytics') body = <Analytics orgs={orgData?.orgs || []} onTrack={openTrack} onStatus={byStatus} onOrg={openOrg} onTab={go} />;
-  else if (tab === 'impact') body = <Impact {...meth} f360={flags ? flags.f360 : undefined} orgs={orgData?.orgs || []} onPerson={openPerson} onCapstone={(id) => { at('capstones', id); window.scrollTo({ top: 0 }); }} />;
+  // «قياس الأثر» و«التحليل العام» بابان لصفحة واحدة: التبويب من الرابط، والجهة المختارة تبقى بينهما
+  else if (IMPACT_TABS.has(tab)) body = <Impact {...meth} section={tab} f360={flags ? flags.f360 : undefined} orgs={orgData?.orgs || []} onPerson={openPerson} onCapstone={(id) => { at('capstones', id); window.scrollTo({ top: 0 }); }} onTrack={openTrack} onStatus={byStatus} onOrg={openOrg} onTab={go} />;
   else if (tab === 'mail') body = <MailGallery canWrite={canWrite} />;
   else if (tab === 'mailcenter') body = <MailCenter canWrite={canWrite} isSuper={isSuper} onPerson={openPerson} view={route.id} onView={(v) => at('mailcenter', v === 'status' ? null : v)} />;
   else if (tab === 'health') body = <PlatformHealth canWrite={canWrite} orgs={orgData?.orgs || []} orgsLoaded={orgData != null} reloadOrgs={loadOrgs} />;
@@ -208,7 +208,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
       {/* عنوان الترويسة وعنوان المستند اسم القسم المفتوح (المرحلة 7)، واسم التطبيق فوقه سطرًا صغيرًا */}
       {/* الترويسة: العنوان وحده، والنطاق في عنوان المستند (تصور 2026-11-26، القسم العام البند 3) */}
       {/* مفتاحها القسم: التبديل بين الأقسام يعيد تركيبها فينتقل التركيز إلى h1 (PageHeader)، ولا يُسحب عند أول تحميل */}
-      <PageHeader key={tab} eyebrow="تطبيق القادة" title={sectionTitle(tab)} domain="leaders.sunkvalue.com" status={!canWrite ? 'عرض فقط' : null} />
+      <PageHeader key={pageOf(tab)} eyebrow="تطبيق القادة" title={sectionTitle(tab)} domain="leaders.sunkvalue.com" status={!canWrite ? 'عرض فقط' : null} />
       <div className="la-body">
         {hiddenOf(tab) && (
           <div className="ft-banner" role="status" data-testid="feature-hidden-banner">
@@ -216,7 +216,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
             <button type="button" className="btn-sm ghost" onClick={() => go('settings')}>أظهره من «الميزات قيد البناء»</button>
           </div>
         )}
-        <ScreenBoundary key={boardPid || tab}><Suspense fallback={<Spinner />}>{body}</Suspense></ScreenBoundary>
+        <ScreenBoundary key={boardPid || pageOf(tab)}><Suspense fallback={<Spinner />}>{body}</Suspense></ScreenBoundary>
       </div>
     </div>
     </SectionTitle.Provider>
