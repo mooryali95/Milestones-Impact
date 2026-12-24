@@ -155,7 +155,7 @@ export default function CohortWizard({ preset = {}, data, onClose }) {
               <dt>المواعيد</dt><dd>{[v.starts_on, v.ends_on].filter(Boolean).join(' إلى ') || 'لم تُحدد بعد'} · {COHORT_STATUS[v.status]}</dd>
             </dl>
             {left.length > 0 && <div data-testid="wiz-left"><b>يبقى بعد الإنشاء</b><ul className="wiz-left">{left.map((x) => <li key={x.key}>{x.title}<small>{x.detail}</small></li>)}</ul></div>}
-            <p className="la-muted">بعد الإنشاء يفتح ملف الدفعة وفيه رابط التسجيل وقائمة الجاهزية كاملة ومعها الجلسات، بزر لكل بند.</p>
+            <p className="la-muted">بعد الإنشاء يفتح ملف الدفعة وفيه {v.kind === 'org' && org?.status === 'active' ? 'رابط التسجيل و' : ''}قائمة الجاهزية كاملة ومعها الجلسات، بزر لكل بند.</p>
           </div>
         )}
 

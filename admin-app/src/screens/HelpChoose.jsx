@@ -13,10 +13,15 @@ export default function HelpChoose({ questions, advise, onUse, inUse }) {
   const [used, setUsed] = useState(/** @type {any} */ (null));
   const r = answered(questions, a) ? advise(a) : null;
   const use = (x) => { onUse(x); setUsed(x); setOpen(false); btn.current?.focus(); };
+  const kept = used && !open && inUse(used) ? `اخترت ${used.title}` : '';
+  // Escape يطوي الأسئلة وحدها، ولا يغلق النافذة التي حولها (onEscape يحترم preventDefault)
+  const esc = (e) => { if (e.key === 'Escape' && open) { e.preventDefault(); setOpen(false); btn.current?.focus(); } };
   return (
-    <div className="hc" data-testid="help-choose">
+    <div className="hc" data-testid="help-choose" onKeyDown={esc}>
       <button ref={btn} type="button" className="hc-open" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>ساعدني أختار</button>
-      <span className="hc-used" role="status">{used && !open && inUse(used) ? `اخترت ${used.title}` : ''}</span>
+      {kept && <span className="hc-used">{kept}</span>}
+      {/* منطقة ثابتة بسطر واحد: لو ظهرت مع نصها أو حملت الأزرار لم يقرأها قارئ الشاشة كما ينبغي */}
+      <span className="sr-only" role="status">{kept || (open && r?.pick ? `التوصية ${r.pick.title}` : '')}</span>
       {/* Enter في السؤال لا يرسل النموذج الذي حوله */}
       <div id={id} className="hc-body" hidden={!open} onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault(); }}>
         {open && questions.map((q) => (
@@ -27,15 +32,13 @@ export default function HelpChoose({ questions, advise, onUse, inUse }) {
             ))}
           </fieldset>
         ))}
-        <div role="status" className="hc-out">
-          {open && r && (
-            <>
-              {r.pick && <div className="hc-pick"><p><b>{r.pick.title}</b></p><p>{r.pick.why}</p><button type="button" className="btn-sm primary" onClick={() => use(r.pick)}>اختر هذا</button></div>}
-              {r.alt && <div className="hc-alt"><p>البديل {r.alt.title}</p><p>{r.alt.why}</p><button type="button" className="hc-open" onClick={() => use(r.alt)}>اختر البديل</button></div>}
-              {r.build && <p>{r.build}</p>}
-            </>
-          )}
-        </div>
+        {open && r && (
+          <div className="hc-out">
+            {r.pick && <div className="hc-pick"><p><b>{r.pick.title}</b></p><p>{r.pick.why}</p><button type="button" className="btn-sm primary" onClick={() => use(r.pick)}>اختر هذا</button></div>}
+            {r.alt && <div className="hc-alt"><p>البديل {r.alt.title}</p><p>{r.alt.why}</p><button type="button" className="hc-open" onClick={() => use(r.alt)}>اختر البديل</button></div>}
+            {r.build && <p>{r.build}</p>}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -63,36 +63,39 @@ export function templateAdvice({ who = 'mixed', weeks = '10', goal = 'full' }) {
   return { pick: each, alt: short };
 }
 
-/** البرنامج القائم الأقرب لدفعة جديدة. لا قائم يطابق: يُقال، ومعه القالب الذي يُنشأ منه
+/** البرنامج القائم الأقرب لدفعة جديدة. لا يُنسب للقائم إلا ما تقوله قائمته (عدد سبرنتاته ونسخته): مدده ومن يتلقاها قد
+ * تكون عُدّلت بعد القالب. والمنشور أولًا، فالبرنامج غير المنشور قد لا يقبل دفعة. ولا قائم يطابق: يُقال، ومعه القالب الذي يُنشأ منه
  * @param {{ who?: string, weeks?: string }} a @param {any[]} programs
  * @returns {{ pick: { program_id: string, title: string, why: string } | null, alt: { program_id: string, title: string, why: string } | null, build: string }} */
 export function programAdvice(a, programs = []) {
   const want = templateAdvice(a).pick;
-  const max = Math.floor((Number(a.weeks) * 7) / SPRINT_DAYS);
   const ready = programs.filter((p) => !p.archived_at && p.requirements > 0);
+  const live = (p) => !!p.versions?.length;
   const far = (p) => (p.sprints > 0 ? Math.abs(p.sprints - want.count) : Infinity);
-  // الأقرب عددًا، ثم المنشور، ثم الافتراضي
-  const rank = [...ready].sort((x, y) => (far(x) === far(y) ? 0 : far(x) - far(y)) || Number(!!y.versions?.length) - Number(!!x.versions?.length) || Number(!!y.is_default) - Number(!!x.is_default));
+  const by = (x, y) => Number(live(y)) - Number(live(x)) || (far(x) === far(y) ? 0 : far(x) - far(y))
+    || Number(!!x.draft_changed) - Number(!!y.draft_changed) || Number(!!y.is_default) - Number(!!x.is_default);
+  const rank = [...ready].sort(by);
+  const fit = (p) => (p.sprints == null ? 'تعذّرت قراءة عدد سبرنتاته الآن، فراجعه من لوحته.'
+    : p.sprints === 0 ? 'رحلته بمراحل لا بسبرنتات، فراجع مدتها من محررها.'
+      : p.sprints === want.count ? 'عدده هو الموصى به لهم. راجع مدته من لوحته.'
+        : `الموصى به لهم ${sprintsAr(want.count)}، وهذا ${p.sprints > want.count ? 'أكثر' : 'أقل'}.`);
   const row = (p) => ({
     program_id: p.id, title: p.sprints > 0 ? `«${p.name}»: ${sprintsAr(p.sprints)}` : `«${p.name}»`,
-    why: !(p.sprints > 0) ? 'رحلته بمراحل لا بسبرنتات، فراجع مدتها من محررها قبل أن تعتمده.'
-      : p.sprints === want.count ? want.why
-        : p.sprints > max ? `أطول من وقتك: المدة التي اخترتها تكفي ${sprintsAr(max)}.`
-          : `الموصى به لهم ${sprintsAr(want.count)}، وهذا ${p.sprints > want.count ? 'أطول' : 'أقصر'}.`,
+    why: [fit(p), !live(p) ? 'لم يُنشر بعد: أكمله وانشره من لوحته قبل الدفعة.' : p.draft_changed ? 'فيه تعديلات لم تُنشر، والدفعة تبدأ على آخر نسخة منشورة، فقد يختلف عددها.' : ''].filter(Boolean).join(' '),
   });
-  const exact = ready.some((p) => p.sprints === want.count);
+  const settled = ready.some((p) => p.sprints == null || (live(p) && p.sprints === want.count));
   return {
     pick: rank[0] ? row(rank[0]) : null, alt: rank[1] ? row(rank[1]) : null,
-    build: exact ? '' : `لا برنامج عندك بالعدد الموصى به. تنشئه من «+ برنامج جديد» بقالب ${want.title}.`,
+    build: settled ? '' : `لا برنامج منشور عندك بالعدد الموصى به. تنشئه من «+ برنامج جديد» بقالب ${want.title}.`,
   };
 }
 
 /** ما يبقى على الدفعة بعد إنشائها، من قائمة جاهزيتها نفسها (cohortReadiness) على ما اختاره المدير، قبل أن تُحفظ.
- * البرنامج ونسخته يثبتهما الإنشاء نفسه، والجلسات تُفحص بعده لأنها تُقرأ من الخادم
+ * البرنامج ونسخته يثبتهما الإنشاء نفسه، والالتحاق تقوله تنبيهات المعالج (wizardNotes) في الخطوة نفسها، والجلسات تُفحص بعده لأنها تُقرأ من الخادم
  * @param {{ v: any, cohorts?: any[], orgs?: any[], programs?: any[] }} d @returns {{ key: string, title: string, detail: string }[]} */
 export function leftAfterCreate({ v, cohorts = [], orgs = [], programs = [] }) {
   const adv = v.kind === 'org' ? orgs.find((o) => o.id === v.organization_id)?.default_advisor : null;
   const draft = { ...wizardBody(v), id: 'new', created_at: new Date().toISOString(), members: 0, pending_approval: 0, advisor_expert_id: adv?.id || null, advisor_name: adv?.full_name || null };
   return cohortReadiness({ cohort: draft, cohorts: [draft, ...cohorts], orgs, programs }).items
-    .filter((x) => itemMissing(x) && x.key !== 'program').map(({ key, title, detail }) => ({ key, title, detail }));
+    .filter((x) => itemMissing(x) && !['program', 'intake'].includes(x.key)).map(({ key, title, detail }) => ({ key, title, detail }));
 }

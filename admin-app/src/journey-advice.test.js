@@ -48,19 +48,34 @@ describe('برنامج الدفعة من القائم', () => {
     { id: 'five', name: 'القادة', requirements: 30, sprints: 5, versions: v },
     { id: 'three', name: 'المكثف', requirements: 30, sprints: 3, versions: v },
     { id: 'gone', name: 'مؤرشف', requirements: 30, sprints: 5, versions: v, archived_at: '2026-01-01' },
+    { id: 'blank', name: 'لم يُنشر', requirements: 23, sprints: 5, versions: [] },
     { id: 'empty', name: 'فارغ', requirements: 0, sprints: 5, versions: [] },
   ];
-  it('المطابق أولًا ثم الأقرب، بلا مؤرشف ولا فارغ', () => {
+  it('المنشور المطابق أولًا ثم الأقرب، بلا مؤرشف ولا فارغ', () => {
     expect(programAdvice({ who: 'mixed', weeks: '10' }, programs)).toMatchObject({ pick: { program_id: 'five' }, alt: { program_id: 'three' }, build: '' });
     expect(programAdvice({ who: 'start', weeks: '10' }, programs).pick?.program_id).toBe('three');
   });
   it('لا مطابق: يُقال، ومعه القالب الذي يُنشأ منه، والأطول من الوقت يُسمى', () => {
     const r = programAdvice({ who: 'mixed', weeks: '6' }, programs.filter((p) => p.id !== 'three'));
     expect(r.pick).toMatchObject({ program_id: 'five' });
-    expect(r.pick?.why).toContain('أطول من وقتك');
+    expect(r.pick?.why).toBe('الموصى به لهم 3 سبرنتات، وهذا أكثر.');
     expect(r.build).toContain('«مكثف»');
   });
-  it('برنامج بلا سبرنتات أو تعذّرت قراءة عددها لا تُنسب له مدة، وبلا برنامج لا توصية', () => {
+  it('غير المنشور لا يسبق منشورًا وإن طابق عدده، ويُقال إنه لم يُنشر', () => {
+    const r = programAdvice({ who: 'mixed', weeks: '10' }, programs.filter((p) => ['blank', 'three'].includes(p.id)));
+    expect(r.pick?.program_id).toBe('three');
+    expect(r.alt?.why).toContain('لم يُنشر بعد');
+    expect(r.build).toContain('«قيادي متكامل»');
+  });
+  it('تعديل لم يُنشر يُقال، لأن الدفعة تبدأ على آخر نسخة', () => {
+    expect(programAdvice({ who: 'mixed', weeks: '10' }, [{ ...programs[1], draft_changed: true }]).pick?.why).toContain('لم تُنشر');
+  });
+  it('تعذّر قراءة العدد لا يُقرأ «بلا سبرنتات» ولا يدعو إلى إنشاء برنامج ثان', () => {
+    const r = programAdvice({ who: 'mixed', weeks: '10' }, [{ ...programs[1], sprints: null }]);
+    expect(r.pick?.why).toContain('تعذّرت قراءة');
+    expect(r.build).toBe('');
+  });
+  it('برنامج بلا سبرنتات لا تُنسب له مدة، وبلا برنامج لا توصية', () => {
     expect(programAdvice({ who: 'mixed', weeks: '10' }, [programs[0]]).pick?.why).toContain('راجع مدتها');
     expect(programAdvice({ who: 'mixed', weeks: '10' }, [])).toMatchObject({ pick: null, alt: null });
   });
@@ -78,9 +93,10 @@ describe('ما يبقى بعد الإنشاء', () => {
     expect(keys({ kind: 'org', organization_id: 'o', starts_on: '2027-01-01', ends_on: '2027-06-01' })).toEqual(['members']);
   });
   it('بلا مواعيد ولا مستشار: كلها تُذكر', () => {
+    expect(leftAfterCreate({ v: { kind: 'individuals', program_id: 'p', status: 'open', ends_on: '2027-05-01' }, programs })[0].detail).toBe('تاريخ النهاية 2027-05-01 بلا تاريخ بداية');
     expect(keys({ kind: 'individuals' })).toEqual(['period', 'schedule', 'advisor', 'members']);
   });
-  it('المخطط لها لا تستقبل المسجلين، فيُذكر الالتحاق', () => {
-    expect(keys({ kind: 'org', organization_id: 'o', status: 'planned', starts_on: '2027-01-01', ends_on: '2027-06-01' })).toContain('intake');
+  it('المخطط لها: يقولها تنبيه المعالج في الخطوة نفسها، فلا تتكرر هنا', () => {
+    expect(keys({ kind: 'org', organization_id: 'o', status: 'planned', starts_on: '2027-01-01', ends_on: '2027-06-01' })).toEqual(['members']);
   });
 });

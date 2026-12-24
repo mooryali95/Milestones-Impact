@@ -37,6 +37,12 @@ for (const width of [1440, 390]) {
     await help.getByRole('button', { name: 'اختر هذا' }).scrollIntoViewIfNeeded();
     await shot(page, 'help-program');
     expect(await noOverflow(page)).toBe(true);
+    await expect(help.getByRole('status')).toHaveText('التوصية «مكثف»: 3 سبرنتات في 6 أسابيع');
+    // Escape يطوي الأسئلة وحدها ويبقي النافذة وأجوبتها
+    await page.keyboard.press('Escape');
+    await expect(dlg).toBeVisible();
+    await expect(help.getByRole('button', { name: 'ساعدني أختار' })).toHaveAttribute('aria-expanded', 'false');
+    await help.getByRole('button', { name: 'ساعدني أختار' }).click();
     // Enter في سؤال لا يرسل النموذج
     await help.getByRole('radio', { name: /المحتوى المعتمد/ }).press('Enter');
     expect(st.calls.some((c) => c.action === 'admin.sprint-create')).toBe(false);
