@@ -75,7 +75,7 @@ test('من القائمة: «لم تكتمل» وعلامة «لم يكملوا 
   const tabs = page.getByRole('group', { name: 'المدفوعات بحالها' });
   const list = page.getByRole('list', { name: 'العمليات' });
   // المعلّقة ليست مما لم يكتمل: وصل مالها
-  await expect(tabs.getByRole('button')).toHaveText(['معلّقة1', 'مدفوعة1', 'لم تكتمل1', 'مستردة0', 'الحقوق', 'طلبات الرعاية', 'الكل3']);
+  await expect(tabs.getByRole('button')).toHaveText(['معلّقة 1', 'مدفوعة 1', 'لم تكتمل 1', 'مستردة 0', 'الحقوق', 'طلبات الرعاية', 'الكل 3']);
   await tabs.getByRole('button', { name: /لم تكتمل/ }).click();
   await expect(page.getByTitle('افتح العملية')).toHaveCount(1);
   await expect(page.getByTitle('افتح العملية')).toHaveText('عمر علي');
@@ -99,7 +99,7 @@ test('مفاتيح بريد الدفع مغلقة أصلًا وتُحفظ مع �
   await expect(box).not.toBeChecked();
   // تنبيه الإدارة بكل دفعة انتقل إلى «التوجيه» في مركز البريد (مركز الإشعارات، المرحلة 4)
   await expect(page.getByRole('checkbox', { name: /تنبيه الإدارة/ })).toHaveCount(0);
-  await expect(page.getByText(/في «التوجيه» بمركز البريد/)).toBeVisible();
+  await expect(page.getByText(/في «قواعد التنبيهات» بمركز البريد/)).toBeVisible();
   await box.check();
   await page.getByRole('button', { name: 'احفظ', exact: true }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.payment-settings')?.notify).toMatchObject({ receipt: true });

@@ -136,6 +136,6 @@ describe('اللوحة', () => {
   it('شاشة المدفوعات لا تعرض مفتاح دفعة المالك القديم وتحيل إلى «التوجيه»', () => {
     const src = read('admin-app/src/screens/Payments.jsx');
     expect(src).toMatch(/filter\(\(\[k\]\) => k !== 'owner'\)/);
-    expect(src).toMatch(/«التوجيه» بمركز البريد/);
+    expect(src).toMatch(/«قواعد التنبيهات» بمركز البريد/);
   });
 });

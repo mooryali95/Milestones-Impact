@@ -28,7 +28,7 @@ export function OpsBanner({ enabled }) {
     e.preventDefault();
     focusPending = true;
     const r = parseRoute(window.location.hash);
-    if (r.ctx === 'leaders' && r.tab === 'mailcenter' && r.id !== 'routing' && r.id !== 'journey' && r.id !== 'send') focusCard();
+    if (r.ctx === 'leaders' && r.tab === 'mailcenter' && !r.id) focusCard();
     else navigate({ ctx: 'leaders', tab: 'mailcenter' });
   };
   return (
@@ -99,7 +99,7 @@ function AlertTest({ slackOn }) {
   };
   return (
     <div className="ops-test">
-      <button type="button" className="btn-sm ghost" disabled={busy} onClick={send}>{busy ? 'جارٍ الإرسال…' : 'أرسل تنبيهًا تجريبيًا'}</button>
+      <button type="button" className="stg-act" disabled={busy} onClick={send}>{busy ? 'جارٍ الإرسال…' : 'أرسل تنبيهًا تجريبيًا'}</button>
       <span className={`ops-test-out${out?.bad ? ' bad' : ''}`} role="status">{out?.text || ''}</span>
     </div>
   );
@@ -118,25 +118,11 @@ export const cardOpen = (level, pref, chosen = null) => {
   return level !== 'green' ? true : pref === 'open';
 };
 
-const Ring = ({ m }) => {
-  const r = 11;
-  const c = 2 * Math.PI * r;
-  return (
-    <span className={`ops-ring ${m.tone}`} role="img" aria-label={m.aria}>
-      <svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">
-        <circle className="trk" cx="14" cy="14" r={r} />
-        {m.pct != null && <circle className="val" cx="14" cy="14" r={r} strokeDasharray={`${(m.pct / 100) * c} ${c}`} />}
-      </svg>
-      <span className="ops-ring-txt" dir="ltr" aria-hidden="true"><b>{m.sent ?? '?'}</b><small>/{m.cap ?? '?'}</small></span>
-    </span>
-  );
-};
 const PILL_IC = { sent: '✓', failed: '✕', blocked: '⊘' };
-// السطر الهادئ حين تُطوى البطاقة: لا حركة ولا تحديث مرئي غير الأرقام
+// السطر الهادئ حين تُطوى البطاقة: لا حركة ولا تحديث مرئي غير الأرقام. وأُرسل اليوم من السقف في مشهد الصفحة فوقها، فلا يُكرر
 function OpsStrip({ s }) {
   return (
     <ul className="ops-strip" aria-label="ملخص صحة البريد والتنبيه">
-      <li className="ops-sum mail"><Ring m={s.mail} /><span className="ops-sum-l">البريد اليوم</span></li>
       <li className="ops-sum codes">
         <span className="ops-sum-l">رموز الدخول</span>
         <span className="ops-pills">
@@ -171,14 +157,14 @@ export function OpsHealthCard({ enabled, isSuper }) {
     <section id={CARD_ID} tabIndex={-1} className={`la-card ops-card ops-${lv}`} aria-labelledby="ops-title" data-level={lv}>
       <div className="ops-head">
         <span className="ops-ic" aria-hidden="true">{ICON[lv]}</span>
-        <h3 id="ops-title">
+        <h2 id="ops-title">
           <button type="button" className="ops-toggle" aria-expanded={open} aria-controls={BODY_ID} onClick={toggle}>
             صحة البريد والتنبيه<span className="ops-chev" aria-hidden="true" />
           </button>
-        </h3>
+        </h2>
         <span className={`ops-badge ops-${lv}`}>{verdict.label}</span>
       </div>
-      {!open && <OpsStrip s={opsSummary(data, verdict)} />}
+      {!open && <OpsStrip s={opsSummary(data)} />}
       <div id={BODY_ID} className="ops-body" hidden={!open}>
       <p className="ops-summary" role="status">{verdict.title}{verdict.issues.length ? ` (${issuesAr(verdict.issues.length)}).` : '. لا شيء يحتاج تدخلك.'}</p>
       {verdict.issues.length > 0 && (
@@ -197,18 +183,18 @@ export function OpsHealthCard({ enabled, isSuper }) {
       )}
       <div className="ops-grid">
         <div>
-          <h4>البريد اليوم</h4>
+          <h3>البريد اليوم</h3>
           <dl>
             <Row label="أُرسل">{mail.sent == null ? 'غير مقروء' : <><b>{mail.sent}</b> من {mail.cap}</>}
               {pct != null && <span className={`ops-meter${meter ? ` ${meter}` : ''}`} role="img" aria-label={`${pct}٪ من السقف اليومي`}><i style={{ inlineSize: `${pct}%` }} /></span>}</Row>
-            <Row label="رموز الدخول في 24 ساعة">وصل {n(mail.codes?.sent)} · تعذّر {n(mail.codes?.failed)} · حُجب {n(mail.codes?.blocked)}
+            <Row label="رموز الدخول في 24 ساعة">وصل {n(mail.codes?.sent)}، وتعذّر {n(mail.codes?.failed)}، وحُجب {n(mail.codes?.blocked)}
               {mail.codes?.matrix_blocked > 0 && <small className="ops-codes">ومصفوفة التأثير: حُجب {mail.codes.matrix_blocked} (نصيبها أو السقف)</small>}</Row>
             <Row label="طابور البريد">{q.waiting == null ? 'غير مقروء' : q.waiting ? `${q.waiting} تنتظر${q.oldest_minutes != null ? `، أقدمها منذ ${minutesAr(q.oldest_minutes)}` : ''}` : 'فارغ'}</Row>
-            <Row label="رسائل أخرى لم تصل في 24 ساعة">تعذّر {n(mail.failed_24h)} · حُجب {n(mail.blocked_24h)}</Row>
+            <Row label="رسائل أخرى لم تصل في 24 ساعة">تعذّر {n(mail.failed_24h)}، وحُجب {n(mail.blocked_24h)}</Row>
           </dl>
         </div>
         <div>
-          <h4>سلاك</h4>
+          <h3>سلاك</h3>
           <dl>
             <Row label="الربط">{slack.configured ? <Flag on /> : <><Flag on={false} />{slack.missing?.length > 0 && <small className="ops-codes">ينقص: {slack.missing.map((k) => <code key={k}>{k}</code>)}</small>}</>}</Row>
             <Row label="آخر نشر ناجح">{!slack.readable ? 'غير مقروء' : when(slack.ok_at) || (slack.configured ? 'لم يُنشر شيء بعد' : alerts.webhook ? 'البوت غير مضبوط، وما يصل عبر رابط التنبيه لا يُسجَّل هنا' : 'البوت غير مضبوط')}</Row>
@@ -216,7 +202,7 @@ export function OpsHealthCard({ enabled, isSuper }) {
           </dl>
         </div>
         <div>
-          <h4>قنوات التنبيه</h4>
+          <h3>قنوات التنبيه</h3>
           <dl>
             <Row label="بريد التنبيه"><Flag on={!!alerts.email} /></Row>
             <Row label="رابط التنبيه"><Flag on={!!alerts.webhook} /></Row>
@@ -227,7 +213,7 @@ export function OpsHealthCard({ enabled, isSuper }) {
         {/* عدّاد تغطية المشرف العام (قرار المالك 2026-11-30): من يحمله بلا محكّم صريح، والدفعات الكاملة بلا محكّم */}
         {data.coverage && (
           <div data-testid="ops-supervisor-coverage">
-            <h4>تغطية المشرف العام</h4>
+            <h3>تغطية المشرف العام</h3>
             <dl>
               <Row label="يغطي بلا محكّم صريح">{data.coverage.covered == null ? 'غير مقروء' : <><b>{data.coverage.covered}</b> من حد {OPS.supervisorLoadMax}</>}</Row>
               <Row label="دفعات بلا محكّم">{data.coverage.cohorts_without_judge == null ? 'غير مقروء' : data.coverage.cohorts_without_judge.length ? data.coverage.cohorts_without_judge.join('، ') : 'لا شيء'}</Row>

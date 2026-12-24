@@ -59,7 +59,7 @@ test('من الاختيار إلى السجل: معاينة لازمة، وتع�
   expect([s.audience.ids, s.expect, s.title, s.channel, s.target]).toEqual([[P(1)], 1, 'تغيّر موعد الورشة', 'both', 'home']);
   expect(s.request_id).toMatch(/^[0-9a-f-]{36}$/);
   await page.locator('.bc-row summary').click();
-  await expect(page.locator('.bc-row .bc-skip')).toContainText('خرج بريده · وصل إلى خادم المستلم');
+  await expect(page.locator('.bc-row .bc-skip')).toContainText('خرج بريده، وصل إلى خادم المستلم');
   await expect(page.locator('.bc-row [data-delivery="delivered"]')).toHaveText('وصل إلى خادم المستلم 1');
   await expect(page.getByLabel('العنوان')).toHaveValue('');
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/bc-log.png`, fullPage: true });

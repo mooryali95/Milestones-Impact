@@ -241,9 +241,9 @@ test('قوالب البريد: معرض بعائلاته، ونسخة تجريب
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'قوالب البريد' }).click();
-  await expect(page.getByRole('heading', { name: 'رمز الدخول إلى رحلتك' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'معاينة: رمز دخول المشارك' })).toContainText('رمز الدخول إلى رحلتك');
   await page.getByRole('button', { name: 'اعتماد المستوى' }).click();
-  await expect(page.frameLocator('.mg-frame').getByText('اعتُمد')).toBeVisible();
+  await expect(page.frameLocator('.ml-frame').getByText('اعتُمد')).toBeVisible();
   await page.getByRole('button', { name: 'أرسل نسخة لي' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.mail-send-test')).toMatchObject({ key: 'approved' });
 });

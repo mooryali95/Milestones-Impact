@@ -43,63 +43,63 @@ export default function DecisionQueueDefaults({ dq, owner, ready, onSaved }) {
   };
   const err = (k) => (errors[k] ? <small className="la-err" role="alert">{errors[k]}</small> : null);
   return (
-    <form className="la-card nr-dq" onSubmit={save} aria-labelledby="nr-dq-title" data-section="decision-queue">
-      <div className="la-row between">
-        <h3 id="nr-dq-title">{DEF.title_ar} <small className="la-muted">· بريد الخبراء</small></h3>
-        {dq.updated && <small className="la-muted">آخر تعديل: {dq.updated.by} · {dateTime(dq.updated.at)}</small>}
+    <form className="nr-dq" onSubmit={save} aria-labelledby="nr-dq-title" data-section="decision-queue">
+      <div className="stg-h">
+        <h2 id="nr-dq-title">{DEF.title_ar}</h2>
+        {dq.updated && <span className="stg-m">آخر تعديل: <bdi>{dq.updated.by}</bdi>، {dateTime(dq.updated.at)}</span>}
       </div>
-      <p className="la-muted small">{DEF.note_ar}</p>
-      <p className="small" role="status">
-        <span className={`la-chip ${v.enabled ? 'ok' : v.experts.length ? '' : 'warn'}`} data-dq-state>
+      <p className="stg-m">{DEF.note_ar}</p>
+      <p role="status">
+        <span className={v.enabled || v.experts.length ? '' : 'is-warn'} data-dq-state>
           {v.enabled ? 'مفعّل لكل الخبراء' : v.experts.length ? `مفعّل لخبراء التجربة (${v.experts.length})` : 'مطفأ للجميع'}
         </span>
-        {dq.held_now != null && <span className="la-muted"> · ينتظر الإرسال المجمّع الآن: {dq.held_now}</span>}
+        {dq.held_now != null && <span className="stg-m">، <span>ينتظر الإرسال المجمّع الآن: {dq.held_now}</span></span>}
       </p>
-      {!owner && <p className="la-muted small" data-owner-only>الحفظ للمالك وحده. ترى هنا ما يجري الآن.</p>}
+      {!owner && <p className="stg-m" data-owner-only>الحفظ للمالك وحده. ترى هنا ما يجري الآن.</p>}
 
       <div className="of-grid">
         <div className="of-field">
           <label className="row"><input type="checkbox" checked={!!v.enabled} disabled={!canEdit} onChange={(e) => set('enabled', e.target.checked)} aria-describedby="nr-dq-enabled-h" /> <span className="of-label">{F.enabled.label_ar}</span></label>
-          <small className="la-muted" id="nr-dq-enabled-h">{F.enabled.hint_ar}</small>{err('enabled')}
+          <small className="stg-m" id="nr-dq-enabled-h">{F.enabled.hint_ar}</small>{err('enabled')}
         </div>
         <fieldset className="of-field">
           <legend className="of-label">{F.experts.label_ar}</legend>
-          <ul className="la-row wrap" aria-label={F.experts.label_ar}>
-            {v.experts.length === 0 && <li className="la-muted small">لا أحد بعد</li>}
+          <ul className="bc-picked" aria-label={F.experts.label_ar}>
+            {v.experts.length === 0 && <li className="stg-m">لا أحد بعد</li>}
             {v.experts.map((id) => (
-              <li key={id} className="la-chip">
+              <li key={id}>
                 {names.get(id) || 'خبير غير معتمد الآن'}
-                {canEdit && <button type="button" className="link small" aria-label={`أزل ${names.get(id) || 'الخبير'} من التجربة`} onClick={() => set('experts', v.experts.filter((x) => x !== id))}>×</button>}
+                {canEdit && <button type="button" aria-label={`أزل ${names.get(id) || 'الخبير'} من التجربة`} onClick={() => set('experts', v.experts.filter((x) => x !== id))}>×</button>}
               </li>
             ))}
           </ul>
           {canEdit && (
-            <div className="la-row">
+            <div className="nr-hour">
               <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="اختر خبيرًا للتجربة">
                 <option value="">اختر خبيرًا</option>
                 {(dq.experts || []).filter((x) => !v.experts.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
               </select>
-              <button type="button" className="btn-sm ghost" disabled={!pick} onClick={() => { set('experts', [...v.experts, pick]); setPick(''); }}>أضف</button>
+              <button type="button" className="stg-act" disabled={!pick} onClick={() => { set('experts', [...v.experts, pick]); setPick(''); }}>أضف</button>
             </div>
           )}
           {dq.experts_error && <small className="la-err" role="alert">{dq.experts_error}</small>}
-          <small className="la-muted">{F.experts.hint_ar}</small>{err('experts')}
+          <small className="stg-m">{F.experts.hint_ar}</small>{err('experts')}
         </fieldset>
         <label className="of-field"><span className="of-label">{F.default_mode.label_ar}</span>
           <select value={v.default_mode} disabled={!canEdit} onChange={(e) => set('default_mode', e.target.value)}>
             {F.default_mode.options.map((k) => <option key={k} value={k}>{DQ_MODE_AR[k]}</option>)}
           </select>
-          <small className="la-muted">{F.default_mode.hint_ar}</small>{err('default_mode')}
+          <small className="stg-m">{F.default_mode.hint_ar}</small>{err('default_mode')}
         </label>
         {NUMS.map((k) => (
           <label key={k} className="of-field"><span className="of-label">{F[k].label_ar}</span>
             <input dir="ltr" inputMode="numeric" value={v[k] ?? ''} disabled={!canEdit} aria-invalid={errors[k] ? 'true' : undefined} onChange={(e) => set(k, e.target.value)} />
-            {F[k].hint_ar && <small className="la-muted">{F[k].hint_ar}</small>}{err(k)}
+            {F[k].hint_ar && <small className="stg-m">{F[k].hint_ar}</small>}{err(k)}
           </label>
         ))}
         <fieldset className="of-field">
           <legend className="of-label">ساعات الهدوء بتوقيت الرياض</legend>
-          <div className="la-row">
+          <div className="nr-hour">
             <span>من</span>
             <select aria-label={F.quiet_from.label_ar} value={v.quiet_from} disabled={!canEdit} onChange={(e) => set('quiet_from', Number(e.target.value))}>
               {HOURS.map((h) => <option key={h} value={h} dir="ltr">{hourAr(h)}</option>)}
@@ -109,18 +109,18 @@ export default function DecisionQueueDefaults({ dq, owner, ready, onSaved }) {
               {HOURS.map((h) => <option key={h} value={h} dir="ltr">{hourAr(h)}</option>)}
             </select>
           </div>
-          <small className="la-muted">{F.quiet_from.hint_ar}</small>{err('quiet_from')}{err('quiet_to')}
+          <small className="stg-m">{F.quiet_from.hint_ar}</small>{err('quiet_from')}{err('quiet_to')}
         </fieldset>
         <div className="of-field">
           <label className="row"><input type="checkbox" checked={!!v.admin_route} disabled={!canEdit} onChange={(e) => set('admin_route', e.target.checked)} aria-describedby="nr-dq-admin-h" /> <span className="of-label">{F.admin_route.label_ar}</span></label>
-          <small className="la-muted" id="nr-dq-admin-h">{F.admin_route.hint_ar}</small>{err('admin_route')}
+          <small className="stg-m" id="nr-dq-admin-h">{F.admin_route.hint_ar}</small>{err('admin_route')}
         </div>
       </div>
       {errors._ && <p className="la-err" role="alert">{errors._}</p>}
       {canEdit && (
-        <div className="la-row">
-          <button className="btn-sm primary" disabled={busy || !dirty}>{busy ? 'لحظة…' : 'احفظ الافتراضيات'}</button>
-          <button type="button" className="btn-sm ghost" disabled={busy || !dirty} onClick={() => { setV(dq.values); setErrors({}); }}>تراجع</button>
+        <div className="stg-line-acts nr-save">
+          <button className="stg-do" disabled={busy || !dirty}>{busy ? 'لحظة…' : 'احفظ الافتراضيات'}</button>
+          <button type="button" className="stg-act quiet" disabled={busy || !dirty} onClick={() => { setV(dq.values); setErrors({}); }}>تراجع</button>
         </div>
       )}
     </form>

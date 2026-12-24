@@ -16,27 +16,19 @@ const facts = (over = {}) => ({
   slack: { configured: true, missing: [], readable: true, ok_at: ago(4), error_at: null, error: null, ...over.slack },
   alerts: { email: true, webhook: true, ...over.alerts },
 });
-const sum = (f) => opsSummary(f, opsVerdict(f, NOW), NOW);
+const sum = (f) => opsSummary(f, NOW);
 
 describe('opsSummary: سطر البطاقة المطوية', () => {
-  it('حلقة البريد من المرسل والسقف، ورموز الدخول الثلاثة، وسلاك، والقنوات', () => {
+  it('رموز الدخول الثلاثة، وسلاك، والقنوات', () => {
     const s = sum(facts());
-    expect(s.mail).toMatchObject({ sent: 9, cap: 80, pct: 11, tone: 'ok', text: '9 من 80' });
-    expect(s.mail.aria).toBe('البريد اليوم: أُرسل 9 من 80 (11٪ من السقف اليومي)');
     expect(s.codes.map((c) => [c.key, c.label, c.n, c.tone])).toEqual([['sent', 'وصل', 9, 'ok'], ['failed', 'تعذّر', 0, 'mute'], ['blocked', 'حُجب', 0, 'mute']]);
     expect(s.slack).toEqual({ state: 'ok', tone: 'ok', text: 'نُشر منذ 4 دقائق' });
     expect(s.alerts).toEqual({ on: 3, of: 3, tone: 'ok', text: '3 من 3' });
-  });
-  it('لون الحلقة من عتبة الحكم نفسها: اقتراب ثم امتلاء', () => {
-    expect(sum(facts({ mail: { sent: 61 } })).mail.tone).toBe('warn');
-    expect(sum(facts({ mail: { sent: 80 } })).mail.tone).toBe('bad');
-    expect(sum(facts({ mail: { sent: 80 } })).mail.pct).toBe(100);
   });
   it('رموز تعذّرت أو حُجبت تستحق نظرة، وما لم يُقرأ بلا لون', () => {
     const s = sum(facts({ mail: { codes: { sent: 4, failed: 2, blocked: 1 } } }));
     expect(s.codes.map((c) => c.tone)).toEqual(['ok', 'warn', 'warn']);
     const u = sum(facts({ mail: { sent: null, codes: { sent: null, failed: null, blocked: null } } }));
-    expect(u.mail).toMatchObject({ pct: null, tone: 'mute', text: 'غير مقروء' });
     expect(u.codes.every((c) => c.n === null && c.tone === 'mute')).toBe(true);
   });
   it('سلاك: لم يُنشر بعد، وخطأ أحدث من النجاح، ونجاح بعد خطأ، وغير مضبوط وغير مقروء', () => {
