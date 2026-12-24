@@ -35,7 +35,7 @@ export const CONTACT_FIELDS = [
   // الحالة تُكتب من بطاقات الرأس (CONTACT_CARDS) فتُخفى من الشريط، وتبقى حقلًا: مصدر واحد للرابط والرقاقة والتصدير
   { key: 'status', label: 'الحالات', aria: 'الحالة', get: (r) => r.status, options: Object.entries(STATUS_AR), hidden: true },
   { key: 'source', label: 'المصادر', aria: 'المصدر', get: (r) => r.product, options: Object.entries(SOURCE_AR) },
-  { key: 'late', label: 'المهلة', aria: 'المتأخر', all: 'كل المهل', get: (r) => (isLate(r) ? '1' : ''), options: [['1', `متأخر (${LATE_HOURS} ساعات عمل فأكثر بلا رد)`]] },
+  { key: 'late', label: 'المهلة', aria: 'المتأخر', all: 'كل المهل', get: (r) => (isLate(r) ? '1' : awaitsReply(r) ? '0' : ''), options: [['1', `متأخر (${LATE_HOURS} ساعات عمل فأكثر بلا رد)`], ['0', 'في وقته، ينتظر الرد']] },
 ];
 export const CONTACT_KEYS = ['q', 'status', 'source', 'late', 'sort'];
 // بطاقات الرأس المرشِّحة: كل بطاقة تكتب قيمتها في f.status، وعددها من كل الطلبات لا من المرشَّح

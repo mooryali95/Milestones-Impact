@@ -527,7 +527,7 @@ Deno.test('المعلّقة: ما استُرد كله يخرجها من «ينت
   const restore = install(t, { rpc: 'fn' });
   const back = (id: string, amount: number) => JSON.stringify({ id, eventType: 'refund.created', object: { id: `ref_${id}`, order: 'ord_9', checkout: 'ch_1', refund_amount: amount } });
   try {
-    await withMail(async () => {
+    await withMail(async (mails) => {
       await send(heldEvent('evt_low'));
       const pay = t.payments[0];
       pay.created_at = '2020-01-01T00:00:00Z';
@@ -535,7 +535,12 @@ Deno.test('المعلّقة: ما استُرد كله يخرجها من «ينت
       await send(back('r1', 2000));
       assertEquals([pay.status, pay.note, pay.refund_cents], ['pending', 'held: المبلغ 5000 أقل من 9900', 2000]);
       await send(back('r2', 3000));
-      assertEquals([pay.status, pay.refund_cents], ['refunded', 5000]);
+      assertEquals([pay.status, pay.refund_cents, pay.amount_cents], ['refunded', 5000, 5000]);
+      // لم تدخل الإيراد فلا تُعدّ في المسترد منه، ولا يقال لصاحبها إن شيئًا بقي أو أُقفل
+      assertEquals(revenueKpis([{ ...pay, paid_at: pay.paid_at ?? null }]), { revenue_cents: 0, refunds_cents: 0 });
+      assertEquals(mails.filter((m) => m.to[0] === 'sara@example.com').length, 2);
+      assert(!mails.some((m) => /ما فتحه هذا الدفع|99\.00/.test(m.html)));
+      assertEquals(t.audit_log.find((a) => a.action === 'payment.partially-refunded')?.after.paid_cents, 5000);
       assertEquals(await code(adminHeld(ADMIN, { id: PAY_ID, decision: 'accept' })), 'not_held');
       assertEquals(t.entitlements.length, 0);
     });
@@ -555,6 +560,24 @@ Deno.test('المعلّقة: تسويتها بإشعار صحيح تمحو مل�
       Object.assign(t.payments[0], { status: 'pending', note: 'held: بلا مبلغ' });
       await send(heldEvent('evt_full', { amount: 9900 }));
       assertEquals([t.payments[0].status, t.payments[0].note, t.entitlements.length], ['paid', null, 1]);
+    });
+  } finally { restore(); restoreEnv(); }
+});
+
+Deno.test('ما أغلقته الإدارة ثم استُرد من Creem: يصير مستردًا بما دُفع فعلًا، والمعلّقة لحساب محذوف لا تُقبل', async () => {
+  const restoreEnv = setupEnv();
+  const t = heldWorld();
+  const restore = install(t, { rpc: 'fn' });
+  try {
+    await withMail(async () => {
+      await send(heldEvent('evt_low'));
+      const pay = t.payments[0];
+      pay.participant_id = null;
+      assertEquals(await code(adminHeld(ADMIN, { id: PAY_ID, decision: 'accept' })), 'not_acceptable');
+      pay.participant_id = 'p1';
+      await adminHeld(ADMIN, { id: PAY_ID, decision: 'close' });
+      await send(JSON.stringify({ id: 'r1', eventType: 'refund.created', object: { id: 'ref_r1', order: 'ord_9', checkout: 'ch_1', refund_amount: 5000 } }));
+      assertEquals([pay.status, pay.refund_cents, pay.amount_cents, t.entitlements.length], ['refunded', 5000, 5000, 0]);
     });
   } finally { restore(); restoreEnv(); }
 });

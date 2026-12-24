@@ -18,7 +18,7 @@ const someLate = (late: number, n: number) => (n === 1 ? 'متأخر' : late ===
 const nameOf = (k: string) => (QUEUE_KIND_AR as Record<string, string>)[k] || (INBOX_KINDS as any)[k]?.label || k;
 
 export function waitingOf(box: Box | null, contacts: { created_at: string; status: string }[] | null, now = Date.now()): Waiting {
-  const href = screen('#/leaders/waiting');
+  let href = screen('#/leaders/waiting');
   const lines: WaitingLine[] = [], notes: string[] = [];
   let head = 'تعذّرت قراءة ما ينتظر قرارك، فافتح القائمة';
   if (box) {
@@ -38,7 +38,7 @@ export function waitingOf(box: Box | null, contacts: { created_at: string; statu
   const lateText = late ? (n === 1 ? 'تأخر الرد عليه' : late === n ? 'تأخر الرد عليها كلها' : `تأخر الرد على ${late === 1 ? 'واحد' : late} منها`) : '';
   if (n) lines.push({ label: 'طلبات تواصل بلا رد', href: screen('#/contacts'), text: [`${n}`, lateText].filter(Boolean).join('، ') });
   // لا قرار ينتظر وهناك من ينتظر الرد: هو رأس القسم، لا «لا قرار ينتظرك»
-  if (box && !box.total && !box.skipped.length && n) head = [awaitingAr(n), lateText].filter(Boolean).join('، ');
+  if (box && !box.total && !box.skipped.length && n) { head = [awaitingAr(n), lateText].filter(Boolean).join('، '); href = screen('#/contacts'); }
   if (!contacts) notes.push('تعذّرت قراءة طلبات التواصل');
   return { head, lines, notes, total: box?.total || 0, late: box?.late || 0, contacts: n, href, any: !box || !!lines.length || !!notes.length };
 }

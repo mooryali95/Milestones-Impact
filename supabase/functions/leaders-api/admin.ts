@@ -46,7 +46,7 @@ import { reviewAnswers } from './answer-review.js';
 import { saveEffort } from './effort.ts';
 import { unofferedBefore } from './inbox.js';
 import { ladderInbox } from './inbox-ladder.js';
-import { HELD_LIKE, heldLive, heldReasons, SETTLEABLE } from './payments-ledger.js';
+import { HELD_LIKE, HELD_PAY_AR, heldLive, heldReasons, SETTLEABLE } from './payments-ledger.js';
 import { finalEditors } from './final.js';
 import { reviewOwners } from './review-owners.ts';
 import { features } from './features.ts';
@@ -817,16 +817,17 @@ export async function participantImpact(b: Body) {
   const id = String(b.participant_id || '');
   const p = must(await db.from('participants').select('id, full_name, email, is_demo').eq('id', id).maybeSingle()) as any;
   if (!p) throw new Fail('المشارك غير موجود', 404);
-  const [assessments, submissions, capstones, certificates, valid_certificates, payments, paid_payments, requirements, sessions] = await Promise.all([
+  const [assessments, submissions, capstones, certificates, valid_certificates, payments, paid_payments, held_payments, requirements, sessions] = await Promise.all([
     countRows('assessments', id), countRows('model_submissions', id), countRows('capstones', id),
     countRows('certificates', id), countRows('certificates', id, (q) => q.eq('status', 'valid')),
-    countRows('payments', id), countRows('payments', id, (q) => q.eq('status', 'paid')),
+    countRows('payments', id), countRows('payments', id, (q) => q.eq('status', 'paid')), countRows('payments', id, (q) => q.in('status', SETTLEABLE).like('note', HELD_LIKE)),
     countRows('participant_requirements', id), countRows('auth_sessions', id),
   ]);
   const blockers: string[] = [];
   if (p.is_demo) blockers.push('الحساب التجريبي يُعاد ضبطه من «صحة المنصة» ولا يُحذف من هنا');
   if (valid_certificates) blockers.push('له شهادة سارية يتحقق منها الناس برقمها؛ ألغِها أولًا، أو أوقف الحساب بدل حذفه');
   if (paid_payments) blockers.push('له دفع مؤكد، والحذف يفصل المال عن صاحبه؛ أوقف الحساب بدل حذفه');
+  if (held_payments) blockers.push(HELD_PAY_AR);
   return {
     success: true, participant: { id, full_name: p.full_name, email: p.email },
     counts: { assessments, submissions, capstones, certificates, payments, requirements, sessions }, blockers,

@@ -74,7 +74,7 @@ function Attention({ d, t, stuck, contacts, contactsLate, orgs, orgsLoaded, canW
   const daily = loading ? [] : [
     stuck > 0 && { key: 'stuck', source: 'desk', text: stuckAr(stuck), act: writer ? 'اعرضهم وذكّرهم' : 'اعرضهم', href: '#/leaders/stuck' },
     contactsLate > 0 && { key: 'contacts-late', source: 'desk', text: lateRepliesAr(contactsLate), act: writer ? 'رد الآن' : 'اعرضها', href: '#/contacts?late=1' },
-    contacts > 0 && { key: 'contacts', source: 'desk', text: contactsAr(contacts), act: contacts === 1 ? 'اقرأه' : contacts === 2 ? 'اقرأهما' : 'اقرأها', href: '#/contacts?status=new' },
+    contacts > 0 && { key: 'contacts', source: 'desk', text: contactsAr(contacts), act: contacts === 1 ? 'اقرأه' : contacts === 2 ? 'اقرأهما' : 'اقرأها', href: '#/contacts?status=new&late=0' },
     m?.n > 0 && { key: 'matrix-idle', source: 'desk', text: `${orgsAr(m.n)} بلا تقدم في مصفوفة التأثير منذ ${IDLE_DAYS} يومًا`, act: 'اعرضها', href: IDLE_HREF() },
   ].filter(Boolean).map((x) => ({ level: 'warn', kind: x.key, ...x }));
   const rows = [...found.filter((x) => x.level === 'bad'), ...daily, ...found.filter((x) => x.level !== 'bad')];

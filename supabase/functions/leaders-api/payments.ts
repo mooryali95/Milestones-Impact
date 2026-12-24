@@ -9,7 +9,7 @@
 import { alertOps, audit, CONFIG, db, expiresIn, Fail, must, paymentAbandonMail, paymentOwnerMail, paymentReceiptMail, paymentRefundMail, payReminderMail, sendMail } from './core.ts';
 import { ownerNoticeLater } from './notify.ts';
 import { notifySettings, withPaymentFallback } from '../_shared/notify-settings.ts';
-import { acceptBlock, cleanNotify, creemOrderUrl, decidedNote, HELD_LIKE, heldNote, isHeld, SETTLEABLE, ECO_DISCOUNT_ORIGINS, ecoDiscounted, ecoPct, isAbandoned, isExpirable, keepOverpaid, ledgerFields, money, overpaidBy, overpaidNote, overpaidOf, paidTotal, NOTIFY, NOTIFY_KEYS, paymentTimeline, refundFields, netCents, refundOutcome, refundedBefore, refundKey, REMIND_GAP_HOURS, revenueKpis, whatsappUrl } from './payments-ledger.js';
+import { acceptBlock, cleanNotify, creemOrderUrl, decidedNote, HELD_LIKE, heldNote, isHeld, SETTLEABLE, ECO_DISCOUNT_ORIGINS, ecoDiscounted, ecoPct, isAbandoned, isExpirable, keepOverpaid, ledgerFields, money, overpaidBy, overpaidNote, overpaidOf, paidTotal, NOTIFY, NOTIFY_KEYS, paymentTimeline, refundFields, netCents, refundOutcome, refundedBefore, refundKey, REMIND_GAP_HOURS, revenueKpis, unopened, whatsappUrl } from './payments-ledger.js';
 import { forStats, requireWrite } from './admin.ts';
 import { newAlerts, PRODUCT_WARN, productCheck, taxModeOf } from '../_shared/creem-product.js';
 import { revokeForRefund } from './certificates.ts';
@@ -289,17 +289,17 @@ async function notifyPaid(payId: string, obj: any = null) {
   });
 }
 // partial: استرداد جزء من الدفعة، والحق باقٍ؛ البريد يذكر المسترد ومن كم، ولا يقول «أُقفل»
-async function notifyRefunded(pay: any, cents: number | null, partial = false) {
+async function notifyRefunded(pay: any, cents: number | null, partial = false, opened = true) {
   const on = await notifyOn();
   const who = await payerOf(pay);
   const amount = money(cents ?? pay.amount_cents, pay.currency);
   const of = partial ? money(pay.amount_cents, pay.currency) : '';
   const subject = partial ? 'استُردّ جزء من دفعتك' : 'استُردّت دفعتك';
   const title = partial ? 'استرداد جزئي' : 'دفعة مستردة';
-  if (on.refund && who.email) await sendMail(who.email, subject, paymentRefundMail(who.name, ITEM_AR[pay.item as Item], amount, of), [], { category: 'essential', ref: `participant:${pay.participant_id}` }).catch((e) => console.error('pay refund mail', e));
+  if (on.refund && who.email) await sendMail(who.email, subject, paymentRefundMail(who.name, ITEM_AR[pay.item as Item], amount, of, opened), [], { category: 'essential', ref: `participant:${pay.participant_id}` }).catch((e) => console.error('pay refund mail', e));
   ownerNoticeLater('payment_refund', {
     line: `↩️ ${title} · ${ITEM_AR[pay.item as Item]} · ${amount}`, ref: `payment:${pay.id}`, settings: await ownerSettings(on.owner),
-    mail: { subject: title, html: paymentOwnerMail(title, [['المشارك', who.name || who.email], ['البند', ITEM_AR[pay.item as Item]], ['المبلغ', amount], ...(partial ? [['من المدفوع', of], ['الحق', 'باقٍ، والقرار للإدارة إن لزم سحبه']] as [string, string][] : [])]) },
+    mail: { subject: title, html: paymentOwnerMail(title, [['المشارك', who.name || who.email], ['البند', ITEM_AR[pay.item as Item]], ['المبلغ', amount], ...(partial ? [['من المدفوع', of], ['الحق', opened ? 'باقٍ، والقرار للإدارة إن لزم سحبه' : 'لم يُفتح بهذه الدفعة شيء']] as [string, string][] : [])]) },
   });
 }
 
@@ -360,25 +360,26 @@ export async function webhook(raw: string, headers: Headers) {
         // المسترد قبله من إشعارات هذه الدفعة بمفتاح كل استرداد، لا من refund_cents المخزن: إعادة الإشعار نفسه بعد
         // تعذّر جزء من معالجته كانت تجمع مبلغه مرتين فقد تسحب حق من دفع
         const prior = await priorRefunds(pay.id, id, refundKey(id, type, obj));
-        // المعلّقة: amount_cents فيها هو المطلوب لا المدفوع، فيُقاس استردادها بما دُفع فعلًا، وما استُرد كله يخرجها من «ينتظرني»
-        const heldPaid = isHeld(pay) ? Number((await paidObject(pay).catch(() => null))?.order?.amount) : NaN;
-        const out = refundOutcome(heldPaid > 0 ? { ...pay, status: 'paid', amount_cents: heldPaid } : pay, rf, type, prior.before);
+        // المعلّقة وما أغلقته الإدارة: يُقاس استردادها ويُبلَّغ عنها بما دُفع فعلًا، وما استُرد كله يخرجها من «ينتظرني»
+        const shut = unopened(pay);
+        const seen = shut ? await paidView(pay) : pay;
+        const out = refundOutcome(seen, rf, type, prior.before);
         if (!out.full) {
-          // المعلّقة تبقى معلّقة بسببها بعد استرداد جزء منها: لم يُقرَّر فيها بعد
-          await db.from('payments').update({ note: isHeld(pay) ? pay.note : keepOverpaid(pay.note, `${type} partial`) }).eq('id', pay.id);
+          // ما لم يُفتح به شيء يبقى على حاله وسببه بعد استرداد جزء منه
+          await db.from('payments').update({ note: shut ? pay.note : keepOverpaid(pay.note, `${type} partial`) }).eq('id', pay.id);
           await saveLedger(pay.id, { refund_cents: out.total, refund_reason: rf.refund_reason });
-          if (!prior.again) await notifyRefunded(pay, out.cents, true).catch((e) => console.error('refund notify', e));
-          await audit('system', 'creem', 'payment.partially-refunded', 'payments', pay.id, null, { refund_cents: out.cents, total_refunded_cents: out.total, paid_cents: pay.amount_cents });
+          if (!prior.again) await notifyRefunded(seen, out.cents, true, !shut).catch((e) => console.error('refund notify', e));
+          await audit('system', 'creem', 'payment.partially-refunded', 'payments', pay.id, null, { refund_cents: out.cents, total_refunded_cents: out.total, paid_cents: seen.amount_cents, ...(shut ? { unopened: true, currency: seen.currency } : {}) });
         } else {
           const already = pay.status === 'refunded';
-          await db.from('payments').update({ status: 'refunded', refunded_at: new Date().toISOString(), note: keepOverpaid(pay.note, type) }).eq('id', pay.id);
+          await db.from('payments').update({ status: 'refunded', refunded_at: new Date().toISOString(), note: keepOverpaid(pay.note, type), ...(shut ? { amount_cents: seen.amount_cents, currency: seen.currency } : {}) }).eq('id', pay.id);
           await saveLedger(pay.id, { ...rf, refund_cents: out.total });
           // إشعار ثانٍ للدفعة نفسها (استرداد ثم نزاع مثلًا) لا يكرر البريد. بعد جزئي سابق يذكر البريد ما تبقى
-          if (!already) await notifyRefunded(pay, out.cents).catch((e) => console.error('refund notify', e));
+          if (!already) await notifyRefunded(seen, out.cents, false, !shut).catch((e) => console.error('refund notify', e));
           await revokeFor(pay, 'creem');
           // D05 وسياسة الاسترداد: استرداد رسم البرنامج يلغي الشهادة التي صدرت بعد دفعه، لا شهادة برنامج أتمه قبله
           if (pay.item === 'program' && pay.participant_id) await revokeForRefund(pay.participant_id, pay.paid_at || pay.created_at || null);
-          await audit('system', 'creem', 'payment.refunded', 'payments', pay.id, null, { refund_cents: out.cents, total_refunded_cents: out.total, paid_cents: pay.amount_cents, ...(already ? { repeat: true } : {}) });
+          await audit('system', 'creem', 'payment.refunded', 'payments', pay.id, null, { refund_cents: out.cents, total_refunded_cents: out.total, paid_cents: seen.amount_cents, ...(already ? { repeat: true } : {}) });
         }
       } else {
         // استرداد أو نزاع لم تُعرف دفعته: لا يمر صامتًا. يُنبَّه التشغيل ليسحب الحق يدويًا، ويُذكر في صف الحدث
@@ -698,6 +699,12 @@ async function paidObject(pay: any): Promise<any> {
   if (obj?.order) return obj;
   if (!pay.checkout_id) throw new Fail('لم نجد إشعار هذه الدفعة ولا صفحتها في Creem', 404);
   return await readCheckout(pay);
+}
+
+// ما لم يُفتح به شيء كما دُفع فعلًا: مبلغه وعملته، ومدفوعًا ليُجمع ما استُرد منه قبل. وما لا يُعرف مبلغه يبقى على المطلوب
+async function paidView(pay: any) {
+  const o = (await paidObject(pay).catch(() => null))?.order;
+  return Number(o?.amount) > 0 ? { ...pay, status: 'paid', amount_cents: Number(o.amount), currency: o.currency || pay.currency } : { ...pay, status: 'paid' };
 }
 
 // مطابقة دفعة معلّقة مع Creem مباشرة (إن فات الإشعار)

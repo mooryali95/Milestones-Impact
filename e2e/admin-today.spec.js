@@ -383,7 +383,7 @@ test('طلب تواصل تأخر الرد عليه سطر وحده والجدي�
   await setup(page, { contacts, replies: { 'admin.inbox': { success: true, total: 4, late: 2, skipped: [], counts: { approval: 2, sponsor: 1, payment_held: 1 }, items: [held, ...inbox.items] } } });
   await expect(strip(page)).toContainText('طلب تواصل تأخر الرد عليه');
   // الجديد في وقته لا يخفيه المتأخر، ورابطه يصفّي على الجديد فلا يبقى مرشح «متأخر» السابق
-  await expect(strip(page).getByRole('link', { name: 'اقرأه' })).toHaveAttribute('href', '#/contacts?status=new');
+  await expect(strip(page).getByRole('link', { name: 'اقرأه' })).toHaveAttribute('href', '#/contacts?status=new&late=0');
   await expect(queue(page)).toContainText('دفعات معلّقة');
   if (process.env.SHOTS_DIR) { await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOTS_DIR}/home.png` }); }
   await strip(page).getByRole('link', { name: 'رد الآن' }).click();

@@ -10,7 +10,7 @@ import { type Admin, needsSecondFactor, participantImpact, removeParticipant, re
 import { markNotified } from './privacy.ts';
 import { eraseView } from './privacy.js';
 import { daysLeft, ERASE_GROUNDS, ERASE_NOTE_MAX, ERASE_NOTE_MIN, ERASE_STATUS_AR, nameMatches, reminderDue, urgency, WITHDRAW_NOTE_MIN, WITHDRAW_VIA } from './erasure.js';
-import { EXPIRE_AFTER_DAYS, isHeld, SETTLEABLE } from './payments-ledger.js';
+import { EXPIRE_AFTER_DAYS, HELD_PAY_AR, isHeld, SETTLEABLE } from './payments-ledger.js';
 
 type Body = Record<string, any>;
 const missingTable = (e: any) => e && (e.code === '42P01' || e.code === 'PGRST205' || /erasure_requests/.test(String(e.message || '')));
@@ -63,8 +63,6 @@ export async function get(a: Admin, b: Body) {
 }
 // صفحة دفع مفتوحة: لو اكتملت بعد الحذف لخُصم ماله بلا حساب ووصله إيصال على عنوانه. تنتهي وحدها بعد أيام (expireAbandoned)
 export const PENDING_PAY_AR = `له صفحة دفع لم تكتمل بعد. تنتهي من تلقاء نفسها خلال ${EXPIRE_AFTER_DAYS} أيام، فنفّذ بعدها`;
-// وصل مالها ولم يُقرَّر فيها: لا تنتهي وحدها، والحذف يمحو أثرها قبل القرار
-export const HELD_PAY_AR = 'له دفعة وصل مالها وهي معلّقة لقرارك. اقبلها أو أغلقها من المدفوعات، ثم نفّذ';
 async function executeBlockers(impact: Awaited<ReturnType<typeof participantImpact>>) {
   const out = impact.blockers.filter((x) => x.startsWith('الحساب التجريبي'));
   const { data, error } = await db.from('payments').select('id, status, note').eq('participant_id', impact.participant.id).in('status', SETTLEABLE);

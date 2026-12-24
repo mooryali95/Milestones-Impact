@@ -410,6 +410,7 @@ Deno.test('«ينتظرك»: لا قرار وطلبات تواصل بلا رد،
   const empty = { items: [], counts: {}, total: 0, late: 0, skipped: [], capped: [] };
   const old = { status: 'new', created_at: '2026-11-01T08:00:00Z' };
   assertEquals(waitingOf(empty, [old, old, old], at(9)).head, '3 طلبات تواصل تنتظر الرد، تأخر الرد عليها كلها');
+  assert(waitingOf(empty, [old], at(9)).href.endsWith('#/contacts'));
   assertEquals(waitingOf(empty, [], at(9)).any, false);
 });
 
