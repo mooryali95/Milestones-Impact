@@ -7,7 +7,8 @@
 // ما يُطبَّق: كل ما في applied-manifest.json (المطبّق على الإنتاج)، ومعه الحاجب غير المطبّق، لأن بوابة النشر لا تنشر الدوال
 // قبله فلا تلقى الدوال قاعدة تنقصه أبدًا. ويُترك المتسامح والمؤجل غير المطبّقين: هما ما قد تعمل الدوال بدونه.
 // اللقطة: supabase/schema/baseline.sql تُبنى من كل الترحيلات (ومنها غير المطبّق)، فتُؤخذ من تاريخ git نسختها التي سطر as-of
-// فيها ترحيل مطبّق، ويُرفض ما فيه ترحيل غير مطبّق قبل as-of (لا تكون اللقطة عندها بنية الإنتاج). يحتاج تاريخًا كاملًا (fetch-depth: 0).
+// فيها ترحيل مطبّق ولا يسبقه غير مطبّق. وما سبقه غير مطبّق (مؤجل بقرار طُبّق بعده غيره) يُتجاوز إلى نسخة أقدم منه، لأن بنيته
+// تحمل ما ليس في الإنتاج، والمطبّق الأحدث من اللقطة يُطبَّق فوقها ترحيلًا ترحيلًا (--names). يحتاج تاريخًا كاملًا (fetch-depth: 0).
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -29,14 +30,16 @@ export function productionNames(names, applied, gate) {
   return { apply, skipped };
 }
 
-// versions: [{ commit, asOf }] من الأحدث. يختار أحدث نسخة as-of فيها مطبّق، ولا غير مطبّق قبله
+// versions: [{ commit, asOf }] من الأحدث. يختار أحدث نسخة as-of فيها مطبّق ولا غير مطبّق قبله، ويتجاوز ما عداها
 export function pickBaseline(versions, names, applied) {
+  let early = [];
   for (const v of versions) {
     if (!v.asOf || !applied.has(v.asOf)) continue;
-    const early = names.filter((n) => n <= v.asOf && !applied.has(n));
-    if (early.length) throw new Error(`لقطة ${v.commit} (as-of ${v.asOf}) تسبقها ترحيلات غير مطبّقة: ${early.join('، ')}؛ لا لقطة تطابق الإنتاج`);
-    return v;
+    const before = names.filter((n) => n <= v.asOf && !applied.has(n));
+    if (!before.length) return v;
+    early = before;
   }
+  if (early.length) throw new Error(`كل نسخة من اللقطة تسبقها ترحيلات غير مطبّقة: ${early.join('، ')}؛ لا لقطة تطابق الإنتاج`);
   throw new Error('لا نسخة من اللقطة سطر as-of فيها ترحيل مطبّق (هل التاريخ كامل؟ fetch-depth: 0)');
 }
 
