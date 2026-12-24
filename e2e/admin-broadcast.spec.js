@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 const BASE = 'http://localhost:4303/';
 const P = (n) => `00000000-0000-4000-8000-00000000000${n}`;
-const ITEM = { id: P(9), sent_by: 'a@x.com', audience_kind: 'people', channel: 'both', title: 'تغيّر الموعد', body: 'الورشة يوم الثلاثاء', recipients: 1, who: 'سارة الأحمد', created_at: '2026-12-24T08:00:00Z', finished_at: '2026-12-24T08:00:05Z', tally: { sent: 1, queued: 0, platform: 0, muted: 0, failed: 0, pending: 0 } };
+const ITEM = { id: P(9), sent_by: 'a@x.com', audience_kind: 'people', channel: 'both', title: 'تغيّر الموعد', body: 'الورشة يوم الثلاثاء', recipients: 1, who: 'سارة الأحمد', created_at: '2026-12-24T08:00:00Z', finished_at: '2026-12-24T08:00:05Z', delivery: { delivered: 1 }, tally: { sent: 1, queued: 0, platform: 0, muted: 0, failed: 0, pending: 0 } };
 
 async function setup(page, { size, role = 'super_admin' } = {}) {
   const calls = [];
@@ -21,7 +21,7 @@ async function setup(page, { size, role = 'super_admin' } = {}) {
       'admin.broadcast-options': { success: true, cohorts: [{ id: P(5), name: 'الدفعة الأولى' }], groups: [{ id: P(6), name: 'أ', cohort: 'الدفعة الأولى' }], orgs: [], people: [{ id: P(1), name: 'سارة الأحمد', org: 'جهة الأثر' }, { id: P(2), name: 'خالد العمر', org: null }] },
       'admin.broadcast-preview': { success: true, count: 1, label: null, names: ['سارة الأحمد'], skipped: [{ name: 'منى', why: 'موقوف أو منسحب' }], muted: 0, mails: 1, later: 1, html: '<p dir="rtl">الورشة يوم الثلاثاء</p>' },
       'admin.broadcast-send': { success: true, id: P(9), count: 1 },
-      'admin.broadcast-log': { success: true, ready: true, items: sent ? [b.id ? { ...ITEM, people: [{ name: 'سارة الأحمد', result: 'sent' }] } : ITEM] : [] },
+      'admin.broadcast-log': { success: true, ready: true, items: sent ? [b.id ? { ...ITEM, people: [{ name: 'سارة الأحمد', result: 'sent', delivery: ['وصل إلى خادم المستلم', 'ok'] }] } : ITEM] : [] },
     };
     await route.fulfill({ json: replies[b.action] ?? { success: true } });
   });
@@ -59,7 +59,8 @@ test('من الاختيار إلى السجل: معاينة لازمة، وتع�
   expect([s.audience.ids, s.expect, s.title, s.channel, s.target]).toEqual([[P(1)], 1, 'تغيّر موعد الورشة', 'both', 'home']);
   expect(s.request_id).toMatch(/^[0-9a-f-]{36}$/);
   await page.locator('.bc-row summary').click();
-  await expect(page.locator('.bc-row .bc-skip')).toContainText('خرج بريده');
+  await expect(page.locator('.bc-row .bc-skip')).toContainText('خرج بريده · وصل إلى خادم المستلم');
+  await expect(page.locator('.bc-row [data-delivery="delivered"]')).toHaveText('وصل إلى خادم المستلم 1');
   await expect(page.getByLabel('العنوان')).toHaveValue('');
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/bc-log.png`, fullPage: true });
 });

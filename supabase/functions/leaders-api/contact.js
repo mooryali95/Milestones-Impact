@@ -14,6 +14,8 @@ export const CONTACT_FAILED_ACTIONS = { message: 'expert.contact-message-failed'
 export const MESSAGE_MIN = 10, MESSAGE_MAX = 1500, NOTE_MAX = 500;
 export const SESSION_MAX_DAYS = 90;
 
+import { STOP_AR } from './mail-delivery.js';
+
 export const CONTACT_AR = {
   remind: 'ذكّره',
   message: 'راسله',
@@ -96,11 +98,18 @@ export function sessionSlot(journey) {
 }
 
 const SAVED_AR = { created: 'سُجّلت الجلسة في «الجلسات والحضور»', moved: 'نُقلت جلستكما إلى الموعد الجديد في «الجلسات والحضور»', same: 'جلستكما مسجلة في هذا الموعد' };
-const MAILED_AR = { sent: 'وأُرسل موعدها وملف التقويم إلى بريده.', queued: 'وبريد موعدها ينتظر في طابور الإرسال.', failed: 'وتعذّر إرسال البريد، فراسله بموعدها.', muted: 'وأوقف المشارك هذا البريد، فوصله إشعار في المنصة وحده. أبلغه بموعدها بنفسك.' };
+const MAILED_AR = { sent: 'وأُرسل موعدها وملف التقويم إلى بريده.', queued: 'وبريد موعدها ينتظر في طابور الإرسال.', failed: 'وتعذّر إرسال البريد، فراسله بموعدها.', muted: 'وأوقف المشارك هذا البريد، فوصله إشعار في المنصة وحده. أبلغه بموعدها بنفسك.',
+  bounced: 'وبريده لا يستقبل، فوصله إشعار في المنصة وحده. أبلغه بموعدها بنفسك.', capped: 'وبلغ حد رسائله اليوم، فوصله إشعار في المنصة وحده. أبلغه بموعدها بنفسك.' };
+// ما وصل المشارك في المنصة وحدها ولماذا: كتمه، أو بريده مرتد، أو بلغ سقف يومه (mail-delivery.js)
+/** @param {unknown} r نتيجة sendMail @returns {'muted'|'bounced'|'capped'|null} */
+export const platformOnly = (r) => (r === 'muted' || r === 'bounced' || r === 'capped' ? r : null);
+const ONLY_AR = { muted: CONTACT_AR.muted, ...STOP_AR };
+/** @param {unknown} r */
+export const messagedAr = (r) => { const w = platformOnly(r); return w ? ONLY_AR[w] : CONTACT_AR.sent; };
 /** ما يُقال حين لا تُسجَّل الجلسة: السبب كما هو، ولا يُقال «أُرسل إلى بريده» لمن أوقف البريد
- * @param {'linkOnly'|'noItem'|'role'|'outside'|'demo'|'busy'|'full'|'unread'} why @param {boolean} [muted] */
-export const unsavedAr = (why, muted = false) => (muted ? CONTACT_AR[why].replace(/^أُرسل (الموعد|الرابط) إلى بريده، و(.*)$/s, `$2 ${CONTACT_AR.muted}`) : CONTACT_AR[why]);
-/** ما يُقال للخبير بعد تسجيل الجلسة @param {'created'|'moved'|'same'} did @param {'sent'|'queued'|'failed'|'muted'} mail */
+ * @param {'linkOnly'|'noItem'|'role'|'outside'|'demo'|'busy'|'full'|'unread'} why @param {boolean|'muted'|'bounced'|'capped'|null} [muted] */
+export const unsavedAr = (why, muted = false) => (muted ? CONTACT_AR[why].replace(/^أُرسل (الموعد|الرابط) إلى بريده، و(.*)$/s, `$2 ${ONLY_AR[muted === true ? 'muted' : muted]}`) : CONTACT_AR[why]);
+/** ما يُقال للخبير بعد تسجيل الجلسة @param {'created'|'moved'|'same'} did @param {'sent'|'queued'|'failed'|'muted'|'bounced'|'capped'} mail */
 export const recordedAr = (did, mail) => `${SAVED_AR[did]}، ${MAILED_AR[mail]}`;
 
 export const messageSubject = (expertName) => `رسالة من ${expertName} في برنامج القادة`;

@@ -10,12 +10,13 @@ import { searchMatcher } from '../../../supabase/functions/leaders-api/search-te
 import {
   BROADCAST_AUDIENCE, BROADCAST_BODY_MAX, BROADCAST_CHANNEL, BROADCAST_RESULT, BROADCAST_TARGET, BROADCAST_TITLE_MAX, cleanAudience, cleanMessageDraft,
 } from '../../../supabase/functions/leaders-api/broadcast.js';
+import { deliveryAr } from '../../../supabase/functions/leaders-api/mail-center.js';
 
 const EMPTY = { kind: 'people', id: '', ids: [], channel: 'both', title: '', body: '', target: 'home' };
 const SHOWN = 8;
 const CHIPS = 12;
 const POLL_MS = 4000;
-const TONE = { sent: 'ok', platform: 'ok', queued: 'warn', muted: '', failed: 'bad' };
+const TONE = { sent: 'ok', platform: 'ok', queued: 'warn', muted: '', bounced: 'bad', capped: '', failed: 'bad' };
 const payload = (f) => ({ audience: { kind: f.kind, id: f.id, ids: f.ids }, channel: f.channel, title: f.title, body: f.body, target: f.target || null });
 
 function PeoplePicker({ people, ids, onChange }) {
@@ -66,6 +67,7 @@ function Preview({ p, busy, onSend, onBack }) {
         <span className="la-chip ok">يصل إلى {p.count}</span>
         {p.skipped.length > 0 && <span className="la-chip warn">يُستثنى {p.skipped.length}</span>}
         {p.muted > 0 && <span className="la-chip">في المنصة وحدها {p.muted}: أوقفوا هذا البريد</span>}
+        {p.bounced > 0 && <span className="la-chip warn">في المنصة وحدها {p.bounced}: بريدهم مرتد</span>}
       </div>
       {p.later > 0 && <p className="bc-note" role="note">حصة البريد اليوم لا تتسع للكل: {p.later} من {p.mails} رسالة تنتظر في الصندوق وتخرج حين تتسع.</p>}
       {p.count > 0 && <details open={p.count <= SHOWN}><summary>المستلمون ({p.count})</summary><p className="bc-names">{p.names.map((n, i) => <React.Fragment key={i}>{i > 0 && '، '}<bdi>{n}</bdi></React.Fragment>)}</p></details>}
@@ -93,12 +95,13 @@ function LogRow({ x }) {
       <small className="la-muted">إلى <bdi>{x.who}</bdi> · {BROADCAST_CHANNEL[x.channel]?.label} · أرسله <bdi>{x.sent_by}</bdi></small>
       <div className="la-row">
         {Object.entries(BROADCAST_RESULT).filter(([k]) => x.tally[k] > 0).map(([k, l]) => <span key={k} className={`la-chip ${TONE[k]}`}>{l} {x.tally[k]}</span>)}
+        {Object.entries(x.delivery || {}).map(([k, n]) => { const [l, tone] = deliveryAr(k); return <span key={`d-${k}`} data-delivery={k} className={`la-chip ${tone === 'info' ? '' : tone}`}>{l} {n}</span>; })}
         {x.tally.pending > 0 && <span className="la-chip">قيد الإرسال {x.tally.pending}</span>}
       </div>
       <details onToggle={open}><summary>النص والمستلمون</summary>
         <p className="bc-body"><bdi>{x.body}</bdi></p>
         {!d ? <Spinner /> : !d.success ? <p className="la-err" role="alert">{d.message}</p>
-          : <ul className="bc-skip">{(one?.people || []).map((p, i) => <li key={i}><bdi>{p.name}</bdi> <small className="la-muted">{BROADCAST_RESULT[p.result] || 'قيد الإرسال'}</small></li>)}</ul>}
+          : <ul className="bc-skip">{(one?.people || []).map((p, i) => <li key={i}><bdi>{p.name}</bdi> <small className="la-muted">{BROADCAST_RESULT[p.result] || 'قيد الإرسال'}{p.delivery ? ` · ${p.delivery[0]}` : ''}</small></li>)}</ul>}
       </details>
     </li>
   );
