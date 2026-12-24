@@ -32,7 +32,7 @@ describe('8.1 لوحة الجهة', () => {
 
 describe('7.5 رئيسية المشارك', () => {
   it('me مع with_home يجمع المختبر وتقييم الخبير والاستبيان، وكل جزء ببواباته', () => {
-    const me = index.slice(index.indexOf("'me': async"), index.indexOf("'me': async") + 700);
+    const me = index.slice(index.indexOf("  'me': (p, b, sid, ctx) =>"), index.indexOf("  'sus.state': (p)"));
     expect(me).toContain("['lab.list', 'ratings.pending', 'sus.state'].map((a) => settle(a, asAction(a, p, {}, sid, ctx)))");
     const gate = index.slice(index.indexOf('async function asAction('), index.indexOf('const participant: Record'));
     // البوابات نفسها التي في معالج الطلب: حساب العرض، والدفع، وتجديد الموافقة
