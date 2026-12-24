@@ -66,7 +66,7 @@
 /* القراءة */
 .br-bar { max-width: var(--br-w); margin: 0 auto; min-height: 64px; display: flex; align-items: center; gap: var(--br-3); color: var(--br-fog); }
 .br-bar button { display: inline-flex; align-items: center; gap: var(--br-1); min-height: var(--br-touch); padding: 0; font-size: var(--fs-md); white-space: nowrap; }
-.br-bar button:hover { color: var(--brand-white); } .br-bar button[aria-pressed="true"] { color: var(--brand-copper); } .br-bar button[aria-pressed="true"] svg { fill: currentColor; }
+.br-bar button:hover { color: var(--brand-white); } .br-bar button.br-new { color: var(--brand-copper); font-weight: 600; } .br-bar button[aria-pressed="true"] { color: var(--brand-copper); } .br-bar button[aria-pressed="true"] svg { fill: currentColor; }
 .br .br-bar h1 { flex: 1; min-width: 0; margin: 0; text-align: center; font: 400 var(--fs-body)/1.6 "Noto Kufi Arabic", sans-serif; color: var(--brand-white); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .br-aa { display: inline-flex; align-items: baseline; gap: var(--br-0); font: 700 var(--fs-title)/1 "Amiri", serif; } .br-aa small { font-size: var(--fs-body); }
 .br-seek { max-width: var(--br-w); box-sizing: border-box; margin: 0 auto; padding: var(--br-1) 0; display: flex; align-items: center; gap: var(--br-3); } .br-seek .grow { display: grid; gap: var(--br-0); } .br-seek small { color: var(--br-fog); font-size: var(--fs-sm); } .br-seek b { font-weight: 600; }

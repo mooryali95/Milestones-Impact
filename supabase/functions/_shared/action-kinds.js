@@ -17,10 +17,10 @@ export const LEADERS_READS = new Set([
   'pdf.ticket',
   // المشارك. me يحمل الرئيسية كلها في الإقلاع (with_home)، وهو الطلب الذي صُمم له هذا كله
   'me', 'me.calendar-link', 'proof.mine', 'sprint.pulse', 'sus.state', 'eco.from.me', 'org.logo', 'me.privacy', 'guide.state', 'pay.access', 'org.visibility', 'ratings.pending', 'katon.mine',
-  'hall.state', 'peer.list', 'sessions.list', 'passkey.list', 'handbook.toc', 'sprint.time', 'models.list', 'models.get', 'lab.list', 'achievements',
+  'hall.state', 'peer.list', 'sessions.list', 'passkey.list', 'handbook.toc', 'book.notes', 'sprint.time', 'models.list', 'models.get', 'lab.list', 'achievements',
   'impact.mine', 'f360.mine', 'capstone.get', 'capstone.shares', 'capstone.doc', 'capstone.journey', 'tracking.get',
   // الخبير
-  'xp.dashboard', 'xp.proofs', 'xp.reviews', 'xp.participants', 'xp.queue', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops', 'xp.coaching-group', 'xp.session-brief', 'xp.nudge-preview', 'xp.nudge-ledger', 'xp.capstone-journey', 'xp.second-opinions', 'xp.overview', 'xp.overview-reassign-options',
+  'xp.dashboard', 'xp.book-questions', 'xp.book-place', 'xp.proofs', 'xp.reviews', 'xp.participants', 'xp.queue', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops', 'xp.coaching-group', 'xp.session-brief', 'xp.nudge-preview', 'xp.nudge-ledger', 'xp.capstone-journey', 'xp.second-opinions', 'xp.overview', 'xp.overview-reassign-options',
   // المنسق
   'coord.dashboard', 'coord.sus-state', 'coord.nudge-preview', 'coord.scorecard',
 ]);

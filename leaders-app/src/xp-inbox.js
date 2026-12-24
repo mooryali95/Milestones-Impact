@@ -3,7 +3,7 @@
 //   card/doc/final/team/reading  من xp.reviews (إجماليات الخادم counted من المرحلة 3، لا من المحمّل)
 //   change                       (صفوفًا في طابور القرارات) طلبات تعديل البطاقة المعتمدة وتحديثات الوثيقة المعتمدة والتقييم الختامي المعاد، من صندوق الخادم (expertQueue)
 //   rate                         التقديرات المنتظرة (toRate) ومعالم منجزة بلا تقييم بالمعيار (by_key.rubric) ومراجعة عدد الرحلة (by_key.sprint_review)
-//   peer                         xp.peer-list (peerQueueView)، وoffer العروض المعروضة (d.requests)
+//   peer                         xp.peer-list (peerQueueView)، وbook أسئلة من مقاطع الكتاب (xp.book-questions)، وoffer العروض المعروضة (d.requests)
 //   second                       طلبات الرأي الثاني المسندة (xp.second-opinions)، وpanel عمل التحكيم (xp.panel-calls وxp.panel-items، panelCount)
 // صندوق الخادم لا يساهم إلا بما لا تحمله الحمولات الأخرى (INBOX_FROM_QUEUE)، فلا يُعدّ بند في مكانين.
 import { INBOX_BLOCKING, itemLate } from '../../supabase/functions/leaders-api/expert-counts.js';
@@ -12,7 +12,7 @@ import { decisionQueue } from './xp-queue.js';
 import { teamCounts } from './xp-team.js';
 
 // ترتيب الشرائح: القرارات الحابسة أولًا ثم الردود ثم القراءة (بلا مهلة، فهي آخر الترتيب)
-export const INBOX_KINDS = Object.freeze(['card', 'doc', 'final', 'team', 'change', 'f360', 'second', 'panel', 'peer', 'offer', 'rate', 'reading']);
+export const INBOX_KINDS = Object.freeze(['card', 'doc', 'final', 'team', 'change', 'f360', 'second', 'panel', 'peer', 'book', 'offer', 'rate', 'reading']);
 // الأنواع التي كل بند فيها قرار يحبس مشاركًا: الجملة تقول «قرار» حين لا يُعدّ غيرها، و«بند» حين يختلط بها رأي أو رد أو تقدير
 export const DECISION_KINDS = INBOX_BLOCKING;
 // بنود صندوق الخادم التي لا مصدر لها غيره، ونوعها في الصندوق الواحد. غيرها له مصدره (xp.reviews أو الأقران أو العروض)
@@ -76,12 +76,12 @@ export function splitOffers(offers, now = Date.now()) {
 
 /**
  * العدّ الواحد للصندوق: الرأس و«يومك» وشرائح النوع تقرأ منه كلها.
- * @param {{ reviews?: any, queue?: any, peers?: number, offers?: number, rate?: number, second?: number, panel?: number, late?: number, extraLate?: number, now?: number }} src
+ * @param {{ reviews?: any, queue?: any, peers?: number, books?: number, offers?: number, rate?: number, second?: number, panel?: number, late?: number, extraLate?: number, now?: number }} src
  * late: متأخر «راجع» (reviewTally)، وextraLate: متأخر الرأي الثاني والتحكيم بموعدهما. المتأخر في الرأس مجموعهما، فلا يقول «لا شيء متأخر» ومحكّم متأخر
  * blocking: ما يحبس مشاركًا وحده (INBOX_BLOCKING من expert-counts.js)، وهو ما تعدّه نظرة المشرف «يحبس مشاركًا» للنطاق نفسه
  * @returns {{ by: Record<string, number>, total: number, blocking: number, late: number, ready: boolean, decisionsOnly: boolean }}
  */
-export function inboxTally({ reviews = null, queue = null, peers = 0, offers = 0, rate = 0, second = 0, panel = 0, late = 0, extraLate = 0, now = Date.now() } = {}) {
+export function inboxTally({ reviews = null, queue = null, peers = 0, books = 0, offers = 0, rate = 0, second = 0, panel = 0, late = 0, extraLate = 0, now = Date.now() } = {}) {
   const rk = reviewKinds(reviews, now);
   const bk = queue?.by_key || {};
   const by = Object.fromEntries(INBOX_KINDS.map((k) => [k, 0]));
@@ -93,6 +93,7 @@ export function inboxTally({ reviews = null, queue = null, peers = 0, offers = 0
   by.change = core + reopen + (bk.final_returned || 0);
   by.f360 = rk ? rk.f360 : 0;
   by.peer = peers || 0;
+  by.book = books || 0;
   by.offer = offers || 0;
   by.rate = (rate || 0) + (bk.rubric || 0) + (bk.sprint_review || 0);
   by.second = second || 0;
