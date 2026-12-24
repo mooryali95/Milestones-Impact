@@ -5,7 +5,7 @@ import { mailBudget, nextDrainAt } from '../../supabase/functions/leaders-api/ma
 
 const placements = [{ dimension: 'milestone', level: 'beginner' }, { dimension: 'impact', level: 'intermediate' }, { dimension: 'leadership', level: 'beginner' }];
 const ev = (level, extra = {}) => ({ level, borderline: false, flags: [], ...extra });
-const clean = { status: 'pending_approval', placements, evaluations: { milestone: ev('beginner'), impact: ev('intermediate'), leadership: ev('beginner') } };
+const clean = { status: 'pending_approval', placements, evaluations: { milestone: ev('beginner'), impact: ev('intermediate'), leadership: ev('beginner') }, effort: { level: 'ok' } };
 const keys = (h) => h.map((x) => x.key);
 
 describe('من يُعتمد جماعيًا ومن يُستبقى', () => {
@@ -25,6 +25,12 @@ describe('من يُعتمد جماعيًا ومن يُستبقى', () => {
     expect(keys(approvalHolds({ ...clean, effort: { level: 'watch' } }))).toEqual(['effort']);
     expect(keys(approvalHolds({ ...clean, effort: { level: 'ok' } }))).toEqual([]);
     expect(keys(approvalHolds({ ...clean, retake: { requested_at: '2026-11-14' } }))).toEqual(['retake']);
+  });
+  it('مؤشر لم يُحسب، أو أزمنته لا تكفي للحكم، يُستبقى بسببه ولا يمر صامتًا', () => {
+    const none = approvalHolds({ ...clean, effort: null });
+    expect(none).toEqual([{ key: 'effort_unknown', text: 'لم يُحسب مؤشر جدية إجابته' }]);
+    expect(approvalHolds({ ...clean, effort: undefined })).toEqual(none);
+    expect(approvalHolds({ ...clean, effort: { level: null, timed: 4 } })).toEqual([{ key: 'effort_unknown', text: 'أزمنة إجابته لا تكفي للحكم على جديتها' }]);
   });
   it('المستوى الناقص، أو المحفوظ المخالف للمحسوب الآن، يُستبقى', () => {
     expect(keys(approvalHolds({ ...clean, placements: placements.slice(0, 2) }))).toEqual(['missing']);
@@ -81,7 +87,7 @@ describe('الخادم: مصدر واحد للاعتماد، والحكم يُع
     const sig = admin.slice(admin.indexOf('async function approvalSignals'), admin.indexOf('export async function approveBulk'));
     expect(sig).toContain('evaluatePlacement(');
     expect(sig).toContain('acquiescenceFor(');
-    expect(sig).toContain('baselineProgress(ids)');
+    expect(sig).toContain('baselineProgress(ids, BULK_APPROVE_MAX)');
   });
 });
 

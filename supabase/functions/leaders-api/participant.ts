@@ -513,6 +513,14 @@ async function activeInstrument(kind = 'baseline') {
   return data;
 }
 
+// أداة القياس المبدئي لهذا المشارك: من بدأ أو سلّم يبقى على أداته ولو فُعّلت بعدها أحدث، فلا تضيع إجاباته ولا يُفتح له قياس ثانٍ.
+// ومن لم يبدأ، أو أُلغي قياسه بطلب إعادة، يأخذ المفعّلة. تعذّر القراءة يوقف الفتح ولا ينشئ قياسًا على أداة أخرى
+async function baselineInstrumentFor(participantId: string) {
+  const own = must(await db.from('assessments').select('id, instruments!inner(*)').eq('participant_id', participantId).eq('instruments.kind', 'baseline')
+    .neq('status', 'void').order('started_at', { ascending: false }).limit(1).maybeSingle()) as any;
+  return own?.instruments || await activeInstrument('baseline');
+}
+
 // آخر قياس مبدئي أرسله المشارك، بأداته وصيغته
 /** اقتراح أضعف جدارتين فوق حقل خطة التطوير (تقرير خبراء الوثيقة، المرحلة 5، doc-loop.js devPlanHint): من نتائج آخر قياس مبدئي.
  *  نصه بلا أرقام، والمشارك يكتب خطته بنفسه. تعذّر القراءة أو غياب القياس: null بلا سطر */
@@ -1103,7 +1111,7 @@ export async function assessmentGet(p: any, b: Body = {}) {
   if (!p.profile_completed_at) throw new Fail('أكمل ملفك الشخصي أولًا', 400, 'profile');
   const kind = b.kind === 'post' ? 'post' : 'baseline';
   if (kind === 'post') await requirePostOpen(p);
-  const inst = kind === 'post' ? await postInstrumentFor(p.id) : await activeInstrument(kind);
+  const inst = kind === 'post' ? await postInstrumentFor(p.id) : await baselineInstrumentFor(p.id);
   if (!inst) throw new Fail(kind === 'post' ? 'القياس البعدي لم يُفعَّل بعد، وسيصلك إشعار حين يُتاح' : 'القياس غير متاح حاليًا', 409, 'no_instrument');
 
   let { data: a } = await db.from('assessments').select('*').eq('participant_id', p.id).eq('instrument_id', inst.id)

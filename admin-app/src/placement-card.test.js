@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { approveBlocker, attentionCount, compositeScale, rowState } from './placement-card.js';
 import { DEFAULT_MODEL } from '../../supabase/functions/leaders-api/logic.js';
+import { effortUnknown } from '../../supabase/functions/leaders-api/approval.js';
 
 const read = (p) => readFileSync(join(__dirname, '../..', p), 'utf8');
 
@@ -75,5 +76,14 @@ describe('حراسة المصدر: البطاقة عرض وحده، والمنط
   it('الاعتماد كما هو: admin.approve بالمستويات والملاحظات، وشرط التعليل من overrideNeedsReason', () => {
     expect(person).toMatch(/act\('admin\.approve', \{ participant_id: p\.id, levels, notes \}/);
     expect(read('admin-app/src/placement-card.js')).toMatch(/overrideNeedsReason\(currentLevel\(d\), levels\[d\], notes\?\.\[d\]\)/);
+  });
+});
+
+describe('مؤشر الجدية الذي لم يُحسب يظهر قبل الاعتماد', () => {
+  it('البطاقة تعرض النص نفسه الذي يستبقي به الاعتماد الجماعي، لمن سلّم ولم يُعتمد', () => {
+    const src = readFileSync(join(__dirname, 'screens/LevelCard.jsx'), 'utf8');
+    expect(src).toContain('latest && prof && !prof.approved && !effort?.level');
+    expect(src).toContain('{effortUnknown(effort)}');
+    expect(effortUnknown(null)).not.toBe(effortUnknown({ level: null }));
   });
 });
