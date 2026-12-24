@@ -13,6 +13,7 @@ import React, { useState } from 'react';
 import { DIM, DIMS, date, L, LVL } from './leaders.js';
 import { dateTime } from './dates.js';
 import { approveBlocker } from './placement-card.js';
+import { stayNote } from './cohort-guard.js';
 import ModelForm from './ModelForm.jsx';
 import FieldDiff from '../../shared/ui/FieldDiff.jsx';
 import LevelCard from './screens/LevelCard.jsx';
@@ -252,7 +253,7 @@ export const REVIEW_KINDS = {
       const x = d.row, held = heldSponsor(x), why = heldWhy(x)?.label;
       const after = () => window.dispatchEvent(new Event('leaders:sponsor-decided'));
       return [
-        { key: 'approve', label: held ? (x.exception ? 'اقبل استثناءً' : 'اقبل') : 'اربطه بالجهة', send: held ? undefined : 'اربط وأعفِ', done: 'قُبلت الرعاية', effect: 'يُعفى المشارك من الرسوم ويصله بريد', after,
+        { key: 'approve', label: held ? (x.exception ? 'اقبل استثناءً' : 'اقبل') : 'اربطه بالجهة', send: held ? undefined : 'اربط وأعفِ', done: 'قُبلت الرعاية', note: stayNote, effect: 'يُعفى المشارك من الرسوم ويصله بريد', after,
           fields: held ? (why ? [{ name: 'reason', label: 'سبب القبول', hint: why, min: 5, max: 300 }] : null)
             : [{ name: 'org', label: 'الجهة', value: x.suggestions[0]?.id || '', options: [...x.suggestions.map((g) => ({ value: g.id, label: g.name, group: 'الأقرب' })), ...d.orgs.filter((o) => !x.suggestions.some((g) => g.id === o.id)).map((o) => ({ value: o.id, label: o.name, group: 'كل الجهات' }))] }],
           request: (v) => ['admin.sponsor-decide', { id: x.id, approve: true, organization_id: held ? x.organization_id : v.org, reason: (v.reason || '').trim() }] },

@@ -158,12 +158,13 @@ Deno.test('تغيير برنامج الدفعة المفتوحة يُرفض وم
 });
 
 // القرار 5: الإغلاق لا يسحب الإلحاقات، فأعضاء الدفعة باقون عليها حتى يُنقلوا صراحة
-Deno.test('إغلاق دفعة الجهة أو نقلها لجهة أخرى لا يُخرج أعضاءها: بلا تأكيد، وإلحاقهم باقٍ', async () => {
+// وجهة الدفعة لا تتغير وفيها أعضاء من غير الجديدة (تصور ربط الدفعة بالجهة، 2026-12-24)
+Deno.test('إغلاق دفعة الجهة لا يُخرج أعضاءها، ونقلها لجهة ليسوا منها يُمنع، وإلحاقهم باقٍ', async () => {
   const w = world();
   w.tables.cohorts.push({ id: C2, name: 'دفعة 2027', organization_id: ORG, program_id: PB, program_version_id: null, status: 'running', starts_on: '2027-01-01', created_at: '2027-01-01T00:00:00Z', hidden_requirements: [] });
   w.tables.enrollments = [{ participant_id: P1, cohort_id: C2, status: 'active', created_at: '2027-01-02' }];
   try {
-    assertEquals(((await cohortSave(admin, { id: C2, organization_id: ORG2 })) as any).success, true);
+    assertEquals((await failOf(() => cohortSave(admin, { id: C2, organization_id: ORG2 }))).code, 'org_locked');
     assertEquals(((await cohortSave(admin, { id: C2, status: 'closed' })) as any).success, true);
     assertEquals(w.tables.enrollments.map((e: any) => [e.cohort_id, e.status]), [[C2, 'active']]);
   } finally { w.restore(); }

@@ -99,7 +99,7 @@ export default function Review({ canWrite }) {
       const r = await L(action, { ...body, queue: { kind: i.kind, id: i.id, at: i.at } }, { keepalive }).catch(() => null);
       const bad = !r?.success ? r?.message || 'تعذّر الاتصال، فلم يُؤكد الحفظ' : dec.fixed?.(r);
       if (bad) back(bad);
-      else { dec.after?.(r); setForm(k, null); if (live.current) mark(k, { state: 'done', text: dec.done, at: i.at }); }
+      else { dec.after?.(r); setForm(k, null); if (live.current) mark(k, { state: 'done', text: [dec.done, dec.note?.(r)].filter(Boolean).join('. '), at: i.at }); }
       refreshPending();
       return bad ? { success: false } : r;
     };

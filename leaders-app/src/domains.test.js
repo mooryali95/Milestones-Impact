@@ -62,7 +62,9 @@ describe('ربط الجهة في الخادم', () => {
   });
   it('نقل المشارك عن جهته يلغي إعفاء راعيه السابق', () => {
     const fn = admin.slice(admin.indexOf('export async function assignOrg'), admin.indexOf('\n}\n', admin.indexOf('export async function assignOrg')));
-    expect(fn).toMatch(/entitlements[\s\S]*source', 'sponsor'[\s\S]*revoked_at/);
+    expect(fn).toMatch(/await settleOrgChange\(a\.email, moved, before/);
+    const settle = readFileSync(join(api, 'org-move.ts'), 'utf8').split('export async function settleOrgChange')[1];
+    expect(settle).toMatch(/entitlements[\s\S]*revoked_at[\s\S]*source', 'sponsor'/);
   });
   it('حفظ نطاقات الجهة في الخادم واللوحة بقاعدة واحدة', () => {
     expect(admin).toMatch(/orgDomainIssue\(d\)/);

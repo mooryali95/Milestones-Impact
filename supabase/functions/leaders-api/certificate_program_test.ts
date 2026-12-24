@@ -209,3 +209,25 @@ Deno.test('«أصدرها»: شهادة برنامج سابق حُجبت تصد�
     assertEquals(w.certificates.length, n);
   }
 });
+
+// تصور ربط الدفعة بالجهة، 2ج: كان الحفظ لمن انتقل إلى برنامج آخر وحده، فيأخذ المنتقل على البرنامج نفسه جهته الجديدة وموقّعها
+Deno.test('من انتقل إلى جهة أخرى على البرنامج نفسه: تصحيح شهادته يبقي جهتها وموقّعها ودفعتها، وشهادة بلا جهة لا تأخذ جهة لاحقة', async () => {
+  const orgs = [{ id: 'org-1', name: 'هيئة أ', cert: null }, { id: 'org-2', name: 'هيئة ب', cert: { program_ar: 'برنامج هيئة ب', hours: 99, signatory: { name: 'موقّع ب', title: 'مدير' } } }];
+  const go = async (snapshot: Row) => {
+    const issued = cert('a1', A);
+    Object.assign(issued.snapshot, { program_ar: 'برنامج أ', hours: 40, ...snapshot });
+    const t = world({ organizations: orgs, certificates: [issued],
+      participants: [{ id: P, full_name: 'سارة', organization_id: 'org-2', is_demo: false, is_test: false, email: null, created_at: '2026-01-01T00:00:00Z', name_confirmed_at: 'x', name_locked_at: 'x' }],
+      cohorts: [{ id: 'ca2', name: 'دفعة هيئة ب', organization_id: 'org-2', program_id: A, is_default: false, starts_on: '2026-10-01', ends_on: '2026-12-30' }],
+      enrollments: [{ id: 'e2', participant_id: P, cohort_id: 'ca2', status: 'active', created_at: '2026-08-01T00:00:00Z' }] });
+    await Z.reissue({ email: 'x@example.sa' }, { id: 'a1', reason: 'تصحيح الاسم' });
+    const s = t.certificates[1].snapshot;
+    return [s.org?.id ?? null, s.signatories?.[0]?.name ?? null, s.cohort_ar ?? null, s.name_ar, s.program_ar, s.hours];
+  };
+  assertEquals(await go({ org: { id: 'org-1', name: 'هيئة أ' }, signatories: [{ name: 'موقّع أ', title: 'مدير' }], cohort_ar: 'دفعة هيئة أ' }), ['org-1', 'موقّع أ', 'دفعة هيئة أ', 'سارة', 'برنامج أ', 40]);
+  assertEquals(await go({ org: null, signatories: [{ name: 'موقّع المنصة', title: 'مدير' }], cohort_ar: null }), [null, 'موقّع المنصة', null, 'سارة', 'برنامج أ', 40]);
+  // وإعادة إصدار شهادات الجهة لا تمس شهادة صدرت بلا جهة لعضو انضم بعدها
+  const t = world({ organizations: orgs, certificates: [{ ...cert('a1', A), org_id: null }],
+    participants: [{ id: P, full_name: 'سارة', organization_id: 'org-2', is_demo: false, is_test: false, email: null, created_at: '2026-01-01T00:00:00Z', name_confirmed_at: 'x', name_locked_at: 'x' }] });
+  assertEquals([((await Z.reissueOrg({ email: 'x@example.sa' }, { organization_id: 'org-2', reason: 'شعار جديد' })) as any).count, states(t)], [0, { a1: 'valid' }]);
+});

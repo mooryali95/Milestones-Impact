@@ -15,7 +15,7 @@ import {
 } from '../leaders.js';
 import { Empty, NoMatch, Spinner, StatusChip, useUI, useWide } from '../ui.jsx';
 import { participantsAr, trackName } from '../../../supabase/functions/leaders-api/labels.js';
-import { assignOrgGuarded, enrollCohort } from '../cohort-guard.js';
+import { asksOrg, assignOrgGuarded, enrollCohort, movedAny, tellEnroll, tellOrgMove } from '../cohort-guard.js';
 import ExportButton from '../ExportButton.jsx';
 import ParticipantsExportButton from '../ParticipantsExport.jsx';
 import { narrowOf } from '../exports.js';
@@ -82,6 +82,8 @@ export const DUP_VIEW = 'dup';
 const mailHit = (q, email) => { const t = String(q || '').trim().toLowerCase(); return t.length > 1 && String(email || '').toLowerCase().includes(t); };
 export const isMaybeDup = (p) => (p.maybe_duplicate_of || []).length > 0;
 // عروض سريعة: الحالات التي يتدخل فيها المدير عادة، وعدد كل منها ظاهر على رقاقتها
+// «جهته غير دفعته»، يفتحه رابط قائمة انتظار الجهة (SponsorCodes.jsx)
+export const GAP_VIEW = 'org_gap';
 const PRESETS = [
   // ما ينتظر قرار الإدارة أيًّا كان (waiting من whereNow في الخادم)
   { key: 'needs', label: 'يحتاجونك', main: true, test: (p) => actOf(p) === 'review' },
@@ -96,13 +98,14 @@ const PRESETS = [
   { key: 'new', label: 'جدد هذا الأسبوع', test: (p, now) => now - Date.parse(p.created_at) <= 7 * DAY },
   { key: DUP_VIEW, label: 'قد يكون مكررًا', test: isMaybeDup },
   { key: 'orphan', label: 'بلا جهة', test: (p) => !p.organization_id },
+  // له جهة وهو في المنصة العامة، أو في دفعة جهة ليست جهته (org_cohort من الخادم). يظهر المرشح حين يوجد أحد
+  { key: GAP_VIEW, label: 'جهته غير دفعته', test: (p) => (p.org_cohort === 'waiting' || p.org_cohort === 'mismatch') && p.status !== 'withdrawn' && p.status !== 'suspended' },
   // «في البرنامج»: الحالتان اللتان يعدّهما رقم «المشاركون في البرنامج» في النظرة العامة (البطاقة تفتح هذا المرشح)
   { key: PROGRAM_VIEW, label: 'في البرنامج', main: true, test: (p) => IN_PROGRAM.includes(p.status) },
   { key: 'out', label: 'موقوف أو منسحب', test: (p) => p.status === 'suspended' || p.status === 'withdrawn' },
   // حسابات الاختبار (is_test القائم): مخفية من القائمة والتصدير افتراضيًا، وتظهر بهذا العرض وحده (المرحلة 9)
   { key: TEST_VIEW, label: 'حسابات اختبار', test: (p) => p.is_test === true },
 ];
-// كيف وصل المشارك إلى دفعته (pickCohort): تلقائيًا بجهته، أو بنقل يدوي، أو الدفعة المفتوحة لمن لا جهة له
 // الترتيب من «تصفية» أيضًا: رؤوس الأعمدة على الشاشة العريضة وحدها، والمفاتيح نفسها (SORTS)
 const SORT_OPTS = [['', 'الترتيب: الأصلي'], ['name', 'الاسم'], ['org', 'الجهة'], ['-org', 'الجهة، عكسي'], ['track', 'المسار'], ['status', 'الحالة'], ['step', 'أين توقف'], ['-waiting', 'ما ينتظرك أولًا'], ['-joined', 'الأحدث تسجيلًا'], ['joined', 'الأقدم تسجيلًا']];
 
@@ -113,7 +116,8 @@ function JourneyLine({ p, late }) {
   return <span className={`pl-line${late ? ' late' : ''}`} role="img" aria-label={label} title={label}>{STATIONS.map((s, i) => <i key={s} className={i === now ? 'now' : i < done ? 'full' : ''} />)}</span>;
 }
 
-const VIA_COHORT = { organization: 'تلقائيًا برابط جهته', enrollment: 'بنقل يدوي', default: 'تلقائيًا: بلا جهة' };
+// شارة بجوار الدفعة حين لا تتفق مع جهته وحده (org_cohort من الخادم، الحكم نفسه في القائمة وقائمة انتظار الجهة)
+const ORG_COHORT_AR = { waiting: 'ليس في دفعة جهته', mismatch: 'الدفعة لجهة أخرى' };
 const KEYS = ['q', 'view', 'status', 'step', 'effort', 'org', 'cohort', 'stage', 'track', 'joined', 'seen', 'sort'];
 
 export function OrgSelect({ orgs, value, onChange, all = 'كل الجهات', label = 'الجهة' }) {
@@ -236,6 +240,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     const real = visibleBase(everyone, '');
     return { ...presetCounts(real, PRESETS), '': real.length, [TEST_VIEW]: everyone.length - real.length };
   }, [everyone]);
+  const presets = counts[GAP_VIEW] || f.view === GAP_VIEW ? PRESETS : PRESETS.filter((x) => x.key !== GAP_VIEW);
   // «بانتظار» يُخفى إن لم ينتظر أحد من الظاهرين شيئًا (البيانات صحيحة، والعمود الفارغ ضجيج)؛ الفرز به يبقى
   const showWaiting = shown.some((p) => p.waiting?.who);
   const nCols = (canWrite ? 1 : 0) + 1 + 1 + 1 + 1 + 1 + DIMS.length + 1 + 1;
@@ -290,8 +295,9 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     const off = outside ? ` (منهم ${outside} خارج القائمة الظاهرة)` : '';
     if (!(await confirm(moveTo === 'none' ? `${target} لـ${participantsAr(picked.size)}${off}؟` : `نقل ${participantsAr(picked.size)}${off} إلى ${target}؟`))) return;
     const r = await assignOrgGuarded({ participant_ids: [...picked], organization_id: moveTo === 'none' ? null : moveTo }, confirm);
-    toast(r.success ? `نُقل ${participantsAr(r.moved ?? picked.size)}` : r.message);
-    if (r.success) { setPicked(new Set()); setMoveTo(''); load(); }
+    await tellOrgMove(r, { toast, confirm });
+    if (r.success) { setPicked(new Set()); setMoveTo(''); }
+    if (movedAny(r)) load();
   };
   // التذكير الموحد للمحددين في أي مرحلة (Nudges.jsx): معاينة مجمّعة بالمرحلة قبل الإرسال، والحد المشترك على الخادم
   const [nudging, setNudging] = useState(null);
@@ -317,7 +323,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const lv = (p, d) => LVL[(p.placements || []).find((x) => x.dimension === d)?.level] || '';
   // تغيير الحالة والإلحاق بدفعة للمحددين: الإجراءان نفساهما اللذان في ملف المشارك (admin.status و admin.cohort-enroll)، بطلب واحد (BulkPeople.jsx)
   const cohorts = useBulkCohorts(canWrite);
-  const bulkDone = () => { setPicked(new Set()); load(serverQ); };
+  const bulkDone = (r) => { if (r?.code !== 'partial_move') setPicked(new Set()); load(serverQ); };
   const exportCols = [
     // البريد والجوال sensitive: غير مختارين افتراضيًا (chosenColumns)، ويُصدَّران باختيار صريح مع تنبيه (المرحلة 9)
     { key: 'name', label: 'الاسم', width: 26, get: (p) => p.full_name }, { key: 'email', label: 'البريد', width: 30, sensitive: true, contact: true, get: (p) => p.email },
@@ -340,7 +346,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const exportNarrow = narrowOf(f, { orgs, cohorts: listCohorts });
   return (
     <>
-      <FilterBar scope="participants" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={PRESETS} counts={counts} collapseZero
+      <FilterBar scope="participants" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={presets} counts={counts} collapseZero
         shown={shown.length} total={all.length} noun="مشارك" placeholder="ابحث بالاسم أو البريد أو الجوال أو الجهة"
         capped={cap ? { limit: cap, onSearch: (q) => load(q) } : null}
         calm known={!!list && !error} sorts={SORT_OPTS}
@@ -385,7 +391,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
           <OrgSelect orgs={orgs} value={moveTo} onChange={setMoveTo} all="نقل إلى جهة…" label="نقل إلى جهة" />
           <button className="btn-sm primary" onClick={move}>نقل</button>
           <BulkStatus ids={[...picked]} onDone={bulkDone} />
-          <BulkEnroll ids={[...picked]} cohorts={cohorts} onDone={bulkDone} />
+          <BulkEnroll ids={[...picked]} cohorts={cohorts} onDone={bulkDone} orgOf={(id) => everyone.find((p) => p.id === id)?.organization_id} />
           {pickedRetake > 0 && <button className="btn-sm ghost" onClick={askRetake} title="يُلغى قياسهم، وتظهر لكل منهم بطاقة في الموقع ويصله بريد يطلب الإعادة بتأنٍّ">اطلب إعادة القياس ({pickedRetake})</button>}
           <button className="btn-sm ghost" onClick={() => setNudging({ ids: [...picked].slice(0, BULK_MAX), bulk: true })} title={picked.size > BULK_MAX ? `التذكير ${BULK_MAX} في كل مرة: يُذكَّر أول ${BULK_MAX} من المحددين، ثم حدّد الباقين` : 'بريد يسمّي لكل واحد مرحلته وخطوته التالية، بمعاينة قبل الإرسال'}>
             {picked.size > BULK_MAX ? `ذكّر أول ${BULK_MAX} من المحددين` : `ذكّر المحددين (${picked.size})`}</button>
@@ -637,12 +643,12 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   // التسجيل الصريح في دفعة (كان يتطلب تعديل القاعدة يدويًا): يُسحب من أي دفعة أخرى سُجّل فيها صراحةً
   const enroll = async () => {
     const c = (cohorts || []).find((x) => x.id === cohortTo);
-    // النقل اليدوي يتجاوز السعة عمدًا (cohortEnroll)، فيُنبَّه المدير حين تكون الدفعة ممتلئة
-    const full = c?.capacity != null && Number(c.enrolled || 0) >= Number(c.capacity) ? ` تنبيه: الدفعة ممتلئة (${c.enrolled} من ${c.capacity})، والنقل اليدوي يتجاوز سعتها.` : '';
-    if (!(await confirm(`نقل ${p.full_name} إلى دفعة «${c?.name}»؟ يبقى فيها مهما كانت جهته، ويُسحب من أي دفعة أخرى أُلحق بها يدويًا.${full}`))) return;
+    // دفعة الأفراد: النقل اليدوي يتجاوز سعتها عمدًا (cohortEnroll)، فيُنبَّه المدير حين تمتلئ. ودفعة الجهة حدها مقاعد عقدها على الخادم
+    const full = !c?.organization_id && c?.capacity != null && Number(c.enrolled || 0) >= Number(c.capacity) ? ` تنبيه: الدفعة ممتلئة (${c.enrolled} من ${c.capacity})، والنقل اليدوي يتجاوز سعتها.` : '';
+    if (!asksOrg(c, [p.id], () => p.organization_id || null) && !(await confirm(`نقل ${p.full_name} إلى دفعة «${c?.name}»؟ يخرج من دفعته الحالية.${full}`))) return;
     const d = await enrollCohort({ cohort_id: cohortTo, participant_ids: [p.id] }, confirm);
-    toast(d.success ? d.warning || 'نُقل إلى الدفعة' : d.message);
-    if (d.success) { setCohortTo(''); load(); }
+    await tellEnroll(d, c?.name, { toast, confirm });
+    if (movedAny(d)) { setCohortTo(''); load(); }
   };
 
   const pts = r.points || { total: 0, rank: { title: 'مستكشف' } };
@@ -775,7 +781,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
                 <dt>آخر دخول</dt><dd>{p.last_login_at ? date(p.last_login_at) : 'لم يدخل'}</dd>
                 <dt>الدفعة</dt><dd>
                   {r.program?.cohort?.id ? <a href={`#/leaders/programs/${encodeURIComponent(r.program.cohort.id)}`}>{r.program.cohort.is_default ? 'الدفعة المفتوحة' : r.program.cohort.name}</a> : 'بلا دفعة'}
-                  {VIA_COHORT[r.program?.via] && <small className="la-muted"> ({VIA_COHORT[r.program.via]})</small>}{r.team_ar ? ` · ${r.team_ar}` : ''}{r.program?.cohort?.content_release ? ` · إصدار المحتوى ${r.program.cohort.content_release}` : ''}
+                  {ORG_COHORT_AR[r.org_cohort] && <> <span className="la-chip warn">{ORG_COHORT_AR[r.org_cohort]}</span></>}{r.team_ar ? ` · ${r.team_ar}` : ''}{r.program?.cohort?.content_release ? ` · إصدار المحتوى ${r.program.cohort.content_release}` : ''}
                   {canWrite && cohorts?.length > 0 && (
                     <span className="la-row">
                       <select aria-label="نقل إلى دفعة أخرى (استثناء)" value={cohortTo} onChange={(e) => setCohortTo(e.target.value)}>

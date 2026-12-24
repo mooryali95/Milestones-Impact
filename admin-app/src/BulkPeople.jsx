@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { L, STATUS } from './leaders.js';
 import { useUI } from './ui.jsx';
-import { enrollCohort } from './cohort-guard.js';
+import { asksOrg, enrollCohort, movedAny, tellEnroll } from './cohort-guard.js';
 import { STATUS_REASON_MIN, statusNeedsReason } from '../../supabase/functions/leaders-api/notice-rules.js';
 import { participantsAr } from '../../supabase/functions/leaders-api/labels.js';
 
@@ -48,8 +48,8 @@ export function BulkStatus({ ids, onDone }) {
   );
 }
 
-/** @param {{ ids: string[], cohorts: any[], onDone: () => void }} p */
-export function BulkEnroll({ ids, cohorts, onDone }) {
+/** @param {{ ids: string[], cohorts: any[], onDone: (r?: any) => void, orgOf?: (id: string) => string|null|undefined }} p */
+export function BulkEnroll({ ids, cohorts, onDone, orgOf }) {
   const { toast, confirm } = useUI();
   const [cohortTo, setCohortTo] = useState('');
   const [enrolling, setEnrolling] = useState(false);
@@ -59,12 +59,12 @@ export function BulkEnroll({ ids, cohorts, onDone }) {
     const c = cohorts.find((x) => x.id === cohortTo);
     if (!c) return toast('اختر الدفعة');
     if (ids.length > BULK_MAX) return toast(overMax());
-    if (!(await confirm(`نقل ${participantsAr(ids.length)} إلى دفعة «${c.name}»؟ لا حاجة لهذا لمن انضم برابط جهة الدفعة: يدخلها تلقائيًا. من كان ملحقًا يدويًا بدفعة أخرى يُسحب منها.`))) return;
+    if (!asksOrg(c, ids, orgOf) && !(await confirm(`نقل ${participantsAr(ids.length)} إلى دفعة «${c.name}»؟ لا حاجة لهذا لمن انضم برابط جهة الدفعة: يدخلها تلقائيًا. من كان ملحقًا يدويًا بدفعة أخرى يُسحب منها.`))) return;
     setEnrolling(true);
     const r = await enrollCohort({ cohort_id: c.id, participant_ids: ids }, confirm).finally(() => setEnrolling(false));
-    toast(r.success ? r.warning || `نُقل ${participantsAr(r.enrolled)} إلى دفعة «${c.name}»` : r.message);
-    // القائمة تُقرأ من جديد، فيظهر عمود الدفعة والتصدير بالدفعة الجديدة
-    if (r.success) { setCohortTo(''); onDone(); }
+    await tellEnroll(r, c.name, { toast, confirm });
+    // القائمة تُقرأ من جديد، فيظهر عمود الدفعة والتصدير بالدفعة الجديدة. والمتوقف في منتصفه يبقي التحديد والدفعة ليُنقل الباقون
+    if (movedAny(r)) { if (r.success) setCohortTo(''); onDone(r); }
   };
   return (
     <>
