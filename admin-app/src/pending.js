@@ -9,11 +9,14 @@
 // ويُعلَّم المجموع بأنه أقل من الحقيقة («12+»). خادم أقدم بلا by_tab ولا counts: لا عدّادات، بلا عطل.
 import { useCallback, useEffect, useState } from 'react';
 import { call } from './api.js';
+import { lateContacts } from './contacts.js';
 import { L } from './leaders.js';
 import { badgeTabOf, byTabOf, tabsOfKinds } from '../../supabase/functions/leaders-api/inbox.js';
 
 export const POLL_MS = 120000;
 
+// طلبات التواصل لشارتها وسطرها: الجديد بعدده، وما تأخر الرد عليه (contacts.js) ليحمرّ
+export const contactCounts = (rows) => ({ contacts: newContacts(rows), contactsLate: lateContacts(rows) });
 export const newContacts = (rows) => (rows || []).filter((c) => (c.status || 'new') === 'new').length;
 
 /**
@@ -64,8 +67,8 @@ export function groupBadge(p, keys) {
 // يطلبها أي مكوّن بعد حفظ يغيّر ما ينتظر القرار
 export const refreshPending = () => window.dispatchEvent(new Event('mi:pending'));
 
-// شاشة طلبات التواصل تعلن عدد الجديد مما حمّلته، فلا يُطلب القائمة مرتين
-export const announceContacts = (rows) => window.dispatchEvent(new CustomEvent('mi:contacts', { detail: newContacts(rows) }));
+// شاشة طلبات التواصل تعلن عدد الجديد والمتأخر مما حمّلته، فلا يُطلب القائمة مرتين
+export const announceContacts = (rows) => window.dispatchEvent(new CustomEvent('mi:contacts', { detail: contactCounts(rows) }));
 
 // ── مخزن الصندوق: طلب واحد لـ admin.inbox يتشاركه العدّاد وشاشة «ينتظرني» ──
 // last: آخر رد كما هو (تعرضه الشاشة، نجاحًا أو خطأ). badges: آخر عدّادات صالحة، لا تُمحى برد فاشل.
@@ -144,18 +147,18 @@ export function visiblePoll(fn, ms = POLL_MS, doc = typeof document !== 'undefin
 
 // في سياق طلبات التواصل يأتي عددها من الشاشة نفسها، وفي غيره يُطلب هنا
 export function usePending(ctx) {
-  const [p, setP] = useState(() => (store.badges ? { contacts: 0, badges: store.badges } : null));
+  const [p, setP] = useState(() => (store.badges ? { contacts: 0, contactsLate: 0, badges: store.badges } : null));
   // force: بعد حفظ («mi:pending») لا يكفي طلب بدأ قبله
   const load = useCallback(async (force = false) => {
     const [contacts] = await Promise.all([ctx === 'contacts' ? null : call('list-contacts').catch(() => null), loadInbox(force)]);
-    setP((old) => ({ contacts: contacts?.contacts ? newContacts(contacts.contacts) : old?.contacts ?? 0, badges: store.badges }));
+    setP((old) => ({ contacts: 0, contactsLate: 0, ...old, ...(contacts?.contacts ? contactCounts(contacts.contacts) : {}), badges: store.badges }));
   }, [ctx]);
   useEffect(() => {
     load();
     const onPending = () => load(true);
-    const off = subscribeInbox((s) => setP((old) => ({ contacts: old?.contacts ?? 0, badges: s.badges })));
+    const off = subscribeInbox((s) => setP((old) => ({ contacts: 0, contactsLate: 0, ...old, badges: s.badges })));
     const stop = visiblePoll(() => load());
-    const onContacts = (e) => setP((old) => ({ badges: store.badges, ...old, contacts: e.detail }));
+    const onContacts = (e) => setP((old) => ({ badges: store.badges, ...old, ...e.detail }));
     window.addEventListener('mi:pending', onPending);
     window.addEventListener('mi:contacts', onContacts);
     return () => { off(); stop(); window.removeEventListener('mi:pending', onPending); window.removeEventListener('mi:contacts', onContacts); };

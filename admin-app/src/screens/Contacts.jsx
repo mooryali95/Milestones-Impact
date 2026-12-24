@@ -4,10 +4,10 @@
 import { PageHeader } from '../PageHeader.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { call, fmtDate } from '../api.js';
-import { daysAr, relDate, riyadhFull, timeOnly } from '../dates.js';
+import { relDate, riyadhFull, timeOnly } from '../dates.js';
 import ExportButton from '../ExportButton.jsx';
 import FilterBar, { FilterCards, SortTh, useFilters } from '../FilterBar.jsx';
-import { awaitingDays, cardCounts, CONTACT_CARDS, CONTACT_FIELDS, CONTACT_KEYS, filterContacts, INTEREST_AR, interestShort, isLate, mailto, PAGE_SIZE, pageList, SOURCE_AR, sourceTone, STATUS_AR } from '../contacts.js';
+import { awaitingAr, cardCounts, CONTACT_CARDS, CONTACT_FIELDS, CONTACT_KEYS, filterContacts, INTEREST_AR, interestShort, isLate, mailto, PAGE_SIZE, pageList, SOURCE_AR, sourceTone, STATUS_AR } from '../contacts.js';
 import { Icon } from '../icons.jsx';
 import { Empty, LoadError, NoMatch, SkeletonRows, useCopy, useEscape, useUI, useWide } from '../ui.jsx';
 import { announceContacts } from '../pending.js';
@@ -31,7 +31,7 @@ function CopyBtn({ text, what }) {
 // وسم الانتظار: يظهر بعد المهلة لطلب لم يُرد عليه، بأيقونة ونص لا بلون وحده
 function LateTag({ r }) {
   if (!isLate(r)) return null;
-  return <span className="tag tag-warn"><Icon name="clock" size={13} />بانتظار الرد منذ {daysAr(awaitingDays(r))}</span>;
+  return <span className="tag tag-warn"><Icon name="clock" size={13} />بانتظار الرد منذ {awaitingAr(r)}</span>;
 }
 
 // تفاصيل الطلب: واحدة للوحة المعاينة على الشاشة العريضة وللدرج على الهاتف، والرسالة أولها
@@ -270,7 +270,7 @@ export default function Contacts({ canWrite = true }) {
                     <td><span className="interest-badge" title={INTEREST_AR[r.interest] || undefined}>{interestShort(r.interest)}</span></td>
                     <td><span className={`source-badge ${sourceTone(r.product)}`}>{SOURCE_AR[r.product] || r.product || 'غير محدد'}</span></td>
                     <td className="ct-date"><time dateTime={r.created_at} title={riyadhFull(r.created_at)}>{relDate(r.created_at)}</time><span className="sr-only"> ({riyadhFull(r.created_at)})</span></td>
-                    <td><span className={`status-badge ${r.status}`}>{STATUS_AR[r.status] || r.status}</span>{isLate(r) && <span className="tag tag-warn tag-sm" title={`بانتظار الرد منذ ${daysAr(awaitingDays(r))}`}><Icon name="clock" size={12} /><span aria-hidden="true">{daysAr(awaitingDays(r))}</span><span className="sr-only">بانتظار الرد منذ {daysAr(awaitingDays(r))}</span></span>}</td>
+                    <td><span className={`status-badge ${r.status}`}>{STATUS_AR[r.status] || r.status}</span>{isLate(r) && <span className="tag tag-warn tag-sm" title={`بانتظار الرد منذ ${awaitingAr(r)}`}><Icon name="clock" size={12} /><span aria-hidden="true">{awaitingAr(r)}</span><span className="sr-only">بانتظار الرد منذ {awaitingAr(r)}</span></span>}</td>
                   </tr>
                 );
               })}

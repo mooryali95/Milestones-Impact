@@ -110,6 +110,7 @@ describe('أوامر القرار تحدّث العدّادات: لكل نوع �
     expert_unmatched: ['admin.expert-match', 'admin.expert-assign', 'admin.expert-request-cancel', 'admin.expert-request-retry'],
     expert_unoffered: ['admin.expert-reassign', 'admin.expert-request-cancel'],
     sponsor: ['admin.sponsor-decide'],
+    payment_held: ['admin.payment-held', 'admin.payment-reconcile'],
     erasure: ['admin.erasure-execute', 'admin.erasure-decline', 'admin.erasure-withdrawn'],
     coaching_confirm: ['admin.coaching-mark'],
     coaching_group_confirm: ['admin.coaching-group-mark', 'admin.coaching-group-cancel'],

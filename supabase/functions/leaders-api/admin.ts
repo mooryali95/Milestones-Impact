@@ -46,6 +46,7 @@ import { reviewAnswers } from './answer-review.js';
 import { saveEffort } from './effort.ts';
 import { unofferedBefore } from './inbox.js';
 import { ladderInbox } from './inbox-ladder.js';
+import { HELD_LIKE, heldReasons, SETTLEABLE } from './payments-ledger.js';
 import { finalEditors } from './final.js';
 import { reviewOwners } from './review-owners.ts';
 import { features } from './features.ts';
@@ -1001,10 +1002,11 @@ async function panelInboxOf(members: any[], overdue: any[], closes: any[], name:
 // ── صندوق «ينتظرني»: كل ما ينتظر قرار الإدارة من جداوله، في قائمة واحدة بعمره (inbox.js) ──
 // قراءات متوازية، وتعذّر مصدر واحد لا يُسقط الصندوق: يظهر الباقي ويُسمّى المتعذّر في skipped.
 // بنود المراجعة بسلّم الملكية (inbox-ladder.js): ما وصل الإدارة منها في items والأعداد، وما عند المراجع أو المشرف في elsewhere.
-export async function inbox(_b: Body = {}, { max }: { max?: number } = {}) {
+// real: بلا حساب العرض التوضيحي، لما يخرج من اللوحة إلى رسالة (الملخص اليومي)
+export async function inbox(_b: Body = {}, { max, real }: { max?: number; real?: boolean } = {}) {
   const P = 'participants!inner(full_name, is_demo)';
   // حد القراءة لكل نوع: النوع الذي يبلغه عدده «على الأقل» (capped)
-  const LIMIT = { approval: 200, requirement: 200, model: 1000, model_gate: 1000, capstone: 200, final: 200, core_update: 200, card_reopen: 200, f360: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, erasure: 100, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100, panel_volunteers_pending: 100, panel_overdue: 1000, panel_stuck: 200 };
+  const LIMIT = { approval: 200, requirement: 200, model: 1000, model_gate: 1000, capstone: 200, final: 200, core_update: 200, card_reopen: 200, f360: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, payment_held: 100, erasure: 100, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100, panel_volunteers_pending: 100, panel_overdue: 1000, panel_stuck: 200 };
   const q = {
     approval: listed(db.from('participants').select('id, full_name, organization_name, updated_at').eq('status', 'pending_approval')).order('updated_at', { ascending: true }).limit(LIMIT.approval),
     requirement: listed(db.from('participant_requirements').select(`participant_id, requirement_id, completed_at, ${P}, stage_requirements(title_ar, program_id)`).eq('status', 'submitted'), 'participants').limit(LIMIT.requirement),
@@ -1025,6 +1027,8 @@ export async function inbox(_b: Body = {}, { max }: { max?: number } = {}) {
     // مفتوح بلا عرض منذ ما يتجاوز مرور الساعة (unofferedBefore): تعذّر عرضه آليًا فيحتاج يدًا
     expert_unoffered: db.from('expert_requests').select(`id, participant_id, role, updated_at, ${P}`).eq('status', 'open').lt('updated_at', unofferedBefore()).limit(LIMIT.expert_unoffered),
     sponsor: db.from('sponsor_requests').select(`id, participant_id, kind, created_at, ${P}`).eq('status', 'pending').limit(LIMIT.sponsor),
+    // المعلّقة بكل حالاتها غير المسوّاة: وصل مالها ولو انتهت صفحتها (payments-ledger.js isHeld). صاحبها قد يكون حذف حسابه، فالربط اختياري
+    payment_held: db.from('payments').select('id, participant_id, item, note, currency, mode, created_at, participants(full_name, is_demo)').in('status', SETTLEABLE).like('note', HELD_LIKE).order('created_at').limit(LIMIT.payment_held),
     erasure: db.from('erasure_requests').select(`id, participant_id, created_at, ${P}`).eq('status', 'pending').limit(LIMIT.erasure),
     // group-once-exempt: بنود «تنتظر التأكيد» لكل مشارك لا جمع لخبير. بـ* ليُقرأ group_id حين يوجد، فصف الجلسة الجماعية يُحذف منها (بندها واحد في coaching_group_confirm)
     coaching_confirm: db.from('coaching_sessions').select(`*, ${P}`).eq('status', 'booked').lt('ends_at', new Date().toISOString()).limit(LIMIT.coaching_confirm),
@@ -1042,6 +1046,7 @@ export async function inbox(_b: Body = {}, { max }: { max?: number } = {}) {
   const res = await Promise.all(keys.map((k) => q[k]));
   const rows: Record<string, any[]> = {}, skipped: string[] = [];
   keys.forEach((k, i) => { if (res[i].error) skipped.push(k); rows[k] = (res[i].data || []) as any[]; });
+  if (real) for (const k of keys) rows[k] = rows[k].filter((r) => !r.participants?.is_demo);
   // capped: نوع بلغ حد قراءته فعدده أقل من الحقيقة؛ يعلّم به مكتب اليوم «ينتظر قرارًا» بأنه «على الأقل»
   const capped: string[] = keys.filter((k) => rows[k].length >= LIMIT[k]);
   rows.requirement = await readableReqTitles(rows.requirement).catch(() => rows.requirement);
@@ -1068,6 +1073,7 @@ export async function inbox(_b: Body = {}, { max }: { max?: number } = {}) {
     expert_unmatched: rows.expert_unmatched.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: expertRoleAr(r.role), at: r.created_at })),
     expert_unoffered: rows.expert_unoffered.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: expertRoleAr(r.role), at: r.updated_at })),
     sponsor: rows.sponsor.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: r.kind === 'contract' ? 'خارج مدة العقد' : 'المقاعد ممتلئة', at: r.created_at })),
+    payment_held: rows.payment_held.filter((r) => r.mode !== 'test').map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r) || 'حساب محذوف', sub: heldReasons(r.note, r.currency).join('، '), at: r.created_at })),
     // سطر المهلة بأيامها المتبقية بتقويم الرياض (erasure.js)، لا «مهلته 30 يومًا» الثابتة
     erasure: rows.erasure.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: leftAr(daysLeft(r.created_at)), at: r.created_at })),
     coaching_group_confirm: rows.coaching_group_confirm,

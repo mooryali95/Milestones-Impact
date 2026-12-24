@@ -105,7 +105,9 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
   );
 
   const total = { n: leadersTotal(pending), late: pending?.badges?.late || 0, partial: !!pending?.badges?.partial };
-  const contacts = { n: pending?.contacts || 0, late: 0, partial: false };
+  // العدد الجديد، وإن قُرئت كلها ولم يُرد على متأخر فعدد المتأخر: لا تختفي الشارة قبل الرد
+  const lateReplies = pending?.contactsLate || 0;
+  const contacts = { n: Math.max(pending?.contacts || 0, lateReplies), late: lateReplies, partial: false };
   // نقطة «المزيد»: ما ينتظر في قسم ليس في الشريط السفلي، وطلبات التواصل منها
   const elsewhere = contacts.n + (groupBadge(pending, Object.keys(TAB_LABEL).filter((k) => tabAllowed(k, owner) && !BOTTOM.some(([b]) => b === k)))?.n || 0);
   const name = user.name || user.email;
@@ -142,7 +144,7 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
               const isOpen = groupOpen(g, i === 0 ? [...keys, 'contacts'] : keys, tab || ctx, saved);
               // المجموعة المطوية مجموع بنودها، و«طلبات التواصل» منها
               const gb = isOpen ? null : groupBadge(pending, keys.filter((k) => tabAllowed(k, owner)));
-              const sum = !isOpen && i === 0 && contacts.n ? { n: (gb?.n || 0) + contacts.n, late: gb?.late || 0, partial: !!gb?.partial } : gb;
+              const sum = !isOpen && i === 0 && contacts.n ? { n: (gb?.n || 0) + contacts.n, late: (gb?.late || 0) + contacts.late, partial: !!gb?.partial } : gb;
               return group(g, isOpen, sum, <>{shown.map(item)}{i === 0 && ctxTab(CONTACTS, <Badge b={contacts} className="ctx-badge" />)}</>,
                 g === TRIAL_GROUP ? <StatusChip status="trial" labels={{ trial: g }} tones={{}} className="la-trial-chip" /> : g);
             })}

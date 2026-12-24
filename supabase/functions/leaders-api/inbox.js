@@ -6,7 +6,7 @@
 // لا يخزّن شيئًا: كل بند من جدوله، والعمر من تاريخه هو. الأقدم أولًا، فما طال انتظاره يُرى أولًا.
 import { daysLeft, urgency } from './erasure.js';
 import { OPEN_UNOFFERED_HOURS } from './logic.js';
-import { pendingKindAr } from './labels.js';
+import { pendingKindAr, QUEUE_KIND_AR } from './labels.js';
 import { workingDaysSince } from './working-days.js';
 
 export const INBOX_KINDS = {
@@ -34,6 +34,8 @@ export const INBOX_KINDS = {
   // المطوية فلا يُرى عدّادها، والطلب شأن جهة: عدّاده على «الجهات» (ملاحظة المالك 2026-11-24)، من البند نفسه لا عدّ ثانٍ
   // working: المهلة بأيام العمل، وهي وعد المشارك نفسه في صفحته («خلال يومي عمل»)، فلا يتأخر عنده قبل أن يتأخر هنا
   sponsor: { label: pendingKindAr('sponsor'), tab: 'payments', badge: 'orgs', sla: 2, working: true },
+  // دفعة وصل مالها ولم تطابق المطلوب فلم يُفتح بها شيء: صاحبها دفع وينتظر، فمتأخرة متى مضى عليها يوم. تُقرَّر من صفحة العملية (file)
+  payment_held: { label: pendingKindAr('payment_held'), tab: 'payments', sla: 0, page: true, file: true },
   // urgency: «قريب» و«متأخر» بأيام المهلة على تقويم الرياض (erasure.js)، كالشريط والبطاقة وسطر البند نفسه، لا بأيام UTC
   // منذ الطلب: قرب منتصف ليل الرياض كانا يختلفان يومًا (تصور طلب الحذف 4.7)
   erasure: { label: pendingKindAr('erasure'), tab: 'participants', sla: 30, urgency: (at, now) => urgency(daysLeft(at, now)) },
@@ -80,7 +82,7 @@ export function inboxOf(src, now = Date.now()) {
         ...(r.why_ar ? { why_ar: r.why_ar } : {}),
         // الوجهة: عرض نوعها المصفّى إن كان له عرض، وإلا ملف المشارك حين يكون البند عن مشارك، وإلا تبويب نوعه بمعرّفه إن كان له صفحة
         to: def.query ? { tab: def.tab, id: null, query: def.query }
-          : r.participant_id && !def.page ? { tab: 'participants', id: r.participant_id } : { tab: def.tab, id: ['capstones', 'experts'].includes(def.tab) ? r.id : null },
+          : r.participant_id && !def.page ? { tab: 'participants', id: r.participant_id } : { tab: def.tab, id: def.file || ['capstones', 'experts'].includes(def.tab) ? r.id : null },
       });
     }
   }
@@ -109,6 +111,38 @@ export function byTabOf(items) {
 export const tabsOfKinds = (kinds) => [...new Set((kinds || []).map(badgeTabOf).filter(Boolean))];
 // حد ظهور الطلب المفتوح بلا عرض في الصندوق (ISO): ما توقف قبله. مصدره OPEN_UNOFFERED_HOURS وحده
 export const unofferedBefore = (now = Date.now()) => new Date(now - OPEN_UNOFFERED_HOURS * 36e5).toISOString();
+const oldest = (items) => items.reduce((best, i) => (!best || (i.days ?? -1) > (best.days ?? -1) ? i : best), null);
+/** ما يُبدأ به: أقدم المتأخر، وإن لم يتأخر شيء فأقدم ما ينتظر. بند بلا مهلة (نموذج للقراءة) لا يسبق قرارًا تأخر */
+export function firstOf(items) {
+  const late = (items || []).filter((i) => i.late);
+  return oldest(late.length ? late : items || []);
+}
+
+/**
+ * سطر لكل نوع ينتظر، الأكثر أولًا. plus: نوع بلغ حد قراءته، فعدده «على الأقل»
+ * @param {any} d رد admin.inbox
+ */
+export function kindRows(d) {
+  if (!d?.success) return [];
+  const items = d.items || [];
+  return Object.keys(INBOX_KINDS).map((kind) => {
+    const mine = items.filter((i) => i.kind === kind);
+    const late = mine.filter((i) => i.late);
+    return { kind, label: QUEUE_KIND_AR[kind] || INBOX_KINDS[kind].label, n: d.counts?.[kind] ?? mine.length, plus: (d.capped || []).includes(kind),
+      late: late.length, days: firstOf(mine)?.days ?? null, one: mine.length === 1 ? mine[0] : null };
+  }).filter((r) => r.n > 0).sort((a, b) => b.n - a.n);
+}
+export const kindLateAr = (r) => (r.n === 1 ? 'متأخر' : r.late === r.n ? 'كلها متأخرة' : `${r.late} متأخرة`);
+/** عمر ما يُبدأ به: أقدم المتأخر، وإلا أقدم ما ينتظر */
+export const oldestDays = (items) => firstOf(items)?.days ?? null;
+/** «قرار واحد ينتظرك»، «قراران ينتظرانك»، «5 قرارات تنتظرك»، «30 قرارًا ينتظرك». plus: العدد «على الأقل» */
+export function waitingAr(n, plus = '') {
+  if (!plus && n === 1) return 'قرار واحد ينتظرك';
+  if (!plus && n === 2) return 'قراران ينتظرانك';
+  const r = n % 100;
+  return `${n}${plus} ${r >= 3 && r <= 10 ? 'قرارات تنتظرك' : r >= 11 ? 'قرارًا ينتظرك' : 'قرار ينتظرك'}`;
+}
+export const lateAr = (late, n) => (n === 1 ? 'تأخر عن مهلته' : late === n ? 'كلها تأخرت' : late === 1 ? 'واحد منها تأخر' : late === 2 ? 'اثنان منها تأخرا' : `${late} منها تأخرت`);
 export const ageAr = (days) => (days == null ? '' : days === 0 ? 'اليوم' : days === 1 ? 'منذ يوم' : days === 2 ? 'منذ يومين' : days <= 10 ? `منذ ${days} أيام` : `منذ ${days} يومًا`);
 
 // «اعتمد الجاهزين» من الصندوق: المنتظرون الأقدم أولًا (ترتيب الصندوق) حتى حد الطلب الواحد

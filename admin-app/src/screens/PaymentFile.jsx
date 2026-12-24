@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { date, dateTime, L, STATUS } from '../leaders.js';
 import { Empty, Spinner, useUI } from '../ui.jsx';
-import { money } from '../../../supabase/functions/leaders-api/payments-ledger.js';
+import { heldReasons, heldTest, isHeld, money, payNoteAr } from '../../../supabase/functions/leaders-api/payments-ledger.js';
 
 export const PAY_ST = { paid: ['مدفوع', 'ok'], pending: ['معلّق', 'warn'], refunded: ['مسترد', 'bad'], failed: ['تعذّر', 'bad'], expired: ['انتهى', ''] };
 
@@ -41,6 +41,15 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
     toast(r.success ? `حالة Creem: ${r.status || 'غير معروفة'}` : r.message);
     if (r.success) load();
   };
+  const held = isHeld(p);
+  const decide = async (decision) => {
+    const name = who?.full_name || p.email;
+    const ask = decision === 'accept'
+      ? `قبول الدفعة وفتح «${d.item_ar}» لـ${name}؟ تدخل الإيراد بالمبلغ الذي دُفع فعلًا.`
+      : `إغلاق الدفعة بلا فتح «${d.item_ar}» لـ${name}؟ لا يُسترد المبلغ من هنا، والاسترداد من Creem.`;
+    if (!(await confirm(ask, { ok: decision === 'accept' ? 'اقبلها وافتح' : 'أغلقها' }))) return;
+    act('admin.payment-held', { decision }, decision === 'accept' ? `قُبلت الدفعة وفُتح «${d.item_ar}»` : 'أُغلقت الدفعة بلا فتح');
+  };
   const row = (k, v, ltr) => (v == null || v === '' ? null : <div className="pf-kv"><span>{k}</span><b dir={ltr ? 'ltr' : undefined}>{v}</b></div>);
   return (
     <div className="payf">
@@ -49,23 +58,34 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
         <div className="la-row between">
           <div>
             <small className="la-muted">{d.item_ar}{p.mode === 'test' ? ' · وضع الاختبار' : ''}</small>
-            <h2><span dir="ltr">{money(p.amount_cents, cur)}</span> <span className={`la-chip ${tone}`}>{st}</span></h2>
+            <h2><span dir="ltr">{money(p.amount_cents, cur)}</span> <span className={`la-chip ${tone}`}>{held ? 'معلّقة لقرارك' : st}</span></h2>
             <small className="la-muted">{who?.full_name || p.customer_name || p.email} · {dateTime(p.paid_at || p.created_at)}</small>
           </div>
           <div className="la-row">
             {d.creem_url && <a className="btn-sm ghost" href={d.creem_url} target="_blank" rel="noopener noreferrer">{p.status === 'paid' ? 'استردّها من Creem ↗' : 'افتحها في Creem ↗'}</a>}
             {p.order_id && <button className="btn-sm ghost" onClick={() => navigator.clipboard?.writeText(p.order_id).then(() => toast('نُسخ رقم الطلب'), () => toast('تعذّر النسخ'))}>انسخ رقم الطلب</button>}
             {canWrite && ['pending', 'expired'].includes(p.status) && <button className="btn-sm ghost" disabled={busy} onClick={reconcile}>تحقق من Creem</button>}
-            {canWrite && p.status === 'pending' && <button className="btn-sm primary" disabled={busy} onClick={remind}>ذكّره بإكمال الدفع</button>}
+            {canWrite && p.status === 'pending' && !held && <button className="btn-sm primary" disabled={busy} onClick={remind}>ذكّره بإكمال الدفع</button>}
           </div>
         </div>
-        {p.note && <p className="la-chip warn">{p.note}</p>}
+        {p.note && !held && <p className="la-chip warn">{payNoteAr(p.note, cur)}</p>}
+        {held && (
+          <div className="payf-held" data-testid="payment-held">
+            <h3>وصل المال ولم يُفتح به شيء</h3>
+            <p>{heldReasons(p.note, cur).join('، ')}.</p>
+            {canWrite && <div className="la-row">
+              {!heldTest(p) && <button className="btn-sm primary" disabled={busy} onClick={() => decide('accept')}>اقبلها وافتح «{d.item_ar}»</button>}
+              <button className="btn-sm ghost" disabled={busy} onClick={() => decide('close')}>أغلقها بلا فتح</button>
+            </div>}
+            <p className="la-muted small">لإعادة المال إلى صاحبه استردّه من Creem أولًا، ثم أغلقها هنا إن بقيت.</p>
+          </div>
+        )}
       </section>
 
       <div className="la-grid2">
         <section className="la-card">
           <h3>تفاصيل العملية</h3>
-          {row('المبلغ المدفوع', money(p.amount_cents, cur), true)}
+          {row(held ? 'المبلغ المطلوب' : 'المبلغ المدفوع', money(p.amount_cents, cur), true)}
           {row('قبل الضريبة', p.subtotal_cents != null ? money(p.subtotal_cents, cur) : null, true)}
           {row('الضريبة', p.tax_cents != null ? money(p.tax_cents, cur) : null, true)}
           {row('المسترد', p.refund_cents != null ? money(p.refund_cents, cur) : null, true)}

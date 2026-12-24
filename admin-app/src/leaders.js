@@ -23,6 +23,8 @@ export const CHANGES_PENDING = new Set([
   // «غيّر الخبير» قرار الطلب المفتوح بلا عرض (expert_unoffered) وبلا مطابق: يعرضه فورًا فيخرج من الصندوق
   'admin.expert-reassign',
   'admin.sponsor-decide',
+  // المطابقة مع Creem قد تسوّي المعلّقة، والقرار يقبلها أو يغلقها
+  'admin.payment-held', 'admin.payment-reconcile',
   'admin.erasure-execute', 'admin.erasure-decline', 'admin.erasure-withdrawn',
   'admin.coaching-mark', 'admin.coaching-add',
   // تأكيد حضور الجلسة الجماعية وإلغاؤها يغيّران بند «جلسة جماعية تنتظر تأكيد الحضور»

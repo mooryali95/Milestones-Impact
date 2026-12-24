@@ -33,7 +33,7 @@ export const reqConfirmAr = (list) => `اعتماد ${list.length} من المت
 // النتيجة تسمّي ما لم يُحفظ
 export const reqDoneAr = (n, failed) => (!failed.length ? `اعتُمد ${n}` : `اعتُمد ${n - failed.length} من ${n}، ولم يُحفظ: ${namesAr(failed)}`);
 
-export default function Inbox({ contacts = 0, canWrite, view = '', onView }) {
+export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view = '', onView }) {
   // الرد من مخزن العدّادات نفسه (pending.js): طلب واحد لـ admin.inbox يرسم الصندوق وعدّادات التبويبات معًا،
   // ويُحدَّث معها (كل دقيقتين والصفحة ظاهرة، وفور «mi:pending»)
   const [d, load] = useInbox();
@@ -182,6 +182,7 @@ export default function Inbox({ contacts = 0, canWrite, view = '', onView }) {
       )}
       <InboxElsewhere box={d.elsewhere} onOpen={(i) => openInboxItem(i)} open={view === 'away'} />
       {/* طلبات التواصل من دالة أخرى (admin-api): عددها من عدّاد السياق نفسه، وبابها شاشتها */}
+      {contactsLate > 0 && <p className="inbox-contacts"><a className="la-link" href="#/contacts?late=1">طلبات تواصل تأخر الرد عليها</a> <b>{contactsLate}</b></p>}
       {contacts > 0 && <p className="inbox-contacts"><a className="la-link" href="#/contacts">طلبات تواصل جديدة من الموقع</a> <b>{contacts}</b></p>}
       {/* نوع بلغ حد قراءته: عدده هنا ليس كل ما عنده، فيُقال ولا يُقطع صامتًا */}
       {d.capped?.length > 0 && <p className="la-muted small" data-testid="inbox-capped">{INBOX_LADDER_AR.capped(d.capped.map((k) => INBOX_KINDS[k]?.label || k))}</p>}

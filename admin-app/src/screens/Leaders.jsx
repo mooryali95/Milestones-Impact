@@ -161,7 +161,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   if (NEEDS_CATALOG.has(tab) && !catalog) body = <Spinner />;
   else if (NEEDS_CATALOG.has(tab) && !catalog.success) body = <div className="la-err" role="alert">{catalog.message}</div>;
   else if (tab === 'overview') body = <Overview canWrite={canWrite} pending={pending} orgs={orgData?.orgs || []} orgsLoaded={orgData != null} onPerson={openPerson} onTab={go} />;
-  else if (tab === WAITING_TAB) body = <Waiting canWrite={canWrite} contacts={pending?.contacts || 0} />;
+  else if (tab === WAITING_TAB) body = <Waiting canWrite={canWrite} contacts={pending?.contacts || 0} contactsLate={pending?.contactsLate || 0} />;
   else if (tab === STUCK_TAB) body = <StuckScreen canWrite={canWrite} onPerson={openPerson} />;
   else if (tab === 'participants') body = <Participants key={status} orgs={orgData?.orgs || []} canWrite={canWrite} personId={person} onOpen={(id) => (id ? navPerson(id) : at('participants'))} initialStatus={status} />;
   else if (tab === 'insight') body = <Insight onPerson={openPerson} onExpert={(id) => navigate({ ctx: 'leaders', tab: 'experts', id })} onTab={go} />;

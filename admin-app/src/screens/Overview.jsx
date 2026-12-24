@@ -17,7 +17,7 @@ import { useInbox } from '../pending.js';
 import { LoadError } from '../ui.jsx';
 import { attentionRows, deskNote, exceptionRows, HEALTH_HREF, STRIP_MAX, todayNumbers } from '../today.js';
 import { IDLE_DAYS, IDLE_HREF, idleCount, orgsAr } from '../matrix.js';
-import { cohortLine, contactsAr, stuckAr } from '../home.js';
+import { cohortLine, contactsAr, lateRepliesAr, stuckAr } from '../home.js';
 import { HomeQueue, HomeStage } from './HomeStage.jsx';
 import { SCORECARD_HREF, useRead } from './OverviewBoard.jsx';
 
@@ -55,7 +55,7 @@ function AttentionRow({ x }) {
     </li>
   );
 }
-function Attention({ d, t, stuck, contacts, orgs, orgsLoaded, canWrite, onRetry }) {
+function Attention({ d, t, stuck, contacts, contactsLate, orgs, orgsLoaded, canWrite, onRetry }) {
   const writer = canWrite !== false;
   const [all, setAll] = useState(false);
   const [focusAt, setFocusAt] = useState(-1);
@@ -73,7 +73,8 @@ function Attention({ d, t, stuck, contacts, orgs, orgsLoaded, canWrite, onRetry 
   // المتوقفون وطلبات التواصل ومتوقفو المصفوفة أعمال يومية: بعد العاجل وقبل ما يُصلح متى تيسّر
   const daily = loading ? [] : [
     stuck > 0 && { key: 'stuck', source: 'desk', text: stuckAr(stuck), act: writer ? 'اعرضهم وذكّرهم' : 'اعرضهم', href: '#/leaders/stuck' },
-    contacts > 0 && { key: 'contacts', source: 'desk', text: contactsAr(contacts), act: contacts === 1 ? 'اقرأه' : contacts === 2 ? 'اقرأهما' : 'اقرأها', href: '#/contacts' },
+    contactsLate > 0 && { key: 'contacts-late', source: 'desk', text: lateRepliesAr(contactsLate), act: writer ? 'رد الآن' : 'اعرضها', href: '#/contacts?late=1' },
+    !contactsLate && contacts > 0 && { key: 'contacts', source: 'desk', text: contactsAr(contacts), act: contacts === 1 ? 'اقرأه' : contacts === 2 ? 'اقرأهما' : 'اقرأها', href: '#/contacts' },
     m?.n > 0 && { key: 'matrix-idle', source: 'desk', text: `${orgsAr(m.n)} بلا تقدم في مصفوفة التأثير منذ ${IDLE_DAYS} يومًا`, act: 'اعرضها', href: IDLE_HREF() },
   ].filter(Boolean).map((x) => ({ level: 'warn', kind: x.key, ...x }));
   const rows = [...found.filter((x) => x.level === 'bad'), ...daily, ...found.filter((x) => x.level !== 'bad')];
@@ -147,7 +148,7 @@ export default function Overview({ orgs, orgsLoaded, onPerson, pending, canWrite
       <div className="home-in">
         <div className="home-work">
           <HomeQueue d={inbox} canWrite={canWrite} onPerson={onPerson} />
-          <Attention d={d} t={today} stuck={score?.success ? score.stuck_total ?? (score.stuck || []).length : 0} contacts={pending?.contacts || 0}
+          <Attention d={d} t={today} stuck={score?.success ? score.stuck_total ?? (score.stuck || []).length : 0} contacts={pending?.contacts || 0} contactsLate={pending?.contactsLate || 0}
             orgs={orgs} orgsLoaded={orgsLoaded !== false} canWrite={canWrite} onRetry={retryToday} />
         </div>
         <Cohorts d={score} onRetry={() => setN((x) => x + 1)} />

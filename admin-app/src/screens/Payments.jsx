@@ -10,7 +10,7 @@ import { canPick, heldOf, sameOrg, togglePick } from '../sponsor-bulk.js';
 import { Empty, NoMatch, Spinner, useUI } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
 import PaymentFile, { PAY_ST } from './PaymentFile.jsx';
-import { creemOrderUrl, isAbandoned, NOTIFY, overpaidOf, priceInputCents } from '../../../supabase/functions/leaders-api/payments-ledger.js';
+import { creemOrderUrl, isAbandoned, isHeld, NOTIFY, overpaidOf, priceInputCents } from '../../../supabase/functions/leaders-api/payments-ledger.js';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { PRODUCT_WARN } from '../../../supabase/functions/_shared/creem-product.js';
 import { applyFilters, presetCounts, sortRows } from '../filters.js';
@@ -154,7 +154,7 @@ const PAY_FIELDS = [
 // عروض سريعة: من فتح صفحة الدفع ولم يكمل (isAbandoned من payments-ledger.js)، وما عُلّق للمراجعة
 const PAY_PRESETS = [
   { key: 'abandoned', label: 'لم يكملوا الدفع', test: (p, now) => isAbandoned(p, now) },
-  { key: 'held', label: 'معلّقة للمراجعة', test: (p) => p.status === 'pending' && String(p.note || '').startsWith('held') },
+  { key: 'held', label: 'معلّقة للمراجعة', test: isHeld },
   // دفع أعلى من المطلوب: مُنح الحق، والمطلوب في note (overpaidOf في payments-ledger.js)
   { key: 'overpaid', label: 'أعلى من المطلوب', test: (p) => !!overpaidOf(p) },
   { key: 'refunded', label: 'مستردة', test: (p) => p.status === 'refunded' },
@@ -265,7 +265,8 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
                   <td dir="ltr">{money(p.amount_cents, p.currency || 'USD')}</td>
                   <td><span className={`la-chip ${PAY_ST[p.status]?.[1] || ''}`}>{PAY_ST[p.status]?.[0] || p.status}</span>{p.status === 'paid' && p.refund_cents > 0 && <span className="la-chip warn">استُرد منها {money(p.refund_cents, p.currency)}</span>}{overpaidOf(p) ? <span data-overpaid title="مُنح الحق، واسترداد الفرق من لوحة Creem"><span className="la-chip warn">أعلى من المطلوب</span><br /><small className="la-muted">دفع <bdi dir="ltr">{money(overpaidOf(p).paid, p.currency)}</bdi> والمطلوب <bdi dir="ltr">{money(overpaidOf(p).expected, p.currency)}</bdi></small></span> : p.note && <small className="la-muted"> {p.note}</small>}</td>
                   <td><small className="la-muted" dir="ltr">{p.order_id || p.checkout_id || '·'}</small></td>
-                  <td className="la-row">{['pending', 'expired'].includes(p.status) && canWrite && <button className="btn-sm ghost" onClick={() => reconcile(p)}>تحقق من Creem</button>}
+                  <td className="la-row">{isHeld(p) && <button className="btn-sm primary" onClick={() => onOpen(p.id)}>{canWrite ? 'قرّر فيها' : 'اعرضها'}</button>}
+                    {!isHeld(p) && ['pending', 'expired'].includes(p.status) && canWrite && <button className="btn-sm ghost" onClick={() => reconcile(p)}>تحقق من Creem</button>}
                     {creemOrderUrl(p) && <a className="btn-sm ghost" href={creemOrderUrl(p)} target="_blank" rel="noopener noreferrer" title={p.status === 'paid' ? 'الاسترداد والإيصال من لوحة Creem' : 'افتح الطلب في Creem'}>Creem ↗</a>}</td>
                 </tr>
               ))}</tbody>

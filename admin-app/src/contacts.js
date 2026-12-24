@@ -1,6 +1,7 @@
 // منطق طلبات التواصل بلا واجهة، ليُختبر وحده
 import { applyFilters, sortRows } from './filters.js';
-import { daysSince } from './dates.js';
+import { awaitsReply, LATE_HOURS, replyLate, waitedHours } from '../../supabase/functions/_shared/contact-due.js';
+import { daysAr, daysSince } from './dates.js';
 export const STATUS_AR = { new: 'جديد', read: 'مقروء', replied: 'تم الرد', archived: 'مؤرشف' };
 export const INTEREST_AR = {
   leaders: 'برنامج القادة', matrix: 'مصفوفة التأثير', partnership: 'شراكة استراتيجية', general: 'استشارة عامة',
@@ -15,19 +16,26 @@ export const PAGE_SIZE = 20;
 export const INTEREST_SHORT = { partnership: 'شراكة', C: 'شراكة', assessment: 'تقرير المقياس', A: 'استشارة قيادية', B: 'تنفيذ مؤسسي' };
 export const interestShort = (k) => INTEREST_SHORT[k] || INTEREST_AR[k] || k || '—';
 
-// ── المتأخر: طلب لم يُرد عليه (جديد أو مقروء) بعد مهلة بالأيام ──
-export const LATE_DAYS = 3;
-export const AWAITING = ['new', 'read'];
+// ── المتأخر: طلب لم يُرد عليه (جديد أو مقروء) بعد 4 ساعات عمل، وهي الوعد الذي يقرؤه المرسل. الحكم في contact-due.js وحده ──
 /** أيام الانتظار لطلب لم يُرد عليه، وnull لما رُد عليه أو أُرشف */
-export const awaitingDays = (r, now = new Date()) => (AWAITING.includes(r.status) ? daysSince(r.created_at, now) : null);
-export const isLate = (r, now = new Date()) => (awaitingDays(r, now) ?? -1) >= LATE_DAYS;
+export const awaitingDays = (r, now = new Date()) => (awaitsReply(r) ? daysSince(r.created_at, now) : null);
+export const isLate = (r, now = new Date()) => replyLate(r, +now);
+/** مدة الانتظار كما تُقرأ: بالأيام بعد اليوم الأول، وقبله بساعات العمل */
+export function awaitingAr(r, now = new Date()) {
+  const days = awaitingDays(r, now);
+  if (days == null) return '';
+  const h = Math.floor(waitedHours(r, +now) || 0);
+  return days >= 1 ? daysAr(days) : h === 1 ? 'ساعة عمل' : h === 2 ? 'ساعتي عمل' : h >= 3 ? `${h} ساعات عمل` : 'أقل من ساعة عمل';
+}
+/** ما لم يُرد عليه وتأخر، لعدّاد القائمة وسطر الرئيسية */
+export const lateContacts = (rows, now = new Date()) => (rows || []).filter((r) => isLate(r, now)).length;
 
 // حقول الفلترة وأعمدة الفرز لشريط الفلترة الموحد (FilterBar): تعريف واحد للشاشة وللاختبار
 export const CONTACT_FIELDS = [
   // الحالة تُكتب من بطاقات الرأس (CONTACT_CARDS) فتُخفى من الشريط، وتبقى حقلًا: مصدر واحد للرابط والرقاقة والتصدير
   { key: 'status', label: 'الحالات', aria: 'الحالة', get: (r) => r.status, options: Object.entries(STATUS_AR), hidden: true },
   { key: 'source', label: 'المصادر', aria: 'المصدر', get: (r) => r.product, options: Object.entries(SOURCE_AR) },
-  { key: 'late', label: 'المهلة', aria: 'المتأخر', all: 'كل المهل', get: (r) => (isLate(r) ? '1' : ''), options: [['1', `متأخر (${LATE_DAYS} أيام فأكثر بلا رد)`]] },
+  { key: 'late', label: 'المهلة', aria: 'المتأخر', all: 'كل المهل', get: (r) => (isLate(r) ? '1' : ''), options: [['1', `متأخر (${LATE_HOURS} ساعات عمل فأكثر بلا رد)`]] },
 ];
 export const CONTACT_KEYS = ['q', 'status', 'source', 'late', 'sort'];
 // بطاقات الرأس المرشِّحة: كل بطاقة تكتب قيمتها في f.status، وعددها من كل الطلبات لا من المرشَّح
