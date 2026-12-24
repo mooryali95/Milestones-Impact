@@ -1,6 +1,7 @@
 // مشروع التخرج («وثيقة المبادرة») من أوله إلى اعتماده: المشارك يبني ويسلّم،
 // والمستشار يقيّم بالمعيار السداسي ويقبل، والراعي يؤيد من رابطه. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { capTab } from './support/cap-tabs.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -180,8 +181,7 @@ test('المستشار: يقيّم الأبعاد الستة ثم يقبل وي�
   await page.evaluate(() => { location.hash = '#/leaders/capstones/p1'; });
 
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
-  // مكوّن القرار الواحد (المرحلة 3): القبول يُختار صراحة، ثم المستويات بوصفها ظاهرًا
-  await page.getByTestId('decision-accept').click();
+  // النموذج يبدأ بالتقييم (التصميم المعتمد 2026-12-24)، والمستويات بوصفها
   for (const title of RUBRIC) await page.getByRole('radiogroup', { name: title }).getByRole('radio').last().click();
   await page.getByRole('button', { name: 'قيّم واطلب تأييد الراعي' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: /^(قيّم|أرسل طلب التعديل)/ }).click();
@@ -220,8 +220,7 @@ async function openReview(page, srv) {
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.evaluate(() => { location.hash = '#/leaders/capstones/p1'; });
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
-  // مكوّن القرار الواحد (المرحلة 3): القبول يُختار صراحة، ثم المستويات بوصفها ظاهرًا
-  await page.getByTestId('decision-accept').click();
+  // النموذج يبدأ بالتقييم (التصميم المعتمد 2026-12-24)، والمستويات بوصفها
   for (const title of RUBRIC) await page.getByRole('radiogroup', { name: title }).getByRole('radio').last().click();
 }
 
@@ -243,8 +242,8 @@ test('الإدارة: مسيرة الوثيقة تُفتح عند الطلب، �
   };
   await openReview(page, srv);
   expect(calls.length).toBe(0);
+  await capTab(page, 'النسخ والسجل');
   const j = page.getByTestId('doc-journey-admin');
-  await j.locator('summary').click();
   await expect(j.getByTestId('journey-items').locator('li')).toHaveCount(3);
   await expect(j).toContainText('معاد بناؤه');
   await expect(j.getByTestId('journey-diff')).toContainText('المشكلة');
@@ -272,8 +271,8 @@ test('الإدارة: بلا خط أساس لا يظهر نموذج إعادة �
     return route(r);
   };
   await openReview(page, srv);
+  await capTab(page, 'النسخ والسجل');
   const j = page.getByTestId('doc-journey-admin');
-  await j.locator('summary').first().click();
   await expect(j.getByTestId('journey-empty')).toContainText('لا خط أساس بعد');
   await expect(j.getByTestId('baseline-tools')).toHaveCount(0);
   await expect(j.getByTestId('baseline-reset')).toHaveCount(0);
@@ -418,10 +417,10 @@ test('المستشار: يرى مستوى الوثيقة وموقع كل فصل 
     extend: (c) => ({ ...c, doc: { ...c.doc, review_levels: { level: 'beginner', chapters: [] } },
       sections: c.sections.map((x) => ({ ...x, level: lv[x.key][0], standing: lv[x.key][1], kept_fields: 0, criteria: crit })) }) });
   await openReview(page, srv);
-  // المرحلة 24: مستوى الوثيقة بالمكون Meter، الشكل نفسه في ملحق المراجع
-  await expect(page.getByRole('heading', { name: /الفصول/ })).toContainText('مستوى الوثيقة: تأسيسي');
-  await expect(page.getByRole('heading', { name: /الفصول/ }).getByRole('meter', { name: 'مستوى الوثيقة: 1 من 3' })).toBeVisible();
+  // مستوى الوثيقة باسمه في عمود الأرقام من «القرار» (التصميم المعتمد 2026-12-24)
+  await expect(page.locator('.stg-dl > div').filter({ hasText: 'مستوى الوثيقة' })).toHaveText('مستوى الوثيقةتأسيسي');
   await page.screenshot({ path: process.env.P24_SHOTS ? `${process.env.P24_SHOTS}/p24-admin-level-meter.png` : test.info().outputPath('p24-admin-level-meter.png') });
+  await capTab(page, 'الفصول');
   const row = (k) => page.locator(`.cps-secs li[data-chapter="${k}"]`);
   await expect(row('initiative-charter')).toContainText('مطلوب لمستواه');
   await expect(row('wbs')).toContainText('باقٍ مما كتبه قبل رفع مستواه');

@@ -1,5 +1,5 @@
-// مساحة عمل المبادرة على الحاسوب (تصور صفحة المبادرة، المرحلة هـ): ثلاث مناطق في 1440 (القائمة المضغوطة، المبادرة، قارئ الفصل)،
-// والقائمة شريط يُفتح لوحًا في 1100، وJ/K بين المبادرات، وEsc يغلق القارئ، والمبادرة والفصل في الرابط مع الرجوع والتقدم. الخلفية مُحاكاة.
+// صفحة المبادرة على الحاسوب (التصميم المعتمد 2026-12-24): قائمة المبادرات لوح يُفتح من الرأس، وقارئ الفصل بجوار الفصول،
+// وJ/K بين المبادرات، وEsc يغلق القارئ، والمبادرة والفصل في الرابط مع الرجوع والتقدم. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 
 const ADMIN = 'http://localhost:4303/';
@@ -37,34 +37,33 @@ async function boot(page, { width = 1440, hash = '#/leaders/capstones?view=submi
 }
 const title = (page, id) => expect(page.getByRole('heading', { name: `مبادرة ${id}`, level: 2 })).toBeVisible();
 
-test('1440: ثلاث مناطق بمعالمها، والصف المفتوح محدد، والقارئ في المنطقة الثالثة', async ({ page }) => {
+const chapters = (page) => page.getByRole('tab', { name: /^الفصول/ }).click();
+
+test('1440: القائمة لوح من الرأس بصفها المفتوح، والقارئ بجوار الفصول', async ({ page }) => {
   await boot(page);
   await page.locator('tr[data-row="p02"]').click();
   await title(page, 'p02');
-  const ws = page.getByTestId('cap-ws');
-  await expect(ws).toHaveAttribute('data-mode', 'three');
-  await expect(page.getByRole('navigation', { name: 'قائمة المبادرات' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'المبادرة المفتوحة' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'قائمة المبادرات' })).toBeHidden();
+  await chapters(page);
   await expect(page.getByRole('complementary', { name: 'قارئ الفصل' })).toContainText('اختر فصلًا');
-  await expect(page.locator('[data-ws-row="p02"]')).toHaveAttribute('aria-current', 'page');
   await page.locator('.cps-secs li[data-chapter="wbs"]').getByTestId('chapter-read').click();
   await expect(page.getByTestId('ws-reader').getByTestId('chapter-reader')).toHaveAttribute('data-reading', 'wbs');
   await expect(page).toHaveURL(/ch=wbs/);
-  // المناطق الثلاث متجاورة: القائمة يمينًا والقارئ يسارًا
-  const [a, b, c] = await Promise.all(['ws-list', 'ws-main', 'ws-reader'].map((t) => page.getByTestId(t).boundingBox()));
-  expect(a.x).toBeGreaterThan(b.x);
+  const [b, c] = await Promise.all(['cap-chapters', 'ws-reader'].map((t) => page.getByTestId(t).boundingBox()));
   expect(b.x).toBeGreaterThan(c.x);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
-  // الفتح من القائمة المضغوطة
+  // الفتح من لوح القائمة
+  await page.getByTestId('ws-list-toggle').click();
+  await expect(page.locator('[data-ws-row="p02"]')).toHaveAttribute('aria-current', 'page');
   await page.locator('[data-ws-row="p04"]').click();
   await title(page, 'p04');
+  await expect(page.locator('[data-ws-row="p04"]')).toBeHidden();
   await expect(page.locator('[data-ws-row="p04"]')).toHaveAttribute('aria-current', 'page');
 });
 
-test('1100: القائمة شريط يُفتح لوحًا ويُغلق بـEsc', async ({ page }) => {
+test('1100: لوح القائمة يُغلق بـEsc ويعود التركيز إلى زره', async ({ page }) => {
   await boot(page, { width: 1100, hash: '#/leaders/capstones/p03?ctx=view%3Dsubmitted' });
   await title(page, 'p03');
-  await expect(page.getByTestId('cap-ws')).toHaveAttribute('data-mode', 'rail');
   await expect(page.locator('[data-ws-row="p03"]')).toBeHidden();
   const t = page.getByTestId('ws-list-toggle');
   await t.click();
@@ -72,6 +71,7 @@ test('1100: القائمة شريط يُفتح لوحًا ويُغلق بـEsc',
   await expect(page.locator('[data-ws-row="p03"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(t).toHaveAttribute('aria-expanded', 'false');
+  await expect(t).toBeFocused();
   await expect(page.locator('[data-ws-row="p03"]')).toBeHidden();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
@@ -98,6 +98,7 @@ test('J/K بين المبادرات، وEsc يغلق القارئ، والراب
 test('التنقل بين الفصول في القارئ لا يراكم التاريخ: رجوع واحد يغلق القارئ', async ({ page }) => {
   await boot(page, { hash: '#/leaders/capstones/p03?ctx=view%3Dsubmitted' });
   await title(page, 'p03');
+  await chapters(page);
   await page.locator('.cps-secs li[data-chapter="problem"] [data-testid="chapter-read"]').click();
   const reader = page.getByTestId('ws-reader').getByTestId('chapter-reader');
   await expect(reader).toHaveAttribute('data-reading', 'problem');
@@ -120,4 +121,15 @@ test('الرابط العميق يركّب القارئ مرة واحدة في �
   await title(page, 'p03');
   await expect(page.getByTestId('ws-reader').getByTestId('chapter-reader')).toHaveAttribute('data-reading', 'problem');
   await expect.poll(() => page.evaluate(() => window.__inline)).toBe(0);
+});
+
+test('تغيير عرض النافذة لا يعيد تركيب الصفحة ولا يغلق الفصل المفتوح', async ({ page }) => {
+  await boot(page, { hash: '#/leaders/capstones/p03?ctx=view%3Dsubmitted&ch=problem' });
+  await title(page, 'p03');
+  await page.evaluate(() => { document.getElementById('cap-name').dataset.kept = '1'; });
+  await page.setViewportSize({ width: 860, height: 900 });
+  await expect(page.locator('.xsp-body').getByTestId('chapter-reader')).toHaveAttribute('data-reading', 'problem');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByTestId('ws-reader').getByTestId('chapter-reader')).toHaveAttribute('data-reading', 'problem');
+  await expect(page.locator('#cap-name')).toHaveAttribute('data-kept', '1');
 });

@@ -35,7 +35,8 @@ describe('لوحة القرار', () => {
     await mount(<DecisionPanel d={D({ status: 'draft' }, { card })} id="p1" canWrite onReload={reload} />);
     expect(q('decision-panel').dataset.stage).toBe('draft');
     expect(q('dec-line').textContent).toBe(DECISION_STAGE_AR.draft);
-    expect(q('dec-waiting').textContent).toContain('المراجع');
+    // عند من هي في رأس الصفحة وحده (cap-head.test.jsx)
+    expect(q('dec-waiting')).toBe(null);
     expect(q('dec-notes').textContent).toContain(DECISION_NOTES_AR.living);
     expect(q('dec-notes').textContent).toContain(DECISION_NOTES_AR.unsent_chapter);
     expect(btn('اعتمد البطاقة').disabled).toBe(true);

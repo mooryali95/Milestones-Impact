@@ -1,6 +1,7 @@
 // سلسلة ملاحظات الفصل (صفحة المبادرة، المرحلة 7، قرار المالك 2026-12-15): المدير يكتب ملاحظة، ويرد المشارك (من الخادم المحاكى)،
 // فتظهر الردود تحت الملاحظة بكاتبها، ويعلّمها المدير «تمت» ثم يعيد فتحها، ويرد عليها رسالة جديدة. سطح المكتب والهاتف 390
 import { test, expect } from '@playwright/test';
+import { capTab } from './support/cap-tabs.js';
 
 const ADMIN = 'http://localhost:4303/';
 const T0 = '2026-12-01T10:00:00Z';
@@ -36,6 +37,7 @@ async function open(page, srv) {
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.evaluate(() => { location.hash = '#/leaders/capstones/p1'; });
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
+  await capTab(page, 'الفصول');
 }
 
 for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 900 } }, { name: 'الهاتف 390', size: { width: 390, height: 844 } }]) {

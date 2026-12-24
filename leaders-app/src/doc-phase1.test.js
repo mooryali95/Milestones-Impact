@@ -56,7 +56,11 @@ describe('قرار الخبير بلا اختيار مسبق وبتأكيد', ()
   const form = code(read('shared/ui/DecisionForm.jsx'));
   it('يبدأ بلا قرار، ويؤكد قبل الإرسال', () => {
     // مكوّن القرار الواحد (المرحلة 3): بلا قرار إلا ما استُعيد من مسودة القرار نفسه، والتأكيد بملخص قبل أي إرسال
-    expect(form).toMatch(/const \[decision, setDecision\] = useState\(seed\.decision \|\| null\)/);
+    // العرض الآخر (view) لشاشة التقييم في الإدارة وحدها: يبدأ بالتقييم، وزره لا يعمل قبل اكتماله ثم التأكيد نفسه. والخبير لا يمرره
+    expect(form).toMatch(/const \[picked, setDecision\] = useState\(seed\.decision \|\| null\)/);
+    expect(form).toMatch(/const decision = picked \|\| \(view \? 'accept' : null\)/);
+    expect(form).toMatch(/onTrack = null, view = null,/);
+    expect(xp).not.toMatch(/\bview=\{/);
     expect(form).not.toMatch(/useState\('accept'\)/);
     expect(form).toMatch(/if \(!\(await confirm\(askFor\(\), \{ ok: sendLabel, lines \}\)\)\) return;/);
     expect(xp).toMatch(/confirm=\{askConfirm\}/);

@@ -3,6 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { capstoneConfig, CAPSTONE_DEFAULTS, BLOCKABLE_CHECKS, effectiveRubric, RUBRIC_LEVEL_NAMES_AR } from '../supabase/functions/leaders-api/capstone.js';
 import { RUBRIC_ONE_AR } from '../supabase/functions/leaders-api/labels.js';
+import { capTab } from './support/cap-tabs.js';
 
 const ADMIN = 'http://localhost:4303/';
 const crit = (lv) => effectiveRubric(null, { milestone: lv, impact: lv, leadership: lv }).filter((r) => r.dimension === 'impact')
@@ -30,6 +31,7 @@ for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 90
     await page.getByRole('button', { name: 'تطبيق القادة' }).click();
     await page.evaluate(() => { location.hash = '#/leaders/capstones/p1'; });
     await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
+    await capTab(page, 'الفصول');
     await page.locator('.cps-secs li[data-chapter="benefits-register"]').getByTestId('chapter-read').click();
     const box = page.getByTestId('chapter-reader').getByTestId('chapter-criteria');
     await expect(box).toContainText(RUBRIC_ONE_AR.readerBox);
