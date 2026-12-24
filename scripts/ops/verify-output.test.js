@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { HIDDEN, redact, redactDetail, redactError } from '../db/public-log.mjs';
-import { checksOf, exposures, outputColumns } from '../db/verify-exposure.mjs';
+import { checksOf, exposures, isReadQuery, outputColumns } from '../db/verify-exposure.mjs';
 import { committed, PRELUDE } from '../db/local-db.mjs';
 
 const ROOT = join(__dirname, '../..');
@@ -20,6 +20,12 @@ describe('ملفات الفحص لا تطبع بيانات شخصية (المس�
   it.each(FILES)('%s', (f) => {
     const found = exposures(read(f));
     expect(found, `scripts/db/${f} يطبع بيانات شخصية في سجل علني:\n${found.join('\n')}\nالحل: اطبع عددًا أو معرّفًا مختصرًا، والعمود الشخصي يبقى للشرط والربط وحدهما. وإن كان العمود رمزًا ثابتًا لا يكتبه شخص فأضفه إلى OPEN في scripts/db/verify-exposure.mjs`).toEqual([]);
+  });
+  it('كل فحص يقبله السير: استعلام قراءة بلا كلمة كتابة ولو داخل نص', () => {
+    const refused = FILES.flatMap((f) => checksOf(read(f)).filter((c) => !isReadQuery(c.sql)).map((c) => `${f}: ${c.title}`));
+    expect(refused).toEqual([]);
+    expect(isReadQuery('select 1; drop table x')).toBe(false);
+    expect(isReadQuery('delete from x')).toBe(false);
   });
   it('لا بريد حقيقيًا ولا هاتف في نص الملفات نفسها', () => {
     for (const f of FILES) expect(redact(read(f)).hidden, `scripts/db/${f}: فيه ما يشبه بريدًا أو هاتفًا`).toBe(0);
