@@ -84,6 +84,7 @@ import * as IN from './insight.ts';
 import * as VS from './visibility.ts';
 import * as CB from './cohort-brand.ts';
 import * as MC from './mail-center.ts';
+import * as MD from './mail-delivery.ts';
 import * as NC from './notify-center.ts';
 import * as MJ from './mail-journey.ts';
 import * as BC from './broadcast.ts';
@@ -223,6 +224,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
       final_sign_reminders: await (await import('./final.ts')).finalSignReminders().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
       // «أرسل تنبيهًا»: ما انقطع إرساله في منتصفه يُكمل لمن لم يصله (broadcast.ts)
       broadcasts: await BC.resumeStale().catch((e) => ({ resumed: 0, error: String(e?.message || e) })),
+      // حالة تسليم ما خرج، ومنها العناوين المرتدة (mail-delivery.ts)
+      mail_delivery: await MD.deliverySweep().catch((e) => ({ checked: 0, error: String(e?.message || e) })),
       pay_reminders: await Y.payReminders().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
       pay_expired: await Y.expireAbandoned().catch((e) => ({ expired: 0, error: String(e?.message || e) })),
       // تقييم 360: التذكير في أيامه المضبوطة، والإغلاق عند انقضاء النافذة وإبلاغ المستشار
@@ -847,6 +850,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.mail-queue-body': (a, b) => A.writer(a, MC.queueBody, b),
   'admin.mail-queue-send': (a, b) => A.writer(a, MC.queueSend, b),
   'admin.mail-queue-cancel': (a, b) => A.writer(a, MC.queueCancel, b),
+  'admin.mail-bounce-retry': (a, b) => A.writer(a, MD.retryBounced, b),
   'admin.mail-login-link': (a, b) => A.superWriter(a, MC.loginLink, b),
   'admin.mail-send-test': (a, b) => A.writer(a, MJ.sendTest, b),
   // «أرسل تنبيهًا» (broadcast.ts): ما يُختار منه، والمعاينة، والإرسال، والسجل

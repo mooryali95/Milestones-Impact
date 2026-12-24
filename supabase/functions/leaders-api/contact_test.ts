@@ -10,6 +10,7 @@ async function withMail<T>(fn: (mail: { to: string; subject: string; html: strin
   const real = globalThis.fetch, saved = CONFIG.resendKey;
   const mail: { to: string; subject: string; html: string }[] = [];
   CONFIG.resendKey = 're_key';
+  (await import('./settings.ts')).resetSettingsCache();
   globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
     if (String(url).includes('resend.com')) { const b = JSON.parse(String(init?.body)); mail.push({ to: b.to[0], subject: b.subject, html: b.html }); return new Response(JSON.stringify({ id: `re_${mail.length}` })); }
     return new Response('ok');
@@ -25,6 +26,8 @@ function world() {
     participants: [{ id: P, full_name: 'مشارك أول', email: 'p@example.com' }, { id: Q, full_name: 'غيره', email: 'q@example.com' }],
     expert_requests: [{ id: R, participant_id: P, expert_id: X, role: 'coach', status: 'accepted' }],
     cohorts: [], enrollments: [], audit_log: [], mail_queue: [], mail_log: [],
+    // سقف الشخص اليومي واسع هنا: المقصود حد التواصل نفسه
+    app_settings: [{ key: 'participant_alerts', value: { day_max: 10 } }],
   };
 }
 

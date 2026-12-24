@@ -1,0 +1,1 @@
+import{j as s,aD as m}from"./index-CPAc5dP5.js";function t({id:a,children:e}){return s.jsxs("details",{className:"la-more small muted","data-testid":`how-${a}`,children:[s.jsx("summary",{children:m.summary}),e]})}export{t as H};
