@@ -7,7 +7,7 @@ select count(*) = 2 as ok, 'مسجّل من الترحيلين=' || count(*) as 
  where name in ('20261223120000_leaders_certificate_per_program', '20261223130000_leaders_version_rules_and_lock');
 
 -- 2) الشهادة السارية واحدة لكل مشارك في كل برنامج: الفهرس يحتفظ باسمه القديم ومفتاحه المشارك والبرنامج
-select count(*) = 1 and bool_and(indexdef ilike 'create unique index%' and indexdef like '%program_id%') as ok,
+select count(*) = 1 and bool_and(indexdef ilike '% unique index %' and indexdef like '%program_id%') as ok,
        'الفهرس=' || count(*) || ' · مفتاحه يشمل البرنامج=' || coalesce(bool_and(indexdef like '%program_id%')::text, 'لا فهرس') as detail
   from pg_indexes where schemaname = 'leaders' and indexname = 'certificates_one_valid';
 
