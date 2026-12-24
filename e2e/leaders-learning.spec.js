@@ -129,7 +129,7 @@ test('الكتاب: نص الباب مقروء بعناوينه، ولا يُح�
   await expect(text.getByRole('heading', { name: 'أبعاد المعلم الخمسة' })).toBeVisible();
   await expect(page.locator('body')).toHaveClass(/protected/);
   await expect(text).toHaveCSS('user-select', 'none');
-  expect(await page.evaluate(() => !document.dispatchEvent(new Event('copy', { bubbles: true, cancelable: true })))).toBe(true);
+  await expect.poll(() => page.evaluate(() => !document.dispatchEvent(new Event('copy', { bubbles: true, cancelable: true })))).toBe(true);
   await expect.poll(() => page.locator('.bt-wm').evaluate((el) => decodeURIComponent(getComputedStyle(el).backgroundImage))).toContain('sara@company.sa');
 });
 

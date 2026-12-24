@@ -367,8 +367,10 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   useBookProtection(setShield);
 
   // «استشارة» (ConsultLauncher): الباب المفتوح سياق شريحة «عن:»، يراه المشارك في نص طلبه ويعدّله، ولا يُرسل منه شيء
-  // وعلى غلاف الكتاب الباب الذي يدعوه إلى متابعته
-  const spotCh = tab === 'read' ? (current === COVER ? resumeOf(toc?.chapters || [], prefs).resume : data?.chapter) : null;
+  // وعلى غلاف الكتاب الباب الذي يدعوه إلى متابعته، ومن لم يبدأ بعد سياقه «كتابي»
+  const next = resumeOf(toc?.chapters || [], prefs);
+  const begun = !!next.kept || (toc?.chapters || []).some(complete);
+  const spotCh = tab === 'read' ? (current === COVER ? begun && next.resume : data?.chapter) : null;
   useConsultSpot(spotCh?.title ? { view: 'handbook', kind: 'chapter', id: spotCh.id, title: spotCh.title, dimension: spotCh.dimension,
     n: (toc?.chapters || []).filter((x) => x.dimension === spotCh.dimension).findIndex((x) => x.id === spotCh.id) + 1 || undefined } : null);
   const consultOn = useConsultReady();

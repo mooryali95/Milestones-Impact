@@ -6,7 +6,7 @@
 import { sprintRule } from './sprint.js';
 import { features } from './features.ts';
 import { attendNoteMethod } from './features.js';
-import { alertOps, allFor, audit, auditMany, type AuditRow, CONFIG, db, Fail, hash, mailButton, must, randomToken, mailLater, sendMail, sessionReminderMail, WORKSHOP_CANCEL_MAIL, WORKSHOP_CHANGE_MAIL, WORKSHOP_MAIL, WORKSHOP_TRAINER_MAIL, WORKSHOP_UNDATE_MAIL, workshopCancelMail, workshopChangeMail, workshopMail, workshopTrainerMail, workshopUndateMail } from './core.ts';
+import { alertOps, allFor, audit, auditMany, type AuditRow, CONFIG, db, Fail, hash, mailButton, must, randomToken, mailLater, sendMail, sessionReminderMail, startedChapters, WORKSHOP_CANCEL_MAIL, WORKSHOP_CHANGE_MAIL, WORKSHOP_MAIL, WORKSHOP_TRAINER_MAIL, WORKSHOP_UNDATE_MAIL, workshopCancelMail, workshopChangeMail, workshopMail, workshopTrainerMail, workshopUndateMail } from './core.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
 import { counted, listed, simulated } from './counting.ts';
 import * as OB from './observations.ts';
@@ -212,7 +212,8 @@ export async function readingPing(p: any, b: Body) {
   let words = row?.words || 0;
   if (!row) {
     const m = must(await db.from('handbook_modules').select('id, dimension, chapter_key, min_level, body_md').eq('id', id).maybeSingle());
-    if (!m || !handbookModulesFor([m], levels).length) throw new Fail('هذا الباب لا يخص مسارك', 404);
+    // وباب بدأه قبل تغير مستواه يبقى في كتابه (handbookChapter)، فتُحتسب قراءته فيه
+    if (!m || !handbookModulesFor([m], levels, await startedChapters(p.id)).length) throw new Fail('هذا الباب لا يخص مسارك', 404);
     words = wordCount(filterHandbookMd(withBridges(m), levels[m.dimension], p.work_scope, levels));
   }
   const now = new Date();

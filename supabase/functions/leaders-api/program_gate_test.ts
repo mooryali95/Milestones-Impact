@@ -660,6 +660,17 @@ Deno.test('البحث في الكتاب: في أبواب المشارك بمست
     assertEquals((await w.call('approved', 'handbook.search', { q: 'ق' })).hits, []);
   } finally { w.restore(); }
 });
+Deno.test('نبضة القراءة: باب أتمه ثم خرج من مستواه تُحتسب قراءته، وباب لم يبدأه خارج مستواه يُرفض', async () => {
+  const w = await world();
+  try {
+    w.tables.handbook_modules = ['hm-1', 'hm-2'].map((id, i) => ({ id, dimension: 'milestone', chapter_key: `ch${i}`, sort: i, title_ar: 'باب', body_md: 'نص الباب', min_level: 'advanced', reflection_ar: null }));
+    w.tables.reading_progress = [];
+    const pid = (await w.call('approved', 'me')).participant.id;
+    w.tables.handbook_progress = [{ participant_id: pid, module_id: 'hm-1' }];
+    assertEquals((await w.call('approved', 'handbook.ping', { id: 'hm-1', slices: [1] })).success, true);
+    assertEquals((await w.call('approved', 'handbook.ping', { id: 'hm-2', slices: [1] })).success, false);
+  } finally { w.restore(); }
+});
 Deno.test('نسخة الكتاب: رقم النسخة نفسه يُعاد بلا إصدار جديد، وبعد ثلاث يُرفض الجديد ويبقى المعاد', async () => {
   const w = await world();
   try {
