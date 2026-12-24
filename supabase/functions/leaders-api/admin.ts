@@ -6,11 +6,12 @@
 import { cleanLogoData } from './svg-clean.js';
 import { BULK_REVIEW_REFUSED_AR, reviewClass } from './review-class.js';
 import { placeQuietly } from './cohort-intake.ts';
+import { afterCohortMove, moveResult, orgForMove, partialMove, pinned, placeAfterLink, refuseInactive, refuseNoSeats, settleOrgChange } from './org-move.ts';
 import { hasSecondFactor } from '../_shared/second_factor.js';
 import { slideExpiry } from '../_shared/admin-session.js';
 import { baselineMinutes } from './assessment-time.ts';
 import { actionDeadline, alertOps, all, ORG_COLS_NO_LOGO, closeParticipantWaiting, allFor, approvedMail, audit, CONFIG, decidersOf, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, mailLater, sendMail, storage, secretEquals } from './core.ts';
-import { orgCurrentCohort } from './cohort-intake.js';
+import { orgCohortState, orgCurrentCohort } from './cohort-intake.js';
 import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf, programState, finalPassed } from './logic.js';
 import { metricsOf } from './metrics.js';
 import { annotateJourney, whoEmails } from './journey-who.js';
@@ -29,7 +30,7 @@ import { MAIL_GUARD_ACTIONS, planCutoffFor, planGuard } from './cohort-plan.js';
 import { CARD_MAIL_AR, CARD_ON_BEHALF_AR, CHAPTER_READ_AR, DIM_AR, doerAr, doerKind, isAdvisorKind, expertRoleAr, RUBRIC_SCALE, XP_SUP_AR } from './labels.js';
 import { bulkReadIds, chapterNoteOnly, isGateModel, readingCounts } from './model-review.js';
 import { hostOf, INVITE_CODE_RE, INVITE_CODE_RULE_AR, orgDomainIssue } from './domains.js';
-import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions, seatsUsed, seatsUsedByOrg } from './entitlements.ts';
+import { ITEMS, pinSponsorFor, programPaymentDue, seatsUsed, seatsUsedByOrg } from './entitlements.ts';
 import { checkImport, importCounts, importLimitIssue } from './import.js';
 import { adminPhoneTaken, assertPhoneFree, isPhoneConflict, lookalikeNote, nameLookalikes, phoneConflictFail, phoneOwner } from './phone-guard.ts';
 import { nameKey, phoneKey, phoneTakenAdminAr } from './phone-key.js';
@@ -272,11 +273,9 @@ async function orgMoveConflicts(ids: string[], targetOrg: string | null) {
 export async function assignOrg(a: Admin, b: Body) {
   requireWrite(a);
   const ids = (Array.isArray(b.participant_ids) ? b.participant_ids : []).map(String).slice(0, 1000);
-  let target: any = null;
-  if (b.organization_id) {
-    target = must(await db.from('organizations').select('id, name').eq('id', String(b.organization_id)).maybeSingle());
-    if (!target) throw new Fail('الجهة غير موجودة', 404);
-  }
+  const target = b.organization_id ? await orgForMove(String(b.organization_id)) : null;
+  if (b.organization_id && !target) throw new Fail('الجهة غير موجودة', 404);
+  if (target) refuseInactive(target);
   // ربط كل من كتب اسمًا معينًا في خانة الجهة دفعة واحدة
   // حساب العرض لا يُربط بجهة أبدًا (listed، وقيد participants_demo_no_org): اسم جهته المكتوب في ملفه لا يدخله ربط الاسم
   let q = listed(db.from('participants').update({ organization_id: target?.id || null, org_via: target ? 'admin' : null }));   // جهة العمل يكتبها المشارك ولا تُستبدل
@@ -298,38 +297,40 @@ export async function assignOrg(a: Admin, b: Body) {
   // نقل الجهة انتقال واحد (تصور المرحلة 4، البند 4): من إلحاقه في دفعة جهة غير الهدف تنتقل دفعته معه، بتأكيد صريح
   // ثم بالدالة الذرية transfer_participant (الجهة والإلحاق والمجموعات في معاملة). الإلحاق بالدفعة العامة لا يُعد تعارضًا
   const moving = await orgMoveConflicts(chosen, target?.id || null);
+  // مقاعد العقد قبل السؤال وقبل أي كتابة (org-move.ts): كانت رعاية الجهة السابقة تُسحب ثم لا تتسع الجديدة
+  const seats = target ? await refuseNoSeats(target, chosen, new Set(moving.ids)) : null;
   if (moving.ids.length && b.confirm_move !== true) {
-    const extra = { affected: moving.ids.length, from: moving.from, to: moving.to };
+    const extra = { affected: moving.ids.length, from: moving.from, to: moving.to, ...(target && seats ? { seats } : {}) };
     const n = moving.ids.length === 1 ? 'مشاركًا واحدًا' : `${moving.ids.length} مشاركين`;
     throw new Fail(`نقل الجهة ينقل ${n} من ${moving.from.map((c) => `«${c.name}»`).join('، ')} إلى ${moving.to.length ? moving.to.map((c) => `«${c.name}»`).join('، ') : 'دفعة الجهة الجديدة'} مع جهته. أكّد النقل إن كان مقصودًا.`, 409, 'confirm_move', extra);
   }
+  // إلى أي دفعة انتقل كل منهم فعلًا: أثر الانتقال (تمديد، «ينتظرك»، سطر المشارك) لكل دفعة وصل إليها أحد
+  const reached = new Map<string, string[]>();
+  const reach = (cohortId: string | null, id: string) => { if (cohortId) reached.set(cohortId, [...(reached.get(cohortId) || []), id]); };
   const transferred: string[] = [];
+  let broke: unknown = null;
   for (const pid of moving.ids) {
     const r = await db.rpc('transfer_participant', { p_participant: pid, p_actor: a.email, p_org: target?.id || null, p_set_org: true, p_cohort: null });
-    if (r.error) throw r.error;
+    if (r.error) { broke = r.error; break; }
     transferred.push(pid);
+    reach((Array.isArray(r.data) ? r.data[0] : r.data)?.cohort_id || null, pid);
   }
+  // تعذّر قبل أن ينتقل أحد: لا شيء كُتب. وبعد من انتقل: تُسوّى رعايتهم ثم يُقال للمدير كم انتقل، فلا يبقى أحد بين جهتين
+  if (broke && !transferred.length) throw broke;
   if (transferred.length) q = q.not('id', 'in', `(${transferred.join(',')})`);
-  const done = [...((must(await q.select('id')) ?? []) as any[]), ...transferred.map((id) => ({ id }))];
-  // النقل أو الفك يُلغي إعفاء الراعي السابق: ما ثُبّت لجهة لا يبقى بعد مغادرتها
-  // (الجهة الجديدة تثبّت إعفاءها عند أول دخول للمشارك، كالمعتاد في access())
-  let revoked = 0;
-  const moved = done.map((x: any) => String(x.id));
-  for (let i = 0; i < moved.length; i += 150) {
-    let rv = db.from('entitlements').update({ revoked_at: new Date().toISOString(), revoked_by: a.email })
-      .in('participant_id', moved.slice(i, i + 150)).eq('source', 'sponsor').is('revoked_at', null);
-    if (target) rv = rv.neq('organization_id', target.id);
-    revoked += (must(await rv.select('id')) ?? []).length;
-  }
-  // القرار في سجل كل مشارك قبل التثبيت (P1-06): الربط إليها يبقى فعلًا صريحًا ولو كان خارج البرنامج فلم يُثبَّت به شيء، فعودته
-  // تثبّت رعايتها؛ والفك أو النقل منها سحب لها ولو رُد مقعده بانسحابه، فلا يعيدها ربط آلي (النطاق أو الرمز) ولا عودته
-  await recordOrgDecisions(a.email, moved, before, target?.id || null);
-  // الجهة الجديدة تثبّت إعفاءها لحظة الربط (لا عند أول دخول للمشارك). والنقل إليها فعل صريح يعيد رعايتها بعد سحب سابق
-  // أو رفض طلب مقعد فيها، بفحص المقاعد والعقد (P1-06)، ومنه العودة إلى جهة نُقل منها. والعدّ لما أخذ مقعدًا وحده (SEATED)
-  let pinned = 0;
-  if (target) for (const id of moved) if (await pinSponsorFor(id)) pinned += 1;
-  await audit('admin', a.email, 'participant.org', 'organizations', target?.id || 'none', null, { count: done.length, typed_name: b.typed_name || null, revoked_sponsor: revoked, pinned });
-  return { success: true, moved: done.length, revoked_sponsor: revoked, pinned };
+  const rest = broke ? [] : ((must(await q.select('id')) ?? []) as any[]).map((x: any) => String(x.id));
+  const moved = [...rest, ...transferred];
+  // النقل أو الفك يُلغي إعفاء الراعي السابق وطلبه المعلق، والقرار في سجل كل مشارك، ثم تثبت الجهة الجديدة إعفاءها (settleOrgChange).
+  // والنقل إليها فعل صريح يعيد رعايتها بعد سحب سابق أو رفض طلب مقعد فيها (P1-06). والعدّ لما أخذ مقعدًا وحده (SEATED)
+  const s = await settleOrgChange(a.email, moved, before, target?.id || null);
+  // من في المنصة العامة يدخل دفعة جهته كما يفعل الرمز والرابط، بعد تثبيت رعايته
+  if (target) for (const id of rest) { const got = await placeAfterLink(id, a.email, s.pins.get(id) ?? null); if (['moved', 'placed'].includes(got.outcome)) reach(got.cohort_id, id); }
+  for (const [cohortId, people] of reached) await afterCohortMove(a, people, cohortId);
+  const seated = pinned(s.pins);
+  await audit('admin', a.email, 'participant.org', 'organizations', target?.id || 'none', null, { count: moved.length, typed_name: b.typed_name || null, revoked_sponsor: s.revoked, pinned: seated, closed_requests: s.closed });
+  if (broke) { console.error('assign org stopped:', broke); throw partialMove(transferred.length, chosen.length); }
+  const result = target ? await moveResult(moved, target.id, s.pins).catch((e) => { console.error('move result:', e); return null; }) : null;
+  return { success: true, moved: moved.length, revoked_sponsor: s.revoked, pinned: seated, closed_requests: s.closed, organization: target?.name || null, ...(result ? { result } : {}) };
 }
 
 // ── نظرة عامة ──
@@ -540,7 +541,7 @@ export async function participants(b: Body, a: Admin | null = null) {
   const [emp, dups] = await Promise.all([employerRows(ids), suspectedDuplicates()]);
   return { success: true, participants: contactFor(a, rows).map((r) => {
     const g = progress[r.id] || null;
-    return { ...r, initiative_stage: init[r.id]?.stage ?? null, employer_name: emp.get(r.id)?.employer_name ?? null, country: emp.get(r.id)?.country ?? null, last_active_at: active[r.id] ?? r.last_login_at ?? null, cohort_id: cohortId(r), waiting: waitingOf(r), onboarding: onboardingOf(r, g?.id ? g : null), effort: g?.status === 'submitted' ? g.effort || null : null, retake: g?.retake || null, can_retake: canRequestRetake(r, g?.id ? g : null), maybe_duplicate_of: dups.get(r.id) || [] };
+    return { ...r, initiative_stage: init[r.id]?.stage ?? null, employer_name: emp.get(r.id)?.employer_name ?? null, country: emp.get(r.id)?.country ?? null, last_active_at: active[r.id] ?? r.last_login_at ?? null, cohort_id: cohortId(r), org_cohort: orgCohortState(r.organization_id, cohortOf.get(cohortId(r)) || null), waiting: waitingOf(r), onboarding: onboardingOf(r, g?.id ? g : null), effort: g?.status === 'submitted' ? g.effort || null : null, retake: g?.retake || null, can_retake: canRequestRetake(r, g?.id ? g : null), maybe_duplicate_of: dups.get(r.id) || [] };
   }), cohorts: cohorts.map((c) => ({ id: c.id, name: c.name })), track_titles: Object.fromEntries(Object.entries(shownTitles).filter(([, v]) => v?.ar).map(([k, v]) => [k, v.ar])), ...capInfo(fetched) };
 }
 

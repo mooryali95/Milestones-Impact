@@ -105,7 +105,7 @@ export default function SponsorCodes({ org, canWrite }) {
   );
 }
 
-// دفعة استقبال الجهة: من ينضم برابطها أو برمز بلا دفعة، وقائمة انتظار من بقي في المنصة العامة. النقل من ملف المشارك
+// دفعة استقبال الجهة: من ينضم برابطها أو برمز بلا دفعة، وقائمة انتظار من بقي في المنصة العامة. النقل من ملف كل منهم أو معًا من «المشاركون»
 function IntakeCard({ org, intake, copy }) {
   const ik = intake.intake;
   const link = org.invite_code && org.status !== 'inactive' ? inviteUrl(org) : null;
@@ -124,10 +124,10 @@ function IntakeCard({ org, intake, copy }) {
       <h4>قائمة الانتظار {waiting.length ? `(${waiting.length})` : ''}</h4>
       {waiting.length ? (
         <ul className="la-list">{waiting.map((w) => (
-          <li key={w.participant_id}><b>{w.full_name || '·'}</b> <small className="la-muted" dir="ltr">{w.email}</small> <small className="la-muted">· في {w.cohort}{w.since ? ` منذ ${date(w.since)}` : ''}{w.reason_ar ? ` · ${w.reason_ar}` : ''}</small></li>
+          <li key={w.participant_id}><a href={`#/leaders/participants/${encodeURIComponent(w.participant_id)}`}><b>{w.full_name || '·'}</b></a> <small className="la-muted" dir="ltr">{w.email}</small> <small className="la-muted">· في {w.cohort}{w.since ? ` منذ ${date(w.since)}` : ''}{w.reason_ar ? ` · ${w.reason_ar}` : ''}</small></li>
         ))}</ul>
       ) : <p className="la-muted small">لا أحد ينتظر.</p>}
-      {waiting.length > 0 && <p className="la-muted small">انقل من تريد من ملف المشارك: «نقل إلى دفعة أخرى».</p>}
+      {waiting.some((w) => w.state !== 'private') && <p className="small"><a href={`#/leaders/participants?org=${encodeURIComponent(org.id)}&view=org_gap`}>انقلهم معًا من «المشاركون»</a></p>}
     </section>
   );
 }

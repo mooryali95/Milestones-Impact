@@ -70,7 +70,7 @@ Deno.test('مبادرة جديدة: الأرشيف كامل ببرنامجه و�
   assertEquals([active(t, DONE), active(t, MID)], [CB, CB]);
   const [row] = t.capstone_resets;
   assertEquals([row.participant_id, row.reset_by, row.archived.capstone.status, row.archived.submissions.length, row.archived.capstone_updates.length, row.archived.capstone_versions.length], [DONE, admin.email, 'approved', 1, 1, 1]);
-  assertEquals(row.archived.context, { reason: 'new_program', program_id: A, program_name: 'برنامج أ', cohort_id: CA, cohort_name: 'دفعة الربيع', to_cohort_id: CB, to_program_id: B, final: { decision: 'pass', score: 88, decided_at: '2026-06-01T00:00:00Z' } });
+  assertEquals(row.archived.context, { reason: 'new_program', program_id: A, program_name: 'برنامج أ', cohort_id: CA, cohort_name: 'دفعة الربيع', organization_id: ORG, to_cohort_id: CB, to_program_id: B, final: { decision: 'pass', score: 88, decided_at: '2026-06-01T00:00:00Z' } });
   assertEquals(t.capstones.map((c) => c.participant_id), [MID]);
   // اتفاق التعلم باقٍ له، وتسليمات من لم ينه برنامجه كلها
   assertEquals(t.model_submissions.map((s) => s.id).sort(), [`g-${DONE}`, `g-${MID}`, `s-${MID}`].sort());

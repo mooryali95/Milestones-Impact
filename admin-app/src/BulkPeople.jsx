@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { L, STATUS } from './leaders.js';
 import { useUI } from './ui.jsx';
-import { enrollCohort } from './cohort-guard.js';
+import { enrollCohort, movedAny } from './cohort-guard.js';
 import { STATUS_REASON_MIN, statusNeedsReason } from '../../supabase/functions/leaders-api/notice-rules.js';
 import { participantsAr } from '../../supabase/functions/leaders-api/labels.js';
 
@@ -62,9 +62,9 @@ export function BulkEnroll({ ids, cohorts, onDone }) {
     if (!(await confirm(`نقل ${participantsAr(ids.length)} إلى دفعة «${c.name}»؟ لا حاجة لهذا لمن انضم برابط جهة الدفعة: يدخلها تلقائيًا. من كان ملحقًا يدويًا بدفعة أخرى يُسحب منها.`))) return;
     setEnrolling(true);
     const r = await enrollCohort({ cohort_id: c.id, participant_ids: ids }, confirm).finally(() => setEnrolling(false));
-    toast(r.success ? r.warning || `نُقل ${participantsAr(r.enrolled)} إلى دفعة «${c.name}»` : r.message);
+    if (!r.told) toast(r.success ? r.warning || `نُقل ${participantsAr(r.enrolled)} إلى دفعة «${c.name}»${r.joined_org ? ` ومعهم جهتهم` : ''}` : r.message);
     // القائمة تُقرأ من جديد، فيظهر عمود الدفعة والتصدير بالدفعة الجديدة
-    if (r.success) { setCohortTo(''); onDone(); }
+    if (movedAny(r)) { setCohortTo(''); onDone(); }
   };
   return (
     <>

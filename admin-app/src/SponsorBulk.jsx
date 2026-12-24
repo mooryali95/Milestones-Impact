@@ -20,7 +20,7 @@ export default function SponsorBulk({ rows, orgName, onClear, onDone, call = L }
     setResult(null); setStep(0);
     const r = await runDecisions(call, rows, { approve, reason }, setStep);
     setStep(null); setResult(r);
-    toast(`${approve ? 'قُبلت رعاية' : 'حُوّل إلى الدفع الفردي'} ${peopleAr(r.done)}${r.failed.length ? `، وتعذّر ${r.failed.length}` : ''}`);
+    toast(`${approve ? 'قُبلت رعاية' : 'حُوّل إلى الدفع الفردي'} ${peopleAr(r.done)}${r.failed.length ? `، وتعذّر ${r.failed.length}` : ''}${r.stayed ? `، وبقي ${r.stayed} خارج دفعة الجهة` : ''}`);
     if (!r.failed.length) setWhy('');
     onDone(r);
   };

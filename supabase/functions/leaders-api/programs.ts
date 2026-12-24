@@ -9,17 +9,19 @@ import { daysReady } from './nadwa-days.ts';
 import { cleanFocus } from './focus.js';
 import { approvalBlock, milestoneStatuses, OVERRIDE_MIN } from './milestones.js';
 import { rubricVerdict } from './continuous.js';
-import { all, allFor, audit, closeParticipantWaiting, db, Fail, must } from './core.ts';
+import { all, allFor, audit, db, Fail, must } from './core.ts';
 import { appSettings } from './settings.ts';
 import { baselineMinutes } from './assessment-time.ts';
 import { journeyApproved, canAdvise, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, defaultWorkMode, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
 import { capstoneConfig, capstoneSettingsDiff, CHARTER_KEY, programEnd, READY_MIN } from './capstone.js';
 import { capstoneSettingsFor, cohortCapstoneOverride, rubricDefFingerprint, rubricLockCheck } from './pass-settings.js';
 import { planUpgradeBlock } from './cohort-plan.js';
+import { localDay } from './org-sponsor.js';
 import { cohortSetup, sessionsFor, setupMissing, undatedFor } from './cohort-setup.js';
 import type { Actor, Admin } from './admin.ts';
 import { cleanProfile } from './certificates.ts';
 import { seatsUsedByOrg } from './entitlements.ts';
+import { afterCohortMove, hasRoomNow, heldPins, type MoveOrg, orgForMove, partialMove, pinned, refuseInactive, refuseNoSeats, settleOrgChange, staleSponsored } from './org-move.ts';
 import { features } from './features.ts';
 import { featureHiddenCodes, featureHiddenFor } from './features.js';
 import { managerPreAllowed } from './manager-rating.js';
@@ -34,7 +36,7 @@ import { gradingEnds } from './stage-windows.js';
 import { liveSprintLoads, sprintLibrary } from './sprint-library.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
 import { finishedMovers, moveArchiver, needsInitiativeChoice } from './initiative-archive.ts';
-import { INITIATIVE_MOVE_AR, RUBRIC_ONE_AR, SUPERVISOR_ALSO_JUDGE_AR, VERSION_HOLD_AR, VERSION_LOCK_AR } from './labels.js';
+import { INITIATIVE_MOVE_AR, orgMoveQuestion, participantsAr, RUBRIC_ONE_AR, SUPERVISOR_ALSO_JUDGE_AR, VERSION_HOLD_AR, VERSION_LOCK_AR } from './labels.js';
 import { diffTouched, finalEvalFrom, milestonesSnapshot, rulesDiff, rulesSnapshot, versionDiff } from './version-rules.js';
 
 type Body = Record<string, any>;
@@ -969,6 +971,22 @@ async function teamSnapshot(cohortId: string): Promise<{ expert_id: string; team
   const old: any = await db.from('cohort_experts').select('expert_id').eq('cohort_id', cohortId);
   return old.error ? null : ((old.data || []) as any[]).map((x) => ({ expert_id: x.expert_id, team_role: 'reviewer' }));
 }
+// جهة الدفعة لا تتغير وفيها من ليس من الجهة الجديدة (تصور ربط الدفعة بالجهة): كان الحفظ يجعل أعضاءها كلهم مختلفين، ومقاعدهم على
+// عقد الجديدة ورعايتهم من القديمة. وأعضاؤها كلهم من الجديدة: تصحيح مسموح إن اتسع عقدها. ودفعة الاستقبال لجهتها وحدها
+async function guardCohortOrg(prev: any, to: string | null) {
+  if (prev.is_intake) throw new Fail('دفعة الاستقبال تتبع جهتها، فلا تتغير جهتها.', 409, 'org_locked');
+  const live = (await all((f, t) => db.from('enrollments').select('participant_id, status').eq('cohort_id', prev.id).order('id').range(f, t))).filter((e: any) => e.status !== 'withdrawn');
+  const ids = [...new Set(live.map((e: any) => String(e.participant_id)))] as string[];
+  if (!ids.length) return;
+  const people = await allFor(ids, () => listed(db.from('participants').select('id, organization_id')).order('id'), 'id') as any[];
+  const org = to ? await orgForMove(to) : null;
+  const others = people.filter((p) => (p.organization_id ?? null) !== to).length;
+  if (others) {
+    const name = org ? `«${org.name}»` : null;
+    throw new Fail(`لا تتغير جهة الدفعة: فيها ${participantsAr(others)} ${name ? `من غير ${name}` : 'لهم جهة'}. ${name ? `أنشئ دفعة لـ${name}` : 'أنشئ دفعة بلا جهة'} وانقلهم إليها.`, 409, 'org_locked', { affected: others });
+  }
+  if (org) await refuseNoSeats(org, ids, new Set(ids));
+}
 export async function cohortSave(a: Admin, b: Body) {
   const prev = isUuid(b.id) ? must(await db.from('cohorts').select('*').eq('id', b.id).maybeSingle()) : null;
   if (isUuid(b.id) && !prev) throw new Fail('الدفعة غير موجودة', 404);
@@ -980,6 +998,7 @@ export async function cohortSave(a: Admin, b: Body) {
     if (prev?.is_default && b.organization_id) throw new Fail('الدفعة المفتوحة لا ترتبط بجهة');
     row.organization_id = isUuid(b.organization_id) ? b.organization_id : null;
     row.track = row.organization_id ? 'institutional' : 'individual';
+    if (prev && (prev.organization_id ?? null) !== row.organization_id) await guardCohortOrg(prev, row.organization_id);
   }
   if ('hidden_requirements' in b) {
     row.hidden_requirements = (Array.isArray(b.hidden_requirements) ? b.hidden_requirements : []).map((x: any) => String(x).trim()).filter((x: string) => /^[A-Z0-9-]{2,30}$/i.test(x)).slice(0, 100);
@@ -1381,68 +1400,116 @@ async function progressOn(c: any, requirementIds: string[]) {
 // تسجيل مشاركين في دفعة. تسجيلاتهم السابقة تُعلَّم منسحبة. التقدم يبقى داخل البرنامج نفسه (معرفات متطلباته ثابتة)،
 // ويضيع بالنقل إلى دفعة على برنامج آخر، فذلك لا يمر إلا بتأكيد صريح (enrollImpact وconfirm_move).
 // ومن أنهى برنامجه السابق وله مبادرة لا يُنقل بلا اختيار لها (initiative: new أو keep، initiative-archive.ts)، ولا يُعد فاقدًا لرحلته.
-// والنقل اليدوي يتجاوز سعة الدفعة (capacity) عمدًا: السعة تحكم الإلحاق الآلي وحده (place_participant)، وتنبّه واجهة النقل حين تمتلئ.
+// والنقل اليدوي يتجاوز سعة دفعة الأفراد (capacity) عمدًا: السعة تحكم الإلحاق الآلي وحده (place_participant)، وتنبّه واجهة النقل حين تمتلئ.
+// والدفعة التي لها جهة: من يدخلها تصير جهته جهتها (تصور ربط الدفعة بالجهة، قرار المالك 2026-12-24)، بتأكيد confirm_org يسمي
+// الأثر، ولا يتجاوز النقل مقاعد عقدها: تُزاد المقاعد أولًا. ومن أراد جمع جهات مختلفة ينشئ دفعة بلا جهة.
 export async function cohortEnroll(a: Admin, b: Body) {
-  const c = must(await db.from('cohorts').select('id, name, program_id, organization_id').eq('id', String(b.cohort_id || '')).maybeSingle());
+  const c = must(await db.from('cohorts').select('id, name, program_id, organization_id').eq('id', String(b.cohort_id || '')).maybeSingle()) as any;
   if (!c) throw new Fail('الدفعة غير موجودة', 404);
   const ids = [...new Set((Array.isArray(b.participant_ids) ? b.participant_ids : []).filter(isUuid))].slice(0, 500) as string[];
   if (!ids.length) throw new Fail('اختر مشاركًا واحدًا على الأقل');
   await refuseDemo(ids);
-  const { finished, graduates } = await finishedMovers(ids, c as any);
+  const org = c.organization_id ? await orgForMove(c.organization_id) : null;
+  // counting-exempt: جهات معرّفات اختارها المدير من قائمته (listFilter) لحارس النقل، لا عدّ
+  const people = await allFor(ids, () => db.from('participants').select('id, organization_id').order('id'), 'id') as any[];
+  const orgBefore = new Map<string, string | null>(people.map((p) => [String(p.id), p.organization_id ?? null]));
+  const joining = org ? people.filter((p) => (p.organization_id ?? null) !== org.id).map((p) => String(p.id)) : [];
+  if (org && joining.length) refuseInactive(org);
+  const seats = org ? await refuseNoSeats(org, ids, new Set(ids)) : null;
+  const { finished, graduates } = await finishedMovers(ids, c);
+  // جهته وقت إنجازها تُحفظ مع المبادرة المؤرشفة، فلا تظهر لجهته الجديدة (orgPrevious في tracking.ts)
+  for (const [pid, context] of finished) context.organization_id = orgBefore.get(pid) ?? null;
   const choose = needsInitiativeChoice(finished, b.initiative);
+  const askOrg = joining.length > 0 && b.confirm_org !== true;
   // حارس النقل كما في حفظ الدفعة (P1): من له تقدم وتنقله الإلحاقة إلى دفعة على برنامج آخر يفقد رحلته، فلا يُنقل بصمت
-  if (b.confirm_move !== true || choose) {
-    const [cohorts, participants, enrollments, progress] = await Promise.all([
+  if (b.confirm_move !== true || choose || askOrg) {
+    const [cohorts, enrollments, progress] = await Promise.all([
       all((f, t) => db.from('cohorts').select(COHORT_COLS).order('id').range(f, t)),
-      // counting-exempt: جهات معرّفات اختارها المدير من قائمته (listFilter) لحارس النقل، لا عدّ
-      allFor(ids, () => db.from('participants').select('id, organization_id').order('id'), 'id'),
       allFor(ids, () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('id')),
       allFor(ids, () => db.from('participant_requirements').select('participant_id').order('participant_id').order('requirement_id')),
     ]);
-    const impact = enrollImpact({ participants: participants.filter((p: any) => !finished.has(p.id)), enrollments, progress, cohorts }, cohorts.find((x: any) => x.id === c.id) || c);
-    if (impact.moved || choose) {
-      const extra = { affected: impact.moved, from: impact.from, to: impact.to, ...(choose ? { finished: finished.size } : {}) };
-      const text = [impact.moved ? moveConfirmText(extra) : '', choose ? `${INITIATIVE_MOVE_AR.finished(finished.size)} ${INITIATIVE_MOVE_AR.choose}` : 'أكّد النقل إن كان مقصودًا.'];
-      throw new Fail(text.filter(Boolean).join(' '), 409, 'confirm_move', extra);
+    const impact = enrollImpact({ participants: people.filter((p: any) => !finished.has(p.id)), enrollments, progress, cohorts }, cohorts.find((x: any) => x.id === c.id) || c);
+    if (impact.moved || choose || askOrg) {
+      const extra = { affected: impact.moved, from: impact.from, to: impact.to, ...(choose ? { finished: finished.size } : {}), ...(askOrg ? { org: await orgMoveFacts(org!, c.name, joining, orgBefore, ids.length, seats) } : {}) };
+      const text = [askOrg ? orgMoveQuestion(extra.org) : '', impact.moved ? moveConfirmText(extra) : '', choose ? `${INITIATIVE_MOVE_AR.finished(finished.size)} ${INITIATIVE_MOVE_AR.choose}` : 'أكّد النقل إن كان مقصودًا.'];
+      throw new Fail(text.filter(Boolean).join(' '), 409, askOrg ? 'confirm_org' : 'confirm_move', extra);
     }
   }
   const initiatives = moveArchiver(a.email, finished, b.initiative, graduates);
   // من ينتقل فعلًا (إلحاق قائم في دفعة غير الهدف): تمديد مواعيد مراحله مُنح لنافذة دفعته السابقة، فيُلغى بعد النقل
-  const movedIds = await movingFrom(ids, c.id);
-  // النقل الذري (تصور المرحلة 4، م4، ترحيل 20261129240000): لكل مشارك في معاملة واحدة سحب إلحاقاته وإلحاقه بالهدف وحذف
+  const movedIds = new Set(await movingFrom(ids, c.id));
+  const stale = org ? (await staleSponsored(ids, org.id)).filter((id) => !joining.includes(id)) : [];
+  // النقل الذري (تصور المرحلة 4، م4، ترحيل 20261129240000): لكل مشارك في معاملة واحدة جهته وسحب إلحاقاته وإلحاقه بالهدف وحذف
   // مجموعاته وأدواره في غيره وسطر cohort_placements. قبل الترحيل (لا دالة) تمضي الخطوات المتتابعة أدناه كما كانت
-  let atomic = 0;
+  const done: string[] = [];
+  let sequential = false, full = false;
+  let broke: unknown = null;
   for (const pid of ids) {
-    const r = await db.rpc('transfer_participant', { p_participant: pid, p_actor: a.email, p_org: null, p_set_org: false, p_cohort: c.id });
+    // نقل آخر سبق إلى آخر مقعد بعد الفحص أعلاه: يتوقف هنا ولا يتجاوز العقد
+    if (org && org.seats != null && !(await hasRoomNow(c.id, pid))) { full = true; break; }
+    const joins = joining.includes(pid);
+    const r = await db.rpc('transfer_participant', { p_participant: pid, p_actor: a.email, p_org: joins ? org!.id : null, p_set_org: joins, p_cohort: c.id });
     if (r.error) {
-      if (!atomic && ['PGRST202', '42883'].includes(String((r.error as any).code))) break;
-      throw r.error;
+      if (!done.length && ['PGRST202', '42883'].includes(String((r.error as any).code))) sequential = true; else broke = r.error;
+      break;
     }
-    atomic++;
+    done.push(pid);
     await initiatives.moved(pid);
   }
-  if (atomic) {
-    await audit('admin', a.email, 'cohort.enroll', 'cohorts', c.id, null, { participants: ids.length });
-    await clearStageExtensions(a, movedIds, c);
-    for (const pid of movedIds) await closeParticipantWaiting(pid);
-    return { success: true, enrolled: ids.length, ...initiatives.result() };
+  if (sequential) {
+    await enrollSequential(a, c, ids, joining);
+    done.push(...ids);
+    for (const pid of ids) await initiatives.moved(pid);
   }
+  if (!done.length) {
+    if (broke) throw broke;
+    throw new Fail(`امتلأت مقاعد عقد «${org?.name || ''}» للتو، فلم يُنقل أحد. زد المقاعد من ملف الجهة ثم أعد النقل.`, 409, 'seats_full');
+  }
+  // من انتقل تُسوّى رعايته وأثر نقله ولو توقف الباقون، فلا يبقى أحد بين جهتين
+  const joined = done.filter((id) => joining.includes(id));
+  const s = joined.length || stale.length ? await settleOrgChange(a.email, joined, orgBefore, org!.id, stale.filter((id) => done.includes(id))) : null;
+  await audit('admin', a.email, 'cohort.enroll', 'cohorts', c.id, null, { participants: done.length, ...(s ? { organization_id: org!.id, joined_org: joined.length, revoked_sponsor: s.revoked, pinned: pinned(s.pins), closed_requests: s.closed } : {}) });
+  await afterCohortMove(a, done.filter((id) => movedIds.has(id)), c.id);
+  if (broke || full) {
+    if (broke) console.error('cohort enroll stopped:', broke);
+    throw partialMove(done.length, ids.length, full);
+  }
+  return { success: true, enrolled: done.length, ...(joined.length ? { joined_org: joined.length, organization: org!.name, held: heldPins(s!.pins) } : {}), ...initiatives.result() };
+}
+// قبل دالة النقل الذري: الخطوات نفسها متتابعة
+async function enrollSequential(a: Admin, c: any, ids: string[], joining: string[]) {
   const now = new Date().toISOString();
+  if (joining.length) must(await db.from('participants').update({ organization_id: c.organization_id, org_via: 'admin', updated_at: now }).in('id', joining));
   must(await db.from('enrollments').update({ status: 'withdrawn', updated_at: now }).in('participant_id', ids).neq('cohort_id', c.id).neq('status', 'withdrawn'));
+  // demo-member-exempt: cohortEnroll وحدها تستدعيها، بعد refuseDemo لهؤلاء أنفسهم
   must(await db.from('enrollments').upsert(ids.map((participant_id) => ({ participant_id, cohort_id: c.id, status: 'active', updated_at: now })), { onConflict: 'participant_id,cohort_id' }));
   // الوصول يتبع العلاقة الحالية (تصور المرحلة 1، البند 1): عضوية مجموعة المنقول ودوره في دفعاته الأخرى تُحذف، فلا يبقى
   // خبير مجموعته القديمة يراه. مراجعات السابق وملاحظاته تبقى في سجلاتها (model_submissions وaudit_log)
   must(await db.from('cohort_group_members').delete().in('participant_id', ids).neq('cohort_id', c.id));
   must(await db.from('cohort_roles').delete().in('participant_id', ids).neq('cohort_id', c.id));
-  await audit('admin', a.email, 'cohort.enroll', 'cohorts', c.id, null, { participants: ids.length });
   // سجل الإلحاق بمصدره (cohort_placements، ترحيل 20261128160000): النقل اليدوي «الإدارة». قبل الترحيل لا جدول فلا سطر
-  const placed = await db.from('cohort_placements').insert(ids.map((participant_id) => ({ participant_id, cohort_id: c.id, wanted_cohort_id: c.id, organization_id: (c as any).organization_id || null, source: 'manual', outcome: 'placed', actor: a.email })));
+  const placed = await db.from('cohort_placements').insert(ids.map((participant_id) => ({ participant_id, cohort_id: c.id, wanted_cohort_id: c.id, organization_id: c.organization_id || null, source: 'manual', outcome: 'placed', actor: a.email })));
   if (placed.error && !missingTable(placed.error)) must(placed);
-  await clearStageExtensions(a, movedIds, c);
-  // المنقول فعلًا: «ينتظرك» الوثيقة والبطاقة كانا لمهلة دفعته السابقة، فيُغلقان
-  for (const pid of movedIds) await closeParticipantWaiting(pid);
-  for (const pid of ids) await initiatives.moved(pid);
-  return { success: true, enrolled: ids.length, ...initiatives.result() };
+}
+
+// حقائق نقل من ليس من جهة الدفعة، للسؤال: من أي جهة كل منهم وعددهم، والمقاعد، وما يُسحب ويُغلق. قراءة وحدها
+async function orgMoveFacts(org: MoveOrg, cohort: string, joining: string[], before: Map<string, string | null>, total: number, seats: { need: number; room: number } | null) {
+  const by = new Map<string, number>();
+  for (const id of joining) { const o = before.get(id); if (o) by.set(o, (by.get(o) || 0) + 1); }
+  const [names, ents, reqs] = await Promise.all([
+    allFor([...by.keys()], () => db.from('organizations').select('id, name').order('id'), 'id'),
+    allFor(joining, () => db.from('entitlements').select('id, participant_id').eq('source', 'sponsor').is('revoked_at', null).neq('organization_id', org.id).order('id')),
+    allFor(joining, () => db.from('sponsor_requests').select('id, participant_id, organization_id').eq('status', 'pending').order('id')),
+  ]);
+  const today = localDay() as string;
+  return {
+    id: org.id, name: org.name, cohort, joining: joining.length, total, none: joining.filter((id) => !before.get(id)).length,
+    from: [...by].map(([id, n]) => ({ id, name: names.find((x: any) => x.id === id)?.name || 'جهة سابقة', n })),
+    ...(seats ? { need: seats.need, room: seats.room } : {}),
+    sponsored: new Set(ents.map((e: any) => e.participant_id)).size,
+    requests: reqs.filter((r: any) => r.organization_id && r.organization_id !== org.id).length,
+    term: org.contract_starts && today < org.contract_starts ? 'before' : org.contract_ends && today > org.contract_ends ? 'after' : null,
+  };
 }
 
 // من بين ids من له إلحاق قائم في دفعة غير الهدف (ينتقل فعلًا). تعذّر القراءة يعيد الجميع، فلا يبقى تمديد قديم بصمت
@@ -1457,7 +1524,7 @@ async function movingFrom(ids: string[], cohortId: string): Promise<string[]> {
 // قرار المالك (2026-12-17): نقل المشارك إلى دفعة أخرى يُلغي تمديد مواعيد مراحله في برنامج الدفعة الهدف (participant_due_extensions)،
 // فالتمديد مُنح لنافذة دفعته السابقة لا لنافذة الجديدة. سطر سجل على المشارك بما أُلغي. غياب الجدول (قبل الترحيل) لا شيء يُلغى،
 // وتعذّر الإلغاء لا يُرجع النقل الذي تم (يُسجَّل في السجل التقني)
-async function clearStageExtensions(a: Admin, ids: string[], c: any) {
+export async function clearStageExtensions(a: Admin, ids: string[], c: any) {
   if (!ids.length || !c?.program_id) return;
   const { DUE_EXT_TABLE } = await import('./due-extensions.js');
   try {

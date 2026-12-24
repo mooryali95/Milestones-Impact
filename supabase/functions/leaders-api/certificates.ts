@@ -147,6 +147,7 @@ async function cohortForProgram(p: any, programId: string | null): Promise<{ coh
 
 // حقائق إتمام البرنامج كما كُتبت يوم إصدار الشهادة: تبقى في تصحيح شهادة من انتقل بعدها إلى برنامج آخر
 const COMPLETION_FIELDS = ['program_ar', 'program_en', 'track_ar', 'track_en', 'hours', 'start', 'end', 'cohort_ar', 'content_release'] as const;
+const COHORT_FIELDS = ['start', 'end', 'cohort_ar', 'content_release'] as const;
 
 // الدفعة وبرنامجها من cohortForProgram. old: الشهادة المصحَّحة بلقطتها وبرنامجها
 type OldCert = { snapshot: any; program_id: string | null; issued_at?: string | null };
@@ -184,8 +185,11 @@ async function buildSnapshot(p: any, serial: string, issuedAt: string, final: Fi
   const release = { content_release: (cohort as any)?.content_release ?? null };
   // وجهته وموقّعها يبقيان إن انتقل بعدها إلى جهة أخرى أيضًا؛ ومن بقي في جهته تتبع شهادته إعدادها الحالي (reissueOrg)
   const orgMoved = !!old && (old.snapshot.org?.id || null) !== (p.organization_id || null);
-  const keep = [...COMPLETION_FIELDS, ...(orgMoved ? ['org', 'signatories'] : [])];
-  const kept: Record<string, unknown> = old && elsewhere ? Object.fromEntries(keep.filter((k) => k in old.snapshot).map((k) => [k, old.snapshot[k]])) : {};
+  // ومن انتقل إلى جهة أخرى على البرنامج نفسه: جهته وموقّعها ودفعته وتواريخها كما كانت يوم أتمه (تصور ربط الدفعة بالجهة، 2ج)
+  const keep = [...(elsewhere ? COMPLETION_FIELDS : orgMoved ? COHORT_FIELDS : []), ...(orgMoved ? ['org', 'signatories'] : [])];
+  const kept: Record<string, unknown> = old ? Object.fromEntries(keep.filter((k) => k in old.snapshot).map((k) => [k, old.snapshot[k]])) : {};
+  // شهادة صدرت بلا جهة لا تأخذ جهة انضم إليها بعدها
+  if (orgMoved && !old.snapshot.org) kept.org = null;
   // تاريخ الإصدار الأول يبقى مع كل تصحيح: به يُعرف ما سبق الدفعة المستردة (revokeForRefund)، وليس في التوقيع
   if (old) kept.first_issued_at = firstIssued(old);
   // D05: نوع الشهادة وقرار الختامي وإصدار معادلته وبرنامجه

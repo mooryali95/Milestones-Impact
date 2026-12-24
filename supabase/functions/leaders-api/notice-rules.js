@@ -44,6 +44,13 @@ export const journeyChanged = (by) => ({
   body: `عدّل ${by === 'team' ? 'فريق البرنامج' : 'مستشارك'} رحلتك. ما أنجزته محفوظ كما هو، ورحلتك هنا بعد التعديل.`,
 });
 
+// انتقال فعلي إلى دفعة أخرى بقرار من الإدارة: سطر داخل المنصة بلا بريد (تصور ربط الدفعة بالجهة)
+/** @param {string|null|undefined} cohort */
+export const cohortMoved = (cohort) => ({
+  kind: 'note', visible: true, mail: false, title: 'انتقلت إلى دفعة أخرى',
+  body: `دفعتك الآن «${cohort || 'المنصة العامة'}». ما أنجزته محفوظ، ومواعيدك في رحلتك هنا.`,
+});
+
 /** هل بلغ عدد الأبواب المنخفضة حد التنبيه بهذه الإجابة بالذات؟ rows: { quiz_score, quiz_total } */
 export function quizLowCount(rows) {
   return (rows || []).filter((r) => Number(r.quiz_total) > 0 && Number(r.quiz_score) / Number(r.quiz_total) < QUIZ_LOW_SHARE).length;
