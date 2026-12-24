@@ -19,11 +19,12 @@ import { Models, Wins } from './Models.jsx';
 import { ChapterLab } from './Lab.jsx';
 import { GuidanceButton } from './Guidance.jsx';
 import { openConsult, useConsultReady, useConsultSpot } from '../consult.js';
-import { CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
-import { COVER_CSS, coverHtml, readingBlocks as parse, writeBook } from '../../../src/lib/brand/book.js';
+import { BOOK_FILE_AR, CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
+import { COVER_CSS, coverHtml, readingBlocks as parse } from '../../../src/lib/brand/book.js';
 
 import logoDark from '../milestone-impact.svg';
 import ToolReader from './ToolReader.jsx';
+import BookCopy from './BookCopy.jsx';
 import { prepareToolMd } from '../tool-reader.js';
 
 // خط القراءة نسخي كتب، والعناوين أميري، واللاتيني Cormorant
@@ -528,6 +529,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const [toast, setToast] = useState('');
   const [reading, setReading] = useState(null);
   const [attempt, setAttempt] = useState(0);   // «حاول مرة أخرى» بعد فشل تحميل باب: يعيد الطلب ولو لم يتغير الباب
+  const [copyOpen, setCopyOpen] = useState(false); // شاشة «نسختك من الكتاب»
   const [toolOpen, setToolOpen] = useState(null); // أداة من ملحق الأدوات مفتوحة في القارئ (T4)
   const [seek, setSeek] = useState(null);       // الإحالة الواردة من وثيقة المبادرة، ومعها هل الباب في كتاب المشارك
   const seekRef = useRef(null);                 // الإحالة نفسها للرسم: الهبوط على قسمها بعد رسم الباب
@@ -667,27 +669,16 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
     loadToc(false);
   };
   const chapterLab = data && (lab || []).filter((it) => it.dimension === data.chapter.dimension && it.chapter_key === data.chapter.chapter_key);
-  // النسخة الشخصية PDF: الخادم يصدرها برقم ويسجلها، والنافذة تُفتح متزامنة مع النقرة
+  // نسخته PDF: شاشة تجهيزها وتنزيلها (BookCopy.jsx)
   const parts = DIMENSIONS.map((d) => ({ key: d.key, roman: ROMAN[d.key], label: `${PART[d.key]} · ${d.short}`, title: d.title, short: d.short }));
-  const exportBook = async () => {
-    const win = window.open('', '_blank');
-    // النافذة المحجوبة تُعرف قبل الخادم، فلا يُستهلك تصدير من حصة اليوم بلا كتاب
-    if (!win) return setToast(POPUP_BLOCKED);
-    try {
-      const r = await call('handbook.export');
-      if (!r?.success) { win.close(); return setToast(r?.message || DOC_EXPORT_FAILED_AR); }
-      // ملحق الأدوات: مراسيه ووسوم أرقامه وإحالاته تُهيأ للطباعة كما للوحة (tool-reader.js)
-      const book = { ...r.book, tool_pages: (r.book.tool_pages || []).map((t) => ({ ...t, md: prepareToolMd(t.md).md })) };
-      if (!writeBook(win, book, parts)) { win.close(); setToast(POPUP_BLOCKED); }
-    } catch { win.close(); setToast(DOC_EXPORT_FAILED_AR); }
-  };
+  if (copyOpen) return <BookCopy parts={parts} chapters={list} name={toc.name || me.participant.full_name} owner={me.participant.id} onBack={() => setCopyOpen(false)} />;
 
   return (
     <div className="page book">
       <FirstOpen id="handbook" icon="book" title="كتابك على مستواك" me={{ chaptersRead: doneN }} lines={[
         'الأبواب مرتبة بمستواك في كل إطار؛ ابدأ بالباب المعلّم «التالي».',
         'في نهاية كل باب سؤال تأمل واختبار قصير يوثّقان قراءتك في رحلتك تلقائيًا.',
-        'يحفظ الكتاب موضعك، فتعود إليه من حيث توقفت على أي جهاز.',
+        'يحفظ الكتاب موضعك، فتعود إليه على هذا الجهاز من حيث توقفت.',
       ]} />
       <section className="book-hero">
         <div className="book-hero-main">
@@ -718,7 +709,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
             ))}
           </div>
           <span className="spacer" />
-          <button className="link small book-act" onClick={exportBook} title="نسخة PDF باسمك ورقم إصدار، حتى 3 نسخ يوميًا">⤓ نسخة PDF شخصية</button>
+          <button className="link small book-act" onClick={() => setCopyOpen(true)}>{BOOK_FILE_AR.open}</button>
           {/* م2: رابط «استشارة» يفتح المدخل الواحد على الباب المفتوح (useConsultSpot أعلاه)، وبدونه درج «التوجيه والإرشاد» كما كان */}
           {consultOn ? <button type="button" className="link small book-act" aria-haspopup="dialog" data-consult-entry="handbook" onClick={() => openConsult()}>{CONSULT_TEXT.entry.button}</button> : <GuidanceButton guidance={me.guidance} context="handbook" chapterId={tab === 'read' && data?.chapter?.id ? data.chapter.id : null} note={tab === 'read' && data?.chapter?.title ? `في باب «${data.chapter.title}»: ` : ''} dimension={tab === 'read' && data?.chapter?.dimension ? data.chapter.dimension : ''} />}
           <button className="link small book-act book-back" onClick={onBack}>→ رحلتي</button>
@@ -804,7 +795,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
                   حتى يحسم المالك القرار 9 (وضع قراءة نصي بطلب مسجل، ux-05) */}
               <canvas ref={canvasRef} role="img" aria-label={data?.chapter.title || 'صفحة الكتاب'} aria-describedby="hb-text-note" />
               {mark && <span key={mark.at} className="hb-seek-mark" style={{ top: `${mark.top}px` }} data-seek-mark aria-hidden="true" />}
-              <p id="hb-text-note" className="sr-only">صفحة الباب مرسومة صورةً لا يقرؤها قارئ الشاشة. لقراءة نصه افتح «نسخة PDF شخصية» أعلى الكتاب، ففيها أبوابك كلها نصًا في نافذة جديدة.</p>
+              <p id="hb-text-note" className="sr-only">صفحة الباب مرسومة صورةً لا يقرؤها قارئ الشاشة. لقراءة نصه افتح «نزّل نسختك» أعلى الكتاب، ففي ملفها أبوابك كلها نصًا.</p>
               {shield && <div className="hb-cover">عد إلى الصفحة لمتابعة القراءة</div>}
             </div>
             {error && <div style={{ marginTop: 10 }}><ErrorBox message={error} onRetry={current !== COVER ? () => { setError(''); setAttempt((n) => n + 1); } : null} /></div>}

@@ -1629,10 +1629,16 @@ export async function handbookPreview(_p: any) {
 // نسخة شخصية PDF من الكتاب: أبواب المسار نفسها المصفّاة بمستوى المشارك،
 // برقم إصدار يُطبع في العلامة المائية لكل صفحة. ثلاث نسخ يوميًا.
 const HANDBOOK_EXPORTS_PER_DAY = 3;
-export async function handbookExport(p: any, ctx: Ctx) {
+export async function handbookExport(p: any, ctx: Ctx, b: Body = {}) {
   const levels = await approvedLevels(p);
   const dayAgo = new Date(Date.now() - 864e5).toISOString();
-  const { count } = await db.from('handbook_exports').select('id', { count: 'exact', head: true })
+  // إعادة المحاولة والمقاس الآخر نسخة واحدة: رقم نسخة أصدرها هو خلال اليوم يُعاد به الكتاب، ولا يُحسب إصدار جديد
+  // (كان الفشل بعد الإصدار يستهلك واحدة من حصة اليوم بلا ملف). كل طلب يبقى مسجلًا في سجل الأحداث برقمه
+  const asked = String(b?.ref || '');
+  const { data: again } = /^MI-BK-\d{8}-[A-Z0-9]{5}$/.test(asked)
+    ? await db.from('handbook_exports').select('ref, created_at').eq('participant_id', p.id).eq('ref', asked).gte('created_at', dayAgo).maybeSingle()
+    : { data: null };
+  const { count } = again ? { count: 0 } : await db.from('handbook_exports').select('id', { count: 'exact', head: true })
     .eq('participant_id', p.id).gte('created_at', dayAgo);
   if ((count ?? 0) >= HANDBOOK_EXPORTS_PER_DAY) throw new Fail('بلغت حد النسخ اليومي (3 نسخ). تتاح نسخة جديدة بعد 24 ساعة', 429, 'rate');
   const [mods, models] = await Promise.all([
@@ -1643,10 +1649,10 @@ export async function handbookExport(p: any, ctx: Ctx) {
   const { data: answered } = await db.from('model_submissions').select('model_id, answers').eq('participant_id', p.id);
   const chapters = handbookModulesFor(must(mods) ?? [], levels, await startedChapters(p.id));
   if (!chapters.length) throw new Fail('لا أبواب في كتابك بعد', 404);
-  const now = new Date();
-  const ref = `MI-BK-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${randomToken(8).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 5).padEnd(5, 'X')}`;
-  must(await db.from('handbook_exports').insert({ ref, participant_id: p.id, chapters: chapters.length, ip: ctx.ip, user_agent: ctx.ua }));
-  await audit('participant', p.email, 'handbook.export', 'participants', p.id, null, { ref, chapters: chapters.length });
+  const now = again ? new Date((again as any).created_at) : new Date();
+  const ref = again ? String((again as any).ref) : `MI-BK-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${randomToken(8).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 5).padEnd(5, 'X')}`;
+  if (!again) must(await db.from('handbook_exports').insert({ ref, participant_id: p.id, chapters: chapters.length, ip: ctx.ip, user_agent: ctx.ua }));
+  await audit('participant', p.email, 'handbook.export', 'participants', p.id, null, { ref, chapters: chapters.length, ...(again ? { again: true } : {}) });
   return {
     success: true,
     book: {

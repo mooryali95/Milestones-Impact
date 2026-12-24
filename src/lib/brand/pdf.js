@@ -826,7 +826,7 @@ export async function downloadBest(meta, body, { server = null, onProgress = () 
 }
 
 /** جسم الرد مع نسبة الاستلام حين يُعرف طوله (content-length)، وإلا blob كما هو */
-async function readPdf(r, onProgress) {
+export async function readPdf(r, onProgress) {
   const len = Number(r.headers.get('content-length') || 0);
   if (!len || !r.body?.getReader) return r.blob();
   onProgress(T.receive, { pct: 0, mode: 'determinate' });
