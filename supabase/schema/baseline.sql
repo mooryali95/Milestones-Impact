@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261223130000_leaders_version_rules_and_lock
+-- as-of migration: 20261224100000_leaders_admin_broadcasts
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -46,6 +46,38 @@ create table if not exists leaders.action_timings (
   db_max integer default 0 not null,
   constraint action_timings_action_check CHECK (((char_length(action) >= 1) AND (char_length(action) <= 80))),
   constraint action_timings_pkey PRIMARY KEY (hour, action)
+);
+
+create table if not exists leaders.admin_broadcast_recipients (
+  broadcast_id uuid not null,
+  participant_id uuid not null,
+  result text,
+  constraint admin_broadcast_recipients_result_check CHECK ((result = ANY (ARRAY['sent'::text, 'queued'::text, 'platform'::text, 'muted'::text, 'failed'::text]))),
+  constraint admin_broadcast_recipients_pkey PRIMARY KEY (broadcast_id, participant_id)
+);
+
+create table if not exists leaders.admin_broadcasts (
+  id uuid default gen_random_uuid() not null,
+  request_id uuid not null,
+  sent_by text not null,
+  audience_kind text not null,
+  audience_label text,
+  channel text not null,
+  title text not null,
+  body text not null,
+  target text,
+  recipients integer default 0 not null,
+  created_at timestamp with time zone default now() not null,
+  finished_at timestamp with time zone,
+  constraint admin_broadcasts_audience_kind_check CHECK ((audience_kind = ANY (ARRAY['people'::text, 'cohort'::text, 'group'::text, 'org'::text]))),
+  constraint admin_broadcasts_audience_label_check CHECK ((char_length(audience_label) <= 200)),
+  constraint admin_broadcasts_body_check CHECK (((char_length(body) >= 1) AND (char_length(body) <= 500))),
+  constraint admin_broadcasts_channel_check CHECK ((channel = ANY (ARRAY['both'::text, 'platform'::text, 'email'::text]))),
+  constraint admin_broadcasts_recipients_check CHECK ((recipients >= 0)),
+  constraint admin_broadcasts_target_check CHECK ((char_length(target) <= 40)),
+  constraint admin_broadcasts_title_check CHECK (((char_length(title) >= 1) AND (char_length(title) <= 100))),
+  constraint admin_broadcasts_pkey PRIMARY KEY (id),
+  constraint admin_broadcasts_request_id_key UNIQUE (request_id)
 );
 
 create table if not exists leaders.admin_calendar_links (
@@ -3595,6 +3627,14 @@ create table if not exists public.webauthn_challenges (
 );
 
 do $$ begin
+  alter table leaders.admin_broadcast_recipients add constraint admin_broadcast_recipients_broadcast_id_fkey FOREIGN KEY (broadcast_id) REFERENCES leaders.admin_broadcasts(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.admin_broadcast_recipients add constraint admin_broadcast_recipients_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.admin_cohort_visits add constraint admin_cohort_visits_cohort_id_fkey FOREIGN KEY (cohort_id) REFERENCES leaders.cohorts(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -4658,6 +4698,10 @@ do $$ begin
   alter table public.user_passkeys add constraint user_passkeys_registration_id_fkey FOREIGN KEY (registration_id) REFERENCES registrations(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
+CREATE INDEX IF NOT EXISTS admin_broadcast_recipients_person ON leaders.admin_broadcast_recipients USING btree (participant_id);
+
+CREATE INDEX IF NOT EXISTS admin_broadcasts_recent ON leaders.admin_broadcasts USING btree (created_at DESC);
+
 CREATE UNIQUE INDEX IF NOT EXISTS agent_eval_runs_one_running ON leaders.agent_eval_runs USING btree ((true)) WHERE (status = 'running'::text);
 
 CREATE INDEX IF NOT EXISTS agent_eval_runs_started_idx ON leaders.agent_eval_runs USING btree (started_at DESC);
@@ -5154,6 +5198,10 @@ CREATE INDEX IF NOT EXISTS user_passkeys_reg_idx ON public.user_passkeys USING b
 CREATE INDEX IF NOT EXISTS webauthn_challenges_created_idx ON public.webauthn_challenges USING btree (created_at);
 
 alter table leaders.action_timings enable row level security;
+
+alter table leaders.admin_broadcast_recipients enable row level security;
+
+alter table leaders.admin_broadcasts enable row level security;
 
 alter table leaders.admin_calendar_links enable row level security;
 
@@ -9882,6 +9930,12 @@ revoke all on function public.totp_secrets_encrypt() from public, anon, authenti
 
 revoke all on table leaders.action_timings from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.action_timings to service_role;
+
+revoke all on table leaders.admin_broadcast_recipients from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.admin_broadcast_recipients to service_role;
+
+revoke all on table leaders.admin_broadcasts from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.admin_broadcasts to service_role;
 
 revoke all on table leaders.admin_calendar_links from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.admin_calendar_links to service_role;

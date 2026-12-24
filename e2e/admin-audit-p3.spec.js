@@ -61,6 +61,7 @@ async function setup(page, hash, { size = { width: 1280, height: 900 }, role = '
       'admin.settings': { success: true, ready: true, values: undefined, updated: {} },
       'admin.book': book,
       'admin.mail-center': center,
+      'admin.broadcast-options': { success: true, cohorts: [], groups: [], orgs: [], people: [] }, 'admin.broadcast-log': { success: true, ready: true, items: [] },
       'admin.notify-routing': routing,
       'admin.ops-health': { success: true, slack: { configured: true }, alerts: { email: true, webhook: false } },
       'admin.inbox': { success: true, total: 0, late: 0, skipped: [], counts: {}, items: [] },
@@ -267,10 +268,10 @@ test.describe('المرحلة 3', () => {
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/handbook');
   });
 
-  test('مركز البريد: ثلاثة تبويبات بروابطها، والقواعد بمجموعات تُطوى وإعداداتها الجاهزة', async ({ page }) => {
+  test('مركز البريد: أربعة تبويبات بروابطها، والقواعد بمجموعات تُطوى وإعداداتها الجاهزة', async ({ page }) => {
     await setup(page, '#/leaders/mailcenter');
     const tabs = page.getByRole('tablist', { name: 'أقسام مركز البريد' });
-    await expect(tabs.getByRole('tab')).toHaveText(['الحالة والتشخيص', 'قواعد التوجيه', 'رحلة البريد']);
+    await expect(tabs.getByRole('tab')).toHaveText(['الحالة والتشخيص', 'أرسل تنبيهًا', 'قواعد التوجيه', 'رحلة البريد']);
     await expect(tabs.getByRole('tab', { name: 'الحالة والتشخيص' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('heading', { name: 'لماذا لم يصل البريد؟' })).toBeVisible();
     await expect(page.locator('[data-section="routing"]')).toHaveCount(0);
@@ -294,6 +295,9 @@ test.describe('المرحلة 3', () => {
     await expect(page.getByRole('tab', { name: 'قواعد التوجيه' })).toHaveAttribute('aria-selected', 'true');
     await page.getByRole('tab', { name: 'قواعد التوجيه' }).focus();
     await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('tab', { name: 'أرسل تنبيهًا' })).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/mailcenter/send');
+    await page.getByRole('tab', { name: 'أرسل تنبيهًا' }).press('ArrowRight');
     await expect(page.getByRole('tab', { name: 'الحالة والتشخيص' })).toHaveAttribute('aria-selected', 'true');
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/mailcenter');
     // رحلة البريد (طابور القرار، المرحلة ج): تبويب ثالث برابطه، والأسهم تدور إليه

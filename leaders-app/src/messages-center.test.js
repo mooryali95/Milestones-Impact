@@ -98,7 +98,7 @@ describe('قرار الإرسال والتسجيل', () => {
   });
   it('sendMail يمر بتفضيلات المشارك لغير الرموز والتنبيهات، ويكتب الإشعار قبل قرار الإرسال', () => {
     const core = readFileSync(join(API, 'core.ts'), 'utf8');
-    expect(core).toMatch(/if \(kind !== 'code' && kind !== 'alert'\) \{\s*const prep = await notify\(\{ to, subject, html, category, ref: noteRef \?\? ref, recipient, about, actionUntil \}\)/);
+    expect(core).toMatch(/if \(kind !== 'code' && kind !== 'alert'\) \{\s*const prep = await notify\(\{ to, subject, html, category, ref: noteRef \?\? ref, recipient, about, actionUntil, note \}\)/);
     expect(core).toMatch(/participant_notifications'\)\.insert\([\s\S]{0,300}emailed: decided\.send/);
     expect(core).toMatch(/if \(!decided\.send\) return \{ send: false/);
   });
