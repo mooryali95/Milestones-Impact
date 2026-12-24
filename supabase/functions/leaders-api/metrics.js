@@ -20,7 +20,8 @@ export const METRICS = {
     of: (p) => !!p,
   },
   approved: {
-    of: (p) => APPROVED_STATUSES.includes(p?.status),
+    // من مستواه مبدئي (level_provisional) داخل البرنامج ولم يُعتمد مستواه بعد
+    of: (p) => APPROVED_STATUSES.includes(p?.status) && !p?.level_provisional,
   },
   started: {
     // الحالة المحسوبة programState (logic.js)؛ بلاها لا يُعرف من بدأ

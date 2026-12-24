@@ -3,13 +3,19 @@
 import { ONBOARDING_AR, STUCK_STEPS } from '../../supabase/functions/leaders-api/onboarding.js';
 import { INITIATIVE_STAGE_LABEL } from '../../supabase/functions/leaders-api/capstone-stage.js';
 import { IDLE_WARN_DAYS } from '../../supabase/functions/leaders-api/now.js';
-import { countAr } from '../../supabase/functions/leaders-api/labels.js';
+import { countAr, participantStatusAr } from '../../supabase/functions/leaders-api/labels.js';
+import { approvalOf } from '../../supabase/functions/leaders-api/logic.js';
 
 export const STATIONS = Object.freeze(['الملف', 'القياس', 'القبول', 'بطاقة المبادرة', 'وثيقة المبادرة', 'اعتماد المبادرة']);
 const BY_STEP = { profile: 0, assessment_todo: 1, assessment_doing: 1, approval: 2 };
 const BY_STAGE = { not_started: 3, card: 3, chapters: 4, returned: 4, submitted: 5, accepted: 5, sponsor: 5, approved: 6 };
 // من خرج من الرحلة أو أنهاها: حالته تُقال، ولا نقطة «الآن» له
 export const CLOSED = Object.freeze(['withdrawn', 'suspended', 'completed', 'graduated']);
+
+// فُتحت رحلته بمستوى لم يثبت بعد: لا يُعتمد من القائمة، ويثبت من شاشة «إثبات المستوى»
+export const isProvisional = (p) => !!p?.level_provisional || approvalOf(p?.placements).provisional;
+/** الحالة كما تُقال: من مستواه مبدئي لا يُقال عنه «معتمد» */
+export const statusAr = (p) => participantStatusAr({ status: p?.status, level_provisional: isProvisional(p) }) || p?.status || '';
 
 // سلّم قياسه ولم يُعتمد مستواه بعد (موقوف أو قيد التقييم): محطته القبول، فلا يُعدّ معتمدًا
 const PLACED = ['placed', 'enrolled', 'completed', 'graduated'];

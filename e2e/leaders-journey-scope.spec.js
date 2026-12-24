@@ -67,7 +67,7 @@ for (const size of SIZES) {
       const b = JSON.parse(route.request().postData() || '{}');
       calls.push(b.action + (b.ledger ? '+ledger' : ''));
       if (b.action === 'coord.me') return route.fulfill({ json: { success: true, coordinator: { full_name: 'منسق', email: 'c@x.sa' }, org: { name: 'هيئة التطوير' }, switch_to: [], consent_needed: false,
-        ...(b.with_dashboard ? { preload: { dashboard, sus: { success: true, due: false } } } : {}) } });
+        ...(b.with_dashboard ? { preload: { dashboard, sus: { success: true, due: false }, scorecard: { success: true } } } : {}) } });
       if (b.action === 'coord.participant') return route.fulfill({ json: { success: true, participant: b.ledger ? { ...person, ledger } : person } });
       return route.fulfill({ json: b.action === 'coord.dashboard' ? dashboard : { success: true } });
     });

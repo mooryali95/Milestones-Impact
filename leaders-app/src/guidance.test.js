@@ -82,8 +82,8 @@ describe('موضع اللوحة: مكان واحد للاستشارة وأسئل
     expect(hb).toMatch(/consultOn \? <button[^>]*onClick=\{\(\) => openConsult\(\)\}/);
     expect(hb).toMatch(/: <GuidanceButton guidance=\{me\.guidance\}/);
   });
-  it('الخادم يرسل الحكم للمعتمد وحده ومن الرحلة نفسها', () => {
+  it('الخادم يرسل الحكم لمن فُتحت رحلته وحده ومن الرحلة نفسها', () => {
     const p = read('supabase/functions/leaders-api/participant.ts');
-    expect(p).toMatch(/own && approved \? Promise\.all\(\[guidanceFor\(p\.id, !!initiative\), guidanceAi\(\)\]\)/);
+    expect(p).toMatch(/own && opened \? Promise\.all\(\[guidanceFor\(p\.id, !!initiative\), guidanceAi\(\)\]\)/);
   });
 });

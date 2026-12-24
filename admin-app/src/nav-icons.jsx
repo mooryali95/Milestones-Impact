@@ -41,6 +41,7 @@ const P = {
   gear: <><circle cx="10" cy="10" r="2.600" /><path d="M10 2.500v3M10 14.500v3M2.500 10h3M14.500 10h3M4.700 4.700l2.100 2.100M13.200 13.200l2.100 2.100M15.300 4.700l-2.100 2.100M6.800 13.200l-2.100 2.100" /></>,
   exit: <path d="M8 3H3v14h5M13 6l-4 4 4 4M9 10h9" />,
   more: <path d="M3 6h14M3 10h14M3 14h14" />,
+  seal: <><path d="M10 2.500 16 5v5c0 3.700-2.500 6.200-6 7.500C6.500 16.200 4 13.700 4 10V5z" /><path d="m7.300 9.800 2 2 3.500-3.800" /></>,
   chevron: <path d="m5 8 5 5 5-5" />,
   back: <path d="m7.5 5 5 5-5 5" />,
   dots: <path d="M4.5 10h.01M10 10h.01M15.5 10h.01" strokeWidth="2.6" />,
@@ -54,7 +55,7 @@ export const NAV_ICON = {
   overview: 'home', insight: 'eye', hall: 'live', contacts: 'message',
   programs: 'programs', participants: 'people', orgs: 'org', capstones: 'doc', activities: 'calendar', progress: 'table', experts: 'star',
   impact: 'bars', analytics: 'line', certs: 'award', f360: 'ring',
-  journey: 'path', handbook: 'book', book: 'volume', content: 'stack', katon: 'game', lab: 'flask', assessment: 'question', levels: 'steps', tracks: 'tracks',
+  journey: 'path', handbook: 'book', book: 'volume', content: 'stack', katon: 'game', lab: 'flask', assessment: 'question', levels: 'steps', proofs: 'seal', tracks: 'tracks',
   payments: 'card', mailcenter: 'mail', mail: 'template', health: 'pulse', ai: 'spark', settings: 'sliders',
   matrix: 'matrix', planner: 'plan', sspdf: 'file', visits: 'globe', ecosystem: 'network',
 };

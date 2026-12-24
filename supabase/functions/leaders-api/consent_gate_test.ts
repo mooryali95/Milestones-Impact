@@ -110,6 +110,8 @@ Deno.test('خبير الرحلة لم يوافق: أفعال المشاركين 
     assert(!sessions.deferred.includes('workshops') && sessions.deferred.includes('participants'));
     const box = await held('inbox');
     assert(box.deferred.includes('participants') && box.deferred.includes('f360') && !box.deferred.includes('reviews'));
+    assertEquals(box.proofs?.success, true, 'إثبات المستوى مع صندوقه في الرحلة نفسها');
+    assert(people.deferred.includes('proofs'));
     assert(!((await held()).deferred || []).includes('participants'));
     // صندوقه وحده بلا صفوف المشاركين
     const part = await call(XTOKEN, 'xp.participants', { part: 'queue' });

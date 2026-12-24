@@ -11,6 +11,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { call } from './api.js';
 import { TOUR_CLOSED, TOUR_RESUME, tourClosed } from './tour-gate.jsx';
 import { gateDone } from './gates.js';
+import { openedOf } from './level-state.js';
 import { LEVEL_AR } from '../../supabase/functions/leaders-api/labels.js';
 
 /** شارة المستوى والدفعة معًا («تأسيسي، دفعة «سفراء»»): المستوى من المعتمد على الحساب نفسه، والدفعة من me.cohort */
@@ -21,7 +22,7 @@ import { DEMO_DIM_KEYS, DEMO_LEVEL_ASK_AR, DEMO_LEVEL_CHANGE_AR, DEMO_LEVEL_KEYS
 
 /** ما يعرضه الشريط لهذا الحساب الآن: المرحلة التي يتخطاها الزر، وهل بقي ما يُفتح */
 export function demoBarState(me) {
-  const approved = !!me?.profile?.approved;
+  const approved = openedOf(me?.profile);
   const target = demoSkipTarget({ profileDone: gateDone(me, 'profile'), approved, journey: me?.journey || [] });
   return { target, canOpenAll: target.kind === 'stage' && demoLockedStages(me?.journey).length > 0, allOpen: approved && demoLockedStages(me?.journey).length === 0 };
 }

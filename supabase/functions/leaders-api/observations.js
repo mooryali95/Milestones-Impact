@@ -69,6 +69,11 @@ export const AUDIT_AR = {
   // حساب واحد بأكثر من بريد (20261128190000)
   'participant.link': 'رُبط به حساب آخر له', 'participant.merged': 'دُمج حسابه الثاني في حسابه هذا', 'participant.unmerged': 'أُرجع دمج حسابه الثاني',
   'participant.email-primary': 'تغيّر بريده الأساسي', 'participant.email-remove': 'حُذف بريد بديل من حسابه',
+  // المستوى المبدئي وإثباته (level-proofs.ts)
+  'placement.open': 'فُتحت رحلته بمستوى مبدئي', 'placement.confirm': 'ثبت مستواه في إطار', 'placement.confirm-all': 'ثبت مستواه في الأطر الثلاثة',
+  'proof.submit': 'أرسل دليل مستواه', 'proof.offer': 'رد على المستوى المعروض عليه', 'proof.object': 'اعترض على مستواه', 'proof.read': 'قُرئ دليله',
+  'proof.talk': 'سُجّل حديث إثبات مستواه', 'proof.start': 'بدأ إثبات مستواه بحديث', 'proof.objection': 'فُصل في اعتراضه على مستواه',
+  'admin.proof-view': 'اطّلعت الإدارة على دليل مستواه', 'expert.proof-view': 'اطّلع خبير على دليل مستواه',
   'placement.approve': 'اعتُمد مستواه', 'assessment.submit': 'سلّم القياس', 'assessment.reset': 'طُلبت إعادة القياس', 'capstone.reset': 'صُفّرت مبادرته مع أرشفتها', 'capstone.archive': 'أُرشفت مبادرته السابقة ببدئه برنامجًا جديدًا',
   'requirement.review': 'روجع متطلب في رحلته', 'requirement.file-replace': 'استبدل ملف بند في رحلته', 'upload.url': 'طلب رابط رفع ملف', 'milestone.participant': 'عُدّل مَعلم في رحلته', 'workshop.mark': 'سُجّل حضوره في ورشة', 'workshop.unmark': 'أُلغي حضوره في ورشة', 'workshop.checkin': 'سجّل حضوره في ورشة',
   'cohort.enroll': 'سُجّل في دفعة', 'cohort.place-failed': 'تعذّر إلحاقه بدفعة تلقائيًا', 'hall.assign': 'وُزّع على طاولة في القاعة', 'admin.file-open': 'فُتحت سيرته الذاتية', 'admin.answers-view': 'فُتحت إجابات قياسه',
@@ -147,7 +152,7 @@ export const TIMELINE_DERIVED = new Set(['assessment.submit', 'assessment.submit
 /** نوع سطر سجل التدقيق في السجل الكامل: قرار إدارة، أو ما يخص بابه، وإلا الحساب */
 export function auditType(h) {
   const a = String(h?.action || '');
-  if (/^(assessment|placement)\./.test(a)) return 'assessment';
+  if (/^(assessment|placement|proof)\./.test(a)) return 'assessment';
   if (/^(capstone|tracking)\./.test(a)) return 'initiative';
   if (/^(workshop|coaching)\./.test(a)) return 'attendance';
   if (/^observation\./.test(a)) return 'note';
@@ -197,7 +202,9 @@ export function fullTimelineOf(src, { before = null, types = null, limit = TIMEL
     add(a.started_at, 'assessment', post ? 'بدأ القياس البعدي' : 'بدأ القياس');
     add(a.submitted_at, 'assessment', post ? 'سلّم القياس البعدي' : 'سلّم القياس', { tone: 'ok' });
   }
-  const approved = (src.placements || []).map((x) => x.approved_at).filter(Boolean).sort()[0];
+  // من بقي له إطار مبدئي لا يُقال إن مستواه اعتُمد، وتثبيت كل إطار سطره في سجل التدقيق (placement.confirm)
+  const placed = src.placements || [];
+  const approved = placed.some((x) => x.source === 'provisional' && !x.approved_at) ? null : placed.map((x) => x.approved_at).filter(Boolean).sort()[0];
   add(approved, 'assessment', 'اعتُمد مستواه', { tone: 'ok' });
   for (const m of src.models || []) {
     const t = m.learning_models?.title_ar || 'نموذج';

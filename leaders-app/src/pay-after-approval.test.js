@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { businessDays, pathOf, weeksAr } from './screens/Paywall.jsx';
+import { openedOf } from './level-state.js';
 
 const root = join(__dirname, '../..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -44,7 +45,10 @@ describe('الخادم', () => {
 
 describe('الواجهة', () => {
   it('قبل الاعتماد حالة انتظار لا بوابة دفع، والدفع بعده', () => {
-    expect(read('leaders-app/src/App.jsx')).toMatch(/screen = me\.profile\?\.approved \? <Paywall item="program" me=\{me\} onUpdate=\{accept\} \/> : <AwaitingApproval me=\{me\} onProfile=\{\(\) => go\('profile'\)\} onMessages=\{\(\) => go\('messages'\)\} \/>;/);
+    expect(read('leaders-app/src/App.jsx')).toMatch(/screen = opened \? <Paywall item="program" me=\{me\} onUpdate=\{accept\} \/> : <AwaitingApproval me=\{me\} onProfile=\{\(\) => go\('profile'\)\} onMessages=\{\(\) => go\('messages'\)\} \/>;/);
+    // «فُتحت» من مصدر واحد: المعتمد كما كان، ومن فُتحت رحلته بمستوى مبدئي (إثبات المستوى 2026-12-24)
+    expect(read('leaders-app/src/App.jsx')).toContain('const opened = openedOf(me?.profile);');
+    expect([openedOf({ approved: false }), openedOf({ approved: true }), openedOf({ opened: true, approved: false }), openedOf(null)]).toEqual([false, true, true, false]);
   });
   it('ملخص المسار من الرحلة نفسها، وأسابيعه بعربية صحيحة', () => {
     const p = pathOf([{ title_ar: 'أ', duration_days: 14, items: [{ kind: 'reading' }, { kind: 'model' }] }, { title_ar: 'ب', duration_days: 70, items: [{ kind: 'model' }] }]);

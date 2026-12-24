@@ -45,6 +45,8 @@ import { fitCertificate, isPhone } from '../cert-mobile.js';
 import PassChecklist, { checkMeta } from './PassChecklist.jsx';
 import { lazyView } from '../reload-view.js';
 import AgreedStep from './AgreedStep.jsx';
+import { openedOf, proofCard, proofLeads, provesAr, provisionalOf } from '../level-state.js';
+import RetakeOpen from '../RetakeOpen.jsx';
 const CONTACT_EMAIL = CONTACT.email;
 
 export function deviceLabel() {
@@ -103,8 +105,22 @@ export function PasskeyBanner({ onDone, settings = false, more = false }) {
   );
 }
 
+// بجانب شارة «مبدئي» لمن فُتحت رحلته قبل أن يثبت مستواه (level-state.js)
+const ProvesLine = ({ profile, journey }) => (provisionalOf(profile) ? <p className="small" data-testid="proves-line">{provesAr(journey)}.</p> : null);
+/** إثبات مستواه ينتظره: أسئلة أو عرض أو حديث (proofCard). onOpen غائب حين يحمل الزر شريط الخطوة التالية */
+export function ProofCard({ card, onOpen }) {
+  return (
+    <section className="next-card" aria-labelledby="proof-card-h" data-testid="proof-card" data-state={card.state}>
+      <span className="k">مستواك مبدئي</span>
+      <h2 id="proof-card-h" style={{ fontSize: 'var(--fs-body)' }}>{card.title}</h2>
+      <p className="small muted">{card.text}</p>
+      {onOpen && <div className="row"><button type="button" className="btn ghost sm" onClick={onOpen}>{card.button}</button></div>}
+    </section>
+  );
+}
+
 // لا مستوى ملخص للمشارك (قرار المالك 2026-11-25): هويته مساره بملف تعريفه. قبل تحدد المسار: حصيلة قياسه بلا مستوى
-function Competency({ profile }) {
+function Competency({ profile, journey }) {
   return (
     <div className="dim overall">
       <div className="row between">
@@ -113,6 +129,7 @@ function Competency({ profile }) {
       </div>
       <h3>مسارك يتحدد من قياسك في الأطر الثلاثة</h3>
       <p className="small muted">يظهر هنا مسارك باسمه ووصفه حين تكتمل نتائجك في الأطر الثلاثة.</p>
+      <ProvesLine profile={profile} journey={journey} />
     </div>
   );
 }
@@ -163,7 +180,7 @@ export function TrackHistory({ history }) {
   );
 }
 
-function TrackCard({ profile, cohort }) {
+function TrackCard({ profile, cohort, stages }) {
   const t = profile.track;
   const focus = points(t.focus);
   const journey = points(t.journey);
@@ -178,6 +195,7 @@ function TrackCard({ profile, cohort }) {
           </span>
         </div>
         <h3>{t.title}</h3>
+        <ProvesLine profile={profile} journey={stages} />
         {t.summary && <p>{t.summary}</p>}
         {t.strengths && <p className="track-strengths">{t.strengths}</p>}
         {profile.history?.[0]?.line && <Evolution h={profile.history[0]} />}
@@ -576,7 +594,7 @@ export function SessionUnset({ wait }) {
 }
 
 // unit: اسم وحدة الرحلة إن كانت سبرنتات، فتُقال خطواتها الخمس بدل «كل مرحلة قائمة تحقق»
-function Welcome({ firstName, onClose, unit = '' }) {
+function Welcome({ firstName, onClose, unit = '', proves = '' }) {
   return (
     <div className="banner mist welcome">
       <span className="ico"><Ico name="hand" /></span>
@@ -584,7 +602,7 @@ function Welcome({ firstName, onClose, unit = '' }) {
         <b>أهلًا {firstName}، هكذا تعمل رحلتك</b>
         <ol className="small">
           <li>{unit ? `في كل ${unit} الإيقاع نفسه: اقرأ، احضر، تدرّب، طبّق، راجع.` : 'كل مرحلة قائمة تحقق: بعض بنودها تؤكدها بنفسك، وبعضها يُوثَّق تلقائيًا من نشاطك.'}</li>
-          <li>المستشار هو من يراجع ما تسلّمه ويعتمد مسارك، وتصلك ملاحظته هنا إن احتاج تعديلًا.</li>
+          <li>{proves ? `المستشار يراجع ما تسلّمه، وتصلك ملاحظته هنا إن احتاج تعديلًا. ${proves}.` : 'المستشار هو من يراجع ما تسلّمه ويعتمد مسارك، وتصلك ملاحظته هنا إن احتاج تعديلًا.'}</li>
         </ol>
         <IntroVideo className="link small" />
       </div>
@@ -1098,7 +1116,7 @@ export default function Journey(props) {
   return <React.Suspense fallback={<JourneySkeleton />}><SprintKit>{(kit) => <JourneyScreen {...props} kit={kit} />}</SprintKit></React.Suspense>;
 }
 
-function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact, onCapstone, onHall, lab, onLab, onLabItem }) {
+function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact, onCapstone, onHall, lab, onLab, onLabItem, onProof, onRetake }) {
   // بعد «سجّل حضوري» من بطاقة الجلسة تُقرأ الرحلة من جديد، فيظهر «سُجّل حضورك» مكان الزر
   const refreshMe = async () => { const r = await call('me'); if (r.success) onUpdate(r); };
   const { journey, profile, participant } = me;
@@ -1128,9 +1146,11 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   // رحلة السبرنتات (sprint-view.js): رقم واحد وأسبوع وخمس خطوات، بدل الحلقة وعد المراحل. sp غائب فالشاشة كما كانت حرفًا.
   // kit ثابتة طول عمر الشاشة (الانتقال بين النوعين يركّبها من جديد)، فخطّافاها يُستدعيان دائمًا أو لا يُستدعيان أبدًا
   const nowAt = new Date();
-  const sp = kit ? kit.sprintNow(journey, { approved: !!profile?.approved, now: nowAt }) : null;
+  // opened كل بوابة هنا، و«معتمد» لفظًا من profile.approved وحده (level-state.js)
+  const opened = openedOf(profile);
+  const sp = kit ? kit.sprintNow(journey, { approved: opened, now: nowAt }) : null;
   const panel = kit?.useSprintPanel(journey, store, sp?.lead || null);
-  const moment = kit?.useMoment(kit.completionMoment(journey, { approved: !!profile?.approved, now: nowAt }), store);
+  const moment = kit?.useMoment(kit.completionMoment(journey, { approved: opened, now: nowAt }), store);
   const spNarrow = useNarrow(!!sp);
   // يوم الختام: فعله في بطاقته وحدها، فلا «أكمل الفصل التالي» ولا بطاقة جلسة ثانية، وتفاصيل المرحلة مطوية تحتها
   const closing = kit?.closingDay(sp, nowAt) || null;
@@ -1158,8 +1178,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   };
   const showInClosing = (itemId) => goTo(sp.lead.key, itemId);
   const rateItem = closing && sp.lead.items.find((i) => i.kind === 'survey' && i.status === 'pending' && !i.waits);
-  const approved = !!profile?.approved;
-  const reading = approved ? lastRead.get() : null;
+  const reading = opened ? lastRead.get() : null;
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -1185,22 +1204,25 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   const { done: doneCount, total: countedN } = stageTally(journey);
   const tallyAr = `أنجزت ${doneCount} من ${stagesOfAr(countedN)}`;
   // الرأس يتبع قرار التقييم الختامي: لا تهنئة فوق «لم يجتز»، ولا «أثرك موثّق» قبل أن تصدر النتيجة
-  const fin = finalView({ final: me.final, approved, allDone: countedN > 0 && doneCount === countedN, hasPolicy: !!me.final_policy, firstName });
+  const fin = finalView({ final: me.final, approved: opened, allDone: countedN > 0 && doneCount === countedN, hasPolicy: !!me.final_policy, firstName });
   const services = journey.filter((s) => s.lane === 'service');
   const phased = journeyPhases(sp ? journey.filter((s) => !s.sprint) : journey).phases;
   // موعد المراجعة المعلن (D04) بصيغة الجملة؛ وسم المرحلة المرفوع «يوما عمل» يظهر وحده في خط الرحلة
   const reviewWait = APPROVAL_SLA_AR;
   let order = 0;
-  const upcoming = approved ? nextSession(journey) : null;
+  const upcoming = opened ? nextSession(journey) : null;
   // سطر العودة وشريط الخطوة التالية (المرحلة 1 من تصور سهولة الاستخدام): من المراحل نفسها، وزر أساسي واحد ثابت أسفل الشاشة
   const returnLine = returnStateAr(journey);
   // وفي رحلة السبرنتات تقوله بطاقة الأسبوع، وهذا لما بعد السبرنتات
-  const unset = approved && !next && !inHall && sp?.kind !== 'sprint' && participant.status !== 'completed' ? sessionUnset(journey) : null;
+  const unset = opened && !next && !inHall && sp?.kind !== 'sprint' && participant.status !== 'completed' ? sessionUnset(journey) : null;
   const step = next?.stage.sprint ? kit.stepAction(next.item) : null;
-  const act0 = participant.status === 'completed' || inHall ? null : nextAction({ next, reading: closing ? null : reading, approved });
+  // إثبات المستوى: بطاقة في الرحلة ما دام ينتظره، وزره في الشريط حين يسبق خطوته التالية
+  const proof = opened && onProof ? proofCard(me.level_proof, nowAt) : null;
+  const act0 = participant.status === 'completed' || inHall ? null : nextAction({ next, reading: closing ? null : reading, approved: opened, proof, proofFirst: proofLeads(me.level_proof, next, journey, nowAt) });
   const act = act0?.kind === 'item' && step ? { ...act0, label: step.label } : act0;
   const runAct = () => {
     if (!act || act.disabled) return;
+    if (act.kind === 'proof') { onProof(); return; }
     // خطوة السبرنت تفتح مكان العمل نفسه: الكتاب أو النموذج أو المختبر، وما يُنجز في الرحلة يُذهب إليه فيها
     const a = act.kind === 'item' && step ? next.item.activity : null;
     if (a && step.target === 'book') onHandbook(kit.readTarget(next.stage, next.item));
@@ -1208,6 +1230,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
     else if (a && step.target === 'lab' && onLabItem) onLabItem(a.item_id);
     else if (act.kind === 'item') goTo(next.stage.key, next.item.id); else if (act.kind === 'read') onHandbook();
   };
+  const proofNode = proof && <ProofCard card={proof} onOpen={act?.kind === 'proof' ? null : onProof} />;
   const consultOn = useConsultReady();
   // خدمة الاستشارة المتاحة الآن إن كانت في برنامجه: تُفتح بطاقتها حيث هي، ولا حجز ثانٍ في مكان آخر
   const askService = (k) => { if (!expanded.has(k)) toggle(k); requestAnimationFrame(() => document.querySelector(`[data-service="${k}"] .timeline`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })); };
@@ -1216,12 +1239,12 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   const showSprint = (key) => { panel.pick(key); setTimeout(() => { const h = document.getElementById('spr-steps-h'); h?.scrollIntoView({ behavior: 'smooth', block: 'start' }); h?.focus({ preventScroll: true }); }, 50); };
   const openStage = (key) => (journey.find((s) => s.key === key)?.sprint ? showSprint(key) : goTo(key));
   const requirement = (it, open) => (
-    <Requirement key={it.id} item={it} open={open} onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={approved ? () => onHandbook(kit && it.activity?.type === 'reading' ? kit.readTarget(panel.stage, it) : null) : null} onImpact={onImpact} onCapstone={approved ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
+    <Requirement key={it.id} item={it} open={open} onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={opened ? () => onHandbook(kit && it.activity?.type === 'reading' ? kit.readTarget(panel.stage, it) : null) : null} onImpact={onImpact} onCapstone={opened ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
   );
-  const sprintMapNode = sp && <kit.SprintMap journey={journey} approved={approved} now={nowAt} shown={panel.stage?.key} onSprint={showSprint} onStage={openStage} calendar={!participant.is_demo} />;
+  const sprintMapNode = sp && <kit.SprintMap journey={journey} approved={opened} provisional={provisionalOf(profile)} now={nowAt} shown={panel.stage?.key} onSprint={showSprint} onStage={openStage} calendar={!participant.is_demo} />;
 
   // مجموعتك ومستشارك: تحت الرأس في رحلة المراحل، وفي رحلة السبرنتات بعد الخريطة، فيبقى «هذا الأسبوع» في أول الشاشة
-  const people = approved && (me.group || me.advisor) && (
+  const people = opened && (me.group || me.advisor) && (
       <div className="banner j-people"><span className="ico"><Ico name="people" /></span>
         <div className="grow">
           {me.group && <p>مجموعتك: <b>{me.group.name}</b> · {me.group.members} {me.group.members > 2 ? 'أعضاء' : 'عضو'}{me.project_mode === 'group' ? '. مبادرة مجموعتكم واحدة، ووثيقة كل عضو يكتبها بنفسه وتُقيَّم باسمه.' : ''}</p>}
@@ -1234,22 +1257,24 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
     <div className={sp ? 'page wide spr-page' : 'page wide'}>
       <Notices list={me.notices} />
       <NudgeBanner nudge={me.nudge} onGo={sp?.lead ? () => goTo(sp.lead.key, next?.stage === sp.lead ? next.item.id : null) : current ? () => goTo(current.key) : null} />
-      {approved && <CommitmentCard />}
+      {/* إعادة القياس لمن رحلته مفتوحة بمستوى مبدئي: نص الخادم نفسه (retake.js)، والرحلة تبقى مفتوحة */}
+      {opened && <RetakeOpen retake={me.retake} onGo={onRetake} />}
+      {opened && <CommitmentCard />}
       {sp && (moment.shown
         ? <kit.SprintMoment moment={moment.data} live={moment.live} onClose={moment.close} onLook={() => { moment.close(); openStage(moment.data.next.stage.key); }} />
         : <kit.SprintHero journey={journey} here={sp} now={nowAt} firstName={firstName} fin={fin} />)}
       {!sp && <section className="hero" data-tour="journey-hero">
         <div className="stack">
           <p className="eyebrow">رحلتك القيادية</p>
-          <h1>{fin.title || (approved ? `${firstName}، رحلتك مفتوحة` : `شكرًا ${firstName}، نتيجتك قيد المراجعة`)}</h1>
+          <h1>{fin.title || (opened ? `${firstName}، رحلتك مفتوحة` : `شكرًا ${firstName}، نتيجتك قيد المراجعة`)}</h1>
           <p className="muted" data-testid="return-state">
-            {now.length > 1 ? <>{now.length === 2 ? 'مرحلتاك الحاليتان تسيران معًا' : 'مراحلك الحالية تسير معًا'}: {now.map((s, i) => <React.Fragment key={s.key}>{i ? (i === now.length - 1 ? ' و' : '، ') : ''}<b style={{ color: 'var(--brand-white)' }}>{s.title_ar}</b></React.Fragment>)} · {approved ? returnLine : tallyAr}</>
-              : tracksNow.length ? <>بقي لك المسار المستمر: <b style={{ color: 'var(--brand-white)' }}>«{current.title_ar}»</b>{(() => { const due = journey.find((x) => x.key === current.track?.due_before); return due ? `، وبنوده مطلوبة قبل «${due.title_ar}»` : ''; })()} · {approved ? returnLine : tallyAr}</>
-              : current ? <>المرحلة الحالية: <b style={{ color: 'var(--brand-white)' }}>{current.title_ar}</b> · {approved ? returnLine : tallyAr}</>
+            {now.length > 1 ? <>{now.length === 2 ? 'مرحلتاك الحاليتان تسيران معًا' : 'مراحلك الحالية تسير معًا'}: {now.map((s, i) => <React.Fragment key={s.key}>{i ? (i === now.length - 1 ? ' و' : '، ') : ''}<b style={{ color: 'var(--brand-white)' }}>{s.title_ar}</b></React.Fragment>)} · {opened ? returnLine : tallyAr}</>
+              : tracksNow.length ? <>بقي لك المسار المستمر: <b style={{ color: 'var(--brand-white)' }}>«{current.title_ar}»</b>{(() => { const due = journey.find((x) => x.key === current.track?.due_before); return due ? `، وبنوده مطلوبة قبل «${due.title_ar}»` : ''; })()} · {opened ? returnLine : tallyAr}</>
+              : current ? <>المرحلة الحالية: <b style={{ color: 'var(--brand-white)' }}>{current.title_ar}</b> · {opened ? returnLine : tallyAr}</>
               : fin.line ? fin.line
                 // الحساب التجريبي الذي تخطى مراحله لا يُقال له «أكملت»: التخطي للعرض وليس إنجازًا
                 : doneCount === countedN && countedN ? (participant.is_demo && journey.some((x) => x.skipped) ? 'وصلت إلى نهاية الرحلة بتخطي مراحلها للعرض.' : 'أكملت الرحلة كاملة. أثرك الآن موثّق.')
-                  : !approved ? `${tallyAr}، والخطوة التالية اعتماد مسارك`
+                  : !opened ? `${tallyAr}، والخطوة التالية اعتماد مسارك`
                     : tallyAr}
           </p>
           <div className="phase-rail" aria-label="أطوار الرحلة">
@@ -1259,7 +1284,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
         <Ring value={ringPercent(me)} />
       </section>}
       {/* «ملخصك» (توحيد التقدم، المرحلة 4): رقم الإنجاز نفسه في الحلقة، والمراحل والمهام، والخطوة التالية من nextAction، وسطر الوثيقة من الخادم */}
-      {approved && !sp && (
+      {opened && !sp && (
         <section className="card stack summary-card" data-testid="summary-card" aria-labelledby="sum-h">
           <h2 id="sum-h">ملخصك</h2>
           <p><b>{PROGRESS_TERMS_AR.journey} {fmtPct(ringPercent(me))}</b></p>
@@ -1299,13 +1324,13 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
           </div></div>
       )}
       <CertificateCard participant={participant} expecting={participant.status === 'completed' || ['pass', 'pass_notes'].includes(me.final?.decision)} />
-      {participant.is_demo && approved && <DemoCertificateCard />}
+      {participant.is_demo && opened && <DemoCertificateCard />}
       <RateExpert />
-      {approved && <SusCard call={call} initial={susFirst} />}
+      {opened && <SusCard call={call} initial={susFirst} />}
       {/* مجموعتك ومستشارك في بطاقة واحدة بسطرين (على الهاتف كانت بطاقتين بنحو 230 نقطة لكل منهما).
           مستشارك الفعلي (خبير مجموعتك أو مستشار دفعتك): يصله ما تسلّمه ويقيّمه. الاسم وحده، والتواصل عبر الإدارة */}
       {!sp && people}
-      {!approved && profile && (
+      {!opened && profile && (
         <div className="banner gold">
           <span className="ico"><Ico name="hourglass" /></span>
           <div className="grow">
@@ -1319,9 +1344,9 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
           </div>
         </div>
       )}
-      {nextCard && !approved && participant.status !== 'completed' && <OnboardingNextCard me={me} onClose={closeNext} />}
+      {nextCard && !opened && participant.status !== 'completed' && <OnboardingNextCard me={me} onClose={closeNext} />}
       {/* الانتظار بعد القياس (تصور المرحلة 2، 2.5): الفصل الأول المشترك قراءة فقط، ودعوة المدير في j-asks بزر «لاحقًا» */}
-      {!approved && profile && participant.status !== 'completed' && <FirstChapter />}
+      {!opened && profile && participant.status !== 'completed' && <FirstChapter />}
 
       {/* على الحاسب عمودان: الرحلة في الوسط، وما تفعله الآن في عمود جانبي ثابت.
           وعلى الهاتف والتابلت عمود واحد: الخطوة التالية أولًا، ثم المسار والمراحل، ثم الكتاب والمختبر */}
@@ -1330,13 +1355,13 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
             تحت الشاشة الأولى (فحص الجاهزية p-entry-6). وعلى الحاسب أول العمود الأوسط فوق المراحل */}
         <div className="j-asks">
           {participant.status !== 'completed' && <PreManager />}
-          {welcome && approved && <Welcome firstName={firstName} onClose={closeWelcome} unit={sp ? kit.unitOf(journey) : ''} />}
+          {welcome && opened && <Welcome firstName={firstName} onClose={closeWelcome} unit={sp ? kit.unitOf(journey) : ''} proves={provisionalOf(profile) ? provesAr(journey) : ''} />}
           {passkey && <PasskeyBanner onDone={(r) => { setPasskey(false); if (r === 'set') setToast('فُعّل مفتاح المرور'); }} />}
         </div>
         <aside className="j-side" aria-label="ما تفعله الآن">
           {/* دفعة المحور («ركّز على المبادرة»، focus.js): الوثيقة في الصدارة دائمًا بنسبتيها، وبقية الرحلة «متاح لك أيضًا» */}
-          {approved && me.focus && <InitiativeNow progress={me.progress} focus={me.focus} onOpen={onCapstone} />}
-          {sp?.kind !== 'sprint' && (next || unset || (!closing && (reading || upcoming))) && (
+          {opened && me.focus && <InitiativeNow progress={me.progress} focus={me.focus} onOpen={onCapstone} />}
+          {sp?.kind !== 'sprint' && (next || unset || (!sp && proof) || (!closing && (reading || upcoming))) && (
             <div className="next-grid j-next" data-tour="next-step">
               {!closing && upcoming && upcoming.open && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />}
               {next && (
@@ -1349,6 +1374,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
                   {!(act && act.kind === 'item' && !act.disabled) && <div className="row"><button className="btn ghost sm" onClick={() => goTo(next.stage.key, next.item.id)}>اذهب إليها</button></div>}
                 </div>
               )}
+              {!sp && proofNode}
               {unset && <SessionUnset wait={unset} />}
               {!closing && upcoming && !upcoming.open && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />}
               {!closing && reading && (
@@ -1366,10 +1392,10 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
             <div className="tool-card">
               <span className="k">كتابك</span>
               <b>كتاب القائد</b>
-              <p className="small muted">{approved
+              <p className="small muted">{opened
                 ? 'أبواب الأطر الثلاثة بعمق يناسب مستواك.'
                 : 'يُفتح بعد اعتماد مسارك.'}</p>
-              <div className="row">{approved
+              <div className="row">{opened
                 ? <button className="btn gold sm" onClick={onHandbook}>افتح كتابي</button>
                 : <span className="chip"><Ico name="lock" size="14" /> مقفل</span>}</div>
             </div>
@@ -1390,7 +1416,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
           const secondary = (
             <>
           {/* رحلة السبرنتات: نسبة الإنجاز وسطر الوثيقة مطويان هنا، فلا رقم ينافس «سبرنت 2 من 5» في الرأس */}
-          {sp && approved && (
+          {sp && opened && (
             <Fold id="summary" store={store} title="ملخصك" meta={`${PROGRESS_TERMS_AR.journey} ${fmtPct(ringPercent(me))}`}>
               <section className="card stack">
                 <p>{PROGRESS_TERMS_AR.journey} <b>{fmtPct(ringPercent(me))}</b></p>
@@ -1399,31 +1425,33 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
             </Fold>
           )}
           {/* تحت «خطوتك التالية» لا فوقها: الفعل التالي أول ما يراه المشارك، ثم مواعيده وتقدمه */}
-          {approved && me.milestones?.length > 0 && <Fold id="milestones" store={store} title="معالمك" meta={`${me.milestone_summary.done} من ${me.milestone_summary.total} منجزة${me.milestone_summary.late ? ` · ${lateShortAr(me.milestone_summary.late)}` : ''}`}><Milestones list={me.milestones} summary={me.milestone_summary} /></Fold>}
+          {opened && me.milestones?.length > 0 && <Fold id="milestones" store={store} title="معالمك" meta={`${me.milestone_summary.done} من ${me.milestone_summary.total} منجزة${me.milestone_summary.late ? ` · ${lateShortAr(me.milestone_summary.late)}` : ''}`}><Milestones list={me.milestones} summary={me.milestone_summary} /></Fold>}
           {/* «طريقك إلى الشهادة»: من الخادم وحده (pass_checklist)، ويخفيها المسؤول لدفعة بمفتاح الرؤية */}
-          {approved && me.pass_checklist?.items?.length > 0 && <Fold id="pass" store={store} title={PROGRESS_TERMS_AR.pass} meta={checkMeta(me.pass_checklist)}><PassChecklist c={me.pass_checklist} />{me.final_policy && <p className="small"><a href="#how-eval" data-testid="pass-how-link">{howTitle(me.pass_checklist)}</a></p>}</Fold>}
-          {approved && me.final_policy && <HowEvaluated policy={me.final_policy} checklist={me.pass_checklist} />}
-          {approved && me.continuous?.index != null && <Fold id="continuous" store={store} title={PROGRESS_TERMS_AR.continuous} meta={fmtPct(me.continuous.index)}><Continuous c={me.continuous} /></Fold>}
+          {opened && me.pass_checklist?.items?.length > 0 && <Fold id="pass" store={store} title={PROGRESS_TERMS_AR.pass} meta={checkMeta(me.pass_checklist)}><PassChecklist c={me.pass_checklist} />{me.final_policy && <p className="small"><a href="#how-eval" data-testid="pass-how-link">{howTitle(me.pass_checklist)}</a></p>}</Fold>}
+          {opened && me.final_policy && <HowEvaluated policy={me.final_policy} checklist={me.pass_checklist} />}
+          {opened && me.continuous?.index != null && <Fold id="continuous" store={store} title={PROGRESS_TERMS_AR.continuous} meta={fmtPct(me.continuous.index)}><Continuous c={me.continuous} /></Fold>}
           {/* «التوجيه والإرشاد»: الاستشارة وأسئلة الفريق في مكان واحد، وبطاقة «ابدأ» قبل أن يبدأ ما يوجَّه إليه. م2: سطر يحيل إلى المدخل الواحد */}
-          {approved && <GuidanceEntry guidance={me.guidance} store={store} onHandbook={onHandbook} tour={!!me.participant?.is_demo} />}
+          {opened && <GuidanceEntry guidance={me.guidance} store={store} onHandbook={onHandbook} tour={!!me.participant?.is_demo} />}
 
           {/* «مبادرتك الآن»: سطر من خط الوثيقة، وتنبيه إن تأخرت المبادرة عن التعلم */}
-          {approved && !me.focus && <InitiativeNow progress={me.progress} onOpen={onCapstone} />}
+          {opened && !me.focus && <InitiativeNow progress={me.progress} onOpen={onCapstone} />}
           {profile && (
-            <Fold id="track" store={store} force={!approved} title={profile.track?.title ? 'مسارك' : 'نتيجتك'} meta={profile.track?.title || 'حصيلة قياسك في الأطر الثلاثة'}>
+            <Fold id="track" store={store} force={!opened} title={profile.track?.title ? 'مسارك' : 'نتيجتك'} meta={profile.track?.title || 'حصيلة قياسك في الأطر الثلاثة'}>
               <div className="section-title fold-h">
                 <h2>{profile.track?.title ? 'مسارك' : 'نتيجتك'}</h2>
                 <span className="small muted">حصيلة قياسك في الأطر الثلاثة</span>
               </div>
-              {profile.track?.title ? <TrackCard profile={profile} cohort={me.cohort} /> : <Competency profile={profile} />}
+              {profile.track?.title ? <TrackCard profile={profile} cohort={me.cohort} stages={journey} /> : <Competency profile={profile} journey={journey} />}
+              {/* أسئلته وحالة كل إطار والاعتراض، متاحة بعد الإرسال وبعد أن يثبت مستواه */}
+              {opened && onProof && me.level_proof && me.level_proof.state !== 'later' && <p><button type="button" className="link small" data-testid="proof-link" onClick={onProof}>إثبات مستواك في كل إطار</button></p>}
             </Fold>
           )}
 
           {services.length > 0 && (
-            <Services list={services} onRead={approved ? onHandbook : null} onAsk={askService}>
+            <Services list={services} onRead={opened ? onHandbook : null} onAsk={askService}>
               {(s) => (
-                <Stage key={s.key} stage={s} n="+" level={4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo} group={approved ? me.group : null}
-                  onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={approved ? onHandbook : null} onImpact={onImpact} onCapstone={approved ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
+                <Stage key={s.key} stage={s} n="+" level={4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo} group={opened ? me.group : null}
+                  onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={opened ? onHandbook : null} onImpact={onImpact} onCapstone={opened ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
               )}
             </Services>
           )}
@@ -1462,8 +1490,8 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
                   const card = (s, inGroup = false) => {
                     order += 1;
                     return (
-                      <Stage key={s.key} stage={s} n={sp ? '' : order} level={inGroup ? 5 : 4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo} group={approved ? me.group : null}
-                        onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={approved ? onHandbook : null} onImpact={onImpact} onCapstone={approved ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
+                      <Stage key={s.key} stage={s} n={sp ? '' : order} level={inGroup ? 5 : 4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo} group={opened ? me.group : null}
+                        onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={opened ? onHandbook : null} onImpact={onImpact} onCapstone={opened ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
                     );
                   };
                   // المراحل التي تسير معًا كتلة واحدة (withGroups على قواعد رحلته نفسها)، ومرحلة وحدها كتلة بمرحلة
@@ -1507,17 +1535,19 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
           if (sp) return (
             <>
               {sp.kind === 'sprint' && <kit.SprintWeek journey={journey} here={sp} next={next?.stage.sprint ? next : null} now={nowAt} advisor={me.advisor?.full_name} agreed={me.coach_step} onShow={showSprint}
-                onDoc={approved && onCapstone ? () => onCapstone() : null} onBook={consult ? () => askService(consult.key) : null}
+                onDoc={opened && onCapstone ? () => onCapstone() : null} onBook={consult ? () => askService(consult.key) : null}
                 session={upcoming && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />} />}
               {closing && <kit.SprintClosing day={closing} journey={journey} stage={sp.lead} now={nowAt} onHall={onHall} onDoc={onCapstone ? () => onCapstone() : null}
                 checkin={(s) => <CheckinHelp session={s} onDone={refreshMe} />} onDetails={() => showInClosing(closing.item.id)}
                 rate={rateItem ? { title: rateItem.title_ar, open: () => showInClosing(rateItem.id) } : null} agreed={me.coach_step} />}
               {sp.kind !== 'sprint' && !closing && <AgreedStep step={me.coach_step} />}
-              {!participant.is_demo && <kit.SprintPulse journey={journey} approved={approved} store={store} now={nowAt} />}
+              {/* إثبات المستوى قبل رأيه في السبرنت: طلب واحد في كل مرة، فلا يُسأل عن السبرنت وأسئلته لم تُرسل */}
+              {proofNode}
+              {!participant.is_demo && proof?.state !== 'open' && <kit.SprintPulse journey={journey} approved={opened} store={store} now={nowAt} />}
               {sp.kind === 'stage' && (closing
                 ? <details className="j-fold" data-fold="closing" open={closeOpen} onToggle={(e) => setCloseOpen(e.currentTarget.open)}><summary><b>تفاصيل اليوم وبقية رحلتك</b></summary>{stagesBlock}</details>
                 : stagesBlock)}
-              {approved && panel.stage && <kit.SprintSteps panel={panel} lead={sp.lead} now={nowAt} advisor={me.advisor?.full_name} group={me.group}>{requirement}</kit.SprintSteps>}
+              {opened && panel.stage && <kit.SprintSteps panel={panel} lead={sp.lead} now={nowAt} advisor={me.advisor?.full_name} group={me.group}>{requirement}</kit.SprintSteps>}
               {spNarrow && sprintMapNode}
               <div className="spr-more">{people}{secondary}</div>
               {sp.kind !== 'stage' && stagesBlock}

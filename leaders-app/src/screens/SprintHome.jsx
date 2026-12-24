@@ -201,8 +201,8 @@ export function SprintSteps({ panel, lead, now, advisor, group, children }) {
 }
 
 /** خريطة الرحلة كاملة. السبرنت يفتح خطواته هنا، وما سواه يفتح مرحلته. قبل الاعتماد لا يُفتح شيء، فما تحته لم يُحسب بعد */
-export function SprintMap({ journey, approved, now, shown, onSprint, onStage, calendar = false }) {
-  const nodes = sprintMap(journey, { approved, now });
+export function SprintMap({ journey, approved, provisional = false, now, shown, onSprint, onStage, calendar = false }) {
+  const nodes = sprintMap(journey, { approved, provisional, now });
   return (
     <section className="spr-map" aria-labelledby="spr-map-h" data-testid="sprint-map">
       <h2 id="spr-map-h">رحلتك كاملة</h2>

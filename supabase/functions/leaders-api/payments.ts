@@ -6,7 +6,7 @@
 // الحساب أولًا ثم الدفع: صفحة الدفع تُنشأ من الخادم باسم المشارك ومعرّفه، والحق لا يُكتب إلا من إشعار Creem
 // الموقّع (لا من عودة المتصفح)، والإشعار يُسجَّل بمعرّفه فلا يُحتسب مرتين.
 // المفاتيح من أسرار الدالة وحدها: CAREEM_SECRET_KEY (أو CREEM_API_KEY) وCAREEM_WEBHOOK_SECRET (أو CREEM_WEBHOOK_SECRET).
-import { alertOps, audit, CONFIG, db, expiresIn, Fail, must, paymentAbandonMail, paymentOwnerMail, paymentReceiptMail, paymentRefundMail, payReminderMail, sendMail } from './core.ts';
+import { alertOps, all, audit, CONFIG, db, expiresIn, Fail, must, paymentAbandonMail, paymentOwnerMail, paymentReceiptMail, paymentRefundMail, PAY_REMINDER_SUBJECT, payReminderMail, sendMail } from './core.ts';
 import { ownerNoticeLater } from './notify.ts';
 import { notifySettings, withPaymentFallback } from '../_shared/notify-settings.ts';
 import { acceptBlock, cleanNotify, creemOrderUrl, decidedNote, HELD_LIKE, heldNote, isHeld, SETTLEABLE, ECO_DISCOUNT_ORIGINS, ecoDiscounted, ecoPct, isAbandoned, isExpirable, keepOverpaid, neverOpened, ledgerFields, money, overpaidBy, overpaidNote, overpaidOf, paidTotal, NOTIFY, NOTIFY_KEYS, paymentTimeline, refundFields, netCents, refundOutcome, refundedBefore, refundKey, REMIND_GAP_HOURS, revenueKpis, unopened, whatsappUrl } from './payments-ledger.js';
@@ -15,6 +15,8 @@ import { newAlerts, PRODUCT_WARN, productCheck, taxModeOf } from '../_shared/cre
 import { revokeForRefund } from './certificates.ts';
 import { ITEMS, pinSponsor, programPaymentDue, SEAT_BLOCKED, SEAT_STOPPED, settings, type Item } from './entitlements.ts';
 import { counted, listed } from './counting.ts';
+import { approvalOf, PLACEMENT_COLS } from './logic.js';
+import { provisionalSet } from './level-view.ts';
 
 type Body = Record<string, any>;
 export { ITEMS, settings };
@@ -428,10 +430,12 @@ export async function payReminders(now = Date.now()) {
   const { data: people } = await listed(db.from('participants').select('id, full_name, email').eq('status', 'placed')).limit(200);
   let sent = 0;
   for (const p of people || []) {
-    const { data: pl } = await db.from('placements').select('approved_at').eq('participant_id', p.id).not('approved_at', 'is', null);
-    const approved = Math.max(...(pl || []).map((x: any) => Date.parse(x.approved_at)).filter(Number.isFinite));
-    if (!Number.isFinite(approved)) continue;
-    const days = Math.floor((now - approved) / 864e5);
+    const { data: pl } = await db.from('placements').select(PLACEMENT_COLS).eq('participant_id', p.id);
+    // المعتمد من يوم اعتماده، ومن فُتحت رحلته بمستوى مبدئي من يوم فتحها وبنص لا يقول إن مساره اعتُمد
+    const { provisional, since } = approvalOf(pl);
+    const from = provisional ? Date.parse(since || '') : Math.max(...(pl || []).map((x: any) => Date.parse(x.approved_at)).filter(Number.isFinite));
+    if (!Number.isFinite(from)) continue;
+    const days = Math.floor((now - from) / 864e5);
     const due = [...REMINDER_DAYS].reverse().find((d) => days >= d);
     if (!due || !p.email) continue;
     // التذكير المرسل والمتعذر نهائيًا كلاهما علامة يومه: لا يُعاد بعدها
@@ -445,7 +449,7 @@ export async function payReminders(now = Date.now()) {
     // العلامة (سطر التدقيق) بعد أن يُرسل البريد أو يدخل الطابور وحده. السقف وتعطل خدمة البريد يزولان فتعيده الساعة التالية
     // بلا علامة؛ وما سواهما (رفض المزوّد للعنوان، أو تعذّر حفظه في الطابور) نهائي: علامة تعذّر بيومه، فلا يُعاد كل ساعة بلا نهاية
     try {
-      await sendMail(p.email, 'مسارك المعتمد بانتظارك', payReminderMail(p.full_name, days), [], { category: 'reminders', ref: `participant:${p.id}`, expiresAt: expiresIn(24) });
+      await sendMail(p.email, provisional ? PAY_REMINDER_SUBJECT.provisional : PAY_REMINDER_SUBJECT.approved, payReminderMail(p.full_name, days, provisional), [], { category: 'reminders', ref: `participant:${p.id}`, expiresAt: expiresIn(24) });
     } catch (e) {
       console.error('pay reminder', p.id, (e as Error)?.message || e);
       if (e instanceof Fail && (e.code === 'mail_cap' || e.code === 'mail_unconfigured')) continue;
@@ -528,8 +532,15 @@ export async function participantEntitlements(participantId: string) {
 
 async function funnel() {
   const count = async (statuses: string[]) => (await counted(db.from('participants').select('id', { count: 'exact', head: true })).in('status', statuses)).count ?? 0;
-  const [assessed, approved] = await Promise.all([count(['pending_approval', ...APPROVED]), count(APPROVED)]);
-  const { data: prog } = await db.from('entitlements').select('participant_id').eq('item', 'program').is('revoked_at', null);
+  const [assessed, past] = await Promise.all([count(['pending_approval', ...APPROVED]), count(APPROVED)]);
+  const [{ data: prog }, provisional] = await Promise.all([
+    db.from('entitlements').select('participant_id').eq('item', 'program').is('revoked_at', null),
+    // من فُتحت رحلته بمستوى مبدئي حالته «placed» كالمعتمد، ولم يعتمد أحد مستواه بعد: يخرج من عدد المعتمدين
+    all((f, t) => counted(db.from('placements').select('participant_id, dimension, participants!inner(status, is_demo, is_test)').eq('source', 'provisional').is('approved_at', null).in('participants.status', APPROVED), 'participants')
+      .order('participant_id').order('dimension').range(f, t)),
+  ]);
+  const waiting = new Set((provisional || []).map((x: any) => x.participant_id)).size;
+  const approved = Math.max(0, past - waiting);
   return { assessed, approved, enrolled: new Set((prog || []).map((x: any) => x.participant_id)).size };
 }
 
@@ -752,6 +763,8 @@ export async function adminOrgFinance(_a: Admin, b: Body) {
     id: p.id, full_name: p.full_name, email: p.email, status: p.status, via: p.org_via, joined: pinned.get(p.id)?.since || p.created_at,
     value_cents: pinned.get(p.id)?.value ?? null, certified: (p.certificates || []).length > 0,
   })).sort((x: any, y: any) => String(x.joined).localeCompare(String(y.joined)));
+  const starting = await provisionalSet(rows.map((r: any) => r.id));
+  rows.forEach((r: any) => { if (starting.has(r.id)) r.level_provisional = true; });
   rows.forEach((r: any, i: number) => { r.over_seats = org.seats != null && i >= org.seats; });
   const value = rows.reduce((t: number, r: any) => t + (r.value_cents || 0), 0);
   const certified = rows.filter((r: any) => r.certified).length;
@@ -782,7 +795,8 @@ export async function adminPayment(_a: Admin, b: Body) {
   if (!pay) throw new Fail('العملية غير موجودة', 404);
   const [person, evs, ents, log] = await Promise.all([
     pay.participant_id
-      ? db.from('participants').select('id, full_name, email, phone, job_title, organization_name, organization_id, status, created_at').eq('id', pay.participant_id).maybeSingle().then((r: any) => r.data)
+      ? db.from('participants').select('id, full_name, email, phone, job_title, organization_name, organization_id, status, created_at').eq('id', pay.participant_id).maybeSingle()
+        .then(async (r: any) => (r.data && (await provisionalSet([r.data.id])).size ? { ...r.data, level_provisional: true } : r.data))
       : null,
     // قبل ترحيل payment_id يُعثر على الإشعار بمعرّف العملية في حمولته
     db.from('payment_events').select('event_id, type, received_at, processed_at, error').or(`payment_id.eq.${pay.id},payload->object->>request_id.eq.${pay.id}`).order('received_at')

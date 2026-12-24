@@ -23,12 +23,13 @@ import { AnnexTimeline, CapstoneReviewForm, CoreUpdateReview, DocJourney, openIn
 import CardReopenReview from './CardReopenReview.jsx';
 import SprintReview from './SprintReview.jsx';
 import JourneyLedgerList from '../../../shared/ui/JourneyLedgerList.jsx';
+import { PROOF_AR } from '../../../shared/ui/proof-reading.js';
 import { JOURNEY_SCOPE_AR as JS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { DisabledWhy, ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 import { XP_VIEW_AR, XP_WHY_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { currentStages, journeyBlocks, stageNow } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { sprintNo, sprintOf } from '../sprint-view.js';
-import { DIM_AR, LEVEL_AR, METRIC_TIP_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { DIM_AR, LEVEL_AR, LEVEL_HIDDEN_AR, METRIC_TIP_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { planBasisAr, stageLineAr } from '../../../supabase/functions/leaders-api/stage-state.js';
 import { FINAL_APPROVAL_AR, FINAL_DECISION_AR, FINAL_STATUS_AR, finalApproveConfirm, finalWaitingAr, MILESTONE_STATUS_AR, finalFlowAr, NOTES_REQUIRED, scoreRangeError, SUPERVISION_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { RUBRIC_NA, RUBRIC_NA_AR, rubricScaleAr, rubricScoresAr } from '../../../supabase/functions/leaders-api/labels.js';
@@ -432,7 +433,7 @@ function JourneyShape({ shape }) {
 
 // onChanged: يُبلغ اللوحة بكل كتابة هنا (اعتماد معلم، تقييم ختامي، مراجعة)، والعودة (onBack) تعيد تحميلها أيضًا
 // onLost: قرار وثيقة أُرسل بعد مغادرة الملف ولم يُحفظ، تقوله اللوحة باسم صاحبه
-export default function ExpertFile({ id, onBack, onChanged, backLabel = `→ ${XP_VIEW_AR.tab.people}`, onLost = null }) {
+export default function ExpertFile({ id, onBack, onChanged, onProof = null, backLabel = `→ ${XP_VIEW_AR.tab.people}`, onLost = null }) {
   const [d, setD] = useState(null);
   const [msNote, sayMs] = useNotice();
   const [rub, setRub] = useState(null);
@@ -525,7 +526,8 @@ export default function ExpertFile({ id, onBack, onChanged, backLabel = `→ ${X
               {d.profile.history?.[0]?.line && <Evolution h={d.profile.history[0]} />}
               <TrackHistory history={d.profile.history} />
             </>
-          ) : <p className="muted small">{d.onboarding?.remaining ? `${d.onboarding.label}: ${d.onboarding.remaining}.` : 'لم يُتم القياس المبدئي بعد.'}</p>}
+          ) : d.level_hidden ? <p className="muted small" data-testid="xf-level-hidden">مستواه {LEVEL_HIDDEN_AR}. {onProof && advisor && <button type="button" className="link small" onClick={() => onProof(p.id)}>{PROOF_AR.title}</button>}</p>
+          : <p className="muted small">{d.onboarding?.remaining ? `${d.onboarding.label}: ${d.onboarding.remaining}.` : 'لم يُتم القياس المبدئي بعد.'}</p>}
           {d.effort?.level && d.effort.level !== 'ok' && <p className="alert info small" role="note"><b>{EFFORT_AR[d.effort.level]}:</b> {d.effort.note}</p>}
           {/* إجابات القياس لمستشار الدفعة وحده (قرار المالك 2026-11-11)، ويُسجَّل كل اطلاع */}
           {advisor && d.can?.answers !== false && d.assessments?.length > 0 && <button type="button" className="link small" onClick={() => setAnswers(true)}>إجابات القياس</button>}

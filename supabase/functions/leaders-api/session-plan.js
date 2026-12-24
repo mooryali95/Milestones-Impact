@@ -44,9 +44,10 @@ function needsOf(def, cohort, members) {
   const seen = new Map();
   let settled = members.length > 0;
   for (const m of members) {
-    const { levels, approved } = approvalOf(m.placements || []);
+    const { levels, opened, approved } = approvalOf(m.placements || []);
+    // المبدئي يتلقى جلسات مستواه المبدئي، وقد يتغير بعد إثباته: فلا تُعد خطة دفعته مستقرة
     if (!approved) settled = false;
-    const mine = contentLevels(approved ? levels : {}, cohort), key = approved ? trackKey(mine) : null;
+    const mine = contentLevels(opened ? levels : {}, cohort), key = opened ? trackKey(mine) : null;
     // الأعضاء على مسار واحد وبلا تدخل يخصهم رحلتهم واحدة، فتُحسب مرة
     const sig = JSON.stringify([key, Object.entries(m.overrides || {}).sort()]);
     if (!seen.has(sig)) seen.set(sig, personalSprints(def, key, { overrides: m.overrides || {} }).requirements);

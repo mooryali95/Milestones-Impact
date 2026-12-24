@@ -744,3 +744,23 @@ function anyMet(key, any, done, signals) {
   if (signals?.unlocked && (signals.unlocked instanceof Set ? signals.unlocked.has(key) : (signals.unlocked || []).includes(key))) return true;
   return (any || []).some((c) => (c.type === 'reading_started' ? !!signals?.readingStarted : c.type === 'stage_done' ? !!done.get(c.stage) : false));
 }
+
+// ── مرحلة الاعتماد لمن فُتحت رحلته بمستوى مبدئي (level-proof.js) ──
+// بنده ومرحلته منجزان لأن الرحلة فُتحت، ولم يعتمد أحد مستواه بعد: فلا يقول عنوانهما «اعتماد»، ويُؤرَّخ البند بفتح الرحلة
+export const PROVISIONAL_STAGE_AR = 'المستوى المبدئي';
+// نصوص المرحلة المخزنة تقول إن المستشار يعتمد: لا تصح لمن لم يُعتمد مستواه
+const PROVISIONAL_STAGE = {
+  title_ar: PROVISIONAL_STAGE_AR, duration_label: null, description_ar: 'فُتحت رحلتك بمستوى قياسك المبدئي، ويثبت مستواك من عملك في مبادرتك.',
+  activities_ar: null, outcome_ar: null, mode_note_ar: null, builds_on_ar: null,
+};
+/** @param {any[]} journey @param {string|null} [openedAt] */
+export function provisionalApproval(journey, openedAt = null) {
+  return (journey || []).map((s) => {
+    const mine = (s.items || []).some((/** @type {any} */ i) => i.code === 'AP-OK');
+    if (!mine) return s.key === 'approval' ? { ...s, ...PROVISIONAL_STAGE } : s;
+    return {
+      ...s, ...(s.key === 'approval' ? PROVISIONAL_STAGE : {}),
+      items: s.items.map((/** @type {any} */ i) => (i.code === 'AP-OK' ? { ...i, title_ar: PROVISIONAL_STAGE_AR, completed_at: i.completed_at || openedAt } : i)),
+    };
+  });
+}

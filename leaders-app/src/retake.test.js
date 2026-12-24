@@ -37,7 +37,7 @@ describe('طلب إعادة القياس', () => {
   });
   it('مصدر واحد: بطاقة الموقع والبريد من retakeText، والمؤشر يُحفظ بعد احتساب المستوى ولا يدخله', () => {
     const part = read('supabase/functions/leaders-api/participant.ts');
-    expect(part).toContain('retakeText(open.reason, minutes)');
+    expect(part).toContain('retakeText(open.reason, minutes, { provisional })');
     expect(read('supabase/functions/leaders-api/admin.ts')).toContain('retakeMail(p.full_name, retakeText(reason,');
     // الحفظ بعد كتابة النتيجة والحالة، وplacementFromAnswers لا يأخذ المؤشر
     expect(part.indexOf('await saveEffort(')).toBeGreaterThan(part.indexOf("update({ status: 'submitted', submitted_at: now })"));

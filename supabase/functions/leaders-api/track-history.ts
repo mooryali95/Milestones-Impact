@@ -13,7 +13,7 @@ type Row = any;
 type Levels = Record<string, string>;
 
 /** يسجل تغيّر المسار وما أضافه، ويُعلم المشارك في مركز رسائله. لا يرمي: الاعتماد قائم وإن تعذّر التسجيل */
-export async function recordTrackChange(p: Row, from: Levels | null, to: Levels, actor: string | null, priority: { from?: string | null; to?: string | null } = {}) {
+export async function recordTrackChange(p: Row, from: Levels | null, to: Levels, actor: string | null, priority: { from?: string | null; to?: string | null } = {}, { mail = true }: { mail?: boolean } = {}) {
   const fromKey = from ? trackKey(from) : null;
   const toKey = trackKey(to);
   if (!toKey || fromKey === toKey) return null;
@@ -40,7 +40,8 @@ export async function recordTrackChange(p: Row, from: Levels | null, to: Levels,
       if (r.error) console.error('participant_new_items upsert:', r.error);
     }
     // الإشعار في مركز الرسائل (فئة تحديثات الرحلة): sendMail يسجله ويرسله بالبريد ما لم يكتمه المشارك
-    if (line && p.email) {
+    // mail: false لمن يرسل المستدعي رسالته الواحدة (إثبات المستوى إطارًا بعد إطار)
+    if (mail && line && p.email) {
       const m = upgradeMessage(p.full_name, line, sum);
       await sendMail(p.email, m.subject, m.html, [], { category: 'journey', ref: `track:${p.id}:${toKey}`, topic: 'track-change' }).catch((e) => console.error(e));
     }

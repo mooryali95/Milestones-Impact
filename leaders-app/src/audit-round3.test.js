@@ -112,7 +112,7 @@ describe('خارج البرنامج: مصدر واحد', () => {
       expect(src(f), f).not.toMatch(/status === 'withdrawn' \|\| r\.status === 'suspended'/);
     }
     expect(src('activities.ts')).toContain("(m) => m.email && inProgram(m.status)");
-    expect(src('activities.ts')).toContain('e.approved === 3 && inProgram(e.status)');
+    expect(src('activities.ts')).toContain('e.opened === 3 && inProgram(e.status)');
     expect(src('admin.ts')).toContain('withdrawn: rows.filter((r) => !inProgram(r.status)).length');
   });
 });

@@ -3,7 +3,8 @@
 // ════════════════════════════════════════════════════════════════
 // للإدارة وحدها ولا يُبلَّغ المشارك بشيء. الدمج يُبقي حسابًا ويؤرشف الآخر (منسحب) ولا يحذف صفًا، والسبب مطلوب
 import React, { useState } from 'react';
-import { date, L, STATUS } from '../leaders.js';
+import { date, L } from '../leaders.js';
+import { statusAr } from '../people-line.js';
 import { useEscape, useUI } from '../ui.jsx';
 import { maskPhoneTail } from '../../../supabase/functions/leaders-api/phone-key.js';
 
@@ -23,7 +24,7 @@ export default function DupCompare({ a, b, orgName, cohortName, canWrite, onClos
     ['الجوال', (p) => (p.phone ? <span dir="ltr">{maskPhoneTail(p.phone)}</span> : '·')],
     ['الجهة', (p) => orgName(p) || '·'],
     ['الدفعة', (p) => cohortName(p) || '·'],
-    ['الحالة', (p) => STATUS[p.status] || p.status],
+    ['الحالة', (p) => statusAr(p)],
     ['التسجيل', (p) => date(p.created_at)],
     ['التقدم', (p) => p.onboarding?.label || '·'],
     ['آخر نشاط', (p) => date(p.last_active_at || p.last_login_at) || '·'],

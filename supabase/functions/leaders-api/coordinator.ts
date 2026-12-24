@@ -16,7 +16,8 @@ import {
   allFor, audit, CONFIG, consentNeeded, coordinatorInviteMail, orgJoinUrl, logConsent, mailTopicPolicy, orgAccessMail, coordinatorSignInMail, coordinatorWeeklyMail, db, Fail, hash, mailGuard, must, randomCode, randomToken, reserveCodeAttempt, mailLater, sendMail, sendOrDiscard,
   ORG_COLS_NO_LOGO,
 } from './core.ts';
-import { inProgram, orgCohort, pickCohort, coordParticipant, coordPermissions, coordSeesAllStates, COORD_TEMPLATES, isEmail, MIN_COHORT, orgVisibility, splitSafe, templateOf, viewerActive, isoWeek, latinDigits, normalizeEmail, normalizePhone } from './logic.js';
+import { approvalOf, inProgram, orgCohort, pickCohort, coordPermissions, coordSeesAllStates, COORD_TEMPLATES, isEmail, MIN_COHORT, orgVisibility, splitSafe, templateOf, viewerActive, isoWeek, latinDigits, normalizeEmail, normalizePhone } from './logic.js';
+import { openedDates, orgRowOf } from './level-view.ts';
 import { contactFor, funnel, org as orgPayload, requireWrite } from './admin.ts';
 // لصفوف «المتابعة» في ملف الدفعة (rosterRows): القراءتان نفساهما اللتان في قائمة المشاركين
 import { baselineProgress, journeyFile, lastActiveFor } from './admin.ts';
@@ -167,9 +168,11 @@ export function numbersOf(rows: any[], now = Date.now()) {
   const f = funnel(rows);
   const by_track: Record<string, number> = {}, by_via: Record<string, number> = {};
   for (const p of rows) {
-    // D18: المسار مشتق من المستويات، فيُحصى لمن خرجت مستوياته وحدهم
-    if (p.levels && p.track) by_track[p.track] = (by_track[p.track] || 0) + 1;
     by_via[p.org_via || 'none'] = (by_via[p.org_via || 'none'] || 0) + 1;
+    // D18: المسار مشتق من المستويات، فيُحصى لمن خرجت مستوياته وحدهم
+    // والمسار المبدئي لا يُعدّ حتى يثبت، ويظهر في صف صاحبه بكلمة «مبدئي»
+    if (p.level_provisional) continue;
+    if (p.levels && p.track) by_track[p.track] = (by_track[p.track] || 0) + 1;
   }
   const since = (d: any) => !!d && Date.parse(d) > weekAgo;
   return {
@@ -203,6 +206,7 @@ export async function dashboardFor(c: any, { raw = false } = {}) {
   const journeys: Record<string, any> = {};
   const viewOf: Record<string, any> = {};
   const queue = [...(rows as any[])];
+  const openedOn = await openedDates((rows as any[]).map((r) => r.id));
   // القراءات مجمّعة لكل أعضاء الجهة (batch-reads.ts): عدد الاستعلامات بأشكال القراءة لا بعدد المشاركين
   await withBatchedReads(ids, () => Promise.all(Array.from({ length: 8 }, async () => {
     for (let r = queue.shift(); r; r = queue.shift()) {
@@ -210,6 +214,7 @@ export async function dashboardFor(c: any, { raw = false } = {}) {
       const j: any = await journeyFor(r, { lite: true });
       // برنامج السبرنتات بمحطات الجهة (orgView): لا يخرج منها ما يفرّق صاحب ثلاثة سبرنتات عن صاحب خمسة، ومنه النسبة
       const v: any = raw ? null : orgView(j, { joined: joinedOf(r) });
+      if (openedOn[r.id]) j.openedAt = openedOn[r.id];
       journeys[r.id] = j;
       viewOf[r.id] = v ? { ...j, journey: v.journey, milestones: (j.milestones || []).filter((m: any) => !v.hidden.has(m.stage_key)) } : j;
       progressBy[r.id] = v ? v.progress : j.progress;
@@ -281,7 +286,7 @@ export async function dashboardFor(c: any, { raw = false } = {}) {
   const by_cohort = (split ? inCohorts : [])
     .sort((a, b) => b.list.length - a.list.length || String(b.x.starts_on || b.x.created_at || '').localeCompare(String(a.x.starts_on || a.x.created_at || '')))
     .map(({ x, list }) => ({ cohort_id: x.id, name: x.name || '', members: list.length, ...numbersOf(list) }));
-  const participants = full.map((p: any) => { const r = coordParticipant(p, perms); return r && { ...r, cohort_id: cohortOf[p.id]?.id || null }; }).filter(Boolean);
+  const participants = full.map((p: any) => { const r = orgRowOf(p, perms); return r && { ...r, cohort_id: cohortOf[p.id]?.id || null }; }).filter(Boolean);
   const journey_maps: any[] = [];
   // «المطلوب من جهتك» من تقويم كل دفعة وحده (org-ask.js)، فلا تُحجب بحد الأعداد. وتعذّرها لا يُسقط اللوحة
   const asks = await asksOf(groups.slice(0, 8).map((g) => g.cohort)).catch((e) => { console.error('org asks:', (e as Error)?.message || e); return []; });
@@ -653,7 +658,8 @@ export async function adminJourney(a: Admin, b: Body) {
 }
 
 // تواريخ ما قبل الرحلة ليوم دخول المرحلة (stageEntry): واحدة للخريطة وصفحة الموظف
-const stageDates = (r: any, j: any) => [r.profile_completed_at, j?.baselineAt, ...((j?.pl || []) as any[]).map((x: any) => x.approved_at)];
+// من فُتحت رحلته بمستوى مبدئي: يوم الفتح وحده (openedDates)، فلا ينتقل دخول مرحلته إلى يوم إثبات مستواه
+const stageDates = (r: any, j: any) => [r.profile_completed_at, ...(j?.openedAt ? [j.openedAt] : [j?.baselineAt, ...((j?.pl || []) as any[]).map((x: any) => x.approved_at)])];
 // صف كل مشارك في خريطة الرحلة من رحلته المحسوبة (journeyFor): واحد للوحة الجهة وملف الدفعة، فلا تختلفان في عدّ
 function mapPeople(rows: any[], journeys: Record<string, any>) {
   return rows.map((r: any) => ({
@@ -683,15 +689,18 @@ export async function cohortRoster(cohortId: string, { max = COHORT_JOURNEY_MAX,
   ]);
   const journeys: Record<string, any> = {};
   const queue = [...(rows as any[])];
+  const openedOn = await openedDates(m.ids);
   await withBatchedReads(m.ids, () => Promise.all(Array.from({ length: 8 }, async () => {
-    for (let r = queue.shift(); r; r = queue.shift()) journeys[r.id] = await journeyFor(r, { lite: true });
+    for (let r = queue.shift(); r; r = queue.shift()) journeys[r.id] = { ...await journeyFor(r, { lite: true }), openedAt: openedOn[r.id] || null };
   })));
   // «منذ آخر زيارة» (المرحلة 3): تواريخ الدفعة كلها من جداولها بقراءة واحدة لكل جدول (cohort-times.ts)، تُعلَّم بها بنود كل
   // رحلة في مكانها، فيحمل صف العضو لحظاته من الحلقة نفسها. تعذّرها لا يُسقط الجدول: تبقى اللحظات من صف البند وحده
   const facts = Object.fromEntries((rows as any[]).map((r) => {
     const pl = (journeys[r.id]?.pl || []) as any[];
     const approvedAt = journeys[r.id]?.approved ? pl.map((x) => x.approved_at).filter(Boolean).sort().at(-1) || null : null;
-    return [r.id, { profile_completed_at: r.profile_completed_at, baselineAt: journeys[r.id]?.baselineAt || null, approvedAt }];
+    const openedAt = journeys[r.id]?.openedAt || (journeys[r.id]?.provisional ? approvalOf(pl).since : null), base = journeys[r.id]?.baselineAt || null;
+    // إعادة القياس بعد فتح الرحلة لا تنقل دخول مرحلته إلى يومها
+    return [r.id, { profile_completed_at: r.profile_completed_at, baselineAt: openedAt && base && Date.parse(base) > Date.parse(openedAt) ? openedAt : base, approvedAt, openedAt }];
   }));
   const times = await completionTimes((rows as any[]).map((r) => r.id), facts, now).catch((e) => { console.error('cohort times', cohortId, e); return {} as Record<string, any>; });
   for (const r of rows as any[]) annotateJourney(journeys[r.id]?.journey || [], times[r.id] || {});
@@ -711,7 +720,9 @@ export async function cohortRoster(cohortId: string, { max = COHORT_JOURNEY_MAX,
   const { members, ...map } = journey_map;
   const drift = rosterAgrees(journey_map);
   if (drift.length) console.error('cohort roster drift', cohortId, drift.length);
-  const roster = await rosterRows(cohortId, rows as any[], members || []);
+  // المبدئي من تسكينات الرحلة نفسها المقروءة أعلاه، فلا تقول شارة حالته في «المتابعة» «معتمد المستوى»
+  const provisional = new Set((rows as any[]).filter((r) => approvalOf(journeys[r.id]?.pl).provisional).map((r) => r.id as string));
+  const roster = await rosterRows(cohortId, rows as any[], members || [], provisional);
   return { cohort: m.cohort, journey_map: map, roster, at };
 }
 export async function adminCohortJourney(a: Admin, b: Body) {
@@ -733,7 +744,7 @@ export async function adminCohortJourney(a: Admin, b: Body) {
 // المقروء أعلاه (الاسم والبريد والجوال والمسمى والجهة)، وآخر نشاط ومجموعته وأين توقف قبل الاعتماد. ثلاث قراءات للدفعة كلها
 // أيًا كان عدد أعضائها، ولا قراءة لكل صف. الجوال والبريد للإدارة وحدها كما في قائمة المشاركين (التصور 2.7)، فلا يقرأ هذا
 // المسار منسق ولا خبير
-async function rosterRows(cohortId: string, rows: any[], members: any[]) {
+async function rosterRows(cohortId: string, rows: any[], members: any[], provisional: Set<string>) {
   const byId = new Map(rows.map((r) => [r.id, r]));
   // قبل الاعتماد وحدهم: خانة «أين توقف» القائمة (onboardingOf)، بقياسهم المبدئي من القراءة نفسها التي تقرؤها قائمة المشاركين
   const before = rows.filter((r) => !['placed', 'enrolled', 'completed', 'suspended', 'withdrawn'].includes(r.status)).map((r) => r.id as string);
@@ -752,6 +763,7 @@ async function rosterRows(cohortId: string, rows: any[], members: any[]) {
     return {
       ...m, email: r.email || null, phone: r.phone || null, job_title: r.job_title || null, organization_name: r.organization_name || null,
       group: groupOf.get(m.id) || null, last_active_at: active[m.id] ?? r.last_login_at ?? null, last_login_at: r.last_login_at || null,
+      ...(provisional.has(m.id) ? { level_provisional: true } : {}),
       onboarding: o && STUCK_STEPS.includes(o.step) ? { step: o.step, label: o.label, remaining: o.remaining } : null,
     };
   });
@@ -814,7 +826,7 @@ export async function participantDetail(c: any, b: Body) {
   const { data } = await orgVisible(db.from('participants').select('*').eq('id', pid).eq('organization_id', c.organization_id));
   const p = (data || [])[0];
   if (!p) throw new Fail('هذا المشارك ليس من جهتك', 403);
-  const j: any = await journeyFor(p, { lite: true });
+  const j: any = { ...await journeyFor(p, { lite: true }), openedAt: (await openedDates([p.id]))[p.id] || null };
   // طلب السجل بزره يُسجَّل اطلاعًا مستقلًا (participant-ledger) فلا يتضاعف عدّ فتح الصفحة
   await audit('coordinator', c.email, b.ledger ? 'coordinator.participant-ledger' : 'coordinator.participant-view', 'participants', p.id);
   // سجل الرحلة بنطاق المنسق (المرحلة 5) بطلب صريح (ledger) من زر في صفحة المشارك، لا عند كل فتح. البوابات نفسها أعلاه
@@ -860,6 +872,7 @@ export function participantJourneyView(p: any, j: any, view: any = null) {
   return {
     id: p.id, full_name: p.full_name, job_title: p.job_title || null, last_login_at: p.last_login_at || null,
     progress: Number.isFinite(progress) ? progress : 0, status: p.status || null,
+    ...(approvalOf(j?.pl).provisional ? { level_provisional: true } : {}),
     // من خرج من البرنامج لا مرحلة له، كصف القائمة (coordParticipant): تُعرض حالته لا «المرحلة الحالية»
     stage: inProgram(p.status) ? (view ? view.stage : stageNow(j?.journey || []).stage) || null : null,
     stages, milestones: ms ? { done: ms.done ?? null, total: ms.total ?? null, late: ms.late ?? null } : null,

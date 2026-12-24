@@ -12,7 +12,7 @@ import { rubricVerdict } from './continuous.js';
 import { all, allFor, audit, db, Fail, must } from './core.ts';
 import { appSettings } from './settings.ts';
 import { baselineMinutes } from './assessment-time.ts';
-import { journeyApproved, canAdvise, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, defaultWorkMode, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
+import { journeyApproved, PLACEMENT_COLS, canAdvise, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, defaultWorkMode, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
 import { capstoneConfig, capstoneSettingsDiff, CHARTER_KEY, programEnd, READY_MIN } from './capstone.js';
 import { capstoneSettingsFor, cohortCapstoneOverride, rubricDefFingerprint, rubricLockCheck } from './pass-settings.js';
 import { planUpgradeBlock } from './cohort-plan.js';
@@ -223,17 +223,17 @@ export async function journeyDefinition(p: { id?: string | null; organization_id
   };
 }
 
-// تعريف الرحلة بسبرنتات المشارك نفسه (sprint.js): ما لا يتلقاه ينطوي محتواه فيما يتلقاه، بحسب مساره المعتمد وتعديل المستشار.
+// تعريف الرحلة بسبرنتات المشارك نفسه (sprint.js): ما لا يتلقاه ينطوي محتواه فيما يتلقاه، بحسب مساره (المعتمد أو المبدئي) وتعديل المستشار.
 // برنامج بلا سبرنتات يعود كما هو بلا أي استعلام. loaded: ما بيد المستدعي من المستويات والتدخلات (journeyFor)
 export async function personalDefinition<T extends { stages: any[]; requirements: any[]; cohort?: any; program_id?: any }>(p: { id?: string | null }, def: T, loaded: { placements?: any[]; overrides?: any[] } = {}): Promise<T & { sprints_out?: string[] }> {
   if (!p?.id || !(def.stages || []).some(isSprint)) return def;
   const [pl, ov] = await Promise.all([
-    loaded.placements ?? db.from('placements').select('dimension, level, approved_at').eq('participant_id', p.id).then((r: any) => (must(r) || []) as any[]),
+    loaded.placements ?? db.from('placements').select(PLACEMENT_COLS).eq('participant_id', p.id).then((r: any) => (must(r) || []) as any[]),
     loaded.overrides ?? db.from('participant_stage_overrides').select('program_id, stage_key, action').eq('participant_id', p.id).then((r: any) => (must(r) || []) as any[]),
   ]);
-  const { levels, approved } = approvalOf(pl as any[]);
+  const { levels, opened } = approvalOf(pl as any[]);
   const mine = Object.fromEntries((ov as any[]).filter((o) => o.program_id === def.program_id).map((o) => [o.stage_key, o.action]));
-  return personalSprints(def, approved ? trackKey(contentLevels(levels, def.cohort)) : null, { overrides: mine }) as any;
+  return personalSprints(def, opened ? trackKey(contentLevels(levels, def.cohort)) : null, { overrides: mine }) as any;
 }
 
 /** من لا يتلقى سبرنت هذا النشاط من هؤلاء: لا يُدعى إلى يومه ولا يُعد غائبًا عنه. نشاط خارج السبرنتات أو في سبرنت للجميع: مجموعة فارغة */
@@ -249,13 +249,13 @@ export async function sprintAbsent(requirementId: unknown, cohort: any, ids: str
   const sprints = def.stages.filter((s: any) => s.active !== false && isSprint(s)).sort((a: any, b: any) => (a.sort ?? 0) - (b.sort ?? 0));
   if (!sprints.some((s: any) => s.key === key && sprintRule(s)?.for)) return new Set();
   const [pl, ov] = await Promise.all([
-    db.from('placements').select('participant_id, dimension, level, approved_at').in('participant_id', ids).then((x: any) => (must(x) || []) as any[]),
+    db.from('placements').select(`participant_id, ${PLACEMENT_COLS}`).in('participant_id', ids).then((x: any) => (must(x) || []) as any[]),
     db.from('participant_stage_overrides').select('participant_id, program_id, stage_key, action').in('participant_id', ids).then((x: any) => (must(x) || []) as any[]),
   ]);
   return new Set(ids.filter((id) => {
-    const { levels, approved } = approvalOf(pl.filter((x) => x.participant_id === id));
+    const { levels, opened } = approvalOf(pl.filter((x) => x.participant_id === id));
     const mine = Object.fromEntries(ov.filter((o) => o.participant_id === id && o.program_id === r.program_id).map((o) => [o.stage_key, o.action]));
-    return !receivedSprints(sprints, approved ? trackKey(contentLevels(levels, cohort)) : null, mine).has(key);
+    return !receivedSprints(sprints, opened ? trackKey(contentLevels(levels, cohort)) : null, mine).has(key);
   }));
 }
 
@@ -1672,11 +1672,11 @@ export async function cohortMembers(c: any) {
   const byP = new Map<string, any[]>();
   for (const e of enr.data || []) { if (!byP.has(e.participant_id)) byP.set(e.participant_id, []); byP.get(e.participant_id)!.push(e); }
   const mine = (ps || []).filter((p: any) => pickCohort({ enrollments: byP.get(p.id) || [], cohorts: cohorts.data || [], organizationId: p.organization_id }).cohort?.id === c.id);
-  const { data: pl } = await db.from('placements').select('participant_id, dimension, level, approved_at').in('participant_id', mine.map((p: any) => p.id));
+  const { data: pl } = await db.from('placements').select(`participant_id, ${PLACEMENT_COLS}`).in('participant_id', mine.map((p: any) => p.id));
   return mine.map((p: any) => {
     const a = approvalOf((pl || []).filter((x: any) => x.participant_id === p.id));
-    // approved: مساره معتمد (approvalOf)، به تحصر القاعة أعضاءها فيمن تفتح له بوابة البرنامج (P1-04)
-    return { id: p.id, name: p.full_name, email: p.email, status: p.status, title: p.job_title || null, org: p.organization_name || null, levels: a.levels, approved: a.approved, is_test: !!p.is_test };
+    // opened: فُتحت رحلته (approvalOf)، به تحصر القاعة أعضاءها فيمن تفتح له بوابة البرنامج (P1-04). وapproved: مستوياته مثبتة
+    return { id: p.id, name: p.full_name, email: p.email, status: p.status, title: p.job_title || null, org: p.organization_name || null, levels: a.levels, opened: a.opened, approved: a.approved, is_test: !!p.is_test };
   });
 }
 

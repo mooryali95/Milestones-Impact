@@ -71,6 +71,8 @@ export const MAIL_TYPES = Object.freeze([
     { category: 'essential', match: [{ category: 'essential' }], gallery: ['org-access'] }),
   T('track-approved', 'participant', 'admission', 'instant', 'اعتماد المستوى والمسار', 'حين تعتمد الإدارة مستواه أو مساره، ومعه رابط الدفع إن لزم.',
     { category: 'journey', match: [{ category: 'journey', subject: /^اعتُمد (مسارك|مستواك)/ }], gallery: ['approved', 'approved-pay'] }),
+  T('level-confirmed', 'participant', 'qualification', 'instant', 'ثبوت المستوى', 'حين يثبت مستواه في الأطر الثلاثة بعد أن بدأ رحلته بمستوى مبدئي، مرة واحدة.',
+    { category: 'journey', topics: ['level-confirmed'], match: [{ topic: 'level-confirmed' }, { category: 'journey', subject: /^ثبت مستواك/ }], gallery: ['level-confirmed'] }),
   T('retake', 'participant', 'admission', 'instant', 'إعادة قياس المستوى', 'حين تطلب الإدارة منه إعادة قياس تحديد المستوى.',
     { category: 'journey', match: [{ category: 'journey', subject: /إعادة قياس/ }], gallery: ['retake'] }),
   T('work-review', 'participant', 'qualification', 'instant', 'ملاحظات العمل والنماذج', 'حين يعيد المستشار عملًا أو نموذجًا بملاحظة. الاعتماد وحده يُكتب في المنصة بلا بريد.',

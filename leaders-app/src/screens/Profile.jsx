@@ -4,6 +4,7 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { PasskeyBanner, PreManager } from './Journey.jsx';
 import { gateDone } from '../gates.js';
+import { opensProvisional } from '../level-state.js';
 import SponsorNote from '../SponsorNote.jsx';
 import MyCalendar from './MyCalendar.jsx';
 import { LeaderPageEditor } from './LeaderPage.jsx';
@@ -270,7 +271,7 @@ export default function Profile({ me, onSaved, onboarding, onCancel }) {
       <form className="card stack" data-tour="profile-form" onSubmit={save} noValidate ref={formRef}>
         <div>
           <h1 style={{ fontSize: 'var(--fs-h3)' }}>{onboarding ? `أهلًا ${p.full_name.split(' ')[0]}، عرّفنا بك` : 'ملفي الشخصي'}</h1>
-          {onboarding && <p className="muted">هذه البيانات تساعد المستشار على فهم سياقك قبل اعتماد مسارك. تستغرق دقيقتين.</p>}
+          {onboarding && <p className="muted">هذه البيانات تساعد المستشار على فهم سياقك{opensProvisional(me) ? '' : ' قبل اعتماد مسارك'}. تستغرق دقيقتين.</p>}
         </div>
 
         <div className="grid2">
