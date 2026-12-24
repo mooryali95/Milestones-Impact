@@ -15,7 +15,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { applyPlan, applyWithRetry, inLedger as ledgerHas } from './migration-tx.mjs';
 import { redactDetail, redactError } from './public-log.mjs';
-import { checksOf, exposures, outputColumns, PERSONAL } from './verify-exposure.mjs';
+import { checksOf, exposures, isReadQuery, outputColumns, PERSONAL } from './verify-exposure.mjs';
 
 const REF = process.env.SUPABASE_PROJECT_REF || 'eormhcupwgwpllhrfxxg';
 const TOKEN = process.env.SUPABASE_ACCESS_TOKEN;
@@ -49,7 +49,7 @@ if (VERIFY) {
   if (!checks.length) { console.error(`لا فحص في ${VERIFY}: كل فحص يبدأ بسطر «-- n) العنوان»`); process.exit(2); }
   let bad = 0, hidden = 0;
   for (const c of checks) {
-    if (!/^(select|with)\b/i.test(c.sql) || /\b(insert|update|delete|drop|alter|create|truncate|grant|revoke)\b/i.test(c.sql)) { console.error(`✗ ${c.title}: ليس استعلام قراءة`); bad++; continue; }
+    if (!isReadQuery(c.sql)) { console.error(`✗ ${c.title}: ليس استعلام قراءة`); bad++; continue; }
     const exposed = exposures(c.sql);
     if (exposed.length) { console.error(`✗ ${c.title}: لم يُشغَّل. ${exposed.join('؛ ')}`); bad++; continue; }
     try {
