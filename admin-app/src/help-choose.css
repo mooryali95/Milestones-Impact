@@ -21,3 +21,6 @@
 .wiz-left { --wl-b: 8px; list-style: none; margin: 0; padding: 0; font-size: var(--fs-sm); line-height: 1.8; }
 .wiz-left li { display: grid; gap: 0; padding: var(--wl-b) 0; border-bottom: 1px solid var(--line-strong); }
 .wiz-left small { font-size: var(--fs-sm); color: var(--ink-mid); }
+
+/* مدة العدد المختار في «برنامج جديد» */
+.hc-note { font-size: var(--fs-sm); line-height: 1.8; color: var(--ink-soft); }

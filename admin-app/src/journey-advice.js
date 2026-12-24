@@ -12,7 +12,7 @@ import { itemMissing } from '../../supabase/functions/leaders-api/cohort-setup.j
 import { wizardBody } from './cohort-hub.js';
 
 const sprintsAr = (n) => countAr(n, 'سبرنت واحد', 'سبرنتان', 'سبرنتات', 'سبرنتًا');
-const weeksAr = (n) => countAr(n, 'أسبوع واحد', 'أسبوعان', 'أسابيع', 'أسبوعًا');
+export const weeksAr = (n) => countAr(n, 'أسبوع واحد', 'أسبوعان', 'أسابيع', 'أسبوعًا');
 /** أسابيع التأهيل لعدد من السبرنتات @param {number} n */
 export const weeksOf = (n) => Math.round((n * SPRINT_DAYS) / 7);
 const lengthAr = (n) => `${sprintsAr(n)} في ${weeksAr(weeksOf(n))}`;

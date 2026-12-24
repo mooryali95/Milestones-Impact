@@ -9,8 +9,8 @@ import { programDiff } from '../../supabase/functions/leaders-api/logic.js';
 export const fx = JSON.parse(readFileSync('leaders-app/src/sprint.fixture.json', 'utf8'));
 export const BASE = process.env.BOARD_BASE || 'http://localhost:4303/';
 
-/** @param {any} page @param {{ width?: number, height?: number, dark?: boolean, board?: any, conflict?: boolean, ready?: boolean, hash?: string, extra?: Record<string, any> }} [o] */
-export async function boardScene(page, { width = 1440, height = 900, dark = false, board = {}, conflict = false, ready = true, hash = '#/leaders/programs/board/pa', extra = {} } = {}) {
+/** @param {any} page @param {{ width?: number, height?: number, dark?: boolean, board?: any, conflict?: boolean, ready?: boolean, hash?: string, tour?: boolean, extra?: Record<string, any> }} [o] */
+export async function boardScene(page, { width = 1440, height = 900, dark = false, board = {}, conflict = false, ready = true, hash = '#/leaders/programs/board/pa', tour = false, extra = {} } = {}) {
   await page.setViewportSize({ width, height: width < 500 ? 844 : height });
   await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
   const st = { calls: [], boards: { pa: { ...boardFixture(fx, board), ready } }, versions: { pa: [] }, programs: [], conflict };
@@ -62,6 +62,8 @@ export async function boardScene(page, { width = 1440, height = 900, dark = fals
   });
   await page.goto(BASE);
   // الوضع الداكن في الإدارة لطبقة الهاتف وحدها، وعلمها لمالك شغّله
+  // الجولة تظهر وحدها أول مرة: كل اختبار غير اختبارها يفتح اللوحة كمن رآها
+  if (!tour) await page.evaluate(() => localStorage.setItem('la.sprint.tour', '1'));
   await page.evaluate((on) => {
     sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin', is_owner: on }, ts: Date.now() }));
     if (on) localStorage.setItem('mi_admin_mobile_ui:a@x', 'on');

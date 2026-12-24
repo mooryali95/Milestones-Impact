@@ -21,6 +21,8 @@ import {
   minutesOf, moveSprint, nearOf, nudge, ofTracksAr, othersChanges, PARTS, patchItem, patchSprint, payloadOf, place, pushHistory, redo, refusal, removeRefusal, removeSprint, sameContent, sessions, setCount, setFor, setSessions, setSettings, signature,
   SPRINT_CAP_SLACK, SPRINT_MAX, sprintName, startHistory, titleOf, TRACK_KEYS, trackOf, toTracksAr, trackView, tracksAr, undo, unitCount, unitPlural, verbOf, VERBS,
 } from '../sprint-board.js';
+import { firstTour, GUIDE_KEY, guideLines, readFlag, sprintLines, tourSteps, writeFlag } from '../sprint-guide.js';
+import { Beside, EachSprint, Tour } from './SprintGuide.jsx';
 import '../sprint-board.css';
 
 const DIMS = Object.entries(SPRINT_DIM_AR);
@@ -118,7 +120,10 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
   const [drag, setDrag] = useState(null);         // { what, to, before } أثناء السحب
   const [typing, setTyping] = useState(false);    // حقل يُكتب فيه الآن: الحفظ متاح والمغادرة محروسة قبل أن يغادر المؤشر الحقل
   const phone = useWide('(max-width: 760px)');
+  const [guide, setGuide] = useState(() => readFlag(GUIDE_KEY));
+  const [tour, setTour] = useState(null);         // { i, auto } أثناء الجولة
   const root = useRef(null);
+  const guideBtn = useRef(null);
 
   const load = useCallback(async () => {
     setBoard(null); setConflict(false);
@@ -139,6 +144,9 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
   const dirty = useMemo(() => !!d && !!ctx && signature(d, ctx) !== saved, [d, ctx, saved]);
   const ro = !canWrite || !board?.ready || !!board?.program?.archived_at;
   useLeaveGuard((dirty || typing) && !ro, confirm);
+  // الجولة تظهر وحدها أول مرة يفتح فيها اللوحة من يحررها، ثم بطلبه وحده
+  const editable = ok && !ro;
+  useEffect(() => { if (editable && firstTour()) setTour({ i: 0, auto: true }); }, [editable]);
   // ما تعرضه اللوحة الآن، لأزرار الرسالة ولوحة المفاتيح: يقرؤون الحال لحظة النقر لا لحظة رسمها
   const cur = useRef({});
   cur.current = { d, ctx, an, h, ro, sheet };
@@ -512,9 +520,13 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
   const libGroups = [['أبواب', lib.reads], ['فصول ونماذج', lib.docs], ['أدوات', lib.labs], ['أُخرج من قبل', lib.gone]].map(([t, l]) => [t, l.filter((x) => hit(x.title))]).filter(([, l]) => l.length);
   const stageList = (list) => <ul>{list.map((s) => <li key={s.key}>{s.title_ar}</li>)}</ul>;
   const editing = sheet?.kind === 'edit' ? itemBy(d, sheet.uid) : null;
+  const say1 = guide ? guideLines(d, an) : {};
+  const steps = tour ? tourSteps(d, phone) : [];
+  const endTour = () => { setTour(null); guideBtn.current?.focus({ preventScroll: true }); guideBtn.current?.parentElement?.scrollIntoView?.({ block: 'nearest' }); };
+  const stop = (at) => steps[tour?.i]?.at === at && <Tour steps={steps} i={tour.i} auto={tour.auto} onStep={(i) => setTour({ i, auto: false })} onClose={endTour} />;
 
   return (
-    <div className="sb" ref={root} data-testid="sprint-board" onInput={(e) => { if (e.target.closest('.sb-in')) setTyping(true); }} onBlur={() => setTyping(false)}>
+    <div className="sb" ref={root} data-testid="sprint-board" data-tour={steps[tour?.i]?.at} onInput={(e) => { if (e.target.closest('.sb-in')) setTyping(true); }} onBlur={() => setTyping(false)}>
       <div className="sb-top">
         <div className="sb-name">
           <button type="button" className="la-link" onClick={onBack}>→ البرامج</button>
@@ -531,6 +543,8 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
         )}
       </div>
 
+      {stop('top')}
+
       {!board.ready && <div className="la-note warn" role="note">{board.message || 'اللوحة للعرض الآن. الحفظ يعمل بعد تطبيق ترحيل القاعدة.'}</div>}
       {board.program.archived_at && <div className="la-note warn" role="note">البرنامج مؤرشف. أعده إلى البرامج الفعالة لتحرره.</div>}
       {conflict && (
@@ -541,16 +555,21 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
         </div>
       )}
 
-      <div className="sb-set">
-        <Stepper testid="sb-count" label={`عدد ال${unitPlural(unit)}`} value={d.sprints.length} min={1} max={SPRINT_MAX} ro={ro} onChange={(n) => count(n)} />
+      <div className={`sb-set${guide ? ' guide' : ''}`}>
+        <Beside line={say1.count}><Stepper testid="sb-count" label={`عدد ال${unitPlural(unit)}`} value={d.sprints.length} min={1} max={SPRINT_MAX} ro={ro} onChange={(n) => count(n)} /></Beside>
         <span className="sb-step" data-testid="sb-span"><span className="sb-k">{tv ? 'مدة هذا المسار' : 'المدة كلها'}</span><b>{spanOf(d, an, view ? trackOf(view) : null)}</b></span>
-        <label className="sb-step"><span className="sb-k">اسم الوحدة</span>
+        <Beside line={say1.unit}><label className="sb-step"><span className="sb-k">اسم الوحدة</span>
           {ro ? <b>{unit}</b> : <select value={unit} onChange={(e) => pickUnit(e.target.value)}>{[...new Set([...SPRINT_UNITS, unit])].map((u) => <option key={u} value={u}>{u}</option>)}<option value="…">اسم آخر…</option></select>}
-        </label>
-        <Stepper testid="sb-cap" label="سقف الساعات" value={cap} min={0.5} max={40} step={0.5} ro={ro} onChange={(v) => commit(setSettings(d, { cap: v }), `صار السقف ${hoursAr(v)} لكل ${unit}.`)} />
-        <Stepper testid="sb-min" label="أقل عدد للمشارك" value={min} min={1} max={SPRINT_MAX} ro={ro} onChange={(v) => commit(setSettings(d, { min: v }), `أقل ما يتلقاه المشارك ${unitCount(v, unit)}.`)} />
+        </label></Beside>
+        <Beside line={say1.cap}><Stepper testid="sb-cap" label="سقف الساعات" value={cap} min={0.5} max={40} step={0.5} ro={ro} onChange={(v) => commit(setSettings(d, { cap: v }), `صار السقف ${hoursAr(v)} لكل ${unit}.`)} /></Beside>
+        <Beside line={say1.min}><Stepper testid="sb-min" label="أقل عدد للمشارك" value={min} min={1} max={SPRINT_MAX} ro={ro} onChange={(v) => commit(setSettings(d, { min: v }), `أقل ما يتلقاه المشارك ${unitCount(v, unit)}.`)} /></Beside>
         {!ro && !auto && <button type="button" className="btn-sm ghost" onClick={() => commit(setSettings(d, { auto: true }), 'عاد التوزيع على المسارات تلقائيًا بالساعات.')}>أعد التوزيع التلقائي على المسارات</button>}
+        <span className="sg-open">
+          <button ref={guideBtn} type="button" className="sg-link" aria-expanded={guide} onClick={() => { setGuide(!guide); writeFlag(GUIDE_KEY, !guide); }}>{guide ? 'أخفِ الشرح' : 'اشرح القرارات'}</button>
+          {!ro && !tour && <button type="button" className="sg-link" onClick={() => setTour({ i: 0, auto: false })}>الجولة</button>}
+        </span>
       </div>
+      {stop('set')}
 
       <View className="sb-view" {...(phone ? {} : { role: 'group', 'aria-label': 'المسار المعروض' })}>
         {phone && <summary>{view ? DIMS.map(([, t], j) => `${t} ${levelAr(view[j])}`).join('، ') : 'اعرض ما يصل مسارًا بعينه'}</summary>}
@@ -565,6 +584,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
             : <>{an.spread.map(([n, k], x) => <span key={n}>{x > 0 && <i aria-hidden="true"> · </i>}{x > 0 || n > 2 ? <b className="big">{n}</b> : <b>{unitCount(n, unit)}</b>} {x === 0 && n > 2 && `${n <= 10 ? unitPlural(unit) : unit} `}{toTracksAr(k)}</span>)}</>}</p>
         </div>
       </View>
+      {stop('view')}
 
       {an.issues.length ? (
         <div className={`sb-iss${an.errors.length ? ' bad' : ''}`} role="region" aria-label="ملاحظات" data-testid="sb-issues">
@@ -574,6 +594,10 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
           {an.issues.length > 2 && <button type="button" className="la-link" aria-expanded={allIssues} onClick={() => setAllIssues(!allIssues)}>{allIssues ? 'أقل' : `و${countAr(an.issues.length - 2, 'ملاحظة أخرى', 'ملاحظتان أخريان', 'ملاحظات أخرى', 'ملاحظة أخرى')}`}</button>}
         </div>
       ) : <p className="sb-good" data-testid="sb-issues">جاهز للنشر: كل باب وفصل في مكان واحد، وساعات كل {unit} ضمن السقف.</p>}
+
+      {stop('iss')}
+      {guide && <EachSprint unit={unit} lines={sprintLines(d)} />}
+      {stop('board')}
 
       <div className={`sb-board${drag ? ' dragging' : ''}`}>
         {!phone && (
