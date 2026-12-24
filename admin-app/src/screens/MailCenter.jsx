@@ -119,7 +119,7 @@ function Trace({ canWrite, isSuper, onPerson }) {
                       <td>{dateTime(e.created_at)}</td>
                       <td>{e.subject || KIND_AR[e.kind] || e.kind}<br /><small className="la-muted">{KIND_AR[e.kind] || e.kind} · {SOURCE_AR[e.source] || e.source}</small></td>
                       <td><span className={`la-chip ${EV_TONE[e.status] || ''}`}>{STATUS_AR[e.status] || e.status}</span></td>
-                      <td>{e.delivery ? <span className={`la-chip ${e.delivery.tone === 'info' ? '' : e.delivery.tone}`}>{e.delivery.label}</span> : <small className="la-muted">{e.status === 'sent' ? (r.delivery_readable ? 'غير متاح' : 'يحتاج مفتاحًا كامل الصلاحية') : '·'}</small>}</td>
+                      <td>{e.delivery ? <span className={`la-chip ${e.delivery.tone === 'info' ? '' : e.delivery.tone}`}>{e.delivery.label}</span> : <small className="la-muted">{e.status === 'sent' ? (r.delivery_readable ? 'غير متاح' : 'لم يُفعَّل') : '·'}</small>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -156,14 +156,22 @@ function QueueBody({ id, onClose }) {
 }
 
 // العناوين المرتدة (mail-delivery.ts): توقف عنها بريد التنبيهات وبقي في المنصة، ورمز الدخول لا يتوقف
-function Bounced({ b, readable, canWrite, busy, onPerson, onRetry }) {
+function Bounced({ b, readable, hook, canWrite, busy, onPerson, onRetry }) {
   return (
     <section className="la-card" data-section="bounced">
       <h3>عناوين مرتدة <small className="la-muted">· {b.items.length}</small></h3>
       <p className="la-muted small">توقف بريد التنبيهات إليها، وتصل أصحابها في المنصة. رموز الدخول ورسائل الحساب والدفع لا تتوقف.</p>
       {!b.ready ? <p className="la-muted">تظهر بعد تطبيق ترحيل حالة التسليم.</p>
-        : !readable ? <p className="la-err" role="note">مفتاح المزوّد لا يقرأ حالة التسليم الآن، فلا يُعرف ما ارتدّ.</p> : null}
-      {b.ready && (b.items.length === 0 ? (readable && <Empty compact title="لا عنوان مرتد" hint="تُقرأ حالة التسليم كل ساعة." />) : (
+        : !readable ? (
+          <details className="la-more small"><summary>حالة التسليم لم تُفعَّل، فلا يُعرف ما ارتدّ. كيف تُفعَّل؟</summary>
+            <ol style={{ listStyle: 'decimal', paddingInlineStart: '1.4em' }}>
+              <li>في لوحة <bdi dir="ltr">Resend</bdi> افتح <bdi dir="ltr">Webhooks</bdi> وأضف هذا العنوان:<br /><code dir="ltr">{hook?.url}</code></li>
+              <li>اختر هذه الأحداث وحدها:<br /><code dir="ltr">{(hook?.events || []).join(', ')}</code></li>
+              <li>انسخ سر التوقيع إلى أسرار الدوال في <bdi dir="ltr">Supabase</bdi> بهذا الاسم:<br /><code dir="ltr">{hook?.secret}</code></li>
+            </ol>
+          </details>
+        ) : <p className="la-muted small">{hook?.last_at ? <>آخر حالة وصلت: {dateTime(hook.last_at)}</> : 'لم تصل حالة أي رسالة بعد.'}</p>}
+      {b.ready && (b.items.length === 0 ? (readable && <Empty compact title="لا عنوان مرتد" hint="يظهر هنا كل عنوان ترتدّ رسالته." />) : (
         <div className="la-table-wrap">
           <table className="la-table">
             <thead><tr><th scope="col">الشخص</th><th scope="col">ما جرى</th><th scope="col">آخر رسالة</th><th scope="col"><span className="sr-only">أفعال</span></th></tr></thead>
@@ -330,7 +338,7 @@ function MailStatus({ canWrite, isSuper, onPerson, tabs }) {
         )}
       </section>
 
-      {d.bounced && <Bounced b={d.bounced} readable={d.provider.readable} canWrite={canWrite !== false} busy={busy} onPerson={onPerson} onRetry={retry} />}
+      {d.bounced && <Bounced b={d.bounced} readable={d.provider.readable || !!d.delivery?.hook} hook={d.delivery} canWrite={canWrite !== false} busy={busy} onPerson={onPerson} onRetry={retry} />}
 
       <div className="la-grid2">
         <section className="la-card">
