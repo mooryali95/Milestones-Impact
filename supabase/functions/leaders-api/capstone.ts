@@ -10,6 +10,7 @@
 import { CHECK_CHAPTERS } from './stuck.js';
 import { draftHidden } from './chapter-phase.js';
 import { cardPendingRef, docResubmitUntil, docReturnRef } from './participant-waiting.js';
+import { withSharedReads } from './batch-reads.ts';
 import { allFor, actionDeadline, audit, closeParticipantWaiting, CONFIG, decidersOf, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, mailLater, sendMail } from './core.ts';
 import { bdi, mailHello, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, openChangeRequestOf, participantPriority } from './participant.ts';
@@ -103,19 +104,25 @@ async function projectFinalOf(p: any, status: string | null): Promise<{ weight: 
 }
 // ── بناء الوثيقة من مصادرها ──
 async function build(p: any) {
-  const { levels, opened, provisional, since } = await levelsOf(p.id);
-  if (!opened) throw new Fail('تُفتح وثيقة مبادرتك بعد اعتماد مسارك', 403, 'locked');
   const scope = p.work_scope || null;
   // النماذج وحقولها بمستوى المحتوى (الموحد في الدفعة المتجانسة)، والمسار والأولوية من قياسه
-  // الإعداد النافذ يُطلب مبكرًا بالتوازي ويُنتظر قبل الفصول: ترتيبها (closing_for) ومعيارها منه. لا يرمي (capstoneSettingsOf يعيد الافتراض)
-  const cfgP = capstoneSettingsOf(p);
-  const content = await contentLevelsFor(p, levels);
-  const key = trackKey(levels);
-  const [models, subs, cap, track] = await Promise.all([
+  // ما لا يعتمد على المستوى يُقرأ معه لا بعده (ب2 من تصور السرعة). الرفض «locked» وحده يرمي هنا: قراءات db تعيد خطأها ولا ترميه،
+  // والإعداد النافذ (capstoneSettingsOf) والبريد (strict=false) لا يرميان
+  const [{ levels, provisional, since, content, track }, models, subs, cap, cfg, own] = await Promise.all([
+    levelsOf(p.id).then(async ({ opened, ...l }) => {
+      if (!opened) throw new Fail('تُفتح وثيقة مبادرتك بعد اعتماد مسارك', 403, 'locked');
+      const key = trackKey(l.levels);
+      const [content, track] = await Promise.all([
+        contentLevelsFor(p, l.levels),
+        key ? db.from('tracks').select('key, title_ar, priority_dimension').eq('key', key).maybeSingle() : Promise.resolve({ data: null }),
+      ]);
+      return { ...l, content, track };
+    }),
     db.from('learning_models').select(MODEL_COLS).not('capstone_sort', 'is', null),
     db.from('model_submissions').select('id, model_id, status, rating, feedback_ar, answers, updated_at, reviewed_at, reviewed_by, submitted_at, review_owner').eq('participant_id', p.id),
     db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle(),
-    key ? db.from('tracks').select('key, title_ar, priority_dimension').eq('key', key).maybeSingle() : Promise.resolve({ data: null }),
+    capstoneSettingsOf(p),
+    ownEmailsOf(p, false),
   ]);
   const by = Object.fromEntries((subs.data || []).map((s: any) => [s.model_id, s]));
   const all = must(models) ?? [];
@@ -128,7 +135,6 @@ async function build(p: any) {
   if ((track as any).data && profile?.title_ar) (track as any).data = { ...(track as any).data, title_ar: profile.title_ar };
   // قاعدة «لا فقد»: فصل كتب فيه المشارك قبل أن يُرفع مستواه يبقى في وثيقته، غير مطلوب
   const kept = answeredModels(subs.data || []);
-  const cfg = await cfgP;
   const mine = capstoneModels(all, content, scope, kept, cfg);
   const charter = mine.find((m: any) => m.key === CHARTER_KEY);
   const charterAnswers = charter ? by[charter.id]?.answers || {} : {};
@@ -155,7 +161,6 @@ async function build(p: any) {
     // موقع الفصل من مستوى الوثيقة للمستشار والمراجع (المرحلة 4): مما حُسب هنا نفسه، لا قاعدة ثانية
     return { model: m, fields, answers, sub, state, closing: isClosingChapter(m.key, lv), chapter: chapterLevel(m, fields, state, content, levels, rubricDef) };
   });
-  const own = await ownEmailsOf(p, false);
   const checks = capstoneChecks({
     // content: الفحص المانع تنبيه لمن مستواه تأسيسي في إطار فصله (blockingFor). blocking: فحوص البرنامج المانعة (م5)
     scope, ownEmails: own, content, blocking: cfg.blocking,
@@ -251,11 +256,16 @@ async function cardDecider(d: any) {
 }
 
 // ── المشارك ──
-export async function get(p: any) {
-  const [d, examples] = await Promise.all([build(p), examplesFor(p)]);
+// القراءة المتطابقة مرة واحدة في الفتح (withSharedReads): دفعة المشارك وإعداد برنامجه كانا يُقرآن مرات في فتح واحد
+export const get = (p: any) => withSharedReads(() => readCapstone(p));
+async function readCapstone(p: any) {
+  // المستقل عن الوثيقة ولا يرمي يُقرأ معها، فيبقى رفض build («locked») أول ما يصل
+  const [d, examples, co, fresh, panel] = await Promise.all([build(p), examplesFor(p),
+    cohortOf(p).catch(() => ({ cohort: null })),
+    unseenNew(p.id).catch(() => ({ chapter: [] as string[], field: [] as string[] })),
+    participantPanelFor(p.id),
+  ]);
   // بوابة البطاقة من إعداد الدفعة (cardGateOf)؛ تعذّر القراءة يعني الأصل provisional
-  const co = await cohortOf(p).catch(() => ({ cohort: null }));
-  const fresh = await unseenNew(p.id).catch(() => ({ chapter: [] as string[], field: [] as string[] }));
   const c = d.capstone;
   const status = c?.status || 'draft';
   const cardSetting = cardGateOf((co as any)?.cohort);
@@ -263,15 +273,25 @@ export async function get(p: any) {
   // مدخلات الزر وقائمة المهام واحدة (submitTasks)، فلا تقول القائمة غير ما يقوله الزر
   const gateIn = gateOf(d, status, card, true);
   const gate = canSubmit(gateIn, d.cfg);
-  const pf = await projectFinalOf(p, status);
-  await closeWaitingIfCapstoneClosed(p);
-  // طلب التعديل المفتوح (المرحلة الثانية): «مطلوب تعديله قبل» بفصوله وملاحظاتها، وما خارجه مقفل
-  const openReq = status === 'returned' ? await openChangeRequestOf(p.id) : null;
   const reqChapters = requestChapters(d.sections);
+  const [pf, , { openReq, sections }, frozen, decider, cardBy, coreState] = await Promise.all([
+    projectFinalOf(p, status),
+    closeWaitingIfCapstoneClosed(p),
+    // طلب التعديل المفتوح (المرحلة الثانية): «مطلوب تعديله قبل» بفصوله وملاحظاتها، وما خارجه مقفل
+    // سلسلة ملاحظات كل فصل (المرحلة 7) بعده وحده، فلا تنتظر بقية القراءات
+    (async () => {
+      const openReq = status === 'returned' ? await openChangeRequestOf(p.id) : null;
+      const sections = await withThreads(d.sections.map(sectionView).map((x: any) => ({ ...x, new: (fresh.chapter || []).includes(x.key), new_fields: (fresh.field || []).filter((k: string) => k.startsWith(`${x.key}.`)).map((k: string) => k.slice(x.key.length + 1)),
+        ...outsideOf(openReq, x.key) })), d.sections.map((x: any) => x.sub), { viewer: 'participant' });
+      return { openReq, sections };
+    })(),
+    finalFrozenOf(p.id),
+    c?.reviewed_at ? decidersOf(DECISION_ACTIONS, [p.id]).then((r) => r[p.id]) : 'advisor',
+    card ? cardDecider(d) : null,
+    status === 'approved' ? coreStateOf(p, c) : null,
+  ]);
   // حالة الوثيقة من المصدر الواحد (capstoneStage): الشارة والمرحلة والسطر والمهلة الواحدة والختم
   const formula = passFormulaOf((co as any)?.cohort);
-  const frozen = await finalFrozenOf(p.id);
-  const decider = c?.reviewed_at ? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id] : 'advisor';
   const canW = canWithdraw(c, d.sections.map((x: any) => ({ reviewed_at: x.sub?.reviewed_at || null })), d.cfg);
   // توقع القرار للمشارك (تقرير خبراء الوثيقة، المرحلة 2): مهلة المراجع من إعداد البرنامج ووقت التقديم، والسطر من capstoneStage
   const stage = stageFor(c, d.cfg, formula, frozen, { canWithdraw: canW, finalUntil: pf.resubmit_until, reviewer: doerAr(decider), reviewDays: d.cfg.review_days_announced, submittedAt: c?.submitted_at || null });
@@ -294,8 +314,7 @@ export async function get(p: any) {
     doc_form: docFormFor({ levels: d.levels, priority: d.priority || null }),
     // «جديد في مستواك» من القاعدة (participant_new_items، track-history.ts): الفصل الجديد، والحقول الجديدة في فصل قائم
     // سلسلة ملاحظات كل فصل (المرحلة 7): الفريق بصفته وحدها، وقبل الترحيل الملاحظة الواحدة (withThreads)
-    sections: await withThreads(d.sections.map(sectionView).map((x: any) => ({ ...x, new: (fresh.chapter || []).includes(x.key), new_fields: (fresh.field || []).filter((k: string) => k.startsWith(`${x.key}.`)).map((k: string) => k.slice(x.key.length + 1)),
-      ...outsideOf(openReq, x.key) })), d.sections.map((x: any) => x.sub), { viewer: 'participant' }),
+    sections,
     change_request: openReq ? changeRequestView(openReq, reqChapters, todayUtc(), 'participant') : null,
     ...(openReq && !chapterOpen(openReq, SUMMARY_CHAPTER.key) ? { summary_outside: true } : {}),
     checks: d.checks, readiness: d.readiness, ready_min: d.cfg.ready_min,
@@ -310,7 +329,7 @@ export async function get(p: any) {
       can_withdraw: canW,
       stage,
       // «اقترح تحديثًا» بعد الاعتماد (المرحلة 4): الزر والشارة وحدهما، بلا رقم نسخة ولا سبب داخلي
-      core_update: status === 'approved' ? participantView(await coreStateOf(p, c)) : null,
+      core_update: status === 'approved' ? participantView(coreState) : null,
       // الملاحظات تصل المشارك فور المراجعة، والدرجات بعد الاعتماد
       review: reviewView(c, status === 'approved', decider), sponsor: sponsorView(c),
     },
@@ -318,7 +337,7 @@ export async function get(p: any) {
     // gate: إعداد الدفعة (cardGateOf)؛ في غير approval تمضي الرحلة ويُعرض للمشارك سطر واحد (cardWaitLineAr)
     // ok: هل تمر البطاقة لتقديم الوثيقة (cardGate، القاعدة نفسها في canSubmit)، تقرؤه الواجهة بـcardPasses فلا تعيد القاعدة
     // by: من قرر في البطاقة المعادة فعلًا (decidersOf على submission.review)، يقرؤه المشارك بالدور وحده
-    card: card ? { state: cardGate(card.status, cardSetting).state, ok: cardGate(card.status, cardSetting).ok, sla: APPROVAL_SLA_AR, gate: cardSetting, wait_line: cardWaitLineAr(cardSetting), bound: card.bound, by: await cardDecider(d) } : null,
+    card: card ? { state: cardGate(card.status, cardSetting).state, ok: cardGate(card.status, cardSetting).ok, sla: APPROVAL_SLA_AR, gate: cardSetting, wait_line: cardWaitLineAr(cardSetting), bound: card.bound, by: cardBy } : null,
     // قرار رمز التحقق في المعتمدة (المرحلة 33): مفتاح القائد، ومعطل حين يقرر فريق البرنامج أو لا بصمة مجمدة
     qr_state: qrStateFor(c),
     can_submit: gate.ok, blocker: gate.ok ? null : gate.reason,
@@ -333,7 +352,7 @@ export async function get(p: any) {
     // المبادرات المحلولة كما يضبطها المالك (examplesFor): أي القطاعات تُعرض، والوثيقة الكاملة أم لا
     examples,
     // لجنة التحكيم (المرحلة الرابعة): حالة واحدة بلا هوية محكّم ولا عدد (participantPanelView)؛ null بلا لجنة فلا يتغير شيء
-    panel: await participantPanelFor(p.id),
+    panel,
   };
 }
 

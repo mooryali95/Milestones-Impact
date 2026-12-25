@@ -96,7 +96,7 @@ describe('خطة التطوير موصولة بالقياس والمتابعة',
     expect(h.line_ar).not.toMatch(/\d/);
     expect(devPlanHint({ impact: { knowledge: 50 } })).toBeNull();
     expect(DEV_PLAN_FIELD).toEqual({ chapter: 'development-plan', field: 'competencies' });
-    expect(read('supabase/functions/leaders-api/participant.ts')).toMatch(/m\.key === DEV_PLAN_FIELD\.chapter \? \{ dev_hint: await devPlanHintFor\(p\.id\) \}/);
+    expect(read('supabase/functions/leaders-api/participant.ts')).toMatch(/m\.key === DEV_PLAN_FIELD\.chapter \? devPlanHintFor\(p\.id\) : null[\s\S]*m\.key === DEV_PLAN_FIELD\.chapter \? \{ dev_hint: devHint \}/);
     expect(read('leaders-app/src/screens/Models.jsx')).toMatch(/data-testid="dev-hint"/);
   });
   it('سطر الممارسة في نقطتي المراجعة وحدهما، واختياري، ومقصوص بسقفه', () => {
