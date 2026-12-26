@@ -39,7 +39,7 @@ function Months({ f, today }) {
   );
 }
 
-export function BoardHead({ programs, cohorts, split, today, canWrite, onCohort, onProgram, how, onHow, notes }) {
+export function BoardHead({ programs, cohorts, split, today, canWrite, onCohort, onProgram, how, onHow, onDemo, notes }) {
   const f = monthsFigure(split.current, today);
   const act = !canWrite ? null : programs ? <button type="button" className="stg-go" onClick={onCohort}>أنشئ دفعة</button> : <button type="button" className="stg-go" onClick={onProgram}>أنشئ برنامجًا</button>;
   return (
@@ -48,6 +48,7 @@ export function BoardHead({ programs, cohorts, split, today, canWrite, onCohort,
       links={<>
         {canWrite && programs > 0 && <button type="button" onClick={onProgram}>برنامج جديد</button>}
         {onHow && <button type="button" aria-expanded={how} aria-controls="pg-how" onClick={onHow}>كيف تعمل المنظومة</button>}
+        <button type="button" onClick={onDemo}>شاهد كيف تُبنى رحلة</button>
       </>} />
   );
 }
@@ -196,8 +197,8 @@ export function ProgramRows({ list, cohorts, canWrite, open, onOpen, on, menu, r
   );
 }
 
-export function NoPrograms({ onNew }) {
-  return <Empty compact title="لا برامج فعالة" hint="البرنامج يحدد المراحل والمتطلبات التي يمر بها القائد.">{onNew && <button className="stg-act" type="button" onClick={onNew}>أنشئ برنامجًا</button>}</Empty>;
+export function NoPrograms({ onNew, onDemo }) {
+  return <Empty compact title="لا برامج فعالة" hint="البرنامج يحدد المراحل والمتطلبات التي يمر بها القائد.">{onNew && <button className="stg-act" type="button" onClick={onNew}>أنشئ برنامجًا</button>}{onDemo && <button className="stg-act" type="button" onClick={onDemo}>شاهد كيف تُبنى رحلة</button>}</Empty>;
 }
 
 /** ما بقي قبل الدفعة القادمة: بنود جاهزيتها نفسها، الناقص أولًا وفعله بجانبه */
