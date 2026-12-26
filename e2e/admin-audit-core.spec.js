@@ -75,7 +75,7 @@ for (const width of [1024, 1280, 1366]) {
     await tab(page, 'القياس والأثر').click();
     const lc = page.locator('section.lc');
     await lc.getByRole('button', { name: /^تحويل المشروع إلى أثر/ }).click();
-    await lc.locator('#lc-det-impact').getByRole('button', { name: '+ ملاحظة' }).click();
+    await lc.locator('#lc-det-impact').getByRole('button', { name: 'أضف ملاحظة' }).click();
     await expect(page.getByLabel('ملاحظة تحويل المشروع إلى أثر')).toBeVisible();
     const over = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(await over()).toBeLessThanOrEqual(0);

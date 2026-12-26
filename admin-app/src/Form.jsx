@@ -31,7 +31,7 @@ export const toLocal = (iso) => {
 
 // حقل داخل قسم مطوي (details) يُفتح قسمه قبل تركيزه، فلا يبقى الخطأ أو الحقل المطلوب مخفيًا
 const openFold = (el) => { const d = el?.closest?.('details'); if (d) d.open = true; };
-export default function Form({ title, fields, values = {}, onSave, onDelete, onClose, notes = null, confirmSave = null, confirmDelete = null, saveLabel = 'حفظ', focusField = null, panel = false, groups = null, lead = null }) {
+export default function Form({ title, fields, values = {}, onSave, onDelete, onClose, notes = null, confirmSave = null, confirmDelete = null, saveLabel = 'حفظ', focusField = null, panel = false, groups = null, lead = null, className = '' }) {
   const { confirm } = useUI();
   const [start] = useState(() => Object.fromEntries(fields.map((f) => [f.name,
     f.type === 'check' ? !!values[f.name]
@@ -181,7 +181,7 @@ export default function Form({ title, fields, values = {}, onSave, onDelete, onC
         };
   return (
     <div className={`mid-ov${panel ? ' j-panel-ov' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <form className={`la-form mi-form${panel ? ' j-panel' : ''}`} role="dialog" aria-modal="true" aria-label={title} onSubmit={submit}>
+      <form className={`la-form mi-form${panel ? ' j-panel' : ''}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-label={title} onSubmit={submit}>
         <h3>{title}</h3>
         {lead && <p className="la-muted j-panel-lead">{lead}</p>}
         {!groups ? fields.filter((f) => !f.show || f.show(v)).map(field) : (<>

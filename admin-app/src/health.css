@@ -13,7 +13,7 @@
 .hx-days { display: flex; gap: var(--g-day); height: var(--h-day); }
 .hx-days i { flex: 1 1 0; }
 .hx-pg :is(.hx-days, .hx-key) i { background: var(--brand-line-strong); }
-.hx-pg :is(.hx-days, .hx-key) i.is-ok { background: color-mix(in srgb, var(--brand-teal) 40%, var(--brand-cream-faint)); }
+.hx-pg :is(.hx-days, .hx-key) i.is-ok { background: color-mix(in srgb, var(--brand-muted) 72%, var(--brand-cream-faint)); }
 .hx-pg :is(.hx-days, .hx-key) i.is-warn { background: var(--brand-gold); }
 .hx-pg :is(.hx-days, .hx-key) i.is-bad { background: var(--st-bad-fill); }
 .hx-clean { text-align: end; white-space: nowrap; }

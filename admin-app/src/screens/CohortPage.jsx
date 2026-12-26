@@ -340,6 +340,8 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, versio
   // دفعة لم تعمل بعد وفي إعدادها نقص: ما بقي منه هو المتابعة نفسها
   const early = missing > 0 && (!members || !!wait);
   const act = mainAct({ missing, pending: Number(c.pending_approval) || 0, members, started: !wait, focus, canWrite, max: BULK_MAX });
+  // «الفريق» و«الرحلة» لكل منهما فعله الذهبي في ورقته (cohort-page.css)، ففعل الرأس فيهما نص. وفريق الدفعة المفتوحة لا يُضاف إليه
+  const ownGold = tab === 'journey' || (tab === 'team' && !c.is_default);
   const run = () => (act.key === 'setup' ? top('setup') : act.key === 'approve' ? leaving(on.approve)() : setNudge(act.ids));
   const org = c.is_default ? 'من ليس له جهة' : orgName(c.organization_id) || 'أفراد';
   const span = [dayOnly(c.starts_on), dayOnly(c.ends_on || c.line?.end)].filter(Boolean);
@@ -352,7 +354,8 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, versio
       <Stage title="ملف الدفعة" className="co-stage" brief={tab !== 'now'} back={{ label: 'البرامج والدفعات', onClick: leaving(onBack) }} aria="cohort" tabsLabel="أقسام ملف الدفعة" tabs={tabs} on={tab} onTab={(k) => openTab(k)}
         say={c.name} fig={path.length > 0 && <Path list={path} onStage={(k) => top('follow', k)} />}
         sub={<>{kind === 'org' && on.org ? <button type="button" className="stg-in-link" onClick={leaving(on.org)}>{org}</button> : org}، {members ? peopleAr(members) : 'لا أحد فيها بعد'}{span.length > 0 && <>، <span className="co-span">من {span.join(' إلى ')}</span></>}{!canWrite && '، عرض فقط'}</>}
-        act={act && <button type="button" className="stg-go" onClick={run}>{act.label}</button>}
+        act={act && !ownGold && <button type="button" className="stg-go" onClick={run}>{act.label}</button>}
+        act2={act && ownGold && <button type="button" className="stg-go2" onClick={run}>{act.label}</button>}
         links={<>
           {link && <button type="button" onClick={() => copy(link, 'نُسخ رابط التسجيل')}>انسخ رابط التسجيل</button>}
           {canWrite && <button type="button" onClick={on.edit}>حرّر الدفعة</button>}

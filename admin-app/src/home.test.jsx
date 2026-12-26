@@ -43,6 +43,11 @@ describe('منطق الرئيسية', () => {
     expect([1, 2, 5, 11, 30, 100, 103].map((n) => H.waitingAr(n))).toEqual(['قرار واحد ينتظرك', 'قراران ينتظرانك', '5 قرارات تنتظرك', '11 قرارًا ينتظرك', '30 قرارًا ينتظرك', '100 قرار ينتظرك', '103 قرارات تنتظرك']);
     expect([1, 2, 9, 12].map(H.stuckAr)).toEqual(['مشارك واحد توقف', 'مشاركان توقفا', '9 مشاركين توقفوا', '12 مشاركًا توقفوا']);
   });
+  it('طلبات التواصل سطر واحد: ما ينتظر وما تأخر منه، ووجهته ما تأخر إن وُجد', () => {
+    expect([[1, 0], [2, 0], [1, 1], [2, 2], [2, 1], [5, 2], [12, 4]].map(([n, l]) => H.contactsAr(n, l))).toEqual(['طلب تواصل ينتظر الرد', 'طلبا تواصل ينتظران الرد', 'طلب تواصل تأخر الرد عليه', 'طلبا تواصل تأخر الرد عليهما', 'طلبا تواصل، واحد تأخر', '5 طلبات تواصل، اثنان تأخرا', '12 طلب تواصل، 4 تأخرت']);
+    expect([H.repliesAr(2, 1), H.repliesAr(1, 1), H.repliesAr(3)]).toEqual([['طلبان', 'واحد تأخر الرد عليه'], ['طلب واحد', 'تأخر الرد عليه'], ['3 طلبات تنتظر الرد', '']]);
+    expect([H.contactsHref(1), H.contactsHref(0), H.contactsAct(1, 0, true), H.contactsAct(3, 1, false)]).toEqual(['#/contacts?late=1', '#/contacts?status=open&late=0', 'رد عليه', 'اعرضها']);
+  });
   it('الاعتماد الجماعي: بلا وعد حين لا جاهز، وبلا عدد حين تعذّرت المعاينة', () => {
     expect(H.bulkLabelAr({ ready: 0, held: 3 }, ['a'])).toBe('');
     expect(H.bulkLabelAr(null, ['a'])).toBe('اعتمد الجاهزين معًا');
@@ -98,11 +103,13 @@ describe('الرئيسية', () => {
   it('المتوقفون وطلبات التواصل في «انتبه إلى»، والعاجل قبلهم', async () => {
     reply['admin.scorecard'] = { success: true, cohorts: [], stuck: [], stuck_total: 9 };
     reply['admin.today'] = { success: true, alerts: [{ key: 'x', kind: 'session', severity: 'bad', text: 'جلسة الغد بلا خبير', target: { tab: 'activities' } }] };
-    await mount({ pending: { contacts: 2 } });
+    await mount({ pending: { contacts: 1, contactsLate: 1 } });
     const li = [...host.querySelectorAll('.home-att li')];
     expect(li[0].textContent).toContain('عاجل: جلسة الغد بلا خبير');
     expect(li.find((x) => x.dataset.key === 'stuck').querySelector('a').getAttribute('href')).toBe('#/leaders/stuck');
-    expect(li.find((x) => x.dataset.key === 'contacts').textContent).toBe('طلبا تواصل ينتظران الردرد عليهما');
+    expect(li.find((x) => x.dataset.key === 'contacts').textContent).toBe('طلبا تواصل، واحد تأخررد الآن');
+    expect(li.filter((x) => /^contacts/.test(x.dataset.key))).toHaveLength(1);
+    expect(host.textContent).not.toContain('مصفوفة التأثير');
     for (const x of li) expect(x.querySelectorAll('a')).toHaveLength(1);
     expect(host.textContent).not.toContain('افتح افتحه');
   });

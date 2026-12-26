@@ -19,7 +19,7 @@
 .ml-pg .la-err { margin: var(--s3) 0; padding: 0; border-radius: 0; background: none; font-size: var(--fs-md); }
 .ml-pg :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { box-sizing: border-box; min-height: var(--s-tap); max-width: 100%; padding-block: 0; padding-inline-start: 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; color: inherit; font-family: inherit; font-size: var(--fs-body); }
 .ml-pg :is(input, select, textarea):focus { border-bottom-color: var(--brand-gold); }
-.ml-pg :is([type="checkbox"], [type="radio"]) { flex: none; width: var(--s5); height: var(--s5); margin: 0; accent-color: var(--brand-graphite); }
+.ml-pg :is([type="checkbox"], [type="radio"]) { flex: none; width: var(--s5); height: var(--s5); margin: 0; accent-color: var(--ui-text-graphite); }
 .ml-pg .ml-frame { display: block; width: 100%; height: var(--h-frame); margin: var(--s4) 0; border: 0; border-top: 1px solid var(--s-rule); border-bottom: 1px solid var(--s-rule); background: var(--brand-bg-alt); }
 .ml-how { margin-top: var(--s4); color: var(--brand-muted); max-width: 78ch; }
 .ml-how.ml-log { max-width: none; margin-top: var(--s6); }

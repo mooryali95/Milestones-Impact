@@ -70,6 +70,24 @@ test('الهاتف 390: قوائم الرأس داخل الشاشة، والتح
   expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(390);
   await page.keyboard.press('Escape');
   await page.getByLabel('تحديد عمر العلي').check();
-  await expect(page.getByRole('button', { name: 'ابدأ بمن ينتظرك' })).toHaveCount(0);
+  // الذهبي في شريط المحددين وحده، وفعل المشهد يبقى نصًا في مكانه
+  await expect(page.locator('.dy-dock .stg-go')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ابدأ بمن ينتظرك' })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test('الهاتف الضيق 320: شريط المحددين كله داخل الشاشة، والقائمة لا تقفز عند أول تحديد، وآخر سطر فوق الشريط', async ({ page }) => {
+  await open(page, { size: { width: 320, height: 760 } });
+  const top = () => rows(page).first().evaluate((e) => Math.round(e.getBoundingClientRect().y + window.scrollY));
+  const before = await top();
+  await page.getByLabel('تحديد عمر العلي').check();
+  await page.getByLabel('تحديد ماجد الحربي').check();
+  await expect(page.locator('.dy-dock')).toBeVisible();
+  await expect.poll(top).toBe(before);
+  await expect.poll(() => page.locator('.dy-dock button:visible').evaluateAll((all) => all.filter((b) => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > window.innerWidth; }).length)).toBe(0);
+  await expect.poll(() => page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const last = [...document.querySelectorAll('tr[data-pid]')].at(-1).getBoundingClientRect().bottom;
+    return last <= document.querySelector('.dy-dock').getBoundingClientRect().top;
+  })).toBe(true);
 });

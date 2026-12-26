@@ -1,0 +1,117 @@
+/* صفحات العمل اليومي (Daily.jsx، اعتماد المالك 2026-12-26): أسطر بلا بطاقات ولا إطارات، أولها كم مضى، وشريط محددين داكن
+   أسفل الشاشة، ونافذة ورقة واحدة. الألوان رموز، والمقاسات خصائص هنا */
+:is(.dy, .dy-dock, .dy-ov, .dy-form) {
+  --y1: 4px; --y2: 8px; --y3: 12px; --y4: 16px; --y5: 22px; --y6: 26px; --y7: 30px; --y8: 38px; --y-tap: 44px; --y-page: 60px; --y-page-sm: 36px;
+  --y-day: 34px; --y-word: 22px; --y-name: 17px; --y-title: 28px; --y-days-w: 104px;
+  --y-hair: color-mix(in srgb, var(--ui-text-graphite) 9%, transparent); --y-rule: color-mix(in srgb, var(--ui-text-graphite) 15%, transparent);
+}
+
+/* ── سطر الأدوات: اختيار وتحديد وبحث في سطر واحد ── */
+.dy-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--y7); min-height: 52px; border-bottom: 1px solid var(--y-rule); font-size: var(--fs-md); }
+.dy-bar > .dy-end, .dy-dlg footer .dy-end { margin-inline-start: auto; }
+.dy-sel { position: relative; display: inline-flex; align-items: center; max-width: 100%; }
+.dy-sel select { appearance: none; field-sizing: content; min-height: var(--y-tap); max-width: 100%; padding: 0; padding-inline-end: var(--y5); border: 0; border-radius: 0; background: none; color: var(--ui-text-graphite); font: inherit; text-overflow: ellipsis; cursor: pointer; }
+.dy-sel::after { content: ''; position: absolute; inset-inline-end: 5px; inset-block-start: calc(50% - 5px); width: 6px; height: 6px; border: solid var(--brand-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
+.dy-sel.on select { font-weight: 600; }
+.dy-pick { display: inline-flex; align-items: center; gap: var(--y3); min-height: var(--y-tap); cursor: pointer; }
+.dy-pick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--ui-text-graphite); }
+
+/* ── القسم وأسطره ── */
+.dy h2.dy-h { display: flex; align-items: baseline; gap: var(--y3); margin: var(--y7) 0 var(--y1); font-size: var(--fs-title); font-weight: 600; }
+.dy-h b { font-weight: 300; color: var(--brand-muted); }
+.dy-h.is-late b { color: var(--st-bad); }
+.dy-list { margin: 0; padding: 0; list-style: none; }
+.dy-list > li { position: relative; display: grid; align-items: center; gap: 0 var(--y6); min-height: 72px; padding: var(--y2) 0; box-sizing: border-box; border-bottom: 1px solid var(--y-hair); }
+.dy-list > li:last-child { border-bottom: 0; }
+.dy-d { display: flex; align-items: baseline; gap: var(--y2); margin: 0; font-size: var(--y-day); font-weight: 200; line-height: 1.15; color: var(--ui-text-graphite); white-space: nowrap; }
+.dy-d.is-word { font-size: var(--y-word); font-weight: 300; }
+.dy-d small { font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); }
+.is-late > .dy-d, .is-late > * > .dy-d { color: var(--st-bad); }
+.dy-n { margin: 0; font-size: var(--y-name); font-weight: 600; line-height: 1.55; color: var(--ui-text-graphite); overflow-wrap: anywhere; }
+.dy-n :is(button, a) { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; text-decoration: none; cursor: pointer; }
+.dy-n :is(button, a):hover { color: var(--brand-gold-deep); }
+.dy-w { margin: 0; color: var(--brand-ink-text); overflow-wrap: anywhere; }
+.dy-s { margin: 0; color: var(--brand-muted); font-size: var(--fs-md); overflow-wrap: anywhere; }
+.dy-s.is-late, .dy-s .is-late { color: var(--st-bad); }
+.dy-warn { color: var(--brand-gold-deep); }
+.dy-a { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 var(--y5); }
+.dy-a > * { white-space: nowrap; }
+.dy-list > li > .dy-full { grid-column: 1 / -1; }
+
+/* ── شريط المحددين ── */
+.dy-dock { position: fixed; z-index: 60; inset-block-end: 0; inset-inline: 0; display: flex; align-items: center; gap: 0 var(--y7); min-height: 76px; padding: 0 var(--y-page); box-sizing: border-box; background: var(--brand-graphite); color: var(--ui-on-fill); font-size: var(--fs-md); }
+.dy-dock > * { white-space: nowrap; }
+.dy-dock-n b { font-size: var(--y-title); font-weight: 200; }
+.dy-dock-n small { color: var(--brand-mist-dark); font-size: var(--fs-sm); }
+.dy-dock button:not(.stg-go) { min-height: var(--y-tap); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.dy-dock button:not(.stg-go):hover:not(:disabled) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 7px; }
+.dy-dock button:disabled { opacity: .55; cursor: default; }
+.dy-dock .stg-go { flex: none; }
+.dy-dock :focus-visible { outline: 2px solid var(--brand-white); outline-offset: 2px; }
+.dy-dock .dy-clear { margin-inline-start: auto; color: var(--brand-mist-dark); }
+.dy-dock-more { position: relative; }
+.dy-more-btn { display: inline-flex; align-items: center; gap: var(--y3); }
+.dy-more-btn::after { content: ''; width: 6px; height: 6px; border: solid var(--brand-mist-dark); border-width: 1.5px 0 0 1.5px; transform: translateY(2px) rotate(45deg); }
+.dy-menu { position: absolute; inset-block-end: calc(100% + 16px); inset-inline-start: calc(var(--y5) * -1); display: grid; min-width: 240px; max-height: 60vh; overflow-y: auto; padding: var(--y3) var(--y5); box-sizing: border-box; background: var(--brand-night); }
+.dy-menu[hidden] { display: none; }
+.dy-dock .dy-menu button { text-align: start; }
+/* الذهبي واحد: ذهبي الشريط يحل محل ذهبي المشهد، ولا يغطي الشريط آخر الصفحة ولا الرسالة العابرة */
+#screen-dashboard:has(.dy-dock) .stg .stg-acts .stg-go { display: none; }
+#screen-dashboard:has(.dy-dock) .dash-body { --y-dock: calc(var(--dock-h, 76px) + 20px); padding-bottom: var(--y-dock); }
+@media (min-width: 721px) { body:has(.dy-dock) .toast { bottom: calc(var(--dock-h, 76px) + 20px); } }
+
+/* ── النافذة ── */
+.mid-ov.dy-ov { background: rgba(var(--rgb-061e2c), .62); backdrop-filter: none; }
+.dy-dlg { display: flex; flex-direction: column; width: min(560px, 100%); max-height: calc(100dvh - 48px); box-sizing: border-box; overflow: hidden; background: var(--brand-cream-faint); color: var(--brand-ink-text); font-size: var(--fs-md); line-height: 1.7; }
+.dy-dlg.is-wide { width: min(760px, 100%); }
+.dy-dlg-in { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--y8) var(--y8) var(--y5); }
+.dy-dlg h2 { margin: 0; font-size: var(--y-title); font-weight: 300; line-height: 1.5; color: var(--ui-text-graphite); text-wrap: balance; }
+.dy-dlg h3 { margin: var(--y6) 0 0; font-size: var(--fs-body); font-weight: 600; color: var(--ui-text-graphite); }
+.dy-dlg p { margin: 0; }
+.dy-dlg ul { margin: var(--y4) 0 0; padding: 0; list-style: none; }
+.dy-dlg h3 + ul { margin-top: var(--y1); }
+.dy-dlg li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--y5); min-height: 62px; padding: var(--y2) 0; box-sizing: border-box; border-top: 1px solid var(--y-hair); }
+.dy-dlg footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--y1) var(--y6); flex: none; padding: var(--y4) var(--y8) var(--y6); border-top: 1px solid var(--y-rule); }
+.dy-dlg footer > .act-err { flex: 1 1 100%; }
+.dy-gold { min-height: 48px; padding: 0 var(--y7); border: 0; border-radius: 0; background: var(--brand-copper); color: var(--brand-night); font: inherit; font-size: var(--fs-body); font-weight: 600; cursor: pointer; }
+.dy-gold:disabled { opacity: .55; cursor: default; }
+.dy-txt { min-height: var(--y-tap); padding: 0; border: 0; background: none; color: var(--brand-muted); font: inherit; cursor: pointer; text-align: start; }
+.dy-txt.is-do { color: var(--brand-gold-deep); font-weight: 600; }
+.dy-txt:hover:not(:disabled) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+.dy-txt:disabled { opacity: .55; cursor: default; }
+/* حقول النافذة: تسمية فوق خط واحد، بلا صندوق */
+.dy-dlg .dy-field { display: grid; gap: var(--y1); margin-top: var(--y5); color: var(--brand-muted); }
+.dy-dlg .dy-field :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { width: 100%; min-height: var(--y-tap); padding: var(--y2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; color: var(--brand-ink-text); font: inherit; font-size: var(--fs-body); }
+
+/* ── نماذج قائمة قبل هذا الشكل (‎.mi-form.dy-form‎): الورقة والعنوان والأزرار نفسها بلا تغيير بنيتها ── */
+.dash-body .mi-form.dy-form { border-radius: 0; box-shadow: none; background: var(--brand-cream-faint); color: var(--brand-ink-text); }
+.mi-form.dy-form > :is(h2, h3):first-child { font-size: var(--y-title); font-weight: 300; line-height: 1.5; color: var(--ui-text-graphite); }
+.mi-form.dy-form .btn-sm { min-height: var(--y-tap); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
+.mi-form.dy-form .btn-sm.primary { padding: 0 var(--y7); background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); }
+.mi-form.dy-form .btn-sm:disabled { opacity: .55; }
+
+@media (min-width: 1100px) { .dy-dock { inset-inline-start: var(--side-w); } }
+@media (max-width: 1240px) { .dy-dock { padding: 0 var(--y-page-sm); } }
+@media (max-width: 820px) {
+  .dy-dock { gap: 0 var(--y4); min-height: 68px; padding: var(--y1) var(--y5); }
+  .dy-dock .stg-go { min-height: var(--y-tap); padding: 0 var(--y4); font-size: var(--fs-md); }
+  /* فعل المشهد يبقى في مكانه نصًا بلا ذهب: لا تقفز القائمة تحت الإصبع عند أول تحديد */
+  #screen-dashboard:has(.dy-dock) .stg .stg-acts .stg-go { display: inline-flex; background: none; color: var(--brand-copper); }
+  .dy-dock-more { position: static; }
+  .dy-menu { inset-inline: 0; inset-block-end: 100%; }
+  .dy-d { display: block; font-size: var(--y7); }
+  .dy-d small { display: block; }
+}
+@media (max-width: 640px) {
+  /* الشاشة الضيقة: ما لا يتسع له السطر ينزل تحته ولا يُقص */
+  .dy-dock { flex-wrap: wrap; }
+  .mid-ov.dy-ov { padding: 0; align-items: flex-end; }
+  .dy-dlg { width: 100%; max-height: 92dvh; }
+  .dy-dlg-in { padding: var(--y6) var(--y5) var(--y4); }
+  .dy-dlg footer { padding: var(--y3) var(--y5) calc(var(--y4) + env(safe-area-inset-bottom)); }
+  .dy-list > li { padding: var(--y3) 0; }
+  .dy-bar { gap: 0 var(--y5); }
+  /* الاسم سطر واحد، ومساحة لمسه أوسع منه بلا أن يتحرك شيء */
+  .dy-n :is(button, a) { position: relative; }
+  .dy-n :is(button, a)::after { content: ''; position: absolute; inset: -9px 0; }
+}

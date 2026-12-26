@@ -78,12 +78,14 @@ describe('التقييم الختامي', () => {
   let rec;
   const Card = () => <FinalEvalCard participantId="p1" canWrite />;
   const cell = () => host.querySelector('[aria-label="قيمة معدلة لـالكتاب"]');
+  const edit = (name) => click(host.querySelector(`[aria-label="عدّل: ${name}"]`));
   beforeEach(() => {
     rec = { status: 'draft', adjust: { components: {} } };
     reply['admin.final-eval'] = () => ({ success: true, program: { name: 'ب' }, record: rec, live, approval: { yes: 0, need: 1 }, can_withdraw: true });
   });
   it('التعديل غير المحفوظ يعود بعد مغادرة التبويب، والحفظ يعتمد ما في الخادم', async () => {
     await show(<Card />);
+    await edit('الكتاب');
     await type(cell(), '88');
     await again(<Card />);
     expect(cell().value).toBe('88');
@@ -98,6 +100,7 @@ describe('التقييم الختامي', () => {
   it('تعذّر الرفع يبقى بجوار الأزرار والتعديل مكانه، والسحب يرسل ما رُفع لا مسودة قديمة', async () => {
     reply['admin.final-eval-save'] = () => ({ success: false, message: 'التعليل قصير' });
     await show(<Card />);
+    await edit('الكتاب');
     await type(cell(), '88');
     await click(btn('ارفع للاعتماد'));
     expect(host.querySelector('.act-err').textContent).toBe('لم يُحفظ: التعليل قصير');
@@ -111,9 +114,25 @@ describe('التقييم الختامي', () => {
   });
   it('الدرجة النهائية باسمها وحده، وشرحها سطر تحتها مربوط بها', async () => {
     await show(<Card />);
+    await edit('الدرجة النهائية');
     const f = document.getElementById(host.querySelector('[aria-describedby="fin-score-hint"]').getAttribute('aria-describedby'));
     expect(f.textContent).toContain('فرق فوق 15');
     expect(f.parentElement.querySelector('span').textContent).toBe('الدرجة النهائية');
+  });
+  it('سطر لكل مكوّن بلا حقول حتى «عدّل»، والقرار المخالف يفتح تعليله وملاحظته الإلزامية', async () => {
+    await show(<Card />);
+    expect(host.querySelectorAll('.fe input, .fe select, .fe textarea')).toHaveLength(0);
+    expect(host.querySelector('.fe-row').textContent).toMatch(/الكتاب.*70%.*وزنه 20.*قرأ/);
+    await edit('القرار');
+    await type(host.querySelector('.fe select'), 'fail');
+    expect(host.querySelector('.fe').textContent).toContain('إلزامي: يخالف المقترح');
+    expect(host.querySelector('.fe textarea').getAttribute('aria-required')).toBe('true');
+    expect(host.querySelectorAll('.stg-go')).toHaveLength(0);
+  });
+  it('من لا يكتب يقرأ الأسطر بلا «عدّل» ولا حفظ', async () => {
+    await show(<FinalEvalCard participantId="p1" canWrite={false} />);
+    expect(host.querySelectorAll('.fe-row')).toHaveLength(1);
+    expect(btn('عدّل', host)).toBeUndefined(); expect(btn('حفظ مسودة', host)).toBeUndefined();
   });
 });
 
@@ -246,7 +265,7 @@ describe('أنماط الهاتف', () => {
   const css = (f) => readFileSync(resolve(__dirname, f), 'utf8');
   it('مقارنة الحسابين خارج قاعدة الجداول العريضة، وعمودا الحسابين متساويان', () => {
     expect(css('mobile-ui.css')).toMatch(/table:not\([^)]*\.dup-table[^)]*\) \{ min-width: max-content; \}/);
-    expect(css('people.css')).toMatch(/\.dup-table \{ table-layout: fixed;/);
+    expect(css('leaders-admin.css')).toMatch(/\.dup-table \{ table-layout: fixed;/);
   });
   it('حقل ربط الحساب لا يفيض، وصف الفصل كله هدف لمس', () => {
     expect(css('person-stage.css')).toMatch(/\.pf-link-form input \{ flex: 1 1 100%; inline-size: 100%; min-inline-size: 0;/);

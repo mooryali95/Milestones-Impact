@@ -46,12 +46,15 @@ for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 90
     const srv = server();
     await open(page, srv);
     const li = page.locator('.cps-secs li[data-chapter="problem"]');
-    const ensureOpen = async () => { if (!(await li.locator('details').evaluate((d) => d.open))) await li.locator('summary').click(); };
-    await ensureOpen();
-    await li.getByTestId('note-edit').click();
-    await li.locator('textarea').fill('وضّح من يتأثر بالمشكلة');
-    await li.getByTestId('note-save').click();
-    await ensureOpen();
+    // الملاحظة الأولى من القارئ، وما بعدها من «الملاحظات» في سطر الفصل
+    await li.getByTestId('chapter-read').click();
+    const reader = page.getByTestId('chapter-reader');
+    await reader.getByTestId('note-edit').click();
+    await reader.locator('textarea').fill('وضّح من يتأثر بالمشكلة');
+    await reader.getByTestId('note-save').click();
+    await expect(reader.getByTestId('chapter-thread')).toContainText('وضّح من يتأثر بالمشكلة');
+    await reader.getByTestId('reader-close').click();
+    await li.getByTestId('chapter-notes').click();
     const thread = li.getByTestId('chapter-thread');
     await expect(thread).toContainText('وضّح من يتأثر بالمشكلة');
     await expect(thread.getByTestId('thread-reply-item')).toContainText('المشارك');

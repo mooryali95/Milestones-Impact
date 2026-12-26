@@ -4,6 +4,7 @@
 // التبويبات وأرقامها والتبويب الافتتاحي والإجراء الأهم. الرأس والملخص في PersonStage.jsx. كله عرض لما يرسله
 // admin.participant (file.ts): لا حساب جديد ولا مصدر ثانٍ.
 import { TAB_KEY } from '../review-queue.js';
+import { CHARTER_MODEL_KEY } from '../../../supabase/functions/leaders-api/logic.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { anchorPlan, keepInView } from '../../../shared/ui/keep-in-view.js';
@@ -57,16 +58,29 @@ export function tabBadges(r) {
   };
 }
 
-/** الإجراء الأهم الآن، واحد فقط: اعتماد المنتظر، ثم مراجعة ما سلّمه، ثم ملاحظة */
+const called = (m, prefix) => { const t = m?.learning_models?.title_ar; return t ? `${prefix}${t}` : ''; };
+/** الإجراء الأهم الآن، واحد فقط وباسم أول ما ينتظر: الاعتماد، ثم وثيقة المبادرة وتحديثها (بترتيب صندوق الخبير، peer.js)، ثم ما سلّمه،
+ * ثم التقييم الختامي، ثم ملاحظة. stage: مرحلة البند في «الرحلة»، فتُفتح وينزل إليها */
 export function primaryAction(r, canWrite) {
   if (!canWrite) return null;
   const b = tabBadges(r);
-  if (b.measure) return { tab: 'measure', label: 'راجع واعتمد', focus: 'lc-title' };
-  if (b.journey) return { tab: 'journey', label: `راجع المسلَّم (${b.journey})` };
-  if (b.learning) return { tab: 'learning', label: `قيّم النماذج (${b.learning})` };
-  // الوثيقة المسلَّمة قرارها في صفحة المبادرة نفسها، فيفتحها الزر لا تبويبها هنا
-  if (r?.capstone?.status === 'submitted') return { tab: null, label: 'راجع الوثيقة', href: `#/leaders/capstones/${encodeURIComponent(r.participant.id)}` };
-  if (b.initiative) return { tab: 'initiative', label: `راجع المبادرة (${b.initiative})` };
+  if (b.measure) return { tab: 'measure', label: 'اعتمد مستواه', focus: 'lc-title' };
+  // الوثيقة وتحديثها وطلب تعديل البطاقة قرارها في صفحة المبادرة نفسها، فيفتحها الزر لا تبويبها هنا
+  const need = (k) => (r?.needs || []).some((n) => n.key === k);
+  const doc = `#/leaders/capstones/${encodeURIComponent(r.participant?.id)}`;
+  if (r?.capstone?.status === 'submitted') return { tab: null, label: 'راجع وثيقة المبادرة', href: doc };
+  if (need('core_update')) return { tab: null, label: 'راجع تحديث الوثيقة', href: doc };
+  if (need('card_reopen')) return { tab: null, label: 'راجع طلب تعديل البطاقة', href: doc };
+  const at = (r?.journey || []).find((s) => (s.items || []).some((it) => it.status === 'submitted'));
+  if (at) return { tab: 'journey', label: `راجع ${at.items.find((it) => it.status === 'submitted').title_ar || 'ما سلّمه'}`, stage: at.key };
+  const waiting = (r?.models || []).filter((x) => x.status === 'submitted');
+  if (b.learning) return { tab: 'learning', label: called(waiting.find((x) => !isChapter(x)), 'راجع ') || 'راجع نماذجه' };
+  if (b.initiative) {
+    const isCard = (x) => x.learning_models?.key === CHARTER_MODEL_KEY;
+    const m = waiting.find(isCard) || waiting.find(isChapter);
+    return { tab: 'initiative', label: called(m, isCard(m) ? 'راجع ' : 'اقرأ فصل ') || 'راجع مبادرته' };
+  }
+  if (need('final') || need('final_returned')) return { tab: 'measure', label: 'راجع التقييم الختامي', focus: 'pf-final' };
   return { tab: 'log', label: 'أضف ملاحظة', focus: 'pf-obs-h', quiet: true };
 }
 

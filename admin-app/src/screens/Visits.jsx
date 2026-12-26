@@ -106,11 +106,13 @@ export default function Visits() {
 
   return (
     <div className="dash-body calm">
-      <PageHeader eyebrow="تحليلات الموقع" title="زيارات الموقع" desc={VISITS_SLOGAN} />
+      <PageHeader eyebrow="تحليلات الموقع" title="زيارات الموقع" desc={phone ? undefined : VISITS_SLOGAN} />
+      {/* الهاتف: سطر العنوان لا يتسع لها، فهي سطر وحدها يلتف */}
+      {phone && <p className="la-muted vs-note vs-slogan">{VISITS_SLOGAN}</p>}
       <section className="vs-report" aria-labelledby="vs-range" aria-busy={busy}>
         <div className="vs-head">
           <div>
-            <h2 className="today-sec" id="vs-range">{title}</h2>
+            <h2 className="today-sec" id="vs-range">{title.replaceAll(' · ', '، ')}</h2>
             {v2 && d.prevFrom && <p className="la-muted vs-compare" data-testid="vs-compare">مقارنة بـ {compareText(d)}</p>}
           </div>
           {busy && d && <span className="la-muted vs-busy" role="status">جارٍ التحديث…</span>}
@@ -153,7 +155,7 @@ export default function Visits() {
               {v2 ? <Panel tab={tab} d={d} f={f} set={set} pick={pickF} site={site} on={on} chips={live} /> : <LegacyReport d={d} days={days} site={site} />}
             </div>}
       </section>
-      <p className="la-muted vs-trend-link">اتجاه البرنامج (التسجيل والقياس والاعتماد والنشاط أسبوعًا بأسبوع) في <a className="la-link" href={TREND_HREF}>التحليل العام ←</a></p>
+      <p className="la-muted vs-trend-link">اتجاه البرنامج (التسجيل والقياس والاعتماد والنشاط أسبوعًا بأسبوع) في <a className="la-link" href={TREND_HREF}>التحليل العام</a></p>
     </div>
   );
 }
@@ -839,10 +841,11 @@ function DailyChart({ daily }) {
               <polyline className="vs-line" points={line} />
             </>
           ) : daily.map((x, i) => (x.small ? null
-            : <rect key={x.day} className="vs-bar" x={xOf(i) - step * 0.38} width={step * 0.76} y={yOf(x.visits)} height={H - yOf(x.visits)} />
+            : <rect key={x.day} className={`vs-bar${i === at ? ' is-on' : ''}`} x={xOf(i) - step * 0.38} width={step * 0.76} y={yOf(x.visits)} height={H - yOf(x.visits)} />
           ))}
-          {daily.map((x, i) => (x.small ? <rect key={`s${x.day}`} className="vs-bar-small" data-small="1" x={xOf(i) - step * 0.38} width={step * 0.76} y={H - STUB} height={STUB}><title>{SMALL_AR}</title></rect> : null))}
-          {cur && <line className="vs-cursor" x1={xOf(at)} x2={xOf(at)} y1="0" y2={H} />}
+          {daily.map((x, i) => (x.small ? <rect key={`s${x.day}`} className={`vs-bar-small${i === at ? ' is-on' : ''}`} data-small="1" x={xOf(i) - step * 0.38} width={step * 0.76} y={H - STUB} height={STUB}><title>{SMALL_AR}</title></rect> : null))}
+          {/* العمود المختار يكفيه لونه، والخط لما لا عمود له: المساحة واليوم الخالي */}
+          {cur && (area || (!cur.small && !cur.visits)) && <line className="vs-cursor" x1={xOf(at)} x2={xOf(at)} y1="0" y2={H} />}
         </svg>
         <div className="vs-axis-x la-muted" aria-hidden="true"><span>{dateOnly(daily[0].day)}</span><span>{dateOnly(daily[n - 1].day)}</span></div>
       </div>
@@ -909,7 +912,7 @@ function Devices({ devices }) {
     <>
       <h3>بأي جهاز</h3>
       {!total ? <p className="la-muted">لا أجهزة في هذه المدة.</p> : (
-        <p className="vs-devices tnum">{[...devices].sort((a, b) => b.visits - a.visits).map((r, i) => <React.Fragment key={r.label || i}>{i > 0 && ' · '}{DEVICE[r.label] || r.label || 'غير معروف'} <bdi dir="ltr">{pct(r.visits, total)}%</bdi></React.Fragment>)}</p>
+        <p className="vs-devices tnum">{[...devices].sort((a, b) => b.visits - a.visits).map((r, i) => <React.Fragment key={r.label || i}>{i > 0 && '، '}{DEVICE[r.label] || r.label || 'غير معروف'} <bdi dir="ltr">{pct(r.visits, total)}%</bdi></React.Fragment>)}</p>
       )}
     </>
   );

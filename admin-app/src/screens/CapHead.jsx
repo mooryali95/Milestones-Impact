@@ -80,7 +80,7 @@ function Path({ path, open, onStep }) {
 }
 
 /** @param {any} p */
-export function CapHead({ d, row, name, nav, links, act, tab, onTab, step, onStep, headRef }) {
+export function CapHead({ d, row, name, nav, links, act, act2, tab, onTab, step, onStep, headRef }) {
   const m = d.doc.meta;
   const turn = capTurn(d, row);
   const path = capPath(d, row);
@@ -89,7 +89,7 @@ export function CapHead({ d, row, name, nav, links, act, tab, onTab, step, onSte
   const n = { checks: failed ? { n: failed, hint: `${failed} لم تنجح` } : null, after: upd ? { n: 1, hint: 'تحديث ينتظر القرار' } : null };
   const place = [m.participant?.name, m.org?.name, m.scope_title, m.track?.title].filter(Boolean);
   return (
-    <Stage id="cap-name" className="psn cpd" low title="المبادرات" aria="cap" nav={nav} links={links} act={act} headRef={headRef} say={name}
+    <Stage id="cap-name" className="psn cpd" low title="المبادرات" aria="cap" nav={nav} links={links} act={act} act2={act2} headRef={headRef} say={name}
       sub={<>{place.join('، ')}{turn && <>{place.length > 0 && '، '}{turn.hot ? <em data-testid="cps-next">{turn.text}</em> : <span data-testid="cps-next">{turn.text}</span>}</>}</>}
       more={d.approval && <p className="psn-line" data-testid="cap-approval">{approvalLineAr(d.approval, d.approval.at ? date(d.approval.at) : '')}</p>}
       fig={path.length > 0 && <Path path={path} open={step} onStep={onStep} />}

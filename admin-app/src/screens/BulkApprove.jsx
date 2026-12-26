@@ -4,12 +4,15 @@
 // الإدارة بالاستثناء (تصور 2026-11-15). وضعان، والحكم في الاثنين على الخادم (approval.js) في المعاينة والتنفيذ معًا:
 // · «كما حُسب» (المرحلة 1): المتسق يُعتمد بمستواه المحسوب، ومن عليه إشارة يُستبقى بسببه للمراجعة من ملفه.
 // · «بمستوى محدد» (المرحلة 2، للمدير العام): مستوى يُفرض لبُعد أو أكثر، بتعليل إلزامي يُحفظ في ملف كل من خالفه.
+// العنوان يقول ما سيحدث (التصميم المعتمد 2026-12-26)، والتذييل ثابت فيبقى زر التنفيذ ظاهرًا مهما طالت القائمة.
 // · بعد «كما حُسب» عيّنة عشوائية للتحقق (المرحلة 3): ضبط جودة القاعدة نفسها، تُحفظ في السجل الجامع.
 import React, { useEffect, useRef, useState } from 'react';
 import { L, LVL, isSuperAdminUser } from '../leaders.js';
 import { session } from '../api.js';
-import { ActionError, LoadError, Spinner, useEscape } from '../ui.jsx';
-import { countAr, DIM_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { ActionError, LoadError, Spinner } from '../ui.jsx';
+import { Dlg } from '../Daily.jsx';
+import { Names } from '../BulkPeople.jsx';
+import { countAr, DIM_AR, DIMENSION_SHORT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { OVERRIDE_REASON_MIN } from '../../../supabase/functions/leaders-api/logic.js';
 import { etaAr } from '../../../supabase/functions/leaders-api/mail-center.js';
 
@@ -27,12 +30,18 @@ export function mailLine(mail, read = true) {
   return `سيصل ${mailsAr(total)}: ${mail.now} الآن، والباقي ${mail.queued} ينتظر في صندوق «لم يُرسل» لامتلاء حصة الإشعارات، ويخرج آليًّا${ahead}${when}، آخره ${etaAr(mail.clear_at)}. ${app}`;
 }
 
-/** خلاصة التنفيذ نصًا: من اعتُمد، ومن تعذّر، ومن بقي للمراجعة من ملفه */
-export const resultAr = (ok, bad, held) => `${[ok ? `اعتُمد ${ok}` : 'لم يُعتمد أحد', bad && `تعذّر ${bad}`, held && `بقي ${held} للمراجعة`].filter(Boolean).join('. ')}.`;
+// سطر البريد في النافذة: جملة قصيرة، والتفصيل حين ينتظر بعضه أو تعذّرت قراءة الحصة
+const mailSay = (mail, read) => (mail && (mail.queued || read === false) ? mailLine(mail, read) : 'يصل بريد لكل من يُعتمد، وتُفتح له خطوته التالية.');
+
+const one = (n) => (n === 1 ? 'واحد' : n);
+/** العنوان قبل التنفيذ: من يُعتمد ومن يبقى */
+export const willAr = (ready, held) => (ready ? `سيُعتمد ${one(ready)}${held ? `، ويبقى ${one(held)} لمراجعتك` : ''}` : held ? `لا أحد جاهز للاعتماد، ويبقى ${one(held)} لمراجعتك` : 'لا أحد ينتظر الاعتماد');
+/** والعنوان بعده: من اعتُمد، ومن تعذّر، ومن بقي */
+export const resultAr = (ok, bad, held) => [ok ? `اعتُمد ${one(ok)}` : 'لم يُعتمد أحد', bad && `وتعذّر ${one(bad)}`, held && `وبقي ${one(held)} لمراجعتك`].filter(Boolean).join('، ');
 
 const DIMS = ['milestone', 'impact', 'leadership'];
-const levelsLine = (lv) => DIMS.map((d) => `${DIM_AR[d]}: ${LVL[lv?.[d]] || '·'}`).join(' · ');
-const changesLine = (ch) => ch.map((c) => `${DIM_AR[c.dim]}: ${LVL[c.from]} ← ${LVL[c.to]}`).join(' · ');
+const levelsLine = (lv) => DIMS.filter((d) => LVL[lv?.[d]]).map((d) => `${LVL[lv[d]]} في ${DIMENSION_SHORT_AR[d]}`).join('، ');
+const changesLine = (ch) => ch.map((c) => `${DIMENSION_SHORT_AR[c.dim]} من ${LVL[c.from] || 'غير محسوب'} إلى ${LVL[c.to]}`).join('، ');
 
 /** @param {{ ids: string[], onClose: (changed?: boolean) => void, onPerson: (id: string) => void }} props */
 export default function BulkApprove({ ids, onClose, onPerson }) {
@@ -46,7 +55,6 @@ export default function BulkApprove({ ids, onClose, onPerson }) {
   // لم يصل التنفيذ: المعاينة والتحديد باقيان، والزر نفسه يعيد المحاولة
   const [fail, setFail] = useState('');
   const [tries, setTries] = useState(0);
-  useEscape(() => !busy && onClose(!!done), true);
 
   const chosen = Object.fromEntries(Object.entries(levels).filter(([, l]) => l));
   const body = mode === 'set' ? { participant_ids: ids, mode: 'set', levels: chosen, reason } : { participant_ids: ids };
@@ -55,8 +63,12 @@ export default function BulkApprove({ ids, onClose, onPerson }) {
   useEffect(() => {
     setPreview(null); setFail('');
     const [m, lv] = JSON.parse(key);
-    if (m === 'set' && !Object.keys(lv).length) return;
-    L('admin.approve-bulk', { participant_ids: ids, dry_run: true, ...(m === 'set' ? { mode: 'set', levels: lv } : {}) }).then(setPreview, () => setPreview({ success: false }));
+    if (m === 'set' && !Object.keys(lv).length) return undefined;
+    // معاينة وضع تُرك لا تحل محل معاينة الوضع الحالي
+    let live = true;
+    const put = (r) => { if (live) setPreview(r); };
+    L('admin.approve-bulk', { participant_ids: ids, dry_run: true, ...(m === 'set' ? { mode: 'set', levels: lv } : {}) }).then(put, () => put({ success: false }));
+    return () => { live = false; };
   }, [ids, key, tries]);
 
   const reasonShort = preview?.needs_reason && reason.trim().length < OVERRIDE_REASON_MIN;
@@ -78,109 +90,66 @@ export default function BulkApprove({ ids, onClose, onPerson }) {
   };
   const open = (id) => { onClose(tried.current); onPerson(id); };
   const held = done?.held || preview?.held || [];
-  // المستبقون وأسبابهم قبل قائمة من سيُعتمد: يرى المدير لماذا استُبقي أحد قبل أن ينفّذ
-  const heldBlock = preview?.success && held.length > 0 && (
-    <div className="ba-held">
-      <h4>{done ? 'استُبقي للمراجعة من ملفه' : 'يُستبقى للمراجعة من ملفه'}</h4>
-      <ul className="ba-list">
-        {held.map((h) => (
-          <li key={h.id} className="held">
-            <button type="button" className="la-link" onClick={() => open(h.id)}><b>{h.full_name}</b></button>
-            <span className="ba-holds">{h.holds.map((x, i) => <span key={i} className="la-chip warn">{x.text}</span>)}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+  const set = mode === 'set';
+  const picking = set && !done && !Object.keys(chosen).length;   // «بمستوى محدد» قبل اختيار أي مستوى: لا معاينة بعد
+  const ready = !done && preview?.success ? preview.ready : [];
+  const nobody = !done && !picking && !!preview?.success && !ready.length;   // لا فعل هنا إلا الإغلاق
+  const off = ready.filter((r) => r.changes?.length).length;
+  const title = done ? <span className="ba-sum" role="status">{resultAr(done.results.length - left.length, left.length, held.length)}</span>
+    : picking ? 'اعتماد بمستوى محدد' : preview?.success ? willAr(ready.length, held.length) : 'اعتماد جماعي';
+  const close = () => onClose(tried.current);
 
-  // العنوان والتذييل ثابتان والمحتوى يتمرر بينهما: زر التنفيذ ظاهر دائمًا مهما طالت القوائم
   return (
-    <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose(!!done)}>
-      <div className="la-form mi-form bulk-approve" role="dialog" aria-modal="true" aria-label="اعتماد جماعي">
-        <h3>اعتماد جماعي</h3>
-        <div className="ba-body">
-          {isSuper && !done && (
-            <div className="ba-modes" role="radiogroup" aria-label="طريقة الاعتماد">
-              <label><input type="radio" name="ba-mode" checked={mode === 'computed'} onChange={() => setMode('computed')} /><span><b>كما حُسب</b> <small>المتسق وحده، ويُستبقى من عليه إشارة</small></span></label>
-              <label><input type="radio" name="ba-mode" checked={mode === 'set'} onChange={() => setMode('set')} /><span><b>بمستوى محدد</b> <small>للمدير العام، بتعليل يُحفظ لكل من خالفه</small></span></label>
-            </div>
+    // الاسم المسموع ثابت، والعنوان الظاهر يتغير مع المعاينة ثم النتيجة
+    <Dlg title={title} sub={ready.length > 0 && !picking ? <span data-mail-forecast>{mailSay(preview.mail, preview.mail_read)}</span> : null} busy={busy} onClose={close}
+      className="bulk-dlg" aria-label="اعتماد جماعي" aria-labelledby={undefined}
+      foot={<>
+        <ActionError lead={unsure ? 'تعذّر التأكد من الاعتماد' : left.length ? 'لم يُعتمد من بقي' : 'لم يُعتمد أحد'} message={fail} />
+        {picking && <button type="button" className="dy-gold" disabled title="اختر مستوى واحدًا على الأقل">اعتمد</button>}
+        {ready.length > 0 && !picking && (
+          <button type="button" className="dy-gold" onClick={run} disabled={busy || reasonShort} title={reasonShort ? 'اكتب التعليل أولًا' : undefined}>
+            {busy ? 'يُعتمد…' : fail ? 'حاول مرة أخرى' : `اعتمد ${ready.length}`}
+          </button>
+        )}
+        {left.length > 0 && <button type="button" className="dy-gold" onClick={run} disabled={busy}>{busy ? 'يُعتمد…' : 'حاول مرة أخرى'}</button>}
+        <button type="button" className={(done && !left.length) || nobody ? 'dy-gold' : 'dy-txt'} onClick={close} disabled={busy}>{done || unsure || nobody ? 'إغلاق' : 'إلغاء'}</button>
+        {isSuper && !done && <button type="button" className="dy-txt is-do dy-end" onClick={() => setMode(set ? 'computed' : 'set')} disabled={busy}>{set ? 'كما حُسب' : 'بمستوى محدد'}</button>}
+      </>}>
+      {set && !done && (
+        <>
+          <div className="ba-levels">
+            {DIMS.map((d) => (
+              <label key={d} className="dy-field">{DIMENSION_SHORT_AR[d]}
+                <select aria-label={`مستوى ${DIM_AR[d]}`} value={levels[d] || ''} onChange={(e) => setLevels({ ...levels, [d]: e.target.value })}>
+                  <option value="">كما حُسب</option>
+                  {Object.entries(LVL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+          <p className="dy-s dy-note">{picking ? 'اختر مستوى واحدًا على الأقل، والمتروك يبقى كما حُسب.' : 'القرار لك هنا، فلا يُستبقى من عليه ملاحظة.'}</p>
+          {preview?.needs_reason && (
+            <label className="dy-field">التعليل، يُحفظ في ملف كل من تغيّر مستواه ({OVERRIDE_REASON_MIN} أحرف على الأقل)
+              <textarea rows={2} aria-label="التعليل" aria-required="true" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="مثال: قرار لجنة البرنامج بمستوى بداية موحّد لهذه الدفعة" />
+            </label>
           )}
-          {mode === 'computed' ? (
-            <p className="la-muted">يُعتمد من اتسق قياسه بمستواه المحسوب كما هو. ومن عليه إشارة يُستبقى لتراجعه من ملفه: الحالة الحدّية، وعلامات القياس، والاستعجال، وإعادة القياس المعلّقة.</p>
-          ) : !done && (
-            <>
-              <p className="la-muted">اختر مستوى لبُعد أو أكثر، والبُعد المتروك يبقى على المحسوب. قرار صريح منك فلا تُستبقى الإشارات، ومن خالف مستواه المحسوب يُحفظ التعليل في ملفه.</p>
-              <div className="ba-levels">
-                {DIMS.map((d) => (
-                  <label key={d} className="wiz-field">{DIM_AR[d]}
-                    <select aria-label={`مستوى ${DIM_AR[d]}`} value={levels[d] || ''} onChange={(e) => setLevels({ ...levels, [d]: e.target.value })}>
-                      <option value="">كما حُسب</option>
-                      {Object.entries(LVL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                    </select>
-                  </label>
-                ))}
-              </div>
-              {preview?.needs_reason && (
-                <label className="wiz-field">التعليل (إلزامي، {OVERRIDE_REASON_MIN} أحرف على الأقل)
-                  <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="مثال: قرار لجنة البرنامج بمستوى بداية موحّد لهذه الدفعة" />
-                </label>
-              )}
-            </>
-          )}
+        </>
+      )}
 
-          {mode === 'set' && !Object.keys(chosen).length && !done ? <p className="la-muted">اختر مستوى لبُعد واحد على الأقل لتظهر المعاينة.</p>
-            : !preview ? <Spinner /> : !preview.success ? <LoadError message={preview.message} onRetry={() => setTries((n) => n + 1)} /> : !done ? (
-            <>
-              <div className="ba-sum">
-                <span className="la-chip ok">سيُعتمد {preview.ready.length}</span>
-                {mode === 'set' && <span className={`la-chip ${preview.ready.some((r) => r.changes?.length) ? 'warn' : ''}`}>يخالف المحسوب {preview.ready.filter((r) => r.changes?.length).length}</span>}
-                <span className={`la-chip ${preview.held.length ? 'warn' : ''}`}>يُستبقى {preview.held.length}</span>
-              </div>
-              {heldBlock}
-              {preview.ready.length > 0 && (
-                <details open={preview.ready.length <= 12}>
-                  <summary>من سيُعتمد ({preview.ready.length})</summary>
-                  <ul className="ba-list">{preview.ready.map((r) => (
-                    <li key={r.id} className={r.changes?.length ? 'held' : ''}><b>{r.full_name}</b>
-                      <small>{r.changes?.length ? `يخالف المحسوب: ${changesLine(r.changes)}` : levelsLine(r.levels)}</small></li>
-                  ))}</ul>
-                </details>
-              )}
-              {preview.ready.length > 0 && (
-                <p className="la-muted ba-mail" data-mail-forecast>{mailLine(preview.mail, preview.mail_read)}</p>
-              )}
-            </>
-          ) : (
-            <p className="ba-sum" role="status">{resultAr(done.results.length - left.length, left.length, held.length)}</p>
-          )}
-          {done?.sample?.length > 0 && (
-            <div className="ba-sample">
-              <h4>عيّنة للتحقق ({done.sample.length})</h4>
-              <p className="la-muted">اختيرت عشوائيًا مما اعتُمد آليًا (10%). راجع ملفاتها: إن وجدت فيها خطأ فالقاعدة نفسها تحتاج ضبطًا، لا هؤلاء وحدهم.</p>
-              <ul className="ba-list">{done.sample.map((x) => <li key={x.id}><button type="button" className="la-link" onClick={() => open(x.id)}><b>{x.full_name}</b></button></li>)}</ul>
-            </div>
-          )}
-          {left.length > 0 && (
-            <ul className="ba-list">{left.map((x) => <li key={x.id} className="bad"><button type="button" className="la-link" onClick={() => open(x.id)}><b>{x.full_name}</b></button><small>{x.error}</small></li>)}</ul>
-          )}
-          {done && heldBlock}
-
-          <p className="la-muted ba-hint">
-            تريد أن يدرس الجميع محتوى مستوى واحد؟ هذا من إعداد الدفعة لا من الاعتماد: «تحرير الدفعة» ← «مستويات المشاركين: متجانس». يتوحد المحتوى، ويبقى قياس كل واحد ومساره ليُقاس الأثر.
-          </p>
+      {!done && !picking && (!preview ? <Spinner /> : !preview.success && <LoadError message={preview.message} onRetry={() => setTries((n) => n + 1)} />)}
+      {off > 0 && <p className="dy-note dy-warn">{off === ready.length ? 'كلهم بمستوى غير المحسوب' : `${one(off)} منهم بمستوى غير المحسوب`}</p>}
+      {ready.length > 0 && !picking && <Names rows={ready} line={(r) => (r.changes?.length ? changesLine(r.changes) : levelsLine(r.levels))} />}
+      {left.length > 0 && <><h3>تعذّر الاعتماد</h3><Names className="ba-left" rows={left} line={(x) => x.error} warn onOpen={open} /></>}
+      {preview?.success && !picking && held.length > 0 && <><h3>{done ? 'بقي لمراجعتك' : 'يبقى لمراجعتك'}</h3><Names className="ba-held" rows={held} line={(h) => h.holds.map((x) => x.text).join('، ')} warn onOpen={open} /></>}
+      {done?.sample?.length > 0 && (
+        <div className="ba-sample">
+          <h3>عيّنة للتحقق ({done.sample.length})</h3>
+          <p className="dy-s">اختيرت عشوائيًا مما اعتُمد الآن. خطأ في أحد ملفاتها يعني أن قاعدة الاعتماد نفسها تحتاج ضبطًا.</p>
+          <Names rows={done.sample} onOpen={open} />
         </div>
-
-        <div className="la-row between ba-foot">
-          <ActionError lead={unsure ? 'تعذّر التأكد من الاعتماد' : left.length ? 'لم يُعتمد من بقي' : 'لم يُعتمد أحد'} message={fail} />
-          <button className="btn-sm ghost" onClick={() => onClose(tried.current)} disabled={busy}>{done || unsure ? 'إغلاق' : 'إلغاء'}</button>
-          {!done && preview?.success && (
-            <button className="btn-sm primary" onClick={run} disabled={busy || !preview.ready.length || reasonShort} title={reasonShort ? 'اكتب التعليل أولًا' : undefined}>
-              {busy ? 'يُعتمد…' : fail ? 'حاول مرة أخرى' : `اعتمد ${preview.ready.length}`}
-            </button>
-          )}
-          {left.length > 0 && <button className="btn-sm primary" onClick={run} disabled={busy}>{busy ? 'يُعتمد…' : 'حاول مرة أخرى'}</button>}
-        </div>
-      </div>
-    </div>
+      )}
+      {/* يُقال حيث يُقصد توحيد المستوى: في وضعه، ولمن لا يملكه دائمًا */}
+      {!done && (set || !isSuper) && <p className="dy-s dy-note ba-hint">ليدرس الجميع محتوى مستوى واحد، اضبط «مستويات المشاركين: متجانس» من «تحرير الدفعة».</p>}
+    </Dlg>
   );
 }

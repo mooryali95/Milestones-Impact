@@ -118,7 +118,8 @@ const onEscape = (e) => {
 export function useEscape(onClose, active = true) {
   const fn = useRef(onClose);
   useLayoutEffect(() => { fn.current = onClose; });
-  useEffect(() => {
+  // قبل الرسم لا بعده: نافذة أُغلقت الآن لا تبتلع Esc التالي عن التي تحتها
+  useLayoutEffect(() => {
     if (!active) return undefined;
     if (!escapes.length) document.addEventListener('keydown', onEscape);
     escapes.push(fn);

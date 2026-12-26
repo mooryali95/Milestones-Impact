@@ -47,7 +47,8 @@ const shownOf = (density) => (density === 'blocking' ? CHECKS.filter((x) => x.bl
 const mapCount = (el, key) => { const c = el.querySelector(`[data-chapter="${key}"] .sp-check`); return c ? (c.textContent.match(/^(\d+) ملاحظات/) ? Number(RegExp.$1) : 1) : 0; };
 const inside = (shown, s) => { const el = render(<ChapterChecks sections={SECTIONS} checks={shown} current={s.id} items={chapterCheckGroups(shown, s, SECTIONS)} />); return Number(el.querySelector('[data-chapter-checks]')?.getAttribute('data-chapter-checks') || 0); };
 const expertOf = (shown) => render(<UIProvider><ExpertSpine sections={SECTIONS} checks={shown} canWrite={false} onSaved={() => {}} /></UIProvider>);
-const expertKeys = (el, key) => { const c = el.querySelector(`[data-chapter="${key}"] .la-chip.bad`); return c ? c.getAttribute('title').split('، ') : []; };
+// سطر «فحص: كذا، وكذا» تحت الفصل (التصميم المعتمد 2026-12-26)، بدل الشارة وتلميحها
+const expertKeys = (el, key) => { const c = el.querySelector(`[data-chapter="${key}"] [data-testid="chapter-checks-text"]`); return c ? c.textContent.replace(/^[^:]+: /, '').split('، ') : []; };
 
 describe('ملاحظات التحسين من مصدر واحد: الصفحة والخط والفصل والخبير', () => {
   it.each(['all', 'blocking'])('كثافة %s: عدد الشارة في الخط = ما داخل الفصل = ما يراه الخبير على الفصل', (density) => {
@@ -104,7 +105,7 @@ describe('ملاحظات التحسين من مصدر واحد: الصفحة و�
     expect(ui).toContain('وكل منها يظهر داخل فصله حين تفتحه.');
     expect(ui).not.toMatch(/يظهر (أيضًا )?على فصله في الخط/);
     const admin = read('admin-app/src/screens/Capstones.jsx');
-    expect(admin).toMatch(/const warn = chapterChecks\(checks, x, sections, CHECK_CHAPTERS\)/);
+    expect(admin).toMatch(/chapterCheck\(chapterChecks\(checks, x, sections, CHECK_CHAPTERS\), st\)/);
   });
 });
 
@@ -159,7 +160,7 @@ describe('ترتيب الفصول بوحدات المستوى: الخط والش
     const nodes = [...el.querySelectorAll('[data-chapter]')];
     expect(nodes.map((x) => x.getAttribute('data-chapter'))).toEqual(keys);
     const core = secs.filter((s) => !s.closing);
-    core.forEach((s, i) => expect(el.querySelector(`[data-chapter="${s.key}"] span`).textContent.startsWith(`${i + 1}. `), s.key).toBe(true));
+    core.forEach((s, i) => expect(el.querySelector(`[data-chapter="${s.key}"] .chl-n`).textContent, s.key).toBe(`${i + 1}`));
   });
   it('التصدير (ملف العمل) يطبع الفصول بالترتيب نفسه، والصفحات المجمّعة متجاورة فيه', () => {
     const joins = displayJoins(secs, MIXED);

@@ -78,10 +78,9 @@
 .co-setup .cohort-tile:is(:hover, :focus-visible) { background: none; border-color: var(--s-hair); }
 .co-setup .cohort-tile:hover b { color: var(--brand-gold-deep); }
 
-/* ── المشاركون والرحلة: الشاشتان القائمتان بلغة الورقة. رأس الرحلة سطر لا لوح داكن تحت الرأس، وفعل الإضافة نصي ── */
-.co-in .cr { margin: 0; gap: var(--s4); }
-.dash-body.calm .co-in .cr-turn { background: none; }
-.co-in .cr-note { padding-top: var(--s3); }
+/* ── الفريق والرحلة: الشاشتان القائمتان بلغة الورقة. رأس الرحلة سطر لا لوح داكن تحت الرأس، وفعل الإضافة نصي ── */
+/* الذهبي واحد: في «الفريق» و«الرحلة» فعل الورقة هو الذهبي، وفعل الرأس نص (CohortPage.jsx) */
+.dash-body.calm .co-in :is(.ct-inline, .cj-planbar, .cj-savebar) .btn-sm.primary:not(.mid-ov .btn-sm) { min-height: 48px; margin-block-end: var(--s2); padding: 0 var(--p26); border: 0; background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); font-weight: 600; }
 .dash-body.calm .co-in .cj-hero { padding: 0; margin: 0; background: none; color: inherit; }
 .co-in .cj-hero::before { display: none; }
 .co-in .cj .cj-eyebrow { color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
@@ -140,18 +139,6 @@
   .co-setup .cohort-setup li > div { grid-template-columns: minmax(0, 1fr); }
   .co-setup :is(.co-about, .cohort-tiles) { grid-template-columns: minmax(0, 1fr); }
   .co-about > div:nth-last-child(2):nth-child(odd) { border-bottom: 1px solid var(--s-hair); }
-  /* العضو سطوره الأهم: اسمه، ومرحلته ومنذ متى وعلى من الدور، وما ينقصه، ثم أرقامه في سطر واحد */
-  .dash-body.calm .co-in .cr-table tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s4); margin: 0; padding: var(--p14) 0; border-bottom: 1px solid var(--s-hair); }
-  .dash-body.calm .co-in .cr-table td { display: block; flex: 0 1 auto; width: auto; padding: 0; border: 0; text-align: start; }
-  .dash-body.calm .co-in .cr-table td[data-label]::before { display: none; }
-  .dash-body.calm .co-in .cr-table td:is([data-label="التقدم"], [data-label="آخر نشاط"])::before { display: inline; margin-inline-end: var(--s1); color: var(--brand-muted); font-size: var(--fs-sm); }
-  .dash-body.calm .co-in .cr-table td.cr-nil { display: none; }
-  .dash-body.calm .co-in .cr-table td:first-child:not([data-label]) { flex: none; order: 1; width: var(--s-tap); text-align: end; }
-  .dash-body.calm .co-in .cr-table td[data-label="العضو"] { flex: 1 1 calc(100% - var(--s-tap) - var(--s4)); }
-  .dash-body.calm .co-in .cr-table td:not([data-label="العضو"], :first-child) { order: 2; }
-  .dash-body.calm .co-in .cr-table td[data-label="سبب التوقف"] { flex: 1 1 100%; order: 3; }
-  .dash-body.calm .co-in .cr-table td:is([data-label="التقدم"], [data-label="الحضور"], [data-label="الاستشارة"], [data-label="آخر نشاط"]) { order: 4; color: var(--brand-muted); font-size: var(--fs-sm); }
-  .co-in .cr-table td :is(.cr-cell, .cr-turn-item) { justify-items: start; text-align: start; }
   .co-in .cj-days-head .cj-day-add { inline-size: auto; }
   .dash-body.calm .co-in .cj :is(.la-row, header) > .btn-sm { inline-size: auto; }
   .co-in .cj .ja-add { justify-content: flex-start; inline-size: auto; }

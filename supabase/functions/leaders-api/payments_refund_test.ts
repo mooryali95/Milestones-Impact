@@ -185,7 +185,7 @@ Deno.test('استرداد جزئي: الدفعة تبقى مدفوعة وحقه�
       const tl = paymentTimeline(pay, [], [], t.audit_log.map((a) => ({ ...a, created_at: '2026-11-16T09:00:00Z' })));
       const partials = tl.filter((x: any) => x.text.startsWith('استُردّ جزء'));
       assertEquals(partials.length, 2);
-      assert(partials[0].detail.includes('20.00 USD من 99.00 USD'));
+      assert(partials[0].detail.includes('20 دولارًا من 99 دولارًا'));
     });
   } finally { restore(); restoreEnv(); }
 });

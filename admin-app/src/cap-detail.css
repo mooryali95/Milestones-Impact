@@ -1,6 +1,7 @@
 /* صفحة المبادرة (screens/CapHead.jsx وDecisionStage.jsx، التصميم المعتمد 2026-12-24): التقييم أسطر بشريط أربع درجات، وبجانبه الأرقام
    وما تغيّر وما يحتاج انتباهًا. المشهد ومساره من person-stage.css، والمقاسات خصائص هنا */
-.cpd-pg, .cpd-strip, .cpd-doc { --z-bar: 450px; --z-cell: 10px; --z-row: 84px; --z-seg: 3px; }
+.cpd-pg, .cpd-strip, .cpd-doc { --z-off: color-mix(in srgb, var(--ui-text-graphite) 12%, var(--brand-cream-faint)); --z-under: color-mix(in srgb, var(--brand-teal) 38%, var(--brand-cream-faint)); --z-done: color-mix(in srgb, var(--brand-teal) 62%, var(--brand-cream-faint)); --z-wait: color-mix(in srgb, var(--brand-muted) 26%, transparent);
+  --z-bar: 450px; --z-cell: 10px; --z-row: 84px; --z-seg: 3px; }
 .cpd-ws { --l-w: 380px; }
 .cpd .stg-line .cps-untitled > * { color: inherit; font-size: inherit; }
 .cpd-pg [hidden], .cpd-doc[hidden], .cpd-list[hidden] { display: none; }
@@ -35,8 +36,8 @@
 .cdz-t p { color: var(--brand-muted); font-size: var(--fs-md); line-height: 1.7; }
 .cdz-bar { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--z-seg); }
 .cdz-bar button { display: block; min-height: var(--s-tap); padding: var(--p9) 0 0; border: 0; background: none; color: var(--brand-muted); font-size: var(--fs-sm); line-height: 1.6; text-align: start; }
-.cdz-bar i { display: block; height: var(--z-cell); margin-bottom: var(--s1); background: color-mix(in srgb, var(--brand-graphite) 9%, var(--brand-cream-faint)); transition: background var(--dur-fast) var(--ease-soft); }
-.cdz-bar .is-under i { background: color-mix(in srgb, var(--brand-teal) 38%, var(--brand-cream-faint)); }
+.cdz-bar i { display: block; height: var(--z-cell); margin-bottom: var(--s1); background: var(--z-off); transition: background var(--dur-fast) var(--ease-soft); }
+.cdz-bar .is-under i { background: var(--z-under); }
 .cdz-bar .is-on i { background: var(--ui-bar); }
 .cdz-bar .is-on { color: var(--ui-text-graphite); font-weight: 600; }
 .cdz-bar.is-set button:not(.is-on) span { opacity: 0; }
@@ -54,7 +55,7 @@
 .cdz-field .la-input { font-weight: 400; }
 .cdz-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--p26); margin-top: var(--s6); }
 .cdz-acts > p { color: var(--brand-muted); font-size: var(--fs-body); flex: 1 1 120px; }
-.cdz-acts .stg-do:disabled { background: color-mix(in srgb, var(--brand-graphite) 13%, var(--brand-cream-faint)); color: var(--brand-muted); }
+.cdz-acts .stg-do:disabled { background: color-mix(in srgb, var(--ui-text-graphite) 13%, var(--brand-cream-faint)); color: var(--brand-muted); }
 .cdz-keys { margin-inline-start: auto; font-size: var(--fs-sm); }
 .cdz-help { margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--s-hair); }
 .cdz-help dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s1) var(--s6); font-size: var(--fs-sm); }
@@ -87,7 +88,7 @@
 .cpd-big small { font-size: var(--fs-md); font-weight: 400; color: var(--brand-muted); }
 .cpd-final .cps-final-bar { max-width: var(--z-bar); block-size: var(--z-cell); margin: var(--s2) 0; gap: var(--z-seg); }
 .cpd-final .cps-final-bar > span + span { border: 0; }
-.cpd-final .cps-final-bar > .ok { background: color-mix(in srgb, var(--brand-teal) 62%, var(--brand-cream-faint)); }
+.cpd-final .cps-final-bar > .ok { background: var(--z-done); }
 
 /* ── الجانب ── */
 .cpd-pg .stg-dl dd small { display: block; color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; }
@@ -108,45 +109,83 @@
 .cpd-checks .ok > span { color: var(--brand-muted); font-size: var(--fs-sm); }
 
 /* ── الفصول وقارئها ── */
-.cpd-pg.is-read { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: var(--p40); }
-.cpd-pg.is-read > .stg-main { max-width: none; }
-.cpd-reader { padding-inline: var(--p26); }
+/* العمود الرملي بعرضه المعتاد ما دام يعرض فصلًا يُقترح، ويتسع حين يُفتح فصل للقراءة فتُقرأ جداوله */
+.cpd-pg.is-read:has(.xsp-reader[data-qbusy]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: var(--p40); }
+.cpd-pg.is-read:has(.xsp-reader[data-qbusy]) > .stg-main { max-width: none; }
 .cpd-reader .cps-ws-host { position: sticky; top: var(--s4); }
+.cpd-reader .cps-ws-host:has(.xsp-reader[data-qbusy]) { max-height: calc(100vh - 2 * var(--s4)); overflow-y: auto; scrollbar-width: thin; }
 .cpd-reader .cps-ws-host:not(:empty) + .cpd-pick { display: none; }
-.cpd-reader .xsp-reader { margin: 0; padding: 0; border: 0; background: none; }
 .cpd-doc { max-width: none; padding-bottom: 0; }
 
-/* الفصل سطران: اسمه وحالته، ثم ما يُفعل به. والمستوى يُذكر حين يخالف المعتاد وحده */
-.cpd-pg .xsp-sum b { font-size: var(--fs-body); font-weight: 600; }
-.cpd-pg .xsp-how > summary, .cpd-pg .xsp-row > summary { width: fit-content; list-style: none; cursor: pointer; }
-.cpd-pg :is(.xsp-how, .xsp-row) > summary::-webkit-details-marker { display: none; }
-.cpd-pg .xsp-how > summary { min-height: var(--s-tap); display: flex; align-items: center; color: var(--brand-muted); font-size: var(--fs-sm); }
-.cpd-pg .xsp-tools { padding-bottom: var(--s3); border-bottom: 1px solid var(--s-rule); }
-.cpd-pg .xsp-unit-t { margin: var(--s6) 0 var(--s1); font-size: var(--f-name); font-weight: 600; }
-.cpd-pg .cps-secs > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 var(--s5); margin: 0; padding: var(--s1) 0; border-bottom: 1px solid var(--s-hair); }
-.cpd-pg .cps-secs > li > * { grid-column: 1 / -1; }
-.cpd-pg .cps-secs > li > .xsp-head { grid-column: 1; align-items: center; min-height: var(--s-tap); }
-.cpd-pg .cps-secs > li > .xsp-row-follow:not([open]) { grid-column: 2; grid-row: 1; }
-.cpd-pg .cps-secs > li > .xsp-row-follow[open] { grid-row: 2; }
-.cpd-pg .cps-secs > li > .xsp-read { grid-column: 3; grid-row: 1; min-height: var(--s-tap); text-decoration: none; }
-.cpd-pg .cps-secs > li > .xsp-row:not(.xsp-row-follow) { grid-column: 1 / 3; }
-.cpd-pg .cps-secs .xsp-row-follow[open] > summary { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; white-space: nowrap; }
-.cpd-pg .cps-secs .xsp-row-follow[open] > summary:focus-visible { position: static; clip-path: none; inline-size: fit-content; block-size: auto; }
-.cpd-pg .cps-secs .gap-jump { text-decoration: none; }
-.cpd-pg .cps-secs .gap-jump:hover { text-decoration: underline; text-underline-offset: 6px; }
-.cpd-pg .cps-secs .xsp-title { color: var(--ui-text-graphite); font-size: var(--fs-md); text-align: start; }
+/* الشريط: قطعة لكل فصل بترتيب الوثيقة، ومفتاحه بأعداده تحته */
+.chl-strip { display: flex; gap: var(--z-seg); margin: var(--s3) 0 var(--s1); }
+.chl-strip i { flex: 1 1 0; min-width: 0; height: var(--z-cell); cursor: pointer; }
+.chl-strip .is-on { outline: 1px solid var(--ui-text-graphite); outline-offset: 2px; }
+.chl-key { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--p22); color: var(--brand-muted); }
+:is(.chl-key p, .chl-tools) { display: flex; flex-wrap: wrap; gap: 0 var(--p22); }
+.chl-key span::before { content: ''; display: inline-block; width: var(--z-cell); height: var(--z-cell); margin-inline-end: var(--s2); }
+.chl-strip .is-read, .chl-key .is-read::before { background: var(--ui-text-graphite); }
+.chl-strip .is-note, .chl-key .is-note::before { background: var(--brand-gold); }
+.chl-strip .is-unread, .chl-key .is-unread::before { background: var(--z-wait); }
+.chl-strip .is-gap, .chl-key .is-gap::before { box-shadow: inset 0 0 0 1px var(--st-bad); }
 
-.cpd-pg .cps-secs .xsp-state { align-self: center; font-size: var(--fs-sm); font-weight: 400; }
-.cpd-pg .cps-secs .xsp-state.ok { color: var(--brand-muted); }
-.cpd-pg .cps-secs .la-chip { margin-inline-start: var(--s2); }
+/* الفصل ينتقل في الترتيب حين يُقرأ، فلا يتبعه تمرير الصفحة */
+.cpd-pg .cps-secs { overflow-anchor: none; display: block; margin: var(--s2) 0 0; padding: 0; font-size: var(--fs-md); }
+.cpd-pg .cps-secs > li { grid-template-columns: var(--s6) minmax(0, 1fr) auto; gap: 0 var(--p26); }
+.chl-n { font-size: var(--fs-lead); font-weight: 200; color: var(--brand-muted); }
+.cpd-pg .cps-secs .is-late { color: var(--st-bad); }
+.cpd-pg .cps-secs .dy-s .gap-jump { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; text-decoration: none; }
+/* ما ينقص الفصل سطر وحده تحت «أكمل القراءة» */
+.cpd-pg .xsp-lack { display: block; }
+.cpd-pg .cps-secs .gap-jump:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+.cpd-pg .cps-secs .chl-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.cpd-pg .cps-secs .xsp-miss { display: inline; font-size: inherit; }
+.cpd-pg .cps-secs li.xsp-on { border-radius: 0; background: none; }
+.cpd-pg .cps-secs li.xsp-on::before { content: ''; position: absolute; inset-block: var(--s3); inset-inline-start: var(--pm12); width: 2px; background: var(--brand-copper); }
+/* المستوى يُذكر حين يخالف المعتاد وحده */
 .cpd-pg .cps-secs [data-standing="required"] .cps-lvl { display: none; }
-.cpd-pg .cps-secs .xsp-row-follow > summary { display: flex; align-items: center; min-height: var(--s-tap); }
-.cpd-pg .xsp-follow .la-row { gap: 0 var(--s5); }
-.cpd-pg .xsp-follow .btn-sm, .cpd-reader .btn-sm { color: var(--ui-text-graphite); }
-.cpd-pg .xsp-follow :is(.btn-sm, .la-link) { min-height: var(--s-tap); padding-inline: 0; text-decoration: none; }
-.cpd-pg .cps-secs li.xsp-on { border-radius: 0; background: none; border-inline-start: 2px solid var(--brand-copper); padding-inline-start: var(--s3); }
-.cpd-reader .xsp-reader-head h4 { font-size: var(--fs-title); font-weight: 600; }
-.cpd-reader .xsp-reader-nav { gap: 0 var(--s5); }
+.cpd-pg .cps-secs .cps-lvl { gap: 0 var(--s2); margin-inline-start: var(--s3); }
+.cpd-pg .cps-secs .cps-lvl .la-chip { padding: 0; border: 0; background: none; color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; }
+.cpd-pg .cps-secs .dy-full { grid-column: 2 / -1; padding-bottom: var(--s3); }
+.cpd-pg .xsp-unit-t { margin: var(--s7) 0 0; font-size: var(--f-name); font-weight: 600; }
+
+/* الملاحظة وردودها والقراءة: أفعال نصية في السطر والقارئ */
+:is(.cpd-pg, .cpd-reader) .xsp-follow .la-row { gap: 0 var(--p22); }
+.cpd-pg .xsp-follow :is(.btn-sm, .la-link) { min-height: var(--s-tap); padding: 0; border: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; text-decoration: none; }
+.cpd-pg .xsp-follow .btn-sm.ghost { color: var(--brand-muted); font-weight: 400; }
+.cpd-pg .xsp-follow .btn-sm.danger { color: var(--st-bad); }
+.cpd-pg .xsp-follow :is(.btn-sm, .la-link):hover:not(:disabled) { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+.cpd-pg .xsp-follow .btn-sm:disabled { color: var(--brand-muted); opacity: 1; }
+.cpd-pg .xsp-follow .la-input { width: 100%; box-sizing: border-box; }
+.cpd-pg .xsp-follow .xsp-note { margin: 0; padding: 0; border: 0; font-size: var(--fs-md); }
+.cpd-pg .xsp-thread-root { padding: var(--s2) 0; border-top: 1px solid var(--s-hair); }
+.cpd-pg .xsp-thread-replies { padding-inline-start: var(--s5); }
+.cpd-pg .xsp-thread small { font-size: var(--fs-md); }
+.cpd-pg .xsp-thread .la-chip { padding: 0; border: 0; background: none; font-size: var(--fs-sm); }
+
+/* القارئ: عنوان الفصل وحاله، ثم نصه على الورقة نفسها بلا صندوق */
+.cpd-pg .xsp .xsp-body .xsp-reader { margin: var(--s7) 0 0; }
+.xsp-reader-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s4); }
+.cpd-pg .xsp-reader-head h3 { font-size: var(--fs-title); overflow-wrap: anywhere; }
+.xsp-reader-head h3:focus:not(:focus-visible) { outline: none; }
+.xsp-reader-nav { display: flex; flex-wrap: wrap; gap: 0 var(--p22); margin-bottom: var(--s2); border-bottom: 1px solid var(--s-rule); }
+.cpd-pg .xsp-frame { margin-top: var(--s3); border-radius: 0; }
+.cpd-pg .xsp-frame.draft { outline: 0; opacity: 1; }
+.cpd-pg .xsp-frame { background: transparent; }
+/* العرض المقترح بداية الفصل وحدها، وبقيته بفتحه */
+.xsp-peek { max-height: 340px; overflow: hidden; mask-image: linear-gradient(to bottom, currentColor 72%, transparent); }
+.cpd-pg .xsp-draft { display: block; padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-gold-deep); }
+.cpd-pg .xsp-draft small { display: block; }
+.cpd-pg .xsp-reader small { font-size: var(--fs-sm); }
+
+.chl-foot { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 var(--p26); margin-top: var(--s5); }
+.cpd-pg .xsp-how { margin: 0; }
+.cpd-pg .xsp-how[open] { flex: 1 1 100%; }
+.cpd-pg .xsp-how > summary { display: flex; align-items: center; width: fit-content; min-height: var(--s-tap); color: var(--brand-muted); font-size: var(--fs-md); list-style: none; cursor: pointer; }
+.cpd-pg .xsp-how > summary::-webkit-details-marker { display: none; }
+.xsp-how dl > div { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 0 var(--s5); padding: var(--s1) 0; }
+.xsp-how dt { color: var(--ui-text-graphite); }
+.xsp-how dd { color: var(--brand-muted); }
 
 /* ── النسخ والسجل، وبعد الاعتماد: أقسام بلا خط فوق أولها ── */
 .cpd-pg [role="tabpanel"] > .la-card:first-child { padding-top: 0; border-top: 0; }
@@ -162,7 +201,7 @@
 .cpd-dec .dec-act .la-row { margin-top: var(--s4); gap: var(--s2) var(--s5); }
 .cpd-dec .dec-act .btn-sm:not(.primary) { padding-inline: 0; }
 .cpd-dec .dec-act .btn-sm:disabled { color: var(--brand-muted); opacity: 1; }
-.cpd-dec .dec-act .btn-sm.primary:disabled { border-color: transparent; background: color-mix(in srgb, var(--brand-graphite) 13%, var(--brand-cream-faint)); }
+.cpd-dec .dec-act .btn-sm.primary:disabled { border-color: transparent; background: color-mix(in srgb, var(--ui-text-graphite) 13%, var(--brand-cream-faint)); }
 
 /* ── لوح القائمة ── */
 .cpd-scrim { position: fixed; inset: 0; z-index: var(--z-overlay, 60); background: color-mix(in srgb, var(--brand-night) 46%, transparent); }
@@ -187,7 +226,7 @@
   .cdz-words { grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
   .cdz-note .stg-act { min-height: var(--s-tap); }
   .cdz-acts > p { flex-basis: 100%; }
-  .cdz-acts .stg-do { flex: 1 1 100%; }
+  .cdz-acts :is(.stg-do, .stg-go) { flex: 1 1 100%; }
   .cdz-keys { display: none; }
   .cdz-notes > li { grid-template-columns: minmax(0, 1fr); }
   .cpd-checks > li { grid-template-columns: minmax(0, 1fr); }
@@ -196,5 +235,16 @@
   .cpd-near { display: block; }
   .cpd-near .gap-jump { display: flex; align-items: center; width: 100%; min-height: var(--s-tap); text-align: start; }
   .cpd-sep { display: none; }
+  .cpd-pg .cps-secs > li { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 0 var(--s4); }
+  .cpd-pg .cps-secs > li:has(.dy-a > button + button) > .dy-a { grid-column: 2 / -1; justify-content: flex-start; }
+  .cpd-pg .cps-secs .dy-n .gap-jump { position: relative; }
+  .cpd-pg .cps-secs .dy-n .gap-jump::after { content: ''; position: absolute; inset: calc(-1 * var(--s2)) 0; }
+  .xsp-how dl > div { grid-template-columns: minmax(0, 1fr); }
+}
+/* الهاتف الداكن: الشريط يُرى على الصفحة بتباين 3:1 على الأقل، والمزيج الفاتح يذوب فيها */
+@media (max-width: 640px), (max-device-width: 640px) {
+  @media screen and (prefers-color-scheme: dark) {
+    :root[data-mobile-ui="on"] :is(.cpd-pg, .cpd-strip, .cpd-doc) { --z-off: color-mix(in srgb, var(--ui-text-graphite) 40%, var(--brand-cream-faint)); --z-under: color-mix(in srgb, var(--ui-bar) 80%, var(--brand-teal)); --z-done: var(--z-under); --z-wait: color-mix(in srgb, var(--brand-muted) 52%, transparent); }
+  }
 }
 .cpd .psn-q-out { color: inherit; font-size: var(--fs-sm); }

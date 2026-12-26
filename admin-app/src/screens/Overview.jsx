@@ -17,7 +17,7 @@ import { useInbox } from '../pending.js';
 import { LoadError } from '../ui.jsx';
 import { attentionRows, deskNote, exceptionRows, HEALTH_HREF, STRIP_MAX, todayNumbers } from '../today.js';
 import { IDLE_DAYS, IDLE_HREF, idleCount, orgsAr } from '../matrix.js';
-import { cohortLine, contactsAr, lateRepliesAr, stuckAr, todayRows } from '../home.js';
+import { cohortLine, contactsAct, contactsAr, contactsHref, stuckAr, todayRows } from '../home.js';
 import { leftAr } from '../contacts.js';
 import { riyadhDay, riyadhTime } from '../dates.js';
 import { StagePage } from '../Stage.jsx';
@@ -70,20 +70,21 @@ function Attention({ d, t, stuck, contacts, contactsLate, orgs, orgsLoaded, canW
     setFocusAt(-1);
   }, [focusAt]);
   const ops = useOpsHealth(writer);
+  // عدد متوقفي المصفوفة لا يُعرف قبل فتحها في هذه الجلسة (matrix.js)، وقائمتهم في صفحتها: لا سطر هنا بلا عدد
   const m = idleCount();
+  const replies = contacts + contactsLate;
   const loading = !d || !t;
   const found = loading ? [] : attentionRows(exceptionRows({ ops: writer ? ops : null, h: d.h, orgs, canWrite: writer, withOrgs: orgsLoaded, ph: d.ph }), t);
   // المتوقفون وطلبات التواصل ومتوقفو المصفوفة أعمال يومية: بعد العاجل وقبل ما يُصلح متى تيسّر
   const daily = loading ? [] : [
     stuck > 0 && { key: 'stuck', source: 'desk', text: stuckAr(stuck), act: writer ? 'اعرضهم وذكّرهم' : 'اعرضهم', href: '#/leaders/stuck' },
-    contactsLate > 0 && { key: 'contacts-late', source: 'desk', text: lateRepliesAr(contactsLate), act: writer ? 'رد الآن' : 'اعرضها', href: '#/contacts?late=1' },
-    contacts > 0 && { key: 'contacts', source: 'desk', text: contactsAr(contacts), act: !writer ? 'اعرضها' : contacts === 1 ? 'رد عليه' : contacts === 2 ? 'رد عليهما' : 'رد عليها', href: '#/contacts?status=open&late=0' },
+    replies > 0 && { key: 'contacts', source: 'desk', text: contactsAr(replies, contactsLate), act: contactsAct(replies, contactsLate, canWrite), href: contactsHref(contactsLate) },
     m?.n > 0 && { key: 'matrix-idle', source: 'desk', text: `${orgsAr(m.n)} بلا تقدم في مصفوفة التأثير منذ ${IDLE_DAYS} يومًا`, act: 'اعرضها', href: IDLE_HREF() },
   ].filter(Boolean).map((x) => ({ level: 'warn', kind: x.key, ...x }));
   const rows = [...found.filter((x) => x.level === 'bad'), ...daily, ...found.filter((x) => x.level !== 'bad')];
   const failed = !!t && !t.success;
   const note = t?.success ? deskNote(t) : null;
-  if (!loading && !rows.length && !failed && !note && m) return null;
+  if (!loading && !rows.length && !failed && !note) return null;
   const shown = all ? rows : rows.slice(0, STRIP_MAX);
   const hidden = rows.slice(shown.length);
   // الباقي كله من أحكام الصحة: رابط إلى صحة المنصة حيث تُعرض كاملة. وإن كان فيه غيرها فلا بيت واحد له: يُكشف هنا
@@ -100,8 +101,6 @@ function Attention({ d, t, stuck, contacts, contactsLate, orgs, orgsLoaded, canW
         : <button type="button" className="stg-act" onClick={() => { setAll(true); setFocusAt(shown.length); }}>{moreAr}</button>)}
       {failed && <LoadError message={deskNote(t)} onRetry={onRetry} />}
       {note && <p className="stg-note" role="status">{note}</p>}
-      {/* عدد متوقفي المصفوفة لا يُعرف قبل فتحها في هذه الجلسة (matrix.js)، فالرابط بلا رقم */}
-      {!m && !loading && <a className="stg-act quiet" href={IDLE_HREF()}>الجهات المتوقفة في مصفوفة التأثير</a>}
     </section>
   );
 }

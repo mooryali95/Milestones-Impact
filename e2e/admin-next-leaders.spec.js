@@ -77,11 +77,16 @@ test('قائمة المشاركين: شريط الفلترة الموحّد، و
   await expect(rows).toHaveCount(2);
 });
 
+// أفعال المحددين في الشريط أسفل القائمة: الأكثر استعمالًا ظاهر، والبقية خلف «إجراءات أخرى» وكل منها نافذة
+const dock = (page) => page.getByRole('region', { name: 'أفعال المحددين' });
+const dockDo = async (page, item) => { await dock(page).getByRole('button', { name: 'إجراءات أخرى' }).click(); await dock(page).getByRole('button', { name: item }).click(); };
+
 test('النقل الجماعي إلى جهة بتأكيد', async ({ page }) => {
   const calls = await setup(page);
   await page.getByLabel('تحديد Omar Ali').check();
+  await dockDo(page, 'انقل إلى جهة');
   await page.getByLabel('نقل إلى جهة').selectOption('o1');
-  await page.getByRole('button', { name: 'نقل', exact: true }).click();
+  await page.getByTestId('org-dialog').getByRole('button', { name: 'انقل', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'انقل', exact: true }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.assign-org')).toMatchObject({ participant_ids: ['p2'], organization_id: 'o1' });
 });
@@ -233,7 +238,8 @@ test('قائمة المشاركين: «أرسل تنبيهًا» يفتح الن
     'admin.broadcast-preview': { success: true, count: 1, names: ['سارة الأحمد'], skipped: [{ name: 'Omar Ali', why: 'موقوف أو منسحب' }], muted: 0, mails: 1, later: 0, html: '<p>نص</p>' },
   });
   await page.getByRole('checkbox', { name: 'تحديد الكل' }).check();
-  await page.getByRole('button', { name: 'أرسل تنبيهًا (2)' }).click();
+  await expect(dock(page).getByRole('status')).toHaveText('2 محددان');
+  await dockDo(page, 'أرسل تنبيهًا');
   await expect(page).toHaveURL(/#\/leaders\/mailcenter\/send$/);
   const form = page.locator('.bc-form');
   await expect(form.getByRole('list', { name: 'المختارون' })).toContainText('سارة الأحمد');
@@ -256,7 +262,7 @@ test('قائمة المشاركين: تذكير المحددين بمعاينة 
     'admin.nudge': { success: true, sent: 1, skipped: { recent: 1 }, gap_days: 3 },
   });
   await page.getByRole('checkbox', { name: 'تحديد الكل' }).check();
-  await page.getByRole('button', { name: 'ذكّر المحددين (2)' }).click();
+  await dock(page).getByRole('button', { name: 'ذكّر', exact: true }).click();
   const dlg = page.getByRole('dialog', { name: 'تذكير المحددين' });
   await expect(dlg.getByRole('region', { name: 'مرحلة التدريب' })).toContainText(sample);
   await expect(dlg.getByRole('region', { name: 'مرحلة التدريب' })).toContainText('متوقف منذ 9 أيام');
@@ -292,7 +298,7 @@ test('قائمة المشاركين: وسم «أجاب باستعجال» وعر
   await special.selectOption('');
   // الكل محدد، والزر يعدّ من يصح الطلب منهم وحدهم ويرسلهم وحدهم
   await page.getByRole('checkbox', { name: 'تحديد الكل' }).check();
-  await page.getByRole('button', { name: 'اطلب إعادة القياس (1)' }).click();
+  await dockDo(page, 'اطلب إعادة القياس (1)');
   await expect(page.getByRole('alertdialog')).toContainText('طلب إعادة القياس من مشارك واحد؟');
   await page.getByRole('alertdialog').getByRole('button', { name: 'اطلب الإعادة' }).click();
   await expect(page.getByText('طُلبت الإعادة من 1')).toBeVisible();
@@ -396,10 +402,11 @@ test('الإجراءات الجماعية: تغيير الحالة بسبب مك
   });
   await page.getByLabel('تحديد الكل').check();
   // الإيقاف بلا سبب لا يُرسل
+  await dockDo(page, 'غيّر الحالة');
   await page.getByLabel('تغيير حالة المحددين').selectOption('suspended');
-  await page.getByRole('button', { name: 'غيّر الحالة' }).click();
+  await page.getByTestId('status-dialog').getByRole('button', { name: 'غيّر الحالة' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'تغيير الحالة' }).click();
-  const ask = page.getByRole('dialog');
+  const ask = page.getByRole('dialog').filter({ has: page.getByRole('textbox') });
   await ask.getByRole('textbox').fill('مخالفة ميثاق البرنامج بعد تنبيهين مكتوبين');
   await ask.getByRole('button', { name: 'تأكيد' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.status')).toMatchObject({ participant_ids: ['p1', 'p2'], status: 'suspended', reason: 'مخالفة ميثاق البرنامج بعد تنبيهين مكتوبين' });
@@ -409,8 +416,9 @@ test('الإجراءات الجماعية: تغيير الحالة بسبب مك
   await expect(page.getByLabel('تحديد Omar Ali')).not.toBeChecked();
   // الإلحاق بدفعة
   await page.getByLabel('تحديد Omar Ali').check();
+  await dockDo(page, 'انقل إلى دفعة أخرى');
   await page.getByLabel('نقل المحددين إلى دفعة أخرى (استثناء)').selectOption('c1');
-  await page.getByRole('button', { name: 'انقلهم' }).click();
+  await page.getByTestId('enroll-dialog').getByRole('button', { name: 'انقل', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'انقلهم' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-enroll')).toMatchObject({ cohort_id: 'c1', participant_ids: ['p2'] });
   // التصدير يعرض «المحدد» أولًا حين يُحدَّد شيء
@@ -443,10 +451,9 @@ test('الاعتماد الجماعي بالمستوى المحسوب: معاي�
   await page.getByLabel('عرض خاص').selectOption({ label: 'بانتظار الاعتماد (2)' });
   await page.getByRole('button', { name: /اعتمد المتسقين/ }).click();
   const dlg = page.getByRole('dialog', { name: 'اعتماد جماعي' });
-  await expect(dlg.locator('.ba-sum')).toContainText('سيُعتمد 1');
-  await expect(dlg.locator('.ba-sum')).toContainText('يُستبقى 1');
-  await expect(dlg.locator('li.held', { hasText: 'خالد ب.' })).toContainText('حالة حدّية في إدارة المشروعات');
-  await expect(dlg.locator('li.held', { hasText: 'خالد ب.' })).toContainText('أجاب باستعجال');
+  await expect(dlg.getByRole('heading', { level: 2 })).toHaveText('سيُعتمد واحد، ويبقى واحد لمراجعتك');
+  await expect(dlg.locator('.ba-held li', { hasText: 'خالد ب.' })).toContainText('حالة حدّية في إدارة المشروعات');
+  await expect(dlg.locator('.ba-held li', { hasText: 'خالد ب.' })).toContainText('أجاب باستعجال');
   // الدلالة على المحتوى الموحّد بدل تزوير القياس
   await expect(dlg.locator('.ba-hint')).toContainText('مستويات المشاركين: متجانس');
   expect(calls.find((c) => c.action === 'admin.approve-bulk')).toMatchObject({ dry_run: true, participant_ids: ['p1', 'p3'] });
@@ -455,7 +462,7 @@ test('الاعتماد الجماعي بالمستوى المحسوب: معاي�
   await expect(dlg.locator('[data-mail-forecast]')).toContainText(`${CLEAR_DAY} نحو 08:17`);
   await expect(dlg.locator('[data-mail-forecast]')).toContainText('ويرى كل واحد اعتماده في رحلته فورًا');
   await dlg.getByRole('button', { name: 'اعتمد 1' }).click();
-  await expect(dlg.locator('.ba-sum')).toContainText('اعتُمد 1');
+  await expect(dlg.locator('.ba-sum')).toContainText('اعتُمد واحد');
   // المرحلة 3: عيّنة للتحقق مما اعتُمد آليًا، كل اسم يفتح ملفه
   await expect(dlg.locator('.ba-sample')).toContainText('عيّنة للتحقق (1)');
   await expect(dlg.locator('.ba-sample').getByRole('button', { name: 'سارة الأحمد' })).toBeVisible();
@@ -463,7 +470,7 @@ test('الاعتماد الجماعي بالمستوى المحسوب: معاي�
   expect(run).toMatchObject({ participant_ids: ['p1', 'p3'] });
   expect(run).not.toHaveProperty('dry_run');
   // المستبقى يُفتح ملفه للمراجعة الفردية
-  await dlg.locator('li.held').getByRole('button', { name: 'خالد ب.' }).click();
+  await dlg.locator('.ba-held li').getByRole('button', { name: 'خالد ب.' }).click();
   await expect(page).toHaveURL(/#\/leaders\/participants\/p3/);
 });
 
@@ -481,18 +488,18 @@ test('الاعتماد بمستوى محدد للمدير العام: المخا
   });
   await page.reload();
   await page.getByLabel('تحديد سارة الأحمد').check();
-  await page.getByRole('button', { name: /اعتماد جماعي/ }).click();
+  await dock(page).getByRole('button', { name: 'اعتمد الجاهز' }).click();
   const dlg = page.getByRole('dialog', { name: 'اعتماد جماعي' });
-  await dlg.getByRole('radio', { name: /بمستوى محدد/ }).check();
-  await expect(dlg).toContainText('اختر مستوى لبُعد واحد على الأقل');
+  await dlg.getByRole('button', { name: 'بمستوى محدد' }).click();
+  await expect(dlg).toContainText('اختر مستوى واحدًا على الأقل');
   await dlg.getByLabel('مستوى تمكين القائد').selectOption('beginner');
-  await expect(dlg.locator('li', { hasText: 'سارة الأحمد' })).toContainText('يخالف المحسوب');
+  await expect(dlg.locator('li', { hasText: 'سارة الأحمد' })).toContainText('القيادة من متوسط إلى تأسيسي');
   // التعليل إلزامي قبل التنفيذ
   const go = dlg.getByRole('button', { name: 'اعتمد 1' });
   await expect(go).toBeDisabled();
   await dlg.getByRole('textbox').fill('قرار لجنة البرنامج: بداية موحّدة في القيادة');
   await go.click();
-  await expect(dlg.locator('.ba-sum')).toContainText('اعتُمد 1');
+  await expect(dlg.locator('.ba-sum')).toContainText('اعتُمد واحد');
   const run = calls.filter((c) => c.action === 'admin.approve-bulk' && !c.dry_run).pop();
   expect(run).toMatchObject({ mode: 'set', levels: { leadership: 'beginner' }, reason: 'قرار لجنة البرنامج: بداية موحّدة في القيادة', participant_ids: ['p1'] });
 });
@@ -500,8 +507,9 @@ test('الاعتماد بمستوى محدد للمدير العام: المخا
 test('المدير غير العام لا يرى «بمستوى محدد»', async ({ page }) => {
   await setup(page, { 'admin.approve-bulk': { success: true, ready: [], held: [], mail: { now: 0, queued: 0 } } });
   await page.getByLabel('تحديد سارة الأحمد').check();
-  await page.getByRole('button', { name: /اعتماد جماعي/ }).click();
-  await expect(page.getByRole('dialog', { name: 'اعتماد جماعي' }).getByRole('radio')).toHaveCount(0);
+  await dock(page).getByRole('button', { name: 'اعتمد الجاهز' }).click();
+  await expect(page.getByRole('dialog', { name: 'اعتماد جماعي' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'بمستوى محدد' })).toHaveCount(0);
 });
 
 // تقرير فاعلية التذكير (P5، 2026-11-16): من المرسل والمرحلة، ومن لم يعد يكفيه التذكير، والمدة
@@ -534,7 +542,7 @@ test('تحديد أكثر من 50 للتذكير: الزر يقول «أول 50�
     'admin.nudge-preview': { success: true, count: 0, groups: [], skipped: [] },
   });
   await page.getByRole('checkbox', { name: 'تحديد الكل' }).check();
-  const btn = page.getByRole('button', { name: 'ذكّر أول 50 من المحددين' });
+  const btn = dock(page).getByRole('button', { name: 'ذكّر أول 50' });
   await expect(btn).toHaveAttribute('title', /يُذكَّر أول 50 من المحددين، ثم حدّد الباقين/);
   await btn.click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.nudge-preview')?.participant_ids.length).toBe(50);
@@ -579,8 +587,9 @@ test('نقل من أنهى برنامجه: مبادرة جديدة افتراض�
   });
   const move = async () => {
     await page.getByLabel('تحديد Omar Ali').check();
+    await dockDo(page, 'انقل إلى دفعة أخرى');
     await page.getByLabel('نقل المحددين إلى دفعة أخرى (استثناء)').selectOption('c1');
-    await page.getByRole('button', { name: 'انقلهم' }).click();
+    await page.getByTestId('enroll-dialog').getByRole('button', { name: 'انقل', exact: true }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'انقلهم' }).click();
     const ask = page.getByRole('alertdialog');
     await expect(ask).toContainText('اعتُمد تقييمه الختامي في برنامجه السابق');
@@ -613,9 +622,10 @@ test('نقل محددين إلى دفعة جهة ليسوا منها: نافذة
   });
   const start = async () => {
     await page.getByLabel('تحديد Omar Ali').check();
+    await dockDo(page, 'انقل إلى دفعة أخرى');
     await page.getByLabel('نقل المحددين إلى دفعة أخرى (استثناء)').selectOption('c1');
     // جهته غير جهة الدفعة: سؤال الجهة وحده، فلا سؤال عام قبله
-    await page.getByRole('button', { name: 'انقلهم' }).click();
+    await page.getByTestId('enroll-dialog').getByRole('button', { name: 'انقل', exact: true }).click();
   };
   const ask = page.getByRole('alertdialog');
   await start();
@@ -624,7 +634,7 @@ test('نقل محددين إلى دفعة جهة ليسوا منها: نافذة
   await ask.getByRole('button', { name: 'فهمت' }).click();
   await expect(page.getByLabel('تحديد Omar Ali')).toBeChecked();
   full = false;
-  await page.getByRole('button', { name: 'انقلهم' }).click();
+  await page.getByTestId('enroll-dialog').getByRole('button', { name: 'انقل', exact: true }).click();
   await expect(ask).toContainText('تنتقل جهته إليها مع الدفعة؟');
   await expect(page.getByTestId('confirm-lines').getByRole('listitem')).toHaveText([/1 من «هيئة أ»/, /مسؤول «هيئة ب»/, /المطلوب 1 والمتاح في عقد/, /تُسحب رعاية الجهة السابقة/]);
   // توقف في منتصفه: التحديد باقٍ ليُنقل الباقون. ثم يكتمل ورعايته معلقة، فتُقال في نافذة لا في إشعار يختفي
@@ -634,7 +644,7 @@ test('نقل محددين إلى دفعة جهة ليسوا منها: نافذة
   await ask.getByRole('button', { name: 'فهمت' }).click();
   await expect(page.getByLabel('تحديد Omar Ali')).toBeChecked();
   partial = false;
-  await page.getByRole('button', { name: 'انقلهم' }).click();
+  await page.getByTestId('enroll-dialog').getByRole('button', { name: 'انقل', exact: true }).click();
   await ask.getByRole('button', { name: 'انقلهم مع جهتهم' }).click();
   await expect.poll(() => calls.filter((c) => c.confirm_org).map((c) => [c.cohort_id, c.confirm_move])).toEqual([['c1', true], ['c1', true]]);
   await expect(ask).toContainText('نُقل مشارك واحد إلى دفعة «دفعة الهيئة» ومعه جهته');

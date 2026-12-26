@@ -110,10 +110,10 @@ test('إجابات القياس بلوحة المفاتيح: Tab يدور داخ
   await expect(d.getByLabel('القياس')).toHaveValue('a2');
 });
 
-test('«عرض إجابات هذا البُعد» يفتحها على البُعد، والعنوان يفتحها مباشرة', async ({ page }) => {
+test('«إجابات هذا البُعد» يفتحها على البُعد، والعنوان يفتحها مباشرة', async ({ page }) => {
   await open(page);
   // صف Impact الحدّي مفتوح تلقائيًا، ومنه الرابط
-  await page.locator('#lc-det-impact').getByRole('button', { name: 'عرض إجابات هذا البُعد ←' }).click();
+  await page.locator('#lc-det-impact').getByRole('button', { name: 'إجابات هذا البُعد' }).click();
   await expect(dialog(page).getByLabel('البُعد')).toHaveValue('impact');
   await expect(dialog(page).getByRole('button', { name: /إدارة المشروعات ·/ })).toHaveCount(0);
   await expect.poll(() => page.url()).toContain('answers=impact');

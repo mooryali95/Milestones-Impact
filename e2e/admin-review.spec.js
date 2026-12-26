@@ -156,7 +156,7 @@ test('بطاقة المبادرة: الاعتماد يطلب سببًا بحده
 
 test('من «القائمة الكاملة» إلى البند نفسه والعودة، وما قراره في صفحته يُفتح فيها', async ({ page }) => {
   await setup(page, [...REQ, item('capstone', 'وثيقة مبادرة', 'p9', 'ليلى حسن', 'مبادرة أثر', 'capstones', 1)], {}, { hash: '#/leaders/waiting' });
-  const list = page.locator('.inbox-list');
+  const list = page.locator('.wt-list');
   await list.getByRole('button', { name: 'ليلى حسن' }).click();
   await expect(page).toHaveURL(/#\/leaders\/capstones/);
   await page.goBack();

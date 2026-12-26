@@ -84,7 +84,7 @@ test('صفحة الجهة تلخّص فرق دفعاتها، ومنها يُضا
   await expect(dlg).toContainText('مدعو، لم يُعتمد بعد');
   await expect(dlg).toContainText('1 مارس 2026 إلى 30 يونيو 2026');
 
-  await dlg.getByRole('button', { name: '+ أضف إلى الفريق' }).click();
+  await dlg.getByRole('button', { name: 'أضف إلى الفريق' }).click();
   const add = page.getByRole('dialog', { name: `أضف إلى فريق «${cohort.name}»` });
   await add.getByRole('button', { name: 'أضف' }).click();
   await expect(add.getByRole('alert')).toHaveText('اختر الخبير من القائمة، أو ادعُ شخصًا جديدًا');
@@ -107,7 +107,7 @@ test('صفحة الجهة تلخّص فرق دفعاتها، ومنها يُضا
 test('ادعُ شخصًا جديدًا وأضفه في خطوة واحدة: دوره أول أدوار ملفه، ويدخل الفريق وحده قبل اعتماده', async ({ page }) => {
   const calls = await setup(page, { 'admin.team-add': { success: true, expert_id: 'new', invited: true, over: false } });
   await page.getByRole('region', { name: 'الفريق والمجموعات' }).getByRole('button', { name: 'افتح فريق الدفعة' }).click();
-  await page.getByRole('button', { name: '+ أضف إلى الفريق' }).click();
+  await page.getByRole('button', { name: 'أضف إلى الفريق' }).click();
   const add = page.getByRole('dialog', { name: /أضف إلى فريق/ });
   await add.getByRole('button', { name: 'ادعُ شخصًا جديدًا' }).click();
   await expect(add.getByRole('button', { name: 'ادعُ شخصًا جديدًا' })).toHaveAttribute('aria-pressed', 'true');
@@ -133,7 +133,7 @@ test('الإزالة تقول ما يُزال معها، وتغيير المست
   await ask.getByRole('button', { name: 'إزالة' }).click();
   await expect.poll(() => sent(calls, 'admin.team-remove')).toMatchObject({ cohort_id: 'c1', expert_id: 'adv' });
 
-  await dlg.getByRole('button', { name: 'تغيير' }).click();
+  await dlg.getByRole('button', { name: 'غيّر المستشار' }).click();
   const add = page.getByRole('dialog', { name: /أضف إلى فريق/ });
   await expect(add.getByRole('radio', { name: /مستشار الدفعة/ })).toBeChecked();
   await add.getByRole('radio', { name: /أ\. خالد ن\./ }).check();
@@ -166,7 +166,7 @@ test('390px ولوحة المفاتيح: لا تمرير أفقي، والأسه
   await page.keyboard.press('ArrowRight');
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 
-  await dlg.getByRole('button', { name: '+ أضف إلى الفريق' }).click();
+  await dlg.getByRole('button', { name: 'أضف إلى الفريق' }).click();
   const add = page.getByRole('dialog', { name: /أضف إلى فريق/ });
   await expect(add).toBeVisible();
   expect(await overflow()).toBeLessThanOrEqual(1);

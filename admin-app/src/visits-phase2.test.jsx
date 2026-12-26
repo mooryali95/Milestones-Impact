@@ -41,6 +41,20 @@ const open = async (q, d) => {
 };
 const qs = () => new URLSearchParams(window.location.hash.split('?')[1] || '');
 
+describe('رسم الأيام: اللون المميز لليوم المختار وحده', () => {
+  it('لا يوم مختار أولًا، والسهم يختار يومًا واحدًا ويقول رقمه، والجدول باقٍ', async () => {
+    await open('', ON({ daily: [1, 2, 3, 4].map((n) => ({ day: `2026-12-0${n}`, visits: 10 + n, views: 20 + n })) }));
+    const on = () => host.querySelectorAll('.vs-chart .is-on');
+    expect(host.querySelectorAll('.vs-chart .vs-bar').length).toBeGreaterThan(3);
+    expect(on()).toHaveLength(0);
+    const press = (key) => act(async () => { host.querySelector('.vs-chart svg').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); });
+    await press('ArrowRight'); await press('ArrowRight');
+    expect(on()).toHaveLength(1);
+    expect(host.querySelector('.vs-tip').textContent).toMatch(/زيار/);
+    expect(host.textContent).toContain('عرض كجدول');
+  });
+});
+
 describe('الرقائق من المرشحات المطبقة والمرفوضة', () => {
   it('chipsOf: من d.filters لا من الرابط، والمرفوض «تعذّر تطبيق مرشح»، والفئة الافتراضية بلا رقيقة', () => {
     const d = ON({ filters: { class: 'likely_human', campaign: 'ramadan-2027', path: '/leaders' }, dropped: [{ key: 'country', value: 'sa' }] });
@@ -278,5 +292,29 @@ describe('طبقة الهاتف وحدها', () => {
     await open('', ON());
     expect([...host.querySelectorAll('button')].some((b) => b.textContent.startsWith('المرشحات ('))).toBe(false);
     expect(host.querySelector('select[aria-label="الموقع"]')).not.toBeNull();
+  });
+});
+
+describe('جملة الصفحة على الهاتف', () => {
+  it('على الهاتف سطر وحدها يلتف، وعلى الواسع بجانب العنوان، ولا تُكرر', async () => {
+    const mm = window.matchMedia;
+    window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+    document.documentElement.setAttribute('data-mobile-ui', 'on');
+    try {
+      await open('', ON());
+      expect(host.querySelector('.page-title-ar')).toBeNull();
+      expect(host.querySelector('p.vs-slogan').textContent).toBe(S.VISITS_SLOGAN);
+    } finally {
+      document.documentElement.removeAttribute('data-mobile-ui');
+      window.matchMedia = mm;
+    }
+    act(() => root.unmount()); root = createRoot(host);
+    await open('', ON());
+    expect(host.querySelector('.page-title-ar').textContent).toBe(S.VISITS_SLOGAN);
+    expect(host.querySelector('p.vs-slogan')).toBeNull();
+  });
+  it('لون الأعمدة من رمز ينقلب مع الداكن', () => {
+    const css = readFileSync(join(__dirname, 'leaders-admin.css'), 'utf8');
+    expect(css.match(/--vs-mark: [^;]+/)[0]).toContain('var(--brand-muted)');
   });
 });

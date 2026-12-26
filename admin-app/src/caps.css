@@ -42,7 +42,7 @@
 .cap-pg .cap-rows .cps-rowdoc-btn:hover:not(:disabled) { background: none; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
 .cap-pick, .cap-all { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: var(--c3); min-height: var(--c-tap); color: var(--brand-muted); cursor: pointer; }
 .cap-pick { min-width: var(--c-tap); margin-inline-start: calc(var(--c3) * -1); padding-inline-start: var(--c3); }
-:is(.cap-pick, .cap-all) input { width: 18px; height: 18px; margin: 0; accent-color: var(--brand-graphite); }
+:is(.cap-pick, .cap-all) input { width: 18px; height: 18px; margin: 0; accent-color: var(--ui-text-graphite); }
 /* في الجدول: مساحة اللمس تملأ الخانة بحشوها، والعمود بعرضه */
 .cap-pg .cps-pick .cap-pick { justify-content: center; margin: calc(var(--c2) * -1); padding: 0; }
 .cap-all { margin-inline-end: var(--c6); font-size: var(--fs-sm); }
@@ -62,6 +62,9 @@
 .cap-bulk.is-on :is(.btn-sm, .cps-bulk) { border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--ui-on-fill); font-size: var(--fs-md); }
 .cap-bulk.is-on .btn-sm { min-height: var(--c-tap); }
 .cap-bulk.is-on .btn-sm.primary { padding: 0 var(--c5); background: var(--brand-copper); color: var(--brand-night); font-weight: 600; }
+
+/* الذهبي واحد: ذهبي الشريط «اعتمد المحددة» يحل محل ذهبي المشهد */
+#screen-dashboard:has(.cap-bulk.is-on .btn-sm.primary) .stg .stg-acts .stg-go { display: none; }
 
 /* ── العرض جدولًا: بعرض الصفحة وبخطوط رفيعة ── */
 .stg-pg.cap-pg.is-wide { max-width: none; }
@@ -97,5 +100,5 @@
   .cap-pg .cap-doc { justify-self: start; }
   .cap-pg .la-table .th-sort { min-block-size: var(--c-tap); }
   .cap-pg .flt-calm .flt-tools { margin-inline-start: calc(var(--c5) + var(--c1)); }
-  .cap-bulk.is-on { margin-inline: calc(var(--s-pad) * -1); padding-inline: var(--s-pad); }
+  .cap-bulk.is-on { bottom: var(--adm-nav-h, 0px); margin-inline: calc(var(--s-pad) * -1); padding-inline: var(--s-pad); }
 }

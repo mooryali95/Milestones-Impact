@@ -54,7 +54,9 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }
     await setup(page, 'enrolled', vp.size);
     const head = page.locator('.psn');
     await expect(head).toContainText('في البرنامج');
-    await expect(head.locator('code')).toHaveText('M2I2L2');
+    // المسار باسمه، ورمزه تلميح وحده
+    await expect(head.getByTitle('M2I2L2')).toHaveText('المسار: مسار');
+    await expect(head).not.toContainText('M2I2L2');
     await expect(head).toContainText('التجربة');
     // على الهاتف تنطوي روابط الرأس خلف زره «المزيد»
     if (vp.size.width < 820) await page.locator('.stg-more').click();
@@ -78,12 +80,12 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }
   });
 }
 
-test('المنتظر اعتماده يفتح على القياس، والإجراء الأهم «راجع واعتمد»', async ({ page }) => {
+test('المنتظر اعتماده يفتح على القياس، والإجراء الأهم «اعتمد مستواه»', async ({ page }) => {
   await setup(page, 'pending_approval');
   await expect(tab(page, 'القياس والأثر')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tabpanel').getByRole('button', { name: 'اعتماد المسار وفتح البرنامج' })).toBeVisible();
   await tab(page, 'السجل').click();
-  await page.locator('.stg-acts').getByRole('button', { name: 'راجع واعتمد' }).click();
+  await page.locator('.stg-acts').getByRole('button', { name: 'اعتمد مستواه' }).click();
   await expect(tab(page, 'القياس والأثر')).toHaveAttribute('aria-selected', 'true');
 });
 

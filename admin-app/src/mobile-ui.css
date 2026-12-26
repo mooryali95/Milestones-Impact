@@ -9,15 +9,6 @@
   :root[data-mobile-ui="on"] .cps-flags { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--adm-gap-xs); }
   :root[data-mobile-ui="on"] .cps-flags > * { flex: 0 0 auto; }
   :root[data-mobile-ui="on"] .cps-flags .cps-flag { min-height: var(--adm-tap); }
-  /* نتائج الدفعات وقائمة التعثر وطابور الخبراء: شريط الاختيار عمود واحد وحقوله بعرض الشاشة، وخانة الاختيار هدف لمس */
-  :root[data-mobile-ui="on"] .sc-stuck-bar { flex-direction: column; align-items: stretch; gap: var(--adm-gap-m); }
-  :root[data-mobile-ui="on"] .sc-stuck-bar label { display: flex; flex-direction: column; align-items: stretch; gap: var(--adm-gap-xs); }
-  :root[data-mobile-ui="on"] .sc-stuck-bar .btn-sm { min-height: var(--adm-tap); }
-  :root[data-mobile-ui="on"] .sc-stuck-table input[type=checkbox] { inline-size: var(--adm-tap); block-size: var(--adm-tap); margin: 0; }
-  /* «عند غيرك» في صندوق «ينتظرني»: الاسم والرقاقة وزر العرض أهداف لمس */
-  :root[data-mobile-ui="on"] .inbox-away .la-link,
-  :root[data-mobile-ui="on"] .inbox-away .la-pill,
-  :root[data-mobile-ui="on"] .inbox-away .btn-sm { min-height: var(--adm-tap); }
   /* «تعريفات الأرقام» على الهاتف: الملخص هدف لمس كامل */
   :root[data-mobile-ui="on"] .metric-info { margin-inline-start: var(--adm-gap-xs); }
   :root[data-mobile-ui="on"] .metrics-glossary > summary { min-height: var(--adm-tap); display: flex; align-items: center; }
@@ -71,7 +62,7 @@
   :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .hall-person { bottom: calc(var(--adm-nav-h) + var(--adm-gap-m)); }
   /* شريط الحفظ يقف فوق الشريط السفلي، ولوحة تفاصيل النشاط تعلوه */
   :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .cj-savebar { inset-block-end: calc(var(--adm-nav-h) + var(--adm-gap-m)); }
-  :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .cr .la-bulk.cr-bulk { inset-block-end: var(--adm-nav-h); }
+  :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .dy-dock { inset-block-end: var(--adm-nav-h); }
   :root[data-mobile-ui="on"] .jt-popmode .jt-pop { z-index: 29; }
   :root[data-mobile-ui="on"] .adm-side > .dash-header { border-bottom: 1px solid rgba(var(--rgb-brand-gold-pale), .16); }
   :root[data-mobile-ui="on"] .adm-side .side-mark { width: 44px; height: 34px; }
@@ -347,6 +338,9 @@
     :root[data-mobile-ui="on"] .ats-row.is-remove label { background: var(--adm-dk-bad-tint); }
     :root[data-mobile-ui="on"] .ats-result.warn { background: var(--adm-dk-raised); }
     :root[data-mobile-ui="on"] .prg-card .prg-name { color: var(--adm-dk-fg); text-decoration-color: var(--adm-dk-fg-soft); }
+    :root[data-mobile-ui="on"] .jt,
+    :root[data-mobile-ui="on"] .ja { --jt-surface: var(--adm-dk-raised); --jt-soft: var(--adm-dk-band); --jt-line: var(--adm-dk-line-strong); }
+    :root[data-mobile-ui="on"] .jm { --mist: var(--adm-dk-fg); }
     :root[data-mobile-ui="on"] .dash-body .table-wrap,
     :root[data-mobile-ui="on"] .dash-body .la-tscroll,
     :root[data-mobile-ui="on"] .dash-body .la-table-wrap,
@@ -363,7 +357,7 @@
   :root[data-mobile-ui="on"] .vs-list li { flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; gap: var(--adm-gap-s); }
   :root[data-mobile-ui="on"] .vs-tabs { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
   :root[data-mobile-ui="on"] .vs-tabs > button { flex: 0 0 auto; scroll-snap-align: center; min-height: var(--adm-tap); }
-  :root[data-mobile-ui="on"] .vs-phone-filters { position: sticky; top: 0; z-index: 2; background: var(--brand-white); padding-block: var(--adm-gap-s); inline-size: 100%; }
+  :root[data-mobile-ui="on"] .vs-phone-filters { position: sticky; top: 0; z-index: 2; background: var(--brand-cream-faint); padding-block: var(--adm-gap-s); inline-size: 100%; }
   :root[data-mobile-ui="on"] .vs-phone-sheet { flex-basis: 100%; flex-direction: column; align-items: stretch; }
   :root[data-mobile-ui="on"] .vs-stats .stat-card:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
   :root[data-mobile-ui="on"] .vs-bots th:nth-child(n+4), :root[data-mobile-ui="on"] .vs-bots td:nth-child(n+4) { display: none; }
@@ -377,13 +371,13 @@
 
 /* جدول التقدم الموحد على الهاتف (ProgressTable.jsx خلف usePhoneUi): بطاقة لكل عضو بالاسم والحالات الثلاث والجاهزية، بلا جدول */
 @media (max-width: 640px), (max-device-width: 640px) {
-  :root[data-mobile-ui="on"] .prg-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--adm-gap-m); }
-  :root[data-mobile-ui="on"] .prg-card { border: 1px solid var(--line-strong); border-radius: var(--adm-radius); padding: var(--adm-pad-m); background: var(--off-white); min-inline-size: 0; }
+  :root[data-mobile-ui="on"] .prg-cards { list-style: none; margin: 0; padding: 0; }
+  :root[data-mobile-ui="on"] .prg-card { border-block-end: 1px solid var(--line); padding: var(--adm-pad-m) 0; min-inline-size: 0; }
   :root[data-mobile-ui="on"] .prg-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--adm-gap-m); margin-block-end: var(--adm-gap-s); font-weight: 600; }
-  :root[data-mobile-ui="on"] .prg-card-head .prg-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-block-size: 44px; text-align: start; }
+  :root[data-mobile-ui="on"] .prg-card-head .prg-name { min-inline-size: 0; overflow-wrap: anywhere; min-block-size: 44px; text-align: start; }
   :root[data-mobile-ui="on"] .prg-card-states { display: grid; grid-template-columns: 1fr 1fr; gap: var(--adm-gap-s) var(--adm-pad-m); margin: 0; }
   :root[data-mobile-ui="on"] .prg-card-states div { min-inline-size: 0; }
-  :root[data-mobile-ui="on"] .prg-card-states dt { font-size: var(--adm-fs-sum); color: var(--ink-light); margin-block-end: var(--adm-gap-xs); }
+  :root[data-mobile-ui="on"] .prg-card-states dt { font-size: var(--fs-sm); color: var(--ink-light); margin-block-end: var(--adm-gap-xs); }
   :root[data-mobile-ui="on"] .prg-card-states dd { margin: 0; overflow-wrap: anywhere; }
   :root[data-mobile-ui="on"] .prg-card .pt-ready .la-link { min-block-size: 44px; }
   :root[data-mobile-ui="on"] .prg-summary { grid-template-columns: 1fr 1fr; }

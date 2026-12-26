@@ -45,7 +45,9 @@ test('1440: القائمة لوح من الرأس بصفها المفتوح، و
   await title(page, 'p02');
   await expect(page.getByRole('navigation', { name: 'قائمة المبادرات' })).toBeHidden();
   await chapters(page);
-  await expect(page.getByRole('complementary', { name: 'قارئ الفصل' })).toContainText('اختر فصلًا');
+  // العمود لا يبدأ فارغًا: أول فصل لم يُقرأ معروض بلا رابط، وإلا «اختر فصلًا»
+  await expect(page.getByRole('complementary', { name: 'قارئ الفصل' }).getByTestId('chapter-preview').or(page.locator('.cpd-pick:visible'))).toBeVisible();
+  await expect(page).not.toHaveURL(/ch=/);
   await page.locator('.cps-secs li[data-chapter="wbs"]').getByTestId('chapter-read').click();
   await expect(page.getByTestId('ws-reader').getByTestId('chapter-reader')).toHaveAttribute('data-reading', 'wbs');
   await expect(page).toHaveURL(/ch=wbs/);
