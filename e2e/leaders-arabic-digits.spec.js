@@ -26,7 +26,7 @@ test('دخول المشارك: رمز بالأرقام المشرقية يُحو
   await page.addInitScript(() => localStorage.setItem('mi_leaders_welcome_seen', 'true'));
   await page.goto(APP);
   await page.getByLabel('البريد الإلكتروني').fill('sara@x.sa');
-  await page.getByRole('button', { name: 'متابعة' }).click();
+  await page.getByRole('button', { name: 'إرسال رمز الدخول' }).click();
   await page.getByLabel('رمز التحقق').pressSequentially('٢٤٦٨١٠');
   await expect.poll(() => verifies.map((b) => b.code)).toEqual(['246810']);
 });

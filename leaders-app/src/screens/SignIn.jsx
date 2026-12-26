@@ -11,7 +11,7 @@ import { attribution } from '../attribution.js';
 import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import RoleChoice from '../RoleChoice.jsx';
-import OtherDoors from '../Doors.jsx';
+import { DoorLinks } from '../Doors.jsx';
 import GoogleButton, { firstNameOf } from '../GoogleButton.jsx';
 import logo from '../milestone-impact-inverted.svg';
 import { PmLeadersLogo } from '../PmLeadersLogo.jsx';
@@ -20,6 +20,24 @@ import { LEGAL_PATH } from '../../../supabase/functions/leaders-api/labels.js';
 import { codeDigits } from '../../../supabase/functions/leaders-api/logic.js';
 import { RESEND_SECONDS } from '../labels.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
+import { PARTICIPANT_VIDEO } from '../../../shared/video/scenes.js';
+// شعار الشريك من مصدره الواحد في الموقع: ملف مستقل تطلبه هذه الشاشة وحدها، لا نص داخل قطعتها
+import manzoma from '../../../home/assets/brand/partners/manzoma-white.svg';
+import '../signin.css';
+
+// شريك هذا المنتج. شريك Milestone Impact العام (القيمة الغارقة) في تذييل الموقع لا هنا
+const PARTNER = { name: 'منظومة', href: 'https://manzoma.sa' };
+
+// المشهد: طريق صاعد من معالم فارغة إلى معلم ذهبي ممتلئ. زخرفة لا يقرؤها قارئ الشاشة، ومواضعها في signin.css.
+// المعالم خارج الرسم لأنه يتمدد مع المساحة، فتبقى معيّنات متساوية الأضلاع
+const RoadToImpact = () => (
+  <div className="sgn-road" aria-hidden="true">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
+      <path d="M100 100C83 100 86 79 69 79" /><path d="M69 79C51 79 50 44 32 44" /><path d="M32 44C15 44 17 0 0 0" />
+    </svg>
+    <i /><i /><i /><i className="done" />
+  </div>
+);
 // إشعار الخصوصية والشروط قبل زر التسجيل: إكمال التسجيل بعده موافقة تُسجَّل مع نسخة السياسة
 const ConsentNote = ({ action }) => (
   <p className="small muted consent-note">
@@ -171,8 +189,15 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
     </div>
   ) : null;
 
+  // الذهبي لفعل واحد: Google أولًا، ومن كتب بريده اختار طريقه فينتقل الذهبي إلى زر البريد (signin.css).
+  // وإن غاب زر Google (بلا اتصال به) فزر البريد هو الذهبي
+  const way = email ? 'mail' : 'google';
+  const first = !roles && step === 'email';
+  // عنوان واحد لكل شاشة: عنوان المشهد في الأولى، وعنوان الخطوة فيما بعدها فيصير سطر المشهد نصًا
+  const Line = first ? 'h1' : 'p';
+
   return (
-    <div className="auth-wrap">
+    <div className="sgn" data-step={roles ? 'role' : step}>
       {entering && (
         <div className="enter-screen" role="status" aria-live="polite">
           <img src={logo} alt="Milestone Impact" className="enter-logo" />
@@ -180,7 +205,16 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
           <p>{entering.name ? `أهلًا ${entering.name}، نجهّز رحلتك…` : 'نجهّز رحلتك…'}</p>
         </div>
       )}
-      <div className="auth card stack">
+      <div className="sgn-scene">
+        <RoadToImpact />
+        {/* شعار البرنامج مكان سطره المكتوب، واسمه الكامل نصه البديل لقارئ الشاشة */}
+        <PmLeadersLogo className="sgn-logo" label="برنامج إدارة المشروعات للقادة" />
+        <Line className="sgn-line">ابدأ رحلتك القيادية{' '}<small>من التنفيذ إلى الأثر</small></Line>
+        <a className="sgn-partner" href={PARTNER.href} target="_blank" rel="noopener noreferrer" aria-label={`بالشراكة مع ${PARTNER.name}، يفتح في نافذة جديدة`}>
+          <span>بالشراكة مع</span><img src={manzoma} alt="" width="52" height="46" />
+        </a>
+      </div>
+      <div className="sgn-paper"><div className="sgn-form stack">
         {roles && <RoleChoice roles={roles.list} proof={roles.proof} busy={busy} onParticipant={roles.go} />}
         {!roles && <>
         {org && !org.invalid && (
@@ -193,25 +227,21 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
           <div className="alert info" role="alert">{org.message || 'رابط الجهة غير صالح أو منتهٍ'}. يمكنك المتابعة، ويربطك مسؤول جهتك أو الإدارة بها لاحقًا، أو تكتب رمزها في ملفك.</div>
         )}
         {step === 'email' && (
-          <form className="stack" data-tour="doors" onSubmit={start}>
+          <form className="stack" data-tour="doors" data-way={way} onSubmit={start}>
             <div>
-              {/* شعار البرنامج مكان سطره المكتوب، واسمه الكامل نصه البديل لقارئ الشاشة */}
-              <PmLeadersLogo className="signin-brand" label="برنامج إدارة المشروعات للقادة" />
-              <h1>ابدأ رحلتك القيادية</h1>
-              <p className="muted">ادخل بحسابك في Google بضغطة، أو ببريدك ونرسل لك رمزًا. لا كلمات مرور.</p>
-              <IntroVideo />
+              <h2 className="sgn-title">تسجيل الدخول</h2>
+              <p className="muted">بحسابك في Google أو برمز يصل بريدك</p>
             </div>
             <GoogleButton onCredential={google} disabled={busy || !!entering} />
-            <div className="divider">أو بالبريد</div>
             <label className="field">
               <span>البريد الإلكتروني</span>
               <EmailInput className="input ltr" type="email" inputMode="email" autoComplete="username webauthn" required
                 value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" />
             </label>
             {error && <div className="alert err" role="alert">{error}</div>}
-            <button className="btn block" disabled={busy || !email}>{busy ? 'لحظة…' : 'متابعة'}</button>
+            <button className="btn block sgn-mail" disabled={busy || !email}>{busy ? 'لحظة…' : 'إرسال رمز الدخول'}</button>
             {browserSupportsWebAuthn() && (
-              <button type="button" className="btn ghost block" onClick={passkey} disabled={busy}>الدخول بمفتاح المرور</button>
+              <button type="button" className="btn ghost block sgn-key" onClick={passkey} disabled={busy}>الدخول بمفتاح المرور</button>
             )}
           </form>
         )}
@@ -220,7 +250,7 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
           <form className="stack" data-tour="doors" onSubmit={register}>
             <div>
               <p className="eyebrow">تسجيل جديد</p>
-              <h1>أهلًا بك في البرنامج</h1>
+              <h1 className="sgn-title">أهلًا بك في البرنامج</h1>
               <p className="muted">تحقّقنا من بريدك <b className="ltr">{email}</b>. خطوة أخيرة لإنشاء حسابك.</p>
             </div>
             <label className="field">
@@ -247,7 +277,7 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
           <form className="stack" onSubmit={(e) => { e.preventDefault(); google(pendingGoogle.credential, true); }}>
             <div>
               <p className="eyebrow">تسجيل جديد</p>
-              <h1>{pendingGoogle.name ? `أهلًا ${pendingGoogle.name.split(' ')[0]}` : 'أهلًا بك في البرنامج'}</h1>
+              <h1 className="sgn-title">{pendingGoogle.name ? `أهلًا ${pendingGoogle.name.split(' ')[0]}` : 'أهلًا بك في البرنامج'}</h1>
               <p className="muted">ننشئ لك حساب مشارك في برنامج القادة.</p>
             </div>
             {newcomerExtras}
@@ -262,13 +292,13 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
           <div className="stack" data-tour="doors">
             <div>
               <p className="eyebrow">تحقّق من بريدك</p>
-              <h1>أرسلنا لك رابطًا ورمزًا</h1>
+              <h1 className="sgn-title">أرسلنا لك رابطًا ورمزًا</h1>
               <p className="muted">أرسلناهما إلى <b className="ltr">{email}</b>. اضغط الرابط، أو أدخل الرمز هنا.</p>
             </div>
             <input ref={codeRef} className="input code-input" inputMode="numeric" autoComplete="one-time-code"
               aria-label="رمز التحقق" value={code} onChange={(e) => onCode(e.target.value)} placeholder="••••••" readOnly={busy} aria-busy={busy} />
             {error && <div className="alert err" role="alert">{error}</div>}
-            <div className="row between small">
+            <div className="row between small sgn-again">
               <button className="link" onClick={restart}>بريد آخر</button>
               {wait ? <span className="muted">إعادة الإرسال بعد {wait} ثانية</span>
                 : <button className="link" onClick={start} disabled={busy}>أعد إرسال الرمز</button>}
@@ -278,9 +308,13 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
         )}
         {captchaBox}
         </>}
-        {!roles && step === 'email' && <OtherDoors here="participant" />}
-        {/* العلامة الأم توقيعًا صغيرًا أسفل البطاقة: البرنامج من Milestone Impact */}
-      </div>
+        {first && (
+          <div className="sgn-links">
+            <IntroVideo label={PARTICIPANT_VIDEO.label} />
+            <nav aria-label="لوحات أخرى"><DoorLinks here="participant" /></nav>
+          </div>
+        )}
+      </div></div>
     </div>
   );
 }

@@ -175,7 +175,7 @@ test('إقلاع الجلسة القديمة الجاري لا يطغى على �
   // دخول سريع بحساب آخر أثناء الإقلاع القديم
   await page.getByRole('button', { name: 'ادخل بحساب آخر' }).click();
   await page.locator('input[type="email"]').fill('layla@x.sa');
-  await page.getByRole('button', { name: 'متابعة' }).click();
+  await page.getByRole('button', { name: 'إرسال رمز الدخول' }).click();
   await page.getByLabel('رمز التحقق').fill('123456');
   await expect(page.getByRole('heading', { name: 'ليلى، رحلتك مفتوحة' })).toBeVisible({ timeout: 15_000 });
   expect(await token(page)).toBe(NEW);

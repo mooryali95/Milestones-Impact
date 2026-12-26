@@ -17,8 +17,13 @@ export function DoorButtons({ doors }) {
   return <div className="row">{doors.map((d) => <a key={d} className="btn sm" href={DOORS[d].href}>{DOORS[d].label}</a>)}</div>;
 }
 
+const othersOf = (here) => Object.keys(DOORS).filter((d) => d !== here);
+
+// البابان الآخران رابطين فقط، لشاشة تضع جملتها وترتيبها بنفسها (دخول المشارك)
+export const DoorLinks = ({ here }) => othersOf(here).map((d) => <a key={d} className="link" href={DOORS[d].href}>{DOORS[d].label}</a>);
+
 export default function OtherDoors({ here }) {
-  const others = Object.keys(DOORS).filter((d) => d !== here);
+  const others = othersOf(here);
   return (
     <p className="small muted signin-expert">
       لست في المكان الصحيح؟ {others.map((d, i) => <React.Fragment key={d}>{i > 0 && ' · '}<a className="link" href={DOORS[d].href}>{DOORS[d].label}</a></React.Fragment>)}

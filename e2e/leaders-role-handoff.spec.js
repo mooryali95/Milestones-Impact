@@ -34,7 +34,7 @@ async function mount(page, { handoff }) {
   await page.addInitScript(() => localStorage.setItem('mi_leaders_welcome_seen', 'true'));
   await page.goto(APP);
   await page.getByLabel('البريد الإلكتروني').fill('yahya@x.sa');
-  await page.getByRole('button', { name: 'متابعة' }).click();
+  await page.getByRole('button', { name: 'إرسال رمز الدخول' }).click();
   await page.getByLabel('رمز التحقق').fill('123456');
   await expect(page.getByRole('heading', { name: 'بريدك مسجل في دور آخر' })).toBeVisible();
   return calls;

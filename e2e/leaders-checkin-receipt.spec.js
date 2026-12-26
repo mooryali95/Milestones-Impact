@@ -38,7 +38,7 @@ async function signedOut(page, replies) {
 }
 async function signIn(page) {
   await page.getByLabel('البريد الإلكتروني').fill('sara@x.sa');
-  await page.getByRole('button', { name: 'متابعة' }).click();
+  await page.getByRole('button', { name: 'إرسال رمز الدخول' }).click();
   await page.getByLabel('رمز التحقق').fill('246810');
 }
 
