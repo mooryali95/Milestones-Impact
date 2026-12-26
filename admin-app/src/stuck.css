@@ -1,5 +1,5 @@
 /* المتوقفون (OverviewBoard.jsx، اعتماد المالك 2026-12-26): أسطر Daily.jsx نفسها بخمسة أعمدة، ونتيجة التذكير بجوار ما أُرسل منه */
-.stk { --k-box: 18px; --k-act: 110px; --k-pull: -13px; --k-dock: 76px; outline: none; }
+.stk { --k-box: 18px; --k-act: 110px; --k-pull: -13px; --k-dock: var(--dock-h, 76px); outline: none; }
 .stk-list > li { grid-template-columns: var(--k-box) var(--y-days-w) minmax(0, 1.15fr) minmax(0, 1fr) var(--k-act); }
 .stk-list.is-read > li { grid-template-columns: var(--y-days-w) minmax(0, 1.15fr) minmax(0, 1fr) var(--k-act); }
 /* المربع بمساحة لمس كاملة، والهامش السالب يبقيه في موضعه */
@@ -16,7 +16,7 @@ body:has(.dy-dock) .stk-said.is-dock { inset-block-end: calc(var(--adm-nav-h, 0p
 .stk-more { margin: var(--y3) 0; }
 
 @media (max-width: 820px) {
-  .stk { --k-dock: 68px; --k-days: 52px; }
+  .stk { --k-days: 52px; }
   .stk .stk-bar, .stk-bar .dy-pick { column-gap: var(--y2); }
   .stk-list > li { grid-template-columns: var(--k-box) var(--k-days) minmax(0, 1fr) auto; column-gap: var(--y3); }
   .stk-list.is-read > li { grid-template-columns: var(--k-days) minmax(0, 1fr) auto; }

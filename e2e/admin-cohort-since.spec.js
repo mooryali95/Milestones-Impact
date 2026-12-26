@@ -202,7 +202,7 @@ test('زار قبل لحظات: لا جديد منذ آخر زيارة من أو
 
 test('تعذّرت قراءة وقت آخر زيارة: آخر 7 أيام بجملة تقول ذلك، بلا زر «اعتبرها مقروءة» وبلا حفظ', async ({ page }) => {
   const calls = await setup(page, { visit: { failed: true, message: 'تعذّرت قراءة وقت آخر زيارة، أعد المحاولة', since: null, first: false } });
-  await expect(strip(page)).toContainText('تعذّرت قراءة وقت آخر زيارة الآن، فنعرض آخر 7 أيام. حدّث الصفحة لإعادة المحاولة.');
+  await expect(strip(page).getByText('تعذّرت قراءة وقت آخر زيارة الآن، فنعرض آخر 7 أيام. حدّث الصفحة لإعادة المحاولة.')).toBeVisible();
   await expect(strip(page).getByRole('heading', { name: 'في آخر 7 أيام' })).toBeVisible();
   await all(page);
   await expect(lines(page)).toHaveCount(7);

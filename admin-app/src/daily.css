@@ -57,8 +57,8 @@
 .dy-dock .dy-menu button { text-align: start; }
 /* الذهبي واحد: ذهبي الشريط يحل محل ذهبي المشهد، ولا يغطي الشريط آخر الصفحة ولا الرسالة العابرة */
 #screen-dashboard:has(.dy-dock) .stg .stg-acts .stg-go { display: none; }
-#screen-dashboard:has(.dy-dock) .dash-body { --y-dock: 96px; padding-bottom: var(--y-dock); }
-@media (min-width: 721px) { body:has(.dy-dock) .toast { bottom: 96px; } }
+#screen-dashboard:has(.dy-dock) .dash-body { --y-dock: calc(var(--dock-h, 76px) + 20px); padding-bottom: var(--y-dock); }
+@media (min-width: 721px) { body:has(.dy-dock) .toast { bottom: calc(var(--dock-h, 76px) + 20px); } }
 
 /* ── النافذة ── */
 .mid-ov.dy-ov { background: rgba(var(--rgb-061e2c), .62); backdrop-filter: none; }
@@ -95,12 +95,16 @@
 @media (max-width: 820px) {
   .dy-dock { gap: 0 var(--y4); min-height: 68px; padding: var(--y1) var(--y5); }
   .dy-dock .stg-go { min-height: var(--y-tap); padding: 0 var(--y4); font-size: var(--fs-md); }
+  /* فعل المشهد يبقى في مكانه نصًا بلا ذهب: لا تقفز القائمة تحت الإصبع عند أول تحديد */
+  #screen-dashboard:has(.dy-dock) .stg .stg-acts .stg-go { display: inline-flex; background: none; color: var(--brand-copper); }
   .dy-dock-more { position: static; }
   .dy-menu { inset-inline: 0; inset-block-end: 100%; }
   .dy-d { display: block; font-size: var(--y7); }
   .dy-d small { display: block; }
 }
 @media (max-width: 640px) {
+  /* الشاشة الضيقة: ما لا يتسع له السطر ينزل تحته ولا يُقص */
+  .dy-dock { flex-wrap: wrap; }
   .mid-ov.dy-ov { padding: 0; align-items: flex-end; }
   .dy-dlg { width: 100%; max-height: 92dvh; }
   .dy-dlg-in { padding: var(--y6) var(--y5) var(--y4); }

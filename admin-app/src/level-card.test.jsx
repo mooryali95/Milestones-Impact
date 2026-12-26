@@ -54,6 +54,14 @@ describe('سطر البُعد', () => {
     await click(btn('تحديث الاعتماد'));
     expect(calls).toEqual([['approve']]);
   });
+  it('بعد الاعتماد يعود إلى القراءة: لا زر اعتماد ثانٍ على ما اعتُمد الآن', async () => {
+    await show(<Card />);
+    await click(btn('عدّل المستوى واعتمده'));
+    expect(btn('تحديث الاعتماد')).toBeDefined();
+    await show(<Card approvedAt="2026-11-20T09:00:00Z" />);
+    expect(btn('تحديث الاعتماد')).toBeUndefined();
+    expect(open()).toEqual(['false', 'false', 'false']);
+  });
   it('قبل الاعتماد يُفتح المعلَّم وحده، والذهبي حين لا ذهبي في الرأس', async () => {
     await show(<Card prof={prof(false)} gold />);
     expect(open()).toEqual(['true', 'false', 'false']);

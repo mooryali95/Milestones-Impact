@@ -54,7 +54,7 @@ function FileMenu({ children }) {
     return () => document.removeEventListener('pointerdown', out);
   }, [open]);
   useEscape(() => { setOpen(false); box.current?.querySelector('[aria-expanded]')?.focus(); }, open);
-  const pick = (e) => { if (e.target.closest(`[id="${id}"] > button:not([aria-disabled="true"])`)) setOpen(false); };
+  const pick = (e) => { if (e.target.closest(`[id="${id}"] > button:not([aria-disabled="true"])`)) { box.current?.querySelector('[aria-expanded]')?.focus(); setOpen(false); } };
   return (
     <span className="cr-file" ref={box}>
       <button type="button" className="flt-more" aria-expanded={open} aria-controls={id} onClick={() => setOpen((x) => !x)}>تصدير</button>

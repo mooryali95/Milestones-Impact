@@ -123,6 +123,20 @@ describe('قائمة التعثر والتذكير الجماعي', () => {
     expect(sent()).toEqual([{ participant_ids: ['p1', 'p2', 'p3'] }]);
     expect(host.querySelector('[role="status"]').textContent).toBe('أُرسل 3.');
   });
+  it('الخادم يرسل أقدم الحالات وحدها: عدد الدفعة المختارة من صفها، ولا يُقال «لا أحد» ولم تصل أسطرها', async () => {
+    const many = { cohorts: [row('c1', { stuck: 40 }), row('c2', { stuck: 7 })], stuck: [S('p1', 'profile')], stuck_total: 47 };
+    window.location.hash = '#/leaders/stuck?cohort=c1';
+    reply['admin.scorecard'] = { success: true, ...many };
+    await act(async () => root.render(<StuckScreen canWrite />)); await flush();
+    expect(host.querySelector('.stg-line').textContent).toContain('40');
+    expect(host.querySelector('.stg-sub')).toBeNull();
+    expect(host.textContent).toContain('تظهر هنا أقدم 1 حالة وحدها.');
+    act(() => root.unmount()); root = createRoot(host);
+    window.location.hash = '#/leaders/stuck?cohort=c2';
+    await act(async () => root.render(<StuckScreen canWrite />)); await flush();
+    expect(host.querySelector('.stg-line').textContent).toContain('7');
+    expect(host.textContent).not.toContain('لا أحد');
+  });
   it('التبويب في الرابط ويبقى معه، ولا ذهبي حيث لا يُذكَّر أحد، وسبب لا يخص التبويب يُرفع', async () => {
     window.location.hash = '#/leaders/stuck?owner=expert';
     await open();

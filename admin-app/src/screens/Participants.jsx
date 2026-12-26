@@ -406,7 +406,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   return (
     <>
       <PeopleStage people={list && !error ? visibleBase(everyone, '') : null} failed={!!error} counts={counts} view={f.view || ''} onTab={(k) => setF({ view: k })} isIdle={isIdle}
-        first={!picked.size && first && { onClick: () => open(first.id, 'needs') }} onAdd={canWrite ? () => setAdding(true) : null}
+        first={first && { onClick: () => open(first.id, 'needs') }} onAdd={canWrite ? () => setAdding(true) : null}
         links={<>
           {canWrite && <MoreMenu text="أضف مشاركين ▾" label="إضافة المشاركين" items={[{ label: 'مشارك واحد', run: () => setAdding(true) }, { label: 'استيراد من قائمة', run: () => setImporting(true) }]} />}
           <MoreMenu text="تنزيل القائمة ▾" label="تنزيل المشاركين" items={[

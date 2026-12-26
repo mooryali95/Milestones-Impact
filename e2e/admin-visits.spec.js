@@ -36,13 +36,13 @@ test('زيارات الموقع: الأرقام والصفحات والمصاد�
   await expect(page.getByRole('table', { name: 'أكثر الصفحات زيارة' })).toContainText('/leaders/');
   await expect(page.getByText('google.com')).toBeVisible();
   await expect(page.locator('.vs-devices')).toContainText('جوال 70%');
-  await expect(page.locator('#vs-range')).toHaveText('آخر 30 يومًا · كل المواقع');
+  await expect(page.locator('#vs-range')).toHaveText('آخر 30 يومًا، كل المواقع');
   // المسار والمصدر نص لا رابط
   await expect(page.locator('.vs-report a')).toHaveCount(0);
   await page.getByLabel('المدة').selectOption('7');
   await expect.poll(() => calls.filter((c) => c.action === 'admin.visits').at(-1)?.days).toBe(7);
   await page.getByLabel('الموقع', { exact: true }).selectOption('mi-home');
-  await expect(page.locator('#vs-range')).toHaveText('آخر 7 أيام · الموقع الرئيسي');
+  await expect(page.locator('#vs-range')).toHaveText('آخر 7 أيام، الموقع الرئيسي');
   // المرشحان في الرابط، فيبقيان بعد إعادة التحميل، وعمود الموقع يختفي عند ترشيح موقع واحد
   await expect(page).toHaveURL(/days=7/);
   await page.reload();

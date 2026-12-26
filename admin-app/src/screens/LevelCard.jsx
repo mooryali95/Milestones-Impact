@@ -4,7 +4,7 @@
 // تصميم اعتمده المالك في 2026-12-26: لكل بُعد اسمه وعلاماته بالكلام، ومستواه، ومؤشره على مقياس بحدّي المستوى، وجوانبه بأسمائها
 // كاملة. قبل الاعتماد يُفتح الحدّي والمعلَّم والمخالف تلقائيًا، وبعده يُطوى كله لأن قراره اتُّخذ. المنطق كما هو: الاعتماد والتعليل
 // في Participants.jsx، والحالة من placement-card.js.
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import '../level-card.css';
 import { EFFORT_AR } from '../../../supabase/functions/leaders-api/answer-review.js';
 import { effortUnknown } from '../../../supabase/functions/leaders-api/approval.js';
@@ -72,6 +72,13 @@ export default function LevelCard({ prof, latest, model, effort, canWrite: canEd
   const [noteOpen, setNoteOpen] = useState({});
   const [more, setMore] = useState(false);
   const [editing, setEditing] = useState(false);
+  // بعد كل اعتماد يعود السطر إلى القراءة: زر الاعتماد لا يبقى معروضًا على ما اعتُمد الآن
+  const seenAt = useRef(approvedAt);
+  useEffect(() => {
+    if (seenAt.current === approvedAt) return;
+    seenAt.current = approvedAt;
+    setEditing(false); setManual({}); setNoteOpen({});
+  }, [approvedAt]);
   const isOpen = (d) => { const st = stateOf(d); return manual[d] ?? (st.open && (!prof?.approved || st.needsReason)); };
   const toggle = (d) => setManual({ ...manual, [d]: !isOpen(d) });
   const all = (v) => Object.fromEntries(DIMS.map((d) => [d, v]));

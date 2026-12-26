@@ -200,7 +200,7 @@ test('لوحة الفصول: العنوان ورابط الحقل الناقص �
   await expect(row.getByTestId('chapter-title-jump')).toBeVisible();
   // لا عنصر تفاعلي داخل summary (قرار المالك 2026-12-18)
   await expect(page.locator('.cps-secs summary').locator('button, a, input, select, textarea, [tabindex]')).toHaveCount(0);
-  await expect(row.getByTestId('chapter-state')).toHaveText('ينقصه معايير المقارنة وأوزانها');
+  await expect(row.getByTestId('chapter-state')).toHaveText('لم تقرأه بعد، ينقصه معايير المقارنة وأوزانها');
   await expect(page.locator('.cps-secs li[data-chapter="governance"] .gap-jump')).toHaveCount(0);
   await glShot(page, 'admin-board', true);
   // الحقل المطلوب الفارغ مرسوم في «الوثيقة» على الشاشة سطرًا باسمه «لم يُكتب بعد» بمرساته (empties)، فيقع الرابط عليه لا على بداية الفصل

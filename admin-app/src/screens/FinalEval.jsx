@@ -126,13 +126,15 @@ export function FinalEvalCard({ participantId, canWrite, gold = false }) {
     live.near_cut && <>قريب من الحد: على بعد {live.near_cut.gap} من حد «{FINAL_DECISION_AR[live.near_cut.key]}» ({live.near_cut.cut})، والفرق داخل هامش الخطأ، فراجع الأدلة قبل القرار</>,
   ].filter(Boolean);
   const suggestedAr = live.suggested ? FINAL_DECISION_AR[live.suggested] : live.project_pending ? 'لا يُقترح والوثيقة معلّقة' : 'لا يُقترح قبل اكتمال الأدلة';
-  const decided = live.decision && live.decision !== live.suggested;
+  // المعتمد وما ينتظر الاعتماد قرارهما قرار ولو وافق المقترح
+  const differs = live.decision && live.decision !== live.suggested;
+  const decided = live.decision && (differs || ['pending', 'approved'].includes(status));
 
   return (
     <section className="fe stg-sec" aria-label="التقييم الختامي">
       <Head program={d.program.name} status={status} />
       <p className="fe-score">{!live.project_pending && <b>{compVal(live.score)}</b>}
-        <span>{decided ? <>القرار: <strong className={`is-${DEC_CHIP[live.decision]}`}>{FINAL_DECISION_AR[live.decision]}</strong>، والمقترح: {suggestedAr}</> : <>القرار المقترح: <strong className={live.suggested ? `is-${DEC_CHIP[live.suggested]}` : undefined}>{suggestedAr}</strong></>}</span></p>
+        <span>{decided ? <>القرار: <strong className={`is-${DEC_CHIP[live.decision]}`}>{FINAL_DECISION_AR[live.decision]}</strong>{differs && <>، والمقترح: {suggestedAr}</>}</> : <>القرار المقترح: <strong className={live.suggested ? `is-${DEC_CHIP[live.suggested]}` : undefined}>{suggestedAr}</strong></>}</span></p>
       {warns.length > 0 && <ul className="fe-warns">{warns.map((w, i) => <li key={i} role="note">{w}</li>)}</ul>}
 
       <ul className="fe-rows">

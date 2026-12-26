@@ -58,7 +58,7 @@
 .stg-go { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 var(--p26); border: 0; border-radius: 0; background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); font-weight: 600; text-align: center; text-decoration: none; transition: background var(--dur-fast) var(--ease-soft); }
 .stg-go:hover:not(:disabled) { background: color-mix(in srgb, var(--brand-copper) 84%, var(--brand-white)); }
 .stg-go:disabled { opacity: .55; cursor: default; }
-.stg-go2 { display: inline-flex; align-items: center; min-height: var(--s-tap); padding: 0; border: 0; background: none; color: var(--ui-on-fill); font-size: var(--fs-md); text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: color-mix(in srgb, var(--ui-on-fill) 38%, transparent); text-underline-offset: 9px; }
+.stg-go2 { display: inline-flex; align-items: center; white-space: nowrap; min-height: var(--s-tap); padding: 0; border: 0; background: none; color: var(--ui-on-fill); font-size: var(--fs-md); text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: color-mix(in srgb, var(--ui-on-fill) 38%, transparent); text-underline-offset: 9px; }
 .stg-go2:hover { text-decoration-color: var(--brand-copper); }
 .stg-go2:disabled { opacity: .55; cursor: default; }
 

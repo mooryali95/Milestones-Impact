@@ -76,6 +76,7 @@ export default function CohortSince({ cohortId, rows, map, at, visit, picked, on
         {rest > 0 && <button type="button" className="cs-quiet" aria-expanded={all} onClick={() => setAll((x) => !x)}>{all ? 'أقل' : `المزيد (${rest})`}</button>}
         <button type="button" className="cs-quiet" aria-expanded={open} aria-controls="cs-span" onClick={() => setOpen((x) => !x)}>غيّر المدة</button>
       </div>
+      {!stored && <p className="cs-when" role="status">{note}</p>}
       {err && <p className="la-err" role="alert">{err}</p>}
       <div id="cs-span" className="cs-span" hidden={!open}>
         <div className="cs-opts" role="group" aria-label="اعرض ما تغيّر منذ">
@@ -84,7 +85,7 @@ export default function CohortSince({ cohortId, rows, map, at, visit, picked, on
           ))}
         </div>
         {stored && <button type="button" className="stg-act cs-read" onClick={markRead} disabled={busy || (opt === 'visit' && !ch.lines.length && !!base)}>{busy ? 'يُحفظ…' : 'اعتبرها مقروءة'}</button>}
-        <p className="cs-when">{note || <>ما تغيّر منذ <bdi>{dateTime(since)}</bdi>.</>}</p>
+        {stored && <p className="cs-when">{note || <>ما تغيّر منذ <bdi>{dateTime(since)}</bdi>.</>}</p>}
       </div>
     </section>
   );

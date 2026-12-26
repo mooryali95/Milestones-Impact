@@ -135,6 +135,8 @@
 .chl-n { font-size: var(--fs-lead); font-weight: 200; color: var(--brand-muted); }
 .cpd-pg .cps-secs .is-late { color: var(--st-bad); }
 .cpd-pg .cps-secs .dy-s .gap-jump { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; text-decoration: none; }
+/* ما ينقص الفصل سطر وحده تحت «أكمل القراءة» */
+.cpd-pg .xsp-lack { display: block; }
 .cpd-pg .cps-secs .gap-jump:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
 .cpd-pg .cps-secs .chl-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .cpd-pg .cps-secs .xsp-miss { display: inline; font-size: inherit; }

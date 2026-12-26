@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // تصميم اعتمده المالك في 2026-12-26 (المرحلة الخامسة): القائمة الكاملة، والمتوقفون، والمشاركون، ومشاركو الدفعة، والاعتماد
 // الجماعي. فعل ذهبي واحد في الشاشة: حين يظهر شريط المحددين يصير الذهبي فيه، ويختفي ذهبي المشهد (daily.css).
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useEscape } from './ui.jsx';
 
 /** كم مضى: «اليوم» و«يوم» و«يومان» كلمة، ومن الثلاثة رقم كبير ووحدته */
@@ -40,8 +40,17 @@ export function PickBox({ checked, onChange, children, some = false, ...rest }) 
 export function SelDock({ n, unit, note, act, children, more = [], onClear, label = 'أفعال المحددين', testid }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
+  const dock = useRef(null);
   const id = useId();
   const items = more.filter(Boolean);
+  // ارتفاعه كما هو فعلًا (يلتف في الشاشة الضيقة)، فلا يغطي آخر الصفحة ولا رسالته
+  useLayoutEffect(() => {
+    const el = dock.current, root = document.documentElement;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => root.style.setProperty('--dock-h', `${Math.ceil(el.getBoundingClientRect().height)}px`));
+    ro.observe(el);
+    return () => { ro.disconnect(); root.style.removeProperty('--dock-h'); };
+  }, []);
   useEffect(() => {
     if (!open) return undefined;
     const out = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
@@ -50,7 +59,7 @@ export function SelDock({ n, unit, note, act, children, more = [], onClear, labe
   }, [open]);
   useEscape(() => { setOpen(false); box.current?.querySelector('[aria-expanded]')?.focus(); }, open);
   return (
-    <div className="dy-dock" role="region" aria-label={label} data-testid={testid}>
+    <div className="dy-dock" ref={dock} role="region" aria-label={label} data-testid={testid}>
       <span className="dy-dock-n" role="status"><b>{n}</b> {unit || pickedAr(n)}{note && <small> {note}</small>}</span>
       {act}
       {children}
@@ -58,7 +67,8 @@ export function SelDock({ n, unit, note, act, children, more = [], onClear, labe
         <span className="dy-dock-more" ref={box}>
           <button type="button" className="dy-more-btn" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>إجراءات أخرى</button>
           <span id={id} className="dy-menu" hidden={!open}>
-            {items.map((x) => <button key={x.key || x.label} type="button" title={x.title} disabled={x.disabled} onClick={() => { setOpen(false); x.onClick(); }}>{x.label}</button>)}
+            {/* التركيز يعود إلى «إجراءات أخرى» قبل النافذة، فتعيده إليه حين تُغلق */}
+            {items.map((x) => <button key={x.key || x.label} type="button" title={x.title} disabled={x.disabled} onClick={() => { box.current?.querySelector('[aria-expanded]')?.focus(); setOpen(false); x.onClick(); }}>{x.label}</button>)}
           </span>
         </span>
       )}

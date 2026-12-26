@@ -448,8 +448,8 @@ function ChapterReader({ doc, x, order, onGo, onClose, follow, participantId, ph
       {/* ما ينقص الفصل: كل حقل رابط يقفز إلى موضعه في القارئ نفسه (المسودة المخفية بلا روابط) */}
       {!x.complete && !x.optional && !empty && !isClosingSection(x) && (
         html?.body && !x.draft_hidden && Array.isArray(x.missing_fields) && x.missing_fields.length
-          ? <small className="la-muted" data-testid="reader-missing">{CHAPTER_BOARD_AR.missingOf('')}{x.missing_fields.map((f, i) => <React.Fragment key={f}>{i ? '، ' : ''}<button type="button" className="la-link gap-jump" data-testid="reader-field-jump" data-field={f} data-key={x.missing_keys?.[i] || undefined} onClick={() => jumpTo(f, x.missing_keys?.[i] || null)} aria-label={GAP_PANEL_AR.jump(x.title, f)}>{f}</button></React.Fragment>)}</small>
-          : Number(x.missing) > 0 && <small className="la-muted">{CAP_CHAPTERS_AR.missing}{CAP_CHAPTERS_AR.missingN(x.missing)}</small>)}
+          ? <small className="la-muted xsp-lack" data-testid="reader-missing">{CHAPTER_BOARD_AR.missingOf('')}{x.missing_fields.map((f, i) => <React.Fragment key={f}>{i ? '، ' : ''}<button type="button" className="la-link gap-jump" data-testid="reader-field-jump" data-field={f} data-key={x.missing_keys?.[i] || undefined} onClick={() => jumpTo(f, x.missing_keys?.[i] || null)} aria-label={GAP_PANEL_AR.jump(x.title, f)}>{f}</button></React.Fragment>)}</small>
+          : Number(x.missing) > 0 && <small className="la-muted xsp-lack">{CAP_CHAPTERS_AR.missing}{CAP_CHAPTERS_AR.missingN(x.missing)}</small>)}
       <ChapterCriteria criteria={x.criteria} scores={scores} assessed={doc?.rubric || null} />
       <ChapterFollow x={x} f={follow} />
     </section>

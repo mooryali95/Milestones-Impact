@@ -41,7 +41,7 @@ test('المعاينة تصنّف الصفوف، والإضافة تأخذ ال�
   await expect(dlg.getByText('مسجل من قبل، ولم يُغيَّر')).toBeVisible();
   expect(calls[0]).toMatchObject({ dry_run: true, organization_id: 'o1' });
   expect(calls[0].rows).toHaveLength(4);
-  await dlg.getByRole('button', { name: 'أضف 2 مشاركًا' }).click();
+  await dlg.getByRole('button', { name: 'أضف مشاركين' }).click();
   await expect(dlg.getByRole('status')).toContainText('أُضيف 2 مشاركًا إلى وزارة التجربة');
   await expect(dlg.getByRole('status')).toContainText('لم يُرسل بريد');
   expect(calls[1].dry_run).toBe(false);

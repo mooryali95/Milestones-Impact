@@ -117,14 +117,15 @@ function StuckList({ rows, total, cohorts, cohort, owner, reason, onFilter, canW
   const reasons = Object.keys(STUCK_REASON_AR).filter((k) => k === reason || ofReason(k));
   const owners = Object.keys(STUCK_OWNER_AR).filter((k) => k === owner || ofOwner(k));
   // العدد الكامل من الخادم، وقائمته أقدم الحالات وحدها حين تزيد على حده
-  const partial = total > rows.length;
-  const people = cohort ? inCohort.length : total;
+  // والدفعة المختارة عددها الكامل من صفها هي لا من الأسطر الواصلة
+  const people = cohort ? Math.max(inCohort.length, cohorts?.find((c) => c.cohort_id === cohort)?.stuck || 0) : total;
+  const partial = people > inCohort.length;
   useEffect(() => { setFail(null); }, [cohort, owner, reason]);
   const toggle = (id) => { setFail(null); setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; }); };
   // at مشارك واحد: نتيجته جملة لا عدد
   const said = (at, sent, skipped) => setNote({ at, text: ['stage', 'dock'].includes(at) ? STUCK_AR.sent(sent, skipped) : sent ? STUCK_AR.sentOne : STUCK_AR.skippedOne });
   const send = async (at, body, label, again = null) => {
-    if (!again && !(await ui.confirm(`${label}؟`, { lines: [STUCK_AR.onlyParticipant], ok: body.participant_ids?.length === 1 ? STUCK_AR.remindOne : 'ذكّرهم' }))) return;
+    if (!again && !(await ui.confirm(`${label}؟`, { lines: [STUCK_AR.onlyParticipant], ok: ['', STUCK_AR.remindOne, 'ذكّرهما'][body.participant_ids?.length] || 'ذكّرهم' }))) return;
     setBusy(true); setNote(null);
     if (!again) setFail(null);
     try {
@@ -208,7 +209,7 @@ function StuckList({ rows, total, cohorts, cohort, owner, reason, onFilter, canW
                 </li>
               ))}
             </ul>
-          ) : <p className="stk-none">{people > 0 && <span>{owner ? STUCK_AR.emptyOwner : STUCK_AR.emptyFor(cohort, reason)}</span>} <button type="button" className="stg-act" onClick={() => onFilter({ cohort: '', owner: '', reason: '' })}>{STUCK_AR.showAll}</button></p>}
+          ) : <p className="stk-none">{people > 0 && !(partial && !inCohort.length) && <span>{owner ? STUCK_AR.emptyOwner : STUCK_AR.emptyFor(cohort, reason)}</span>} <button type="button" className="stg-act" onClick={() => onFilter({ cohort: '', owner: '', reason: '' })}>{STUCK_AR.showAll}</button></p>}
           {!all && shownRows.length > shown.length && <button type="button" className="stg-act stk-more" onClick={() => setAll(true)}>{STUCK_AR.more(shownRows.length - shown.length)}</button>}
           {partial && shown.length === shownRows.length && <p className="dy-s stk-more">{STUCK_AR.partial(rows.length)}</p>}
           {told('dock', 'stk-said is-dock')}

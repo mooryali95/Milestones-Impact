@@ -100,7 +100,7 @@
 /* الاسم وخانة التحديد ثابتان حين تتسع الأعمدة الاختيارية عن الشاشة، فلا يُقرأ رقم بلا صاحبه */
 @media (min-width: 761px) {
   :root:root .dash-body.people-body .pt-table :is(.col-pick, .col-name) { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--brand-cream-faint); }
-  :root:root .dash-body.people-body .pt-table.has-pick .col-name { inset-inline-start: 44px; }
+  :root:root .dash-body.people-body .pt-table.has-pick .col-name { inset-inline-start: calc(var(--p-tap) + var(--p3)); }
 }
 @media (max-width: 1099px) {
   .flt-calm .flt-presets { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }

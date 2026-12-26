@@ -39,3 +39,11 @@
   .ppl-fig li { font-size: var(--fs-sm); }
   .ppl-fig b { font-size: var(--p22); }
 }
+/* الهاتف الضيق: الأسماء على سطرين بالتناوب، فلا يلتصق اسم محطة بجارتها */
+@media (max-width: 389px) {
+  .ppl-fig { --row: 1.7em; }
+  .ppl-fig li { grid-template-columns: minmax(0, 1fr); }
+  .ppl-fig b + span { white-space: nowrap; }
+  .ppl-fig li:nth-child(odd) b + span { padding-block-end: var(--row); }
+  .ppl-fig li:nth-child(even) b + span { padding-block-start: var(--row); }
+}
