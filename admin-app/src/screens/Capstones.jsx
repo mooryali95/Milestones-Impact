@@ -777,7 +777,7 @@ export function SecondOpinionPanel({ d, canWrite, onSaved }) {
   };
   const fromSecond = () => setScores({ ...(d.capstone?.scores || {}), ...(s.opinion?.scores || {}) });
   const decide = async () => {
-    if (!(await confirm(mode === 'adjust' ? 'تُعدَّل درجات الوثيقة بما اخترت، ثم تُعتمد ما لم يبقَ سبب إبقاء آخر. متابعة؟' : 'يُثبَّت تقييم المراجع الأول، ثم تُعتمد الوثيقة ما لم يبقَ سبب إبقاء آخر. متابعة؟'))) return;
+    if (!(await confirm(mode === 'adjust' ? 'تُعدَّل درجات الوثيقة بما اخترت، ثم تُعتمد ما لم يبقَ سبب إبقاء آخر. متابعة؟' : 'يُثبَّت تقييم المراجع الأول، ثم تُعتمد الوثيقة ما لم يبقَ سبب إبقاء آخر. متابعة؟', { ok: mode === 'adjust' ? 'عدّل الدرجات' : 'ثبّت القرار' }))) return;
     call('admin.capstone-second-decide', { decision: mode, note, ...(mode === 'adjust' ? { scores } : {}) }, SECOND_AR.decided, true);
   };
   const lvl = (n) => (n ? RUBRIC_LEVEL_NAMES_AR[n - 1] : SECOND_AR.calNone);
@@ -877,7 +877,7 @@ function Sponsor({ d, canWrite, onSaved, onFailed }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState('');
   const act = async (kind) => {
-    if (kind === 'waive' && !(await confirm('تُعتمد الوثيقة نهائيًا دون تأييد الراعي باسم الإدارة: تُمنح نقاط الاعتماد ويُبلَّغ المشارك، ولا تراجع عن ذلك. متابعة؟', { lines: [`السبب: ${reason.trim()}`] }))) return;
+    if (kind === 'waive' && !(await confirm('تُعتمد الوثيقة نهائيًا دون تأييد الراعي باسم الإدارة: تُمنح نقاط الاعتماد ويُبلَّغ المشارك، ولا تراجع عن ذلك. متابعة؟', { lines: [`السبب: ${reason.trim()}`], ok: 'اعتمد دون تأييد' }))) return;
     setBusy(kind);
     const r = await L('admin.capstone-sponsor', kind === 'waive' ? { participant_id: d.participant_id, waive: reason } : { participant_id: d.participant_id });
     setBusy('');
@@ -2138,7 +2138,7 @@ export function ApprovePending({ onDone }) {
       ...(withWindow ? [`منها ${n.appeal_window} ما زالت نافذة التظلم مفتوحة لها، فتُعتمد قبل انقضائها`] : n.appeal_window ? [`تُستثنى ${n.appeal_window} ما زالت نافذة التظلم مفتوحة لها`] : []),
       ...(others > 0 ? [`تُستثنى ${others} دون العتبة في مهلة إعادة التقديم أو بتظلم مفتوح`] : []),
     ];
-    if (!(await confirm(`تُعتمد ${total} من الوثائق المقبولة المعلقة بقرار المراجع، وتُمنح نقاط الاعتماد ويُبلَّغ أصحابها. متابعة؟`, { lines }))) return;
+    if (!(await confirm(`تُعتمد ${total} من الوثائق المقبولة المعلقة بقرار المراجع، وتُمنح نقاط الاعتماد ويُبلَّغ أصحابها. متابعة؟`, { lines, ok: `اعتمد ${total}` }))) return;
     setBusy(true);
     const r = await L('admin.capstone-approve-pending', { dry: false, ...(withWindow ? { include_appeal_window: true } : {}) });
     setBusy(false);

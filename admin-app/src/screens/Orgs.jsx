@@ -45,7 +45,7 @@ export function UnassignedTask({ un, list, canWrite, onOpen, onLinked }) {
   const linkTyped = async (t) => {
     const org = list.find((o) => o.id === typedTo[t.name]);
     if (!org) return toast('اختر الجهة');
-    if (!(await confirm(`ربط من كتبوا «${t.name}» (${participantsAr(t.n)}) بجهة «${org.name}»؟ يُنسَبون إليها، ويُثبَّت لهم إعفاء رعايتها إن كانت ترعى مشاركيها.`))) return;
+    if (!(await confirm(`ربط من كتبوا «${t.name}» (${participantsAr(t.n)}) بجهة «${org.name}»؟ يُنسَبون إليها، ويُثبَّت لهم إعفاء رعايتها إن كانت ترعى مشاركيها.`, { ok: 'اربطهم' }))) return;
     const r = await assignOrgGuarded({ typed_name: t.name, organization_id: org.id }, confirm);
     await tellOrgMove(r, { toast, confirm });
     if (movedAny(r)) onLinked?.();

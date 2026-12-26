@@ -48,7 +48,7 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
     if (r.success) load();
   };
   const remind = async () => {
-    if (!(await confirm(`إرسال بريد إلى ${who?.full_name || p.email} يذكّره بأن دفعه لم يكتمل؟`))) return;
+    if (!(await confirm(`إرسال بريد إلى ${who?.full_name || p.email} يذكّره بأن دفعه لم يكتمل؟`, { ok: 'أرسل البريد' }))) return;
     act('admin.payment-remind', {}, 'أُرسل التذكير');
   };
   const reconcile = async () => {

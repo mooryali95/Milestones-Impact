@@ -44,7 +44,7 @@
 .ex-facts > div { display: flex; flex-direction: column; min-width: 0; color: var(--brand-muted); }
 .ex-facts dt { order: 2; }
 .ex-facts dd { order: 1; font-size: var(--x-fact); font-weight: 200; line-height: 1.35; color: var(--ui-text-graphite); }
-.ex-facts small { order: 3; font-size: var(--fs-sm); line-height: 1.6; }
+.ex-facts .note { order: 3; font-size: var(--fs-sm); font-weight: 400; line-height: 1.6; color: inherit; }
 .ex-facts .la-missing { font-size: var(--fs-md); font-weight: 400; }
 .xn-file .stg-tl { padding-top: var(--s2); }
 .xn-file .stg-tl li { grid-template-columns: var(--x-date) minmax(0, 1fr); }

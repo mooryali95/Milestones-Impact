@@ -65,7 +65,7 @@ test('مصفوفة التأثير في اللوحة: نظرة عامة، وال�
   await page.getByRole('button', { name: 'التحليل', exact: true }).click();
   await expect(page.locator('.la-card').last()).toContainText('الجاهزية');
   await page.getByRole('button', { name: 'اقبل إعادة الفتح' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'افتح الخطة' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'unlock-reg')).toMatchObject({ id: 1 });
 });
 

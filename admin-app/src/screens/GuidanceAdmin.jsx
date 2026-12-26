@@ -239,7 +239,7 @@ function SetReview({ canWrite, onChanged, focus }) {
   const set = d.set;
   const changed = () => { load(); onChanged?.(); };
   const approve = async () => {
-    if (!(await confirm(`اعتماد المجموعة ${iso(set.version)} (${set.cases.length} حالة) باسمك؟ بعد الاعتماد لا تتغير، وأي تعديل يبدأ مسودة جديدة ويلزمه تقييم جديد.`))) return;
+    if (!(await confirm(`اعتماد المجموعة ${iso(set.version)} (${set.cases.length} حالة) باسمك؟ بعد الاعتماد لا تتغير، وأي تعديل يبدأ مسودة جديدة ويلزمه تقييم جديد.`, { ok: 'اعتمد المجموعة' }))) return;
     const r = await L('admin.guide-eval-approve', { version: set.version, hash: set.hash });
     if (!r.success) { toast(r.message, 'error'); if (r.code === 'stale' || /تغيرت/.test(String(r.message || ''))) load(); return; }
     toast(`اعتُمدت المجموعة ${iso(set.version)}`);
@@ -247,7 +247,7 @@ function SetReview({ canWrite, onChanged, focus }) {
   };
   // المرحلة أ: الحالات المقترحة في المستودع تُضاف بزر إلى مسودة، ثم يراجعها المالك ويعتمدها، ثم يُشغَّل تقييم جديد
   const importProposed = async () => {
-    if (!(await confirm(`إضافة ${d.proposed} حالة مقترحة إلى ${set.status === 'approved' ? 'مسودة جديدة' : 'المسودة الحالية'}؟ تُغلق بوابة المساعد حتى تراجع المجموعة وتعتمدها ثم ينجح تقييم كامل عليها.`))) return;
+    if (!(await confirm(`إضافة ${d.proposed} حالة مقترحة إلى ${set.status === 'approved' ? 'مسودة جديدة' : 'المسودة الحالية'}؟ تُغلق بوابة المساعد حتى تراجع المجموعة وتعتمدها ثم ينجح تقييم كامل عليها.`, { ok: 'أضفها' }))) return;
     const r = await L('admin.guide-eval-import', {});
     if (!r.success) { toast(r.message, 'error'); return; }
     toast(r.added ? `أُضيفت ${r.added} حالة إلى المسودة ${iso(r.version)}. راجعها ثم اعتمدها.` : 'لا حالات مقترحة جديدة');

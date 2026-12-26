@@ -137,7 +137,7 @@ function ExpertForm({ initial, isNew, canWrite, onSaved, onCancel, guard }) {
 const money = (n) => `${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })} ريال`;
 
 // سجل الخدمات: من الجلسات المرتبطة بالخبير، ومراجعاته من حسابه في لوحة الإدارة بالبريد نفسه. الرقم كبير واسمه تحته
-const Fact = ({ v, label, note }) => <div><dt>{label}</dt><dd>{v}</dd>{note && <small>{note}</small>}</div>;
+const Fact = ({ v, label, note }) => <div><dt>{label}</dt><dd>{v}</dd>{note && <dd className="note">{note}</dd>}</div>;
 function Service({ s, rate }) {
   if (!s) return null;
   const r = s.reviews || {};

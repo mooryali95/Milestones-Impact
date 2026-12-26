@@ -203,7 +203,7 @@ function RegDetail({ r, procs, canWrite, onBack, reload }) {
     if (await confirm(`رفض طلب ${r.name} إعادة الفتح؟`, { ok: 'رفض الطلب', lines: ['تبقى الخطة مكتملة، ولا تُعدَّل حتى تُفتح من هنا.'] })) save({ reopenRequested: false }, 'رُفض طلب إعادة الفتح، وبقيت الخطة مكتملة');
   };
   const unlock = async () => {
-    if (!(await confirm(`فتح خطة ${r.name} للتعديل؟ تعود إلى «قيد التخطيط» حتى يقدّمها من جديد.`))) return;
+    if (!(await confirm(`فتح خطة ${r.name} للتعديل؟ تعود إلى «قيد التخطيط» حتى يقدّمها من جديد.`, { ok: 'افتح الخطة' }))) return;
     const res = await call('unlock-reg', { id: r.id });
     toast(res.success ? 'فُتحت الخطة للتعديل' : res.message, !res.success && 'error');
     if (res.success) reload();
@@ -219,9 +219,9 @@ function RegDetail({ r, procs, canWrite, onBack, reload }) {
           {canWrite && <div className="la-row">
             {r.submitted && <button className="btn-sm primary" disabled={busy} onClick={unlock}>{r.reopenRequested ? 'اقبل إعادة الفتح' : 'افتح للتعديل'}</button>}
             {r.reopenRequested && <button className="btn-sm ghost" disabled={busy} onClick={refuse}>ارفض الطلب</button>}
-            {!r.submitted && <button className="btn-sm ghost" disabled={busy} onClick={async () => { if (await confirm(`اعتماد خطة ${r.name} مكتملة نيابة عنه؟`)) save({ submitted: true, submittedAt: new Date().toISOString() }, 'اعتُمدت الخطة مكتملة'); }}>اعتمدها مكتملة</button>}
+            {!r.submitted && <button className="btn-sm ghost" disabled={busy} onClick={async () => { if (await confirm(`اعتماد خطة ${r.name} مكتملة نيابة عنه؟`, { ok: 'اعتمد الخطة' })) save({ submitted: true, submittedAt: new Date().toISOString() }, 'اعتُمدت الخطة مكتملة'); }}>اعتمدها مكتملة</button>}
             <button className="btn-sm ghost" disabled={busy} aria-pressed={isTest(r)}
-              onClick={async () => { if (!isTest(r) && !(await confirm(`جعل ${r.name} حساب اختبار؟ يُستبعد من الإحصاءات و«متوقفون وطلبات إعادة فتح»، ويبقى في القوائم بشارة. لا يُحذف شيء.`))) return; save({ is_test: !isTest(r) }, isTest(r) ? 'عاد محسوبًا في الإحصاءات' : 'صار حساب اختبار، خارج الإحصاءات'); }}>{isTest(r) ? 'إلغاء علامة الاختبار' : 'اجعله حساب اختبار'}</button>
+              onClick={async () => { if (!isTest(r) && !(await confirm(`جعل ${r.name} حساب اختبار؟ يُستبعد من الإحصاءات و«متوقفون وطلبات إعادة فتح»، ويبقى في القوائم بشارة. لا يُحذف شيء.`, { ok: 'اجعله اختبارًا' }))) return; save({ is_test: !isTest(r) }, isTest(r) ? 'عاد محسوبًا في الإحصاءات' : 'صار حساب اختبار، خارج الإحصاءات'); }}>{isTest(r) ? 'إلغاء علامة الاختبار' : 'اجعله حساب اختبار'}</button>
           </div>}
         </div>
       </section>

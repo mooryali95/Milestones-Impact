@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { date as day, L, DIM, LVL } from '../leaders.js';
 import Form from '../Form.jsx';
-import { ActionError, Empty, Spinner, useUI } from '../ui.jsx';
+import { ActionError, Empty, LoadError, Spinner, useUI } from '../ui.jsx';
 
 import { KINDS } from '../../../supabase/functions/leaders-api/lab.js';
 import LabBoard, { BOARD_LEVEL_AR, scaffoldText } from '../../../shared/lab/LabBoard.jsx';
@@ -35,7 +35,7 @@ function Grants({ data, reload, canWrite }) {
   });
   const revoke = async (g) => {
     const who = g.organization_id ? orgName[g.organization_id] || 'الجهة' : g.participants?.full_name || 'المشارك';
-    if (!(await confirm(`إغلاق ${g.item_id ? `«${itemName[g.item_id]}»` : 'المختبر'} عن ${who}؟ تبقى محاولاته ونقاطه السابقة.`))) return;
+    if (!(await confirm(`إغلاق ${g.item_id ? `«${itemName[g.item_id]}»` : 'المختبر'} عن ${who}؟ تبقى محاولاته ونقاطه السابقة.`, { ok: 'أغلقه' }))) return;
     const r = await L('admin.lab-revoke', { id: g.id });
     if (!r.success) toast(r.message, 'error'); else { toast('أُغلق'); reload(); }
   };
@@ -85,12 +85,13 @@ function Preview({ item, onClose }) {
   const [level, setLevel] = useState('beginner');
   const [d, setD] = useState(null);
   const [vals, setVals] = useState({});
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     let live = true;
     setD(null); setVals({});
     L('admin.lab-preview', { id: item.id, level }).then((r) => { if (live) setD(r); });
     return () => { live = false; };
-  }, [item.id, level]);
+  }, [item.id, level, again]);
   return (
     <section className="la-card" aria-label={`معاينة ${item.title_ar}`}>
       <div className="la-row between">
@@ -102,7 +103,7 @@ function Preview({ item, onClose }) {
           <button key={k} type="button" role="radio" aria-checked={level === k} className={`btn-sm ${level === k ? 'primary' : 'ghost'}`} onClick={() => setLevel(k)}>{l}</button>
         ))}
       </div>
-      {!d ? <Spinner /> : !d.success ? <div className="la-err" role="alert">{d.message}</div> : (
+      {!d ? <Spinner /> : !d.success ? <LoadError message={d.message} onRetry={() => setAgain((n) => n + 1)} /> : (
         <ol className="la-lab-steps">
           {d.spec.steps.map((st, i) => (
             <li key={i} className={st.skip ? 'off' : ''}>
@@ -125,14 +126,15 @@ function Preview({ item, onClose }) {
 function CardStats({ item, onClose }) {
   const head = useArrive(item.id);
   const [d, setD] = useState(null);
-  useEffect(() => { L('admin.lab-cards', { id: item.id }).then(setD); }, [item.id]);
+  const load = useCallback(() => { setD(null); L('admin.lab-cards', { id: item.id }).then(setD); }, [item.id]);
+  useEffect(() => { load(); }, [load]);
   return (
     <section className="la-card" aria-label={`تحليل بطاقات ${item.title_ar}`}>
       <div className="la-row between">
         <h3 ref={head} tabIndex={-1} style={{ margin: 0 }}>تحليل البطاقات: {item.title_ar}</h3>
         <button className="la-link" onClick={onClose}>إغلاق</button>
       </div>
-      {!d ? <Spinner /> : !d.success ? <div className="la-err" role="alert">{d.message}</div> : !d.boards.length
+      {!d ? <Spinner /> : !d.success ? <LoadError message={d.message} onRetry={load} /> : !d.boards.length
         ? <p className="la-muted">لا لوحة في هذه الأداة.</p>
         : d.boards.map((b) => {
           const row = Object.fromEntries(b.rows.map((r) => [r.id, r.label]));
@@ -219,7 +221,7 @@ export default function Lab({ canWrite }) {
   const load = useCallback(async () => setData(await L('admin.lab')), []);
   useEffect(() => { load(); }, [load]);
   if (!data) return <Spinner />;
-  if (!data.success) return <div className="la-err" role="alert">{data.message}</div>;
+  if (!data.success) return <LoadError message={data.message} onRetry={load} />;
   return (
     <>
       <HowToRead id="lab"><p>{HOW_TO_READ_AR.lab}</p></HowToRead>

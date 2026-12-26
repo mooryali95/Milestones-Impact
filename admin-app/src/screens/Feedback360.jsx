@@ -60,7 +60,7 @@ export default function Feedback360({ canWrite, onPerson }) {
   if (!d) return <Spinner />;
   if (!d.success) return <LoadError message={d.message} onRetry={load} />;
   const close = async (c) => {
-    if (!(await confirm(`تُغلق نافذة ${c.participant} الآن، ويُبلَّغ مستشاره أن التقرير جاهز. متابعة؟`))) return;
+    if (!(await confirm(`تُغلق نافذة ${c.participant} الآن، ويُبلَّغ مستشاره أن التقرير جاهز. متابعة؟`, { ok: 'أغلق النافذة' }))) return;
     const r = await L('admin.f360-close', { cycle_id: c.id });
     toast(r.success ? 'أُغلقت النافذة' : r.message, !r.success && 'error');
     if (r.success) load();
@@ -69,13 +69,13 @@ export default function Feedback360({ canWrite, onPerson }) {
   const decide = async (c, decision) => {
     const note = decision === 'return' ? await prompt(`ما الذي يعدّله ${c.participant} في قائمة مقيّميه؟`, '') : '';
     if (decision === 'return' && !note) return;
-    if (decision === 'approve' && !(await confirm(`تُعتمد قائمة ${c.participant} وتُرسل الدعوات لمقيّميه الآن باسم فريق البرنامج. متابعة؟`))) return;
+    if (decision === 'approve' && !(await confirm(`تُعتمد قائمة ${c.participant} وتُرسل الدعوات لمقيّميه الآن باسم فريق البرنامج. متابعة؟`, { ok: 'اعتمد وأرسل' }))) return;
     const r = await L('admin.f360-decide', { cycle_id: c.id, decision, note });
     toast(r.success ? (decision === 'approve' ? 'اعتُمدت القائمة' : 'أُعيدت القائمة للمشارك') : r.message, !r.success && 'error');
     if (r.success) load();
   };
   const release = async (c) => {
-    if (!(await confirm(`يُسلَّم تقرير 360 إلى ${c.participant} الآن باسم فريق البرنامج. متابعة؟`))) return;
+    if (!(await confirm(`يُسلَّم تقرير 360 إلى ${c.participant} الآن باسم فريق البرنامج. متابعة؟`, { ok: 'سلّم التقرير' }))) return;
     const r = await L('admin.f360-release', { cycle_id: c.id });
     toast(r.success ? 'سُلّم التقرير' : r.message, !r.success && 'error');
     if (r.success) load();

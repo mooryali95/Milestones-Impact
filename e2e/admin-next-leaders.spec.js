@@ -82,7 +82,7 @@ test('النقل الجماعي إلى جهة بتأكيد', async ({ page }) =>
   await page.getByLabel('تحديد Omar Ali').check();
   await page.getByLabel('نقل إلى جهة').selectOption('o1');
   await page.getByRole('button', { name: 'نقل', exact: true }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'انقل', exact: true }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.assign-org')).toMatchObject({ participant_ids: ['p2'], organization_id: 'o1' });
 });
 
@@ -451,7 +451,7 @@ test('الاعتماد الجماعي بالمستوى المحسوب: معاي�
   await expect(dlg.locator('.ba-hint')).toContainText('مستويات المشاركين: متجانس');
   expect(calls.find((c) => c.action === 'admin.approve-bulk')).toMatchObject({ dry_run: true, participant_ids: ['p1', 'p3'] });
   // أثر البريد قبل التأكيد دائمًا: حصة الإشعارات ممتلئة، فينتظر في الصندوق بموعد آخره، والاعتماد ظاهر في الرحلة
-  await expect(dlg.locator('[data-mail-forecast]')).toContainText('سيصل 1 بريدًا: 0 الآن، والباقي 1 ينتظر في صندوق «لم يُرسل»');
+  await expect(dlg.locator('[data-mail-forecast]')).toContainText('سيصل بريد واحد: 0 الآن، والباقي 1 ينتظر في صندوق «لم يُرسل»');
   await expect(dlg.locator('[data-mail-forecast]')).toContainText(`${CLEAR_DAY} نحو 08:17`);
   await expect(dlg.locator('[data-mail-forecast]')).toContainText('ويرى كل واحد اعتماده في رحلته فورًا');
   await dlg.getByRole('button', { name: 'اعتمد 1' }).click();

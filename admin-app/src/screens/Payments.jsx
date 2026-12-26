@@ -98,7 +98,7 @@ function PaySettings({ d, canWrite, reload, onBack, guard }) {
     if (wrong.assessment || wrong.program) { toast(PRICE_MSG); return; }
     const moved = Object.keys(ITEM).filter((k) => cents[k] !== s[`${k}_cents`]);
     const lines = moved.map((k) => `سعر ${ITEM[k]} الجديد ${amountAr(cents[k])}`);
-    if (enabled && !s.enabled && !(await confirm('تفعيل الدفع يجعل القياس والبرنامج مدفوعين لكل مشارك جديد غير مرعي من جهة. المشاركون الحاليون معفون. تفعّل؟', { lines }))) return;
+    if (enabled && !s.enabled && !(await confirm('تفعيل الدفع يجعل القياس والبرنامج مدفوعين لكل مشارك جديد غير مرعي من جهة. المشاركون الحاليون معفون. تفعّل؟', { lines, ok: 'فعّل الدفع' }))) return;
     if (enabled === s.enabled && moved.length && !(await confirm(moved.length === 1 ? `${lines[0]} يسري على كل دفعة تُفتح بعد الآن` : 'السعران الجديدان يسريان على كل دفعة تُفتح بعد الآن', { lines: moved.length > 1 ? lines : [], ok: 'احفظ السعر' }))) return;
     setErr('');
     setBusy(true);
@@ -574,7 +574,7 @@ export function SponsorRequests({ canWrite, onPerson, onChange, onRead, startOrg
       reason = given;
     } else if (approve) {
       const org = d.orgs.find((o) => o.id === orgId);
-      if (!org || !(await confirm(`ربط ${x.participants?.full_name} برعاية «${org.name}» وإعفاؤه من الرسوم؟`))) return;
+      if (!org || !(await confirm(`ربط ${x.participants?.full_name} برعاية «${org.name}» وإعفاؤه من الرسوم؟`, { ok: 'اربطه وأعفه' }))) return;
     } else {
       const who = x.participants?.full_name || 'المشارك';
       reason = held ? await prompt(`رفض طلب ${who} وتركه للدفع الفردي؟ يصله السبب إن كتبته`, '', { danger: true, ok: 'دفع فردي' })

@@ -404,7 +404,7 @@ test('الإدارة: الرأي الثاني يُسند إلى خبير آخر�
   await expect(box.getByTestId('second-decide-go')).toBeDisabled();
   await box.getByTestId('second-note').fill('أُخذ بالرأي الثاني بعد مراجعة الأدلة');
   await box.getByTestId('second-decide-go').click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'ثبّت القرار' }).click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-second-decide')).toMatchObject({ decision: 'adjust', note: 'أُخذ بالرأي الثاني بعد مراجعة الأدلة', scores: { k0: 1, k1: 3 } });
   await expect(page.getByTestId('second-decided')).toContainText('عُدّل التقييم');
 });
@@ -603,7 +603,7 @@ test('الإدارة: اعتماد المقبولة المعلقة يعرض ال
   await box.getByTestId('approve-pending-window').click();
   await expect(page.getByRole('alertdialog')).toContainText('تُعتمد 5');
   await expect(page.getByRole('alertdialog')).toContainText('منها 2 ما زالت نافذة التظلم مفتوحة لها');
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'اعتمد 5' }).click();
   await expect(page.getByText('اعتُمدت 5')).toBeVisible();
   expect(calls.some((c) => c.action === 'admin.capstone-approve-pending' && c.dry === false && c.include_appeal_window === true)).toBe(true);
   await expect(page.getByTestId('approve-pending')).toHaveCount(0);

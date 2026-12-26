@@ -312,7 +312,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     // الهدف باسمه في التأكيد، فلا يُنقل أحد إلى جهة غير المقصودة
     const target = moveTo === 'none' ? 'فكّ ارتباطهم بأي جهة' : `«${orgs.find((o) => o.id === moveTo)?.name || 'الجهة المختارة'}»`;
     const off = outside ? ` (منهم ${outside} خارج القائمة الظاهرة)` : '';
-    if (!(await confirm(moveTo === 'none' ? `${target} لـ${participantsAr(picked.size)}${off}؟` : `نقل ${participantsAr(picked.size)}${off} إلى ${target}؟`))) return;
+    if (!(await confirm(moveTo === 'none' ? `${target} لـ${participantsAr(picked.size)}${off}؟` : `نقل ${participantsAr(picked.size)}${off} إلى ${target}؟`, { ok: picked.size === 1 ? 'انقل' : 'انقلهم' }))) return;
     const r = await assignOrgGuarded({ participant_ids: [...picked], organization_id: moveTo === 'none' ? null : moveTo }, confirm);
     await tellOrgMove(r, { toast, confirm });
     if (r.success) { setPicked(new Set()); setMoveTo(''); }
@@ -695,7 +695,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
     const c = (cohorts || []).find((x) => x.id === cohortTo);
     // دفعة الأفراد: النقل اليدوي يتجاوز سعتها عمدًا (cohortEnroll)، فيُنبَّه المدير حين تمتلئ. ودفعة الجهة حدها مقاعد عقدها على الخادم
     const full = !c?.organization_id && c?.capacity != null && Number(c.enrolled || 0) >= Number(c.capacity) ? ` تنبيه: الدفعة ممتلئة (${c.enrolled} من ${c.capacity})، والنقل اليدوي يتجاوز سعتها.` : '';
-    if (!asksOrg(c, [p.id], () => p.organization_id || null) && !(await confirm(`نقل ${p.full_name} إلى دفعة «${c?.name}»؟ يخرج من دفعته الحالية.${full}`))) return;
+    if (!asksOrg(c, [p.id], () => p.organization_id || null) && !(await confirm(`نقل ${p.full_name} إلى دفعة «${c?.name}»؟ يخرج من دفعته الحالية.${full}`, { ok: 'انقل' }))) return;
     const d = await enrollCohort({ cohort_id: cohortTo, participant_ids: [p.id] }, confirm);
     await tellEnroll(d, c?.name, { toast, confirm });
     if (movedAny(d)) { setCohortTo(''); load(); }
@@ -881,7 +881,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
                 </dd>
                 {/* D05: لا إصدار يدويًا؛ تصدر من اعتماد التقييم الختامي بقرار اجتاز أو اجتاز بملاحظات */}
                 <dt>الشهادة</dt><dd>تصدر آليًا عند اعتماد التقييم الختامي بقرار «اجتاز» أو «اجتاز بملاحظات»</dd>
-                <dt>الدفع</dt><dd><PersonAccess participantId={p.id} canWrite={canWrite} /></dd>
+                <dt>الدفع</dt><dd><PersonAccess participantId={p.id} name={p.full_name} canWrite={canWrite} /></dd>
               </dl>
               {p.bio && <p className="la-bio">{p.bio}</p>}
             </section>

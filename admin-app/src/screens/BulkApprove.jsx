@@ -9,21 +9,22 @@ import React, { useEffect, useState } from 'react';
 import { L, LVL, isSuperAdminUser } from '../leaders.js';
 import { session } from '../api.js';
 import { ActionError, LoadError, Spinner, useEscape } from '../ui.jsx';
-import { DIM_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, DIM_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { OVERRIDE_REASON_MIN } from '../../../supabase/functions/leaders-api/logic.js';
 import { etaAr } from '../../../supabase/functions/leaders-api/mail-center.js';
 
 // أثر البريد قبل التأكيد دائمًا: كم يخرج الآن، وكم ينتظر في صندوق «لم يُرسل» فيخرج الليلة أو بعدها، ومتى يُتوقع أن يخرج آخره (mailForecast في الخادم)
+const mailsAr = (n) => countAr(n, 'بريد واحد', 'بريدان', 'رسائل بريد', 'بريدًا');
 export function mailLine(mail, read = true) {
   const app = 'ويرى كل واحد اعتماده في رحلته فورًا، وصله البريد أم لم يصل.';
   if (!mail) return `يصل كل واحد بريد الاعتماد بخطوته التالية. ${app}`;
   if (!read) return `تعذّرت قراءة حصة البريد الآن: ما لا يتسع له اليوم ينتظر في صندوق «لم يُرسل» ويخرج آليًّا. ${app}`;
   const total = mail.now + mail.queued;
-  if (!mail.queued) return `سيصل ${total} بريدًا الآن، بريد الاعتماد بخطوته التالية. ${app}`;
+  if (!mail.queued) return `سيصل ${mailsAr(total)} الآن، بريد الاعتماد بخطوته التالية. ${app}`;
   const ahead = mail.ahead ? ` بعد ${mail.ahead} إشعارًا ينتظر قبله` : '';
   // الليلة: تفريغ المساء من 22:17 بما بقي من حصة اليوم، والباقي بعد تصفيرها 03:00 (mailForecast)
   const when = mail.tonight == null ? '' : mail.later ? ` (${mail.tonight} الليلة من 22:17، و${mail.later} بعدها)` : ' الليلة من 22:17';
-  return `سيصل ${total} بريدًا: ${mail.now} الآن، والباقي ${mail.queued} ينتظر في صندوق «لم يُرسل» لامتلاء حصة الإشعارات، ويخرج آليًّا${ahead}${when}، آخره ${etaAr(mail.clear_at)}. ${app}`;
+  return `سيصل ${mailsAr(total)}: ${mail.now} الآن، والباقي ${mail.queued} ينتظر في صندوق «لم يُرسل» لامتلاء حصة الإشعارات، ويخرج آليًّا${ahead}${when}، آخره ${etaAr(mail.clear_at)}. ${app}`;
 }
 
 /** خلاصة التنفيذ نصًا: من اعتُمد، ومن تعذّر، ومن بقي للمراجعة من ملفه */

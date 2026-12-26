@@ -44,7 +44,7 @@ export function Observations({ participantId, name = '', list, canWrite, onChang
   const setV = (x) => { setErr(''); setDraft(x); };
   const save = async (e) => {
     e.preventDefault();
-    if (v.visible && !(await confirm(`هذه ${OBS_KIND_AR[v.kind]} مرئية للمشارك: تظهر له بطاقة في الموقع ويصله بريد بنصها. متابعة؟`))) return;
+    if (v.visible && !(await confirm(`هذه ${OBS_KIND_AR[v.kind]} مرئية للمشارك: تظهر له بطاقة في الموقع ويصله بريد بنصها. متابعة؟`, { ok: 'أرسلها للمشارك' }))) return;
     setBusy(true); setErr('');
     const r = await call(action, { participant_id: participantId, ...v });
     setBusy(false);
@@ -282,7 +282,7 @@ export function AccountEmails({ participantId, canWrite, suggest = '', onChanged
     setPlan(r); setSure({ on: false, name: '' });
   };
   const apply = async () => {
-    if (!(await confirm(`يبقى حساب ${plan.kept.full_name} (${plan.kept.email}) ويُدمج فيه الحساب الآخر ويُوقف، ويصير بريده بديلًا يدخل به. متابعة؟`))) return;
+    if (!(await confirm(`يبقى حساب ${plan.kept.full_name} (${plan.kept.email}) ويُدمج فيه الحساب الآخر ويُوقف، ويصير بريده بديلًا يدخل به. متابعة؟`, { ok: 'ادمج الحسابين' }))) return;
     setBusy(true);
     const r = await L('admin.participant-link', { participant_id: participantId, other: other.trim(), plan_hash: plan.plan_hash, ...(plan.same_phone ? {} : { confirm_different: sure.on, confirm_name: sure.name }) });
     setBusy(false);
@@ -293,7 +293,7 @@ export function AccountEmails({ participantId, canWrite, suggest = '', onChanged
     load(); onChanged?.();
   };
   const act = async (action, email, done, ask) => {
-    if (!(await confirm(ask, { danger: action.endsWith('remove') }))) return;
+    if (!(await confirm(ask, { danger: action.endsWith('remove'), ok: action.endsWith('remove') ? 'احذف البريد' : 'اجعله الأساسي' }))) return;
     const r = await L(action, { participant_id: participantId, email });
     toast(r.success ? done : r.message, !r.success && 'error');
     if (r.success) { load(); onChanged?.(); }

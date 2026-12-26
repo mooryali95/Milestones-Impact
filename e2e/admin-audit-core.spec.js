@@ -177,7 +177,7 @@ test('admin-core-9: ربط الاسم المكتوب لا يختار جهة من
   await page.getByRole('button', { name: 'ربط', exact: true }).click();
   const dlg = page.getByRole('alertdialog');
   await expect(dlg).toContainText('ربط من كتبوا «شركة البناء» (مشارك واحد) بجهة «هيئة المثال»');
-  await dlg.getByRole('button', { name: 'تأكيد' }).click();
+  await dlg.getByRole('button', { name: 'اربطهم' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.assign-org')).toMatchObject({ typed_name: 'شركة البناء', organization_id: 'o2' });
 });
 

@@ -139,7 +139,7 @@ export function AiEvalPanel() {
   if (!s) return null;
   const e = s.eval;
   const act = async (action, body, ask) => {
-    if (ask && !(await confirm(ask))) return;
+    if (ask && !(await confirm(ask, { ok: action.endsWith('cancel') ? 'أوقف الاختبار' : 'ابدأ الاختبار' }))) return;
     setBusy(action);
     const r = await L(action, body);
     setBusy('');

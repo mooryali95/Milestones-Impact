@@ -121,7 +121,7 @@ test('قرار في نوع من الصندوق يحدّث عدّاده فورً�
   await expect(pay).toHaveText('1');
   await page.getByRole('button', { name: 'طلبات الرعاية' }).click();
   await page.getByRole('button', { name: 'اربط وأعفِ' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'اربطه وأعفه' }).click();
   await expect.poll(() => inboxCalls.includes(true)).toBe(true);
   await expect(pay).toHaveCount(0);
   await expect(page.locator('#la-nav').getByRole('button', { name: /^الرئيسية/ }).locator('.la-badge')).toHaveCount(0);

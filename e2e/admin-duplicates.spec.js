@@ -57,7 +57,7 @@ test('الوسم والعرض والمقارنة والدمج بسبب وتأك�
   expect(calls.some((c) => c.action === 'admin.duplicate-merge')).toBe(false);
   await d.getByRole('textbox').fill('سجّل مرتين ببريدين');
   await d.getByRole('button', { name: 'دمج' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'ادمج الحسابين' }).click();
   await expect(d).toBeHidden();
   const m = calls.find((c) => c.action === 'admin.duplicate-merge');
   expect(m).toMatchObject({ reason: 'سجّل مرتين ببريدين' });
@@ -69,7 +69,7 @@ test('«ليس مكررًا» يُرسل الزوج', async ({ page }) => {
   const calls = await open(page);
   await page.getByTestId('dup-badge').first().click();
   await page.getByTestId('dup-compare').getByRole('button', { name: 'ليس مكررًا' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'ليسا مكررين' }).click();
   await expect(page.getByTestId('dup-compare')).toBeHidden();
   const x = calls.find((c) => c.action === 'admin.duplicate-dismiss');
   expect([x.keep_id, x.other_id].sort()).toEqual([A, B]);

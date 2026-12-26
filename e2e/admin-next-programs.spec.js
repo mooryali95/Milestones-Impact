@@ -95,7 +95,7 @@ test('البرامج: حفظ نسخة، المقارنة، الاسترجاع، 
   await page.getByRole('button', { name: 'إغلاق' }).click();
 
   await page.getByRole('button', { name: 'استرجع' }).last().click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'استرجعها' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.program-restore')?.version_id).toBe('v1');
   // المسترجع نسخة أحدث من الاحتياطية، فالدفعات الجديدة تُثبَّت عليه لا على ما تُرجع عنه
   await expect(page.getByText(/استُرجعت النسخة 1 وحُفظت باسم النسخة 4، وحُفظ ما قبلها باسم النسخة 3. الدفعات الجديدة تُثبَّت على 4/)).toBeVisible();

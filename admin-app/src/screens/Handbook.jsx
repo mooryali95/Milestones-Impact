@@ -20,7 +20,7 @@ import ExportButton from '../ExportButton.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { pathOf, readQuery, writeQuery } from '../route.js';
 import { applyFilters, sortRows } from '../filters.js';
-import { Empty, Move, moveKeys, NoMatch, Spinner, StatusChip, useBackClose, useBeforeUnload, useEscape, useGuardedClose, useUI } from '../ui.jsx';
+import { Empty, LoadError, Move, moveKeys, NoMatch, Spinner, StatusChip, useBackClose, useBeforeUnload, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { ScreenHead } from '../PageHeader.jsx';
 import { useUnsavedFlag } from '../../../shared/ui/unsaved-registry.js';
 import { keepSpot, saveQueue, takeSpot } from '../review-queue.js';
@@ -342,7 +342,7 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
     if (busy) return;
     let r;
     if (btn === 'delete') {
-      if (!(await confirm(`حذف النموذج "${m.title_ar}"؟`, { danger: true }))) return;
+      if (!(await confirm(`حذف النموذج "${m.title_ar}"؟`, { danger: true, ok: 'احذف النموذج' }))) return;
       setBusy(true);
       r = await L('admin.delete', { entity: 'learning_models', id: m.id });
     } else {
@@ -369,7 +369,7 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
   };
   const removeField = async (i, f) => {
     if (locked[f.key]) return toast(`لا يُحذف هذا الحقل: ${locked[f.key]}`);
-    if (savedKeys.has(f.key) && !(await confirm(`حذف الحقل «${f.label}»؟ إن كان للمشاركين إجابات فيه فستختفي من وثائقهم، ويطلب الحفظ تأكيدك.`, { danger: true }))) return;
+    if (savedKeys.has(f.key) && !(await confirm(`حذف الحقل «${f.label}»؟ إن كان للمشاركين إجابات فيه فستختفي من وثائقهم، ويطلب الحفظ تأكيدك.`, { danger: true, ok: 'احذف الحقل' }))) return;
     if (savedKeys.has(f.key)) setDropKeys((x) => [...new Set([...x, f.key])]);
     setV({ ...v, fields: v.fields.filter((_, k) => k !== i) });
   };
@@ -692,12 +692,13 @@ function Preview({ catalog, canWrite, open }) {
   const [fetched, setFetched] = useState(null);
   const [cur, setCur] = useState({});
   const master = track === MASTER;
-  useEffect(() => { if (master) return; setFetched(null); L('admin.book-preview', { track, scope: scope || undefined }).then(setFetched); }, [track, scope]);
+  const [again, setAgain] = useState(0);
+  useEffect(() => { if (master) return; setFetched(null); L('admin.book-preview', { track, scope: scope || undefined }).then(setFetched); }, [track, scope, again]);
   useEffect(() => setCur({}), [track]);
   const labsOf = (c) => c.labs || chapterLabs(catalog, c).map((l) => ({ key: l.key, title: `${l.title_ar}${l.min_level !== 'beginner' ? ` (${levelFrom(l.min_level)})` : ''}` }));
   const r = master ? masterBook(catalog.handbook_modules, catalog.learning_models) : fetched;
   if (!r) return <Spinner />;
-  if (!r.success) return <div className="la-err" role="alert">{r.message}</div>;
+  if (!r.success) return <LoadError message={r.message} onRetry={() => setAgain((n) => n + 1)} />;
   const chs = r.chapters;
   const model = cur.model && r.models.find((m) => m.id === cur.model);
   const ch = !model && !cur.all && (chs.find((c) => c.id === cur.ch) || chs[0]);
@@ -798,7 +799,7 @@ function Reviews({ catalog, canWrite, model, onSaved }) {
         shown={rows.length} total={all.length} noun="عمل" placeholder="ابحث بالمشارك أو الجهة أو النموذج"
         capped={r?.capped ? { limit: r.limit } : null}
         actions={<ExportButton scope="reviews" meta={{ kind: 'SUB', title: 'أعمال النماذج التعليمية', sheet: 'الأعمال', file: 'Submissions' }} columns={REVIEW_COLS} all={all} filtered={rows} noun="عمل" />} />
-      {!r ? <Spinner /> : !r.success ? <div className="la-err" role="alert">{r.message}</div> : (
+      {!r ? <Spinner /> : !r.success ? <LoadError message={r.message} onRetry={load} /> : (
         <div className="table-wrap"><table className="data-table">
           <thead><tr><SortTh k="who" state={f} set={setF}>المشارك</SortTh><SortTh k="model" state={f} set={setF}>النموذج</SortTh><SortTh k="at" state={f} set={setF}>سُلّم</SortTh><SortTh k="status" state={f} set={setF}>الحالة</SortTh><SortTh k="rating" state={f} set={setF}>التقييم</SortTh><th /></tr></thead>
           <tbody>{rows.length ? rows.map((x) => (

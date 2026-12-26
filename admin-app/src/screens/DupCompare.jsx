@@ -31,7 +31,7 @@ export default function DupCompare({ a, b, orgName, cohortName, canWrite, onClos
   ];
   const merge = async () => {
     if (reason.trim().length < REASON_MIN) return toast(`السبب قصير: ${REASON_MIN} أحرف على الأقل`);
-    if (!(await confirm(`يبقى حساب ${pair.find((p) => p.id === keep).email} ويُؤرشف ${other.email} (منسحب). تُنقل إلى الحساب الباقي البنود التي ليست عنده فقط، ولا يُحذف شيء. متابعة؟`, { danger: true }))) return;
+    if (!(await confirm(`يبقى حساب ${pair.find((p) => p.id === keep).email} ويُؤرشف ${other.email} (منسحب). تُنقل إلى الحساب الباقي البنود التي ليست عنده فقط، ولا يُحذف شيء. متابعة؟`, { danger: true, ok: 'ادمج الحسابين' }))) return;
     setBusy(true);
     const r = await L('admin.duplicate-merge', { keep_id: keep, other_id: other.id, reason: reason.trim() });
     setBusy(false);
@@ -40,7 +40,7 @@ export default function DupCompare({ a, b, orgName, cohortName, canWrite, onClos
     onClose(true);
   };
   const dismiss = async () => {
-    if (!(await confirm('تأكيد أن الحسابين لشخصين مختلفين؟ يختفي الوسم عنهما.'))) return;
+    if (!(await confirm('تأكيد أن الحسابين لشخصين مختلفين؟ يختفي الوسم عنهما.', { ok: 'ليسا مكررين' }))) return;
     setBusy(true);
     const r = await L('admin.duplicate-dismiss', { keep_id: a.id, other_id: b.id, reason: reason.trim() || undefined });
     setBusy(false);

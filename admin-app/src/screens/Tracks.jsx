@@ -10,7 +10,7 @@ import { DIM, DIM_ROMAN, DIMS, L, LVL } from '../leaders.js';
 import { LVLS, ROMAN, TRACK_FIELDS, lines, shortTitle, trackKey, trackLevels } from '../methodology.js';
 import Form from '../Form.jsx';
 import Md from '../Md.jsx';
-import { Spinner, useUI, useWide } from '../ui.jsx';
+import { LoadError, Spinner, useUI, useWide } from '../ui.jsx';
 import { navigate } from '../route.js';
 import { EDIT_WHERE, cardFrameworks, sameJourney } from '../track-page.js';
 import { ChapterEditor } from './Handbook.jsx';
@@ -140,7 +140,7 @@ function Track({ k, catalog, canWrite, onBack, onPerson, onSaved }) {
   const load = () => L('admin.track', { key: k }).then(setR);
   useEffect(() => { setR(null); load(); }, [k]); // eslint-disable-line
   if (!r) return <Spinner />;
-  if (!r.success) return <div className="la-err" role="alert">{r.message}</div>;
+  if (!r.success) return <LoadError message={r.message} onRetry={() => { setR(null); load(); }} />;
   const t = r.track;
   const ps = r.participants;
   // فتح العضو يحفظ ترتيب أعضاء المسار للسابق والتالي في ملفه والرجوع إلى المسار نفسه (openFromList)

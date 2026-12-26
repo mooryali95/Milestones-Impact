@@ -66,7 +66,7 @@ test('الملاحظة تُحفظ، والمعلّقة تُذكَّر بعد ت�
   await page.getByRole('button', { name: 'ذكّره بإكمال الدفع' }).click();
   await expect(page.getByRole('alertdialog')).toHaveAccessibleName(/عمر علي/);
   expect(calls.some((c) => c.action === 'admin.payment-remind')).toBe(false);
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أرسل البريد' }).click();
   await expect.poll(() => calls.some((c) => c.action === 'admin.payment-remind')).toBe(true);
 });
 

@@ -80,7 +80,7 @@ export function FinalEvalCard({ participantId, canWrite }) {
     if (note) run('admin.final-eval-vote', { vote: 'return', note }, (r) => voteNoticeAr('return', r.status, r.approval));
   };
   const withdraw = async () => {
-    if (!(await confirm('يعود التقييم مسودة وتسقط الأصوات المسجلة عليه، فتعدّله ثم ترفعه للاعتماد من جديد. متابعة؟'))) return;
+    if (!(await confirm('يعود التقييم مسودة وتسقط الأصوات المسجلة عليه، فتعدّله ثم ترفعه للاعتماد من جديد. متابعة؟', { ok: 'اسحبه للتعديل' }))) return;
     run('admin.final-eval-save', { adjust: saved }, 'سُحب التقييم وعاد مسودة');
   };
   const reopen = async () => {

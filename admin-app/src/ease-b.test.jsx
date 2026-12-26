@@ -105,7 +105,7 @@ describe('التقييم الختامي', () => {
     rec = { status: 'pending', adjust: { components: { book: { value: '60', reason: 'رُفع' } } } };
     await again(<Card />);
     await click(btn('اسحب للتعديل'));
-    await click(btn('تأكيد', dialog()));
+    await click(btn('اسحبه للتعديل', dialog()));
     const sent = calls.filter((c) => c[0] === 'admin.final-eval-save').at(-1)[1];
     expect(sent.adjust.components.book.value).toBe('60');
   });
