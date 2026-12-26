@@ -1972,14 +1972,14 @@ export const ADMIN_NAV_AR = Object.freeze({
   content: 'المحتوى',
   ops: 'التشغيل',
   platforms: 'المنصات الأخرى',
-  analytics: 'التحليل العام',
-  analyticsOpen: 'افتح التحليل العام',
+  analytics: 'الأثر والتحليل',
+  analyticsOpen: 'افتح الأثر والتحليل',
 });
 
 // ── جدول التقدم الموحد (تصور جدول التقدم، المرحلة 1، اعتمده المالك 2026-12-13): نصوص الشاشة والتصفيات والأعمدة ──
 // القيم نفسها من مصادرها (cohort-roster.js وcapstone-stage.js وcapstone.js وdoc-summary.js)، وهنا أسماؤها وحدها
 export const PROGRESS_TABLE_AR = Object.freeze({
-  title: 'جدول التقدم الموحد',
+  title: 'تقدم الدفعات',
   cohort: 'الدفعة',
   pickCohort: 'اختر دفعة لعرض تقدم أعضائها',
   empty: 'لا أعضاء في هذه الدفعة',

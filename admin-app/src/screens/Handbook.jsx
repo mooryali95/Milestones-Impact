@@ -734,7 +734,7 @@ function Preview({ catalog, canWrite, open }) {
           : <span className="la-row">{DIMS.map((d) => <span key={d} className={`la-lvl ${r.levels[d]}`} title={DIM[d]}>{DIM_ROMAN[d]} {LVL[r.levels[d]]}</span>)}</span>}
         <span className="la-muted">{chaptersAr(chs.length)} · {modelsAr(r.models.length)} · الإجابات الصحيحة ظاهرة لك فقط</span>
         {master && <button className={`btn-sm ${cur.all ? '' : 'ghost'}`} onClick={() => setCur(cur.all ? {} : { all: true })}>{cur.all ? 'باب باب' : 'الكتاب متصلًا'}</button>}
-        {master && <a className="btn-sm ghost" href="#/leaders/book">افتحه في الكتاب الأم (المراجعة والتعليق)</a>}
+        {master && <a className="btn-sm ghost" href="#/leaders/book">افتحه في «مراجعة الكتاب وإصداره»</a>}
       </div>
       <div className="pv">
         <nav className="pv-toc" aria-label="فهرس المعاينة">
@@ -883,7 +883,7 @@ export default function Handbook({ catalog, reload, canWrite }) {
   return (
     <>
       {/* الترويسة الموحدة (المرحلة 18) بدل البطل الداكن: العنوان وسطر وصفه، وسطر الحالة ما ينتظر القراءة، ثم الأرقام بالبطاقة الموحدة */}
-      <ScreenHead title="كتاب القائد" desc="الكتاب التفاعلي والنماذج التعليمية: تحرير المحتوى والاختبارات، ومعاينة الكتاب لكل مسار، وتقييم الأعمال."
+      <ScreenHead title="تحرير الكتاب والاختبارات" desc="الكتاب التفاعلي والنماذج التعليمية: تحرير المحتوى والاختبارات، ومعاينة الكتاب لكل مسار، وتقييم الأعمال."
         status={wait ? <StatusChip status="wait" labels={{ wait: `${wait} بانتظار القراءة أو الاعتماد` }} tones={{ wait: 'warn' }} /> : null} />
       <div className="stats-grid hb-stats">
         <div className="stat-card"><div className="stat-label">الأبواب</div><div className="stat-value">{mods.length}</div><div className="stat-sub">{modelsAr(models.length)} تعليمية</div></div>

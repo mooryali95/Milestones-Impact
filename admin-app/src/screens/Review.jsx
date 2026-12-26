@@ -149,6 +149,8 @@ export default function Review({ canWrite }) {
           })}
         </ol>
         {list.after > 0 && <p className="rvw-note">وبعدها {list.after}</p>}
+        {/* الانتقال إلى نوع آخر قبل أن تنتهي القائمة، والمتروك يبقى في مكانه */}
+        {cur && other && <button type="button" className="rvw-next" onClick={() => { setAt({ kind: other, item: '' }); writeQuery(`kind=${other}`); }}><small>التالي</small><span>{QUEUE_KIND_AR[other] || INBOX_KINDS[other].label}</span><b>{counts[other]}</b></button>}
         {box.capped?.includes(kind) && <p className="rvw-note">{INBOX_LADDER_AR.capped([label])}</p>}
         {box.skipped?.length > 0 && <p className="rvw-note">تعذّرت قراءة: {box.skipped.map((k) => QUEUE_KIND_AR[k] || INBOX_KINDS[k]?.label || k).join('، ')}</p>}
       </aside>

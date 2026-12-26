@@ -9,16 +9,14 @@ import { ROLE_LABELS } from './api.js';
 import { StatusChip } from './ui.jsx';
 import { badgeLabel, badgeText, groupBadge, leadersTotal, tabBadge } from './pending.js';
 import { usePhoneUi } from './mobile-ui.js';
-import { navigate } from './route.js';
 import { useHeadHeight } from './head-height.js';
 import { announceSection, navProgram, useFlags } from './nav-state.js';
-import { boardOf, CONTACTS, dailyKeys, FEATURE_TABS, moreOpen, navGroups, navReady, navTab, PLATFORMS, resolveTab, TAB_LABEL, tabAllowed, TRIAL_GROUP } from './leaders-tabs.js';
+import { formatRoute, navigate } from './route.js';
+import { boardOf, CONTACTS, dailyKeys, FEATURE_TABS, navGroups, navReady, navTab, PLATFORMS, resolveTab, TAB_LABEL, tabAllowed, TRIAL_GROUP, WAITING_TAB } from './leaders-tabs.js';
+import AllSections from './AllSections.jsx';
 import { BrandMark, Icon, NAV_ICON } from './nav-icons.jsx';
 import { ADMIN_NAV_AR } from '../../supabase/functions/leaders-api/labels.js';
 
-// فتح «كل الأقسام» وطيها يُحفظ لهذا المتصفح
-const MORE_KEY = 'la.nav.more.v1';
-const readMore = () => { try { return localStorage.getItem(MORE_KEY) === '1'; } catch { return false; } };
 // أربعة أقسام في متناول الإبهام على الهاتف، والخامس «المزيد» يفتح القائمة كلها
 const BOTTOM = [['overview', 'الرئيسية'], ['participants', 'المشاركون'], ['capstones', 'المبادرات'], ['programs', 'الدفعات']];
 
@@ -27,6 +25,11 @@ function Badge({ b, className = 'la-badge' }) {
   if (!b?.n) return null;
   return <span className={`${className}${b.late ? ' late' : ''}`} aria-label={badgeLabel(b.n, b.late, b.partial)}>{badgeText(b.n, b.partial)}</span>;
 }
+// عدد ما ينتظر في القسم رابط وحده إلى «القائمة الكاملة» مصفّاة عليه، واسم القسم يفتح القسم. tab غائب: القائمة كلها
+const Waits = ({ b, tab, onOpen }) => (b?.n ? (
+  <a className={`side-n${b.late ? ' late' : ''}`} href={formatRoute({ ctx: 'leaders', tab: WAITING_TAB, query: tab ? `tab=${tab}` : '' })} onClick={onOpen} title="اعرض ما ينتظر"
+    aria-label={`اعرض ما ينتظر${tab ? ` في ${TAB_LABEL[tab]}` : ''}: ${badgeLabel(b.n, b.late, b.partial)}`}>{badgeText(b.n, b.partial)}</a>
+) : null);
 const initialOf = (s) => [...String(s || '').trim()][0] || '';
 
 /** onContext(السياق): تنقل بين السياقات لا يعيد فتح المفتوح (App). sessionKey: رقم الجلسة، تُقرأ معه مفاتيح الميزات من جديد */
@@ -45,34 +48,15 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
   const headRef = useRef(null);
   useHeadHeight(headRef);
 
-  const [saved, setSaved] = useState(readMore);
-  const more = moreOpen(tab || ctx, saved);
-  const toggleMore = () => { const n = !more; setSaved(n); try { localStorage.setItem(MORE_KEY, n ? '1' : '0'); } catch { /* اختياري */ } };
-
-  // قائمة «المزيد» في طبقة الهاتف: طبقة فوق المحتوى تُطوى بالاختيار وبلمسة خارجها وبـ Escape (ويعود التركيز إلى زرها)
+  // «كل الأقسام» على العريض و«المزيد» على الهاتف: لوحة واحدة (AllSections.jsx)، تُطوى بالاختيار وبلمسة خارجها وبـ Escape
+  // ويعود التركيز إلى زرها
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
-  const barRef = useRef(null);
   const moreRef = useRef(null);
+  const close = (back) => { setOpen(false); if (back) moreRef.current?.focus(); };
   useEffect(() => { setOpen(false); }, [ctx, tab, id]);
-  useEffect(() => {
-    if (!phoneUi || !open) return undefined;
-    // في مرحلة الالتقاط على المستند قبل React: اللمسة التي تطوي القائمة لا تصل إلى ما تحتها (لا تفتح بطاقة مغطاة)
-    const out = (e) => {
-      if (menuRef.current?.contains(e.target) || barRef.current?.contains(e.target)) return;
-      e.preventDefault(); e.stopPropagation(); setOpen(false);
-    };
-    const esc = (e) => { if (e.key === 'Escape') { setOpen(false); moreRef.current?.focus(); } };
-    document.addEventListener('click', out, true);
-    document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('click', out, true); document.removeEventListener('keydown', esc); };
-  }, [phoneUi, open]);
-  // القائمة قبل زرها في الصفحة: ينتقل التركيز إليها عند فتحها، وEscape يعيده إلى الزر
-  useEffect(() => {
-    if (phoneUi && open) (menuRef.current?.querySelector('.on, .ctx-tab.active') || menuRef.current?.querySelector('button'))?.focus({ preventScroll: true });
-  }, [phoneUi, open]);
   // القسم المفتوح يبقى ظاهرًا في قائمة تتمرر (صف على الضيق، وعمود أطول من الشاشة على العريض)
-  useEffect(() => { menuRef.current?.querySelector('.on, .ctx-tab.active')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [tab, ctx, open]);
+  useEffect(() => { menuRef.current?.querySelector('.on, .ctx-tab.active')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [tab, ctx]);
   // الأعداد وأقسام الميزات تصل بعد أول رسم فتزيح الصف وتُخرج البند منه: يُعاد إلى وسطه مرة عند وصولها. يتحرك الصف وحده،
   // فلا تقفز الصفحة بمن نزل فيها، ولا يُعاد مع كل تحديث للأعداد فلا يُسحب الصف من يد من يتصفحه
   const counted = `${!!pending?.badges}${!!(pending?.contacts || pending?.contactsLate)}`;
@@ -94,11 +78,13 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
     </button>
   );
   const item = (k) => (
-    <button key={k} type="button" className={`${tab === k ? 'on' : ''}${k === 'participants' ? ' side-pack' : ''}`} aria-current={tab === k ? (inside ? 'true' : 'page') : undefined} onClick={() => go(k)}>
-      <Icon name={NAV_ICON[k]} /><span className="side-t">{TAB_LABEL[k]}</span>
-      {hiddenOf(k) && <span className="ft-hidden-dot" title="مخفي عن المستخدمين"><span className="sr-only">مخفي عن المستخدمين</span></span>}
-      {k === 'overview' ? <Badge b={total} className={`la-badge${tab === k ? ' sr-only' : ''}`} /> : <Badge b={tabBadge(pending, k)} />}
-    </button>
+    <div key={k} className={`side-row${k === 'participants' ? ' side-pack' : ''}`}>
+      <button type="button" className={tab === k ? 'on' : ''} aria-current={tab === k ? (inside ? 'true' : 'page') : undefined} onClick={() => go(k)}>
+        <Icon name={NAV_ICON[k]} /><span className="side-t">{TAB_LABEL[k]}</span>
+        {hiddenOf(k) && <span className="ft-hidden-dot" title="مخفي عن المستخدمين"><span className="sr-only">مخفي عن المستخدمين</span></span>}
+      </button>
+      {k === 'overview' ? tab !== k && <Waits b={total} /> : <Waits b={tabBadge(pending, k)} tab={k} />}
+    </div>
   );
   // المجموعة: عنوان هادئ وبنودها. «العمل اليومي» بلا عنوان مرئي، واسمه مسموع
   const group = (g, children, face = g, className = '') => (
@@ -119,8 +105,19 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
   const roleAr = ROLE_LABELS[role] || '—';
   const logout = <button type="button" className="dash-logout" onClick={onLogout}><Icon name="exit" /><span className="side-t">خروج</span></button>;
   const [daily, ...rest] = navGroups(hiddenOf).map(([g, keys]) => [g, keys.filter((k) => tabAllowed(k, owner) && navReady(k, !!flags, tab))]);
-  // ما ينتظر في المطوي يبقى ظاهرًا على عنوانه، ووصفه المسموع في اسم الزر (aria-label يحجب ما في داخله عن قارئ الشاشة)
-  const under = more ? null : groupBadge(pending, rest.flatMap(([, keys]) => keys));
+  // ما ينتظر في ما ليس في العمود يبقى ظاهرًا على «كل الأقسام»
+  const under = groupBadge(pending, rest.flatMap(([, keys]) => keys));
+  // القسم المفتوح من خارج العمل اليومي يظهر سطرًا واحدًا تحت «كل الأقسام»، فلا يضيع مكان المدير ولا تطول القائمة
+  const platform = PLATFORMS.find(([k]) => k === ctx);
+  const away = platform || (tab && !dailyKeys(daily[1]).includes(tab));
+  const inBar = (k) => BOTTOM.some(([b]) => b === k);
+  const cell = (k) => ({ key: k, label: TAB_LABEL[k], on: tab === k, hidden: !!hiddenOf(k), open: () => go(k), badge: k === 'overview' ? <Waits b={total} onOpen={() => setOpen(false)} /> : <Waits b={tabBadge(pending, k)} tab={k} onOpen={() => setOpen(false)} /> });
+  const ctxCell = ([k, l, lang], badge = null) => ({ key: k, label: l, lang, on: ctx === k, open: () => goCtx(k), badge });
+  const block = (name) => { const g = rest.find(([x]) => x === name); return { name, items: (g?.[1] || []).map(cell) }; };
+  const nowBlock = { name: daily[0], items: dailyKeys(daily[1]).filter((k) => !phoneUi || !inBar(k)).map((k) => (k === CONTACTS[0] ? ctxCell(CONTACTS, <Badge b={contacts} className="side-n" />) : cell(k))) };
+  const platBlock = { name: ADMIN_NAV_AR.platforms, items: PLATFORMS.map((p) => ctxCell(p)) };
+  const [follow, content, ops, trial] = [ADMIN_NAV_AR.follow, ADMIN_NAV_AR.content, ADMIN_NAV_AR.ops, TRIAL_GROUP].map(block);
+  const columns = phoneUi ? [[nowBlock, ops, platBlock], [follow, content, trial]] : [[follow], [content], [ops], [platBlock, trial]];
 
   return (
     <aside className={`adm-side ctx-bar${board ? ' is-board' : ''}${phoneUi && open ? ' is-open' : ''}`}>
@@ -141,27 +138,28 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
         </div>
       </header>
 
-      {!board && (
-        <div className={`side-menu${more || phoneUi ? '' : ' shut'}`} id="la-nav" ref={menuRef}>
-          <nav className={`${inLeaders ? 'la-tabs ' : ''}la-tabs-grouped${phoneUi && open ? ' open' : ''}`} aria-label="أقسام تطبيق القادة">
+      {!board && !phoneUi && (
+        <div className="side-menu" ref={menuRef}>
+          <nav className={`${inLeaders ? 'la-tabs ' : ''}la-tabs-grouped`} aria-label="أقسام تطبيق القادة">
             {group(daily[0], dailyKeys(daily[1]).map((k) => (k === CONTACTS[0] ? ctxTab(CONTACTS, <Badge b={contacts} className="ctx-badge" />) : item(k))), null, ' side-daily')}
-            {!phoneUi && (
-              <button type="button" className="la-tab-group-label side-more" aria-label={under?.n ? `${ADMIN_NAV_AR.more}، ${badgeLabel(under.n, under.late, under.partial)}` : ADMIN_NAV_AR.more} aria-expanded={more} onClick={toggleMore}>
+            <div className="la-tab-group side-all" role="group" aria-label={ADMIN_NAV_AR.more}>
+              <button type="button" className="side-more" ref={moreRef} aria-haspopup="dialog" aria-label={under?.n ? `${ADMIN_NAV_AR.more}، ${badgeLabel(under.n, under.late, under.partial)}` : ADMIN_NAV_AR.more} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
                 <Icon name="more" /><span className="side-t">{ADMIN_NAV_AR.more}</span><Badge b={under} /><Icon name="chevron" className="side-chev" />
               </button>
-            )}
-            {rest.filter(([, keys]) => keys.length).map(([g, keys]) => group(g, keys.map(item),
-              g === TRIAL_GROUP ? <StatusChip status="trial" labels={{ trial: g }} tones={{}} className="la-trial-chip" /> : g, ` side-rest${g === TRIAL_GROUP ? ' la-tab-group-trial' : ''}`))}
+              {away && (platform ? ctxTab(platform, null) : item(tab))}
+            </div>
           </nav>
-          <nav className="side-platforms" aria-label="السياق">
-            {group(ADMIN_NAV_AR.platforms, PLATFORMS.map((p) => ctxTab(p, null)), ADMIN_NAV_AR.platforms, ' side-rest')}
-          </nav>
-          {phoneUi && <div className="side-foot"><div className="dash-user"><div className="dash-user-name">{name}</div><div className="dash-user-role">{roleAr}</div></div>{logout}</div>}
+        </div>
+      )}
+      {!board && open && (
+        <div className="als-over" onClick={(e) => { if (e.target === e.currentTarget) close(true); }}>
+          <AllSections columns={columns} extra={[phoneUi ? { name: daily[0], items: BOTTOM.map(([k]) => cell(k)) } : nowBlock]} phone={phoneUi} onClose={close} label={ADMIN_NAV_AR.more}
+            foot={phoneUi && <div className="side-foot"><div className="dash-user"><div className="dash-user-name">{name}</div><div className="dash-user-role">{roleAr}</div></div>{logout}</div>} />
         </div>
       )}
 
       {phoneUi && !board && (
-        <nav className="side-bottom" aria-label="التنقل السريع" ref={barRef}>
+        <nav className="side-bottom" aria-label="التنقل السريع">
           {BOTTOM.map(([k, l]) => {
             const b = k === 'overview' ? total : tabBadge(pending, k);
             const on = !open && tab === k;
@@ -171,7 +169,7 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
               </button>
             );
           })}
-          <button type="button" ref={moreRef} className={`la-nav-toggle${open || !BOTTOM.some(([k]) => k === tab) ? ' on' : ''}`} aria-expanded={open} aria-controls="la-nav" onClick={() => setOpen((o) => !o)}>
+          <button type="button" ref={moreRef} className={`la-nav-toggle${open || !BOTTOM.some(([k]) => k === tab) ? ' on' : ''}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((o) => !o)}>
             <Icon name="more" />{elsewhere > 0 && <span className="side-dot" aria-hidden="true" />}<span>المزيد</span>
             {elsewhere > 0 && <span className="sr-only">، في قسم آخر ما ينتظرك</span>}
           </button>

@@ -3,16 +3,17 @@
 import { ADMIN_NAV_AR, PROGRESS_TABLE_AR, QUEUE_KIND_AR, TRACK_COUNT } from '../../supabase/functions/leaders-api/labels.js';
 
 export const TABS = [
-  ['overview', 'الرئيسية'], ['insight', 'الرؤية الشاملة'], ['analytics', ADMIN_NAV_AR.analytics], ['participants', 'المشاركون'], ['orgs', 'الجهات'], ['tracks', `المسارات الـ${TRACK_COUNT}`],
-  ['programs', 'البرامج والدفعات'], ['hall', 'القاعة الحية'], ['journey', 'الرحلة والمتطلبات'], ['content', 'بنك المحتوى'], ['activities', 'الحضور والجلسات'], ['assessment', 'أسئلة القياس'], ['levels', 'المستويات والتسكين'], ['proofs', QUEUE_KIND_AR.level_proof], ['book', 'الكتاب الأم'], ['handbook', 'كتاب القائد'], ['katon', 'بنك كاتون'], ['capstones', 'المبادرات'], ['progress', PROGRESS_TABLE_AR.title], ['lab', 'مختبر القائد'], ['experts', 'الخبراء'], ['mailcenter', 'مركز البريد'], ['mail', 'قوالب البريد'], ['impact', 'قياس الأثر'], ['f360', 'تقييم 360'], ['certs', 'الشهادات'], ['payments', 'المدفوعات'], ['settings', 'الإعدادات العامة'], ['ai', 'المساعد الذكي'], ['health', 'صحة المنصة'],
+  ['overview', 'الرئيسية'], ['insight', 'مواضع التعثر'], ['participants', 'المشاركون'], ['orgs', 'الجهات'], ['tracks', `المسارات الـ${TRACK_COUNT}`],
+  ['programs', 'البرامج والدفعات'], ['hall', 'القاعة الحية'], ['journey', 'الرحلة والمتطلبات'], ['content', 'بنك المحتوى'], ['activities', 'الحضور والجلسات'], ['assessment', 'أسئلة القياس'], ['levels', 'المستويات والتسكين'], ['proofs', QUEUE_KIND_AR.level_proof], ['book', 'مراجعة الكتاب وإصداره'], ['handbook', 'تحرير الكتاب والاختبارات'], ['katon', 'بنك كاتون'], ['capstones', 'المبادرات'], ['progress', PROGRESS_TABLE_AR.title], ['lab', 'مختبر القائد'], ['experts', 'الخبراء'], ['mailcenter', 'البريد'], ['mail', 'قوالب البريد'], ['impact', ADMIN_NAV_AR.analytics], ['f360', 'تقييم 360'], ['certs', 'الشهادات'], ['payments', 'المدفوعات'], ['settings', 'الإعدادات العامة'], ['ai', 'المساعد الذكي'], ['health', 'صحة المنصة'],
 ];
 // أقسام تُفتح برابطها ومن البحث (Ctrl K) دون بند في الشريط، وبابها من الرئيسية: شاشة المراجعة وتأخذ الشاشة كلها (Review.jsx)،
 // و«القائمة الكاملة» لكل ما ينتظر بأسمائه (Inbox.jsx)، و«المتوقفون» وتذكيرهم (OverviewBoard.jsx). بندها في الشريط بند الرئيسية
 export const REVIEW_TAB = 'review';
 export const WAITING_TAB = 'waiting';
 export const STUCK_TAB = 'stuck';
-export const EXTRA_TABS = [[REVIEW_TAB, 'المراجعة'], [WAITING_TAB, 'القائمة الكاملة'], [STUCK_TAB, 'المتوقفون']];
-export const navTab = (tab) => (EXTRA_TABS.some(([k]) => k === tab) ? 'overview' : tab);
+export const EXTRA_TABS = [[REVIEW_TAB, 'المراجعة'], [WAITING_TAB, 'القائمة الكاملة'], [STUCK_TAB, 'المتوقفون'], ['analytics', 'مسار المشاركين']];
+// «مسار المشاركين» (‎#/leaders/analytics‎) تبويب في «الأثر والتحليل»، فبندها المضاء بنده
+export const navTab = (tab) => (tab === 'analytics' ? 'impact' : EXTRA_TABS.some(([k]) => k === tab) ? 'overview' : tab);
 // أقسام ميزات قيد البناء ومفتاح كل منها (features.js على الخادم): عليها شارة «مخفي عن المستخدمين» حين تُطفأ
 export const FEATURE_TABS = { hall: 'hall', katon: 'katon', f360: 'f360' };
 // أقسام لا تظهر إلا للمدير الأعلى أو المالك (والخادم يرفض غيرهما على كل حال)
@@ -27,7 +28,7 @@ export const TAB_ALIASES = { agent: ['ai', 'site'], guidance: ['ai', 'guidance']
 // الأخرى» خارج تطبيق القادة (PLATFORMS أدناه). كل قسم في مجموعة واحدة، والمفاتيح نفسها فتبقى الروابط (#/leaders/<القسم>) كما هي
 export const NAV_GROUPS = [
   [ADMIN_NAV_AR.now, ['overview', 'participants', 'capstones', 'programs', 'orgs', 'activities', 'experts', 'payments', 'impact', 'mailcenter']],
-  [ADMIN_NAV_AR.follow, ['insight', 'progress', 'analytics', 'certs', 'hall', 'f360']],
+  [ADMIN_NAV_AR.follow, ['insight', 'progress', 'certs', 'hall', 'f360']],
   [ADMIN_NAV_AR.content, ['journey', 'handbook', 'book', 'content', 'katon', 'lab', 'assessment', 'levels', 'proofs', 'tracks']],
   [ADMIN_NAV_AR.ops, ['mail', 'health', 'ai', 'settings']],
 ];
@@ -39,11 +40,12 @@ export const dailyKeys = (keys = NAV_GROUPS[0][1]) => keys.flatMap((k) => (k ===
 // كلمات بحث إضافية للقسم (Ctrl K) فيُوجد بما كان يُعرف به: «صحة المنصة» بيت جاهزية الإطلاق وحالة النظام وبيئة التجربة
 // (تصور تبويبات الإدارة 2026-11-24، المرحلة أ)
 export const TAB_KEYWORDS = { proofs: ['مستوى مبدئي', 'كيف تبدأ الرحلة', 'اعتراض', 'حديث قصير', 'اعتماد المستوى'], overview: ['نظرة عامة', 'قرارات اليوم'], review: ['ينتظرني', 'قرار', 'اعتماد'], waiting: ['ينتظرني', 'قرارات اليوم', 'صندوق', 'اعتماد'], stuck: ['قائمة التعثر', 'المتعثرون', 'تذكير'],
-  analytics: ['الرؤية الشاملة', 'التحليل', 'القمع', 'التوزيع', 'نتائج الدفعات', 'اتجاه البرنامج', 'تعريفات الأرقام', 'تقرير'], progress: ['التقدم', 'الجاهزية', 'الاكتمال'], health: ['جاهزية الإطلاق', 'حالة النظام', 'الفحوص التشغيلية', 'الحساب التجريبي', 'بيئة التجربة', 'الحالة'],
+  insight: ['الرؤية الشاملة', 'أين توقف المشاركون', 'حمل الخبراء', 'سجل التغييرات', 'ماذا تغيّر'], book: ['الكتاب الأم', 'كتاب القائد', 'إصدار الكتاب', 'لجنة المحتوى'], handbook: ['كتاب القائد', 'الكتاب الأم', 'الأبواب', 'النماذج التعليمية'], mail: ['مركز البريد', 'قوالب الرسائل'],
+  analytics: ['الرؤية الشاملة', 'التحليل العام', 'الأثر والتحليل', 'التحليل', 'القمع', 'التوزيع', 'نتائج الدفعات', 'اتجاه البرنامج', 'تعريفات الأرقام', 'تقرير'], progress: ['جدول التقدم الموحد', 'التقدم', 'الجاهزية', 'الاكتمال'], health: ['جاهزية الإطلاق', 'حالة النظام', 'الفحوص التشغيلية', 'الحساب التجريبي', 'بيئة التجربة', 'الحالة'],
   // ما يبحث عنه المدير بكلمته هو لا باسم القسم (تدقيق السهولة 2026-12)
   payments: ['الدفع', 'دفع', 'الأسعار', 'سعر القياس', 'إيراد', 'فاتورة', 'استرداد', 'خصم', 'رعاية الجهات'], orgs: ['رعاية', 'الرعاية', 'خصم', 'رموز الرعاية', 'مقاعد', 'مسؤول الجهة'],
-  participants: ['تصدير', 'تقرير المشاركين', 'استيراد'], capstones: ['مبادرة', 'تصدير المبادرات', 'الوثائق'], impact: ['تقرير', 'تقرير الأثر', 'تصدير التقرير'],
-  activities: ['جلسة', 'ورشة', 'رمز الحضور'], mailcenter: ['رسالة', 'إيميل', 'إشعارات'] };
+  participants: ['تصدير', 'تقرير المشاركين', 'استيراد'], capstones: ['مبادرة', 'تصدير المبادرات', 'الوثائق'], impact: ['قياس الأثر', 'التحليل العام', 'تقرير', 'تقرير الأثر', 'تصدير التقرير'],
+  activities: ['جلسة', 'ورشة', 'رمز الحضور'], mailcenter: ['مركز البريد', 'رسالة', 'إيميل', 'إشعارات'] };
 // مجموعة القسم الأصلية في NAV_GROUPS؛ الشريط والبحث (Ctrl K) يقرآن المجموعة الفعلية من groupOf أدناه فلا يختلفان
 export const GROUP_OF = Object.fromEntries(NAV_GROUPS.flatMap(([g, keys]) => keys.map((k) => [k, g])));
 // مجموعة «تجريبي» الأخيرة (المرحلة 7 من تصور تطبيق القادة 2026-11-26): أقسام الميزات المخفية عن المستخدمين (FEATURE_TABS) تخرج من

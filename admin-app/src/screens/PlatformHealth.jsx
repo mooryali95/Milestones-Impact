@@ -173,7 +173,7 @@ function MailVerdict({ enabled }) {
   return (
     <section className={`hx-line ${lv === 'red' ? 'is-bad' : lv && lv !== 'green' ? 'is-warn' : ''}`} aria-label="البريد والتنبيه" data-level={lv || 'checking'}>
       <h3>البريد والتنبيه</h3><p>{text}</p>
-      <a className="stg-act" href="#/leaders/mailcenter">افتح مركز البريد</a>
+      <a className="stg-act" href="#/leaders/mailcenter">افتح البريد</a>
     </section>
   );
 }

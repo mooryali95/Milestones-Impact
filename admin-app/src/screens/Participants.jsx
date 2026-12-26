@@ -875,7 +875,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
             <NudgeLog participantId={p.id} canWrite={canWrite} />
             <section className="la-card" aria-labelledby="pf-mail-h">
               <h3 id="pf-mail-h">البريد والتنبيهات</h3>
-              <p className="la-muted">ما أُرسل إليه من بريد المنصة وحال وصوله في مركز البريد، ومنه التنبيه الذي تكتبه أنت.</p>
+              <p className="la-muted">ما أُرسل إليه من بريد المنصة وحال وصوله في «البريد»، ومنه التنبيه الذي تكتبه أنت.</p>
               <p className="stg-line-acts">
                 {canWrite && p.email && <a className="stg-act" href={`#/leaders/mailcenter?who=${encodeURIComponent(p.id)}`}>لم يصله بريد؟</a>}
                 {canWrite && <a className="stg-act" href={SEND_HREF} onClick={(e) => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) seedBroadcast([p.id]); }}>أرسل تنبيهًا</a>}

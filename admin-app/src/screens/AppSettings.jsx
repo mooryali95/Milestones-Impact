@@ -151,6 +151,9 @@ function Row({ id, f, label, value, error, saved, dirty, busy, disabled, options
 
 // البحث في الإعدادات (المرحلة 3 من تدقيق اللوحة): يطابق اسم الحقل وشرحه، أو عنوان المجموعة ووصفها فتظهر كاملة
 const norm = (t) => String(t || '').toLowerCase().replace(/[ًٌٍَُِّْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+const HOMED = { 'guidance.enabled': 'guidance', 'guidance.extra_rules': 'guidance' };
+const HOMED_AR = { enabled: 'المساعد الذكي للمشاركين' };
+const clip = (s) => (String(s).length > 90 ? `${String(s).slice(0, 90)}…` : String(s));
 export const hits = (q, ...texts) => { const n = norm(q).trim(); return !n || texts.some((t) => norm(t).includes(n)); };
 /** ما يظهر من مجموعة عند البحث: null إن لم يطابق شيء، وإلا مفاتيح الحقول الظاهرة */
 export function groupMatch(group, q) {
@@ -225,15 +228,23 @@ function Group({ group, values, updated, canWrite, onSaved, onDirty, enqueue, sh
   // التراجع يعيد كل ما أُرسل في ذلك الحفظ
   const undo = () => save(last.key, last.before[last.key], last.before);
 
-  const rows = Object.entries(def.fields).filter(([k]) => !IN_FEATURES[group]?.has(k));
-  const row = ([k, f], label) => (
+  const rows = Object.entries(def.fields).filter(([k]) => !IN_FEATURES[group]?.has(k))
+    .sort(([a], [b]) => Number(!!HOMED[`${group}.${b}`]) - Number(!!HOMED[`${group}.${a}`]));
+  // ما محرره في «المساعد الذكي»: قيمته هنا ورابطه إليه، فلا يُحرَّر من مكانين
+  const row = ([k, f], label) => (HOMED[`${group}.${k}`] ? (
+    <div key={k} className="sx-row" hidden={!!show && !show.includes(k)} data-setting={`${group}.${k}`} data-type="homed">
+      <div className="sx-t"><p className="sx-say">{HOMED_AR[k] || f.label_ar}{f.type === 'bool' && <> <span className={`sx-is ${values[k] ? 'on' : 'off'}`}>{values[k] ? 'مفعّل' : 'متوقف'}</span></>}</p>
+        {f.type !== 'bool' && <p className="sx-hint">{values[k] ? `«${clip(values[k])}»` : 'لا توجيهات إضافية'}</p>}</div>
+      <button type="button" className="stg-act" onClick={() => navigate({ ctx: 'leaders', tab: 'ai', id: HOMED[`${group}.${k}`] })}>{f.type === 'bool' ? (values[k] ? 'أوقفه من «المساعد الذكي»' : 'شغّله من «المساعد الذكي»') : 'عدّلها في «المساعد الذكي»'}</button>
+    </div>
+  ) : (
     // السطر المحجوب بالبحث يبقى في النموذج (hidden) فلا تضيع قيمته المحرَّرة
     <div key={k} className="sx-row" hidden={!!show && !show.includes(k)} data-setting={`${group}.${k}`} data-type={f.type}>
       <Row id={`sx-${group}-${k}`} f={isPct(k) ? { ...f, label_ar: `${f.label_ar} (٪)` } : f} label={label} value={k in edits ? edits[k] : isPct(k) ? toPercent(values[k]) : values[k]} error={errors[k]} saved={last?.key === k} dirty={k in edits} busy={busy === k} disabled={!canWrite}
         options={options[k] || []} optionsError={f.type === 'expert' ? optionsError : null}
         onEdit={(x) => edit(k, x)} onCommit={(again) => commit(k, again)} onRevert={() => revert(k)} onSave={(x) => save(k, f.type === 'bool' ? x : edits[k])} onUndo={last?.before && canWrite ? undo : null} />
     </div>
-  );
+  ));
   // الرؤية: مفاتيحها تحت من تخصه، فلا يتكرر اسمه في كل سطر
   const sections = group === 'visibility' ? Object.entries(AUDIENCE_AR).map(([a, label]) => [label, rows.filter(([k]) => VISIBILITY[k].audience === a), a]) : [[null, rows]];
   const hiddenSec = (list) => !!show && !list.some(([k]) => show.includes(k));

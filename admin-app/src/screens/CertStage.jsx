@@ -4,6 +4,7 @@
 import React from 'react';
 import { Stage } from '../Stage.jsx';
 import { date } from '../leaders.js';
+import { navigate } from '../route.js';
 import { SITES } from '../../../supabase/functions/_shared/sites.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import '../certs.css';
@@ -20,10 +21,11 @@ export const inTab = (c, on) => (on === 'off' ? c.status !== 'valid' : c.status 
 const TABS = [['valid', 'سارية'], ['held', 'لم تصدر'], ['off', 'ملغاة ومستبدلة'], ['pages', 'صفحات القادة'], ['model', 'نموذج الشهادة']];
 
 /** الفعل الذهبي من حال الصفحة: ما لم يصدر أولًا، ثم صفحة لم تُراجع. ولا فعل حين لا شيء ينتظر */
+const BACK = { label: 'الأثر والتحليل', onClick: () => navigate({ ctx: 'leaders', tab: 'impact' }) };
 export function CertHead({ st, checks, failed, held, enabled, pages, last, on, onTab, onOpen, links }) {
   // تعذّر السجل لا يحجب بقية الأقسام: لكل منها قراءته
-  if (failed) return <Stage low title="الشهادات" className="crx" aria="ce" say="تعذّرت قراءة الشهادات" tabs={TABS.map(([key, label]) => ({ key, label }))} on={on} onTab={onTab} tabsLabel="أقسام الشهادات" />;
-  if (!st) return <Stage title="الشهادات" busy say="نقرأ الشهادات" />;
+  if (failed) return <Stage low title="الشهادات" back={BACK} className="crx" aria="ce" say="تعذّرت قراءة الشهادات" tabs={TABS.map(([key, label]) => ({ key, label }))} on={on} onTab={onTab} tabsLabel="أقسام الشهادات" />;
+  if (!st) return <Stage title="الشهادات" back={BACK} busy say="نقرأ الشهادات" />;
   const naming = held.filter((h) => h.awaiting_name).length, ready = held.length - naming;
   const link = (key, text, to, bad = true) => <button key={key} type="button" className={`stg-in-link${bad ? ' is-late' : ''}`} onClick={() => onTab(to)}>{text}</button>;
   const lines = [
@@ -35,7 +37,7 @@ export function CertHead({ st, checks, failed, held, enabled, pages, last, on, o
   const act = held.length > 0 && on !== 'held' ? ['اعرض من لم تصدر شهادته', 'held'] : pages > 0 && on !== 'pages' && !held.length ? ['راجع صفحات القادة', 'pages'] : null;
   const n = { valid: st.valid, held: held.length || undefined, off: (st.revoked + st.replaced + (st.suspended || 0)) || undefined, pages: pages || undefined };
   return (
-    <Stage title="الشهادات" className="crx" aria="ce" links={links}
+    <Stage title="الشهادات" back={BACK} className="crx" aria="ce" links={links}
       say={st.valid ? countAr(st.valid, 'شهادة واحدة سارية', 'شهادتان ساريتان', 'شهادات سارية', 'شهادة سارية') : 'لا شهادة سارية بعد'}
       sub={lines.length ? joinAr(lines) : 'تصدر الشهادة حين يُعتمد التقييم الختامي ويؤكد المشارك اسمه'}
       act={act && <button type="button" className="stg-go" onClick={() => onTab(act[1])}>{act[0]}</button>}

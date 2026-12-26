@@ -10,10 +10,10 @@ import Inbox from './Inbox.jsx';
 
 export default function Waiting({ canWrite, contacts, contactsLate }) {
   useRoute();   // تغيّر الرابط والقسم مفتوح (الرجوع، سطر آخر من الرئيسية) يعيد القراءة
-  const read = () => { const p = new URLSearchParams(readQuery()); return { view: p.get('view') || '', kind: p.get('kind') || '' }; };
+  const read = () => { const p = new URLSearchParams(readQuery()); return { view: p.get('view') || '', kind: p.get('kind') || '', tab: p.get('tab') || '' }; };
   const [at, setAt] = useState(read);
   const q = read();
-  useEffect(() => { setAt(q); }, [q.view, q.kind]); // eslint-disable-line
+  useEffect(() => { setAt(q); }, [q.view, q.kind, q.tab]); // eslint-disable-line
   const pick = (x) => { const v = { ...at, ...x }; setAt(v); writeQuery(new URLSearchParams(Object.entries(v).filter(([, y]) => y)).toString()); };
-  return <Inbox contacts={contacts} contactsLate={contactsLate} canWrite={canWrite} view={at.view} kind={at.kind} onView={(view) => pick({ view })} onKind={(kind) => pick({ kind })} />;
+  return <Inbox contacts={contacts} contactsLate={contactsLate} canWrite={canWrite} view={at.view} kind={at.kind} section={at.tab} onSection={() => pick({ tab: '', kind: '' })} onView={(view) => pick({ view })} onKind={(kind) => pick({ kind })} />;
 }

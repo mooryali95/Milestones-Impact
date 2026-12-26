@@ -124,7 +124,7 @@ export function exceptionRows({ ops = null, h = null, orgs = [], canWrite = true
   for (const p of healthProblems({ ops, h, orgs, canWrite, withOrgs })) {
     if (p.key.startsWith('ops-')) {
       const red = p.key === 'ops-red';
-      out.push({ key: p.key, level: red ? 'bad' : 'warn', where: 'مركز البريد', href: tabHref('mailcenter'),
+      out.push({ key: p.key, level: red ? 'bad' : 'warn', where: 'البريد', href: tabHref('mailcenter'),
         text: p.key === 'ops-unread' ? 'تعذّرت قراءة صحة البريد والتنبيه' : ops.verdict.title || p.label });
     } else if (p.key === 'system-unread') out.push({ key: p.key, level: 'warn', where: 'حالة النظام', href: healthAt(p.key), text: 'تعذّرت قراءة حالة النظام، فلا يُعرف إن كانت سليمة' });
     else if (p.key === 'system') {

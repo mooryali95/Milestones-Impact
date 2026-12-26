@@ -64,7 +64,7 @@ export function MailHead({ d, verdict, canWrite, tab, onView }) {
     : (tab !== 'send' && <button type="button" className="stg-go" onClick={() => onView('send')}>أرسل تنبيهًا</button>);
   return (
     <Stage title="البريد" className="ml" id="ml-h" aria="mc" busy={!d}
-      links={<><button type="button" onClick={() => onView('routing')}>قواعد التنبيهات</button><button type="button" onClick={() => navigate({ ctx: 'leaders', tab: 'mail' })}>قوالب الرسائل</button></>}
+      links={<><button type="button" onClick={() => onView('routing')}>قواعد التنبيهات</button><button type="button" onClick={() => navigate({ ctx: 'leaders', tab: 'mail' })}>قوالب البريد</button></>}
       say={!d ? 'لحظة، يُقرأ البريد' : b ? sayOf(b, { stopped, works: !!verdict, counted: d.counter_ok !== false }) : 'البريد'}
       sub={b ? tight || count || 'لا رسالة تحتاج إصلاحًا' : null} more={tight && count && <p className="stg-sub">{count}</p>}
       act={b && act} fig={b && d.series?.length ? <Days rows={d.series} b={b} /> : null}
