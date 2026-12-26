@@ -331,7 +331,7 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     onboarding: base.onboarding || null, effort: !unread && adv && on('adv_effort') ? base.effort || null : null,
     assessments: !levels ? [] : (base.assessments || []).filter((a: any) => a.status === 'submitted').map((a: any) => ({ id: a.id, kind: a.instruments?.kind, submitted_at: a.submitted_at,
       results: (a.assessment_results || []).map((r: any) => ({ dimension: r.dimension, level: r.level, composite_pct: r.composite_pct })) })),
-    models: !work ? [] : (base.models || []).map((m: any) => ({ id: m.id, status: m.status, status_ar: (SUBMISSION_STATUS_ADMIN as Record<string, string>)[m.status], rating: m.rating, submitted_at: m.submitted_at, title: m.learning_models?.title_ar || '' })),
+    models: !work ? [] : (base.models || []).map((m: any) => ({ id: m.id, status: m.status, status_ar: (SUBMISSION_STATUS_ADMIN as Record<string, string>)[m.status], rating: m.rating, submitted_at: m.submitted_at, title: m.learning_models?.title_ar || '', gate: isGateModel(m.learning_models?.key) })),
     points: base.points, book: !work ? [] : (base.book || []).map((b: any) => ({ title: b.handbook_modules?.title_ar, quiz_score: b.quiz_score, quiz_total: b.quiz_total, completed_at: b.completed_at })),
     ...common,
     // درجة الختامي تضم تقييم الوثيقة، فلا تصل المستقل بأي مفتاح رؤية قبل أن تنتهي مهمته

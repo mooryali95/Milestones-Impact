@@ -252,3 +252,42 @@ test('المختبر: لمس عنصر موضوع والتحديد على غير�
   await cell.getByRole('button', { name: 'مدير تقنية المعلومات' }).click();
   await expect(page.locator('.lab-hint')).toHaveCount(0);
 });
+
+test('المختبر على الهاتف: الاستشارة سطر تحت الخطوة، ولا حبة عائمة تغطي «ابدأ» أو «أرسل الإجابة»', async ({ page }) => {
+  const item = { id: 'L1', kind: 'tool', dimension: 'leadership', title: 'خريطة أصحاب المصلحة', summary: 'صنّف أصحاب المصلحة', minutes: 10, points: 20, min_level: 'beginner', chapter_key: 'ch9', progress: { best: null, open: false } };
+  const step = { type: 'plot', title_ar: 'خريطة القوة والاهتمام', prompt_ar: 'ضع كل طرف في خانته', size: 2, x_ar: ['اهتمام منخفض', 'اهتمام مرتفع'], y_ar: ['تأثير منخفض', 'تأثير مرتفع'], items: [{ id: 'a', label: 'المرضى' }] };
+  await signedIn(page, (b) => (b.action === 'lab.list' ? { success: true, items: [item], points: { total: 0, rank: { title: 'مستكشف', next: null } } }
+    : b.action === 'lab.start' ? { success: true, item, spec: { story_ar: 'مستشفى ينتقل إلى نظام مواعيد جديد.', steps: [step], meters: [] }, attempt: { id: 'att1', meters: null, path: [], results: {}, current: 0 } } : null));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(APP);
+  await page.locator('[data-tour="nav-lab"]').locator('visible=true').first().click();
+  const fab = page.locator('.cs-fab'), line = page.locator('[data-consult-entry="lab"]');
+  // قائمة الأدوات للتصفح: الحبة باقية فيها
+  await expect(fab).toBeVisible();
+  await page.getByRole('button', { name: /خريطة أصحاب المصلحة/ }).click();
+  for (const name of ['ابدأ', 'أرسل الإجابة']) {
+    const go = page.getByRole('button', { name, exact: true });
+    await expect(go).toBeVisible();
+    await expect(fab).toBeHidden();
+    await expect(line).toBeVisible();
+    expect((await line.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await page.screenshot({ path: test.info().outputPath(`lab-${name === 'ابدأ' ? 'intro' : 'step'}.png`) });
+    if (name === 'ابدأ') await go.click();
+  }
+  await line.click();
+  await expect(page.locator('[data-consult="drawer"]')).toBeVisible();
+});
+
+test('الكتاب: شرح الزيارة الأولى يُقرأ على خلفيته', async ({ page }) => {
+  await openHandbook(page, () => undefined);
+  const box = page.locator('.br-help > .first-open');
+  await expect(box).toBeVisible();
+  await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+  const bad = await page.evaluate(async () => (await window.axe.run('.br-help', { runOnly: ['color-contrast'] })).violations.flatMap((v) => v.nodes.map((n) => n.html.slice(0, 80))));
+  expect(bad).toEqual([]);
+  // axe لا يحكم على خلفية شفافة فوق صورة: لون النص نفسه فاتح والخلفية ليست فاتحة معتمة كما كانت
+  const [ink, alpha] = await box.evaluate((el) => { const s = getComputedStyle(el), n = (c) => (c.match(/[\d.]+/g) || []).map(Number); return [n(s.color)[0], n(s.backgroundColor)[3] ?? 1]; });
+  expect(ink).toBeGreaterThan(200);
+  expect(alpha).toBeLessThan(0.3);
+  await page.screenshot({ path: test.info().outputPath('book-help.png') });
+});

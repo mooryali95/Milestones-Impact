@@ -292,3 +292,33 @@ test.describe('السابق والتالي على iPhone 14', () => {
     expect(srv.calls.some((c) => c.action === 'models.get' && c.id === 'm2')).toBe(false);
   });
 });
+
+test('شريط العودة إلى الوثيقة على الهاتف: اسم فصل طويل لا يقع زره فوق نصه', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, server());
+  await page.locator('.sp-bar-btn').first().click();
+  await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
+  await page.locator('[data-chapter-book]').getByRole('button', { name: /اقرأ في الكتاب/ }).click();
+  const seek = page.locator('[data-seek="found"]');
+  await expect(seek).toBeVisible();
+  const [text, back, hide] = await Promise.all([seek.locator('.grow').boundingBox(), seek.locator('.br-gold').boundingBox(), seek.getByRole('button', { name: 'إخفاء' }).boundingBox()]);
+  expect(text.width).toBeGreaterThan(240);
+  expect(back.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
+  expect(hide.x + hide.width).toBeLessThanOrEqual(text.x + 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.screenshot({ path: test.info().outputPath('seek.png') });
+});
+
+test('«مبادرتك الآن» في «رحلتي» قبل فتح صفحة المبادرة: العنوان سطر والتقدم سطر تحته', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const srv = server();
+  await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: srv.reply(JSON.parse(r.request().postData() || '{}')) }));
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-imap-000000000000000000000'); });
+  await page.goto(APP);
+  const now = page.locator('[data-initiative-now]');
+  await now.scrollIntoViewIfNeeded();
+  const [head, line] = [await now.locator('.ji-text > b').boundingBox(), await now.locator('.ji-text > span').boundingBox()];
+  expect(line.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
+  await page.screenshot({ path: test.info().outputPath('home-now.png') });
+});

@@ -211,7 +211,7 @@ export function CoreUpdateReview({ pid }) {
     setU(null); setMsg(decision === 'accept' ? 'اعتُمد التحديث، وصار للوثيقة بصمة جديدة.' : 'بقيت الوثيقة المعتمدة كما هي، وعادت فصولها عند المشارك إلى نصها المعتمد.');
   };
   return (
-    <section className="card stack" aria-label="طلب تحديث الوثيقة المعتمدة" data-testid="core-update-review">
+    <section className="card stack" aria-label="طلب تحديث الوثيقة المعتمدة" data-need-at="update" data-testid="core-update-review">
       <b>طلب تحديث الوثيقة المعتمدة</b>
       <p className="small">{u.reason}</p>
       <p className="small muted">تبقى المعتمدة المنشورة حتى تقرر. القبول لا يغيّر الدرجة ولا الشهادة، والإبقاء يعيد فصول المشارك إلى نصها المعتمد.</p>

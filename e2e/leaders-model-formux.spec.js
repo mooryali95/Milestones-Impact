@@ -297,3 +297,14 @@ test('استيراد صفوف فوق صفوف مكتوبة: لوح تأكيد «
   await expect.poll(cells).toContain('نسبة الرضا');
   expect(await cells()).not.toContain('مدة الانتظار');
 });
+
+test('الحقل الاختياري الفارغ بلا علامة ✓، ويأخذها حين يُملأ', async ({ page }) => {
+  const model = { ...opt, fields: [...opt.fields, { key: 'extra', label: 'هل من ملاحظة تضيفها؟', type: 'text', required: false }] };
+  await open(page, model, filled);
+  const box = page.locator('.mf').filter({ hasText: 'هل من ملاحظة تضيفها' });
+  await expect(box.locator('.mf-n')).toHaveText('4');
+  await expect(box).not.toHaveClass(/\bok\b/);
+  await box.screenshot({ path: test.info().outputPath('optional-empty.png') });
+  await box.locator('input').fill('تُراجع بعد شهر');
+  await expect(box.locator('.mf-n')).toHaveText('✓');
+});

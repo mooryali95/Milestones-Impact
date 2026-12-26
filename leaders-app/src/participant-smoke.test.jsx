@@ -22,7 +22,8 @@ describe('مبادرتك الآن', () => {
     const box = el.querySelector('[data-initiative-now]');
     expect(box.querySelector('.ji-text')).toBeTruthy();
     expect(box.querySelector('.ji-text > b').textContent).toBe('مبادرتك الآن');
-    expect(read('./spine.css')).toMatch(/\.ji-text\s*\{[^}]*display:\s*grid/);
+    // في الملف الذي تحمّله «رحلتي» نفسها، لا في ملف صفحة المبادرة
+    expect(read('./styles.css')).toMatch(/\.ji-text\s*\{[^}]*display:\s*grid/);
   });
   it('تنبيه التأخر يظهر في المسودة ويختفي بعد التقديم أو القبول', async () => {
     capstone = { success: true, sections: S, capstone: { status: 'draft' } };

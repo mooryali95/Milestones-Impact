@@ -340,3 +340,48 @@ for (const theme of ['light', 'dark']) {
     expect(low).toEqual([]);
   });
 }
+
+test('«المطلوب منك الآن» يُضغط فيصل إلى موضعه: التسليم والمعيار والختامي وإجابات الزملاء', async ({ page }) => {
+  const s = server({ capstone: { status: 'submitted', submitted_at: '2026-11-02T10:00:00Z', revisions: 0 } });
+  await page.route(/functions\/v1\/leaders-api/, s.route);
+  await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${PORTAL}/p/p1`);
+  const need = (k) => page.locator(`[data-need="${k}"]`);
+  await expect(need('submissions')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('needs.png') });
+  for (const b of await page.locator('.xf-need').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  // بند بلا موضع في الملف (معلم متأخر، دين على المشارك) يبقى نصًا لا رابطًا ميتًا
+  await expect(page.locator('.xf-needs li').filter({ hasText: 'معلم متأخر' }).getByRole('button')).toHaveCount(0);
+  await need('submissions').click();
+  await expect(page.locator('.xf-model-head').first()).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.xf-model-head').first()).toBeInViewport();
+  await need('rubric').click();
+  await expect(page.locator('.xf-rubric')).toBeInViewport();
+  await need('final').click();
+  await expect(page.getByRole('region', { name: 'التقييم الختامي' })).toBeInViewport();
+  await need('peer').click();
+  await expect(page.getByRole('region', { name: 'طلبات التوجيه' })).toBeInViewport();
+});
+
+test('«المطلوب منك الآن»: البطاقة تفتح صفحة قرارها، والوثيقة تفتح نموذج مراجعتها في مكانه', async ({ page }) => {
+  const s = server({ capstone: { status: 'submitted', submitted_at: '2026-11-02T10:00:00Z', revisions: 0 } });
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    if (b.action !== 'xp.participant') return s.route(route);
+    let body;
+    await s.route({ request: () => route.request(), fulfill: ({ json }) => { body = json; } });
+    return route.fulfill({ json: { ...body, needs: [{ key: 'capstone', n: 1, gate: true, text: 'وثيقة المبادرة بانتظار مراجعتك' }, { key: 'card', n: 1, gate: true, text: 'بطاقة المبادرة بانتظار اعتمادك' }],
+      models: [{ id: 'sub-old', status: 'submitted', title: 'اتفاق التعلم', gate: false }, { id: 'sub-card', status: 'submitted', title: 'بطاقة المبادرة', gate: true }] } });
+  });
+  await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${PORTAL}/p/p1`);
+  await page.locator('[data-need="capstone"]').click();
+  await expect(page.locator('[data-need-at="capstone"]').getByRole('button', { name: 'راجعها' })).toHaveCount(0);
+  await expect(page.locator('[data-need-at="capstone"]')).toBeInViewport();
+  await page.locator('[data-need="card"]').click();
+  await expect(page).toHaveURL(/\/x\/g\/sub-card/);
+  await page.goBack();
+  await expect(page.locator('[data-need="card"]')).toBeVisible();
+});

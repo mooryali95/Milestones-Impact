@@ -2024,7 +2024,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       <React.Suspense fallback={<DashboardSkeleton />}>
         {headActions}
         {said}
-        {view && <ExpertFile id={view} onProof={openProof} onBack={() => closePage()} onChanged={() => {}} backLabel={XP_VIEW_AR.backTo(backFrom())} onLost={(name, m) => sentLost(XP_SUP_AR.lost(name, m || XP_QUEUE_AR.retry))} />}
+        {view && <ExpertFile id={view} onProof={openProof} onCard={(sid) => openWork('gate', sid)} onBack={() => closePage()} onChanged={() => {}} backLabel={XP_VIEW_AR.backTo(backFrom())} onLost={(name, m) => sentLost(XP_SUP_AR.lost(name, m || XP_QUEUE_AR.retry))} />}
         {decide && <ExpertDecision pid={decide} onBack={closePage} onOpen={openRow} onFile={openFile} backLabel={XP_VIEW_AR.backTo(backFrom())} settled={work.settled} onLost={sentLost} onLate={sentLate} />}
         {card && <CardLink sid={card} onBack={closePage} onOpen={openRow} onFile={openFile} work={work} from={backFrom()} notice={note} onLost={sentLost} onLate={sentLate} />}
       </React.Suspense>

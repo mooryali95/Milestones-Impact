@@ -760,7 +760,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
             const full = filledOf(f, answers[f.key], initiative, d.objective);
             // ثلاث حالات: فارغ، ثم يُراجع (فيه تنبيه جودة)، ثم مكتمل. ✓ للمكتمل وحده
             const review = full && !locked && hasIssue(f, answers[f.key]);
-            const ok = full && !review;
+            // الحقل الاختياري الفارغ ليس ناقصًا، لكنه لم يُكتب: لا علامة له حتى يُملأ
+            const ok = full && !review && filledOf({ ...f, required: true }, answers[f.key], initiative, d.objective);
             const g = locked ? null : guideFor(m.key, f.key, m.level, d.sector, { ...d.examples, context: (m.key === 'initiative-charter' ? answers.context : null) ?? d.examples?.context ?? null });
             // نوع المبادرة (م6): مثال النوع يحل محل المثال العام في سطر الإرشاد للتأسيسي، ويرجع إلى العام إن غاب أو مع «أخرى»
             const line = m.level === 'beginner' ? hintForType(guideLine(f, g), f, m.key === 'initiative-charter' ? answers.initiative_type : d.examples?.initiative_type) : guideLine(f, g);

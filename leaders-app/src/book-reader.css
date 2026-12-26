@@ -31,7 +31,7 @@
 .br-tabs button[aria-selected="true"] { background: var(--br-paper); color: var(--brand-graphite); font-weight: 600; }
 .br-in { max-width: var(--br-w); margin: 0 auto; box-sizing: border-box; background: var(--br-paper); color: var(--brand-ink-text); padding: var(--br-3) var(--br-pad) var(--br-4); }
 
-.br-help { max-width: var(--br-w); margin: 0 auto; } .br-help > .first-open { margin: var(--br-2) 0; } .br-help .first-open-fold > summary { min-height: var(--br-touch); display: inline-flex; align-items: center; color: var(--br-fog); }
+.br-help { max-width: var(--br-w); margin: 0 auto; } .br-help > .first-open { margin: var(--br-2) 0; padding: 0; background: none; color: var(--brand-white); } .br-help > .first-open .btn.ghost { min-height: var(--br-touch); padding: 0; background: none; border: 0; box-shadow: none; color: var(--brand-copper); text-decoration: underline; text-underline-offset: .35em; } .br-help .first-open-fold > summary { min-height: var(--br-touch); display: inline-flex; align-items: center; color: var(--br-fog); }
 .br-help .first-open-fold ul, .br-help .first-open-fold p { color: var(--br-fog); }
 
 /* المجلد: ورق وحافتان وظل، والكعب ظل في وسطه حين تكون الصفحتان مفتوحتين */
@@ -167,7 +167,8 @@
   .br-home .br-art::before { background: linear-gradient(180deg, rgba(var(--rgb-brand-ink), .2), rgba(var(--rgb-brand-ink), .8) 34%, rgba(var(--rgb-brand-ink), .92) 80%); }
   .page.book.br .br-hd { padding: var(--br-2) var(--br-3) 0; } .br .br-hd nav { gap: 0 var(--br-3); } .br .br-hd h1 { font-size: var(--fs-display); }
   .br-tabs { padding-inline: var(--br-3); margin-top: var(--br-1); } .br-tabs button { padding: 0 var(--br-2); }
-  .br-seek { padding-inline: var(--br-3); }
+  /* النص سطر كامل وزر العودة تحته: اسم فصل طويل كان يعصر النص عمودًا ضيقًا ويقع الزر فوقه */
+  .br-seek { padding-inline: var(--br-3); flex-wrap: wrap; gap: 0 var(--br-2); } .br-seek .grow { flex: 1 1 calc(100% - var(--br-touch) - var(--br-2)); min-width: 0; } .br-seek .br-gold { order: 1; flex: 1 1 100%; min-width: 0; }
   .br-home { grid-template-columns: 1fr; } .br-home.pick .br-art { display: none; } .br-home::after { content: none; } .br-art { min-height: 380px; } .br-cap .br-bt { width: 100%; } .br-cap { justify-items: stretch; padding-bottom: var(--br-fab); } .br .br-hd .br-out { display: none; } .br .br-hd p { font-size: var(--fs-sm); } .br-toc { padding-block: var(--br-3); }
   .br-help { padding-inline: var(--br-3); } .br-aas fieldset > div { gap: 0 var(--br-1); } .br-aas label { min-width: 52px; }
   .br-foot { padding-inline: var(--br-3); } .br-foot .br-lk span { display: none; }
