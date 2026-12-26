@@ -39,6 +39,8 @@ export default function Review({ canWrite }) {
   const [curKey, setCurKey] = useState(null);
   // من أين دخل: من سطر في «القائمة الكاملة» (from=waiting) يعود إليها، ومن سواها إلى الرئيسية
   const [fromList] = useState(() => new URLSearchParams(readQuery()).get('from') === 'waiting');
+  // تصفية القائمة التي جاء منها (list): يعود إليها كما تركها
+  const [listQuery] = useState(() => new URLSearchParams(new URLSearchParams(readQuery()).get('list') || '').toString());
   const LIST_AR = fromList ? 'القائمة الكاملة' : HOME_AR;
   // رابط آخر وصل الشاشة وهي مفتوحة (البحث، زر الرجوع): يفتح بنده
   useEffect(() => {
@@ -88,7 +90,7 @@ export default function Review({ canWrite }) {
     pend.current?.flush();
     const k = keyOf(i), name = i.title || i.kind_ar, [action, body] = dec.request(values), by = whoami();
     const back = (message) => {
-      if (!live.current) { toast(`لم يُحفظ قرار ${name}: ${message}`); return; }
+      if (!live.current) { toast(`لم يُحفظ قرار ${name}: ${message}`, 'error'); return; }
       mark(k, null);
       setFailed((f) => [...f.filter((x) => keyOf(x.i) !== k), { i, name, message }]);
     };
@@ -115,7 +117,7 @@ export default function Review({ canWrite }) {
 
   // ما كُتب ولم يُرسل يبقى بالتنقل داخل اللوحة، ويُنبَّه المتصفح قبل إعادة التحميل وحدها
   useUnsavedGuard(Object.entries(forms).some(([k, f]) => !log[k] && formTouched(f) && items.some((i) => keyOf(i) === k)), () => {}, { back: false });
-  const leave = () => { window.location.hash = fromList ? LIST_HREF : HOME; };
+  const leave = () => { window.location.hash = fromList ? `${LIST_HREF}${listQuery ? `?${listQuery}` : ''}` : HOME; };
 
   const label = QUEUE_KIND_AR[kind] || INBOX_KINDS[kind]?.label || 'المراجعة';
   useEffect(() => { const old = document.title; document.title = docTitle(label); return () => { document.title = old; }; }, [label]);
@@ -146,7 +148,7 @@ export default function Review({ canWrite }) {
         </ol>
         {list.after > 0 && <p className="rvw-note">وبعدها {list.after}</p>}
         {box.capped?.includes(kind) && <p className="rvw-note">{INBOX_LADDER_AR.capped([label])}</p>}
-        {box.skipped?.length > 0 && <p className="rvw-note">تعذّرت قراءة: {box.skipped.map((k) => INBOX_KINDS[k]?.label || k).join('، ')}</p>}
+        {box.skipped?.length > 0 && <p className="rvw-note">تعذّرت قراءة: {box.skipped.map((k) => QUEUE_KIND_AR[k] || INBOX_KINDS[k]?.label || k).join('، ')}</p>}
       </aside>
       {cur ? <Item key={key} i={cur} canWrite={canWrite} form={forms[key] || {}} setForm={(x) => setForm(key, x)} status={status}
         onDecide={(dec, v) => decide(cur, dec, v)} onLater={nextOpen(queue, key, { ...log, [key]: true }) ? () => go(nextOpen(queue, key, { ...log, [key]: true })) : null}

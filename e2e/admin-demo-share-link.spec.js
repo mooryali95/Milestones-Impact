@@ -170,7 +170,7 @@ test('رابط التجربة: المدير ينشئه ويراه ويلغيه،
   // الإلغاء: بتأكيد يسمّي الرابط، ثم يخرج من القائمة
   await panel2.getByRole('button', { name: 'ألغِ رابط مدير الدفعة' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('إلغاء رابط «مدير الدفعة»؟ يتوقف الرابط الآن، وتنتهي تجربة من يستعمله.');
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'ألغِ الرابط' }).click();
   await expect(panel2).toContainText('لا روابط نشطة.');
   expect(be.s.calls.find((c) => c.action === 'admin.demo-link-revoke')).toMatchObject({ id: be.s.links[0].id });
 

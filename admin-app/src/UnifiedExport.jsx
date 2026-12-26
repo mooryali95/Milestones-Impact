@@ -20,7 +20,7 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
  * targets: { initiative?: { id, name, row }, cohort?: { id, name }, organization?: { id, name } }، وأولها المفتوح عليه
  * canWrite: المدير ذو الكتابة (والمالك)، فتظهر نسخة المالك وWord؛ والخادم يحسمها في كل حال
  */
-export default function UnifiedExport({ targets, start, canWrite = false, onClose, onBook = null }) {
+export default function UnifiedExport({ targets, start, canWrite = false, onClose, onBook = null, verb = 'تصدير' }) {
   const scopes = ['initiative', 'cohort', 'organization'].filter((k) => targets?.[k]?.id);
   const [content, setContent] = useState('document');
   const [annexes, setAnnexes] = useState([]);
@@ -95,8 +95,8 @@ export default function UnifiedExport({ targets, start, canWrite = false, onClos
   );
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && !run?.busy && onClose()}>
-      <div className="la-form mi-form cv-form ux-form" role="dialog" aria-modal="true" aria-label="تصدير المبادرات" data-testid="unified-export">
-        <h3>تصدير المبادرات</h3>
+      <div className="la-form mi-form cv-form ux-form" role="dialog" aria-modal="true" aria-label={`${verb} المبادرات`} data-testid="unified-export">
+        <h3>{verb} المبادرات</h3>
         {run?.report ? (
           <div data-testid="unified-export-report">
             <p>{run.report.cancelled ? 'أُوقف التصدير.' : run.report.saved ? `نُزّل «${run.report.saved}».` : 'لم يُنزّل ملف.'}</p>
@@ -148,7 +148,7 @@ export default function UnifiedExport({ targets, start, canWrite = false, onClos
               </details>
             )}
             <div className="la-row">
-              <button type="button" className="btn-sm primary" disabled={!d?.success || !ok || (content === 'annexes' && !annexes.length && format !== 'excel')} onClick={go}>تصدير</button>
+              <button type="button" className="btn-sm primary" disabled={!d?.success || !ok || (content === 'annexes' && !annexes.length && format !== 'excel')} onClick={go}>{verb}</button>
               {onBook && scope === 'cohort' && <button type="button" className="btn-sm ghost" onClick={onBook}>الكتاب المدمج (PDF)</button>}
               <button type="button" className="btn-sm ghost" onClick={onClose}>إغلاق</button>
             </div>

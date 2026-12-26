@@ -2,7 +2,7 @@
 // سياق تطبيق القادة: المنهجية والكتاب والمختبر والمشاركون والجهات والشهادات
 // ════════════════════════════════════════════════════════════════
 import { claimPersonQueue, openFromList, takeSpot } from '../review-queue.js';
-import { PageHeader, SectionTitle } from '../PageHeader.jsx';
+import { PageHeader, RecordName, SectionTitle } from '../PageHeader.jsx';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { lazyNamed, lazyRetry } from '../lazy-retry.js';
 import { L } from '../leaders.js';
@@ -44,7 +44,7 @@ const MasterBookScreen = lazyRetry(() => import('./MasterBookScreen.jsx'));
 const Review = lazyRetry(() => import('./Review.jsx'));
 const ProgressTable = lazyRetry(() => import('./ProgressTable.jsx'));
 const LevelProofs = lazyRetry(() => import('./LevelProofs.jsx'));
-import { ScreenBoundary, Spinner } from '../ui.jsx';
+import { LoadError, ScreenBoundary, Spinner } from '../ui.jsx';
 import { navigate, readQuery, useRoute } from '../route.js';
 import { SECTION_EVENT, setFlags, setNavProgram, useFlags } from '../nav-state.js';
 import { boardOf, FEATURE_TABS, resolveTab, REVIEW_TAB, STUCK_TAB, TAB_LABEL, TABS, WAITING_TAB, wideBody } from '../leaders-tabs.js';
@@ -95,6 +95,9 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   // البرامج والدفعات وملف الدفعة بالمشهد، ولوحة السبرنتات وحدها بتصميمها
   const staged = STAGE_TABS.has(tab) || tab === 'capstones' || tab === 'participants' || (tab === 'programs' && !boardPid);
   const payId = tab === 'payments' ? route.id : null;
+  // السجل المفتوح يعلن اسمه لعنوان المستند والعنوان الأول. العملية المالية عنوانها مبلغ أو قرار لا اسم، فتبقى باسم القسم
+  const [record, setRecord] = useState(null);
+  const named = !!(person || orgId || capId || expertId || cohortId || boardPid);
   const [orgData, setOrgData] = useState(null);
   const [status, setStatus] = useState('');
   // اختيار قسم من القائمة الجانبية يصفّر تصفية المشاركين التي حملها فتحهم من «التحليل العام»
@@ -166,7 +169,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
 
   let body;
   if (NEEDS_CATALOG.has(tab) && !catalog) body = <Spinner />;
-  else if (NEEDS_CATALOG.has(tab) && !catalog.success) body = <div className="la-err" role="alert">{catalog.message}</div>;
+  else if (NEEDS_CATALOG.has(tab) && !catalog.success) body = <LoadError message={catalog.message} onRetry={() => setCatalog(null)} />;   // الفراغ يعيد القراءة (الأثر أعلاه)
   else if (tab === 'overview') body = <Overview canWrite={canWrite} pending={pending} orgs={orgData?.orgs || []} orgsLoaded={orgData != null} onPerson={openPerson} onTab={go} />;
   else if (tab === WAITING_TAB) body = <Waiting canWrite={canWrite} contacts={pending?.contacts || 0} contactsLate={pending?.contactsLate || 0} />;
   else if (tab === STUCK_TAB) body = <StuckScreen canWrite={canWrite} onPerson={openPerson} />;
@@ -204,13 +207,16 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   // شاشة المراجعة تأخذ الشاشة كلها: لا ترويسة ولا أقسام بجوارها، والرجوع منها إلى الرئيسية في أعلاها
   if (tab === REVIEW_TAB) return <ScreenBoundary><Suspense fallback={<Spinner />}><Review canWrite={canWrite} /></Suspense></ScreenBoundary>;
   const wide = wideBody(tab, rId);
+  // المسار المفتوح اسمه من الكتالوج، وعنوانه داخل صفحته ثانٍ كما هو
+  const trackTitle = track ? (catalog?.tracks || []).find((t) => t.key === track)?.title_ar : null;
   return (
-    <SectionTitle.Provider value={sectionTitle(tab)}>
+    <SectionTitle.Provider value={sectionTitle(tab)}><RecordName.Provider value={named ? setRecord : null}>
     <div className={`dash-body${wide ? ' wide' : ''}${staged ? ' stg-body' : ''}${tab === 'participants' && !person ? ' people-body' : ''}${boardPid ? ' sb-focus' : ''}${person || capId || cohortId || orgId || tab === 'activities' ? ' calm psn-body' : ''}${!staged && calmBody(tab, person, boardPid) ? ` calm${rId && FILE_TABS.has(tab) ? ' calm-file' : ''}` : ''}`}>
       {/* عنوان الترويسة وعنوان المستند اسم القسم المفتوح (المرحلة 7)، واسم التطبيق فوقه سطرًا صغيرًا */}
       {/* الترويسة: العنوان وحده، والنطاق في عنوان المستند (تصور 2026-11-26، القسم العام البند 3) */}
       {/* مفتاحها القسم: التبديل بين الأقسام يعيد تركيبها فينتقل التركيز إلى h1 (PageHeader)، ولا يُسحب عند أول تحميل */}
-      <PageHeader key={pageOf(tab)} eyebrow="تطبيق القادة" title={sectionTitle(tab)} domain="leaders.sunkvalue.com" status={!canWrite ? 'عرض فقط' : null} />
+      <PageHeader key={pageOf(tab)} eyebrow="تطبيق القادة" title={sectionTitle(tab)} domain="leaders.sunkvalue.com" status={!canWrite ? 'عرض فقط' : null}
+        record={record || trackTitle} under={!!record} />
       <div className="la-body">
         {hiddenOf(tab) && (
           <div className="ft-banner" role="status" data-testid="feature-hidden-banner">
@@ -221,6 +227,6 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
         <ScreenBoundary key={boardPid || pageOf(tab)}><Suspense fallback={<Spinner />}>{body}</Suspense></ScreenBoundary>
       </div>
     </div>
-    </SectionTitle.Provider>
+    </RecordName.Provider></SectionTitle.Provider>
   );
 }

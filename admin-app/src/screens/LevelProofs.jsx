@@ -38,7 +38,7 @@ function OpeningSwitch({ canWrite, onSaved }) {
     setBusy(true);
     const r = await L('admin.level-opening-save', { mode });
     setBusy(false);
-    toast(r.success ? 'حُفظ' : r.message);
+    toast(r.success ? 'حُفظ' : r.message, !r.success && 'error');
     if (r.success) { load(); onSaved(); }
   };
   return (

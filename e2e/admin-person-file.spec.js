@@ -18,7 +18,7 @@ const file = (status, extra = {}) => ({
     { key: 's1', title_ar: 'التهيئة', status: 'done', items: [] },
     { key: 's2', title_ar: 'التدريب', status: 'active', items: [{ id: 'r1', title_ar: 'خطة المبادرة', status: 'submitted' }] },
   ],
-  flags: [{ key: 'effort', tone: 'bad', label: 'أجاب القياس باستعجال' }],
+  flags: [{ key: 'effort', tone: 'bad', label: 'أجاب باستعجال' }],
   observations: [{ id: 'o1', kind: 'note', source: 'admin', body: 'ملاحظة', created_at: '2026-11-10T10:00:00Z' }],
   sessions: [{ id: 'x', status: 'attended', starts_at: '2026-11-10T09:00:00Z' }], timeline: [], feedback360: [], attendance: [],
   ...extra,
@@ -60,7 +60,7 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }
     if (vp.size.width < 820) await page.locator('.stg-more').click();
     await expect(head.getByRole('link', { name: /أرسل رسالة/ })).toHaveAttribute('href', 'mailto:s@x.com');
     await expect(head.locator('a[href^="tel:"]')).toHaveCount(0);
-    await expect(head.getByRole('list', { name: 'ملخص الأعلام' })).toContainText('أجاب القياس باستعجال');
+    await expect(head.getByRole('list', { name: 'ملخص الأعلام' })).toContainText('أجاب باستعجال');
     // المعتمد يفتح على الملخص، وعلى الرحلة عدد ما سلّمه
     await expect(tab(page, 'الملخص')).toHaveAttribute('aria-selected', 'true');
     await expect(tab(page, 'الرحلة').locator('b')).toHaveText('1');

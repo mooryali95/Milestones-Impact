@@ -8,7 +8,7 @@ import { ageAr, approvalIdsOf } from '../../supabase/functions/leaders-api/inbox
 import { BULK_APPROVE_MAX } from '../../supabase/functions/leaders-api/approval.js';
 
 // سطور الأنواع وصيغ العدد والتأخر واحدة للرئيسية وللملخص اليومي (inbox.js)
-export { firstOf, kindLateAr, kindRows, lateAr, waitingAr } from '../../supabase/functions/leaders-api/inbox.js';
+export { firstOf, kindLateAr, kindRows, lateAr, moreKindsAr, waitingAr } from '../../supabase/functions/leaders-api/inbox.js';
 /** ما بعد عدد المتأخر في سطر النوع: صاحب البند الواحد وعمره، أو عمر أقدمها */
 export function kindSub(r) {
   if (r.one) return [r.one.title, ageAr(r.days)].filter(Boolean).join('، ');

@@ -289,13 +289,13 @@ function GroupCard({ g, canWrite, trainers, reload }) {
   const cancel = async () => {
     if (!(await confirm(`تُلغى «${g.title}» لكل مدعويها (${g.count})، ويعود ما أُخذ من رصيدهم.${g.ended ? '' : ' يصلهم ويصل المستشار بريد بالإلغاء.'}`, { ok: 'ألغِ الجلسة', danger: true }))) return;
     const r = await L('admin.coaching-group-cancel', { id: g.id });
-    toast(r.success ? `أُلغيت الجلسة.${mailAr(r.mail, r.expert_mail) ? ` ${mailAr(r.mail, r.expert_mail)}.` : ''}` : r.message);
+    toast(r.success ? `أُلغيت الجلسة.${mailAr(r.mail, r.expert_mail) ? ` ${mailAr(r.mail, r.expert_mail)}.` : ''}` : r.message, !r.success && 'error');
     if (r.success) reload();
   };
   const remove = async (m) => {
     if (!(await confirm(`يُزال ${m.full_name} من «${g.title}»${m.off ? '' : ' ويعود ما أُخذ من رصيده'}.${g.ended ? '' : ' يصله بريد بذلك.'}`, { ok: 'أزله', danger: true }))) return;
     const r = await L('admin.coaching-group-remove', { id: g.id, participant_id: m.id });
-    toast(r.success ? `أُزيل ${m.full_name} من الجلسة` : r.message);
+    toast(r.success ? `أُزيل ${m.full_name} من الجلسة` : r.message, !r.success && 'error');
     if (r.success) reload();
   };
   // إعادة الدعوة: لمدعو واحد، أو لكل من لم يُسجَّل حضوره. الخادم يحكم بالمهلة ويعيد ما خرج وما لم يُعد
@@ -306,7 +306,7 @@ function GroupCard({ g, canWrite, trainers, reload }) {
     setSending(m ? m.id : 'all');
     const r = await L('admin.coaching-group-resend', { id: g.id, ...(m ? { participant_id: m.id } : {}) });
     setSending('');
-    toast(r.success ? `${resentAr(r)}.` : r.message);
+    toast(r.success ? `${resentAr(r)}.` : r.message, !r.success && 'error');
     reload();
   };
   const edit = () => setForm({

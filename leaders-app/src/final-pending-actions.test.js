@@ -20,7 +20,7 @@ describe('سحب التقييم المرفوع للتعديل (admin-eval-4)', (
     const ui = read('admin-app/src/screens/FinalEval.jsx');
     expect(ui).toMatch(/\{d\.can_withdraw && <button[^>]*onClick=\{withdraw\}>اسحب للتعديل<\/button>\}/);
     expect(ui).toMatch(/await confirm\('يعود التقييم مسودة وتسقط الأصوات/);
-    expect(ui).toMatch(/run\('admin\.final-eval-save', \{ adjust: adj \}, 'سُحب التقييم وعاد مسودة'\)/);
+    expect(ui).toMatch(/run\('admin\.final-eval-save', \{ adjust: saved \}, 'سُحب التقييم وعاد مسودة'\)/);
   });
 });
 

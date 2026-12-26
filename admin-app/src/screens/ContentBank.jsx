@@ -3,11 +3,11 @@
 // ════════════════════════════════════════════════════════════════
 // منهج كل مسار من المسارات الـ27 يتركب وحده من الوسوم، ويعرضه نشاط
 // «منهج المسار» في الرحلة. المعاينة تريك ما يراه صاحب أي مسار.
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { DIM, DIMS, L } from '../leaders.js';
-import { CONTENT_FIELDS, CONTENT_KIND, audienceLabel, contentToForm, reorderIds } from '../methodology.js';
+import { CONTENT_KIND, audienceLabel, contentFields, contentToForm, reorderIds } from '../methodology.js';
 import Form from '../Form.jsx';
-import { Empty, Spinner, useUI } from '../ui.jsx';
+import { Empty, LoadError, Spinner, useUI } from '../ui.jsx';
 
 function Move({ rows, id, reload, canWrite }) {
   const { toast } = useUI();
@@ -16,7 +16,7 @@ function Move({ rows, id, reload, canWrite }) {
     const ids = reorderIds(rows, 'content_items', id, dir);
     if (!ids) return;
     const r = await L('admin.reorder', { entity: 'content_items', ids });
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     reload();
   };
   return <><button className="la-mv" onClick={() => go(-1)} aria-label="نقل لأعلى">▲</button><button className="la-mv" onClick={() => go(1)} aria-label="نقل لأسفل">▼</button></>;
@@ -25,7 +25,8 @@ function Move({ rows, id, reload, canWrite }) {
 function Preview({ tracks }) {
   const [track, setTrack] = useState('');
   const [d, setD] = useState(null);
-  useEffect(() => { if (track) { setD(null); L('admin.curriculum', { track }).then(setD); } }, [track]);
+  const read = useCallback(() => { if (track) { setD(null); L('admin.curriculum', { track }).then(setD); } }, [track]);
+  useEffect(() => { read(); }, [read]);
   return (
     <section className="la-card">
       <label className="la-row">
@@ -36,7 +37,7 @@ function Preview({ tracks }) {
         </select>
       </label>
       {!track && <Empty compact title="معاينة بعين المشارك" hint="اختر مسارًا لترى المواد كما تظهر لصاحبه: ما يُعرض له، وما يُحجب عنه بمستواه." />}
-      {track && (!d ? <Spinner /> : !d.success ? <div className="la-err">{d.message}</div> : (
+      {track && (!d ? <Spinner /> : !d.success ? <LoadError message={d.message} onRetry={read} /> : (
         <div className="la-grid">
           <div>
             <h4>مواد البنك ({d.items.length})</h4>
@@ -59,7 +60,7 @@ export default function ContentBank({ catalog, reload, canWrite }) {
   const items = catalog.content_items || [];
   const save = (base) => (v) => L('admin.save', { entity: 'content_items', row: { ...base, ...v } });
   const edit = (c) => setForm({
-    title: c.id ? 'تحرير مادة' : 'مادة جديدة', fields: CONTENT_FIELDS, values: contentToForm(c),
+    title: c.id ? 'تحرير مادة' : 'مادة جديدة', fields: contentFields(catalog.tracks), values: contentToForm(c),
     onSave: save(c.id ? { id: c.id } : { sort: items.filter((x) => (x.dimension || null) === (c.dimension || null)).length + 1 }),
     onDelete: c.id ? () => L('admin.delete', { entity: 'content_items', id: c.id }) : undefined,
   });
@@ -81,14 +82,14 @@ export default function ContentBank({ catalog, reload, canWrite }) {
             {list.length ? (
               <ul className="la-reqs">
                 {list.map((c) => (
-                  <li key={c.id} className={c.active ? '' : 'off'}>
+                  <li key={c.id} className={c.active ? '' : 'cb-off'}>
                     <span>
-                      {c.title_ar} <small className="la-chip">{CONTENT_KIND[c.kind]}</small>
+                      <span className="cb-t">{c.title_ar}</span> {!c.active && <small className="la-chip warn">موقوفة</small>} <small className="la-chip">{CONTENT_KIND[c.kind]}</small>
                       <small className="la-chip">{audienceLabel(c)}</small>
                       {!c.required && <small className="la-chip">اختياري</small>}
                       {c.minutes ? <small className="la-muted"> {c.minutes} د</small> : null}
                     </span>
-                    <span className="la-row">
+                    <span className="la-row cb-acts">
                       <Move rows={items} id={c.id} reload={reload} canWrite={canWrite} />
                       <a className="la-link" href={c.url} target="_blank" rel="noopener noreferrer">افتح</a>
                       {canWrite && <button className="la-link" onClick={() => edit(c)}>تحرير</button>}

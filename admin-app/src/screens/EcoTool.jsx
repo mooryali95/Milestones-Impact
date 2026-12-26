@@ -21,7 +21,7 @@ export default function EcoTool({ app }) {
   const load = useCallback(async () => {
     setBusy(true); setErr('');
     const r = await call('eco-tool', { app });
-    if (r.success) setD(r); else setErr(r.message || '');
+    if (r.success) setD(r); else setErr(r.message || 'لم يصل رد من الخادم');
     setBusy(false);
   }, [app]);
   useEffect(() => { setD(null); setQ(''); load(); }, [load]);
@@ -36,13 +36,14 @@ export default function EcoTool({ app }) {
       {err && <LoadError message={err} onRetry={load} stale={!!d} />}
       {d && d.ready === false && <p className="la-empty-note" role="status">قاعدة البيانات لم تُحدَّث بعد لهذا التبويب. يظهر بعد تطبيق ترحيل المنظومة.</p>}
 
-      <section aria-label={`ملخص ${tool.title}`} aria-busy={busy}>
+      {/* بلا رد لا أرقام: الصفر هنا يُقرأ عددًا حقيقيًا */}
+      {d && <section aria-label={`ملخص ${tool.title}`} aria-busy={busy}>
         <ul className="eco-facts">
-          {facts(app, d?.totals).map(([n, l]) => <li key={l}><b className="tnum">{n}</b><span>{l}</span></li>)}
+          {facts(app, d.totals).map(([n, l]) => <li key={l}><b className="tnum">{n}</b><span>{l}</span></li>)}
         </ul>
-      </section>
+      </section>}
 
-      <section className="eco-list" aria-label="الحسابات">
+      {(d || !err) && <section className="eco-list" aria-label="الحسابات">
         <div className="eco-tools">
           <input className="search-input" type="search" aria-label="بحث بالبريد" placeholder="ابحث بالبريد" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
@@ -66,7 +67,7 @@ export default function EcoTool({ app }) {
           </table>
         </div>
         {d && !busy && !rows.length && (q ? <NoMatch what="حسابات" /> : <Empty title="لا حسابات بعد" hint={`يظهر هنا كل من له حساب في ${tool.title}.`} />)}
-      </section>
+      </section>}
 
       {app === 'sspdf' && projects.length > 0 && (
         <section className="eco-list" aria-label="المشاريع">

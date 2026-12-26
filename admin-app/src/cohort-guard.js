@@ -29,7 +29,7 @@ export const movedAny = (r) => !!r?.success || r?.code === 'partial_move';
 
 // نتيجة النقل إلى دفعة: إشعار سريع، أو نافذة تُقرأ حين تنتظر رعاية بعضهم قرارًا أو لم يكتمل شيء
 export async function tellEnroll(r, cohort, { toast, confirm }) {
-  if (!r?.success) { if (!r?.told) toast(r?.message); return; }
+  if (!r?.success) { if (!r?.told) toast(r?.message, 'error'); return; }
   const text = enrollResult(r, cohort);
   const lines = [r.held ? heldAr(r.held) : '', r.warning || ''].filter(Boolean);
   if (lines.length) await confirm(`${text}.`, { lines, only: true, ok: UNDERSTOOD }); else toast(text);
@@ -37,7 +37,7 @@ export async function tellEnroll(r, cohort, { toast, confirm }) {
 
 // نتيجة نقل الجهة: إشعار سريع حين دخل الجميع دفعة جهتهم، ونافذة تُقرأ حين بقي أحد خارجها، بسبب كل بقاء
 export async function tellOrgMove(r, { toast, confirm }) {
-  if (!r?.success) { if (!r?.told) toast(r?.message); return; }
+  if (!r?.success) { if (!r?.told) toast(r?.message, 'error'); return; }
   const { text, lines } = orgResult(r, STAY_REASON_AR);
   if (lines.length) await confirm(text, { lines, only: true, ok: UNDERSTOOD }); else toast(text);
 }

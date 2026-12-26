@@ -82,8 +82,8 @@
 .im-people td { padding: var(--p14) 0; padding-inline-end: var(--s4); vertical-align: top; border-bottom: 1px solid var(--s-hair); font-size: var(--fs-md); }
 .im-people tbody tr { cursor: pointer; background: none; }
 .im-people tbody tr:hover { background: none; }
-.im-people tbody tr:hover .im-who > b { color: var(--brand-gold-deep); }
-.im-who > b { font-size: var(--f-name); font-weight: 600; color: var(--ui-text-graphite); overflow-wrap: anywhere; }
+.im-people tbody tr:hover .im-who > button { color: var(--brand-gold-deep); }
+.im-who > button { padding: 0; border: 0; background: none; font: inherit; text-align: start; font-size: var(--f-name); font-weight: 600; color: var(--ui-text-graphite); overflow-wrap: anywhere; }
 .im-people small { display: block; text-wrap: balance; color: var(--brand-muted); }
 .im-people .im-v[data-tone="ok"] { color: var(--st-ok-text); }
 .im-people .im-v[data-tone="bad"] { color: var(--st-bad); }
@@ -113,7 +113,9 @@
 
 /* إعدادات الحكم */
 .im-pg .im-form { display: grid; grid-template-columns: repeat(2, minmax(0, var(--w-form))); gap: var(--s6) var(--s9); margin-block: var(--s6); }
+.im-form > div { display: grid; grid-template-rows: 1fr auto; }
 .im-form label { display: grid; align-content: end; }
+.im-form small { display: block; padding-block-start: var(--s2); }
 .im-form span { color: var(--brand-muted); }
 .im-pg .im-form input { width: 100%; box-sizing: border-box; }
 .im-pg .im-form input:disabled { color: var(--brand-muted); }
@@ -159,6 +161,14 @@
 .im-pg .sc-table .la-link { color: inherit; font-weight: 600; text-decoration: none; }
 .im-pg .sc-table .la-link:hover { color: var(--brand-gold-deep); text-decoration: underline; text-underline-offset: 6px; }
 .im-pg .sc-table .la-chip { padding: 0; border: 0; background: none; color: var(--st-bad); font-size: var(--fs-md); }
+/* على الهاتف (حد la-cards نفسه): قسم لكل دفعة بخط فاصل، وكل سطر كامل رابطه */
+@media (max-width: 640px) {
+  .im-pg .sc-table tr { margin: 0; padding: var(--s4) 0; border: 0; border-bottom: 1px solid var(--s-hair); border-radius: 0; background: none; box-shadow: none; }
+  .im-pg .sc-table th[scope="row"] { display: block; padding: 0; border: 0; text-align: start; }
+  .im-pg .sc-table td { position: relative; align-items: center; min-height: var(--s-tap); padding: 0; border: 0; }
+  .im-pg .sc-table td::before { margin-inline-end: auto; color: var(--brand-muted); font-size: var(--fs-sm); }
+  .im-pg .sc-table td .la-link::after { content: ''; position: absolute; inset: 0; }
+}
 .im-trend .stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s6); margin-block: var(--s4) var(--s5); }
 .im-trend .stat-card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .im-trend .stat-label, .im-trend .stat-sub { font-size: var(--fs-md); color: var(--brand-muted); }

@@ -101,7 +101,7 @@ function OrgCertificate({ org, cert, onChange, global, canReissue }) {
     const reason = await prompt(`إعادة إصدار كل الشهادات السارية لمشاركي ${org.name} بالإعداد المحفوظ؟ تبقى الأرقام القديمة في صفحة التحقق مشيرة إلى الجديدة، ويصل كل مشارك بريد. اكتب السبب:`, 'تحديث إعداد شهادة الجهة', { ok: 'إعادة الإصدار' });
     if (!reason?.trim()) return;
     const r = await L('admin.certificate-reissue-org', { organization_id: org.id, reason });
-    toast(r.success ? (r.count ? `أُعيد إصدار ${r.count} شهادة` : 'لا شهادات سارية لهذه الجهة') : r.message);
+    toast(r.success ? (r.count ? `أُعيد إصدار ${r.count} شهادة` : 'لا شهادات سارية لهذه الجهة') : r.message, !r.success && 'error');
   };
   return (
     <CertOverride cert={cert} onChange={onChange} base={global} what="الجهة"
@@ -162,7 +162,7 @@ function Danger({ org, onDone, onSuspend }) {
   const blocked = impact?.success && (impact.participants > 0 || impact.reports > 0);
   const remove = async () => {
     const r = await L('admin.delete', { entity: 'organizations', id: org.id });
-    if (r.success) { toast('حُذفت الجهة'); onDone('deleted'); } else toast(r.message);
+    if (r.success) { toast('حُذفت الجهة'); onDone('deleted'); } else toast(r.message, 'error');
   };
   return (
     <section className="of-danger">

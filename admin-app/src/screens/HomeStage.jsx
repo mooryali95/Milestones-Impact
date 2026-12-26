@@ -6,7 +6,7 @@ import gold from '../../../leaders-app/src/assets/gem-gold.webp';
 import { INBOX_LADDER_AR, PERSON_QUEUE_AR, QUEUE_KIND_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { ageAr, INBOX_KINDS } from '../../../supabase/functions/leaders-api/inbox.js';
 import { dayFull } from '../dates.js';
-import { bulkLabelAr, doneShare, firstOf, kindLateAr, kindRows, kindSub, lateAr, seenPeak, useReadyApprovals, verbAr, waitingAr } from '../home.js';
+import { bulkLabelAr, doneShare, firstOf, kindLateAr, kindRows, kindSub, lateAr, moreKindsAr, seenPeak, useReadyApprovals, verbAr, waitingAr } from '../home.js';
 import { REVIEW_TAB } from '../leaders-tabs.js';
 import { refreshPending } from '../pending.js';
 import { openFromList } from '../review-queue.js';
@@ -74,7 +74,7 @@ export function HomeQueue({ d, canWrite, onPerson }) {
         </ul>
       )}
       {d && (away?.total > 0 || (!all && rows.length > FIRST)) && <p className="stg-line-acts">
-        {!all && rows.length > FIRST && <button type="button" className="stg-act" onClick={() => setAll(true)}>{rows.length - FIRST === 1 ? 'ونوع آخر' : `و${rows.length - FIRST} أنواع أخرى`}</button>}
+        {!all && rows.length > FIRST && <button type="button" className="stg-act" onClick={() => setAll(true)}>{moreKindsAr(rows.slice(FIRST))}</button>}
         {away?.total > 0 && <a className="stg-act quiet" href={`${WAITING}?view=away`}>{['reviewer', 'supervisor'].filter((o) => away.by_owner?.[o]).map((o) => INBOX_LADDER_AR.by[o](away.by_owner[o])).join('، ') || `${INBOX_LADDER_AR.title} ${away.total}`}</a>}
       </p>}
       {d?.capped?.length > 0 && <p className="stg-note">{INBOX_LADDER_AR.capped(d.capped.map((k) => QUEUE_KIND_AR[k] || k))}</p>}

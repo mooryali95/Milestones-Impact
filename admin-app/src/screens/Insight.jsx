@@ -6,24 +6,31 @@
 // «التحليل العام» (Analytics.jsx) كان تحتها، وصار قسمًا مستقلًا في «الأثر» (تصور لوحة الإدارة، المرحلة 6)، فلا يُحسب هنا شيء منه.
 import { openFromList } from '../review-queue.js';
 import { PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dateTime, L } from '../leaders.js';
 import ExportButton from '../ExportButton.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
-import { applyFilters, encodeState, sortRows } from '../filters.js';
-import { Empty, NoMatch, Spinner } from '../ui.jsx';
+import { applyFilters, encodeState, rememberState, sortRows } from '../filters.js';
+import { ActionError, Empty, LoadError, NoMatch, Spinner } from '../ui.jsx';
 import { ACTOR_AR, CHANGE_AREAS, LOAD_AR, LOAD_TONE, PIPELINE, PIPELINE_AR, stageFilter, STUCK_STAGES, WAITING_STAGES } from '../../../supabase/functions/leaders-api/insight.js';
 import { ADMIN_NAV_AR, EXPERT_ROLE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { cohortStateAr } from '../methodology.js';
-import { readQuery, writeQuery } from '../route.js';
+import { parseRoute, readQuery, writeQuery } from '../route.js';
 import { MetricLabel, metricValue } from '../MetricInfo.jsx';
 
 const VIEWS = [['org', 'بالجهة'], ['cohort', 'بالدفعة'], ['experts', 'حِمل الخبراء'], ['changes', 'ماذا تغيّر']];
+// التبويب في الرابط (‎?tab=changes‎) فيُحفظ ويُرسل. «بالجهة» بلا سؤال، ورابط الدفعة (‎?cohort=‎) يفتح «بالدفعة»
+const tabFromQuery = () => { const t = new URLSearchParams(readQuery()).get('tab'); return VIEWS.some(([k]) => k === t) ? t : null; };
+const writeTab = (v) => writeQuery(v === 'org' ? '' : `tab=${v}`);
+const viewHref = (group, key, view) => `#/leaders/participants?${encodeState({ view, ...(key === 'all' ? {} : { [group]: key }) })}`;
+// من ينتظر فوق أعمدة مراحله: مجموعات متتالية من ترتيب الخط نفسه
+const GROUP_AR = { stuck: 'ينتظر المشارك', wait: 'ينتظر الإدارة' };
 const tone = (stage) => (STUCK_STAGES.includes(stage) ? 'stuck' : WAITING_STAGES.includes(stage) ? 'wait' : stage === 'out' ? 'out' : 'ok');
 const listHref = (group, key, stage) => `#/leaders/participants?${encodeState({ ...(key === 'all' ? {} : { [group]: key }), ...(stage ? stageFilter(stage) : {}) })}`;
 
 // الدفعة من الرابط (#/leaders/insight?cohort=<id>، من بطاقة «أين توقفوا» في ملف الدفعة): تُفتح «بالدفعة» عليها وحدها
 export const cohortFromQuery = (qs = readQuery()) => new URLSearchParams(qs).get('cohort') || null;
+const HEAD_GROUPS = PIPELINE.reduce((out, k) => { const g = GROUP_AR[tone(k)] || '', last = out.at(-1); if (last?.g === g) last.n += 1; else out.push({ g, n: 1 }); return out; }, []);
 // صف الدفعة المختارة من «بالدفعة»، أو null إن لم تُختر أو خلت أو أُغلقت
 export const focusedGroup = (byCohort, focus) => (focus ? (byCohort?.groups || []).find((g) => g.key === focus) || null : null);
 // صفوف الجدول: المجموعة المختارة وحدها، وإلا كلها
@@ -51,11 +58,13 @@ function Pipeline({ data, group, noun, extra, only = null }) {
   return (
     <>
       <div className="la-row between ins-bar">
-        <p className="la-muted">كل رقم يفتح أصحابه في قائمة المشاركين. <span className="ins-key stuck">ينتظر المشارك</span> <span className="ins-key wait">ينتظر الإدارة</span></p>
+        <p className="la-muted">كل رقم يفتح أصحابه في قائمة المشاركين.</p>
         <ExportButton scope={`insight-${group}`} className="btn-sm ghost" meta={{ kind: 'INS', title: `أين توقف المشاركون ${group === 'org' ? 'بالجهة' : 'بالدفعة'}`, sheet: 'المراحل', file: group === 'org' ? 'Pipeline-Orgs' : 'Pipeline-Cohorts' }} columns={cols} all={data.groups} noun={noun} />
       </div>
       <div className="table-wrap"><table className="data-table ins-table">
-        <thead><tr>
+        <thead><tr className="ins-groups">
+          <td colSpan={2} />{HEAD_GROUPS.map(({ g, n }, i) => (g ? <th key={i} scope="colgroup" colSpan={n}>{g}</th> : <td key={i} colSpan={n} />))}<td colSpan={2} />
+        </tr><tr>
           <SortTh k="name" state={f} set={setF}>{noun}</SortTh><SortTh k="total" state={f} set={setF}>المشاركون</SortTh>
           {PIPELINE.map((k) => <SortTh key={k} k={k} state={f} set={setF} className={`ins-h ${tone(k)}`}>{PIPELINE_AR[k]}</SortTh>)}
           <SortTh k="approved" state={f} set={setF}>اعتُمد مسارهم</SortTh><SortTh k="active" state={f} set={setF}>نشطون هذا الأسبوع</SortTh>
@@ -123,9 +132,11 @@ function Changes({ onPerson, cohorts = [] }) {
   const [f, setF, clearF, replaceF] = useFilters(['q', 'area', 'actor', 'days', 'cohort'], {}, { scope: 'insight-changes', url: false, defaults: { days: '7' } });
   const [d, setD] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [tries, setTries] = useState(0);
+  const [moreErr, setMoreErr] = useState('');
   const query = useCallback((before) => L('admin.changes', { area: f.area || undefined, actor_type: f.actor || undefined, days: f.days ? Number(f.days) : undefined, cohort_id: f.cohort || undefined, ...(before ? { before } : {}) }), [f.area, f.actor, f.days, f.cohort]);
-  useEffect(() => { let on = true; setD(null); query().then((r) => { if (on) setD(r); }); return () => { on = false; }; }, [query]);
-  const more = async () => { setBusy(true); const r = await query(d.next); setBusy(false); if (r.success) setD({ ...r, changes: [...d.changes, ...r.changes] }); };
+  useEffect(() => { let on = true; setD(null); setMoreErr(''); query().then((r) => { if (on) setD(r); }); return () => { on = false; }; }, [query, tries]);
+  const more = async () => { setBusy(true); const r = await query(d.next); setBusy(false); setMoreErr(r.success ? '' : r.message || 'تعذّر الاتصال بالخادم'); if (r.success) setD({ ...r, changes: [...d.changes, ...r.changes] }); };
   const fields = useMemo(() => [
     // الثلاثة الأولى ظاهرة والباقي خلف «+ فلاتر» (FilterBar): الفاعل أقلها استعمالًا
     { key: 'area', label: 'المجالات', aria: 'المجال', get: (c) => c.area, options: Object.entries(CHANGE_AREAS) },
@@ -135,11 +146,13 @@ function Changes({ onPerson, cohorts = [] }) {
   ], [f.days, f.cohort, cohorts]);
   const all = (d?.success && d.changes) || [];
   const rows = applyFilters(all, { fields: [], text: (c) => [c.text, c.who, c.by, c.detail, c.area_ar].join(' ') }, { q: f.q });
+  // تعذّر التحميل ليس «لا أحداث»: الرسالة وزرها وحدهما
+  if (d && !d.success) return <LoadError message={d.message} onRetry={() => setTries((n) => n + 1)} />;
   return (
     <>
-      <FilterBar scope="insight-changes" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} shown={rows.length} total={all.length} noun="حدث" placeholder="ابحث في ما حُمّل: بالمشارك أو الفاعل أو الحدث"
+      <FilterBar scope="insight-changes" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} shown={rows.length} total={all.length} known={!!d} noun="حدث" placeholder="ابحث في ما حُمّل: بالمشارك أو الفاعل أو الحدث"
         actions={<ExportButton scope="insight-changes" meta={{ kind: 'LOG', title: 'سجل التغييرات', sheet: 'السجل', file: 'Changes' }} columns={CHANGE_COLS} all={all} filtered={rows} noun="حدث" />} />
-      {!d ? <Spinner /> : !d.success ? <div className="la-err" role="alert">{d.message}</div> : !rows.length ? <Empty compact title={all.length ? 'لا أحداث لهذا البحث' : 'لا أحداث في هذه المدة'} hint="وسّع المدة أو غيّر المجال." /> : (
+      {!d ? <Spinner /> : !rows.length ? <Empty compact title={all.length ? 'لا أحداث لهذا البحث' : 'لا أحداث في هذه المدة'} hint="وسّع المدة أو غيّر المجال." /> : (
         <ol className="ins-log">
           {rows.map((c) => (
             <li key={c.id}>
@@ -151,7 +164,8 @@ function Changes({ onPerson, cohorts = [] }) {
           ))}
         </ol>
       )}
-      {d?.success && d.more && <button className="btn-sm ghost" type="button" disabled={busy} onClick={more}>{busy ? 'جارٍ التحميل…' : 'حمّل الأقدم'}</button>}
+      <ActionError lead="تعذّر تحميل الأقدم" message={moreErr} onRetry={more} busy={busy} />
+      {d?.success && d.more && !moreErr && <button className="btn-sm ghost" type="button" disabled={busy} onClick={more}>{busy ? 'جارٍ التحميل…' : 'حمّل الأقدم'}</button>}
     </>
   );
 }
@@ -159,39 +173,66 @@ function Changes({ onPerson, cohorts = [] }) {
 export default function Insight({ onPerson, onExpert, onTab }) {
   // دفعة من الرابط تفتح «بالدفعة» عليها، ولا تغيّر القسم المحفوظ للزيارة التالية
   const [focus, setFocus] = useState(() => cohortFromQuery());
-  const [view, setView] = useState(() => { if (focus) return 'cohort'; try { return sessionStorage.getItem('mi_admin_insight_view') || 'org'; } catch { return 'org'; } });
+  const [view, setView] = useState(() => { const t = tabFromQuery(); if (focus || t) return focus ? 'cohort' : t; try { return sessionStorage.getItem('mi_admin_insight_view') || 'org'; } catch { return 'org'; } });
+  // القسم المحفوظ من زيارة سابقة يُكتب في الرابط، فالرابط يقول ما يُعرض
+  useEffect(() => { if (!focus) writeTab(view); }, []); // eslint-disable-line
+  const now = useRef(view);
+  useEffect(() => { now.current = view; });
   const [d, setD] = useState(null);
   const load = useCallback(async () => { setD(null); setD(await L('admin.insight', {})); }, []);
   useEffect(() => { load(); }, [load]);
   // رابط دفعة أخرى والشاشة مفتوحة (زر الرجوع أو بطاقة ثانية)
   useEffect(() => {
     // الرابط هو المصدر: دفعة فيه تُفتح عليها، وغيابها (رجوع إلى #/leaders/insight أو حذفها من الرابط) يعيد كل الدفعات
-    const on = () => { const c = cohortFromQuery(); setFocus(c); if (c) setView('cohort'); };
+    // وتبويب الرابط يُتبع كذلك. عنوان صفحة أخرى (مغادرة الشاشة) لا يُقرأ هنا
+    const on = () => {
+      if (parseRoute(window.location.hash).tab !== 'insight') return;
+      const c = cohortFromQuery(), v = c ? 'cohort' : tabFromQuery() || now.current;
+      setFocus(c); setView(v);
+      if (!c) writeTab(v);
+    };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
-  const clearFocus = () => { setFocus(null); writeQuery(''); };
-  const pick = (v) => { setView(v); if (v !== 'cohort' && focus) clearFocus(); try { sessionStorage.setItem('mi_admin_insight_view', v); } catch { /* اختياري */ } };
+  const clearFocus = () => { setFocus(null); writeTab('cohort'); };
+  const tabs = useRef(null);
+  const keys = (e) => {
+    const i = VIEWS.findIndex(([k]) => `ins-tab-${k}` === e.target.id);
+    const to = { ArrowLeft: i + 1, ArrowRight: i - 1, Home: 0, End: VIEWS.length - 1 }[e.key];
+    if (to == null || i < 0) return;
+    e.preventDefault();
+    const k = VIEWS[(to + VIEWS.length) % VIEWS.length][0];
+    pick(k);
+    tabs.current?.querySelector(`#ins-tab-${k}`)?.focus();
+  };
+  const pick = (v) => { setView(v); if (v !== 'cohort' && focus) setFocus(null); if (v !== 'cohort' || !focus) writeTab(v); try { sessionStorage.setItem('mi_admin_insight_view', v); } catch { /* اختياري */ } };
   const focused = d?.success ? focusedGroup(d.by_cohort, focus) : null;
   // البطاقات العليا للدفعة المختارة وحدها إن وُجدت، وإلا للجميع
   const t = d?.success ? (focused || d.by_org.total) : null;
   // أرقام القاموس كما ردها الخادم (metrics.js)، والمجهول نقطة
   const mv = (k) => metricValue(t?.metrics, k) ?? '·';
+  // أصحاب الرقم: كلهم، أو أهل الدفعة المختارة
+  const [by, who] = focused ? ['cohort', focused.key] : ['org', 'all'];
+  // «المسجلون» رابط بلا فلتر: ما تُرك في قائمة المشاركين يُمحى، فلا تفتح على فلتر قديم وعدد غير هذا
+  const fig = (n, href, text = n) => (Number(n) > 0 ? <a href={href} onClick={href.endsWith('?') ? () => rememberState('participants', {}) : undefined}>{text}</a> : text);
+  // «بانتظار قرار إداري» مرحلتان في قائمتين: الرقم يفتح القبول، وسطره يفتح كلًّا منهما بعدده
+  const waits = t ? [['approval', 'اعتماد القبول'], ['placed', 'بدء الدفعة']].filter(([k]) => t.stages?.[k] > 0) : [];
   return (
     <div className="ins">
-      <div className="stats-grid">
-        <div className="stat-card" data-metric="registered"><div className="stat-label"><MetricLabel k="registered" /></div><div className="stat-value">{mv('registered')}</div><div className="stat-sub">{t ? `${t.active_pct}% نشطون هذا الأسبوع` : ''}</div></div>
-        <div className="stat-card"><div className="stat-label">ينتظرون أنفسهم</div><div className="stat-value s-new">{t ? t.stuck : '·'}</div><div className="stat-sub">لم يكملوا الملف أو القياس</div></div>
-        <div className="stat-card" data-metric="awaiting_admin"><div className="stat-label"><MetricLabel k="awaiting_admin" /></div><div className="stat-value s-new">{mv('awaiting_admin')}</div><div className="stat-sub">اعتماد القبول أو بدء الدفعة</div></div>
+      {(view === 'org' || view === 'cohort') && d?.success !== false && <div className="stats-grid">
+        <div className="stat-card" data-metric="registered"><div className="stat-label"><MetricLabel k="registered" /></div><div className="stat-value">{fig(mv('registered'), listHref(by, who))}</div><div className="stat-sub">{t ? `${t.active_pct}% نشطون هذا الأسبوع` : ''}</div></div>
+        <div className="stat-card"><div className="stat-label">ينتظرون أنفسهم</div><div className="stat-value s-new">{t ? fig(t.stuck, viewHref(by, who, 'stuck')) : '·'}</div><div className="stat-sub">لم يكملوا الملف أو القياس</div></div>
+        <div className="stat-card" data-metric="awaiting_admin"><div className="stat-label"><MetricLabel k="awaiting_admin" /></div><div className="stat-value s-new">{fig(mv('awaiting_admin'), listHref(by, who, waits[0]?.[0] || 'approval'))}</div><div className="stat-sub">{waits.length > 1 ? waits.map(([k, l]) => <a key={k} href={listHref(by, who, k)}>{l} {t.stages[k]}</a>) : 'اعتماد القبول أو بدء الدفعة'}</div></div>
         <div className="stat-card"><div className="stat-label">اعتُمد مسارهم</div><div className="stat-value s-replied">{t ? `${t.approved_pct}%` : '·'}</div><div className="stat-sub">من القائمين (بلا المنسحبين)</div></div>
-      </div>
+      </div>}
       <section className="la-card">
-        <div className="la-subtabs" role="tablist" aria-label="أقسام الرؤية الشاملة">
-          {VIEWS.map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => pick(k)}>{l}</button>)}
+        <div className="la-subtabs" role="tablist" aria-label="أقسام الرؤية الشاملة" ref={tabs} onKeyDown={keys}>
+          {VIEWS.map(([k, l]) => <button key={k} id={`ins-tab-${k}`} type="button" role="tab" aria-selected={view === k} aria-controls={view === k ? `ins-panel-${k}` : undefined} tabIndex={view === k ? 0 : -1} className={view === k ? 'on' : ''} onClick={() => pick(k)}>{l}</button>)}
         </div>
+        <div role="tabpanel" id={`ins-panel-${view}`} aria-labelledby={`ins-tab-${view}`}>
         {view === 'changes' ? <Changes onPerson={onPerson} cohorts={changeCohorts(d)} />
           : !d ? <Spinner />
-            : !d.success ? <div className="la-err" role="alert">{d.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div>
+            : !d.success ? <LoadError message={d.message} onRetry={load} />
               : view === 'org' ? <Pipeline data={d.by_org} group="org" noun="الجهة" />
                 : view === 'cohort' ? (
                   <>
@@ -205,10 +246,10 @@ export default function Insight({ onPerson, onExpert, onTab }) {
                   </>
                 )
                   : <Load experts={d.experts} onExpert={onExpert} />}
+        </div>
       </section>
       {/* التحليل العام خرج إلى قسمه في «الأثر» (المرحلة 6): هنا التعثر ومصفوفة المراحل وحدها، ورابط لمن اعتاد إيجاده هنا */}
-      <p className="la-row between ins-moved" data-testid="analytics-moved">
-        <span>{ADMIN_NAV_AR.analyticsMoved}</span>
+      <p className="la-row ins-moved" data-testid="analytics-moved">
         <button type="button" className="btn-sm ghost" onClick={() => onTab?.('analytics')}>{ADMIN_NAV_AR.analyticsOpen}</button>
       </p>
     </div>

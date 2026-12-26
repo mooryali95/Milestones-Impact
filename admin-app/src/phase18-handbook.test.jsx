@@ -33,7 +33,7 @@ const catalog = () => ({
   book_stats: { chapters: { a: { done: 4, score: 6, total: 8 } }, models: {}, points: { participants: 5, avg: 40 }, to_review: 2, to_approve: 1 },
 });
 
-beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); sessionStorage.clear(); calls.length = 0; });
+beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); sessionStorage.clear(); calls.length = 0; window.history.replaceState(null, '', '#/leaders/handbook'); });
 afterEach(() => { act(() => root.unmount()); host.remove(); reply = {}; });
 
 describe('جاهزية الباب وlevelFrom', () => {

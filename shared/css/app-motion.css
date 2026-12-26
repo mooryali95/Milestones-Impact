@@ -23,7 +23,7 @@
   @keyframes mi-backdrop-in { from { opacity: 0; } }
 
   /* 3. لوحة الإدارة: الشاشة تُركَّب من جديد عند تبديل السياق فتعمل الحركة وحدها */
-  #screen-dashboard > .ctx-bar + * { animation: mi-backdrop-in var(--dur-base) var(--ease-soft) backwards; }
+  #screen-dashboard > .adm-main > :first-child { animation: mi-backdrop-in var(--dur-base) var(--ease-soft) backwards; }
 
   /* 4. الشهادة الصادرة: البطاقة تصعد، ثم هالة ذهبية تتسع حول العلامة مرتين وتزول */
   .cert-card.is-issued { animation: mi-dialog-in var(--dur-slow) var(--ease-out) backwards; }

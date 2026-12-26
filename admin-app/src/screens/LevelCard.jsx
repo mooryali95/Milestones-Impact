@@ -43,7 +43,7 @@ function TierBars({ rr }) {
         const v = rr?.[`${t}_pct`];
         return (
           <span key={t} className="lc-tier" title={`${name} ${pct(v)}`}>
-            <span className="lc-tier-k" aria-hidden="true">{short}</span>
+            <span className="lc-tier-k" aria-hidden="true">{short}</span><span className="lc-tier-n" aria-hidden="true">{name}</span>
             <span className="lc-spark" role="img" aria-label={`${name} ${pct(v)}`}><i style={{ height: `${v == null ? 0 : Math.max(4, Math.min(100, v))}%` }} /></span>
           </span>
         );
@@ -72,6 +72,9 @@ export default function LevelCard({ prof, latest, model, effort, canWrite: canEd
   const [shown0, setShown0] = useState(false);
   const folded = provisional && !!proof?.hidden && !shown0;
   const scale = compositeScale(model);
+  // بلا مؤشر ولا جانب واحد: لم يُقس، فيُقال مرة واحدة بلا مقياس ولا أشرطة فارغة
+  const measured = (d) => { const x = latest?.assessment_results?.find((y) => y.dimension === d); return x?.evaluation?.composite != null || TIER_BARS.some(([t]) => x?.[`${t}_pct`] != null); };
+  const anyMeasured = DIMS.some(measured);
   const res = (d) => latest?.assessment_results?.find((x) => x.dimension === d);
   const stateOf = (d) => rowState({ ev: res(d)?.evaluation, current: currentLevel(d), chosen: levels[d], note: notes[d], canWrite });
   // يُفتح الصف تلقائيًا إن كان حدّيًا أو معلَّمًا أو مخالفًا؛ وما فتحه المدير أو طواه يبقى كما تركه
@@ -125,7 +128,7 @@ export default function LevelCard({ prof, latest, model, effort, canWrite: canEd
         </div>
       )}
 
-      <div className="lc-head" aria-hidden="true"><span>البُعد</span><span>المستوى</span><span>المؤشر</span><span>الجوانب</span></div>
+      <div className="lc-head" aria-hidden="true"><span>البُعد</span><span>المستوى</span>{anyMeasured && <><span>المؤشر</span><span>الجوانب</span></>}</div>
       <ul className="lc-rows">
         {DIMS.map((d) => {
           const rr = res(d);
@@ -142,8 +145,7 @@ export default function LevelCard({ prof, latest, model, effort, canWrite: canEd
                 <span className="lc-caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
                 <span className="lc-dim"><b>{DIM[d]}</b></span>
                 <LevelChip level={shown} approved={!!x?.approved} attention={st.attention} />
-                <CompositeBar value={ev?.composite} scale={scale} />
-                <TierBars rr={rr} />
+                {measured(d) ? <><CompositeBar value={ev?.composite} scale={scale} /><TierBars rr={rr} /></> : <span className="la-muted lc-none">لم يُقس</span>}
               </button>
               {open && (
                 <div className="lc-det" id={`lc-det-${d}`}>
@@ -155,12 +157,12 @@ export default function LevelCard({ prof, latest, model, effort, canWrite: canEd
                     </ul>
                   )}
                   {ev?.items_to_flip != null && <p className="la-muted">يفصله {questionsAr(ev.items_to_flip)} عن المستوى التالي</p>}
-                  <p className="la-muted lc-tiers-text">{TIER_BARS.map(([t, name]) => `${name} ${pct(rr?.[`${t}_pct`])}`).join(' · ')}</p>
+                  {measured(d) && <p className="la-muted lc-tiers-text">{TIER_BARS.map(([t, name]) => `${name} ${pct(rr?.[`${t}_pct`])}`).join(' · ')}</p>}
                   <div className="lc-decide">
                     {canWrite ? (
                       <label className="lc-field">المستوى
                         <select aria-label={`مستوى ${DIM[d]}`} value={levels[d] || ''} onChange={(e) => setLevels({ ...levels, [d]: e.target.value })}>
-                          <option value="">...</option>{Object.entries(LVL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                          <option value="">اختر المستوى</option>{Object.entries(LVL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                         </select>
                       </label>
                     ) : <span>المستوى: <b>{LVL[x?.level] || 'لم يُحدَّد'}</b></span>}
@@ -184,7 +186,7 @@ export default function LevelCard({ prof, latest, model, effort, canWrite: canEd
           );
         })}
       </ul>
-      <HowToRead id="level-card"><p className="la-muted lc-legend">{HOW_TO_READ_AR.levelCard}</p></HowToRead>
+      {anyMeasured && <HowToRead id="level-card"><p className="la-muted lc-legend">{HOW_TO_READ_AR.levelCard}</p></HowToRead>}
 
       {latest && (
         <div className="la-row between lc-foot">

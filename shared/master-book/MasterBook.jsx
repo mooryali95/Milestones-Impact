@@ -6,7 +6,7 @@
 // الإخراج نفسه الذي تطبعه النسخة الشخصية (mdHtml من book.js): البطاقات ومسار الخطوات والرسوم، فلا محلل ثانٍ.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { COVER_CSS, chapterImage, coverHtml, mdHtml, partImage, writeBook } from '../../src/lib/brand/book.js';
-import { DIMENSIONS, LEVEL_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { countAr, DIMENSIONS, LEVEL_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { parseQuiz } from '../../supabase/functions/leaders-api/logic.js';
 import { bookSections, chapterVisible, markTiers, outOfSeat, tierAr, tierVisible, BODY_MAX, OUT_OF_SEAT_AR, QUOTE_MAX } from '../../supabase/functions/leaders-api/master-book.js';
 import { chapterDeps } from './deps.js';
@@ -737,7 +737,7 @@ export default function MasterBook({ api, onClose, onExperts, place = 'admin', u
   const threadList = thread && ch ? data.comments.filter((c) => c.module_id === ch.id && (c.section || '') === (thread.section || '')) : [];
 
   if (!data) return <div className="mb-root" ref={root}><div className="mb-loading"><span className="mb-spin" aria-hidden="true" /><p>يُفتح الكتاب الأم…</p></div></div>;
-  if (!data.success) return <div className="mb-root" ref={root}><div className="mb-loading"><p className="mb-err" role="alert">{data.message || 'تعذّر فتح الكتاب'}</p>{onClose && <button type="button" className="mb-btn" onClick={onClose}>رجوع</button>}</div></div>;
+  if (!data.success) return <div className="mb-root" ref={root}><div className="mb-loading"><p className="mb-err" role="alert">{data.message || 'تعذّر فتح الكتاب'}</p><button type="button" className="mb-btn" onClick={() => { setData(null); load(); }}>حاول مرة أخرى</button>{onClose && <button type="button" className="mb-btn" onClick={onClose}>رجوع</button>}</div></div>;
 
   if (!prefs) return <div className="mb-root" ref={root}><div className="mb-loading"><span className="mb-spin" aria-hidden="true" /><p>يُفتح الكتاب الأم…</p></div></div>;
   const total = data.counts.total;
@@ -780,10 +780,11 @@ export default function MasterBook({ api, onClose, onExperts, place = 'admin', u
               actions={<>
                 <button type="button" className="mb-btn gold" onClick={primaryAct.run}>{primaryAct.label}</button>
                 <ui.Menu text={ui.menuText} label="الكتاب الأم" items={restActs} />
+                {ui.full && !ui.full.on && <button type="button" className="btn-sm ghost" data-full onClick={ui.full.open}>ملء الشاشة</button>}
               </>}
               status={<p className="mb-status">
                 <span>الإصدار: <b>{data.version || NO_VERSION}</b></span>
-                <span>{data.chapters.filter((c) => !c.draft).length} باب</span>
+                <span>{countAr(data.chapters.filter((c) => !c.draft).length, 'باب واحد', 'بابان', 'أبواب', 'بابًا')}</span>
                 <span>{total ? `${total} تعليق مفتوح` : 'لا تعليقات مفتوحة'}</span>
                 <span>تقرأ بصفتك: <b>{data.viewer.name}</b>{data.viewer.role ? ` (${data.viewer.role})` : ''}</span>
                 {lastAt >= 0 && <span>توقفت عند <b>{data.chapters[lastAt].title}</b>{prefs.pos.section ? `، ${prefs.pos.section}` : ''}</span>}
@@ -844,6 +845,7 @@ export default function MasterBook({ api, onClose, onExperts, place = 'admin', u
             <div className="mb-top-t"><small>{PARTS.find((p) => p.key === ch.dimension)?.label}</small><b>{ch.title}</b></div>
             <button type="button" className="mb-ic mb-aa" onClick={() => setLook(true)} aria-label="إعدادات القراءة" aria-haspopup="dialog" aria-expanded={look}>Aa</button>
             <button type="button" className="mb-ic" onClick={() => setAll(true)} aria-label="كل التعليقات">✎{total ? <i className="mb-dot">{total}</i> : null}</button>
+            {ui?.full && !ui.full.on && <button type="button" className="mb-ic" data-full onClick={ui.full.open} aria-label="ملء الشاشة" title="ملء الشاشة">⤢</button>}
             <button type="button" className="mb-ic" onClick={() => setToc(true)} aria-label="الفهرس">☰</button>
             <span className="mb-prog" style={{ transform: `scaleX(${progress})` }} aria-hidden="true" />
           </header>

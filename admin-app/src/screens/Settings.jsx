@@ -36,26 +36,26 @@ function Totp({ user, onUser }) {
   // تغيير TOTP المفعّل أو تعطيله يطلب رمزه الحالي، فلا تكفي جلسة مسروقة لإزالته
   const currentCode = async () => {
     const c = ((await prompt('أدخل الرمز الحالي من تطبيق المصادقة (6 أرقام)')) || '').trim();
-    if (!/^\d{6}$/.test(c)) { if (c) toast('❌ الرمز 6 أرقام'); return ''; }
+    if (!/^\d{6}$/.test(c)) { if (c) toast('❌ الرمز 6 أرقام', 'error'); return ''; }
     return c;
   };
   const begin = async () => {
     const d = await call('setup-totp', { email: user.email });
-    if (!d.success) return toast('❌ ' + d.message);
+    if (!d.success) return toast('❌ ' + d.message, 'error');
     setSetup({ secret: d.secret, uri: d.uri }); setCode(''); setError('');
   };
   const reset = async () => {
-    if (!(await confirm('سيتم توليد رمز QR جديد، والتطبيق القديم لن يعمل. متابعة؟'))) return;
+    if (!(await confirm('سيتم توليد رمز QR جديد، والتطبيق القديم لن يعمل. متابعة؟', { ok: 'ولّد رمزًا جديدًا' }))) return;
     const c = await currentCode(); if (!c) return;
     const d = await call('reset-totp', { email: user.email, code: c });
-    if (!d.success) return toast('❌ ' + d.message);
+    if (!d.success) return toast('❌ ' + d.message, 'error');
     setSetup({ secret: d.secret, uri: d.uri }); setCode(''); setError('');
   };
   const disable = async () => {
-    if (!(await confirm('سيتم تعطيل TOTP وستعتمد على رمز البريد فقط. متابعة؟', { danger: true }))) return;
+    if (!(await confirm('سيتم تعطيل TOTP وستعتمد على رمز البريد فقط. متابعة؟', { danger: true, ok: 'عطّله' }))) return;
     const c = await currentCode(); if (!c) return;
     const d = await call('disable-totp', { email: user.email, code: c });
-    if (!d.success) return toast('❌ ' + d.message);
+    if (!d.success) return toast('❌ ' + d.message, 'error');
     onUser({ totp_enabled: false }); setSetup(null);
     toast('✅ تم تعطيل TOTP');
   };
@@ -123,7 +123,7 @@ function Security({ onUser }) {
   useEffect(() => { load(); }, [load]);
 
   const add = async () => {
-    if (!passkeySupported()) return toast('❌ المتصفح لا يدعم مفاتيح المرور');
+    if (!passkeySupported()) return toast('❌ المتصفح لا يدعم مفاتيح المرور', 'error');
     const label = await prompt('اسم الجهاز (مثل: آيفون، ماك العمل)', '');
     if (label === null) return;
     setAdding(true);
@@ -137,28 +137,28 @@ function Security({ onUser }) {
       load();
     } catch (e) {
       if (e?.name === 'InvalidStateError') toast('هذا الجهاز مسجّل مسبقًا');
-      else if (!passkeyCancelled(e)) toast('❌ ' + (e.message || 'تعذّر حفظ المفتاح'));
+      else if (!passkeyCancelled(e)) toast('❌ ' + (e.message || 'تعذّر حفظ المفتاح'), 'error');
     } finally { setAdding(false); }
   };
   const remove = async (id) => {
-    if (!(await confirm('حذف هذا المفتاح؟ لن يفتح حسابك بعد الآن.', { danger: true }))) return;
+    if (!(await confirm('حذف هذا المفتاح؟ لن يفتح حسابك بعد الآن.', { danger: true, ok: 'احذفه' }))) return;
     const d = await call('passkey-delete', { id });
-    toast((d.success ? '✅ ' : '❌ ') + d.message);
+    toast((d.success ? '✅ ' : '❌ ') + d.message, !d.success && 'error');
     if (d.success) load();
   };
   const toggleOnly = async () => {
     const enable = !sec.passkey_only;
-    if (enable && !(await confirm('بعد التفعيل لن تقبل رموز البريد ولا تطبيق المصادقة، وتُنهى الجلسات المفتوحة بها. تأكد أن لديك مفتاحين يعملان. متابعة؟'))) return;
+    if (enable && !(await confirm('بعد التفعيل لن تقبل رموز البريد ولا تطبيق المصادقة، وتُنهى الجلسات المفتوحة بها. تأكد أن لديك مفتاحين يعملان. متابعة؟', { ok: 'فعّل' }))) return;
     const d = await call('passkey-only', { enable });
-    if (!d.success) return toast('❌ ' + d.message);
+    if (!d.success) return toast('❌ ' + d.message, 'error');
     onUser({ passkey_only: d.passkey_only });
     toast(d.passkey_only ? '✅ الدخول الآن بمفتاح المرور وحده' : '✅ عادت رموز البريد وتطبيق المصادقة');
     load();
   };
   const revokeOthers = async () => {
-    if (!(await confirm('إنهاء كل جلساتك في الأجهزة الأخرى؟', { danger: true }))) return;
+    if (!(await confirm('إنهاء كل جلساتك في الأجهزة الأخرى؟', { danger: true, ok: 'أنهِ الجلسات' }))) return;
     const d = await call('sessions-revoke-others');
-    toast((d.success ? '✅ ' : '❌ ') + d.message);
+    toast((d.success ? '✅ ' : '❌ ') + d.message, !d.success && 'error');
     if (d.success) loadSessions();
   };
 
@@ -225,12 +225,12 @@ function Users({ me, onDirty }) {
 
   const update = async (id, field, value) => {
     const d = await call('update-user', { email: me.email, targetId: id, field, value });
-    if (!d.success) { toast('❌ ' + d.message); return false; }
+    if (!d.success) { toast('❌ ' + d.message, 'error'); return false; }
     return true;
   };
   // القائمة تعرض الدور المحفوظ وحده (value لا defaultValue): ما رفضه الخادم أو أُلغي تأكيده لا يبقى ظاهرًا
   const changeRole = async (u, role) => {
-    if (role === 'super_admin' && !(await confirm(`منح ${u.name} دور «${ROLE_LABELS.super_admin}»؟ يملك به إدارة المستخدمين وأدوارهم وكل صلاحيات اللوحة.`))) return;
+    if (role === 'super_admin' && !(await confirm(`منح ${u.name} دور «${ROLE_LABELS.super_admin}»؟ يملك به إدارة المستخدمين وأدوارهم وكل صلاحيات اللوحة.`, { ok: 'امنح الدور' }))) return;
     if (!(await update(u.id, 'role_id', role))) return;
     setUsers((list) => list.map((x) => (x.id === u.id ? { ...x, role_id: role } : x)));
     toast('✅ تم التحديث');

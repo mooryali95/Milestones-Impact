@@ -12,12 +12,15 @@ import { KIND_LABEL, rank } from './search.js';
 import { noteRecent, recentList } from './recent.js';
 import { phoneMatches } from '../../supabase/functions/leaders-api/search-text.js';
 import { featureFlags } from '../../supabase/functions/leaders-api/features.js';
-import { AI_TABS, EXTRA_TABS, FEATURE_TABS, GROUP_OF, groupOf, OWNER_TABS, TAB_KEYWORDS, TABS } from './leaders-tabs.js';
-import { useEscape, useUI } from './ui.jsx';
+import { AI_TABS, CONTACTS, dailyKeys, EXTRA_TABS, FEATURE_TABS, GROUP_OF, groupOf, OWNER_TABS, PLATFORMS, TAB_KEYWORDS, TABS } from './leaders-tabs.js';
+import { ADMIN_NAV_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { useEscape, useUI, useWide } from './ui.jsx';
 import { DEMO_MATCH_AR, DEMO_MATCH_HINT_AR, demoMatch } from './demo-match.js';
 import { ltrDigits } from './filters.js';
 
-const sections = (isHidden) => [{ kind: 'tab', id: 'contacts', title: 'طلبات التواصل', to: { ctx: 'contacts' } }, { kind: 'tab', id: 'visits', title: 'زيارات الموقع', to: { ctx: 'visits' } },
+// السياقات خارج تطبيق القادة من مصدر القائمة الجانبية نفسه، فكل ما فيها يجده البحث
+const place = ([k, title, lang]) => ({ kind: 'tab', id: k, title, lang, to: { ctx: k } });
+const sections = (isHidden) => [place(CONTACTS), ...PLATFORMS.map((p) => ({ ...place(p), sub: ADMIN_NAV_AR.platforms })),
   // كل قسم باسم مجموعته في الشريط (المرحلة 2)، ويُوجد باسمها أيضًا
   ...TABS.map(([k, l]) => ({ kind: 'tab', id: k, title: l, sub: groupOf(k, isHidden), keys: [groupOf(k, isHidden), ...(TAB_KEYWORDS[k] || [])], to: { ctx: 'leaders', tab: k } })),
   // أقسام بلا بند في الشريط (المراجعة والقائمة الكاملة والمتوقفون): تُوجد هنا باسمها، ومجموعتها مجموعة الرئيسية
@@ -32,8 +35,14 @@ export const ADD_COMMANDS = [
   addCommand('new-cohort', 'دفعة جديدة', 'يفتح معالج الدفعة', ['أضف دفعة', 'إنشاء دفعة', 'إضافة'], { ctx: 'leaders', tab: 'programs', query: 'new=' }),
   addCommand('add-people', 'أضف مشاركين', 'بالاسم أو من ملف', ['مشارك جديد', 'استيراد', 'إضافة'], { ctx: 'leaders', tab: 'participants' }),
 ];
-const COMMANDS = [...ADD_COMMANDS, MATCH_COMMAND];
+// حساب المدير نفسه (نافذة الترس): الاسم ووسائل الدخول والأجهزة. يفتحها App.jsx عند سماع الحدث
+export const ACCOUNT_EVENT = 'mi:account';
+const ACCOUNT_COMMAND = { kind: 'command', id: 'account', title: 'حسابي والدخول', sub: 'اسمك ووسائل دخولك وأجهزتك', event: ACCOUNT_EVENT,
+  keys: ['إعدادات الحساب', 'زر الإعدادات', 'كلمة المرور', 'كلمة السر', 'مفتاح المرور', 'تطبيق المصادقة', 'رمز الدخول', 'المستخدمون', 'حسابي'] };
+const COMMANDS = [...ADD_COMMANDS, MATCH_COMMAND, ACCOUNT_COMMAND];
 const SECTIONS = [...sections(), ...COMMANDS];
+// قبل الكتابة: أقسام العمل اليومي بترتيب القائمة
+const DAILY_SECTIONS = dailyKeys().map((k) => SECTIONS.find((x) => x.kind === 'tab' && x.id === k));
 const ownerOnly = (x) => x.kind === 'tab' && OWNER_TABS.has(String(x.id).split('/')[0]);
 
 export const INDEX_AGE_MS = 3 * 60 * 1000;
@@ -78,6 +87,8 @@ export default function Palette({ owner = false, canWrite = true }) {
   const [match, setMatch] = useState(false);
   const { prompt, toast } = useUI();
   const input = useRef(null);
+  // على الهاتف لا مفاتيح ولا Esc: زر «إغلاق» مكان تلميحها
+  const phone = useWide('(max-width: 640px)');
 
   useEffect(() => {
     const key = (e) => {
@@ -112,9 +123,9 @@ export default function Palette({ owner = false, canWrite = true }) {
     const seen = (xs) => xs.filter((x) => (owner || !ownerOnly(x)) && (canWrite || !x.write));
     if (match) return q.trim() ? rank(q, (items || []).filter((x) => x.kind === 'participant')) : [];
     if (q.trim()) return rank(q, seen(items || SECTIONS));
-    // قبل الكتابة: آخر ما فتحه في هذه الجلسة، ثم الأوامر والأقسام
+    // قبل الكتابة: آخر ما فتحه في هذه الجلسة، ثم أمرا الإضافة والأقسام اليومية
     const last = items ? recentList().map((r) => items.find((x) => x.kind === r.kind && x.id === r.id)).filter(Boolean).slice(0, 4).map((x) => ({ ...x, recent: true })) : [];
-    return [...last, ...seen([...ADD_COMMANDS, ...SECTIONS.filter((x) => !x.write)])].slice(0, 8);
+    return [...last, ...seen([...ADD_COMMANDS, ...DAILY_SECTIONS])].slice(0, 8);
   }, [q, items, owner, match, canWrite, open]); // eslint-disable-line
   // الخادم يُسأل حين لا يجد الفهرس مشاركًا، أو حين لا يحمل الفهرس كل المشاركين
   const text = q.trim();
@@ -134,6 +145,7 @@ export default function Palette({ owner = false, canWrite = true }) {
   if (!open) return null;
   const go = (h) => {
     if (!h) return;
+    if (h.event) { setOpen(false); window.dispatchEvent(new Event(h.event)); return; }
     if (h.kind === 'command' && !h.to) { setMatch(true); setQ(''); setI(0); input.current?.focus(); return; }
     if (match) { setOpen(false); demoMatch({ id: h.id, prompt, toast }); return; }
     setOpen(false); navigate(h.to); window.scrollTo({ top: 0 }); };
@@ -160,7 +172,7 @@ export default function Palette({ owner = false, canWrite = true }) {
             <li key={`${h.kind}:${h.id}`} id={`pal-${k}`} role="option" aria-selected={k === i} className={k === i ? 'on' : ''}
               onMouseEnter={() => setI(k)} onMouseDown={(e) => { e.preventDefault(); go(h); }}>
               <span className="pal-kind">{h.recent ? `آخر ما فتحت · ${KIND_LABEL[h.kind]}` : KIND_LABEL[h.kind]}</span>
-              <b>{h.title}</b>{phoneMatches(q, h.phone) ? <small dir="ltr">{h.phone}</small> : h.sub && <small dir="auto">{h.sub}</small>}
+              <b lang={h.lang}>{h.title}</b>{phoneMatches(q, h.phone) ? <small dir="ltr">{h.phone}</small> : h.sub && <small dir="auto">{h.sub}</small>}
             </li>
           ))}
         </ul>
@@ -168,7 +180,8 @@ export default function Palette({ owner = false, canWrite = true }) {
           <p className="pal-miss" role="alert">تعذّرت قراءة {missing.join('، ')}، فالنتائج ناقصة.
             {' '}<button type="button" className="btn-sm ghost" disabled={loading} onClick={() => { setRemote(null); load(); input.current?.focus(); }}>{loading ? 'لحظة…' : 'حاول مرة أخرى'}</button></p>
         )}
-        <div className="pal-foot"><kbd>↑</kbd><kbd>↓</kbd> للتنقل · <kbd>Enter</kbd> للفتح · <kbd>Esc</kbd> للإغلاق</div>
+        <div className="pal-foot">{phone ? <button type="button" className="pal-x" onClick={() => setOpen(false)}>إغلاق</button>
+          : <><kbd>↑</kbd><kbd>↓</kbd> للتنقل · <kbd>Enter</kbd> للفتح · <kbd>Esc</kbd> للإغلاق</>}</div>
       </div>
     </div>
   );

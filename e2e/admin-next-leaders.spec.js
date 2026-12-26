@@ -82,7 +82,7 @@ test('النقل الجماعي إلى جهة بتأكيد', async ({ page }) =>
   await page.getByLabel('تحديد Omar Ali').check();
   await page.getByLabel('نقل إلى جهة').selectOption('o1');
   await page.getByRole('button', { name: 'نقل', exact: true }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'انقل', exact: true }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.assign-org')).toMatchObject({ participant_ids: ['p2'], organization_id: 'o1' });
 });
 
@@ -109,7 +109,7 @@ test('ملف المشارك: اعتماد المستويات، وإعادة بن
   await page.getByLabel('ملاحظة تحويل المشروع إلى أثر').fill('تقاريره الميدانية ومختبره يفوقان المحسوب بوضوح');
   await expect(page.locator('#lc-block')).toHaveCount(0);
   await page.getByRole('button', { name: 'اعتماد المسار وفتح البرنامج' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'اعتمد' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.approve')?.levels).toEqual({ milestone: 'beginner', impact: 'advanced', leadership: 'intermediate' });
   expect(calls.find((c) => c.action === 'admin.approve').notes).toMatchObject({ impact: 'تقاريره الميدانية ومختبره يفوقان المحسوب بوضوح' });
 
@@ -262,13 +262,13 @@ test('قائمة المشاركين: تذكير المحددين بمعاينة 
   await expect(dlg.getByRole('region', { name: 'مرحلة التدريب' })).toContainText('متوقف منذ 9 أيام');
   await expect(dlg.getByText('ذكّره المرشد قبل يومين')).toBeVisible();
   expect(calls.find((c) => c.action === 'admin.nudge')).toBeUndefined();
-  await dlg.getByRole('button', { name: 'أرسل 1 تذكير' }).click();
+  await dlg.getByRole('button', { name: 'أرسل تذكيرًا واحدًا' }).click();
   await expect(dlg.getByRole('status')).toContainText('أُرسل 1');
   await expect(dlg.getByRole('status')).toContainText('تُخطّي: 1 ذُكِّر قريبًا');
   expect(calls.find((c) => c.action === 'admin.nudge').participant_ids.sort()).toEqual(calls.find((c) => c.action === 'admin.nudge-preview').participant_ids.sort());
 });
 
-test('قائمة المشاركين: وسم «مستعجل» وعرضه السريع، وطلب إعادة القياس للمحددين ممن يصح منهم', async ({ page }) => {
+test('قائمة المشاركين: وسم «أجاب باستعجال» وعرضه السريع، وطلب إعادة القياس للمحددين ممن يصح منهم', async ({ page }) => {
   const done = { step: 'approval', label: 'بانتظار الاعتماد', remaining: 'اعتماد المستوى من الإدارة' };
   const rushed = { id: 'p3', full_name: 'هند السالم', email: 'h@x.com', organization_id: 'o1', organization_name: 'وزارة التجربة', status: 'pending_approval', placements: [], created_at: '2026-11-11',
     onboarding: done, effort: { level: 'low', note: '46 من 60 إجابة أسرع من زمن القراءة.' }, retake: null, can_retake: true };
@@ -279,10 +279,10 @@ test('قائمة المشاركين: وسم «مستعجل» وعرضه السر
     'admin.reset-assessment': { success: true, done: 1, skipped: 0 },
   });
   const rows = page.locator('.data-table tbody tr');
-  await expect(rows.filter({ hasText: 'هند السالم' }).locator('.la-chip.bad')).toHaveText('مستعجل');
+  await expect(rows.filter({ hasText: 'هند السالم' }).locator('.la-chip.bad')).toHaveText('أجاب باستعجال');
   await expect(rows.filter({ hasText: 'ماجد الحربي' })).toContainText('طُلبت الإعادة');
   // من جهده طبيعي بلا وسم
-  await expect(rows.filter({ hasText: 'Omar Ali' })).not.toContainText('مستعجل');
+  await expect(rows.filter({ hasText: 'Omar Ali' })).not.toContainText('أجاب باستعجال');
   // العروض الأقل استعمالًا تحت «المزيد» بأعدادها
   await page.getByRole('button', { name: /^تصفية/ }).click();
   const special = page.getByLabel('عرض خاص');
@@ -294,7 +294,7 @@ test('قائمة المشاركين: وسم «مستعجل» وعرضه السر
   await page.getByRole('checkbox', { name: 'تحديد الكل' }).check();
   await page.getByRole('button', { name: 'اطلب إعادة القياس (1)' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('طلب إعادة القياس من مشارك واحد؟');
-  await page.getByRole('alertdialog').getByRole('button', { name: /^(تأكيد|نعم|متابعة|موافق)/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'اطلب الإعادة' }).click();
   await expect(page.getByText('طُلبت الإعادة من 1')).toBeVisible();
   expect(calls.find((c) => c.action === 'admin.reset-assessment').participant_ids).toEqual(['p3']);
 });
@@ -303,7 +303,7 @@ test('ملف المشارك الكامل: ملخص الأعلام، وإضافة
   const obs = { id: 'ob1', kind: 'warning', source: 'system', title: 'غياب عن جلسة توجيه', body: 'سُجّل غيابك عن جلسة الأحد.', visible: true, created_at: '2026-11-12T10:00:00Z', acknowledged_at: null };
   const calls = await setup(page, {
     'admin.participant': { ...person,
-      flags: [{ key: 'effort', tone: 'bad', label: 'أجاب القياس باستعجال', detail: '46 من 60' }, { key: 'no_show', tone: 'warn', label: 'غاب عن جلسة توجيه', detail: '' }],
+      flags: [{ key: 'effort', tone: 'bad', label: 'أجاب باستعجال', detail: '46 من 60' }, { key: 'no_show', tone: 'warn', label: 'غاب عن جلسة توجيه', detail: '' }],
       observations: [obs],
       sessions: [{ id: 's1', status: 'no_show', starts_at: '2026-11-10T09:00:00Z', expert: 'د. سلمان' }],
       capstone: { status: 'returned', readiness: 40, revisions: 2, review_note: 'أكمل سجل المخاطر' }, feedback360: [], attendance: [],
@@ -317,7 +317,7 @@ test('ملف المشارك الكامل: ملخص الأعلام، وإضافة
   });
   await page.locator('.data-table tbody tr').filter({ hasText: 'سارة الأحمد' }).click();
   const flags = page.getByRole('list', { name: 'ملخص الأعلام' });
-  await expect(flags.locator('.la-chip.bad')).toHaveText('أجاب القياس باستعجال');
+  await expect(flags.locator('.la-chip.bad')).toHaveText('أجاب باستعجال');
   await expect(flags).toContainText('غاب عن جلسة توجيه');
   // ما كان غائبًا: الجلسات بحالتها من المصدر الواحد، والمبادرة بعدد إعاداتها
   await tab(page, 'الجلسات').click();
@@ -336,7 +336,7 @@ test('ملف المشارك الكامل: ملخص الأعلام، وإضافة
   await page.getByLabel(/يراها المشارك/).check();
   await page.getByRole('button', { name: 'أضف إلى الملف' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('مرئية للمشارك');
-  await page.getByRole('alertdialog').getByRole('button', { name: /^(تأكيد|نعم|متابعة|موافق)/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أرسلها للمشارك' }).click();
   await expect(page.getByText('حُفظت وأُبلغ المشارك')).toBeVisible();
   expect(calls.find((c) => c.action === 'admin.observation-add')).toMatchObject({ participant_id: 'p1', kind: 'commendation', visible: true });
   // الخط الزمني بالعربية لا برموز السجل
@@ -411,7 +411,7 @@ test('الإجراءات الجماعية: تغيير الحالة بسبب مك
   await page.getByLabel('تحديد Omar Ali').check();
   await page.getByLabel('نقل المحددين إلى دفعة أخرى (استثناء)').selectOption('c1');
   await page.getByRole('button', { name: 'انقلهم' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'انقلهم' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-enroll')).toMatchObject({ cohort_id: 'c1', participant_ids: ['p2'] });
   // التصدير يعرض «المحدد» أولًا حين يُحدَّد شيء
   await page.getByLabel('تحديد سارة الأحمد').check();
@@ -419,7 +419,7 @@ test('الإجراءات الجماعية: تغيير الحالة بسبب مك
   await page.getByRole('menuitem', { name: /تصدير القائمة المعروضة \(1 محدد\)/ }).click();
   const box = page.getByRole('dialog', { name: 'تصدير Excel' });
   await expect(box.getByRole('radio', { name: /المحدد/ })).toBeChecked();
-  await expect(box.getByRole('button', { name: 'صدّر 1 مشارك' })).toBeEnabled();
+  await expect(box.getByRole('button', { name: 'صدّر مشاركًا واحدًا' })).toBeEnabled();
   await box.getByRole('button', { name: 'لا شيء' }).click();
   await expect(box.getByRole('button', { name: /^صدّر/ })).toBeDisabled();
 });
@@ -451,7 +451,7 @@ test('الاعتماد الجماعي بالمستوى المحسوب: معاي�
   await expect(dlg.locator('.ba-hint')).toContainText('مستويات المشاركين: متجانس');
   expect(calls.find((c) => c.action === 'admin.approve-bulk')).toMatchObject({ dry_run: true, participant_ids: ['p1', 'p3'] });
   // أثر البريد قبل التأكيد دائمًا: حصة الإشعارات ممتلئة، فينتظر في الصندوق بموعد آخره، والاعتماد ظاهر في الرحلة
-  await expect(dlg.locator('[data-mail-forecast]')).toContainText('سيصل 1 بريدًا: 0 الآن، والباقي 1 ينتظر في صندوق «لم يُرسل»');
+  await expect(dlg.locator('[data-mail-forecast]')).toContainText('سيصل بريد واحد: 0 الآن، والباقي 1 ينتظر في صندوق «لم يُرسل»');
   await expect(dlg.locator('[data-mail-forecast]')).toContainText(`${CLEAR_DAY} نحو 08:17`);
   await expect(dlg.locator('[data-mail-forecast]')).toContainText('ويرى كل واحد اعتماده في رحلته فورًا');
   await dlg.getByRole('button', { name: 'اعتمد 1' }).click();
@@ -518,7 +518,7 @@ test('فاعلية التذكير: النسب بحسب المرسل والمرح
   await expect(dlg.locator('.nr-kpis')).toContainText('25%تقدّم بعده');
   await expect(dlg.getByRole('region', { name: 'بحسب المرسل' })).toContainText('المرشد');
   await expect(dlg.getByRole('region', { name: 'بحسب المرحلة' })).toContainText('التدريب');
-  await expect(dlg.getByRole('region', { name: /يحتاجون تدخلًا شخصيًا/ })).toContainText('3 تذكير، 3 بلا أثر');
+  await expect(dlg.getByRole('region', { name: /يحتاجون تدخلًا شخصيًا/ })).toContainText('3 تذكيرات، 3 بلا أثر');
   await dlg.getByRole('button', { name: 'آخر 90 يومًا' }).click();
   await expect.poll(() => calls.filter((c) => c.action === 'admin.nudge-report').map((c) => c.days)).toEqual([30, 90]);
   await dlg.getByRole('button', { name: 'Omar Ali' }).click();
@@ -581,7 +581,7 @@ test('نقل من أنهى برنامجه: مبادرة جديدة افتراض�
     await page.getByLabel('تحديد Omar Ali').check();
     await page.getByLabel('نقل المحددين إلى دفعة أخرى (استثناء)').selectOption('c1');
     await page.getByRole('button', { name: 'انقلهم' }).click();
-    await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'انقلهم' }).click();
     const ask = page.getByRole('alertdialog');
     await expect(ask).toContainText('اعتُمد تقييمه الختامي في برنامجه السابق');
     return ask;

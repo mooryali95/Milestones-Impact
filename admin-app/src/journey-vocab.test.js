@@ -28,7 +28,7 @@ describe('primaryStateAr', () => {
     expect(closingLeftAr({ closing_left: 0 })).toBe('');
   });
   it('آخر قرار: الاسم والصفة والتاريخ', () => {
-    expect(lastDecisionAr({ status: 'returned', decided_by: 'advisor', decider_name: 'سعد', reviewed_at: '2026-11-25' })).toMatch(/^المستشار: سعد · .+/);
+    expect(lastDecisionAr({ status: 'returned', decided_by: 'advisor', decider_name: 'سعد', reviewed_at: '2026-11-25' })).toMatch(/^المراجع: سعد · .+/);
     expect(lastDecisionAr({ status: 'submitted' })).toBe('');
   });
 });

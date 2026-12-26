@@ -8,7 +8,7 @@
 // في إطار له شريط إدارة ثابت («→ رجوع إلى لوحة الإدارة» ومسار الصفحة و«ملء الشاشة»)، وEsc يخرج منه.
 // القارئ نفسه لا يتغير (مشترك مع بوابة الخبير): الإطار يحوي عناصره الثابتة (العلامة المائية والنوافذ) بخاصية
 // transform، فتغطي العلامة المائية الإطار كله وتبقى ظاهرة في الوضعين.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import MasterBook from '../../../shared/master-book/MasterBook.jsx';
 import { L } from '../leaders.js';
 import { ScreenHead } from '../PageHeader.jsx';
@@ -22,7 +22,12 @@ const typing = (t) => ['INPUT', 'TEXTAREA', 'SELECT'].includes(t?.tagName) || t?
 
 export default function MasterBookScreen({ onClose, onExperts }) {
   const [full, setFullRaw] = useState(() => { try { return sessionStorage.getItem(FULL_KEY) === '1'; } catch { return false; } });
-  const setFull = (on) => { setFullRaw(on); try { sessionStorage.setItem(FULL_KEY, on ? '1' : ''); } catch { /* محجوب */ } };
+  const toggled = useRef(false);
+  const exit = useRef(null);
+  const setFull = (on) => { toggled.current = true; setFullRaw(on); try { sessionStorage.setItem(FULL_KEY, on ? '1' : ''); } catch { /* محجوب */ } };
+  // زر الدخول وزر الخروج في موضعين، فينتقل التركيز إلى الظاهر منهما بعد التبديل
+  useEffect(() => { if (toggled.current) (full ? exit.current : document.querySelector('.mbs-frame [data-full]'))?.focus(); }, [full]);
+  const ui = useMemo(() => ({ ...UI, full: { on: full, open: () => setFull(true) } }), [full]);
   // Esc: يخرج من ملء الشاشة أولًا، ثم من الكتاب إلى اللوحة. نافذة القارئ المفتوحة (تعليقات، فهرس…) تغلق نفسها أولًا
   useEffect(() => {
     const k = (e) => {
@@ -50,13 +55,13 @@ export default function MasterBookScreen({ onClose, onExperts }) {
   }), []);
   return (
     <div className={`mbs${full ? ' full' : ''}`}>
-      {/* المرحلة 20: لا مسار (يكرر القائمة الجانبية)، و«ملء الشاشة» الزر الثانوي الوحيد، والرجوع يظهر في ملء الشاشة وحده ومعه Esc */}
-      <div className="mbs-bar" role="navigation" aria-label="شريط الكتاب الأم">
-        {full && <button type="button" className="btn-sm ghost" onClick={onClose} title="Esc">رجوع إلى لوحة الإدارة</button>}
-        <button type="button" className="btn-sm ghost mbs-full" aria-pressed={full} onClick={() => setFull(!full)}>{full ? 'الخروج من ملء الشاشة' : 'ملء الشاشة'}</button>
-      </div>
+      {/* المرحلة 20: لا مسار (يكرر القائمة الجانبية). الشريط في ملء الشاشة وحده، وزر الدخول إليه بجانب «إجراءات» وفي رأس القراءة */}
+      {full && <div className="mbs-bar" role="navigation" aria-label="شريط الكتاب الأم">
+        <button type="button" className="btn-sm ghost" onClick={onClose} title="Esc">رجوع إلى لوحة الإدارة</button>
+        <button ref={exit} type="button" className="btn-sm ghost mbs-full" onClick={() => setFull(false)}>الخروج من ملء الشاشة</button>
+      </div>}
       <div className="mbs-frame">
-        <MasterBook api={api} onClose={onClose} onExperts={onExperts} place="admin" ui={UI} />
+        <MasterBook api={api} onClose={onClose} onExperts={onExperts} place="admin" ui={ui} />
       </div>
     </div>
   );

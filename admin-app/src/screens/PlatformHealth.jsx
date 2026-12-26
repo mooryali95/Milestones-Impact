@@ -213,17 +213,17 @@ function DemoCard() {
     setBusy(true);
     const r = await L('admin.demo-open');
     setBusy(false);
-    if (!r.success) { w?.close(); return toast(r.message); }
+    if (!r.success) { w?.close(); return toast(r.message, 'error'); }
     if (w) w.location.href = r.url; else location.href = r.url;
   };
   const reset = async () => {
     // القائمة تُقرأ من جديد قبل السؤال: رابط أنشأه مدير آخر للتو يُذكر باسمه
     const now = await links.load();
-    if (!(await confirm(resetConfirmAr(now?.success ? now.links : links.state?.links), { danger: true }))) return;
+    if (!(await confirm(resetConfirmAr(now?.success ? now.links : links.state?.links), { danger: true, ok: 'أعده إلى البداية' }))) return;
     setBusy(true);
     const r = await L('admin.demo-reset');
     setBusy(false);
-    toast(r.success ? 'أُعيد الحساب التجريبي إلى البداية' : r.message);
+    toast(r.success ? 'أُعيد الحساب التجريبي إلى البداية' : r.message, !r.success && 'error');
   };
   return (
     <section className="hx-demo">

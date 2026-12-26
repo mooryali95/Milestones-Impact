@@ -11,11 +11,11 @@ const mk = (o) => ({ sections: [], capstone: { status: 'submitted' }, path: path
 
 describe('capTurn: عند من المبادرة', () => {
   const at = (n) => mk({ decision_state: { stage: 'submitted', waiting_on: 'reviewer', since: ago(n) } });
-  it('قرارك حين لا خبير، وقرار الخبير حين تُسند إليه، والمثنى مجرور', () => {
+  it('قرارك حين لا مراجع، وقرار المراجع حين تُسند إليه، والمثنى مجرور', () => {
     expect(capTurn(at(12))).toMatchObject({ hot: true, text: 'تنتظر قرارك منذ 12 يومًا' });
     expect(capTurn(at(2)).text).toBe('تنتظر قرارك منذ يومين');
     expect(capTurn(at(0)).text).toBe('تنتظر قرارك');
-    expect(capTurn(at(3), { reviewer: { state: 'assigned', name: 'خبير' } }).text).toBe('تنتظر قرار الخبير منذ ثلاثة أيام');
+    expect(capTurn(at(3), { reviewer: { state: 'assigned', name: 'خبير' } }).text).toBe('تنتظر قرار المراجع منذ ثلاثة أيام');
     expect(capTurn(at(3), { reviewer: { state: 'none' } }).text).toBe('تنتظر قرارك منذ ثلاثة أيام');
   });
   it('عند المشارك والراعي بلا تنبيه، والمعتمدة بتاريخها إن لم يكن في سطر الاعتماد', () => {

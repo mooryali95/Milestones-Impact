@@ -71,6 +71,7 @@
   :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .hall-person { bottom: calc(var(--adm-nav-h) + var(--adm-gap-m)); }
   /* شريط الحفظ يقف فوق الشريط السفلي، ولوحة تفاصيل النشاط تعلوه */
   :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .cj-savebar { inset-block-end: calc(var(--adm-nav-h) + var(--adm-gap-m)); }
+  :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .cr .la-bulk.cr-bulk { inset-block-end: var(--adm-nav-h); }
   :root[data-mobile-ui="on"] .jt-popmode .jt-pop { z-index: 29; }
   :root[data-mobile-ui="on"] .adm-side > .dash-header { border-bottom: 1px solid rgba(var(--rgb-brand-gold-pale), .16); }
   :root[data-mobile-ui="on"] .adm-side .side-mark { width: 44px; height: 34px; }
@@ -83,6 +84,7 @@
   :root[data-mobile-ui="on"] .adm-side .la-tabs-grouped .la-tab-group + .la-tab-group,
   :root[data-mobile-ui="on"] .adm-side .side-platforms .la-tab-group { border-inline-start: 0; border-top: 1px solid rgba(var(--rgb-brand-gold-pale), .16); }
   :root[data-mobile-ui="on"] .adm-side .side-menu .la-tab-group .la-tab-group-label { display: flex; grid-column: 1 / -1; min-height: 38px; }
+  :root[data-mobile-ui="on"] .adm-side .side-menu .la-tab-group > button:not(.la-tab-group-label) { background: none; }
   :root[data-mobile-ui="on"] .adm-side .side-menu .la-tab-group > button { justify-content: flex-start; min-height: var(--adm-tap); padding: 0; border: 0; font-size: var(--fs-md); text-align: start; white-space: normal; }
   :root[data-mobile-ui="on"] .adm-side .side-menu .la-tab-group > button .ico { display: block; }
   :root[data-mobile-ui="on"] .adm-side .side-menu .la-tab-group > button:is(.on, .active) { background: none; color: var(--brand-gold-light); }
@@ -101,7 +103,7 @@
      كل جدول في حاوية: .table-wrap، أو TableWrap (.la-tscroll) التي لا صندوق لها على الحاسوب، أو حاوية تمرير خاصة بشاشته،
      فلا يُحوَّل جدول إلى display: block في هذه الطبقة */
   :root[data-mobile-ui="on"] .dash-body .table-wrap { max-width: 100%; overflow-x: auto; }
-  :root[data-mobile-ui="on"] .dash-body .table-wrap > table:not(.la-matrix, .pt-table, .cr-table) { min-width: max-content; }
+  :root[data-mobile-ui="on"] .dash-body .table-wrap > table:not(.la-matrix, .pt-table, .cr-table, .dup-table) { min-width: max-content; }
   :root[data-mobile-ui="on"] .dash-body .la-tscroll { display: block; max-width: 100%; overflow-x: auto; }
   /* والاحتياط العام دون 720 (admin.css: .la-card table و.cps-table) يُبطَل تحت العلم: الجدول في حاويته يبقى جدولًا.
      ومعها حاويات المكونات المشتركة التي تستوردها اللوحة (المختبر والخط الزمني ولوحة الإجابات وتقرير 360)، فلها تمريرها.

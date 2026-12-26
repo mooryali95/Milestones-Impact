@@ -42,7 +42,7 @@ import { cohortSetup, setupMissing } from '../../supabase/functions/leaders-api/
 
 describe('مؤشر الجهد (استشاري)', () => {
   const mk = (n, seconds, kind = 'choice', k = 0) => Array.from({ length: n }, () => ({ seconds, kind, k }));
-  it('من استعجل في أغلب القياس «جهد منخفض» ولو كان وسيطه هو السريع', () => {
+  it('من استعجل في أغلب القياس «أجاب باستعجال» ولو كان وسيطه هو السريع', () => {
     const e = effortOf([...mk(40, 2), ...mk(15, 20)]);
     expect(e.level).toBe('low');
     expect(e.note).toContain('40 من 55 إجابة أسرع من زمن القراءة');

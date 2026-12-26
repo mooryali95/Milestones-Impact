@@ -5,7 +5,7 @@
 // نفسه في بوابة الخبير؛ هنا يُربط بإجراءات admin.hall-*، وتحته طلبات الأقران في الدفعة (المرحلة 8).
 import React, { useCallback, useEffect, useState } from 'react';
 import { dateTime as when, L } from '../leaders.js';
-import { Spinner, useUI } from '../ui.jsx';
+import { LoadError, Spinner, useUI } from '../ui.jsx';
 import HallControl from '../../../shared/hall/HallControl.jsx';
 
 const ACTION = { state: 'admin.hall', open: 'admin.hall-open', step: 'admin.hall-step', split: 'admin.hall-split', assign: 'admin.hall-assign', close: 'admin.hall-close' };
@@ -33,8 +33,13 @@ function PeerRequests({ cohortId }) {
 export default function Hall({ canWrite }) {
   const { toast, prompt, confirm } = useUI();
   const [cohorts, setCohorts] = useState(null);
+  const [failed, setFailed] = useState(null); // رسالة تعذّر القائمة: ليست «لا دفعة مفتوحة»
   const [cid, setCid] = useState(() => { try { return localStorage.getItem('hall.cohort') || ''; } catch { return ''; } });
-  useEffect(() => { L('admin.programs').then((r) => setCohorts(r.success ? r.cohorts.filter((c) => c.status !== 'closed') : [])); }, []);
+  const load = useCallback(() => {
+    setFailed(null);
+    return L('admin.programs').then((r) => (r.success ? setCohorts(r.cohorts.filter((c) => c.status !== 'closed')) : setFailed({ message: r.message })));
+  }, []);
+  useEffect(() => { load(); }, [load]);
   const call = useCallback((key, body) => L(ACTION[key], body), []);
   const pickCohort = (id) => { setCid(id); try { localStorage.setItem('hall.cohort', id); } catch { /* اختياري */ } };
   // دفعة واحدة مفتوحة تُختار وحدها، ودفعة محفوظة لم تعد في القائمة تُنسى
@@ -43,6 +48,7 @@ export default function Hall({ canWrite }) {
     if (cid && !cohorts.some((c) => c.id === cid)) pickCohort('');
     else if (!cid && cohorts.length === 1) pickCohort(cohorts[0].id);
   }, [cohorts]);
+  if (failed) return <div className="hall-admin"><LoadError message={failed.message} onRetry={load} /></div>;
   if (!cohorts) return <Spinner />;
   // بلا دفعة مختارة: الصفحة تقول ما القاعة وتعرض الدفعات أزرارًا، بدل قائمة منسدلة وحدها في صفحة فارغة
   if (!cid) {

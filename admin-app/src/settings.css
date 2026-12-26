@@ -15,6 +15,9 @@
 .sx-note { max-width: 68ch; color: var(--brand-muted); }
 .sx-pg .sx-sec { margin-top: var(--s7); }
 .sx-sec h3 { font-size: var(--f-name); font-weight: 600; color: var(--brand-gold-deep); }
+.sx-sec h3 { scroll-margin-top: calc(var(--la-head-h) + var(--s5)); }
+.sx-sec h3:focus { outline: none; }
+.sx-jump small { color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; }
 .sx-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s7); padding: var(--p22) 0; border-bottom: 1px solid var(--s-hair); }
 .sx-row:not([data-type="bool"]) { display: block; }
 .sx-row[hidden] { display: none; }

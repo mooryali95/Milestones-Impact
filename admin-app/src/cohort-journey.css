@@ -370,8 +370,13 @@ fieldset.cj-dates { margin: 0; min-inline-size: 0; }
 @media (min-width: 1181px) { .cr .flt select[aria-label="الترتيب"] { display: none; } }
 .cr-turn.t-admin { background: rgba(var(--rgb-b26b00), .12); color: var(--st-warn-text); }
 .cr-turn.t-schedule, .cr-turn.t-expert { background: rgba(var(--rgb-0a2a3d), .08); color: var(--ink); }
-@media (max-width: 720px) {
-}
+/* شريط المحددين: لاصق بأسفل الشاشة فوق القائمة، بفعل رئيسي وما عداه خلف «المزيد» */
+.cr-listed { min-inline-size: 0; }
+.dash-body .cr .la-bulk.cr-bulk { position: sticky; inset-block-end: 0; z-index: 5; display: grid; gap: var(--s2); max-block-size: 60vh; overflow-y: auto; margin: var(--s4) 0 0; padding: var(--s2) var(--s3); border: 0; border-block-start: 2px solid var(--brand-copper); border-radius: 0; background: var(--brand-white); box-shadow: 0 -8px 24px rgba(var(--rgb-brand-ink), .12); }
+.cr-bulk > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s5); }
+.cr-bulk > div[hidden] { display: none; }
+.cr-bulk .btn-sm { min-block-size: 44px; }
+.cr-bulk-main > :last-child { margin-inline-start: auto; }
 /* عشرة أعمدة لا تسعها شاشة لوحية ولا حاسوب صغير بجانب القائمة: البطاقات (نمط la-cards نفسه) حتى 1180 بدل 600، فلا تمرير أفقي */
 @media (max-width: 1180px) {
   .cr-table thead { display: none; }
@@ -385,6 +390,14 @@ fieldset.cj-dates { margin: 0; min-inline-size: 0; }
   .cr-table td[data-label] { min-inline-size: 0; }
   .cr-table tr.cr-late td:first-child { box-shadow: none; }
   .cr-table tr.cr-late { border-inline-start: 3px solid var(--st-bad); }
+}
+/* مربع التحديد هدف لمس كامل، والمساحة الزائدة تُردّ بهامش سالب فلا يطول الصف */
+@media (max-width: 1180px), (pointer: coarse) {
+  .cr-pick { display: inline-grid; place-items: center; inline-size: 44px; block-size: 44px; margin: calc(var(--s2) * -1); cursor: pointer; }
+  .cr-pick input { inline-size: 20px; block-size: 20px; margin: 0; }
+}
+@media (max-width: 720px) {
+  .cr .flt-more { display: inline-flex; align-items: center; min-block-size: 44px; font-size: var(--fs-sm); }
 }
 
 /* ورشة من الخط (المرحلة 4): مدرب اليوم في صفه، والمرحلة بلا نشاط حضور بزر باهت وجملته، ونافذة ما يمكن فعله */

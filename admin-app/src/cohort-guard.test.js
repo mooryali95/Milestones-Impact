@@ -278,7 +278,7 @@ describe('نتيجة نقل الجهة كما وقعت', () => {
     const toast = vi.fn();
     await tellOrgMove({ success: false, message: 'خطأ' }, { toast });
     await tellOrgMove({ success: false, message: 'خطأ', told: true }, { toast });
-    expect(toast.mock.calls).toEqual([['خطأ']]);
+    expect(toast.mock.calls).toEqual([['خطأ', 'error']]);
   });
   it('بعد قبول رعاية واحدة: سبب البقاء، ولا شيء لمن دخل', () => {
     expect(stayNote({ result: { joined: 1, stayed: 0, reasons: {} } })).toBe('');

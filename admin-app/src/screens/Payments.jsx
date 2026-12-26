@@ -8,7 +8,8 @@ import { date, dateTime, L } from '../leaders.js';
 import SponsorBulk from '../SponsorBulk.jsx';
 import { stayNote } from '../cohort-guard.js';
 import { canPick, heldOf, sameOrg, togglePick } from '../sponsor-bulk.js';
-import { Empty, LoadError, NoMatch, Spinner, useUI } from '../ui.jsx';
+import { ActionError, Empty, LoadError, NoMatch, Spinner, useUI } from '../ui.jsx';
+import { useLeaveGuard } from '../leave-guard.js';
 import ExportButton from '../ExportButton.jsx';
 import PaymentFile, { PAY_ST } from './PaymentFile.jsx';
 import { heldLive, isAbandoned, isHeld, NOTIFY, payNoteAr, overpaidOf, priceInputCents } from '../../../supabase/functions/leaders-api/payments-ledger.js';
@@ -20,7 +21,7 @@ import { relDate } from '../dates.js';
 import { PRODUCT_WARN } from '../../../supabase/functions/_shared/creem-product.js';
 import { applyFilters, sortRows } from '../filters.js';
 import TableWrap from '../TableWrap.jsx';
-import { readQuery } from '../route.js';
+import { parseRoute, pathOf, readQuery, writeQuery } from '../route.js';
 
 // فتح التبويب برابط (#/leaders/payments?tab=requests&org=…): زر «راجع طلبات الرعاية» في صفحة الجهة
 const PAY_TABS = ['payments', 'requests', 'entitlements', 'sponsors', 'settings'];
@@ -57,12 +58,28 @@ function CreemLine({ c, id }) {
   );
 }
 
-function PaySettings({ d, canWrite, reload, onBack }) {
+const formOf = (s) => ({ assessment_product: s.assessment_product || '', program_product: s.program_product || '', assessment: (s.assessment_cents / 100).toString(), program: (s.program_cents / 100).toString(), eco: String(s.eco_discount_pct ?? 0) });
+function PaySettings({ d, canWrite, reload, onBack, guard }) {
   const { toast, confirm } = useUI();
   const s = d.settings;
-  const [v, setV] = useState({ assessment_product: s.assessment_product || '', program_product: s.program_product || '', assessment: (s.assessment_cents / 100).toString(), program: (s.program_cents / 100).toString(), eco: String(s.eco_discount_pct ?? 0) });
+  const [v, setV] = useState(() => formOf(s));
   const [notify, setNotify] = useState(() => ({ ...(s.notify || {}) }));
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  // المحفوظ يُقارن بما يُرسل: «99.00» و«99» سعر واحد
+  const kept = formOf(s);
+  const same = (k) => v[k] === kept[k] || priceInputCents(v[k]) === s[`${k}_cents`];
+  const dirty = canWrite && (!same('assessment') || !same('program')
+    || v.assessment_product.trim() !== kept.assessment_product || v.program_product.trim() !== kept.program_product
+    || (s.eco_discount_pct != null && (v.eco.trim() === '' || Number(v.eco) !== Number(s.eco_discount_pct)))
+    || Object.keys({ ...s.notify, ...notify }).some((k) => !!notify[k] !== !!s.notify?.[k]));
+  const leave = useLeaveGuard(dirty, confirm, 'في الأسعار');
+  // رجوع المتصفح من الإعدادات إلى تبويب آخر لا يغيّر المسار، فتسأل الصفحة من هنا
+  useEffect(() => { if (guard) guard.current = leave; return () => { if (guard) guard.current = null; }; }, [guard, leave]);
+  const discard = useCallback(() => { setV(formOf(s)); setNotify({ ...(s.notify || {}) }); setBad({}); setErr(''); }, [s]);
+  const saved = useRef(false);
+  useEffect(() => { if (saved.current) { saved.current = false; discard(); } }, [s, discard]);
+  useEffect(() => { setErr(''); }, [v, notify]);
   const [check, setCheck] = useState(s.creem_check || null);
   // حقل سعر فارغ أو غير رقمي لا يُرسل صفرًا صامتًا: يُوقف الحفظ برسالة عند الحقل (priceInputCents المصدر الواحد للتحويل)
   const [bad, setBad] = useState({});
@@ -72,32 +89,46 @@ function PaySettings({ d, canWrite, reload, onBack }) {
     const r = await L('admin.payment-settings', { verify_only: true });
     setBusy(false);
     if (r.success) setCheck(r.creem_check || null);
-    toast(r.success ? (anyUnreachable(r.creem_check) ? 'تعذّر التحقق من Creem الآن' : 'تحققنا من Creem') : r.message);
+    toast(r.success ? (anyUnreachable(r.creem_check) ? 'تعذّر التحقق من Creem الآن' : 'تحققنا من Creem') : r.message, !r.success && 'error');
   };
   const save = async (enabled) => {
     const cents = { assessment: priceInputCents(v.assessment), program: priceInputCents(v.program) };
     const wrong = { assessment: cents.assessment == null, program: cents.program == null };
     setBad(wrong);
     if (wrong.assessment || wrong.program) { toast(PRICE_MSG); return; }
-    if (enabled && !s.enabled && !(await confirm('تفعيل الدفع يجعل القياس والبرنامج مدفوعين لكل مشارك جديد غير مرعي من جهة. المشاركون الحاليون معفون. تفعّل؟'))) return;
+    const moved = Object.keys(ITEM).filter((k) => cents[k] !== s[`${k}_cents`]);
+    const lines = moved.map((k) => `سعر ${ITEM[k]} الجديد ${amountAr(cents[k])}`);
+    if (enabled && !s.enabled && !(await confirm('تفعيل الدفع يجعل القياس والبرنامج مدفوعين لكل مشارك جديد غير مرعي من جهة. المشاركون الحاليون معفون. تفعّل؟', { lines, ok: 'فعّل الدفع' }))) return;
+    if (enabled === s.enabled && moved.length && !(await confirm(moved.length === 1 ? `${lines[0]} يسري على كل دفعة تُفتح بعد الآن` : 'السعران الجديدان يسريان على كل دفعة تُفتح بعد الآن', { lines: moved.length > 1 ? lines : [], ok: 'احفظ السعر' }))) return;
+    setErr('');
     setBusy(true);
     const r = await L('admin.payment-settings', { enabled, assessment_product: v.assessment_product, program_product: v.program_product,
       assessment_cents: cents.assessment, program_cents: cents.program, notify,
       ...(s.eco_discount_pct == null ? {} : { eco_discount_pct: Math.round(Number(v.eco)) }) });
-    setBusy(false);
+    if (!r.success) setBusy(false);   // والناجح يبقى مشغولًا حتى يُقرأ المحفوظ، فلا يُضغط الزر على القيم القديمة
     if (r.success && r.creem_check) setCheck(r.creem_check);
     const note = r.success && anyUnreachable(r.creem_check) ? '. تعذّر التحقق من Creem الآن' : '';
-    toast(r.success ? (enabled ? (r.grandfathered ? `الدفع مفعّل، وأُعفي ${r.grandfathered} مشاركًا قائمًا` : 'الدفع مفعّل') : 'حُفظت الإعدادات') + note : r.message);
+    if (!r.success && enabled === s.enabled) setErr(r.message);
+    else toast(r.success ? (enabled && !s.enabled ? (r.grandfathered ? `الدفع مفعّل، وأُعفي ${r.grandfathered} مشاركًا قائمًا` : 'الدفع مفعّل') : 'حُفظت الإعدادات') + note : r.message, !r.success && 'error');
+    if (r.success) { saved.current = true; try { await reload(); } finally { setBusy(false); } }
+  };
+  // الإيقاف وحده يُرسل: ما عُدّل في الصفحة ولم يُحفظ يبقى فيها، والأسعار المحفوظة لا تتغير
+  const stop = async () => {
+    if (!(await confirm('إيقاف الدفع؟ يدخل كل مشارك جديد القياس والبرنامج مجانًا حتى تعيد تشغيله', { danger: true, ok: 'أوقف الدفع' }))) return;
+    setBusy(true);
+    const r = await L('admin.payment-settings', { enabled: false });
+    setBusy(false);
+    toast(r.success ? 'أُوقف الدفع، ويمر الجميع مجانًا' : r.message, !r.success && 'error');
     if (r.success) reload();
   };
   const h = d.health;
   const row = (ok, label, hint) => <li className={ok ? 'ok' : 'bad'}><b>{ok ? '✓' : '✗'}</b><span>{label}</span>{hint && <small className="la-muted">{hint}</small>}</li>;
   return (
     <>
-      <Stage low plain title="الأسعار والإعدادات" back={{ label: 'المدفوعات', onClick: onBack }}
+      <Stage low plain title="الأسعار والإعدادات" back={{ label: 'المدفوعات', onClick: async () => { if (await leave()) onBack(); } }}
         say={s.enabled ? 'الدفع مفعّل' : 'الدفع مطفأ، ويمر الجميع مجانًا'}
         act={canWrite && !s.enabled && <button type="button" className="stg-go" disabled={busy} onClick={() => save(true)}>فعّل الدفع</button>}
-        act2={canWrite && s.enabled && <button type="button" className="stg-go2" disabled={busy} onClick={() => save(false)}>أوقف الدفع (يمر الجميع مجانًا)</button>} />
+        act2={canWrite && s.enabled && <button type="button" className="stg-go2" disabled={busy} onClick={stop}>أوقف الدفع (يمر الجميع مجانًا)</button>} />
       <StagePage className="pay-pg pay-set" sideLabel="الربط مع Creem" side={<>
         <h2>الربط مع <bdi>Creem</bdi></h2>
         <ul className="pay-health">
@@ -142,7 +173,14 @@ function PaySettings({ d, canWrite, reload, onBack }) {
       </div>
       <p className="la-muted small" data-moved="owner">إشعار الإدارة بكل دفعة واسترداد في «قواعد التنبيهات» بمركز البريد: سطر فوري في Slack ويدخل الملخص اليومي.{s.notify?.owner ? ' والمفتاح القديم مفتوح، فيصل معه بريد حتى يُحفظ صفاهما هناك.' : ''}</p>
         </div>
-        {canWrite && <button type="button" className="stg-do" disabled={busy} onClick={() => save(s.enabled)}>احفظ</button>}
+        {/* الزران بعد أول تعديل وحده، فيُعرف أن شيئًا لم يُحفظ بعد */}
+        {err && <ActionError message={err} />}
+        {dirty && (
+          <div className="pay-save">
+            <button type="button" className="stg-do" disabled={busy} onClick={() => save(s.enabled)}>احفظ</button>
+            <button type="button" className="stg-act quiet" disabled={busy} onClick={discard}>تجاهل التعديل</button>
+          </div>
+        )}
       </StagePage>
     </>
   );
@@ -209,6 +247,45 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
   // والرجوع من صفحة العملية يعيد القراءة: ما قُرِّر فيها لا يبقى في القائمة كما كان
   const listing = !payId;
   useEffect(() => { load(); }, [load, listing]);
+  // طلبات الرعاية التي تنتظر، لعدد تبويبها: من قراءة التبويب نفسه إن كان مفتوحًا، وتعذّرها يعني لا عدد
+  const [waiting, setWaiting] = useState(null);
+  const countReq = useCallback((r) => { if (r?.success && Array.isArray(r.requests)) setWaiting(r.requests.filter((x) => x.status === 'pending').length); }, []);
+  const inReq = tab === 'requests';
+  useEffect(() => { if (listing && !inReq) L('admin.sponsor-requests').then(countReq, () => {}); }, [listing, inReq, countReq]);
+
+  // التبويب في العنوان (?tab= للأقسام و?view= لحال العملية)، ولكل تبويب خطوة في سجل المتصفح: التحديث والرابط والرجوع تفتحه نفسه
+  const [first] = useState(raw.view);
+  const at = useRef({ q: payId ? '' : readQuery(), pay: payId });
+  const now = useRef(null);
+  now.current = { tab, view: raw.view, setF };
+  const leaveSet = useRef(null);
+  const show = (q) => {
+    const v = new URLSearchParams(q).get('view');
+    const next = payStart(q).tab;
+    setTab(next);
+    const to = PAY_VIEWS.some(([key]) => key === v) ? v : first;
+    if (next === 'payments' && to !== now.current.view) now.current.setF({ view: to });
+  };
+  const go = (q) => { at.current.q = q; if (q !== readQuery()) window.location.hash = q ? `${pathOf()}?${q}` : pathOf(); };
+  useEffect(() => {
+    if (!payId && new URLSearchParams(readQuery()).get('view')) show(readQuery());
+    const on = async () => {
+      const r = parseRoute(window.location.hash);
+      if (r.tab && r.tab !== 'payments') return;
+      const from = at.current.pay;
+      at.current.pay = r.id;
+      if (r.id) return;
+      const q = readQuery();
+      // الرجوع من صفحة العملية بزرها: القائمة كما تُركت، وعنوانها معها
+      if (from && !q) { writeQuery(at.current.q); return; }
+      if (q === at.current.q) return;
+      if (now.current.tab === 'settings' && payStart(q).tab !== 'settings' && leaveSet.current && !(await leaveSet.current())) { writeQuery('tab=settings'); return; }
+      at.current.q = q;
+      show(q);
+    };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []); // eslint-disable-line
 
   const allPay = (d?.success && d.payments) || [];
   const allEnt = (d?.success && d.entitlements) || [];
@@ -239,17 +316,18 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
 
   const reconcile = async (p) => {
     const r = await L('admin.payment-reconcile', { id: p.id });
-    toast(r.success ? `حالة Creem: ${r.status || 'غير معروفة'}` : r.message);
+    toast(r.success ? `حالة Creem: ${r.status || 'غير معروفة'}` : r.message, !r.success && 'error');
     if (r.success) load();
   };
   const revoke = async (e) => {
-    if (!(await confirm(`سحب «${ITEM[e.item]}» من ${e.participants?.full_name || 'المشارك'}؟ لا يُسترد المبلغ من هنا.`))) return;
+    if (!(await confirm(`سحب حق ${ITEM[e.item]} من ${e.participants?.full_name || 'المشارك'}؟ يتوقف الوصول حتى الدفع أو المنح من جديد. لا يُسترد المبلغ من هنا.`, { danger: true, ok: 'اسحب الحق' }))) return;
     const r = await L('admin.payment-grant', { participant_id: e.participant_id, item: e.item, revoke: true });
-    toast(r.success ? 'سُحب الحق' : r.message); if (r.success) load();
+    toast(r.success ? 'سُحب الحق' : r.message, !r.success && 'error'); if (r.success) load();
   };
 
-  const back = () => setTab('payments');
-  if (tab === 'settings') return <PaySettings d={d} canWrite={canWrite} reload={load} onBack={back} />;
+  const open = (key) => { setTab(key); go(`tab=${key}`); };
+  const back = () => { setTab('payments'); go(raw.view && raw.view !== first ? `view=${raw.view}` : ''); };
+  if (tab === 'settings') return <PaySettings d={d} canWrite={canWrite} reload={load} onBack={back} guard={leaveSet} />;
   if (tab === 'sponsors') return <Sponsors list={d.sponsors || []} onBack={back} />;
   const m = monthLine(allPay);
   const [say, versus] = monthSay(m).split('، ');
@@ -257,8 +335,8 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
   const off = !d.settings?.enabled;
   const live = allPay.filter((p) => p.mode === 'live' && p.status === 'paid');
   const tabs = PAY_VIEWS.map(([key, label]) => ({ key, label, n: count[key] }));
-  tabs.splice(4, 0, { key: 'entitlements', label: 'الحقوق' }, { key: 'requests', label: 'طلبات الرعاية' });
-  const pickTab = (key) => { if (key === 'entitlements' || key === 'requests') return setTab(key); setTab('payments'); setF({ ...f, view: key }); return undefined; };
+  tabs.splice(4, 0, { key: 'entitlements', label: 'الحقوق' }, { key: 'requests', label: 'طلبات الرعاية', ...(waiting == null ? {} : { n: waiting }) });
+  const pickTab = (key) => { if (key === 'entitlements' || key === 'requests') return open(key); setTab('payments'); setF({ ...f, view: key }); return go(`view=${key}`); };
   const setPay = (p) => setF({ ...f, view, ...p });
   const isList = tab === 'payments';
 
@@ -266,11 +344,11 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
     <>
       <Stage title="المدفوعات" num={amountOf(m.total)} unit={unitOf(m.total)} className="pay-stg"
         sub={<>{say}{versus && <>،<br />{versus}</>}{off && <><br /><em>الدفع مطفأ، ويمر الجميع مجانًا</em></>}</>}
-        act={canWrite && held.length > 0 && <button type="button" className="stg-go" onClick={() => onOpen(held[0].id)}>{heldAr(held.length)}</button>}
+        act={canWrite && !inReq && held.length > 0 && <button type="button" className="stg-go" onClick={() => onOpen(held[0].id)}>{heldAr(held.length)}</button>}
         fig={(m.total > 0 || m.beforeTotal > 0) && <MonthLine m={m} />}
         links={<>
-          <button type="button" data-page="settings" onClick={() => setTab('settings')}>الأسعار والإعدادات</button>
-          <button type="button" data-page="sponsors" onClick={() => setTab('sponsors')}>رعاية الجهات</button>
+          <button type="button" data-page="settings" onClick={() => open('settings')}>الأسعار والإعدادات</button>
+          <button type="button" data-page="sponsors" onClick={() => open('sponsors')}>رعاية الجهات</button>
           {isList && <ExportButton scope="payments" meta={{ kind: 'PAY', title: 'عمليات الدفع', sheet: 'العمليات', file: 'Payments' }} columns={PAY_COLS} all={allPay} filtered={rows} noun="عملية" />}
           {tab === 'entitlements' && <ExportButton scope="entitlements" meta={{ kind: 'ENT', title: 'الحقوق', sheet: 'الحقوق', file: 'Entitlements' }} columns={ENT_COLS} all={allEnt} filtered={ents} noun="حق" />}
         </>}
@@ -288,7 +366,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
 
             {view === 'held' && live.length > 0 && (
               <section className="stg-sec">
-                <div className="stg-h"><h2>آخر ما دُفع</h2><button type="button" className="stg-act" onClick={() => setF({ ...f, view: 'paid' })}>اعرض الكل</button></div>
+                <div className="stg-h"><h2>آخر ما دُفع</h2><button type="button" className="stg-act" onClick={() => pickTab('paid')}>اعرض الكل</button></div>
                 <PayRows rows={sortRows(live, PAY_SORTS, '-at').slice(0, 4)} view="paid" onOpen={onOpen} />
               </section>
             )}
@@ -334,7 +412,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
                   <div className="stg-n"><button type="button" className="stg-open" onClick={() => onPerson?.(e.participant_id)}>{e.participants?.full_name || e.participants?.email || 'بلا اسم'}</button><small><bdi dir="ltr">{e.participants?.email}</bdi></small></div>
                   <div className="stg-m">{ITEM[e.item]}<small>{SRC[e.source] || e.source}{e.granted_by && e.source === 'admin' && <>، <bdi dir="ltr">{e.granted_by}</bdi></>}</small></div>
                   <div className="pay-end">
-                    {e.revoked_at ? <span className="stg-late">مسحوب</span> : canWrite ? <button type="button" className="stg-act" onClick={() => revoke(e)}>اسحبه</button> : <span className="stg-m">ساري</span>}
+                    {e.revoked_at ? <span className="stg-late">مسحوب</span> : canWrite ? <button type="button" className="stg-act quiet" onClick={() => revoke(e)}>اسحبه</button> : <span className="stg-m">ساري</span>}
                     <time className="stg-m" dateTime={e.created_at}>{relDate(e.created_at)}</time>
                   </div>
                 </li>
@@ -345,7 +423,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
           </>
         )}
 
-        {tab === 'requests' && <SponsorRequests canWrite={canWrite} onPerson={onPerson} onChange={load} startOrg={start.org} startPick={!!start.pick} />}
+        {tab === 'requests' && <SponsorRequests canWrite={canWrite} onPerson={onPerson} onChange={load} onRead={countReq} startOrg={start.org} startPick={!!start.pick} />}
       </StagePage>
     </>
   );
@@ -465,8 +543,8 @@ export const inactiveOrgName = (requests, id) => {
   return `${r ? (r.organization_name || r.participants.organization_name) : 'جهة غير نشطة'} (غير نشطة)`;
 };
 export const reqOrgOf = (x) => x.organization_id || x.participants?.organization_id || null;
-export function SponsorRequests({ canWrite, onPerson, onChange, startOrg = '', startPick = false }) {
-  const { toast, confirm } = useUI();
+export function SponsorRequests({ canWrite, onPerson, onChange, onRead, startOrg = '', startPick = false }) {
+  const { toast, confirm, prompt } = useUI();
   const [d, setD] = useState(null);
   const [org, setOrg] = useState(startOrg);
   const [pick, setPick] = useState({});
@@ -474,10 +552,10 @@ export function SponsorRequests({ canWrite, onPerson, onChange, startOrg = '', s
   const [open, setOpen] = useState(null);
   // قرار واحد لعدة طلبات من جهة واحدة (sponsor-bulk.js). startPick: من زر «ثبّت المعلقين» في صفحة الجهة بعد تمديد عقدها
   const [picked, setPicked] = useState([]);
-  const load = useCallback(async () => { const r = await L('admin.sponsor-requests'); setD(r); return r; }, []);
+  const load = useCallback(async () => { const r = await L('admin.sponsor-requests'); setD(r); onRead?.(r); return r; }, [onRead]);
   useEffect(() => { load().then((r) => { if (startPick && startOrg && r?.success) setPicked(heldOf(r.requests, startOrg)); }); }, [load, startPick, startOrg]);
   if (!d) return <Spinner />;
-  if (!d.success) return <p className="la-err">{d.message}</p>;
+  if (!d.success) return <LoadError message={d.message} onRetry={load} />;
   const list = d.requests.filter((x) => (all || x.status === 'pending') && (!org || reqOrgOf(x) === org));
   // ما حُسم أو أُخفي بالتصفية لا يبقى محددًا
   const chosen = canWrite ? list.filter((x) => picked.includes(x.id) && canPick(x)) : [];
@@ -496,13 +574,15 @@ export function SponsorRequests({ canWrite, onPerson, onChange, startOrg = '', s
       reason = given;
     } else if (approve) {
       const org = d.orgs.find((o) => o.id === orgId);
-      if (!org || !(await confirm(`ربط ${x.participants?.full_name} برعاية «${org.name}» وإعفاؤه من الرسوم؟`))) return;
+      if (!org || !(await confirm(`ربط ${x.participants?.full_name} برعاية «${org.name}» وإعفاؤه من الرسوم؟`, { ok: 'اربطه وأعفه' }))) return;
     } else {
-      reason = window.prompt('سبب الرفض (يصل المشارك، اختياري)') ?? null;
+      const who = x.participants?.full_name || 'المشارك';
+      reason = held ? await prompt(`رفض طلب ${who} وتركه للدفع الفردي؟ يصله السبب إن كتبته`, '', { danger: true, ok: 'دفع فردي' })
+        : await prompt(`رفض طلب ${who}؟ يصله السبب إن كتبته`, '', { danger: true, ok: 'ارفض الطلب' });
       if (reason === null) return;
     }
     const r = await L('admin.sponsor-decide', { id: x.id, approve, organization_id: orgId, reason });
-    toast(r.success ? (approve ? [x.exception ? 'قُبل استثناءً وأُعفي' : 'رُبط بجهته وأُعفي', stayNote(r)].filter(Boolean).join('. ') : 'رُفض الطلب') : r.message);
+    toast(r.success ? (approve ? [x.exception ? 'قُبل استثناءً وأُعفي' : 'رُبط بجهته وأُعفي', stayNote(r)].filter(Boolean).join('. ') : 'رُفض الطلب') : r.message, !r.success && 'error');
     if (r.success) { setOpen(null); load(); onChange?.(); window.dispatchEvent(new Event('leaders:sponsor-decided')); }
   };
   return (
@@ -550,8 +630,8 @@ export function SponsorRequests({ canWrite, onPerson, onChange, startOrg = '', s
 }
 
 // بطاقة في ملف المشارك: حقوقه ومنحها أو سحبها
-export function PersonAccess({ participantId, canWrite }) {
-  const { toast } = useUI();
+export function PersonAccess({ participantId, canWrite, name = '' }) {
+  const { toast, confirm } = useUI();
   const [d, setD] = useState(null);
   // حقوق هذا المشارك وحده (admin-core-12)، لا لوحة المدفوعات كلها
   const load = useCallback(async () => setD(await L('admin.payments', { participant_id: participantId })), [participantId]);
@@ -564,8 +644,9 @@ export function PersonAccess({ participantId, canWrite }) {
   const mine = d.entitlements.filter((e) => e.participant_id === participantId && !e.revoked_at);
   const has = (i) => mine.find((e) => e.item === i);
   const grant = async (item) => {
+    if (!(await confirm(`منح ${name || 'هذا المشارك'} «${ITEM[item]}» دون دفع؟`, { ok: 'امنح', lines: ['السحب من صفحة المدفوعات، تبويب الحقوق'] }))) return;
     const r = await L('admin.payment-grant', { participant_id: participantId, item, note: 'منحة من ملف المشارك' });
-    toast(r.success ? 'مُنح الحق' : r.message); if (r.success) load();
+    toast(r.success ? 'مُنح الحق' : r.message, !r.success && 'error'); if (r.success) load();
   };
   return (
     <div className="pay-person">

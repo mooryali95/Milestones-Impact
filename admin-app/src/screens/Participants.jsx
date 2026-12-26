@@ -13,7 +13,7 @@ import { countryName, countryOptions, employerOf } from '../../../supabase/funct
 import {
   date, DIM, DIMS, isSuperAdmin, L, LVL, STATUS, SUB_ST, trackOfPlacements,
 } from '../leaders.js';
-import { Empty, NoMatch, Spinner, StatusChip, useUI, useWide } from '../ui.jsx';
+import { ActionError, Empty, NoMatch, Spinner, StatusChip, useUI, useWide } from '../ui.jsx';
 import { Stage, StagePage } from '../Stage.jsx';
 import { Gains, PersonHead, PersonSide, PersonSummary, resultHidden } from './PersonStage.jsx';
 import { FinalEvalCard } from './FinalEval.jsx';
@@ -25,7 +25,7 @@ import { ParticipantsExportDialog } from '../ParticipantsExport.jsx';
 import { narrowOf } from '../exports.js';
 import { INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
-import { applyFilters, presetCounts, sortRows } from '../filters.js';
+import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js';
 import { phoneMatches } from '../../../supabase/functions/leaders-api/search-text.js';
 import { Submission } from './Handbook.jsx';
 import { ExpertAssign } from './ExpertMatch.jsx';
@@ -48,7 +48,7 @@ import BulkApprove from './BulkApprove.jsx';
 import DupCompare from './DupCompare.jsx';
 import { SEND_HREF, seedBroadcast } from '../broadcast-seed.js';
 import { BROADCAST_MAX } from '../../../supabase/functions/leaders-api/broadcast.js';
-import { readQuery, writeQuery } from '../route.js';
+import { formatRoute, readQuery, writeQuery } from '../route.js';
 import { actOf, isProvisional, nowOf, stationOf, STATIONS, statusAr } from '../people-line.js';
 import { colsClass, OPTIONAL_COLS, readCols, writeCols } from '../pt-columns.js';
 import { keepSpot, markPersonCursor, openFromList, personQueueFor, position, queueLabel, takeSpot } from '../review-queue.js';
@@ -56,6 +56,7 @@ import { useQueueKeys } from '../QueueNav.jsx';
 import { MASTERY as LAB_MASTERY } from '../../../supabase/functions/leaders-api/lab.js';
 import { EFFORT_AR } from '../../../supabase/functions/leaders-api/answer-review.js';
 import { ONBOARDING_AR, ONBOARDING_STEPS, STUCK_STEPS as STUCK } from '../../../supabase/functions/leaders-api/onboarding.js';
+import { pipelineStage, STUCK_STAGES } from '../../../supabase/functions/leaders-api/insight.js';
 import { yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 const SCOPE = { project: 'مشروع', program: 'برنامج', portfolio: 'محفظة' };
@@ -95,10 +96,10 @@ const effortOf = (p) => (isProvisional(p) ? undefined : p.effort?.level);
 const isIdle = (p, now = Date.now()) => ACTIVE.includes(p.status) && (!seenAt(p) || now - Date.parse(seenAt(p)) > 14 * DAY);
 const PRESETS = [
   // ما ينتظر قرار الإدارة أيًّا كان (waiting من whereNow في الخادم)
-  { key: 'needs', label: 'يحتاجونك', main: true, test: (p) => actOf(p) === 'review' },
+  { key: 'needs', label: 'ينتظرون قرارك', main: true, test: (p) => actOf(p) === 'review' },
   { key: 'approval', label: 'بانتظار الاعتماد', main: true, test: (p) => p.status === 'pending_approval' },
   // متعثر قبل الاعتماد: لم يكمل ملفه، أو لم يبدأ القياس، أو بدأه ولم يسلّمه (onboarding من الخادم، onboarding.js)
-  { key: 'stuck', label: 'لم يكمل التسجيل', main: true, test: (p) => STUCK.includes(p.onboarding?.step) },
+  { key: 'stuck', label: 'لم يكمل التسجيل', main: true, test: (p) => STUCK_STAGES.includes(pipelineStage(p)) },
   // وسم المستعجل من مؤشر الجهد المحفوظ على القياس (assessments.effort)، وطلب الإعادة القائم من القياس الملغى نفسه
   { key: 'rushed', label: 'أجابوا باستعجال', test: (p) => effortOf(p) === 'low' },
   { key: 'retake', label: 'طُلبت منهم الإعادة', test: (p) => !!p.retake },
@@ -258,6 +259,11 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   // «بانتظار» يُخفى إن لم ينتظر أحد من الظاهرين شيئًا (البيانات صحيحة، والعمود الفارغ ضجيج)؛ الفرز به يبقى
   const showWaiting = shown.some((p) => p.waiting?.who);
   const nCols = (canWrite ? 1 : 0) + 1 + 1 + 1 + 1 + 1 + DIMS.length + 1 + 1;
+  // بحث بلا نتيجة داخل تبويب أو تصفية: قد يكون الشخص خارجها، فيُقال كم يطابق في القائمة كلها ويُفتح بحثه فيها
+  const qText = (f.q || '').trim();
+  const narrowed = !!qText && isFiltered({ ...f, q: '' });
+  const found = narrowed && !shown.length ? applyFilters(visibleBase(everyone, ''), spec, { q: f.q }).length : 0;
+  const toSearch = () => requestAnimationFrame(() => document.querySelector('.flt-search input')?.focus());
   const outside = pickedOutside(picked, shown);
   const narrow = () => setPicked((s) => new Set(shown.filter((p) => s.has(p.id)).map((p) => p.id)));
   // roving tabindex: صف واحد في التبويب، والأسهم تنقل بين الصفوف، وEnter يفتح
@@ -307,7 +313,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     // الهدف باسمه في التأكيد، فلا يُنقل أحد إلى جهة غير المقصودة
     const target = moveTo === 'none' ? 'فكّ ارتباطهم بأي جهة' : `«${orgs.find((o) => o.id === moveTo)?.name || 'الجهة المختارة'}»`;
     const off = outside ? ` (منهم ${outside} خارج القائمة الظاهرة)` : '';
-    if (!(await confirm(moveTo === 'none' ? `${target} لـ${participantsAr(picked.size)}${off}؟` : `نقل ${participantsAr(picked.size)}${off} إلى ${target}؟`))) return;
+    if (!(await confirm(moveTo === 'none' ? `${target} لـ${participantsAr(picked.size)}${off}؟` : `نقل ${participantsAr(picked.size)}${off} إلى ${target}؟`, { ok: picked.size === 1 ? 'انقل' : 'انقلهم' }))) return;
     const r = await assignOrgGuarded({ participant_ids: [...picked], organization_id: moveTo === 'none' ? null : moveTo }, confirm);
     await tellOrgMove(r, { toast, confirm });
     if (r.success) { setPicked(new Set()); setMoveTo(''); }
@@ -327,9 +333,9 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const pickedPending = all.filter((p) => picked.has(p.id) && p.status === 'pending_approval').map((p) => p.id);
   const shownPending = shown.filter((p) => p.status === 'pending_approval').map((p) => p.id);
   const askRetake = async () => {
-    if (!(await confirm(`طلب إعادة القياس من ${participantsAr(pickedRetake)}؟ يُلغى قياسهم الحالي، وتظهر لكل منهم بطاقة في الموقع ويصله بريد يطلب الإعادة بتأنٍّ.`, { danger: true }))) return;
+    if (!(await confirm(`طلب إعادة القياس من ${participantsAr(pickedRetake)}؟ يُلغى قياسهم الحالي، وتظهر لكل منهم بطاقة في الموقع ويصله بريد يطلب الإعادة بتأنٍّ.`, { danger: true, ok: 'اطلب الإعادة' }))) return;
     const r = await L('admin.reset-assessment', { participant_ids: all.filter((p) => picked.has(p.id) && p.can_retake).map((p) => p.id) });
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast(`طُلبت الإعادة من ${r.done}${r.skipped ? `، وتُخطّي ${r.skipped}` : ''}`);
     setPicked(new Set()); load();
   };
@@ -432,19 +438,25 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
         <tbody>
           {!list ? <tr className="loading-row"><td colSpan={nCols}><Spinner /></td></tr>
             : error ? <tr><td colSpan={nCols}><div className="la-err">{error} <button className="btn-sm ghost" onClick={() => load(lastQ.current)}>حاول مرة أخرى</button></div></td></tr>
-              : !shown.length ? <tr><td colSpan={nCols}>{all.length ? <NoMatch what="مشاركين" /> : <Empty title="لا مشاركين بعد" hint="يظهر هنا كل من يسجل من رابط جهته، ومن تضيفه أنت.">{canWrite && <><button className="btn-sm ghost" type="button" onClick={() => setImporting(true)}>أضف مشاركين من قائمة</button><button className="btn-sm ghost" type="button" onClick={() => setAdding(true)}>أضف مشاركًا واحدًا</button></>}</Empty>}</td></tr>
+              : !shown.length ? <tr><td colSpan={nCols}>{all.length && qText ? (
+                <Empty compact title="لا مشاركين لهذه الفلاتر" hint={!narrowed ? 'جرّب اسمًا أقصر، أو بريدًا، أو رقم جوال.' : found ? `${participantsAr(found)} بهذا البحث خارج ما يُعرض الآن.` : 'ولا أحد بهذا البحث في القائمة كلها.'}>
+                  {found > 0 && <button className="btn-sm primary" type="button" onClick={() => { replaceF(Object.fromEntries(KEYS.map((k) => [k, k === 'q' || k === 'sort' ? f[k] || '' : '']))); toSearch(); }}>ابحث في الكل ({counts['']})</button>}
+                  <button className="btn-sm ghost" type="button" onClick={() => { setF({ q: '' }); toSearch(); }}>امسح البحث</button>
+                </Empty>
+              ) : all.length ? <NoMatch what="مشاركين" /> : <Empty title="لا مشاركين بعد" hint="يظهر هنا كل من يسجل من رابط جهته، ومن تضيفه أنت.">{canWrite && <><button className="btn-sm ghost" type="button" onClick={() => setImporting(true)}>أضف مشاركين من قائمة</button><button className="btn-sm ghost" type="button" onClick={() => setAdding(true)}>أضف مشاركًا واحدًا</button></>}</Empty>}</td></tr>
                 : drawn.map((p, i) => {
                   const og = orgOf(p);
                   const code = trackOfPlacements(p.placements);
                   const at = nowOf(p);
                   const act = actOf(p);
                   const early = isProvisional(p);   // مستواه مبدئي: لا تُقال جدية إجابته هنا، فقارئ إثباته لا يراها قبل قراءته
-                  const extra = [early && ['', PROVISIONAL_STATUS_AR, 'بدأ رحلته، ويثبت مستواه من عمله'], effortOf(p) === 'low' && ['bad', 'مستعجل', p.effort.note], effortOf(p) === 'watch' && ['warn', 'يُراجع', p.effort.note],
+                  const extra = [early && ['', PROVISIONAL_STATUS_AR, 'بدأ رحلته، ويثبت مستواه من عمله'], effortOf(p) === 'low' && ['bad', EFFORT_AR.low, p.effort.note], effortOf(p) === 'watch' && ['warn', 'يُراجع', p.effort.note],
                     p.retake && ['', 'طُلبت الإعادة', `طُلبت الإعادة ${date(p.retake.requested_at)}، ولم يسلّم قياسًا جديدًا بعد`]].filter(Boolean);
                   return (
                     <tr key={p.id} data-pid={p.id} data-i={i} tabIndex={i === roveAt ? 0 : -1} style={{ cursor: 'pointer' }} onClick={() => open(p.id)} onFocus={(e) => { if (e.target === e.currentTarget) setRove(i); }} onKeyDown={(e) => rowKey(e, i, p.id)}>
                       {canWrite && <td className="col-pick" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`تحديد ${p.full_name}`} checked={picked.has(p.id)} onChange={() => toggle(p.id)} /></td>}
-                      <td className="col-name"><b title={compact ? p.email : undefined}>{p.full_name}</b>{p.is_test && <> <span className="la-chip" title="حساب اختبار داخلي: خارج الإحصاءات">اختبار</span></>}{p.merged_into && <> <span className="la-chip" data-testid="merged-badge" title="مدموج في حساب آخر للشخص نفسه: خارج أرقام الجهة وتصديرها">مدموج</span></>}{isMaybeDup(p) && <> <button type="button" className="la-chip warn" data-testid="dup-badge" title="اسم مطابق في الجهة والدفعة نفسيهما: قارن" onClick={(e) => { e.stopPropagation(); compareOf(p); }}>قد يكون مكررًا · قارن</button></>}
+                      <td className="col-name"><b title={compact ? p.email : undefined}>{/* رابط حقيقي: يُفتح في تبويب جديد ويُنسخ، والنقر العادي للصف كله */}
+                        <a href={formatRoute({ ctx: 'leaders', tab: 'participants', id: p.id })} tabIndex={-1} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) e.stopPropagation(); else e.preventDefault(); }}>{p.full_name}</a></b>{p.is_test && <> <span className="la-chip" title="حساب اختبار داخلي: خارج الإحصاءات">اختبار</span></>}{p.merged_into && <> <span className="la-chip" data-testid="merged-badge" title="مدموج في حساب آخر للشخص نفسه: خارج أرقام الجهة وتصديرها">مدموج</span></>}{isMaybeDup(p) && <> <button type="button" className="la-chip warn" data-testid="dup-badge" title="اسم مطابق في الجهة والدفعة نفسيهما: قارن" onClick={(e) => { e.stopPropagation(); compareOf(p); }}>قد يكون مكررًا · قارن</button></>}
                         {' '}<small className="pl-org" title={p.job_title || undefined}>{og ? og.name : p.organization_name || 'بلا جهة'}</small>
                         {/* وُجد ببريده أو برقمه: يظهر تحت الاسم، فيُعرف لماذا ظهر الصف */}
                         {mailHit(f.q, p.email) && !cols.email && <small dir="ltr">{p.email}</small>}
@@ -495,7 +507,7 @@ function PersonDanger({ p, onDeleted, erasurePending = false }) {
   useEffect(() => { if (open && !impact) L('admin.participant-impact', { participant_id: p.id }).then(setImpact); }, [open, impact, p.id]);
   const remove = async () => {
     const r = await L('admin.participant-delete', { participant_id: p.id, confirm_email: typed });
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     // ما بقي عليه في نافذة لا تختفي وحدها: فيها العنوان الوحيد الباقي لإرسال التأكيد يدويًّا
     const follow = deleteFollowUp(r);
     if (follow) await confirm(follow, { ok: 'فهمت' }); else toast('حُذف المشارك');
@@ -566,6 +578,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const [status, setStatus] = useState('');
   const [levels, setLevels] = useState({});
   const [notes, setNotes] = useState({});
+  const [approveErr, setApproveErr] = useState('');   // تعذّر الاعتماد: يبقى تحت البطاقة حتى المحاولة التالية أو تغيير المكتوب
   const [sub, setSub] = useState(null);
   const [editing, setEditing] = useState(false);
   const [linkWith, setLinkWith] = useState('');   // جوال لحساب قائم عند التعديل: يُقترح ربطه (can_link)
@@ -611,7 +624,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const currentLevel = (d) => prof?.dimensions?.find((y) => y.dimension === d)?.level || res(d)?.evaluation?.level || null;
   const act = async (action, body, ok) => {
     const d = await L(action, body);
-    toast(d.success ? ok : d.message);
+    toast(d.success ? ok : d.message, !d.success && 'error');
     if (d.success) load();
     return d;
   };
@@ -620,13 +633,17 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const blocker = approveBlocker(DIMS, { levels, notes, currentLevel, dimName: (d) => DIM[d] });
   const approve = async (next = false) => {
     if (blocker) return toast(blocker.text);
-    if (!(await confirm('اعتماد المسار وإبلاغ المشارك بالبريد؟'))) return;
-    const d = await act('admin.approve', { participant_id: p.id, levels, notes }, 'اعتُمد المسار وأُبلغ المشارك');
+    if (!(await confirm(`اعتماد مستويات ${p.full_name}؟`, { ok: 'اعتمد', lines: [...DIMS.map((d) => `${DIM[d]}: ${LVL[levels[d]]}`), 'يصل المشارك بريد، وتُفتح مراحله.'] }))) return;
+    setApproveErr('');
+    const d = await L('admin.approve', { participant_id: p.id, levels, notes });
+    if (!d.success) return setApproveErr(d.message || 'تعذّر الاتصال، حاول مرة أخرى');
+    toast('اعتُمد المسار وأُبلغ المشارك');
+    load();
     // «اعتمد وانتقل للتالي»: في مراجعة متتالية يفتح التالي في القائمة بعد نجاح الاعتماد
-    if (d.success && next && pos?.next) navTo(pos.next);
+    if (next && pos?.next) navTo(pos.next);
   };
   const reset = async () => {
-    if (!(await confirm('يُلغى القياس الحالي ويعيده المشارك من البداية، وتظهر له بطاقة في الموقع ويصله بريد يطلب الإعادة. ' + (prof?.provisional ? 'رحلته تبقى مفتوحة وما كتبه محفوظ، ويثبت مستواه من عمله.' : 'المستوى المعتمد يبقى حتى تعتمد غيره.') + ' متابعة؟', { danger: true }))) return;
+    if (!(await confirm(`إعادة قياس ${p.full_name}؟ يُلغى القياس الحالي ويعيده المشارك من البداية، وتظهر له بطاقة في الموقع ويصله بريد يطلب الإعادة. ` + (prof?.provisional ? 'رحلته تبقى مفتوحة وما كتبه محفوظ، ويثبت مستواه من عمله.' : 'المستوى المعتمد يبقى حتى تعتمد غيره.'), { danger: true, ok: 'اطلب الإعادة' }))) return;
     act('admin.reset-assessment', { participant_id: p.id }, 'طُلبت الإعادة وأُبلغ المشارك');
   };
   // تصفير المبادرة المؤرشف (قرار المالك 2026-11-30): للمدير العام، بكتابة اسم المشارك. نسخة كاملة تُحفظ قبل الحذف،
@@ -634,7 +651,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const resetInitiative = async () => {
     const name = await prompt(`تصفير مبادرة ${p.full_name}: تُحفظ نسخة كاملة منها في الأرشيف، ثم تُفرَّغ البطاقة وفصول الوثيقة وروابط المشاركة، ويبدأها من جديد. نقاطه وبقية رحلته لا تتغير.\nاكتب اسمه كما هو للتأكيد:`);
     if (name === null) return;
-    if (String(name).trim() !== String(p.full_name || '').trim()) return toast('الاسم لا يطابق، فلم يُصفَّر شيء');
+    if (String(name).trim() !== String(p.full_name || '').trim()) return toast('الاسم لا يطابق، فلم يُصفَّر شيء', 'error');
     act('admin.capstone-reset', { participant_id: p.id, confirm_name: name }, 'صُفّرت المبادرة وحُفظ أرشيفها');
   };
   // مراجعة بند: الإرجاع بملاحظة للمشارك، والتجاوز اليدوي لبند يحسمه دليله بسبب يأتي مكتوبًا (PersonJourney.jsx)
@@ -654,7 +671,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   // الملفات الخاصة تُفتح بطلب صريح يُسجَّل في السجل، للمدير وحده (الخادم يرفض غيره)
   const evidence = async (path) => {
     const d = await L('admin.evidence-url', { participant_id: p.id, path });
-    if (d.success) window.open(d.url, '_blank', 'noopener'); else toast(d.message);
+    if (d.success) window.open(d.url, '_blank', 'noopener'); else toast(d.message, 'error');
   };
   // تغيير الحالة بتأكيد يسمي أثره (تدقيق الجاهزية admin-core-9): الانسحاب قبل فتح أول باب يرد مقعد الراعي
   // ولا تعيده إعادة الحالة (admin.ts setStatus)، والإيقاف يمنعه من الدخول (participant.ts)
@@ -679,7 +696,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
     const c = (cohorts || []).find((x) => x.id === cohortTo);
     // دفعة الأفراد: النقل اليدوي يتجاوز سعتها عمدًا (cohortEnroll)، فيُنبَّه المدير حين تمتلئ. ودفعة الجهة حدها مقاعد عقدها على الخادم
     const full = !c?.organization_id && c?.capacity != null && Number(c.enrolled || 0) >= Number(c.capacity) ? ` تنبيه: الدفعة ممتلئة (${c.enrolled} من ${c.capacity})، والنقل اليدوي يتجاوز سعتها.` : '';
-    if (!asksOrg(c, [p.id], () => p.organization_id || null) && !(await confirm(`نقل ${p.full_name} إلى دفعة «${c?.name}»؟ يخرج من دفعته الحالية.${full}`))) return;
+    if (!asksOrg(c, [p.id], () => p.organization_id || null) && !(await confirm(`نقل ${p.full_name} إلى دفعة «${c?.name}»؟ يخرج من دفعته الحالية.${full}`, { ok: 'انقل' }))) return;
     const d = await enrollCohort({ cohort_id: cohortTo, participant_ids: [p.id] }, confirm);
     await tellEnroll(d, c?.name, { toast, confirm });
     if (movedAny(d)) { setCohortTo(''); load(); }
@@ -754,9 +771,10 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
                   {!seenAt(p) ? ' لم يدخل بعد التسجيل.' : <> آخر نشاط {date(seenAt(p))}.</>}
                 </p>
               )}
-          <LevelCard prof={prof} proof={r.level_proof} personId={p.id} latest={latest} model={r.placement_model} effort={r.effort} canWrite={canWrite} levels={levels} setLevels={setLevels}
-            notes={notes} setNotes={setNotes} currentLevel={currentLevel} blocker={blocker} onApprove={() => approve(false)}
+          <LevelCard prof={prof} proof={r.level_proof} personId={p.id} latest={latest} model={r.placement_model} effort={r.effort} canWrite={canWrite} levels={levels} setLevels={(v) => { setApproveErr(''); setLevels(v); }}
+            notes={notes} setNotes={(v) => { setApproveErr(''); setNotes(v); }} currentLevel={currentLevel} blocker={blocker} onApprove={() => approve(false)}
             onApproveNext={pos?.next ? () => approve(true) : null} onAnswers={canWrite ? openAnswers : null} />
+            <ActionError lead="لم يُحفظ الاعتماد" message={approveErr} />
             {latest && !resultHidden(r) && <Gains id={p.id} latest={latest} />}
             <div id="pf-final" tabIndex={-1}>{resultHidden(r) && !finalShown
               ? <section className="la-card" data-testid="pf-final-folded"><div className="la-row between"><span className="la-muted">تقييمه الختامي مطوي حتى تُقرأ إجابته، ففيه نتيجة قياسه.</span><button type="button" className="la-link" aria-expanded={false} onClick={() => setFinalShown(true)}>اعرض التقييم</button></div></section>
@@ -858,13 +876,13 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
                         <option value="">نقل إلى دفعة أخرى (استثناء)…</option>
                         {cohorts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                       </select>
-                      <button className="btn-sm ghost" disabled={!cohortTo} onClick={enroll}>انقله</button>
+                      {cohortTo && <button className="btn-sm ghost" onClick={enroll}>انقله إلى «{cohorts.find((c) => c.id === cohortTo)?.name}»</button>}
                     </span>
                   )}
                 </dd>
                 {/* D05: لا إصدار يدويًا؛ تصدر من اعتماد التقييم الختامي بقرار اجتاز أو اجتاز بملاحظات */}
                 <dt>الشهادة</dt><dd>تصدر آليًا عند اعتماد التقييم الختامي بقرار «اجتاز» أو «اجتاز بملاحظات»</dd>
-                <dt>الدفع</dt><dd><PersonAccess participantId={p.id} canWrite={canWrite} /></dd>
+                <dt>الدفع</dt><dd><PersonAccess participantId={p.id} name={p.full_name} canWrite={canWrite} /></dd>
               </dl>
               {p.bio && <p className="la-bio">{p.bio}</p>}
             </section>
@@ -875,7 +893,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
                   <select aria-label="الحالة" value={status} onChange={(e) => setStatus(e.target.value)}>
                     {Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{k === p.status ? statusNow : l}</option>)}
                   </select>
-                  <button className="btn-sm ghost" disabled={status === p.status} onClick={changeStatus}>تغيير الحالة</button>
+                  {status !== p.status && <button className="btn-sm ghost" onClick={changeStatus}>تغيير الحالة إلى «{STATUS[status] || status}»</button>}
                 </div>
               </section>
             )}
@@ -885,7 +903,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
 
           {panel('log', <>
             {!erasure?.request && <ErasureLogLine last={erasure?.last} />}
-            <Observations participantId={p.id} list={r.observations} canWrite={canWrite} onChanged={load} />
+            <Observations participantId={p.id} name={p.full_name} list={r.observations} canWrite={canWrite} onChanged={load} />
             <FullTimeline participantId={p.id} />
           </>)}
         </div>

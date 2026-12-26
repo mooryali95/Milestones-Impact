@@ -59,7 +59,7 @@ export default function CapStage({ list, view, tabs, onTab, onOldest, onLate, li
   return (
     <Stage title="المبادرات" className="cap-stg" links={links} say={n ? mineAr(n) : 'لا مبادرة تنتظر قرارك الآن'}
       sub={n ? <>{late > 0 && <><button type="button" className="cap-late" onClick={onLate}>{lateAr(late, n)}</button>{oldest && n > 1 ? '، وأقدمها ' : '، '}</>}{!late && oldest && (n > 1 ? 'أقدمها ' : '')}{oldest && sinceAr(oldest.days)}</>
-        : turns.experts > 0 ? `${countAr(turns.experts, 'واحدة عند الخبراء', 'اثنتان عند الخبراء', 'عند الخبراء', 'عند الخبراء')}، وتصلك إن تأخروا` : 'كل ما قُدّم قُيّم'}
+        : turns.experts > 0 ? `${countAr(turns.experts, 'واحدة عند المراجعين', 'اثنتان عند المراجعين', 'عند المراجعين', 'عند المراجعين')}، وتصلك إن تأخروا` : 'كل ما قُدّم قُيّم'}
       act={oldest && <button type="button" className="stg-go" onClick={() => onOldest(oldest.id)}>{readOnly ? 'اقرأ الأقدم' : 'ابدأ بالأقدم'}</button>}
       fig={<River steps={riverSteps(stages)} />} tabs={tabs} on={TURN_KEYS.includes(view) || view === 'all' ? view : ''} onTab={onTab} tabsLabel="المبادرات بحسب من عنده الآن" />
   );

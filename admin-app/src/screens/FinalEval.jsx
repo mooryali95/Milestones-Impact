@@ -6,7 +6,8 @@
 // • FinalConfig: إعداد البرنامج (الأوزان، طريقة القياس النهائي، قواعد التغطية، حدود القرار، الاعتماد واللجنة).
 import React, { useCallback, useEffect, useState } from 'react';
 import { dateTime as when, L, withRunningReason } from '../leaders.js';
-import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
+import { ActionError, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
+import { useSessionDraft } from '../session-draft.js';
 import { VERSION_FLOW_AR, CONTINUOUS_SOURCE_AR, KATON_ENABLED, METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { FINAL_APPROVAL_AR, FINAL_COMPONENT_AR, FINAL_DECISION_AR, FINAL_MEASURE_AR, FINAL_STATUS_AR, finalApproveConfirm, finalConfig, finalFlowAr, NOTES_REQUIRED, scoreRangeError, voteNoticeAr } from '../../../supabase/functions/leaders-api/logic.js';
 
@@ -14,16 +15,27 @@ const DEC_CHIP = { pass: 'ok', pass_notes: 'ok', extend: 'warn', fail: 'bad' };
 
 // نص الخادم حين لا تقييم (final.ts: Fail('لا تقييم', 404))
 const FINAL_NONE_AR = 'لا تقييم';
+const NO_ADJUST = Object.freeze({ components: {} });
+const FINAL_LEAD = { 'admin.final-eval-save': 'لم يُحفظ', 'admin.final-eval-vote': 'لم يُسجَّل القرار', 'admin.final-eval-reopen': 'لم يُفتح' };
 export function FinalEvalCard({ participantId, canWrite }) {
   const { toast, prompt, confirm } = useUI();
   const [d, setD] = useState(null);
-  const [adj, setAdj] = useState({ components: {} });
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);   // { lead, message }: ما لم يتم، يبقى بجوار الأزرار حتى المحاولة التالية أو تغيير المكتوب
   const load = useCallback(async () => {
     const r = await L('admin.final-eval', { participant_id: participantId });
-    setD(r);
-    if (r.success) setAdj(r.record?.adjust || { components: {} });
+    setD({ ...r, of: participantId });
+    return r;
   }, [participantId]);
+  // التعديلات مسودة باسم المشارك ما دام التقييم مسودة: الانتقال إلى تبويب آخر أو تعذّر الرفع لا يمحوها. والمرفوع والمعتمد من الخادم وحده
+  const saved = d?.record?.adjust || NO_ADJUST;
+  const drafting = !!d?.live && canWrite && d.of === participantId && !['pending', 'approved'].includes(d.record?.status);
+  // المسودة تحمل المحفوظ الذي بُنيت عليه (base): إن حُفظ غيره بعدها ظهر المحفوظ، وتُستعاد المسودة باختيار صريح لا بصمت
+  const base = JSON.stringify(saved);
+  const [draft, setDraft, { clear, restored, on }] = useSessionDraft(drafting ? `final.${participantId}` : null, { base, adj: saved });
+  const older = drafting && on && draft.base !== base;
+  const adj = older ? saved : draft.adj;
+  const setAdj = (v) => { setErr(null); setDraft({ base, adj: v }); };
   useEffect(() => { load(); }, [load]);
   if (!d) return <Spinner />;
   // «لا تقييم» أو الحساب التجريبي (لا يُقيَّم ختاميًا) حالة فارغة لا خطأ: سطر رمادي محايد. وما سواها خطأ برسالة دائمًا
@@ -41,18 +53,21 @@ export function FinalEvalCard({ participantId, canWrite }) {
       <p className="la-empty-note" role="status" data-testid="final-eval-hidden">{METRIC_TIP_AR.hidden}</p>
     </section>
   );
-  const locked = !canWrite || status === 'approved' || status === 'pending';
+  const locked = !canWrite || status === 'approved' || status === 'pending' || older;   // older: يختار أولًا بين المحفوظ ومسودته
   const setComp = (k, f, v) => setAdj({ ...adj, components: { ...adj.components, [k]: { ...(adj.components?.[k] || {}), [f]: v } } });
   const clearComp = (k) => { const c = { ...adj.components }; delete c[k]; setAdj({ ...adj, components: c }); };
   // ok نص النجاح، أو دالة تبنيه من رد الخادم (حال التقييم الفعلية بعد الصوت)
   const run = async (action, body, ok) => {
-    setBusy(true);
+    setBusy(true); setErr(null);
     const r = await L(action, { participant_id: participantId, ...body });
     setBusy(false);
     // 2د: من قيّم في دفعة فصلها «تنبيه» يؤكد صراحة ثم يُعاد الصوت نفسه بتأكيده
     if (!r.success && r.code === 'self_approve_confirm' && !body.confirm_self) { if (await confirm(r.message, { ok: 'أؤكد الاعتماد' })) run(action, { ...body, confirm_self: true }, ok); return; }
-    if (!r.success) { toast(r.message); if (r.code === 'stale') load(); return; }   // سبقه غيره بقرار: يرى القرار الحالي
-    toast(r.notice || (typeof ok === 'function' ? ok(r) : ok)); load();   // notice: حال الشهادة حين يكتمل الاعتماد (صدرت، أو تنتظر الاسم، أو حُجبت، أو تعذّرت)
+    if (!r.success) { setErr({ lead: FINAL_LEAD[action], message: r.message || 'تعذّر الاتصال، حاول مرة أخرى' }); if (r.code === 'stale') load(); return; }   // سبقه غيره بقرار: يرى القرار الحالي
+    toast(r.notice || (typeof ok === 'function' ? ok(r) : ok));   // notice: حال الشهادة حين يكتمل الاعتماد (صدرت، أو تنتظر الاسم، أو حُجبت، أو تعذّرت)
+    if (action === 'admin.final-eval-save') clear({ base: JSON.stringify(adj), adj });
+    const n = await load();
+    if (n.success && action === 'admin.final-eval-save') clear();
   };
   const voteApprove = async () => {
     if (d.admin_reason) {   // سياسة الدفعة: المدير يعتمد خارجها بسبب مكتوب (قرار 8)
@@ -69,8 +84,8 @@ export function FinalEvalCard({ participantId, canWrite }) {
     if (note) run('admin.final-eval-vote', { vote: 'return', note }, (r) => voteNoticeAr('return', r.status, r.approval));
   };
   const withdraw = async () => {
-    if (!(await confirm('يعود التقييم مسودة وتسقط الأصوات المسجلة عليه، فتعدّله ثم ترفعه للاعتماد من جديد. متابعة؟'))) return;
-    run('admin.final-eval-save', { adjust: adj }, 'سُحب التقييم وعاد مسودة');
+    if (!(await confirm('يعود التقييم مسودة وتسقط الأصوات المسجلة عليه، فتعدّله ثم ترفعه للاعتماد من جديد. متابعة؟', { ok: 'اسحبه للتعديل' }))) return;
+    run('admin.final-eval-save', { adjust: saved }, 'سُحب التقييم وعاد مسودة');
   };
   const reopen = async () => {
     const note = await prompt('سبب إعادة فتح التقييم المعتمد:', '');
@@ -131,8 +146,9 @@ export function FinalEvalCard({ participantId, canWrite }) {
 
       {!locked && (
         <div className="la-adj-row">
-          <label className="field"><span>الدرجة النهائية (اختياري، تتجاوز المعادلة؛ فرقها عن الآلية فوق {live.config.large_adjust} يحتاج توقيعين، بتعديلها أو بتعديل المكوّنات)</span>
-            <input type="number" min="0" max="100" value={adj.score?.value ?? ''} placeholder={live.formula_score ?? ''} onChange={(e) => setAdj({ ...adj, score: e.target.value === '' ? undefined : { ...(adj.score || {}), value: e.target.value } })} /></label>
+          <label className="field"><span>الدرجة النهائية</span>
+            <input type="number" min="0" max="100" aria-describedby="fin-score-hint" value={adj.score?.value ?? ''} placeholder={live.formula_score ?? ''} onChange={(e) => setAdj({ ...adj, score: e.target.value === '' ? undefined : { ...(adj.score || {}), value: e.target.value } })} />
+            <small className="la-muted" id="fin-score-hint">اختيارية، وتحل محل المحسوبة. فرق فوق {live.config.large_adjust}، بها أو بالمكوّنات، يحتاج توقيعين.</small></label>
             {scoreRangeError(adj.score?.value, 'الدرجة النهائية') && <small className="la-err" role="alert">{scoreRangeError(adj.score?.value, 'الدرجة النهائية')}</small>}
           {adj.score && <label className="field"><span>تعليل الدرجة</span><input value={adj.score.reason || ''} onChange={(e) => setAdj({ ...adj, score: { ...adj.score, reason: e.target.value } })} /></label>}
           <label className="field"><span>القرار</span>
@@ -147,9 +163,11 @@ export function FinalEvalCard({ participantId, canWrite }) {
       )}
       {locked && live.notes_to_participant && <p className="la-muted">ملاحظات للمشارك: «{live.notes_to_participant}»</p>}
 
+      {older && <p className="la-muted small" role="status" data-testid="final-older">حُفظ التقييم بعد مسودتك، والظاهر آخر ما حُفظ. <button type="button" className="la-link" onClick={() => setAdj(draft.adj)}>استعمل مسودتي</button> <button type="button" className="la-link" onClick={() => clear()}>احذف مسودتي</button></p>}
+      {restored && !older && !err && <p className="la-muted small" role="status">استعدنا مسودتك. <button type="button" className="la-link" onClick={() => clear()}>ارجع إلى المحفوظ</button></p>}
       {canWrite && (
         <div className="la-row">
-          {(status === 'draft' || status === 'returned') && <>
+          {!older && (status === 'draft' || status === 'returned') && <>
             <button className="btn-sm ghost" disabled={busy} onClick={() => run('admin.final-eval-save', { adjust: adj }, 'حُفظت المسودة')}>حفظ مسودة</button>
             <button className="btn-sm primary" disabled={busy} onClick={() => run('admin.final-eval-save', { adjust: adj, submit: true }, 'رُفع للاعتماد')}>ارفع للاعتماد</button>
           </>}
@@ -163,6 +181,7 @@ export function FinalEvalCard({ participantId, canWrite }) {
           {status === 'approved' && <button className="la-link" onClick={reopen}>إعادة فتح</button>}
         </div>
       )}
+      <ActionError lead={err?.lead} message={err?.message} />
       {(rec?.votes || []).length > 0 && (
         <ul className="la-reqs">{rec.votes.map((v) => (
           <li key={v.by}><span>{v.vote === 'approve' ? '✓ اعتمد' : '↩ أعاد'} · {v.by} <small className="la-muted">{when(v.at)}</small>{v.note && <><br /><small className="la-muted">«{v.note}»</small></>}</span></li>
@@ -187,7 +206,7 @@ export function FinalConfig({ program, onClose }) {
     const r = await withRunningReason((extra) => L('admin.final-eval-config', { program_id: program.id, config: c, ...extra }), prompt);
     setBusy(false);
     if (r.cancelled) return;
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     // أعضاء اللجنة كما قرأهم الخادم فعلًا، فلا يُظن الاعتماد مقصورًا على من لم يُحفظ
     const members = r.config?.approval !== 'expert' && r.config?.committee?.length ? `، أعضاء فريق الاعتماد: ${r.config.committee.join('، ')}` : r.config?.approval !== 'expert' ? '، والاعتماد لأي حساب إدارة' : '';
     toast(`حُفظ إعداد التقييم الختامي (الإصدار ${r.config?.version ?? ''})${members}${r.draft ? `. ${VERSION_FLOW_AR.rulesSaved}` : ''}`); onClose(true);

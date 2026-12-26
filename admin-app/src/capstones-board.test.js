@@ -83,7 +83,7 @@ describe('الشاشة', () => {
 import { capQuery, deciderAr } from './screens/Capstones.jsx';
 describe('قرره والجسم', () => {
   it('«المستشار: فلان» و«الإدارة» بلا اسم', () => {
-    expect(deciderAr({ decided_by: 'advisor', decider_name: 'سعد' })).toBe('المستشار: سعد');
+    expect(deciderAr({ decided_by: 'advisor', decider_name: 'سعد' })).toBe('المراجع: سعد');
     expect(deciderAr({ decided_by: 'admin', decider_name: 'x' })).toBe('الإدارة');
     expect(deciderAr({})).toBe('');
   });

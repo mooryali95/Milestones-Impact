@@ -45,7 +45,7 @@ export function UnassignedTask({ un, list, canWrite, onOpen, onLinked }) {
   const linkTyped = async (t) => {
     const org = list.find((o) => o.id === typedTo[t.name]);
     if (!org) return toast('اختر الجهة');
-    if (!(await confirm(`ربط من كتبوا «${t.name}» (${participantsAr(t.n)}) بجهة «${org.name}»؟ يُنسَبون إليها، ويُثبَّت لهم إعفاء رعايتها إن كانت ترعى مشاركيها.`))) return;
+    if (!(await confirm(`ربط من كتبوا «${t.name}» (${participantsAr(t.n)}) بجهة «${org.name}»؟ يُنسَبون إليها، ويُثبَّت لهم إعفاء رعايتها إن كانت ترعى مشاركيها.`, { ok: 'اربطهم' }))) return;
     const r = await assignOrgGuarded({ typed_name: t.name, organization_id: org.id }, confirm);
     await tellOrgMove(r, { toast, confirm });
     if (movedAny(r)) onLinked?.();
@@ -273,6 +273,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
   const [f, setF, clearF, replaceF] = useFilters(['q', 'status', 'track', 'sort'], {}, { scope: 'org-members', url: false });
   const [campaign, setCampaign] = useState('');
   const [picked, setPicked] = useState(() => new Set());
+  const [withHidden, setWithHidden] = useState(false);
   const [moveTo, setMoveTo] = useState('');
   const [tab, setTabRaw] = useState(() => { let kept = null; try { kept = sessionStorage.getItem(ORG_TAB_KEY); } catch { /* محجوب */ } return orgStartTab(tabFromUrl(), kept); });
   const setTab = (t) => {
@@ -297,7 +298,8 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
   }, [id]);
   // رحلة الجهة تُقرأ مرة لقسمها ولجاهزية الجهة معًا (الدفعة وما بقي فيها)
   const [journey, setJourney] = useState(null);
-  useEffect(() => { setJourney(null); if (id !== 'none') L('admin.org-journey', { organization_id: id }).then(setJourney); }, [id]);
+  const loadJourney = useCallback(() => { setJourney(null); if (id !== 'none') L('admin.org-journey', { organization_id: id }).then(setJourney); }, [id]);
+  useEffect(() => { loadJourney(); }, [loadJourney]);
 
   const all = d?.participants || [];
   // اسم المسار بدالة trackName المشتركة (المرحلة 9)، بأسماء المسارات التي يرسلها الخادم مع كل عضو
@@ -321,6 +323,12 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
   const tracks = Object.entries(bt).sort((a, b) => b[1] - a[1]);
   const titleOf = (k) => all.find((p) => p.track === k)?.track_title || '';
   const allOn = rows.length > 0 && rows.every((p) => picked.has(p.id));
+  // المحدد يبقى بعد تغيير البحث، والنقل لمن يظهر وحده إلا أن يطلب المدير المخفيين معهم
+  const chosen = all.filter((p) => picked.has(p.id));
+  const seen = rows.filter((p) => picked.has(p.id));
+  const hidden = chosen.length - seen.length;
+  const going = withHidden && hidden ? chosen : seen;
+  const unpick = () => { setPicked(new Set()); setWithHidden(false); };
 
   const memberCols = [
     { key: 'name', label: 'الاسم', width: 26, get: (p) => p.full_name }, { key: 'email', label: 'البريد', width: 30, get: (p) => p.email, sensitive: true, contact: true },
@@ -350,10 +358,15 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
   };
   const move = async () => {
     if (!moveTo) return toast('اختر الجهة');
-    if (!(await confirm(`نقل ${participantsAr(picked.size)} إلى الجهة المختارة؟`))) return;
-    const r = await assignOrgGuarded({ participant_ids: [...picked], organization_id: moveTo === 'none' ? null : moveTo }, confirm);
+    if (!going.length) return undefined;
+    const who = going.length === 1 ? going[0].full_name || 'مشارك واحد' : participantsAr(going.length);
+    const out = moveTo === 'none';
+    const target = orgs.find((x) => x.id === moveTo)?.name;
+    if (!(await confirm(out ? `فك ارتباط ${who} بالجهة «${o.name}»؟` : `نقل ${who}${going.length === 1 && !isNone ? ` من «${o.name}»` : ''} إلى «${target}»؟`, { ok: out ? 'فك الارتباط' : 'انقل' }))) return undefined;
+    const r = await assignOrgGuarded({ participant_ids: going.map((p) => p.id), organization_id: out ? null : moveTo }, confirm);
     await tellOrgMove(r, { toast, confirm });
-    if (r.success) setPicked(new Set());
+    // من بقي مخفيًا ولم يُنقل يبقى محددًا
+    if (r.success) { const gone = new Set(going.map((p) => p.id)); setPicked((s) => new Set([...s].filter((x) => !gone.has(x)))); setWithHidden(false); }
     if (movedAny(r)) load();
   };
 
@@ -385,7 +398,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
             <OrgReadiness org={o} r={ready} canWrite={canWrite} onEdit={editIt} />
             <div id="org-coordinator" className="stg-sec"><CoordinatorPanel key={o.id} org={o} canWrite={canWrite} onEdit={editIt} /></div>
           </>)}
-          {panel === 'journey' && <div id="org-journey"><OrgJourney key={`journey-${o.id}`} orgId={o.id} canWrite={canWrite} data={journey} /></div>}
+          {panel === 'journey' && <div id="org-journey"><OrgJourney key={`journey-${o.id}`} orgId={o.id} canWrite={canWrite} data={journey} onRetry={loadJourney} /></div>}
           {panel === 'team' && <div id="org-team"><OrgTeam key={`team-${o.id}`} orgId={o.id} canWrite={canWrite} /></div>}
           {panel === 'sponsor' && <SponsorPanel o={o} d={d.sponsor} jump={jump} canWrite={canWrite} onPerson={onPerson} />}
           {panel === 'members' && (<>
@@ -393,10 +406,14 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
               <h2 id="og-mem" className="sr-only">المشاركون</h2>
               <FilterBar scope="org-members" calm inline={['status', 'sort']} state={f} set={setF} clear={clearF} replace={replaceF} fields={memberFields}
                 shown={rows.length} total={all.length} noun={few(all.length) ? 'مشاركين' : 'مشاركًا'} placeholder="بحث بالاسم أو البريد أو المسمى…" />
-              {canWrite && picked.size > 0 && (
-                <div className="og-bulk"><b>{countAr(picked.size, 'مشارك واحد محدد', 'مشاركان محددان', 'محددون', 'محددًا')}</b>
+              {canWrite && chosen.length > 0 && (
+                <div className="og-bulk"><b role="status">{!hidden ? countAr(chosen.length, 'مشارك واحد محدد', 'مشاركان محددان', 'محددون', 'محددًا')
+                  : !seen.length ? `${countAr(hidden, 'مشارك واحد محدد، لا يظهر', 'مشاركان محددان، لا يظهران', 'محددون، لا يظهرون', 'محددًا، لا يظهرون')} في هذا البحث`
+                    : `${countAr(chosen.length, 'مشارك واحد محدد', 'مشاركان محددان', 'محددون', 'محددًا')}، منهم ${countAr(hidden, 'واحد لا يظهر', 'اثنان لا يظهران', 'لا يظهرون', 'لا يظهرون')} في هذا البحث`}</b>
                   <OrgSelect orgs={orgs} value={moveTo} onChange={setMoveTo} all="نقل إلى جهة…" label="نقل إلى جهة" />
-                  <button type="button" className="stg-act" onClick={move}>نقل</button></div>
+                  {hidden > 0 && <label className="og-hidden"><input type="checkbox" checked={withHidden} onChange={(e) => setWithHidden(e.target.checked)} /> انقل من لا يظهر أيضًا</label>}
+                  <button type="button" className="stg-act" disabled={!going.length} onClick={move}>نقل</button>
+                  <button type="button" className="stg-act quiet" onClick={unpick}>ألغِ التحديد</button></div>
               )}
               <div className="table-wrap"><table className="data-table t24">
           <thead><tr>
@@ -431,11 +448,18 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
 }
 
 export default function Orgs({ data, reload, canWrite, orgId, onOpen, onPerson }) {
+  const { confirm } = useUI();
   const [form, setForm] = useState(null);   // null | { org?, coordinator? }
   const [ver, setVer] = useState(0);        // يعيد تحميل لوحة الجهة بعد الحفظ
   const orgs = data?.orgs || [];
   const edit = async (o) => {
-    const c = o ? await L('admin.coordinator', { organization_id: o.id }) : null;
+    // تعذّر القراءة لا يُقرأ «لا مسؤول لها»: لا يُفتح النموذج حتى يُعرف مسؤولها
+    let c = null;
+    while (o) {
+      c = await L('admin.coordinator', { organization_id: o.id });
+      if (c?.success !== false) break;
+      if (!(await confirm('تعذّرت قراءة مسؤول الجهة، فلم يُفتح التحرير', { ok: 'حاول مرة أخرى', no: 'إغلاق', lines: c.message ? [c.message] : [] }))) return;
+    }
     setForm({ org: o, coordinator: c?.coordinator || null });
   };
   // saved: true بعد الحفظ، و'deleted' بعد الحذف فنعود لقائمة الجهات

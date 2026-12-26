@@ -4,7 +4,7 @@
 // (capstoneConfig)، والمهلة من إعداد التقييم النهائي (final_eval) فلا تُكتب في مكانين. يصل الدفعات بعد حفظ نسخة للبرنامج
 import React, { useEffect, useState } from 'react';
 import { isSuperAdmin, L, withRunningReason } from '../leaders.js';
-import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
+import { ActionError, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { capstoneConfig, capstoneSettingsDiff, rubricPreview } from '../../../supabase/functions/leaders-api/capstone.js';
 import { daysAr } from '../../../supabase/functions/leaders-api/journey.js';
 import { DIM_AR, LEVELS, RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -15,7 +15,7 @@ import { applyPreset, CAPSTONE_PRESETS, presetOf, REVIEW_DAYS_AR, REVIEW_DAYS_MA
 
 const levelAr = (k) => LEVELS.find((l) => l.key === k)?.title || k;
 
-const EDITS_AR = { revision_request: 'الفصول الختامية، واقتراح تحديث لفصول الوثيقة بسبب يقرره المستشار', closing_only: 'الفصول الختامية وحدها', off: 'لا شيء، وتبقى الوثيقة المعتمدة كما هي' };
+const EDITS_AR = { revision_request: 'الفصول الختامية، واقتراح تحديث لفصول الوثيقة بسبب يقرره المراجع', closing_only: 'الفصول الختامية وحدها', off: 'لا شيء، وتبقى الوثيقة المعتمدة كما هي' };
 
 // لمن يؤجَّل الفصلان إلى ما بعد التنفيذ (closing_for): الافتراض للتأسيسي وحده
 const CLOSING_FOR_AR = { beginner: 'للتأسيسي وحده', all: 'لكل المستويات' };
@@ -30,7 +30,7 @@ function customChips(c) {
   if ('ready_min' in x) out.push(`جاهزية ${x.ready_min}٪`);
   if ('max_revisions' in x) out.push(`جولات التحسين: ${x.max_revisions}`);
   if ('sponsor_required' in x) out.push(x.sponsor_required ? 'الراعي مشترط' : 'الراعي اختياري');
-  if ('sponsor_endorsement' in x) out.push(x.sponsor_endorsement ? 'تأييد الراعي مفعّل' : 'الاعتماد للمستشار');
+  if ('sponsor_endorsement' in x) out.push(x.sponsor_endorsement ? 'تأييد الراعي مفعّل' : 'الاعتماد للمراجع');
   if ('withdraw_before_review' in x) out.push(x.withdraw_before_review ? 'السحب قبل المراجعة متاح' : 'السحب قبل المراجعة مغلق');
   if ('post_approval_edits' in x) out.push(EDITS_SHORT[x.post_approval_edits]);
   if ('closing_for' in x) out.push('تقرير الأثر وقصة التحول بعد التنفيذ لكل المستويات');
@@ -139,11 +139,11 @@ export function AiEvalPanel() {
   if (!s) return null;
   const e = s.eval;
   const act = async (action, body, ask) => {
-    if (ask && !(await confirm(ask))) return;
+    if (ask && !(await confirm(ask, { ok: action.endsWith('cancel') ? 'أوقف الاختبار' : 'ابدأ الاختبار' }))) return;
     setBusy(action);
     const r = await L(action, body);
     setBusy('');
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     setS(r);
   };
   const gateLine = s.gate?.ok ? AI_AR.evalPassed : s.gate?.message || AI_AR.evalNone;
@@ -164,7 +164,7 @@ export function AiEvalPanel() {
               })}</tbody></table></div>
           )}
           {!!s.items?.length && (
-            <details><summary className="small">البنود وثيقةً وثيقة (مستوى الخبير مقابل الرأي الآلي)</summary>
+            <details><summary className="small">البنود وثيقةً وثيقة (مستوى المراجع مقابل الرأي الآلي)</summary>
               <ol className="small">{s.items.map((it) => (
                 <li key={it.n}>{it.status === 'done' ? it.criteria.map((x) => `${x.title}: ${x.expert} مقابل ${x.ai ?? 'لا شيء'}`).join('، ') : it.status === 'failed' ? `تعذّر (${it.error || ''})` : 'بالانتظار'}</li>
               ))}</ol></details>
@@ -198,7 +198,7 @@ export function CalibrationPanel() {
   const { toast } = useUI();
   const [open, setOpen] = useState(false);
   const [r, setR] = useState(null);
-  useEffect(() => { if (open && !r) L('admin.capstone-calibration', {}).then((x) => (x.success ? setR(x.report) : toast(x.message))); }, [open]);
+  useEffect(() => { if (open && !r) L('admin.capstone-calibration', {}).then((x) => (x.success ? setR(x.report) : toast(x.message, 'error'))); }, [open]);
   const head = (first) => <thead><tr><th scope="col">{first}</th><th scope="col">{SECOND_AR.calDocs}</th>{CAL_COLS.map(([k, l]) => <th key={k} scope="col">{l}</th>)}</tr></thead>;
   return (
     <details className="sd-sec" data-testid="calibration" onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -233,9 +233,11 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
   const [c, setC] = useState(null);
   const [grace, setGrace] = useState('');
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => { setErr(''); }, [c, grace]);
   useEffect(() => {
     L('admin.capstone-settings', { program_id: program.id }).then((r) => {
-      if (!r.success) { toast(r.message); onClose(false); return; }
+      if (!r.success) { toast(r.message, 'error'); onClose(false); return; }
       setD(r); setC(r.settings); setGrace(String(r.grace_days));
     });
   }, [program.id]);
@@ -246,13 +248,13 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
   useEscape(close);
   if (!d || !c) return <div className="mid-ov"><div className="la-form mi-form" role="dialog" aria-modal="true" aria-label="وثيقة المبادرة"><Spinner /></div></div>;
   const save = async () => {
-    setBusy(true);
+    setBusy(true); setErr('');
     // تعليل الدفعة الجارية يُحفظ من الجولة الأولى فلا يُسأل مرة ثانية عند إعادة الإرسال بسبب قفل المعيار
     let running = {};
     const r = await withRubricReason((more) => withRunningReason((extra) => { if (extra.reason) running = { reason: extra.reason }; return L('admin.capstone-settings-save', { program_id: program.id, settings: asSent(c), grace_days: grace, ...running, ...more, ...extra }); }, prompt), prompt, d.rubric_lock?.reason_min);
     setBusy(false);
     if (r.cancelled) return;
-    if (!r.success) return toast(r.message);
+    if (!r.success) return setErr(r.message || 'انقطع الاتصال، حاول مرة أخرى');
     toast('حُفظ إعداد الوثيقة. يصل دفعات البرنامج بعد حفظ نسخة له');
     onClose(true);
   };
@@ -288,17 +290,17 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
           <fieldset className="sd-fields" disabled={!canWrite || busy}>
             <section className="sd-sec" aria-labelledby="sd-h-send">
               <h4 id="sd-h-send">الإرسال والتحسين</h4>
-              <p className="sd-help">متى يُرسل المشارك وثيقته، وكم مرة يحسّنها بعد ملاحظات المستشار.</p>
+              <p className="sd-help">متى يُرسل المشارك وثيقته، وكم مرة يحسّنها بعد ملاحظات المراجع.</p>
               <Row label="أقل جاهزية للإرسال (٪)" hint="من 50 إلى 100"><input className="sd-num" type="number" min="50" max="100" value={c.ready_min} onChange={(e) => setC({ ...c, ready_min: e.target.value })} /></Row>
-              <Row label="جولات التحسين بعد ملاحظات المستشار" hint="من 0 إلى 5"><input className="sd-num" type="number" min="0" max="5" value={c.max_revisions} onChange={(e) => setC({ ...c, max_revisions: e.target.value })} /></Row>
+              <Row label="جولات التحسين بعد ملاحظات المراجع" hint="من 0 إلى 5"><input className="sd-num" type="number" min="0" max="5" value={c.max_revisions} onChange={(e) => setC({ ...c, max_revisions: e.target.value })} /></Row>
               <Row check label="طلب تعديل فصول محددة بموعد" hint="قرار ثالث للمراجع بعد القبول والإعادة: يفتح للمشارك ما طُلب تعديله وحده، ويُحسب من جولات التحسين نفسها"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.change_requests} onChange={(e) => setC({ ...c, change_requests: e.target.checked })} data-testid="change-requests" /></Row>
               <Row check label={AI_AR.setting} hint={d.ai_gate?.ok || c.ai_suggest ? AI_AR.settingHint : `${AI_AR.settingHint}. ${d.ai_gate?.message || AI_AR.gateBlocked}`}><input type="checkbox" className="sd-switch" role="switch" checked={!!c.ai_suggest} disabled={!c.ai_suggest && !d.ai_gate?.ok} onChange={(e) => setC({ ...c, ai_suggest: e.target.checked })} data-testid="ai-suggest" /></Row>
               <Row check label={SECOND_AR.setting} hint={SECOND_AR.settingHint}><input type="checkbox" className="sd-switch" role="switch" checked={!!c.second_opinion} onChange={(e) => setC({ ...c, second_opinion: e.target.checked })} data-testid="second-opinion" /></Row>
               <Row check label="يشترط راعيًا للمبادرة قبل الإرسال" hint="بريد الراعي في البطاقة"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_required} onChange={(e) => setC({ ...c, sponsor_required: e.target.checked })} /></Row>
-              <Row check label="تأييد الراعي بعد القبول" hint="مطفأ افتراضيًا: الاعتماد للمستشار أو الخبير وحده"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_endorsement} onChange={(e) => setC({ ...c, sponsor_endorsement: e.target.checked })} /></Row>
+              <Row check label="تأييد الراعي بعد القبول" hint="مطفأ افتراضيًا: الاعتماد للمراجع وحده"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_endorsement} onChange={(e) => setC({ ...c, sponsor_endorsement: e.target.checked })} /></Row>
               <Row check label={SELF_AR.setting} hint={SELF_AR.settingHint}><input type="checkbox" className="sd-switch" role="switch" checked={!!c.self_assessment} onChange={(e) => setC({ ...c, self_assessment: e.target.checked })} data-testid="self-assessment" /></Row>
               <Row label={REVIEW_DAYS_AR.setting} hint={REVIEW_DAYS_AR.settingHint}><input className="sd-num" type="number" min="0" max={REVIEW_DAYS_MAX} value={c.review_days_announced ?? 0} onChange={(e) => setC({ ...c, review_days_announced: e.target.value })} data-testid="review-days-announced" /></Row>
-              <Row check label="إظهار التقييم الختامي قبل تقديم الوثيقة" hint="لهذا البرنامج: للإدارة والمستشار، ويُعلَّم «جزئي» ما لم تُقدَّم الوثيقة. لا يغير ما يراه المشارك"><input type="checkbox" className="sd-switch" role="switch" checked={c.show_final_before_submit !== false} onChange={(e) => setC({ ...c, show_final_before_submit: e.target.checked })} data-testid="show-final-before-submit" /></Row>
+              <Row check label="إظهار التقييم الختامي قبل تقديم الوثيقة" hint="لهذا البرنامج: للإدارة والمراجع، ويُعلَّم «جزئي» ما لم تُقدَّم الوثيقة. لا يغير ما يراه المشارك"><input type="checkbox" className="sd-switch" role="switch" checked={c.show_final_before_submit !== false} onChange={(e) => setC({ ...c, show_final_before_submit: e.target.checked })} data-testid="show-final-before-submit" /></Row>
             </section>
             <section className="sd-sec" aria-labelledby="sd-h-edit">
               <h4 id="sd-h-edit">التعديل بعد الإرسال والاعتماد</h4>
@@ -376,6 +378,7 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
         <footer className="sd-foot">
           {canWrite && <button className="btn-sm primary" disabled={busy || !dirty} onClick={save}>{busy ? 'لحظة…' : 'حفظ'}</button>}
           <button className="btn-sm ghost" onClick={close}>إغلاق</button>
+          <ActionError message={err} />
         </footer>
       </div>
     </div>

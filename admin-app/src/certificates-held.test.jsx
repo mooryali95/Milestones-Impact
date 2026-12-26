@@ -4,9 +4,9 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-let reply; const calls = [], asked = [], toasts = [];
+let answer = ''; let reply; const calls = [], asked = [], toasts = [];
 vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), date: (x) => String(x || ''), L: vi.fn((action, body) => { calls.push([action, body]); return Promise.resolve(reply[action]?.(body) ?? { success: true }); }) }));
-const ui = { toast: (m) => toasts.push(m), prompt: (m) => { asked.push(m); return Promise.resolve(''); }, confirm: () => Promise.resolve(true) };
+const ui = { toast: (m) => toasts.push(m), prompt: (m) => { asked.push(m); return Promise.resolve(answer); }, confirm: () => Promise.resolve(true) };
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ui }));
 vi.mock('./cert.jsx', async (orig) => ({ ...(await orig()), CertPreview: () => null }));
 vi.mock('./PublicProfiles.jsx', () => ({ default: () => null }));
@@ -16,7 +16,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let host, root, held;
 const cert = (id, program_ar) => ({ id, serial: `MI-${id}`, name_ar: 'سارة', status: 'valid', participant_id: 'p1', issued_at: '2026-06-01', program_ar });
 beforeEach(() => {
-  calls.length = 0; asked.length = 0; toasts.length = 0;
+  answer = ''; calls.length = 0; asked.length = 0; toasts.length = 0;
   held = [{ participant_id: 'p1', full_name: 'سارة', program: 'برنامج أ', awaiting_name: false }, { participant_id: 'p2', full_name: 'خالد', program: 'برنامج أ', awaiting_name: true }];
   reply = {
     'admin.cert-settings': () => ({ success: true, settings: { enabled: true, program_ar: '', program_en: '' }, held }),
@@ -79,8 +79,8 @@ describe('الشهادات', () => {
   });
   it('«الكل» وإلغاء الحالة المختارة والعرض المحفوظ بلا حالة تبقى في «ملغاة ومستبدلة»', async () => {
     reply['admin.certificates'] = () => ({ success: true, checks: 0, certificates: [cert('1', 'برنامج أ'), { ...cert('2', 'برنامج أ'), status: 'revoked' }, { ...cert('3', 'برنامج أ'), status: 'replaced' }] });
-    const ask = vi.spyOn(window, 'prompt').mockReturnValue('كل الملغاة');
     await mount({ canWrite: true });
+    answer = 'كل الملغاة';
     const ids = () => [...host.querySelectorAll('[data-cert]')].map((r) => r.dataset.cert).sort();
     const chip = (t) => [...host.querySelectorAll('.flt-preset')].find((b) => b.textContent.startsWith(t));
     const still = () => { expect(host.querySelector('#ce-tab-off').getAttribute('aria-selected')).toBe('true'); expect(ids()).toEqual(['2', '3']); };
@@ -95,12 +95,12 @@ describe('الشهادات', () => {
     const type = (v) => act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(q, v); q.dispatchEvent(new Event('input', { bubbles: true })); });
     await type('سارة');
     await click([...host.querySelectorAll('button')].find((b) => b.textContent === 'حفظ هذا العرض'));
+    expect(asked).toContain('اسم العرض المحفوظ');   // نافذة المنصة لا نافذة المتصفح
     const views = host.querySelector('.flt-views');
     await act(async () => { views.value = 'get:كل الملغاة'; views.dispatchEvent(new Event('change', { bubbles: true })); });
     still();
     await tab('valid');
     expect(ids()).toEqual(['1']);
-    ask.mockRestore();
   });
   it('تعذّر السجل يُقال، وبقية الأقسام تعمل', async () => {
     reply['admin.certificates'] = () => ({ success: false, message: 'الخادم مشغول' });

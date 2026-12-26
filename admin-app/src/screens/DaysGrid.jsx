@@ -50,16 +50,16 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
     setBusy(true);
     const pv = await L(action, { ...body, preview: true });
     setBusy(false);
-    if (!pv?.success) return toast(pv?.message || 'تعذّرت المعاينة');
+    if (!pv?.success) return toast(pv?.message || 'تعذّرت المعاينة', 'error');
     const yes = await confirm(`سيحدث: ${pv.summary}.`, { ok: 'احفظ', lines: ['ما بدأ أو فيه حضور يبقى كما هو، ولا يُحذف يوم أبدًا.', ...previewLines({ conflicts: pv.conflicts })] });
     if (!yes) return null;
     const over = await overrideOf(pv);
     if (over === 'cancelled') return null;
-    if (!over) return toast('لم يُحفظ: سبب المضي من 3 أحرف فأكثر');
+    if (!over) return toast('لم يُحفظ: سبب المضي من 3 أحرف فأكثر', 'error');
     setBusy(true);
     const out = await L(action, { ...body, ...over });
     setBusy(false);
-    if (!out?.success) return toast(out?.message || 'تعذّر الحفظ');
+    if (!out?.success) return toast(out?.message || 'تعذّر الحفظ', 'error');
     toast(`حُفظ: ${out.summary}`);
     setGen(null);
     setCopyTo(null);
@@ -72,7 +72,7 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
     setBusy(true);
     const pv = await L('admin.days-edit', { ...body, preview: true });
     setBusy(false);
-    if (!pv?.success) return toast(pv?.message || 'تعذّرت المعاينة');
+    if (!pv?.success) return toast(pv?.message || 'تعذّرت المعاينة', 'error');
     let mail = 'send';
     if (pv.kind && pv.kind !== 'edit') {
       const q = pv.kind === 'cancel' ? `يُلغى ${cell.day_key} لهذه المجموعة: يختفي موعده من رحلتهم وتقويمهم، ويبقى ما سُجّل فيه من حضور. يُعاد بنقرة.`
@@ -85,11 +85,11 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
     } else if (pv.conflicts?.length && !(await confirm('الموعد يتعارض مع جلسة أخرى أو أيام محجوبة.', { ok: 'تابع', lines: previewLines(pv) }))) return null;
     const over = await overrideOf(pv);
     if (over === 'cancelled') return null;
-    if (!over) return toast('لم يُحفظ: سبب المضي من 3 أحرف فأكثر');
+    if (!over) return toast('لم يُحفظ: سبب المضي من 3 أحرف فأكثر', 'error');
     setBusy(true);
     const out = await L('admin.days-edit', { ...body, mail, ...over });
     setBusy(false);
-    if (!out?.success) return toast(out?.message || 'تعذّر الحفظ');
+    if (!out?.success) return toast(out?.message || 'تعذّر الحفظ', 'error');
     const said = mailDoneAr(out.mail);
     toast(`${out.kind === 'cancel' ? 'أُلغي اليوم' : out.kind === 'restore' ? 'أُعيد اليوم' : out.kind === 'move' ? 'نُقل اليوم' : 'حُفظ اليوم'}${said ? `. ${said}` : ''}`);
     setCell(null); reload();

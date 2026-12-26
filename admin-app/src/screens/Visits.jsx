@@ -14,9 +14,12 @@
 // والمدينة أو المنطقة، واستعلامات المُحيل الخام، وتخزين IP أو UA أو ASN، والربط عبر الأيام، ومديرو الوسوم من طرف ثالث،
 // وأداة تحليلات ثانية بالتوازي. التفصيل في workers/collect/README.md.
 import { PageHeader } from '../PageHeader.jsx';
+import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { useFilters } from '../FilterBar.jsx';
+import { decodeState, encodeState } from '../filters.js';
+import { parseRoute, readQuery } from '../route.js';
 import { dateOnly, riyadhWhen, weekDay } from '../dates.js';
 import { Empty, LoadError } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
@@ -51,7 +54,7 @@ export const ROBOTS_BLOCKED_AR = 'محجوب في robots';
 const EXTRA_DIMS = ['source', 'campaign', 'country', 'browser', 'os', 'lang'];
 
 export default function Visits() {
-  const [f, set] = useFilters(URL_KEYS, {}, { scope: 'visits' });
+  const [f, set, , replace] = useFilters(URL_KEYS, {}, { scope: 'visits' });
   const days = pickDays(f.days), site = pickSite(f.site), tab = pickTab(f.tab);
   const range = customRange(f);
   const req = useMemo(() => requestOf(f), [f]);
@@ -72,7 +75,12 @@ export default function Visits() {
   const v2 = d?.success && d.v === 2;
   // حالة الجامع من التقرير وحده (edge_since)، وتمر إلى كل تبويب فلا يحسبها أحد بطريقته
   const on = v2 && collectorOn(d);
-  const pickF = useCallback((k, v) => set({ [k]: v }), [set]);
+  // النقر على بند خطوة في سجل المتصفح (نسخة من العنوان الحالي يكتب useFilters فوقها)، فالرجوع يلغي الترشيح ولا يغادر الصفحة.
+  // والقوائم العلوية تستبدل العنوان كما كانت
+  const pickF = (k, v) => { if ((f[k] || '') !== v) window.history.pushState(window.history.state, '', window.location.href); set({ [k]: v }); };
+  const back = useRef(null);
+  useEffect(() => { back.current = () => { if (parseRoute(window.location.hash).ctx === 'visits') replace((s) => { const u = decodeState(readQuery(), URL_KEYS); return encodeState(u) === encodeState(s) ? s : u; }); }; });
+  useEffect(() => { const pop = () => back.current(); window.addEventListener('popstate', pop); return () => window.removeEventListener('popstate', pop); }, []);
   // الرقائق من المرشحات التي طبقها الخادم (والمرفوضة باسمها)، والمطبق خارج نطاق التبويب باهت ويبقى في الرابط
   const chips = v2 ? chipsOf(d, f, tab).filter(([k]) => !(k === 'class' && tab === 'bots')) : [];
   const live = chips.filter(([, , m]) => !m.dropped && !m.inactive);
@@ -433,6 +441,27 @@ function SortTh({ k, label, sort, keys, set }) {
   );
 }
 
+/** جواب «من الآليون وماذا زحفوا؟» من الجدولين معًا: كم بوتًا معلنًا، وهل زحف أحد رغم حجبه. قراءة لم تتم لا يُبنى عليها «لا أحد» */
+export function botsAnswer(d, on) {
+  const crawl = d.crawl?.since && !d.crawl.error ? d.crawl.bots || [] : [];
+  const seen = [...(on ? d.bots || [] : []).map((b) => [b, b.views]), ...crawl.map((b) => [b, b.page_requests])].filter(([b]) => b.label !== OTHER && b.label !== b.class);
+  if (!on && !d.crawl?.since) return 'لم يبدأ رصد البوتات بعد';
+  const n = new Set(seen.map(([b]) => b.label)).size;
+  if (!n) return d.crawl?.error ? CRAWL_ERR_AR : 'لا بوت معلن الاسم في هذه المدة';
+  const bad = new Set(seen.filter(([b, got]) => robotsOf(b.label) === 'disallow' && Number(got || 0) > 0).map(([b]) => b.label)).size;
+  const count = countAr(n, 'بوت معلن واحد', 'بوتان معلنان', 'بوتات معلنة', 'بوتًا معلنًا');
+  if (bad) return `${count}، ${countAr(bad, 'وزحف واحد منها رغم حجبه', 'وزحف اثنان منها رغم حجبهما', 'زحفت رغم حجبها', 'زحفت رغم حجبها')}`;
+  return d.crawl?.error ? count : `${count}، ولا أحد زحف رغم حجبه`;
+}
+/** جواب «هل نتعرض لعبث؟»: المرفوض عند الجامع، والساعات الشاذة في آخر 4 أسابيع */
+export function securityAnswer(d, on) {
+  const odd = (d.anomalies || []).length, no = sum(d.rejections || [], 'n');
+  const hours = odd ? countAr(odd, 'ساعة شاذة واحدة', 'ساعتان شاذتان', 'ساعات شاذة', 'ساعة شاذة') : 'لا ساعات شاذة';
+  if (!on) return `${hours}، والطلبات المرفوضة تُعدّ بعد تفعيل الجامع`;
+  const refused = no ? countAr(no, 'طلب مرفوض واحد', 'طلبان مرفوضان', 'طلبات مرفوضة', 'طلبًا مرفوضًا') : 'لا طلبات مرفوضة';
+  return !odd && !no ? 'لا شيء غير معتاد: لا طلبات مرفوضة ولا ساعات شاذة' : `${refused} و${hours}`;
+}
+
 function Bots({ d, f, set, pick, on }) {
   const keys = ['visits', 'views', 'paths'];
   const bots = sortRows(d.bots || [], f.sort, keys);
@@ -443,7 +472,8 @@ function Bots({ d, f, set, pick, on }) {
   const ignored = bots.filter((b) => b.label !== OTHER && robotsOf(b.label) === 'disallow' && Number(b.views || 0) > 0);
   return (
     <>
-      <p className="la-muted vs-note">{SCOPE_NOTE}، ويعرض كل الفئات بصرف النظر عن مرشح الفئة. {BOTS_JS_LINE} {LIMITS_LINE}</p>
+      <p className="vs-answer" data-testid="vs-answer"><b>{botsAnswer(d, on)}</b></p>
+      <details className="vs-more"><summary>كيف يعمل؟</summary><p className="la-muted vs-note">{SCOPE_NOTE}، ويعرض كل الفئات بصرف النظر عن مرشح الفئة. {BOTS_JS_LINE} {LIMITS_LINE}</p></details>
       <section className="la-card">
         <h3>البوتات والوكلاء بالاسم</h3>
         {!on ? <Empty compact title={COLLECTOR_OFF_AR} hint={COLLECTOR_HOW_AR} />
@@ -541,6 +571,7 @@ function Security({ d, f, set, on }) {
   });
   return (
     <>
+      <p className="vs-answer" data-testid="vs-answer"><b>{securityAnswer(d, on)}</b></p>
       <p className="la-muted vs-note">{SCOPE_NOTE}.</p>
       <div className="stats-grid vs-stats">
         <Stat label="طلبات مرفوضة" value={sum(rej, 'n')} sub="عند الجامع، بلا هوية" pending={!on} />
@@ -566,7 +597,7 @@ function Security({ d, f, set, on }) {
           </table></TableWrap>
         )}
       </section>
-      <p className="la-muted vs-note">طلبات المسح التي لا تنفذ JavaScript (مثل /wp-login.php و/.env) لا تصل الجامع؛ مكانها سجلات حافة Cloudflare، وتُضاف هنا بعد منح الرمز صلاحية قراءة التحليلات.</p>
+      <details className="vs-more"><summary>كيف يعمل؟</summary><p className="la-muted vs-note">طلبات المسح التي لا تنفذ JavaScript (مثل /wp-login.php و/.env) لا تصل الجامع؛ مكانها سجلات حافة Cloudflare، وتُضاف هنا بعد منح الرمز صلاحية قراءة التحليلات.</p></details>
     </>
   );
 }

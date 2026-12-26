@@ -30,7 +30,7 @@ export default function CohortVisibility({ cohort, canWrite, onClose }) {
     setBusy(true);
     const r = await L('admin.cohort-visibility-save', { cohort_id: cohort.id, visibility: v });
     setBusy(false);
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast(r.widened?.length ? `حُفظت. وُسّعت الرؤية في: ${r.widened.join('، ')}` : 'حُفظت استثناءات الرؤية');
     onClose(true);
   };

@@ -80,7 +80,7 @@ test('التوجيه: «كل شيء» يغير المعاينة، والحفظ �
   await s.getByLabel('ساعة الملخص اليومي بتوقيت الرياض').selectOption('8');
   await s.getByRole('button', { name: 'احفظ القواعد' }).click();
   expect(calls.some((c) => c.action === 'admin.settings-save')).toBe(false);
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'احفظ القواعد' }).click();
   await expect(page.getByText('حُفظت القواعد، وأُرسل البريد الأمني إلى 2 من الملاك')).toBeVisible();
   const saved = calls.find((c) => c.action === 'admin.settings-save');
   expect(saved.group).toBe('notifications');
@@ -92,7 +92,7 @@ test('التوجيه: رفض الخادم يظهر برسالته', async ({ pag
   const s = sec(page);
   await s.getByRole('radio', { name: /هادئ/ }).check();
   await s.getByRole('button', { name: 'احفظ القواعد' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'احفظ القواعد' }).click();
   await expect(s.getByRole('alert')).toContainText('صف مقفل لا يُطفأ بريده');
 });
 

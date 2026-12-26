@@ -27,11 +27,11 @@ const gold = () => host.querySelectorAll('.home-gold');
 
 describe('منطق الرئيسية', () => {
   it('لكل نوع في الصندوق اسم طابور، ولا نوع خارج القائمة', () => { expect(Object.keys(QUEUE_KIND_AR).sort()).toEqual(Object.keys(INBOX_KINDS).sort()); });
-  it('الأسطر من عدد الخادم، الأكثر أولًا، والمتأخر أقدمه', () => {
+  it('الأسطر من عدد الخادم، ما فيه متأخر أولًا ثم الأكثر، والمتأخر أقدمه', () => {
     const rows = H.kindRows(boxOf(ITEMS, { counts: { approval: 80, capstone: 3, model: 1, sponsor: 1 }, capped: ['approval'] }));
-    expect(rows.map((r) => [r.kind, r.n, r.plus, r.late])).toEqual([['approval', 80, true, 1], ['capstone', 3, false, 1], ['model', 1, false, 0], ['sponsor', 1, false, 1]]);
-    expect(H.kindSub(rows[3])).toBe('سفراء، منذ 8 أيام');
-    expect(H.kindLateAr(rows[3])).toBe('متأخر');
+    expect(rows.map((r) => [r.kind, r.n, r.plus, r.late])).toEqual([['approval', 80, true, 1], ['capstone', 3, false, 1], ['sponsor', 1, false, 1], ['model', 1, false, 0]]);
+    expect(H.kindSub(rows[2])).toBe('سفراء، منذ 8 أيام');
+    expect(H.kindLateAr(rows[2])).toBe('متأخر');
     expect(H.kindRows({ success: false })).toEqual([]);
   });
   it('يُبدأ بأقدم المتأخر، ولو كان ما لا مهلة له أقدم منه', () => {
@@ -71,7 +71,7 @@ describe('الرئيسية', () => {
     expect(gold()).toHaveLength(1);
     expect(gold()[0].getAttribute('href')).toBe('#/leaders/review?kind=capstone&item=c1');
     expect(host.querySelector('.stg-sub a').getAttribute('href')).toBe('#/leaders/waiting?view=late');
-    expect([...host.querySelectorAll('.home-queue .home-row')].map((a) => a.getAttribute('href'))).toEqual(['capstone', 'approval', 'model', 'sponsor'].map((k) => `#/leaders/review?kind=${k}`));
+    expect([...host.querySelectorAll('.home-queue .home-row')].map((a) => a.getAttribute('href'))).toEqual(['capstone', 'approval', 'sponsor', 'model'].map((k) => `#/leaders/review?kind=${k}`));
     const clip = () => host.querySelectorAll('.home-gem img')[1].style.clipPath;
     const before = clip();
     box = boxOf(ITEMS.slice(0, 3));

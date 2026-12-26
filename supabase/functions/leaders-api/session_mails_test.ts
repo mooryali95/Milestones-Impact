@@ -85,6 +85,10 @@ Deno.test('إضافة الإدارة جلسة قادمة: دعوة بملف تق
   assertStringIncludes(mail[1].html, 'حُدّد موعد جلسة توجيه تقدّمها مع');
 }));
 
+Deno.test('جلسة يدوية بلا مشارك تُرفض برسالتها ولا تُكتب', () => net(async (mail) => {
+  await assertRejects(() => add({ participant_id: null }), Error, 'اختر المشارك');
+  assertEquals(mail.length, 0);
+}));
 Deno.test('مكان الجلسة الحضورية من إعداد بندها في الدعوة', () => net(async (mail) => {
   world({ config: { mode: 'in_person', location_ar: 'الرياض، مكتب التوجيه' } });
   await add({ join_url: '' });

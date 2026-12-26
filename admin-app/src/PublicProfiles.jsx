@@ -12,9 +12,9 @@ export default function PublicProfiles({ d, reload, canWrite, onPerson }) {
   const { toast, prompt } = useUI();
   const act = async (r, what) => {
     let reason;
-    if (what === 'hide') { reason = await prompt(`سبب إيقاف صفحة ${r.name}؟ يراه القائد في ملفه.`, '', { danger: true, ok: 'أوقف الصفحة' }); if (!reason?.trim()) return; }
+    if (what === 'hide') { reason = await prompt(`سبب إيقاف صفحة ${r.name}؟ يراه القائد في ملفه.`, '', { danger: true, ok: 'أوقف الصفحة', no: 'أبقِها منشورة', need: 'اكتب السبب أولًا' }); if (!reason?.trim()) return; }
     const res = await L('admin.public-profile', { participant_id: r.participant_id, do: what, reason });
-    toast(res.success ? 'حُفظ' : res.message);
+    toast(res.success ? 'حُفظ' : res.message, !res.success && 'error');
     if (res.success) reload();
   };
   const rows = d?.profiles || [];

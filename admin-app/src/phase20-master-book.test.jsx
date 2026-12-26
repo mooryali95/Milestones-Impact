@@ -94,7 +94,7 @@ describe('الكتاب الأم في اللوحة', () => {
   it('الشاشة: لا مسار، والرجوع في ملء الشاشة وحده، ومكونات المرحلتين 6 و18 لا نسخ منها', () => {
     const s = src('./screens/MasterBookScreen.jsx');
     expect(s).not.toMatch(/mbs-crumbs/);
-    expect(s).toMatch(/\{full && <button[^>]*onClick=\{onClose\}/);
+    expect(s).toMatch(/\{full && <div className="mbs-bar"[^>]*>\s*<button[^>]*onClick=\{onClose\}/);
     expect(s).toMatch(/Head: ScreenHead, Menu: MoreMenu, menuText: MENU_TEXT/);
     const mb = src('../../shared/master-book/MasterBook.jsx');
     expect(mb).not.toMatch(/admin-app/);

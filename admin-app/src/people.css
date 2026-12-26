@@ -60,6 +60,7 @@
 .people-body .pt-table tbody tr:hover .col-name b { color: var(--brand-gold-deep); }
 .people-body .pt-table .col-name { min-width: 190px; }
 .people-body .pt-table .col-name b { font-size: var(--fs-body); font-weight: 600; }
+.people-body .pt-table .col-name b > a { color: inherit; text-decoration: none; }
 .people-body .pt-table td small { display: block; line-height: 1.6; }
 .people-body .pt-table td small[dir="ltr"] { text-align: end; overflow-wrap: anywhere; }
 .people-body .pt-table .col-now { width: 250px; min-width: 200px; }
@@ -132,6 +133,7 @@
   .people-body .pt-table tbody tr[data-pid] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--p1) var(--p3); height: auto; padding: var(--p4) 0; border-bottom: 1px solid var(--brand-line); }
   .people-body .pt-table.has-pick tbody tr[data-pid] { grid-template-columns: 36px minmax(0, 1fr) auto; }
   .people-body .pt-table tbody tr[data-pid] td { display: block; width: auto; min-width: 0; padding: 0; border: 0; grid-column: 1 / -1; }
+  .people-body .pt-table .col-name b > a { display: inline-flex; align-items: center; min-height: var(--p-tap); margin-block: calc(-0.2 * var(--p-tap)); }
   .people-body .pt-table tbody tr[data-pid] :is(.col-pick, .col-name, .col-act) { grid-column: auto; grid-row: 1; }
   .people-body .pt-table .col-pick { padding-top: var(--p1); inline-size: auto; min-inline-size: 0; }
   .people-body .pt-table .col-act { justify-self: end; }
@@ -140,5 +142,10 @@
   .pl-line { max-width: none; }
   .people-body .pt-table tbody tr:not([data-pid]), .people-body .pt-table tbody tr:not([data-pid]) td { display: block; height: auto; padding: 0; border: 0; }
   .people-body .la-blank { grid-template-columns: minmax(0, 1fr); padding-inline: 0; }
+  /* مقارنة الحسابين: العمودان متساويان بعرض الشاشة ونصهما يلتف، فيُقرأ الثاني كاملًا قبل الاختيار */
+  .people-body .dup-table { table-layout: fixed; inline-size: 100%; }
+  .people-body .dup-table :is(th, td) { padding: var(--p2) var(--p1); overflow-wrap: anywhere; white-space: normal; }
+  .people-body .dup-table th:first-child { inline-size: 22%; }
+  .people-body .dup-table label { display: flex; align-items: center; gap: var(--p2); min-block-size: var(--p-tap); }
   .people-body .pt-table tbody tr[data-pid] td[data-label]::before { content: attr(data-label) ': '; color: var(--brand-muted); font-size: var(--fs-sm); }
 }

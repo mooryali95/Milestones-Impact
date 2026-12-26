@@ -29,7 +29,7 @@ export function capTurn(d, row = null) {
   if (s.waiting_on === 'reviewer' || s.waiting_on === 'admin') {
     const what = s.stage === 'draft' ? 'بطاقتها تنتظر' : s.stage === 'approved' ? 'تحديثها ينتظر' : 'تنتظر';
     const expert = s.waiting_on === 'reviewer' && row?.reviewer?.state === 'assigned';
-    return { hot: true, expert, text: `${what} ${expert ? 'قرار الخبير' : 'قرارك'}${forDays(s.since)}` };
+    return { hot: true, expert, text: `${what} ${expert ? 'قرار المراجع' : 'قرارك'}${forDays(s.since)}` };
   }
   if (s.waiting_on === 'participant') return { text: `عند المشارك${forDays(s.since)}` };
   if (s.waiting_on === 'sponsor') return { text: `عند الراعي${forDays(s.since)}` };
@@ -45,7 +45,7 @@ export function capPath(d, row = null) {
   if (!path.length) return [];
   const s = d.decision_state;
   const turn = capTurn(d, row);
-  const at = !turn ? '' : turn.hot ? (turn.expert ? 'عند الخبير' : 'عندك الآن') : s.waiting_on === 'sponsor' ? 'عند الراعي' : s.waiting_on === 'participant' ? 'عند المشارك' : '';
+  const at = !turn ? '' : turn.hot ? (turn.expert ? 'عند المراجع' : 'عندك الآن') : s.waiting_on === 'sponsor' ? 'عند الراعي' : s.waiting_on === 'participant' ? 'عند المشارك' : '';
   const comp = docCompleteness(d.sections, { status: d.capstone?.status });
   const on = (x) => (x.at ? dayMonth(x.at) : '');
   const note = (x) => {
@@ -112,7 +112,7 @@ export function CapSide({ d, reviewer, near = 0, onTab }) {
       <Row k={READINESS_AR} id="cap-ready" title={METRIC_TIP_AR.readiness(d.ready_min)}>{fmtPct(d.readiness)}{!readinessShown(c.status) && <small>{READINESS_AT_SUBMIT_AR}</small>}</Row>
       {comp.total > 0 && <Row k={COMPLETENESS_AR} id="cap-completeness" title={METRIC_TIP_AR.completeness}>{comp.done} من {comp.total}</Row>}
       {d.doc?.review_levels?.level && <Row k="مستوى الوثيقة" title={METRIC_TIP_AR.level}><DocLevelMeter level={d.doc.review_levels.level} bare /></Row>}
-      {reviewer && <Row k="الخبير" id="cap-reviewer">{reviewer}</Row>}
+      {reviewer && <Row k="المراجع" id="cap-reviewer">{reviewer}</Row>}
       {c.revisions > 0 && <Row k="مرات التحسين">{c.revisions}</Row>}
       {left && <Row k="الإعادة المتاحة" id="cap-returns-left">{left.left} من {left.max}</Row>}
       {c.score != null && <Row k="درجة المعيار">{c.score} من 100</Row>}

@@ -11,6 +11,7 @@ import { Stage, StagePage } from '../Stage.jsx';
 import { useUnsavedFlag } from '../../../shared/ui/unsaved-registry.js';
 import { navigate } from '../route.js';
 import { cleanField, cleanGroup, SETTINGS } from '../../../supabase/functions/leaders-api/settings.js';
+import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { AUDIENCE_AR, VISIBILITY } from '../../../supabase/functions/leaders-api/visibility.js';
 import { hijriBreaks } from '../../../supabase/functions/leaders-api/blackout.js';
 import { featureFlags } from '../../../supabase/functions/leaders-api/features.js';
@@ -45,6 +46,13 @@ export function sentence(label, value) {
   const [one, few, many] = UNITS[word];
   return { text: label.slice(0, -word.length - 1), unit: !Number.isInteger(n) || m < 3 ? one : m <= 10 ? few : many };
 }
+// نسب مخزونة كسرًا (0.3) تُعرض وتُكتب مئوية (30٪) كسائر النسب، والمخزون وما يصل الخادم كما هو
+const PERCENT = new Set(['answer_review.fast_ratio', 'answer_review.effort_low_share']);
+export const toPercent = (v) => Math.round(Number(v) * 1000) / 10;
+export const fromPercent = (x) => { const t = String(x ?? '').trim(); return t && Number.isFinite(Number(t)) ? Math.round(Number(t) * 10) / 1000 : x; };
+// روابط القفز في «الرؤية»: الاسم القصير لكل من تخصه المفاتيح (عناوين الأقسام من AUDIENCE_AR)
+const JUMP_AR = { advisor: 'المستشار', assigned: 'الخبير', coordinator: 'مسؤول الجهة', participant: 'المشارك' };
+
 /** اسم المجموعة في الفهرس: ما قبل الشرح بين القوسين أو بعد النقطتين */
 export const shortTitle = (t) => String(t).split(/ \(|: /)[0];
 
@@ -167,6 +175,8 @@ function Group({ group, values, updated, canWrite, onSaved, onDirty, enqueue, sh
   useUnsavedFlag(dirty || !!busy);
   useBeforeUnload(dirty || !!busy);
   useEffect(() => { onDirty(group, dirty); }, [dirty]);
+  const isPct = (k) => PERCENT.has(`${group}.${k}`);
+  const stored = (k, x) => (isPct(k) ? fromPercent(x) : x);
   const drop = (cur, keys) => Object.fromEntries(Object.entries(cur).filter(([k]) => !keys.includes(k)));
   const edit = (k, x) => {
     setLast((p) => (p?.key === k ? null : p));
@@ -178,11 +188,15 @@ function Group({ group, values, updated, canWrite, onSaved, onDirty, enqueue, sh
   // k: السطر الذي طُلب حفظه، وraw: قيمه. ما بقي مكتوبًا في سطر سريع آخر يُرسل معه، فقاعدة بين حقلين تُحل بتعديلهما معًا
   // undo: القيم السابقة لكل ما أُرسل في حفظ يُتراجع عنه، تُرسل وحدها ومعًا
   const save = async (k, input, undo = null) => {
-    const more = undo ? {} : Object.fromEntries(Object.entries(edits).filter(([x, v]) => x !== k && QUICK.has(def.fields[x].type) && cleanField(def.fields[x], v).ok));
-    const raw = undo || { ...more, [k]: input };
+    const more = undo ? {} : Object.fromEntries(Object.entries(edits).filter(([x, v]) => x !== k && QUICK.has(def.fields[x].type) && cleanField(def.fields[x], stored(x, v)).ok));
+    // typed: كما كُتب، وraw: كما يُخزن
+    const typed = undo || { ...more, [k]: input };
+    const raw = undo || Object.fromEntries(Object.entries(typed).map(([x, v]) => [x, stored(x, v)]));
     // التحقق نفسه الذي يجريه الخادم، قبل الإرسال، فيظهر الخطأ بجوار حقله
     const c = cleanGroup(group, raw, values);
-    const fail = (errs, message) => { tried.current[k] = JSON.stringify(input); setErrors((cur) => ({ ...cur, ...drop(errs || {}, ['_']), ...(errs?.[k] ? {} : { [k]: errs?._ || message }) })); };
+    // مدى النسبة يُقال بما يُكتب في الخانة: «بين 5 و90» لا «بين 0.05 و0.9»
+    const inPct = (errs) => Object.fromEntries(Object.entries(errs || {}).map(([x, m]) => [x, isPct(x) && String(m).startsWith('بين ') ? `بين ${toPercent(def.fields[x].min)} و${toPercent(def.fields[x].max)}` : m]));
+    const fail = (list, message) => { const errs = inPct(list); tried.current[k] = JSON.stringify(input); setErrors((cur) => ({ ...cur, ...drop(errs, ['_']), ...(errs[k] ? {} : { [k]: errs._ || message }) })); };
     if (!c.ok) { fail(c.errors); return; }
     const send = Object.fromEntries(Object.keys(raw).map((x) => [x, c.value[x]]));
     if (Object.keys(send).every((x) => same(send[x], values[x]))) { setEdits((cur) => drop(cur, Object.keys(raw))); return; }
@@ -197,10 +211,10 @@ function Group({ group, values, updated, canWrite, onSaved, onDirty, enqueue, sh
     });
     setBusy('');
     if (!r) return;
-    if (!r.success) { fail(r.errors, r.message); toast(r.message); return; }
+    if (!r.success) { fail(r.errors, r.message); toast(r.message, 'error'); return; }
     tried.current = {};
     setErrors({});
-    setEdits((cur) => drop(cur, Object.keys(raw).filter((x) => same(cur[x], raw[x]))));
+    setEdits((cur) => drop(cur, Object.keys(raw).filter((x) => same(cur[x], typed[x]))));
     // ما يصل صاحبه بريد (الخبير) لا يُعرض له تراجع بنقرة
     setLast({ key: k, before: undo || def.fields[k].type === 'expert' ? null : before });
     // سطر إعلامي من الخادم (info): المشرف العام محكّم صريح أيضًا، مسموح ويُقال
@@ -215,20 +229,28 @@ function Group({ group, values, updated, canWrite, onSaved, onDirty, enqueue, sh
   const row = ([k, f], label) => (
     // السطر المحجوب بالبحث يبقى في النموذج (hidden) فلا تضيع قيمته المحرَّرة
     <div key={k} className="sx-row" hidden={!!show && !show.includes(k)} data-setting={`${group}.${k}`} data-type={f.type}>
-      <Row id={`sx-${group}-${k}`} f={f} label={label} value={k in edits ? edits[k] : values[k]} error={errors[k]} saved={last?.key === k} dirty={k in edits} busy={busy === k} disabled={!canWrite}
+      <Row id={`sx-${group}-${k}`} f={isPct(k) ? { ...f, label_ar: `${f.label_ar} (٪)` } : f} label={label} value={k in edits ? edits[k] : isPct(k) ? toPercent(values[k]) : values[k]} error={errors[k]} saved={last?.key === k} dirty={k in edits} busy={busy === k} disabled={!canWrite}
         options={options[k] || []} optionsError={f.type === 'expert' ? optionsError : null}
         onEdit={(x) => edit(k, x)} onCommit={(again) => commit(k, again)} onRevert={() => revert(k)} onSave={(x) => save(k, f.type === 'bool' ? x : edits[k])} onUndo={last?.before && canWrite ? undo : null} />
     </div>
   );
   // الرؤية: مفاتيحها تحت من تخصه، فلا يتكرر اسمه في كل سطر
-  const sections = group === 'visibility' ? Object.entries(AUDIENCE_AR).map(([a, label]) => [label, rows.filter(([k]) => VISIBILITY[k].audience === a)]) : [[null, rows]];
+  const sections = group === 'visibility' ? Object.entries(AUDIENCE_AR).map(([a, label]) => [label, rows.filter(([k]) => VISIBILITY[k].audience === a), a]) : [[null, rows]];
+  const hiddenSec = (list) => !!show && !list.some(([k]) => show.includes(k));
+  const jump = (a) => { const h = document.getElementById(`sx-sec-${a}`); h?.scrollIntoView?.({ block: 'start' }); h?.focus({ preventScroll: true }); };
+  const offAr = (list) => { const n = list.filter(([k]) => !values[k]).length; return n ? countAr(n, 'مفتاح مطفأ', 'مفتاحان مطفآن', 'مفاتيح مطفأة', 'مفتاحًا مطفأً') : 'لا مفتاح مطفأ'; };
   return (
     <form className="sx-group" onSubmit={(e) => e.preventDefault()} aria-labelledby={`st-${group}`} hidden={!show} data-group={group}>
       <h2 id={`st-${group}`} tabIndex={-1}>{def.title_ar}</h2>
       <p className="sx-note">{def.note_ar}</p>
       {def.super && !canWrite && <p className="sx-note">التعديل للمدير الأعلى والمالك وحدهما.</p>}
-      {sections.map(([label, list]) => (label
-        ? <section key={label} className="sx-sec" aria-label={label} hidden={!!show && !list.some(([k]) => show.includes(k))}><h3>{label}</h3>{list.map((x) => row(x, VISIBILITY[x[0]].label_ar))}</section>
+      {group === 'visibility' && (
+        <nav className="stg-line-acts sx-jump" aria-label="انتقل إلى ما يراه">
+          {sections.filter(([, list]) => !hiddenSec(list)).map(([, list, a]) => <button key={a} type="button" className="stg-act" onClick={() => jump(a)}>{JUMP_AR[a]} <small>{offAr(list)}</small></button>)}
+        </nav>
+      )}
+      {sections.map(([label, list, a]) => (label
+        ? <section key={label} className="sx-sec" aria-label={label} hidden={hiddenSec(list)}><h3 id={`sx-sec-${a}`} tabIndex={-1}>{label}</h3>{list.map((x) => row(x, VISIBILITY[x[0]].label_ar))}</section>
         : <React.Fragment key="all">{list.map((x) => row(x))}</React.Fragment>))}
       {updated && <p className="sx-by">آخر تعديل: <bdi>{updated.by}</bdi>، {date(updated.at)}</p>}
     </form>
@@ -257,7 +279,7 @@ function FeatureSwitches({ d, canWrite, onSaved, enqueue }) {
     setBusy(s.key);
     const r = await enqueue(() => L('admin.settings-save', { group: s.group, values: { [s.field]: on } }));
     setBusy('');
-    if (!r.success) { toast(r.message); return; }
+    if (!r.success) { toast(r.message, 'error'); return; }
     toast(`${s.title}: ${on ? s.on_ar : s.off_ar}`);
     onSaved(r);
   };
