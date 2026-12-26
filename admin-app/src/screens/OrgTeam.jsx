@@ -5,7 +5,7 @@
 // ومنه يُفتح «الفريق والمجموعات» للدفعة نفسها، فالتحرير في مكان واحد.
 import React, { useCallback, useEffect, useState } from 'react';
 import { L } from '../leaders.js';
-import { Empty, Spinner, useUI } from '../ui.jsx';
+import { Empty, LoadError, Spinner, useUI } from '../ui.jsx';
 import { cohortStateAr } from '../methodology.js';
 import { coverageBadge, coverageNotes, expertsAr, ORG_DEFAULT_ADVISOR_AR, ORG_DEFAULT_ADVISOR_HELP_AR, ORG_DEFAULT_ADVISOR_NONE_AR, peopleAr, periodAr, roleAr, statusChip } from '../team.js';
 import CohortTeam from './CohortTeam.jsx';
@@ -45,7 +45,7 @@ function OrgAssign({ orgId, d, onDone }) {
             {cur && !(d.experts || []).some((e) => e.id === cur) && <option value={cur}>{d.default_advisor.full_name} (لا يخدم في الرحلة الآن)</option>}
             {(d.experts || []).map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
           </select></label>
-        <button className="btn-sm ghost" disabled={busy || id === cur} onClick={preview}>اعرض ما سيتغير</button>
+        <button className="stg-act" disabled={busy || id === cur} onClick={preview}>اعرض ما سيتغير</button>
       </div>
       {/* القائمة خبراء الرحلة المعتمدون، والمشرف العام منهم (م4): تعيينه مستشارًا مسموح ويُقال بسطر إعلامي */}
       {!(d.experts || []).length && <small className="la-err" role="status">لا خبير معتمد في الرحلة يحمل دور «مستشار». اعتمد خبيرًا وأضف الدور إلى ملفه من «الخبراء» أولًا.</small>}
@@ -57,8 +57,8 @@ function OrgAssign({ orgId, d, onDone }) {
             {plan.plan.map((x) => <li key={x.id}>{x.name}: {changeAr[x.change]}{x.change === 'keep' && x.current?.full_name ? ` (${x.current.full_name})` : ''}</li>)}
             {plan.default_change && <li>{plan.expert ? `المستشار الافتراضي للجهة يصير ${plan.expert.full_name}، وتأخذه دفعاتها الجديدة` : 'يُزال المستشار الافتراضي للجهة، ولا يتغير مستشارو دفعاتها'}</li>}
           </ul>
-          <div className="la-row"><button className="btn-sm primary" disabled={busy} onClick={apply}>{busy ? 'لحظة…' : 'تأكيد'}</button>
-            <button className="btn-sm ghost" onClick={() => setPlan(null)}>إلغاء</button></div>
+          <div className="la-row"><button className="stg-act" disabled={busy} onClick={apply}>{busy ? 'لحظة…' : 'تأكيد'}</button>
+            <button className="stg-act quiet" onClick={() => setPlan(null)}>إلغاء</button></div>
         </>
       )}
     </div>
@@ -70,9 +70,9 @@ export default function OrgTeam({ orgId, canWrite }) {
   const [open, setOpen] = useState(null);
   const load = useCallback(async () => setD(await L('admin.org-team', { organization_id: orgId })), [orgId]);
   useEffect(() => { load(); }, [load]);
-  const head = <h3 id="ot-h">الفريق والمجموعات</h3>;
-  if (!d) return <section className="la-card" aria-labelledby="ot-h">{head}<Spinner /></section>;
-  if (!d.success) return <section className="la-card" aria-labelledby="ot-h">{head}<div className="la-err" role="alert">{d.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div></section>;
+  const head = <h2 id="ot-h">الفريق والمجموعات</h2>;
+  if (!d) return <section className="ot" aria-labelledby="ot-h">{head}<Spinner /></section>;
+  if (!d.success) return <section className="ot" aria-labelledby="ot-h">{head}<LoadError message={d.message} onRetry={load} /></section>;
   // الجارية والمفتوحة أولًا، والمغلقة مطوية بعدها
   const all = d.cohorts || [];
   const live = all.filter((c) => c.status !== 'closed');
@@ -83,28 +83,28 @@ export default function OrgTeam({ orgId, canWrite }) {
     const roles = Object.entries(c.roles || {}).map(([k, n]) => `${roleAr(k)} ${n}`).join(' · ');
     return (
       <div key={c.id} className="ot-cohort">
-        <div className="la-row between"><b>{c.name}</b><small className="la-muted">{cohortStateAr(c)} · {peopleAr(c.coverage.members)} · {periodAr(c)}</small></div>
-        <dl className="ot-dl">
-          <dt>مستشار الدفعة</dt>
-          <dd>{c.advisor ? <>{c.advisor.full_name} {c.advisor.status !== 'active' && <span className={`la-chip ${statusChip(c.advisor.status)[1]}`}>{statusChip(c.advisor.status)[0]}</span>}</> : <span className="la-muted">بلا مستشار</span>}</dd>
-          <dt>الفريق</dt>
-          <dd>{c.team ? `${expertsAr(c.team)}${roles ? ` (${roles})` : ''}${c.not_approved ? ` · ${c.not_approved} لم يُعتمد بعد` : ''}` : <span className="la-muted">لا فريق بعد</span>}</dd>
-          <dt>المجموعات</dt>
-          <dd>{c.coverage.groups ? `${c.coverage.groups}${c.coverage.groups_without_expert ? ` · ${c.coverage.groups_without_expert} بلا خبير` : ''}${c.coverage.ungrouped ? ` · ${peopleAr(c.coverage.ungrouped)} بلا مجموعة` : ''}` : <span className="la-muted">لا مجموعات</span>}</dd>
+        <div className="stg-h"><h3>{c.name}</h3><small className="stg-m">{cohortStateAr(c)} · {peopleAr(c.coverage.members)} · {periodAr(c)}</small></div>
+        <dl className="stg-dl ot-dl">
+          <div><dt>مستشار الدفعة</dt>
+          <dd>{c.advisor ? <>{c.advisor.full_name} {c.advisor.status !== 'active' && <span className={`la-chip ${statusChip(c.advisor.status)[1]}`}>{statusChip(c.advisor.status)[0]}</span>}</> : <span className="la-muted">بلا مستشار</span>}</dd></div>
+          <div><dt>الفريق</dt>
+          <dd>{c.team ? `${expertsAr(c.team)}${roles ? ` (${roles})` : ''}${c.not_approved ? ` · ${c.not_approved} لم يُعتمد بعد` : ''}` : <span className="la-muted">لا فريق بعد</span>}</dd></div>
+          <div><dt>المجموعات</dt>
+          <dd>{c.coverage.groups ? `${c.coverage.groups}${c.coverage.groups_without_expert ? ` · ${c.coverage.groups_without_expert} بلا خبير` : ''}${c.coverage.ungrouped ? ` · ${peopleAr(c.coverage.ungrouped)} بلا مجموعة` : ''}` : <span className="la-muted">لا مجموعات</span>}</dd></div>
         </dl>
-        {notes.length > 0 && <ul className="ct-notes">{notes.map((n) => <li key={n}>⚠ {n}</li>)}</ul>}
+        {notes.length > 0 && <ul className="ct-notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
         {badge && <p data-coverage={badge.tone}><span className={`la-chip ${badge.tone}`}>{badge.text}</span></p>}
         {/* زر واحد: الدفعة بلا مستشار يفتح فريقها ومنتقي المستشار مفتوح، وغيرها يفتح الفريق */}
         <div className="la-row">{canWrite && badge && badge.tone !== 'ok' && !c.advisor
-          ? <button className="btn-sm primary" onClick={() => setOpen({ cohort: c, adding: { scope: 'advisor' } })}>عيّن مستشارًا</button>
-          : <button className="btn-sm ghost" onClick={() => setOpen({ cohort: c, adding: null })}>افتح فريق الدفعة</button>}</div>
+          ? <button className="stg-act" onClick={() => setOpen({ cohort: c, adding: { scope: 'advisor' } })}>عيّن مستشارًا</button>
+          : <button className="stg-act" onClick={() => setOpen({ cohort: c, adding: null })}>افتح فريق الدفعة</button>}</div>
       </div>
     );
   };
   return (
-    <section className="la-card ot" aria-labelledby="ot-h">
+    <section className="ot" aria-labelledby="ot-h">
       {head}
-      <p className="la-muted small">الفريق يُربط بالجهة عبر دفعاتها: لكل دفعة مستشارها وفريقها ومجموعاتها. يرى مسؤول الجهة أسماء الفريق وأدواره بلا وسائل تواصل إن مُنح «فريق البرنامج».</p>
+      <p className="stg-m">الفريق يُربط بالجهة عبر دفعاتها: لكل دفعة مستشارها وفريقها ومجموعاتها. يرى مسؤول الجهة أسماء الفريق وأدواره بلا وسائل تواصل إن مُنح «فريق البرنامج».</p>
       {canWrite && <OrgAssign orgId={orgId} d={d} onDone={load} />}
       {!all.length ? (
         <Empty compact title="لا دفعة للجهة بعد" hint="مشاركو الجهة في الدفعة المفتوحة الآن. أنشئ دفعتها من «البرامج والدفعات» ثم كوّن فريقها هنا." />

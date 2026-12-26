@@ -19,7 +19,7 @@ async function setup(page) {
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
-  await expect(page.locator('.la-org')).toHaveCount(orgs.length);
+  await expect(page.locator('[data-org]')).toHaveCount(orgs.length);
 }
 
 // القائمة كلها داخل الشاشة، وأول بند هو ما تحت نقطته (لا يغطيه شيء ولا يقصه)
@@ -42,7 +42,7 @@ for (const w of [1280, 390]) {
   test(`«إجراءات» في بطاقة الجهة تظهر كاملة وتعمل بنودها (${w}px)`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 800 });
     await setup(page);
-    const card = page.locator('.la-org').first();
+    const card = page.locator('[data-org]').first();
     const btn = card.getByRole('button', { name: /^إجراءات/ });
     await btn.click();
     const menu = page.getByRole('menu');
@@ -62,7 +62,7 @@ for (const w of [1280, 390]) {
   test(`قائمة آخر بطاقة في أسفل الصفحة تنقلب فوق زرها وتبقى داخل الشاشة (${w}px)`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 700 });
     await setup(page);
-    const btn = page.locator('.la-org').last().getByRole('button', { name: /^إجراءات/ });
+    const btn = page.locator('[data-org]').last().getByRole('button', { name: /^إجراءات/ });
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await btn.evaluate((b) => b.scrollIntoView({ block: 'end' }));
     await btn.click();

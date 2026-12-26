@@ -74,16 +74,16 @@
 .stg .stg-tabs [aria-selected="true"] b { color: var(--brand-copper); opacity: 1; }
 
 /* ── البحث والتصفية داخل الورقة (الخبراء والشهادات) ── */
-:is(.xn-pg, .crx-pg) .flt-calm { margin-bottom: var(--s2); }
-:is(.xn-pg, .crx-pg) .flt-calm .flt-search { gap: var(--s3); }
-:is(.xn-pg, .crx-pg) .flt-calm .flt-presets { gap: 0 var(--p26); }
-:is(.xn-pg, .crx-pg) .flt-calm .flt-status { gap: 0 var(--p22); }
-:is(.xn-pg, .crx-pg) .flt-near { display: flex; flex: 0 1 auto; gap: var(--s4); min-width: 0; margin-inline-end: var(--s4); }
-:is(.xn-pg, .crx-pg) .flt-near :is(.filter-select, .filter-select.on) { field-sizing: content; width: auto; inline-size: auto; max-inline-size: 176px; border-bottom-color: transparent; }
-:is(.xn-pg, .crx-pg) .flt-panel .is-near { display: none; }
-:is(.xn-pg, .crx-pg) .flt-calm :is(.flt-more, .flt-link, .flt-chip-clear) { min-height: var(--s-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); text-decoration: none; }
-:is(.xn-pg, .crx-pg) .flt-calm .flt-tools { margin-inline-start: auto; }
-:is(.xn-pg, .crx-pg) .flt-tools > .refresh-btn { min-height: var(--s-tap); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 400; }
+:is(.xn-pg, .crx-pg, .og-pg) .flt-calm { margin-bottom: var(--s2); }
+:is(.xn-pg, .crx-pg, .og-pg) .flt-calm .flt-search { gap: var(--s3); }
+:is(.xn-pg, .crx-pg, .og-pg) .flt-calm .flt-presets { gap: 0 var(--p26); }
+:is(.xn-pg, .crx-pg, .og-pg) .flt-calm .flt-status { gap: 0 var(--p22); }
+:is(.xn-pg, .crx-pg, .og-pg) .flt-near { display: flex; flex: 0 1 auto; gap: var(--s4); min-width: 0; margin-inline-end: var(--s4); }
+:is(.xn-pg, .crx-pg, .og-pg) .flt-near :is(.filter-select, .filter-select.on) { field-sizing: content; width: auto; inline-size: auto; max-inline-size: 176px; border-bottom-color: transparent; }
+:is(.xn-pg, .crx-pg, .og-pg) .flt-panel .is-near { display: none; }
+:is(.xn-pg, .crx-pg, .og-pg) .flt-calm :is(.flt-more, .flt-link, .flt-chip-clear) { min-height: var(--s-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); text-decoration: none; }
+:is(.xn-pg, .crx-pg, .og-pg) .flt-calm .flt-tools { margin-inline-start: auto; }
+:is(.xn-pg, .crx-pg, .og-pg) .flt-tools > .refresh-btn { min-height: var(--s-tap); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 400; }
 
 /* ── الورقة والعمود الرملي ── */
 .stg-pg { box-sizing: border-box; padding: var(--p32) var(--s-pad) var(--s9); max-width: var(--s-max); }

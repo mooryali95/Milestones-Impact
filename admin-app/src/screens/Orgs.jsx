@@ -1,111 +1,41 @@
 // ════════════════════════════════════════════════════════════════
-// الجهات: البطاقات، ولوحة الجهة بمصادرها ومشاركيها وتقريرها
+// الجهات: قائمتها، وملف الجهة بتبويباته ومشاركيه وتقريره (المشهد والأسطر في OrgStage.jsx)
 // ════════════════════════════════════════════════════════════════
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import OrgFinance from './OrgFinance.jsx';
 import {
-  date, domainsOf, FUNNEL, inviteUrl, L, orgColor, STATUS, validCampaign, VIA,
+  date, domainsOf, inviteUrl, L, STATUS, validCampaign, VIA,
 } from '../leaders.js';
 import { assignOrgGuarded, movedAny, tellOrgMove } from '../cohort-guard.js';
 import ExportButton from '../ExportButton.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
-import { applyFilters, presetCounts, sortRows } from '../filters.js';
-import { Empty, Meter, NoMatch, Spinner, StatusChip, useCopy, useUI } from '../ui.jsx';
+import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js';
+import { Empty, LoadError, Meter, NoMatch, Spinner, StatusChip, useCopy, useUI } from '../ui.jsx';
+import { Stage, StagePage } from '../Stage.jsx';
 import { keepSpot, takeSpot } from '../review-queue.js';
 import { OrgSelect } from './Participants.jsx';
 import OrgForm from './OrgForm.jsx';
 import UnifiedExport from '../UnifiedExport.jsx';
-import { CARD_FILTER_AR, CARD_STATE_AR, DOC_SUBMITTED_AR, markProvisional, participantsAr, participantStatusAr, PROVISIONAL_MARK_AR, PROVISIONAL_STATUS_AR, trackName } from '../../../supabase/functions/leaders-api/labels.js';
+import { CARD_FILTER_AR, CARD_STATE_AR, countAr, DOC_SUBMITTED_AR, markProvisional, participantsAr, participantStatusAr, PROVISIONAL_MARK_AR, PROVISIONAL_STATUS_AR, trackName } from '../../../supabase/functions/leaders-api/labels.js';
 import CoordinatorPanel from './CoordinatorPanel.jsx';
 import OrgTeam from './OrgTeam.jsx';
 import OrgJourney from './OrgJourney.jsx';
 import SponsorCodes from './SponsorCodes.jsx';
-import { NUMBER_DEFS, orgReadiness, readinessSummary, seatsUsedOf, seatsView } from '../org-hub.js';
+import { orgReadiness, readinessSummary } from '../org-hub.js';
 import { navigate, readQuery, writeQuery } from '../route.js';
-import { MENU_TEXT, MoreMenu } from './PersonShell.jsx';
+import { ALL_TAB, InviteBox, NONE_TAB, ORG_PRESETS, OrgHead, OrgRows, OrgsHead, orgTabs } from './OrgStage.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
-import { CATEGORY_AR, closedSeatsText, contractNote, decideRequestsLink, exceptionAr, orgAlert, registerChips, registerParts, requestsHref, rowStatusAr, seatsHint, waitingOf } from '../org-sponsor-view.js';
+import { CATEGORY_AR, exceptionAr, registerChips, rowStatusAr, waitingOf } from '../org-sponsor-view.js';
 
+export { Funnel, FUNNEL_UNIT, OrgAlert, RegisterLine } from './OrgStage.jsx';
 
-// القمع بمقام صريح (المرحلة 10): كل مرحلة «من المسجلين»، والمقام مكتوب في النص لا مضمر في طول الشريط
-export const FUNNEL_UNIT = 'من المسجلين';
-export function Funnel({ f, big }) {
-  const top = f.registered || 0;
-  return (
-    <div className={`la-funnel${big ? ' big' : ''}`}>{FUNNEL.map(([k, l]) => (
-      <div key={k} className="la-fn"><span className="la-fn-l">{l}</span><Meter value={f[k] || 0} max={top} unit="مسجلًا" label={`${l} ${FUNNEL_UNIT}`} /></div>
-    ))}</div>
-  );
-}
-// المقاعد المستهلكة من seats_used (seatsView)، لا من عدد المسجلين
-function Seats({ org, members }) {
-  const v = seatsView(org, members);
-  // العقد غير سارٍ (سجل الرعاية): يُقال حاله، والمقاعد الباقية لا تُعرض متاحة
-  const note = contractNote(org?.sponsor);
-  const closed = closedSeatsText(org);
-  const hint = seatsHint(org?.sponsor);
-  return (
-    <div className="la-seats">
-      {org?.seats
-        ? <div className="la-row between" title={hint ? `${NUMBER_DEFS.seats}\n${hint}` : NUMBER_DEFS.seats}><span>{v.label}</span><Meter value={seatsUsedOf(org, members)} max={org.seats} unit="مقعدًا" label="المقاعد المشغولة" /></div>
-        : <div className="la-row between"><span>{v.label}</span><b>{v.value}{v.hint ? <small> · {v.hint}</small> : null}</b></div>}
-      {note && <small className="la-chip warn org-contract-note">{note}{closed ? ` · ${closed}` : ''}</small>}
-      {hint && <small className="la-muted org-seats-hint">{hint}</small>}
-    </div>
-  );
-}
-
-// سطر «سجّل» تحت القمع: كيف يجتمع عدد المسجلين، وكل جزء يفتح تبويب «سجل الرعاية» مصفّى بفئته
-export function RegisterLine({ o }) {
-  const r = registerParts(o);
-  if (!r || !r.parts.length) return null;
-  return (
-    <p className="la-muted small org-register-line" title={NUMBER_DEFS.registered}>{r.total} مسجلًا: {r.parts.map((x, i) => (
-      <React.Fragment key={x.key}>{i ? ' · ' : ''}<a className="la-link" href={x.href}>{x.n} {x.label}</a></React.Fragment>
-    ))}</p>
-  );
-}
-
-const ORG_PRESETS = [
-  { key: 'waiting', label: 'لديها ما ينتظر اعتمادك', test: (o) => waitingOf(o).n > 0 },
-  { key: 'sponsor-pending', label: 'لديها رعاية معلّقة', test: (o) => waitingOf(o).sponsorship > 0 },
-  { key: 'quiet', label: 'بلا نشاط هذا الأسبوع', test: (o) => o.stats.total > 0 && !o.stats.active_week },
-  { key: 'full', label: 'اكتملت مقاعدها', test: (o) => o.seats && seatsUsedOf(o, o.stats.total) >= o.seats },
-  { key: 'empty', label: 'بلا مشاركين', test: (o) => !o.stats.total },
-  { key: 'off', label: 'موقوفة', test: (o) => o.status === 'inactive' },
-  { key: 'no-coord', label: 'مسؤولها لم يدخل بعد', test: (o) => o.status !== 'inactive' && ['none', 'contact', 'invited', 'lapsed'].includes(o.access?.state) },
-];
-
-// حالة منسق الجهة على بطاقتها (orgAccessState في الخادم): ما لم يدخل المنسق، تظهر الحالة وما يُفعل
-const ACCESS = {
-  none: ['warn', 'بلا مسؤول'],
-  contact: ['warn', 'مسؤول الجهة بلا حساب: لم تصله دعوة'],
-  invited: ['warn', 'دُعي مسؤول الجهة ولم يدخل بعد'],
-  lapsed: ['', 'حساب مسؤول الجهة موقوف أو منتهٍ'],
-};
-function AccessLine({ o, canWrite, onEdit, toast }) {
-  const a = o.access;
-  if (!a || a.state === 'active' || o.status === 'inactive') return null;
-  const [tone, label] = ACCESS[a.state] || ['', ''];
-  const resend = async () => {
-    const r = await L('admin.coordinator-invite', { organization_id: o.id, id: a.id });
-    toast(r.success ? `أُعيدت الدعوة إلى ${a.email}` : r.message);
-  };
-  return (
-    <div className="la-row la-org-access">
-      <span className={`la-chip ${tone}`}>{label}{a.state === 'invited' && a.invited_at ? ` · ${date(a.invited_at)}` : ''}</span>
-      {canWrite && (a.state === 'invited'
-        ? <button className="la-link" onClick={resend}>أعد الدعوة</button>
-        : <button className="la-link" onClick={() => onEdit(o)}>{a.state === 'contact' ? 'فعّل الحساب وأرسل الدعوة' : 'أضف مسؤول الجهة'}</button>)}
-    </div>
-  );
-}
-
-// الجهات بطاقات لا جدول، فالترتيب من قائمة في الشريط
+// ترتيب الأسطر من قائمة في الشريط
+// معدود الأعداد من 3 إلى 10 جمع، وما فوقها مفرد منصوب
+const few = (n) => n >= 3 && n <= 10;
 const ORG_SORTS = { name: (o) => o.name, total: (o) => o.stats?.total || 0, pending: (o) => waitingOf(o).n, active: (o) => o.stats?.active_week || 0 };
 
-// شريط مهمة واحد (المرحلة 10) بدل بطاقة الإحصاء والبطاقة الوهمية: «بدون جهة» ليست جهة بل عمل ينتظر.
-// يختفي عند الصفر، ومن لا يملك canWrite يرى العدد وحده. الربط بالمسار القائم (assignOrgGuarded) مع confirm يسمي الجهة.
+// تبويب «بلا جهة»: ليست جهة بل عمل ينتظر. ما كتبوه في خانة الجهة يُربط بجهته بنقرة، والبقية من قائمتهم. يختفي عند الصفر، ومن لا
+// يملك canWrite يرى العدد وحده. الربط بالمسار القائم (assignOrgGuarded) مع confirm يسمي الجهة.
 export function UnassignedTask({ un, list, canWrite, onOpen, onLinked }) {
   const { toast, confirm } = useUI();
   const [typedTo, setTypedTo] = useState({});
@@ -121,48 +51,49 @@ export function UnassignedTask({ un, list, canWrite, onOpen, onLinked }) {
     if (movedAny(r)) onLinked?.();
   };
   return (
-    <section className="la-card la-task org-unassigned" aria-label="مشاركون بلا جهة">
-      <div className="la-row between">
-        <b>{n} بلا جهة{canWrite ? ' · اربطهم' : ''}</b>
-        {canWrite && <button type="button" className="btn-sm primary" onClick={() => onOpen('none')}>اربطهم</button>}
+    <section className="org-unassigned" aria-labelledby="og-un">
+      <div className="stg-h">
+        <h2 id="og-un">{countAr(n, 'مشارك واحد بلا جهة', 'مشاركان بلا جهة', 'مشاركين بلا جهة', 'مشاركًا بلا جهة')}</h2>
+        {canWrite && <button type="button" className="stg-act" onClick={() => onOpen('none')}>افتح قائمتهم وانقلهم</button>}
       </div>
-      {typed.length > 0 && (
-        <div className="la-typed"><small className="la-muted">ما كتبوه في خانة الجهة، اربطه بجهته:</small>
+      {typed.length > 0 && (<>
+        <p className="stg-m">هذا ما كتبوه في خانة الجهة. اختر لكل اسم جهته واربطه.</p>
+        <ul className="stg-rows og-typed">
           {typed.map((t) => (
-            <div key={t.name} className="la-row between"><span>{t.name} <small className="la-muted">{t.n}</small></span>
-              <span className="la-row">
-                <select aria-label={`جهة ${t.name}`} value={typedTo[t.name] || ''} onChange={(e) => setTypedTo({ ...typedTo, [t.name]: e.target.value })}>
-                  <option value="">اختر جهة…</option>
-                  {list.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                </select>
-                <button type="button" className="la-link" disabled={!typedTo[t.name]} onClick={() => linkTyped(t)}>ربط</button>
-              </span>
-            </div>
+            <li key={t.name}>
+              <p className="stg-v">{t.n}</p><p className="stg-n">{t.name}</p>
+              <select aria-label={`جهة ${t.name}`} value={typedTo[t.name] || ''} onChange={(e) => setTypedTo({ ...typedTo, [t.name]: e.target.value })}>
+                <option value="">اختر جهة…</option>
+                {list.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+              <button type="button" className="stg-act" disabled={!typedTo[t.name]} onClick={() => linkTyped(t)}>ربط</button>
+            </li>
           ))}
-        </div>
-      )}
+        </ul>
+      </>)}
     </section>
   );
 }
 
-function OrgCards({ data, canWrite, onOpen, onEdit, onAdd, reload }) {
+function OrgList({ data, canWrite, onOpen, onEdit, onAdd, reload }) {
   const { toast } = useUI();
   const phoneUi = usePhoneUi();
   const copy = useCopy();
   // جهة بلا إحصاءات (ردّ أقدم أو ناقص) تُعدّ صفرًا لا تكسر الفلاتر والبطاقات
   const list = useMemo(() => (data.orgs || []).map((o) => (o.stats ? o : { ...o, stats: { total: 0, pending_approval: 0, active_week: 0 } })), [data.orgs]);
   const un = data.unassigned || {};
-  const [f, setF, clearF, replaceF] = useFilters(['q', 'view', 'sector', 'state', 'sort'], {}, { scope: 'orgs' });
+  const [f, setF, clearF, replaceF] = useFilters(['q', 'view', 'sector', 'state', 'sort', 'tab'], {}, { scope: 'orgs' });
   const fields = useMemo(() => [
-    { key: 'sector', label: 'القطاعات', get: (o) => o.sector || '', options: [...new Set(list.map((o) => o.sector).filter(Boolean))].sort().map((x) => [x, x]) },
+    { key: 'sector', label: 'القطاعات', near: 'القطاع', get: (o) => o.sector || '', options: [...new Set(list.map((o) => o.sector).filter(Boolean))].sort().map((x) => [x, x]) },
     { key: 'state', label: 'الحالات', get: (o) => (o.status === 'inactive' ? 'inactive' : 'active'), options: [['active', 'نشطة'], ['inactive', 'موقوفة']] },
   ], [list]);
-  const shown = useMemo(() => sortRows(applyFilters(list, { fields, presets: ORG_PRESETS, text: (o) => [o.name, o.short_name, o.sector, o.contact_name, o.contact_email, ...domainsOf(o)].join(' ') }, f), ORG_SORTS, f.sort), [list, f, fields]);
+  const shown = useMemo(() => sortRows(applyFilters(list, { fields, presets: ORG_PRESETS, text: (o) => [o.name, o.short_name, o.sector, o.contact_name, o.contact_email, ...domainsOf(o)].join(' ') }, { ...f, tab: '' }), ORG_SORTS, f.sort), [list, f, fields]);
   const counts = useMemo(() => presetCounts(list, ORG_PRESETS), [list]);
-  const inOrgs = list.reduce((a, o) => a + o.stats.total, 0);
-  const total = inOrgs + (un.total || 0);
-  const seats = list.reduce((a, o) => a + (o.seats || 0), 0);
-  const filled = list.reduce((a, o) => a + (o.seats ? seatsUsedOf(o, o.stats.total) : 0), 0);
+  // التبويب عرض من عروض القائمة، و«بلا جهة» وحده قسم مستقل (tab)
+  const on = f.tab === NONE_TAB ? NONE_TAB : f.view || ALL_TAB;
+  const pickTab = (k) => setF(k === NONE_TAB ? { tab: NONE_TAB, view: '' } : { tab: '', view: k === ALL_TAB ? '' : k });
+  const inTab = on === ALL_TAB ? list.length : counts[on] || 0;
+  const clearList = () => { const { tab, view } = f; clearF(); setF({ tab, view }); };
 
   // الرجوع من لوحة الجهة: التمرير نفسه والتركيز على زر آخر جهة فُتحت (keepSpot العام، نطاق الجهات)
   const openOrg = (id) => { keepSpot(window.scrollY, id, 'orgs'); onOpen(id); };
@@ -174,77 +105,44 @@ function OrgCards({ data, canWrite, onOpen, onEdit, onAdd, reload }) {
     spot.current = null;
     requestAnimationFrame(() => {
       window.scrollTo({ top: s.y });
-      const btn = s.id && document.querySelector(`[data-org="${CSS.escape(s.id)}"] .la-org-open`);
+      const btn = s.id && document.querySelector(`[data-org="${CSS.escape(s.id)}"] .og-open`);
       btn?.focus({ preventScroll: true });
     });
   }, []);
 
   return (
-    <>
-      <div className="stats-grid">
-        <div className="stat-card"><div className="stat-label">الجهات</div><div className="stat-value">{list.length}</div><div className="stat-sub">{list.filter((o) => o.status !== 'inactive').length} نشطة</div></div>
-        <div className="stat-card" title={NUMBER_DEFS.total}><div className="stat-label">المشاركون</div><div className="stat-value">{total}</div><div className="stat-sub">{inOrgs} في الجهات · {un.total || 0} بلا جهة</div></div>
-        <div className="stat-card" title={NUMBER_DEFS.seats}><div className="stat-label">المقاعد المشغولة</div><div className="stat-value s-replied">{filled}{seats ? <small> من {seats}</small> : null}</div><div className="stat-sub">{seats ? 'في عقود الجهات' : 'لا حد مقاعد في العقود'}</div></div>
-      </div>
-      <UnassignedTask un={un} list={list} canWrite={canWrite} onOpen={openOrg} onLinked={reload} />
-      <div className="la-row between la-tracks-bar">
-        <p className="la-muted">يُنسب المشارك لجهته تلقائيًا إن جاء برابطها أو من موقعها، ويبقى الانتساب محفوظًا 30 يومًا حتى يسجّل.</p>
-        {canWrite && <button className="btn-sm primary" onClick={onAdd}>+ جهة جديدة</button>}
-      </div>
-      <FilterBar scope="orgs" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={ORG_PRESETS} counts={counts}
-        shown={shown.length} total={list.length} noun="جهة" placeholder="ابحث باسم الجهة أو القطاع أو النطاق أو جهة التواصل"
-        sorts={[['', 'الترتيب: الأحدث'], ['name', 'بالاسم'], ['-total', 'الأكثر مشاركين'], ['-pending', 'الأكثر انتظارًا لاعتمادك'], ['-active', 'الأنشط هذا الأسبوع']]} />
-      {!shown.length && (list.length
-        ? <NoMatch what="جهات" />
-        : <Empty title="لا جهات بعد" hint="الجهة ترعى مشاركيها: لها رابط دعوة ومقاعد ومسؤول يتابعهم.">{canWrite && <button className="btn-sm primary" type="button" onClick={onAdd}>+ جهة جديدة</button>}</Empty>)}
-      <div className="la-orgs">
-        {shown.map((o) => (
-          <article key={o.id} data-org={o.id} className={`la-org${o.status === 'inactive' ? ' off' : ''}`} style={{ '--org': orgColor(o) }}>
-            <header onClick={() => openOrg(o.id)} style={{ cursor: 'pointer' }}>
-              <span className="la-org-mark">{(o.short_name || o.name).slice(0, 2)}</span>
-              <div><b>{o.name}</b><small>{o.sector}{o.status === 'inactive' ? ' · موقوفة' : ''}</small></div>
-            </header>
-            {domainsOf(o).length > 0 && <div className="la-domains">{domainsOf(o).map((d) => <span key={d} dir="ltr">{d}</span>)}</div>}
-            <Seats org={o} members={o.stats.total} />
-            <Funnel f={o.stats} />
-            <RegisterLine o={o} />
-            <AccessLine o={o} canWrite={canWrite} onEdit={onEdit} toast={toast} />
-            <div className="la-org-foot">
-              {waitingOf(o).n ? <span className="la-chip warn">{waitingOf(o).text}</span> : <span className="la-chip ok">لا شيء ينتظرك</span>}
-              <span className="la-muted">{o.stats.active_week} نشط هذا الأسبوع</span>
-            </div>
-            <div className="la-row la-org-acts">
-              <button className="btn-sm primary la-org-open" onClick={() => openOrg(o.id)}>لوحة الجهة</button>
-              {decideRequestsLink(o) && <a className="btn-sm la-org-requests" href={decideRequestsLink(o).href}>{decideRequestsLink(o).label}</a>}
-              {/* فعل أساسي واحد ظاهر والثانوية في «إجراءات ▾» (المرحلة 10)، وأفعال الكتابة خلف canWrite.
-                  في طبقة الهاتف التجريبية وحدها «تحرير» زر ظاهر بجانب الفعل الأساسي (المرحلة 5 من تصور الهاتف) ويبقى النسخ في القائمة */}
-              {phoneUi && canWrite && <button type="button" className="btn-sm ghost la-org-edit" aria-label={`تحرير جهة «${o.name}»`} onClick={() => onEdit(o)}>تحرير</button>}
-              <MoreMenu text={MENU_TEXT} label={`جهة «${o.name}»`} items={[
-                { label: 'نسخ رابط الدعوة', run: () => copy(inviteUrl(o), 'نُسخ رابط الدعوة') },
-                !phoneUi && canWrite && { label: 'تحرير', run: () => onEdit(o) },
-              ]} />
-            </div>
-          </article>
-        ))}
-      </div>
-    </>
+    <div className="og">
+      <OrgsHead {...{ list, un, counts, on }} tabs={orgTabs({ total: list.length, counts, unassigned: un.total || 0, on })} onTab={pickTab} onAdd={canWrite ? onAdd : null} />
+      <StagePage className="og-pg">
+        <div role="tabpanel" id={`orgs-panel-${on}`} aria-labelledby={`orgs-tab-${on}`}>
+          {on === NONE_TAB ? (un.total ? <UnassignedTask un={un} list={list} canWrite={canWrite} onOpen={openOrg} onLinked={reload} /> : <p className="og-none" role="status">لا أحد بلا جهة.</p>)
+            : !list.length ? <Empty title="لا جهات بعد" hint="الجهة ترعى مشاركيها: لها رابط دعوة ومقاعد ومسؤول يتابعهم." /> : (<>
+              <FilterBar scope="orgs" calm state={{ ...f, tab: '' }} set={setF} clear={clearList} replace={replaceF} fields={fields} inline={['sector', 'sort']} quiet={['view']}
+                shown={shown.length} total={inTab} noun={few(inTab) ? 'جهات' : 'جهة'} placeholder="ابحث باسم الجهة أو القطاع أو النطاق أو جهة التواصل"
+                sorts={[['', 'الترتيب: الأحدث'], ['name', 'بالاسم'], ['-total', 'الأكثر مشاركين'], ['-pending', 'الأكثر انتظارًا لاعتمادك'], ['-active', 'الأنشط هذا الأسبوع']]} />
+              {shown.length ? <OrgRows rows={shown} {...{ canWrite, phoneUi, onEdit, copy, toast }} onOpen={openOrg} />
+                : isFiltered({ ...f, tab: '', view: '', sort: '' }) ? <NoMatch what="جهات" /> : <p className="og-none" role="status">لا جهة هنا الآن.</p>}
+              <details className="og-how"><summary>كيف يُنسب المشارك إلى جهته؟</summary><p>تلقائيًا إن جاء برابطها أو من موقعها، ويبقى الانتساب محفوظًا 30 يومًا حتى يسجّل.</p></details>
+            </>)}
+        </div>
+      </StagePage>
+    </div>
   );
 }
 
 function Sources({ d, total }) {
   const Bars = ({ obj, label = (k) => k, ltr }) => {
     const list = Object.entries(obj || {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
-    if (!list.length) return <p className="la-muted">لا بيانات بعد.</p>;
-    return <div className="la-funnel">{list.map(([k, n]) => (
-      <div key={k} className="la-fn"><span className="la-fn-l" dir={ltr ? 'ltr' : undefined}>{label(k)}</span>
-        <Meter value={n} max={total} unit="مشاركًا" label={label(k)} /></div>
-    ))}</div>;
+    if (!list.length) return <p className="stg-m">لا بيانات بعد.</p>;
+    return <ul>{list.map(([k, n]) => (
+      <li key={k}><span dir={ltr ? 'ltr' : undefined}>{label(k)}</span><Meter value={n} max={total} unit="مشاركًا" label={label(k)} /></li>
+    ))}</ul>;
   };
   return (
-    <section className="la-card"><h3>مصادر الانضمام</h3><div className="la-sources">
-      <div><h4>طريقة الانتساب</h4><Bars obj={d.by_via} label={(k) => VIA[k] || k} /></div>
-      <div><h4>الحملات</h4><Bars obj={d.by_campaign} ltr /></div>
-      <div><h4>المواقع المُحيلة</h4><Bars obj={d.by_site} ltr /></div>
+    <section className="stg-sec" aria-labelledby="og-src"><h2 id="og-src">كيف وصلوا</h2><div className="og-src">
+      <div><h3>طريقة الانتساب</h3><Bars obj={d.by_via} label={(k) => VIA[k] || k} /></div>
+      <div><h3>الحملات</h3><Bars obj={d.by_campaign} ltr /></div>
+      <div><h3>المواقع المُحيلة</h3><Bars obj={d.by_site} ltr /></div>
     </div></section>
   );
 }
@@ -252,8 +150,7 @@ function Sources({ d, total }) {
 // جاهزية الجهة في رأس صفحتها: سبعة بنود، لكل ناقص زر ضبطه (org-hub.js). الدفعة بند واحد يقود إلى ملفها
 const ORG_ACTION = { edit: 'تحرير الجهة', cohort: 'افتح ملف الدفعة', 'new-cohort': 'أنشئ دفعة لها', coordinator: 'قسم مسؤول الجهة', approve: 'اعتمدهم' };
 const WRITE_ONLY = new Set(['edit', 'new-cohort']);
-function OrgReadiness({ org, access, journey, members, seatsUsed, pending, canWrite, onEdit }) {
-  const r = orgReadiness({ org, access, journey, members, seatsUsed, pending });
+function OrgReadiness({ org, r, canWrite, onEdit }) {
   const run = (x) => {
     if (x.action === 'edit') return onEdit();
     if (x.action === 'cohort') return navigate({ ctx: 'leaders', tab: 'programs', id: x.other });
@@ -263,20 +160,17 @@ function OrgReadiness({ org, access, journey, members, seatsUsed, pending, canWr
     return undefined;
   };
   return (
-    <section className="la-card org-ready" aria-labelledby="org-ready-h">
-      <div className="la-row between">
-        <h3 id="org-ready-h">جاهزية الجهة</h3>
-        <span className={`la-chip ${r.missing || r.unchecked ? 'warn' : 'ok'}`}>{readinessSummary(r)}</span>
-      </div>
-      <ol className="cohort-setup">
-        {r.items.map((x, i) => (
+    <section className="org-ready" aria-labelledby="org-ready-h">
+      <div className="stg-h"><h2 id="org-ready-h">جاهزية الجهة</h2><p className={r.missing || r.unchecked ? 'og-gap' : 'stg-m'}>{readinessSummary(r)}</p></div>
+      <ul className="stg-rows og-ready">
+        {r.items.map((x) => (
           <li key={x.key} className={x.ok ? 'ok' : 'no'}>
-            <span className="cs-n" aria-hidden="true">{x.ok ? '✓' : i + 1}</span>
-            <b>{x.title}</b><span>{x.detail}</span>
-            {x.action && (canWrite || !WRITE_ONLY.has(x.action)) && <button className={`btn-sm ${x.ok ? 'ghost' : 'primary'}`} onClick={() => run(x)}>{ORG_ACTION[x.action]}</button>}
+            <i className={`og-dm${x.ok ? ' is-full' : ''}`} aria-hidden="true" />
+            <div><b>{x.title}</b><span className="sr-only">{x.ok ? ' (تم)' : ' (ناقص)'}</span><span className="og-det">{x.detail}</span></div>
+            {x.action && (canWrite || !WRITE_ONLY.has(x.action)) && <button type="button" className={`stg-act${x.ok ? ' quiet' : ''}`} onClick={() => run(x)}>{ORG_ACTION[x.action]}</button>}
           </li>
         ))}
-      </ol>
+      </ul>
     </section>
   );
 }
@@ -301,39 +195,6 @@ export function orgStartTab(url, kept) {
   if (SPONSOR_PART[url]) return 'sponsor';
   return ok(url) ? url : ok(kept) ? kept : 'ready';
 }
-function OrgTabs({ tab, setTab }) {
-  const ref = React.useRef(null);
-  // يمين ويسار بين التبويبات وHome وEnd لطرفيها (الصفحة من اليمين لليسار)، كتبويبات ملف المشارك
-  const key = (e) => {
-    const i = ORG_TABS.findIndex(([k]) => k === tab);
-    const to = { ArrowLeft: i + 1, ArrowRight: i - 1, Home: 0, End: ORG_TABS.length - 1 }[e.key];
-    if (to == null) return;
-    e.preventDefault();
-    const k = ORG_TABS[(to + ORG_TABS.length) % ORG_TABS.length][0];
-    setTab(k);
-    ref.current?.querySelector(`#org-tab-${k}`)?.focus();
-  };
-  return (
-    <div ref={ref} className="pf-tabs org-tabs" role="tablist" aria-label="أقسام صفحة الجهة" onKeyDown={key}>
-      {ORG_TABS.map(([k, l]) => (
-        <button key={k} id={`org-tab-${k}`} type="button" role="tab" aria-selected={tab === k} aria-controls={`org-panel-${k}`} tabIndex={tab === k ? 0 : -1}
-          onClick={() => setTab(k)}>{l}</button>
-      ))}
-    </div>
-  );
-}
-// شريط تنبيه رأس الجهة (سجل الرعاية): العقد غير سارٍ أو المقاعد ممتلئة أو رعاية معلّقة، وزر طلبات الرعاية مصفّاة بالجهة
-export function OrgAlert({ o, s }) {
-  const a = orgAlert(s);
-  if (!a) return null;
-  return (
-    <div className="la-row between la-task org-alert" role="status">
-      <b>{a.text}</b>
-      {a.requests && <a className="btn-sm primary" href={`${requestsHref(o.id)}${a.settle ? '&pick=1' : ''}`}>{a.settle ? 'ثبّت المعلقين' : 'راجع طلبات الرعاية'}</a>}
-    </div>
-  );
-}
-
 // تبويب «سجل الرعاية»: ملخص بأرقام البطاقة نفسها (الخادم الواحد)، وجدول بالحالة ونوع الاستثناء ومن قرره وسببه
 const REG_SORTS = { name: (r) => r.full_name, joined: (r) => r.created_at, status: (r) => rowStatusAr(r), kind: (r) => r.exception_kind || '', by: (r) => r.approved_by || '', at: (r) => r.decided_at || '' };
 export const REGISTER_COLS = [
@@ -353,17 +214,17 @@ export function SponsorRegister({ o, d, onPerson }) {
     { key: 'cat', label: 'الحالات', aria: 'الحالة', get: (r) => r.category, options: Object.entries(CATEGORY_AR) },
   ], []);
   const rows = useMemo(() => sortRows(applyFilters(all, { fields, text: (r) => [r.full_name, r.approved_by, r.reason].join(' ') }, f), REG_SORTS, f.sort), [all, f, fields]);
-  if (!d) return <section className="la-card" id="org-sponsor-register"><h3>سجل الرعاية</h3><p className="la-muted">تعذّر قراءة سجل الرعاية الآن.</p></section>;
+  if (!d) return <section className="stg-sec" id="org-sponsor-register"><h2>سجل الرعاية</h2><p className="stg-m">تعذّر قراءة سجل الرعاية الآن.</p></section>;
   const s = d.summary;
   return (
-    <section className="la-card" id="org-sponsor-register">
-      <div className="la-row between">
-        <h3>سجل الرعاية <small className="la-muted">{s.total} مسجلًا</small></h3>
-        <ExportButton scope="org-sponsor" className="btn-sm ghost" meta={{ kind: 'ORG', title: `سجل رعاية ${o.name}`, subtitle: 'برنامج القادة', for: o.name, sheet: 'سجل الرعاية', file: 'Sponsorship', code: o.invite_code }}
+    <section className="stg-sec" id="org-sponsor-register">
+      <div className="stg-h">
+        <h2>سجل الرعاية <small>{s.total} مسجلًا</small></h2>
+        <ExportButton scope="org-sponsor" className="stg-act" meta={{ kind: 'ORG', title: `سجل رعاية ${o.name}`, subtitle: 'برنامج القادة', for: o.name, sheet: 'سجل الرعاية', file: 'Sponsorship', code: o.invite_code }}
           columns={REGISTER_COLS} all={all} filtered={rows} noun="مشارك" />
       </div>
-      <div className="la-pills org-register-chips">{registerChips(s).map((c) => <span key={c.key} className="la-chip">{c.label}</span>)}</div>
-      <FilterBar scope="org-sponsor" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} shown={rows.length} total={all.length} noun="مشارك" placeholder="بحث بالاسم أو من اعتمد أو السبب…" />
+      <p className="og-chips">{registerChips(s).map((c, i) => <React.Fragment key={c.key}>{i > 0 && '، '}<span>{c.label}</span></React.Fragment>)}</p>
+      <FilterBar scope="org-sponsor" calm inline={['cat']} state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} shown={rows.length} total={all.length} noun={few(all.length) ? 'مشاركين' : 'مشاركًا'} placeholder="بحث بالاسم أو من اعتمد أو السبب…" />
       <div className="table-wrap"><table className="data-table">
         <thead><tr>
           <SortTh k="name" state={f} set={setF}>الاسم</SortTh><SortTh k="joined" state={f} set={setF}>تاريخ التسجيل</SortTh><SortTh k="status" state={f} set={setF}>الحالة</SortTh>
@@ -388,7 +249,7 @@ export function SponsorRegister({ o, d, onPerson }) {
 function SponsorPanel({ o, d, canWrite, onPerson }) {
   useEffect(() => { document.getElementById(SPONSOR_PART[tabFromUrl()])?.scrollIntoView({ block: 'start' }); }, []);
   return (
-    <div role="tabpanel" id="org-panel-sponsor" aria-labelledby="org-tab-sponsor" className="stack">
+    <div>
       <div id="org-finance"><OrgFinance id={o.id} onPerson={onPerson} /></div>
       <SponsorRegister o={o} d={d} onPerson={onPerson} />
       <div id="org-sponsor-codes"><SponsorCodes key={`codes-${o.id}`} org={o} canWrite={canWrite} /></div>
@@ -442,8 +303,13 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
   ], [all, tt]);
   const rows = useMemo(() => sortRows(applyFilters(all, { fields: memberFields, text: (p) => [p.full_name, p.email, p.job_title, p.track, trackName(p.track, tt)].join(' ') }, f), MEMBER_SORTS, f.sort), [all, f, memberFields, tt]);
 
-  if (!d) return <div className="la-load"><Spinner /></div>;
-  if (!d.success) return <><button className="la-link" onClick={onBack}>→ كل الجهات</button><div className="la-err">{d.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div></>;
+  if (!d?.success) {
+    const name = orgs.find((x) => x.id === id)?.name;
+    return (<>
+      <Stage title="الجهات" className="ogf" busy={!d} back={{ label: 'كل الجهات', onClick: onBack }} say={d ? 'تعذّرت قراءة الجهة' : name || 'نقرأ الجهة'} />
+      <StagePage className="og-pg">{d ? <LoadError message={d.message} onRetry={load} /> : <Spinner />}</StagePage>
+    </>);
+  }
 
   const { org: o, funnel: fn, by_track: bt } = d;
   const isNone = o.id === 'none';
@@ -486,76 +352,48 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
     if (movedAny(r)) load();
   };
 
+  const row = orgs.find((x) => x.id === o.id);
+  const editIt = () => onEdit(row || o);
+  const ready = orgReadiness({ org: o, access: row?.access || null, journey: journey?.success ? journey : null, members: all.length, seatsUsed: row?.seats_used ?? null, pending: fn.pending_approval || 0 });
+  const badge = { ready: ready.missing || null, members: all.length || null, sponsor: d.sponsor?.summary?.pending?.sponsorship || null };
+  const hint = { ready: `${ready.missing} ناقصة`, members: `${all.length} مشاركًا`, sponsor: `${badge.sponsor} رعاية معلّقة` };
+  const panel = isNone ? 'members' : tab;
+
   return (
-    <>
-      <button className="la-link" onClick={onBack}>→ كل الجهات</button>
+    <div className="og">
       {ux && <UnifiedExport start="organization" canWrite={canWrite} targets={{ organization: { id: o.id, name: o.name } }} onClose={() => setUx(false)} />}
-      <section className="la-org-hero" style={{ '--org': orgColor(o) }}>
-        <div className="la-row between">
-          <div className="la-row"><span className="la-org-mark lg">{(o.short_name || o.name).slice(0, 2)}</span>
-            <div><h2>{o.name}</h2><small>{[o.sector, o.contact_name, o.contact_email].filter(Boolean).join(' · ')}</small>
-              {!isNone && 'companion_allowed' in o && <span className={`la-chip ${o.companion_allowed === false ? 'warn' : 'ok'} org-companion`}>المرافق: {o.companion_allowed === false ? 'غير مسموح' : 'مسموح'}</span>}</div></div>
-          <div className="la-row">
-            {!isNone && <button className="btn-sm ghost" onClick={() => copy(inviteUrl(o), 'نُسخ رابط الدعوة')}>نسخ رابط الدعوة</button>}
-            {/* ما يكتبه المشارك في «رشّحتك جهة؟» رموز الرعاية وحدها (قسم «رموز الرعاية» أدناه)، لا رمز رابط الدعوة */}
-            <ExportButton scope="org-members" className="btn-sm ghost" meta={{ kind: 'ORG', title: `مشاركو ${o.name}`, subtitle: 'برنامج القادة', for: o.name, sheet: 'المشاركون', file: 'Organization', code: o.invite_code }}
-              columns={memberCols} contact={canWrite} all={all} filtered={rows} selected={all.filter((p) => picked.has(p.id))} noun="مشارك" />
-            {!isNone && <button type="button" className="btn-sm ghost" onClick={() => setUx(true)}>تصدير المبادرات</button>}
-            <button className="btn-sm ghost" onClick={printReport}>تقرير الجهة</button>
-            {canWrite && !isNone && <button className="btn-sm ghost" onClick={() => onEdit(orgs.find((x) => x.id === o.id) || o)}>تحرير</button>}
-          </div>
-        </div>
-        {!isNone && (
-          <details className="org-link"><summary>رابط الدعوة والحملات</summary><div className="la-linkbar">
-            <code className="la-invite" dir="ltr">{inviteUrl(o)}</code>
-            {domainsOf(o).length ? <span className="la-domains">{domainsOf(o).map((x) => <span key={x} dir="ltr">{x}</span>)}</span>
-              : <small>لا مواقع مرتبطة{canWrite ? '؛ أضف موقع الجهة من «تحرير» ليُنسب زوارها تلقائيًا' : ''}</small>}
-            <span className="la-row la-campaign">
-              <input dir="ltr" aria-label="اسم الحملة" placeholder="اسم الحملة: whatsapp, email…" maxLength={40} value={campaign} onChange={(e) => setCampaign(e.target.value)} />
-              <button className="btn-sm ghost" onClick={copyCampaign}>نسخ رابط الحملة</button>
-            </span>
-          </div></details>
-        )}
-        <OrgAlert o={o} s={d.sponsor?.summary} />
-        <div className="la-org-hero-grid">
-          <div><Seats org={{ ...o, seats_used: orgs.find((x) => x.id === o.id)?.seats_used ?? null }} members={all.length} /><div className="la-org-kpis">
-            <span><b>{fn.pending_approval}</b>مسارات بانتظار الاعتماد</span><span title={NUMBER_DEFS.approved}><b>{fn.approved}</b>اعتُمد مسارهم</span>
-            {fn.provisional > 0 && <span><b>{fn.provisional}</b>{PROVISIONAL_STATUS_AR}</span>}
-            <span><b>{fn.completed}</b>أنهوا</span><span><b>{fn.withdrawn}</b>منسحب أو موقوف</span></div></div>
-          <div><Funnel f={fn} big /></div>
-        </div>
-      </section>
-
-      {!isNone && <OrgTabs tab={tab} setTab={setTab} />}
-      {!isNone && tab === 'ready' && (
-        <div role="tabpanel" id="org-panel-ready" aria-labelledby="org-tab-ready" className="stack">
-          <OrgReadiness org={o} access={orgs.find((x) => x.id === o.id)?.access || null} journey={journey?.success ? journey : null}
-            members={all.length} seatsUsed={orgs.find((x) => x.id === o.id)?.seats_used ?? null} pending={fn.pending_approval || 0} canWrite={canWrite} onEdit={() => onEdit(orgs.find((x) => x.id === o.id) || o)} />
-          <div id="org-coordinator"><CoordinatorPanel key={o.id} org={o} canWrite={canWrite} onEdit={() => onEdit(orgs.find((x) => x.id === o.id) || o)} /></div>
-        </div>
-      )}
-      {!isNone && tab === 'journey' && <div role="tabpanel" id="org-panel-journey" aria-labelledby="org-tab-journey"><div id="org-journey"><OrgJourney key={`journey-${o.id}`} orgId={o.id} canWrite={canWrite} data={journey} /></div></div>}
-      {!isNone && tab === 'team' && <div role="tabpanel" id="org-panel-team" aria-labelledby="org-tab-team"><div id="org-team"><OrgTeam key={`team-${o.id}`} orgId={o.id} canWrite={canWrite} /></div></div>}
-      {!isNone && tab === 'sponsor' && <SponsorPanel o={o} d={d.sponsor} canWrite={canWrite} onPerson={onPerson} />}
-
-      {(isNone || tab === 'members') && <div role={isNone ? undefined : 'tabpanel'} id="org-panel-members" aria-labelledby={isNone ? undefined : 'org-tab-members'} className="stack">
-      <section className="la-card" id="org-tracks">
-        <h3>توزيع المشاركين على المسارات</h3>
-        {tracks.length ? <div className="la-pills">{tracks.map(([k, n]) => (
-          <button key={k} className={`la-pill${f.track === k ? ' on' : ''}`} aria-pressed={f.track === k} title={titleOf(k)} onClick={() => setF({ track: f.track === k ? '' : k })}>
-            <code>{k}</code> {titleOf(k)} <b>{n}</b></button>
-        ))}</div> : <p className="la-muted">{fn.provisional > 0 ? 'لم يثبت مستوى أحد من هذه الجهة بعد.' : 'لم يُسكَّن أحد من هذه الجهة بعد.'}</p>}
-      </section>
-
-      <section className="la-card" id="org-members">
-        <FilterBar scope="org-members" state={f} set={setF} clear={clearF} replace={replaceF} fields={memberFields}
-          shown={rows.length} total={all.length} noun="مشارك" placeholder="بحث بالاسم أو البريد أو المسمى…" />
-        {canWrite && picked.size > 0 && (
-          <div className="la-bulk"><span><b>{picked.size}</b> محدد</span>
-            <OrgSelect orgs={orgs} value={moveTo} onChange={setMoveTo} all="نقل إلى جهة…" label="نقل إلى جهة" />
-            <button className="btn-sm primary" onClick={move}>نقل</button></div>
-        )}
-        <div className="table-wrap"><table className="data-table t24">
+      <OrgHead o={o} summary={d.sponsor?.summary} fn={fn} members={all.length} seatsUsed={row?.seats_used ?? null} onBack={onBack}
+        tabs={isNone ? undefined : ORG_TABS.map(([key, label]) => ({ key, label, n: badge[key], hint: hint[key] }))} on={tab} onTab={setTab}
+        links={<>
+          {!isNone && <button type="button" onClick={() => copy(inviteUrl(o), 'نُسخ رابط الدعوة')}>نسخ رابط الدعوة</button>}
+          {/* ما يكتبه المشارك في «رشّحتك جهة؟» رموز الرعاية وحدها (قسم «رموز الرعاية»)، لا رمز رابط الدعوة */}
+          <ExportButton scope="org-members" meta={{ kind: 'ORG', title: `مشاركو ${o.name}`, subtitle: 'برنامج القادة', for: o.name, sheet: 'المشاركون', file: 'Organization', code: o.invite_code }}
+            columns={memberCols} contact={canWrite} all={all} filtered={rows} selected={all.filter((p) => picked.has(p.id))} noun="مشارك" />
+          {!isNone && <button type="button" onClick={() => setUx(true)}>تصدير المبادرات</button>}
+          <button type="button" onClick={printReport}>تقرير الجهة</button>
+          {canWrite && !isNone && <button type="button" onClick={editIt}>تحرير</button>}
+        </>} />
+      <StagePage className={`og-pg og-file is-${panel}`} sideLabel="رابط الدعوة والحملات"
+        side={panel === 'ready' ? <InviteBox {...{ o, canWrite, copy, campaign, setCampaign }} onCampaign={copyCampaign} /> : null}>
+        <div role={isNone ? undefined : 'tabpanel'} id={`org-panel-${panel}`} aria-labelledby={isNone ? undefined : `org-tab-${panel}`}>
+          {panel === 'ready' && (<>
+            <OrgReadiness org={o} r={ready} canWrite={canWrite} onEdit={editIt} />
+            <div id="org-coordinator" className="stg-sec"><CoordinatorPanel key={o.id} org={o} canWrite={canWrite} onEdit={editIt} /></div>
+          </>)}
+          {panel === 'journey' && <div id="org-journey"><OrgJourney key={`journey-${o.id}`} orgId={o.id} canWrite={canWrite} data={journey} /></div>}
+          {panel === 'team' && <div id="org-team"><OrgTeam key={`team-${o.id}`} orgId={o.id} canWrite={canWrite} /></div>}
+          {panel === 'sponsor' && <SponsorPanel o={o} d={d.sponsor} canWrite={canWrite} onPerson={onPerson} />}
+          {panel === 'members' && (<>
+            <section id="org-members" aria-labelledby="og-mem">
+              <h2 id="og-mem" className="sr-only">المشاركون</h2>
+              <FilterBar scope="org-members" calm inline={['status', 'sort']} state={f} set={setF} clear={clearF} replace={replaceF} fields={memberFields}
+                shown={rows.length} total={all.length} noun={few(all.length) ? 'مشاركين' : 'مشاركًا'} placeholder="بحث بالاسم أو البريد أو المسمى…" />
+              {canWrite && picked.size > 0 && (
+                <div className="og-bulk"><b>{countAr(picked.size, 'مشارك واحد محدد', 'مشاركان محددان', 'محددون', 'محددًا')}</b>
+                  <OrgSelect orgs={orgs} value={moveTo} onChange={setMoveTo} all="نقل إلى جهة…" label="نقل إلى جهة" />
+                  <button type="button" className="stg-act" onClick={move}>نقل</button></div>
+              )}
+              <div className="table-wrap"><table className="data-table t24">
           <thead><tr>
             {canWrite && <th><input type="checkbox" aria-label="تحديد الكل" checked={allOn} onChange={() => setPicked((s) => { const n = new Set(s); rows.forEach((p) => (allOn ? n.delete(p.id) : n.add(p.id))); return n; })} /></th>}
             <SortTh k="name" state={f} set={setF}>الاسم</SortTh><SortTh k="title" state={f} set={setF}>المسمى</SortTh><SortTh k="track" state={f} set={setF}>المسار</SortTh><SortTh k="status" state={f} set={setF}>الحالة</SortTh><SortTh k="seen" state={f} set={setF}>آخر دخول</SortTh><SortTh k="joined" state={f} set={setF}>التسجيل</SortTh>
@@ -571,11 +409,19 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
               <td>{date(p.created_at)}{p.org_via && <><br /><small className="la-muted">{VIA[p.org_via]}{p.campaign && <> · <span dir="ltr">{p.campaign}</span></>}</small></>}</td>
             </tr>
           )) : <tr><td colSpan={7}>{all.length ? <NoMatch what="مشاركين" /> : <Empty compact title="لا مشاركين في هذه الجهة بعد" hint="يظهرون هنا حين يسجّلون برابط دعوتها أو تنقلهم إليها." />}</td></tr>}</tbody>
-        </table></div>
-      </section>
-      <div id="org-sources"><Sources d={d} total={all.length} /></div>
-      </div>}
-    </>
+              </table></div>
+            </section>
+            <section className="stg-sec" id="org-tracks" aria-labelledby="og-tr">
+              <h2 id="og-tr">توزيعهم على المسارات</h2>
+              {tracks.length ? <ul className="og-tracks">{tracks.map(([k, n]) => (
+                <li key={k}><button type="button" className={f.track === k ? 'on' : ''} aria-pressed={f.track === k} onClick={() => setF({ track: f.track === k ? '' : k })}><b>{n}</b><span>{titleOf(k) || k}<small>{k}</small></span></button></li>
+              ))}</ul> : <p className="stg-m">{fn.provisional > 0 ? 'لم يثبت مستوى أحد من هذه الجهة بعد.' : 'لم يُسكَّن أحد من هذه الجهة بعد.'}</p>}
+            </section>
+            <div id="org-sources"><Sources d={d} total={all.length} /></div>
+          </>)}
+        </div>
+      </StagePage>
+    </div>
   );
 }
 
@@ -595,12 +441,13 @@ export default function Orgs({ data, reload, canWrite, orgId, onOpen, onPerson }
     reload(); setVer((n) => n + 1);
   };
 
-  if (!data) return <div className="la-load"><Spinner /></div>;
+  if (!data && !orgId) return <Stage low title="الجهات" busy say="نقرأ الجهات" />;
+  if (data?.failed && !orgId) return <><Stage low title="الجهات" say="تعذّرت قراءة الجهات" /><StagePage className="og-pg"><LoadError message={data.failed} onRetry={reload} /></StagePage></>;
   return (
     <>
       {orgId
         ? <OrgView key={`${orgId}-${ver}`} id={orgId} orgs={orgs} canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} onEdit={edit} />
-        : <OrgCards data={data} canWrite={canWrite} onOpen={onOpen} reload={reload} onAdd={() => edit(null)} onEdit={edit} />}
+        : <OrgList data={data} canWrite={canWrite} onOpen={onOpen} reload={reload} onAdd={() => edit(null)} onEdit={edit} />}
       {form && <OrgForm org={form.org} coordinator={form.coordinator} onClose={close} companionReady={orgs.some((x) => 'companion_allowed' in x)} />}
     </>
   );

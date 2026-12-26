@@ -7,7 +7,7 @@
 // والرمز بدفعة يُلحق بها. ومن امتلأت دفعته أو أُغلقت يبقى في المنصة العامة ويظهر في «قائمة الانتظار» هنا (admin.org-intake).
 import React, { useCallback, useEffect, useState } from 'react';
 import { APP_URL, date, inviteUrl, L } from '../leaders.js';
-import { Empty, Spinner, useCopy, useUI } from '../ui.jsx';
+import { Empty, LoadError, Spinner, useCopy, useUI } from '../ui.jsx';
 import { CODE_STATE_AR, participantMessage, usageAr } from '../../../supabase/functions/leaders-api/sponsor-codes.js';
 
 const CHIP = { active: 'ok', stopped: '', expired: 'warn', exhausted: 'warn' };
@@ -45,10 +45,10 @@ export default function SponsorCodes({ org, canWrite }) {
     if (r.success) load();
   };
 
-  const head = <h3 id="sc-h">رموز الرعاية</h3>;
-  if (!d) return <section className="la-card" aria-labelledby="sc-h">{head}<Spinner /></section>;
-  if (!d.success) return <section className="la-card" aria-labelledby="sc-h">{head}<div className="la-err" role="alert">{d.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div></section>;
-  if (d.ready === false) return <section className="la-card" aria-labelledby="sc-h">{head}<p className="la-muted">غير مفعّل بعد: يلزم تطبيق ترحيل القاعدة.</p></section>;
+  const head = <h2 id="sc-h">رموز الرعاية</h2>;
+  if (!d) return <section className="stg-sec" aria-labelledby="sc-h">{head}<Spinner /></section>;
+  if (!d.success) return <section className="stg-sec" aria-labelledby="sc-h">{head}<LoadError message={d.message} onRetry={load} /></section>;
+  if (d.ready === false) return <section className="stg-sec" aria-labelledby="sc-h">{head}<p className="la-muted">غير مفعّل بعد: يلزم تطبيق ترحيل القاعدة.</p></section>;
   const codes = d.codes || [];
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const ready = !!intake?.ready;
@@ -56,9 +56,9 @@ export default function SponsorCodes({ org, canWrite }) {
   return (
     <>
     {ready && <IntakeCard org={org} intake={intake} copy={copy} />}
-    <section className="la-card" aria-labelledby="sc-h">
+    <section className="stg-sec" aria-labelledby="sc-h">
       {head}
-      <p className="la-muted small">يكتبه المشارك في شاشة الرسوم «رشّحتك جهة؟» فيُربط بالجهة. لكل رمز عدد مستخدمين وتاريخ انتهاء اختياريان، وبلا تاريخ ينتهي بانتهاء عقد الجهة إن سُجّل. المقاعد يحكمها حد الجهة.</p>
+      <p className="stg-m">يكتبه المشارك في شاشة الرسوم «رشّحتك جهة؟» فيُربط بالجهة. لكل رمز عدد مستخدمين وتاريخ انتهاء اختياريان، وبلا تاريخ ينتهي بانتهاء عقد الجهة إن سُجّل. المقاعد يحكمها حد الجهة.</p>
       {codes.length ? (
         <div className="table-wrap"><table className="data-table">
           <thead><tr><th>الرمز</th>{ready && <th>الدفعة</th>}<th>الاستخدام</th><th>الانتهاء</th><th>الحالة</th><th /></tr></thead>
@@ -71,9 +71,9 @@ export default function SponsorCodes({ org, canWrite }) {
                 <td>{c.expires_at ? date(c.expires_at) : <span className="la-muted">بلا انتهاء</span>}</td>
                 <td><span className={`la-chip ${CHIP[c.state] || ''}`}>{CODE_STATE_AR[c.state] || c.state}</span></td>
                 <td><span className="la-row">
-                  <button className="btn-sm ghost" onClick={() => copy(c.code.toUpperCase(), `نُسخ الرمز ${c.code.toUpperCase()}`)}>نسخ الرمز</button>
-                  <button className="btn-sm ghost" onClick={() => copy(participantMessage(c.code, APP_URL, org.name), 'نُسخت رسالة المشارك')}>نسخ رسالة للمشارك</button>
-                  {canWrite && <button className="btn-sm ghost" onClick={() => toggle(c)}>{c.active ? 'إيقاف' : 'تفعيل'}</button>}
+                  <button className="stg-act" onClick={() => copy(c.code.toUpperCase(), `نُسخ الرمز ${c.code.toUpperCase()}`)}>نسخ الرمز</button>
+                  <button className="stg-act" onClick={() => copy(participantMessage(c.code, APP_URL, org.name), 'نُسخت رسالة المشارك')}>نسخ رسالة للمشارك</button>
+                  {canWrite && <button className="stg-act" onClick={() => toggle(c)}>{c.active ? 'إيقاف' : 'تفعيل'}</button>}
                 </span></td>
               </tr>
               {open === c.id && (
@@ -97,7 +97,7 @@ export default function SponsorCodes({ org, canWrite }) {
               {(intake.cohorts || []).filter((c) => !c.is_intake).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           )}
-          <button className="btn-sm primary" disabled={busy}>أنشئ رمزًا</button>
+          <button className="stg-do" disabled={busy}>أنشئ رمزًا</button>
         </form>
       )}
     </section>
@@ -111,22 +111,22 @@ function IntakeCard({ org, intake, copy }) {
   const link = org.invite_code && org.status !== 'inactive' ? inviteUrl(org) : null;
   const waiting = intake.waiting || [];
   return (
-    <section className="la-card" aria-labelledby="ik-h">
-      <h3 id="ik-h">دفعة الاستقبال</h3>
-      <p className="la-muted small">من ينضم برابط الجهة أو برمز بلا دفعة يُلحق بها آليًا. من له دفعة لا يُنقل آليًا، ومن امتلأت دفعته أو أُغلقت يبقى في المنصة العامة ويظهر في قائمة الانتظار أدناه.</p>
+    <section className="stg-sec" aria-labelledby="ik-h">
+      <h2 id="ik-h">دفعة الاستقبال</h2>
+      <p className="stg-m">من ينضم برابط الجهة أو برمز بلا دفعة يُلحق بها آليًا. من له دفعة لا يُنقل آليًا، ومن امتلأت دفعته أو أُغلقت يبقى في المنصة العامة ويظهر في قائمة الانتظار أدناه.</p>
       {ik ? (
         <p><b>{ik.name}</b> <small className="la-muted">· {ik.members} عضو · السعة {ik.capacity == null ? 'بلا حد' : ik.capacity}{ik.status === 'closed' ? ' · مغلقة: المنضمون إلى المنصة العامة' : ''}</small></p>
       ) : <p className="la-muted">لم تُنشأ بعد: تُنشأ باسم الجهة على برنامجها عند أول انضمام، مثبتة على أحدث نسخة منه.</p>}
       {link && (
         <p className="la-row"><span>رابط الجهة:</span> <code className="la-code" dir="ltr">{link}</code>
-          <button className="btn-sm ghost" onClick={() => copy(link, 'نُسخ رابط الجهة')}>نسخ الرابط</button></p>
+          <button className="stg-act" onClick={() => copy(link, 'نُسخ رابط الجهة')}>نسخ الرابط</button></p>
       )}
-      <h4>قائمة الانتظار {waiting.length ? `(${waiting.length})` : ''}</h4>
+      <h3>قائمة الانتظار {waiting.length ? `(${waiting.length})` : ''}</h3>
       {waiting.length ? (
         <ul className="la-list">{waiting.map((w) => (
           <li key={w.participant_id}><a href={`#/leaders/participants/${encodeURIComponent(w.participant_id)}`}><b>{w.full_name || '·'}</b></a> <small className="la-muted" dir="ltr">{w.email}</small> <small className="la-muted">· في {w.cohort}{w.since ? ` منذ ${date(w.since)}` : ''}{w.reason_ar ? ` · ${w.reason_ar}` : ''}</small></li>
         ))}</ul>
-      ) : <p className="la-muted small">لا أحد ينتظر.</p>}
+      ) : <p className="stg-m">لا أحد ينتظر.</p>}
       {waiting.some((w) => w.state !== 'private') && <p className="small"><a href={`#/leaders/participants?org=${encodeURIComponent(org.id)}&view=org_gap`}>انقلهم معًا من «المشاركون»</a></p>}
     </section>
   );

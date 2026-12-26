@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { date, L } from '../leaders.js';
 import { statusAr } from '../people-line.js';
-import { Spinner, useEscape, useUI } from '../ui.jsx';
+import { LoadError, Spinner, useEscape, useUI } from '../ui.jsx';
 import { COORD_PERM_AR, INITIATIVE_STATS_AR, markProvisional, VIEWER_PERM_AR, VIEWER_TEMPLATE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { stageCountRows } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { COORD_TEMPLATES } from '../../../supabase/functions/leaders-api/logic.js';
@@ -36,7 +36,7 @@ const ua = (s) => (/iPhone|iPad/.test(s) ? 'iPhone/iPad' : /Android/.test(s) ? '
 export function StatsLine({ s }) {
   const stages = stageCountRows(s.by_stage, s.card_states).filter((r) => r.n > 0);
   return (
-    <div className="cp-preview-stats" data-testid="cp-preview-stats"><h4>{INITIATIVE_STATS_AR.title}</h4>
+    <div className="cp-preview-stats" data-testid="cp-preview-stats"><h3>{INITIATIVE_STATS_AR.title}</h3>
       <p className="la-muted small">{stages.map((r) => `${r.label} ${r.n}${r.sub ? ` (${r.sub})` : ''}`).join(' · ') || '·'}</p>
       <p className="la-muted small">{INITIATIVE_STATS_AR.approved} {s.approved} · {INITIATIVE_STATS_AR.complete} {s.complete}</p>
     </div>
@@ -66,7 +66,7 @@ function Preview({ orgId, id, onClose }) {
                 ))}</tbody>
               </table></div>}
               {Array.isArray(d.program_team) && d.program_team.length > 0 && (
-                <div className="cp-preview-team"><h4>فريق البرنامج</h4>
+                <div className="cp-preview-team"><h3>فريق البرنامج</h3>
                   {d.program_team.map((t) => <p key={t.cohort.name} className="la-muted small">{t.cohort.name}: {[t.advisor?.full_name, ...t.team.map((x) => x.full_name)].filter(Boolean).join('، ') || 'لا فريق بعد'} · بلا وسائل تواصل</p>)}</div>
               )}
               {d.permissions.team === false && <p className="la-muted">بلا صلاحية «فريق البرنامج»: لا يرى أسماء المستشار والخبراء.</p>}
@@ -95,7 +95,7 @@ function AddViewer({ orgId, onDone, onCancel }) {
   };
   return (
     <form className="cp-add" onSubmit={save}>
-      <h4>مسؤول جهة جديد</h4>
+      <h3>مسؤول جهة جديد</h3>
       <div className="cp-add-grid">
         <label className="of-field"><span className="of-label">الاسم</span><input value={v.full_name} onChange={(e) => setV({ ...v, full_name: e.target.value })} maxLength={120} /></label>
         <label className="of-field"><span className="of-label">البريد *</span><EmailInput dir="ltr" type="email" required value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} /></label>
@@ -105,7 +105,7 @@ function AddViewer({ orgId, onDone, onCancel }) {
           </select><small className="la-muted">{TEMPLATE_HINT[v.template]}</small></label>
         <label className="of-field"><span className="of-label">ينتهي الاطلاع في</span><input type="date" value={v.expires_at} onChange={(e) => setV({ ...v, expires_at: e.target.value })} /><small className="la-muted">فارغ = حتى يُوقف</small></label>
       </div>
-      <div className="la-row"><button className="btn-sm primary" disabled={busy}>{busy ? 'لحظة…' : 'إضافة وإرسال الدعوة'}</button><button type="button" className="btn-sm ghost" onClick={onCancel}>إلغاء</button></div>
+      <div className="la-row"><button className="stg-do" disabled={busy}>{busy ? 'لحظة…' : 'إضافة وإرسال الدعوة'}</button><button type="button" className="stg-act" onClick={onCancel}>إلغاء</button></div>
     </form>
   );
 }
@@ -125,18 +125,18 @@ export default function CoordinatorPanel({ org, canWrite, onEdit }) {
     if (r.success) load();
   };
   const head = (n) => (
-    <div className="la-row between"><h3>مسؤولو الجهة {n ? <small className="la-muted">· {n}</small> : null}</h3>
-      {canWrite && !adding && <button className="btn-sm primary" onClick={() => setAdding(true)}>+ مسؤول جهة</button>}</div>
+    <div className="stg-h"><h2>مسؤولو الجهة {n ? <small>{n}</small> : null}</h2>
+      {canWrite && !adding && <button type="button" className="stg-act" onClick={() => setAdding(true)}>+ مسؤول جهة</button>}</div>
   );
 
-  if (!d) return <section className="la-card"><h3>مسؤولو الجهة</h3><Spinner /></section>;
-  if (!d.success) return <section className="la-card"><h3>مسؤولو الجهة</h3><div className="la-err">{d.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div></section>;
+  if (!d) return <section className="cp"><h2>مسؤولو الجهة</h2><Spinner /></section>;
+  if (!d.success) return <section className="cp"><h2>مسؤولو الجهة</h2><LoadError message={d.message} onRetry={load} /></section>;
   const c = d.coordinator;
   const list = d.coordinators || [];
   const addForm = adding && <AddViewer orgId={org.id} onCancel={() => setAdding(false)} onDone={(id) => { setAdding(false); setPick(id); }} />;
   if (!c) {
     return (
-      <section className="la-card cp">
+      <section className="cp">
         {head(0)}
         <><p className="la-muted">حساب اطلاع لمن يتابع البرنامج من الجهة، بدخول برمز بريد.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>أنشئ حساب اطلاع لمن يتابع البرنامج من الجهة: راعٍ تنفيذي يرى الأرقام فقط، أو منسّق يرى المشاركين، أو موارد بشرية. يدخل برمز بريد بلا كلمة مرور، ويرى المشارك في ملفه ما يُتاح لجهته.</p></details></>
         {addForm}
@@ -150,7 +150,7 @@ export default function CoordinatorPanel({ org, canWrite, onEdit }) {
   const setPerm = (k, val) => act('admin.coordinator-save', { ...base, permissions: { ...c.permissions, [k]: val } }, 'حُفظت الصلاحية');
 
   return (
-    <section className="la-card cp">
+    <section className="cp">
       {head(list.length)}
       {list.length > 1 && (
         <div className="cp-viewers" role="tablist" aria-label="مسؤولو الجهة">
@@ -171,21 +171,21 @@ export default function CoordinatorPanel({ org, canWrite, onEdit }) {
           {c.phone && <span dir="ltr">{c.phone}</span>}
           <small className="la-muted">آخر دخول: {c.last_login_at ? date(c.last_login_at) : 'لم يدخل بعد'} · الدعوة: {c.invited_at ? date(c.invited_at) : '·'}{c.last_report_at ? ` · آخر ملخص: ${date(c.last_report_at)}` : ''}</small>
           <div className="la-row cp-acts">
-            <button className="btn-sm ghost" onClick={() => setPreview(true)}>شاهد كما يراها</button>
+            <button className="stg-act" onClick={() => setPreview(true)}>شاهد كما يراها</button>
             {canWrite && <>
-              {c.id === list[0]?.id && <button className="btn-sm ghost" onClick={onEdit} title="أول مسؤول هو جهة التواصل في بطاقة الجهة">تعديل البيانات</button>}
-              {c.id !== list[0]?.id && <button className="btn-sm ghost" onClick={async () => { if (await confirm(`حذف مسؤول الجهة ${c.full_name || c.email}؟ تُنهى جلساته فورًا.`, { danger: true, ok: 'حذف' })) { await act('admin.coordinator-remove', {}, 'حُذف مسؤول الجهة'); setPick(null); } }}>حذف مسؤول الجهة</button>}
-              {c.status !== 'suspended' && <button className="btn-sm ghost" onClick={() => act('admin.coordinator-invite', {}, 'أُرسلت الدعوة')}>إعادة إرسال الدعوة</button>}
-              {live.length > 0 && <button className="btn-sm ghost" onClick={async () => { if (await confirm(`إنهاء ${live.length} جلسة مفتوحة لمسؤول الجهة؟ سيحتاج للدخول من جديد.`, { danger: true })) act('admin.coordinator-revoke', {}, 'أُنهيت الجلسات'); }}>إنهاء الجلسات</button>}
+              {c.id === list[0]?.id && <button className="stg-act" onClick={onEdit} title="أول مسؤول هو جهة التواصل في بطاقة الجهة">تعديل البيانات</button>}
+              {c.id !== list[0]?.id && <button className="stg-act" onClick={async () => { if (await confirm(`حذف مسؤول الجهة ${c.full_name || c.email}؟ تُنهى جلساته فورًا.`, { danger: true, ok: 'حذف' })) { await act('admin.coordinator-remove', {}, 'حُذف مسؤول الجهة'); setPick(null); } }}>حذف مسؤول الجهة</button>}
+              {c.status !== 'suspended' && <button className="stg-act" onClick={() => act('admin.coordinator-invite', {}, 'أُرسلت الدعوة')}>إعادة إرسال الدعوة</button>}
+              {live.length > 0 && <button className="stg-act" onClick={async () => { if (await confirm(`إنهاء ${live.length} جلسة مفتوحة لمسؤول الجهة؟ سيحتاج للدخول من جديد.`, { danger: true })) act('admin.coordinator-revoke', {}, 'أُنهيت الجلسات'); }}>إنهاء الجلسات</button>}
               {c.status === 'suspended'
-                ? <button className="btn-sm primary" onClick={() => act('admin.coordinator-status', { suspended: false }, 'أُعيد تفعيل الحساب')}>إعادة التفعيل</button>
-                : <button className="btn-sm danger" onClick={async () => { if (await confirm('إيقاف حساب مسؤول الجهة؟ تُنهى جلساته فورًا ويتوقف ملخصه الأسبوعي.', { danger: true, ok: 'إيقاف' })) act('admin.coordinator-status', { suspended: true }, 'أُوقف الحساب'); }}>إيقاف الحساب</button>}
+                ? <button className="stg-act" onClick={() => act('admin.coordinator-status', { suspended: false }, 'أُعيد تفعيل الحساب')}>إعادة التفعيل</button>
+                : <button className="stg-act og-stop" onClick={async () => { if (await confirm('إيقاف حساب مسؤول الجهة؟ تُنهى جلساته فورًا ويتوقف ملخصه الأسبوعي.', { danger: true, ok: 'إيقاف' })) act('admin.coordinator-status', { suspended: true }, 'أُوقف الحساب'); }}>إيقاف الحساب</button>}
             </>}
           </div>
         </div>
 
         <div className="cp-perms">
-          <h4>ما يراه</h4>
+          <h3>ما يراه</h3>
           <p className="la-muted">دائمًا: الأرقام المجمّعة لجهته فقط (والمقارنة لخمسة مشاركين فأكثر)، والمبادرات المعتمدة. ما يزيد على ذلك بالصلاحيات أدناه.</p>
           {canWrite && (
             <div className="cp-tpl">
@@ -217,13 +217,13 @@ export default function CoordinatorPanel({ org, canWrite, onEdit }) {
         <summary>الجلسات ({live.length} مفتوحة) والسجل</summary>
         <div className="cp-cols">
           <div>
-            <h4>الجلسات</h4>
+            <h3>الجلسات</h3>
             <ul className="la-log">{(d.sessions || []).length ? d.sessions.map((s) => (
               <li key={s.id}><span className={`la-chip ${s.active ? 'ok' : ''}`}>{s.active ? 'مفتوحة' : 'منتهية'}</span> {ua(s.user_agent || '')} <small className="la-muted" dir="ltr">{s.ip}</small> <small>{date(s.created_at)}</small></li>
             )) : <li className="la-muted">لا جلسات بعد</li>}</ul>
           </div>
           <div>
-            <h4>السجل</h4>
+            <h3>السجل</h3>
             <ul className="la-log">{(d.activity || []).length ? d.activity.map((x, i) => (
               <li key={i}><small>{date(x.created_at)}</small> {ACT[x.action] || x.action} <small className="la-muted">{x.actor_type === 'admin' ? x.actor : ''}</small></li>
             )) : <li className="la-muted">لا شيء</li>}</ul>

@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { date, L, VIA } from '../leaders.js';
 import { statusAr } from '../people-line.js';
 import ExportButton from '../ExportButton.jsx';
-import { Spinner } from '../ui.jsx';
+import { LoadError, Spinner } from '../ui.jsx';
 import TableWrap from '../TableWrap.jsx';
 
 // العملة من الخادم: عملة التثبيت لقيم الجهة (المصدر admin.org-finance)، لا رمز ثابت
@@ -17,8 +17,8 @@ export default function OrgFinance({ id, onPerson }) {
   const [d, setD] = useState(null);
   const load = useCallback(async () => setD(await L('admin.org-finance', { id })), [id]);
   useEffect(() => { load(); }, [load]);
-  if (!d) return <section className="la-card"><Spinner /></section>;
-  if (!d.success) return <section className="la-card"><p className="la-err">{d.message}</p></section>;
+  if (!d) return <section><Spinner /></section>;
+  if (!d.success) return <section><LoadError message={d.message} onRetry={load} /></section>;
   const { org: o, kpis: k, rows } = d;
   const money = moneyIn(d.currency);
   const f = k.funnel;
@@ -31,28 +31,28 @@ export default function OrgFinance({ id, onPerson }) {
   ];
   const pct = (n) => (f.registered ? `${Math.round((n / f.registered) * 100)}%` : '0%');
   return (
-    <section className="la-card org-fin">
-      <div className="la-row between">
-        <h3>العقد والقيمة</h3>
-        <ExportButton scope="org-statement" className="btn-sm ghost" label="كشف حساب Excel" meta={{ kind: 'FIN', title: `كشف حساب ${o.name}`, for: o.name, sheet: 'كشف الحساب', file: 'Statement', code: o.invite_code }} columns={statementCols} all={rows} noun="مشارك" />
+    <section className="org-fin">
+      <div className="stg-h">
+        <h2>العقد والقيمة</h2>
+        <ExportButton scope="org-statement" className="stg-act" label="كشف حساب Excel" meta={{ kind: 'FIN', title: `كشف حساب ${o.name}`, for: o.name, sheet: 'كشف الحساب', file: 'Statement', code: o.invite_code }} columns={statementCols} all={rows} noun="مشارك" />
       </div>
-      <p className="la-muted small">
+      <p className="stg-m">
         السعر التعاقدي: <b dir="ltr">{o.contract_cents == null ? `${money(d.list_cents)} (المعلن)` : money(o.contract_cents)}</b> للمشارك
         {o.contract_starts || o.contract_ends ? ` · العقد ${o.contract_starts ? date(o.contract_starts) : '…'} إلى ${o.contract_ends ? date(o.contract_ends) : '…'}` : ''}
         {o.show_value === false ? ' · القيمة مخفية عن المشاركين' : ''}
       </p>
-      <div className="pay-kpis">
+      <div className="og-nums">
         <span><b>{k.participants}{k.seats != null ? ` / ${k.seats}` : ''}</b>{k.seats != null ? 'مشارك من المقاعد' : 'مشارك مرعي'}</span>
-        <span className={k.over ? 'warn' : ''}><b>{k.over}</b>فوق المقاعد</span>
+        <span className={k.over ? 'is-late' : ''}><b>{k.over}</b>فوق المقاعد</span>
         <span><b dir="ltr">{money(k.value_cents)}</b>القيمة المغطاة</span>
         <span><b dir="ltr">{money(k.per_participant)}</b>للمشارك الواحد</span>
         <span><b dir="ltr">{money(k.per_certified)}</b>لكل من أكمل بشهادة</span>
       </div>
-      <div className="org-funnel" aria-label="تقدّم مشاركي الجهة">
+      <ol className="og-steps og-prog" aria-label="تقدّم مشاركي الجهة">
         {[['سجّلوا', f.registered], ['أنهوا القياس', f.assessed], ['في الرحلة', f.journey], ['أكملوا بشهادة', f.certified]].map(([l, n]) => (
-          <div key={l}><b>{n}</b><small>{l} · {pct(n)}</small><span style={{ width: pct(n) }} /></div>
+          <li key={l}><i aria-hidden="true"><s style={{ height: pct(n) }} /></i><b>{n}</b><span>{l}<small>{pct(n)}</small></span></li>
         ))}
-      </div>
+      </ol>
       {rows.length > 0 && (
         <details className="org-fin-rows"><summary>القيمة لكل مشارك ({rows.length})</summary>
         <TableWrap><table className="la-table">

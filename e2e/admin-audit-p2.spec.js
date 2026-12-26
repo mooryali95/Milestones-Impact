@@ -143,8 +143,8 @@ test('المشاركون: الإضافة والاستيراد في «أضف مش
   await expect(page.getByRole('dialog', { name: 'استيراد مشاركين' })).toBeVisible();
 
   await page.goto(BASE + '#/leaders/orgs');
-  const card = page.locator('.la-org', { hasText: 'جهة النور' });
-  await expect(card.locator('.la-org-acts').getByRole('button', { name: 'لوحة الجهة' })).toBeVisible();
+  const card = page.locator('[data-org]', { hasText: 'جهة النور' });
+  await expect(card.getByRole('button', { name: 'لوحة الجهة' })).toBeVisible();
   await expect(card.getByRole('button', { name: 'نسخ رابط الدعوة' })).toHaveCount(0);
   await card.getByRole('button', { name: 'إجراءات: جهة «جهة النور»' }).click();
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['نسخ رابط الدعوة', 'تحرير']);

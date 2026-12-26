@@ -280,13 +280,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 
 /* الجهات */
 .la-ov-bar { margin-bottom: 10px; }
-.la-orgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
-.la-org { --org: var(--gold); position: relative; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--brand-white); padding: 16px; display: grid; gap: 12px; overflow: hidden; }
-.la-org::before { content: ""; position: absolute; inset-inline: 0; top: 0; height: 4px; background: var(--org); }
-.la-org.off { opacity: .6; }
-.la-org header { display: flex; gap: 12px; align-items: center; cursor: pointer; }
-.la-org header b { display: block; font-size: 1rem; }
-.la-org header small { color: var(--ink-mid); font-size: .74rem; }
 .la-org-mark { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--org); color: var(--ui-on-fill); font-weight: 800; font-size: .9rem; flex: none; }
 .la-org-mark.lg { width: 56px; height: 56px; font-size: 1.15rem; border-radius: 14px; }
 .la-seats { display: grid; gap: 6px; font-size: .82rem; }
@@ -300,37 +293,20 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .la-fn-l { color: var(--ink-mid); }
 .la-funnel.big .la-fn { grid-template-columns: 120px 1fr auto; font-size: .86rem; }
 .la-funnel.big .la-fn-bar, .la-funnel.big .la-meter-bar { height: 10px; }
-.la-org-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .76rem; }
-.la-org-acts { flex-wrap: wrap; gap: 6px; }
 .la-typed { display: grid; gap: 6px; font-size: .82rem; }
 .la-typed select { max-width: 140px; }
-.la-org-hero { --org: var(--gold); background: linear-gradient(135deg, var(--brand-graphite) 0%, var(--brand-slate) 100%); color: var(--ui-on-fill); border-radius: 14px; padding: 22px; margin: 10px 0 16px; display: grid; gap: 14px; position: relative; overflow: hidden; }
-.la-org-hero::after { content: ""; position: absolute; inset-inline: 0; bottom: 0; height: 4px; background: var(--org); }
-.la-org-hero h2 { margin: 0; font-size: 1.35rem; }
-.la-org-hero small { color: rgba(var(--rgb-brand-white), .7); }
-.la-org-hero .btn-sm.ghost { color: var(--ui-on-fill); border-color: rgba(var(--rgb-brand-white), .35); }
-.la-org-hero .la-fn-l, .la-org-hero .la-seats small { color: rgba(var(--rgb-brand-white), .75); }
-.la-org-hero .la-fn-bar { background: rgba(var(--rgb-surface), .12); }
 .la-invite { background: rgba(var(--rgb-surface), .08); padding: 6px 10px; border-radius: 6px; font-size: .8rem; justify-self: start; }
-.la-org-hero-grid { display: grid; grid-template-columns: 1fr 1.4fr; gap: 24px; align-items: start; }
-.la-org-kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 14px; }
-.la-org-kpis span { background: rgba(var(--rgb-surface), .06); border-radius: 8px; padding: 8px 10px; font-size: .76rem; color: rgba(var(--rgb-brand-white), .8); }
-.la-org-kpis b { display: block; font-size: 1.2rem; color: var(--ui-on-fill); }
 /* يلتف حين يضيق العرض: الإجراءات تزيد (سجّل حضورهم في جلسة)، فلا تمرير أفقي للصفحة على الجوال ولا على الحاسوب */
 .la-bulk { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; padding: 8px 10px; background: var(--sand-light); border-radius: 8px; margin: 8px 0; }
 .la-bulk .filter-select { min-width: 0; max-width: 100%; }
 .la-orgtag { --org: var(--gold); display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .la-orgtag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--org); }
 .la-pill code { font-size: .7rem; }
-@media (max-width: 900px) { .la-org-hero-grid { grid-template-columns: 1fr; } }
-.la-org-hero .la-fn-bar i { background: linear-gradient(90deg, var(--brand-copper), var(--brand-gold)); }
 
 /* مصادر الانضمام ومواقع الجهة */
 .la-domains { display: flex; gap: 6px; flex-wrap: wrap; }
 .la-domains span { font-size: .75rem; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--org, var(--gold)) 14%, transparent); border: 1px solid color-mix(in srgb, var(--org, var(--gold)) 40%, transparent); }
-.la-org > .la-domains { padding: 0 2px; justify-content: flex-start; justify-self: stretch; width: 100%; }
 .la-linkbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.la-org-hero .la-domains span { color: var(--ui-on-fill); background: rgba(var(--rgb-surface), .1); border-color: rgba(var(--rgb-brand-white), .25); }
 .la-campaign input { background: rgba(var(--rgb-surface), .08); border: 1px solid rgba(var(--rgb-brand-white), .3); color: var(--ui-on-fill); border-radius: 6px; padding: 5px 8px; font: inherit; font-size: .8rem; width: 200px; }
 .la-campaign input::placeholder { color: rgba(var(--rgb-brand-white), .5); }
 .la-sources { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
@@ -797,11 +773,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .pay-person-list { flex-basis: 100%; list-style: none; margin: 0; padding: 0; line-height: 2; }
 @media (max-width: 900px) { .pay-hero { grid-template-columns: 1fr; } .pay-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pay-form { grid-template-columns: 1fr; } }
 .pay-kpis span.warn { border-top-color: var(--st-warn); }
-.org-funnel { display: grid; gap: 10px; margin: 6px 0 16px; }
-.org-funnel div { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 4px 10px; }
-.org-funnel span { grid-column: 1 / -1; height: 8px; border-radius: 99px; background: var(--gold); min-width: 4px; }
-.org-funnel b { font-family: var(--font-en); font-size: 1.1rem; color: var(--petrol-s); }
-.org-funnel small { color: var(--ink-light); }
 .of-check { display: flex; gap: 8px; align-items: center; font-size: .85rem; }
 
 /* صف خارج المؤشر في التقييم المستمر (المرحلة ح) */
@@ -963,9 +934,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 /* رحلة الجهة عند الإدارة (OrgJourney.jsx): قائمة جاهزية الدفعة فوق خريطة الرحلة المشتركة */
 .oj-setup { list-style: none; margin: 10px 0 4px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 16px; }
 .oj-setup li { display: flex; gap: 10px; align-items: flex-start; font-size: .9rem; }
-.oj-mark { flex: none; inline-size: 22px; block-size: 22px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: .8rem; }
-.oj-setup .ok .oj-mark { background: rgba(var(--rgb-st-ok), .14); color: var(--st-ok); }
-.oj-setup .todo .oj-mark { background: rgba(var(--rgb-b26b00), .14); color: var(--st-warn-text); }
 
 /* مؤشر الجهد في بطاقة المستوى: تنبيه استشاري قبل الاعتماد */
 .lc-effort { margin: 8px 0; padding: 9px 12px; border-radius: 6px; font-size: .9rem; border-inline-start: 3px solid var(--st-warn-text); background: rgba(var(--rgb-b26b00), .08); }
@@ -1444,8 +1412,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 
 /* ─── المرحلة 3 من تدقيق اللوحة (2026-11-23) ─── */
 /* تبويبات صفحة الجهة ومركز البريد: نمط تبويبات ملف المشارك خارج رأسه */
-.org-tabs { margin: 12px 0; padding: 0; border-top: 0; border-bottom: 1px solid var(--line); background: var(--brand-white); border-radius: 8px 8px 0 0; }
-.org-tabs { position: sticky; top: calc(var(--la-head-h) + 8px); z-index: 5; }
 /* مجموعات التوجيه المطوية */
 /* الكتاب الأم داخل اللوحة: شريط إدارة ثابت وإطار يحوي القارئ وعلامته المائية */
 .mbs { display: grid; gap: 8px; }
@@ -1467,7 +1433,7 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 
 /* الأرقام الكبيرة في البلاطات بخط الواجهة وأرقام مصطفة: «1» في Cormorant المزخرف يُقرأ «I» (ملاحظة المالك 2026-11-24).
    قاعدة واحدة لكل بلاطات الأرقام فلا تُكرر في كل قاعدة؛ الخط اللاتيني يبقى للعناوين والحواشي المائلة */
-.tx-kpis b, .tx-board-n b, .tx-n b, .tx-rank-i, .tx-rank-n, .hb-num, .fb-n, .mp-pts b, .la-book-kpis b, .pay-total, .pay-kpis b, .org-funnel b {
+.tx-kpis b, .tx-board-n b, .tx-n b, .tx-rank-i, .tx-rank-n, .hb-num, .fb-n, .mp-pts b, .la-book-kpis b, .pay-total, .pay-kpis b {
   font-family: var(--font-ar); font-variant-numeric: lining-nums tabular-nums;
 }
 
@@ -1493,12 +1459,10 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .pt-table tbody tr:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: -2px; }
 
 /* المرحلة 10: شريط مهمة «بلا جهة» أعلى شبكة الجهات بدل البطاقة الوهمية */
-.org-unassigned { margin-block: 12px; border-inline-start: 4px solid var(--st-warn); }
-.org-unassigned .la-typed { margin-top: 8px; }
 .la-fn .la-meter, .la-seats .la-meter { display: flex; min-width: 0; white-space: normal; }
 .la-fn .la-meter-bar, .la-seats .la-meter-bar { flex: 1; width: auto; min-width: 40px; height: 7px; }
 .la-funnel.big .la-fn .la-meter-bar { height: 10px; }
-.la-org .la-meter:not(.ok):not(.warn):not(.bad) .la-meter-bar > i, .la-fn .la-meter:not(.ok):not(.warn):not(.bad) .la-meter-bar > i { background: var(--org, var(--gold)); }
+.la-fn .la-meter:not(.ok):not(.warn):not(.bad) .la-meter-bar > i { background: var(--org, var(--gold)); }
 
 /* البرامج والدفعات (المرحلة 11): البيانات الوصفية في dl بسطر ثانٍ، وقسم المؤرشفة، وشرح الخطوات المطوي */
 
