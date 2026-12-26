@@ -125,13 +125,14 @@ describe('رحلته بمستوى مبدئي', () => {
     const onProof = vi.fn();
     const props = { onUpdate() {}, onEditProfile() {}, onHandbook() {}, onImpact() {}, onCapstone() {}, onLab() {}, onLabItem() {}, onProof };
     await mount(<Journey me={meOf(PROV, { level_proof: mine('open', ALL_OPEN, '2999-01-01T00:00:00Z') })} {...props} />);
-    expect(host.textContent).toContain('رحلتك مفتوحة');
+    expect(host.querySelector('h1').textContent).toContain('خطوتك الآن: أثبت مستواك من عملك');
     expect(host.textContent).not.toMatch(WAITING);
     expect(host.querySelector('.track-head .chip.warn').textContent).toBe('مبدئي');
     expect(host.querySelector('[data-testid="proves-line"]').textContent).toBe('يثبت مستواك من عملك في مبادرتك.');
     // زر الخطوة في الشريط وحده، والبطاقة تشرح
-    expect(host.querySelector('[data-testid="proof-card"]').textContent).toContain('أثبت مستواك من عملك');
-    expect(host.querySelector('[data-testid="proof-card"] button')).toBeNull();
+    // هو الخطوة نفسها: عنوان الصفحة ونصه تحته، فلا بطاقة تعيده
+    expect(host.querySelector('[data-testid="home-line"]').textContent).toContain('ورحلتك مستمرة');
+    expect(host.querySelector('[data-testid="proof-card"]')).toBeNull();
     await click(host.querySelector('[data-testid="next-bar"] button'));
     expect(onProof).toHaveBeenCalledTimes(1);
   });
@@ -151,6 +152,10 @@ describe('رحلته بمستوى مبدئي', () => {
       expect(host.querySelector('[data-node="admission"]').textContent).toContain('يثبت مستواك من عملك في نهاية السبرنت الأول');
       expect(host.textContent).not.toMatch(/اعتُمد مسارك|قيد المراجعة|يتحدد العدد بعد/);
       await show(mine('talk', DIMS.map((d) => row(d, 'talk', { talk_reason: 'below' }))));
+      // لحظة الإتمام وحدها أولًا، والسؤالان بعد أن يغلقها (لا يُفتحان معًا)
+      expect(host.querySelector('[data-testid="sprint-pulse"]')).toBeNull();
+      await click(btn('عد إلى رحلتي'));
+      for (let i = 0; i < 40 && !host.querySelector('[data-testid="sprint-pulse"]'); i += 1) await act(async () => { await Promise.resolve(); });
       const [card, pulse] = ['proof-card', 'sprint-pulse'].map((id) => host.querySelector(`[data-testid="${id}"]`));
       expect(card.compareDocumentPosition(pulse) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     } finally { vi.useRealTimers(); }

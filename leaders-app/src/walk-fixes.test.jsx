@@ -115,9 +115,11 @@ describe('النتيجة الختامية: الرأس وسطر «التالي» 
     expect(src).toContain('data-testid="final-result"');
     expect(src).toContain('mailto:${CONTACT_EMAIL}');
     expect(CONTACT_EMAIL).toMatch(/@/);
-    // النتيجة تحت الرأس: قبل بطاقة الشهادة وقبل عمودي الرحلة
-    expect(src.indexOf('data-testid="final-result"')).toBeLessThan(src.indexOf('<CertificateCard participant'));
-    expect(src.indexOf('data-testid="final-result"')).toBeLessThan(src.indexOf('className="j-layout"'));
+    // النتيجة تحت الرأس: قبل الأسطر وفيها الشهادة، في الشكلين (المراحل والسبرنتات)
+    const uses = [...src.matchAll(/\{finalNode\}/g)].map((m) => m.index), rows = [...src.matchAll(/\{rows\}/g)].map((m) => m.index);
+    expect(uses).toHaveLength(2);
+    expect(rows).toHaveLength(2);
+    uses.forEach((at, i) => expect(at).toBeLessThan(rows[i]));
   });
 });
 
@@ -250,6 +252,6 @@ describe('حراس على المصدر والأنماط لبقية البنود'
     expect(journey).toContain('id={`item-${item.id}`}');
   });
   it('زر واحد للخطوة: زر البطاقة لا يتكرر حين يحمل شريط الخطوة التالية البند نفسه', () => {
-    expect(journey).toContain("!(act && act.kind === 'item' && !act.disabled) && <div className=\"row\"><button");
+    expect(journey).toContain("!(act && act.kind === 'item') && <div className=\"row\"><button");
   });
 });

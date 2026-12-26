@@ -6,6 +6,7 @@ import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 import { resolveStages } from '../supabase/functions/leaders-api/journey.js';
 import { coachingStatus, journeyProgress } from '../supabase/functions/leaders-api/logic.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const SHOTS = process.env.GROUP_SHOTS || '';
@@ -151,6 +152,7 @@ for (const width of [1440, 390]) {
   test(`المشارك يرى جلسته الجماعية تحت الاستشارة بعلامتها ومستشارها ومكانها، ومن رصيده (${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
     await participant(page, journeyOf([GROUP_ROW]));
+    await openRow(page, 'meet');
     const shelf = page.getByTestId('services');
     await expect(shelf).toContainText('متاحة لك حتى نهاية رحلتك، حجزت 1 من جلستين');
     await shelf.locator('#stage-consulting .stage-top').click();
@@ -173,6 +175,7 @@ for (const width of [1440, 390]) {
 test('جلسة جماعية خارج الرصيد: تظهر للمشارك ولا تأخذ من رصيده', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await participant(page, journeyOf([{ ...GROUP_ROW, off_allowance: true, join_url: 'https://meet.example.sa/g', group: { title: 'جلسة جماعية', with: null, mode: 'online', location: null } }]));
+  await openRow(page, 'meet');
   const shelf = page.getByTestId('services');
   await expect(shelf).toContainText('لم تحجز بعد من جلستين');
   await shelf.locator('#stage-consulting .stage-top').click();

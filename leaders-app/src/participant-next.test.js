@@ -44,10 +44,11 @@ describe('الخطوة التالية: زر أساسي واحد', () => {
   it('القراءة: أكمل الفصل التالي', () => expect(nextAction({ reading: { title: 'الفصل 3' }, approved: true })).toMatchObject({ label: 'أكمل الفصل التالي', kind: 'read' }));
   it('قبل الاعتماد معطل بسبب ظاهر', () => expect(nextAction({ approved: false })).toMatchObject({ kind: 'wait', label: 'بانتظار اعتماد مسارك', disabled: true, reason: expect.stringMatching(/يعتمد مسارك/) }));
   it('لا شيء: لا شريط', () => expect(nextAction({ approved: true })).toBeNull());
-  it('الشريط بـ aria-disabled وaria-describedby، والصفحة تترك له مساحة التمرير', () => {
+  it('الانتظار سطر حالة بسببه لا زر معطل، والصفحة تترك للشريط مساحة التمرير', () => {
     const j = read('leaders-app/src/screens/Journey.jsx');
-    expect(j).toMatch(/aria-disabled=\{act\.disabled \|\| undefined\}/);
-    expect(j).toMatch(/aria-describedby=\{act\.disabled \? 'nb-why' : undefined\}/);
+    // الشكلان (المراحل والسبرنتات): حالة الانتظار <p role="status"> بنص السبب، والزر لما سواها
+    expect(j.match(/act\.kind === 'wait'\s+\? <p [^>]*data-testid="next-status" role="status">[^\n]*act\.reason/g)).toHaveLength(2);
+    expect(j).not.toMatch(/disabled=\{act/);
     expect(read('leaders-app/src/styles.css')).toMatch(/scroll-padding-bottom: var\(--next-bar-h\)/);
   });
 });

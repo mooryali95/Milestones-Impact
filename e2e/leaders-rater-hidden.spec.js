@@ -9,6 +9,7 @@ import { createMockServer } from '../shared/video/mock-server.js';
 import { featureHiddenFor } from '../supabase/functions/leaders-api/features.js';
 import { hideBreaksStage } from '../supabase/functions/leaders-api/logic.js';
 import { openLaNav } from './support/la-nav.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -77,7 +78,7 @@ async function participant(page, f360, { evaluationActive = false } = {}) {
 test('مطفأ: لا دعوة المدير قبل البرنامج (pre_available:false) ولا طلب دعوة، ولا رفض يظهر', async ({ page }) => {
   const calls = await participant(page, false);
   await page.goto(APP);
-  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+  await openRow(page, 'stages');
   await expect(page.getByText('قراءة كتابك الشخصي').first()).toBeVisible();
   await expect.poll(() => calls.includes('impact.mine')).toBe(true);
   await expect(page.getByText(PRE_INVITE)).toHaveCount(0);
@@ -87,7 +88,8 @@ test('مطفأ: لا دعوة المدير قبل البرنامج (pre_availabl
 test('مُظهَرًا: دعوة المدير قبل البرنامج كما كانت', async ({ page }) => {
   await participant(page, true);
   await page.goto(APP);
-  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+  await openRow(page, 'stages');
+  await openRow(page, 'invite');
   await expect(page.getByText(PRE_INVITE)).toBeVisible();
 });
 

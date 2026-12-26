@@ -169,7 +169,7 @@ test('الرسائل: التعذّر فيه رجوع إلى الرحلة', async
 // ── درج الاستشارة والمفاتيح ──
 test('درج الاستشارة: الرجوع يغلقه ولا يتنقل بالصفحة التي تحته، والتقدم يعيده', async ({ page }) => {
   await open(page);
-  await page.getByTestId('next-bar').locator('[data-consult-entry="next-bar"]').click();
+  await page.locator('.stp [data-consult-entry="journey"]').click();
   const drawer = page.locator('[data-consult="drawer"]');
   await expect(drawer).toBeVisible();
   await page.goBack();
@@ -188,7 +188,7 @@ test('المفاتيح مفتوحة (ارتفاع 450): «اسأل» في الم
     replies: (b) => (b.action === 'guide.state' ? { success: true, gate: { ok: true, reason: null }, left: { day: 8, month: 30 }, limits: { day: 8, month: 30 }, retention_days: 90, messages: [] } : undefined),
   });
   await page.setViewportSize({ width: 390, height: 450 });
-  await page.getByTestId('next-bar').locator('[data-consult-entry="next-bar"]').click();
+  await page.locator('.stp [data-consult-entry="journey"]').click();
   const drawer = page.locator('[data-consult="drawer"]');
   await drawer.locator('[data-path="ai"]').click();
   const box = drawer.locator('.gd-ask textarea');

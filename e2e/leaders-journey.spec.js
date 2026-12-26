@@ -2,6 +2,7 @@
 // القياس القبلي والنتيجة المبدئية، ثم الاعتماد والرحلة، ثم الكتاب والنماذج.
 // الخلفية مُحاكاة بحالة واحدة تتقدم مع كل خطوة كما يفعل الخادم.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const LIKERT = ['نادرًا جدًا', 'نادرًا', 'أحيانًا', 'غالبًا', 'دائمًا'].map((label, k) => ({ k, label }));
@@ -135,9 +136,8 @@ test('رحلة المشارك: التسجيل والملف والقياس حتى
 
   // قبل الاعتماد: النتيجة مبدئية والكتاب مقفل
   await expect(page.getByRole('heading', { name: /نتيجتك قيد المراجعة/ })).toBeVisible();
-  await expect(page.getByText('نتيجتك المبدئية جاهزة في «نتيجتك»، ويراجعها المستشار الآن')).toBeVisible();
-  // الزر يصل إلى النتيجة، وهي مفتوحة قبل الاعتماد على كل شاشة (تقييم سفراء C1)
-  await page.getByRole('button', { name: 'اعرض نتيجتك المبدئية' }).click();
+  await expect(page.getByTestId('next-status')).toContainText('يراجع المستشار نتيجتك ويعتمد مسارك');
+  // النتيجة تحت الرأس مباشرة، مفتوحة قبل الاعتماد على كل شاشة (تقييم سفراء C1)، فلا زر يقود إليها
   await expect(page.locator('[data-fold="track"]')).toHaveAttribute('open', '');
   await expect(page.locator('[data-fold="track"]')).toBeInViewport();
   await expect(page.getByRole('button', { name: 'افتح كتابي' })).toHaveCount(0);
@@ -161,13 +161,15 @@ test('رحلة المشارك: بعد الاعتماد يفتح الكتاب، �
   await page.addInitScript(() => localStorage.setItem('mi_leaders_session', 'tok-journey-000000000000000000'));
   await page.goto(APP);
 
-  await expect(page.getByRole('heading', { name: /رحلتك مفتوحة/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /خطوتك الآن: / })).toBeVisible();
   // «مسارك» مطوي افتراضيًا بعد الاعتماد (قرار المالك 2026-11-30)
+  await openRow(page, 'summary');
   await page.locator('[data-fold="track"] > summary').click();
   await expect(page.getByRole('heading', { name: 'القيادة من خلال الآخرين' })).toBeVisible();
   await expect(page.getByText('أقوى أطرك: إدارة المشروعات وتحويل المشروع إلى أثر.', { exact: false })).toBeVisible();
   await expect(page.getByText('خريطة أصحاب المصلحة، والأسبوع الصعب', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: 'افتح كتابي' }).click();
+  await openRow(page, 'more');
+  await page.locator('[data-tool="book"]').click();
   await expect(page.getByRole('heading', { name: 'كتاب القائد' }).first()).toBeVisible();
   await expect(page.getByText('نسخة شخصية مرخصة باسم')).toBeVisible();
 

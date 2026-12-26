@@ -20,7 +20,7 @@ import Tracking from './Tracking.jsx';
 import Discovery from './Discovery.jsx';
 import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leaders-api/stuck.js';
 import { GuidanceButton } from './Guidance.jsx';
-import { askContext, fieldContext, openConsult, useConsultReady, useConsultSpot } from '../consult.js';
+import { askContext, fieldContext, openConsult, useConsultNews, useConsultReady, useConsultSpot } from '../consult.js';
 import { CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
 import { CHANGE_REQUEST_AR, dueLineAr, SUMMARY_CHAPTER } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
@@ -282,7 +282,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const [gdOpen, setGdOpen] = useState(false);
   useEffect(() => { if (ask) setGdOpen(true); }, [ask]);
   // م2: المدخل الواحد «استشارة» مركّب، فتفتحه هذه المداخل بسياقها بدل درجيها، وبدونه يعمل درج «التوجيه والإرشاد» كما كان
-  const consultOn = useConsultReady();
+  const consultOn = useConsultReady(), consultNews = useConsultNews();
   // الهاتف: شروح الصفحة في طي واحد «كيف تعمل هذه الصفحة؟» بدل ست طيات متفرقة (تدقيق الهاتف 2026-12-18)
   const phone = usePhone();
   const askAbout = (a) => { if (!openConsult({ context: askContext(a) })) setAsk(a); };
@@ -766,7 +766,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         )}
         {editable && d.can_submit && d.self_assessment && <SelfAssess rubric={d.rubric || []} value={selfScores ?? d.self?.scores ?? {}} onChange={setSelfScores} disabled={!!busy} />}
         {!submitting && canAct && <Row id="submit" title={submitLabel}>{actNode}</Row>}
-        {consultOn && <RowLink title={CONSULT_TEXT.entry.button} aria-haspopup="dialog" data-consult-entry="capstone" onClick={() => openConsult()} />}
+        {consultOn && <RowLink title={CONSULT_TEXT.entry.button} value={consultNews} aria-haspopup="dialog" data-consult-entry="capstone" onClick={() => openConsult()} />}
         {!done && !consultOn && <GuidanceButton className="stp-row stp-go" badge guidance={me.guidance} context="capstone" consultTitle="استشارة لمبادرتك" open={gdOpen} onOpenChange={(o) => { setGdOpen(o); if (!o) setAsk(null); }} focus={ask} />}
         <Row id="more" title="المزيد" open={moreOpen} onToggle={(e) => { if (e.target === e.currentTarget) setMoreOpen(e.currentTarget.open); }}>
           {!done && stage?.download && <RowLink data-testid="cp-download" title={busy === 'pdf' ? pdfNote || 'لحظة…' : stage.download} disabled={!!busy} onClick={() => downloadPdfNow('working')} />}

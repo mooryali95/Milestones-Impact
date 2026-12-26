@@ -206,7 +206,7 @@ test('طلب الاستشارة المنتهي بلا خبير يبقى ظاهر
     'experts.choose': () => { chosen = 'خالد المطيري'; return { success: true, status: 'offered', expert: chosen }; },
   });
   // م2 «توحيد المداخل»: «التوجيه والإرشاد» في «رحلتي» سطر يفتح المدخل الواحد «استشارة»، وطلب الخبير فيه مفتوحًا
-  await page.locator('[data-consult-entry="journey"]').getByRole('button').click();
+  await page.locator('[data-consult-entry="journey"]').click();
   const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
   await drawer.locator('[data-path="expert"]').click();
   const card = drawer.locator('section.rx', { has: page.locator('#cx-h') });
@@ -266,7 +266,7 @@ test('طلب التوجيه لا يُغلق بلا تأكيد', async ({ page })
     teams: { guide: 'فريق التوجيه' }, advisor: null, mine_open: status === 'closed' ? 0 : 1, items: [item(status)] });
   const calls = await open(page, { 'peer.list': peer('open'), 'peer.close': () => peer('closed') });
   // م2: أسئلة الفريق في المدخل الواحد «استشارة» («اسأل فريقك»)، والتأكيد فوق الدرج لا تحته
-  await page.locator('[data-consult-entry="journey"]').getByRole('button').click();
+  await page.locator('[data-consult-entry="journey"]').click();
   const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
   await drawer.locator('[data-path="team"]').click();
   const card = drawer.getByRole('region', { name: 'طلبات التوجيه' });
@@ -295,12 +295,12 @@ test('تقييم الخبير: الشكر لافتة نجاح لا صندوق خ
       return { success: true };
     },
   });
-  const card = page.locator('section.rx');
-  await expect(card.getByRole('heading', { name: 'كيف كانت خدمة «موجّه» مع خالد المطيري؟' })).toBeVisible();
+  const card = await openRow(page, 'rate');
+  await expect(card).toContainText('كيف كانت خدمة «موجّه» مع خالد المطيري؟');
   const rate = async () => { for (const k of Object.values(criteria)) await card.getByRole('radiogroup', { name: k }).getByRole('radio', { name: '5 من 5' }).click(); };
   await rate();
   await card.getByRole('button', { name: 'أرسل التقييم' }).click();
-  await expect(card.getByRole('heading', { name: /منى السالم/ })).toBeVisible();
+  await expect(card).toContainText('منى السالم');
   await expect(page.getByRole('status').filter({ hasText: 'شكرًا، وصل تقييمك' })).toBeVisible();
   await expect(card.locator('.alert.err')).toHaveCount(0);
 

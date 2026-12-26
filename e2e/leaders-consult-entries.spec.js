@@ -73,7 +73,8 @@ async function open(page, s, width) {
     localStorage.setItem('mi_leaders_next_seen', 'true');
   });
   await page.goto(APP);
-  await expect(page.locator(width < 760 ? '[data-consult="fab"]' : '[data-consult="tab"]')).toBeVisible();
+  // على الهاتف سطر «استشارة» في الصفحة هو المدخل، والحبة لصفحات القراءة وحدها
+  await expect(page.locator(width < 760 ? '.stp [data-consult-entry="journey"]' : '[data-consult="tab"]')).toBeVisible();
 }
 const toCapstone = (page) => page.getByRole('button', { name: 'مبادرتي' }).filter({ visible: true }).first().click();
 const DRAWER = (page) => page.getByRole('dialog', { name: 'استشارة', exact: true });
@@ -100,15 +101,16 @@ for (const width of [1280, 390]) {
   test.describe(`${width}`, () => {
     test.use({ viewport: { width, height: width < 760 ? 844 : 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
 
-    test('«رحلتي»: سطر «للاستشارة: استشارة ←» بدل القسم، يفتح المدخل الواحد عامًا، والشارة بعدد ما ينتظر', async ({ page }) => {
+    test('«رحلتي»: سطر «استشارة» بدل القسم، يفتح المدخل الواحد عامًا، والشارة بعدد ما ينتظر', async ({ page }) => {
       const s = server();
       await open(page, s, width);
       await expect(page.locator('[data-fold="guidance"]')).toHaveCount(0);
-      const line = page.locator('[data-consult-entry="journey"]');
-      await expect(line).toContainText('للاستشارة:');
+      const btn = page.locator('.stp [data-consult-entry="journey"]');
+      await expect(btn).toContainText('استشارة');
       // العدد على الشارة: رد خبير جديد وسؤالان ينتظران (عدّاد زر «مبادرتي» القديم)
-      await expect(page.locator(`[data-consult="${width < 760 ? 'fab' : 'tab'}"] .cs-dot`)).toHaveText('3');
-      const btn = line.getByRole('button', { name: 'استشارة ←' });
+      if (width >= 760) await expect(page.locator('[data-consult="tab"] .cs-dot')).toHaveText('3');
+      // والسطر يقوله نصًا، فلا يضيع مع الحبة على الهاتف
+      await expect(btn).toContainText('ردّ جديد · سؤالان ينتظرانك');
       await btn.click();
       await opened(page, s, { chip: 'رحلتك كلها', shot: 'journey', width });
       await closesTo(page, btn);
@@ -138,7 +140,7 @@ for (const width of [1280, 390]) {
       await toCapstone(page);
       // مدخل واحد بالاسم نفسه على العرضين: سطر في الصفحة، والعائم مخفي فلا يغطي زرها
       const head = page.locator('.stp [data-consult-entry="capstone"]');
-      await expect(head).toHaveText('استشارة');
+      await expect(head).toContainText('استشارة');
       await head.click();
       await opened(page, s, { chip: 'مبادرتي', shot: 'capstone', width });
       await closesTo(page, head);
@@ -202,8 +204,8 @@ test.describe('390: مدخل واحد في كل حال', () => {
     await page.route(/functions\/v1\/leaders-api/, s.route);
     await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-consult-m2-00000000000000000'); localStorage.setItem('mi_consult_seen', '1'); localStorage.setItem('mi_leaders_next_seen', 'true'); });
     await page.goto(APP);
-    await expect(page.locator('.next-bar.is-status')).toBeVisible();
-    await expect(page.locator('.next-bar .nb-consult')).toHaveCount(0);
+    await expect(page.getByTestId('next-status')).toBeVisible();
+    await expect(page.locator('[data-consult-entry]')).toHaveCount(0);
     await expect(page.locator('[data-consult="fab"]')).toHaveCount(0);
   });
   test('«مبادرتي» مرسلة غير قابلة للتحرير: سطر الاستشارة باقٍ، والعائم مخفي', async ({ page }) => {

@@ -36,7 +36,7 @@ test('المشارك يختار خبيره من ثلاثة مرشحين', async 
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-choose-00000000000000000000'); });
   await page.goto(APP);
   // م2 «توحيد المداخل»: قسم «التوجيه والإرشاد» في «رحلتي» سطر يفتح المدخل الواحد «استشارة»، وطلب الخبير فيه مفتوحًا
-  await page.locator('[data-consult-entry="journey"]').getByRole('button').click();
+  await page.locator('[data-consult-entry="journey"]').click();
   const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
   await drawer.locator('[data-path="expert"]').click();
   const card = drawer.locator('section.rx', { has: page.locator('#cx-h') });

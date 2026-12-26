@@ -4,6 +4,7 @@
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 import { guardDesign } from './support/design-guard.js';
+import { openRow } from './doc-rows.js';
 
 guardDesign(test);
 
@@ -84,7 +85,7 @@ async function open(page, { journey = HOME(), patch = {}, store = {}, blockFolds
     }
   }, { kv: { mi_leaders_session: 'tok-journey-five-000000000000', mi_leaders_welcome_seen: 'true', mi_leaders_next_seen: 'true', ...store }, block: blockFolds });
   await page.goto(APP);
-  await expect(page.locator('.hero')).toBeVisible();
+  await openRow(page, 'stages');
   return state;
 }
 const ctxFor = (browser, width) => browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: 2, locale: 'ar-SA', ...(width < 600 ? { isMobile: true, hasTouch: true } : {}) });
@@ -112,11 +113,8 @@ for (const width of WIDTHS) {
       await expect(training.getByRole('button', { name: /التدريب/ }).first()).toHaveAttribute('aria-expanded', 'true');
       const order = async (sel) => (await rect(page.locator(sel).first())).top;
       if (phone) {
-        // المراحل أولًا ثم الأقسام الثانوية مطوية: ترتيب العرض هو ترتيب المستند
-        expect(await order('#stage-training')).toBeLessThan(await order('[data-fold="milestones"]'));
         // م2 «توحيد المداخل»: قسم «التوجيه والإرشاد» صار سطرًا يحيل إلى المدخل الواحد «استشارة»، في الموضع نفسه
         expect(await order('#stage-training')).toBeLessThan(await order('[data-consult-entry="journey"]'));
-        await expect.poll(async () => await page.evaluate(() => [...document.querySelectorAll('.j-main > *')].findIndex((e) => e.matches('.section-title')))).toBe(0);
         // طور القبول المنجز سطر واحد يُفتح، وفيه مراحله المنجزة سطرًا لكل منها
         const admission = page.locator('[data-fold="phase-admission"]');
         await expect(admission).not.toHaveAttribute('open', '');
@@ -145,18 +143,21 @@ for (const width of WIDTHS) {
         await expect(training.getByText('قائمة التحقق')).toBeVisible();
         await expect(training.getByText('ما تخرج به', { exact: true })).toBeHidden();
         expect((await rect(about.locator('summary'))).height).toBeGreaterThanOrEqual(44);
+        await openRow(page, 'meet');
         // «مجموعتك» و«مستشارك» بطاقة واحدة، والأيقونة بجانب النص
         expect((await rect(page.locator('.j-people'))).height).toBeLessThan(140);
         // لا تمرير أفقي
         await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
       } else {
-        // على الحاسب الترتيب كما كان، والأقسام مطوية بسطر طي بعدّاده (قرار المالك 2026-11-30)، ووصف المرحلة ظاهر
-        expect(await order('[data-fold="milestones"]')).toBeLessThan(await order('#stage-training'));
+        // على الحاسب الأقسام مطوية بسطر طي بعدّاده (قرار المالك 2026-11-30)، ووصف المرحلة ظاهر
         await expect(page.locator('[data-fold="milestones"] > summary')).toBeVisible();
         await expect(page.locator('[data-fold="milestones"]')).not.toHaveAttribute('open', '');
         await expect(training.locator('.stage-about')).toHaveCount(0);
         await expect(training.getByText('ما تخرج به', { exact: true })).toBeVisible();
+        // والمراحل المنجزة في طورها المطوي على كل عرض، تُفتح بضغطة
+        await page.locator('[data-fold="phase-admission"] > summary').click();
         await expect(page.locator('#stage-profile .meta')).toBeVisible();
+        await openRow(page, 'meet');
       }
       await expect(page.getByTestId('my-advisor')).toHaveText('مستشارك: م. عمر الزهراني. تصله النماذج التي تسلّمها ويقيّمها.');
     });
@@ -339,7 +340,7 @@ test.describe('تذكّر الطي على الهاتف', () => {
     await page.locator('#stage-ojt_coaching .stage-top').click();
     await expect(page.locator('#stage-ojt_coaching .stage-top')).toHaveAttribute('aria-expanded', 'true');
     await page.reload();
-    await expect(page.locator('.hero')).toBeVisible();
+    await openRow(page, 'stages');
     await expect(page.locator('[data-fold="milestones"]')).toHaveAttribute('open', '');
     await expect(page.locator('#stage-training .stage-top')).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('#stage-ojt_coaching .stage-top')).toHaveAttribute('aria-expanded', 'true');
@@ -360,7 +361,7 @@ test.describe('تذكّر الطي على الهاتف', () => {
     await page.locator('#stage-training .stage-top').click();
     await expect(page.locator('#stage-training .stage-top')).toHaveAttribute('aria-expanded', 'false');
     await page.reload();
-    await expect(page.locator('.hero')).toBeVisible();
+    await openRow(page, 'stages');
     // لم يُحفظ شيء: الحالية مفتوحة والمعالم مطوية كأول مرة
     await expect(page.locator('#stage-training .stage-top')).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('[data-fold="milestones"]')).not.toHaveAttribute('open', '');

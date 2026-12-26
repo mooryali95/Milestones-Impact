@@ -215,3 +215,14 @@ export function useConsultReady() {
   useEffect(() => { readySubs.add(setR); setR(consultReady()); return () => { readySubs.delete(setR); }; }, []);
   return r;
 }
+
+// ما ينتظره في الاستشارة («ردّ جديد · سؤالان ينتظرانك»): يعلنه المدخل نفسه، وتعرضه أسطر «استشارة» على الهاتف حيث تختفي الحبة وشارتها
+let news = '';
+const newsSubs = new Set();
+export const consultNewsAr = ({ fresh = 0, waiting = 0 } = {}) => [fresh > 0 ? CONSULT_TEXT.fresh : '', waitingAr(waiting)].filter(Boolean).join(' · ');
+export function tellConsultNews(text) { if (text !== news) { news = text; newsSubs.forEach((f) => f(news)); } }
+export function useConsultNews() {
+  const [n, setN] = useState(news);
+  useEffect(() => { newsSubs.add(setN); setN(news); return () => { newsSubs.delete(setN); }; }, []);
+  return n;
+}

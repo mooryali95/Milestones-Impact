@@ -42,7 +42,7 @@ test('المشارك يرفع طلب توجيه ويجيب عن طلب زميل�
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-peer-0000000000000000000000'); });
   await page.goto(APP);
   // م2 «توحيد المداخل»: قسم «التوجيه والإرشاد» في «رحلتي» سطر يفتح المدخل الواحد «استشارة»، وأسئلة الفريق فيه («اسأل فريقك»)
-  await page.locator('[data-consult-entry="journey"]').getByRole('button').click();
+  await page.locator('[data-consult-entry="journey"]').click();
   const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
   await drawer.locator('[data-path="team"]').click();
   const card = drawer.getByRole('region', { name: 'طلبات التوجيه' });

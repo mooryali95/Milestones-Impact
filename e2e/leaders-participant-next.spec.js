@@ -33,24 +33,25 @@ test('الرئيسية: زر أساسي واحد فوق الطية، ورقم ا
   // الأزرار الأساسية (غير الثانوية) الظاهرة في الشاشة الأولى: زر الشريط وحده
   const primaries = await page.locator('main .btn:not(.ghost):not(.sm):visible').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).length);
   expect(primaries).toBe(1);
-  const line = await page.getByTestId('return-state').innerText();
-  const m = line.match(/أنجزت (\d+) من (\d+) مراحل، وبقيت (\d+) مراحل/);
+  const line = await page.locator('details[data-row="stages"] > summary').innerText();
+  const m = line.match(/أنجزت (\d+) من (\d+) مراحل/);
   expect(m, line).not.toBeNull();
   const pct = Math.round((Number(m[1]) / Number(m[2])) * 100);
   // الحلقة «إنجاز رحلتك» من journeyProgress في الخادم (me.progress)
-  const ring = page.locator('.hero .ring[role="progressbar"]');
+  await openRow(page, 'summary');
+  const ring = page.getByTestId('summary-card').locator('.ring[role="progressbar"]');
   await expect(ring).toHaveAttribute('aria-label', 'إنجاز رحلتك');
   await expect.poll(async () => Number(await ring.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(0);
   // ورقمها هو رقم «ملخصك» نفسه من الخادم (توحيد التقدم): لا رقم ثانٍ من عدّ المراحل
   await expect(page.getByTestId('summary-card')).toContainText(`إنجاز رحلتك ${await ring.getAttribute('aria-valuenow')}٪`);
   expect(pct).toBeGreaterThan(0);
-  await expect(page.locator('.section-title', { hasText: 'مراحل الرحلة' })).not.toContainText('%');
-  // الزر يصل إلى البند نفسه ويعطيه التركيز، ولا يحجبه الشريط
+  await expect(page.locator('details[data-row="stages"] > summary')).not.toContainText('%');
+  // الزر يصل إلى البند نفسه ويعطيه التركيز، ولا يحجبه شيء ثابت
   await go.click();
   const focused = page.locator(':focus');
   await expect(focused).toHaveAttribute('id', /^item-/);
-  const barTop = (await bar.boundingBox()).y;
-  await expect.poll(async () => (await focused.boundingBox()).y).toBeLessThan(barTop);
+  await expect(focused).toBeInViewport({ ratio: 0.5 });
+  await expect.poll(() => focused.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + 12)); })).toBe(true);
 });
 
 test('قبل الاعتماد: الشريط سطر حالة لا زر معطل، وسببه مقروء', async ({ page }) => {

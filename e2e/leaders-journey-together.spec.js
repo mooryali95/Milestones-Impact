@@ -2,6 +2,7 @@
 // والمرحلة الحالية الجاريتان معًا في الرأس، والموقوفة لا تظهر، ومدة الدفع أطول المجموعة لا مجموعها. الخلفية خادم المحاكاة.
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const SHOTS = process.env.R3B_SHOTS || '';
@@ -34,7 +35,8 @@ for (const [name, viewport] of [['الهاتف', { width: 390, height: 844 }], [
     const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: 'ar-SA', isMobile: viewport.width < 600, hasTouch: viewport.width < 600 });
     const page = await ctx.newPage();
     await open(page);
-    await expect(page.locator('.hero')).toContainText('مرحلتاك الحاليتان تسيران معًا: التدريب والتوجيه على رأس العمل');
+    await expect(page.locator('.stp-head')).toContainText('مرحلتاك الحاليتان تسيران معًا: التدريب والتوجيه على رأس العمل');
+    await openRow(page, 'stages');
     const g = page.getByTestId('together');
     await expect(g).toHaveCount(1);
     await expect(g.getByRole('heading', { name: '«التدريب» و«التوجيه على رأس العمل»' })).toBeVisible();
@@ -69,7 +71,8 @@ for (const [name, viewport] of [['الهاتف', { width: 390, height: 844 }], [
 test('مرحلة واحدة جارية من مجموعة: الرأس يسميها وحدها، والكتلة تبقى وفيها المكتملة', async ({ page }) => {
   const j = JOURNEY.map((s) => (s.key === 'training' ? { ...s, status: 'done', items: s.items.map((i) => ({ ...i, status: 'done' })), done: 2 } : s));
   await open(page, { journey: j });
-  await expect(page.locator('.hero')).toContainText('المرحلة الحالية: التوجيه على رأس العمل');
+  await expect(page.locator('.stp-head')).toContainText(/المرحلة \d+ من \d+: التوجيه على رأس العمل/);
+  await openRow(page, 'stages');
   const g = page.getByTestId('together');
   await expect(g.getByRole('progressbar').nth(0)).toHaveAttribute('aria-valuenow', '100');
   await expect(g.locator('li.done')).toContainText('التدريب');
@@ -80,7 +83,7 @@ test('الموقوفة لهذه الدفعة لا تظهر للمشارك (R2b):
   await open(page, { journey: JOURNEY.filter((s) => s.key !== 'ojt_coaching') });
   await expect(page.getByTestId('together')).toHaveCount(0);
   await expect(page.locator('#stage-ojt_coaching')).toHaveCount(0);
-  await expect(page.locator('.hero')).toContainText('المرحلة الحالية: التدريب');
+  await expect(page.locator('.stp-head')).toContainText(/المرحلة \d+ من \d+: التدريب/);
 });
 
 test('بوابة الدفع: المدة من خطة الرحلة، أطول المجموعة بإزاحتها لا مجموع المدد', async ({ browser }) => {

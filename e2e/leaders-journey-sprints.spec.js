@@ -5,6 +5,7 @@ import { createMockServer } from '../shared/video/mock-server.js';
 import { moments, program, scene, TRACKS } from './support/sprint-scene.js';
 import { applyWindow } from '../leaders-app/src/sprint-view.js';
 import { subscribeLinks } from '../supabase/functions/leaders-api/calendar-feed.js';
+import { openRow } from './doc-rows.js';
 
 const AXE = require.resolve('axe-core/axe.min.js');
 const URL = 'http://localhost:4304/';
@@ -139,6 +140,7 @@ test('يوم الختام: موعد ومكان وزر واحد، ثم القاع
     await noOverflow(page);
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/closing-${width}.png` });
   }
+  await openRow(page, 'stages');
   // القسم المطوي يُفتح من الخريطة أيضًا، فلا تقود عقدة إلى مكان مخفي
   await page.getByTestId('sprint-map').locator('button', { hasText: 'يوم الختام' }).click();
   await expect(page.locator('[data-fold="closing"]')).toHaveAttribute('open', '');
@@ -167,6 +169,7 @@ test('الخطوات تُفتح بلوحة المفاتيح، والخريطة �
   await expect(page.locator('.spr-rows > li[data-step="apply"] .item').first()).toContainText('بطاقة المبادرة');
   await page.keyboard.press('Space');
   await expect(row).toHaveAttribute('aria-expanded', 'false');
+  await openRow(page, 'stages');
   const second = sprintsOf(sc)[1];
   const node = page.getByTestId('sprint-map').locator(`[data-node="${second.key}"] button`);
   await node.focus();
@@ -325,7 +328,8 @@ test('رحلة بلا سبرنتات كما كانت: الحلقة وبطاقا�
   await page.route(/functions\/v1\/leaders-api/, async (route) => route.fulfill({ json: srv.reply(JSON.parse(route.request().postData() || '{}')) }));
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_session', 'tok-sprints-00000000000000'); localStorage.setItem('mi_leaders_welcome_seen', 'true'); });
   await page.goto(URL);
-  await expect(page.locator('.hero[data-tour="journey-hero"] .ring')).toBeVisible();
+  await openRow(page, 'summary');
+  await expect(page.getByTestId('summary-card').locator('.ring')).toBeVisible();
   await expect(page.locator('.spr-hero, .spr-week, .spr-map, .spr-page')).toHaveCount(0);
 });
 
@@ -346,6 +350,10 @@ test('سؤالان بعد السبرنت: نقرتان تُحفظان، والت
   await answers(page, { 'sprint.pulse': () => ({ success: true, ready: true, answers: given }), 'sprint.pulse-save': (b) => { saved.push(b); return { success: true }; } });
   await page.reload();
   const card = page.getByTestId('sprint-pulse');
+  // لحظة الإتمام وحدها أولًا، ثم السؤالان بعد أن يغلقها: لا يُفتحان معًا
+  await expect(page.getByTestId('sprint-moment')).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await page.getByRole('button', { name: 'عد إلى رحلتي' }).click();
   await expect(card).toContainText('سؤالان عن «الجدوى»');
   await expect(card).toContainText('لا يؤثران في تقييمك');
   await card.getByRole('group', { name: 'هل ستستعمل ما عملته فيه؟' }).getByRole('button', { name: 'نعم' }).click();
@@ -357,7 +365,7 @@ test('سؤالان بعد السبرنت: نقرتان تُحفظان، والت
   if (process.env.SHOTS_DIR) await card.screenshot({ path: `${process.env.SHOTS_DIR}/pulse.png` });
   given = { useful: 1, hours: 2 };
   await page.reload();
-  await expect(page.getByTestId('sprint-map')).toBeVisible();
+  await expect(page.locator('.spr-more')).toBeVisible();
   await expect(card).toHaveCount(0);
   given = { useful: null, hours: null };
   await page.reload();
@@ -365,7 +373,7 @@ test('سؤالان بعد السبرنت: نقرتان تُحفظان، والت
   await expect(card).toHaveCount(0);
   await expect(page.locator('#spr-steps-h')).toBeFocused();
   await page.reload();
-  await expect(page.getByTestId('sprint-map')).toBeVisible();
+  await expect(page.locator('.spr-more')).toBeVisible();
   await expect(card).toHaveCount(0);
 });
 
@@ -386,6 +394,7 @@ test('تقويم رحلتي: لا يُقرأ قبل فتحه، ويُنشأ وي
     'me.calendar-link-set': (b) => { ops.push(b.op); now = b.op === 'off' ? calView({ active: false, url: null, links: null }) : calView(); return now; },
   });
   await page.reload();
+  await openRow(page, 'stages');
   const card = page.getByTestId('my-calendar');
   await expect(card).toBeVisible();
   expect(asked).toEqual([]);

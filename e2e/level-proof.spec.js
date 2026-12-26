@@ -66,10 +66,11 @@ const axe = async (page, sel) => {
 
 test('بعد القياس: رحلة مفتوحة بمستوى مبدئي بلا نص انتظار، والبطاقة وزر الشريط يفتحان الأسئلة', async ({ page }) => {
   await start(page);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('رحلتك مفتوحة');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('خطوتك الآن: ');
   await expect(page.locator('#main')).not.toContainText(/قيد المراجعة|بانتظار اعتماد|بعد اعتماد مسارك|ماذا يحدث الآن|ابدأ بالفصل الأول/);
-  const card = page.getByTestId('proof-card');
-  await expect(card).toContainText('أثبت مستواك من عملك');
+  const card = page.locator('.stp-now');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('أثبت مستواك من عملك');
+  await expect(card).toContainText('أسئلة عن مبادرتك أنت');
   await expect(card).toContainText('ورحلتك مستمرة');
   await noOverflow(page);
   await page.getByTestId('next-bar').getByRole('button', { name: 'أجب عن الأسئلة' }).click();

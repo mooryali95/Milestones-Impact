@@ -236,7 +236,7 @@ test.describe('الهاتف', () => {
     const next = page.getByTestId('next-bar');
     await expect(next).toBeVisible();
     await expect(fab).toBeHidden();
-    const inBar = next.locator('[data-consult-entry="next-bar"]');
+    const inBar = page.locator('.stp [data-consult-entry="journey"]');
     await expect(inBar).toBeVisible();
     await inBar.click();
     await expect(page.getByRole('dialog', { name: 'استشارة', exact: true })).toBeVisible();

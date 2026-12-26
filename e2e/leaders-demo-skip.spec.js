@@ -191,6 +191,7 @@ for (const width of [390, 1440]) {
       const srv = server();
       await open(page, srv);
       await hideTour(page);
+      await openRow(page, 'summary');
       const card = page.getByTestId('demo-cert');
       await expect(card).toContainText('نموذج للعرض');
       await expect(card).toContainText('الحساب التجريبي لا تصدر له شهادة');

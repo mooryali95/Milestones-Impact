@@ -3,6 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 import { guardDesign } from './support/design-guard.js';
+import { openRow } from './doc-rows.js';
 
 guardDesign(test);
 
@@ -25,7 +26,7 @@ async function open(page, sus) {
   });
   await page.route(/cloudflareinsights|challenges\.cloudflare/, (r) => r.abort());
   await page.goto(APP);
-  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+  await openRow(page, 'stages');
   return sent;
 }
 
@@ -56,17 +57,20 @@ test('المراحل المقفلة القادمة سطر يُفتح، وبطا�
 
 test('بطاقة SUS لا تظهر قبل نشر دالتها', async ({ page }) => {
   await open(page, { success: false, message: 'إجراء غير معروف', code: 'unknown_action' });
-  await expect(page.locator('.sus')).toHaveCount(0);
+  await expect(page.locator('[data-row="sus"]')).toHaveCount(0);
 });
 
 test('بطاقة SUS: تُفتح، ولا تُرسل قبل اكتمال العشر، ثم تشكر', async ({ page }) => {
   const sent = await open(page, { success: true, ready: true, due: true, answered: false });
-  const card = page.locator('.sus');
-  await card.getByRole('button', { name: 'ابدأ' }).click();
-  const send = card.getByRole('button', { name: /بقي|أرسل/ });
-  await expect(send).toBeDisabled();
-  for (let i = 0; i < 10; i += 1) await card.getByRole('radiogroup').nth(i).getByRole('radio').nth(i % 2 ? 0 : 4).click();
-  await expect(send).toHaveText('أرسل');
+  const card = await openRow(page, 'sus');
+  const send = card.getByRole('button', { name: /أرسل/ });
+  // سؤال في كل مرة، ولا زر إرسال قبل العاشر
+  for (let i = 0; i < 10; i += 1) {
+    await expect(card).toContainText(`${i + 1} من 10`);
+    await expect(send).toHaveCount(0);
+    await card.getByRole('radio').nth(i % 2 ? 0 : 4).click();
+  }
+  await expect(send).toBeEnabled();
   await send.click();
   await expect(page.getByText('شكرًا لك. رأيك يدخل في قياس سهولة المنصة')).toBeVisible();
   expect(sent[0].answers).toEqual([5, 1, 5, 1, 5, 1, 5, 1, 5, 1]);
@@ -74,7 +78,7 @@ test('بطاقة SUS: تُفتح، ولا تُرسل قبل اكتمال الع�
 
 test('بطاقة SUS: «لاحقًا» تخفيها وتسجل التأجيل', async ({ page }) => {
   const sent = await open(page, { success: true, ready: true, due: true, answered: false });
-  await page.locator('.sus').getByRole('button', { name: 'لاحقًا' }).click();
-  await expect(page.locator('.sus')).toHaveCount(0);
+  await (await openRow(page, 'sus')).getByRole('button', { name: 'لاحقًا' }).click();
+  await expect(page.locator('[data-row="sus"]')).toHaveCount(0);
   expect(sent[0].snooze).toBe(true);
 });

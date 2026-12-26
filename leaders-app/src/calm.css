@@ -56,7 +56,9 @@ main.with-tabbar .calm[data-nav] { min-height: calc(100svh - var(--topbar-h, 64p
 @media (min-width: 900px) and (min-height: 701px) { .calm-in { flex: none; padding-top: calc(var(--c-3) * 2); } .calm-foot { position: static; padding-top: var(--c-3); } .btn.calm-go { flex: 0 1 320px; } }
 
 /* ── «خطوة واحدة» (step.jsx): جملة تقول الحال، وزر واحد، وأسطر تُفتح. ما كان بطاقة داخل السطر يفقد إطاره لا محتواه ── */
-.page.stp { --s-1: 8px; --s-2: 12px; --s-3: 20px; --s-4: 32px; --s-touch: 52px; --s-pic: clamp(120px, 22svh, 190px); max-width: 640px; padding: 0 var(--s-3) var(--s-4); line-height: 1.8; box-sizing: border-box; }
+/* المقاسات على .stp نفسها: الأسطر تعيش أيضًا داخل صفحة أخرى (رحلة السبرنتات) */
+.stp { --s-1: 8px; --s-2: 12px; --s-3: 20px; --s-4: 32px; --s-touch: 52px; --s-pic: clamp(120px, 22svh, 190px); }
+.page.stp { max-width: 640px; padding: 0 var(--s-3) var(--s-4); line-height: 1.8; box-sizing: border-box; }
 :root:has(.stp) { overflow-x: clip; }
 .stp-pic { height: var(--s-pic); margin-inline: calc(50% - 50vw); background: var(--brand-night); overflow: hidden; }
 .stp-head { display: grid; gap: var(--s-1); } .stp-head > * { margin: 0; text-wrap: pretty; } .stp-head > .stp-pic { margin: 0 calc(50% - 50vw) var(--s-2); } .stp-head > :first-child:not(.stp-pic) { margin-top: var(--s-3); }
@@ -90,7 +92,7 @@ main.with-tabbar .calm[data-nav] { min-height: calc(100svh - var(--topbar-h, 64p
 .stp-act { position: sticky; bottom: 0; z-index: 5; display: grid; gap: var(--s-1); margin-top: var(--s-3); padding-block: var(--s-2) max(var(--s-2), env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
 .stp-act .btn { width: 100%; min-height: 52px; font-size: var(--fs-body); box-sizing: border-box; justify-content: center; white-space: normal; }
 .stp-note { margin: 0; font-size: var(--fs-md); line-height: 1.6; overflow-wrap: anywhere; } .stp-note.bad { color: var(--bad); }
-html:has(main .stp [data-consult-entry]) .cs-fab { display: none; } main:has(.stp), main.with-consult:has(.stp) { padding-inline: 0; }
+html:has(main .stp [data-consult-entry]) .cs-fab { display: none; } main:has(.page.stp), main.with-consult:has(.page.stp) { padding-inline: 0; }
 html:has(.stp-act) { scroll-padding-bottom: 150px; }
 @media (max-width: 759px) {
   main.with-tabbar .stp-act { bottom: var(--tabbar-h, 72px); } html:has(main.with-tabbar .stp-act) { scroll-padding-bottom: calc(var(--tabbar-h, 72px) + 150px); }
@@ -99,3 +101,24 @@ html:has(.stp-act) { scroll-padding-bottom: 150px; }
 }
 @media (max-height: 700px) { .page.stp { --s-pic: 96px; } }
 .cp-asked { padding-inline-start: var(--s-3); } .stp .cp-asked li::marker { color: var(--gold-text); font-weight: 700; } .stp .cp-request h3 { margin: 0; font-size: var(--fs-body); }
+
+/* ── «رحلتي» (screens/Journey.jsx): الزر تحت الخطوة مباشرة، وما كان بطاقات في أسطر ── */
+.stp-do .btn { width: 100%; min-height: 52px; font-size: var(--fs-body); box-sizing: border-box; justify-content: center; white-space: normal; }
+.stp :is(.banner, .banner.gold, .banner.mist, .next-card, .final-result, .notice, .retake-card, .svc-item, .dim, .track) { display: block; background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0; }
+.stp .banner > .ico { display: none; } .stp .banner > .grow { display: block; } .stp .next-card > :is(b, span, .row) { display: block; } .stp .next-card > .row { display: flex; margin-top: var(--s-2); }
+.stp .k { color: var(--muted); letter-spacing: 0; font-weight: 400; }
+.stp-now > :is(.notices, .nudge-banner, .retake-card, .next-card, .final-result) { padding-block: var(--s-2); border-top: 1px solid var(--line); margin: 0; }
+.stp .j-fold > summary { background: none; border: 0; border-radius: 0; padding: var(--s-1) 0; margin: 0; } .stp .j-fold > summary b { font-weight: 500; } .stp .j-fold > summary .muted { flex: none; max-width: 60%; }
+.stp .j-fold > summary::after, .stp .j-later > summary::after, .stp .stage-about > summary::after { content: '+'; width: auto; height: auto; border: 0; transform: none; margin: 0; } .stp :is(.j-fold, .j-later, .stage-about)[open] > summary::after { content: '−'; transform: none; }
+.stp .j-later > summary { border: 0; border-radius: 0; padding: var(--s-1) 0; }
+.stp :is(.stage-card, .stage.active .stage-card, .stage.locked .stage-card) { background: none; box-shadow: none; border-radius: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+.stp .stage-top { padding-inline: 0; } .stp .stage-body { padding-inline: 0; border-top: 0; } .stp :is(.item, .act) { background: none; border-radius: 0; }
+.stp .phase { margin-top: var(--s-2); } .stp .section-title { margin: var(--s-3) 0 var(--s-1); }
+.stp .phase-rail { max-width: none; } .stp .phase-rail > div { color: var(--muted); } .stp .phase-rail i { background: var(--line); } .stp .phase-rail :is(.on, .done) { color: var(--fg); } .stp .phase-rail :is(.on, .done) i { background: var(--gold-text); }
+.stp .ring b { color: var(--fg); } .stp .agreed-step { border-top: 0; padding: 0; }
+.stp .spr-map { padding-top: 0; } .stp .spr-map > h2 { display: none; }
+.stp .stage-top { padding-inline-start: var(--s-1); } .stp .j-session > .k { display: none; }
+.stp .item { border: 0; border-bottom: 1px solid var(--line); padding-inline: 0; } .stp .item > .act, .stp .act { border: 0; padding: 0; } .stp .checklist { gap: 0; }
+.stp .stage:last-child .stage-card, .stp .checklist > .item:last-child, .stp .stp-body > .stp-go:last-child { border-bottom: 0; }
+.stp-sum { display: flex; align-items: center; gap: var(--s-3); } .stp-sum p { margin: 0; } .stp-sum .ring { flex: none; order: 0; }
+.stp .track-head { border-radius: var(--r-sm); } .stp .track-body { grid-template-columns: minmax(0, 1fr); } .stp .track-col { padding-inline: 0; border-inline-start: 0; }

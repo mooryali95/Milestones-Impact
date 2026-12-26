@@ -2,6 +2,7 @@
 // برمز البريد يسجّل الحضور به في الرحلة نفسها بلا مسح ثانٍ. والرفض لحظة المسح (رمز منتهٍ أو نافذة مغلقة) أو بعد الدخول
 // (جلسة دفعة أخرى أو إيصال منتهٍ) يُعرض بسببه. وفي الإدارة: المتوقع وأسماء من لم يحضر على شاشة الرمز. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -63,7 +64,7 @@ for (const width of [390, 1440]) {
     expect(calls.filter((c) => c.action === 'workshop.checkin').map((c) => [c.r, c.t])).toEqual([[RECEIPT, undefined]]);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/w1-checkin-done-${width}.png` });
     await page.getByRole('button', { name: '→ رحلتي' }).click();
-    await expect(page.getByText('مراحل الرحلة')).toBeVisible();
+    await openRow(page, 'stages');
     await expect.poll(async () => await page.evaluate(() => localStorage.getItem('mi_checkin'))).toBeNull();
   });
 }
@@ -83,7 +84,7 @@ test('رفض لحظة المسح: نافذة الحضور مغلقة، فلا ش
   await page.goto(`${APP}?checkin=0b7b6c9e-2f3a-4d0e-9a51-1d2b3c4d5e6f.1.abcdefabcdefabcdefab`);
   await expect(page.getByText('تسجيل الحضور لهذه الجلسة غير متاح الآن', { exact: false })).toBeVisible();
   await signIn(page);
-  await expect(page.getByText('مراحل الرحلة')).toBeVisible();
+  await openRow(page, 'stages');
   expect(calls.some((c) => c.action === 'workshop.checkin')).toBe(false);
 });
 
@@ -102,7 +103,7 @@ test('بعد الدخول: إيصال لجلسة دفعة أخرى أو منته
   await expect(page.getByText('هذه الجلسة لدفعة أخرى', { exact: false })).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/w1-checkin-other-cohort-390.png` });
   await page.getByRole('button', { name: '→ رحلتي' }).click();
-  await expect(page.getByText('مراحل الرحلة')).toBeVisible();
+  await openRow(page, 'stages');
   await expect.poll(async () => await page.evaluate(() => localStorage.getItem('mi_checkin'))).toBeNull();
   // إيصال منتهٍ محفوظ من تبويب سابق ما زال صالحًا في الجهاز ورده الخادم منتهيًا
   await page.evaluate((r) => localStorage.setItem('mi_checkin', JSON.stringify({ r, exp: new Date(Date.now() + 6e4).toISOString(), title: 'اليوم الثالث', at: Date.now() })), RECEIPT);
@@ -129,7 +130,7 @@ test('بعد الدخول: إخفاق مؤقت يبقي الإيصال في ال
   await expect(page.getByRole('button', { name: 'أعد المحاولة' })).toBeVisible();
   // يخرج إلى رحلته والإيصال باقٍ، ففتح التطبيق ثانية يسجّل به
   await page.getByRole('button', { name: '→ رحلتي' }).click();
-  await expect(page.getByText('مراحل الرحلة')).toBeVisible();
+  await openRow(page, 'stages');
   await expect.poll(async () => JSON.parse(await page.evaluate(() => localStorage.getItem('mi_checkin'))).r).toBe(RECEIPT);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'سُجل حضورك' })).toBeVisible();
@@ -173,8 +174,9 @@ for (const width of [390, 1440]) test(`الرحلة: «سجّل حضوري» ل�
   await page.route(/functions\/v1\/leaders-api/, (route) => route.fulfill({ json: live }));
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_session', 'tok-123456789012345678901234'); localStorage.setItem('mi_leaders_welcome_seen', 'true'); });
   await page.goto(APP);
-  const card = page.locator('.j-session');
-  await expect(card.getByText('جلستك الآن')).toBeVisible();
+  // جلسة جارية: سطرها مفتوح وحده بعنوانه
+  const card = page.locator('details[data-row="meet"][open]');
+  await expect(card.getByText('جلستك الآن').first()).toBeVisible();
   await card.getByRole('button', { name: 'سجّل حضوري' }).click();
   // W2: اللوح بالماسح داخل التطبيق والأرقام الستة والبديل اليدوي (leaders-checkin-code.spec.js يختبر التسجيل بهما)
   const sheet = page.getByRole('dialog', { name: 'سجّل حضورك في «اليوم الثالث»' });

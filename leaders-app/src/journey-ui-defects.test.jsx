@@ -28,29 +28,22 @@ const media = (narrow) => {
 };
 afterEach(() => { act(() => root?.unmount()); host?.remove(); delete window.matchMedia; calls.length = 0; });
 
-describe('القسم الواسع يتبع عرض الشاشة', () => {
-  it('مطوي على اللوح ثم وُسّعت الشاشة: يُفتح (سطر طيه مخفي على الحاسب)، ويعود لاختيار المشارك إن ضاقت', async () => {
-    media(true);
-    await mount(<Fold id="phase-x" wide title="المرحلة"><p>بنود المرحلة</p></Fold>);
+describe('القسم المطوي واحد على كل عرض', () => {
+  it('حالته اختيار المشارك وحده، ولا تتغير بتغير عرض الشاشة', async () => {
+    media(false);
+    await mount(<Fold id="phase-x" title="المرحلة"><p>بنود المرحلة</p></Fold>);
     const d = () => host.querySelector('details');
     expect(d().open).toBe(false);
-    await act(async () => mq.set(false));
-    expect(d().open).toBe(true);
     await act(async () => mq.set(true));
     expect(d().open).toBe(false);
   });
-  it('بدأ على الحاسب ثم ضاقت الشاشة: سطر الطي يظهر بحالة المشارك المحفوظة، ثم يُفتح مع التوسيع', async () => {
-    media(false);
+  it('ما فتحه وحُفظ يبقى مفتوحًا على العرضين', async () => {
+    media(true);
     const saved = { get: (k) => (k === 'fold:phase-y' ? true : undefined), set: vi.fn() };
-    await mount(<Fold id="phase-y" store={saved} wide title="المرحلة"><p>بنود</p></Fold>);
+    await mount(<Fold id="phase-y" store={saved} title="المرحلة"><p>بنود</p></Fold>);
     expect(host.querySelector('details').open).toBe(true);
-    await act(async () => mq.set(true));
+    await act(async () => mq.set(false));
     expect(host.querySelector('details').open).toBe(true);
-  });
-  it('القسم غير الواسع لا يتأثر بعرض الشاشة', async () => {
-    media(false);
-    await mount(<Fold id="pass" title="الاجتياز"><p>x</p></Fold>);
-    expect(host.querySelector('details').open).toBe(false);
   });
 });
 

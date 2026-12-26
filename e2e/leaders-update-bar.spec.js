@@ -7,6 +7,7 @@ import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 import { publicSpec, validateLab } from '../supabase/functions/leaders-api/lab.js';
 import { ITEMS } from '../scripts/lab/pm-map.mjs';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -193,6 +194,7 @@ test('القادة: «افتح في المختبر» من متطلب في الر
   // التحديث معروف قبل النقر: الرجوع إلى التبويب يفحص version.json
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByTestId('update-bar')).toBeVisible();
+  await openRow(page, 'stages');
   const li = page.locator('li.item', { hasText: 'خريطة عمليات إدارة المشاريع في المختبر' });
   await li.getByRole('button', { name: 'افتح في المختبر' }).click();
   await expect.poll(() => state.started).toBe('L-pm');
