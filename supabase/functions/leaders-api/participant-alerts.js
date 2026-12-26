@@ -24,6 +24,7 @@ export const ALERTS = Object.freeze([
   A('sponsor-declined', 'action', 'الراعي لم يؤيد المبادرة', 'حين يعتذر الراعي عن التأييد.', 'email', KEEP),
   A('commitment-check', 'action', 'مراجعة الالتزام بعد الورشة', 'بعد أسبوعين من التزامه.', 'platform', KEEP),
   A('observation', 'person', 'ملاحظة أو تنبيه في ملفه', 'حين تكتبها الإدارة أو المستشار وتُعلَّم «يراها المشارك».', 'email', KEEP),
+  A('book-answer', 'person', 'رد خبيره على سؤاله من الكتاب', 'حين يجيب خبيره عن سؤال كتبه من مقطع في كتابه.', 'email', KEEP),
   A('share-note', 'person', 'تعليق على وثيقته المشتركة', 'حين يعلّق من شاركه وثيقته.', 'platform', FREE),
   A('system-notice', 'info', 'تنبيه تسجّله المنصة في ملفه', 'مَعلم تأخر، أو غياب عن جلسة، أو نموذج أُعيد أكثر من مرة، أو تغيّر حال الحساب.', 'platform', KEEP),
   A('review-approved', 'info', 'اعتماد عمل في رحلته', 'حين يعتمد المستشار بندًا بلا ملاحظة.', 'platform', FREE),
@@ -40,7 +41,8 @@ const known = (k) => Object.hasOwn(ALERT_INDEX, k);
 
 // مواضيع خارج الجدول لأنها ليست من تنبيهات المشارك التي تُضبط: تأكيد الاتفاق رسالة لمديره، واطلاع الجهة موقوف بقرار المالك 2026-12-01
 // وتنبيه الإدارة قناته يختارها كاتبه عند كل إرسال (broadcast.js)، فلا تُضبط من الجدول
-export const FIXED_TOPICS = Object.freeze({ 'agreement-confirm': 'email', 'org-access': 'off', broadcast: 'email', 'broadcast-platform': 'platform' });
+// وثبوت المستوى رسالة واحدة في الرحلة كلها (level-proofs.ts)
+export const FIXED_TOPICS = Object.freeze({ 'level-confirmed': 'email', 'agreement-confirm': 'email', 'org-access': 'off', broadcast: 'email', 'broadcast-platform': 'platform' });
 
 /** قناة التنبيه الآن: المحفوظ إن كان مسموحًا، وإلا افتراضه. غير المدرج في المنصة وحدها @param {string} key @param {any} rows */
 export function alertChannel(key, rows = null) {

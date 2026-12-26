@@ -69,6 +69,11 @@ export const AUDIT_AR = {
   // حساب واحد بأكثر من بريد (20261128190000)
   'participant.link': 'رُبط به حساب آخر له', 'participant.merged': 'دُمج حسابه الثاني في حسابه هذا', 'participant.unmerged': 'أُرجع دمج حسابه الثاني',
   'participant.email-primary': 'تغيّر بريده الأساسي', 'participant.email-remove': 'حُذف بريد بديل من حسابه',
+  // المستوى المبدئي وإثباته (level-proofs.ts)
+  'placement.open': 'فُتحت رحلته بمستوى مبدئي', 'placement.confirm': 'ثبت مستواه في إطار', 'placement.confirm-all': 'ثبت مستواه في الأطر الثلاثة',
+  'proof.submit': 'أرسل دليل مستواه', 'proof.offer': 'رد على المستوى المعروض عليه', 'proof.object': 'اعترض على مستواه', 'proof.read': 'قُرئ دليله',
+  'proof.talk': 'سُجّل حديث إثبات مستواه', 'proof.start': 'بدأ إثبات مستواه بحديث', 'proof.objection': 'فُصل في اعتراضه على مستواه',
+  'admin.proof-view': 'اطّلعت الإدارة على دليل مستواه', 'expert.proof-view': 'اطّلع خبير على دليل مستواه',
   'placement.approve': 'اعتُمد مستواه', 'assessment.submit': 'سلّم القياس', 'assessment.reset': 'طُلبت إعادة القياس', 'capstone.reset': 'صُفّرت مبادرته مع أرشفتها', 'capstone.archive': 'أُرشفت مبادرته السابقة ببدئه برنامجًا جديدًا',
   'requirement.review': 'روجع متطلب في رحلته', 'requirement.file-replace': 'استبدل ملف بند في رحلته', 'upload.url': 'طلب رابط رفع ملف', 'milestone.participant': 'عُدّل مَعلم في رحلته', 'workshop.mark': 'سُجّل حضوره في ورشة', 'workshop.unmark': 'أُلغي حضوره في ورشة', 'workshop.checkin': 'سجّل حضوره في ورشة',
   'cohort.enroll': 'سُجّل في دفعة', 'cohort.place-failed': 'تعذّر إلحاقه بدفعة تلقائيًا', 'hall.assign': 'وُزّع على طاولة في القاعة', 'admin.file-open': 'فُتحت سيرته الذاتية', 'admin.answers-view': 'فُتحت إجابات قياسه',
@@ -110,6 +115,7 @@ export const AUDIT_AR = {
   'assessment.submit-post': 'سلّم القياس البعدي', 'sponsor.request': 'طلب رعاية جهته', 'participant.sponsor': 'انضم إلى جهته', 'rater.invite': 'دعا مقيّمًا', 'rater.no-manager': 'اختار مسار «لا يوجد مدير متاح»',
   'f360.start': 'بدأ تقييم 360', 'f360.self': 'أكمل تقييمه الذاتي في 360', 'f360.nominate': 'رشّح مقيّمًا في 360', 'f360.submit': 'أرسل مقيّميه في 360 للاعتماد', 'f360.plan': 'حفظ خطته من تقرير 360',
   'expert-request.create': 'طلب خبيرًا', 'expert-request.cancel': 'ألغى طلب خبير', 'expert-request.chosen': 'اختار خبيرًا', 'expert.rated': 'قيّم خبيرًا',
+  'book_question.ask': 'سأل خبيره من الكتاب', 'book_question.follow': 'أرسل متابعة لسؤاله من الكتاب', 'book_question.answer': 'أُجيب سؤاله من الكتاب', 'book_question.close': 'أغلق سؤاله من الكتاب',
   'peer.ask': 'سأل الأقران', 'peer.answer': 'أجاب سؤال زميل', 'peer.close': 'أغلق سؤاله للأقران', 'sus.submit': 'أجاب استبيان سهولة الاستخدام', 'eco.join': 'دخل المنظومة', 'eco.leave': 'خرج من المنظومة', 'eco.ticket': 'عبر إلى أداة في المنظومة',
   'capstone.share-create': 'شارك وثيقة مبادرته', 'capstone.share-revoke': 'أوقف مشاركة وثيقة مبادرته', 'capstone.sponsor-invite': 'دعا راعي مبادرته',
   'workshop.join': 'انضم إلى ورشة عن بعد', 'guide.clear': 'حذف محادثته في التوجيه والإرشاد', 'passkey.register': 'أضاف مفتاح مرور', 'passkey.remove': 'حذف مفتاح مرور',
@@ -147,7 +153,7 @@ export const TIMELINE_DERIVED = new Set(['assessment.submit', 'assessment.submit
 /** نوع سطر سجل التدقيق في السجل الكامل: قرار إدارة، أو ما يخص بابه، وإلا الحساب */
 export function auditType(h) {
   const a = String(h?.action || '');
-  if (/^(assessment|placement)\./.test(a)) return 'assessment';
+  if (/^(assessment|placement|proof)\./.test(a)) return 'assessment';
   if (/^(capstone|tracking)\./.test(a)) return 'initiative';
   if (/^(workshop|coaching)\./.test(a)) return 'attendance';
   if (/^observation\./.test(a)) return 'note';
@@ -197,7 +203,9 @@ export function fullTimelineOf(src, { before = null, types = null, limit = TIMEL
     add(a.started_at, 'assessment', post ? 'بدأ القياس البعدي' : 'بدأ القياس');
     add(a.submitted_at, 'assessment', post ? 'سلّم القياس البعدي' : 'سلّم القياس', { tone: 'ok' });
   }
-  const approved = (src.placements || []).map((x) => x.approved_at).filter(Boolean).sort()[0];
+  // من بقي له إطار مبدئي لا يُقال إن مستواه اعتُمد، وتثبيت كل إطار سطره في سجل التدقيق (placement.confirm)
+  const placed = src.placements || [];
+  const approved = placed.some((x) => x.source === 'provisional' && !x.approved_at) ? null : placed.map((x) => x.approved_at).filter(Boolean).sort()[0];
   add(approved, 'assessment', 'اعتُمد مستواه', { tone: 'ok' });
   for (const m of src.models || []) {
     const t = m.learning_models?.title_ar || 'نموذج';

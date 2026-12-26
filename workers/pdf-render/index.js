@@ -9,6 +9,7 @@
 import puppeteer from '@cloudflare/puppeteer';
 import { fingerprintAllowed, stampAllowed, ticketClaims } from '../../supabase/functions/_shared/pdf-ticket.js';
 import { allowedRequest, appOrigins, limitKey, PDF_OPTIONS } from './policy.js';
+import { destPages, fillPages, wantsPages } from './toc.js';
 
 const MAX_HTML = 6 * 1024 * 1024;
 
@@ -55,7 +56,14 @@ export default {
       page.on('request', (r) => (allowedRequest(r.url(), origins) ? r.continue() : r.abort()));
       await page.emulateMediaType('print');
       await page.setContent(html, { waitUntil: 'networkidle0', timeout: 25000 });
-      const pdf = await page.pdf(PDF_OPTIONS);
+      let pdf = await page.pdf(PDF_OPTIONS);
+      // فهرس بأرقام صفحاته (كتاب القائد): الطباعة الأولى تُعرف منها الصفحات والثانية تحملها. تعذّر الثانية يُبقي الأولى، روابطها تعمل بلا أرقام
+      if (wantsPages(html)) {
+        try {
+          await page.setContent(fillPages(html, destPages(pdf)), { waitUntil: 'networkidle0', timeout: 25000 });
+          pdf = await page.pdf(PDF_OPTIONS);
+        } catch (e) { console.error('pdf-render toc:', e?.message || e); }
+      }
       const name = `${safeName(b.name)}.pdf`;
       return new Response(pdf, { status: 200, headers: { ...h, 'content-type': 'application/pdf', 'cache-control': 'no-store', 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`, 'Access-Control-Expose-Headers': 'content-disposition' } });
     } catch (e) {

@@ -24,13 +24,19 @@ describe('لوحة الخبير في رحلة واحدة (6.2)', () => {
     // وجلسات دفعاته التي يعرض رمز حضورها (W2) بالفعل نفسه الذي يُطلب وحده
     expect(dash).toContain("W('workshops', 'xp.workshops', () => V.expertWorkshops(e))");
     expect(index).toContain("'xp.workshops': (e) => V.expertWorkshops(e),");
-    expect(dash).toContain("return { ...d, queue, preload: preloadOf({ reviews, participants: only && b.view === 'inbox' ? DEFERRED : participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems, returned }) };");
+    expect(dash).toContain("return { ...d, queue, preload: preloadOf({ reviews, participants: only && b.view === 'inbox' ? DEFERRED : participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems, returned, proofs, bookq }) };");
     expect(dash).toContain("W('returned', 'xp.returned-mine', () => V2.returnedMine(e))");
+    // إثبات المستوى (level-proofs.ts) في الرحلة نفسها بالفعل الذي يُطلب وحده
+    expect(dash).toContain("W('proofs', 'xp.proofs', () => LP.xpList(e))");
+    expect(index).toContain("'xp.proofs': (e) => LP.xpList(e),");
+    // وأسئلة المشاركين من مقاطع الكتاب (book-notes.ts)
+    expect(dash).toContain("W('bookq', 'xp.questions', () => BN.expertList(e))");
+    expect(index).toContain("'xp.questions': (e) => BN.expertList(e),");
     expect(dash).toContain("W('second', 'xp.second-opinions', () => SO.xpSecondInbox(e))");
     expect(index).toContain("'xp.second-opinions': (e) => SO.xpSecondInbox(e),");
   });
   it('كل عرض يأخذ أقسامه وحدها، وما سواها مُرجأ يطلبه عرضه، وبلا view (واجهة أقدم) الكل', () => {
-    expect(index).toMatch(/inbox: \['reviews', 'participants', 'peers', 'sus', 'workshops', 'second', 'panel_calls', 'panel_items', 'returned'\],\n  people: \['participants', 'f360'\],\n  sessions: \['workshops'\],/);
+    expect(index).toMatch(/inbox: \['reviews', 'participants', 'peers', 'sus', 'workshops', 'second', 'panel_calls', 'panel_items', 'returned', 'proofs', 'bookq'\],\n  people: \['participants', 'f360'\],\n  sessions: \['workshops'\],/);
     expect(dash).toContain('(only && !only.includes(name) ? DEFERRED : withDeadline(name, settle(action, run())))');
   });
   it('لا تجميع قبل الموافقة أو الاعتماد، ولا في إعادة التحميل الخفيفة', () => {

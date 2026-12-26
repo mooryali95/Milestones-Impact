@@ -55,10 +55,10 @@ describe('مصدر واحد لكل نوع', () => {
 });
 
 describe('العدّ الواحد: الرأس = «يومك» = «الكل» = مجموع الشرائح', () => {
-  const t = inboxTally({ reviews, queue, peers: 1, offers: 1, rate: 2, second: 2, panel: 3, late: reviewTally(reviews, {}, NOW).late, now: NOW });
+  const t = inboxTally({ reviews, queue, peers: 1, books: 2, offers: 1, rate: 2, second: 2, panel: 3, late: reviewTally(reviews, {}, NOW).late, now: NOW });
   it('كل نوع بعدده، وطلبات التعديل بلا تكرار تحديث الوثيقة بين المصدرين', () => {
-    expect(t.by).toEqual({ card: 30, doc: 4, final: 1, team: 1, change: 2, f360: 0, second: 2, panel: 3, peer: 1, offer: 1, rate: 3, reading: 7 });
-    expect(t.total).toBe(30 + 4 + 1 + 1 + 2 + 2 + 3 + 1 + 1 + 3);
+    expect(t.by).toEqual({ card: 30, doc: 4, final: 1, team: 1, change: 2, f360: 0, second: 2, panel: 3, peer: 1, book: 2, offer: 1, rate: 3, reading: 7 });
+    expect(t.total).toBe(30 + 4 + 1 + 1 + 2 + 2 + 3 + 1 + 2 + 1 + 3);
     expect(t.decisionsOnly).toBe(false);
     // ثلاثة من «راجع»، وطلب تعديل بطاقة متأخر لا تحمله حمولته فيؤخذ من بنود الصندوق (changeLate)
     expect(t.late).toBe(4);
@@ -120,7 +120,7 @@ describe('شرائح «راجع» تصفّي نوعها وحده', () => {
   });
   it('كل نوع في قسم واحد: لا شريحة تعرض نوعًا في قسمين', () => {
     for (const k of INBOX_KINDS.filter((x) => !INBOX_NO_CHIP.includes(x))) {
-      const parts = ['reviews', 'second', 'panel', 'peer', 'offer', 'rate'].filter((p) => inboxShows(k, p));
+      const parts = ['reviews', 'second', 'panel', 'peer', 'book', 'offer', 'rate'].filter((p) => inboxShows(k, p));
       // rate يجمع التقديرات وتقييم المعيار تحت شريحته، وكلاهما من مصدر مختلف
       expect(parts.length, k).toBe(1);
     }

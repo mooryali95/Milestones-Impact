@@ -5,6 +5,7 @@ import { allFor, db, must } from './core.ts';
 import { counted } from './counting.ts';
 import { sessionCols } from './workshop-optional.ts';
 import { daysReady } from './nadwa-days.ts';
+import { PLACEMENT_COLS } from './logic.js';
 import { usesHandbook } from './cohort-setup.js';
 import { plannedItems, sessionPlans } from './session-plan.js';
 
@@ -40,7 +41,7 @@ export async function withSessionPlans<T extends Row>(cohorts: T[]): Promise<T[]
     const [participants, placements, overrides, groups, groupMembers] = await Promise.all([
       // من يتلقى الجلسات فعلًا: الملحقون داخل البرنامج، بلا حساب العرض ولا الاختبار
       allFor(people, () => counted(db.from('participants').select('id, status')).order('id'), 'id'),
-      allFor(people, () => db.from('placements').select('participant_id, dimension, level, approved_at').order('participant_id').order('dimension')),
+      allFor(people, () => db.from('placements').select(`participant_id, ${PLACEMENT_COLS}`).order('participant_id').order('dimension')),
       allFor(people, () => db.from('participant_stage_overrides').select('participant_id, program_id, stage_key, action').order('participant_id').order('program_id').order('stage_key')),
       perGroup ? allFor(cohortIds, () => db.from('cohort_groups').select('id, cohort_id, name').order('sort').order('id'), 'cohort_id') : [],
       perGroup ? allFor(cohortIds, () => db.from('cohort_group_members').select('cohort_id, group_id, participant_id').order('cohort_id').order('participant_id'), 'cohort_id') : [],

@@ -52,7 +52,8 @@ export async function completionTimes(ids: string[], people: Record<string, any>
     const t = out[id];
     if (p.profile_completed_at) t.auto['P-INFO'] = p.profile_completed_at;
     if (p.baselineAt) t.auto['A-DONE'] = p.baselineAt;
-    if (p.approvedAt) t.auto['AP-OK'] = p.approvedAt;
+    // يُؤرَّخ بفتح الرحلة لا بإثبات المستوى بعدها
+    if (p.openedAt || p.approvedAt) t.auto['AP-OK'] = p.openedAt || p.approvedAt;
   }
   return out;
 }

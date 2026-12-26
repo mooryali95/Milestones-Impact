@@ -48,6 +48,7 @@ Deno.test('قوالب الرحلة والجلسات والحساب: الاسم �
   const cases: [string, string][] = [
     ['signin', core.signInMail(N, '153262', LINK, false)],
     ['approved', core.approvedMail(N)],
+    ['level-confirmed', core.levelConfirmedMail(N).html],
     ['review-light', core.reviewMail('سارة', N, true, N, { who: N })],
     ['review-light-ok', core.reviewMail('سارة', 'خطة', false, null, { who: N })],
     ['review', core.reviewMail(N, N, true, N)],

@@ -43,6 +43,7 @@ const AiHub = lazyRetry(() => import('./AiHub.jsx'));
 const MasterBookScreen = lazyRetry(() => import('./MasterBookScreen.jsx'));
 const Review = lazyRetry(() => import('./Review.jsx'));
 const ProgressTable = lazyRetry(() => import('./ProgressTable.jsx'));
+const LevelProofs = lazyRetry(() => import('./LevelProofs.jsx'));
 import { ScreenBoundary, Spinner } from '../ui.jsx';
 import { navigate, readQuery, useRoute } from '../route.js';
 import { SECTION_EVENT, setFlags, setNavProgram, useFlags } from '../nav-state.js';
@@ -195,6 +196,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   else if (tab === 'capstones') body = <Capstones canWrite={canWrite} capId={capId} onOpen={(id, query = '') => { navigate({ ctx: 'leaders', tab: 'capstones', id, query }); window.scrollTo({ top: 0 }); }} onPerson={openPerson} />;
   else if (tab === 'lab') body = <Lab canWrite={canWrite} />;
   else if (tab === 'progress') body = <ProgressTable canWrite={canWrite} onPerson={openPerson} />;
+  else if (tab === 'proofs') body = <LevelProofs canWrite={canWrite} personId={rId} onOpen={(id) => { at('proofs', id || null); window.scrollTo({ top: 0 }); }} onPerson={openPerson} />;
   else if (tab === 'assessment') body = <Assessment {...meth} />;
   else if (tab === 'levels') body = <Levels key={catalog.placement_model?.[0]?.updated_at || 'm'} {...meth} />;
   else body = <Orgs data={orgData} reload={loadOrgs} canWrite={canWrite} orgId={orgId} onOpen={(id) => (id ? openOrg(id) : at('orgs'))} onPerson={openPerson} />;

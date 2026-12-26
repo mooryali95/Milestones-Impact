@@ -40,12 +40,16 @@ import OtherDoors, { DoorButtons, doorsFromCode } from '../Doors.jsx';
 // الملف وصفحة القرار شاشتان مستقلتان تُحمَّلان عند فتحهما (تقسيم حزمة الخبير، تقرير خبراء الوثيقة المرحلة 3)
 const ExpertFile = lazyRetry(() => import('./ExpertFile.jsx'));
 const ExpertDecision = lazyRetry(() => import('./ExpertDecision.jsx'));
+const LevelProofs = lazyRetry(() => import('./LevelProofs.jsx'));
+const BookQuestions = lazyRetry(() => import('./BookQuestions.jsx'));
+import ProofInbox from '../ProofInbox.jsx';
+import BookInbox from '../BookInbox.jsx';
 // «الإشراف» للمشرف العام وحده، فلا يُحمَّل لغيره
 const SupervisorOverview = lazyRetry(() => import('./SupervisorOverview.jsx'));
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { SessionForm } from './ContactActions.jsx';
 import { CONTACT_AR } from '../../../supabase/functions/leaders-api/contact.js';
-import { mergeXpSearch, parseXpRoute, replaceXpQuery, scopeOfRoute, scopePatch, viewPatch, xpCardPath, xpDecidePath, xpPath, xpUrl, XP_VIEWS } from '../xp-route.js';
+import { mergeXpSearch, parseXpRoute, replaceXpQuery, scopeOfRoute, scopePatch, viewPatch, xpCardPath, xpDecidePath, xpPath, xpProofPath, xpQuestionPath, xpUrl, XP_VIEWS } from '../xp-route.js';
 import { useTopbarHeight } from '../topbar-height.js';
 import PortalTabs from './PortalTabs.jsx';
 import XpStage, { BigGem } from './XpStage.jsx';
@@ -69,7 +73,7 @@ import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { filterRoster, GROUP_BY_AR, groupRoster, rosterFacets } from '../roster-facets.js';
 import CohortMap from './CohortMap.jsx';
 import ParticipantsDownload from '../ParticipantsDownload.jsx';
-import { cohortAr, daysObjAr, DOC_EXPORT_FAILED_AR, fmtPct, ITEM_KIND_AR, ROLE_AR, TERM_AR, EXPERT_HOURS_AR, latePeopleAr, participantsAr, XP_CARD_LINK_AR, XP_COUNTS_AR, XP_DEFS_AR, XP_RETURNED_AR, XP_SCOPE_AR, XP_STAGE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { cohortAr, daysObjAr, DOC_EXPORT_FAILED_AR, fmtPct, ITEM_KIND_AR, LEVEL_HIDDEN_AR, ROLE_AR, TERM_AR, EXPERT_HOURS_AR, latePeopleAr, participantsAr, XP_CARD_LINK_AR, XP_COUNTS_AR, XP_DEFS_AR, XP_RETURNED_AR, XP_SCOPE_AR, XP_STAGE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { nextInQueue } from '../../../supabase/functions/leaders-api/decision-form.js';
 import { COUNT_KINDS } from '../../../supabase/functions/leaders-api/expert-counts.js';
 import PrevNote from './PrevNote.jsx';
@@ -1132,7 +1136,7 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQue
               <span className="row">{x.needs > 0 && <span className="chip warn">{countAr(x.needs, 'إجراء واحد', 'إجراءان', 'إجراءات', 'إجراءً')} بانتظارك</span>}{x.sprint_review && <span className="chip">راجع عدد رحلته</span>}{x.stuck_days > 0 && <span className="chip bad" title={x.stuck_title ? `عالق في «${x.stuck_title}»` : undefined}>عالق {daysObjAr(x.stuck_days)}</span>}
                 <button className="btn ghost sm" onClick={() => onOpen(x.id)}>افتح الملف</button></span></div>
             <small className="muted">{x.degraded ? [x.advisor ? ROLE_AR.advisorSelf : x.role_ar, XP_STALE_AR.row].filter(Boolean).join(' · ')
-              : [orgLabel(x), x.cohort ? cohortAr(x.cohort) : null, x.advisor ? ROLE_AR.advisorSelf : x.role_ar, x.level_ar ? `${x.level_ar}${x.approved ? '' : ' (مبدئي)'}` : 'بلا قياس بعد', x.stage ? (x.sprint ? `${x.sprint.unit} ${x.sprint.n} من ${x.sprint.of}: ${x.stage}` : `المرحلة: ${x.stage}`) : null, x.progress != null ? fmtPct(x.progress) : null, x.continuous != null ? `${TERM_AR.continuous} ${fmtPct(x.continuous)}` : null].filter(Boolean).join(' · ')}</small>
+              : [orgLabel(x), x.cohort ? cohortAr(x.cohort) : null, x.advisor ? ROLE_AR.advisorSelf : x.role_ar, x.level_ar ? `${x.level_ar}${x.approved ? '' : ' (مبدئي)'}` : x.level_hidden ? `مستواه ${LEVEL_HIDDEN_AR}` : 'بلا قياس بعد', x.stage ? (x.sprint ? `${x.sprint.unit} ${x.sprint.n}${x.sprint.of ? ` من ${x.sprint.of}` : ''}: ${x.stage}` : `المرحلة: ${x.stage}`) : null, x.progress != null ? fmtPct(x.progress) : null, x.continuous != null ? `${TERM_AR.continuous} ${fmtPct(x.continuous)}` : null].filter(Boolean).join(' · ')}</small>
           </div>
             ))}</div>
             {shown.length < rows.length && <button className="btn ghost sm" onClick={() => setAll(true)}>اعرض الكل ({rows.length})</button>}
@@ -1538,6 +1542,10 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const [decide, setDecide] = useState(() => parseXpRoute(location.pathname, location.search).decide);
   // قرار البطاقة من رابطها (/x/g/<التسليم>): رابط البريد يفتحه مباشرة بعد الدخول، والخروج منه إلى اللوحة
   const [card, setCard] = useState(() => parseXpRoute(location.pathname, location.search).card);
+  // قراءة إثبات المستوى (/x/l/<مشارك>)
+  const [proof, setProof] = useState(() => parseXpRoute(location.pathname, location.search).proof || null);
+  // سؤال من الكتاب (/x/q/<السؤال>)
+  const [question, setQuestion] = useState(() => parseXpRoute(location.pathname, location.search).question || null);
   // العرض المفتوح (?view=، XP_VIEWS) وبند «الإشراف» (?item=): من العنوان، فالتحديث والرجوع والرابط المنسوخ يعيدونه كما كان.
   // والرابط القديم (?ref= أو بحث بلا view) يُكتب بعرضه عند الفتح
   const [place, setPlace] = useState(() => {
@@ -1552,11 +1560,11 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const [schedule, setSchedule] = useState(null);
   useEffect(() => {
     const on = () => {
-      const { file, decide: dc, card: cd, view: vw, item } = parseXpRoute(location.pathname, location.search);
-      const page = file || dc || cd;
+      const { file, decide: dc, card: cd, proof: pf, question: qn, view: vw, item } = parseXpRoute(location.pathname, location.search);
+      const page = file || dc || cd || pf || qn;
       // عودة إلى قائمة (من ملف أو قرار أو عرض آخر): موضعها المحفوظ في مدخلها. وإلى صفحة: من أعلاها لا من عمق القائمة
       if (page) { try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ } } else if (spotRef.current !== (vw || 'inbox')) setScrollBack(history.state?.xpScroll ?? 0);
-      setCard(cd); setView(file); setDecide(dc);
+      setCard(cd); setView(file); setDecide(dc); setProof(pf || null); setQuestion(qn || null);
       setPlace({ view: vw, item });
       setMsgs(new URLSearchParams(location.search).get('tab') === 'messages');
       const at = parseXpRoute(location.pathname, location.search);
@@ -1569,7 +1577,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     return () => { window.removeEventListener('popstate', on); try { if (prev) history.scrollRestoration = prev; } catch { /* لا شيء */ } };
   }, []);
   useEffect(() => {
-    if (view || decide || card || scrollBack == null) return undefined;
+    if (view || decide || card || proof || scrollBack == null) return undefined;
     // الأقسام تُعاد جلبًا بعد الرجوع فيقصر طول الصفحة أولًا: يُعاد الموضع حتى يبلغه الطول أو تمضي ثانيتان
     const y = scrollBack;
     const start = Date.now();
@@ -1583,7 +1591,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(go) : null;
     if (raf == null) t = setTimeout(go, 0);
     return () => { if (raf != null) cancelAnimationFrame(raf); clearTimeout(t); };
-  }, [view, decide, card, scrollBack]);
+  }, [view, decide, card, proof, scrollBack]);
   // null: لم يختر بعد، فعضو اللجنة بلا دور يدخل القارئ مباشرة ومن جمع الخدمتين يرى لوحته
   const [book, setBook] = useState(null);
   // رابط باب من الكتاب (‎#ch=…‎): يفتح القارئ على الباب لمن له وصول إلى الكتاب، والقارئ نفسه يتحقق أن الباب متاح له
@@ -1629,6 +1637,8 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // الرأي الثاني والتحكيم في الصندوق الواحد: كل قسم يبلّغ عدده من حمولته (onCount)، فلا عدّ ثانٍ هنا
   // ولكلٍّ متأخره بموعده، فيدخل المتأخر الواحد في الرأس
   const [secondN, setSecondN] = useState({ n: 0, late: 0 });
+  const [proofN, setProofN] = useState(0);
+  const [bookItems, setBookItems] = useState([]);
   const [panelN, setPanelN] = useState({ n: 0, late: 0, has: undefined });
   const onSecond = useCallback((n, late) => setSecondN({ n, late }), []);
   // has: له عمل تحكيم أصلًا ولو أنجزه كله (panelHas)، وdue: أقرب موعد مما بقي
@@ -1729,7 +1739,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // «الإشراف» صفته من اللوحة وحدها (d.supervisor)، والخادم يرفض أفعالها لغيره؛ ورابطها عند غيره يقع على «صندوقك»
   const at = place.view === 'supervision' && d?.success && !d.supervisor ? '' : place.view;
   // المعروض الآن: صفحة فوق القوائم، أو عرض القائمة نفسه
-  const spot = msgs ? 'msgs' : reading0 ? 'book' : view ? 'file' : decide ? 'decide' : card ? 'card' : at || 'inbox';
+  const spot = msgs ? 'msgs' : reading0 ? 'book' : view ? 'file' : decide ? 'decide' : card ? 'card' : proof ? 'proof' : question ? 'question' : at || 'inbox';
   spotRef.current = spot;
   const loaded = !!d?.success;
   useEffect(() => {
@@ -1771,13 +1781,13 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const goView = (v, { replace = false } = {}) => {
     moved.current = true;
     pushUrl(replace ? null : { xpView: v }, listUrl(v), { replace });
-    setView(null); setDecide(null); setCard(null);
+    setView(null); setDecide(null); setCard(null); setProof(null); setQuestion(null);
     setPlace({ view: v, item: null });
     toTop();
   };
   // الرسائل فوق ما هو مفتوح (عرض أو ملف أو قرار): مدخل تاريخ، فزر الرجوع يغلقها ويعود إليه، والتحديث يبقيها
   // الرجوع من صفحة: إلى العرض الذي فُتحت منه (xpFrom في مدخلها)، وnull حين فُتحت من صفحة أخرى. والرابط المباشر إلى العرض في عنوانه
-  const fromHere = () => (view ? 'file' : decide || card ? 'work' : at);
+  const fromHere = () => (view ? 'file' : decide || card || proof || question ? 'work' : at);
   const backFrom = () => { const f = history.state?.xpFromList ? history.state.xpFrom ?? at : at; return XP_VIEWS.includes(f) ? f : null; };
   const openMsgs = () => { pushUrl({ xpMsgs: true }, location.pathname + mergeXpSearch(location.search, { tab: 'messages', prefs: null })); setMsgs(true); toTop(); };
   const openSupItem = (key) => { pushUrl({ xpSupItem: true }, listUrl('supervision', key)); setPlace({ view: 'supervision', item: key }); };
@@ -1786,7 +1796,17 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // فتح ملف مدخل تاريخ جديد، والعنوان يحمل العرض والتصفية كما هي فيعود إليهما
   const openFile = (id) => {
     pushUrl({ xpFile: id, xpFromList: true, xpFrom: fromHere() }, xpPath(id) + location.search);
-    setDecide(null); setCard(null); setView(id);
+    setDecide(null); setCard(null); setProof(null); setQuestion(null); setView(id);
+    toTop();
+  };
+  const openProof = (id) => {
+    pushUrl({ xpProof: id, xpFromList: true, xpFrom: fromHere() }, xpProofPath(id) + location.search);
+    setView(null); setDecide(null); setCard(null); setQuestion(null); setProof(id);
+    toTop();
+  };
+  const openQuestion = (id) => {
+    pushUrl({ xpQuestion: id, xpFromList: true, xpFrom: fromHere() }, xpQuestionPath(id) + location.search);
+    setView(null); setDecide(null); setCard(null); setProof(null); setQuestion(id);
     toTop();
   };
   // الرجوع من ملف أو صفحة قرار: إن فُتحت من القائمة فزر الرجوع نفسه (history.back) فيعود الموضع، وإن دخل برابط مباشر فالقائمة مكانها
@@ -1794,13 +1814,13 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     if (m) say(m);
     if (history.state?.xpFromList) { history.back(); return; }
     pushUrl(null, xpPath(null) + location.search, { replace: true });
-    setView(null); setDecide(null); setCard(null);
+    setView(null); setDecide(null); setCard(null); setProof(null); setQuestion(null);
     toTop();
   };
   // مساحة القرار (وثيقة /x/c أو بطاقة /x/g): من القائمة مدخل تاريخ جديد يحفظ الموضع، ومن بند إلى التالي استبدال فلا يتراكم الرجوع
   const openWork = (kind, id, m = null) => {
     pushUrl(decide || card ? { ...(history.state || {}), xpDecide: id } : { xpDecide: id, xpFromList: true, xpFrom: fromHere() }, (kind === 'gate' ? xpCardPath(id) : xpDecidePath(id)) + location.search, { replace: !!(decide || card) });
-    setView(null); setDecide(kind === 'gate' ? null : id); setCard(kind === 'gate' ? id : null);
+    setProof(null); setQuestion(null); setView(null); setDecide(kind === 'gate' ? null : id); setCard(kind === 'gate' ? id : null);
     if (m) say(m); else if (decide || card) say(null);
     toTop();
   };
@@ -1825,7 +1845,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // بعد الموافقة أو التعهد تُعاد اللوحة كاملة من xp.dashboard (التكليفات وبطاقة الكتاب والأقسام المجمّعة)، لا ردّ الفعل وحده
   if (d.consent_needed) return <PortalConsent role="expert" onAccept={async () => { const r = await xpCall('xp.consent'); if (r.success) await load(); return r; }} />;
   if (d.onboarding) return <Onboarding expert={{ ...d.expert, switch_to: d.switch_to }} reviewer={!!d.content_only} onOut={onOut} reload={() => { setD(null); load(); }} />;
-  const center = msgs && <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel={XP_VIEW_AR.backTo(view || decide || card ? null : at)} onUnread={setUnread}
+  const center = msgs && <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel={XP_VIEW_AR.backTo(view || decide || card || proof ? null : at)} onUnread={setUnread}
     actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); setInboxK(''); setCohortQ(''); replaceXpQuery({ k: null, cohort: null, by_org: null }); goView(anchorView(anchor), { replace: true }); }}
     onBack={() => { if (history.state?.xpMsgs) { history.back(); return; } setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); }} />;
   const service = !(d.content_only || d.no_service);
@@ -1894,9 +1914,9 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const preRev = totalsReady(pre.reviews) ? pre.reviews : null;
   const t = tally === undefined ? reviewTally(preRev, { finals: true }) : tally;
   const revNow = reviewsD === undefined ? preRev : reviewsD;
-  const whole = inboxTally({ reviews: revNow, queue: d.queue, peers: peerQueueView(peerItems).pending, offers: offered.length, rate: toRateAll.length, second: secondN.n, panel: panelN.n, late: t?.late || 0, extraLate: secondN.late + panelN.late, now });
+  const whole = inboxTally({ reviews: revNow, queue: d.queue, peers: peerQueueView(peerItems).pending, books: bookItems.length, offers: offered.length, rate: toRateAll.length, second: secondN.n, panel: panelN.n, late: t?.late || 0, extraLate: secondN.late + panelN.late, now });
   // تعذّر مصدر من مصادر العدّ: لا رقم ناقص يُقال كأنه كامل، بل «تعذّر العدّ · أعد المحاولة»
-  const failed = ['reviews', 'second', 'panel', 'peers'].some((k) => fails[k]) || (!!fails.mine && !d.queue);
+  const failed = ['reviews', 'second', 'panel', 'peers', 'bookq'].some((k) => fails[k]) || (!!fails.mine && !d.queue);
   const counted = !!t && !failed;
   // محكّم فقط: صفحته بنوده وموعدها وتقديره وما أنجزه، بلا أقسام خدمة لا عمل له فيها. يُحسم من عمله كله لا من دفعة مختارة
   const has = panelN.has ?? panelHas(pre.panel_calls?.calls, pre.panel_items);
@@ -1905,7 +1925,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // تعذّرت مواضع البنود في الخادم: لا يُصفّى بها فتبدو الدفعة فارغة، بل يُعرض كل العمل ويُقال ذلك ومعه إعادة المحاولة
   const noScope = !judge && !!cohortQ && scopeFailed(d, d.queue, revNow);
   const cohort = judge || noScope ? '' : cohortQ;
-  const cohorts = inboxCohorts({ reviews: revNow, queue: { items: queueExtras(d.queue) }, peers: peerQueueView(peerItems).shown, rate: toRateAll, panel: panelN.cohorts });
+  const cohorts = inboxCohorts({ reviews: revNow, queue: { items: queueExtras(d.queue) }, peers: peerQueueView(peerItems).shown, books: bookItems, rate: toRateAll, panel: panelN.cohorts });
   for (const c of [...(d.advisor_cohorts || []), ...cohorts]) if (c.name) cohortNames.current.set(c.id, c.name);
   // المرشح جهة من صف الجهات (org:): لا دفعة مختارة في شريطها
   const orgOn = cohort.startsWith('org:');
@@ -1916,10 +1936,10 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const panelIn = narrowPanel(panelN, cohort);
   const revIn = narrowReviews(revNow, cohort);
   const tIn = cohort && t ? reviewTally(revIn, { finals: true }) : t;
-  const inbox = cohort ? inboxTally({ reviews: revIn, queue: boxQ, peers: peerQueueView(peerItems.filter((x) => inCohort(x, cohort))).pending, rate: toRate.length, panel: panelIn.n, late: tIn?.late || 0, extraLate: panelIn.late, now }) : whole;
-  const outside = cohort ? offered.length + secondN.n + (orgOn ? panelN.n + (d.queue?.raters || 0) : 0) : 0;
+  const inbox = cohort ? inboxTally({ reviews: revIn, queue: boxQ, peers: peerQueueView(peerItems.filter((x) => inCohort(x, cohort))).pending, books: bookItems.filter((x) => inCohort(x, cohort)).length, rate: toRate.length, panel: panelIn.n, late: tIn?.late || 0, extraLate: panelIn.late, now }) : whole;
+  const outside = cohort ? offered.length + secondN.n + proofN + (orgOn ? panelN.n + (d.queue?.raters || 0) : 0) : 0;
   // صف الجهات: توزيع إجمالي الصندوق كله على الجهات (inboxScopes)، ويظهر حين تزيد على واحدة. والمستقل يفتح نوعه في الصندوق
-  const scoped = stageOrgs(inboxScopes({ reviews: revNow, queue: d.queue, peers: peerQueueView(peerItems).shown, rate: toRateAll, offers: offered.length, second: secondN.n, panel: panelN.n }));
+  const scoped = stageOrgs(inboxScopes({ reviews: revNow, queue: d.queue, peers: peerQueueView(peerItems).shown, books: bookItems, rate: toRateAll, offers: offered.length, second: secondN.n, panel: panelN.n }));
   const orgs = scoped.length > 1 && scoped.some((x) => x.sel) ? scoped : [];
   for (const x of scoped) if (x.sel) orgNames.current.set(x.sel, x.name);
   const pickOrg = (x) => {
@@ -1958,7 +1978,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       {list.map((x) => (offerDone[x.id]
         ? <p key={x.id} className="alert ok small" role="status" data-testid="xp-offer-done" tabIndex={-1} ref={focusOnce}>{offerDone[x.id]}</p>
         : <div key={x.id} className="xpp-offer" data-inbox-key={`offer::${x.id}`}>
-            <div><b>{x.role_ar}</b> للقائد {x.participant.name}<small className="muted">{[x.dimension_ar, x.level_ar ? `مستوى ${x.level_ar}` : null, `يبقى ${left(x.expires_at)}`].filter(Boolean).join(' · ')}</small></div>
+            <div><b>{x.role_ar}</b> للقائد {x.participant.name}<small className="muted">{[x.dimension_ar, x.level_ar ? `مستوى ${x.level_ar}` : x.level_hidden ? `مستواه ${LEVEL_HIDDEN_AR}` : null, `يبقى ${left(x.expires_at)}`].filter(Boolean).join(' · ')}</small></div>
             <div className="row">{[true, false].map((yes) => (
               <button key={String(yes)} type="button" className={yes ? 'btn sm' : 'btn ghost sm'} disabled={!!offerAct.busy} onClick={() => respond(x, yes)}>{offerAct.busy && offerAct.id === x.id && offerAct.accept === yes ? XP_OFFER_AR.busy : yes ? XP_OFFER_AR.accept : XP_OFFER_AR.decline}</button>
             ))}</div>
@@ -1997,12 +2017,14 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   );
   const said = note && <div className="page"><Notice note={note} onClose={() => say(null)} /></div>;
   if (center) return <>{headActions}{said}<div className="xpp xp-msgs">{center}</div></>;
+  if (proof) return <React.Suspense fallback={<DashboardSkeleton />}>{headActions}{said}<LevelProofs key={proof} id={proof} onBack={() => closePage()} backLabel={XP_VIEW_AR.backTo(backFrom())} /></React.Suspense>;
+  if (question) return <React.Suspense fallback={<DashboardSkeleton />}>{headActions}{said}<BookQuestions key={question} id={question} onBack={() => closePage()} backLabel={XP_VIEW_AR.backTo(backFrom())} /></React.Suspense>;
   if (view || decide || card) {
     return (
       <React.Suspense fallback={<DashboardSkeleton />}>
         {headActions}
         {said}
-        {view && <ExpertFile id={view} onBack={() => closePage()} onChanged={() => {}} backLabel={XP_VIEW_AR.backTo(backFrom())} onLost={(name, m) => sentLost(XP_SUP_AR.lost(name, m || XP_QUEUE_AR.retry))} />}
+        {view && <ExpertFile id={view} onProof={openProof} onBack={() => closePage()} onChanged={() => {}} backLabel={XP_VIEW_AR.backTo(backFrom())} onLost={(name, m) => sentLost(XP_SUP_AR.lost(name, m || XP_QUEUE_AR.retry))} />}
         {decide && <ExpertDecision pid={decide} onBack={closePage} onOpen={openRow} onFile={openFile} backLabel={XP_VIEW_AR.backTo(backFrom())} settled={work.settled} onLost={sentLost} onLate={sentLate} />}
         {card && <CardLink sid={card} onBack={closePage} onOpen={openRow} onFile={openFile} work={work} from={backFrom()} notice={note} onLost={sentLost} onLate={sentLate} />}
       </React.Suspense>
@@ -2099,6 +2121,9 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
           دعوة التحكيم وبنوده عمل بمهلة، والقسم لا يظهر أصلًا لغير المدعو */}
       <div id="xp-panel" hidden={!shows('panel') || orgOn}><Guard key={`panel${mounts.panel || 0}`} title={XP_INBOX_AR.kind.panel} onFail={crash('panel', ['panel_calls', 'panel_items'])}><PanelWork rev={revs.panel} focused={judge} cohort={orgOn ? '' : cohort} onCount={onPanel} onFail={(v) => mark('panel', v)} onCalls={keep('panel_calls')} onItems={keep('panel_items')} initialCalls={pre.panel_calls || (bundled('panel_calls') ? { success: true, calls: [] } : undefined)} initialItems={pre.panel_items || (bundled('panel_items') ? { success: true, total: 0 } : undefined)} /></Guard></div>
       <div hidden={!shows('peer')}><Guard key={`peers${mounts.peers || 0}`} title={XP_INBOX_AR.kind.peer} onFail={crash('peers', ['peers'])}><PeerQueue initial={pre.peers} rev={revs.peers} onChanged={settled} cohort={cohort} onCount={setPeerItems} onFail={(v) => mark('peers', v)} /></Guard></div>
+      <div hidden={!shows('book')}><Guard key={`bookq${mounts.bookq || 0}`} title={ITEM_KIND_AR.book_question.many} onFail={crash('bookq', ['bookq'])}><BookInbox initial={pre.bookq} rev={revs.bookq} cohort={cohort} onOpen={openQuestion} onCount={setBookItems} onFail={(v) => mark('bookq', v)} /></Guard></div>
+      {/* إثبات المستوى: لا يحبس مشاركًا فلا يدخل أعداد الصندوق، ويُعرض مع «الكل». بلا دفعة في حمولته، فتحت مرشحها يُقال عدده مع ما هو خارجها */}
+      <div hidden={!!inboxK || !!cohort}><Guard title={ITEM_KIND_AR.level_proof.name}><ProofInbox initial={pre.proofs || (bundled('proofs') ? { success: true, items: [] } : undefined)} onOpen={openProof} onCount={setProofN} /></Guard></div>
       {/* «أعدتُها وتنتظر المشارك»: للاطلاع وحده، خارج أعداد الصندوق (xp.returned-mine من الحالات القائمة) */}
       <div hidden={!shows('reviews')}><Guard title={XP_RETURNED_AR.title}><ReturnedMine initial={pre.returned || (bundled('returned') ? { success: true, items: [], total: 0 } : undefined)} added={returnedNow} onFile={openFile} cohort={cohort} /></Guard></div>
 

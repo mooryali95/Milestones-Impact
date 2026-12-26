@@ -27,6 +27,16 @@ describe('orgReport', () => {
     expect(orgReport(d, 'admin').body).toContain('whatsapp');
     expect(orgReport(d, 'coordinator').body).not.toContain('whatsapp');
   });
+  it('المستوى المبدئي يُطبع بكلمة «مبدئي» في المسار والحالة والمستويات، وغيره بلا علامة', () => {
+    const one = { ...d.participants[0], status: 'placed', stage: null };
+    const print = (p) => orgReport({ ...d, participants: [p], permissions: { scores: true } }, 'coordinator').body;
+    const body = print({ ...one, level_provisional: true });
+    expect(body).toContain('البداية (مبدئي)');
+    expect(body).toContain('مستوى مبدئي');
+    expect(body).toMatch(/· \(مبدئي\)/);
+    expect(body).not.toContain('معتمد المستوى');
+    expect(print(one)).not.toContain('مبدئي');
+  });
   // D18: المسار مشتق من المستويات، فلا يظهر للمنسق بلا صلاحيتها، ومفتاحه الداخلي لا يُطبع له أبدًا
   it('المسار في تقرير المنسق مع صلاحية المستويات وحدها، والإدارة كما هي', () => {
     const coord = orgReport({ ...d, permissions: { scores: false } }, 'coordinator').body;

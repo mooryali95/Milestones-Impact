@@ -1,6 +1,6 @@
 // الهبوط على القسم المحال إليه في الكتاب (تصور تنضيج الكتاب v3، المرحلة 1ب): موضع العنوان من مفتاح القسم في سجل الهويات
 import { describe, expect, it } from 'vitest';
-import { sectionTop } from './screens/Handbook.jsx';
+import { sectionTop } from './screens/BookText.jsx';
 
 const heads = [{ text: 'إعادة تعريف المعلم', top: 120 }, { text: 'أساسيات الضبط حول المعلم', top: 900 }, { text: 'تركيزك في هذا الإطار', top: 400 }, { text: 'القيمة المكتسبة (EVM)', top: 1300 }];
 

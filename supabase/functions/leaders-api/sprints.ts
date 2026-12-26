@@ -8,7 +8,7 @@ import type { Admin } from './admin.ts';
 import { SYSTEM_REQUIREMENT_CODES } from './content-lock.js';
 import { audit, db, Fail, must } from './core.ts';
 import { sprintOpens, stageWindows } from './stage-windows.js';
-import { cleanConfig, cleanStageRules, DIMENSIONS, hardcodedFacts, LEVELS, stageRulesIssues, unknownTokens, VERIFIED_KINDS } from './logic.js';
+import { cleanConfig, cleanStageRules, DIMENSIONS, hardcodedFacts, LEVELS, PLACEMENT_COLS, stageRulesIssues, unknownTokens, VERIFIED_KINDS } from './logic.js';
 import { journeyChanged } from './notice-rules.js';
 import * as OB from './observations.ts';
 import { journeyFor } from './participant.ts';
@@ -370,7 +370,9 @@ const touchedItem = (it: any) => {
 async function sprintsWith(p: any, def: any, overrides: any[], placements: any[]): Promise<string[]> {
   return (await personalDefinition(p, def, { placements, overrides })).stages.filter((s: any) => isSprint(s) && s.active !== false).map((s: any) => s.key as string);
 }
-const placementsOf = async (p: any) => (must(await db.from('placements').select('dimension, level, approved_at').eq('participant_id', p.id)) || []) as any[];
+/** فُتحت رحلته: كل مستوياته معتمدة أو مبدئية (القاعدة نفسها في approvalOf) */
+const openedRows = (pl: any[]) => pl.length > 0 && pl.every((x) => x.approved_at || x.source === 'provisional');
+const placementsOf = async (p: any) => (must(await db.from('placements').select(PLACEMENT_COLS).eq('participant_id', p.id)) || []) as any[];
 const overridesOf = async (p: any, program: string) => ((must(await db.from('participant_stage_overrides').select('program_id, stage_key, action').eq('participant_id', p.id)) || []) as any[]).filter((o) => o.program_id === program);
 /** حذف تدخل عن سبرنت أُضيف لهذا المشارك وحده يُخرجه من رحلته (أما كتابة فتح أو إكمال فوق الإضافة فتبقيه). يعيد مفاتيح ما يخرج */
 export async function droppedSprints(p: any, def: any, clears: string[]): Promise<string[]> {
@@ -380,10 +382,10 @@ export async function droppedSprints(p: any, def: any, clears: string[]): Promis
   return (await sprintsWith(p, def, now, placements)).filter((k) => !after.includes(k));
 }
 
-/** سبرنتات مساره المعتمد الآن بمفاتيحها، أو null قبل الاعتماد (لم ير رحلته بعد) */
+/** سبرنتات مساره الآن بمفاتيحها، أو null قبل فتح رحلته (لم ير رحلته بعد) */
 export async function sprintsNow(p: any, def: any): Promise<string | null> {
   const placements = await placementsOf(p);
-  if (!placements.length || !placements.every((x) => x.approved_at)) return null;
+  if (!openedRows(placements)) return null;
   return (await sprintsWith(p, def, await overridesOf(p, def.program_id), placements)).join('|');
 }
 /** سطر محايد في رحلة المشارك بعد تغيّر سبرنتاته (notice-rules.js)، بلا سبب ولا بريد. تعذّره لا يُسقط التعديل */
@@ -456,19 +458,19 @@ async function reviewChoices(p: any) {
   // عدد مستواه وحده، بلا أي تدخل على سبرنت: الفتح والإتمام يحلان محل «include» في السطر نفسه، فلا يُقرأ منهما عدد
   const keys = new Set(all.map((s: any) => s.key));
   const base = (await sprintsWith(p, def, overrides.filter((o) => !keys.has(o.stage_key)), placements)).length;
-  const approved = placements.length > 0 && placements.every((x) => x.approved_at);
+  const opened = openedRows(placements);
   const rest = all.filter((s: any) => !mine.includes(s.key));
   const lastAt = all.findIndex((s: any) => s.key === mine[mine.length - 1]);
-  return { def, mine, base, approved, unit: sprintSettings(all).unit,
+  return { def, mine, base, opened, unit: sprintSettings(all).unit,
     // ما يلي آخر سبرنت له، وإلا أول ما خرج من رحلته
     more: mine.length < base + 1 ? rest.find((s: any) => all.indexOf(s) > lastAt) || rest[0] || null : null,
     less: mine.length > base - 1 ? all.find((s: any) => s.key === mine[mine.length - 1]) || null : null };
 }
-/** بطاقة المراجعة في ملف المشارك عند مستشاره، أو null: ليس وقتها، أو لا سبرنتات، أو مساره لم يُعتمد */
+/** بطاقة المراجعة في ملف المشارك عند مستشاره، أو null: ليس وقتها، أو لا سبرنتات، أو رحلته لم تُفتح */
 export async function sprintReviewCard(p: any, journey: any[]) {
   if (!sprintReviewOpen(journey, riyadhToday())) return null;
   const c = await reviewChoices(p);
-  if (!c.approved || !c.mine.length) return null;
+  if (!c.opened || !c.mine.length) return null;
   const option = async (stage: any, action: 'include' | 'exclude') => {
     if (!stage) return null;
     const out = { title: stage.title_ar, ask: sprintRule(stage)?.ask || '' };
@@ -486,7 +488,7 @@ export async function sprintReviewSave(by: { email: string }, p: any, b: Body) {
   const j: any = await journeyFor(p, { lite: true });
   if (!sprintReviewOpen(j.journey, riyadhToday())) throw new Fail('مراجعة العدد تُفتح في آخر أسبوع من الثاني، وتنتهي بانتهاء رحلته', 409, 'review_closed');
   const c = await reviewChoices(p);
-  if (!c.approved || !c.mine.length) throw new Fail('لم يُعتمد مساره بعد', 409, 'review_closed');
+  if (!c.opened || !c.mine.length) throw new Fail('لم يُعتمد مساره بعد', 409, 'review_closed');
   // عدد ما رآه المستشار: طلب معاد أو تعديل من الإدارة بينهما لا يزيد مرتين
   if (choice !== 'keep' && Number(b.count) !== c.mine.length) throw new Fail('تغيّر عدده بعد أن فتحت الملف. حدّث الملف ثم أعد الاختيار', 409, 'stale');
   const stage = choice === 'more' ? c.more : choice === 'less' ? c.less : null;
@@ -499,6 +501,24 @@ export async function sprintReviewSave(by: { email: string }, p: any, b: Body) {
   await audit('expert', by.email, SPRINT_REVIEW_ACTION, 'participants', p.id, { count: c.mine.length },
     { program: c.def.program_id || null, choice, count, ...(stage ? { stage: stage.key, note: String(b.note || '').trim().slice(0, 1000) } : {}) });
   return { success: true, choice, count };
+}
+
+/** المراحل المفتوحة له الآن (نشطة أو متاحة أو مكتملة)، تُقرأ قبل كتابة مستوى جديد */
+export async function openStages(p: any): Promise<string[]> {
+  return (await journeyFor(p, { lite: true }) as any).journey.filter((s: any) => s.status !== 'locked').map((s: any) => s.key as string);
+}
+/** مستوى أعلى يزيد مطلوب مرحلة أنهاها، فتُقفل ما بعدها: ما كان مفتوحًا قبل كتابة المستوى يبقى مفتوحًا، والمطلوب الجديد يبقى مطلوبًا */
+export async function keepOpen(a: Admin, p: any, was: string[]): Promise<string[]> {
+  const j: any = await journeyFor(p, { lite: true });
+  const shut = j.journey.filter((s: any) => s.status === 'locked' && was.includes(s.key));
+  if (!shut.length) return [];
+  const program = (await journeyDefinition(p)).program_id;
+  // سبرنت أضافه المستشار بسبب مكتوب: سببه يبقى في الصف الذي تقرؤه الإدارة
+  const had = new Map(((must(await db.from('participant_stage_overrides').select('program_id, stage_key, note').eq('participant_id', p.id)) || []) as any[]).filter((o) => o.program_id === program).map((o) => [o.stage_key, o.note]));
+  must(await db.from('participant_stage_overrides').upsert(shut.map((s: any) => ({
+    participant_id: p.id, program_id: program, stage_key: s.key, action: 'open', note: [had.get(s.key), 'بقيت مفتوحة بعد تغيير مستواه لأنه وصل إليها'].filter(Boolean).join('، ').slice(0, 1000), by_email: a.email, created_at: new Date().toISOString(),
+  })), { onConflict: 'participant_id,program_id,stage_key' }));
+  return shut.map((s: any) => s.key);
 }
 
 /** تغيير مستوى معتمد يغيّر سبرنتات صاحبه: ما بدأه أو عمل فيه يبقى في رحلته (include) كما يمنع «أنقص» إخراجه. يُستدعى قبل كتابة المستوى.

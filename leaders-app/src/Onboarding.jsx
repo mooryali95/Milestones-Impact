@@ -2,13 +2,14 @@
 // معالج البداية: أربع خطوات تُشتق من حالة المشارك على الخادم، بلا عمود جديد
 // ════════════════════════════════════════════════════════════════
 // الخطوات: 1 أهلًا بك (الفيديو) ← 2 عرّفنا بك (الملف) ← 3 نقطة انطلاقك (القياس، وقبله رسومه لغير المرعي)
-// ← 4 ما بعد ذلك (بطاقة في الرحلة حتى الاعتماد). المصدر الواحد لحالة 2 و3: بوابات gates.js نفسها
+// ← 4 ما بعد ذلك (بطاقة في الرحلة حتى تُفتح). المصدر الواحد لحالة 2 و3: بوابات gates.js نفسها
 // التي توجّه App.jsx؛ وخطوتا 1 و4 راحة عرض تُغلق مرة واحدة بالمخزن المحلي (كبطاقة الترحيب).
 // التصور: docs/journey/2026-11-05-تصور-الفيديو-التعريفي-ومعالج-البداية-v2.md
 import React from 'react';
 import Ico from './Ico.jsx';
 import { PARTICIPANT_VIDEO as VIDEO } from '../../shared/video/scenes.js';
 import { gateDone, gateStage, hasAccess } from './gates.js';
+import { opensProvisional, openedOf } from './level-state.js';
 import { nextSeen, welcomeSeen } from './api.js';
 import { leftToDo } from './journey-copy.js';
 import { APPROVAL_SLA_AR } from '../../supabase/functions/leaders-api/labels.js';
@@ -42,7 +43,7 @@ export function onboardingStep(me, flags = {}) {
   if (!gateDone(me, 'profile')) return step(me, seenWelcome ? 'profile' : 'welcome');
   // قبل القياس رسومه لغير المرعي: الخطوة تحمل اسم الدفع ومدته (دقيقة)، لا مدة القياس الذي لم يبدأ
   if (!gateDone(me, 'assessment')) return step(me, 'assessment', flags.assessmentPaywall ? { title: 'رسوم القياس', minutes: 'دقيقة' } : undefined);
-  if (!me.profile?.approved && !seenNext) return step(me, 'next');
+  if (!openedOf(me.profile) && !seenNext) return step(me, 'next');
   return null;
 }
 function step(me, key, over) {
@@ -83,13 +84,16 @@ export function OnboardingWelcome({ me, step, onStart }) {
         <div>
           <p className="eyebrow">معالج البداية</p>
           <h1>أهلًا {first}، لنبدأ</h1>
-          <p className="muted">{VIDEO.in_ar} ترى كيف تسير رحلتك، ثم ثلاث خطوات قصيرة تضعك فيها.</p>
+          <p className="muted">{opensProvisional(me) ? 'ثلاث خطوات قصيرة تضعك في رحلتك.' : `${VIDEO.in_ar} ترى كيف تسير رحلتك، ثم ثلاث خطوات قصيرة تضعك فيها.`}</p>
         </div>
-        <IntroPlayer />
+        {/* الفيديو يعد باعتماد المسار قبل البدء، فلا يُعرض لمن تُفتح رحلته بمستوى مبدئي حتى يُعاد تسجيله */}
+        {!opensProvisional(me) && <IntroPlayer />}
         <ol className="onb-list">
           <li><b>عرّفنا بك</b> في دقيقتين، ليفهم المستشار سياقك.</li>
           <li><b>قياس مبدئي</b>{minutes ? ` في نحو ${minutes}` : ''} يحدد نقطة انطلاقك في كل إطار.</li>
-          <li><b>اعتماد مسارك</b> خلال {approvalWait(me)}، ثم {programOpen ? 'تُفتح رحلتك كاملة' : 'إكمال التسجيل برسم البرنامج إن لم ترعك جهة، فتُفتح رحلتك كاملة'}.</li>
+          {opensProvisional(me)
+            ? <li><b>تُفتح رحلتك</b> فور إرسال القياس بمستوى مبدئي{programOpen ? '' : '، بعد إكمال التسجيل برسم البرنامج إن لم ترعك جهة'}، ويثبت مستواك من عملك.</li>
+            : <li><b>اعتماد مسارك</b> خلال {approvalWait(me)}، ثم {programOpen ? 'تُفتح رحلتك كاملة' : 'إكمال التسجيل برسم البرنامج إن لم ترعك جهة، فتُفتح رحلتك كاملة'}.</li>}
         </ol>
         <button type="button" className="btn block" onClick={onStart}>لنبدأ</button>
       </div>

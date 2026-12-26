@@ -10,7 +10,7 @@ import { ACTOR_AR } from './capstone-journey.js';
 import { withHidden } from './journey-who.js';
 
 // معالم السجل من سجل التدقيق باستعلام موجّه بمعرّف المشارك (لا من الخط الزمني العام المقصوص عند 150 صفًا)
-export const LEDGER_AUDIT_ACTIONS = Object.freeze(['capstone.sponsor-endorse', 'capstone.sponsor-decline', 'placement.approve', 'due.extend', 'panel.judge-change']);
+export const LEDGER_AUDIT_ACTIONS = Object.freeze(['capstone.sponsor-endorse', 'capstone.sponsor-decline', 'placement.approve', 'placement.open', 'placement.confirm-all', 'due.extend', 'panel.judge-change']);
 // تحكم الإدارة المسجّل على الطلب أو التسليم لا على المشارك (admin.ts يقرؤه بمعرّفات طلبات خبرائه وتسليماته)
 export const LEDGER_ENTITY_ACTIONS = Object.freeze(['card.reassign', 'expert-request.reassign']);
 export const LEDGER_DOMAINS = Object.freeze(['all', 'card', 'doc', 'book', 'stage']);
@@ -100,13 +100,20 @@ export function journeyLedger({ participantId = null, participantEmail = null, r
     out.push(ev('doc', it.key || kind, it.at, it.version_item && it.version ? `${text} (${T.version(it.version)})` : text, actor, { note: it.reason, tags: it.tags, link: CAP_LINK }));
   }
   // تأييد الراعي ورفضه: من سجل التدقيق (لا اسم للراعي، صفته وحدها)
+  // فتح الرحلة وثبات المستوى مرة واحدة لكل منهما: إعادة القياس تكتب سطرًا جديدًا والرحلة مفتوحة من قبل
+  const firstAt = (action) => (history || []).filter((h) => h?.action === action).map((h) => String(h.created_at)).sort()[0];
+  const once = { 'placement.open': firstAt('placement.open'), 'placement.confirm-all': firstAt('placement.confirm-all') };
   for (const h of history || []) {
     const a = String(h?.action || '');
+    if (a in once) { if (String(h.created_at) !== once[a]) continue; once[a] = null; }
     if (a === 'capstone.sponsor-endorse' && sponsorApprovals.some((t) => near(t, h.created_at))) continue;
     if (a === 'capstone.sponsor-endorse' || a === 'capstone.sponsor-decline') {
       out.push(ev('doc', a.slice(9), h.created_at, T.doc[a.slice(9)], { name: T.actor.sponsor, role: null }, { link: CAP_LINK }));
     } else if (a === 'placement.approve') {
       out.push(ev('milestone', 'placement', h.created_at, T.milestone.placement, who(h.actor, { type: h.actor_type })));
+    } else if (a === 'placement.open' || a === 'placement.confirm-all') {
+      // فتحها النظام، وثبّتها قارئ كل إطار: لا اسم هنا، والمستويات لا تُذكر
+      out.push(ev('milestone', a === 'placement.open' ? 'level-open' : 'level-confirmed', h.created_at, T.milestone[a === 'placement.open' ? 'opened' : 'confirmed'], null));
     } else if (a === 'due.extend') {
       // تحكم الإدارة من تبويب الرحلة (المرحلة 6): الموعدان والسبب، بلا معرّفات
       const to = String(h.after?.due_date || '').slice(0, 10);

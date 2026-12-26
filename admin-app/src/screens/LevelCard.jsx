@@ -11,7 +11,8 @@ import { effortUnknown } from '../../../supabase/functions/leaders-api/approval.
 import { DIM, DIMS, LVL, date } from '../leaders.js';
 import { compositeScale, rowState } from '../placement-card.js';
 import HowToRead from '../HowToRead.jsx';
-import { HOW_TO_READ_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { HOW_TO_READ_AR, PROVISIONAL_STATUS_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { PROOF_AR } from '../../../shared/ui/proof-reading.js';
 
 // عدد الأسئلة بصيغة عربية سليمة: سؤال واحد، سؤالان، 3–10 أسئلة، 11+ سؤالًا
 const questionsAr = (n) => (n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالان' : n <= 10 ? `${n} أسئلة` : `${n} سؤالًا`);
@@ -63,7 +64,13 @@ function LevelChip({ level, approved, attention }) {
   );
 }
 
-export default function LevelCard({ prof, latest, model, effort, canWrite, levels, setLevels, notes, setNotes, currentLevel, blocker, onApprove, onApproveNext, onAnswers }) {
+// من بدأ بمستوى مبدئي (prof.provisional): يثبت مستواه من شاشة الإثبات وحدها، فلا اختيار مستوى هنا ولا اعتماد. وما دامت قراءته
+// معلقة (proof.hidden) تُطوى نتيجة القياس: قارئ إجابته لا يراها قبل قراءته، وقد يكون هو فاتح الملف
+export default function LevelCard({ prof, latest, model, effort, canWrite: canEdit, proof = null, personId = null, levels, setLevels, notes, setNotes, currentLevel, blocker, onApprove, onApproveNext, onAnswers }) {
+  const provisional = !!prof?.provisional;
+  const canWrite = canEdit && !provisional;
+  const [shown0, setShown0] = useState(false);
+  const folded = provisional && !!proof?.hidden && !shown0;
   const scale = compositeScale(model);
   const res = (d) => latest?.assessment_results?.find((x) => x.dimension === d);
   const stateOf = (d) => rowState({ ev: res(d)?.evaluation, current: currentLevel(d), chosen: levels[d], note: notes[d], canWrite });
@@ -78,8 +85,21 @@ export default function LevelCard({ prof, latest, model, effort, canWrite, level
     <section className="la-card lc" aria-labelledby="lc-title">
       <div className="la-row between">
         <h3 id="lc-title">المستوى في الأبعاد الثلاثة</h3>
-        {prof && (prof.approved ? <span className="la-chip ok">معتمد</span> : <span className="la-chip warn">مبدئي، بانتظارك</span>)}
+        {prof && (prof.approved ? <span className="la-chip ok">معتمد</span> : <span className="la-chip warn">{provisional ? PROVISIONAL_STATUS_AR : 'مبدئي، بانتظارك'}</span>)}
       </div>
+      {provisional && (
+        <div className="la-row between" data-testid="lc-provisional">
+          <span className="la-muted">بدأ رحلته، ويثبت مستواه من عمله.</span>
+          <a className="btn-sm ghost" href={`#/leaders/proofs${personId ? `/${encodeURIComponent(personId)}` : ''}`}>{PROOF_AR.title}</a>
+        </div>
+      )}
+      {folded && (
+        <div className="la-row between" data-testid="lc-folded">
+          <span className="la-muted">نتيجة قياسه مطوية حتى تُقرأ إجابته. من يراها لا يقرأ إجابته.</span>
+          <button type="button" className="la-link" aria-expanded={false} onClick={() => setShown0(true)}>اعرض النتيجة</button>
+        </div>
+      )}
+      {!folded && <>
       {/* مؤشر الجهد (answer-review.js، استشاري): يظهر قبل الاعتماد حين تدل الأزمنة على استعجال، ولا يغيّر الدرجة */}
       {effort?.level && effort.level !== 'ok' && (
         <p className={`lc-effort ${effort.level}`} role="note"><b>{EFFORT_AR[effort.level]}:</b> {effort.note}</p>
@@ -113,7 +133,7 @@ export default function LevelCard({ prof, latest, model, effort, canWrite, level
           const x = prof?.dimensions?.find((y) => y.dimension === d);
           const st = stateOf(d);
           const open = isOpen(d);
-          const shown = levels[d] || x?.level || ev?.level || '';
+          const shown = (!provisional && levels[d]) || x?.level || ev?.level || '';
           const showNote = st.override || noteOpen[d] || !!(notes[d] || '').trim();
           return (
             <li key={d} className={`lc-row${open ? ' open' : ''}${st.attention ? ' attn' : ''}`}>
@@ -173,6 +193,7 @@ export default function LevelCard({ prof, latest, model, effort, canWrite, level
             : !canWrite && <small className="la-muted">إجابات القياس للمدير وحده</small>}
         </div>
       )}
+      </>}
       {canWrite && (
         <div className="lc-approve">
           {[[onApprove, prof?.approved ? 'تحديث الاعتماد' : 'اعتماد المسار وفتح البرنامج', 'primary'],

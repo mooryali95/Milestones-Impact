@@ -68,10 +68,13 @@ const ExpertPortal = lazyView(() => import('./screens/ExpertPortal.jsx'));
 import AccountSwitch from './AccountSwitch.jsx';
 import { gateDone, hasAccess, impactNeedsBaseline, impactOpen, seatHold } from './gates.js';
 import { labKey } from './lab-key.js';
+import { openedOf } from './level-state.js';
+import RetakeOpen from './RetakeOpen.jsx';
 import { clearAttribution } from './attribution.js';
 import { UNEXPECTED_ERROR } from '../../supabase/functions/leaders-api/labels.js';
 import SponsorNote from './SponsorNote.jsx';
 const Capstone = lazyView(() => import('./screens/Capstone.jsx'));
+const LevelProof = lazyView(() => import('./screens/LevelProof.jsx'));
 const Katon = lazyView(() => import('./screens/Katon.jsx'));
 const HallScreen = lazyView(() => import('./screens/Hall.jsx'));
 const LiveTour = lazyView(() => import('./LiveTour.jsx'));
@@ -640,7 +643,7 @@ function Participant() {
     resetUser();
   };
 
-  // الأقسام المتاحة الآن فقط: الكتاب والمبادرة بعد الاعتماد، والمختبر متى فُتح، والأثر متى فُتحت مرحلته
+  // الأقسام المتاحة الآن فقط: الكتاب والمبادرة بعد فتح الرحلة، والمختبر متى فُتح، والأثر متى فُتحت مرحلته
   // الحق في البرنامج (دفع أو رعاية أو إعفاء): مصدره الخادم (me.access)، وغيابه يعني الدفع مطفأ (hasAccess في gates.js)
   const paidFor = (item) => hasAccess(me, item);
   const inJourney = me && gateDone(me, 'profile') && gateDone(me, 'assessment') && paidFor('program') && !pendingCheckin;
@@ -649,18 +652,19 @@ function Participant() {
   const [consentLater, setConsentLater] = useState(false);   // D18: أجّل تجديد الموافقة في هذه الجلسة
   const onb = me && !pendingCheckin ? onboardingStep(me, { assessmentPaywall: !paidFor('assessment') }) : null;
   const rail = onb && onb.key !== 'next' && onbTick >= 0 ? <OnboardingRail step={onb} /> : null;
-  const approved = !!me?.profile?.approved;
+  // فُتحت رحلته بمستوى معتمد أو مبدئي (level-state.js): منه كل بوابة هنا، و«معتمد» لفظًا في الشاشات من profile.approved
+  const opened = openedOf(me?.profile);
   // مفاتيح الميزات قيد البناء من الخادم (me.features): القاعة وكاتون و360 لا تظهر ولا تُفتح حين تُخفى، ورابط /?tab=hall يقع على الرحلة
   const ft = flagsOf(me);
   const navItems = inJourney ? groupLocked([
     { key: 'home', label: 'رحلتي' },
     // ما لم يُفتح بعد يظهر مقفلًا بسبب فتحه، فيعرف المشارك ما ينتظره ولا يظن المنصة أصغر مما هي
-    { key: 'handbook', label: 'كتابي', ...(!approved && { locked: 'يُفتح بعد اعتماد مسارك' }) },
-    { key: 'capstone', label: 'مبادرتي', ...(!approved && { locked: 'يُفتح بعد اعتماد مسارك' }) },
-    ft.katon && { key: 'katon', label: 'كاتون', ...(!approved && { locked: 'يُفتح بعد اعتماد مسارك' }) },
-    ft.hall && { key: 'hall', label: 'القاعة', ...(!approved && { locked: 'يُفتح بعد اعتماد مسارك' }) },
+    { key: 'handbook', label: 'كتابي', ...(!opened && { locked: 'يُفتح بعد اعتماد مسارك' }) },
+    { key: 'capstone', label: 'مبادرتي', ...(!opened && { locked: 'يُفتح بعد اعتماد مسارك' }) },
+    ft.katon && { key: 'katon', label: 'كاتون', ...(!opened && { locked: 'يُفتح بعد اعتماد مسارك' }) },
+    ft.hall && { key: 'hall', label: 'القاعة', ...(!opened && { locked: 'يُفتح بعد اعتماد مسارك' }) },
     hasLab && { key: 'lab', label: 'المختبر' },
-    { key: 'impact', label: 'أثري', ...(!(approved && impactOpen(me)) && (approved && impactNeedsBaseline(me) ? { locked: 'أكمل القياس المبدئي أولًا، فهو خط الأساس' } : { locked: 'يُفتح مع القياس البعدي في طور الأثر' })) },
+    { key: 'impact', label: 'أثري', ...(!(opened && impactOpen(me)) && (opened && impactNeedsBaseline(me) ? { locked: 'أكمل القياس المبدئي أولًا، فهو خط الأساس' } : { locked: 'يُفتح مع القياس البعدي في طور الأثر' })) },
     { key: 'profile', label: 'ملفي' },
   ].filter(Boolean)) : [];
   const navView = view === 'lab' && !hasLab ? 'home' : shownView(view, ft);
@@ -712,20 +716,25 @@ function Participant() {
   // مركز الرسائل: مفتوح لكل مشارك داخل حسابه، قبل بوابات الرحلة، فيصل إليه رابط ذيل البريد أيًّا كانت خطوته
   else if (view === 'messages') screen = <Messages onBack={() => go('home')} onUnread={setUnread} onGo={(v) => go(v)} />;
   else if (!gateDone(me, 'profile') || view === 'profile') {
-    screen = <>{!gateDone(me, 'profile') && rail}<Profile me={me} onSaved={(res) => { accept(res); go('home'); }} onboarding={!gateDone(me, 'profile')} onCancel={() => go('home')} />{gateDone(me, 'profile') && <div className="page narrow" style={{ paddingTop: 0 }}><MyData me={me} /></div>}{gateDone(me, 'profile') && me.profile?.approved && ft.f360 && <Feedback360Entry onOpen={() => go('f360')} />}</>;
+    screen = <>{!gateDone(me, 'profile') && rail}<Profile me={me} onSaved={(res) => { accept(res); go('home'); }} onboarding={!gateDone(me, 'profile')} onCancel={() => go('home')} />{gateDone(me, 'profile') && <div className="page narrow" style={{ paddingTop: 0 }}><MyData me={me} /></div>}{gateDone(me, 'profile') && opened && ft.f360 && <Feedback360Entry onOpen={() => go('f360')} />}</>;
   } else if (seatHold(me) && (!paidFor('assessment') || !paidFor('program'))) screen = <SponsorshipPending onProfile={() => go('profile')} onMessages={() => go('messages')} />;   // D20: لا بوابة دفع أثناء قرار الرعاية
   else if (!gateDone(me, 'assessment') && !paidFor('assessment')) screen = <>{rail}<Paywall item="assessment" me={me} onUpdate={accept} /></>;
   else if (!gateDone(me, 'assessment')) screen = <>{rail}{me.access?.sponsor && <div className="page narrow" style={{ paddingBottom: 0 }}><SponsorNote access={me.access} /></div>}<Assessment me={me} onSubmitted={accept} /></>;
-  // D04: رسم البرنامج بعد اعتماد المسار؛ قبله حالة انتظار مؤرخة بلا بوابة دفع
-  else if (!paidFor('program')) screen = me.profile?.approved ? <Paywall item="program" me={me} onUpdate={accept} /> : <AwaitingApproval me={me} onProfile={() => go('profile')} onMessages={() => go('messages')} />;
+  // إعادة القياس لمن رحلته مفتوحة: قبل بوابة الدفع، فالقياس ليس وراءها
+  else if (view === 'assessment' && opened && me.retake) screen = <Assessment me={me} onSubmitted={(r) => { accept(r); go('home'); }} onBack={() => go('home')} />;
+  else if (!paidFor('program') && opened && me.retake) screen = <><div className="page narrow" style={{ paddingBottom: 0 }}><RetakeOpen retake={me.retake} onGo={() => go('assessment')} /></div><Paywall item="program" me={me} onUpdate={accept} /></>;
+  // D04: رسم البرنامج بعد فتح الرحلة بمستوى معتمد أو مبدئي؛ ومن ينتظر اعتماد مساره يرى حالة انتظار مؤرخة بلا بوابة دفع
+  else if (!paidFor('program')) screen = opened ? <Paywall item="program" me={me} onUpdate={accept} /> : <AwaitingApproval me={me} onProfile={() => go('profile')} onMessages={() => go('messages')} />;
   else if (view === 'lab' && hasLab) screen = <LabScreen items={lab.items} points={lab.points} open={labOpen} onOpen={setLabOpen} reload={loadLab} onBack={() => { setLabOpen(null); go('home'); }} />;
-  else if (view === 'handbook' && me.profile?.approved) screen = <Handbook me={me} lab={lab?.items} onLab={openLab} onBack={() => { setBookTarget(null); go('home'); }} target={bookTarget} onCapstone={() => go('capstone')} onReturn={bookTarget && !bookTarget.model_key && !['guide', 'sprint'].includes(bookTarget.via) ? () => { setBookTarget(null); go('capstone', false, { reloadable: false }); } : null} />;
-  else if (ft.katon && view === 'katon' && me.profile?.approved) screen = <Katon onBack={() => go('home')} />;
-  else if (ft.hall && view === 'hall' && me.profile?.approved) screen = <HallScreen userId={me.participant?.id} onBack={() => go('home')} onHidden={featureGone} />;
-  else if (view === 'capstone' && me.profile?.approved) screen = <Capstone me={me} onEditProfile={() => go('profile')} onBack={() => go('home')} onHandbook={openBook} reopen={capReturn} onReopened={() => setCapReturn(null)} />;
-  else if (view === 'impact' && me.profile?.approved) screen = <Impact me={me} onUpdate={accept} onBack={() => go('home')} />;
-  else if (ft.f360 && view === 'f360' && me.profile?.approved) screen = <Feedback360 onBack={() => go('profile')} />;
-  else screen = <Journey me={me} onUpdate={accept} onEditProfile={() => go('profile')} onHandbook={(t) => (t?.via === 'sprint' ? openBook(t) : go('handbook'))} onImpact={() => go('impact')} onCapstone={(t) => (t?.model_key ? openBook({ model_key: t.model_key }) : go('capstone'))} onHall={ft.hall ? () => go('hall') : undefined} lab={lab?.items} onLab={() => openLab()} onLabItem={(labId) => openLab(labId)} />;
+  else if (view === 'handbook' && opened) screen = <Handbook me={me} lab={lab?.items} onLab={openLab} onBack={() => { setBookTarget(null); go('home'); }} target={bookTarget} onCapstone={() => go('capstone')} onReturn={bookTarget && !bookTarget.model_key && !['guide', 'sprint'].includes(bookTarget.via) ? () => { setBookTarget(null); go('capstone', false, { reloadable: false }); } : null} />;
+  else if (ft.katon && view === 'katon' && opened) screen = <Katon onBack={() => go('home')} />;
+  else if (ft.hall && view === 'hall' && opened) screen = <HallScreen userId={me.participant?.id} onBack={() => go('home')} onHidden={featureGone} />;
+  else if (view === 'capstone' && opened) screen = <Capstone me={me} onEditProfile={() => go('profile')} onBack={() => go('home')} onHandbook={openBook} reopen={capReturn} onReopened={() => setCapReturn(null)} />;
+  else if (view === 'impact' && opened) screen = <Impact me={me} onUpdate={accept} onBack={() => go('home')} />;
+  else if (ft.f360 && view === 'f360' && opened) screen = <Feedback360 onBack={() => go('profile')} />;
+  // أسئلة إثبات المستوى (level-proofs.ts)
+  else if (view === 'proof' && opened && me.level_proof) screen = <LevelProof me={me} onUpdate={accept} onBack={() => go('home')} />;
+  else screen = <Journey me={me} onUpdate={accept} onProof={() => go('proof')} onRetake={() => go('assessment')} onEditProfile={() => go('profile')} onHandbook={(t) => (t?.via === 'sprint' ? openBook(t) : go('handbook'))} onImpact={() => go('impact')} onCapstone={(t) => (t?.model_key ? openBook({ model_key: t.model_key }) : go('capstone'))} onHall={ft.hall ? () => go('hall') : undefined} lab={lab?.items} onLab={() => openLab()} onLabItem={(labId) => openLab(labId)} />;
 
   // المدخل لا يظهر قبل الدخول ولا فوق ما يحجب الرحلة: الموافقة الأولى أو تجديدها، الترحيب، الحضور، روابط التجربة
   const consultOn = !booting && !tryAsk && !(tryGone && !me) && consultShown(me, {

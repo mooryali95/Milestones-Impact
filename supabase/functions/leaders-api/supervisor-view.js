@@ -28,6 +28,8 @@ export const OVERVIEW_KINDS = {
   consultation: { label: ITEM_KIND_AR.consultation.name, sla: COUNT_KINDS.consultation.sla, actions: ['reassign'] },
   // توجيه الزملاء: الإجابة والتأكيد في قسمه، والنظرة تبيّن انتظاره
   guidance: { label: ITEM_KIND_AR.guidance.name, sla: COUNT_KINDS.guidance.sla, actions: [] },
+  // سؤال المشارك من الكتاب: الرد عند خبيره في «أسئلة من الكتاب»، والنظرة تبيّن انتظاره
+  book_question: { label: ITEM_KIND_AR.book_question.name, sla: COUNT_KINDS.book_question.sla, actions: [] },
   // قائمة مقيّمي 360 تنتظر الاعتماد: يوما عمل كاعتماد المسار (APPROVAL_SLA_AR)
   f360: { label: ITEM_KIND_AR.f360.name, sla: COUNT_KINDS.f360.sla, actions: ['approve', 'return'] },
 };

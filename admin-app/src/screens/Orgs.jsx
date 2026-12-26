@@ -15,7 +15,7 @@ import { keepSpot, takeSpot } from '../review-queue.js';
 import { OrgSelect } from './Participants.jsx';
 import OrgForm from './OrgForm.jsx';
 import UnifiedExport from '../UnifiedExport.jsx';
-import { CARD_FILTER_AR, CARD_STATE_AR, DOC_SUBMITTED_AR, participantsAr, trackName } from '../../../supabase/functions/leaders-api/labels.js';
+import { CARD_FILTER_AR, CARD_STATE_AR, DOC_SUBMITTED_AR, markProvisional, participantsAr, participantStatusAr, PROVISIONAL_MARK_AR, PROVISIONAL_STATUS_AR, trackName } from '../../../supabase/functions/leaders-api/labels.js';
 import CoordinatorPanel from './CoordinatorPanel.jsx';
 import OrgTeam from './OrgTeam.jsx';
 import OrgJourney from './OrgJourney.jsx';
@@ -396,7 +396,10 @@ function SponsorPanel({ o, d, canWrite, onPerson }) {
   );
 }
 
-const MEMBER_SORTS = { name: (p) => p.full_name, title: (p) => p.job_title, track: (p) => p.track, status: (p) => STATUS[p.status] || p.status, seen: (p) => p.last_login_at, joined: (p) => p.created_at };
+// من مستواه مبدئي خيار مستقل في الحالة، فلا تجمعه الشارة ولا المرشّح مع «معتمد المستوى»
+const memberStatus = (p) => (p.level_provisional && p.status === 'placed' ? 'provisional' : p.status);
+const MEMBER_STATUS = { ...STATUS, provisional: PROVISIONAL_STATUS_AR };
+const MEMBER_SORTS = { name: (p) => p.full_name, title: (p) => p.job_title, track: (p) => p.track, status: (p) => participantStatusAr(p) || p.status, seen: (p) => p.last_login_at, joined: (p) => p.created_at };
 
 function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
   const { toast, confirm } = useUI();
@@ -434,7 +437,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
   // اسم المسار بدالة trackName المشتركة (المرحلة 9)، بأسماء المسارات التي يرسلها الخادم مع كل عضو
   const tt = useMemo(() => Object.fromEntries(all.filter((p) => p.track && p.track_title).map((p) => [p.track, p.track_title])), [all]);
   const memberFields = useMemo(() => [
-    { key: 'status', label: 'الحالات', aria: 'الحالة', get: (p) => p.status, options: Object.entries(STATUS) },
+    { key: 'status', label: 'الحالات', aria: 'الحالة', get: memberStatus, options: Object.entries(all.some((p) => memberStatus(p) === 'provisional') ? MEMBER_STATUS : STATUS) },
     { key: 'track', label: 'المسارات', aria: 'المسار', get: (p) => p.track, options: [...new Set(all.map((p) => p.track).filter(Boolean))].sort().map((k) => [k, trackName(k, tt)]) },
   ], [all, tt]);
   const rows = useMemo(() => sortRows(applyFilters(all, { fields: memberFields, text: (p) => [p.full_name, p.email, p.job_title, p.track, trackName(p.track, tt)].join(' ') }, f), MEMBER_SORTS, f.sort), [all, f, memberFields, tt]);
@@ -451,7 +454,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
   const memberCols = [
     { key: 'name', label: 'الاسم', width: 26, get: (p) => p.full_name }, { key: 'email', label: 'البريد', width: 30, get: (p) => p.email, sensitive: true, contact: true },
     { key: 'phone', label: 'الجوال', width: 16, get: (p) => p.phone, sensitive: true, contact: true }, { key: 'title', label: 'المسمى', width: 22, get: (p) => p.job_title },
-    { key: 'status', label: 'الحالة', width: 18, get: (p) => STATUS[p.status] || p.status }, { key: 'track_title', label: 'المسار', width: 28, get: (p) => trackName(p.track, tt) },
+    { key: 'status', label: 'الحالة', width: 18, get: (p) => participantStatusAr(p) || p.status }, { key: 'track_title', label: 'المسار', width: 28, get: (p) => markProvisional(trackName(p.track, tt), p.level_provisional) },
     { key: 'track', label: 'رمز المسار', width: 10, get: (p) => p.track }, { key: 'approved', label: 'معتمد', width: 8, get: (p) => (p.approved ? 'نعم' : 'لا') },
     // أعمدة المبادرة من الخادم (initiativeStatusFor، قرار المالك 2026-12-02 ثم 2026-12-09): «أتمّ» المعتمدة المكتملة بكل بنودها،
     // و«نسبة الإكمال» الاكتمال لا الجاهزية (يُحسب بلا بناء حي للمعتمدة وحدها، وما سواها فارغ)، و«قُدّمت» منفصلة
@@ -517,6 +520,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
         <div className="la-org-hero-grid">
           <div><Seats org={{ ...o, seats_used: orgs.find((x) => x.id === o.id)?.seats_used ?? null }} members={all.length} /><div className="la-org-kpis">
             <span><b>{fn.pending_approval}</b>مسارات بانتظار الاعتماد</span><span title={NUMBER_DEFS.approved}><b>{fn.approved}</b>اعتُمد مسارهم</span>
+            {fn.provisional > 0 && <span><b>{fn.provisional}</b>{PROVISIONAL_STATUS_AR}</span>}
             <span><b>{fn.completed}</b>أنهوا</span><span><b>{fn.withdrawn}</b>منسحب أو موقوف</span></div></div>
           <div><Funnel f={fn} big /></div>
         </div>
@@ -540,7 +544,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
         {tracks.length ? <div className="la-pills">{tracks.map(([k, n]) => (
           <button key={k} className={`la-pill${f.track === k ? ' on' : ''}`} aria-pressed={f.track === k} title={titleOf(k)} onClick={() => setF({ track: f.track === k ? '' : k })}>
             <code>{k}</code> {titleOf(k)} <b>{n}</b></button>
-        ))}</div> : <p className="la-muted">لم يُسكَّن أحد من هذه الجهة بعد.</p>}
+        ))}</div> : <p className="la-muted">{fn.provisional > 0 ? 'لم يثبت مستوى أحد من هذه الجهة بعد.' : 'لم يُسكَّن أحد من هذه الجهة بعد.'}</p>}
       </section>
 
       <section className="la-card" id="org-members">
@@ -561,8 +565,8 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
               {canWrite && <td><input type="checkbox" aria-label={`تحديد ${p.full_name}`} checked={picked.has(p.id)} onChange={() => setPicked((s) => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })} /></td>}
               <td><button className="la-link" onClick={() => onPerson(p.id)}><b>{p.full_name}</b></button><br /><small className="la-muted" dir="ltr">{p.email}</small></td>
               <td>{p.job_title}</td>
-              <td>{p.track ? <><span className="pt-track" title={p.track}>{trackName(p.track, tt)}<span className="sr-only"> ({p.track})</span></span> {!p.approved && <small className="la-muted">مبدئي</small>}</> : <span className="la-muted">·</span>}</td>
-              <td><StatusChip status={p.status} /></td>
+              <td>{p.track ? <><span className="pt-track" title={p.track}>{trackName(p.track, tt)}<span className="sr-only"> ({p.track})</span></span> {!p.approved && <small className="la-muted">{PROVISIONAL_MARK_AR}</small>}</> : <span className="la-muted">·</span>}</td>
+              <td>{memberStatus(p) === 'provisional' ? <StatusChip status="provisional" labels={MEMBER_STATUS} /> : <StatusChip status={p.status} />}</td>
               <td>{date(p.last_login_at)}</td>
               <td>{date(p.created_at)}{p.org_via && <><br /><small className="la-muted">{VIA[p.org_via]}{p.campaign && <> · <span dir="ltr">{p.campaign}</span></>}</small></>}</td>
             </tr>

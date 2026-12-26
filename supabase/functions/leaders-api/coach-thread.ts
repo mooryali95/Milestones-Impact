@@ -36,7 +36,7 @@ export async function brief(e: any, b: Body) {
   if (!advisor && !scope.assigned.has(s.participant_id)) return { success: true, file: false, last, now: null };
   const p = must(await db.from('participants').select('*').eq('id', s.participant_id).maybeSingle()) as any;
   const j = p ? await journeyFor(p, { lite: true }) : null;
-  return { success: true, file: true, last, now: j?.approved ? briefOf(j.journey) : null };
+  return { success: true, file: true, last, now: j?.opened ? briefOf(j.journey) : null };
 }
 
 /** تأكيد الخبير (xp.coaching-mark): حضر أو لم يحضر، والخطوة مع الحضور */

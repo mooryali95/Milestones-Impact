@@ -22,7 +22,7 @@ describe('الفهرس', () => {
     expect(alertChannel('nudge', { nudge: 'off' })).toBe('email');
   });
   it('الافتراضي عند أول نشر: البريد لما ينتظر فعلًا ولما يكتبه إنسان، والإعلامات العشرة في المنصة وحدها', () => {
-    expect(ALERTS.filter((a) => a.channel === 'email').map((a) => a.key)).toEqual(['nudge', 'review-returned', 'model-returned', 'capstone-notes', 'sponsor-declined', 'observation']);
+    expect(ALERTS.filter((a) => a.channel === 'email').map((a) => a.key)).toEqual(['nudge', 'review-returned', 'model-returned', 'capstone-notes', 'sponsor-declined', 'observation', 'book-answer']);
   });
   it('اسم موروث أو موضوع مجهول: في المنصة وحدها ولا يُحفظ', () => {
     expect(alertChannel('constructor', {})).toBe('platform');

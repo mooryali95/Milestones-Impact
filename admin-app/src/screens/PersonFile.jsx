@@ -116,7 +116,7 @@ export function FileExtras({ r }) {
 // المبادرة حية (تصور 2026-11-23): الوثيقة مبنية من حالته الآن (admin.capstone، يبنيها build في capstone.ts ولو لم يسلّمها
 // ولا صف له بعد، وقراءتها لا تكتب). العنوان وحال البطاقة والوثيقة والجاهزية، ثم الفصول بحالها وآخر تعديل وملاحظة
 // المستشار، و«اقرأ الوثيقة كما هي الآن» بالقالب نفسه الذي يقرؤه المشارك والراعي
-export function InitiativePanel({ participantId, canWrite = false, onChanged }) {
+export function InitiativePanel({ participantId, canWrite = false, hidden = false, onChanged }) {
   const { toast } = useUI();
   const [d, setD] = useState(null);
   const [sub, setSub] = useState(null);
@@ -127,7 +127,7 @@ export function InitiativePanel({ participantId, canWrite = false, onChanged }) 
     return (
       <section className="la-card" aria-labelledby="pf-cap-h">
         <h3 id="pf-cap-h">المبادرة</h3>
-        <p className="pf-empty-next">{d.code === 'locked' ? 'تُفتح وثيقة المبادرة بعد اعتماد مساره. الخطوة التالية: اعتمد مساره من تبويب «القياس والأثر».' : d.message}</p>
+        <p className="pf-empty-next">{d.code === 'locked' ? 'تُفتح وثيقة المبادرة حين تُفتح رحلته. الخطوة التالية في تبويب «القياس والأثر».' : d.message}</p>
       </section>
     );
   }
@@ -161,12 +161,12 @@ export function InitiativePanel({ participantId, canWrite = false, onChanged }) 
       </div>
       {c.review_note && <p className="la-muted small">آخر ملاحظة: {c.review_note}</p>}
       {/* معيار الإطار مرة واحدة فوق الفصول لا تحت كل فصل (detail-view.js frameCriteria، قرار المالك 2026-12-06)، والتلميح على شارة المستوى باقٍ */}
-      {frameCriteria(d.sections).map((t) => <small key={t} className="la-muted cps-crit-line" style={{ display: 'block' }} data-testid="frame-criteria">{t}</small>)}
+      {!hidden && frameCriteria(d.sections).map((t) => <small key={t} className="la-muted cps-crit-line" style={{ display: 'block' }} data-testid="frame-criteria">{t}</small>)}
       <ol className="pf-chapters">{(d.sections || []).map((x) => {
         const st = chapterState(x);
         return (
           <li key={x.id} data-chapter={x.key}>
-            <span><b>{x.title}</b><ChapterLevel s={x} />{!x.complete && x.missing > 0 && <small className="la-muted"> · {x.missing} حقول ناقصة</small>}
+            <span><b>{x.title}</b>{!hidden && <ChapterLevel s={x} />}{!x.complete && x.missing > 0 && <small className="la-muted"> · {x.missing} حقول ناقصة</small>}
               {notes[x.key] && <><br /><small className="la-muted">ملاحظة المستشار: {notes[x.key]}</small></>}</span>
             <span className="pf-ch-meta">
               <span className={`la-chip ${st === 'reviewed' ? 'ok' : st === 'returned' ? 'warn' : ''}`} title={x.status ? SUBMISSION_STATUS_ADMIN[x.status] : undefined}>{CHAPTER_STATUS_AR[st]}</span>

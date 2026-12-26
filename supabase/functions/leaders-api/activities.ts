@@ -6,7 +6,7 @@
 import { sprintRule } from './sprint.js';
 import { features } from './features.ts';
 import { attendNoteMethod } from './features.js';
-import { alertOps, allFor, audit, auditMany, type AuditRow, CONFIG, db, Fail, hash, mailButton, must, randomToken, mailLater, sendMail, sessionReminderMail, WORKSHOP_CANCEL_MAIL, WORKSHOP_CHANGE_MAIL, WORKSHOP_MAIL, WORKSHOP_TRAINER_MAIL, WORKSHOP_UNDATE_MAIL, workshopCancelMail, workshopChangeMail, workshopMail, workshopTrainerMail, workshopUndateMail } from './core.ts';
+import { alertOps, allFor, audit, auditMany, type AuditRow, CONFIG, db, Fail, hash, mailButton, must, randomToken, mailLater, sendMail, sessionReminderMail, startedChapters, WORKSHOP_CANCEL_MAIL, WORKSHOP_CHANGE_MAIL, WORKSHOP_MAIL, WORKSHOP_TRAINER_MAIL, WORKSHOP_UNDATE_MAIL, workshopCancelMail, workshopChangeMail, workshopMail, workshopTrainerMail, workshopUndateMail } from './core.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
 import { counted, listed, simulated } from './counting.ts';
 import * as OB from './observations.ts';
@@ -17,7 +17,7 @@ import { bdi, icsEvent, mailShell, mailText } from '../_shared/mail.ts';
 import {
   activityFor, applyReadingPing, applyVideoPing, bookingUrl, checkinOpen, filterHandbookMd, handbookModulesFor,
   contentApplies, contentState, inProgram, instantAvailable, parseBooking, parseQrToken, pickCohort, parseRef, qrToken, qrWindow, QR_WINDOW, readingVerdict, requirementApplies,
-  verifyQrToken, verifyWebhook, VERIFIED_KINDS, videoSource, videoStatus, wordCount, modelsFor, answeredModels, approvalOf, journeyApproved,
+  verifyQrToken, verifyWebhook, VERIFIED_KINDS, videoSource, videoStatus, wordCount, modelsFor, answeredModels, approvalOf, PLACEMENT_COLS, journeyApproved,
   bySessionTime, isUndated, SESSION_TBD_AR, workshopSchedule, applyDelivery, bookingOverMax, sessionsMax, coachingStatus,
   parseScanReceipt, scanReceipt, scanReceiptExpiry, verifyScanReceipt, latinDigits, matchQrCode, qrCode, QR_CODE_DIGITS, cohortDefinitionView,
 } from './logic.js';
@@ -191,15 +191,15 @@ async function stageOpen(p: any, requirementId: string) {
 // وأزرار الرحلة في التطبيق تتبع حال المرحلة كما هي في main (participantItem)، فلا يتغير ما يراه أحد
 async function sessionOpen(p: any, requirementId: string) {
   if (!inProgram(p.status)) return false;
-  const { journey, approved } = await journeyFor(p, { lite: true });
+  const { journey, opened } = await journeyFor(p, { lite: true });
   const st = journey.find((s: any) => s.items.some((i: any) => i.id === requirementId));
-  return !!st && (approved || st.status !== 'locked');
+  return !!st && (opened || st.status !== 'locked');
 }
 
-async function levelsOf(participantId: string, approvedOnly = false) {
-  const pl = must(await db.from('placements').select('dimension, level, approved_at').eq('participant_id', participantId)) ?? [];
+async function levelsOf(participantId: string, openedOnly = false) {
+  const pl = must(await db.from('placements').select(PLACEMENT_COLS).eq('participant_id', participantId)) ?? [];
   const a = approvalOf(pl);
-  if (approvedOnly && !a.approved) throw new Fail('يُفتح هذا بعد اعتماد مسارك', 403, 'locked');
+  if (openedOnly && !a.opened) throw new Fail('يُفتح هذا بعد اعتماد مسارك', 403, 'locked');
   return a.levels as Record<string, string>;
 }
 
@@ -212,7 +212,8 @@ export async function readingPing(p: any, b: Body) {
   let words = row?.words || 0;
   if (!row) {
     const m = must(await db.from('handbook_modules').select('id, dimension, chapter_key, min_level, body_md').eq('id', id).maybeSingle());
-    if (!m || !handbookModulesFor([m], levels).length) throw new Fail('هذا الباب لا يخص مسارك', 404);
+    // وباب بدأه قبل تغير مستواه يبقى في كتابه (handbookChapter)، فتُحتسب قراءته فيه
+    if (!m || !handbookModulesFor([m], levels, await startedChapters(p.id)).length) throw new Fail('هذا الباب لا يخص مسارك', 404);
     words = wordCount(filterHandbookMd(withBridges(m), levels[m.dimension], p.work_scope, levels));
   }
   const now = new Date();
@@ -1249,20 +1250,20 @@ export async function workshopQr(b: Body) {
   };
 }
 
-// من يُتوقع حضوره (من ينطبق عليهم المتطلب بعد اعتماد مسارهم): المصدر الواحد لقائمة الحضور وشاشة الرمز وأيام بطاقة المرحلة
+// من يُتوقع حضوره (من ينطبق عليهم المتطلب بعد فتح رحلتهم): المصدر الواحد لقائمة الحضور وشاشة الرمز وأيام بطاقة المرحلة
 async function attendanceWorld(withCohorts: boolean) {
   const none = Promise.resolve({ data: [] as any[] });
   const [{ data: pl }, { data: enr }, { data: cohorts }] = await Promise.all([
     // حساب العرض معتمد آليًا وفي الدفعة المفتوحة، فكان يظهر في متوقعي الجلسات العامة: خارج المتوقعين والحاضرين (listed)
-    listed(db.from('placements').select('participant_id, dimension, level, approved_at, participants!inner(full_name, email, organization_name, organization_id, status, is_demo)'), 'participants'),
+    listed(db.from('placements').select('participant_id, dimension, level, approved_at, source, participants!inner(full_name, email, organization_name, organization_id, status, is_demo)'), 'participants'),
     withCohorts ? db.from('enrollments').select('participant_id, cohort_id, status, created_at') : none,
     withCohorts ? db.from('cohorts').select('id, organization_id, status, is_default, starts_on, created_at') : none,
   ]);
   const by: Record<string, any> = {};
   for (const x of pl || []) {
-    const e = (by[x.participant_id] ||= { id: x.participant_id, ...x.participants, levels: {}, approved: 0 });
+    const e = (by[x.participant_id] ||= { id: x.participant_id, ...x.participants, levels: {}, opened: 0 });
     e.levels[x.dimension] = x.level;
-    if (x.approved_at) e.approved++;
+    if (x.approved_at || x.source === 'provisional') e.opened++;
   }
   const memo = new Map<string, string | null>();
   // دفعة المشارك الفعلية (pickCohort) مرة واحدة لكل مشارك
@@ -1280,7 +1281,7 @@ function attendancePeople(r: any, w: Awaited<ReturnType<typeof attendanceWorld>>
   const inCohort = (e: any) => !cohortId || w.cohortOf(e) === cohortId;
   const present = Object.fromEntries((att || []).map((a: any) => [a.participant_id, a]));
   return w.people
-    .filter((e: any) => (e.approved === 3 && inProgram(e.status) && requirementApplies(r, e.levels) && inCohort(e) && !absent.has(e.id)) || (present[e.id] && (!strict || inCohort(e))))
+    .filter((e: any) => (e.opened === 3 && inProgram(e.status) && requirementApplies(r, e.levels) && inCohort(e) && !absent.has(e.id)) || (present[e.id] && (!strict || inCohort(e))))
     .map((e: any) => ({ id: e.id, full_name: e.full_name, email: e.email, organization_name: e.organization_name, attendance: present[e.id] || null }))
     .sort((x: any, y: any) => String(x.full_name).localeCompare(String(y.full_name), 'ar'));
 }

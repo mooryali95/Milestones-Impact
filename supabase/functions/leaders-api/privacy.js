@@ -8,11 +8,13 @@
 export const EXPORT_TABLES = {
   // سلسلة ملاحظات الفصل (20261216100000): رسائل موجهة إليه وردوده، بصفة الكاتب لا بريده؛ بريد الفريق ومن أغلقها محجوبان
   chapter_notes: ['author_ref', 'resolved_by'],
+  // الكتاب التفاعلي (20261225100000): تمييزه وملاحظاته ملك له كاملة، وأسئلته وردودها بلا بريد كاتب الرد
+  book_marks: [], book_questions: ['author_ref'],
   // رموز الرعاية: متى استُخدم رمز لربط المشارك بجهته (معرّف الرمز محجوب، والجهة ظاهرة في ملفه)
   sponsor_code_uses: ['code_id'],
   // صفحة القائد العامة (20261130090000): إعداداته ملك له، ومن راجعها أو أوقفها من الإدارة محجوب
   public_profiles: ['hidden_by', 'reviewed_by'],
-  enrollments: [], placements: ['admin_note'], assessments: ['retake_requested_by'], entitlements: ['granted_by', 'revoked_by'], payments: ['customer_id', 'admin_note'],
+  enrollments: [], placements: ['admin_note', 'approved_by', 'decided_by'], assessments: ['retake_requested_by'], entitlements: ['granted_by', 'revoked_by'], payments: ['customer_id', 'admin_note'],
   participant_requirements: ['reviewed_by'], participant_milestones: [], participant_stage_overrides: ['note', 'by_email'],
   // تمديد موعد مرحلة له (20261215100000): الموعد يخرج، وسبب الإدارة ومنفذه داخليان
   participant_due_extensions: ['by_email', 'note'],
@@ -55,6 +57,8 @@ export const EXPORT_TABLES = {
   participant_track_history: ['decided_by'], participant_new_items: [],
   // رابط تقويمه (رقم نسخته وآخر قراءة، والرابط لا يُخزَّن) ورأيه بعد كل سبرنت (20261223100000): ملك له
   participant_calendar_links: [], sprint_pulse: [],
+  // إثبات المستوى (20261224140000): إجاباته واعتراضه ومستواه المثبت. رأي القارئ وملاحظاته وهويته وسبب الحديث داخلية، ونتيجة قياسه في assessment_results
+  level_proofs: ['exam_level', 'sampled', 'read_level', 'read_note', 'read_by', 'talk_reason', 'talk_level', 'talk_note', 'talk_by', 'decided_by', 'objection_note', 'objection_by'],
   // تأكيد مديره لاتفاق التعلم (20261203120100): اسم المدير وبريده كما أدخلهما، ومتى أُرسل ومتى أُكّد. بصمة الرمز سرية (isSecretColumn).
   // كان غائبًا عن المخطط المرجعي حتى 2026-12-07 فلم يطلبه هذا الحارس. وإعادة التجربة (demo.ts wipe) تمحوه أيضًا لأنها تبني قائمتها من هنا
   agreement_confirmations: [],

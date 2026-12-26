@@ -13,13 +13,15 @@ import { requireWrite } from './admin.ts';
 import { ownerNoticeLater } from './notify.ts';
 import { appSettings } from './settings.ts';
 import { DOOR, rolesOf, wrongDoor } from './doors.ts';
-import { cleanExpert, cleanRating, expertFieldError, expertPublic, journeyApproved, linkAfterDecisionOk, LINK_CLOSED_AR, expertInviteHash, expertStats, sessionUnits, tallyOnce, googleIdentity, isEmail, latinDigits, MATCH_WEIGHTS, normalizeEmail, normalizePhone, OFFER_HOURS, rankExperts, ratingSummary, teamFirst, teamScoped, fallbackServes, consultOrphanReason, intendedExpert, openStuck, OFFER_TRAIL_ACTIONS, OPEN_REOFFER_MINUTES, participantRequestStatus, participantRequestHint, MIN_RATINGS, expertOwnRating, ratingDrop } from './logic.js';
+import { cleanExpert, cleanRating, expertFieldError, expertPublic, journeyApproved, linkAfterDecisionOk, LINK_CLOSED_AR, expertInviteHash, expertStats, sessionUnits, tallyOnce, googleIdentity, isEmail, latinDigits, MATCH_WEIGHTS, normalizeEmail, normalizePhone, OFFER_HOURS, rankExperts, ratingSummary, teamFirst, teamScoped, fallbackServes, consultOrphanReason, intendedExpert, openStuck, OFFER_TRAIL_ACTIONS, OPEN_REOFFER_MINUTES, PLACEMENT_COLS, participantRequestStatus, participantRequestHint, MIN_RATINGS, expertOwnRating, ratingDrop } from './logic.js';
+import { PROVISIONAL } from './level-proof.js';
+import { hiddenIds, isLevelHidden } from './level-view.ts';
 import { cohortOf } from './programs.ts';
 import { fallbackExpert } from './fallback-advisor.ts';
 import { expertList as expertGroups, groupCols } from './coaching-groups.ts';
 import { markState } from './coach-thread.js';
 import { personScopes, scopeFlag } from './person-scope.ts';
-import { CONSULT_CONTEXT, CONSULT_ROLES, DIM_AR, EXPERT_ROLE_AR, EXPERT_STATUS, expertRoleAr, LEVEL_AR, RATE_TO_EXPERT, RATE_TO_PARTICIPANT } from './labels.js';
+import { CONSULT_CONTEXT, CONSULT_ROLES, DIM_AR, EXPERT_ROLE_AR, EXPERT_STATUS, expertRoleAr, LEVEL_AR, markProvisional, RATE_TO_EXPERT, RATE_TO_PARTICIPANT } from './labels.js';
 import { applyTrack, approvalBlock, cleanCommittees, COMMITTEE_AR, committeeApplicationAr, committeeCoverage, contentApplyError, contentOnly, workUrl } from './committees.js';
 import { bookAccess } from './master-book.js';
 
@@ -330,14 +332,17 @@ export async function adminSetStatus(a: Admin, b: Body) {
 const LIVE = ['open', 'offered', 'accepted'];
 const roleAr = expertRoleAr;
 
+// المستوى بكلمته للخبير، ومعه «مبدئي» قبل أن يثبت. الترشيح يقرأ المستوى نفسه، والعرض وحده يُعلَّم أو يُحجب (hiddenIds)
+const levelWord = (x: any): string | null => (x?.level ? markProvisional((LEVEL_AR as Record<string, string>)[x.level], x.source === PROVISIONAL && !x.approved_at) : null);
+
 // ما يحتاجه المشارك: مستواه في البُعد المطلوب (من تسكينه) وقطاعه
 async function needFor(participantId: string, role: string, dimension: string | null) {
-  const p = must(await db.from('participants').select('id, full_name, email, sector, placements(dimension, level)').eq('id', participantId).maybeSingle()) as any;
+  const p = must(await db.from('participants').select(`id, full_name, email, sector, placements(${PLACEMENT_COLS})`).eq('id', participantId).maybeSingle()) as any;
   if (!p) throw new Fail('المشارك غير موجود', 404);
   if (!(EXPERT_ROLE_AR as Record<string, unknown>)[role]) throw new Fail('دور غير معروف');
   const dim = dimension && (DIM_AR as Record<string, string>)[dimension] ? dimension : null;
-  const level = dim ? (p.placements || []).find((x: any) => x.dimension === dim)?.level || null : null;
-  return { p, need: { role, dimension: dim, level, sector: p.sector || null } };
+  const place = dim ? (p.placements || []).find((x: any) => x.dimension === dim) || null : null;
+  return { p, need: { role, dimension: dim, level: place?.level || null, sector: p.sector || null }, levelAr: levelWord(place) };
 }
 
 // الخبراء بحِملهم الحالي، وهل خدموا المشارك من قبل
@@ -428,7 +433,7 @@ async function moveRequest(id: string, from: string, patch: Record<string, unkno
 async function offerNext(req: any, pick?: any, cause: 'offer_expired' | 'declined' | null = null) {
   // العرض السابق انتهى بالاعتذار أو المهلة أو التحويل: يُغلق «ينتظرك» عند من عُرض عليه (المرحلة 2ج)
   await resolveNotes(`offer:${req.id}`);
-  const { p, need } = await needFor(req.participant_id, req.role, req.dimension);
+  const { p, need, levelAr } = await needFor(req.participant_id, req.role, req.dimension);
   const list = pick ? [pick] : await candidates(need, req.participant_id, req.tried || [], String(req.manual_reason || '').startsWith(CHOSEN));
   const now = new Date();
   if (!list.length) {
@@ -454,7 +459,9 @@ async function offerNext(req: any, pick?: any, cause: 'offer_expired' | 'decline
   await audit('system', null, 'expert-request.offered', 'expert_requests', req.id, null, { expert_id: e.id, score: e.match?.total ?? null });
   // الإحالة إلى المشرف العام بسببها (orphan_reason، قيمة مغلقة من ORPHAN_REASON) في التدقيق وحده، فلا عمود جديد
   if (e.fallback) await audit('system', null, 'expert-request.fallback', 'expert_requests', req.id, null, { expert_id: e.id, orphan_reason: consultOrphanReason((req.tried || []).length, cause) });
-  const what = [roleAr(req.role), need.dimension ? (DIM_AR as Record<string, string>)[need.dimension] : null, need.level ? `مستوى ${(LEVEL_AR as Record<string, string>)[need.level]}` : null].filter(Boolean).join(' · ');
+  // من لم تُحفظ قراءة دليله لا يصل مستواه بريد الخبير
+  const shown = levelAr && !(await isLevelHidden(p.id)) ? levelAr : null;
+  const what = [roleAr(req.role), need.dimension ? (DIM_AR as Record<string, string>)[need.dimension] : null, shown ? `مستوى ${shown}` : null].filter(Boolean).join(' · ');
   // البريد يحمل الرمز الوحيد للعرض (لا يُحفظ إلا بصمته): يُنتظر حتى يُرسل أو يدخل الطابور قبل الرد، فلا يُقطع بانتهاء الطلب.
   // تعذّره لا يُفشل الإسناد: يبقى العرض في «ينتظرك» عند الخبير، وتنقله المهلة إلى التالي كما كانت
   await sendMail(e.email, `طلب خدمة: ${roleAr(req.role)}`, shell(`أهلًا ${firstName(e.full_name)}`,
@@ -618,7 +625,7 @@ export async function reassignBy(actorType: 'admin' | 'system', actor: string, b
 // ── رد الخبير برابط العرض (مفتوح، الرمز وحده هو الإذن) ──
 async function offerByToken(t: unknown) {
   if (typeof t !== 'string' || t.length < 20) throw new Fail('الرابط غير صحيح', 404);
-  const r = must(await db.from('expert_requests').select('*, experts(full_name), participants(full_name, placements(dimension, level))').eq('offer_token_hash', await hash(t)).maybeSingle()) as any;
+  const r = must(await db.from('expert_requests').select('*, experts(full_name), participants(full_name, placements(' + PLACEMENT_COLS + '))').eq('offer_token_hash', await hash(t)).maybeSingle()) as any;
   if (!r) throw new Fail('انتهى هذا العرض أو لم يعد لك', 404, 'gone');
   // العرض المقبول يعرض اسم المشارك كاملًا: يُطّلع عليه 30 يومًا بعد القرار ثم يُغلق (4.5). المنتظر تحكمه مهلته
   if (r.status !== 'offered' && !linkAfterDecisionOk(r.accepted_at || r.updated_at)) throw new Fail(LINK_CLOSED_AR, 410, 'gone');
@@ -626,12 +633,13 @@ async function offerByToken(t: unknown) {
 }
 export async function offerGet(b: Body) {
   const r = await offerByToken(b.t);
-  const lvl = r.dimension ? (r.participants?.placements || []).find((x: any) => x.dimension === r.dimension)?.level : null;
+  const lvl = r.dimension ? (r.participants?.placements || []).find((x: any) => x.dimension === r.dimension) : null;
+  const unread = !!lvl && await isLevelHidden(r.participant_id);
   return {
     success: true,
     offer: {
       status: r.status, expert: r.experts?.full_name, role: r.role, role_ar: roleAr(r.role),
-      dimension_ar: r.dimension ? (DIM_AR as Record<string, string>)[r.dimension] : null, level_ar: lvl ? (LEVEL_AR as Record<string, string>)[lvl] : null,
+      dimension_ar: r.dimension ? (DIM_AR as Record<string, string>)[r.dimension] : null, level_ar: unread ? null : levelWord(lvl), ...(unread ? { level_hidden: true } : {}),
       // قبل القبول: الاسم الأول وحده
       participant: r.status === 'accepted' ? r.participants?.full_name : firstName(r.participants?.full_name), expires_at: r.expires_at,
       note: r.note || null, context: r.manual_reason?.startsWith('اختيار المشارك') ? r.manual_reason.split(' · ')[1] || null : null,
@@ -944,7 +952,7 @@ export async function portalDashboard(e: any) {
   if (!portalWorking(e)) return { success: true, onboarding: true, switch_to, consent_needed, expert: pub };
   if (consent_needed) return { success: true, switch_to, consent_needed, expert: pub };
   const [{ data: reqs }, { data: sessions }, { data: rated }, ratings] = await Promise.all([
-    db.from('expert_requests').select('id, participant_id, role, dimension, status, expires_at, accepted_at, updated_at, participants(id, organization_id, is_demo, full_name, email, phone, job_title, organization_name, placements(dimension, level))')
+    db.from('expert_requests').select('id, participant_id, role, dimension, status, expires_at, accepted_at, updated_at, participants(id, organization_id, is_demo, full_name, email, phone, job_title, organization_name, placements(' + PLACEMENT_COLS + '))')
       .eq('expert_id', e.id).in('status', ['offered', 'accepted', 'completed']).order('updated_at', { ascending: false }).limit(200),
     // group-once: expertStats
     db.from('coaching_sessions').select(await groupCols('id, participant_id, status, starts_at, ends_at, join_url, commitment, confirmed_by, participants(full_name)')).eq('expert_id', e.id).order('starts_at', { ascending: false }).limit(500),
@@ -958,13 +966,15 @@ export async function portalDashboard(e: any) {
   // لكل من في طلباته بلا سقف، ومن لم تُقرأ رؤيته (تعذّر القراءة أو صف غائب) يُعد محجوبًا لا مفتوحًا
   const people = [...new Map((reqs || []).map((x: any) => x.participants).filter((p: any) => p?.id).map((p: any) => [p.id, p])).values()];
   const visOf = await visibilityOfMany(people).catch((err) => { console.error('expert requests visibility', err); return new Map(); });
+  const unread = await hiddenIds([...new Set((reqs || []).map((x: any) => x.participant_id).filter(Boolean))] as string[]);
   const req = (x: any) => {
     const vis = visOf.get(x.participant_id) || { asg_levels: false, asg_contact: false };
-    const lvl = x.dimension && vis.asg_levels !== false ? (x.participants?.placements || []).find((y: any) => y.dimension === x.dimension)?.level : null;
+    const lvl = x.dimension && vis.asg_levels !== false ? (x.participants?.placements || []).find((y: any) => y.dimension === x.dimension) : null;
+    const hidden = !!lvl && unread.has(x.participant_id);
     const open = x.status !== 'offered';
     return {
       id: x.id, status: x.status, role: x.role, role_ar: roleAr(x.role), dimension_ar: x.dimension ? (DIM_AR as Record<string, string>)[x.dimension] : null,
-      level_ar: lvl ? (LEVEL_AR as Record<string, string>)[lvl] : null, expires_at: x.expires_at, accepted_at: x.accepted_at,
+      level_ar: hidden ? null : levelWord(lvl), ...(hidden ? { level_hidden: true } : {}), expires_at: x.expires_at, accepted_at: x.accepted_at,
       participant: open ? { name: x.participants?.full_name, email: vis.asg_contact === false ? null : x.participants?.email, phone: vis.asg_contact === false ? null : x.participants?.phone, job_title: x.participants?.job_title, org: x.participants?.organization_name }
         : { name: firstName(x.participants?.full_name) },
       to_rate: x.status === 'completed' && !done.has(x.id),

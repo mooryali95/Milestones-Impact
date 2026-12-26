@@ -64,11 +64,12 @@ describe('صندوق «ينتظرني»', () => {
     const admin = read('supabase/functions/leaders-api/admin.ts');
     const body = admin.slice(admin.indexOf('export async function inbox('), admin.indexOf('// الملفات الخاصة (السيرة والأدلة)'));
     // الجلسة الجماعية تُقرأ من وحدتها (coaching-groups.ts: inboxRows) لأنها قراءتان بفحص جاهزية الترحيل
+    // إثبات المستوى من وحدته (level-proofs.ts: waitingRows) لأن جدوله قد لا يكون مُرحَّلًا، والخطأ يُعاد ولا يُرمى
     // بطاقة المبادرة (model_gate) بقراءتها وحدّها، فلا يزاحمها ما للقراءة ولا مهلة له (inbox_ladder_test.ts)
     expect(body).toMatch(/model_gate: .*\.eq\('learning_models\.key', CARD_KEY\)/);
     // نتيجة اللجنة المؤقتة وبلا ملخص (panel_below_quorum وpanel_no_summary) تُشتقان من قراءة الإغلاق نفسها (panel_stuck) في panelInboxSrc
     expect(body).toContain('panelInboxOf(rows.panel_volunteers_pending, rows.panel_overdue, rows.panel_stuck, name)');
-    for (const k of Object.keys(INBOX_KINDS).filter((x) => !['panel_below_quorum', 'panel_no_summary'].includes(x))) expect(body, k).toMatch(new RegExp(`\\b${k}: (?:(?:listed\\()?db\\.from\\(|groupInboxRows\\(|adminAwaitingRaters\\()`));
+    for (const k of Object.keys(INBOX_KINDS).filter((x) => !['panel_below_quorum', 'panel_no_summary'].includes(x))) expect(body, k).toMatch(new RegExp(`\\b${k}: (?:(?:listed\\()?db\\.from\\(|groupInboxRows\\(|adminAwaitingRaters\\(|proofInboxRows\\()`));
     expect(body).toContain('if (res[i].error) skipped.push(k);');
   });
 });

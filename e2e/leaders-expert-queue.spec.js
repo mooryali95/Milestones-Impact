@@ -37,7 +37,7 @@ function world(o = {}) {
     success: true, expert: { full_name: 'د. سارة الحربي', title: 'مستشارة', roles: ['advisor'], bio: 'خبرة', weekly_hours: 4, dimensions: ['impact'], levels: ['beginner'] },
     stats: { hours: 2, participants: 3, attended: 1, upcoming: 0, no_show: 0 }, rating: { count: 0, min: 5 }, criteria: {}, advisor_cohorts: [{ id: 'k1', name: 'دفعة' }], features: { hall: true },
     requests: s.requests, sessions: [], ...(s.hall === undefined ? {} : { hall_live: s.hall }),
-    ...(b.lite ? {} : { queue: queue(), preload: { reviews: h['xp.reviews'](), participants: h['xp.participants'](), peers: h['xp.peer-list'](), sus: h['xp.sus-state'](), second: h['xp.second-opinions'](), panel_calls: h['xp.panel-calls'](), panel_items: h['xp.panel-items'](), returned: h['xp.returned-mine'](), workshops: h['xp.workshops']() , ...(s.preload || {}) } }),
+    ...(b.lite ? {} : { queue: queue(), preload: { bookq: { success: true, ready: true, waiting: [], answered: [] }, reviews: h['xp.reviews'](), participants: h['xp.participants'](), peers: h['xp.peer-list'](), sus: h['xp.sus-state'](), second: h['xp.second-opinions'](), panel_calls: h['xp.panel-calls'](), panel_items: h['xp.panel-items'](), returned: h['xp.returned-mine'](), workshops: h['xp.workshops']() , ...(s.preload || {}) } }),
   });
   Object.assign(h, o.handlers || {});
   return h;

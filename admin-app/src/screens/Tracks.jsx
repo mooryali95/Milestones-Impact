@@ -6,7 +6,7 @@
 import { openFromList } from '../review-queue.js';
 import { PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useEffect, useMemo, useState } from 'react';
-import { DIM, DIM_ROMAN, DIMS, L, LVL, STATUS } from '../leaders.js';
+import { DIM, DIM_ROMAN, DIMS, L, LVL } from '../leaders.js';
 import { LVLS, ROMAN, TRACK_FIELDS, lines, shortTitle, trackKey, trackLevels } from '../methodology.js';
 import Form from '../Form.jsx';
 import Md from '../Md.jsx';
@@ -14,7 +14,7 @@ import { Spinner, useUI, useWide } from '../ui.jsx';
 import { navigate } from '../route.js';
 import { EDIT_WHERE, cardFrameworks, sameJourney } from '../track-page.js';
 import { ChapterEditor } from './Handbook.jsx';
-import { TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
+import { participantStatusAr, TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
 import { trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
 import TableWrap from '../TableWrap.jsx';
 
@@ -46,7 +46,7 @@ function Board({ tracks, onOpen }) {
       <button key={key} className={`tx-cell${x.total ? ' on' : ''}`} style={{ '--heat': heat }} onClick={() => onOpen(key)} title={t.title_ar || key}>
         <span className="tx-key">{key}</span>
         <span className="tx-title">{shortTitle(t.title_ar)}</span>
-        <span className="tx-n"><b>{x.total || 0}</b>{x.pending ? <small>{x.pending} بانتظارك</small> : x.total ? <small>{x.active || 0} معتمد</small> : null}</span>
+        <span className="tx-n"><b>{x.total || 0}</b>{x.pending ? <small>{x.pending} بانتظارك</small> : x.total ? <small>{x.active || 0} معتمد{x.provisional ? ` · ${x.provisional} مبدئي` : ''}</small> : null}</span>
       </button>
     );
   };
@@ -242,7 +242,7 @@ function Track({ k, catalog, canWrite, onBack, onPerson, onSaved }) {
             <tbody>{ps.map((p) => (
               <tr key={p.id} className="la-click" onClick={() => openMember(p.id)}>
                 <td><button className="la-link" onClick={(e) => { e.stopPropagation(); openMember(p.id); }}><b>{p.full_name}</b></button><br /><small className="la-muted" dir="ltr">{p.email}</small></td>
-                <td>{p.organization_name || ''}</td><td>{STATUS[p.status] || p.status}</td>
+                <td>{p.organization_name || ''}</td><td>{participantStatusAr({ status: p.status, level_provisional: !p.approved }) || p.status}</td>
                 <td>{p.approved ? <span className="la-chip ok">معتمد</span> : <span className="la-chip warn">مبدئي</span>}</td>
               </tr>
             ))}</tbody>

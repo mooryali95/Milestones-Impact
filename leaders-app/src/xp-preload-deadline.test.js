@@ -41,15 +41,15 @@ describe('preloadOf', () => {
 });
 
 describe('الربط', () => {
-  it('الخادم يلف أقسام اللوحة العشرة بالمهلة ويبني preload منها', () => {
+  it('الخادم يلف أقسام اللوحة الاثني عشر بالمهلة ويبني preload منها', () => {
     const src = readFileSync(join(__dirname, '../../supabase/functions/leaders-api/index.ts'), 'utf8');
-    expect((src.match(/ W\('[a-z_0-9]+', 'xp\./g) || []).length).toBe(10);
-    expect(src).toMatch(/preload: preloadOf\(\{ reviews, participants: [^,]+, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems, returned \}\)/);
+    expect((src.match(/ W\('[a-z_0-9]+', 'xp\./g) || []).length).toBe(12);
+    expect(src).toMatch(/preload: preloadOf\(\{ reviews, participants: [^,]+, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems, returned, proofs, bookq \}\)/);
   });
   it('الواجهة لا تفترض القسم المرجأ فارغًا', () => {
     const src = readFileSync(join(__dirname, 'screens/ExpertPortal.jsx'), 'utf8');
     expect(src).toMatch(/const bundled = \(k\) => \(pre\.carried \? k in pre : .*!\(pre\.deferred \|\| \[\]\)\.includes\(k\)\);/);
-    for (const k of ['panel_calls', 'panel_items', 'f360', 'workshops']) expect(src).toContain(`bundled('${k}')`);
+    for (const k of ['panel_calls', 'panel_items', 'f360', 'workshops', 'proofs']) expect(src).toContain(`bundled('${k}')`);
     expect(src).not.toMatch(/d\.preload \? \{ success: true/);
   });
 });

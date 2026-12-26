@@ -18,7 +18,7 @@ import { decisionPath } from './decision-form.js';
 import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, cohortsMany, contentLevelsFor, defaultProgramId, finalEvalOfCohort, gradingEndOf, programEndOf } from './programs.ts';
 import { capstoneEndState, finalConfig, projectShare, todayUtc } from './final.js';
 import { emailsOf } from './account-emails.ts';
-import { answeredModels, approvalOf, cardGateOf, viewTable, workMinutes, coordPermissions, coordSeesAllStates, isEmail, MIN_COHORT, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
+import { answeredModels, approvalOf, PLACEMENT_COLS, cardGateOf, viewTable, workMinutes, coordPermissions, coordSeesAllStates, isEmail, MIN_COHORT, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
 import { summaryFromCard } from './business-case.js';
 import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
@@ -61,6 +61,7 @@ import { withThreads } from './chapter-notes.ts';
 import { chapterNoteOnly } from './model-review.js';
 import { cleanReason, cohortEnded, coreBase, coreEditable, coreUpdateState, CORE_UPDATE_AR, decisionError, earlierVerify, participantView, pendingOf, pendingSent, restorePlan } from './capstone-core-update.js';
 import { orgShared } from './org-share.js';
+import { isLevelHidden } from './level-view.ts';
 import { SECOND_AR, SECOND_NOTE_MIN } from './capstone-second.js';
 import { acceptSecond, regradePatch, sponsorAcceptStep } from './capstone-second-floor.js';
 
@@ -70,10 +71,10 @@ const SPONSOR_DAYS = 21;
 const MODEL_COLS = 'id, key, dimension, sort, min_level, active, scopes, capstone_sort, title_ar, icon, summary_ar, points, fields';
 
 async function levelsOf(participantId: string) {
-  const [rows, earlier] = await Promise.all([db.from('placements').select('dimension, level, approved_at').eq('participant_id', participantId), approvalEvidence(participantId)]);
+  const [rows, earlier] = await Promise.all([db.from('placements').select(PLACEMENT_COLS).eq('participant_id', participantId), approvalEvidence(participantId)]);
   const pl = must(rows) as any[] ?? [];
   const a = approvalOf(pl, earlier);
-  return { levels: a.levels as Record<string, string>, approved: a.approved, since: a.since };
+  return { levels: a.levels as Record<string, string>, opened: a.opened, provisional: a.provisional, since: a.since };
 }
 
 // حصة مكوّن المشروع (الوثيقة) في النتيجة النهائية بالمئة، من إعداد برنامج دفعة المشارك. تعذّر القراءة: null فلا يُعرض السطر.
@@ -102,8 +103,8 @@ async function projectFinalOf(p: any, status: string | null): Promise<{ weight: 
 }
 // ── بناء الوثيقة من مصادرها ──
 async function build(p: any) {
-  const { levels, approved, since } = await levelsOf(p.id);
-  if (!approved) throw new Fail('تُفتح وثيقة مبادرتك بعد اعتماد مسارك', 403, 'locked');
+  const { levels, opened, provisional, since } = await levelsOf(p.id);
+  if (!opened) throw new Fail('تُفتح وثيقة مبادرتك بعد اعتماد مسارك', 403, 'locked');
   const scope = p.work_scope || null;
   // النماذج وحقولها بمستوى المحتوى (الموحد في الدفعة المتجانسة)، والمسار والأولوية من قياسه
   // الإعداد النافذ يُطلب مبكرًا بالتوازي ويُنتظر قبل الفصول: ترتيبها (closing_for) ومعيارها منه. لا يرمي (capstoneSettingsOf يعيد الافتراض)
@@ -162,7 +163,8 @@ async function build(p: any) {
     answers: Object.fromEntries(sections.map((s: any) => [s.model.key, s.answers])),
   });
   const ready = readiness(sections.map((s: any) => s.state), checks);
-  return { levels, content, scope, priority, weighted, project: trackProject(all, levels, scope, priority, kept, cfg), track: (track as any).data || null, capstone: (cap as any).data || null, sections, checks, readiness: ready, initiative, charter: charterAnswers, charterSub: charter ? by[charter.id] || null : null, own, cfg,
+  // provisional: مستواه مبدئي لم يُثبت، فلا يُعرض مساره في الوثيقة معتمدًا
+  return { levels, provisional, content, scope, priority, weighted, project: trackProject(all, levels, scope, priority, kept, cfg), track: (track as any).data || null, capstone: (cap as any).data || null, sections, checks, readiness: ready, initiative, charter: charterAnswers, charterSub: charter ? by[charter.id] || null : null, own, cfg,
     // معايير بلا إطار (تحت «عام») من مصدر معيار الفصول نفسه، فيقرؤها الملحق (levelsView) معه
     general_criteria: levelCriteria(GENERAL_DIM, levels, rubricDef) };
 }
@@ -286,7 +288,7 @@ export async function get(p: any) {
     // عمق كل فصل بمستوى إطاره (sections[].level)، وكثافة الصفحة بملف التعريف (spine.js densityFor)
     // البيان الواحد للمسار (track-manifest.js): منه الكثافة والعدسة في الواجهة
     track_key: trackKey(d.levels), profile: (({ profile, profile_level, priority }) => ({ key: profile, level: profile_level, dimension: priority }))(trackManifest(trackKey(d.levels), d.priority)),
-    track: d.track ? { title: d.track.title_ar, brief: d.project?.text || null, priority: d.weighted } : null,
+    track: d.track ? { title: d.track.title_ar, brief: d.project?.text || null, priority: d.weighted, ...(d.provisional ? { provisional: true } : {}) } : null,
     initiative: d.initiative,
     // اسم النسخة المؤسسية وحجمها من المسار (document-forms.js)، لزر تحميلها
     doc_form: docFormFor({ levels: d.levels, priority: d.priority || null }),
@@ -449,6 +451,13 @@ export async function changeRequestPanel(participantId: string, status: string |
 // لا يُفشل القرار، ويُسجَّل في السجل وحده. الصف مربوط بآخر نسخة يوم القرار، وهي ما قُيّم: نسخة الإرسال عند المراجعة،
 // ونسخة التحديث أو المقترح المرفوض عند قرار التحديث، والنسخة القائمة عند التظلم
 type Standard = { rubric: any[]; weighted: string | null };
+// مراسي من لم يُقرأ دليل مستواه عند غير الإدارة: المتوسط للجميع (reviewRubricFor)
+const UNREAD_LEVELS = { milestone: 'intermediate', impact: 'intermediate', leadership: 'intermediate' };
+/** المعيار كما عُرض على من قيّم: يُحفظ بمراسيه التي قرأها، لا بمراسي مستوى لم يره */
+async function shownStandard(p: any, std: Standard, as: string | null, def: any = undefined): Promise<Standard> {
+  if (as === 'admin' || as === 'super_admin' || !(await isLevelHidden(p.id))) return std;
+  return { ...std, rubric: effectiveRubric(def === undefined ? await capstoneSettingsOf(p) : def, UNREAD_LEVELS) };
+}
 async function standardOf(p: any, rubricDef: any = undefined): Promise<Standard> {
   const def = rubricDef === undefined ? await capstoneSettingsOf(p) : rubricDef;
   const { levels } = await levelsOf(p.id);
@@ -461,7 +470,7 @@ async function standardOf(p: any, rubricDef: any = undefined): Promise<Standard>
 export const assessmentStandardOf = (p: any) => standardOf(p);
 export async function recordAssessment(p: any, a: { kind: string; decision: string; scores?: any; notes?: any; note?: string | null; score?: number | null; by: string | null; as: string | null; standard?: Standard | null; rubricDef?: any; aiReview?: any; versionId?: string | null; meta?: any }) {
   try {
-    const std = a.standard || await standardOf(p, a.rubricDef);
+    const std = await shownStandard(p, a.standard || await standardOf(p, a.rubricDef), a.as, a.rubricDef);
     // خط الأساس ليس ما قُيّم في قرار المراجعة: آخر نسخة غيره (المرحلة الأولى). ونتيجة اللجنة على النسخة التي أُسندت (panel.ts closeItem)
     const { data: last } = a.versionId ? { data: [{ id: a.versionId }] } : await db.from('capstone_versions').select('id').eq('participant_id', p.id).neq('kind', 'baseline').order('version', { ascending: false }).limit(1);
     const versionId = ((last as any[]) || [])[0]?.id || null;
@@ -734,7 +743,7 @@ export async function assessBaseline(participantId: unknown, b: Body, who: { ema
   const cfg = await capstoneSettingsOf(p);
   let rubric: { scores: any; notes: any };
   try { rubric = cleanRubric(b.scores, b.notes, cfg); } catch (e) { throw new Fail((e as Error).message, 400, 'rubric'); }
-  const std = await standardOf(p, cfg);
+  const std = await shownStandard(p, await standardOf(p, cfg), who.as, cfg);
   const row = assessmentRow({ participantId: p.id, versionId: base.id, kind: 'expert', decision: 'baseline', scores: rubric.scores, notes: rubric.notes,
     note: String(b.note || '').trim().slice(0, 3000) || null, score: rubricScore(rubric.scores, std.weighted, cfg), rubric: std.rubric, weighted: std.weighted,
     scale: DOC_SCALE_ID, by: who.email, as: who.as });
@@ -768,7 +777,7 @@ export async function adminJourney(b: Body) {
   const p = await participantRow(b.participant_id);
   const [doc, cards, vs] = await Promise.all([docJourneyFor(p.id, 'staff'), cardJourneyFor(p.id), versionsOf(p.id)]);
   const journey = doc ? { ...doc, items: mergeJourney(doc.items, cards), revisions: vs ? revisionsSinceBaseline(vs) : null } : cards.length ? { items: mergeJourney([], cards), revisions: null } : doc;
-  return { success: true, journey, compare: await compareFor(p.id, b.from || null, b.to || null).catch((e) => { if (b.from && b.to) throw e; console.error('capstone compare:', e); return null; }), rubric: await reviewRubricFor(p.id).catch(() => null) };
+  return { success: true, journey, compare: await compareFor(p.id, b.from || null, b.to || null).catch((e) => { if (b.from && b.to) throw e; console.error('capstone compare:', e); return null; }), rubric: await reviewRubricFor(p.id, { staff: true }).catch(() => null) };
 }
 export async function adminBaselineAssess(a: Admin, b: Body) {
   return assessBaseline(b.participant_id, b, { email: a.email, actor: 'admin', as: 'admin' });
@@ -1223,7 +1232,7 @@ async function docOf(p: any, audience: 'participant' | 'admin' | 'sponsor' | 'or
       track_key: trackKey(d.levels), priority: d.priority || null,
       doc_form: docFormFor({ levels: d.levels, priority: d.priority || null }),
       app_url: CONFIG.appUrl,
-      track: d.track ? { title: d.track.title_ar, priority: d.weighted } : null,
+      track: d.track ? { title: d.track.title_ar, priority: d.weighted, ...(d.provisional ? { provisional: true } : {}) } : null,
       // profile: هوية المشارك (ملف تعريفه) لاسم الوثيقة المطبوعة وتلميح النوع فيها؛ لا مستوى ملخص في الوثيقة
       profile: profileKey(d.levels, d.priority), scope: d.scope, scope_title: d.scope ? (SCOPE_TITLES as Record<string, string>)[d.scope] : null,
       // مكان المبادرة من بطاقتها لا من ملف المشارك: الجهة المسجّلة في الملف راعية البرنامج، لا مالكة المبادرة (anatomy.json writing_rules)
@@ -2331,8 +2340,8 @@ export async function closingOpenings(now = Date.now()) {
   for (const p of people) {
     if (simulated(p) || p.is_test || p.status === 'suspended' || sentIds.has(p.id)) continue;
     try {
-      const { levels, approved, since } = await levelsOf(p.id);
-      if (!approved) continue;
+      const { levels, opened, since } = await levelsOf(p.id);
+      if (!opened) continue;
       const content = await contentLevelsFor(p, levels);
       const card = cardOf.get(p.id) || {};
       const end = await programEndOf(p, since, card);
@@ -3229,11 +3238,12 @@ async function releaseIfClear(p: any, cfg: any, by: string) {
   return !(await approve(p, by, ADVISOR_APPROVAL_AR, 'admin')).skipped;
 }
 
-/** معيار الوثيقة للمراجع (بوابة الخبير): معيار البرنامج أو الدفعة بمراسي مستوى المشارك */
-export async function reviewRubricFor(participantId: string) {
+/** معيار الوثيقة للمراجع (بوابة الخبير): معيار البرنامج أو الدفعة بمراسي مستوى المشارك.
+ *  ومن لم يُقرأ دليل مستواه: مراسي المتوسط للجميع، فلا يُعرف مستواه من نص المعيار. staff: الإدارة */
+export async function reviewRubricFor(participantId: string, { staff = false }: { staff?: boolean } = {}) {
   const p = await participantRow(participantId);
-  const [{ levels }, cfg] = await Promise.all([levelsOf(p.id), capstoneSettingsOf(p)]);
-  return effectiveRubric(cfg, levels).map((r: any) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: r.anchors }));
+  const [{ levels }, cfg, unread] = await Promise.all([levelsOf(p.id), capstoneSettingsOf(p), staff ? false : isLevelHidden(p.id)]);
+  return effectiveRubric(cfg, unread ? UNREAD_LEVELS : levels).map((r: any) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: r.anchors }));
 }
 /** التقدير الذاتي للمراجع الفعلي والوثيقة بانتظار قراره (المرحلة 5): مستوياته وحدها، ولا يدخل الدرجة. تعذّر القراءة: null */
 export async function selfAssessmentFor(participantId: string) {

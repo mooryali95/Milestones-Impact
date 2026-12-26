@@ -24,6 +24,7 @@ const preload = {
   sus: { success: true, ready: true, due: false, answered: false },
   second: { success: true, items: [] },
   workshops: { success: true, sessions: [] },
+  bookq: { success: true, ready: true, waiting: [], answered: [] },
 };
 
 async function mount(page, dashboard, { delay = 0 } = {}) {

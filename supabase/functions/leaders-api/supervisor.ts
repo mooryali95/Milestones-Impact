@@ -13,13 +13,15 @@ import { reviewBulkBy, reviewSubmissionBy } from './admin.ts';
 import { fallbackAdvisorId, fallbackExpert } from './fallback-advisor.ts';
 import { isCounted, listed } from './counting.ts';
 import { journeyApproved } from './logic.js';
-import { blindContent, blindReviewDoc } from './blind-doc.js';
+import { blindContent, blindReviewDoc, hideDocLevels } from './blind-doc.js';
+import { isLevelHidden } from './level-view.ts';
 import { features } from './features.ts';
 import { finalEditors } from './final.js';
 import { FINAL_GATE_COLS, finalsAwaiting } from './final-await.ts';
 import { personScopes, stampScope } from './person-scope.ts';
 import { editedBy } from './ownership.js';
 import { isGateModel } from './model-review.js';
+import { questionForScope, rootsOf } from './book-notes.ts';
 import { claimOpen, claimRows, withClaim } from './audit-claim.ts';
 import { OVERVIEW_ACTION_AR, OVERVIEW_KINDS, overviewItems, overviewOf, REMIND_ACTION, REMIND_FAILED_ACTION, REMIND_LIMIT, REMIND_WINDOW_MS, remindable, slimPeople, SUPERVISOR_ROLE_AR } from './supervisor-view.js';
 import { expertRoleAr, XP_SUP_AR } from './labels.js';
@@ -78,7 +80,7 @@ async function collect(people: any[], supervisor: boolean, viewer: { id: string;
   // التقييم الختامي المرفوع: للنطاق كله، وللخبير العادي ما ينتظر قراره وحده (finalsAwaiting)، وهو ما يعدّه رأس لوحته (team_finals في
   // xp.reviews: مستشارًا ونائبًا)، فيحبس الرأس والنظرة الشيء نفسه (المرحلة 2، الفرق الثاني). قبل الجدول أو تعذّره: لا شيء ولا تسقط النظرة
   const finIds = ids;
-  const [adv, subs, caps, cycles, peers, consults, cohorts, updates, reopens, finals, sup, where] = await Promise.all([
+  const [adv, subs, caps, cycles, peers, consults, cohorts, updates, reopens, finals, sup, where, asks] = await Promise.all([
     resolveAdvisors(people),
     sel('model_submissions', 'id, participant_id, submitted_at, review_owner, learning_models(key, title_ar)', ['submitted']),
     sel('capstones', 'participant_id, submitted_at', ['submitted']),
@@ -97,6 +99,8 @@ async function collect(people: any[], supervisor: boolean, viewer: { id: string;
     finIds.length ? fallbackExpert().catch(() => null) : null,
     // جهة كل مشارك ودفعته من المصدر نفسه لصندوق الخبير (person-scope.ts)
     personScopes(ids),
+    // سؤاله من الكتاب بانتظار خبيره (book-notes.ts). قبل ترحيله لا جدول، وتعذّره لا يسقط النظرة
+    rootsOf(ids, ['open']).catch(() => []),
   ]);
   // من أعدّ الختامي أو عدّله لا يعتمده: مراجع أو مشرف منهم لا يُسمّى صاحبه (editedBy، كصندوق الإدارة)
   const finalHolder = (r: any) => {
@@ -112,6 +116,7 @@ async function collect(people: any[], supervisor: boolean, viewer: { id: string;
     ...(finals as any[]).map((r: any) => ({ kind: 'final', id: r.participant_id, participant_id: r.participant_id, at: r.submitted_at, ...finalHolder(r) })),
     ...cycles.map((c: any) => ({ kind: 'f360', id: c.id, participant_id: c.participant_id, at: c.submitted_at })),
     ...peers.map((r: any) => ({ kind: 'guidance', id: r.id, participant_id: r.participant_id, at: r.status === 'answered' ? r.updated_at : r.created_at, sub: r.status === 'answered' ? 'إجابة تنتظر التأكيد' : 'بلا إجابة بعد' })),
+    ...asks.map((r: any) => ({ kind: 'book_question', id: r.id, participant_id: r.participant_id, at: r.updated_at || r.created_at, sub: r.chapter_title || '' })),
     // الاستشارة شأن بين المشارك وخبيرها: الخبير العادي يرى ما عُرض عليه هو وحده
     ...consults.filter((r: any) => supervisor || r.expert_id === expertId).map((r: any) => ({ kind: 'consultation', id: r.id, participant_id: r.participant_id, at: r.created_at, reviewer_id: r.status === 'unmatched' ? null : r.expert_id || null, sub: r.status === 'unmatched' ? 'بلا خبير مطابق' : r.status === 'offered' ? 'معروض على خبير' : 'يبحث عن خبير' })),
   ];
@@ -154,7 +159,7 @@ const decided = () => new Fail(XP_SUP_AR.decided, 409, 'decided');
 const outOfScope = () => new Fail(XP_SUP_AR.outOfScope, 403, 'out_of_scope');
 const onlySupervisor = async (e: any) => { if (!journeyApproved(e) || (await supervisorId(e)) !== e.id) throw new Fail(XP_SUP_AR.only, 403, 'forbidden'); };
 // جدول كل نوع: حيث المعرّف ليس معرّف المشارك نفسه
-const KIND_TABLE: Record<string, string> = { model: 'model_submissions', model_gate: 'model_submissions', f360: 'feedback_cycles', guidance: 'peer_requests', consultation: 'expert_requests' };
+const KIND_TABLE: Record<string, string> = { model: 'model_submissions', model_gate: 'model_submissions', f360: 'feedback_cycles', guidance: 'peer_requests', book_question: 'book_questions', consultation: 'expert_requests' };
 const AUDIT_ENTITY: Record<string, string> = { ...KIND_TABLE, capstone: 'capstones', core_update: 'capstones' };
 
 /** البند نفسه كما تعرضه القائمة: مشاركه في النطاق (scopeOf)، ومعلّق بالنوع نفسه (collect). ما عداه لا يُقرأ ولا يُتصرف فيه */
@@ -200,7 +205,9 @@ async function contentOf(e: any, kind: string, id: string, pid: string, blind: b
   if (kind === 'model' || kind === 'model_gate') return { type: 'submission', submission: await submission(id) };
   if (kind === 'capstone' || kind === 'core_update') {
     const C = await import('./capstone.ts');
-    const doc = await C.expertDoc(pid);
+    // المشرف العام قد يقرأ دليل المستوى: وثيقته بلا مستوى صاحبها حتى تُحفظ القراءة
+    const [raw, unread] = await Promise.all([C.expertDoc(pid), isLevelHidden(pid)]);
+    const doc = unread ? hideDocLevels(raw) : raw;
     if (blind) return { type: 'document', blind: true, doc: blindReviewDoc(doc) };
     if (kind === 'core_update') return { type: 'document', doc, core_update: await C.coreUpdateFor(pid, true) };
     const [changes, rubric, card_note, card] = await Promise.all([C.changesFor(pid), C.reviewRubricFor(pid).catch(() => null), C.cardNoteFor(pid, 'submitted').catch(() => null), C.cardStatusFor(pid).catch(() => null)]);
@@ -220,6 +227,7 @@ async function contentOf(e: any, kind: string, id: string, pid: string, blind: b
   }
   if (kind === 'f360') return { type: 'raters', raters: await (await import('./feedback360.ts')).nomineesOf(id) };
   if (kind === 'guidance') return { type: 'guidance', ...(await (await import('./peer.ts')).requestForScope(id)) };
+  if (kind === 'book_question') return { type: 'book_question', ...(await questionForScope(id)) };
   // الاستشارة شأن بين المشارك وخبيرها: دورها وحالتها ومن عُرضت عليه، بلا نصها
   const { data: r, error } = await db.from('expert_requests').select('role, status, expert_id, expires_at').eq('id', id).maybeSingle();
   if (error) busy();
@@ -232,7 +240,7 @@ export const HISTORY_ACTIONS: Record<string, string[]> = {
   model_gate: ['submission.review', 'card.reassign', 'supervisor.model_gate.reassign'], model: ['submission.review'],
   capstone: ['capstone.submit', 'capstone.return', 'capstone.withdraw', 'capstone.accept'], core_update: ['capstone.update-request', 'capstone.update-send', 'capstone.update-keep', 'capstone.accept'],
   card_reopen: ['card.reopen-request', 'card.reopen-cancel', 'card.reopen-approve', 'card.reopen-reject'], final: ['final.submit', 'final.return', 'final.withdraw', 'final.reopen'],
-  f360: ['f360.submit', 'f360.return'], guidance: ['peer.ask'], consultation: ['expert-request.offered', 'expert-request.declined', 'expert-request.expired', 'expert-request.unmatched', 'expert-request.reassign'],
+  f360: ['f360.submit', 'f360.return'], guidance: ['peer.ask'], book_question: ['book_question.ask', 'book_question.follow', 'book_question.answer'], consultation: ['expert-request.offered', 'expert-request.declined', 'expert-request.expired', 'expert-request.unmatched', 'expert-request.reassign'],
 };
 async function historyOf(kind: string, id: string) {
   const { data, error } = await db.from('audit_log').select('action, after, created_at').eq('entity_id', id).in('action', HISTORY_ACTIONS[kind] || []).order('created_at', { ascending: false }).limit(8);

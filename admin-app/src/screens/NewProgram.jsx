@@ -5,6 +5,8 @@ import { L } from '../leaders.js';
 import { useEscape, useGuardedClose } from '../ui.jsx';
 import { SPRINT_MAX } from '../../../supabase/functions/leaders-api/sprint.js';
 import { SPRINT_TEMPLATES } from '../../../supabase/functions/leaders-api/sprint-template.js';
+import { PROGRAM_QUESTIONS, templateAdvice, weeksAr, weeksOf } from '../journey-advice.js';
+import HelpChoose from './HelpChoose.jsx';
 import '../sprint-board.css';
 
 const COPY = 'copy';
@@ -43,6 +45,7 @@ export default function NewProgram({ programs, onCreated, onClose }) {
         <header><h3 id="np-h">برنامج جديد</h3><button type="button" className="sb-x" aria-label="إغلاق" onClick={close}>×</button></header>
         <div className="sb-sheet-body sb-new-form">
           <label className="sb-f" htmlFor="np-name">اسم البرنامج<input id="np-name" type="text" value={name} maxLength={120} autoFocus autoComplete="off" onChange={(e) => setName(e.target.value)} /></label>
+          <HelpChoose questions={PROGRAM_QUESTIONS} advise={templateAdvice} onUse={(x) => { setTpl(x.template); setCount(x.count); }} inUse={(x) => x.template === tpl && x.count === count} />
           <div className="sb-tpls" role="radiogroup" aria-label="القالب" onKeyDown={keys}>
             {cards.map((t) => (
               <button key={t.key} type="button" role="radio" aria-checked={tpl === t.key} tabIndex={tpl === t.key ? 0 : -1} className="sb-tpl" data-tpl={t.key} onClick={() => pick(t)}><b>{t.title}</b><small>{t.note}</small></button>
@@ -53,6 +56,7 @@ export default function NewProgram({ programs, onCreated, onClose }) {
           ) : (
             <div className="sb-step" role="group" aria-label="العدد"><span className="sb-k">عدد السبرنتات</span>
               <span className="sb-step-c"><button type="button" aria-label="أقل" disabled={count <= 1} onClick={() => setCount(count - 1)}>−</button><b aria-live="polite">{count}</b><button type="button" aria-label="أكثر" disabled={count >= SPRINT_MAX} onClick={() => setCount(count + 1)}>+</button></span>
+              <span className="hc-note">مدة التأهيل {weeksAr(weeksOf(count))}، وتغيّرها لاحقًا من اللوحة.</span>
             </div>
           )}
           {error && <div className="la-err" role="alert">{error}</div>}

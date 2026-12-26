@@ -5,7 +5,7 @@
 // الربط وحدها (ترحيل 20261201510000). الاستحقاق لا يُخزَّن: يُشتق من حالته في البرنامج وقت السؤال.
 // قبل الترحيل لا توجد الدوال: ready:false فلا يظهر معيّن البوابة لأحد ولا يفشل شيء. والحساب التجريبي خارج المنظومة.
 import { audit, CONFIG, db, Fail, hash, randomToken } from './core.ts';
-import { approvalOf, inProgram, normalizeEmail } from './logic.js';
+import { approvalOf, inProgram, normalizeEmail, PLACEMENT_COLS } from './logic.js';
 import { participantByEmail } from './account-emails.ts';
 import { listed } from './counting.ts';
 import { ecoEntitled, ecoHopOpen, ecoLinks, ecoTicketKey, ecoToolApps, ECO_CHALLENGE_RE, ECO_PROOF_RE, ECO_PROOF_TTL_MS, ECO_TICKET_RE, ECO_TOKEN_RE, ECO_VERIFIER_RE } from './eco.js';
@@ -22,11 +22,11 @@ const OFF = { success: true, ready: false, member: false };
 // الدوال الأربع تأخذ القائمة معاملًا أخيرًا قيمته هذه القائمة، ولا يمرره موزّع الأفعال (index.ts): للاختبار وحده، بلا دالة تغيّر القائمة.
 const ECO_HOP = new Set<string>();
 
-// من اعتُمد مساره وهو داخل البرنامج: قاعدة بوابة البرنامج نفسها (index.ts)، من تسكيناته لا من حالته وحدها
+// من فُتحت رحلته (معتمد المسار أو مبدئي) وهو داخل البرنامج: قاعدة بوابة البرنامج نفسها (index.ts)، من تسكيناته لا من حالته وحدها
 async function eligibleNow(p: any): Promise<boolean> {
   if (!inProgram(p.status)) return false;
-  const { data, error } = await db.from('placements').select('dimension, level, approved_at').eq('participant_id', p.id);
-  return !error && approvalOf(data || []).approved;
+  const { data, error } = await db.from('placements').select(PLACEMENT_COLS).eq('participant_id', p.id);
+  return !error && approvalOf(data || []).opened;
 }
 
 // الأدوات الممنوحة للحساب الآن من سجل المنح (eco_grants، المرحلة 6أ). قبل ترحيله لا توجد الدالة: لا منحة، والاستحقاق من البرنامج وحده

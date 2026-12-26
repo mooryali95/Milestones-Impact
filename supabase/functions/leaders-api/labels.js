@@ -23,6 +23,7 @@ export const ITEM_KIND_AR = Object.freeze({
   team: Object.freeze({ name: 'مبادرة من فريقي', short: 'فريقي', many: 'مبادرات فريقي' }),
   consultation: Object.freeze({ name: 'طلب استشارة', short: 'استشارة', many: 'استشارات' }),
   guidance: Object.freeze({ name: 'توجيه الزملاء', short: 'توجيه', many: 'طلبات الأقران' }),
+  book_question: Object.freeze({ name: 'سؤال من الكتاب', short: 'سؤال', many: 'أسئلة من الكتاب' }),
   f360: Object.freeze({ name: 'قائمة مقيّمي 360', short: 'قائمة 360', many: 'قوائم 360' }),
   second: Object.freeze({ name: 'رأي ثانٍ', short: 'رأي ثانٍ', many: 'آراء ثانية' }),
   panel: Object.freeze({ name: 'بند تحكيم', short: 'تحكيم', many: 'بنود تحكيم' }),
@@ -36,6 +37,7 @@ export const ITEM_KIND_AR = Object.freeze({
   sponsor: Object.freeze({ name: 'طلب رعاية' }),
   payment_held: Object.freeze({ name: 'دفعة معلّقة', pending: 'دفعة وصلت ولم يُفتح بها شيء' }),
   erasure: Object.freeze({ name: 'طلب حذف بيانات' }),
+  level_proof: Object.freeze({ name: 'إثبات مستوى' }),
   coaching_confirm: Object.freeze({ name: 'جلسة تنتظر التأكيد' }),
   coaching_group_confirm: Object.freeze({ name: 'جلسة جماعية تنتظر تأكيد الحضور' }),
   rater_confirm: Object.freeze({ name: 'مقيّم ينتظر التأكيد' }),
@@ -52,7 +54,7 @@ export const QUEUE_KIND_AR = Object.freeze({
   approval: 'قبول المشاركين', requirement: 'متطلبات الرحلة', model: 'نماذج للقراءة', model_gate: 'بطاقات المبادرات', capstone: 'وثائق المبادرات',
   final: 'التقييمات الختامية', core_update: 'تعديل وثائق معتمدة', card_reopen: 'تعديل بطاقات معتمدة', f360: 'قوائم مقيّمي 360',
   expert_application: 'انضمام خبراء', expert_unmatched: 'طلبات خبير بلا مطابق', expert_unoffered: 'طلبات خبير لم تُعرض على أحد',
-  sponsor: 'طلبات الرعاية', payment_held: 'دفعات معلّقة', erasure: 'طلبات حذف البيانات', coaching_confirm: 'جلسات تنتظر التأكيد', coaching_group_confirm: 'حضور الجلسات الجماعية',
+  sponsor: 'طلبات الرعاية', payment_held: 'دفعات معلّقة', erasure: 'طلبات حذف البيانات', level_proof: 'إثبات المستوى', coaching_confirm: 'جلسات تنتظر التأكيد', coaching_group_confirm: 'حضور الجلسات الجماعية',
   rater_confirm: 'مقيّمون ينتظرون التأكيد', panel_volunteers_pending: 'متطوعون للجنة التحكيم', panel_overdue: 'تحكيم تأخر عن موعده',
   panel_stuck: 'نتائج لجنة تنتظر القرار', panel_below_quorum: 'نتائج لجنة دون المطلوب', panel_no_summary: 'نتائج لجنة بلا ملخص',
 });
@@ -91,6 +93,16 @@ export const PARTICIPANT_STATUS = {
   registered: 'مسجّل', profiled: 'أكمل الملف', assessing: 'يجيب على القياس', pending_approval: 'بانتظار الاعتماد',
   placed: 'معتمد المستوى', enrolled: 'في البرنامج', completed: 'أنهى البرنامج', withdrawn: 'منسحب', suspended: 'موقوف',
 };
+// المستوى المبدئي (level-proof.js): يفتح الرحلة ولا يُقال عنه «معتمد» في شاشة ولا تصدير ولا تقرير. الصف يحمل level_provisional
+// حين يكون مستواه مبدئيًا وحده، فلا يتغير شيء لغيره
+export const PROVISIONAL_STATUS_AR = 'مستوى مبدئي';
+export const PROVISIONAL_MARK_AR = 'مبدئي';
+/** تسمية حالة المشارك كما تُعرض @param {{ status?: string, level_provisional?: boolean } | null | undefined} p @returns {string} */
+export const participantStatusAr = (p) => (p?.level_provisional && p.status === 'placed' ? PROVISIONAL_STATUS_AR : PARTICIPANT_STATUS[p?.status] || '');
+/** نص مستوى أو مسار ومعه علامته إن كان مبدئيًا @param {string} text @param {unknown} provisional */
+export const markProvisional = (text, provisional) => (text && provisional ? `${text} (${PROVISIONAL_MARK_AR})` : text);
+/** مكان المستوى والنتائج عند قارئ لم يحفظ قراءته بعد */
+export const LEVEL_HIDDEN_AR = 'يظهر بعد قراءة دليله';
 // نبرة كل حالة بجوار تسميتها (مصدر واحد): يقرؤها مكون StatusChip وحده، فلا تختار شاشة النبرة في السطر.
 // '' محايدة · warn تنتظر فعلًا · ok منجزة · bad موقوفة
 export const PARTICIPANT_STATUS_TONE = {
@@ -461,6 +473,10 @@ export const MATERIAL_CHANGE_AR = 'غرض جديد، أو فئة بيانات ج
 // (قرار المالك 2026-12-02)، فلا يُعلَّم تحديث material: true إلا بذلك الطلب، لأن material يطلب الموافقة عند الدخول.
 // النسخة تاريخ وحده (قيد consent_events.version)، ونسخة ثانية في اليوم نفسه تأخذ تاريخ اليوم التالي.
 export const POLICY_CHANGES = Object.freeze([
+  // قرار المالك 2026-12-24 (الكتاب التفاعلي): ملاحظات المشارك وأسئلته من الكتاب بيانات جديدة تُحفظ. سطر واحد مجمل، وبلا تنبيه للمشارك (material: false)
+  { version: '2026-12-24', material: false, items: Object.freeze([
+    'كتابك: نحفظ ملاحظاتك عليه ولا تُعرض لغيرك، وأسئلتك منه يقرؤها خبيرك وفريق البرنامج.',
+  ]) },
   // قرار المالك 2026-12-04 (الوثيقة الحية، المرحلة الثالثة): غرض معالجة جديد لنص وثيقة المبادرة، مقترح لمراجعها وحده. سطر واحد مجمل
   // بلا أسماء أدوات، ونسخة اليوم التالي لأن نسخة 12-04 مسجلة. بلا تنبيه للمشارك (material: false)
   { version: '2026-12-05', material: false, items: Object.freeze([
@@ -900,7 +916,11 @@ export const EXPERT_DAILY_AR = Object.freeze({
   readingNote: 'التسليم يُحتسب للمشارك فور تسليمه، فاقرأ واكتب ملاحظتك أو اطلب تعديلًا حين تراه لازمًا.',
   supervised: 'تحت إشرافك بلا محكّم',
   guidance: 'توجيه الزملاء',
+  book_question: 'أسئلة من الكتاب',
   consultation: 'طلبات الاستشارة',
+  // إثبات المستوى: لا يوقف المشارك، فلا يدخل أعداد الرأس
+  proofTitle: 'إثبات المستوى',
+  proofs: (n) => `${countAr(n, 'مشارك واحد ينتظر', 'مشاركان ينتظران', 'مشاركين ينتظرون', 'مشاركًا ينتظرون')} قراءتك أو الحديث معك. الرحلة مستمرة.`,
   people: (n) => countAr(n, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا'),
   items: (n) => countAr(n, 'بند واحد', 'بندان', 'بنود', 'بندًا'),
   open: 'افتح صندوقك',
@@ -958,7 +978,7 @@ export const XP_INBOX_AR = Object.freeze({
   all: 'الكل',
   sort: 'الترتيب',
   presetsAria: 'عروض جاهزة',
-  kind: Object.freeze({ card: ITEM_KIND_AR.model_gate.many, doc: ITEM_KIND_AR.capstone.many, final: ITEM_KIND_AR.final.many, team: ITEM_KIND_AR.team.many, reading: ITEM_KIND_AR.model.many, change: ITEM_KIND_AR.card_reopen.many, f360: ITEM_KIND_AR.f360.many, second: ITEM_KIND_AR.second.many, panel: ITEM_KIND_AR.panel.many, peer: ITEM_KIND_AR.guidance.many, offer: ITEM_KIND_AR.offer.many, rate: ITEM_KIND_AR.rate.many }),
+  kind: Object.freeze({ card: ITEM_KIND_AR.model_gate.many, doc: ITEM_KIND_AR.capstone.many, final: ITEM_KIND_AR.final.many, team: ITEM_KIND_AR.team.many, reading: ITEM_KIND_AR.model.many, change: ITEM_KIND_AR.card_reopen.many, f360: ITEM_KIND_AR.f360.many, second: ITEM_KIND_AR.second.many, panel: ITEM_KIND_AR.panel.many, peer: ITEM_KIND_AR.guidance.many, book: ITEM_KIND_AR.book_question.many, offer: ITEM_KIND_AR.offer.many, rate: ITEM_KIND_AR.rate.many }),
   changeTitle: 'طلبات تعديل وبنود في ملفات المشاركين',
   offerTitle: 'عروض الخدمة',
   offerSoonTitle: 'عروض تنتهي خلال 6 ساعات',
@@ -1147,7 +1167,7 @@ export const XP_SUP_AR = Object.freeze({
     'capstone.update-request': 'طُلب التحديث', 'capstone.update-send': 'أُرسل التحديث للقرار', 'capstone.update-keep': 'أُبقيت المعتمدة كما هي',
     'card.reopen-request': 'طُلب التعديل', 'card.reopen-cancel': 'سحب المشارك طلبه', 'card.reopen-approve': 'فُتحت البطاقة للتعديل', 'card.reopen-reject': 'أُبقيت البطاقة معتمدة',
     'final.submit': 'رُفع التقييم', 'final.return': 'أُعيد التقييم', 'final.withdraw': 'سُحب التقييم', 'final.reopen': 'أُعيد فتحه',
-    'f360.submit': 'أُرسلت القائمة', 'f360.return': 'أُعيدت القائمة', 'peer.ask': 'سُئل السؤال',
+    'f360.submit': 'أُرسلت القائمة', 'f360.return': 'أُعيدت القائمة', 'book_question.ask': 'سُئل السؤال', 'book_question.follow': 'أُتبع بمتابعة', 'book_question.answer': 'وصله رد', 'peer.ask': 'سُئل السؤال',
     'expert-request.offered': 'عُرض على خبير', 'expert-request.declined': 'اعتذر الخبير', 'expert-request.expired': 'انقضت مهلة العرض', 'expert-request.unmatched': 'لا خبير مطابق', 'expert-request.reassign': 'أُعيد الإسناد',
   }),
 });
@@ -1629,6 +1649,24 @@ export const BOOK_COUNT_AR = Object.freeze({
   parts: (n) => countAr(n, 'جزء واحد', 'جزءان', 'أجزاء', 'جزءًا'),
   tools: (n) => countAr(n, 'أداة واحدة', 'أداتان', 'أدوات', 'أداة'),
 });
+// ملف كتاب القائد الجاهز (book-file.js وBookCopy.jsx، اعتمد المالك تصوره 2026-12-24)
+// حقوق كتاب القائد: نص واحد لنسخته ملفًا ولصفحة الطباعة
+export const BOOK_RIGHTS_AR = 'هذا المحتوى ملكية فكرية لـ Milestone Impact، ومرخص لصاحب النسخة للاستخدام الشخصي فقط، ولا يُنشر ولا يُشارك مع أي طرف آخر.';
+export const BOOK_FILE_AR = Object.freeze({
+  open: 'نزّل نسختك', title: 'نسختك من الكتاب',
+  lead: 'بصورها ورسومها. ملف PDF تحتفظ به وتقرؤه بلا اتصال.', size4: 'مقاس الملف', onePart: 'اختر جزءًا واحدًا',
+  phone: 'للقراءة على الهاتف', phoneNote: 'نص كبير وصفحة بعرض الشاشة',
+  print: 'للطباعة والحاسوب', printNote: 'مقاس كتاب، وفهرس تضغطه فينقلك',
+  what: 'ما الذي تنزّله؟', whole: 'الكتاب كاملًا',
+  make: 'جهّز الملف', save: 'احفظ الملف أو شاركه', download: 'نزّل الملف', downloadAgain: 'نزّله مرة أخرى', again: 'حاول مرة أخرى', back: 'الكتاب',
+  asking: 'نطلب نسختك…', preparing: 'نجمع أبوابك…', making: 'نجهّز الملف، وقد يستغرق نصف دقيقة…', receiving: 'يصل الملف…',
+  ready: 'نسختك جاهزة', saved: 'نزل الملف على جهازك.',
+  pages: (n) => countAr(n, 'صفحة واحدة', 'صفحتان', 'صفحات', 'صفحة'), size: (mb) => `${mb} ميجابايت`,
+  rule: 'لك ثلاث نسخ جديدة في اليوم. إعادة المحاولة وتنزيل المقاس الآخر لا يُحسبان نسخة جديدة. يحمل الملف اسمك ورقم نسختك في كل صفحة.',
+  failed: 'تعذّر تجهيز الملف الآن. إعادة المحاولة لا تُحسب نسخة جديدة.', offline: 'انقطع الاتصال قبل أن يصل الملف. إعادة المحاولة لا تُحسب نسخة جديدة.',
+  printWindow: 'افتح صفحة الطباعة بدلًا منه',
+  copyOf: (name) => `نسخة ${name}`, appendix: 'الملاحق', kit: 'عدّة القائد', toolPages: 'ملحق الأدوات',
+});
 // طباعة «إجابات القياس» (AnswersPanel.jsx): ترويسة الطباعة واسم الملف وسطر المرشح النشط
 export const ANSWERS_PRINT_AR = Object.freeze({
   title: 'إجابات القياس', printed: 'تاريخ الطباعة', filtered: 'نسخة مصفّاة', dim: 'البعد',
@@ -1996,11 +2034,11 @@ export const PROGRESS_TABLE_AR = Object.freeze({
 // قاموس الأرقام الموحد (metrics.js، تصور لوحة الإدارة 2026-12-14 المرحلة 1): اسم كل رقم وتعريفه بسطر، نص واحد في كل الشاشات
 export const METRIC_AR = Object.freeze({
   registered: { name: 'المسجلون', def: 'كل مشارك مسجل بأي حالة، بلا حسابات الاختبار والعرض والحساب المدموج في غيره.' },
-  approved: { name: 'معتمدون', def: 'من اعتُمد مستواه فقُبل في البرنامج، بدأ أو لم يبدأ، وأكمل أو لم يكمل، بلا الموقوفين والمنسحبين.' },
-  started: { name: 'بدؤوا', def: 'معتمدون لهم إلحاق في دفعة بدأت، أو أتموا البرنامج.' },
-  in_program: { name: 'في البرنامج', def: 'معتمدون لم تُسجَّل لهم حالة «أنهى البرنامج» ولم ينسحبوا ولم يوقفوا، بدأت دفعتهم أو لم تبدأ. هو مرشح «في البرنامج» في المشاركين.' },
+  approved: { name: 'معتمدون', def: 'من اعتُمد مستواه فقُبل في البرنامج، بدأ أو لم يبدأ، وأكمل أو لم يكمل، بلا الموقوفين والمنسحبين. من مستواه مبدئي لا يُعد هنا حتى يثبت.' },
+  started: { name: 'بدؤوا', def: 'من فُتح له البرنامج بمستوى معتمد أو مبدئي وله إلحاق في دفعة بدأت، أو أتم البرنامج.' },
+  in_program: { name: 'في البرنامج', def: 'من فُتح لهم البرنامج بمستوى معتمد أو مبدئي ولم تُسجَّل لهم حالة «أنهى البرنامج» ولم ينسحبوا ولم يوقفوا، بدأت دفعتهم أو لم تبدأ. هو مرشح «في البرنامج» في المشاركين.' },
   awaiting_approval: { name: 'بانتظار اعتماد القبول', def: 'أنهوا القياس القبلي وينتظرون اعتماد مستواهم من الإدارة.' },
-  awaiting_admin: { name: 'بانتظار قرار إداري', def: 'بانتظار اعتماد القبول، ومعهم من اعتُمد ولم تبدأ دفعته بعد (ينتظر إلحاقًا أو بدء دفعة). يحوي «بانتظار اعتماد القبول».' },
+  awaiting_admin: { name: 'بانتظار قرار إداري', def: 'بانتظار اعتماد القبول، ومعهم من فُتح له البرنامج ولم تبدأ دفعته بعد (ينتظر إلحاقًا أو بدء دفعة). يحوي «بانتظار اعتماد القبول».' },
 });
 export const METRICS_GLOSSARY_AR = Object.freeze({
   title: 'تعريفات الأرقام',
@@ -2272,7 +2310,7 @@ export const JOURNEY_LEDGER_AR = Object.freeze({
     req: Object.freeze({ approved: (t) => `اعتُمد بند «${t}»`, returned: (t) => `أُعيد بند «${t}»`, missing: (t) => `أُلغي اعتماد بند «${t}»` }),
     override: (action, stage) => `${({ open: 'فُتحت له مرحلة', complete: 'اعتُمد اكتمال مرحلة', skip: 'أُعفي من مرحلة', include: 'أُضيفت لرحلته', exclude: 'أُزيلت من رحلته' })[action] || 'تدخّل في مرحلة'} «${stage}»`,
   }),
-  milestone: Object.freeze({ assessment: 'سلّم القياس المبدئي', placement: 'اعتُمد مستواه' }),
+  milestone: Object.freeze({ assessment: 'سلّم القياس المبدئي', placement: 'اعتُمد مستواه', opened: 'بدأ رحلته بمستوى مبدئي', confirmed: 'ثبت مستواه في الأطر الثلاثة' }),
 });
 
 // لحظة حدث وقع تُعرض بتوقيت المشاهد، وهذا تلميحها بتوقيت الرياض إن اختلفت منطقته (admin-app/src/dates.js localMoment)
@@ -2429,6 +2467,41 @@ export const CHAPTER_THREAD_AR = Object.freeze({
   // محايد: الملاحظة قد تكون من فريق البرنامج لا من المستشار
   notifySubject: (name) => `رد ${name || 'مشاركك'} على ملاحظة في فصل من وثيقة مبادرته`,
   notifyBody: (name, title) => `رد ${name || 'مشاركك'} على ملاحظة في فصل «${title || 'من وثيقة المبادرة'}». تجد الرد تحت الملاحظة حين تفتح تسليم هذا الفصل في المراجعات.`,
+});
+
+// الكتاب التفاعلي (اعتماد المالك 2026-12-24): التمييز والملاحظة وسؤال الخبير من موضعه، وصفحة الخبير «أسئلة من الكتاب»
+export const BOOK_NOTES_AR = Object.freeze({
+  menu: 'ما الذي تريده من هذا المقطع؟',
+  mark: 'ميّز', unmark: 'أزل التمييز', note: 'اكتب ملاحظة', noteShort: 'ملاحظة', ask: 'اسأل خبيرك',
+  hint: 'اضغط أي فقرة لتميّزها أو تكتب عليها أو تسأل خبيرك عنها.',
+  noteTitle: 'ملاحظتك', notePh: 'اكتب ما تريد أن تتذكره من هذا المقطع', notePrivate: 'لك وحدك، لا يراها أحد غيرك.',
+  save: 'احفظ الملاحظة', remove: 'احذفها', removeAsk: 'تُحذف هذه الملاحظة ولا تعود. متابعة؟',
+  askTitle: 'سؤالك لخبيرك', askPh: 'اكتب سؤالك', send: 'أرسل السؤال', keep: 'احفظه لي فقط', whoReads: 'يقرؤه خبيرك مع هذا المقطع، ويتابعه فريق البرنامج.',
+  starters: Object.freeze(['أعطني مثالًا من واقع عملي', 'كيف أطبق هذا في مبادرتي؟']),
+  replied: 'رد خبيرك وصل', waitingTitle: 'سؤالك عند خبيرك', closedTitle: 'سؤالك وجوابه', yourQuestion: 'سؤالك', yourFollow: 'متابعتك', expert: 'خبيرك', byExpert: (name) => (name ? `${name}، خبيرك` : 'خبيرك'),
+  gotIt: 'وصلني الجواب', follow: 'اسأل متابعة', followPh: 'ما الذي بقي غير واضح؟', sendFollow: 'أرسل المتابعة', session: 'اطلب جلسة', close: 'أغلق', askAgain: 'اسأل سؤالًا جديدًا', edit: 'عدّلها',
+  title: 'ملاحظاتي', intro: 'كل ما ميّزته وكتبته وسألت عنه في كتابك', find: 'ابحث فيها', findPh: 'كلمة من ملاحظاتك', file: 'نزّلها ملفًا', filing: 'نجهّز الملف…',
+  filter: Object.freeze({ all: 'الكل', ask: 'أسئلتي', note: 'ملاحظات', mark: 'مميّز' }),
+  state: Object.freeze({ new: 'رد جديد', open: 'بانتظار الرد', answered: 'أجابك خبيرك', closed: 'وصلك الجواب', mine: 'لك وحدك' }),
+  openPlace: 'افتح موضعه في الكتاب', lost: 'تغيّر نص هذا الموضع في الكتاب، وبقي ما كتبته كما هو.', goneChapter: 'هذا الباب لم يعد في كتابك، وبقي ما كتبته كما هو.',
+  none: 'لم تكتب في كتابك بعد', noneHint: 'افتح أي باب واضغط فقرة: تميّزها، أو تكتب عليها، أو تسأل خبيرك عنها.', noneFound: 'لا شيء بهذه الكلمة.', pick: 'اختر واحدة لتقرأها كاملة.', back: 'كتابي',
+  marked: 'مُيّز المقطع', unmarked: 'أُزيل التمييز', saved: 'حُفظت ملاحظتك', removed: 'حُذفت', sent: 'وصل سؤالك إلى خبيرك', closedOk: 'أُغلق السؤال، ويبقى جوابه في ملاحظاتك',
+  mailSubject: 'وصل رد خبيرك على سؤالك من الكتاب', mailText: (name, title) => `أجاب ${name || 'خبيرك'} عن سؤالك في باب «${title}». تجد الجواب بجانب المقطع في كتابك.`, mailButton: 'اقرأ الجواب',
+  xpSubject: (name) => `سؤال من الكتاب: ${name || 'أحد مشاركيك'}`, xpText: (name, title) => `سأل ${name || 'أحد مشاركيك'} عن مقطع في باب «${title}»، وينتظر جوابك.`, xpButton: 'افتح السؤال',
+  error: Object.freeze({
+    empty: 'اكتب النص أولًا', tooLong: 'النص أطول من المسموح', anchor: 'اختر المقطع من الكتاب مرة أخرى', unavailable: 'الملاحظات والأسئلة غير متاحة الآن', busy: 'تعذّر الحفظ الآن، حاول بعد قليل',
+    notFound: 'لم نجد هذا البند', closed: 'هذا السؤال مغلق. اسأل سؤالًا جديدًا من موضعه', waiting: 'سؤالك عند خبيرك. تكتب متابعتك بعد أن يصلك رده',
+    tooManyOpen: 'لديك عشرة أسئلة تنتظر الرد. أرسل الجديد بعد أن يصلك رد على أحدها', rate: 'أرسلت رسائل كثيرة في وقت قصير، انتظر قليلًا', cap: 'بلغت الحد الأعلى من الملاحظات. احذف ما لا تحتاجه منها',
+    noExpert: 'لم يُعيَّن خبيرك بعد. احفظ سؤالك لك، وأرسله حين يُعيَّن', chapter: 'هذا الباب ليس في كتابك',
+  }),
+  // صفحة الخبير
+  xp: Object.freeze({
+    title: 'أسئلة من الكتاب', waiting: 'بانتظار ردك', answered: 'أجبت', none: 'لا أسئلة تنتظر ردك', noneAnswered: 'لم تجب عن سؤال بعد',
+    lead: (n, since) => `${countAr(n, 'سؤال واحد ينتظر', 'سؤالان ينتظران', 'أسئلة تنتظر', 'سؤالًا تنتظر')} ردك${since ? `، ${n > 1 ? 'أقدمها ' : ''}${since}` : ''}`,
+    from: (chapter) => `من باب ${chapter}`, question: 'السؤال', followed: 'متابعته', you: 'ردك', other: 'رد خبير آخر', replyPh: 'اكتب ردك', send: 'أرسل الرد', whole: 'اقرأ الموضع كاملًا', fold: 'أخفِ الموضع', more: 'أضف إلى ردك', loading: 'نفتح الموضع…', noPlace: 'تغيّر هذا الموضع في الكتاب. المقطع الذي سُئل عنه محفوظ كما هو.',
+    all: (n) => `اعرضها كلها (${n})`, loadFailed: 'تعذّر عرض أسئلة الكتاب.', leave: 'في الصفحة رد لم يُرسل. الخروج يتركه.', leaveOk: 'اخرج بلا إرسال', stay: 'ابقَ',
+    invite: 'ادعُ إلى جلسة', inviteText: 'أقترح أن نناقش هذا في جلسة قصيرة. اطلب موعدها من زر «اطلب جلسة» تحت هذا الرد.', sent: 'وصل ردك إلى صاحب السؤال', open: 'اقرأ ورد', closed: 'أغلق صاحب السؤال هذا السؤال', pick: 'اختر سؤالًا لتقرأه وترد عليه.',
+  }),
 });
 
 // المرحلة 6 من صفحة المبادرة: خطوات «مسار المبادرة» تفاعلية. اللوح يعرض التفاصيل ويقود إلى الإجراء القائم في الصفحة نفسها، ولا يكرره

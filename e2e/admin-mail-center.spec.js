@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
 const series = Array.from({ length: 14 }, (_, i) => ({ day: `2026-11-${String(i + 1).padStart(2, '0')}`, sent: i, blocked: i === 13 ? 2 : 0, failed: 0 }));
+const HOOK = { hook: false, secret: 'LEADERS_RESEND_WEBHOOK_SECRET', url: 'https://p.supabase.co/functions/v1/leaders-hooks?p=resend', events: ['email.delivered', 'email.bounced', 'email.complained', 'email.suppressed', 'email.delivery_delayed', 'email.failed'], last_at: null };
 const center = (over = {}) => ({
   success: true, counter_ok: true, budget: { cap: 80, sent: 46, remaining: 34, pct: 58, codes: 6, nonCode: 40, nonCodeLimit: 40, nonCodeLeft: 0, state: 'share' },
   budget_ar: 'حصة الإشعارات انتهت: رموز الدخول وحدها تخرج، والإشعارات تنتظر في الصندوق', next_free_at: null,
@@ -10,7 +11,7 @@ const center = (over = {}) => ({
   queue: [{ id: 'q1', created_at: '2026-11-14T08:00:00Z', kind: 'notify', to_email: 's@x.com', subject: 'موعد جلستك غدًا', attempts: 0, state: 'waiting', eta: '2099-12-20T05:17:00Z', eta_expires: false }],
   lost: [{ id: 9, at: '2026-11-14T08:00:00Z', kind: 'notify', source: 'leaders-api', status: 'blocked', subject: 'موعد جلستك غدًا', to_domain: 'x.com' }],
   provider: { readable: true, reason: null, domains: [{ name: 'sunkvalue.com', status: 'verified', sender: true }], quota: {}, usage: null },
-  retention_days: 180, traceable: true, alert_channel: false, ...over,
+  delivery: HOOK, retention_days: 180, traceable: true, alert_channel: false, ...over,
 });
 const trace = {
   success: true, email: 's@x.com', traceable: true, delivery_readable: true,
@@ -152,7 +153,16 @@ test('العناوين المرتدة: لا عنوان، وقبل الترحيل
   await setup(page, 'super_admin', { bounced: { ready: false, items: [] } }, '/lost');
   await expect(page.locator('[data-section="bounced"]')).toContainText('بعد تطبيق ترحيل');
   await setup(page, 'super_admin', { bounced: { ready: true, items: [] }, provider: { readable: false, reason: 'للإرسال وحده', domains: [], quota: {}, usage: null } }, '/lost');
-  await expect(page.locator('[data-section="bounced"]')).toContainText('لا يقرأ حالة التسليم');
+  const box = page.locator('[data-section="bounced"]');
+  await expect(box).toContainText('لم تُفعَّل');
+  await box.getByText('كيف تُفعَّل؟').click();
+  await expect(box.getByText('LEADERS_RESEND_WEBHOOK_SECRET')).toBeVisible();
+  await expect(box.getByText('https://p.supabase.co/functions/v1/leaders-hooks?p=resend')).toBeVisible();
+  if (process.env.SHOT) await box.screenshot({ path: `${process.env.SHOT}/hook-off.png` });
+  // بعد تفعيل الإشعار الفوري، والمفتاح للإرسال وحده
+  await setup(page, 'super_admin', { bounced: { ready: true, items: [] }, provider: { readable: false, reason: 'للإرسال وحده', domains: [], quota: {}, usage: null }, delivery: { ...HOOK, hook: true, last_at: '2026-12-24T09:00:00Z' } }, '/lost');
+  await expect(box).toContainText('لا عنوان مرتد');
+  await expect(box).toContainText('آخر حالة وصلت');
 });
 
 // المشهد يقول ما يحتاج إصلاحًا: المرتد وما تعذّر إرساله، وزره الذهبي يفتح «لم تصل»، ولا يُعد المنتظر دوره منه

@@ -16,18 +16,18 @@ export const LEADERS_READS = new Set([
   // تذكرة PDF: تُصدر توقيعًا مؤقتًا ولا تكتب شيئًا (الجلسة تُفحص داخلها)
   'pdf.ticket',
   // المشارك. me يحمل الرئيسية كلها في الإقلاع (with_home)، وهو الطلب الذي صُمم له هذا كله
-  'me', 'me.calendar-link', 'sprint.pulse', 'sus.state', 'eco.from.me', 'org.logo', 'me.privacy', 'guide.state', 'pay.access', 'org.visibility', 'ratings.pending', 'katon.mine',
-  'hall.state', 'peer.list', 'sessions.list', 'passkey.list', 'handbook.toc', 'sprint.time', 'models.list', 'models.get', 'lab.list', 'achievements',
+  'me', 'me.calendar-link', 'proof.mine', 'sprint.pulse', 'sus.state', 'eco.from.me', 'org.logo', 'me.privacy', 'guide.state', 'pay.access', 'org.visibility', 'ratings.pending', 'katon.mine',
+  'hall.state', 'peer.list', 'sessions.list', 'passkey.list', 'handbook.toc', 'book.notes', 'sprint.time', 'models.list', 'models.get', 'lab.list', 'achievements',
   'impact.mine', 'f360.mine', 'capstone.get', 'capstone.shares', 'capstone.doc', 'capstone.journey', 'tracking.get',
   // الخبير
-  'xp.dashboard', 'xp.reviews', 'xp.participants', 'xp.queue', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops', 'xp.coaching-group', 'xp.session-brief', 'xp.nudge-preview', 'xp.nudge-ledger', 'xp.capstone-journey', 'xp.second-opinions', 'xp.overview', 'xp.overview-reassign-options',
+  'xp.dashboard', 'xp.questions', 'xp.question-place', 'xp.proofs', 'xp.reviews', 'xp.participants', 'xp.queue', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops', 'xp.coaching-group', 'xp.session-brief', 'xp.nudge-preview', 'xp.nudge-ledger', 'xp.capstone-journey', 'xp.second-opinions', 'xp.overview', 'xp.overview-reassign-options',
   // المنسق
   'coord.dashboard', 'coord.sus-state', 'coord.nudge-preview', 'coord.scorecard',
 ]);
 
 // أفعال الإدارة في leaders-api للقراءة وحدها: تُفتح لكل أدوار اللوحة بما فيها «عرض فقط» (المصدر الذي كان في
 // authz-actions.test.js، ويحرس هناك أن كل فعل إدارة غيرها يفحص صلاحية الكتابة)
-export const LEADERS_ADMIN_READS = new Set(['calendar-link', 'panel-get', 'panel-item', 'journey-controls', 'docs-template', 'health', 'participant-emails', 'platform-health', 'inbox', 'today', 'insight', 'scorecard', 'expert-backlog', 'changes', 'mail-gallery', 'mail-journey', 'broadcast-options', 'broadcast-preview', 'broadcast-log', 'visits', 'trends', 'item-analysis', 'overview', 'participants', 'employer-gaps', 'participant', 'participant-timeline', 'peer', 'reviews',
+export const LEADERS_ADMIN_READS = new Set(['calendar-link', 'proofs', 'level-opening', 'panel-get', 'panel-item', 'journey-controls', 'docs-template', 'health', 'participant-emails', 'platform-health', 'inbox', 'today', 'insight', 'scorecard', 'expert-backlog', 'changes', 'mail-gallery', 'mail-journey', 'broadcast-options', 'broadcast-preview', 'broadcast-log', 'visits', 'trends', 'item-analysis', 'overview', 'participants', 'employer-gaps', 'participant', 'participant-timeline', 'peer', 'reviews',
   'participant-impact', 'sus', 'erasures', 'erasure-get', 'catalog', 'nudge-preview', 'nudge-ledger', 'nudge-report', 'track', 'orgs', 'org', 'sponsor-codes', 'org-intake', 'org-impact', 'org-finance', 'coordinator', 'coordinator-preview', 'org-journey', 'cohort-journey', 'book-preview',
   'submissions', 'submission', 'lab', 'lab-preview', 'lab-cards', 'certificates', 'certificate', 'public-profiles', 'cert-preview', 'cert-settings', 'activities', 'workshop-qr', 'workshop-attendance', 'cohort-workshops', 'days-grid', 'coaching-groups', 'coaching-group-preview', 'coaching-group-candidates', 'impact', 'raters-awaiting',
   'curriculum', 'programs', 'payments', 'payment', 'sponsor-requests', 'experts', 'expert', 'expert-match', 'expert-requests', 'expert-reassign-options', 'program', 'program-effect', 'sprint-board', 'capstone-settings', 'cohort-pass', 'program-compare', 'milestones', 'cohort-definition',
