@@ -159,6 +159,11 @@
 .psn .pf-menu { border-radius: 0; }
 /* حال البطاقة والوثيقة في شريط المسار وحده، فيُقرأ بحجم نص الصفحة */
 .psn-pg :is(.ist-tracks, .ist-compact .ist-step) { font-size: var(--fs-sm); }
+@media (max-width: 640px) {
+  /* النقطة فوق تسميتها، فتسع الشاشة الخطوات الخمس كلها */
+  .psn-pg .ist-compact { grid-auto-columns: minmax(0, auto); }
+  .psn-pg .ist-compact .ist-step { flex-direction: column; align-items: flex-start; padding-inline: 0; }
+}
 /* التقييم الختامي: التسمية فوق حقلها، وحقل التعديل يسع «بلا تعديل» */
 .psn-pg .la-adj-row { gap: var(--s4) var(--s6); }
 .psn-pg .la-adj-row .field { display: grid; gap: var(--s1); align-content: start; min-inline-size: 0; }

@@ -175,7 +175,8 @@ describe('الرؤية الشاملة', () => {
   });
   it('الأرقام روابط إلى أصحابها، ومن ينتظر فوق أعمدته', async () => {
     await show(screen());
-    expect(host.querySelectorAll('.stat-value a')).toHaveLength(4);
+    // النسبة رقم بلا قائمة تطابقه، فلا رابط لها
+    expect(host.querySelectorAll('.stat-value a')).toHaveLength(3);
     const admin = host.querySelector('[data-metric="awaiting_admin"]');
     expect(admin.querySelectorAll('.stat-sub a')).toHaveLength(2);
     const heads = [...host.querySelectorAll('.ins-groups th')];

@@ -1525,7 +1525,7 @@ a.mx-stat:hover { box-shadow: 0 4px 16px rgba(var(--rgb-061e2c), 0.06); }
 a.mx-stat:focus-visible, .mx-track:focus-visible, .mx-row-link:focus-visible { outline: 2px solid var(--petrol-s-edge); outline-offset: 2px; }
 /* الصفر خافت بتباين لا يقل عن 4.5:1 (لون الحبر الفاتح نفسه لا لون الخطوط) */
 .mx-stat.is-zero .stat-value { color: var(--ink-light); font-weight: 500; }
-.mx-num { font-variant-numeric: tabular-nums; }
+.mx-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mx-att-sum { font-weight: 600; margin-bottom: 8px; }
 .mx-att-g { font-size: .9rem; margin: 14px 0 6px; }
 .mx-att-sub { font-size: .8rem; color: var(--ink-mid); margin: 10px 0 4px; font-weight: 600; }
