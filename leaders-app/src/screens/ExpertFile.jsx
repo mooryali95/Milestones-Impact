@@ -153,7 +153,7 @@ export function FileModels({ pid, models }) {
       const r = got[m.id], isOpen = open === m.id;
       return (
         <li key={m.id}>
-          <button type="button" className="xf-model-head" data-waiting={m.status === 'submitted' || undefined} aria-expanded={isOpen} aria-controls={`xf-model-${m.id}`} onClick={() => toggle(m)}>
+          <button type="button" className="xf-model-head" data-waiting={m.status === 'submitted' ? (m.gate ? 'card' : 'submissions') : undefined} aria-expanded={isOpen} aria-controls={`xf-model-${m.id}`} onClick={() => toggle(m)}>
             <span className="grow">{m.title}</span><small className="muted">{m.status_ar}{m.rating ? ` (${rubricLevelAr(m.rating)})` : ''}{m.submitted_at ? ` · ${day(m.submitted_at)}` : ''}</small><span aria-hidden="true">{isOpen ? '▴' : '▾'}</span>
           </button>
           {isOpen && (
@@ -448,13 +448,25 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
   // بعد الرسم: ما فتحه الضغط (نموذج القرار أو المعيار) صار في الصفحة، فيُمرَّر إليه ويأخذ أول فعل فيه التركيز
   useEffect(() => {
     if (!jump) return;
-    const box = root.current?.querySelector(`[data-need-at="${jump.at}"]`);
-    const el = (jump.sel && box?.querySelector(jump.sel)) || box;
-    if (!el) return;
-    if (jump.press && el.getAttribute('aria-expanded') === 'false') el.click();
-    el.scrollIntoView?.({ block: jump.sel ? 'center' : 'start' });
-    const to = el.matches('button') ? el : el.querySelector('button:not(:disabled), select, textarea, input, summary');
-    to?.focus?.({ preventScroll: true });
+    const go = () => {
+      const box = root.current?.querySelector(`[data-need-at="${jump.at}"]`);
+      if (!box) return false;
+      const el = (jump.sel && box.querySelector(jump.sel)) || box;
+      const head = el.matches('.xf-model-head');
+      if (head && el.getAttribute('aria-expanded') === 'false') el.click();
+      // المعيار نموذج أطول من الشاشة: يُمرَّر إلى رأس مَعلمه، فلا يقع اسمه وأول حقوله تحت الشريط العلوي
+      (el.closest('.ms-list > li') || el).scrollIntoView?.({ block: head ? 'center' : 'start' });
+      const to = head ? el : el.querySelector('button:not(:disabled), select, textarea, input, summary');
+      to?.focus?.({ preventScroll: true });
+      return true;
+    };
+    if (go() || !root.current) return undefined;
+    // قسم يقرأ حاله بطلب مستقل (تحديث الوثيقة، تعديل البطاقة) قد لا يكون رُسم بعد: يُنتظر لحظات ثم يُترك
+    const seen = new MutationObserver(() => { if (go()) stop(); });
+    const timer = setTimeout(() => stop(), 5000);
+    const stop = () => { clearTimeout(timer); seen.disconnect(); };
+    seen.observe(root.current, { childList: true, subtree: true });
+    return stop;
   }, [jump]);
   const load = useCallback(() => xpCall('xp.participant', { id }).then(setD), [id]);
   useEffect(() => { load(); }, [load]);
@@ -473,7 +485,7 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
         <span className="chip gold">نائب قائد فريق دفعته</span>
       </section>
       {/* تحديث الوثيقة المعتمدة لمن يقرّرها بفريق الدفعة (المرحلة أ من إعادة الفتح): الخادم لا يرسل الحالة إلا له */}
-      {d.capstone?.status === 'approved' && <section className="card stack"><CoreUpdateReview pid={p.id} /></section>}
+      {d.capstone?.status === 'approved' && <section className="card stack"><CoreUpdateReview pid={p.id} onDone={changed} /></section>}
       {d.card_reopen_pending && <CardReopenReview pid={p.id} onDone={changed} />}
       {/* المحرَّر بحق الخادم can.final_edit وحده: بلا مفتاح adv_final_edit يصل الملخص فيُعرض للقراءة */}
       {d.final_decider && <FinalEval pid={p.id} f={d.final} advisor={!!d.can?.final_edit} reload={changed} />}
@@ -492,15 +504,16 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
     if (r.success) { setRub(null); changed(); }
   };
   const goNeed = (key) => {
-    // بطاقة المبادرة تُقرَّر في صفحتها، والملف يعرضها للقراءة
-    const card = key === 'card' ? d.models.find((m) => m.gate && m.status === 'submitted') : null;
+    // بطاقة المبادرة يقرّرها مستشار الدفعة في صفحتها، ولغيره تُفتح هنا للقراءة
+    const card = key === 'card' && advisor ? d.models.find((m) => m.gate && m.status === 'submitted') : null;
     if (card && onCard) return onCard(card.id);
     if (key === 'capstone') setCapOpen(true);
     const m = key === 'rubric' && advisor ? d.milestones.find((x) => x.done && !Object.keys(x.scores || {}).length) : null;
     if (m) setRub(m.id);
-    const models = NEED_AT[key] === 'models';
-    setJump({ at: NEED_AT[key], sel: models ? '[data-waiting]' : m ? '.xf-rubric' : null, press: models });
+    setJump({ at: NEED_AT[key], sel: NEED_AT[key] === 'models' ? `[data-waiting="${key}"]` : m ? '.xf-rubric' : null });
   };
+  // رابط حين يكون لموضعه ما يُعرض لهذا الناظر: التسليمات قد يحجبها إعداد البرنامج، والوثيقة لمستشاره وحده
+  const canGo = (key) => !!NEED_AT[key] && (NEED_AT[key] !== 'models' || d.models.length > 0) && (key !== 'capstone' || (advisor && d.capstone?.status === 'submitted'));
   return (
     <div className="page wide stack xf" ref={root}>
       <button className="link small" onClick={onBack}>{backLabel}</button>
@@ -513,7 +526,7 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
         </div>
         <div className="xf-needs" aria-label="المطلوب منك الآن">
           <b>المطلوب منك الآن</b>
-          {d.needs.length ? <ul>{d.needs.map((n) => { const text = n.gate ? <b>{n.text}</b> : n.text; return <li key={n.key}>{NEED_AT[n.key] ? <button type="button" className="xf-need" data-need={n.key} onClick={() => goNeed(n.key)}>{text}</button> : text}</li>; })}</ul> : <p className="muted small">لا شيء ينتظرك الآن.</p>}
+          {d.needs.length ? <ul>{d.needs.map((n) => { const text = n.gate ? <b>{n.text}</b> : n.text; return <li key={n.key}>{canGo(n.key) ? <button type="button" className="xf-need" data-need={n.key} onClick={() => goNeed(n.key)}>{text}</button> : text}</li>; })}</ul> : <p className="muted small">لا شيء ينتظرك الآن.</p>}
           {/* H2: التأخير دين على المشارك لا إجراء لك، فيظهر مؤشرًا منفصلًا من تعريفه الواحد (delayOf) */}
           {d.stuck && <p className="small"><span className="chip bad">عالق</span> في «{d.stuck.title}» متأخرًا {daysObjAr(d.stuck.days)}</p>}
         </div>
@@ -530,7 +543,7 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
         {/* طلب تعديل البطاقة المعتمدة (المرحلة ب): الخادم يرسل العلم لمن يقرّر المبادرة وحده */}
         {d.sprint_review && <SprintReview key={`${d.sprint_review.count}${d.sprint_review.reviewed?.at || ''}`} pid={p.id} r={d.sprint_review} onDone={changed} />}
         {d.card_reopen_pending && <CardReopenReview pid={p.id} onDone={changed} />}
-        {d.capstone?.status === 'approved' && <CoreUpdateReview pid={p.id} />}
+        {d.capstone?.status === 'approved' && <CoreUpdateReview pid={p.id} onDone={changed} />}
         {d.capstone?.status === 'approved' && <AnnexTimeline pid={p.id} />}
         {/* مسيرة الوثيقة (الوثيقة الحية، المرحلة الأولى): لمستشار الدفعة، تُفتح عند الطلب، والخادم يحسم من يراها */}
         {advisor && <DocJourney pid={p.id} />}

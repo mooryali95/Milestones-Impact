@@ -322,3 +322,13 @@ test('«مبادرتك الآن» في «رحلتي» قبل فتح صفحة ا�
   expect(line.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
   await page.screenshot({ path: test.info().outputPath('home-now.png') });
 });
+
+test('صفحة الأداة على الهاتف: البند المقصود يهبط تحت الشريط الثابت لا خلفه', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await open(page, server({ tools: true }));
+  await page.locator('.sp-bar-btn').first().click();
+  await openToolLink(page);
+  const mark = page.locator('[data-seek-mark]'), strip = page.locator('[data-seek="tool"]');
+  await expect(mark).toBeAttached();
+  await expect.poll(async () => (await mark.boundingBox()).y - (await strip.boundingBox()).y - (await strip.boundingBox()).height).toBeGreaterThanOrEqual(0);
+});

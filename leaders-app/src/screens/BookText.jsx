@@ -66,6 +66,8 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
     return { step, n: Math.max(1, Math.ceil((t.scrollWidth + gap) / step - 0.05)) };
   }, [spread]);
 
+  // آخر هبوط بلا حركة، ما دام القارئ لم يغادره: خط يصل بعده يغيّر طول النص فيُعاد الهبوط على القسم نفسه
+  const rest = useRef(null);
   const land = useCallback((m, key, smooth) => {
     const list = heads(m.step);
     const top = sectionTop(list, key);
@@ -74,6 +76,7 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
     const y = top == null ? box.current.getBoundingClientRect().top : txt.current.getBoundingClientRect().top + top;
     const off = parseFloat(getComputedStyle(box.current).scrollMarginTop) || 0;
     window.scrollTo({ top: Math.max(0, y + window.scrollY - off), behavior: smooth ? 'smooth' : 'auto' });
+    rest.current = smooth ? null : { y: window.scrollY, key };
     return top != null;
   }, [heads, spread]);
 
@@ -94,7 +97,15 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
     let w = box.current?.clientWidth, h = box.current?.clientHeight;
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
       const b = box.current;
-      if (!b || (b.clientWidth === w && (!spread || b.clientHeight === h))) return;
+      if (!b) return;
+      if (!spread && b.clientWidth === w) {
+        if (b.clientHeight === h) return;
+        h = b.clientHeight;
+        const m = rest.current && Math.abs(window.scrollY - rest.current.y) < 2 ? measure() : null;
+        if (m) land(m, rest.current.key, false);
+        return;
+      }
+      if (b.clientWidth === w && b.clientHeight === h) return;
       w = b.clientWidth; h = b.clientHeight; go();
     }) : null;
     if (box.current) ro?.observe(box.current);

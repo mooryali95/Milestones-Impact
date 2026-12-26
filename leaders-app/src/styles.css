@@ -1780,7 +1780,7 @@ body:has(.tour) main{padding-bottom:260px}
 .xf-needs { padding: 12px 14px; border-radius: var(--r-md); background: var(--brand-cream-pale); border: 1px solid var(--line); }
 .xf-needs ul { margin: 6px 0 0; padding-inline-start: 18px; font-size: var(--fs-sm); }
 .xf-need { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; text-decoration: underline; text-underline-offset: .35em; cursor: pointer; }
-.xf [data-need-at] { scroll-margin-top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px) + var(--nav-s11)); }
+.xf :is([data-need-at], .ms-list > li) { scroll-margin-top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px) + var(--nav-s11)); }
 .xf-journey li { grid-template-columns: 1fr auto; display: grid; }
 /* التوازي 2 عند الخبير: المراحل التي تسير معًا كتلة واحدة، والمسار المستمر والخدمات بعدها */
 .xf-journey li.xf-together { display: block; padding: 8px 10px; border-radius: var(--r-md); border: 1px solid var(--line); border-inline-start: 3px solid var(--accent); background: var(--brand-cream-pale); }

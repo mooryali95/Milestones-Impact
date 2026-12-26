@@ -290,4 +290,7 @@ test('الكتاب: شرح الزيارة الأولى يُقرأ على خلف�
   expect(ink).toBeGreaterThan(200);
   expect(alpha).toBeLessThan(0.3);
   await page.screenshot({ path: test.info().outputPath('book-help.png') });
+  // الوضع الداكن: بلا صندوق خلف النص
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await expect(box).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 });
