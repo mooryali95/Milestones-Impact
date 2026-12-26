@@ -2,6 +2,7 @@
 // يعاين ثم يحفظ بـadmin.days-generate، و«كرّر لمجموعة» بـadmin.days-copy، وتحرير اليوم وإلغاؤه بـadmin.days-edit بلا حذف.
 // والمشارك يرى «تدريبك» بأيام مجموعته وحدها بحالة واحدة وهدف كل يوم، من دالة الخادم نفسها (workshopStatus). الخلفية مُحاكاة
 // بالقواعد النقية نفسها (nadwa-days.js)، واليوم 1 ديسمبر 2026.
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 import { workshopStatus } from '../supabase/functions/leaders-api/logic.js';
 import { cleanDayEdit, cleanGenerator, copyDays, generateDays, mergeDays, nextDayFrom, planSummaryAr } from '../supabase/functions/leaders-api/nadwa-days.js';
@@ -97,7 +98,7 @@ async function admin(page, width, state) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   await page.locator('[data-cohort]', { hasText: 'دفعة الندوة' }).getByRole('button', { name: 'دفعة الندوة', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   return calls;

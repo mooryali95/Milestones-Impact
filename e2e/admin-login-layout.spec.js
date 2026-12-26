@@ -21,7 +21,7 @@ for (const [width, height] of [[1280, 800], [390, 844]]) {
     await page.goto(BASE);
     await expect(page.getByRole('heading', { name: 'لوحة الإدارة الموحّدة' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'دخول الإدارة' })).toBeVisible();
-    await expect(page.getByText('أدخل بريدك فيصلك رمز دخول')).toBeVisible();
+    await expect(page.getByText(width < 641 ? 'ادخل بمفتاح المرور أو برمز يصل بريدك' : 'أدخل بريدك فيصلك رمز دخول')).toBeVisible();
     await expect(page.getByLabel('البريد الإلكتروني')).toBeVisible();
     await expect(page.getByRole('button', { name: 'أرسل رمز الدخول' })).toBeVisible();
     await expect(page.getByText('دخول آمن بلا كلمة مرور')).toBeVisible();

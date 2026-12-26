@@ -64,6 +64,7 @@
   --ui-text-graphite: var(--brand-graphite);    /* الجرافيت نصًا */
   --ui-text-brand-slate: var(--brand-slate);
   --ui-edge-graphite: var(--brand-graphite);    /* الجرافيت حدًّا */
+  --ui-bar: var(--brand-graphite);              /* أعمدة الأرقام وأشرطتها: تفتح في الوضع الداكن فلا تذوب في السطح */
   --ui-fill-ink: var(--brand-ink);              /* الحبر تعبئة */
   --ui-fill-ink-deep: var(--brand-ink-deep);
   --rgb-surface: var(--rgb-brand-white);        /* ثلاثية السطح للشفافية في الخلفيات */

@@ -5,6 +5,7 @@
 //   وفي «الحضور والجلسات» الأسئلة بكلمة الشاشة «الموعد»، وبعد الحذف «حُذف الموعد».
 // الخلفية مُحاكاة بحالة واحدة كما في activities.ts (المعاينة لا تكتب)، واليوم 16 نوفمبر 2026.
 // SHOTS_DIR: مجلد لقطات نوافذ التأكيد (1440 و390).
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 
 const ADMIN = 'http://localhost:4303/';
@@ -105,8 +106,9 @@ async function admin(page, width, state, tab = 'journey') {
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   const nav = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
+  await openLaNav(page);
   if (tab === 'activities') { await nav.getByRole('button', { name: 'الحضور والجلسات' }).click(); await page.getByRole('button', { name: 'الجلسات الجماعية' }).click(); return calls; }
-  await nav.getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await openLaNav(page); await nav.getByRole('button', { name: 'البرامج والدفعات' }).click();
   await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   await expect(page.getByRole('tab', { name: 'الرحلة' })).toHaveAttribute('aria-selected', 'true');

@@ -69,11 +69,12 @@ export const NONE_TAB = 'none';
 export const ALL_TAB = 'all';
 
 /** التبويبات: الكل، ثم من بلا جهة، ثم ما فيه أحد من العروض. والمختار يبقى ولو فرغ */
-export function orgTabs({ total, counts, unassigned, on }) {
+// brief (الهاتف): «الكل، بلا جهة، تنتظرك» والمختار، والبقية في «تصفية»
+export function orgTabs({ total, counts, unassigned, on, brief = false }) {
   return [
     { key: ALL_TAB, label: 'الكل', n: total },
     ...(unassigned || on === NONE_TAB ? [{ key: NONE_TAB, label: 'بلا جهة', n: unassigned }] : []),
-    ...ORG_PRESETS.filter((p) => counts[p.key] || on === p.key).map((p) => ({ key: p.key, label: p.label, n: counts[p.key] || 0 })),
+    ...ORG_PRESETS.filter((p) => on === p.key || (counts[p.key] && (!brief || p.key === 'waiting'))).map((p) => ({ key: p.key, label: p.label, n: counts[p.key] || 0 })),
   ];
 }
 
@@ -209,7 +210,7 @@ export function OrgHead({ o, summary, fn, members, seatsUsed, links, tabs, on, o
   const who = [o.sector, o.contact_name, o.contact_email && <a key="m" href={`mailto:${o.contact_email}`} dir="ltr">{o.contact_email}</a>, o.status === 'inactive' && <span key="s" className="stg-late">موقوفة</span>,
     'companion_allowed' in o && !isNone && <span key="c" className="og-companion">المرافق: {o.companion_allowed === false ? 'غير مسموح' : 'مسموح'}</span>];
   return (
-    <Stage title="الجهات" className="ogf" aria="org" back={{ label: 'كل الجهات', onClick: onBack }} links={links}
+    <Stage title="الجهات" className="ogf" aria="org" brief={!!tabs && on !== tabs[0].key} back={{ label: 'كل الجهات', onClick: onBack }} links={links}
       say={isNone ? (members ? `${participantsAr(members)} بلا جهة` : 'لا أحد بلا جهة') : o.name} sub={isNone ? 'حدّدهم في القائمة وانقلهم إلى جهتهم' : joinAr(who)}
       more={<>
         {!isNone && <Seats org={{ ...o, sponsor: undefined, seats_used: seatsUsed }} members={members} />}

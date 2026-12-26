@@ -14,7 +14,7 @@ const CASES = {
 // الإعداد من روابط الرأس، وعلى الهاتف خلف «المزيد»
 async function openSettings(page) {
   const link = page.getByRole('button', { name: 'الأسعار والإعدادات' });
-  const more = page.getByRole('button', { name: 'المزيد', exact: true });
+  const more = page.locator('.stg-more:visible');
   await expect(link.or(more).first()).toBeVisible();
   if (await more.isVisible()) await more.click();
   await link.click();

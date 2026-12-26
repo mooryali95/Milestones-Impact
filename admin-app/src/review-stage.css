@@ -17,11 +17,11 @@
 /* ── الطابور ── */
 .rvw-queue { background: var(--brand-graphite); color: var(--brand-mist-dark); position: sticky; top: 0; height: 100dvh; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: var(--rv5) var(--rv5) var(--rv6); scrollbar-width: thin; }
 .rvw-back { display: inline-flex; align-items: center; gap: var(--rv2); min-height: var(--rv-tap); color: var(--brand-line-cool); }
-.rvw .rvw-queue h1 { color: var(--brand-white); font-size: var(--fs-h3); font-weight: 600; line-height: 1.5; margin-top: var(--rv3); }
+.rvw .rvw-queue h1 { color: var(--ui-on-fill); font-size: var(--fs-h3); font-weight: 600; line-height: 1.5; margin-top: var(--rv3); }
 .rvw .rvw-pos { font-size: var(--fs-md); font-variant-numeric: tabular-nums; margin-bottom: var(--rv5); }
 .rvw .rvw-queue ol { list-style: none; padding: 0; }
 .rvw-queue li button { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: var(--rv3); width: 100%; min-height: var(--rv-tap); padding: var(--rv2) var(--rv3) var(--rv2) 0; text-align: start; color: inherit; border-inline-start: 2px solid transparent; padding-inline: var(--rv3) 0; margin-inline-start: calc(-1 * var(--rv3)); }
-.rvw-queue li button[aria-current] { border-inline-start-color: var(--brand-copper); color: var(--brand-white); }
+.rvw-queue li button[aria-current] { border-inline-start-color: var(--brand-copper); color: var(--ui-on-fill); }
 .rvw-queue li button:disabled { cursor: default; }
 .rvw-queue li b { display: block; font-weight: 400; overflow-wrap: anywhere; line-height: 1.6; }
 .rvw-queue li [aria-current] b { font-weight: 600; }
@@ -37,16 +37,16 @@
 .rvw .rvw-who { color: var(--brand-muted); font-size: var(--fs-md); }
 .rvw-who span { white-space: nowrap; }
 .rvw-who em { font-style: normal; color: var(--st-bad); }
-.rvw .rvw-body > h2 { font-size: var(--fs-display); font-weight: 300; line-height: 1.5; color: var(--brand-graphite); text-wrap: balance; overflow-wrap: anywhere; padding-bottom: var(--rv5); margin-bottom: var(--rv5); border-bottom: 1px solid var(--brand-line-strong); }
+.rvw .rvw-body > h2 { font-size: var(--fs-display); font-weight: 300; line-height: 1.5; color: var(--ui-text-graphite); text-wrap: balance; overflow-wrap: anywhere; padding-bottom: var(--rv5); margin-bottom: var(--rv5); border-bottom: 1px solid var(--brand-line-strong); }
 .rvw .rvw-why { color: var(--brand-muted); margin-bottom: var(--rv5); }
 .rvw .rvw-lead { font-size: var(--fs-lead); max-width: 60ch; margin-bottom: var(--rv5); }
 .rvw .rvw-notes { list-style: none; padding: 0; margin-bottom: var(--rv5); color: var(--st-warn-text); max-width: 65ch; }
 .rvw .rvw-facts { display: flex; flex-wrap: wrap; gap: var(--rv4) var(--rv7); padding-bottom: var(--rv5); margin-bottom: var(--rv5); border-bottom: 1px solid var(--brand-line-strong); }
 .rvw-facts div { display: flex; flex-direction: column; }
-.rvw-facts dd { font-size: var(--fs-h1); font-weight: 300; line-height: 1.5; color: var(--brand-graphite); font-variant-numeric: tabular-nums; }
+.rvw-facts dd { font-size: var(--fs-h1); font-weight: 300; line-height: 1.5; color: var(--ui-text-graphite); font-variant-numeric: tabular-nums; }
 .rvw-facts dt { font-size: var(--fs-sm); color: var(--brand-muted); }
 .rvw-body section { margin-bottom: var(--rv5); }
-.rvw .rvw-body section > h2 { font-size: var(--fs-body); font-weight: 700; color: var(--brand-graphite); }
+.rvw .rvw-body section > h2 { font-size: var(--fs-body); font-weight: 700; color: var(--ui-text-graphite); }
 .rvw .rvw-body section > h2 small { font-weight: 400; color: var(--brand-muted); font-size: var(--fs-sm); }
 .rvw .rvw-body section > p { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 68ch; }
 .rvw .rvw-list { padding-inline-start: var(--rv4); max-width: 68ch; }
@@ -55,7 +55,7 @@
 
 /* ما يُستعار من شاشات أخرى (النموذج، وبطاقة المستويات) يُقرأ نصًا: بلا صناديق */
 .rvw .mp-form { border-top: 0; padding: 0; gap: var(--rv5); }
-.rvw .mp-f > b, .rvw .mp-group { font-size: var(--fs-body); color: var(--brand-graphite); }
+.rvw .mp-f > b, .rvw .mp-group { font-size: var(--fs-body); color: var(--ui-text-graphite); }
 .rvw .mp-f > small { font-size: var(--fs-sm); color: var(--brand-muted); }
 .rvw .mp-in, .rvw .mp-in.big { min-height: 0; padding: 0; border: 0; background: none; font-size: var(--fs-body); line-height: 1.9; max-width: 68ch; overflow-wrap: anywhere; }
 .rvw .mp-in:empty::after, .rvw .mp-table td:empty::after { content: "لم يُكتب"; color: var(--brand-muted); }
@@ -66,7 +66,7 @@
 .rvw .lc-approve { display: none; }
 .rvw .la-card .la-chip { background: none; border: 0; padding: 0; font-size: var(--fs-sm); }
 .rvw .lc-foot .btn-sm { border: 0; background: none; padding: 0; min-height: var(--rv-tap); font-size: var(--fs-md); font-weight: 400; color: var(--brand-gold-deep); }
-.rvw .la-lvl, .rvw .la-lvl.tentative { background: none; border: 0; outline: none; box-shadow: none; padding: 0; color: var(--brand-graphite); font-size: var(--fs-md); }
+.rvw .la-lvl, .rvw .la-lvl.tentative { background: none; border: 0; outline: none; box-shadow: none; padding: 0; color: var(--ui-text-graphite); font-size: var(--fs-md); }
 .rvw :is(.lc-head, .lc-dim small, .lc-state, .lc-warn, .lc-novalue, .lc-none, .lc-tier-k, .lc-det, .lc-tiers-text, .lc-field, .lc-field select, .lc-field input, .lc-legend, .lc-foot, .lc-effort, .lc-badge, .la-muted, .small) { font-size: var(--fs-sm); }
 .rvw .lc-row.attn { border-inline-start-color: var(--brand-copper); }
 .rvw .lc-field :is(select, input) { min-height: var(--rv-tap); }
@@ -76,7 +76,7 @@
 .rvw-foot { position: sticky; bottom: 0; z-index: 2; background: var(--brand-cream-faint); border-top: 1px solid var(--brand-line-strong); padding: var(--rv4) var(--rv7); }
 .rvw-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rv2) var(--rv5); }
 .rvw .rvw-bar > small { font-size: var(--fs-sm); color: var(--brand-muted); margin-inline-start: auto; }
-.rvw-main { min-height: 48px; padding: var(--rv2) var(--rv6); background: var(--brand-copper); color: var(--brand-graphite); border-radius: var(--r-sm); transition: background-color var(--dur-press) var(--ease-out); }
+.rvw-main { min-height: 48px; padding: var(--rv2) var(--rv6); background: var(--brand-copper); color: var(--ui-text-graphite); border-radius: var(--r-sm); transition: background-color var(--dur-press) var(--ease-out); }
 .rvw .rvw-main { font-weight: 700; }
 .rvw-text { min-height: var(--rv-tap); min-width: var(--rv-tap); color: var(--brand-gold-deep); text-underline-offset: var(--rv1); }
 a.rvw-text { display: inline-flex; align-items: center; }
@@ -84,7 +84,7 @@ a.rvw-text { display: inline-flex; align-items: center; }
 @media (hover: hover) {
   .rvw-main:hover { background: var(--brand-gold-pale); }
   .rvw-text:hover { text-decoration: underline; }
-  .rvw-queue li button:not(:disabled):hover { color: var(--brand-white); }
+  .rvw-queue li button:not(:disabled):hover { color: var(--ui-on-fill); }
 }
 .rvw-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--rv5); padding-bottom: var(--rv2); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
 .rvw-status > span:last-child:not(:only-child) { display: inline-flex; gap: var(--rv5); }
@@ -102,7 +102,7 @@ a.rvw-text { display: inline-flex; align-items: center; }
 /* ── النهاية والتعذّر ── */
 .rvw-end > div:first-child { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; gap: var(--rv4); padding: var(--rv6); }
 .rvw-end .rvw-gem { width: 28px; height: 28px; }
-.rvw .rvw-end h2 { font-size: var(--fs-display); font-weight: 300; color: var(--brand-graphite); }
+.rvw .rvw-end h2 { font-size: var(--fs-display); font-weight: 300; color: var(--ui-text-graphite); }
 .rvw-end .rvw-bar { padding: var(--rv4) var(--rv7); }
 .rvw-end .rvw-status { width: 100%; }
 .rvw-solo { grid-template-columns: 1fr; place-content: center; justify-items: center; text-align: center; padding: var(--rv6); box-sizing: border-box; }
@@ -125,7 +125,7 @@ a.rvw-text { display: inline-flex; align-items: center; }
   .rvw-foot .rvw-bar > .rvw-main { flex: 1 0 100%; }
   .rvw-foot .rvw-text { color: var(--brand-gold-pale); }
   .rvw .rvw-foot .rvw-bar > small { color: inherit; margin: 0; flex-basis: 100%; text-align: center; order: 9; }
-  .rvw-foot .rvw-fields { color: var(--brand-white); }
+  .rvw-foot .rvw-fields { color: var(--ui-on-fill); }
   .rvw-foot .rvw-fields label small { color: var(--brand-mist-dark); }
   .rvw-foot .rvw-fields option, .rvw-foot .rvw-fields optgroup { color: var(--brand-ink-text); }
   .rvw-foot .rvw-err { color: var(--st-bad-dark); }

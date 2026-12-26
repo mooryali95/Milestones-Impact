@@ -37,7 +37,7 @@
 .cdz-bar button { display: block; min-height: var(--s-tap); padding: var(--p9) 0 0; border: 0; background: none; color: var(--brand-muted); font-size: var(--fs-sm); line-height: 1.6; text-align: start; }
 .cdz-bar i { display: block; height: var(--z-cell); margin-bottom: var(--s1); background: color-mix(in srgb, var(--brand-graphite) 9%, var(--brand-cream-faint)); transition: background var(--dur-fast) var(--ease-soft); }
 .cdz-bar .is-under i { background: color-mix(in srgb, var(--brand-teal) 38%, var(--brand-cream-faint)); }
-.cdz-bar .is-on i { background: var(--brand-graphite); }
+.cdz-bar .is-on i { background: var(--ui-bar); }
 .cdz-bar .is-on { color: var(--ui-text-graphite); font-weight: 600; }
 .cdz-bar.is-set button:not(.is-on) span { opacity: 0; }
 .cdz-bar.is-set button:is(:hover, :focus-visible) span { opacity: 1; }

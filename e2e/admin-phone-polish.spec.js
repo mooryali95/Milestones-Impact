@@ -36,7 +36,7 @@ async function signIn(page, { flag }) {
   await page.evaluate(({ u, flag }) => {
     localStorage.clear(); sessionStorage.clear();
     localStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't'.repeat(40), user: u, ts: Date.now() }));
-    if (flag) localStorage.setItem(`mi_admin_mobile_ui:${u.email}`, 'on');
+    if (!flag) localStorage.setItem(`mi_admin_mobile_ui:${u.email}`, 'off');
   }, { u: OWNER, flag });
   await page.goto(`${ADMIN}#/leaders/capstones`);
   await page.reload();
@@ -136,10 +136,10 @@ test.describe('الهاتف 390×844', () => {
     await expect(toggle).toBeFocused();
   });
 
-  test('شاشة الدخول: بتلميح الجهاز طبقة الهاتف ومفتاح المرور أولًا، وبلاه كما كانت', async ({ page }) => {
+  test('شاشة الدخول: طبقة الهاتف ومفتاح المرور أولًا، ولمن عاد إلى القديمة كما كانت', async ({ page }) => {
     await mock(page);
     await page.goto(ADMIN);
-    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('mi_admin_mobile_ui:device', 'off'); });
     await page.reload();
     await expect(page.locator('#loginEmail')).toBeVisible();
     await expect.poll(async () => await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBeNull();
@@ -148,7 +148,7 @@ test.describe('الهاتف 390×844', () => {
       const pk = (await page.locator('.passkey-login-btn').boundingBox()).y;
       expect(pk).toBeGreaterThan((await page.locator('#loginEmail').boundingBox()).y);
     }
-    await page.evaluate(() => localStorage.setItem('mi_admin_mobile_ui:device', 'on'));
+    await page.evaluate(() => localStorage.removeItem('mi_admin_mobile_ui:device'));
     await page.reload();
     await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBe('on');
     await expect(page.locator('#loginEmail')).toBeVisible();

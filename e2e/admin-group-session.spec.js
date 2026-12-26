@@ -3,6 +3,7 @@
 // ورقة حضورها بحفظ واحد، وتعديلها وإزالة مدعو وإلغاؤها. وقبل ترحيل الميزة «غير مفعّل بعد». الخلفية مُحاكاة بقواعد الخادم
 // (coaching-groups.ts). GROUP_SHOTS: مجلد اللقطات (1440 و390). اليوم 20 نوفمبر 2026.
 // المتابعات (2026-11-22): «أضف مدعوين» إلى جلسة قائمة بالمعاينة نفسها، وسطر بريد الدعوة تحت كل مدعو وإعادة إرسالها بمهلتها.
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 import { journeyMap, mapLanes } from '../supabase/functions/leaders-api/journey-map.js';
 
@@ -168,7 +169,7 @@ async function setup(page, { width = 1440, role = 'admin', srv = server(), to = 
   await page.reload();
   if (to === 'follow') {
     await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-    await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
+    await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
     await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
     await page.getByRole('tablist', { name: 'أقسام ملف الدفعة' }).getByRole('tab', { name: /^المشاركون/ }).click();
   }

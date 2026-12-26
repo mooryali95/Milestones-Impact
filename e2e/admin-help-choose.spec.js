@@ -23,7 +23,7 @@ const LIST = {
 for (const width of [1440, 390]) {
   test(`برنامج جديد: التوصية بسببها تملأ القالب والعدد ولا تُنشئ شيئًا (${width})`, async ({ page }) => {
     const st = await boardScene(page, { hash: '#/leaders/programs', width });
-    if (width < 820) await page.getByRole('button', { name: 'المزيد' }).click();
+    if (width < 820) await page.locator('.stg-more').click();
     await page.getByRole('button', { name: 'برنامج جديد', exact: true }).click();
     const dlg = page.getByTestId('new-program');
     await dlg.locator('#np-name').fill('قادة الأثر');

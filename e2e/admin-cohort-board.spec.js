@@ -3,6 +3,7 @@
 // 2) التواريخ: بداية المرحلة ونهايتها من بطاقتها، للمثبتة بتاريخ أيضًا، في المسودة نفسها ثم «راجع واحفظ» ونافذة الأثر.
 // 3) المحور الزمني: محور واحد بالأشهر والأسابيع، وشريط لكل مرحلة بتواريخها، وخط اليوم، ونهاية الدفعة، ونقاط أيام الورش.
 // الخلفية مُحاكاة بـplanEdit وplanImpact المشتركين، واليوم 19 نوفمبر 2026. BOARD_SHOTS: مجلد اللقطات (deviceScaleFactor 2).
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 import { cohortPlan } from '../supabase/functions/leaders-api/stage-windows.js';
 import { impactSummary, planEdit, planImpact, sameSchedule } from '../supabase/functions/leaders-api/cohort-plan.js';
@@ -104,7 +105,7 @@ async function setup(page, width = 1440) {
   return Object.assign(calls, { plan });
 }
 const openJourney = async (page) => {
-  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   return page.getByRole('tabpanel', { name: 'الرحلة' });

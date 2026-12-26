@@ -8,7 +8,7 @@
 .xn-load { padding-top: var(--p7); color: var(--brand-muted); font-size: var(--fs-md); }
 .xn-load p { line-height: 1.75; }
 .xn-bar { position: relative; display: flex; height: var(--x-bar); margin-bottom: var(--s2); }
-.xn-bar i { display: block; height: 100%; background: var(--brand-graphite); }
+.xn-bar i { display: block; height: 100%; background: var(--ui-bar); }
 .xn-bar i.is-over { background: var(--st-bad-fill); }
 .xn-bar b { position: absolute; top: calc((var(--x-bar) - var(--x-over)) / 2); height: var(--x-over); width: var(--x-tick); background: var(--brand-gold); }
 .xn-say { color: var(--ui-text-graphite); font-size: var(--fs-body); }

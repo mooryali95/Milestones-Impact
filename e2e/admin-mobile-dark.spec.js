@@ -15,7 +15,7 @@ async function open(page, route, flag) {
   await page.goto(ADMIN);
   await page.evaluate(([u, on]) => {
     localStorage.clear();
-    if (on) localStorage.setItem(`mi_admin_mobile_ui:${u.email}`, 'on');
+    if (!on) localStorage.setItem(`mi_admin_mobile_ui:${u.email}`, 'off');
     sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: u, ts: Date.now() }));
   }, [OWNER, flag]);
   await page.goto(`${ADMIN}#/${route}`);

@@ -34,7 +34,7 @@ async function setup(page, { size = { width: 1440, height: 900 }, role = 'super_
   await page.evaluate(([r, on]) => {
     localStorage.clear();
     sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: r }, ts: Date.now() }));
-    if (on) localStorage.setItem('mi_admin_mobile_ui:a@x', 'on');
+    if (!on) localStorage.setItem('mi_admin_mobile_ui:a@x', 'off');
   }, [role, phone]);
   await page.goto(BASE + hash);
   await page.reload();

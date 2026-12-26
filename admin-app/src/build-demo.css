@@ -11,9 +11,9 @@
 .bd li { position: relative; flex: 1; }
 .bd li button { display: grid; justify-items: center; align-content: center; gap: var(--bd-b); width: 100%; min-height: var(--bd-tap); padding: 0; border: 0; background: none; font-size: var(--fs-sm); line-height: 1.4; color: var(--ink-soft); }
 .bd li button::before { content: ""; z-index: 1; width: var(--bd-dot); height: var(--bd-dot); rotate: 45deg; border: 2px solid var(--gold-deep); background: var(--sand-paper); }
-.bd li + li::before { content: ""; position: absolute; top: 10px; inset-inline: calc(-50% + var(--bd-dot)) calc(50% + var(--bd-dot)); height: 2px; background: var(--gold-deep); opacity: .3; }
+.bd li + li::before { content: ""; position: absolute; top: 10px; inset-inline: calc(-50% + var(--bd-dot)) calc(50% + var(--bd-dot)); height: 2px; background: var(--gold-deep-fill); opacity: .3; }
 .bd li[data-s]::before { opacity: 1; }
-.bd li[data-s] button::before { background: var(--gold-deep); }
+.bd li[data-s] button::before { background: var(--gold-deep-fill); }
 .bd li[data-s="on"] button { font-weight: 600; color: var(--ink); }
 .bd-x { flex: none; width: var(--bd-tap); height: var(--bd-tap); padding: 0; border: 0; background: none; font-size: var(--fs-title); }
 .bd-main { position: relative; flex: 1; min-height: 0; margin-inline: var(--bd-f); display: grid; place-items: center; overflow: hidden; }
