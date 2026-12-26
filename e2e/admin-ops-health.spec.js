@@ -56,7 +56,7 @@ async function setup(page, { state = 'green', role = 'super_admin', hash = '#/le
 
 const card = (page) => page.getByRole('region', { name: 'صحة البريد والتنبيه' });
 
-test('أخضر: البطاقة أعلى مركز البريد بالكلمة والرمز، بلا شريط، والأسرار بأسمائها', async ({ page }) => {
+test('أخضر: البطاقة أعلى قسم «البريد» بالكلمة والرمز، بلا شريط، والأسرار بأسمائها', async ({ page }) => {
   const calls = await setup(page, { state: 'green' });
   await expect(card(page)).toHaveAttribute('data-level', 'green');
   await expect(card(page).getByText('يعمل', { exact: true })).toBeVisible();
@@ -115,11 +115,11 @@ test('أحمر: الشريط أعلى كل صفحة بالمدة، ويفتح ا
   await expect(card(page)).toBeFocused();
 });
 
-test('الشريط من أي صفحة يفتح مركز البريد على البطاقة، والرئيسية لا تحملها', async ({ page }) => {
+test('الشريط من أي صفحة يفتح قسم «البريد» على البطاقة، والرئيسية لا تحملها', async ({ page }) => {
   await setup(page, { state: 'red', hash: '#/leaders/overview' });
   await expect(page.locator('.home-stage h2')).toBeVisible();
   await expect(page.locator('#ops-health')).toHaveCount(0);
-  await expect(page.locator('li[data-key="ops-red"]')).toContainText('مركز البريد');
+  await expect(page.locator('li[data-key="ops-red"]')).toContainText('افتح البريد');
   await page.locator('.ops-banner').getByRole('link', { name: 'افتح بطاقة صحة البريد' }).click();
   await expect(page).toHaveURL(/#\/leaders\/mailcenter$/);
   await expect(card(page)).toBeFocused();

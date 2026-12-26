@@ -2,6 +2,7 @@
 // admin.progress-table، والعرض الجاهز يُطلب من الخادم ويُحفظ في الرابط، والتنزيل من النقطة نفسها بلا صفحات. الخلفية مُحاكاة.
 // PROGRESS_SHOTS: مجلد تُحفظ فيه اللقطات بعرضي 1280 و390.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = process.env.E2E_ADMIN_URL || 'http://localhost:4303/';
 const SHOTS = process.env.PROGRESS_SHOTS || '';
@@ -97,23 +98,15 @@ test('الهاتف: الجدول يتسع في عرض 390 بلا تمرير أف
   await shot(page, 'progress-390');
 });
 
-test('بند الشريط في «المتابعة» بعد «الرؤية الشاملة»، وخلية الجاهزية تفتح فحوص العضو وحده بلوحة المفاتيح، على الحاسوب والهاتف', async ({ page }) => {
+test('البند في «المتابعة» بعد «مواضع التعثر»، وخلية الجاهزية تفتح فحوص العضو وحده بلوحة المفاتيح، على الحاسوب والهاتف', async ({ page }) => {
   for (const width of [1280, 390]) {
     const calls = await setup(page, { width });
     await page.goto(`${BASE}#/leaders/overview`);
     await page.reload();
-    const nav = page.locator('nav').filter({ hasText: 'المبادرات' }).first();
-    const item = nav.getByText('جدول التقدم الموحد', { exact: true });
-    await expect(item).toHaveCount(1);
-    if (width > 500) {
-      // البند بعد «الرؤية الشاملة» مباشرة في المجموعة نفسها، تحت «كل الأقسام»
-      await nav.getByRole('button', { name: /^كل الأقسام/ }).click();
-      const order = await nav.getByRole('group', { name: 'المتابعة' }).locator('a, button').allTextContents();
-      const i = order.findIndex((t) => t.trim().startsWith('الرؤية الشاملة'));
-      expect(i).toBeGreaterThanOrEqual(0);
-      expect(order[i + 1].trim()).toContain('جدول التقدم الموحد');
-    }
-    await item.click();
+    // البند بعد «مواضع التعثر» مباشرة في المجموعة نفسها، في «كل الأقسام» على الحاسوب والهاتف
+    const follow = (await openLaNav(page)).getByRole('region', { name: 'المتابعة' });
+    await expect(follow.getByRole('button')).toHaveText([/^مواضع التعثر/, /^تقدم الدفعات/, /^الشهادات/]);
+    await follow.getByRole('button', { name: 'تقدم الدفعات' }).click();
     await expect(page).toHaveURL(/#\/leaders\/progress/);
     const box = page.getByTestId('progress-table');
     await box.getByTestId('pt-cohort').selectOption('c1');

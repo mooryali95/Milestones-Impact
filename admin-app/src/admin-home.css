@@ -104,6 +104,7 @@
   .wt-list .dy-a { grid-column: 3; grid-row: 1 / span 2; }
 }
 @media (max-width: 820px) {
+  .wt-in .stg-in-link { min-height: var(--s-tap); }
   .wt { --w-days: 66px; }
   .wt-list > li { grid-template-columns: var(--w-days) minmax(0, 1fr) auto; gap: 0 var(--y4); }
   .wt-list > li > .dy-d { align-self: start; }

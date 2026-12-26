@@ -2,6 +2,7 @@
 // والمحادثات (زائر بمعرّف قصير، والاسم لمن طلب التواصل)، والمفتاح بتأكيد برمز تطبيق المصادقة ولا يخرج إلا في طلب حفظه،
 // والعرض فقط للمالك بدور مدير، ومفتاح المرافق في نموذج الجهة، وما قبل الترحيل، والضيق 375. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 // لقطات المراجعة بكثافة 2 حين يُضبط AGENT_SHOTS بمجلد (لا تُلتقط في CI)
@@ -115,8 +116,10 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `$
 
 test('التبويب في مجموعة «التشغيل»، والأقسام بخلاصاتها، والحلقة بنصها', async ({ page }) => {
   await setup(page);
-  const group = page.getByRole('group', { name: 'التشغيل' });
+  await expect(page.locator('.side-menu').getByRole('button', { name: 'المساعد الذكي' })).toHaveAttribute('aria-current', 'page');
+  const group = (await openLaNav(page)).getByRole('region', { name: 'التشغيل' });
   await expect(group.getByRole('button', { name: 'المساعد الذكي' })).toHaveAttribute('aria-current', 'page');
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('tab', { name: 'مساعد الموقع' })).toHaveAttribute('aria-selected', 'true');
   // حال المساعد في أول صف المؤشرات وسبب التعطيل تحتها، ولا تتكرر سطرًا في بطاقة «الحالة والتحكم»
   const kpiState = page.getByRole('group', { name: 'مؤشرات مساعد الموقع' }).locator('.ai-kpi').first();
@@ -197,7 +200,9 @@ test('المفتاح: لصق ثم تأكيد برمز تطبيق المصادق�
 
 test('المراقب لا يرى التبويب، والمالك بدور مدير يرى بلا أزرار كتابة', async ({ page }) => {
   await setup(page, { role: 'viewer', owner: false, hash: '#/leaders/overview' });
-  await expect(page.getByRole('group', { name: 'البرامج' }).getByRole('button', { name: 'المساعد الذكي' })).toHaveCount(0);
+  const all = await openLaNav(page);
+  await expect(all.getByRole('region', { name: 'التشغيل' })).toBeVisible();
+  await expect(all.getByRole('button', { name: 'المساعد الذكي' })).toHaveCount(0);
   for (const h of ['#/leaders/ai/site', '#/leaders/ai/access', '#/leaders/agent']) {
     await page.goto(`${BASE}${h}`);
     await expect(page.getByRole('heading', { name: 'المساعد الذكي' })).toHaveCount(0);

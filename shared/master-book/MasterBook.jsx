@@ -775,8 +775,8 @@ export default function MasterBook({ api, onClose, onExperts, place = 'admin', u
       {view === 'shelf' ? (
         <div className={`mb-shelf${compact ? ' compact' : ''}`}>
           {compact ? (
-            <ui.Head title="الكتاب الأم"
-              desc="المرجع الواحد لبرنامج القادة: الأطر الثلاثة كاملة بكل مستوياتها، ومنه تُشتق نسخة كل مشارك بحسب مستواه ونطاق عمله."
+            <ui.Head title="مراجعة الكتاب وإصداره"
+              desc="الكتاب الأم هو المرجع الواحد لبرنامج القادة: الأطر الثلاثة كاملة بكل مستوياتها، ومنه تُشتق نسخة كل مشارك بحسب مستواه ونطاق عمله."
               actions={<>
                 <button type="button" className="mb-btn gold" onClick={primaryAct.run}>{primaryAct.label}</button>
                 <ui.Menu text={ui.menuText} label="الكتاب الأم" items={restActs} />

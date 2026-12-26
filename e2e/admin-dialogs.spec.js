@@ -1,7 +1,7 @@
 // النوافذ الحوارية في لوحة الإدارة: التركيز يدخلها ويبقى فيها ويعود إلى ما فتحها، وEsc يغلق العليا وحدها،
 // والإغلاق بتعديلات لم تُحفظ يسأل أولًا، والحفظ لا يتكرر بنقرتين. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
-import { openLaNav } from './support/la-nav.js';
+import { goSection } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const programs = [{ id: 'pa', name: 'برنامج القادة', is_default: true, requirements: 3, versions: [{ id: 'v1', program_id: 'pa', number: 1, label: 'الإطلاق', created_at: '2026-09-01' }] }];
@@ -53,8 +53,7 @@ async function setup(page, { delay = {} } = {}) {
 }
 const leaders = async (page, tab) => {
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
-  await page.locator('.la-tabs').getByRole('button', { name: tab }).click();
+  await goSection(page, tab);
 };
 // اسم النافذة التي فيها التركيز الآن، أو null إن كان خارج كل نافذة
 const focusedDialog = (page) => page.evaluate(() => document.activeElement?.closest('[aria-modal="true"]')?.getAttribute('aria-label') ?? null);
@@ -127,7 +126,7 @@ test('النموذج العام: الإغلاق بتعديلات لم تُحفظ
 
 test('تقييم عمل المشارك: ملاحظات لم تُعتمد لا تضيع بـEsc', async ({ page }) => {
   await setup(page);
-  await leaders(page, 'كتاب القائد');
+  await leaders(page, 'تحرير الكتاب والاختبارات');
   await page.getByRole('tablist', { name: 'أقسام الكتاب' }).getByRole('tab', { name: /التقييم/ }).click();
   await page.getByLabel('حالة التقديم').selectOption('');   // القائمة تبدأ بما ينتظر التقييم، والعمل هنا مقيَّم
   await page.getByRole('button', { name: 'عرض' }).click();
@@ -234,7 +233,7 @@ test('البحث الشامل والإعدادات: Tab لا يخرج منهما
 
 test('النموذج التعليمي الجديد: نقرتان على «حفظ النموذج» ترسلان طلب إنشاء واحدًا', async ({ page }) => {
   const calls = await setup(page, { delay: { 'admin.save': 1200 } });
-  await leaders(page, 'كتاب القائد');
+  await leaders(page, 'تحرير الكتاب والاختبارات');
   await page.getByRole('tablist', { name: 'أقسام الكتاب' }).getByRole('tab', { name: 'النماذج التعليمية' }).click();
   await page.getByRole('button', { name: '+ نموذج جديد' }).first().click();
   const ed = page.getByRole('dialog', { name: 'نموذج جديد' });
@@ -246,7 +245,7 @@ test('النموذج التعليمي الجديد: نقرتان على «حفظ
 
 test('التقييم بالسلّم الرباعي: الجدول يعرض اسم الدرجة لا نجومًا خمسًا، والتنبيه لا يذكر خامسة', async ({ page }) => {
   await setup(page);
-  await leaders(page, 'كتاب القائد');
+  await leaders(page, 'تحرير الكتاب والاختبارات');
   await page.getByRole('tablist', { name: 'أقسام الكتاب' }).getByRole('tab', { name: /التقييم/ }).click();
   await page.getByLabel('حالة التقديم').selectOption('');   // القائمة تبدأ بما ينتظر التقييم، والعمل هنا مقيَّم
   const cell = page.locator('td.stars-c');

@@ -22,7 +22,7 @@ export const OWNER_TABS = new Set(['ai']);
 // #/leaders/ai/<site|guidance|access>. الاسم القديم في keys ليجده البحث (Ctrl K) بأي من الاسمين
 export const AI_TABS = [['site', 'مساعد الموقع', ['المساعد الآلي']], ['guidance', 'التوجيه والإرشاد', []], ['access', 'الإتاحة', ['إتاحة التوجيه']]];
 // الروابط القديمة (بريد التنبيه والإشارات المحفوظة) تصل إلى تبويبها الداخلي: القسم القديم ← [القسم، التبويب الداخلي]
-export const TAB_ALIASES = { agent: ['ai', 'site'], guidance: ['ai', 'guidance'], 'guidance-access': ['ai', 'access'] };
+export const TAB_ALIASES = { agent: ['ai', 'site'], guidance: ['ai', 'guidance'], 'guidance-access': ['ai', 'access'], certificates: ['certs'] };
 // معمارية القائمة الجانبية (تصميم الإدارة الذي اعتمده المالك 2026-12-24): الأولى «العمل اليومي» ظاهرة دائمًا بلا عنوان، وما يُفتح
 // أحيانًا تحت «كل الأقسام»: «المتابعة» القراءة والأرقام، و«المحتوى» ما يُبنى للمشارك، و«التشغيل» البريد والسياسات والصحة، ثم «المنصات
 // الأخرى» خارج تطبيق القادة (PLATFORMS أدناه). كل قسم في مجموعة واحدة، والمفاتيح نفسها فتبقى الروابط (#/leaders/<القسم>) كما هي
@@ -51,11 +51,7 @@ export const GROUP_OF = Object.fromEntries(NAV_GROUPS.flatMap(([g, keys]) => key
 // مجموعة «تجريبي» الأخيرة (المرحلة 7 من تصور تطبيق القادة 2026-11-26): أقسام الميزات المخفية عن المستخدمين (FEATURE_TABS) تخرج من
 // مجموعاتها إلى مجموعة أخيرة، فلا تتوسط ما يعمل للمستخدمين
 export const TRIAL_GROUP = 'تجريبي';
-// «كل الأقسام» مطوية ومجموع ما ينتظر فيها على عنوانها حتى يفتحها المدير، ومفتوحة دائمًا والقسم المفتوح (أو المنصة) فيها.
-// here: القسم المفتوح داخل تطبيق القادة، أو السياق خارجه
-const DAILY = new Set([...NAV_GROUPS[0][1], 'contacts']);
-export const moreOpen = (here, saved) => !DAILY.has(here) || !!saved;
-// مصدر القائمة الواحد: يُرسم منه شكلان بالأنماط وحدها (عمود على العريض، صف يُسحب على الضيق) من عنصر nav واحد.
+// مصدر القائمة الواحد: يُرسم منها عمود العمل اليومي ولوحة «كل الأقسام» (AllSections.jsx).
 // isHidden(k) صحيح لقسم ميزة مطفأة؛ لا يُنقل إلا ما في FEATURE_TABS
 export function navGroups(isHidden = () => false) {
   const trial = (k) => !!FEATURE_TABS[k] && !!isHidden(k);

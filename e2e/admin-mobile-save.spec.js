@@ -1,7 +1,7 @@
 // نموذج الجهة على الهاتف: زر الحفظ داخل الشاشة الظاهرة ويرسل الحفظ (المرحلة 1 من تصور الهاتف 2026-12-03).
 // السبب الذي ثبت بإعادة الإنتاج: ارتفاع النافذة كان بالشاشة كاملة داخل غطاء لا يتمرر، فيُقص الرأس والشريط السفلي.
 import { test, expect, devices } from '@playwright/test';
-import { openLaNav } from './support/la-nav.js';
+import { goSection, openLaNav } from './support/la-nav.js';
 
 // E2E_ADMIN_URL للتطوير المحلي وحده حين يشغل المنفذ 4303 خادم جلسة أخرى، كما في admin-desktop-visual.spec.js
 const ADMIN = process.env.E2E_ADMIN_URL || 'http://localhost:4303/';
@@ -40,8 +40,7 @@ async function openOrg(page, { flag = false } = {}) {
   });
   await signIn(page, flag);
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
-  await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
+  await goSection(page, 'الجهات');
   // في طبقة الهاتف «تحرير» زر ظاهر في بطاقة الجهة (المرحلة 5)، وخارجها في «إجراءات ▾» كما كان
   const direct = page.locator('[data-org]').getByRole('button', { name: /^تحرير جهة/ });
   await page.locator('[data-org]').first().waitFor();
@@ -238,7 +237,7 @@ test.describe('هاتف 390×844: الكثافة', () => {
     await expect(f).toBeVisible();
     await f.getByRole('button', { name: 'إغلاق' }).click();
     await expect(f).toBeHidden();
-    // العلامة وحدها في الترويسة، والسياقات الستة في قائمة «المزيد»
+    // العلامة وحدها في الترويسة، والسياقات الستة الأخرى في «المزيد» مرة واحدة لكل منها
     const bar = page.locator('.adm-side');
     const tabs = bar.locator('.ctx-tab:visible');
     await expect(tabs).toHaveCount(1);
@@ -246,10 +245,15 @@ test.describe('هاتف 390×844: الكثافة', () => {
     const more = bar.locator('.la-nav-toggle');
     await expect(more).toHaveAttribute('aria-expanded', 'false');
     await more.click();
-    await expect(tabs).toHaveCount(7);
+    const all = page.getByRole('dialog', { name: 'كل الأقسام' });
+    for (const n of ['طلبات التواصل', 'مصفوفة التأثير', 'المخطِّط', 'SSPDF', 'زيارات الموقع', 'المنظومة']) await expect(all.getByRole('button', { name: n, exact: true })).toHaveCount(1);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/p5-ctx-open-390x844.png` });
-    await bar.locator('.ctx-tab[data-ctx="contacts"]').click();
-    await expect(bar.locator('.ctx-tab[data-ctx="contacts"]')).toHaveAttribute('aria-current', 'page');
+    await all.getByRole('button', { name: 'طلبات التواصل', exact: true }).click();
+    await expect(all).toHaveCount(0);
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await expect(page).toHaveURL(/#\/contacts/);
+    await more.click();
+    await expect(all.getByRole('button', { name: 'طلبات التواصل', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(tabs).toHaveCount(1);
   });
   test('نموذج الجهة يبدأ بالأساسيات والنادرة مطوية بملخصها', async ({ page }) => {
@@ -273,12 +277,17 @@ test.describe('حاسب 1440×900: الكثافة', () => {
     await openOrg(page, { flag: true });
     const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
     await expect(f).toBeVisible();
-    await openLaNav(page);
-    await expect(page.locator('.ctx-bar .ctx-tab:visible')).toHaveCount(7);
+    await expect(page.locator('.la-nav-toggle')).toHaveCount(0);
     await expect(page.locator('.og-edit')).toHaveCount(0);
     await expect(f.locator('.of-fold')).toHaveCount(0);
     await expect.poll(async () => (await f.locator('.of-body > .of-sec h4').allTextContents()).slice(0, 2)).toEqual(['بيانات الجهة', 'الهوية']);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/p5-orgform-1440x900.png` });
+    // نافذة الجهة فوق القائمة: تُغلق أولًا، ثم المنصات الخمس في «كل الأقسام» واثنتان في العمود
+    await page.keyboard.press('Escape');
+    await expect(f).toHaveCount(0);
+    const all = await openLaNav(page);
+    await expect(page.locator('.ctx-bar .ctx-tab:visible')).toHaveCount(2);
+    await expect(all.getByRole('region', { name: 'المنصات الأخرى' }).getByRole('button')).toHaveCount(5);
   });
 });
 
@@ -290,21 +299,23 @@ test.describe('هاتف 390×844: التنقل', () => {
     await openOrg(page, { flag: true });
     await page.getByRole('dialog', { name: /وزارة التجربة/ }).getByRole('button', { name: 'إغلاق' }).click();
     const toggle = page.locator('.la-nav-toggle');
-    const nav = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
+    const nav = page.getByRole('dialog', { name: 'كل الأقسام' });
     await expect(toggle).toHaveClass(/\bon\b/);   // «الجهات» ليست في الشريط السفلي، فالمضاء «المزيد»
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(nav).toBeHidden();
     expect((await toggle.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await toggle.click();
     await expect(nav).toBeVisible();
-    const groups = nav.locator('.la-tab-group');
+    const groups = nav.getByRole('region');
     await expect.poll(async () => await groups.count()).toBeGreaterThan(1);
     const nb = await nav.boundingBox();
     expect(nb.x + nb.width).toBeLessThanOrEqual(390);
     expect(await nav.evaluate((n) => n.scrollWidth <= n.clientWidth + 1)).toBe(true);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/p6-nav-open-390x844.png`, fullPage: true });
-    await nav.getByRole('button', { name: 'المشاركون' }).click();
+    await nav.getByRole('button', { name: 'الخبراء' }).click();
     await expect(nav).toBeHidden();
+    await expect(page).toHaveURL(/#\/leaders\/experts/);
+    await page.getByRole('navigation', { name: 'التنقل السريع' }).getByRole('button', { name: 'المشاركون' }).click();
     await expect(toggle).not.toHaveClass(/\bon\b/);
     await expect(page.getByRole('navigation', { name: 'التنقل السريع' }).getByRole('button', { name: 'المشاركون' })).toHaveAttribute('aria-current', 'page');
     await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
@@ -340,8 +351,9 @@ test.describe('هاتف 390×844 لمن عاد إلى القديمة من الإ
     await expect(page.locator('.la-nav-toggle')).toHaveCount(0);
     await expect(page.locator('.og-edit')).toHaveCount(0);
     await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' })).toBeVisible();
-    await openLaNav(page);
-    await expect.poll(async () => await page.locator('.ctx-bar .ctx-tab:visible').count()).toBe(7);
+    const all = await openLaNav(page);
+    await expect(page.locator('.ctx-bar .ctx-tab:visible')).toHaveCount(2);
+    await expect(all.getByRole('region', { name: 'المنصات الأخرى' }).getByRole('button')).toHaveCount(5);
     // تباين التلميح القديم باقٍ بلا علم
     const [light, base] = await page.evaluate(() => { const cs = getComputedStyle(document.body); return [cs.getPropertyValue('--ink-light').trim(), cs.getPropertyValue('--brand-muted-light').trim()]; });
     expect(light).toBe(base);

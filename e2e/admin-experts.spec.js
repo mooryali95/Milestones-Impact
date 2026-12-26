@@ -1,6 +1,6 @@
 // شبكة الخبراء في لوحة الإدارة، وصفحة «انضم كخبير». الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
-import { openLaNav } from './support/la-nav.js';
+import { goSection } from './support/la-nav.js';
 
 const SHOT = process.env.SHOT_DIR;
 const experts = [
@@ -239,8 +239,7 @@ test('قوالب البريد: معرض بعائلاته، ونسخة تجريب
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
-  await page.locator('.la-tabs').getByRole('button', { name: 'قوالب البريد' }).click();
+  await goSection(page, 'قوالب البريد');
   await expect(page.getByRole('region', { name: 'معاينة: رمز دخول المشارك' })).toContainText('رمز الدخول إلى رحلتك');
   await page.getByRole('button', { name: 'اعتماد المستوى' }).click();
   await expect(page.frameLocator('.ml-frame').getByText('اعتُمد')).toBeVisible();

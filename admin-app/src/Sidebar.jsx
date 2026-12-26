@@ -6,13 +6,12 @@
 // في طبقة الهاتف (mobile-ui.css) خلف usePhoneUi().
 import React, { useEffect, useRef, useState } from 'react';
 import { ROLE_LABELS } from './api.js';
-import { StatusChip } from './ui.jsx';
 import { badgeLabel, badgeText, groupBadge, leadersTotal, tabBadge } from './pending.js';
 import { usePhoneUi } from './mobile-ui.js';
 import { useHeadHeight } from './head-height.js';
 import { announceSection, navProgram, useFlags } from './nav-state.js';
 import { formatRoute, navigate } from './route.js';
-import { boardOf, CONTACTS, dailyKeys, FEATURE_TABS, navGroups, navReady, navTab, PLATFORMS, resolveTab, TAB_LABEL, tabAllowed, TRIAL_GROUP, WAITING_TAB } from './leaders-tabs.js';
+import { AI_TABS, boardOf, CONTACTS, dailyKeys, EXTRA_TABS, FEATURE_TABS, navGroups, navReady, navTab, PLATFORMS, resolveTab, TAB_LABEL, tabAllowed, TRIAL_GROUP, WAITING_TAB } from './leaders-tabs.js';
 import AllSections from './AllSections.jsx';
 import { BrandMark, Icon, NAV_ICON } from './nav-icons.jsx';
 import { ADMIN_NAV_AR } from '../../supabase/functions/leaders-api/labels.js';
@@ -28,7 +27,7 @@ function Badge({ b, className = 'la-badge' }) {
 // عدد ما ينتظر في القسم رابط وحده إلى «القائمة الكاملة» مصفّاة عليه، واسم القسم يفتح القسم. tab غائب: القائمة كلها
 const Waits = ({ b, tab, onOpen }) => (b?.n ? (
   <a className={`side-n${b.late ? ' late' : ''}`} href={formatRoute({ ctx: 'leaders', tab: WAITING_TAB, query: tab ? `tab=${tab}` : '' })} onClick={onOpen} title="اعرض ما ينتظر"
-    aria-label={`اعرض ما ينتظر${tab ? ` في ${TAB_LABEL[tab]}` : ''}: ${badgeLabel(b.n, b.late, b.partial)}`}>{badgeText(b.n, b.partial)}</a>
+    aria-label={`اعرض ما ينتظر${tab ? ` في «${TAB_LABEL[tab]}»` : ''}: ${badgeLabel(b.n, b.late, b.partial)}`}>{badgeText(b.n, b.partial)}</a>
 ) : null);
 const initialOf = (s) => [...String(s || '').trim()][0] || '';
 
@@ -55,6 +54,15 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
   const moreRef = useRef(null);
   const close = (back) => { setOpen(false); if (back) moreRef.current?.focus(); };
   useEffect(() => { setOpen(false); }, [ctx, tab, id]);
+  // وتُطوى مع كل تغيّر في العنوان (الرجوع، ورابط عدد يبدّل تصفية الصفحة نفسها)، وبلمس ما في القائمة بجوارها
+  useEffect(() => {
+    if (!open) return undefined;
+    const shut = () => setOpen(false);
+    const beside = (e) => { if (e.target.closest?.('.adm-side') && !e.target.closest('.als-over') && !moreRef.current?.contains(e.target)) shut(); };
+    window.addEventListener('hashchange', shut);
+    document.addEventListener('pointerdown', beside);
+    return () => { window.removeEventListener('hashchange', shut); document.removeEventListener('pointerdown', beside); };
+  }, [open]);
   // القسم المفتوح يبقى ظاهرًا في قائمة تتمرر (صف على الضيق، وعمود أطول من الشاشة على العريض)
   useEffect(() => { menuRef.current?.querySelector('.on, .ctx-tab.active')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [tab, ctx]);
   // الأعداد وأقسام الميزات تصل بعد أول رسم فتزيح الصف وتُخرج البند منه: يُعاد إلى وسطه مرة عند وصولها. يتحرك الصف وحده،
@@ -82,6 +90,7 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
       <button type="button" className={tab === k ? 'on' : ''} aria-current={tab === k ? (inside ? 'true' : 'page') : undefined} onClick={() => go(k)}>
         <Icon name={NAV_ICON[k]} /><span className="side-t">{TAB_LABEL[k]}</span>
         {hiddenOf(k) && <span className="ft-hidden-dot" title="مخفي عن المستخدمين"><span className="sr-only">مخفي عن المستخدمين</span></span>}
+        {k === 'overview' && tab === k && total.n > 0 && <span className="sr-only">، {badgeLabel(total.n, total.late, total.partial)}</span>}
       </button>
       {k === 'overview' ? tab !== k && <Waits b={total} /> : <Waits b={tabBadge(pending, k)} tab={k} />}
     </div>
@@ -111,8 +120,13 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
   const platform = PLATFORMS.find(([k]) => k === ctx);
   const away = platform || (tab && !dailyKeys(daily[1]).includes(tab));
   const inBar = (k) => BOTTOM.some(([b]) => b === k);
-  const cell = (k) => ({ key: k, label: TAB_LABEL[k], on: tab === k, hidden: !!hiddenOf(k), open: () => go(k), badge: k === 'overview' ? <Waits b={total} onOpen={() => setOpen(false)} /> : <Waits b={tabBadge(pending, k)} tab={k} onOpen={() => setOpen(false)} /> });
-  const ctxCell = ([k, l, lang], badge = null) => ({ key: k, label: l, lang, on: ctx === k, open: () => goCtx(k), badge });
+  // رابط العدد يغلق اللوحة ولو كانت صفحته هي المفتوحة، فلا يتغير العنوان
+  const shut = () => setOpen(false);
+  const cell = (k) => ({ key: k, label: TAB_LABEL[k], words: k === 'ai' ? AI_TABS.flatMap(([, l, was]) => [l, ...was]) : [], on: tab === k && (inside ? 'true' : 'page'), hidden: !!hiddenOf(k), open: () => go(k),
+    badge: k === 'overview' ? <Waits b={total} onOpen={shut} /> : <Waits b={tabBadge(pending, k)} tab={k} onOpen={shut} /> });
+  const ctxCell = ([k, l, lang], badge = null) => ({ key: k, label: l, lang, on: ctx === k && 'page', open: () => goCtx(k), badge });
+  // ما يُفتح برابطه بلا بند (القائمة الكاملة والمتوقفون والمراجعة ومسار المشاركين) يُوجد بالبحث كما في Ctrl K
+  const linked = { name: daily[0], items: EXTRA_TABS.map(([k, l]) => ({ key: k, label: l, on: inLeaders && openTab === k && 'page', open: () => go(k) })) };
   const block = (name) => { const g = rest.find(([x]) => x === name); return { name, items: (g?.[1] || []).map(cell) }; };
   const nowBlock = { name: daily[0], items: dailyKeys(daily[1]).filter((k) => !phoneUi || !inBar(k)).map((k) => (k === CONTACTS[0] ? ctxCell(CONTACTS, <Badge b={contacts} className="side-n" />) : cell(k))) };
   const platBlock = { name: ADMIN_NAV_AR.platforms, items: PLATFORMS.map((p) => ctxCell(p)) };
@@ -143,8 +157,8 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
           <nav className={`${inLeaders ? 'la-tabs ' : ''}la-tabs-grouped`} aria-label="أقسام تطبيق القادة">
             {group(daily[0], dailyKeys(daily[1]).map((k) => (k === CONTACTS[0] ? ctxTab(CONTACTS, <Badge b={contacts} className="ctx-badge" />) : item(k))), null, ' side-daily')}
             <div className="la-tab-group side-all" role="group" aria-label={ADMIN_NAV_AR.more}>
-              <button type="button" className="side-more" ref={moreRef} aria-haspopup="dialog" aria-label={under?.n ? `${ADMIN_NAV_AR.more}، ${badgeLabel(under.n, under.late, under.partial)}` : ADMIN_NAV_AR.more} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-                <Icon name="more" /><span className="side-t">{ADMIN_NAV_AR.more}</span><Badge b={under} /><Icon name="chevron" className="side-chev" />
+              <button type="button" className="side-more" ref={moreRef} aria-haspopup="dialog" aria-controls={open ? 'side-all' : undefined} aria-label={under?.n && !open ? `${ADMIN_NAV_AR.more}، ${badgeLabel(under.n, under.late, under.partial)}` : ADMIN_NAV_AR.more} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+                <Icon name="more" /><span className="side-t">{ADMIN_NAV_AR.more}</span>{!open && <Badge b={under} />}<Icon name="chevron" className="side-chev" />
               </button>
               {away && (platform ? ctxTab(platform, null) : item(tab))}
             </div>
@@ -153,7 +167,7 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
       )}
       {!board && open && (
         <div className="als-over" onClick={(e) => { if (e.target === e.currentTarget) close(true); }}>
-          <AllSections columns={columns} extra={[phoneUi ? { name: daily[0], items: BOTTOM.map(([k]) => cell(k)) } : nowBlock]} phone={phoneUi} onClose={close} label={ADMIN_NAV_AR.more}
+          <AllSections id="side-all" columns={columns} after={[linked]} before={[phoneUi ? { name: daily[0], items: BOTTOM.map(([k]) => cell(k)) } : nowBlock]} phone={phoneUi} onClose={close} label={ADMIN_NAV_AR.more}
             foot={phoneUi && <div className="side-foot"><div className="dash-user"><div className="dash-user-name">{name}</div><div className="dash-user-role">{roleAr}</div></div>{logout}</div>} />
         </div>
       )}
@@ -169,7 +183,7 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
               </button>
             );
           })}
-          <button type="button" ref={moreRef} className={`la-nav-toggle${open || !BOTTOM.some(([k]) => k === tab) ? ' on' : ''}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((o) => !o)}>
+          <button type="button" ref={moreRef} className={`la-nav-toggle${open || !BOTTOM.some(([k]) => k === tab) ? ' on' : ''}`} aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? 'side-all' : undefined} onClick={() => setOpen((o) => !o)}>
             <Icon name="more" />{elsewhere > 0 && <span className="side-dot" aria-hidden="true" />}<span>المزيد</span>
             {elsewhere > 0 && <span className="sr-only">، في قسم آخر ما ينتظرك</span>}
           </button>

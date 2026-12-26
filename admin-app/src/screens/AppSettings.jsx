@@ -151,6 +151,7 @@ function Row({ id, f, label, value, error, saved, dirty, busy, disabled, options
 
 // البحث في الإعدادات (المرحلة 3 من تدقيق اللوحة): يطابق اسم الحقل وشرحه، أو عنوان المجموعة ووصفها فتظهر كاملة
 const norm = (t) => String(t || '').toLowerCase().replace(/[ًٌٍَُِّْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+// ما محرره في صفحة أخرى: المفتاح وتبويبه في «المساعد الذكي»
 const HOMED = { 'guidance.enabled': 'guidance', 'guidance.extra_rules': 'guidance' };
 const HOMED_AR = { enabled: 'المساعد الذكي للمشاركين' };
 const clip = (s) => (String(s).length > 90 ? `${String(s).slice(0, 90)}…` : String(s));
@@ -164,7 +165,7 @@ export function groupMatch(group, q) {
   return some.length ? some : null;
 }
 
-function Group({ group, values, updated, canWrite, onSaved, onDirty, enqueue, show, options = {}, optionsError = null }) {
+function Group({ group, values, updated, canWrite, onSaved, onDirty, enqueue, show, options = {}, optionsError = null, aiOpen = false }) {
   const { toast, confirm } = useUI();
   const def = SETTINGS[group];
   // ما كُتب ولم يُحفظ بعد، فوق القيم المحفوظة: حفظ سطر لا يمس ما يُكتب في غيره
@@ -230,12 +231,12 @@ function Group({ group, values, updated, canWrite, onSaved, onDirty, enqueue, sh
 
   const rows = Object.entries(def.fields).filter(([k]) => !IN_FEATURES[group]?.has(k))
     .sort(([a], [b]) => Number(!!HOMED[`${group}.${b}`]) - Number(!!HOMED[`${group}.${a}`]));
-  // ما محرره في «المساعد الذكي»: قيمته هنا ورابطه إليه، فلا يُحرَّر من مكانين
+  // ما محرره في «المساعد الذكي»: قيمته هنا ورابطه إليه، فلا يُحرَّر من مكانين. ومن لا تُفتح له صفحته يرى القيمة وحدها
   const row = ([k, f], label) => (HOMED[`${group}.${k}`] ? (
     <div key={k} className="sx-row" hidden={!!show && !show.includes(k)} data-setting={`${group}.${k}`} data-type="homed">
       <div className="sx-t"><p className="sx-say">{HOMED_AR[k] || f.label_ar}{f.type === 'bool' && <> <span className={`sx-is ${values[k] ? 'on' : 'off'}`}>{values[k] ? 'مفعّل' : 'متوقف'}</span></>}</p>
         {f.type !== 'bool' && <p className="sx-hint">{values[k] ? `«${clip(values[k])}»` : 'لا توجيهات إضافية'}</p>}</div>
-      <button type="button" className="stg-act" onClick={() => navigate({ ctx: 'leaders', tab: 'ai', id: HOMED[`${group}.${k}`] })}>{f.type === 'bool' ? (values[k] ? 'أوقفه من «المساعد الذكي»' : 'شغّله من «المساعد الذكي»') : 'عدّلها في «المساعد الذكي»'}</button>
+      {aiOpen && <button type="button" className="stg-act" onClick={() => navigate({ ctx: 'leaders', tab: 'ai', id: HOMED[`${group}.${k}`] })}>{!canWrite ? 'افتح «المساعد الذكي»' : f.type === 'bool' ? (values[k] ? 'أوقفه من «المساعد الذكي»' : 'شغّله من «المساعد الذكي»') : 'عدّلها في «المساعد الذكي»'}</button>}
     </div>
   ) : (
     // السطر المحجوب بالبحث يبقى في النموذج (hidden) فلا تضيع قيمته المحرَّرة
@@ -371,7 +372,7 @@ export default function AppSettings({ canWrite, onSettings, isSuper = false, foc
           {none && <p className="sx-none" role="status">لا إعداد يطابق «{q}».</p>}
           <div hidden={searching ? !featuresHit : on !== 'features'}><FeatureSwitches d={d} canWrite={canWrite} onSaved={setD} enqueue={enqueue} /></div>
           {groups.map((g) => (
-            <Group key={g} group={g} show={visible(g)} options={d.options?.[g]} optionsError={d.options_error?.[g] || null} values={d.values[g]} updated={d.updated?.[g]} canWrite={canWrite && d.ready && (!SETTINGS[g].super || isSuper)}
+            <Group key={g} group={g} show={visible(g)} options={d.options?.[g]} optionsError={d.options_error?.[g] || null} values={d.values[g]} updated={d.updated?.[g]} canWrite={canWrite && d.ready && (!SETTINGS[g].super || isSuper)} aiOpen={isSuper}
               onSaved={setD} enqueue={enqueue} onDirty={(k, x) => setUnsaved((cur) => ({ ...cur, [k]: x }))} />
           ))}
         </div>

@@ -80,7 +80,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   // ويُحمل سؤاله (?…) معه فلا تضيع فلاتر رابط عميق قديم
   // والقسم المفتوح من resolveTab نفسها التي تقرؤها القائمة الجانبية: شاشة المساعد للمدير الأعلى والمالك وحدهما
   const { alias, tab, id: rId } = resolveTab(route, isSuper || isOwner);
-  // اتجاه البرنامج انتقل إلى «التحليل العام»: الرابط المحفوظ القديم يصل إليه
+  // اتجاه البرنامج انتقل إلى «الأثر والتحليل»: الرابط المحفوظ القديم يصل إليه
   const oldTrend = route.tab === 'overview' && new URLSearchParams(readQuery()).get('trend') === '1';
   useEffect(() => { if (oldTrend) navigate({ ctx: 'leaders', tab: 'analytics', query: 'trend=1' }, { replace: true }); }, [oldTrend]);
   useEffect(() => { if (alias) navigate({ ctx: 'leaders', tab: alias[0], id: alias[1], query: readQuery() }, { replace: true }); }, [alias]);
@@ -181,7 +181,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   else if (tab === 'mailcenter') body = <MailCenter canWrite={canWrite} isSuper={isSuper} onPerson={openPerson} view={route.id} onView={(v) => at('mailcenter', v === 'status' ? null : v)} />;
   else if (tab === 'health') body = <PlatformHealth canWrite={canWrite} orgs={orgData?.orgs || []} orgsLoaded={orgData != null} reloadOrgs={loadOrgs} />;
   else if (tab === 'settings') body = <AppSettings canWrite={canWrite} isSuper={isSuper || isOwner} focus={route.id} onSettings={(r) => setFlags(featureFlags(r.values))} />;
-  else if (tab === 'ai') body = <AiHub sub={rId} isSuper={isSuper} />;
+  else if (tab === 'ai') body = <AiHub sub={rId} isSuper={isSuper} canSet={canWrite && (isSuper || isOwner)} />;
   else if (tab === 'f360') body = <Feedback360 canWrite={canWrite} onPerson={openPerson} />;
   else if (tab === 'experts') body = <Experts canWrite={canWrite} expertId={expertId} onPerson={openPerson} onOpen={(id) => (id ? navigate({ ctx: 'leaders', tab: 'experts', id }) : at('experts'))} />;
   else if (tab === 'payments') body = <Payments canWrite={canWrite} onPerson={openPerson} payId={payId} onOpen={(id) => { at('payments', id); window.scrollTo({ top: 0 }); }} />;

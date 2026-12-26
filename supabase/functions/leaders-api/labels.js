@@ -2044,7 +2044,7 @@ export const METRIC_AR = Object.freeze({
 });
 export const METRICS_GLOSSARY_AR = Object.freeze({
   title: 'تعريفات الأرقام',
-  intro: 'كل رقم من هذه يُحسب في الخادم في مكان واحد بالتعريف نفسه، فيظهر بالقيمة نفسها في النظرة العامة والرؤية الشاملة والتحليل العام والأثر. السكان في كلها من يُعدّون في الأرقام.',
+  intro: 'كل رقم من هذه يُحسب في الخادم في مكان واحد بالتعريف نفسه، فيظهر بالقيمة نفسها في «الرئيسية» و«مواضع التعثر» و«الأثر والتحليل». السكان في كلها من يُعدّون في الأرقام.',
   open: 'تعريفات الأرقام',
   info: (name) => `تعريف «${name}»`,
 });
@@ -2343,7 +2343,7 @@ export const LOCAL_MOMENT_AR = Object.freeze({ riyadh: 'بتوقيت الريا�
 
 // وصف القائمة التي فُتح منها ملف المشارك في شريط التنقل (المرحلة 4 من ملف الرحلة الموحد، admin-app/src/review-queue.js openFromList)
 export const PERSON_QUEUE_AR = Object.freeze({
-  progress: 'جدول التقدم',
+  progress: 'تقدم الدفعات',
   stuck: (cohort) => (cohort ? `المتوقفون · ${cohort}` : 'المتوقفون'),
   pending: 'بانتظار الاعتماد',
   requests: 'طلبات الخبراء',

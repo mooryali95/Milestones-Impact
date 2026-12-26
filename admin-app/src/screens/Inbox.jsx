@@ -14,12 +14,11 @@ import { formatRoute, navigate, readQuery } from '../route.js';
 import { useSessionDraft } from '../session-draft.js';
 import { openInboxItem } from '../inbox-open.js';
 import { isNative, reviewQuery } from '../review-flow.js';
-import { REVIEW_TAB } from '../leaders-tabs.js';
+import { REVIEW_TAB, TAB_LABEL } from '../leaders-tabs.js';
 import { refreshPending, useInbox } from '../pending.js';
 import { badgeTabOf, INBOX_KINDS } from '../../../supabase/functions/leaders-api/inbox.js';
 import InboxElsewhere from './InboxElsewhere.jsx';
 import { INBOX_VIEWS, inboxView, STALE_DAYS, todayNumbers } from '../today.js';
-import { TAB_LABEL } from '../leaders-tabs.js';
 import { contactsAct, contactsHref, firstOf, headAr, headSub, repliesAr, verbAr } from '../home.js';
 import { HOME_AR } from '../BackHome.jsx';
 import { Days, PickBox, PickList, SelDock } from '../Daily.jsx';
@@ -72,7 +71,7 @@ function Replies({ contacts, late, canWrite }) {
 }
 
 // kind: النوع المختار، من الرابط (Waiting.jsx) فيبقى بعد فتح بند والرجوع. بلا onKind يبقى الاختيار هنا
-export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view = '', onView, kind: kindIn, onKind, section = '', onSection }) {
+export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view = '', onView, kind: kindIn, onKind, section: sectionIn = '', onSection }) {
   // الرد من مخزن العدّادات نفسه (pending.js): طلب واحد لـ admin.inbox يرسم الصندوق وعدّادات التبويبات معًا،
   // ويُحدَّث معها (كل دقيقتين والصفحة ظاهرة، وفور «mi:pending»)
   const [d, load] = useInbox();
@@ -120,10 +119,13 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
   if (!d) return <Stage {...stage} busy say="نقرأ ما ينتظرك" />;
   if (!d.success) return <Stage {...stage} say={<>تعذّرت قراءة ما ينتظرك</>} sub={d.message} act={<button type="button" className="stg-go" onClick={load}>حاول مرة أخرى</button>} />;
   // رد بلا قائمة (خادم أقدم من الواجهة) يُعامل كصندوق فارغ، لا كعطل في الصفحة
-  // section: قسم من القائمة (عدده فتحها)، فتبقى بنود أنواعه وحدها، بالتقسيم الذي يعدّ به الشريط نفسه (badgeTabOf)
+  // section: قسم من القائمة (عدده فتحها)، فتبقى بنود أنواعه وحدها، بالتقسيم والعدد اللذين يقرؤهما الشريط نفسه (badgeTabOf وby_tab).
+  // واسم في الرابط لا نوع له يُهمل، فتظهر القائمة كلها
+  const section = Object.keys(INBOX_KINDS).some((k) => badgeTabOf(k) === sectionIn) ? sectionIn : '';
   const inSection = (k) => !section || badgeTabOf(k) === section;
   const items = (d.items || []).filter((i) => inSection(i.kind)), counts = Object.fromEntries(Object.entries(d.counts || {}).filter(([k]) => inSection(k)));
-  const total = section ? Object.values(counts).reduce((a, b) => a + b, 0) : d.total || 0;
+  const total = section ? d.by_tab?.[section]?.n ?? Object.values(counts).reduce((a, b) => a + b, 0) : d.total || 0;
+  const capped = (d.capped || []).filter(inSection), skipped = (d.skipped || []).filter(inSection);
   // أعداد الأنواع من العرض المختار، وبلا عرض من عدّ الخادم. والنوع المختار يبقى ظاهرًا ولو فرغ، فيُلغى من مكانه
   const inView = inboxView(items, view);
   const shown = kind ? inView.filter((i) => i.kind === kind) : inView;
@@ -186,10 +188,10 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
     refreshPending();
   };
   const nums = todayNumbers(d, null);
-  const plus = d.capped?.length || d.skipped?.length ? '+' : '';
+  const plus = capped.length || skipped.length ? '+' : '';
   // يُبدأ بأقدم المعروض، فلا يفتح الزر بندًا خارج النوع المختار
   const first = firstOf(shown.length ? shown : items);
-  const top = headSub(total, section ? items.filter((i) => i.late).length : nums.late, firstOf(items), plus);
+  const top = headSub(total, section ? d.by_tab?.[section]?.late ?? items.filter((i) => i.late).length : nums.late, firstOf(items), plus);
   const tabs = onView && total > 0 ? [['', 'كلها', total], ['late', 'المتأخر', inboxView(items, 'late').length], ['stale', `أكثر من ${STALE_DAYS} أيام`, inboxView(items, 'stale').length]]
     .filter(([k, , n]) => !k || n > 0 || view === k).map(([key, label, n]) => ({ key, label, n })) : undefined;
   const row = (i) => {
@@ -240,13 +242,13 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
   const aside = !section && (away || replies) && <>{away}{replies}</>;
   const notes = <>
     {/* نوع بلغ حد قراءته: عدده هنا ليس كل ما عنده، فيُقال ولا يُقطع صامتًا */}
-    {d.capped?.length > 0 && <p className="stg-note" data-testid="inbox-capped">{INBOX_LADDER_AR.capped(d.capped.map(kindName))}</p>}
-    {d.skipped?.length > 0 && <p className="stg-note">تعذّرت قراءة: {d.skipped.map(kindName).join('، ')}.</p>}
+    {capped.length > 0 && <p className="stg-note" data-testid="inbox-capped">{INBOX_LADDER_AR.capped(capped.map(kindName))}</p>}
+    {skipped.length > 0 && <p className="stg-note">تعذّرت قراءة: {skipped.map(kindName).join('، ')}.</p>}
   </>;
   return (
     <div className="dy wt">
       <Stage {...stage} say={<>{headAr(total, plus)}</>} sub={top.late ? <><span className="stg-late">{top.late}</span>{top.rest}</> : top.rest}
-        more={section && <p className="stg-sub wt-in">من قسم «{TAB_LABEL[section] || section}» وحده. <button type="button" className="stg-in-link" onClick={onSection}>اعرض القائمة كلها</button></p>}
+        more={section && <p className="stg-sub wt-in">من قسم «{TAB_LABEL[section]}» وحده. <button type="button" className="stg-in-link" onClick={onSection}>اعرض القائمة كلها</button></p>}
         act={first && <a className="stg-go" href={`${formatRoute({ ctx: 'leaders', tab: REVIEW_TAB })}?${toReview(first).query}`}>{!writer ? 'اعرض الأقدم' : total === 1 ? 'ابدأ به' : 'ابدأ بالأقدم'}</a>}
         tabs={tabs} on={at} onTab={onView} tabsLabel="منذ متى" />
       {/* لا قرار ينتظر: ما عند غيرك وطلبات التواصل هما الصفحة، فلا عمود جانبي بجوار فراغ */}

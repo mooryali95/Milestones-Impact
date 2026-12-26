@@ -1,5 +1,5 @@
 // البرامج والدفعات (المرحلة 11): شارة نسخة واحدة وزر الحفظ، وسطر الملخص، وdl، وقسم المؤرشفة، و«سجل النسخ»، وطي الشرح. الخلفية مُحاكاة.
-import { openLaNav } from './support/la-nav.js';
+import { goSection } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -39,7 +39,7 @@ async function setup(page, { canWrite = true, programs = fixture() } = {}) {
   await page.evaluate((role) => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: role }, ts: Date.now() })), canWrite ? 'admin' : 'viewer');
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page); await page.getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await goSection(page, 'البرامج والدفعات');
   return calls;
 }
 const card = (page, name) => page.locator('[data-program]', { hasText: name });

@@ -226,7 +226,9 @@ describe('قواعد الهاتف في الأنماط', () => {
     expect(p).toMatch(/\.people-body \.mi-form :is\(input[^{]*\{ min-height: 44px; \}/);
   });
   it('قائمة «المزيد» بلا مستطيل تحت كل بند', () => {
-    expect(css('mobile-ui.css')).toMatch(/\.side-menu \.la-tab-group > button:not\(\.la-tab-group-label\) \{ background: none; \}/);
+    // اللوحة نفسها للهاتف والحاسوب (AllSections.jsx): بنودها بلا خلفية ولا إطار، من قاعدة أزرار القائمة
+    expect(css('admin-side.css')).toMatch(/\.adm-side button \{[^}]*background: none; border: 0;/);
+    for (const f of ['admin-side.css', 'mobile-ui.css']) for (const [, r] of css(f).matchAll(/\.als[a-z -]* li > button[^{]*\{([^}]*)\}/g)) expect(r, f).not.toMatch(/background|border(?!-radius)/);
   });
   it('نص البحث الشامل 14 فأكثر', () => {
     const s = css('admin.css');

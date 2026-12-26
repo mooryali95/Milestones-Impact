@@ -273,7 +273,7 @@ export function ChapterEditor({ m, dim, catalog, canWrite, onClose }) {
         </div>
       )}
       <div className="hb-ed-foot">
-        {canWrite && <p className="la-note" role="note">تعديل المتن أو سؤال التأمل يُرسل مقترحًا لكل قسم تغيّر، يراه المراجعون في «الكتاب الأم» ويعتمده المدير العام، ثم يدخل الإصدار التالي. لا يتغير ما يقرؤه المشاركون بالحفظ. العنوان وحده يُحفظ مباشرة.</p>}
+        {canWrite && <p className="la-note" role="note">تعديل المتن أو سؤال التأمل يُرسل مقترحًا لكل قسم تغيّر، يراه المراجعون في «مراجعة الكتاب وإصداره» ويعتمده المدير العام، ثم يدخل الإصدار التالي. لا يتغير ما يقرؤه المشاركون بالحفظ. العنوان وحده يُحفظ مباشرة.</p>}
         {canWrite && contentChanged && <label className="hb-ed-reason">سبب التعديل<textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="ما الذي يتحسن، ولمن. يظهر للجنة مع الفرق" /></label>}
         <LintBar items={pane === 'content' ? bodyLint : quizLint} onPick={pick} />
         {err && <div className="la-err" role="alert">{err}</div>}
