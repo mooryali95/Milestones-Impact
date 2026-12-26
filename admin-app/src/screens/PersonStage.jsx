@@ -76,7 +76,7 @@ export function PersonHead({ r, org, tab, onTab, onStage, primary, onPrimary, me
   ].filter(Boolean);
   const act = primary && !primary.quiet && primary.tab !== tab;
   return (
-    <Stage id="pf-name" className="psn" low title="المشاركون" aria="pf"
+    <Stage id="pf-name" className="psn" low brief={tab !== 'summary'} title="المشاركون" aria="pf"
       nav={<QueueNav pos={pos} onBack={onBack} onNav={onNav} skin={STG_NAV} outside="" backLabel={listLabel || 'المشاركون'} allLabel={listLabel || 'المشاركون'} />}
       links={<>
         {p.email && <a href={`mailto:${p.email}`} title={p.email} aria-label={`أرسل رسالة إلى ${p.email}`}>أرسل رسالة</a>}

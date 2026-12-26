@@ -196,3 +196,22 @@
   .og-prog small { display: block; margin: 0; }
   .og-file .data-table td:has(> .la-link:first-child) { min-width: 150px; }
 }
+/* مشاركو الجهة على الهاتف: سطر لكل مشارك، اسمه ثم حاله وآخر دخوله، ثم مسماه ومساره وانضمامه */
+@media (max-width: 640px) {
+  :root .dash-body.calm .og-file .table-wrap > table.og-mt { display: block; min-width: 0; }
+  .ogf.is-brief :is(.og-bar, .og-hint) { display: none; }
+  .ogf.is-brief .og-seats { margin-top: 0; }
+  .og-mt thead { display: none; }
+  .og-mt tbody { display: block; }
+  .og-mt tbody tr { position: relative; display: flex; flex-wrap: wrap; gap: 0 var(--s5); padding: var(--s4) 0; border-bottom: 1px solid var(--s-hair); }
+  .dash-body.calm .og-file .og-mt tbody td { width: auto; min-width: 0; padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .dash-body.calm .og-file .og-mt td:has(> .la-link) { flex: 1 1 100%; min-width: 0; }
+  .og-mt tr:has(> td > input) { padding-inline-start: var(--s8); }
+  .og-mt td:has(> input) { position: absolute; inset-block-start: var(--s4); inset-inline-start: 0; display: grid; place-items: center start; width: var(--s-tap); height: var(--s-tap); }
+  .og-mt td > .la-link { min-height: var(--s-tap); text-decoration: none; white-space: normal; }
+  .og-mt td[data-label] > br { display: none; }
+  .og-mt td[data-label]::before { content: attr(data-label) ' '; color: var(--brand-muted); }
+  .og-mt .og-mt-more, .og-mt .og-mt-join { order: 1; color: var(--brand-muted); }
+  .og-mt .og-mt-more:has(> .la-muted:only-child) { display: none; }
+  .og-mt td:empty { display: none; }
+}

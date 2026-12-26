@@ -167,4 +167,12 @@
   .stg-side { padding: var(--s6) var(--s-pad) var(--s-tap); }
   .stg-rows > li { min-height: 0; padding: var(--p14) 0; gap: var(--p2) var(--s4); }
 }
+/* رأس الملف على الهاتف في غير تبويبه الأول: الاسم وحاله وفعله رابطًا، ثم التبويبات، فيُرى ما فُتح في الشاشة نفسها */
+@media (max-width: 640px) {
+  .stg.is-brief :is(.stg-sub, .stg-fig, .stg-fx) { display: none; }
+  .stg.is-brief .stg-line { font-size: var(--p22); font-weight: 600; }
+  .stg.is-brief .stg-hero, .stg.is-brief .stg-hero.has-fig { padding: 0 0 var(--s2); }
+  .stg.is-brief .stg-acts { margin-top: 0; }
+  .stg.is-brief .stg-acts .stg-go { flex: none; min-height: var(--s-tap); padding: 0; background: none; color: var(--brand-copper); font-size: var(--fs-md); }
+}
 @media print { .stg-fx, .stg-links { display: none; } }

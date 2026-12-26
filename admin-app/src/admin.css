@@ -1432,6 +1432,21 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .mx-content { padding: 8px 2px 4px; font-size: .86rem; line-height: 1.9; }
 .mx-date { padding: 4px 6px; border: 1px solid var(--brand-line); border-radius: 6px; font: inherit; font-size: .82rem; }
 .mx-save { margin-top: 12px; align-items: center; }
+/* مواعيد المصفوفة على الهاتف: العملية ومسارها، ثم موعدها وتأكيدها بمساحة لمس كاملة، والحفظ يثبت أسفل الشاشة عند التعديل */
+@media (max-width: 640px) {
+  :root .dash-body .table-wrap > table.mx-sch { display: block; min-width: 0; }
+  .mx-sch tbody { display: block; }
+  .mx-sch thead { display: none; }
+  .mx-sch tbody tr { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 12px 0; border-bottom: 1px solid var(--brand-line); }
+  .dash-body .data-table.mx-sch tbody td { padding: 0; border: 0; }
+  .mx-sch td:nth-child(4) { grid-column: 2; }
+  .mx-sch td:nth-child(5) { grid-column: 3; display: flex; align-items: center; gap: 8px; }
+  .mx-sch .mx-date { min-height: 44px; font-size: 1rem; }
+  .mx-sch input[type="checkbox"] { width: 24px; height: 24px; margin: 10px 0; }
+  .mx-sch td:has(> input[type="checkbox"])::after { content: "مؤكد"; }
+  .mx-save.is-dirty { position: sticky; bottom: 0; z-index: 5; padding: 8px 0; background: var(--brand-cream-faint); border-top: 1px solid var(--brand-line); }
+  :root[data-mobile-ui="on"] .mx-save.is-dirty { bottom: calc(64px + env(safe-area-inset-bottom)); }
+}
 .mx-edit { border: 0; margin: 10px 0 6px; padding: 12px; display: grid; gap: 10px; background: var(--brand-cream-pale); border-radius: 8px; }
 .mx-q { margin: 6px 0 12px; max-width: 360px; }
 .mx-texts { display: grid; gap: 8px; }
