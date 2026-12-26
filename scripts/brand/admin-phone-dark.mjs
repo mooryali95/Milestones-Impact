@@ -23,7 +23,7 @@ export const END = '  /* </phone-dark> */';
 // ملفات CSS التي تحمّلها لوحة الإدارة (main.jsx وما تستورده الشاشات)، وطبقة الهاتف نفسها
 export const SOURCES = [
   'shared/css/lab-board.css', 'shared/css/journey-map.css', 'shared/css/journey-timeline.css', 'shared/css/presenter-qr.css',
-  'shared/css/attendance-sheet.css', 'shared/css/update-bar.css', 'admin-app/src/admin.css', 'admin-app/src/leaders-admin.css', 'admin-app/src/admin-side.css', 'admin-app/src/people.css', 'admin-app/src/calm.css', 'admin-app/src/stage.css', 'admin-app/src/admin-home.css', 'admin-app/src/contacts.css', 'admin-app/src/payments.css', 'admin-app/src/caps.css', 'admin-app/src/experts.css', 'admin-app/src/programs.css', 'admin-app/src/cohort-page.css', 'admin-app/src/sessions-page.css', 'admin-app/src/certs.css', 'admin-app/src/impact.css', 'admin-app/src/mail.css', 'admin-app/src/health.css', 'admin-app/src/settings.css', 'admin-app/src/people-stage.css', 'admin-app/src/person-stage.css', 'admin-app/src/cap-detail.css',
+  'shared/css/attendance-sheet.css', 'shared/css/update-bar.css', 'admin-app/src/admin.css', 'admin-app/src/leaders-admin.css', 'admin-app/src/admin-side.css', 'admin-app/src/people.css', 'admin-app/src/calm.css', 'admin-app/src/stage.css', 'admin-app/src/admin-home.css', 'admin-app/src/contacts.css', 'admin-app/src/payments.css', 'admin-app/src/caps.css', 'admin-app/src/experts.css', 'admin-app/src/programs.css', 'admin-app/src/cohort-page.css', 'admin-app/src/sessions-page.css', 'admin-app/src/certs.css', 'admin-app/src/impact.css', 'admin-app/src/mail.css', 'admin-app/src/health.css', 'admin-app/src/settings.css', 'admin-app/src/people-stage.css', 'admin-app/src/person-stage.css', 'admin-app/src/cap-detail.css', 'admin-app/src/orgs.css', 'admin-app/src/level-proofs.css', 'admin-app/src/review-stage.css', 'admin-app/src/help-choose.css', 'admin-app/src/sprint-guide.css', 'admin-app/src/build-demo.css',
   'shared/css/app-motion.css', 'admin-app/src/agent-admin.css', 'admin-app/src/cohort-editor.css', 'admin-app/src/cohort-journey.css',
   'admin-app/src/days-grid.css', 'admin-app/src/ecosystem.css', 'admin-app/src/ops-health.css', 'admin-app/src/sprint-board.css', 'admin-app/src/mobile-ui.css',
 ];
@@ -101,7 +101,7 @@ export const MAP = {
   'petrol-edge': { body: P('band-hi') }, 'petrol-mid-edge': { body: P('band-hi') }, 'petrol-s-edge': { body: P('band-hi') }, 'petrol-soft-edge': { body: P('band-hi') },
   'ink-fill': { body: P('band') }, 'ink-soft-fill': { body: P('band') }, 'ui-fill-ink': { body: P('band') }, 'ui-fill-ink-deep': { body: P('band') },
   'ink-edge': { body: P('line-strong') }, 'ink-soft-edge': { body: P('line-strong') }, 'ink-mid-edge': { body: P('line-strong') },
-  'ink-faint-text': { body: P('hint') }, 'ui-text-graphite': { body: P('fg') }, 'ui-text-brand-slate': { body: P('fg') }, 'ui-edge-graphite': { body: P('band-hi') },
+  'ink-faint-text': { body: P('hint') }, 'ui-text-graphite': { body: P('fg') }, 'ui-text-brand-slate': { body: P('fg') }, 'ui-edge-graphite': { body: P('band-hi') }, 'ui-bar': { body: P('hint') },
   'rgb-surface': { body: 'var(--rgb-brand-graphite)' },
 };
 // مكوّنات مشتركة بألوان ثابتة في مصدرها (لوحة المختبر وأرضيات ورقة الحضور): تأخذ أسطح اللوحة الداكنة نفسها.

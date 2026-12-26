@@ -349,7 +349,7 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, versio
   const demand = members > 0 && !jm.want;
   return (
     <div className="cohort-page">
-      <Stage title="ملف الدفعة" className="co-stage" back={{ label: 'البرامج والدفعات', onClick: leaving(onBack) }} aria="cohort" tabsLabel="أقسام ملف الدفعة" tabs={tabs} on={tab} onTab={(k) => openTab(k)}
+      <Stage title="ملف الدفعة" className="co-stage" brief={tab !== 'now'} back={{ label: 'البرامج والدفعات', onClick: leaving(onBack) }} aria="cohort" tabsLabel="أقسام ملف الدفعة" tabs={tabs} on={tab} onTab={(k) => openTab(k)}
         say={c.name} fig={path.length > 0 && <Path list={path} onStage={(k) => top('follow', k)} />}
         sub={<>{kind === 'org' && on.org ? <button type="button" className="stg-in-link" onClick={leaving(on.org)}>{org}</button> : org}، {members ? peopleAr(members) : 'لا أحد فيها بعد'}{span.length > 0 && <>، <span className="co-span">من {span.join(' إلى ')}</span></>}{!canWrite && '، عرض فقط'}</>}
         act={act && <button type="button" className="stg-go" onClick={run}>{act.label}</button>}

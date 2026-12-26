@@ -1,4 +1,4 @@
-/* طبقة الهاتف التجريبية: كل قاعدة هنا داخل @media (max-width: 640px), (max-device-width: 640px) وتحت :root[data-mobile-ui="on"] وحدها.
+/* طبقة الهاتف: كل قاعدة هنا داخل @media (max-width: 640px), (max-device-width: 640px) وتحت :root[data-mobile-ui="on"] وحدها.
    والشرط الثاني يشغّلها على شاشة الهاتف الفعلية وإن عُرضت الصفحة بعرض أكبر (تصغير الصفحة أو «طلب موقع سطح المكتب» في سفاري)؛ لا يطابق أي حاسوب.
    الحارس: mobile-ui.test.js يرفض أي قاعدة خارج هذا النطاق، وحارس الحاسوب البصري يثبت أن الحاسوب لم يتغير.
    وسلوك JSX للهاتف خلف usePhoneUi() في mobile-ui.js. وما يبقى للجميع خارج الطبقة لا يغيّر الشكل: تنبيه المتصفح قبل مغادرة تعديل لم يُحفظ. */
@@ -122,6 +122,11 @@
       radial-gradient(farthest-side at 100% 50%, rgba(var(--rgb-brand-graphite), .2), rgba(var(--rgb-brand-graphite), 0)) right / 10px 100% no-repeat scroll; }
   /* الورقة الكريمية (Stage.jsx): ظل الحافة وحده، بلا بقع بيضاء */
   :root[data-mobile-ui="on"] .stg-body :is(.table-wrap, .la-tscroll) { background: none; }
+  :root[data-mobile-ui="on"] .dash-body .la-tscroll:has(> .la-cards) { background: none; }
+  /* نصوص خافتة بالشفافية أو بلون ثابت: تُقرأ في الوضعين */
+  :root[data-mobile-ui="on"] .dash-body .mb-status { --mb-status-ink: var(--brand-muted); --mb-status-strong: var(--ink); }
+  :root[data-mobile-ui="on"] .dash-body .la-subtabs small { opacity: 1; }
+  :root[data-mobile-ui="on"] .dash-body .la-card.off { opacity: 1; color: var(--ui-text-muted); }
   :root[data-mobile-ui="on"] .dash-body :is(.table-wrap, .la-tscroll, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll)::-webkit-scrollbar { height: var(--adm-dot); }
   :root[data-mobile-ui="on"] .dash-body :is(.table-wrap, .la-tscroll, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll)::-webkit-scrollbar-thumb { background: var(--ink-light); border-radius: var(--adm-dot); }
 
@@ -314,6 +319,7 @@
       --ui-text-graphite: var(--adm-dk-fg);
       --ui-text-brand-slate: var(--adm-dk-fg);
       --ui-edge-graphite: var(--adm-dk-band-hi);
+      --ui-bar: var(--adm-dk-hint);
       --rgb-surface: var(--rgb-brand-graphite);
       --c-new: var(--adm-dk-info);
       --c-read: var(--adm-dk-ok);

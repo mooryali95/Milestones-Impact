@@ -1,5 +1,6 @@
 // تنقل لوحة الإدارة: «كل الأقسام» تُطوى ويبقى عدد ما ينتظر فيها على عنوانها، ولا تُطوى والقسم المفتوح فيها.
 // والقاعة الحية بلا دفعة مختارة تعرض الدفعات أزرارًا بدل قائمة منسدلة في صفحة فارغة.
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -75,7 +76,7 @@ test('الجهات والدفعات فارغتين: شرح وزر الإضافة
   await expect(orgs).toContainText('لا جهات بعد');
   // الفعل واحد في رأس الصفحة
   await expect(page.getByRole('button', { name: '+ جهة جديدة' })).toHaveCount(1);
-  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   // البرامج والدفعات فارغتان معًا: لكل قسم جملته، والفعل واحد في الرأس لأن الدفعة لا تقوم بلا برنامج
   await expect(page.locator('.la-blank').filter({ hasText: 'لا برامج فعالة' })).toBeVisible();
   await expect(page.locator('.la-blank').filter({ hasText: 'لا دفعات بعد' })).toBeVisible();

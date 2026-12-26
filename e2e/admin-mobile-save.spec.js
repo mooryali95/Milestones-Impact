@@ -5,7 +5,7 @@ import { openLaNav } from './support/la-nav.js';
 
 // E2E_ADMIN_URL للتطوير المحلي وحده حين يشغل المنفذ 4303 خادم جلسة أخرى، كما في admin-desktop-visual.spec.js
 const ADMIN = process.env.E2E_ADMIN_URL || 'http://localhost:4303/';
-// طبقة الهاتف التجريبية (admin-app/src/mobile-ui.js): المراحل 3 و5 و6 مرئية تحت العلم وحده، فتُختبر بمالك شغّله؛
+// طبقة الهاتف (admin-app/src/mobile-ui.js): المراحل 3 و5 و6 مرئية تحت العلم وحده، فتُختبر بمالك شغّله؛
 // والمرحلتان 1 و2 وتنبيه إعادة التحميل للجميع، فتُختبر بلا علم. والرجوع يغلق الورقة (المرحلة 4) تحت العلم على الهاتف وحده.
 // وآخر الملف يثبت أن الهاتف بلا علم هو الواجهة القديمة
 const ADMIN_USER = { name: 'مدير', email: 'a@x', role_id: 'admin' };
@@ -14,10 +14,11 @@ async function signIn(page, flag) {
   await page.goto(ADMIN);
   await page.evaluate(({ u, on }) => {
     sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: u, ts: Date.now() }));
-    if (on) localStorage.setItem(`mi_admin_mobile_ui:${u.email}`, 'on'); else localStorage.removeItem(`mi_admin_mobile_ui:${u.email}`);
+    if (on) localStorage.removeItem(`mi_admin_mobile_ui:${u.email}`); else localStorage.setItem(`mi_admin_mobile_ui:${u.email}`, 'off');
   }, { u: flag ? OWNER : ADMIN_USER, on: !!flag });
   await page.reload();
-  if (flag) await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBe('on');
+  // السمة للهاتف وحده: على الحاسوب لا توضع ولو شُغّل العلم
+  if (flag) await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBe(page.viewportSize().width <= 640 ? 'on' : null);
 }
 const SHOTS = process.env.MOBILE_SHOTS_DIR;
 const org = { id: 'o1', name: 'وزارة التجربة', short_name: 'وت', color: '#2C4148', invite_code: 'wt01', seats: 10, status: 'active', domains: [], stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } };
@@ -321,8 +322,8 @@ test.describe('حاسب 1440×900: التنقل', () => {
   });
 });
 
-// العلم مطفأ على الهاتف: الواجهة القديمة كما هي، بلا شيء من طبقة الهاتف المرئية (المراحل 3 و5 و6)
-test.describe('هاتف 390×844 بلا علم: الواجهة القديمة', () => {
+// من أطفأ العلم على الهاتف: الواجهة القديمة كما هي، بلا شيء من طبقة الهاتف المرئية (المراحل 3 و5 و6)
+test.describe('هاتف 390×844 لمن عاد إلى القديمة من الإعدادات', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test('لا زر «المزيد» ولا «تحرير» ظاهر، والنموذج بترتيبه بلا طي', async ({ page }) => {
     await openOrg(page);

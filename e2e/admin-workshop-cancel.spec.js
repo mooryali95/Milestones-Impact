@@ -3,6 +3,7 @@
 // وإعادة يوم أُعلن ثم أُلغي تسأل: هل يُدعون من جديد؟ ومن «الحضور والجلسات»: مربع «مفعّلة» والحذف بالسؤال نفسه.
 // الخلفية مُحاكاة بحالة واحدة كما في activities.ts (المعاينة لا تكتب)، واليوم 16 نوفمبر 2026.
 // SHOTS_DIR: مجلد لقطات نوافذ التأكيد (1440 و390).
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 
 const ADMIN = 'http://localhost:4303/';
@@ -98,8 +99,9 @@ async function admin(page, width, state, tab = 'journey') {
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   const nav = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
+  await openLaNav(page);
   if (tab === 'activities') { await nav.getByRole('button', { name: 'الحضور والجلسات' }).click(); await page.getByRole('button', { name: 'الجلسات الجماعية' }).click(); return calls; }
-  await nav.getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await openLaNav(page); await nav.getByRole('button', { name: 'البرامج والدفعات' }).click();
   await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   await expect(page.getByRole('tab', { name: 'الرحلة' })).toHaveAttribute('aria-selected', 'true');
@@ -209,7 +211,7 @@ for (const width of [1440, 390]) {
     state.sessions.find((s) => s.id === 'w3').invited_at = '2026-11-10T08:00:00Z';
     await page.reload();
     await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-    await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click(); await page.getByRole('button', { name: 'الجلسات الجماعية' }).click();
+    await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click(); await page.getByRole('button', { name: 'الجلسات الجماعية' }).click();
     await ws.locator('tr', { hasText: 'اليوم 3' }).getByRole('button', { name: 'تحرير' }).click();
     await page.getByRole('dialog', { name: 'تحرير موعد' }).getByRole('button', { name: 'حذف' }).click();
     const del = page.getByRole('alertdialog');

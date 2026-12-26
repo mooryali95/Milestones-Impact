@@ -1,6 +1,7 @@
 // تبويب «الرحلة» في ملف الدفعة (R1 في تصور محرر رحلة الدفعة): الرأس والخط الحي وبطاقات المراحل بالمحاور، والمتوازية
 // ممرات تحت بعضها، والمعالم بمواعيدها ومصدرها، وأعداد الناس من خريطة الرحلة. للقراءة فقط. الخلفية مُحاكاة، واليوم 16 نوفمبر 2026.
 // COHORT_JOURNEY_SHOTS: مجلد تُحفظ فيه لقطتا التبويب بعرضي 1440 و390.
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 import { cohortPlan } from '../supabase/functions/leaders-api/stage-windows.js';
 import { impactSummary, planEdit, planImpact, sameSchedule } from '../supabase/functions/leaders-api/cohort-plan.js';
@@ -108,7 +109,7 @@ async function setup(page, width = 1440, queue = {}, plan = { schedule: {}, upda
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   return Object.assign(calls, { plan });
 }
 const openCohort = (page, name = 'دفعة نوفمبر') => page.locator('[data-cohort]', { hasText: name }).getByRole('button', { name, exact: true }).click();
@@ -407,7 +408,7 @@ test('تاريخ البداية من التبويب نفسه: بعد حفظه ف
   });
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   await openCohort(page, 'دفعة بلا تاريخ');
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const panel = page.getByRole('tabpanel', { name: 'الرحلة' });

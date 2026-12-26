@@ -142,11 +142,14 @@ for (const [label, size] of SIZES) {
       // مفتاح 360 لا يُعرض مرة ثانية في مجموعة 360 (المجموعات مخفية حتى تُختار، فيُسأل عنها في الصفحة كلها)
       await expect(page.locator('form[data-group="feedback360"] input[type="checkbox"]')).toHaveCount(0);
       const tabs = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
+      // قائمة الهاتف طبقة فوق الصفحة: تُطوى قبل العودة إلى ما تحتها
+      const shutNav = async () => { if (await page.locator('.la-nav-toggle[aria-expanded="true"]:visible').count()) await page.keyboard.press('Escape'); };
       // الأقسام المخفية في مجموعة «تجريبي» أخيرة مطوية افتراضيًا (المرحلة 7)، فتُفتح أولًا
-      await expect(tabs.getByRole('group').last()).toHaveAttribute('aria-label', 'تجريبي');
       await openLaNav(page);
+      await expect(tabs.getByRole('group').last()).toHaveAttribute('aria-label', 'تجريبي');
       for (const t of ['القاعة الحية', 'بنك كاتون', 'تقييم 360']) await expect(tabs.getByRole('button', { name: new RegExp(t) })).toContainText('مخفي عن المستخدمين');
       await expect(tabs.getByRole('button', { name: /المشاركون/ })).not.toContainText('مخفي');
+      await shutNav();
 
       // المفتاح يتبع المخزن: يتغير بعد الحفظ لا قبله
       await sw.nth(0).click();
@@ -155,6 +158,7 @@ for (const [label, size] of SIZES) {
       expect(calls.find((c) => c.action === 'admin.settings-save')).toMatchObject({ group: 'features', values: { hall: true } });
       await openLaNav(page);   // خرج القسم من «تجريبي» إلى مجموعته، وقد تكون مطوية
       await expect(tabs.getByRole('button', { name: /القاعة الحية/ })).not.toContainText('مخفي عن المستخدمين');
+      await shutNav();
       await sw.nth(2).click();
       await expect(sw.nth(2)).toBeChecked();
       await expect.poll(() => calls.filter((c) => c.action === 'admin.settings-save').at(-1)).toMatchObject({ group: 'feedback360', values: { enabled: true } });
@@ -168,6 +172,7 @@ for (const [label, size] of SIZES) {
       await banner.getByRole('button', { name: 'أظهره من «الميزات قيد البناء»' }).click();
       await expect(page.getByRole('region', { name: 'الميزات قيد البناء' })).toBeVisible();
       // القاعة الظاهرة الآن: بلا شريط
+      await openLaNav(page);
       await tabs.getByRole('button', { name: /القاعة الحية/ }).click();
       await expect(page.getByTestId('feature-hidden-banner')).toHaveCount(0);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

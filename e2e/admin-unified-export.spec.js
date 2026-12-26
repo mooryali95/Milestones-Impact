@@ -1,6 +1,7 @@
 // «تصدير المبادرات» الموحد (قرار المالك 2026-11-30): زر ظاهر في صف الدفعة يفتح نافذة واحدة بالنطاق والمحتوى والصيغة.
 // المدير ذو الكتابة يرى نسخة المالك وWord، و«عرض فقط» لا يراهما. كل وثيقة تُطلب من admin.doc-export بصيغتها ونطاقها
 // (فيسجلها الخادم)، والجهة بكل دفعاتها من admin.cohort-export بنطاق organization. الخلفية مُحاكاة.
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { unzipSync } from 'fflate';
@@ -41,7 +42,7 @@ async function setup(page, role = 'admin') {
   await page.evaluate((r) => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: r }, ts: Date.now() })), role);
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await page.getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await openLaNav(page); await page.getByRole('button', { name: 'البرامج والدفعات' }).click();
   return calls;
 }
 const openUx = async (page) => {

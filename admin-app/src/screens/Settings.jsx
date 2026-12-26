@@ -308,8 +308,7 @@ function Users({ me, onDirty }) {
 }
 
 function MobileUiToggle({ user }) {
-  const [on, toggle, allowed] = useMobileUi(user);
-  if (!allowed) return null;
+  const [on, toggle] = useMobileUi(user);
   return (
     <div className="settings-section">
       <div className="settings-section-title">العرض</div>
@@ -317,7 +316,7 @@ function MobileUiToggle({ user }) {
         <input type="checkbox" checked={on} onChange={(e) => toggle(e.target.checked)} />
         <span>{MOBILE_UI_LABEL}</span>
       </label>
-      <div className="profile-key" style={{ fontSize: 12 }}>تظهر على شاشات الهاتف وحدها، ولهذا الحساب على هذا الجهاز. الحاسوب لا يتغير.</div>
+      <div className="profile-key" style={{ fontSize: 12 }}>تظهر على الهاتف وحده. أطفئها لتعود إلى القديمة في حسابك على هذا الجهاز.</div>
     </div>
   );
 }
@@ -326,7 +325,7 @@ export default function Settings({ user, onUser, onClose: done }) {
   // إضافة مستخدم بدأت كتابتها: الإغلاق والرجوع وإعادة التحميل تسأل قبل أن يضيع ما كُتب
   const [usersDirty, setUsersDirty] = useState(false);
   const onClose = useUnsavedGuard(usersDirty, done);
-  // ورقة بملء الشاشة في طبقة الهاتف التجريبية وحدها؛ خارجها النافذة العائمة كما كانت
+  // ورقة بملء الشاشة في طبقة الهاتف وحدها؛ خارجها النافذة العائمة كما كانت
   const sheet = usePhoneUi();
   useEscape(onClose);
   return (

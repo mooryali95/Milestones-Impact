@@ -32,7 +32,7 @@ async function open(page, { phoneFlag = false } = {}) {
   await page.goto(ADMIN);
   await page.evaluate(({ u, on }) => {
     localStorage.clear();
-    if (on) localStorage.setItem(`mi_admin_mobile_ui:${u.email}`, 'on');
+    if (!on) localStorage.setItem(`mi_admin_mobile_ui:${u.email}`, 'off');
     sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: u, ts: Date.now() }));
   }, { u: USER, on: phoneFlag });
   await page.goto(`${ADMIN}#/leaders/payments?tab=requests`);
@@ -76,7 +76,13 @@ test.describe('الهاتف بطبقة الهاتف', () => {
   test('الحاوية تتمرر والجدول يبقى جدولًا والصفحة لا تتمرر أفقيًا', async ({ page }) => {
     await open(page, { phoneFlag: true });
     await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBe('on');
-    const m = await page.locator('.la-tscroll').first().evaluate((w) => {
+    // «طلبات الرعاية» أسطر داخل الشاشة: القرار ظاهر بلا سحب
+    const wrap = page.locator('.la-tscroll').first();
+    expect(await wrap.evaluate((w) => w.scrollWidth <= w.clientWidth + 1)).toBe(true);
+    for (const b of ['اربط وأعفِ', 'ارفض']) { const r = await page.getByRole('button', { name: b }).first().boundingBox(); expect(r.x).toBeGreaterThanOrEqual(0); expect(r.x + r.width).toBeLessThanOrEqual(page.viewportSize().width); }
+    // والجدول العادي (بلا تخطيط الأسطر) يبقى جدولًا ويتمرر داخل حاويته
+    await wrap.locator('table').evaluate((t) => t.classList.remove('la-cards', 'pay-reqs'));
+    const m = await wrap.evaluate((w) => {
       const t = w.querySelector('table'); const cs = getComputedStyle(w);
       return { wrap: cs.display, ox: cs.overflowX, table: getComputedStyle(t).display, scrolls: w.scrollWidth > w.clientWidth, fits: w.getBoundingClientRect().width <= document.documentElement.clientWidth + 1 };
     });

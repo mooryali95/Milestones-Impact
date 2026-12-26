@@ -150,10 +150,12 @@ test('المشاركون: الإضافة والاستيراد في «أضف مش
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['نسخ رابط الدعوة', 'تحرير']);
 });
 
-test('الهاتف 390: لا تمرير أفقي للصفحة، والقسم المفتوح ظاهر في صف الأقسام', async ({ page }) => {
-  const nav = await open(page, '#/leaders/participants', { size: { width: 390, height: 844 } });
-  // بلا طبقة الهاتف: صف واحد يُسحب، والقسم المفتوح ظاهر فيه
-  await expect(nav.getByRole('button', { name: 'المشاركون' })).toBeInViewport();
+test('الهاتف 390: لا تمرير أفقي للصفحة، والقسم المفتوح معلَّم في الشريط السفلي', async ({ page }) => {
+  await open(page, '#/leaders/participants', { size: { width: 390, height: 844 } });
+  // الشريط السفلي ظاهر، والقسم المفتوح معلَّم فيه
+  const quick = page.getByRole('navigation', { name: 'التنقل السريع' }).getByRole('button', { name: 'المشاركون' });
+  await expect(quick).toBeInViewport();
+  await expect(quick).toHaveAttribute('aria-current', 'page');
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over).toBeLessThanOrEqual(1);
   // إجراءات الصفحة خلف زر واحد في الهاتف

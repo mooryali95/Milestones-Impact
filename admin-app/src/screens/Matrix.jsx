@@ -238,10 +238,10 @@ function RegDetail({ r, procs, canWrite, onBack, reload }) {
       <section className="la-card">
         {tab === 'schedule' && <>
           {canWrite && <p className="la-muted">عدّل الموعد أو التأكيد لأي عملية ثم احفظ. حذف الموعد يُسقط تأكيده.</p>}
-          <div className="table-wrap"><table className="data-table">
+          <div className="table-wrap"><table className="data-table mx-sch">
             <thead><tr><th>#</th><th>العملية</th><th>المسار</th><th>الموعد</th><th>مؤكد</th></tr></thead>
             <tbody>{procs.map((p, j) => (
-              <tr key={p.key}><td>{j + 1}</td><td><b>{p.nameAr}</b></td><td style={{ color: p.trackColor }}>{p.trackNameAr}</td>
+              <tr key={p.key}><td>{j + 1}</td><td><b>{p.nameAr}</b></td><td className="mx-tk" style={{ '--mx-tk': p.trackColor }}>{p.trackNameAr}</td>
                 <td>{canWrite
                   ? <input type="date" className="mx-date" aria-label={`موعد ${p.nameAr}`} value={(dates[p.key] || '').slice(0, 10)}
                       onChange={(e) => { const v = e.target.value; setDates((d) => { const n = { ...d }; if (v) n[p.key] = v; else { delete n[p.key]; } return n; }); if (!v) setConf((c) => { const n = { ...c }; delete n[p.key]; return n; }); }} />
@@ -251,7 +251,7 @@ function RegDetail({ r, procs, canWrite, onBack, reload }) {
                   : conf[p.key] ? <span className="la-chip ok">مؤكد</span> : <span className="la-muted">·</span>}</td></tr>
             ))}</tbody>
           </table></div>
-          {canWrite && <div className="la-row mx-save">
+          {canWrite && <div className={`la-row mx-save${dirty ? ' is-dirty' : ''}`}>
             <button className="btn-sm primary" disabled={!dirty || busy} onClick={saveDates}>{busy ? 'لحظة…' : 'احفظ المواعيد'}</button>
             {dirty && <button className="btn-sm ghost" onClick={() => reset(kept)}>تراجع</button>}
             {dirty && <small className="la-muted">تعديلات لم تُحفظ</small>}

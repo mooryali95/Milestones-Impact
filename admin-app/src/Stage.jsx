@@ -83,16 +83,17 @@ export function StageTabs({ tabs, on, onTab, label, aria }) {
 
 /**
  * @param {{ title: string, back?: { label: string, onClick: () => void }, links?: any, linksClose?: boolean, num?: any, unit?: string, say?: any, sub?: any,
- *   nav?: any, more?: any, aria?: string, act?: any, act2?: any, fig?: any, low?: boolean, plain?: boolean, tabs?: any[], on?: string, onTab?: Function, tabsLabel?: string, busy?: boolean }} p
+ *   nav?: any, more?: any, aria?: string, act?: any, act2?: any, fig?: any, low?: boolean, brief?: boolean, plain?: boolean, tabs?: any[], on?: string, onTab?: Function, tabsLabel?: string, busy?: boolean }} p
  * nav: ما يحل محل زر الرجوع (تنقل في طابور)، وmore: سطر تحت الوصف، وaria: بادئة معرّفات اللوحات (StageTabs).
  * headRef: مرجع العنوان لمن ينقل التركيز إليه (التنقل بين السجلات).
+ * brief: على الهاتف رأس قصير (الاسم والحال والفعل رابطًا) لتبويب غير الأول، فيظهر محتوى التبويب في الشاشة نفسها.
  * num وunit: الرقم الكبير واسمه، وsay: جملة بدله. low: مشهد قصير فعله بجوار جملته. plain: بلا خطوط الأوجه
  */
-export function Stage({ title, back, nav, more, aria, links, linksClose, num, unit, say, sub, act, act2, fig, low, plain, tabs, on, onTab, tabsLabel, busy, headRef, id = 'stg-h', className = '' }) {
+export function Stage({ title, back, nav, more, aria, links, linksClose, num, unit, say, sub, act, act2, fig, low, brief, plain, tabs, on, onTab, tabsLabel, busy, headRef, id = 'stg-h', className = '' }) {
   // اسم السجل: جملة مشهد له رجوع، بعد وصول بياناته. والرقم أو عنصر مركب ليس اسمًا
   const level = useRecordName((back || nav) && !busy && num == null && typeof say === 'string' ? say : null) ? 1 : undefined;
   return (
-    <section className={`stg${low ? ' is-low' : ''}${tabs ? ' has-tabs' : ''}${className ? ` ${className}` : ''}`} aria-labelledby={id} aria-busy={busy || undefined}>
+    <section className={`stg${low ? ' is-low' : ''}${brief ? ' is-brief' : ''}${tabs ? ' has-tabs' : ''}${className ? ` ${className}` : ''}`} aria-labelledby={id} aria-busy={busy || undefined}>
       {!plain && <Facets />}
       <div className="stg-in">
         <div className="stg-top">

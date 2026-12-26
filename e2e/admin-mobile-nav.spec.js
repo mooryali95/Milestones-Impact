@@ -2,6 +2,7 @@
 // يقص «مصفوفة التأثير» عند حافة الشاشة فلا يُعرف أنه موجود. الآن: الترويسة صف واحد (الاسم في «الإعدادات»)،
 // والسياقات كلها ظاهرة كاملة بلا تمرير أفقي، وكل هدف لمس 44 على الأقل. وعلى الحاسوب الحساب آخر القائمة. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 async function open(page) {
@@ -11,33 +12,33 @@ async function open(page) {
   await page.evaluate(() => { sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير المنصة', email: 'a@x', role_id: 'admin' }, ts: Date.now() })); localStorage.clear(); });
   await page.goto(BASE + '#/leaders/participants');
   await page.reload();
-  await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: page.viewportSize().width < 641 ? 'التنقل السريع' : 'أقسام تطبيق القادة' })).toBeVisible();
 }
 
 test.describe('الجوال 360', () => {
   test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
-  test('الترويسة صف واحد، والسياقات كلها ظاهرة كاملة بأهداف 44', async ({ page }) => {
+  test('الترويسة صف واحد، والشريط السفلي ظاهر كاملًا بأهداف 44، والسياقات كلها خلف «المزيد»', async ({ page }) => {
     await open(page);
-    const head = await page.locator('.dash-header').boundingBox();
-    expect(head.height).toBeLessThanOrEqual(72);
-    for (const name of ['الإعدادات', 'خروج']) {
-      const b = await page.locator('.dash-header').getByRole('button', { name }).boundingBox();
-      expect(b.height, name).toBeGreaterThanOrEqual(44);
-    }
-    const ctx = page.getByRole('navigation', { name: 'السياق' });
-    await expect(ctx).toBeVisible();
-    expect(await ctx.evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(1);
-    const tabs = ctx.getByRole('button');
-    const n = await tabs.count();
-    expect(n).toBeGreaterThanOrEqual(4);
-    for (let i = 0; i < n; i += 1) {
-      const b = await tabs.nth(i).boundingBox();
-      expect(b.x, i).toBeGreaterThanOrEqual(0);
-      expect(b.x + b.width, i).toBeLessThanOrEqual(360);
-      expect(b.height, i).toBeGreaterThanOrEqual(44);
-    }
+    const inScreen = async (b, name) => {
+      const r = await b.boundingBox();
+      expect(r.x, name).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.width, name).toBeLessThanOrEqual(360);
+      expect(r.height, name).toBeGreaterThanOrEqual(44);
+    };
+    const set = page.getByRole('button', { name: 'الإعدادات' }).first();
+    await inScreen(set, 'الإعدادات');
     // الاسم لا يضيع: في «الإعدادات» ولقارئ الشاشة على زرها
-    await expect(page.locator('.dash-header').getByRole('button', { name: 'الإعدادات' })).toHaveAttribute('title', /مدير المنصة/);
+    await expect(set).toHaveAttribute('title', /مدير المنصة/);
+    const quick = page.getByRole('navigation', { name: 'التنقل السريع' });
+    await expect(quick).toBeInViewport({ ratio: 1 });
+    await expect(quick.getByRole('button')).toHaveCount(5);
+    for (const b of await quick.getByRole('button').all()) await inScreen(b, await b.innerText());
+    await openLaNav(page);
+    const ctx = page.getByRole('navigation', { name: 'السياق' });
+    await expect(ctx.getByRole('button')).toHaveCount(5);
+    for (const b of await ctx.getByRole('button').all()) { await b.scrollIntoViewIfNeeded(); await inScreen(b, await b.innerText()); }
+    await expect(page.getByRole('button', { name: 'خروج' })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 });
 

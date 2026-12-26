@@ -1,5 +1,6 @@
 // اتفاق التعلم، المرحلة 3: عدّاد الدفعة في ملفها (نظرة عامة): من سلّم اتفاقه ومن أكّده مديره، أعداد بلا نص.
 // تعذّر العد في الخادم (agreements: null) يخفي السطر فلا يظهر رقم خاطئ. الخلفية مُحاكاة.
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 
 // E2E_ADMIN_URL: خادم محلي آخر للوحة حين يشغل المنفذ 4303 خادم جلسة أخرى (التطوير وحده؛ CI لا يضبطه)
@@ -24,7 +25,7 @@ async function openCohort(page, agreements) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'دفعة نوفمبر' })).toBeVisible();
   await page.getByRole('tab', { name: 'الإعداد' }).click();

@@ -45,7 +45,7 @@
 .home-coh .home-row { display: flex; align-items: center; min-height: var(--h-tap); color: var(--brand-ink-text); text-decoration: none; overflow-wrap: anywhere; }
 .home-coh .home-row:hover { color: var(--brand-gold-deep); }
 .home-bar { height: 4px; background: var(--brand-line-strong); }
-.home-bar i { display: block; height: 100%; background: var(--brand-graphite); }
+.home-bar i { display: block; height: 100%; background: var(--ui-bar); }
 
 @media (max-width: 820px) {
   .home { --h-gem-t: -22px; --h-gem-b: -20px; }

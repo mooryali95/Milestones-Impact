@@ -547,8 +547,8 @@
 .mb-shelf.compact .screen-head-title { font: 400 1.6rem/1.4 var(--display); color: var(--graphite); }
 .mb-shelf.compact .screen-head-acts { flex-wrap: wrap; }
 .mb-shelf.compact .mb-btn { padding: 6px 16px; font-size: 14px; min-height: 44px; }
-.mb-status { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: max(12.5px, var(--read-min, 0px)); color: var(--muted); line-height: 1.8; }
-.mb-status b { font-weight: 600; color: var(--slate); }
+.mb-status { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: max(12.5px, var(--read-min, 0px)); color: var(--mb-status-ink, var(--muted)); line-height: 1.8; }
+.mb-status b { font-weight: 600; color: var(--mb-status-strong, var(--slate)); }
 .mb-shelf.compact .mb-note { background: rgba(169, 122, 46, .08); color: var(--gold-text); }
 .mb-shelf.compact .mb-vols { padding-top: 8px; }
 .mb-facts dd.mb-none { font: 400 15px/1.8 var(--body); white-space: nowrap; color: rgba(237, 230, 216, .78); }

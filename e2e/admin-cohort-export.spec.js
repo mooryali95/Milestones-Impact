@@ -1,5 +1,6 @@
 // تصدير مبادرات الدفعة، المرحلة 1 (تصور 2026-11-27): «صدّر مبادراتها» من قائمة الدفعة لكل أدوار اللوحة، يطلب
 // admin.cohort-export بمعرّف الدفعة، ويعرض العدد والتقسيم، وينزّل ملخص XLSX. الخلفية مُحاكاة.
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -37,7 +38,7 @@ async function setup(page, role = 'admin', extra = () => undefined) {
   await page.evaluate((r) => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: r }, ts: Date.now() })), role);
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await page.getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await openLaNav(page); await page.getByRole('button', { name: 'البرامج والدفعات' }).click();
   return calls;
 }
 const menuOf = (page, name) => page.locator('[data-cohort]', { hasText: name }).getByRole('button', { name: /^إجراءات أخرى للدفعة/ });

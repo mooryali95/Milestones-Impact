@@ -1,6 +1,7 @@
 // قوائم الإجراءات في طبقة ثابتة (ملاحظة المالك 2026-12-01: «إجراءات ▾» في بطاقة الجهة لا يظهر تحتها شيء).
 // بطاقة الجهة تقص ما يتجاوزها (overflow:hidden)، فالقائمة تُرسم على body بموضع ثابت من زرها: ظاهرة داخل الشاشة وبنودها قابلة للنقر،
 // وتنقلب فوق زرها في أسفل الصفحة. سطح المكتب و390px. الخلفية مُحاكاة.
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -18,6 +19,7 @@ async function setup(page) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
+  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
   await expect(page.locator('[data-org]')).toHaveCount(orgs.length);
 }

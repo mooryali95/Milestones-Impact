@@ -1,4 +1,5 @@
 // المجموعات في لوحة الإدارة بخمسين مشاركًا: عدد المجموعات بحقل رقمي ومعاينة الحجم، وتوازن المستويات في كل مجموعة. الخلفية مُحاكاة.
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -25,7 +26,7 @@ test('المجموعات: عدد بحقل ومعاينة الحجم، وتواز
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await page.getByRole('button', { name: 'البرامج والدفعات' }).first().click();
+  await openLaNav(page); await page.getByRole('button', { name: 'البرامج والدفعات' }).first().click();
   // المجموعات تبويب في «الفريق والمجموعات» منذ تصور ربط الخبراء بالجهة (المرحلة 1)
   await page.getByRole('button', { name: /^إجراءات أخرى للدفعة/ }).first().click();
   await page.getByRole('menuitem', { name: 'الفريق والمجموعات' }).click();
@@ -65,7 +66,7 @@ test('نمط العمل: شرائح بافتراضي من نوع المرحلة�
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await page.getByRole('button', { name: 'البرامج والدفعات' }).first().click();
+  await openLaNav(page); await page.getByRole('button', { name: 'البرامج والدفعات' }).first().click();
   await page.getByRole('button', { name: /^إجراءات أخرى للدفعة/ }).first().click();
   await page.getByRole('menuitem', { name: 'الفريق والمجموعات' }).click();
   const dlg = page.getByRole('dialog', { name: 'الفريق والمجموعات: دفعة نوفمبر 2026' });

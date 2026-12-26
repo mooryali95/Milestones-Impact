@@ -1,5 +1,6 @@
 // نموذج الدفعة: أسماء البنود مقروءة (P2)، وسطر عقد الجهة والسعة التشغيلية المطوية (P3)، وسؤال نقل المشاركين بعددهم (P1).
 // الخلفية مُحاكاة. PROG_SHOTS: مجلد تُحفظ فيه لقطات النموذج والسؤال بعرضي 1440 و390.
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -48,7 +49,7 @@ async function setup(page) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await page.getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await openLaNav(page); await page.getByRole('button', { name: 'البرامج والدفعات' }).click();
   return calls;
 }
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${page.viewportSize().width}.png`, fullPage: false }); };

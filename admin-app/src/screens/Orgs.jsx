@@ -85,8 +85,10 @@ function OrgList({ data, canWrite, onOpen, onEdit, onAdd, reload }) {
   const [f, setF, clearF, replaceF] = useFilters(['q', 'view', 'sector', 'state', 'sort', 'tab'], {}, { scope: 'orgs' });
   const fields = useMemo(() => [
     { key: 'sector', label: 'القطاعات', near: 'القطاع', get: (o) => o.sector || '', options: [...new Set(list.map((o) => o.sector).filter(Boolean))].sort().map((x) => [x, x]) },
+    // على الهاتف: العروض الأقل استعمالًا هنا بأسمائها، والمختار منها يظهر تبويبًا
+    ...(phoneUi ? [{ key: 'view', label: 'العروض', get: (o) => ORG_PRESETS.filter((p) => p.test(o)).map((p) => p.key), options: ORG_PRESETS.map((p) => [p.key, p.label]) }] : []),
     { key: 'state', label: 'الحالات', get: (o) => (o.status === 'inactive' ? 'inactive' : 'active'), options: [['active', 'نشطة'], ['inactive', 'موقوفة']] },
-  ], [list]);
+  ], [list, phoneUi]);
   const shown = useMemo(() => sortRows(applyFilters(list, { fields, presets: ORG_PRESETS, text: (o) => [o.name, o.short_name, o.sector, o.contact_name, o.contact_email, ...domainsOf(o)].join(' ') }, { ...f, tab: '' }), ORG_SORTS, f.sort), [list, f, fields]);
   const counts = useMemo(() => presetCounts(list, ORG_PRESETS), [list]);
   // التبويب عرض من عروض القائمة، و«بلا جهة» وحده قسم مستقل (tab)
@@ -112,7 +114,7 @@ function OrgList({ data, canWrite, onOpen, onEdit, onAdd, reload }) {
 
   return (
     <div className="og">
-      <OrgsHead {...{ list, un, counts, on }} tabs={orgTabs({ total: list.length, counts, unassigned: un.total || 0, on })} onTab={pickTab} onAdd={canWrite ? onAdd : null} />
+      <OrgsHead {...{ list, un, counts, on }} tabs={orgTabs({ total: list.length, counts, unassigned: un.total || 0, on, brief: phoneUi })} onTab={pickTab} onAdd={canWrite ? onAdd : null} />
       <StagePage className="og-pg">
         <div role="tabpanel" id={`orgs-panel-${on}`} aria-labelledby={`orgs-tab-${on}`}>
           {on === NONE_TAB ? (un.total ? <UnassignedTask un={un} list={list} canWrite={canWrite} onOpen={openOrg} onLinked={reload} /> : <p className="og-none" role="status">لا أحد بلا جهة.</p>)
@@ -415,7 +417,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
                   <button type="button" className="stg-act" disabled={!going.length} onClick={move}>نقل</button>
                   <button type="button" className="stg-act quiet" onClick={unpick}>ألغِ التحديد</button></div>
               )}
-              <div className="table-wrap"><table className="data-table t24">
+              <div className="table-wrap"><table className="data-table t24 og-mt">
           <thead><tr>
             {canWrite && <th><input type="checkbox" aria-label="تحديد الكل" checked={allOn} onChange={() => setPicked((s) => { const n = new Set(s); rows.forEach((p) => (allOn ? n.delete(p.id) : n.add(p.id))); return n; })} /></th>}
             <SortTh k="name" state={f} set={setF}>الاسم</SortTh><SortTh k="title" state={f} set={setF}>المسمى</SortTh><SortTh k="track" state={f} set={setF}>المسار</SortTh><SortTh k="status" state={f} set={setF}>الحالة</SortTh><SortTh k="seen" state={f} set={setF}>آخر دخول</SortTh><SortTh k="joined" state={f} set={setF}>التسجيل</SortTh>
@@ -424,11 +426,11 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
             <tr key={p.id}>
               {canWrite && <td><input type="checkbox" aria-label={`تحديد ${p.full_name}`} checked={picked.has(p.id)} onChange={() => setPicked((s) => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })} /></td>}
               <td><button className="la-link" onClick={() => onPerson(p.id)}><b>{p.full_name}</b></button><br /><small className="la-muted" dir="ltr">{p.email}</small></td>
-              <td>{p.job_title}</td>
-              <td>{p.track ? <><span className="pt-track" title={p.track}>{trackName(p.track, tt)}<span className="sr-only"> ({p.track})</span></span> {!p.approved && <small className="la-muted">{PROVISIONAL_MARK_AR}</small>}</> : <span className="la-muted">·</span>}</td>
+              <td className="og-mt-more">{p.job_title}</td>
+              <td className="og-mt-more">{p.track ? <><span className="pt-track" title={p.track}>{trackName(p.track, tt)}<span className="sr-only"> ({p.track})</span></span> {!p.approved && <small className="la-muted">{PROVISIONAL_MARK_AR}</small>}</> : <span className="la-muted">·</span>}</td>
               <td>{memberStatus(p) === 'provisional' ? <StatusChip status="provisional" labels={MEMBER_STATUS} /> : <StatusChip status={p.status} />}</td>
-              <td>{date(p.last_login_at)}</td>
-              <td>{date(p.created_at)}{p.org_via && <><br /><small className="la-muted">{VIA[p.org_via]}{p.campaign && <> · <span dir="ltr">{p.campaign}</span></>}</small></>}</td>
+              <td data-label="آخر دخول">{date(p.last_login_at) || 'لم يدخل'}</td>
+              <td data-label="انضم" className="og-mt-join">{date(p.created_at)}{p.org_via && <> <br /><small className="la-muted">{VIA[p.org_via]}{p.campaign && <> · <span dir="ltr">{p.campaign}</span></>}</small></>}</td>
             </tr>
           )) : <tr><td colSpan={7}>{all.length ? <NoMatch what="مشاركين" /> : <Empty compact title="لا مشاركين في هذه الجهة بعد" hint="يظهرون هنا حين يسجّلون برابط دعوتها أو تنقلهم إليها." />}</td></tr>}</tbody>
               </table></div>
