@@ -1,0 +1,75 @@
+/* الدخول (Login.jsx): مشهد داكن بمعيّن يقع على الماء فتتسع حلقاته، ثم ورقة بلا بطاقة ولا إطار */
+.lgn { --g1: 8px; --g2: 12px; --g3: 16px; --g4: 24px; --g5: 32px; --g6: 40px; --g7: 56px; --g8: 72px; --lg-tap: 44px; --lg-go: 54px;
+  --lf-line: 60px; --lf-sub: 21px; --lf-h: 38px; --lf-in: 21px; --lf-code: 34px;
+  --lg-rule: color-mix(in srgb, var(--ui-text-graphite) 22%, transparent);
+  min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 58fr) minmax(0, 42fr); font-family: var(--font-ar); color: var(--brand-ink-text); background: var(--brand-cream-faint); }
+.lgn :is(h1, h2, p) { margin: 0; }
+.lgn button { font: inherit; cursor: pointer; }
+.lgn-scene { position: relative; overflow: hidden; display: flex; flex-direction: column; padding: var(--g7) var(--g8) var(--g6); color: var(--ui-on-fill);
+  background: radial-gradient(900px 620px at 12% -10%, var(--brand-teal), transparent 70%), linear-gradient(180deg, color-mix(in srgb, var(--brand-graphite) 88%, var(--brand-teal)), var(--brand-night)); }
+.lgn-scene > :not(.lgn-fx) { position: relative; }
+.lgn-fx { position: absolute; inset-block: 0; left: -34%; width: 134%; height: 100%; fill: none; }
+/* الحلقات تخفت قبل أن تبلغ العنوان، فلا يمر خط في كلمة */
+.lgn-fx g { -webkit-mask: linear-gradient(transparent 34%, var(--ui-black) 62%); mask: linear-gradient(transparent 34%, var(--ui-black) 62%); }
+.lgn-fx ellipse { stroke: var(--brand-copper); stroke-width: 1.1; stroke-opacity: calc(.78 - var(--i) * .105); }
+.lgn-fall { stroke: var(--brand-copper); stroke-width: 1; stroke-opacity: .34; }
+.lgn-dot { fill: var(--brand-copper); }
+.lgn-logo { display: block; width: 168px; height: auto; }
+.lgn-line { margin-block-start: var(--g8) !important; font-size: var(--lf-line); font-weight: 200; line-height: 1.35; }
+.lgn-line small { display: block; color: var(--brand-mist-dark); font-size: var(--lf-sub); font-weight: 300; line-height: 1.8; }
+.lgn-partner { margin-block-start: auto; align-self: flex-start; display: inline-flex; align-items: center; gap: var(--g2); min-height: var(--lg-tap); color: var(--brand-mist-dark); font-size: var(--fs-md); text-decoration: none; }
+.lgn-partner b { color: var(--ui-on-fill); font-size: var(--fs-body); font-weight: 500; }
+.lgn-partner:hover b { color: var(--brand-copper); }
+.lgn-sv { width: 32px; height: 26px; margin-inline-start: var(--g1); background: var(--ui-on-fill); -webkit-mask: url('/assets/partners/sunkvalue-white.svg') center / contain no-repeat; mask: url('/assets/partners/sunkvalue-white.svg') center / contain no-repeat; }
+
+.lgn-paper { display: grid; align-items: center; justify-items: center; padding: var(--g7) var(--g6); }
+.lgn-form { width: 100%; max-width: 372px; display: grid; }
+.lgn-form h2 { font-size: var(--lf-h); font-weight: 300; line-height: 1.5; }
+.lgn-sub { color: var(--brand-muted); font-size: var(--fs-body); line-height: 1.9; }
+.lgn-sub bdi { color: var(--brand-ink-text); }
+.lgn-sub button { min-height: 0; padding: 0; border: 0; background: none; color: var(--gold-text, var(--brand-gold)); font-weight: 600; margin-inline-start: var(--g1); }
+.lgn-field { display: grid; gap: var(--g1); margin-block-start: var(--g6); color: var(--brand-muted); font-size: var(--fs-md); }
+.lgn-field input { width: 100%; box-sizing: border-box; min-height: 52px; padding: 0; border: 0; border-bottom: 1px solid var(--lg-rule); border-radius: 0; background: none; color: var(--brand-ink-text); font: inherit; font-size: var(--lf-in); direction: ltr; text-align: right; caret-color: var(--brand-gold); }
+.lgn-field input::placeholder { color: color-mix(in srgb, var(--brand-muted) 62%, transparent); }
+.lgn .lgn-field input:is(:focus, :focus-visible) { outline: none !important; }
+.lgn-field input:focus { border-bottom-color: var(--brand-gold); box-shadow: 0 1px 0 var(--brand-gold); }
+.lgn-field input[aria-invalid] { border-bottom-color: var(--st-bad); box-shadow: 0 1px 0 var(--st-bad); }
+/* ست خانات بستة أسطر، وهي حقل واحد فيملؤه الجهاز من الرسالة */
+.lgn-code input { --w: 62px; border: 0 !important; box-shadow: none !important; width: calc(var(--w) * 6); max-width: 100%; min-height: 66px; font-size: var(--lf-code); font-weight: 300; font-variant-numeric: tabular-nums; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; letter-spacing: calc(var(--w) - 1ch); text-align: left; padding-inline: 0; padding-left: calc((var(--w) - 1ch) / 2 - 5px); justify-self: end;
+  background: repeating-linear-gradient(90deg, var(--lg-rule) 0 calc(var(--w) - 12px), transparent calc(var(--w) - 12px) var(--w)) left bottom / 100% 1px no-repeat; overflow: hidden; }
+.lgn-code input:focus { background-image: repeating-linear-gradient(90deg, var(--brand-gold) 0 calc(var(--w) - 12px), transparent calc(var(--w) - 12px) var(--w)); background-size: 100% 2px; }
+.lgn-go { display: flex; align-items: center; justify-content: center; gap: var(--g2); min-height: var(--lg-go); margin-block-start: var(--g5); border: 0; border-radius: 0; background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body) !important; font-weight: 600 !important; }
+.lgn-go:hover:not(:disabled) { background: color-mix(in srgb, var(--brand-copper) 84%, var(--brand-white)); }
+.lgn-alt { display: flex; align-items: center; justify-content: center; gap: var(--g1); min-height: var(--lg-tap); margin-block-start: var(--g3); border: 0; background: none; color: var(--brand-ink-text); font-size: var(--fs-body) !important; font-weight: 500 !important; }
+.lgn-alt:hover:not(:disabled) { color: var(--gold-text, var(--brand-gold)); }
+.lgn button:disabled { opacity: .6; cursor: default; }
+.lgn .login-error { margin: var(--g2) 0 0; padding: 0; border: 0; background: none; color: var(--st-bad); font-size: var(--fs-md); text-align: start; }
+.lgn-help, .lgn-lost { margin-block-start: var(--g5); color: var(--brand-muted); font-size: var(--fs-md) !important; text-align: center; }
+.lgn-help summary { display: inline-flex; align-items: center; min-height: var(--lg-tap); cursor: pointer; list-style: none; }
+.lgn-help summary::-webkit-details-marker { display: none; }
+.lgn-help p { line-height: 1.9; text-align: start; }
+.lgn-lost { min-height: var(--lg-tap); padding: 0; border: 0; background: none; }
+.lgn :is(button, summary):focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 3px; }
+.lgn-partner:focus-visible { outline: 2px solid var(--ui-on-fill); outline-offset: 4px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .lgn-fx ellipse { transform-origin: 500px 430px; animation: lgn-ring 1.1s cubic-bezier(.22, 1, .36, 1) calc(.25s + var(--i) * 70ms) both; }
+  .lgn-dot, .lgn-fall { animation: lgn-drop .5s cubic-bezier(.22, 1, .36, 1) both; }
+}
+@keyframes lgn-ring { from { opacity: 0; transform: scale(.72); } }
+@keyframes lgn-drop { from { opacity: 0; transform: translateY(-46px); } }
+
+@media (max-width: 860px) {
+  .lgn { --lf-line: 34px; --lf-sub: 15px; --lf-h: 28px; --lf-in: 18px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(250px, 34dvh) 1fr; }
+  .lgn-scene { padding: var(--g4) var(--g4) var(--g3); }
+  .lgn-logo { width: 112px; }
+  .lgn-line { margin-block-start: var(--g4) !important; }
+  .lgn-fx { left: -56%; width: 156%; }
+  /* على الهاتف الحلقات تخفت قبل العنوان */
+  .lgn-fx { -webkit-mask: linear-gradient(to right, var(--ui-black) 50%, transparent 74%); mask: linear-gradient(to right, var(--ui-black) 50%, transparent 74%); }
+  .lgn-paper { align-items: start; padding: var(--g4) var(--g4) calc(var(--g5) + env(safe-area-inset-bottom)); }
+  .lgn-form { max-width: 460px; }
+  .lgn-field { margin-block-start: var(--g5); }
+  .lgn-help, .lgn-lost { margin-block-start: var(--g3); }
+  .lgn-code input { --w: min(56px, 15vw); }
+}
