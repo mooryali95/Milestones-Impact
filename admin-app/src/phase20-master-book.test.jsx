@@ -31,7 +31,7 @@ describe('الكتاب الأم في اللوحة', () => {
   it('ترويسة مضغوطة بلا بطل، وفعل أساسي واحد، والبقية في «إجراءات ▾»، و«لم يصدر بعد» بدل «·»', async () => {
     await mount(<MasterBook api={api(book())} place="admin" ui={UI} />);
     expect(host.querySelector('.mb-hero')).toBeNull();
-    expect(host.querySelector('.screen-head h2').textContent).toBe('الكتاب الأم');
+    expect(host.querySelector('.screen-head h2').textContent).toBe('مراجعة الكتاب وإصداره');
     const acts = host.querySelector('.screen-head-acts');
     expect(acts.querySelectorAll('.mb-btn')).toHaveLength(1);
     expect(acts.querySelector('.mb-btn').textContent).toBe('افتح الكتاب');

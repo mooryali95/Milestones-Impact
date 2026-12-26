@@ -128,9 +128,13 @@ const SITE_DESC = 'لم يُطبَّق ترحيل 20261115230000 بعد';
 
 test('قسم واحد في «التشغيل» بثلاثة تبويبات داخلية، والتنقل بينها يبدل المحتوى والعنوان', async ({ page }) => {
   await setup(page, '#/leaders/ai/guidance');
-  const group = page.getByRole('group', { name: 'التشغيل' });
+  // سطره المضاء في العمود، وبنده وحده في «التشغيل» من «كل الأقسام»
+  await expect(page.locator('.side-menu').getByRole('button', { name: 'المساعد الذكي' })).toHaveAttribute('aria-current', 'page');
+  const all = await openLaNav(page), group = all.getByRole('region', { name: 'التشغيل' });
   await expect(group.getByRole('button', { name: 'المساعد الذكي' })).toHaveAttribute('aria-current', 'page');
-  for (const old of ['المساعد الآلي', 'التوجيه والإرشاد', 'إتاحة التوجيه']) await expect(group.getByRole('button', { name: old, exact: true })).toHaveCount(0);
+  for (const old of ['المساعد الآلي', 'التوجيه والإرشاد', 'إتاحة التوجيه']) await expect(all.getByRole('button', { name: old, exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(all).toHaveCount(0);
   const tabs = page.getByRole('tablist', { name: 'أقسام المساعد الذكي' }).getByRole('tab');
   await expect(tabs).toHaveText(['مساعد الموقع', 'التوجيه والإرشاد', 'الإتاحة']);
   await expect(page.getByRole('tab', { name: 'التوجيه والإرشاد' })).toHaveAttribute('aria-selected', 'true');
@@ -194,9 +198,14 @@ test('البحث (Ctrl K) يجد الأسماء الثلاثة والاسمين 
 
 test('مدير ليس مديرًا أعلى ولا مالكًا: لا قسم ولا تبويبات ولا نتيجة في البحث، والروابط القديمة والجديدة إلى الرئيسية', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance', {}, { role_id: 'admin', is_owner: false });
-  await openLaNav(page);
-  await expect(page.getByRole('group', { name: 'التشغيل' }).getByRole('button', { name: 'الإعدادات العامة' })).toBeVisible();
-  await expect(page.getByRole('group', { name: 'التشغيل' }).getByRole('button', { name: 'المساعد الذكي' })).toHaveCount(0);
+  const all = await openLaNav(page);
+  await expect(all.getByRole('region', { name: 'التشغيل' }).getByRole('button', { name: 'الإعدادات العامة' })).toBeVisible();
+  await expect(all.getByRole('button', { name: 'المساعد الذكي' })).toHaveCount(0);
+  await all.getByRole('searchbox').fill('المساعد');
+  await expect(all.getByRole('button', { name: 'المساعد الذكي' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(all).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'الرئيسية', exact: true })).toHaveAttribute('aria-current', 'page');
   for (const h of ['#/leaders/ai/access', '#/leaders/agent', '#/leaders/guidance', '#/leaders/guidance-access']) {
     await page.goto(`${BASE}${h}`);

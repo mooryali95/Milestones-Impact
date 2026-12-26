@@ -172,8 +172,8 @@ export default function App() {
           </div>
           {expired && (
             <div className="reauth-overlay" role="dialog" aria-modal="true" aria-label="انتهت الجلسة">
-              <Login onSignedIn={signedIn} initialEmail={user.email}
-                notice="انتهت جلستك. ادخل من جديد لتكمل، وما كتبته في الشاشة باقٍ كما هو، فأعد الحفظ بعد الدخول." />
+              <Login onSignedIn={signedIn} initialEmail={user.email} title="انتهت جلستك"
+                notice="ادخل من جديد لتكمل. ما كتبته باقٍ كما هو، فأعد حفظه بعد الدخول." />
             </div>
           )}
         </>

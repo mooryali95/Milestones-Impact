@@ -34,14 +34,14 @@ const heading = (page, name) => expect(page.locator('#pf-name').first()).toHaveT
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
 for (const width of [1280, 390]) {
-  test(`من جدول التقدم (${width}): الموضع، والتالي والسابق على التبويب نفسه، والعودة إلى الجدول`, async ({ page }) => {
+  test(`من «تقدم الدفعات» (${width}): الموضع، والتالي والسابق على التبويب نفسه، والعودة إلى الجدول`, async ({ page }) => {
     await setup(page, width);
     await page.evaluate(() => { window.location.hash = '#/leaders/progress?cohort=c1'; });
     await page.reload();
     const box = page.getByTestId('progress-table');
     await box.getByRole('button', { name: 'قائد 2' }).first().click();
     await heading(page, 'قائد 2');
-    await expect(nav(page)).toContainText('2 من 3 · جدول التقدم');
+    await expect(nav(page)).toContainText('2 من 3 · تقدم الدفعات');
     await page.getByRole('tab', { name: /^البيانات/ }).click();
     await nav(page).getByRole('button', { name: /التالي/ }).click();
     await heading(page, 'قائد 3');
@@ -62,14 +62,14 @@ test('من قائمة المشاركين ثم من الجدول: كل فتح ي�
   await page.getByText('قائد 1').first().click();
   await heading(page, 'قائد 1');
   await expect(nav(page)).toContainText('1 من 3');
-  await expect(nav(page)).not.toContainText('جدول التقدم');
+  await expect(nav(page)).not.toContainText('تقدم الدفعات');
   await page.locator('.psn .stg-back').click();
   await expect(page).toHaveURL(/#\/leaders\/participants(\?|$)/);
   // ثم من الجدول: يحل طابوره محل طابور المشاركين
   await page.evaluate(() => { window.location.hash = '#/leaders/progress'; });
   await page.getByTestId('pt-cohort').selectOption('c1');
   await page.getByTestId('progress-table').getByRole('button', { name: 'قائد 3' }).first().click();
-  await expect(nav(page)).toContainText('3 من 3 · جدول التقدم');
+  await expect(nav(page)).toContainText('3 من 3 · تقدم الدفعات');
   // ملف في الطابور نفسه يُفتح من خارجه (بحث أو رابط مباشر: تغيير الرابط وحده بلا openPerson): لا تنقل ولا رجوع إلى الجدول
   await page.evaluate(() => { window.location.hash = '#/leaders/participants/p2'; });
   await heading(page, 'قائد 2');

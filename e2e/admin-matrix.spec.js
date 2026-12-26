@@ -1,6 +1,6 @@
 // مصفوفة التأثير داخل لوحة الإدارة. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
-import { openLaNav } from './support/la-nav.js';
+import { goSection } from './support/la-nav.js';
 
 const SHOT = process.env.SHOT_DIR;
 const regs = [
@@ -24,8 +24,8 @@ async function admin(page, list = regs) {
   await page.goto('http://localhost:4303/');
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
-  await openLaNav(page);
-  await page.locator('.ctx-tab[data-ctx="matrix"]').click();
+  await goSection(page, 'مصفوفة التأثير');
+  await expect(page.locator('.ctx-tab[data-ctx="matrix"]')).toHaveAttribute('aria-current', 'page');
   return calls;
 }
 

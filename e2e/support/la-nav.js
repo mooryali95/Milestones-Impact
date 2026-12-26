@@ -1,12 +1,29 @@
-// المرحلة 6 من تصور الهاتف: أقسام تطبيق القادة على الهاتف قائمة مطوية خلف زر «الأقسام».
-// يفتحها قبل النقر على قسم إن كانت مطوية. وعلى الحاسب يفتح مجموعات القائمة الجانبية المطوية افتراضيًا بنقر عناوينها كما يفعل
-// المدير (القائمة الموحدة 2026-12-22). يقبل الصفحة أو أي محدِّد منها
+// قائمة لوحة الإدارة (المرحلة 6، 2026-12-26): العمل اليومي في عمود الحاسوب أو شريط الهاتف السفلي، وكل ما سواه في لوحة «كل الأقسام»
+// التي يفتحها زرها في العمود أو «المزيد» في الشريط. الدالتان تفعلان ما يفعله المدير، وتقبلان الصفحة أو أي محدِّد منها
+const pageOf = (x) => (typeof x.page === 'function' ? x.page() : x);
+const NAV = '.side-bottom:visible, .side-menu nav:visible';
+// اسم القسم في الشريط السفلي أقصر
+const BAR_AR = { 'البرامج والدفعات': 'الدفعات' };
+
+/** يفتح لوحة «كل الأقسام» إن كانت مطوية، ويعيد محدِّدها */
 export async function openLaNav(x) {
-  const page = typeof x.page === 'function' ? x.page() : x;
-  const t = page.locator('.la-nav-toggle');
-  // ينتظر رسم التنقل أولًا (الزر على الهاتف أو القائمة على الحاسب)، فلا يُقرأ الزر قبل ظهوره
-  await page.locator('.la-nav-toggle:visible, nav.la-tabs:visible').first().waitFor({ timeout: 15_000 }).catch(() => {});
-  if (await t.isVisible().catch(() => false) && (await t.getAttribute('aria-expanded')) === 'false') await t.click();
-  const shut = page.locator('#la-nav .la-tab-group-label[aria-expanded="false"]:visible');
-  for (let n = await shut.count(); n > 0; n -= 1) await shut.first().click();
+  const page = pageOf(x);
+  // ينتظر رسم التنقل أولًا، فلا يُقرأ الزر قبل ظهوره
+  await page.locator(NAV).first().waitFor({ timeout: 15_000 });
+  const all = page.locator('#side-all');
+  if (!(await all.isVisible())) await page.locator('.la-nav-toggle:visible, .side-more:visible').click();
+  await all.waitFor();
+  return all;
+}
+
+/** ينتقل إلى قسم باسمه: من العمود أو الشريط السفلي إن ظهر فيهما، وإلا من «كل الأقسام» */
+export async function goSection(x, name) {
+  const page = pageOf(x);
+  await page.locator(NAV).first().waitFor({ timeout: 15_000 });
+  const label = (t) => new RegExp(`^${t}(،|\\s|$)`);
+  const bar = page.locator('.side-bottom:visible').getByRole('button', { name: label(BAR_AR[name] || name) });
+  const col = page.locator('.side-menu nav:visible').getByRole('button', { name: label(name) });
+  if (await bar.count()) { await bar.click(); return; }
+  if (await col.count()) { await col.click(); return; }
+  await (await openLaNav(page)).getByRole('button', { name: label(name) }).click();
 }

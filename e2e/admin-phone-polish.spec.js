@@ -97,36 +97,41 @@ test.describe('الهاتف 390×844', () => {
     const before = (await cards.boundingBox()).y;
     const toggle = page.locator('.la-nav-toggle');
     await toggle.click();
-    const nav = page.locator('nav.la-tabs-grouped.open');
+    const nav = page.getByRole('dialog', { name: 'كل الأقسام' });
     await expect(nav).toBeVisible();
-    expect(await nav.evaluate((n) => getComputedStyle(n.closest('#la-nav')).position)).toBe('fixed');
+    const over = page.locator('.als-over');
+    expect(await over.evaluate((n) => getComputedStyle(n).position)).toBe('fixed');
     expect((await cards.boundingBox()).y).toBe(before);
     const nb = await nav.boundingBox();
     expect(nb.x).toBeGreaterThanOrEqual(0);
     expect(nb.x + nb.width).toBeLessThanOrEqual(390);
     // القائمة بين الترويسة والشريط السفلي، فالاثنان ظاهران وما لا يتسع يُمرَّر داخلها
-    const mb = await page.locator('#la-nav').boundingBox();
+    const mb = await over.boundingBox();
     expect(mb.y).toBeGreaterThanOrEqual(0);
     expect(mb.y + mb.height).toBeLessThanOrEqual((await toggle.boundingBox()).y + 1);
     await shot(page, 'nav-open');
     // اختيار قسم يطويها كما كان
-    await nav.getByRole('button', { name: 'المشاركون' }).first().click();
+    await nav.getByRole('button', { name: 'الجهات' }).click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('قائمة «الأقسام» تُطوى بلمسة خارجها أو بـ Escape، واللمسة لا تفتح البطاقة تحتها', async ({ page }) => {
+  test('قائمة «الأقسام» تُطوى من ترويستها أو بـ Escape أو بزرها، ولا تُفتح البطاقة تحتها', async ({ page }) => {
     await mock(page);
     await signIn(page, { flag: true });
     const cards = page.getByTestId('cap-cards');
     await expect(cards).toBeVisible();
     const toggle = page.locator('.la-nav-toggle');
     await toggle.click();
-    const nav = page.locator('nav.la-tabs-grouped.open');
+    const nav = page.getByRole('dialog', { name: 'كل الأقسام' });
     await expect(nav).toBeVisible();
-    // لمسة على بطاقة مغطاة خارج القائمة: تُطوى، والمبادرة لا تُفتح
+    // اللوحة تملأ ما بين الترويسة والشريط، فلا بطاقة تُلمس تحتها: لمسة في فراغها لا تفتح المبادرة
     const nb = await nav.boundingBox();
-    await page.mouse.click(195, Math.min(nb.y + nb.height + 40, 830));
+    expect(nb.height).toBeGreaterThanOrEqual((await page.locator('.als-over').boundingBox()).height - 1);
+    await page.mouse.click(4, nb.y + 300);
+    await expect(page).toHaveURL(/#\/leaders\/capstones(?:\?|$)/);
+    await nav.getByRole('button', { name: 'إغلاق' }).click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toBeFocused();
     await expect(nav).toHaveCount(0);
     await expect(page).toHaveURL(/#\/leaders\/capstones(?:\?|$)/);
     await toggle.click();
@@ -143,9 +148,11 @@ test.describe('الهاتف 390×844', () => {
     await page.reload();
     await expect(page.locator('#loginEmail')).toBeVisible();
     await expect.poll(async () => await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBeNull();
-    const hasPk = await page.locator('.passkey-login-btn').count();
+    const pkBtn = page.getByRole('button', { name: 'ادخل بمفتاح المرور' });
+    const send = page.getByRole('button', { name: 'أرسل رمز الدخول' });
+    const hasPk = await pkBtn.count();
     if (hasPk) {
-      const pk = (await page.locator('.passkey-login-btn').boundingBox()).y;
+      const pk = (await pkBtn.boundingBox()).y;
       expect(pk).toBeGreaterThan((await page.locator('#loginEmail').boundingBox()).y);
     }
     await page.evaluate(() => localStorage.removeItem('mi_admin_mobile_ui:device'));
@@ -155,11 +162,14 @@ test.describe('الهاتف 390×844', () => {
     // لا تركيز تلقائي على البريد على الهاتف، فلا تغطي لوحة المفاتيح الشاشة
     await expect.poll(async () => await page.evaluate(() => document.activeElement?.id || '')).not.toBe('loginEmail');
     if (hasPk) {
-      const pk = (await page.locator('.passkey-login-btn').boundingBox()).y;
+      const pk = (await pkBtn.boundingBox()).y;
       expect(pk).toBeLessThan((await page.locator('#loginEmail').boundingBox()).y);
-      expect((await page.locator('.passkey-login-btn').boundingBox()).height).toBeGreaterThanOrEqual(48);
     }
-    expect((await page.locator('.login-btn').boundingBox()).height).toBeGreaterThanOrEqual(48);
+    // فعل ذهبي واحد بهدف 48 فأكثر: مفتاح المرور إن دعمه المتصفح وإلا إرسال الرمز، والفعل الثاني بهدف لمس كامل
+    await expect(page.locator('.lgn-go')).toHaveCount(1);
+    await expect(page.locator('.lgn-go')).toHaveText(hasPk ? 'ادخل بمفتاح المرور' : 'أرسل رمز الدخول');
+    expect((await page.locator('.lgn-go').boundingBox()).height).toBeGreaterThanOrEqual(48);
+    expect((await send.boundingBox()).height).toBeGreaterThanOrEqual(44);
     expect(await noHScroll(page)).toBeLessThanOrEqual(0);
     await shot(page, 'login');
   });
@@ -206,7 +216,7 @@ test.describe('الجلسة على الجهاز', () => {
     await a.locator('#loginEmail').fill('o@x.sa');
     await a.getByRole('button', { name: 'أرسل رمز الدخول' }).click();
     await a.locator('#loginCode').fill('123456');
-    await a.getByRole('button', { name: 'تأكيد الدخول' }).click();
+    await a.getByRole('button', { name: 'ادخل', exact: true }).click();
     await expect(a.getByRole('button', { name: 'خروج' })).toBeVisible();
     // نافذة جديدة (sessionStorage فارغ فيها، كما يفتح سفاري الرابط من البريد أو بعد إسقاط النافذة الخلفية)
     const b = await context.newPage();

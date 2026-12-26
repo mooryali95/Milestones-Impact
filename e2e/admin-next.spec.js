@@ -35,8 +35,8 @@ async function signIn(page) {
   await page.goto(BASE);
   await page.getByLabel('البريد الإلكتروني').fill('a@mi.test');
   await page.getByRole('button', { name: 'أرسل رمز الدخول' }).click();
-  await page.getByLabel('الرمز المكوّن من 6 أرقام').fill('123456');
-  await page.getByRole('button', { name: 'تأكيد الدخول' }).click();
+  await page.getByLabel('الرمز من 6 أرقام').fill('123456');
+  await page.getByRole('button', { name: 'ادخل', exact: true }).click();
   await expect(page.getByText('مدير الاختبار', { exact: true })).toBeVisible();
 }
 
@@ -48,11 +48,11 @@ test('الدخول برمز خاطئ يعرض الخطأ، والصحيح يفت
   await expect(page.getByRole('alert')).toHaveText('يرجى إدخال بريد إلكتروني صحيح');
   await page.getByLabel('البريد الإلكتروني').fill('a@mi.test');
   await page.getByRole('button', { name: 'أرسل رمز الدخول' }).click();
-  await page.getByLabel('الرمز المكوّن من 6 أرقام').fill('000000');
-  await page.getByRole('button', { name: 'تأكيد الدخول' }).click();
+  await page.getByLabel('الرمز من 6 أرقام').fill('000000');
+  await page.getByRole('button', { name: 'ادخل', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('الرمز غير صحيح');
-  await page.getByLabel('الرمز المكوّن من 6 أرقام').fill('123456');
-  await page.getByRole('button', { name: 'تأكيد الدخول' }).click();
+  await page.getByLabel('الرمز من 6 أرقام').fill('123456');
+  await page.getByRole('button', { name: 'ادخل', exact: true }).click();
   await expect(page.getByText('مدير الاختبار', { exact: true })).toBeVisible();
   // الجلسة محفوظة فتبقى بعد التحديث
   const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem('mi_admin_v3')));

@@ -111,18 +111,18 @@ export function opsVerdict(f, now = Date.now()) {
   if (recent && s.count >= OPS.codeStreakRed) {
     const since = minutesAr((now - ms(s.since)) / 60e3);
     add('red', 'codes_failing', `رموز الدخول لا تصل منذ ${since}: آخر ${attemptsAr(s.count)}${s.open ? ' أو أكثر' : ''} تعذّرت أو حُجبت متتالية`,
-      'ابحث بعنوان أحدهم في «رسالة لم تصل إلى أحد؟» بمركز البريد لمعرفة السبب، ويبقى الدخول بمفتاح المرور أو برابط دخول يدوي', 'البريد متوقف: رموز الدخول لا تصل', null, `منذ ${since}`);
+      'ابحث بعنوان أحدهم في «رسالة لم تصل إلى أحد؟» في قسم «البريد» لمعرفة السبب، ويبقى الدخول بمفتاح المرور أو برابط دخول يدوي', 'البريد متوقف: رموز الدخول لا تصل', null, `منذ ${since}`);
   } else if (recent) {
-    add('amber', 'code_lost', lostCodesAr(s.count), 'قد يكون عنوانًا خاطئًا: ابحث به في مركز البريد');
+    add('amber', 'code_lost', lostCodesAr(s.count), 'قد يكون عنوانًا خاطئًا: ابحث به في قسم «البريد»');
   }
 
   if (sent == null) add('amber', 'mail_counter', 'تعذّرت قراءة عداد البريد: لا يخرج الآن إلا الرموز والتنبيه', 'غالبًا عارض في القاعدة يزول وحده؛ إن بقي فراجع سجل الدالة');
   else if (cap && sent < cap && sent >= Math.ceil(cap * ALERT_AT)) add('amber', 'mail_near', `البريد اليوم ${sent} من ${cap}: اقترب من السقف`, 'عند السقف تتوقف رموز الدخول، فأجّل الرسائل الجماعية إن أمكن');
 
   const lost = mail.codes ? (mail.codes.failed ?? 0) + (mail.codes.blocked ?? 0) : 0;
-  if (!recent && lost >= OPS.codeLostWatch) add('amber', 'codes_lost_day', `رموز دخول لم تصل في آخر 24 ساعة: ${lost}`, 'عاد الإرسال بعدها، فراجع في مركز البريد سبب ما لم يصل');
+  if (!recent && lost >= OPS.codeLostWatch) add('amber', 'codes_lost_day', `رموز دخول لم تصل في آخر 24 ساعة: ${lost}`, 'عاد الإرسال بعدها، فراجع في قسم «البريد» سبب ما لم يصل');
   // رسائل غير الرموز تعذّر إرسالها (مهلة أو خطأ عند المزوّد أو رفض): الرموز لها سطرها، فلا تُعد مرتين
-  if (mail.failed_24h > 0) add('amber', 'mail_failed', `تعذّر إرسال ${mail.failed_24h} من الرسائل غير رموز الدخول في آخر 24 ساعة`, 'افتح مركز البريد لمعرفة السبب: المهلة العابرة تزول وحدها، والرفض المتكرر يستدعي مراجعة النطاق');
+  if (mail.failed_24h > 0) add('amber', 'mail_failed', `تعذّر إرسال ${mail.failed_24h} من الرسائل غير رموز الدخول في آخر 24 ساعة`, 'افتح قسم «البريد» لمعرفة السبب: المهلة العابرة تزول وحدها، والرفض المتكرر يستدعي مراجعة النطاق');
   // رموز مصفوفة التأثير المحجوبة: لا تمس دخول القادة والمنسقين والخبراء، فمتابعة لا عطل. السجل لا يفرق بين حجب
   // نصيبها (خُمس السقف) وحجب السقف الكلي، وما حُجب بالسقف قبل ساعات يبقى في نافذة 24 ساعة بعد أن تخف، فالنص يذكر السببين
   const matrix = mail.codes?.matrix_blocked ?? 0;
@@ -130,7 +130,7 @@ export function opsVerdict(f, now = Date.now()) {
 
   const q = mail.queue || {};
   if (q.waiting == null) add('amber', 'queue_unread', 'تعذّرت قراءة طابور البريد');
-  else if (q.waiting > 0 && q.oldest_minutes != null && q.oldest_minutes >= OPS.queueWatchHours * 60) add('amber', 'queue_stuck', `طابور البريد: ${q.waiting} تنتظر، أقدمها منذ ${minutesAr(q.oldest_minutes)}`, 'راجع صندوق «لم يُرسل» في مركز البريد');
+  else if (q.waiting > 0 && q.oldest_minutes != null && q.oldest_minutes >= OPS.queueWatchHours * 60) add('amber', 'queue_stuck', `طابور البريد: ${q.waiting} تنتظر، أقدمها منذ ${minutesAr(q.oldest_minutes)}`, 'راجع صندوق «لم يُرسل» في قسم «البريد»');
 
   const al = f?.alerts || {};
   // سلاك قناة تنبيه أيضًا: كل تنبيه يصل سلسلة التنبيهات فيه (alertWebhook)

@@ -17,7 +17,7 @@ test('Enter على زر إرسال الرمز يرسل الرمز مرة واح�
   await page.getByRole('button', { name: 'أرسل رمز الدخول' }).focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
-  await expect(page.getByLabel('الرمز المكوّن من 6 أرقام')).toBeVisible();
+  await expect(page.getByLabel('الرمز من 6 أرقام')).toBeVisible();
   expect(sends).toEqual(['login-send']);
 });
 

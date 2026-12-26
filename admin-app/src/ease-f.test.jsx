@@ -343,11 +343,60 @@ describe('الدخول (45 و46)', () => {
     expect(host.querySelector('form').textContent).not.toMatch(/[←✉]/u);
     net.reply['recovery-request'] = { success: true, message: 'أُبلغ المالك' };
     await click('فقدت مفتاح المرور أو تطبيق المصادقة؟');
-    expect(host.querySelector('.login-notice[role="status"]').textContent).toBe('أُبلغ المالك');
+    expect(host.querySelector('.lgn-note[role="status"]').textContent).toBe('أُبلغ المالك');
     expect(host.querySelector('.login-error')).toBeNull();
     net.reply['recovery-request'] = { success: false, message: 'محاولات كثيرة' };
     await click('فقدت مفتاح المرور أو تطبيق المصادقة؟');
     expect(host.querySelector('.login-error').textContent).toBe('محاولات كثيرة');
-    expect(host.querySelector('.login-notice')).toBeNull();
+    expect(host.querySelector('.lgn-note').textContent).toBe('');
+  });
+  it('رد الإرسال يُعرض كما قاله الخادم ولا تقول الشاشة «أرسلناه» من عندها، فمن دخوله بمفتاح المرور وحده لا يصله رمز', async () => {
+    const neutral = 'إن كان البريد مسجّلًا فسيصله رمز الدخول خلال دقيقة';
+    net.reply['login-send'] = { success: true, message: neutral };
+    await show(<Login onSignedIn={() => {}} initialEmail="a@x.sa" />);
+    await submit();
+    expect(host.querySelector('.lgn-note[role="status"]').textContent).toBe(neutral);
+    expect(host.querySelector('.lgn-sub').textContent).toContain('a@x.sa');
+    expect(host.textContent).not.toMatch(/أرسلناه|تم الإرسال|تم إرسال/);
+  });
+  it('الرد أو الخطأ بعد طلب الاستعادة يُمرَّر إلى الشاشة، وخطأ الرمز لا يحرّكها', async () => {
+    const seen = [], was = window.HTMLElement.prototype.scrollIntoView;
+    window.HTMLElement.prototype.scrollIntoView = function to() { seen.push(this.id || this.className); };
+    try {
+      net.reply['login-send'] = { success: true, message: 'رد' };
+      await show(<Login onSignedIn={() => {}} initialEmail="a@x.sa" />);
+      await submit(); await submit();
+      expect(seen).toEqual([]);
+      net.reply['recovery-request'] = { success: true, message: 'أُبلغ المالك' };
+      await click('فقدت مفتاح المرور أو تطبيق المصادقة؟');
+      expect(seen).toEqual(['lgn-note']);
+      net.reply['recovery-request'] = { success: false, message: 'محاولات كثيرة' };
+      await click('فقدت مفتاح المرور أو تطبيق المصادقة؟');
+      expect(seen).toEqual(['lgn-note', 'login-err']);
+    } finally { window.HTMLElement.prototype.scrollIntoView = was; }
+  });
+  it('المساعدة تدل كل حالة على ما ينفعها في الخطوتين، ومن فقد بريده إلى المالك لا إلى الاستعادة', async () => {
+    net.reply['login-send'] = { success: true };
+    await show(<Login onSignedIn={() => {}} initialEmail="a@x.sa" />);
+    const help = () => host.querySelector('.lgn-help p').textContent;
+    expect(help()).toContain('وإن فقدت مفتاح المرور أو تطبيق المصادقة فاطلب الاستعادة من شاشة الرمز بعد إدخال بريدك.');
+    expect(help()).toMatch(/وإن فقدت بريدك نفسه فتواصل مع مالك اللوحة\.$/);
+    await submit();
+    expect(host.querySelector('.lgn-help summary').textContent).toBe('لم يصلك الرمز؟');
+    expect(help()).toContain('الرسائل غير المرغوبة');
+    expect(help()).toContain('ومن فعّل تطبيق المصادقة يُدخل رمزه بعد رمز البريد');
+    expect(help()).not.toContain('شاشة الرمز');
+    expect(help()).toMatch(/وإن فقدت بريدك نفسه فتواصل مع مالك اللوحة\.$/);
+  });
+  it('عنوان الشاشة وسببها ممن فتحها كما هما، وبلا سبب يبقى عنوان الدخول بلا تنبيه', async () => {
+    await show(<Login onSignedIn={() => {}} title="انتهت جلستك" notice="نص السبب كما هو." />);
+    const alert = host.querySelector('[role="alert"]');
+    expect(alert.querySelector('h2').textContent).toBe('انتهت جلستك');
+    expect(alert.querySelector('.lgn-sub').textContent).toBe('نص السبب كما هو.');
+    await show(<Login onSignedIn={() => {}} notice="سبب آخر." />);
+    expect(host.querySelector('[role="alert"]').textContent).toBe('تسجيل الدخولسبب آخر.');
+    await show(<Login onSignedIn={() => {}} />);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector('h2').textContent).toBe('تسجيل الدخول');
   });
 });

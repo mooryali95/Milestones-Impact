@@ -26,7 +26,8 @@ const AREAS = {
   home: [/^home\//, /^shared\//],
   matrix: [/^src\//, /^public\//, /^index\.html$/, /^vite\.config\.js$/, ...SHARED],
   // releases/<التطبيق>/: ملفات الإصدارات السابقة التي ينسخها البناء إلى الناتج (scripts/ops/retain-assets.mjs)
-  leaders: [/^leaders-app\//, /^leaders\//, /^releases\/leaders\//, ...SHARED],
+  // وشعار شريك البرنامج في شاشة الدخول ملفه في الموقع (SignIn.jsx)
+  leaders: [/^leaders-app\//, /^leaders\//, /^releases\/leaders\//, /^home\/assets\/brand\/partners\//, ...SHARED],
   admin: [/^admin-app\//, /^admin\//, /^releases\/admin\//, ...SHARED],
   functions: [/^supabase\/functions\//, /^deno\.json$/],
   // الخادم على قاعدة حقيقية (integration.yml): الدوال والترحيلات والمحتوى المرحَّل وسكربتات التكامل

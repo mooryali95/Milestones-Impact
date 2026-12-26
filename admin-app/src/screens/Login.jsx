@@ -7,6 +7,7 @@ import { passkeyCancelled, passkeyGet, passkeySupported } from '../passkey.js';
 import { codeDigits } from '../../../supabase/functions/leaders-api/logic.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
+import '../login.css';
 
 const LOGO = '/assets/milestone-impact-inverted.svg';
 const svg = { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: 'false' };
@@ -14,26 +15,39 @@ const svg = { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke:
 const PasskeyIcon = () => (
   <svg {...svg}><circle cx="8" cy="8" r="4" /><path d="M10.8 10.8 20 20M16.5 16.5l2-2M14 14l1.6-1.6" /></svg>
 );
-const LockIcon = () => (
-  <svg {...svg} width="14" height="14"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+// الشريك في لوحة الإدارة وفي كل ما هو عام: القيمة الغارقة وحدها (قرار المالك 2026-12-26). ومنظومة شريك منتج «إدارة المشروعات للقادة» في موضعه
+const PARTNER = { href: 'https://sunkvalue.com', name: 'القيمة الغارقة' };
+// معيّن يقع على الماء فتتسع حلقاته: معلم واحد وأثره. زخرفة لا تُقرأ
+const RINGS = [70, 150, 250, 370, 510, 670, 850];
+const Ripple = () => (
+  <svg className="lgn-fx" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+    <path className="lgn-fall" d="M500 0V318" />
+    <g>{RINGS.map((r, i) => <ellipse key={r} cx="500" cy="430" rx={r} ry={r * 0.27} style={{ '--i': i }} />)}</g>
+    <path className="lgn-dot" d="M500 318l26 26-26 26-26-26Z" />
+  </svg>
 );
-const VALUES = [
-  [<svg {...svg} key="p"><circle cx="9" cy="8" r="3" /><path d="M3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.6" /></svg>, 'ملفات المشاركين ورحلاتهم'],
-  [<svg {...svg} key="g"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M8 4v5" /></svg>, 'البرامج والدفعات والجلسات'],
-  [<svg {...svg} key="i"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>, 'قياس الأثر ومتابعته'],
-];
-// الشركاء في تذييل لوحة العلامة: مصدر واحد للشعارات والروابط
-const PARTNERS = [
-  { href: 'https://manzoma.sa', logo: '/assets/partners/manzoma-white.svg', alt: 'منظومة Manzoma', label: 'منظومة Manzoma (يفتح في نافذة جديدة)' },
-  { href: 'https://sunkvalue.com', logo: '/assets/partners/sunkvalue-white.svg', wordmark: 'Sunk Value', label: 'Sunk Value (يفتح في نافذة جديدة)' },
-];
 const Err = ({ msg }) => (msg ? <div className="login-error show" id="login-err" role="alert">{msg}</div> : null);
+
+// البريد الطويل ينكسر قبل النقطة و@ لا في وسط الكلمة
+const breakable = (v) => v.split(/(?=[@.])/).map((x, i) => <React.Fragment key={i}>{i > 0 && <wbr />}{x}</React.Fragment>);
+
+// المساعدة المطوية مصدر واحد للخطوتين: قبل الرمز تدل على شاشته، وعندها زر الاستعادة ظاهر تحتها فلا يُعاد ذكره.
+// الاستعادة في الخادم لمفتاح المرور وتطبيق المصادقة وحدهما، وبعدها يدخل صاحبها برمز بريده، فمن فقد بريده يدله النص على المالك
+const Help = ({ atCode = false }) => (
+  <details className="lgn-help">
+    <summary>{atCode ? 'لم يصلك الرمز؟' : 'تعذّر الدخول؟'}</summary>
+    <p>تأكد أن البريد هو المسجّل لك في لوحة الإدارة، وابحث عن رسالة الرمز في الوارد والرسائل غير المرغوبة. ومن فعّل تطبيق المصادقة يُدخل رمزه بعد رمز البريد، ومن جعل دخوله بمفتاح المرور وحده لا يصله رمز. {!atCode && 'وإن فقدت مفتاح المرور أو تطبيق المصادقة فاطلب الاستعادة من شاشة الرمز بعد إدخال بريدك. '}وإن فقدت بريدك نفسه فتواصل مع مالك اللوحة.</p>
+  </details>
+);
+
+// معدود المهلة: ثانيتين، ثم 3 إلى 10 ثوانٍ، ثم ثانية
+const secondsAr = (n) => (n === 1 ? 'ثانية' : n === 2 ? 'ثانيتين' : <><bdi>{n}</bdi> {n <= 10 ? 'ثوانٍ' : 'ثانية'}</>);
 
 // مهلة إعادة إرسال الرمز، وهي مهلة الخادم نفسها (OTP_COOLDOWN_MS في admin-api): قبلها يرد 429
 const RESEND_WAIT = 60;
 
-// notice: سبب الوصول إلى الشاشة (انتهاء الجلسة)، وinitialEmail: بريد من انتهت جلسته
-export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
+// title وnotice: عنوان الشاشة وسبب الوصول إليها كما يكتبهما من فتحها (App.jsx: انتهاء الجلسة)، وinitialEmail: بريد من انتهت جلسته
+export default function Login({ onSignedIn, title = 'تسجيل الدخول', notice = '', initialEmail = '' }) {
   const [step, setStep] = useState('email');
   const [email, setEmail] = useState(initialEmail);
   const [code, setCode] = useState('');
@@ -45,11 +59,18 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
   const [error, showError] = useState('');
   // الخانة التي يخصها الخطأ: تُعلَّم ويُربط بها ويُنقل التركيز إليها
   const [bad, setBad] = useState('');
-  const setError = (text, at = '') => { showError(text); setBad(at); if (at) document.getElementById(at)?.focus(); };
+  // خطأ مفتاح المرور تحت زره، فلا يُقرأ خطأً في خانة البريد
+  const [keyError, setKeyError] = useState('');
+  const setError = (text, at = '') => { showError(text); setKeyError(''); setBad(at); if (at) document.getElementById(at)?.focus(); };
   const marks = (id) => (bad === id ? { 'aria-invalid': true, 'aria-describedby': 'login-err' } : {});
-  // رد الخادم على الإرسال كما هو: لا يرسل رمز البريد لمن جعل دخوله بمفتاح المرور وحده،
-  // فلا تقول الواجهة «تم الإرسال» (تدقيق الجاهزية admin-core-7)
+  // رد الخادم كما هو، في سطر واحد تحت العنوان. لا يرسل رمز البريد لمن جعل دخوله بمفتاح المرور وحده، ورده واحد لكل بريد،
+  // فلا تقول الواجهة «أرسلناه» من عندها أبدًا (تدقيق الجاهزية admin-core-7)
   const [info, setInfo] = useState('');
+  // ينتظر ردًا جديدًا: السطر يحفظ ارتفاعه فلا يقفز النموذج، ثم يُمرَّر الرد (أو خطؤه) إلى الشاشة لأن الزر قد يكون بعيدًا تحته
+  const noteRef = useRef(null);
+  const [held, setHeld] = useState(0);
+  const awaited = useRef(false);
+  const awaitReply = (what) => { setHeld(noteRef.current?.offsetHeight || 0); setBusy(what); setError(''); setInfo(''); awaited.current = true; };
   const [wait, setWait] = useState(0);
   const codeRef = useRef(null);
   // طبقة الهاتف (العلم وعرض الهاتف، وتلميح الجهاز قبل الدخول في mobile-ui.js): مفتاح المرور أولًا لأنه أسرع دخول على الهاتف
@@ -58,6 +79,11 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
   const passkeyFirst = phoneUi && passkeySupported();
 
   useEffect(() => { if (step === 'code') codeRef.current?.focus(); }, [step]);
+  useEffect(() => {
+    if (!awaited.current || !(info || error)) return;
+    awaited.current = false;
+    (error ? document.getElementById('login-err') : noteRef.current)?.scrollIntoView?.({ block: 'nearest' });
+  }, [info, error]);
   useEffect(() => { if (needTotp) totpRef.current?.focus(); }, [needTotp]);
   useEffect(() => {
     if (!wait) return undefined;
@@ -82,7 +108,7 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
 
   const resendCode = async () => {
     if (busy || wait) return;
-    setBusy('resend'); setError(''); setInfo('');
+    awaitReply('resend');
     const d = await call('login-send', { email: email.trim() });
     setBusy('');
     if (d.success) { setInfo(d.message || ''); setWait(RESEND_WAIT); } else setError(d.message);
@@ -118,110 +144,64 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
       if (!d.success || !d.token) throw new Error(d.message || 'تعذّر الدخول');
       onSignedIn(d.token, d.user);
     } catch (err) {
-      if (!passkeyCancelled(err)) setError(err.message || 'تعذّر الدخول بمفتاح المرور');
+      if (!passkeyCancelled(err)) setKeyError(err.message || 'تعذّر الدخول بمفتاح المرور');
     } finally { setBusy(''); }
   };
 
+  const passkeyBtn = (cls) => <><button className={cls} type="button" onClick={withPasskey} disabled={!!busy}><PasskeyIcon />{busy === 'passkey' ? 'بانتظار مفتاح المرور…' : 'ادخل بمفتاح المرور'}</button><Err msg={keyError} /></>;
   return (
-    <div id="screen-login">
-      <aside className="login-left" aria-label="لوحة الإدارة الموحّدة">
-        <div className="login-left-top">
-          <img className="login-logo" src={LOGO} alt="Milestone Impact" width="176" height="80" />
-        </div>
-        <div className="login-left-mid">
-          <h1 className="login-heading">لوحة الإدارة الموحّدة</h1>
-          <p className="login-sub-heading">المشاركون، والبرامج، والأثر في مكان واحد</p>
-          <ul className="login-values">
-            {VALUES.map(([icon, text]) => (
-              <li key={text}><span className="login-value-ico" aria-hidden="true">{icon}</span>{text}</li>
-            ))}
-          </ul>
-        </div>
-        <div className="login-left-bottom">
-          <span className="login-partners-label">بالشراكة مع</span>
-          <div className="login-partners">
-            {PARTNERS.map((p, i) => (
-              <React.Fragment key={p.href}>
-                {i > 0 && <span className="login-partner-sep" aria-hidden="true" />}
-                <a className={`login-partner${p.wordmark ? ' login-partner--lockup' : ''}`} href={p.href} target="_blank" rel="noopener noreferrer" aria-label={p.label}>
-                  <img src={p.logo} alt={p.wordmark ? '' : p.alt} height={p.wordmark ? 22 : 40} />
-                  {p.wordmark && <span lang="en" dir="ltr">{p.wordmark}</span>}
-                </a>
-              </React.Fragment>
-            ))}
-          </div>
-        </div>
+    <div id="screen-login" className="lgn">
+      <aside className="lgn-scene" aria-label="لوحة الإدارة">
+        <Ripple />
+        <img className="lgn-logo" src={LOGO} alt="Milestone Impact" width="176" height="80" />
+        <h1 className="lgn-line">لوحة الإدارة<small>من النية إلى الأثر</small></h1>
+        <a className="lgn-partner" href={PARTNER.href} target="_blank" rel="noopener noreferrer" aria-label={`بالشراكة مع ${PARTNER.name} (يفتح في نافذة جديدة)`}>
+          <span>بالشراكة مع</span><i className="lgn-sv" aria-hidden="true" /><b>{PARTNER.name}</b>
+        </a>
       </aside>
 
-      <section className="login-right" aria-label="دخول الإدارة">
-        <div className="login-form-wrap">
-          {step === 'email' ? (
-            <form onSubmit={sendEmail} noValidate>
-              <h2 className="login-form-title">دخول الإدارة</h2>
-              <p className="login-form-sub">{passkeyFirst ? 'ادخل بمفتاح المرور أو برمز يصل بريدك' : 'أدخل بريدك فيصلك رمز دخول'}</p>
-              {notice && <div className="login-notice" role="alert">{notice}</div>}
-              {passkeyFirst && (
-                <>
-                  <button className="passkey-login-btn" type="button" onClick={withPasskey} disabled={!!busy}><PasskeyIcon /> {busy === 'passkey' ? 'بانتظار مفتاح المرور...' : 'الدخول بمفتاح المرور'}</button>
-                  <div className="login-or">أو برمز البريد</div>
-                </>
-              )}
-              <div className="form-group">
-                <label className="form-label" htmlFor="loginEmail">البريد الإلكتروني</label>
-                <EmailInput className="form-input" type="email" id="loginEmail" placeholder="your@email.com" autoComplete="email"
-                  value={email} onChange={(e) => { setEmail(e.target.value); setBad(''); }} autoFocus={!phoneUi} {...marks('loginEmail')} />
+      <main className="lgn-paper">
+        {step === 'email' ? (
+          <form className="lgn-form" onSubmit={sendEmail} noValidate>
+            <div role={notice ? 'alert' : undefined}>
+              <h2>{title}</h2>
+              <p className="lgn-sub">{notice || (passkeyFirst ? 'بمفتاح المرور، أو برمز يصل بريدك' : 'رمز يصل بريدك، بلا كلمة مرور')}</p>
+            </div>
+            {passkeyFirst && passkeyBtn('lgn-go')}
+            <div className="lgn-field"><label htmlFor="loginEmail">البريد الإلكتروني</label>
+              <EmailInput type="email" id="loginEmail" placeholder="your@email.com" autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); setBad(''); }} autoFocus={!phoneUi} {...marks('loginEmail')} />
+            </div>
+            <Err msg={error} />
+            <button className={passkeyFirst ? 'lgn-alt' : 'lgn-go'} type="submit" disabled={!!busy}>{busy === 'send' ? 'نرسل الرمز…' : 'أرسل رمز الدخول'}</button>
+            {!passkeyFirst && passkeySupported() && passkeyBtn('lgn-alt')}
+            <Help />
+          </form>
+        ) : (
+          <form className="lgn-form" onSubmit={verify} noValidate>
+            <h2>أدخل الرمز</h2>
+            <p className="lgn-sub">من بريدك <bdi dir="ltr">{breakable(email.trim())}</bdi> <button type="button" onClick={() => { setStep('email'); setCode(''); setTotp(''); setNeedTotp(false); setError(''); setInfo(''); }}>غيّر البريد</button></p>
+            <p className="lgn-note" role="status" ref={noteRef} style={busy && held ? { minHeight: held } : undefined}>{info}</p>
+            <div className="lgn-field lgn-code"><label htmlFor="loginCode">الرمز من 6 أرقام</label>
+              <input ref={codeRef} type="text" id="loginCode" maxLength={6} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => { setCode(codeDigits(e.target.value)); setBad(''); }} {...marks('loginCode')} />
+            </div>
+            {needTotp && (
+              <div className="lgn-field lgn-code"><label htmlFor="loginTotp">رمز تطبيق المصادقة</label>
+                <input ref={totpRef} type="text" id="loginTotp" maxLength={6} inputMode="numeric" autoComplete="one-time-code" value={totp} onChange={(e) => { setTotp(codeDigits(e.target.value)); setBad(''); }} {...marks('loginTotp')} />
               </div>
-              <button className="login-btn" type="submit" disabled={!!busy}>{busy === 'send' ? 'جارٍ إرسال الرمز...' : 'أرسل رمز الدخول'}</button>
-              {!passkeyFirst && passkeySupported() && (
-                <>
-                  <div className="login-or">أو</div>
-                  <button className="passkey-login-btn" type="button" onClick={withPasskey} disabled={!!busy}><PasskeyIcon /> {busy === 'passkey' ? 'بانتظار مفتاح المرور...' : 'الدخول بمفتاح المرور'}</button>
-                </>
-              )}
-              <Err msg={error} />
-              <p className="login-trust"><LockIcon /> دخول آمن بلا كلمة مرور</p>
-              <details className="login-help">
-                <summary>تعذّر الدخول؟</summary>
-                <p>تأكد أن البريد هو المسجّل لك في لوحة الإدارة، وابحث عن رسالة الرمز في البريد الوارد ومجلد الرسائل غير المرغوبة. إن فعّلت تطبيق المصادقة فأدخل رمزه بعد رمز البريد. وإن فقدت مفتاح المرور أو تطبيق المصادقة فاطلب الاستعادة من شاشة الرمز بعد إدخال بريدك.</p>
-              </details>
-            </form>
-          ) : (
-            <form onSubmit={verify} noValidate>
-              <h2 className="login-form-title">أدخل الرمز</h2>
-              <p className="login-form-sub">أدخل الرمز الذي وصل بريدك <bdi dir="ltr">{email.trim()}</bdi>، ثم رمز تطبيق المصادقة إن فعّلته. إن لم تجده فانظر في مجلد الرسائل غير المرغوبة.</p>
-              {info && <div className="login-notice" role="status">{info}</div>}
-              <div className="form-group">
-                <label className="form-label" htmlFor="loginCode">الرمز المكوّن من 6 أرقام</label>
-                <input ref={codeRef} className="form-input code-input" type="text" id="loginCode" placeholder="• • • • • •"
-                  maxLength={6} inputMode="numeric" autoComplete="one-time-code" value={code}
-                  onChange={(e) => { setCode(codeDigits(e.target.value)); setBad(''); }} {...marks('loginCode')} />
-              </div>
-              {needTotp && (
-                <div className="form-group">
-                  <label className="form-label" htmlFor="loginTotp">رمز تطبيق المصادقة</label>
-                  <input ref={totpRef} className="form-input code-input" type="text" id="loginTotp" placeholder="• • • • • •"
-                    maxLength={6} inputMode="numeric" autoComplete="one-time-code" value={totp}
-                    onChange={(e) => { setTotp(codeDigits(e.target.value)); setBad(''); }} {...marks('loginTotp')} />
-                </div>
-              )}
-              <button className="send-code-btn" type="button" onClick={resendCode} disabled={!!busy || wait > 0}>
-                {busy === 'resend' ? 'جارٍ الإرسال...' : wait > 0 ? `إعادة إرسال رمز البريد بعد ${wait} ثانية` : 'أعد إرسال رمز البريد'}
-              </button>
-              <button className="login-btn" type="submit" disabled={!!busy} style={{ marginTop: 14 }}>{busy === 'verify' ? 'جارٍ التحقق...' : 'تأكيد الدخول'}</button>
-              <Err msg={error} />
-              <div style={{ textAlign: 'center', marginTop: 14, display: 'grid', gap: 8, justifyItems: 'center' }}>
-                <button type="button" className="btn-ghost-small" onClick={() => { setStep('email'); setCode(''); setTotp(''); setNeedTotp(false); setError(''); setInfo(''); }}>تغيير البريد الإلكتروني</button>
-                <button type="button" className="btn-ghost-small" disabled={!!busy} onClick={async () => {
-                  setBusy('recover'); setError(''); setInfo('');
-                  const r = await call('recovery-request', { email });
-                  setBusy('');
-                  if (r.success) setInfo(r.message || 'وصل طلب الاستعادة'); else setError(r.message || 'تعذّر إرسال طلب الاستعادة. حاول مرة أخرى.');
-                }}>فقدت مفتاح المرور أو تطبيق المصادقة؟</button>
-              </div>
-            </form>
-          )}
-        </div>
-      </section>
+            )}
+            <Err msg={error} />
+            <button className="lgn-go" type="submit" disabled={!!busy}>{busy === 'verify' ? 'نتحقق…' : 'ادخل'}</button>
+            <button className="lgn-alt" type="button" onClick={resendCode} disabled={!!busy || wait > 0}>{busy === 'resend' ? 'نرسل الرمز…' : wait > 0 ? <>أعد الإرسال بعد {secondsAr(wait)}</> : 'أعد إرسال الرمز'}</button>
+            <Help atCode />
+            <button type="button" className="lgn-lost" disabled={!!busy} onClick={async () => {
+              awaitReply('recover');
+              const r = await call('recovery-request', { email });
+              setBusy('');
+              if (r.success) setInfo(r.message || 'وصل طلب الاستعادة'); else setError(r.message || 'تعذّر إرسال طلب الاستعادة. حاول مرة أخرى.');
+            }}>فقدت مفتاح المرور أو تطبيق المصادقة؟</button>
+          </form>
+        )}
+      </main>
     </div>
   );
 }

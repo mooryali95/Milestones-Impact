@@ -1,6 +1,6 @@
-// تنقل لوحة الإدارة: «كل الأقسام» تُطوى ويبقى عدد ما ينتظر فيها على عنوانها، ولا تُطوى والقسم المفتوح فيها.
+// تنقل لوحة الإدارة: «كل الأقسام» تحمل عدد ما ينتظر فيها على زرها، والقسم المفتوح منها سطر مضاء تحتها.
 // والقاعة الحية بلا دفعة مختارة تعرض الدفعات أزرارًا بدل قائمة منسدلة في صفحة فارغة.
-import { openLaNav } from './support/la-nav.js';
+import { goSection } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -23,30 +23,25 @@ async function open(page, hash, cohorts) {
   return page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
 }
 
-test('«كل الأقسام» تُطوى ويبقى عددها، وتُحفظ بعد إعادة التحميل، ولا تُطوى والقسم المفتوح فيها', async ({ page }) => {
+test('«كل الأقسام» تحمل عدد ما ينتظر فيها، ولا تكرره وهي مفتوحة، والقسم المفتوح منها يبقى ظاهرًا تحتها', async ({ page }) => {
   const nav = await open(page, '#/leaders/participants', []);
-  // كتاب القائد تحت «كل الأقسام»، وهي مطوية حتى يفتحها المدير، وعدّاده على عنوانها
   const more = nav.getByRole('button', { name: /^كل الأقسام/ });
-  const handbook = nav.getByRole('button', { name: /كتاب القائد/ });
+  const all = page.getByRole('dialog', { name: 'كل الأقسام' });
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await expect(more.locator('.la-badge')).toHaveText('2');
   await more.click();
-  await page.reload();
   await expect(more).toHaveAttribute('aria-expanded', 'true');
-  await expect(handbook).toBeVisible();
+  await expect(more.locator('.la-badge')).toHaveCount(0);
+  await expect(all.getByRole('link', { name: /«تحرير الكتاب والاختبارات»: 2 بانتظارك/ })).toHaveText('2');
+  // الزر نفسه يغلقها
   await more.click();
-  await expect(handbook).toBeHidden();
-  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(all).toHaveCount(0);
   await expect(more.locator('.la-badge')).toHaveText('2');
-  await page.reload();
-  await expect(more).toHaveAttribute('aria-expanded', 'false');
-  await expect(handbook).toBeHidden();
-  // القسم المفتوح تحتها: الضغط على عنوانها لا يخفي القسم الذي أنت فيه
-  await page.goto(BASE + '#/leaders/handbook');
-  await expect(more).toHaveAttribute('aria-expanded', 'true');
   await more.click();
-  await expect(more).toHaveAttribute('aria-expanded', 'true');
-  await expect(handbook).toBeVisible();
+  await all.getByRole('button', { name: 'تحرير الكتاب والاختبارات' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/handbook/);
+  await expect(all).toHaveCount(0);
+  await expect(nav.getByRole('button', { name: 'تحرير الكتاب والاختبارات' })).toHaveAttribute('aria-current', 'page');
 });
 
 test('القاعة الحية بلا دفعة مختارة: شرح وأزرار الدفعات، والاختيار يفتح اللوحة', async ({ page }) => {
@@ -76,7 +71,7 @@ test('الجهات والدفعات فارغتين: شرح وزر الإضافة
   await expect(orgs).toContainText('لا جهات بعد');
   // الفعل واحد في رأس الصفحة
   await expect(page.getByRole('button', { name: '+ جهة جديدة' })).toHaveCount(1);
-  await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await goSection(page, 'البرامج والدفعات');
   // البرامج والدفعات فارغتان معًا: لكل قسم جملته، والفعل واحد في الرأس لأن الدفعة لا تقوم بلا برنامج
   await expect(page.locator('.la-blank').filter({ hasText: 'لا برامج فعالة' })).toBeVisible();
   await expect(page.locator('.la-blank').filter({ hasText: 'لا دفعات بعد' })).toBeVisible();

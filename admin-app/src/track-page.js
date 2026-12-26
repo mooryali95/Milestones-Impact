@@ -46,8 +46,8 @@ export const EDIT_WHERE = {
   profile: { label: 'ملف المحتوى', file: 'supabase/content/tracks/v2/profiles.json' },
   journey: { label: 'ملف المحتوى', file: 'supabase/content/tracks/v2/cards.json وslices.json' },
   stages: { label: 'الرحلة والمتطلبات', tab: 'journey' },
-  project: { label: 'النماذج في «كتاب القائد»', tab: 'handbook' },
-  handbook: { label: 'كتاب القائد', tab: 'handbook' },
+  project: { label: 'النماذج في «تحرير الكتاب والاختبارات»', tab: 'handbook' },
+  handbook: { label: 'تحرير الكتاب والاختبارات', tab: 'handbook' },
 };
 
 /** هل توجيه الرحلة في الهوية مطابق لنص الملف؟ فيُخفى الحقل خلف «تخصيص» */

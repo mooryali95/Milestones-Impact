@@ -170,6 +170,28 @@ test('من «القائمة الكاملة» إلى البند نفسه والع
   await expect(who(page)).toBeVisible();
 });
 
+test('سطر «التالي» ينقل إلى النوع التالي قبل أن تنتهي القائمة، ويمر بالأنواع كلها، والمتروك والقرار المعلّق وطريق العودة في مكانها', async ({ page }) => {
+  const approval = item('approval', 'حساب بانتظار الاعتماد', 'p7', 'نورة السالم', '', 'participants', 1);
+  const { sent } = await setup(page, [approval, ...REQ, CARD], {}, { hash: '#/leaders/review?kind=requirement&item=p1%3Ar1&from=waiting&list=view%3Dlate' });
+  const next = page.locator('.rvw-next');
+  await expect(next).toHaveText(/^التالي.*1$/);
+  // قرار في مهلته ثم الانتقال: لا يضيع ولا يتكرر، والتراجع حاضر
+  await page.getByRole('button', { name: 'اعتمد', exact: true }).click();
+  await expect(who(page)).toContainText('عمر علي');
+  await next.click();
+  await expect(who(page)).toContainText('خالد المطيري');
+  await expect(page).toHaveURL(/kind=model_gate&item=s1&from=waiting&list=view%3Dlate$/);
+  await expect(page.getByTestId('undo-toast')).toContainText('سارة الأحمد');
+  await next.click();
+  await expect(h2(page)).toContainText('نورة السالم');
+  await next.click();
+  await expect(who(page)).toContainText('عمر علي');
+  await page.getByTestId('undo-now').click();
+  await expect.poll(() => sent.filter((x) => x.action === 'admin.review').length).toBe(1);
+  await page.getByRole('button', { name: 'القائمة الكاملة', exact: true }).click();
+  await expect(page).toHaveURL(/#\/leaders\/waiting\?view=late$/);
+});
+
 test('المراقب يقرأ ولا يقرر', async ({ page }) => {
   await setup(page, REQ, {}, { role: 'viewer' });
   await expect(page.getByText('عرض فقط')).toBeVisible();

@@ -61,6 +61,9 @@ for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 90
     await page.getByRole('button', { name: 'إجراءات أخرى لبرنامج «برنامج القادة»' }).click();
     await page.getByRole('menuitem', { name: /وثيقة المبادرة/ }).click();
     const dlg = page.getByRole('dialog', { name: 'وثيقة المبادرة' });
+    // كل قسم مطوي بقيمته، والمعيار في «الدرجة والمعيار»
+    await expect(dlg.getByTestId('rubric-locked')).toBeHidden();
+    await dlg.locator('summary', { hasText: 'الدرجة والمعيار' }).click();
     await expect(dlg.getByTestId('rubric-locked')).toContainText(RUBRIC_ONE_AR.locked);
     await expect(dlg.getByTestId('rubric-preview')).toHaveCount(0);
     await dlg.getByTestId('rubric-customize').click();

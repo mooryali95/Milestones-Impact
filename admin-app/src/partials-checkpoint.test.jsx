@@ -51,7 +51,7 @@ describe('الكتاب الأم: رد ناجح ناقص الحقول', () => {
   it('القارئ يعرض الرف بلا انهيار', async () => {
     const UI = { Head: ScreenHead, Menu: MoreMenu, menuText: MENU_TEXT };
     await mount(<MasterBook api={{ get: async () => ({ success: true }) }} place="admin" ui={UI} />);
-    expect(host.querySelector('.screen-head h2').textContent).toBe('الكتاب الأم');
+    expect(host.querySelector('.screen-head h2').textContent).toBe('مراجعة الكتاب وإصداره');
   });
 });
 

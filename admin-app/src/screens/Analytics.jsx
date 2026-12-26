@@ -97,7 +97,7 @@ function Path({ o, reviews, org, orgs, onStatus, onOrg, onTab }) {
           {o.via ? <Lines rows={Object.entries(VIA_ALL).filter(([k]) => o.via[k]).map(([k, l]) => [l, o.via[k]])} /> : <p className="stg-m">{LATER}</p>}
         </section>
         <section>
-          <div className="stg-h"><h2>الكتاب والنماذج</h2>{onTab && <button type="button" className="stg-act" onClick={() => onTab('handbook')}>فتح كتاب القائد</button>}</div>
+          <div className="stg-h"><h2>الكتاب والنماذج</h2>{onTab && <button type="button" className="stg-act" onClick={() => onTab('handbook')}>تحرير الكتاب والاختبارات</button>}</div>
           {bk ? <>
             <dl className="im-nums is-book">
               <div><dt>قرّاء</dt><dd>{bk.readers}</dd></div><div><dt>أبواب مكتملة</dt><dd>{bk.chapters}</dd></div>

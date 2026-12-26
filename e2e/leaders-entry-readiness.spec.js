@@ -119,7 +119,7 @@ test('p-entry-7: الرمز الخاطئ يُعلن تنبيهًا، ويبقى 
   });
   await page.goto(APP);
   await page.getByLabel('البريد الإلكتروني').fill('sara@x.sa');
-  await page.getByRole('button', { name: 'متابعة' }).click();
+  await page.getByRole('button', { name: 'إرسال رمز الدخول' }).click();
   const code = page.getByLabel('رمز التحقق');
   await code.pressSequentially('123456');
   await expect(page.getByRole('alert').filter({ hasText: 'الرمز غير صحيح أو منتهٍ' })).toBeVisible();

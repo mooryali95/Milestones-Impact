@@ -55,7 +55,7 @@ export const tally = (rows, key) => rows.reduce((m, r) => { const k = r[key] || 
  * @param {{ events?: any[], delivery?: Record<string, string>, known?: boolean, budget?: any, traceable?: boolean }} o
  */
 export function diagnose({ events = [], delivery = {}, known = true, budget = null, traceable = true }) {
-  if (!traceable) return { tone: 'info', title: 'السجل لا يحمل بصمة العناوين بعد', advice: 'يعمل البحث بالعنوان بعد تطبيق ترحيل مركز البريد، وعلى ما يُرسل بعده.' };
+  if (!traceable) return { tone: 'info', title: 'السجل لا يحمل بصمة العناوين بعد', advice: 'يعمل البحث بالعنوان بعد تطبيق ترحيل قسم «البريد»، وعلى ما يُرسل بعده.' };
   if (!events.length) {
     return known
       ? { tone: 'warn', title: 'لم تُرسل المنصة إلى هذا العنوان شيئًا في المدة المحفوظة', advice: 'اطلب منه طلب رمز الدخول من صفحة الدخول، ثم أعد البحث. إن كتب عنوانًا آخر عند التسجيل فابحث به.' }

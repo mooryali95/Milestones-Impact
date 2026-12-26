@@ -83,6 +83,14 @@
 .dy-dlg .dy-field { display: grid; gap: var(--y1); margin-top: var(--y5); color: var(--brand-muted); }
 .dy-dlg .dy-field :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { width: 100%; min-height: var(--y-tap); padding: var(--y2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; color: var(--brand-ink-text); font: inherit; font-size: var(--fs-body); }
 
+/* اختيار البرنامج قبل إعداد وثيقته: أسماء بخطوط رفيعة */
+.ds-pick ul { margin: 0; padding: 0; list-style: none; }
+.ds-pick li + li { border-top: 1px solid var(--line); }
+.ds-pick li button { display: flex; align-items: baseline; justify-content: space-between; gap: var(--y5); width: 100%; min-height: 58px; padding: var(--y4) 0; border: 0; background: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-lead); text-align: start; cursor: pointer; }
+.ds-pick li b { font-weight: 400; }
+.ds-pick li small { flex: none; color: var(--brand-muted); font-size: var(--fs-md); }
+.ds-pick li button:hover b { color: var(--brand-gold-deep); }
+
 /* ── نماذج قائمة قبل هذا الشكل (‎.mi-form.dy-form‎): الورقة والعنوان والأزرار نفسها بلا تغيير بنيتها ── */
 .dash-body .mi-form.dy-form { border-radius: 0; box-shadow: none; background: var(--brand-cream-faint); color: var(--brand-ink-text); }
 .mi-form.dy-form > :is(h2, h3):first-child { font-size: var(--y-title); font-weight: 300; line-height: 1.5; color: var(--ui-text-graphite); }
