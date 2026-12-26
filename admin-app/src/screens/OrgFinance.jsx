@@ -50,7 +50,7 @@ export default function OrgFinance({ id, onPerson }) {
       </div>
       <ol className="og-steps og-prog" aria-label="تقدّم مشاركي الجهة">
         {[['سجّلوا', f.registered], ['أنهوا القياس', f.assessed], ['في الرحلة', f.journey], ['أكملوا بشهادة', f.certified]].map(([l, n]) => (
-          <li key={l}><i aria-hidden="true"><s style={{ height: pct(n) }} /></i><b>{n}</b><span>{l}<small>{pct(n)}</small></span></li>
+          <li key={l}><div><i aria-hidden="true"><s style={{ height: pct(n) }} /></i><b>{n}</b><span>{l}<small>{pct(n)}</small></span></div></li>
         ))}
       </ol>
       {rows.length > 0 && (

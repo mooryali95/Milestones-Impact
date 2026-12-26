@@ -4,7 +4,7 @@
 
 /* ── أعمدة الرحلة: خمس مراحل، طول العمود من المسجلين ── */
 .og-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 var(--s3); font-size: var(--fs-md); }
-.og-steps li { display: grid; justify-items: center; align-content: start; color: var(--brand-muted); }
+.og-steps li > div { display: grid; justify-items: center; align-content: start; color: var(--brand-muted); }
 .og-steps i { display: flex; align-items: flex-end; width: 100%; height: var(--o-h); border-bottom: 1px solid var(--s-rule); }
 .og-steps s { display: block; width: 100%; background: var(--brand-graphite); text-decoration: none; }
 .og-steps li:last-child s { background: var(--brand-gold); }
@@ -54,7 +54,7 @@
 .og-hint, .og-under { color: var(--brand-mist-dark); font-size: var(--fs-md); }
 .og-alert { margin-top: var(--s2); }
 .ogf .og-steps { --o-h: 108px; gap: 0 var(--p22); }
-.ogf .og-steps li { justify-items: start; color: var(--brand-mist-dark); }
+.ogf .og-steps li > div { justify-items: start; color: var(--brand-mist-dark); }
 .ogf .og-steps i { border-bottom-color: color-mix(in srgb, var(--ui-on-fill) 24%, transparent); }
 .ogf .og-steps s { background: color-mix(in srgb, var(--ui-on-fill) 26%, transparent); }
 .ogf .og-steps li:last-child s { background: var(--brand-copper); }
@@ -144,7 +144,7 @@
 .og-nums b { display: block; font-size: var(--o-num); font-weight: 200; line-height: 1.35; color: var(--ui-text-graphite); }
 .og-nums .is-late b { color: var(--st-bad); }
 .og-file .og-prog { --o-h: 64px; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 var(--p26); max-width: 720px; margin-bottom: var(--s5); }
-.og-prog li { justify-items: start; }
+.og-prog li > div { justify-items: start; }
 .og-prog b { font-size: var(--p26); font-weight: 200; }
 .og-prog span { text-align: start; }
 .og-prog small { margin-inline-start: var(--s2); font-size: var(--fs-sm); }

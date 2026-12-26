@@ -26,10 +26,10 @@ export function Funnel({ f, big }) {
       {FUNNEL.map(([k, l]) => {
         const n = f[k] || 0;
         return (
-          <li key={k} role="meter" aria-label={`${l} ${FUNNEL_UNIT}: ${n} من ${top}`} aria-valuemin={0} aria-valuemax={Math.max(1, top)} aria-valuenow={Math.min(n, top)}
+          <li key={k}><div role="meter" aria-label={`${l} ${FUNNEL_UNIT}: ${n} من ${top}`} aria-valuemin={0} aria-valuemax={Math.max(1, top)} aria-valuenow={Math.min(n, top)}
             aria-valuetext={`${n} من ${top} مسجلًا`} title={k === 'registered' ? NUMBER_DEFS.registered : k === 'approved' ? NUMBER_DEFS.approved : undefined}>
             <i aria-hidden="true"><s style={{ height: `${barPct(n, top)}%` }} /></i><b>{n}</b><span>{l}</span>
-          </li>
+          </div></li>
         );
       })}
     </ol>

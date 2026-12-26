@@ -113,7 +113,7 @@ test.describe('المرحلة 3', () => {
   test('صفحة الجهة: خمسة تبويبات تبدأ بالجاهزية، والأسهم تتنقل، والتبويب في الرابط والجلسة، وكل قسم قائم يُبلغ', async ({ page }) => {
     await setup(page, '#/leaders/orgs/o1');
     const tabs = page.getByRole('tablist', { name: 'أقسام صفحة الجهة' });
-    await expect(tabs.getByRole('tab')).toHaveText(['الجاهزية', 'الرحلة', 'الفريق', 'المشاركون', 'الرعاية']);
+    await expect(tabs.getByRole('tab')).toHaveText([/^الجاهزية/, 'الرحلة', 'الفريق', /^المشاركون/, /^الرعاية/]);
     await expect(tabs.getByRole('tab', { name: 'الجاهزية' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('heading', { name: 'جاهزية الجهة' })).toBeVisible();
     await expect(page.locator('#org-coordinator')).toBeVisible();
@@ -130,7 +130,7 @@ test.describe('المرحلة 3', () => {
     await tabs.getByRole('tab', { name: 'المشاركون' }).click();
     await expect(page.locator('#org-members')).toContainText('سارة الأحمد');
     await expect(page.locator('#org-tracks')).toBeVisible();
-    await expect(page.locator('#org-sources')).toContainText('مصادر الانضمام');
+    await expect(page.locator('#org-sources')).toContainText('كيف وصلوا');
     for (const [t, sels] of [['الفريق', ['#org-team']], ['الرعاية', ['#org-finance', '#org-sponsor-register', '#org-sponsor-codes']]]) {
       await tabs.getByRole('tab', { name: t }).click();
       for (const sel of sels) await expect(page.locator(sel)).toBeVisible();

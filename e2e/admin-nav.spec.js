@@ -73,7 +73,8 @@ test('الجهات والدفعات فارغتين: شرح وزر الإضافة
   await open(page, '#/leaders/orgs', []);
   const orgs = page.locator('.la-blank');
   await expect(orgs).toContainText('لا جهات بعد');
-  await expect(orgs.getByRole('button', { name: '+ جهة جديدة' })).toBeVisible();
+  // الفعل واحد في رأس الصفحة
+  await expect(page.getByRole('button', { name: '+ جهة جديدة' })).toHaveCount(1);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   // البرامج والدفعات فارغتان معًا: لكل قسم جملته، والفعل واحد في الرأس لأن الدفعة لا تقوم بلا برنامج
   await expect(page.locator('.la-blank').filter({ hasText: 'لا برامج فعالة' })).toBeVisible();

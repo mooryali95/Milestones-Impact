@@ -169,7 +169,7 @@ test('admin-core-9: تغيير حالة المشارك إلى منسحب بتأ�
 });
 
 test('admin-core-9: ربط الاسم المكتوب لا يختار جهة من تلقائه، ويؤكد باسم الجهة وعدد المنقولين', async ({ page }) => {
-  const calls = await setup(page, '#/leaders/orgs');
+  const calls = await setup(page, '#/leaders/orgs?tab=none');
   const pick = page.getByLabel('جهة شركة البناء');
   await expect(pick).toHaveValue('');
   await expect(page.getByRole('button', { name: 'ربط', exact: true })).toBeDisabled();
