@@ -52,11 +52,14 @@ describe('ExpertSpine: سلسلة الفصل للمدير', () => {
     threads_ready: true, thread: [{ ...THREAD[0], replies: [{ ...THREAD[0].replies[0], by: { kind: 'participant', label: 'المشارك' } }] }] };
   it('الردود و«تمت» والرد للكاتب، ولا شيء من ذلك لعرض فقط', () => {
     const el = render(<UIProvider><ExpertSpine sections={[sec]} checks={[]} canWrite onSaved={() => {}} /></UIProvider>);
+    // السلسلة خلف «الملاحظات» في سطر الفصل (التصميم المعتمد 2026-12-26)
+    click(el.querySelector('[data-testid="chapter-notes"]'));
     expect(el.querySelector('[data-testid="chapter-thread"]')).not.toBeNull();
     expect(el.textContent).toContain('المشارك');
     expect(el.querySelector('[data-testid="thread-resolve"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="thread-reply"]')).not.toBeNull();
     const ro = render(<UIProvider><ExpertSpine sections={[sec]} checks={[]} canWrite={false} onSaved={() => {}} /></UIProvider>);
+    click(ro.querySelector('[data-testid="chapter-notes"]'));
     expect(ro.querySelector('[data-testid="thread-resolve"]')).toBeNull();
     expect(ro.querySelector('[data-testid="chapter-thread"]')).not.toBeNull();
   });
@@ -67,6 +70,8 @@ describe('المراجعة: التعديل والانتظار والمستشار
   it('مع السلسلة: «ملاحظة جديدة» بمربع فارغ، و«رد المشارك ينتظرك»', () => {
     const sec = { ...base, threads_ready: true, thread: [{ ...THREAD[0], awaiting: true }] };
     const el = render(<UIProvider><ExpertSpine sections={[sec]} checks={[]} canWrite onSaved={() => {}} /></UIProvider>);
+    expect(el.querySelector('[data-testid="chapter-state"]').textContent).toBe('رد المشارك ينتظرك');
+    click(el.querySelector('[data-testid="chapter-notes"]'));
     const btn = el.querySelector('[data-testid="note-edit"]');
     expect(btn.textContent).toBe('ملاحظة جديدة');
     click(btn);

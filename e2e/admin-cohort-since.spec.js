@@ -96,6 +96,9 @@ async function setup(page, { width = 1440, role = 'admin', visit = { since: LAST
 const strip = (page) => page.getByTestId('cohort-since');
 const lines = (page) => strip(page).locator('.cs-line');
 const rows = (page) => page.locator('.cr-table tbody tr');
+// ثلاثة سطور ظاهرة والباقي خلف «المزيد»، والمدة و«اعتبرها مقروءة» خلف «غيّر المدة»
+const all = (page) => strip(page).getByRole('button', { name: /^المزيد \(/ }).click();
+const span = (page) => strip(page).getByRole('button', { name: 'غيّر المدة' }).click();
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const shot = async (page, name) => { if (!SHOTS) return; await page.mouse.move(2, 2); await page.waitForTimeout(350); await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
 const visits = (calls, op) => calls.filter((c) => c.action === 'admin.cohort-visit' && (!op || c.op === op));
@@ -107,11 +110,15 @@ test('الشريط أعلى «المتابعة»: ما تغيّر منذ آخر 
   // فوق شريط البحث والفلاتر
   const order = await page.evaluate(() => ['[data-testid="cohort-since"]', '.cr .flt', '.cr-table'].map((q) => document.querySelector(q).getBoundingClientRect().top));
   expect(order[0] < order[1] && order[1] < order[2]).toBe(true);
+  await expect(lines(page)).toHaveCount(3);
+  await expect(strip(page)).not.toContainText('ما تغيّر منذ', { useInnerText: true });
+  await all(page);
   await expect(lines(page)).toHaveText([
     'دخلوا مرحلة التطبيق في العمل: 1', 'أنجزوا نشاطًا: 3 أنشطة من عضوين', 'سلّموا ما ينتظر مراجعتك: 1', 'حضروا «ورشة اليوم الثاني»: 1 من 3',
     'صاروا متأخرين: 3', 'انضموا للدفعة: 1', 'توقفوا 7 أيام: 1',
   ]);
-  await expect(strip(page)).toContainText('ما تغيّر منذ');
+  await span(page);
+  await expect(strip(page).getByText('ما تغيّر منذ')).toBeVisible();
   await expect(rows(page)).toHaveCount(6);
   await shot(page, 'strip-changes-1440');
   // سطر «دخلوا مرحلة»: صاحبته وحدها
@@ -137,7 +144,9 @@ test('الشريط أعلى «المتابعة»: ما تغيّر منذ آخر 
 
 test('«منذ»: آخر زيارة أو أمس أو 7 أيام بلا طلب جديد، وبلوحة المفاتيح', async ({ page }) => {
   const calls = await setup(page);
+  await all(page);
   await expect(lines(page)).toHaveCount(7);
+  await span(page);
   const reads = () => calls.filter((c) => c.action === 'admin.cohort-journey').length;
   const before = reads();
   const opts = strip(page).getByRole('group', { name: 'اعرض ما تغيّر منذ' });
@@ -161,7 +170,9 @@ test('«منذ»: آخر زيارة أو أمس أو 7 أيام بلا طلب ج
 
 test('لا جديد: الحالة الفارغة بنصها، و«اعتبرها مقروءة» تفرغ الشريط وتحفظ لحظة القراءة', async ({ page }) => {
   const calls = await setup(page);
+  await all(page);
   await expect(lines(page)).toHaveCount(7);
+  await span(page);
   await strip(page).getByRole('button', { name: 'اعتبرها مقروءة' }).click();
   await expect(page.getByTestId('cs-empty')).toHaveText('لا جديد منذ آخر زيارة');
   await expect(lines(page)).toHaveCount(0);
@@ -181,14 +192,21 @@ test('زار قبل لحظات: لا جديد منذ آخر زيارة من أو
   await expect(page.getByTestId('cs-empty')).toHaveText('لا جديد منذ آخر زيارة');
   await expect(rows(page)).toHaveCount(6);
   await setup(page, { visit: { since: null, first: true } });
-  await expect(strip(page)).toContainText('أول زيارة لك لهذه الدفعة، فنعرض آخر 7 أيام.');
+  // السطر يسمي المدة المعروضة، وسببها في «غيّر المدة»
+  await expect(strip(page).getByRole('heading', { name: 'في آخر 7 أيام' })).toBeVisible();
+  await span(page);
+  await expect(strip(page).getByText('أول زيارة لك لهذه الدفعة، فنعرض آخر 7 أيام.')).toBeVisible();
+  await all(page);
   await expect(lines(page)).toHaveCount(7);
 });
 
 test('تعذّرت قراءة وقت آخر زيارة: آخر 7 أيام بجملة تقول ذلك، بلا زر «اعتبرها مقروءة» وبلا حفظ', async ({ page }) => {
   const calls = await setup(page, { visit: { failed: true, message: 'تعذّرت قراءة وقت آخر زيارة، أعد المحاولة', since: null, first: false } });
   await expect(strip(page)).toContainText('تعذّرت قراءة وقت آخر زيارة الآن، فنعرض آخر 7 أيام. حدّث الصفحة لإعادة المحاولة.');
+  await expect(strip(page).getByRole('heading', { name: 'في آخر 7 أيام' })).toBeVisible();
+  await all(page);
   await expect(lines(page)).toHaveCount(7);
+  await span(page);
   await expect(strip(page).getByRole('button', { name: 'اعتبرها مقروءة' })).toHaveCount(0);
   await expect(page.locator('.la-err')).toHaveCount(0);
   expect(visits(calls)).toHaveLength(0);
@@ -207,6 +225,7 @@ test('تعذّر حفظ «اعتبرها مقروءة»: رسالة الخادم
     if (b.action === 'admin.cohort-visit' && b.op === 'read') return route.fulfill({ status: 500, json: { success: false, code: 'db_error', message: 'تعذّر حفظ وقت آخر زيارة، أعد المحاولة' } });
     return route.fallback();
   });
+  await span(page);
   await strip(page).getByRole('button', { name: 'اعتبرها مقروءة' }).click();
   await expect(strip(page).locator('.la-err')).toHaveText('تعذّر حفظ وقت آخر زيارة، أعد المحاولة');
   await expect(lines(page)).toHaveCount(n);
@@ -216,26 +235,29 @@ test('التحميل: رسالة الانتظار قبل وصول الصفوف،
   let release;
   const gate = new Promise((r) => { release = r; });
   await setup(page);
-  await expect(lines(page)).toHaveCount(7);
+  await expect(lines(page)).toHaveCount(3);
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     if (b.action === 'admin.cohort-journey') { await gate; return route.fulfill({ json: { success: true, journey_map: map, roster, at: AT, visit: { since: LAST_VISIT, first: false } } }); }
     return route.fallback();
   });
+  await page.locator('.cr .flt-head').getByRole('button', { name: 'تصدير', exact: true }).click();
   await page.getByRole('button', { name: 'تحديث' }).click();
   await expect(page.getByText('تُحسب مرحلة كل عضو من رحلته…')).toBeVisible();
   await expect(strip(page)).toHaveCount(0);
   release();
-  await expect(lines(page)).toHaveCount(7);
+  await expect(lines(page)).toHaveCount(3);
 });
 
 test('الجوال 390 واللوحي 768: الشريط يلتف بلا تمرير أفقي، وأزراره بحجم اللمس', async ({ page }) => {
   for (const width of [390, 768]) {
     await setup(page, { width });
+    await all(page);
     await expect(lines(page)).toHaveCount(7);
+    await span(page);
     expect(await noOverflow(page)).toBe(true);
     const box = await lines(page).first().boundingBox();
-    expect(box.height).toBeGreaterThanOrEqual(36);
+    expect(box.height).toBeGreaterThanOrEqual(44);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     if (width === 390) {
       await shot(page, 'strip-changes-390');

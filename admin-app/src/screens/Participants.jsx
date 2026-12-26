@@ -29,7 +29,7 @@ import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js'
 import { phoneMatches } from '../../../supabase/functions/leaders-api/search-text.js';
 import { Submission } from './Handbook.jsx';
 import { ExpertAssign } from './ExpertMatch.jsx';
-import PersonJourney from './PersonJourney.jsx';
+import PersonJourney, { stageDoneOn } from './PersonJourney.jsx';
 import { stars } from '../handbook.js';
 import { approveBlocker } from '../placement-card.js';
 import LevelCard from './LevelCard.jsx';
@@ -39,7 +39,8 @@ import { DEMO_MATCH_AR, DEMO_MATCH_HINT_AR, demoMatch } from '../demo-match.js';
 import { STATUS_REASON_MIN, statusNeedsReason } from '../../../supabase/functions/leaders-api/notice-rules.js';
 
 // حد الإجراء الجماعي وإجراءا الحالة والدفعة من BulkPeople.jsx: يستدعيهما تبويب «المتابعة» في ملف الدفعة أيضًا
-import { BULK_MAX, BulkEnroll, BulkStatus, useBulkCohorts } from '../BulkPeople.jsx';
+import { BULK_MAX, EnrollDialog, StatusDialog, useBulkCohorts } from '../BulkPeople.jsx';
+import { Dlg, SelDock } from '../Daily.jsx';
 import { AccountEmails, FileExtras, FullTimeline, InitiativePanel, Observations, PreviousInitiatives } from './PersonFile.jsx';
 import { isChapter, keepTab, keptTab, MENU_TEXT, MoreMenu, primaryAction, seenAt, startTab, tabBadges, tabOf, urlTab } from './PersonShell.jsx';
 import AssessmentAnswers from './AssessmentAnswers.jsx';
@@ -142,6 +143,26 @@ export function OrgSelect({ orgs, value, onChange, all = 'كل الجهات', la
   );
 }
 
+/** نافذة «انقل إلى جهة» للمحددين. onMove(الجهة، اسمها) يعيد true حين اكتمل النقل */
+function OrgDialog({ n, orgs, onMove, onClose }) {
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    const ok = await onMove(to).finally(() => setBusy(false));
+    if (ok) onClose();
+  };
+  return (
+    <Dlg title={`انقل ${participantsAr(n)} إلى جهة`} busy={busy} onClose={onClose} testid="org-dialog"
+      foot={<>
+        <button type="button" className="dy-gold" onClick={go} disabled={!to || busy}>{busy ? 'يُنقل…' : n === 1 ? 'انقل' : 'انقلهم'}</button>
+        <button type="button" className="dy-txt" onClick={onClose} disabled={busy}>إلغاء</button>
+      </>}>
+      <label className="dy-field">الجهة<OrgSelect orgs={orgs} value={to} onChange={setTo} all="اختر الجهة" label="نقل إلى جهة" /></label>
+    </Dlg>
+  );
+}
+
 function Lvl({ p, d }) {
   const x = (p.placements || []).find((y) => y.dimension === d);
   if (!x) return <span className="la-muted">·</span>;
@@ -187,7 +208,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const [list, setList] = useState(null);
   const [error, setError] = useState('');
   const [picked, setPicked] = useState(() => new Set());
-  const [moveTo, setMoveTo] = useState('');
+  const [asking, setAsking] = useState('');   // نافذة المحددين المفتوحة: org أو enroll أو status
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   const [density, setDensityState] = useState(readDensity);
@@ -308,16 +329,16 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const allOn = shown.length > 0 && shown.every((p) => picked.has(p.id));
   const toggleAll = () => setPicked((s) => { const n = new Set(s); shown.forEach((p) => (allOn ? n.delete(p.id) : n.add(p.id))); return n; });
 
-  const move = async () => {
-    if (!moveTo) return toast('اختر الجهة');
+  const move = async (moveTo) => {
     // الهدف باسمه في التأكيد، فلا يُنقل أحد إلى جهة غير المقصودة
     const target = moveTo === 'none' ? 'فكّ ارتباطهم بأي جهة' : `«${orgs.find((o) => o.id === moveTo)?.name || 'الجهة المختارة'}»`;
     const off = outside ? ` (منهم ${outside} خارج القائمة الظاهرة)` : '';
-    if (!(await confirm(moveTo === 'none' ? `${target} لـ${participantsAr(picked.size)}${off}؟` : `نقل ${participantsAr(picked.size)}${off} إلى ${target}؟`, { ok: picked.size === 1 ? 'انقل' : 'انقلهم' }))) return;
+    if (!(await confirm(moveTo === 'none' ? `${target} لـ${participantsAr(picked.size)}${off}؟` : `نقل ${participantsAr(picked.size)}${off} إلى ${target}؟`, { ok: picked.size === 1 ? 'انقل' : 'انقلهم' }))) return false;
     const r = await assignOrgGuarded({ participant_ids: [...picked], organization_id: moveTo === 'none' ? null : moveTo }, confirm);
     await tellOrgMove(r, { toast, confirm });
-    if (r.success) { setPicked(new Set()); setMoveTo(''); }
+    if (r.success) setPicked(new Set());
     if (movedAny(r)) load();
+    return !!r.success;
   };
   // التذكير الموحد للمحددين في أي مرحلة (Nudges.jsx): معاينة مجمّعة بالمرحلة قبل الإرسال، والحد المشترك على الخادم
   const [nudging, setNudging] = useState(null);
@@ -329,6 +350,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const [bulkApprove, setBulkApprove] = useState(null);
   // زوج «قارن»: الحساب ونظيره الأول من القائمة كاملة
   const [comparing, setComparing] = useState(null);
+  const peers = (a, b) => (a.maybe_duplicate_of || []).includes(b.id) || (b.maybe_duplicate_of || []).includes(a.id);
   const compareOf = (p) => { const q = everyone.find((x) => (p.maybe_duplicate_of || []).includes(x.id)); if (q) setComparing([p, q]); else toast('الحساب الآخر خارج القائمة الحالية؛ امسح البحث لتظهر القائمة كاملة'); };
   const pickedPending = all.filter((p) => picked.has(p.id) && p.status === 'pending_approval').map((p) => p.id);
   const shownPending = shown.filter((p) => p.status === 'pending_approval').map((p) => p.id);
@@ -348,6 +370,12 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     const href = seedBroadcast([...picked]);
     if (href) window.location.hash = href; else toast(`الحد ${BROADCAST_MAX} مستلم في الإرسال الواحد`);
   };
+  const clearPicked = () => setPicked(new Set());
+  const remindPicked = () => setNudging({ ids: [...picked].slice(0, BULK_MAX), bulk: true });
+  const remindText = picked.size > BULK_MAX ? `ذكّر أول ${BULK_MAX}` : 'ذكّر';
+  const remindHint = picked.size > BULK_MAX ? `التذكير ${BULK_MAX} في كل مرة: يُذكَّر أول ${BULK_MAX} من المحددين، ثم حدّد الباقين` : 'بريد يسمّي لكل واحد مرحلته وخطوته التالية، بمعاينة قبل الإرسال';
+  const tight = !wide && outside > 0;   // على الهاتف يأخذ «خارج القائمة» موضع «ذكّر»، فينزل إلى «إجراءات أخرى»
+  // ما نُقل أو تغيّر يفرغ التحديد، والمتوقف في منتصفه يبقيه ليُنقل الباقون
   const bulkDone = (r) => { if (r?.code !== 'partial_move') setPicked(new Set()); load(serverQ); };
   const exportCols = [
     // البريد والجوال sensitive: غير مختارين افتراضيًا (chosenColumns)، ويُصدَّران باختيار صريح مع تنبيه (المرحلة 9)
@@ -400,34 +428,18 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
       {serverQ && <div className="flt-cap" role="status">نتائج البحث في كل المشاركين عن «{serverQ}». <button type="button" className="flt-link" onClick={() => load()}>عُد إلى القائمة</button></div>}
       <ErasureBanner data={erasures} isSuper={isSuperAdmin()} onOpen={onOpen} />
       {canWrite && !picked.size && (f.view === 'approval' || f.view === 'needs') && shownPending.length > 0 && (
-        <div className="la-bulk ppl-hint" role="note">
-          <span>{shownPending.length} بانتظار الاعتماد. من اتسق قياسه يُعتمد دفعة واحدة، والباقون يبقون لمراجعتك.</span>
-          <button className="btn-sm primary" onClick={() => setBulkApprove(shownPending.slice(0, 50))}>اعتمد المتسقين{shownPending.length > 50 ? ' (أول 50)' : ''}…</button>
-        </div>
+        <p className="ppl-hint" role="note">
+          <span>{shownPending.length === 1 ? 'واحد' : shownPending.length} بانتظار الاعتماد.</span>
+          <button type="button" className="stg-act" title="يُعتمد المتسق بمستواه المحسوب، ويبقى غيره لمراجعتك" onClick={() => setBulkApprove(shownPending.slice(0, BULK_MAX))}>اعتمد المتسقين{shownPending.length > BULK_MAX ? ` (أول ${BULK_MAX})` : ''}</button>
+        </p>
       )}
       {gaps && <EmployerGaps onClose={() => setGaps(false)} onOpen={(id) => { setGaps(false); onOpen(id); }} />}
       {report && <NudgeReport onClose={() => setReport(false)} onOpen={(id) => { setReport(false); onOpen(id); }} />}
       {/* تذكير واحد من سطره لا يمس المحددين */}
       {nudging && <NudgeSheet ids={nudging.ids} onClose={(sent) => { setNudging(null); if (sent && nudging.bulk) setPicked(new Set()); }} />}
-      {comparing && <DupCompare a={comparing[0]} b={comparing[1]} canWrite={canWrite} orgName={(p) => orgOf(p)?.name || p.organization_name} cohortName={(p) => listCohorts.find((c) => c.id === p.cohort_id)?.name}
+      {comparing && <DupCompare a={comparing[0]} b={comparing[1]} canWrite={canWrite} flagged={peers(...comparing)} orgName={(p) => orgOf(p)?.name || p.organization_name} cohortName={(p) => listCohorts.find((c) => c.id === p.cohort_id)?.name}
         onClose={(changed) => { setComparing(null); if (changed) load(serverQ); }} />}
       {bulkApprove && <BulkApprove ids={bulkApprove} onPerson={onOpen} onClose={(changed) => { setBulkApprove(null); if (changed) { setPicked(new Set()); load(serverQ); } }} />}
-      {canWrite && picked.size > 0 && (
-        <div className="la-bulk">
-          <span aria-live="polite"><b>{picked.size}</b> محدد{outside > 0 && <>، منهم <b>{outside}</b> خارج القائمة</>}</span>
-          {outside > 0 && <button className="btn-sm ghost" type="button" onClick={narrow}>اقصر على الظاهر</button>}
-          {pickedPending.length > 0 && <button className="btn-sm primary pl-main" onClick={() => setBulkApprove(pickedPending.slice(0, 50))} title="يُعتمد المتسق بمستواه المحسوب، ويُستبقى من عليه إشارة">اعتماد جماعي ({pickedPending.length})…</button>}
-          <OrgSelect orgs={orgs} value={moveTo} onChange={setMoveTo} all="نقل إلى جهة…" label="نقل إلى جهة" />
-          <button className="btn-sm primary" onClick={move}>نقل</button>
-          <BulkStatus ids={[...picked]} onDone={bulkDone} />
-          <BulkEnroll ids={[...picked]} cohorts={cohorts} onDone={bulkDone} orgOf={(id) => everyone.find((p) => p.id === id)?.organization_id} />
-          {pickedRetake > 0 && <button className="btn-sm ghost" onClick={askRetake} title="يُلغى قياسهم، وتظهر لكل منهم بطاقة في الموقع ويصله بريد يطلب الإعادة بتأنٍّ">اطلب إعادة القياس ({pickedRetake})</button>}
-          <button className="btn-sm ghost" onClick={() => setNudging({ ids: [...picked].slice(0, BULK_MAX), bulk: true })} title={picked.size > BULK_MAX ? `التذكير ${BULK_MAX} في كل مرة: يُذكَّر أول ${BULK_MAX} من المحددين، ثم حدّد الباقين` : 'بريد يسمّي لكل واحد مرحلته وخطوته التالية، بمعاينة قبل الإرسال'}>
-            {picked.size > BULK_MAX ? `ذكّر أول ${BULK_MAX} من المحددين` : `ذكّر المحددين (${picked.size})`}</button>
-          <button type="button" className="btn-sm ghost" onClick={notifyPicked} title="عنوان ونص تكتبهما، إلى المنصة أو البريد أو كليهما، بمعاينة قبل الإرسال">أرسل تنبيهًا ({picked.size})</button>
-          <button className="btn-sm ghost pl-quiet" onClick={() => setPicked(new Set())}>إلغاء التحديد</button>
-        </div>
-      )}
       <div className="table-wrap"><table className={`data-table t24 pt-table${canWrite ? ' has-pick' : ''}${compact ? ' pt-compact' : ''} ${colsClass(cols)}`}>
         <thead><tr>
           {canWrite && <th className="col-pick"><input type="checkbox" aria-label="تحديد الكل" checked={allOn} onChange={toggleAll} /></th>}
@@ -456,7 +468,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
                     <tr key={p.id} data-pid={p.id} data-i={i} tabIndex={i === roveAt ? 0 : -1} style={{ cursor: 'pointer' }} onClick={() => open(p.id)} onFocus={(e) => { if (e.target === e.currentTarget) setRove(i); }} onKeyDown={(e) => rowKey(e, i, p.id)}>
                       {canWrite && <td className="col-pick" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`تحديد ${p.full_name}`} checked={picked.has(p.id)} onChange={() => toggle(p.id)} /></td>}
                       <td className="col-name"><b title={compact ? p.email : undefined}>{/* رابط حقيقي: يُفتح في تبويب جديد ويُنسخ، والنقر العادي للصف كله */}
-                        <a href={formatRoute({ ctx: 'leaders', tab: 'participants', id: p.id })} tabIndex={-1} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) e.stopPropagation(); else e.preventDefault(); }}>{p.full_name}</a></b>{p.is_test && <> <span className="la-chip" title="حساب اختبار داخلي: خارج الإحصاءات">اختبار</span></>}{p.merged_into && <> <span className="la-chip" data-testid="merged-badge" title="مدموج في حساب آخر للشخص نفسه: خارج أرقام الجهة وتصديرها">مدموج</span></>}{isMaybeDup(p) && <> <button type="button" className="la-chip warn" data-testid="dup-badge" title="اسم مطابق في الجهة والدفعة نفسيهما: قارن" onClick={(e) => { e.stopPropagation(); compareOf(p); }}>قد يكون مكررًا · قارن</button></>}
+                        <a href={formatRoute({ ctx: 'leaders', tab: 'participants', id: p.id })} tabIndex={-1} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) e.stopPropagation(); else e.preventDefault(); }}>{p.full_name}</a></b>{p.is_test && <> <span className="la-chip" title="حساب اختبار داخلي: خارج الإحصاءات">اختبار</span></>}{p.merged_into && <> <span className="la-chip" data-testid="merged-badge" title="مدموج في حساب آخر للشخص نفسه: خارج أرقام الجهة وتصديرها">مدموج</span></>}{isMaybeDup(p) && <> <button type="button" className="la-chip warn" data-testid="dup-badge" title="اسم مطابق في الجهة والدفعة نفسيهما: قارن" onClick={(e) => { e.stopPropagation(); compareOf(p); }}>قد يكون مكررًا، قارن</button></>}
                         {' '}<small className="pl-org" title={p.job_title || undefined}>{og ? og.name : p.organization_name || 'بلا جهة'}</small>
                         {/* وُجد ببريده أو برقمه: يظهر تحت الاسم، فيُعرف لماذا ظهر الصف */}
                         {mailHit(f.q, p.email) && !cols.email && <small dir="ltr">{p.email}</small>}
@@ -483,13 +495,36 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
           <small className="la-muted" role="status">يظهر {drawn.length} من {shown.length}</small>
         </div>
       )}
+      {canWrite && picked.size > 0 && (
+        <SelDock n={picked.size} testid="picked-dock" onClear={wide ? clearPicked : null}
+          note={outside > 0 && <>{wide && 'منهم '}{outside} خارج القائمة{wide && <> <button type="button" className="ppl-narrow" onClick={narrow}>اقصر على الظاهر</button></>}</>}
+          act={pickedPending.length > 0
+            ? <button type="button" className="stg-go" onClick={() => setBulkApprove(pickedPending.slice(0, BULK_MAX))} title="يُعتمد المتسق بمستواه المحسوب، ويبقى غيره لمراجعتك">اعتمد الجاهز{pickedPending.length > BULK_MAX ? ` (أول ${BULK_MAX})` : ''}</button>
+            : <button type="button" className="stg-go" onClick={remindPicked} title={remindHint}>{remindText}</button>}
+          more={[
+            tight && pickedPending.length > 0 && { key: 'remind', label: remindText, title: remindHint, onClick: remindPicked },
+            { key: 'notify', label: 'أرسل تنبيهًا', title: 'عنوان ونص تكتبهما، إلى المنصة أو البريد أو كليهما، بمعاينة قبل الإرسال', onClick: notifyPicked },
+            { key: 'org', label: 'انقل إلى جهة', onClick: () => setAsking('org') },
+            cohorts.length > 0 && { key: 'enroll', label: 'انقل إلى دفعة أخرى', title: 'المشارك يدخل دفعة جهته تلقائيًا. هذا للاستثناء: فرد في دفعة جهة، أو نقل بين دفعتين', onClick: () => setAsking('enroll') },
+            { key: 'status', label: 'غيّر الحالة', onClick: () => setAsking('status') },
+            pickedRetake > 0 && { key: 'retake', label: `اطلب إعادة القياس (${pickedRetake})`, title: 'يُلغى قياسهم، وتظهر لكل منهم بطاقة في الموقع ويصله بريد يطلب الإعادة بتأنٍّ', onClick: askRetake },
+            chosen.length === 2 && { key: 'compare', label: 'قارن بينهما', onClick: () => setComparing(chosen) },
+            !wide && outside > 0 && { key: 'narrow', label: 'اقصر على الظاهر', onClick: narrow },
+            !wide && { key: 'clear', label: 'إلغاء التحديد', onClick: clearPicked },
+          ]}>
+          {!tight && pickedPending.length > 0 && <button type="button" onClick={remindPicked} title={remindHint}>{remindText}</button>}
+        </SelDock>
+      )}
       </StagePage>
+      {asking === 'org' && <OrgDialog n={picked.size} orgs={orgs} onMove={move} onClose={() => setAsking('')} />}
+      {asking === 'enroll' && <EnrollDialog ids={[...picked]} cohorts={cohorts} onDone={bulkDone} onClose={() => setAsking('')} orgOf={(id) => everyone.find((p) => p.id === id)?.organization_id} />}
+      {asking === 'status' && <StatusDialog ids={[...picked]} onDone={bulkDone} onClose={() => setAsking('')} />}
       {exporting === 'list' && <ExportDialog scope="participants" meta={{ kind: 'PPL', title: 'مشاركو برنامج القادة', sheet: 'المشاركون', file: 'Participants' }} columns={exportCols} contact={canWrite}
         sets={{ selected: chosen, filtered: shown, all: f.view === TEST_VIEW ? everyone : all }} noun="مشارك" isTest={(p) => p.is_test === true} withTest={f.view === TEST_VIEW} onClose={() => setExporting('')} />}
       {exporting === 'data' && <ParticipantsExportDialog sets={{ selected: chosen, filtered: shown, all: everyone }} contact={canWrite} narrow={exportNarrow} onClose={() => setExporting('')} />}
       {importing && <ImportParticipants orgs={orgs} onClose={(added) => { setImporting(false); if (added) { toast('أُضيف المشاركون'); load(); } }} />}
       {adding && (
-        <Form title="إضافة مشارك"
+        <Form title="إضافة مشارك" className="dy-form" saveLabel="أضف"
           fields={[{ name: 'full_name', label: 'الاسم' }, { name: 'email', label: 'البريد', type: 'email', dir: 'ltr' }, { name: 'organization_name', label: 'الجهة' }, { name: 'job_title', label: 'المسمى' }]}
           onSave={(row) => L('admin.create-participant', row)}
           onClose={(saved) => { setAdding(false); if (saved) { toast('أُضيف المشارك'); load(); } }} />
@@ -620,6 +655,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const statusNow = participantStatusAr({ status: p.status, level_provisional: prof?.provisional }) || p.status;
   const latest = (r.assessments || []).find((a) => a.status === 'submitted');
   const res = (d) => latest?.assessment_results?.find((x) => x.dimension === d);
+  const approvedAt = (r.history || []).filter((h) => h.action === 'placement.approve').map((h) => h.created_at).filter(Boolean).sort().at(-1) || stageDoneOn((r.journey || []).find((s) => s.key === 'approval') || {});
   // المستوى القائم في البُعد: المعتمد أو المسجل من القياس، وإلا المحسوب من آخر قياس
   const currentLevel = (d) => prof?.dimensions?.find((y) => y.dimension === d)?.level || res(d)?.evaluation?.level || null;
   const act = async (action, body, ok) => {
@@ -740,7 +776,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   return (
     <>
       <PersonHead r={r} org={orgOf} tab={tab} onTab={(t) => show(t)} onStage={(k) => { show('journey'); setGo({ key: k }); }} canWrite={canWrite} menu={menu}
-        primary={primary} onPrimary={() => show(primary.tab, primary.focus)} onPreview={() => setPreviewAs(true)}
+        primary={primary} onPrimary={() => { show(primary.tab, primary.focus); if (primary.stage) setGo({ key: primary.stage }); }} onPreview={() => setPreviewAs(true)}
         pos={pos} onBack={back} onNav={navTo} listLabel={fromList ? queue.label : ''} />
       {erasureOpen && erasure?.request && (
         <ErasureSheet e={erasure} onClose={closeErasure}
@@ -771,14 +807,14 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
                   {!seenAt(p) ? ' لم يدخل بعد التسجيل.' : <> آخر نشاط {date(seenAt(p))}.</>}
                 </p>
               )}
-          <LevelCard prof={prof} proof={r.level_proof} personId={p.id} latest={latest} model={r.placement_model} effort={r.effort} canWrite={canWrite} levels={levels} setLevels={(v) => { setApproveErr(''); setLevels(v); }}
+          <LevelCard inFile gold={!!primary && primary.focus === 'lc-title'} approvedAt={approvedAt} prof={prof} proof={r.level_proof} personId={p.id} latest={latest} model={r.placement_model} effort={r.effort} canWrite={canWrite} levels={levels} setLevels={(v) => { setApproveErr(''); setLevels(v); }}
             notes={notes} setNotes={(v) => { setApproveErr(''); setNotes(v); }} currentLevel={currentLevel} blocker={blocker} onApprove={() => approve(false)}
             onApproveNext={pos?.next ? () => approve(true) : null} onAnswers={canWrite ? openAnswers : null} />
             <ActionError lead="لم يُحفظ الاعتماد" message={approveErr} />
-            {latest && !resultHidden(r) && <Gains id={p.id} latest={latest} />}
+            {latest && !resultHidden(r) && <Gains id={p.id} latest={latest} once />}
             <div id="pf-final" tabIndex={-1}>{resultHidden(r) && !finalShown
-              ? <section className="la-card" data-testid="pf-final-folded"><div className="la-row between"><span className="la-muted">تقييمه الختامي مطوي حتى تُقرأ إجابته، ففيه نتيجة قياسه.</span><button type="button" className="la-link" aria-expanded={false} onClick={() => setFinalShown(true)}>اعرض التقييم</button></div></section>
-              : <FinalEvalCard participantId={p.id} canWrite={canWrite} />}</div>
+              ? <section className="stg-sec" data-testid="pf-final-folded"><p className="stg-m">تقييمه الختامي مطوي حتى تُقرأ إجابته، ففيه نتيجة قياسه.</p><button type="button" className="stg-act" aria-expanded={false} onClick={() => setFinalShown(true)}>اعرض التقييم</button></section>
+              : <FinalEvalCard participantId={p.id} canWrite={canWrite} gold={primary?.focus === 'pf-final'} />}</div>
           </>)}
 
           {panel('journey', <PersonJourney key={(r.journey || []).map((s) => s.status).join()} r={r} canWrite={canWrite} onDone={load}

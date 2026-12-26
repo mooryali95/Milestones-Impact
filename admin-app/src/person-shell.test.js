@@ -32,13 +32,19 @@ describe('ما ينتظر المراجع والإجراء الأهم', () => {
     const b = tabBadges(file({ journey, models: [{ status: 'submitted' }, { status: 'draft' }], observations: [{}, {}] }));
     expect(b).toEqual({ measure: null, journey: 2, learning: 1, initiative: null, log: 2 });
   });
-  it('إجراء واحد بالأولوية: الاعتماد، ثم المسلَّم، ثم النماذج، ثم الملاحظة. ولا شيء لمن لا يكتب', () => {
-    expect(primaryAction(file({ p: { status: 'pending_approval' }, journey }), true)).toMatchObject({ tab: 'measure', label: 'راجع واعتمد' });
-    expect(primaryAction(file({ journey }), true)).toMatchObject({ tab: 'journey', label: 'راجع المسلَّم (2)' });
+  it('إجراء واحد بالأولوية: الاعتماد، ثم الوثيقة، ثم المسلَّم باسمه، ثم النماذج، ثم الختامي، ثم الملاحظة. ولا شيء لمن لا يكتب', () => {
+    expect(primaryAction(file({ p: { status: 'pending_approval' }, journey }), true)).toMatchObject({ tab: 'measure', label: 'اعتمد مستواه' });
+    const named = [{ key: 'a', items: [{ status: 'done', title_ar: 'سابق' }] }, { key: 'b', items: [{ status: 'submitted', title_ar: 'خطة التطوير' }] }];
+    expect(primaryAction(file({ journey: named }), true)).toMatchObject({ tab: 'journey', label: 'راجع خطة التطوير', stage: 'b' });
+    expect(primaryAction(file({ journey }), true).label).toBe('راجع ما سلّمه');
+    const card = { status: 'submitted', learning_models: { key: 'initiative-charter', title_ar: 'بطاقة المبادرة', capstone_sort: 1 } };
+    expect(primaryAction(file({ models: [card] }), true)).toMatchObject({ tab: 'initiative', label: 'راجع بطاقة المبادرة' });
+    expect(primaryAction(file({ p: { id: 'p1' }, capstone: { status: 'submitted' }, journey: named }), true).label).toBe('راجع وثيقة المبادرة');
+    expect(primaryAction(file({ needs: [{ key: 'final' }] }), true)).toMatchObject({ tab: 'measure', focus: 'pf-final' });
     expect(primaryAction(file({ models: [{ status: 'submitted' }] }), true)).toMatchObject({ tab: 'learning' });
     expect(primaryAction(file(), true)).toMatchObject({ tab: 'log', label: 'أضف ملاحظة', quiet: true });
     // الوثيقة المسلَّمة: الزر يفتح صفحة قرارها نفسها
-    expect(primaryAction(file({ p: { id: 'p1' }, capstone: { status: 'submitted' } }), true)).toMatchObject({ label: 'راجع الوثيقة', href: '#/leaders/capstones/p1' });
+    expect(primaryAction(file({ p: { id: 'p1' }, capstone: { status: 'submitted' } }), true)).toMatchObject({ label: 'راجع وثيقة المبادرة', href: '#/leaders/capstones/p1' });
     expect(primaryAction(file({ p: { status: 'pending_approval' } }), false)).toBeNull();
   });
 });

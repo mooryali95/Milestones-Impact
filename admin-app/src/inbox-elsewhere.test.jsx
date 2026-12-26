@@ -28,12 +28,12 @@ describe('«عند غيرك»', () => {
     reply = box({ model_gate: [row('a', 1), row('b', 5), row('c', 8)] });
     const el = await mount();
     expect(el.querySelector('#inbox-h').textContent).toBe('قرار واحد ينتظرك');
-    expect(el.querySelector('.inbox-list').textContent).toContain(T.why.late);
+    expect(el.querySelector('.wt-list').textContent).toContain(T.why.late);
     const li = [...away().querySelectorAll('li')].map((x) => x.textContent);
     expect(li).toHaveLength(2);
-    expect(li[0]).toContain('عند المشرف العام · تجاوز مهلته · يصل الإدارة بعد يومين');
-    expect(li[1]).toContain('عند خالد العتيبي · يصل الإدارة بعد 6 أيام');
-    expect(away().querySelector('.late, .bad, .warn')).toBe(null);
+    expect(li[0]).toContain('عند المشرف العام، تجاوز مهلته، يصل الإدارة بعد يومين');
+    expect(li[1]).toContain('عند خالد العتيبي، يصل الإدارة بعد 6 أيام');
+    expect(away().querySelector('.is-late, .stg-late')).toBe(null);
     expect([badgesOf(reply).total, badgesOf(reply).late, todayNumbers(reply, null).waiting.n, todayNumbers(reply, null).late]).toEqual([1, 1, 1, 1]);
   });
   it('نوع بلغ حد قراءته يُقال باسمه، وبلا حد لا سطر', async () => {
@@ -57,7 +57,10 @@ describe('«عند غيرك»', () => {
     expect(away().querySelectorAll('li')).toHaveLength(5);
     await act(async () => [...away().querySelectorAll('button')].find((b) => b.textContent === T.showAll(7)).click());
     expect(away().querySelectorAll('li')).toHaveLength(7);
-    await act(async () => [...away().querySelectorAll('.la-pill')].find((b) => b.textContent.includes(QUEUE_KIND_AR.model)).click());
+    const pick = away().querySelector('select');
+    expect(pick.getAttribute('aria-label')).toBe(T.kinds);
+    expect([...pick.options].map((o) => o.textContent)).toContain(`${QUEUE_KIND_AR.model} (2)`);
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(pick, 'model'); pick.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(away().querySelectorAll('li')).toHaveLength(2);
     expect(away().textContent).toContain(T.reaches(null));
     act(() => root.unmount()); el.remove();

@@ -57,6 +57,27 @@ describe('جدول التقدم الموحد', () => {
     expect(wrote.length).toBe(1);
     expect(JSON.stringify(wrote[0].head)).toContain('حالة البطاقة');
   });
+  it('الفعل الذهبي «افتح المتأخرين» بعددهم: يفتح العرض القائم ثم يغيب، ويغيب حين لا متأخر، و«تصدير» نص', async () => {
+    reply['admin.programs'] = { success: true, cohorts: [] };
+    reply['admin.progress-table'] = page;
+    await act(async () => root.render(<ProgressTable canWrite />));
+    await flush();
+    const late = () => host.querySelector('[data-testid="pt-late"]');
+    expect(late().textContent).toBe('افتح المتأخرين (60)');
+    expect(host.querySelectorAll('.dy-gold, .btn-sm.primary')).toHaveLength(1);
+    expect(host.querySelector('[data-testid="pt-export"]').className).toBe('dy-txt');
+    await act(async () => late().click());
+    await flush();
+    expect(calls.at(-1)[1]).toEqual({ cohort_id: 'c1', preset: 'late' });
+    expect(window.location.hash).toContain('preset=late');
+    expect(late()).toBeNull();
+    act(() => root.unmount()); root = createRoot(host); window.location.hash = '#/leaders/progress?cohort=c1';
+    reply['admin.progress-table'] = (b) => ({ ...page(b), counts: { ...page(b).counts, late: 0 } });
+    await act(async () => root.render(<ProgressTable canWrite />));
+    await flush();
+    expect(host.querySelector('[data-testid="pt-export"]')).toBeTruthy();
+    expect(late()).toBeNull();
+  });
   it('من لا يكتب لا يجد التواصل خيارًا في التنزيل', async () => {
     reply['admin.programs'] = { success: true, cohorts: [] };
     reply['admin.progress-table'] = page;

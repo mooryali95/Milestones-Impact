@@ -165,6 +165,59 @@ describe('تبويبات المدفوعات في العنوان', () => {
   });
 });
 
+describe('طلبات الرعاية أسطر بقرار ذهبي واحد', () => {
+  const orgs = [{ id: 'o1', name: 'هيئة المثال' }];
+  const near = [{ id: 'o1', name: 'هيئة المثال', score: 0.9 }];
+  const req = (id, day, x = {}) => ({ id, status: 'pending', kind: null, participant_id: `u${id}`, typed_name: 'الهيئة', created_at: `2026-11-${day}T10:00:00Z`, participants: { full_name: `صاحب ${id}`, email: `${id}@x.org` }, suggestions: near, ...x });
+  const held = (id, day) => req(id, day, { kind: 'contract', organization_id: 'o1', exception: 'after', contract: {}, suggestions: [] });
+  const show = async (requests, p = {}) => { reply['admin.sponsor-requests'] = { success: true, orgs, requests }; await render(<SponsorRequests canWrite {...p} />); };
+  const golds = () => [...host.querySelectorAll('.dy-gold, .stg-go, .sp-bulk .primary')];
+  const rows = () => [...host.querySelectorAll('[data-req]')].map((x) => x.dataset.req);
+
+  it('الأقدم أولًا وعليه الذهبي وحده، وكل طلب بقراريه', async () => {
+    await show([req('b', '20'), req('a', '10'), req('c', '22')]);
+    expect(rows()).toEqual(['a', 'b', 'c']);
+    expect(golds()).toHaveLength(1);
+    expect(golds()[0].closest('[data-req]').dataset.req).toBe('a');
+    for (const li of host.querySelectorAll('[data-req]')) { expect(btn('اربط وأعفِ', li)).toBeTruthy(); expect(btn('ارفض', li)).toBeTruthy(); }
+    expect(host.querySelector('table')).toBeNull();
+  });
+  it('بلا جهة مختارة: لا ذهبي، والقبول يقود إلى الاختيار ولا يُرسل', async () => {
+    await show([req('a', '10', { suggestions: [] })]);
+    expect(golds()).toHaveLength(0);
+    await click(btn('اربط وأعفِ'));
+    expect(of('admin.sponsor-decide')).toEqual([]);
+    expect(host.textContent).toContain('اختر الجهة أولًا');
+    const select = host.querySelector('[data-req="a"] select');
+    expect(document.activeElement).toBe(select);
+    await type(select, 'o1');
+    expect(golds()).toHaveLength(1);
+    await click(golds()[0]);
+    await inDialog('اربطه وأعفه');
+    expect(of('admin.sponsor-decide')[0]).toMatchObject({ id: 'a', approve: true, organization_id: 'o1' });
+  });
+  it('نموذج القبول والتحديد يأخذان الذهبي من السطر', async () => {
+    await show([req('a', '10'), held('h', '12')]);
+    await click(btn('قبول استثنائي'));
+    expect(golds()).toHaveLength(1);
+    expect(golds()[0].closest('form').querySelector('textarea')).toBe(document.activeElement);
+    await click(btn('إلغاء'));
+    await click(host.querySelector('[data-req="h"] input[type=checkbox]'));
+    expect(golds()).toHaveLength(1);
+    expect(golds()[0].closest('[data-req]')).toBeNull();
+  });
+  it('القراءة فقط: الحالة ظاهرة ولا قرار ولا تحديد', async () => {
+    await show([req('a', '10'), held('h', '12')], { canWrite: false });
+    expect(rows()).toEqual(['a', 'h']);
+    expect(host.textContent).toContain('قيد المراجعة');
+    expect(golds()).toHaveLength(0);
+    expect(btn('اربط وأعفِ')).toBeUndefined();
+    expect(btn('ارفض')).toBeUndefined();
+    expect(host.querySelector('[data-req] input[type=checkbox]')).toBeNull();
+    expect(host.querySelector('[data-req="a"] select').disabled).toBe(true);
+  });
+});
+
 describe('طلبات الرعاية والمنح والملاحظة', () => {
   it('تعذّر التحميل بزر إعادة، والرفض بنافذة اللوحة باسم صاحبه', async () => {
     reply = { 'admin.sponsor-requests': { success: false, message: 'انقطع' } };

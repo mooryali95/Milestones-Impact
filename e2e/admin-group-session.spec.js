@@ -182,8 +182,8 @@ const pick = async (page, names) => {
   const box = page.getByTestId('cohort-roster');
   await expect(box.locator('tbody tr')).toHaveCount(6);
   for (const n of names) await box.getByRole('checkbox', { name: `تحديد ${n}` }).check();
-  await box.getByTestId('cr-bulk').getByRole('button', { name: 'المزيد' }).click();
-  await box.getByTestId('cr-bulk').getByRole('button', { name: 'جلسة مع مستشار…' }).click();
+  await box.getByTestId('cr-bulk').getByRole('button', { name: 'إجراءات أخرى' }).click();
+  await box.getByTestId('cr-bulk').getByRole('button', { name: 'جلسة مع مستشار' }).click();
   return page.getByTestId('group-create');
 };
 const ALL = ['سارة العتيبي', 'أسامة الحربي', 'ريم الدوسري', 'هدى المطيري', 'فهد القحطاني', 'ماجد الشهري'];

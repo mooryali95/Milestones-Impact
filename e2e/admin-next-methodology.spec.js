@@ -100,14 +100,14 @@ test('التحليل في «الرؤية الشاملة»: المستوى الع
   await tab(page, 'الرئيسية');
   await expect(page.getByRole('heading', { name: 'المستوى العام' })).toHaveCount(0);
   await page.getByRole('link', { name: 'القائمة الكاملة' }).click();
-  // الصندوق الواحد: النموذج المنتظر بنوعه وعمره، والمتأخر عن مهلته معلَّم، والرقاقة تفلتر بالنوع
-  const inbox = page.locator('.inbox');
+  // الصندوق الواحد: النموذج المنتظر بنوعه وعمره، والمتأخر عن مهلته معلَّم، وقائمة الأنواع تصفّي
+  const rows = page.locator('.wt-list li');
   await expect(page.locator('#inbox-h')).toHaveText('قراران ينتظرانك');
   await expect(page.getByRole('group', { name: 'منذ متى' }).getByRole('button', { name: 'المتأخر 1' })).toBeVisible();
-  await expect(inbox.locator('li.late')).toContainText('سارة الأحمد');
-  await inbox.getByRole('button', { name: /نماذج للقراءة/ }).click();
-  await expect(inbox.locator('.inbox-list li')).toHaveCount(1);
-  await expect(inbox.locator('.inbox-list li')).toContainText('سجل المخاطر');
+  await expect(page.locator('.wt-list li.is-late')).toContainText('سارة الأحمد');
+  await page.getByRole('combobox', { name: 'نوع البند' }).selectOption('model');
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('سجل المخاطر');
   // لا بطاقة تحليل في المكتب
   await expect(page.getByRole('heading', { name: 'المستوى العام' })).toHaveCount(0);
 });

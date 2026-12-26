@@ -1,0 +1,7 @@
+/* جدول التقدم الموحد (ProgressTable.jsx): سطر الرأس، وفعله الذهبي الواحد في آخره، والجدول بلا إطار */
+.dash-body.calm .prg-head { gap: var(--y2) var(--y6); }
+.prg-head > button:first-of-type { margin-inline-start: auto; }
+.dash-body.calm .prg-scroll { border: 0; border-radius: 0; }
+@media (max-width: 820px) {
+  .prg-head > button:first-of-type { margin-inline-start: 0; }
+}

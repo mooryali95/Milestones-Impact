@@ -183,30 +183,34 @@ test('مراجعة المتطلبات دفعة واحدة من «القائمة 
   const self = (pid) => ({ participant_id: pid, requirement_id: 'r1', evidence_path: null, stage_requirements: { kind: 'check' } });
   await setup(page, '#/leaders/waiting', REQ_INBOX, { 'admin.review': (b) => { reviewed.push(b); return { success: true }; },
     'admin.reviews': { success: true, pending_approval: [], submitted: [self('p1'), self('p2')] } });
-  const box = page.getByRole('group', { name: 'اعتماد المتطلبات' });
-  await expect(box.getByRole('button', { name: /^اعتمد/ })).toHaveCount(0);
+  // شريط المحددين لا يظهر قبل التحديد
+  const box = page.getByRole('region', { name: 'اعتماد المتطلبات' });
+  await expect(box).toHaveCount(0);
   // بند اعتماد المسار بلا خانة: الاعتماد الجماعي هنا للمتطلبات وحدها
-  await expect(page.locator('.inbox-list li input[type="checkbox"]')).toHaveCount(2);
+  await expect(page.locator('.wt-list li input[type="checkbox"]')).toHaveCount(2);
   await page.getByLabel('تحديد خطة التطوير لـ عمر علي').check();
   await expect(box.getByRole('button', { name: 'اعتمد 1' })).toBeEnabled();
-  await box.getByLabel(/حدد المتطلبات ذاتية الإقرار المعروضة \(2\)/).check();
+  await page.getByLabel('حدد ما لا يحتاج دليلًا (2)').check();
   await box.getByRole('button', { name: 'اعتمد 2' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'اعتمدها' }).click();
   await expect.poll(() => reviewed.length).toBe(2);
   expect(reviewed.map((x) => [x.participant_id, x.requirement_id, x.status, x.bulk])).toEqual([['p1', 'r1', 'done', true], ['p2', 'r1', 'done', true]]);
 });
 
-test('دليل المتطلب في «القائمة الكاملة»: من admin.reviews نفسه، ويُفتح بطلب admin.evidence-url المسجَّل', async ({ page }) => {
+test('المتطلب بدليل: سطره يقول إن معه ملفًا ويفتح بنده في المراجعة، وهناك يُفتح دليله بطلب admin.evidence-url المسجَّل', async ({ page }) => {
   const opened = [];
   await setup(page, '#/leaders/waiting', REQ_INBOX, {
     'admin.reviews': { success: true, pending_approval: [], submitted: [{ participant_id: 'p1', requirement_id: 'r1', evidence_path: 'p1/plan.pdf' }, { participant_id: 'p2', requirement_id: 'r1', evidence_path: null }] },
     'admin.evidence-url': (b) => { opened.push(b); return { success: true, url: 'about:blank' }; },
   });
-  const rows = page.locator('.inbox-list li');
-  await expect(rows.filter({ hasText: 'سارة الأحمد' }).getByRole('button', { name: 'الدليل' })).toBeVisible();
-  await expect(rows.filter({ hasText: 'عمر علي' }).getByRole('button', { name: 'الدليل' })).toHaveCount(0);
+  const rows = page.locator('.wt-list li');
+  await expect(rows.filter({ hasText: 'سارة الأحمد' })).toContainText('معه ملف');
+  await expect(rows.filter({ hasText: 'عمر علي' })).not.toContainText('معه ملف');
+  await expect(rows.getByRole('button', { name: 'اعتمد', exact: true })).toHaveCount(0);
+  await rows.getByRole('button', { name: 'سارة الأحمد' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/review\?kind=requirement&item=p1%3Ar1/);
   const popup = page.waitForEvent('popup');
-  await rows.filter({ hasText: 'سارة الأحمد' }).getByRole('button', { name: 'الدليل' }).click();
+  await page.getByRole('button', { name: 'افتح الدليل' }).click();
   await (await popup).close();
   expect(opened).toEqual([{ action: 'admin.evidence-url', participant_id: 'p1', path: 'p1/plan.pdf' }].map(({ action, ...x }) => expect.objectContaining(x)));
 });
@@ -217,14 +221,15 @@ test('اعتماد المتطلبات على المحدد الظاهر وحده:
   const self = (pid) => ({ participant_id: pid, requirement_id: 'r1', evidence_path: null, stage_requirements: { kind: 'check' } });
   await setup(page, '#/leaders/waiting', REQ_INBOX, { 'admin.review': (b) => { reviewed.push(b); return b.participant_id === 'p2' ? { success: false, message: 'x' } : { success: true }; },
     'admin.reviews': { success: true, pending_approval: [], submitted: [self('p1'), self('p2')] } });
-  const box = page.getByRole('group', { name: 'اعتماد المتطلبات' });
+  const box = page.getByRole('region', { name: 'اعتماد المتطلبات' });
+  const kinds = page.getByRole('combobox', { name: 'نوع البند' });
   await page.getByLabel('تحديد خطة التطوير لـ سارة الأحمد').check();
   await expect(box.getByRole('button', { name: 'اعتمد 1' })).toBeEnabled();
   // تغيير النوع يمسح التحديد
-  await page.getByRole('group', { name: 'نوع البند' }).getByRole('button', { name: /قبول المشاركين/ }).click();
-  await page.getByRole('group', { name: 'نوع البند' }).getByRole('button', { name: /^كل الأنواع/ }).click();
-  await expect(box.getByRole('button', { name: /^اعتمد/ })).toHaveCount(0);
-  await box.getByLabel(/حدد المتطلبات ذاتية الإقرار المعروضة/).check();
+  await kinds.selectOption('approval');
+  await kinds.selectOption('');
+  await expect(box).toHaveCount(0);
+  await page.getByLabel(/حدد ما لا يحتاج دليلًا/).check();
   await box.getByRole('button', { name: 'اعتمد 2' }).click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText('سارة الأحمد (خطة التطوير)، عمر علي (خطة التطوير)');
@@ -241,9 +246,9 @@ test('المراقب لا يرى خانات اعتماد المتطلبات', as
   await setup(page, '#/leaders/waiting', REQ_INBOX);
   await page.evaluate(() => { const s = JSON.parse(sessionStorage.getItem('mi_admin_v3')); s.user.role_id = 'viewer'; sessionStorage.setItem('mi_admin_v3', JSON.stringify(s)); });
   await page.reload();
-  await expect(page.locator('.inbox-list li')).toHaveCount(3);
-  await expect(page.getByRole('group', { name: 'اعتماد المتطلبات' })).toHaveCount(0);
-  await expect(page.locator('.inbox-list input[type="checkbox"]')).toHaveCount(0);
+  await expect(page.locator('.wt-list li')).toHaveCount(3);
+  await expect(page.getByLabel(/حدد ما لا يحتاج دليلًا/)).toHaveCount(0);
+  await expect(page.locator('.wt-list input[type="checkbox"]')).toHaveCount(0);
 });
 
 test('القوائم: الترتيب يُحفظ في العنوان، والفلاتر تبقى عند العودة للشاشة', async ({ page }) => {

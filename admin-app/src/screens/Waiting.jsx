@@ -1,12 +1,11 @@
 // ════════════════════════════════════════════════════════════════
 // «القائمة الكاملة»: كل ما ينتظر قرار الإدارة بأسمائه، وبابها من الرئيسية (‎#/leaders/waiting‎)
 // ════════════════════════════════════════════════════════════════
-// القائمة هي صندوق «ينتظرني» نفسه (Inbox.jsx) بكل أفعاله: التصفية، والدليل، واعتماد عدة متطلبات معًا، والإعادة بملاحظة،
+// القائمة هي صندوق «ينتظرني» نفسه (Inbox.jsx) بكل أفعاله: التصفية، واعتماد ما لا يحتاج دليلًا معًا، والإعادة بملاحظة، والمراجعة،
 // وما عند غيرك. العرض في الرابط (‎?view=late|stale|away‎) ومعه النوع (‎&kind=approval‎)، فيبقيان مع التحديث والرجوع من بند.
 import React, { useEffect, useState } from 'react';
 import '../admin-home.css';
 import { readQuery, useRoute, writeQuery } from '../route.js';
-import { BackHome } from '../BackHome.jsx';
 import Inbox from './Inbox.jsx';
 
 export default function Waiting({ canWrite, contacts, contactsLate }) {
@@ -16,5 +15,5 @@ export default function Waiting({ canWrite, contacts, contactsLate }) {
   const q = read();
   useEffect(() => { setAt(q); }, [q.view, q.kind]); // eslint-disable-line
   const pick = (x) => { const v = { ...at, ...x }; setAt(v); writeQuery(new URLSearchParams(Object.entries(v).filter(([, y]) => y)).toString()); };
-  return <div className="wait"><BackHome /><Inbox contacts={contacts} contactsLate={contactsLate} canWrite={canWrite} view={at.view} kind={at.kind} onView={(view) => pick({ view })} onKind={(kind) => pick({ kind })} /></div>;
+  return <Inbox contacts={contacts} contactsLate={contactsLate} canWrite={canWrite} view={at.view} kind={at.kind} onView={(view) => pick({ view })} onKind={(kind) => pick({ kind })} />;
 }

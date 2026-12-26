@@ -4,7 +4,7 @@
 // كل عدد هنا من رد admin.inbox أو admin.scorecard كما وصل: جمع لما أعاده الخادم، لا حكم ثانٍ ولا رقم مشتق.
 import { useEffect, useState } from 'react';
 import { L } from './leaders.js';
-import { ageAr, approvalIdsOf } from '../../supabase/functions/leaders-api/inbox.js';
+import { ageAr, approvalIdsOf, lateAr, waitingAr } from '../../supabase/functions/leaders-api/inbox.js';
 import { BULK_APPROVE_MAX } from '../../supabase/functions/leaders-api/approval.js';
 
 // سطور الأنواع وصيغ العدد والتأخر واحدة للرئيسية وللملخص اليومي (inbox.js)
@@ -13,6 +13,16 @@ export { firstOf, kindLateAr, kindRows, lateAr, moreKindsAr, waitingAr } from '.
 export function kindSub(r) {
   if (r.one) return [r.one.title, ageAr(r.days)].filter(Boolean).join('، ');
   return r.days == null ? '' : r.days === 0 ? 'وصلت اليوم' : `أقدمها ${ageAr(r.days)}`;
+}
+
+/** جملة المشهد: كم ينتظر، وما لم يُقرأ كله لا يُقال فيه «لا شيء» قاطعًا. للرئيسية و«القائمة الكاملة» */
+export const headAr = (n, plus = '') => (n > 0 ? waitingAr(n, plus) : plus ? 'لا شيء فيما قرأناه' : 'لا شيء ينتظرك');
+/** ما تحت الجملة: كم تأخر، وعمر أقدمها. جزآن لأن المتأخر يُلوَّن وقد يكون رابطًا */
+export function headSub(n, late, first, plus = '') {
+  if (!n) return { rest: plus ? 'بعض الأنواع لم يُقرأ، فقد يكون فيها ما ينتظر.' : 'كل القرارات محسومة.' };
+  const age = first?.days == null ? '' : ageAr(first.days);
+  if (late > 0) return { late: lateAr(late, plus ? 0 : n), rest: age && `، ${n === 1 ? '' : 'وأقدمها '}${age}` };
+  return { rest: age && `${n === 1 ? 'وصل' : 'أقدمها'} ${age}` };
 }
 
 // أكبر عدد رآه المدير في هذه الجلسة: منه يُحسب ما اكتسى ذهبًا من الماسة. على مستوى الوحدة فلا يضيع بالتنقل، ويمحوه تبديل الجلسة (App.jsx)
@@ -69,6 +79,18 @@ export function todayRows(t, next, { day, timeAr, leftAr, now = Date.now() }) {
 
 const few = (n, one, two, some, many) => (n === 1 ? one : n === 2 ? two : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? some : many}`);
 export const stuckAr = (n) => few(n, 'مشارك واحد توقف', 'مشاركان توقفا', 'مشاركين توقفوا', 'مشاركًا توقفوا');
-export const contactsAr = (n) => few(n, 'طلب تواصل ينتظر الرد', 'طلبا تواصل ينتظران الرد', 'طلبات تواصل تنتظر الرد', 'طلب تواصل ينتظر الرد');
-// تأخر الرد يغلب العدد: ما وُعد المرسل برده خلال 4 ساعات عمل ولم يُرد عليه
-export const lateRepliesAr = (n) => few(n, 'طلب تواصل تأخر الرد عليه', 'طلبا تواصل تأخر الرد عليهما', 'طلبات تواصل تأخر الرد عليها', 'طلب تواصل تأخر الرد عليها');
+/** طلبات التواصل في سطر واحد: ما ينتظر الرد في وقته وما تأخر الرد عليه (4 ساعات عمل). n كلها، وlate ما تأخر منها */
+export function contactsAr(n, late = 0) {
+  if (!late) return few(n, 'طلب تواصل ينتظر الرد', 'طلبا تواصل ينتظران الرد', 'طلبات تواصل تنتظر الرد', 'طلب تواصل ينتظر الرد');
+  if (late >= n) return few(n, 'طلب تواصل تأخر الرد عليه', 'طلبا تواصل تأخر الرد عليهما', 'طلبات تواصل تأخر الرد عليها', 'طلب تواصل تأخر الرد عليها');
+  return `${few(n, '', 'طلبا تواصل', 'طلبات تواصل', 'طلب تواصل')}، ${late === 1 ? 'واحد تأخر' : late === 2 ? 'اثنان تأخرا' : `${late} تأخرت`}`;
+}
+/** السطر نفسه تحت عنوان «طلبات التواصل»: [الجملة، وما تأخر منها] */
+export function repliesAr(n, late = 0) {
+  if (!late) return [few(n, 'طلب واحد ينتظر الرد', 'طلبان ينتظران الرد', 'طلبات تنتظر الرد', 'طلبًا ينتظر الرد'), ''];
+  const head = few(n, 'طلب واحد', 'طلبان', 'طلبات', 'طلبًا');
+  return [head, late >= n ? (n === 1 ? 'تأخر الرد عليه' : n === 2 ? 'تأخر الرد عليهما' : 'تأخر الرد عليها كلها') : late === 1 ? 'واحد تأخر الرد عليه' : late === 2 ? 'اثنان تأخر الرد عليهما' : `${late} تأخر الرد عليها`];
+}
+/** صفحة الطلبات مصفّاة: المتأخر أولًا إن وُجد، وإلا ما ينتظر الرد في وقته فلا يبقى مرشح سابق */
+export const contactsHref = (late) => (late > 0 ? '#/contacts?late=1' : '#/contacts?status=open&late=0');
+export const contactsAct = (n, late, canWrite) => (canWrite === false ? 'اعرضها' : late > 0 ? 'رد الآن' : n === 1 ? 'رد عليه' : n === 2 ? 'رد عليهما' : 'رد عليها');

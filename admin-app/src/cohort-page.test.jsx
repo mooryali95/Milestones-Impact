@@ -91,6 +91,7 @@ describe('«اعتبرها مقروءة»', () => {
     await show({ c: C() });
     await tab('follow');
     expect(host.querySelectorAll('.cs-line').length).toBeGreaterThan(0);
+    await press(button('غيّر المدة'));
     await press(button('اعتبرها مقروءة'));
     expect(host.querySelector('[data-testid="cs-empty"]')).toBeTruthy();
     await tab('setup');
@@ -138,6 +139,27 @@ describe('المتابعة وكل الأعضاء خارج الرحلة', () => {
     await show();
     expect(host.textContent).toContain('لا أحد في رحلة هذه الدفعة الآن.');
     expect(host.textContent).not.toMatch(/اكتمل التدريب|جاوزها كل المشاركين/);
+  });
+});
+
+describe('فعل ذهبي واحد في كل تبويب', () => {
+  it('«المشاركون»: فعل الرأس ذهبي. «الفريق» و«الرحلة»: فعل الورقة هو الذهبي، وفعل الرأس نص بمكانه', async () => {
+    const approve = vi.fn();
+    await show({ c: C({ pending_approval: 1 }), on: { ...ON, approve } });
+    await tab('follow');
+    expect(host.querySelectorAll('.stg .stg-go')).toHaveLength(1);
+    for (const k of ['team', 'journey']) {
+      await tab(k);
+      expect(host.querySelectorAll('.stg .stg-go'), k).toHaveLength(0);
+      expect(host.querySelector('.stg .stg-go2').textContent, k).toContain('اعتمد من ينتظر');
+    }
+    await press(host.querySelector('.stg .stg-go2'));
+    expect(approve).toHaveBeenCalledTimes(1);
+  });
+  it('فريق الدفعة المفتوحة لا يُضاف إليه، فيبقى فعل الرأس هو الذهبي', async () => {
+    await show({ c: C({ pending_approval: 1, is_default: true }), on: { ...ON, approve: () => {} } });
+    await tab('team');
+    expect(host.querySelectorAll('.stg .stg-go')).toHaveLength(1);
   });
 });
 

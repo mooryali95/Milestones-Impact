@@ -11,7 +11,7 @@ export const ROLE_AR = Object.freeze({ advisor: 'مستشار الدفعة', adv
 // المصطلحات الثلاثة: «قرار» لما يحبس مشاركًا حتى يُحسم، و«تقدير» لمستوى المعيار، و«تقييم» للنجوم
 export const TERM_AR = Object.freeze({ decision: 'قرار', score: 'تقدير', rating: 'تقييم', continuous: 'التقييم المستمر' });
 // أنواع البنود: name في القوائم والشاشات، وshort شارة الصف، وmany شريحة الصندوق بعددها، وpending بند «ينتظرني» في الإدارة
-// (وبلا pending يُقال name). مفاتيحها أنواع INBOX_KINDS وOVERVIEW_KINDS وما ينفرد به صندوق الخبير
+// (وبلا pending يُقال name)، وrow سطره في «القائمة الكاملة» (وبلا row يُقال name). مفاتيحها أنواع INBOX_KINDS وOVERVIEW_KINDS وما ينفرد به صندوق الخبير
 export const ITEM_KIND_AR = Object.freeze({
   model_gate: Object.freeze({ name: 'بطاقة المبادرة', short: 'بطاقة', many: 'بطاقات', pending: 'بطاقة مبادرة للاعتماد' }),
   capstone: Object.freeze({ name: 'وثيقة المبادرة', short: 'وثيقة', many: 'وثائق', pending: 'وثيقة مبادرة' }),
@@ -29,8 +29,8 @@ export const ITEM_KIND_AR = Object.freeze({
   panel: Object.freeze({ name: 'بند تحكيم', short: 'تحكيم', many: 'بنود تحكيم' }),
   offer: Object.freeze({ name: 'عرض خدمة', short: 'عرض', many: 'عروض' }),
   rate: Object.freeze({ name: 'تقييم مشارك', short: 'تقييم', many: 'تقييمات' }),
-  approval: Object.freeze({ name: 'اعتماد مسار' }),
-  requirement: Object.freeze({ name: 'متطلب للمراجعة' }),
+  approval: Object.freeze({ name: 'اعتماد مسار', row: 'طلب انضمام' }),
+  requirement: Object.freeze({ name: 'متطلب للمراجعة', row: 'متطلب في الرحلة' }),
   expert_application: Object.freeze({ name: 'طلب انضمام خبير' }),
   expert_unmatched: Object.freeze({ name: 'طلب خبير بلا مطابق' }),
   expert_unoffered: Object.freeze({ name: 'طلب خبير لم يُعرض على أحد' }),
@@ -47,6 +47,8 @@ export const ITEM_KIND_AR = Object.freeze({
   panel_below_quorum: Object.freeze({ name: 'نتيجة لجنة مؤقتة دون المطلوب' }),
   panel_no_summary: Object.freeze({ name: 'نتيجة لجنة بلا ملخص' }),
 });
+/** اسم البند في سطره من «القائمة الكاملة» */
+export const rowKindAr = (kind) => ITEM_KIND_AR[kind]?.row || ITEM_KIND_AR[kind]?.name || kind;
 /** اسم النوع في صندوق الإدارة: صيغة «ينتظر» إن كانت له، وإلا اسمه */
 export const pendingKindAr = (kind) => ITEM_KIND_AR[kind]?.pending || ITEM_KIND_AR[kind]?.name || kind;
 /** اسم طابور النوع بالجمع: سطره في رئيسية الإدارة وعنوان شاشة المراجعة التي يفتحها، فالاسم المضغوط هو العنوان الذي يصل إليه */
@@ -2089,26 +2091,42 @@ export const STUCK_NEXT_AR = Object.freeze({
 export const STUCK_OWNER_AR = Object.freeze({ participant: ROLE_AR.participant, admin: ROLE_AR.admin, expert: ROLE_AR.expert });
 export const STUCK_AR = Object.freeze({
   title: 'المتوقفون',
-  cols: Object.freeze({ who: 'المشارك', cohort: 'الدفعة', reason: 'السبب', since: 'منذ', owner: 'عليه الخطوة', next: 'الخطوة التالية' }),
+  loading: 'نقرأ المتوقفين',
+  tabs: 'على من الخطوة التالية',
+  allOwners: 'الكل',
+  onThem: 'الخطوة عليهم',
+  /** سطر المشهد: a الخطوة عليهم، وb عند غيرهم. الكل من صنف واحد: لا سطر */
+  turn: (a, b) => (!a || !b ? '' : a + b === 2 ? 'الخطوة التالية على أحدهما، والآخر ينتظر غيره'
+    : `الخطوة التالية على ${a === 1 ? 'واحد' : a} منهم، ${b === 1 ? 'وواحد ينتظر غيره' : b === 2 ? 'و2 ينتظران غيرهما' : `و${b} ينتظرون غيرهم`}`),
+  next: (t) => `التالي: ${t}`,
   stage: 'السبب',
   allStages: 'كل الأسباب',
   cohort: 'الدفعة',
   allCohorts: 'كل الدفعات',
   pick: (name) => `اختر ${name}`,
-  pickAll: (n) => `حدد من يُذكَّر (${n})`,
-  /** مكان المربع حين لا يُذكَّر صاحب الصف: عند من خطوته */
+  pickAll: (n) => `حدد الكل (${n})`,
+  /** من لا يُذكَّر: عند من خطوته (تبويبه، ومكان الفعل في سطره) */
   heldBy: Object.freeze({ admin: 'عند الإدارة', expert: 'عند الخبير' }),
   remind: (n) => (n ? `ذكّر المحددين (${n})` : 'ذكّر المحددين'),
+  remindOne: 'ذكّر',
+  remindNames: (names) => `ذكّر ${names.join(' و')}`,
+  remindAll: (n) => `ذكّر${['', '', '', ' الثلاثة', ' الأربعة', ' الخمسة', ' الستة', ' السبعة', ' الثمانية', ' التسعة', ' العشرة'][n] || `هم (${n})`}`,
   remindStage: 'ذكّر كل أصحاب هذا السبب',
   sent: (n, k) => `أُرسل ${n}${k ? `، وتُخطّي ${k} (ذُكّروا مؤخرًا أو لا تذكير يناسبهم)` : ''}.`,
   onlyParticipant: 'التذكير لما عليه المشارك وحده؛ ما على الإدارة يُقرَّر مما ينتظرك في الرئيسية، وما على الخبير من طابوره.',
-  empty: 'لا أحد متوقف الآن.',
+  sentOne: 'أُرسل التذكير',
+  skippedOne: 'لم يُرسل: سبق تذكير قريب، أو لا تذكير يناسب هذه الحال',
+  empty: 'لا أحد متوقف الآن',
   /** لا نتيجة مع تصفية: يُسمّى ما صُفّي به */
   emptyFor: (cohort, reason) => (cohort && reason ? 'لا أحد توقف لهذا السبب في هذه الدفعة.' : cohort ? 'لا أحد توقف في هذه الدفعة.' : 'لا أحد توقف لهذا السبب.'),
+  emptyOwner: 'لا أحد في هذا الاختيار.',
+  /** القائمة أقصر من العدد (حد الخادم) */
+  partial: (n) => `تظهر هنا أقدم ${n} حالة وحدها.`,
   showAll: 'اعرض الكل',
-  reviewApproval: 'راجع قبوله',
+  review: 'راجع',
+  reviewOf: (name) => `راجع قبول ${name}`,
   sendFailed: 'لم يُرسل التذكير',
-  more: (n) => `و${n} آخرون`,
+  more: (n) => (n === 1 ? 'اعرض الباقي' : n === 2 ? 'اعرض اثنين آخرين' : `اعرض ${n} آخرين`),
   days: (d) => (d == null ? 'غير معروف' : d === 0 ? 'اليوم' : d === 1 ? 'يوم' : d === 2 ? 'يومان' : d <= 10 ? `${d} أيام` : `${d} يومًا`),
 });
 // دفعات الجهة في بوابتها (?view=impact) وقائمة من توقف فيها («اليوم»): أعمدة الصف وأسباب التعثر من SCORECARD_AR وSTUCK_AR أعلاه
@@ -2679,7 +2697,7 @@ export const CHAPTER_BOARD_AR = Object.freeze({
 // «كيف تُقرأ» في صفحات الإدارة (admin-app/src/HowToRead.jsx): الأدلة والشروح الطويلة مطوية في إفصاح واحد لكل صفحة
 export const HOW_TO_READ_AR = Object.freeze({
   summary: 'كيف تُقرأ',
-  levelCard: 'م ممارسة · ق مواقف · ع معرفة · الخط العمودي حد المستوى · المنطقة المظللة هامش الحدّية',
+  levelCard: 'الرقم الكبير مؤشر البُعد من 100، ويُحسب من الممارسة والمواقف والمعرفة. العلامتان على الخط حدّا المستوى المتوسط ثم الاحترافي',
   lab: 'المختبر قسم مستقل في تطبيق القادة: أدوات عمل ومواقف محاكاة تُصحح فورًا وتمنح نقاطًا عند الإتقان. يراه من تفتحه له هنا، جهةً أو شخصًا، كله أو أداة منه. والأداة التي تجعلها «لكل المعتمدين» تظهر أيضًا لكل من اعتُمد مستواه في إطارها.',
 });
 

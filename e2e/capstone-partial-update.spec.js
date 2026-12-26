@@ -55,31 +55,32 @@ async function open(page, srv) {
   await page.waitForTimeout(300);
 }
 const row = (page, k) => page.locator(`.cps-secs li[data-chapter="${k}"]`);
+// «علّمه مقروءًا» والملاحظة في القارئ (التصميم المعتمد 2026-12-26)
+const read = async (page, k) => { await row(page, k).getByTestId('chapter-read').click(); const r = page.getByTestId('chapter-reader'); await expect(r).toHaveAttribute('data-reading', k); return r; };
 
 test('علّمه مقروءًا: الفصل والعداد يتحدثان بلا طلب admin.capstone، والتمرير والتركيز في موضعهما', async ({ page }) => {
   const srv = server();
   await open(page, srv);
   const before = srv.n('admin.capstone');
-  const r = row(page, 'raid');
-  await r.scrollIntoViewIfNeeded();
+  const r = await read(page, 'raid');
+  await r.getByTestId('mark-read').scrollIntoViewIfNeeded();
   await page.evaluate(() => window.scrollBy(0, 40));
   const y0 = await page.evaluate(() => window.scrollY);
   expect(y0).toBeGreaterThan(0);
-  await expect(page.getByTestId('read-counter')).toContainText('قرأت 0 من');
+  await expect(page.getByTestId('read-counter')).toContainText('ولم تقرأ');
   await r.getByTestId('mark-read').click();
   await expect(r.getByTestId('mark-read')).toHaveCount(0);
-  await expect(page.getByTestId('read-counter')).toContainText('قرأت 1 من');
+  await expect(page.getByTestId('read-counter')).toContainText('قرأت منها واحدًا');
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.review-submission')).toMatchObject({ id: 's-raid', mark_read: true, slice: true });
   await page.waitForTimeout(500);
   expect(srv.n('admin.capstone')).toBe(before);
   expect(Math.abs((await page.evaluate(() => window.scrollY)) - y0)).toBeLessThanOrEqual(2);
   // ملاحظة جديدة على فصل آخر: تظهر من الشريحة، ولا إعادة جلب
-  const w = row(page, 'wbs');
-  if (!(await w.locator('details').evaluate((d) => d.open))) await w.locator('summary').click();
+  const w = await read(page, 'wbs');
   await w.getByTestId('note-edit').click();
   await w.locator('textarea').fill('وضّح حدود النطاق');
   await w.getByTestId('note-save').click();
-  await expect(w.getByTestId('chapter-note')).toContainText('وضّح حدود النطاق');
+  await expect(row(page, 'wbs').getByTestId('chapter-note')).toContainText('وضّح حدود النطاق');
   await page.waitForTimeout(500);
   expect(srv.n('admin.capstone')).toBe(before);
 });
@@ -88,11 +89,11 @@ test('فشل الحفظ: يعود الفصل كما كان (لا «قرأته» 
   const srv = server({ fail: true });
   await open(page, srv);
   const before = srv.n('admin.capstone');
-  const r = row(page, 'raid');
+  const r = await read(page, 'raid');
   await r.getByTestId('mark-read').click();
   await expect(page.getByText('تعذّر الحفظ الآن')).toBeVisible();
   await expect(r.getByTestId('mark-read')).toHaveCount(1);
-  await expect(page.getByTestId('read-counter')).toContainText('قرأت 0 من');
+  await expect(page.getByTestId('read-counter')).toContainText('ولم تقرأ');
   expect(srv.n('admin.capstone')).toBe(before);
 });
 
@@ -100,9 +101,9 @@ test('خادم بلا شريحة: يعود لإعادة الجلب الكامل�
   const srv = server({ slice: false });
   await open(page, srv);
   const before = srv.n('admin.capstone');
-  await row(page, 'raid').getByTestId('mark-read').click();
+  await (await read(page, 'raid')).getByTestId('mark-read').click();
   await expect.poll(() => srv.n('admin.capstone')).toBe(before + 1);
-  await expect(page.getByTestId('read-counter')).toContainText('قرأت 1 من');
+  await expect(page.getByTestId('read-counter')).toContainText('قرأت منها واحدًا');
 });
 
 test('تجديد الفتح البطيء لا يكتب فوق «قرأته» المدموج بعده', async ({ page }) => {
@@ -117,13 +118,13 @@ test('تجديد الفتح البطيء لا يكتب فوق «قرأته» ا�
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
   await capTab(page, 'الفصول');
   await expect.poll(() => srv.n('admin.capstone')).toBe(before + 1);
-  const r = row(page, 'raid');
+  const r = await read(page, 'raid');
   await r.getByTestId('mark-read').click();
-  await expect(page.getByTestId('read-counter')).toContainText('قرأت 1 من');
+  await expect(page.getByTestId('read-counter')).toContainText('قرأت منها واحدًا');
   // يصل رد التجديد (لقطة ما قبل الكتابة) بعد الدمج، والحالة المدموجة باقية
   await page.waitForTimeout(3000);
   await expect(r.getByTestId('mark-read')).toHaveCount(0);
-  await expect(page.getByTestId('read-counter')).toContainText('قرأت 1 من');
+  await expect(page.getByTestId('read-counter')).toContainText('قرأت منها واحدًا');
 });
 
 test('قرار رمز التحقق: يُدمج من الرد بلا إعادة جلب admin.capstone', async ({ page }) => {

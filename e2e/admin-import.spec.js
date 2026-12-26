@@ -67,7 +67,7 @@ test('البريد المعيب لا يُسقط الصف: يظهر ناقصًا 
   await expect(bad.getByRole('cell').first()).toHaveText('3');
   await expect(dlg.getByRole('row').filter({ hasText: 'mona@@example.sa' }).getByRole('cell').first()).toHaveText('4');
   await dlg.getByRole('button', { name: 'تحقق من المسجلين' }).click();
-  await expect(dlg.getByRole('button', { name: 'أضف 1 مشاركًا' })).toBeVisible();
+  await expect(dlg.getByRole('button', { name: 'أضف مشاركًا واحدًا' })).toBeVisible();
   expect(calls[0].rows.map((r) => r.line)).toEqual([2, 3, 4]);
 });
 

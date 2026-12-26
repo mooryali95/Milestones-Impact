@@ -17,6 +17,7 @@ import { ExportDialog } from '../ExportButton.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
 import { CHIP_COLS, filterFields, hideableCols, NUM_COLS, pctOf, progressCols, readPrefs, requestOf, screenCols, summaryOf, toneOf, URL_KEYS, writePrefs } from '../progress-table.js';
 import { PROGRESS_TABLE_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
+import '../progress-table.css';
 
 // خلية الجاهزية لغير الجاهزة: زر يفتح الفحوص المفتوحة لهذا العضو وحده، تُحسب عند الطلب (admin.progress-readiness) وتُحفظ
 // في الخلية ما بقيت الصفحة. السبب في التنزيل وحده، والتفصيل هنا
@@ -184,6 +185,8 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
   const openP = onPerson && ((id) => { openFromList(id, { ids: rows.map((x) => x.participant_id), label: PERSON_QUEUE_AR.progress }); onPerson(id); });
   const fields = filterFields(rows);
   const filtered = Object.entries(state).some(([k, v]) => v && k !== 'cohort' && k !== 'sort');
+  // فعل الصفحة الذهبي: عرض «متأخر» القائم نفسه بعدده، ويغيب حين لا متأخر أو حين يكون مفتوحًا
+  const lateN = (res?.success && res.counts?.late) || 0;
   const compact = prefs.density !== 'comfy';
   // عدد التصفيات المفعلة (الحرة وحدها؛ العرض الجاهز ظاهر في الملخص بحالته)، يُكتب على زر «تصفية» في الهاتف
   const active = fields.filter((f) => state[f.key]).length;
@@ -206,14 +209,15 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
     <div className="pt-progress" data-testid="progress-table">
       {dump && <ExportDialog scope="progress-table" meta={{ title: T.title, subtitle: dump.cohort?.name || '', file: 'Progress' }} columns={progressCols({ date })} contact={canWrite}
         sets={{ filtered: dump.rows, all: dump.rows }} noun={T.rowsNoun} onClose={() => setDump(null)} />}
-      <div className="la-row">
+      <div className="la-row prg-head dy">
         <label>{T.cohort}{' '}
           <select value={state.cohort} onChange={(e) => setState({ cohort: e.target.value })} data-testid="pt-cohort" aria-label={T.cohort}>
             <option value="">{T.pickCohort}</option>
             {(cohorts || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </label>
-        {res?.success && <button type="button" className="btn-sm primary" disabled={busy} onClick={download} data-testid="pt-export">{busy ? T.exporting : T.export}</button>}
+        {lateN > 0 && state.preset !== 'late' && <button type="button" className="dy-gold" onClick={() => set('preset', 'late')} data-testid="pt-late">افتح المتأخرين ({lateN})</button>}
+        {res?.success && <button type="button" className="dy-txt" disabled={busy} onClick={download} data-testid="pt-export">{busy ? T.exporting : T.export}</button>}
       </div>
       {cohortsErr && <LoadError message={cohortsErr} onRetry={() => setTryCohorts((n) => n + 1)} />}
       {!state.cohort ? !cohortsErr && <Empty title={T.pickCohort} /> : !res || res.loading ? <Spinner /> : !res.success ? <LoadError message={res.message} onRetry={() => setTryTable((n) => n + 1)} /> : <>

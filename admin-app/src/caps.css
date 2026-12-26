@@ -63,6 +63,9 @@
 .cap-bulk.is-on .btn-sm { min-height: var(--c-tap); }
 .cap-bulk.is-on .btn-sm.primary { padding: 0 var(--c5); background: var(--brand-copper); color: var(--brand-night); font-weight: 600; }
 
+/* الذهبي واحد: ذهبي الشريط «اعتمد المحددة» يحل محل ذهبي المشهد */
+#screen-dashboard:has(.cap-bulk.is-on .btn-sm.primary) .stg .stg-acts .stg-go { display: none; }
+
 /* ── العرض جدولًا: بعرض الصفحة وبخطوط رفيعة ── */
 .stg-pg.cap-pg.is-wide { max-width: none; }
 .cap-pg .la-table { border: 0; background: none; }
@@ -97,5 +100,5 @@
   .cap-pg .cap-doc { justify-self: start; }
   .cap-pg .la-table .th-sort { min-block-size: var(--c-tap); }
   .cap-pg .flt-calm .flt-tools { margin-inline-start: calc(var(--c5) + var(--c1)); }
-  .cap-bulk.is-on { margin-inline: calc(var(--s-pad) * -1); padding-inline: var(--s-pad); }
+  .cap-bulk.is-on { bottom: var(--adm-nav-h, 0px); margin-inline: calc(var(--s-pad) * -1); padding-inline: var(--s-pad); }
 }

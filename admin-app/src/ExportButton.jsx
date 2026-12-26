@@ -49,7 +49,7 @@ export function ExportDialog({ scope, meta, columns: given0, contact = true, set
   };
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="la-form mi-form exp-form" role="dialog" aria-modal="true" aria-label="تصدير Excel" onSubmit={run}>
+      <form className="la-form mi-form dy-form exp-form" role="dialog" aria-modal="true" aria-label="تصدير Excel" onSubmit={run}>
         <h3>تصدير Excel: {meta.title}</h3>
         <fieldset className="exp-set">
           <legend>ماذا تصدّر</legend>
@@ -82,7 +82,7 @@ export function ExportDialog({ scope, meta, columns: given0, contact = true, set
           <p className="exp-warn" role="status">تنبيه: اخترت بيانات شخصية ({sensitivePicked(columns, keys).map((c) => c.label).join('، ')}). احفظ الملف في مكان آمن ولا تشاركه إلا لحاجة.</p>
         )}
         <p className="la-muted">اختيار الأعمدة يُحفظ لهذه القائمة في هذا المتصفح.</p>
-        <div className="la-row">
+        <div className="la-row exp-actions">
           <button className="btn-sm primary" type="submit" disabled={busy || !rows.length || !keys.length}>{busy ? 'جارٍ التصدير…' : `صدّر ${exportCount(rows.length, noun)}`}</button>
           <button className="btn-sm ghost" type="button" onClick={onClose}>إلغاء</button>
         </div>

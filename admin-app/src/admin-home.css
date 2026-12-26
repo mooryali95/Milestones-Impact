@@ -1,19 +1,19 @@
-/* رئيسية الإدارة (Overview.jsx وHomeStage.jsx)، وما بابه منها: القائمة الكاملة والمتوقفون. صفحة مؤلَّفة بلا بطاقات ولا إطارات:
+/* رئيسية الإدارة (Overview.jsx وHomeStage.jsx)، وما بابه منها: القائمة الكاملة (آخر الملف). و«المتوقفون» في stuck.css. صفحة مؤلَّفة بلا بطاقات ولا إطارات:
    مشهد داكن بفعل بارز واحد، ثم أسطر تفصلها خطوط رفيعة. الأحمر للمتأخر والعاجل وحدهما. الألوان والمقاسات رموز */
-.home, .wait { --h1: 4px; --h2: 8px; --h3: 12px; --h4: 16px; --h5: 24px; --h6: 32px; --h7: 48px; --h8: 76px; --h-tap: 44px; --h-pick: -10px; --h-gem-t: -64px; --h-gem-b: -36px;
+.home { --h1: 4px; --h2: 8px; --h3: 12px; --h4: 16px; --h5: 24px; --h6: 32px; --h7: 48px; --h8: 76px; --h-tap: 44px; --h-gem-t: -64px; --h-gem-b: -36px;
   color: var(--brand-ink-text); font-family: var(--font-ar); font-size: var(--fs-body); line-height: 1.8; }
-#screen-dashboard:has(.home, .wait) { background-color: var(--brand-cream-faint); }
-:is(.home, .wait) :is(h2, h3, p, ul) { margin: 0; }
-:is(.home, .wait) :is(ul) { list-style: none; padding: 0; }
-:is(.home, .wait) button { font: inherit; cursor: pointer; }
-:is(.home, .wait) :focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
-:is(.home, .wait) small { font-size: var(--fs-sm); color: var(--brand-muted); }
+#screen-dashboard:has(.home) { background-color: var(--brand-cream-faint); }
+.home :is(h2, h3, p, ul) { margin: 0; }
+.home :is(ul) { list-style: none; padding: 0; }
+.home button { font: inherit; cursor: pointer; }
+.home :focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+.home small { font-size: var(--fs-sm); color: var(--brand-muted); }
 .home em { font-style: normal; color: var(--st-bad); }
 
 /* الفعل النصي: ذهبي داكن بمساحة لمس كاملة */
-.home-act, .back-home { display: inline-flex; align-items: center; gap: var(--h2); min-height: var(--h-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-weight: 600; text-align: start; text-decoration: none; }
+.home-act { display: inline-flex; align-items: center; gap: var(--h2); min-height: var(--h-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-weight: 600; text-align: start; text-decoration: none; }
 .home button.home-act { font-weight: 600; }
-.home-act:hover, .back-home:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+.home-act:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
 .home-act.quiet { color: var(--brand-muted); font-weight: 400; }
 
 /* ── المشهد: التحية، والماسة يصعد فيها الذهب مع ما أُنجز ── */
@@ -64,66 +64,52 @@
 }
 
 /* تعذّر القراءة: جملة وفعلها، بلا صندوق */
-:is(.home, .wait) .load-err { margin: 0; padding: var(--h2) 0 0; border: 0; background: none; color: var(--st-bad); font-size: var(--fs-md); }
-:is(.home, .wait) .load-err .btn-sm { min-height: var(--h-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-weight: 600; font-size: var(--fs-md); }
+.home .load-err { margin: 0; padding: var(--h2) 0 0; border: 0; background: none; color: var(--st-bad); font-size: var(--fs-md); }
+.home .load-err .btn-sm { min-height: var(--h-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-weight: 600; font-size: var(--fs-md); }
 
-/* ── القائمة الكاملة والمتوقفون: الصفحة نفسها بلا صناديق ── */
-.wait h2 { font-size: var(--fs-display); font-weight: 300; line-height: 1.5; color: var(--ui-text-graphite); }
-.wait h3 { font-size: var(--fs-title); font-weight: 600; color: var(--ui-text-graphite); }
-.wait section { margin: 0; }
-.wait .la-pills { display: flex; flex-wrap: wrap; gap: 0 var(--h5); margin: 0; }
-.wait .la-pill { min-height: var(--h-tap); padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--brand-muted); font-size: var(--fs-md); }
-.wait .la-pill b { font-weight: 400; }
-.wait .la-pill.on { border-bottom-color: var(--brand-copper); color: var(--brand-ink-text); font-weight: 600; }
-.wait .la-link, .wait .link, .wait .btn-sm.ghost { min-height: var(--h-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-weight: 600; font-size: var(--fs-md); text-decoration: none; }
-.wait :is(.la-link, .link, .btn-sm.ghost):hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
-.wait .btn-sm.primary { min-height: var(--h-tap); padding: 0 var(--h5); border: 0; border-radius: 0; background: var(--brand-copper); color: var(--ui-text-graphite); font-weight: 600; font-size: var(--fs-md); }
-.wait .btn-sm:disabled { opacity: .5; cursor: default; }
-.wait .inbox-view { font-size: var(--fs-md); color: var(--brand-muted); }
-.wait .inbox-req { justify-content: space-between; min-height: var(--h-tap); margin: var(--h3) 0 0; }
-.wait .inbox-req .la-check { display: inline-flex; align-items: center; gap: var(--h2); min-height: var(--h-tap); cursor: pointer; }
-/* المربع بمساحة لمس كاملة، والهامش السالب يبقيه في موضعه */
-.wait .inbox-pick { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: var(--h-tap); min-height: var(--h-tap); margin-inline: var(--h-pick); cursor: pointer; }
-.wait .inbox-list li > .act-err { flex-basis: 100%; }
-.wait .inbox-contacts .la-link { display: inline-flex; align-items: center; }
-.wait .inbox-list { margin-top: var(--h2); }
-.wait .inbox-list li { gap: 0 var(--h4); min-height: 64px; padding: var(--h2) 0; border-bottom: 1px solid var(--brand-line); }
-.wait .inbox-list li > .la-link:first-of-type { color: var(--brand-ink-text); }
-.wait .la-chip { padding: 0; border: 0; background: none; color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; }
-.wait .la-chip.bad { color: var(--st-bad); }
-.wait .la-chip.warn { color: var(--st-warn-text); }
-/* فعل الاعتماد يتكرر في كل سطر، فيبقى نصًا: الذهبي الممتلئ للجماعي وحده */
-.wait .inbox-list li > .btn-sm.primary { padding: 0; background: none; color: var(--brand-gold-deep); }
-.wait .inbox-list li.late .inbox-age { color: var(--st-bad); font-weight: 400; }
-.wait .inbox-away { margin-top: var(--h7); padding-top: var(--h5); border-top: 1px solid var(--brand-line-strong); outline: none; }
-.wait .sc-stuck { outline: none; }
-.wait .sc-stuck-bar { gap: var(--h3) var(--h5); margin: var(--h3) 0; font-size: var(--fs-md); }
-.wait .sc-stuck-bar select { min-height: var(--h-tap); font: inherit; border: 0; border-bottom: 1px solid var(--brand-line-strong); background: none; color: inherit; }
-:root:root .dash-body .wait .table-wrap { border: 0; border-radius: 0; box-shadow: none; background: none; }
-.wait .data-table { background: none; }
-:root:root .dash-body .wait .data-table :is(thead, tr, th) { background: none; }
-.wait .data-table :is(th, td) { background: none; border: 0; border-bottom: 1px solid var(--brand-line); font-size: var(--fs-md); }
-.wait .data-table th { background: none; color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; }
-.wait .data-table input[type="checkbox"] { inline-size: 24px; block-size: 24px; accent-color: var(--brand-graphite); }
+/* ── القائمة الكاملة (Inbox.jsx): أسطر daily.css بأعمدتها، ومربع التحديد في الهامش فلا يزيح الأعمدة ── */
+.wt { --w-days: 104px; --w-act: 150px; --w-gutter: -54px; --w-tap: 44px; }
+.wt-list > li { grid-template-columns: var(--w-days) minmax(0, 1.1fr) minmax(0, 1fr) var(--w-act); }
+/* السطر كله يفتح بنده، وما فيه من أفعال فوقه */
+.wt-list .dy-n button::after { content: ''; position: absolute; inset: 0; }
+.wt-list > li:hover .dy-n button { color: var(--brand-gold-deep); }
+.wt-list > li :is(.wt-two, .wt-note, .wt-fail) { position: relative; z-index: 1; }
+.wt-pick { position: absolute; z-index: 1; inset-inline-start: var(--w-gutter); inset-block-start: calc(50% - 22px); }
+.wt-pick .dy-pick { justify-content: center; min-width: var(--w-tap); }
+.wt-list > li:has(.wt-note, .wt-fail) .wt-pick { inset-block-start: 14px; }
+.wt-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; padding-inline-start: calc(var(--w-days) + var(--y6)); }
+.wt-note textarea { flex: 1 1 100%; min-width: 0; min-height: 60px; padding: 8px 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; color: var(--brand-ink-text); font: inherit; resize: vertical; }
+.wt-fail { padding-inline-start: calc(var(--w-days) + var(--y6)); }
+.wt-err { padding-top: 12px; color: var(--st-bad); }
+.wt-err .stg-act { margin-inline-start: 12px; }
+.wt-none { display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; padding-top: 30px; color: var(--brand-muted); }
 
-@media (min-width: 821px) {
-  .wait .inbox-list li > .la-link:first-of-type { flex: 0 0 200px; text-align: start; }
-  .wait .inbox-list li > .la-chip { flex: 0 0 176px; }
+/* العمود الجانبي: ما عند غيرك وطلبات التواصل */
+.wt .wt-away:focus-visible { outline: none; }
+.wt .wt-away > h2.dy-h { margin-top: 0; }
+.wt-away .dy-list > li { display: block; min-height: 0; padding: 12px 0; }
+.wt-open { padding: 0; border: 0; background: none; color: var(--brand-ink-text); font: inherit; font-size: var(--fs-body); text-align: start; overflow-wrap: anywhere; }
+.wt-open::after { content: ''; position: absolute; inset: 0; }
+.wt-open:hover { color: var(--brand-gold-deep); }
+.wt .stg-side > section:first-child, .wt-calm .stg-main > section:first-child { margin-top: 0; }
+.wt-calm .stg-main { max-width: 640px; }
+
+@media (max-width: 1240px) {
+  .wt { --w-gutter: -40px; }
+  /* العمود الجانبي يأخذ ثلث العرض: ما المطلوب تحت صاحبه، فلا ينكسر الاسم كلمة كلمة */
+  .wt-list > li { grid-template-columns: var(--w-days) minmax(0, 1fr) auto; row-gap: 0; }
+  .wt-list > li > .dy-d { grid-row: 1 / span 2; }
+  .wt-what { grid-column: 2; grid-row: 2; }
+  .wt-list .dy-a { grid-column: 3; grid-row: 1 / span 2; }
 }
 @media (max-width: 820px) {
-  .wait .inbox-list li > :is(.la-link, .btn-sm) { min-width: var(--h-tap); }
-  /* المتوقف على الهاتف ثلاثة أسطر: من ومنذ متى، ثم سببه وخطوته، ثم دفعته ومن عليه الخطوة */
-  .wait .sc-stuck-table tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 var(--h3); align-items: center; padding: var(--h3) 0; margin: 0; border: 0; border-bottom: 1px solid var(--brand-line); border-radius: 0; background: none; box-shadow: none; }
-  .wait .sc-stuck-table td { display: block; width: auto; min-height: 0; padding: 0; border: 0; text-align: start; grid-column: 2 / -1; }
-  .wait .sc-stuck-table td::before { content: none; }
-  .wait .sc-stuck-table [data-k="owner"]::before { content: 'الخطوة على '; font-size: inherit; color: inherit; }
-  .wait .sc-stuck-table [data-k="pick"] { grid-area: 1 / 1 / span 2; }
-  .wait .sc-stuck-table .inbox-pick { margin-inline: 0; }
-  .wait .sc-stuck-table [data-k="next"] a { display: inline-flex; align-items: center; }
-  /* «الخطوة على» تقول عند من هو، فلا تتكرر مكان المربع */
-  .wait .sc-stuck-table [data-k="pick"]:not(:has(input)) { display: none; }
-  .wait .sc-stuck-table [data-k="who"] { grid-area: 1 / 2; }
-  .wait .sc-stuck-table [data-k="since"] { grid-area: 1 / 3; color: var(--brand-muted); }
-  .wait .sc-stuck-table [data-k="reason"] { grid-row: 2; }
-  .wait .sc-stuck-table :is([data-k="next"], [data-k="cohort"], [data-k="owner"]) { color: var(--brand-muted); font-size: var(--fs-sm); }
+  .wt { --w-days: 66px; }
+  .wt-list > li { grid-template-columns: var(--w-days) minmax(0, 1fr) auto; gap: 0 14px; }
+  .wt-list > li > .dy-d { align-self: start; }
+  .wt-two .stg-act { min-width: var(--w-tap); }
+  .wt-list .wt-two { grid-column: 2 / -1; grid-row: 3; justify-content: flex-start; }
+  /* المربع تحت الأيام في عمودها، بجوار فعلي السطر */
+  .wt-pick, .wt-list > li:has(.wt-note, .wt-fail) .wt-pick { inset: auto; position: relative; grid-column: 1; grid-row: 3; }
+  .wt-pick .dy-pick { justify-content: flex-start; min-width: var(--w-tap); }
+  .wt-note, .wt-fail { padding-inline-start: 0; }
 }

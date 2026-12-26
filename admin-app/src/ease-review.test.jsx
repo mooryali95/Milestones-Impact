@@ -83,6 +83,7 @@ describe('التقييم الختامي بعد حفظ غيرك', () => {
   const other = (value) => { rec = { status: 'draft', adjust: { components: { book: { value, reason: 'زميل' } } } }; };
   it('المسودة القديمة لا تحجب المحفوظ: يظهر، ولا يُحفظ شيء قبل الاختيار', async () => {
     await show(<FinalEvalCard participantId="p1" canWrite />);
+    await click('عدّل');
     await type(cell(), '88'); await show(<i />);
     other('75');
     await show(<FinalEvalCard participantId="p1" canWrite />);
@@ -93,6 +94,7 @@ describe('التقييم الختامي بعد حفظ غيرك', () => {
   });
   it('رد «سبقك غيرك» يعرض ما حُفظ لا ما كُتب', async () => {
     await show(<FinalEvalCard participantId="p1" canWrite />);
+    await click('عدّل');
     await type(cell(), '88');
     net.reply['admin.final-eval-save'] = () => { other('75'); return { success: false, code: 'stale', message: 'سبقك غيرك' }; };
     await click('حفظ مسودة');

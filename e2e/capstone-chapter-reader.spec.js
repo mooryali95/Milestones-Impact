@@ -60,8 +60,8 @@ for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 90
     await page.setViewportSize(vp.size);
     const srv = server();
     await open(page, srv);
-    await expect(page.getByTestId('chips-legend')).toContainText('جديد');
-    await expect(page.getByTestId('read-counter')).toHaveText('قرأت 1 من 3');
+    await expect(page.getByTestId('chips-legend')).toContainText('لم تقرأه');
+    await expect(page.getByTestId('read-counter')).toHaveText('3 من 3 فصول وصلت، قرأت منها واحدًا');
     await expect(page.getByTestId('read-full')).toHaveText('اقرأ الوثيقة كاملة');
     const wide = () => page.evaluate(() => document.documentElement.scrollWidth);
     const before = await wide();
@@ -114,8 +114,11 @@ test('صف بطاقة المبادرة: لا «علّمه مقروءًا» ول�
   srv.secs.unshift({ id: 'm-charter', sub_id: 's-charter', key: 'initiative-charter', title: 'بطاقة المبادرة', icon: '◆', dimension: 'milestone', complete: true, missing: 0, status: 'submitted', updated_at: T1, chapter_note: false });
   await open(page, srv);
   const c = row(page, 'initiative-charter');
-  if (!(await c.locator('details').evaluate((d) => d.open))) await c.locator('summary').click();
-  await expect(c.getByTestId('mark-read')).toHaveCount(0);
+  await c.getByTestId('chapter-read').click();
+  const reader = page.getByTestId('chapter-reader');
+  await expect(reader).toHaveAttribute('data-reading', 'initiative-charter');
+  await expect(reader.getByTestId('mark-read')).toHaveCount(0);
+  await expect(reader.getByTestId('note-edit')).toHaveCount(0);
   await expect(c.getByTestId('note-edit')).toHaveCount(0);
   await expect(row(page, 'problem').getByTestId('note-edit')).toHaveCount(1);
 });
@@ -124,16 +127,19 @@ test('علّمه مقروءًا لا يمسح الملاحظة ويحدّث ال
   const srv = server();
   await open(page, srv);
   const p = row(page, 'problem');
-  await expect(p.getByTestId('chapter-note')).toContainText('ملاحظة الخبير د. منى');
-  await expect(p.getByTestId('chapter-note')).toContainText('وضّح من يتأثر بالمشكلة');
-  await p.getByTestId('mark-read').click();
+  // تغيّر الفصل بعد الملاحظة: السطر يقول ذلك، والقراءة من القارئ والملاحظة فيه بنصها
+  await expect(p.getByTestId('chapter-state')).toHaveText('تغيّر بعد ملاحظة الخبير د. منى');
+  await p.getByTestId('chapter-read').click();
+  const reader = page.getByTestId('chapter-reader');
+  await expect(reader.getByTestId('chapter-note')).toContainText('وضّح من يتأثر بالمشكلة');
+  await reader.getByTestId('mark-read').click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.review-submission')).toMatchObject({ id: 's-problem', status: 'reviewed', mark_read: true });
   expect(srv.calls.find((c) => c.action === 'admin.review-submission').feedback).toBeUndefined();
-  await expect(page.getByTestId('read-counter')).toHaveText('قرأت 2 من 3');
+  await expect(page.getByTestId('read-counter')).toHaveText('3 من 3 فصول وصلت، قرأت منها اثنين');
   await expect(p.getByTestId('chapter-note')).toContainText('وضّح من يتأثر بالمشكلة');
-  await expect(p.getByTestId('mark-read')).toHaveCount(0);
+  await expect(reader.getByTestId('mark-read')).toHaveCount(0);
+  await reader.getByTestId('reader-close').click();
   // تعديل الملاحظة القائمة: كاتبها فوق النص، والحفظ فوقها بتأكيد
-  if (!(await p.locator('details').evaluate((d) => d.open))) await p.locator('summary').click();
   await p.getByTestId('note-edit').click();
   await expect(p.getByTestId('note-meta')).toContainText('ملاحظة الخبير د. منى');
   await expect(p.locator('textarea')).toHaveValue('وضّح من يتأثر بالمشكلة');
@@ -167,7 +173,8 @@ test('«عرض فقط»: يقرأ ويتنقل بلا زر كتابة', async ({
   await expect(reader).toHaveAttribute('data-reading', 'wbs');
   await expect(page.getByTestId('mark-read')).toHaveCount(0);
   await expect(page.getByTestId('note-edit')).toHaveCount(0);
-  await expect(row(page, 'problem').getByTestId('chapter-note')).toContainText('وضّح من يتأثر بالمشكلة');
+  await reader.getByTestId('reader-prev').click();
+  await expect(reader.getByTestId('chapter-note')).toContainText('وضّح من يتأثر بالمشكلة');
 });
 
 test('الفحص المخفق رابط يفتح «الوثيقة» عند فصله، ودليل الشارات مطوي ابتداءً', async ({ page }) => {

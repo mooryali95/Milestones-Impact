@@ -839,10 +839,11 @@ function DailyChart({ daily }) {
               <polyline className="vs-line" points={line} />
             </>
           ) : daily.map((x, i) => (x.small ? null
-            : <rect key={x.day} className="vs-bar" x={xOf(i) - step * 0.38} width={step * 0.76} y={yOf(x.visits)} height={H - yOf(x.visits)} />
+            : <rect key={x.day} className={`vs-bar${i === at ? ' is-on' : ''}`} x={xOf(i) - step * 0.38} width={step * 0.76} y={yOf(x.visits)} height={H - yOf(x.visits)} />
           ))}
-          {daily.map((x, i) => (x.small ? <rect key={`s${x.day}`} className="vs-bar-small" data-small="1" x={xOf(i) - step * 0.38} width={step * 0.76} y={H - STUB} height={STUB}><title>{SMALL_AR}</title></rect> : null))}
-          {cur && <line className="vs-cursor" x1={xOf(at)} x2={xOf(at)} y1="0" y2={H} />}
+          {daily.map((x, i) => (x.small ? <rect key={`s${x.day}`} className={`vs-bar-small${i === at ? ' is-on' : ''}`} data-small="1" x={xOf(i) - step * 0.38} width={step * 0.76} y={H - STUB} height={STUB}><title>{SMALL_AR}</title></rect> : null))}
+          {/* العمود المختار يكفيه لونه، والخط لما لا عمود له: المساحة واليوم الخالي */}
+          {cur && (area || (!cur.small && !cur.visits)) && <line className="vs-cursor" x1={xOf(at)} x2={xOf(at)} y1="0" y2={H} />}
         </svg>
         <div className="vs-axis-x la-muted" aria-hidden="true"><span>{dateOnly(daily[0].day)}</span><span>{dateOnly(daily[n - 1].day)}</span></div>
       </div>

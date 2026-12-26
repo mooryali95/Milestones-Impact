@@ -9,6 +9,7 @@ import { TURN_AR, TURNS } from '../../supabase/functions/leaders-api/journey-map
 import { participantStatusAr } from '../../supabase/functions/leaders-api/labels.js';
 import { daysAr } from '../../supabase/functions/leaders-api/journey.js';
 import { IDLE_DAYS } from '../../supabase/functions/leaders-api/cohort-changes.js';
+import { daysAr as daysAfter, daysSince } from './dates.js';
 
 const DAY = 864e5;
 export const ROSTER_KEYS = ['q', 'view', 'stage', 'state', 'turn', 'needs', 'group', 'seen', 'sort'];
@@ -20,12 +21,12 @@ export { IDLE_DAYS };
 
 const seenAt = (m) => m.last_active_at || m.last_login_at || null;
 const inside = (m) => m.state !== 'out';
-// عروض سريعة: ما يسأل عنه المدير عادة، وعدد كل منها ظاهر على رقاقته
+// عروض سريعة: ما يسأل عنه المدير عادة، وعدد كل منها بجانبه. main: ظاهر كله في السطر، فلا يُطوى تحت «المزيد»
 export const ROSTER_PRESETS = [
-  { key: 'late', label: 'متأخرون', test: (m) => m.state === 'late' },
-  { key: 'mine', label: 'ينتظرونني', test: (m) => (m.turns || []).includes('admin') },
-  { key: 'idle', label: `لم يدخلوا ${IDLE_DAYS} أيام`, test: (m, now) => inside(m) && m.state !== 'finished' && (!seenAt(m) || now - Date.parse(seenAt(m)) > IDLE_DAYS * DAY) },
-  { key: 'missed', label: 'لم يحضروا آخر ورشة', test: (m) => !!m.missed_last },
+  { key: 'late', main: true, label: 'متأخرون', test: (m) => m.state === 'late' },
+  { key: 'mine', main: true, label: 'ينتظرونني', test: (m) => (m.turns || []).includes('admin') },
+  { key: 'idle', main: true, label: `لم يدخلوا ${IDLE_DAYS} أيام`, test: (m, now) => inside(m) && m.state !== 'finished' && (!seenAt(m) || now - Date.parse(seenAt(m)) > IDLE_DAYS * DAY) },
+  { key: 'missed', main: true, label: 'لم يحضروا آخر ورشة', test: (m) => !!m.missed_last },
 ];
 
 /** مراحل الفلتر بترتيب الخريطة: ما يقف عنده أحد أو يسير فيه (مرحلة أو مسار مستمر). الخدمة مؤشر استخدام لا موضع، والموقوفة بلا أحد */
@@ -65,6 +66,32 @@ export const stageAr = (m) => m.stage || (m.state === 'out' ? participantStatusA
 /** الدور بكلمته، وسببه إن عُرف («عليك: تسليم ينتظر المراجعة») */
 export const turnAr = (x) => (!x?.turn ? '' : x.why ? `${TURN_AR[x.turn]}: ${x.why}` : TURN_AR[x.turn]);
 
+// ── أين وصل: سطر الصف كله ──
+const ROW_TURN = { admin: 'عندك الآن', participant: 'بانتظار العضو', expert: 'عند الخبير', schedule: 'بانتظار الموعد', none: 'الدور غير محدد' };
+const agoAr = (n) => (n === 1 ? 'منذ يوم' : `منذ ${daysAfter(n)}`);
+/** المرحلة وما ينقصها في سطر، ثم منذ متى وعلى من الدور. ومن يسير في مرحلتين لكل منهما سطر ما ينقصها.
+ *  acts: للصف فعل «ذكّر»، فلا يُكتب معه أن الدور على العضو */
+export function rowOf(m, { acts = false } = {}) {
+  const stage = stageAr(m);
+  if (m.state === 'out' || m.state === 'finished') return { line: stage, more: [], since: '', turns: [] };
+  const needs = (m.stuck || []).filter((x) => x.needs);
+  const one = (m.stuck || []).length < 2;
+  const turns = [...new Set((m.stuck || []).filter((x) => x.turn && !(acts && x.turn === 'participant' && !x.why)).map((x) => `${ROW_TURN[x.turn]}${x.why ? `: ${x.why}` : ''}`))];
+  const since = m.days == null ? '' : m.days === 0 ? 'منذ اليوم' : agoAr(m.days);
+  return {
+    line: [stage, one && needs[0]?.needs].filter(Boolean).join('، '),
+    more: one ? [] : needs.map((x) => `${x.title}: ${x.needs}`),
+    since: [m.late && STATE_AR.late, since, !turns.length && m.state === 'ontime' && since && 'في الموعد'].filter(Boolean).join('، '), turns,
+  };
+}
+/** آخر دخول كما يُقرأ: اليوم وأمس ومنذ أيام، وما فات عليه شهر بتاريخه */
+export function seenAr(m, fmt, now = Date.now()) {
+  const n = daysSince(seenAt(m), now);
+  if (n == null) return m.state === 'out' ? '' : 'لم يدخل';
+  return n === 0 ? 'اليوم' : n === 1 ? 'أمس' : n <= 30 ? agoAr(n) : fmt(seenAt(m));
+}
+export const wentAr = (m) => (!m.attendance ? '' : m.attendance.total ? `${m.attendance.count} من ${m.attendance.total}` : 'لا جلسات بعد');
+
 // ── الترتيب ──
 /** الترتيب الأول: بترتيب مراحل الخريطة، والمتأخر ثم الأطول مكوثًا أولًا داخل المرحلة، ثم من أتم، ثم من خرج */
 export function rosterOrder(map, rows) {
@@ -85,9 +112,10 @@ export function rosterSorts(map) {
     seen: seenAt,
   };
 }
-// الفرز من قائمة (للجوال حيث لا رؤوس أعمدة)
+// الفرز من قائمة «تصفية»: للهاتف حيث لا رؤوس أعمدة، ولما ليس له عمود (المكوث والدور)
 export const ROSTER_SORTS = [
-  ['', 'ترتيب الرحلة'], ['name', 'الاسم'], ['-days', 'الأطول مكوثًا'], ['-progress', 'الأكثر تقدمًا'], ['progress', 'الأقل تقدمًا'], ['seen', 'الأقدم نشاطًا'], ['-seen', 'الأحدث نشاطًا'],
+  ['', 'ترتيب الرحلة'], ['name', 'الاسم'], ['-days', 'الأطول مكوثًا'], ['days', 'الأقصر مكوثًا'], ['turn', 'على من الدور'], ['-progress', 'الأكثر تقدمًا'], ['progress', 'الأقل تقدمًا'],
+  ['-attendance', 'الأكثر حضورًا'], ['attendance', 'الأقل حضورًا'], ['seen', 'الأقدم نشاطًا'], ['-seen', 'الأحدث نشاطًا'],
 ];
 
 // ── التصدير: تعريف واحد للأعمدة، والزر الموحد يسأل ماذا يُصدَّر ──

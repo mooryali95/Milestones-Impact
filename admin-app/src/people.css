@@ -90,15 +90,6 @@
 .people-body .pt-compact td small { display: inline; margin-inline-start: var(--p1); }
 .people-body .pt-compact .col-now { width: 340px; min-width: 300px; }
 
-/* المحددون: سطر أفعالهم فوق القائمة */
-.people-body .la-bulk { gap: 0 var(--p5); margin: 0; padding: var(--p2) 0; border-radius: 0; border-block: 1px solid var(--brand-copper); background: none; }
-.people-body .la-bulk .btn-sm { min-height: var(--p-tap); padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
-.people-body .la-bulk .btn-sm:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
-.people-body .la-bulk .btn-sm:disabled { color: var(--brand-muted); text-decoration: none; }
-.people-body .la-bulk .btn-sm.pl-main { padding: 0 var(--p5); background: var(--brand-copper); color: rgb(var(--rgb-brand-graphite)); }
-.people-body .la-bulk .btn-sm.pl-quiet { margin-inline-start: auto; color: var(--brand-muted); font-weight: 400; }
-.people-body .la-bulk .filter-select { inline-size: auto; min-block-size: var(--p-tap); border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; color: var(--brand-ink-text); font-size: var(--fs-md); }
-
 .people-body .la-err { padding: var(--p4) 0; border: 0; border-radius: 0; background: none; color: var(--st-bad); font-size: var(--fs-body); }
 .people-body .la-err .btn-sm { min-height: var(--p-tap); margin-inline-start: var(--p4); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-body); font-weight: 600; }
 .people-body .pt-table td .btn-sm.primary { min-height: var(--p-tap); padding: 0 var(--p5); border: 0; border-radius: 0; background: var(--brand-copper); color: rgb(var(--rgb-brand-graphite)); font-size: var(--fs-md); font-weight: 600; }
@@ -142,10 +133,5 @@
   .pl-line { max-width: none; }
   .people-body .pt-table tbody tr:not([data-pid]), .people-body .pt-table tbody tr:not([data-pid]) td { display: block; height: auto; padding: 0; border: 0; }
   .people-body .la-blank { grid-template-columns: minmax(0, 1fr); padding-inline: 0; }
-  /* مقارنة الحسابين: العمودان متساويان بعرض الشاشة ونصهما يلتف، فيُقرأ الثاني كاملًا قبل الاختيار */
-  .people-body .dup-table { table-layout: fixed; inline-size: 100%; }
-  .people-body .dup-table :is(th, td) { padding: var(--p2) var(--p1); overflow-wrap: anywhere; white-space: normal; }
-  .people-body .dup-table th:first-child { inline-size: 22%; }
-  .people-body .dup-table label { display: flex; align-items: center; gap: var(--p2); min-block-size: var(--p-tap); }
   .people-body .pt-table tbody tr[data-pid] td[data-label]::before { content: attr(data-label) ': '; color: var(--brand-muted); font-size: var(--fs-sm); }
 }

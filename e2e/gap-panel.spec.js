@@ -192,15 +192,15 @@ const adminHit = (page, id) => page.waitForFunction((want) => {
   return top > -40 && top < window.innerHeight;
 }, id, { timeout: 15000 });
 
-test('لوحة الفصول: العنوان والشارة ورابط الحقل الناقص الفارغ تفتح «الوثيقة» على موضعها، والمسودة المخفية بلا روابط', async ({ page }) => {
+test('لوحة الفصول: العنوان ورابط الحقل الناقص الفارغ تفتح «الوثيقة» على موضعها، والمسودة المخفية بلا روابط', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await admin(page, SECS, EMPTY_DOC);
   await capTab(page, 'الفصول');
   const row = page.locator('.cps-secs li[data-chapter="options-analysis"]');
   await expect(row.getByTestId('chapter-title-jump')).toBeVisible();
-  // لا عنصر تفاعلي داخل summary (قرار المالك 2026-12-18): القفزتان في رأس الصف بجوار الطي
+  // لا عنصر تفاعلي داخل summary (قرار المالك 2026-12-18)
   await expect(page.locator('.cps-secs summary').locator('button, a, input, select, textarea, [tabindex]')).toHaveCount(0);
-  await expect(row.getByTestId('chapter-head').getByTestId('chapter-state-chip')).toBeVisible();
+  await expect(row.getByTestId('chapter-state')).toHaveText('ينقصه معايير المقارنة وأوزانها');
   await expect(page.locator('.cps-secs li[data-chapter="governance"] .gap-jump')).toHaveCount(0);
   await glShot(page, 'admin-board', true);
   // الحقل المطلوب الفارغ مرسوم في «الوثيقة» على الشاشة سطرًا باسمه «لم يُكتب بعد» بمرساته (empties)، فيقع الرابط عليه لا على بداية الفصل
@@ -216,14 +216,9 @@ test('لوحة الفصول: العنوان والشارة ورابط الحقل
   await page.waitForTimeout(400);
   await glShot(page, 'admin-inspect');
   if (process.env.EA_SHOTS) await page.screenshot({ path: `${process.env.EA_SHOTS}/ea-admin-doc-empty-1440.png` });
-  // الشارة إلى أول حقل ناقص في «الوثيقة» أيضًا
-  await row.getByTestId('chapter-state-chip').click();
-  await adminHit(page, 'sec-options-analysis-criteria');
-  // العنوان في رأس الصف: يقفز إلى بداية الفصل ولا يطوي الصف ولا يفتحه
-  const wasOpen = await row.locator('details').evaluate((e) => e.open);
+  // العنوان يقفز إلى بداية الفصل
   await row.getByTestId('chapter-title-jump').click();
   await page.waitForFunction(() => { const d = document.querySelector('[data-testid="gap-doc-view"] iframe')?.contentDocument; const a = d?.getElementById('ch-options-analysis'); return !!a && (a.nextElementSibling || a).hasAttribute('data-gap-last'); }, null, { timeout: 15000 });
-  expect(await row.locator('details').evaluate((e) => e.open)).toBe(wasOpen);
   // «اقرأ» باقٍ يفتح القارئ
   await row.getByTestId('chapter-read').click();
   await expect(page.getByTestId('chapter-reader')).toBeVisible();

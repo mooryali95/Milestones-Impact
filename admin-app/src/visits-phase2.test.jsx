@@ -41,6 +41,20 @@ const open = async (q, d) => {
 };
 const qs = () => new URLSearchParams(window.location.hash.split('?')[1] || '');
 
+describe('رسم الأيام: اللون المميز لليوم المختار وحده', () => {
+  it('لا يوم مختار أولًا، والسهم يختار يومًا واحدًا ويقول رقمه، والجدول باقٍ', async () => {
+    await open('', ON({ daily: [1, 2, 3, 4].map((n) => ({ day: `2026-12-0${n}`, visits: 10 + n, views: 20 + n })) }));
+    const on = () => host.querySelectorAll('.vs-chart .is-on');
+    expect(host.querySelectorAll('.vs-chart .vs-bar').length).toBeGreaterThan(3);
+    expect(on()).toHaveLength(0);
+    const press = (key) => act(async () => { host.querySelector('.vs-chart svg').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); });
+    await press('ArrowRight'); await press('ArrowRight');
+    expect(on()).toHaveLength(1);
+    expect(host.querySelector('.vs-tip').textContent).toMatch(/زيار/);
+    expect(host.textContent).toContain('عرض كجدول');
+  });
+});
+
 describe('الرقائق من المرشحات المطبقة والمرفوضة', () => {
   it('chipsOf: من d.filters لا من الرابط، والمرفوض «تعذّر تطبيق مرشح»، والفئة الافتراضية بلا رقيقة', () => {
     const d = ON({ filters: { class: 'likely_human', campaign: 'ramadan-2027', path: '/leaders' }, dropped: [{ key: 'country', value: 'sa' }] });

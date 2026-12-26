@@ -181,11 +181,11 @@ describe('المبدئي في بطاقة المستوى والقائمة', () =>
     expect(host.textContent).not.toContain('88');
     expect($('.lc-approve')).toBeNull();
     expect($('a').getAttribute('href')).toBe('#/leaders/proofs/p1');
-    expect($('.la-chip').textContent).toBe('مستوى مبدئي');
+    expect($('.lc-status').textContent).toBe('مستوى مبدئي');
     await click(btn('اعرض النتيجة'));
     expect($('.lc-rows')).toBeTruthy();
     expect($('.lc-approve')).toBeNull(); expect($('.lc-rows select')).toBeNull();
-    expect($('.lc-rows .la-lvl').textContent).toBe('متوسط');
+    expect($('.lc-rows .lc-level').textContent).toBe('متوسط');
   });
   it('بعد القراءة لا طي، وغير المبدئي كما كان', async () => {
     await mount(<LevelCard {...base} prof={prof(true)} personId="p1" />);

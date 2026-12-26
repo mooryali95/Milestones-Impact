@@ -1,0 +1,27 @@
+/* المتوقفون (OverviewBoard.jsx، اعتماد المالك 2026-12-26): أسطر Daily.jsx نفسها بخمسة أعمدة، ونتيجة التذكير بجوار ما أُرسل منه */
+.stk { --k-box: 18px; --k-act: 110px; --k-pull: -13px; --k-dock: 76px; outline: none; }
+.stk-list > li { grid-template-columns: var(--k-box) var(--y-days-w) minmax(0, 1.15fr) minmax(0, 1fr) var(--k-act); }
+.stk-list.is-read > li { grid-template-columns: var(--y-days-w) minmax(0, 1.15fr) minmax(0, 1fr) var(--k-act); }
+/* المربع بمساحة لمس كاملة، والهامش السالب يبقيه في موضعه */
+.stk-pick .dy-pick { justify-content: center; min-width: var(--y-tap); margin-inline: var(--k-pull); }
+.stk-list .stg-act { justify-content: flex-end; min-width: var(--y-tap); }
+.stk-said { display: grid; padding: var(--y3) 0; color: var(--ui-text-graphite); }
+.stk-said p { margin: 0; }
+.stk-said .act-err, .stk-said .act-err .btn-sm { font-size: var(--fs-md); }
+.stk-list .stk-said { grid-column: 3 / -1; padding: 0; }
+/* ما أُرسل من شريط المحددين تظهر نتيجته فوقه مهما طالت القائمة */
+.stk-said.is-dock { position: sticky; z-index: 5; inset-block-end: var(--adm-nav-h, 0px); background: var(--brand-cream-faint); border-top: 1px solid var(--y-rule); }
+body:has(.dy-dock) .stk-said.is-dock { inset-block-end: calc(var(--adm-nav-h, 0px) + var(--k-dock)); }
+.stk-none { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--y4); margin: 0; padding: var(--y5) 0; }
+.stk-more { margin: var(--y3) 0; }
+
+@media (max-width: 820px) {
+  .stk { --k-dock: 68px; --k-days: 52px; }
+  .stk .stk-bar, .stk-bar .dy-pick { column-gap: var(--y2); }
+  .stk-list > li { grid-template-columns: var(--k-box) var(--k-days) minmax(0, 1fr) auto; column-gap: var(--y3); }
+  .stk-list.is-read > li { grid-template-columns: var(--k-days) minmax(0, 1fr) auto; }
+  .stk-days { align-self: start; }
+  .stk-list :is(.stk-pick, .stk-days, .dy-a) { grid-row: 1 / span 2; }
+  .stk-list .stk-why { grid-row: 2; grid-column: 3; }
+  .stk-list.is-read .stk-why { grid-column: 2; }
+}

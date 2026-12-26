@@ -45,15 +45,15 @@ describe('المتوقفون', () => {
   const card = (stuck) => ({ success: true, cohorts: [{ cohort_id: 'c1', name: 'دفعة أ' }, { cohort_id: 'c2', name: 'دفعة ب' }], stuck, stuck_total: stuck.length });
   const screen = () => <StuckScreen canWrite onPerson={() => {}} />;
   beforeEach(() => { window.location.hash = '#/leaders/stuck'; });
-  const all = () => host.querySelector('.inbox-req input');
+  const all = () => host.querySelector('.dy-bar input');
 
   it('تعذّر التذكير يبقى فوق القائمة بمحاولة ثانية بلا تأكيد ثانٍ، والتحديد باقٍ', async () => {
     reply = { 'admin.scorecard': card([S('p1', 'profile'), S('p2', 'profile')]), 'admin.remind-stuck': { success: false, message: 'الخادم مشغول' } };
     await show(screen());
     await click(all());
-    await click(btn('ذكّر المحددين (2)'));
+    await click(host.querySelector('.dy-dock .stg-go'));
     expect(host.querySelector('[role="alert"]').textContent).toContain('لم يُرسل التذكير: الخادم مشغول');
-    expect(host.querySelectorAll('tbody input:checked')).toHaveLength(2);
+    expect(host.querySelectorAll('.dy-list input:checked')).toHaveLength(2);
     reply['admin.remind-stuck'] = { success: true, sent: 2, skipped: {} };
     await click(btn('حاول مرة أخرى'));
     expect(asks).toBe(1);
@@ -65,12 +65,12 @@ describe('المتوقفون', () => {
     const many = Array.from({ length: 60 }, (_, i) => S(`p${i}`, 'profile'));
     reply = { 'admin.scorecard': card([...many, S('x', 'approval', { owner: 'admin', remindable: false })]), 'admin.remind-stuck': (b) => ({ success: true, sent: b.participant_ids.length, skipped: {} }) };
     await show(screen());
-    expect(host.querySelector('.inbox-req .btn-sm')).toBeNull();
+    expect(host.querySelector('.dy-dock')).toBeNull();
     await click(all());
-    expect(host.querySelectorAll('tbody tr')).toHaveLength(61);
-    const x = host.querySelector('tr[data-reason="approval"]');
+    expect(host.querySelectorAll('.dy-list li')).toHaveLength(61);
+    const x = host.querySelector('li[data-reason="approval"]');
     expect(x.querySelector('[data-k="pick"]').textContent).toBe('عند الإدارة');
-    expect(x.querySelector('[data-k="next"] a').getAttribute('href')).toBe('#/leaders/review?kind=approval&item=x');
+    expect(x.querySelector('[data-k="act"] a').getAttribute('href')).toBe('#/leaders/review?kind=approval&item=x');
     await click(btn('ذكّر المحددين (60)'));
     expect(sent('admin.remind-stuck').map((b) => b.participant_ids.length)).toEqual([50, 10]);
     expect(host.querySelector('[role="status"]').textContent).toContain('أُرسل 60');
@@ -81,10 +81,10 @@ describe('المتوقفون', () => {
     await show(screen());
     await type(host.querySelector('select'), 'c2');
     expect(window.location.hash).toBe('#/leaders/stuck?cohort=c2&reason=profile');
-    expect(host.querySelector('table')).toBeNull();
+    expect(host.querySelector('.dy-list')).toBeNull();
     await click(btn('اعرض الكل'));
     expect(window.location.hash).toBe('#/leaders/stuck');
-    expect(host.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(host.querySelectorAll('.dy-list li')).toHaveLength(1);
   });
 });
 
@@ -101,7 +101,8 @@ describe('الرئيسية', () => {
 describe('القائمة الكاملة', () => {
   const Q = (id, name) => ({ kind: 'requirement', kind_ar: 'متطلب للمراجعة', id, title: name, sub: 'خطة', days: 3, to: { tab: 'participants', id } });
   const items = [Q('p1:r', 'سارة'), Q('p2:r', 'عمر'), { kind: 'approval', kind_ar: 'اعتماد مسار', id: 'p3', title: 'خالد', days: 9, late: true, to: { tab: 'participants', id: 'p3' } }];
-  const row = (t) => [...host.querySelectorAll('.inbox-list li')].find((x) => x.textContent.includes(t));
+  const row = (t) => [...host.querySelectorAll('.wt-list li')].find((x) => x.textContent.includes(t));
+  const kinds = () => host.querySelector('select[aria-label="نوع البند"]');
   beforeEach(() => {
     window.location.hash = '#/leaders/waiting';
     box = [{ success: true, items, counts: { requirement: 2, approval: 1 }, total: 3, late: 1 }, () => {}];
@@ -109,25 +110,24 @@ describe('القائمة الكاملة', () => {
   });
   it('النوع باسم سطره في الرئيسية، ويبقى في الرابط ويصل معه إلى المراجعة', async () => {
     await show(<Waiting canWrite />);
-    const kinds = host.querySelector('[aria-label="نوع البند"]');
-    expect(kinds.textContent).toContain('قبول المشاركين 1');
-    await click([...kinds.querySelectorAll('button')].find((b) => b.textContent.startsWith('قبول')));
+    expect(kinds().textContent).toContain('قبول المشاركين (1)');
+    await type(kinds(), 'approval');
     expect(window.location.hash).toBe('#/leaders/waiting?kind=approval');
     await again(<Waiting canWrite />);
-    expect(host.querySelectorAll('.inbox-list li')).toHaveLength(1);
+    expect(host.querySelectorAll('.wt-list li')).toHaveLength(1);
     await click(btn('خالد'));
     expect(new URLSearchParams(window.location.hash.split('?')[1]).get('list')).toBe('kind=approval');
   });
   it('أعداد الأنواع من العرض المختار', async () => {
     window.location.hash = '#/leaders/waiting?view=late';
     await show(<Waiting canWrite />);
-    expect(host.querySelector('[aria-label="نوع البند"]').textContent).toBe('كل الأنواعقبول المشاركين 1');
+    expect(kinds().textContent).toBe('كل الأنواعقبول المشاركين (1)');
   });
   it('زر الاعتماد بعد التحديد، والمتعذر على بنده بسببه ومحاولته تُبقي علم الجماعي', async () => {
     reply['admin.review'] = (b) => (b.participant_id === 'p2' ? { success: false, message: 'انقطع الاتصال' } : { success: true });
     await show(<Waiting canWrite />);
-    expect(host.querySelector('.inbox-req .btn-sm')).toBeNull();
-    await click(host.querySelector('.inbox-req input'));
+    expect(host.querySelector('.dy-dock')).toBeNull();
+    await click(host.querySelector('.dy-bar input'));
     await click(btn('اعتمد 2'));
     expect(row('سارة').querySelector('[role="alert"]')).toBeNull();
     expect(row('عمر').querySelector('[role="alert"]').textContent).toContain('انقطع الاتصال');
@@ -151,6 +151,66 @@ describe('القائمة الكاملة', () => {
     await click(btn('أرسل الإعادة'));
     await again(<Waiting canWrite />);
     expect(host.querySelector('textarea')).toBeNull();
+  });
+});
+
+describe('مشهد القائمة الكاملة وأقسامها', () => {
+  const Q = (kind, id, days, x = {}) => ({ kind, id, title: `قائد ${id}`, sub: '', days, to: { tab: 'participants', id }, ...x });
+  const boxOf = (items, x = {}) => [{ success: true, items, total: items.length, late: items.filter((i) => i.late).length, counts: items.reduce((c, i) => ({ ...c, [i.kind]: (c[i.kind] || 0) + 1 }), {}), ...x }, () => {}];
+  const row = (t) => [...host.querySelectorAll('.wt-list li')].find((x) => x.textContent.includes(t));
+  const items = [Q('model', 'm', 40, { sub: 'نموذج المشكلة' }), Q('erasure', 'e', 26, { soon: true }), Q('approval', 'a', 9, { late: true, sub: 'جهة أ', org: 'جهة أ' }), Q('payment_held', 'p', 2, { late: true, to: { tab: 'payments', id: 'p' } })];
+  beforeEach(() => { window.location.hash = '#/leaders/waiting'; box = boxOf(items); });
+
+  it('المتأخر قسم أول ثم ما في وقته، والذهبي واحد إلى أقدم المتأخر ويعود إلى القائمة', async () => {
+    await show(<Waiting canWrite />);
+    expect([...host.querySelectorAll('.dy-h')].map((h) => h.textContent)).toEqual(['تأخرت 2', 'في وقتها 2']);
+    expect(host.querySelector('.stg-sub').textContent).toBe('اثنان منها تأخرا، وأقدمها منذ 9 أيام');
+    expect(host.querySelectorAll('.stg-go')).toHaveLength(1);
+    expect(host.querySelector('.stg-go').getAttribute('href')).toBe('#/leaders/review?kind=approval&item=a&from=waiting');
+    expect([...host.querySelectorAll('.stg-tabs button')].map((b) => b.textContent)).toEqual(['كلها 4', 'المتأخر 2', 'أكثر من 7 أيام 3']);
+    expect(row('قائد e').textContent).toContain('موعده قريب');
+    expect(row('قائد p').querySelector('.dy-a').textContent).toBe('قرّر');
+    // الجهة مرة واحدة تحت الاسم، ولو أرسلها خادم أقدم في sub وحده
+    expect(row('قائد a').textContent.match(/جهة أ/g)).toHaveLength(1);
+    box = boxOf([Q('approval', 'a', 9, { sub: 'جهة أ' })]);
+    await again(<Waiting canWrite />);
+    expect(row('قائد a').querySelector('.wt-who').textContent).toBe('قائد aجهة أ');
+    await click(host.querySelector('.stg-back'));
+    expect(window.location.hash).toBe('#/leaders/overview');
+  });
+  it('فوق الستين يُقال، والمتأخر لا يحجبه ما هو أقدم منه بلا مهلة', async () => {
+    box = boxOf([...Array.from({ length: 61 }, (_, i) => Q('model', `m${i}`, 90)), Q('sponsor', 'late', 5, { late: true })]);
+    await show(<Waiting canWrite />);
+    expect(host.querySelectorAll('.wt-list li')).toHaveLength(60);
+    expect(row('قائد late')).toBeTruthy();
+    expect(host.textContent).toContain('يُعرض 60 من 62');
+  });
+  it('طلبات التواصل سطر واحد في الجانب، وبلا جانب حين لا شيء فيه', async () => {
+    await show(<Waiting canWrite contacts={1} contactsLate={1} />);
+    const s = host.querySelector('.stg-side');
+    expect(s.textContent).toBe('طلبات التواصلطلبان، واحد تأخر الرد عليهرد الآن');
+    expect(s.querySelector('a').getAttribute('href')).toBe('#/contacts?late=1');
+    await again(<Waiting canWrite />);
+    expect(host.querySelector('.stg-side')).toBeNull();
+  });
+  it('التحميل والتعذر والفارغ: لا يُقال «لا شيء» قبل القراءة ولا مع نوع لم يُقرأ', async () => {
+    box = [null, () => {}];
+    await show(<Waiting canWrite />);
+    expect(host.querySelector('#inbox-h').textContent).toBe('نقرأ ما ينتظرك');
+    const load = vi.fn();
+    box = [{ success: false, message: 'انقطع الاتصال' }, load];
+    await again(<Waiting canWrite />);
+    expect(host.textContent).toContain('انقطع الاتصال');
+    await click(btn('حاول مرة أخرى'));
+    expect(load).toHaveBeenCalled();
+    box = boxOf([], { skipped: ['capstone'] });
+    await again(<Waiting canWrite />);
+    expect(host.querySelector('#inbox-h').textContent).toBe('لا شيء فيما قرأناه');
+    expect(host.textContent).toContain('تعذّرت قراءة: وثائق المبادرات');
+    box = boxOf([]);
+    await again(<Waiting canWrite />);
+    expect(host.querySelector('#inbox-h').textContent).toBe('لا شيء ينتظرك');
+    expect(host.querySelector('.stg-go, .stg-pg')).toBeNull();
   });
 });
 
@@ -227,17 +287,17 @@ describe('الاعتماد الجماعي', () => {
     reply['admin.approve-bulk'] = { success: true, results: [{ id: 'a', ok: true }, { id: 'b', ok: true }], held: plan.held, sample: [] };
     await click(btn('حاول مرة أخرى'));
     expect(sent('admin.approve-bulk').at(-1)).toEqual({ participant_ids: ['a', 'b', 'h'] });
-    expect(host.querySelector('.ba-sum').textContent).toBe('اعتُمد 2. بقي 1 للمراجعة.');
+    expect(host.querySelector('.ba-sum').textContent).toBe('اعتُمد 2، وبقي واحد لمراجعتك');
     expect(btn('حاول مرة أخرى')).toBeUndefined();
   });
   it('تعذّر بعضهم: المحاولة لهم وحدهم، والخلاصة تجمع المحاولتين', async () => {
     reply['admin.approve-bulk'] = (b) => (b.dry_run ? plan : { success: true, results: b.participant_ids.includes('a') ? [{ id: 'a', ok: true }, { id: 'b', full_name: 'ب', ok: false, error: 'مشغول' }] : [{ id: 'b', ok: true }], held: b.participant_ids.includes('a') ? plan.held : [], sample: [] });
     await show(<BulkApprove ids={['a', 'b', 'h']} onClose={closed} onPerson={() => {}} />);
     await click(btn('اعتمد 2'));
-    expect(host.querySelector('.ba-sum').textContent).toBe('اعتُمد 1. تعذّر 1. بقي 1 للمراجعة.');
+    expect(host.querySelector('.ba-sum').textContent).toBe('اعتُمد واحد، وتعذّر واحد، وبقي واحد لمراجعتك');
     await click(btn('حاول مرة أخرى'));
     expect(sent('admin.approve-bulk').at(-1)).toEqual({ participant_ids: ['b'] });
-    expect(host.querySelector('.ba-sum').textContent).toBe('اعتُمد 2. بقي 1 للمراجعة.');
+    expect(host.querySelector('.ba-sum').textContent).toBe('اعتُمد 2، وبقي واحد لمراجعتك');
   });
 });
 
@@ -247,10 +307,10 @@ describe('بطاقة المستوى', () => {
     await show(card(null));
     expect([...host.querySelectorAll('.lc-none')].map((x) => x.textContent)).toEqual(['لم يُقس', 'لم يُقس', 'لم يُقس']);
     expect(host.textContent).not.toMatch(/لا مؤشر|لا قياس|المؤشر/);
-    expect(host.querySelector('.lc-spark')).toBeNull();
+    expect(host.querySelector('.lc-tier')).toBeNull();
     await show(card([{ dimension: 'impact', behavior_pct: 60, skill_pct: null, knowledge_pct: null, evaluation: { composite: 55, level: 'beginner' } }]));
     expect(host.querySelectorAll('.lc-none')).toHaveLength(2);
-    expect(host.querySelectorAll('.lc-spark')).toHaveLength(3);
+    expect([...host.querySelectorAll('.lc-tier')].map((x) => x.getAttribute('aria-label'))).toEqual(['ممارسة 60%', 'مواقف لا قياس', 'معرفة لا قياس']);
   });
 });
 
