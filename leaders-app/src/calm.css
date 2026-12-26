@@ -12,7 +12,7 @@
 .calm-in, .calm-foot { width: 100%; max-width: 640px; margin-inline: auto; padding-inline: var(--c-3); box-sizing: border-box; }
 .calm-in { flex: 1; padding-block: var(--c-3) var(--c-2); }
 .calm:is([data-look="open"], [data-look="end"], [data-look="talk"]) .calm-in { display: flex; flex-direction: column; justify-content: center; }
-.calm-in > * { margin: 0 0 var(--c-2); }
+.calm-in > * { margin: 0 0 var(--c-2); } .calm-in :is(p, label, h1, h2) { text-wrap: pretty; }
 .calm-in h1 { font-size: var(--fs-display); line-height: 1.4; font-weight: 700; }
 .calm-in h2 { font-size: var(--fs-title); line-height: 1.6; font-weight: 700; margin-top: var(--c-3); }
 .calm-in > h2:first-child { margin-top: 0; }
