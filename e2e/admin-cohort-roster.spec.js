@@ -124,7 +124,7 @@ test('التبويب الثالث: صف لكل عضو بمرحلته وسبب ت
   await expect(page).toHaveURL(/#\/leaders\/programs\/c1\?view=follow$/);
   await expect(page.getByRole('tab', { name: /^المشاركون/ })).toHaveAttribute('aria-selected', 'true');
   await expect(rows(page)).toHaveCount(8);
-  await expect(box.getByText('8 عضو')).toBeVisible();
+  await expect(box.getByText('8 أعضاء')).toBeVisible();
   // الأعمدة العشرة كلها داخل إطار الجدول على الحاسوب: لا عمود مقصوص ولا تمرير
   expect(await box.locator('.table-wrap').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   expect(await noOverflow(page)).toBe(true);
@@ -167,7 +167,7 @@ test('البحث بالاسم بتوحيد الحروف، وبالجوال بص�
   await search.fill('اسامه');
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toContainText('أسامة الحربي');
-  await expect(box.getByText('1 من 8 عضو')).toBeVisible();
+  await expect(box.getByText('1 من 8 أعضاء')).toBeVisible();
   await search.fill('0551112233');
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toContainText('سارة العتيبي');
@@ -209,7 +209,7 @@ test('الضغط على مرحلة في الخريطة يفتح «المتابع
   const box = page.getByTestId('cohort-roster');
   await expect(rows(page)).toHaveCount(n);
   await expect(box.locator('.flt-chip', { hasText: 'المراحل: التدريب' })).toBeVisible();
-  await expect(box.getByText(`${n} من 8 عضو`)).toBeVisible();
+  await expect(box.getByText(`${n} من 8 أعضاء`)).toBeVisible();
   // كل مرحلة في الفلتر: صفوفها عدد «هنا الآن» في الخريطة، والمسار المستمر بمن يسير فيه
   const stage = box.getByRole('combobox', { name: 'المراحل' });
   for (const s of map.stages.filter((x) => !x.service && !x.off)) {
