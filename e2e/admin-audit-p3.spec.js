@@ -94,7 +94,7 @@ test.describe('لقطات', () => {
     test(`لقطات الشاشات (${size.width})`, async ({ page }) => {
       for (const [name, hash, ready] of [
         ['org', '#/leaders/orgs/o1', 'هيئة المثال'], ['settings', '#/leaders/settings', 'تقييم 360 للتطوير'], ['book', '#/leaders/book', 'الكتاب الأم'],
-        ['mail', '#/leaders/mailcenter', 'لماذا لم يصل البريد؟'], ['contacts', '#/contacts', 'ريم السالم'],
+        ['mail', '#/leaders/mailcenter', 'رسالة لم تصل إلى أحد؟'], ['contacts', '#/contacts', 'ريم السالم'],
       ]) {
         await setup(page, hash, { size });
         await expect(page.getByText(ready).first()).toBeVisible();
@@ -113,7 +113,7 @@ test.describe('المرحلة 3', () => {
   test('صفحة الجهة: خمسة تبويبات تبدأ بالجاهزية، والأسهم تتنقل، والتبويب في الرابط والجلسة، وكل قسم قائم يُبلغ', async ({ page }) => {
     await setup(page, '#/leaders/orgs/o1');
     const tabs = page.getByRole('tablist', { name: 'أقسام صفحة الجهة' });
-    await expect(tabs.getByRole('tab')).toHaveText(['الجاهزية', 'الرحلة', 'الفريق', 'المشاركون', 'الرعاية']);
+    await expect(tabs.getByRole('tab')).toHaveText([/^الجاهزية/, 'الرحلة', 'الفريق', /^المشاركون/, /^الرعاية/]);
     await expect(tabs.getByRole('tab', { name: 'الجاهزية' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('heading', { name: 'جاهزية الجهة' })).toBeVisible();
     await expect(page.locator('#org-coordinator')).toBeVisible();
@@ -130,7 +130,7 @@ test.describe('المرحلة 3', () => {
     await tabs.getByRole('tab', { name: 'المشاركون' }).click();
     await expect(page.locator('#org-members')).toContainText('سارة الأحمد');
     await expect(page.locator('#org-tracks')).toBeVisible();
-    await expect(page.locator('#org-sources')).toContainText('مصادر الانضمام');
+    await expect(page.locator('#org-sources')).toContainText('كيف وصلوا');
     for (const [t, sels] of [['الفريق', ['#org-team']], ['الرعاية', ['#org-finance', '#org-sponsor-register', '#org-sponsor-codes']]]) {
       await tabs.getByRole('tab', { name: t }).click();
       for (const sel of sels) await expect(page.locator(sel)).toBeVisible();
@@ -159,39 +159,60 @@ test.describe('المرحلة 3', () => {
     await noOverflow(page);
   });
 
-  test('الإعدادات العامة: فهرس ملتصق، والبحث يجد الإعداد باسمه أو شرحه، والرؤية مطوية، والحفظ لكل مجموعة', async ({ page }) => {
+  test('الإعدادات العامة: مجموعة واحدة من فهرس ملتصق، والبحث يجد الإعداد باسمه أو شرحه في كل المجموعات، والرقم يُحفظ وحده', async ({ page }) => {
     const calls = await setup(page, '#/leaders/settings');
+    const saves = () => calls.filter((c) => c.action === 'admin.settings-save');
     const idx = page.getByRole('navigation', { name: 'فهرس الإعدادات' });
-    await expect(idx.getByRole('button', { name: 'تقييم 360 للتطوير' })).toBeVisible();
-    await expect(idx).toHaveCSS('position', 'sticky');
-    // الرؤية مطوية حتى تُفتح
     const vis = page.locator('form[data-group="visibility"]');
-    await expect(vis.locator('details.st-fold')).not.toHaveAttribute('open', '');
+    await expect(idx).toHaveCSS('position', 'sticky');
+    await expect(idx.getByRole('button', { name: 'الميزات قيد البناء' })).toHaveAttribute('aria-current', 'true');
+    await expect(vis).toBeHidden();
     const box = page.getByRole('searchbox', { name: 'ابحث في الإعدادات' });
     await box.fill('مهلة رد الخبير');
     await expect(page.getByLabel('مهلة رد الخبير بالساعات')).toBeVisible();
     await expect(page.locator('form[data-group="feedback360"]')).toBeHidden();
     await expect(idx.getByRole('button', { name: 'طلبات الخبراء' })).toBeVisible();
     await expect(idx.getByRole('button', { name: 'تقييم 360 للتطوير' })).toBeHidden();
-    // الحفظ لمجموعته وحدها
+    // الرقم يُحفظ بمغادرته، والمرسل ما تغيّر وحده
     await page.getByLabel('مهلة رد الخبير بالساعات').fill('72');
-    await page.locator('form[data-group="experts"]').getByRole('button', { name: 'حفظ' }).click();
-    await expect.poll(() => calls.filter((c) => c.action === 'admin.settings-save').at(-1)).toMatchObject({ group: 'experts' });
-    // البحث يفتح مجموعة مطوية تطابقها
+    await page.keyboard.press('Enter');
+    await expect.poll(() => saves().at(-1)).toMatchObject({ group: 'experts', values: { offer_hours: 72 } });
     await box.fill('الرؤية');
     await expect(vis).toBeVisible();
-    await expect(vis.locator('details.st-fold')).toHaveAttribute('open', '');
+    // مفاتيح الرؤية تحت من تخصه
+    await expect(vis.getByRole('heading', { level: 3 }).first()).toBeVisible();
     await box.fill('كلمة لا توجد أبدًا');
     await expect(page.getByText('لا إعداد يطابق «كلمة لا توجد أبدًا».')).toBeVisible();
     await box.fill('');
     await idx.getByRole('button', { name: 'طلبات الخبراء' }).click();
+    await expect(page).toHaveURL(/#\/leaders\/settings\/experts$/);
     await expect(page.getByRole('heading', { name: 'طلبات الخبراء' })).toBeFocused();
     await shot(page, 'settings-index');
+    // زر الرجوع يعيد المجموعة السابقة
+    await page.goBack();
+    await expect(idx.getByRole('button', { name: 'الميزات قيد البناء' })).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('الإعدادات: ما كُتب ولم يُحفظ يبقى عند الانتقال إلى مجموعة أخرى، ويقوله الفهرس', async ({ page }) => {
+    const calls = await setup(page, '#/leaders/settings/blackout');
+    const idx = page.getByRole('navigation', { name: 'فهرس الإعدادات' });
+    const g = page.locator('[data-group="blackout"]');
+    await g.getByRole('button', { name: 'أضف فترة' }).click();
+    await g.getByLabel('اسم الفترة').fill('إجازة');
+    await idx.getByRole('button', { name: 'طلبات الخبراء' }).click();
+    await expect(g).toBeHidden();
+    await expect(idx.getByRole('button', { name: /الأيام المحجوبة/ })).toContainText('لم يُحفظ');
+    await idx.getByRole('button', { name: /الأيام المحجوبة/ }).click();
+    await expect(g.getByLabel('اسم الفترة')).toHaveValue('إجازة');
+    await g.getByRole('button', { name: 'تراجع' }).click();
+    await expect(g).toContainText('لا فترة محجوبة بعد');
+    await expect(idx.getByRole('button', { name: /الأيام المحجوبة/ })).not.toContainText('لم يُحفظ');
+    await expect.poll(() => calls.filter((c) => c.action === 'admin.settings-save').length).toBe(0);
   });
 
   for (const width of [1280, 390]) {
     test(`الأيام المحجوبة (${width}): اقتراح رمضان والعيدين يُعدَّل ثم يُحفظ، ولا يُحفظ ما لم يكتمل`, async ({ page }) => {
-      const calls = await setup(page, '#/leaders/settings', { size: { width, height: 900 } });
+      const calls = await setup(page, '#/leaders/settings/blackout', { size: { width, height: 900 } });
       const g = page.locator('[data-group="blackout"]');
       await expect(g).toContainText('لا فترة محجوبة بعد');
       await g.getByRole('button', { name: 'اقترح رمضان والعيدين' }).click();
@@ -203,11 +224,11 @@ test.describe('المرحلة 3', () => {
       await noOverflow(page);
       if (SHOTS) await g.screenshot({ path: `${SHOTS}/blackout-${width}.png` });
       await g.getByRole('button', { name: 'أضف فترة' }).click();
-      await g.getByRole('button', { name: 'حفظ' }).click();
+      await g.getByRole('button', { name: 'احفظ' }).click();
       await expect(g.getByRole('alert')).toContainText('اكتب اسم كل فترة');
       expect(calls.some((c) => c.action === 'admin.settings-save')).toBe(false);
       await rows.last().getByRole('button', { name: /احذف/ }).click();
-      await g.getByRole('button', { name: 'حفظ' }).click();
+      await g.getByRole('button', { name: 'احفظ' }).click();
       await expect.poll(() => calls.filter((c) => c.action === 'admin.settings-save').at(-1)?.values?.ranges?.length).toBe(n);
     });
   }
@@ -268,17 +289,17 @@ test.describe('المرحلة 3', () => {
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/handbook');
   });
 
-  test('مركز البريد: أربعة تبويبات بروابطها، والقواعد بمجموعات تُطوى وإعداداتها الجاهزة', async ({ page }) => {
+  test('البريد: أربعة تبويبات بروابطها، والقواعد صفحة منه بمجموعات تُطوى وإعداداتها الجاهزة', async ({ page }) => {
     await setup(page, '#/leaders/mailcenter');
-    const tabs = page.getByRole('tablist', { name: 'أقسام مركز البريد' });
-    await expect(tabs.getByRole('tab')).toHaveText(['الحالة والتشخيص', 'أرسل تنبيهًا', 'قواعد التوجيه', 'رحلة البريد']);
-    await expect(tabs.getByRole('tab', { name: 'الحالة والتشخيص' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('heading', { name: 'لماذا لم يصل البريد؟' })).toBeVisible();
+    const tabs = page.getByRole('tablist', { name: 'أقسام البريد' });
+    await expect(tabs.getByRole('tab')).toHaveText(['الحالة', /^لم تصل/, 'رحلة كل رسالة', 'أرسل تنبيهًا']);
+    await expect(tabs.getByRole('tab', { name: 'الحالة' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('heading', { name: 'رسالة لم تصل إلى أحد؟' })).toBeVisible();
     await expect(page.locator('[data-section="routing"]')).toHaveCount(0);
-    await tabs.getByRole('tab', { name: 'قواعد التوجيه' }).click();
+    await page.getByRole('button', { name: 'قواعد التنبيهات' }).click();
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/mailcenter/routing');
     await expect(page.locator('[data-section="routing"]')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'لماذا لم يصل البريد؟' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'رسالة لم تصل إلى أحد؟' })).toHaveCount(0);
     await expect(page.getByRole('radiogroup', { name: 'الإعداد الجاهز' }).getByRole('radio')).toHaveCount(3);
     // الطي بالفئة: يخفي صفوفها ويبقي غيرها
     const sec = page.getByRole('button', { name: /الأمان والخصوصية/ });
@@ -292,19 +313,21 @@ test.describe('المرحلة 3', () => {
     // الرابط المباشر، والأسهم بين التبويبين
     await page.goto(`${BASE}#/leaders/mailcenter/routing`);
     await page.reload();
-    await expect(page.getByRole('tab', { name: 'قواعد التوجيه' })).toHaveAttribute('aria-selected', 'true');
-    await page.getByRole('tab', { name: 'قواعد التوجيه' }).focus();
-    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('[data-section="routing"]')).toBeVisible();
+    await expect(page.getByRole('tab')).toHaveCount(0);
+    await page.getByRole('button', { name: 'البريد', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/mailcenter');
+    await page.getByRole('tab', { name: 'رحلة كل رسالة' }).click();
+    await page.getByRole('tab', { name: 'رحلة كل رسالة' }).press('ArrowLeft');
     await expect(page.getByRole('tab', { name: 'أرسل تنبيهًا' })).toHaveAttribute('aria-selected', 'true');
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/mailcenter/send');
-    await page.getByRole('tab', { name: 'أرسل تنبيهًا' }).press('ArrowRight');
-    await expect(page.getByRole('tab', { name: 'الحالة والتشخيص' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tab', { name: 'أرسل تنبيهًا' }).press('ArrowLeft');
+    await expect(page.getByRole('tab', { name: 'الحالة' })).toHaveAttribute('aria-selected', 'true');
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/mailcenter');
-    // رحلة البريد (طابور القرار، المرحلة ج): تبويب ثالث برابطه، والأسهم تدور إليه
-    await page.getByRole('tab', { name: 'الحالة والتشخيص' }).press('ArrowRight');
-    await expect(page.getByRole('tab', { name: 'رحلة البريد' })).toHaveAttribute('aria-selected', 'true');
-    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/mailcenter/journey');
-    await page.getByRole('tab', { name: 'رحلة البريد' }).press('ArrowLeft');
+    await page.getByRole('tab', { name: 'الحالة' }).press('ArrowLeft');
+    await expect(page.getByRole('tab', { name: /^لم تصل/ })).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/mailcenter/lost');
+    await page.getByRole('tab', { name: /^لم تصل/ }).press('ArrowRight');
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/mailcenter');
     await shot(page, 'mail-tabs');
   });

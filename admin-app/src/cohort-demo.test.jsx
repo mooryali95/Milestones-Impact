@@ -75,8 +75,7 @@ describe('ربط الأفعال في الخادم وفي اللوحة', () => {
     }
   });
   it('البطاقة في ملف الدفعة للكاتب، وزر إعادة الضبط للمدير العام، وروابط الدفعة تحمل معرّفها', () => {
-    const programs = read('admin-app/src/screens/Programs.jsx');
-    expect(programs).toContain('{canWrite && <><h3 className="la-phase">الحساب التجريبي</h3><CohortDemo key={c.id} c={c} canWrite={canWrite} /></>}');
+    expect(read('admin-app/src/screens/CohortPage.jsx')).toContain('{canWrite && <div className="stg-sec"><CohortDemo key={c.id} c={c} canWrite={canWrite} /></div>}');
     const card = read('admin-app/src/screens/CohortDemo.jsx');
     expect(card).toContain("{isSuperAdmin() && s.exists && <button");
     expect(card).toContain("const scope = s?.general ? {} : { cohort_id: c.id };");

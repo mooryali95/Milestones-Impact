@@ -97,7 +97,7 @@ async function admin(page, width, state, { readOnly = false } = {}) {
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
-  await page.locator('.data-table tbody tr', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
+  await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   await expect(page.getByRole('tab', { name: 'الرحلة' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('cj-axis')).toBeVisible();
@@ -220,6 +220,7 @@ for (const width of [1440, 390]) {
 
     // وفي «الحضور والجلسات» من القراءة نفسها
     await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
+    await page.getByRole('button', { name: 'الجلسات الجماعية' }).click();
     const row = page.locator(`#ws-${R}`).locator('tr', { hasText: 'ورشة التفاوض' });
     await expect(row).toContainText('مع د. منى القحطاني');
     await expect(row).toContainText('دفعة نوفمبر');

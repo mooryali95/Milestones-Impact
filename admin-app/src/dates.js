@@ -12,6 +12,10 @@ export const dateTime = (d) => (valid(d) ? new Date(d).toLocaleString(DLOC, { ye
 export const dayMonth = (d) => (valid(d) ? new Date(d).toLocaleDateString(DLOC, { month: 'long', day: 'numeric' }) : '');
 /** يوم بلا وقت مخزّن نصًّا (2026-11-13): يُقرأ بتوقيت UTC فلا ينزاح يومًا */
 export const dateOnly = (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00Z`).toLocaleDateString(DLOC, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }) : '');
+/** 13 نوفمبر: يوم بلا وقت مخزّن نصًّا، وسنته معه حين تكون غير السنة الجارية */
+export const dayOnly = (d, now = new Date()) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00Z`).toLocaleDateString(DLOC, { month: 'long', day: 'numeric', timeZone: 'UTC', ...(String(d).slice(0, 4) !== String(now.getUTCFullYear()) && Math.abs(new Date(d) - now) > 180 * DAY && { year: 'numeric' }) }) : '');
+/** ديسمبر: اسم الشهر وحده (رأس عمود في خط زمني) */
+export const monthName = (d) => new Date(`${String(d).slice(0, 7)}-01T00:00:00Z`).toLocaleDateString(DLOC, { month: 'long', timeZone: 'UTC' });
 /** الخميس، 13 نوفمبر، 2:30 م (موعد جلسة: اليوم أهم من السنة) */
 export const weekTime = (d) => (valid(d) ? new Date(d).toLocaleString(DLOC, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
 /** الأحد، 15 نوفمبر، 9:00 ص بتوقيت الرياض أيًّا كانت منطقة المتصفح (موعد ورشة يُقترح من الخط الزمني، وتأكيد حفظها) */

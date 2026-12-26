@@ -73,7 +73,7 @@ describe('تفضيل الخبير في لوحته', () => {
     // نسخة الإدارة من المعلّقة بعد انتهاء الدفعة بحال admin_route: مطفأ افتراضيًا فبريد مباشر، ومفعّلًا بقناة «التوجيه»
     const end = MAIL_TYPE_INDEX['capstone-end-pending'];
     expect(liveWhen(end, {})).toContain('بريد مباشر إلى بريد التنبيه');
-    expect(liveWhen(end, { dq: { admin_route: true } })).toContain('كما يقرر «التوجيه»: الملخص اليومي');
+    expect(liveWhen(end, { dq: { admin_route: true } })).toContain('كما يقرر «قواعد التنبيهات»: الملخص اليومي');
     for (const t of [dqWhenAr(s), liveWhen(end, {}), ...Object.values(dqModeHints(s))]) expect(t).not.toMatch(/[–—]| - /);
   });
   it('القسم للخبير المفعّل له وحده، ويحفظ بإجراء تفضيلاته نفسه', () => {

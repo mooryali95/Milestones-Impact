@@ -48,12 +48,12 @@ export default function ParticipantAlerts({ alerts, days, ready, onSaved }) {
   };
   const err = (k) => (errors[k] ? <small className="la-err" role="alert">{errors[k]}</small> : null);
   return (
-    <form className="la-card nr-pa" onSubmit={save} aria-labelledby="nr-pa-title" data-section="participant-alerts">
-      <div className="la-row between">
-        <h3 id="nr-pa-title">{DEF.title_ar} <small className="la-muted">· ما يصله وبأي قناة</small></h3>
-        {alerts.updated && <small className="la-muted">آخر تعديل: <bdi>{alerts.updated.by}</bdi> · {dateTime(alerts.updated.at)}</small>}
+    <form className="nr-pa" onSubmit={save} aria-labelledby="nr-pa-title" data-section="participant-alerts">
+      <div className="stg-h">
+        <h2 id="nr-pa-title">{DEF.title_ar}</h2>
+        {alerts.updated && <span className="stg-m">آخر تعديل: <bdi>{alerts.updated.by}</bdi>، {dateTime(alerts.updated.at)}</span>}
       </div>
-      {!alerts.can_edit && <p className="la-muted small" data-super-only>الحفظ للمدير الأعلى والمالك. ترى هنا ما يجري الآن.</p>}
+      {!alerts.can_edit && <p className="stg-m" data-super-only>الحفظ للمدير الأعلى والمالك. ترى هنا ما يجري الآن.</p>}
       <div className="la-table-wrap">
         <table className="la-table nr-alerts">
           <thead><tr><th scope="col">التنبيه</th><th scope="col">القناة</th><th scope="col">بلا بريد في {days} أيام</th></tr></thead>
@@ -65,15 +65,15 @@ export default function ParticipantAlerts({ alerts, days, ready, onSaved }) {
                 const locked = a.allow.length === 1;
                 return (
                   <tr key={a.key} data-alert={a.key} className={now !== a.channel ? 'custom' : ''}>
-                    <th scope="row">{a.label}<small className="la-muted nr-when">{a.when}</small></th>
+                    <th scope="row">{a.label}<small>{a.when}</small></th>
                     <td>
-                      {locked ? <span>{ALERT_CHANNEL_AR[now]} <span className="la-chip nr-lock">لا يمكن إيقافه</span></span> : (
+                      {locked ? <span>{ALERT_CHANNEL_AR[now]} <span className="nr-lock">لا يمكن إيقافه</span></span> : (
                         <select aria-label={`قناة ${a.label}`} value={now} disabled={!canEdit} onChange={(e) => setRow(a.key, e.target.value)}>
                           {a.allow.map((c) => <option key={c} value={c}>{ALERT_CHANNEL_AR[c]}{c === a.channel ? ' (الافتراضي)' : ''}</option>)}
                         </select>
                       )}
                     </td>
-                    <td>{alerts.counts ? alerts.counts[a.key] || 0 : <span className="la-muted">·</span>}</td>
+                    <td>{alerts.counts ? alerts.counts[a.key] || 0 : <span className="stg-m">·</span>}</td>
                   </tr>
                 );
               })}
@@ -82,31 +82,31 @@ export default function ParticipantAlerts({ alerts, days, ready, onSaved }) {
         </table>
       </div>
       {err('rows')}
-      <p className="small" role="status" aria-live="polite" data-added>
-        {added == null ? <span className="la-muted">تعذّر عدّ ما كُتب بلا بريد، فلا يُقدَّر أثر التعديل الآن.</span>
+      <p role="status" aria-live="polite" data-added>
+        {added == null ? <span className="stg-m">تعذّر عدّ ما كُتب بلا بريد، فلا يُقدَّر أثر التعديل الآن.</span>
           : added > 0 ? <>بحسب آخر {days} أيام يضيف هذا التعديل نحو <b>{added}</b> من الرسائل. ما زاد على حصة اليوم ينتظر في الطابور ولا يزاحم رموز الدخول.</>
-            : <span className="la-muted">لا يضيف هذا الإعداد بريدًا على المحفوظ.</span>}
+            : <span className="stg-m">لا يضيف هذا الإعداد بريدًا على المحفوظ.</span>}
       </p>
-      <p className="la-muted small" data-service>تصل بالبريد دائمًا ولا تُضبط هنا: {SERVICE_MAIL.join('، ')}. وللمشارك أن يكتم بريد غير الضروري منها من مركز رسائله.</p>
+      <p className="stg-m" data-service>تصل بالبريد دائمًا ولا تُضبط هنا: {SERVICE_MAIL.join('، ')}. وللمشارك أن يكتم بريد غير الضروري منها من مركز رسائله.</p>
 
-      <h4>حدود التذكير</h4>
+      <h3>حدود التذكير</h3>
       <div className="of-grid">
         <div className="of-field">
           <label className="row"><input type="checkbox" checked={!!v.auto_enabled} disabled={!canEdit} onChange={(e) => set('auto_enabled', e.target.checked)} aria-describedby="nr-pa-auto-h" /> <span className="of-label">{F.auto_enabled.label_ar}</span></label>
-          <small className="la-muted" id="nr-pa-auto-h">{F.auto_enabled.hint_ar}</small>{err('auto_enabled')}
+          <small className="stg-m" id="nr-pa-auto-h">{F.auto_enabled.hint_ar}</small>{err('auto_enabled')}
         </div>
         {NUMS.map((k) => (
           <label key={k} className="of-field"><span className="of-label">{F[k].label_ar}</span>
             <input dir="ltr" inputMode="numeric" value={v[k] ?? ''} disabled={!canEdit} aria-invalid={errors[k] ? 'true' : undefined} onChange={(e) => set(k, e.target.value)} />
-            <small className="la-muted">{F[k].hint_ar}</small>{err(k)}
+            <small className="stg-m">{F[k].hint_ar}</small>{err(k)}
           </label>
         ))}
       </div>
       {errors._ && <p className="la-err" role="alert">{errors._}</p>}
       {canEdit && (
-        <div className="la-row">
-          <button className="btn-sm primary" disabled={busy || !dirty}>{busy ? 'لحظة…' : 'احفظ التنبيهات'}</button>
-          <button type="button" className="btn-sm ghost" disabled={busy || !dirty} onClick={() => { setV(alerts.values); setErrors({}); }}>تراجع</button>
+        <div className="stg-line-acts nr-save">
+          <button className="stg-do" disabled={busy || !dirty}>{busy ? 'لحظة…' : 'احفظ التنبيهات'}</button>
+          <button type="button" className="stg-act quiet" disabled={busy || !dirty} onClick={() => { setV(alerts.values); setErrors({}); }}>تراجع</button>
         </div>
       )}
     </form>

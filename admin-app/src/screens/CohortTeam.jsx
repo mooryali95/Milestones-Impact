@@ -369,11 +369,22 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
   );
 }
 
+// المجموعات تبويبًا في ملف الدفعة: لا نافذة تُغلق حين تتعذر أول قراءة، فيُقال ذلك مع زر الإعادة بدل مؤشر تحميل لا ينتهي.
+// وبعد أن قُرئت (saved) يكفي التنبيه وتبقى المجموعات ظاهرة
+function InlineGroups({ onChanged, ...p }) {
+  const [failed, setFailed] = useState(false);
+  const saved = useRef(false);
+  if (failed) return <p className="la-err" role="alert">تعذّرت قراءة المجموعات <button type="button" className="la-link" onClick={() => setFailed(false)}>أعد المحاولة</button></p>;
+  return <GroupsPanel {...p} onChanged={() => { saved.current = true; onChanged(); }} onFail={() => { if (!saved.current) setFailed(true); }} />;
+}
+
 // initialAdding: يُفتح منتقي المستشار مباشرة (زر «عيّن مستشارًا» في صفحة الجهة)
-export default function CohortTeam({ cohort, canWrite = true, initialTab = 'team', initialAdding = null, onClose }) {
+// inline: محتواها نفسه تبويبًا في ملف الدفعة بلا نافذة ولا Esc؛ يُبلَّغ الملف بكل حفظ (onChange) وبنمط عمل لم يُحفظ (onDirty) فيسأل قبل المغادرة
+export default function CohortTeam({ cohort, canWrite = true, initialTab = 'team', initialAdding = null, inline = false, onChange, onDirty, onClose = () => {} }) {
   const { confirm } = useUI();
   const [tab, setTabNow] = useState(initialTab);
-  const [dirty, setDirty] = useState(false);
+  const [dirty, setDirtyNow] = useState(false);
+  const setDirty = (x) => { setDirtyNow(x); onDirty?.(x); };
   // مغادرة تبويب المجموعات تُسقط نمط عمل لم يُحفظ، فتسأل قبلها كالإغلاق
   const setTab = async (k) => {
     if (k === tab) return;
@@ -381,10 +392,12 @@ export default function CohortTeam({ cohort, canWrite = true, initialTab = 'team
     setDirty(false); setTabNow(k);
   };
   const changed = useRef(false);
-  const onChanged = useCallback(() => { changed.current = true; }, []);
+  const told = useRef(onChange);
+  told.current = onChange;
+  const onChanged = useCallback(() => { changed.current = true; told.current?.(); }, []);
   // نمط عمل لم يُحفظ في تبويب المجموعات: Esc والنقر خارجها و«إغلاق» يسألون قبله
-  const close = useGuardedClose(dirty, () => onClose(changed.current));
-  useEscape(close);
+  const close = useGuardedClose(dirty, () => onClose(changed.current), { back: !inline });
+  useEscape(close, !inline);
   const tabs = useRef([]);
   const keyNav = (e, i) => {
     // الأسهم بين التبويبات (اتجاه من اليمين لليسار: السهم الأيسر للتالي)
@@ -394,23 +407,30 @@ export default function CohortTeam({ cohort, canWrite = true, initialTab = 'team
     const n = (i + step + TABS.length) % TABS.length;
     setTab(TABS[n][0]); tabs.current[n]?.focus();
   };
+  const body = (
+    <>
+      <div className="la-subtabs" role="tablist" aria-label="أقسام الدفعة">
+        {TABS.map(([k, t], i) => (
+          <button key={k} ref={(el) => { tabs.current[i] = el; }} type="button" role="tab" id={`ct-tab-${k}`} aria-selected={tab === k} aria-controls={`ct-panel-${k}`}
+            tabIndex={tab === k ? 0 : -1} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} onKeyDown={(e) => keyNav(e, i)}>{t}</button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`ct-panel-${tab}`} aria-labelledby={`ct-tab-${tab}`} className="stack">
+        {tab === 'team'
+          ? <TeamTab cohortId={cohort.id} canWrite={canWrite} onChanged={onChanged} initialAdding={initialAdding} />
+          : tab === 'panel' ? <CohortPanel cohort={cohort} canWrite={canWrite} onChanged={onChanged} />
+          : inline ? <InlineGroups cohort={cohort} canWrite={canWrite} onDirty={setDirty} onChanged={onChanged} />
+          : <GroupsPanel cohort={cohort} canWrite={canWrite} onDirty={setDirty} onChanged={onChanged} onFail={() => onClose(changed.current)} />}
+      </div>
+    </>
+  );
+  if (inline) return <div className="ct ct-inline" data-testid="cohort-team">{body}</div>;
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="la-form mi-form wide ct" role="dialog" aria-modal="true" aria-label={`الفريق والمجموعات: ${cohort.name}`}>
         <div className="la-row between"><h3>الفريق والمجموعات: «{cohort.name}»</h3>
           <button type="button" className="modal-close" aria-label="إغلاق" onClick={close}>✕</button></div>
-        <div className="la-subtabs" role="tablist" aria-label="أقسام الدفعة">
-          {TABS.map(([k, t], i) => (
-            <button key={k} ref={(el) => { tabs.current[i] = el; }} type="button" role="tab" id={`ct-tab-${k}`} aria-selected={tab === k} aria-controls={`ct-panel-${k}`}
-              tabIndex={tab === k ? 0 : -1} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} onKeyDown={(e) => keyNav(e, i)}>{t}</button>
-          ))}
-        </div>
-        <div role="tabpanel" id={`ct-panel-${tab}`} aria-labelledby={`ct-tab-${tab}`} className="stack">
-          {tab === 'team'
-            ? <TeamTab cohortId={cohort.id} canWrite={canWrite} onChanged={onChanged} initialAdding={initialAdding} />
-            : tab === 'panel' ? <CohortPanel cohort={cohort} canWrite={canWrite} onChanged={onChanged} />
-            : <GroupsPanel cohort={cohort} canWrite={canWrite} onDirty={setDirty} onChanged={onChanged} onFail={() => onClose(changed.current)} />}
-        </div>
+        {body}
         <div className="la-row"><button className="btn-sm ghost" onClick={close}>إغلاق</button></div>
       </div>
     </div>

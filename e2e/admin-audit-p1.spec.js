@@ -129,8 +129,8 @@ test('رابط صفحة المسار (?stage=) يفتح الرحلة على بط
 
 test('جدول الدفعات: فعل أساسي واحد ظاهر لكل صف، والبقية في قائمة ⋯', async ({ page }) => {
   await open(page, '#/leaders/programs');
-  const row = page.locator('.data-table tbody tr', { hasText: 'سفراء 2026' });
-  await expect(row.getByRole('button', { name: 'افتح ملف الدفعة' })).toBeVisible();
+  const row = page.locator('[data-cohort]', { hasText: 'سفراء 2026' });
+  await expect(row.getByRole('button', { name: 'ملف الدفعة «سفراء 2026»' })).toBeVisible();
   await expect(row.getByRole('button', { name: 'تحرير' })).toHaveCount(0);
   await expect(row.getByRole('link')).toHaveCount(0);
   const more = row.getByRole('button', { name: 'إجراءات أخرى للدفعة «سفراء 2026»' });

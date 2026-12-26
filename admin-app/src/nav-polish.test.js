@@ -26,7 +26,7 @@ describe('التنقل والصقل', () => {
   it('الجداول العريضة على الهاتف في حاوية تمرير ظاهرة', () => {
     // الحاوية هي التي تتمرر فيبقى الجدول جدولًا لقارئ الشاشة
     expect(la).toContain(':root[data-mobile-ui="on"] .dash-body .table-wrap { max-width: 100%; overflow-x: auto; }');
-    expect(la).toContain(':root[data-mobile-ui="on"] .dash-body .table-wrap > table:not(.la-matrix, .pt-table) { min-width: max-content; }');
+    expect(la).toContain(':root[data-mobile-ui="on"] .dash-body .table-wrap > table:not(.la-matrix, .pt-table, .cr-table) { min-width: max-content; }');
     expect(la).toContain(':root[data-mobile-ui="on"] .dash-body .la-tscroll { display: block; max-width: 100%; overflow-x: auto; }');
     // لا احتياط يحوّل الجدول نفسه إلى display: block: كل جدول في حاوية (table-wrap.test.js يحرس ذلك)
     expect(la).not.toMatch(/table[^{]*\{[^}]*display: block/);

@@ -265,6 +265,18 @@ export function GroupSessionAdd({ g, onClose }) {
 }
 
 // ── قسم «جلسات جماعية» في «الحضور والجلسات» ──
+// ورقة حضور الجلسة: من بطاقتها ومن «تأكيد الحضور» في «كل الجلسات»
+export function GroupSheet({ g, canWrite, onClose }) {
+  const load = useCallback(async () => {
+    const r = await L('admin.coaching-groups', { id: g.id });
+    const x = r?.success ? r.groups?.[0] : null;
+    return x ? { success: true, session: x, people: x.members } : { success: false, message: r?.message || 'تعذّرت قراءة الجلسة' };
+  }, [g.id]);
+  const save = useCallback((body) => L('admin.coaching-group-mark', { id: g.id, ...body }), [g.id]);
+  return <GroupSessionSheet load={load} save={save} role="admin" canWrite={canWrite} title={g.title}
+    sub={[g.cohort, g.expert ? `مع ${g.expert}` : '', when(g.starts_at)].filter(Boolean).join(' · ')} onClose={onClose} />;
+}
+
 function GroupCard({ g, canWrite, trainers, reload }) {
   const { toast, confirm } = useUI();
   const [open, setOpen] = useState(false);
@@ -272,12 +284,6 @@ function GroupCard({ g, canWrite, trainers, reload }) {
   const [form, setForm] = useState(null);
   const [adding, setAdding] = useState(false);
   const [sending, setSending] = useState('');
-  const load = useCallback(async () => {
-    const r = await L('admin.coaching-groups', { id: g.id });
-    const x = r?.success ? r.groups?.[0] : null;
-    return x ? { success: true, session: x, people: x.members } : { success: false, message: r?.message || 'تعذّرت قراءة الجلسة' };
-  }, [g.id]);
-  const save = useCallback((body) => L('admin.coaching-group-mark', { id: g.id, ...body }), [g.id]);
   const live = g.status === 'scheduled';
   const marked = g.attended + g.no_show > 0;
   const cancel = async () => {
@@ -326,7 +332,7 @@ function GroupCard({ g, canWrite, trainers, reload }) {
     },
   });
   return (
-    <li className={`gs-card${live ? '' : ' off'}`} data-testid="group-card">
+    <li id={`gs-${g.id}`} tabIndex={-1} className={`gs-card${live ? '' : ' off'}`} data-testid="group-card">
       <div className="gs-card-head">
         <div className="gs-card-main">
           <b>{g.title}</b>
@@ -337,9 +343,9 @@ function GroupCard({ g, canWrite, trainers, reload }) {
           {!live && <span className="la-chip">ملغاة</span>}
           {g.awaiting && <span className="la-chip warn">تنتظر تأكيد الحضور</span>}
           {live && <button type="button" className={`btn-sm ${g.awaiting ? 'primary' : 'ghost'}`} onClick={() => setSheet(true)}>ورقة الحضور</button>}
-          {live && canWrite && <button type="button" className="la-link" onClick={edit}>عدّل</button>}
+          {live && canWrite && <button type="button" className="la-link quiet" onClick={edit}>عدّل</button>}
           {live && canWrite && g.can_add && <button type="button" className="la-link" onClick={() => setAdding(true)}>أضف مدعوين</button>}
-          {live && canWrite && !marked && <button type="button" className="la-link" onClick={cancel}>ألغِ الجلسة</button>}
+          {live && canWrite && !marked && <button type="button" className="la-link quiet" onClick={cancel}>ألغِ الجلسة</button>}
           <button type="button" className="la-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'أخفِ المدعوين' : `المدعوون (${g.count})`}</button>
         </div>
       </div>
@@ -365,8 +371,7 @@ function GroupCard({ g, canWrite, trainers, reload }) {
           </div>
         )}
       </>)}
-      {sheet && <GroupSessionSheet load={load} save={save} role="admin" canWrite={canWrite} title={g.title}
-        sub={[g.cohort, g.expert ? `مع ${g.expert}` : '', when(g.starts_at)].filter(Boolean).join(' · ')} onClose={(changed) => { setSheet(false); if (changed) reload(); }} />}
+      {sheet && <GroupSheet g={g} canWrite={canWrite} onClose={(changed) => { setSheet(false); if (changed) reload(); }} />}
       {form && <Form {...form} onClose={(ok) => { setForm(null); if (ok) reload(); }} />}
       {adding && <GroupSessionAdd g={g} onClose={(ok) => { setAdding(false); if (ok) reload(); }} />}
     </li>

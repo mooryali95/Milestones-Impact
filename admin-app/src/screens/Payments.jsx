@@ -140,7 +140,7 @@ function PaySettings({ d, canWrite, reload, onBack }) {
           <label key={k} className="la-check"><input type="checkbox" checked={!!notify[k]} disabled={!canWrite} onChange={(e) => setNotify({ ...notify, [k]: e.target.checked })} /> <span><b>{n.label}</b><br /><small className="la-muted">{n.hint}</small></span></label>
         ))}
       </div>
-      <p className="la-muted small" data-moved="owner">إشعار الإدارة بكل دفعة واسترداد في «التوجيه» بمركز البريد: سطر فوري في Slack ويدخل الملخص اليومي.{s.notify?.owner ? ' والمفتاح القديم مفتوح، فيصل معه بريد حتى يُحفظ صفاهما هناك.' : ''}</p>
+      <p className="la-muted small" data-moved="owner">إشعار الإدارة بكل دفعة واسترداد في «قواعد التنبيهات» بمركز البريد: سطر فوري في Slack ويدخل الملخص اليومي.{s.notify?.owner ? ' والمفتاح القديم مفتوح، فيصل معه بريد حتى يُحفظ صفاهما هناك.' : ''}</p>
         </div>
         {canWrite && <button type="button" className="stg-do" disabled={busy} onClick={() => save(s.enabled)}>احفظ</button>}
       </StagePage>

@@ -126,9 +126,9 @@ async function setup(page, width = 1440, queue = {}, plan = { schedule: {}, upda
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   return Object.assign(calls, { plan, days });
 }
-const openCohort = (page, name = 'دفعة نوفمبر') => page.locator('.data-table tbody tr', { hasText: name }).getByRole('button', { name, exact: true }).click();
+const openCohort = (page, name = 'دفعة نوفمبر') => page.locator('[data-cohort]', { hasText: name }).getByRole('button', { name, exact: true }).click();
 const openJourney = async (page) => {
-  await page.locator('.data-table tbody tr', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
+  await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   return page.getByRole('tabpanel', { name: 'الرحلة' });
 };

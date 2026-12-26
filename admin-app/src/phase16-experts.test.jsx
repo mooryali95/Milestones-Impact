@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// المرحلة 16 من تصور الشاشات الخمس: الخبراء (صف الأرقام، شريط اللجان، التبويبان في الرابط، أعمدة التصدير، وافتراض ExpertMatch)
+// المرحلة 16 من تصور الشاشات الخمس: الخبراء (الرأس وتبويباته، اللجان والتغطية، الرابط، أعمدة التصدير، وافتراض ExpertMatch)، بتصميم 2026-12-24
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
@@ -47,16 +47,26 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
+const tabs = () => [...host.querySelectorAll('[role="tab"]')];
+const tabOn = () => host.querySelector('[role="tab"][aria-selected="true"]').id;
+const button = (t, within = host) => [...within.querySelectorAll('button')].find((b) => b.textContent.trim() === t);
+const click = async (el) => { await act(async () => el.click()); await flush(); };
+const remount = async (el) => { act(() => root.unmount()); root = createRoot(host); await mount(el); };
+const screen = (p = {}) => <Experts canWrite onOpen={() => {}} onPerson={() => {}} {...p} />;
+
 describe('expertTab: التبويب الظاهر', () => {
-  it('الصريح يغلب، ثم رابط «ينتظرني»، ثم الطلبات إن كان فيها ما يحتاج تدخلًا', () => {
-    expect(expertTab({ tab: 'network', reqView: 'attention', attention: 3 })).toBe('network');
-    expect(expertTab({ reqView: 'attention', attention: 0 })).toBe('requests');
-    expect(expertTab({ attention: 2 })).toBe('requests');
-    expect(expertTab({ attention: 0 })).toBe('network');
-    expect(expertTab({ attention: null })).toBeNull();
-    expect(expertTab({ tab: 'bogus', attention: 0 })).toBe('network');
-    expect(expertTab({ attention: null, failed: true })).toBe('requests');
-    expect(expertTab({ tab: 'network', failed: true })).toBe('network');
+  it('الصريح يغلب، ثم رابط إلى طلبات الإسناد، ثم القائمة المختارة، وإلا من يعملون الآن', () => {
+    expect(expertTab({ tab: 'committees', view: 'attention' })).toBe('committees');
+    expect(expertTab({ tab: 'requests' })).toBe('requests');
+    expect(expertTab({ view: 'attention' })).toBe('requests');
+    // رابط بريد الإدارة وتنبيهها حين لا يُوجد خبير
+    expect(expertTab({ view: 'requests' })).toBe('requests');
+    expect(expertTab({ view: 'applied' })).toBe('applied');
+    expect(expertTab({ view: 'all' })).toBe('all');
+    expect(expertTab({})).toBe('active');
+    // روابط الصفحة القديمة: ?tab=network
+    expect(expertTab({ tab: 'network' })).toBe('active');
+    expect(expertTab({ tab: 'bogus', view: 'bogus' })).toBe('active');
   });
   it('attentionCount يعد ما يحتاج تدخلًا وحده', () => {
     expect(attentionCount(HOT)).toBe(1);
@@ -66,95 +76,212 @@ describe('expertTab: التبويب الظاهر', () => {
 });
 
 describe('شاشة الخبراء', () => {
-  it('أربع بطاقات أرقام، واللجان في شريطها لا في صف الأرقام', async () => {
-    await mount(<Experts canWrite onOpen={() => {}} onPerson={() => {}} />);
-    const stats = host.querySelector('.ex-stats');
-    expect(stats.querySelectorAll('.stat-card').length).toBe(4);
-    expect(stats.textContent).not.toContain('لجنة');
-    const bar = host.querySelector('.ex-committees');
-    expect(bar.textContent).toContain('لجنة المحتوى');
-    expect(bar.textContent).toContain('عضو واحد');
-    expect(bar.textContent).toContain('ينقصها مراجع للقياس');
-    expect(bar.querySelectorAll('.st-chip').length).toBe(2);
-    // لا «·» علامةً للغياب
-    expect([...stats.querySelectorAll('.stat-value')].map((x) => x.textContent.trim())).not.toContain('·');
-  });
-
-  it('الساعات المتاحة صفر: «لم تُحدد ساعات متاحة» ورابط يصفّي الشبكة بمن لم تُحدد طاقته', async () => {
-    await mount(<Experts canWrite onOpen={() => {}} onPerson={() => {}} />);
-    const card = [...host.querySelectorAll('.stat-card')].find((c) => c.textContent.includes('ساعات مقدّمة'));
-    expect(card.textContent).toContain('لم تُحدد ساعات متاحة');
-    expect(card.querySelector('[role="meter"]')).toBeNull();
-    await act(async () => card.querySelector('button').click());
-    expect(window.location.hash).toContain('tab=network');
-    expect(window.location.hash).toContain('cap=none');
-    expect(host.querySelectorAll('.ex-table tbody tr').length).toBe(2);
-  });
-
-  it('ساعات متاحة: Meter بمقام صريح', async () => {
-    reply['admin.experts'] = { success: true, experts: [{ ...EXPERTS[0], weekly_hours: 6, stats: { hours: 2, attended: 1, participants: 1 } }], committees: [] };
-    await mount(<Experts canWrite onOpen={() => {}} onPerson={() => {}} />);
-    const m = host.querySelector('.ex-stats [role="meter"]');
-    expect(m.getAttribute('aria-valuetext')).toBe('2 من 6 ساعة');
-  });
-
-  it('التبويب الافتراضي الطلبات حين يحتاج شيء تدخلًا، ولا يُكتب في الرابط؛ والعنوانان بعدديهما', async () => {
-    await mount(<Experts canWrite onOpen={() => {}} onPerson={() => {}} />);
-    const tabs = [...host.querySelectorAll('[role="tab"]')];
-    expect(host.querySelector('[role="tablist"]').className).toContain('la-subtabs');
-    expect(tabs.map((t) => t.textContent)).toEqual(['طلبات الإسناد (1 يحتاج تدخلًا)', 'شبكة الخبراء (2)']);
-    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
-    expect(window.location.hash).not.toContain('tab=');
+  it('الرأس يقول من يعمل وما يحتاج تدخلًا، وفعله الذهبي يفتح طلبات الإسناد', async () => {
+    await mount(screen());
+    expect(host.querySelector('.stg h1, .stg h2').textContent).toBe('خبير واحد يعمل الآن');
+    expect(host.querySelector('.stg').textContent).toContain('طلب إسناد يحتاج تدخلك');
+    expect(tabOn()).toBe('ex-tab-active');
+    expect(host.querySelectorAll('.stg-go').length).toBe(1);
+    await click(host.querySelector('.stg-go'));
+    expect(tabOn()).toBe('ex-tab-requests');
+    expect(window.location.hash).toContain('tab=requests');
     expect(host.querySelector('.xm-board')).not.toBeNull();
-    expect(host.querySelector('.ex-table')).toBeNull();
-    await act(async () => tabs[1].click());
-    expect(window.location.hash).toContain('tab=network');
-    expect(host.querySelector('.ex-table')).not.toBeNull();
+    expect(host.querySelector('.xn-rows')).toBeNull();
+    // ما أنت فيه لا يعرضه الفعل الذهبي: ينتقل إلى ما بعده
+    expect(host.querySelector('.stg-go').textContent).toBe('راجع طلبات الانضمام');
   });
 
-  it('لا شيء يحتاج تدخلًا: الشبكة افتراضيًا', async () => {
+  it('تعذّر طلبات الإسناد يُقال ولا يُقرأ صفرًا', async () => {
+    reply['admin.expert-requests'] = { success: false, message: 'عطل' };
+    await mount(screen());
+    expect(host.querySelector('.stg').textContent).toContain('تعذّرت قراءة طلبات الإسناد');
+    expect(tabs().find((t) => t.id === 'ex-tab-requests').querySelector('b')).toBeNull();
+  });
+
+  it('اللجان بأعضائها وفجواتها، والتغطية بكل دور، ومن لم تُحدد طاقته رابط يصفّي القائمة', async () => {
+    window.location.hash = '#/leaders/experts?tab=committees';
+    await mount(screen());
+    const page = host.querySelector('#ex-panel-committees');
+    for (const t of ['لجنة المحتوى', 'منى', 'ينقصها مراجع للقياس', 'لجنة القياس', 'لا أعضاء بعد', 'من يعمل في كل دور', 'موجّه']) expect(page.textContent).toContain(t);
+    expect(page.textContent.match(/لا أعضاء بعد/g).length).toBe(1);
+    const cap = [...page.querySelectorAll('button')].find((b) => b.textContent.includes('لم تُحدد طاقته'));
+    await click(cap);
+    expect(window.location.hash).toContain('cap=none');
+    expect(tabOn()).toBe('ex-tab-active');
+    expect(host.querySelectorAll('.xn-rows > li').length).toBe(1);
+  });
+
+  it('سطر الخبير: حِمله من طاقته، وما زاد، ومن يخدم الآن، وتقييمه، وما ينتظر قراره', async () => {
+    reply['admin.experts'] = { success: true, serving: 3, committees: [], experts: [
+      { ...EXPERTS[0], weekly_hours: 4, load: { requests: 4, upcoming: 2, people: 3 }, rating: { avg: 4.6, count: 8 } },
+      { ...EXPERTS[0], id: 'e3', full_name: 'هند', weekly_hours: 4, load: null, rating: null }] };
+    reply['admin.expert-backlog'] = { success: true, experts: [{ id: 'e1', name: 'سارة', open: 3, oldest_days: 12, overdue: 2 }] };
+    await mount(screen());
+    const [a, b] = host.querySelectorAll('.xn-rows > li');
+    expect(a.textContent).toContain('6 من 4 ساعات');
+    expect(a.textContent).toContain('فوق طاقته بساعتين');
+    expect(a.querySelector('.is-over')).not.toBeNull();
+    expect(a.textContent).toContain('منذ 12 يومًا');
+    expect(a.textContent).toContain('اثنان تجاوزا المهلة');
+    expect(a.textContent).toContain('4.6');
+    // تعذّر الحِمل لا يُرسم صفرًا
+    expect(b.textContent).toContain('تعذّرت قراءة حِمله');
+    expect(b.querySelector('.xn-bar')).toBeNull();
+    expect(host.querySelector('.stg').textContent).toContain('خبيران يخدمان 3 مشاركين');
+    expect(host.querySelector('.stg').textContent).toContain('خبير واحد فوق طاقته');
+  });
+
+  it('تعذّر ما ينتظر قرار الخبراء يُقال مرة، والقائمة تبقى', async () => {
+    reply['admin.expert-backlog'] = { success: false, message: 'عطل' };
+    await mount(screen());
+    expect(host.querySelectorAll('.xn-rows > li').length).toBe(1);
+    expect(host.querySelector('#ex-panel-active [role="alert"], #ex-panel-active .la-err').textContent).toContain('عطل');
+  });
+
+  // خبير حِمله مقروء ولا شيء ينتظره: الرأس مطمئن بعد قراءة المصادر كلها وحدها
+  const CLEAR = { success: true, serving: 0, committees: [], experts: [{ ...EXPERTS[0], load: { requests: 0, upcoming: 0, people: 0 }, rating: null }] };
+  const head = () => host.querySelector('.stg').textContent;
+  it('«لا شيء يحتاج تدخلك» لا يُقال قبل اكتمال القراءة ولا مع تعذّرها', async () => {
+    reply['admin.experts'] = CLEAR;
     reply['admin.expert-requests'] = { success: true, requests: CALM };
-    await mount(<Experts canWrite onOpen={() => {}} onPerson={() => {}} />);
-    expect(host.querySelector('[role="tab"][aria-selected="true"]').id).toBe('ex-tab-network');
+    reply['admin.expert-backlog'] = { success: true, experts: [] };
+    await mount(screen());
+    expect(head()).toContain('لا شيء يحتاج تدخلك');
+    const cases = [
+      [{ 'admin.expert-requests': () => new Promise(() => {}) }, 'نقرأ ما يحتاج تدخلك'],
+      [{ 'admin.expert-backlog': () => new Promise(() => {}) }, 'نقرأ ما يحتاج تدخلك'],
+      [{ 'admin.expert-backlog': { success: false, message: 'عطل' } }, 'تعذّرت قراءة ما ينتظر الخبراء'],
+      [{ 'admin.experts': { ...CLEAR, serving: null, experts: [{ ...EXPERTS[0], load: null }] } }, 'تعذّرت قراءة حِمل الخبراء'],
+    ];
+    const base = reply;
+    for (const [over, said] of cases) {
+      reply = { ...base, ...over };
+      await remount(screen());
+      expect(head(), said).toContain(said);
+      expect(head(), said).not.toContain('لا شيء يحتاج تدخلك');
+    }
   });
 
-  it('?tab=network صريح يُحترم، و?view=attention يفتح الطلبات ولو كانت فارغة', async () => {
-    window.location.hash = '#/leaders/experts?tab=network';
-    await mount(<Experts canWrite onOpen={() => {}} onPerson={() => {}} />);
-    expect(host.querySelector('[role="tab"][aria-selected="true"]').id).toBe('ex-tab-network');
-    act(() => root.unmount()); root = createRoot(host);
+  it('تعذّر قائمة الخبراء يُبقي التبويبات وطلبات الإسناد ودعوة خبير', async () => {
+    reply['admin.experts'] = { success: false, message: 'عطل' };
+    await mount(screen());
+    expect(head()).toContain('تعذّرت قراءة الخبراء');
+    expect(head()).not.toContain('لا شيء يحتاج تدخلك');
+    expect(tabs().map((t) => t.id.replace('ex-tab-', ''))).toEqual(['active', 'applied', 'requests', 'committees', 'all']);
+    expect(host.querySelector('#ex-panel-active').textContent).toContain('عطل');
+    expect(button('ادعُ خبيرًا')).toBeTruthy();
+    await click(host.querySelector('.stg-go'));
+    expect(host.querySelectorAll('.xm-rows > li').length).toBe(1);
+  });
+
+  it('تعذّر قراءة التقييمات لا يُقرأ «لم يُقيَّم»', async () => {
+    reply['admin.experts'] = CLEAR;
+    await mount(screen());
+    expect(host.querySelector('.xn-rows').textContent).toContain('لم يُقيَّم');
+    reply['admin.experts'] = { ...CLEAR, ratings_failed: true };
+    await remount(screen());
+    expect(host.querySelector('.xn-rows').textContent).toContain('تعذّرت قراءة تقييمه');
+    expect(host.querySelector('.xn-rows').textContent).not.toContain('لم يُقيَّم');
+  });
+
+  it('التبويبات بأعدادها، والقائمة في الرابط، ولكل حالة مكان', async () => {
+    await mount(screen());
+    expect(tabs().map((t) => t.id.replace('ex-tab-', ''))).toEqual(['active', 'applied', 'requests', 'committees', 'all']);
+    expect(tabs().map((t) => t.querySelector('b')?.textContent ?? '')).toEqual(['1', '1', '1', '', '2']);
+    expect(window.location.hash).not.toContain('view=');
+    await click(tabs()[1]);
+    expect(window.location.hash).toContain('view=applied');
+    expect(host.querySelector('.xn-rows').textContent).toContain('خالد');
+    await click(tabs()[4]);
+    expect(host.querySelectorAll('.xn-rows > li').length).toBe(2);
+  });
+
+  it('?view=attention و?view=requests يفتحان الطلبات ولو لم يحتج شيء تدخلًا', async () => {
     reply['admin.expert-requests'] = { success: true, requests: CALM };
     window.location.hash = '#/leaders/experts?view=attention';
-    await mount(<Experts canWrite onOpen={() => {}} onPerson={() => {}} />);
-    expect(host.querySelector('[role="tab"][aria-selected="true"]').id).toBe('ex-tab-requests');
+    await mount(screen());
+    expect(tabOn()).toBe('ex-tab-requests');
     // العرض الصريح فارغ ويبقى: خبر طيب لا قفز
     expect(host.querySelector('.xm-board').textContent).toContain('لا طلب يحتاج تدخلًا الآن');
     expect(host.querySelector('.xm-board [aria-pressed="true"]').textContent).toMatch(/يحتاج تدخلًا/);
+    act(() => root.unmount()); root = createRoot(host); sessionStorage.clear();
+    window.location.hash = '#/leaders/experts?view=requests';
+    await mount(screen());
+    expect(tabOn()).toBe('ex-tab-requests');
   });
 
-  it('لجنة بلا أعضاء: Empty بفعل «أضف عضوًا» يفتح نموذج الخبير واللجنة محددة؛ ومن لا يكتب يرى النص وحده', async () => {
-    await mount(<Experts canWrite onOpen={() => {}} onPerson={() => {}} />);
-    const btn = [...host.querySelectorAll('.ex-committees button')].find((b) => b.textContent === 'أضف عضوًا');
-    expect(btn).toBeTruthy();
-    expect(btn.getAttribute('aria-label')).toBeNull();
-    await act(async () => btn.click());
+  it('من لا يُوجد في القائمة وهو في غيرها: يُقال ويُفتح في «الكل»', async () => {
+    window.location.hash = '#/leaders/experts?q=خالد';
+    await mount(screen());
+    expect(host.querySelector('.xn-rows')).toBeNull();
+    await click(button('اعرض خبيرًا واحدًا في الكل'));
+    expect(tabOn()).toBe('ex-tab-all');
+    expect(host.querySelector('.xn-rows').textContent).toContain('خالد');
+  });
+
+  it('لجنة بلا أعضاء: «أضف عضوًا» يفتح نموذج الخبير واللجنة محددة؛ ومن لا يكتب يرى النص وحده', async () => {
+    window.location.hash = '#/leaders/experts?tab=committees';
+    await mount(screen());
+    const add = [...host.querySelectorAll('button')].filter((b) => b.textContent === 'أضف عضوًا');
+    expect(add.length).toBe(2);
+    await click(add[1]);
     const form = host.querySelector('.ex-form');
     expect(form).not.toBeNull();
-    const on = [...form.querySelectorAll('.ex-tg.on')].map((l) => l.textContent);
-    expect(on.some((t) => t.includes('القياس'))).toBe(true);
-    act(() => root.unmount()); root = createRoot(host);
-    await mount(<Experts canWrite={false} onOpen={() => {}} onPerson={() => {}} />);
-    expect(host.querySelector('.ex-committees').textContent).toContain('لا أعضاء بعد');
-    expect(host.querySelector('.ex-committees').textContent.match(/لا أعضاء بعد/g).length).toBe(1);
-    expect([...host.querySelectorAll('.ex-committees button')].some((b) => b.textContent === 'أضف عضوًا')).toBe(false);
+    expect([...form.querySelectorAll('.ex-tg.on')].some((l) => l.textContent.includes('القياس'))).toBe(true);
+    await remount(screen({ canWrite: false }));
+    expect(host.querySelector('#ex-panel-committees').textContent).toContain('لا أعضاء بعد');
+    expect(button('أضف عضوًا')).toBeUndefined();
+    expect(button('ادعُ خبيرًا')).toBeUndefined();
   });
 
-  it('صفوف الشبكة لا تعرض الجوال، والحالة بـStatusChip', async () => {
-    window.location.hash = '#/leaders/experts?tab=network';
-    await mount(<Experts canWrite onOpen={() => {}} onPerson={() => {}} />);
-    const t = host.querySelector('.ex-table');
+  it('الأسطر لا تعرض الجوال، واسم الخبير زر يفتح ملفه', async () => {
+    const onOpen = vi.fn();
+    window.location.hash = '#/leaders/experts?view=all';
+    await mount(screen({ onOpen }));
+    const t = host.querySelector('.xn-rows');
     expect(t.textContent).not.toContain('0500');
-    expect(t.querySelectorAll('.st-chip[data-status]').length).toBe(2);
+    await click([...t.querySelectorAll('button.stg-open')].find((b) => b.textContent === 'سارة'));
+    expect(onOpen).toHaveBeenCalledWith('e1');
+  });
+});
+
+describe('ملف الخبير', () => {
+  const file = (o = {}) => ({ success: true, expert: { ...EXPERTS[1], updated_at: 'x', ...o }, activity: [], assignments: [], service: { hours: 2, participants: 1, attended: 1, upcoming: 0, reviews: {}, cost: null, recent: [] }, ratings: null });
+  it('من ينتظر قرارك يُفتح على ملفه وفعله الذهبي «اعتماد»، وعدم القبول بجانبه', async () => {
+    reply['admin.expert'] = file();
+    await mount(screen({ expertId: 'e2' }));
+    expect(tabOn()).toBe('xf-tab-file');
+    expect(host.querySelector('.stg-go').textContent).toBe('اعتماد');
+    await click(button('عدم القبول'));
+    expect(calls.find(([a]) => a === 'admin.expert-set-status')[1]).toEqual({ id: 'e2', status: 'rejected' });
+  });
+  it('من يعمل يُفتح على عمله بلا فعل ذهبي، وإيقافه رابط', async () => {
+    reply['admin.expert'] = file({ status: 'active' });
+    await mount(screen({ expertId: 'e2' }));
+    expect(tabOn()).toBe('xf-tab-work');
+    expect(host.querySelector('.stg-go')).toBeNull();
+    for (const t of ['إرسال دعوة', 'إيقاف مؤقت', 'إيقاف']) expect(button(t)).toBeTruthy();
+    expect(host.querySelector('.ex-service').textContent).toContain('لم يُحدَّد سعر الساعة');
+  });
+  it('التنقل بين أقسام الملف لا يمحو ما كُتب في النموذج ولم يُحفظ', async () => {
+    reply['admin.expert'] = file();
+    await mount(screen({ expertId: 'e2' }));
+    const name = () => [...host.querySelectorAll('.ex-form input')].find((i) => i.value.startsWith('خالد'));
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(name(), 'خالد المعدّل');
+      name().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(host.querySelector('#xf-tab-work'));
+    expect(host.querySelector('.ex-form').closest('[hidden]')).not.toBeNull();
+    await click(host.querySelector('#xf-tab-file'));
+    expect(host.querySelector('.ex-form').closest('[hidden]')).toBeNull();
+    expect(name().value).toBe('خالد المعدّل');
+  });
+  it('من لا يكتب: لا فعل', async () => {
+    reply['admin.expert'] = file();
+    await mount(screen({ expertId: 'e2', canWrite: false }));
+    expect(host.querySelector('.stg-go')).toBeNull();
+    expect(button('إرسال دعوة')).toBeUndefined();
   });
 });
 
@@ -164,7 +291,7 @@ describe('RequestsBoard: الافتراض غير الفارغ (ExpertMatch)', ()
     await mount(<RequestsBoard canWrite onPerson={() => {}} />);
     expect(host.querySelector('[aria-pressed="true"]').textContent).toMatch(/^قائمة/);
     expect(host.querySelector('.flt-auto[role="status"]').textContent).toContain('لا شيء يحتاج تدخلك الآن');
-    expect(host.querySelectorAll('tbody tr').length).toBe(1);
+    expect(host.querySelectorAll('.xm-rows > li').length).toBe(1);
     expect(JSON.stringify(sessionStorage)).not.toContain('"view":"live"');
   });
   it('فيه ما يحتاج تدخلًا: يبقى الافتراضي بلا سطر', async () => {
@@ -190,7 +317,7 @@ describe('RequestsBoard: الافتراض غير الفارغ (ExpertMatch)', ()
   it('البيانات المرفوعة من الشاشة لا تُطلب مرة ثانية', async () => {
     await mount(<RequestsBoard canWrite onPerson={() => {}} data={{ success: true, requests: HOT }} onReload={() => {}} />);
     expect(calls.filter(([a]) => a === 'admin.expert-requests').length).toBe(0);
-    expect(host.querySelectorAll('tbody tr').length).toBe(1);
+    expect(host.querySelectorAll('.xm-rows > li').length).toBe(1);
   });
 });
 

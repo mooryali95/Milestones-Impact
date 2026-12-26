@@ -60,9 +60,10 @@ test('الرئيسية: عدد ما ينتظر القرار وأسطره، وا�
   await expect(page.locator('.home-queue li[data-kind="approval"]')).toContainText('سارة الأحمد');
   // أكثر المسارات مشاركين في «التحليل العام»، قسم مستقل في «الأثر» منذ المرحلة 6 من تصور لوحة الإدارة
   await tab(page, 'التحليل العام');
-  await expect(page.locator('.ins-an .stat-value').first()).toHaveText('5');
+  await expect(page.locator('.im-steps li').first()).toContainText('5');
   // عدد من في البرنامج مع أرقامه هنا
-  await expect(page.locator('.ins-an [data-metric="in_program"] .stat-value')).toHaveText('1');
+  await expect(page.locator('[data-metric="in_program"] .im-say')).toContainText('مشارك واحد في البرنامج الآن');
+  await page.getByRole('group', { name: 'أقسام الأثر والتحليل' }).getByRole('button', { name: 'المستويات' }).click();
   await page.getByRole('button', { name: /M1I1L2/ }).click();
   await expect(page.getByRole('heading', { name: 'مسار البداية' })).toBeVisible();
   await expect(page.locator('.la-md b')).toHaveText('مهم');
@@ -85,13 +86,17 @@ test('التحليل في «الرؤية الشاملة»: المستوى الع
   });
   await page.reload();   // الدخول يفتح الرئيسية أصلًا، فيُعاد تحميلها بالرد الجديد
   await tab(page, 'التحليل العام');
-  const an = page.getByRole('region', { name: 'التحليل العام' });
+  const an = page.getByRole('region', { name: 'مسار المشاركين' });
   // البطاقة تعدّ من قائمة «ينتظر قرارك» نفسها (لا متطلبات مرسلة في البيانات) مع النماذج المنتظرة: 0 + 1
-  await expect(an.locator('.stat-card').nth(2).locator('.stat-value')).toHaveText('1');
-  await expect(an.getByRole('heading', { name: 'المستوى العام' })).toBeVisible();
-  await expect(an.getByText('baseline-v2')).toBeVisible();
-  await expect(an.locator('.la-impact td.up')).toHaveText('+15');
-  await expect(an.getByRole('button', { name: 'سفراء' })).toBeVisible();
+  await expect(an.locator('[data-metric="to_review"]')).toContainText('عمل واحد ينتظر المراجعة');
+  await expect(an.getByRole('button', { name: /سفراء/ })).toBeVisible();
+  // قياس الأثر في رأس الصفحة، والمستويات والقياس القبلي في تبويبها
+  await expect(page.locator('.im')).toContainText('55');
+  await expect(page.locator('.im')).toContainText('70');
+  await page.getByRole('group', { name: 'أقسام الأثر والتحليل' }).getByRole('button', { name: 'المستويات' }).click();
+  const lv = page.getByRole('region', { name: 'المستويات' });
+  await expect(lv.getByRole('heading', { name: 'المستوى العام' })).toBeVisible();
+  await expect(lv.getByText('baseline-v2')).toBeVisible();
   await tab(page, 'الرئيسية');
   await expect(page.getByRole('heading', { name: 'المستوى العام' })).toHaveCount(0);
   await page.getByRole('link', { name: 'القائمة الكاملة' }).click();

@@ -1,4 +1,4 @@
-// «رحلة البريد» في مركز البريد (طابور القرار، المرحلة ج): بطاقة لكل نوع بمتى ولمن وطبقته ومفتاحه وعدّ سبعة أيام وعيّنته مع
+// «رحلة البريد» في مركز البريد (طابور القرار، المرحلة ج): سطر لكل نوع بمتى ولمن وطبقته ومفتاحه وعدّ سبعة أيام وعيّنته مع
 // «أرسل نسخة لي»، ورحلة المشارك مرحلةً مرحلة. الرد مبني بالفهرس نفسه الذي يقرؤه الخادم (journeyView)، والخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 import { journeyView, tallyTypes } from '../supabase/functions/leaders-api/mail-catalog.js';
@@ -36,11 +36,11 @@ async function setup(page, { counted = true } = {}) {
   });
   await page.goto(`${BASE}#/leaders/mailcenter/journey`);
   await page.reload();
-  await expect(page.getByRole('tab', { name: 'رحلة البريد' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'رحلة كل رسالة' })).toHaveAttribute('aria-selected', 'true');
   return calls;
 }
 
-test('رحلة البريد: بطاقة لكل نوع بمتى ولمن وطبقته ومفتاحه الحي وعدّ سبعة أيام، والعيّنة و«أرسل نسخة لي»', async ({ page }) => {
+test('رحلة البريد: سطر لكل نوع بمتى ولمن وطبقته ومفتاحه الحي وعدّ سبعة أيام، والعيّنة و«أرسل نسخة لي»', async ({ page }) => {
   const calls = await setup(page);
   const dq = page.locator('[data-type="decision-queue"]');
   await expect(dq.getByRole('heading', { name: /بانتظار قرارك/ })).toBeVisible();
@@ -55,7 +55,7 @@ test('رحلة البريد: بطاقة لكل نوع بمتى ولمن وطبق
   await expect(page.locator('.mj-kpis')).toContainText('8أنواع في طابور القرار');
   await expect(page.locator('.mj-kpis')).toContainText('1نوع لا يُرسل الآن');
   await expect(page.locator('.mj-kpis')).toContainText('1رسالة بلا نوع');
-  await expect(page.locator('.mj-intro h3 small')).toHaveText(/48 نوعًا/);
+  await expect(page.locator('.mj-kpis')).toContainText('48نوعًا');
   // مرشح الجمهور
   await page.getByRole('group', { name: 'الجمهور' }).getByRole('button', { name: 'الخبير' }).click();
   await expect(page.locator('[data-type="payment"]')).toHaveCount(0);
@@ -68,12 +68,12 @@ test('رحلة البريد: بطاقة لكل نوع بمتى ولمن وطبق
   await dq.getByRole('button', { name: 'أرسل نسخة لي' }).click();
   await expect(page.getByText('أُرسلت نسخة تجريبية إلى o@x.com')).toBeVisible();
   expect(calls.find((c) => c.action === 'admin.mail-send-test')?.key).toBe('decision-queue');
-  // المفتاح يُغيَّر في موضعه: «قواعد التوجيه»
-  await dq.getByRole('button', { name: /غيّره من «قواعد التوجيه»/ }).click();
+  // المفتاح يُغيَّر في موضعه: «قواعد التنبيهات»
+  await dq.getByRole('button', { name: /غيّره من «قواعد التنبيهات»/ }).click();
   await expect(page).toHaveURL(/#\/leaders\/mailcenter\/routing$/);
 });
 
-test('رحلة المشارك: المراحل بترتيبها وما يصل كل جمهور فيها، والنقر ينقل إلى بطاقة النوع', async ({ page }) => {
+test('رحلة المشارك: المراحل بترتيبها وما يصل كل جمهور فيها، والنقر ينقل إلى سطر النوع', async ({ page }) => {
   await setup(page);
   await page.getByRole('group', { name: 'العرض' }).getByRole('button', { name: 'رحلة المشارك' }).click();
   const stages = page.locator('.mj-stage');

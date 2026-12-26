@@ -57,7 +57,7 @@ export function registerParts(o) {
     ['inside', s.seat_inside, 'بمقعد'],
     ['exception', s.seat_exception?.total || 0, 'بمقعد استثناءً'],
     ['pending', s.pending_sponsorship, 'رعاية معلّقة'],
-    ['covered', s.covered_elsewhere, 'مغطّون بغير الجهة'],
+    ['covered', s.covered_elsewhere, s.covered_elsewhere === 1 ? 'مغطّى بغير الجهة' : 'مغطّون بغير الجهة'],
     ['rejected', s.rejected_or_revoked, 'مرفوضة أو مسحوبة'],
     ['other', s.other, 'غير مصنّف'],
   ].filter(([, n]) => n > 0).map(([key, n, label]) => ({ key, n, label, href: registerHref(o.id, key) }));

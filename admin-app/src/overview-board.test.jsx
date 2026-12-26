@@ -14,7 +14,7 @@ vi.mock('./leaders.js', async (orig) => ({
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: () => Promise.resolve(true), prompt: () => Promise.resolve('') }) }));
 let phoneOn = false;
 vi.mock('./mobile-ui.js', async (orig) => ({ ...(await orig()), usePhoneUi: () => phoneOn }));
-const { default: StuckScreen, CohortBoard, ExpertBacklog, SCORECARD_HREF } = await import('./screens/OverviewBoard.jsx');
+const { default: StuckScreen, CohortBoard, SCORECARD_HREF } = await import('./screens/OverviewBoard.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let host, root;
@@ -97,23 +97,5 @@ describe('قائمة التعثر والتذكير الجماعي', () => {
     await flush();
     expect(host.querySelectorAll('.sc-stuck-table tbody tr').length).toBe(10);
     expect(host.textContent).toContain('و2 آخرون');
-  });
-});
-
-describe('طابور الخبراء', () => {
-  it('صف لكل خبير بالمنتظر وأقدم بند والمتجاوز، ويختفي فارغًا', async () => {
-    reply['admin.expert-backlog'] = { success: true, experts: [{ id: 'e1', name: 'خبير أ', open: 3, oldest_days: 12, overdue: 2 }] };
-    await act(async () => root.render(<ExpertBacklog />));
-    await flush();
-    const tr = host.querySelector('tr[data-expert="e1"]');
-    expect(tr.textContent).toContain('خبير أ');
-    expect(tr.textContent).toContain('12 يومًا');
-    expect(tr.querySelector('.la-chip.bad').textContent).toBe('2');
-    act(() => root.unmount());
-    root = createRoot(host);
-    reply['admin.expert-backlog'] = { success: true, experts: [] };
-    await act(async () => root.render(<ExpertBacklog />));
-    await flush();
-    expect(host.textContent).toBe('');
   });
 });

@@ -20,7 +20,8 @@ const trace = {
   waiting: [], diagnosis: { tone: 'bad', title: 'الرسالة ارتدّت: عنوانه لا يستقبل منا', advice: 'اطلب منه بريدًا آخر، أو أنشئ له رابط دخول وأرسله بواتساب.' },
 };
 
-async function setup(page, role = 'super_admin', over = {}) {
+// ops: رد صحة البريد. «البريد يعمل» لا يُقال إلا بحكم مقروء، والافتراضي رد بلا حقائق
+async function setup(page, role = 'super_admin', over = {}, view = '', ops = { success: true }) {
   const calls = [];
   await page.route(/functions\/v1\/admin-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
@@ -31,7 +32,7 @@ async function setup(page, role = 'super_admin', over = {}) {
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b);
     const replies = {
-      'admin.mail-center': center(over), 'admin.mail-trace': trace,
+      'admin.mail-center': center(over), 'admin.ops-health': ops, 'admin.mail-trace': trace,
       'admin.mail-queue-body': { success: true, id: 'q1', to: 's@x.com', subject: 'موعد جلستك غدًا', html: '<p>جلستك غدًا 10:00</p>', text: 'جلستك غدًا 10:00', mailto: 'mailto:s%40x.com?subject=x&body=y' },
       'admin.mail-queue-send': { success: true }, 'admin.mail-queue-cancel': { success: true },
       'admin.mail-login-link': { success: true, url: 'https://leaders.example/verify?e=s%40x.com&t=abc', minutes: 15, full_name: 'سارة الأحمد' },
@@ -43,24 +44,25 @@ async function setup(page, role = 'super_admin', over = {}) {
     sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x.com', role_id: r }, ts: Date.now() }));
     localStorage.clear();
   }, role);
-  await page.goto(`${BASE}#/leaders/mailcenter`);
+  await page.goto(`${BASE}#/leaders/mailcenter${view}`);
   await page.reload();
   return calls;
 }
 
 test('الحصة: المتبقي والحالة والمؤشرات وحالة المزوّد', async ({ page }) => {
-  await setup(page);
-  await expect(page.locator('.mc-hero .pay-total')).toHaveText('34');
-  await expect(page.getByText('رسالة باقية من 80 · أُرسل 46')).toBeVisible();
-  await expect(page.locator('.mc-hero')).toContainText('حصة الإشعارات انتهت');
-  await expect(page.getByRole('img', { name: 'أُرسل 46 من 80 اليوم' })).toBeVisible();
+  await setup(page, 'super_admin', {}, '', { success: true, at: new Date().toISOString(), mail: { key: true, cap: 80, sent: 46, codes: { sent: 6, failed: 0, blocked: 0 }, queue: { waiting: 1, oldest_minutes: 5 } }, slack: { configured: true, missing: [], readable: true }, alerts: { email: true, webhook: false } });
+  const head = page.locator('.stg');
+  await expect(head.getByRole('heading', { level: 2 })).toHaveText('البريد يعمل، وبقيت 34 رسالة لرموز الدخول');
+  await expect(head).toContainText('حصة الإشعارات انتهت');
+  await expect(head).toContainText('رسالة تنتظر دورها');
+  await expect(page.getByRole('img', { name: 'البريد في آخر 14 يومًا، واليوم أُرسل 46 من 80' })).toBeVisible();
   await expect(page.getByText('sunkvalue.com', { exact: true })).toBeVisible();
-  await expect(page.getByText(/غير مضبوطة: اضبط بوت سلاك .* أو رابطًا في LEADERS_ALERT_WEBHOOK/)).toBeVisible();
+  await expect(page.getByText(/اضبط بوت سلاك .* أو رابطًا في LEADERS_ALERT_WEBHOOK/)).toBeVisible();
 });
 
 test('لماذا لم يصل البريد: الحكم، وسجل العنوان، ورابط دخول يدوي بعد تأكيد', async ({ page }) => {
   const calls = await setup(page);
-  await page.getByLabel('بريد المشتكي').fill('S@x.com');
+  await page.getByLabel('بريد من لم تصله').fill('S@x.com');
   await page.getByRole('button', { name: 'ابحث', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'الرسالة ارتدّت' })).toBeVisible();
   await expect(page.getByText('ارتدّ: العنوان لا يستقبل')).toBeVisible();
@@ -74,10 +76,10 @@ test('لماذا لم يصل البريد: الحكم، وسجل العنوان�
 });
 
 test('صندوق «لم يُرسل»: النص، وأرسل الآن بعد تأكيد، وأرسلتها بنفسي', async ({ page }) => {
-  const calls = await setup(page);
+  const calls = await setup(page, 'super_admin', {}, '/lost');
   await page.getByRole('button', { name: 'النص', exact: true }).click();
   await expect(page.getByRole('link', { name: 'افتحها في بريدي' })).toHaveAttribute('href', /^mailto:/);
-  await expect(page.locator('iframe.mg-frame')).toHaveAttribute('sandbox', '');
+  await expect(page.locator('iframe.ml-frame')).toHaveAttribute('sandbox', '');
   await page.getByRole('button', { name: 'أرسل الآن' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.mail-queue-send')).toMatchObject({ id: 'q1' });
@@ -88,13 +90,13 @@ test('صندوق «لم يُرسل»: النص، وأرسل الآن بعد تأ
 
 test('المدير غير الأعلى لا يرى زر رابط الدخول، والقارئ بلا أفعال', async ({ page }) => {
   await setup(page, 'admin');
-  await page.getByLabel('بريد المشتكي').fill('s@x.com');
+  await page.getByLabel('بريد من لم تصله').fill('s@x.com');
   await page.getByRole('button', { name: 'ابحث', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'ملفه' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'افتح ملفه' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'أنشئ رابط دخول' })).toHaveCount(0);
   await setup(page, 'viewer');
-  await expect(page.locator('.mc-hero .pay-total')).toHaveText('34');
-  await expect(page.getByLabel('بريد المشتكي')).toHaveCount(0);
+  await expect(page.locator('.stg h2')).toContainText('34');
+  await expect(page.getByLabel('بريد من لم تصله')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'النص', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'أرسل الآن' })).toHaveCount(0);
 });
@@ -105,15 +107,15 @@ test('صندوق «لم يُرسل»: موعد الإرسال المتوقع ل�
       { id: 'q2', created_at: '2026-11-16T05:00:00Z', kind: 'bulk', to_email: 'r@x.com', subject: 'طلب تقدير من سارة', attempts: 0, state: 'waiting', held: true },
       { id: 'q3', created_at: '2026-11-16T04:00:00Z', kind: 'bulk', to_email: 'h@x.com', subject: 'جلستك التدريبية بعد ساعة', attempts: 0, state: 'waiting', eta: '2099-12-20T05:17:00Z', eta_expires: true },
       { id: 'q4', created_at: '2026-11-12T04:00:00Z', kind: 'bulk', to_email: 'o@x.com', subject: 'جلستك التدريبية غدًا', attempts: 0, state: 'stale' },
-    ] });
-  await expect(page.getByRole('columnheader', { name: 'يُتوقع إرساله' })).toBeVisible();
-  const row = (t) => page.locator('tr', { hasText: t }).locator('td[data-eta]');
-  await expect(row('اعتُمد مستواك')).toHaveText('2099-12-20 نحو 08:17');
+    ] }, '/lost');
+  const row = (t) => page.locator('li[data-queue]', { hasText: t }).locator('[data-eta]');
+  await expect(row('اعتُمد مستواك')).toHaveText('يُتوقع إرساله 2099-12-20 نحو 08:17');
   await expect(row('طلب تقدير')).toContainText('ممسَك');
   await expect(row('بعد ساعة')).toContainText('يُترك: يمضي موعده');
-  await expect(row('جلستك التدريبية غدًا')).toHaveText('·');
-  await expect(page.locator('.mc')).toContainText('ينتظر هنا حتى يُرسل');
-  await expect(page.locator('.mc')).not.toContainText('يومين');
+  await expect(row('جلستك التدريبية غدًا')).toHaveText('فات أوانه');
+  const box = page.locator('[data-section="waiting"]');
+  await expect(box).toContainText('ينتظر هنا حتى يُرسل');
+  await expect(box).not.toContainText('يومين');
 });
 
 // من ملف المشارك (تحليل الإدارة 2026-12-23): الرابط يحمل المعرّف لا البريد، والبحث يجري فور الفتح وهو أول الصفحة
@@ -121,21 +123,21 @@ test('«لم يصله بريد؟» من ملف المشارك: يفتح مركز
   const calls = await setup(page);
   await page.goto(`${BASE}#/leaders/overview`);
   await page.goto(`${BASE}#/leaders/mailcenter?who=p1`);
-  await expect(page.locator('.mc-verdict')).toContainText('الرسالة ارتدّت');
+  await expect(page.locator('.ml-verdict')).toContainText('الرسالة ارتدّت');
   await expect.poll(() => calls.find((c) => c.action === 'admin.mail-trace')).toMatchObject({ participant_id: 'p1' });
   await expect(page).not.toHaveURL(/@/);
-  await expect(page.getByLabel('بريد المشتكي')).toHaveValue('s@x.com');
-  // صندوق البحث قبل أرقام الحصة
-  await expect(page.locator('.mc-trace ~ .mc-hero')).toBeVisible();
+  await expect(page.getByLabel('بريد من لم تصله')).toHaveValue('s@x.com');
+  // البحث أول الورقة، قبل تفصيل اليوم
+  await expect(page.locator('.ml-trace ~ .ml-today')).toBeVisible();
 });
 
 test('العناوين المرتدة: من صاحبها وما جرى، و«أعد المحاولة» بعد تأكيد، والمراقب يرى النطاق بلا فعل', async ({ page }) => {
   const items = [
     { id: 41, at: '2026-12-24T08:00:00Z', delivery: 'bounced', subject: 'خطوتك التالية', to_domain: 'x.com', who: { kind: 'participant', id: 'p1', name: 'سارة الأحمد', email: 's@x.com' } },
     { id: 42, at: '2026-12-24T07:00:00Z', delivery: 'complained', subject: null, to_domain: 'y.com', who: null }];
-  const calls = await setup(page, 'super_admin', { bounced: { ready: true, items } });
+  const calls = await setup(page, 'super_admin', { bounced: { ready: true, items } }, '/lost');
   const box = page.locator('[data-section="bounced"]');
-  await expect(box.getByRole('row')).toHaveCount(3);
+  await expect(box.locator('[data-bounced]')).toHaveCount(2);
   await expect(box.locator('[data-bounced="41"]')).toContainText('ارتدّ: العنوان لا يستقبل');
   await expect(box.locator('[data-bounced="42"]')).toContainText('y.com');
   if (process.env.SHOT) await box.screenshot({ path: `${process.env.SHOT}/bounced.png` });
@@ -147,11 +149,11 @@ test('العناوين المرتدة: من صاحبها وما جرى، و«أ�
 });
 
 test('العناوين المرتدة: لا عنوان، وقبل الترحيل، ومفتاح لا يقرأ التسليم', async ({ page }) => {
-  await setup(page, 'super_admin', { bounced: { ready: true, items: [] } });
+  await setup(page, 'super_admin', { bounced: { ready: true, items: [] } }, '/lost');
   await expect(page.locator('[data-section="bounced"]')).toContainText('لا عنوان مرتد');
-  await setup(page, 'super_admin', { bounced: { ready: false, items: [] } });
+  await setup(page, 'super_admin', { bounced: { ready: false, items: [] } }, '/lost');
   await expect(page.locator('[data-section="bounced"]')).toContainText('بعد تطبيق ترحيل');
-  await setup(page, 'super_admin', { bounced: { ready: true, items: [] }, provider: { readable: false, reason: 'للإرسال وحده', domains: [], quota: {}, usage: null } });
+  await setup(page, 'super_admin', { bounced: { ready: true, items: [] }, provider: { readable: false, reason: 'للإرسال وحده', domains: [], quota: {}, usage: null } }, '/lost');
   const box = page.locator('[data-section="bounced"]');
   await expect(box).toContainText('لم تُفعَّل');
   await box.getByText('كيف تُفعَّل؟').click();
@@ -159,7 +161,26 @@ test('العناوين المرتدة: لا عنوان، وقبل الترحيل
   await expect(box.getByText('https://p.supabase.co/functions/v1/leaders-hooks?p=resend')).toBeVisible();
   if (process.env.SHOT) await box.screenshot({ path: `${process.env.SHOT}/hook-off.png` });
   // بعد تفعيل الإشعار الفوري، والمفتاح للإرسال وحده
-  await setup(page, 'super_admin', { bounced: { ready: true, items: [] }, provider: { readable: false, reason: 'للإرسال وحده', domains: [], quota: {}, usage: null }, delivery: { ...HOOK, hook: true, last_at: '2026-12-24T09:00:00Z' } });
+  await setup(page, 'super_admin', { bounced: { ready: true, items: [] }, provider: { readable: false, reason: 'للإرسال وحده', domains: [], quota: {}, usage: null }, delivery: { ...HOOK, hook: true, last_at: '2026-12-24T09:00:00Z' } }, '/lost');
   await expect(box).toContainText('لا عنوان مرتد');
   await expect(box).toContainText('آخر حالة وصلت');
+});
+
+// المشهد يقول ما يحتاج إصلاحًا: المرتد وما تعذّر إرساله، وزره الذهبي يفتح «لم تصل»، ولا يُعد المنتظر دوره منه
+test('لم تصل: العدد في المشهد وتبويبه، وأسبابها في الحالة، والزر يفتحها', async ({ page }) => {
+  const who = { kind: 'participant', id: 'p1', name: 'سارة الأحمد', email: 's@x.com' };
+  await setup(page, 'super_admin', {
+    bounced: { ready: true, items: [{ id: 41, at: '2026-12-24T08:00:00Z', delivery: 'bounced', subject: 'خطوتك التالية', to_domain: 'x.com', who }] },
+    queue: [{ id: 'q1', created_at: '2026-11-14T08:00:00Z', kind: 'notify', to_email: 't@x.com', subject: 'تذكير بالقياس', attempts: 3, state: 'gave_up' },
+      { id: 'q2', created_at: '2026-11-14T08:00:00Z', kind: 'notify', to_email: 'z@x.com', subject: 'موعد جلستك', attempts: 0, state: 'waiting', eta: '2099-12-20T05:17:00Z' }],
+  });
+  await expect(page.locator('.stg')).toContainText('رسالتان لم تصلا، ورسالة تنتظر دورها');
+  const three = page.getByRole('region', { name: 'ما لم يصل' });
+  await expect(three.getByRole('heading', { name: 'تعذّر الإرسال بعد 3 محاولات' })).toBeVisible();
+  await expect(three.getByRole('listitem')).toHaveCount(2);
+  await page.getByRole('button', { name: 'أصلح الاثنتين' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/mailcenter\/lost$/);
+  await expect(page.getByRole('tab', { name: /^لم تصل/ })).toContainText('2');
+  await expect(page.getByRole('button', { name: 'أصلح الاثنتين' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'تعذّر إرسالها' })).toBeVisible();
 });

@@ -135,7 +135,7 @@ for (const [from, to, writes] of [['email', 'totp', true], ['passkey', 'email', 
     await re.getByRole('button', { name: 'تأكيد الدخول' }).click();
     await expect(re).toHaveCount(0);
     // العودة بالعنوان لا بتحميل الصفحة: اللوحة نفسها (المفتاح بالبريد) بلا إعادة تركيب
-    await page.evaluate(() => { window.location.hash = '#/leaders/activities'; });
+    await page.evaluate(() => { window.location.hash = '#/leaders/activities?sub=workshops'; });
     await expect(page.getByText('حضور اليومين التدريبيين')).toBeVisible();
     // نموذج الإنشاء مخفي افتراضيًا (القرار 3) ويُفتح بـ?form=sessions بعد عودة الشاشة
     await page.evaluate(() => { window.location.hash = '#/leaders/activities?form=sessions'; });

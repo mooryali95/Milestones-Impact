@@ -155,14 +155,13 @@ test('ملف المشارك: التدخل في مرحلة يصل إلى الخا
   expect(calls.some((c) => ['complete', 'open', 'skip', ''].includes(c.action))).toBe(false);
 });
 
-test('الجهات: البطاقات ولوحة الجهة ورابط الحملة والتحرير', async ({ page }) => {
+test('الجهات: الأسطر ولوحة الجهة ورابط الحملة والتحرير', async ({ page }) => {
   const calls = await setup(page);
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
-  await expect(page.locator('.la-org b', { hasText: 'وزارة التجربة' })).toBeVisible();
-  await expect(page.getByText('مسارات بانتظار اعتمادك: 1')).toBeVisible();
+  await expect(page.locator('[data-org] .og-open', { hasText: 'وزارة التجربة' })).toBeVisible();
+  await expect(page.getByText('مسار ينتظر اعتمادك')).toBeVisible();
   await page.getByRole('button', { name: 'لوحة الجهة' }).click();
-  await page.getByText('رابط الدعوة والحملات').click();
   await expect(page.getByText('https://leaders.sunkvalue.com/j/wt01')).toBeVisible();
   await page.getByLabel('اسم الحملة').fill('واتساب');
   await page.getByRole('button', { name: 'نسخ رابط الحملة' }).click();

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { cohortHub, hubSummary } from './cohort-hub.js';
 import { orgsReadinessRows } from './today.js';
 import { readinessSummary } from './org-hub.js';
-import { PulseTable } from './screens/CohortPulse.jsx';
+import { CohortColumns } from './screens/ProgramsBoard.jsx';
 import OrgJourney from './screens/OrgJourney.jsx';
 import { cohortSetup, setupMissing } from '../../supabase/functions/leaders-api/cohort-setup.js';
 
@@ -21,10 +21,12 @@ describe('بند الجلسات الذي لم يُقرأ', () => {
     expect(html(setup.filter((x) => !x.unchecked))).toContain('الدفعة مكتملة الإعداد.');
   });
 
-  it('نبض الدفعات: شارة تنبيه بنصها، والمقروءة المكتملة خضراء كما كانت', () => {
-    const row = (readiness) => renderToStaticMarkup(<PulseTable t={{ success: true, pulse: [{ id: 'c1', name: 'دفعة', kind: 'org', waiting: 0, readiness }] }} />);
-    expect(row({ missing: 0, unchecked: 1, summary: hubSummary({ missing: 0, unchecked: 1 }) })).toContain('<span class="la-chip warn">لم تُفحص الجلسات</span>');
-    expect(row({ missing: 0, unchecked: 0, summary: hubSummary({ missing: 0 }) })).toContain('<span class="la-chip ok">مكتملة الإعداد</span>');
+  it('عمود الدفعة: ما لم يُفحص تنبيه بنصه، والمكتملة الجارية بلا سطر، والمكتملة القادمة تُقال', () => {
+    const x = (h) => ({ hub: () => h, orgName: () => 'ج', progName: () => 'ب', versionOf: () => ({ id: 'v', number: 1 }), latestOf: () => null });
+    const row = (h, c = {}) => renderToStaticMarkup(<CohortColumns rows={[{ ...cohort, status: 'running', members: 3, ...c }]} today="2026-12-24" pulse={null} x={x(h)} on={{}} menu={() => []} />);
+    expect(row({ missing: 0, unchecked: 1 })).toContain('<small class="pg-warn">لم تُفحص الجلسات</small>');
+    expect(row({ missing: 0, unchecked: 0 })).not.toContain('pg-warn');
+    expect(row({ missing: 0, unchecked: 0 }, { starts_on: '2027-01-10' })).toContain('مكتملة الإعداد');
   });
 
   it('سطر الجهة في صحة المنصة، وملف الدفعة: غير مفحوصة لا جاهزة', () => {

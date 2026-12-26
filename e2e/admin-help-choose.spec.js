@@ -23,7 +23,8 @@ const LIST = {
 for (const width of [1440, 390]) {
   test(`برنامج جديد: التوصية بسببها تملأ القالب والعدد ولا تُنشئ شيئًا (${width})`, async ({ page }) => {
     const st = await boardScene(page, { hash: '#/leaders/programs', width });
-    await page.getByRole('button', { name: '+ برنامج جديد' }).click();
+    if (width < 820) await page.getByRole('button', { name: 'المزيد' }).click();
+    await page.getByRole('button', { name: 'برنامج جديد', exact: true }).click();
     const dlg = page.getByTestId('new-program');
     await dlg.locator('#np-name').fill('قادة الأثر');
     const help = dlg.getByTestId('help-choose');
@@ -63,7 +64,7 @@ for (const width of [1440, 390]) {
 
   test(`معالج الدفعة: يوصي ببرنامج قائم، ويقول ما يبقى بعد الإنشاء (${width})`, async ({ page }) => {
     const st = await boardScene(page, { hash: '#/leaders/programs', width, extra: { 'admin.programs': LIST } });
-    await page.getByRole('button', { name: '+ دفعة جديدة' }).first().click();
+    await page.getByRole('button', { name: 'أنشئ دفعة', exact: true }).click();
     const wiz = page.getByRole('dialog', { name: 'دفعة جديدة' });
     // زر الاختيار بجانب نصه في سطره الأول، لا في وسط السطر فوقه
     const org = wiz.locator('.wiz-choice').first();

@@ -42,31 +42,39 @@ async function admin(page) {
   return calls;
 }
 
-test('شبكة الخبراء: المؤشرات والفلترة ثم اعتماد طلب انضمام', async ({ page }) => {
+test('الخبراء: الرأس والقوائم والفلترة ثم اعتماد طلب انضمام', async ({ page }) => {
   await page.setViewportSize({ width: 1360, height: 1000 });
   const calls = await admin(page);
-  // المرحلة 16: في الطلبات ما يحتاج تدخلًا فيُفتح تبويبها افتراضيًا، والشبكة تبويب ثانٍ في الرابط
-  await expect(page.getByRole('tab', { name: /طلبات الإسناد \(1 يحتاج تدخلًا\)/ })).toHaveAttribute('aria-selected', 'true');
-  // شريط اللجان تحت الأرقام: العدد والاكتمال والفجوات، واللجنة الفارغة بفعل واحد
-  const bar = page.getByRole('region', { name: 'اللجان' });
-  await expect(bar).toContainText('عضو واحد');
-  await expect(bar).toContainText('ينقصها مراجع لإطار القياس');
-  await expect(bar.getByRole('button', { name: 'أضف عضوًا' })).toBeVisible();
+  // تُفتح الصفحة على من يعملون، والرأس يقول ما يحتاج تدخلًا وفعله الذهبي يفتحه
+  await expect(page.getByRole('tab', { name: /^يعملون الآن/ })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: 'راجع طلبات الإسناد' }).click();
+  await expect(page).toHaveURL(/tab=requests/);
+  await expect(page.locator('.xm-board')).toBeVisible();
+  // اللجان: الأعضاء والفجوات، واللجنة الفارغة بفعل واحد
+  await page.getByRole('tab', { name: 'اللجان والتغطية' }).click();
+  const com = page.getByRole('tabpanel');
+  await expect(com).toContainText('ينقصها مراجع لإطار القياس');
+  await expect(com).toContainText('لا أعضاء بعد');
+  await expect(com.getByRole('button', { name: 'أضف عضوًا' })).toHaveCount(2);
   if (SHOT) await page.locator('.ex').screenshot({ path: `${SHOT}/experts-top.png` });
-  await page.getByRole('tab', { name: /شبكة الخبراء/ }).click();
-  await expect(page).toHaveURL(/tab=network/);
-  const rows = page.locator('.ex-table tbody tr');
+  const rows = page.locator('.xn-rows > li');
+  await page.getByRole('tab', { name: /^الكل/ }).click();
   await expect(rows).toHaveCount(2);
-  await page.getByRole('button', { name: /طلبات بانتظار المراجعة/ }).click();
-  await expect(rows).toHaveCount(1);
-  await page.getByRole('button', { name: /طلبات بانتظار المراجعة/ }).click();
   await page.getByRole('combobox', { name: 'الأدوار' }).selectOption('coach');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('د. سارة الحربي');
   if (SHOT) await page.locator('.ex').screenshot({ path: `${SHOT}/experts.png` });
-  await page.locator('.la-card', { hasText: 'شبكة الخبراء' }).getByRole('button', { name: 'مسح الكل' }).click();
-  await page.getByText('خالد العتيبي').click();
+  // المسح للفلاتر، والقائمة المفتوحة تبقى
+  await page.getByRole('button', { name: 'امسح الكل' }).click();
+  await expect(rows).toHaveCount(2);
+  await page.getByRole('tab', { name: /طلبات الانضمام/ }).click();
+  await expect(page).toHaveURL(/view=applied/);
+  await expect(rows).toHaveCount(1);
+  await page.getByRole('button', { name: 'خالد العتيبي' }).click();
   await expect(page.getByRole('heading', { name: 'خالد العتيبي' })).toBeVisible();
+  // طلب الانضمام يُفتح على ملفه، وعمله وتقييمه في تبويبهما
+  await expect(page.locator('.ex-form')).toBeVisible();
+  await page.getByRole('tab', { name: 'عمله' }).click();
   await expect(page.locator('.ex-service')).toContainText('2.5');
   await expect(page.locator('.ex-service')).toContainText('750 ريال');
   await expect(page.locator('.ex-ratings')).toContainText('لا يراه المشارك');
@@ -78,20 +86,17 @@ test('شبكة الخبراء: المؤشرات والفلترة ثم اعتما
 });
 
 // التدقيق 2026-11-11 (admin-eval-13): صف الخبير كان يُفتح بالفأرة وحدها، فلا طريق بلوحة المفاتيح لملف الخبير
-test('شبكة الخبراء: صف الخبير يبلغه التبويب ويُفتح بـEnter', async ({ page }) => {
+test('الخبراء: سطر الخبير يبلغه التبويب ويُفتح بـEnter', async ({ page }) => {
   await admin(page);
-  await page.getByRole('tab', { name: /شبكة الخبراء/ }).click();
-  const row = page.locator('.ex-table tbody tr').filter({ hasText: 'خالد العتيبي' });
-  await expect(row).toHaveAttribute('tabindex', '0');
-  await row.focus();
+  await page.getByRole('tab', { name: /طلبات الانضمام/ }).click();
+  await page.getByRole('button', { name: 'خالد العتيبي' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'خالد العتيبي' })).toBeVisible();
 });
 
 test('إضافة خبير بدعوة، والسعر حقل إداري', async ({ page }) => {
   const calls = await admin(page);
-  await page.getByRole('tab', { name: /شبكة الخبراء/ }).click();
-  await page.getByRole('button', { name: '+ خبير' }).click();
+  await page.getByRole('button', { name: 'ادعُ خبيرًا' }).click();
   await page.getByLabel('الاسم *').fill('منى القحطاني');
   await page.getByLabel('البريد *').fill('m@x.com');
   await page.locator('.ex-tg', { hasText: 'موجّه' }).click();
@@ -133,14 +138,15 @@ test('انضم كخبير: التحقق ثم الإرسال', async ({ page }) =
 
 test('طلبات الإسناد: «يحتاج تدخلًا» افتراضيًا، ثم القائمة بحالاتها، وإعادة المحاولة لطلب بلا خبير', async ({ page }) => {
   const calls = await admin(page);
+  await page.getByRole('tab', { name: /طلبات الإسناد/ }).click();
   const board = page.locator('.xm-board');
   // الافتراضي «يحتاج تدخلًا»: الطلب بلا خبير وحده، وكان العرض القديم «قائمة» يخفيه
   await expect(board.getByRole('button', { name: /يحتاج تدخلًا/ })).toHaveAttribute('aria-pressed', 'true');
-  await expect(board.locator('tbody tr')).toHaveCount(1);
+  await expect(board.locator('.xm-rows > li')).toHaveCount(1);
   await expect(board).toContainText('سارة');
   await expect(board).not.toContainText('قبِله الخبير');
   await board.getByRole('button', { name: /^قائمة/ }).click();
-  await expect(board.locator('tbody tr')).toHaveCount(1);
+  await expect(board.locator('.xm-rows > li')).toHaveCount(1);
   await expect(board).toContainText('قبِله الخبير');
   await board.getByRole('button', { name: /بلا خبير/ }).click();
   await board.getByRole('button', { name: 'أعد المحاولة' }).click();
@@ -235,9 +241,9 @@ test('قوالب البريد: معرض بعائلاته، ونسخة تجريب
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'قوالب البريد' }).click();
-  await expect(page.getByRole('heading', { name: 'رمز الدخول إلى رحلتك' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'معاينة: رمز دخول المشارك' })).toContainText('رمز الدخول إلى رحلتك');
   await page.getByRole('button', { name: 'اعتماد المستوى' }).click();
-  await expect(page.frameLocator('.mg-frame').getByText('اعتُمد')).toBeVisible();
+  await expect(page.frameLocator('.ml-frame').getByText('اعتُمد')).toBeVisible();
   await page.getByRole('button', { name: 'أرسل نسخة لي' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.mail-send-test')).toMatchObject({ key: 'approved' });
 });

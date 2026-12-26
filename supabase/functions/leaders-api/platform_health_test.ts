@@ -8,7 +8,7 @@ const S = await import('./system.ts');
 const { MIGRATIONS, MIGRATION_GATES } = await import('./migrations.js');
 // آخر ترحيل حاجب (لا مؤجل ولا متسامح): غيابه وحده يجعل فحص الترحيلات أحمر، أيًا كان آخر ترحيل في المجلد
 const LAST_BLOCKING = [...MIGRATIONS].reverse().find((n: string) => !(n in MIGRATION_GATES)) as string;
-const { platformChecks, platformLevel, DIGEST_STALE_HOURS, CRON_PROOF_HOURS, CRON_FIRE_HOURS } = await import('./platform-health.js');
+const { alertHistory, HEALTH_SERVICES, platformChecks, platformLevel, DIGEST_STALE_HOURS, CRON_PROOF_HOURS, CRON_FIRE_HOURS } = await import('./platform-health.js');
 const { LEADERS_ADMIN_READS } = await import('../_shared/action-kinds.js');
 
 type Row = Record<string, any>;
@@ -110,4 +110,26 @@ Deno.test('المهمة الساعية (أحكام خالصة): أثر حديث 
   assertEquals(cron({ cron: { ...base.cron, last_run: new Date(NOW - (CRON_FIRE_HOURS + 1) * 36e5).toISOString() }, ran: { readable: true, last: '2026-11-23T05:17:00Z' } }).level, 'warn');
   // وفشل الإطلاق نفسه يبقى كهرمانيًا كما كان
   assertEquals(cron({ cron: { ...base.cron, last_status: 'failed' }, ran: { readable: true, last: '2026-11-23T05:17:00Z' } }).level, 'warn');
+});
+
+Deno.test('آخر 30 يومًا: من سجل التنبيهات بيوم الرياض، والحرج يغلب، وما ليس عطلًا لا يدخل، وما لم يُقرأ لا يُقال «بلا تنبيه»', async () => {
+  const { EVENTS } = await import('../_shared/notify-routing.js');
+  const known = new Set(EVENTS.map((e: any) => e.key));
+  for (const s of HEALTH_SERVICES) for (const k of s.kinds) assert(known.has(k), k);
+  const rows = [
+    { entity_id: 'mail_quota_70', created_at: '2026-11-23T08:00:00Z' }, { entity_id: 'mail_failed', created_at: '2026-11-23T07:00:00Z' },
+    { entity_id: 'erase_request:9', created_at: '2026-11-22T07:00:00Z' },
+    { entity_id: 'certificate_issue:c1', created_at: '2026-11-21T22:00:00Z' },   // الواحدة صباحًا يوم 22 بالرياض
+  ];
+  const h = Object.fromEntries(alertHistory(rows, NOW).map((s: any) => [s.key, s]));
+  assertEquals(h.mail.days.length, 30);
+  assertEquals([h.mail.days[29], h.mail.clean], [2, 29]);
+  assertEquals([h.mail.last.label, h.mail.last.critical], ['تجاوز البريد 70% من حصة اليوم', false]);
+  assertEquals([h.certificates.days[28], h.certificates.clean], [2, 29]);
+  assertEquals([h.platform.clean, h.platform.last], [30, null]);
+  const cut = alertHistory(rows, NOW, true).find((s: any) => s.key === 'payments') as any;
+  assertEquals([cut.days[27], cut.days[28], cut.days[29], cut.clean], [null, null, 0, 1]);
+  // والقراءة المتعذرة null، والفحوص باقية
+  const w = world({ fail: ['audit_log'] });
+  try { const r: any = await S.platformHealth(NOW); assertEquals(r.history, null); assertEquals(r.checks.length, 5); } finally { w.restore(); }
 });

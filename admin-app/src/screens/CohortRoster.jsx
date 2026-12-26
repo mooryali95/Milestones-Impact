@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════
-// تبويب «المتابعة» في ملف الدفعة (تصور تشغيل الدفعة 2026-11-19، المرحلة 1): صف لكل عضو، للقراءة
+// تبويب «المشاركون» في ملف الدفعة (تصور تشغيل الدفعة 2026-11-19، المرحلة 1): صف لكل عضو، للقراءة
 // ════════════════════════════════════════════════════════════════
 // يجيب «من أين وصل ومن يحتاجني»: المرحلة الحالية كما يراها العضو (مرحلتان معًا تُسميان معًا، والمسار المستمر بجانبها)، ومنذ متى،
 // وسبب التوقف وعلى من الدور، والتقدم والحضور والاستشارة وآخر نشاط. الصفوف من admin.cohort-journey نفسها (roster) محسوبة مع
@@ -26,7 +26,6 @@ import { NudgeSheet } from './Nudges.jsx';
 import BulkApprove from './BulkApprove.jsx';
 import { openFromList, queueLabel } from '../review-queue.js';
 import { membersAr } from '../cohort-journey.js';
-import { JOURNEY_AUTO_MAX } from './CohortJourney.jsx';
 import {
   attendanceAr, consultAr, heldSessions, ROSTER_KEYS, ROSTER_PRESETS, ROSTER_SORTS, rosterExportCols, rosterOrder, rosterSorts, rosterSpec, stageAr, STATE_AR, stayAr, TURN_AR,
 } from '../cohort-roster.js';
@@ -74,11 +73,9 @@ function PickSession({ c, count, onPick, onClose }) {
   );
 }
 
-export default function CohortRoster({ c, canWrite = false, stage = '', show = '', onPerson, onJourney }) {
-  const auto = !c.is_default && (Number(c.members) || 0) <= JOURNEY_AUTO_MAX;
-  const [want, setWant] = useState(auto);
-  const [r, setR] = useState(null);
-  const [retry, setRetry] = useState(0);
+export default function CohortRoster({ c, canWrite = false, stage = '', show = '', src, onPerson, onJourney, href = '' }) {
+  // القراءة واحدة للرأس و«المتابعة» وهذا الجدول (useCohortMap في CohortPage.jsx)
+  const { want, ask, r, reload, onRead } = src;
   // url=false: للتبويب عنوانه (?view=follow)، فلا يكتب فوقه شريط الفلترة ولا يصل نص البحث إلى العنوان أبدًا
   const [f, setF, clearF, replaceF] = useFilters(ROSTER_KEYS, show ? { view: show } : stage ? { stage } : {}, { scope: `cohort-roster-${c.id}`, url: false });
   const [picked, setPicked] = useState(() => new Set());
@@ -92,14 +89,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
   const [consult, setConsult] = useState(null);
   const cohorts = useBulkCohorts(canWrite);
 
-  useEffect(() => { setWant(auto); }, [c.id, auto]);
-  useEffect(() => {
-    let live = true;
-    setR(null); setOnly(null);
-    // ردّ دفعة سابقة يصل بعد الانتقال إلى غيرها لا يكتب فوقها
-    if (want) L('admin.cohort-journey', { cohort_id: c.id }).then((x) => { if (live) setR(x || { success: false }); });
-    return () => { live = false; };
-  }, [c.id, want, retry]);
+  useEffect(() => { setOnly(null); }, [r]);
 
   const map = r?.success ? r.journey_map : null;
   const all = useMemo(() => (r?.success ? rosterOrder(r.journey_map, r.roster || []) : []), [r]);
@@ -121,18 +111,20 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
   const toggleAll = () => setPicked((s) => { const n = new Set(s); shown.forEach((m) => (allOn ? n.delete(m.id) : n.add(m.id))); return n; });
   const pickedIds = all.filter((m) => picked.has(m.id)).map((m) => m.id);
   const pickedPending = all.filter((m) => picked.has(m.id) && m.status === 'pending_approval').map((m) => m.id);
-  const done = (r) => { if (r?.code !== 'partial_move') setPicked(new Set()); setRetry((n) => n + 1); };
+  const done = (r) => { if (r?.code !== 'partial_move') setPicked(new Set()); reload(); };
   const startAttend = () => {
     const ids = pickedIds.slice(0, BULK_MAX);
     setAttend({ ids, names: Object.fromEntries(all.filter((m) => ids.includes(m.id)).map((m) => [m.id, m.name])) });
   };
   const people = `#/leaders/participants?cohort=${encodeURIComponent(c.id)}`;
 
+  const list = <p className="cr-list"><a className="la-link" href={people}>قائمة المشاركين لهذه الدفعة</a></p>;
+
   if (!want) {
     return (
       <div className="cr" data-testid="cohort-roster">
         <p className="la-muted">{c.is_default ? 'الدفعة المفتوحة تضم كل من ليس في دفعة، ' : `في الدفعة ${membersAr(Number(c.members) || 0)}، `}
-          وتُحسب المتابعة من رحلة كل عضو. <button type="button" className="btn-sm ghost" onClick={() => setWant(true)}>اعرض المتابعة</button>
+          وتُحسب المتابعة من رحلة كل عضو. <button type="button" className="btn-sm ghost" onClick={() => ask()}>اعرض المتابعة</button>
           {' '}<a className="la-link" href={people}>أو افتح قائمة المشاركين لهذه الدفعة</a></p>
       </div>
     );
@@ -141,7 +133,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
   if (!r.success) {
     return (
       <div className="cr" data-testid="cohort-roster">
-        <p className="la-err" role="alert">{r.message || 'تعذّرت قراءة أعضاء الدفعة'} <button type="button" className="la-link" onClick={() => setRetry((n) => n + 1)}>أعد المحاولة</button>
+        <p className="la-err" role="alert">{r.message || 'تعذّرت قراءة أعضاء الدفعة'} <button type="button" className="la-link" onClick={reload}>أعد المحاولة</button>
           {' '}<a className="la-link" href={people}>افتح قائمة المشاركين لهذه الدفعة</a></p>
       </div>
     );
@@ -150,6 +142,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
     return (
       <div className="cr" data-testid="cohort-roster">
         <Empty title="لا أعضاء في هذه الدفعة بعد" hint="يظهر هنا كل من يدخل الدفعة برابط التسجيل أو بالنقل إليها، ومع كل عضو مرحلته وما ينقصه." />
+        {list}
       </div>
     );
   }
@@ -157,9 +150,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
   const late = map?.cohort?.starts_on && !map?.cohort?.is_default;
   return (
     <div className="cr" data-testid="cohort-roster">
-      <p className="la-muted small cr-note">صف لكل عضو من رحلته كما يراها هو. «متأخر» {late ? 'من تجاوز موعد نهاية مرحلته على جدول الدفعة بعد مهلة ثلاثة أيام' : 'من تجاوز مدة مرحلته بعد مهلة ثلاثة أيام'}،
-        وهو تعريف خريطة الرحلة نفسه.{onJourney && <> <button type="button" className="la-link" onClick={onJourney}>افتح خريطة الرحلة</button></>}</p>
-      <CohortSince cohortId={c.id} rows={all} map={map} at={r.at} visit={r.visit} picked={only?.key || ''} onPick={pickLine} />
+      <CohortSince cohortId={c.id} rows={all} map={map} at={r.at} visit={r.visit} picked={only?.key || ''} onPick={pickLine} onRead={onRead} />
       <FilterBar scope={`cohort-roster-${c.id}`} state={f} set={setF} clear={clearF} replace={replaceF} fields={spec.fields} presets={ROSTER_PRESETS} counts={counts}
         shown={shown.length} total={all.length} noun="عضو" placeholder="ابحث بالاسم أو البريد أو الجوال" sorts={ROSTER_SORTS}
         actions={<>
@@ -168,7 +159,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
           {/* التنزيل الموحد بنطاق الدفعة (participants-export.ts): الدفعة كلها حين لا فلتر، وإلا المعروضون باسمها. التصدير أعلاه باقٍ */}
           <ParticipantsExportButton all={all} filtered={shown} selected={all.filter((m) => picked.has(m.id))} contact={canWrite}
             narrow={{ scope: 'cohort', id: c.id, name: c.name, exact: shown.length === all.length }} file="Cohort" title={`بيانات مشاركي ${c.name}`} />
-          <button className="refresh-btn" type="button" onClick={() => setRetry((n) => n + 1)}>تحديث</button>
+          <button className="refresh-btn" type="button" onClick={reload}>تحديث</button>
         </>} />
 
       {nudging && <NudgeSheet ids={nudging} onClose={(sent) => { setNudging(null); if (sent) setPicked(new Set()); }} />}
@@ -232,6 +223,9 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
           })}
         </tbody>
       </table></div>
+      {list}
+      <p className="la-muted small cr-note">صف لكل عضو من رحلته كما يراها هو. «متأخر» {late ? 'من تجاوز موعد نهاية مرحلته على جدول الدفعة بعد مهلة ثلاثة أيام' : 'من تجاوز مدة مرحلته بعد مهلة ثلاثة أيام'}،
+        وهو تعريف خريطة الرحلة نفسه.{onJourney && <> <button type="button" className="la-link" onClick={onJourney}>افتح خريطة الرحلة</button></>}{href && <> <a className="la-link" href={href}>افتحهم في قائمة المشاركين</a></>}</p>
       <p className="la-muted small">{STATE_AR.late}: {all.filter((m) => m.late).length} · {STATE_AR.finished}: {all.filter((m) => m.state === 'finished').length} · {STATE_AR.out}: {all.filter((m) => m.state === 'out').length}</p>
     </div>
   );

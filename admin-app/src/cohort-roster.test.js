@@ -137,7 +137,7 @@ describe('البحث: بالاسم والبريد والجوال بتوحيد se
     expect(src).toMatch(/useFilters\(ROSTER_KEYS, [^\n]*url: false \}\)/);
     // ما يُكتب في العنوان من ملف الدفعة: التبويب ومرحلة الخريطة وحدهما، ولا نص بحث
     expect(tabQuery('follow', 'training')).toBe('view=follow&stage=training');
-    expect(read('admin-app/src/screens/Programs.jsx')).toContain('writeQuery(tabQuery(k, st));');
+    expect(read('admin-app/src/screens/CohortPage.jsx')).toContain('writeQuery(tabQuery(k, st));');
   });
 });
 
@@ -214,16 +214,16 @@ describe('الترتيب والنصوص والتصدير', () => {
   });
 });
 
-describe('التبويب الثالث ورابطه', () => {
-  it('«المتابعة» بعد «الملف» و«الرحلة»، ورابطها ?view=follow وقد يحمل مرحلة الخريطة', () => {
-    expect(COHORT_TABS.map(([k, l]) => `${k}:${l}`)).toEqual(['overview:الملف', 'journey:الرحلة', 'follow:المتابعة']);
+describe('تبويب «المشاركون» ورابطه', () => {
+  it('«المتابعة» أولًا، و«المشاركون» يحتفظ بالرابط القديم ?view=follow وقد يحمل مرحلة الخريطة', () => {
+    expect(COHORT_TABS.map(([k, l]) => `${k}:${l}`)).toEqual(['now:المتابعة', 'follow:المشاركون', 'dates:المواعيد', 'team:الفريق', 'journey:الرحلة', 'setup:الإعداد']);
     expect(cohortTab('view=follow')).toBe('follow');
     expect(cohortTab('view=follow&stage=training')).toBe('follow');
     expect(followStage('view=follow&stage=training')).toBe('training');
     expect(followStage('view=journey&stage=training')).toBe('');
-    // رابط تنبيه المتأخرين في «نظرة عامة» (المرحلة 3): يفتح «المتابعة» على عرض «متأخرون»، ولا عرض غيره من الرابط
+    // رابط تنبيه المتأخرين في «نظرة عامة» (المرحلة 3): يفتح «المشاركون» على عرض «متأخرون»، ولا عرض غيره من الرابط
     expect([followShow('view=follow&show=late'), followShow('view=follow&show=mine'), followShow('view=journey&show=late'), followShow('')]).toEqual(['late', '', '', '']);
-    expect([tabQuery('overview'), tabQuery('journey'), tabQuery('follow'), tabQuery('journey', 'x')]).toEqual(['', 'view=journey', 'view=follow', 'view=journey']);
+    expect([tabQuery('now'), tabQuery('journey'), tabQuery('follow'), tabQuery('journey', 'x')]).toEqual(['', 'view=journey', 'view=follow', 'view=journey']);
   });
   it('الصفوف من admin.cohort-journey نفسها: الخادم يطلبها من حلقة الخريطة، والواجهة لا تحسب مرحلة', () => {
     const c = read('supabase/functions/leaders-api/coordinator.ts');
@@ -231,9 +231,12 @@ describe('التبويب الثالث ورابطه', () => {
     // المرحلة 3: الرد يحمل لحظة القراءة ووقت آخر زيارة مع الخريطة والصفوف
     expect(c).toContain('return { success: true, journey_map: r.journey_map, roster: contactFor(a, heldTurns(r.roster, held)), at: r.at, visit };');
     const ui = read('admin-app/src/screens/CohortRoster.jsx');
-    expect(ui).toContain("L('admin.cohort-journey', { cohort_id: c.id })");
+    // قراءة واحدة في ملف الدفعة يشترك فيها رأسه و«المتابعة» و«المشاركون» و«الرحلة»، فلا يطلبها تبويب لنفسه
+    expect(read('admin-app/src/screens/CohortPage.jsx').match(/L\('admin\.cohort-journey', \{ cohort_id: c\.id \}\)/g)).toHaveLength(1);
+    expect(ui).not.toContain("L('admin.cohort-journey'");
+    expect(read('admin-app/src/screens/CohortJourney.jsx')).not.toContain("L('admin.cohort-journey'");
     expect(ui).not.toMatch(/currentStages|positionOf|journeyFor/);
-    // زر الخريطة يفتح «المتابعة» بمرحلته
+    // زر الخريطة يفتح «المشاركون» بمرحلته
     expect(read('admin-app/src/screens/CohortJourney.jsx')).toContain('<JourneyMap map={jm} embedded onPeople={on.follow} />');
   });
 });
@@ -283,6 +286,6 @@ describe('شريط «منذ آخر زيارة» في التبويب (المرح�
   });
   it('من رابط التنبيه يُفتح على عرض «متأخرون»', () => {
     expect(ui).toContain("show ? { view: show } : stage ? { stage } : {}");
-    expect(read('admin-app/src/screens/Programs.jsx')).toContain('show={show}');
+    expect(read('admin-app/src/screens/CohortPage.jsx')).toContain('show={show}');
   });
 });

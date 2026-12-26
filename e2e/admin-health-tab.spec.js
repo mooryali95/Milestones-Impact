@@ -22,12 +22,15 @@ const health = {
 const ph = { success: true, level: 'bad', checks: [
   { key: 'migrations', label: 'ترحيلات القاعدة', level: 'bad', line: '1 لم يُطبَّق', remedy: 'شغّل سير «migrate».' },
   { key: 'cron', label: 'المهمة الساعية', level: 'ok', line: 'تعمل', remedy: '' },
+], history: [
+  { key: 'mail', label: 'البريد', days: [...Array(20).fill(0), 1, ...Array(7).fill(0), 2, 0], clean: 28, last: { label: 'تعذر إرسال البريد', at: ago(1440), critical: true } },
+  { key: 'payments', label: 'المدفوعات', days: Array(30).fill(0), clean: 30, last: null },
 ] };
 const pl = (m) => [['milestone', m], ['impact', 'beginner'], ['leadership', 'intermediate']].map(([dimension, level]) => ({ dimension, level, approved_at: null }));
 const people = Array.from({ length: 4 }, (_, i) => ({ id: `p${i}`, full_name: `مشارك رقم ${i}`, email: `u${i}@x.com`, organization_id: 'o1', organization_name: 'وزارة التجربة', job_title: 'مدير', status: 'enrolled', placements: pl('beginner'), waiting: { who: null }, created_at: '2026-10-01' }));
 const orgs = [{ id: 'o1', name: 'وزارة التجربة', short_name: 'وت', status: 'active', seats: 10, stats: { total: 4, registered: 4, profiled: 4, assessed: 4, approved: 4, completed: 0, pending_approval: 0, active_week: 1 } }];
 
-async function setup(page, { role = 'super_admin', hash = '#/leaders/health', email = 'a@x.com', width = 1280, keepStorage = false } = {}) {
+async function setup(page, { role = 'super_admin', hash = '#/leaders/health', email = 'a@x.com', width = 1280, keepStorage = false, over = {} } = {}) {
   await page.setViewportSize({ width, height: 900 });
   const calls = [];
   await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
@@ -39,7 +42,7 @@ async function setup(page, { role = 'super_admin', hash = '#/leaders/health', em
       'admin.orgs': { success: true, orgs, unassigned: {} }, 'admin.participants': { success: true, participants: people },
       'admin.inbox': { success: true, total: 0, items: [], skipped: [], counts: {} }, 'admin.overview': { success: true, total: 4, by_status: {} },
       'admin.today': { success: true, alerts: [], pulse: [], skipped: [], unchecked: [] }, 'admin.programs': { success: true, programs: [], cohorts: [], organizations: [] },
-      'admin.demo-links': { success: true, links: [] },
+      'admin.demo-links': { success: true, links: [] }, ...over,
     };
     await route.fulfill({ json: replies[b.action] ?? { success: true } });
   });
@@ -56,9 +59,11 @@ async function setup(page, { role = 'super_admin', hash = '#/leaders/health', em
 
 test('صحة المنصة: في مجموعة التشغيل، برأس حكم واحد وكل بطاقة مرة واحدة، وكل ناقص برابط إصلاحه', async ({ page }) => {
   const calls = await setup(page);
-  const head = page.locator('.ph-head');
-  await expect(head).toHaveAttribute('data-level', 'bad');
-  await expect(head).toContainText('صحة المنصة: خلل');
+  await expect(page.locator('.ph-page')).toHaveAttribute('data-level', 'bad');
+  await expect(page.locator('.stg h2')).toHaveText('عطلان يحتاجان إصلاحًا');
+  // الفعل الذهبي يفتح الأشد في مكانه بلا مغادرة الصفحة
+  await page.getByRole('link', { name: 'افتح خطوات الإصلاح' }).click();
+  await expect(page.locator('#ph-system')).toBeFocused();
   const ready = page.getByRole('region', { name: 'جاهزية الإطلاق', exact: true });
   await expect(ready).toContainText('1 من 3');
   await expect(ready.locator('li[data-key="cert"]').getByRole('link', { name: /اضبطه/ })).toHaveAttribute('href', '#/leaders/certs');
@@ -75,6 +80,11 @@ test('صحة المنصة: في مجموعة التشغيل، برأس حكم و
   await expect(page.locator('#ops-health')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'البريد والتنبيه' }).getByRole('link', { name: /مركز البريد/ })).toHaveAttribute('href', '#/leaders/mailcenter');
   await expect(page.getByRole('region', { name: 'جاهزية الجهات' })).toBeVisible();
+  // ثلاثون يومًا لكل خدمة من سجل التنبيهات
+  const hist = page.getByRole('region', { name: 'آخر 30 يومًا' });
+  await expect(hist.getByRole('img', { name: 'البريد: 28 يومًا بلا تنبيه من 30' })).toBeVisible();
+  await expect(hist.locator('li[data-service="mail"]')).toContainText('تعذر إرسال البريد، أمس');
+  await expect(hist.locator('li[data-service="payments"]')).toContainText('بلا تنبيه');
   // بيئة التجربة مطوية
   await expect(page.getByRole('button', { name: 'افتح الحساب التجريبي' })).toBeHidden();
   await page.locator('#ph-demo > summary').click();
@@ -99,6 +109,14 @@ test('صحة المنصة للمراقب: الفحوص وحالة النظام �
   await expect(page.getByRole('region', { name: 'الفحوص التشغيلية' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'جاهزية الإطلاق', exact: true })).toHaveCount(0);
   await expect(page.locator('#ph-demo')).toHaveCount(0);
+});
+
+test('سليمة: «كل شيء يعمل» بلا زر إصلاح، وخادم قبل السجل لا يُقال عنه «بلا تنبيه»', async ({ page }) => {
+  await setup(page, { over: { 'admin.health': { ...health, pending_migrations: [], readiness: [] }, 'admin.platform-health': { success: true, level: 'ok', checks: [ph.checks[1]] }, 'admin.orgs': { success: true, orgs: [], unassigned: {} } } });
+  await expect(page.locator('.stg h2')).toHaveText('كل شيء يعمل');
+  await expect(page.locator('.stg .stg-go')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'آخر 30 يومًا' })).toHaveCount(0);
+  await expect(page.getByText('بلا تنبيه')).toHaveCount(0);
 });
 
 test('البحث (Ctrl K) يجد «صحة المنصة» بجاهزية الإطلاق', async ({ page }) => {

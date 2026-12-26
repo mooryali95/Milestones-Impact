@@ -98,7 +98,7 @@ async function admin(page, width, state) {
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
-  await page.locator('.data-table tbody tr', { hasText: 'دفعة الندوة' }).getByRole('button', { name: 'دفعة الندوة', exact: true }).click();
+  await page.locator('[data-cohort]', { hasText: 'دفعة الندوة' }).getByRole('button', { name: 'دفعة الندوة', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   return calls;
 }

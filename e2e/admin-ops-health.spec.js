@@ -62,8 +62,8 @@ test('أخضر: البطاقة أعلى مركز البريد بالكلمة و�
   await expect(card(page).getByText('يعمل', { exact: true })).toBeVisible();
   await expect(card(page).getByRole('status').first()).toContainText('لا شيء يحتاج تدخلك');
   await expect(card(page)).toContainText('12 من 80');
-  await expect(card(page)).toContainText('وصل 9 · تعذّر 0 · حُجب 0');
-  await expect(card(page)).toContainText('تعذّر 0 · حُجب 2');
+  await expect(card(page)).toContainText('وصل 9، وتعذّر 0، وحُجب 0');
+  await expect(card(page)).toContainText('تعذّر 0، وحُجب 2');
   await expect(card(page).getByRole('heading', { name: 'البريد اليوم' })).toBeVisible();
   await expect(card(page)).toContainText('منذ 4 دقائق');
   await expect(page.locator('.ops-banner')).toHaveCount(0);
@@ -168,7 +168,8 @@ test('الطي: السليم في أول زيارة سطر ملخص هادئ، �
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('#ops-body')).toBeHidden();
   await expect(strip).toBeVisible();
-  await expect(strip.getByRole('img')).toHaveAttribute('aria-label', 'البريد اليوم: أُرسل 12 من 80 (15٪ من السقف اليومي)');
+  // ما أُرسل اليوم في مشهد الصفحة فوقها، فلا يُكرر في سطرها المطوي
+  await expect(strip).not.toContainText('البريد اليوم');
   await expect(strip).toContainText('وصل 9');
   await expect(strip).toContainText('تعذّر 0');
   await expect(strip).toContainText('حُجب 0');
@@ -182,7 +183,7 @@ test('الطي: السليم في أول زيارة سطر ملخص هادئ، �
   await toggle.focus();
   await page.keyboard.press('Enter');
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(card(page)).toContainText('وصل 9 · تعذّر 0 · حُجب 0');
+  await expect(card(page)).toContainText('وصل 9، وتعذّر 0، وحُجب 0');
   await page.keyboard.press(' ');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await page.keyboard.press('Enter');

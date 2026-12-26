@@ -8,6 +8,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { L } from '../leaders.js';
 import { Empty, Spinner, useUI } from '../ui.jsx';
+import { StagePage } from '../Stage.jsx';
 import { MAIL_AUDIENCE_AR } from '../../../supabase/functions/leaders-api/mail-catalog.js';
 
 const AUDIENCES = ['participant', 'expert', 'ops', 'external', 'coordinator'];
@@ -16,8 +17,9 @@ const TYPE_NOUN = ['نوع', 'نوعان', 'أنواع', 'نوعًا'];
 const MAIL_NOUN = ['رسالة', 'رسالتان', 'رسائل', 'رسالة'];
 // والفعل بعده يطابقه: الجمع لغير العاقل مؤنث مفرد، والمثنى بألفه
 const UNSENT_VERB = ['لا يُرسل', 'لا يُرسلان', 'لا تُرسل', 'لا يُرسل'];
+const reaches = (a) => (a === 'external' ? 'من هو خارج المنصة' : MAIL_AUDIENCE_AR[a]);
 const countedNoun = (n, [one, two, few, many]) => (n === 1 ? one : n === 2 ? two : (n >= 3 && n <= 10) || n === 0 ? few : many);
-const SWITCH_TONE = { on: 'ok', partial: 'warn', off: '' };
+const SWITCH_TONE = { on: '', partial: 'is-warn', off: 'is-bad' };
 
 function Sample({ k, canWrite }) {
   const { toast } = useUI();
@@ -34,55 +36,47 @@ function Sample({ k, canWrite }) {
   };
   return (
     <div className="mj-sample">
-      <div className="la-row between">
-        <div><small className="la-muted">العنوان في صندوق الوارد</small><h4>{m.subject}</h4></div>
-        {canWrite && <button type="button" className="btn-sm primary" disabled={busy} onClick={send}>{busy ? 'لحظة…' : 'أرسل نسخة لي'}</button>}
+      <div className="stg-h">
+        <p><span className="stg-m">العنوان في صندوق الوارد: </span><b>{m.subject}</b></p>
+        {canWrite && <button type="button" className="stg-act" disabled={busy} onClick={send}>{busy ? 'لحظة…' : 'أرسل نسخة لي'}</button>}
       </div>
-      <iframe className="mg-frame mj-frame" title={`معاينة: ${m.label}`} srcDoc={m.html} sandbox="" />
-      <p className="la-muted small">بيانات تجريبية. الرسالة الحقيقية تُبنى بالدالة نفسها ببيانات المستلم.</p>
+      <iframe className="ml-frame mj-frame" title={`معاينة: ${m.label}`} srcDoc={m.html} sandbox="" />
+      <p className="stg-note">بيانات تجريبية. الرسالة الحقيقية تُبنى بالدالة نفسها ببيانات المستلم.</p>
     </div>
   );
 }
 
-function TypeCard({ t, canWrite, onRouting, open, onOpen }) {
+function TypeRow({ t, canWrite, onRouting, open, onOpen }) {
   const [pick, setPick] = useState(t.samples[0]?.key || null);
   const sw = t.switch;
   return (
-    <article className={`la-card mj-card${open ? ' open' : ''}`} id={`mj-${t.key}`} data-type={t.key} aria-labelledby={`mj-h-${t.key}`}>
-      <div className="mj-head">
-        <h4 id={`mj-h-${t.key}`}>{t.label}</h4>
-        <span className="mj-count" title="ما أُرسل في آخر سبعة أيام">
-          {t.sent7 == null ? <small className="la-muted">·</small> : <><b>{t.sent7}</b><small>في 7 أيام</small></>}
-        </span>
+    <li className={`mj-row${open ? ' open' : ''}`} id={`mj-${t.key}`} data-type={t.key}>
+      <div className="mj-name">
+        <h3>{t.label}</h3>
+        <p>{t.when}</p>
       </div>
-      <p className="mj-chips">
-        <span className="la-chip">{t.audience_ar}</span>
-        <span className={`la-chip mj-layer ${t.layer}`}>{t.layer_ar}</span>
-        {t.dq && <span className="la-chip">{t.dq}</span>}
-        {t.lost7 > 0 && <span className="la-chip warn">{t.lost7} لم يخرج</span>}
+      <p className="mj-who"><span>{t.layer_ar}</span>{t.dq && <span>{t.dq}</span>}{t.category_ar && <span>{t.category_ar}</span>}</p>
+      <p className="mj-sw">
+        <b className={SWITCH_TONE[sw.state] || ''} data-switch={sw.state}>{sw.state === 'off' ? 'مطفأ' : sw.state === 'partial' ? 'جزئي' : 'يعمل'}</b>
+        <small>{sw.label}</small>
+        {sw.where === 'routing' && <button type="button" className="stg-act" onClick={onRouting}>غيّره من «قواعد التنبيهات»</button>}
       </p>
-      <dl className="mj-dl">
-        <dt>متى</dt><dd>{t.when}</dd>
-        <dt>المفتاح</dt>
-        <dd>
-          <span className={`la-chip ${SWITCH_TONE[sw.state] || ''}`} data-switch={sw.state}>{sw.state === 'off' ? 'مطفأ' : sw.state === 'partial' ? 'جزئي' : 'يعمل'}</span>{' '}
-          {sw.label}
-          {sw.where === 'routing' && <> · <button type="button" className="la-link" onClick={onRouting}>غيّره من «قواعد التوجيه»</button></>}
-        </dd>
-        {t.category_ar && <><dt>الفئة</dt><dd>{t.category_ar}</dd></>}
-      </dl>
-      {t.samples.length > 0 && (
-        <div className="la-row mj-samples">
+      <p className="mj-count">
+        {t.sent7 != null && <b>{t.sent7}</b>}
+        {t.lost7 > 0 && <small className="is-bad">{t.lost7} لم يخرج</small>}
+      </p>
+      {t.samples.length > 0 && <button type="button" className="stg-act" aria-expanded={open} onClick={onOpen}>{open ? 'أخفِ العيّنة' : 'العيّنة'}</button>}
+      {open && pick && (
+        <div className="mj-open">
           {t.samples.length > 1 && (
-            <select aria-label={`عيّنة ${t.label}`} value={pick || ''} onChange={(e) => setPick(e.target.value)}>
+            <select aria-label={`عيّنة ${t.label}`} value={pick} onChange={(e) => setPick(e.target.value)}>
               {t.samples.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
             </select>
           )}
-          <button type="button" className="btn-sm ghost" aria-expanded={open} onClick={onOpen}>{open ? 'أخفِ العيّنة' : 'العيّنة'}</button>
+          <Sample key={pick} k={pick} canWrite={canWrite} />
         </div>
       )}
-      {open && pick && <Sample key={pick} k={pick} canWrite={canWrite} />}
-    </article>
+    </li>
   );
 }
 
@@ -93,22 +87,22 @@ function Timeline({ d, byKey, onJump }) {
         const lanes = AUDIENCES.filter((a) => s.lanes[a]?.length);
         return (
           <li key={s.key} className="mj-stage" data-stage={s.key}>
-            <span className="mj-dot" aria-hidden="true">{i + 1}</span>
+            <span className="mj-no" aria-hidden="true">{i + 1}</span>
             <div>
-              <h4>{s.label}</h4>
-              <p className="la-muted small">{s.hint}</p>
-              {lanes.length === 0 ? <p className="la-muted small">لا بريد في هذه المرحلة.</p> : (
+              <h3>{s.label}</h3>
+              <p className="stg-m">{s.hint}</p>
+              {lanes.length === 0 ? <p className="stg-note">لا بريد في هذه المرحلة.</p> : (
                 <div className="mj-lanes">
                   {lanes.map((a) => (
                     <div key={a} className={`mj-lane ${a}`}>
-                      <b>{a === 'participant' ? 'يصل المشارك' : `ويصل ${MAIL_AUDIENCE_AR[a]}`}</b>
+                      <b>{a === 'participant' ? 'يصل المشارك' : `ويصل ${reaches(a)}`}</b>
                       <ul>
                         {s.lanes[a].map((k) => {
                           const t = byKey[k];
                           return (
                             <li key={k}>
-                              <button type="button" className="la-link" onClick={() => onJump(k)}>{t.label}</button>
-                              <small className="la-muted"> · {t.layer_ar}{t.sent7 != null ? ` · ${t.sent7} في 7 أيام` : ''}</small>
+                              <button type="button" onClick={() => onJump(k)}>{t.label}</button>
+                              <small>{t.layer_ar}{t.sent7 != null ? `، ${t.sent7} في 7 أيام` : ''}</small>
                             </li>
                           );
                         })}
@@ -133,8 +127,8 @@ export default function MailJourney({ canWrite, onView = () => {} }) {
   const load = () => L('admin.mail-journey').then(setD);
   useEffect(() => { load(); }, []);
   const byKey = useMemo(() => Object.fromEntries((d?.types || []).map((t) => [t.key, t])), [d]);
-  if (!d) return <Spinner />;
-  if (!d.success) return <div className="la-err" role="alert">{d.message} <button type="button" className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div>;
+  if (!d) return <StagePage className="ml-pg"><Spinner /></StagePage>;
+  if (!d.success) return <StagePage className="ml-pg"><p className="la-err" role="alert">{d.message} <button type="button" className="stg-act" onClick={load}>حاول مرة أخرى</button></p></StagePage>;
   const types = d.types || [];
   const shown = who === 'all' ? types : types.filter((t) => t.audience === who);
   const grouped = types.filter((t) => t.layer === 'grouped').length;
@@ -144,41 +138,44 @@ export default function MailJourney({ canWrite, onView = () => {} }) {
     setView('types'); setWho('all'); setOpen(k);
     setTimeout(() => document.getElementById(`mj-${k}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 0);
   };
+  const n = (v, noun) => <span><b>{v}</b>{noun}</span>;
+  const rows = (a) => shown.filter((t) => t.audience === a);
   return (
-    <div className="mj">
-      <section className="la-card mj-intro">
-        <div className="la-row between">
-          <h3>رحلة البريد <small className="la-muted">· {types.length} {countedNoun(types.length, TYPE_NOUN)}</small></h3>
-          <button type="button" className="btn-sm ghost" onClick={load}>حدّث</button>
+    <StagePage className="ml-pg mj">
+      <div className="mj-top">
+        <div className="mj-seg" role="group" aria-label="العرض">
+          <button type="button" aria-pressed={view === 'types'} onClick={() => setView('types')}>كل رسالة</button>
+          <button type="button" aria-pressed={view === 'timeline'} onClick={() => setView('timeline')}>رحلة المشارك</button>
         </div>
-        <p className="la-muted small">كل بريد تخرجه المنصة من الفهرس نفسه الذي يصنّف به الخادم كل رسالة: متى يخرج، ولمن، وكيف، وما يحكمه الآن. المفاتيح تُغيَّر في مواضعها.</p>
-        <div className="pay-kpis mj-kpis">
-          <span><b>{total ?? '·'}</b>أُرسل في آخر {d.days} أيام</span>
-          <span><b>{grouped}</b>{countedNoun(grouped, TYPE_NOUN)} في طابور القرار</span>
-          <span><b>{off}</b>{countedNoun(off, TYPE_NOUN)} {countedNoun(off, UNSENT_VERB)} الآن</span>
-          <span><b>{d.unclassified7 ?? '·'}</b>{d.unclassified7 == null ? MAIL_NOUN[2] : countedNoun(d.unclassified7, MAIL_NOUN)} بلا نوع</span>
-        </div>
-        {!d.counts_ready && <p className="la-chip warn" role="status">العدّ ينتظر ترحيل نوع الرسالة في سجل البريد، والباقي يعمل.</p>}
-        <div className="la-row mj-bar">
-          <div className="mj-seg" role="group" aria-label="العرض">
-            <button type="button" aria-pressed={view === 'types'} onClick={() => setView('types')}>الأنواع</button>
-            <button type="button" aria-pressed={view === 'timeline'} onClick={() => setView('timeline')}>رحلة المشارك</button>
+        {view === 'types' && (
+          <div className="mj-seg is-quiet" role="group" aria-label="الجمهور">
+            <button type="button" aria-pressed={who === 'all'} onClick={() => setWho('all')}>الكل</button>
+            {AUDIENCES.map((a) => <button key={a} type="button" aria-pressed={who === a} onClick={() => setWho(a)}>{MAIL_AUDIENCE_AR[a]}</button>)}
           </div>
-          {view === 'types' && (
-            <div className="mj-seg" role="group" aria-label="الجمهور">
-              <button type="button" aria-pressed={who === 'all'} onClick={() => setWho('all')}>الكل</button>
-              {AUDIENCES.map((a) => <button key={a} type="button" aria-pressed={who === a} onClick={() => setWho(a)}>{MAIL_AUDIENCE_AR[a]}</button>)}
-            </div>
-          )}
-        </div>
-      </section>
-      {view === 'timeline' ? <Timeline d={d} byKey={byKey} onJump={jump} /> : shown.length === 0 ? <Empty compact title="لا أنواع لهذا الجمهور" /> : (
-        <div className="mj-grid">
-          {shown.map((t) => (
-            <TypeCard key={t.key} t={t} canWrite={canWrite} open={open === t.key} onOpen={() => setOpen(open === t.key ? null : t.key)} onRouting={() => onView('routing')} />
-          ))}
-        </div>
-      )}
-    </div>
+        )}
+        <button type="button" className="stg-act" onClick={load}>حدّث</button>
+      </div>
+      {view === 'timeline' ? <Timeline d={d} byKey={byKey} onJump={jump} /> : <>
+        <p className="mj-kpis">
+          {n(types.length, countedNoun(types.length, TYPE_NOUN))}
+          {n(total ?? '·', `أُرسل في آخر ${d.days} أيام`)}
+          {n(grouped, `${countedNoun(grouped, TYPE_NOUN)} في طابور القرار`)}
+          {n(off, `${countedNoun(off, TYPE_NOUN)} ${countedNoun(off, UNSENT_VERB)} الآن`)}
+          {n(d.unclassified7 ?? '·', `${d.unclassified7 == null ? MAIL_NOUN[2] : countedNoun(d.unclassified7, MAIL_NOUN)} بلا نوع`)}
+        </p>
+        {!d.counts_ready && <p className="is-warn" role="status">العدّ ينتظر ترحيل نوع الرسالة في سجل البريد، والباقي يعمل.</p>}
+        {shown.length === 0 && <Empty compact title="لا أنواع لهذا الجمهور" />}
+        {AUDIENCES.filter((a) => rows(a).length > 0).map((a) => (
+          <section key={a} className="stg-sec" aria-labelledby={`mj-a-${a}`}>
+            <h2 id={`mj-a-${a}`}>ما يصل {reaches(a)}</h2>
+            <ul className="stg-rows mj-list">
+              {rows(a).map((t) => (
+                <TypeRow key={t.key} t={t} canWrite={canWrite} open={open === t.key} onOpen={() => setOpen(open === t.key ? null : t.key)} onRouting={() => onView('routing')} />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </>}
+    </StagePage>
   );
 }

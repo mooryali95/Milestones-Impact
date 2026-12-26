@@ -151,13 +151,16 @@ test('الإدارة: تقرير الأثر قبل وبعد', async ({ page }) =
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'قياس الأثر' }).click();
-  await expect(page.getByText('القياس البعدي غير مفعّل بعد')).toBeVisible();
+  await expect(page.getByText(/القياس البعدي غير مفعّل بعد/)).toBeVisible();
   await expect(page.getByText(/أقل من 20/)).toBeVisible();
-  await expect(page.getByText('دعمني مديري المباشر في تطبيق ما تعلمته.')).toBeVisible();
   await expect(page.getByText('تغير مؤكد').first()).toBeVisible();
+  // انتقال التعلم في «آراء المشاركين»، وإعدادات الحكم برابطها من الرأس
+  await page.getByRole('group', { name: 'أقسام الأثر والتحليل' }).getByRole('button', { name: 'آراء المشاركين' }).click();
+  await expect(page.getByText('دعمني مديري المباشر في تطبيق ما تعلمته.')).toBeVisible();
+  await page.getByRole('button', { name: 'إعدادات الحكم' }).click();
   await expect(page.getByRole('heading', { name: 'إعدادات الحكم بالتغير' })).toBeVisible();
   // التقرير النهائي بالهوية: الأرقام والتنبيه وأسماء المشاركين
-  const [doc] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'تقرير الأثر PDF' }).click()]);
+  const [doc] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'اعرض التقرير' }).click()]);
   await expect(doc.getByText('تقرير أثر برنامج القادة')).toBeVisible();
   await expect(doc.getByText(/أقل من 20/)).toBeVisible();
   await expect(doc.getByText('سارة الأحمد')).toBeVisible();

@@ -1,0 +1,272 @@
+/* البريد بالتصميم الذي اعتمده المالك 2026-12-24: أربعة عشر يومًا في المشهد، وسؤال واحد كبير، وما لم يصل بأسبابه وفعل إصلاحه، بلا بطاقات */
+.ml, .ml-pg { --h-days: 116px; --h-min: 3px; --f-ask: 33px; --f-in: 24px; --f-why: 25px; --f-count: 34px; --w-when: 184px; --w-state: 230px; --w-out: 210px; --w-acts: 250px; --w-eta: 220px; --w-num: 70px; --w-who: 170px; --w-cell: 104px; --w-list: 280px; --w-form: 620px; --h-frame: 760px; --h-body: 520px; --w-no: 64px; --f-no: 40px; --h-thin: 3px; --w-pick: 420px; --h-area: 132px; --f-verdict: 23px; }
+
+/* ── المشهد ── */
+.ml-days { display: flex; align-items: flex-end; gap: var(--s2); height: var(--h-days); border-bottom: 1px solid color-mix(in srgb, var(--ui-on-fill) 26%, transparent); }
+.ml-days span { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+.ml-days i { display: block; min-height: var(--h-min); background: color-mix(in srgb, var(--ui-on-fill) 23%, transparent); }
+.ml-days em { display: block; min-height: var(--h-min); margin-bottom: var(--p2); background: var(--brand-ember); }
+.ml-days span:last-child i { background: var(--brand-copper); }
+.ml .ml-days-cap { display: flex; justify-content: space-between; padding-top: var(--s3); color: var(--brand-mist-dark); }
+.ml-days-cap span:last-child { color: var(--brand-copper); }
+
+/* ── الورقة ── */
+.ml-pg :is(.is-bad, .is-bad b) { color: var(--st-bad); }
+.ml-pg .is-warn { color: var(--st-warn-text); }
+.ml-pg .is-ok { color: var(--st-ok-text); }
+.ml-pg small { font-size: var(--fs-md); color: var(--brand-muted); }
+.ml-pg h3 { font-size: var(--f-name); font-weight: 600; color: var(--ui-text-graphite); }
+.ml-pg .la-err { margin: var(--s3) 0; padding: 0; border-radius: 0; background: none; font-size: var(--fs-md); }
+.ml-pg :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { box-sizing: border-box; min-height: var(--s-tap); max-width: 100%; padding-block: 0; padding-inline-start: 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; color: inherit; font-family: inherit; font-size: var(--fs-body); }
+.ml-pg :is(input, select, textarea):focus { border-bottom-color: var(--brand-gold); }
+.ml-pg :is([type="checkbox"], [type="radio"]) { flex: none; width: var(--s5); height: var(--s5); margin: 0; accent-color: var(--brand-graphite); }
+.ml-pg .ml-frame { display: block; width: 100%; height: var(--h-frame); margin: var(--s4) 0; border: 0; border-top: 1px solid var(--s-rule); border-bottom: 1px solid var(--s-rule); background: var(--brand-bg-alt); }
+.ml-how { margin-top: var(--s4); color: var(--brand-muted); max-width: 78ch; }
+.ml-how.ml-log { max-width: none; margin-top: var(--s6); }
+.ml-how > summary { min-height: var(--s-tap); align-content: center; cursor: pointer; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
+
+.ml-pg .ml-steps { padding-inline-start: var(--s5); list-style: decimal; }
+.ml-steps li { padding: var(--s1) 0; }
+.ml-steps code { display: block; overflow-wrap: anywhere; color: var(--ui-text-graphite); text-align: right; }
+
+/* السؤال: سطر كتابة واحد كبير */
+.ml-pg .ml-ask { font-size: var(--f-ask); font-weight: 300; }
+.ml-trace form { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s4); margin-top: var(--s4); padding-bottom: var(--p10); border-bottom: 2px solid var(--ui-edge-graphite); }
+.ml-pg .ml-trace form input[type="email"] { flex: 1 1 0; width: 0; min-width: 0; min-height: 48px; padding: 0; border: 0; font-size: var(--f-in); font-weight: 300; text-align: right; }
+.ml-trace form input::placeholder { color: var(--brand-muted); opacity: 1; }
+.ml-trace form:focus-within { border-bottom-color: var(--brand-gold); }
+.ml-trace form input:focus-visible { outline: 0; }
+.ml-found { display: grid; gap: var(--s4); padding-top: var(--s6); }
+.ml-verdict b { display: block; font-size: var(--f-verdict); font-weight: 400; line-height: 1.6; color: var(--ui-text-graphite); }
+.ml-verdict.is-bad b { color: var(--st-bad); }
+.ml-verdict.is-warn b { color: var(--st-warn-text); }
+.ml-pg .ml-verdict p { color: var(--brand-ink-text); }
+.ml-link { padding-block: var(--s4); border-block: 1px solid var(--s-rule); }
+.ml-link code { display: block; padding: var(--s2) 0; overflow-wrap: anywhere; text-align: right; }
+
+/* ما لم يصل: السبب كبيرًا، ثم الرسالة وصاحبها، ثم فعلها */
+.ml-pg .ml-three { margin-top: var(--s9); }
+.ml-three > ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s6) var(--s8); }
+.ml-three li { display: grid; justify-items: start; align-content: start; }
+.ml-pg .ml-three h3 { font-size: var(--f-why); font-weight: 300; line-height: 1.5; color: var(--st-bad); text-wrap: balance; }
+.ml-pg .ml-three p { margin-top: var(--s1); font-size: var(--f-name); color: var(--ui-text-graphite); overflow-wrap: anywhere; }
+.ml-three small { overflow-wrap: anywhere; }
+.ml-three .stg-act { margin-top: var(--s2); }
+
+/* صحة البريد والتنبيه: سطر حالها، وتفصيلها أعمدة بلا إطار */
+.ml-pg .ops-card { margin: var(--s9) 0 0; padding: var(--s5) 0 0; border: 0; border-top: 1px solid var(--s-rule); border-radius: 0; background: none; box-shadow: none; }
+.ml-pg .ops-head { gap: 0 var(--s4); }
+.ml-pg .ops-head > .ops-ic { display: none; }
+.ml-pg .ops-toggle { margin: 0; min-height: var(--s-tap); padding: 0; font-size: var(--fs-title); font-weight: 600; color: var(--ui-text-graphite); }
+.ml-pg .ops-badge { margin: 0; padding: 0; border-radius: 0; background: none; font-size: var(--fs-body); }
+.ml-pg .ops-badge.ops-green { color: var(--st-ok-text); }
+.ml-pg .ops-badge.ops-amber { color: var(--st-warn-text); }
+.ml-pg .ops-badge.ops-red { color: var(--st-bad); }
+.ml-pg .ops-strip { margin: 0; padding: 0; border: 0; gap: var(--s1) var(--s7); }
+.ml-pg .ops-sum + .ops-sum { padding: 0; border: 0; }
+.ml-pg :is(.ops-sum-l, .ops-pill) { font-size: var(--fs-md); }
+.ml-pg .ops-pills { gap: var(--s4); }
+.ml-pg .ops-pill { padding: 0; border-radius: 0; background: none; color: var(--brand-ink-text); }
+.ml-pg .ops-pill > [aria-hidden] { display: none; }
+.ml-pg .ops-pill.warn, .ml-pg .ops-pill.warn b { color: var(--st-warn-text); }
+.ml-pg .ops-pill.bad, .ml-pg .ops-pill.bad b { color: var(--st-bad); }
+.ml-pg .ops-summary { margin: 0; font-size: var(--fs-md); color: var(--brand-muted); }
+.ml-pg .ops-issues { gap: 0; margin: var(--s3) 0 var(--s6); }
+.ml-pg .ops-issues li { padding: var(--s3) 0; border-radius: 0; border-bottom: 1px solid var(--s-hair); background: none; font-size: var(--fs-body); }
+.ml-pg .ops-issues li .ops-ic { display: none; }
+.ml-pg .ops-issues li.ops-red b { color: var(--st-bad); }
+.ml-pg .ops-issues li.ops-amber b { color: var(--st-warn-text); }
+.ml-pg .ops-issues small { font-size: var(--fs-md); }
+.ml-pg .ops-actions { gap: 0 var(--p26); }
+.ml-pg .ops-action { min-height: var(--s-tap); padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
+.ml-pg .ops-action.muted { color: var(--brand-muted); font-weight: 400; }
+.ml-pg .ops-grid { grid-template-columns: repeat(auto-fit, minmax(var(--w-acts), 1fr)); gap: var(--s6) var(--s8); padding-top: var(--s4); border: 0; }
+.ml-pg .ops-grid h3 { margin: 0 0 var(--s2); font-size: var(--f-name); color: var(--ui-text-graphite); }
+.ml-pg .ops-grid dl { gap: 0; }
+.ml-pg .ops-row { padding: var(--p9) 0; border-bottom: 1px solid var(--s-hair); }
+.ml-pg .ops-row:last-child { border-bottom: 0; }
+.ml-pg .ops-row :is(dt, dd) { font-size: var(--fs-md); }
+.ml-pg :is(.ops-row dt, .ops-codes) { color: var(--brand-muted); }
+.ml-pg .ops-row dd { color: var(--brand-ink-text); }
+.ml-pg :is(.ops-code, .ops-codes code) { padding: 0; border-radius: 0; background: none; font-size: var(--fs-sm); }
+.ml-pg .ops-codes { font-size: var(--fs-md); }
+.ml-pg .ops-meter { border-radius: 0; height: var(--h-thin); }
+.ml-pg .ops-test { margin-top: 0; }
+.ml-pg :is(.ops-test-out, .ops-at) { font-size: var(--fs-md); }
+
+/* تفصيل اليوم */
+.ml-pg .ml-today { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s6) var(--s8); margin-top: var(--s7); padding-top: var(--s6); border-top: 1px solid var(--s-rule); }
+.ml-pg .ml-today h2 { margin-bottom: var(--s2); font-size: var(--f-name); }
+.ml-pg .ml-today h3 { margin: var(--s5) 0 0; font-size: var(--fs-md); font-weight: 400; color: var(--brand-muted); }
+.ml-today dd small { display: block; font-weight: 400; }
+.ml-split li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s1) var(--s4); padding: var(--p10) 0; }
+.ml-split b { color: var(--ui-text-graphite); }
+.ml-split i { grid-column: 1 / -1; height: var(--h-thin); min-width: var(--h-thin); background: var(--brand-gold); }
+.ml-today .stg-note { overflow-wrap: anywhere; }
+
+/* ── الأسطر: ما لم يصل، وما جرى لعنوان ── */
+.ml-pg .ml-queue > li { grid-template-columns: minmax(0, 1fr) var(--w-eta) var(--w-acts); }
+.ml-pg .ml-queue > li:has(> .ml-body) { row-gap: var(--s3); }
+.ml-queue .stg-line-acts { justify-content: flex-start; gap: 0 var(--s4); }
+.ml-body { grid-column: 1 / -1; min-width: 0; padding-bottom: var(--s4); }
+.ml-pg .ml-body .ml-frame { height: var(--h-body); margin-top: 0; }
+.ml-pg .ml-events > li { grid-template-columns: var(--w-when) minmax(0, 1fr) var(--w-state) var(--w-out); min-height: 64px; }
+.ml-pg .ml-events .stg-n { font-size: var(--fs-body); }
+.ml-events > li > span { overflow-wrap: anywhere; }
+
+/* ── أرسل تنبيهًا ── */
+.ml-pg :is(.bc-form, .bc-preview) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); max-width: var(--w-form); }
+.ml-pg .bc-set { display: grid; gap: var(--s1); min-width: 0; margin: 0; padding: 0; border: 0; }
+.ml-pg .bc-set legend { margin: 0 0 var(--s1); padding: 0; font-size: var(--fs-title); font-weight: 600; color: var(--ui-text-graphite); }
+.bc-kinds { display: flex; flex-wrap: wrap; gap: 0 var(--s7); }
+.ml-pg .bc-radio { cursor: pointer; display: flex; align-items: center; gap: var(--s3); min-height: var(--s-tap); }
+.ml-pg .bc-radio small { display: block; }
+.bc-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
+.bc-field > span { color: var(--brand-muted); }
+.ml-pg .bc-field textarea { min-height: var(--h-area); padding: var(--s2) 0; line-height: 1.8; resize: vertical; }
+.ml-pg .bc-people { display: grid; gap: var(--s3); }
+.ml-pg .bc-picked { display: flex; flex-wrap: wrap; gap: 0 var(--s5); }
+.ml-pg .bc-picked li { display: inline-flex; align-items: center; gap: var(--s1); font-weight: 600; }
+.ml-pg .bc-picked button { cursor: pointer; min-width: var(--s6); min-height: var(--s-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font: inherit; }
+.ml-pg .bc-picked .bc-more { text-decoration: underline; }
+.ml-pg .bc-hits button { display: flex; justify-content: space-between; gap: var(--s3); width: 100%; min-height: var(--s-tap); border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: var(--s2) 0; font-size: var(--fs-body); text-align: start; }
+.ml-pg .bc-hits button:is(:hover, :focus-visible) { color: var(--brand-gold-deep); }
+.ml-pg .bc-hits li + li { border-top: 1px solid var(--s-hair); }
+.bc-body { white-space: pre-line; overflow-wrap: anywhere; }
+.bc-names { overflow-wrap: anywhere; }
+.bc-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s6); }
+.bc-sum .is-main { flex-basis: 100%; font-size: var(--f-why); font-weight: 300; color: var(--ui-text-graphite); }
+.ml-pg .bc-frame { height: var(--h-body); margin: 0; }
+.ml-pg :is(.bc-preview, .bc-row) summary { min-height: var(--s-tap); align-content: center; cursor: pointer; color: var(--brand-gold-deep); font-weight: 600; }
+.ml-pg .bc-skip li { padding: var(--s2) 0; border-bottom: 1px solid var(--s-hair); }
+.ml-pg .bc-row { display: grid; gap: var(--s1); padding: var(--s5) 0; border-bottom: 1px solid var(--s-hair); }
+.ml-pg .bc-row:last-child { border-bottom: 0; }
+.bc-tally { display: flex; flex-wrap: wrap; gap: 0 var(--s4); }
+
+/* ── رحلة كل رسالة ── */
+.mj-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s7); border-bottom: 1px solid var(--s-rule); }
+.mj-top > .stg-act { margin-inline-start: auto; }
+.ml-pg .mj-seg { display: flex; flex-wrap: wrap; gap: 0 var(--s5); }
+.ml-pg .mj-seg button { cursor: pointer; min-height: 48px; padding: 0; border: 0; border-bottom: 2px solid transparent; margin-bottom: var(--pm1); background: none; color: var(--brand-muted); font-size: var(--fs-md); }
+.ml-pg .mj-seg button[aria-pressed="true"] { border-bottom-color: var(--brand-gold); background: none; color: var(--ui-text-graphite); font-weight: 600; }
+.ml-pg .mj-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s4) var(--s6); margin-top: var(--s6); color: var(--brand-muted); }
+.mj-kpis span { display: grid; align-content: start; line-height: 1.6; }
+.mj-kpis b { font-size: var(--f-count); font-weight: 200; line-height: 1.35; color: var(--ui-text-graphite); }
+.ml-pg .mj-list > li { grid-template-columns: minmax(0, 1.5fr) var(--w-who) minmax(0, 1.1fr) var(--w-num) var(--w-cell); align-items: start; padding: var(--s4) 0; scroll-margin-top: var(--s5); }
+.ml-pg .mj-name p { color: var(--brand-muted); }
+.mj-who span { display: block; }
+.mj-who span + span { color: var(--brand-muted); }
+.mj-sw b { font-weight: 600; }
+.mj-sw small { display: block; }
+.ml-pg .mj-count { display: block; line-height: 1.2; }
+.ml-pg .mj-count b { font-family: inherit; font-size: var(--f-count); font-weight: 200; line-height: 1; color: var(--ui-text-graphite); }
+.ml-pg .mj-count small { display: block; }
+.mj-list > li > .stg-act { justify-self: end; margin-top: calc(var(--s2) * -1); }
+.mj-open { grid-column: 1 / -1; padding: var(--s4) 0 var(--s2); }
+.mj-open > select { width: var(--w-pick); }
+.ml-pg .mj-timeline { padding: var(--s5) 0 0; list-style: none; }
+.ml-pg .mj-stage { display: grid; grid-template-columns: var(--w-no) minmax(0, 1fr); gap: 0 var(--s5); padding: var(--s6) 0; border-bottom: 1px solid var(--s-hair); }
+.ml-pg .mj-stage:last-child { border-bottom: 0; }
+.mj-no { font-size: var(--f-no); font-weight: 200; line-height: 1; color: var(--brand-gold); }
+.ml-pg .mj-stage h3 { font-size: var(--fs-title); }
+.ml-pg .mj-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s5) var(--s7); margin-top: var(--s4); }
+.ml-pg .mj-lane { min-width: 0; font-size: var(--fs-md); }
+.mj-lane > b { color: var(--brand-muted); font-weight: 400; }
+.ml-pg .mj-lane button { cursor: pointer; display: block; min-height: var(--s-tap); padding: var(--s1) 0 0; border: 0; background: none; color: var(--ui-text-graphite); font-size: var(--fs-body); font-weight: 600; text-align: start; text-decoration: none; }
+.ml-pg .mj-lane button:hover { color: var(--brand-gold-deep); }
+
+/* ── قواعد التنبيهات ── */
+.ml-pg .nr-presets { display: flex; flex-wrap: wrap; gap: 0 var(--s7); margin: 0 0 var(--s4); }
+.ml-pg .nr-preset { display: inline-flex; align-items: center; gap: var(--s3); min-height: var(--s-tap); cursor: pointer; }
+.ml-pg .nr-preset b { font-weight: 400; }
+.ml-pg .nr-preset.on b { font-weight: 600; }
+.ml-pg .la-table-wrap { border: 0; border-radius: 0; box-shadow: none; background: none; }
+.ml-pg .la-table { width: 100%; border-collapse: collapse; background: none; font-size: var(--fs-md); }
+.ml-pg .la-table :is(th, td) { padding: var(--p10) 0; padding-inline-end: var(--s4); border: 0; border-bottom: 1px solid var(--s-hair); background: none; color: inherit; font-size: var(--fs-md); vertical-align: middle; }
+.ml-pg .la-table thead th { color: var(--brand-muted); font-weight: 400; text-align: start; white-space: nowrap; }
+.ml-pg .nr-matrix td, .ml-pg .nr-matrix thead th + th { width: var(--w-cell); text-align: center; padding-inline: 0; }
+.ml-pg .la-table tbody th { font-weight: 600; color: var(--ui-text-graphite); text-align: start; }
+.ml-pg .la-table tbody th small { display: block; font-weight: 400; }
+.nr-matrix tbody th small span + span::before { content: '، '; }
+.ml-pg .la-table .nr-cat th { padding-top: var(--s6); border-bottom-color: var(--s-rule); background: none; font-size: var(--f-name); }
+.ml-pg .la-table .nr-cat small { display: inline; }
+.ml-pg .nr-fold { display: inline-flex; align-items: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; min-height: var(--s-tap); font-weight: 600; font-size: var(--f-name); gap: var(--s2); }
+.ml-pg .nr-matrix [type="checkbox"] { position: relative; }
+.ml-pg .nr-lock { margin: 0; color: var(--brand-muted); }
+.ml-pg .nr-alerts td:last-child { width: var(--w-who); }
+.ml-pg .nr-alerts td:nth-child(2) { width: var(--w-state); }
+.ml-pg .nr-alerts select { width: 100%; }
+.ml-pg .nr-save { margin-top: var(--s6); }
+.nr-aside { position: sticky; top: var(--s6); }
+.ml-pg .nr-impact p { margin: 0 0 var(--s3); font-size: var(--fs-body); line-height: 1.9; }
+.nr-impact b { font-size: var(--f-why); font-weight: 300; }
+.nr-hour { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.ml-pg .nr-health { margin: 0; }
+.nr-health li { padding: var(--p10) 0; border-bottom: 1px solid var(--s-hair); display: flex; flex-wrap: wrap; justify-content: space-between; }
+.nr-health li:last-child { border-bottom: 0; }
+.nr-health small { flex-basis: 100%; overflow-wrap: anywhere; }
+.ml-pg.nr-more { display: grid; padding-top: var(--s8); border-top: 1px solid var(--s-rule); max-width: none; }
+.nr-more > .stg-main { display: grid; gap: var(--s9); max-width: calc(var(--s-max) - var(--s-pad) * 2); }
+.nr-pa > p, .nr-dq > p { margin: var(--s3) 0; max-width: 90ch; }
+.ml-pg .nr-pa h3 { margin-top: var(--s7); }
+.ml-pg .of-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s6) var(--s9); margin-top: var(--s4); }
+.ml-pg .of-field { display: grid; align-content: start; gap: var(--s1); min-width: 0; margin: 0; padding: 0; border: 0; }
+.ml-pg .of-field .row { display: flex; align-items: center; gap: var(--s3); min-height: var(--s-tap); }
+.ml-pg .of-label { padding: 0; font-size: var(--fs-body); font-weight: 600; color: var(--ui-text-graphite); }
+
+/* ── قوالب الرسائل ── */
+.ml-gal > .stg-main { display: grid; grid-template-columns: var(--w-list) minmax(0, 1fr); gap: var(--s9); align-items: start; }
+.ml-gal nav > select { display: none; }
+.ml-pg.ml-gal nav h2 { margin-top: var(--s5); font-size: var(--fs-md); font-weight: 400; color: var(--brand-muted); }
+.ml-pg.ml-gal nav > div:first-of-type h2 { margin-top: 0; }
+.ml-gal nav button { cursor: pointer; display: block; width: 100%; min-height: var(--s-tap); padding: var(--s1) 0; padding-inline-start: var(--p14); border: 0; border-inline-start: 2px solid transparent; background: none; color: var(--brand-ink-text); font-size: var(--fs-body); text-align: start; }
+.ml-gal nav button:hover { color: var(--brand-gold-deep); }
+.ml-gal nav button[aria-pressed="true"] { border-inline-start-color: var(--brand-gold); color: var(--ui-text-graphite); font-weight: 600; }
+.ml-gal .stg-h b { display: block; font-size: var(--f-verdict); font-weight: 400; color: var(--ui-text-graphite); }
+
+@media (max-width: 1240px) {
+  .ml, .ml-pg { --w-acts: 210px; --w-eta: 170px; --w-state: 160px; --w-out: 170px; --w-when: 176px; --w-who: 130px; --w-list: 230px; --w-cell: 92px; --s9: 44px; --s8: 36px; }
+  .ml-pg .mj-lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 820px) {
+  .ml, .ml-pg { --h-days: 84px; --f-ask: 28px; --f-in: 19px; --f-why: 22px; --f-count: 29px; --h-frame: 560px; --h-body: 440px; --w-no: 34px; --f-no: 29px; --w-cell: 52px; --f-verdict: 20px; }
+  .ml-three > ul, .ml-pg .ml-today, .ml-pg .of-grid, .ml-pg .mj-lanes, .ml-gal > .stg-main { grid-template-columns: minmax(0, 1fr); }
+  .ml-days { gap: var(--s1); }
+  .ml-three li { grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s4); }
+  .ml-three li > * { grid-column: 1; }
+  .ml-three li > .stg-act { grid-column: 2; grid-row: 1; margin: 0; align-self: start; }
+  .ml-pg :is(.ml-queue, .ml-events, .mj-list) > li { grid-template-columns: minmax(0, 1fr); }
+  .ml-pg .ops-head { justify-content: space-between; }
+  .ml-pg .ops-sum.codes { flex-basis: auto; }
+  .mj-seg.is-quiet { order: 3; flex-basis: 100%; }
+  .ml-pg .mj-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ml-pg .mj-list > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .ml-pg .mj-list > li > :is(.mj-who, .mj-sw, .mj-open) { grid-column: 1 / -1; }
+  .mj-who span { display: inline; }
+  .mj-who span + span::before { content: '، '; }
+  .ml-pg .mj-list .mj-name { grid-column: 1; grid-row: 1; }
+  .ml-pg .mj-list .mj-count { grid-column: 2; grid-row: 1; text-align: end; }
+  .mj-list > li > .stg-act { justify-self: start; margin: 0; }
+  .ml-pg .mj-lane button { min-height: var(--s-tap); }
+  .ml-gal nav > select { display: block; width: 100%; }
+  .ml-gal nav > div { display: none; }
+  .ml-gal .stg-do { width: 100%; }
+  .bc-kinds { gap: 0 var(--s5); }
+  .ml-pg .nr-alerts :is(tr, tbody, th, td), .ml-pg .nr-alerts { display: block; }
+  .ml-pg .nr-alerts thead { display: none; }
+  .ml-pg .nr-alerts tr > :is(td, th):nth-child(n) { width: auto; padding: 0; border: 0; }
+  .ml-pg .nr-alerts tr { padding: var(--s3) 0; border-bottom: 1px solid var(--s-hair); }
+  .ml-pg .la-table-wrap.la-table-wrap.la-table-wrap { overflow: visible; background: none; }
+  .nr-aside { position: static; }
+  .ml-pg .nr-matrix, .ml-pg .nr-matrix tbody { display: block; }
+  .ml-pg .nr-matrix thead { display: none; }
+  .ml-pg .nr-matrix tr { display: flex; flex-wrap: wrap; gap: 0 var(--s5); padding: var(--s3) 0; border-bottom: 1px solid var(--s-hair); }
+  .ml-pg .nr-matrix tr > * { padding: 0; border: 0; }
+  .ml-pg .nr-matrix th { flex: 1 0 100%; }
+  .ml-pg .nr-matrix tr > td { display: flex; align-items: center; flex-direction: row-reverse; gap: var(--s2); width: auto; white-space: nowrap; min-height: var(--s-tap); }
+  .ml-pg .nr-matrix td::before { content: attr(data-ch); }
+  .ml-pg .nr-matrix td.is-none { display: none; }
+  .ml-gal .stg-h .stg-do { margin-top: var(--s4); }
+  .ml-events > li > [dir="ltr"] { justify-self: start; }
+  .ml-pg .nr-alerts td:last-child::before { content: 'بلا بريد: '; color: var(--brand-muted); }
+}

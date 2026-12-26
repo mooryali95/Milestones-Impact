@@ -116,7 +116,8 @@ describe('ابنِ الرحلة آليًا: برنامج سبرنتات', () => 
 });
 
 describe('تبويب «الرحلة»: يوم خارج تاريخي سبرنته', () => {
-  const show = async () => { await act(async () => { root.render(<CohortJourney c={current} canWrite on={{}} />); }); await wait(50); };
+  const src = { want: false, ask: () => {}, r: null, reload: () => {} };
+  const show = async () => { await act(async () => { root.render(<CohortJourney c={current} canWrite on={{}} src={src} />); }); await wait(50); };
   const row = (requirement_id, date) => ({ id: `s-${requirement_id}`, requirement_id, cohort_id: 'c1', group_id: 'g1', day_key: 'يوم 1', title_ar: 'اليوم الحي', starts_at: `${date}T06:00:00Z`, ends_at: `${date}T12:00:00Z`, mode: 'in_person', active: true });
   it('ينبه باسم السبرنت وتاريخيه، ويعرض نقله، ولا ينبه على يوم في مكانه', async () => {
     const [a, b] = g0.dayPlan;

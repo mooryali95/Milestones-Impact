@@ -27,7 +27,7 @@ export const MAIL_STAGE_KEYS = Object.freeze(MAIL_STAGES.map((s) => s.key));
 export const MAIL_AUDIENCE_AR = Object.freeze({ participant: 'المشارك', expert: 'الخبير', coordinator: 'مسؤول الجهة', ops: 'الإدارة', external: 'خارج المنصة' });
 // الطبقة: كيف يخرج البريد من حيث الزمن
 export const MAIL_LAYER_AR = Object.freeze({
-  instant: 'فوري', grouped: 'طابور القرار', digest: 'ملخص دوري', scheduled: 'مهمة مجدولة', routed: 'عبر «التوجيه»', platform: 'في المنصة وحدها',
+  instant: 'فوري', grouped: 'طابور القرار', digest: 'ملخص دوري', scheduled: 'مهمة مجدولة', routed: 'عبر «قواعد التنبيهات»', platform: 'في المنصة وحدها',
 });
 
 // ── الأنواع ──
@@ -45,7 +45,7 @@ const channelsAr = (w) => ['email', 'slack', 'digest'].filter((c) => w[c]).map((
 const END_PENDING_LEAD = 'حين تنتهي الدفعة ووثيقة المشارك لم تُقيَّم بعد.';
 function endPendingWhen(dq, routing = null) {
   if (dqSettings(dq).admin_route !== true) return `${END_PENDING_LEAD} ونسخة الإدارة بريد مباشر إلى بريد التنبيه.`;
-  return `${END_PENDING_LEAD} ونسخة الإدارة كما يقرر «التوجيه»: ${channelsAr(wanted('capstone_end_pending', routing))}.`;
+  return `${END_PENDING_LEAD} ونسخة الإدارة كما يقرر «قواعد التنبيهات»: ${channelsAr(wanted('capstone_end_pending', routing))}.`;
 }
 /** @param {any} t @param {{ dq?: any, routing?: any }} ctx */
 export function liveWhen(t, ctx = {}) {
@@ -96,7 +96,7 @@ export const MAIL_TYPES = Object.freeze([
     { category: 'journey', topics: ['observation'], match: [{ topic: 'observation' }], gallery: ['observation'] }),
   T('broadcast', 'participant', 'any', 'instant', 'تنبيه من الإدارة', 'حين ترسله الإدارة من «أرسل تنبيهًا» إلى شخص أو دفعة أو مجموعة أو جهة.',
     { category: 'journey', topics: ['broadcast'], match: [{ topic: 'broadcast' }], gallery: ['broadcast'] }),
-  T('platform-only', 'participant', 'qualification', 'platform', 'إعلامات للاطلاع', 'الاعتمادات والانتقالات والإتاحات وما شابهها: تُكتب في مركز رسائله، ولا يخرج منها بريد إلا ما فُعّل بريده في «قواعد التوجيه».',
+  T('platform-only', 'participant', 'qualification', 'platform', 'إعلامات للاطلاع', 'الاعتمادات والانتقالات والإتاحات وما شابهها: تُكتب في مركز رسائله، ولا يخرج منها بريد إلا ما فُعّل بريده في «قواعد التنبيهات».',
     { topics: PLATFORM_TOPICS, match: PLATFORM_TOPICS.map((topic) => ({ topic })) }),
 
   // ── خارج المنصة: من لا حساب له ──
@@ -155,7 +155,7 @@ export const MAIL_TYPES = Object.freeze([
   // ── الإدارة ──
   T('admin-initiative', 'ops', 'capstone', 'routed', 'المبادرة بلا مستشار', 'حين تصل بطاقة أو وثيقة لمشارك بلا مستشار، أو تبقى وثيقة معلّقة بعد انتهاء الدفعة.',
     { category: 'ops', events: ['card_team_review', 'capstone_team_review', 'capstone_update_team_review', 'capstone_end_pending'], match: [] }),
-  T('admin-digest', 'ops', null, 'digest', 'الملخص اليومي للإدارة', 'التاسعة صباحًا بما وُجّه إلى الملخص من «التوجيه»، ومنه سطر الوثائق المعلّقة.',
+  T('admin-digest', 'ops', null, 'digest', 'الملخص اليومي للإدارة', 'التاسعة صباحًا بما وُجّه إلى الملخص من «قواعد التنبيهات»، ومنه سطر الوثائق المعلّقة.',
     { category: 'ops', match: [{ ref: 'digest:' }] }),
   T('admin-model-digest', 'ops', 'qualification', 'digest', 'ملخص النماذج لفريق البرنامج', 'يوميًا بما سلّمه مشاركون بلا مستشار.',
     { category: 'ops', match: [{ ref: 'model-digest:', category: 'ops' }] }),
@@ -163,7 +163,7 @@ export const MAIL_TYPES = Object.freeze([
     { category: 'ops', events: ['cohort_weekly'], match: [{ ref: 'cohort-weekly:' }], gallery: ['cohort-weekly'] }),
   T('admin-weekly-health', 'ops', null, 'scheduled', 'تقرير الأسبوع للإدارة', 'أسبوعيًا بحال المنصة وما يحتاج تدخلًا.',
     { category: 'ops', match: [{ category: 'ops', subject: /^تقرير الأسبوع/ }], gallery: ['health'] }),
-  T('admin-notice', 'ops', null, 'routed', 'إشعارات الإدارة', 'الدفعات والطلبات وما يمر بـ«التوجيه» فيصل بريدًا بحسب صفه.',
+  T('admin-notice', 'ops', null, 'routed', 'إشعارات الإدارة', 'الدفعات والطلبات وما يمر بـ«قواعد التنبيهات» فيصل بريدًا بحسب صفه.',
     { category: 'ops', match: [{ category: 'ops' }], gallery: ['pay-owner', 'pay-owner-over', 'erase-owner'] }),
   T('ops-alert', 'ops', null, 'instant', 'تنبيهات التشغيل والأمان', 'عطل تشغيلي، أو تغيير مفتاح أو توجيه، أو تعذّر Slack.',
     { match: [{ kind: 'alert' }], gallery: ['ops-alert', 'agent-key'] }),
@@ -227,7 +227,7 @@ export function switchOf(t, ctx = {}) {
   }
   if (t.audience === 'ops' && t.events.length) {
     const lines = t.events.map((e) => `${eventOf(e).label}: ${channelsAr(wanted(e, ctx.routing))}`);
-    if (t.key === 'admin-initiative' && dq.admin_route !== true) return { state: 'on', label: 'بريد مباشر إلى بريد التنبيه كما كان، ومروره بـ«التوجيه» مطفأ', where: 'routing' };
+    if (t.key === 'admin-initiative' && dq.admin_route !== true) return { state: 'on', label: 'بريد مباشر إلى بريد التنبيه كما كان، ومروره بـ«قواعد التنبيهات» مطفأ', where: 'routing' };
     const off = t.events.every((e) => !Object.values(wanted(e, ctx.routing)).some(Boolean));
     return { state: off ? 'off' : 'on', label: lines.join('؛ '), where: 'routing' };
   }

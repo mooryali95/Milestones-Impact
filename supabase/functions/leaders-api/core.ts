@@ -1459,8 +1459,8 @@ export const ROUTING_MAIL_SUBJECT = 'تنبيه أمني: تغير توجيه إ
 export function routingMail(rows: [string, string][]) {
   return shell('admin', ROUTING_MAIL_SUBJECT,
     mailRows(rows)
-    + mailNote('إن لم تكن أنت أو أحد الملاك، ادخل وأعد الإعداد من تبويب «قواعد التوجيه» في مركز البريد، وأنهِ الجلسات الأخرى وغيّر وسيلة الدخول.')
-    + mailButton(`${SITES.admin}/#/leaders/mailcenter/routing`, 'افتح قواعد التوجيه'),
+    + mailNote('إن لم تكن أنت أو أحد الملاك، ادخل وأعد الإعداد من «قواعد التنبيهات» في مركز البريد، وأنهِ الجلسات الأخرى وغيّر وسيلة الدخول.')
+    + mailButton(`${SITES.admin}/#/leaders/mailcenter/routing`, 'افتح قواعد التنبيهات'),
     ROUTING_MAIL_SUBJECT, 'يصلك هذا لأنك من مالكي لوحة الإدارة.');
 }
 

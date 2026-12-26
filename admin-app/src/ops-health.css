@@ -75,16 +75,6 @@ a.ops-action:hover, a.ops-action:focus-visible { background: var(--line); }
 .ops-pill.warn b { color: var(--st-warn-text); }
 .ops-pill.bad { background: var(--st-bad-bg); color: var(--st-bad); }
 .ops-pill.bad b { color: var(--st-bad); }
-.ops-ring { display: inline-flex; align-items: center; gap: 6px; }
-.ops-ring svg { inline-size: 28px; block-size: 28px; transform: rotate(-90deg); flex: none; }
-.ops-ring circle { fill: none; stroke-width: 3.5; }
-.ops-ring .trk { stroke: var(--line-strong); }
-.ops-ring .val { stroke: var(--petrol-soft); stroke-linecap: round; }
-.ops-ring.warn .val { stroke: var(--st-warn); }
-.ops-ring.bad .val { stroke: var(--st-bad); }
-.ops-ring-txt { font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
-.ops-ring-txt b { font-size: .95rem; }
-.ops-ring-txt small { font-size: .74rem; color: var(--ink-light); }
 @media (max-width: 600px) {
   .ops-strip { gap: 10px 14px; }
   .ops-sum + .ops-sum { padding-inline-start: 0; border-inline-start: 0; }

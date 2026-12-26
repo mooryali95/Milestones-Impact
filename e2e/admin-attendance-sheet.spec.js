@@ -52,7 +52,7 @@ async function admin(page, width, { list = people(60), attendance = {}, refuse =
   });
   await page.goto(BASE);
   await page.evaluate((r) => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: r }, ts: Date.now() })), role);
-  await page.evaluate(() => { window.location.hash = '#/leaders/activities'; });
+  await page.evaluate(() => { window.location.hash = '#/leaders/activities?sub=workshops'; });
   await page.reload();
   return calls;
 }

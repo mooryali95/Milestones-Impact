@@ -98,7 +98,7 @@ describe('الخادم واللوحة', () => {
   });
   it('المحرر يُرسم من التعريف نفسه ويتحقق به قبل الإرسال', () => {
     const ui = read('admin-app/src/screens/AppSettings.jsx');
-    expect(ui).toMatch(/import \{ cleanGroup, SETTINGS \} from '\.\.\/\.\.\/\.\.\/supabase\/functions\/leaders-api\/settings\.js';/);
+    expect(ui).toMatch(/import \{ cleanField, cleanGroup, SETTINGS \} from '\.\.\/\.\.\/\.\.\/supabase\/functions\/leaders-api\/settings\.js';/);
     expect(ui).toMatch(/Object\.entries\(def\.fields\)/);
   });
   it('الترحيل متسامح وآمن لإعادة التشغيل', () => {

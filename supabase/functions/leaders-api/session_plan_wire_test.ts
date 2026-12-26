@@ -23,6 +23,18 @@ Deno.test('ملف الدفعة وصفحة الجهة: سطر الجلسات نف
   const c = list.cohorts.find((x: any) => x.id === 'k1');
   assertEquals(cohortReadiness({ cohort: c, cohorts: list.cohorts, orgs: list.organizations, programs: list.programs }).items.find((x: any) => x?.key === 'sessions')?.detail, line);
 });
+Deno.test('قائمة الدفعات: خط كل دفعة من نسختها المثبتة، وتعذّر النسخ يتركه فارغًا ولا يُسقط القائمة، ومكتب اليوم بلا قراءته', async () => {
+  const { cohortLines } = await import('./cohort-lines.ts');
+  const stage = (key: string, sort: number) => ({ key, title_ar: key, sort, duration_days: 10, active: true, rules: { mode: 'required', unlock: 'previous' } });
+  const cohort = { id: 'k1', name: 'دفعة', status: 'running', program_id: 'pr', program_version_id: 'v1', starts_on: '2026-12-01' };
+  const tables = { cohorts: [cohort], programs: [{ id: 'pr', name: 'ب', archived_at: null }], program_versions: [{ id: 'v1', program_id: 'pr', number: 1, data: { stages: [stage('أ', 1), stage('ب', 2)], requirements: [] } }] };
+  installFake(tables);
+  const list: any = await P.list();
+  assertEquals(list.cohorts[0].line.marks.map((m: any) => [m.title, m.from]), [['أ', '2026-12-01'], ['ب', '2026-12-11']]);
+  assertEquals(((await P.list({}, { desk: true })) as any).cohorts[0].line, null);
+  installFake(tables, { fail: (t: string) => (t === 'program_versions' ? { message: 'down' } : null) });
+  assertEquals(await cohortLines([cohort], '2026-12-12'), {});
+});
 Deno.test('حالة النظام: بند الجلسات في جاهزية الإطلاق من خطة الدفعة، وتعذّر قراءتها يقول «لم يُفحص»', async () => {
   const at = new Date(Date.now() + 3 * 864e5).toISOString();
   const r = (id: string, kind: string) => ({ id, code: id, stage_key: 's1', kind, title_ar: id, required: true, active: true, sort: 1, config: {} });

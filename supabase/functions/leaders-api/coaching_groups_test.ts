@@ -8,7 +8,7 @@ const E = await import('./experts.ts');
 const A = await import('./admin.ts');
 const TM = await import('./team.ts');
 const { expertLoadNow } = await import('./insight.ts');
-const { CONFIG, Fail, MAIL_GALLERY } = await import('./core.ts');
+const { CONFIG, db, Fail, MAIL_GALLERY } = await import('./core.ts');
 const { expertStats, sessionUnits, tallyOnce, coachingStatus, bookingOverMax, groupMemberState } = await import('./logic.js');
 
 type Row = Record<string, any>;
@@ -201,6 +201,34 @@ Deno.test('المستشار من خبراء الدفعة بالربط القائ
   } finally { w.f.restore(); }
 });
 
+Deno.test('قائمة الخبراء: القادم لا يقطعه حد القراءة ولو سبقته ألف جلسة، وتعذّر التقييمات والجلسات القادمة يُقال', async () => {
+  const w = world();
+  try {
+    const row = (n: number, extra: Row) => ({ id: U(890000 + n), participant_id: w.ps[n % 3].id, requirement_id: REQ_C, kind: 'manual', expert_id: TEAM, ...extra });
+    w.tables.coaching_sessions = [
+      ...Array.from({ length: 1100 }, (_, n) => row(n, { status: 'attended', starts_at: iso(-DAY), ends_at: iso(-DAY + HOUR) })),
+      ...Array.from({ length: 1002 }, (_, n) => row(2000 + n, { status: 'booked', starts_at: iso(DAY + n * 6e4), ends_at: iso(DAY + HOUR) })),
+    ];
+    // حد الصفوف في القاعدة (max_rows في config.toml): كل رد 1000 صف على الأكثر بلا خطأ
+    const from = (db as any).from;
+    (db as any).from = (t: string) => {
+      const q = from(t), then = q.then.bind(q);
+      q.then = (ok: (r: any) => unknown, bad: any) => then((r: any) => ok(Array.isArray(r?.data) ? { ...r, data: r.data.slice(0, 1000) } : r), bad);
+      return q;
+    };
+    const team = async () => { const l: any = await E.adminList(); return [l, l.experts.find((e: Row) => e.id === TEAM)]; };
+    const [list, e] = await team();
+    assertEquals([e.load, list.serving, 'ratings_failed' in list], [{ requests: 0, upcoming: 1002, people: 3 }, 3, false]);
+    w.down.add('expert_ratings:select');
+    const [failed, x] = await team();
+    assertEquals([failed.ratings_failed, x.rating, x.load.upcoming], [true, null, 1002]);
+    // تعذّر الجلسات: حِمل غير معروف لا صفر
+    w.down.add('coaching_sessions:select');
+    const [blind, y] = await team();
+    assertEquals([y.load, blind.serving], [null, null]);
+  } finally { w.f.restore(); }
+});
+
 Deno.test('ساعات المستشار وتكلفته وحِمله: الجلسة الجماعية مرة واحدة أيًا كان عدد المدعوين، في كل جمع', async () => {
   const w = world();
   try {
@@ -208,6 +236,9 @@ Deno.test('ساعات المستشار وتكلفته وحِمله: الجلسة
     // القادمة: حِمل الخبير جلسة واحدة لا ثلاث، في الترشيح (candidates عبر المعاينة)، والرؤية الشاملة، وفريق الدفعة
     const pv: any = await CG.preview({ cohort_id: COHORT, requirement_id: REQ_C, participant_ids: [] });
     assertEquals(pv.experts.find((e: Row) => e.id === TEAM).upcoming, 1);
+    // وفي قائمة الخبراء: الحِمل نفسه، ومن يخدمهم بعددهم لا بعدد الجلسات
+    const now: any = await E.adminList();
+    assertEquals([now.experts.find((e: Row) => e.id === TEAM).load, now.serving], [{ requests: 0, upcoming: 1, people: 3 }, 3]);
     const load: any = await expertLoadNow();
     const row = (load.rows || load.experts || load).find((e: Row) => e.id === TEAM);
     assertEquals(row.upcoming ?? row.load?.upcoming, 1);

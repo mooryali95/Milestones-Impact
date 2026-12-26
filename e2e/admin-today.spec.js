@@ -193,16 +193,24 @@ test('التحليل الكامل: بطاقاته في «التحليل العا
   await expect(c1).toContainText('7 من 8 بعد القبول');
   await coh.getByRole('link', { name: 'التحليل الكامل' }).click();
   await expect(page).toHaveURL(/#\/leaders\/analytics$/);
-  const an = page.getByRole('region', { name: 'التحليل العام' });
-  await expect(an.getByRole('heading', { name: 'المستوى العام' })).toBeVisible();
+  const an = page.getByRole('region', { name: 'مسار المشاركين' });
   await expect(an.getByRole('heading', { name: 'الحالات' })).toBeVisible();
-  await expect(an.getByRole('region', { name: 'سهولة الاستخدام (SUS)' })).toContainText('المشارك');
-  await expect(an.getByText('تعريفات الأرقام')).toBeVisible();
+  await expect(page.locator('summary', { hasText: 'تعريفات الأرقام' })).toBeVisible();
+  // المستويات وسهولة الاستخدام في تبويبيهما من الصفحة نفسها، والرجوع يعيد المسار
+  await page.getByRole('group', { name: 'أقسام الأثر والتحليل' }).getByRole('button', { name: 'المستويات' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/analytics\?tab=levels$/);
+  await expect(page.getByRole('heading', { name: 'المستوى العام' })).toBeVisible();
+  await page.getByRole('group', { name: 'أقسام الأثر والتحليل' }).getByRole('button', { name: 'آراء المشاركين' }).click();
+  await expect(page.getByRole('region', { name: 'سهولة الاستخدام (SUS)' })).toContainText('المشارك');
+  await page.goBack();
+  await page.goBack();
+  await expect(an.getByRole('heading', { name: 'الحالات' })).toBeVisible();
   // محدد الجهة يسري على طلب النظرة العامة نفسه
-  await an.getByLabel('الجهة', { exact: true }).selectOption('none');
+  await page.getByLabel('الجهة', { exact: true }).selectOption('none');
   await expect.poll(() => calls.some((c) => c.action === 'admin.overview' && c.org === 'none')).toBe(true);
-  await an.locator('[data-metric="in_program"]').getByRole('link', { name: '4' }).click();
-  await expect(page).toHaveURL(/#\/leaders\/participants\?view=inprogram$/);
+  await an.locator('[data-metric="in_program"]').getByRole('link', { name: 'اعرضهم' }).click();
+  // الجهة المختارة تنتقل مع القائمة، فالعدد الظاهر هو عدد من تعرضهم
+  await expect(page).toHaveURL(/#\/leaders\/participants\?view=inprogram&org=none$/);
 });
 
 test('«ابحث أو أضف»: أضف مشاركين ودفعة جديدة يفتحان مكانيهما من أي صفحة', async ({ page }) => {
@@ -308,25 +316,26 @@ test('3ب: العاجل يُقرأ «عاجل»، والقائمة بدورها 
 });
 
 // نبض الدفعات انتقل من المكتب إلى «البرامج والدفعات» (تصور تبويبات الإدارة 2026-11-24) برد admin.today نفسه
-test('نبض الدفعات الجارية في البرامج والدفعات: سطر لكل دفعة بجهتها وجاهزيتها وأقرب جلسة وما ينتظر، ورابط إلى التنبيهات', async ({ page }) => {
-  await setup(page, { replies: { 'admin.today': desk } });
-  await expect(page.getByRole('region', { name: 'نبض الدفعات الجارية' })).toHaveCount(0);
+test('نبض الدفعات في عمود كل دفعة: أقرب جلسة وما ينتظر قرارًا، ورابط إلى التنبيهات', async ({ page }) => {
+  const cohort = (id, name, organization_id) => ({ id, name, organization_id, status: 'running', starts_on: ago(20 * 1440).slice(0, 10), members: 4 });
+  await setup(page, { replies: { 'admin.today': desk, 'admin.programs': { success: true, programs: [], organizations: [{ id: 'o1', name: 'جهة الشمال', status: 'active' }], cohorts: [cohort('c1', 'دفعة الخريف', 'o1'), cohort('c2', 'دفعة الربيع', null)] } } });
+  await expect(page.locator('[data-cohort]')).toHaveCount(0);
   await page.goto(`${BASE}#/leaders/programs`);
-  const pulse = page.getByRole('region', { name: 'نبض الدفعات الجارية' });
-  const rows = pulse.locator('tbody tr');
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText('جهة الشمال');
-  await expect(rows.nth(0)).toContainText('بقي بندان');
-  await expect(rows.nth(0).locator('td[data-label="ينتظر قرارًا"]')).toHaveText('4');
-  await expect(rows.nth(1)).toContainText('لا جلسة مؤرخة');
-  await expect(pulse.getByRole('link', { name: /في الرئيسية/ })).toHaveAttribute('href', '#/leaders/overview');
-  await rows.nth(0).getByRole('link', { name: 'دفعة الخريف' }).click();
+  const autumn = page.locator('[data-cohort="c1"]'), spring = page.locator('[data-cohort="c2"]');
+  await expect(autumn).toContainText('جهة الشمال');
+  await expect(autumn).toContainText('أقرب جلسة');
+  await expect(autumn).toContainText('4 أعمال تنتظر قرارًا');
+  await expect(autumn).toContainText(/بقي .* للجاهزية/);
+  await expect(spring).toContainText('لا جلسة مؤرخة');
+  await expect(spring).not.toContainText('قرارًا');
+  await expect(page.getByRole('link', { name: 'دفعات تحتاج انتباهك في الرئيسية' })).toHaveAttribute('href', '#/leaders/overview');
+  await autumn.getByRole('button', { name: 'دفعة الخريف', exact: true }).click();
   await expect(page).toHaveURL(/#\/leaders\/programs\/c1$/);
 });
 
 // صف نتائج الدفعة وقائمة التعثر وطابور الخبراء (تصور لوحة الإدارة 2026-12-14، المراحل 2 و3 و4): العرض من الخادم، و«لم يُقس بعد»
 // بدل الصفر، وعدد المتعثرين يصفّي القائمة على دفعته، والتذكير الجماعي admin.remind-stuck نفسه
-test('نتائج الدفعات في التحليل العام بروابط مصادرها، و«المتوقفون» تذكّر ما على المشارك وحده، وطابور الخبراء في الخبراء', async ({ page }) => {
+test('نتائج الدفعات في التحليل العام بروابط مصادرها، و«المتوقفون» تذكّر ما على المشارك وحده، وما ينتظر قرار كل خبير في سطره', async ({ page }) => {
   const cohorts = [
     { cohort_id: 'c1', name: 'الدفعة الأولى', org: 'جهة أ', members: 6, stage: 'enrolled', stage_ar: 'بدأت دفعته', completion: { pct: 83, late: 1, members: 6 }, initiatives: { submitted: 4, approved: 2 }, impact: null, rater: null, attendance: { pct: 75, held: 2 }, stuck: 2 },
     { cohort_id: 'c2', name: 'الدفعة الثانية', org: null, members: 3, stage: 'profile', stage_ar: 'يكمل الملف', completion: null, initiatives: { submitted: 0, approved: 0 }, impact: { delta: 5.2, n: 3 }, rater: null, attendance: null, stuck: 1 },
@@ -339,6 +348,8 @@ test('نتائج الدفعات في التحليل العام بروابط مص
   const calls = await setup(page, { replies: {
     'admin.scorecard': { success: true, cohorts, stuck, stuck_total: 3 },
     'admin.expert-backlog': { success: true, experts: [{ id: 'e1', name: 'د. ليلى', open: 4, oldest_days: 11, overdue: 2 }] },
+    'admin.experts': { success: true, committees: [], experts: [{ id: 'e1', full_name: 'د. ليلى', email: 'l@x.com', roles: ['coach'], dimensions: [], levels: [], sectors: [], committees: [], status: 'active', created_at: '2026-10-01' }] },
+    'admin.expert-requests': { success: true, requests: [] },
     'admin.remind-stuck': { success: true, sent: 1, skipped: {} },
   } });
   await page.goto(`${BASE}#/leaders/analytics`);
@@ -365,9 +376,9 @@ test('نتائج الدفعات في التحليل العام بروابط مص
   await page.locator('.back-home').click();
   await expect(page).toHaveURL(/#\/leaders\/overview$/);
   await page.goto(`${BASE}#/leaders/experts`);
-  const backlog = page.getByRole('region', { name: 'طابور الخبراء' });
-  await expect.poll(() => backlog.locator('tbody tr').count()).toBe(1);
-  await expect(backlog.locator('tr[data-expert="e1"]')).toContainText('11 يومًا');
+  // ما ينتظر قرار الخبير في سطره من القائمة، وجملته في رأس الصفحة
+  await expect(page.locator('.xn-rows [data-expert="e1"]')).toContainText('4 أعمال تنتظر قراره، أقدمها منذ 11 يومًا');
+  await expect(page.getByRole('button', { name: 'عملان متأخران عند الخبراء' })).toBeVisible();
 });
 
 // سلّم الملكية (inbox-ladder.js): ما عند المراجع أو المشرف في «عند غيرك» تحت الصندوق، خارج كل عدد، ويُفتح إلى وجهته

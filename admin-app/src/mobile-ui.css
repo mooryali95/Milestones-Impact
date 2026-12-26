@@ -101,7 +101,7 @@
      كل جدول في حاوية: .table-wrap، أو TableWrap (.la-tscroll) التي لا صندوق لها على الحاسوب، أو حاوية تمرير خاصة بشاشته،
      فلا يُحوَّل جدول إلى display: block في هذه الطبقة */
   :root[data-mobile-ui="on"] .dash-body .table-wrap { max-width: 100%; overflow-x: auto; }
-  :root[data-mobile-ui="on"] .dash-body .table-wrap > table:not(.la-matrix, .pt-table) { min-width: max-content; }
+  :root[data-mobile-ui="on"] .dash-body .table-wrap > table:not(.la-matrix, .pt-table, .cr-table) { min-width: max-content; }
   :root[data-mobile-ui="on"] .dash-body .la-tscroll { display: block; max-width: 100%; overflow-x: auto; }
   /* والاحتياط العام دون 720 (admin.css: .la-card table و.cps-table) يُبطَل تحت العلم: الجدول في حاويته يبقى جدولًا.
      ومعها حاويات المكونات المشتركة التي تستوردها اللوحة (المختبر والخط الزمني ولوحة الإجابات وتقرير 360)، فلها تمريرها.
@@ -134,7 +134,6 @@
   :root[data-mobile-ui="on"] .ag-panel { max-block-size: calc(100dvh - 32px); }
   :root[data-mobile-ui="on"] .cj-gen { max-height: calc(100dvh - 48px); }
   :root[data-mobile-ui="on"] .pv-toc { max-height: calc(100dvh - 24px); }
-  :root[data-mobile-ui="on"] .st-index,
   :root[data-mobile-ui="on"] .ct-pane { max-height: calc(100dvh - var(--la-head-h) - 38px); }
 
   /* حالة فارغة هادئة لرد ناقص من الخادم (ScreenBoundary في ui.jsx، تحت العلم وحده): تظهر عند الخطأ وحده */

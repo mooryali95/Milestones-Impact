@@ -4,6 +4,20 @@ import React, { useEffect, useRef, useState } from 'react';
 import { activeChips, decodeState, deleteView, encodeState, firstNonEmpty, isFiltered, loadViews, ltrDigits, nextSort, PERIODS, recallState, rememberState, saveView, splitPresets, startWith } from './filters.js';
 import { Icon } from './nav-icons.jsx';
 import { pathOf, readQuery, writeQuery } from './route.js';
+import { countAr } from '../../supabase/functions/leaders-api/labels.js';
+
+// معدودات القوائم بصيغها الأربع. ما ليس هنا يبقى كما أرسلته الشاشة (بعضها يرسل المعدود مضبوطًا)
+const NOUNS = {
+  'خبير': ['خبير واحد', 'خبيران', 'خبراء', 'خبيرًا'], 'شهادة': ['شهادة واحدة', 'شهادتان', 'شهادات', 'شهادة'],
+  'طلب': ['طلب واحد', 'طلبان', 'طلبات', 'طلبًا'], 'عضو': ['عضو واحد', 'عضوان', 'أعضاء', 'عضوًا'],
+  'مشارك': ['مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا'], 'وثيقة': ['وثيقة واحدة', 'وثيقتان', 'وثائق', 'وثيقة'],
+  'مبادرة': ['مبادرة واحدة', 'مبادرتان', 'مبادرات', 'مبادرة'], 'عملية': ['عملية واحدة', 'عمليتان', 'عمليات', 'عملية'],
+  'حق': ['حق واحد', 'حقان', 'حقوق', 'حقًا'], 'إسناد': ['إسناد واحد', 'إسنادان', 'إسنادات', 'إسنادًا'],
+  'تسجيل': ['تسجيل واحد', 'تسجيلان', 'تسجيلات', 'تسجيلًا'], 'حدث': ['حدث واحد', 'حدثان', 'أحداث', 'حدثًا'],
+  'صف': ['صف واحد', 'صفان', 'صفوف', 'صفًا'], 'عمل': ['عمل واحد', 'عملان', 'أعمال', 'عملًا'], 'إجابة': ['إجابة واحدة', 'إجابتان', 'إجابات', 'إجابة'],
+};
+/** «4 خبراء» و«22 طلبًا»، وبعد «من» يبقى الرقم ظاهرًا (الاسم مجرور): «1 من 2 خبير» */
+export const listCount = (n, noun, after = false) => (NOUNS[noun] && !(after && n < 3) ? countAr(n, ...NOUNS[noun]) : `${n} ${noun}`);
 
 // حالة الفلاتر لشاشة واحدة، مقروءة من العنوان ومكتوبة إليه.
 // scope: تبقى الفلاتر عند العودة للشاشة. defaults: ما تبدأ به أول مرة. url=false لقائمة داخل صفحة لها عنوانها.
@@ -143,7 +157,7 @@ export default function FilterBar({ scope, state, set, clear, replace, fields = 
         </>)}</p>
 
       <div className="flt-row flt-status">
-        <span className="la-muted" aria-live="polite">{!known ? '' : shown === total ? `${total} ${noun}` : <><b>{shown}</b> من {total} {noun}</>}</span>
+        <span className="la-muted" aria-live="polite">{!known ? '' : shown === total ? listCount(total, noun) : <><b>{shown}</b> من {listCount(total, noun, true)}</>}</span>
         {chips.map((c) => (
           <span key={c.key} className="flt-chip">{c.label}<button type="button" aria-label={`إزالة ${c.label}`} onClick={() => set({ [c.key]: '' })}>×</button></span>
         ))}

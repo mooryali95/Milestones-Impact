@@ -50,9 +50,12 @@ test('الإدارة: سجل الشهادات وإلغاء شهادة بسبب',
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الشهادات' }).click();
-  await expect(page.getByText(snap.serial)).toBeVisible();
+  const tab = (name) => page.getByRole('tablist', { name: 'أقسام الشهادات' }).getByRole('tab', { name });
+  await tab('نموذج الشهادة').click();
   await expect(page.getByLabel('اسم البرنامج', { exact: true })).toHaveValue('برنامج القادة');
-  await page.getByRole('button', { name: 'إلغاء', exact: true }).click();
+  await tab('سارية').click();
+  await expect(page.locator('[data-cert="c1"] .crx-no')).toHaveText(snap.serial);
+  await page.getByRole('button', { name: 'ألغِها', exact: true }).click();
   await page.getByRole('dialog').locator('input').fill('صدرت بالخطأ');
   await page.getByRole('button', { name: 'إلغاء الشهادة' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.certificate-revoke')).toMatchObject({ id: 'c1', reason: 'صدرت بالخطأ' });
@@ -80,12 +83,18 @@ test('المؤشرات من إحصاء الخادم بلا حسابات الاخ
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الشهادات' }).click();
-  const kpi = (label) => page.locator('.ce-kpis .stat-card').filter({ hasText: label }).locator('.stat-value');
-  await expect(kpi('الشهادات الصادرة')).toHaveText('2');
-  await expect(kpi('سارية')).toHaveText('1');
-  await expect(kpi('ملغاة أو مستبدلة')).toHaveText('1');
-  await expect(page.getByRole('row').filter({ hasText: 'MI-LDR-2026-AAAAA2' })).toContainText('اختبار');
-  await expect(page.getByRole('row').filter({ hasText: 'MI-LDR-2026-AAAAA1' })).not.toContainText('اختبار');
+  await expect(page.locator('.stg-say')).toContainText('شهادة واحدة سارية');
+  const tab = (name) => page.getByRole('tablist', { name: 'أقسام الشهادات' }).getByRole('tab', { name });
+  await expect(tab('سارية')).toHaveText('سارية 1');
+  await expect(tab('ملغاة ومستبدلة')).toHaveText('ملغاة ومستبدلة 1');
+  await expect(page.locator('[data-cert]')).toHaveCount(2);
+  await expect(page.locator('[data-cert="c2"]')).toContainText('حساب اختبار');
+  await expect(page.locator('[data-cert="c1"]')).not.toContainText('اختبار');
+  // رقم في القائمة الأخرى: يُقال ويُفتح بضغطة
+  await page.getByPlaceholder('ابحث بالاسم أو رقم الشهادة').fill('AAAAA3');
+  await expect(page.getByText('لا شهادة هنا تطابق بحثك')).toBeVisible();
+  await page.getByRole('button', { name: 'اعرضه' }).click();
+  await expect(page.locator('[data-cert="c3"]')).toContainText('مستبدلة');
 });
 
 test('الإصدار التلقائي: الوصف يقول إن التوقف يحجب، ومن لم تصدر شهادته ظاهر بطريق إصدارها', async ({ page }) => {
@@ -107,10 +116,13 @@ test('الإصدار التلقائي: الوصف يقول إن التوقف ي�
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الشهادات' }).click();
-  await expect(page.getByText('الإصدار التلقائي متوقف')).toBeVisible();
+  await page.getByRole('button', { name: 'الإصدار التلقائي متوقف' }).click();
+  await expect(page.getByRole('checkbox', { name: 'الإصدار التلقائي متوقف' })).not.toBeChecked();
   await expect(page.getByText('إيقاف الإصدار التلقائي يحجب شهادة كل من يُعتمد تقييمه أثناء التوقف، وإعادة تفعيله لا تصدر ما حُجب.')).toBeVisible();
+  await page.getByRole('button', { name: 'اعرض من لم تصدر شهادته' }).click();
+  await expect(page.getByRole('tab', { name: 'لم تصدر' })).toHaveText('لم تصدر 2');
   const held = page.getByRole('note', { name: 'لم تصدر شهاداتهم' });
-  await expect(held).toContainText('اعتُمد تقييمهم الختامي بنجاح ولم تصدر شهاداتهم (2)');
+  await expect(held).toContainText('اعتُمد تقييمهم الختامي بنجاح ولم تصدر شهاداتهم');
   await expect(held.getByRole('listitem').filter({ hasText: 'منى السالم' })).toContainText('لم تصدر شهادته');
   await expect(held.getByRole('listitem').filter({ hasText: 'عمر علي' })).toContainText('ينتظر تأكيد اسمه');
   await expect(held).toContainText('من زر «أصدرها» بقرار تقييمه المعتمد نفسه والإصدار مفعّل');
@@ -142,7 +154,7 @@ test('شهادة الجهة: يُحفظ التخصيص وحده، والفارغ
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
-  await page.locator('.la-org').getByRole('button', { name: /^إجراءات: جهة/ }).first().click();  // أفعال الجهة الثانوية في «إجراءات ▾» (المرحلة 10)
+  await page.locator('[data-org]').getByRole('button', { name: /^إجراءات: جهة/ }).first().click();  // أفعال الجهة الثانوية في «إجراءات ▾» (المرحلة 10)
   await page.getByRole('menuitem', { name: 'تحرير' }).click();
   const f = page.getByRole('dialog', { name: /هيئة التطوير/ });
   await expect(f.getByLabel('الساعات التدريبية')).toHaveValue('30');

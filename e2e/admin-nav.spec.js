@@ -73,14 +73,13 @@ test('الجهات والدفعات فارغتين: شرح وزر الإضافة
   await open(page, '#/leaders/orgs', []);
   const orgs = page.locator('.la-blank');
   await expect(orgs).toContainText('لا جهات بعد');
-  await expect(orgs.getByRole('button', { name: '+ جهة جديدة' })).toBeVisible();
+  // الفعل واحد في رأس الصفحة
+  await expect(page.getByRole('button', { name: '+ جهة جديدة' })).toHaveCount(1);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
-  // البرامج والدفعات فارغتان معًا: لكل قسم حالته الفارغة بزره
-  const programs = page.locator('.la-blank').filter({ hasText: 'لا برامج فعالة' });
-  await expect(programs.getByRole('button', { name: '+ برنامج جديد' })).toBeVisible();
-  const cohorts = page.locator('.la-blank').filter({ hasText: 'لا دفعات بعد' });
-  await expect(cohorts).toBeVisible();
-  await expect(cohorts.getByRole('button', { name: '+ دفعة جديدة' })).toBeVisible();
+  // البرامج والدفعات فارغتان معًا: لكل قسم جملته، والفعل واحد في الرأس لأن الدفعة لا تقوم بلا برنامج
+  await expect(page.locator('.la-blank').filter({ hasText: 'لا برامج فعالة' })).toBeVisible();
+  await expect(page.locator('.la-blank').filter({ hasText: 'لا دفعات بعد' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'أنشئ برنامجًا' })).toBeVisible();
 });
 
 // تباين نسبي (WCAG): من لوني CSS المحسوبين

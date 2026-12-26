@@ -10,9 +10,6 @@
 .ppl-fig b { color: var(--ui-on-fill); font-size: var(--p26); font-weight: 200; line-height: 1.3; }
 .ppl-fig p { margin-top: var(--s3); color: var(--brand-mist-dark); font-size: var(--fs-sm); }
 .ppl-fig em { font-style: normal; color: var(--brand-ember); }
-.stg-in-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; }
-.stg-in-link.is-late { color: var(--brand-ember); }
-.stg-in-link:hover { text-decoration: underline; text-underline-offset: 7px; text-decoration-thickness: 1px; }
 
 /* قوائم الرأس (أضف، نزّل، المزيد) بشكل روابطه */
 .stg .stg-links-in > .pf-more > .pf-more-btn.labeled { inline-size: auto; block-size: auto; min-inline-size: 0; min-block-size: 36px; padding: 0; border: 0; border-radius: 0; background: none; font-size: var(--fs-md); font-weight: 400; }

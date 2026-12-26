@@ -66,7 +66,7 @@ test('التوجيه: «متوازن» افتراضيًا، والمقفل لا 
   await expect(s.locator('[data-impact="saved"]')).toHaveText('1');
   await expect(s.getByText(/ووصل بريد التنبيه فعلًا 9 رسالة/)).toBeVisible();
   await expect(s.getByLabel('ساعة الملخص اليومي بتوقيت الرياض')).toHaveValue('9');
-  await expect(s.getByRole('button', { name: 'احفظ التوجيه' })).toBeDisabled();
+  await expect(s.getByRole('button', { name: 'احفظ القواعد' })).toBeDisabled();
 });
 
 test('التوجيه: «كل شيء» يغير المعاينة، والحفظ بعد تأكيد يرسل الصفوف الدنيا وساعة الملخص ويذكر البريد الأمني', async ({ page }) => {
@@ -78,10 +78,10 @@ test('التوجيه: «كل شيء» يغير المعاينة، والحفظ �
   await s.locator('tr[data-event="sponsor_request"]').getByRole('checkbox', { name: /بريد$/ }).uncheck();
   await expect(s.locator('tr[data-event="sponsor_request"]')).toHaveClass(/custom/);
   await s.getByLabel('ساعة الملخص اليومي بتوقيت الرياض').selectOption('8');
-  await s.getByRole('button', { name: 'احفظ التوجيه' }).click();
+  await s.getByRole('button', { name: 'احفظ القواعد' }).click();
   expect(calls.some((c) => c.action === 'admin.settings-save')).toBe(false);
   await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
-  await expect(page.getByText('حُفظ التوجيه، وأُرسل البريد الأمني إلى 2 من الملاك')).toBeVisible();
+  await expect(page.getByText('حُفظت القواعد، وأُرسل البريد الأمني إلى 2 من الملاك')).toBeVisible();
   const saved = calls.find((c) => c.action === 'admin.settings-save');
   expect(saved.group).toBe('notifications');
   expect(saved.values).toEqual({ preset: 'all', rows: { sponsor_request: { email: false, slack: true, digest: true } }, digest_hour: 8 });
@@ -91,7 +91,7 @@ test('التوجيه: رفض الخادم يظهر برسالته', async ({ pag
   await setup(page, {}, { success: false, code: 'locked_row', message: 'صف مقفل لا يُطفأ بريده: رسائل الأمان والمال والحذف تصل بالبريد دائمًا' });
   const s = sec(page);
   await s.getByRole('radio', { name: /هادئ/ }).check();
-  await s.getByRole('button', { name: 'احفظ التوجيه' }).click();
+  await s.getByRole('button', { name: 'احفظ القواعد' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
   await expect(s.getByRole('alert')).toContainText('صف مقفل لا يُطفأ بريده');
 });
@@ -101,7 +101,7 @@ test('التوجيه: المدير غير المالك يرى المصفوفة �
   const s = sec(page);
   await expect(s.getByText('الحفظ للمالك وحده. ترى هنا ما يجري الآن.')).toBeVisible();
   await expect(s.getByRole('radio', { name: /هادئ/ })).toBeDisabled();
-  await expect(s.getByRole('button', { name: 'احفظ التوجيه' })).toHaveCount(0);
+  await expect(s.getByRole('button', { name: 'احفظ القواعد' })).toHaveCount(0);
   await expect(s.getByText(/مفتاح «تنبيه الإدارة عند كل دفعة» القديم مفتوح/)).toBeVisible();
   await expect(s.locator('tr[data-event="payment_new"]').getByRole('checkbox', { name: /بريد$/ })).toBeChecked();
 });
@@ -121,7 +121,7 @@ test('افتراضيات ما ينتظر القرار: مطفأ للجميع، �
   await s.getByLabel('اختر خبيرًا للتجربة').selectOption({ label: 'د. منى القحطاني' });
   await s.getByRole('button', { name: 'أضف' }).click();
   await expect(s.locator('[data-dq-state]')).toHaveText('مفعّل لخبراء التجربة (1)');
-  await s.getByRole('checkbox', { name: 'بريد الإدارة عن المبادرة عبر التوجيه' }).check();
+  await s.getByRole('checkbox', { name: 'بريد الإدارة عن المبادرة عبر قواعد التنبيهات' }).check();
   await s.getByRole('button', { name: 'احفظ الافتراضيات' }).click();
   const saved = calls.find((c) => c.action === 'admin.settings-save');
   expect(saved.group).toBe('decision_queue');

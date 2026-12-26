@@ -46,10 +46,6 @@
 .psn-path button:hover small { text-decoration: none; }
 
 /* ── التبويبات على الداكن: لونها لها لا للغة الورقة ── */
-.psn .stg-tabs [role="tab"] { border-bottom: 0; background: none; color: inherit; }
-.psn .stg-tabs [role="tab"]:hover { color: var(--ui-on-fill); }
-.psn .stg-tabs [role="tab"][aria-selected="true"] { border-top-color: var(--brand-copper); color: var(--ui-on-fill); font-weight: 600; }
-.psn .stg-tabs [aria-selected="true"] b { color: var(--brand-copper); opacity: 1; }
 
 /* ── الملخص ── */
 .psn-lead { font-size: var(--f-lead); font-weight: 300; line-height: 1.65; text-wrap: balance; color: var(--ui-text-graphite); overflow-wrap: anywhere; }

@@ -102,10 +102,10 @@ async function setup(page, { width = 1440, role = 'admin', extra = () => undefin
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   return calls;
 }
-const openCohort = (page, name = 'دفعة نوفمبر') => page.locator('.data-table tbody tr', { hasText: name }).getByRole('button', { name, exact: true }).click();
+const openCohort = (page, name = 'دفعة نوفمبر') => page.locator('[data-cohort]', { hasText: name }).getByRole('button', { name, exact: true }).click();
 const openFollow = async (page, name) => {
   await openCohort(page, name);
-  await page.getByRole('tablist', { name: 'أقسام ملف الدفعة' }).getByRole('tab', { name: 'المتابعة' }).click();
+  await page.getByRole('tablist', { name: 'أقسام ملف الدفعة' }).getByRole('tab', { name: /^المشاركون/ }).click();
   return page.getByTestId('cohort-roster');
 };
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
@@ -122,9 +122,9 @@ test('التبويب الثالث: صف لكل عضو بمرحلته وسبب ت
   const calls = await setup(page);
   const box = await openFollow(page);
   await expect(page).toHaveURL(/#\/leaders\/programs\/c1\?view=follow$/);
-  await expect(page.getByRole('tab', { name: 'المتابعة' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: /^المشاركون/ })).toHaveAttribute('aria-selected', 'true');
   await expect(rows(page)).toHaveCount(8);
-  await expect(box.getByText('8 عضو')).toBeVisible();
+  await expect(box.getByText('8 أعضاء')).toBeVisible();
   // الأعمدة العشرة كلها داخل إطار الجدول على الحاسوب: لا عمود مقصوص ولا تمرير
   expect(await box.locator('.table-wrap').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   expect(await noOverflow(page)).toBe(true);
@@ -156,7 +156,7 @@ test('التبويب الثالث: صف لكل عضو بمرحلته وسبب ت
   // التحديث يفتح على التبويب نفسه
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click().catch(() => {});
-  await expect(page.getByRole('tab', { name: 'المتابعة' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: /^المشاركون/ })).toHaveAttribute('aria-selected', 'true');
   await expect(rows(page)).toHaveCount(8);
 });
 
@@ -167,7 +167,7 @@ test('البحث بالاسم بتوحيد الحروف، وبالجوال بص�
   await search.fill('اسامه');
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toContainText('أسامة الحربي');
-  await expect(box.getByText('1 من 8 عضو')).toBeVisible();
+  await expect(box.getByText('1 من 8 أعضاء')).toBeVisible();
   await search.fill('0551112233');
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toContainText('سارة العتيبي');
@@ -204,12 +204,12 @@ test('الضغط على مرحلة في الخريطة يفتح «المتابع
   const n = hereOf('training');
   expect(n).toBe(3);
   await panel.getByRole('button', { name: `اعرضهم في «المتابعة» (${n})` }).click();
-  await expect(page.getByRole('tab', { name: 'المتابعة' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: /^المشاركون/ })).toHaveAttribute('aria-selected', 'true');
   await expect(page).toHaveURL(/#\/leaders\/programs\/c1\?view=follow&stage=training$/);
   const box = page.getByTestId('cohort-roster');
   await expect(rows(page)).toHaveCount(n);
   await expect(box.locator('.flt-chip', { hasText: 'المراحل: التدريب' })).toBeVisible();
-  await expect(box.getByText(`${n} من 8 عضو`)).toBeVisible();
+  await expect(box.getByText(`${n} من 8 أعضاء`)).toBeVisible();
   // كل مرحلة في الفلتر: صفوفها عدد «هنا الآن» في الخريطة، والمسار المستمر بمن يسير فيه
   const stage = box.getByRole('combobox', { name: 'المراحل' });
   for (const s of map.stages.filter((x) => !x.service && !x.off)) {
@@ -253,7 +253,7 @@ test('التصدير بالزر الموحد يخرج الصفوف المفلت�
   await expect.poll(async () => await page.evaluate(() => Object.values({ ...sessionStorage }).some((v) => v.includes('p-sara') && v.includes('p-osama') && v.includes('p-reem')))).toBe(true);
   // الرجوع يعيد التبويب بفلتره
   await page.goBack();
-  await expect(page.getByRole('tab', { name: 'المتابعة' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: /^المشاركون/ })).toHaveAttribute('aria-selected', 'true');
   await expect(rows(page)).toHaveCount(3);
   await rows(page).filter({ hasText: 'ريم الدوسري' }).click();
   await expect(page).toHaveURL(/#\/leaders\/participants\/p-reem$/);
@@ -292,7 +292,7 @@ test('دفعة بلا أعضاء: حالة فارغة واضحة. والدفعة
   let box = await openFollow(page, 'دفعة فارغة');
   await expect(box.getByText('لا أعضاء في هذه الدفعة بعد')).toBeVisible();
   await shot(page, 'roster-empty-1440');
-  await page.getByRole('button', { name: /كل البرامج والدفعات/ }).click();
+  await page.locator('.stg-back').click();
   box = await openFollow(page, 'الدفعة المفتوحة');
   // لا قراءة قبل الطلب الصريح
   await expect(box.getByText('وتُحسب المتابعة من رحلة كل عضو')).toBeVisible();

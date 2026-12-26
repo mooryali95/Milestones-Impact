@@ -70,7 +70,7 @@ async function admin(page, width, { readOnly = false } = {}) {
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
-  await page.locator('.data-table tbody tr', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
+  await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   await expect(page.getByRole('tab', { name: 'الرحلة' })).toHaveAttribute('aria-selected', 'true');
   return calls;
@@ -130,7 +130,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByTestId('cj-ends')).toHaveCount(0);
 
     // «الحضور والجلسات»: السطر تحت موعد اليوم الخارج وحده
-    await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
+    await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click(); await page.getByRole('button', { name: 'الجلسات الجماعية' }).click();
     const ws = page.locator(`#ws-${R}`);
     await expect(ws.locator('tr', { hasText: 'اليوم 2' }).locator('.ws-out')).toHaveText('خارج نافذة «التدريب» (5 نوفمبر إلى 18 نوفمبر). الحضور يُحسب، وراجع الموعد أو مدة المرحلة');
     await expect(ws.locator('tr', { hasText: 'اليوم 1' }).locator('.ws-out')).toHaveCount(0);

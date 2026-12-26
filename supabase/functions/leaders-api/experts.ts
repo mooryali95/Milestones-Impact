@@ -6,8 +6,9 @@
 import { bdi, mailButton, mailCode, mailNote, mailShell, mailText } from '../_shared/mail.ts';
 import { GOOGLE_CLIENT_ID, SITES } from '../_shared/sites.js';
 import { verifyGoogleToken } from './google.ts';
-import { type AssignmentMail, assignmentNote, audit, CONFIG, consentNeeded, db, Fail, hash, logConsent, mailGuard, mailLater, must, randomCode, randomToken, requireHuman, reserveCodeAttempt, resolveNotes, secretEquals, sendMail, sendOrDiscard } from './core.ts';
+import { all, type AssignmentMail, assignmentNote, audit, CONFIG, consentNeeded, db, Fail, hash, logConsent, mailGuard, mailLater, must, randomCode, randomToken, requireHuman, reserveCodeAttempt, resolveNotes, secretEquals, sendMail, sendOrDiscard } from './core.ts';
 import { visibilityOfMany } from './visibility.ts';
+import { expertLoads } from './expert-load.js';
 import { requireWrite } from './admin.ts';
 import { ownerNoticeLater } from './notify.ts';
 import { appSettings } from './settings.ts';
@@ -114,18 +115,38 @@ async function alertApplication(id: string, fields: { full_name: string | null; 
   ownerNoticeLater('expert_application', { line: `🧑‍🏫 ${kind} جديد`, mail, ref: `expert:${id}` });
 }
 
+// جلسات الخبراء القادمة المحجوزة كلها، بصفحات مرتبة فلا يقطعها حد القراءة: حِملهم في قائمة الإدارة وفي الترشيح منها. null: تعذّرت
+const upcomingRows = (): Promise<any[] | null> => {
+  const now = new Date().toISOString();
+  // group-once: tallyOnce
+  return all(async (f, t) => db.from('coaching_sessions').select(await groupCols('id, expert_id, participant_id, status, starts_at')).eq('status', 'booked')
+    .gte('starts_at', now).not('expert_id', 'is', null).order('starts_at').order('id').range(f, t)).catch((e) => { console.error('experts upcoming', e?.message || e); return null; });
+};
+
 // ── لوحة الإدارة ──
 // journey-guard: لوحة الإدارة تعرض الشبكة كلها بخدمتيها
 export async function adminList() {
-  const [rows, { data: sessions }] = await Promise.all([
+  const [rows, { data: sessions }, live, rated, upcoming] = await Promise.all([
     db.from('experts').select('*').order('created_at', { ascending: false }).limit(500).then((r) => must(r) as any[]),
     // group-once: expertStats
     db.from('coaching_sessions').select(await groupCols('id, expert_id, participant_id, status, starts_at, ends_at')).not('expert_id', 'is', null).limit(5000),
+    db.from('expert_requests').select('expert_id, participant_id, status').in('status', ['offered', 'accepted']).not('expert_id', 'is', null).limit(5000),
+    db.from('expert_ratings').select('expert_id, overall').eq('direction', 'to_expert').limit(5000),
+    upcomingRows(),
   ]);
-  const by: Record<string, any[]> = {};
-  for (const x of (sessions || []) as any[]) (by[x.expert_id] ||= []).push(x);
+  const group = (list: any[] | null) => { const m: Record<string, any[]> = {}; for (const x of list || []) (m[x.expert_id] ||= []).push(x); return m; };
+  const by = group(sessions as any[]), stars = group(rated.data);
+  // الحِمل الآن ومن يخدمهم (expert-load.js). تعذّر قراءة الطلبات أو الجلسات القادمة يعني حِملًا غير معروف (null)، لا صفرًا
+  const loads = live.error || !upcoming ? null : expertLoads({ requests: live.data || [], sessions: upcoming });
+  const full = rows.map((e) => ({
+    ...e, stats: expertStats(by[e.id] || [], e.hourly_rate),
+    load: loads ? loads.by[e.id] || { requests: 0, upcoming: 0, people: 0 } : null,
+    rating: stars[e.id] ? ratingSummary(stars[e.id]) : null,
+  }));
   // تغطية لجنتي المحتوى والقياس من السجل نفسه (committees.js): من فيهما، وما ينقص كل لجنة
-  return { success: true, experts: rows.map((e) => ({ ...e, stats: expertStats(by[e.id] || [], e.hourly_rate) })), committees: committeeCoverage(rows), ...(rows.length >= 500 ? { capped: true, limit: 500 } : {}) };
+  return { success: true, experts: full, serving: loads ? loads.serving : null, committees: committeeCoverage(rows),
+    // تعذّر قراءة التقييمات يُقال، فلا يُقرأ «لم يُقيَّم»
+    ...(rated.error ? { ratings_failed: true } : {}), ...(rows.length >= 500 ? { capped: true, limit: 500 } : {}) };
 }
 
 // آخر جلسات الخبير بالكيان: الفردية بصفها، والجماعية سطر واحد بعدد مدعويها وحالتها (sessionUnits)
@@ -337,12 +358,10 @@ async function needFor(participantId: string, role: string, dimension: string | 
 
 // الخبراء بحِملهم الحالي، وهل خدموا المشارك من قبل
 async function candidates(need: any, participantId: string, tried: string[] = [], scoped = false) {
-  const now = new Date().toISOString();
-  let [{ data: experts }, { data: reqs }, { data: upcoming }, { data: past }, { data: me }] = await Promise.all([
+  let [{ data: experts }, { data: reqs }, upcoming, { data: past }, { data: me }] = await Promise.all([
     db.from('experts').select('*').eq('status', 'active').contains('roles', [need.role]),
     db.from('expert_requests').select('expert_id').in('status', ['offered', 'accepted']).not('expert_id', 'is', null),
-    // group-once: tallyOnce
-    db.from('coaching_sessions').select(await groupCols('expert_id')).eq('status', 'booked').gte('starts_at', now).not('expert_id', 'is', null),
+    upcomingRows(),
     // group-once-exempt: جلسات مشارك واحد مع الخبراء (هل خدمه من قبل)، صف واحد له في كل جلسة
     db.from('coaching_sessions').select('expert_id').eq('participant_id', participantId).not('expert_id', 'is', null),
     db.from('participants').select('id, email, organization_id').eq('id', participantId).maybeSingle(),

@@ -29,7 +29,7 @@ test('مثال الدليل من الصفر إلى النشر والدفعة', a
   const shot = async (name, on) => { if (SHOTS) { await page.waitForTimeout(400); await on.screenshot({ path: `${SHOTS}/${name}.png` }); } };
 
   // 1. أنشئ
-  await page.getByRole('button', { name: '+ برنامج جديد' }).click();
+  await page.getByRole('button', { name: 'برنامج جديد', exact: true }).click();
   const dlg = page.getByTestId('new-program');
   await dlg.locator('#np-name').fill('قادة المبادرات');
   const help = dlg.getByTestId('help-choose');

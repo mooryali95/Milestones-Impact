@@ -2,13 +2,16 @@
 // سجل رعاية الجهة في الواجهة: «ينتظرك» بالرعاية المعلقة وسببها، سطر «سجّل» بروابطه، شريط التنبيه، تبويب السجل وتصديره
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UIProvider } from './ui.jsx';
-import { orgStartTab, OrgAlert, RegisterLine, REGISTER_COLS, SponsorRegister, ORG_TABS } from './screens/Orgs.jsx';
+import Orgs, { orgStartTab, OrgAlert, RegisterLine, REGISTER_COLS, SponsorRegister, ORG_TABS } from './screens/Orgs.jsx';
 import { reqStatus } from './screens/Payments.jsx';
 import { breakdownAddsUp, contractNote, orgAlert, pendingReqText, registerChips, registerParts, seatsClosed, waitingOf } from './org-sponsor-view.js';
 import { orgSponsorBreakdown } from '../../supabase/functions/leaders-api/org-sponsor.js';
 import { inactiveOrgName, payStart, reqOrgOf } from './screens/Payments.jsx';
+
+const reply = {};
+vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: vi.fn((action) => Promise.resolve(reply[action] || { success: false, message: 'لا رد' })) }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let host, root;
@@ -94,6 +97,54 @@ describe('صفحة الجهة', () => {
     render(<SponsorRegister o={{ id: 'o1', name: 'سفراء' }} d={d} onPerson={() => {}} />);
     expect(host.querySelectorAll('tbody tr').length).toBe(1);
     expect(host.querySelector('tbody').textContent).toContain('جود');
+  });
+});
+
+describe('سطر «سجّل» في رأس ملف الجهة', () => {
+  const seen = [];
+  const rowOf = (id, full_name, category) => ({ id, full_name, category, created_at: '2026-02-01' });
+  beforeEach(() => {
+    seen.length = 0;
+    Element.prototype.scrollIntoView = function scroll() { seen.push(this.id); };
+    reply['admin.org'] = { success: true, org: { id: 'o1', name: 'سفراء', seats: 60 }, participants: [], funnel: { registered: 3 }, by_track: {}, by_via: {}, by_campaign: {}, by_site: {},
+      sponsor: { summary, rows: [rowOf('a', 'أحمد', 'inside'), rowOf('b', 'بدر', 'covered'), rowOf('c', 'جود', 'pending')] } };
+  });
+  afterEach(() => { delete Element.prototype.scrollIntoView; delete reply['admin.org']; });
+  const part = (cat) => host.querySelector(`.og-register a[href$="cat=${cat}"]`);
+  const click = (el, init) => act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init })); });
+  const names = () => [...host.querySelectorAll('#org-sponsor-register tbody tr')].map((r) => r.querySelector('b')?.textContent);
+  const open = async () => {
+    window.location.hash = '#/leaders/orgs/o1';
+    await act(async () => { root.render(<UIProvider><Orgs data={{ orgs: [org] }} orgId="o1" onOpen={() => {}} onPerson={() => {}} reload={() => {}} /></UIProvider>); });
+  };
+  it('الجزء يفتح تبويب الرعاية مصفّى بفئته من أي تبويب، ويغيّر الفئة والتبويب مفتوح', async () => {
+    await open();
+    expect(host.querySelector('#org-sponsor-register')).toBeNull();
+    await click(part('covered'));
+    expect(host.querySelector('#org-tab-sponsor').getAttribute('aria-selected')).toBe('true');
+    expect(window.location.hash).toBe('#/leaders/orgs/o1?tab=sponsor&cat=covered');
+    expect(names()).toEqual(['بدر']);
+    expect(seen).toContain('org-sponsor-register');
+    await click(part('pending'));
+    expect(names()).toEqual(['جود']);
+  });
+  it('الجزء نفسه بعد مسح التصفية باليد يعيدها', async () => {
+    await open();
+    await click(part('covered'));
+    await click(host.querySelector('#org-sponsor-register .flt-chip-clear'));
+    expect(names()).toHaveLength(3);
+    await click(part('covered'));
+    expect(names()).toEqual(['بدر']);
+  });
+  it('النقر لنافذة أخرى يبقى للرابط', async () => {
+    await open();
+    let taken;
+    const last = (e) => { taken = e.defaultPrevented; e.preventDefault(); };
+    window.addEventListener('click', last);
+    await click(part('covered'), { ctrlKey: true });
+    window.removeEventListener('click', last);
+    expect(taken).toBe(false);
+    expect(host.querySelector('#org-sponsor-register')).toBeNull();
   });
 });
 

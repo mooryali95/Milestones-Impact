@@ -9,7 +9,7 @@ import { PROGRAM_VERSION_STATE, PROGRAM_VERSION_STATE_TONE } from '../../supabas
 import { StatusChip } from './ui.jsx';
 
 const v = [{ id: 'v1', number: 1 }];
-const src = readFileSync(join(__dirname, 'screens/Programs.jsx'), 'utf8');
+const src = readFileSync(join(__dirname, 'screens/Programs.jsx'), 'utf8') + readFileSync(join(__dirname, 'screens/ProgramsBoard.jsx'), 'utf8');
 
 describe('versionState: شارة نسخة واحدة بالأولوية', () => {
   it('مؤرشف قبل كل شيء، ثم بلا متطلبات، ثم بلا نسخة، ثم مسودة معدلة، ثم محفوظ', () => {
@@ -86,8 +86,8 @@ describe('Programs.jsx يستعمل المصدر الواحد', () => {
     expect(src).not.toContain('في المسودة تعديلات لم تُحفظ نسخة');
     expect(src).not.toContain('بلا نسخة: تُحفظ مع أول دفعة');
     expect(src).toContain('سجل النسخ (');
-    expect(src).toContain('<dl className="prog-meta">');
-    expect(src).toContain('مؤرشفة ({archived.length})');
+    expect(src).toContain('<dl className="prog-meta stg-dl">');
+    expect(src).toContain('المؤرشفة {archived.length}');
     expect(src).not.toMatch(/dangerouslySetInnerHTML/);
   });
   it('زر الحفظ خلف canWrite', () => {

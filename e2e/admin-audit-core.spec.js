@@ -94,7 +94,7 @@ test('admin-core-6: فلتر الجهة يسري على أرقام التحلي�
   const calls = await setup(page, '#/leaders/analytics', {
     leaders: (b) => (b.action === 'admin.impact' && b.organization_id === 'none' ? { 'admin.impact': { success: false, message: 'تعذّر تنفيذ العملية' } } : {}),
   });
-  await expect(page.getByText('كل الجهات', { exact: true }).first()).toBeVisible();
+  await expect(page.getByLabel('الجهة', { exact: true }).locator('option:checked')).toHaveText('كل الجهات');
   await page.getByLabel('الجهة', { exact: true }).selectOption('o1');
   await expect.poll(() => calls.find((c) => c.action === 'admin.overview' && c.org === 'o1')).toBeTruthy();
   await expect.poll(() => calls.find((c) => c.action === 'admin.impact' && c.organization_id === 'o1')).toBeTruthy();
@@ -169,7 +169,7 @@ test('admin-core-9: تغيير حالة المشارك إلى منسحب بتأ�
 });
 
 test('admin-core-9: ربط الاسم المكتوب لا يختار جهة من تلقائه، ويؤكد باسم الجهة وعدد المنقولين', async ({ page }) => {
-  const calls = await setup(page, '#/leaders/orgs');
+  const calls = await setup(page, '#/leaders/orgs?tab=none');
   const pick = page.getByLabel('جهة شركة البناء');
   await expect(pick).toHaveValue('');
   await expect(page.getByRole('button', { name: 'ربط', exact: true })).toBeDisabled();

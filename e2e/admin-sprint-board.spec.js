@@ -28,7 +28,7 @@ test('من الاسم إلى برنامج منشور بخمسة سبرنتات �
   const st = await boardScene(page, { hash: '#/leaders/programs' });
   let clicks = 0;
   const click = async (l) => { clicks += 1; await l.click(); };
-  await click(page.getByRole('button', { name: '+ برنامج جديد' }));
+  await click(page.getByRole('button', { name: 'برنامج جديد', exact: true }));
   const dlg = page.getByTestId('new-program');
   await expect(dlg.getByRole('radio')).toHaveCount(4);
   await expect(dlg.locator('#np-name')).toBeFocused();
@@ -47,7 +47,7 @@ test('من الاسم إلى برنامج منشور بخمسة سبرنتات �
 
 test('القوالب بعددها، والفارغ يُملأ من المكتبة، ونسخة برنامج بلا سبرنتات تفتح محرره', async ({ page }) => {
   const st = await boardScene(page, { hash: '#/leaders/programs' });
-  await page.getByRole('button', { name: '+ برنامج جديد' }).click();
+  await page.getByRole('button', { name: 'برنامج جديد', exact: true }).click();
   const dlg = page.getByTestId('new-program');
   await dlg.getByRole('button', { name: 'أنشئ وافتح اللوحة' }).click();
   await expect(dlg.getByRole('alert')).toHaveText('اكتب اسم البرنامج');
@@ -68,7 +68,7 @@ test('القوالب بعددها، والفارغ يُملأ من المكتب�
   await expect(page.locator('.sb-lib .sb-group h4')).toHaveText(['مكوّن جديد', 'فصول ونماذج', 'أدوات']);
   await page.getByRole('button', { name: '→ البرامج' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'اخرج بلا حفظ' }).click();
-  await page.getByRole('button', { name: '+ برنامج جديد' }).click();
+  await page.getByRole('button', { name: 'برنامج جديد', exact: true }).click();
   await dlg.locator('#np-name').fill('نسخة');
   await dlg.locator('[data-tpl="copy"]').click();
   await dlg.getByRole('button', { name: 'أنشئ النسخة' }).click();

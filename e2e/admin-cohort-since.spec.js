@@ -260,7 +260,7 @@ test('الرئيسية: تنبيه المتأخرين الجدد لكل دفعة
     if (width !== 1440) continue;
     await late.getByRole('link').click();
     await expect(page).toHaveURL(/#\/leaders\/programs\/c1\?view=follow&show=late$/);
-    await expect(page.getByRole('tab', { name: 'المتابعة' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: /^المشاركون/ })).toHaveAttribute('aria-selected', 'true');
     // عرض «متأخرون» مفعّل: المتأخرون وحدهم بتعريف الخريطة نفسه
     await expect(rows(page)).toHaveCount(3);
     for (const r of await rows(page).all()) await expect(r).toContainText('متأخر');

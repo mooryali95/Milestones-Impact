@@ -25,7 +25,7 @@ import { shapeReport, visitFilters } from './visit-report.js';
 import { IDEM_TTL_HOURS } from './idempotency.ts';
 import { CLIENT_EVENTS_RETENTION_DAYS } from './client-events.ts';
 import { sessionCols } from './workshop-optional.ts';
-import { PLATFORM_CRON_JOB, platformChecks, platformLevel } from './platform-health.js';
+import { alertHistory, HISTORY_DAYS, HISTORY_LIMIT, PLATFORM_CRON_JOB, platformChecks, platformLevel } from './platform-health.js';
 import { MODEL_DIGEST_ACTION } from './model-digest.ts';
 import { DIGEST_ACTION } from './digest.ts';
 import { codeState } from './sponsor-codes.js';
@@ -117,7 +117,7 @@ export async function health() {
 // (platform-health.js يحكم ويكتب العلاج). لا قيمة سر في الرد: بريد التنبيه مضبوط أم لا فقط
 export async function platformHealth(now = Date.now()) {
   const missingFn = (e: any) => !!e && ['PGRST202', '42883'].includes(String(e.code));
-  const [mig, cron, digest, ran, sponsors] = await Promise.all([
+  const [mig, cron, digest, ran, sponsors, history] = await Promise.all([
     missingMigrations().then((m) => ({ ledger: m.ledger, missing: m.pending.filter((x) => x.gate !== 'deferred').map((x) => x.name) }), () => null),
     db.rpc('cron_job_status', { p_name: PLATFORM_CRON_JOB }).then((r: any) => {
       if (r.error) { if (!missingFn(r.error)) console.error('cron_job_status:', r.error.message); return { readable: false }; }
@@ -131,9 +131,12 @@ export async function platformHealth(now = Date.now()) {
     db.from('audit_log').select('created_at').in('action', [MODEL_DIGEST_ACTION, DIGEST_ACTION]).order('created_at', { ascending: false }).limit(1)
       .then((r: any) => (r.error ? { readable: false } : { readable: true, last: r.data?.[0]?.created_at ?? null }), () => ({ readable: false })),
     sponsorGaps(now),
+    // أيام كل خدمة في الشهر الأخير من سجل التنبيهات، وتعذّر قراءته لا يوقف الفحوص (null: لا يُقال «بلا تنبيه» عما لم يُقرأ)
+    db.from('audit_log').select('entity_id, created_at').eq('action', 'system.alert').gte('created_at', new Date(now - HISTORY_DAYS * 864e5).toISOString()).order('created_at', { ascending: false }).limit(HISTORY_LIMIT)
+      .then((r: any) => (r.error ? null : alertHistory(r.data || [], now, (r.data || []).length >= HISTORY_LIMIT)), () => null),
   ]);
   const checks = platformChecks({ migrations: mig, alertEmail: !!CONFIG.alertEmail, cron, digest, ran, sponsors }, now);
-  return { success: true, level: platformLevel(checks), checks };
+  return { success: true, level: platformLevel(checks), checks, history };
 }
 // الجهات النشطة بلا رمز رعاية فعّال الآن (codeState، كما يحكم الاستهلاك)
 async function sponsorGaps(now: number) {

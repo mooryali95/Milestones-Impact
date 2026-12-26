@@ -5,6 +5,9 @@
 // level: ok (أخضر) أو warn (كهرماني) أو bad (أحمر) أو unknown (تعذّرت القراءة: لا يُقال «سليم» عما لم يُقرأ).
 // لا يحمل قيمة سر: LEADERS_ALERT_EMAIL مضبوط أم لا فقط.
 
+import { EVENTS } from '../_shared/notify-routing.js';
+import { countAr } from './labels.js';
+
 export const PLATFORM_CRON_JOB = 'leaders-expert-offers';
 // الملخص اليومي يخرج مرة في يوم الرياض بعد الثامنة (model-digest.ts): أقدم من يومين يعني أن المهمة الساعية متوقفة أو تفشل
 export const DIGEST_STALE_HOURS = 48;
@@ -65,7 +68,7 @@ export function platformChecks(f, now = Date.now()) {
   const s = f.sponsors;
   if (!s || !s.readable) out.push(row('sponsor_codes', 'رموز الرعاية', 'unknown', 'تعذّرت قراءة رموز الرعاية', 'إن لم يُطبَّق ترحيل رموز الرعاية (20261126100000) فطبّقه.'));
   else if (!s.without.length) out.push(row('sponsor_codes', 'رموز الرعاية', 'ok', 'لكل جهة نشطة رمز فعّال'));
-  else out.push(row('sponsor_codes', 'رموز الرعاية', 'warn', `${s.without.length} ${s.without.length === 1 ? 'جهة' : 'جهات'} بلا رمز فعّال: ${s.without.slice(0, 3).map((o) => o.name).join('، ')}${s.without.length > 3 ? '…' : ''}`,
+  else out.push(row('sponsor_codes', 'رموز الرعاية', 'warn', `${countAr(s.without.length, 'جهة واحدة', 'جهتان', 'جهات', 'جهة')} بلا رمز فعّال: ${s.without.slice(0, 3).map((o) => o.name).join('، ')}${s.without.length > 3 ? '…' : ''}`,
     'أنشئ رمزًا من ملف الجهة ← رموز الرعاية، إن كانت الجهة ترشّح مشاركين.'));
   return out;
 }
@@ -75,4 +78,39 @@ export function platformLevel(checks) {
   const order = ['bad', 'warn', 'unknown', 'ok'];
   for (const l of order) if ((checks || []).some((c) => c.level === l)) return l;
   return 'ok';
+}
+
+// ── آخر 30 يومًا: أيام كل خدمة بلا تنبيه عطل ──
+// المصدر سجل التنبيهات نفسه (system.alert في سجل التدقيق): يوم بتنبيه يوم فيه عطل رآه الخادم. لا نسبة تشغيل هنا: التوقف
+// الكامل يرصده المراقب الخارجي وحده. ما ليس عطلًا (طلب حذف، تشغيل المساعد، دفعة جديدة) لا يدخل.
+export const HISTORY_DAYS = 30;
+export const HISTORY_LIMIT = 1000;
+export const HEALTH_SERVICES = [
+  { key: 'platform', label: 'المنصة', kinds: ['internal', 'client_boot_failures', 'audit_failed', 'captcha_unconfigured', 'edge_cap', 'edge_cap_day', 'erase_files_failed', 'erase_close_failed', 'erase_audit_failed'] },
+  { key: 'mail', label: 'البريد', kinds: ['mail_failed', 'mail_unconfigured', 'mail_cap', 'mail_rejected', 'mail_counter_unavailable', 'mail_quota_70', 'mail_queue_stuck', 'mail_queue_carryover'] },
+  { key: 'payments', label: 'المدفوعات', kinds: ['payment_mismatch', 'payment_unmatched', 'creem-webhook'] },
+  { key: 'certificates', label: 'الشهادات', kinds: ['cert_key_missing', 'certificate_issue'] },
+  { key: 'sessions', label: 'الجلسات والحجوزات', kinds: ['leaders-hooks', 'seat_check_unavailable'] },
+  { key: 'agent', label: 'المساعد الذكي', kinds: ['agent_spend_cap', 'agent_spend_80', 'agent_ledger_error', 'agent_model_unknown', 'agent_model_config', 'agent_eval_stale'] },
+];
+const EVENT = new Map(EVENTS.map((e) => [e.key, e]));
+const riyadhDayNo = (t) => Math.floor((t + 3 * HOUR) / (24 * HOUR));
+
+/**
+ * @param {{ entity_id: string|null, created_at: string }[]} rows أسطر system.alert في المدة، الأحدث أولًا
+ * @param {number} [now]
+ * @param {boolean} [truncated] بلغت القراءة حدها: ما قبل أقدم سطر لا يُعرف، فلا يُقال عنه «بلا تنبيه»
+ * @returns {{ key: string, label: string, days: (0|1|2|null)[], clean: number, last: { label: string, at: string, critical: boolean } | null }[]} الأيام من الأقدم إلى اليوم: 0 بلا تنبيه، 1 تنبيه، 2 تنبيه حرج
+ */
+export function alertHistory(rows, now = Date.now(), truncated = false) {
+  const first = riyadhDayNo(now) - HISTORY_DAYS + 1;
+  const list = (rows || []).map((r) => ({ kind: String(r.entity_id || '').split(':')[0], at: r.created_at, day: riyadhDayNo(Date.parse(r.created_at)) - first }));
+  const known = truncated && list.length ? Math.min(...list.map((r) => r.day)) + 1 : 0;
+  return HEALTH_SERVICES.map((s) => {
+    const mine = list.filter((r) => s.kinds.includes(r.kind) && r.day >= 0 && r.day < HISTORY_DAYS);
+    const days = Array.from({ length: HISTORY_DAYS }, (_, i) => /** @type {0|1|2|null} */ (i < known ? null : 0));
+    for (const r of mine) days[r.day] = EVENT.get(r.kind)?.tier === 'critical' ? 2 : days[r.day] || 1;
+    const l = mine.reduce((m, r) => (!m || r.at > m.at ? r : m), /** @type {any} */ (null));
+    return { key: s.key, label: s.label, days, clean: days.filter((d) => d === 0).length, last: l ? { label: EVENT.get(l.kind)?.label || l.kind, at: l.at, critical: EVENT.get(l.kind)?.tier === 'critical' } : null };
+  });
 }

@@ -41,7 +41,7 @@ async function setup(page, { canWrite = true, programs = fixture() } = {}) {
   await page.getByRole('button', { name: 'البرامج والدفعات' }).click();
   return calls;
 }
-const card = (page, name) => page.locator('section.la-card', { hasText: name }).first();
+const card = (page, name) => page.locator('[data-program]', { hasText: name });
 
 test('شارة نسخة واحدة لكل برنامج، والملخص، وdl، وزر الحفظ حيث يلزم', async ({ page }) => {
   const calls = await setup(page);
@@ -49,13 +49,9 @@ test('شارة نسخة واحدة لكل برنامج، والملخص، وdl،
   await expect(card(page, 'برنامج القادة').locator('.ver-chip')).toHaveText('مسودة معدلة');
   await expect(card(page, 'برنامج سفراء').locator('.ver-chip')).toHaveText('بلا نسخة');
   await expect(card(page, 'برنامج فارغ').locator('.ver-chip')).toHaveText('بلا متطلبات');
-  await expect(card(page, 'برنامج مستقر').locator('.ver-chip')).toHaveText('محفوظ');
-  for (const n of ['برنامج القادة', 'برنامج سفراء', 'برنامج فارغ', 'برنامج مستقر']) await expect(card(page, n).locator('.la-chip.st-chip')).toHaveCount(1);
-  const meta = card(page, 'برنامج القادة').locator('dl.prog-meta');
-  await expect(meta).toContainText('المتطلبات');
-  await expect(meta).toContainText('35');
-  await expect(meta).toContainText('1، الإطلاق');
-  await expect(meta).toContainText('غير مثبتة');
+  // المحفوظ لا يطلب شيئًا، فلا شارة
+  await expect(card(page, 'برنامج مستقر').locator('.ver-chip')).toHaveCount(0);
+  for (const n of ['برنامج القادة', 'برنامج سفراء', 'برنامج فارغ']) await expect(card(page, n).locator('.la-chip.st-chip')).toHaveCount(1);
   // زر الحفظ للمسودة وما بلا نسخة فقط
   await expect(card(page, 'برنامج مستقر').getByRole('button', { name: 'احفظ نسخة' })).toHaveCount(0);
   await expect(card(page, 'برنامج فارغ').getByRole('button', { name: 'احفظ نسخة' })).toHaveCount(0);
@@ -67,48 +63,53 @@ test('شارة نسخة واحدة لكل برنامج، والملخص، وdl،
   await expect(log).toHaveAttribute('aria-expanded', 'false');
   await log.click();
   await expect(log).toHaveAttribute('aria-expanded', 'true');
+  const meta = card(page, 'برنامج القادة').locator('dl.prog-meta');
+  await expect(meta).toContainText('المتطلبات');
+  await expect(meta).toContainText('35');
+  await expect(meta).toContainText('1، الإطلاق');
+  await expect(meta).toContainText('غير مثبتة');
   await expect(card(page, 'برنامج القادة').getByRole('button', { name: 'قارن بالحالي' })).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/p11-programs-1280.png`, fullPage: true });
 });
 
-test('المؤرشف في «مؤرشفة (n)» آخر الصفحة، وينتقل بين القسمين بعد الرد', async ({ page }) => {
+test('المؤرشف خلف «المؤرشفة n» بجوار البرامج، وينتقل بين القسمين بعد الرد', async ({ page }) => {
   await setup(page);
-  const arch = page.locator('details.prog-archived');
-  await expect(arch.locator('summary')).toHaveText('مؤرشفة (1)');
-  await expect(arch).not.toHaveAttribute('open', '');
-  await expect(page.locator('details.prog-archived section', { hasText: 'برنامج قديم' })).toHaveCount(1);
-  // المؤرشف بعد جدول الدفعات
-  const after = await page.evaluate(() => !!(document.querySelector('.table-wrap').compareDocumentPosition(document.querySelector('details.prog-archived')) & Node.DOCUMENT_POSITION_FOLLOWING));
-  expect(after).toBe(true);
+  const link = page.getByRole('button', { name: /^المؤرشفة/ });
+  const arch = page.locator('.prog-archived');
+  await expect(link).toHaveText('المؤرشفة 1');
+  await expect(link).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByText('برنامج قديم')).toHaveCount(0);
   await card(page, 'برنامج مستقر').getByRole('button', { name: /^إجراءات أخرى لبرنامج/ }).click();
   await page.getByRole('menuitem', { name: 'أرشفة' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
-  await expect(arch.locator('summary')).toHaveText('مؤرشفة (2)');
-  await arch.locator('summary').click();
-  await expect(arch.locator('section', { hasText: 'برنامج مستقر' })).toBeVisible();
-  await expect(arch.locator('section', { hasText: 'برنامج مستقر' }).locator('.ver-chip')).toHaveText('مؤرشف');
-  await arch.locator('section', { hasText: 'برنامج قديم' }).getByRole('button', { name: /^إجراءات أخرى لبرنامج/ }).click();
+  await expect(link).toHaveText('المؤرشفة 2');
+  await link.click();
+  await expect(link).toHaveAttribute('aria-expanded', 'true');
+  await expect(arch.locator('[data-program]', { hasText: 'برنامج مستقر' }).locator('.ver-chip')).toHaveText('مؤرشف');
+  await arch.locator('[data-program]', { hasText: 'برنامج قديم' }).getByRole('button', { name: /^إجراءات أخرى لبرنامج/ }).click();
   await page.getByRole('menuitem', { name: 'إعادة' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
-  await expect(arch.locator('summary')).toHaveText('مؤرشفة (1)');
-  await expect(page.locator('section.la-card:not(details section)', { hasText: 'برنامج قديم' })).toHaveCount(1);
+  await expect(link).toHaveText('المؤرشفة 1');
+  await expect(card(page, 'برنامج قديم')).toHaveCount(1);
+  await expect(arch.locator('[data-program]', { hasText: 'برنامج قديم' })).toHaveCount(0);
 });
 
-test('شرح الخطوات مطوي حين توجد برامج ويُحفظ التفضيل، ومفتوح حين لا برامج', async ({ page }) => {
+test('شرح المنظومة خلف رابطه حين توجد برامج ويُحفظ التفضيل، ومفتوح حين لا برامج', async ({ page }) => {
   await setup(page);
-  const how = page.locator('details.how-it-works');
-  await expect(how).not.toHaveAttribute('open', '');
-  await how.locator('summary').click();
-  await expect(how).toHaveAttribute('open', '');
+  const how = page.getByRole('region', { name: 'كيف تعمل المنظومة' });
+  await expect(how).toHaveCount(0);
+  await page.getByRole('button', { name: 'كيف تعمل المنظومة' }).click();
+  await expect(how).toBeVisible();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('la.programs.how'))).toBe('1');
   await page.setViewportSize({ width: 375, height: 800 });
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/p11-programs-375.png`, fullPage: true });
 });
 
-test('بلا برامج: الشرح مفتوح ولو كان التفضيل مطويًا', async ({ page }) => {
+test('بلا برامج: الشرح مفتوح ولو كان التفضيل مطويًا، والفعل إنشاء برنامج', async ({ page }) => {
   await page.addInitScript(() => { try { localStorage.setItem('la.programs.how', '0'); } catch { /* */ } });
   await setup(page, { programs: [] });
-  await expect(page.locator('details.how-it-works')).toHaveAttribute('open', '');
+  await expect(page.getByRole('region', { name: 'كيف تعمل المنظومة' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'أنشئ برنامجًا' })).toBeVisible();
   await expect(page.locator('.prog-drafts')).toHaveCount(0);
-  await expect(page.locator('details.prog-archived')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^المؤرشفة/ })).toHaveCount(0);
 });

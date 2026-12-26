@@ -1,0 +1,96 @@
+/* البرامج والدفعات (ProgramsBoard.jsx، اعتماد المالك 2026-12-24): خط الأشهر بعرض الرأس، وعمود لكل دفعة تفصله شعرة، ثم البرامج
+   وما بقي قبل الدفعة القادمة. المقاسات والألوان من stage.css */
+.pg-stage, .prog-page { --g-row: 46px; --g-bar: 3px; --g-top: 34px; --g-dm: 13px; --g-num: 76px; --g-co: 226px; --g-now: 1px; }
+.pg-stage .stg-hero.has-fig { grid-template-columns: minmax(0, 1fr); gap: var(--s4); padding-bottom: var(--s6); }
+
+/* ── خط الأشهر ── */
+.pg-gt { position: relative; margin-top: var(--s6); padding-top: var(--p36); }
+.pg-mo { position: absolute; inset-block: 0; padding-inline-start: var(--p10); border-inline-start: 1px solid color-mix(in srgb, var(--brand-white) 9%, transparent); color: var(--brand-mist-dark); font-size: var(--fs-sm); }
+.pg-ro { position: relative; height: var(--g-row); }
+.pg-ro b { position: absolute; top: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 400; }
+.pg-ro i { position: absolute; top: var(--g-top); height: var(--g-bar); background: color-mix(in srgb, var(--brand-white) 24%, transparent); }
+.pg-ro i.is-past { background: var(--brand-copper); }
+.pg-dm { flex: none; width: var(--g-dm); height: var(--g-dm); box-sizing: border-box; border: 1px solid var(--brand-gold); transform: rotate(45deg) scale(.82); }
+.pg-dm.is-full { background: var(--brand-gold); }
+.pg-dm.is-empty { border-color: var(--brand-slate); }
+.pg-ro .pg-dm { position: absolute; top: calc(var(--g-top) + var(--g-bar) / 2 - var(--g-dm) / 2); border-color: var(--brand-copper); background: var(--brand-graphite); }
+.pg-ro .pg-dm.is-full { background: var(--brand-copper); }
+.pg-ro .pg-dm.is-half { background: linear-gradient(45deg, var(--brand-graphite) 50%, var(--brand-copper) 50%); }
+.pg-ro .pg-dm.is-empty { border-color: var(--brand-mist-dark); }
+.pg-now { position: absolute; top: 0; bottom: calc(var(--s2) * -1); width: var(--g-now); background: var(--brand-copper); }
+.pg-now em { position: absolute; bottom: 100%; inset-inline-start: 0; transform: translateX(50%); color: var(--brand-copper); font-size: var(--fs-sm); font-style: normal; white-space: nowrap; }
+.pg-now.at-start em { transform: none; }
+.pg-now.at-end em { inset-inline: auto 0; transform: none; }
+
+/* ── شرح المنظومة ── */
+.pg-how { padding-bottom: var(--s6); margin-bottom: var(--s6); border-bottom: 1px solid var(--s-rule); }
+.pg-how ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s7); }
+.pg-how b { display: block; font-size: var(--f-name); color: var(--ui-text-graphite); }
+.pg-how span { color: var(--brand-muted); }
+
+/* ── عمود الدفعة: اسمها ورقمها ومرحلتها وفعلها، والأسطر الأربعة على خط واحد بين الأعمدة ── */
+.prog-page .pg-cos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--g-co), 100%), 1fr)); overflow: hidden; margin-inline: calc(var(--p26) * -1); }
+.pg-cos > li { position: relative; display: grid; grid-template-rows: subgrid; grid-row: span 6; min-width: 0; padding-inline: var(--p26); margin-inline-start: var(--pm1); margin-bottom: var(--p36); border-inline-start: 1px solid var(--s-rule); }
+.pg-cos h3 { padding-inline-end: var(--p36); font-size: var(--fs-title); font-weight: 600; line-height: 1.5; }
+.pg-cos h3 button { padding: 0; border: 0; background: none; color: var(--ui-text-graphite); font: inherit; text-align: start; overflow-wrap: anywhere; }
+.pg-cos h3 button:hover { color: var(--brand-gold-deep); }
+.pg-cos small { display: block; color: var(--brand-muted); font-size: var(--fs-md); overflow-wrap: anywhere; }
+.pg-n { padding: var(--s3) 0 var(--s4); }
+.pg-n b { display: block; font-size: var(--g-num); font-weight: 200; line-height: 1.25; color: var(--ui-text-graphite); }
+.pg-n span { color: var(--brand-muted); }
+.pg-st p { color: var(--ui-text-graphite); }
+:is(.pg-cos, .pg-past) .pg-warn { color: var(--brand-gold-deep); }
+.pg-in { min-height: var(--p24); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
+.pg-in:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+.pg-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); align-self: end; padding-top: var(--s2); }
+/* قائمة ⋯ في ركن العمود، بلا إطار */
+.pg-cos .pg-acts .pf-more { position: absolute; top: calc(var(--s2) * -1); inset-inline-end: var(--s3); }
+.dash-body.stg-body .prog-page .pf-more > button { min-width: var(--s-tap); min-height: var(--s-tap); padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-muted); }
+.dash-body.stg-body .prog-page .pf-more > button:hover { color: var(--brand-gold-deep); }
+
+/* ── البرامج وما قبل الدفعة القادمة ── */
+.pg-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s9); align-items: start; }
+.pg-two.is-one { grid-template-columns: minmax(0, 1fr); }
+.pg-progs > li { border-bottom: 1px solid var(--s-hair); padding: var(--s4) 0; }
+.pg-progs > li:last-child { border-bottom: 0; }
+.pg-pr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s5); }
+.pg-pa { display: flex; align-items: center; gap: var(--s5); }
+.pg-ps { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); color: var(--brand-muted); font-size: var(--fs-md); }
+.pg-ps .stg-act { margin-inline-start: auto; }
+.prog-page .ver-chip { padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
+.prog-page .ver-chip.warn { color: var(--brand-gold-deep); }
+.pg-log { padding-top: var(--s2); }
+.pg-log .la-reach { padding: var(--s2) 0; color: var(--brand-muted); font-size: var(--fs-md); }
+.pg-vers li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s5); padding: var(--s2) 0; border-top: 1px solid var(--s-hair); }
+.pg-vers b { font-weight: 600; }
+.pg-vers small { display: block; color: var(--brand-muted); font-size: var(--fs-sm); }
+.prog-archived { margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--s-rule); }
+.prog-archived h3 { font-size: var(--fs-body); font-weight: 600; color: var(--brand-muted); }
+.pg-next li { display: grid; grid-template-columns: var(--g-dm) minmax(0, 1fr) auto; align-items: center; gap: var(--s4); min-height: 56px; border-bottom: 1px solid var(--s-hair); }
+.pg-next li:last-child { border-bottom: 0; }
+.pg-past .stg-rows > li { grid-template-columns: minmax(0, 1fr) 110px 210px auto; }
+.pg-past .pg-acts { position: relative; z-index: 1; padding: 0; align-self: center; flex-wrap: nowrap; }
+
+@media (max-width: 1240px) {
+  .pg-two { gap: var(--p40); }
+}
+@media (max-width: 1000px) {
+  .pg-two { grid-template-columns: minmax(0, 1fr); gap: var(--s8); }
+}
+@media (max-width: 820px) {
+  .pg-stage, .prog-page { --g-num: 44px; --g-dm: 12px; }
+  .pg-how ol { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+  .pg-mo:nth-of-type(even) { color: transparent; }
+  .pg-ro b { max-width: 60%; z-index: 1; }
+  /* العمود يصير سطرًا: الرقم في الطرف، والاسم وما تحته بجواره، والأفعال تحتهما */
+  .prog-page .pg-cos { display: block; margin: 0; }
+  .pg-cos > li { display: grid; grid-template-columns: 74px minmax(0, 1fr); grid-template-rows: none; grid-row: auto; gap: 0 var(--s4); margin: 0; padding: var(--s4) 0 var(--s2); border-inline-start: 0; border-bottom: 1px solid var(--s-hair); }
+  .pg-cos > li > * { grid-column: 2; }
+  .pg-cos .pg-acts .pf-more { top: var(--s2); inset-inline-end: calc(var(--s3) * -1); }
+  .pg-cos > li > .pg-n { grid-column: 1; grid-row: 1 / span 4; padding: 0; }
+  .pg-n b { line-height: 1.2; }
+  .pg-pr { grid-template-columns: minmax(0, 1fr); }
+  .pg-pa { flex-wrap: wrap; gap: 0 var(--s5); }
+  .pg-past .stg-rows > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .pg-past :is(.stg-n, .pg-acts) { grid-column: 1 / -1; }
+}

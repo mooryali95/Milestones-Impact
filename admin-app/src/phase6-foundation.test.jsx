@@ -118,10 +118,11 @@ describe('--la-head-h', () => {
   });
   it('الملتصقات تقرأ المتغير لا أرقامًا ثابتة، وhtml له scroll-padding-top منه، والترويسة مقيسة في القائمة', () => {
     const css = src('leaders-admin.css');
-    for (const sel of ['.pf-head', '.org-tabs', '.st-index']) {
+    for (const sel of ['.pf-head']) {
       const line = css.split('\n').find((l) => l.startsWith(`${sel} {`) && l.includes('sticky'));
       expect(line, sel).toContain('var(--la-head-h)');
     }
+    expect(src('settings.css')).toMatch(/\.sx-index \{ position: sticky; top: calc\(var\(--la-head-h\)/);
     // القائمة عمود ثابت على العريض فلا ترويسة فوق المحتوى، والمتغير صفر
     expect(src('admin-side.css')).toMatch(/@media \(min-width: 1100px\) \{\s*:root \{ --la-head-h: 0px !important; \}/);
     expect(src('admin.css')).toMatch(/html \{[^}]*scroll-padding-top: calc\(var\(--la-head-h\)/);

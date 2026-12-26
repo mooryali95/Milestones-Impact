@@ -72,8 +72,8 @@ async function adminCreates(page, width) {
   if (process.env.P12_SHOTS) await page.screenshot({ path: `${process.env.P12_SHOTS}/p12-set-date-${width}.png` });
   await editor.getByRole('button', { name: 'إلغاء' }).click();
   await expect(editor).toHaveCount(0);
-  await expect(table.getByText('عن بعد · الرابط لاحقًا')).toBeVisible();
-  await expect(table.getByText('الدعوة بعد تحديد الموعد')).toBeVisible();
+  await expect(table.getByText('الرابط لاحقًا')).toBeVisible();
+  await expect(table.getByText('الدعوة وملف التقويم والتذكير تحتاج موعدًا')).toBeVisible();
   await expect(page.getByRole('button', { name: 'أرسل الدعوة' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'اعرض رمز الحضور' })).toHaveCount(0);
   await expect(page.locator('.la-body')).not.toContainText('1970');

@@ -5,42 +5,24 @@
 // الجديدة، ومعاينتها، وإلغاء شهادة، أو إعادة إصدارها لتصحيح الاسم.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { date, L } from '../leaders.js';
-import { Empty, NoMatch, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
+import { Empty, LoadError, NoMatch, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
+import { StagePage } from '../Stage.jsx';
 import { CertPreview, openCertificate, SignatoryChoice } from '../cert.jsx';
 import ExportButton from '../ExportButton.jsx';
 import PublicProfiles from '../PublicProfiles.jsx';
-import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
-import { applyFilters, presetCounts, sortRows } from '../filters.js';
+import FilterBar, { useFilters } from '../FilterBar.jsx';
+import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js';
 import { SITES } from '../../../supabase/functions/_shared/sites.js';
 import { latinDigits } from '../../../supabase/functions/leaders-api/logic.js';
+import { CertHead, CertRows, certTab, HeldRows, inTab, ST, verifyLink } from './CertStage.jsx';
 
-const ST = { valid: ['سارية', 'ok'], suspended: ['معلّقة', 'warn'], revoked: ['ملغاة', 'bad'], replaced: ['مستبدلة', ''] };
-
-// الإعداد العام: يسري على كل الشهادات الجديدة، وما تخصّصه جهة يعلوه لمشاركيها
-function SettingsCard({ canWrite, onPerson, onIssued }) {
+// الإعداد العام: يسري على كل الشهادات الجديدة، وما تخصّصه جهة يعلوه لمشاركيها. read: قراءة admin.cert-settings من الصفحة
+function Model({ read, canWrite, onSaved }) {
   const { toast } = useUI();
-  const [s, setS] = useState(null);
-  const [mode, setMode] = useState('none');
-  const [extra, setExtra] = useState(0);
-  const [auto, setAuto] = useState(null);
-  const [held, setHeld] = useState([]);
+  const [s, setS] = useState(read.settings);
+  const [mode, setMode] = useState(read.settings.signatory ? 'custom' : 'none');
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    L('admin.cert-settings').then((r) => {
-      if (!r.success) return setS({ error: r.message });
-      setS(r.settings); setMode(r.settings.signatory ? 'custom' : 'none'); setExtra(r.customized_orgs || 0); setAuto(r.computed_hours || null); setHeld(r.held || []);
-    });
-  }, []);
-  // من لم تصدر شهادته واسمه مؤكد: تصدر من تقييمه المعتمد نفسه، ولو انتقل بعده إلى برنامج آخر
-  const issue = async (h) => {
-    setBusy(true);
-    const r = await L('admin.certificate-issue-held', { participant_id: h.participant_id });
-    toast(r.message);
-    if (r.success) { const x = await L('admin.cert-settings'); if (x.success) setHeld(x.held || []); onIssued?.(); }
-    setBusy(false);
-  };
-  if (!s) return <section className="la-card"><h3>إعدادات الشهادة</h3><Spinner /></section>;
-  if (s.error) return <section className="la-card"><h3>إعدادات الشهادة</h3><div className="la-err">{s.error}</div></section>;
+  const extra = read.customized_orgs || 0, auto = read.computed_hours || null;
   const set = (k) => (e) => setS({ ...s, [k]: e.target.value });
   const draft = () => ({ ...s, signatory: mode === 'custom' ? s.signatory || { name: '', title: '' } : null });
   const save = async () => {
@@ -48,44 +30,33 @@ function SettingsCard({ canWrite, onPerson, onIssued }) {
     const r = await L('admin.cert-settings-save', { settings: draft() });
     setBusy(false);
     toast(r.success ? 'حُفظت الإعدادات، وتسري على الشهادات الجديدة' : r.message);
-    if (r.success) setS(r.settings);
+    if (r.success) { setS(r.settings); onSaved(r.settings); }
   };
   return (
-    <section className="la-card ce-settings">
-      <div className="la-row between"><div><h3>نموذج الشهادة العام</h3><small className="la-muted">يسري على كل الشهادات الجديدة، وما تخصّصه جهة يعلوه لمشاركيها</small></div>
-        <label className="of-switch"><input type="checkbox" checked={s.enabled} disabled={!canWrite} onChange={(e) => setS({ ...s, enabled: e.target.checked })} />
-          <span>{s.enabled ? 'الإصدار التلقائي مفعّل' : 'الإصدار التلقائي متوقف'}</span></label></div>
+    <section className="crx-model">
       <div className="ce-split">
       <div className="ce-form">
-      <ol className="ce-how">
-        {/* النص يطابق الخادم (certificates.ts: onFinalApproved): كان يقول إنها تصدر بتغيير الحالة، وهي لا تصدر به (البند 9.2) */}
-        <li>تُصدر تلقائيًا حين يُعتمد التقييم الختامي بقرار «اجتاز» أو «اجتاز بملاحظات»، ويؤكد المشارك اسمه كما سيُطبع، ثم يُقفل الاسم. تغيير الحالة يدويًا لا يصدر شهادة.</li>
-        <li>التعديل هنا يسري على الشهادات الجديدة، ولا يغيّر ما صدر.</li>
-        <li>لكل جهة أن تخصّص ما يختلف من نموذجها{extra ? ` (${extra} جهة مخصّصة الآن)` : ''}.</li>
-        {/* النص يطابق الخادم (onFinalApproved): التوقف يحجب ولا يؤجل، وإعادة التفعيل لا تصدر ما فات */}
-        <li>إيقاف الإصدار التلقائي يحجب شهادة كل من يُعتمد تقييمه أثناء التوقف، وإعادة تفعيله لا تصدر ما حُجب. ومن لم تصدر شهادته يظهر هنا بطريق إصدارها.</li>
-      </ol>
-      {held.length > 0 && (
-        <div className="la-note" role="note" aria-label="لم تصدر شهاداتهم">
-          <b>اعتُمد تقييمهم الختامي بنجاح ولم تصدر شهاداتهم ({held.length})</b>
-          <ul>{held.map((h) => (
-            <li key={`${h.participant_id}|${h.program || ''}`}><button className="link" onClick={() => onPerson?.(h.participant_id)}>{h.full_name}</button>{h.program && ` · ${h.program}`} · {h.awaiting_name ? 'ينتظر تأكيد اسمه' : 'لم تصدر شهادته'}
-              {canWrite && !h.awaiting_name && <> <button className="btn-sm ghost" disabled={busy || !s.enabled} aria-label={`أصدر شهادة ${h.full_name}`} onClick={() => issue(h)}>أصدرها</button></>}</li>
-          ))}</ul>
-          <small>تصدر لمن ينتظر تأكيد اسمه حين يؤكده والإصدار مفعّل، ولغيره من زر «أصدرها» بقرار تقييمه المعتمد نفسه والإصدار مفعّل.</small>
-        </div>
-      )}
+      <h2>نموذج الشهادة العام</h2>
+      <p className="stg-m">يسري على كل الشهادات الجديدة ولا يغيّر ما صدر، وما تخصّصه جهة يعلوه لمشاركيها{extra ? ` (${extra} جهة مخصّصة الآن)` : ''}.</p>
+      <label className="of-switch crx-auto"><input type="checkbox" checked={s.enabled} disabled={!canWrite} onChange={(e) => setS({ ...s, enabled: e.target.checked })} />
+        <span>{s.enabled ? 'الإصدار التلقائي مفعّل' : 'الإصدار التلقائي متوقف'}</span></label>
       <fieldset disabled={!canWrite} className="ce-grid">
         <label className="of-field"><span className="of-label">اسم البرنامج</span><input value={s.program_ar} onChange={set('program_ar')} maxLength={200} /></label>
         <label className="of-field"><span className="of-label">اسم البرنامج بالإنجليزية</span><input dir="ltr" value={s.program_en} onChange={set('program_en')} maxLength={200} /></label>
         <label className="of-field"><span className="of-label">الساعات التدريبية</span><input inputMode="numeric" value={s.hours ?? ''} onChange={(e) => setS({ ...s, hours: latinDigits(e.target.value).replace(/\D/g, '') })} placeholder={auto?.hours && !auto.missing?.length ? `تلقائيًا: ${auto.hours}` : 'اختياري'} />
           <small className="la-muted">{auto?.missing?.length ? `لا تُحسب الساعات تلقائيًا حتى تُكتب مدة هذه الأنشطة: ${auto.missing.join('، ')}. حتى ذلك تبقى فارغة على الشهادة ما لم تكتبها هنا.` : auto?.hours ? `فارغ = ${auto.hours} ساعة محسوبة من جلسات البرنامج وأيامه، وتتبعها إن تغيرت.` : 'فارغ = تُحسب من مدد الجلسات والأيام في أنشطة البرنامج.'}</small></label>
       </fieldset>
-      <h4 className="ce-sub">الموقّع <small>بجانب ختم Milestone الثابت</small></h4>
+      <h3 className="ce-sub">الموقّع <small>بجانب ختم Milestone الثابت</small></h3>
       <SignatoryChoice mode={mode} onMode={setMode} value={s.signatory} onChange={(signatory) => setS({ ...s, signatory })} disabled={!canWrite} />
-      <div className="la-row">
-        {canWrite && <button className="btn-sm primary" onClick={save} disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'حفظ الإعدادات'}</button>}
-      </div>
+      {canWrite && <button type="button" className="stg-do" onClick={save} disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'احفظ النموذج'}</button>}
+      <details className="crx-how" open={!s.enabled || undefined}><summary>متى تصدر الشهادة؟</summary>
+        <ul>
+          {/* النص يطابق الخادم (certificates.ts: onFinalApproved): كان يقول إنها تصدر بتغيير الحالة، وهي لا تصدر به (البند 9.2) */}
+          <li>تُصدر تلقائيًا حين يُعتمد التقييم الختامي بقرار «اجتاز» أو «اجتاز بملاحظات»، ويؤكد المشارك اسمه كما سيُطبع، ثم يُقفل الاسم. تغيير الحالة يدويًا لا يصدر شهادة.</li>
+          {/* النص يطابق الخادم (onFinalApproved): التوقف يحجب ولا يؤجل، وإعادة التفعيل لا تصدر ما فات */}
+          <li>إيقاف الإصدار التلقائي يحجب شهادة كل من يُعتمد تقييمه أثناء التوقف، وإعادة تفعيله لا تصدر ما حُجب. ومن لم تصدر شهادته يظهر في «لم تصدر» بطريق إصدارها.</li>
+        </ul>
+      </details>
       </div>
       <CertPreview body={{ settings: draft() }} label="معاينة نموذج الشهادة" />
       </div>
@@ -131,23 +102,47 @@ const CERT_COLS = [
   { key: 'serial', label: 'الرقم', width: 22, get: (c) => c.serial }, { key: 'name', label: 'الاسم', width: 26, get: (c) => c.name_ar },
   { key: 'name_en', label: 'الاسم بالإنجليزية', width: 26, get: (c) => c.name_en }, { key: 'program', label: 'البرنامج', width: 30, get: (c) => c.program_ar }, { key: 'org', label: 'الجهة', width: 24, get: (c) => c.org_name },
   { key: 'issued', label: 'الإصدار', width: 16, get: (c) => date(c.issued_at) }, { key: 'status', label: 'الحالة', width: 12, get: (c) => ST[c.status]?.[0] || c.status },
-  { key: 'reason', label: 'سبب الإلغاء', width: 30, get: (c) => c.revoke_reason }, { key: 'link', label: 'رابط التحقق', width: 44, get: (c) => `${SITES.leaders}/v/${c.serial}` },
+  { key: 'reason', label: 'سبب الإلغاء', width: 30, get: (c) => c.revoke_reason }, { key: 'link', label: 'رابط التحقق', width: 44, get: verifyLink },
 ];
 const CERT_SORTS = { serial: (c) => c.serial, name: (c) => c.name_ar, org: (c) => c.org_name, issued: (c) => c.issued_at, status: (c) => ST[c.status]?.[0] };
+
+const CERT_ORDER = [['', 'الأحدث إصدارًا'], ['issued', 'الأقدم إصدارًا'], ['name', 'الاسم'], ['org', 'الجهة'], ['serial', 'الرقم']];
 
 export default function Certificates({ canWrite, onPerson, orgs = [] }) {
   const { toast, prompt } = useUI();
   const [d, setD] = useState(null);
+  const [cfg, setCfg] = useState(null);
+  const [held, setHeld] = useState([]);
+  const [pages, setPages] = useState(null);
   const [reissue, setReissue] = useState(null);
-  const [f, setF, clearF, replaceF] = useFilters(['q', 'view', 'org', 'issued', 'sort'], {}, { scope: 'certs' });
+  const [busy, setBusy] = useState(false);
+  const [f, setF, clearF, replaceF] = useFilters(['q', 'view', 'org', 'issued', 'sort', 'tab'], {}, { scope: 'certs' });
+  const on = certTab(f);
+  // النموذج يبقى حاضرًا بعد فتحه، فلا يضيع ما كُتب فيه ولم يُحفظ بالتنقل بين التبويبات
+  const [seenModel, setSeenModel] = useState(on === 'model');
   const load = useCallback(async () => setD(await L('admin.certificates', {})), []);
-  useEffect(() => { load(); }, [load]);
+  const loadCfg = useCallback(async () => { const r = await L('admin.cert-settings'); setCfg(r); if (r.success) setHeld(r.held || []); }, []);
+  const loadPages = useCallback(async () => setPages(await L('admin.public-profiles', {})), []);
+  useEffect(() => { load(); loadCfg(); loadPages(); }, [load, loadCfg, loadPages]);
+  useEffect(() => { if (on === 'model') setSeenModel(true); }, [on]);
+  const pick = (t) => setF(t === 'valid' ? { tab: '', view: '' } : t === 'off' ? { tab: '', view: 'off' } : { tab: t });
+
+  // إفراغ الحالة داخل «ملغاة ومستبدلة» يعرضها كلها ويبقى فيها، ولا يقفز إلى السارية
+  const stay = (p) => (on === 'off' && 'view' in p && !p.view ? { ...p, view: 'off' } : p);
 
   const open = (c) => openCertificate(async () => {
     const r = await L('admin.certificate', { id: c.id });
     if (!r.success) { toast(r.message); return null; }
     return r.certificate.snapshot;
   }, c.status);
+  // من لم تصدر شهادته واسمه مؤكد: تصدر من تقييمه المعتمد نفسه، ولو انتقل بعده إلى برنامج آخر
+  const issue = async (h) => {
+    setBusy(true);
+    const r = await L('admin.certificate-issue-held', { participant_id: h.participant_id });
+    toast(r.message);
+    if (r.success) { await loadCfg(); load(); }
+    setBusy(false);
+  };
   const revoke = async (c) => {
     const reason = await prompt(`سبب إلغاء شهادة ${c.name_ar} رقم ${c.serial}${c.program_ar ? ` في «${c.program_ar}»` : ''}؟ ستظهر صفحة تحققها «ملغاة».`, '', { danger: true, ok: 'إلغاء الشهادة' });
     if (!reason?.trim()) return;
@@ -155,61 +150,56 @@ export default function Certificates({ canWrite, onPerson, orgs = [] }) {
     toast(r.success ? 'أُلغيت الشهادة' : r.message);
     if (r.success) load();
   };
-  const copy = (c) => { navigator.clipboard?.writeText(`${SITES.leaders}/v/${c.serial}`); toast('نُسخ رابط التحقق'); };
+  const copy = (c) => { navigator.clipboard?.writeText(verifyLink(c)); toast('نُسخ رابط التحقق'); };
 
   const all = d?.certificates || [];
   const fields = useMemo(() => [
-    { key: 'org', label: 'الجهات', get: (c) => c.organization_id || orgs.find((o) => o.name === c.org_name)?.id || 'none', options: [...orgs.map((o) => [o.id, o.name]), ['none', 'بدون جهة']] },
+    { key: 'org', label: 'الجهات', near: 'الجهة', get: (c) => c.organization_id || orgs.find((o) => o.name === c.org_name)?.id || 'none', options: [...orgs.map((o) => [o.id, o.name]), ['none', 'بدون جهة']] },
     { key: 'issued', label: 'الإصدار', all: 'أي تاريخ إصدار', type: 'period', get: (c) => c.issued_at },
   ], [orgs]);
-  const presets = useMemo(() => Object.entries(ST).map(([k, [l]]) => ({ key: k, label: l, test: (c) => c.status === k })), []);
-  const rows = useMemo(() => sortRows(applyFilters(all, { fields, presets, text: (c) => [c.serial, c.name_ar, c.name_en, c.org_name, c.program_ar].join(' ') }, f), CERT_SORTS, f.sort), [all, f, fields, presets]);
+  const presets = useMemo(() => Object.entries(ST).map(([k, [l]]) => ({ key: k, label: l, main: true, test: (c) => c.status === k })), []);
+  const mine = useMemo(() => all.filter((c) => inTab(c, on)), [all, on]);
   const counts = useMemo(() => presetCounts(all, presets), [all, presets]);
+  // التبويب ليس فلترًا: السارية و«ملغاة ومستبدلة» قائمتان، والحالة داخل الثانية فلتر
+  const flt = useMemo(() => ({ ...f, tab: '', view: ['off', 'valid'].includes(f.view) ? '' : f.view }), [f]);
+  const match = useCallback((rows, state) => applyFilters(rows, { fields, presets, text: (c) => [c.serial, c.name_ar, c.name_en, c.org_name, c.program_ar].join(' ') }, state), [fields, presets]);
+  const rows = useMemo(() => sortRows(match(mine, flt), CERT_SORTS, f.sort), [match, mine, flt, f.sort]);
+  const list = on === 'valid' || on === 'off';
+  // البحث في قائمة واحدة، ومن لم توجد شهادته فيها قد تكون في الأخرى: يُقال ويُفتح
+  const other = list && !rows.length && f.q ? match(all.filter((c) => !inTab(c, on)), { ...flt, view: '' }).length : 0;
   // المؤشرات من الخادم بمرشح الإحصاءات (بلا حساب العرض وحسابات الاختبار)، لا من صفوف السجل التي تُظهر الاختبار بشارته.
   // الخادم قبل نشر هذا التحديث لا يرسلها: تُعدّ من الصفوف كما كانت
-  const st = d?.stats || (d?.success ? { total: all.length, valid: counts.valid || 0, revoked: counts.revoked || 0, replaced: counts.replaced || 0 } : null);
+  const st = d?.stats || (d?.success ? { total: all.length, valid: counts.valid || 0, suspended: counts.suspended || 0, revoked: counts.revoked || 0, replaced: counts.replaced || 0 } : null);
+  const waiting = (pages?.profiles || []).filter((p) => !p.hidden_at && !p.reviewed_at).length;
   return (
-    <div className="ce">
-      <div className="stats-grid ce-kpis">
-        <div className="stat-card"><div className="stat-label">الشهادات الصادرة</div><div className="stat-value">{st ? st.total : '·'}</div><div className="stat-sub">منذ بدء البرنامج، بما فيها الملغاة والمستبدلة</div></div>
-        <div className="stat-card"><div className="stat-label">سارية</div><div className="stat-value s-replied">{st ? st.valid : '·'}</div><div className="stat-sub">صالحة للتحقق</div></div>
-        <div className="stat-card"><div className="stat-label">ملغاة أو مستبدلة</div><div className="stat-value">{st ? st.revoked + st.replaced : '·'}</div><div className="stat-sub">بسبب مسجّل</div></div>
-        <div className="stat-card"><div className="stat-label">عمليات التحقق</div><div className="stat-value">{d?.success ? d.checks : '·'}</div><div className="stat-sub">من صفحة التحقق العامة</div></div>
-      </div>
-      <SettingsCard canWrite={canWrite} onPerson={onPerson} onIssued={load} />
-      <PublicProfiles canWrite={canWrite} onPerson={onPerson} />
-      <section className="la-card">
-        <h3>سجل الشهادات</h3>
-        {!d ? <Spinner /> : !d.success ? <div className="la-err">{d.message}</div> : !all.length ? <Empty title="لا شهادات بعد" hint="تصدر تلقائيًا باعتماد التقييم الختامي بنجاح وتأكيد المشارك اسمه، وتظهر هنا مع رابط تحقق لكل منها." /> : <>
-        <FilterBar scope="certs" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={presets} counts={counts}
-          shown={rows.length} total={all.length} noun="شهادة" placeholder="ابحث بالاسم أو الرقم أو الجهة"
-          actions={<ExportButton scope="certs" meta={{ kind: 'CRT', title: 'سجل الشهادات', sheet: 'الشهادات', file: 'Certificates' }} columns={CERT_COLS} all={all} filtered={rows} noun="شهادة" />} />
-        {!rows.length ? <NoMatch what="شهادات" /> : (
-          <div className="table-wrap"><table className="data-table">
-            <thead><tr><SortTh k="serial" state={f} set={setF}>الرقم</SortTh><SortTh k="name" state={f} set={setF}>الاسم</SortTh><SortTh k="org" state={f} set={setF}>الجهة</SortTh><SortTh k="issued" state={f} set={setF}>الإصدار</SortTh><SortTh k="status" state={f} set={setF}>الحالة</SortTh><th /></tr></thead>
-            <tbody>{rows.map((c) => {
-              const [l, t] = ST[c.status] || [c.status, ''];
-              return (
-                <tr key={c.id}>
-                  <td dir="ltr" className="ce-serial">{c.serial}</td>
-                  <td><button className="link" onClick={() => onPerson(c.participant_id)}>{c.name_ar}</button>{c.name_en && <small className="la-muted" dir="ltr"> · {c.name_en}</small>}{c.is_test && <> <span className="la-chip" title="حساب اختبار داخلي: خارج الإحصاءات">اختبار</span></>}{c.program_ar && <><br /><small className="la-muted">{c.program_ar}</small></>}</td>
-                  <td>{c.org_name || '·'}</td>
-                  <td>{date(c.issued_at)}</td>
-                  <td><span className={`la-chip ${t}`} title={c.revoke_reason || ''}>{l}</span></td>
-                  <td className="ce-act">
-                    <button className="btn-sm ghost" onClick={() => open(c)}>عرض</button>
-                    <button className="btn-sm ghost" onClick={() => copy(c)}>رابط التحقق</button>
-                    {canWrite && c.status === 'valid' && <>
-                      <button className="btn-sm ghost" onClick={() => setReissue(c)}>إعادة إصدار</button>
-                      <button className="btn-sm danger" onClick={() => revoke(c)}>إلغاء</button>
-                    </>}
-                  </td>
-                </tr>
-              );
-            })}</tbody>
-          </table></div>
-        )}</>}
-      </section>
+    <div className="crx-all">
+      <CertHead st={st} checks={d?.checks || 0} failed={d && !d.success} held={held} enabled={cfg?.success ? cfg.settings.enabled !== false : undefined} pages={waiting}
+        last={all.find((c) => c.status === 'valid' && !c.is_test) || null} on={on} onTab={pick} onOpen={open}
+        links={<>
+          <ExportButton scope="certs" meta={{ kind: 'CRT', title: 'سجل الشهادات', sheet: 'الشهادات', file: 'Certificates' }} columns={CERT_COLS} all={all} filtered={list ? rows : all} noun="شهادة" />
+          <a href={`${SITES.leaders}/v`} target="_blank" rel="noopener noreferrer">تحقق من رقم</a>
+        </>} />
+      <StagePage className="crx-pg">
+        <div role="tabpanel" id={`ce-panel-${on}`} aria-labelledby={`ce-tab-${on}`}>
+          {list && (!d ? <Spinner /> : !d.success ? <LoadError message={d.message} onRetry={load} />
+            : !mine.length ? (on === 'off' ? <p className="stg-m">لا شهادة ملغاة ولا مستبدلة.</p>
+              : <Empty title="لا شهادات بعد" hint="تصدر تلقائيًا باعتماد التقييم الختامي بنجاح وتأكيد المشارك اسمه، وتظهر هنا مع رابط تحقق لكل منها." />) : (<>
+              <FilterBar scope="certs" calm state={flt} set={(p) => setF(stay(p))} clear={() => { clearF(); setF({ view: on === 'off' ? 'off' : '' }); }}
+                replace={(n) => replaceF(typeof n === 'function' ? (s) => stay({ ...n(s), tab: s.tab }) : stay({ ...n, tab: f.tab }))}
+                fields={fields} presets={on === 'off' ? presets.filter((p) => p.key !== 'valid') : []} counts={counts}
+                shown={rows.length} total={mine.length} noun="شهادة" placeholder="ابحث بالاسم أو رقم الشهادة" sorts={CERT_ORDER} />
+              {rows.length ? <CertRows rows={rows} canWrite={canWrite} onPerson={onPerson} onOpen={open} onCopy={copy} onReissue={setReissue} onRevoke={revoke} />
+                : other > 0 ? <p className="stg-m" role="status">لا شهادة هنا تطابق بحثك، وفي {on === 'off' ? 'السارية' : '«ملغاة ومستبدلة»'} ما يطابقه. <button type="button" className="stg-act" onClick={() => setF({ view: on === 'off' ? '' : 'off' })}>اعرضه</button></p>
+                  : isFiltered(flt) ? <NoMatch what="شهادات" /> : null}
+            </>))}
+          {on === 'held' && (!cfg ? <Spinner /> : !cfg.success ? <LoadError message={cfg.message} onRetry={loadCfg} />
+            : held.length ? <HeldRows held={held} canWrite={canWrite} enabled={cfg.settings.enabled !== false} busy={busy} onPerson={onPerson} onIssue={issue} />
+              : <p className="stg-m">كل من اعتُمد تقييمه الختامي بنجاح صدرت شهادته.</p>)}
+          {on === 'pages' && <PublicProfiles d={pages} reload={loadPages} canWrite={canWrite} onPerson={onPerson} />}
+          {on === 'model' && (!cfg ? <Spinner /> : !cfg.success && <LoadError message={cfg.message} onRetry={loadCfg} />)}
+        </div>
+        {seenModel && cfg?.success && <div hidden={on !== 'model'}><Model read={cfg} canWrite={canWrite} onSaved={(settings) => setCfg((c) => ({ ...c, settings }))} /></div>}
+      </StagePage>
       {reissue && <Reissue c={reissue} onClose={() => setReissue(null)} onDone={(serial) => { setReissue(null); toast(`صدرت الشهادة ${serial || ''}`); load(); }} />}
     </div>
   );

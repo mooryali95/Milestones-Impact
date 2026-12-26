@@ -42,12 +42,12 @@ async function openOrg(page, { flag = false } = {}) {
   await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
   // في طبقة الهاتف «تحرير» زر ظاهر في بطاقة الجهة (المرحلة 5)، وخارجها في «إجراءات ▾» كما كان
-  const direct = page.locator('.la-org').getByRole('button', { name: /^تحرير جهة/ });
-  await page.locator('.la-org').first().waitFor();
+  const direct = page.locator('[data-org]').getByRole('button', { name: /^تحرير جهة/ });
+  await page.locator('[data-org]').first().waitFor();
   // طبقة الهاتف = العلم مع عرض الهاتف (PHONE_MQ: 640 فأقل)؛ يُختار الفرع من الإعداد لا من قراءة لحظية
   if (flag && page.viewportSize().width <= 640) { await expect(direct.first()).toBeVisible(); await direct.first().click(); }
   else {
-    await page.locator('.la-org').getByRole('button', { name: /^إجراءات: جهة/ }).first().click();
+    await page.locator('[data-org]').getByRole('button', { name: /^إجراءات: جهة/ }).first().click();
     await page.getByRole('menuitem', { name: 'تحرير' }).click();
   }
   return calls;
@@ -184,7 +184,7 @@ test.describe('هاتف 390×844: الرجوع يغلق الورقة', () => {
     await page.goBack();
     await expect(f).toBeHidden();
     await expect.poll(() => page.url()).toBe(before);
-    await expect(page.locator('.la-org').first()).toBeVisible();
+    await expect(page.locator('[data-org]').first()).toBeVisible();
   });
   test('الرجوع مع تعديل يسأل، والإلغاء يبقي النموذج، والتأكيد يغلقه', async ({ page }) => {
     await openOrg(page, { flag: true });
@@ -274,7 +274,7 @@ test.describe('حاسب 1440×900: الكثافة', () => {
     await expect(f).toBeVisible();
     await openLaNav(page);
     await expect(page.locator('.ctx-bar .ctx-tab:visible')).toHaveCount(7);
-    await expect(page.locator('.la-org-edit')).toHaveCount(0);
+    await expect(page.locator('.og-edit')).toHaveCount(0);
     await expect(f.locator('.of-fold')).toHaveCount(0);
     await expect.poll(async () => (await f.locator('.of-body > .of-sec h4').allTextContents()).slice(0, 2)).toEqual(['بيانات الجهة', 'الهوية']);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/p5-orgform-1440x900.png` });
@@ -337,7 +337,7 @@ test.describe('هاتف 390×844 بلا علم: الواجهة القديمة', 
     await f.getByRole('button', { name: 'إغلاق' }).click();
     await expect(f).toBeHidden();
     await expect(page.locator('.la-nav-toggle')).toHaveCount(0);
-    await expect(page.locator('.la-org-edit')).toHaveCount(0);
+    await expect(page.locator('.og-edit')).toHaveCount(0);
     await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' })).toBeVisible();
     await openLaNav(page);
     await expect.poll(async () => await page.locator('.ctx-bar .ctx-tab:visible').count()).toBe(7);

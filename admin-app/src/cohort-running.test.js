@@ -51,6 +51,6 @@ describe('«جارية» تعريف واحد', () => {
     expect(read('supabase/functions/leaders-api/readiness.js')).not.toContain("c.status === 'running'");
     expect(read('supabase/functions/leaders-api/today-desk.js')).not.toMatch(/function isRunning/);
     expect(read('admin-app/src/methodology.js')).toContain("export { COHORT_STATUS, cohortStateAr } from '../../supabase/functions/leaders-api/cohort-running.js'");
-    for (const f of ['Programs.jsx', 'OrgTeam.jsx', 'Experts.jsx']) expect(read(`admin-app/src/screens/${f}`)).toContain('cohortStateAr(');
+    for (const f of ['CohortPage.jsx', 'ProgramsBoard.jsx', 'OrgTeam.jsx', 'Experts.jsx']) expect(read(`admin-app/src/screens/${f}`)).toContain('cohortStateAr(');
   });
 });

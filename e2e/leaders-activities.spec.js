@@ -150,6 +150,7 @@ test('الإدارة: جلسات الورشة ورمز الحضور وتأكيد
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
+  await page.getByRole('button', { name: 'الجلسات الجماعية' }).click();
   await expect(page.getByRole('button', { name: 'سجّل الحضور (12)' })).toBeVisible();
   // المرحلة 12: زر الحضور يقول ما يفتح ويفتح حوارًا، ويُعطل للجلسة التي لم تبدأ بسبب ظاهر
   await expect(page.getByRole('button', { name: 'سجّل الحضور (12)' })).toHaveAttribute('aria-haspopup', 'dialog');

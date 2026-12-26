@@ -39,12 +39,13 @@ test('عضو لجنة المحتوى بلا دور: شارة في الشبكة،
   const ctx = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: 1360, height: 1100 }, locale: 'ar-SA' });
   const page = await ctx.newPage();
   const { calls, db } = await admin(page);
-  const rows = page.locator('.ex-table tbody tr');
-  await expect(rows.filter({ hasText: 'د. هند الشمري' })).toContainText('عضو لجنة، لا يخدم في الرحلة');
-  // من جمع الخدمتين يحمل شارته
-  await expect(rows.filter({ hasText: 'سالم الدوسري' })).toContainText('يخدم أيضًا في لجنة المحتوى');
+  await page.getByRole('tab', { name: /^الكل/ }).click();
+  const rows = page.locator('.xn-rows > li');
+  await expect(rows.filter({ hasText: 'د. هند الشمري' })).toContainText('لجنة المحتوى');
+  // من جمع الخدمتين تُذكر لجنته مع دوره
+  await expect(rows.filter({ hasText: 'سالم الدوسري' })).toContainText('لجنة المحتوى');
 
-  await rows.filter({ hasText: 'د. هند الشمري' }).click();
+  await page.getByRole('button', { name: 'د. هند الشمري' }).click();
   const profile = page.locator('.ex-profile');
   await expect(profile.getByRole('heading', { name: 'د. هند الشمري' })).toBeVisible();
   await expect(profile).toContainText('عضو لجنة المحتوى، يقرأ الكتاب الأم ولا يخدم في الرحلة');
@@ -66,7 +67,7 @@ test('عضو لجنة المحتوى بلا دور: شارة في الشبكة،
   await profile.getByRole('button', { name: 'حفظ الملف' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.expert-save')).toMatchObject({ id: 'rv', roles: [], levels: [], committees: ['content'], dimensions: ['impact'], hourly_rate: '', weekly_hours: '' });
   await profile.getByRole('button', { name: 'اعتماد' }).click();
-  await expect(profile.locator('.ex-side')).toContainText('نشط');
+  await expect(profile.locator('.stg')).toContainText('نشط');
   expect(db.rv.status).toBe('active');
   expect(db.rv.roles).toEqual([]);
   if (SHOTS) await profile.screenshot({ path: `${SHOTS}/admin-expert-committee-only.png` });
@@ -76,7 +77,8 @@ test('عضو لجنة المحتوى بلا دور: شارة في الشبكة،
 test('خبير بلا دور ولا لجنة لا يُعتمد، ويُقال السبب', async ({ page }) => {
   const { db } = await admin(page);
   db.rv.committees = [];
-  await page.locator('.ex-table tbody tr').filter({ hasText: 'د. هند الشمري' }).click();
+  await page.getByRole('tab', { name: /^الكل/ }).click();
+  await page.getByRole('button', { name: 'د. هند الشمري' }).click();
   await page.getByRole('button', { name: 'اعتماد' }).click();
   await expect(page.getByText('حدّد دورًا في الرحلة أو عضوية في لجنة قبل الاعتماد')).toBeVisible();
 });

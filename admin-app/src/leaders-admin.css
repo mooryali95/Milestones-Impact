@@ -280,13 +280,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 
 /* الجهات */
 .la-ov-bar { margin-bottom: 10px; }
-.la-orgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
-.la-org { --org: var(--gold); position: relative; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--brand-white); padding: 16px; display: grid; gap: 12px; overflow: hidden; }
-.la-org::before { content: ""; position: absolute; inset-inline: 0; top: 0; height: 4px; background: var(--org); }
-.la-org.off { opacity: .6; }
-.la-org header { display: flex; gap: 12px; align-items: center; cursor: pointer; }
-.la-org header b { display: block; font-size: 1rem; }
-.la-org header small { color: var(--ink-mid); font-size: .74rem; }
 .la-org-mark { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--org); color: var(--ui-on-fill); font-weight: 800; font-size: .9rem; flex: none; }
 .la-org-mark.lg { width: 56px; height: 56px; font-size: 1.15rem; border-radius: 14px; }
 .la-seats { display: grid; gap: 6px; font-size: .82rem; }
@@ -300,37 +293,20 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .la-fn-l { color: var(--ink-mid); }
 .la-funnel.big .la-fn { grid-template-columns: 120px 1fr auto; font-size: .86rem; }
 .la-funnel.big .la-fn-bar, .la-funnel.big .la-meter-bar { height: 10px; }
-.la-org-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .76rem; }
-.la-org-acts { flex-wrap: wrap; gap: 6px; }
 .la-typed { display: grid; gap: 6px; font-size: .82rem; }
 .la-typed select { max-width: 140px; }
-.la-org-hero { --org: var(--gold); background: linear-gradient(135deg, var(--brand-graphite) 0%, var(--brand-slate) 100%); color: var(--ui-on-fill); border-radius: 14px; padding: 22px; margin: 10px 0 16px; display: grid; gap: 14px; position: relative; overflow: hidden; }
-.la-org-hero::after { content: ""; position: absolute; inset-inline: 0; bottom: 0; height: 4px; background: var(--org); }
-.la-org-hero h2 { margin: 0; font-size: 1.35rem; }
-.la-org-hero small { color: rgba(var(--rgb-brand-white), .7); }
-.la-org-hero .btn-sm.ghost { color: var(--ui-on-fill); border-color: rgba(var(--rgb-brand-white), .35); }
-.la-org-hero .la-fn-l, .la-org-hero .la-seats small { color: rgba(var(--rgb-brand-white), .75); }
-.la-org-hero .la-fn-bar { background: rgba(var(--rgb-surface), .12); }
 .la-invite { background: rgba(var(--rgb-surface), .08); padding: 6px 10px; border-radius: 6px; font-size: .8rem; justify-self: start; }
-.la-org-hero-grid { display: grid; grid-template-columns: 1fr 1.4fr; gap: 24px; align-items: start; }
-.la-org-kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 14px; }
-.la-org-kpis span { background: rgba(var(--rgb-surface), .06); border-radius: 8px; padding: 8px 10px; font-size: .76rem; color: rgba(var(--rgb-brand-white), .8); }
-.la-org-kpis b { display: block; font-size: 1.2rem; color: var(--ui-on-fill); }
 /* يلتف حين يضيق العرض: الإجراءات تزيد (سجّل حضورهم في جلسة)، فلا تمرير أفقي للصفحة على الجوال ولا على الحاسوب */
 .la-bulk { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; padding: 8px 10px; background: var(--sand-light); border-radius: 8px; margin: 8px 0; }
 .la-bulk .filter-select { min-width: 0; max-width: 100%; }
 .la-orgtag { --org: var(--gold); display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .la-orgtag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--org); }
 .la-pill code { font-size: .7rem; }
-@media (max-width: 900px) { .la-org-hero-grid { grid-template-columns: 1fr; } }
-.la-org-hero .la-fn-bar i { background: linear-gradient(90deg, var(--brand-copper), var(--brand-gold)); }
 
 /* مصادر الانضمام ومواقع الجهة */
 .la-domains { display: flex; gap: 6px; flex-wrap: wrap; }
 .la-domains span { font-size: .75rem; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--org, var(--gold)) 14%, transparent); border: 1px solid color-mix(in srgb, var(--org, var(--gold)) 40%, transparent); }
-.la-org > .la-domains { padding: 0 2px; justify-content: flex-start; justify-self: stretch; width: 100%; }
 .la-linkbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.la-org-hero .la-domains span { color: var(--ui-on-fill); background: rgba(var(--rgb-surface), .1); border-color: rgba(var(--rgb-brand-white), .25); }
 .la-campaign input { background: rgba(var(--rgb-surface), .08); border: 1px solid rgba(var(--rgb-brand-white), .3); color: var(--ui-on-fill); border-radius: 6px; padding: 5px 8px; font: inherit; font-size: .8rem; width: 200px; }
 .la-campaign input::placeholder { color: rgba(var(--rgb-brand-white), .5); }
 .la-sources { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
@@ -617,8 +593,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .la-impact td.down { color: var(--st-bad); font-weight: 700; }
 .la-impact th, .la-impact td { text-align: center; }
 .la-impact tbody th { text-align: start; }
-.la-health p { margin: 6px 0 0; }
-.la-health code { display: inline-block; margin: 2px 4px; padding: 1px 6px; background: var(--brand-white); border: 1px solid var(--line-strong); border-radius: 4px; font-size: .78rem; direction: ltr; }
 /* زيارات الموقع (تصور 2026-11-26، المرحلة 2): الرسم SVG داخلي، والبيانات السابقة باهتة أثناء التحميل، وارتفاع محجوز */
 .tnum { font-variant-numeric: tabular-nums; }
 .vs-report { min-height: 520px; }
@@ -666,14 +640,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .iq-opts i { position: absolute; inset-block: 0; inset-inline-start: 0; background: rgba(var(--rgb-brand-gold), .18); z-index: -1; }
 .tr-table td { position: relative; }
 .tr-table .tr-bar { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
-.la-ready ul { list-style: none; margin: 8px 0 0; padding: 0; }
-.la-ready li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: .88rem; }
-.la-ready li > span:nth-child(2) { flex: 1; }
-.la-ready li.ok { color: var(--ink-light); }
-.la-ready li.ok > span:first-child { color: var(--st-ok); }
-.la-ready-refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.la-ready-refs a { text-decoration: none; }
-.la-ready-refs a:hover, .la-ready-refs a:focus-visible { text-decoration: underline; }
 /* الكتاب الأصلي الكامل: الفقرات المقيدة بمستوى أو نطاق موسومة بمن يقرؤها */
 .hb-tier { position: relative; margin: 18px 0 14px; padding: 16px 16px 6px; border: 1px dashed var(--gold); border-radius: 8px; background: rgba(var(--rgb-brand-copper), .06); }
 .hb-tier-l { position: absolute; top: -11px; inset-inline-start: 12px; padding: 1px 8px; border-radius: 4px; background: var(--gold); color: var(--ui-text-graphite); font-size: .72rem; font-weight: 700; }
@@ -742,7 +708,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .la-multi { border: 1px solid var(--st-warn-bg); border-radius: 10px; padding: 8px 12px; display: grid; gap: 4px; }
 .la-multi legend { font-size: .85rem; padding: 0 4px; }
 .la-stage.available { border-inline-start: 3px solid var(--st-info); }
-.la-reach { font-size: .82rem; color: var(--gold-text); margin-top: 2px; }
 .mi-form.wide { max-width: 860px; width: 100%; }
 .la-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .la-group .la-reqs li { gap: 6px; }
@@ -808,11 +773,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .pay-person-list { flex-basis: 100%; list-style: none; margin: 0; padding: 0; line-height: 2; }
 @media (max-width: 900px) { .pay-hero { grid-template-columns: 1fr; } .pay-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pay-form { grid-template-columns: 1fr; } }
 .pay-kpis span.warn { border-top-color: var(--st-warn); }
-.org-funnel { display: grid; gap: 10px; margin: 6px 0 16px; }
-.org-funnel div { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 4px 10px; }
-.org-funnel span { grid-column: 1 / -1; height: 8px; border-radius: 99px; background: var(--gold); min-width: 4px; }
-.org-funnel b { font-family: var(--font-en); font-size: 1.1rem; color: var(--petrol-s); }
-.org-funnel small { color: var(--ink-light); }
 .of-check { display: flex; gap: 8px; align-items: center; font-size: .85rem; }
 
 /* صف خارج المؤشر في التقييم المستمر (المرحلة ح) */
@@ -974,9 +934,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 /* رحلة الجهة عند الإدارة (OrgJourney.jsx): قائمة جاهزية الدفعة فوق خريطة الرحلة المشتركة */
 .oj-setup { list-style: none; margin: 10px 0 4px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 16px; }
 .oj-setup li { display: flex; gap: 10px; align-items: flex-start; font-size: .9rem; }
-.oj-mark { flex: none; inline-size: 22px; block-size: 22px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: .8rem; }
-.oj-setup .ok .oj-mark { background: rgba(var(--rgb-st-ok), .14); color: var(--st-ok); }
-.oj-setup .todo .oj-mark { background: rgba(var(--rgb-b26b00), .14); color: var(--st-warn-text); }
 
 /* مؤشر الجهد في بطاقة المستوى: تنبيه استشاري قبل الاعتماد */
 .lc-effort { margin: 8px 0; padding: 9px 12px; border-radius: 6px; font-size: .9rem; border-inline-start: 3px solid var(--st-warn-text); background: rgba(var(--rgb-b26b00), .08); }
@@ -1087,23 +1044,12 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .cohort-setup li .cs-n { flex: none; min-inline-size: 0; inline-size: 24px; block-size: 24px; display: inline-grid; place-items: center; border-radius: 50%; font-size: .78rem; font-weight: 700; background: color-mix(in srgb, var(--st-warn-fill) 18%, transparent); color: var(--st-warn-text); }
 .cohort-setup li.ok .cs-n { background: color-mix(in srgb, var(--st-ok-fill) 14%, transparent); color: var(--st-ok); }
 .cohort-setup li b { min-inline-size: 130px; }
-.cohort-kind { margin: 6px 0 0; font-size: .88rem; color: var(--petrol); font-weight: 600; }
 .cohort-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line-gold); background: color-mix(in srgb, var(--brand-gold) 7%, transparent); }
 .cohort-link > div { display: grid; gap: 2px; flex: 1 1 220px; }
 .cohort-link > div span { font-size: .82rem; color: var(--ink-mid); }
 .cohort-link code { font-size: .85rem; overflow-wrap: anywhere; padding: 4px 8px; border-radius: 6px; background: var(--off-white); border: 1px solid var(--line); }
-.cohort-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 10px; }
-.cohort-tile { display: grid; gap: 4px; align-content: start; text-align: start; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line-strong); background: transparent; color: inherit; font: inherit; cursor: pointer; text-decoration: none; transition: border-color .15s var(--ease), background .15s var(--ease); }
-.cohort-tile:hover, .cohort-tile:focus-visible { border-color: var(--gold); background: color-mix(in srgb, var(--brand-gold) 6%, transparent); }
-.cohort-tile b { font-size: .95rem; }
-.cohort-tile span { font-size: .8rem; color: var(--ink-mid); line-height: 1.6; }
-.la-reach.none { color: var(--ink-light); }
 
 /* كيف تعمل المنظومة: ثلاث خطوات في رأس «البرامج والدفعات» */
-.how-it-works ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; counter-reset: how; }
-.how-it-works li { counter-increment: how; display: grid; gap: 4px; padding-inline-start: 36px; position: relative; }
-.how-it-works li::before { content: counter(how); position: absolute; inset-inline-start: 0; top: 0; inline-size: 26px; block-size: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--petrol-fill); color: var(--on-fill-off-white); font-weight: 700; font-size: .85rem; }
-.how-it-works li span { font-size: .84rem; color: var(--ink-mid); line-height: 1.7; }
 
 /* معالج الدفعة الجديدة */
 .cohort-wizard { max-inline-size: 620px; }
@@ -1139,45 +1085,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .pay-notify { display: grid; gap: 8px; margin: 8px 0 14px; }
 @media (max-width: 640px) { .payf-line li { grid-template-columns: 1fr; gap: 2px; } }
 
-/* ── مركز البريد (MailCenter.jsx): مقياس الحصة والسلسلة اليومية والتشخيص ── */
-.mc { display: grid; gap: 14px; }
-.mc-hero { margin-bottom: 0; }
-.mc-hero.full, .mc-hero.share { background: linear-gradient(135deg, var(--petrol-fill), color-mix(in srgb, var(--st-bad-fill) 45%, var(--petrol-fill))); }
-.mc-hero > div:last-child { display: grid; gap: 14px; }
-.mc .pay-kpis { margin-bottom: 0; }
-.mc-gauge-bar { position: relative; block-size: 14px; border-radius: 999px; background: rgba(var(--rgb-surface), .14); overflow: visible; }
-.mc-gauge-bar i { display: block; block-size: 100%; border-radius: 999px; background: var(--gold-light); transition: inline-size .4s; }
-.mc-gauge-bar i.warn { background: var(--gold); }
-.mc-gauge-bar i.share, .mc-gauge-bar i.full { background: color-mix(in srgb, var(--st-bad-fill) 60%, var(--brand-white)); }
-.mc-gauge-bar em { position: absolute; inset-block: -4px; inline-size: 2px; background: var(--off-white); opacity: .8; }
-.mc-gauge-scale { display: flex; justify-content: space-between; margin-top: 6px; font-size: .72rem; color: var(--gold-light); opacity: .85; font-family: var(--font-en); }
-.mc-series { display: flex; align-items: flex-end; gap: 4px; block-size: 64px; }
-.mc-series span { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; block-size: 100%; gap: 1px; }
-.mc-series i { display: block; border-radius: 2px 2px 0 0; min-block-size: 0; }
-.mc-series i.ok { background: var(--gold-light); }
-.mc-series i.warn { background: var(--gold); }
-.mc-series i.bad { background: color-mix(in srgb, var(--st-bad-fill) 60%, var(--brand-white)); }
-.mc-trace form { margin: 10px 0; }
-.mc-trace input[type=email] { flex: 1; min-inline-size: 0; }
-.mc-result { display: grid; gap: 12px; }
-.mc-verdict { padding: 14px 16px; border-radius: 10px; border-inline-start: 4px solid var(--line); background: var(--sand-light); }
-.mc-verdict b { display: block; font-size: 1.02rem; }
-.mc-verdict p { margin: 4px 0 0; color: var(--ink-mid); }
-.mc-verdict.ok { border-inline-start-color: var(--st-ok); }
-.mc-verdict.warn { border-inline-start-color: var(--st-warn); }
-.mc-verdict.bad { border-inline-start-color: var(--st-bad); }
-.mc-who { flex-wrap: wrap; }
-.mc-link { display: grid; gap: 8px; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--gold); background: var(--sand-light); }
-.mc-link code { display: block; padding: 8px 10px; border-radius: 6px; background: var(--off-white); overflow-wrap: anywhere; font-size: .78rem; }
-.mc-body { display: grid; gap: 10px; padding: 8px 0; }
-.mc-lost { margin-top: 12px; }
-.mc-lost summary { cursor: pointer; color: var(--ink-mid); font-size: .86rem; padding: 6px 0; }
-.mc-split { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
-.mc-split li { display: grid; grid-template-columns: 130px 1fr 34px; gap: 10px; align-items: center; font-size: .86rem; }
-.mc-split i { display: block; block-size: 8px; border-radius: 999px; background: var(--gold); min-inline-size: 3px; }
-.mc-split b { font-family: var(--font-en); text-align: end; }
-.mc-q { display: inline-block; margin-inline-start: 8px; font-family: var(--font-en); }
-@media (max-width: 760px) { .mc .pay-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mc-split li { grid-template-columns: 96px 1fr 28px; } }
 .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .data-table .la-chip.warn, .data-table .la-chip.ok { white-space: nowrap; }
 
@@ -1274,21 +1181,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 /* على الجوال الورقة كاملة الشاشة */
 @media (max-width: 640px) { .mi-form.er-sheet { max-inline-size: none; inline-size: 100vw; max-height: 100dvh; block-size: 100dvh; border-radius: 0; } }
 
-/* قسم «التوجيه» في مركز البريد (NotifyRouting.jsx) */
-.nr-presets { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block: 12px; }
-.nr-preset { display: inline-flex; gap: 6px; align-items: center; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
-.nr-preset.on { border-color: var(--petrol-edge); background: color-mix(in srgb, var(--petrol-fill) 10%, transparent); }
-.nr-matrix td, .nr-matrix th[scope="col"] { text-align: center; }
-.nr-matrix th[scope="row"] { text-align: start; font-weight: 500; }
-.nr-matrix tr.nr-cat th { text-align: start; background: color-mix(in srgb, var(--petrol-fill) 6%, transparent); }
-.nr-matrix tr.custom th[scope="row"] { font-weight: 700; }
-.nr-lock { margin-inline-start: 6px; }
-.nr-alerts th[scope="row"] { text-align: start; font-weight: 500; }
-.nr-alerts tr.nr-cat th { text-align: start; font-weight: 700; background: color-mix(in srgb, var(--petrol-fill) 6%, transparent); }
-.nr-alerts tr.custom th[scope="row"] { font-weight: 700; }
-.nr-when { display: block; font-weight: 400; }
-.nr-impact p { margin: 0 0 4px; }
-.nr-health { margin-block: 8px; }
 
 /* عنوان قسم في «البرامج والدفعات» والقياس البعدي؛ شاشة البداية في admin-home.css */
 .today-sec { font-size: 1rem; color: var(--petrol-mid); margin: 18px 0 10px; }
@@ -1429,8 +1321,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .mid-check b { font-weight: 600; }
 .mid-check small { color: var(--brand-muted); font-size: .82rem; }
 /* تنبيه نسخة الرحلة في رأس ملف الدفعة (2026-11-23) */
-.version-note { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
-.version-note > span { flex: 1 1 240px; min-width: 0; }
 
 /* رموز الرعاية: حقول نموذج الإنشاء تنكمش ولا تتجاوز عرض الشاشة (390px) */
 .sc-form > input { flex: 1 1 160px; min-width: 0; max-width: 100%; box-sizing: border-box; }
@@ -1519,49 +1409,10 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 /* نافذة النقل قبل اختيار المرحلة: تلميح بدل فراغ */
 .pj-move-hint { margin: 4px 0 0; padding: 10px 12px; border-radius: 6px; background: var(--gold-pale); color: var(--ink, inherit); font-size: 13px; line-height: 1.7; }
 
-/* «صحة المنصة» في النظرة العامة (Overview.jsx PlatformHealth): صف لكل فحص بنقطة لونه وسطر علاجه */
-.ph-card { margin: 14px 0; padding-block: 8px; }
-.ph-title { font-size: .95rem; cursor: pointer; min-block-size: 24px; }
-.ph-details[open] > .ph-title { margin-bottom: 8px; }
-/* أدوات التجربة: مطوية في آخر النظرة العامة (تدقيق 2026-11-23) */
-.today-tools { margin: 18px 0 8px; border-top: 1px solid var(--line); padding-top: 10px; }
-.today-tools > summary { cursor: pointer; font-weight: 600; min-block-size: 24px; padding: 4px 0; }
-.today-tools[open] > summary { margin-bottom: 8px; }
-.ph-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.ph-row { display: flex; gap: 10px; align-items: flex-start; padding: 6px 8px; border-radius: 6px; border-inline-start: 3px solid var(--st-ok); }
-.ph-row.ph-warn { border-inline-start-color: var(--st-warn); background: var(--st-warn-bg); }
-.ph-row.ph-bad { border-inline-start-color: var(--st-bad); background: rgba(var(--rgb-a82828), .06); }
-.ph-row.ph-unknown { border-inline-start-color: var(--line-strong); }
-.ph-dot { flex: none; inline-size: 20px; block-size: 20px; border-radius: 50%; display: grid; place-items: center; font-size: .75rem; color: var(--ui-on-fill); background: var(--st-ok-fill); }
-.ph-warn .ph-dot { background: var(--st-warn-text); }
-.ph-bad .ph-dot { background: var(--st-bad-fill); }
-.ph-unknown .ph-dot { background: var(--ink-soft-fill); }
-.ph-main { min-inline-size: 0; overflow-wrap: anywhere; }
-.ph-line { color: var(--ink-soft); }
-.ph-remedy { display: block; font-size: .85rem; margin-top: 2px; }
 
 /* ─── المرحلة 3 من تدقيق اللوحة (2026-11-23) ─── */
 /* تبويبات صفحة الجهة ومركز البريد: نمط تبويبات ملف المشارك خارج رأسه */
-.org-tabs, .mc-tabs { margin: 12px 0; padding: 0; border-top: 0; border-bottom: 1px solid var(--line); background: var(--brand-white); border-radius: 8px 8px 0 0; }
-.org-tabs { position: sticky; top: calc(var(--la-head-h) + 8px); z-index: 5; }
-.mc-tabs { margin-top: 0; }
-/* الإعدادات العامة: فهرس ملتصق وبحث */
-.st-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; }
-.st-index { position: sticky; top: calc(var(--la-head-h) + 18px); display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--brand-white); max-height: calc(100vh - var(--la-head-h) - 38px); overflow: auto; }
-.st-index ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.st-index .la-link { text-align: start; font-size: .9rem; }
-.st-search input { inline-size: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; }
-.st-main { min-inline-size: 0; }
-.st-group h3 { scroll-margin-top: 80px; }
-.st-fold > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
-@media (max-width: 860px) {
-  .st-layout { grid-template-columns: minmax(0, 1fr); }
-  .st-index { position: static; max-height: none; }
-  .st-index ul { display: flex; flex-wrap: wrap; gap: 6px 12px; }
-}
 /* مجموعات التوجيه المطوية */
-.nr-fold { border: 0; background: none; font: inherit; font-weight: 700; color: inherit; cursor: pointer; padding: 2px 0; display: inline-flex; gap: 6px; align-items: center; }
-.nr-fold:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
 /* الكتاب الأم داخل اللوحة: شريط إدارة ثابت وإطار يحوي القارئ وعلامته المائية */
 .mbs { display: grid; gap: 8px; }
 .mbs-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; background: var(--brand-white); border: 1px solid var(--line-strong); border-radius: 10px; }
@@ -1573,7 +1424,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 @media (max-width: 640px) {
   .mbs-frame { block-size: calc(100dvh - 150px); min-block-size: 380px; }
 }
-.mc-panel { display: grid; gap: 14px; min-inline-size: 0; }
 
 /* المرحلة 3 من تصور الملف: بطاقات الملف بمسافات وعناوين واحدة */
 .pf-panel > .la-card, .pf-panel > section { margin-block-end: 16px; }
@@ -1583,22 +1433,11 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 
 /* الأرقام الكبيرة في البلاطات بخط الواجهة وأرقام مصطفة: «1» في Cormorant المزخرف يُقرأ «I» (ملاحظة المالك 2026-11-24).
    قاعدة واحدة لكل بلاطات الأرقام فلا تُكرر في كل قاعدة؛ الخط اللاتيني يبقى للعناوين والحواشي المائلة */
-.tx-kpis b, .tx-board-n b, .tx-n b, .tx-rank-i, .tx-rank-n, .hb-num, .fb-n, .mp-pts b, .la-book-kpis b, .pay-total, .pay-kpis b, .org-funnel b, .mc-split b {
+.tx-kpis b, .tx-board-n b, .tx-n b, .tx-rank-i, .tx-rank-n, .hb-num, .fb-n, .mp-pts b, .la-book-kpis b, .pay-total, .pay-kpis b {
   font-family: var(--font-ar); font-variant-numeric: lining-nums tabular-nums;
 }
 
 
-/* ── الإعداد › صحة المنصة (PlatformHealth.jsx) ── */
-.ph-head { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 14px; border: 1px solid var(--line-strong); border-inline-start: 4px solid var(--st-ok); border-radius: 8px; background: var(--brand-white); }
-.ph-head > span:nth-child(2) { flex: 1; }
-.ph-head.ph-warn { border-inline-start-color: var(--st-warn); }
-.ph-head.ph-bad { border-inline-start-color: var(--st-bad); }
-.ph-head.ph-checking { border-inline-start-color: var(--line-strong); }
-.ph-head.ph-bad .ph-dot { background: var(--st-bad-fill); }
-.ph-head.ph-checking .ph-dot { background: var(--ink-soft-fill); }
-.ph-sys, .ph-mail { margin: 14px 0; font-size: .9rem; }
-.ph-page .la-ready, .ph-page .la-health { margin: 14px 0; }
-.la-ready-done summary { cursor: pointer; padding: 6px 0; font-size: .84rem; }
 
 /* ── المشاركون: منتقي «الأعمدة»، والجدول نفسه في people.css ── */
 .pt-cols { position: relative; }
@@ -1608,17 +1447,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .pt-cols-menu label { display: flex; align-items: center; gap: 8px; font-size: .88rem; cursor: pointer; min-block-size: 24px; }
 .pt-cols-menu small { font-size: .76rem; }
 
-/* «نبض الدفعات الجارية» في البرامج والدفعات (CohortPulse.jsx): جدول يصير بطاقات على الهاتف */
-.today-pulse-wrap { overflow-x: auto; margin: 0 0 14px; }
-.today-pulse-t { inline-size: 100%; }
-.today-pulse-t th[scope="row"] { text-align: start; font-weight: 600; }
-@media (max-width: 640px) {
-  .today-pulse-t thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .today-pulse-t, .today-pulse-t tbody, .today-pulse-t tr, .today-pulse-t th, .today-pulse-t td { display: block; inline-size: auto; }
-  .today-pulse-t tr { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; background: var(--brand-white); }
-  .today-pulse-t th[scope="row"], .today-pulse-t td { border: 0; padding: 3px 0; }
-  .today-pulse-t td::before { content: attr(data-label) ": "; color: var(--ink-soft); font-size: .8rem; }
-}
 
 /* خط الوثيقة عند الخبير: الوحدات و«جديد» والملاحظة في مكان الفصل */
 .xsp-unit + .xsp-unit { margin-top: 6px; }
@@ -1631,23 +1459,12 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .pt-table tbody tr:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: -2px; }
 
 /* المرحلة 10: شريط مهمة «بلا جهة» أعلى شبكة الجهات بدل البطاقة الوهمية */
-.org-unassigned { margin-block: 12px; border-inline-start: 4px solid var(--st-warn); }
-.org-unassigned .la-typed { margin-top: 8px; }
 .la-fn .la-meter, .la-seats .la-meter { display: flex; min-width: 0; white-space: normal; }
 .la-fn .la-meter-bar, .la-seats .la-meter-bar { flex: 1; width: auto; min-width: 40px; height: 7px; }
 .la-funnel.big .la-fn .la-meter-bar { height: 10px; }
-.la-org .la-meter:not(.ok):not(.warn):not(.bad) .la-meter-bar > i, .la-fn .la-meter:not(.ok):not(.warn):not(.bad) .la-meter-bar > i { background: var(--org, var(--gold)); }
+.la-fn .la-meter:not(.ok):not(.warn):not(.bad) .la-meter-bar > i { background: var(--org, var(--gold)); }
 
 /* البرامج والدفعات (المرحلة 11): البيانات الوصفية في dl بسطر ثانٍ، وقسم المؤرشفة، وشرح الخطوات المطوي */
-.prog-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 0; font-size: .84rem; color: var(--ink-mid); }
-.prog-meta > div { display: flex; gap: 6px; }
-.prog-meta dt { color: var(--ink-light); }
-.prog-meta dt::after { content: ':'; }
-.prog-meta dd { margin: 0; }
-.prog-drafts { margin: 0 0 8px; }
-.prog-archived { margin-top: 20px; }
-.prog-archived > summary, details.how-it-works > summary { cursor: pointer; font-weight: 700; }
-details.how-it-works[open] > summary { margin-bottom: 12px; }
 
 /* المرحلة 15: الخانة الغائبة (Missing) ونقل الصف (Move) */
 .la-missing { color: var(--ink-light); }
@@ -1659,16 +1476,6 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .la-move-btn:focus-visible { outline: 2px solid var(--petrol-s-edge); outline-offset: 1px; }
 .la-move-btn:disabled, .la-move-btn[aria-disabled="true"] { opacity: .35; cursor: default; }
 .la-missing-mark { display: inline-block; inline-size: .9em; block-size: 1.5px; background: currentColor; opacity: .55; vertical-align: middle; border-radius: 1px; }
-
-/* الخبراء (المرحلة 16): شريط اللجان تحت صف الأرقام، وتبويبا الطلبات والشبكة */
-.ex-committees { margin: 4px 0 18px; }
-.ex-committees-h { font-size: .9rem; margin: 0 0 8px; color: var(--brand-ink-mid); }
-.ex-committees-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-.ex-committee { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin: 0; }
-.ex-committee .la-blank.compact { padding: 8px 0; margin: 0; }
-.ex-gaps { line-height: 1.6; }
-.ex-tabs button:focus-visible { outline: 2px solid var(--petrol-s-edge); outline-offset: 2px; }
-.ex-stats .la-meter { max-width: 100%; }
 
 /* المرحلة 17: الصف كله قابل للنقر، والاسم بوزن 600 بلا تسطير إلا عند hover وfocus-visible (على مستوى .la-table .la-link) */
 .la-table .la-link { font-weight: 600; text-decoration: none; }
@@ -1889,22 +1696,6 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 }
 
 /* البرامج والدفعات: بطاقة برنامج بتسلسل واضح وخط ذهبي رفيع، وجدول دفعات هادئ */
-.prog-page .la-phase { font-size: var(--rd-fs-l3); margin-block: var(--rd-s7) var(--rd-s3); padding-block-end: var(--rd-s1h); border-block-end: 1px solid var(--line-gold); flex: 1 1 auto; }
-.prog-page > .la-row.between { align-items: flex-end; gap: var(--rd-s3); }
-.prog-page > .la-row.between > .la-phase { margin-block-end: var(--rd-s3); }
-.prog-page .prog-card { position: relative; padding: var(--rd-s5) var(--rd-s6); border-color: var(--line-strong); border-inline-start: 3px solid var(--gold); box-shadow: 0 1px 2px -1px rgba(var(--rgb-brand-ink), .06), 0 2px 4px rgba(var(--rgb-brand-ink), .04); }
-.prog-page .prog-card.off { border-inline-start-color: var(--line-strong); }
-.prog-page .prog-card .prog-name { font-size: var(--rd-fs-xl); color: var(--petrol-mid); margin-inline-end: var(--rd-s1); }
-.prog-page .prog-card > .la-row.between { align-items: flex-start; gap: var(--rd-s3) var(--rd-s5); flex-wrap: wrap; }
-.prog-page .prog-card > .la-row.between > div:first-child { flex: 1 1 320px; min-inline-size: 0; }
-.prog-page .prog-meta { margin-block-start: var(--rd-s1h); padding-block-start: var(--rd-s2); border-block-start: 1px solid var(--line); inline-size: 100%; }
-.prog-page .today-pulse { margin-block-start: var(--rd-s2); }
-.prog-page .prog-cohorts { border: 1px solid var(--line-strong); border-radius: var(--rd-s2); background: var(--brand-white); }
-.prog-page .prog-cohorts .data-table { font-variant-numeric: tabular-nums; }
-.prog-page .prog-cohorts .data-table td { vertical-align: middle; }
-.prog-page .prog-cohorts td:first-child { min-inline-size: 120px; }
-@media (hover: hover) { .prog-page .prog-cohorts tbody tr:hover { background: var(--sand-paper, var(--sand-light)); } }
-@media (max-width: 640px) { .prog-page .prog-card { padding: var(--rd-s4); } }
 /* لا تمرير أفقي في النافذة: القائمة الطويلة تنكمش، وصفها يلتف تحت تسميته */
 .sd-dialog .sd-body { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
 .sd-dialog .sd-sec, .sd-dialog .cv-group { min-inline-size: 0; }
@@ -2051,46 +1842,6 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .cps-over { color: var(--st-bad); font-weight: 600; }
 
 /* رحلة البريد في مركز البريد (طابور القرار، المرحلة ج): بطاقة لكل نوع، ورحلة المشارك مرحلةً مرحلة */
-.mj { --mj-1: 4px; --mj-1h: 6px; --mj-2: 8px; --mj-2h: 10px; --mj-3: 12px; --mj-3h: 14px; --mj-4: 18px; --mj-fs-xs: .7rem; --mj-fs-s: .83rem; --mj-fs-h: .98rem; --mj-fs-n: 1.5rem;
-  display: grid; gap: var(--mj-3h); min-inline-size: 0; }
-.mj-intro .pay-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: var(--mj-3) 0; }
-.mj-bar { flex-wrap: wrap; gap: var(--mj-2h); }
-.mj-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line-strong); border-radius: var(--mj-2); overflow: hidden; }
-.mj-seg button { border: 0; background: var(--brand-white); padding: var(--mj-1h) var(--mj-3); font: inherit; font-size: var(--mj-fs-s); color: var(--ink-mid); cursor: pointer; min-block-size: 32px; }
-.mj-seg button + button { border-inline-start: 1px solid var(--line); }
-.mj-seg button[aria-pressed="true"] { background: var(--petrol-fill); color: var(--on-fill-off-white); font-weight: 700; }
-.mj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--mj-3); align-items: start; }
-.mj-card { display: grid; gap: var(--mj-2); margin: 0; min-inline-size: 0; }
-.mj-card.open { grid-column: 1 / -1; }
-.mj-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--mj-2h); }
-.mj-head h4 { margin: 0; font-size: var(--mj-fs-h); }
-.mj-count { display: grid; justify-items: end; line-height: 1.1; }
-.mj-count b { font-family: var(--font-en); font-size: var(--mj-fs-n); color: var(--petrol-s); }
-.mj-count small { font-size: var(--mj-fs-xs); color: var(--ink-light); }
-.mj-chips { display: flex; flex-wrap: wrap; gap: var(--mj-1h); margin: 0; }
-.mj-layer.grouped { border-color: var(--gold); color: var(--gold-text); }
-.mj-layer.platform { opacity: .75; }
-.mj-dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--mj-1) var(--mj-2h); margin: 0; font-size: var(--mj-fs-s); }
-.mj-dl dt { color: var(--ink-light); }
-.mj-dl dd { margin: 0; color: var(--ink-mid); }
-.mj button.la-link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: var(--petrol-soft); text-decoration: underline; text-underline-offset: 3px; }
-.mj-samples { flex-wrap: wrap; gap: var(--mj-2); }
-.mj-samples select { max-inline-size: 100%; }
-.mj-sample { display: grid; gap: var(--mj-1h); border-top: 1px solid var(--line); padding-top: var(--mj-2h); }
-.mj-sample h4 { margin: 0; }
-.mj-frame { height: 640px; margin: var(--mj-1) 0; }
-.mj-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
-.mj-stage { display: grid; grid-template-columns: 36px 1fr; gap: var(--mj-3); padding-bottom: var(--mj-4); position: relative; }
-.mj-stage::before { content: ''; position: absolute; inset-inline-start: 17px; inset-block: 36px 0; inline-size: 2px; background: var(--line-gold); }
-.mj-stage:last-child::before { display: none; }
-.mj-dot { inline-size: 36px; block-size: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--petrol-fill); color: var(--on-fill-off-white); font-family: var(--font-en); font-weight: 700; }
-.mj-stage h4 { margin: var(--mj-1h) 0 var(--mj-1); }
-.mj-lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--mj-2h); margin-top: var(--mj-2); }
-.mj-lane { padding: var(--mj-2h) var(--mj-3); border-radius: var(--mj-2h); background: var(--sand-light); border-inline-start: 3px solid var(--line-strong); font-size: var(--mj-fs-s); }
-.mj-lane.participant { border-inline-start-color: var(--gold); }
-.mj-lane.expert { border-inline-start-color: var(--petrol-soft-edge); }
-.mj-lane ul { margin: var(--mj-1h) 0 0; padding-inline-start: var(--mj-4); display: grid; gap: var(--mj-1); }
-@media (max-width: 760px) { .mj-intro .pay-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mj-grid { grid-template-columns: 1fr; } .mj-frame { height: 520px; } }
 /* حزمة الوثائق (تصور ZIP 2026-12-06): نافذة من عمودين، الإعدادات ثم المعاينة الحية. نافذة جديدة لا تمس شاشة قائمة */
 .db-form { width: min(1200px, 96vw); max-width: none; --rd-s1: 4px; --rd-s2: 8px; --rd-s3: 12px; }
 .db-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--rd-s3); align-items: start; }
@@ -2267,35 +2018,3 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .cps-secs li .xsp-head { display: flex; justify-content: space-between; align-items: start; column-gap: 1ch; }
 .cps-secs li .xsp-row-follow > summary { font-size: var(--fs-sm); color: var(--ink-mid); }
 
-/* الأيام المحجوبة في الإعدادات: اسم وتاريخان في صف، وعلى الشاشة الضيقة الاسم في سطر والتاريخان تحته */
-.of-grid > .st-wide { grid-column: 1 / -1; }
-.st-ranges { --st-a: 4px; --st-b: 8px; border: 0; padding: 0; margin: 0; min-inline-size: 0; }
-.st-range { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: var(--st-b); align-items: center; }
-.st-range label { display: flex; align-items: center; gap: var(--st-b); font-size: var(--fs-sm); font-weight: 400; }
-.st-range .st-range-del { justify-self: start; }
-.of-field .st-range input[type="date"] { inline-size: 160px; }
-@media (max-width: 640px) {
-  .st-range { grid-template-columns: 1fr 1fr; padding-block-end: var(--st-b); border-block-end: 1px solid var(--line-strong); }
-  .st-range > input { grid-column: 1 / -1; }
-  .st-range label { display: grid; gap: var(--st-a); }
-  .of-field .st-range input[type="date"] { inline-size: 100%; min-inline-size: 0; }
-}
-
-/* «أرسل تنبيهًا» في مركز البريد (Broadcast.jsx): إيقاعان وحدهما، ضيق داخل العنصر وواسع بين الأقسام */
-.bc { --bc-s: 8px; --bc-l: 16px; }
-.bc, .bc-form, .bc-preview { display: grid; gap: var(--bc-l); }
-.bc-set { border: 0; margin: 0; padding: 0; display: grid; gap: var(--bc-s); min-inline-size: 0; }
-.bc-set legend { font-weight: 700; margin-block-end: var(--bc-s); }
-.bc-radio { display: inline-flex; align-items: baseline; gap: var(--bc-s); min-block-size: 32px; cursor: pointer; }
-.bc-people, .bc-log, .bc-row { display: grid; gap: var(--bc-s); }
-.bc-picked, .bc-hits, .bc-skip, .bc-log { list-style: none; margin: 0; padding: 0; }
-.bc-picked { display: flex; flex-wrap: wrap; gap: var(--bc-s); }
-.bc-picked button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; min-inline-size: 28px; min-block-size: 28px; }
-.bc-picked .bc-more { min-block-size: 44px; text-decoration: underline; }
-.bc-hits { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
-.bc-hits button { inline-size: 100%; min-block-size: 44px; padding: var(--bc-s); border: 0; background: none; color: inherit; font: inherit; cursor: pointer; display: flex; justify-content: space-between; gap: var(--bc-s); text-align: start; }
-.bc-hits li + li { border-block-start: 1px solid var(--line); }
-.bc-hits button:hover, .bc-hits button:focus-visible { background: var(--off-white, var(--brand-bg-alt)); }
-.bc-frame { block-size: 520px; margin: 0; }
-.bc-names, .bc-body { overflow-wrap: anywhere; }
-.bc-body { white-space: pre-line; }

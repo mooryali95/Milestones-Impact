@@ -16,13 +16,14 @@ const DOMAIN = {
   PlatformChecks: 'PlatformHealth.jsx',
   SystemState: 'PlatformHealth.jsx',
   DemoCard: 'PlatformHealth.jsx',
-  CohortPulse: 'Programs.jsx',
+  CohortPulse: 'ProgramsBoard.jsx',
 };
 
 describe('المصدر الواحد لمكوّنات المجال', () => {
   it('ما خرج من الرئيسية له بيت واحد', () => {
     expect(rendering('CohortBoard')).toEqual(['Analytics.jsx']);
-    expect(rendering('ExpertBacklog')).toEqual(['Experts.jsx']);
+    // ما ينتظر قرار كل خبير في سطره من صفحة الخبراء
+    expect(readdirSync(DIR).filter((f) => readFileSync(join(DIR, f), 'utf8').includes("'admin.expert-backlog'"))).toEqual(['Experts.jsx']);
     expect(rendering('Inbox')).toEqual(['Waiting.jsx']);
     expect(rendering('BulkApprove')).toContain('HomeStage.jsx');
   });
@@ -38,7 +39,7 @@ describe('المصدر الواحد لمكوّنات المجال', () => {
   it('نبض الدفعات (admin.today › pulse) يُرسم في مكان واحد: البرامج والدفعات، ولا يضيع من اللوحة', () => {
     const users = screens.filter(([, src]) => /\bt\.pulse\b/.test(src)).map(([f]) => f);
     expect(users).toEqual(['CohortPulse.jsx']);
-    expect(rendering('CohortPulse')).toEqual(['Programs.jsx']);
+    expect(rendering('CohortPulse')).toEqual(['ProgramsBoard.jsx']);
   });
 });
 
@@ -65,7 +66,7 @@ describe('المرحلة 8: النظرة العامة تقرأ ولا تعيد �
 // و«بانتظار قرار إداري» تُحسب في الخادم وحده (metrics.js)، والشاشات الأربع تقرأ metrics من الرد ولا تعدّ
 describe('قاموس الأرقام: لا يُحسب رقم منه في الواجهة', () => {
   const SRC = join(__dirname);
-  const files = [['screens/Overview.jsx'], ['screens/Insight.jsx'], ['screens/Analytics.jsx'], ['screens/Impact.jsx'], ['today.js'], ['MetricInfo.jsx'], ['screens/OverviewBoard.jsx']]
+  const files = [['screens/Overview.jsx'], ['screens/Insight.jsx'], ['screens/Analytics.jsx'], ['screens/Impact.jsx'], ['screens/ImpactStage.jsx'], ['today.js'], ['MetricInfo.jsx'], ['screens/OverviewBoard.jsx']]
     .map(([f]) => [f, readFileSync(join(SRC, f), 'utf8')]);
   // كل طريق قديم لعدّ هذه الأرقام: الحالات المخزنة، ومرحلة الانتظار في الخط، وعدد المشاركين في الأثر، ودوال القاموس نفسها
   const FORBIDDEN = [
@@ -76,12 +77,12 @@ describe('قاموس الأرقام: لا يُحسب رقم منه في الوا
     it(`${f} لا يعدّ أرقام القاموس`, () => { for (const re of FORBIDDEN) expect(src, `${f}: ${re}`).not.toMatch(re); });
   }
   it('الشاشات الأربع تقرأ أرقام القاموس من الرد وتعرض تعريفها', () => {
-    for (const [f, src] of files.filter(([f]) => /Insight|Analytics|Impact/.test(f))) {
+    for (const [f, src] of files.filter(([f]) => /Insight|Analytics|Impact\.jsx/.test(f))) {
       expect(src, f).toMatch(/metricValue\([^)]*metrics/);
-      expect(src, f).toMatch(/<MetricLabel k="/);
+      expect(src, f).toMatch(/<Metric(Label|Info) k="/);
     }
-    // تعريفات الأرقام في «التحليل العام» مع أرقامه، مرة واحدة
-    expect(rendering('MetricsGlossary')).toEqual(['Analytics.jsx']);
+    // تعريفات الأرقام أسفل صفحة «الأثر والتحليل» لكل تبويباتها، مرة واحدة
+    expect(rendering('MetricsGlossary')).toEqual(['Impact.jsx']);
     expect(files.find(([f]) => f === 'today.js')[1]).toMatch(/o\.metrics/);
   });
   it('لا شاشة أخرى تستورد دوال الحساب من metrics.js', () => {

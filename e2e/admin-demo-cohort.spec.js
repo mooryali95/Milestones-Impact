@@ -122,9 +122,9 @@ async function route(page, be) {
 async function openCohortPage(page, id = C1, role = 'super_admin') {
   await page.goto(ADMIN);
   await page.evaluate((r) => { sessionStorage.clear(); sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't'.repeat(40), user: { name: 'هند', email: 'a@x.com', role_id: r, totp_enabled: true }, ts: Date.now() })); }, role);
-  await page.goto(`${ADMIN}#/leaders/programs/${id}`);
+  await page.goto(`${ADMIN}#/leaders/programs/${id}?view=setup`);
   await page.reload();
-  await expect(page.locator('.cohort-page h2')).toBeVisible();
+  await expect(page.locator('.co-stage h2')).toBeVisible();
 }
 const noOverflow = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 const shot = async (page, name, target = null) => {
@@ -160,7 +160,7 @@ for (const width of [390, 1440]) {
       await noOverflow(page);
       await shot(page, `admin-cohort-not-created-${width}`, card);
       // عدد الدفعة قبل الحساب
-      await expect(page.locator('.stat-card', { hasText: 'الأعضاء' }).locator('.stat-value')).toHaveText('2 / 25');
+      await expect(page.locator('.co-about > div', { hasText: 'الأعضاء' }).locator('dd')).toHaveText('2 من 25');
 
       // الفتح: يرسل معرّف الدفعة، وينشئ الحساب، وتُفتح المنصة في نافذة جديدة بجلسة جاهزة
       const [pop] = await Promise.all([page.waitForEvent('popup'), card.getByRole('button', { name: 'افتح الحساب التجريبي' }).click()]);
@@ -242,8 +242,8 @@ for (const width of [390, 1440]) {
 
       // الحساب ليس في عدد الدفعة ولا في متابعتها: العدد كما كان، والصفوف للعضوين وحدهما
       await page.reload();
-      await expect(page.locator('.stat-card', { hasText: 'الأعضاء' }).locator('.stat-value')).toHaveText('2 / 25');
-      await page.getByRole('tablist', { name: 'أقسام ملف الدفعة' }).getByRole('tab', { name: 'المتابعة' }).click();
+      await expect(page.locator('.co-about > div', { hasText: 'الأعضاء' }).locator('dd')).toHaveText('2 من 25');
+      await page.getByRole('tablist', { name: 'أقسام ملف الدفعة' }).getByRole('tab', { name: /^المشاركون/ }).click();
       const box = page.getByTestId('cohort-roster');
       await expect(box.locator('.cr-table tbody tr, .cr-card')).toHaveCount(2);
       await expect(box).toContainText('سارة العتيبي');
@@ -253,7 +253,7 @@ for (const width of [390, 1440]) {
       if (SHOTS) { await page.mouse.move(2, 2); await page.waitForTimeout(350); await page.screenshot({ path: `${SHOTS}/roster-without-demo-${width}.png`, fullPage: true }); }
 
       // إعادة الضبط: بتأكيد يسمّي الدفعة ورابطها، وترسل معرّف الدفعة
-      await page.getByRole('tablist', { name: 'أقسام ملف الدفعة' }).getByRole('tab').first().click();
+      await page.getByRole('tablist', { name: 'أقسام ملف الدفعة' }).getByRole('tab', { name: /^الإعداد/ }).click();
       await card.getByRole('button', { name: 'أعِده إلى البداية' }).click();
       const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
       await expect(dialog).toContainText(`إعادة الحساب التجريبي لدفعة «${COHORT_NAME}» إلى البداية؟`);
@@ -298,7 +298,7 @@ for (const width of [390, 1440]) {
       // المراقب (بلا صلاحية كتابة): لا بطاقة ولا طلب حالة
       const before = be.s.calls.filter((c) => c.action === 'admin.demo-cohort').length;
       await openCohortPage(page, C1, 'viewer');
-      await expect(page.getByText('كل ما يخص الدفعة')).toBeVisible();
+      await expect(page.getByRole('region', { name: 'عن الدفعة' })).toBeVisible();
       await expect(page.getByTestId('cohort-demo')).toHaveCount(0);
       await expect.poll(() => be.s.calls.filter((c) => c.action === 'admin.demo-cohort').length).toBe(before);
     });

@@ -6,16 +6,20 @@
 // الجلسات الفردية: حجوزات منصة المواعيد، وتوفر
 // الاتصال الفوري، وتأكيد الموجّه لكل جلسة (حضر أو لم يحضر).
 // إعداد كل نشاط (الرابط، العدد المطلوب) في «الرحلة والمتطلبات».
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PresenterQr from '../../../shared/ui/PresenterQr.jsx';
 import AttendanceSheet from '../../../shared/ui/AttendanceSheet.jsx';
 import { L, weekTime as when } from '../leaders.js';
 import Form from '../Form.jsx';
-import { Empty, Spinner, useEscape, useUI } from '../ui.jsx';
+import { Empty, LoadError, Spinner, useEscape, useUI } from '../ui.jsx';
+import { StagePage } from '../Stage.jsx';
+import { eventsOf, monthShift, readNote, undatedOf, waitingOf, weekDays, weekOf } from '../sessions-now.js';
+import { riyadhDay } from '../dates.js';
+import { AddSession, AllSessions, SessionsHead } from './SessionsStage.jsx';
 import { withRubricReason } from '../rubric-reason.js';
 import { attendanceButton } from '../attendance-button.js';
-import { readQuery } from '../route.js';
-import { GroupSessions } from './GroupSession.jsx';
+import { readQuery, writeQuery } from '../route.js';
+import { GroupSessions, GroupSheet } from './GroupSession.jsx';
 import { cancelAskAr, manualNotes, manualSavedAr, markedAr, outsideNoteAr } from '../coaching-session.js';
 import { groupWorkshopReqs, journeyHref } from '../attendance-groups.js';
 import { cancelResultAr, countingChip, countingConfirm, countingField, countingValue, deleteConfirm, leaveConfirm, leaveKind, mailConfirm, needsCountingPreview, queuedAr, saveBody, savedAr, sessionExtras, trainerAr, VERIFY_AR, withCapacity } from '../workshop-days.js';
@@ -23,6 +27,7 @@ import { cancelResultAr, countingChip, countingConfirm, countingField, countingV
 import { COACH_STATUS_ADMIN, READ_STATUS_ADMIN, SESSION_MODE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { isUndated, minutesAr, renderJourneyText, SESSION_DEFAULTS, SESSION_LINK_LATER_AR, SESSION_TBD_AR, sessionsAr } from '../../../supabase/functions/leaders-api/logic.js';
 import TableWrap from '../TableWrap.jsx';
+import '../sessions-page.css';
 
 // «خارج نافذة «التدريب» (1 إلى 14 مارس)»، واسم الدفعة للجلسة العامة أو حين تقع خارج النافذة في أكثر من دفعة
 export const outsideAr = (x, named = false) => `خارج نافذة «${x.stage}»${x.window_ar ? ` (${x.window_ar})` : ''}${named ? ` في ${x.cohort}` : ''}. الحضور يُحسب، وراجع الموعد أو مدة المرحلة`;
@@ -108,30 +113,10 @@ export const SESSION_FORM_IN_ACTIVITIES = false;
 const sessionFormOn = () => SESSION_FORM_IN_ACTIVITIES || new URLSearchParams(readQuery()).get('form') === 'sessions';
 const cohortDaysHref = (id) => `#/leaders/programs/${encodeURIComponent(id)}?view=journey`;
 
-function Workshops({ data, reload, canWrite }) {
-  const formOn = sessionFormOn();
-  // ‎?cohort=<الدفعة>‎ (من عمود الحضور في صف النتائج): جلسات تلك الدفعة وحدها، كما يحسبها العمود
-  const [cohortQ, setCohortQ] = useState(() => new URLSearchParams(readQuery()).get('cohort') || '');
-  const { toast, confirm, prompt } = useUI();
-  const invite = async (s) => { if (await inviteSession(s, { confirm, toast })) reload(); };
+// نموذج الموعد (تحرير وجديد) بأسئلته ورسائله: واحد لجدول الجلسات الجماعية وللجلسة القادمة في الرأس
+function useSessionForm({ data, reload }) {
+  const { toast, prompt } = useUI();
   const [form, setForm] = useState(null);
-  const [qr, setQr] = useState(null);
-  const [att, setAtt] = useState(null);
-  const [showHidden, setShowHidden] = useState(false);
-  const [pick, setPick] = useState(false);
-  // التجميع حسب البرنامج من الحمولة نفسها (attendance-groups.js): المؤرشف والموقوف مخفيان ما لم يُطلبا
-  const { groups, hidden } = groupWorkshopReqs(data, { showHidden });
-  const programs = data.programs || [];
-  // «+ متطلب حضور»: المتطلب يُعرَّف في رحلة البرنامج وحدها، فالزر ينقل إلى محررها بنوع «جلسات جماعية» جاهزًا
-  const addReq = (pid) => { window.location.hash = journeyHref(pid, 'add=workshop'); };
-  const addBar = canWrite && programs.length > 0 && (
-    <div className="la-row ws-addreq" style={{ margin: '0 0 12px', gap: 8, flexWrap: 'wrap' }}>
-      <button className="btn-sm ghost" onClick={() => (programs.length === 1 ? addReq(programs[0].id) : setPick(!pick))}>+ متطلب حضور</button>
-      {pick && programs.map((p) => <button key={p.id} className="la-link" onClick={() => addReq(p.id)}>{p.name}</button>)}
-      <small className="la-muted">يُعرَّف المتطلب في رحلة البرنامج (مرة واحدة لكل الدفعات)، ومواعيده لكل دفعة هنا.</small>
-    </div>
-  );
-  const hiddenToggle = hidden > 0 && <button className="la-link" onClick={() => setShowHidden(!showHidden)}>{showHidden ? 'أخفِ المؤرشف والموقوف' : `أظهر المؤرشف والموقوف (${hidden})`}</button>;
   const capacity = !!data.capacity_ready;
   // مدربو كل دفعة من الخادم (cohort_trainers)، والحقل للجلسة ذات الدفعة وحدها. ورسالة الحفظ تحمل ما جرى للبريد
   const trainersOf = (v) => (v.cohort_id ? data.cohort_trainers?.[v.cohort_id] || [] : null);
@@ -143,6 +128,38 @@ function Workshops({ data, reload, canWrite }) {
   // إلغاء جلسة أو نقلها عن دفعتها أو إعادتها من النموذج: سؤال بعدد من يُبلَّغ من الخادم (leaveConfirm). وإلا تأكيد الوسم والبريد كما كان
   const remove = (s) => async (o = {}) => { const r = await L('admin.workshop-delete', { id: s.id, ...(o.notify_cancel === false ? { notify_cancel: false } : {}) }); saved.current = r?.success ? { ...r, deleted: true } : null; return r; };
   const confirmFor = (base, r, original = null) => (out) => (leaveKind(original, out) ? leaveConfirm(L, saveBody(out, base), { title: out.title_ar, counting: out.counting, noun: NOUN }) : countingConfirm(L, saveBody(out, base), { base: mailConfirm(out), preview: needsCountingPreview({ original, counting: out.counting, req: r }) && !!(out.cohort_id || original?.cohort_id), counting: out.counting, title: out.title_ar, changed: !!original }));
+  const cohortsOf = (r) => cohortsOfProgram(data.cohorts, r.program_id);
+  const edit = (r, s, focusField = null) => setForm({ title: 'تحرير موعد', focusField, fields: withCounting(sessionFields(cohortsOf(r), s.cohort_id, { capacity, trainersOf, mail: { original: s } }), !!s.cohort_id), values: { ...s, notify_change: true, counting: countingValue(s) }, onSave: save({ id: s.id }), confirmSave: confirmFor({ id: s.id }, r, s), confirmDelete: () => deleteConfirm(L, s.id, s.title_ar, { noun: NOUN }), onDelete: s.attended ? undefined : remove(s) });
+  const addSession = (r) => { const cohorts = cohortsOf(r); setForm({ title: 'موعد جديد', fields: withCounting(sessionFields(cohortsOf(r), null, { capacity, trainersOf, mail: {} })), values: { active: true, mode: 'in_person', invite: true, counting: '', cohort_id: cohorts.length === 1 ? cohorts[0].id : '' }, onSave: save({ requirement_id: r.id }), confirmSave: confirmFor({ requirement_id: r.id }, r) }); };
+  const node = form && <Form {...form} onClose={(done) => { setForm(null); if (done) { toast(saved.current?.deleted ? ['حُذف الموعد', cancelResultAr(saved.current.cancel)].filter(Boolean).join('، ') : savedAr('تم الحفظ', saved.current)); saved.current = null; reload(); } }} />;
+  return { edit, addSession, node };
+}
+
+function Workshops({ data, reload, canWrite }) {
+  const formOn = sessionFormOn();
+  // ‎?cohort=<الدفعة>‎ (من عمود الحضور في صف النتائج): جلسات تلك الدفعة وحدها، كما يحسبها العمود
+  const [cohortQ, setCohortQ] = useState(() => new URLSearchParams(readQuery()).get('cohort') || '');
+  const { toast, confirm } = useUI();
+  const invite = async (s) => { if (await inviteSession(s, { confirm, toast })) reload(); };
+  const [qr, setQr] = useState(null);
+  const [att, setAtt] = useState(null);
+  const [showHidden, setShowHidden] = useState(false);
+  const [pick, setPick] = useState(false);
+  // التجميع حسب البرنامج من الحمولة نفسها (attendance-groups.js): المؤرشف والموقوف مخفيان ما لم يُطلبا
+  const { groups, hidden } = groupWorkshopReqs(data, { showHidden });
+  const programs = data.programs || [];
+  // «+ متطلب حضور»: المتطلب يُعرَّف في رحلة البرنامج وحدها، فالزر ينقل إلى محررها بنوع «جلسات جماعية» جاهزًا
+  const addReq = (pid) => { window.location.hash = journeyHref(pid, 'add=workshop'); };
+  const addBar = canWrite && programs.length > 0 && (
+    <div className="ws-addreq">
+      <button className="la-link" onClick={() => (programs.length === 1 ? addReq(programs[0].id) : setPick(!pick))}>+ متطلب حضور</button>
+      {pick && programs.map((p) => <button key={p.id} className="la-link" onClick={() => addReq(p.id)}>{p.name}</button>)}
+      <small className="la-muted">يُعرَّف المتطلب في رحلة البرنامج (مرة واحدة لكل الدفعات)، ومواعيده لكل دفعة هنا.</small>
+    </div>
+  );
+  const hiddenToggle = hidden > 0 && <button className="la-link" onClick={() => setShowHidden(!showHidden)}>{showHidden ? 'أخفِ المؤرشف والموقوف' : `أظهر المؤرشف والموقوف (${hidden})`}</button>;
+  const capacity = !!data.capacity_ready;
+  const { edit, addSession, node: formNode } = useSessionForm({ data, reload });
   // القفز من «الرحلة في لمحة» (‎?req=<المتطلب>‎): إلى جلسات النشاط وزر «+ موعد» عنده
   useEffect(() => {
     const req = new URLSearchParams(readQuery()).get('req');
@@ -154,7 +171,6 @@ function Workshops({ data, reload, canWrite }) {
   if (!groups.length) return <>{addBar}<p className="la-muted">لا متطلب حضور نشط بعد. أضفه بـ«+ متطلب حضور»، ثم أضف مواعيده هنا. {hiddenToggle}</p></>;
   return (
     <>
-      {addBar}
       {cohortQ && <p className="la-muted ws-cohort-filter">جلسات دفعة «{cohortNameOf(data.cohorts || [], cohortQ)}» وحدها. <button className="la-link" onClick={() => setCohortQ('')}>أظهر كل الدفعات</button></p>}
       {groups.map((g) => (
       <React.Fragment key={g.program_id || 'none'}>
@@ -163,63 +179,72 @@ function Workshops({ data, reload, canWrite }) {
         const list = data.workshops.filter((s) => s.requirement_id === r.id && (!cohortQ || s.cohort_id === cohortQ));
         const cohorts = cohortsOfProgram(data.cohorts, r.program_id);
         const cohortName = (id) => cohortNameOf(cohorts, id);
-        const edit = (s, focusField = null) => setForm({ title: 'تحرير موعد', focusField, fields: withCounting(sessionFields(cohorts, s.cohort_id, { capacity, trainersOf, mail: { original: s } }), !!s.cohort_id), values: { ...s, notify_change: true, counting: countingValue(s) }, onSave: save({ id: s.id }), confirmSave: confirmFor({ id: s.id }, r, s), confirmDelete: () => deleteConfirm(L, s.id, s.title_ar, { noun: NOUN }), onDelete: s.attended ? undefined : remove(s) });
-        const addSession = () => setForm({ title: 'موعد جديد', fields: withCounting(sessionFields(cohorts, null, { capacity, trainersOf, mail: {} })), values: { active: true, mode: 'in_person', invite: true, counting: '', cohort_id: cohorts.length === 1 ? cohorts[0].id : '' }, onSave: save({ requirement_id: r.id }), confirmSave: confirmFor({ requirement_id: r.id }, r) });
         return (
           <section key={r.id} id={`ws-${r.id}`} className="la-card" tabIndex={-1}>
-            <div className="la-row between">
-              <div><b title={r.code}>{reqTitle(r)}</b> {r.active === false && <small className="la-chip">موقوف في الرحلة</small>} {r.required === false && <small className="la-chip ws-counting optional" title="نشاط اختياري في البرنامج: لا يُحسب هو ولا جلساته في شيء">نشاط اختياري</small>} <small className="la-muted">{r.config?.each ? 'كل ورشة إلزامية مطلوبة بعينها' : `المطلوب حضور ${r.config?.sessions_required || SESSION_DEFAULTS.sessions_required}`} · {VERIFY_AR[r.config?.verify || 'qr']}</small>
-                <div><small className="la-muted">من رحلة «{g.name}»</small> {canWrite && !g.archived && <a className="la-link" href={journeyHref(r.program_id, `req=${encodeURIComponent(r.id)}`)}>عدّل المتطلب</a>}</div></div>
-              {canWrite && (formOn ? <button className="btn-sm primary ws-add" onClick={addSession}>+ موعد</button>
-                : cohorts.map((c) => <a key={c.id} className="btn-sm ghost ws-journey" data-testid="ws-journey" href={cohortDaysHref(c.id)}>صمّم الجلسات من الرحلة{cohorts.length > 1 ? ` · ${c.name}` : ''}</a>))}
+            <div className="ses-req">
+              <div><b title={r.code}>{reqTitle(r)}</b> {r.active === false && <small className="la-chip">موقوف في الرحلة</small>} {r.required === false && <small className="la-chip ws-counting optional" title="نشاط اختياري في البرنامج: لا يُحسب هو ولا جلساته في شيء">نشاط اختياري</small>}
+                <small className="la-muted">{r.config?.each ? 'كل ورشة إلزامية مطلوبة بعينها' : `المطلوب حضور ${r.config?.sessions_required || SESSION_DEFAULTS.sessions_required}`}، {VERIFY_AR[r.config?.verify || 'qr']}</small></div>
+              {canWrite && <div className="ses-req-acts">
+                {formOn ? <button className="btn-sm primary ws-add" onClick={() => addSession(r)}>+ موعد</button>
+                  : cohorts.length > 1 ? <span className="ses-des">صمّم الجلسات من رحلة {cohorts.map((c) => <a key={c.id} className="la-link ws-journey" data-testid="ws-journey" href={cohortDaysHref(c.id)}>{c.name}</a>)}</span>
+                    : cohorts.map((c) => <a key={c.id} className="la-link ws-journey" data-testid="ws-journey" href={cohortDaysHref(c.id)}>صمّم الجلسات من الرحلة</a>)}
+                {!g.archived && <a className="la-link quiet" href={journeyHref(r.program_id, `req=${encodeURIComponent(r.id)}`)}>عدّل المتطلب</a>}
+              </div>}
             </div>
             {list.length ? (
-              <TableWrap><table className="la-table" style={{ marginTop: 10 }}>
-                <thead><tr><th>الجلسة</th><th>الموعد</th><th>الطريقة</th><th>الحضور</th><th /></tr></thead>
+              <TableWrap><table className="la-table">
+                <thead><tr><th>الجلسة</th><th>الموعد والمكان</th><th>الحضور</th><th /></tr></thead>
                 <tbody>{list.map((s) => (
-                  <tr key={s.id} className={s.active ? '' : 'off'}>
-                    <td>{s.title_ar}{s.cohort_id && <small className="la-chip">{cohortName(s.cohort_id)}</small>}<small className={`la-chip ws-counting${countingChip(s, r).optional ? ' optional' : ''}`} title={countingChip(s, r).title} data-testid="ws-counting">{countingChip(s, r).text}</small>{s.trainer && <small className="la-muted"> · مع {s.trainer}</small>}{!s.active && <small className="la-muted"> · موقوفة</small>}</td>
-                    <td>{isUndated(s) ? <><span className="la-chip warn ws-undated">بلا موعد</span> <small id={`ws-undated-why-${s.id}`} className="la-muted ws-undated-why">يرى المشارك «{SESSION_TBD_AR}». الدعوة وملف التقويم والتذكير تحتاج موعدًا</small>{canWrite && <button className="la-link ws-set-date" aria-describedby={`ws-undated-why-${s.id}`} onClick={() => edit(s, 'starts_at')}>حدد الموعد</button>}</> : when(s.starts_at)}
+                  <tr key={s.id} id={`ws-s-${s.id}`} tabIndex={-1} className={s.active ? '' : 'off'}>
+                    <td><b>{s.title_ar}</b>
+                      <span className="ses-meta">{s.cohort_id && <small>{cohortName(s.cohort_id)}</small>}<small className={`ws-counting${countingChip(s, r).optional ? ' optional' : ''}`} title={countingChip(s, r).title} data-testid="ws-counting">{countingChip(s, r).text}</small>{s.trainer && <small>مع {s.trainer}</small>}{!s.active && <small>موقوفة</small>}</span></td>
+                    <td>{isUndated(s) ? <><span className="la-chip warn ws-undated">بلا موعد</span><small id={`ws-undated-why-${s.id}`} className="la-muted ws-undated-why">يرى المشارك «{SESSION_TBD_AR}». الدعوة وملف التقويم والتذكير تحتاج موعدًا</small>{canWrite && <button className="la-link ws-set-date" aria-describedby={`ws-undated-why-${s.id}`} onClick={() => edit(r, s, 'starts_at')}>حدد الموعد</button>}</> : when(s.starts_at)}
+                      <span className="ses-meta"><small>{MODE_AR[s.mode || 'in_person']}</small>{s.mode === 'online' ? !s.join_url && <small>الرابط لاحقًا</small> : s.location_ar && <small>{s.location_ar}</small>}{capacity && s.capacity ? <small>السعة {s.capacity}</small> : null}{s.verify && s.verify !== (r.config?.verify || 'qr') && <small title="تخصيص الدفعة يغلب طريقة البرنامج">{VERIFY_AR[s.verify] || s.verify} لهذه الدفعة</small>}</span>
                       {/* خارج نافذة مرحلته في دفعة مؤرخة (4.2 د): من علامة الخط نفسه على الخادم، تنبيه لا منع */}
                       {(s.outside || []).map((x) => <small key={x.cohort_id} className="ws-out" role="note">{outsideAr(x, !s.cohort_id || s.outside.length > 1)}</small>)}</td>
-                    <td>{MODE_AR[s.mode || 'in_person']}{s.mode === 'online' ? (s.join_url ? '' : ' · الرابط لاحقًا') : s.location_ar ? ` · ${s.location_ar}` : ''}{capacity && s.capacity ? <small className="la-muted"> · السعة {s.capacity}</small> : null}</td>
                     <td>{(() => { const b = attendanceButton(s, { canWrite }); return <><button className="la-link ws-att" aria-haspopup="dialog" aria-disabled={b.disabled || undefined} aria-describedby={b.reason ? `ws-att-why-${s.id}` : undefined} onClick={() => { if (!b.disabled) setAtt(s.id); }}>{b.label}</button>{b.reason && <small id={`ws-att-why-${s.id}`} className="la-muted ws-att-why">{b.reason}</small>}</>; })()}</td>
-                    <td className="la-row">
+                    <td><div className="ses-acts">
                       {/* بطريقة الجلسة الفعلية (تخصيص دفعتها يغلب البرنامج، overview في activities.ts) */}
-                      {(s.verify || r.config?.verify || 'qr') === 'qr' && <button className="btn-sm primary" onClick={() => setQr(s.id)}>اعرض رمز الحضور</button>}
-                      {s.verify && s.verify !== (r.config?.verify || 'qr') && <small className="la-chip" title="تخصيص الدفعة يغلب طريقة البرنامج">{VERIFY_AR[s.verify] || s.verify} لهذه الدفعة</small>}
-                      {canWrite && s.cohort_id && isUndated(s) && <small className="la-muted" title="الدعوة وملف التقويم والتذكير تحتاج موعدًا">الدعوة بعد تحديد الموعد</small>}
+                      {(s.verify || r.config?.verify || 'qr') === 'qr' && <button className="la-link" onClick={() => setQr(s.id)}>اعرض رمز الحضور</button>}
                       {canWrite && s.active && s.cohort_id && !isUndated(s) && new Date(s.ends_at) > new Date() && (
-                        <button className="la-link" title="بريد بالموعد والمكان وملف تقويم لأعضاء الدفعة. التذكير قبل يوم وقبل ساعة يُرسل آليًا." onClick={() => invite(s)}>{s.invited_at ? 'أُرسلت الدعوة' : 'أرسل الدعوة'}</button>
+                        <button className={`la-link${s.invited_at ? ' quiet' : ''}`} title="بريد بالموعد والمكان وملف تقويم لأعضاء الدفعة. التذكير قبل يوم وقبل ساعة يُرسل آليًا." onClick={() => invite(s)}>{s.invited_at ? 'أُرسلت الدعوة' : 'أرسل الدعوة'}</button>
                       )}
-                      {canWrite && <button className="la-link" onClick={() => edit(s)}>تحرير</button>}
-                    </td>
+                      {canWrite && <button className="la-link quiet" onClick={() => edit(r, s)}>تحرير</button>}
+                    </div></td>
                   </tr>
                 ))}</tbody>
               </table></TableWrap>
-            ) : <Empty compact title="لا مواعيد بعد" hint={canWrite ? (formOn ? 'أضف المواعيد بطريقتها (حضوري أو عن بعد) لتظهر للمشاركين.' : 'صمّم الجلسات من رحلة الدفعة لتظهر للمشاركين.') : 'لم تُضف مواعيد لهذا المتطلب بعد.'}>{canWrite && formOn && <button className="btn-sm primary" onClick={addSession}>أضف موعدًا</button>}</Empty>}
+            ) : <Empty compact title="لا مواعيد بعد" hint={canWrite ? (formOn ? 'أضف المواعيد بطريقتها (حضوري أو عن بعد) لتظهر للمشاركين.' : 'صمّم الجلسات من رحلة الدفعة لتظهر للمشاركين.') : 'لم تُضف مواعيد لهذا المتطلب بعد.'}>{canWrite && formOn && <button className="btn-sm primary" onClick={() => addSession(r)}>أضف موعدًا</button>}</Empty>}
           </section>
         );
       })}
       </React.Fragment>
       ))}
       {hiddenToggle && <p>{hiddenToggle}</p>}
-      {form && <Form {...form} onClose={(done) => { setForm(null); if (done) { toast(saved.current?.deleted ? ['حُذف الموعد', cancelResultAr(saved.current.cancel)].filter(Boolean).join('، ') : savedAr('تم الحفظ', saved.current)); saved.current = null; reload(); } }} />}
+      {addBar}
+      {formNode}
       {qr && <QrScreen id={qr} onClose={() => { setQr(null); reload(); }} onSheet={canWrite ? () => { setAtt(qr); setQr(null); } : null} />}
       {att && <Attendance id={att} canWrite={canWrite} onClose={() => { setAtt(null); reload(); }} />}
     </>
   );
 }
 
-function Coaching({ data, reload, canWrite }) {
-  const { toast, prompt, confirm } = useUI();
-  const [form, setForm] = useState(null);
-  // نتيجة حفظ الجلسة اليدوية كما أعادها الخادم: يقول الإشعار من أُبلغ بالبريد فعلًا
-  const added = useRef(null);
-  const [people, setPeople] = useState(null);
-  const reqs = data.requirements.filter((r) => r.kind === 'coaching');
-  const now = Date.now();
-  const mark = async (s, status) => {
+// سطر جلسة فردية: صاحبها ومن معه، وموعدها، وحالها، وأفعالها
+function Person({ s, state = true, by = '', more = null, children }) {
+  return (
+    <li id={`cs-${s.id}`} tabIndex={-1}>
+      <p className="stg-n">{s.participants?.full_name}{s.experts?.full_name && <small>مع {s.experts.full_name}</small>}{more}</p>
+      <p>{when(s.starts_at)}{by && <small>أكّدها {by}</small>}</p>
+      <p>{state && <span className={`la-chip ${COACH_ST[s.status][1]}`}>{COACH_ST[s.status][0]}</span>}</p>
+      <div className="ses-acts">{children}</div>
+    </li>
+  );
+}
+
+// تأكيد جلسة فردية: واحد لعمود «تأكيد الحضور» ولتبويب الفردية
+function useCoachMark(reload) {
+  const { toast, prompt } = useUI();
+  return async (s, status) => {
     // ملاحظة الجلسة المحفوظة تبقى ما لم تُكتب غيرها
     let note = s.note || null;
     if (status === 'no_show') { note = await prompt('ملاحظة (اختيارية)', s.note || ''); if (note === null) return; }
@@ -229,6 +254,19 @@ function Coaching({ data, reload, canWrite }) {
     if (said) toast(said);
     reload();
   };
+}
+
+function Coaching({ data, reload, canWrite, manual = null, onManual, openId = '' }) {
+  const { toast, confirm } = useUI();
+  // الجلسة التي جاء إليها «افتح»: تبقى في القائمة ولو كانت أقدم من آخر 15
+  const [kept] = useState(openId);
+  const [form, setForm] = useState(null);
+  // نتيجة حفظ الجلسة اليدوية كما أعادها الخادم: يقول الإشعار من أُبلغ بالبريد فعلًا
+  const added = useRef(null);
+  const [people, setPeople] = useState(null);
+  const reqs = data.requirements.filter((r) => r.kind === 'coaching');
+  const now = Date.now();
+  const mark = useCoachMark(reload);
   const cancel = async (s) => { if (await confirm(cancelAskAr(s), { ok: 'ألغِ الجلسة', danger: true })) mark(s, 'cancelled'); };
   const goalForm = (s) => setForm({
     title: 'الهدف والالتزام',
@@ -263,7 +301,13 @@ function Coaching({ data, reload, canWrite }) {
       onSave: async (v) => { const res = await L('admin.coaching-add', { ...v, requirement_id: r.id, minutes: r.config?.minutes }); added.current = res.success ? res : null; return res; },
     });
   };
-  if (!reqs.length) return <p className="la-muted">لا متطلب من نوع «جلسات فردية بحجز». أضفه في أي مرحلة من «الرحلة والمتطلبات».</p>;
+  // «جلسة فردية بلا حجز» من «أضف جلسة» تفتح نموذجها هنا
+  useEffect(() => {
+    const r = manual && reqs.find((x) => x.id === manual);
+    if (r) { onManual?.(); addManual(r); }
+  }, [manual]);
+  const none = <p className="la-muted">لا متطلب من نوع «جلسات فردية بحجز». أضفه في أي مرحلة من «الرحلة والمتطلبات».</p>;
+  if (!reqs.length) return (data.coaching_groups || []).length ? <><GroupSessions data={data} reload={reload} canWrite={canWrite} />{none}</> : none;
   return (
     <>
       {/* الجلسات الجماعية مع المستشار (المرحلة 5) بكيانها، وصفوفها ليست بين الفردية أدناه */}
@@ -271,61 +315,52 @@ function Coaching({ data, reload, canWrite }) {
       {reqs.map((r) => {
         const list = data.coaching.filter((s) => s.requirement_id === r.id && s.status !== 'cancelled');
         const pending = list.filter((s) => ['booked', 'requested'].includes(s.status) && (!s.ends_at || new Date(s.ends_at).getTime() < now));
-        const upcoming = list.filter((s) => s.status === 'booked' && s.ends_at && new Date(s.ends_at).getTime() >= now);
-        const done = list.filter((s) => ['attended', 'no_show'].includes(s.status)).reverse().slice(0, 15);
+        const upcoming = list.filter((s) => ['booked', 'requested'].includes(s.status) && s.ends_at && new Date(s.ends_at).getTime() >= now);
+        const done = list.filter((s) => ['attended', 'no_show'].includes(s.status)).reverse().filter((s, i) => i < 15 || `cs-${s.id}` === kept);
         const c = r.config || {};
         return (
           <section key={r.id} className="la-card">
-            <div className="la-row between">
-              <div><b title={r.code}>{reqTitle(r)}</b> <small className="la-muted">{sessionsAr(c.sessions_required || SESSION_DEFAULTS.sessions_required)} · {minutesAr(c.minutes || SESSION_DEFAULTS.minutes)} · {MODE_AR[c.mode || 'online']}{c.location_ar ? ` · ${c.location_ar}` : ''}</small></div>
-              <div className="la-row">
-                {c.booking_url ? <span className="la-chip ok">الحجز عبر {c.provider === 'calendly' ? 'Calendly' : 'Cal.com'}</span> : <span className="la-chip warn">بلا رابط حجز</span>}
-                {canWrite && c.instant_url && c.mode !== 'in_person' && (r.instant_open
-                  ? <button className="btn-sm ghost" onClick={() => avail(r, 0)}>● متاح الآن، أغلق</button>
-                  : <button className="btn-sm primary" onClick={() => avail(r, 60)}>أنا متاح لاتصال فوري (ساعة)</button>)}
-                {canWrite && <button className="la-link" onClick={() => addManual(r)}>+ جلسة يدوية</button>}
-              </div>
+            <div className="ses-req">
+              <div><b title={r.code}>{reqTitle(r)}</b> <small className="la-muted">{[sessionsAr(c.sessions_required || SESSION_DEFAULTS.sessions_required), minutesAr(c.minutes || SESSION_DEFAULTS.minutes), MODE_AR[c.mode || 'online'], c.location_ar].filter(Boolean).join('، ')}، {c.booking_url ? `الحجز عبر ${c.provider === 'calendly' ? 'Calendly' : 'Cal.com'}` : <span className="la-chip warn">بلا رابط حجز</span>}</small></div>
+              {canWrite && <div className="ses-req-acts">
+                {c.instant_url && c.mode !== 'in_person' && (r.instant_open
+                  ? <button className="la-link" onClick={() => avail(r, 0)}>● متاح الآن، أغلق</button>
+                  : <button className="la-link" onClick={() => avail(r, 60)}>أنا متاح لاتصال فوري (ساعة)</button>)}
+                <button className="la-link quiet" onClick={() => addManual(r)}>+ جلسة يدوية</button>
+              </div>}
             </div>
             {pending.length > 0 && <>
               <h4 className="la-phase">بانتظار تأكيدك ({pending.length})</h4>
-              <ul className="la-queue">{pending.map((s) => (
-                <li key={s.id}>
-                  <b>{s.participants?.full_name}</b> <span className={`la-chip ${COACH_ST[s.status][1]}`}>{COACH_ST[s.status][0]}</span>
-                  <small>{when(s.starts_at)}</small>
+              <ul className="ses-people">{pending.map((s) => (
+                <Person key={s.id} s={s}>
                   {canWrite && <>
-                    <button className="btn-sm primary" onClick={() => mark(s, 'attended')}>حضر</button>
-                    <button className="btn-sm ghost" onClick={() => mark(s, 'no_show')}>لم يحضر</button>
-                    <button className="la-link" onClick={() => mark(s, 'cancelled')}>أُلغيت</button>
+                    <button className="la-link" onClick={() => mark(s, 'attended')}>حضر</button>
+                    <button className="la-link quiet" onClick={() => mark(s, 'no_show')}>لم يحضر</button>
+                    <button className="la-link quiet" onClick={() => mark(s, 'cancelled')}>أُلغيت</button>
                   </>}
-                </li>
+                </Person>
               ))}</ul>
             </>}
             {upcoming.length > 0 && <>
               <h4 className="la-phase">القادمة ({upcoming.length})</h4>
-              <ul className="la-queue">{upcoming.map((s) => (
-                <li key={s.id}>
-                  <b>{s.participants?.full_name}</b>{s.experts?.full_name && <small> · مع {s.experts.full_name}</small>}
+              <ul className="ses-people">{upcoming.map((s) => (
+                <Person key={s.id} s={s} state={s.status !== 'booked'} more={outsideNoteAr(s) && <small className="la-chip warn">{outsideNoteAr(s)}</small>}>
                   {s.join_url && <a className="la-link" href={s.join_url} target="_blank" rel="noopener noreferrer">رابط الجلسة</a>}
-                  <small>{when(s.starts_at)}</small>
-                  {outsideNoteAr(s) && <span className="la-chip warn">{outsideNoteAr(s)}</span>}
-                  {canWrite && <button className="la-link" onClick={() => cancel(s)}>ألغِ الجلسة</button>}
-                </li>
+                  {canWrite && <button className="la-link quiet" onClick={() => cancel(s)}>ألغِ الجلسة</button>}
+                </Person>
               ))}</ul>
             </>}
             {done.length > 0 && <>
               <h4 className="la-phase">آخر الجلسات</h4>
-              <ul className="la-queue">{done.map((s) => (
-                <li key={s.id}>
-                  {s.participants?.full_name}{s.experts?.full_name && <small> · مع {s.experts.full_name}</small>} <span className={`la-chip ${COACH_ST[s.status][1]}`}>{COACH_ST[s.status][0]}</span>
-                  <small>{when(s.starts_at)}{s.confirmed_by ? ` · ${s.confirmed_by}` : ''}</small>
-                  {canWrite && <button className="la-link" onClick={() => mark(s, 'booked')}>تراجع</button>}
+              <ul className="ses-people">{done.map((s) => (
+                <Person key={s.id} s={s} by={s.confirmed_by} more={(s.goal || s.commitment) && <small data-testid="coaching-goal">{[s.goal && `الهدف: ${s.goal}`, s.commitment && `الالتزام: ${s.commitment}`].filter(Boolean).join('، ')}</small>}>
                   {/* المرحلة هـ: «الهدف» و«الالتزام» لجلسة منعقدة، سطر لكل منهما */}
                   {canWrite && s.status === 'attended' && <button className="la-link" onClick={() => goalForm(s)}>الهدف والالتزام</button>}
-                  {(s.goal || s.commitment) && <small className="la-muted" data-testid="coaching-goal">{s.goal ? ` · الهدف: ${s.goal}` : ''}{s.commitment ? ` · الالتزام: ${s.commitment}` : ''}</small>}
-                </li>
+                  {canWrite && <button className="la-link quiet" onClick={() => mark(s, 'booked')}>تراجع</button>}
+                </Person>
               ))}</ul>
             </>}
-            {!list.length && <p className="la-muted" style={{ marginTop: 8 }}>لا جلسات بعد. تظهر هنا حجوزات المشاركين فور تأكيدها من منصة المواعيد.</p>}
+            {!list.length && <p className="la-muted">لا جلسات بعد. تظهر هنا حجوزات المشاركين فور تأكيدها من منصة المواعيد.</p>}
           </section>
         );
       })}
@@ -334,24 +369,104 @@ function Coaching({ data, reload, canWrite }) {
   );
 }
 
+// القسم المفتوح من الرابط: ‎?sub=groups‎ (صندوق «ينتظرني» ونافذة الحفظ) و‎?sub=coaching‎ للفردية، و‎?cohort‎ و‎?req‎ و‎?form‎ لجدول الجماعية،
+// وبلا شيء منها «كل الجلسات»
+export const subOf = (q) => {
+  const p = new URLSearchParams(q);
+  if (['groups', 'coaching'].includes(p.get('sub'))) return 'coaching';
+  return p.get('sub') === 'workshops' || ['cohort', 'req', 'form'].some((k) => p.get(k)) ? 'workshops' : 'all';
+};
+const HOW_AR = 'الحضور هنا دليل إنجاز المشارك، فلا يكتمل بند الجلسة بنقرة منه. أي مرحلة يمكن أن تضم جلسات جماعية أو فردية، حضورية أو عن بعد؛ تضيف المتطلب ونوعه وطريقة توثيقه من «الرحلة والمتطلبات»، ثم مواعيده هنا.';
+
 export default function Activities({ canWrite }) {
   const [data, setData] = useState(null);
-  // ?sub=groups من صندوق «ينتظرني» ومن نافذة الحفظ: يفتح «الجلسات الفردية» حيث قسم الجلسات الجماعية
-  const [sub, setSub] = useState(() => (['groups', 'coaching'].includes(new URLSearchParams(readQuery()).get('sub')) ? 'coaching' : 'workshops'));
-  const load = useCallback(async () => setData(await L('admin.activities')), []);
+  const [again, setAgain] = useState(false);
+  const load = useCallback(async () => { setAgain(true); const r = await L('admin.activities'); setAgain(false); setData((d) => (r?.success || !d?.success ? r || { success: false } : d)); return r; }, []);
   useEffect(() => { load(); }, [load]);
-  if (!data) return <Spinner />;
-  if (!data.success) return <div className="la-err" role="alert">{data.message}</div>;
-  const waiting = data.coaching.filter((s) => ['booked', 'requested'].includes(s.status) && (!s.ends_at || new Date(s.ends_at) < new Date())).length
-    + (data.coaching_groups || []).filter((g) => g.awaiting).length;
+  const { toast, confirm } = useUI();
+  const reload = useCallback(async () => { const r = await load(); if (r && !r.success) toast(r.message); }, [load, toast]);
+  const [, tick] = useState(0);
+  const q = readQuery();
+  const tab = subOf(q);
+  const go = (k, more = '') => { writeQuery([k === 'all' ? '' : `sub=${k}`, more].filter(Boolean).join('&')); tick((n) => n + 1); };
+  const [shift, setShift] = useState(0);
+  const [month, setMonth] = useState(null);
+  const [picked, setPicked] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [manual, setManual] = useState(null);
+  const [focus, setFocus] = useState('');
+  const [qr, setQr] = useState(null);
+  const [att, setAtt] = useState(null);
+  const [group, setGroup] = useState(null);
+  const sideRef = useRef(null);
+  const mark = useCoachMark(reload);
+  const { edit, node: formNode } = useSessionForm({ data: data?.success ? data : {}, reload });
+
+  const now = Date.now();
+  const today = riyadhDay(now);
+  const ok = !!data?.success;
+  const events = useMemo(() => (ok ? eventsOf(data) : []), [data, ok]);
+  const waiting = useMemo(() => (ok ? waitingOf(data) : []), [data, ok]);
+  const days = weekDays(today, shift);
+  const week = weekOf(events, days, today, now);
+  // من نافذة إلى بندها في تبويب آخر: ينتقل التركيز إليه بعد رسمه
+  useEffect(() => {
+    if (!focus) return;
+    const el = document.getElementById(focus);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center' });
+    el.focus({ preventScroll: true });
+    setFocus('');
+  }, [focus, tab, data]);
+  const show = (fn) => { fn(); setAdding(false); go('all'); };
+  const reqOf = (s) => (data.requirements || []).find((r) => r.id === s.requirement_id) || {};
+  const acts = {
+    tab: (k) => go(k),
+    qr: (e) => setQr(e.raw.id),
+    sheet: (e) => (e.type === 'group' ? setGroup(e.raw) : setAtt(e.raw.id)),
+    mark,
+    edit: (e, field) => edit(reqOf(e.raw), e.raw, field),
+    invite: async (e) => { if (await inviteSession(e.raw, { confirm, toast })) reload(); },
+    open: (e) => { setFocus(e.type === 'workshop' ? `ws-s-${e.raw.id}` : e.type === 'group' ? `gs-${e.raw.id}` : `cs-${e.raw.id}`); go(e.type === 'workshop' ? 'workshops' : 'coaching'); },
+  };
+  // «ابدأ بالأقدم»: الجماعية بورقتها، والفردية بأزرارها في العمود الجانبي
+  const onFirst = () => {
+    if (waiting[0].type === 'group') { setGroup(waiting[0].raw); return; }
+    go('all');
+    setTimeout(() => { const b = sideRef.current?.querySelector('button'); b?.scrollIntoView({ block: 'center' }); b?.focus({ preventScroll: true }); }, 0);
+  };
+  // لا جلسة بعد: طرق الإضافة معروضة مباشرة، فلا زر يفتحها
+  const bare = ok && canWrite && tab === 'all' && !events.length && !undatedOf(data);
+  const head = (
+    <SessionsHead busy={!data} failed={!!data && !ok} waiting={waiting} events={events} week={week} today={today} now={now} tab={tab} canWrite={canWrite}
+      counts={{ coaching: waiting.length }} bare={bare} onTab={(k) => go(k)} shift={shift} onShift={(n) => show(() => { setShift(n); setMonth(null); setPicked(null); })}
+      month={month} onMonth={(m) => show(() => { setMonth(m); setPicked(null); })} picked={picked} onPick={(d) => show(() => { setPicked(d); setMonth(null); })}
+      onFirst={onFirst} adding={adding} onAdd={() => setAdding((x) => !x)} />
+  );
+  if (!data) return head;
+  if (!ok) return <>{head}<StagePage><LoadError message={data.message} onRetry={again ? undefined : load} /></StagePage></>;
+  const coachReqs = data.requirements.filter((r) => r.kind === 'coaching');
+  const addPanel = (adding || bare) && <AddSession cohorts={data.cohorts || []} coaching={coachReqs} href={cohortDaysHref} reqTitle={reqTitle} onManual={(r) => { setAdding(false); setManual(r.id); go('coaching'); }} />;
+  // ما لا تحمله القراءة يُقال
+  const note = readNote({ from: month ? `${month}-01` : days[0], now, groupsFailed: data.groups_failed });
+  const how = <details className="la-more ses-how"><summary>كيف يعمل؟</summary><p>{HOW_AR}</p></details>;
   return (
     <>
-      <><p className="la-muted">مواعيد الجلسات وحضورها. المتطلب نفسه يُضاف من «الرحلة والمتطلبات».</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>الحضور هنا دليل إنجاز المشارك، فلا يكتمل بند الجلسة بنقرة منه. أي مرحلة يمكن أن تضم جلسات جماعية أو فردية، حضورية أو عن بعد؛ تضيف المتطلب ونوعه وطريقة توثيقه من «الرحلة والمتطلبات»، ثم مواعيده هنا.</p></details></>
-      <nav className="la-subtabs" style={{ margin: '12px 0' }}>
-        <button className={sub === 'workshops' ? 'on' : ''} onClick={() => setSub('workshops')}>الجلسات الجماعية</button>
-        <button className={sub === 'coaching' ? 'on' : ''} onClick={() => setSub('coaching')}>الجلسات الفردية والاستشارة {waiting > 0 && <small>({waiting} بانتظار التأكيد)</small>}</button>
-      </nav>
-      {sub === 'workshops' ? <Workshops data={data} reload={load} canWrite={canWrite} /> : <Coaching data={data} reload={load} canWrite={canWrite} />}
+      {head}
+      {tab === 'all' ? (
+        <AllSessions data={data} events={events} waiting={waiting} today={today} now={now} week={week} shift={shift} month={month} onMonthMove={(n) => setMonth((m) => monthShift(m, n))}
+          picked={picked} undated={undatedOf(data)} canWrite={canWrite} acts={acts} sideRef={sideRef} note={note} top={addPanel} />
+      ) : (
+        <StagePage className="ses-in">
+          {addPanel}
+          {tab === 'workshops' ? <Workshops key={q} data={data} reload={reload} canWrite={canWrite} /> : <Coaching data={data} reload={reload} canWrite={canWrite} openId={focus} manual={manual} onManual={() => setManual(null)} />}
+          {how}
+        </StagePage>
+      )}
+      {formNode}
+      {qr && <QrScreen id={qr} onClose={() => { setQr(null); reload(); }} onSheet={canWrite ? () => { setAtt(qr); setQr(null); } : null} />}
+      {att && <Attendance id={att} canWrite={canWrite} onClose={() => { setAtt(null); reload(); }} />}
+      {group && <GroupSheet g={group} canWrite={canWrite} onClose={(changed) => { setGroup(null); if (changed) reload(); }} />}
     </>
   );
 }
