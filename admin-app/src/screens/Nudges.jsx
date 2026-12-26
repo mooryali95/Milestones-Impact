@@ -6,10 +6,15 @@
 // القواعد كلها على الخادم (nudges.ts والمحرك nudge.js): الحد المشترك بين كل المرسلين، والنص، والأثر.
 import React, { useCallback, useEffect, useState } from 'react';
 import { date, dateTime, L } from '../leaders.js';
-import { Spinner, useEscape, useUI } from '../ui.jsx';
+import { ActionError, Spinner, useEscape, useUI } from '../ui.jsx';
 import { lastLine, NUDGE_OUTCOME_AR, NUDGE_REPORT_WINDOWS, NUDGE_SKIP_AR } from '../../../supabase/functions/leaders-api/nudge.js';
-import { lastDaysAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, lastDaysAr, participantsAr } from '../../../supabase/functions/leaders-api/labels.js';
 
+const remindersAr = (n) => countAr(n, 'تذكير واحد', 'تذكيران', 'تذكيرات', 'تذكيرًا');
+const sendAr = (n) => `أرسل ${countAr(n, 'تذكيرًا واحدًا', 'تذكيرين', 'تذكيرات', 'تذكيرًا')}`;
+const toPeopleAr = (n) => (n === 1 ? 'لمشارك واحد' : n === 2 ? 'لمشاركَين' : `لـ${participantsAr(n)}`);
+// المعدود وحده حين يكون الرقم كبيرًا فوقه
+const reminderWord = (n) => (n === 2 ? 'تذكيران' : n >= 3 && n <= 10 ? 'تذكيرات' : n > 10 ? 'تذكيرًا' : 'تذكير');
 const OUTCOME_TONE = { progressed: 'ok', waiting: '', none: 'warn' };
 const daysAr = (n) => (n == null ? '' : n === 0 ? 'اليوم' : n === 1 ? 'منذ يوم' : n === 2 ? 'منذ يومين' : n <= 10 ? `منذ ${n} أيام` : `منذ ${n} يومًا`);
 const skipCounts = (skipped) => Object.entries(skipped || {}).map(([k, n]) => `${n} ${NUDGE_SKIP_AR[k] || k}`).join('، ');
@@ -19,17 +24,23 @@ export function NudgeSheet({ ids, onClose }) {
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
+  // الفشل ليس انتهاءً: تبقى المعاينة وزر الإرسال
+  const [failed, setFailed] = useState('');
   useEscape(() => !busy && onClose(!!done), true);
   useEffect(() => { L('admin.nudge-preview', { participant_ids: ids }).then(setPreview); }, [ids]);
   const run = async () => {
-    setBusy(true);
-    setDone(await L('admin.nudge', { participant_ids: ids }));
+    setBusy(true); setFailed('');
+    const r = await L('admin.nudge', { participant_ids: ids });
     setBusy(false);
+    if (r?.success) setDone(r); else setFailed(r?.message || 'تعذّر الإرسال');
   };
+  // واحد وحده: يُسمّى بعد أن تصل المعاينة باسمه
+  const one = ids.length === 1 && preview?.success ? [...preview.groups.flatMap((g) => g.people), ...preview.skipped][0]?.name : '';
+  const title = one ? `تذكير ${one}` : ids.length === 1 ? 'تذكير' : 'تذكير المحددين';
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose(!!done)}>
-      <div className="la-form mi-form bulk-approve nudge-sheet" role="dialog" aria-modal="true" aria-label="تذكير المحددين">
-        <h3>تذكير المحددين</h3>
+      <div className="la-form mi-form bulk-approve nudge-sheet" role="dialog" aria-modal="true" aria-label={title}>
+        <h3>{title}</h3>
         <div className="ba-body">
           <><p className="la-muted">بريد واحد بمرحلة كل مشارك وخطوته، بلا تكرار لمن ذُكّر قريبًا.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>يصل كل واحد بريد يسمّي مرحلته وخطوته التالية وكم قطع من رحلته، بنص واحد يستعمله كل من يذكّر. ومن ذُكِّر قريبًا من أي مرسل يُتخطى، فلا تتكرر التذكيرات.</p></details></>
           {!preview ? <Spinner /> : !preview.success ? <p className="la-err" role="alert">{preview.message}</p> : !done ? (
@@ -58,17 +69,16 @@ export function NudgeSheet({ ids, onClose }) {
             </>
           ) : (
             <div className="ba-sum" role="status">
-              {done.success ? <>
-                <span className="la-chip ok">أُرسل {done.sent}</span>
-                {Object.keys(done.skipped || {}).length > 0 && <span className="la-chip warn">تُخطّي: {skipCounts(done.skipped)}</span>}
-              </> : <p className="la-err" role="alert">{done.message}</p>}
+              <span className="la-chip ok">أُرسل {done.sent}</span>
+              {Object.keys(done.skipped || {}).length > 0 && <span className="la-chip warn">تُخطّي: {skipCounts(done.skipped)}</span>}
             </div>
           )}
         </div>
+        <ActionError lead="لم يُرسل" message={failed} />
         <div className="la-row between ba-foot">
           <button className="btn-sm ghost" onClick={() => onClose(!!done)} disabled={busy}>{done ? 'إغلاق' : 'إلغاء'}</button>
           {!done && preview?.success && (
-            <button className="btn-sm primary" onClick={run} disabled={busy || !preview.count}>{busy ? 'يُرسل…' : `أرسل ${preview.count} تذكير`}</button>
+            <button className="btn-sm primary" onClick={run} disabled={busy || !preview.count}>{busy ? 'يُرسل…' : failed ? 'أعد الإرسال' : preview.count ? sendAr(preview.count) : 'أرسل'}</button>
           )}
         </div>
       </div>
@@ -86,7 +96,7 @@ export function NudgeLog({ participantId, canWrite }) {
     const warn = r.last ? `\n${lastLine(r.last)}.` : '';
     if (!(await confirm(`يصله بريد بخطوته التالية في «${r.now.stage}» وزر يعيده إلى المنصة، ويُكتب في مركز رسائله.${warn}`, { ok: 'أرسل التذكير' }))) return;
     const d = await L('admin.nudge', { participant_ids: [participantId] });
-    toast(!d.success ? d.message : d.sent ? 'أُرسل التذكير وكُتب في سجله' : `لم يُرسل: ${skipCounts(d.skipped)}`);
+    toast(!d.success ? d.message : d.sent ? 'أُرسل التذكير وكُتب في سجله' : `لم يُرسل: ${skipCounts(d.skipped)}`, !(d.success && d.sent) && 'error');
     load();
   };
   return (
@@ -151,7 +161,7 @@ export function NudgeReport({ onClose, onOpen }) {
           {!r ? <Spinner /> : !r.success ? <p className="la-err" role="alert">{r.message}</p> : !r.ledger ? <p className="la-muted">سجل التذكير يبدأ بعد تطبيق ترحيله.</p> : !r.total.sent ? <p className="la-muted">لا تذكير في هذه المدة.</p> : (
             <>
               <div className="nr-kpis">
-                <span><b>{r.total.sent}</b>تذكير لـ{r.people} مشارك</span>
+                <span><b>{r.total.sent}</b>{reminderWord(r.total.sent)} {toPeopleAr(r.people)}</span>
                 <span><b>{pctText(r.total.progressed_pct)}</b>تقدّم بعده</span>
                 <span><b>{pctText(r.total.seen_pct)}</b>رآه في الموقع</span>
                 <span><b>{r.stuck.length}</b>لم يعد يكفيه التذكير</span>
@@ -172,7 +182,7 @@ export function NudgeReport({ onClose, onOpen }) {
                 {r.stuck.length ? (
                   <ul className="ba-list">{r.stuck.map((x) => (
                     <li key={x.id} className="held"><button type="button" className="la-link" onClick={() => onOpen(x.id)}><b>{x.name}</b></button>
-                      <small>{x.stage} · {x.nudges} تذكير، {x.misses} بلا أثر · آخرها {date(x.last)}</small></li>
+                      <small>{x.stage} · {remindersAr(x.nudges)}، {x.misses} بلا أثر · آخرها {date(x.last)}</small></li>
                   ))}</ul>
                 ) : <p className="la-muted small">لا أحد: كل من ذُكِّر تحرّك أو ما زال ينتظر.</p>}
               </section>

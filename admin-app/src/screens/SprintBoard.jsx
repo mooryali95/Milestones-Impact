@@ -6,6 +6,7 @@
 // اختيار مستوى يعرض ما يصل ذلك المسار بعينه، وكل رفض يقول سببه ويعرض حله.
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
+import { useRecordName } from '../PageHeader.jsx';
 import { formToReq, REQ_GROUPS_AR, reqFields, reqPanelFields, reqToForm, stagesAr } from '../methodology.js';
 import Form from '../Form.jsx';
 import { LoadError, Spinner, useBeforeUnload, useUI, useWide } from '../ui.jsx';
@@ -146,6 +147,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
   // رأي السابقين عن محتوى السبرنت المحفوظ: يختفي حين يتغيّر محتواه في المسودة
   const savedDraft = useMemo(() => (board?.success && board.pulse ? draftFrom(board) : null), [board]);
   const dirty = useMemo(() => !!d && !!ctx && signature(d, ctx) !== saved, [d, ctx, saved]);
+  const named = useRecordName(board?.program?.name ? `لوحة ${board.program.name}` : null);
   const ro = !canWrite || !board?.ready || !!board?.program?.archived_at;
   useLeaveGuard((dirty || typing) && !ro, confirm);
   // الجولة تظهر وحدها أول مرة يفتح فيها اللوحة من يحررها، ثم بطلبه وحده
@@ -534,7 +536,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
       <div className="sb-top">
         <div className="sb-name">
           <button type="button" className="la-link" onClick={onBack}>→ البرامج</button>
-          <h2>{board.program.name}</h2>
+          <h2 aria-level={named ? 1 : undefined}>{board.program.name}</h2>
           <span className={`la-chip${state.tone}`} role="status" data-testid="sb-state">{state.text}</span>
         </div>
         {!ro && (

@@ -81,14 +81,14 @@ test('المؤرشف خلف «المؤرشفة n» بجوار البرامج، �
   await expect(page.getByText('برنامج قديم')).toHaveCount(0);
   await card(page, 'برنامج مستقر').getByRole('button', { name: /^إجراءات أخرى لبرنامج/ }).click();
   await page.getByRole('menuitem', { name: 'أرشفة' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أرشفه' }).click();
   await expect(link).toHaveText('المؤرشفة 2');
   await link.click();
   await expect(link).toHaveAttribute('aria-expanded', 'true');
   await expect(arch.locator('[data-program]', { hasText: 'برنامج مستقر' }).locator('.ver-chip')).toHaveText('مؤرشف');
   await arch.locator('[data-program]', { hasText: 'برنامج قديم' }).getByRole('button', { name: /^إجراءات أخرى لبرنامج/ }).click();
   await page.getByRole('menuitem', { name: 'إعادة' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أعده' }).click();
   await expect(link).toHaveText('المؤرشفة 1');
   await expect(card(page, 'برنامج قديم')).toHaveCount(1);
   await expect(arch.locator('[data-program]', { hasText: 'برنامج قديم' })).toHaveCount(0);

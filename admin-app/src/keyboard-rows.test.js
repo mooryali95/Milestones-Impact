@@ -9,7 +9,7 @@ describe('صفوف الخبراء وأثر كل مشارك بلوحة المفا
   it('سطر الخبير اسمه زر حقيقي يفتح ملفه، فيبلغه التبويب ويُفتح بـEnter', () => {
     expect(read('ExpertStage.jsx')).toMatch(/<button type="button" className="stg-open" onClick=\{\(\) => onOpen\(e\.id\)\}/);
   });
-  it('صف «أثر كل مشارك» يبلغه التبويب ويُفتح بـEnter', () => {
-    expect(read('Impact.jsx')).toMatch(/<tr key=\{p\.id\} className="la-click" tabIndex=\{0\} onClick=\{\(\) => onPerson\(p\.id\)\} onKeyDown=\{\(e\) => \{ if \(e\.key === 'Enter'\) onPerson\(p\.id\); \}\}>/);
+  it('صف «أثر كل مشارك» اسمه زر حقيقي يفتح ملفه، فيبلغه التبويب ويُفتح بـEnter والمسافة', () => {
+    expect(read('Impact.jsx')).toMatch(/className="im-who"><button type="button" onClick=\{\(e\) => \{ e\.stopPropagation\(\); onPerson\(p\.id\); \}\}>/);
   });
 });

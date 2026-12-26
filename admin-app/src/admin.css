@@ -395,6 +395,14 @@ a { text-decoration: none; color: inherit; }
   border-right: 3px solid var(--st-bad);
 }
 .login-error.show { display: block; }
+/* شاشة الدخول: الخانة 16px فلا يكبّر الهاتف الصفحة عند لمسها، ولا نص دون 14px */
+#screen-login .form-input:not(.code-input) { font-size: var(--fs-body); }
+#screen-login :is(.form-label, .login-partners-label, .login-trust, .login-help, .login-help p, .login-or, .login-error, .login-notice, .btn-ghost-small, .send-code-btn) { font-size: var(--fs-sm); }
+@media (max-width: 860px) {
+  #screen-login .login-sub-heading { font-size: var(--fs-sm); line-height: 1.4; }
+  #screen-login :is(.login-help summary, .btn-ghost-small, .send-code-btn) { min-height: 44px; }
+  #screen-login .login-help summary { display: inline-flex; align-items: center; }
+}
 /* إشعار محايد في شاشة الدخول: رد الخادم على الإرسال، وسبب إعادة الدخول بعد انتهاء الجلسة */
 .login-notice {
   margin: 0 0 14px;
@@ -414,6 +422,8 @@ a { text-decoration: none; color: inherit; }
 ══════════════════════════════════════════════════ */
 #screen-dashboard { display: none; min-height: 100vh; flex-direction: column; }
 #screen-dashboard.visible { display: flex !important; }
+/* منطقة المحتوى (App.jsx): تأخذ ما بقي من الارتفاع، والشاشة فيها كما كانت بجوار القائمة */
+.adm-main { flex: 1 0 auto; display: flex; flex-direction: column; min-width: 0; }
 
 /* ─── Body ─── */
 .dash-body {
@@ -616,7 +626,7 @@ a { text-decoration: none; color: inherit; }
   scrollbar-width: thin;
   box-shadow: 0 2px 12px rgba(var(--rgb-061e2c), 0.04);
 }
-/* حاوية TableWrap: بلا صندوق افتراضيًا (الشاشات الضيقة بلا علم الهاتف)، والحاسوب وطبقة الهاتف يجعلانها حاوية التمرير */
+/* حاوية TableWrap: حاوية التمرير في الحاسوب وطبقة الهاتف والشاشات الضيقة بلا علمها، وبلا صندوق داخل حاوية تمرير أخرى */
 .la-tscroll { display: contents; }
 /* الحاسوب (قرار المالك 2026-12-17): الحاوية صندوق تمرير أفقي داخل بطاقته، فلا يفيض الجدول العريض خارجها،
    والجدول يبقى جدولًا (display: table). طبقة الهاتف لها قاعدتها في mobile-ui.css فلا يُطبق هذا تحت علمها */
@@ -624,6 +634,11 @@ a { text-decoration: none; color: inherit; }
   :root:not([data-mobile-ui="on"]) .la-tscroll { display: block; max-width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   :root:not([data-mobile-ui="on"]) .la-tscroll > table { display: table; }
   /* حاوية داخل حاوية تمرير لشاشتها (رأس ثابت عموديًا مثل جدول التقدم): تبقى بلا صندوق فلا تكسر الثبات */
+  :root:not([data-mobile-ui="on"]) :is(.prg-scroll, .table-wrap, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) > .la-tscroll { display: contents; }
+}
+/* والهاتف بلا علم الطبقة (الآيفون): الجدول العريض يتمرر في حاويته ولا يوسّع الصفحة. وشكل الجدول لشاشته، فبعضها بطاقات */
+@media (max-width: 720px) {
+  :root:not([data-mobile-ui="on"]) .la-tscroll { display: block; max-width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; }
   :root:not([data-mobile-ui="on"]) :is(.prg-scroll, .table-wrap, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) > .la-tscroll { display: contents; }
 }
 /* جسم أعرض لصفحات البيانات الكثيفة (WIDE_TABS في leaders-tabs.js، مصدر واحد)، وصفحات القراءة تبقى 1360px */
@@ -934,7 +949,7 @@ a { text-decoration: none; color: inherit; }
   padding: 11px 22px;
   border-radius: 9px;
   font-size: 0.85rem;
-  z-index: 999;
+  z-index: 2100;
   transition: transform 0.3s var(--ease-out);
   box-shadow: 0 8px 28px rgba(var(--rgb-061e2c), 0.22);
   white-space: nowrap;
@@ -1030,10 +1045,6 @@ a { text-decoration: none; color: inherit; }
 /* ══ Login Step Code ══ */
 .code-input { letter-spacing:10px; font-size:1.8rem; text-align:center; font-family:var(--font-en); font-weight:600; color:var(--petrol); direction:ltr; }
 .code-input::placeholder { letter-spacing:4px; font-size:1rem; color:var(--ink-faint-text); }
-.code-hint { display:flex; align-items:center; gap:8px; justify-content:center; font-size:.75rem; color:var(--ink-light); margin-top:10px; flex-wrap:wrap; }
-.code-hint-badge { padding:2px 9px; border-radius:99px; font-size:.68rem; font-weight:500; border:1px solid var(--line); background:var(--sand-light); color:var(--ink-mid); }
-.code-hint-badge.totp { border-color:rgba(var(--rgb-14495e), .2); background:rgba(var(--rgb-14495e), .06); color:var(--petrol-s); }
-.code-hint-badge.otp  { border-color:rgba(var(--rgb-c8a45c), .3); background:rgba(var(--rgb-c8a45c), .07); color:var(--gold-deep); }
 .send-code-btn { background:none; border:none; color:var(--petrol-s); font-size:.83rem; cursor:pointer; font-family:inherit; text-decoration:underline; text-underline-offset:2px; padding:4px 0; margin-top:8px; display:block; width:100%; text-align:center; transition:color .2s; }
 .send-code-btn:hover { color:var(--petrol); }
 .send-code-btn:disabled { opacity:.45; cursor:not-allowed; }
@@ -1108,6 +1119,7 @@ a { text-decoration: none; color: inherit; }
 .mid-box{background:var(--off-white,var(--brand-white));color:var(--ink,var(--ui-text-navy));border-radius:14px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(var(--rgb-000000), .25);padding:22px}
 .mid-msg{line-height:1.8;font-size:.95rem;margin:0 0 16px;white-space:pre-line}
 .mid-in{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line,var(--ui-border-cool));border-radius:9px;font:inherit;margin-bottom:16px}
+.mid-need{margin:-8px 0 16px;color:var(--st-bad);font-size:.875rem;line-height:1.7}
 .mid-act{display:flex;gap:8px}
 .mid-btn{padding:9px 18px;border-radius:9px;border:1px solid var(--line,var(--ui-border-cool));background:transparent;font:inherit;cursor:pointer;color:inherit}
 .mid-btn.ok{background:var(--petrol-fill,var(--st-info-fill));color:var(--ui-on-fill);border-color:transparent}
@@ -1119,6 +1131,11 @@ a { text-decoration: none; color: inherit; }
 .la-tab-legacy { opacity: .6; font-size: .8rem; padding: 8px 10px; color: inherit; text-decoration: none; white-space: nowrap; }
 .la-tab-legacy:hover { opacity: 1; }
 .toast:empty { display: none; }
+/* تعذّر: يبقى حتى يُغلق، ويُضغط زره، وفوق أي نافذة مفتوحة */
+.toast.fail { display: flex; align-items: center; gap: 14px; pointer-events: auto; white-space: normal; text-align: start; background: var(--brand-night); color: var(--on-fill-sand); border-bottom-color: var(--st-bad); width: max-content; }
+.toast.fail button { flex: none; min-height: 44px; padding: 0 6px; border: 0; background: none; color: var(--gold-l, var(--on-fill-sand)); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.act-err { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--st-bad); font-size: .875rem; line-height: 1.7; }
+.act-err .btn-sm { min-height: 44px; padding-inline: 0; border: 0; background: none; color: var(--brand-gold-deep); font-weight: 600; }
 
 /* ── نموذج الجهة ── */
 .of { background: var(--off-white, var(--brand-off-white)); border-radius: 14px; width: min(760px, 100%); max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 24px 70px rgba(var(--rgb-brand-ink), .32); overflow: hidden; }
@@ -1254,13 +1271,14 @@ button.la-cell:hover { border-color: var(--gold, var(--brand-gold)); }
 .pal-list { list-style: none; margin: 0; padding: 6px; max-height: 52vh; overflow-y: auto; }
 .pal-list li { display: flex; align-items: baseline; gap: 10px; padding: 10px 12px; border-radius: 8px; cursor: pointer; }
 .pal-list li.on { background: var(--brand-cream-hover); }
-.pal-list li small { color: var(--brand-muted-pale); margin-inline-start: auto; font-size: 12px; }
-.pal-kind { flex: none; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--brand-graphite); color: var(--brand-gold-light); }
+.pal-list li small { color: var(--brand-muted-pale); margin-inline-start: auto; font-size: var(--fs-sm); }
+.pal-kind { flex: none; font-size: var(--fs-sm); padding: 1px 8px; border-radius: 999px; background: var(--brand-graphite); color: var(--brand-gold-light); }
 .pal-empty { color: var(--brand-muted-pale); justify-content: center; cursor: default !important; }
 .pal-list:empty { display: none; }
 .pal-miss { margin: 0; font-size: var(--fs-sm); }
 .pal-miss, .pal-foot { border-top: 1px solid var(--brand-line-cool); padding: 8px 14px; }
-.pal-foot { font-size: 12px; color: var(--brand-muted-pale); display: flex; gap: 6px; align-items: center; }
+.pal-foot { font-size: var(--fs-sm); color: var(--brand-muted-pale); display: flex; gap: 6px; align-items: center; }
+.pal-x { flex: 1; min-height: 44px; border: 0; background: none; font: inherit; font-size: var(--fs-md); font-weight: 600; color: var(--brand-gold-deep); cursor: pointer; }
 @media (max-width: 640px) { .pal-ov { padding-top: 4vh; } }
 
 /* ── الجوال: لا تمرير أفقي للصفحة، والتبويبات شريط يُسحب ── */
@@ -1271,6 +1289,16 @@ button.la-cell:hover { border-color: var(--gold, var(--brand-gold)); }
   .la-card { min-width: 0; max-width: 100%; }
   .la-card table:not(.la-matrix) { display: block; max-width: 100%; overflow-x: auto; }
   .dash-body { padding-inline: 14px; }
+  /* روابط هي الفعل نفسه في الصفوف (أعد الدعوة، احسم الطلبات، اسم المشارك أو الدافع): مساحة إصبع كاملة، وسطر المفتاح كله يُضغط */
+  .dash-body :is(.og-access, .og-wait) .stg-act, .dash-body :is(.la-table, .data-table) td .la-link { display: inline-flex; align-items: center; min-height: 44px; }
+  .dash-body .og-wait .stg-act { display: flex; }
+  .of-switch { align-items: center; min-height: 44px; }
+  /* روابط داخل جملة: تتسع مساحة لمسها فوق السطر وتحته، ولا يتباعد السطر نفسه */
+  .dash-body :is(.stg-sub a, .stg-in-link, .og-register a, .og-extra a) { --tap: 10px; --tap-back: -10px; padding-block: var(--tap); margin-block: var(--tap-back); }
+}
+/* خط الحقول 16 على الهاتف، فلا يكبّر آيفون الصفحة عند لمسها. وما كان أكبر منه يبقى على حاله: رموز الدخول، والبحث الشامل، والسعر، والبحث بالبريد، واسم الباب */
+@media (max-width: 640px) {
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea):not(.totp-input, .code-input, .pal-in, .pay-prices *, .ml-trace *, .msg-reply *, .hb-ed-name *) { font-size: var(--fs-body) !important; }
 }
 
 /* مؤشر تركيز ظاهر لمن يتنقل بلوحة المفاتيح، فوق كل outline:none في الحقول */
@@ -1338,7 +1366,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .ce-preview { position: sticky; top: 16px; margin: 0; display: grid; gap: 8px; }
 .ce-frame { position: relative; aspect-ratio: 297 / 210; border: 1px solid var(--brand-line); border-radius: 8px; overflow: hidden; background: var(--brand-bg-alt); }
 .ce-frame iframe { position: absolute; top: 0; left: 0; width: 200%; height: 200%; border: 0; transform: scale(.5); transform-origin: 0 0; background: var(--brand-white); }
-.ce-frame > .la-err, .ce-wait { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; font-size: .86rem; color: var(--brand-muted-soft); }
+.ce-frame > .act-err, .ce-wait { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; padding: 20px; text-align: center; font-size: .86rem; }
+.ce-wait { color: var(--brand-muted-soft); }
 @media (max-width: 980px) {
   .ce-split { grid-template-columns: 1fr; }
   .ce-preview { position: static; }
@@ -1404,7 +1433,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .mx-date { padding: 4px 6px; border: 1px solid var(--brand-line); border-radius: 6px; font: inherit; font-size: .82rem; }
 .mx-save { margin-top: 12px; align-items: center; }
 .mx-edit { border: 0; margin: 10px 0 6px; padding: 12px; display: grid; gap: 10px; background: var(--brand-cream-pale); border-radius: 8px; }
-.mx-edit select[multiple] { min-height: 110px; }
 .mx-q { margin: 6px 0 12px; max-width: 360px; }
 .mx-texts { display: grid; gap: 8px; }
 .mx-text { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 10px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--brand-line); }
@@ -1497,7 +1525,7 @@ a.mx-stat:hover { box-shadow: 0 4px 16px rgba(var(--rgb-061e2c), 0.06); }
 a.mx-stat:focus-visible, .mx-track:focus-visible, .mx-row-link:focus-visible { outline: 2px solid var(--petrol-s-edge); outline-offset: 2px; }
 /* الصفر خافت بتباين لا يقل عن 4.5:1 (لون الحبر الفاتح نفسه لا لون الخطوط) */
 .mx-stat.is-zero .stat-value { color: var(--ink-light); font-weight: 500; }
-.mx-num { font-variant-numeric: tabular-nums; }
+.mx-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mx-att-sum { font-weight: 600; margin-bottom: 8px; }
 .mx-att-g { font-size: .9rem; margin: 14px 0 6px; }
 .mx-att-sub { font-size: .8rem; color: var(--ink-mid); margin: 10px 0 4px; font-weight: 600; }
@@ -1519,7 +1547,8 @@ a.mx-stat:focus-visible, .mx-track:focus-visible, .mx-row-link:focus-visible { o
 .mx-track:hover { background: var(--sand-light); }
 .mx-track-bar { background: var(--sand-light); box-shadow: inset 0 0 0 1px var(--line); }
 .mx-track-v { text-align: end; min-inline-size: 15ch; color: var(--ink-mid); }
-@media (max-width: 600px) { .mx-att-row { grid-template-columns: 1fr auto; } .mx-att-prog { grid-column: 1; } }
+/* الهاتف: الاسم سطر كامل، وتحته الإنجاز والمدة، فلا ينكسر الاسم الطويل كلمة في كل سطر */
+@media (max-width: 600px) { .mx-att-row { grid-template-columns: minmax(0, 1fr) auto; } .mx-att-name { grid-column: 1 / -1; } .mx-att-prog { grid-column: 1; } }
 
 /* ترويسة الصفحة الموحدة (PageHeader.jsx): منطقة الإجراءات وشارة الحالة، والعنوان يستقبل التركيز برمجيًا بلا إطار */
 .page-header .page-title:focus { outline: none; }

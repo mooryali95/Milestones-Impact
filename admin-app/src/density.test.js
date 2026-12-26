@@ -9,7 +9,7 @@ describe('الكثافة على الهاتف', () => {
   it('القائمة الموحدة: كل السياقات السبعة باقية، وعلى الهاتف وحده تُطوى خلف «المزيد»', () => {
     const side = src('./Sidebar.jsx');
     const css = src('./mobile-ui.css');
-    for (const k of ['contacts', 'leaders', 'matrix', 'planner', 'sspdf', 'visits', 'ecosystem']) expect(side, k).toMatch(new RegExp(`\\['${k}', |data-ctx="${k}"`));
+    for (const k of ['contacts', 'leaders', 'matrix', 'planner', 'sspdf', 'visits', 'ecosystem']) expect(side + src('./leaders-tabs.js'), k).toMatch(new RegExp(`\\['${k}', |data-ctx="${k}"`));
     expect(side).toMatch(/\{phoneUi && !board && \(\s*<nav className="side-bottom"/);
     expect(side).toMatch(/className=\{`la-nav-toggle[^`]*`\} aria-expanded=\{open\} aria-controls="la-nav"/);
     expect(css).toContain(':root[data-mobile-ui="on"] .adm-side .side-menu { display: none; }');

@@ -29,13 +29,33 @@ function Origin({ p }) {
   );
 }
 
-// المنصات: سجل منتجات المنظومة، ووصل كل منها أو فصله بتأكيد. الفصل لا يحذف شيئًا: يوقف ظهور المنتج وعبوره حتى يُوصل من جديد
-function Platforms() {
+// قراءة قسم من المنظومة: قبل الترحيل (ready ليست true) لا قسم، والتعذّر يُعلن تحت عنوانه، فلا يختفي طلب ينتظر قرارًا
+function useSection(action) {
   const [d, setD] = useState(null);
+  const [fail, setFail] = useState('');
+  const load = useCallback(async () => {
+    const r = await call(action);
+    setFail(r.success ? '' : r.message || 'لم يصل رد من الخادم');
+    if (r.success && r.ready) setD(r);
+  }, [action]);
+  useEffect(() => { load(); }, [load]);
+  return { d, setD, fail, load };
+}
+// quiet: الصفحة كلها تعذّرت ورسالتها ظاهرة بزرها، فلا تتكرر تحت كل عنوان
+const SectionFail = ({ title, fail, load }) => (
+  <section className="eco-list" aria-label={title}>
+    <h2 className="eco-h">{title}</h2>
+    <LoadError message={fail} onRetry={load} />
+  </section>
+);
+
+// المنصات: سجل منتجات المنظومة، ووصل كل منها أو فصله بتأكيد. الفصل لا يحذف شيئًا: يوقف ظهور المنتج وعبوره حتى يُوصل من جديد
+function Platforms({ quiet }) {
+  const { d, setD, fail, load } = useSection('eco-apps');
   const [ask, setAsk] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { call('eco-apps').then((r) => { if (r.success && r.ready) setD(r); }); }, []);
+  if (fail && !d && !quiet) return <SectionFail title="المنصات" fail={fail} load={load} />;
   if (!d?.apps?.length) return null;
   const set = async (a, connected) => {
     setBusy(true); setErr('');
@@ -73,12 +93,12 @@ function Platforms() {
 }
 
 // طلبات الترقية: من بلغ حد مشاريعه في أداة وطلب رفعه. المنح يكتب حده الجديد، والرفض يغلق الطلب. المحسوم يبقى للاطلاع
-function Upgrades() {
-  const [d, setD] = useState(null);
+function Upgrades({ quiet }) {
+  const { d, setD, fail, load } = useSection('eco-upgrades');
   const [limit, setLimit] = useState({});
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
-  useEffect(() => { call('eco-upgrades').then((r) => { if (r.success && r.ready) setD(r); }); }, []);
+  if (fail && !d && !quiet) return <SectionFail title="طلبات الترقية" fail={fail} load={load} />;
   if (!d?.requests?.length) return null;
   const decide = async (r, grant) => {
     setBusy(r.id); setErr('');
@@ -115,20 +135,19 @@ function Upgrades() {
 }
 
 // منح الأدوات: يفتح المالك أداة لحساب لم يستحقها بالبرنامج، ويسحبها متى شاء. السحب لا يمس حسابه ولا مشاريعه في الأداة
-function Grants() {
-  const [d, setD] = useState(null);
-  const [apps, setApps] = useState([]);
+function Grants({ quiet }) {
+  const { d, setD, fail, load } = useSection('eco-grants');
+  const reg = useSection('eco-apps');
+  const apps = useMemo(() => grantable(reg.d?.apps || []), [reg.d]);
   const [email, setEmail] = useState('');
   const [app, setApp] = useState('');
   const [ask, setAsk] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => {
-    call('eco-grants').then((r) => { if (r.success && r.ready) setD(r); });
-    call('eco-apps').then((r) => { if (r.success && r.ready) setApps(grantable(r.apps)); });
-  }, []);
+  if (fail && !d && !quiet) return <SectionFail title="منح المنصات" fail={fail} load={load} />;
   // لا أداة تُمنح ولا منحة قائمة (الأدوات كلها مفتوحة لكل عضو): لا قسم
-  if (!d || (d.grants.length === 0 && apps.length === 0)) return null;
+  const noApps = !!reg.fail && !reg.d;
+  if (!d || (d.grants.length === 0 && apps.length === 0 && !noApps)) return null;
   const send = async (action, body) => {
     setBusy(true); setErr('');
     const r = await call(action, body);
@@ -136,18 +155,21 @@ function Grants() {
     setBusy(false);
   };
   const pick = app || apps[0]?.key || '';
+  const okMail = emailOk(email);
   return (
     <section className="eco-list" aria-label="منح المنصات">
       <h2 className="eco-h">منح المنصات</h2>
+      {d.can_manage && noApps && <LoadError message={reg.fail} onRetry={reg.load} />}
       {d.can_manage && apps.length > 0 && (
-        <form className="eco-app-ask" onSubmit={(e) => { e.preventDefault(); if (emailOk(email) && pick) send('eco-grant-set', { email: email.trim().toLowerCase(), app: pick }); }}>
+        <form className="eco-app-ask eco-grant" onSubmit={(e) => { e.preventDefault(); if (okMail && pick) send('eco-grant-set', { email: email.trim().toLowerCase(), app: pick }); }}>
           <input className="search-input" type="email" dir="ltr" aria-label="بريد الحساب" placeholder="بريد الحساب" value={email} onChange={(e) => setEmail(e.target.value)} />
           <label className="eco-app">المنصة
             <select value={pick} onChange={(e) => setApp(e.target.value)}>
               {apps.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
             </select>
           </label>
-          <button type="submit" className="btn-sm primary" disabled={busy || !emailOk(email)}>{busy ? 'جارٍ…' : 'امنح'}</button>
+          <button type="submit" className="btn-sm primary" disabled={busy || !okMail} aria-describedby={okMail ? undefined : 'eco-grant-need'}>{busy ? 'جارٍ…' : 'امنح'}</button>
+          {!okMail && <small id="eco-grant-need" className="la-muted">يلزم بريد صحيح أولًا</small>}
         </form>
       )}
       {d.grants.length === 0 ? <p className="la-muted">لا منح بعد. الاستحقاق الآن من البرنامج وحده.</p> : (
@@ -190,7 +212,7 @@ export default function Ecosystem() {
   const load = useCallback(async () => {
     setBusy(true); setErr('');
     const r = await call('eco-overview');
-    if (r.success) setD(r); else setErr(r.message || '');
+    if (r.success) setD(r); else setErr(r.message || 'لم يصل رد من الخادم');
     setBusy(false);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -199,6 +221,7 @@ export default function Ecosystem() {
   const sum = useMemo(() => summarize(people, d?.sspdf), [people, d]);
   const rows = useMemo(() => filterPeople(people, { q, app, view }), [people, q, app, view]);
   const filtered = !!(q || app || view !== 'all');
+  const down = !!err && !d;
   const hops = useMemo(() => crossingRows(d?.crossings), [d]);
 
   return (
@@ -207,7 +230,8 @@ export default function Ecosystem() {
       {err && <LoadError message={err} onRetry={load} stale={!!d} />}
       {d && d.ready === false && <p className="la-empty-note" role="status">قاعدة البيانات لم تُحدَّث بعد لهذا التبويب. يظهر بعد تطبيق ترحيل المنظومة.</p>}
 
-      <section aria-label="ملخص المنظومة" aria-busy={busy}>
+      {/* بلا رد لا أرقام: الصفر هنا يُقرأ عددًا حقيقيًا */}
+      {d && <section aria-label="ملخص المنظومة" aria-busy={busy}>
         <ul className="eco-facts">
           <Fact n={sum.total} label="أشخاص في المنصات" />
           {APPS.map(([k, l]) => <Fact key={k} n={sum.per[k]} label={l} />)}
@@ -215,7 +239,7 @@ export default function Ecosystem() {
           <Fact n={sum.members} label="أعضاء المنظومة" />
           <Fact n={sum.entitled} label="مستحقون للمنصات" />
         </ul>
-      </section>
+      </section>}
 
       {hops && (
         <section className="eco-list" aria-label="العبور بين المنصات">
@@ -226,11 +250,11 @@ export default function Ecosystem() {
         </section>
       )}
 
-      <Upgrades />
-      <Grants />
-      <Platforms />
+      <Upgrades quiet={down} />
+      <Grants quiet={down} />
+      <Platforms quiet={down} />
 
-      <section className="eco-list" aria-label="الأشخاص">
+      {!down && <section className="eco-list" aria-label="الأشخاص">
         <div className="eco-tools">
           <input className="search-input" type="search" aria-label="بحث بالاسم أو البريد" placeholder="ابحث بالاسم أو البريد" value={q} onChange={(e) => setQ(e.target.value)} />
           <div className="eco-views" role="group" aria-label="العرض">
@@ -267,7 +291,7 @@ export default function Ecosystem() {
         {d && !busy && !rows.length && (filtered
           ? <NoMatch what="أشخاص" />
           : <Empty title="لا أحد في المنصات بعد" hint="يظهر هنا كل من يسجّل في إحدى المنصات." />)}
-      </section>
+      </section>}
     </div>
   );
 }

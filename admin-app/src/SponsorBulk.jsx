@@ -16,7 +16,7 @@ export default function SponsorBulk({ rows, orgName, onClear, onDone, call = L }
     const names = rows.slice(0, 20).map((x) => x.participants?.full_name || '').filter(Boolean);
     const more = rows.length - names.length;
     const title = approve ? `قبول رعاية ${peopleAr(plan.n)} من «${orgName}»؟` : `تحويل ${peopleAr(plan.n)} إلى الدفع الفردي؟`;
-    if (!(await confirm(title, { lines: [`${names.join('، ')}${more > 0 ? ` و${more} غيرهم` : ''}`, ...(approve ? plan.lines : []), 'يصل كل واحد منهم بريد بالقرار.'] }))) return;
+    if (!(await confirm(title, { ok: approve ? 'اقبلهم' : 'ارفضهم', lines: [`${names.join('، ')}${more > 0 ? ` و${more} غيرهم` : ''}`, ...(approve ? plan.lines : []), 'يصل كل واحد منهم بريد بالقرار.'] }))) return;
     setResult(null); setStep(0);
     const r = await runDecisions(call, rows, { approve, reason }, setStep);
     setStep(null); setResult(r);

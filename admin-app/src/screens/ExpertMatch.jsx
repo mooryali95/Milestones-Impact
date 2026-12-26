@@ -49,11 +49,11 @@ export function ExpertAssign({ participantId, canWrite }) {
     if (e && !first) {
       reason = await prompt(`لماذا ${e.full_name} وليس الأول في الترشيح؟ يُسجّل السبب.`, '', { ok: 'إسناد' });
       if (!reason?.trim()) return;
-    } else if (!(await confirm(e ? `عرض الطلب على ${e.full_name}؟ لديه ${OFFER_HOURS} ساعة ليقبل، (أو ما ضُبط في الإعدادات)، ثم ينتقل للتالي.` : `إسناد ${roleAr(role)} للأنسب تلقائيًا؟`))) return;
+    } else if (!(await confirm(e ? `عرض الطلب على ${e.full_name}؟ لديه ${OFFER_HOURS} ساعة ليقبل، (أو ما ضُبط في الإعدادات)، ثم ينتقل للتالي.` : `إسناد ${roleAr(role)} للأنسب تلقائيًا؟`, { ok: e ? 'اعرض الطلب' : 'أسند' }))) return;
     setBusy(true);
     const r = await L('admin.expert-assign', { participant_id: participantId, role, dimension: dim || null, ...(e ? { expert_id: e.id, reason } : {}) });
     setBusy(false);
-    toast(r.success ? (r.status === 'offered' ? 'عُرض الطلب على الخبير، وتصله رسالة' : 'لا خبير متاح الآن، وأُبلغت الإدارة') : r.message);
+    toast(r.success ? (r.status === 'offered' ? 'عُرض الطلب على الخبير، وتصله رسالة' : 'لا خبير متاح الآن، وأُبلغت الإدارة') : r.message, !r.success && 'error');
     if (r.success) { setM(null); loadReqs(); }
   };
   const live = (reqs || []).filter((x) => LIVE.includes(x.status));
@@ -191,15 +191,15 @@ export function RequestsBoard({ canWrite, onPerson, view = '', data = undefined,
     if (action.endsWith('cancel') && !reason?.trim()) return;
     const r = await L(action, { id: x.id, reason });
     // النتيجة الحقيقية لا «أُعيدت» في كل حال: قد تنتهي المحاولة فورًا بلا خبير متاح
-    toast(!r.success ? r.message : r.status === 'offered' ? `عُرض على ${r.expert_name || 'خبير'} حتى ${date(r.expires_at)}` : r.status === 'unmatched' ? 'لا خبير متاح: كل من يطابق اعتذر. استعمل «غيّر الخبير»' : ok);
+    toast(!r.success ? r.message : r.status === 'offered' ? `عُرض على ${r.expert_name || 'خبير'} حتى ${date(r.expires_at)}` : r.status === 'unmatched' ? 'لا خبير متاح: كل من يطابق اعتذر. استعمل «غيّر الخبير»' : ok, (!r.success || r.status === 'unmatched') && 'error');
     if (r.success) load();
   };
   return (
     <section className="xm-board" aria-label="طلبات الإسناد">
       <FilterBar scope="expert-requests" calm state={f} set={setF} clear={clearF} replace={replaceF} fields={REQ_FIELDS} presets={REQ_PRESETS} counts={presetCounts(all, REQ_PRESETS, now)} sorts={REQ_SORT_OPTIONS}
         shown={rows.length} total={all.length} noun="طلب" placeholder="ابحث بالمشارك أو الخبير" capped={d.capped ? { limit: d.limit } : null}
-        auto={picked} autoNote={picked?.from === 'attention' ? 'لا شيء يحتاج تدخلك الآن' : ''}
-        tools={<ExportButton scope="expert-requests" label="تصدير الطلبات" meta={{ kind: 'REQ', title: 'طلبات إسناد الخبراء', sheet: 'الطلبات', file: 'Expert-Requests' }} columns={REQ_COLS} all={all} filtered={rows} noun="طلب" />} />
+        auto={picked} autoNote={picked?.from === 'attention' ? 'لا شيء يحتاج تدخلك الآن' : ''} quiet={f.view === 'attention' || picked ? ['view'] : []}
+        tools={all.length > 0 && <ExportButton scope="expert-requests" label="تصدير الطلبات" meta={{ kind: 'REQ', title: 'طلبات إسناد الخبراء', sheet: 'الطلبات', file: 'Expert-Requests' }} columns={REQ_COLS} all={all} filtered={rows} noun="طلب" />} />
       {!rows.length ? (all.length ? (calm ? <Empty compact title="لا طلب يحتاج تدخلًا الآن" hint="كل طلب قائم معروض على خبير بمهلة ممتدة أو جارٍ في وقته. اختر «قائمة» لترى الطلبات الجارية." /> : <NoMatch what="طلبات" />) : <Empty compact title="لا طلبات إسناد بعد" hint="أسند خبيرًا من ملف أي مشارك، ويظهر طلبه هنا بحالته." />) : (
         <ul className="stg-rows xm-rows" role="list" aria-label="طلبات الإسناد">{rows.map((x) => {
           const why = attentionReason(x, now);
@@ -208,8 +208,9 @@ export function RequestsBoard({ canWrite, onPerson, view = '', data = undefined,
               <div className="stg-n"><button type="button" className="stg-open" onClick={() => { openFromList(x.participant_id, { ids: rows.map((y) => y.participant_id), label: PERSON_QUEUE_AR.requests }); onPerson(x.participant_id); }}>{x.participants?.full_name || 'مشارك'}</button>
                 <small>يطلب {roleAr(x.role)}{x.dimension ? ` في ${DIM_AR[x.dimension]}` : ''}</small></div>
               <div className="xm-now">
-                <p>{x.experts?.full_name ? <>{EXPERT_REQUEST_STATUS[x.status]}: <b>{x.experts.full_name}</b></> : <>{EXPERT_REQUEST_STATUS[x.status]}{!['open', 'unmatched'].includes(x.status) && <>، <Missing reason="لم يُسنَد خبير" /></>}</>}</p>
-                {why ? <p className="stg-late">{why}</p> : x.status === 'offered' && <p className="stg-m">حتى {date(x.expires_at)}</p>}
+                {/* بلا خبير مطابق: الحالة هي السبب، فتُقال مرة واحدة بلون التنبيه */}
+                <p className={x.status === 'unmatched' ? 'stg-late' : undefined}>{x.experts?.full_name ? <>{EXPERT_REQUEST_STATUS[x.status]}: <b>{x.experts.full_name}</b></> : <>{EXPERT_REQUEST_STATUS[x.status]}{!['open', 'unmatched'].includes(x.status) && <>، <Missing reason="لم يُسنَد خبير" /></>}</>}</p>
+                {why && x.status !== 'unmatched' ? <p className="stg-late">{why}</p> : x.status === 'offered' && <p className="stg-m">حتى {date(x.expires_at)}</p>}
                 {(x.score != null || x.manual_reason) && <p className="stg-m">{[x.score != null && `مطابقة ${x.score} من 100`, x.manual_reason && `أُسند يدويًا: ${x.manual_reason}`].filter(Boolean).join('، ')}</p>}
               </div>
               {canWrite && <div className="xm-acts">
@@ -237,14 +238,14 @@ function Reassign({ x, onDone }) {
   const [busy, setBusy] = useState(false);
   const show = async () => {
     setOpen(true);
-    if (!opts) { const r = await L('admin.expert-reassign-options', { id: x.id }); setOpts(r.success ? r.options : []); if (!r.success) toast(r.message); }
+    if (!opts) { const r = await L('admin.expert-reassign-options', { id: x.id }); setOpts(r.success ? r.options : []); if (!r.success) toast(r.message, 'error'); }
   };
   if (!open) return <button type="button" className="stg-act" onClick={show}>غيّر الخبير</button>;
   const save = async () => {
     setBusy(true);
     const r = await L('admin.expert-reassign', { id: x.id, expert_id: pick, reason });
     setBusy(false);
-    if (!r.success) { toast(r.message); return; }
+    if (!r.success) { toast(r.message, 'error'); return; }
     toast(r.status === 'offered' ? `عُرض على ${r.expert_name || 'الخبير'} حتى ${date(r.expires_at)}` : 'تعذّر العرض على الخبير المختار');
     setOpen(false); onDone();
   };

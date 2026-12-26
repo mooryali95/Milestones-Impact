@@ -20,6 +20,8 @@ export default function SponsorCodes({ org, canWrite }) {
   const [form, setForm] = useState(BLANK);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(null);
+  // آخر ما أُوقف من هنا: يبقى في سطره ما حدث وطريق عكسه، لا إشعار يمر
+  const [stopped, setStopped] = useState(null);
   const [intake, setIntake] = useState(null);
   const load = useCallback(async () => {
     const [codes, ik] = await Promise.all([L('admin.sponsor-codes', { org_id: org.id }), L('admin.org-intake', { org_id: org.id })]);
@@ -34,15 +36,17 @@ export default function SponsorCodes({ org, canWrite }) {
     const { cohort_id, ...rest } = form;
     const r = await L('admin.sponsor-code-create', { org_id: org.id, ...rest, ...(cohort_id ? { cohort_id } : {}) });
     setBusy(false);
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     setForm(BLANK);
     toast(`أُنشئ الرمز ${r.code.code.toUpperCase()}`);
     load();
   };
   const toggle = async (c) => {
     const r = await L('admin.sponsor-code-update', { id: c.id, active: !c.active });
-    toast(r.success ? (c.active ? 'أُوقف الرمز' : 'فُعّل الرمز') : r.message);
-    if (r.success) load();
+    if (!r.success) { toast(r.message, 'error'); return; }
+    setStopped(c.active ? c.id : null);
+    if (!c.active) toast('فُعّل الرمز');
+    load();
   };
 
   const head = <h2 id="sc-h">رموز الرعاية</h2>;
@@ -73,8 +77,9 @@ export default function SponsorCodes({ org, canWrite }) {
                 <td><span className="la-row">
                   <button className="stg-act" onClick={() => copy(c.code.toUpperCase(), `نُسخ الرمز ${c.code.toUpperCase()}`)}>نسخ الرمز</button>
                   <button className="stg-act" onClick={() => copy(participantMessage(c.code, APP_URL, org.name), 'نُسخت رسالة المشارك')}>نسخ رسالة للمشارك</button>
-                  {canWrite && <button className="stg-act" onClick={() => toggle(c)}>{c.active ? 'إيقاف' : 'تفعيل'}</button>}
-                </span></td>
+                  {canWrite && <button className="stg-act" onClick={() => toggle(c)}>{c.active ? 'إيقاف' : stopped === c.id ? 'أعد تفعيله' : 'تفعيل'}</button>}
+                </span>
+                {!c.active && stopped === c.id && <p className="stg-late" role="status">أوقفته الآن، لن يقبله أحد بعد الآن</p>}</td>
               </tr>
               {open === c.id && (
                 <tr><td colSpan={ready ? 6 : 5}><ul className="la-list">{c.users.map((u) => (
@@ -87,16 +92,18 @@ export default function SponsorCodes({ org, canWrite }) {
       ) : <Empty compact title="لا رموز رعاية بعد" hint="أنشئ رمزًا وأرسله لمرشحي الجهة، أو استعمل رمز رابط الدعوة." />}
       {canWrite && (
         <form className="la-row sc-form" onSubmit={create} aria-label="أنشئ رمز رعاية">
-          <input dir="ltr" aria-label="الرمز (اختياري)" placeholder="الرمز (اختياري، 8 أحرف فأكثر)" maxLength={40} value={form.code} onChange={set('code')} />
-          <input type="number" min="1" aria-label="عدد المستخدمين (اختياري)" placeholder="عدد المستخدمين (بلا حد)" value={form.max_uses} onChange={set('max_uses')} />
-          <input type="date" aria-label="تاريخ الانتهاء (اختياري)" value={form.expires_at} onChange={set('expires_at')} />
-          <input aria-label="ملاحظة" placeholder="ملاحظة" maxLength={300} value={form.note} onChange={set('note')} />
+          {/* الحقول كلها اختيارية: بلا رمز يُولَّد، وبلا تاريخ ينتهي بعقد الجهة */}
+          <label><span className="of-label">الرمز</span><input dir="ltr" placeholder="اختياري، 8 أحرف فأكثر" maxLength={40} value={form.code} onChange={set('code')} /></label>
+          <label><span className="of-label">عدد المستخدمين</span><input type="number" min="1" placeholder="بلا حد" value={form.max_uses} onChange={set('max_uses')} /></label>
+          <label><span className="of-label">ينتهي في</span><input type="date" value={form.expires_at} onChange={set('expires_at')} /></label>
           {ready && (
-            <select aria-label="الدفعة التي يُلحق بها مستعمل الرمز" value={form.cohort_id} onChange={set('cohort_id')}>
-              <option value="">دفعة الاستقبال</option>
-              {(intake.cohorts || []).filter((c) => !c.is_intake).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <label><span className="of-label">الدفعة</span>
+              <select value={form.cohort_id} onChange={set('cohort_id')}>
+                <option value="">دفعة الاستقبال</option>
+                {(intake.cohorts || []).filter((c) => !c.is_intake).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select></label>
           )}
+          <label><span className="of-label">ملاحظة</span><input placeholder="اختياري" maxLength={300} value={form.note} onChange={set('note')} /></label>
           <button className="stg-do" disabled={busy}>أنشئ رمزًا</button>
         </form>
       )}

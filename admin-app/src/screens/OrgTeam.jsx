@@ -10,6 +10,7 @@ import { cohortStateAr } from '../methodology.js';
 import { coverageBadge, coverageNotes, expertsAr, ORG_DEFAULT_ADVISOR_AR, ORG_DEFAULT_ADVISOR_HELP_AR, ORG_DEFAULT_ADVISOR_NONE_AR, peopleAr, periodAr, roleAr, statusChip } from '../team.js';
 import CohortTeam from './CohortTeam.jsx';
 
+const LINK_AR = 'الفريق يُربط بالجهة عبر دفعاتها: لكل دفعة مستشارها وفريقها ومجموعاتها. يرى مسؤول الجهة أسماء الفريق وأدواره بلا وسائل تواصل إن مُنح «فريق البرنامج».';
 // «المستشار الافتراضي للجهة» (الخيار أ، 2026-12-12): معاينة ما سيتغير في دفعاتها غير المغلقة ثم التأكيد. يُكتب على الدفعات
 // التي ليس لها مستشار وحدها، ولا يُستبدل مستشار قائم، وتأخذه دفعاتها الجديدة عند إنشائها. التفريغ يمسح الافتراضي وحده
 function OrgAssign({ orgId, d, onDone }) {
@@ -23,14 +24,14 @@ function OrgAssign({ orgId, d, onDone }) {
     setBusy(true);
     const r = await L('admin.org-assign', { ...body, preview: true });
     setBusy(false);
-    if (!r.success) { toast(r.message); return; }
+    if (!r.success) { toast(r.message, 'error'); return; }
     setPlan(r);
   };
   const apply = async () => {
     setBusy(true);
     const r = await L('admin.org-assign', { ...body, confirm: true });
     setBusy(false);
-    if (!r.success) { toast(r.message); return; }
+    if (!r.success) { toast(r.message, 'error'); return; }
     toast([r.cleared ? 'أُزيل المستشار الافتراضي للجهة' : 'حُفظ المستشار الافتراضي للجهة',
       r.changed ? `وكُتب على ${r.changed === 1 ? 'دفعة واحدة' : `${r.changed} دفعات`} ليس لها مستشار` : '', r.info].filter(Boolean).join('. '));
     setPlan(null); onDone();
@@ -49,8 +50,12 @@ function OrgAssign({ orgId, d, onDone }) {
       </div>
       {/* القائمة خبراء الرحلة المعتمدون، والمشرف العام منهم (م4): تعيينه مستشارًا مسموح ويُقال بسطر إعلامي */}
       {!(d.experts || []).length && <small className="la-err" role="status">لا خبير معتمد في الرحلة يحمل دور «مستشار». اعتمد خبيرًا وأضف الدور إلى ملفه من «الخبراء» أولًا.</small>}
-      {d.fallback?.full_name && <small className="la-muted">المشرف العام ({d.fallback.full_name}) يغطي من بلا مستشار تلقائيًا، ويصح اختياره مستشارًا افتراضيًا للجهة أيضًا.</small>}
-      <small className="la-muted">{ORG_DEFAULT_ADVISOR_HELP_AR} الحالي: {d.default_advisor ? d.default_advisor.full_name : ORG_DEFAULT_ADVISOR_NONE_AR}.</small>
+      <p className="stg-m">يُكتب على الدفعات التي بلا مستشار، ولا يبدّل مستشارًا عيّنته. الحالي: {d.default_advisor ? d.default_advisor.full_name : ORG_DEFAULT_ADVISOR_NONE_AR}.</p>
+      <details className="la-more small muted"><summary>كيف يعمل؟</summary>
+        <p>{ORG_DEFAULT_ADVISOR_HELP_AR}</p>
+        {d.fallback?.full_name && <p>المشرف العام ({d.fallback.full_name}) يغطي من بلا مستشار تلقائيًا، ويصح اختياره مستشارًا افتراضيًا للجهة أيضًا.</p>}
+        <p>{LINK_AR}</p>
+      </details>
       {plan && (
         <>
           <ul className="ct-notes">
@@ -90,10 +95,11 @@ export default function OrgTeam({ orgId, canWrite }) {
           <div><dt>الفريق</dt>
           <dd>{c.team ? `${expertsAr(c.team)}${roles ? ` (${roles})` : ''}${c.not_approved ? ` · ${c.not_approved} لم يُعتمد بعد` : ''}` : <span className="la-muted">لا فريق بعد</span>}</dd></div>
           <div><dt>المجموعات</dt>
-          <dd>{c.coverage.groups ? `${c.coverage.groups}${c.coverage.groups_without_expert ? ` · ${c.coverage.groups_without_expert} بلا خبير` : ''}${c.coverage.ungrouped ? ` · ${peopleAr(c.coverage.ungrouped)} بلا مجموعة` : ''}` : <span className="la-muted">لا مجموعات</span>}</dd></div>
+          <dd>{c.coverage.groups ? c.coverage.groups : <span className="la-muted">لا مجموعات</span>}</dd></div>
         </dl>
-        {notes.length > 0 && <ul className="ct-notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-        {badge && <p data-coverage={badge.tone}><span className={`la-chip ${badge.tone}`}>{badge.text}</span></p>}
+        {/* الناقص يُقال مرة واحدة هنا، ومن بقي بلا أحد بلون التنبيه. والشارة لمن اكتملت تغطيتها */}
+        {notes.length > 0 && <ul className="ct-notes">{notes.map((n) => <li key={n} className={n.includes('بلا أحد') ? 'stg-late' : undefined}>{n}</li>)}</ul>}
+        {badge && (badge.tone === 'ok' || !notes.length) && <p data-coverage={badge.tone}><span className={`la-chip ${badge.tone}`}>{badge.text}</span></p>}
         {/* زر واحد: الدفعة بلا مستشار يفتح فريقها ومنتقي المستشار مفتوح، وغيرها يفتح الفريق */}
         <div className="la-row">{canWrite && badge && badge.tone !== 'ok' && !c.advisor
           ? <button className="stg-act" onClick={() => setOpen({ cohort: c, adding: { scope: 'advisor' } })}>عيّن مستشارًا</button>
@@ -104,8 +110,7 @@ export default function OrgTeam({ orgId, canWrite }) {
   return (
     <section className="ot" aria-labelledby="ot-h">
       {head}
-      <p className="stg-m">الفريق يُربط بالجهة عبر دفعاتها: لكل دفعة مستشارها وفريقها ومجموعاتها. يرى مسؤول الجهة أسماء الفريق وأدواره بلا وسائل تواصل إن مُنح «فريق البرنامج».</p>
-      {canWrite && <OrgAssign orgId={orgId} d={d} onDone={load} />}
+      {canWrite ? <OrgAssign orgId={orgId} d={d} onDone={load} /> : <p className="stg-m">{LINK_AR}</p>}
       {!all.length ? (
         <Empty compact title="لا دفعة للجهة بعد" hint="مشاركو الجهة في الدفعة المفتوحة الآن. أنشئ دفعتها من «البرامج والدفعات» ثم كوّن فريقها هنا." />
       ) : (

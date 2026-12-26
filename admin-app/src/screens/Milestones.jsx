@@ -60,7 +60,7 @@ export function ProgramMilestones({ pid, stages, canWrite, onList }) {
   const seed = async () => {
     const missing = live.filter((s) => !list.some((m) => m.stage_key === s.key && m.anchor === 'stage_end'));
     if (!missing.length) return toast('لكل مرحلة مَعلم عند نهايتها');
-    if (!(await confirm(`إضافة مَعلم عند نهاية ${missing.length} مرحلة؟ يكتمل آليًا باكتمالها، وتعدّل أي مَعلم بعدها.`))) return;
+    if (!(await confirm(`إضافة مَعلم عند نهاية ${missing.length} مرحلة؟ يكتمل آليًا باكتمالها، وتعدّل أي مَعلم بعدها.`, { ok: 'أضف المعالم' }))) return;
     for (const s of missing) await L('admin.milestone-save', { program_id: pid, row: { title_ar: `نهاية ${s.title_ar}`, stage_key: s.key, anchor: 'stage_end', complete: 'stage', offset_days: 0 } });
     toast('أُضيفت المعالم'); load();
   };
@@ -139,7 +139,7 @@ export function useMilestoneActions(p, onDone) {
     const note = await prompt('السبب (يُحفظ في السجل):', '');
     if (note === null) return;
     const r = await L('admin.participant-milestone', { participant_id: p.id, milestone_id: m.id, note, ...body, ...(body.done === false ? { reason: note } : {}) });
-    toast(r.success ? ok : r.message);
+    toast(r.success ? ok : r.message, !r.success && 'error');
     if (r.success) onDone();
   };
   // التمديد بحقل تاريخ (قيمته 2026-12-01 أيًا كانت لوحة المفاتيح)، وإلغاؤه زر صريح؛ كان نصًا حرًا يُلغي
@@ -153,9 +153,9 @@ export function useMilestoneActions(p, onDone) {
       : Promise.resolve({ success: false, message: 'اختر الموعد الجديد' })),
   });
   const unextend = async (m) => {
-    if (!(await confirm(`إلغاء تمديد «${m.title_ar}» لهذا المشارك؟ يعود موعده إلى موعد دفعته.`))) return;
+    if (!(await confirm(`إلغاء تمديد «${m.title_ar}» لهذا المشارك؟ يعود موعده إلى موعد دفعته.`, { ok: 'ألغِ التمديد' }))) return;
     const r = await L('admin.participant-milestone', { participant_id: p.id, milestone_id: m.id, due_override: null });
-    toast(r.success ? 'أُلغي التمديد' : r.message);
+    toast(r.success ? 'أُلغي التمديد' : r.message, !r.success && 'error');
     if (r.success) onDone();
   };
   const undo = (m) => act(m, { done: false }, 'أُلغي');

@@ -43,7 +43,7 @@ function CardDecision({ card, canWrite, onDone, hasNext = false }) {
       ? await L('admin.review-submission', { id: card.id, status: 'returned', feedback: reason.trim() })
       : await L('admin.card-action', { id: card.id, card_action: kind, reason: reason.trim() });
     setBusy('');
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast(kind === 'approve' ? 'اعتُمدت البطاقة' : kind === 'return' ? 'أُعيدت البطاقة للمشارك' : 'أُسندت البطاقة إلى فريق البرنامج');
     setReason('');
     onDone(andNext);
@@ -86,12 +86,12 @@ export function PanelBlock({ id, canWrite, onReload }) {
   useEffect(() => { load(); }, [id]);
   if (!p) return null;
   const short = reason.trim().length < REASON_MIN;
-  const act = async (key, action, body, ask, done) => {
-    if (busy || !(await confirm(ask, { lines: body.reason ? [`السبب: ${body.reason}`, 'يُسجَّل في سجل التدقيق منسوبًا إلى الإدارة.'] : undefined }))) return;
+  const act = async (key, action, body, ask, ok, done) => {
+    if (busy || !(await confirm(ask, { ok, lines: body.reason ? [`السبب: ${body.reason}`, 'يُسجَّل في سجل التدقيق منسوبًا إلى الإدارة.'] : undefined }))) return;
     setBusy(key);
     const r = await L(action, body);
     setBusy('');
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast(done); setReason(''); setScore(''); setPick('');
     await load(); onReload?.();
   };
@@ -104,7 +104,7 @@ export function PanelBlock({ id, canWrite, onReload }) {
           {j.submitted_at ? ` · سلّم ${date(j.submitted_at)} · ${j.score ?? '—'}` : j.status === 'released' ? ' · أُعيد للمجمع' : j.late ? ' · متأخر' : ` · يستحق ${date(j.due_date)}`}
           {j.note ? <span className="la-muted"> · {j.note}</span> : null}
           {canWrite && j.status === 'assigned' && <button type="button" className="btn-sm ghost" disabled={!!busy}
-            onClick={() => act(`rel:${j.id}`, 'admin.panel-release', { id: j.id }, `يعود إسناد ${j.name} إلى المجمع. متابعة؟`, 'أُعيد الإسناد للمجمع')}>أعد للمجمع</button>}
+            onClick={() => act(`rel:${j.id}`, 'admin.panel-release', { id: j.id }, `يعود إسناد ${j.name} إلى المجمع. متابعة؟`, 'أعده للمجمع', 'أُعيد الإسناد للمجمع')}>أعد للمجمع</button>}
         </li>
       ))}</ul>
       {res ? <p className="small" data-testid="dec-panel-result"><span className="chip" data-testid="dec-panel-advisory">{PANEL_ADVISORY_AR.tag}</span> النتيجة {res.score ?? '—'} · {res.n}/{res.n_assigned} · التباين {res.spread} · الثقة {CONFIDENCE_AR[res.confidence] || res.confidence} · {CLOSE_REASON_AR[res.reason] || res.reason || ''}{res.published ? '' : ` · مؤقتة حتى ${date(res.provisional_until)}`}</p>
@@ -120,7 +120,7 @@ export function PanelBlock({ id, canWrite, onReload }) {
                 {p.pool.map((e) => <option key={e.id} value={e.id}>{e.full_name}{e.advisor ? ' (المرشد: يلزم سبب)' : ''}</option>)}
               </select>
               <button type="button" className="btn-sm ghost" disabled={!pick || !!busy}
-                onClick={() => act('assign', 'admin.panel-assign', { cohort_id: p.cohort_id, mode: 'manual', participant_id: id, expert_id: pick, dry_run: false, ...(p.pool.find((e) => e.id === pick)?.advisor ? { allow_advisor: true, reason: reason.trim() } : {}) }, 'يُسند التحكيم إلى المحكّم المختار. متابعة؟', 'أُسند')}>أسند</button>
+                onClick={() => act('assign', 'admin.panel-assign', { cohort_id: p.cohort_id, mode: 'manual', participant_id: id, expert_id: pick, dry_run: false, ...(p.pool.find((e) => e.id === pick)?.advisor ? { allow_advisor: true, reason: reason.trim() } : {}) }, 'يُسند التحكيم إلى المحكّم المختار. متابعة؟', 'أسنده', 'أُسند')}>أسند</button>
             </div>
           )}
           {(!p.unassigned || p.pool?.find((e) => e.id === pick)?.advisor) && (
@@ -130,10 +130,10 @@ export function PanelBlock({ id, canWrite, onReload }) {
           {!p.unassigned && <>
           <div className="la-row">
             {!res && <button type="button" className="btn-sm" disabled={short || !!busy}
-              onClick={() => act('close', 'admin.panel-close', { participant_id: id, reason: reason.trim() }, 'تُغلق اللجنة الآن وتُجمَّع النتيجة مما سُلّم، ويعود المفتوح إلى المجمع. متابعة؟', 'أُغلقت النتيجة')}>أغلق الآن</button>}
+              onClick={() => act('close', 'admin.panel-close', { participant_id: id, reason: reason.trim() }, 'تُغلق اللجنة الآن وتُجمَّع النتيجة مما سُلّم، ويعود المفتوح إلى المجمع. متابعة؟', 'أغلق اللجنة', 'أُغلقت النتيجة')}>أغلق الآن</button>}
             <input className="la-input" type="number" min={0} max={100} aria-label="درجة التجاوز" placeholder="درجة التجاوز" value={score} onChange={(e) => setScore(e.target.value)} />
             <button type="button" className="btn-sm ghost" disabled={short || score === '' || !!busy}
-              onClick={() => act('override', 'admin.panel-close', { participant_id: id, reason: reason.trim(), override: Number(score) }, 'تُسجَّل درجة الإدارة بديلًا عن نتيجة اللجنة، ولا تدخل المتوسط. متابعة؟', 'سُجّل التجاوز')}>تجاوز</button>
+              onClick={() => act('override', 'admin.panel-close', { participant_id: id, reason: reason.trim(), override: Number(score) }, 'تُسجَّل درجة الإدارة بديلًا عن نتيجة اللجنة، ولا تدخل المتوسط. متابعة؟', 'سجّل الدرجة', 'سُجّل التجاوز')}>تجاوز</button>
           </div>
           </>}
         </div>
@@ -154,7 +154,7 @@ export default function DecisionPanel({ d, id, canWrite, onReload, children, has
     setBusy(true);
     const r = await L('admin.remind-stuck', { participant_ids: [id] });
     setBusy(false);
-    if (!r.success) toast(r.message);
+    if (!r.success) toast(r.message, 'error');
     else if (r.sent > 0) toast('أُرسل التذكير');
     else {
       const why = Object.keys(r.skipped || {})[0];

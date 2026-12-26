@@ -192,5 +192,9 @@
   .cdz-notes > li { grid-template-columns: minmax(0, 1fr); }
   .cpd-checks > li { grid-template-columns: minmax(0, 1fr); }
   .cpd-checks li > :is(span, .stg-act) { grid-column: 1; grid-row: auto; }
+  /* كل جواب قريب من المثال سطر يُلمس وحده */
+  .cpd-near { display: block; }
+  .cpd-near .gap-jump { display: flex; align-items: center; width: 100%; min-height: var(--s-tap); text-align: start; }
+  .cpd-sep { display: none; }
 }
 .cpd .psn-q-out { color: inherit; font-size: var(--fs-sm); }

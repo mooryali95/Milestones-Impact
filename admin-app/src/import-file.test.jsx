@@ -7,6 +7,7 @@ import { decodeImportFile, IMPORT_ENCODING_NOTE, parseImport } from '../../supab
 
 vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: vi.fn(() => Promise.resolve({ success: true })) }));
 const { default: ImportParticipants } = await import('./screens/ImportParticipants.jsx');
+const { UIProvider } = await import('./ui.jsx');
 
 // «سارة,sara@example.sa» بترميز 1256: س=D3 ا=C7 ر=D1 ة=C9
 const CP1256 = new Uint8Array([0xD3, 0xC7, 0xD1, 0xC9, 0x20, 0xC7, 0xE1, 0xC3, 0xCD, 0xE3, 0xCF, 0x2C, ...new TextEncoder().encode('sara@example.sa')]);
@@ -31,7 +32,7 @@ afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 describe('نافذة الاستيراد: اختيار ملف 1256', () => {
   it('المعاينة بالاسم الصحيح ومعها التنبيه', async () => {
-    act(() => root.render(<ImportParticipants orgs={[]} onClose={() => {}} />));
+    act(() => root.render(<UIProvider><ImportParticipants orgs={[]} onClose={() => {}} /></UIProvider>));
     const input = host.querySelector('input[type="file"]');
     const file = new File([CP1256], 'p.csv', { type: 'text/csv' });
     if (!file.arrayBuffer) file.arrayBuffer = () => Promise.resolve(CP1256.buffer);

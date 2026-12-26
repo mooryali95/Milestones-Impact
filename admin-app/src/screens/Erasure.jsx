@@ -102,7 +102,7 @@ export function ErasureSheet({ e, onClose, onDecided, onDeleted }) {
     setBusy(true);
     const x = await L(action, { request_id: r.id, ...body });
     setBusy(false);
-    if (!x.success) return toast(x.message);
+    if (!x.success) return toast(x.message, 'error');
     await done(x);
   };
   const execute = () => run('admin.erasure-execute', { confirm_name: typed }, async (x) => {

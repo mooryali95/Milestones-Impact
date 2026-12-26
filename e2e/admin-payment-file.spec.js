@@ -66,7 +66,7 @@ test('الملاحظة تُحفظ، والمعلّقة تُذكَّر بعد ت�
   await page.getByRole('button', { name: 'ذكّره بإكمال الدفع' }).click();
   await expect(page.getByRole('alertdialog')).toHaveAccessibleName(/عمر علي/);
   expect(calls.some((c) => c.action === 'admin.payment-remind')).toBe(false);
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أرسل البريد' }).click();
   await expect.poll(() => calls.some((c) => c.action === 'admin.payment-remind')).toBe(true);
 });
 
@@ -88,7 +88,7 @@ test('من القائمة: «لم تكتمل» وعلامة «لم يكملوا 
   await page.getByTitle('افتح العملية').click();
   await expect(page).toHaveURL(/#\/leaders\/payments\/pay2/);
   await page.locator('.payf').getByRole('button', { name: 'المدفوعات' }).click();
-  await expect(page).toHaveURL(/#\/leaders\/payments$/);
+  await expect(page).toHaveURL(/#\/leaders\/payments\?view=all$/);   // والتبويب المختار في العنوان
   await expect(page.getByTitle('افتح العملية')).toHaveCount(1);   // الرجوع يبقي التصفية
 });
 

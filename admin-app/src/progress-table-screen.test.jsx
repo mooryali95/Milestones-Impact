@@ -110,7 +110,9 @@ describe('جدول التقدم الموحد', () => {
     const late = bar.querySelector('[data-testid="pt-preset-late"]');
     expect(late.querySelector('b').textContent).toBe('60');
     expect(bar.querySelector('[data-testid="pt-preset-idle"] b').textContent).toBe('0');
-    expect(bar.querySelector('[data-testid="pt-preset-ready_unsent"] b').textContent).toBe('·');
+    // ما لم يُحسب ليس زرًا ولا نقطة
+    const none = bar.querySelector('[data-testid="pt-preset-ready_unsent"]');
+    expect([none.tagName, none.textContent]).toEqual(['DIV', 'لم يُحسب بعدجاهز ولم يرسل']);
     expect(late.getAttribute('aria-pressed')).toBe('false');
     await act(async () => late.click());
     await flush();
@@ -264,7 +266,7 @@ describe('جدول التقدم الموحد', () => {
     await act(async () => host.querySelector('[data-testid="pt-preset-late"]').click());
     await flush();
     expect(calls.filter(([a]) => a === 'admin.progress-table').at(-1)[1].fresh).toBe(1);
-    expect(host.querySelector('[role="alert"]').textContent).toBe('تعذّر');
+    expect(host.querySelector('[role="alert"]').textContent).toBe('تعذّر تحميل البيانات: تعذّرحاول مرة أخرى');
     expect(takeProgressWritten()).toBe(true);
   });
 });

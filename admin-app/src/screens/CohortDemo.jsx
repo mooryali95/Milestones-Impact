@@ -72,7 +72,7 @@ export default function CohortDemo({ c, canWrite }) {
     setBusy(true);
     const r = await L('admin.demo-open', scope);
     setBusy(false);
-    if (!r.success) { w?.close(); toast(r.message); load(); return; }
+    if (!r.success) { w?.close(); toast(r.message, 'error'); load(); return; }
     if (w) w.location.href = r.url; else location.href = r.url;
     load();
   };
@@ -80,23 +80,23 @@ export default function CohortDemo({ c, canWrite }) {
     // القائمة تُقرأ من جديد قبل السؤال: رابط أنشأه مدير آخر للتو يُذكر باسمه
     const now = await load();
     const links = now?.links || [];
-    if (!(await confirm(s.general ? resetConfirmAr(links) : cohortResetConfirmAr(c.name, links), { danger: true }))) return;
+    if (!(await confirm(s.general ? resetConfirmAr(links) : cohortResetConfirmAr(c.name, links), { danger: true, ok: 'أعده إلى البداية' }))) return;
     setBusy(true);
     const r = await L('admin.demo-reset', scope);
     setBusy(false);
-    toast(r.success ? 'أُعيد الحساب التجريبي إلى البداية' : r.message);
+    toast(r.success ? 'أُعيد الحساب التجريبي إلى البداية' : r.message, !r.success && 'error');
     load();
   };
   // ضبط المستوى ثم الفتح: يعيد الحساب إلى البداية بتأكيد، ثم يفتحه بالمستوى المختار
   const setLevel = async () => {
-    if (!(await confirm(DEMO_LEVEL_ASK_AR, { danger: true }))) return;
+    if (!(await confirm(DEMO_LEVEL_ASK_AR, { danger: true, ok: 'غيّر المستوى' }))) return;
     const w = window.open('', '_blank');
     setBusy(true);
     const r = await L('admin.demo-set', { ...scope, levels: chosen });
-    if (!r.success) { setBusy(false); w?.close(); toast(r.message); load(); return; }
+    if (!r.success) { setBusy(false); w?.close(); toast(r.message, 'error'); load(); return; }
     const o = await L('admin.demo-open', scope);
     setBusy(false);
-    if (!o.success) { w?.close(); toast(o.message); load(); return; }
+    if (!o.success) { w?.close(); toast(o.message, 'error'); load(); return; }
     toast(`ضُبط الحساب التجريبي على: ${r.level}`);
     if (w) w.location.href = o.url; else location.href = o.url;
     load();

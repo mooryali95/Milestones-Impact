@@ -99,7 +99,7 @@ test('بطاقة المستوى بلوحة المفاتيح: Enter يفتح ال
   await page.keyboard.type('أداؤه في المختبر يفوق المحسوب بوضوح');
   await expect(btn).not.toHaveAttribute('aria-disabled', 'true');
   await btn.click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'اعتمد' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.approve')).toMatchObject({
     levels: { milestone: 'advanced', impact: 'beginner', leadership: 'advanced' }, notes: { milestone: 'أداؤه في المختبر يفوق المحسوب بوضوح' },
   });

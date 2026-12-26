@@ -51,10 +51,10 @@ for (const [name, viewport] of [['الهاتف', { width: 390, height: 844 }], [
     await page.getByRole('button', { name: 'إلغاء', exact: true }).click();
     expect(ops).toEqual(['on']);
     await card.getByRole('button', { name: 'استبدل الرابط' }).click();
-    await page.getByRole('button', { name: 'تأكيد', exact: true }).click();
+    await page.getByRole('button', { name: 'استبدله', exact: true }).click();
     await expect(google).toHaveAttribute('href', subscribeLinks(urlOf(2)).google);
     await card.getByRole('button', { name: 'أوقفه' }).click();
-    await page.getByRole('button', { name: 'تأكيد', exact: true }).click();
+    await page.getByRole('button', { name: 'أوقف الرابط', exact: true }).click();
     await expect(card.getByRole('button', { name: 'أنشئ رابط تقويمي' })).toBeVisible();
     expect(ops).toEqual(['on', 'rotate', 'off']);
   });
@@ -78,6 +78,6 @@ test('دور العرض: لا بطاقة، ومن بقي له رابط من دو
   const { card, ops } = await open(page, view(1, { url: null, links: null, can_write: false }));
   await expect(card.getByText('صلاحيتك صارت للعرض فقط')).toBeVisible();
   await card.getByRole('button', { name: 'أوقفه' }).click();
-  await page.getByRole('button', { name: 'تأكيد', exact: true }).click();
+  await page.getByRole('button', { name: 'أوقف الرابط', exact: true }).click();
   await expect.poll(() => ops).toEqual(['off']);
 });

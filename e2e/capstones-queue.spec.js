@@ -86,8 +86,9 @@ test('قرار أخرجها من القائمة: الشريط بالتالية �
   await expect(at(page)).toContainText('5 من 11');
 });
 
-test('من خارج أي قائمة: رسالة واضحة لا إخفاء صامت، ولا جلب للطابور', async ({ page }) => {
+test('من خارج أي قائمة: رابط القائمة وحده بلا تعليمات، ولا جلب للطابور', async ({ page }) => {
   const { calls } = await boot(page, { hash: '#/leaders/capstones/p03' });
-  await expect(page.getByTestId('qnav-outside')).toHaveText('للتنقل بينها افتحها من القائمة');
+  await expect(page.locator('#cap-name')).toBeVisible();
+  await expect(page.getByTestId('qnav-outside')).toHaveCount(0);
   expect(calls.some((c) => c.action === 'admin.capstones' && c.ids)).toBe(false);
 });

@@ -177,7 +177,7 @@ test('admin-core-9: ربط الاسم المكتوب لا يختار جهة من
   await page.getByRole('button', { name: 'ربط', exact: true }).click();
   const dlg = page.getByRole('alertdialog');
   await expect(dlg).toContainText('ربط من كتبوا «شركة البناء» (مشارك واحد) بجهة «هيئة المثال»');
-  await dlg.getByRole('button', { name: 'تأكيد' }).click();
+  await dlg.getByRole('button', { name: 'اربطهم' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.assign-org')).toMatchObject({ typed_name: 'شركة البناء', organization_id: 'o2' });
 });
 
@@ -198,8 +198,8 @@ test('admin-core-10: الدور المرفوض لا يبقى ظاهرًا، وا
   await expect(role).toHaveValue('admin');
   expect(calls.find((c) => c.action === 'update-user')).toBeUndefined();
   await role.selectOption('super_admin');
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
-  await expect(page.getByText('❌ منح دور المدير العام يتطلب مفتاح مرور')).toBeVisible();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'امنح الدور' }).click();
+  await expect(page.getByTestId('toast-error')).toContainText('منح دور المدير العام يتطلب مفتاح مرور');
   await expect(role).toHaveValue('admin');
   // التعطيل
   await page.getByRole('switch', { name: 'تفعيل مدير' }).click();

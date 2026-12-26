@@ -45,7 +45,7 @@ export function durAr(at, now = Date.now(), gen = false) {
   const d = Math.round(h / 24);
   return d === 2 ? `يوم${two}` : `${d} ${d <= 10 ? 'أيام' : 'يومًا'}`;
 }
-export const leftAr = (at, now = Date.now()) => `بقيت ${durAr(at, now)}`;
+export const leftAr = (at, now = Date.now()) => { const d = durAr(at, now); return `${/يوم/.test(d) ? 'بقي' : 'بقيت'} ${d}`; };
 const waitAr = (n) => (n === 1 ? 'طلب واحد ينتظر ردك' : n === 2 ? 'طلبان ينتظران ردك' : n <= 10 ? `${n} طلبات تنتظر ردك` : `${n} طلبًا ينتظر ردك`);
 /** جملة رأس الصفحة: كم ينتظر، وكم تأخر، أو متى أول مهلة. { text, late } */
 export function contactsHead(rows, now = new Date()) {
@@ -61,7 +61,7 @@ export function rowState(r, now = new Date()) {
   if (!awaitsReply(r)) return { text: STATUS_AR[r.status] || r.status, tone: '' };
   const at = replyBy(r);
   if (isLate(r, now)) return { text: `تأخر ${at == null ? awaitingAr(r, now) : durAr(+now, at, true)}`, tone: 'late' };
-  return { text: at == null ? STATUS_AR[r.status] : durAr(at, +now), tone: 'due' };
+  return { text: at == null ? STATUS_AR[r.status] : leftAr(at, +now), tone: 'due' };
 }
 
 // حقول الفلترة وأعمدة الفرز لشريط الفلترة الموحد (FilterBar): تعريف واحد للشاشة وللاختبار

@@ -1,14 +1,17 @@
 // ════════════════════════════════════════════════════════════════
 // نتائج استبيان سهولة الاستخدام SUS لكل دور، وما بقي لبوابة م4
 // ════════════════════════════════════════════════════════════════
-// لا تظهر قبل نشر الدالة وتطبيق ترحيلها (admin.sus يرد ready: false أو يفشل).
-import React, { useEffect, useState } from 'react';
+// لا تظهر قبل تطبيق ترحيلها (admin.sus يرد ready: false)، وتعذّر القراءة يُقال.
+import React, { useCallback, useEffect, useState } from 'react';
 import { L, date } from '../leaders.js';
+import { ActionError } from '../ui.jsx';
 
 export default function SusPanel() {
   const [d, setD] = useState(null);
-  useEffect(() => { let live = true; L('admin.sus').then((r) => live && setD(r)).catch(() => {}); return () => { live = false; }; }, []);
-  if (!d?.success || !d.ready) return null;
+  const load = useCallback(() => L('admin.sus').catch(() => ({ success: false })).then(setD), []);
+  useEffect(() => { load(); }, [load]);
+  if (d && !d.success) return <ActionError lead="" message="تعذّرت قراءة نتائج سهولة الاستخدام" onRetry={load} />;
+  if (!d?.ready) return null;
   const s = d.summary;
   return (
     <section className="stg-sec" aria-labelledby="sus-h">

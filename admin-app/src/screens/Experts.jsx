@@ -3,15 +3,16 @@
 // ════════════════════════════════════════════════════════════════
 // المرحلة الأولى من نظام الخبراء: الملف والأدوار والاعتماد. الإسناد والجلسات
 // والساعات والتقييم تُبنى فوقه في المراحل التالية. سعر الساعة للإدارة وحدها.
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { date, L } from '../leaders.js';
-import { Empty, LoadError, Missing, NoMatch, Spinner, useUI } from '../ui.jsx';
+import { ActionError, Empty, LoadError, Missing, NoMatch, Spinner, useUI } from '../ui.jsx';
+import { useLeaveGuard } from '../leave-guard.js';
 import { Stage, StagePage } from '../Stage.jsx';
 import ExportButton from '../ExportButton.jsx';
 import FilterBar, { useFilters } from '../FilterBar.jsx';
 import { applyFilters, decodeState, isFiltered, presetCounts, recallState, sortRows } from '../filters.js';
 import { attentionCount, RequestsBoard, requestView } from './ExpertMatch.jsx';
-import { readQuery } from '../route.js';
+import { readQuery, writeQuery } from '../route.js';
 import { COACH_STATUS_ADMIN as COACH_AR, countAr, DIM_AR, EXPERT_ROLE_AR, EXPERT_STATUS, LEVEL_AR, RATE_TO_EXPERT } from '../../../supabase/functions/leaders-api/labels.js';
 import { COMMITTEE_AR, committeeApplication, committeeApplicationAr, CONTENT_TRACK_AR, contentOnly, expertService } from '../../../supabase/functions/leaders-api/committees.js';
 import { MIN_RATINGS } from '../../../supabase/functions/leaders-api/logic.js';
@@ -50,13 +51,22 @@ function Toggles({ value, options, onChange, disabled }) {
 
 // حقول المطابقة: للرحلة وحدها، فلا تُطلب ممن يخدم في اللجان وحدها ولا تُعرض في ملفه (تقليل البيانات)
 const MATCH_EMPTY = { roles: [], levels: [], sectors: '', weekly_hours: '', hourly_rate: '' };
+// المكتوب للمقارنة بالمحفوظ: ترتيب الخيارات المختارة ليس تعديلًا
+const snap = (v, journey) => JSON.stringify([journey, Object.keys(v).sort().map((k) => [k, Array.isArray(v[k]) ? [...v[k]].sort() : v[k] ?? ''])]);
 // نموذج الملف: الإضافة والتعديل بالحقول نفسها. خدمتاه من سجله الواحد (expertService): الرحلة بأدوارها، واللجان بعضويتها
-function ExpertForm({ initial, isNew, canWrite, onSaved, onCancel }) {
+function ExpertForm({ initial, isNew, canWrite, onSaved, onCancel, guard }) {
   const { toast, confirm } = useUI();
   const [v, setV] = useState(() => ({ ...EMPTY, ...initial, sectors: (initial?.sectors || []).join('، '), hourly_rate: initial?.hourly_rate ?? '', weekly_hours: initial?.weekly_hours ?? '', years_experience: initial?.years_experience ?? '' }));
   // خدمة الرحلة ظاهرة للجديد ولمن له دور، ومخفية لعضو اللجنة بلا دور حتى تُختار
   const [journey, setJourney] = useState(() => (isNew ? true : !contentOnly(initial)));
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const now = snap(v, journey);
+  const clean = useRef(now);
+  const leave = useLeaveGuard(() => canWrite && now !== clean.current, confirm, 'في ملف الخبير');
+  // ما يبدّل النموذج داخل الصفحة نفسها (تبويب في الشبكة) يسأل بالحارس نفسه
+  useEffect(() => { if (guard) guard.current = leave; return () => { if (guard) guard.current = null; }; }, [guard, leave]);
+  useEffect(() => { setErr(''); }, [now]);
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   // رفع خدمة الرحلة عن خبير له أدوار يمسح حقول المطابقة عند الحفظ ويُخرجه من ترشيحاتها وتكليفاتها، فيُسأل قبله
   const toggleJourney = async (on) => {
@@ -69,8 +79,11 @@ function ExpertForm({ initial, isNew, canWrite, onSaved, onCancel }) {
     setBusy(true);
     const r = await L('admin.expert-save', { ...v, ...(journey ? {} : MATCH_EMPTY), ...(isNew ? {} : { id: initial.id }) });
     setBusy(false);
-    toast(r.success ? (isNew ? (r.invited ? 'أُضيف الخبير وأُرسلت دعوته' : 'أُضيف الخبير') : r.committees_ready === false ? 'حُفظ الملف. عضوية اللجنة تُحفظ بعد تطبيق ترحيلها' : 'حُفظ الملف') : r.message);
-    if (r.success) onSaved(r.expert);
+    if (!r.success) { setErr(r.message); return; }
+    setErr('');
+    clean.current = now;
+    toast(isNew ? (r.invited ? 'أُضيف الخبير وأُرسلت دعوته' : 'أُضيف الخبير') : r.committees_ready === false ? 'حُفظ الملف. عضوية اللجنة تُحفظ بعد تطبيق ترحيلها' : 'حُفظ الملف');
+    onSaved(r.expert);
   };
   return (
     <form className="ex-form" onSubmit={save}>
@@ -87,7 +100,7 @@ function ExpertForm({ initial, isNew, canWrite, onSaved, onCancel }) {
         <label className="of-field"><span className="of-label">نبذة عن الخبرة</span><textarea rows={4} value={v.bio || ''} onChange={set('bio')} maxLength={3000} /></label>
 
         <h3>الخدمة <small className="la-muted">· الأدوار للرحلة، والعضوية للكتاب الأم. يُعتمد بأحدهما أو بهما</small></h3>
-        <label className="ex-tg-line"><input type="checkbox" checked={journey} onChange={(e) => toggleJourney(e.target.checked)} /> يخدم في رحلة المشاركين <small className="la-muted">(يُرشَّح ويُكلَّف بأدواره، ويُطلب منه سطر الموافقة D18)</small></label>
+        <label className="ex-tg-line"><input type="checkbox" checked={journey} onChange={(e) => toggleJourney(e.target.checked)} /> يخدم في رحلة المشاركين <small className="la-muted">(يُرشَّح ويُكلَّف بأدواره، ويوافق على سرية بيانات المشاركين عند أول دخول)</small></label>
         {!isNew && <label className="ex-tg-line"><input type="checkbox" checked={v.clean_download === true} onChange={(e) => setV({ ...v, clean_download: e.target.checked })} data-testid="ex-clean-download" /> تحميل بلا وسم <small className="la-muted">(يحمّل وثائق مشاركيه دون وسم حالتها، ويُسجَّل كل تحميل)</small></label>}
         <span className="of-label">لجان الحوكمة <small className="la-muted">· من يراجع المحتوى والقياس ويعتمده. المصدر الوحيد لعضوية اللجنتين، ويقرأ أعضاؤهما الكتاب الأم</small></span>
         <Toggles value={v.committees || []} options={Object.entries(COMMITTEE_AR)} onChange={(committees) => setV({ ...v, committees })} />
@@ -114,8 +127,9 @@ function ExpertForm({ initial, isNew, canWrite, onSaved, onCancel }) {
         </>}
         <label className="of-field"><span className="of-label">ملاحظة داخلية</span><textarea rows={2} value={v.admin_note || ''} onChange={set('admin_note')} maxLength={2000} /></label>
       </fieldset>
+      <ActionError message={err} />
       {canWrite && <div className="stg-line-acts ex-save"><button className="stg-do" disabled={busy}>{busy ? 'لحظة…' : isNew ? 'إضافة وإرسال الدعوة' : 'حفظ الملف'}</button>
-        {onCancel && <button type="button" className="stg-act quiet" onClick={onCancel}>إلغاء</button>}</div>}
+        {onCancel && <button type="button" className="stg-act quiet" onClick={async () => { if (await leave()) onCancel(); }}>إلغاء</button>}</div>}
     </form>
   );
 }
@@ -123,7 +137,7 @@ function ExpertForm({ initial, isNew, canWrite, onSaved, onCancel }) {
 const money = (n) => `${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })} ريال`;
 
 // سجل الخدمات: من الجلسات المرتبطة بالخبير، ومراجعاته من حسابه في لوحة الإدارة بالبريد نفسه. الرقم كبير واسمه تحته
-const Fact = ({ v, label, note }) => <div><dt>{label}</dt><dd>{v}</dd>{note && <small>{note}</small>}</div>;
+const Fact = ({ v, label, note }) => <div><dt>{label}</dt><dd>{v}</dd>{note && <dd className="note">{note}</dd>}</div>;
 function Service({ s, rate }) {
   if (!s) return null;
   const r = s.reviews || {};
@@ -196,12 +210,18 @@ const serviceAr = (e) => {
   if (s.journey) return 'يخدم في رحلة المشاركين';
   return 'لم تُحدَّد خدمته بعد';
 };
+// من يخدمهم الآن في دفعاته المفتوحة: مستشارًا، أو بطلب خدمة مقبول حين لا يكون مستشارهم
+const servesNow = (list) => (list || []).reduce((n, a) => n + (a.serves || Math.max(0, ...(a.individual || []).map((r) => r.count || 0))), 0);
 const PROFILE_TABS = [['work', 'عمله'], ['file', 'ملفه'], ['log', 'السجل']];
 const Row = ({ k, children }) => <div><dt>{k}</dt><dd>{children}</dd></div>;
 function Profile({ id, canWrite, onBack }) {
   const { toast, confirm } = useUI();
   const [d, setD] = useState(null);
-  const [tab, setTab] = useState('');
+  // القسم المفتوح في العنوان (?view=) كملف الدفعة: التحديث والرابط يفتحانه. وبلا قسم يُختار بحسب حالة الخبير
+  const [tab, setTab] = useState(() => { const v = new URLSearchParams(readQuery()).get('view'); return PROFILE_TABS.some(([k]) => k === v) ? v : ''; });
+  const pickTab = (k) => { setTab(k); writeQuery(`view=${k}`); };
+  // النموذج يُعاد من المحفوظ بعد حفظه وحده: اعتماد أو دعوة أثناء التعديل لا يمحو ما كُتب
+  const [rev, setRev] = useState(0);
   const load = useCallback(async () => setD(await L('admin.expert', { id })), [id]);
   useEffect(() => { load(); }, [load]);
   const back = { label: 'كل الخبراء', onClick: onBack };
@@ -210,11 +230,15 @@ function Profile({ id, canWrite, onBack }) {
   const e = d.expert;
   const move = async (to, label) => {
     if (['suspended', 'rejected'].includes(to) && !(await confirm(`${label}: ${e.full_name}؟`, { danger: true, ok: label }))) return;
+    if (to === 'paused') {
+      const n = servesNow(d.assignments);
+      if (!(await confirm(`إيقاف ${e.full_name} مؤقتًا؟${n ? ` يخدم ${countAr(n, 'مشاركًا واحدًا', 'مشاركَين', 'مشاركين', 'مشاركًا')} الآن.` : ''}`, { danger: true, ok: label, lines: ['لا يُرشَّح لطلب جديد حتى يُعاد تفعيله'] }))) return;
+    }
     const r = await L('admin.expert-set-status', { id: e.id, status: to });
-    toast(r.success ? `${EXPERT_STATUS[to]}` : r.message);
+    toast(r.success ? `${EXPERT_STATUS[to]}` : r.message, !r.success && 'error');
     if (r.success) load();
   };
-  const invite = async () => { const r = await L('admin.expert-invite', { id: e.id }); toast(r.success ? 'أُرسلت الدعوة' : r.message); if (r.success) load(); };
+  const invite = async () => { const r = await L('admin.expert-invite', { id: e.id }); toast(r.success ? 'أُرسلت الدعوة' : r.message, !r.success && 'error'); if (r.success) load(); };
   // الفعل الذهبي ما يُدخله العمل (اعتماد أو إعادة تفعيل)، وما يوقفه رابط هادئ في الرأس
   const moves = canWrite ? NEXT[e.status] || [] : [];
   const main = moves.find(([, , tone]) => tone === 'primary');
@@ -232,7 +256,7 @@ function Profile({ id, canWrite, onBack }) {
           {['applied', 'invited', 'active', 'paused'].includes(e.status) && <button type="button" onClick={invite}>إرسال دعوة</button>}
           {moves.filter((x) => x !== main).map(([to, l]) => <button key={to} type="button" onClick={() => move(to, l)}>{l}</button>)}
         </>}
-        tabs={PROFILE_TABS.map(([key, label]) => ({ key, label }))} on={on} onTab={setTab} tabsLabel="أقسام ملف الخبير" />
+        tabs={PROFILE_TABS.map(([key, label]) => ({ key, label }))} on={on} onTab={pickTab} tabsLabel="أقسام ملف الخبير" />
       <StagePage className="xn-file" sideLabel="بياناته" side={<dl className="stg-dl">
         <Row k="البريد"><bdi dir="ltr">{e.email}</bdi></Row>
         {e.phone && <Row k="الجوال"><bdi dir="ltr">{e.phone}</bdi></Row>}
@@ -252,7 +276,7 @@ function Profile({ id, canWrite, onBack }) {
             </>}
           </>}
           {/* النموذج يبقى مرسومًا ومخفيًا خارج تبويبه، فلا يضيع ما كُتب فيه ولم يُحفظ */}
-          <div hidden={on !== 'file'}><ExpertForm key={e.updated_at} initial={e} canWrite={canWrite} onSaved={load} /></div>
+          <div hidden={on !== 'file'}><ExpertForm key={rev} initial={e} canWrite={canWrite} onSaved={async () => { await load(); setRev((n) => n + 1); }} /></div>
           {on === 'log' && <ul className="stg-tl">{d.activity.length ? d.activity.map((x, i) => <li key={i}><time>{date(x.created_at)}</time><span>{ACT[x.action.replace('expert.', '')] || x.action}<small>{x.actor}</small></span></li>) : <li className="stg-m">لا شيء</li>}</ul>}
         </div>
       </StagePage>
@@ -303,15 +327,15 @@ export default function Experts({ canWrite, expertId, onOpen, onPerson }) {
   const [again, setAgain] = useState(0);
   // رابط إلى طلبات الإسناد يُقرأ قبل شريط القائمة الذي يقرأ العنوان نفسه، وما تركه المدير في القائمة يُحفظ قبل أن يكتب الشريط
   // حالة الرابط فوقه، فيعود إليها
-  const [entry] = useState(() => { const view = decodeState(readQuery(), ['view']).view; return { link: requestLink(view), view: requestView(readQuery()), kept: requestLink(view) ? recallState('experts') : null }; });
-  const [f, setF, clearF, replaceF] = useFilters(['q', 'view', 'role', 'dim', 'level', 'source', 'committee', 'cap', 'sort', 'tab'], {}, { scope: 'experts' });
+  const [entry] = useState(() => { const view = expertId ? '' : decodeState(readQuery(), ['view']).view; return { link: requestLink(view), view: requestView(expertId ? '' : readQuery()), kept: requestLink(view) ? recallState('experts') : null }; });
+  const [f, setF, clearF, replaceF] = useFilters(['q', 'view', 'role', 'dim', 'level', 'source', 'committee', 'cap', 'sort', 'tab'], {}, { scope: 'experts', hold: !!expertId });   // ?view= في ملف الخبير لقسمه، لا للقائمة
   // عرض طلبات الإسناد ليس عرضًا للقائمة: يُستبدل بتبويبه، ويبقى التبويب في الرابط
   useEffect(() => { if (entry.link) replaceF((s) => ({ ...gridAfterBoardLink(s, entry.kept), tab: 'requests' })); }, []); // eslint-disable-line
   const load = useCallback(async () => setD(await L('admin.experts')), []);
   const loadReqs = useCallback(async () => setReqs(await L('admin.expert-requests')), []);
   useEffect(() => { if (!expertId) { load(); loadReqs(); } }, [load, loadReqs, expertId]);
 
-  if (expertId) return <Profile id={expertId} canWrite={canWrite} onBack={() => onOpen(null)} />;
+  if (expertId) return <Profile key={expertId} id={expertId} canWrite={canWrite} onBack={() => onOpen(null)} />;
   return <Network {...{ canWrite, onOpen, onPerson, d, load, reqs, loadReqs, adding, setAdding, f, setF, clearF, replaceF, again, setAgain }} reqView={entry.view} />;
 }
 
@@ -335,8 +359,11 @@ function Network({ canWrite, onOpen, onPerson, d, load, reqs, loadReqs, adding, 
   const rows = useMemo(() => sortRows(match(filt), expertSorts(backlog), f.sort || DEFAULT_SORT[on] || ''), [match, filt, backlog, f.sort, on]);
   const counts = useMemo(() => presetCounts(all, EXPERT_VIEWS), [all]);
   const attention = reqs?.success ? attentionCount(reqs.requests) : null;
-  const pickTab = (t) => { setAdding(null); setF(SIDE_TABS.includes(t) ? { tab: t } : { tab: '', view: t }); };
-  const toList = (patch) => { setAdding(null); setF({ tab: '', view: 'active', ...patch }); };
+  // نموذج «خبير جديد» مفتوح وفيه ما كُتب: يُسأل قبل أن يحل محله تبويب
+  const formGuard = useRef(null);
+  const drop = async () => { if (adding && formGuard.current && !(await formGuard.current())) return false; setAdding(null); return true; };
+  const pickTab = async (t) => { if (!(await drop())) return; setF(SIDE_TABS.includes(t) ? { tab: t } : { tab: '', view: t }); };
+  const toList = async (patch) => { if (!(await drop())) return; setF({ tab: '', view: 'active', ...patch }); };
   const clearList = () => { const { tab, view } = f; clearF(); setF({ tab, view }); };
   const list = !SIDE_TABS.includes(on);
   // البحث في قائمة واحدة، ومن لم يُوجد فيها قد يكون في غيرها: يُقال ويُفتح
@@ -352,7 +379,7 @@ function Network({ canWrite, onOpen, onPerson, d, load, reqs, loadReqs, adding, 
       <StagePage className="xn-pg">
         {adding ? (<>
           <h2>{adding.committees ? `عضو جديد في ${adding.committees.map((k) => COMMITTEE_AR[k]).join(' و')}` : 'خبير جديد'}</h2>
-          <ExpertForm isNew initial={adding} canWrite={canWrite} onCancel={() => setAdding(null)} onSaved={(e) => { setAdding(null); onOpen(e.id); }} />
+          <ExpertForm isNew initial={adding} canWrite={canWrite} guard={formGuard} onCancel={() => setAdding(null)} onSaved={(e) => { setAdding(null); onOpen(e.id); }} />
         </>) : (
           <div role="tabpanel" id={`ex-panel-${on}`} aria-labelledby={`ex-tab-${on}`}>
             {on === 'requests' ? <RequestsBoard canWrite={canWrite} onPerson={onPerson} view={reqView} data={reqs} onReload={loadReqs} />

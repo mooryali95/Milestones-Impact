@@ -404,7 +404,7 @@ test('الإدارة: الرأي الثاني يُسند إلى خبير آخر�
   await expect(box.getByTestId('second-decide-go')).toBeDisabled();
   await box.getByTestId('second-note').fill('أُخذ بالرأي الثاني بعد مراجعة الأدلة');
   await box.getByTestId('second-decide-go').click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'عدّل الدرجات' }).click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-second-decide')).toMatchObject({ decision: 'adjust', note: 'أُخذ بالرأي الثاني بعد مراجعة الأدلة', scores: { k0: 1, k1: 3 } });
   await expect(page.getByTestId('second-decided')).toContainText('عُدّل التقييم');
 });
@@ -453,7 +453,7 @@ test('المستشار: وثيقة بلا بريد راعٍ تُعتمد بقب�
 test('المستشار: بتأييد الراعي مطفأ يعتمد قبوله الوثيقة، بلا خانة سبب ولا لوحة راعٍ', async ({ page }) => {
   const srv = reviewServer({ sponsorEmail: 'khalid@jiha.sa', endorse: false, review: (s, b, capstone) => { s.status = 'approved'; return capstone(); } });
   await openReview(page, srv);
-  await expect(page.getByRole('note')).toContainText('الاعتماد للمستشار أو الخبير وحده');
+  await expect(page.getByRole('note')).toContainText('الاعتماد للمراجع وحده');
   await expect(page.getByLabel(/اعتماد دون تأييد الراعي/)).toHaveCount(0);
   await page.getByRole('button', { name: 'قيّم واعتمد' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('تُعتمد الوثيقة بقبولك ودرجتها');
@@ -603,7 +603,7 @@ test('الإدارة: اعتماد المقبولة المعلقة يعرض ال
   await box.getByTestId('approve-pending-window').click();
   await expect(page.getByRole('alertdialog')).toContainText('تُعتمد 5');
   await expect(page.getByRole('alertdialog')).toContainText('منها 2 ما زالت نافذة التظلم مفتوحة لها');
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'اعتمد 5' }).click();
   await expect(page.getByText('اعتُمدت 5')).toBeVisible();
   expect(calls.some((c) => c.action === 'admin.capstone-approve-pending' && c.dry === false && c.include_appeal_window === true)).toBe(true);
   await expect(page.getByTestId('approve-pending')).toHaveCount(0);

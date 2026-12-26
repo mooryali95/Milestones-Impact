@@ -52,7 +52,7 @@ test('تفتح على ما ينتظر الإدارة، والتبويب يصفّ
   expect(lists(calls)[0]).toMatchObject({ turn: 'mine' });
   await expect(page.locator('.stg-line')).toHaveText('مبادرتان تنتظران قرارك');
   await expect(rows(page)).toHaveCount(2);
-  await tabs(page).getByRole('button', { name: /عند الخبراء/ }).click();
+  await tabs(page).getByRole('button', { name: /عند المراجعين/ }).click();
   await expect(rows(page)).toHaveCount(1);
   expect(lists(calls).at(-1)).toMatchObject({ turn: 'experts' });
   await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('view=experts');

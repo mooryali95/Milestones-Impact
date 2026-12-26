@@ -63,7 +63,7 @@ test('«الخطوة التالية» بطرفه وأحمر حين يتجاوز 
   await expect(page.locator('tr[data-row="p2"] [data-testid="cap-waiting"]')).not.toHaveAttribute('data-over', '1');
   await expect(page.locator('tr[data-row="p3"] [data-testid="cap-waiting"]')).toHaveText('عند المشارك منذ 5 أيام');
   await expect(page.locator('th', { hasText: 'آخر قرار' })).toBeVisible();
-  await expect(page.locator('tr[data-row="p3"] td[data-col="decided"]')).toHaveText(/^المستشار: منى القحطاني · /);
+  await expect(page.locator('tr[data-row="p3"] td[data-col="decided"]')).toHaveText(/^المراجع: منى القحطاني · /);
   // التنبيهات صف منفصل عن المراحل (توحيد الفلاتر)
   await expect(page.getByTestId('cap-flags').locator('.cps-flag', { hasText: 'تجاوز المهلة' })).toBeVisible();
 });

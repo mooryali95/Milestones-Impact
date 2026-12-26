@@ -138,4 +138,16 @@ export function monthOf(events, month) {
   for (const e of events) { const d = riyadhDay(e.at); if (d.slice(0, 7) === month) days.set(d, [...(days.get(d) || []), e]); }
   return [...days].map(([day, list]) => ({ day, list }));
 }
+const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !Number.isNaN(Date.parse(`${d}T00:00:00Z`));
+/** ما يعرضه الرابط (week أول الأسبوع، وday اليوم المختار، وmonth): قيمة لا تُقرأ تُهمل، واليوم وحده يكفي لأسبوعه */
+export function viewOf(q, today) {
+  const p = new URLSearchParams(q);
+  const day = isDay(p.get('day')) ? p.get('day') : null;
+  const month = isDay(`${p.get('month')}-01`) ? p.get('month') : null;
+  const at = day || (isDay(p.get('week')) ? p.get('week') : today);
+  return { shift: Math.round((Date.parse(weekDays(at)[0]) - Date.parse(weekDays(today)[0])) / 6048e5), day: month ? null : day, month };
+}
+/** والعكس: الأسبوع الحالي بلا اختيار لا يكتب شيئًا */
+export const viewQuery = ({ shift = 0, day = null, month = null }, today) => [shift && `week=${weekDays(today, shift)[0]}`, day && `day=${day}`, month && `month=${month}`].filter(Boolean).join('&');
+
 export const monthShift = (month, n) => { const [y, m] = month.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };

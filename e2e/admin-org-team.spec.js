@@ -139,7 +139,7 @@ test('الإزالة تقول ما يُزال معها، وتغيير المست
   await add.getByRole('radio', { name: /^مرشد/ }).check();
   await add.getByRole('button', { name: 'أضف' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('يحل أ. خالد ن. محل د. سارة العلي مستشارًا للدفعة، وتنتقل إليه المراجعات المعلّقة');
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'غيّر المستشار' }).click();
   await expect.poll(() => sent(calls, 'admin.team-add')).toMatchObject({ expert_id: 'g1', role: 'mentor', scope: 'advisor' });
 });
 

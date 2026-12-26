@@ -1532,6 +1532,7 @@ async function sessionMailed(kind: 'invite' | 'cancel', s: any) {
 export async function coachingAdd(a: any, b: Body) {
   const r = must(await db.from('stage_requirements').select('id, kind').eq('id', String(b.requirement_id || '')).maybeSingle());
   if (!r || r.kind !== 'coaching') throw new Fail('اختر متطلب توجيه');
+  if (!b.participant_id) throw new Fail('اختر المشارك');
   const starts = b.starts_at ? new Date(b.starts_at) : new Date();
   if (isNaN(starts.getTime())) throw new Fail('الموعد غير صحيح');
   const status = b.status === 'booked' ? 'booked' : 'attended';

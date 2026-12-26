@@ -1,9 +1,10 @@
 // شريط الفلترة الموحّد: بحث، وعروض سريعة بعدّاداتها، وحقول، ورقائق للفلاتر المفعّلة،
 // وعروض محفوظة باسم. المنطق في filters.js، والحالة في عنوان الصفحة عبر useFilters.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { activeChips, decodeState, deleteView, encodeState, firstNonEmpty, isFiltered, loadViews, ltrDigits, nextSort, PERIODS, recallState, rememberState, saveView, splitPresets, startWith } from './filters.js';
 import { Icon } from './nav-icons.jsx';
 import { pathOf, readQuery, writeQuery } from './route.js';
+import { useUI } from './ui.jsx';
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 
 // معدودات القوائم بصيغها الأربع. ما ليس هنا يبقى كما أرسلته الشاشة (بعضها يرسل المعدود مضبوطًا)
@@ -40,6 +41,23 @@ export function useFilters(keys, initial = {}, { scope = '', defaults = {}, url 
   // الشاشة التالية تصل بسؤالها في العنوان (?new=، ?view=): لا يمحوه خروج هذه، وتمحو ما كتبته على عنوانها وحده
   const home = useRef(pathOf());
   useEffect(() => () => { if (url && pathOf() === home.current) writeQuery(''); }, []); // eslint-disable-line
+  // العنوان تغيّر والشاشة مفتوحة (اسم الصفحة في القائمة، أو رابط، أو رجوع المتصفح): الفلاتر منه، فلا يعرض الرابط غير ما في الشاشة.
+  // كتابتنا نحن (writeQuery) لا تُطلق hashchange. وسؤال فيه ما ليس من الفلاتر (?new=) لصاحبه، فلا يُقرأ هنا
+  const live = useRef(null);
+  useLayoutEffect(() => { live.current = { hold, now: encodeState(isAuto ? { ...state, view: '' } : state) }; });
+  useEffect(() => {
+    if (!url) return undefined;
+    const on = () => {
+      const qs = readQuery();
+      if (live.current.hold || pathOf() !== home.current || [...new URLSearchParams(qs).keys()].some((k) => !keys.includes(k))) return;
+      if (encodeState(decodeState(qs, keys)) === live.current.now) return;
+      const next = startWith(keys, { fromUrl: qs, defaults });
+      setAuto(autoView && next.viewIsAuto ? { from: next.state.view || '', to: null } : null);
+      setState(next.state);
+    };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []); // eslint-disable-line
   const pick = autoView && auto && auto.to === null ? firstNonEmpty(autoView.presets, autoView.counts, auto.from) : null;
   useEffect(() => {
     if (pick === null) return;
@@ -67,6 +85,7 @@ export function SortTh({ k, state, set, children, ...rest }) {
 }
 
 export default function FilterBar({ scope, state, set, clear, replace, fields = [], presets = [], counts = {}, shown, total, noun, placeholder, actions, capped, sorts, collapseZero = false, auto = null, autoNote = '', calm = false, inline = [], known = true, tools = null, quiet = [] }) {
+  const ui = useUI();
   const [views, setViews] = useState(() => loadViews(scope));
   const [more, setMore] = useState(false);
   const [zeroOpen, setZeroOpen] = useState(false);
@@ -96,8 +115,8 @@ export default function FilterBar({ scope, state, set, clear, replace, fields = 
   // «امسح الكل» يختفي بعد المسح، فيعود التركيز إلى البحث (WCAG 2.4.3)
   const clearAll = () => { clear(); requestAnimationFrame(() => searchRef.current?.focus()); };
 
-  const save = () => {
-    const name = window.prompt('اسم العرض المحفوظ', '');
+  const save = async () => {
+    const name = await ui.prompt('اسم العرض المحفوظ', '', { ok: 'احفظ العرض' });
     if (name && name.trim()) setViews(saveView(scope, name.trim().slice(0, 40), state));
   };
 

@@ -69,7 +69,7 @@ test('لماذا لم يصل البريد: الحكم، وسجل العنوان�
   expect(calls.find((c) => c.action === 'admin.mail-trace').email).toBe('S@x.com');
   await page.getByRole('button', { name: 'أنشئ رابط دخول' }).click();
   expect(calls.some((c) => c.action === 'admin.mail-login-link')).toBe(false);
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أنشئ الرابط' }).click();
   await expect(page.getByText('رابط الدخول جاهز')).toBeVisible();
   await expect(page.getByRole('link', { name: 'أرسله بواتساب' })).toHaveAttribute('href', /^https:\/\/wa\.me\/966501234567\?text=/);
   expect(calls.find((c) => c.action === 'admin.mail-login-link')).toMatchObject({ participant_id: 'p1' });
@@ -81,10 +81,10 @@ test('صندوق «لم يُرسل»: النص، وأرسل الآن بعد تأ
   await expect(page.getByRole('link', { name: 'افتحها في بريدي' })).toHaveAttribute('href', /^mailto:/);
   await expect(page.locator('iframe.ml-frame')).toHaveAttribute('sandbox', '');
   await page.getByRole('button', { name: 'أرسل الآن' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أرسل الآن' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.mail-queue-send')).toMatchObject({ id: 'q1' });
   await page.getByRole('button', { name: 'أرسلتها بنفسي' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أغلقها' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.mail-queue-cancel')).toMatchObject({ id: 'q1', manual: true });
 });
 
@@ -144,7 +144,7 @@ test('العناوين المرتدة: من صاحبها وما جرى، و«أ�
   await box.locator('[data-bounced="41"]').getByRole('button', { name: 'أعد المحاولة' }).click();
   await expect(page.getByText('إعادة البريد إلى سارة الأحمد؟')).toBeVisible();
   expect(calls.some((c) => c.action === 'admin.mail-bounce-retry')).toBe(false);
-  await page.getByRole('button', { name: /تأكيد|نعم|متابعة/ }).first().click();
+  await page.getByRole('button', { name: 'أعد البريد', exact: true }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.mail-bounce-retry')?.id).toBe(41);
 });
 

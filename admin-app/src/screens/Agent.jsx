@@ -58,7 +58,7 @@ function StatusSection({ s, reload, writable }) {
     setBusy(true);
     const r = await A('admin.agent-enable', { enabled: on });
     setBusy(false);
-    toast(r.success ? (on ? 'فُعّل المساعد' : 'أُطفئ المساعد') : r.message);
+    toast(r.success ? (on ? 'فُعّل المساعد' : 'أُطفئ المساعد') : r.message, !r.success && 'error');
     reload();
   };
   const k = s.key;

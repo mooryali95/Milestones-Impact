@@ -95,7 +95,7 @@ test('البرامج: حفظ نسخة، المقارنة، الاسترجاع، 
   await page.getByRole('button', { name: 'إغلاق' }).click();
 
   await page.getByRole('button', { name: 'استرجع' }).last().click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'استرجعها' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.program-restore')?.version_id).toBe('v1');
   // المسترجع نسخة أحدث من الاحتياطية، فالدفعات الجديدة تُثبَّت عليه لا على ما تُرجع عنه
   await expect(page.getByText(/استُرجعت النسخة 1 وحُفظت باسم النسخة 4، وحُفظ ما قبلها باسم النسخة 3. الدفعات الجديدة تُثبَّت على 4/)).toBeVisible();
@@ -204,7 +204,7 @@ test('صفحة الدفعة برابطها: جاهزيتها بندًا بندً
   await expect(card.getByRole('link', { name: /أين توقفوا/ })).toHaveAttribute('href', '#/leaders/insight?cohort=c1');
   await expect(card.getByRole('region', { name: 'الجاهزية' })).toContainText(/\d من \d/);
   // نوعها بجملة، والالتحاق تلقائي برابط الجهة، والإعدادات كلها في لوحة واحدة
-  await expect(card.getByRole('region', { name: 'عن الدفعة' })).toContainText('يدخلها تلقائيًا كل من يسجّل برابط الجهة');
+  await expect(card.getByRole('region', { name: 'عن الدفعة' })).toContainText('من يسجّل به يدخل هذه الدفعة تلقائيًا');
   await expect(card.locator('.cohort-setup li', { hasText: 'الالتحاق' })).toContainText('دون أي إلحاق يدوي');
   for (const t of ['الأساسيات', 'الرؤية', 'رحلة البرنامج', 'الشهادة', 'التقييم الختامي', 'الجهة']) await expect(card.locator('.cohort-tile', { hasText: t }).first()).toBeVisible();
   // لا بلاطة «الجدول» ولا نافذته (القرار 23): المواعيد والمدد في تبويب «الرحلة»
@@ -296,7 +296,8 @@ test('معالج الدفعة الجديدة: أربع خطوات، ثم ملف 
   await expect(wiz.locator('.wiz-steps li')).toHaveCount(4);
   // لا انتقال بلا جهة
   await wiz.getByRole('button', { name: 'التالي' }).click();
-  await expect(page.getByRole('status').getByText('اختر الجهة')).toBeVisible();
+  await expect(wiz.getByRole('alert')).toHaveText('اختر الجهة');
+  await expect(wiz.getByRole('combobox', { name: 'الجهة' })).toBeFocused();
   await wiz.getByRole('combobox', { name: 'الجهة' }).selectOption('o1');
   await wiz.getByRole('button', { name: 'التالي' }).click();
   // دفعة الجهة القائمة يُنبَّه إليها

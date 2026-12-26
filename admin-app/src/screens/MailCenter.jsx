@@ -22,7 +22,7 @@ export { MAIL_TABS, mailTab };
 // «يُتوقع إرساله» للمنتظر: الممسَك بميزة مخفية لا موعد له، والمؤرخ الذي يمضي موعده قبل دوره يُترك
 export const etaCell = (m) => (m.state !== 'waiting' ? '·' : m.held ? 'ممسَك حتى تُظهَر ميزته' : m.eta_expires ? `يُترك: يمضي موعده قبل ${etaAr(m.eta)}` : etaAr(m.eta));
 const copy = async (text, toast, ok) => {
-  try { await navigator.clipboard.writeText(text); toast(ok); } catch { toast('تعذّر النسخ: انسخ النص يدويًّا'); }
+  try { await navigator.clipboard.writeText(text); toast(ok); } catch { toast('تعذّر النسخ: انسخ النص يدويًّا', 'error'); }
 };
 const TONE = { sent: '', failed: 'is-bad', blocked: 'is-bad' };
 
@@ -47,11 +47,11 @@ function Trace({ canWrite, isSuper, onPerson }) {
   }, []); // eslint-disable-line
   const who = r?.success ? r.account.participant : null;
   const makeLink = async () => {
-    if (!(await confirm(`إنشاء رابط دخول إلى حساب ${who.full_name}؟ يصلح مرة واحدة ولدقائق، ويُسجَّل باسمك في سجل التدقيق. أرسله لصاحب الحساب وحده.`))) return;
+    if (!(await confirm(`إنشاء رابط دخول إلى حساب ${who.full_name}؟ يصلح مرة واحدة ولدقائق، ويُسجَّل باسمك في سجل التدقيق. أرسله لصاحب الحساب وحده.`, { ok: 'أنشئ الرابط' }))) return;
     setBusy(true);
     const x = await L('admin.mail-login-link', { participant_id: who.id, reason: 'البريد لا يصل' });
     setBusy(false);
-    if (x.success) setLink(x); else toast(x.message);
+    if (x.success) setLink(x); else toast(x.message, 'error');
   };
   const wa = who?.phone && link ? `https://wa.me/${String(who.phone).replace(/[^\d]/g, '').replace(/^0(5\d{8})$/, '966$1')}?text=${encodeURIComponent(`رابط دخولك إلى برنامج القادة (صالح ${link.minutes} دقيقة ولمرة واحدة):\n${link.url}`)}` : null;
   return (
@@ -306,14 +306,14 @@ function Center({ canWrite, isSuper, onPerson, tab, onView }) {
     setBusy(true);
     const r = await L(action, { id, ...extra });
     setBusy(false);
-    toast(r.success ? ok : r.message);
+    toast(r.success ? ok : r.message, !r.success && 'error');
     if (r.success) load();
   };
   const a = {
     canWrite, busy, onPerson,
-    sendNow: async (m) => { if (await confirm(`إرسال «${m.subject}» إلى ${m.to_email} الآن؟ تُحسب من حصة اليوم.`)) act('admin.mail-queue-send', m.id, 'أُرسلت'); },
-    closeIt: async (m) => { if (await confirm(`إغلاق «${m.subject}»؟ لن تُرسل آليًّا بعد الآن. اختر هذا إن أرسلتها بنفسك أو لم تعد لازمة.`)) act('admin.mail-queue-cancel', m.id, 'أُغلقت', { manual: true }); },
-    retry: async (x) => { if (await confirm(x.who?.name ? `إعادة البريد إلى ${x.who.name}؟ تأكد أولًا أن عنوانه صحيح. إن ارتدّت الرسالة التالية يتوقف من جديد.` : 'إعادة البريد إلى هذا العنوان؟ إن ارتدّت الرسالة التالية يتوقف من جديد.')) act('admin.mail-bounce-retry', x.id, 'يصله البريد من الرسالة التالية'); },
+    sendNow: async (m) => { if (await confirm(`إرسال «${m.subject}» إلى ${m.to_email} الآن؟ تُحسب من حصة اليوم.`, { ok: 'أرسل الآن' })) act('admin.mail-queue-send', m.id, 'أُرسلت'); },
+    closeIt: async (m) => { if (await confirm(`إغلاق «${m.subject}»؟ لن تُرسل آليًّا بعد الآن. اختر هذا إن أرسلتها بنفسك أو لم تعد لازمة.`, { ok: 'أغلقها' })) act('admin.mail-queue-cancel', m.id, 'أُغلقت', { manual: true }); },
+    retry: async (x) => { if (await confirm(x.who?.name ? `إعادة البريد إلى ${x.who.name}؟ تأكد أولًا أن عنوانه صحيح. إن ارتدّت الرسالة التالية يتوقف من جديد.` : 'إعادة البريد إلى هذا العنوان؟ إن ارتدّت الرسالة التالية يتوقف من جديد.', { ok: 'أعد البريد' })) act('admin.mail-bounce-retry', x.id, 'يصله البريد من الرسالة التالية'); },
   };
   const ready = d?.success && d.budget;
   const failed = d && !d.success && <p className="la-err" role="alert">{d.message} <button type="button" className="stg-act" onClick={load}>حاول مرة أخرى</button></p>;

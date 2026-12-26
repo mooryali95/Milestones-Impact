@@ -130,7 +130,7 @@ test('فشل تغيير الحالة يعيدها كما كانت', async ({ pag
   const letter = page.getByRole('article', { name: /متواصل 1،/ });
   await letter.getByText('غيّر الحالة').click();
   await letter.getByRole('button', { name: 'تم الرد', exact: true }).click();
-  await expect(page.getByRole('status')).toHaveText('رفض الخادم');
+  await expect(page.getByTestId('toast-error')).toContainText('رفض الخادم');
   await expect(letter.getByRole('button', { name: 'مقروء', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('group', { name: 'الطلبات بحالتها' }).getByRole('button', { name: /بلا رد/ })).toContainText('23');
 });
@@ -155,7 +155,7 @@ test('الإعدادات: الملف والجلسات والمستخدمون، �
   await page.getByRole('alertdialog').getByRole('button', { name: 'إلغاء' }).click();
   expect(calls.some((c) => c.action === 'sessions-revoke-others')).toBe(false);
   await dlg.getByRole('button', { name: 'إنهاء الجلسات الأخرى' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أنهِ الجلسات' }).click();
   await expect(page.locator('.toast[role=status]')).toContainText('أُنهيت الجلسات');   // رسالة الإشعار نفسها: مكتب اليوم خلف النافذة فيه سطور حال أخرى
   await page.keyboard.press('Escape');
   await expect(dlg).toBeHidden();

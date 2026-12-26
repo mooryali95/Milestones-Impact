@@ -36,8 +36,8 @@ describe('التحديد يصل زر Excel', () => {
     const picks = host.querySelectorAll('[data-testid="bulk-pick"]');
     await act(async () => { picks[0].click(); });
     await act(async () => { picks[2].click(); });
-    const btn = [...host.querySelectorAll('button')].find((b) => b.textContent.startsWith('تصدير هذه الصفحة'));
-    expect(btn.textContent).toBe('تصدير هذه الصفحة (2 محدد)');
+    const btn = [...host.querySelectorAll('button')].find((b) => b.textContent.startsWith('تنزيل هذه الصفحة'));
+    expect(btn.textContent).toBe('تنزيل هذه الصفحة (2 محدد)');
     await act(async () => btn.click());
     const radios = [...document.querySelectorAll('.exp-set label')].map((l) => l.textContent);
     expect(radios[0]).toContain('(2)');
@@ -49,8 +49,8 @@ describe('التحديد يصل زر Excel', () => {
     await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
     await flush();
     await act(async () => host.querySelector('[data-testid="bulk-select-all"]').click());
-    const btn = [...host.querySelectorAll('button')].find((b) => b.textContent.startsWith('تصدير كل النتائج المحددة'));
-    expect(btn.textContent).toBe('تصدير كل النتائج المحددة (120)');
+    const btn = [...host.querySelectorAll('button')].find((b) => b.textContent.startsWith('تنزيل كل النتائج المحددة'));
+    expect(btn.textContent).toBe('تنزيل كل النتائج المحددة (120)');
     // لا زرين للفعل نفسه: «تنزيل كل النتائج» يختفي ما دامت كل النتائج محددة
     expect(host.querySelector('[data-testid="export-all"]')).toBeNull();
     await act(async () => btn.click());

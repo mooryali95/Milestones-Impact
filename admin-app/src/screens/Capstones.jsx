@@ -135,7 +135,7 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
     const r = await write('admin.review-submission', { id: x.sub_id, status: 'reviewed', ...body },
       body.mark_read ? (cur) => patchSection(cur, x.sub_id, { reviewed_at: new Date().toISOString() }) : null).catch((e) => ({ success: false, message: e?.message }));
     setBusy(false);
-    if (!r.success) { toast(r.message); return false; }
+    if (!r.success) { toast(r.message, 'error'); return false; }
     toast(done); setEdit(null);
     return true;
   };
@@ -161,7 +161,7 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
     setBusy(true);
     const r = await write('admin.chapter-note-state', { note_id: root.id, state }).catch((e) => ({ success: false, message: e?.message }));
     setBusy(false);
-    if (!r.success) { toast(r.message); return false; }
+    if (!r.success) { toast(r.message, 'error'); return false; }
     return true;
   };
   const follow = { canWrite, busy, edit, text, setText, setEdit, markRead, saveNote, deleteNote, replyNote, threadState };
@@ -325,6 +325,9 @@ function ChapterThread({ x, f, can }) {
   );
 }
 
+// مقاسات الوثيقة للورق (7.5 إلى 9 نقاط)، فعلى الشاشة لا ينزل خط عن 14px (10.5 نقطة). نمط الطباعة لا يُمس
+export const screenType = (css) => String(css || '').replace(/(font(?:-size)?:[^;{}]*?)(\d+(?:\.\d+)?)pt/g, (m, a, n) => (Number(n) < 10.5 ? `${a}10.5pt` : m));
+
 // قارئ الفصل (المرحلة 4): إجابات الفصل بعارض ملف العمل الكامل نفسه (chapterHtml في brand/capstone.js) داخل إطار معزول
 // بلا نصوص برمجية، فلا يتسرب نمط الوثيقة إلى اللوحة. السابق والتالي بترتيب الوثيقة، و«التالي غير المقروء» يلتف،
 // ومفاتيح الطابور نفسها (navKey) والقارئ مفتوح يُسكت طابور المبادرات (data-qbusy). على الهاتف لوح بعرض الشاشة
@@ -339,7 +342,7 @@ function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, partici
   useEffect(() => {
     let live = true;
     setHtml(null); setFailed(false);
-    import('../../../src/lib/brand/capstone.js').then((B) => { if (live) setHtml({ body: B.chapterHtml(doc, x.key, { empties: !x.draft_hidden }), style: B.STYLE }); }).catch((e) => { console.error(e); if (live) setFailed(true); });
+    import('../../../src/lib/brand/capstone.js').then((B) => { if (live) setHtml({ body: B.chapterHtml(doc, x.key, { empties: !x.draft_hidden }), style: screenType(B.STYLE) }); }).catch((e) => { console.error(e); if (live) setFailed(true); });
     return () => { live = false; };
   }, [doc, x.key]);
   useEffect(() => {
@@ -371,7 +374,7 @@ function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, partici
   // المسودة تُعرض للقراءة وحدها بشريط ظاهر (المرحلة ب): الإدارة ترى ما كتبه المشارك ولو لم يُرسله. ما لم يبدأ وحده فارغ
   const draft = chapterPhase(x) === 'draft';
   const empty = !x.status;
-  const src = html?.body ? `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">${html.style}<style>html,body{max-width:100%}body{margin:0;padding:.75rem;background:white;overflow-x:auto}table{display:block;max-width:100%;overflow-x:auto}</style></head><body>${html.body}</body></html>` : '';
+  const src = html?.body ? `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="/fonts/fonts.css">${html.style}<style>html,body{max-width:100%}body{margin:0;padding:.75rem;background:white;overflow-x:auto;font-family:"Noto Kufi Arabic","Noto Sans",system-ui,sans-serif;font-size:10.5pt;line-height:1.7}small{font-size:10.5pt}table{display:block;max-width:100%;overflow-x:auto}</style></head><body>${html.body}</body></html>` : '';
   return (
     <section id="xsp-reader" className={`la-card xsp-reader${phone ? ' phone' : ''}`} data-testid="chapter-reader" data-reading={x.key} data-qbusy="" aria-labelledby="xsp-reader-h">
       <div className="la-row between xsp-reader-head">
@@ -466,7 +469,7 @@ const SPONSOR = SPONSOR_STATE_AR;
 export async function openDoc(doc, toast, kind = 'working', onBlocked = null, options = { annex: true }, pdf = null, win = window.open('', '_blank')) {
   const [{ writeDocument }, { renderInitiative }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/institutional.js')]);
   const r = renderInitiative(doc, kind, options);
-  if (r.blocked) { win?.close(); if (onBlocked) onBlocked(r.missing); else toast(r.message); return false; }
+  if (r.blocked) { win?.close(); if (onBlocked) onBlocked(r.missing); else toast(r.message, 'error'); return false; }
   // pdf: تذكرة admin.capstone المربوطة ببصمة الوثيقة، فيأخذ «تحميل PDF» في نافذتها المسار المتجهي
   if (!writeDocument(win, r.meta, r.body, pdf ? { pdf: async () => pdf } : {})) { toast('اسمح بالنوافذ المنبثقة لعرض الوثيقة'); return false; }
   return true;
@@ -573,7 +576,7 @@ export function FinalDocExport({ participantId, approved = false, qr = null, can
     onStart?.();
     try {
       const r = await L('admin.doc-export', { participant_id: participantId, preset, options, clean: canWrite && clean });
-      if (!r.success) { win?.close(); setBusy(''); prog.fail(r.message); return toast(r.message); }
+      if (!r.success) { win?.close(); setBusy(''); prog.fail(r.message); return toast(r.message, 'error'); }
       const [{ finalDocument }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
       const asClean = canWrite && clean;
       const out = stampByStage(finalDocument(r.doc, asClean ? { ...options, qr: false } : options), r.stage, { clean: asClean });
@@ -592,7 +595,7 @@ export function FinalDocExport({ participantId, approved = false, qr = null, can
   };
   return (
     <span className={`cps-export${inline ? ' cps-export-inline' : ''}`} ref={wrap}>
-      <button type="button" ref={trigger} className="btn-sm primary" aria-expanded={open} onClick={() => setOpen((x) => !x)} data-testid="final-export-toggle">تحميل الوثيقة النهائية PDF</button>
+      <button type="button" ref={trigger} className="btn-sm primary" aria-expanded={open} onClick={() => setOpen((x) => !x)} data-testid="final-export-toggle">تنزيل الوثيقة النهائية PDF</button>
       {open && (
         <div ref={panel} className={inline ? 'cps-export-panel cps-export-panel-inline' : 'la-card cps-export-panel'} role="group" data-testid="final-export-panel" onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); close(); } }} aria-label="خيارات الوثيقة النهائية">
           <div className="la-row" role="radiogroup" aria-label="النسخة">
@@ -609,7 +612,7 @@ export function FinalDocExport({ participantId, approved = false, qr = null, can
           {options && reason && <p className="la-muted small" id={`cps-qr-why-${participantId}`}>{DOC_QR_EXPORT_AR[reason]}</p>}
           {options && <p className="la-muted small" aria-live="polite">{mod.exportSummary(options, { approved, available })}</p>}
           <div className="la-row">
-            <button type="button" className="btn-sm primary" disabled={!options || !!busy} onClick={download} data-testid="final-export-go">{busy || 'تحميل'}</button>
+            <button type="button" className="btn-sm primary" disabled={!options || !!busy} onClick={download} data-testid="final-export-go">{busy || 'تنزيل'}</button>
             <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={close}>إلغاء</button>
           </div>
         </div>
@@ -640,7 +643,7 @@ export function OpenChangeRequest({ r }) {
   if (!r) return null;
   return (
     <section className="la-card" aria-label={CHANGE_REQUEST_AR.staffOpen} data-testid="open-change-request">
-      <h3>{CHANGE_REQUEST_AR.staffOpen} <small className="la-muted">· {r.source === 'admin' ? 'من الإدارة' : 'من الخبير'}{r.by ? ` · ${r.by}` : ''}{r.at ? ` · ${date(r.at)}` : ''}</small></h3>
+      <h3>{CHANGE_REQUEST_AR.staffOpen} <small className="la-muted">· {r.source === 'admin' ? 'من الإدارة' : 'من المراجع'}{r.by ? ` · ${r.by}` : ''}{r.at ? ` · ${date(r.at)}` : ''}</small></h3>
       <div className="la-row">
         <span className="la-chip">{r.scope === 'whole' ? CHANGE_REQUEST_AR.whole : CHANGE_REQUEST_AR.chapters}</span>
         <span className={`la-chip${r.overdue ? ' warn' : ''}`}>{CHANGE_REQUEST_AR.due}: {dateOnly(r.due_date)}{r.overdue ? ` · ${CHANGE_REQUEST_AR.overdue}` : ''}</span>
@@ -657,6 +660,7 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
   const { toast, confirm } = useUI();
   const c = d.capstone;
   const [waive, setWaive] = useState('');
+  const [unsent, setUnsent] = useState(''); // سبب آخر إرسال لم يصل: سطر ثابت فوق الزر حتى تنجح المحاولة
   // نوع الإعادة من الخادم (returnKind): جولة ما بعد إعادة الراعي لا تُحسب، وبعد الاستنفاد إعادة استثنائية بسبب مكتوب
   // تعذّر التحقق من جولة الراعي (return_kind_unknown): لا يُفترض الاستنفاد، والخادم يحسم النوع عند الإعادة
   const kind = d.return_kind || (d.return_kind_unknown ? 'unknown' : ((c.revisions || 0) < d.max_revisions ? 'counted' : 'exhausted'));
@@ -671,16 +675,16 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
   // أي خطأ يعيد تحميل الوثيقة، فلا تبقى الشاشة على حالة تغيّرت على الخادم. ومنه 409 stale: قرر غيرك للتو، فتظهر رسالة الخادم ثم القرار القائم.
   // المسودة في الجلسة تبقى، فإعادة التحميل لا تمحو ما كتبته
   return (
-      <DecisionForm role="admin" view={(x) => <DecisionStage {...x} />} pid={d.participant_id} rubric={d.rubric} priority={d.priority || null} ai={d.ai} round={round}
+      <DecisionForm role="admin" view={(x) => <DecisionStage {...x} unsent={unsent} />} pid={d.participant_id} rubric={d.rubric} priority={d.priority || null} ai={d.ai} round={round}
         changeRequest={d.change_request?.enabled === true ? d.change_request : null} endorse={endorse} ui={DECISION_UI_ADMIN} confirm={confirm} inlineErrors={false}
         initial={{ scores: c.scores || {}, notes: c.notes || {}, note: c.review_note || '' }} disabled={!canWrite} hasNext={hasNext}
         weightNote={d.priority ? `أبعاد ${DIM[d.priority]} وزنها ×${PRIORITY_WEIGHT}.` : 'المستويات الثلاثة متساوية، فكل الأبعاد بوزن واحد.'}
         acceptAsk={acceptAskAr({ endorse, noSponsor, waive: why })}
         acceptLabel={!endorse ? DECISION_FORM_AR.acceptAdmin : noSponsor ? DECISION_FORM_AR.acceptAdminNoSponsor : why ? DECISION_FORM_AR.acceptAdmin : DECISION_FORM_AR.acceptAdminEndorse}
         acceptBody={{ waive_sponsor: why }} acceptBlocked={waiveShort ? 'اكتب سبب الاعتماد دون تأييد (عشرة أحرف على الأقل)' : null}
-        submit={(body) => L('admin.capstone-review', { participant_id: d.participant_id, ...body })}
+        submit={(body) => { setUnsent(''); return L('admin.capstone-review', { participant_id: d.participant_id, ...body }); }}
         onStale={(m) => { toast(m); onFailed(); }}
-        onFailed={(r) => { toast(r?.message); onFailed(); }}
+        onFailed={(r) => { setUnsent(r?.message || 'انقطع الاتصال'); onFailed(r); }}
         onDone={(r, o) => {
           toast(r.warning || (o.decision === 'request' ? CHANGE_REQUEST_AR.sent : o.decision === 'return' ? 'أُعيدت للمشارك' : r.capstone?.status === 'accepted' && !endorse ? 'قُيّمت الوثيقة، وتُعتمد بعد مهلة إعادة التقديم' : why || noSponsor ? 'اعتُمدت الوثيقة' : 'قُبلت وأُرسل طلب التأييد'));
           onSaved(r, o.andNext);   // تحديث العدّادات من L نفسه (CHANGES_PENDING)، وandNext: فتح التالية في الطابور (المرحلة 2)
@@ -692,7 +696,7 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
           {endorse && !!d.sponsor_warnings?.length && <p className="la-muted small" role="note">تنبيه عن بريد الراعي (لا يمنع القبول): {d.sponsor_warnings.join('، ')}. تأكد أنه صاحب قرار يعرف المبادرة قبل أن يُدعى.</p>}
         </>}
         acceptExtra={<>
-          {!endorse && <p className="stg-note" role="note">قبولك يعتمد الوثيقة بدرجتها، فالاعتماد للمستشار أو الخبير وحده.</p>}
+          {!endorse && <p className="stg-note" role="note">قبولك يعتمد الوثيقة بدرجتها، فالاعتماد للمراجع وحده.</p>}
           {endorse && noSponsor && <p className="stg-note" role="note">لا راعٍ فعلي في بطاقة المبادرة (الراعي توضيح لدوره، والمبادرة قد تكون افتراضية)، فقبولك يعتمد الوثيقة مباشرة.</p>}
           {!noSponsor && <label className="cps-note">اعتماد دون تأييد الراعي (اختياري، بسبب مكتوب)<input value={waive} placeholder="مثال: الراعي في إجازة طويلة، والجهة أكدت الرعاية بخطاب" onChange={(e) => setWaive(e.target.value)} /></label>}
         </>} />
@@ -714,7 +718,7 @@ export function PassPanel({ d, canWrite, onSaved }) {
     setBusy(true);
     const r = await L('admin.capstone-appeal', { participant_id: d.participant_id, decision: mode, note, ...(mode === 'rescore' ? { scores } : {}) });
     setBusy(false);
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast('سُجل قرار التظلم وأُبلغ المشارك');
     onSaved(r);
   };
@@ -767,13 +771,13 @@ export function SecondOpinionPanel({ d, canWrite, onSaved }) {
     setBusy(action);
     const r = await L(action, { participant_id: d.participant_id, ...body });
     setBusy('');
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast(ok);
     if (whole) { setLocal(null); onSaved(r); } else setLocal(r.second || null);
   };
   const fromSecond = () => setScores({ ...(d.capstone?.scores || {}), ...(s.opinion?.scores || {}) });
   const decide = async () => {
-    if (!(await confirm(mode === 'adjust' ? 'تُعدَّل درجات الوثيقة بما اخترت، ثم تُعتمد ما لم يبقَ سبب إبقاء آخر. متابعة؟' : 'يُثبَّت تقييم المراجع الأول، ثم تُعتمد الوثيقة ما لم يبقَ سبب إبقاء آخر. متابعة؟'))) return;
+    if (!(await confirm(mode === 'adjust' ? 'تُعدَّل درجات الوثيقة بما اخترت، ثم تُعتمد ما لم يبقَ سبب إبقاء آخر. متابعة؟' : 'يُثبَّت تقييم المراجع الأول، ثم تُعتمد الوثيقة ما لم يبقَ سبب إبقاء آخر. متابعة؟', { ok: mode === 'adjust' ? 'عدّل الدرجات' : 'ثبّت القرار' }))) return;
     call('admin.capstone-second-decide', { decision: mode, note, ...(mode === 'adjust' ? { scores } : {}) }, SECOND_AR.decided, true);
   };
   const lvl = (n) => (n ? RUBRIC_LEVEL_NAMES_AR[n - 1] : SECOND_AR.calNone);
@@ -842,7 +846,7 @@ export function QrDecision({ id, q, canWrite, onSaved }) {
     setBusy(true);
     const r = await L('admin.capstone-options', { participant_id: id, qr: choice, reason: reason.trim() });
     setBusy(false);
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast(DOC_QR_AR.saved);
     onSaved(r);
   };
@@ -873,12 +877,12 @@ function Sponsor({ d, canWrite, onSaved, onFailed }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState('');
   const act = async (kind) => {
-    if (kind === 'waive' && !(await confirm('تُعتمد الوثيقة نهائيًا دون تأييد الراعي باسم الإدارة: تُمنح نقاط الاعتماد ويُبلَّغ المشارك، ولا تراجع عن ذلك. متابعة؟', { lines: [`السبب: ${reason.trim()}`] }))) return;
+    if (kind === 'waive' && !(await confirm('تُعتمد الوثيقة نهائيًا دون تأييد الراعي باسم الإدارة: تُمنح نقاط الاعتماد ويُبلَّغ المشارك، ولا تراجع عن ذلك. متابعة؟', { lines: [`السبب: ${reason.trim()}`], ok: 'اعتمد دون تأييد' }))) return;
     setBusy(kind);
     const r = await L('admin.capstone-sponsor', kind === 'waive' ? { participant_id: d.participant_id, waive: reason } : { participant_id: d.participant_id });
     setBusy('');
     // قرر غيرك للتو (409 stale): رسالة الخادم ثم إعادة تحميل الوثيقة لترى القرار القائم
-    if (!r.success) { toast(r.message); if (r.code === 'stale') onFailed?.(); return; }
+    if (!r.success) { toast(r.message, 'error'); if (r.code === 'stale') onFailed?.(); return; }
     toast(kind === 'waive' ? 'اعتُمدت الوثيقة' : 'أُعيد إرسال الدعوة');
     onSaved(r);
   };
@@ -930,7 +934,7 @@ export function DocJourney({ id, canWrite, hidden = [] }) {
     setBusy('load');
     const r = await L('admin.capstone-journey', { participant_id: id, ...(p || {}) });
     setBusy('');
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     take(r);
   };
   useEffect(() => { load(); }, [id]);
@@ -943,14 +947,14 @@ export function DocJourney({ id, canWrite, hidden = [] }) {
     setBusy(`doc:${vid}`);
     const r = await L('admin.capstone-saved-doc', { participant_id: id, version_id: vid });
     setBusy('');
-    if (!r.success) { win.close(); return toast(r.message); }
+    if (!r.success) { win.close(); return toast(r.message, 'error'); }
     await openDoc(r.doc, toast, 'working', null, { annex: false, appendix: false }, r.pdf, win);
   };
   const act = async (action, body, ok) => {
     setBusy(action);
     const r = await L(action, { participant_id: id, ...body });
     setBusy('');
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast(ok);
     // المسيرة الكاملة (أحداث البطاقة وعدد التعديلات) من admin.capstone-journey وحده، فتُعاد قراءتها بعد كل إجراء
     if (r.compare !== undefined) take({ ...d, ...r }); else load();
@@ -1043,7 +1047,7 @@ export function DocJourney({ id, canWrite, hidden = [] }) {
 // الإدارة تملك القرار في كل حال بسبب إلزامي يُنسب إليها. الدرجة لا تتغير بالقبول، والشهادة لا تُعاد تلقائيًا
 // طلب تعديل البطاقة المعتمدة (طلبات إعادة الفتح، المرحلة ب): الإدارة ترى المعلّق وتتجاوز قرار الخبير بسبب مكتوب.
 // لا يظهر شيء ما لم يكن طلب معلّق، فلا يتغير شكل الصفحة لغيره
-function CardReopenAdmin({ pid, canWrite, onSaved }) {
+export function CardReopenAdmin({ pid, canWrite, onSaved }) {
   const { toast } = useUI();
   const [d, setD] = useState(null);
   const [reason, setReason] = useState('');
@@ -1056,7 +1060,7 @@ function CardReopenAdmin({ pid, canWrite, onSaved }) {
     setBusy(decision);
     const r = await L('admin.card-reopen', { participant_id: pid, decision, reason, note });
     setBusy('');
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast(r.message);
     setD(null);
     onSaved?.();
@@ -1089,7 +1093,7 @@ function CoreUpdate({ d, canWrite, onSaved }) {
     setBusy(decision);
     const r = await L('admin.capstone-update', { participant_id: d.participant_id, decision, reason, note });
     setBusy('');
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast(decision === 'accept' ? 'اعتُمد التحديث ببصمة جديدة.' : 'بقيت المعتمدة كما هي، وعادت فصول المشارك إلى نصها المعتمد.');
     onSaved(r);
   };
@@ -1145,9 +1149,9 @@ function InitiativeExport({ id, d, canWrite }) {
   const targets = { initiative: { id, name: m.initiative || m.participant?.name || '', row }, ...(m.org?.id ? { organization: { id: m.org.id, name: m.org.name || '' } } : {}) };
   return (
     <>
-      <button type="button" className="btn-sm ghost" onClick={() => setOpen(true)}>تصدير المبادرات</button>
+      <button type="button" className="btn-sm ghost" onClick={() => setOpen(true)}>تنزيل المبادرات</button>
       {/* النافذة في body: لا تحبسها القائمة المنسدلة ولا تمريرها، وتبقى إن أُغلقت القائمة */}
-      {open && createPortal(<UnifiedExport start="initiative" canWrite={canWrite} targets={targets} onClose={() => setOpen(false)} />, document.body)}
+      {open && createPortal(<UnifiedExport verb="تنزيل" start="initiative" canWrite={canWrite} targets={targets} onClose={() => setOpen(false)} />, document.body)}
     </>
   );
 }
@@ -1214,7 +1218,8 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   // load بعد حفظ أو تعذّر: من الخادم دائمًا بعد إسقاط المحفوظ
   // رقم كل دمج جزئي: رد جلب بدأ قبل دمج لاحق قديم، فلا يكتب فوق الحالة المدموجة أو المتفائلة
   const applySeq = useRef(0);
-  const load = useCallback(() => { capWritten(id); const s = applySeq.current; return fetchCap(id, { force: true }).then((r) => { if (s === applySeq.current) setDRaw(withId(r, id)); }); }, [id]);
+  // keep: بعد قرار لم يصل، فتعذّر التجديد أيضًا لا يغلق ما كتبه المراجع
+  const load = useCallback((o) => { capWritten(id); const s = applySeq.current; return fetchCap(id, { force: true }).then((r) => { if (s === applySeq.current && !(o?.keep && !r?.success && dRef.current?.success)) setDRaw(withId(r, id)); return r; }); }, [id]);
   // المرحلة د: دمج الجزء المتأثر وحده في النسخة المعروضة والمحفوظة، بلا إعادة جلب ولا إعادة تركيب (فلا يضيع التركيز ولا التمرير).
   // القائمة تبقى محفوظة معلَّمة قديمة: تظهر فورًا عند العودة ثم تُحدَّث من الخادم
   const dRef = useRef(d);
@@ -1290,16 +1295,18 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   const said = ctxKey == null ? '' : queue.pos ? `${queue.pos.index} من ${queue.pos.total}` : queue.loading ? 'جارٍ تحميل القائمة للتنقل' : queue.failed ? 'تعذّر تحميل القائمة' : queue.left ? 'المبادرة ليست ضمن القائمة' : '';
   useEffect(() => { onAnnounce?.(said); }, [said, onAnnounce]);
   const nav = <QueueNav pos={queue.pos} onBack={onBack} onNav={go} skin={CAP_NAV} allLabel="المبادرات" backLabel="المبادرات" aria="التنقل بين مبادرات القائمة"
-    outside={ctxKey == null ? 'للتنقل بينها افتحها من القائمة' : queue.loading ? 'جارٍ تحميل القائمة' : queue.failed ? 'تعذّر تحميل القائمة' : ''} />;
+    outside={ctxKey == null ? '' : queue.loading ? 'جارٍ تحميل القائمة' : queue.failed ? 'تعذّر تحميل القائمة' : ''} />;
   if (!d) return <Stage id="cap-name" className="psn cpd" low busy title="المبادرات" nav={nav} say="لحظة…" />;
-  if (!d.success) return <><Stage id="cap-name" className="psn cpd" low title="المبادرات" nav={nav} say="تعذّر فتح المبادرة" /><div className="stg-pg"><div className="la-err" role="alert">{d.message}</div></div></>;
+  if (!d.success) return <><Stage id="cap-name" className="psn cpd" low title="المبادرات" nav={nav} say="تعذّر فتح المبادرة" /><div className="stg-pg"><LoadError message={d.message} onRetry={() => { setDRaw(null); load(); }} /></div></>;
   const m = d.doc.meta;
   const c = d.capstone;
   // ملف العمل الكامل من قائمة التنزيل و«اقرأ الوثيقة كاملة» في «الفصول»: نداء واحد فلا يختلفان
   const openWorking = () => openTracked(DL_LABEL_AR.working, (win) => openDoc(d.doc, toast, 'working', null, undefined, d.pdf, win));
   const openStep = (d.path || []).find((x) => x.key === step) || null;
   const closeStep = () => { const k = openStep?.key; setStep(null); requestAnimationFrame(() => document.getElementById(`ist-step-${k}`)?.focus()); };
-  const review = c.status === 'submitted' && <Review d={d} canWrite={canWrite} hasNext={!!queue.pos?.next} onSaved={(r, andNext) => { setD({ ...r, participant_id: id }); decided(andNext); }} onFailed={load} />;
+  // حالة تغيرت على الخادم رغم الخطأ تطوي نموذج القرار ومعه سطره، فتبقى رسالته في التنبيه
+  const reviewFailed = async (r) => { const x = await load({ keep: !!r }); if (r && x?.success && x.capstone?.status !== 'submitted') toast(r.message, 'error'); };
+  const review = c.status === 'submitted' && <Review d={d} canWrite={canWrite} hasNext={!!queue.pos?.next} onSaved={(r, andNext) => { setD({ ...r, participant_id: id }); decided(andNext); }} onFailed={reviewFailed} />;
   const panel = (key, children) => <div role="tabpanel" id={`cap-panel-${key}`} aria-labelledby={`cap-tab-${key}`} hidden={tab !== key} data-testid={`cap-${key}`}>{children}</div>;
   const strip = queue.left || openStep || blocked;
   return (<>
@@ -1404,7 +1411,7 @@ function CheckList({ d, near }) {
         <h2 id="cap-near-h">أجوبة قريبة من المثال المحلول <small>{near.length}</small></h2>
         <p className="stg-m">تطابق جواب المثال في أغلب كلماتها. اسأل المشارك عن واقع مبادرته فيها قبل التقييم.</p>
         <ul className="cpd-checks">{by.map(([ch, xs]) => (
-          <li key={ch}><b>{ch}</b><small>{xs.map((x, i) => <span key={x.field}>{i > 0 && '، '}{x.key ? <button type="button" className="la-link gap-jump" data-testid="near-field-jump" data-section={x.key} data-field={x.field} onClick={() => openDocAt({ section: x.key, field: x.field })}>{x.field}</button> : x.field}</span>)}، من مثال {xs[0].sector}</small></li>
+          <li key={ch}><b>{ch}</b><small>{xs.map((x, i) => <span key={x.field} className="cpd-near">{i > 0 && <span className="cpd-sep">، </span>}{x.key ? <button type="button" className="la-link gap-jump" data-testid="near-field-jump" data-section={x.key} data-field={x.field} onClick={() => openDocAt({ section: x.key, field: x.field })}>{x.field}</button> : x.field}</span>)}<span className="cpd-sep">، </span>من مثال {xs[0].sector}</small></li>
         ))}</ul>
       </section>
     )}
@@ -1431,7 +1438,7 @@ function FinalScore({ d }) {
     <section className="stg-sec cpd-final" aria-labelledby="cap-final-h">
       <h2 id="cap-final-h">التقييم الختامي {lead?.partial && <small className="cps-partial" title={lead.partial_note || undefined} data-testid="final-partial">{METRIC_TIP_AR.partial}</small>}</h2>
       {fv.mode === 'hidden' ? <p className="stg-m" data-testid="final-hidden">{METRIC_TIP_AR.hidden}</p>
-        : fv.mode === 'missing' ? <p className="stg-m" data-testid="final-missing"><Missing reason={CAP_MISSING.lead} /></p>
+        : fv.mode === 'missing' ? <p className="stg-m" data-testid="final-missing">لم يُحسب بعد، يُحسب بعد أول قياس</p>
         : fv.mode === 'pending' ? <><p className="stg-m" data-testid="final-pending">{FINAL_VIEW_AR.pending}</p>{how()}</> : <>
           <p className="cpd-big">{lead?.score ?? <Missing reason={CAP_MISSING.lead} />} <small>من 100</small></p>
           <div className="cps-final-bar" role="img" data-testid="final-bar" aria-label={fv.segments.map((x) => `${x.label} ${fmtPct(x.weight)}: ${x.value ?? FINAL_VIEW_AR.unmeasured}`).join('، ')}>
@@ -1573,7 +1580,7 @@ function RowDocActions({ id, name, status }) {
     setBusy('view');
     const r = await L('admin.capstone', { participant_id: id });
     setBusy('');
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     openDoc(r.doc, toast, 'working', null, { annex: true }, r.pdf);
   };
   const get = async (k, clean) => {
@@ -1585,7 +1592,7 @@ function RowDocActions({ id, name, status }) {
     let why = null;
     try {
       const r = await L('admin.doc-export', { participant_id: id, preset: k.preset, options: k.options, clean });
-      if (!r.success) { win?.close(); setBusy(''); prog.fail(r.message); return toast(r.message); }
+      if (!r.success) { win?.close(); setBusy(''); prog.fail(r.message); return toast(r.message, 'error'); }
       const [{ finalDocument, renderInitiative }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
       const body = k.kind === 'working' ? renderInitiative(r.doc, 'working', k.options) : finalDocument(r.doc, k.options);
       const out = stampByStage(body, r.stage, { clean });
@@ -1640,7 +1647,7 @@ function RowDocActions({ id, name, status }) {
   // الجوال: لوح سفلي بستارة في body، فلا يقصّه الجدول المتمرر ولا عمود الوثيقة اللاصق
   const sheet = open && typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches;
   const list = open && (
-    <div ref={menu} className="cps-dl-menu" role="menu" aria-label={`خيارات تحميل وثيقة ${name}`} onKeyDown={nav} data-testid="row-dl-menu" style={sheet ? undefined : at || { position: 'fixed', visibility: 'hidden' }}>
+    <div ref={menu} className="cps-dl-menu" role="menu" aria-label={`خيارات تنزيل وثيقة ${name}`} onKeyDown={nav} data-testid="row-dl-menu" style={sheet ? undefined : at || { position: 'fixed', visibility: 'hidden' }}>
       <p className="cps-dl-state">الحالة الآن: <CapChip status={status} /></p>
       {ROW_DL_KINDS.map((k) => (
         <div key={k.kind} role="group" aria-label={k.label} className="cps-dl-group">
@@ -1657,8 +1664,8 @@ function RowDocActions({ id, name, status }) {
   return (
     <span className="cps-rowdoc" ref={wrap} onClick={stop} onKeyDown={stop} role="group" aria-label={`وثيقة ${name}`}>
       <button type="button" className="cps-rowdoc-btn" disabled={!!busy} onClick={show} aria-label={`عرض وثيقة ${name}`} data-testid="row-view">{busy === 'view' ? 'لحظة…' : 'عرض'}</button>
-      <button type="button" ref={trigger} className="cps-rowdoc-btn" disabled={!!busy} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((x) => !x)} aria-label={`تحميل وثيقة ${name}`} data-testid="row-pdf">
-        {busy === 'pdf' ? 'لحظة…' : <>تحميل <span aria-hidden="true" className="cps-caret">▾</span></>}
+      <button type="button" ref={trigger} className="cps-rowdoc-btn" disabled={!!busy} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((x) => !x)} aria-label={`تنزيل وثيقة ${name}`} data-testid="row-pdf">
+        {busy === 'pdf' ? 'لحظة…' : <>تنزيل <span aria-hidden="true" className="cps-caret">▾</span></>}
       </button>
       {open && (sheet ? createPortal(<>
         <span className="cps-dl-scrim" aria-hidden="true" onMouseDown={stop} onClick={(e) => { stop(e); close(); }} />
@@ -1667,10 +1674,11 @@ function RowDocActions({ id, name, status }) {
     </span>
   );
 }
-// «المستشار: فلان» أو «الإدارة»: decided_by الصفة، وdecider_name اسم المستشار حين يُعرف
+// «المراجع: فلان» أو «الإدارة»: decided_by الصفة، وdecider_name اسم المستشار حين يُعرف
 export const deciderAr = (x) => {
   if (!x?.decided_by) return '';
-  const who = DECIDER_AR[x.decided_by] || DECIDER_AR.advisor;
+  // المستشار هنا هو صاحب عمود «المراجع»، فيُسمّى باسم عموده
+  const who = x.decided_by !== 'advisor' && DECIDER_AR[x.decided_by] ? DECIDER_AR[x.decided_by] : 'المراجع';
   return x.decided_by !== 'admin' && x.decider_name ? `${who}: ${x.decider_name}` : who;
 };
 // «آخر قرار»: الاسم والصفة (deciderAr) وتاريخه (المراجعة للمعادة والمقيَّمة، والاعتماد للمعتمدة)
@@ -1705,7 +1713,7 @@ export const capExportCapped = (cap, total) => `الملف يضم أول ${cap} 
 export function CapTruncated({ cap, total }) {
   return (
     <div className="la-err" role="status" data-testid="cap-truncated">
-      تعرض القائمة أحدث {cap} وثيقة من أصل {total}، فالعدادات والبحث والتصدير هنا جزئية. للوصول إلى وثيقة لا تظهر افتحها من ملف صاحبها.
+      تعرض القائمة أحدث {cap} وثيقة من أصل {total}، فالعدادات والبحث والتنزيل هنا جزئية. للوصول إلى وثيقة لا تظهر افتحها من ملف صاحبها.
     </div>
   );
 }
@@ -2005,7 +2013,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   };
   const progressEl = !capId && <ExportProgress />;
   const exportsEl = <><ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} contact={canWrite} all={server ? rows : all} filtered={rows} noun="وثيقة" allLabel={server ? 'هذه الصفحة' : undefined}
-          label={server ? 'تصدير هذه الصفحة' : 'تصدير Excel'} fetchAll={server ? fetchAll : null} fetchAllN={server ? total : 0} selected={selectedRows} selectedAll={server && sel.all} />
+          label={server ? 'تنزيل هذه الصفحة' : 'تنزيل Excel'} fetchAll={server ? fetchAll : null} fetchAllN={server ? total : 0} selected={selectedRows} selectedAll={server && sel.all} />
           {server && <DocsBundleButton filters={bulkFilters} selectedIds={sel.all ? [] : sel.ids} selectedAll={sel.all} total={total} canWrite={canWrite} />}</>;
   const bulkEl = <BulkBar actions={['remind', 'approve']} sel={sel} total={total} filters={bulkFilters} reviewers={facets.reviewers || []} canWrite={canWrite} onClear={() => setSel({ all: false, ids: [] })} onDone={() => { setSel({ all: false, ids: [] }); reload(); }} />;
   const tableEl = phoneUi ? (<>
@@ -2017,7 +2025,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
         <CapCards rows={rows} cols={cols} busy={busy} onRow={openRow} />
       </>) : (
         <TableWrap><table className="la-table cps-table" aria-busy={busy || undefined}>
-          <thead><tr>{picking && <th className="cps-pick"><input type="checkbox" aria-label="تحديد صفوف هذه الصفحة" checked={sel.all || pageAll} disabled={sel.all} title={sel.all ? ALL_SEL_LOCK_AR : undefined} onChange={pickPage} /></th>}{tcols.map((c) => {
+          <thead><tr>{picking && <th className="cps-pick"><label className="cap-pick"><input type="checkbox" aria-label="تحديد صفوف هذه الصفحة" checked={sel.all || pageAll} disabled={sel.all} title={sel.all ? ALL_SEL_LOCK_AR : undefined} onChange={pickPage} /></label></th>}{tcols.map((c) => {
             const k = mergedSortKey(c, sortKey);
             return k ? <SortTh key={c.key} k={k} state={f} set={setF}>{c.label}</SortTh> : <th key={c.key}>{c.label}</th>;
           })}</tr></thead>
@@ -2027,7 +2035,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
               return <tr className="cps-group-row" data-group={x.group_key}><th scope="rowgroup" colSpan={tcols.length + (picking ? 1 : 0)}>{g?.label || '—'} <small className="la-muted">({countAr(g?.count ?? 0, 'مبادرة واحدة', 'مبادرتان', 'مبادرات', 'مبادرة')})</small></th></tr>;
             })()}
             <tr className="la-click" data-row={x.participant_id} tabIndex={0} onClick={() => openRow(x.participant_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRow(x.participant_id); } }}>
-              {picking && <td className="cps-pick" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`تحديد ${x.full_name || x.initiative || ''}`.trim()} data-testid="bulk-pick" checked={sel.all || sel.ids.includes(x.participant_id)} disabled={sel.all} title={sel.all ? ALL_SEL_LOCK_AR : undefined} onChange={() => toggle(x.participant_id)} /></td>}
+              {picking && <td className="cps-pick" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}><label className="cap-pick"><input type="checkbox" aria-label={`تحديد ${x.full_name || x.initiative || ''}`.trim()} data-testid="bulk-pick" checked={sel.all || sel.ids.includes(x.participant_id)} disabled={sel.all} title={sel.all ? ALL_SEL_LOCK_AR : undefined} onChange={() => toggle(x.participant_id)} /></label></td>}
               {tcols.map((c) => <td key={c.key} data-col={c.key}>{c.cell(x)}</td>)}
             </tr>
           </React.Fragment>))}</tbody>
@@ -2062,7 +2070,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
               <label className="cap-all"><input type="checkbox" aria-label="تحديد صفوف هذه الصفحة" checked={sel.all || pageAll} disabled={sel.all} title={sel.all ? ALL_SEL_LOCK_AR : undefined} onChange={pickPage} /><span>{sel.all ? `حُددت كل النتائج (${total})` : 'حدد الكل'}</span></label>
             )}
             {picking && total > rows.length && !sel.all && (sel.ids.length > 0 || asTable) && <button type="button" className="stg-act" data-testid="bulk-select-all" onClick={() => setSel({ all: true, ids: [] })}>حدد كل النتائج ({total})</button>}
-            {!rows.length ? <Empty compact {...(view === 'mine' && !isFiltered({ ...f, view: '', sort: '', group: '' }) ? { title: 'لا مبادرة تنتظر قرارك الآن', hint: 'ما يتأخر عند الخبراء يصلك هنا وحده.' } : capEmpty(f, list.summary ? Object.values(list.summary.stages).reduce((a, n) => a + n, 0) : counts.all))} />
+            {!rows.length ? <Empty compact {...(view === 'mine' && !isFiltered({ ...f, view: '', sort: '', group: '' }) ? { title: 'لا مبادرة تنتظر قرارك الآن', hint: 'ما يتأخر عند المراجعين يصلك هنا وحده.' } : capEmpty(f, list.summary ? Object.values(list.summary.stages).reduce((a, n) => a + n, 0) : counts.all))} />
               : asTable ? tableEl : <CapRows rows={rows} groups={list.groups} busy={busy} onRow={openRow} picking={picking} picked={(id) => sel.all || sel.ids.includes(id)} locked={sel.all} lockedAr={ALL_SEL_LOCK_AR} onPick={toggle}
                 titleOf={(x) => x.initiative || <Untitled name={x.full_name} />} doc={(x) => <RowDoc id={x.participant_id} name={x.initiative || x.full_name || ''} status={x.status} stage={x.initiative_stage} />} />}
             <Pager page={list.page || 1} pages={pages} busy={busy} onPage={(n) => setF({ page: String(n) })} />
@@ -2131,11 +2139,11 @@ export function ApprovePending({ onDone }) {
       ...(withWindow ? [`منها ${n.appeal_window} ما زالت نافذة التظلم مفتوحة لها، فتُعتمد قبل انقضائها`] : n.appeal_window ? [`تُستثنى ${n.appeal_window} ما زالت نافذة التظلم مفتوحة لها`] : []),
       ...(others > 0 ? [`تُستثنى ${others} دون العتبة في مهلة إعادة التقديم أو بتظلم مفتوح`] : []),
     ];
-    if (!(await confirm(`تُعتمد ${total} من الوثائق المقبولة المعلقة بقرار المستشار، وتُمنح نقاط الاعتماد ويُبلَّغ أصحابها. متابعة؟`, { lines }))) return;
+    if (!(await confirm(`تُعتمد ${total} من الوثائق المقبولة المعلقة بقرار المراجع، وتُمنح نقاط الاعتماد ويُبلَّغ أصحابها. متابعة؟`, { lines, ok: `اعتمد ${total}` }))) return;
     setBusy(true);
     const r = await L('admin.capstone-approve-pending', { dry: false, ...(withWindow ? { include_appeal_window: true } : {}) });
     setBusy(false);
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast(`اعتُمدت ${r.approved}`);
     setN(null); onDone?.();
   };

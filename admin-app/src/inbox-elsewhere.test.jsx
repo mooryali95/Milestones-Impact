@@ -11,8 +11,7 @@ const { default: Inbox } = await import('./screens/Inbox.jsx');
 const { badgesOf } = await import('./pending.js');
 const { todayNumbers } = await import('./today.js');
 const { ladderInbox } = await import('../../supabase/functions/leaders-api/inbox-ladder.js');
-const { INBOX_KINDS } = await import('../../supabase/functions/leaders-api/inbox.js');
-const { INBOX_LADDER_AR: T } = await import('../../supabase/functions/leaders-api/labels.js');
+const { INBOX_LADDER_AR: T, QUEUE_KIND_AR } = await import('../../supabase/functions/leaders-api/labels.js');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root, host;
@@ -40,7 +39,7 @@ describe('«عند غيرك»', () => {
   it('نوع بلغ حد قراءته يُقال باسمه، وبلا حد لا سطر', async () => {
     reply = { ...box({ model_gate: [row('a', 1)] }), capped: ['model', 'model_gate'] };
     const el = await mount();
-    expect(el.querySelector('[data-testid="inbox-capped"]').textContent).toBe(T.capped([INBOX_KINDS.model.label, INBOX_KINDS.model_gate.label]));
+    expect(el.querySelector('[data-testid="inbox-capped"]').textContent).toBe(T.capped([QUEUE_KIND_AR.model, QUEUE_KIND_AR.model_gate]));
     act(() => root.unmount()); el.remove();
     reply = box({ model_gate: [row('a', 1)] });
     expect((await mount()).querySelector('[data-testid="inbox-capped"]')).toBe(null);
@@ -58,7 +57,7 @@ describe('«عند غيرك»', () => {
     expect(away().querySelectorAll('li')).toHaveLength(5);
     await act(async () => [...away().querySelectorAll('button')].find((b) => b.textContent === T.showAll(7)).click());
     expect(away().querySelectorAll('li')).toHaveLength(7);
-    await act(async () => [...away().querySelectorAll('.la-pill')].find((b) => b.textContent.includes('نموذج')).click());
+    await act(async () => [...away().querySelectorAll('.la-pill')].find((b) => b.textContent.includes(QUEUE_KIND_AR.model)).click());
     expect(away().querySelectorAll('li')).toHaveLength(2);
     expect(away().textContent).toContain(T.reaches(null));
     act(() => root.unmount()); el.remove();

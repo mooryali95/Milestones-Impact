@@ -18,8 +18,9 @@ import {
 import Md from '../Md.jsx';
 import ExportButton from '../ExportButton.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
+import { pathOf, readQuery, writeQuery } from '../route.js';
 import { applyFilters, sortRows } from '../filters.js';
-import { Empty, Move, moveKeys, NoMatch, Spinner, StatusChip, useBackClose, useBeforeUnload, useEscape, useGuardedClose, useUI } from '../ui.jsx';
+import { Empty, LoadError, Move, moveKeys, NoMatch, Spinner, StatusChip, useBackClose, useBeforeUnload, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { ScreenHead } from '../PageHeader.jsx';
 import { useUnsavedFlag } from '../../../shared/ui/unsaved-registry.js';
 import { keepSpot, saveQueue, takeSpot } from '../review-queue.js';
@@ -40,7 +41,7 @@ function RowMove({ rows, entity, id, kind, name, index, total, reload, canWrite,
     const ids = reorderIds(rows, entity, id, dir);
     if (!ids) return null;
     const r = await L('admin.reorder', { entity, ids });
-    if (!r.success) { toast(r.message); return null; }
+    if (!r.success) { toast(r.message, 'error'); return null; }
     saveQueue(ids, `${kind} ${name}`, { scope: 'handbook' });
     keepSpot(typeof window === 'undefined' ? 0 : window.scrollY, id, SPOT_SCOPE);
     spotDir = dir;
@@ -341,7 +342,7 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
     if (busy) return;
     let r;
     if (btn === 'delete') {
-      if (!(await confirm(`حذف النموذج "${m.title_ar}"؟`, { danger: true }))) return;
+      if (!(await confirm(`حذف النموذج "${m.title_ar}"؟`, { danger: true, ok: 'احذف النموذج' }))) return;
       setBusy(true);
       r = await L('admin.delete', { entity: 'learning_models', id: m.id });
     } else {
@@ -368,7 +369,7 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
   };
   const removeField = async (i, f) => {
     if (locked[f.key]) return toast(`لا يُحذف هذا الحقل: ${locked[f.key]}`);
-    if (savedKeys.has(f.key) && !(await confirm(`حذف الحقل «${f.label}»؟ إن كان للمشاركين إجابات فيه فستختفي من وثائقهم، ويطلب الحفظ تأكيدك.`, { danger: true }))) return;
+    if (savedKeys.has(f.key) && !(await confirm(`حذف الحقل «${f.label}»؟ إن كان للمشاركين إجابات فيه فستختفي من وثائقهم، ويطلب الحفظ تأكيدك.`, { danger: true, ok: 'احذف الحقل' }))) return;
     if (savedKeys.has(f.key)) setDropKeys((x) => [...new Set([...x, f.key])]);
     setV({ ...v, fields: v.fields.filter((_, k) => k !== i) });
   };
@@ -503,7 +504,7 @@ export function Submission({ id, canWrite, onClose }) {
   const close = useGuardedClose(!!x && (rating !== (x.rating || 0) || feedback !== (x.feedback_ar || '') || String(bonus) !== String(x.bonus || 0)), () => onClose(), { back: false }); // الرجوع يتولاه إطار Studio
   useEffect(() => {
     L('admin.submission', { id }).then((r) => {
-      if (!r.success) { toast(r.message); return onClose(); }
+      if (!r.success) { toast(r.message, 'error'); return onClose(); }
       setX(r.submission); setRating(r.submission.rating || 0); setKeep(false); setFeedback(r.submission.feedback_ar || ''); setBonus(r.submission.bonus || 0);
     });
   }, [id]); // eslint-disable-line
@@ -691,12 +692,13 @@ function Preview({ catalog, canWrite, open }) {
   const [fetched, setFetched] = useState(null);
   const [cur, setCur] = useState({});
   const master = track === MASTER;
-  useEffect(() => { if (master) return; setFetched(null); L('admin.book-preview', { track, scope: scope || undefined }).then(setFetched); }, [track, scope]);
+  const [again, setAgain] = useState(0);
+  useEffect(() => { if (master) return; setFetched(null); L('admin.book-preview', { track, scope: scope || undefined }).then(setFetched); }, [track, scope, again]);
   useEffect(() => setCur({}), [track]);
   const labsOf = (c) => c.labs || chapterLabs(catalog, c).map((l) => ({ key: l.key, title: `${l.title_ar}${l.min_level !== 'beginner' ? ` (${levelFrom(l.min_level)})` : ''}` }));
   const r = master ? masterBook(catalog.handbook_modules, catalog.learning_models) : fetched;
   if (!r) return <Spinner />;
-  if (!r.success) return <div className="la-err" role="alert">{r.message}</div>;
+  if (!r.success) return <LoadError message={r.message} onRetry={() => setAgain((n) => n + 1)} />;
   const chs = r.chapters;
   const model = cur.model && r.models.find((m) => m.id === cur.model);
   const ch = !model && !cur.all && (chs.find((c) => c.id === cur.ch) || chs[0]);
@@ -768,9 +770,17 @@ const REVIEW_SORTS = {
   who: (x) => x.participants?.full_name, model: (x) => x.learning_models?.title_ar, at: (x) => x.submitted_at,
   status: (x) => SUB_ST[x.status]?.[0] || x.status, rating: (x) => x.rating,
 };
+// التبويب المفتوح في الرابط (?tab=)، والأبواب افتراضه بلا سؤال. ورابط بمرشحات التقييم وحدها يفتح تبويبه
+const viewOfQuery = () => {
+  const q = new URLSearchParams(readQuery());
+  if (HB_VIEWS.some(([k]) => k === q.get('tab'))) return q.get('tab');
+  return ['q', 'status', 'model', 'sort'].some((k) => q.has(k)) ? 'reviews' : 'chapters';
+};
+const writeView = (k) => { const q = new URLSearchParams(readQuery()); if (k === 'chapters') q.delete('tab'); else q.set('tab', k); writeQuery(q.toString()); };
 // الأعمال كلها مرة واحدة والفلترة في المتصفح (شريط الفلترة الموحد)، وتبدأ بما ينتظر التقييم
 function Reviews({ catalog, canWrite, model, onSaved }) {
   const [f, setF, clearF, replaceF] = useFilters(['q', 'status', 'model', 'sort'], model ? { status: 'submitted', model } : {}, { scope: 'reviews', defaults: { status: 'submitted' } });
+  useEffect(() => { writeView('reviews'); }, [f]);   // المرشحات تكتب سؤال الرابط كله، فيعود معها اسم التبويب
   const [r, setR] = useState(null);
   const [sub, setSub] = useState(null);
   const load = () => { setR(null); L('admin.submissions', {}).then(setR); };
@@ -789,7 +799,7 @@ function Reviews({ catalog, canWrite, model, onSaved }) {
         shown={rows.length} total={all.length} noun="عمل" placeholder="ابحث بالمشارك أو الجهة أو النموذج"
         capped={r?.capped ? { limit: r.limit } : null}
         actions={<ExportButton scope="reviews" meta={{ kind: 'SUB', title: 'أعمال النماذج التعليمية', sheet: 'الأعمال', file: 'Submissions' }} columns={REVIEW_COLS} all={all} filtered={rows} noun="عمل" />} />
-      {!r ? <Spinner /> : !r.success ? <div className="la-err" role="alert">{r.message}</div> : (
+      {!r ? <Spinner /> : !r.success ? <LoadError message={r.message} onRetry={load} /> : (
         <div className="table-wrap"><table className="data-table">
           <thead><tr><SortTh k="who" state={f} set={setF}>المشارك</SortTh><SortTh k="model" state={f} set={setF}>النموذج</SortTh><SortTh k="at" state={f} set={setF}>سُلّم</SortTh><SortTh k="status" state={f} set={setF}>الحالة</SortTh><SortTh k="rating" state={f} set={setF}>التقييم</SortTh><th /></tr></thead>
           <tbody>{rows.length ? rows.map((x) => (
@@ -823,7 +833,7 @@ function ReadingList({ items, noAdvisor, canWrite, open, onDone }) {
     setBusy(g.id);
     const res = await L('admin.review-bulk', { participant_id: g.id });
     setBusy('');
-    if (!res.success) return toast(res.message);
+    if (!res.success) return toast(res.message, 'error');
     toast(`عُلّم ${countAr(res.marked || 0, 'نموذج واحد', 'نموذجان', 'نماذج', 'نموذجًا')} مقروءًا`);
     onDone();
   };
@@ -846,7 +856,10 @@ function ReadingList({ items, noAdvisor, canWrite, open, onDone }) {
 }
 
 export default function Handbook({ catalog, reload, canWrite }) {
-  const [view, setView] = useState('chapters');
+  const [view, setView] = useState(viewOfQuery);
+  useEffect(() => { writeView(view); }, [view]);
+  const home = useRef(pathOf());
+  useEffect(() => { const on = () => { if (pathOf() === home.current) setView(viewOfQuery()); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   const [editing, setEditing] = useState(null);
   const [subModel, setSubModel] = useState('');
   const mods = catalog.handbook_modules || [];

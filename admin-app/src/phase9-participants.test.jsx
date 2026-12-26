@@ -113,11 +113,11 @@ describe('افتراضات التصدير', () => {
     const box = [...document.querySelectorAll('.exp-test input')][0];
     expect(box.checked).toBe(false);
     const submit = () => document.querySelector('.exp-form button[type="submit"]').textContent;
-    expect(submit()).toBe('صدّر 1 مشارك');
+    expect(submit()).toBe('صدّر مشاركًا واحدًا');
     const cols = [...document.querySelectorAll('.exp-cols input')].map((i) => i.checked);
     expect(cols).toEqual([true, false, false]);
     act(() => box.click());
-    expect(submit()).toBe('صدّر 2 مشارك');
+    expect(submit()).toBe('صدّر مشاركين');
   });
 });
 

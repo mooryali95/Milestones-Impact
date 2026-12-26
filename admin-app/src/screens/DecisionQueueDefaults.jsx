@@ -7,25 +7,29 @@
 import React, { useEffect, useState } from 'react';
 import { dateTime, L } from '../leaders.js';
 import { useUI } from '../ui.jsx';
+import { useLeaveGuard } from '../leave-guard.js';
 import { cleanGroup, SETTINGS } from '../../../supabase/functions/leaders-api/settings.js';
 import { DQ_MODE_AR } from '../../../supabase/functions/leaders-api/decision-queue.js';
 
 const DEF = SETTINGS.decision_queue;
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const hourAr = (h) => `${String(h).padStart(2, '0')}:00`;
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const NUMS = ['window_hours', 'card_window_hours', 'daily_cap'];
+// الحقل يعيد «5» والخادم 5، وهما قيمة واحدة
+const text = (v) => JSON.stringify({ ...v, ...Object.fromEntries(NUMS.map((k) => [k, String(v[k] ?? '').trim()])) });
 
 /** @param {{ dq: any, owner: boolean, ready: boolean, onSaved: () => void }} props */
 export default function DecisionQueueDefaults({ dq, owner, ready, onSaved }) {
-  const { toast } = useUI();
+  const { toast, confirm } = useUI();
   const [v, setV] = useState(dq.values);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [pick, setPick] = useState('');
-  useEffect(() => { setV(dq.values); setErrors({}); }, [dq.values]);
+  // بالمحتوى لا بالكائن: قراءة جديدة بعد حفظ قسم آخر لا تمحو ما عُدّل هنا
+  useEffect(() => { setV(dq.values); setErrors({}); }, [JSON.stringify(dq.values)]); // eslint-disable-line
   const canEdit = owner && ready;
-  const dirty = !same(v, dq.values);
+  const dirty = text(v) !== text(dq.values);
+  useLeaveGuard(dirty, confirm, `في «${DEF.title_ar}»`);
   const F = DEF.fields;
   const set = (k, x) => setV((cur) => ({ ...cur, [k]: x }));
   const names = new Map((dq.experts || []).map((e) => [e.id, e.full_name]));
@@ -36,8 +40,8 @@ export default function DecisionQueueDefaults({ dq, owner, ready, onSaved }) {
     setBusy(true);
     const r = await L('admin.settings-save', { group: 'decision_queue', values: c.value });
     setBusy(false);
-    if (!r.success) { setErrors(r.errors || { _: r.message }); toast(r.message); return; }
-    setErrors({});
+    if (!r.success) { setErrors(r.errors || { _: r.message }); toast(r.message, 'error'); return; }
+    setErrors({}); setV(c.value);
     toast('حُفظت افتراضيات ما ينتظر القرار');
     onSaved();
   };

@@ -27,20 +27,20 @@ export default function PanelBar({ cohortId, sel, canWrite, onDone }) {
     setBusy(true);
     const r = await L('admin.panel-assign', { ...body, dry_run: true });
     setBusy(false);
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     setPlan(r);
   };
   const unassign = async () => {
     setBusy(true);
     const r = await L('admin.panel-unassign', { cohort_id: cohortId, participant_ids: ids, dry_run: true });
     setBusy(false);
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     if (!r.open) return toast('لا إسناد قائم على المحددة');
     if (!(await confirm(`يعود ${r.open} إسنادًا قائمًا على ${r.items} مبادرة إلى المجمع، وما سُلّم يبقى. متابعة؟`, { ok: 'ألغِ الإسناد' }))) return;
     setBusy(true);
     const w = await L('admin.panel-unassign', { cohort_id: cohortId, participant_ids: ids, dry_run: false });
     setBusy(false);
-    if (!w.success) return toast(w.message);
+    if (!w.success) return toast(w.message, 'error');
     toast(`أُعيد ${w.released} إسنادًا إلى المجمع`);
     setPlan(null); await load(); onDone?.();
   };
@@ -49,7 +49,7 @@ export default function PanelBar({ cohortId, sel, canWrite, onDone }) {
     setBusy(true);
     const r = await L('admin.panel-assign', { ...body, dry_run: false, expect_plan: plan.plan.map((p) => ({ version_id: p.version_id, expert_id: p.expert_id })) });
     setBusy(false);
-    if (!r.success) { if (r.code === 'plan_changed') setPlan(null); return toast(r.message); }
+    if (!r.success) { if (r.code === 'plan_changed') setPlan(null); return toast(r.message, 'error'); }
     toast(`أُسند ${r.assigned}${r.failed?.length ? `، وتعذّر ${r.failed.length}` : ''}`);
     setPlan(null); await load(); onDone?.();
   };

@@ -7,7 +7,8 @@
 // ويرسل بريدًا أمنيًا للملاك بما تغير.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { dateTime, L } from '../leaders.js';
-import { Spinner, useUI } from '../ui.jsx';
+import { LoadError, Spinner, useUI } from '../ui.jsx';
+import { useLeaveGuard } from '../leave-guard.js';
 import { StagePage } from '../Stage.jsx';
 import { MailSub } from './MailStage.jsx';
 import { useOpsHealth } from '../ops-watch.js';
@@ -72,29 +73,31 @@ export default function NotifyRouting() {
   const [folded, setFolded] = useState(() => new Set());
   const fold = (cat) => setFolded((s) => { const n = new Set(s); if (n.has(cat)) n.delete(cat); else n.add(cat); return n; });
   const ops = useOpsHealth(true);
-  const load = useCallback(async () => {
+  // keep: القراءة بعد حفظ قسم آخر في الصفحة، فلا تمحو ما عُدّل هنا ولم يُحفظ
+  const load = useCallback(async (keep = false) => {
     const r = await L('admin.notify-routing');
     setD(r);
-    if (r?.success) setDraft(paymentFallback(r.settings, r.legacy_payment_owner, r.saved));
+    if (r?.success) setDraft((cur) => (keep && cur ? cur : paymentFallback(r.settings, r.legacy_payment_owner, r.saved)));
   }, []);
   useEffect(() => { load(); }, [load]);
   const base = useMemo(() => (d?.success ? paymentFallback(d.settings, d.legacy_payment_owner, d.saved) : null), [d]);
+  const dirty = !!draft && !!base && !same(draftValue(draft), draftValue(base));
+  useLeaveGuard(dirty, confirm, 'في قواعد التنبيهات');
   const matrix = useMemo(() => (draft ? matrixOf(draftValue(draft)) : []), [draft]);
   const head = <MailSub id="nr-title" say="أين يصلك كل تنبيه" sub="الحرج بريد وSlack، والمهم Slack، والمعلوماتي في الملخص اليومي" />;
-  if (!d?.success) return <>{head}<StagePage className="ml-pg">{d ? <p className="la-err" role="alert">{d.message}</p> : <Spinner />}</StagePage></>;
+  if (!d?.success) return <>{head}<StagePage className="ml-pg">{d ? <LoadError message={d.message} onRetry={() => { setD(null); load(); }} /> : <Spinner />}</StagePage></>;
   const canEdit = d.owner && d.ready;
-  const dirty = !same(draftValue(draft), draftValue(base));
   const state = previewState(ops.data);
   const setCell = (e, c, on) => setDraft((cur) => {
     const row = { ...e.want, [c]: on };
     return { ...cur, rows: { ...cur.rows, [e.key]: row } };
   });
   const save = async () => {
-    if (!(await confirm('حفظ توجيه الإشعارات؟ يصل الملاك جميعًا بريد أمني بما تغير، ويُسجَّل الحفظ في سجل التدقيق.'))) return;
+    if (!(await confirm('حفظ توجيه الإشعارات؟ يصل الملاك جميعًا بريد أمني بما تغير، ويُسجَّل الحفظ في سجل التدقيق.', { ok: 'احفظ القواعد' }))) return;
     setBusy(true); setErr('');
     const r = await L('admin.settings-save', { group: 'notifications', values: draftValue(draft) });
     setBusy(false);
-    if (!r.success) { setErr(r.message); toast(r.message); return; }
+    if (!r.success) { setErr(r.message); toast(r.message, 'error'); return; }
     toast(r.notice?.mailed ? `حُفظت القواعد، وأُرسل البريد الأمني إلى ${r.notice.mailed} من الملاك` : 'حُفظت القواعد');
     load();
   };
@@ -180,9 +183,9 @@ export default function NotifyRouting() {
     </section>
     {(d.participant_alerts || d.decision_queue) && <StagePage className="ml-pg nr-more">
     {/* تنبيهات المشارك: قناة كل تنبيه وحدود التذكير (participant-alerts.js)، بالقراءة نفسها */}
-    {d.participant_alerts && <ParticipantAlerts alerts={d.participant_alerts} days={d.days} ready={!!d.ready} onSaved={load} />}
+    {d.participant_alerts && <ParticipantAlerts alerts={d.participant_alerts} days={d.days} ready={!!d.ready} onSaved={() => load(true)} />}
     {/* افتراضيات ما ينتظر قرار الخبير (طابور القرار، المرحلة ب): بالقراءة نفسها، وحفظها مجموعتها للمالك وحده */}
-    {d.decision_queue && <DecisionQueueDefaults dq={d.decision_queue} owner={!!d.owner} ready={!!d.ready} onSaved={load} />}
+    {d.decision_queue && <DecisionQueueDefaults dq={d.decision_queue} owner={!!d.owner} ready={!!d.ready} onSaved={() => load(true)} />}
     </StagePage>}
     </>
   );

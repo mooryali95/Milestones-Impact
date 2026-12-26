@@ -43,6 +43,8 @@
 .cap-pick, .cap-all { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: var(--c3); min-height: var(--c-tap); color: var(--brand-muted); cursor: pointer; }
 .cap-pick { min-width: var(--c-tap); margin-inline-start: calc(var(--c3) * -1); padding-inline-start: var(--c3); }
 :is(.cap-pick, .cap-all) input { width: 18px; height: 18px; margin: 0; accent-color: var(--brand-graphite); }
+/* في الجدول: مساحة اللمس تملأ الخانة بحشوها، والعمود بعرضه */
+.cap-pg .cps-pick .cap-pick { justify-content: center; margin: calc(var(--c2) * -1); padding: 0; }
 .cap-all { margin-inline-end: var(--c6); font-size: var(--fs-sm); }
 .cap-pg .cap-rows > li.cap-group { display: flex; align-items: baseline; justify-content: space-between; min-height: 0; padding: var(--c6) 0 var(--c2); }
 
@@ -55,6 +57,8 @@
 .cap-foot small { font-size: var(--fs-sm); }
 .cap-bulk .cps-bulk { margin: 0; }
 .cap-bulk.is-on { position: sticky; bottom: 0; z-index: 5; margin-top: var(--c4); padding: var(--c3) var(--c5); background: var(--brand-night); color: var(--ui-on-fill); }
+/* الرسالة العابرة فوق الشريط لا عليه. على الهاتف مكانها أعلى الشاشة */
+@media (min-width: 721px) { body:has(.cap-bulk.is-on) .toast { bottom: 96px; } }
 .cap-bulk.is-on :is(.btn-sm, .cps-bulk) { border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--ui-on-fill); font-size: var(--fs-md); }
 .cap-bulk.is-on .btn-sm { min-height: var(--c-tap); }
 .cap-bulk.is-on .btn-sm.primary { padding: 0 var(--c5); background: var(--brand-copper); color: var(--brand-night); font-weight: 600; }
@@ -64,6 +68,7 @@
 .cap-pg .la-table { border: 0; background: none; }
 :root:not([data-mobile-ui="on"]) .cap-pg .cps-table.la-table tr:not(.cps-group-row) > :is(th, td) { background: var(--brand-cream-faint); box-shadow: none; }
 :root:not([data-mobile-ui="on"]) .cap-pg .cps-table.la-table td:is([data-col=lead], [data-col=org]) { min-inline-size: 204px; }
+:root:not([data-mobile-ui="on"]) .cap-pg .cps-table.la-table td[data-col=reviewer] { min-inline-size: 132px; }
 .cap-pg .la-table .la-chip { padding: 0; border: 0; background: none; font-size: var(--fs-md); font-weight: 400; }
 .cap-pg .la-table .cps-rowdoc { border: 0; border-radius: 0; background: none; box-shadow: none; }
 .cap-pg .la-table .cps-rowdoc-btn { min-height: var(--c-tap); border: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-sm); }
@@ -91,5 +96,6 @@
   .cap-pg .has-pick .cap-pick { grid-column: 2; grid-row: 1; justify-self: end; justify-content: flex-end; margin: 0; padding: 0; }
   .cap-pg .cap-doc { justify-self: start; }
   .cap-pg .la-table .th-sort { min-block-size: var(--c-tap); }
+  .cap-pg .flt-calm .flt-tools { margin-inline-start: calc(var(--c5) + var(--c1)); }
   .cap-bulk.is-on { margin-inline: calc(var(--s-pad) * -1); padding-inline: var(--s-pad); }
 }
