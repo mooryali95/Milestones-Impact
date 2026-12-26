@@ -12,8 +12,8 @@ const at = (id) => SPEC.steps.findIndex((s) => s.id === id);
 const pickOf = (i, how) => SPEC.steps[i].options.reduce((a, b) => ((how === 'best' ? b.score > a.score : b.score < a.score) ? b : a));
 const bare = (t) => t.replace(/^«([^«»]*)»$/, '$1');
 
-/** docs: { المفتاح: { answers, status, fields, locked, cap } } لفصول الوثيقة */
-async function open(page, { level = 'intermediate', docs, from = [], attempts = 0, height = 844, width = 390 } = {}) {
+/** net: (طلب, رد) يؤخر الرد أو يُسقطه (null) بعد أن ينفّذه الخادم. docs: { المفتاح: { answers, status, fields, locked, cap } } لفصول الوثيقة */
+async function open(page, { level = 'intermediate', docs, from = [], attempts = 0, height = 844, width = 390, net = null } = {}) {
   const srv = createMockServer();
   Object.assign(srv.s, { named: true, profileDone: true, assessed: true, approved: true });
   const chapters = docs || { 'options-analysis': { fields: ['options', 'recommendation'], answers: { options: 'ثلاثة بدائل' } }, 'theory-of-change': { fields: ['weakest', 'test'], answers: {} }, 'stakeholder-map': { fields: ['silent'], answers: {} } };
@@ -41,7 +41,8 @@ async function open(page, { level = 'intermediate', docs, from = [], attempts = 
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b);
-    return route.fulfill({ json: reply(b) });
+    const r = net ? await net(b, () => reply(b)) : reply(b);
+    return r ? route.fulfill({ json: r }) : route.abort();
   });
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_session', 't'.repeat(40)); localStorage.setItem('mi_leaders_welcome_seen', 'true'); });
   await page.setViewportSize({ width, height });
@@ -152,6 +153,7 @@ test('نص سابق: يبدأ به، ولا يُكتب فوق ما تغيّر ف
   s.chapters['options-analysis'].answers.recommendation = 'عُدّل من الحاسوب';
   await go(page, 'احفظ في وثيقتي');
   await expect(page.getByRole('alert')).toContainText('تغيّر هذا السطر');
+  await expect(page.locator('.calm-foot').getByRole('alert')).toBeInViewport({ ratio: 1 });
   await expect(page.locator('.calm-said').filter({ hasText: 'في وثيقتك الآن' })).toContainText('عُدّل من الحاسوب');
   expect(s.saves()).toHaveLength(0);
   await expect(box).toHaveValue('نوصي بالفتح ليلًا');
@@ -192,3 +194,96 @@ for (const [w, h] of [[320, 568], [1280, 800]]) {
     await shot(page, `w${w}`);
   });
 }
+
+// ما أثبتته المراجعة: لا نص يضيع، ولا يُكتب فوق ما لم يُرَ، ولا شاشة تُتخطى بنقرة مزدوجة
+const THEORY = () => ({ 'theory-of-change': { fields: ['weakest', 'test'], answers: {} } });
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const reopen = async (page) => { await page.getByRole('button', { name: new RegExp(TITLE.replace('؟', '')) }).click(); await go(page, 'أكمل إلى مبادرتك'); };
+
+test('مسودة كُتبت على نص أقدم: يرى نص الوثيقة الجديد قبل الحفظ، والمسودة المطابقة لا تُحفظ', async ({ page }) => {
+  const s = await open(page, { docs: structuredClone(WROTE), attempts: 1, width: 360, height: 640 });
+  await go(page, 'أكمل إلى مبادرتك');
+  const box = page.locator('.calm-field');
+  // كتب حرفًا ومحاه: لا مسودة، فيعود إلى نص الوثيقة كما صار
+  await box.fill('نوصي بالتطبيقا'); await box.fill('نوصي بالتطبيق');
+  await go(page, 'التالي'); await go(page, 'خروج');
+  s.chapters['options-analysis'].answers.recommendation = 'نص محسّن من الفصل';
+  await reopen(page);
+  await expect(box).toHaveValue('نص محسّن من الفصل');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await box.fill('مسودة من المختبر');
+  await go(page, 'لاحقًا'); await go(page, 'خروج');
+  s.chapters['options-analysis'].answers.recommendation = 'نص ثالث';
+  await reopen(page);
+  await expect(box).toHaveValue('مسودة من المختبر');
+  await expect(page.locator('.calm-foot').getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.calm-said').filter({ hasText: 'في وثيقتك الآن' })).toContainText('نص ثالث');
+  expect(s.saves()).toHaveLength(0);
+});
+
+test('أثناء الحفظ: لا كتابة ولا انتقال، فلا يمحو سطرٌ سطرًا في الفصل نفسه', async ({ page }) => {
+  const s = await open(page, { docs: THEORY(), attempts: 1, net: async (b, r) => { if (b.action === 'models.save') await wait(900); return r(); } });
+  await go(page, 'أكمل إلى مبادرتك');
+  await page.locator('.calm-field').fill('أظن أن الوقت هو المانع');
+  await go(page, 'احفظ في وثيقتي');
+  await expect(page.getByRole('button', { name: 'يُحفظ…' })).toBeVisible();
+  await expect(page.locator('.calm-field')).not.toBeEditable();
+  await expect(page.getByRole('button', { name: 'لاحقًا' })).toBeDisabled();
+  await go(page, 'التالي');
+  await page.locator('.calm-field').fill('نجرب ليلتين');
+  await go(page, 'احفظ في وثيقتي');
+  await expect(page.getByRole('heading', { name: 'حُفظ في وثيقتك.' })).toBeVisible();
+  expect(s.chapters['theory-of-change'].answers).toEqual({ weakest: 'أظن أن الوقت هو المانع', test: 'نجرب ليلتين' });
+});
+
+test('حفظ وصل وضاع رده: الإعادة تؤكد الحفظ، والتركيز يبقى على الزر', async ({ page }) => {
+  let drop = true;
+  const s = await open(page, { docs: structuredClone(WROTE), attempts: 1, net: (b, r) => { const x = r(); if (b.action === 'models.save' && drop) { drop = false; return null; } return x; } });
+  await go(page, 'أكمل إلى مبادرتك');
+  await page.locator('.calm-field').fill('نوصي بالفتح ليلًا');
+  const save = page.getByRole('button', { name: 'احفظ في وثيقتي' });
+  await expect(save).toBeEnabled();
+  await save.press('Enter');
+  await expect(page.locator('.calm-foot').getByRole('alert')).toBeVisible();
+  await expect(save).toBeFocused();
+  await save.press('Enter');
+  await expect(page.getByRole('heading', { name: 'حُفظ في وثيقتك.' })).toBeVisible();
+  await expect(page.locator('.calm-said').filter({ hasText: 'كتبت من قبل' })).toContainText('نوصي بالتطبيق');
+  expect(s.saves()).toHaveLength(1);
+});
+
+test('أُقفلت الوثيقة وهو يكتب: ما كتبه يبقى أمامه', async ({ page }) => {
+  const s = await open(page, { docs: structuredClone(WROTE), attempts: 1 });
+  await go(page, 'أكمل إلى مبادرتك');
+  await page.locator('.calm-field').fill('فقرة كتبتها الآن');
+  s.chapters['options-analysis'].locked = true;
+  await go(page, 'احفظ في وثيقتي');
+  await expect(page.getByText('وثيقتك مقفلة الآن')).toBeVisible();
+  await expect(page.locator('.calm-said').filter({ hasText: 'ما كتبته ولم يُحفظ' })).toContainText('فقرة كتبتها الآن');
+  expect(s.saves()).toHaveLength(0);
+});
+
+test('نقرة مزدوجة لا تقفز عن شاشة، وسطر سابق طويل لا يخفي السؤال', async ({ page }) => {
+  const docs = THEORY();
+  docs['theory-of-change'].answers.weakest = 'نظن أن ما يمنع الشباب هو وقت الإغلاق لا صعوبة الحجز. '.repeat(16);
+  await open(page, { docs, attempts: 1, width: 360, height: 640 });
+  await page.getByRole('button', { name: 'أكمل إلى مبادرتك' }).dblclick();
+  await expect(page.getByRole('heading', { name: /أي ظن/ })).toBeVisible();
+  await go(page, 'لاحقًا');
+  await expect(page.getByRole('heading', { name: /أصغر تجربة/ })).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'لاحقًا' }).click();
+  await expect(page.getByRole('heading', { name: 'ما أول شيء سيتعثر؟' })).toBeVisible();
+});
+
+test('آخر قرار: النقرة المزدوجة تقف عند النتيجة، ومن أعاد القصة يبقى له طريق مبادرته', async ({ page }) => {
+  const from = []; let i = 0;
+  for (let n = 0; n < 8; n += 1) { const id = pickOf(i, 'worst').id; from.push([i, id]); i = nextIndex(SPEC, i, id, 'intermediate'); }
+  await open(page, { from });
+  await answer(page, i, 'worst');
+  await page.getByRole('button', { name: 'التالي' }).dblclick();
+  await expect(page.getByRole('heading', { name: /^بلغت/ })).toBeVisible();
+  await go(page, 'راجع ما فاتك');
+  await go(page, 'أعد القصة');
+  await expect(page.getByRole('button', { name: 'ابدأ' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'أكمل إلى مبادرتك' })).toBeVisible();
+});

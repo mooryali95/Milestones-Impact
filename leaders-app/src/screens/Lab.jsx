@@ -454,6 +454,7 @@ function BoardPlay({ step, value, onChange, result, attempt, at, init }) {
 
 // ── تشغيل أداة أو موقف ──
 function Runner({ id, tried, owner, onExit, onPoints, onCapstone }) {
+  const [again, setAgain] = useState(false);   // أعاد الأداة في هذه الجلسة، والقائمة لم تُحدَّث بعد
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
   const [phase, setPhase] = useState('intro');
@@ -489,7 +490,7 @@ function Runner({ id, tried, owner, onExit, onPoints, onCapstone }) {
   if (!d) return <div className="center-load"><div className="spinner" /></div>;
   const { item, spec } = d;
   // العرض الهادئ: سؤال واحد في كل شاشة، ثم مبادرة المشارك
-  if (spec.view === 'calm') return <CalmRun key={d.attempt.id} d={d} tried={tried} owner={owner} onRestart={() => load(true)} onStale={() => load(false)} onExit={onExit} onPoints={onPoints} onCapstone={onCapstone} />;
+  if (spec.view === 'calm') return <CalmRun key={d.attempt.id} d={d} tried={tried || again} owner={owner} onRestart={() => { setAgain(true); load(true); }} onStale={() => load(false)} onExit={onExit} onPoints={onPoints} onCapstone={onCapstone} />;
   const step = spec.steps[cur];
   const dim = dimOf(item.dimension);
   // الخطوات الخاصة بمستوى آخر (رؤوس اللوحة للاحترافي مثلًا) لا تُعد في عدد الخطوات

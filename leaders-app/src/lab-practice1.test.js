@@ -75,6 +75,10 @@ describe('وحدة الممارسة «هل هذا هو الحل؟»', () => {
 });
 
 describe('العرض الهادئ في محرك المختبر', () => {
+  it('شريط التمرير الظاهر على الحاسوب لا يصنع تمريرًا أفقيًا', async () => {
+    const css = (await import('node:fs')).readFileSync('leaders-app/src/calm.css', 'utf8');
+    expect(css).toContain(':root:has(.calm) { overflow-x: clip; }');
+  });
   const base = { steps: [{ type: 'choice', prompt_ar: 'س', options: [{ id: 'a', label: 'أ', score: 4 }, { id: 'b', label: 'ب', score: 0 }] }] };
   it('أداة بلا view لا يتغير ما يصل منها', () => {
     const p = publicSpec(validateLab({ ...base, own: [{ id: 'x' }], talk: { ask_ar: 'س' } }));

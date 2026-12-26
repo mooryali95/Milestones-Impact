@@ -31,11 +31,16 @@
 .calm details { border-bottom: 1px solid var(--c-rule); } .calm summary { cursor: pointer; min-height: var(--c-touch); display: flex; align-items: center; justify-content: space-between; font-weight: 600; list-style: none; }
 .calm summary::-webkit-details-marker { display: none; } .calm summary::after { content: '+'; color: var(--c-gold); font-size: var(--fs-title); } .calm details[open] summary::after { content: '−'; }
 .calm details p { margin: 0 0 var(--c-2); } .calm details .best { border: 0; padding: 0; }
-.calm-foot { flex: none; position: sticky; bottom: 0; display: flex; align-items: center; gap: var(--c-3); background: var(--bg); padding-block: var(--c-1) max(var(--c-2), env(safe-area-inset-bottom)); }
+.calm-clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.calm-foot { flex: none; position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-1) var(--c-3); background: var(--bg); padding-block: var(--c-1) max(var(--c-2), env(safe-area-inset-bottom)); }
+.calm-note { flex: 1 0 100%; margin: 0; font-size: var(--fs-md); line-height: 1.6; }
 .btn.calm-go { flex: 1; min-height: 52px; font-size: var(--fs-body); }
+.calm-foot [data-held]:disabled { opacity: 1; filter: none; cursor: pointer; } .calm-go[aria-disabled="true"] { opacity: .7; }
 .calm-side { flex: none; appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); min-height: 52px; padding: 0 var(--c-1); cursor: pointer; }
 .calm .calm-consult { display: inline-flex; align-items: center; min-height: var(--c-touch); font-size: var(--fs-md); }
 /* داخل الأسئلة المتتابعة وحدها: يختفي شريط التنقل والزر العائم والتذييل، ومحلها زر الخطوة والخروج */
+/* عرض الشاشة كله يُحسب مع شريط التمرير على الحاسوب، فلا يظهر تمرير أفقي بسببه */
+:root:has(.calm) { overflow-x: clip; }
 html:has(main .calm) :is(.tabbar, .cs-fab, .foot) { display: none; }
 main:has(.calm), main.with-tabbar:has(.calm), main.with-consult:has(.calm) { padding-bottom: 0; padding-inline: 0; }
 .page.lab-page:has(> .calm) { max-width: none; padding-block: 0; } .lab-page:has(> .calm) > .row { display: none; } .lab-page > .calm { margin-top: 0; }

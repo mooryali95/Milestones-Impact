@@ -3,12 +3,22 @@
 // ════════════════════════════════════════════════════════════════
 // شاشة واحدة: صورة، ثم كلام قصير، ثم سؤال، ثم زر واحد ورابط صغير بجانبه. لا بطاقات ولا إطارات (calm.css).
 // أول من يستعملها وحدة الممارسة في المختبر (screens/CalmLab.jsx)، ثم رحلتي والوثيقة والفصول.
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './calm.css';
 
-/** إطار الشاشة. at: مفتاح الشاشة، فتغيّره ينقل التركيز إلى ما يحمل data-calm-focus ويعيد القارئ إلى أعلاها */
-export function CalmScreen({ at, look, picture, children, action, side }) {
+// زر الشاشة التالية يقف مكان زر هذه الشاشة، فالنقرة المزدوجة كانت تقفز عن شاشة لا رجوع إليها (النتيجة مثلًا)
+const HOLD_MS = 350;
+/** إطار الشاشة. at: مفتاح الشاشة، فتغيّره ينقل التركيز إلى ما يحمل data-calm-focus ويعيد القارئ إلى أعلاها.
+ *  note: رسالة فوق الزر تبقى ظاهرة مهما طال الكلام. busy: طلب جارٍ، فالزر لا يعمل ويبقى التركيز عليه */
+export function CalmScreen({ at, look, picture, children, note, action, side }) {
   const root = useRef(null);
+  const [held, setHeld] = useState(true);
+  useLayoutEffect(() => {
+    setHeld(true);
+    const t = setTimeout(() => setHeld(false), HOLD_MS);
+    return () => clearTimeout(t);
+  }, [at]);
+  const press = (b) => ({ disabled: !!b.disabled || held, 'data-held': held && !b.disabled ? '' : undefined, 'aria-disabled': b.busy || undefined, onClick: b.busy ? undefined : b.onClick });
   useEffect(() => {
     window.scrollTo({ top: 0 });
     root.current?.querySelector('[data-calm-focus]')?.focus({ preventScroll: true });
@@ -18,8 +28,9 @@ export function CalmScreen({ at, look, picture, children, action, side }) {
       {picture && <div className="calm-pic">{picture}</div>}
       <div className="calm-in" key={at}>{children}</div>
       <div className="calm-foot">
-        {action && <button type="button" className="btn gold calm-go" disabled={action.disabled} onClick={action.onClick}>{action.label}</button>}
-        {side && <button type="button" className="calm-side" onClick={side.onClick}>{side.label}</button>}
+        {note && <p className="calm-note" role="alert">{note}</p>}
+        {action && <button type="button" className="btn gold calm-go" {...press(action)}>{action.label}</button>}
+        {side && <button type="button" className="calm-side" {...press(side)}>{side.label}</button>}
       </div>
     </div>
   );
@@ -52,9 +63,9 @@ export function CalmSpeech({ text }) {
   return <div className="calm-scene">{list.map((x, i) => <p key={i}>{x.who && <b>{x.who}</b>}{x.text}</p>)}</div>;
 }
 
-/** سطر باسم صغير فوقه: «ردك» و«الأصوب» و«هكذا أجابت مدرسة» */
-export const CalmSaid = ({ by, best = false, focus = false, children }) => (
-  <p className={best ? 'calm-said best' : 'calm-said'} {...(focus ? { tabIndex: -1, 'data-calm-focus': true } : {})}><small>{by}</small>{children}</p>
+/** سطر باسم صغير فوقه: «ردك» و«الأصوب» و«هكذا أجابت مدرسة». clip: تذكير بأوله إن طال */
+export const CalmSaid = ({ by, best = false, clip = false, focus = false, children }) => (
+  <p className={`calm-said${best ? ' best' : ''}${clip ? ' calm-clip' : ''}`} {...(focus ? { tabIndex: -1, 'data-calm-focus': true } : {})}><small>{by}</small>{children}</p>
 );
 
 /** خيارات بلا إطارات: معيّن صغير يمتلئ. labelledby: معرّف السؤال */

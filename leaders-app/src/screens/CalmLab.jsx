@@ -15,6 +15,7 @@ import { LAB_CONSULT_AR } from '../../../supabase/functions/leaders-api/labels.j
 
 const SENT = ['submitted', 'accepted', 'approved'];
 const NET_AR = 'تعذّر الاتصال، ونصك باقٍ هنا. حاول مرة أخرى.';
+const MOVED_AR = 'تغيّر هذا السطر في وثيقتك. راجع نصه أعلاه، ثم احفظ إن أردت أن يحل نصك محله.';
 const textOf = (v) => (typeof v === 'string' ? v : '');
 const ask = (action, body) => call(action, body).catch(() => ({ success: false, message: NET_AR }));
 
@@ -38,13 +39,23 @@ const docOf = (id, r) => ({
 function OwnLine({ line, doc, prev, owner, itemKey, setDoc, onNext, picture, consult }) {
   const draftKey = `lab-own:${owner}:${itemKey}:${line.id}`;
   const [base, setBase] = useState(() => textOf(doc.answers[line.field]));
-  const [text, setText] = useState(() => { const d = drafts.take(draftKey); if (d) drafts.save(draftKey, d); return textOf(d) || base; });
+  // المسودة تحمل نص الوثيقة الذي كُتبت عليه: إن تغيّر بعدها رآه المشارك قبل أن يحفظ فوقه
+  const [draft] = useState(() => {
+    const d = drafts.take(draftKey);
+    if (!textOf(d?.text).trim() || d.text.trim() === base.trim()) return null;
+    drafts.save(draftKey, d);
+    return d;
+  });
+  const [text, setText] = useState(draft ? draft.text : base);
   const [saved, setSaved] = useState(null);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(draft && textOf(draft.base) !== base ? MOVED_AR : '');
   const [busy, setBusy] = useState(false);
   const same = text.trim() === base.trim();
   useUnsavedFlag(() => !saved && !doc.locked && !same);
-  const change = (v) => { setText(v); drafts.save(draftKey, v); };
+  const change = (v) => {
+    setText(v);
+    if (v.trim() === base.trim()) drafts.take(draftKey); else drafts.save(draftKey, { base, text: v });
+  };
 
   const save = async () => {
     setBusy(true); setNote('');
@@ -53,17 +64,19 @@ function OwnLine({ line, doc, prev, owner, itemKey, setDoc, onNext, picture, con
     if (!cur.success) { setBusy(false); return setNote(cur.message || NET_AR); }
     const fresh = docOf(doc.id, cur);
     const now = textOf(fresh.answers[line.field]);
+    const done = (doc2) => { drafts.take(draftKey); setDoc(line.model, doc2); return setSaved({ before: base.trim(), now: text.trim() }); };
+    // حفظٌ سابق وصل وضاع رده: النص نفسه في الوثيقة، فلا يُعرض عليه كأن غيره كتبه
+    if (now.trim() === text.trim()) { setBusy(false); return done(fresh); }
     if (fresh.locked || now !== base) {
       setBusy(false); setDoc(line.model, fresh); setBase(now);
-      return fresh.locked ? undefined : setNote('تغيّر هذا السطر في وثيقتك بعد أن فتحته هنا. راجع نصه أعلاه، ثم احفظ إن أردت أن يحل نصك محله.');
+      if (!fresh.locked) { drafts.save(draftKey, { base: now, text }); setNote(MOVED_AR); }
+      return undefined;
     }
     const answers = { ...fresh.answers, [line.field]: text.trim() };
     const r = await ask('models.save', { id: doc.id, answers, submit: false });
     setBusy(false);
     if (!r.success) return setNote(r.message || NET_AR);
-    drafts.take(draftKey);
-    setDoc(line.model, { ...fresh, answers });
-    return setSaved({ before: base.trim(), now: text.trim() });
+    return done({ ...fresh, answers });
   };
 
   if (saved) {
@@ -76,19 +89,18 @@ function OwnLine({ line, doc, prev, owner, itemKey, setDoc, onNext, picture, con
     );
   }
   return (
-    <CalmScreen at={`own-${line.id}`} look="write" picture={picture}
-      action={doc.locked || (same && text.trim()) ? { label: 'التالي', onClick: onNext } : { label: busy ? 'يُحفظ…' : 'احفظ في وثيقتي', disabled: busy || !text.trim(), onClick: save }}
-      side={doc.locked ? null : { label: 'لاحقًا', onClick: onNext }}>
-      {prev && <CalmSaid by={line.prev_ar || 'سطرك السابق'}>{prev}</CalmSaid>}
+    <CalmScreen at={`own-${line.id}`} look="write" picture={picture} note={note}
+      action={doc.locked || (same && text.trim()) ? { label: 'التالي', onClick: onNext } : { label: busy ? 'يُحفظ…' : 'احفظ في وثيقتي', busy, disabled: !text.trim(), onClick: save }}
+      side={doc.locked ? null : { label: 'لاحقًا', disabled: busy, onClick: onNext }}>
+      {prev && <CalmSaid by={line.prev_ar || 'سطرك السابق'} clip>{prev}</CalmSaid>}
       <CalmSpeech text={line.who_ar ? `${line.who_ar}: «${line.say_ar.replace(/\.$/, '')}»` : line.say_ar} />
       {line.example_ar && <CalmSaid by={line.example_by_ar || 'مثال'}>{line.example_ar}</CalmSaid>}
       <CalmHead id="calm-own-q">{line.ask_ar}</CalmHead>
-      {note && base && <CalmSaid by="في وثيقتك الآن">{base}</CalmSaid>}
+      {note === MOVED_AR && base && <CalmSaid by="في وثيقتك الآن">{base}</CalmSaid>}
       {doc.locked
-        ? <>{base && <CalmSaid by="في وثيقتك الآن">{base}</CalmSaid>}<p className="calm-soft">وثيقتك مقفلة الآن، فلا يُحفظ فيها تعديل.</p></>
-        : <textarea className="calm-field" rows={4} maxLength={4000} aria-labelledby="calm-own-q" placeholder={line.frame_ar} value={text} onChange={(e) => change(e.target.value)} />}
+        ? <>{base && <CalmSaid by="في وثيقتك الآن">{base}</CalmSaid>}<p className="calm-soft">وثيقتك مقفلة الآن، فلا يُحفظ فيها تعديل.</p>{!same && text.trim() && <CalmSaid by="ما كتبته ولم يُحفظ">{text}</CalmSaid>}</>
+        : <textarea className="calm-field" rows={4} maxLength={4000} readOnly={busy} aria-labelledby="calm-own-q" placeholder={line.frame_ar} value={text} onChange={(e) => change(e.target.value)} />}
       {doc.handed && !doc.locked && <p className="calm-soft"><small>سلّمت هذا الفصل من قبل. سيتغير نصه، ويبقى مسلّمًا.</small></p>}
-      {note && <p className="calm-soft" role="alert">{note}</p>}
       {consult}
     </CalmScreen>
   );
@@ -155,11 +167,10 @@ export default function CalmRun({ d, tried = false, owner = '', onRestart, onSta
   }
   if (phase === 'ask' && step) {
     return (
-      <CalmScreen at={`ask-${cur}`} look="ask" picture={picture} action={{ label: busy ? 'لحظة…' : 'هذا ردي', disabled: busy || !pick, onClick: answer }} side={exit}>
+      <CalmScreen at={`ask-${cur}`} look="ask" picture={picture} note={err} action={{ label: busy ? 'لحظة…' : 'هذا ردي', busy, disabled: !pick, onClick: answer }} side={exit}>
         <CalmSpeech text={step.context_ar} />
         <CalmHead id="calm-q">{step.prompt_ar}</CalmHead>
         <CalmChoice name={`calm-${cur}`} options={step.options} value={pick} onChange={setPick} labelledby="calm-q" />
-        {err && <p className="calm-soft" role="alert">{err}</p>}
       </CalmScreen>
     );
   }
