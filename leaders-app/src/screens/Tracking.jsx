@@ -120,10 +120,10 @@ export default function Tracking({ owner = '', onDue = null }) {
       </div>
 
       <ol className="tr-cps">{s.checkpoints.map((c) => <li key={c.key} className={c.status}><b>{c.title}</b><small>{c.verify_title || CHECKPOINT_STATUS_AR[c.status]}</small></li>)}</ol>
-      {msg?.warn ? <div className="alert err">{msg.warn}</div>
+      {msg?.warn ? <div className="alert err" role="alert">{msg.warn}</div>
         : redo?.verify?.status === 'disputed' ? <div className="alert err">اعترض الراعي على أرقام «{checkpoint.title}»: «{redo.verify.note}». صحّحها ثم أرسل المراجعة من جديد.</div>
           : redo && <div className="alert info">لم يؤكد الراعي أرقام «{checkpoint.title}»، ورابطه لم يعد صالحًا. أرسل المراجعة من جديد ليصله رابط آخر.</div>}
-      {msg?.ok && <div className="alert ok">{msg.ok}</div>}
+      {msg?.ok && <div className="alert ok" role="status">{msg.ok}</div>}
 
       {editable && !open && (
         <div className="row">

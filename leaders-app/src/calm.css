@@ -72,7 +72,8 @@ main.with-tabbar .calm[data-nav] { min-height: calc(100svh - var(--topbar-h, 64p
 .stp summary, .stp-go { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); width: 100%; box-sizing: border-box; min-height: var(--s-touch); padding: var(--s-1) 0; margin: 0; list-style: none; cursor: pointer; font: inherit; font-size: var(--fs-body); font-weight: 500; line-height: 1.6; color: var(--fg); text-align: start; }
 .stp summary::-webkit-details-marker { display: none; } .stp summary::marker { content: none; }
 .stp summary::after { content: '+'; flex: none; color: var(--gold-text); font-size: var(--fs-title); font-weight: 400; } .stp details[open] > summary::after { content: '−'; }
-.stp summary > :first-child { flex: 1; } .stp summary > small, .stp-go > small { flex: none; max-width: 60%; color: var(--muted); font-size: var(--fs-md); font-weight: 400; text-align: end; }
+.stp summary > :first-child { flex: 1; } .stp summary > small, .stp-go > small { flex: 0 1 auto; min-width: 0; max-width: 60%; color: var(--muted); font-size: var(--fs-md); font-weight: 400; text-align: end; }
+.stp-row > summary > .stp-rt { font: inherit; color: inherit; letter-spacing: inherit; margin: 0; padding: 0; border: 0; }
 .stp-go { appearance: none; border: 0; border-bottom: 1px solid var(--line); background: none; } .stp-go::after { content: '‹'; flex: none; color: var(--gold-text); font-size: var(--fs-title); }
 .stp-go:disabled { opacity: .6; cursor: default; }
 .stp :is(summary, .stp-go):focus-visible { outline: 2px solid var(--gold-text); outline-offset: -2px; }
@@ -104,7 +105,7 @@ html:has(.stp-act) { scroll-padding-bottom: 150px; }
 
 /* ── «رحلتي» (screens/Journey.jsx): الزر تحت الخطوة مباشرة، وما كان بطاقات في أسطر ── */
 .stp-do .btn { width: 100%; min-height: 52px; font-size: var(--fs-body); box-sizing: border-box; justify-content: center; white-space: normal; }
-.stp :is(.banner, .banner.gold, .banner.mist, .next-card, .final-result, .notice, .retake-card, .svc-item, .dim, .track) { display: block; background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0; }
+.stp :is(.banner, .banner.gold, .banner.mist, .next-card, .final-result, .notice, .retake-card, .svc-item, .dim, .track:not(.together)) { display: block; background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0; }
 .stp .banner > .ico { display: none; } .stp .banner > .grow { display: block; } .stp .next-card > :is(b, span, .row) { display: block; } .stp .next-card > .row { display: flex; margin-top: var(--s-2); }
 .stp .k { color: var(--muted); letter-spacing: 0; font-weight: 400; }
 .stp-now > :is(.notices, .nudge-banner, .retake-card, .next-card, .final-result) { padding-block: var(--s-2); border-top: 1px solid var(--line); margin: 0; }

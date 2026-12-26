@@ -1,6 +1,7 @@
 // حفظ فصل الوثيقة لا يضيع آخر تعديل (leaders-app/src/autosave.js): ما كُتب أثناء طلب حفظ جارٍ يبقى غير محفوظ ويُرسل
 // بعده، وإخفاء الصفحة ومغادرة الحقل يحفظان فورًا، ورابط الرجوع إلى الوثيقة يمر بحفظ الفصل قبل أن يغادره.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const SECTIONS = [
@@ -49,6 +50,7 @@ async function openChapter(page, srv) {
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-autosave-0000000000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await openRow(page, 'chapters');
   await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /بطاقة المبادرة/ }).first().click();
   await expect(page.getByRole('heading', { name: 'بطاقة المبادرة' })).toBeVisible();
   return page.locator('form textarea').first();
@@ -97,7 +99,9 @@ test('رابط الرجوع إلى الوثيقة يحفظ الفصل قبل أ�
   await box.fill('قبل الرجوع مباشرة');
   const loadsBefore = srv.calls.filter((c) => c.action === 'capstone.get').length;
   await page.getByRole('button', { name: '→ وثيقة مبادرتك' }).click();
-  await expect(page.getByRole('heading', { name: 'بطاقة المبادرة' })).toBeHidden();
+  // صفحة الوثيقة ظهرت، والفصل أُغلق (عنوانه اسمه وحده، وعنوان الخطوة في الوثيقة أطول منه)
+  await expect(page.locator('.stp-head')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'بطاقة المبادرة', exact: true })).toBeHidden();
   const iSave = srv.calls.findIndex((c) => c.action === 'models.save');
   const iLoad = srv.calls.findIndex((c, k) => c.action === 'capstone.get' && srv.calls.slice(0, k + 1).filter((x) => x.action === 'capstone.get').length > loadsBefore);
   expect(iSave).toBeGreaterThan(-1);

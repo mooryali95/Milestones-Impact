@@ -23,7 +23,7 @@ export function discoveryScreens(filled, questions) {
 }
 
 // meaning: «ما المبادرة؟» المطوية. notice: تنبيه يسبق الكتابة (نطاق العمل غير محدد)
-export default function Discovery({ level, charterId, onDone, onSkip, meaning = null, notice = null }) {
+export default function Discovery({ level, charterId, onDone, onSkip, meaning = null, notice = null, consult = null }) {
   const [ideas, setIdeas] = useState(['', '', '']);
   const [ideaAt, setIdeaAt] = useState(0);
   const [step, setStep] = useState(-1);   // ‎-1: ما زال يكتب أفكاره
@@ -64,6 +64,7 @@ export default function Discovery({ level, charterId, onDone, onSkip, meaning = 
       {field({ value: ideas[ideaAt], maxLength: 200, onChange: (e) => setIdeas(ideas.map((x, j) => (j === ideaAt ? e.target.value : x))) })}
       {!ideaAt && <p className="calm-soft">{level === 'beginner' ? 'مثال: تجديد الترخيص يأخذ أسبوعين ويحتاج زيارة. ' : ''}اكتب ما خطر لك أولًا. ثلاث أفكار تكفي.</p>}
       {!ideaAt && <p><button type="button" className="link" onClick={onSkip}>لدي مبادرة، أكتب بطاقتها</button></p>}
+      {!ideaAt && consult && <p>{consult}</p>}
       {!ideaAt && meaning}
     </>);
     action = { label: 'التالي', disabled: !ideas[ideaAt].trim(), onClick: () => (ideaAt < 2 ? setIdeaAt(ideaAt + 1) : setStep(0)) };

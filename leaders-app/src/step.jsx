@@ -20,11 +20,13 @@ export function StepHead({ picture, name, note, title, titleId, main = false, ch
   );
 }
 
-/** سطر يُفتح في مكانه. value: قيمته ظاهرة وهو مطوي. open: يفتحه ابتداءً (خطأ أو نقص يلزم) */
-export function Row({ id, title, value = null, open, children, ...rest }) {
+/** سطر يُفتح في مكانه. value: قيمته ظاهرة وهو مطوي. open: يفتحه ابتداءً (خطأ أو نقص يلزم).
+ *  اسم السطر عنوان لقارئ الشاشة (h2)، وما في داخل سطر آخر h={3} */
+export function Row({ id, title, value = null, open, h = 2, children, ...rest }) {
+  const H = `h${h}`;
   return (
     <details className="stp-row" data-row={id} open={open || undefined} {...rest}>
-      <summary><span>{title}</span>{value ? <small>{value}</small> : null}</summary>
+      <summary><H className="stp-rt">{title}</H>{value ? <small>{value}</small> : null}</summary>
       <div className="stp-body">{children}</div>
     </details>
   );

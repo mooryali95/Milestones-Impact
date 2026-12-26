@@ -800,7 +800,7 @@ export function PreManager({ inSettings = false, row: R = null }) {
       </div>
     </div>
   );
-  return R ? <R id="invite" title={data.no_manager === 'senior' ? 'ادعُ زميلًا أعلى' : 'ادعُ مديرك'} value={pre ? 'أُرسلت الدعوة' : 'قبل البرنامج'}>{box}</R> : box;
+  return R ? <R id="invite" title={data.no_manager === 'senior' ? 'ادعُ زميلًا أعلى' : 'ادعُ مديرك'} value={!pre ? 'قبل البرنامج' : pre.status === 'awaiting' ? 'بانتظار التأكيد' : 'أُرسلت الدعوة'}>{box}</R> : box;
 }
 
 const WORK_AR = { shared: 'جماعي مع دفعتك', individual: 'فردي', groups: 'مع مجموعتك' };
@@ -1424,7 +1424,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
       {!opened && participant.status !== 'completed' && (profile || nextCard) && (
         <Row id="wait" title="ماذا يحدث الآن؟">
           {nextCard && <OnboardingNextCard me={me} onClose={closeNext} />}
-          {profile && <p className="small">بعد اعتماد مسارك يُفتح برنامج التأهيل وكتابك، ويصلك بريد بذلك. للاستفسار: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>}
+          {profile && <p className="small">{!nextCard && APPROVAL_SLA_AR ? `تستغرق المراجعة عادةً ${APPROVAL_SLA_AR}. ` : ''}بعد اعتماد مسارك يُفتح برنامج التأهيل وكتابك، ويصلك بريد بذلك. للاستفسار: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>}
         </Row>
       )}
       {/* الانتظار بعد القياس (تصور المرحلة 2، 2.5): الفصل الأول المشترك قراءة فقط */}
@@ -1441,7 +1441,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
       {opened && <CommitmentCard row={Row} />}
       {opened && <SusCard call={call} initial={susFirst} row={Row} />}
       {/* الاستشارة سطر ظاهر: على الهاتف مدخلها الوحيد هنا (الحبة العائمة تختفي، calm.css)، ورحلة السبرنتات زرها في الشريط */}
-      {opened && <GuidanceEntry inBar={!!(sp && act)} guidance={me.guidance} store={store} onHandbook={onHandbook} tour={!!me.participant?.is_demo} />}
+      {opened && <GuidanceEntry guidance={me.guidance} inBar={!!(sp && act)} store={store} onHandbook={onHandbook} tour={!!me.participant?.is_demo} />}
       {moreRow}
     </div>
   );

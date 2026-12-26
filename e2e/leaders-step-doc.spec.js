@@ -43,6 +43,7 @@ async function open(page, d, { width = 390, height = 844, calls = [] } = {}) {
     const b = JSON.parse(r.request().postData() || '{}');
     calls.push(b);
     const json = b.action === 'me' ? me : b.action === 'capstone.get' ? live.d : b.action === 'certificate' ? { success: true, certificate: null } : b.action === 'tracking.get' ? { success: false, message: 'لا متابعة بعد' }
+      : b.action === 'capstone.shares' && live.shares ? live.shares
       : b.action === 'capstone.submit' ? (live.d = STATES.submitted) : { success: true };
     return r.fulfill({ json });
   });
@@ -89,4 +90,40 @@ test('الأسطر تفتح ما كان بطاقات: الفصول، وما يل
   await expect(page.getByTestId('cp-stage')).toHaveText('مسودة');
   await expect(row(page, 'about')).toContainText('مسار التنفيذ المؤثر');
   await page.screenshot({ path: test.info().outputPath('rows-more.png'), animations: 'disabled', fullPage: true });
+});
+
+test('من كتب فصولًا بلا اسم لمبادرته تبقى وثيقته أمامه، وأسئلة الاختيار في سطر. ومن لم يكتب يبدأ بالسؤال', async ({ page }) => {
+  const none = { initiative: '', card: { state: 'none', ok: false, sla: 'يومي عمل' }, blocker: 'بطاقة المبادرة أولًا' };
+  const wrote = secs(0).map((s, i) => (i === 3 ? { ...s, status: 'draft', updated_at: '2026-12-01T10:00:00Z' } : s));
+  const live = await open(page, doc('draft', { done: 0, sections: wrote, ...none }));
+  await expect(row(page, 'chapters')).toHaveCount(1);
+  await expect(page.locator('#disc-q')).toHaveCount(0);
+  await page.getByTestId('open-discovery').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'ما الذي تراه حولك ويستحق أن يتغير؟' })).toBeVisible();
+  live.d = doc('draft', { done: 0, ...none });
+  await page.reload();
+  await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await expect(page.locator('#disc-q')).toBeVisible();
+});
+
+test('بعد التقديم: فتح «المزيد» لا يعيد الصفحة إلى أعلاها', async ({ page }) => {
+  await open(page, STATES.ready);
+  await page.getByTestId('attest').getByRole('checkbox').check();
+  await page.locator('.stp .btn.gold:visible').click();
+  await page.getByTestId('submit-ask').getByRole('button', { name: 'قدّم الوثيقة' }).click();
+  const ok = page.getByTestId('submit-ok-top');
+  await expect(ok).toBeVisible();
+  const more = row(page, 'more');
+  await more.locator('> summary').scrollIntoViewIfNeeded();
+  await more.locator('> summary').click();
+  await expect(more).toHaveAttribute('open', '');
+  await expect(more.locator('> summary')).toBeInViewport();
+});
+
+test('ملاحظة قارئ لم تُقرأ تظهر على سطر «المزيد» وهو مطوي', async ({ page }) => {
+  const live = await open(page, STATES.build);
+  live.shares = { success: true, ready: true, enabled: true, shares: [], notes: [{ id: 'n1', read_at: null }] };
+  await page.reload();
+  await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await expect(row(page, 'more').locator('> summary')).toContainText('ملاحظة جديدة');
 });

@@ -105,7 +105,9 @@ test('رابط الراعي لم يعد صالحًا: يُعاد الإرسال�
 });
 
 test('تحديث الشهر الجاري والمراجعة معادة من شهر سابق: تحديث عادي بلا تأكيد ولا تلميح المراجعة', async ({ page }) => {
-  const calls = await open(page, 'disputed', { success: true, tracking: tracking('disputed'), current: null, invited: false, mail_failed: false });
+  // بعد الحفظ لا يبقى ما يلزم: السطر لا يُطوى على نتيجته
+  const after = JSON.parse(JSON.stringify(tracking('disputed')).replace(/"due":\{[^}]*\}/, '"due":{"update":false,"checkpoint":null,"resubmit":false}'));
+  const calls = await open(page, 'disputed', { success: true, tracking: after, current: null, invited: false, mail_failed: false });
   await page.getByRole('button', { name: /^حدّث متابعة / }).click();
   await expect(page.locator('.tr-form .alert.info')).toHaveCount(0);
   await expect(page.getByText('ما جرى هذا الشهر')).toBeVisible();

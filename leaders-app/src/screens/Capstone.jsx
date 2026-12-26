@@ -4,7 +4,7 @@
 // فصول الوثيقة هي نماذجك التعليمية نفسها، تفتحها من هنا أو من المكتبة
 // فتجد العمل ذاته. الصفحة تجمعها، وتفحص اتساقها، وتقدّمها إلى المستشار، وتصدر
 // الوثيقة الاحترافية للطباعة. لا محتوى يُكتب مرتين.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Ico from '../Ico.jsx';
 import FirstOpen from '../FirstOpen.jsx';
 import { usePhone } from '../layers.js';
@@ -43,7 +43,7 @@ import { trackManifest } from '../../../supabase/functions/leaders-api/track-man
 import { beforeSubmit, completenessAr, continueAr, docCompleteness, docProgress, docRoleAr, docScoreAr, DOC_READY_AR, progressAr, READINESS_NOT_QUALITY_AR, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import { cardNextVisible, initiativeTracks, sponsorStepOn } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { afterOf, chapterCheckGroups, chapterState, checkDetailAr, LENS, readinessQuestions, recentChanges, unitsFor, whereOf } from '../../../supabase/content/initiative-guide/v1/spine.js';
-import SharePanel, { ShareCard, Toggle } from './Share.jsx';
+import SharePanel, { ShareCard, Toggle, unreadNotesAr, unreadNotesOf } from './Share.jsx';
 import PlanFromInitiative from './PlanFromInitiative.jsx';
 import { DOC_QR_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import Visuals, { VisualsCard } from './Visuals.jsx';
@@ -252,6 +252,9 @@ function CoreUpdate({ state, onDone }) {
   );
 }
 
+// مرجع ثابت: يصعد إلى الرسالة حين تظهر، لا مع كل رسم للصفحة
+const toCenter = (el) => el?.scrollIntoView?.({ block: 'center' });
+
 export default function Capstone({ me, onEditProfile, onBack, onHandbook = null, reopen = null, onReopened = () => {} }) {
   const [d, setD] = useState(null);
   const [open, setOpen] = useState(null);
@@ -268,6 +271,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   // «المزيد» يبقى كما تركه حين يعود من المرئيات أو المشاركة، وسطر المتابعة يقول ما عليه وهو مطوي
   const [moreOpen, setMoreOpen] = useState(false);
   const [trackDue, setTrackDue] = useState(null);
+  // ما يلزم يفتح سطر المتابعة ولا يغلقه: نتيجة الحفظ تُقرأ في مكانها
+  const [trackOpen, setTrackOpen] = useState(false);
+  const onTrackDue = useCallback((x) => { setTrackDue(x); if (x === 'needs') setTrackOpen(true); }, []);
   const [msg, setMsg] = useState(null);
   const [askSubmit, setAskSubmit] = useState(false);
   // إقرار الأصالة (المرحلة هـ): سطر واحد يُقَر قبل كل تقديم، ويُرسل مع الطلب
@@ -276,7 +282,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const [selfScores, setSelfScores] = useState(null);
   const [appealText, setAppealText] = useState('');
   const [askAppeal, setAskAppeal] = useState(false);
-  const [skipDiscovery, setSkipDiscovery] = useState(false);
+  // null: يُفتح وحده لمن لم يكتب شيئًا بعد. ومن كتب فصلًا تبقى وثيقته أمامه، والأسئلة في سطر
+  const [discover, setDiscover] = useState(null);
   // درج «التوجيه والإرشاد» في الرأس: مدخل واحد، وبطاقة التعثر والفحوص تفتحه على سياقها (ask)
   const [ask, setAsk] = useState(null);
   const [gdOpen, setGdOpen] = useState(false);
@@ -618,11 +625,13 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const charter = d.sections.find((s) => s.key === 'initiative-charter');
   // اكتشاف المبادرة (4ج): قبل البطاقة وحدها، حين لا اسم للمبادرة ولم تُسلَّم البطاقة بعد. ناتجه مسودة البطاقة نفسها.
   // أسئلة متتابعة، سؤال في كل شاشة، فتأخذ الصفحة كلها حتى تُحفظ المسودة أو يقول المشارك إن لديه مبادرة
-  if (editable && !skipDiscovery && !d.initiative && charter && (!d.card || d.card.state === 'none')) {
+  const canDiscover = editable && !d.initiative && !!charter && (!d.card || d.card.state === 'none');
+  if (canDiscover && (discover ?? d.sections.every((s) => chapterState(s) === 'empty'))) {
     return (
       <TermLevels.Provider value={manifestOf(d).levels}>
-        <div className="page capstone">
-          <Discovery level={charter.level} charterId={charter.id} onSkip={() => { setSkipDiscovery(true); openSection(charter.id); }} onDone={() => { setSkipDiscovery(true); openSection(charter.id); }}
+        <div className="page capstone" data-tour="capstone-sections">
+          <Discovery level={charter.level} charterId={charter.id} onSkip={() => { setDiscover(false); openSection(charter.id); }} onDone={() => { setDiscover(false); openSection(charter.id); }}
+            consult={consultOn ? <button type="button" className="link calm-consult" aria-haspopup="dialog" data-consult-entry="capstone" onClick={() => openConsult()}>{CONSULT_TEXT.entry.button}</button> : null}
             meaning={<Meaning scope={d.scope} open={false} onHandbook={onHandbook} levels={bookLevels(d)} />}
             notice={!d.scope ? <>نوع مبادرتك يأتي من نطاق عملك في ملفك. <button type="button" className="link" onClick={onEditProfile}>حدد نطاق عملك</button></> : null} />
         </div>
@@ -631,6 +640,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   }
 
   const done = c.status === 'approved';
+  const unreadNotes = den.panels !== 'after_card' || cardOk ? unreadNotesOf(shares) : 0;
   // لا منع بلا سبب ظاهر: سبب canSubmit نفسه، فوق الزر حين يكون التقديم هو الخطوة ورأس القائمة فيما عداه
   const blockerNode = !d.can_submit && <p className="cp-blocker" role="status" id="cp-submit-why" tabIndex={-1} data-testid="submit-blocker">{d.blocker || 'لا تُقدَّم الوثيقة الآن.'}</p>;
   const tasksNode = (
@@ -677,7 +687,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         note={nameNote.length ? <span className="cp-progress" data-testid="cp-progress">{nameNote.join(' · ')}</span> : null}>
         {head.line && <p className="stp-line" data-testid="cp-line">{head.line}</p>}
         {/* نجاح التقديم رسالة واحدة في أعلى الصفحة، والصفحة تصعد إليها */}
-        {msg?.submitted && <p className="stp-line" role="status" data-testid="submit-ok-top" ref={(el) => el?.scrollIntoView?.({ block: 'center' })}>{msg.ok}</p>}
+        {msg?.submitted && <p className="stp-line" role="status" data-testid="submit-ok-top" ref={toCenter}>{msg.ok}</p>}
       </StepHead>
       {/* منطقة إعلان واحدة لتقدم التحميل ونتيجته، بدل aria-live مكرر على كل زر */}
       <p className="sr-only" role="status" aria-live="polite" data-testid="cp-download-status">{pdfNote || (msg?.download ? msg.ok : '')}</p>
@@ -748,7 +758,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           </Row>
         )}
         {/* الحساب التجريبي: المتابعة تُفتح للعرض بلا اعتماد (الخادم يحسبه له وحده ولا يخزّنه)، والشاشة تسمها «للعرض» */}
-        {(done || me.participant.is_demo) && <Row id="tracking" title="متابعة التنفيذ" open={trackDue === 'needs'} value={trackDue ? TRACK_DUE_AR[trackDue] : null}><Tracking owner={me.participant.id} onDue={setTrackDue} /></Row>}
+        {(done || me.participant.is_demo) && <Row id="tracking" title="متابعة التنفيذ" open={trackOpen} onToggle={(e) => { if (e.target === e.currentTarget) setTrackOpen(e.currentTarget.open); }} value={trackDue ? TRACK_DUE_AR[trackDue] : null}><Tracking owner={me.participant.id} onDue={onTrackDue} /></Row>}
         {c.status === 'submitted' && c.can_withdraw && (
           <Row id="withdraw" title={CAPSTONE_WITHDRAW_AR.button}>
             <p>{CAPSTONE_WITHDRAW_AR.hint}</p>
@@ -757,6 +767,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
               : <div><button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => setAskWithdraw(true)} data-testid="withdraw">{CAPSTONE_WITHDRAW_AR.button}</button></div>}
           </Row>
         )}
+        {canDiscover && <RowLink data-testid="open-discovery" title="أسئلة تساعدك على اختيار مبادرتك" onClick={() => { setDiscover(true); window.scrollTo({ top: 0 }); }} />}
         <Row id="chapters" title="كل الفصول">
           <Spine inline sections={d.sections} checks={shownChecks} card={d.card} status={c.status} sponsor={hasSponsor} fresh={fresh} summary={summaryNode} onOpen={openSection} onHandbook={onHandbook} lensLine={lensLine(d.sections)} />
         </Row>
@@ -768,7 +779,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         {!submitting && canAct && <Row id="submit" title={submitLabel}>{actNode}</Row>}
         {consultOn && <RowLink title={CONSULT_TEXT.entry.button} value={consultNews} aria-haspopup="dialog" data-consult-entry="capstone" onClick={() => openConsult()} />}
         {!done && !consultOn && <GuidanceButton className="stp-row stp-go" badge guidance={me.guidance} context="capstone" consultTitle="استشارة لمبادرتك" open={gdOpen} onOpenChange={(o) => { setGdOpen(o); if (!o) setAsk(null); }} focus={ask} />}
-        <Row id="more" title="المزيد" open={moreOpen} onToggle={(e) => { if (e.target === e.currentTarget) setMoreOpen(e.currentTarget.open); }}>
+        <Row id="more" title="المزيد" value={unreadNotes ? unreadNotesAr(unreadNotes) : null} open={moreOpen} onToggle={(e) => { if (e.target === e.currentTarget) setMoreOpen(e.currentTarget.open); }}>
           {!done && stage?.download && <RowLink data-testid="cp-download" title={busy === 'pdf' ? pdfNote || 'لحظة…' : stage.download} disabled={!!busy} onClick={() => downloadPdfNow('working')} />}
           <details className="cp-more" data-testid="export-more">
               <summary>الملفات والتحميل</summary>
@@ -779,7 +790,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
             </details>
           {(den.panels !== 'after_card' || cardOk) && <ShareCard data={shares} onOpen={() => { setShareOpen(true); window.scrollTo({ top: 0 }); }} />}
           {(den.panels !== 'after_card' || cardOk) && <VisualsCard onOpen={() => { setVizOpen(true); window.scrollTo({ top: 0 }); }} />}
-          <Row id="about" title="حال الوثيقة" value={<span data-testid="cp-stage" data-stage={stage?.key} aria-label={`حالة الوثيقة: ${stage ? stage.label : c.status_title}`}>{stage ? stage.label : c.status_title}</span>}>
+          <Row h={3} id="about" title="حال الوثيقة" value={<span data-testid="cp-stage" data-stage={stage?.key} aria-label={`حالة الوثيقة: ${stage ? stage.label : c.status_title}`}>{stage ? stage.label : c.status_title}</span>}>
             <p>{d.scope_title ? <b>{d.scope_title}</b> : 'وثيقة مبادرتك'}{d.track?.title ? <> · {markProvisional(d.track.title, d.track.provisional)}</> : null}</p>
             {stage?.appeal_label && <p data-testid="cp-appeal-chip">{stage.appeal_label}</p>}
             {readinessShown(c.status) && completeness.total > progress.total && <p className="small cp-completeness" data-testid="cp-completeness">{completenessAr(completeness)}</p>}
@@ -807,13 +818,13 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
               : docRoleAr(d.pass?.formula, d.project_weight) && <p className="small muted" data-testid="doc-role">{docRoleAr(d.pass?.formula, d.project_weight)}</p>}
             {glossaryNode}
           </Row>
-          {d.track?.brief && <Row id="brief" title="توجيه مسارك"><p>{d.track.brief}</p></Row>}
-          {recent.length > 0 && <Row id="recent" title="آخر ما تغيّر في وثيقتك"><ul className="cp-recent">{recent.map((x) => (
+          {d.track?.brief && <Row h={3} id="brief" title="توجيه مسارك"><p>{d.track.brief}</p></Row>}
+          {recent.length > 0 && <Row h={3} id="recent" title="آخر ما تغيّر في وثيقتك"><ul className="cp-recent">{recent.map((x) => (
                 <li key={x.id}><button type="button" className="link" onClick={() => openSection(x.id)}>{x.title}</button> <small className="muted">{new Date(x.updated_at).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long' })}</small></li>
               ))}</ul></Row>}
           {/* بلا ما يلزم ولا ما يحسّن، وبعد التقديم: الفحوص نفسها هنا */}
-          {editable && !hasTasks && <Row id="tasks" title={DOC_TERMS_AR.left}>{tasksNode}</Row>}
-          {!editable && <Row id="checks" title={checksTitle}><p className="muted small">{checksHint}</p>{checksList}</Row>}
+          {editable && !hasTasks && <Row h={3} id="tasks" title={DOC_TERMS_AR.left}>{tasksNode}</Row>}
+          {!editable && <Row h={3} id="checks" title={checksTitle}><p className="muted small">{checksHint}</p>{checksList}</Row>}
           {d.self_gap && <SelfGap gap={d.self_gap} />}
           {/* طلب تعديل البطاقة المعتمدة قبل تقديم الوثيقة (طلبات إعادة الفتح، المرحلة ب) */}
           {editable && d.card?.state === 'approved' && <CardReopenRequest />}
