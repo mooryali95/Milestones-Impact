@@ -405,7 +405,7 @@
   .footer__brand-logo { height: 52px; }
 }
 
-/* القيمة الغارقة: العلامة أصغر من منظومة لأنها أعرض، ومعها الاسم بالعربية فلا تباعد بين حروفه */
+/* القيمة الغارقة: العلامة أصغر من منظومة لأنها أعرض، ومعها الاسم بالعربية فلا تباعد بين حروفه؛ وارتفاعها 44 للمس */
 .footer__brand--lockup { gap: 10px; min-height: 44px; font-weight: 600; letter-spacing: 0; }
 .footer__brand--lockup .footer__brand-logo { height: 22px; }
 @media (min-width: 768px) {

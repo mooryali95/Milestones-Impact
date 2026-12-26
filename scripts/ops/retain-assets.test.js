@@ -215,15 +215,15 @@ describe('verify-live: الموقع الأم', async () => {
   });
 
   it('صفحة جديدة ما زالت 404 أو ملف بمحتوى الإصدار السابق: مشكلة تُسمّى', async () => {
-    const old = async (u) => (u.endsWith('/a.css') ? res(200, 'old{}', 'text/css') : u.endsWith('/platforms/') ? res(404) : res(200, PAGE));
+    const old = async (u) => (u.includes('/a.css?probe=') ? res(200, 'old{}', 'text/css') : u.endsWith('/platforms/') ? res(404) : res(200, PAGE));
     expect(await checkHome(HOME, files, { fetchImpl: old })).toEqual(['/a.css: محتواه غير المودع', '/platforms/: HTTP 404']);
-    const stale = async (u) => (u.endsWith('/a.css') ? res(200, 'x{}', 'text/css') : res(200, '<html><p>b</p></html>'));
+    const stale = async (u) => (u.includes('/a.css?probe=') ? res(200, 'x{}', 'text/css') : res(200, '<html><p>b</p></html>'));
     expect(await checkHome(HOME, files, { fetchImpl: stale })).toEqual(['/: محتواها غير المودع', '/platforms/: محتواها غير المودع']);
   });
 
   it('ينتظر حتى يصل البناء ثم ينجح، ويحمرّ إن انقضت المهلة', async () => {
     let n = 0, t = 0;
-    const late = async (u) => (++n <= 3 ? res(404) : u.endsWith('/a.css') ? res(200, 'x{}', 'text/css') : res(200, PAGE));
+    const late = async (u) => (++n <= 3 ? res(404) : u.includes('/a.css?probe=') ? res(200, 'x{}', 'text/css') : res(200, PAGE));
     const clock = { now: () => t, sleep: async (ms) => { t += ms; } };
     expect((await waitForHome(HOME, files, { fetchImpl: late, ...clock, waitMs: 120_000 })).ok).toBe(true);
     const never = await waitForHome(HOME, files, { fetchImpl: async () => res(404), ...clock, waitMs: 60_000 });
